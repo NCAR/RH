@@ -48,9 +48,6 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 							 double *chi, double *S, double *I, double *Psi,
 							 double *Tri);
 
-void Piecewise_Bezier_1D(int nspect, int mu, bool_t to_obs,
-						 double *chi, double *S, double *I, double *Psi);
-
 /* --- Prototype for parabolic DELO solver --          -------------- */
 
 /* --- Prototypes for cubic Bezier solvers --          -------------- */

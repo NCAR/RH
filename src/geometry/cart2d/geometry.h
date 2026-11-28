@@ -223,18 +223,9 @@ static inline double Interp_2D_linear(const double *values, const Stencil *stenc
 double SolveLong(RHState *rh, LongChar *lc, int local, double *chi, double *S,
 				 double *I);
 
-double Feautrier(RHState *rh, int nspect, int lx, double *chi, double *S,
-				 enum FeautrierOrder order, double *P, double *Psi);
-
 void Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
 						 bool_t to_observer, double *chi, double *S,
 						 double *I, double *Psi);
-void Piecewise_Bezier_2D(Geometry *geometry, int nspect, int mu,
-						 bool_t to_observer, double *chi, double *S,
-						 double *I, double *Psi);
-void Piecewise_Hermite_2D(Geometry *geometry, int nspect, int mu,
-						  bool_t to_observer, double *chi, double *S,
-						  double *I, double *Psi);
 
 /* --- Polarized long characteristics (N-41) --       -------------- */
 

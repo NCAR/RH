@@ -53,26 +53,21 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 			break;
 
 		case THERMALIZED:
-			if (to_observer) {
-				local = (geometry->Nz - 1) * geometry->Nplane;
-				st_uw = &geometry->stencil_uw[mu][geometry->Nz - 1];
+			local = (geometry->Nz - 1) * geometry->Nplane;
+			st_uw = &geometry->stencil_uw[mu][geometry->Nz - 1];
 
-				for (m = 0; m < geometry->Ny; m++) {
-					for (l = 0; l < geometry->Nx; l++) {
-						T_uw = Interpolate_3D(rh, rh->atmos.T, geometry, st_uw, l, m);
-						Planck(1, &T_uw, rh->spectrum.lambda[nspect], &Bnu_uw);
-						Planck(1, &rh->atmos.T[local], rh->spectrum.lambda[nspect], &Bnu);
+			for (m = 0; m < geometry->Ny; m++) {
+				for (l = 0; l < geometry->Nx; l++) {
+					T_uw = Interpolate_3D(rh, rh->atmos.T, geometry, st_uw, l, m);
+					Planck(1, &T_uw, rh->spectrum.lambda[nspect], &Bnu_uw);
+					Planck(1, &rh->atmos.T[local], rh->spectrum.lambda[nspect], &Bnu);
 
-						chi_uw  = Interpolate_3D(rh, chi, geometry, st_uw, l, m);
-						dtau_uw = 0.5 * (chi_uw + chi[local]) * st_uw->ds;
+					chi_uw  = Interpolate_3D(rh, chi, geometry, st_uw, l, m);
+					dtau_uw = 0.5 * (chi_uw + chi[local]) * st_uw->ds;
 
-						I[0][local] = Bnu - (Bnu_uw - Bnu) / dtau_uw;
-						local++;
-					}
+					I[0][local] = Bnu - (Bnu_uw - Bnu) / dtau_uw;
+					local++;
 				}
-			} else {
-				Error(rh, ERROR_LEVEL_2, routineName,
-					  "Boundary condition THERMALIZED not implemented for TOP");
 			}
 			break;
 
