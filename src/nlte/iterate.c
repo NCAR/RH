@@ -306,7 +306,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 	register int nspect, nt;
 
 	int         lambda_max, Nsolved;
-	bool_t      failed;
+	rh_status   failure;
 	double      dJ, dJmax;
 	pthread_t  *thread_id;
 	threadinfo *ti;
@@ -337,6 +337,13 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 
 		   The largest relative change of J goes to dJmax_out, unless it
 		   is NULL --                                    -------------- */
+
+	/* --- No error is recorded at entry: the solvers stop on the
+		   first failure, and only the API (phase 6) will clear one, so
+		   a recorded error here is a bug (the workers would stop at
+		   once and the sweep would seem to succeed) -- ----------- */
+
+	RH_ASSERT(rh, !Failed(rh), "solveSpectrum", "called with an error recorded");
 
 	getCPU(rh, 3, TIME_START, NULL);
 
@@ -405,10 +412,10 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 				thread_id[nt] = 0;
 			}
 		}
-		failed = FALSE;
+		failure = RH_OK;
 		for (nt = 0; nt < rh->input.Nthreads; nt++) {
 			if (thread_id[nt]) pthread_join(thread_id[nt], NULL);
-			if (ti[nt].status != RH_OK) failed = TRUE;
+			if (ti[nt].status != RH_OK && failure == RH_OK) failure = ti[nt].status;
 			if (ti[nt].dJmax > dJmax) {
 				dJmax      = ti[nt].dJmax;
 				lambda_max = ti[nt].lambda_max;
@@ -417,9 +424,11 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 		free(thread_id);
 		free(ti);
 
-		/* --- A worker failed: the error it recorded -- -------------- */
+		/* --- A worker failed: the error recorded (the first of the
+			   workers'), else the status of the first worker that
+			   failed --                                  -------------- */
 
-		if (failed) return rh->error.code;
+		if (failure != RH_OK) return Failed(rh) ? rh->error.code : failure;
 	} else {
 
 		/* --- Else call the solution for wavelengths sequentially -- --- */

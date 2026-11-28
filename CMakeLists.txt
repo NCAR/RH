@@ -297,6 +297,8 @@ if(Python3_Interpreter_FOUND)
       --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(active_molecules active_molecules
       --rhf1d $<TARGET_FILE:rhf1d>)
+  rh_add_e2e(formal_failure formal_failure
+      --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(opacity_fudge opacity_fudge
       --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(eddington eddington
