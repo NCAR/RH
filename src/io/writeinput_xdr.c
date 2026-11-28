@@ -29,20 +29,20 @@ int is_big_endian(void);
 
 /* ------- begin -------------------------- writeInput.c ------------ */
 
-void writeInput(RHState *rh)
+rh_status writeInput(RHState *rh)
 {
 	const char routineName[] = "writeInput";
 
-	bool_t result = TRUE, PRD_angle_dep, XRD, big_endian;
-	FILE  *fp_out;
-	XDR    xdrs;
+	bool_t    result = TRUE, PRD_angle_dep, XRD, big_endian;
+	FILE     *fp_out;
+	XDR       xdrs;
+	rh_status status = RH_OK;
 
-	if (!strcmp(INPUT_DOT_OUT, "none")) return;
+	if (!strcmp(INPUT_DOT_OUT, "none")) return RH_OK;
 
 	if ((fp_out = fopen(INPUT_DOT_OUT, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s",
-			  INPUT_DOT_OUT);
-		return;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
+					INPUT_DOT_OUT);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
@@ -69,11 +69,12 @@ void writeInput(RHState *rh)
 	result &= xdr_bool(&xdrs, &big_endian);
 
 	if (!result) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to write proper amount to output file %s",
-			  INPUT_DOT_OUT);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write proper amount to output file %s",
+					  INPUT_DOT_OUT);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
+	return status;
 }
 /* ------- end ---------------------------- writeInput.c ------------ */
 

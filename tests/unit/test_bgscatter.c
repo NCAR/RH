@@ -63,7 +63,10 @@ typedef struct {
 	int    N;
 	double eps, *S, *I, *Tri;
 	bool_t bezier;
+	int    fail_at; /* > 0: the sweep of that call fails (Q-58) */
 } Slab;
+
+static int Niter; /* the solves of bgScatterIterate, unused */
 
 /* --- Gauss-Legendre on [0, 1] with 3 points --      -------------- */
 
@@ -86,12 +89,13 @@ static void slab_init(Slab *s, int N, double eps, bool_t bezier)
 {
 	const double tau_min = 1.0e-4, tau_max = 100.0 / sqrt(eps);
 
-	s->N      = N;
-	s->eps    = eps;
-	s->bezier = bezier;
-	s->S      = malloc(N * sizeof(double));
-	s->I      = malloc(N * sizeof(double));
-	s->Tri    = malloc(3 * N * sizeof(double));
+	s->N       = N;
+	s->eps     = eps;
+	s->bezier  = bezier;
+	s->fail_at = 0;
+	s->S       = malloc(N * sizeof(double));
+	s->I       = malloc(N * sizeof(double));
+	s->Tri     = malloc(3 * N * sizeof(double));
 
 	rh->geometry->Ndep   = N;
 	rh->geometry->height = realloc(rh->geometry->height, N * sizeof(double));
@@ -115,14 +119,16 @@ static void slab_free(Slab *s)
 	   A[3k + i] = dJ_k / du_k-1+i, as in src/geometry/plane1d/formal.c
 	   --                                              -------------- */
 
-static void sweep(RHState *rh, void *ctx, const double *u, double *J, double *A,
-				  double *albedo)
+static rh_status sweep(RHState *rh, void *ctx, const double *u, double *J, double *A,
+					   double *albedo)
 {
 	Slab  *s   = (Slab *) ctx;
 	int    N   = s->N;
-	double sca = 1.0 - s->eps, *chi = malloc(N * sizeof(double)), dm, dp;
+	double sca = 1.0 - s->eps, *chi, dm, dp;
 
-	(void) rh;
+	if (s->fail_at > 0 && --s->fail_at == 0)
+		return Fail(rh, RH_E_DATA, "sweep", "the sweep of the test fails");
+	chi = malloc(N * sizeof(double));
 	for (int k = 0; k < N; k++) {
 		chi[k]  = 1.0;
 		s->S[k] = s->eps + sca * u[k];
@@ -149,6 +155,7 @@ static void sweep(RHState *rh, void *ctx, const double *u, double *J, double *A,
 		}
 	}
 	free(chi);
+	return RH_OK;
 }
 
 /* --- Dense Gaussian elimination with partial pivoting, M x = b -- */
@@ -294,7 +301,7 @@ static void check_iterate(double eps, enum bg_operator op, int depth,
 	bgScatterStats(rh, &st, TRUE);
 	sweep(rh, &s, Jdag, Jfs, A, NULL);
 	kap = 0.0;
-	bgScatterIterate(rh, N, Jdag, Jfs, A, alb, J, &kap, sweep, &s);
+	CHECK_OK(bgScatterIterate(rh, N, Jdag, Jfs, A, alb, J, &kap, sweep, &s, &Niter));
 	bgScatterStats(rh, &st, TRUE);
 	for (int k = 0; k < N; k++) err = fmax(err, fabs(J[k] / Jx[k] - 1.0));
 
@@ -314,7 +321,7 @@ static void check_iterate(double eps, enum bg_operator op, int depth,
 
 	rh->input.bg_NmaxIter = 3;
 	kap                   = 0.0;
-	bgScatterIterate(rh, N, Jdag, Jfs, A, alb, J, &kap, sweep, &s);
+	CHECK_OK(bgScatterIterate(rh, N, Jdag, Jfs, A, alb, J, &kap, sweep, &s, &Niter));
 	bgScatterStats(rh, &st, TRUE);
 	CHECK(st.Nsweeps == 3 && st.Nunconverged == 1, "N_MAX_ITER = 3: %ld solves",
 		  st.Nsweeps);
@@ -357,7 +364,7 @@ static void check_error_bound(double eps, enum bg_operator op, int depth)
 		kap                    = 0.0;
 		bgScatterStats(rh, &st, TRUE);
 		sweep(rh, &s, Jdag, Jfs, A, NULL);
-		bgScatterIterate(rh, N, Jdag, Jfs, A, alb, J, &kap, sweep, &s);
+		CHECK_OK(bgScatterIterate(rh, N, Jdag, Jfs, A, alb, J, &kap, sweep, &s, &Niter));
 		bgScatterStats(rh, &st, TRUE);
 		err = 0.0;
 		for (int k = 0; k < N; k++) err = fmax(err, fabs(J[k] / Jx[k] - 1.0));
@@ -408,14 +415,14 @@ static double warm_error(double eps, enum bg_operator op, double tol,
 	rh->input.bg_iterLimit = tol;
 	for (int k = 0; k < N; k++) alb[k] = 1.0 - eps;
 	sweep(rh, &s, J0, Jfs, A, NULL);
-	bgScatterIterate(rh, N, J0, Jfs, A, alb, J1, &kap, sweep, &s);
+	CHECK_OK(bgScatterIterate(rh, N, J0, Jfs, A, alb, J1, &kap, sweep, &s, &Niter));
 
 	s.eps *= 1.05;
 	exact(&s, Jx, Lam);
 	for (int k = 0; k < N; k++) alb[k] = 1.0 - s.eps;
 	if (!keep) kap = 0.0;
 	sweep(rh, &s, J1, Jfs, A, NULL);
-	bgScatterIterate(rh, N, J1, Jfs, A, alb, J, &kap, sweep, &s);
+	CHECK_OK(bgScatterIterate(rh, N, J1, Jfs, A, alb, J, &kap, sweep, &s, &Niter));
 	for (int k = 0; k < N; k++) err = fmax(err, fabs(J[k] / Jx[k] - 1.0));
 	*kap_out = kap;
 
@@ -478,13 +485,13 @@ static void check_before_after(void)
 	CHECK(bgScatterPending(rh, 0) && bgScatterPending(rh, 1),
 		  "the first sweep does not iterate first");
 
-	bgScatterBefore(rh, 0, N, Jdag, Js, sweep, &s);
+	CHECK_OK(bgScatterBefore(rh, 0, N, Jdag, Js, sweep, &s));
 	for (int k = 0; k < N; k++) err = fmax(err, fabs(Js[k] / Jx[k] - 1.0));
 	CHECK(err < 1.0e-8, "J* from J = 0 off by %.2e", err);
 	CHECK(bgScatterPending(rh, 0), "an iterated wavelength was dropped");
 
 	memcpy(u, Js, N * sizeof(double));
-	bgScatterBefore(rh, 0, N, u, Js, sweep, &s);
+	CHECK_OK(bgScatterBefore(rh, 0, N, u, Js, sweep, &s));
 	CHECK(!bgScatterPending(rh, 0), "a converged wavelength stays pending");
 	CHECK(bgScatterPending(rh, 1), "wavelength 1 was dropped");
 
@@ -505,6 +512,49 @@ static void check_before_after(void)
 	free(A);
 	free(alb);
 	free(u);
+}
+
+/* --- A sweep that fails (Q-58): bgScatterIterate and bgScatterBefore
+	   return its status at once, with their work arrays freed (the
+	   sanitizer build checks for leaks) --            -------------- */
+
+static void check_sweep_fails(void)
+{
+	Slab    s;
+	int     N    = 32;
+	double *Jdag = calloc(N, sizeof(double)), *Jfs = malloc(N * sizeof(double)),
+		   *A = malloc(3 * N * sizeof(double)), *alb = malloc(N * sizeof(double)),
+		   *J = malloc(N * sizeof(double)), kap = 0.0;
+
+	slab_init(&s, N, 1.0e-4, FALSE);
+	rh->input.bg_operator  = BG_OPERATOR_TRIDIAGONAL;
+	rh->input.bg_depth     = 3;
+	rh->input.bg_iterLimit = 1.0e-10;
+	rh->input.bg_NmaxIter  = 1000;
+	for (int k = 0; k < N; k++) alb[k] = 1.0 - s.eps;
+
+	CHECK_OK(sweep(rh, &s, Jdag, Jfs, A, NULL));
+	s.fail_at = 3;
+	CHECK(bgScatterIterate(rh, N, Jdag, Jfs, A, alb, J, &kap, sweep, &s, &Niter) == RH_E_DATA &&
+			  Failed(rh) && rh->error.code == RH_E_DATA,
+		  "%s", "bgScatterIterate: the failure of the third sweep was not returned");
+	ClearError(rh);
+
+	rh->spectrum.Nspect = 1;
+	bgScatterSetup(rh);
+	for (int fail = 1; fail <= 2; fail++) {
+		s.fail_at = fail;
+		CHECK(bgScatterBefore(rh, 0, N, Jdag, J, sweep, &s) == RH_E_DATA && Failed(rh),
+			  "bgScatterBefore: the failure of sweep %d was not returned", fail);
+		ClearError(rh);
+	}
+
+	slab_free(&s);
+	free(Jdag);
+	free(Jfs);
+	free(A);
+	free(alb);
+	free(J);
 }
 
 /* --- With S_BEZIER3, the choice of the linear solver per wavelength
@@ -568,6 +618,7 @@ int main(void)
 	check_warm_start(1.0e-6, BG_OPERATOR_TRIDIAGONAL);
 	check_warm_start(1.0e-6, BG_OPERATOR_DIAGONAL);
 	check_before_after();
+	check_sweep_fails();
 	check_linear_choice();
 
 	return check_summary("test_bgscatter");

@@ -442,9 +442,9 @@ static void pushPair(int N, int *Npairs, int *inew, const double *u,
 
 /* ------- begin -------------------------- bgScatterIterate.c ------ */
 
-int bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const double *Jfs,
-					 const double *A, const double *albedo, double *J,
-					 double *kap, BgSweep sweep, void *ctx)
+rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const double *Jfs,
+						   const double *A, const double *albedo, double *J,
+						   double *kap, BgSweep sweep, void *ctx, int *Niter)
 {
 	register int k;
 
@@ -457,12 +457,15 @@ int bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const double *
 	AndersonOptions     opt;
 	AndersonSolve       info;
 	Anderson           *a = NULL;
+	rh_status           status;
 
 	/* --- Jdag: the J the main sweep started from; Jfs: its formal
 		   solution; A: the tridiagonal of dJ/du, A[3k + i] = dJ_k/
 		   du_k-1+i; albedo: the angle average of sca_c / chi. J (may
 		   be Jfs) gets the result. kap: in, the last kappa of this
-		   wavelength (<= 0: none); out, the new one (N-66) -- ---- */
+		   wavelength (<= 0: none); out, the new one (N-66). *Niter:
+		   the formal solutions it took (sweep). A failure of sweep is
+		   returned at once --                          ---- */
 
 	u    = (double *) mallocOrAbort(6 * Nspace * sizeof(double));
 	g    = u + Nspace;
@@ -478,7 +481,8 @@ int bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const double *
 	if (errFactor(*kap, amax) * r <= rh->input.bg_iterLimit) {
 		memcpy(J, g, Nspace * sizeof(double));
 		free(u);
-		return 0;
+		*Niter = 0;
+		return RH_OK;
 	}
 	un    = (double *) mallocOrAbort((6 + 4 * KAPPA_PAIRS) * Nspace * sizeof(double));
 	Jn    = un + Nspace;
@@ -533,7 +537,7 @@ int bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const double *
 			memcpy(un, g, Nspace * sizeof(double));
 		memcpy(u, un, Nspace * sizeof(double));
 
-		sweep(rh, ctx, u, Jn, An, NULL);
+		RH_TRY_GOTO(status, failed, sweep(rh, ctx, u, Jn, An, NULL));
 		precondStep(rh, Nspace, u, Jn, An, g, work);
 		niter++;
 		r = relChange(Nspace, u, g);
@@ -561,7 +565,15 @@ int bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const double *
 	free(gamma);
 	free(un);
 	free(u);
-	return niter;
+	*Niter = niter;
+	return RH_OK;
+
+failed:
+	andersonFree(a);
+	free(gamma);
+	free(un);
+	free(u);
+	return status;
 }
 /* ------- end ---------------------------- bgScatterIterate.c ------ */
 
@@ -575,13 +587,14 @@ bool_t bgScatterPending(RHState *rh, int nspect)
 
 /* ------- begin -------------------------- bgScatterBefore.c ------- */
 
-void bgScatterBefore(RHState *rh, int nspect, int Nspace, const double *Jdag,
-					 double *Jstar, BgSweep sweep, void *ctx)
+rh_status bgScatterBefore(RHState *rh, int nspect, int Nspace, const double *Jdag,
+						  double *Jstar, BgSweep sweep, void *ctx)
 {
 	register int k;
 
-	int     niter;
-	double *Jfs, *A, *albedo, kap = rh->bgscatter.kappa[nspect];
+	int       niter;
+	rh_status status;
+	double   *Jfs, *A, *albedo, kap = rh->bgscatter.kappa[nspect];
 
 	/* --- One formal solution from Jdag, the iteration from there to
 		   J*, the source of the main sweep. A wavelength the scattering
@@ -593,9 +606,9 @@ void bgScatterBefore(RHState *rh, int nspect, int Nspace, const double *Jdag,
 	Jfs    = (double *) mallocOrAbort(5 * Nspace * sizeof(double));
 	A      = Jfs + Nspace;
 	albedo = A + 3 * Nspace;
-	sweep(rh, ctx, Jdag, Jfs, A, albedo);
-	niter                       = bgScatterIterate(rh, Nspace, Jdag, Jfs, A, albedo, Jstar, &kap,
-												   sweep, ctx);
+	RH_TRY_GOTO(status, failed, sweep(rh, ctx, Jdag, Jfs, A, albedo));
+	RH_TRY_GOTO(status, failed,
+				bgScatterIterate(rh, Nspace, Jdag, Jfs, A, albedo, Jstar, &kap, sweep, ctx, &niter));
 	rh->bgscatter.kappa[nspect] = (float) kap;
 	if (niter == 0) rh->bgscatter.pending[nspect] = 0;
 
@@ -612,6 +625,11 @@ void bgScatterBefore(RHState *rh, int nspect, int Nspace, const double *Jdag,
 	rh->bgscatter.stats.Nsweeps++;
 	pthread_mutex_unlock(&rh->bgscatter.lock);
 	free(Jfs);
+	return RH_OK;
+
+failed:
+	free(Jfs);
+	return status;
 }
 /* ------- end ---------------------------- bgScatterBefore.c ------- */
 

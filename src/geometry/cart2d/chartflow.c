@@ -95,7 +95,7 @@ int main(int argc, char *argv[])
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unable to open inputfile %s",
 			  rh->input.background_File);
 	}
-	readBRS(rh);
+	ExitOnError(rh, readBRS(rh));
 
 	ExitOnError(rh, getProfiles(rh));
 	ExitOnError(rh, initSolution(rh));
@@ -145,7 +145,7 @@ int main(int argc, char *argv[])
 
 		if (rh->input.limit_memory) {
 			J = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-			readJlambda(rh, wave_index[n], J);
+			ExitOnError(rh, readJlambda(rh, wave_index[n], J));
 		} else {
 			J = rh->spectrum.J[wave_index[n]];
 		}
@@ -171,10 +171,10 @@ int main(int argc, char *argv[])
 					initialize = (mu == 0 && to_obs == 0);
 
 					if (initialize || rh->atmos.backgrflags[wave_index[n]].hasline)
-						readBackground(rh, wave_index[n], mu, to_obs);
+						ExitOnError(rh, readBackground(rh, wave_index[n], mu, to_obs));
 
 					if (initialize || boundbound)
-						Opacity(rh, wave_index[n], mu, to_obs, initialize);
+						ExitOnError(rh, Opacity(rh, wave_index[n], mu, to_obs, initialize));
 
 					for (k = 0; k < rh->atmos.Nspace; k++) {
 						chi[k] = as->chi[k] + as->chi_c[k];
@@ -199,8 +199,8 @@ int main(int argc, char *argv[])
 				}
 			}
 		} else {
-			Opacity(rh, wave_index[n], 0, 0, initialize = TRUE);
-			readBackground(rh, wave_index[n], 0, 0);
+			ExitOnError(rh, Opacity(rh, wave_index[n], 0, 0, initialize = TRUE));
+			ExitOnError(rh, readBackground(rh, wave_index[n], 0, 0));
 
 			/* --- The active opacity and emissivity are in as->chi and
 				   as->eta, as in the angle-dependent case above. This

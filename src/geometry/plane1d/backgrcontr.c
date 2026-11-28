@@ -69,7 +69,7 @@ int main(int argc, char *argv[])
 	}
 	fclose(fp);
 
-	backgrOpac(rh, Nlambda, lambda);
+	ExitOnError(rh, backgrOpac(rh, Nlambda, lambda));
 
 	free(lambda);
 }

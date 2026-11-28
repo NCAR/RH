@@ -50,22 +50,22 @@ bool_t xdr_counted_string(XDR *xdrs, char **p)
 
 /* ------- begin -------------------------- writeAtmos.c ------------ */
 
-void writeAtmos(RHState *rh, Atmosphere *atmos)
+rh_status writeAtmos(RHState *rh, Atmosphere *atmos)
 {
 	const char   routineName[] = "writeAtmos";
 	register int n;
 
-	bool_t result = TRUE;
-	int    Nspace = atmos->Nspace;
-	char  *elemID, *atmosID;
-	FILE  *fp_out;
-	XDR    xdrs;
+	bool_t    result = TRUE;
+	int       Nspace = atmos->Nspace;
+	char     *elemID, *atmosID;
+	FILE     *fp_out;
+	XDR       xdrs;
+	rh_status status = RH_OK;
 
-	if (!strcmp(rh->input.atmos_output, "none")) return;
+	if (!strcmp(rh->input.atmos_output, "none")) return RH_OK;
 
 	if ((fp_out = fopen(rh->input.atmos_output, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s", rh->input.atmos_output);
-		return;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", rh->input.atmos_output);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
@@ -106,11 +106,12 @@ void writeAtmos(RHState *rh, Atmosphere *atmos)
 	}
 
 	if (!result) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to write proper amount to output file %s",
-			  rh->input.atmos_output);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write proper amount to output file %s",
+					  rh->input.atmos_output);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
+	return status;
 }
 /* ------- end ---------------------------- writeAtmos.c ------------ */
 

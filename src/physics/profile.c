@@ -224,7 +224,10 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 							line->wphi[k] += phi[k] * wlamu;
 						}
 					}
-					if (rh->input.limit_memory) writeProfile(rh, line, lamu, phi);
+					if (rh->input.limit_memory && writeProfile(rh, line, lamu, phi) != RH_OK) {
+						free(v);
+						return;
+					}
 				}
 			}
 		}
@@ -248,7 +251,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 				phi[k] = (float) p;
 				line->wphi[k] += phi[k] * wlamu;
 			}
-			if (rh->input.limit_memory) writeProfile(rh, line, la, phi);
+			if (rh->input.limit_memory && writeProfile(rh, line, la, phi) != RH_OK) return;
 		}
 	}
 }

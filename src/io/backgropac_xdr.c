@@ -36,7 +36,7 @@ bool_t write_contrib_xdr(XDR *xdrs, char *label, enum opac_type type,
 
 /* ------- begin -------------------------- backgrOpac.c ------------ */
 
-void backgrOpac(RHState *rh, int Nlambda, double *lambda)
+rh_status backgrOpac(RHState *rh, int Nlambda, double *lambda)
 {
 	const char   routineName[] = "backgrOpac";
 	register int nspect, n, k;
@@ -46,12 +46,13 @@ void backgrOpac(RHState *rh, int Nlambda, double *lambda)
 	bool_t         do_fudge;
 	int            Nfudge;
 	enum opac_type type;
-	double        *chi, *eta, *scatt, *thomson,
-		Hmin_fudge, scatt_fudge, metal_fudge, *lambda_fudge = NULL,
-											  **fudge = NULL;
-	Atom *He;
-	FILE *fp_out, *fp_fudge;
-	XDR   xdrs;
+	double        *chi = NULL, *eta = NULL, *scatt = NULL, *thomson = NULL,
+		   Hmin_fudge, scatt_fudge, metal_fudge, *lambda_fudge      = NULL,
+		   **fudge = NULL;
+	Atom     *He;
+	FILE     *fp_out, *fp_fudge = NULL;
+	XDR       xdrs;
+	rh_status result;
 
 	/* --- Only evaluate for static case --              -------------- */
 
@@ -60,12 +61,12 @@ void backgrOpac(RHState *rh, int Nlambda, double *lambda)
 
 	if (rh->input.solve_ne) Solve_ne(rh, rh->atmos.ne, TRUE);
 
-	ExitOnError(rh, SetLTEQuantities(rh));
+	RH_TRY(SetLTEQuantities(rh));
 
 	if (rh->input.NonICE)
-		readMolecules(rh, MOLECULAR_CONCENTRATION_FILE);
+		RH_TRY(readMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
 	else
-		ExitOnError(rh, ChemicalEquilibrium(rh, N_MAX_CHEM_ITER, CHEM_ITER_LIMIT));
+		RH_TRY(ChemicalEquilibrium(rh, N_MAX_CHEM_ITER, CHEM_ITER_LIMIT));
 
 	if (strcmp(rh->input.fudgeData, "none")) {
 		do_fudge = TRUE;
@@ -74,22 +75,23 @@ void backgrOpac(RHState *rh, int Nlambda, double *lambda)
 			   missing UV backround line haze --           -------------- */
 
 		if ((fp_fudge = fopen(rh->input.fudgeData, "r")) == NULL) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Unable to open input file %s", rh->input.fudgeData);
+			return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", rh->input.fudgeData);
 		}
 		Message(rh, "\n-Fudging background opacities with file\n  %s\n\n",
 				rh->input.fudgeData);
 
-		ExitOnError(rh, getLine(rh, fp_fudge, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, COMMENT_CHAR, inputLine));
 		sscanf(inputLine, "%d", &Nfudge);
 		lambda_fudge = (double *) mallocOrAbort(Nfudge * sizeof(double));
 		fudge        = matrix_double(rh, 3, Nfudge);
 		for (n = 0; n < Nfudge; n++) {
-			ExitOnError(rh, getLine(rh, fp_fudge, COMMENT_CHAR, inputLine));
+			RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, COMMENT_CHAR, inputLine));
 			sscanf(inputLine, "%lf %lf %lf %lf", &lambda_fudge[n],
 				   &fudge[0][n], &fudge[1][n], &fudge[2][n]);
 		}
 		for (n = 0; n < 3 * Nfudge; n++) fudge[0][n] += 1.0;
 		fclose(fp_fudge);
+		fp_fudge = NULL;
 	} else
 		do_fudge = FALSE;
 
@@ -104,7 +106,7 @@ void backgrOpac(RHState *rh, int Nlambda, double *lambda)
 
 	He = (rh->atmos.elements[1].model) ? rh->atmos.elements[1].model : NULL;
 
-	ExitOnError(rh, backgroundPrepare(rh));
+	RH_TRY_GOTO(result, failed, backgroundPrepare(rh));
 
 	/* --- Go through wavelengths one-by-one --          -------------- */
 
@@ -117,9 +119,9 @@ void backgrOpac(RHState *rh, int Nlambda, double *lambda)
 				(int) log10(lambda[nspect]) + 5);
 		sprintf(contribution_out, format, lambda[nspect]);
 		if ((fp_out = fopen(contribution_out, "w")) == NULL) {
-			Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s",
-				  contribution_out);
-			return;
+			result = Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
+						  contribution_out);
+			goto failed;
 		}
 		xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
@@ -176,7 +178,7 @@ void backgrOpac(RHState *rh, int Nlambda, double *lambda)
 			write_contrib_xdr(&xdrs, "HYDROGEN_BF", type = ABSORPTION,
 							  rh->atmos.Nspace, chi);
 		}
-		ExitOnError(rh, Hydrogen_ff(rh, lambda[nspect], chi));
+		RH_TRY_GOTO(result, failed_out, Hydrogen_ff(rh, lambda[nspect], chi));
 		write_contrib_xdr(&xdrs, "HYDROGEN_FF", type = ABSORPTION,
 						  rh->atmos.Nspace, chi);
 
@@ -259,6 +261,24 @@ void backgrOpac(RHState *rh, int Nlambda, double *lambda)
 		free(lambda_fudge);
 		freeMatrix(rh, (void **) fudge);
 	}
+	return RH_OK;
+
+	/* --- After a failure: free and close what this call holds; the
+		   models read before stay with the run (phase 4) -- ------ */
+
+failed_out:
+	xdr_destroy(&xdrs);
+	fclose(fp_out);
+failed:
+	if (fp_fudge != NULL) fclose(fp_fudge);
+	free(lambda_fudge);
+	if (fudge != NULL) freeMatrix(rh, (void **) fudge);
+	free(chi);
+	free(eta);
+	free(scatt);
+	free(thomson);
+	backgroundCleanup(rh);
+	return result;
 }
 /* ------- end ---------------------------- backgrOpac.c ------------ */
 

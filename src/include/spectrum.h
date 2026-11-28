@@ -53,7 +53,8 @@ typedef struct {
 
 /* --- Associated function prototypes --               -------------- */
 
-double                 Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute);
+RH_NODISCARD rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute,
+							  double *dJmax);
 RH_NODISCARD rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 									 double *dJmax);
 
@@ -97,30 +98,30 @@ typedef struct {
 } OpacityState;
 
 #define OPACITY_STATE_INIT {.as_pool_lock = PTHREAD_MUTEX_INITIALIZER}
-void initSpectrum(void);
-void Opacity(RHState *rh, int nspect, int mu, bool_t top_to_bottom, bool_t activate);
-void Planck(int Nspace, double *T, double lambda0, double *Bnu);
+void                   initSpectrum(void);
+RH_NODISCARD rh_status Opacity(RHState *rh, int nspect, int mu, bool_t top_to_bottom, bool_t activate);
+void                   Planck(int Nspace, double *T, double lambda0, double *Bnu);
 
-void readJlambda(RHState *rh, int nspect, double *J);
-void writeJlambda(RHState *rh, int nspect, double *J);
-void readJ20lambda(RHState *rh, int nspect, double *J20);
-void writeJ20lambda(RHState *rh, int nspect, double *J20);
-void writeJgas(RHState *rh, double **Jgas);
-void initJgasRows(RHState *rh, const char *isPRD);
-void beginJgas(RHState *rh, bool_t redistribute);
-void endJgas(RHState *rh, bool_t redistribute);
-void addJgasRow(RHState *rh, int nspect, double wmu, double *I);
-void addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, double *I);
-long prdhIndex(RHState *rh, int nspect, int mu, int to_obs, int k);
-void initJgasLocks(RHState *rh);
-void freeJgasBuffer(void);
-void readJgas(RHState *rh, double **Jgas);
+RH_NODISCARD rh_status readJlambda(RHState *rh, int nspect, double *J);
+RH_NODISCARD rh_status writeJlambda(RHState *rh, int nspect, double *J);
+RH_NODISCARD rh_status readJ20lambda(RHState *rh, int nspect, double *J20);
+RH_NODISCARD rh_status writeJ20lambda(RHState *rh, int nspect, double *J20);
+RH_NODISCARD rh_status writeJgas(RHState *rh, double **Jgas);
+RH_NODISCARD rh_status initJgasRows(RHState *rh, const char *isPRD);
+void                   beginJgas(RHState *rh, bool_t redistribute);
+void                   endJgas(RHState *rh, bool_t redistribute);
+RH_NODISCARD rh_status addJgasRow(RHState *rh, int nspect, double wmu, double *I);
+RH_NODISCARD rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, double *I);
+long                   prdhIndex(RHState *rh, int nspect, int mu, int to_obs, int k);
+RH_NODISCARD rh_status initJgasLocks(RHState *rh);
+void                   freeJgasBuffer(void);
+RH_NODISCARD rh_status readJgas(RHState *rh, double **Jgas);
 
-void readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
-void writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
-void writeSpectrum(RHState *rh, Spectrum *spectrum);
-void freeSpectrum(RHState *rh, Spectrum *spectrum);
-void writeOpacity(RHState *rh);
+RH_NODISCARD rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
+RH_NODISCARD rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
+RH_NODISCARD rh_status writeSpectrum(RHState *rh, Spectrum *spectrum);
+void                   freeSpectrum(RHState *rh, Spectrum *spectrum);
+RH_NODISCARD rh_status writeOpacity(RHState *rh);
 
 /* --- Wavelength conversion --                         ------------- */
 

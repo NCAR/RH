@@ -1,0 +1,251 @@
+/* ------- file: -------------------------- test_xdrio.c ------------
+
+	   The error paths of the XDR readers and writers of src/io and of
+	   readj.c (Q-58), in the process, so that LeakSanitizer also checks
+	   the frees. Each failure returns its status with the routine that
+	   recorded it and closes the files the function opened: the number
+	   of open file descriptors is the same before and after (all are
+	   counted, portably: CI also runs on macOS). The files with fixed
+	   names (Jgas.dat, brs.out, radrate.H.out) are made in a directory
+	   of the test's own:
+
+	   -- populations (writePopulations, readPopulations): a round trip;
+		  a file that does not open; populations of another atmosphere
+		  and of another number of levels (xdr_populations, which frees
+		  the ID it read once); a file that is empty; an output file
+		  that cannot be opened; readMolPops of a file that does not
+		  open;
+	   -- readJgas: Jgas.dat missing and too short (the file is closed);
+	   -- readJlambda from a file that is not open;
+	   -- readB: "none", a file that does not open, and one that is
+		  empty (the file is closed);
+	   -- readRadRate, readBRS and readMolecules of files that do not
+		  exist; writeMolecules, writeAtmos, writeSpectrum and
+		  writeOpacity to files that cannot be opened.
+	   --                                              -------------- */
+
+#include <stdlib.h>
+#include <string.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
+
+#include "rh.h"
+#include "atom.h"
+#include "atmos.h"
+#include "spectrum.h"
+#include "background.h"
+#include "inputs.h"
+#include "error.h"
+#include "xdr.h"
+#include "state.h"
+#include "check.h"
+
+#define MISSING   "no_such_directory/no_such.file"
+#define NSPACE    3
+#define NLEVEL    2
+#define NSPECT    4
+#define POPS_FILE "pops.test.out"
+
+/* --- The number of open file descriptors --         -------------- */
+
+static int openFds(void)
+{
+	long max = sysconf(_SC_OPEN_MAX);
+	int  fd, count = 0;
+
+	if (max < 0 || max > 4096) max = 4096;
+	for (fd = 0; fd < max; fd++)
+		if (fcntl(fd, F_GETFD) != -1) count++;
+	return count;
+}
+
+/* --- The recorded error is code from routine, its message contains
+	   text; no file was left open; clears the error -- ------------- */
+
+static void expectError(rh_status got, rh_status code, const char *routine,
+						const char *text, int nopen, const char *what)
+{
+	CHECK(got == code && Failed(rh) && rh->error.code == code,
+		  "%s: status %d, recorded %d, want %d", what, (int) got,
+		  (int) rh->error.code, (int) code);
+	CHECK(rh->error.routine && !strcmp(rh->error.routine, routine),
+		  "%s: routine %s, want %s", what, rh->error.routine, routine);
+	CHECK(rh->error.message && strstr(rh->error.message, text),
+		  "%s: message \"%s\" lacks \"%s\"", what, rh->error.message, text);
+	CHECK(openFds() == nopen, "%s: a file was left open", what);
+	ClearError(rh);
+}
+
+/* --- A file with the given bytes --                 -------------- */
+
+static void writeBytes(const char *path, const void *bytes, size_t n)
+{
+	FILE *fp = fopen(path, "w");
+
+	CHECK(fp != NULL, "cannot create %s", path);
+	if (fp == NULL) return;
+	if (n > 0) CHECK(fwrite(bytes, 1, n, fp) == n, "cannot write %s", path);
+	fclose(fp);
+}
+
+static void testPopulations(void)
+{
+	static Atom     atom;
+	static Molecule molecule;
+	int             nopen = openFds(), i, k;
+
+	initAtom(&atom);
+	atom.Nlevel = NLEVEL;
+	atom.n      = matrix_double(rh, NLEVEL, NSPACE);
+	atom.nstar  = matrix_double(rh, NLEVEL, NSPACE);
+	for (i = 0; i < NLEVEL; i++)
+		for (k = 0; k < NSPACE; k++) {
+			atom.n[i][k]     = 1.0 + i + 0.1 * k;
+			atom.nstar[i][k] = 2.0 + i + 0.1 * k;
+		}
+
+	/* --- Round trip --                                 -------------- */
+
+	atom.popsoutFile = POPS_FILE;
+	atom.popsinFile  = POPS_FILE;
+	CHECK_OK(writePopulations(rh, &atom));
+	atom.n[1][2] = 0.0;
+	CHECK_OK(readPopulations(rh, &atom));
+	CHECK(atom.n[1][2] == 2.0 + 0.2, "populations read back as %g", atom.n[1][2]);
+	CHECK(openFds() == nopen, "%s", "the round trip left a file open");
+
+	/* --- Another atmosphere: the ID read is freed once -- -------- */
+
+	strcpy(rh->atmos.ID, "another atmosphere");
+	expectError(readPopulations(rh, &atom), RH_E_DATA, "xdr_populations",
+				"Populations were computed with atmosphere", nopen, "another atmosphere");
+	strcpy(rh->atmos.ID, "test atmosphere");
+
+	/* --- Another number of levels --                   -------------- */
+
+	atom.Nlevel = NLEVEL + 1;
+	expectError(readPopulations(rh, &atom), RH_E_DATA, "xdr_populations",
+				"Populations have 2 levels at 3 depths", nopen, "another number of levels");
+	atom.Nlevel = NLEVEL;
+
+	/* --- A file that does not open, one that is empty -- ---------- */
+
+	atom.popsinFile = MISSING;
+	expectError(readPopulations(rh, &atom), RH_E_DATA, "readPopulations",
+				"Unable to open input file " MISSING, nopen, "populations missing");
+	writeBytes("empty.pops", "", 0);
+	atom.popsinFile = "empty.pops";
+	expectError(readPopulations(rh, &atom), RH_E_DATA, "readPopulations",
+				"Unable to read from input file empty.pops", nopen, "populations empty");
+	atom.popsoutFile = MISSING;
+	expectError(writePopulations(rh, &atom), RH_E_DATA, "writePopulations",
+				"Unable to open output file " MISSING, nopen, "populations not written");
+
+	molecule.popsFile = MISSING;
+	molecule.Nv       = NLEVEL;
+	molecule.nv       = atom.n;
+	expectError(readMolPops(rh, &molecule), RH_E_DATA, "readMolPops",
+				"Unable to open input file " MISSING, nopen, "molecular populations missing");
+
+	freeMatrix(rh, (void **) atom.n);
+	freeMatrix(rh, (void **) atom.nstar);
+	remove(POPS_FILE);
+	remove("empty.pops");
+}
+
+static void testJ(void)
+{
+	double J[NSPACE], **Jgas = matrix_double(rh, NSPECT, NSPACE);
+	char   bytes[3 * sizeof(double)] = {0};
+	int    nopen                     = openFds();
+
+	expectError(readJgas(rh, Jgas), RH_E_DATA, "readJgas", "Cannot open Jgas.dat for reading",
+				nopen, "Jgas.dat missing");
+	writeBytes("Jgas.dat", bytes, sizeof(bytes));
+	expectError(readJgas(rh, Jgas), RH_E_DATA, "readJgas", "Error reading Jgas.dat (12 values",
+				nopen, "Jgas.dat too short");
+	remove("Jgas.dat");
+
+	rh->spectrum.fd_J = -1;
+	expectError(readJlambda(rh, 1, J), RH_E_DATA, "readJlambda", "Error reading file: offset = 24",
+				nopen, "J file not open");
+	freeMatrix(rh, (void **) Jgas);
+}
+
+static void testReadB(void)
+{
+	static Atmosphere atmos;
+	bool_t            stokes = TRUE;
+	int               nopen  = openFds();
+
+	atmos.Nspace = NSPACE;
+	strcpy(rh->input.Stokes_input, "none");
+	CHECK(readB(rh, &atmos, &stokes) == RH_OK && !stokes, "%s", "readB of \"none\"");
+
+	strcpy(rh->input.Stokes_input, MISSING);
+	expectError(readB(rh, &atmos, &stokes), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
+				nopen, "magnetic field missing");
+
+	writeBytes("empty.B", "", 0);
+	strcpy(rh->input.Stokes_input, "empty.B");
+	rh->input.xdr_endian = FALSE;
+	expectError(readB(rh, &atmos, &stokes), RH_E_DATA, "readB",
+				"Unable to read from input file empty.B", nopen, "magnetic field empty");
+	free(atmos.B);
+	free(atmos.gamma_B);
+	free(atmos.chi_B);
+	remove("empty.B");
+}
+
+static void testOthers(void)
+{
+	static Atom atom;
+	int         nopen = openFds();
+
+	initAtom(&atom);
+	strcpy(atom.ID, "H ");
+	strcpy(rh->input.radrateFile, "radrate.out");
+	expectError(readRadRate(rh, &atom), RH_E_DATA, "readRadRate",
+				"Unable to open input file radrate.H.out", nopen, "radiative rates missing");
+
+	expectError(readBRS(rh), RH_E_DATA, "readBRS", "Unable to open input file brs.out", nopen,
+				"brs.out missing");
+	expectError(readMolecules(rh, MISSING), RH_E_DATA, "readMolecules",
+				"Unable to open intput file " MISSING, nopen, "molecules missing");
+	expectError(writeMolecules(rh, MISSING), RH_E_DATA, "writeMolecules",
+				"Unable to open output file " MISSING, nopen, "molecules not written");
+
+	strcpy(rh->input.atmos_output, MISSING);
+	expectError(writeAtmos(rh, &rh->atmos), RH_E_DATA, "writeAtmos",
+				"Unable to open output file " MISSING, nopen, "atmosphere not written");
+	strcpy(rh->input.spectrum_output, MISSING);
+	expectError(writeSpectrum(rh, &rh->spectrum), RH_E_DATA, "writeSpectrum",
+				"Unable to open output file " MISSING, nopen, "spectrum not written");
+	strcpy(rh->input.opac_output, MISSING);
+	expectError(writeOpacity(rh), RH_E_DATA, "writeOpacity",
+				"Unable to open output file " MISSING, nopen, "opacities not written");
+}
+
+int main(void)
+{
+	char dir[] = "test_xdrio_XXXXXX";
+
+	rh->commandline.logfile = stderr;
+	rh->commandline.quiet   = TRUE;
+	rh->atmos.Nspace        = NSPACE;
+	rh->spectrum.Nspect     = NSPECT;
+	strcpy(rh->atmos.ID, "test atmosphere");
+
+	if (!mkdtemp(dir) || chdir(dir)) {
+		perror("test_xdrio: directory");
+		return 1;
+	}
+	testPopulations();
+	testJ();
+	testReadB();
+	testOthers();
+	if (chdir("..") == 0) rmdir(dir);
+
+	return check_summary("test_xdrio");
+}

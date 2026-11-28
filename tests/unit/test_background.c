@@ -10,10 +10,11 @@
 		  as the float rounding of the scaled value, also far below the
 		  smallest float (1e-60); the file holds 4 bytes per value;
 	   -- a file in the old format (double, unscaled) reads back exactly;
-	   -- an emissivity beyond the range of the file is a fatal error;
+	   -- an emissivity beyond the range of the file returns
+		  RH_E_NUMERIC (and frees the conversion buffer);
 	   -- brs.out round trip: the format ints are written and read back;
 		  a brs.out without them (older versions) means double, scale 1;
-		  an unknown format is a fatal error.
+		  an unknown format returns RH_E_DATA.
 	   --                                              -------------- */
 
 #include <fcntl.h>
@@ -22,7 +23,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include "rh.h"
@@ -34,13 +34,6 @@
 #include "error.h"
 #include "check.h"
 #include "state.h"
-
-void writeBRS(RHState *rh);
-void readBRS(RHState *rh);
-int  backgroundRecords(RHState *rh, int nspect);
-int  writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi_c,
-					 double *eta_c, double *sca_c, double *chip_c);
-void readBackground(RHState *rh, int nspect, int mu, bool_t to_obs);
 
 #define NSPACE 7
 #define NSPECT 3
@@ -98,9 +91,11 @@ static int open_file(const char *name)
 
 static void write_all(void)
 {
+	int Nwrite;
+
 	for (int nspect = 0; nspect < NSPECT; nspect++)
-		writeBackground(rh, nspect, 0, FALSE, chi[nspect], eta[nspect], sca[nspect],
-						chip[nspect]);
+		CHECK_OK(writeBackground(rh, nspect, 0, FALSE, chi[nspect], eta[nspect], sca[nspect],
+								 chip[nspect], &Nwrite));
 }
 
 /* --- What the file should give back: the value itself (double file)
@@ -123,7 +118,7 @@ static void check_read_back(const char *what)
 		memset(as->eta_c, 0, 4 * NSPACE * sizeof(double));
 		memset(as->sca_c, 0, NSPACE * sizeof(double));
 		memset(as->chip_c, 0, 3 * NSPACE * sizeof(double));
-		readBackground(rh, nspect, 0, FALSE);
+		CHECK_OK(readBackground(rh, nspect, 0, FALSE));
 
 		Nrec = rh->atmos.backgrflags[nspect].ispolarized ? 4 : 1;
 		for (k = 0; k < Nrec * NSPACE; k++) {
@@ -146,44 +141,16 @@ static void check_read_back(const char *what)
 	}
 }
 
-/* --- In the child of is_fatal, RH's Error() exits with buffers still
-	   allocated, as it does in the programs. LeakSanitizer would report
-	   them and change the exit status, so it is turned off there (an
-	   interface of LeakSanitizer; unused without it) -- ------------ */
-
-static int in_child = 0;
-
-int __lsan_is_turned_off(void);
-int __lsan_is_turned_off(void)
+static rh_status write_huge_eta(void)
 {
-	return in_child;
-}
+	int       Nwrite;
+	double    keep = eta[0][2];
+	rh_status status;
 
-/* --- Run f in a child with its output discarded; TRUE if it ended
-	   with RH's fatal exit status --                   -------------- */
-
-static bool_t is_fatal(void (*f)(void))
-{
-	pid_t pid;
-	int   status;
-
-	fflush(stdout);
-	fflush(stderr);
-	if ((pid = fork()) == 0) {
-		in_child = 1;
-		if (!freopen("/dev/null", "w", stdout) || !freopen("/dev/null", "w", stderr)) _exit(1);
-		rh->commandline.logfile = stderr;
-		f();
-		_exit(0);
-	}
-	if (pid < 0 || waitpid(pid, &status, 0) != pid) return FALSE;
-	return WIFEXITED(status) && WEXITSTATUS(status) == RH_EXIT_FATAL;
-}
-
-static void write_huge_eta(void)
-{
 	eta[0][2] = 1.0e10; /* times 2^100: beyond FLT_MAX */
-	writeBackground(rh, 0, 0, FALSE, chi[0], eta[0], sca[0], chip[0]);
+	status    = writeBackground(rh, 0, 0, FALSE, chi[0], eta[0], sca[0], chip[0], &Nwrite);
+	eta[0][2] = keep;
+	return status;
 }
 
 static void free_brs(void)
@@ -196,10 +163,10 @@ static void free_brs(void)
 	rh->atmos.backgrrecno = NULL;
 }
 
-static void read_bad_brs(void)
+static rh_status read_bad_brs(void)
 {
 	free_brs();
-	readBRS(rh);
+	return readBRS(rh);
 }
 
 int main(void)
@@ -266,14 +233,16 @@ int main(void)
 	rh->atmos.backgrbytes   = sizeof(float);
 	rh->atmos.backgretaexp  = BACKGR_ETA_EXP;
 	rh->atmos.fd_background = open_file("background.dat");
-	CHECK(is_fatal(write_huge_eta), "%s", "an emissivity of 1e10 was written without error");
+	CHECK(write_huge_eta() == RH_E_NUMERIC && Failed(rh) && rh->error.code == RH_E_NUMERIC,
+		  "%s", "an emissivity of 1e10 was written without RH_E_NUMERIC");
+	ClearError(rh);
 
 	/* --- brs.out: the format ints round trip --        -------------- */
 
-	writeBRS(rh);
+	CHECK_OK(writeBRS(rh));
 	rh->atmos.backgrbytes = rh->atmos.backgretaexp = -1;
 	free_brs();
-	readBRS(rh);
+	CHECK_OK(readBRS(rh));
 	CHECK(rh->atmos.backgrbytes == sizeof(float) && rh->atmos.backgretaexp == BACKGR_ETA_EXP,
 		  "brs.out read back as %d bytes, scale 2^%d", rh->atmos.backgrbytes,
 		  rh->atmos.backgretaexp);
@@ -289,17 +258,21 @@ int main(void)
 	CHECK(truncate("brs.out", size - 8) == 0, "%s", "truncate brs.out");
 	rh->atmos.backgrbytes = rh->atmos.backgretaexp = -1;
 	free_brs();
-	readBRS(rh);
+	CHECK_OK(readBRS(rh));
 	CHECK(rh->atmos.backgrbytes == sizeof(double) && rh->atmos.backgretaexp == 0,
 		  "old brs.out read as %d bytes, scale 2^%d", rh->atmos.backgrbytes,
 		  rh->atmos.backgretaexp);
 
-	/* --- An unknown format is fatal --                  -------------- */
+	/* --- An unknown format returns RH_E_DATA --       -------------- */
 
 	rh->atmos.backgrbytes  = 5;
 	rh->atmos.backgretaexp = 0;
-	writeBRS(rh);
-	CHECK(is_fatal(read_bad_brs), "%s", "brs.out with 5 bytes per value was accepted");
+	CHECK_OK(writeBRS(rh));
+	CHECK(read_bad_brs() == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
+		  "%s", "brs.out with 5 bytes per value was accepted");
+	CHECK(rh->error.routine && !strcmp(rh->error.routine, "xdr_BRS"), "routine %s",
+		  rh->error.routine);
+	ClearError(rh);
 
 	close(rh->atmos.fd_background);
 	free_brs();

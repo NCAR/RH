@@ -534,8 +534,9 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 							rh->atmos.backgrrecno[sc->pending[n]] = recno;
 						sc->Npending                 = 0;
 						rh->atmos.backgrrecno[index] = recno;
-						Nwrite                       = writeBackground(rh, nspect, mu, to_obs,
-																	   chi_c, eta_c, sca_c, chip_c);
+						if (writeBackground(rh, nspect, mu, to_obs, chi_c, eta_c, sca_c, chip_c,
+											&Nwrite) != RH_OK)
+							return;
 						RH_ASSERT(rh, Nwrite == backgroundRecords(rh, nspect), routineName,
 								  "Reserved and written number of records differ");
 					} else
@@ -593,8 +594,8 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 
 			if (reserveRecords(rh, job, nspect, &recno) != RH_OK) return;
 			rh->atmos.backgrrecno[nspect] = recno;
-			Nwrite                        = writeBackground(rh, nspect, 0, 0,
-															chi_c, eta_c, sca_c, NULL);
+			if (writeBackground(rh, nspect, 0, 0, chi_c, eta_c, sca_c, NULL, &Nwrite) != RH_OK)
+				return;
 			RH_ASSERT(rh, Nwrite == backgroundRecords(rh, nspect), routineName,
 					  "Reserved and written number of records differ");
 		}
@@ -629,6 +630,8 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 {
 	const char routineName[] = "Background";
 
+	rh_status status;
+
 	bool_t fromscratch;
 
 	getCPU(rh, 2, TIME_START, NULL);
@@ -644,7 +647,7 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 	RH_TRY(SetLTEQuantities(rh));
 
 	if (rh->input.NonICE)
-		readMolecules(rh, MOLECULAR_CONCENTRATION_FILE);
+		RH_TRY(readMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
 	else
 		RH_TRY(ChemicalEquilibrium(rh, N_MAX_CHEM_ITER, CHEM_ITER_LIMIT));
 
@@ -670,7 +673,10 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 						rh->input.background_File);
 		}
 		fd_open = TRUE;
-		readBRS(rh);
+		if ((status = readBRS(rh)) != RH_OK) {
+			closeBackgroundFile(rh);
+			return status;
+		}
 		mapBackground(rh);
 		return RH_OK;
 	}
@@ -693,6 +699,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	FILE         *fp_fudge = NULL;
 	BackgroundJob job;
 	rh_status     result = RH_OK;
+	bool_t        written;
 
 	/* --- The opacities, emissivities and scattering of the background
 		   at every wavelength, from the current ne, LTE populations and
@@ -914,12 +921,14 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	if (write_analyze_output) {
 		/* --- Write background record structure --          ------------ */
 
-		writeBRS(rh);
+		RH_TRY_GOTO(result, failed, writeBRS(rh));
 
 		/* --- Write out the metals and molecules --         ------------ */
 
-		writeMetals(rh, "metals.out");
-		writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE);
+		/* --- Whether metals.out was written is not checked (B-85) -- */
+
+		RH_TRY_GOTO(result, failed, writeMetals(rh, "metals.out", &written));
+		RH_TRY_GOTO(result, failed, writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
 	}
 	/* --- Clean up but keep H, H2 (atoms[0] and molecules[0], which
 		   readAtoms and readMolecularModels require; atmos.H2 is

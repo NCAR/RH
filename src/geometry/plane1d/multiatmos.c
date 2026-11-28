@@ -179,7 +179,7 @@ void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	/* --- Magnetic field is read here. --               -------------- */
 
-	atmos->Stokes = readB(rh, atmos);
+	ExitOnError(rh, readB(rh, atmos, &atmos->Stokes));
 
 	/* --- Read Hydrogen populations if present --       -------------- */
 
@@ -265,7 +265,7 @@ void convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	as = &rh->spectrum.as[ref_index];
 	alloc_as(rh, ref_index, FALSE);
-	readBackground(rh, ref_index, 0, 0);
+	ExitOnError(rh, readBackground(rh, ref_index, 0, 0));
 
 	/* --- Convert to missing depth scales --              ------------ */
 

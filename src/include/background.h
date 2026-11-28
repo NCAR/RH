@@ -127,18 +127,18 @@ RH_NODISCARD rh_status dFMetals(RHState *rh, double *dFdne);
 void                   Hydrostatic(RHState *rh, int NmaxIter, double iterLimit);
 
 RH_NODISCARD rh_status Background(RHState *rh, bool_t analyze_output, bool_t equilibria_only);
-void                   backgrOpac(RHState *rh, int Nlambda, double *lambda);
+RH_NODISCARD rh_status backgrOpac(RHState *rh, int Nlambda, double *lambda);
 RH_NODISCARD rh_status backgroundPrepare(RHState *rh);
 void                   backgroundCleanup(RHState *rh);
-void                   readBackground(RHState *rh, int nspect, int mu, bool_t top_to_bottom);
+RH_NODISCARD rh_status readBackground(RHState *rh, int nspect, int mu, bool_t top_to_bottom);
 void                   mapBackground(RHState *rh);
 void                   unmapBackground(void);
 int                    backgroundRecords(RHState *rh, int nspect);
-int                    writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
+RH_NODISCARD rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 									   double *chi_c, double *eta_c, double *sca_c,
-									   double *chip_c);
-void                   writeBRS(RHState *rh);
-void                   readBRS(RHState *rh);
+									   double *chip_c, int *Nwritten);
+RH_NODISCARD rh_status writeBRS(RHState *rh);
+RH_NODISCARD rh_status readBRS(RHState *rh);
 
 RH_NODISCARD rh_status readKuruczLines(RHState *rh, char *fileName);
 int                    rlk_ascend(const void *v1, const void *v2);

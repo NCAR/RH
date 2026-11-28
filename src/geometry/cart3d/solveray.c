@@ -145,7 +145,7 @@ int main(int argc, char *argv[])
 			Error(rh, ERROR_LEVEL_2, argv[0], "Unable to open inputfile %s",
 				  rh->input.background_File);
 		}
-		readBRS(rh);
+		ExitOnError(rh, readBRS(rh));
 	}
 
 	ExitOnError(rh, getProfiles(rh));
@@ -219,11 +219,11 @@ int main(int argc, char *argv[])
 
 		as = &rh->spectrum.as[wave_index[n]];
 		alloc_as(rh, wave_index[n], crosscoupling = FALSE);
-		Opacity(rh, wave_index[n], 0, to_obs = TRUE, initialize = TRUE);
-		readBackground(rh, wave_index[n], 0, to_obs = TRUE);
+		ExitOnError(rh, Opacity(rh, wave_index[n], 0, to_obs = TRUE, initialize = TRUE));
+		ExitOnError(rh, readBackground(rh, wave_index[n], 0, to_obs = TRUE));
 
 		if (rh->input.limit_memory) {
-			readJlambda(rh, wave_index[n], J);
+			ExitOnError(rh, readJlambda(rh, wave_index[n], J));
 		} else
 			J = rh->spectrum.J[wave_index[n]];
 

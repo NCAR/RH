@@ -132,7 +132,7 @@ static void addStokesOpacity(int Nspace, double Bijxhc_4PI, double twohnu3_c2,
 
 /* ------- begin -------------------------- Opacity.c --------------- */
 
-void Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initialize)
+rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initialize)
 {
 	const char   routineName[] = "Opacity";
 	register int k, n, nact;
@@ -146,7 +146,8 @@ void Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initialize)
 					rho_int, frac;
 	float *phi = NULL, *phi_Q = NULL, *phi_U = NULL, *phi_V = NULL,
 		  *psi_Q = NULL, *psi_U = NULL, *psi_V = NULL;
-	bool_t solveStokes = FALSE;
+	bool_t    solveStokes = FALSE;
+	rh_status status;
 
 	Atom            *atom;
 	Molecule        *molecule;
@@ -238,7 +239,10 @@ void Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initialize)
 					lamu = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
 
 					if (rh->input.limit_memory) {
-						readProfile(rh, line, lamu, phi);
+						if ((status = readProfile(rh, line, lamu, phi)) != RH_OK) {
+							free(phi);
+							return status;
+						}
 						if (solveStokes) {
 							phi_Q = phi + rh->atmos.Nspace;
 							phi_U = phi + 2 * rh->atmos.Nspace;
@@ -266,9 +270,12 @@ void Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initialize)
 						}
 					}
 				} else {
-					if (rh->input.limit_memory)
-						readProfile(rh, line, la, phi);
-					else
+					if (rh->input.limit_memory) {
+						if ((status = readProfile(rh, line, la, phi)) != RH_OK) {
+							free(phi);
+							return status;
+						}
+					} else
 						phi = line->phi[la];
 				}
 
@@ -475,6 +482,7 @@ void Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initialize)
 				as->eta[k] += molecule->rhth[nt].eta[k];
 		}
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- Opacity.c --------------- */
 

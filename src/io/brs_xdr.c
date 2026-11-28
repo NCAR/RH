@@ -30,61 +30,69 @@
 
 /* ------- begin -------------------------- writeBRS.c -------------- */
 
-void writeBRS(RHState *rh)
+rh_status writeBRS(RHState *rh)
 {
 	const char routineName[] = "writeBRS";
 
-	FILE *fp_out;
-	XDR   xdrs;
+	FILE     *fp_out;
+	XDR       xdrs;
+	bool_t    ok;
+	rh_status status;
 
 	if ((fp_out = fopen(BRS_DOT_OUT, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s", BRS_DOT_OUT);
-		return;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", BRS_DOT_OUT);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
-	if (!xdr_BRS(rh, &xdrs)) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to write to output file %s", BRS_DOT_OUT);
+	status = xdr_BRS(rh, &xdrs, &ok);
+	if (status == RH_OK && !ok) {
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", BRS_DOT_OUT);
 	}
-
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
+	return status;
 }
 /* ------- end ---------------------------- writeBRS.c -------------- */
 
 /* ------- begin -------------------------- readBRS.c --------------- */
 
-void readBRS(RHState *rh)
+rh_status readBRS(RHState *rh)
 {
 	const char routineName[] = "readBRS";
 
-	FILE *fp_in;
-	XDR   xdrs;
+	FILE     *fp_in;
+	XDR       xdrs;
+	bool_t    ok;
+	rh_status status;
 
 	if ((fp_in = fopen(BRS_DOT_OUT, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open input file %s", BRS_DOT_OUT);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", BRS_DOT_OUT);
 	}
 	xdrstdio_create(&xdrs, fp_in, XDR_DECODE);
 
-	if (!xdr_BRS(rh, &xdrs)) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read from input file %s", BRS_DOT_OUT);
+	status = xdr_BRS(rh, &xdrs, &ok);
+	if (status == RH_OK && !ok) {
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s", BRS_DOT_OUT);
 	}
-
 	xdr_destroy(&xdrs);
 	fclose(fp_in);
+	return status;
 }
 /* ------- end ---------------------------- readBRS.c --------------- */
 
 /* ------- begin -------------------------- xdr_BRS.c --------------- */
 
-bool_t xdr_BRS(RHState *rh, XDR *xdrs)
+rh_status xdr_BRS(RHState *rh, XDR *xdrs, bool_t *ok)
 {
 	const char   routineName[] = "xdr_BRS";
 	register int nspect;
 
-	char  *atmosID;
-	bool_t result = TRUE, *hasline, *ispolarized;
-	int    Nspace, Nsp, Nrecno;
+	char     *atmosID;
+	bool_t    result = TRUE, *hasline, *ispolarized;
+	int       Nspace, Nsp, Nrecno;
+	rh_status status;
+
+	*ok = FALSE;
 
 	hasline =
 		(bool_t *) mallocOrAbort(rh->spectrum.Nspect * sizeof(bool_t));
@@ -132,7 +140,8 @@ bool_t xdr_BRS(RHState *rh, XDR *xdrs)
 		result &= xdr_int(xdrs, &Nsp);
 		if (Nspace != rh->atmos.Nspace || Nsp != rh->spectrum.Nspect) {
 			free(hasline);
-			return FALSE;
+			free(ispolarized);
+			return RH_OK;
 		}
 		/* --- Flags for presence of background line --    -------------- */
 
@@ -170,15 +179,19 @@ bool_t xdr_BRS(RHState *rh, XDR *xdrs)
 		if (result && !((rh->atmos.backgrbytes == sizeof(float)) ||
 						(rh->atmos.backgrbytes == sizeof(double) &&
 						 rh->atmos.backgretaexp == 0))) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Unknown format of the background file: %d bytes"
-												  " per value, emissivity scale 2^%d",
-				  rh->atmos.backgrbytes, rh->atmos.backgretaexp);
+			status = Fail(rh, RH_E_DATA, routineName, "Unknown format of the background file: %d bytes"
+													  " per value, emissivity scale 2^%d",
+						  rh->atmos.backgrbytes, rh->atmos.backgretaexp);
+			free(hasline);
+			free(ispolarized);
+			return status;
 		}
 	}
 
 	free(hasline);
 	free(ispolarized);
 
-	return result;
+	*ok = result;
+	return RH_OK;
 }
 /* ------- end ---------------------------- xdr_BRS.c --------------- */

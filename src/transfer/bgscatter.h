@@ -13,10 +13,11 @@
 	   background scattering source sca_c u: returns the new mean
 	   intensity J and the tridiagonal of dJ/du, A[3k + i] =
 	   dJ_k / du_k-1+i (the angle sum of w (dI_k/dS_j) sca_c,j /
-	   chi_j), without side effects on rates or output -- ---- */
+	   chi_j), without side effects on rates or output; a failure is
+	   its status (the iteration stops and returns it) -- ---- */
 
-typedef void (*BgSweep)(RHState *rh, void *ctx, const double *u, double *J,
-						double *A, double *albedo);
+typedef rh_status (*BgSweep)(RHState *rh, void *ctx, const double *u, double *J,
+							 double *A, double *albedo);
 
 /* --- Per-sweep totals over all wavelengths (main thread, between
 	   sweeps) --                                      -------------- */
@@ -35,12 +36,13 @@ typedef struct {
 	   to the linear solver (N-52), it says in geometryOps
 	   (bg_supported, bg_linear_fallback; geometryops.h) -- ------- */
 
-int  bgScatterActive(RHState *rh);
-void bgScatterSetup(RHState *rh);
-int  bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const double *Jfs,
-					  const double *A, const double *albedo, double *J,
-					  double *kappa, BgSweep sweep, void *ctx);
-void bgScatterStats(RHState *rh, BgScatterStats *s, int reset);
+int                    bgScatterActive(RHState *rh);
+void                   bgScatterSetup(RHState *rh);
+RH_NODISCARD rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag,
+										const double *Jfs, const double *A,
+										const double *albedo, double *J, double *kappa,
+										BgSweep sweep, void *ctx, int *Niter);
+void                   bgScatterStats(RHState *rh, BgScatterStats *s, int reset);
 
 /* --- The state of the background scattering between calls, its part
 	   of RHState (rh->bgscatter, Q-46). The per-wavelength arrays are
@@ -65,11 +67,12 @@ typedef struct {
 	   sweep, bgScatterAfter decides from its J (Jfs, from u), A and
 	   albedo whether the next sweep iterates first -- ----------- */
 
-bool_t bgScatterPending(RHState *rh, int nspect);
-void   bgScatterBefore(RHState *rh, int nspect, int Nspace, const double *Jdag,
-					   double *Jstar, BgSweep sweep, void *ctx);
-void   bgScatterAfter(RHState *rh, int nspect, int Nspace, const double *u,
-					  const double *Jfs, const double *A, const double *albedo);
+bool_t                 bgScatterPending(RHState *rh, int nspect);
+RH_NODISCARD rh_status bgScatterBefore(RHState *rh, int nspect, int Nspace,
+									   const double *Jdag, double *Jstar, BgSweep sweep,
+									   void *ctx);
+void                   bgScatterAfter(RHState *rh, int nspect, int Nspace, const double *u,
+									  const double *Jfs, const double *A, const double *albedo);
 /* --- With S_BEZIER3, whether wavelength nspect is solved with the
 	   linear solver (N-52): where albedo exceeds
 	   BACKGROUND_LINEAR_ALBEDO; albedo < 0 keeps the last choice - */

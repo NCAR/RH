@@ -39,7 +39,7 @@
 
 /* ------- begin -------------------------- writeOpacity.c ---------- */
 
-void writeOpacity(RHState *rh)
+rh_status writeOpacity(RHState *rh)
 {
 	const char   routineName[] = "writeOpacity";
 	register int nspect, mu;
@@ -50,13 +50,13 @@ void writeOpacity(RHState *rh)
 	FILE      *fp_out;
 	XDR        xdrs;
 	ActiveSet *as;
+	rh_status  status;
 
-	if (!strcmp(rh->input.opac_output, "none")) return;
+	if (!strcmp(rh->input.opac_output, "none")) return RH_OK;
 
 	if ((fp_out = fopen(rh->input.opac_output, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s",
-			  rh->input.opac_output);
-		return;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
+					rh->input.opac_output);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
@@ -88,7 +88,7 @@ void writeOpacity(RHState *rh)
 			if (polarized || PRD_angle_dep || (rh->atmos.moving && boundbound)) {
 				for (mu = 0; mu < rh->atmos.Nrays; mu++) {
 					initialize = (mu == 0);
-					Opacity(rh, nspect, mu, to_obs = TRUE, initialize);
+					RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, mu, to_obs = TRUE, initialize));
 					result &= xdr_vector(&xdrs, (char *) as->chi, Nspace,
 										 sizeof(double), (xdrproc_t) rh_xdr_double);
 					result &= xdr_vector(&xdrs, (char *) as->eta, Nspace,
@@ -96,7 +96,7 @@ void writeOpacity(RHState *rh)
 					as_rn[nspect * rh->atmos.Nrays + mu] = ++record;
 				}
 			} else {
-				Opacity(rh, nspect, 0, to_obs = TRUE, initialize = TRUE);
+				RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, 0, to_obs = TRUE, initialize = TRUE));
 				result &= xdr_vector(&xdrs, (char *) as->chi, Nspace,
 									 sizeof(double), (xdrproc_t) rh_xdr_double);
 				result &= xdr_vector(&xdrs, (char *) as->eta, Nspace,
@@ -120,26 +120,42 @@ void writeOpacity(RHState *rh)
 		}
 	}
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to write opacities to file %s",
-			  rh->input.opac_output);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write opacities to file %s",
+					  rh->input.opac_output);
+		xdr_destroy(&xdrs);
+		fclose(fp_out);
+		free(as_rn);
+		return status;
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
 
 	if ((fp_out = fopen(ASRS_DOT_OUT, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s", ASRS_DOT_OUT);
-		return;
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", ASRS_DOT_OUT);
+		free(as_rn);
+		return status;
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
 	result &= xdr_vector(&xdrs, (char *) as_rn, Nrecord,
 						 sizeof(int), (xdrproc_t) rh_xdr_int);
 	free(as_rn);
+	status = RH_OK;
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to write record numbers to file %s",
-			  ASRS_DOT_OUT);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write record numbers to file %s",
+					  ASRS_DOT_OUT);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
+	return status;
+
+	/* --- Opacity failed: free what this call holds -- -------------- */
+
+failed_as:
+	free_as(rh, nspect, crosscoupling = FALSE);
+	xdr_destroy(&xdrs);
+	fclose(fp_out);
+	free(as_rn);
+	return status;
 }
 /* ------- end ---------------------------- writeOpacity.c ---------- */

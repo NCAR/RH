@@ -88,7 +88,7 @@ rh_status initSolution(RHState *rh)
 		rh->atmos.NPRDactive > 0) {
 
 		RH_TRY(allocMatrixDouble(rh, rh->spectrum.Nspect, rh->atmos.Nspace, &rh->spectrum.Jgas));
-		initJgasLocks(rh);
+		RH_TRY(initJgasLocks(rh));
 		RH_TRY(allocMatrixDouble(rh, rh->atmos.Nrays, rh->atmos.Nspace, &rh->spectrum.v_los));
 
 		/* --- Calculate line of sight velocity --         -------------- */
@@ -186,18 +186,20 @@ rh_status initSolution(RHState *rh)
 			/* --- Initialize J file with zeroes --          -------------- */
 
 			for (k = 0; k < rh->atmos.Nspace; k++) J[k] = 0.0;
-			for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++)
-				writeJlambda(rh, nspect, J);
+			for (nspect = 0; nspect < rh->spectrum.Nspect && status == RH_OK; nspect++)
+				status = writeJlambda(rh, nspect, J);
 
 			free(J);
+			if (status != RH_OK) goto failed;
 
 			if (rh->input.backgr_pol) {
 				J20 = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 				for (k = 0; k < rh->atmos.Nspace; k++) J20[k] = 0.0;
-				for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++)
-					writeJ20lambda(rh, nspect, J20);
+				for (nspect = 0; nspect < rh->spectrum.Nspect && status == RH_OK; nspect++)
+					status = writeJ20lambda(rh, nspect, J20);
 
 				free(J20);
+				if (status != RH_OK) goto failed;
 			}
 		}
 	} else {
@@ -206,14 +208,14 @@ rh_status initSolution(RHState *rh)
 			/* --- Fill matrix J with old values from previous run ----- -- */
 
 			for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++)
-				readJlambda(rh, nspect, rh->spectrum.J[nspect]);
+				RH_TRY_GOTO(status, failed, readJlambda(rh, nspect, rh->spectrum.J[nspect]));
 
 			close(rh->spectrum.fd_J);
 			rh->spectrum.fd_J = -1;
 
 			if (rh->input.backgr_pol) {
 				for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++)
-					readJ20lambda(rh, nspect, rh->spectrum.J20[nspect]);
+					RH_TRY_GOTO(status, failed, readJ20lambda(rh, nspect, rh->spectrum.J20[nspect]));
 
 				close(rh->spectrum.fd_J20);
 				rh->spectrum.fd_J20 = -1;
@@ -232,7 +234,7 @@ rh_status initSolution(RHState *rh)
 			/* --- File exists --                            -------------- */
 
 			fclose(fp);
-			readJgas(rh, rh->spectrum.Jgas);
+			RH_TRY_GOTO(status, failed, readJgas(rh, rh->spectrum.Jgas));
 			Message(rh, "Read spectrum.Jgas from file.");
 		} else {
 
@@ -296,8 +298,9 @@ rh_status initSolution(RHState *rh)
 
 		for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++)
 			isPRD[nspect] = containsPRDline(rh, &rh->spectrum.as[nspect]);
-		initJgasRows(rh, isPRD);
+		status = initJgasRows(rh, isPRD);
 		free(isPRD);
+		if (status != RH_OK) goto failed;
 	}
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
 		atom = rh->atmos.activeatoms[nact];
@@ -371,7 +374,7 @@ rh_status initSolution(RHState *rh)
 			break;
 
 		case OLD_POPULATIONS:
-			readPopulations(rh, atom);
+			RH_TRY_GOTO(status, failed, readPopulations(rh, atom));
 			break;
 
 		default:;
@@ -412,7 +415,7 @@ rh_status initSolution(RHState *rh)
 			break;
 
 		case OLD_POPULATIONS:
-			readMolPops(rh, molecule);
+			RH_TRY_GOTO(status, failed, readMolPops(rh, molecule));
 			break;
 
 		default:;

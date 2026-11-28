@@ -864,7 +864,10 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	}
 	for (d = 0; d < job.Ndir; d++)
 		for (lap = 0; lap < PRDline->Nlambda; lap++) {
-			readImu(rh, PRDline->Nblue + lap, d / 2, d % 2, Irow);
+			if ((result = readImu(rh, PRDline->Nblue + lap, d / 2, d % 2, Irow)) != RH_OK) {
+				free(Irow);
+				goto cleanup;
+			}
 			for (k = 0; k < rh->atmos.Nspace; k++)
 				job.Iall[((size_t) k * job.Ndir + d) * PRDline->Nlambda + lap] = Irow[k];
 		}

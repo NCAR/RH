@@ -113,3 +113,5 @@ rh_unit_test(test_alloc test_alloc.c)
 set_tests_properties(test_alloc PROPERTIES ENVIRONMENT "ASAN_OPTIONS=allocator_may_return_null=1")
 rh_unit_test(test_readers test_readers.c
   ${PROJECT_SOURCE_DIR}/src/geometry/plane1d/project.c)
+rh_unit_test(test_xdrio test_xdrio.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/plane1d/project.c)

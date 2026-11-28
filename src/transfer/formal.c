@@ -47,8 +47,8 @@ typedef struct {
 	ActiveSet *as;
 } BgCtx;
 
-static void bgSweep(RHState *rh, void *ctx, const double *u, double *J, double *A,
-					double *albedo)
+static rh_status bgSweep(RHState *rh, void *ctx, const double *u, double *J, double *A,
+						 double *albedo)
 {
 	register int k, mu;
 
@@ -68,9 +68,9 @@ static void bgSweep(RHState *rh, void *ctx, const double *u, double *J, double *
 			if (c->angle_dep) {
 				initialize = (mu == 0 && to_obs == 0);
 				if (initialize || rh->atmos.backgrflags[c->nspect].hasline)
-					readBackground(rh, c->nspect, mu, to_obs);
+					RH_TRY(readBackground(rh, c->nspect, mu, to_obs));
 				if (initialize || c->boundbound)
-					Opacity(rh, c->nspect, mu, to_obs, initialize);
+					RH_TRY(Opacity(rh, c->nspect, mu, to_obs, initialize));
 				for (k = 0; k < Nspace; k++) c->chi[k] = as->chi[k] + as->chi_c[k];
 			}
 			if (c->angle_dep || (mu == 0 && to_obs == 0)) {
@@ -88,6 +88,7 @@ static void bgSweep(RHState *rh, void *ctx, const double *u, double *J, double *
 					albedo[k] += wmu * as->sca_c[k] / c->chi[k];
 		}
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- bgSweep.c --------------- */
 
@@ -118,7 +119,8 @@ static bool_t linearChoice(RHState *rh, int nspect, bool_t *bg, double **Tri,
 
 /* ------- begin -------------------------- Formal.c ---------------- */
 
-double Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute)
+rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute,
+				 double *dJmax_out)
 {
 	register int k, mu, n;
 
@@ -133,6 +135,12 @@ double Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute
 	bool_t     bg, pending = FALSE, lin = FALSE;
 	BgCtx      bgc;
 	ActiveSet *as;
+	rh_status  status = RH_OK;
+
+	/* --- The largest relative change of J goes to *dJmax_out; a
+		   failure frees what the solution holds and is returned -- */
+
+	*dJmax_out = 0.0;
 
 	/* --- Retrieve active set as of transitions at wavelength nspect - */
 
@@ -219,7 +227,7 @@ double Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute
 	Jdag = (double *) mallocOrAbort(Nspace * sizeof(double));
 	if (rh->input.limit_memory) {
 		J = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-		readJlambda(rh, nspect, Jdag);
+		RH_TRY_GOTO(status, cleanup, readJlambda(rh, nspect, Jdag));
 	} else {
 		J = rh->spectrum.J[nspect];
 		for (k = 0; k < Nspace; k++) Jdag[k] = J[k];
@@ -252,13 +260,13 @@ double Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute
 			   iterated linear (N-52), from the opacities of the first
 			   ray, before its iteration --              -------------- */
 
-		readBackground(rh, nspect, 0, 0);
-		Opacity(rh, nspect, 0, 0, TRUE);
+		RH_TRY_GOTO(status, cleanup, readBackground(rh, nspect, 0, 0));
+		RH_TRY_GOTO(status, cleanup, Opacity(rh, nspect, 0, 0, TRUE));
 		lin = linearChoice(rh, nspect, &bg, &Tri, as);
 	}
 	if (bg && pending && angle_dep) {
 		Jstar = (double *) mallocOrAbort(Nspace * sizeof(double));
-		bgScatterBefore(rh, nspect, Nspace, Jdag, Jstar, bgSweep, &bgc);
+		RH_TRY_GOTO(status, cleanup, bgScatterBefore(rh, nspect, Nspace, Jdag, Jstar, bgSweep, &bgc));
 		Jsrc = Jstar;
 	}
 
@@ -268,7 +276,7 @@ double Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute
 		J20dag = (double *) mallocOrAbort(Nspace * sizeof(double));
 		if (rh->input.limit_memory) {
 			J20 = (double *) mallocOrAbort(Nspace * sizeof(double));
-			readJ20lambda(rh, nspect, J20dag);
+			RH_TRY_GOTO(status, cleanup, readJ20lambda(rh, nspect, J20dag));
 		} else {
 			J20 = rh->spectrum.J20[nspect];
 			for (k = 0; k < Nspace; k++)
@@ -291,10 +299,10 @@ double Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute
 				initialize = (mu == 0 && to_obs == 0);
 
 				if (initialize || rh->atmos.backgrflags[nspect].hasline)
-					readBackground(rh, nspect, mu, to_obs);
+					RH_TRY_GOTO(status, cleanup, readBackground(rh, nspect, mu, to_obs));
 
 				if (initialize || boundbound)
-					Opacity(rh, nspect, mu, to_obs, initialize);
+					RH_TRY_GOTO(status, cleanup, Opacity(rh, nspect, mu, to_obs, initialize));
 				if (initialize) lin = linearChoice(rh, nspect, &bg, &Tri, as);
 
 				if (eval_operator) addtoCoupling(rh, nspect);
@@ -387,12 +395,12 @@ double Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute
 					if (rh->atmos.NPRDactive > 0 &&
 						rh->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 
-						addJgasRay(rh, nspect, mu, to_obs, wmu, I);
+						RH_TRY_GOTO(status, cleanup, addJgasRay(rh, nspect, mu, to_obs, wmu, I));
 					}
 
 					if (containsPRDline(rh, as) &&
 						rh->input.PRD_angle_dep == PRD_ANGLE_DEP)
-						writeImu(rh, nspect, mu, to_obs, I);
+						RH_TRY_GOTO(status, cleanup, writeImu(rh, nspect, mu, to_obs, I));
 				}
 			}
 			/* --- Save emergent intensity --              -------------- */
@@ -405,8 +413,8 @@ double Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute
 			   are the same for every ray, but each direction is still
 			   solved with the method of S_INTERPOLATION (N-23) -- ---- */
 
-		readBackground(rh, nspect, 0, 0);
-		Opacity(rh, nspect, 0, 0, initialize = TRUE);
+		RH_TRY_GOTO(status, cleanup, readBackground(rh, nspect, 0, 0));
+		RH_TRY_GOTO(status, cleanup, Opacity(rh, nspect, 0, 0, initialize = TRUE));
 		lin = linearChoice(rh, nspect, &bg, &Tri, as);
 		if (eval_operator) addtoCoupling(rh, nspect);
 
@@ -417,7 +425,7 @@ double Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute
 			goto cleanup;
 		if (bg && pending) {
 			Jstar = (double *) mallocOrAbort(Nspace * sizeof(double));
-			bgScatterBefore(rh, nspect, Nspace, Jdag, Jstar, bgSweep, &bgc);
+			RH_TRY_GOTO(status, cleanup, bgScatterBefore(rh, nspect, Nspace, Jdag, Jstar, bgSweep, &bgc));
 			Jsrc = Jstar;
 		}
 		for (k = 0; k < Nspace; k++)
@@ -447,7 +455,7 @@ double Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute
 
 					if (rh->atmos.NPRDactive > 0 &&
 						rh->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
-						addJgasRow(rh, nspect, wmu, I);
+						RH_TRY_GOTO(status, cleanup, addJgasRow(rh, nspect, wmu, I));
 					}
 				}
 			}
@@ -473,14 +481,15 @@ double Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute
 
 		if (bg && !pending) bgScatterAfter(rh, nspect, Nspace, Jsrc, J, Abg, albedo);
 		if (rh->input.limit_memory) {
-			writeJlambda(rh, nspect, J);
+			RH_TRY_GOTO(status, cleanup, writeJlambda(rh, nspect, J));
 			if (rh->input.backgr_pol)
-				writeJ20lambda(rh, nspect, J20);
+				RH_TRY_GOTO(status, cleanup, writeJ20lambda(rh, nspect, J20));
 		}
 	}
 	/* --- Clean up; the formal solution of this wavelength stops here
 		   when the opacity is negative enough to overflow it (N-40;
-		   the caller stops the run or rejects the trial point) -- --- */
+		   the caller stops the run or rejects the trial point), and when
+		   a reader or writer fails (status) --       -------------- */
 
 cleanup:
 	free_as(rh, nspect, eval_operator);
@@ -504,6 +513,7 @@ cleanup:
 		if (rh->input.limit_memory) free(J20);
 	}
 
-	return dJmax;
+	if (status == RH_OK) *dJmax_out = dJmax;
+	return status;
 }
 /* ------- end ---------------------------- Formal.c ---------------- */

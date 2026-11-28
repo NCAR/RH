@@ -187,7 +187,7 @@ RH_NODISCARD rh_status set_S_interpolation_stokes(RHState *rh, char *value, void
 void showValues(int Nkeyword, Keyword *theKeywords);
 void UpperCase(char *string);
 
-void writeInput(RHState *rh);
+RH_NODISCARD rh_status writeInput(RHState *rh);
 
 #endif /* !__INPUTS_H__ */
 
