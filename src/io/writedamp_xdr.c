@@ -59,37 +59,6 @@ bool_t writeDamping(RHState *rh, Atom *atom)
 }
 /* ------- end ---------------------------- writeDamping.c -------- */
 
-/* ------- begin -------------------------- readDamping.c --------- */
-
-bool_t readDamping(RHState *rh, Atom *atom)
-{
-	const char routineName[] = "readDamping";
-
-	char  dampfile[15];
-	FILE *fp_damp;
-	XDR   xdrs;
-
-	if (!strcmp(rh->input.dampingFile, "none")) return FALSE;
-
-	sprintf(dampfile, (atom->ID[1] == ' ') ? "damping.%.1s.out" : "damping.%.2s.out", atom->ID);
-
-	/* --- Read collision rates --                       -------------- */
-
-	if ((fp_damp = fopen(dampfile, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open input file %s", dampfile);
-		return FALSE;
-	}
-	xdrstdio_create(&xdrs, fp_damp, XDR_DECODE);
-
-	if (!xdr_damping(rh, &xdrs, atom)) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read from input file %s", dampfile);
-	}
-	xdr_destroy(&xdrs);
-	fclose(fp_damp);
-	return TRUE;
-}
-/* ------- end ---------------------------- readDamping.c ----------- */
-
 /* ------- begin -------------------------- xdr_damping.c ----------- */
 
 bool_t xdr_damping(RHState *rh, XDR *xdrs, Atom *atom)

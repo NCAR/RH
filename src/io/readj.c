@@ -907,7 +907,6 @@ void addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, double 
 
 		double **rowp = (double **) callocOrAbort(Nrow, sizeof(double *));
 
-		if (rowp == NULL) Error(rh, ERROR_LEVEL_2, "addJgasRay", "Out of memory");
 		for (k = 0; k < Nspace; k++) {
 			n1 = jgasLast(rh, lamuk0, k);
 			for (n = jgasFirst(rh, lamuk0, k); n < n1; n++) {

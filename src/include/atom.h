@@ -291,9 +291,7 @@ void                   mergeRates(RHState *rh, bool_t redistribute);
 
 bool_t readRadRate(RHState *rh, Atom *atom);
 bool_t writeRadRate(RHState *rh, Atom *atom);
-bool_t readCollisionRate(RHState *rh, Atom *atom);
 bool_t writeCollisionRate(RHState *rh, Atom *atom);
-bool_t readDamping(RHState *rh, Atom *atom);
 bool_t writeDamping(RHState *rh, Atom *atom);
 
 RH_NODISCARD rh_status readBarklemTable(RHState *rh, enum Barklemtype type, Barklemstruct *bs);

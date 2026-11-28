@@ -57,37 +57,6 @@ bool_t writeCollisionRate(RHState *rh, Atom *atom)
 }
 /* ------- end ---------------------------- writeCollisionRate.c ---- */
 
-/* ------- begin -------------------------- readCollisionRate.c ----- */
-
-bool_t readCollisionRate(RHState *rh, Atom *atom)
-{
-	const char routineName[] = "readCollisionRate";
-
-	char  ratesfile[16];
-	FILE *fp_rate;
-	XDR   xdrs;
-
-	if (!strcmp(rh->input.collrateFile, "none")) return FALSE;
-
-	sprintf(ratesfile, (atom->ID[1] == ' ') ? "collrate.%.1s.out" : "collrate.%.2s.out", atom->ID);
-
-	/* --- Read collision rates --                       -------------- */
-
-	if ((fp_rate = fopen(ratesfile, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open input file %s", ratesfile);
-		return FALSE;
-	}
-	xdrstdio_create(&xdrs, fp_rate, XDR_DECODE);
-
-	if (!xdr_collrate(rh, &xdrs, atom)) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read from input file %s", ratesfile);
-	}
-	xdr_destroy(&xdrs);
-	fclose(fp_rate);
-	return TRUE;
-}
-/* ------- end ---------------------------- readCollisionRate.c ----- */
-
 /* ------- begin -------------------------- xdr_collrate.c ---------- */
 
 bool_t xdr_collrate(RHState *rh, XDR *xdrs, Atom *atom)
