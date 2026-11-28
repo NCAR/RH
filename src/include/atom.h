@@ -232,8 +232,8 @@ typedef struct {
 RH_NODISCARD rh_status initSolution(RHState *rh);
 RH_NODISCARD rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit);
 
-void                   readAtomicModels(RHState *rh);
-void                   readMolecularModels(RHState *rh);
+RH_NODISCARD rh_status readAtomicModels(RHState *rh);
+RH_NODISCARD rh_status readMolecularModels(RHState *rh);
 void                   OHCH_bf_check(RHState *rh);
 RH_NODISCARD rh_status statEquil(RHState *rh, Atom *atom, int isum);
 RH_NODISCARD rh_status updatePopulations(RHState *rh, int niter, double *dpopsmax);
@@ -278,7 +278,7 @@ RH_NODISCARD rh_status getProfiles(RHState *rh);
 RH_NODISCARD rh_status Profile(RHState *rh, AtomicLine *line);
 void                   readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi);
 void                   writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi);
-void                   readAtom(RHState *rh, Atom *atom, char *atomFileName);
+RH_NODISCARD rh_status readAtom(RHState *rh, Atom *atom, char *atomFileName);
 void                   readPopulations(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status SortLambda(RHState *rh);
 void                   Stark(RHState *rh, AtomicLine *line, double *GStark);
@@ -306,22 +306,23 @@ bool_t                 determinate_abo(RHState *rh, char *label, int *l);
 
 RH_NODISCARD rh_status statEquilMolecule(RHState *rh, Molecule *molecule, int isum);
 
-void   COcollisions(RHState *rh, Molecule *molecule);
-void   MolecularDamping(RHState *rh, MolecularLine *mrt, double *adamp);
-double equilconstant(RHState *rh, Molecule *molecule, double T);
-void   freeMolecule(RHState *rh, Molecule *molecule);
-void   freeMolLine(RHState *rh, MolecularLine *mrt);
-double getwlambda_mrt(MolecularLine *mrt, int la);
-void   initMolecule(Molecule *molecule);
-void   initMolLine(MolecularLine *mrt, enum type line_type);
-void   MolecularProfile(RHState *rh, MolecularLine *mrt);
-void   mrt_locate(int N, MolecularLine *lines, double lambda, int *low);
-void   LTEmolecule(RHState *rh, Molecule *molecule);
-double partfunction(RHState *rh, Molecule *molecule, double T);
-void   readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active);
-void   readMolecularLines(RHState *rh, Molecule *molecule, char *line_data);
-void   readMolPops(RHState *rh, Molecule *molecule);
-void   writeMolPops(RHState *rh, Molecule *molecule);
+void                   COcollisions(RHState *rh, Molecule *molecule);
+void                   MolecularDamping(RHState *rh, MolecularLine *mrt, double *adamp);
+double                 equilconstant(RHState *rh, Molecule *molecule, double T);
+void                   freeMolecule(RHState *rh, Molecule *molecule);
+void                   freeMolLine(RHState *rh, MolecularLine *mrt);
+double                 getwlambda_mrt(MolecularLine *mrt, int la);
+void                   initMolecule(Molecule *molecule);
+void                   initMolLine(MolecularLine *mrt, enum type line_type);
+void                   MolecularProfile(RHState *rh, MolecularLine *mrt);
+void                   mrt_locate(int N, MolecularLine *lines, double lambda, int *low);
+void                   LTEmolecule(RHState *rh, Molecule *molecule);
+double                 partfunction(RHState *rh, Molecule *molecule, double T);
+RH_NODISCARD rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName,
+									bool_t active);
+RH_NODISCARD rh_status readMolecularLines(RHState *rh, Molecule *molecule, char *line_data);
+void                   readMolPops(RHState *rh, Molecule *molecule);
+void                   writeMolPops(RHState *rh, Molecule *molecule);
 
 /* --- Redistribution function --                      -------------- */
 

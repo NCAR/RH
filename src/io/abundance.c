@@ -69,7 +69,7 @@
 
 /* ------- begin -------------------------- readAbundance.c --------- */
 
-void readAbundance(RHState *rh, Atmosphere *atmos)
+rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 {
 	const char   routineName[] = "readAbundance";
 	register int n, k, i;
@@ -99,14 +99,15 @@ void readAbundance(RHState *rh, Atmosphere *atmos)
 	}
 
 	if ((fp_abund = fopen(rh->input.abund_input, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open input file %s", rh->input.abund_input);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", rh->input.abund_input);
 	}
 	/* --- Read abundances from file --                  -------------- */
 
 	while (getLineOrEOF(fp_abund, COMMENT_CHAR, line) != EOF) {
 		if ((Nread = sscanf(line, "%s %lf", ID, &abund)) != 2) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Unable to read input file %s",
-				  rh->input.abund_input);
+			fclose(fp_abund);
+			return Fail(rh, RH_E_DATA, routineName, "Unable to read input file %s",
+						rh->input.abund_input);
 		}
 		UpperCase(ID);
 		if (strlen(ID) == 1) strcat(ID, " ");
@@ -137,8 +138,8 @@ void readAbundance(RHState *rh, Atmosphere *atmos)
 		   temperature interpolation grid --             -------------- */
 
 	if ((fp_pf = fopen(rh->input.pfData, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open input file %s for partition function data",
-			  rh->input.pfData);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s for partition function data",
+					rh->input.pfData);
 	}
 	xdrstdio_create(&xdrs, fp_pf, XDR_DECODE);
 
@@ -201,11 +202,13 @@ void readAbundance(RHState *rh, Atmosphere *atmos)
 	atmos->wght_per_H = avgWeight;
 	atmos->avgMolWght = avgWeight / totalAbund;
 
-	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read partition function data from %s",
-			  rh->input.pfData);
-	}
 	xdr_destroy(&xdrs);
 	fclose(fp_pf);
+
+	if (!result) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to read partition function data from %s",
+					rh->input.pfData);
+	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- readAbundance.c --------- */

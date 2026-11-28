@@ -135,8 +135,8 @@ int main(int argc, char *argv[])
 
 	rh->input.startJ = OLD_J;
 
-	readAtomicModels(rh);
-	readMolecularModels(rh);
+	ExitOnError(rh, readAtomicModels(rh));
+	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
 	getBoundary(rh, &rh->atmos, rh->geometry);

@@ -81,12 +81,12 @@ typedef struct {
 
 /* --- Associated function prototypes --               -------------- */
 
-void   freeAtmos(RHState *rh, Atmosphere *atmos);
-void   readAbundance(RHState *rh, Atmosphere *atmos);
-void   writeAtmos(RHState *rh, Atmosphere *atmos);
-void   Solve_ne(RHState *rh, double *ne, bool_t fromscratch);
-double Solve_ne_OfState(RHState *rh, double *ne, int Niter);
-void   initAngleSet(AngleSet *angleSet);
+void                   freeAtmos(RHState *rh, Atmosphere *atmos);
+RH_NODISCARD rh_status readAbundance(RHState *rh, Atmosphere *atmos);
+void                   writeAtmos(RHState *rh, Atmosphere *atmos);
+void                   Solve_ne(RHState *rh, double *ne, bool_t fromscratch);
+double                 Solve_ne_OfState(RHState *rh, double *ne, int Niter);
+void                   initAngleSet(AngleSet *angleSet);
 
 /* --- Background opacities due to various lines --    -------------- */
 

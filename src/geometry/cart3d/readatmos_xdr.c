@@ -78,7 +78,7 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	/* --- Get abundances of background elements --        ------------ */
 
-	readAbundance(rh, atmos);
+	ExitOnError(rh, readAbundance(rh, atmos));
 
 	/* --- Open input file for atmospheric model --        ------------ */
 

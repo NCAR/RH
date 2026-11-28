@@ -74,8 +74,8 @@ int main(int argc, char *argv[])
 	if (rh->atmos.Stokes) Bproject(rh);
 	fillMesh(rh, rh->geometry);
 
-	readAtomicModels(rh);
-	readMolecularModels(rh);
+	ExitOnError(rh, readAtomicModels(rh));
+	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
 	getBoundary(rh, &rh->atmos, rh->geometry);
