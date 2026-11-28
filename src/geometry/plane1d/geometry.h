@@ -31,11 +31,11 @@ typedef struct Geometry {
 
 /* --- Associated function prototypes --               -------------- */
 
-void convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry);
-void getAngleQuad(RHState *rh, Geometry *geometry);
-void getBoundary(RHState *rh, Geometry *geometry);
-void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);
-void writeGeometry(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+void                   getAngleQuad(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status getBoundary(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
 
 /* --- Formal solution related --                      -------------- */
 

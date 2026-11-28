@@ -72,8 +72,8 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 			break;
 
 		case REFLECTIVE:
-			Error(rh, ERROR_LEVEL_2, routineName,
-				  "Boundary condition REFLECTIVE not implemented");
+			RH_ASSERT(rh, FALSE, routineName,
+					  "Boundary condition REFLECTIVE not implemented");
 			break;
 		}
 		/* --- Assume irradiation is unpolarized --        -------------- */
@@ -107,8 +107,8 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 			break;
 
 		case REFLECTIVE:
-			Error(rh, ERROR_LEVEL_2, routineName,
-				  "Boundary condition REFLECTIVE not implemented");
+			RH_ASSERT(rh, FALSE, routineName,
+					  "Boundary condition REFLECTIVE not implemented");
 			break;
 		}
 		/* --- Assume irradiation is unpolarized --        -------------- */
@@ -174,8 +174,8 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 						Piece_Stokes_Bezier3_3D(rh, geometry, st_uw, st_dw, &sg,
 												k, kend, l, m, I_uw, Psi);
 					} else {
-						Error(rh, ERROR_LEVEL_1, routineName, "Unknown polarization solver: %d",
-							  rh->input.S_interpolation_stokes);
+						RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
+								  rh->input.S_interpolation_stokes);
 					}
 				}
 			}
@@ -195,8 +195,8 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 						Piece_Stokes_Bezier3_3D(rh, geometry, st_uw, st_dw, &sg,
 												k, kend, l, m, I_uw, Psi);
 					} else {
-						Error(rh, ERROR_LEVEL_1, routineName, "Unknown polarization solver: %d",
-							  rh->input.S_interpolation_stokes);
+						RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
+								  rh->input.S_interpolation_stokes);
 					}
 				}
 			}

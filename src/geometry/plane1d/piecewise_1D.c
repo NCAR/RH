@@ -89,8 +89,8 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_uw = rh->geometry->Ibottom[nspect][mu];
 			break;
 		case REFLECTIVE:
-			Error(rh, ERROR_LEVEL_2, routineName, "Boundary condition not implemented: %d",
-				  rh->geometry->vboundary[BOTTOM]);
+			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
+					  rh->geometry->vboundary[BOTTOM]);
 		}
 	} else {
 		switch (rh->geometry->vboundary[TOP]) {
@@ -105,8 +105,8 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_uw = rh->geometry->Itop[nspect][mu];
 			break;
 		case REFLECTIVE:
-			Error(rh, ERROR_LEVEL_2, routineName, "Boundary condition not implemented: %d",
-				  rh->geometry->vboundary[BOTTOM]);
+			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
+					  rh->geometry->vboundary[TOP]);
 		}
 	}
 

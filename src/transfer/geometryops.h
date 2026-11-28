@@ -31,16 +31,17 @@ typedef struct GeometryOps {
 		   the source function S. If Tri is not NULL, the row of the
 		   tridiagonal operator goes there (background scattering,
 		   N-51); lin asks for the linear solver (N-52). A geometry
-		   without these never gets Tri or lin -- ----------------- */
+		   without these never gets Tri or lin. Returns a status (a
+		   boundary condition the solver does not have, Q-59) -- ---- */
 
-	void (*solve)(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
-				  double *S, double *I, double *Psi, double *Tri, bool_t lin);
+	rh_status (*solve)(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
+					   double *S, double *I, double *Psi, double *Tri, bool_t lin);
 
 	/* --- The same for I, Q, U and V: S and I are [4][Nspace], Psi the
 		   diagonal for I --                           -------------- */
 
-	void (*solve_stokes)(RHState *rh, int nspect, int mu, bool_t to_obs,
-						 double *chi, double **S, double **I, double *Psi);
+	rh_status (*solve_stokes)(RHState *rh, int nspect, int mu, bool_t to_obs,
+							  double *chi, double **S, double **I, double *Psi);
 
 	/* --- The negative optical depth check (N-40) of ray mu in the
 		   direction to_obs (-1: both, for an angle-independent chi) on

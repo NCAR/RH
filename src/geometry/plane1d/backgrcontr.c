@@ -46,7 +46,7 @@ int main(int argc, char *argv[])
 	SetFPEtraps(rh);
 
 	ExitOnError(rh, readInput(rh));
-	MULTIatmos(rh, &rh->atmos, rh->geometry);
+	ExitOnError(rh, MULTIatmos(rh, &rh->atmos, rh->geometry));
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 

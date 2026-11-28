@@ -64,8 +64,8 @@ static const double ray_mux[NRAYS] = {0.6, -0.6, 0.7, -0.3, 0.0};
 
 #define NX 6
 
-typedef void (*Solver2D)(RHState *, Geometry *, int, int, bool_t, double *,
-						 double *, double *, double *);
+typedef rh_status (*Solver2D)(RHState *, Geometry *, int, int, bool_t, double *,
+							  double *, double *, double *);
 
 /* --- A periodic slab of Nz layers, logarithmic in optical depth
 	   from 1e-4 to 1e2, unit opacity (height = -tau), columns DX
@@ -127,7 +127,7 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 	geo->Itop    = matrix_double(rh, 1, NX);
 	geo->Ibottom = matrix_double(rh, 1, NX);
 
-	fillMesh(rh, geo);
+	CHECK_OK(fillMesh(rh, geo));
 	return slab;
 }
 
@@ -196,7 +196,7 @@ static void solve(Solver2D solver, Slab *slab, const double s[NPOLY], int mu,
 		slab->geo.Itop[0][l]    = 0.0;
 		slab->geo.Ibottom[0][l] = Ib;
 	}
-	solver(rh, &slab->geo, 0, mu, to_obs, slab->chi, slab->S, slab->I, Psi);
+	CHECK_OK(solver(rh, &slab->geo, 0, mu, to_obs, slab->chi, slab->S, slab->I, Psi));
 }
 
 /* --- Errors relative to the exact solution: emergent I+ (top
@@ -367,14 +367,14 @@ static double psi_error(Slab *slab)
 			for (int n = 0; n < Nspace; n++) slab->S[n] = 1.0 + slab->tau[n / NX];
 			for (int l = 0; l < NX; l++)
 				slab->geo.Itop[0][l] = slab->geo.Ibottom[0][l] = 0.0;
-			Piecewise_Linear_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi, slab->S,
-								slab->I, slab->Psi);
+			CHECK_OK(Piecewise_Linear_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi, slab->S,
+										 slab->I, slab->Psi));
 
 			for (int n = 0; n < Nspace; n += 7) {
 				memset(slab->S1, 0, Nspace * sizeof(double));
 				slab->S1[n] = 1.0;
-				Piecewise_Linear_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi,
-									slab->S1, slab->I, NULL);
+				CHECK_OK(Piecewise_Linear_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi,
+											 slab->S1, slab->I, NULL));
 				if (slab->Psi[n] == 0.0 && slab->I[n] == 0.0) continue;
 				err = MAX(err, fabs(slab->Psi[n] - slab->I[n]) /
 								   MAX(fabs(slab->I[n]), 1.0e-300));
@@ -431,8 +431,8 @@ static void check_psi_bound(bool_t verbose)
 				for (int to_obs = 0; to_obs <= 1; to_obs++) {
 					for (int l = 0; l < NX; l++)
 						slab->geo.Itop[0][l] = slab->geo.Ibottom[0][l] = 0.0;
-					Piecewise_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi,
-										 slab->S, slab->I, slab->Psi);
+					CHECK_OK(Piecewise_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi,
+												  slab->S, slab->I, slab->Psi));
 					for (int n = 0; n < Nspace; n++) {
 						if (slab->I[n] <= 0.0) continue;
 						worst = MAX(worst, (slab->Psi[n] * slab->S[n] - slab->I[n]) /
@@ -512,7 +512,7 @@ static void stokes_solve(Slab *slab, double **Sv, double **I, const double s[NPO
 		slab->geo.Itop[0][l]    = 0.0;
 		slab->geo.Ibottom[0][l] = Ib;
 	}
-	Piece_Stokes_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi, Sv, I, NULL);
+	CHECK_OK(Piece_Stokes_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi, Sv, I, NULL));
 }
 
 /* --- Measured (gcc, x86-64): K' = 0 equal to the unpolarized solver
@@ -765,7 +765,7 @@ static void check_stencils(bool_t verbose)
 		geo.muy[mu] = sqrt(MAX(0.0, 1.0 - SQ(mux[mu]) - SQ(muz[mu])));
 		geo.wmu[mu] = 1.0 / Nrays;
 	}
-	fillMesh(rh, &geo);
+	CHECK_OK(fillMesh(rh, &geo));
 
 	for (int k = 0; k < Nz; k++)
 		for (int l = 0; l < Nx; l++) {
@@ -892,7 +892,7 @@ static void check_cone(bool_t verbose)
 					slab->geo.Itop[0][l]    = 0.0;
 					slab->geo.Ibottom[0][l] = 1.0;
 				}
-				Piece_Stokes_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, chi, Sv, I, NULL);
+				CHECK_OK(Piece_Stokes_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, chi, Sv, I, NULL));
 				for (int n = 0; n < Nspace; n++) {
 					double p = sqrt(SQ(I[1][n]) + SQ(I[2][n]) + SQ(I[3][n]));
 

@@ -37,9 +37,9 @@
 /* --- Unpolarized formal solution along one ray with the method chosen
 	   by S_INTERPOLATION, or the linear one where lin is set (N-52) - */
 
-static void Piecewise_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
-						 double *S, double *I, double *Psi, double *Tri,
-						 bool_t lin)
+static rh_status Piecewise_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
+							  double *S, double *I, double *Psi, double *Tri,
+							  bool_t lin)
 {
 	const char routineName[] = "Piecewise_1D";
 
@@ -50,9 +50,10 @@ static void Piecewise_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double 
 	} else if (rh->input.S_interpolation == S_BEZIER3) {
 		Piecewise_Bezier3_1D_tri(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri);
 	} else {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unknown radiation solver: %d",
-			  rh->input.S_interpolation);
+		RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
+				  rh->input.S_interpolation);
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- Piecewise_1D.c ---------- */
 
@@ -131,17 +132,18 @@ static void addTri(int Nspace, bool_t to_obs, double wmu, const double *Tri,
 
 /* ------- begin -------------------------- solveStokes_1D.c -------- */
 
-static void solveStokes_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
-						   double **S, double **I, double *Psi)
+static rh_status solveStokes_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
+								double **S, double **I, double *Psi)
 {
 	const char routineName[] = "solveStokes_1D";
 
 	if (rh->input.S_interpolation_stokes == DELO_BEZIER3) {
 		Piece_Stokes_Bezier3_1D(rh, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unknown polarization solver: %d",
-			  rh->input.S_interpolation_stokes);
+		RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
+				  rh->input.S_interpolation_stokes);
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- solveStokes_1D.c -------- */
 

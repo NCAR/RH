@@ -52,7 +52,7 @@
 
 /* ------- begin -------------------------- getAngleQuadr.c --------- */
 
-void getAngleQuadr(RHState *rh, Geometry *geometry)
+rh_status getAngleQuadr(RHState *rh, Geometry *geometry)
 {
 	const char   routineName[] = "getAngleQuadr";
 	register int mu, n, m;
@@ -135,11 +135,10 @@ void getAngleQuadr(RHState *rh, Geometry *geometry)
 	case SET_B6: geometry->Nrays = 2 * NRO_B6; break;
 	case SET_B8: geometry->Nrays = 2 * NRO_B8; break;
 	case NO_SET:
-		Error(rh, ERROR_LEVEL_2, routineName, "No angleset was specified: %d\n", NO_SET);
-		break;
+		return Fail(rh, RH_E_INPUT, routineName, "No angleset was specified: %d\n", NO_SET);
 	default:
-		Error(rh, ERROR_LEVEL_2, routineName, "Did not recognize angleset: %d\n",
-			  rh->atmos.angleSet.set);
+		return Fail(rh, RH_E_INPUT, routineName, "Did not recognize angleset: %d\n",
+					rh->atmos.angleSet.set);
 	}
 
 	geometry->mux = (double *) mallocOrAbort(geometry->Nrays * sizeof(double));
@@ -153,7 +152,7 @@ void getAngleQuadr(RHState *rh, Geometry *geometry)
 		geometry->muy[0] = 0.0;
 		geometry->muz[0] = 1.0;
 		geometry->wmu[0] = 1.0;
-		return;
+		return RH_OK;
 
 	case SET_GL:
 
@@ -257,11 +256,12 @@ void getAngleQuadr(RHState *rh, Geometry *geometry)
 	for (mu = 0; mu < geometry->Nrays; mu++) {
 		sumsq = SQ(geometry->mux[mu]) + SQ(geometry->muy[mu]);
 		if (sumsq >= 1.0) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Ray %d has no upward component: "
-												  "mux^2 + muy^2 = %.12g is not below 1\n",
-				  mu, sumsq);
+			RH_ASSERT(rh, FALSE, routineName, "Ray %d has no upward component: "
+											  "mux^2 + muy^2 = %.12g is not below 1\n",
+					  mu, sumsq);
 		}
 		geometry->muz[mu] = sqrt(1.0 - sumsq);
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- getAngleQuadr.c---------- */

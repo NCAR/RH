@@ -70,8 +70,8 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 			}
 			break;
 		case REFLECTIVE:
-			Error(rh, ERROR_LEVEL_2, routineName,
-				  "Boundary condition REFLECTIVE not implemented");
+			RH_ASSERT(rh, FALSE, routineName,
+					  "Boundary condition REFLECTIVE not implemented");
 			break;
 		}
 		if (Psi)
@@ -100,8 +100,8 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 			break;
 
 		case REFLECTIVE:
-			Error(rh, ERROR_LEVEL_2, routineName,
-				  "Boundary condition REFLECTIVE not implemented");
+			RH_ASSERT(rh, FALSE, routineName,
+					  "Boundary condition REFLECTIVE not implemented");
 			break;
 		}
 		if (Psi)
@@ -160,8 +160,8 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 						Piecewise_Bezier3_3D(rh, geometry, st_uw, st_dw,
 											 k, kend, l, m, I_uw, chi, S, I, Psi);
 					} else {
-						Error(rh, ERROR_LEVEL_1, routineName, "Unknown radiation solver: %d",
-							  rh->input.S_interpolation);
+						RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
+								  rh->input.S_interpolation);
 					}
 				}
 			}
@@ -184,8 +184,8 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 						Piecewise_Bezier3_3D(rh, geometry, st_uw, st_dw,
 											 k, kend, l, m, I_uw, chi, S, I, Psi);
 					} else {
-						Error(rh, ERROR_LEVEL_1, routineName, "Unknown radiation solver: %d",
-							  rh->input.S_interpolation);
+						RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
+								  rh->input.S_interpolation);
 					}
 				}
 			}
