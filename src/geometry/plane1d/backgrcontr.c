@@ -47,8 +47,8 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, readInput(rh));
 	MULTIatmos(rh, &rh->atmos, rh->geometry);
-	readAtomicModels(rh);
-	readMolecularModels(rh);
+	ExitOnError(rh, readAtomicModels(rh));
+	ExitOnError(rh, readMolecularModels(rh));
 
 	if ((fp = fopen(CONTR_INPUT_FILE, "r")) == NULL) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unable to open inputfile %s", CONTR_INPUT_FILE);

@@ -46,16 +46,17 @@
 
 /* --- Function prototypes --                          -------------- */
 
-int  countTokens(char *line, char *separator);
-int  mrt_ascend(const void *v1, const void *v2);
-int  stringcompare(const void *s1, const void *s2);
-void getMoleculeID(RHState *rh, char *molecule_file, char moleculeID[MOLECULE_ID_WIDTH + 1]);
+int                    countTokens(char *line, char *separator);
+int                    mrt_ascend(const void *v1, const void *v2);
+int                    stringcompare(const void *s1, const void *s2);
+RH_NODISCARD rh_status getMoleculeID(RHState *rh, char *molecule_file,
+									 char moleculeID[MOLECULE_ID_WIDTH + 1]);
 
 /* --- Global variables --                             -------------- */
 
 /* ------- begin -------------------------- readMolecule.c ---------- */
 
-void readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active)
+rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active)
 {
 	const char   routineName[] = "readMolecule";
 	register int k, m, n, kr, la, i;
@@ -68,13 +69,14 @@ void readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active
 	double         vtherm, dlambda, dlambda_wing, lambda;
 	FILE          *fp_molecule;
 	MolecularLine *mrt;
+	rh_status      result = RH_OK;
 
 	getCPU(rh, 3, TIME_START, NULL);
 
 	/* --- Open the data file for current molecule --    -------------- */
 
 	if ((fp_molecule = fopen(fileName, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open inputfile %s", fileName);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", fileName);
 	} else {
 		Message(rh, " -- reading input file: %s %s",
 				fileName, (active) ? "(active)\n\n" : "(passive)\n");
@@ -82,29 +84,31 @@ void readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active
 	}
 	/* --- Read molecule ID --                           -------------- */
 
-	ExitOnError(rh, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%s", molecule->ID);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
 
-	ExitOnError(rh, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%d", &molecule->charge);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 2));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 2));
 
 	/* --- We only allow molecules with 0 or +1 charge -- ------------- */
 
 	if (molecule->charge < 0 || molecule->charge > 1) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Only neutral or singly charged positive molecules allowed"
-											  " Molecule: %s",
-			  molecule->ID);
+		result = Fail(rh, RH_E_DATA, routineName, "Only neutral or singly charged positive molecules allowed"
+												  " Molecule: %s",
+					  molecule->ID);
+		goto failed;
 	}
 
 	/* --- Read list of constituent atoms --            -------------- */
 
-	ExitOnError(rh, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
 	molecule->Nelement = countTokens(inputLine, " ,");
 	if (molecule->Nelement == 0) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Could not identify constituents for molecule %s\n",
-			  molecule->ID);
+		result = Fail(rh, RH_E_DATA, routineName, "Could not identify constituents for molecule %s\n",
+					  molecule->ID);
+		goto failed;
 	}
 	molecule->pt_index =
 		(int *) mallocOrAbort(molecule->Nelement * sizeof(int));
@@ -133,9 +137,10 @@ void readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active
 			}
 		}
 		if (!match) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Could not find element %s of molecule %s"
-												  " in periodic table, or element abundance not specified\n",
-				  elementID, molecule->ID);
+			result = Fail(rh, RH_E_DATA, routineName, "Could not find element %s of molecule %s"
+													  " in periodic table, or element abundance not specified\n",
+						  elementID, molecule->ID);
+			goto failed;
 		}
 		molecule->Nnuclei += molecule->pt_count[n];
 		token = strtok(NULL, " ,");
@@ -143,17 +148,17 @@ void readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active
 
 	/* --- Read dissociation energy in eV, convert to Joule -- ------- */
 
-	ExitOnError(rh, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%lf", &molecule->Ediss);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 3));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 3));
 	molecule->Ediss *= EV;
 
 	/* --- Read identification string for type of temperature fit for
 		   partition function and molecular equilibrium constant -- -- */
 
-	ExitOnError(rh, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%s", fitStr);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 4));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 4));
 	if (strstr(fitStr, "KURUCZ_70"))
 		molecule->fit = KURUCZ_70;
 	else if (strstr(fitStr, "KURUCZ_85"))
@@ -165,45 +170,47 @@ void readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active
 	else if (strstr(fitStr, "TSUJI_73"))
 		molecule->fit = TSUJI_73;
 	else {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to regognize keyword %s in file %s",
-			  fitStr, fileName);
+		result = Fail(rh, RH_E_DATA, routineName, "Unable to regognize keyword %s in file %s",
+					  fitStr, fileName);
+		goto failed;
 	}
 	/* --- Charged molecules can only be in KURUCZ_{70,85} format -- -- */
 
 	if (molecule->charge > 0) {
 		if (molecule->fit != KURUCZ_70 && molecule->fit != KURUCZ_85) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Positively charged molecules MUST be in format:\n"
-												  " KURUCZ_70 or\n KURUCZ_85. Molecule: %s",
-				  molecule->ID);
+			result = Fail(rh, RH_E_DATA, routineName, "Positively charged molecules MUST be in format:\n"
+													  " KURUCZ_70 or\n KURUCZ_85. Molecule: %s",
+						  molecule->ID);
+			goto failed;
 		}
 	}
 	/* --- Read minimum and maximum formation temperature -- ---------- */
 
-	ExitOnError(rh, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%lf %lf", &molecule->Tmin, &molecule->Tmax);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 2, routineName, checkPoint = 5));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 2, routineName, checkPoint = 5));
 
 	/* --- Get fit parameters for partition function --  -------------- */
 
-	ExitOnError(rh, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
 	Nread = sscanf(strtok(inputLine, " "), "%d", &molecule->Npf);
 	if (molecule->Npf > 0) {
 		molecule->pf_coef = (double *) mallocOrAbort(molecule->Npf * sizeof(double));
 		for (n = molecule->Npf - 1; n >= 0; n--)
 			Nread += sscanf(strtok(NULL, " "), "%lf", molecule->pf_coef + n);
-		ExitOnError(rh, checkNread(rh, Nread, molecule->Npf + 1, routineName, checkPoint = 6));
+		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, molecule->Npf + 1, routineName, checkPoint = 6));
 	}
 	molecule->pf = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
 	/* --- Get fit parameters for equilibrium constant -- ------------- */
 
-	ExitOnError(rh, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
 	Nread = sscanf(strtok(inputLine, " "), "%d", &molecule->Neqc);
 	if (molecule->Neqc > 0) {
 		molecule->eqc_coef = (double *) mallocOrAbort(molecule->Neqc * sizeof(double));
 		for (n = molecule->Neqc - 1; n >= 0; n--)
 			Nread += sscanf(strtok(NULL, " "), "%lf", molecule->eqc_coef + n);
-		ExitOnError(rh, checkNread(rh, Nread, molecule->Neqc + 1, routineName, checkPoint = 7));
+		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, molecule->Neqc + 1, routineName, checkPoint = 7));
 	}
 
 	/* --- Get molecular weight from composing atoms and calculate
@@ -228,7 +235,7 @@ void readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active
 
 	while (getLineOrEOF(fp_molecule, COMMENT_CHAR, inputLine) != EOF) {
 		Nread = sscanf(inputLine, "%s", line_data);
-		readMolecularLines(rh, molecule, line_data);
+		RH_TRY_GOTO(result, failed, readMolecularLines(rh, molecule, line_data));
 	}
 	/* --- Sort transitions within each molecule in wavelength -- ----- */
 
@@ -240,13 +247,15 @@ void readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active
 			   IDs compared exactly (B-69) --              -------------- */
 
 		if (strcmp(molecule->ID, "CO") != 0) {
-			Error(rh, ERROR_LEVEL_2, routineName, " Molecule %s cannot be active: collisional rates exist only for CO\n"
-												  " (Ayres & Wiedemann 1989). Make it PASSIVE in molecules.input\n",
-				  molecule->ID);
+			result = Fail(rh, RH_E_INPUT, routineName, " Molecule %s cannot be active: collisional rates exist only for CO\n"
+													   " (Ayres & Wiedemann 1989). Make it PASSIVE in molecules.input\n",
+						  molecule->ID);
+			goto failed;
 		}
 		if (molecule->Nrt == 0) {
-			Error(rh, ERROR_LEVEL_2, routineName, " No lines specified for active molecule %s\n",
-				  molecule->ID);
+			result = Fail(rh, RH_E_DATA, routineName, " No lines specified for active molecule %s\n",
+						  molecule->ID);
+			goto failed;
 		}
 		molecule->active = TRUE;
 
@@ -282,7 +291,8 @@ void readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active
 			}
 			if (!match) {
 				if (nconfig == N_MAX_CONFIG) {
-					Error(rh, ERROR_LEVEL_2, routineName, "nconfig = %d > N_MAX_CONFIG", nconfig + 1);
+					result = Fail(rh, RH_E_DATA, routineName, "nconfig = %d > N_MAX_CONFIG", nconfig + 1);
+					goto failed;
 				}
 				molecule->configs[nconfig] = mrt->configi[0];
 				mrt->ecnoi                 = nconfig++;
@@ -296,7 +306,8 @@ void readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active
 			}
 			if (!match) {
 				if (nconfig == N_MAX_CONFIG) {
-					Error(rh, ERROR_LEVEL_2, routineName, "nconfig = %d > N_MAX_CONFIG", nconfig + 1);
+					result = Fail(rh, RH_E_DATA, routineName, "nconfig = %d > N_MAX_CONFIG", nconfig + 1);
+					goto failed;
 				}
 				molecule->configs[nconfig] = mrt->configj[0];
 				mrt->ecnoj                 = nconfig++;
@@ -394,6 +405,14 @@ void readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active
 	sprintf(labelStr, "Read %s %3s",
 			(molecule->active) ? "Active" : "Molecule", molecule->ID);
 	getCPU(rh, 3, TIME_POLL, labelStr);
+	return RH_OK;
+
+failed:
+	/* --- The molecule file is closed; what was read stays with the
+		   molecule, which belongs to the run (phase 4) -- ------------ */
+
+	fclose(fp_molecule);
+	return result;
 }
 /* ------- end ---------------------------- readMolecule.c ---------- */
 
@@ -615,7 +634,7 @@ int stringcompare(const void *s1, const void *s2)
 		it confuses the Zeeman determination.
 	   --                                              -------------- */
 
-void readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_data)
+rh_status readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_data)
 {
 	const char   routineName[] = "readMolecularLines";
 	register int kr;
@@ -627,36 +646,38 @@ void readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_data)
 	double         dipole, C, strength, gf, qwing, lambda_air, log_gf, lambda0;
 	FILE          *fp_lines;
 	MolecularLine *mrt;
+	rh_status      result = RH_OK;
 
 	C = 2.0 * PI * (Q_ELECTRON / EPSILON_0) * (Q_ELECTRON / M_ELECTRON) / CLIGHT;
 
 	/* --- Open the data file --                         -------------- */
 
 	if ((fp_lines = fopen(line_data, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open inputfile %s", line_data);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", line_data);
 	} else {
 		Message(rh, " -- reading input file: %s\n", line_data);
 	}
 	/* --- Get count, type, and format of the lines in this file -- -- */
 
-	ExitOnError(rh, getLine(rh, fp_lines, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_lines, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%d %s %s", &Nrt,
 				   type_string, format_string);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 3, routineName, checkPoint = 1));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 3, routineName, checkPoint = 1));
 
 	if (strstr(type_string, "VIBRATION_ROTATION"))
 		line_type = VIBRATION_ROTATION;
 	else if (strstr(type_string, "MOLECULAR_ELECTRONIC"))
 		line_type = MOLECULAR_ELECTRONIC;
 	else {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unknown molecular line type: %s", type_string);
+		result = Fail(rh, RH_E_DATA, routineName, "Unknown molecular line type: %s", type_string);
+		goto failed;
 	}
 	molecule->mrt = (MolecularLine *)
 		reallocOrAbort(molecule->mrt, (molecule->Nrt + Nrt) * sizeof(MolecularLine));
 
-	ExitOnError(rh, getLine(rh, fp_lines, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_lines, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%d %lf", &Nlambda, &qwing);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 2, routineName, checkPoint = 2));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 2, routineName, checkPoint = 2));
 
 	/* --- Read line data line by line --                -------------- */
 
@@ -673,12 +694,12 @@ void readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_data)
 			mrt->Nlambda = Nlambda;
 			mrt->qwing   = qwing;
 
-			ExitOnError(rh, getLine(rh, fp_lines, COMMENT_CHAR, inputLine));
+			RH_TRY_GOTO(result, failed, getLine(rh, fp_lines, COMMENT_CHAR, inputLine));
 			Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf %lf %d %d %s %d %d",
 						   &mrt->lambda0, &dipole, &mrt->Aji, &mrt->Ei, &gf,
 						   &strength, &mrt->vj, &mrt->vi, branchStr, &Ji,
 						   &isotope);
-			ExitOnError(rh, checkNread(rh, Nread, Nrequired = 11, routineName, checkPoint = 3));
+			RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 11, routineName, checkPoint = 3));
 
 			mrt->lambda0 = (CM_TO_M / NM_TO_M) / mrt->lambda0;
 			mrt->Ei *= (HPLANCK * CLIGHT) / CM_TO_M;
@@ -696,9 +717,10 @@ void readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_data)
 				Jj = Ji + 1;
 				break;
 			default:
-				Error(rh, ERROR_LEVEL_2, routineName, "Invalid value of branch string in file %s: %s\n"
-													  " Line: %f [nm]\n  Valid options are P, R and Q",
-					  line_data, branchStr, mrt->lambda0);
+				result = Fail(rh, RH_E_DATA, routineName, "Invalid value of branch string in file %s: %s\n"
+														  " Line: %f [nm]\n  Valid options are P, R and Q",
+							  line_data, branchStr, mrt->lambda0);
+				goto failed;
 			}
 			mrt->gj = 2 * Jj + 1;
 
@@ -734,7 +756,7 @@ void readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_data)
 			mrt->qwing        = qwing;
 			mrt->isotope_frac = 1.0;
 
-			ExitOnError(rh, getLine(rh, fp_lines, COMMENT_CHAR, inputLine));
+			RH_TRY_GOTO(result, failed, getLine(rh, fp_lines, COMMENT_CHAR, inputLine));
 
 			if (strstr(format_string, "KURUCZ_TIO")) {
 				Nread = sscanf(inputLine,
@@ -747,7 +769,7 @@ void readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_data)
 							   &lambda_air, &log_gf,
 							   &mrt->gi, &mrt->Ei, &mrt->gj, &mrt->Ej);
 			}
-			ExitOnError(rh, checkNread(rh, Nread, Nrequired = 6, routineName, checkPoint = 3));
+			RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 6, routineName, checkPoint = 3));
 
 			mrt->Ei = (HPLANCK * CLIGHT) / CM_TO_M * fabs(mrt->Ei);
 			mrt->Ej = (HPLANCK * CLIGHT) / CM_TO_M * fabs(mrt->Ej);
@@ -877,13 +899,15 @@ void readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_data)
 				case 'A': mrt->Hundi = CASE_A; break;
 				case 'B': mrt->Hundi = CASE_B; break;
 				default:
-					Error(rh, ERROR_LEVEL_2, routineName, "Unsupported Hund's case: %s\n", Hundi);
+					result = Fail(rh, RH_E_DATA, routineName, "Unsupported Hund's case: %s\n", Hundi);
+					goto failed;
 				}
 				switch (Hundj[0]) {
 				case 'A': mrt->Hundj = CASE_A; break;
 				case 'B': mrt->Hundj = CASE_B; break;
 				default:
-					Error(rh, ERROR_LEVEL_2, routineName, "Unsupported Hund's case: %s\n", Hundj);
+					result = Fail(rh, RH_E_DATA, routineName, "Unsupported Hund's case: %s\n", Hundj);
+					goto failed;
 				}
 				/* --- Orbital angular momemtum Lambda along nuclear axis
 
@@ -899,7 +923,8 @@ void readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_data)
 				case 'D': mrt->Lambdai = 2; break;
 				case 'F': mrt->Lambdai = 3; break;
 				default:
-					Error(rh, ERROR_LEVEL_2, routineName, "Unsupported orbital projection Lambda: %s\n", Lambdai);
+					result = Fail(rh, RH_E_DATA, routineName, "Unsupported orbital projection Lambda: %s\n", Lambdai);
+					goto failed;
 				}
 				switch (Lambdaj[0]) {
 				case 'S': mrt->Lambdaj = 0; break;
@@ -907,7 +932,8 @@ void readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_data)
 				case 'D': mrt->Lambdaj = 2; break;
 				case 'F': mrt->Lambdaj = 3; break;
 				default:
-					Error(rh, ERROR_LEVEL_2, routineName, "Unsupported orbital projection Lambda: %s\n", Lambdaj);
+					result = Fail(rh, RH_E_DATA, routineName, "Unsupported orbital projection Lambda: %s\n", Lambdaj);
+					goto failed;
 				}
 				/* --- Set the polarized flag only if the atmosphere has magnetic
 					   fields --                               -------------- */
@@ -917,19 +943,28 @@ void readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_data)
 				mrt->polarizable = FALSE;
 		}
 	} else {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unknown molecular line format: %s", format_string);
+		result = Fail(rh, RH_E_DATA, routineName, "Unknown molecular line format: %s", format_string);
+		goto failed;
 	}
 	molecule->Nrt += Nrt;
 
 	fclose(fp_lines);
 	Message(rh, " --- read %d %s lines for molecule %2s\n\n",
 			Nrt, type_string, molecule->ID);
+	return RH_OK;
+
+failed:
+	/* --- The line list is closed; molecule->Nrt still counts only the
+		   lines of the lists read before (phase 4) --      ------------ */
+
+	fclose(fp_lines);
+	return result;
 }
 /* ------- end ---------------------------- readMolecularLines.c ---- */
 
 /* ------- begin -------------------------- readMolecularModels.c --- */
 
-void readMolecularModels(RHState *rh)
+rh_status readMolecularModels(RHState *rh)
 {
 	const char   routineName[] = "readMolecularModels";
 	register int n, m, i;
@@ -942,29 +977,31 @@ void readMolecularModels(RHState *rh)
 	FILE     *fp_molecules;
 	Molecule *molecule;
 	Element  *element;
+	rh_status result = RH_OK;
 
 	getCPU(rh, 2, TIME_START, NULL);
 
 	/* --- Open input file for molecular models --       -------------- */
 
 	if ((fp_molecules = fopen(rh->input.molecules_input, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open input file %s",
-			  rh->input.molecules_input);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s",
+					rh->input.molecules_input);
 	}
 	/* --- Get the number of molecular models to be read -- ----------- */
 
-	ExitOnError(rh, getLine(rh, fp_molecules, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecules, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%d", &rh->atmos.Nmolecule);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
 
 	/* --- H2 is required: the background opacities (H2- free-free,
 		   Rayleigh scattering by H2), H2 collisions and hydrostatic
 		   equilibrium use atmos.H2 (B-62) --          -------------- */
 
 	if (rh->atmos.Nmolecule < 1) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Number of molecules in %.200s is %d: the list must contain"
-											  " at least H2, as the first molecule",
-			  rh->input.molecules_input, rh->atmos.Nmolecule);
+		result = Fail(rh, RH_E_INPUT, routineName, "Number of molecules in %.200s is %d: the list must contain"
+												   " at least H2, as the first molecule",
+					  rh->input.molecules_input, rh->atmos.Nmolecule);
+		goto failed;
 	}
 	rh->atmos.molecules =
 		(Molecule *) mallocOrAbort(rh->atmos.Nmolecule * sizeof(Molecule));
@@ -977,12 +1014,12 @@ void readMolecularModels(RHState *rh)
 
 	for (n = 0; n < rh->atmos.Nmolecule; n++) {
 
-		ExitOnError(rh, getLine(rh, fp_molecules, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, fp_molecules, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%s %s %s %s",
 					   filename, actionKey, popsKey, popsFile);
-		ExitOnError(rh, checkNread(rh, Nread, Nrequired = 3, routineName, checkPoint = 2));
+		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 3, routineName, checkPoint = 2));
 
-		getMoleculeID(rh, filename, moleculeID);
+		RH_TRY_GOTO(result, failed, getMoleculeID(rh, filename, moleculeID));
 
 		/* --- The first molecule must be H2, exactly (B-62: a substring
 			   test let H2+ or H2O through). Checked on the ID line before
@@ -990,21 +1027,24 @@ void readMolecularModels(RHState *rh)
 			   that atmos.H2 is molecules[0] --          -------------- */
 
 		if (n == 0 && strcmp(moleculeID, "H2") != 0) {
-			Error(rh, ERROR_LEVEL_2, routineName, "The first molecule in %.200s must be H2, not %s (%.200s)",
-				  rh->input.molecules_input, moleculeID, filename);
+			result = Fail(rh, RH_E_INPUT, routineName, "The first molecule in %.200s must be H2, not %s (%.200s)",
+						  rh->input.molecules_input, moleculeID, filename);
+			goto failed;
 		}
 		/* --- Check for duplicate molecule IDs --         -------------- */
 
 		for (m = 0; m < n; m++) {
 			if (strcmp(moleculeID, rh->atmos.molecules[m].ID) == 0) {
-				Error(rh, ERROR_LEVEL_2, routineName, "Duplicate model for molecule %s\n",
-					  moleculeID);
+				result = Fail(rh, RH_E_INPUT, routineName, "Duplicate model for molecule %s\n",
+							  moleculeID);
+				goto failed;
 			}
 		}
 
 		molecule = &rh->atmos.molecules[n];
-		readMolecule(rh, molecule, filename,
-					 active = (strstr(actionKey, "ACTIVE") ? TRUE : FALSE));
+		RH_TRY_GOTO(result, failed,
+					readMolecule(rh, molecule, filename,
+								 active = (strstr(actionKey, "ACTIVE") ? TRUE : FALSE)));
 
 		/* --- Create an alias to the hydrogen molecule  structure -- ----- */
 
@@ -1021,8 +1061,9 @@ void readMolecularModels(RHState *rh)
 		if (strstr(popsKey, "OLD_POPULATIONS")) {
 			molecule->initial_solution = OLD_POPULATIONS;
 			if (Nread < 4) {
-				Error(rh, ERROR_LEVEL_2, routineName, "No file with OLD_POPULATIONS specified for molecule: %s\n",
-					  moleculeID);
+				result = Fail(rh, RH_E_INPUT, routineName, "No file with OLD_POPULATIONS specified for molecule: %s\n",
+							  moleculeID);
+				goto failed;
 			}
 			molecule->popsFile =
 				(char *) mallocOrAbort((strlen(popsFile) + 1) * sizeof(char));
@@ -1034,9 +1075,10 @@ void readMolecularModels(RHState *rh)
 		/* --- If popsKey is not recognized --             -------------- */
 
 		if (molecule->initial_solution == UNKNOWN) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Unknown initial solution specified for molecule: %s\n"
-												  "Has to be LTE_POPULATIONS for molecules\n",
-				  moleculeID);
+			result = Fail(rh, RH_E_INPUT, routineName, "Unknown initial solution specified for molecule: %s\n"
+													   "Has to be LTE_POPULATIONS for molecules\n",
+						  moleculeID);
+			goto failed;
 		}
 	}
 	/* --- atmos.H2 is the one model with ID H2, molecules[0]: the ID
@@ -1045,10 +1087,11 @@ void readMolecularModels(RHState *rh)
 		   case (B-62) --                              -------------- */
 
 	if (rh->atmos.H2 != &rh->atmos.molecules[0]) {
-		Error(rh, ERROR_LEVEL_2, routineName, "%.200s: the first molecule must be the only model with ID"
-											  " H2 (found %s)",
-			  rh->input.molecules_input,
-			  (rh->atmos.H2 == NULL) ? "none" : "another one later in the list");
+		result = Fail(rh, RH_E_INPUT, routineName, "%.200s: the first molecule must be the only model with ID"
+												   " H2 (found %s)",
+					  rh->input.molecules_input,
+					  (rh->atmos.H2 == NULL) ? "none" : "another one later in the list");
+		goto failed;
 	}
 	fclose(fp_molecules);
 
@@ -1086,12 +1129,20 @@ void readMolecularModels(RHState *rh)
 	rh->atmos.nHmin = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
 	getCPU(rh, 2, TIME_POLL, "Read molecular input");
+	return RH_OK;
+
+failed:
+	/* --- The list is closed; the molecules read so far belong to the
+		   run (phase 4) --                                -------------- */
+
+	fclose(fp_molecules);
+	return result;
 }
 /* ------- end ---------------------------- readMolecularModels.c --- */
 
 /* ------- begin -------------------------- getMoleculeID.c --------- */
 
-void getMoleculeID(RHState *rh, char *molecule_file, char moleculeID[MOLECULE_ID_WIDTH + 1])
+rh_status getMoleculeID(RHState *rh, char *molecule_file, char moleculeID[MOLECULE_ID_WIDTH + 1])
 {
 	/* --- The ID of the molecule in molecule_file, upper case, into
 		   the caller's moleculeID --                  -------------- */
@@ -1099,21 +1150,26 @@ void getMoleculeID(RHState *rh, char *molecule_file, char moleculeID[MOLECULE_ID
 	const char   routineName[] = "getMoleculeID";
 	register int n;
 
-	char  inputLine[MAX_LINE_SIZE];
-	FILE *fp_molecule;
+	char      inputLine[MAX_LINE_SIZE];
+	FILE     *fp_molecule;
+	rh_status result;
 
 	if ((fp_molecule = fopen(molecule_file, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open inputfile %s", molecule_file);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", molecule_file);
 	}
 
 	/* --- Read molecule ID --                           -------------- */
 
-	ExitOnError(rh, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
+	if ((result = getLine(rh, fp_molecule, COMMENT_CHAR, inputLine)) != RH_OK) {
+		fclose(fp_molecule);
+		return result;
+	}
 	sscanf(inputLine, "%s", moleculeID);
 	for (n = 0; n < (int) strlen(moleculeID); n++)
 		moleculeID[n] = toupper(moleculeID[n]);
 
 	fclose(fp_molecule);
+	return RH_OK;
 }
 /* ------- end ---------------------------- getMoleculeID.c --------- */
 

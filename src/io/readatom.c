@@ -44,14 +44,14 @@
 
 /* --- Function prototypes --                          -------------- */
 
-void distribute_nH(RHState *rh);
-void getAtomID(RHState *rh, char *atom_file, char atomID[ATOM_ID_WIDTH + 1]);
+void                   distribute_nH(RHState *rh);
+RH_NODISCARD rh_status getAtomID(RHState *rh, char *atom_file, char atomID[ATOM_ID_WIDTH + 1]);
 
 /* --- Global variables --                             -------------- */
 
 /* ------- begin -------------------------- readAtom.c -------------- */
 
-void readAtom(RHState *rh, Atom *atom, char *atom_file)
+rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 {
 	const char   routineName[] = "readAtom";
 	register int kr, krp, kf, la, k, n;
@@ -64,6 +64,7 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 		Nread, Nrequired, checkPoint, Ndup;
 	double f, C, lambda0, lambdamin, vtherm,
 		c_sum, waveratio, lambda_air;
+	rh_status result = RH_OK;
 
 	AtomicLine      *line;
 	AtomicContinuum *continuum;
@@ -76,7 +77,7 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 	/* --- Open the data file for current model atom --  -------------- */
 
 	if ((atom->fp_input = fopen(atom_file, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open input file %s", atom_file);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", atom_file);
 	} else {
 		Message(rh, " -- reading input file: %s %s",
 				atom_file, (atom->active) ? "(active)\n\n" : "(passive)\n");
@@ -84,9 +85,9 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 	/* --- Read atom ID and convert to uppercase --     -------------- */
 
-	ExitOnError(rh, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%2s", atom->ID);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
 	for (n = 0; n < (int) strlen(atom->ID); n++)
 		atom->ID[n] = toupper(atom->ID[n]);
 	if (strlen(atom->ID) == 1) strcat(atom->ID, " ");
@@ -111,17 +112,18 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 		}
 	}
 	if (!match) {
-		Error(rh, ERROR_LEVEL_2, routineName, " No matching element in periodic table for "
-											  " element %s in file %s, or abundance not specified",
-			  atom->ID, atom_file);
+		result = Fail(rh, RH_E_DATA, routineName, " No matching element in periodic table for "
+												  " element %s in file %s, or abundance not specified",
+					  atom->ID, atom_file);
+		goto failed;
 	}
 
 	/* --- Get Number of levels, lines fixed transitions, and continua  */
 
-	ExitOnError(rh, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%d %d %d %d",
 				   &atom->Nlevel, &atom->Nline, &atom->Ncont, &atom->Nfixed);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 2));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 2));
 	Nlevel = atom->Nlevel;
 	Nline  = atom->Nline;
 	Ncont  = atom->Ncont;
@@ -137,16 +139,17 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 	for (i = 0; i < Nlevel; i++) {
 		atom->label[i] = (char *) callocOrAbort((ATOM_LABEL_WIDTH + 1), sizeof(char));
-		ExitOnError(rh, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%lf %lf '%20c' %d",
 					   &atom->E[i], &atom->g[i], atom->label[i], &atom->stage[i]);
-		ExitOnError(rh, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 3));
+		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 3));
 
 		atom->E[i] *= (HPLANCK * CLIGHT) / CM_TO_M;
 	}
 	if (atom->stage[Nlevel - 1] != (atom->stage[Nlevel - 2] + 1)) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Atomic model %s in file %s does not have overlying continuum",
-			  atom->ID, atom_file);
+		result = Fail(rh, RH_E_DATA, routineName, "Atomic model %s in file %s does not have overlying continuum",
+					  atom->ID, atom_file);
+		goto failed;
 	}
 
 	atom->nstar  = matrix_double(rh, Nlevel, Nspace);
@@ -168,8 +171,9 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 	/* --- Check validity of input.isum for active atom -- ------------ */
 
 	if (atom->active && (rh->input.isum < -1 || rh->input.isum >= Nlevel)) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Invalid value for ISUM = %d, Nlevel = %d",
-			  rh->input.isum, Nlevel);
+		result = Fail(rh, RH_E_INPUT, routineName, "Invalid value for ISUM = %d, Nlevel = %d",
+					  rh->input.isum, Nlevel);
+		goto failed;
 	}
 
 	/* --- Go through the bound-bound transitions --     -------------- */
@@ -183,7 +187,7 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 		line->atom         = atom;
 		line->isotope_frac = 1.0;
 
-		ExitOnError(rh, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine,
 					   "%d %d %lf %s %d %s %lf %lf %s %lf %lf %lf %lf %lf %lf %lf",
 					   &j, &i, &f, shapeStr, &line->Nlambda, symmStr,
@@ -191,7 +195,7 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 					   &line->cvdWaals[0], &line->cvdWaals[1],
 					   &line->cvdWaals[2], &line->cvdWaals[3],
 					   &line->Grad, &line->cStark, &line->g_Lande_eff);
-		ExitOnError(rh, checkNread(rh, Nread, Nrequired = 15, routineName, checkPoint = 4));
+		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 15, routineName, checkPoint = 4));
 		if (Nread == 15) line->g_Lande_eff = 0.0;
 
 		line->j = MAX(i, j);
@@ -211,22 +215,24 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 			!strstr(shapeStr, "VOIGT") &&
 			!strstr(shapeStr, "GAUSS") &&
 			!strstr(shapeStr, "COMPOSIT")) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Invalid value for line-shape string: %s",
-				  shapeStr);
+			result = Fail(rh, RH_E_DATA, routineName, "Invalid value for line-shape string: %s",
+						  shapeStr);
+			goto failed;
 		}
 		if (strstr(shapeStr, "PRD") && rh->input.PRD_NmaxIter > 0) {
 			atom->Nprd++;
 			line->PRD = TRUE;
 
 			if (rh->input.limit_memory && atom->active) {
-				Error(rh, ERROR_LEVEL_2, routineName, "Cannot limit memory with PRD lines present in active atom");
+				result = Fail(rh, RH_E_INPUT, routineName, "Cannot limit memory with PRD lines present in active atom");
+				goto failed;
 			}
 		}
 
 		if (strstr(shapeStr, "GAUSS")) line->Voigt = FALSE;
 
 		if (strstr(shapeStr, "COMPOSIT")) {
-			ExitOnError(rh, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+			RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
 			Nread         = sscanf(inputLine, "%d", &line->Ncomponent);
 			line->c_shift = (double *) mallocOrAbort(line->Ncomponent * sizeof(double));
 			line->c_fraction =
@@ -234,7 +240,7 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 			c_sum = 0.0;
 			for (n = 0; n < line->Ncomponent; n++) {
-				ExitOnError(rh, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+				RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
 				Nread = sscanf(inputLine, "%lf %lf",
 							   &line->c_shift[n], &line->c_fraction[n]);
 				c_sum += line->c_fraction[n];
@@ -242,9 +248,10 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 			if (c_sum > (1.0 + MAX_ABUND_ERROR) ||
 				c_sum < (1.0 - MAX_ABUND_ERROR)) {
 				vacuum_to_air(1, &line->lambda0, &lambda_air);
-				Error(rh, ERROR_LEVEL_2, routineName, "Line %d -> %d (%9.3f [nm]): \n"
-													  " Component fractions do not add up to unity: %f",
-					  line->j, line->i, lambda_air, c_sum);
+				result = Fail(rh, RH_E_DATA, routineName, "Line %d -> %d (%9.3f [nm]): \n"
+														  " Component fractions do not add up to unity: %f",
+							  line->j, line->i, lambda_air, c_sum);
+				goto failed;
 			} else {
 				vacuum_to_air(1, &line->lambda0, &lambda_air);
 				Message(rh, " Line %d -> %d (%9.3f [nm]) has %d components\n",
@@ -268,7 +275,7 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 			line->vdWaals = BARKLEM;
 			bool_t found;
 
-			ExitOnError(rh, getBarklemactivecross(rh, line, &found));
+			RH_TRY_GOTO(result, failed, getBarklemactivecross(rh, line, &found));
 			if (!found) {
 				Warning(rh, routineName, "Line %3d -> %3d: cannot treat line "
 										 "with Barklem type broadening. Using UNSOLD.",
@@ -283,7 +290,8 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 						j, i);
 			}
 		} else {
-			Error(rh, ERROR_LEVEL_2, routineName, "Invalid value for vd Waals string: %s", vdWstr);
+			result = Fail(rh, RH_E_DATA, routineName, "Invalid value for vd Waals string: %s", vdWstr);
+			goto failed;
 		}
 
 		line->symmetric   = (strstr(symmStr, "ASYMM")) ? FALSE : TRUE;
@@ -326,11 +334,11 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 		continuum->atom         = atom;
 		continuum->isotope_frac = 1.0;
 
-		ExitOnError(rh, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%d %d %lf %d %s %lf",
 					   &j, &i, &continuum->alpha0, &continuum->Nlambda,
 					   nuDepStr, &lambdamin);
-		ExitOnError(rh, checkNread(rh, Nread, Nrequired = 6, routineName, checkPoint = 5));
+		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 6, routineName, checkPoint = 5));
 
 		continuum->j = MAX(i, j);
 		continuum->i = MIN(i, j);
@@ -347,10 +355,10 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 		if (strstr(nuDepStr, "EXPLICIT")) {
 			continuum->hydrogenic = FALSE;
 			for (la = continuum->Nlambda - 1; la >= 0; la--) {
-				ExitOnError(rh, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+				RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
 				Nread = sscanf(inputLine, "%lf %lf",
 							   &continuum->lambda[la], &continuum->alpha[la]);
-				ExitOnError(rh, checkNread(rh, Nread, Nrequired = 2, routineName, checkPoint = 6));
+				RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 2, routineName, checkPoint = 6));
 			}
 			/* --- The table is interpolated in SortLambda and metalPrepare
 				   (pchip.c), which need strictly increasing wavelengths. Drop repeated entries (a duplicated
@@ -362,18 +370,20 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 				n = la - Ndup;
 				if (continuum->lambda[la] == continuum->lambda[n - 1]) {
 					if (continuum->alpha[la] != continuum->alpha[n - 1]) {
-						Error(rh, ERROR_LEVEL_2, routineName, "Continuum %d - %d lists wavelength %f nm"
-															  " twice with different cross sections",
-							  j, i,
-							  continuum->lambda[la]);
+						result = Fail(rh, RH_E_DATA, routineName, "Continuum %d - %d lists wavelength %f nm"
+																  " twice with different cross sections",
+									  j, i,
+									  continuum->lambda[la]);
+						goto failed;
 					}
 					Ndup++;
 					continue;
 				}
 				if (continuum->lambda[la] < continuum->lambda[n - 1]) {
-					Error(rh, ERROR_LEVEL_2, routineName, "Wavelengths for continuum %d - %d"
-														  " are not monotonic",
-						  j, i);
+					result = Fail(rh, RH_E_DATA, routineName, "Wavelengths for continuum %d - %d"
+															  " are not monotonic",
+								  j, i);
+					goto failed;
 				}
 				continuum->lambda[n] = continuum->lambda[la];
 				continuum->alpha[n]  = continuum->alpha[la];
@@ -387,14 +397,16 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 		} else if (strstr(nuDepStr, "HYDROGENIC")) {
 			continuum->hydrogenic = TRUE;
 			if (lambdamin >= continuum->lambda0) {
-				Error(rh, ERROR_LEVEL_2, routineName, "Minimum wavelength for continuum %d -> %d"
-													  " is larger than continuum edge at: %f [nm]",
-					  j, i, lambdamin);
+				result = Fail(rh, RH_E_DATA, routineName, "Minimum wavelength for continuum %d -> %d"
+														  " is larger than continuum edge at: %f [nm]",
+							  j, i, lambdamin);
+				goto failed;
 			}
 			getLambdaCont(continuum, lambdamin);
 		} else {
-			Error(rh, ERROR_LEVEL_2, routineName, "Invalid value for wavelength dependence string: %s",
-				  nuDepStr);
+			result = Fail(rh, RH_E_DATA, routineName, "Invalid value for wavelength dependence string: %s",
+						  nuDepStr);
+			goto failed;
 		}
 		if (atom->active) {
 
@@ -422,11 +434,11 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 			fixed       = atom->ft + kf;
 			fixed->atom = atom;
 
-			ExitOnError(rh, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+			RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
 			Nread = sscanf(inputLine, "%d %d %lf %lf %s",
 						   &j, &i, &fixed->strength,
 						   &fixed->Trad, optionStr);
-			ExitOnError(rh, checkNread(rh, Nread, Nrequired = 5, routineName, checkPoint = 6));
+			RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 5, routineName, checkPoint = 6));
 
 			fixed->j = MAX(i, j);
 			fixed->i = MIN(i, j);
@@ -436,16 +448,18 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 			for (kr = 0; kr < Nline; kr++) {
 				line = atom->line + kr;
 				if (line->i == i && line->j == j) {
-					Error(rh, ERROR_LEVEL_2, routineName, "Fixed transition j = %d, i = %d duplicates active line",
-						  j, i);
+					result = Fail(rh, RH_E_DATA, routineName, "Fixed transition j = %d, i = %d duplicates active line",
+								  j, i);
+					goto failed;
 				}
 			}
 			for (kr = 0; kr < Ncont; kr++) {
 				continuum = atom->continuum + kr;
 				if (continuum->i == i && continuum->j == j) {
-					Error(rh, ERROR_LEVEL_2, routineName, "Fixed transition j = %d,  i = %d"
-														  " duplicates active continuum",
-						  j, i);
+					result = Fail(rh, RH_E_DATA, routineName, "Fixed transition j = %d,  i = %d"
+															  " duplicates active continuum",
+								  j, i);
+					goto failed;
 				}
 			}
 			lambda0        = (HPLANCK * CLIGHT) / (atom->E[j] - atom->E[i]);
@@ -463,9 +477,10 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 			else if (strstr(optionStr, "TRAD_CHROMOSPHERIC"))
 				fixed->option = TRAD_CHROMOSPHERIC;
 			else {
-				Error(rh, ERROR_LEVEL_2, routineName, "Invalid value for radiation temperature"
-													  " option string: %s",
-					  optionStr);
+				result = Fail(rh, RH_E_DATA, routineName, "Invalid value for radiation temperature"
+														  " option string: %s",
+							  optionStr);
+				goto failed;
 			}
 		}
 	}
@@ -525,7 +540,7 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 		/* --- Get wavelength quadratures and allocate space
 			   for populations --                          -------------- */
 
-		for (kr = 0; kr < Nline; kr++) ExitOnError(rh, getLambda(rh, atom->line + kr));
+		for (kr = 0; kr < Nline; kr++) RH_TRY_GOTO(result, failed, getLambda(rh, atom->line + kr));
 		atom->n = matrix_double(rh, Nlevel, Nspace);
 
 		/* --- Allocate space for thread dependent quantities -- -------- */
@@ -572,6 +587,15 @@ void readAtom(RHState *rh, Atom *atom, char *atom_file)
 	sprintf(labelStr, "Read %s %2s",
 			(atom->active) ? "Active" : "Atom", atom->ID);
 	getCPU(rh, 3, TIME_POLL, labelStr);
+	return RH_OK;
+
+failed:
+	/* --- The model file is closed; what was read stays with the atom,
+		   which belongs to the run (phase 4) --           -------------- */
+
+	fclose(atom->fp_input);
+	atom->fp_input = NULL;
+	return result;
 }
 /* ------- end ---------------------------- readAtom.c -------------- */
 
@@ -807,7 +831,7 @@ void freeAtomicContinuum(RHState *rh, AtomicContinuum *continuum)
 
 /* ------- begin -------------------------- readAtomicModels.c ------ */
 
-void readAtomicModels(RHState *rh)
+rh_status readAtomicModels(RHState *rh)
 {
 	const char   routineName[] = "readAtomicModels";
 	register int n, m;
@@ -815,23 +839,24 @@ void readAtomicModels(RHState *rh)
 	char filename[MAX_LINE_SIZE],
 		actionKey[MAX_KEYWORD_SIZE], popsKey[MAX_KEYWORD_SIZE],
 		popsFile[MAX_LINE_SIZE], inputLine[MAX_LINE_SIZE], atomID[ATOM_ID_WIDTH + 1];
-	int   Nread, Nrequired, checkPoint;
-	FILE *fp_atoms;
-	Atom *atom;
+	int       Nread, Nrequired, checkPoint;
+	FILE     *fp_atoms;
+	Atom     *atom;
+	rh_status result = RH_OK;
 
 	getCPU(rh, 2, TIME_START, NULL);
 
 	/* --- Open input file for atomic models --          -------------- */
 
 	if ((fp_atoms = fopen(rh->input.atoms_input, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open input file %s",
-			  rh->input.atoms_input);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s",
+					rh->input.atoms_input);
 	}
 	/* --- Get the number of atomic models to be read -- -------------- */
 
-	ExitOnError(rh, getLine(rh, fp_atoms, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_atoms, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%d", &rh->atmos.Natom);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
 
 	rh->atmos.atoms = (Atom *) mallocOrAbort(rh->atmos.Natom * sizeof(Atom));
 
@@ -839,21 +864,23 @@ void readAtomicModels(RHState *rh)
 
 	for (n = 0; n < rh->atmos.Natom; n++) {
 
-		ExitOnError(rh, getLine(rh, fp_atoms, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, fp_atoms, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%s %s %s %s ",
 					   filename, actionKey, popsKey, popsFile);
-		ExitOnError(rh, checkNread(rh, Nread, Nrequired = 3, routineName, checkPoint = 2));
+		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 3, routineName, checkPoint = 2));
 
-		getAtomID(rh, filename, atomID);
+		RH_TRY_GOTO(result, failed, getAtomID(rh, filename, atomID));
 		if (n == 0 && !strstr(atomID, "H ")) {
-			Error(rh, ERROR_LEVEL_2, routineName, "First atomic model is not hydrogen: %s",
-				  atomID);
+			result = Fail(rh, RH_E_INPUT, routineName, "First atomic model is not hydrogen: %s",
+						  atomID);
+			goto failed;
 		}
 		/* --- Check for duplicate atomic ID --            -------------- */
 
 		for (m = 0; m < n; m++) {
 			if (strstr(atomID, rh->atmos.atoms[m].ID)) {
-				Error(rh, ERROR_LEVEL_2, routineName, "Aready read atomic model for element %s\n", atomID);
+				result = Fail(rh, RH_E_INPUT, routineName, "Aready read atomic model for element %s\n", atomID);
+				goto failed;
 			}
 		}
 		/* --- Set active flag. Active set to TRUE means atom will be
@@ -876,8 +903,9 @@ void readAtomicModels(RHState *rh)
 		/* --- If popsKey is not recognized --             -------------- */
 
 		if (atom->initial_solution == UNKNOWN) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Unknown initial solution specified for atom: %s\n",
-				  atomID);
+			result = Fail(rh, RH_E_INPUT, routineName, "Unknown initial solution specified for atom: %s\n",
+						  atomID);
+			goto failed;
 		}
 		/* --- A PASSIVE atom keeps the populations it starts with: LTE,
 			   or (OLD_POPULATIONS) read from a file. ZERO_RADIATION
@@ -890,16 +918,18 @@ void readAtomicModels(RHState *rh)
 
 		if (!atom->active) {
 			if (atom->initial_solution == ZERO_RADIATION) {
-				Error(rh, ERROR_LEVEL_2, routineName, "ZERO_RADIATION is for ACTIVE atoms only (PASSIVE atom %s).\n"
-													  " A PASSIVE atom keeps its populations: LTE_POPULATIONS,\n"
-													  " or OLD_POPULATIONS with a file of populations to read",
-					  atomID);
+				result = Fail(rh, RH_E_INPUT, routineName, "ZERO_RADIATION is for ACTIVE atoms only (PASSIVE atom %s).\n"
+														   " A PASSIVE atom keeps its populations: LTE_POPULATIONS,\n"
+														   " or OLD_POPULATIONS with a file of populations to read",
+							  atomID);
+				goto failed;
 			}
 			if (n == 0 && atom->initial_solution == OLD_POPULATIONS) {
-				Error(rh, ERROR_LEVEL_2, routineName, "PASSIVE hydrogen cannot read OLD_POPULATIONS: its\n"
-													  " populations come from the atmosphere, or are LTE with\n"
-													  " HYDROGEN_LTE = TRUE. Use LTE_POPULATIONS, or make\n"
-													  " hydrogen ACTIVE");
+				result = Fail(rh, RH_E_INPUT, routineName, "PASSIVE hydrogen cannot read OLD_POPULATIONS: its\n"
+														   " populations come from the atmosphere, or are LTE with\n"
+														   " HYDROGEN_LTE = TRUE. Use LTE_POPULATIONS, or make\n"
+														   " hydrogen ACTIVE");
+				goto failed;
 			}
 			if (atom->initial_solution == LTE_POPULATIONS && Nread == 4) {
 				Warning(rh, routineName, "Populations file %s of PASSIVE atom %s is not read\n"
@@ -916,14 +946,15 @@ void readAtomicModels(RHState *rh)
 
 		if (atom->initial_solution == OLD_POPULATIONS) {
 			if (Nread < 4) {
-				Error(rh, ERROR_LEVEL_2, routineName, "No file with OLD_POPULATIONS specified for atom: %s\n",
-					  atomID);
+				result = Fail(rh, RH_E_INPUT, routineName, "No file with OLD_POPULATIONS specified for atom: %s\n",
+							  atomID);
+				goto failed;
 			}
 			atom->popsinFile =
 				(char *) mallocOrAbort((strlen(popsFile) + 1) * sizeof(char));
 			strcpy(atom->popsinFile, popsFile);
 		}
-		readAtom(rh, atom, filename);
+		RH_TRY_GOTO(result, failed, readAtom(rh, atom, filename));
 	}
 	fclose(fp_atoms);
 
@@ -941,13 +972,21 @@ void readAtomicModels(RHState *rh)
 
 	distribute_nH(rh);
 	getCPU(rh, 2, TIME_POLL, "Read atomic input");
+	return RH_OK;
+
+failed:
+	/* --- The list is closed; the models read so far belong to the run
+		   (phase 4) --                                     -------------- */
+
+	fclose(fp_atoms);
+	return result;
 }
 
 /* ------- end ---------------------------- readAtomicModels.c ------ */
 
 /* ------- begin -------------------------- getAtomID.c ------------- */
 
-void getAtomID(RHState *rh, char *atom_file, char atomID[ATOM_ID_WIDTH + 1])
+rh_status getAtomID(RHState *rh, char *atom_file, char atomID[ATOM_ID_WIDTH + 1])
 {
 	/* --- The ID of the model atom in atom_file, upper case and two
 		   characters wide, into the caller's atomID -- -------------- */
@@ -955,15 +994,19 @@ void getAtomID(RHState *rh, char *atom_file, char atomID[ATOM_ID_WIDTH + 1])
 	const char   routineName[] = "getAtomID";
 	register int n;
 
-	char  inputLine[MAX_LINE_SIZE];
-	FILE *fp_atom;
+	char      inputLine[MAX_LINE_SIZE];
+	FILE     *fp_atom;
+	rh_status result;
 
 	if ((fp_atom = fopen(atom_file, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open inputfile %s", atom_file);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", atom_file);
 	}
 	/* --- Read atom ID and convert to uppercase --     -------------- */
 
-	ExitOnError(rh, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
+	if ((result = getLine(rh, fp_atom, COMMENT_CHAR, inputLine)) != RH_OK) {
+		fclose(fp_atom);
+		return result;
+	}
 	sscanf(inputLine, "%2s", atomID);
 
 	for (n = 0; n < (int) strlen(atomID); n++)
@@ -971,5 +1014,6 @@ void getAtomID(RHState *rh, char *atom_file, char atomID[ATOM_ID_WIDTH + 1])
 	if (strlen(atomID) == 1) strcat(atomID, " ");
 
 	fclose(fp_atom);
+	return RH_OK;
 }
 /* ------- end ---------------------------- getAtomID.c ------------- */

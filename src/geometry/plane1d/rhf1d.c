@@ -64,8 +64,8 @@ int main(int argc, char *argv[])
 	MULTIatmos(rh, &rh->atmos, rh->geometry);
 	if (rh->atmos.Stokes) Bproject(rh);
 
-	readAtomicModels(rh);
-	readMolecularModels(rh);
+	ExitOnError(rh, readAtomicModels(rh));
+	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
 	getBoundary(rh, rh->geometry);
