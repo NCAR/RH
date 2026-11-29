@@ -6,6 +6,7 @@
 #include "constant.h"
 #include "inputs.h"
 #include "error.h"
+#include "program.h"
 #include "state.h"
 
 #define MAX_REC_LENGTH 142

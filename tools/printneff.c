@@ -14,6 +14,7 @@
 #include "atom.h"
 #include "constant.h"
 #include "error.h"
+#include "program.h"
 #include "inputs.h"
 #include "state.h"
 

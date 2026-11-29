@@ -1,15 +1,15 @@
 # 1-D plane-parallel geometry
 
-rh_program(rhf1d rhf1d
+rh_program(rhf1d rhf1d CLI
   anglequad.c bezier_1D.c feautrier.c formal.c hydrostat.c multiatmos.c
   rhf1d.c piecewise_1D.c project.c riiplane.c writeflux_xdr.c
   writegeom_xdr.c)
-rh_program(rhf1d_gcheck gcheck INSTALL_NAME gcheck_1d
-  anglequad.c bezier_1D.c feautrier.c formal.c gcheck.c hydrostat.c
+rh_program(rhf1d_gcheck gcheck CLI INSTALL_NAME gcheck_1d
+  anglequad.c bezier_1D.c feautrier.c formal.c gcheck.c ${RH_SRC}/program/gcheckparse.c hydrostat.c
   multiatmos.c piecewise_1D.c project.c riiplane.c writeflux_xdr.c
   writegeom_xdr.c)
-rh_program(rhf1d_solveray solveray INSTALL_NAME solveray_1d
+rh_program(rhf1d_solveray solveray CLI INSTALL_NAME solveray_1d
   anglequad.c bezier_1D.c feautrier.c formal.c hydrostat.c multiatmos.c
   project.c piecewise_1D.c riiplane.c solveray.c writegeom_xdr.c)
-rh_program(rhf1d_backgrcontr backgrcontr INSTALL_NAME backgrcontr_1d
+rh_program(rhf1d_backgrcontr backgrcontr CLI INSTALL_NAME backgrcontr_1d
   anglequad.c backgrcontr.c multiatmos.c project.c)

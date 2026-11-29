@@ -29,6 +29,7 @@
 
 	   --                                              -------------- */
 
+#include <stdlib.h>
 #include "rh.h"
 #include "atom.h"
 #include "atmos.h"
@@ -37,6 +38,7 @@
 #include "background.h"
 #include "statistics.h"
 #include "error.h"
+#include "program.h"
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
@@ -67,6 +69,7 @@ int main(int argc, char *argv[])
 	/* --- Read input data and initialize --             -------------- */
 
 	ExitOnError(rh, readInput(rh));
+	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
 	rh->spectrum.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);

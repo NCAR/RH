@@ -7,8 +7,10 @@
 	   --------------------------                      ----------RH-- */
 
 /* --- Messages and warnings (Log, through the macros Message and
-	   Warning of error.h), errors that end the run (Error), and errors
-	   that return (Fail and its companions, Q-51) --  -------------- */
+	   Warning of error.h), errors that return (Fail and its
+	   companions, Q-51) and broken invariants (AssertFailed). What
+	   ends the process (Error, ExitOnError) is on the program side,
+	   src/program/fatal.c (Q-60): the library calls no exit() --  */
 
 #include <stdarg.h>
 #include <stdlib.h>
@@ -32,8 +34,7 @@
 	   global, so that threads can report at the same time (T-1).
 	   --                                              -------------- */
 
-static char *formatMessage(char *buf, size_t bufsize, const char *format,
-						   va_list ap)
+char *formatMessage(char *buf, size_t bufsize, const char *format, va_list ap)
 {
 	va_list ap2;
 	char   *text;
@@ -50,7 +51,7 @@ static char *formatMessage(char *buf, size_t bufsize, const char *format,
 	return text;
 }
 
-static void freeMessage(char *text, char *buf)
+void freeMessage(char *text, char *buf)
 {
 	if (text != buf) free(text);
 }
@@ -59,8 +60,8 @@ static void freeMessage(char *text, char *buf)
 /* ------- begin -------------------------- Log.c ------------------- */
 
 /* --- A message (MESSAGE) or a warning (WARNING); an error level is
-	   reported as an error, without ending the run (fatal errors go
-	   through Error). Each message is written with one call, so that
+	   reported as an error, without ending the run (the programs' fatal
+	   errors go through Error, src/program/fatal.c). Each message is written with one call, so that
 	   the messages of threads do not mix --           -------------- */
 
 void Log(RHState *rh, enum errorlevel level, const char *routineName,
@@ -82,42 +83,6 @@ void Log(RHState *rh, enum errorlevel level, const char *routineName,
 	va_end(ap);
 }
 /* ------- end ---------------------------- Log.c ------------------- */
-
-/* ------- begin -------------------------- Error.c ----------------- */
-
-/* --- The end of a run on an error: the message to the log file and
-	   to stderr, and exit with status RH_EXIT_FATAL -- -------------- */
-
-static _Noreturn void terminate(RHState *rh, const char *routineName,
-								const char *text)
-{
-	fprintf(rh->commandline.logfile,
-			"\a\n\n-TERMINATING_ERROR in routine %s\n %s \n Exiting.....\n",
-			routineName, text);
-	if (rh->commandline.logfile != stderr)
-		fprintf(stderr,
-				"\a\n\n-TERMINATING_ERROR in routine %s\n %s \n Exiting.....\n",
-				routineName, text);
-	exit(RH_EXIT_FATAL);
-}
-
-/* --- A fatal error where the code does not return errors yet.
-	   ERROR_LEVEL_1 and _2 end the run alike (Q-16) -- ------------- */
-
-void Error(RHState *rh, enum errorlevel level, const char *routineName,
-		   const char *format, ...)
-{
-	char    buf[MAX_MESSAGE_LENGTH], *text;
-	va_list ap;
-
-	va_start(ap, format);
-	text = formatMessage(buf, sizeof(buf), format, ap);
-	va_end(ap);
-
-	(void) level;
-	terminate(rh, routineName, text);
-}
-/* ------- end ---------------------------- Error.c ----------------- */
 
 /* ------- begin -------------------------- Fail.c ------------------ */
 
@@ -164,29 +129,6 @@ void ClearError(RHState *rh)
 	atomic_store(&rh->error.failState, 0);
 }
 /* ------- end ---------------------------- Fail.c ------------------ */
-
-/* ------- begin -------------------------- ExitOnError.c ----------- */
-
-/* --- For the callers not yet converted: a status other than RH_OK
-	   ends the run with the recorded error, printed as Error() prints
-	   it --                                           -------------- */
-
-void ExitOnError(RHState *rh, rh_status status)
-{
-	if (status == RH_OK) return;
-
-	if (atomic_load(&rh->error.failState) == 2)
-		terminate(rh, rh->error.routine ? rh->error.routine : "(no memory for the name)",
-				  rh->error.message ? rh->error.message : "(no memory for the message)");
-	else {
-		char text[MAX_MESSAGE_LENGTH];
-
-		snprintf(text, sizeof(text),
-				 "Status %d without a recorded error (a bug in RH)", (int) status);
-		terminate(rh, "ExitOnError", text);
-	}
-}
-/* ------- end ---------------------------- ExitOnError.c ----------- */
 
 /* ------- begin -------------------------- AssertFailed.c ---------- */
 

@@ -74,14 +74,13 @@ RH_NODISCARD rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit
 
 /* --- Acceptance checks of G (gchecks.c), run by the gcheck programs */
 
-typedef struct {
+typedef struct GCheckOptions {
 	int    Nsteps, lag, Necn;
 	double hEcnoise, fdmax;
 	bool_t fd;
 	char  *perturb;
 } GCheckOptions;
 
-void                   gcheckParse(int *argc, char *argv[], GCheckOptions *opt);
 RH_NODISCARD rh_status gcheckRun(RHState *rh, const GCheckOptions *opt);
 
 #endif /* !__SOLVER_H__ */

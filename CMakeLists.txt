@@ -173,7 +173,7 @@ set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac
 set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
 set(rh_model getlambda sortlambda)
-set(rh_io abundance backgropac_xdr brs_xdr getline options parse pops_xdr
+set(rh_io abundance backgropac_xdr brs_xdr getline pops_xdr
   radrate_xdr readatom readb_xdr readinput readj readmolecule readvalue
   writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr
   writemetal_xdr writemolec_xdr writeopac_xdr writespect_xdr)
@@ -203,15 +203,23 @@ endif()
 
 # --- Programs --------------------------------------------------------------
 
-# rh_program(TARGET NAME SOURCES...): an executable called NAME in the
-# build directory of the current geometry (build/rhf1d/solveray, ...). It
-# is installed as INSTALL_NAME (default NAME), since several geometries
-# have programs of the same name.
+# rh_program(TARGET NAME [CLI] SOURCES...): an executable called NAME in
+# the build directory of the current geometry (build/rhf1d/solveray, ...).
+# It is installed as INSTALL_NAME (default NAME), since several geometries
+# have programs of the same name. Every program and tool gets the program
+# side of src/program (Q-60): fatal.c, the end of a run on an error, which
+# librh.a does not contain; with CLI also RH's command line (options.c,
+# parse.c).
 function(rh_program target name)
-  cmake_parse_arguments(P "" "INSTALL_NAME" "" ${ARGN})
-  add_executable(${target} ${P_UNPARSED_ARGUMENTS})
+  cmake_parse_arguments(P "CLI" "INSTALL_NAME" "" ${ARGN})
+  set(program_sources ${RH_SRC}/program/fatal.c)
+  if(P_CLI)
+    list(APPEND program_sources ${RH_SRC}/program/options.c ${RH_SRC}/program/parse.c)
+  endif()
+  add_executable(${target} ${P_UNPARSED_ARGUMENTS} ${program_sources})
   set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
-  target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                             ${RH_SRC}/program)
   target_link_libraries(${target} PRIVATE rh)
   if(NOT P_INSTALL_NAME)
     set(P_INSTALL_NAME ${name})
@@ -245,6 +253,14 @@ endforeach()
 # --- Unit tests --------------------------------------------------------------
 
 add_subdirectory(tests/unit)
+
+# librh.a ends no process (Q-60, Q-7): no undefined reference to exit and its
+# relatives, nor to the program side's Error and ExitOnError. abort is
+# allowed (RH_ASSERT, the checked allocators).
+add_test(NAME librh_no_exit
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh>
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_no_exit.cmake)
+set_tests_properties(librh_no_exit PROPERTIES LABELS unit)
 
 # --- End-to-end tests ---------------------------------------------------------
 # Whole runs of the programs on problems with exact properties (label

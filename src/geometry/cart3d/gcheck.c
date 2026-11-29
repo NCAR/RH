@@ -11,6 +11,7 @@
 	   Writes no output files.
 	   --------------------------                      ----------RH-- */
 
+#include <stdlib.h>
 #include "rh.h"
 #include "atom.h"
 #include "atmos.h"
@@ -19,6 +20,7 @@
 #include "background.h"
 #include "statistics.h"
 #include "error.h"
+#include "program.h"
 #include "inputs.h"
 #include "xdr.h"
 #include "solver.h"
@@ -47,6 +49,7 @@ int main(int argc, char *argv[])
 	/* --- Read input data and initialize --             -------------- */
 
 	ExitOnError(rh, readInput(rh));
+	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
 	if (rh->input.solver != SOLVER_FIXED_POINT) {
 		Error(rh, ERROR_LEVEL_2, "gcheck",
 			  "gcheck checks the map G of SOLVER = FIXED_POINT: set"

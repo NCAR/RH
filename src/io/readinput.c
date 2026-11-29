@@ -731,9 +731,13 @@ rh_status readInput(RHState *rh)
 		}
 	}
 
-	/* --- If called with -showkeywords commandline option -- --------- */
+	/* --- With the -showkeywords option: the keyword table, and the
+		   program ends after readInput (Q-60; it used to end here) -- */
 
-	if (rh->commandline.showkeywords) showValues(Nkeyword, theKeywords);
+	if (rh->commandline.showkeywords) {
+		showValues(Nkeyword, theKeywords);
+		return RH_OK;
+	}
 
 	/* --- Convert to MKSA units where necessary --       ------------- */
 

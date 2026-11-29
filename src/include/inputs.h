@@ -15,9 +15,6 @@
 #define MAX_KEYWORD_LENGTH 32
 #define MAX_VALUE_LENGTH   160
 
-#define CHECK_OPTION(option, name, length) \
-	(strncmp(option, name, MAX((size_t) (length), strlen(option))) == 0)
-
 enum keywordtype { KEYWORD_REQUIRED,
 				   KEYWORD_DEFAULT,
 				   KEYWORD_OPTIONAL };
@@ -46,16 +43,6 @@ enum anderson_coefficients { ANDERSON_GLOBAL,
 enum anderson_extrapolate { EXTRAPOLATE_ALL,
 							EXTRAPOLATE_POPULATIONS,
 							EXTRAPOLATE_POPULATIONS_RHO };
-
-typedef struct {
-	char   name[MAX_KEYWORD_LENGTH];
-	int    minlength;
-	bool_t value_required;
-	char   value[MAX_VALUE_LENGTH];
-	void  *pointer;
-	rh_status (*setValue)(RHState *rh, char *value, void *pointer);
-	char message[MAX_VALUE_LENGTH];
-} Option;
 
 typedef struct {
 	char   keyword_input[MAX_VALUE_LENGTH];
@@ -154,8 +141,6 @@ typedef struct {
 int                    getLineOrEOF(FILE *inputFile, const char *commentChar, char *line);
 RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *commentChar,
 							   char *line);
-RH_NODISCARD rh_status parse(RHState *rh, int argc, char *argv[], int Noption,
-							 Option *theOptions);
 RH_NODISCARD rh_status readInput(RHState *rh);
 RH_NODISCARD rh_status readValues(RHState *rh, FILE *fp_keyword, int Nkeyword,
 								  Keyword *theKeywords);
