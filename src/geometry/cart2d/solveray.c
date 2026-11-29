@@ -68,7 +68,7 @@ int main(int argc, char *argv[])
 	FILE      *fp_out, *fp_ray;
 	XDR        xdrs;
 
-	ExitOnError(rh, setOptions(rh, argc, argv));
+	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
 

@@ -7,6 +7,7 @@
 
 	   --------------------------                      ----------RH-- */
 
+#include <errno.h>
 #include <getopt.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -107,7 +108,7 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 		case 'i':
 			if (strlen(optarg) >= sizeof(rh->commandline.keyword_input)) {
 				fprintf(stderr,
-						"%s: argument of option '--input' too long (at most %zu characters)\n",
+						"%s: argument of option '-i/--input' too long (at most %zu characters)\n",
 						argv[0], sizeof(rh->commandline.keyword_input) - 1);
 				return CL_USAGE;
 			}
@@ -170,7 +171,8 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 
 /* ------- begin -------------------------- showUsage.c ------------- */
 
-static void showUsage(const char *programName, bool_t gcheck)
+static void showUsage(const char *programName, bool_t gcheck,
+					  enum ProgramStatuses statuses)
 {
 	printf("Usage: %s [OPTION]...\n"
 		   "Run RH with the keywords of a keyword file.\n\n"
@@ -203,11 +205,30 @@ static void showUsage(const char *programName, bool_t gcheck)
 			   " directions only in the\n"
 			   "                         blocks of x whose name starts"
 			   " with NAME\n");
-	printf("\nExit status: 0 converged; 1 to 63 completed with problems"
-		   " (1: not converged);\n"
-		   "64 usage error; 70 fatal error.\n");
+	if (statuses == STATUS_RUN)
+		printf("\nExit status: 0 converged; 1 to 63 completed with problems"
+			   " (1: not converged);\n"
+			   "64 usage error; 70 fatal error.\n");
+	else
+		printf("\nExit status: 0 success; 64 usage error; 70 fatal error.\n");
 }
 /* ------- end ---------------------------- showUsage.c ------------- */
+
+/* ------- begin -------------------------- closeStdout.c ----------- */
+
+/* --- After --help or --version: a write error on stdout (a full
+	   disk) shows only when the buffer is flushed. As GNU's close_stdout,
+	   report it and fail: status 70, since 1 to 63 are the flags of a
+	   run --                                          -------------- */
+
+static void closeStdout(const char *programName)
+{
+	if (fflush(stdout) != 0 || ferror(stdout) || fclose(stdout) != 0) {
+		fprintf(stderr, "%s: write error: %s\n", programName, strerror(errno));
+		exit(RH_EXIT_FATAL);
+	}
+}
+/* ------- end ---------------------------- closeStdout.c ----------- */
 
 /* ------- begin -------------------------- setOptions.c ------------ */
 
@@ -216,7 +237,8 @@ static void showUsage(const char *programName, bool_t gcheck)
 	   and open the log file --                        -------------- */
 
 static rh_status commandLine(RHState *rh, int argc, char *argv[],
-							 struct GCheckOptions *gcheck)
+							 struct GCheckOptions *gcheck,
+							 enum ProgramStatuses  statuses)
 {
 	const char  routineName[] = "setOptions";
 	const char *logfileName, *name;
@@ -224,11 +246,15 @@ static rh_status commandLine(RHState *rh, int argc, char *argv[],
 
 	switch (parseCommandLine(rh, argc, argv, gcheck, &logfileName)) {
 	case CL_HELP:
-		showUsage(argv[0], gcheck != NULL);
+		showUsage(argv[0], gcheck != NULL, statuses);
+		closeStdout(argv[0]);
 		exit(EXIT_SUCCESS);
 	case CL_VERSION:
 		name = strrchr(argv[0], '/');
-		printf("%s (RH) %s\n", (name) ? name + 1 : argv[0], RH_VERSION);
+		printf("%s (RH) %s", (name) ? name + 1 : argv[0], RH_VERSION);
+		if (RH_GIT_DESCRIBE[0] != '\0') printf(" (git %s)", RH_GIT_DESCRIBE);
+		printf("\n");
+		closeStdout(argv[0]);
 		exit(EXIT_SUCCESS);
 	case CL_USAGE:
 		fprintf(stderr, "Try '%s --help' for more information.\n", argv[0]);
@@ -251,14 +277,15 @@ static rh_status commandLine(RHState *rh, int argc, char *argv[],
 	return RH_OK;
 }
 
-rh_status setOptions(RHState *rh, int argc, char *argv[])
+rh_status setOptions(RHState *rh, int argc, char *argv[],
+					 enum ProgramStatuses statuses)
 {
-	return commandLine(rh, argc, argv, NULL);
+	return commandLine(rh, argc, argv, NULL, statuses);
 }
 
 rh_status setOptionsGCheck(RHState *rh, int argc, char *argv[],
 						   struct GCheckOptions *opt)
 {
-	return commandLine(rh, argc, argv, opt);
+	return commandLine(rh, argc, argv, opt, STATUS_RUN);
 }
 /* ------- end ---------------------------- setOptions.c ------------ */

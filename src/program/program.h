@@ -38,14 +38,17 @@ void ExitOnError(RHState *rh, rh_status status);
 	   options (--steps, --lag, --ecnoise, --necn, --fd, --fdmax,
 	   --perturb).
 
-	   setOptions(rh, argc, argv)
+	   setOptions(rh, argc, argv, statuses)
 	   setOptionsGCheck(rh, argc, argv, opt)   (the gcheck programs)
 		   set rh->commandline from the command line and open the log
 		   file (RH_E_DATA if it cannot be opened). --help and
 		   --version print and exit 0; a usage error (unknown option,
 		   missing argument, any other argument) prints getopt's message
 		   and exits with RH_EXIT_USAGE; a bad gcheck value prints its
-		   message and exits with RH_EXIT_FATAL.
+		   message and exits with RH_EXIT_FATAL. statuses says which
+		   exit statuses --help lists: STATUS_RUN for the programs that
+		   return the flags of a run (ExitStatus: rhf1d, rhsc2d,
+		   rhsc3d, gcheck), STATUS_PLAIN for the others (0, 64, 70).
 	   parseCommandLine(rh, argc, argv, opt, &logfileName)
 		   reads the command line and says what it asks for, without
 		   printing the help or exiting (the unit test); opt NULL for
@@ -53,13 +56,17 @@ void ExitOnError(RHState *rh, rh_status status);
 
 struct GCheckOptions;
 
+enum ProgramStatuses { STATUS_RUN,
+					   STATUS_PLAIN };
+
 enum CommandLineAction { CL_RUN,
 						 CL_HELP,
 						 CL_VERSION,
 						 CL_USAGE,
 						 CL_BAD_VALUE };
 
-RH_NODISCARD rh_status setOptions(RHState *rh, int argc, char *argv[]);
+RH_NODISCARD rh_status setOptions(RHState *rh, int argc, char *argv[],
+								  enum ProgramStatuses statuses);
 RH_NODISCARD rh_status setOptionsGCheck(RHState *rh, int argc, char *argv[],
 										struct GCheckOptions *opt);
 enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],

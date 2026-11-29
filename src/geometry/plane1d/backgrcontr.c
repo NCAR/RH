@@ -43,7 +43,7 @@ int main(int argc, char *argv[])
 
 	/* --- Read input data and initialize --             -------------- */
 
-	ExitOnError(rh, setOptions(rh, argc, argv));
+	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	SetFPEtraps(rh);
 
 	ExitOnError(rh, readInput(rh));

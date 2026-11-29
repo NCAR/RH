@@ -211,22 +211,19 @@ endif()
 # librh.a does not contain; with CLI also RH's command line (options.c,
 # GNU options, Q-61).
 #
-# --version prints the `git describe` of the source tree when CMake
-# configured it (rh_version.h in the build tree), "unknown" outside a git
-# checkout.
-set(RH_VERSION "unknown")
-find_package(Git QUIET)
-if(GIT_FOUND)
-  execute_process(COMMAND ${GIT_EXECUTABLE} describe --always --dirty
-                  WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
-                  OUTPUT_VARIABLE rh_describe OUTPUT_STRIP_TRAILING_WHITESPACE
-                  RESULT_VARIABLE rh_describe_result ERROR_QUIET)
-  if(rh_describe_result EQUAL 0 AND rh_describe)
-    set(RH_VERSION "${rh_describe}")
-  endif()
-endif()
+# --version prints the version of RH and the `git describe` of the source
+# tree, written to rh_version.h in the build tree at every build (the target
+# rh_version, src/program/rh_version.cmake); the header changes only when
+# the version does, so an unchanged one rebuilds nothing.
 set(RH_GENERATED_DIR ${PROJECT_BINARY_DIR}/generated)
-configure_file(${RH_SRC}/program/rh_version.h.in ${RH_GENERATED_DIR}/rh_version.h @ONLY)
+find_package(Git QUIET)
+add_custom_target(rh_version ALL
+  COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
+          -DTEMPLATE=${RH_SRC}/program/rh_version.h.in
+          -DOUT=${RH_GENERATED_DIR}/rh_version.h -DVERSION=${PROJECT_VERSION}
+          -DGIT=${GIT_EXECUTABLE} -P ${RH_SRC}/program/rh_version.cmake
+  BYPRODUCTS ${RH_GENERATED_DIR}/rh_version.h
+  VERBATIM)
 
 function(rh_program target name)
   cmake_parse_arguments(P "CLI" "INSTALL_NAME" "" ${ARGN})
@@ -235,6 +232,9 @@ function(rh_program target name)
     list(APPEND program_sources ${RH_SRC}/program/options.c)
   endif()
   add_executable(${target} ${P_UNPARSED_ARGUMENTS} ${program_sources})
+  if(P_CLI)
+    add_dependencies(${target} rh_version)
+  endif()
   set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
   target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
                              ${RH_SRC}/program ${RH_GENERATED_DIR})
@@ -335,7 +335,8 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(formal_failure formal_failure
       --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(cli_options cli_options
-      --rhf1d $<TARGET_FILE:rhf1d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>)
+      --rhf1d $<TARGET_FILE:rhf1d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
+      --solveray1d $<TARGET_FILE:rhf1d_solveray>)
   rh_add_e2e(solver_failure_2d solver_failure_2d
       --rhsc2d $<TARGET_FILE:rhsc2d>)
   rh_add_e2e(opacity_fudge opacity_fudge

@@ -62,7 +62,7 @@ int main(int argc, char *argv[])
 	Atom     *atom;
 	Molecule *molecule;
 
-	ExitOnError(rh, setOptions(rh, argc, argv));
+	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
 
