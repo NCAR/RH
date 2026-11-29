@@ -23,8 +23,8 @@ upstream. Newest changes go at the top of the changelog.
 *Status on 2026-11-28.* The work is on the fork
 [dwijn/RH](https://github.com/dwijn/RH), integration branch `modernize`.
 Every change is a pull request, verified against upstream RH (`c95bdf6`)
-or against its base commit. 279 issues are logged; 182 are fixed and 5
-closed without a fix. Of the 92 open, 35 are on the wishlist.
+or against its base commit. 280 issues are logged; 182 are fixed and 5
+closed without a fix. Of the 93 open, 35 are on the wishlist.
 Plan steps 1–4 (crash fixes, build and hygiene, tests, the solver) are
 done: step 4 closed on 2026-11-23, its research items and the parts not
 needed now on the wishlist (§4). The library track (errors that return,
@@ -32,7 +32,7 @@ no globals; from step 7) is in its phase 3, phases 0 to 2 merged;
 then speed and memory.
 
 - **Wrong answers that looked right, also in upstream RH.**
-  - 122 of the problems found also exist upstream (§3.9), and 91 of them
+  - 123 of the problems found also exist upstream (§3.9), and 91 of them
     are fixed here.
   - **Formal solvers:**
     - 2-D and 3-D long characteristics stopped one section short (B-24):
@@ -546,6 +546,7 @@ SOLVER.md S-5, Results.
 | [B-92](https://github.com/dwijn/RH/issues/667) | low | A failed write of `flux.out` goes unreported: `writeFlux` (all three geometries) ANDs the results of its `xdr_vector` calls into a flag that no caller reads, and ignores `fclose`; `writeGeometry` reports the same failure. Same pattern as B-85 (`metals.out`). Also upstream (`rhf1d/writeflux_xdr.c:39-69`) | `src/geometry/*/writeflux_xdr.c` | independent review of Q-59, checked 2026-11-28 | open |
 | [B-93](https://github.com/dwijn/RH/issues/670) | low | A 2-D run without any wavelength stops with a floating-point exception: with no active atom, no wavelength table and `LAMBDA_REF = 0.0` (allowed in 2-D and 3-D, where it means no reference wavelength; the value of the shipped 2-D example), `SortLambda` reports one wavelength and `Planck` divides by zero at λ = 0, called from `backgroundRange` (SIGFPE trapped, exit 136). Reproduced with rhsc2d of Q-59 and the 2-D example with every atom passive. Such a run has nothing to compute; it should stop at setup with an input error. Where the single zero wavelength comes from is not yet traced. Upstream has the same `LAMBDA_REF` rule but was not run, so the row is not in §3.9 until checked | `src/model/sortlambda.c:93-183`, `src/io/readinput.c:385-396`, `src/physics/planck.c:40` | Q-59 conversion, reproduced 2026-11-28 | open |
 | [B-94](https://github.com/dwijn/RH/issues/674) | low | `backgrcontr` stops on any model with an active atom: `backgrOpac` frees the atoms with `freeAtom`, and `freeAtomicLine` frees `line->phi` (and for polarizable or PRD lines the other profile arrays) of every line of an active atom, which `backgrcontr` never allocates. `freeMatrix` then meets a NULL matrix: on `chrysalis` an assertion ("Trying to free NULL pointer", exit 134), reproduced with the 1-D `backgrcontr` on the shipped 1-D example (Ca II active) after rhf1d; on `modernize` and upstream the same check is a fatal error (exit 70). The same code is upstream (`readatom.c:722-750`, by reading; not run there, so the row is not in §3.9 until checked) | `src/io/readatom.c:735-765`, `src/geometry/plane1d/backgrcontr.c` | Q-60 conversion, reproduced 2026-11-28 | open |
+| [B-95](https://github.com/dwijn/RH/issues/676) | low | Unbounded `%s` in the data readers: 19 `sscanf` calls copy a token into a fixed buffer smaller than the line it comes from, so a malformed data file overflows the stack (23 conversions). Model atom files: the shape, symmetry and van der Waals strings of a line, the frequency dependence of a continuum, the option of a fixed transition (20 bytes, from a 512-byte line); `atoms.input` and `molecules.input`: the action and populations keys (32); molecule files: the ID (11), element IDs (3), the fit (20); molecular line lists: the type (25), the format (15) and the branch (2; the shipped CO data's one-letter branches fill it exactly); the Kurucz line list: the element code (7, from a 160-character record); the abundance file: the element ID (3); the labels of hydrogen levels in `Barklem`, `broad.c` and `hydrogen.c` (3 to 4 bytes, from a 20-character label). Also: `zeeman.c:55` reads before a label word shorter than 3 characters, and `readmolecule.c:121,124` do not handle a NULL from `strtok`. Q-7's "unbounded `%s` in `sscanf`"; the keyword and option readers are B-89. Also upstream: all 19 calls with the same buffers (audit `claude/RH/evidence/lib-q60-programs/scanf-audit.tsv`) | `src/io/readatom.c:191,338,438,868`, `src/io/readmolecule.c:88,121,124,160,663,698,1018,1167`, `src/io/abundance.c:107`, `src/physics/kurucz.c:171`, `src/physics/barklem.c:78`, `src/physics/broad.c:250,256`, `src/physics/hydrogen.c:108` | count in the Q-60 conversion, buffer audit 2026-11-28 | open |
 
 ### 3.2 Numerics and convergence
 
@@ -908,6 +909,7 @@ upstream issue or pull request once filed. Most severe first.
 | [B-90](https://github.com/dwijn/RH/issues/658) | low | `atoms.input` with 0 models is accepted and hydrogen is then read past the end of an empty allocation (`readAtomicModels`, `distribute_nH`) | — | — |
 | [B-91](https://github.com/dwijn/RH/issues/666) | medium | The grid sizes of an atmosphere file are not checked: 1-D `Ndep = 0` reads past an empty allocation, 2-D `Nx = -1` aborts in the allocation | — | — |
 | [B-92](https://github.com/dwijn/RH/issues/667) | low | A failed write of `flux.out` goes unreported (`writeFlux`) | — | — |
+| [B-95](https://github.com/dwijn/RH/issues/676) | low | Unbounded `%s` in 19 `sscanf` calls of the data readers overflow fixed buffers on malformed files (model atoms, molecules, line lists, abundances) | — | — |
 | [N-54](https://github.com/dwijn/RH/issues/498) | low | The height zero point at τ = 1 is interpolated linearly in τ and silently held at the table end when τ = 1 is outside the atmosphere | [#513](https://github.com/dwijn/RH/pull/513) | — |
 | [N-57](https://github.com/dwijn/RH/issues/501) | low | Feautrier's emergent I⁺ = 2P₀ − I⁻ can be negative with an irradiated top | — | — |
 | [N-58](https://github.com/dwijn/RH/issues/502) | low | The `THERMALIZED` boundary intensity B ∓ ΔB/Δτ can be negative over a thin or steep boundary interval | — | — |
