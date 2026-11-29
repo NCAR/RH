@@ -731,18 +731,16 @@ rh_status readInput(RHState *rh)
 		}
 	}
 
-	/* --- With the -showkeywords option: the keyword table, and the
-		   program ends after readInput (Q-60; it used to end here) -- */
-
-	if (rh->commandline.showkeywords) {
-		showValues(Nkeyword, theKeywords);
-		return RH_OK;
-	}
-
 	/* --- Convert to MKSA units where necessary --       ------------- */
 
 	rh->atmos.vmicro_char *= KM_TO_M;
 	rh->atmos.vmacro_tresh *= KM_TO_M;
+
+	/* --- With the -showkeywords option: the keyword table (the value
+		   strings as read); the program ends after readInput (Q-60; it
+		   used to end here) --                          -------------- */
+
+	if (rh->commandline.showkeywords) showValues(Nkeyword, theKeywords);
 	return RH_OK;
 }
 /* ------- end ---------------------------- readInput.c ------------- */

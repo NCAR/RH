@@ -255,8 +255,9 @@ endforeach()
 add_subdirectory(tests/unit)
 
 # librh.a ends no process (Q-60, Q-7): no undefined reference to exit and its
-# relatives, nor to the program side's Error and ExitOnError. abort is
-# allowed (RH_ASSERT, the checked allocators).
+# relatives, nor to the program side (src/program). abort is allowed
+# (RH_ASSERT, the checked allocators), and must be visible to nm, which is the
+# check's positive control.
 add_test(NAME librh_no_exit
          COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh>
                  -P ${PROJECT_SOURCE_DIR}/tests/check_no_exit.cmake)
