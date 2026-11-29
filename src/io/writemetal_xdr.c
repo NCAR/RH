@@ -24,7 +24,7 @@
 
 /* ------- begin -------------------------- writeMetals.c ----------- */
 
-bool_t writeMetals(RHState *rh, char *fileName)
+rh_status writeMetals(RHState *rh, char *fileName, bool_t *written)
 {
 	const char   routineName[] = "writeMetals";
 	register int n;
@@ -34,11 +34,12 @@ bool_t writeMetals(RHState *rh, char *fileName)
 	FILE *fp_out;
 	XDR   xdrs;
 
-	if (!strcmp(fileName, "none")) return result;
+	*written = result;
+	if (!strcmp(fileName, "none")) return RH_OK;
 
 	if ((fp_out = fopen(fileName, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s", fileName);
-		return FALSE;
+		*written = FALSE;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", fileName);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
@@ -57,6 +58,7 @@ bool_t writeMetals(RHState *rh, char *fileName)
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
 
-	return result;
+	*written = result;
+	return RH_OK;
 }
 /* ------- end ---------------------------- writeMetals.c ----------- */

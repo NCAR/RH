@@ -37,19 +37,23 @@
 
 /* ------- begin -------------------------- readB.c ----------------- */
 
-bool_t readB(RHState *rh, Atmosphere *atmos)
+rh_status readB(RHState *rh, Atmosphere *atmos, bool_t *stokes)
 {
 	const char routineName[] = "readB";
 
-	bool_t result = TRUE;
-	size_t recordsize;
-	FILE  *fp_stokes;
-	XDR    xdrs;
+	bool_t    result = TRUE;
+	size_t    recordsize;
+	FILE     *fp_stokes;
+	XDR       xdrs;
+	rh_status status;
 
-	if (!strcmp(rh->input.Stokes_input, "none")) return FALSE;
+	/* --- *stokes: whether a magnetic field was read -- -------------- */
+
+	*stokes = FALSE;
+	if (!strcmp(rh->input.Stokes_input, "none")) return RH_OK;
 
 	if ((fp_stokes = fopen(rh->input.Stokes_input, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open inputfile %s", rh->input.Stokes_input);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->input.Stokes_input);
 	}
 
 	atmos->B       = (double *) mallocOrAbort(atmos->Nspace * sizeof(double));
@@ -65,6 +69,7 @@ bool_t readB(RHState *rh, Atmosphere *atmos)
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) atmos->chi_B, atmos->Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
+
 		xdr_destroy(&xdrs);
 	} else {
 		recordsize = atmos->Nspace;
@@ -76,14 +81,14 @@ bool_t readB(RHState *rh, Atmosphere *atmos)
 		result &= (fread(atmos->chi_B, sizeof(double), recordsize,
 						 fp_stokes) == recordsize);
 	}
-
 	if (!result) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to read from input file %s",
-			  rh->input.Stokes_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s",
+					  rh->input.Stokes_input);
+		fclose(fp_stokes);
+		return status;
 	}
-
 	fclose(fp_stokes);
-
-	return result;
+	*stokes = result;
+	return RH_OK;
 }
 /* ------- end ---------------------------- readB.c ----------------- */

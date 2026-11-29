@@ -70,7 +70,7 @@ static void sweep(bool_t only_prd, int gen)
 			wmu = 0.5 * (mu + 1.0) / 3.0;
 			for (to_obs = 0; to_obs <= 1; to_obs++) {
 				for (k = 0; k < NSPACE; k++) I[k] = Ival(la, mu, to_obs, k, gen);
-				addJgasRay(rh, la, mu, to_obs, wmu, I);
+				CHECK_OK(addJgasRay(rh, la, mu, to_obs, wmu, I));
 			}
 		}
 	}
@@ -139,7 +139,7 @@ int main(void)
 	rh->spectrum.Jgas        = matrix_double(rh, NWAVE, NSPACE);
 	rh->input.prdh_limit_mem = FALSE;
 	CHECK(initPRDhTables(rh) == RH_OK, "initPRDhTables failed: %s", rh->error.message);
-	initJgasRows(rh, isPRD);
+	CHECK_OK(initJgasRows(rh, isPRD));
 	{
 		int nrow = 0, nnone = 0;
 
@@ -151,7 +151,7 @@ int main(void)
 		CHECK(rh->spectrum.Jgas_fixed != NULL && nrow > 20 && nnone > 10,
 			  "%d PRD wavelengths with a row of Jgas_fixed, %d without", nrow, nnone);
 	}
-	initJgasLocks(rh);
+	CHECK_OK(initJgasLocks(rh));
 	ref = matrix_double(rh, NWAVE, NSPACE);
 
 	/* --- 1 and 3: sub-iterations with changing intensities -- ------ */

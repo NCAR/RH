@@ -46,7 +46,7 @@ size_t pread_rh(int fd, const void *buf, size_t count, off_t offset);
 
 /* ------- begin -------------------------- readJlambda.c ----------- */
 
-void readJlambda(RHState *rh, int nspect, double *J)
+rh_status readJlambda(RHState *rh, int nspect, double *J)
 {
 	const char routineName[] = "readJlambda";
 
@@ -60,15 +60,16 @@ void readJlambda(RHState *rh, int nspect, double *J)
 	result &= (pread_rh(rh->spectrum.fd_J, J, recordsize, offset) == recordsize);
 
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
-			  (long long) offset, recordsize, strerror(errno));
+		return Fail(rh, RH_E_DATA, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
+					(long long) offset, recordsize, strerror(errno));
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- readJlambda.c ----------- */
 
 /* ------- begin -------------------------- writeJlambda.c ---------- */
 
-void writeJlambda(RHState *rh, int nspect, double *J)
+rh_status writeJlambda(RHState *rh, int nspect, double *J)
 {
 	const char routineName[] = "writeJlambda";
 
@@ -82,61 +83,70 @@ void writeJlambda(RHState *rh, int nspect, double *J)
 	result &= (pwrite_rh(rh->spectrum.fd_J, J, recordsize, offset) == recordsize);
 
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
-			  (long long) offset, recordsize, strerror(errno));
+		return Fail(rh, RH_E_DATA, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
+					(long long) offset, recordsize, strerror(errno));
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- writeJlambda.c ---------- */
 
 /* ------- begin -------------------------- readJgas.c -------------- */
 
-void readJgas(RHState *rh, double **Jgas)
+rh_status readJgas(RHState *rh, double **Jgas)
 {
 	const char routineName[] = "readJgas";
 
-	size_t recordsize;
-	FILE  *fp;
+	rh_status result;
+	size_t    recordsize;
+	FILE     *fp;
 
 	recordsize = (size_t) rh->atmos.Nspace * rh->spectrum.Nspect;
 	if ((fp = fopen("Jgas.dat", "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Cannot open Jgas.dat for reading (%s)",
-			  strerror(errno));
+		return Fail(rh, RH_E_DATA, routineName, "Cannot open Jgas.dat for reading (%s)",
+					strerror(errno));
 	}
 	if (fread(&(Jgas[0][0]), sizeof(double), recordsize, fp) != recordsize) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Error reading Jgas.dat (%zu values expected)",
-			  recordsize);
+		result = Fail(rh, RH_E_DATA, routineName, "Error reading Jgas.dat (%zu values expected)",
+					  recordsize);
+		fclose(fp);
+		return result;
 	}
 
 	fclose(fp);
+	return RH_OK;
 }
 /* ------- end ---------------------------- readJgas.c ------------- */
 
 /* ------- begin -------------------------- writeJgas.c ------------ */
 
-void writeJgas(RHState *rh, double **Jgas)
+rh_status writeJgas(RHState *rh, double **Jgas)
 {
 	const char routineName[] = "writeJgas";
 
-	size_t recordsize;
-	FILE  *fp;
+	rh_status result;
+	size_t    recordsize;
+	FILE     *fp;
 
 	recordsize = (size_t) rh->atmos.Nspace * rh->spectrum.Nspect;
 	if ((fp = fopen("Jgas.dat", "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Cannot open Jgas.dat for writing (%s)",
-			  strerror(errno));
+		return Fail(rh, RH_E_DATA, routineName, "Cannot open Jgas.dat for writing (%s)",
+					strerror(errno));
 	}
 	if (fwrite(&(Jgas[0][0]), sizeof(double), recordsize, fp) != recordsize) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Error writing Jgas.dat (%zu values expected)",
-			  recordsize);
+		result = Fail(rh, RH_E_DATA, routineName, "Error writing Jgas.dat (%zu values expected)",
+					  recordsize);
+		fclose(fp);
+		return result;
 	}
 
 	fclose(fp);
+	return RH_OK;
 }
 /* ------- end ------------------------------- writeJgas.c ---------- */
 
 /* ------- begin -------------------------- readJ20lambda.c --------- */
 
-void readJ20lambda(RHState *rh, int nspect, double *J20)
+rh_status readJ20lambda(RHState *rh, int nspect, double *J20)
 {
 	const char routineName[] = "readJ20lambda";
 
@@ -151,15 +161,16 @@ void readJ20lambda(RHState *rh, int nspect, double *J20)
 						recordsize, offset) == recordsize);
 
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
-			  (long long) offset, recordsize, strerror(errno));
+		return Fail(rh, RH_E_DATA, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
+					(long long) offset, recordsize, strerror(errno));
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- readJ20lambda.c --------- */
 
 /* ------- begin -------------------------- writeJ20lambda.c -------- */
 
-void writeJ20lambda(RHState *rh, int nspect, double *J20)
+rh_status writeJ20lambda(RHState *rh, int nspect, double *J20)
 {
 	const char routineName[] = "writeJ20lambda";
 
@@ -174,15 +185,16 @@ void writeJ20lambda(RHState *rh, int nspect, double *J20)
 						 recordsize, offset) == recordsize);
 
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
-			  (long long) offset, recordsize, strerror(errno));
+		return Fail(rh, RH_E_DATA, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
+					(long long) offset, recordsize, strerror(errno));
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- writeJ20lambda.c -------- */
 
 /* ------- begin -------------------------- readImu.c --------------- */
 
-void readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
+rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 {
 	const char routineName[] = "readImu";
 
@@ -201,15 +213,16 @@ void readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 						recordsize, offset) == recordsize);
 
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
-			  (long long) offset, recordsize, strerror(errno));
+		return Fail(rh, RH_E_DATA, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
+					(long long) offset, recordsize, strerror(errno));
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- readImu.c --------------- */
 
 /* ------- begin -------------------------- writeImu.c -------------- */
 
-void writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
+rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 {
 	const char routineName[] = "writeImu";
 
@@ -228,9 +241,10 @@ void writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 						 recordsize, offset) == recordsize);
 
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
-			  (long long) offset, recordsize, strerror(errno));
+		return Fail(rh, RH_E_DATA, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
+					(long long) offset, recordsize, strerror(errno));
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- writeImu.c -------------- */
 
@@ -281,23 +295,22 @@ void unmapBackground(void)
 
 /* ------- begin -------------------------- backgroundIO.c ---------- */
 
-static float *backgroundBuffer(RHState *rh)
+static rh_status backgroundBuffer(RHState *rh, float **buffer)
 {
-	float *buffer = NULL;
-
 	/* --- Conversion buffer for backgroundIO: the largest part of a
 		   block is 4 records (the Stokes opacity or emissivity) -- -- */
 
+	*buffer = NULL;
 	if (rh->atmos.backgrbytes == sizeof(float) && bg_map == NULL) {
-		buffer = (float *) malloc(4 * (size_t) rh->atmos.Nspace * sizeof(float));
-		if (buffer == NULL)
-			Error(rh, ERROR_LEVEL_2, "backgroundBuffer", "Out of memory");
+		*buffer = (float *) malloc(4 * (size_t) rh->atmos.Nspace * sizeof(float));
+		if (*buffer == NULL)
+			return Fail(rh, RH_E_NOMEM, "backgroundBuffer", "Out of memory");
 	}
-	return buffer;
+	return RH_OK;
 }
 
-static bool_t backgroundIO(RHState *rh, double *values, int Nrec, off_t recordno,
-						   bool_t write_it, bool_t emissivity, float *buffer)
+static rh_status backgroundIO(RHState *rh, double *values, int Nrec, off_t recordno,
+							  bool_t write_it, bool_t emissivity, float *buffer, bool_t *ok)
 {
 	const char routineName[] = "backgroundIO";
 
@@ -321,6 +334,8 @@ static bool_t backgroundIO(RHState *rh, double *values, int Nrec, off_t recordno
 		   leaves room up to 2.7e8 before overflow. A value beyond the
 		   range of float is an error rather than an infinity in the
 		   file. buffer holds at least Nrec records (backgroundBuffer).
+		   Whether the transfer succeeded goes to *ok; a failure of
+		   another kind is the status.
 		   --                                            -------------- */
 
 	if (emissivity && rh->atmos.backgretaexp != 0)
@@ -333,58 +348,67 @@ static bool_t backgroundIO(RHState *rh, double *values, int Nrec, off_t recordno
 		   without the copy into buffer --               -------------- */
 
 	if (!write_it && bg_map != NULL) {
-		if (offset < 0 || (size_t) offset + count > bg_maplen) return FALSE;
+		if (offset < 0 || (size_t) offset + count > bg_maplen) {
+			*ok = FALSE;
+			return RH_OK;
+		}
 		if (rh->atmos.backgrbytes == sizeof(double) && scale == 1.0) {
 			memcpy(values, bg_map + offset, count);
-			return TRUE;
+			*ok = TRUE;
+			return RH_OK;
 		} else if (rh->atmos.backgrbytes == sizeof(float)) {
 			const float *src = (const float *) (bg_map + offset);
 
 			for (n = 0; n < Nvalues; n++) values[n] = src[n] / scale;
-			return TRUE;
+			*ok = TRUE;
+			return RH_OK;
 		}
 	}
 
 	if (rh->atmos.backgrbytes == sizeof(double) && scale == 1.0) {
 		if (write_it)
-			return (pwrite_rh(rh->atmos.fd_background, values, count, offset) == count);
+			*ok = (pwrite_rh(rh->atmos.fd_background, values, count, offset) == count);
 		else
-			return (pread_rh(rh->atmos.fd_background, values, count, offset) == count);
-	} else if (rh->atmos.backgrbytes != sizeof(float) || buffer == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unknown format of the background file: %d bytes"
-											  " per value, emissivity scale 2^%d",
-			  rh->atmos.backgrbytes, rh->atmos.backgretaexp);
+			*ok = (pread_rh(rh->atmos.fd_background, values, count, offset) == count);
+		return RH_OK;
 	}
+	RH_ASSERT(rh, rh->atmos.backgrbytes == sizeof(float) && buffer != NULL, routineName,
+			  "Unknown format of the background file: %d bytes"
+			  " per value, emissivity scale 2^%d",
+			  rh->atmos.backgrbytes, rh->atmos.backgretaexp);
 	if (write_it) {
 		for (n = 0; n < Nvalues; n++) {
 			v = values[n] * scale;
 			if (fabs(v) > FLT_MAX && isfinite(v)) {
-				Error(rh, ERROR_LEVEL_2, routineName, "Background %s %.3e out of the range of"
-													  " the (single-precision) background file",
-					  (emissivity) ? "emissivity" : "opacity", values[n]);
+				return Fail(rh, RH_E_NUMERIC, routineName, "Background %s %.3e out of the range of"
+														   " the (single-precision) background file",
+							(emissivity) ? "emissivity" : "opacity", values[n]);
 			}
 			buffer[n] = (float) v;
 		}
-		return (pwrite_rh(rh->atmos.fd_background, buffer, count, offset) == count);
+		*ok = (pwrite_rh(rh->atmos.fd_background, buffer, count, offset) == count);
 	} else {
-		if (pread_rh(rh->atmos.fd_background, buffer, count, offset) != count)
-			return FALSE;
-		for (n = 0; n < Nvalues; n++) values[n] = buffer[n] / scale;
-		return TRUE;
+		*ok = (pread_rh(rh->atmos.fd_background, buffer, count, offset) == count);
+		if (*ok)
+			for (n = 0; n < Nvalues; n++) values[n] = buffer[n] / scale;
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- backgroundIO.c ---------- */
 
 /* ------- begin -------------------------- readBackground.c -------- */
 
-void readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
+rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 {
 	const char routineName[] = "readBackground";
 
 	int        recordno, NrecStokes, NskipStokes;
-	bool_t     result = TRUE;
-	float     *buffer = backgroundBuffer(rh);
+	bool_t     result = TRUE, done;
+	float     *buffer;
 	ActiveSet *as;
+	rh_status  status;
+
+	RH_TRY(backgroundBuffer(rh, &buffer));
 
 	/* --- Read background opacity, emissivity and scattering opacity
 		   into ActiveSet structure as. This cannot be done sequentially
@@ -412,29 +436,43 @@ void readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 
 	/* --- Read background opacity --                    -------------- */
 
-	result &= backgroundIO(rh, as->chi_c, NrecStokes, recordno, FALSE, FALSE, buffer);
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, as->chi_c, NrecStokes, recordno, FALSE, FALSE, buffer, &done));
+	result &= done;
 	recordno += NskipStokes;
 
 	/* --- Read off-diagonal elements propagation matrix K -- --------- */
 
 	if (rh->atmos.backgrflags[nspect].ispolarized && rh->input.magneto_optical) {
-		if (rh->input.StokesMode == FULL_STOKES)
-			result &= backgroundIO(rh, as->chip_c, 3, recordno, FALSE, FALSE, buffer);
+		if (rh->input.StokesMode == FULL_STOKES) {
+			RH_TRY_GOTO(status, failed,
+						backgroundIO(rh, as->chip_c, 3, recordno, FALSE, FALSE, buffer, &done));
+			result &= done;
+		}
 		recordno += 3;
 	}
 	/* --- Read background emissivity --                 -------------- */
 
-	result &= backgroundIO(rh, as->eta_c, NrecStokes, recordno, FALSE, TRUE, buffer);
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, as->eta_c, NrecStokes, recordno, FALSE, TRUE, buffer, &done));
+	result &= done;
 	recordno += NskipStokes;
 
 	/* --- Read background scattering opacity --         -------------- */
 
-	result &= backgroundIO(rh, as->sca_c, 1, recordno, FALSE, FALSE, buffer);
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, as->sca_c, 1, recordno, FALSE, FALSE, buffer, &done));
+	result &= done;
 	free(buffer);
 
-	/* --- Exit if reading is unsuccessful --            -------------- */
+	/* --- Fail if reading is unsuccessful --            -------------- */
 
-	if (!result) Error(rh, ERROR_LEVEL_2, routineName, "Error reading file");
+	if (!result) return Fail(rh, RH_E_DATA, routineName, "Error reading file");
+	return RH_OK;
+
+failed:
+	free(buffer);
+	return status;
 }
 /* ------- end ---------------------------- readBackground.c -------- */
 
@@ -465,18 +503,21 @@ int backgroundRecords(RHState *rh, int nspect)
 
 /* ------- begin -------------------------- writeBackground.c ------- */
 
-int writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
-					double *chi_c, double *eta_c, double *sca_c,
-					double *chip_c)
+rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
+						  double *chi_c, double *eta_c, double *sca_c,
+						  double *chip_c, int *Nwritten)
 {
 	const char routineName[] = "writeBackground";
 
-	int    recordno, Nwrite, NrecStokes;
-	bool_t result = TRUE;
-	float *buffer = backgroundBuffer(rh);
+	int       recordno, Nwrite, NrecStokes;
+	bool_t    result = TRUE, done;
+	float    *buffer;
+	rh_status status;
+
+	RH_TRY(backgroundBuffer(rh, &buffer));
 
 	/* --- Writes background opacity, emissivity, and scattering
-		   opacity. Returns Nwrite, the number of records written,
+		   opacity. Gives *Nwritten, the number of records written,
 		   each of atmos.Nspace values (see backgroundIO) -- --------- */
 
 	if (rh->atmos.moving || rh->atmos.Stokes)
@@ -493,42 +534,54 @@ int writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 
 	/* --- Write background opacity --                   -------------- */
 
-	result &= backgroundIO(rh, chi_c, NrecStokes, recordno + Nwrite, TRUE, FALSE, buffer);
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, chi_c, NrecStokes, recordno + Nwrite, TRUE, FALSE, buffer, &done));
+	result &= done;
 	Nwrite += NrecStokes;
 
 	/* --- Write off-diagonal elements of propagation matrix K -- ----- */
 
 	if (rh->atmos.backgrflags[nspect].ispolarized && rh->input.magneto_optical) {
-		result &= backgroundIO(rh, chip_c, 3, recordno + Nwrite, TRUE, FALSE, buffer);
+		RH_TRY_GOTO(status, failed,
+					backgroundIO(rh, chip_c, 3, recordno + Nwrite, TRUE, FALSE, buffer, &done));
+		result &= done;
 		Nwrite += 3;
 	}
 	/* --- Write background emissivity --                -------------- */
 
-	result &= backgroundIO(rh, eta_c, NrecStokes, recordno + Nwrite, TRUE, TRUE, buffer);
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, eta_c, NrecStokes, recordno + Nwrite, TRUE, TRUE, buffer, &done));
+	result &= done;
 	Nwrite += NrecStokes;
 
 	/* --- Write background scattering opacity --        -------------- */
 
-	result &= backgroundIO(rh, sca_c, 1, recordno + Nwrite, TRUE, FALSE, buffer);
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, sca_c, 1, recordno + Nwrite, TRUE, FALSE, buffer, &done));
+	result &= done;
 	Nwrite += 1;
 	free(buffer);
 
 	if (!result)
-		Error(rh, ERROR_LEVEL_2, routineName, "Error writing file");
+		return Fail(rh, RH_E_DATA, routineName, "Error writing file");
 
-	if (Nwrite != backgroundRecords(rh, nspect))
-		Error(rh, ERROR_LEVEL_2, routineName,
+	RH_ASSERT(rh, Nwrite == backgroundRecords(rh, nspect), routineName,
 			  "Number of records written differs from backgroundRecords");
 
-	/* --- Return the number of written records --       -------------- */
+	/* --- Give the number of written records --         -------------- */
 
-	return Nwrite;
+	*Nwritten = Nwrite;
+	return RH_OK;
+
+failed:
+	free(buffer);
+	return status;
 }
 /* ------- end ---------------------------- writeBackground.c ------- */
 
 /* ------- begin -------------------------- readProfile.c ----------- */
 
-void readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
+rh_status readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 {
 	const char routineName[] = "readProfile";
 
@@ -559,13 +612,14 @@ void readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 	result &= (pread_rh(line->fd_profile, phi, recordsize, offset) ==
 			   recordsize);
 
-	if (!result) Error(rh, ERROR_LEVEL_2, routineName, "Error reading file");
+	if (!result) return Fail(rh, RH_E_DATA, routineName, "Error reading file");
+	return RH_OK;
 }
 /* ------- end ---------------------------- readProfile.c ----------- */
 
 /* ------- begin -------------------------- writeProfile.c ---------- */
 
-void writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
+rh_status writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 {
 	const char routineName[] = "writeProfile";
 
@@ -588,7 +642,8 @@ void writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 	result &= (pwrite_rh(line->fd_profile, phi, recordsize, offset) ==
 			   recordsize);
 
-	if (!result) Error(rh, ERROR_LEVEL_2, routineName, "Error writing file");
+	if (!result) return Fail(rh, RH_E_DATA, routineName, "Error writing file");
+	return RH_OK;
 }
 /* ------- end ---------------------------- writeProfile.c ---------- */
 
@@ -656,16 +711,17 @@ static __thread int          jgas_bufrows;
 static __thread PRDhBracket *jgas_br; /* brackets of one ray, PRDH_LIMIT_MEM */
 static __thread int          jgas_brN;
 
-void initJgasLocks(RHState *rh)
+rh_status initJgasLocks(RHState *rh)
 {
 	int nspect;
 
 	rh->spectrum.Jgas_lock =
 		(pthread_mutex_t *) malloc(rh->spectrum.Nspect * sizeof(pthread_mutex_t));
 	if (rh->spectrum.Jgas_lock == NULL)
-		Error(rh, ERROR_LEVEL_2, "initJgasLocks", "Out of memory");
+		return Fail(rh, RH_E_NOMEM, "initJgasLocks", "Out of memory");
 	for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++)
 		pthread_mutex_init(&rh->spectrum.Jgas_lock[nspect], NULL);
+	return RH_OK;
 }
 
 void freeJgasBuffer(void)
@@ -695,7 +751,7 @@ void freeJgasBuffer(void)
 	   initJgasRows). Everything else, and everything without
 	   spectrum.Jgas_fixed, goes into Jgas. --            -------------- */
 
-void initJgasRows(RHState *rh, const char *isPRD)
+rh_status initJgasRows(RHState *rh, const char *isPRD)
 {
 	int         nspect, mu, k, Nrows = 0, moving = FALSE;
 	long        n;
@@ -716,7 +772,7 @@ void initJgasRows(RHState *rh, const char *isPRD)
 	rh->spectrum.Jgas_fixed = NULL;
 	rh->spectrum.NJgasFixed = 0;
 	rh->spectrum.PRDrow     = (int *) malloc(rh->spectrum.Nspect * sizeof(int));
-	if (rh->spectrum.PRDrow == NULL) Error(rh, ERROR_LEVEL_2, "initJgasRows", "Out of memory");
+	if (rh->spectrum.PRDrow == NULL) return Fail(rh, RH_E_NOMEM, "initJgasRows", "Out of memory");
 	for (mu = 0; mu < rh->atmos.Nrays; mu++)
 		for (k = 0; k < rh->atmos.Nspace; k++)
 			vmax = MAX(vmax, fabs(rh->spectrum.v_los[mu][k]));
@@ -725,7 +781,7 @@ void initJgasRows(RHState *rh, const char *isPRD)
 	shift_hi = 1.0 + vmax / CLIGHT;
 
 	reach = (char *) calloc(rh->spectrum.Nspect, 1);
-	if (reach == NULL) Error(rh, ERROR_LEVEL_2, "initJgasRows", "Out of memory");
+	if (reach == NULL) return Fail(rh, RH_E_NOMEM, "initJgasRows", "Out of memory");
 	if (moving) {
 		for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {
 			if (isPRD[nspect]) continue;
@@ -743,23 +799,28 @@ void initJgasRows(RHState *rh, const char *isPRD)
 	free(reach);
 	if (Nrows > 0) rh->spectrum.Jgas_fixed = matrix_double(rh, Nrows, rh->atmos.Nspace);
 	rh->spectrum.NJgasFixed = Nrows;
+	return RH_OK;
 }
 
-static double *jgasRow(RHState *rh, int src, int row)
+static rh_status jgasRow(RHState *rh, int src, int row, double **jrow)
 {
 	if (rh->spectrum.Jgas_fixed != NULL && rh->spectrum.PRDrow[src] == -1 && rh->spectrum.PRDrow[row] != -1) {
 		if (rh->spectrum.PRDrow[row] == -2) {
 
-			/* --- Called by worker threads, never with a lock held -- */
+			/* --- Called by worker threads, never with a lock held.
+				   Only a floating-point edge in the shift could reach
+				   it (an invariant of low confidence) -- -------- */
 
-			Error(rh, ERROR_LEVEL_2, "jgasRow",
-				  "Wavelength %d (%g nm) without PRD line gives to wavelength %d (%g nm) "
-				  "with PRD line, which the reach computed at the start excludes",
-				  src, rh->spectrum.lambda[src], row, rh->spectrum.lambda[row]);
+			return Fail(rh, RH_E_NUMERIC, "jgasRow",
+						"Wavelength %d (%g nm) without PRD line gives to wavelength %d (%g nm) "
+						"with PRD line, which the reach computed at the start excludes",
+						src, rh->spectrum.lambda[src], row, rh->spectrum.lambda[row]);
 		}
-		return rh->spectrum.Jgas_fixed[rh->spectrum.PRDrow[row]];
+		*jrow = rh->spectrum.Jgas_fixed[rh->spectrum.PRDrow[row]];
+		return RH_OK;
 	}
-	return rh->spectrum.Jgas[row];
+	*jrow = rh->spectrum.Jgas[row];
+	return RH_OK;
 }
 
 void beginJgas(RHState *rh, bool_t redistribute)
@@ -806,14 +867,16 @@ static void addJgas(RHState *rh, double *row, int nspect, int k, double value)
 	pthread_mutex_unlock(&rh->spectrum.Jgas_lock[nspect]);
 }
 
-void addJgasRow(RHState *rh, int nspect, double wmu, double *I)
+rh_status addJgasRow(RHState *rh, int nspect, double wmu, double *I)
 {
 	int     k;
-	double *row = jgasRow(rh, nspect, nspect);
+	double *row;
 
+	RH_TRY(jgasRow(rh, nspect, nspect, &row));
 	pthread_mutex_lock(&rh->spectrum.Jgas_lock[nspect]);
 	for (k = 0; k < rh->atmos.Nspace; k++) row[k] += wmu * I[k];
 	pthread_mutex_unlock(&rh->spectrum.Jgas_lock[nspect]);
+	return RH_OK;
 }
 /* ------- end ---------------------------- addJgas.c --------------- */
 
@@ -861,22 +924,26 @@ static inline void jgasPoint(RHState *rh, int k, long n, int *idx, double *w)
 	}
 }
 
-void addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, double *I)
+rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, double *I)
 {
 	/* --- Add the intensity I of ray (nspect, mu, to_obs) to Jgas.
 		   With and without PRDH_LIMIT_MEM the same points get the same
 		   weights, added in the same order --           -------------- */
 
-	int      Nspace = rh->atmos.Nspace, k, row, imin, imax, Nrow, idx;
-	long int lamuk0 = 0, n, n0, n1;
-	double  *buf, *jrow, w;
+	int       Nspace = rh->atmos.Nspace, k, row, imin, imax, Nrow, idx;
+	long int  lamuk0 = 0, n, n0, n1;
+	double   *buf, *jrow, w;
+	rh_status status;
 
 	if (rh->input.prdh_limit_mem) {
 		if (jgas_brN < Nspace) {
 			free(jgas_br);
-			jgas_br  = (PRDhBracket *) malloc(Nspace * sizeof(PRDhBracket));
+			jgas_br = (PRDhBracket *) malloc(Nspace * sizeof(PRDhBracket));
+			if (jgas_br == NULL) {
+				jgas_brN = 0;
+				return Fail(rh, RH_E_NOMEM, "addJgasRay", "Out of memory");
+			}
 			jgas_brN = Nspace;
-			if (jgas_br == NULL) Error(rh, ERROR_LEVEL_2, "addJgasRay", "Out of memory");
 		}
 		for (k = 0; k < Nspace; k++)
 			prdhBracket(rh, nspect, prdhShift(rh, mu, to_obs, k), &jgas_br[k]);
@@ -894,7 +961,7 @@ void addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, double 
 			if (idx > imax) imax = idx;
 		}
 	}
-	if (imax < 0) return;
+	if (imax < 0) return RH_OK;
 	Nrow = imax - imin + 1;
 
 	/* --- A band wider than JGAS_MAXROWS (not seen in practice: the
@@ -907,27 +974,38 @@ void addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, double 
 
 		double **rowp = (double **) callocOrAbort(Nrow, sizeof(double *));
 
-		if (rowp == NULL) Error(rh, ERROR_LEVEL_2, "addJgasRay", "Out of memory");
 		for (k = 0; k < Nspace; k++) {
 			n1 = jgasLast(rh, lamuk0, k);
 			for (n = jgasFirst(rh, lamuk0, k); n < n1; n++) {
 				jgasPoint(rh, k, n, &idx, &w);
-				if (rowp[idx - imin] == NULL) rowp[idx - imin] = jgasRow(rh, nspect, idx);
+				if (rowp[idx - imin] == NULL) {
+					status = jgasRow(rh, nspect, idx, &rowp[idx - imin]);
+					if (status != RH_OK) {
+						free(rowp);
+						return status;
+					}
+				}
 				addJgas(rh, rowp[idx - imin], idx, k, wmu * w * I[k]);
 			}
 		}
 		free(rowp);
-		return;
+		return RH_OK;
 	}
 
 	if (Nrow > jgas_bufrows) {
 		free(jgas_buf);
 		free(jgas_used);
-		jgas_buf     = (double *) malloc((size_t) Nrow * Nspace * sizeof(double));
-		jgas_used    = (char *) malloc(Nrow);
+		jgas_buf  = (double *) malloc((size_t) Nrow * Nspace * sizeof(double));
+		jgas_used = (char *) malloc(Nrow);
+		if (jgas_buf == NULL || jgas_used == NULL) {
+			free(jgas_buf);
+			free(jgas_used);
+			jgas_buf     = NULL;
+			jgas_used    = NULL;
+			jgas_bufrows = 0;
+			return Fail(rh, RH_E_NOMEM, "addJgasRay", "Out of memory");
+		}
 		jgas_bufrows = Nrow;
-		if (jgas_buf == NULL || jgas_used == NULL)
-			Error(rh, ERROR_LEVEL_2, "addJgasRay", "Out of memory");
 	}
 	memset(jgas_used, 0, Nrow);
 
@@ -950,10 +1028,11 @@ void addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, double 
 		if (!jgas_used[row]) continue;
 		buf = jgas_buf + (size_t) row * Nspace;
 
-		jrow = jgasRow(rh, nspect, imin + row);
+		RH_TRY(jgasRow(rh, nspect, imin + row, &jrow));
 		pthread_mutex_lock(&rh->spectrum.Jgas_lock[imin + row]);
 		for (k = 0; k < Nspace; k++) jrow[k] += buf[k];
 		pthread_mutex_unlock(&rh->spectrum.Jgas_lock[imin + row]);
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- addJgasRay.c ------------ */

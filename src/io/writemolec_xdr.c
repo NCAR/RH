@@ -26,51 +26,53 @@ bool_t xdr_molecules(RHState *rh, XDR *xdrs, Molecule *molecules);
 
 /* ------- begin -------------------------- writeMolecules.c -------- */
 
-void writeMolecules(RHState *rh, char *fileName)
+rh_status writeMolecules(RHState *rh, char *fileName)
 {
 	const char routineName[] = "writeMolecules";
 
-	FILE *fp_molecules;
-	XDR   xdrs;
+	FILE     *fp_molecules;
+	XDR       xdrs;
+	rh_status status = RH_OK;
 
-	if (!strcmp(fileName, "none")) return;
+	if (!strcmp(fileName, "none")) return RH_OK;
 
 	if ((fp_molecules = fopen(fileName, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, "writeMolecules", "Unable to open output file %s", fileName);
+		return Fail(rh, RH_E_DATA, "writeMolecules", "Unable to open output file %s", fileName);
 	}
 	xdrstdio_create(&xdrs, fp_molecules, XDR_ENCODE);
 
 	if (!xdr_molecules(rh, &xdrs, rh->atmos.molecules)) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to write to output file %s", fileName);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", fileName);
 	}
-
 	xdr_destroy(&xdrs);
 	fclose(fp_molecules);
+	return status;
 }
 /* ------- end ---------------------------- writeMolecules.c -------- */
 
 /* ------- begin -------------------------- readMolecules.c --------- */
 
-void readMolecules(RHState *rh, char *fileName)
+rh_status readMolecules(RHState *rh, char *fileName)
 {
 	const char routineName[] = "readMolecules";
 
-	FILE *fp_molecules;
-	XDR   xdrs;
+	FILE     *fp_molecules;
+	XDR       xdrs;
+	rh_status status = RH_OK;
 
-	if (!strcmp(fileName, "none")) return;
+	if (!strcmp(fileName, "none")) return RH_OK;
 
 	if ((fp_molecules = fopen(fileName, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, "readMolecules", "Unable to open intput file %s", fileName);
+		return Fail(rh, RH_E_DATA, "readMolecules", "Unable to open intput file %s", fileName);
 	}
 	xdrstdio_create(&xdrs, fp_molecules, XDR_DECODE);
 
 	if (!xdr_molecules(rh, &xdrs, rh->atmos.molecules)) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read from input file %s", fileName);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s", fileName);
 	}
-
 	xdr_destroy(&xdrs);
 	fclose(fp_molecules);
+	return status;
 }
 /* ------- end ---------------------------- readMolecules.c --------- */
 

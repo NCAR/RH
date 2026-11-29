@@ -83,7 +83,7 @@ typedef struct {
 
 void                   freeAtmos(RHState *rh, Atmosphere *atmos);
 RH_NODISCARD rh_status readAbundance(RHState *rh, Atmosphere *atmos);
-void                   writeAtmos(RHState *rh, Atmosphere *atmos);
+RH_NODISCARD rh_status writeAtmos(RHState *rh, Atmosphere *atmos);
 void                   Solve_ne(RHState *rh, double *ne, bool_t fromscratch);
 double                 Solve_ne_OfState(RHState *rh, double *ne, int Niter);
 void                   initAngleSet(AngleSet *angleSet);
@@ -110,8 +110,8 @@ RH_NODISCARD rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, 
 
 /* --- Moleculear concentrations --                    -------------- */
 
-void writeMolecules(RHState *rh, char *fileName);
-void readMolecules(RHState *rh, char *fileName);
+RH_NODISCARD rh_status writeMolecules(RHState *rh, char *fileName);
+RH_NODISCARD rh_status readMolecules(RHState *rh, char *fileName);
 
 #endif /* !__ATMOS_H__ */
 

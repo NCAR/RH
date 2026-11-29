@@ -39,7 +39,7 @@ rh_status initScatter(RHState *rh)
 		for (n = 0; n < rh->atmos.Natom; n++) {
 			atom = &rh->atmos.atoms[n];
 			if (atom->active) {
-				readRadRate(rh, atom);
+				RH_TRY(readRadRate(rh, atom));
 				for (kr = 0; kr < atom->Nline; kr++) {
 					line = atom->line + kr;
 					if (line->PRD) {

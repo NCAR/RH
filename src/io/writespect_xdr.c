@@ -30,23 +30,23 @@
 
 /* ------- begin -------------------------- writeSpectrum.c --------- */
 
-void writeSpectrum(RHState *rh, Spectrum *spectrum)
+rh_status writeSpectrum(RHState *rh, Spectrum *spectrum)
 {
 	const char   routineName[] = "writeSpectrum";
 	register int nspect;
 
-	bool_t  result = TRUE;
-	int     Nintensity;
-	double *lambda_air, vacuum_to_air_limit = VACUUM_TO_AIR_LIMIT;
-	FILE   *fp_spectrum;
-	XDR     xdrs;
+	bool_t    result = TRUE;
+	int       Nintensity;
+	double   *lambda_air, vacuum_to_air_limit = VACUUM_TO_AIR_LIMIT;
+	FILE     *fp_spectrum;
+	XDR       xdrs;
+	rh_status status;
 
-	if (!strcmp(rh->input.spectrum_output, "none")) return;
+	if (!strcmp(rh->input.spectrum_output, "none")) return RH_OK;
 
 	if ((fp_spectrum = fopen(rh->input.spectrum_output, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s",
-			  rh->input.spectrum_output);
-		return;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
+					rh->input.spectrum_output);
 	}
 	xdrstdio_create(&xdrs, fp_spectrum, XDR_ENCODE);
 
@@ -92,8 +92,11 @@ void writeSpectrum(RHState *rh, Spectrum *spectrum)
 	}
 
 	if (!result) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to write proper amount to output file %s",
-			  rh->input.spectrum_output);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write proper amount to output file %s",
+					  rh->input.spectrum_output);
+		xdr_destroy(&xdrs);
+		fclose(fp_spectrum);
+		return status;
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_spectrum);
@@ -103,35 +106,37 @@ void writeSpectrum(RHState *rh, Spectrum *spectrum)
 	if (spectrum->updateJ && !rh->input.limit_memory) {
 		if ((spectrum->fd_J =
 				 open(rh->input.JFile, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
-			Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s", rh->input.JFile);
-			return;
+			return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", rh->input.JFile);
 		}
-		for (nspect = 0; nspect < spectrum->Nspect; nspect++)
-			writeJlambda(rh, nspect, spectrum->J[nspect]);
+		status = RH_OK;
+		for (nspect = 0; nspect < spectrum->Nspect && status == RH_OK; nspect++)
+			status = writeJlambda(rh, nspect, spectrum->J[nspect]);
 
 		close(spectrum->fd_J);
+		if (status != RH_OK) return status;
 
 		/* --- Write the anisotropy J^2_0 in the z-direction -- --------- */
 
 		if (rh->input.backgr_pol) {
 			if ((spectrum->fd_J20 =
 					 open(J20_DOT_OUT, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
-				Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s", J20_DOT_OUT);
-				return;
+				return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", J20_DOT_OUT);
 			}
-			for (nspect = 0; nspect < spectrum->Nspect; nspect++)
-				writeJ20lambda(rh, nspect, spectrum->J20[nspect]);
+			for (nspect = 0; nspect < spectrum->Nspect && status == RH_OK; nspect++)
+				status = writeJ20lambda(rh, nspect, spectrum->J20[nspect]);
 
 			close(spectrum->fd_J20);
+			if (status != RH_OK) return status;
 		}
 		/* --- Write the mean intensity transformed to the gas frame -- - */
 
 		if (rh->atmos.NPRDactive > 0 &&
 			rh->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 
-			writeJgas(rh, spectrum->Jgas);
+			RH_TRY(writeJgas(rh, spectrum->Jgas));
 		}
 	}
+	return RH_OK;
 }
 
 /* ------- end ---------------------------- writeSpectrum.c --------- */

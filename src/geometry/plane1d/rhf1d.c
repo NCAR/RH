@@ -103,27 +103,27 @@ int main(int argc, char *argv[])
 	}
 	getCPU(rh, 1, TIME_START, NULL);
 
-	writeInput(rh);
-	writeAtmos(rh, &rh->atmos);
+	ExitOnError(rh, writeInput(rh));
+	ExitOnError(rh, writeAtmos(rh, &rh->atmos));
 	writeGeometry(rh, rh->geometry);
-	writeSpectrum(rh, &rh->spectrum);
+	ExitOnError(rh, writeSpectrum(rh, &rh->spectrum));
 	writeFlux(rh, FLUX_DOT_OUT);
 
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
 		atom = rh->atmos.activeatoms[nact];
 
-		writeAtom(rh, atom);
-		writePopulations(rh, atom);
-		writeRadRate(rh, atom);
-		writeCollisionRate(rh, atom);
-		writeDamping(rh, atom);
+		ExitOnError(rh, writeAtom(rh, atom));
+		ExitOnError(rh, writePopulations(rh, atom));
+		ExitOnError(rh, writeRadRate(rh, atom));
+		ExitOnError(rh, writeCollisionRate(rh, atom));
+		ExitOnError(rh, writeDamping(rh, atom));
 	}
 	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 		molecule = rh->atmos.activemols[nact];
-		writeMolPops(rh, molecule);
+		ExitOnError(rh, writeMolPops(rh, molecule));
 	}
 
-	writeOpacity(rh);
+	ExitOnError(rh, writeOpacity(rh));
 
 	getCPU(rh, 1, TIME_POLL, "Write output");
 	printWork(rh);

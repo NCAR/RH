@@ -248,7 +248,7 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	/* --- Magnetic field is read here --                -------------- */
 
-	atmos->Stokes = readB(rh, atmos);
+	ExitOnError(rh, readB(rh, atmos, &atmos->Stokes));
 
 	getCPU(rh, 2, TIME_POLL, "Read Atmosphere");
 }

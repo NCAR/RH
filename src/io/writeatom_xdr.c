@@ -30,29 +30,30 @@ bool_t xdr_adamp(RHState *rh, XDR *xdrs, struct Atom *atom);
 
 /* ------- begin -------------------------- writeAtom.c ------------- */
 
-void writeAtom(RHState *rh, struct Atom *atom)
+rh_status writeAtom(RHState *rh, struct Atom *atom)
 {
 	const char routineName[] = "writeAtom";
 
-	char  atomoutfile[12];
-	FILE *fp_out;
-	XDR   xdrs;
+	char      atomoutfile[12];
+	FILE     *fp_out;
+	XDR       xdrs;
+	rh_status status = RH_OK;
 
 	sprintf(atomoutfile, (atom->ID[1] == ' ') ? "atom.%.1s.out" : "atom.%.2s.out", atom->ID);
 
 	if ((fp_out = fopen(atomoutfile, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s",
-			  atomoutfile);
-		return;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
+					atomoutfile);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
 	if (!xdr_atom(rh, &xdrs, atom)) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to write to output file %s",
-			  atomoutfile);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s",
+					  atomoutfile);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
+	return status;
 }
 /* ------- end ---------------------------- writeAtom.c ------------- */
 

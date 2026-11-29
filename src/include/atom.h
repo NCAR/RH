@@ -276,25 +276,23 @@ RH_NODISCARD rh_status LTEpops_elem(RHState *rh, Element *element);
 RH_NODISCARD rh_status SetLTEQuantities(RHState *rh);
 RH_NODISCARD rh_status getProfiles(RHState *rh);
 RH_NODISCARD rh_status Profile(RHState *rh, AtomicLine *line);
-void                   readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi);
-void                   writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi);
+RH_NODISCARD rh_status readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi);
+RH_NODISCARD rh_status writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi);
 RH_NODISCARD rh_status readAtom(RHState *rh, Atom *atom, char *atomFileName);
-void                   readPopulations(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status readPopulations(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status SortLambda(RHState *rh);
 void                   Stark(RHState *rh, AtomicLine *line, double *GStark);
 void                   StarkLinear(RHState *rh, AtomicLine *line, double *GStark);
 void                   VanderWaals(RHState *rh, AtomicLine *line, double *GvdW);
-void                   writeAtom(RHState *rh, Atom *atom);
-void                   writePopulations(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status writeAtom(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status writePopulations(RHState *rh, Atom *atom);
 void                   zeroRates(RHState *rh, bool_t redistribute);
 void                   mergeRates(RHState *rh, bool_t redistribute);
 
-bool_t readRadRate(RHState *rh, Atom *atom);
-bool_t writeRadRate(RHState *rh, Atom *atom);
-bool_t readCollisionRate(RHState *rh, Atom *atom);
-bool_t writeCollisionRate(RHState *rh, Atom *atom);
-bool_t readDamping(RHState *rh, Atom *atom);
-bool_t writeDamping(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status readRadRate(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status writeRadRate(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status writeCollisionRate(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status writeDamping(RHState *rh, Atom *atom);
 
 RH_NODISCARD rh_status readBarklemTable(RHState *rh, enum Barklemtype type, Barklemstruct *bs);
 bool_t                 getBarklemcross(RHState *rh, Barklemstruct *bs, RLK_Line *rlk);
@@ -321,8 +319,8 @@ double                 partfunction(RHState *rh, Molecule *molecule, double T);
 RH_NODISCARD rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName,
 									bool_t active);
 RH_NODISCARD rh_status readMolecularLines(RHState *rh, Molecule *molecule, char *line_data);
-void                   readMolPops(RHState *rh, Molecule *molecule);
-void                   writeMolPops(RHState *rh, Molecule *molecule);
+RH_NODISCARD rh_status readMolPops(RHState *rh, Molecule *molecule);
+RH_NODISCARD rh_status writeMolPops(RHState *rh, Molecule *molecule);
 
 /* --- Redistribution function --                      -------------- */
 

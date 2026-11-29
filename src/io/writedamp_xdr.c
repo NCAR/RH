@@ -29,7 +29,7 @@ bool_t xdr_damping(RHState *rh, XDR *xdrs, Atom *atom);
 
 /* ------- begin -------------------------- writeDamping.c ---------- */
 
-bool_t writeDamping(RHState *rh, Atom *atom)
+rh_status writeDamping(RHState *rh, Atom *atom)
 {
 	const char routineName[] = "writeDamping";
 
@@ -39,56 +39,22 @@ bool_t writeDamping(RHState *rh, Atom *atom)
 
 	/* --- Write broadening velocity and damping parameter -- --------- */
 
-	if (!strcmp(rh->input.dampingFile, "none")) return FALSE;
+	if (!strcmp(rh->input.dampingFile, "none")) return RH_OK;
 
 	sprintf(dampfile, (atom->ID[1] == ' ') ? "damping.%.1s.out" : "damping.%.2s.out", atom->ID);
-
 	if ((fp_damp = fopen(dampfile, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s", dampfile);
-		return FALSE;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", dampfile);
 	}
 	xdrstdio_create(&xdrs, fp_damp, XDR_ENCODE);
 
 	if (!xdr_damping(rh, &xdrs, atom)) {
 		Warning(rh, routineName, "Unable to write to output file %s", dampfile);
 	}
-
 	xdr_destroy(&xdrs);
 	fclose(fp_damp);
-	return TRUE;
+	return RH_OK;
 }
 /* ------- end ---------------------------- writeDamping.c -------- */
-
-/* ------- begin -------------------------- readDamping.c --------- */
-
-bool_t readDamping(RHState *rh, Atom *atom)
-{
-	const char routineName[] = "readDamping";
-
-	char  dampfile[15];
-	FILE *fp_damp;
-	XDR   xdrs;
-
-	if (!strcmp(rh->input.dampingFile, "none")) return FALSE;
-
-	sprintf(dampfile, (atom->ID[1] == ' ') ? "damping.%.1s.out" : "damping.%.2s.out", atom->ID);
-
-	/* --- Read collision rates --                       -------------- */
-
-	if ((fp_damp = fopen(dampfile, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open input file %s", dampfile);
-		return FALSE;
-	}
-	xdrstdio_create(&xdrs, fp_damp, XDR_DECODE);
-
-	if (!xdr_damping(rh, &xdrs, atom)) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read from input file %s", dampfile);
-	}
-	xdr_destroy(&xdrs);
-	fclose(fp_damp);
-	return TRUE;
-}
-/* ------- end ---------------------------- readDamping.c ----------- */
 
 /* ------- begin -------------------------- xdr_damping.c ----------- */
 

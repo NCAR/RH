@@ -27,10 +27,11 @@
 #include "state.h"
 
 typedef struct {
-	RHState *rh;
-	bool_t   eval_operator, redistribute;
-	int      nt, Nthreads, lambda_max;
-	double   dJmax;
+	RHState  *rh;
+	bool_t    eval_operator, redistribute;
+	int       nt, Nthreads, lambda_max;
+	double    dJmax;
+	rh_status status;
 } threadinfo;
 
 /* --- Function prototypes --                          -------------- */
@@ -305,6 +306,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 	register int nspect, nt;
 
 	int         lambda_max, Nsolved;
+	rh_status   failure;
 	double      dJ, dJmax;
 	pthread_t  *thread_id;
 	threadinfo *ti;
@@ -335,6 +337,13 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 
 		   The largest relative change of J goes to dJmax_out, unless it
 		   is NULL --                                    -------------- */
+
+	/* --- No error is recorded at entry: the solvers stop on the
+		   first failure, and only the API (phase 6) will clear one, so
+		   a recorded error here is a bug (the workers would stop at
+		   once and the sweep would seem to succeed) -- ----------- */
+
+	RH_ASSERT(rh, !Failed(rh), "solveSpectrum", "called with an error recorded");
 
 	getCPU(rh, 3, TIME_START, NULL);
 
@@ -403,8 +412,10 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 				thread_id[nt] = 0;
 			}
 		}
+		failure = RH_OK;
 		for (nt = 0; nt < rh->input.Nthreads; nt++) {
 			if (thread_id[nt]) pthread_join(thread_id[nt], NULL);
+			if (ti[nt].status != RH_OK && failure == RH_OK) failure = ti[nt].status;
 			if (ti[nt].dJmax > dJmax) {
 				dJmax      = ti[nt].dJmax;
 				lambda_max = ti[nt].lambda_max;
@@ -412,6 +423,12 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 		}
 		free(thread_id);
 		free(ti);
+
+		/* --- A worker failed: the error recorded (the first of the
+			   workers'), else the status of the first worker that
+			   failed --                                  -------------- */
+
+		if (failure != RH_OK) return Failed(rh) ? rh->error.code : failure;
 	} else {
 
 		/* --- Else call the solution for wavelengths sequentially -- --- */
@@ -420,7 +437,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 			if (negTauFound(rh)) break; /* the sweep is void (N-40) */
 			if (!redistribute ||
 				(redistribute && containsPRDline(rh, &rh->spectrum.as[nspect]))) {
-				dJ = Formal(rh, nspect, eval_operator, redistribute);
+				RH_TRY(Formal(rh, nspect, eval_operator, redistribute, &dJ));
 				if (dJ > dJmax) {
 					dJmax      = dJ;
 					lambda_max = nspect;
@@ -490,16 +507,20 @@ void *Formal_pthread(void *argument)
 	double      dJ;
 
 	/* --- Thread wrapper around Formal: works through this thread's
-		   strided slice of the wavelength grid --        -------------- */
+		   strided slice of the wavelength grid. A failure of Formal
+		   (recorded in rh) ends it, and the other threads stop at
+		   their next wavelength --                      -------------- */
 
 	ti->dJmax      = 0.0;
 	ti->lambda_max = -1;
+	ti->status     = RH_OK;
 
 	for (nspect = ti->nt; nspect < rh->spectrum.Nspect; nspect += ti->Nthreads) {
-		if (negTauFound(rh)) break; /* the sweep is void (N-40) */
+		if (negTauFound(rh) || Failed(rh)) break; /* the sweep is void (N-40) */
 		if (!ti->redistribute ||
 			(ti->redistribute && containsPRDline(rh, &rh->spectrum.as[nspect]))) {
-			dJ = Formal(rh, nspect, ti->eval_operator, ti->redistribute);
+			ti->status = Formal(rh, nspect, ti->eval_operator, ti->redistribute, &dJ);
+			if (ti->status != RH_OK) break;
 			if (dJ > ti->dJmax) {
 				ti->dJmax      = dJ;
 				ti->lambda_max = nspect;

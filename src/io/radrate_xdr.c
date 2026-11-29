@@ -27,7 +27,7 @@ bool_t xdr_radrate(RHState *rh, XDR *xdrs, Atom *atom);
 
 /* ------- begin -------------------------- writeRadRate.c - -------- */
 
-bool_t writeRadRate(RHState *rh, Atom *atom)
+rh_status writeRadRate(RHState *rh, Atom *atom)
 {
 	const char routineName[] = "writeRadRate";
 
@@ -38,55 +38,52 @@ bool_t writeRadRate(RHState *rh, Atom *atom)
 	/* --- Write radiatve rates for transitions treated in detail.-- -- */
 
 	if (!strcmp(rh->input.radrateFile, "none") &&
-		atom->Nprd == 0) return FALSE;
+		atom->Nprd == 0) return RH_OK;
 
 	sprintf(ratesfile, (atom->ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", atom->ID);
-
 	if ((fp = fopen(ratesfile, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s", ratesfile);
-		return FALSE;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", ratesfile);
 	}
 	xdrstdio_create(&xdrs, fp, XDR_ENCODE);
 
 	if (!xdr_radrate(rh, &xdrs, atom)) {
 		Warning(rh, routineName, "Unable to write to output file %s", ratesfile);
 	}
-
 	xdr_destroy(&xdrs);
 	fclose(fp);
-	return TRUE;
+	return RH_OK;
 }
 /* ------- end ---------------------------- writeRadRate.c ---------- */
 
 /* ------- begin -------------------------- readRadRate.c ----------- */
 
-bool_t readRadRate(RHState *rh, Atom *atom)
+rh_status readRadRate(RHState *rh, Atom *atom)
 {
 	const char routineName[] = "readRadRate";
 
-	char  ratesfile[15];
-	FILE *fp;
-	XDR   xdrs;
+	char      ratesfile[15];
+	FILE     *fp;
+	XDR       xdrs;
+	rh_status status = RH_OK;
 
 	if (!strcmp(rh->input.radrateFile, "none") &&
-		atom->Nprd == 0) return FALSE;
+		atom->Nprd == 0) return RH_OK;
 
 	sprintf(ratesfile, (atom->ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", atom->ID);
 
 	/* --- Read radiative rates for transitions treated in detail. -- - */
 
 	if ((fp = fopen(ratesfile, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open input file %s", ratesfile);
-		return FALSE;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", ratesfile);
 	}
 	xdrstdio_create(&xdrs, fp, XDR_DECODE);
 
 	if (!xdr_radrate(rh, &xdrs, atom)) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read from input file %s", ratesfile);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s", ratesfile);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp);
-	return TRUE;
+	return status;
 }
 /* ------- end ---------------------------- readRadRate.c ----------- */
 

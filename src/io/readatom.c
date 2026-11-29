@@ -564,7 +564,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 			/* --- Allocate memory for Non-LTE populations -- ------------- */
 
 			atom->n = matrix_double(rh, atom->Nlevel, rh->atmos.Nspace);
-			readPopulations(rh, atom);
+			RH_TRY_GOTO(result, failed, readPopulations(rh, atom));
 
 			Message(rh, " --- Read input file: %s with NLTE populations for atom %s\n",
 					atom->popsinFile, atom->ID);

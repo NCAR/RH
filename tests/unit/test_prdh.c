@@ -183,7 +183,7 @@ static void check_jgas(void)
 			rh->spectrum.v_los[mu][k] = (k % 3 == 0) ? 0.0 : 2.0e4 * (2.0 * urand() - 1.0); /* m/s */
 
 	rh->spectrum.Jgas = matrix_double(rh, N, Nspace);
-	initJgasLocks(rh);
+	CHECK_OK(initJgasLocks(rh));
 	rh->input.prdh_limit_mem = FALSE;
 	CHECK(initPRDhTables(rh) == RH_OK, "initPRDhTables failed: %s", rh->error.message);
 
@@ -201,7 +201,7 @@ static void check_jgas(void)
 				wmu = 0.5 * (mu + 1.0) / 6.0;
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					for (k = 0; k < Nspace; k++) I[k] = 1.0 + urand();
-					addJgasRay(rh, la, mu, to_obs, wmu, I);
+					CHECK_OK(addJgasRay(rh, la, mu, to_obs, wmu, I));
 					if (rest == 0)
 						for (k = 0; k < Nspace; k++) J[la][k] += wmu * I[k];
 				}
