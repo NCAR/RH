@@ -23,8 +23,8 @@ upstream. Newest changes go at the top of the changelog.
 *Status on 2026-11-28.* The work is on the fork
 [dwijn/RH](https://github.com/dwijn/RH), integration branch `modernize`.
 Every change is a pull request, verified against upstream RH (`c95bdf6`)
-or against its base commit. 274 issues are logged; 182 are fixed and 5
-closed without a fix. Of the 87 open, 35 are on the wishlist.
+or against its base commit. 276 issues are logged; 182 are fixed and 5
+closed without a fix. Of the 89 open, 35 are on the wishlist.
 Plan steps 1–4 (crash fixes, build and hygiene, tests, the solver) are
 done: step 4 closed on 2026-11-23, its research items and the parts not
 needed now on the wishlist (§4). The library track (errors that return,
@@ -32,7 +32,7 @@ no globals; from step 7) is in its phase 3, phases 0 to 2 merged;
 then speed and memory.
 
 - **Wrong answers that looked right, also in upstream RH.**
-  - 120 of the problems found also exist upstream (§3.9), and 91 of them
+  - 122 of the problems found also exist upstream (§3.9), and 91 of them
     are fixed here.
   - **Formal solvers:**
     - 2-D and 3-D long characteristics stopped one section short (B-24):
@@ -542,6 +542,8 @@ SOLVER.md S-5, Results.
 | [B-88](https://github.com/dwijn/RH/issues/651) | medium | A message, warning or error before the log file is set crashes the program: `Log` and `Error` write to `rh->commandline.logfile`, which stays NULL until `setOptions` has parsed the command line and opened the log file (or chosen stderr). So every error of the command line ends in a segmentation fault without a message: an unknown option (`rhf1d -foo`), an option without its value (`rhf1d -input`), a log file that cannot be opened (`rhf1d -logfile /nonexistent/x`); exit status 139 instead of 70. Reproduced with rhf1d of `chrysalis` (ASan: SEGV in `vfprintf`); also upstream, where `commandline.logfile` is NULL until `setOptions` sets it (`error.c:38-56`, `options.c:54-61`) | `src/runtime/error.c:75-97`, `src/io/options.c:48-54` | Q-56 conversion, checked 2026-11-28 | open |
 | [B-89](https://github.com/dwijn/RH/issues/653) | medium | A long token in the keyword file or on the command line overflows a fixed buffer: `readValues` reads each keyword line with `sscanf(line, "%s = %s", keyword, value)` into `keyword[32]` and `value[160]` from a line of up to 512 characters, and `parse` copies an option's value with `strcpy` into `Option.value[160]`. A keyword name over 31 characters or a value (a file path) over 159 overruns the stack (ASan: stack-buffer-overflow in `sscanf`); a command-line value over 159 characters overwrites the next entry of the option table, and `rhf1d -input <a 205-character path>` dies with a segmentation fault (exit 139) when `parse` calls through the overwritten setter. Long paths in deep run directories reach this. Also upstream (`readvalue.c:83`, `parse.c:76`) | `src/io/readvalue.c:78`, `src/io/parse.c:70-71`, `src/include/inputs.h:15-16` | independent review of Q-56, reproduced 2026-11-28 | open |
 | [B-90](https://github.com/dwijn/RH/issues/658) | low | `atoms.input` with 0 models is accepted: `readAtomicModels` reads `Natom = 0`, allocates 0 atoms and points `atmos.H` at `atoms[0]`, and `distribute_nH` then reads past the end of that allocation (ASan: heap-buffer-overflow at `hydrogen.c:98`, called from `readatom.c:973`). Without ASan the run goes on with garbage for hydrogen. The same case for molecules was fixed with B-62 (`Nmolecule < 1` is rejected); atoms need the same check, hydrogen being required first. Also upstream (`readatom.c:805-884`) | `src/io/readatom.c:858-973` | independent review of Q-57, reproduced 2026-11-28 | open |
+| [B-91](https://github.com/dwijn/RH/issues/666) | medium | The grid sizes read from an atmosphere file are not checked: 1-D `MULTIatmos` accepts `Ndep = 0` (and any count), allocates the depth arrays with that size and goes on; `readMolecule` then reads `atmos->T` past its 0-byte allocation (ASan: heap-buffer-overflow at `readmolecule.c:365`), and without ASan the run stops in `convertScales` with a garbage tau_ref (1.6e-322) in its message. 2-D `readAtmos` accepts `Nx = -1`, and the allocation of 2⁶⁴ − 8 bytes aborts (exit 134). Each count needs a check where it is read (Nx, Ny, Nz ≥ 1 and Ndep ≥ 2, or what the solvers need), returning `RH_E_DATA`. Also upstream (`rhf1d/multiatmos.c:120-135`, `rhsc2d/readatmos_xdr.c`) | `src/geometry/plane1d/multiatmos.c:110-119`, `src/geometry/cart2d/readatmos_xdr.c`, `src/geometry/cart3d/readatmos_xdr.c` | independent review of Q-59, reproduced 2026-11-28 | open |
+| [B-92](https://github.com/dwijn/RH/issues/667) | low | A failed write of `flux.out` goes unreported: `writeFlux` (all three geometries) ANDs the results of its `xdr_vector` calls into a flag that no caller reads, and ignores `fclose`; `writeGeometry` reports the same failure. Same pattern as B-85 (`metals.out`). Also upstream (`rhf1d/writeflux_xdr.c:39-69`) | `src/geometry/*/writeflux_xdr.c` | independent review of Q-59, checked 2026-11-28 | open |
 
 ### 3.2 Numerics and convergence
 
@@ -901,6 +903,8 @@ upstream issue or pull request once filed. Most severe first.
 | [B-88](https://github.com/dwijn/RH/issues/651) | medium | A command-line error (unknown option, missing value, log file that cannot be opened) crashes with a segmentation fault: the log file is still NULL | — | — |
 | [B-89](https://github.com/dwijn/RH/issues/653) | medium | A keyword name over 31 characters, or a keyword or command-line value over 159, overflows a fixed buffer (`readValues`, `parse`); a long `-input` path crashes | — | — |
 | [B-90](https://github.com/dwijn/RH/issues/658) | low | `atoms.input` with 0 models is accepted and hydrogen is then read past the end of an empty allocation (`readAtomicModels`, `distribute_nH`) | — | — |
+| [B-91](https://github.com/dwijn/RH/issues/666) | medium | The grid sizes of an atmosphere file are not checked: 1-D `Ndep = 0` reads past an empty allocation, 2-D `Nx = -1` aborts in the allocation | — | — |
+| [B-92](https://github.com/dwijn/RH/issues/667) | low | A failed write of `flux.out` goes unreported (`writeFlux`) | — | — |
 | [N-54](https://github.com/dwijn/RH/issues/498) | low | The height zero point at τ = 1 is interpolated linearly in τ and silently held at the table end when τ = 1 is outside the atmosphere | [#513](https://github.com/dwijn/RH/pull/513) | — |
 | [N-57](https://github.com/dwijn/RH/issues/501) | low | Feautrier's emergent I⁺ = 2P₀ − I⁻ can be negative with an irradiated top | — | — |
 | [N-58](https://github.com/dwijn/RH/issues/502) | low | The `THERMALIZED` boundary intensity B ∓ ΔB/Δτ can be negative over a thin or steep boundary interval | — | — |
