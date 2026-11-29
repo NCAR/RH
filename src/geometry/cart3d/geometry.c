@@ -103,8 +103,8 @@ void fillMesh(RHState *rh, Geometry *geometry)
 
 	if (geometry->x_boundary != PERIODIC ||
 		geometry->y_boundary != PERIODIC) {
-		Error(rh, ERROR_LEVEL_2, routineName,
-			  "Horizontal boundary conditions in x AND y must be PERIODIC");
+		RH_ASSERT(rh, FALSE, routineName,
+				  "Horizontal boundary conditions in x AND y must be PERIODIC");
 	}
 	/* --- Allocate space for interpolation stencils and longchar
 		   structures --                                 -------------- */
@@ -251,7 +251,7 @@ double calcDistance(RHState *rh, double frac1, double frac2, enum intersect plan
 	case YZ:
 		return sqrt(SQ(dx) + SQ(frac1 * dy) + SQ(frac2 * dz));
 	default:
-		Error(rh, ERROR_LEVEL_2, "calcDistance", "Invalid intersection plane: %d", plane);
+		RH_ASSERT(rh, FALSE, "calcDistance", "Invalid intersection plane: %d", plane);
 		return 0.0;
 	}
 }
@@ -524,7 +524,7 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 				break;
 
 			case XY:
-				Error(rh, ERROR_LEVEL_2, routineName, "Plane not implemented: %d", vis[n].plane);
+				RH_ASSERT(rh, FALSE, routineName, "Plane not implemented: %d", vis[n].plane);
 			}
 
 			if (wind == UPWIND) {

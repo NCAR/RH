@@ -26,7 +26,7 @@
 
 /* ------- begin -------------------------- writeGeometry.c --------- */
 
-void writeGeometry(RHState *rh, Geometry *geometry)
+rh_status writeGeometry(RHState *rh, Geometry *geometry)
 {
 	const char routineName[] = "writeGeometry";
 
@@ -35,12 +35,11 @@ void writeGeometry(RHState *rh, Geometry *geometry)
 	FILE *fp_out;
 	XDR   xdrs;
 
-	if (!strcmp(rh->input.geometry_output, "none")) return;
+	if (!strcmp(rh->input.geometry_output, "none")) return RH_OK;
 
 	if ((fp_out = fopen(rh->input.geometry_output, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open output file %s",
-			  rh->input.geometry_output);
-		return;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
+					rh->input.geometry_output);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
@@ -70,10 +69,13 @@ void writeGeometry(RHState *rh, Geometry *geometry)
 	result &= xdr_vector(&xdrs, (char *) geometry->vz, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to write geometry to file %s", rh->input.geometry_output);
+		xdr_destroy(&xdrs);
+		fclose(fp_out);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to write geometry to file %s", rh->input.geometry_output);
 	}
 
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
+	return RH_OK;
 }
 /* ------- end ---------------------------- writeGeometry.c --------- */

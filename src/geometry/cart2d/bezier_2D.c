@@ -28,9 +28,9 @@
 
 /* ------- begin -------------------------- Piece_Stokes_Bezier3_2D.c */
 
-void Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
-							 bool_t to_observer, double *chi, double **S,
-							 double **I, double *Psi)
+rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
+								  bool_t to_observer, double *chi, double **S,
+								  double **I, double *Psi)
 {
 	/* --- Cubic DELO-Bezier solver for polarized light
 		   Coded by J. de la Cruz Rodriguez (ISP-SU 2017).
@@ -103,14 +103,14 @@ void Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu
 				local++;
 			}
 		} else {
-			Error(rh, ERROR_LEVEL_2, routineName,
-				  "Boundary condition THERMALIZED not implemented for TOP");
+			return Fail(rh, RH_E_DATA, routineName,
+						"Boundary condition THERMALIZED not implemented for TOP");
 		}
 		break;
 
 	case REFLECTIVE:
-		Error(rh, ERROR_LEVEL_2, routineName,
-			  "Boundary condition REFLECTIVE not implemented");
+		RH_ASSERT(rh, FALSE, routineName,
+				  "Boundary condition REFLECTIVE not implemented");
 		break;
 	}
 	if (Psi)
@@ -247,14 +247,15 @@ void Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu
 		}
 	}
 	StokesGrid_free(&sg);
+	return RH_OK;
 }
 /* ------- end ------------------------- Piece_Stokes_Bezier3_2D.c -- */
 
 /* ------- begin -------------------------- Piecewise_Bezier3_2D.c -- */
 
-void Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
-						  bool_t to_observer, double *chi, double *S,
-						  double *I, double *Psi)
+rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
+							   bool_t to_observer, double *chi, double *S,
+							   double *I, double *Psi)
 {
 
 	/* --- Cubic short-char Bezier solver.
@@ -346,14 +347,14 @@ void Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
 				local++;
 			}
 		} else {
-			Error(rh, ERROR_LEVEL_2, routineName,
-				  "Boundary condition THERMALIZED not implemented for TOP");
+			return Fail(rh, RH_E_DATA, routineName,
+						"Boundary condition THERMALIZED not implemented for TOP");
 		}
 		break;
 
 	case REFLECTIVE:
-		Error(rh, ERROR_LEVEL_2, routineName,
-			  "Boundary condition REFLECTIVE not implemented");
+		RH_ASSERT(rh, FALSE, routineName,
+				  "Boundary condition REFLECTIVE not implemented");
 		break;
 	}
 
@@ -489,5 +490,6 @@ void Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
 			if (Psi) Psi[local] = Bezier3_psi(beta, theta, S[local], c1); /* B-66 */
 		}
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- Piecewise_Bezier3_2D.c -- */

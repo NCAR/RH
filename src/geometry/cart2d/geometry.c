@@ -58,22 +58,17 @@
 
 /* --- Function prototypes --                          -------------- */
 
-void setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
-				enum direction direction, enum intersect intersect,
-				double ds, double fraction, int l, int k,
-				enum SC_order order, enum sweep sweep);
-
 void setVertStencil(Geometry *geometry, Stencil *stencil,
 					enum direction direction, double ds, int l, int k);
 
-void fillLongChar(RHState *rh, Geometry *geometry, int mu, int k, enum SC_order order,
-				  enum sweep sweep);
+RH_NODISCARD rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
+									enum SC_order order, enum sweep sweep);
 
 /* --- Global variables --                             -------------- */
 
 /* ------- begin -------------------------- fillMesh.c -------------- */
 
-void fillMesh(RHState *rh, Geometry *geometry)
+rh_status fillMesh(RHState *rh, Geometry *geometry)
 {
 	register int mu, k, l;
 
@@ -143,11 +138,11 @@ void fillMesh(RHState *rh, Geometry *geometry)
 
 					if (fraction <= 1.0) {
 						count++;
-						setStencil(rh, geometry, st, UPWIND, HORIZONTAL, dz / muz,
-								   fraction, l, k - 1, order, DOWN);
+						RH_TRY(setStencil(rh, geometry, st, UPWIND, HORIZONTAL, dz / muz,
+										  fraction, l, k - 1, order, DOWN));
 					} else {
-						setStencil(rh, geometry, st, UPWIND, VERTICAL, dx / mux,
-								   1.0 - 1.0 / fraction, l + 1, k - 1, order, DOWN);
+						RH_TRY(setStencil(rh, geometry, st, UPWIND, VERTICAL, dx / mux,
+										  1.0 - 1.0 / fraction, l + 1, k - 1, order, DOWN));
 					}
 				}
 				/* --- If no horizontal intersection occurred use long
@@ -157,7 +152,7 @@ void fillMesh(RHState *rh, Geometry *geometry)
 					lc = &geometry->longchar[mu][DOWN * Nz + k];
 					if (count == 0) {
 						lc->lstart = Nx - 1;
-						fillLongChar(rh, geometry, mu, k, order, DOWN);
+						RH_TRY(fillLongChar(rh, geometry, mu, k, order, DOWN));
 						Nlongchar++;
 					} else {
 						lc->Nlc    = 0;
@@ -192,11 +187,11 @@ void fillMesh(RHState *rh, Geometry *geometry)
 
 					if (fraction <= 1.0) {
 						count++;
-						setStencil(rh, geometry, st, DOWNWIND, HORIZONTAL, dz / muz,
-								   1.0 - fraction, l - 1, k + 1, order, UP);
+						RH_TRY(setStencil(rh, geometry, st, DOWNWIND, HORIZONTAL, dz / muz,
+										  1.0 - fraction, l - 1, k + 1, order, UP));
 					} else {
-						setStencil(rh, geometry, st, DOWNWIND, VERTICAL, dx / mux,
-								   1.0 / fraction, l - 1, k, order, UP);
+						RH_TRY(setStencil(rh, geometry, st, DOWNWIND, VERTICAL, dx / mux,
+										  1.0 / fraction, l - 1, k, order, UP));
 					}
 				}
 				/* --- If no horizontal intersection occurred use long
@@ -206,7 +201,7 @@ void fillMesh(RHState *rh, Geometry *geometry)
 					lc = &geometry->longchar[mu][UP * Nz + k];
 					if (count == 0) {
 						lc->lstart = 0;
-						fillLongChar(rh, geometry, mu, k, order, UP);
+						RH_TRY(fillLongChar(rh, geometry, mu, k, order, UP));
 						Nlongchar++;
 					} else {
 						lc->Nlc    = 0;
@@ -274,11 +269,11 @@ void fillMesh(RHState *rh, Geometry *geometry)
 
 					if (fraction <= 1.0) {
 						count++;
-						setStencil(rh, geometry, st, UPWIND, HORIZONTAL, dz / muz,
-								   1.0 - fraction, l - 1, k - 1, order, DOWN);
+						RH_TRY(setStencil(rh, geometry, st, UPWIND, HORIZONTAL, dz / muz,
+										  1.0 - fraction, l - 1, k - 1, order, DOWN));
 					} else {
-						setStencil(rh, geometry, st, UPWIND, VERTICAL, -dx / mux,
-								   1.0 - 1.0 / fraction, l - 1, k - 1, order, DOWN);
+						RH_TRY(setStencil(rh, geometry, st, UPWIND, VERTICAL, -dx / mux,
+										  1.0 - 1.0 / fraction, l - 1, k - 1, order, DOWN));
 					}
 				}
 				/* --- If no horizontal intersection occurred use long
@@ -288,7 +283,7 @@ void fillMesh(RHState *rh, Geometry *geometry)
 					lc = &geometry->longchar[mu][DOWN * Nz + k];
 					if (count == 0) {
 						lc->lstart = 0;
-						fillLongChar(rh, geometry, mu, k, order, DOWN);
+						RH_TRY(fillLongChar(rh, geometry, mu, k, order, DOWN));
 						Nlongchar++;
 					} else {
 						lc->Nlc    = 0;
@@ -323,11 +318,11 @@ void fillMesh(RHState *rh, Geometry *geometry)
 
 					if (fraction <= 1.0) {
 						count++;
-						setStencil(rh, geometry, st, DOWNWIND, HORIZONTAL, dz / muz,
-								   fraction, l, k + 1, order, UP);
+						RH_TRY(setStencil(rh, geometry, st, DOWNWIND, HORIZONTAL, dz / muz,
+										  fraction, l, k + 1, order, UP));
 					} else {
-						setStencil(rh, geometry, st, DOWNWIND, VERTICAL, -dx / mux,
-								   1.0 / fraction, l + 1, k, order, UP);
+						RH_TRY(setStencil(rh, geometry, st, DOWNWIND, VERTICAL, -dx / mux,
+										  1.0 / fraction, l + 1, k, order, UP));
 					}
 				}
 				/* --- If no horizontal intersection occurred use long
@@ -337,7 +332,7 @@ void fillMesh(RHState *rh, Geometry *geometry)
 					lc = &geometry->longchar[mu][UP * Nz + k];
 					if (count == 0) {
 						lc->lstart = Nx - 1;
-						fillLongChar(rh, geometry, mu, k, order, UP);
+						RH_TRY(fillLongChar(rh, geometry, mu, k, order, UP));
 						Nlongchar++;
 					} else {
 						lc->Nlc    = 0;
@@ -355,6 +350,7 @@ void fillMesh(RHState *rh, Geometry *geometry)
 
 	Message(rh, "\n-Used %d Long Characteristics\n\n", Nlongchar);
 	getCPU(rh, 2, TIME_POLL, "Geometry");
+	return RH_OK;
 }
 /* ------- end ---------------------------- fillMesh.c -------------- */
 
@@ -382,10 +378,10 @@ void setVertStencil(Geometry *geometry, Stencil *stencil,
 
 /* ------- begin -------------------------- setStencil.c ------------ */
 
-void setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
-				enum direction direction, enum intersect intersect,
-				double ds, double fraction, int l, int k,
-				enum SC_order order, enum sweep sweep)
+rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
+					 enum direction direction, enum intersect intersect,
+					 double ds, double fraction, int l, int k,
+					 enum SC_order order, enum sweep sweep)
 {
 	const char routineName[] = "setStencil";
 
@@ -410,11 +406,11 @@ void setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
 		   did with its choice of triplet -- -------------- */
 
 	if (fraction < 0.0) {
-		Error(rh, ERROR_LEVEL_2, routineName,
-			  "Fractional index for interpolation should be > 0.0\n");
+		return Fail(rh, RH_E_NUMERIC, routineName,
+					"Fractional index for interpolation should be > 0.0\n");
 	}
 	if (direction != UPWIND && direction != DOWNWIND)
-		Error(rh, ERROR_LEVEL_2, routineName, "Invalid direction index for Stencil");
+		RH_ASSERT(rh, FALSE, routineName, "Invalid direction index for Stencil");
 
 	stencil->intersect[direction] = intersect;
 	stencil->ds[direction]        = ds;
@@ -446,8 +442,9 @@ void setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
 			h[n] = (p[n] < 0 || p[n + 1] < 0) ? 0.0 : geometry->dz[p[n]];
 	}
 	if (p[1] < 0 || p[2] < 0 || h[1] <= 0.0)
-		Error(rh, ERROR_LEVEL_2, routineName, "Interpolation interval outside the grid");
+		RH_ASSERT(rh, FALSE, routineName, "Interpolation interval outside the grid");
 	setStencilWeights(stencil, direction, h);
+	return RH_OK;
 }
 /* ------- end ---------------------------- setStencil.c ------------ */
 
@@ -478,8 +475,8 @@ void setStencilWeights(Stencil *stencil, enum direction direction,
 
 /* ------- begin -------------------------- fillLongChar.c ---------- */
 
-void fillLongChar(RHState *rh, Geometry *geometry, int mu, int k, enum SC_order order,
-				  enum sweep sweep)
+rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
+					   enum SC_order order, enum sweep sweep)
 {
 	register int l, n;
 
@@ -558,8 +555,8 @@ void fillLongChar(RHState *rh, Geometry *geometry, int mu, int k, enum SC_order 
 		fraction = (dx_total - dx_intersect) / geometry->dx[l];
 		ds       = (1.0 - fraction) * geometry->dx[l] / fabs(mux);
 	}
-	setStencil(rh, geometry, &lc->stencil[0], UPWIND, HORIZONTAL, ds,
-			   fraction, l, k_upwind, order, sweep);
+	RH_TRY(setStencil(rh, geometry, &lc->stencil[0], UPWIND, HORIZONTAL, ds,
+					  fraction, l, k_upwind, order, sweep));
 
 	/* --- Then segment for segment the vertical crossings -- --------- */
 
@@ -576,13 +573,14 @@ void fillLongChar(RHState *rh, Geometry *geometry, int mu, int k, enum SC_order 
 		ds = geometry->dx[l] / fabs(mux);
 		if (sweep == DOWN) {
 			fraction = dz_total / dz;
-			setStencil(rh, geometry, &lc->stencil[n], UPWIND, VERTICAL, ds,
-					   fraction, l_intersect, k_upwind, order, sweep);
+			RH_TRY(setStencil(rh, geometry, &lc->stencil[n], UPWIND, VERTICAL, ds,
+							  fraction, l_intersect, k_upwind, order, sweep));
 		} else {
 			fraction = 1.0 - dz_total / dz;
-			setStencil(rh, geometry, &lc->stencil[n], UPWIND, VERTICAL, ds,
-					   fraction, l_intersect, k, order, sweep);
+			RH_TRY(setStencil(rh, geometry, &lc->stencil[n], UPWIND, VERTICAL, ds,
+							  fraction, l_intersect, k, order, sweep));
 		}
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- fillLongChar.c ---------- */

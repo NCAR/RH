@@ -79,7 +79,7 @@ int main(int argc, char *argv[])
 	/* --- Read input data for atmosphere --             -------------- */
 
 	getCPU(rh, 1, TIME_START, NULL);
-	readAtmos(rh, &rh->atmos, rh->geometry);
+	ExitOnError(rh, readAtmos(rh, &rh->atmos, rh->geometry));
 
 	/* --- Read direction cosines for ray --             -------------- */
 
@@ -131,7 +131,7 @@ int main(int argc, char *argv[])
 	rh->geometry->wmu[0]                  = 1.0;
 
 	if (rh->atmos.Stokes) Bproject(rh);
-	fillMesh(rh, rh->geometry);
+	ExitOnError(rh, fillMesh(rh, rh->geometry));
 
 	rh->input.startJ = OLD_J;
 
@@ -139,7 +139,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	getBoundary(rh, &rh->atmos, rh->geometry);
+	ExitOnError(rh, getBoundary(rh, &rh->atmos, rh->geometry));
 
 	/* --- Open file with background opacities --        -------------- */
 

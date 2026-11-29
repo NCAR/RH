@@ -71,7 +71,7 @@ static XDR xdrs;
 
 /* ------- begin -------------------------- readAtmos.c ------------- */
 
-void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
+rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 {
 	const char   routineName[] = "readAtmos";
 	register int n, k, l;
@@ -79,17 +79,18 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	char       *filename;
 	int         result, Nx, Nz, Nspace, bc[3];
 	struct stat statBuffer;
+	rh_status   status;
 
 	getCPU(rh, 2, TIME_START, NULL);
 
 	/* --- Get abundances of background elements --      -------------- */
 
-	ExitOnError(rh, readAbundance(rh, atmos));
+	RH_TRY(readAbundance(rh, atmos));
 
 	/* --- Open input file for model atmosphere --       -------------- */
 
 	if ((atmos->fp_atmos = fopen(rh->input.atmos_input, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open inputfile %s", rh->input.atmos_input);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->input.atmos_input);
 	}
 	/* --- Construct atmosID from filename and last modification date - */
 
@@ -108,7 +109,8 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	result = xdr_int(&xdrs, &Nx);
 	result &= xdr_int(&xdrs, &Nz);
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read grid size from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read grid size from file %s", rh->input.atmos_input);
+		goto failed;
 	}
 	Nspace = Nx * Nz;
 
@@ -116,12 +118,14 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	result = xdr_int(&xdrs, &atmos->NHydr);
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read NHydr from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read NHydr from file %s", rh->input.atmos_input);
+		goto failed;
 	}
 	if (atmos->NHydr < 2 && !atmos->H_LTE) {
-		Error(rh, ERROR_LEVEL_2, routineName, "NHydr has to be at least 2, not %d to run with\n"
-											  " NLTE hydrogen populations in background\n",
-			  atmos->NHydr);
+		status = Fail(rh, RH_E_DATA, routineName, "NHydr has to be at least 2, not %d to run with\n"
+												  " NLTE hydrogen populations in background\n",
+					  atmos->NHydr);
+		goto failed;
 	}
 
 	/* --- Keep duplicates of some of the geometrical dimensions in
@@ -138,7 +142,8 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	result = xdr_vector(&xdrs, (char *) bc, 3,
 						sizeof(int), (xdrproc_t) rh_xdr_int);
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read boundary conditions from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read boundary conditions from file %s", rh->input.atmos_input);
+		goto failed;
 	}
 	geometry->hboundary = (enum boundary) bc[0];
 	for (n = 0; n < 2; n++)
@@ -150,8 +155,9 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	case FIXED: break;
 	case PERIODIC: break;
 	default:
-		Error(rh, ERROR_LEVEL_2, routineName, "Invalid horizontal boundary condition: %d",
-			  geometry->hboundary);
+		status = Fail(rh, RH_E_DATA, routineName, "Invalid horizontal boundary condition: %d",
+					  geometry->hboundary);
+		goto failed;
 		break;
 	}
 
@@ -160,8 +166,9 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	case ZERO: break;
 	case THERMALIZED: break;
 	default:
-		Error(rh, ERROR_LEVEL_2, routineName, "Invalid boundary value at TOP: %d",
-			  geometry->bvalue[TOP]);
+		status = Fail(rh, RH_E_DATA, routineName, "Invalid boundary value at TOP: %d",
+					  geometry->bvalue[TOP]);
+		goto failed;
 		break;
 	}
 	switch (geometry->bvalue[BOTTOM]) {
@@ -169,8 +176,9 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	case ZERO: break;
 	case THERMALIZED: break;
 	default:
-		Error(rh, ERROR_LEVEL_2, routineName, "Invalid boundary value at BOTTOM: %d",
-			  geometry->bvalue[BOTTOM]);
+		status = Fail(rh, RH_E_DATA, routineName, "Invalid boundary value at BOTTOM: %d",
+					  geometry->bvalue[BOTTOM]);
+		goto failed;
 		break;
 	}
 
@@ -180,15 +188,17 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	result       = xdr_vector(&xdrs, (char *) geometry->dx, Nx,
 							  sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read x grid from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read x grid from file %s", rh->input.atmos_input);
+		goto failed;
 	}
 
 	for (l = 0; l < ((geometry->hboundary == PERIODIC) ? Nx : Nx - 1); l++) {
 		geometry->dx[l] *= KM_TO_M;
 		if (geometry->dx[l] <= 0.0) {
-			Error(rh, ERROR_LEVEL_2, routineName, "At l = %d: \n  x does not increase "
-												  "strictly monotonically towards the right",
-				  l);
+			status = Fail(rh, RH_E_DATA, routineName, "At l = %d: \n  x does not increase "
+													  "strictly monotonically towards the right",
+						  l);
+			goto failed;
 		}
 	}
 	geometry->x    = (double *) mallocOrAbort(Nx * sizeof(double));
@@ -202,7 +212,8 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	result      = xdr_vector(&xdrs, (char *) geometry->z, Nz,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read z grid from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read z grid from file %s", rh->input.atmos_input);
+		goto failed;
 	}
 	for (k = 0; k < Nz; k++) geometry->z[k] *= KM_TO_M;
 
@@ -210,9 +221,10 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	for (k = 0; k < Nz - 1; k++) {
 		geometry->dz[k] = geometry->z[k] - geometry->z[k + 1];
 		if (geometry->dz[k] <= 0.0) {
-			Error(rh, ERROR_LEVEL_2, routineName, "At k = %d:\n z does not decrease "
-												  "strictly monotonically towards the bottom",
-				  k);
+			status = Fail(rh, RH_E_DATA, routineName, "At k = %d:\n z does not decrease "
+													  "strictly monotonically towards the bottom",
+						  k);
+			goto failed;
 		}
 	}
 	geometry->dz[Nz - 1] = 0.0;
@@ -238,7 +250,8 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	result &= xdr_vector(&xdrs, (char *) geometry->vz, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read atmospheric quantities from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read atmospheric quantities from file %s", rh->input.atmos_input);
+		goto failed;
 	}
 
 	/* --- Convert input velocities from km/s to m/s --    ------------ */
@@ -265,7 +278,8 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	result    = xdr_vector(&xdrs, (char *) atmos->nH[0], atmos->NHydr * Nspace,
 						   sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to read hydrogen density from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read hydrogen density from file %s", rh->input.atmos_input);
+		goto failed;
 	}
 	atmos->nHtot = (double *) callocOrAbort(Nspace, sizeof(double));
 	for (n = 0; n < atmos->NHydr; n++) {
@@ -276,21 +290,32 @@ void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	/* --- Get angle-quadrature and copy geometry independent quantities
 		   Nrays and wmu to atmos structure. --          -------------- */
 
-	getAngleQuadr(rh, geometry);
+	RH_TRY_GOTO(status, failed, getAngleQuadr(rh, geometry));
 	atmos->Nrays = geometry->Nrays;
 	atmos->wmu   = geometry->wmu;
 
 	/* --- Magnetic field is read here. --               -------------- */
 
-	ExitOnError(rh, readB(rh, atmos, &atmos->Stokes));
+	RH_TRY_GOTO(status, failed, readB(rh, atmos, &atmos->Stokes));
 
 	getCPU(rh, 2, TIME_POLL, "Read Atmosphere");
+	return RH_OK;
+
+	/* --- A failure destroys the XDR stream and closes the file (on
+		   success getBoundary reads on and closes it); the arrays
+		   already made belong to the run (phase 4) --  -------------- */
+
+failed:
+	xdr_destroy(&xdrs);
+	fclose(atmos->fp_atmos);
+	atmos->fp_atmos = NULL;
+	return status;
 }
 /* ------- end ---------------------------- readAtmos.c ------------- */
 
 /* ------- begin -------------------------- getBoundary.c ----------- */
 
-void getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry)
+rh_status getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 {
 	const char routineName[] = "getBoundary";
 
@@ -336,10 +361,15 @@ void getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 		break;
 	}
 	if (!result) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to read proper amount from input atmosphere");
+		xdr_destroy(&xdrs);
+		fclose(atmos->fp_atmos);
+		atmos->fp_atmos = NULL;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to read proper amount from input atmosphere");
 	}
 
 	xdr_destroy(&xdrs);
 	fclose(atmos->fp_atmos);
+	atmos->fp_atmos = NULL;
+	return RH_OK;
 }
 /* ------- end ---------------------------- getBoundary.c ----------- */

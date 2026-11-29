@@ -52,31 +52,26 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 			break;
 
 		case THERMALIZED:
-			if (to_observer) {
-				local = (geometry->Nz - 1) * geometry->Nplane;
-				st_uw = &geometry->stencil_uw[mu][geometry->Nz - 1];
+			local = (geometry->Nz - 1) * geometry->Nplane;
+			st_uw = &geometry->stencil_uw[mu][geometry->Nz - 1];
 
-				for (m = 0; m < geometry->Ny; m++) {
-					for (l = 0; l < geometry->Nx; l++) {
-						T_uw = Interpolate_3D(rh, rh->atmos.T, geometry, st_uw, l, m);
-						Planck(1, &T_uw, rh->spectrum.lambda[nspect], &Bnu_uw);
-						Planck(1, &rh->atmos.T[local], rh->spectrum.lambda[nspect], &Bnu);
+			for (m = 0; m < geometry->Ny; m++) {
+				for (l = 0; l < geometry->Nx; l++) {
+					T_uw = Interpolate_3D(rh, rh->atmos.T, geometry, st_uw, l, m);
+					Planck(1, &T_uw, rh->spectrum.lambda[nspect], &Bnu_uw);
+					Planck(1, &rh->atmos.T[local], rh->spectrum.lambda[nspect], &Bnu);
 
-						chi_uw  = Interpolate_3D(rh, chi, geometry, st_uw, l, m);
-						dtau_uw = 0.5 * (chi_uw + chi[local]) * st_uw->ds;
+					chi_uw  = Interpolate_3D(rh, chi, geometry, st_uw, l, m);
+					dtau_uw = 0.5 * (chi_uw + chi[local]) * st_uw->ds;
 
-						I[local] = Bnu - (Bnu_uw - Bnu) / dtau_uw;
-						local++;
-					}
+					I[local] = Bnu - (Bnu_uw - Bnu) / dtau_uw;
+					local++;
 				}
-			} else {
-				Error(rh, ERROR_LEVEL_2, routineName,
-					  "Boundary condition THERMALIZED not implemented for TOP");
 			}
 			break;
 		case REFLECTIVE:
-			Error(rh, ERROR_LEVEL_2, routineName,
-				  "Boundary condition REFLECTIVE not implemented");
+			RH_ASSERT(rh, FALSE, routineName,
+					  "Boundary condition REFLECTIVE not implemented");
 			break;
 		}
 		if (Psi)
@@ -105,8 +100,8 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 			break;
 
 		case REFLECTIVE:
-			Error(rh, ERROR_LEVEL_2, routineName,
-				  "Boundary condition REFLECTIVE not implemented");
+			RH_ASSERT(rh, FALSE, routineName,
+					  "Boundary condition REFLECTIVE not implemented");
 			break;
 		}
 		if (Psi)
@@ -165,8 +160,8 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 						Piecewise_Bezier3_3D(rh, geometry, st_uw, st_dw,
 											 k, kend, l, m, I_uw, chi, S, I, Psi);
 					} else {
-						Error(rh, ERROR_LEVEL_1, routineName, "Unknown radiation solver: %d",
-							  rh->input.S_interpolation);
+						RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
+								  rh->input.S_interpolation);
 					}
 				}
 			}
@@ -189,8 +184,8 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 						Piecewise_Bezier3_3D(rh, geometry, st_uw, st_dw,
 											 k, kend, l, m, I_uw, chi, S, I, Psi);
 					} else {
-						Error(rh, ERROR_LEVEL_1, routineName, "Unknown radiation solver: %d",
-							  rh->input.S_interpolation);
+						RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
+								  rh->input.S_interpolation);
 					}
 				}
 			}

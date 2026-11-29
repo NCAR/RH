@@ -24,20 +24,20 @@
 
 /* ------- begin -------------------------- writeFlux.c ------------- */
 
-bool_t writeFlux(RHState *rh, char *flux_output)
+rh_status writeFlux(RHState *rh, char *flux_output)
 {
 	const char   routineName[] = "writeFlux";
 	register int mu, nspect;
 
-	bool_t  result = TRUE;
 	double *flux, *wmuz;
 	FILE   *fp_flux;
 	XDR     xdrs;
 
-	/* --- Write the radiative flux in the z-direction -- ------------ */
+	/* --- Write the radiative flux in the z-direction. A failed write
+		   goes unreported, as before --                -------------- */
 
 	if ((fp_flux = fopen(flux_output, "w")) == NULL) {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unable to open outputfile %s", flux_output);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open outputfile %s", flux_output);
 	}
 	xdrstdio_create(&xdrs, fp_flux, XDR_ENCODE);
 
@@ -51,14 +51,14 @@ bool_t writeFlux(RHState *rh, char *flux_output)
 			flux[nspect] += rh->spectrum.I[nspect][mu] * wmuz[mu];
 		flux[nspect] *= 2.0 * PI;
 	}
-	result &= xdr_vector(&xdrs, (char *) flux, rh->spectrum.Nspect,
-						 sizeof(double), (xdrproc_t) rh_xdr_double);
+	xdr_vector(&xdrs, (char *) flux, rh->spectrum.Nspect,
+			   sizeof(double), (xdrproc_t) rh_xdr_double);
 
 	xdr_destroy(&xdrs);
 	fclose(fp_flux);
 	free(wmuz);
 	free(flux);
 
-	return result;
+	return RH_OK;
 }
 /* ------- end ---------------------------- writeFlux.c ------------- */

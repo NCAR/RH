@@ -74,9 +74,9 @@ int main(int argc, char *argv[])
 	rh->spectrum.updateJ = FALSE;
 
 	getCPU(rh, 1, TIME_START, NULL);
-	readAtmos(rh, &rh->atmos, rh->geometry);
+	ExitOnError(rh, readAtmos(rh, &rh->atmos, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
-	fillMesh(rh, rh->geometry);
+	ExitOnError(rh, fillMesh(rh, rh->geometry));
 
 	rh->input.startJ = OLD_J;
 
@@ -84,7 +84,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	getBoundary(rh, &rh->atmos, rh->geometry);
+	ExitOnError(rh, getBoundary(rh, &rh->atmos, rh->geometry));
 
 	/* --- Solve chemical equilibrium and open background opacity file- */
 
@@ -182,8 +182,8 @@ int main(int argc, char *argv[])
                                 as->sca_c[k] * J[k]) /
 							   chi[k];
 					}
-					Piecewise_Bezier3_2D(rh, rh->geometry, wave_index[n], mu, to_obs,
-										 chi, S, I, Psi);
+					ExitOnError(rh, Piecewise_Bezier3_2D(rh, rh->geometry, wave_index[n], mu, to_obs,
+														 chi, S, I, Psi));
 
 					if (to_obs) {
 						for (k = 0; k < rh->atmos.Nspace; k++) {
@@ -217,8 +217,8 @@ int main(int argc, char *argv[])
 				wmux = rh->geometry->mux[mu] * rh->geometry->wmu[mu];
 				wmuz = rh->geometry->muz[mu] * rh->geometry->wmu[mu];
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
-					Piecewise_Bezier3_2D(rh, rh->geometry, wave_index[n], mu,
-										 to_obs, chi, S, I, Psi);
+					ExitOnError(rh, Piecewise_Bezier3_2D(rh, rh->geometry, wave_index[n], mu,
+														 to_obs, chi, S, I, Psi));
 
 					if (to_obs) {
 						for (k = 0; k < rh->atmos.Nspace; k++) {

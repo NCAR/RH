@@ -163,7 +163,7 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 
 	if (Psi) {
 		if (F_order == FEAUTRIER_HERMITE) {
-			Error(rh, ERROR_LEVEL_1, routineName, "Higher order for diagonal operator calculation not yet implemented");
+			RH_ASSERT(rh, FALSE, routineName, "Higher order for diagonal operator calculation not yet implemented");
 		}
 
 		G[Ndep - 1] = abc[Ndep - 1] / A1[Ndep - 1];

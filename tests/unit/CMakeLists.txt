@@ -115,3 +115,36 @@ rh_unit_test(test_readers test_readers.c
   ${PROJECT_SOURCE_DIR}/src/geometry/plane1d/project.c)
 rh_unit_test(test_xdrio test_xdrio.c
   ${PROJECT_SOURCE_DIR}/src/geometry/plane1d/project.c)
+
+# The error paths of the geometry code (Q-59), once per geometry
+rh_unit_test(test_geometry_errors_1d test_geometry_errors.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/plane1d/multiatmos.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/plane1d/anglequad.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/plane1d/writegeom_xdr.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/plane1d/writeflux_xdr.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/plane1d/project.c)
+rh_unit_test(test_geometry_errors_2d GEOMETRY cart2d TOPOLOGY TWO_D_PLANE
+  test_geometry_errors.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart2d/readatmos_xdr.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart2d/anglequad.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart2d/writegeom_xdr.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart2d/writeflux_xdr.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart2d/piecewise_2D.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart2d/bezier_2D.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart2d/geometry.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart2d/solvelong.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart2d/piecestokes_2D.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart2d/project.c)
+rh_unit_test(test_geometry_errors_3d GEOMETRY cart3d TOPOLOGY THREE_D_PLANE
+  test_geometry_errors.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart3d/readatmos_xdr.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart3d/anglequad.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart3d/writegeom_xdr.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart3d/writeflux_xdr.c
+  ${PROJECT_SOURCE_DIR}/src/geometry/cart3d/project.c)
+target_compile_definitions(test_geometry_errors_1d PRIVATE GEOM_1D
+  RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_compile_definitions(test_geometry_errors_2d PRIVATE GEOM_2D
+  RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_compile_definitions(test_geometry_errors_3d PRIVATE GEOM_3D
+  RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

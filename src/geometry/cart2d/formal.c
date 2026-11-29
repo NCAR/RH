@@ -56,38 +56,40 @@ static bool_t bgLinearFallback(RHState *rh)
 /* --- Unpolarized short characteristics along ray mu; no tridiagonal
 	   operator and no linear fallback (Tri and lin are never set) -- */
 
-static void solve_2D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
-					 double *S, double *I, double *Psi, double *Tri,
-					 bool_t lin)
+static rh_status solve_2D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
+						  double *S, double *I, double *Psi, double *Tri,
+						  bool_t lin)
 {
 	const char routineName[] = "solve_2D";
 
 	(void) Tri;
 	(void) lin;
 	if (rh->input.S_interpolation == S_LINEAR) {
-		Piecewise_Linear_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
+		return Piecewise_Linear_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	} else if (rh->input.S_interpolation == S_BEZIER3) {
-		Piecewise_Bezier3_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
+		return Piecewise_Bezier3_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unknown radiation solver: %d",
-			  rh->input.S_interpolation);
+		RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
+				  rh->input.S_interpolation);
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- solve_2D.c -------------- */
 
 /* ------- begin -------------------------- solveStokes_2D.c -------- */
 
-static void solveStokes_2D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
-						   double **S, double **I, double *Psi)
+static rh_status solveStokes_2D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
+								double **S, double **I, double *Psi)
 {
 	const char routineName[] = "solveStokes_2D";
 
 	if (rh->input.S_interpolation_stokes == DELO_BEZIER3) {
-		Piece_Stokes_Bezier3_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
+		return Piece_Stokes_Bezier3_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
-		Error(rh, ERROR_LEVEL_1, routineName, "Unknown polarization solver: %d",
-			  rh->input.S_interpolation_stokes);
+		RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
+				  rh->input.S_interpolation_stokes);
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- solveStokes_2D.c -------- */
 
@@ -150,7 +152,7 @@ const GeometryOps geometryOps = {
 
 /* ------- begin -------------------------- Hydrostatic.c ----------- */
 
-void Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
+rh_status Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char routineName[] = "Hydrostatic";
 
@@ -158,7 +160,8 @@ void Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	(void) iterLimit;
 
 	if (rh->atmos.hydrostatic) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Can only establish hydrostatic equilibrium in 1-D geometry");
+		RH_ASSERT(rh, FALSE, routineName, "Can only establish hydrostatic equilibrium in 1-D geometry");
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- Hydrostatic.c ----------- */

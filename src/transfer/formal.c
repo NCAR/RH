@@ -78,8 +78,8 @@ static rh_status bgSweep(RHState *rh, void *ctx, const double *u, double *J, dou
 					c->S[k] = (as->eta[k] + as->eta_c[k] + as->sca_c[k] * u[k]) /
 							  c->chi[k];
 			}
-			geometryOps.solve(rh, c->nspect, mu, to_obs, c->chi, c->S, c->I, NULL,
-							  c->Tri, TRUE);
+			RH_TRY(geometryOps.solve(rh, c->nspect, mu, to_obs, c->chi, c->S, c->I, NULL,
+									 c->Tri, TRUE));
 			for (k = 0; k < Nspace; k++) J[k] += wmu * c->I[k];
 			geometryOps.bg_add_operator(Nspace, to_obs, wmu, c->Tri, as->sca_c,
 										c->chi, A);
@@ -345,7 +345,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 					}
 					/* --- Polarized transfer --                 -------------- */
 
-					geometryOps.solve_stokes(rh, nspect, mu, to_obs, chi, Spol, Ipol, Psi);
+					RH_TRY_GOTO(status, cleanup, geometryOps.solve_stokes(rh, nspect, mu, to_obs, chi, Spol, Ipol, Psi));
 				} else {
 
 					for (k = 0; k < Nspace; k++)
@@ -353,7 +353,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 					/* --- Intensity only --                     -------------- */
 
-					geometryOps.solve(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri, lin);
+					RH_TRY_GOTO(status, cleanup, geometryOps.solve(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri, lin));
 				}
 
 				if (Psi) {
@@ -434,7 +434,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 		for (mu = 0; mu < Nrays; mu++) {
 			wmu = 0.5 * geometryOps.wmu(rh, mu);
 			for (to_obs = 0; to_obs <= 1; to_obs++) {
-				geometryOps.solve(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri, lin);
+				RH_TRY_GOTO(status, cleanup, geometryOps.solve(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri, lin));
 
 				if (Psi) {
 					for (k = 0; k < Nspace; k++) Psi[k] /= chi[k];

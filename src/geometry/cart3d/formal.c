@@ -56,22 +56,24 @@ static bool_t bgLinearFallback(RHState *rh)
 /* --- Unpolarized short characteristics along ray mu; no tridiagonal
 	   operator and no linear fallback (Tri and lin are never set) -- */
 
-static void solve_3D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
-					 double *S, double *I, double *Psi, double *Tri,
-					 bool_t lin)
+static rh_status solve_3D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
+						  double *S, double *I, double *Psi, double *Tri,
+						  bool_t lin)
 {
 	(void) Tri;
 	(void) lin;
 	ShortChar(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
+	return RH_OK;
 }
 /* ------- end ---------------------------- solve_3D.c -------------- */
 
 /* ------- begin -------------------------- solveStokes_3D.c -------- */
 
-static void solveStokes_3D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
-						   double **S, double **I, double *Psi)
+static rh_status solveStokes_3D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
+								double **S, double **I, double *Psi)
 {
 	ShortChar_Stokes(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
+	return RH_OK;
 }
 /* ------- end ---------------------------- solveStokes_3D.c -------- */
 
@@ -134,7 +136,7 @@ const GeometryOps geometryOps = {
 
 /* ------- begin -------------------------- Hydrostatic.c ----------- */
 
-void Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
+rh_status Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char routineName[] = "Hydrostatic";
 
@@ -142,7 +144,8 @@ void Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	(void) iterLimit;
 
 	if (rh->atmos.hydrostatic) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Can only establish hydrostatic equilibrium in 1-D geometry");
+		RH_ASSERT(rh, FALSE, routineName, "Can only establish hydrostatic equilibrium in 1-D geometry");
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- Hydrostatic.c ----------- */

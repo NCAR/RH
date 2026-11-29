@@ -38,7 +38,7 @@
 
 /* ------- begin -------------------------- MULTIatmos.c ------------ */
 
-void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
+rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 {
 	const char   routineName[] = "MULTIatmos";
 	register int k, n;
@@ -46,7 +46,7 @@ void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	char    scaleStr[21], inputLine[MAX_LINE_SIZE], *filename;
 	bool_t  enhanced_atmos_ID = FALSE;
 	int     Nread, Ndep, Nrequired, checkPoint;
-	double *dscale, turbpress, turbelecpress, nbaryon, meanweight;
+	double *dscale = NULL, turbpress, turbelecpress, nbaryon, meanweight;
 
 	/* --- P/Pe total ionized gas. Edited: BRC --          ------------ */
 
@@ -54,17 +54,18 @@ void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	double gas_pressure, elec_pressure;
 
 	struct stat statBuffer;
+	rh_status   result = RH_OK;
 
 	getCPU(rh, 2, TIME_START, NULL);
 
 	/* --- Get abundances of background elements --        ------------ */
 
-	ExitOnError(rh, readAbundance(rh, atmos));
+	RH_TRY(readAbundance(rh, atmos));
 
 	/* --- Open the input file for model atmosphere in MULTI format - - */
 
 	if ((atmos->fp_atmos = fopen(rh->input.atmos_input, "r")) == NULL) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Unable to open inputfile %s", rh->input.atmos_input);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->input.atmos_input);
 	} else {
 		Message(rh, "\n -- reading input file: %s\n\n",
 				rh->input.atmos_input);
@@ -86,7 +87,7 @@ void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	/* --- Read atmos ID, scale type, gravity, and number of depth
 		   points --                                       ------------ */
 
-	ExitOnError(rh, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 	if (enhanced_atmos_ID) {
 
 		/* --- Construct atmosID from filename and last modification date */
@@ -102,13 +103,13 @@ void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	} else
 		Nread = sscanf(inputLine, "%s", atmos->ID);
 
-	ExitOnError(rh, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 	Nread += sscanf(inputLine, "%20s", scaleStr);
-	ExitOnError(rh, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 	Nread += sscanf(inputLine, "%lf", &atmos->gravity);
-	ExitOnError(rh, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 	Nread += sscanf(inputLine, "%d", &geometry->Ndep);
-	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 1));
+	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 1));
 
 	/* --- Keep duplicates of some of the geometrical quantities in
 		   Atmos structure --                            -------------- */
@@ -132,11 +133,11 @@ void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	dscale = (double *) mallocOrAbort(Ndep * sizeof(double));
 	for (k = 0; k < Ndep; k++) {
-		ExitOnError(rh, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf",
 					   &dscale[k], &atmos->T[k], &atmos->ne[k],
 					   &geometry->vel[k], &atmos->vturb[k]);
-		ExitOnError(rh, checkNread(rh, Nread, Nrequired = 5, routineName, checkPoint = 2));
+		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 5, routineName, checkPoint = 2));
 	}
 
 	switch (toupper(scaleStr[0])) {
@@ -154,10 +155,12 @@ void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 		for (k = 0; k < Ndep; k++) geometry->height[k] = dscale[k] * KM_TO_M;
 		break;
 	default:
-		Error(rh, ERROR_LEVEL_2, routineName, "Unknown depth scale string in file %s: %s",
-			  rh->input.atmos_input, scaleStr);
+		result = Fail(rh, RH_E_DATA, routineName, "Unknown depth scale string in file %s: %s",
+					  rh->input.atmos_input, scaleStr);
+		goto failed;
 	}
 	free(dscale);
+	dscale = NULL;
 
 	for (k = 0; k < Ndep; k++) {
 		geometry->vel[k] *= KM_TO_M;
@@ -179,7 +182,7 @@ void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	/* --- Magnetic field is read here. --               -------------- */
 
-	ExitOnError(rh, readB(rh, atmos, &atmos->Stokes));
+	RH_TRY_GOTO(result, failed, readB(rh, atmos, &atmos->Stokes));
 
 	/* --- Read Hydrogen populations if present --       -------------- */
 
@@ -189,20 +192,22 @@ void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 		Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf %lf",
 					   &atmos->nH[0][k], &atmos->nH[1][k], &atmos->nH[2][k],
 					   &atmos->nH[3][k], &atmos->nH[4][k], &atmos->nH[5][k]);
-		ExitOnError(rh, checkNread(rh, Nread, Nrequired = 6, routineName, checkPoint = 3));
+		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 6, routineName, checkPoint = 3));
 	}
 	if (k > 0 && k < Ndep) {
-		Error(rh, ERROR_LEVEL_2, routineName, "Reached end of input file %s before all data was read",
-			  rh->input.atmos_input);
+		result = Fail(rh, RH_E_DATA, routineName, "Reached end of input file %s before all data was read",
+					  rh->input.atmos_input);
+		goto failed;
 	} else if (k == 0) {
 
 		/* --- No hydrogen populations supplied: use LTE populations
 			   like MULTI does --                          -------------- */
 
 		if (geometry->scale != COLUMN_MASS) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Height scale should be COLUMNMASS when nH not supplied: "
-												  "File %s",
-				  rh->input.atmos_input);
+			result = Fail(rh, RH_E_DATA, routineName, "Height scale should be COLUMNMASS when nH not supplied: "
+													  "File %s",
+						  rh->input.atmos_input);
+			goto failed;
 		}
 		atmos->nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
 
@@ -236,18 +241,30 @@ void MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	}
 
 	getCPU(rh, 2, TIME_POLL, "Read Atmosphere");
+	return RH_OK;
+
+	/* --- A failure closes the atmosphere file (on success it stays
+		   open, as before) and frees the depth scale; the arrays
+		   already made belong to the run (phase 4) --  -------------- */
+
+failed:
+	free(dscale);
+	fclose(atmos->fp_atmos);
+	atmos->fp_atmos = NULL;
+	return result;
 }
 /* ------- end ---------------------------- MULTIatmos.c ------------ */
 
 /* ------- begin -------------------------- convertScales.c --------- */
 
-void convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry)
+rh_status convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 {
 	register int k;
 
 	int        ref_index, Ndep = geometry->Ndep;
 	double    *rho, *height, *cmass, *tau_ref, h_zero;
 	ActiveSet *as;
+	rh_status  status;
 
 	/* --- Convert between different depth scales --       ------------ */
 
@@ -265,7 +282,12 @@ void convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	as = &rh->spectrum.as[ref_index];
 	alloc_as(rh, ref_index, FALSE);
-	ExitOnError(rh, readBackground(rh, ref_index, 0, 0));
+	status = readBackground(rh, ref_index, 0, 0);
+	if (status != RH_OK) {
+		free_as(rh, ref_index, FALSE);
+		free(rho);
+		return status;
+	}
 
 	/* --- Convert to missing depth scales --              ------------ */
 
@@ -306,18 +328,23 @@ void convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	free_as(rh, ref_index, FALSE);
 
 	if ((geometry->scale == COLUMN_MASS) || (geometry->scale == TAU500)) {
-		ExitOnError(rh, zeroPointAtUnityTau(rh, "convertScales", atmos->ID, Ndep, tau_ref,
-											height, &h_zero));
+		status = zeroPointAtUnityTau(rh, "convertScales", atmos->ID, Ndep, tau_ref,
+									 height, &h_zero);
+		if (status != RH_OK) {
+			free(rho);
+			return status;
+		}
 		for (k = 0; k < Ndep; k++) height[k] = height[k] - h_zero;
 	}
 
 	free(rho);
+	return RH_OK;
 }
 /* ------- end ---------------------------- convertScales.c --------- */
 
 /* ------- begin -------------------------- getBoundary.c ----------- */
 
-void getBoundary(RHState *rh, Geometry *geometry)
+rh_status getBoundary(RHState *rh, Geometry *geometry)
 {
 	const char routineName[] = "getBoundary";
 
@@ -338,7 +365,7 @@ void getBoundary(RHState *rh, Geometry *geometry)
 		/* --- Open input file for irradiation at TOP --     -------------- */
 
 		if ((fp_Itop = fopen(rh->input.Itop, "r")) == NULL) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Unable to open inputfile %s", rh->input.Itop);
+			return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->input.Itop);
 		}
 		xdrstdio_create(&xdrs, fp_Itop, XDR_DECODE);
 
@@ -346,7 +373,9 @@ void getBoundary(RHState *rh, Geometry *geometry)
 							 rh->spectrum.Nspect * geometry->Nrays,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 		if (!result) {
-			Error(rh, ERROR_LEVEL_2, routineName, "Unable to read irradiation data at TOP of atmosphere");
+			xdr_destroy(&xdrs);
+			fclose(fp_Itop);
+			return Fail(rh, RH_E_DATA, routineName, "Unable to read irradiation data at TOP of atmosphere");
 		}
 		xdr_destroy(&xdrs);
 		fclose(fp_Itop);
@@ -354,8 +383,8 @@ void getBoundary(RHState *rh, Geometry *geometry)
 	case REFLECTIVE:
 		break;
 	default:
-		Error(rh, ERROR_LEVEL_2, routineName,
-			  "Invalid boundary condition at the TOP of atmosphere");
+		RH_ASSERT(rh, FALSE, routineName,
+				  "Invalid boundary condition at the TOP of atmosphere");
 	}
 
 	switch (geometry->vboundary[BOTTOM]) {
@@ -366,14 +395,15 @@ void getBoundary(RHState *rh, Geometry *geometry)
 
 		/* --- Infalling intensities at BOTTOM should be read here -- --- */
 
-		Error(rh, ERROR_LEVEL_1, routineName,
-			  "Boundary condition IRRADIATED at BOTTOM not yet implemented");
+		RH_ASSERT(rh, FALSE, routineName,
+				  "Boundary condition IRRADIATED at BOTTOM not yet implemented");
 		break;
 	case REFLECTIVE:
 		break;
 	default:
-		Error(rh, ERROR_LEVEL_2, routineName,
-			  "Invalid boundary condition at the BOTTOM of atmosphere");
+		RH_ASSERT(rh, FALSE, routineName,
+				  "Invalid boundary condition at the BOTTOM of atmosphere");
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- getBoundary.c ----------- */

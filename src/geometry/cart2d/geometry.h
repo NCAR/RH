@@ -70,18 +70,22 @@ typedef struct Geometry {
 
 /* --- Associated function prototypes --               -------------- */
 
-void   getAngleQuadr(RHState *rh, Geometry *geometry);
-void   fillMesh(RHState *rh, Geometry *geometry);
-bool_t writeFlux(RHState *rh, char *fileName);
-void   writeGeometry(RHState *rh, Geometry *geometry);
-void   readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);
-void   getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry);
-void   setStencilWeights(Stencil *stencil, enum direction direction,
-						 const double h[3]);
-void   StokesK_2D(RHState *rh, StokesGrid *sg, Stencil *st, enum direction direction,
-				  double chi_I, double K[4][4]);
-void   Interp_Stokes_2D(StokesGrid *sg, enum stokes_vector v, Stencil *st,
-						enum direction direction, double out[4]);
+RH_NODISCARD rh_status getAngleQuadr(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status fillMesh(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
+								  enum direction direction, enum intersect intersect,
+								  double ds, double fraction, int l, int k,
+								  enum SC_order order, enum sweep sweep);
+RH_NODISCARD rh_status writeFlux(RHState *rh, char *fileName);
+RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+RH_NODISCARD rh_status getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+void                   setStencilWeights(Stencil *stencil, enum direction direction,
+										 const double h[3]);
+void                   StokesK_2D(RHState *rh, StokesGrid *sg, Stencil *st, enum direction direction,
+								  double chi_I, double K[4][4]);
+void                   Interp_Stokes_2D(StokesGrid *sg, enum stokes_vector v, Stencil *st,
+										enum direction direction, double out[4]);
 
 /* --- Interpolation at the up- and downwind points, inline: the
 	   formal solvers call it five times per point with one stencil
@@ -223,18 +227,9 @@ static inline double Interp_2D_linear(const double *values, const Stencil *stenc
 double SolveLong(RHState *rh, LongChar *lc, int local, double *chi, double *S,
 				 double *I);
 
-double Feautrier(RHState *rh, int nspect, int lx, double *chi, double *S,
-				 enum FeautrierOrder order, double *P, double *Psi);
-
-void Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
-						 bool_t to_observer, double *chi, double *S,
-						 double *I, double *Psi);
-void Piecewise_Bezier_2D(Geometry *geometry, int nspect, int mu,
-						 bool_t to_observer, double *chi, double *S,
-						 double *I, double *Psi);
-void Piecewise_Hermite_2D(Geometry *geometry, int nspect, int mu,
-						  bool_t to_observer, double *chi, double *S,
-						  double *I, double *Psi);
+RH_NODISCARD rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
+										   bool_t to_observer, double *chi, double *S,
+										   double *I, double *Psi);
 
 /* --- Polarized long characteristics (N-41) --       -------------- */
 
@@ -242,13 +237,13 @@ void SolveLongStokes(RHState *rh, StokesGrid *sg, LongChar *lc, int local, doubl
 
 /* --- Prototypes for cubic Bezier solvers --          -------------- */
 
-void Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
-						  bool_t to_observer, double *chi, double *S,
-						  double *I, double *Psi);
+RH_NODISCARD rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
+											bool_t to_observer, double *chi, double *S,
+											double *I, double *Psi);
 
-void Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
-							 bool_t to_observer, double *chi, double **S,
-							 double **I, double *Psi);
+RH_NODISCARD rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
+											   bool_t to_observer, double *chi, double **S,
+											   double **I, double *Psi);
 
 #endif /* !__GEOMETRY_H__ */
 

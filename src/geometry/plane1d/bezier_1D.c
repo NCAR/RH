@@ -89,8 +89,8 @@ void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs,
 			for (n = 1; n < 4; n++) I_upw[n] = 0.0;
 			break;
 		case REFLECTIVE:
-			Error(rh, ERROR_LEVEL_2, routineName, "Boundary condition not implemented: %d",
-				  rh->geometry->vboundary[BOTTOM]);
+			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
+					  rh->geometry->vboundary[BOTTOM]);
 		}
 	} else {
 		switch (rh->geometry->vboundary[TOP]) {
@@ -102,8 +102,8 @@ void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs,
 			for (n = 1; n < 4; n++) I_upw[n] = 0.0;
 			break;
 		default:
-			Error(rh, ERROR_LEVEL_2, routineName, "Boundary condition not implemented: %d",
-				  rh->geometry->vboundary[TOP]);
+			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
+					  rh->geometry->vboundary[TOP]);
 		}
 	}
 
@@ -326,8 +326,8 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_upw = rh->geometry->Ibottom[nspect][mu];
 			break;
 		case REFLECTIVE:
-			Error(rh, ERROR_LEVEL_2, routineName, "Boundary condition not implemented: %d",
-				  rh->geometry->vboundary[BOTTOM]);
+			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
+					  rh->geometry->vboundary[BOTTOM]);
 		}
 	} else {
 		switch (rh->geometry->vboundary[TOP]) {
@@ -342,8 +342,8 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_upw = rh->geometry->Itop[nspect][mu];
 			break;
 		case REFLECTIVE:
-			Error(rh, ERROR_LEVEL_2, routineName, "Boundary condition not implemented: %d",
-				  rh->geometry->vboundary[BOTTOM]);
+			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
+					  rh->geometry->vboundary[TOP]);
 		}
 	}
 

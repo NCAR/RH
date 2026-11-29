@@ -64,17 +64,17 @@ typedef struct {
 
 /* --- Associated function prototypes --               -------------- */
 
-void readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+RH_NODISCARD rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);
 
-void   getAngleQuadr(RHState *rh, Geometry *geometry);
-void   fillMesh(RHState *rh, Geometry *geometry);
-void   getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry);
-bool_t writeFlux(RHState *rh, char *fileName);
-void   writeGeometry(RHState *rh, Geometry *geometry);
-double Interpolate_3D(RHState *rh, double *f, Geometry *geometry, Stencil *st,
-					  int l, int m);
-double Interpolate_3D_linear(RHState *rh, double *f, Geometry *geometry, Stencil *st,
-							 int l, int m);
+RH_NODISCARD rh_status getAngleQuadr(RHState *rh, Geometry *geometry);
+void                   fillMesh(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+RH_NODISCARD rh_status writeFlux(RHState *rh, char *fileName);
+RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
+double                 Interpolate_3D(RHState *rh, double *f, Geometry *geometry, Stencil *st,
+									  int l, int m);
+double                 Interpolate_3D_linear(RHState *rh, double *f, Geometry *geometry, Stencil *st,
+											 int l, int m);
 
 void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 			   bool_t to_observer, double *chi, double *S, double *I,

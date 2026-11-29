@@ -50,9 +50,9 @@
 
 /* ------- begin -------------------------- Piecewise_Linear_2D.c --- */
 
-void Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
-						 bool_t to_observer, double *chi, double *S,
-						 double *I, double *Psi)
+rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
+							  bool_t to_observer, double *chi, double *S,
+							  double *I, double *Psi)
 {
 	/* --- Linear interpolation of source function --    -------------- */
 
@@ -132,13 +132,13 @@ void Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
 				local++;
 			}
 		} else {
-			Error(rh, ERROR_LEVEL_2, routineName,
-				  "Boundary condition THERMALIZED not implemented for TOP");
+			return Fail(rh, RH_E_DATA, routineName,
+						"Boundary condition THERMALIZED not implemented for TOP");
 		}
 		break;
 	case REFLECTIVE:
-		Error(rh, ERROR_LEVEL_2, routineName,
-			  "Boundary condition REFLECTIVE not implemented");
+		RH_ASSERT(rh, FALSE, routineName,
+				  "Boundary condition REFLECTIVE not implemented");
 		break;
 	}
 
@@ -214,5 +214,6 @@ void Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
 			if (Psi) Psi[local] = w[0] - w[1] / dtau_uw;
 		}
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- Piecewise_Linear_2D.c --- */

@@ -33,7 +33,7 @@
 
 /* ------- begin -------------------------- Hydrostatic.c ----------- */
 
-static void solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
+static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char   routineName[] = "Hydrostatic";
 	register int k, n, m, i;
@@ -41,9 +41,10 @@ static void solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	char    label[MAX_MESSAGE_LENGTH];
 	bool_t  Debeye, quiet, accelerated;
 	int     niter, Ngdelay, Ngperiod, Ngorder, Nhse;
-	double *n_k, **dfdn, C1, C2, C3, beta, Phi_H, Phi_H2, *F, *dFdne, *f,
-		dnmax = 0.0, nHtot_old, *np, *nH2, fH;
-	struct Ng *Nghse;
+	double *n_k = NULL, **dfdn = NULL, C1, C2, C3, beta, Phi_H, Phi_H2, *F, *dFdne, *f = NULL,
+		   dnmax     = 0.0, nHtot_old, *np, *nH2, fH;
+	struct Ng *Nghse = NULL;
+	rh_status  status;
 	Atom      *atom;
 
 	C1 = AMU / (2.0 * KBOLTZMANN);
@@ -57,7 +58,7 @@ static void solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 		   ne^{met} = F(T, ne) n_H^{tot} --              -------------- */
 
 	FMetals(rh, F);
-	ExitOnError(rh, dFMetals(rh, dFdne));
+	RH_TRY_GOTO(status, failed, dFMetals(rh, dFdne));
 
 	/* --- Go through all depth points and iterate on the number
 		   densities of nH, ne, np, nH2, and nHtot --    -------------- */
@@ -165,12 +166,12 @@ static void solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 
 			/* --- Solve linearized set --                   -------------- */
 
-			ExitOnError(rh, SolveLinearEq(rh, Nhse, dfdn, f, TRUE));
+			RH_TRY_GOTO(status, failed, SolveLinearEq(rh, Nhse, dfdn, f, TRUE));
 			for (n = 0; n < Nhse; n++) n_k[n] -= f[n];
 
 			/* --- Check convergence and accelerate if appropriate -- ----- */
 
-			ExitOnError(rh, Accelerate(rh, Nghse, n_k, &accelerated));
+			RH_TRY_GOTO(status, failed, Accelerate(rh, Nghse, n_k, &accelerated));
 			snprintf(label, sizeof(label),
 					 "\n%s-- Hydrostatic equilibrium: depth %3.3d, iteration %d",
 					 (niter == 1) ? "\n" : "", k, niter);
@@ -206,34 +207,51 @@ static void solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 		free(f);
 		free(n_k);
 		freeMatrix(rh, (void **) dfdn);
+		Nghse = NULL;
+		f = n_k = NULL;
+		dfdn    = NULL;
 	}
 	/* --- Adjust total populations of background metals and recalculate
 		   all the LTE populations, including hydrogen -- ------------- */
 
-	ExitOnError(rh, LTEpops(rh, rh->atmos.H, Debeye = TRUE));
+	RH_TRY_GOTO(status, failed, LTEpops(rh, rh->atmos.H, Debeye = TRUE));
 
 	for (n = 1; n < rh->atmos.Natom; n++) {
 		atom = &rh->atmos.atoms[n];
 		for (k = 0; k < rh->atmos.Nspace; k++)
 			atom->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
 
-		ExitOnError(rh, LTEpops(rh, atom, Debeye = TRUE));
+		RH_TRY_GOTO(status, failed, LTEpops(rh, atom, Debeye = TRUE));
 	}
 
 	/* --- Clean up --                                   -------------- */
 
 	free(F);
 	free(dFdne);
+	return RH_OK;
+
+	/* --- A failure frees the work arrays; the populations and
+		   densities of the depths done keep their new values -- -- */
+
+failed:
+	if (Nghse) NgFree(rh, Nghse);
+	free(f);
+	free(n_k);
+	if (dfdn) freeMatrix(rh, (void **) dfdn);
+	free(F);
+	free(dFdne);
+	return status;
 }
 
 /* --- Hydrostatic() with its calls and wall time counted for the work
 	   statistics (S-1, SOLVER.md section 4.1) --       -------------- */
 
-void Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
+rh_status Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 {
-	double t_start = wallClock();
+	double    t_start = wallClock();
+	rh_status status  = solveHydrostatic(rh, NmaxIter, iterLimit);
 
-	solveHydrostatic(rh, NmaxIter, iterLimit);
 	workAdd(rh, WORK_HYDROSTATIC, wallClock() - t_start);
+	return status;
 }
 /* ------- end ---------------------------- Hydrostatic.c ----------- */

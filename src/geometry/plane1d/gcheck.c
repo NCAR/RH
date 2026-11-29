@@ -56,17 +56,17 @@ int main(int argc, char *argv[])
 	rh->spectrum.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
-	MULTIatmos(rh, &rh->atmos, rh->geometry);
+	ExitOnError(rh, MULTIatmos(rh, &rh->atmos, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
 
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	getBoundary(rh, rh->geometry);
+	ExitOnError(rh, getBoundary(rh, rh->geometry));
 
 	ExitOnError(rh, Background(rh, write_analyze_output = FALSE, equilibria_only = FALSE));
-	convertScales(rh, &rh->atmos, rh->geometry);
+	ExitOnError(rh, convertScales(rh, &rh->atmos, rh->geometry));
 
 	ExitOnError(rh, getProfiles(rh));
 	ExitOnError(rh, initSolution(rh));
