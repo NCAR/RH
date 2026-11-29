@@ -57,6 +57,14 @@ void freeMessage(char *text, char *buf)
 }
 /* ------- end ---------------------------- formatMessage.c --------- */
 
+/* ------- begin -------------------------- logFile.c --------------- */
+
+FILE *logFile(RHState *rh)
+{
+	return (rh->commandline.logfile) ? rh->commandline.logfile : stderr;
+}
+/* ------- end ---------------------------- logFile.c --------------- */
+
 /* ------- begin -------------------------- Log.c ------------------- */
 
 /* --- A message (MESSAGE) or a warning (WARNING); an error level is
@@ -73,10 +81,10 @@ void Log(RHState *rh, enum errorlevel level, const char *routineName,
 	va_start(ap, format);
 	if (level == MESSAGE) {
 		if (!rh->commandline.quiet)
-			vfprintf(rh->commandline.logfile, format, ap);
+			vfprintf(logFile(rh), format, ap);
 	} else {
 		text = formatMessage(buf, sizeof(buf), format, ap);
-		fprintf(rh->commandline.logfile, "\n-%s in routine %s\n %s\n",
+		fprintf(logFile(rh), "\n-%s in routine %s\n %s\n",
 				(level == WARNING) ? "WARNING" : "ERROR", routineName, text);
 		freeMessage(text, buf);
 	}

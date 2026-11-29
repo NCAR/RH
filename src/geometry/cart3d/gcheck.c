@@ -41,8 +41,7 @@ int main(int argc, char *argv[])
 	bool_t        analyze_output, equilibria_only;
 	GCheckOptions opt;
 
-	gcheckParse(&argc, argv, &opt);
-	ExitOnError(rh, setOptions(rh, argc, argv));
+	ExitOnError(rh, setOptionsGCheck(rh, argc, argv, &opt));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
 

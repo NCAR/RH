@@ -103,10 +103,13 @@ rh_unit_test(test_zeeman test_zeeman.c
 rh_unit_test(test_ltepops test_ltepops.c)
 rh_unit_test(test_ohchbf_range test_ohchbf_range.c)
 rh_unit_test(test_molecule_range test_molecule_range.c)
-# The program side (Q-60): Error and ExitOnError, the command-line parser
+# The program side (Q-60): Error and ExitOnError; the command line (Q-61)
 rh_unit_test(test_error test_error.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
 rh_unit_test(test_status test_status.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
-rh_unit_test(test_config test_config.c ${PROJECT_SOURCE_DIR}/src/program/parse.c)
+rh_unit_test(test_config test_config.c)
+rh_unit_test(test_options test_options.c ${PROJECT_SOURCE_DIR}/src/program/options.c
+  ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
+target_include_directories(test_options PRIVATE ${RH_GENERATED_DIR})
 rh_unit_test(test_parallel test_parallel.c)
 rh_unit_test(test_alloc test_alloc.c)
 # ASan by default aborts on an allocation it cannot satisfy; the test needs

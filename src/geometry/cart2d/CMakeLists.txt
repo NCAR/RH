@@ -5,7 +5,7 @@ rh_program(rhsc2d rhsc2d CLI
   piecewise_2D.c piecestokes_2D.c solvelong.c project.c rii.c
   writegeom_xdr.c writeflux_xdr.c)
 rh_program(rhsc2d_gcheck gcheck CLI INSTALL_NAME gcheck_2d
-  anglequad.c bezier_2D.c formal.c gcheck.c ${RH_SRC}/program/gcheckparse.c geometry.c readatmos_xdr.c
+  anglequad.c bezier_2D.c formal.c gcheck.c geometry.c readatmos_xdr.c
   piecewise_2D.c piecestokes_2D.c solvelong.c project.c rii.c
   writegeom_xdr.c writeflux_xdr.c)
 rh_program(rhsc2d_solveray solveray CLI INSTALL_NAME solveray_2d

@@ -1,7 +1,7 @@
 # Q-60, Q-7: librh.a ends no process. Fails when the archive has an undefined
 # reference to exit, _exit, _Exit or quick_exit, or to the program side
-# (src/program: Error, ExitOnError, terminate, setOptions, parse, ShowUsage,
-# gcheckParse); abort is allowed. Symbols may carry a leading underscore
+# (src/program: Error, ExitOnError, terminate, setOptions, setOptionsGCheck,
+# parseCommandLine); abort is allowed. Symbols may carry a leading underscore
 # (macOS).
 #
 # Positive control: the library always references abort (RH_ASSERT through
@@ -20,7 +20,7 @@ execute_process(COMMAND ${NM} ${LIB} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERRO
 if(NOT rc EQUAL 0 OR out STREQUAL "")
   message(FATAL_ERROR "${NM} ${LIB} failed (${rc}): ${err}")
 endif()
-set(forbidden "exit|_exit|_Exit|quick_exit|Error|ExitOnError|terminate|setOptions|parse|ShowUsage|gcheckParse")
+set(forbidden "exit|_exit|_Exit|quick_exit|Error|ExitOnError|terminate|setOptions|setOptionsGCheck|parseCommandLine")
 string(REPLACE "\n" ";" lines "${out}")
 set(member "")
 set(found "")

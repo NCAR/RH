@@ -29,10 +29,11 @@
 static _Noreturn void terminate(RHState *rh, const char *routineName,
 								const char *text)
 {
-	fprintf(rh->commandline.logfile,
-			"\a\n\n-TERMINATING_ERROR in routine %s\n %s \n Exiting.....\n",
+	FILE *fp = logFile(rh);
+
+	fprintf(fp, "\a\n\n-TERMINATING_ERROR in routine %s\n %s \n Exiting.....\n",
 			routineName, text);
-	if (rh->commandline.logfile != stderr)
+	if (fp != stderr)
 		fprintf(stderr,
 				"\a\n\n-TERMINATING_ERROR in routine %s\n %s \n Exiting.....\n",
 				routineName, text);

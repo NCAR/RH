@@ -5,7 +5,7 @@ rh_program(rhf1d rhf1d CLI
   rhf1d.c piecewise_1D.c project.c riiplane.c writeflux_xdr.c
   writegeom_xdr.c)
 rh_program(rhf1d_gcheck gcheck CLI INSTALL_NAME gcheck_1d
-  anglequad.c bezier_1D.c feautrier.c formal.c gcheck.c ${RH_SRC}/program/gcheckparse.c hydrostat.c
+  anglequad.c bezier_1D.c feautrier.c formal.c gcheck.c hydrostat.c
   multiatmos.c piecewise_1D.c project.c riiplane.c writeflux_xdr.c
   writegeom_xdr.c)
 rh_program(rhf1d_solveray solveray CLI INSTALL_NAME solveray_1d

@@ -31,6 +31,9 @@ enum errorlevel { MESSAGE,
 					   or stopped with STOP_RH)
 				  (PRD, chemical-equilibrium and hydrostatic convergence
 				  are not checked yet)
+		 64       usage error (EX_USAGE in sysexits.h): an unknown
+				  option, a missing option argument or an argument
+				  the program does not take (Q-61); see --help
 		 70       fatal error (EX_SOFTWARE in sysexits.h): the run
 				  stopped, see the TERMINATING_ERROR message
 		 128 + n  killed by signal n, e.g. 136 for a trapped floating-
@@ -40,6 +43,7 @@ enum errorlevel { MESSAGE,
 	   ExitStatus(). --                                -------------- */
 
 #define RH_EXIT_NOT_CONVERGED 1
+#define RH_EXIT_USAGE         64
 #define RH_EXIT_FATAL         70
 
 /* --- Messages and warnings (Q-48, Q-49):
@@ -64,6 +68,12 @@ typedef struct RHState RHState;
 
 void Log(RHState *rh, enum errorlevel level, const char *routineName,
 		 const char *format, ...) __attribute__((format(printf, 4, 5)));
+
+/* --- Where the log goes: rh->commandline.logfile, or stderr while none
+	   is set (before the program has read its command line, or a
+	   library client that set none; B-88) --          -------------- */
+
+FILE *logFile(RHState *rh);
 
 /* --- The text of a format and its arguments, in buf (of size
 	   bufsize) or, when it is longer, in allocated memory; free it with
