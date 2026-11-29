@@ -16,6 +16,7 @@
 #include "atmos.h"
 #include "geometry.h" /* src/geometry/plane1d */
 #include "error.h"
+#include "program.h"
 #include "inputs.h"
 #include "constant.h"
 #include "state.h"

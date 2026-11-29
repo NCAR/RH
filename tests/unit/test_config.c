@@ -31,6 +31,7 @@
 #include "atmos.h"
 #include "inputs.h"
 #include "error.h"
+#include "program.h"
 #include "check.h"
 #include "state.h"
 
@@ -199,6 +200,50 @@ static void testReadInput(void)
 	remove(path2);
 }
 
+/* --- -showkeywords: readInput prints the keyword table to stderr and
+	   returns RH_OK; the program ends after it (Q-60: it used to end
+	   the process inside readInput) --               -------------- */
+
+static void testShowKeywords(void)
+{
+	char      path[] = "test_config_XXXXXX", text[4096] = "";
+	FILE     *fp, *capture;
+	int       saved;
+	size_t    n;
+	rh_status status;
+
+	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n")) == NULL) return;
+	fclose(fp);
+	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
+	if ((capture = tmpfile()) == NULL) {
+		CHECK(0, "no temporary file for stderr");
+		remove(path);
+		return;
+	}
+	fflush(stderr);
+	saved = dup(STDERR_FILENO);
+	dup2(fileno(capture), STDERR_FILENO);
+
+	rh->commandline.showkeywords = TRUE;
+	status                       = readInput(rh);
+	rh->commandline.showkeywords = FALSE;
+
+	fflush(stderr);
+	dup2(saved, STDERR_FILENO);
+	close(saved);
+	rewind(capture);
+	n       = fread(text, 1, sizeof(text) - 1, capture);
+	text[n] = '\0';
+	fclose(capture);
+	remove(path);
+
+	CHECK(status == RH_OK && !Failed(rh), "-showkeywords: readInput returned %d (%s: %s)", (int) status,
+		  rh->error.routine ? rh->error.routine : "", rh->error.message ? rh->error.message : "");
+	CHECK(strstr(text, "KEYWORD") && strstr(text, "ATMOS_FILE") && strstr(text, "(KEYWORD_REQUIRED)"),
+		  "-showkeywords: no keyword table on stderr:\n%s", text);
+	ClearError(rh);
+}
+
 int main(void)
 {
 	rh->commandline.logfile = stderr;
@@ -209,6 +254,7 @@ int main(void)
 	testReadValues();
 	testParse();
 	testReadInput();
+	testShowKeywords();
 
 	return check_summary("test_config");
 }

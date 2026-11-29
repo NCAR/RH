@@ -143,7 +143,6 @@ void showValues(int Nkeyword, Keyword *theKeywords)
 				theKeywords[n].keyword, value, typeStr,
 				(theKeywords[n].set) ? "X" : "");
 	}
-	exit(EXIT_SUCCESS);
 }
 /* ------- end ---------------------------- showValues.c ------------ */
 

@@ -18,6 +18,7 @@
 #include "background.h"
 #include "inputs.h"
 #include "error.h"
+#include "program.h"
 #include "statistics.h"
 #include "state.h"
 
@@ -47,6 +48,7 @@ int main(int argc, char *argv[])
 	SetFPEtraps(rh);
 
 	ExitOnError(rh, readInput(rh));
+	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
 	ExitOnError(rh, readAtmos(rh, &rh->atmos, rh->geometry));
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));

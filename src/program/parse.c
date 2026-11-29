@@ -12,6 +12,7 @@
 #include "rh.h"
 #include "error.h"
 #include "inputs.h"
+#include "program.h"
 
 /* --- Function prototypes --                          -------------- */
 

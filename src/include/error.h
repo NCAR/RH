@@ -9,7 +9,9 @@
 #ifndef __ERROR_H__
 #define __ERROR_H__
 
+#include <stdarg.h>
 #include <stdatomic.h>
+#include <stddef.h>
 
 /* --- Defines error numbers, messages and associated actions -- ---- */
 
@@ -40,17 +42,16 @@ enum errorlevel { MESSAGE,
 #define RH_EXIT_NOT_CONVERGED 1
 #define RH_EXIT_FATAL         70
 
-/* --- Messages, warnings and fatal errors (Q-48, Q-49):
+/* --- Messages and warnings (Q-48, Q-49):
 
 	   Message(rh, format, ...)                a message, unless the
 												   command line asks for quiet
 	   Warning(rh, routine, format, ...)       a warning
-	   Error(rh, level, routine, format, ...)  a fatal error, level
-												   ERROR_LEVEL_1 or _2: prints
-												   the message and exits with
-												   status RH_EXIT_FATAL (in the
-												   code not yet converted to
-												   errors that return, below)
+
+	   The fatal errors of the programs and tools, Error(), and
+	   ExitOnError() are on the program side (src/program/program.h,
+	   Q-60): the library returns its errors (below) and calls no
+	   exit().
 
 	   The format is a printf format, which the compiler checks against
 	   the arguments. Message and Warning are macros over Log(), the one
@@ -61,11 +62,16 @@ enum errorlevel { MESSAGE,
 
 typedef struct RHState RHState;
 
-void           Log(RHState *rh, enum errorlevel level, const char *routineName,
-				   const char *format, ...) __attribute__((format(printf, 4, 5)));
-_Noreturn void Error(RHState *rh, enum errorlevel level,
-					 const char *routineName, const char *format, ...)
-	__attribute__((format(printf, 4, 5)));
+void Log(RHState *rh, enum errorlevel level, const char *routineName,
+		 const char *format, ...) __attribute__((format(printf, 4, 5)));
+
+/* --- The text of a format and its arguments, in buf (of size
+	   bufsize) or, when it is longer, in allocated memory; free it with
+	   freeMessage. For Log, Fail, AssertFailed and the programs' Error
+	   --                                              -------------- */
+
+char *formatMessage(char *buf, size_t bufsize, const char *format, va_list ap);
+void  freeMessage(char *text, char *buf);
 
 #define Message(rh, ...) Log((rh), MESSAGE, NULL, __VA_ARGS__)
 #define Warning(rh, routineName, ...) \
@@ -101,10 +107,10 @@ int  ExitStatus(RHState *rh);
 		   the status of call in status and, unless it is RH_OK, jumps
 		   to label, where the function frees what it holds and returns
 		   status.
-	   ExitOnError(rh, status)
-		   for a caller not yet converted: when status is not RH_OK,
-		   prints the recorded error as Error() does and exits with
-		   RH_EXIT_FATAL, so the run behaves as before.
+	   ExitOnError(rh, status)   (src/program/program.h)
+		   how a program ends the run on a failed call: when status is
+		   not RH_OK, prints the recorded error as Error() does and
+		   exits with RH_EXIT_FATAL.
 	   RH_ASSERT(rh, condition, routine, format, ...)
 		   an invariant: false only through a bug in RH. Prints the
 		   message, the condition and where it is, and aborts, also in
@@ -117,7 +123,6 @@ int  ExitStatus(RHState *rh);
 
 rh_status Fail(RHState *rh, rh_status code, const char *routineName,
 			   const char *format, ...) __attribute__((format(printf, 4, 5)));
-void      ExitOnError(RHState *rh, rh_status status);
 bool_t    Failed(RHState *rh);
 void      ClearError(RHState *rh);
 

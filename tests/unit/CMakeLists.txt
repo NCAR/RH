@@ -14,7 +14,7 @@ function(rh_unit_test name)
   endif()
   add_executable(${name} ${T_UNPARSED_ARGUMENTS} globals.c)
   target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/src/geometry/${T_GEOMETRY}
-                             ${CMAKE_CURRENT_SOURCE_DIR})
+                             ${PROJECT_SOURCE_DIR}/src/program ${CMAKE_CURRENT_SOURCE_DIR})
   target_compile_definitions(${name} PRIVATE RH_TOPOLOGY=${T_TOPOLOGY})
   target_link_libraries(${name} PRIVATE rh)
   add_test(NAME ${name} COMMAND ${name})
@@ -103,9 +103,10 @@ rh_unit_test(test_zeeman test_zeeman.c
 rh_unit_test(test_ltepops test_ltepops.c)
 rh_unit_test(test_ohchbf_range test_ohchbf_range.c)
 rh_unit_test(test_molecule_range test_molecule_range.c)
-rh_unit_test(test_error test_error.c)
-rh_unit_test(test_status test_status.c)
-rh_unit_test(test_config test_config.c)
+# The program side (Q-60): Error and ExitOnError, the command-line parser
+rh_unit_test(test_error test_error.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
+rh_unit_test(test_status test_status.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
+rh_unit_test(test_config test_config.c ${PROJECT_SOURCE_DIR}/src/program/parse.c)
 rh_unit_test(test_parallel test_parallel.c)
 rh_unit_test(test_alloc test_alloc.c)
 # ASan by default aborts on an allocation it cannot satisfy; the test needs
