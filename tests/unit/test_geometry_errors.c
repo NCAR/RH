@@ -10,14 +10,19 @@
 	   directory of the test's own:
 
 	   -- 1-D: MULTIatmos of a file that does not open, of one that ends
-		  early (getLine) and of one with an unknown depth scale (the
-		  depth scale is freed, the file closed); getBoundary of an
-		  irradiation file that does not open and of one that is empty
-		  (closed);
+		  early (getLine), of one with an unknown depth scale (the depth
+		  scale is freed, the file closed) and of a complete one whose
+		  magnetic field file does not open (readB; closed); getBoundary
+		  of an irradiation file that does not open and of one that is
+		  empty (closed); convertScales with a background that cannot be
+		  read (readBackground) and with a reference optical depth that
+		  does not increase (zero background opacity): the work arrays
+		  are freed;
 	   -- 2-D and 3-D: readAtmos of a file that does not open, of one
 		  that ends early and of one with an invalid boundary value (the
 		  XDR stream destroyed, the file closed); an angle set the
-		  geometry does not know (getAngleQuadr, RH_E_INPUT); a complete
+		  geometry does not know (getAngleQuadr, RH_E_INPUT); a magnetic
+		  field file that does not open (readB, the last read); a complete
 		  atmosphere read (the file stays open for getBoundary) and then
 		  getBoundary that cannot read the irradiation (the file closed);
 	   -- 2-D: the three short-characteristic solvers with a THERMALIZED
@@ -48,13 +53,6 @@
 
 #define MISSING "no_such_directory/no_such.file"
 #define ATMOS   "atmos.test"
-
-#if defined(GEOM_2D)
-rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
-					 enum direction direction, enum intersect intersect,
-					 double ds, double fraction, int l, int k,
-					 enum SC_order order, enum sweep sweep);
-#endif
 
 /* --- The number of open file descriptors --         -------------- */
 
@@ -159,6 +157,73 @@ static void testMULTI(void)
 	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "MULTIatmos",
 				"Unknown depth scale string in file " ATMOS ": Xscale", nopen,
 				"unknown depth scale");
+
+	/* --- A complete atmosphere whose magnetic field file does not
+		   open: readB, the last read, fails and MULTIatmos closes the
+		   atmosphere file --                             -------------- */
+
+	writeText(ATMOS, "TEST\nMass scale\n4.44\n2\n"
+					 "-4.0 9000.0 1.0e10 0.0 1.0\n"
+					 "-3.0 8000.0 1.0e11 0.0 1.0\n");
+	rh->atmos.Nrays        = 1;
+	rh->atmos.angleSet.set = SET_VERTICAL;
+	strcpy(rh->input.Stokes_input, MISSING);
+	fresh();
+	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "readB",
+				"Unable to open inputfile " MISSING, nopen, "magnetic field missing");
+	strcpy(rh->input.Stokes_input, "none");
+}
+
+/* --- convertScales: a background that cannot be read (readBackground)
+	   and a reference optical depth that does not increase (the
+	   background opacity read is zero): the active set and the density
+	   are freed (LeakSanitizer) --                  -------------- */
+
+static void testScales(void)
+{
+	static double lambda[1] = {500.0}, height[2], tau[2], cmass[2] = {1.0e-2, 1.0e-1},
+				  nHtot[2] = {1.0e20, 1.0e21};
+	static int       recno[1];
+	static flags     bflags[1];
+	static ActiveSet as[1];
+	static Geometry  g;
+	char             zeros[16 * 2 * sizeof(double)];
+	int              nopen = openFds(), fd;
+
+	rh->input.Nthreads      = 1;
+	rh->spectrum.Nspect     = 1;
+	rh->spectrum.lambda     = lambda;
+	rh->spectrum.as         = as;
+	rh->atmos.Nspace        = 2;
+	rh->atmos.nHtot         = nHtot;
+	rh->atmos.wght_per_H    = 1.4;
+	rh->atmos.lambda_ref    = 500.0;
+	rh->atmos.backgrflags   = bflags;
+	rh->atmos.backgrrecno   = recno;
+	rh->atmos.backgrbytes   = sizeof(double);
+	rh->atmos.backgretaexp  = 0;
+	rh->atmos.fd_background = -1;
+	strcpy(rh->atmos.ID, "test atmosphere");
+	g.Ndep    = 2;
+	g.scale   = COLUMN_MASS;
+	g.height  = height;
+	g.cmass   = cmass;
+	g.tau_ref = tau;
+
+	expectError(convertScales(rh, &rh->atmos, &g), RH_E_DATA, "readBackground",
+				"Error reading file", nopen, "background not readable");
+
+	memset(zeros, 0, sizeof(zeros));
+	fd = open("background.test", O_RDWR | O_CREAT | O_TRUNC, 0644);
+	CHECK(fd >= 0 && write(fd, zeros, sizeof(zeros)) == (ssize_t) sizeof(zeros), "%s",
+		  "cannot write background.test");
+	rh->atmos.fd_background = fd;
+	expectError(convertScales(rh, &rh->atmos, &g), RH_E_DATA, "convertScales",
+				"reference optical depth tau_ref is not strictly increasing", nopen + 1,
+				"tau_ref does not increase");
+	close(fd);
+	rh->atmos.fd_background = -1;
+	unlink("background.test");
 }
 
 static void testBoundary(void)
@@ -319,6 +384,16 @@ static void testAtmos(void)
 	expectError(readAtmos(rh, CUR), RH_E_INPUT, "getAngleQuadr",
 				"Did not recognize angleset: 99", nopen, "unknown angle set");
 
+	/* --- A magnetic field file that does not open: readB, the last
+		   read, fails and the atmosphere file is closed -- ---------- */
+
+	rh->atmos.angleSet.set = SET_A2;
+	strcpy(rh->input.Stokes_input, MISSING);
+	fresh();
+	expectError(readAtmos(rh, CUR), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
+				nopen, "magnetic field missing");
+	strcpy(rh->input.Stokes_input, "none");
+
 	/* --- A complete atmosphere: the file stays open for getBoundary,
 		   which cannot read the irradiation at the top and closes it */
 
@@ -394,6 +469,7 @@ int main(void)
 #if defined(GEOM_1D)
 	testMULTI();
 	testBoundary();
+	testScales();
 	unlink("Itop.test");
 #else
 	testAtmos();

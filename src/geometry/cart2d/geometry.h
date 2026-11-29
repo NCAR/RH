@@ -72,6 +72,10 @@ typedef struct Geometry {
 
 RH_NODISCARD rh_status getAngleQuadr(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status fillMesh(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
+								  enum direction direction, enum intersect intersect,
+								  double ds, double fraction, int l, int k,
+								  enum SC_order order, enum sweep sweep);
 RH_NODISCARD rh_status writeFlux(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);

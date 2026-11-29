@@ -58,11 +58,6 @@
 
 /* --- Function prototypes --                          -------------- */
 
-RH_NODISCARD rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
-								  enum direction direction, enum intersect intersect,
-								  double ds, double fraction, int l, int k,
-								  enum SC_order order, enum sweep sweep);
-
 void setVertStencil(Geometry *geometry, Stencil *stencil,
 					enum direction direction, double ds, int l, int k);
 

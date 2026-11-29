@@ -319,6 +319,7 @@ rh_status getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	xdr_destroy(&xdrs);
 	fclose(atmos->fp_atmos);
+	atmos->fp_atmos = NULL;
 	return RH_OK;
 }
 /* ------- end ---------------------------- getBoundary.c ----------- */
