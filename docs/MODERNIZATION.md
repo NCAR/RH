@@ -23,8 +23,8 @@ upstream. Newest changes go at the top of the changelog.
 *Status on 2026-11-28.* The work is on the fork
 [dwijn/RH](https://github.com/dwijn/RH), integration branch `modernize`.
 Every change is a pull request, verified against upstream RH (`c95bdf6`)
-or against its base commit. 276 issues are logged; 182 are fixed and 5
-closed without a fix. Of the 89 open, 35 are on the wishlist.
+or against its base commit. 277 issues are logged; 182 are fixed and 5
+closed without a fix. Of the 90 open, 35 are on the wishlist.
 Plan steps 1–4 (crash fixes, build and hygiene, tests, the solver) are
 done: step 4 closed on 2026-11-23, its research items and the parts not
 needed now on the wishlist (§4). The library track (errors that return,
@@ -32,7 +32,7 @@ no globals; from step 7) is in its phase 3, phases 0 to 2 merged;
 then speed and memory.
 
 - **Wrong answers that looked right, also in upstream RH.**
-  - 122 of the problems found also exist upstream (§3.9), and 91 of them
+  - 123 of the problems found also exist upstream (§3.9), and 91 of them
     are fixed here.
   - **Formal solvers:**
     - 2-D and 3-D long characteristics stopped one section short (B-24):
@@ -544,6 +544,7 @@ SOLVER.md S-5, Results.
 | [B-90](https://github.com/dwijn/RH/issues/658) | low | `atoms.input` with 0 models is accepted: `readAtomicModels` reads `Natom = 0`, allocates 0 atoms and points `atmos.H` at `atoms[0]`, and `distribute_nH` then reads past the end of that allocation (ASan: heap-buffer-overflow at `hydrogen.c:98`, called from `readatom.c:973`). Without ASan the run goes on with garbage for hydrogen. The same case for molecules was fixed with B-62 (`Nmolecule < 1` is rejected); atoms need the same check, hydrogen being required first. Also upstream (`readatom.c:805-884`) | `src/io/readatom.c:858-973` | independent review of Q-57, reproduced 2026-11-28 | open |
 | [B-91](https://github.com/dwijn/RH/issues/666) | medium | The grid sizes read from an atmosphere file are not checked: 1-D `MULTIatmos` accepts `Ndep = 0` (and any count), allocates the depth arrays with that size and goes on; `readMolecule` then reads `atmos->T` past its 0-byte allocation (ASan: heap-buffer-overflow at `readmolecule.c:365`), and without ASan the run stops in `convertScales` with a garbage tau_ref (1.6e-322) in its message. 2-D `readAtmos` accepts `Nx = -1`, and the allocation of 2⁶⁴ − 8 bytes aborts (exit 134). Each count needs a check where it is read (Nx, Ny, Nz ≥ 1 and Ndep ≥ 2, or what the solvers need), returning `RH_E_DATA`. Also upstream (`rhf1d/multiatmos.c:120-135`, `rhsc2d/readatmos_xdr.c`) | `src/geometry/plane1d/multiatmos.c:110-119`, `src/geometry/cart2d/readatmos_xdr.c`, `src/geometry/cart3d/readatmos_xdr.c` | independent review of Q-59, reproduced 2026-11-28 | open |
 | [B-92](https://github.com/dwijn/RH/issues/667) | low | A failed write of `flux.out` goes unreported: `writeFlux` (all three geometries) ANDs the results of its `xdr_vector` calls into a flag that no caller reads, and ignores `fclose`; `writeGeometry` reports the same failure. Same pattern as B-85 (`metals.out`). Also upstream (`rhf1d/writeflux_xdr.c:39-69`) | `src/geometry/*/writeflux_xdr.c` | independent review of Q-59, checked 2026-11-28 | open |
+| [B-93](https://github.com/dwijn/RH/issues/670) | low | A 2-D run without any wavelength stops with a floating-point exception: with no active atom, no wavelength table and `LAMBDA_REF = 0.0` (allowed in 2-D and 3-D, where it means no reference wavelength; the value of the shipped 2-D example), `SortLambda` reports one wavelength and `Planck` divides by zero at λ = 0, called from `backgroundRange` (SIGFPE trapped, exit 136). Reproduced with rhsc2d of Q-59 and the 2-D example with every atom passive. Such a run has nothing to compute; it should stop at setup with an input error. Where the single zero wavelength comes from is not yet traced. Upstream has the same `LAMBDA_REF` rule; not run there (without the traps the division would give inf) | `src/model/sortlambda.c:93-183`, `src/io/readinput.c:385-396`, `src/physics/planck.c:40` | Q-59 conversion, reproduced 2026-11-28 | open |
 
 ### 3.2 Numerics and convergence
 
@@ -905,6 +906,7 @@ upstream issue or pull request once filed. Most severe first.
 | [B-90](https://github.com/dwijn/RH/issues/658) | low | `atoms.input` with 0 models is accepted and hydrogen is then read past the end of an empty allocation (`readAtomicModels`, `distribute_nH`) | — | — |
 | [B-91](https://github.com/dwijn/RH/issues/666) | medium | The grid sizes of an atmosphere file are not checked: 1-D `Ndep = 0` reads past an empty allocation, 2-D `Nx = -1` aborts in the allocation | — | — |
 | [B-92](https://github.com/dwijn/RH/issues/667) | low | A failed write of `flux.out` goes unreported (`writeFlux`) | — | — |
+| [B-93](https://github.com/dwijn/RH/issues/670) | low | A 2-D run with no active atom, no wavelength table and `LAMBDA_REF = 0.0` stops with SIGFPE in `Planck` at λ = 0 | — | — |
 | [N-54](https://github.com/dwijn/RH/issues/498) | low | The height zero point at τ = 1 is interpolated linearly in τ and silently held at the table end when τ = 1 is outside the atmosphere | [#513](https://github.com/dwijn/RH/pull/513) | — |
 | [N-57](https://github.com/dwijn/RH/issues/501) | low | Feautrier's emergent I⁺ = 2P₀ − I⁻ can be negative with an irradiated top | — | — |
 | [N-58](https://github.com/dwijn/RH/issues/502) | low | The `THERMALIZED` boundary intensity B ∓ ΔB/Δτ can be negative over a thin or steep boundary interval | — | — |
