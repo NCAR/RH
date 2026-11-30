@@ -23,8 +23,8 @@ upstream. Newest changes go at the top of the changelog.
 *Status on 2026-11-29.* The work is on the fork
 [dwijn/RH](https://github.com/dwijn/RH), integration branch `modernize`.
 Every change is a pull request, verified against upstream RH (`c95bdf6`)
-or against its base commit. 293 issues are logged; 183 are fixed and 5
-closed without a fix. Of the 105 open, 37 are on the wishlist.
+or against its base commit. 294 issues are logged; 183 are fixed and 5
+closed without a fix. Of the 106 open, 37 are on the wishlist.
 Plan steps 1–4 (crash fixes, build and hygiene, tests, the solver) are
 done: step 4 closed on 2026-11-23, its research items and the parts not
 needed now on the wishlist (§4). The library track (errors that return,
@@ -32,7 +32,7 @@ no globals; from step 7) is in its phase 4, phases 0 to 3 merged;
 then speed and memory.
 
 - **Wrong answers that looked right, also in upstream RH.**
-  - 126 of the problems found also exist upstream (§3.9), and 86 of them
+  - 127 of the problems found also exist upstream (§3.9), and 86 of them
     are fixed here.
   - **Formal solvers:**
     - 2-D and 3-D long characteristics stopped one section short (B-24):
@@ -555,6 +555,7 @@ SOLVER.md S-5, Results.
 | [B-94](https://github.com/dwijn/RH/issues/674) | low | `backgrcontr` stops on any model with an active atom: `backgrOpac` frees the atoms with `freeAtom`, and `freeAtomicLine` frees `line->phi` (and for polarizable or PRD lines the other profile arrays) of every line of an active atom, which `backgrcontr` never allocates. `freeMatrix` then meets a NULL matrix: on `chrysalis` an assertion ("Trying to free NULL pointer", exit 134), reproduced with the 1-D `backgrcontr` on the shipped 1-D example (Ca II active) after rhf1d; on `modernize` and upstream the same check is a fatal error (exit 70). The same code is upstream (`readatom.c:722-750`, by reading; not run there, so the row is not in §3.9 until checked) | `src/io/readatom.c:735-765`, `src/geometry/plane1d/backgrcontr.c` | Q-60 conversion, reproduced 2026-11-28 | open |
 | [B-95](https://github.com/dwijn/RH/issues/676) | low | Unbounded `%s` in the data readers: 19 `sscanf` calls copy a token into a fixed buffer smaller than the line it comes from, so a malformed data file overflows the stack (23 conversions). Model atom files: the shape, symmetry and van der Waals strings of a line, the frequency dependence of a continuum, the option of a fixed transition (20 bytes, from a 512-byte line); `atoms.input` and `molecules.input`: the action and populations keys (32); molecule files: the ID (11), element IDs (3), the fit (20); molecular line lists: the type (25), the format (15) and the branch (2; the shipped CO data's one-letter branches fill it exactly); the Kurucz line list: the element code (7, from a 160-character record); the abundance file: the element ID (3); the labels of hydrogen levels in `Barklem`, `broad.c` and `hydrogen.c` (3 to 4 bytes, from a 20-character label). Also: `zeeman.c:55` reads before a label word shorter than 3 characters, and `readmolecule.c:121,124` do not handle a NULL from `strtok`. Q-7's "unbounded `%s` in `sscanf`"; the keyword and option readers are B-89. Also upstream: all 19 calls with the same buffers (audit `claude/RH/evidence/lib-q60-programs/scanf-audit.tsv`) | `src/io/readatom.c:191,338,438,868`, `src/io/readmolecule.c:88,121,124,160,663,698,1018,1167`, `src/io/abundance.c:107`, `src/physics/kurucz.c:171`, `src/physics/barklem.c:78`, `src/physics/broad.c:250,256`, `src/physics/hydrogen.c:108` | count in the Q-60 conversion, buffer audit 2026-11-28 | open |
 | [B-96](https://github.com/dwijn/RH/issues/678) | low | The tool `avgmolweight` crashes when given one argument instead of two: it checks `argc < 2` but then copies `argv[2]` (the partition-function file), which is NULL, with `strcpy`. The independent review of Q-60 saw `make_h` crash with one argument as well (not traced). Also upstream (`tools/avgmolweight.c:40-46`) | `tools/avgmolweight.c:40-46` | independent review of Q-60, checked by reading 2026-11-28 | open |
+| [B-97](https://github.com/dwijn/RH/issues/700) | low | `J.dat` and `J20.dat` keep the tail of an older, longer file: `writeSpectrum` opens them with `O_WRONLY | O_CREAT` and no `O_TRUNC`, so a run on fewer depth points or wavelengths in a directory that already has these files leaves the old records after its own. Reproduced with rhf1d: FALA_80 run after FAL-C in the same directory writes a `J.dat` of 190896 bytes instead of 186240 (the first 186240 identical). A reader that takes the size from the file, or a restart with `STARTING_J = OLD_J` on another grid, gets stale data. Also upstream (`writespect_xdr.c:119,133`) | `writespect_xdr.c:115,129` | independent review of Q-62, reproduced 2026-11-30 | open |
 
 ### 3.2 Numerics and convergence
 
@@ -933,6 +934,7 @@ branch. Most severe first.
 | [B-92](https://github.com/dwijn/RH/issues/667) | low | A failed write of `flux.out` goes unreported (`writeFlux`) | — | — |
 | [B-95](https://github.com/dwijn/RH/issues/676) | low | Unbounded `%s` in 19 `sscanf` calls of the data readers overflow fixed buffers on malformed files (model atoms, molecules, line lists, abundances) | — | — |
 | [B-96](https://github.com/dwijn/RH/issues/678) | low | The tool `avgmolweight` crashes when given one argument: it checks for 2 but uses `argv[2]` | — | — |
+| [B-97](https://github.com/dwijn/RH/issues/700) | low | `J.dat` and `J20.dat` are opened without `O_TRUNC` and keep the tail of a longer earlier file | — | — |
 | [N-54](https://github.com/dwijn/RH/issues/498) | low | The height zero point at τ = 1 is interpolated linearly in τ and silently held at the table end when τ = 1 is outside the atmosphere | [#513](https://github.com/dwijn/RH/pull/513) | — |
 | [N-57](https://github.com/dwijn/RH/issues/501) | low | Feautrier's emergent I⁺ = 2P₀ − I⁻ can be negative with an irradiated top | — | — |
 | [N-58](https://github.com/dwijn/RH/issues/502) | low | The `THERMALIZED` boundary intensity B ∓ ΔB/Δτ can be negative over a thin or steep boundary interval | — | — |
