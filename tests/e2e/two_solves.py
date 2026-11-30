@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""End-to-end test of two solves in one process (Q-62; phase 4 of the
+library track, docs/LIBRARY.md 6.3).
+
+usage: two_solves.py --twosolves PATH --rhf1d PATH [--modes M[,M...]|all]
+                     [--src DIR] [--work DIR]
+
+twosolves (src/geometry/plane1d/twosolves.c) runs the rhf1d sequence twice
+in one process; RH_TWO_SOLVES chooses what the second run reuses:
+
+  fresh  a second RHState instance, the whole sequence again
+  solve  the same instance and atmosphere: the solve again (initSolution,
+         initScatter, Iterate, the final formal solution, the output)
+  atmos  the same instance, the atmosphere read again and all that depends
+         on it (MULTIatmos .. getProfiles), then the solve
+  other  as atmos with another atmosphere (an inversion's next column)
+
+It copies the files each run writes to run1/ and run2/, and marks the
+log: "run N: solve" before the solve, "run N: end, status S" after the
+run's output and work statistics, then the heap in use. The case is the
+1-D example (examples/rhf1d: FAL-C; Ca II active with PRD lines and eleven
+passive atoms; the molecules; a 500 G field with FIELD_FREE and the final
+formal solution in full Stokes) with a Kurucz line list of its own (the
+example's kurucz.input lists none: Atoms/Kurucz/gf06302_1564.kur, the four
+lines around 630 nm, so that the line list Background reads is exercised),
+one thread, so that every file is deterministic, and PRINT_CPU = FALSE. The
+reference is rhf1d in a directory of its own with the same input (runs/ref;
+for other runs/ref_other: FALA_80, the other 1-D FAL model of the same
+composition, with the example's constant field on its 80 depth points;
+ATMOS_FILE and STOKES_INPUT replaced, everything else the same). The other
+atmosphere has the grid flags of the first (static, with a field); a column
+that differs in them belongs to Q-65's test, where setting an atmosphere
+the model was not built for must be refused.
+
+A mode passes when, for each run:
+- the run ended ("run N: end") and nothing in the log reports a problem
+  (rhtest.run.log_problem: TERMINATING_ERROR, a sanitizer report, a NaN);
+  the sanitizers exit with 99 and UBSan stops at its first error, so that
+  neither passes for a status 1 ("not converged"); leaks are not looked at
+  until Q-68 gives the library a free path;
+- the files it wrote are those of the reference and identical to them byte
+  for byte (all but out.log and time.out, which holds timings), both ways:
+  a file the reference writes and the run does not, or the other way
+  round, fails. In the mode solve the files Background writes and the PRD
+  weight files (PRD_*.dat) belong to the atmosphere, which is kept, and
+  are not written again; they are compared when the run writes them;
+- its log matches the reference's, timings masked and the driver's own
+  lines left out: run 1 from the start, run 2 of fresh as a whole, and for
+  every mode the part from the solve on, against the reference's log from
+  the line where the solve of run 1 begins;
+- its exit status equals rhf1d's.
+The heap growth from run 1 to run 2 is reported, not checked (zero growth
+is Q-68's). Before run 2 the driver removes the J files, which
+writeSpectrum opens without truncating (B-97, #700): a short or partial J
+of run 2 would otherwise keep run 1's tail and compare equal.
+
+On chrysalis 887f3bf only fresh passes. solve differs: two states are kept
+from the first solve, rho_prd and the switch of adjustStokesMode to
+FULL_STOKES (StokesMode and the polarized profiles), and the work and exit
+counters are not reset. atmos and other stop in the second Background,
+which finds the passive atoms the first one freed. ctest runs fresh; the
+other modes run with --modes and join the ctest line as Q-64, Q-65 and Q-67
+make them pass.
+"""
+
+import os
+import re
+import struct
+import sys
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rhtest.check import Checker, same_file
+from rhtest.cli import parse
+from rhtest.run import RAN, execute, log_problem, prepare
+from rhtest.workdir import WorkDir
+
+MODES = ("fresh", "solve", "atmos", "other")
+# What Background writes (BACKGROUND_FILE and its record file, the analysis
+# output of the metals and the molecules), not written again by a solve on
+# the same atmosphere, nor are the PRD weight files (PRD_*.dat)
+BACKGROUND_FILES = ("background.dat", "brs.out", "metals.out", "molecules.out")
+NOT_OUTPUT = ("out.log", "time.out")
+OTHER_ATMOS, OTHER_NDEP = "FALA_80", 80
+FIELD = "FALC_82_500G_45.B"
+OTHER_FIELD = "FALA_80_500G_45.B"
+KURUCZ = "../../Atoms/Kurucz/gf06302_1564.kur"
+
+# Sanitizer builds: exit with 99 when they report (their default, 1, is
+# "not converged" for RH), UBSan stops at its first error. Leaks are not
+# checked yet: the library has no free path before Q-68, which turns
+# detect_leaks on here.
+os.environ["ASAN_OPTIONS"] = "detect_leaks=0:exitcode=99:halt_on_error=1"
+os.environ["UBSAN_OPTIONS"] = "exitcode=99:halt_on_error=1:print_stacktrace=1"
+
+argv = sys.argv[1:]
+modes = ["fresh"]
+if "--modes" in argv:
+    i = argv.index("--modes")
+    value = argv[i + 1] if i + 1 < len(argv) else ""
+    modes = list(MODES) if value == "all" else value.split(",")
+    del argv[i:i + 2]
+    if not modes or any(m not in MODES for m in modes):
+        sys.exit(f"--modes: a comma-separated list of {', '.join(MODES)}, or all")
+a = parse(required=("twosolves", "rhf1d"), argv=argv)
+work = WorkDir(a.src, a.work)
+ck = Checker()
+
+KEYWORDS = [("N_THREADS", "1"), ("PRINT_CPU", "FALSE"), ("KURUCZ_DATA", "kurucz.input")]
+COPY = ("atoms.input", "molecules.input", "ray.input", FIELD)
+TIMING = re.compile(r"\d+\.\d+ s\b")
+SOLVE = re.compile(r"^twosolves: run (\d): solve$")
+WRITTEN = re.compile(r"^twosolves: run (\d): \d+ files written")
+END = re.compile(r"^twosolves: run (\d): end, status (-?\d+)$")
+HEAP = re.compile(r"^twosolves: run (\d): heap in use (\d+) bytes$")
+HEAP_ANY = re.compile(r"^twosolves: run (\d): heap in use ")
+TROUBLE = re.compile(r"FATAL|TERMINATING_ERROR|Sanitizer|runtime error")
+
+
+def run_dir(name, extra=()):
+    d = prepare(work, name, "rhf1d", KEYWORDS + list(extra), copy=COPY)
+    with open(os.path.join(d, "kurucz.input"), "w") as f:
+        f.write(f"  {KURUCZ}\n")
+    return d
+
+
+def other_field(d):
+    """The example's field (constant B, inclination and azimuth on the 82
+    depth points of FAL-C, XDR doubles) on the 80 points of FALA_80."""
+    with open(os.path.join(d, FIELD), "rb") as f:
+        data = f.read()
+    n = len(data) // 24
+    blocks = [struct.unpack(f">{n}d", data[8 * n * k:8 * n * (k + 1)]) for k in range(3)]
+    if any(len(set(b)) != 1 for b in blocks):
+        sys.exit(f"{FIELD} is not constant: cannot carry it to {OTHER_ATMOS}")
+    with open(os.path.join(d, OTHER_FIELD), "wb") as f:
+        for b in blocks:
+            f.write(struct.pack(f">{OTHER_NDEP}d", *([b[0]] * OTHER_NDEP)))
+
+
+def masked(lines):
+    return [TIMING.sub("# s", line) for line in lines]
+
+
+def excerpt(lines, n=8):
+    """From the first line that reports trouble, else the last n lines."""
+    for i, line in enumerate(lines):
+        if TROUBLE.search(line):
+            return lines[i:i + n]
+    return lines[-n:]
+
+
+class Reference:
+    """rhf1d in a directory of its own: its status, log and output files."""
+
+    def __init__(self, name, extra=(), field=False):
+        self.dir = run_dir(name, extra)
+        if field:
+            other_field(self.dir)
+        before = set(os.listdir(self.dir))
+        r = execute(a.rhf1d, self.dir).require(ok=RAN)
+        problem = log_problem(os.path.join(self.dir, "out.log"))
+        if problem:
+            sys.exit(f"rhf1d in {self.dir}: {problem}")
+        self.status = r.returncode
+        self.log = r.stdout.split("\n")
+        if self.log and self.log[-1] == "":
+            self.log.pop()
+        self.files = sorted(f for f in os.listdir(self.dir)
+                            if os.path.isfile(os.path.join(self.dir, f)) and f not in before
+                            and f not in NOT_OUTPUT)
+
+
+def compare_files(ref, d, sub, optional=()):
+    """The files of ref against d/sub, both ways; optional files of the
+    reference are compared only when d/sub has them. Problems as text."""
+    there = set(os.listdir(os.path.join(d, sub))) - set(NOT_OUTPUT)
+    want = [f for f in ref.files if f not in optional or f in there]
+    missing = [f for f in want if f not in there]
+    extra = sorted(there - set(ref.files))
+    differ = [f for f in want
+              if f not in missing and not same_file(ref.dir, os.path.join(d, sub), f)]
+    out = []
+    if missing:
+        out.append(f"missing {', '.join(missing)}")
+    if extra:
+        out.append(f"not written by rhf1d: {', '.join(extra)}")
+    if differ:
+        out.append(f"DIFFER {', '.join(differ)}")
+    return out
+
+
+def segments(lines):
+    """The log of each run (from the end of the previous run, or the start
+    of the log after the mode line, to the files-written line) and its solve
+    part (after the solve marker), by run number; the driver's own lines
+    left out."""
+    whole, solve, mark, start = {}, {}, {}, 1
+    own = re.compile(r"^twosolves: ")
+    for i, line in enumerate(lines):
+        m = SOLVE.match(line)
+        if m:
+            mark[int(m.group(1))] = i
+        m = WRITTEN.match(line)
+        if m:
+            n = int(m.group(1))
+            whole[n] = [x for x in lines[start:i] if not own.match(x)]
+            if n in mark:
+                solve[n] = [x for x in lines[mark[n] + 1:i] if not own.match(x)]
+        if HEAP_ANY.match(line):
+            start = i + 1
+    return whole, solve
+
+
+def compare_log(ref, part, anchor=None):
+    """part of a run's log against the reference's log: all of it, or (with
+    anchor, the first line of run 1's solve) from the first line equal to
+    anchor on. The first difference as text, or ""."""
+    if part is None:
+        return "not found"
+    want = ref.log
+    if anchor is not None:
+        if anchor not in ref.log:
+            return f"rhf1d's log has no line {anchor.strip()!r}"
+        want = ref.log[ref.log.index(anchor):]
+    for k, (x, y) in enumerate(zip(masked(part), masked(want))):
+        if x != y:
+            return f"line {k + 1} of {len(part)}: {x.strip()!r} where rhf1d has {y.strip()!r}"
+    if len(part) != len(want):
+        return f"{len(part)} lines, rhf1d's {len(want)}"
+    return ""
+
+
+refs = {"ref": Reference("ref")}
+if "other" in modes:
+    refs["other"] = Reference("ref_other", [("ATMOS_FILE", f"../../Atmos/{OTHER_ATMOS}.atmos"),
+                                            ("STOKES_INPUT", OTHER_FIELD)], field=True)
+
+for mode in modes:
+    d = run_dir(mode)
+    os.environ["RH_TWO_SOLVES"] = mode
+    if mode == "other":
+        other_field(d)
+        os.environ["RH_TWO_SOLVES_ATMOS"] = f"../../Atmos/{OTHER_ATMOS}.atmos"
+        os.environ["RH_TWO_SOLVES_STOKES"] = OTHER_FIELD
+    r = execute(a.twosolves, d)
+    lines = r.stdout.split("\n")
+    ended = {int(m.group(1)): int(m.group(2)) for m in map(END.match, lines) if m}
+    heap = {int(m.group(1)): int(m.group(2)) for m in map(HEAP.match, lines) if m}
+    whole, solve = segments(lines)
+    notes = []
+    for run in (1, 2):
+        ref = refs["other"] if mode == "other" and run == 2 else refs["ref"]
+        if run not in ended:
+            status = (f"signal {-r.returncode}" if r.returncode is not None and r.returncode < 0
+                      else f"status {r.returncode}")
+            notes.append(f"run {run} did not end (twosolves {status}):\n      "
+                         + "\n      ".join(excerpt(lines)))
+            break
+        optional = [f for f in ref.files if f in BACKGROUND_FILES or f.startswith("PRD_")] \
+            if mode == "solve" and run == 2 else ()
+        files = compare_files(ref, d, f"run{run}", optional)
+        if files:
+            notes.append(f"run {run} files: " + "; ".join(files))
+        if run == 1 or mode == "fresh":
+            diff = compare_log(ref, whole.get(run))
+            if diff:
+                notes.append(f"run {run} log: {diff}")
+        anchor = solve[1][0] if solve.get(1) else None
+        diff = compare_log(ref, solve.get(run), anchor) if anchor is not None else "no solve in run 1"
+        if diff:
+            notes.append(f"run {run} log from the solve on: {diff}")
+        if ended[run] != ref.status:
+            notes.append(f"run {run} exit status {ended[run]}, rhf1d {ref.status}")
+    problem = log_problem(os.path.join(d, "out.log"))
+    if problem and len(ended) == 2:
+        notes.append(f"log: {problem}")
+    growth = (f"heap in use after run 1 {heap[1]} bytes, after run 2 {heap[2]}"
+              f" ({heap[2] - heap[1]:+d}; 0 under the sanitizers)") if len(heap) == 2 \
+        else "heap in use not reported"
+    ok = not notes
+    ck.report(ok, f"{mode}: " + ("both runs identical to rhf1d (files, log, exit status)"
+                                 if ok else "\n    " + "\n    ".join(notes))
+              + f"\n    {growth}", mode)
+
+ck.finish("two_solves", work)

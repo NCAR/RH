@@ -1,0 +1,413 @@
+/* ------- file: -------------------------- twosolves.c -------------
+
+	   Test driver of two solves in one process (Q-62, phase 4 of the
+	   library track, docs/LIBRARY.md 6.3; tests/e2e/two_solves.py).
+	   Not installed.
+
+	   --------------------------                      ----------RH-- */
+
+/* --- The rhf1d sequence (rhf1d.c: the same calls in the same order,
+	   the same output files) run twice in one process. The mode is
+	   given by the environment variable RH_TWO_SOLVES:
+
+	   fresh  two RHState instances: the whole sequence in each
+	   solve  one instance: the whole sequence, then the solve again on
+			  the same atmosphere (initSolution, initScatter, Iterate and
+			  the final formal solution and output)
+	   atmos  one instance: the whole sequence, then the atmosphere read
+			  again and everything that depends on it (MULTIatmos ..
+			  getProfiles), then the solve and the output
+	   other  as atmos, with another atmosphere: RH_TWO_SOLVES_ATMOS
+			  names its file and RH_TWO_SOLVES_STOKES its magnetic field
+			  (or "none"), which replace ATMOS_FILE and STOKES_INPUT of
+			  the keyword file for the second run (an inversion's next
+			  column)
+
+	   In the modes solve, atmos and other the model is kept: the second
+	   run does not read the atoms and molecules again or sort the
+	   wavelengths (readAtomicModels, readMolecularModels, SortLambda),
+	   on purpose. The driver leaves out rhf1d's timers (getCPU,
+	   printTotalCPU), which change no compared file; it sets the
+	   floating-point traps after setOptions in each run, as rhf1d does.
+
+	   After run N (1, 2) every file in the working directory that the
+	   run created or changed (size, modification or status-change time,
+	   inode) is copied to runN/; the files stay where they are, so the
+	   second run sees what the first left behind, as a client working
+	   in one directory would. One exception: before run 2 the driver
+	   removes the J file and J20 (unless LIMIT_MEMORY, which keeps J in
+	   that file during the run), because writeSpectrum opens them
+	   without truncating, so a shorter or partial J of run 2 would keep
+	   run 1's tail and still compare equal (B-97, #700).
+
+	   The driver's lines go to stderr, as RH's log does, so they keep
+	   their place in the log: "twosolves: run N: solve" before the
+	   solve, and after the run's output and its work statistics
+	   (printWork) "twosolves: run N: end, status S" with the run's exit
+	   status (ExitStatus) and "twosolves: run N: heap in use B bytes"
+	   (glibc mallinfo2 or mallinfo; "unknown" elsewhere). The command
+	   line is that of rhf1d. Exit status: that of the second run, 70
+	   through ExitOnError on an error, 64 on a usage error of the
+	   command line or of RH_TWO_SOLVES.
+	   --                                              -------------- */
+
+#include <dirent.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
+#include "rh.h"
+#include "atom.h"
+#include "atmos.h"
+#include "geometry.h"
+#include "spectrum.h"
+#include "background.h"
+#include "statistics.h"
+#include "error.h"
+#include "program.h"
+#include "inputs.h"
+#include "xdr.h"
+#include "state.h"
+
+/* --- Two instances, for the mode fresh --          -------------- */
+
+static Geometry geometry_a, geometry_b;
+static RHState  state_a = RH_STATE_INIT(ONE_D_PLANE, &geometry_a);
+static RHState  state_b = RH_STATE_INIT(ONE_D_PLANE, &geometry_b);
+
+/* --- The files of the working directory before a run -- ---------- */
+
+#define TS_MAX_FILES 512
+
+typedef struct {
+	char      name[256];
+	off_t     size;
+	ino_t     ino;
+	long long mtime_ns, ctime_ns;
+} FileStamp;
+
+static FileStamp before[TS_MAX_FILES];
+static int       Nbefore;
+
+/* ------- begin -------------------------- stampOf.c --------------- */
+
+static void stampOf(const char *name, const struct stat *st, FileStamp *fs)
+{
+	snprintf(fs->name, sizeof(fs->name), "%s", name);
+	fs->size = st->st_size;
+	fs->ino  = st->st_ino;
+#if defined(__APPLE__)
+	fs->mtime_ns = st->st_mtimespec.tv_sec * 1000000000LL + st->st_mtimespec.tv_nsec;
+	fs->ctime_ns = st->st_ctimespec.tv_sec * 1000000000LL + st->st_ctimespec.tv_nsec;
+#else
+	fs->mtime_ns = st->st_mtim.tv_sec * 1000000000LL + st->st_mtim.tv_nsec;
+	fs->ctime_ns = st->st_ctim.tv_sec * 1000000000LL + st->st_ctim.tv_nsec;
+#endif
+}
+/* ------- end ---------------------------- stampOf.c --------------- */
+
+/* ------- begin -------------------------- snapshot.c -------------- */
+
+static void snapshot(void)
+{
+	DIR           *dir = opendir(".");
+	struct dirent *e;
+	struct stat    st;
+
+	Nbefore = 0;
+	if (dir == NULL) {
+		perror("twosolves: opendir");
+		exit(EXIT_FAILURE);
+	}
+	while ((e = readdir(dir)) != NULL) {
+		if (stat(e->d_name, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+		if (Nbefore == TS_MAX_FILES) {
+			fprintf(stderr, "twosolves: more than %d files in the directory\n", TS_MAX_FILES);
+			exit(EXIT_FAILURE);
+		}
+		stampOf(e->d_name, &st, &before[Nbefore++]);
+	}
+	closedir(dir);
+}
+/* ------- end ---------------------------- snapshot.c -------------- */
+
+/* ------- begin -------------------------- copyFile.c -------------- */
+
+static void copyFile(const char *from, const char *to)
+{
+	FILE  *in = fopen(from, "rb"), *out = fopen(to, "wb");
+	char   buffer[65536];
+	size_t n;
+
+	if (in == NULL || out == NULL) {
+		fprintf(stderr, "twosolves: cannot copy %s to %s: %s\n", from, to, strerror(errno));
+		exit(EXIT_FAILURE);
+	}
+	while ((n = fread(buffer, 1, sizeof(buffer), in)) > 0) {
+		if (fwrite(buffer, 1, n, out) != n) {
+			fprintf(stderr, "twosolves: write error on %s\n", to);
+			exit(EXIT_FAILURE);
+		}
+	}
+	if (ferror(in) || fclose(out) != 0) {
+		fprintf(stderr, "twosolves: cannot copy %s to %s\n", from, to);
+		exit(EXIT_FAILURE);
+	}
+	fclose(in);
+}
+/* ------- end ---------------------------- copyFile.c -------------- */
+
+/* ------- begin -------------------------- keepOutput.c ------------ */
+
+static void keepOutput(int run)
+{
+	/* --- Copy the files the run created or changed to run<run>/ -- */
+
+	char           dirname[16], to[512];
+	DIR           *dir;
+	struct dirent *e;
+	struct stat    st;
+	FileStamp      now;
+	int            n, changed, Ncopied = 0;
+
+	snprintf(dirname, sizeof(dirname), "run%d", run);
+	if (mkdir(dirname, 0755) != 0 && errno != EEXIST) {
+		perror("twosolves: mkdir");
+		exit(EXIT_FAILURE);
+	}
+	if ((dir = opendir(".")) == NULL) {
+		perror("twosolves: opendir");
+		exit(EXIT_FAILURE);
+	}
+	while ((e = readdir(dir)) != NULL) {
+		if (stat(e->d_name, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+		stampOf(e->d_name, &st, &now);
+		changed = TRUE;
+		for (n = 0; n < Nbefore; n++) {
+			if (!strcmp(before[n].name, now.name)) {
+				changed = before[n].size != now.size || before[n].ino != now.ino ||
+						  before[n].mtime_ns != now.mtime_ns ||
+						  before[n].ctime_ns != now.ctime_ns;
+				break;
+			}
+		}
+		if (!changed) continue;
+		snprintf(to, sizeof(to), "%s/%s", dirname, e->d_name);
+		copyFile(e->d_name, to);
+		Ncopied++;
+	}
+	closedir(dir);
+	fprintf(stderr, "twosolves: run %d: %d files written, copied to %s/\n", run, Ncopied,
+			dirname);
+}
+/* ------- end ---------------------------- keepOutput.c ------------ */
+
+/* ------- begin -------------------------- reportHeap.c ------------ */
+
+static void reportHeap(int run)
+{
+#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+	struct mallinfo2 mi = mallinfo2();
+
+	fprintf(stderr, "twosolves: run %d: heap in use %zu bytes\n", run, mi.uordblks + mi.hblkhd);
+#elif defined(__GLIBC__)
+	struct mallinfo mi = mallinfo();
+
+	fprintf(stderr, "twosolves: run %d: heap in use %zu bytes\n", run,
+			(size_t) (unsigned int) mi.uordblks + (size_t) (unsigned int) mi.hblkhd);
+#else
+	fprintf(stderr, "twosolves: run %d: heap in use unknown\n", run);
+#endif
+}
+/* ------- end ---------------------------- reportHeap.c ------------ */
+
+/* ------- begin -------------------------- readAtmosphere.c -------- */
+
+static void readAtmosphere(RHState *rh)
+{
+	ExitOnError(rh, MULTIatmos(rh, &rh->atmos, rh->geometry));
+	if (rh->atmos.Stokes) Bproject(rh);
+}
+/* ------- end ---------------------------- readAtmosphere.c -------- */
+
+/* ------- begin -------------------------- prepareAtmosphere.c ----- */
+
+static void prepareAtmosphere(RHState *rh)
+{
+	/* --- What rhf1d does after the models and the wavelengths -- --- */
+
+	bool_t write_analyze_output, equilibria_only;
+
+	ExitOnError(rh, getBoundary(rh, rh->geometry));
+	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
+	ExitOnError(rh, convertScales(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, getProfiles(rh));
+}
+/* ------- end ---------------------------- prepareAtmosphere.c ----- */
+
+/* ------- begin -------------------------- solveAndWrite.c --------- */
+
+static void solveAndWrite(RHState *rh, int run)
+{
+	/* --- rhf1d from initSolution to the end: the solve, the final
+		   formal solution(s) and every output file, in rhf1d's order -- */
+
+	int       niter, nact;
+	double    deltaJ;
+	Atom     *atom;
+	Molecule *molecule;
+
+	fprintf(stderr, "twosolves: run %d: solve\n", run);
+	ExitOnError(rh, initSolution(rh));
+	ExitOnError(rh, initScatter(rh));
+	ExitOnError(rh, Iterate(rh, rh->input.NmaxIter, rh->input.iterLimit));
+	ExitOnError(rh, adjustStokesMode(rh));
+
+	niter = 0;
+	while (niter < rh->input.NmaxScatter) {
+		ExitOnError(rh, solveSpectrum(rh, FALSE, FALSE, &deltaJ));
+		if (!rh->input.backgr_pol && deltaJ <= rh->input.iterLimit) break;
+		niter++;
+	}
+	if (rh->atmos.hydrostatic) {
+		rh->geometry->scale = COLUMN_MASS;
+		ExitOnError(rh, convertScales(rh, &rh->atmos, rh->geometry));
+	}
+	ExitOnError(rh, writeInput(rh));
+	ExitOnError(rh, writeAtmos(rh, &rh->atmos));
+	ExitOnError(rh, writeGeometry(rh, rh->geometry));
+	ExitOnError(rh, writeSpectrum(rh, &rh->spectrum));
+	ExitOnError(rh, writeFlux(rh, FLUX_DOT_OUT));
+
+	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
+		atom = rh->atmos.activeatoms[nact];
+		ExitOnError(rh, writeAtom(rh, atom));
+		ExitOnError(rh, writePopulations(rh, atom));
+		ExitOnError(rh, writeRadRate(rh, atom));
+		ExitOnError(rh, writeCollisionRate(rh, atom));
+		ExitOnError(rh, writeDamping(rh, atom));
+	}
+	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
+		molecule = rh->atmos.activemols[nact];
+		ExitOnError(rh, writeMolPops(rh, molecule));
+	}
+	ExitOnError(rh, writeOpacity(rh));
+	printWork(rh);
+}
+/* ------- end ---------------------------- solveAndWrite.c --------- */
+
+/* ------- begin -------------------------- wholeRun.c -------------- */
+
+static void wholeRun(RHState *rh, int argc, char *argv[], int run)
+{
+	/* --- The rhf1d sequence from the command line to the output -- - */
+
+	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
+	SetFPEtraps(rh);
+	ExitOnError(rh, readInput(rh));
+	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
+	rh->spectrum.updateJ = TRUE;
+
+	readAtmosphere(rh);
+	ExitOnError(rh, readAtomicModels(rh));
+	ExitOnError(rh, readMolecularModels(rh));
+	ExitOnError(rh, SortLambda(rh));
+	prepareAtmosphere(rh);
+	solveAndWrite(rh, run);
+}
+/* ------- end ---------------------------- wholeRun.c -------------- */
+
+/* ------- begin -------------------------- removeJ.c --------------- */
+
+static void removeJ(RHState *rh)
+{
+	/* --- Before run 2: J and J20 are opened without O_TRUNC by
+		   writeSpectrum (B-97, #700), so run 1's files would hide a
+		   shorter or partial J of run 2. With LIMIT_MEMORY the J file
+		   holds J during the run and is left alone -- -------------- */
+
+	if (rh->input.limit_memory) return;
+	if (remove(rh->input.JFile) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", rh->input.JFile, strerror(errno));
+		exit(EXIT_FAILURE);
+	}
+	if (remove(J20_DOT_OUT) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", J20_DOT_OUT, strerror(errno));
+		exit(EXIT_FAILURE);
+	}
+}
+/* ------- end ---------------------------- removeJ.c --------------- */
+
+/* ------- begin -------------------------- endRun.c ---------------- */
+
+static void endRun(RHState *rh, int run)
+{
+	keepOutput(run);
+	fprintf(stderr, "twosolves: run %d: end, status %d\n", run, ExitStatus(rh));
+	reportHeap(run);
+}
+/* ------- end ---------------------------- endRun.c ---------------- */
+
+/* ------- begin -------------------------- setFile.c --------------- */
+
+static void setFile(char *field, const char *variable)
+{
+	const char *value = getenv(variable);
+
+	if (value == NULL || strlen(value) >= MAX_VALUE_LENGTH) {
+		fprintf(stderr, "twosolves: mode other needs %s (a file name shorter than %d)\n",
+				variable, MAX_VALUE_LENGTH);
+		exit(RH_EXIT_USAGE);
+	}
+	strcpy(field, value);
+}
+/* ------- end ---------------------------- setFile.c --------------- */
+
+/* ------- begin -------------------------- twosolves.c ------------- */
+
+int main(int argc, char *argv[])
+{
+	const char *mode = getenv("RH_TWO_SOLVES");
+	RHState    *rh   = &state_a;
+
+	if (mode == NULL || (strcmp(mode, "fresh") && strcmp(mode, "solve") &&
+						 strcmp(mode, "atmos") && strcmp(mode, "other"))) {
+		fprintf(stderr, "twosolves: RH_TWO_SOLVES must be fresh, solve, atmos or other\n");
+		return RH_EXIT_USAGE;
+	}
+	fprintf(stderr, "twosolves: mode %s\n", mode);
+
+	/* --- Run 1: rhf1d --                               -------------- */
+
+	snapshot();
+	wholeRun(rh, argc, argv, 1);
+	endRun(rh, 1);
+
+	/* --- Run 2 --                                      -------------- */
+
+	removeJ(rh);
+	snapshot();
+	if (!strcmp(mode, "fresh")) {
+		rh = &state_b;
+		wholeRun(rh, argc, argv, 2);
+	} else if (!strcmp(mode, "solve")) {
+		solveAndWrite(rh, 2);
+	} else {
+		if (!strcmp(mode, "other")) {
+			setFile(rh->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
+			setFile(rh->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
+		}
+		readAtmosphere(rh);
+		prepareAtmosphere(rh);
+		solveAndWrite(rh, 2);
+	}
+	endRun(rh, 2);
+
+	return ExitStatus(rh);
+}
+/* ------- end ---------------------------- twosolves.c ------------- */

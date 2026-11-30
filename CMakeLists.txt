@@ -345,6 +345,8 @@ if(Python3_Interpreter_FOUND)
       --rhsc2d $<TARGET_FILE:rhsc2d>)
   rh_add_e2e(stop_path stop_path
       --stoptest $<TARGET_FILE:rhf1d_stoptest>)
+  rh_add_e2e(two_solves two_solves
+      --twosolves $<TARGET_FILE:rhf1d_twosolves> --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(opacity_fudge opacity_fudge
       --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(eddington eddington
