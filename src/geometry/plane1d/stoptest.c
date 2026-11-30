@@ -15,6 +15,11 @@
 					 wavelength; larger: in the middle of the sweep);
 		 g:K:M       after the K-th boundary, RH_STOP_NOW at the M-th
 					 poll between evaluations of G (default 1);
+
+	   A stop now that is pending (requested after the K-th boundary,
+	   not yet seen at its point because the solver does not poll
+	   there, as NG with HYDROSTATIC) is answered at the next boundary,
+	   as a client that keeps asking to stop would;
 		 unset       no stop.
 
 	   It prints what Iterate returned and how often each point was
@@ -65,7 +70,8 @@ static rh_stop_request testPoll(void *data, rh_stop_point where)
 	switch (where) {
 	case RH_STOP_BOUNDARY:
 		t->Nboundary++;
-		return (t->mode == MODE_BOUNDARY && t->Nboundary == t->K) ? RH_STOP_AT_BOUNDARY : RH_RUN;
+		if (t->mode == MODE_BOUNDARY) return (t->Nboundary == t->K) ? RH_STOP_AT_BOUNDARY : RH_RUN;
+		return (t->mode != MODE_NONE && t->Nboundary > t->K) ? RH_STOP_NOW : RH_RUN;
 	case RH_STOP_BETWEEN_G:
 		t->Ng++;
 		if (t->mode == MODE_G && t->Nboundary >= t->K && ++t->Nafter >= t->M) return RH_STOP_NOW;
@@ -127,10 +133,10 @@ int main(int argc, char *argv[])
 	SetStopPoll(rh, testPoll, &test);
 	status = Iterate(rh, rh->input.NmaxIter, rh->input.iterLimit);
 	printf("stoptest: Iterate returned %s; polls: boundary %ld, between G %ld,"
-		   " in sweep %ld\n",
+		   " in sweep %ld; Nspect %d\n",
 		   (status == RH_OK) ? "RH_OK" : (status == RH_E_STOPPED) ? "RH_E_STOPPED"
 																  : "another status",
-		   test.Nboundary, test.Ng, test.Nsweep);
+		   test.Nboundary, test.Ng, test.Nsweep, rh->spectrum.Nspect);
 	if (status == RH_E_STOPPED) {
 		printf("stoptest: recorded by %s: %s\n", rh->error.routine, rh->error.message);
 		ClearError(rh);

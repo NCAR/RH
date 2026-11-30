@@ -195,6 +195,34 @@ int main(void)
 	CHECK(!Failed(rh) && rh->error.message == NULL && rh->error.code == RH_OK,
 		  "ClearError forgets the record");
 
+	/* --- A stop never hides an error (Q-52): an error replaces a
+		   recorded stop, a stop leaves a recorded error -- ------- */
+
+	s = Fail(rh, RH_E_STOPPED, "stopRoutine", "stopped");
+	CHECK(s == RH_E_STOPPED && Failed(rh) && rh->error.code == RH_E_STOPPED,
+		  "a stop is recorded: %d", rh->error.code);
+	s = Fail(rh, RH_E_DATA, "dataRoutine", "bad data");
+	CHECK(s == RH_E_DATA && rh->error.code == RH_E_DATA &&
+			  strcmp(rh->error.routine, "dataRoutine") == 0 &&
+			  strcmp(rh->error.message, "bad data") == 0,
+		  "an error replaces a recorded stop: %d %s %s", rh->error.code, rh->error.routine,
+		  rh->error.message);
+	s = Fail(rh, RH_E_NUMERIC, "otherRoutine", "second error");
+	CHECK(s == RH_E_NUMERIC && rh->error.code == RH_E_DATA,
+		  "a second error does not replace the first: %d", rh->error.code);
+	ClearError(rh);
+	s = Fail(rh, RH_E_DATA, "dataRoutine", "bad data");
+	s = Fail(rh, RH_E_STOPPED, "stopRoutine", "stopped");
+	CHECK(s == RH_E_STOPPED && rh->error.code == RH_E_DATA &&
+			  strcmp(rh->error.message, "bad data") == 0,
+		  "a stop leaves a recorded error: %d %s", rh->error.code, rh->error.message);
+	ClearError(rh);
+	s = Fail(rh, RH_E_STOPPED, "stopRoutine", "first stop");
+	s = Fail(rh, RH_E_STOPPED, "stopRoutine2", "second stop");
+	CHECK(rh->error.code == RH_E_STOPPED && strcmp(rh->error.message, "first stop") == 0,
+		  "a second stop leaves the first: %s", rh->error.message);
+	ClearError(rh);
+
 	/* --- A message far longer than MAX_MESSAGE_LENGTH, whole -- -- */
 
 	longText = malloc(5 * MAX_MESSAGE_LENGTH + 1);

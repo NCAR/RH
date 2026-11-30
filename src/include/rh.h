@@ -49,10 +49,17 @@ typedef enum {
 
 #define RH_NODISCARD __attribute__((warn_unused_result))
 
-/* --- Stopping a solve (Q-52, docs/LIBRARY.md C11; how it works:
-	   src/runtime/stop.c). The client installs a poll function with
-	   SetStopPoll; the library calls it at the points of
-	   rh_stop_point and acts on its answer --         -------------- */
+/* --- Stopping a solve (Q-52, docs/LIBRARY.md C11; how it works and
+	   what a stop leaves: src/runtime/stop.c). The client installs a
+	   poll function with SetStopPoll; the library calls it at the
+	   points of rh_stop_point and acts on its answer. After a stop now
+	   (RH_E_STOPPED) the populations (and for the G solvers J and rho)
+	   are those of the last completed iterate; the client calls
+	   ClearError before it calls the library again. Not yet (phase 4):
+	   resuming the solve on the same instance (Iterate cannot be
+	   called twice). With SOLVE_NE = ITERATION the background (LTE
+	   populations, opacities, rates) is that of the dropped evaluation
+	   and must be recomputed before the state is used -- --------- */
 
 typedef enum { RH_STOP_BOUNDARY,  /* between iterations */
 			   RH_STOP_BETWEEN_G, /* before an evaluation of G */

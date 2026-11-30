@@ -108,7 +108,9 @@ int  ExitStatus(RHState *rh);
 		   records the error in rh->error and returns code, as in
 		   return Fail(rh, RH_E_DATA, routineName, "...", ...);
 		   The first error is kept, also when worker threads fail at
-		   the same time; later ones only return their code.
+		   the same time; later ones only return their code. A stop
+		   (RH_E_STOPPED, Q-52) never replaces an error, and an error
+		   replaces a recorded stop.
 	   RH_TRY(call)
 		   passes a failure of call on: returns its status from the
 		   function that contains it unless it is RH_OK.
@@ -128,7 +130,14 @@ int  ExitStatus(RHState *rh);
 		   cause.
 	   Failed(rh)      whether an error is recorded (workers poll it to
 					   stop early)
-	   ClearError(rh)  forgets the recorded error (not while threads run)
+	   ClearError(rh)  forgets the recorded error (not while threads run).
+					   A client calls it after a failure or a stop
+					   before it calls the library again: a call that
+					   finds an error recorded is a bug today (RH_ASSERT
+					   in solveSpectrum; RH_E_STATE in the API of phase
+					   6). It does not make the state usable again: a
+					   failed or stopped solve cannot be resumed on the
+					   same instance yet (phase 4)
 	   --                                              -------------- */
 
 rh_status Fail(RHState *rh, rh_status code, const char *routineName,
@@ -162,8 +171,9 @@ _Noreturn void AssertFailed(RHState *rh, const char *condition, const char *file
 
 /* --- Problems of the run so far (SetExitFlag), and the recorded
 	   error (Fail): its part of RHState (rh->error, Q-46). failState is
-	   0 with no error, 1 while Fail records one, 2 once it is recorded
-	   --                                              -------------- */
+	   0 with no error, 1 while Fail records one, 2 once an error is
+	   recorded, 3 once a stop (RH_E_STOPPED) is, which an error may
+	   still replace --                               -------------- */
 
 typedef struct {
 	int        exitFlags;

@@ -28,12 +28,44 @@
 
 	   The in-sweep and between-G points are polled only while a solver
 	   that can go back to its last completed iterate runs (rh->stop.armed:
-	   the G solvers for the whole iteration loop, the default solver for
-	   the formal solution of each iteration). In a sweep with several
+	   the G solvers for their iteration loop, including the error
+	   estimates in it but not errorTestFinal and the evaluations after
+	   the loop; the default solver for the formal solution of each
+	   iteration, except with HYDROSTATIC = TRUE, where a stop between
+	   iterations skips the last hydrostatic step on purpose (N-16) and
+	   a stop now waits for the next boundary). In a sweep with several
 	   threads only the thread of the first slice polls; the others stop
 	   at their next wavelength once the stop is recorded, as after a
 	   failure. So the poll is never called by two threads at once, but
 	   it may be called from a thread other than the client's.
+
+	   What a stop now leaves besides the iterate (none of it is part of
+	   the iterate): the radiative rates Rij/Rji partly accumulated (one
+	   thread) or zero in the shared arrays (several, not merged); Jgas
+	   partly accumulated, endJgas not run; the background-scattering
+	   flags, kappa and the choice of the linear solver updated only for
+	   the wavelengths solved, and its statistics not reset (they would
+	   show in the next sweep's message); the work and CPU counters of
+	   the dropped sweep. With SOLVE_NE = ITERATION the background (LTE
+	   populations, opacities, collision and fixed rates, chemical
+	   equilibrium) is that of the dropped evaluation: the G solvers'
+	   final BackgroundOfState does not run, and cannot in the cleanup
+	   (the parallel loops do no work while an error or stop is
+	   recorded), so the client recomputes it, after ClearError, before
+	   it uses the state.
+
+	   A stopped solve cannot be resumed on the same instance yet: the
+	   solvers free Gamma at the end and Iterate does not allocate it
+	   again (phase 4, split lifetimes); so ClearError is needed before
+	   the next call, but does not make a second Iterate work.
+
+	   A stop recorded with Fail does not hide an error: a worker's
+	   failure that comes at the same moment replaces it (error.c), and
+	   the solver then takes the error path, without the step back.
+
+	   The cost: each polled wavelength calls StopPoll and, while armed,
+	   the poll function (two calls); the programs' poll returns at once
+	   there.
 
 	   No poll installed: no stop. The programs install the check of the
 	   file STOP_RH, at boundaries only (src/program/stopfile.c).

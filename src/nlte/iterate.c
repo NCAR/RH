@@ -163,9 +163,13 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			   last completed iteration, which change only after it; J,
 			   Jgas and the radiative rates are then partly those of the
 			   dropped sweep. The PRD sweeps of Redistribute are not
-			   stopped: the populations have changed by then -- ----- */
+			   stopped: the populations have changed by then. Nor is a
+			   run with HYDROSTATIC = TRUE: the previous iteration ended
+			   with a hydrostatic step, which a stop between iterations
+			   skips on purpose (N-16), so a stop now waits for the
+			   next boundary --                              -------- */
 
-		rh->stop.armed = TRUE;
+		rh->stop.armed = !rh->atmos.hydrostatic;
 		status         = solveSpectrum(rh, eval_operator = TRUE, FALSE, NULL);
 		rh->stop.armed = FALSE;
 		if (status != RH_OK) goto cleanup;
@@ -349,9 +353,12 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 		   is NULL --                                    -------------- */
 
 	/* --- No error is recorded at entry: the solvers stop on the
-		   first failure, and only the API (phase 6) will clear one, so
-		   a recorded error here is a bug (the workers would stop at
-		   once and the sweep would seem to succeed) -- ----------- */
+		   first failure or stop, and a client clears the record with
+		   ClearError before it calls the library again. A record here
+		   is a bug of RH or of a client that forgot ClearError after a
+		   failure or stop (the workers would stop at once and the
+		   sweep would seem to succeed); the API (phase 6) will answer
+		   a client with RH_E_STATE instead --          ----------- */
 
 	RH_ASSERT(rh, !Failed(rh), "solveSpectrum", "called with an error recorded");
 
