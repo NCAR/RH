@@ -68,7 +68,7 @@ void ExitOnError(RHState *rh, rh_status status)
 {
 	if (status == RH_OK) return;
 
-	if (atomic_load(&rh->error.failState) == 2)
+	if (atomic_load(&rh->error.failState) >= 2) /* an error or a stop */
 		terminate(rh, rh->error.routine ? rh->error.routine : "(no memory for the name)",
 				  rh->error.message ? rh->error.message : "(no memory for the message)");
 	else {

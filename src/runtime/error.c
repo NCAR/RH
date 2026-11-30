@@ -12,6 +12,7 @@
 	   ends the process (Error, ExitOnError) is on the program side,
 	   src/program/fatal.c (Q-60): the library calls no exit() --  */
 
+#include <sched.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -96,19 +97,38 @@ void Log(RHState *rh, enum errorlevel level, const char *routineName,
 
 /* --- Records an error and returns its code (error.h). The first
 	   caller to move failState from 0 to 1 writes the record and then
-	   sets it to 2; any other caller, also in another thread at the
-	   same moment, only returns its code --          -------------- */
+	   sets it to 2, or to 3 for a stop (RH_E_STOPPED); any other caller,
+	   also in another thread at the same moment, only returns its code.
+	   Except that an error replaces a recorded stop (Q-52): it moves
+	   failState from 3 to 1 and writes its own record, so a stop that
+	   wins the race with a failing worker does not hide the failure; a
+	   stop never replaces an error. A caller that finds a record being
+	   written (1) waits for it --                    -------------- */
 
 rh_status Fail(RHState *rh, rh_status code, const char *routineName,
 			   const char *format, ...)
 {
 	char    buf[MAX_MESSAGE_LENGTH], *text;
-	int     none = 0;
+	int     state;
 	va_list ap;
 
-	if (!atomic_compare_exchange_strong(&rh->error.failState, &none, 1))
-		return code;
+	for (;;) {
+		state = 0;
+		if (atomic_compare_exchange_strong(&rh->error.failState, &state, 1)) break;
+		if (state == 1) { /* another record is being written */
+			sched_yield();
+			continue;
+		}
+		if (state != 3 || code == RH_E_STOPPED) return code;
 
+		/* --- An error replaces the recorded stop --  -------------- */
+
+		if (atomic_compare_exchange_strong(&rh->error.failState, &state, 1)) {
+			free(rh->error.routine);
+			free(rh->error.message);
+			break;
+		}
+	}
 	va_start(ap, format);
 	text = formatMessage(buf, sizeof(buf), format, ap);
 	va_end(ap);
@@ -118,7 +138,7 @@ rh_status Fail(RHState *rh, rh_status code, const char *routineName,
 	rh->error.message = strdup(text);
 	freeMessage(text, buf);
 
-	atomic_store(&rh->error.failState, 2);
+	atomic_store(&rh->error.failState, (code == RH_E_STOPPED) ? 3 : 2);
 	return code;
 }
 

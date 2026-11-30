@@ -162,7 +162,7 @@ check_include_file(execinfo.h RH_HAVE_EXECINFO_H)
 # API) from the internal ones is a later phase of the library track.
 
 set(RH_SRC ${PROJECT_SOURCE_DIR}/src)
-set(rh_runtime alloc error fpehandler getcpu matrix parallel stopreq work)
+set(rh_runtime alloc error fpehandler getcpu matrix parallel stop work)
 set(rh_numerics accelerate anderson cubeconvol expint gammafunc gaussleg gth
   hunt linear ludcmp maxchange mpe newton order pchip w3)
 set(rh_physics background barklem broad chemequil cocollisions collision
@@ -203,13 +203,14 @@ endif()
 
 # --- Programs --------------------------------------------------------------
 
-# rh_program(TARGET NAME [CLI] SOURCES...): an executable called NAME in
-# the build directory of the current geometry (build/rhf1d/solveray, ...).
-# It is installed as INSTALL_NAME (default NAME), since several geometries
-# have programs of the same name. Every program and tool gets the program
-# side of src/program (Q-60): fatal.c, the end of a run on an error, which
-# librh.a does not contain; with CLI also RH's command line (options.c,
-# GNU options, Q-61).
+# rh_program(TARGET NAME [CLI] [NOINSTALL] SOURCES...): an executable called
+# NAME in the build directory of the current geometry (build/rhf1d/solveray,
+# ...). It is installed as INSTALL_NAME (default NAME), since several
+# geometries have programs of the same name; a test driver (NOINSTALL) is
+# not. Every program and tool gets the program side of src/program (Q-60):
+# fatal.c, the end of a run on an error, which librh.a does not contain;
+# with CLI also RH's command line (options.c, GNU options, Q-61) and the stop
+# request STOP_RH (stopfile.c, Q-52).
 #
 # --version prints the version of RH and the `git describe` of the source
 # tree, written to rh_version.h in the build tree at every build (the target
@@ -226,10 +227,11 @@ add_custom_target(rh_version ALL
   VERBATIM)
 
 function(rh_program target name)
-  cmake_parse_arguments(P "CLI" "INSTALL_NAME" "" ${ARGN})
+  cmake_parse_arguments(P "CLI;NOINSTALL" "INSTALL_NAME" "" ${ARGN})
   set(program_sources ${RH_SRC}/program/fatal.c)
   if(P_CLI)
-    list(APPEND program_sources ${RH_SRC}/program/options.c)
+    list(APPEND program_sources ${RH_SRC}/program/options.c
+         ${RH_SRC}/program/stopfile.c)
   endif()
   add_executable(${target} ${P_UNPARSED_ARGUMENTS} ${program_sources})
   if(P_CLI)
@@ -242,7 +244,9 @@ function(rh_program target name)
   if(NOT P_INSTALL_NAME)
     set(P_INSTALL_NAME ${name})
   endif()
-  install(PROGRAMS $<TARGET_FILE:${target}> TYPE BIN RENAME ${P_INSTALL_NAME})
+  if(NOT P_NOINSTALL)
+    install(PROGRAMS $<TARGET_FILE:${target}> TYPE BIN RENAME ${P_INSTALL_NAME})
+  endif()
 endfunction()
 
 # The geometries live in src/geometry/; their programs keep their build
@@ -339,6 +343,8 @@ if(Python3_Interpreter_FOUND)
       --solveray1d $<TARGET_FILE:rhf1d_solveray>)
   rh_add_e2e(solver_failure_2d solver_failure_2d
       --rhsc2d $<TARGET_FILE:rhsc2d>)
+  rh_add_e2e(stop_path stop_path
+      --stoptest $<TARGET_FILE:rhf1d_stoptest>)
   rh_add_e2e(opacity_fudge opacity_fudge
       --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(eddington eddington

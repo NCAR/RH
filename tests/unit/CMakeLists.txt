@@ -108,6 +108,8 @@ rh_unit_test(test_error test_error.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
 rh_unit_test(test_status test_status.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
 rh_unit_test(test_config test_config.c)
 rh_unit_test(test_options test_options.c ${PROJECT_SOURCE_DIR}/src/program/options.c
+  ${PROJECT_SOURCE_DIR}/src/program/stopfile.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
+rh_unit_test(test_stop test_stop.c ${PROJECT_SOURCE_DIR}/src/program/stopfile.c
   ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
 target_include_directories(test_options PRIVATE ${RH_GENERATED_DIR})
 add_dependencies(test_options rh_version)
