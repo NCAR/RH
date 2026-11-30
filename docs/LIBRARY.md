@@ -855,6 +855,22 @@ flowchart TB
    `RH_TRY_GOTO` and a cleanup label where a function holds several
    resources; the large PRD arrays through `allocMatrixDouble` and
    `allocMatrixInt`, which return `RH_E_NOMEM`.*
+   *Q-55 to Q-60 done 2026-11-28/29 (#648, #655, #660, #663, #669, #680):
+   the other 293 fatal sites (transfer, nlte and model; the io
+   configuration, readers and XDR files; the geometry code; the programs):
+   11 gone with dead code, 44 `RH_ASSERT`, 233 returning a status, and the
+   program behaviour (`-help`, `-showkeywords`, the gcheck options, the
+   fatal message itself) moved to the programs. `librh.a` calls no `exit`;
+   a ctest test checks it with `nm`, with `abort` as a positive control.
+   As built: the code that exits lives in `src/program/` and is compiled
+   into each program, not a library of its own (one `rh` program is
+   coming in phase 5); the threaded formal solution and the geometry
+   operations return a status (a worker records it, `solveSpectrum`
+   returns it); a failure of G in a trial still ends the solve, and
+   `RH_E_TRIAL` outside a trial is fatal, so a solver that later rejects
+   points on a status must do so only inside a trial. The bugs found on
+   the way are B-87 to B-96. Q-61 (#683), not in the plan: GNU-style
+   options through `getopt_long`, usage errors exit with 64.*
 4. **Split lifetimes and free everything.** Model, atmosphere and solver
    become separate objects (§3.2): atom data without `Nspace` arrays,
    collision data parsed into memory, `Background()` no longer frees model
