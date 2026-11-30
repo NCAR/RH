@@ -49,6 +49,29 @@ typedef enum {
 
 #define RH_NODISCARD __attribute__((warn_unused_result))
 
+/* --- Stopping a solve (Q-52, docs/LIBRARY.md C11; how it works:
+	   src/runtime/stop.c). The client installs a poll function with
+	   SetStopPoll; the library calls it at the points of
+	   rh_stop_point and acts on its answer --         -------------- */
+
+typedef enum { RH_STOP_BOUNDARY,  /* between iterations */
+			   RH_STOP_BETWEEN_G, /* before an evaluation of G */
+			   RH_STOP_IN_SWEEP   /* between the wavelengths of a sweep */
+} rh_stop_point;
+typedef enum { RH_RUN,
+			   RH_STOP_AT_BOUNDARY, /* at the next iteration boundary */
+			   RH_STOP_NOW          /* drop the sweep or G in flight */
+} rh_stop_request;
+typedef rh_stop_request (*rh_stop_poll)(void *data, rh_stop_point where);
+
+typedef struct {
+	rh_stop_poll poll;  /* NULL: never stop */
+	void        *data;  /* passed to poll */
+	bool_t       armed; /* the running solver can go back to its last
+						   completed iterate: in-sweep and between-G
+						   points are polled */
+} StopHook;
+
 /* --- SPHERICAL_SYMMETRIC is no longer a geometry (rhsphere was
 	   retired in Q-43); it keeps its value because geometry.out
 	   stores the topology as a number (python/rhanalyze, idl) -- */
@@ -121,7 +144,9 @@ RH_NODISCARD rh_status checkNread(RHState *rh, int Nread, int Nrequired,
 								  const char *routineName, int checkPoint);
 double                 vproject(RHState *rh, int k, int mu);
 void                   Bproject(RHState *rh);
-bool_t                 StopRequested(RHState *rh);
+void                   SetStopPoll(RHState *rh, rh_stop_poll poll, void *data);
+bool_t                 StopAtBoundary(RHState *rh);
+RH_NODISCARD rh_status StopPoll(RHState *rh, rh_stop_point where, const char *routineName);
 char                 **getWords(char *label, char *separator, int *count);
 
 /* --- Matrix manipulation --                          -------------- */

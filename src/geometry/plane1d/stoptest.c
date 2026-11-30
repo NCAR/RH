@@ -1,0 +1,146 @@
+/* ------- file: -------------------------- stoptest.c --------------
+
+	   Test driver of the stop path (Q-52, tests/e2e/stop_path.py).
+
+	   --------------------------                      ----------RH-- */
+
+/* --- rhf1d up to the end of Iterate, with a poll function of its own
+	   in place of the file STOP_RH, chosen by the environment variable
+	   RH_STOP_TEST:
+
+		 boundary:K  stop at the K-th iteration boundary
+					 (RH_STOP_AT_BOUNDARY, what STOP_RH does);
+		 sweep:K:M   after the K-th boundary, RH_STOP_NOW at the M-th
+					 poll in a sweep (default 1: before the first
+					 wavelength; larger: in the middle of the sweep);
+		 g:K:M       after the K-th boundary, RH_STOP_NOW at the M-th
+					 poll between evaluations of G (default 1);
+		 unset       no stop.
+
+	   It prints what Iterate returned and how often each point was
+	   polled, then writes the populations of the active atoms
+	   (pops.*.out) and the spectrum (spectrum.out, J.dat) as Iterate
+	   left them, without a final formal solution. Exit status 0 when
+	   Iterate returned RH_OK or RH_E_STOPPED. --      -------------- */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rh.h"
+#include "atom.h"
+#include "atmos.h"
+#include "geometry.h"
+#include "spectrum.h"
+#include "background.h"
+#include "statistics.h"
+#include "error.h"
+#include "program.h"
+#include "inputs.h"
+#include "xdr.h"
+#include "state.h"
+
+enum StopMode { MODE_NONE,
+				MODE_BOUNDARY,
+				MODE_SWEEP,
+				MODE_G };
+
+typedef struct {
+	enum StopMode mode;
+	long          K, M, Nboundary, Ng, Nsweep, Nafter;
+} StopTest;
+
+/* --- Global variables --                             -------------- */
+
+static Geometry       geometry_data;
+static RHState        rh_state = RH_STATE_INIT(ONE_D_PLANE, &geometry_data);
+static RHState *const rh       = &rh_state;
+
+/* ------- begin -------------------------- testPoll.c -------------- */
+
+static rh_stop_request testPoll(void *data, rh_stop_point where)
+{
+	StopTest *t = (StopTest *) data;
+
+	switch (where) {
+	case RH_STOP_BOUNDARY:
+		t->Nboundary++;
+		return (t->mode == MODE_BOUNDARY && t->Nboundary == t->K) ? RH_STOP_AT_BOUNDARY : RH_RUN;
+	case RH_STOP_BETWEEN_G:
+		t->Ng++;
+		if (t->mode == MODE_G && t->Nboundary >= t->K && ++t->Nafter >= t->M) return RH_STOP_NOW;
+		return RH_RUN;
+	case RH_STOP_IN_SWEEP:
+		t->Nsweep++;
+		if (t->mode == MODE_SWEEP && t->Nboundary >= t->K && ++t->Nafter >= t->M)
+			return RH_STOP_NOW;
+		return RH_RUN;
+	}
+	return RH_RUN;
+}
+/* ------- end ---------------------------- testPoll.c -------------- */
+
+/* ------- begin -------------------------- stoptest.c -------------- */
+
+int main(int argc, char *argv[])
+{
+	bool_t      write_analyze_output, equilibria_only;
+	int         nact;
+	const char *spec = getenv("RH_STOP_TEST");
+	char        mode[16];
+	rh_status   status;
+	StopTest    test = {MODE_NONE, 0, 1, 0, 0, 0, 0};
+
+	if (spec != NULL && sscanf(spec, "%15[a-z]:%ld:%ld", mode, &test.K, &test.M) >= 2) {
+		if (!strcmp(mode, "boundary"))
+			test.mode = MODE_BOUNDARY;
+		else if (!strcmp(mode, "sweep"))
+			test.mode = MODE_SWEEP;
+		else if (!strcmp(mode, "g"))
+			test.mode = MODE_G;
+	}
+	if (spec != NULL && test.mode == MODE_NONE) {
+		fprintf(stderr, "stoptest: RH_STOP_TEST = \"%s\": want boundary:K, sweep:K[:M] or g:K[:M]\n",
+				spec);
+		return RH_EXIT_USAGE;
+	}
+
+	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
+	SetFPEtraps(rh);
+	ExitOnError(rh, readInput(rh));
+	rh->spectrum.updateJ = TRUE;
+
+	ExitOnError(rh, MULTIatmos(rh, &rh->atmos, rh->geometry));
+	if (rh->atmos.Stokes) Bproject(rh);
+	ExitOnError(rh, readAtomicModels(rh));
+	ExitOnError(rh, readMolecularModels(rh));
+	ExitOnError(rh, SortLambda(rh));
+	ExitOnError(rh, getBoundary(rh, rh->geometry));
+	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
+	ExitOnError(rh, convertScales(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, getProfiles(rh));
+	ExitOnError(rh, initSolution(rh));
+	ExitOnError(rh, initScatter(rh));
+
+	/* --- This driver's poll in place of STOP_RH --  -------------- */
+
+	SetStopPoll(rh, testPoll, &test);
+	status = Iterate(rh, rh->input.NmaxIter, rh->input.iterLimit);
+	printf("stoptest: Iterate returned %s; polls: boundary %ld, between G %ld,"
+		   " in sweep %ld\n",
+		   (status == RH_OK) ? "RH_OK" : (status == RH_E_STOPPED) ? "RH_E_STOPPED"
+																  : "another status",
+		   test.Nboundary, test.Ng, test.Nsweep);
+	if (status == RH_E_STOPPED) {
+		printf("stoptest: recorded by %s: %s\n", rh->error.routine, rh->error.message);
+		ClearError(rh);
+	} else
+		ExitOnError(rh, status);
+	fflush(stdout);
+
+	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++)
+		ExitOnError(rh, writePopulations(rh, rh->atmos.activeatoms[nact]));
+	ExitOnError(rh, writeSpectrum(rh, &rh->spectrum));
+	return 0;
+}
+/* ------- end ---------------------------- stoptest.c -------------- */

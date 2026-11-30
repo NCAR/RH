@@ -417,9 +417,12 @@ rh_status G_eval(RHState *rh, const double *x_in, double *x_out, bool_t *valid)
 		   of its LU fallback (N-8; the state is then that of x_in
 		   again), or a PRD sub-iteration gave rho <= 0 or not finite
 		   (N-4). Any other failure returns its status, with the state
-		   arrays partly updated --                      -------------- */
+		   arrays partly updated. A stop now (Q-52) before it or in one
+		   of its sweeps returns RH_E_STOPPED; the solver then puts its
+		   last completed iterate back --                -------------- */
 
 	*valid = FALSE;
+	RH_TRY(StopPoll(rh, RH_STOP_BETWEEN_G, "G_eval"));
 	stateScatter(rh, x_in);
 
 	/* --- A trial point (an extrapolated Anderson point, a Newton
@@ -566,9 +569,13 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 	}
 	stateGather(rh, x);
 
-	niter = 1;
+	/* --- A stop now (Q-52) in an evaluation of G leaves x, the last
+		   completed iterate (G writes x only when it completes) -- --- */
+
+	rh->stop.armed = TRUE;
+	niter          = 1;
 	while (niter <= NmaxIter) {
-		if (StopRequested(rh)) {
+		if (StopAtBoundary(rh)) {
 			stopped = TRUE;
 			break;
 		}
@@ -619,6 +626,7 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 		}
 		niter++;
 	}
+	rh->stop.armed = FALSE;
 
 	if (converged) {
 		Message(rh, "\n -- Converged in %d iterations: max change"
@@ -648,6 +656,8 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 	if (rh->input.solve_ne == ITERATION) RH_TRY_GOTO(result, cleanup, BackgroundOfState(rh, TRUE));
 
 cleanup:
+	rh->stop.armed = FALSE;
+	if (result == RH_E_STOPPED) stateScatter(rh, x);
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
 		atom = rh->atmos.activeatoms[nact];
 		freeMatrix(rh, (void **) atom->Gamma);
@@ -1259,7 +1269,7 @@ static bool_t carriedEqual(RHState *rh, const double *x, const double *y)
 rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char   routineName[] = "iterateAnderson";
-	register int niter, n;
+	register int niter         = 1, n;
 
 	bool_t    converged = FALSE, stopped = FALSE, Gok, stop;
 	char      what[256], limits[256];
@@ -1354,9 +1364,14 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 	}
 	errorTestInit(rh, &et);
 
-	niter = 1;
+	/* --- A stop now (Q-52) in an evaluation of G leaves what a stop
+		   between iterations leaves: G at the last accepted point, or
+		   the starting point before the first iteration completes -- */
+
+	rh->stop.armed = TRUE;
+	niter          = 1;
 	while (niter <= NmaxIter) {
-		if (StopRequested(rh)) {
+		if (StopAtBoundary(rh)) {
 			stopped = TRUE;
 			break;
 		}
@@ -1453,6 +1468,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 		}
 		niter++;
 	}
+	rh->stop.armed = FALSE;
 
 	if (converged) {
 		errorTestLimits(rh, &et, limits, sizeof(limits), dpopsmax, iterLimit, TRUE);
@@ -1499,6 +1515,8 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 	if (rh->input.solve_ne == ITERATION) RH_TRY_GOTO(status, cleanup, BackgroundOfState(rh, TRUE));
 
 cleanup:
+	rh->stop.armed = FALSE;
+	if (status == RH_E_STOPPED) stateScatter(rh, (niter > 1) ? gacc : x);
 	for (n = 0; n < rh->atmos.Nactiveatom; n++)
 		freeMatrix(rh, (void **) rh->atmos.activeatoms[n]->Gamma);
 	for (n = 0; n < rh->atmos.Nactivemol; n++)
@@ -1706,6 +1724,13 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 
 	errorTestInit(rh, &et);
 
+	/* --- A stop now (Q-52) in an evaluation of G (a probe, a trial
+		   of the line search, a base point) leaves what a stop between
+		   steps leaves: G of the last base point, or the starting
+		   point before the first one completes --       -------------- */
+
+	rh->stop.armed = TRUE;
+
 	/* --- The first base point --                     -------------- */
 
 	RH_TRY_GOTO(status, cleanup, G_eval(rh, x, gx, &Gok));
@@ -1720,7 +1745,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 			converged = TRUE;
 			break;
 		}
-		if (StopRequested(rh)) {
+		if (StopAtBoundary(rh)) {
 			stopped = TRUE;
 			break;
 		}
@@ -1868,6 +1893,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 		getCPU(rh, 2, TIME_POLL, "Newton step");
 		niter++;
 	}
+	rh->stop.armed = FALSE;
 
 	/* --- The output is G of the last base point. After the error
 		   estimate of a run that did not converge, G there again, for
@@ -1915,6 +1941,8 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 	if (rh->input.solve_ne == ITERATION) RH_TRY_GOTO(status, cleanup, BackgroundOfState(rh, TRUE));
 
 cleanup:
+	rh->stop.armed = FALSE;
+	if (status == RH_E_STOPPED) stateScatter(rh, (Nbase > 0) ? gx : x);
 	for (i = 0; i < rh->atmos.Nactiveatom; i++)
 		freeMatrix(rh, (void **) rh->atmos.activeatoms[i]->Gamma);
 	for (i = 0; i < rh->atmos.Nactivemol; i++)

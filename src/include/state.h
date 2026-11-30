@@ -66,6 +66,7 @@ typedef struct RHState {
 	ErrorState        error;        /* runtime/error.c */
 	GetCPUState       getcpu;       /* runtime/getcpu.c */
 	WorkCounters      work;         /* runtime/work.c */
+	StopHook          stop;         /* runtime/stop.c */
 } RHState;
 
 /* --- Static initializer of the instance: the topology of the program,

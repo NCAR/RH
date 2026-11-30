@@ -274,6 +274,10 @@ static rh_status commandLine(RHState *rh, int argc, char *argv[],
 		rh->commandline.logfile = fp;
 	} else
 		rh->commandline.logfile = stderr;
+
+	/* --- A run stops between iterations on the file STOP_RH -- --- */
+
+	installStopFile(rh);
 	return RH_OK;
 }
 

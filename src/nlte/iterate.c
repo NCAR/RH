@@ -140,7 +140,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			   first one, afterwards at the end of the previous iteration
 			   (below), before its hydrostatic step -- ------------------- */
 
-		if (niter == 1 && StopRequested(rh)) {
+		if (niter == 1 && StopAtBoundary(rh)) {
 			stopped = TRUE;
 			break;
 		}
@@ -158,7 +158,17 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 
 		/* --- Formal solution for all wavelengths --      -------------- */
 
-		RH_TRY_GOTO(status, cleanup, solveSpectrum(rh, eval_operator = TRUE, FALSE, NULL));
+		/* --- A stop now (RH_STOP_NOW, Q-52) in this formal solution
+			   returns RH_E_STOPPED with the populations and rho of the
+			   last completed iteration, which change only after it; J,
+			   Jgas and the radiative rates are then partly those of the
+			   dropped sweep. The PRD sweeps of Redistribute are not
+			   stopped: the populations have changed by then -- ----- */
+
+		rh->stop.armed = TRUE;
+		status         = solveSpectrum(rh, eval_operator = TRUE, FALSE, NULL);
+		rh->stop.armed = FALSE;
+		if (status != RH_OK) goto cleanup;
 
 		/* --- Merge each thread's Gamma contributions (accumulated with
 			   no locking during the sweep above) into the shared Gamma,
@@ -222,7 +232,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			   none does --                               -------------- */
 
 		more = moreIterations(rh, niter, NmaxIter);
-		if (more && StopRequested(rh)) {
+		if (more && StopAtBoundary(rh)) {
 			stopped = TRUE;
 			more    = FALSE;
 		}
@@ -435,6 +445,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 
 		for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {
 			if (negTauFound(rh)) break; /* the sweep is void (N-40) */
+			RH_TRY(StopPoll(rh, RH_STOP_IN_SWEEP, "solveSpectrum"));
 			if (!redistribute ||
 				(redistribute && containsPRDline(rh, &rh->spectrum.as[nspect]))) {
 				RH_TRY(Formal(rh, nspect, eval_operator, redistribute, &dJ));
@@ -509,7 +520,10 @@ void *Formal_pthread(void *argument)
 	/* --- Thread wrapper around Formal: works through this thread's
 		   strided slice of the wavelength grid. A failure of Formal
 		   (recorded in rh) ends it, and the other threads stop at
-		   their next wavelength --                      -------------- */
+		   their next wavelength. The thread of the first slice polls
+		   for a stop before each of its wavelengths (Q-52), so the
+		   poll is called by one thread at a time; a stop is recorded
+		   like a failure and ends the others in the same way -- -- */
 
 	ti->dJmax      = 0.0;
 	ti->lambda_max = -1;
@@ -517,6 +531,10 @@ void *Formal_pthread(void *argument)
 
 	for (nspect = ti->nt; nspect < rh->spectrum.Nspect; nspect += ti->Nthreads) {
 		if (negTauFound(rh) || Failed(rh)) break; /* the sweep is void (N-40) */
+		if (ti->nt == 0) {
+			ti->status = StopPoll(rh, RH_STOP_IN_SWEEP, "solveSpectrum");
+			if (ti->status != RH_OK) break;
+		}
 		if (!ti->redistribute ||
 			(ti->redistribute && containsPRDline(rh, &rh->spectrum.as[nspect]))) {
 			ti->status = Formal(rh, nspect, ti->eval_operator, ti->redistribute, &dJ);

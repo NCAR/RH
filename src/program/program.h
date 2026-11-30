@@ -52,7 +52,9 @@ void ExitOnError(RHState *rh, rh_status status);
 	   parseCommandLine(rh, argc, argv, opt, &logfileName)
 		   reads the command line and says what it asks for, without
 		   printing the help or exiting (the unit test); opt NULL for
-		   the programs other than gcheck. --           -------------- */
+		   the programs other than gcheck.
+	   setOptions and setOptionsGCheck also install the programs' stop
+	   request, the file STOP_RH (stopfile.c, Q-52). --  ------------ */
 
 struct GCheckOptions;
 
@@ -72,6 +74,12 @@ RH_NODISCARD rh_status setOptionsGCheck(RHState *rh, int argc, char *argv[],
 enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 										struct GCheckOptions *gcheck,
 										const char          **logfileName);
+
+/* --- stopfile.c: a run stops at the end of an iteration when the file
+	   STOP_RH is present (the poll of SetStopPoll, src/runtime/stop.c;
+	   only between iterations) --                    -------------- */
+
+void installStopFile(RHState *rh);
 
 #endif /* !__PROGRAM_H__ */
 
