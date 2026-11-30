@@ -689,6 +689,14 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
   names the pull request; `make_log_page.py` learns to fill in
   "fixed (#n)" from merged `chrysalis` pull requests that say "Closes #N"
   (a docs-tooling change when the first one merges).
+  *Decided 2026-11-29:* this holds for the rows of the library work itself.
+  A problem that `modernize` still has (a bug, or an older row such as
+  Q-4 or Q-7) is not closed when `chrysalis` fixes it: the pull request
+  says "Fixed on chrysalis: #N" (no closing keyword), the issue gets the
+  label `fixed-on-chrysalis` and stays open, its status cell reads "open
+  (fixed on chrysalis: #n)", and it counts as open. The pull request that
+  merges `chrysalis` into `modernize` lists every issue with that label as
+  "Closes #N"; a fix backported to `modernize` closes its issue as usual.
 - **Change notes** (`docs/changes/<ID>.md`) collect on `chrysalis` and
   reach the changelog when `chrysalis` merges back.
 - **The end.** `chrysalis` merges into `modernize` once the library runs
