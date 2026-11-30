@@ -55,7 +55,7 @@ int main(int argc, char *argv[])
 
 	/* --- Read input data and initialize --             -------------- */
 
-	ExitOnError(rh, setOptions(rh, argc, argv));
+	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
 

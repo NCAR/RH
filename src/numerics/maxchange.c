@@ -38,7 +38,7 @@ double MaxChange(RHState *rh, struct Ng *Ngs, char *text, bool_t quiet)
 			dmax = MAX(dmax, fabs((new[k] - old[k]) / new[k]));
 	}
 	if (!quiet)
-		fprintf(rh->commandline.logfile, "%s delta = %6.4E", text, dmax);
+		fprintf(logFile(rh), "%s delta = %6.4E", text, dmax);
 
 	return dmax;
 }

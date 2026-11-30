@@ -10,11 +10,13 @@ from . import keywords
 
 # Exit statuses of the RH programs (error.h): 0, RH_EXIT_NOT_CONVERGED = 1
 # (the run ended but not converged, expected when a test stops after a few
-# iterations), RH_EXIT_FATAL = 70 (a fatal error, after its message), above
-# 128 a signal. run_tests.py accepts every flag combination 0-63; the e2e
-# tests have only these two and say so.
+# iterations), RH_EXIT_USAGE = 64 (a usage error of the command line, Q-61),
+# RH_EXIT_FATAL = 70 (a fatal error, after its message), above 128 a signal.
+# run_tests.py accepts every flag combination 0-63; the e2e tests of runs
+# expect 0 or 1 (RAN), those of failures 70, cli_options also 64.
 EXIT_OK = 0
 EXIT_NOT_CONVERGED = 1
+EXIT_USAGE = 64
 EXIT_FATAL = 70
 RAN = (EXIT_OK, EXIT_NOT_CONVERGED)     # the run went to its end
 

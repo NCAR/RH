@@ -62,6 +62,28 @@ CI rejects unformatted code. `git config blame.ignoreRevsFile
 .git-blame-ignore-revs` makes `git blame` skip the commit that reformatted
 the whole tree.
 
+## Command line
+
+Every program (`rhf1d`, `rhsc2d`, `rhsc3d`, `solveray`, `backgrcontr`,
+`chartflow`, the `gcheck` programs) takes the same GNU-style options:
+
+| Option | Meaning |
+|---|---|
+| `-i FILE`, `--input=FILE` | read the keywords from FILE (default `keyword.input`) |
+| `-l FILE`, `--logfile=FILE` | write the log to FILE instead of standard error |
+| `-q`, `--quiet` | leave out the messages (warnings and errors stay) |
+| `-s`, `--show-keywords` | print the keywords and their values, then exit |
+| `-h`, `--help` | print the options and exit |
+| `-V`, `--version` | print the version and exit |
+
+The `gcheck` programs also take the options of their checks of the map G
+(`--steps`, `--lag`, `--ecnoise`, `--necn`, `--fd`, `--fdmax`,
+`--perturb`); `--help` lists them. Long options can be abbreviated as long
+as they are unambiguous. The single-hyphen forms of earlier versions
+(`-input`, `-logfile`, `-showkeywords`, ...) are no longer accepted;
+`docs/rhmanual.pdf` (section 4) still describes them until the manual is
+rewritten (Q-19).
+
 ## Exit status
 
 `rhf1d`, `rhsc2d` and `rhsc3d` report the outcome of a run in
@@ -71,6 +93,7 @@ their exit status:
 |---|---|
 | 0 | completed and converged |
 | 1–63 | completed, with problems (a bitmask, as several can occur together); the output is written. 1: populations not converged within `N_MAX_ITER` |
+| 64 | usage error: an unknown option, an option without its argument, or an argument the program does not take; nothing was run |
 | 70 | fatal error; the log says what went wrong (`TERMINATING_ERROR`) |
 | 128 + n | killed by signal n, e.g. 136 for a trapped floating-point exception |
 

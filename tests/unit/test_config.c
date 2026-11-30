@@ -13,8 +13,6 @@
 		  one RH_OK with the value stored;
 	   -- readValues: a line without a value, a required keyword not
 		  set, and a value its setter rejects return RH_E_INPUT;
-	   -- parse: an option without its required value returns
-		  RH_E_INPUT; with the value, it is stored;
 	   -- readInput: a keyword file that cannot be opened returns
 		  RH_E_DATA; one with the required keywords and an invalid
 		  value returns the setter's RH_E_INPUT, one with a value that
@@ -31,7 +29,6 @@
 #include "atmos.h"
 #include "inputs.h"
 #include "error.h"
-#include "program.h"
 #include "check.h"
 #include "state.h"
 
@@ -152,20 +149,6 @@ static void testReadValues(void)
 	remove(path);
 }
 
-static void testParse(void)
-{
-	char   input[MAX_VALUE_LENGTH] = "";
-	Option theOptions[]            = {
-        {"help", 1, FALSE, "", NULL, NULL, "Prints this message"},
-        {"input", 1, TRUE, "keyword.input", input, setcharValue, "File name for input keywords"}};
-	char *without[] = {"prog", "-input"}, *with[] = {"prog", "-input", "my.input"};
-
-	expectError(parse(rh, 2, without, 2, theOptions), RH_E_INPUT, "parse",
-				"parse, -input without a value");
-	CHECK_OK(parse(rh, 3, with, 2, theOptions));
-	CHECK(!strcmp(input, "my.input"), "parse: -input my.input gave \"%s\"", input);
-}
-
 /* --- The keywords that readInput requires, and NRAYS in 1-D -- ---- */
 
 #define REQUIRED                                                   \
@@ -200,7 +183,7 @@ static void testReadInput(void)
 	remove(path2);
 }
 
-/* --- -showkeywords: readInput prints the keyword table to stderr and
+/* --- --show-keywords: readInput prints the keyword table to stderr and
 	   returns RH_OK; the program ends after it (Q-60: it used to end
 	   the process inside readInput) --               -------------- */
 
@@ -237,10 +220,10 @@ static void testShowKeywords(void)
 	fclose(capture);
 	remove(path);
 
-	CHECK(status == RH_OK && !Failed(rh), "-showkeywords: readInput returned %d (%s: %s)", (int) status,
+	CHECK(status == RH_OK && !Failed(rh), "--show-keywords: readInput returned %d (%s: %s)", (int) status,
 		  rh->error.routine ? rh->error.routine : "", rh->error.message ? rh->error.message : "");
 	CHECK(strstr(text, "KEYWORD") && strstr(text, "ATMOS_FILE") && strstr(text, "(KEYWORD_REQUIRED)"),
-		  "-showkeywords: no keyword table on stderr:\n%s", text);
+		  "--show-keywords: no keyword table on stderr:\n%s", text);
 	ClearError(rh);
 }
 
@@ -252,7 +235,6 @@ int main(void)
 	testGetLine();
 	testSetters();
 	testReadValues();
-	testParse();
 	testReadInput();
 	testShowKeywords();
 

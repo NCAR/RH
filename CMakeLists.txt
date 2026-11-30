@@ -209,17 +209,35 @@ endif()
 # have programs of the same name. Every program and tool gets the program
 # side of src/program (Q-60): fatal.c, the end of a run on an error, which
 # librh.a does not contain; with CLI also RH's command line (options.c,
-# parse.c).
+# GNU options, Q-61).
+#
+# --version prints the version of RH and the `git describe` of the source
+# tree, written to rh_version.h in the build tree at every build (the target
+# rh_version, src/program/rh_version.cmake); the header changes only when
+# the version does, so an unchanged one rebuilds nothing.
+set(RH_GENERATED_DIR ${PROJECT_BINARY_DIR}/generated)
+find_package(Git QUIET)
+add_custom_target(rh_version ALL
+  COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
+          -DTEMPLATE=${RH_SRC}/program/rh_version.h.in
+          -DOUT=${RH_GENERATED_DIR}/rh_version.h -DVERSION=${PROJECT_VERSION}
+          -DGIT=${GIT_EXECUTABLE} -P ${RH_SRC}/program/rh_version.cmake
+  BYPRODUCTS ${RH_GENERATED_DIR}/rh_version.h
+  VERBATIM)
+
 function(rh_program target name)
   cmake_parse_arguments(P "CLI" "INSTALL_NAME" "" ${ARGN})
   set(program_sources ${RH_SRC}/program/fatal.c)
   if(P_CLI)
-    list(APPEND program_sources ${RH_SRC}/program/options.c ${RH_SRC}/program/parse.c)
+    list(APPEND program_sources ${RH_SRC}/program/options.c)
   endif()
   add_executable(${target} ${P_UNPARSED_ARGUMENTS} ${program_sources})
+  if(P_CLI)
+    add_dependencies(${target} rh_version)
+  endif()
   set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
   target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
-                             ${RH_SRC}/program)
+                             ${RH_SRC}/program ${RH_GENERATED_DIR})
   target_link_libraries(${target} PRIVATE rh)
   if(NOT P_INSTALL_NAME)
     set(P_INSTALL_NAME ${name})
@@ -316,6 +334,9 @@ if(Python3_Interpreter_FOUND)
       --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(formal_failure formal_failure
       --rhf1d $<TARGET_FILE:rhf1d>)
+  rh_add_e2e(cli_options cli_options
+      --rhf1d $<TARGET_FILE:rhf1d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
+      --solveray1d $<TARGET_FILE:rhf1d_solveray>)
   rh_add_e2e(solver_failure_2d solver_failure_2d
       --rhsc2d $<TARGET_FILE:rhsc2d>)
   rh_add_e2e(opacity_fudge opacity_fudge

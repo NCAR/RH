@@ -65,7 +65,7 @@ int main(int argc, char *argv[])
 	XDR        xdrs;
 	ActiveSet *as;
 
-	ExitOnError(rh, setOptions(rh, argc, argv));
+	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
 

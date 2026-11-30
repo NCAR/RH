@@ -736,7 +736,7 @@ rh_status readInput(RHState *rh)
 	rh->atmos.vmicro_char *= KM_TO_M;
 	rh->atmos.vmacro_tresh *= KM_TO_M;
 
-	/* --- With the -showkeywords option: the keyword table (the value
+	/* --- With --show-keywords (-s): the keyword table (the value
 		   strings as read); the program ends after readInput (Q-60; it
 		   used to end here) --                          -------------- */
 
@@ -766,7 +766,7 @@ static bool_t keywordSet(const Keyword *theKeywords, int Nkeyword,
 
 /* --- Change the value string of a keyword before or after reading:
 	   a default that depends on the program, or the value in use for
-	   -showkeywords -- ------------------------------------------- */
+	   --show-keywords -- ----------------------------------------- */
 
 static void setKeywordValue(Keyword *theKeywords, int Nkeyword,
 							const char *name, const char *value)
