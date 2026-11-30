@@ -797,6 +797,12 @@ rh_status readCollisionData(RHState *rh, Atom *atom, FILE *fp_atom)
 	CollisionRecord *coll   = NULL, *cr;
 	rh_status        result = RH_OK;
 
+	/* --- Called once per atom, by readAtom: a second call would lose
+		   the records already read --                    -------------- */
+
+	RH_ASSERT(rh, atom->coll == NULL && atom->Ncoll == 0, routineName,
+			  "the collision records of atom %s are already read", atom->ID);
+
 	/* --- For safety, initialize to 1, since we don't check whether it
 		   gets set later on --                          -------------- */
 
