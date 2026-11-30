@@ -871,6 +871,19 @@ flowchart TB
    points on a status must do so only inside a trial. The bugs found on
    the way are B-87 to B-96. Q-61 (#683), not in the plan: GNU-style
    options through `getopt_long`, usage errors exit with 64.*
+   *Q-52 done 2026-11-29 (#686): the stop hook. As built: the poll is told
+   where it is called (an iteration boundary, between G evaluations, in a
+   sweep) and answers run, stop at the boundary, or stop now; only a stop
+   now ends a sweep, and only in the solver's own iterations (not the PRD
+   sub-iterations of NG, the final formal solutions, `initScatter` or
+   gcheck, nor NG with `HYDROSTATIC`). A stop is recorded like an error
+   (`RH_E_STOPPED`; an error replaces it, it never replaces an error); the
+   solver steps back to its last completed iterate; what a stop leaves
+   mid-sweep (the background with `SOLVE_NE = ITERATION`, rates, Jgas, the
+   background-scattering state) is documented in `rh.h`. The programs'
+   `STOP_RH` check lives in `src/program/` and answers only at
+   boundaries, so the programs behave as before.*
+   *Phase 3 done 2026-11-29.*
 4. **Split lifetimes and free everything.** Model, atmosphere and solver
    become separate objects (§3.2): atom data without `Nspace` arrays,
    collision data parsed into memory, `Background()` no longer frees model
@@ -883,7 +896,12 @@ flowchart TB
    second run would not solve n_e from scratch; the PRD damping note; the
    exit flags), the opacity pool sized once from the thread count, the
    background-scattering arrays sized once from the number of wavelengths,
-   and the solver's arrays, which are never freed.
+   and the solver's arrays, which are never freed. Found in phase 3: a
+   second `Iterate` on the same instance writes freed memory, because each
+   solver frees `atom->Gamma` (and the Ng structures) without setting the
+   pointers to NULL (review of Q-52); and a failed reader leaves
+   half-built atoms, molecules and tables on `rh` (Q-55 to Q-59 list them
+   in their notes).
 5. **The stand-alone program and its files.** `librh_io` separates from the
    core; background opacity, PRD weights, Jgas and the angle-dependent
    intensities live in memory with the storage policies of §3.7. One `rh`
