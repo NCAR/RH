@@ -49,7 +49,11 @@ already fixed, with or without numbers, is kept. GitHub links an issue to the
 pull request that closed it only for pull requests into the default branch;
 for the library track's branch (chrysalis, docs/LIBRARY.md §6.1), whose
 issues are closed by hand, the numbers come from the merged pull requests
-into that branch that say "Closes #N". In the table of bugs also
+into that branch that say "Closes #N". A problem that modernize still
+has stays open when chrysalis fixes it (decided 2026-11-29, LIBRARY.md
+§6.1): its issue is open with the label fixed-on-chrysalis, and its cell
+becomes "open (fixed on chrysalis: #n)", with the merged chrysalis pull
+requests that say "Fixed on chrysalis: #N"; it counts as open. In the table of bugs also
 present upstream (a "Fixed here" column), an empty cell ("—") of a closed
 issue gets links to those pull requests. Cells that change are listed.
 Without a working `gh` the cells are left as they are.
@@ -117,27 +121,34 @@ def apply_fragments(text, frags, states=None):
 
 # The integration branch of the library track (docs/LIBRARY.md §6.1)
 SIDE_BRANCH = "chrysalis"
+SIDE_LABEL = "fixed-on-chrysalis"
+SIDE_ONLY = re.compile(r"(?i)\bfixed on chrysalis:\s*(#\d+(?:[^#;\n]*?(?:,|and)\s*#\d+)*)")
 
 
 def github_states(repo="dwijn/RH"):
-    """{ID: (status, [merged PR numbers that closed it])} from the issue
-    states, or None if gh is unavailable."""
+    """{ID: (status, [merged PR numbers])} from the issue states, or None if
+    gh is unavailable. status is fixed (with the PRs that closed it),
+    wontfix, open, or open-chrysalis (open, labelled fixed-on-chrysalis,
+    with the chrysalis PRs that say "Fixed on chrysalis: #N")."""
     def gh_json(*a):
         return json.loads(subprocess.run(["gh", *a, "-R", repo, "--limit", "1000"],
                                          capture_output=True, text=True, check=True).stdout)
     try:
         issues = gh_json("issue", "list", "--state", "all", "--json",
-                         "number,title,state,stateReason,closedByPullRequestsReferences")
+                         "number,title,state,stateReason,labels,closedByPullRequestsReferences")
         merged = {p["number"] for p in gh_json("pr", "list", "--state", "merged",
                                                 "--json", "number")}
         # Pull requests merged into the library track's branch: GitHub does
         # not close or link issues for them, so read their "Closes #N"
-        side = {}
+        side, side_only = {}, {}
         for p in gh_json("pr", "list", "--state", "merged", "--base", SIDE_BRANCH,
                          "--json", "number,body"):
             for n in re.findall(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)",
                                 p.get("body") or ""):
                 side.setdefault(int(n), set()).add(p["number"])
+            for mm in SIDE_ONLY.finditer(p.get("body") or ""):
+                for n in re.findall(r"#(\d+)", mm.group(1)):
+                    side_only.setdefault(int(n), set()).add(p["number"])
     except (OSError, subprocess.CalledProcessError) as e:
         print(f"warning: no issue states from GitHub ({e}); status cells unchanged",
               file=sys.stderr)
@@ -148,7 +159,10 @@ def github_states(repo="dwijn/RH"):
         if not m:
             continue
         if i["state"] == "OPEN":
-            states[m.group(1)] = ("open", [])
+            if SIDE_LABEL in [l["name"] for l in i.get("labels") or []]:
+                states[m.group(1)] = ("open-chrysalis", sorted(side_only.get(i.get("number"), ())))
+            else:
+                states[m.group(1)] = ("open", [])
         elif i.get("stateReason") == "NOT_PLANNED":
             states[m.group(1)] = ("wontfix", [])
         else:
@@ -173,8 +187,16 @@ def apply_github(text, states):
         id_, old = m.group(2), m.group(4)
         new, prs = states.get(id_, (None, []))
         kind = old.split(" (")[0]
+        if new == "open-chrysalis":
+            new = "open (fixed on chrysalis" + (": " + ", ".join(f"#{n}" for n in prs)
+                                                if prs else "") + ")"
+            if new == old:
+                return m.group(0)
+            print(f"status {id_}: {old} -> {new}", file=sys.stderr)
+            return f"{m.group(1)}{m.group(3)}{new} |"
         bare_fixed = new == kind == "fixed" and old == "fixed" and prs
-        if new is None or (new == kind and not bare_fixed) or \
+        if new is None or (new == kind and old == kind and not bare_fixed) or \
+           (new == "fixed" == kind and not bare_fixed) or \
            (new == "open" and kind == "in progress"):
             return m.group(0)
         if new == "fixed" and prs:
@@ -182,7 +204,8 @@ def apply_github(text, states):
         print(f"status {id_}: {old} -> {new}", file=sys.stderr)
         return f"{m.group(1)}{m.group(3)}{new} |"
     text = re.sub(r"^(\| \[?([A-Z]+-[0-9]+)\]?)([^\n]*\| )"
-                  r"(open|fixed(?: \([^)|\n]*\))?|wontfix|in progress) \|$", fix, text,
+                  r"(open(?: \(fixed on chrysalis[^)|\n]*\))?|fixed(?: \([^)|\n]*\))?|wontfix|in progress) \|$",
+                  fix, text,
                   flags=re.M)
 
     lines, col = text.split("\n"), None
@@ -363,6 +386,8 @@ def chipify(m):
 body = re.sub(r"<td>(high|medium|low|open|fixed|wontfix|in progress)</td>", chipify, body)
 body = re.sub(r"<td>fixed (\([^<]*\))</td>",
               lambda m: f'<td><span class="chip st-fixed">fixed</span> {m.group(1)}</td>', body)
+body = re.sub(r"<td>open (\(fixed on chrysalis[^<]*\))</td>",
+              lambda m: f'<td><span class="chip st-open">open</span> {m.group(1)}</td>', body)
 body = re.sub(r"<td>(open — [^<]*)</td>",
               lambda m: f'<td><span class="chip st-open">open</span> {m.group(1)[7:]}</td>', body)
 
