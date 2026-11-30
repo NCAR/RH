@@ -2,7 +2,7 @@
 
 	   Tabulated collision rates (OMEGA, CE, CI, CP, CH0, CH+, CH)
 	   outside the temperature range of their table (N-53 d):
-	   CollisionRate with synthetic atom files.
+	   readCollisionData and CollisionRate with synthetic atom files.
 
 	   -- inside the range, a CE table that is C0 Omega / (g_i T) of a
 		  power-law Omega gives the same rate as the OMEGA table of that
@@ -48,8 +48,10 @@ static void run_logged(const char *records)
 	CHECK(n < sizeof(text), "%s", "records too long");
 	rh->commandline.logfile = log;
 	fp                      = fmemopen(text, n, "r");
-	CHECK(CollisionRate(rh, &atom, fp) == RH_OK, "CollisionRate failed: %s", rh->error.message);
+	CHECK(readCollisionData(rh, &atom, fp) == RH_OK, "readCollisionData failed: %s", rh->error.message);
 	fclose(fp);
+	CHECK(CollisionRate(rh, &atom) == RH_OK, "CollisionRate failed: %s", rh->error.message);
+	freeCollisionData(rh, &atom);
 	rh->commandline.logfile = old;
 	fclose(log);
 	snprintf(logText, sizeof(logText), "%s", buf);

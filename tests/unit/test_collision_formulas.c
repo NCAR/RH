@@ -1,7 +1,7 @@
 /* ------- file: ------------------- test_collision_formulas.c -------
 
-	   Collision rates given by formulas (N-34): CollisionRate with
-	   synthetic atom files.
+	   Collision rates given by formulas (N-34): readCollisionData and
+	   CollisionRate with synthetic atom files.
 
 	   -- the formula records of Atoms/C_I+II_9.atom (SHULL82, BADNELL,
 		  AR85-CDI, AR85-CEA, SUMMERS) give finite, non-negative rates at
@@ -12,8 +12,9 @@
 		  with one message per record and run, and the rates elsewhere
 		  are unchanged;
 	   -- coefficients that cannot be right (not finite, negative
-		  energy, T1 > T2, ...) make CollisionRate fail with RH_E_DATA
-		  when read, and it frees what it holds;
+		  energy, T1 > T2, ...) make readCollisionData fail with
+		  RH_E_DATA, and it frees what it holds (Q-63: the records are
+		  read once, before any rate is computed);
 	   -- AR85-CHP takes the proton density from the last level of the
 		  hydrogen model, whatever its number of levels (it was level 5,
 		  a bound level of H_20 and beyond the array for fewer levels);
@@ -95,8 +96,8 @@ static const char *c_records =
 	"AR85-CEA   4   8  1.00e+00\n"
 	"END\n";
 
-/* --- Run CollisionRate on a file with the records; the log goes to
-	   logPath (empty file when no message) -- ------------------- */
+/* --- Read the records of a file and run CollisionRate on them; the
+	   log goes to logPath (empty file when no message) -- --------- */
 
 static rh_status run(const char *records)
 {
@@ -108,8 +109,12 @@ static rh_status run(const char *records)
 	n = (size_t) snprintf(buf, sizeof(buf), "%sEND\n", records);
 	CHECK(n < sizeof(buf), "records too long");
 	fp     = fmemopen(buf, n, "r");
-	status = CollisionRate(rh, &atom, fp);
+	status = readCollisionData(rh, &atom, fp);
 	fclose(fp);
+	if (status == RH_OK) {
+		status = CollisionRate(rh, &atom);
+		freeCollisionData(rh, &atom);
+	}
 	return status;
 }
 
@@ -142,7 +147,8 @@ static int count(const char *needle)
 	return n;
 }
 
-/* --- The status of CollisionRate on records; the error is cleared -- */
+/* --- The status of reading and evaluating records; the error is
+	   cleared --                                       -------------- */
 
 static rh_status status_of(const char *records)
 {

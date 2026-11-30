@@ -504,8 +504,8 @@ static void rateCheckInit(RateCheck *rc)
 }
 
 /* --- The records already reported for an atom, kept in the atom
-	   (CollisionRate reads the records again whenever the electron
-	   density changes, so the state cannot be in the record).
+	   (CollisionRate evaluates the records again whenever the electron
+	   density changes, and warns once per record, atom and run).
 	   Freed with the atom, or by freeRateReports to start again -- -- */
 
 struct RateReports {
@@ -572,7 +572,7 @@ static rh_status checkFiniteValues(RHState *rh, const Atom *atom, const char *ke
 					 " coefficient (%g, number %d).\n Fix or remove this record"
 					 " in the atom file",
 					 atom->ID, keyword, i1, i2, v[m], m + 1);
-		return Fail(rh, RH_E_DATA, "CollisionRate", "%s", msg);
+		return Fail(rh, RH_E_DATA, "readCollisionData", "%s", msg);
 	}
 	return RH_OK;
 }
@@ -586,7 +586,7 @@ static rh_status rateCheckCoeffError(RHState *rh, const Atom *atom, const char *
 			 "Atom %s: collision record %.20s %d %d: %.200s (%g).\n Fix or remove this"
 			 " record in the atom file",
 			 atom->ID, keyword, i1, i2, what, value);
-	return Fail(rh, RH_E_DATA, "CollisionRate", "%s", msg);
+	return Fail(rh, RH_E_DATA, "readCollisionData", "%s", msg);
 }
 
 /* --- A contribution *x (s^-1) to C at temperature T: fails when it is
@@ -738,50 +738,64 @@ static void tableRangeReport(RHState *rh, const TableRange *tr, Atom *atom, int 
 
 /* ------- end ---------------------------- RateCheck.c ----------- */
 
-/* ------- begin -------------------------- CollisionRate.c --------- */
+/* ------- begin -------------------------- readCollisionData.c ----- */
 
 #define MSHELL 5
 
-rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
+/* --- The collision section of an active atom's file (MULTI's GENCOL
+	   format) is read once, with the atom, into records in the order of
+	   the file (Q-63). A record keeps what its evaluation needs: the
+	   temperature grid and the SUMMERS factor in force when it was read
+	   (copies, so evaluation does not depend on the order of reading),
+	   the coefficients, and for a table its interpolant. Checks that
+	   only the data decide are made here, before any rate is computed;
+	   those that depend on the atmosphere are made by CollisionRate.
+	   B-80 (records that are not validated) is unchanged. -- ------- */
+
+/* --- The keyword of a record, as a string that lives as long as the
+	   program (the keywords of the records, all known here) -- ----- */
+
+static const char *recordKeyword(const char *keyword)
 {
-	const char   routineName[] = "CollisionRate";
-	register int k, n, m, ii;
+	static const char *const known[] = {
+		"OMEGA", "CE", "CI", "CP", "CH0", "CH+", "CH", "AR85-CHP", "AR85-CHH",
+		"AR85-CEA", "BURGESS", "SHULL82", "BADNELL", "AR85-CDI"};
+	int n;
 
-	char inputLine[MAX_LINE_SIZE], keyword[MAX_LINE_SIZE], *pointer,
-		labelStr[MAX_LINE_SIZE];
-	int nitem, i1 = 0, i2 = 0, i = 0, j = 0, ij, ji = 0,
-			   Nlevel = atom->Nlevel, Nitem, Ntemp = 0, status;
-	long       Nspace = rh->atmos.Nspace;
-	double     dE, C0, *T, *coeff, *C, Cdown, Cup, gij, *np, xj, fac, fxj;
-	PchipTable ctable;
-	RateCheck  rc;
-	TableRange tabrange[NTABLE_TYPES];
-	rh_status  result = RH_OK;
+	for (n = 0; n < (int) (sizeof(known) / sizeof(known[0])); n++)
+		if (!strcmp(keyword, known[n])) return known[n];
+	return NULL;
+}
 
-	int      Ncoef = 0, Nrow = 0;
-	double **cdi = NULL, **badi = NULL;
-	double   acolsh, tcolsh, aradsh, xradsh, adish, bdish, t0sh, t1sh, summrs, tg, cdn, cup;
-	double   ar85t1, ar85t2, ar85a, ar85b, ar85c, ar85d, t4;
-	double   de, zz, betab, cbar, dekt, dekti, wlog, wb, sumscl, e1, nefac, f1xj;
+static void freeCollisionRecord(RHState *rh, CollisionRecord *cr)
+{
+	free(cr->coeff);
+	free(cr->T);
+	if (tableType(cr->keyword) >= 0) pchipTableFree(&cr->table);
+	if (cr->rows != NULL) freeMatrix(rh, (void **) cr->rows);
+}
 
-	getCPU(rh, 3, TIME_START, NULL);
+void freeCollisionData(RHState *rh, Atom *atom)
+{
+	int n;
 
-	memset(tabrange, 0, sizeof(tabrange));
-	C0 = ((E_RYDBERG / sqrt(M_ELECTRON)) * PI * SQ(RBOHR)) *
-		 sqrt(8.0 / (PI * KBOLTZMANN));
+	for (n = 0; n < atom->Ncoll; n++) freeCollisionRecord(rh, &atom->coll[n]);
+	free(atom->coll);
+	atom->coll  = NULL;
+	atom->Ncoll = 0;
+}
 
-	/* --- atom->C is allocated in readAtom; this routine is called
-		   again when the electron density changes, so reuse it -- --- */
+rh_status readCollisionData(RHState *rh, Atom *atom, FILE *fp_atom)
+{
+	const char   routineName[] = "readCollisionData";
+	register int n, m;
 
-	if (atom->C == NULL) atom->C = matrix_double(rh, SQ(Nlevel), Nspace);
-	for (ij = 0; ij < SQ(Nlevel); ij++) {
-		for (k = 0; k < Nspace; k++) {
-			atom->C[ij][k] = 0.0;
-		}
-	}
-
-	T = coeff = NULL;
-	C         = (double *) mallocOrAbort(Nspace * sizeof(double));
+	char inputLine[MAX_LINE_SIZE], keyword[MAX_LINE_SIZE], *pointer;
+	int  nitem = 0, i1 = 0, i2 = 0, Nitem = 0, Ntemp = 0, status,
+		Ncoll = 0, Nalloc = 0, Ncoef = 0, Nrow = 0;
+	double          *T = NULL, *coeff = NULL, sumscl, **cdi = NULL, **badi = NULL;
+	CollisionRecord *coll   = NULL, *cr;
+	rh_status        result = RH_OK;
 
 	/* --- For safety, initialize to 1, since we don't check whether it
 		   gets set later on --                          -------------- */
@@ -817,7 +831,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 				result = Fail(rh, RH_E_DATA, routineName, "Atom %s: %s collision data for levels %d %d"
 														  " before any TEMP line",
 							  atom->ID, keyword, i1, i2);
-				goto cleanup;
+				goto failed;
 			}
 			Nitem = Ntemp;
 			coeff = (double *) reallocOrAbort(coeff, Nitem * sizeof(double));
@@ -826,13 +840,6 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 				if ((pointer = strtok(NULL, " ")) == NULL) break;
 				nitem += sscanf(pointer, "%lf", coeff + n);
 			}
-			/* --- Transitions i -> j are stored at index ji, transitions
-			   j -> i are stored under ij. --            -------------- */
-
-			i  = MIN(i1, i2);
-			j  = MAX(i1, i2);
-			ij = i * Nlevel + j;
-			ji = j * Nlevel + i;
 
 		} else if (!strcmp(keyword, "AR85-CHP") || !strcmp(keyword, "AR85-CHH")) {
 
@@ -847,11 +854,6 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 				nitem += sscanf(pointer, "%lf", coeff + n);
 			}
 
-			i  = MIN(i1, i2);
-			j  = MAX(i1, i2);
-			ij = i * Nlevel + j;
-			ji = j * Nlevel + i;
-
 		} else if (!strcmp(keyword, "AR85-CEA") ||
 				   !strcmp(keyword, "BURGESS")) {
 
@@ -862,11 +864,6 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 			coeff    = (double *) reallocOrAbort(coeff, Nitem * sizeof(double));
 			coeff[0] = atof(strtok(NULL, " "));
 			nitem    = 1;
-
-			i  = MIN(i1, i2);
-			j  = MAX(i1, i2);
-			ij = i * Nlevel + j;
-			ji = j * Nlevel + i;
 
 		} else if (!strcmp(keyword, "SHULL82")) {
 
@@ -880,11 +877,6 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 				if ((pointer = strtok(NULL, " ")) == NULL) break;
 				nitem += sscanf(pointer, "%lf", coeff + n);
 			}
-
-			i  = MIN(i1, i2);
-			j  = MAX(i1, i2);
-			ij = i * Nlevel + j;
-			ji = j * Nlevel + i;
 
 		} else if (!strcmp(keyword, "BADNELL")) {
 
@@ -900,7 +892,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 				result = Fail(rh, RH_E_DATA, routineName, "Atom %s: collision record BADNELL %d %d: the"
 														  " number of coefficients must be positive (%d)",
 							  atom->ID, i1, i2, Ncoef);
-				goto cleanup;
+				goto failed;
 			}
 			Nrow  = 2;
 			Nitem = Nrow * Ncoef;
@@ -916,11 +908,6 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 					nitem += sscanf(pointer, "%lf", badi[m] + n);
 				}
 			}
-
-			i  = MIN(i1, i2);
-			j  = MAX(i1, i2);
-			ij = i * Nlevel + j;
-			ji = j * Nlevel + i;
 
 		} else if (!strcmp(keyword, "SUMMERS")) {
 
@@ -944,7 +931,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 														  " of the dielectronic recombination (SUMMERS) must be"
 														  " between 0 and 1 (%g)",
 							  atom->ID, sumscl);
-				goto cleanup;
+				goto failed;
 			}
 
 		} else if (!strcmp(keyword, "AR85-CDI")) {
@@ -957,12 +944,12 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 				result = Fail(rh, RH_E_DATA, routineName, "Atom %s: collision record AR85-CDI %d %d: the"
 														  " number of shells must be positive (%d)",
 							  atom->ID, i1, i2, Nrow);
-				goto cleanup;
+				goto failed;
 			}
 			if (Nrow > MSHELL) {
 				result = Fail(rh, RH_E_DATA, routineName, "Nrow: %i greater than mshell %i",
 							  Nrow, MSHELL);
-				goto cleanup;
+				goto failed;
 			}
 
 			Nitem = Nrow * MSHELL;
@@ -979,29 +966,24 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 				}
 			}
 
-			i  = MIN(i1, i2);
-			j  = MAX(i1, i2);
-			ij = i * Nlevel + j;
-			ji = j * Nlevel + i;
-
 		} else if (strstr(keyword, "END")) {
 			break;
 		} else {
 			result = Fail(rh, RH_E_DATA, routineName, "Unknown keyword: !%s!", keyword);
-			goto cleanup;
+			goto failed;
 		}
 
 		if (nitem != Nitem) {
 			result = Fail(rh, RH_E_DATA, routineName, "\n Read %d, not %d items (keyword = %s)\n",
 						  nitem, Nitem, keyword);
-			goto cleanup;
+			goto failed;
 		}
 		/* --- Records with formulas: the coefficients must be finite and
 			   have the signs that the formula needs (N-34). The sign of
 			   the result may also depend on T, see rateChecked -- ----- */
 
 		if (!strcmp(keyword, "SHULL82")) {
-			RH_TRY_GOTO(result, cleanup, checkFiniteValues(rh, atom, keyword, i1, i2, coeff, Nitem, NULL));
+			RH_TRY_GOTO(result, failed, checkFiniteValues(rh, atom, keyword, i1, i2, coeff, Nitem, NULL));
 
 			/* --- Stop only where the formula is invalid: a negative A
 				   makes the collisional term negative at every T; the other
@@ -1010,57 +992,176 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 				   sum) -- --------------------------------------- */
 
 			if (coeff[0] < 0.0)
-				RH_TRY_GOTO(result, cleanup, rateCheckCoeffError(rh, atom, keyword, i1, i2, "the collisional ionization coefficient A must not be negative", coeff[0]));
+				RH_TRY_GOTO(result, failed, rateCheckCoeffError(rh, atom, keyword, i1, i2, "the collisional ionization coefficient A must not be negative", coeff[0]));
 			if (coeff[4] != 0.0 && coeff[6] < 0.0)
-				RH_TRY_GOTO(result, cleanup, rateCheckCoeffError(rh, atom, keyword, i1, i2, "the temperature T0 of the dielectronic term must not be negative", coeff[6]));
+				RH_TRY_GOTO(result, failed, rateCheckCoeffError(rh, atom, keyword, i1, i2, "the temperature T0 of the dielectronic term must not be negative", coeff[6]));
 			if (coeff[4] != 0.0 && coeff[5] != 0.0 && coeff[7] < 0.0)
-				RH_TRY_GOTO(result, cleanup, rateCheckCoeffError(rh, atom, keyword, i1, i2, "the temperature T1 of the dielectronic term must not be negative", coeff[7]));
+				RH_TRY_GOTO(result, failed, rateCheckCoeffError(rh, atom, keyword, i1, i2, "the temperature T1 of the dielectronic term must not be negative", coeff[7]));
 		} else if (!strcmp(keyword, "BADNELL")) {
-			RH_TRY_GOTO(result, cleanup, checkFiniteValues(rh, atom, keyword, i1, i2, badi[0], Ncoef, NULL));
-			RH_TRY_GOTO(result, cleanup, checkFiniteValues(rh, atom, keyword, i1, i2, badi[1], Ncoef, NULL));
+			RH_TRY_GOTO(result, failed, checkFiniteValues(rh, atom, keyword, i1, i2, badi[0], Ncoef, NULL));
+			RH_TRY_GOTO(result, failed, checkFiniteValues(rh, atom, keyword, i1, i2, badi[1], Ncoef, NULL));
 			for (n = 0; n < Ncoef; n++) {
 				if (badi[1][n] != 0.0 && badi[0][n] < 0.0)
-					RH_TRY_GOTO(result, cleanup, rateCheckCoeffError(rh, atom, keyword, i1, i2, "an energy E_i (first row) with a coefficient must not be negative", badi[0][n]));
+					RH_TRY_GOTO(result, failed, rateCheckCoeffError(rh, atom, keyword, i1, i2, "an energy E_i (first row) with a coefficient must not be negative", badi[0][n]));
 			}
 		} else if (!strcmp(keyword, "AR85-CDI")) {
 			for (m = 0; m < Nrow; m++) {
-				RH_TRY_GOTO(result, cleanup, checkFiniteValues(rh, atom, keyword, i1, i2, cdi[m], MSHELL, NULL));
+				RH_TRY_GOTO(result, failed, checkFiniteValues(rh, atom, keyword, i1, i2, cdi[m], MSHELL, NULL));
 
 				/* --- A row of zeros (padding) is skipped in the
 					   evaluation -- ----------------------------- */
 
 				if (cdi[m][0] <= 0.0 && (cdi[m][1] != 0.0 || cdi[m][2] != 0.0 ||
 										 cdi[m][3] != 0.0 || cdi[m][4] != 0.0))
-					RH_TRY_GOTO(result, cleanup, rateCheckCoeffError(rh, atom, keyword, i1, i2, "the ionization energy of a shell (first column) must be positive", cdi[m][0]));
+					RH_TRY_GOTO(result, failed, rateCheckCoeffError(rh, atom, keyword, i1, i2, "the ionization energy of a shell (first column) must be positive", cdi[m][0]));
 			}
 		} else if (!strcmp(keyword, "AR85-CEA") || !strcmp(keyword, "BURGESS") ||
 				   !strcmp(keyword, "AR85-CHP") || !strcmp(keyword, "AR85-CHH")) {
-			RH_TRY_GOTO(result, cleanup, checkFiniteValues(rh, atom, keyword, i1, i2, coeff, Nitem, NULL));
+			RH_TRY_GOTO(result, failed, checkFiniteValues(rh, atom, keyword, i1, i2, coeff, Nitem, NULL));
 		}
 
-		/* --- End of the reading section. Now filling the collision matrix
+		/* --- TEMP and SUMMERS set what the records after them use --- */
 
-			   Interpolation in temperature T for all spatial locations:
-			   monotone cubic Hermite in log T and log of the tabulated
-			   value (pchip.c), which keeps the rates positive and adds no
-			   extrema; the end values outside the table (N-32). Before,
-			   a cubic spline in T rang through tables with one steep or
-			   bad value and made rates negative. --      -------------- */
+		if (!strcmp(keyword, "TEMP") || !strcmp(keyword, "SUMMERS")) continue;
 
-		if (!strcmp(keyword, "OMEGA") || !strcmp(keyword, "CE") ||
-			!strcmp(keyword, "CI") || !strcmp(keyword, "CP") ||
-			!strcmp(keyword, "CH0") || !strcmp(keyword, "CH+") ||
-			!strcmp(keyword, "CH")) {
+		if (Ncoll == Nalloc) {
+			Nalloc = (Nalloc == 0) ? 32 : 2 * Nalloc;
+			coll   = (CollisionRecord *) reallocOrAbort(coll, Nalloc * sizeof(CollisionRecord));
+		}
+		cr = &coll[Ncoll++];
+		memset(cr, 0, sizeof(*cr));
+		cr->keyword = recordKeyword(keyword);
+		cr->i1      = i1;
+		cr->i2      = i2;
+		cr->sumscl  = sumscl;
 
-			/* --- Tabulated rates must be finite: a record with Inf or NaN
-				   (e.g. a failed van Regemorter evaluation when the file was
-				   made) would otherwise crash the spline with no hint of
-				   where the problem is --                   -------------- */
+		if (!strcmp(keyword, "BADNELL")) {
+			cr->rows  = badi;
+			cr->Nrow  = Nrow;
+			cr->Ncoef = Ncoef;
+			badi      = NULL;
+		} else if (!strcmp(keyword, "AR85-CDI")) {
+			cr->rows = cdi;
+			cr->Nrow = Nrow;
+			cdi      = NULL;
+		} else {
+			cr->Nitem = Nitem;
+			cr->coeff = (double *) mallocOrAbort(Nitem * sizeof(double));
+			memcpy(cr->coeff, coeff, Nitem * sizeof(double));
 
-			RH_TRY_GOTO(result, cleanup, checkFiniteValues(rh, atom, keyword, i1, i2, coeff, Nitem, T));
-			RH_TRY_GOTO(result, cleanup, pchipTableInit(rh, &ctable, Nitem, T, coeff, PCHIP_LOGLOG));
-			pchipTableEval(&ctable, Nspace, rh->atmos.T, C);
-			pchipTableFree(&ctable);
+			if (tableType(keyword) >= 0) {
+
+				/* --- Tabulated rates must be finite: a record with Inf or
+					   NaN (e.g. a failed van Regemorter evaluation when the
+					   file was made) would otherwise crash the
+					   interpolation with no hint of where the problem is.
+					   The interpolant (monotone cubic Hermite in log T and
+					   the log of the value, N-32) is made once, here -- */
+
+				cr->T = (double *) mallocOrAbort(Nitem * sizeof(double));
+				memcpy(cr->T, T, Nitem * sizeof(double));
+				RH_TRY_GOTO(result, failed, checkFiniteValues(rh, atom, keyword, i1, i2, coeff, Nitem, T));
+				RH_TRY_GOTO(result, failed, pchipTableInit(rh, &cr->table, Nitem, T, coeff, PCHIP_LOGLOG));
+			}
+		}
+	}
+
+	if (status == EOF) {
+		result = Fail(rh, RH_E_DATA, routineName, "Reached end of datafile before all data was read");
+		goto failed;
+	}
+	free(T);
+	free(coeff);
+	atom->coll  = coll;
+	atom->Ncoll = Ncoll;
+	return RH_OK;
+
+	/* --- What was read is freed; the atom gets no records -- ------- */
+
+failed:
+	for (n = 0; n < Ncoll; n++) freeCollisionRecord(rh, &coll[n]);
+	free(coll);
+	if (badi != NULL) freeMatrix(rh, (void **) badi);
+	if (cdi != NULL) freeMatrix(rh, (void **) cdi);
+	free(T);
+	free(coeff);
+	return result;
+}
+/* ------- end ---------------------------- readCollisionData.c ----- */
+
+/* ------- begin -------------------------- CollisionRate.c --------- */
+
+/* --- The collision rates of an active atom from its records (read by
+	   readCollisionData), for the current atmosphere and LTE
+	   populations; called again whenever they change (SOLVE_NE =
+	   ITERATION) --                                    -------------- */
+
+rh_status CollisionRate(RHState *rh, struct Atom *atom)
+{
+	register int k, m, ii, nc;
+
+	char        labelStr[MAX_LINE_SIZE];
+	const char *keyword;
+	int         i1, i2, i, j, ij, ji, n, Nlevel = atom->Nlevel, Nitem, Ncoef, Nrow;
+	long        Nspace = rh->atmos.Nspace;
+	double      dE, C0, *T, *coeff, *C, Cdown, Cup, gij, *np, xj, fac, fxj, sumscl;
+	RateCheck   rc;
+	TableRange  tabrange[NTABLE_TYPES];
+	rh_status   result = RH_OK;
+
+	double *const *cdi, *const *badi;
+	double acolsh, tcolsh, aradsh, xradsh, adish, bdish, t0sh, t1sh, summrs, tg, cdn, cup;
+	double ar85t1, ar85t2, ar85a, ar85b, ar85c, ar85d, t4;
+	double de, zz, betab, cbar, dekt, dekti, wlog, wb, e1, nefac, f1xj;
+
+	const CollisionRecord *cr;
+
+	getCPU(rh, 3, TIME_START, NULL);
+
+	memset(tabrange, 0, sizeof(tabrange));
+	C0 = ((E_RYDBERG / sqrt(M_ELECTRON)) * PI * SQ(RBOHR)) *
+		 sqrt(8.0 / (PI * KBOLTZMANN));
+
+	/* --- atom->C is allocated in readAtom; this routine is called
+		   again when the electron density changes, so reuse it -- --- */
+
+	if (atom->C == NULL) atom->C = matrix_double(rh, SQ(Nlevel), Nspace);
+	for (ij = 0; ij < SQ(Nlevel); ij++) {
+		for (k = 0; k < Nspace; k++) {
+			atom->C[ij][k] = 0.0;
+		}
+	}
+	C = (double *) mallocOrAbort(Nspace * sizeof(double));
+
+	for (nc = 0; nc < atom->Ncoll; nc++) {
+		cr      = &atom->coll[nc];
+		keyword = cr->keyword;
+		i1      = cr->i1;
+		i2      = cr->i2;
+		Nitem   = cr->Nitem;
+		coeff   = cr->coeff;
+		T       = cr->T;
+		sumscl  = cr->sumscl;
+		badi = cdi = cr->rows;
+		Ncoef      = cr->Ncoef;
+		Nrow       = cr->Nrow;
+
+		/* --- Transitions i -> j are stored at index ji, transitions
+			   j -> i are stored under ij. --            -------------- */
+
+		i  = MIN(i1, i2);
+		j  = MAX(i1, i2);
+		ij = i * Nlevel + j;
+		ji = j * Nlevel + i;
+
+		/* --- Tables: interpolation in temperature T for all spatial
+			   locations: monotone cubic Hermite in log T and log of the
+			   tabulated value (pchip.c), which keeps the rates positive
+			   and adds no extrema; the end values outside the table
+			   (N-32). --                                -------------- */
+
+		if (tableType(keyword) >= 0) {
+			pchipTableEval(&cr->table, Nspace, rh->atmos.T, C);
 			tableRangeCount(rh, &tabrange[tableType(keyword)], T, Nitem, Nspace);
 		}
 
@@ -1214,8 +1315,6 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 				atom->C[ji][k] += cup;
 			}
 			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
-			freeMatrix(rh, (void **) badi);
-			badi = NULL;
 
 		} else if (!strcmp(keyword, "AR85-CDI")) {
 
@@ -1250,8 +1349,6 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 				atom->C[ji][k] += cup;
 			}
 			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
-			freeMatrix(rh, (void **) cdi);
-			cdi = NULL;
 
 		} else if (!strcmp(keyword, "AR85-CEA")) {
 
@@ -1361,10 +1458,6 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 		}
 	}
 
-	if (status == EOF) {
-		result = Fail(rh, RH_E_DATA, routineName, "Reached end of datafile before all data was read");
-		goto cleanup;
-	}
 	for (n = 0; n < NTABLE_TYPES; n++)
 		tableRangeReport(rh, &tabrange[n], atom, n, Nspace);
 
@@ -1374,11 +1467,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom, FILE *fp_atom)
 	/* --- Clean up, also after a failure --             -------------- */
 
 cleanup:
-	if (badi != NULL) freeMatrix(rh, (void **) badi);
-	if (cdi != NULL) freeMatrix(rh, (void **) cdi);
 	free(C);
-	free(T);
-	free(coeff);
 	return result;
 }
 /* ------- end ---------------------------- CollisionRate.c --------- */
