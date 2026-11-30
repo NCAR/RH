@@ -214,7 +214,7 @@ flowchart LR
   E["rh_env\n(threads, log, stop)"] --> S1
 ```
 
-- **Proposed: the wavelength grid belongs to the model.** Two model flags,
+- **Proposed, agreed 2026-11-30 (Q-65): the wavelength grid belongs to the model.** Two model flags,
   *moving* (asymmetric line grids) and *polarized* (Zeeman points for
   polarizable lines), replace today's dependence on `atmos.moving` and
   `atmos.Stokes`. The stand-alone program sets them from the atmosphere
@@ -552,11 +552,11 @@ found by its position in the element table; the van der Waals perturbers
 are H and He only; 1-D hydrostatic equilibrium counts electrons only from
 metals with model atoms.
 
-**When.** A1 to A4 become model input in phase 4, when abundances move
-into `rh_model`; the configuration syntax comes in phase 5. A5 (N-69) is a
-physics fix that changes results and does not depend on the library work:
-it is fixed on `modernize`. The partition-function warning can go on
-`modernize` too.
+**When.** *Decided 2026-11-30:* all of them are work on `modernize`, not
+on the library track, which stays a conversion of the code with results
+unchanged: A1 is N-70, A2 N-71, A3 F-13, A4 F-14, A5 N-69. Phase 4 only
+moves the abundances into the model part. The partition-function warning
+goes on `modernize` too.
 
 ---
 
@@ -902,6 +902,21 @@ flowchart TB
    pointers to NULL (review of Q-52); and a failed reader leaves
    half-built atoms, molecules and tables on `rh` (Q-55 to Q-59 list them
    in their notes).
+   *Agreed 2026-11-30 (survey and proposal:
+   `claude/RH/evidence/lib-phase4-survey`):* seven steps, each with results
+   unchanged, in this order: the two-solves test first, so that every later
+   step is checked by it (Q-62); collision data parsed into memory once
+   (Q-63); `Background` no longer frees or re-reads model data, the Kurucz
+   lines read once and kept (Q-64); the model independent of the
+   atmosphere, with the grid flags as options (Q-65); the per-atmosphere
+   arrays out of the atom structs into per-atom solver records (Q-66); a
+   solve starts from scratch, warm start only on request (Q-67); the
+   internal parts `RHModel`, `RHAtmos` and `RHSolver` with their free paths
+   (Q-68). The `rh_` names stay for the API of phase 6. A model outlives its
+   solvers by a documented rule (§8, item 5). The survey also found three
+   things this list did not have: `rho_prd` carried from one solve to the
+   next, `Jgas.dat` read from the working directory, and the Kurucz lines
+   read on every `Background`.
 5. **The stand-alone program and its files.** `librh_io` separates from the
    core; background opacity, PRD weights, Jgas and the angle-dependent
    intensities live in memory with the storage policies of §3.7. One `rh`
@@ -978,8 +993,9 @@ on review (user, 2026-11-24).
 3. Synthesis on wavelengths outside the model's grid (§3.3): when, and with
    which opacities.
 4. Cython or cffi for the Python binding.
-5. Reference counting of tables and models, or the documented rule that a
-   model outlives its solvers.
+5. *Settled 2026-11-30:* the documented rule that a model outlives its
+   solvers, from phase 4; reference counting of tables and models, if
+   wanted, with the API of phase 6.
 6. Output and checkpoint format of the stand-alone program: RH's XDR
    files, or a structured format (HDF5, netCDF). The library does not care;
    `rhanalyze` would need a reader for a new format.
