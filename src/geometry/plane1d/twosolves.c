@@ -23,15 +23,32 @@
 			  the keyword file for the second run (an inversion's next
 			  column)
 
+	   In the modes solve, atmos and other the model is kept: the second
+	   run does not read the atoms and molecules again or sort the
+	   wavelengths (readAtomicModels, readMolecularModels, SortLambda),
+	   on purpose. The driver leaves out rhf1d's timers (getCPU,
+	   printTotalCPU) and sets the floating-point traps before setOptions;
+	   neither changes a compared file.
+
 	   After run N (1, 2) every file in the working directory that the
 	   run created or changed (size, modification or status-change time,
 	   inode) is copied to runN/; the files stay where they are, so the
 	   second run sees what the first left behind, as a client working
-	   in one directory would. The heap in use after each run is printed
-	   where the C library reports it (glibc mallinfo2 or mallinfo).
-	   The command line is that of rhf1d. Exit status: that of the second
-	   run (ExitStatus), 70 through ExitOnError on an error, 64 on a usage
-	   error of the command line or of RH_TWO_SOLVES.
+	   in one directory would. One exception: before run 2 the driver
+	   removes the J file and J20 (unless LIMIT_MEMORY, which keeps J in
+	   that file during the run), because writeSpectrum opens them
+	   without truncating, so a shorter or partial J of run 2 would keep
+	   run 1's tail and still compare equal (B-97, #700).
+
+	   The driver's lines go to stderr, as RH's log does, so they keep
+	   their place in the log: "twosolves: run N: solve" before the
+	   solve, and after the run's output and its work statistics
+	   (printWork) "twosolves: run N: end, status S" with the run's exit
+	   status (ExitStatus) and "twosolves: run N: heap in use B bytes"
+	   (glibc mallinfo2 or mallinfo; "unknown" elsewhere). The command
+	   line is that of rhf1d. Exit status: that of the second run, 70
+	   through ExitOnError on an error, 64 on a usage error of the
+	   command line or of RH_TWO_SOLVES.
 	   --                                              -------------- */
 
 #include <dirent.h>
@@ -185,7 +202,8 @@ static void keepOutput(int run)
 		Ncopied++;
 	}
 	closedir(dir);
-	printf("twosolves: run %d: %d files written, copied to %s/\n", run, Ncopied, dirname);
+	fprintf(stderr, "twosolves: run %d: %d files written, copied to %s/\n", run, Ncopied,
+			dirname);
 }
 /* ------- end ---------------------------- keepOutput.c ------------ */
 
@@ -196,16 +214,15 @@ static void reportHeap(int run)
 #if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
 	struct mallinfo2 mi = mallinfo2();
 
-	printf("twosolves: run %d: heap in use %zu bytes\n", run, mi.uordblks + mi.hblkhd);
+	fprintf(stderr, "twosolves: run %d: heap in use %zu bytes\n", run, mi.uordblks + mi.hblkhd);
 #elif defined(__GLIBC__)
 	struct mallinfo mi = mallinfo();
 
-	printf("twosolves: run %d: heap in use %zu bytes\n", run,
-		   (size_t) (unsigned int) mi.uordblks + (size_t) (unsigned int) mi.hblkhd);
+	fprintf(stderr, "twosolves: run %d: heap in use %zu bytes\n", run,
+			(size_t) (unsigned int) mi.uordblks + (size_t) (unsigned int) mi.hblkhd);
 #else
-	printf("twosolves: run %d: heap in use unknown\n", run);
+	fprintf(stderr, "twosolves: run %d: heap in use unknown\n", run);
 #endif
-	fflush(stdout);
 }
 /* ------- end ---------------------------- reportHeap.c ------------ */
 
@@ -235,7 +252,7 @@ static void prepareAtmosphere(RHState *rh)
 
 /* ------- begin -------------------------- solveAndWrite.c --------- */
 
-static void solveAndWrite(RHState *rh)
+static void solveAndWrite(RHState *rh, int run)
 {
 	/* --- rhf1d from initSolution to the end: the solve, the final
 		   formal solution(s) and every output file, in rhf1d's order -- */
@@ -245,6 +262,7 @@ static void solveAndWrite(RHState *rh)
 	Atom     *atom;
 	Molecule *molecule;
 
+	fprintf(stderr, "twosolves: run %d: solve\n", run);
 	ExitOnError(rh, initSolution(rh));
 	ExitOnError(rh, initScatter(rh));
 	ExitOnError(rh, Iterate(rh, rh->input.NmaxIter, rh->input.iterLimit));
@@ -279,12 +297,13 @@ static void solveAndWrite(RHState *rh)
 		ExitOnError(rh, writeMolPops(rh, molecule));
 	}
 	ExitOnError(rh, writeOpacity(rh));
+	printWork(rh);
 }
 /* ------- end ---------------------------- solveAndWrite.c --------- */
 
 /* ------- begin -------------------------- wholeRun.c -------------- */
 
-static void wholeRun(RHState *rh, int argc, char *argv[])
+static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 {
 	/* --- The rhf1d sequence from the command line to the output -- - */
 
@@ -298,9 +317,40 @@ static void wholeRun(RHState *rh, int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 	prepareAtmosphere(rh);
-	solveAndWrite(rh);
+	solveAndWrite(rh, run);
 }
 /* ------- end ---------------------------- wholeRun.c -------------- */
+
+/* ------- begin -------------------------- removeJ.c --------------- */
+
+static void removeJ(RHState *rh)
+{
+	/* --- Before run 2: J and J20 are opened without O_TRUNC by
+		   writeSpectrum (B-97, #700), so run 1's files would hide a
+		   shorter or partial J of run 2. With LIMIT_MEMORY the J file
+		   holds J during the run and is left alone -- -------------- */
+
+	if (rh->input.limit_memory) return;
+	if (remove(rh->input.JFile) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", rh->input.JFile, strerror(errno));
+		exit(EXIT_FAILURE);
+	}
+	if (remove(J20_DOT_OUT) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", J20_DOT_OUT, strerror(errno));
+		exit(EXIT_FAILURE);
+	}
+}
+/* ------- end ---------------------------- removeJ.c --------------- */
+
+/* ------- begin -------------------------- endRun.c ---------------- */
+
+static void endRun(RHState *rh, int run)
+{
+	keepOutput(run);
+	fprintf(stderr, "twosolves: run %d: end, status %d\n", run, ExitStatus(rh));
+	reportHeap(run);
+}
+/* ------- end ---------------------------- endRun.c ---------------- */
 
 /* ------- begin -------------------------- setFile.c --------------- */
 
@@ -329,24 +379,24 @@ int main(int argc, char *argv[])
 		fprintf(stderr, "twosolves: RH_TWO_SOLVES must be fresh, solve, atmos or other\n");
 		return RH_EXIT_USAGE;
 	}
-	printf("twosolves: mode %s\n", mode);
+	fprintf(stderr, "twosolves: mode %s\n", mode);
 	SetFPEtraps(rh);
 
 	/* --- Run 1: rhf1d --                               -------------- */
 
 	snapshot();
-	wholeRun(rh, argc, argv);
-	keepOutput(1);
-	reportHeap(1);
+	wholeRun(rh, argc, argv, 1);
+	endRun(rh, 1);
 
 	/* --- Run 2 --                                      -------------- */
 
+	removeJ(rh);
 	snapshot();
 	if (!strcmp(mode, "fresh")) {
 		rh = &state_b;
-		wholeRun(rh, argc, argv);
+		wholeRun(rh, argc, argv, 2);
 	} else if (!strcmp(mode, "solve")) {
-		solveAndWrite(rh);
+		solveAndWrite(rh, 2);
 	} else {
 		if (!strcmp(mode, "other")) {
 			setFile(rh->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
@@ -354,10 +404,9 @@ int main(int argc, char *argv[])
 		}
 		readAtmosphere(rh);
 		prepareAtmosphere(rh);
-		solveAndWrite(rh);
+		solveAndWrite(rh, 2);
 	}
-	keepOutput(2);
-	reportHeap(2);
+	endRun(rh, 2);
 
 	return ExitStatus(rh);
 }
