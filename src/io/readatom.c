@@ -50,6 +50,10 @@ RH_NODISCARD rh_status getAtomID(RHState *rh, char *atom_file, char atomID[ATOM_
 
 /* ------- begin -------------------------- readAtom.c -------------- */
 
+/* --- Precondition (Q-66): an ACTIVE atom must have its solver record,
+	   atom->index valid in rh->species (readAtomicModels sets it), since
+	   readAtom allocates the per-thread accumulators there -- ----- */
+
 rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 {
 	const char   routineName[] = "readAtom";
@@ -817,7 +821,7 @@ void freeAtom(RHState *rh, Atom *atom)
 		/* --- The per-thread work arrays are allocated lazily, in
 			   alloc_as(), and are kept for the whole run --  ---------- */
 
-		for (nt = 0; nt < rh->input.Nthreads; nt++) {
+		for (nt = 0; atomState(rh, atom)->rhth != NULL && nt < rh->input.Nthreads; nt++) {
 			struct rhthread *th = &atomState(rh, atom)->rhth[nt];
 
 			free(th->eta);
