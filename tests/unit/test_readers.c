@@ -11,8 +11,11 @@
 	   -- readAtom: a model atom file that does not open (RH_E_DATA,
 		  with the path in the message, B-74), an element that is not
 		  in the abundance table, a file that ends after its ID (the
-		  failure of getLine, passed on); the atom's file is closed and
-		  atom->fp_input is NULL;
+		  failure of getLine, passed on); the atom's file is closed;
+	   -- readAtom of an active atom reads its collision section with
+		  it (Q-63) and closes its file; a collision record with an
+		  unknown keyword fails in readCollisionData (RH_E_DATA), the
+		  file closed and no records kept;
 	   -- readAtomicModels: atoms.input that does not open, a model
 		  atom file that does not open and one without its ID line
 		  (getAtomID, the second through getLine), a first model that
@@ -96,7 +99,6 @@ static void testReadAtom(void)
 	initAtom(&atom);
 	expectError(readAtom(rh, &atom, MISSING), RH_E_DATA, "readAtom",
 				"Unable to open input file " MISSING, nopen, "readAtom, missing file");
-	CHECK(atom.fp_input == NULL, "readAtom, missing file: fp_input set");
 
 	/* --- An element that is not in the table (none is) -- ---------- */
 
@@ -105,7 +107,6 @@ static void testReadAtom(void)
 	writeFile(noElement, "XX\n");
 	expectError(readAtom(rh, &atom, noElement), RH_E_DATA, "readAtom",
 				"No matching element in periodic table", nopen, "readAtom, unknown element");
-	CHECK(atom.fp_input == NULL, "readAtom, unknown element: fp_input not closed");
 
 	/* --- Hydrogen with its abundance, and a file that ends after the
 		   ID: the failure of getLine is passed on -- ---------------- */
@@ -119,12 +120,87 @@ static void testReadAtom(void)
 	writeFile(idOnly, "H\n");
 	expectError(readAtom(rh, &atom, idOnly), RH_E_DATA, "getLine",
 				"", nopen, "readAtom, file ends after the ID");
-	CHECK(atom.fp_input == NULL, "readAtom, truncated: fp_input not closed");
 
 	rh->atmos.Nelem    = 0;
 	rh->atmos.elements = NULL;
 	remove(noElement);
 	remove(idOnly);
+}
+
+/* --- What freeAtom does not free (the free path is phase 4, Q-68):
+	   the levels' stages, the populations file name of an active atom,
+	   and the empty arrays of lines and continua -- --------------- */
+
+static void freeAtomRest(Atom *atom)
+{
+	free(atom->stage);
+	free(atom->popsoutFile);
+	if (atom->Nline == 0) free(atom->line);
+	if (atom->Ncont == 0) free(atom->continuum);
+}
+
+/* --- An active atom of two levels and no transitions, with a
+	   collision section --                            -------------- */
+
+static void testReadAtomCollisions(void)
+{
+	static Atom       atom;
+	static Element    hydrogen;
+	static double     T[1] = {6000.0}, vturb[1] = {0.0}, nHtot[1] = {1.0e20};
+	static const char head[] =
+		"H\n"
+		"2 0 0 0\n"
+		"     0.000   2.00 'H I 1S 2SE          ' 0\n"
+		"109678.764   1.00 'H II                ' 1\n";
+	char good[] = "test_readers_XXXXXX", bad[] = "test_readers_XXXXXX",
+		 text[1024];
+	int nopen = openFds(), Nthreads = rh->input.Nthreads;
+
+	strcpy(hydrogen.ID, "H ");
+	hydrogen.abundance_set = TRUE;
+	hydrogen.abund         = 1.0;
+	hydrogen.weight        = 1.008;
+	rh->atmos.Nelem        = 1;
+	rh->atmos.elements     = &hydrogen;
+	rh->atmos.Nspace       = 1;
+	rh->atmos.T            = T;
+	rh->atmos.vturb        = vturb;
+	rh->atmos.nHtot        = nHtot;
+	rh->input.Nthreads     = 1;
+
+	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nEND\n", head);
+	writeFile(good, text);
+	initAtom(&atom);
+	atom.active = TRUE;
+	CHECK(readAtom(rh, &atom, good) == RH_OK, "readAtom, active: %s",
+		  rh->error.message ? rh->error.message : "");
+	CHECK(openFds() == nopen, "readAtom, active: the atom file was left open");
+	CHECK(atom.Ncoll == 1 && atom.coll != NULL && !strcmp(atom.coll[0].keyword, "CE") &&
+			  atom.coll[0].i1 == 1 && atom.coll[0].i2 == 0 && atom.coll[0].Nitem == 2 &&
+			  atom.coll[0].T[1] == 10000.0 && atom.coll[0].coeff[1] == 2e-16,
+		  "readAtom, active: %d records, not the CE record of the file", atom.Ncoll);
+	freeAtom(rh, &atom);
+	freeAtomRest(&atom);
+	ClearError(rh);
+
+	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nBOGUS 1 0\nEND\n", head);
+	writeFile(bad, text);
+	initAtom(&atom);
+	atom.active = TRUE;
+	expectError(readAtom(rh, &atom, bad), RH_E_DATA, "readCollisionData",
+				"Unknown keyword: !BOGUS!", nopen, "readAtom, unknown collision keyword");
+	CHECK(atom.Ncoll == 0 && atom.coll == NULL,
+		  "readAtom, unknown collision keyword: %d records kept", atom.Ncoll);
+	freeAtom(rh, &atom);
+	freeAtomRest(&atom);
+
+	rh->atmos.Nelem    = 0;
+	rh->atmos.elements = NULL;
+	rh->atmos.Nspace   = 0;
+	rh->atmos.T = rh->atmos.vturb = rh->atmos.nHtot = NULL;
+	rh->input.Nthreads                              = Nthreads;
+	remove(good);
+	remove(bad);
 }
 
 static void testReadAtomicModels(void)
@@ -306,6 +382,7 @@ int main(void)
 	rh->commandline.quiet   = TRUE;
 
 	testReadAtom();
+	testReadAtomCollisions();
 	testReadAtomicModels();
 	testReadMolecularModels();
 	testReadAbundance();

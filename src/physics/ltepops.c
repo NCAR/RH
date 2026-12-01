@@ -281,17 +281,11 @@ rh_status SetLTEQuantities(RHState *rh)
 
 		if (atom->active) {
 
-			/* --- Read the collisional data (in MULTI's GENCOL format).
-				   The input file of an active atom stays open, and this is
-				   called again whenever the electron density changes
-				   (SOLVE_NE = ITERATION), so rewind to the start of the
-				   collisional data first --                 -------------- */
+			/* --- The collision rates, from the records read with the
+				   atom (Q-63); again whenever the electron density changes
+				   (SOLVE_NE = ITERATION) --                 -------------- */
 
-			if (fseek(atom->fp_input, atom->offset_coll, SEEK_SET) != 0) {
-				return Fail(rh, RH_E_DATA, "SetLTEQuantities",
-							"Cannot rewind to the collisional data of atom %s", atom->ID);
-			}
-			RH_TRY(CollisionRate(rh, atom, atom->fp_input));
+			RH_TRY(CollisionRate(rh, atom));
 
 			/* --- Compute the fixed rates and store in Cij -- ------------ */
 

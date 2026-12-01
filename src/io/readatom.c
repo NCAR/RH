@@ -69,6 +69,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 	AtomicLine      *line;
 	AtomicContinuum *continuum;
 	FixedTransition *fixed;
+	FILE            *fp_atom;
 
 	getCPU(rh, 3, TIME_START, NULL);
 
@@ -76,7 +77,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 	/* --- Open the data file for current model atom --  -------------- */
 
-	if ((atom->fp_input = fopen(atom_file, "r")) == NULL) {
+	if ((fp_atom = fopen(atom_file, "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", atom_file);
 	} else {
 		Message(rh, " -- reading input file: %s %s",
@@ -85,7 +86,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 	/* --- Read atom ID and convert to uppercase --     -------------- */
 
-	RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%2s", atom->ID);
 	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
 	for (n = 0; n < (int) strlen(atom->ID); n++)
@@ -120,7 +121,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 	/* --- Get Number of levels, lines fixed transitions, and continua  */
 
-	RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%d %d %d %d",
 				   &atom->Nlevel, &atom->Nline, &atom->Ncont, &atom->Nfixed);
 	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 2));
@@ -139,7 +140,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 	for (i = 0; i < Nlevel; i++) {
 		atom->label[i] = (char *) callocOrAbort((ATOM_LABEL_WIDTH + 1), sizeof(char));
-		RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%lf %lf '%20c' %d",
 					   &atom->E[i], &atom->g[i], atom->label[i], &atom->stage[i]);
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 3));
@@ -187,7 +188,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 		line->atom         = atom;
 		line->isotope_frac = 1.0;
 
-		RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine,
 					   "%d %d %lf %s %d %s %lf %lf %s %lf %lf %lf %lf %lf %lf %lf",
 					   &j, &i, &f, shapeStr, &line->Nlambda, symmStr,
@@ -232,7 +233,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 		if (strstr(shapeStr, "GAUSS")) line->Voigt = FALSE;
 
 		if (strstr(shapeStr, "COMPOSIT")) {
-			RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+			RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
 			Nread         = sscanf(inputLine, "%d", &line->Ncomponent);
 			line->c_shift = (double *) mallocOrAbort(line->Ncomponent * sizeof(double));
 			line->c_fraction =
@@ -240,7 +241,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 			c_sum = 0.0;
 			for (n = 0; n < line->Ncomponent; n++) {
-				RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+				RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
 				Nread = sscanf(inputLine, "%lf %lf",
 							   &line->c_shift[n], &line->c_fraction[n]);
 				c_sum += line->c_fraction[n];
@@ -334,7 +335,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 		continuum->atom         = atom;
 		continuum->isotope_frac = 1.0;
 
-		RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%d %d %lf %d %s %lf",
 					   &j, &i, &continuum->alpha0, &continuum->Nlambda,
 					   nuDepStr, &lambdamin);
@@ -355,7 +356,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 		if (strstr(nuDepStr, "EXPLICIT")) {
 			continuum->hydrogenic = FALSE;
 			for (la = continuum->Nlambda - 1; la >= 0; la--) {
-				RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+				RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
 				Nread = sscanf(inputLine, "%lf %lf",
 							   &continuum->lambda[la], &continuum->alpha[la]);
 				RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 2, routineName, checkPoint = 6));
@@ -434,7 +435,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 			fixed       = atom->ft + kf;
 			fixed->atom = atom;
 
-			RH_TRY_GOTO(result, failed, getLine(rh, atom->fp_input, COMMENT_CHAR, inputLine));
+			RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
 			Nread = sscanf(inputLine, "%d %d %lf %lf %s",
 						   &j, &i, &fixed->strength,
 						   &fixed->Trad, optionStr);
@@ -547,12 +548,13 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 		atom->rhth = (rhthread *) callocOrAbort(rh->input.Nthreads, sizeof(rhthread));
 
-		/* --- Store the offset to allow pointing back to the start of the
-			   collisional data in the atomic input file, and allocate
-			   space for rate coefficients --               ------------- */
+		/* --- The collisional data (MULTI's GENCOL format) are read
+			   here, once, into records (Q-63); the rates are computed
+			   from them in SetLTEQuantities, after the LTE populations
+			   (and the electron density, if it is solved for) -- ----- */
 
-		atom->offset_coll = ftell(atom->fp_input);
-		atom->C           = matrix_double(rh, SQ(Nlevel), Nspace);
+		atom->C = matrix_double(rh, SQ(Nlevel), Nspace);
+		RH_TRY_GOTO(result, failed, readCollisionData(rh, atom, fp_atom));
 
 	} else {
 
@@ -575,14 +577,8 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 			atom->n = atom->nstar;
 		}
-		/* --- For the inactive atom we can close the input file here. For
-			   the active atoms we need to read the collisional data after
-			   the LTE populations have been calculated (after the electron
-			   density has been calculated if necessary). This is done
-			   in routine SetLTEQuantities in ltepops.c -- -------------- */
-
-		fclose(atom->fp_input);
 	}
+	fclose(fp_atom);
 
 	sprintf(labelStr, "Read %s %2s",
 			(atom->active) ? "Active" : "Atom", atom->ID);
@@ -593,8 +589,7 @@ failed:
 	/* --- The model file is closed; what was read stays with the atom,
 		   which belongs to the run (phase 4) --           -------------- */
 
-	fclose(atom->fp_input);
-	atom->fp_input = NULL;
+	fclose(fp_atom);
 	return result;
 }
 /* ------- end ---------------------------- readAtom.c -------------- */
@@ -626,7 +621,8 @@ void initAtom(Atom *atom)
 	atom->continuum       = NULL;
 	atom->ft              = NULL;
 	atom->Ng_n            = NULL;
-	atom->fp_input        = NULL;
+	atom->Ncoll           = 0;
+	atom->coll            = NULL;
 	atom->rateReports     = NULL;
 }
 /* ------- end ---------------------------- initAtom.c -------------- */
@@ -705,6 +701,7 @@ void freeAtom(RHState *rh, Atom *atom)
 
 	if (atom->active) {
 		freeMatrix(rh, (void **) atom->C);
+		freeCollisionData(rh, atom);
 
 		/* --- The per-thread work arrays are allocated lazily, in
 			   alloc_as(), and are kept for the whole run --  ---------- */

@@ -1,7 +1,7 @@
 /* ------- file: ------------------- test_collision_formulas.c -------
 
-	   Collision rates given by formulas (N-34): CollisionRate with
-	   synthetic atom files.
+	   Collision rates given by formulas (N-34): readCollisionData and
+	   CollisionRate with synthetic atom files.
 
 	   -- the formula records of Atoms/C_I+II_9.atom (SHULL82, BADNELL,
 		  AR85-CDI, AR85-CEA, SUMMERS) give finite, non-negative rates at
@@ -12,8 +12,9 @@
 		  with one message per record and run, and the rates elsewhere
 		  are unchanged;
 	   -- coefficients that cannot be right (not finite, negative
-		  energy, T1 > T2, ...) make CollisionRate fail with RH_E_DATA
-		  when read, and it frees what it holds;
+		  energy, T1 > T2, ...) make readCollisionData fail with
+		  RH_E_DATA, and it frees what it holds (Q-63: the records are
+		  read once, before any rate is computed);
 	   -- AR85-CHP takes the proton density from the last level of the
 		  hydrogen model, whatever its number of levels (it was level 5,
 		  a bound level of H_20 and beyond the array for fewer levels);
@@ -22,6 +23,13 @@
 		  range;
 	   -- the messages are once per record, atom and run (freeRateReports
 		  starts a new run);
+	   -- SUMMERS applies to the records after it, each with the factor
+		  in force when it was read (Q-63: kept per record): SHULL82
+		  after SUMMERS 0.3 and BADNELL after SUMMERS 0.7, read
+		  together, give what each gives read alone after its own
+		  SUMMERS line, and the factor changes the rates;
+	   -- BURGESS against its formula, and a CH table inside its range:
+		  C[ji] = n_H,1 C(T) and C[ij] = C[ji] nstar_i / nstar_j;
 	   -- fone = e^x E1(x) and the bracket 1 + x - x (2 + x) fone of
 		  AR85-CDI, which cancels to 2/x^2, agree with mpmath on both
 		  sides of the switch to the asymptotic series at x = 50, and an
@@ -95,8 +103,8 @@ static const char *c_records =
 	"AR85-CEA   4   8  1.00e+00\n"
 	"END\n";
 
-/* --- Run CollisionRate on a file with the records; the log goes to
-	   logPath (empty file when no message) -- ------------------- */
+/* --- Read the records of a file and run CollisionRate on them; the
+	   log goes to logPath (empty file when no message) -- --------- */
 
 static rh_status run(const char *records)
 {
@@ -108,8 +116,12 @@ static rh_status run(const char *records)
 	n = (size_t) snprintf(buf, sizeof(buf), "%sEND\n", records);
 	CHECK(n < sizeof(buf), "records too long");
 	fp     = fmemopen(buf, n, "r");
-	status = CollisionRate(rh, &atom, fp);
+	status = readCollisionData(rh, &atom, fp);
 	fclose(fp);
+	if (status == RH_OK) {
+		status = CollisionRate(rh, &atom);
+		freeCollisionData(rh, &atom);
+	}
 	return status;
 }
 
@@ -142,7 +154,8 @@ static int count(const char *needle)
 	return n;
 }
 
-/* --- The status of CollisionRate on records; the error is cleared -- */
+/* --- The status of reading and evaluating records; the error is
+	   cleared --                                       -------------- */
 
 static rh_status status_of(const char *records)
 {
@@ -482,6 +495,87 @@ int main(int argc, char **argv)
 	for (int k = 0; k < NT; k++)
 		CHECK(atom.C[3 * NLEVEL + 0][k] == 0.0 && atom.C[0 * NLEVEL + 3][k] == 0.0, "SHULL82 T_col = 0 at T = %g", rh->atmos.T[k]);
 	CHECK(strlen(logText) == 0, "SHULL82 T_col = 0: %s", logText);
+
+	/* --- SUMMERS: the factor in force when each record was read -- */
+
+	{
+		static const char shull[] = "SHULL82 0 3 0.00e+00 1.31e+05 4.70e-13 6.24e-01 1.00e-03 4.42e-02 1.57e+05 3.74e+05\n";
+		static const char badn[]  = "BADNELL 0 4 2\n1.0e+04 1.2e+05\n1.0e-06 8.0e-04\n";
+		double            s_ij[NT], s_ji[NT], b_ij[NT], b_ji[NT];
+		int               differS = 0, differB = 0;
+
+		set_temperatures(1e3, 1e6, NT);
+		snprintf(rec, sizeof(rec), "SUMMERS 0.3\n%s", shull);
+		run_logged(rec);
+		for (int k = 0; k < NT; k++) {
+			s_ij[k] = atom.C[0 * NLEVEL + 3][k];
+			s_ji[k] = atom.C[3 * NLEVEL + 0][k];
+		}
+		snprintf(rec, sizeof(rec), "SUMMERS 1.0\n%s", shull);
+		run_logged(rec);
+		for (int k = 0; k < NT; k++) differS += (atom.C[0 * NLEVEL + 3][k] != s_ij[k]);
+
+		snprintf(rec, sizeof(rec), "SUMMERS 0.7\n%s", badn);
+		run_logged(rec);
+		for (int k = 0; k < NT; k++) {
+			b_ij[k] = atom.C[0 * NLEVEL + 4][k];
+			b_ji[k] = atom.C[4 * NLEVEL + 0][k];
+		}
+		snprintf(rec, sizeof(rec), "SUMMERS 1.0\n%s", badn);
+		run_logged(rec);
+		for (int k = 0; k < NT; k++) differB += (atom.C[0 * NLEVEL + 4][k] != b_ij[k]);
+		CHECK(differS > 0 && differB > 0, "SUMMERS 0.3 and 0.7 give the rates of SUMMERS 1.0 (%d, %d locations differ)",
+			  differS, differB);
+
+		snprintf(rec, sizeof(rec), "SUMMERS 0.3\n%sSUMMERS 0.7\n%s", shull, badn);
+		run_logged(rec);
+		for (int k = 0; k < NT; k++) {
+			CHECK(atom.C[0 * NLEVEL + 3][k] == s_ij[k] && atom.C[3 * NLEVEL + 0][k] == s_ji[k],
+				  "SHULL82 after SUMMERS 0.3, read with BADNELL after SUMMERS 0.7, at T = %g", rh->atmos.T[k]);
+			CHECK(atom.C[0 * NLEVEL + 4][k] == b_ij[k] && atom.C[4 * NLEVEL + 0][k] == b_ji[k],
+				  "BADNELL after SUMMERS 0.7, read after SHULL82 after SUMMERS 0.3, at T = %g", rh->atmos.T[k]);
+		}
+	}
+
+	/* --- BURGESS against its formula (Burgess & Chidichimo 1982), with
+		   an ionization energy of 11.26 eV and a fudge factor of 1.5 -- */
+
+	{
+		double de, betab, e1;
+
+		set_temperatures(1e3, 1e6, NT);
+		atom.E[3] = 11.26 * EV;
+		run_logged("BURGESS 0 3 1.5\n");
+		de    = (atom.E[3] - atom.E[0]) / EV;
+		betab = 0.25 * (sqrt((100.0 * atom.stage[0] + 91.0) / (4.0 * atom.stage[0] + 3.0)) - 5.0);
+		for (int k = 0; k < NT; k++) {
+			double T = rh->atmos.T[k], dekt = MIN(500, de * EV / (KBOLTZMANN * T)), cup;
+
+			CHECK(E1(rh, dekt, &e1) == RH_OK, "E1(%g)", dekt);
+			cup = 1.5 * 2.1715e-8 * 2.3 * pow(13.6 / de, 1.5) * sqrt(dekt) * e1 *
+				  pow(log(1.0 + 1.0 / dekt), betab / (1.0 + 1.0 / dekt)) * rh->atmos.ne[k] * 1e-6;
+			CHECK_CLOSE(atom.C[3 * NLEVEL + 0][k], cup, 1e-12, 0.0, "BURGESS up at T = %g", T);
+			CHECK_CLOSE(atom.C[0 * NLEVEL + 3][k], cup * atom.nstar[0][k] / atom.nstar[3][k], 1e-12, 0.0,
+						"BURGESS down at T = %g", T);
+		}
+		CHECK(strlen(logText) == 0, "BURGESS: %s", logText);
+		atom.E[3] = 0.0;
+	}
+
+	/* --- CH inside its table range: a straight line in log-log, which
+		   the interpolation reproduces -- ------------------------- */
+
+	set_temperatures(1e3, 1e6, NT);
+	run_logged("TEMP 2 1.0e3 1.0e6\nCH 0 3 1.0e-15 1.0e-13\n");
+	for (int k = 0; k < NT; k++) {
+		double T = rh->atmos.T[k], c = 1e-15 * pow(T / 1e3, log(1e-13 / 1e-15) / log(1e6 / 1e3)),
+			   up = hydrogen.n[0][k] * c;
+
+		CHECK_CLOSE(atom.C[3 * NLEVEL + 0][k], up, 1e-12, 0.0, "CH up at T = %g", T);
+		CHECK_CLOSE(atom.C[0 * NLEVEL + 3][k], up * atom.nstar[0][k] / atom.nstar[3][k], 1e-12, 0.0,
+					"CH down at T = %g", T);
+	}
+	CHECK(strlen(logText) == 0, "CH in range: %s", logText);
 
 	freeMatrix(rh, (void **) hydrogen.n);
 	freeMatrix(rh, (void **) atom.nstar);

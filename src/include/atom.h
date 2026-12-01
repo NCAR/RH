@@ -156,13 +156,26 @@ struct rhthread {
 	int Nrt_alloc;
 };
 
+/* --- One record of the collision section of an active atom's file,
+	   read once by readCollisionData (Q-63): the keyword, the levels as
+	   written, the coefficients (Nitem; a table's values), the
+	   temperature grid in force (tables), the rows of BADNELL (2 x Ncoef)
+	   and AR85-CDI (Nrow x 5), the SUMMERS factor in force, and the
+	   interpolant of a table --                       -------------- */
+
+typedef struct CollisionRecord {
+	const char *keyword;
+	int         i1, i2, Nitem, Nrow, Ncoef;
+	double     *coeff, *T, **rows, sumscl;
+	PchipTable  table;
+} CollisionRecord;
+
 struct Atom {
 	char          ID[ATOM_ID_WIDTH + 1], **label, *popsinFile, *popsoutFile;
 	bool_t        active, NLTEpops, popsInit;
 	enum solution initial_solution;
 	int           Nlevel, Nline, Ncont, Nfixed, Nprd, *stage, periodic_table,
-		activeindex;
-	long   offset_coll;
+		activeindex, Ncoll;
 	double abundance, weight, *g, *E, **C, *vbroad, **n, **nstar,
 		*ntotal, **Gamma;
 	AtomicLine         *line;
@@ -170,7 +183,7 @@ struct Atom {
 	FixedTransition    *ft;
 	struct Ng          *Ng_n;
 	rhthread           *rhth;
-	FILE               *fp_input;
+	CollisionRecord    *coll;
 	struct RateReports *rateReports;
 };
 
@@ -238,7 +251,9 @@ void                   OHCH_bf_check(RHState *rh);
 RH_NODISCARD rh_status statEquil(RHState *rh, Atom *atom, int isum);
 RH_NODISCARD rh_status updatePopulations(RHState *rh, int niter, double *dpopsmax);
 
-RH_NODISCARD rh_status CollisionRate(RHState *rh, Atom *atom, FILE *atomFile);
+RH_NODISCARD rh_status readCollisionData(RHState *rh, Atom *atom, FILE *fp_atom);
+RH_NODISCARD rh_status CollisionRate(RHState *rh, Atom *atom);
+void                   freeCollisionData(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status fone(RHState *rh, double x, double *f);
 RH_NODISCARD rh_status summers(RHState *rh, int i, int j, double nne, Atom *atom,
 							   double *factor);
