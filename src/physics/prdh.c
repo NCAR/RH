@@ -177,9 +177,9 @@ rh_status initPRDhTables(RHState *rh)
 			if (!line->PRD) continue;
 
 			Nlamu = 2 * rh->atmos.Nrays * line->Nlambda;
-			RH_TRY(allocMatrixDouble(rh, Nlamu, rh->atmos.Nspace, &line->frac));
-			RH_TRY(allocMatrixInt(rh, Nlamu, rh->atmos.Nspace, &line->id0));
-			RH_TRY(allocMatrixInt(rh, Nlamu, rh->atmos.Nspace, &line->id1));
+			RH_TRY(allocMatrixDouble(rh, Nlamu, rh->atmos.Nspace, &lineState(rh, line)->frac));
+			RH_TRY(allocMatrixInt(rh, Nlamu, rh->atmos.Nspace, &lineState(rh, line)->id0));
+			RH_TRY(allocMatrixInt(rh, Nlamu, rh->atmos.Nspace, &lineState(rh, line)->id1));
 
 			for (la = 0; la < line->Nlambda; la++) {
 				for (mu = 0; mu < rh->atmos.Nrays; mu++) {
@@ -187,8 +187,8 @@ rh_status initPRDhTables(RHState *rh)
 						lamu = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
 						for (k = 0; k < rh->atmos.Nspace; k++)
 							prdhRhoWeights(line, line->lambda[la] * prdhShift(rh, mu, to_obs, k),
-										   &line->id0[lamu][k], &line->id1[lamu][k],
-										   &line->frac[lamu][k]);
+										   &lineState(rh, line)->id0[lamu][k], &lineState(rh, line)->id1[lamu][k],
+										   &lineState(rh, line)->frac[lamu][k]);
 					}
 				}
 			}

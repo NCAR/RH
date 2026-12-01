@@ -127,8 +127,8 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 		molecule = rh->atmos.activemols[nact];
 		Ngorder  = (rh->input.accelerate_mols) ? rh->input.Ngorder : 0;
 
-		molecule->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos.Nspace, rh->input.Ngdelay,
-								 Ngorder, rh->input.Ngperiod, molecule->nv[0]);
+		moleculeState(rh, molecule)->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos.Nspace, rh->input.Ngdelay,
+													Ngorder, rh->input.Ngperiod, moleculeState(rh, molecule)->nv[0]);
 	}
 
 	/* --- Start of the main iteration loop --             ------------ */
@@ -222,9 +222,9 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 				molecule = rh->atmos.activemols[nact];
 				Ngorder  = (rh->input.accelerate_mols) ? rh->input.Ngorder : 0;
-				NgFree(rh, molecule->Ng_nv);
-				molecule->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos.Nspace, rh->input.Ngdelay,
-										 Ngorder, rh->input.Ngperiod, molecule->nv[0]);
+				NgFree(rh, moleculeState(rh, molecule)->Ng_nv);
+				moleculeState(rh, molecule)->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos.Nspace, rh->input.Ngdelay,
+															Ngorder, rh->input.Ngperiod, moleculeState(rh, molecule)->nv[0]);
 			}
 		} else if (dpopsmax < iterLimit) {
 			converged = TRUE;
@@ -293,8 +293,8 @@ cleanup:
 	}
 	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 		molecule = rh->atmos.activemols[nact];
-		freeMatrix(rh, (void **) molecule->Gamma);
-		NgFree(rh, molecule->Ng_nv);
+		freeMatrix(rh, (void **) moleculeState(rh, molecule)->Gamma);
+		NgFree(rh, moleculeState(rh, molecule)->Ng_nv);
 	}
 	return status;
 }

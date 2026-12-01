@@ -378,11 +378,11 @@ rh_status adjustStokesMode(RHState *rh)
 							   calculation --                        -------------- */
 
 					if (!rh->input.limit_memory) {
-						freeMatrix(rh, (void **) line->phi);
-						line->phi = NULL;
+						freeMatrix(rh, (void **) lineState(rh, line)->phi);
+						lineState(rh, line)->phi = NULL;
 					}
-					free(line->wphi);
-					line->wphi = NULL;
+					free(lineState(rh, line)->wphi);
+					lineState(rh, line)->wphi = NULL;
 
 					RH_TRY(Profile(rh, line));
 				}

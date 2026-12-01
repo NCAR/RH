@@ -167,6 +167,8 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 	atom->Nprd = 0;
 	atom->line = (AtomicLine *) mallocOrAbort(Nline * sizeof(AtomicLine));
+	free(atomState(rh, atom)->line); /* the records of its lines (Q-66) */
+	atomState(rh, atom)->line = (TransitionState *) callocOrAbort(Nline > 0 ? Nline : 1, sizeof(TransitionState));
 
 	for (kr = 0; kr < Nline; kr++) {
 		line = atom->line + kr;
@@ -305,6 +307,9 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 	atom->continuum =
 		(AtomicContinuum *) mallocOrAbort(Ncont * sizeof(AtomicContinuum));
+	free(atomState(rh, atom)->continuum); /* the records of its continua (Q-66) */
+	atomState(rh, atom)->continuum =
+		(TransitionState *) callocOrAbort(Ncont > 0 ? Ncont : 1, sizeof(TransitionState));
 	for (kr = 0; kr < Ncont; kr++) {
 		continuum = atom->continuum + kr;
 		initAtomicContinuum(continuum);
@@ -764,17 +769,10 @@ void initAtomicLine(AtomicLine *line)
 	line->lambda                                           = NULL;
 	line->wquad                                            = NULL;
 	line->Aji = line->Bji = line->Bij = 0.0;
-	line->phi = line->phi_Q = line->phi_U = line->phi_V = NULL;
-	line->psi_Q = line->psi_U = line->psi_V = NULL;
-	line->wphi = line->Qelast = NULL;
 	line->Grad = line->cStark = 0.0;
 	for (n = 0; n < 4; n++) line->cvdWaals[n] = 0.0;
 	line->qwing = line->qcore = 0.0;
 	line->c_shift = line->c_fraction = NULL;
-	line->rho_prd                    = NULL;
-	line->fp_GII                     = NULL;
-	line->prd_block                  = NULL;
-	line->Ng_prd                     = NULL;
 	line->atom                       = NULL;
 	line->xrd                        = NULL;
 }
@@ -883,24 +881,24 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 			}
 		}
 
-		freeMatrix(rh, (void **) line->phi);
-		free(line->wphi);
+		freeMatrix(rh, (void **) lineState(rh, line)->phi);
+		free(lineState(rh, line)->wphi);
 		free(line->wquad);
 		if (line->polarizable) {
-			freeMatrix(rh, (void **) line->phi_Q);
-			freeMatrix(rh, (void **) line->phi_U);
-			freeMatrix(rh, (void **) line->phi_V);
+			freeMatrix(rh, (void **) lineState(rh, line)->phi_Q);
+			freeMatrix(rh, (void **) lineState(rh, line)->phi_U);
+			freeMatrix(rh, (void **) lineState(rh, line)->phi_V);
 			if (rh->input.magneto_optical) {
-				freeMatrix(rh, (void **) line->psi_Q);
-				freeMatrix(rh, (void **) line->psi_U);
-				freeMatrix(rh, (void **) line->psi_V);
+				freeMatrix(rh, (void **) lineState(rh, line)->psi_Q);
+				freeMatrix(rh, (void **) lineState(rh, line)->psi_U);
+				freeMatrix(rh, (void **) lineState(rh, line)->psi_V);
 			}
 		}
 		if (line->PRD) {
-			free(line->Qelast);
-			freeMatrix(rh, (void **) line->rho_prd);
-			fclose(line->fp_GII);
-			free(line->prd_block);
+			free(lineState(rh, line)->Qelast);
+			freeMatrix(rh, (void **) lineState(rh, line)->rho_prd);
+			fclose(lineState(rh, line)->fp_GII);
+			free(lineState(rh, line)->prd_block);
 			if (rh->input.XRD) free(line->xrd);
 		}
 		if (line->zm != NULL) freeZeeman(line->zm); /* whatever the atmosphere's field (Q-65) */

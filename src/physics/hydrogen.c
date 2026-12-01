@@ -1035,7 +1035,7 @@ bool_t H2minus_ff(RHState *rh, double lambda, double *chi)
 								   (lambdaFF[index + 1] - lambdaFF[index]);
 	}
 
-	nH2 = rh->atmos.H2->n;
+	nH2 = moleculeState(rh, rh->atmos.H2)->n;
 	for (k = 0; k < Nspace; k++) {
 		if (nH2[k] > 0.0) {
 			pe     = rh->atmos.ne[k] * KBOLTZMANN * rh->atmos.T[k];
@@ -1213,7 +1213,7 @@ bool_t Rayleigh_H2(RHState *rh, double lambda, double *scatt)
 	bool_t hunt;
 	double lambda2, sigma_RH2, *nH2, ln_lambda[N_RAYLEIGH_H2], ln_sigma[N_RAYLEIGH_H2], ln_l;
 
-	nH2 = rh->atmos.H2->n;
+	nH2 = moleculeState(rh, rh->atmos.H2)->n;
 
 	if (lambda >= RAYLEIGH_H2_LIMIT) {
 		if (lambda <= lambdaRH2[N_RAYLEIGH_H2 - 1]) {

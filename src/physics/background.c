@@ -1018,7 +1018,7 @@ static void freePassiveDepthArrays(RHState *rh)
 		if (!rh->atmos.atoms[n].active) freeAtomDepthArrays(rh, &rh->atmos.atoms[n]);
 	for (n = 1; n < rh->atmos.Nmolecule; n++)
 		if (!rh->atmos.molecules[n].active && &rh->atmos.molecules[n] != rh->atmos.H2)
-			freeMoleculeDepthArrays(&rh->atmos.molecules[n]);
+			freeMoleculeDepthArrays(rh, &rh->atmos.molecules[n]);
 	if (strcmp(rh->input.KuruczData, "none")) {
 		for (n = 0; n < rh->atmos.Nelem; n++) {
 			if (elementState(rh, &rh->atmos.elements[n])->n) freeMatrix(rh, (void **) elementState(rh, &rh->atmos.elements[n])->n);

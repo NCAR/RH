@@ -158,7 +158,7 @@ rh_status writeMolPops(RHState *rh, struct Molecule *molecule)
 	/* --- Write molecular (vibration) populations to file. -- -------- */
 
 	return popsFile(rh, "writeMolPops", molecule->popsFile, XDR_ENCODE, molecule->Nv,
-					molecule->nv[0], molecule->nvstar[0]);
+					moleculeState(rh, molecule)->nv[0], moleculeState(rh, molecule)->nvstar[0]);
 }
 /* ------- end ---------------------------- writeMolPops.c ---------- */
 
@@ -174,6 +174,6 @@ rh_status readMolPops(RHState *rh, struct Molecule *molecule)
 		   --                                            -------------- */
 
 	return popsFile(rh, "readMolPops", molecule->popsFile, XDR_DECODE, molecule->Nv,
-					molecule->nv[0], NULL);
+					moleculeState(rh, molecule)->nv[0], NULL);
 }
 /* ------- end ---------------------------- readMolPops.c ----------- */

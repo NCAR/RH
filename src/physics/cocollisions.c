@@ -78,36 +78,36 @@ void COcollisions(RHState *rh, struct Molecule *molecule)
 
 	   --                                            -------------- */
 
-	molecule->C_ul = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	moleculeState(rh, molecule)->C_ul = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
 	for (k = 0; k < rh->atmos.Nspace; k++) {
-		if (molecule->n[k]) {
+		if (moleculeState(rh, molecule)->n[k]) {
 
 			/* --- Neutral hydrogen contribution --          -------------- */
 
-			molecule->C_ul[k] = C_0 * rh->atmos.T[k] *
-								exp(B_H - A_H * pow(rh->atmos.T[k], -0.33333333)) /
-								(1.0 - exp(-beta[k])) * atomState(rh, rh->atmos.H)->n[0][k];
+			moleculeState(rh, molecule)->C_ul[k] = C_0 * rh->atmos.T[k] *
+												   exp(B_H - A_H * pow(rh->atmos.T[k], -0.33333333)) /
+												   (1.0 - exp(-beta[k])) * atomState(rh, rh->atmos.H)->n[0][k];
 
 			/* --- Neutral helium contribution
 			   (assuming all helium is neutral) --       -------------- */
 
-			molecule->C_ul[k] += C_0 * rh->atmos.T[k] *
-								 exp(B_HE - A_HE * pow(rh->atmos.T[k], -0.33333333)) /
-								 (1.0 - exp(-beta[k])) * rh->atmos.elements[1].abund * rh->atmos.nHtot[k];
+			moleculeState(rh, molecule)->C_ul[k] += C_0 * rh->atmos.T[k] *
+													exp(B_HE - A_HE * pow(rh->atmos.T[k], -0.33333333)) /
+													(1.0 - exp(-beta[k])) * rh->atmos.elements[1].abund * rh->atmos.nHtot[k];
 
 			/* --- H2 contribution --                        -------------- */
 
-			molecule->C_ul[k] += C_0 * rh->atmos.T[k] *
-								 exp(B_H2 - A_H2 * pow(rh->atmos.T[k], -0.33333333)) /
-								 (1.0 - exp(-beta[k])) * rh->atmos.H2->n[k];
+			moleculeState(rh, molecule)->C_ul[k] += C_0 * rh->atmos.T[k] *
+													exp(B_H2 - A_H2 * pow(rh->atmos.T[k], -0.33333333)) /
+													(1.0 - exp(-beta[k])) * moleculeState(rh, rh->atmos.H2)->n[k];
 
 			/* --- Electronic contribution --                -------------- */
 
-			molecule->C_ul[k] += (1.4E-09 * CUBE(CM_TO_M)) / sqrt(beta[k]) *
-								 ((1.0 + beta[k]) + 19.0 * exp(-3.22 * beta[k]) *
-														(1.0 + 4.22 * beta[k])) *
-								 rh->atmos.ne[k];
+			moleculeState(rh, molecule)->C_ul[k] += (1.4E-09 * CUBE(CM_TO_M)) / sqrt(beta[k]) *
+													((1.0 + beta[k]) + 19.0 * exp(-3.22 * beta[k]) *
+																		   (1.0 + 4.22 * beta[k])) *
+													rh->atmos.ne[k];
 		}
 	}
 	free(beta);

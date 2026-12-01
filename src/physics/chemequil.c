@@ -530,7 +530,7 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 		/* --- Store molecular densities --                -------------- */
 
 		for (i = 0; i < rh->atmos.Nmolecule; i++)
-			rh->atmos.molecules[i].n[k] = n[Nnuclei + i];
+			moleculeState(rh, &rh->atmos.molecules[i])->n[k] = n[Nnuclei + i];
 	}
 
 	/* --- Check whether active atom, if present, is in list of nuclei.

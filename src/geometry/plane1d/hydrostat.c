@@ -64,7 +64,7 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 		   densities of nH, ne, np, nH2, and nHtot --    -------------- */
 
 	np  = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
-	nH2 = rh->atmos.H2->n;
+	nH2 = moleculeState(rh, rh->atmos.H2)->n;
 
 	for (k = 0; k < rh->atmos.Nspace; k++) {
 

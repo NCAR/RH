@@ -93,7 +93,7 @@ rh_status atmosArraysCurrent(RHState *rh)
 	else if (rh->atmos.Natom > 0 && atomState(rh, &rh->atmos.atoms[0])->atmos_generation != rh->atmos.generation)
 		what = "hydrogen";
 	else if (rh->atmos.Nmolecule > 0 &&
-			 rh->atmos.molecules[0].atmos_generation != rh->atmos.generation)
+			 moleculeState(rh, &rh->atmos.molecules[0])->atmos_generation != rh->atmos.generation)
 		what = "the first molecule (H2)";
 	else if (rh->atmos.Nmolecule > 0 && rh->atmos.nHmin_generation != rh->atmos.generation)
 		what = "the H- densities";
@@ -103,7 +103,7 @@ rh_status atmosArraysCurrent(RHState *rh)
 			what = "an active atom";
 	for (n = 0; what == NULL && n < rh->atmos.Nmolecule; n++)
 		if (rh->atmos.molecules[n].active &&
-			rh->atmos.molecules[n].atmos_generation != rh->atmos.generation)
+			moleculeState(rh, &rh->atmos.molecules[n])->atmos_generation != rh->atmos.generation)
 			what = "an active molecule";
 	if (what != NULL)
 		return Fail(rh, RH_E_STATE, routineName,

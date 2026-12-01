@@ -609,7 +609,7 @@ rh_status readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 	recordsize = Nrecphi * rh->atmos.Nspace * sizeof(float);
 	offset     = NrecSkip * rh->atmos.Nspace * sizeof(float) * (off_t) lamu;
 
-	result &= (pread_rh(line->fd_profile, phi, recordsize, offset) ==
+	result &= (pread_rh(lineState(rh, line)->fd_profile, phi, recordsize, offset) ==
 			   recordsize);
 
 	if (!result) return Fail(rh, RH_E_DATA, routineName, "Error reading file");
@@ -639,7 +639,7 @@ rh_status writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 	recordsize = Nrecphi * rh->atmos.Nspace * sizeof(float);
 	offset     = recordsize * (off_t) lamu;
 
-	result &= (pwrite_rh(line->fd_profile, phi, recordsize, offset) ==
+	result &= (pwrite_rh(lineState(rh, line)->fd_profile, phi, recordsize, offset) ==
 			   recordsize);
 
 	if (!result) return Fail(rh, RH_E_DATA, routineName, "Error writing file");

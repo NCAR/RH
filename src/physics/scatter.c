@@ -68,7 +68,7 @@ static void prdInflow(RHState *rh, Atom *atom, AtomicLine *PRDline, AtomicLine *
 		   during the PRD sub-iterations (B-29). --        -------------- */
 
 	for (k = 0; k < rh->atmos.Nspace; k++)
-		Yj[k] = atomState(rh, atom)->n[PRDline->j][k] * PRDline->Qelast[k];
+		Yj[k] = atomState(rh, atom)->n[PRDline->j][k] * lineState(rh, PRDline)->Qelast[k];
 	for (ip = 0; ip < atom->Nlevel; ip++) {
 		if (ip == PRDline->j) continue;
 		for (k = 0; k < rh->atmos.Nspace; k++)
@@ -186,10 +186,10 @@ static void prdFileName(AtomicLine *PRDline, char *filename)
 			atom->ID, PRDline->j, PRDline->i);
 }
 
-static void prdWindowOpen(PRDWindow *w, AtomicLine *PRDline, bool_t initialize,
+static void prdWindowOpen(RHState *rh, PRDWindow *w, AtomicLine *PRDline, bool_t initialize,
 						  long *blocksize, off_t *kstart, int kbeg, int kend)
 {
-	w->fd = fileno(PRDline->fp_GII);
+	w->fd = fileno(lineState(rh, PRDline)->fp_GII);
 	prdFileName(PRDline, w->name);
 	w->initialize = initialize;
 	w->blocksize  = blocksize;
@@ -293,9 +293,9 @@ static rh_status prdOpenFile(RHState *rh, AtomicLine *PRDline, const char *routi
 	char filename[MAX_LINE_SIZE];
 
 	*initialize = FALSE;
-	if (PRDline->fp_GII != NULL) return RH_OK;
+	if (lineState(rh, PRDline)->fp_GII != NULL) return RH_OK;
 	prdFileName(PRDline, filename);
-	if ((PRDline->fp_GII = fopen(filename, "w+")) == NULL) {
+	if ((lineState(rh, PRDline)->fp_GII = fopen(filename, "w+")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open temporary file %s", filename);
 	}
 	*initialize = TRUE;
@@ -309,12 +309,12 @@ static rh_status prdOpenFile(RHState *rh, AtomicLine *PRDline, const char *routi
 	   weights: the file is closed and the block sizes dropped, so that
 	   the next call computes the weights again -- ---------------- */
 
-static void prdDropFile(AtomicLine *PRDline)
+static void prdDropFile(RHState *rh, AtomicLine *PRDline)
 {
-	fclose(PRDline->fp_GII);
-	PRDline->fp_GII = NULL;
-	free(PRDline->prd_block);
-	PRDline->prd_block = NULL;
+	fclose(lineState(rh, PRDline)->fp_GII);
+	lineState(rh, PRDline)->fp_GII = NULL;
+	free(lineState(rh, PRDline)->prd_block);
+	lineState(rh, PRDline)->prd_block = NULL;
 }
 
 /* --- Angle-averaged and hybrid (PRD_ANGLE_APPROX) PRD. The loop over
@@ -396,7 +396,7 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 	J_k   = (double *) mallocOrAbort(XRDline->Nlambda * sizeof(double));
 	q_abs = (double *) mallocOrAbort(XRDline->Nlambda * sizeof(double));
 	W     = (double *) mallocOrAbort(XRDline->Nlambda * sizeof(double));
-	prdWindowOpen(&win, job->PRDline, job->initialize, job->blocksize, job->kstart, kbeg, kend);
+	prdWindowOpen(rh, &win, job->PRDline, job->initialize, job->blocksize, job->kstart, kbeg, kend);
 
 	for (k = kbeg; k < kend; k++) {
 		RH_TRY_GOTO(result, cleanup, prdWindowBlock(rh, &win, k, routineName, &wbuf));
@@ -456,7 +456,7 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 				scatInt += (double) wbuf[pos + m] * J_k[m0 + m];
 				wsum += (double) wbuf[pos + m];
 			}
-			PRDline->rho_prd[la][k] += g * scatInt / wsum;
+			lineState(rh, PRDline)->rho_prd[la][k] += g * scatInt / wsum;
 			pos += len;
 		}
 		if (pos != job->blocksize[k])
@@ -523,7 +523,7 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 
 	for (la = 0; la < PRDline->Nlambda; la++) {
 		for (k = 0; k < rh->atmos.Nspace; k++) {
-			PRDline->rho_prd[la][k] = 1.0;
+			lineState(rh, PRDline)->rho_prd[la][k] = 1.0;
 		}
 	}
 	Yj    = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
@@ -533,7 +533,7 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 
 	prdInflow(rh, atom, PRDline, XRD, Nsubordinate, Yj);
 	for (k = 0; k < rh->atmos.Nspace; k++) {
-		adamp[k] = (PRDline->Grad + PRDline->Qelast[k]) * cDop / atomState(rh, atom)->vbroad[k];
+		adamp[k] = (PRDline->Grad + lineState(rh, PRDline)->Qelast[k]) * cDop / atomState(rh, atom)->vbroad[k];
 
 		/* --- Denominator 1 + sum_x g_x Jbar(x) of rho (see prdInflow) - */
 
@@ -554,8 +554,8 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 		   line --                                       -------------- */
 
 	if (job.initialize) {
-		free(PRDline->prd_block);
-		PRDline->prd_block = (long *) mallocOrAbort((size_t) Nsubordinate * rh->atmos.Nspace * sizeof(long));
+		free(lineState(rh, PRDline)->prd_block);
+		lineState(rh, PRDline)->prd_block = (long *) mallocOrAbort((size_t) Nsubordinate * rh->atmos.Nspace * sizeof(long));
 	}
 
 	/* --- Loop over subordinate lines --                -------------- */
@@ -564,7 +564,7 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 	for (kxrd = 0; kxrd < Nsubordinate; kxrd++) {
 		job.XRDline   = XRD[kxrd];
 		job.waveratio = job.XRDline->lambda0 / PRDline->lambda0;
-		job.blocksize = PRDline->prd_block + (size_t) kxrd * rh->atmos.Nspace;
+		job.blocksize = lineState(rh, PRDline)->prd_block + (size_t) kxrd * rh->atmos.Nspace;
 
 		/* --- Where each location's block of weights sits in the file -- */
 
@@ -579,14 +579,14 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 					parallelFor(rh, rh->atmos.Nspace, rh->input.Nthreads, prdIntegrate, &job));
 	}
 	for (la = 0; la < PRDline->Nlambda; la++) {
-		for (k = 0; k < rh->atmos.Nspace; k++) PRDline->rho_prd[la][k] /= denom[k];
+		for (k = 0; k < rh->atmos.Nspace; k++) lineState(rh, PRDline)->rho_prd[la][k] /= denom[k];
 	}
 
 	snprintf(label, sizeof(label), "Scatter Int %5.1f", PRDline->lambda0);
 	getCPU(rh, 3, TIME_POLL, label);
 
 cleanup:
-	if (result != RH_OK && job.initialize) prdDropFile(PRDline);
+	if (result != RH_OK && job.initialize) prdDropFile(rh, PRDline);
 	free(job.kstart);
 	free(XRD);
 	free(Yj);
@@ -697,7 +697,7 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 	W     = (double *) mallocOrAbort((size_t) job->Ndir * Nl * sizeof(double));
 	m0    = (int *) mallocOrAbort(job->Ndir * sizeof(int));
 	len   = (int *) mallocOrAbort(job->Ndir * sizeof(int));
-	prdWindowOpen(&win, job->PRDline, job->initialize, job->blocksize, job->kstart, kbeg, kend);
+	prdWindowOpen(rh, &win, job->PRDline, job->initialize, job->blocksize, job->kstart, kbeg, kend);
 
 	for (k = kbeg; k < kend; k++) {
 		RH_TRY_GOTO(result, cleanup, prdWindowBlock(rh, &win, k, routineName, &wbuf));
@@ -728,8 +728,8 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 							   per direction, normalized over all of them -- */
 
 						phi = (rh->atmos.moving || (line->polarizable && rh->input.StokesMode == FULL_STOKES))
-								  ? line->phi[lamu][k]
-								  : line->phi[la][k];
+								  ? lineState(rh, line)->phi[lamu][k]
+								  : lineState(rh, line)->phi[la][k];
 						rii = (double *) reallocOrAbort(rii, Np * sizeof(double));
 						vp  = (double *) reallocOrAbort(vp, Np * sizeof(double));
 						prdFineGrid(v0, Np, FALSE, vp);
@@ -761,7 +761,7 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 						}
 					}
 					s /= wsum; /* the row sums to 1 in double (N-56) */
-					line->rho_prd[lamu][k] = (1.0 + job->g[k] * s) / job->denom[k];
+					lineState(rh, line)->rho_prd[lamu][k] = (1.0 + job->g[k] * s) / job->denom[k];
 					pos += Nrow;
 				}
 			}
@@ -822,10 +822,10 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	job.v_los   = matrix_double(rh, rh->atmos.Nrays, rh->atmos.Nspace);
 	job.kstart  = (off_t *) mallocOrAbort(rh->atmos.Nspace * sizeof(off_t));
 	if (job.initialize) {
-		free(PRDline->prd_block);
-		PRDline->prd_block = (long *) mallocOrAbort(rh->atmos.Nspace * sizeof(long));
+		free(lineState(rh, PRDline)->prd_block);
+		lineState(rh, PRDline)->prd_block = (long *) mallocOrAbort(rh->atmos.Nspace * sizeof(long));
 	}
-	job.blocksize = PRDline->prd_block;
+	job.blocksize = lineState(rh, PRDline)->prd_block;
 	Yj            = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
 	/* --- Inflow Yj into the upper level and the weight g of the
@@ -837,7 +837,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 		Jbar         = lineState(rh, PRDline)->Rij[k] / PRDline->Bij;
 		job.denom[k] = 1.0 + job.g[k] * Jbar;
 		job.sv[k]    = 1.0 / (SQRTPI * atomState(rh, atom)->vbroad[k]);
-		job.adamp[k] = (PRDline->Grad + PRDline->Qelast[k]) * cDop / atomState(rh, atom)->vbroad[k];
+		job.adamp[k] = (PRDline->Grad + lineState(rh, PRDline)->Qelast[k]) * cDop / atomState(rh, atom)->vbroad[k];
 	}
 
 	/* --- Line-of-sight velocity in Doppler units --    -------------- */
@@ -889,7 +889,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	getCPU(rh, 3, TIME_POLL, label);
 
 cleanup:
-	if (result != RH_OK && job.initialize) prdDropFile(PRDline);
+	if (result != RH_OK && job.initialize) prdDropFile(rh, PRDline);
 	free(job.Iall);
 	free(job.g);
 	free(job.denom);

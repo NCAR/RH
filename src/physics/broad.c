@@ -304,9 +304,9 @@ void Damping(RHState *rh, AtomicLine *line, double *adamp)
 	}
 	/* --- Store the total rate of elastic collisions in case of PRD  */
 
-	if (line->PRD && line->Qelast != NULL) {
+	if (line->PRD && lineState(rh, line)->Qelast != NULL) {
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			line->Qelast[k] = Qelast[k];
+			lineState(rh, line)->Qelast[k] = Qelast[k];
 	}
 	for (k = 0; k < rh->atmos.Nspace; k++)
 		adamp[k] = (line->Grad + Qelast[k]) * cDop / atomState(rh, atom)->vbroad[k];
@@ -330,6 +330,6 @@ void MolecularDamping(RHState *rh, MolecularLine *mrt, double *adamp)
 	/* --- For now only natural broadening due to the line itself. -- - */
 
 	for (k = 0; k < rh->atmos.Nspace; k++)
-		adamp[k] = mrt->Aji * cDop / molecule->vbroad[k];
+		adamp[k] = mrt->Aji * cDop / moleculeState(rh, molecule)->vbroad[k];
 }
 /* ------- end ---------------------------- MolecularDamping.c ------ */

@@ -256,17 +256,17 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 							}
 						}
 					} else {
-						phi = line->phi[lamu];
+						phi = lineState(rh, line)->phi[lamu];
 
 						if (solveStokes) {
-							phi_Q = line->phi_Q[lamu];
-							phi_U = line->phi_U[lamu];
-							phi_V = line->phi_V[lamu];
+							phi_Q = lineState(rh, line)->phi_Q[lamu];
+							phi_U = lineState(rh, line)->phi_U[lamu];
+							phi_V = lineState(rh, line)->phi_V[lamu];
 
 							if (rh->input.magneto_optical) {
-								psi_Q = line->psi_Q[lamu];
-								psi_U = line->psi_U[lamu];
-								psi_V = line->psi_V[lamu];
+								psi_Q = lineState(rh, line)->psi_Q[lamu];
+								psi_U = lineState(rh, line)->psi_U[lamu];
+								psi_V = lineState(rh, line)->psi_V[lamu];
 							}
 						}
 					}
@@ -277,7 +277,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 							return status;
 						}
 					} else
-						phi = line->phi[la];
+						phi = lineState(rh, line)->phi[la];
 				}
 
 				twohnu3_c2 = line->Aji / line->Bji;
@@ -292,14 +292,14 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 					switch (rh->input.PRD_angle_dep) {
 					case PRD_ANGLE_AVER:
 						for (k = 0; k < rh->atmos.Nspace; k++)
-							ast->rhth[nt].gij[n][k] *= line->rho_prd[la][k];
+							ast->rhth[nt].gij[n][k] *= lineState(rh, line)->rho_prd[la][k];
 
 						break;
 
 					case PRD_ANGLE_DEP:
 						lamu = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
 						for (k = 0; k < rh->atmos.Nspace; k++)
-							ast->rhth[nt].gij[n][k] *= line->rho_prd[lamu][k];
+							ast->rhth[nt].gij[n][k] *= lineState(rh, line)->rho_prd[lamu][k];
 
 						break;
 
@@ -316,12 +316,12 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 								prdhRhoWeights(line, line->lambda[la] * prdhShift(rh, mu, to_obs, k),
 											   &id0, &id1, &frac);
 							else {
-								id0  = line->id0[lamu][k];
-								id1  = line->id1[lamu][k];
-								frac = line->frac[lamu][k];
+								id0  = lineState(rh, line)->id0[lamu][k];
+								id1  = lineState(rh, line)->id1[lamu][k];
+								frac = lineState(rh, line)->frac[lamu][k];
 							}
-							rho_int = (1.0 - frac) * line->rho_prd[id0][k] +
-									  frac * line->rho_prd[id1][k];
+							rho_int = (1.0 - frac) * lineState(rh, line)->rho_prd[id0][k] +
+									  frac * lineState(rh, line)->rho_prd[id1][k];
 							ast->rhth[nt].gij[n][k] *= rho_int;
 						}
 
@@ -334,7 +334,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				if (initialize) {
 					wlambda = getwlambda_line(line, la);
 					for (k = 0; k < rh->atmos.Nspace; k++)
-						ast->rhth[nt].wla[n][k] = wlambda * line->wphi[k] / hc_4PI;
+						ast->rhth[nt].wla[n][k] = wlambda * lineState(rh, line)->wphi[k] / hc_4PI;
 				}
 
 				break;
@@ -407,7 +407,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 
 		if (as->Nactivemolrt[nact] > 0) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				molecule->rhth[nt].eta[k] = 0.0;
+				moleculeState(rh, molecule)->rhth[nt].eta[k] = 0.0;
 		}
 
 		for (n = 0; n < as->Nactivemolrt[nact]; n++) {
@@ -416,32 +416,32 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				mrt = as->mrt[nact][n].ptype.vrline;
 				vi  = mrt->vi;
 				vj  = mrt->vj;
-				n_i = molecule->nv[vi];
-				n_j = molecule->nv[vj];
+				n_i = moleculeState(rh, molecule)->nv[vi];
+				n_j = moleculeState(rh, molecule)->nv[vj];
 
 				la = nspect - mrt->Nblue;
 				if (rh->atmos.moving) {
 					lamu = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
-					phi  = mrt->phi[lamu];
+					phi  = molLineState(rh, mrt)->phi[lamu];
 				} else
-					phi = mrt->phi[la];
+					phi = molLineState(rh, mrt)->phi[la];
 
 				if (initialize) {
 					wlambda = getwlambda_mrt(mrt, la);
 					for (k = 0; k < rh->atmos.Nspace; k++)
-						molecule->rhth[nt].wla[n][k] = wlambda * mrt->wphi[k] / hc_4PI;
+						moleculeState(rh, molecule)->rhth[nt].wla[n][k] = wlambda * molLineState(rh, mrt)->wphi[k] / hc_4PI;
 				}
 
 				twohnu3_c2 = mrt->Aji / mrt->Bji;
 				Bijxhc_4PI = hc_4PI * mrt->Bij * mrt->gi * mrt->isotope_frac;
 
 				for (k = 0; k < rh->atmos.Nspace; k++) {
-					if (molecule->n[k]) {
-						molecule->rhth[nt].Vij[n][k] =
-							Bijxhc_4PI * phi[k] / molecule->pfv[vi][k] *
+					if (moleculeState(rh, molecule)->n[k]) {
+						moleculeState(rh, molecule)->rhth[nt].Vij[n][k] =
+							Bijxhc_4PI * phi[k] / moleculeState(rh, molecule)->pfv[vi][k] *
 							exp(-mrt->Ei / (KBOLTZMANN * rh->atmos.T[k]));
-						molecule->rhth[nt].gij[n][k] =
-							molecule->nvstar[vi][k] / molecule->nvstar[vj][k] *
+						moleculeState(rh, molecule)->rhth[nt].gij[n][k] =
+							moleculeState(rh, molecule)->nvstar[vi][k] / moleculeState(rh, molecule)->nvstar[vj][k] *
 							exp(-hc_k / (mrt->lambda0 * rh->atmos.T[k]));
 					}
 				}
@@ -455,12 +455,12 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 
 			if (twohnu3_c2) {
 				for (k = 0; k < rh->atmos.Nspace; k++) {
-					as->chi[k] += molecule->rhth[nt].Vij[n][k] *
-								  (n_i[k] - molecule->rhth[nt].gij[n][k] * n_j[k]);
+					as->chi[k] += moleculeState(rh, molecule)->rhth[nt].Vij[n][k] *
+								  (n_i[k] - moleculeState(rh, molecule)->rhth[nt].gij[n][k] * n_j[k]);
 
-					molecule->rhth[nt].eta[k] +=
-						twohnu3_c2 * molecule->rhth[nt].gij[n][k] *
-						molecule->rhth[nt].Vij[n][k] * n_j[k];
+					moleculeState(rh, molecule)->rhth[nt].eta[k] +=
+						twohnu3_c2 * moleculeState(rh, molecule)->rhth[nt].gij[n][k] *
+						moleculeState(rh, molecule)->rhth[nt].Vij[n][k] * n_j[k];
 				}
 			}
 		}
@@ -480,7 +480,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 		molecule = rh->atmos.activemols[nact];
 		if (as->Nactivemolrt[nact] > 0) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				as->eta[k] += molecule->rhth[nt].eta[k];
+				as->eta[k] += moleculeState(rh, molecule)->rhth[nt].eta[k];
 		}
 	}
 	return RH_OK;
@@ -642,25 +642,25 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 		molecule = rh->atmos.activemols[nact];
 
 		if (as->Nactivemolrt[nact] > 0) {
-			if (molecule->rhth[nt].eta == NULL)
-				molecule->rhth[nt].eta =
+			if (moleculeState(rh, molecule)->rhth[nt].eta == NULL)
+				moleculeState(rh, molecule)->rhth[nt].eta =
 					(double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
-			if (rh->input.Nthreads > 1 && molecule->rhth[nt].Gamma == NULL)
-				molecule->rhth[nt].Gamma =
+			if (rh->input.Nthreads > 1 && moleculeState(rh, molecule)->rhth[nt].Gamma == NULL)
+				moleculeState(rh, molecule)->rhth[nt].Gamma =
 					matrix_double(rh, SQ(molecule->Nv), rh->atmos.Nspace);
 
 			Nrt = as->Nactivemolrt[nact];
-			if (Nrt > molecule->rhth[nt].Nrt_alloc) {
-				if (molecule->rhth[nt].Nrt_alloc > 0) {
-					freeMatrix(rh, (void **) molecule->rhth[nt].Vij);
-					freeMatrix(rh, (void **) molecule->rhth[nt].gij);
-					freeMatrix(rh, (void **) molecule->rhth[nt].wla);
+			if (Nrt > moleculeState(rh, molecule)->rhth[nt].Nrt_alloc) {
+				if (moleculeState(rh, molecule)->rhth[nt].Nrt_alloc > 0) {
+					freeMatrix(rh, (void **) moleculeState(rh, molecule)->rhth[nt].Vij);
+					freeMatrix(rh, (void **) moleculeState(rh, molecule)->rhth[nt].gij);
+					freeMatrix(rh, (void **) moleculeState(rh, molecule)->rhth[nt].wla);
 				}
-				molecule->rhth[nt].Vij       = matrix_double(rh, Nrt, rh->atmos.Nspace);
-				molecule->rhth[nt].gij       = matrix_double(rh, Nrt, rh->atmos.Nspace);
-				molecule->rhth[nt].wla       = matrix_double(rh, Nrt, rh->atmos.Nspace);
-				molecule->rhth[nt].Nrt_alloc = Nrt;
+				moleculeState(rh, molecule)->rhth[nt].Vij       = matrix_double(rh, Nrt, rh->atmos.Nspace);
+				moleculeState(rh, molecule)->rhth[nt].gij       = matrix_double(rh, Nrt, rh->atmos.Nspace);
+				moleculeState(rh, molecule)->rhth[nt].wla       = matrix_double(rh, Nrt, rh->atmos.Nspace);
+				moleculeState(rh, molecule)->rhth[nt].Nrt_alloc = Nrt;
 			}
 		}
 	}
@@ -968,14 +968,14 @@ rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu, bool_
 						}
 
 						for (k = 0; k < rh->atmos.Nspace; k++) {
-							if (molecule->n[k] > 0.0) {
+							if (moleculeState(rh, molecule)->n[k] > 0.0) {
 								phi = MolProfile(rh, mrt, k, mu, to_obs, lambda,
 												 &phi_Q, &phi_U, &phi_V,
 												 &psi_Q, &psi_U, &psi_V);
 
 								kT    = 1.0 / (KBOLTZMANN * rh->atmos.T[k]);
-								ni_gi = molecule->n[k] * exp(-mrt->Ei * kT) /
-										molecule->pf[k];
+								ni_gi = moleculeState(rh, molecule)->n[k] * exp(-mrt->Ei * kT) /
+										moleculeState(rh, molecule)->pf[k];
 								nj_gj = ni_gi * exp(-hc_la * kT);
 
 								chi_l = Bijhc_4PI * (ni_gi - nj_gj);
@@ -1028,19 +1028,19 @@ double MolProfile(RHState *rh, MolecularLine *mrt, int k, int mu, bool_t to_obs,
 	/* --- Returns the normalized profile for a molecular line,
 		   and calculates the Stokes profile components if necessary -- */
 
-	adamp = mrt->Aji * (mrt->lambda0 * NM_TO_M) / (4.0 * PI * molecule->vbroad[k]);
-	v     = (lambda / mrt->lambda0 - 1.0) * CLIGHT / molecule->vbroad[k];
+	adamp = mrt->Aji * (mrt->lambda0 * NM_TO_M) / (4.0 * PI * moleculeState(rh, molecule)->vbroad[k]);
+	v     = (lambda / mrt->lambda0 - 1.0) * CLIGHT / moleculeState(rh, molecule)->vbroad[k];
 	if (rh->atmos.moving) {
 		if (to_obs)
-			v += vproject(rh, k, mu) / molecule->vbroad[k];
+			v += vproject(rh, k, mu) / moleculeState(rh, molecule)->vbroad[k];
 		else
-			v -= vproject(rh, k, mu) / molecule->vbroad[k];
+			v -= vproject(rh, k, mu) / moleculeState(rh, molecule)->vbroad[k];
 	}
-	sv = 1.0 / (SQRTPI * molecule->vbroad[k]);
+	sv = 1.0 / (SQRTPI * moleculeState(rh, molecule)->vbroad[k]);
 
 	if (mrt->polarizable) {
 		sin2_gamma = 1.0 - SQ(rh->atmos.cos_gamma[mu][k]);
-		vB         = (LARMOR * mrt->lambda0) * rh->atmos.B[k] / molecule->vbroad[k];
+		vB         = (LARMOR * mrt->lambda0) * rh->atmos.B[k] / moleculeState(rh, molecule)->vbroad[k];
 		sign       = (to_obs) ? 1.0 : -1.0;
 
 		phi_sm = phi_pi = phi_sp = 0.0;

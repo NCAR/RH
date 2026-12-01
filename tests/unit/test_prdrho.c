@@ -107,10 +107,10 @@ static void check_all(const char *tag, bool_t angle)
 	char   name[80], where[80];
 	bool_t ok;
 
-	rh->input.PRD_angle_dep = (angle) ? PRD_ANGLE_DEP : PRD_ANGLE_AVER;
-	Nrow                    = (angle) ? 2L * NRAYS * NLAMBDA : NLAMBDA;
-	rho                     = matrix_double(rh, Nrow, NSPACE);
-	line.rho_prd            = rho;
+	rh->input.PRD_angle_dep       = (angle) ? PRD_ANGLE_DEP : PRD_ANGLE_AVER;
+	Nrow                          = (angle) ? 2L * NRAYS * NLAMBDA : NLAMBDA;
+	rho                           = matrix_double(rh, Nrow, NSPACE);
+	lineState(rh, &line)->rho_prd = rho;
 
 	CHECK(PRDRhoSize(rh, &line) == Nrow * NSPACE, "%s: PRDRhoSize %ld, rows %ld", tag,
 		  PRDRhoSize(rh, &line), Nrow);
@@ -153,13 +153,16 @@ int main(void)
 	memset(&atom, 0, sizeof(atom));
 	memset(&line, 0, sizeof(line));
 	strcpy(atom.ID, "XX");
-	atom.Nline   = 1;
-	atom.line    = &line;
-	line.i       = 0;
-	line.j       = 1;
-	line.PRD     = TRUE;
-	line.Nlambda = NLAMBDA;
-	line.lambda  = (double *) malloc(NLAMBDA * sizeof(double));
+	atom.Nline = 1;
+	atom.line  = &line;
+	line.atom  = &atom;
+	free(atomState(rh, &atom)->line);
+	atomState(rh, &atom)->line = (TransitionState *) calloc(1, sizeof(TransitionState)); /* Q-66 */
+	line.i                     = 0;
+	line.j                     = 1;
+	line.PRD                   = TRUE;
+	line.Nlambda               = NLAMBDA;
+	line.lambda                = (double *) malloc(NLAMBDA * sizeof(double));
 	for (int la = 0; la < NLAMBDA; la++) line.lambda[la] = 500.0 + 0.01 * la;
 
 	check_all("angle independent", FALSE);

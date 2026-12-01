@@ -53,7 +53,7 @@ rh_status PRDRhoCheck(RHState *rh, const Atom *atom, int kr, bool_t *valid)
 
 	N = PRDRhoSize(rh, line);
 	for (n = 0; n < N; n++) {
-		double rho = line->rho_prd[0][n];
+		double rho = lineState(rh, line)->rho_prd[0][n];
 
 		if (!(rho > 0.0) || !isfinite(rho)) {
 			if (Nbad++ == 0) nbad = n;
@@ -76,7 +76,7 @@ rh_status PRDRhoCheck(RHState *rh, const Atom *atom, int kr, bool_t *valid)
 			 "PRD line %d of atom %s (%d -> %d): rho = %.4E at %s, location %ld"
 			 " (%ld of %ld values of rho are not positive and finite); a"
 			 " non-positive rho gives a negative line emissivity",
-			 kr, atom->ID, line->j, line->i, line->rho_prd[0][nbad], where, nbad % Ns,
+			 kr, atom->ID, line->j, line->i, lineState(rh, line)->rho_prd[0][nbad], where, nbad % Ns,
 			 Nbad, N);
 
 	if (negTauInTrial(rh)) {
