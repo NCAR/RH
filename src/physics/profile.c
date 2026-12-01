@@ -81,11 +81,12 @@ typedef struct {
 
 static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 {
-	ProfileJob *job   = (ProfileJob *) arg;
-	AtomicLine *line  = job->line;
-	Atom       *atom  = line->atom;
-	AtomState  *ast   = atomState(rh, atom); /* looked up once (Q-66) */
-	double     *adamp = job->adamp, *vbroad = job->vbroad, **v_los = job->v_los,
+	ProfileJob      *job   = (ProfileJob *) arg;
+	AtomicLine      *line  = job->line;
+	TransitionState *lst   = lineState(rh, line); /* looked up once (Q-66) */
+	Atom            *atom  = line->atom;
+	AtomState       *ast   = atomState(rh, atom); /* looked up once (Q-66) */
+	double          *adamp = job->adamp, *vbroad = job->vbroad, **v_los = job->v_los,
 		   *vB = job->vB, *sv = job->sv, *v;
 	float *phi = job->phi, *phi_Q = job->phi_Q, *phi_U = job->phi_U,
 		  *phi_V = job->phi_V, *psi_Q = job->psi_Q, *psi_U = job->psi_U,
@@ -124,15 +125,15 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 						   profile it holds: no zeroing needed) -- ----------- */
 
 					if (!rh->input.limit_memory) {
-						phi = lineState(rh, line)->phi[lamu];
+						phi = lst->phi[lamu];
 						if (job->polarized) {
-							phi_Q = lineState(rh, line)->phi_Q[lamu];
-							phi_U = lineState(rh, line)->phi_U[lamu];
-							phi_V = lineState(rh, line)->phi_V[lamu];
+							phi_Q = lst->phi_Q[lamu];
+							phi_U = lst->phi_U[lamu];
+							phi_V = lst->phi_V[lamu];
 							if (rh->input.magneto_optical) {
-								psi_Q = lineState(rh, line)->psi_Q[lamu];
-								psi_U = lineState(rh, line)->psi_U[lamu];
-								psi_V = lineState(rh, line)->psi_V[lamu];
+								psi_Q = lst->psi_Q[lamu];
+								psi_U = lst->psi_U[lamu];
+								psi_V = lst->psi_V[lamu];
 							}
 						}
 					}
@@ -208,7 +209,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 							}
 							/* --- Ensure proper normalization of the profile -- -- */
 
-							lineState(rh, line)->wphi[k] += wlamu * phi[k];
+							lst->wphi[k] += wlamu * phi[k];
 						}
 					} else {
 
@@ -222,7 +223,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 									 line->c_fraction[n] / (SQRTPI * ast->vbroad[k]);
 							}
 							phi[k] = (float) p;
-							lineState(rh, line)->wphi[k] += phi[k] * wlamu;
+							lst->wphi[k] += phi[k] * wlamu;
 						}
 					}
 					if (rh->input.limit_memory && writeProfile(rh, line, lamu, phi) != RH_OK) {
@@ -239,7 +240,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 
 		for (la = 0; la < line->Nlambda; la++) {
 			wlamu = getwlambda_line(line, la);
-			if (!rh->input.limit_memory) phi = lineState(rh, line)->phi[la];
+			if (!rh->input.limit_memory) phi = lst->phi[la];
 
 			for (k = kbeg; k < kend; k++) {
 				p = 0.0;
@@ -250,7 +251,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 						 line->c_fraction[n] / (SQRTPI * ast->vbroad[k]);
 				}
 				phi[k] = (float) p;
-				lineState(rh, line)->wphi[k] += phi[k] * wlamu;
+				lst->wphi[k] += phi[k] * wlamu;
 			}
 			if (rh->input.limit_memory && writeProfile(rh, line, la, phi) != RH_OK) return;
 		}
