@@ -27,8 +27,8 @@
 	   run does not read the atoms and molecules again or sort the
 	   wavelengths (readAtomicModels, readMolecularModels, SortLambda),
 	   on purpose. The driver leaves out rhf1d's timers (getCPU,
-	   printTotalCPU) and sets the floating-point traps before setOptions;
-	   neither changes a compared file.
+	   printTotalCPU), which change no compared file; it sets the
+	   floating-point traps after setOptions in each run, as rhf1d does.
 
 	   After run N (1, 2) every file in the working directory that the
 	   run created or changed (size, modification or status-change time,
@@ -308,6 +308,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	/* --- The rhf1d sequence from the command line to the output -- - */
 
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
+	SetFPEtraps(rh);
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
 	rh->spectrum.updateJ = TRUE;
@@ -380,7 +381,6 @@ int main(int argc, char *argv[])
 		return RH_EXIT_USAGE;
 	}
 	fprintf(stderr, "twosolves: mode %s\n", mode);
-	SetFPEtraps(rh);
 
 	/* --- Run 1: rhf1d --                               -------------- */
 
