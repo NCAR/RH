@@ -25,9 +25,9 @@
 	   background  one instance: the whole sequence, then Background()
 			  once more on the same atmosphere and nothing else; its
 			  files (background.dat, brs.out, metals.out, molecules.out)
-			  are compared with rhf1d's. Until Q-64 this crashed (the
-			  first Background() had freed the passive atoms); since
-			  Q-64 all but molecules.out are identical, which differs at
+			  are compared with rhf1d's. Before Q-64 the second
+			  Background() used the passive atoms the first had freed;
+			  since Q-64 all but molecules.out are identical, which differs at
 			  a few depths by up to 7e-5 (relative): state the first
 			  solve leaves in the atoms, for Q-65 to Q-67
 
