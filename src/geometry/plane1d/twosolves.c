@@ -22,6 +22,14 @@
 			  (or "none"), which replace ATMOS_FILE and STOKES_INPUT of
 			  the keyword file for the second run (an inversion's next
 			  column)
+	   background  one instance: the whole sequence, then Background()
+			  once more on the same atmosphere and nothing else; its
+			  files (background.dat, brs.out, metals.out, molecules.out)
+			  are compared with rhf1d's. Until Q-64 this crashed (the
+			  first Background() had freed the passive atoms); since
+			  Q-64 all but molecules.out are identical, which differs at
+			  a few depths by up to 7e-5 (relative): state the first
+			  solve leaves in the atoms, for Q-65 to Q-67
 
 	   In the modes solve, atmos and other the model is kept: the second
 	   run does not read the atoms and molecules again or sort the
@@ -375,8 +383,10 @@ int main(int argc, char *argv[])
 	RHState    *rh   = &state_a;
 
 	if (mode == NULL || (strcmp(mode, "fresh") && strcmp(mode, "solve") &&
-						 strcmp(mode, "atmos") && strcmp(mode, "other"))) {
-		fprintf(stderr, "twosolves: RH_TWO_SOLVES must be fresh, solve, atmos or other\n");
+						 strcmp(mode, "atmos") && strcmp(mode, "other") &&
+						 strcmp(mode, "background"))) {
+		fprintf(stderr, "twosolves: RH_TWO_SOLVES must be fresh, solve, atmos, other or"
+						" background\n");
 		return RH_EXIT_USAGE;
 	}
 	fprintf(stderr, "twosolves: mode %s\n", mode);
@@ -397,6 +407,10 @@ int main(int argc, char *argv[])
 		wholeRun(rh, argc, argv, 2);
 	} else if (!strcmp(mode, "solve")) {
 		solveAndWrite(rh, 2);
+	} else if (!strcmp(mode, "background")) {
+		bool_t write_analyze_output, equilibria_only;
+
+		ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
 	} else {
 		if (!strcmp(mode, "other")) {
 			setFile(rh->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
@@ -407,6 +421,13 @@ int main(int argc, char *argv[])
 		solveAndWrite(rh, 2);
 	}
 	endRun(rh, 2);
+
+	/* --- The model data Background() keeps (Q-64), freed as a
+		   client would at the end; the rest of the free path is
+		   Q-68 --                                       -------------- */
+
+	freeBackgroundModel(&state_a);
+	if (!strcmp(mode, "fresh")) freeBackgroundModel(&state_b);
 
 	return ExitStatus(rh);
 }

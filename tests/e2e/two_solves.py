@@ -14,6 +14,10 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
   atmos  the same instance, the atmosphere read again and all that depends
          on it (MULTIatmos .. getProfiles), then the solve
   other  as atmos with another atmosphere (an inversion's next column)
+  background  the same instance and atmosphere: Background() once more and
+         nothing else; its files are compared with rhf1d's (Q-64: no
+         longer a use after free; molecules.out still differs, by up to
+         7e-5 relative at a few depths, until Q-65 to Q-67)
 
 It copies the files each run writes to run1/ and run2/, and marks the
 log: "run N: solve" before the solve, "run N: end, status S" after the
@@ -75,7 +79,7 @@ from rhtest.cli import parse
 from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
-MODES = ("fresh", "solve", "atmos", "other")
+MODES = ("fresh", "solve", "atmos", "other", "background")
 # What Background writes (BACKGROUND_FILE and its record file, the analysis
 # output of the metals and the molecules), not written again by a solve on
 # the same atmosphere, nor are the PRD weight files (PRD_*.dat)
@@ -257,6 +261,18 @@ for mode in modes:
             notes.append(f"run {run} did not end (twosolves {status}):\n      "
                          + "\n      ".join(excerpt(lines)))
             break
+        if mode == "background" and run == 2:
+            # Only Background() ran: its files, which must all be there
+            there = set(os.listdir(os.path.join(d, "run2")))
+            files = [f"missing {f}" for f in BACKGROUND_FILES if f in ref.files and f not in there]
+            files += [f"not a file of Background: {f}" for f in sorted(there - set(BACKGROUND_FILES))]
+            files += [f"DIFFER {f}" for f in BACKGROUND_FILES
+                      if f in there and not same_file(ref.dir, os.path.join(d, "run2"), f)]
+            if files:
+                notes.append("run 2 files: " + "; ".join(files))
+            if ended[run] != ref.status:
+                notes.append(f"run {run} exit status {ended[run]}, rhf1d {ref.status}")
+            continue
         optional = [f for f in ref.files if f in BACKGROUND_FILES or f.startswith("PRD_")] \
             if mode == "solve" and run == 2 else ()
         files = compare_files(ref, d, f"run{run}", optional)
@@ -279,7 +295,9 @@ for mode in modes:
               f" ({heap[2] - heap[1]:+d}; 0 under the sanitizers)") if len(heap) == 2 \
         else "heap in use not reported"
     ok = not notes
-    ck.report(ok, f"{mode}: " + ("both runs identical to rhf1d (files, log, exit status)"
+    same = ("run 1 identical to rhf1d, run 2's Background files identical to rhf1d's"
+            if mode == "background" else "both runs identical to rhf1d (files, log, exit status)")
+    ck.report(ok, f"{mode}: " + (same
                                  if ok else "\n    " + "\n    ".join(notes))
               + f"\n    {growth}", mode)
 
