@@ -195,7 +195,8 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 	/* --- Loop over set of active transitions at current wavelength -- */
 
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+		atom           = rh->atmos.activeatoms[nact];
+		AtomState *ast = atomState(rh, atom); /* looked up once (Q-66) */
 
 		/* --- Zero the emissivities for each active atom,
 			   and the proper thread --                    -------------- */
@@ -211,8 +212,8 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				line = as->art[nact][n].ptype.line;
 				i    = line->i;
 				j    = line->j;
-				n_i  = atomState(rh, atom)->n[i];
-				n_j  = atomState(rh, atom)->n[j];
+				n_i  = ast->n[i];
+				n_j  = ast->n[j];
 
 				/* --- Relative position in line profile --    -------------- */
 
@@ -343,8 +344,8 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				la        = nspect - continuum->Nblue;
 				i         = continuum->i;
 				j         = continuum->j;
-				n_i       = atomState(rh, atom)->n[i];
-				n_j       = atomState(rh, atom)->n[j];
+				n_i       = ast->n[i];
+				n_j       = ast->n[j];
 
 				twohnu3_c2 = twohc / CUBE(continuum->lambda[la]);
 
@@ -356,7 +357,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 					for (k = 0; k < rh->atmos.Nspace; k++) {
 						atom->rhth[nt].Vij[n][k] = continuum->alpha[la];
 						atom->rhth[nt].gij[n][k] =
-							atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k] *
+							ast->nstar[i][k] / ast->nstar[j][k] *
 							exp(-hc_k / (continuum->lambda[la] * rh->atmos.T[k]));
 
 						atom->rhth[nt].wla[n][k] =

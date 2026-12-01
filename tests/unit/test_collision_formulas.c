@@ -209,6 +209,7 @@ static void setup(void)
 	rh->atmos.ne            = (double *) calloc(NT, sizeof(double));
 	rh->atmos.elements      = (Element *) calloc(30, sizeof(Element));
 	for (int n = 0; n < 28; n++) strcpy(rh->atmos.elements[n].ID, elementID[n]);
+	for (int n = 0; n < 30; n++) rh->atmos.elements[n].index = n; /* records of globals.c (Q-66) */
 
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "C");

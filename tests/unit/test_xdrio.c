@@ -96,6 +96,7 @@ static void testPopulations(void)
 	int             nopen = openFds(), i, k;
 
 	initAtom(&atom);
+	atom.index                  = 0; /* a solver record of globals.c (Q-66) */
 	atom.Nlevel                 = NLEVEL;
 	atomState(rh, &atom)->n     = matrix_double(rh, NLEVEL, NSPACE);
 	atomState(rh, &atom)->nstar = matrix_double(rh, NLEVEL, NSPACE);
@@ -150,6 +151,7 @@ static void testPopulations(void)
 
 	freeMatrix(rh, (void **) atomState(rh, &atom)->n);
 	freeMatrix(rh, (void **) atomState(rh, &atom)->nstar);
+	atomState(rh, &atom)->n = atomState(rh, &atom)->nstar = NULL;
 	remove(POPS_FILE);
 	remove("empty.pops");
 }
@@ -204,6 +206,7 @@ static void testOthers(void)
 	int         nopen = openFds();
 
 	initAtom(&atom);
+	atom.index = 1; /* its own solver record (Q-66) */
 	strcpy(atom.ID, "H ");
 	strcpy(rh->input.radrateFile, "radrate.out");
 	expectError(readRadRate(rh, &atom), RH_E_DATA, "readRadRate",

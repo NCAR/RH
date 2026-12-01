@@ -725,7 +725,7 @@ void initAtom(Atom *atom)
 	atom->ft          = NULL;
 	atom->Ncoll       = 0;
 	atom->coll        = NULL;
-	atom->index       = 0;
+	atom->index       = -1; /* set by readAtomicModels (Q-66) */
 	atom->rateReports = NULL;
 }
 /* ------- end ---------------------------- initAtom.c -------------- */
