@@ -27,9 +27,10 @@
 			  files (background.dat, brs.out, metals.out, molecules.out)
 			  are compared with rhf1d's. Before Q-64 the second
 			  Background() used the passive atoms the first had freed;
-			  since Q-64 all but molecules.out are identical, which differs at
-			  a few depths by up to 7e-5 (relative): state the first
-			  solve leaves in the atoms, for Q-65 to Q-67
+			  since Q-64 all but molecules.out are identical, which differs
+			  at rounding level (hydrogen's populations from the atmosphere
+			  are scaled in place by the first chemical equilibrium; Q-65,
+			  Q-67)
 
 	   In the modes solve, atmos and other the model is kept: the second
 	   run does not read the atoms and molecules again or sort the

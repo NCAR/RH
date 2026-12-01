@@ -16,8 +16,8 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
   other  as atmos with another atmosphere (an inversion's next column)
   background  the same instance and atmosphere: Background() once more and
          nothing else; its files are compared with rhf1d's (Q-64: no
-         longer a use after free; molecules.out still differs, by up to
-         7e-5 relative at a few depths, until Q-65 to Q-67)
+         longer a use after free; molecules.out still differs at rounding
+         level, until Q-65 and Q-67)
 
 It copies the files each run writes to run1/ and run2/, and marks the
 log: "run N: solve" before the solve, "run N: end, status S" after the
