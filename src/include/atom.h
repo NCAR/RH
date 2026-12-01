@@ -295,6 +295,13 @@ RH_NODISCARD rh_status readProfile(RHState *rh, AtomicLine *line, int lamu, floa
 RH_NODISCARD rh_status writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi);
 RH_NODISCARD rh_status readAtom(RHState *rh, Atom *atom, char *atomFileName);
 RH_NODISCARD rh_status readPopulations(RHState *rh, Atom *atom);
+void                   atomDepthArrays(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status remakePassiveAtom(RHState *rh, Atom *atom);
+void                   freeAtomDepthArrays(RHState *rh, Atom *atom);
+void                   moleculeDepthArrays(RHState *rh, Molecule *molecule);
+void                   passiveMoleculePf(RHState *rh, Molecule *molecule);
+void                   remakePassiveMolecule(RHState *rh, Molecule *molecule);
+void                   freeMoleculeDepthArrays(Molecule *molecule);
 RH_NODISCARD rh_status SortLambda(RHState *rh);
 void                   Stark(RHState *rh, AtomicLine *line, double *GStark);
 void                   StarkLinear(RHState *rh, AtomicLine *line, double *GStark);

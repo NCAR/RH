@@ -633,8 +633,20 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 	rh_status status;
 
 	bool_t fromscratch;
+	int    n;
 
 	getCPU(rh, 2, TIME_START, NULL);
+
+	/* --- The arrays of the passive atoms and molecules that the
+		   previous Background() freed (Q-64): made again for the
+		   current atmosphere --                         -------------- */
+
+	for (n = 1; n < rh->atmos.Natom; n++)
+		if (!rh->atmos.atoms[n].active && rh->atmos.atoms[n].nstar == NULL)
+			RH_TRY(remakePassiveAtom(rh, &rh->atmos.atoms[n]));
+	for (n = 1; n < rh->atmos.Nmolecule; n++)
+		if (!rh->atmos.molecules[n].active && rh->atmos.molecules[n].n == NULL)
+			remakePassiveMolecule(rh, &rh->atmos.molecules[n]);
 
 	if (rh->input.solve_ne == ONCE || rh->input.solve_ne == ITERATION) {
 		fromscratch = (rh->input.solve_ne == ONCE ||
@@ -930,11 +942,29 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 		RH_TRY_GOTO(result, failed, writeMetals(rh, "metals.out", &written));
 		RH_TRY_GOTO(result, failed, writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
 	}
-	/* --- The passive atoms and molecules, the partition functions and
-		   the Kurucz lines are model data: they are kept for the next
-		   Background() and freed by freeBackgroundModel (Q-64). They
-		   used to be freed here unless HYDROSTATIC or SOLVE_NE =
-		   ITERATION called Background() again --      -------------- */
+	/* --- The passive atoms and molecules (all but H and H2), the
+		   partition functions and the Kurucz lines are model data:
+		   kept, and freed by freeBackgroundModel (Q-64). Their arrays
+		   for the atmosphere (LTE populations, number densities,
+		   Doppler velocities, the element populations of the Kurucz
+		   lines) are freed here, as the whole species were before,
+		   unless HYDROSTATIC or SOLVE_NE = ITERATION calls
+		   Background() again; the next Background() makes them again
+		   for its atmosphere --                         -------------- */
+
+	if (!rh->atmos.hydrostatic && rh->input.solve_ne < ITERATION) {
+		for (n = 1; n < rh->atmos.Natom; n++)
+			if (!rh->atmos.atoms[n].active) freeAtomDepthArrays(rh, &rh->atmos.atoms[n]);
+		for (n = 1; n < rh->atmos.Nmolecule; n++)
+			if (!rh->atmos.molecules[n].active && &rh->atmos.molecules[n] != rh->atmos.H2)
+				freeMoleculeDepthArrays(&rh->atmos.molecules[n]);
+		if (strcmp(rh->input.KuruczData, "none")) {
+			for (n = 0; n < rh->atmos.Nelem; n++) {
+				if (rh->atmos.elements[n].n) freeMatrix(rh, (void **) rh->atmos.elements[n].n);
+				rh->atmos.elements[n].n = NULL;
+			}
+		}
+	}
 
 	getCPU(rh, 3, TIME_POLL, "Background Opacity");
 

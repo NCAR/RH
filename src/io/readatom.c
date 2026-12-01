@@ -54,7 +54,7 @@ RH_NODISCARD rh_status getAtomID(RHState *rh, char *atom_file, char atomID[ATOM_
 rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 {
 	const char   routineName[] = "readAtom";
-	register int kr, krp, kf, la, k, n;
+	register int kr, krp, kf, la, n;
 
 	char inputLine[MAX_LINE_SIZE], shapeStr[20], vdWstr[20], nuDepStr[20],
 		symmStr[20], optionStr[20], labelStr[MAX_LINE_SIZE];
@@ -62,7 +62,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 	int    i, j, Nlevel, Nline, Ncont, Nfixed,
 		Nspace = rh->atmos.Nspace,
 		Nread, Nrequired, checkPoint, Ndup;
-	double f, C, lambda0, lambdamin, vtherm,
+	double f, C, lambda0, lambdamin,
 		c_sum, waveratio, lambda_air;
 	rh_status result = RH_OK;
 
@@ -153,21 +153,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 		goto failed;
 	}
 
-	atom->nstar  = matrix_double(rh, Nlevel, Nspace);
-	atom->ntotal = (double *) mallocOrAbort(Nspace * sizeof(double));
-
-	for (k = 0; k < Nspace; k++)
-		atom->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
-
-	/* --- Ratio of thermal velocity and speed of light for use in
-		   Doppler width for this particular atomic weight --  -------- */
-
-	if (atom->Nline > 0) {
-		atom->vbroad = (double *) mallocOrAbort(Nspace * sizeof(double));
-		vtherm       = 2.0 * KBOLTZMANN / (AMU * atom->weight);
-		for (k = 0; k < Nspace; k++)
-			atom->vbroad[k] = sqrt(vtherm * rh->atmos.T[k] + SQ(rh->atmos.vturb[k]));
-	}
+	atomDepthArrays(rh, atom);
 
 	/* --- Check validity of input.isum for active atom -- ------------ */
 
@@ -594,6 +580,80 @@ failed:
 }
 /* ------- end ---------------------------- readAtom.c -------------- */
 
+/* ------- begin -------------------------- atomDepthArrays.c ------- */
+
+void atomDepthArrays(RHState *rh, Atom *atom)
+{
+	register int k;
+
+	int    Nspace = rh->atmos.Nspace;
+	double vtherm;
+
+	/* --- The arrays of an atom that depend on the atmosphere: its LTE
+		   populations, its total number density and, if it has lines,
+		   its Doppler velocities. Made by readAtom, and again by
+		   Background() for a passive atom whose arrays the previous
+		   Background() freed (Q-64; Q-65 makes them per atmosphere for
+		   every atom) --                                -------------- */
+
+	atom->nstar  = matrix_double(rh, atom->Nlevel, Nspace);
+	atom->ntotal = (double *) mallocOrAbort(Nspace * sizeof(double));
+
+	for (k = 0; k < Nspace; k++)
+		atom->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
+
+	/* --- Ratio of thermal velocity and speed of light for use in
+		   Doppler width for this particular atomic weight --  -------- */
+
+	if (atom->Nline > 0) {
+		atom->vbroad = (double *) mallocOrAbort(Nspace * sizeof(double));
+		vtherm       = 2.0 * KBOLTZMANN / (AMU * atom->weight);
+		for (k = 0; k < Nspace; k++)
+			atom->vbroad[k] = sqrt(vtherm * rh->atmos.T[k] + SQ(rh->atmos.vturb[k]));
+	}
+}
+/* ------- end ---------------------------- atomDepthArrays.c ------- */
+
+/* ------- begin -------------------------- remakePassiveAtom.c ----- */
+
+rh_status remakePassiveAtom(RHState *rh, Atom *atom)
+{
+	/* --- A passive atom's arrays for the current atmosphere, after
+		   freePassiveAtomArrays: as readAtom makes them, including the
+		   NLTE populations of OLD_POPULATIONS, read again from the
+		   atom's populations file (the same values; without the message
+		   readAtom prints) --                            -------------- */
+
+	RH_ASSERT(rh, !atom->active && atom->nstar == NULL, "remakePassiveAtom",
+			  "atom %s is active or has its arrays", atom->ID);
+	atomDepthArrays(rh, atom);
+	if (atom->NLTEpops) {
+		atom->n = matrix_double(rh, atom->Nlevel, rh->atmos.Nspace);
+		RH_TRY(readPopulations(rh, atom));
+	} else
+		atom->n = atom->nstar;
+	return RH_OK;
+}
+/* ------- end ---------------------------- remakePassiveAtom.c ----- */
+
+/* ------- begin -------------------------- freeAtomDepthArrays.c --- */
+
+void freeAtomDepthArrays(RHState *rh, Atom *atom)
+{
+	/* --- Be careful here because atom->n points to atom->nstar in
+		   the case of LTE populations (see readAtom.c) -- ------------ */
+
+	free(atom->ntotal);
+	if (atom->n != NULL && atom->n != atom->nstar) freeMatrix(rh, (void **) atom->n);
+	if (atom->nstar != NULL) freeMatrix(rh, (void **) atom->nstar);
+	free(atom->vbroad);
+	atom->ntotal = NULL;
+	atom->n      = NULL;
+	atom->nstar  = NULL;
+	atom->vbroad = NULL;
+}
+/* ------- end ---------------------------- freeAtomDepthArrays.c --- */
+
 /* ------- begin -------------------------- initAtom.c -------------- */
 
 void initAtom(Atom *atom)
@@ -726,11 +786,7 @@ void freeAtom(RHState *rh, Atom *atom)
 	/* --- Be careful here because atom->n points to atom->nstar in
 		   the case of LTE populations (see readAtom.c) -- ------------ */
 
-	free(atom->ntotal);
-	if (atom->n != atom->nstar) freeMatrix(rh, (void **) atom->n);
-	freeMatrix(rh, (void **) atom->nstar);
-
-	free(atom->vbroad);
+	freeAtomDepthArrays(rh, atom);
 
 	if (atom->Nline > 0) {
 		for (kr = 0; kr < atom->Nline; kr++)
