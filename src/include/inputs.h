@@ -133,6 +133,15 @@ typedef struct {
 	double errorLimit;
 	bool_t iterLimit_set; /* ITER_LIMIT set in the file */
 
+	/* --- The grid flags of the model (Q-65, LIBRARY.md 3.2): whether
+		   the wavelength grid allows for velocities (asymmetric line
+		   profiles) and for a magnetic field (polarizable lines, the
+		   Zeeman points of their grids). Options of the model, not
+		   keywords: the first atmosphere an instance reads sets them
+		   (atmosGridFlags), before the model is read -- ------------ */
+
+	bool_t grid_set, grid_moving, grid_polarized;
+
 	pthread_attr_t thread_attr;
 } InputData;
 

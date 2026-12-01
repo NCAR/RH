@@ -44,7 +44,6 @@
 
 /* --- Function prototypes --                          -------------- */
 
-void                   distribute_nH(RHState *rh);
 RH_NODISCARD rh_status getAtomID(RHState *rh, char *atom_file, char atomID[ATOM_ID_WIDTH + 1]);
 
 /* --- Global variables --                             -------------- */
@@ -60,7 +59,6 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 		symmStr[20], optionStr[20], labelStr[MAX_LINE_SIZE];
 	bool_t match;
 	int    i, j, Nlevel, Nline, Ncont, Nfixed,
-		Nspace = rh->atmos.Nspace,
 		Nread, Nrequired, checkPoint, Ndup;
 	double f, C, lambda0, lambdamin,
 		c_sum, waveratio, lambda_air;
@@ -152,8 +150,6 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 					  atom->ID, atom_file);
 		goto failed;
 	}
-
-	atomDepthArrays(rh, atom);
 
 	/* --- Check validity of input.isum for active atom -- ------------ */
 
@@ -286,20 +282,10 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 		if (atom->active) {
 
-			/* --- Allocate space for up- and downward radiative rates -- - */
+			/* --- The radiative rates are made per atmosphere
+				   (atomAtmosArrays, Q-65) --       -------------- */
 
-			line->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
-			line->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
-
-			/* --- Per-thread accumulators used by the shared addtoRates()
-				   (no lock) --                   -------------- */
-
-			if (rh->input.Nthreads > 1) {
-				line->Rij_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
-				line->Rji_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
-			}
-
-			if (rh->atmos.Stokes) {
+			if (rh->input.grid_polarized) {
 				if (zeemanPolarizable(rh, atom, i, j, line->g_Lande_eff)) {
 
 					line->polarizable = TRUE;
@@ -395,21 +381,6 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 						  nuDepStr);
 			goto failed;
 		}
-		if (atom->active) {
-
-			/* --- Allocate space for up- and downward radiative rates -- - */
-
-			continuum->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
-			continuum->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
-
-			/* --- Per-thread accumulators used by the shared addtoRates()
-				   (no lock) --                   -------------- */
-
-			if (rh->input.Nthreads > 1) {
-				continuum->Rij_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
-				continuum->Rji_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
-			}
-		}
 	}
 
 	/* --- Go through fixed transitions --               -------------- */
@@ -478,12 +449,12 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 		sprintf(atom->popsoutFile, (atom->ID[1] == ' ') ? "pops.%.1s.out" : "pops.%.2s.out", atom->ID);
 
 		if (atom->Nprd > 0) {
-			if (rh->atmos.moving && rh->input.PRD_angle_dep == PRD_ANGLE_AVER) {
+			if (rh->input.grid_moving && rh->input.PRD_angle_dep == PRD_ANGLE_AVER) {
 				Warning(rh, routineName, "Using angle-averaged PRD in moving atmosphere for "
 										 "atom %2s\n",
 						atom->ID);
 			}
-			if (!rh->atmos.moving &&
+			if (!rh->input.grid_moving &&
 				(rh->input.PRD_angle_dep == PRD_ANGLE_DEP ||
 				 rh->input.PRD_angle_dep == PRD_ANGLE_APPROX)) {
 				Warning(rh, routineName, "Using angle-dependent PRD in static atmosphere for "
@@ -524,11 +495,10 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 				}
 			}
 		}
-		/* --- Get wavelength quadratures and allocate space
-			   for populations --                          -------------- */
+		/* --- Get wavelength quadratures (the populations are made per
+			   atmosphere, atomAtmosArrays) --              -------------- */
 
 		for (kr = 0; kr < Nline; kr++) RH_TRY_GOTO(result, failed, getLambda(rh, atom->line + kr));
-		atom->n = matrix_double(rh, Nlevel, Nspace);
 
 		/* --- Allocate space for thread dependent quantities -- -------- */
 
@@ -539,30 +509,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 			   from them in SetLTEQuantities, after the LTE populations
 			   (and the electron density, if it is solved for) -- ----- */
 
-		atom->C = matrix_double(rh, SQ(Nlevel), Nspace);
 		RH_TRY_GOTO(result, failed, readCollisionData(rh, atom, fp_atom));
-
-	} else {
-
-		if (atom->popsinFile &&
-			atom->initial_solution == OLD_POPULATIONS) {
-
-			atom->NLTEpops = TRUE;
-
-			/* --- Allocate memory for Non-LTE populations -- ------------- */
-
-			atom->n = matrix_double(rh, atom->Nlevel, rh->atmos.Nspace);
-			RH_TRY_GOTO(result, failed, readPopulations(rh, atom));
-
-			Message(rh, " --- Read input file: %s with NLTE populations for atom %s\n",
-					atom->popsinFile, atom->ID);
-		} else {
-			atom->NLTEpops = FALSE;
-
-			/* --- Save some memory by aliasing n to nstar if passive -- -- */
-
-			atom->n = atom->nstar;
-		}
 	}
 	fclose(fp_atom);
 
@@ -614,32 +561,127 @@ void atomDepthArrays(RHState *rh, Atom *atom)
 }
 /* ------- end ---------------------------- atomDepthArrays.c ------- */
 
-/* ------- begin -------------------------- remakePassiveAtom.c ----- */
+/* ------- begin -------------------------- atomAtmosArrays.c ------- */
 
-rh_status remakePassiveAtom(RHState *rh, Atom *atom)
+rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 {
-	/* --- A passive atom's arrays for the current atmosphere, after
-		   freePassiveAtomArrays: as readAtom makes them, including the
-		   NLTE populations of OLD_POPULATIONS, read again from the
-		   atom's populations file (the same values; without the message
-		   readAtom prints) --                            -------------- */
+	register int kr;
 
-	RH_ASSERT(rh, !atom->active && atom->nstar == NULL, "remakePassiveAtom",
-			  "atom %s is active or has its arrays", atom->ID);
+	int              Nspace = rh->atmos.Nspace;
+	rh_status        status;
+	AtomicLine      *line;
+	AtomicContinuum *continuum;
+
+	/* --- Every array of an atom that depends on the atmosphere
+		   (Q-65): its LTE populations, total number density and
+		   Doppler velocities (atomDepthArrays); for an active atom its
+		   populations, collision rates and radiative rates; for a
+		   passive one its NLTE populations, read from its populations
+		   file with OLD_POPULATIONS, or else n aliased to nstar. Kept
+		   when they were made for the current atmosphere
+		   (rh->atmos.generation), made again otherwise, so that a
+		   later atmosphere of another size gets arrays of its own.
+		   Called by readAtomicModels after each atom when an
+		   atmosphere has been read, by atmosArrays for a later
+		   atmosphere, and by Background() for a passive atom whose
+		   arrays the previous Background() freed (Q-64); announce
+		   prints the message about the NLTE populations -- -------- */
+
+	if (atom->atmos_generation == rh->atmos.generation) return RH_OK;
+
+	freeAtomAtmosArrays(rh, atom);
 	atomDepthArrays(rh, atom);
-	if (atom->NLTEpops) {
-		rh_status status;
 
-		atom->n = matrix_double(rh, atom->Nlevel, rh->atmos.Nspace);
+	if (atom->active) {
+		atom->n = matrix_double(rh, atom->Nlevel, Nspace);
+		atom->C = matrix_double(rh, SQ(atom->Nlevel), Nspace);
+
+		/* --- Up- and downward radiative rates, with per-thread
+			   accumulators for the shared addtoRates() (no lock) -- -- */
+
+		for (kr = 0; kr < atom->Nline; kr++) {
+			line      = atom->line + kr;
+			line->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
+			line->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
+			if (rh->input.Nthreads > 1) {
+				line->Rij_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
+				line->Rji_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
+			}
+		}
+		for (kr = 0; kr < atom->Ncont; kr++) {
+			continuum      = atom->continuum + kr;
+			continuum->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
+			continuum->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
+			if (rh->input.Nthreads > 1) {
+				continuum->Rij_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
+				continuum->Rji_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
+			}
+		}
+	} else if (atom->popsinFile && atom->initial_solution == OLD_POPULATIONS) {
+		atom->NLTEpops = TRUE;
+
+		/* --- Allocate memory for Non-LTE populations -- ------------- */
+
+		atom->n = matrix_double(rh, atom->Nlevel, Nspace);
 		if ((status = readPopulations(rh, atom)) != RH_OK) {
-			freeAtomDepthArrays(rh, atom); /* so that a retry makes them again */
+			freeAtomAtmosArrays(rh, atom); /* so that a retry makes them again */
 			return status;
 		}
-	} else
+		if (announce)
+			Message(rh, " --- Read input file: %s with NLTE populations for atom %s\n",
+					atom->popsinFile, atom->ID);
+	} else {
+		atom->NLTEpops = FALSE;
+
+		/* --- Save some memory by aliasing n to nstar if passive -- -- */
+
 		atom->n = atom->nstar;
+	}
+	atom->atmos_generation = rh->atmos.generation;
 	return RH_OK;
 }
-/* ------- end ---------------------------- remakePassiveAtom.c ----- */
+/* ------- end ---------------------------- atomAtmosArrays.c ------- */
+
+/* ------- begin -------------------------- freeAtomAtmosArrays.c --- */
+
+void freeAtomAtmosArrays(RHState *rh, Atom *atom)
+{
+	register int kr;
+
+	AtomicLine      *line;
+	AtomicContinuum *continuum;
+
+	/* --- The arrays atomAtmosArrays makes; NULL-safe -- ------------ */
+
+	freeAtomDepthArrays(rh, atom);
+	if (atom->C != NULL) freeMatrix(rh, (void **) atom->C);
+	atom->C = NULL;
+	if (atom->active) {
+		for (kr = 0; kr < atom->Nline; kr++) {
+			line = atom->line + kr;
+			free(line->Rij);
+			free(line->Rji);
+			if (line->Rij_thread != NULL) {
+				freeMatrix(rh, (void **) line->Rij_thread);
+				freeMatrix(rh, (void **) line->Rji_thread);
+			}
+			line->Rij = line->Rji = NULL;
+			line->Rij_thread = line->Rji_thread = NULL;
+		}
+		for (kr = 0; kr < atom->Ncont; kr++) {
+			continuum = atom->continuum + kr;
+			free(continuum->Rij);
+			free(continuum->Rji);
+			if (continuum->Rij_thread != NULL) {
+				freeMatrix(rh, (void **) continuum->Rij_thread);
+				freeMatrix(rh, (void **) continuum->Rji_thread);
+			}
+			continuum->Rij = continuum->Rji = NULL;
+			continuum->Rij_thread = continuum->Rji_thread = NULL;
+		}
+	}
+}
+/* ------- end ---------------------------- freeAtomAtmosArrays.c --- */
 
 /* ------- begin -------------------------- freeAtomDepthArrays.c --- */
 
@@ -652,10 +694,11 @@ void freeAtomDepthArrays(RHState *rh, Atom *atom)
 	if (atom->n != NULL && atom->n != atom->nstar) freeMatrix(rh, (void **) atom->n);
 	if (atom->nstar != NULL) freeMatrix(rh, (void **) atom->nstar);
 	free(atom->vbroad);
-	atom->ntotal = NULL;
-	atom->n      = NULL;
-	atom->nstar  = NULL;
-	atom->vbroad = NULL;
+	atom->ntotal           = NULL;
+	atom->n                = NULL;
+	atom->nstar            = NULL;
+	atom->vbroad           = NULL;
+	atom->atmos_generation = 0;
 }
 /* ------- end ---------------------------- freeAtomDepthArrays.c --- */
 
@@ -679,16 +722,17 @@ void initAtom(Atom *atom)
 	atom->abundance = atom->weight = 0.0;
 	atom->g = atom->E = atom->vbroad = NULL;
 	atom->C                          = NULL;
-	atom->n = atom->nstar = NULL;
-	atom->ntotal          = NULL;
-	atom->Gamma           = NULL;
-	atom->line            = NULL;
-	atom->continuum       = NULL;
-	atom->ft              = NULL;
-	atom->Ng_n            = NULL;
-	atom->Ncoll           = 0;
-	atom->coll            = NULL;
-	atom->rateReports     = NULL;
+	atom->n = atom->nstar  = NULL;
+	atom->ntotal           = NULL;
+	atom->Gamma            = NULL;
+	atom->line             = NULL;
+	atom->continuum        = NULL;
+	atom->ft               = NULL;
+	atom->Ng_n             = NULL;
+	atom->Ncoll            = 0;
+	atom->coll             = NULL;
+	atom->atmos_generation = 0;
+	atom->rateReports      = NULL;
 }
 /* ------- end ---------------------------- initAtom.c -------------- */
 
@@ -702,6 +746,7 @@ void initAtomicLine(AtomicLine *line)
 
 	line->symmetric   = TRUE;
 	line->polarizable = FALSE;
+	line->zm          = NULL;
 	line->Voigt       = TRUE;
 	line->PRD         = FALSE;
 	line->vdWaals     = UNSOLD;
@@ -765,7 +810,8 @@ void freeAtom(RHState *rh, Atom *atom)
 	free(atom->label);
 
 	if (atom->active) {
-		freeMatrix(rh, (void **) atom->C);
+		if (atom->C != NULL) freeMatrix(rh, (void **) atom->C); /* made per atmosphere */
+		atom->C = NULL;
 		freeCollisionData(rh, atom);
 
 		/* --- The per-thread work arrays are allocated lazily, in
@@ -846,11 +892,7 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 			free(line->prd_block);
 			if (rh->input.XRD) free(line->xrd);
 		}
-		if (rh->atmos.Stokes &&
-			rh->input.StokesMode == FULL_STOKES &&
-			line->polarizable) {
-			freeZeeman(line->zm);
-		}
+		if (line->zm != NULL) freeZeeman(line->zm); /* whatever the atmosphere's field (Q-65) */
 	}
 	/* --- readAtom allocates the components of every line, active or
 		   passive (B-72) --                           -------------- */
@@ -1013,8 +1055,20 @@ rh_status readAtomicModels(RHState *rh)
 			strcpy(atom->popsinFile, popsFile);
 		}
 		RH_TRY_GOTO(result, failed, readAtom(rh, atom, filename));
+
+		/* --- Its arrays for the atmosphere, when one has been read
+			   (the programs read it first, for the grid flags) -- --- */
+
+		if (rh->atmos.generation > 0)
+			RH_TRY_GOTO(result, failed, atomAtmosArrays(rh, atom, TRUE));
 	}
 	fclose(fp_atoms);
+
+	/* --- The model is built: its grid flags are fixed. Without an
+		   atmosphere read before it, they stay as the client set them,
+		   and the first atmosphere is checked against them (Q-65) -- */
+
+	rh->input.grid_set = TRUE;
 
 	/* --- Create an alias to the hydrogen atom structure -- ---------- */
 
@@ -1028,7 +1082,7 @@ rh_status readAtomicModels(RHState *rh)
 	/* --- Redistribute the hydrogen populations read in with the
 		   atmosphere over the atmospheric Hydrogen model -- ---------- */
 
-	distribute_nH(rh);
+	if (rh->atmos.generation > 0) distribute_nH(rh);
 	getCPU(rh, 2, TIME_POLL, "Read atomic input");
 	return RH_OK;
 

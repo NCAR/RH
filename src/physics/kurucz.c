@@ -243,7 +243,7 @@ rh_status readKuruczLines(RHState *rh, char *inputFile)
 					fclose(fp_Kurucz);
 					goto failed;
 				}
-				rlk->polarizable = (rh->atmos.Stokes && determined);
+				rlk->polarizable = (rh->input.grid_polarized && determined);
 
 				/* --- Line broadening --                      -------------- */
 
@@ -478,8 +478,13 @@ rh_status rlk_prepare(RHState *rh)
 		if (!((rlk->stage < element->Nstage - 1) && element->abundance_set))
 			continue;
 
-		if (element->n == NULL) {
-			element->n = matrix_double(rh, element->Nstage, rh->atmos.Nspace);
+		if (element->n == NULL || element->n_generation != rh->atmos.generation) {
+
+			/* --- Made per atmosphere (Q-65): again for a later one -- */
+
+			if (element->n != NULL) freeMatrix(rh, (void **) element->n);
+			element->n            = matrix_double(rh, element->Nstage, rh->atmos.Nspace);
+			element->n_generation = rh->atmos.generation;
 			RH_TRY(LTEpops_elem(rh, element));
 		}
 		if (rlk->polarizable && rlk->zm == NULL) RH_TRY(RLKZeeman(rh, rlk));

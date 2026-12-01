@@ -17,7 +17,15 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
   background  the same instance and atmosphere: Background() once more and
          nothing else; its files are compared with rhf1d's (Q-64: no
          longer a use after free; molecules.out still differs at rounding
-         level, until Q-65 and Q-67)
+         level, until Q-67)
+  refuse  as other with an atmosphere the model was not built for (Q-65,
+         LIBRARY.md 3.2), twice: FAL-C with a velocity at one depth, for a
+         model built for the static FAL-C ("has velocities, but the model
+         was built for a static atmosphere"), and FAL-C without a field
+         (STOKES_INPUT none), for a model built with the example's field
+         ("has no magnetic field, but the model was built with one"). Run
+         1 as for the other modes; run 2 must stop with the refusal
+         (RH_E_DATA, exit status 70)
 
 It copies the files each run writes to run1/ and run2/, and marks the
 log: "run N: solve" before the solve, "run N: end, status S" after the
@@ -61,10 +69,14 @@ of run 2 would otherwise keep run 1's tail and compare equal.
 On chrysalis 887f3bf only fresh passes. solve differs: two states are kept
 from the first solve, rho_prd and the switch of adjustStokesMode to
 FULL_STOKES (StokesMode and the polarized profiles), and the work and exit
-counters are not reset. atmos and other stop in the second Background,
-which finds the passive atoms the first one freed. ctest runs fresh; the
-other modes run with --modes and join the ctest line as Q-64, Q-65 and Q-67
-make them pass.
+counters are not reset. atmos and other stopped in the second Background,
+which found the passive atoms the first one freed (Q-64 keeps them), then
+in chemicalEquilibrium, because the atmosphere reader read the abundances
+into a new element table (Q-65: the abundances are model data, read once).
+Since Q-65 atmos runs to the end and differs as solve does; other stops in
+PRDScatter on the PRD weights of the first atmosphere (Q-66, Q-67). ctest
+runs fresh and refuse; the other modes run with --modes and join the ctest
+line as Q-66 and Q-67 make them pass.
 """
 
 import os
@@ -79,13 +91,16 @@ from rhtest.cli import parse
 from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
-MODES = ("fresh", "solve", "atmos", "other", "background")
+MODES = ("fresh", "solve", "atmos", "other", "background", "refuse")
+REFUSALS = (("moving", "has velocities, but the model was built for a static atmosphere"),
+            ("nofield", "has no magnetic field, but the model was built with one"))
 # What Background writes (BACKGROUND_FILE and its record file, the analysis
 # output of the metals and the molecules), not written again by a solve on
 # the same atmosphere, nor are the PRD weight files (PRD_*.dat)
 BACKGROUND_FILES = ("background.dat", "brs.out", "metals.out", "molecules.out")
 NOT_OUTPUT = ("out.log", "time.out")
 OTHER_ATMOS, OTHER_NDEP = "FALA_80", 80
+MOVING_ATMOS = "FALC_82_moving.atmos"
 FIELD = "FALC_82_500G_45.B"
 OTHER_FIELD = "FALA_80_500G_45.B"
 KURUCZ = "../../Atoms/Kurucz/gf06302_1564.kur"
@@ -98,7 +113,7 @@ os.environ["ASAN_OPTIONS"] = "detect_leaks=0:exitcode=99:halt_on_error=1"
 os.environ["UBSAN_OPTIONS"] = "exitcode=99:halt_on_error=1:print_stacktrace=1"
 
 argv = sys.argv[1:]
-modes = ["fresh"]
+modes = ["fresh", "refuse"]
 if "--modes" in argv:
     i = argv.index("--modes")
     value = argv[i + 1] if i + 1 < len(argv) else ""
@@ -140,6 +155,23 @@ def other_field(d):
     with open(os.path.join(d, OTHER_FIELD), "wb") as f:
         for b in blocks:
             f.write(struct.pack(f">{OTHER_NDEP}d", *([b[0]] * OTHER_NDEP)))
+
+
+def moving_atmos(d):
+    """FAL-C with 1 km/s at its deepest point: an atmosphere with
+    velocities, for the refusal case."""
+    src = os.path.join(a.src, "Atmos", "FALC_82.atmos")
+    with open(src) as f:
+        lines = f.read().split("\n")
+    rows = [i for i, l in enumerate(lines)
+            if not l.startswith("*") and len(l.split()) == 5]
+    if len(rows) != 82:
+        sys.exit(f"{src}: expected 82 depth rows, found {len(rows)}")
+    c = lines[rows[-1]].split()
+    c[3] = "1.000000E+00"
+    lines[rows[-1]] = "  " + "   ".join(c)
+    with open(os.path.join(d, MOVING_ATMOS), "w") as f:
+        f.write("\n".join(lines))
 
 
 def masked(lines):
@@ -242,6 +274,39 @@ if "other" in modes:
 
 for mode in modes:
     d = run_dir(mode)
+    if mode == "refuse":
+        # run 2 reads an atmosphere the model was not built for: refused,
+        # exit 70; once for each direction of the check
+        moving_atmos(d)
+        os.environ["RH_TWO_SOLVES"] = "other"
+        notes = []
+        for case, message in REFUSALS:
+            if case == "moving":
+                os.environ["RH_TWO_SOLVES_ATMOS"] = MOVING_ATMOS
+                os.environ["RH_TWO_SOLVES_STOKES"] = FIELD
+            else:
+                os.environ["RH_TWO_SOLVES_ATMOS"] = "../../Atmos/FALC_82.atmos"
+                os.environ["RH_TWO_SOLVES_STOKES"] = "none"
+            r = execute(a.twosolves, d)
+            lines = r.stdout.split("\n")
+            ended = {int(m.group(1)): int(m.group(2)) for m in map(END.match, lines) if m}
+            if 1 not in ended:
+                notes.append(f"{case}: run 1 did not end:\n      " + "\n      ".join(excerpt(lines)))
+            else:
+                files = compare_files(refs["ref"], d, "run1")
+                if files:
+                    notes.append(f"{case}: run 1 files: " + "; ".join(files))
+            if 2 in ended:
+                notes.append(f"{case}: run 2 ended: the atmosphere was not refused")
+            if r.returncode != 70:
+                notes.append(f"{case}: twosolves ended with status {r.returncode}, not 70")
+            if not any(message in line for line in lines):
+                notes.append(f"{case}: no refusal message:\n      " + "\n      ".join(excerpt(lines)))
+        ok = not notes
+        ck.report(ok, "refuse: " + ("run 1 identical to rhf1d, run 2 refused (exit 70) for"
+                                    " velocities and for a missing field"
+                                    if ok else "\n    " + "\n    ".join(notes)), mode)
+        continue
     os.environ["RH_TWO_SOLVES"] = mode
     if mode == "other":
         other_field(d)

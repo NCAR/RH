@@ -322,6 +322,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
 	rh->spectrum.updateJ = TRUE;
 
+	ExitOnError(rh, readAbundance(rh, &rh->atmos));
 	readAtmosphere(rh);
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
@@ -418,6 +419,7 @@ int main(int argc, char *argv[])
 			setFile(rh->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
 		}
 		readAtmosphere(rh);
+		ExitOnError(rh, atmosArrays(rh));
 		prepareAtmosphere(rh);
 		solveAndWrite(rh, 2);
 	}

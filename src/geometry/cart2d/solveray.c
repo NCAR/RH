@@ -81,6 +81,7 @@ int main(int argc, char *argv[])
 	/* --- Read input data for atmosphere --             -------------- */
 
 	getCPU(rh, 1, TIME_START, NULL);
+	ExitOnError(rh, readAbundance(rh, &rh->atmos));
 	ExitOnError(rh, readAtmos(rh, &rh->atmos, rh->geometry));
 
 	/* --- Read direction cosines for ray --             -------------- */

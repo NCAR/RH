@@ -59,7 +59,7 @@ RH_NODISCARD rh_status getMoleculeID(RHState *rh, char *molecule_file,
 rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t active)
 {
 	const char   routineName[] = "readMolecule";
-	register int k, m, n, kr, la, i;
+	register int m, n, kr, la, i;
 
 	char inputLine[MAX_LINE_SIZE], fitStr[20], line_data[MAX_LINE_SIZE],
 		elementID[ATOM_ID_WIDTH + 1], *token,
@@ -200,7 +200,6 @@ rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t a
 			Nread += sscanf(strtok(NULL, " "), "%lf", molecule->pf_coef + n);
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, molecule->Npf + 1, routineName, checkPoint = 6));
 	}
-	molecule->pf = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
 	/* --- Get fit parameters for equilibrium constant -- ------------- */
 
@@ -221,10 +220,8 @@ rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t a
 		molecule->weight += molecule->pt_count[n] *
 							rh->atmos.elements[molecule->pt_index[n]].weight;
 
-	/* --- Allocate memory for total population numbers, broadening
-		   velocity and partition function --            -------------- */
-
-	moleculeDepthArrays(rh, molecule);
+	/* --- The population numbers, broadening velocities and partition
+		   function are made per atmosphere (moleculeAtmosArrays) -- -- */
 
 	/* --- Collect the line transitions from separate data files -- --- */
 
@@ -318,53 +315,14 @@ rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t a
 		Message(rh, " --- Found %d electronic configurations for molecule %s: %s\n\n",
 				molecule->Nconfig, molecule->ID, molecule->configs);
 
-		/* --- Allocate memory for the populations of each vibrational
-			   state in each electronic configuration. Within each of these
-			   the rotational states will be assumed to be in LTE -- --- */
-
-		molecule->nv     = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-										 rh->atmos.Nspace);
-		molecule->nvstar = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-										 rh->atmos.Nspace);
-		molecule->pfv    = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-										 rh->atmos.Nspace);
+		/* --- The populations of each vibrational state in each
+			   electronic configuration are made per atmosphere
+			   (moleculeAtmosArrays) --                     -------------- */
 
 		sprintf(popsFile, "pops_mol.%s.out", molecule->ID);
 		molecule->popsFile =
 			(char *) mallocOrAbort((strlen(popsFile) + 1) * sizeof(char));
 		strcpy(molecule->popsFile, popsFile);
-
-		/* --- In this case vibrational partition functions for the molecule
-			   and each of its vibrational states are calculated in routine
-			   LTEmolecule --                              -------------- */
-
-		LTEmolecule(rh, molecule);
-
-	} else
-		passiveMoleculePf(rh, molecule);
-	/* --- Report once per molecule when the atmosphere leaves the range
-		   of the partition function and equilibrium constant fits (N-53):
-		   the partition function is held at its edge value and
-		   ln K is extrapolated linearly in 5040/T --  -------------- */
-
-	{
-		int    Nout = 0;
-		double Tlo = rh->atmos.T[0], Thi = rh->atmos.T[0];
-
-		for (k = 0; k < rh->atmos.Nspace; k++) {
-			if (rh->atmos.T[k] < molecule->Tmin || rh->atmos.T[k] > molecule->Tmax)
-				Nout++;
-			Tlo = MIN(Tlo, rh->atmos.T[k]);
-			Thi = MAX(Thi, rh->atmos.T[k]);
-		}
-		if (Nout > 0) {
-			Warning(rh, routineName, "Molecule %s: %d of %d depth points have T outside the fit "
-									 "range [%.0f, %.0f] K (atmosphere T = %.0f - %.0f K).\n"
-									 " Partition function held at the edge value, equilibrium "
-									 "constant extrapolated linearly in 5040/T.",
-					molecule->ID, Nout, rh->atmos.Nspace, molecule->Tmin,
-					molecule->Tmax, Tlo, Thi);
-		}
 	}
 	/* --- Get wavelength grid for each line if active -- ------------- */
 
@@ -427,6 +385,7 @@ void initMolecule(Molecule *molecule)
 	molecule->Gamma                 = NULL;
 	molecule->mrt                   = NULL;
 	molecule->Ng_nv                 = NULL;
+	molecule->atmos_generation      = 0;
 }
 /* ------- end ---------------------------- initMolecule.c ---------- */
 
@@ -468,27 +427,81 @@ void passiveMoleculePf(RHState *rh, Molecule *molecule)
 }
 /* ------- end ---------------------------- passiveMoleculePf.c ----- */
 
-/* ------- begin -------------------------- remakePassiveMolecule.c - */
+/* ------- begin -------------------------- moleculeAtmosArrays.c --- */
 
-void remakePassiveMolecule(RHState *rh, Molecule *molecule)
+void moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce)
 {
-	/* --- A passive molecule's arrays for the current atmosphere, after
-		   freeMoleculeDepthArrays, as readMolecule makes them -- ---- */
+	const char   routineName[] = "readMolecule";
+	register int k;
 
-	RH_ASSERT(rh, !molecule->active && molecule->n == NULL, "remakePassiveMolecule",
-			  "molecule %s is active or has its arrays", molecule->ID);
+	/* --- Every array of a molecule that depends on the atmosphere
+		   (Q-65): its partition function, population numbers and
+		   broadening velocities, and for an active molecule the
+		   populations and partition functions of its vibrational
+		   states (LTEmolecule). Kept when made for the current
+		   atmosphere, made again otherwise (as atomAtmosArrays).
+		   announce reports the depth points outside the range of the
+		   molecule's fits (N-53), with readMolecule's routine name as
+		   before --                                     -------------- */
+
+	if (molecule->atmos_generation == rh->atmos.generation) return;
+
+	freeMoleculeDepthArrays(molecule);
 	molecule->pf = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	moleculeDepthArrays(rh, molecule);
-	passiveMoleculePf(rh, molecule);
+
+	if (molecule->active) {
+		molecule->nv     = matrix_double(rh, molecule->Nv * molecule->Nconfig,
+										 rh->atmos.Nspace);
+		molecule->nvstar = matrix_double(rh, molecule->Nv * molecule->Nconfig,
+										 rh->atmos.Nspace);
+		molecule->pfv    = matrix_double(rh, molecule->Nv * molecule->Nconfig,
+										 rh->atmos.Nspace);
+
+		/* --- Vibrational partition functions of the molecule and each
+			   of its vibrational states --               -------------- */
+
+		LTEmolecule(rh, molecule);
+	} else
+		passiveMoleculePf(rh, molecule);
+
+	/* --- Report once per molecule when the atmosphere leaves the range
+		   of the partition function and equilibrium constant fits (N-53):
+		   the partition function is held at its edge value and
+		   ln K is extrapolated linearly in 5040/T --  -------------- */
+
+	if (announce) {
+		int    Nout = 0;
+		double Tlo = rh->atmos.T[0], Thi = rh->atmos.T[0];
+
+		for (k = 0; k < rh->atmos.Nspace; k++) {
+			if (rh->atmos.T[k] < molecule->Tmin || rh->atmos.T[k] > molecule->Tmax)
+				Nout++;
+			Tlo = MIN(Tlo, rh->atmos.T[k]);
+			Thi = MAX(Thi, rh->atmos.T[k]);
+		}
+		if (Nout > 0) {
+			Warning(rh, routineName, "Molecule %s: %d of %d depth points have T outside the fit "
+									 "range [%.0f, %.0f] K (atmosphere T = %.0f - %.0f K).\n"
+									 " Partition function held at the edge value, equilibrium "
+									 "constant extrapolated linearly in 5040/T.",
+					molecule->ID, Nout, rh->atmos.Nspace, molecule->Tmin,
+					molecule->Tmax, Tlo, Thi);
+		}
+	}
+	molecule->atmos_generation = rh->atmos.generation;
 }
-/* ------- end ---------------------------- remakePassiveMolecule.c - */
+/* ------- end ---------------------------- moleculeAtmosArrays.c --- */
 
 /* ------- begin -------------------------- freeMoleculeDepthArrays.c */
 
+#define freeMatrixNULL(m) (free((m)[0]), free(m), (m) = NULL)
+
 void freeMoleculeDepthArrays(Molecule *molecule)
 {
-	/* --- The arrays of a passive molecule that depend on the
-		   atmosphere (Q-64) --                          -------------- */
+	/* --- The arrays of a molecule that depend on the atmosphere
+		   (Q-64; for an active one also those of its vibrational
+		   states, Q-65); NULL-safe --                    -------------- */
 
 	free(molecule->pf);
 	free(molecule->n);
@@ -496,8 +509,31 @@ void freeMoleculeDepthArrays(Molecule *molecule)
 	molecule->pf     = NULL;
 	molecule->n      = NULL;
 	molecule->vbroad = NULL;
+	if (molecule->nv != NULL) freeMatrixNULL(molecule->nv);
+	if (molecule->nvstar != NULL) freeMatrixNULL(molecule->nvstar);
+	if (molecule->pfv != NULL) freeMatrixNULL(molecule->pfv);
+	molecule->atmos_generation = 0;
 }
 /* ------- end ---------------------------- freeMoleculeDepthArrays.c */
+
+/* ------- begin -------------------------- molecularAtmosArrays.c -- */
+
+void molecularAtmosArrays(RHState *rh)
+{
+	/* --- What the molecules need per atmosphere besides their own
+		   arrays (Q-65): the report when the atmosphere leaves the
+		   temperature range of the OH and CH bound-free tables (N-53),
+		   and the H^- number densities --                -------------- */
+
+	if (rh->atmos.nHmin_generation == rh->atmos.generation) return;
+
+	OHCH_bf_check(rh);
+
+	free(rh->atmos.nHmin);
+	rh->atmos.nHmin            = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	rh->atmos.nHmin_generation = rh->atmos.generation;
+}
+/* ------- end ---------------------------- molecularAtmosArrays.c -- */
 
 /* ------- begin -------------------------- freeMolecule.c ---------- */
 
@@ -517,9 +553,9 @@ void freeMolecule(RHState *rh, Molecule *molecule)
 
 	if (molecule->active) {
 		free(molecule->configs);
-		freeMatrix(rh, (void **) molecule->nv);
-		freeMatrix(rh, (void **) molecule->nvstar);
-		freeMatrix(rh, (void **) molecule->pfv);
+		if (molecule->nv != NULL) freeMatrixNULL(molecule->nv); /* made per atmosphere */
+		if (molecule->nvstar != NULL) freeMatrixNULL(molecule->nvstar);
+		if (molecule->pfv != NULL) freeMatrixNULL(molecule->pfv);
 
 		free(molecule->popsFile);
 
@@ -589,11 +625,7 @@ void freeMolLine(RHState *rh, MolecularLine *mrt)
 		free(mrt->wquad);
 	}
 
-	if (rh->atmos.Stokes &&
-		rh->input.StokesMode == FULL_STOKES &&
-		mrt->polarizable) {
-		freeZeeman(mrt->zm);
-	}
+	if (mrt->zm != NULL) freeZeeman(mrt->zm); /* whatever the atmosphere's field (Q-65) */
 }
 /* ------- end ---------------------------- freeMolLine.c ----------- */
 
@@ -994,7 +1026,7 @@ rh_status readMolecularLines(RHState *rh, struct Molecule *molecule, char *line_
 				/* --- Set the polarized flag only if the atmosphere has magnetic
 					   fields --                               -------------- */
 
-				if (rh->atmos.Stokes) mrt->polarizable = TRUE;
+				if (rh->input.grid_polarized) mrt->polarizable = TRUE;
 			} else
 				mrt->polarizable = FALSE;
 		}
@@ -1102,6 +1134,10 @@ rh_status readMolecularModels(RHState *rh)
 					readMolecule(rh, molecule, filename,
 								 active = (strstr(actionKey, "ACTIVE") ? TRUE : FALSE)));
 
+		/* --- Its arrays for the atmosphere, when one has been read -- */
+
+		if (rh->atmos.generation > 0) moleculeAtmosArrays(rh, molecule, TRUE);
+
 		/* --- Create an alias to the hydrogen molecule  structure -- ----- */
 
 		if (strcmp(molecule->ID, "H2") == 0) rh->atmos.H2 = molecule;
@@ -1175,14 +1211,7 @@ rh_status readMolecularModels(RHState *rh)
 			element->mol_index = (int *)
 				reallocOrAbort(element->mol_index, element->Nmolecule * sizeof(int));
 	}
-	/* --- Report when the atmosphere leaves the temperature range of the
-		   OH and CH bound-free tables (N-53) --       -------------- */
-
-	OHCH_bf_check(rh);
-
-	/* --- Allocate memory for H^- --                    -------------- */
-
-	rh->atmos.nHmin = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	if (rh->atmos.generation > 0) molecularAtmosArrays(rh);
 
 	getCPU(rh, 2, TIME_POLL, "Read molecular input");
 	return RH_OK;

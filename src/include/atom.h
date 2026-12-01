@@ -175,7 +175,7 @@ struct Atom {
 	bool_t        active, NLTEpops, popsInit;
 	enum solution initial_solution;
 	int           Nlevel, Nline, Ncont, Nfixed, Nprd, *stage, periodic_table,
-		activeindex, Ncoll;
+		activeindex, Ncoll, atmos_generation;
 	double abundance, weight, *g, *E, **C, *vbroad, **n, **nstar,
 		*ntotal, **Gamma;
 	AtomicLine         *line;
@@ -190,7 +190,7 @@ struct Atom {
 typedef struct {
 	char   ID[ATOM_ID_WIDTH + 1];
 	bool_t abundance_set;
-	int   *mol_index, Nstage, Nmolecule;
+	int   *mol_index, Nstage, Nmolecule, n_generation;
 	double weight, abund, *ionpot, **pf, **n;
 	Atom  *model;
 } Element;
@@ -201,7 +201,7 @@ struct Molecule {
 	enum fit_type fit;
 	enum solution initial_solution;
 	int          *pt_index, *pt_count, Nelement, Nnuclei, Npf, Neqc, Nrt,
-		charge, Nconfig, Nv, NJ, activeindex;
+		charge, Nconfig, Nv, NJ, activeindex, atmos_generation;
 	double Ediss, Tmin, Tmax, weight, *vbroad, *pf_coef, *eqc_coef,
 		*pf, **pfv, *n, **nv, **nvstar, *C_ul, **Gamma;
 	MolecularLine *mrt;
@@ -296,12 +296,16 @@ RH_NODISCARD rh_status writeProfile(RHState *rh, AtomicLine *line, int lamu, flo
 RH_NODISCARD rh_status readAtom(RHState *rh, Atom *atom, char *atomFileName);
 RH_NODISCARD rh_status readPopulations(RHState *rh, Atom *atom);
 void                   atomDepthArrays(RHState *rh, Atom *atom);
-RH_NODISCARD rh_status remakePassiveAtom(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce);
 void                   freeAtomDepthArrays(RHState *rh, Atom *atom);
+void                   freeAtomAtmosArrays(RHState *rh, Atom *atom);
 void                   moleculeDepthArrays(RHState *rh, Molecule *molecule);
 void                   passiveMoleculePf(RHState *rh, Molecule *molecule);
-void                   remakePassiveMolecule(RHState *rh, Molecule *molecule);
+void                   moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce);
 void                   freeMoleculeDepthArrays(Molecule *molecule);
+void                   molecularAtmosArrays(RHState *rh);
+void                   distribute_nH(RHState *rh);
+RH_NODISCARD rh_status atmosArrays(RHState *rh);
 RH_NODISCARD rh_status SortLambda(RHState *rh);
 void                   Stark(RHState *rh, AtomicLine *line, double *GStark);
 void                   StarkLinear(RHState *rh, AtomicLine *line, double *GStark);
