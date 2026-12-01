@@ -218,7 +218,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 							for (n = 0; n < line->Ncomponent; n++) {
 								vk = v[(k - kbeg) * line->Ncomponent + n] + sign * v_los[mu][k];
 								p += Voigt(adamp[k], vk, NULL) *
-									 line->c_fraction[n] / (SQRTPI * atom->vbroad[k]);
+									 line->c_fraction[n] / (SQRTPI * atomState(rh, atom)->vbroad[k]);
 							}
 							phi[k] = (float) p;
 							line->wphi[k] += phi[k] * wlamu;
@@ -244,9 +244,9 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 				p = 0.0;
 				for (n = 0; n < line->Ncomponent; n++) {
 					vk = (line->lambda[la] - line->lambda0 - line->c_shift[n]) *
-						 CLIGHT / (line->lambda0 * atom->vbroad[k]);
+						 CLIGHT / (line->lambda0 * atomState(rh, atom)->vbroad[k]);
 					p += Voigt(adamp[k], vk, NULL) *
-						 line->c_fraction[n] / (SQRTPI * atom->vbroad[k]);
+						 line->c_fraction[n] / (SQRTPI * atomState(rh, atom)->vbroad[k]);
 				}
 				phi[k] = (float) p;
 				line->wphi[k] += phi[k] * wlamu;
@@ -301,7 +301,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 		line->Qelast = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	}
 
-	vbroad = atom->vbroad;
+	vbroad = atomState(rh, atom)->vbroad;
 	adamp  = (double *) callocOrAbort(rh->atmos.Nspace, sizeof(double));
 	if (line->Voigt) Damping(rh, line, adamp);
 

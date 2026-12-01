@@ -211,8 +211,8 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				line = as->art[nact][n].ptype.line;
 				i    = line->i;
 				j    = line->j;
-				n_i  = atom->n[i];
-				n_j  = atom->n[j];
+				n_i  = atomState(rh, atom)->n[i];
+				n_j  = atomState(rh, atom)->n[j];
 
 				/* --- Relative position in line profile --    -------------- */
 
@@ -343,8 +343,8 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				la        = nspect - continuum->Nblue;
 				i         = continuum->i;
 				j         = continuum->j;
-				n_i       = atom->n[i];
-				n_j       = atom->n[j];
+				n_i       = atomState(rh, atom)->n[i];
+				n_j       = atomState(rh, atom)->n[j];
 
 				twohnu3_c2 = twohc / CUBE(continuum->lambda[la]);
 
@@ -356,7 +356,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 					for (k = 0; k < rh->atmos.Nspace; k++) {
 						atom->rhth[nt].Vij[n][k] = continuum->alpha[la];
 						atom->rhth[nt].gij[n][k] =
-							atom->nstar[i][k] / atom->nstar[j][k] *
+							atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k] *
 							exp(-hc_k / (continuum->lambda[la] * rh->atmos.T[k]));
 
 						atom->rhth[nt].wla[n][k] =

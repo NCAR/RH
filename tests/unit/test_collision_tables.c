@@ -87,22 +87,23 @@ int main(void)
 	rh->atmos.ne            = (double *) calloc(NT, sizeof(double));
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "X");
-	atom.Nlevel = NLEVEL;
-	atom.g      = (double *) malloc(NLEVEL * sizeof(double));
-	atom.E      = (double *) malloc(NLEVEL * sizeof(double));
-	atom.stage  = (int *) calloc(NLEVEL, sizeof(int));
-	atom.nstar  = matrix_double(rh, NLEVEL, NT);
+	atom.Nlevel                 = NLEVEL;
+	atom.g                      = (double *) malloc(NLEVEL * sizeof(double));
+	atom.E                      = (double *) malloc(NLEVEL * sizeof(double));
+	atom.stage                  = (int *) calloc(NLEVEL, sizeof(int));
+	atomState(rh, &atom)->nstar = matrix_double(rh, NLEVEL, NT);
 	for (n = 0; n < NLEVEL; n++) {
 		atom.g[n] = g_lev[n];
 		atom.E[n] = E_lev[n];
-		for (k = 0; k < NT; k++) atom.nstar[n][k] = g_lev[n] * (1.0 + 0.1 * n);
+		for (k = 0; k < NT; k++) atomState(rh, &atom)->nstar[n][k] = g_lev[n] * (1.0 + 0.1 * n);
 	}
 	memset(&hydrogen, 0, sizeof(hydrogen));
-	hydrogen.Nlevel = 2;
-	hydrogen.n      = matrix_double(rh, 2, NT);
+	hydrogen.index              = 1; /* its own solver record (Q-66) */
+	hydrogen.Nlevel             = 2;
+	atomState(rh, &hydrogen)->n = matrix_double(rh, 2, NT);
 	for (k = 0; k < NT; k++) {
-		hydrogen.n[0][k] = 1.0e20;
-		hydrogen.n[1][k] = 1.0e18;
+		atomState(rh, &hydrogen)->n[0][k] = 1.0e20;
+		atomState(rh, &hydrogen)->n[1][k] = 1.0e18;
 	}
 	rh->atmos.H = &hydrogen;
 
@@ -137,7 +138,7 @@ int main(void)
 	for (k = 0; k < NT; k++) {
 		T = rh->atmos.T[k];
 		if (T >= 5.0e3 && T <= 4.0e4)
-			CHECK_CLOSE(atom.C[0 * NLEVEL + 2][k], atom.C[0 * NLEVEL + 1][k], 1.0e-9, 0.0,
+			CHECK_CLOSE(atomState(rh, &atom)->C[0 * NLEVEL + 2][k], atomState(rh, &atom)->C[0 * NLEVEL + 1][k], 1.0e-9, 0.0,
 						"CE vs OMEGA of the same Omega at T = %g K", T);
 	}
 
@@ -149,10 +150,10 @@ int main(void)
 		T = rh->atmos.T[k];
 		if (T >= 5.0e3 && T <= 4.0e4) continue;
 		e = (T > 4.0e4) ? 3 : 0;
-		CHECK_CLOSE(atom.C[0 * NLEVEL + 2][k],
+		CHECK_CLOSE(atomState(rh, &atom)->C[0 * NLEVEL + 2][k],
 					ce[e] * rh->atmos.ne[k] * (atom.g[0] / atom.g[2]) * sqrt(T), 1.0e-9, 0.0,
 					"CE end value held at T = %g K", T);
-		CHECK_CLOSE(atom.C[0 * NLEVEL + 1][k], C0 * rh->atmos.ne[k] * Om[e] / (atom.g[1] * sqrt(T)),
+		CHECK_CLOSE(atomState(rh, &atom)->C[0 * NLEVEL + 1][k], C0 * rh->atmos.ne[k] * Om[e] / (atom.g[1] * sqrt(T)),
 					1.0e-9, 0.0, "OMEGA end value held at T = %g K", T);
 	}
 
@@ -202,19 +203,19 @@ int main(void)
 				if (Tk >= 5.0e3 && Tk <= 4.0e4) continue;
 				if (!strcmp(kw[n], "CI")) {
 					want = Ck * rh->atmos.ne[k] * exp(-dE / (KBOLTZMANN * Tk)) * sqrt(Tk);
-					got  = atom.C[ji][k];
+					got  = atomState(rh, &atom)->C[ji][k];
 				} else if (!strcmp(kw[n], "CP")) {
-					want = hydrogen.n[1][k] * Ck;
-					got  = atom.C[ij][k];
+					want = atomState(rh, &hydrogen)->n[1][k] * Ck;
+					got  = atomState(rh, &atom)->C[ij][k];
 				} else if (!strcmp(kw[n], "CH")) {
-					want = hydrogen.n[0][k] * Ck;
-					got  = atom.C[ji][k];
+					want = atomState(rh, &hydrogen)->n[0][k] * Ck;
+					got  = atomState(rh, &atom)->C[ji][k];
 				} else if (!strcmp(kw[n], "CH0")) {
-					want = hydrogen.n[0][k] * Ck;
-					got  = atom.C[ij][k];
+					want = atomState(rh, &hydrogen)->n[0][k] * Ck;
+					got  = atomState(rh, &atom)->C[ij][k];
 				} else {
-					want = hydrogen.n[1][k] * Ck;
-					got  = atom.C[ji][k];
+					want = atomState(rh, &hydrogen)->n[1][k] * Ck;
+					got  = atomState(rh, &atom)->C[ji][k];
 				}
 				CHECK_CLOSE(got, want, 1.0e-9, 0.0, "%s held at T = %g K", kw[n], Tk);
 			}

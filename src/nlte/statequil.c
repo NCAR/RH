@@ -234,15 +234,15 @@ rh_status statEquil(RHState *rh, Atom *atom, int isum)
 	A   = matrix_double(rh, Nlevel, Nlevel);
 
 	for (k = 0; k < rh->atmos.Nspace; k++) {
-		for (i = 0; i < Nlevel; i++) n_k[i] = atom->n[i][k];
+		for (i = 0; i < Nlevel; i++) n_k[i] = atomState(rh, atom)->n[i][k];
 
 		RH_TRY_GOTO(status, cleanup,
-					solveRates(rh, Nlevel, atom->Gamma, k, isum, atom->ntotal[k], n_k, R, A,
+					solveRates(rh, Nlevel, atomState(rh, atom)->Gamma, k, isum, atomState(rh, atom)->ntotal[k], n_k, R, A,
 							   &fb));
-		for (i = 0; i < Nlevel; i++) atom->n[i][k] = n_k[i];
+		for (i = 0; i < Nlevel; i++) atomState(rh, atom)->n[i][k] = n_k[i];
 	}
 	workRates(rh, rh->atmos.Nspace, fb.Nlu);
-	if (fb.Nlu) reportFallback(rh, atom->ID, &fb, atom->C, Nlevel);
+	if (fb.Nlu) reportFallback(rh, atom->ID, &fb, atomState(rh, atom)->C, Nlevel);
 	if (fb.Nbad) {
 		char level[ATOM_LABEL_WIDTH + 8];
 
@@ -325,11 +325,11 @@ rh_status updatePopulations(RHState *rh, int niter, double *dpopsmax_out)
 		atom = rh->atmos.activeatoms[nact];
 
 		RH_TRY(statEquil(rh, atom, rh->input.isum));
-		RH_TRY(Accelerate(rh, atom->Ng_n, atom->n[0], &accel));
+		RH_TRY(Accelerate(rh, atomState(rh, atom)->Ng_n, atomState(rh, atom)->n[0], &accel));
 
 		snprintf(label, sizeof(label), " %s,", atom->ID);
-		dpops = MaxChange(rh, atom->Ng_n, label, quiet = FALSE);
-		Message(rh, "%s", NgStatus(atom->Ng_n, accel, status, sizeof(status)));
+		dpops = MaxChange(rh, atomState(rh, atom)->Ng_n, label, quiet = FALSE);
+		Message(rh, "%s", NgStatus(atomState(rh, atom)->Ng_n, accel, status, sizeof(status)));
 
 		dpopsmax = MAX(dpops, dpopsmax);
 	}

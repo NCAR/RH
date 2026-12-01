@@ -94,15 +94,15 @@ static Element make_element(int Nstage, const double *chi)
 
 	memset(&el, 0, sizeof(el));
 	strcpy(el.ID, "X");
-	el.Nstage = Nstage;
-	el.abund  = 3.0e-4;
-	el.ionpot = (double *) malloc(Nstage * sizeof(double));
-	el.pf     = (double **) malloc(Nstage * sizeof(double *));
-	el.n      = (double **) malloc(Nstage * sizeof(double *));
+	el.Nstage                = Nstage;
+	el.abund                 = 3.0e-4;
+	el.ionpot                = (double *) malloc(Nstage * sizeof(double));
+	el.pf                    = (double **) malloc(Nstage * sizeof(double *));
+	elementState(rh, &el)->n = (double **) malloc(Nstage * sizeof(double *));
 	for (int i = 0; i < Nstage; i++) {
-		el.ionpot[i] = (i < Nstage - 1) ? chi[i] * EV : 0.0;
-		el.pf[i]     = (double *) malloc(NPF * sizeof(double));
-		el.n[i]      = (double *) malloc(NSPACE * sizeof(double));
+		el.ionpot[i]                = (i < Nstage - 1) ? chi[i] * EV : 0.0;
+		el.pf[i]                    = (double *) malloc(NPF * sizeof(double));
+		elementState(rh, &el)->n[i] = (double *) malloc(NSPACE * sizeof(double));
 		for (int j = 0; j < NPF; j++) el.pf[i][j] = lnU(i, T_PF[j]);
 	}
 	return el;
@@ -112,10 +112,10 @@ static void free_element(Element *el)
 {
 	for (int i = 0; i < el->Nstage; i++) {
 		free(el->pf[i]);
-		free(el->n[i]);
+		free(elementState(rh, el)->n[i]);
 	}
 	free(el->pf);
-	free(el->n);
+	free(elementState(rh, el)->n);
 	free(el->ionpot);
 }
 
@@ -249,7 +249,7 @@ static void test_element(const char *what, int Nstage, const double *chi)
 			}
 		}
 	}
-	worst = compare_pops(what, el.n, ref, Nstage, total, Nstage > 10 ? 5.0e-13 : 1.0e-13);
+	worst = compare_pops(what, elementState(rh, &el)->n, ref, Nstage, total, Nstage > 10 ? 5.0e-13 : 1.0e-13);
 	if (table) printf("%s: largest relative difference of the dominant stages %.3g; old chain wrong at %d of %d points\n", what, worst, Nold,
 					  NSPACE);
 
@@ -285,24 +285,24 @@ static void test_atom(bool_t Debeye)
 
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "X");
-	atom.Nlevel = NLEV;
-	atom.E      = (double *) malloc(NLEV * sizeof(double));
-	atom.g      = (double *) malloc(NLEV * sizeof(double));
-	atom.stage  = (int *) malloc(NLEV * sizeof(int));
-	atom.ntotal = (double *) malloc(NSPACE * sizeof(double));
-	atom.nstar  = (double **) malloc(NLEV * sizeof(double *));
+	atom.Nlevel                  = NLEV;
+	atom.E                       = (double *) malloc(NLEV * sizeof(double));
+	atom.g                       = (double *) malloc(NLEV * sizeof(double));
+	atom.stage                   = (int *) malloc(NLEV * sizeof(int));
+	atomState(rh, &atom)->ntotal = (double *) malloc(NSPACE * sizeof(double));
+	atomState(rh, &atom)->nstar  = (double **) malloc(NLEV * sizeof(double *));
 	for (int i = 0; i < NLEV; i++) {
-		atom.E[i]     = E_LEV[i] * EV;
-		atom.g[i]     = 2.0 * (i % 4) + 1.0;
-		atom.stage[i] = i / 3;
-		atom.nstar[i] = (double *) malloc(NSPACE * sizeof(double));
-		ref[i]        = (long double *) malloc(NSPACE * sizeof(long double));
+		atom.E[i]                      = E_LEV[i] * EV;
+		atom.g[i]                      = 2.0 * (i % 4) + 1.0;
+		atom.stage[i]                  = i / 3;
+		atomState(rh, &atom)->nstar[i] = (double *) malloc(NSPACE * sizeof(double));
+		ref[i]                         = (long double *) malloc(NSPACE * sizeof(long double));
 	}
 	for (int k = 0; k < NSPACE; k++) {
 		/* --- One depth without atoms: all populations must be zero -- */
 
-		atom.ntotal[k] = (k == 3 * NNE + 2) ? 0.0 : 2.0e-5 * rh->atmos.nHtot[k];
-		total[k]       = atom.ntotal[k];
+		atomState(rh, &atom)->ntotal[k] = (k == 3 * NNE + 2) ? 0.0 : 2.0e-5 * rh->atmos.nHtot[k];
+		total[k]                        = atomState(rh, &atom)->ntotal[k];
 	}
 	CHECK(LTEpops(rh, &atom, Debeye) == RH_OK, "LTEpops failed: %s", rh->error.message);
 
@@ -316,34 +316,34 @@ static void test_atom(bool_t Debeye)
 							powl(cNe_T, atom.stage[i] - atom.stage[0]);
 				sum += ref[i][k];
 			}
-			for (int i = 0; i < NLEV; i++) ref[i][k] *= atom.ntotal[k] / sum;
+			for (int i = 0; i < NLEV; i++) ref[i][k] *= atomState(rh, &atom)->ntotal[k] / sum;
 		}
-		worst = compare_pops("atom", atom.nstar, ref, NLEV, total, 1.0e-13);
+		worst = compare_pops("atom", atomState(rh, &atom)->nstar, ref, NLEV, total, 1.0e-13);
 		if (table) printf("atom: largest relative difference %.3g\n", worst);
 	} else {
 		for (int k = 0; k < NSPACE; k++) {
 			double sum = 0.0;
 
 			for (int i = 0; i < NLEV; i++) {
-				CHECK(isfinite(atom.nstar[i][k]) && atom.nstar[i][k] >= 0.0, "Debeye: n*[%d][%d] = %g", i, k,
-					  atom.nstar[i][k]);
-				sum += atom.nstar[i][k];
+				CHECK(isfinite(atomState(rh, &atom)->nstar[i][k]) && atomState(rh, &atom)->nstar[i][k] >= 0.0, "Debeye: n*[%d][%d] = %g", i, k,
+					  atomState(rh, &atom)->nstar[i][k]);
+				sum += atomState(rh, &atom)->nstar[i][k];
 			}
 			CHECK_CLOSE(sum, total[k], 1.0e-12, 0.0, "Debeye: sum at k = %d", k);
 		}
 	}
 
 	for (int i = 0; i < NLEV; i++) {
-		free(atom.nstar[i]);
+		free(atomState(rh, &atom)->nstar[i]);
 		free(ref[i]);
 	}
-	free(atom.nstar);
+	free(atomState(rh, &atom)->nstar);
 	free(ref);
 	free(total);
 	free(atom.E);
 	free(atom.g);
 	free(atom.stage);
-	free(atom.ntotal);
+	free(atomState(rh, &atom)->ntotal);
 }
 
 int main(int argc, char *argv[])

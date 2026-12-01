@@ -84,8 +84,15 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 
 	atmos->Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
 	atmos->elements = (Element *) mallocOrAbort(atmos->Nelem * sizeof(Element));
+
+	/* --- Their solver records (Q-66), zeroed --        -------------- */
+
+	free(rh->species.elements);
+	rh->species.elements = (ElementState *) callocOrAbort(atmos->Nelem, sizeof(ElementState));
+	rh->species.Nelem    = atmos->Nelem;
 	for (n = 0; n < atmos->Nelem; n++) {
-		element = &atmos->elements[n];
+		element        = &atmos->elements[n];
+		element->index = n;
 		strcpy(element->ID, atomweight[n].ID);
 		element->abundance_set = FALSE;
 		element->abund         = 0.0;
@@ -94,8 +101,6 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 		element->weight                      = atomweight[n].weight;
 		element->ionpot                      = NULL;
 		element->pf                          = NULL;
-		element->n                           = NULL;
-		element->n_generation                = 0;
 		element->model                       = NULL;
 	}
 

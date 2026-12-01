@@ -125,14 +125,14 @@ rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye)
 
 		/* --- The logarithm of nstar[i] / nstar[0] --  -------------- */
 
-		atom->nstar[0][k] = 0.0;
+		atomState(rh, atom)->nstar[0][k] = 0.0;
 		for (i = 1; i < atom->Nlevel; i++) {
 			dE_kT = (dE[i] - nDebeye[i] * dEion) / (KBOLTZMANN * rh->atmos.T[k]);
 
-			atom->nstar[i][k] = lgi0[i] - dE_kT;
-			if (dZ[i] != 0) atom->nstar[i][k] -= dZ[i] * lcNe_T;
+			atomState(rh, atom)->nstar[i][k] = lgi0[i] - dE_kT;
+			if (dZ[i] != 0) atomState(rh, atom)->nstar[i][k] -= dZ[i] * lcNe_T;
 		}
-		lognormalize(atom->nstar, atom->Nlevel, k, atom->ntotal[k], TRUE);
+		lognormalize(atomState(rh, atom)->nstar, atom->Nlevel, k, atomState(rh, atom)->ntotal[k], TRUE);
 	}
 
 	free(nDebeye);
@@ -174,8 +174,8 @@ rh_status LTEpops_elem(RHState *rh, Element *element)
 	for (k = 0; k < rh->atmos.Nspace; k++) {
 		/* --- ln(CT_ne) of the Saha equation; n[i] holds ln(n_i/n_0) -- */
 
-		lCT_ne[k]        = ln2 - 1.5 * log(C1 / rh->atmos.T[k]) - log(rh->atmos.ne[k]);
-		element->n[0][k] = 0.0;
+		lCT_ne[k]                          = ln2 - 1.5 * log(C1 / rh->atmos.T[k]) - log(rh->atmos.ne[k]);
+		elementState(rh, element)->n[0][k] = 0.0;
 	}
 
 	Linear(rh->atmos.Npf, rh->atmos.Tpf, element->pf[0],
@@ -186,8 +186,8 @@ rh_status LTEpops_elem(RHState *rh, Element *element)
 			   rh->atmos.Nspace, rh->atmos.T, Ukp1, hunt = TRUE);
 
 		for (k = 0; k < rh->atmos.Nspace; k++) {
-			element->n[i][k] = element->n[i - 1][k] + lCT_ne[k] + Ukp1[k] - Uk[k] -
-							   element->ionpot[i - 1] / (KBOLTZMANN * rh->atmos.T[k]);
+			elementState(rh, element)->n[i][k] = elementState(rh, element)->n[i - 1][k] + lCT_ne[k] + Ukp1[k] - Uk[k] -
+												 element->ionpot[i - 1] / (KBOLTZMANN * rh->atmos.T[k]);
 		}
 		SWAPPOINTER(Uk, Ukp1);
 	}
@@ -198,7 +198,7 @@ rh_status LTEpops_elem(RHState *rh, Element *element)
 		   minor ones underflow only on their own -- -------------- */
 
 	for (k = 0; k < rh->atmos.Nspace; k++)
-		lognormalize(element->n, element->Nstage, k,
+		lognormalize(elementState(rh, element)->n, element->Nstage, k,
 					 element->abund * rh->atmos.nHtot[k], FALSE);
 
 	free(lCT_ne);

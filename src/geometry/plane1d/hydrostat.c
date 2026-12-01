@@ -63,7 +63,7 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	/* --- Go through all depth points and iterate on the number
 		   densities of nH, ne, np, nH2, and nHtot --    -------------- */
 
-	np  = rh->atmos.H->n[rh->atmos.H->Nlevel - 1];
+	np  = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
 	nH2 = rh->atmos.H2->n;
 
 	for (k = 0; k < rh->atmos.Nspace; k++) {
@@ -88,7 +88,7 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 		/* --- Starting solution:
 			   Note: n_k[0] is the amount of neutral atomic hydrogen. -- */
 
-		n_k[0]        = rh->atmos.H->ntotal[k] - np[k];
+		n_k[0]        = atomState(rh, rh->atmos.H)->ntotal[k] - np[k];
 		n_k[1]        = rh->atmos.ne[k];
 		n_k[2]        = np[k];
 		n_k[3]        = nH2[k];
@@ -189,19 +189,19 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 		}
 		/* --- Store results --                            -------------- */
 
-		nHtot_old = rh->atmos.H->ntotal[k];
+		nHtot_old = atomState(rh, rh->atmos.H)->ntotal[k];
 
-		rh->atmos.H->ntotal[k] = n_k[0] + n_k[2];
-		rh->atmos.ne[k]        = n_k[1];
-		np[k]                  = n_k[2];
-		rh->atmos.nHtot[k]     = n_k[Nhse - 1];
+		atomState(rh, rh->atmos.H)->ntotal[k] = n_k[0] + n_k[2];
+		rh->atmos.ne[k]                       = n_k[1];
+		np[k]                                 = n_k[2];
+		rh->atmos.nHtot[k]                    = n_k[Nhse - 1];
 
 		nH2[k] = n_k[3];
 
 		/* --- Adjust Non-LTE hydrogen level popultions -- -------------- */
 
 		for (i = 0; i < rh->atmos.H->Nlevel; i++)
-			rh->atmos.H->n[i][k] *= rh->atmos.H->ntotal[k] / nHtot_old;
+			atomState(rh, rh->atmos.H)->n[i][k] *= atomState(rh, rh->atmos.H)->ntotal[k] / nHtot_old;
 
 		NgFree(rh, Nghse);
 		free(f);
@@ -219,7 +219,7 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	for (n = 1; n < rh->atmos.Natom; n++) {
 		atom = &rh->atmos.atoms[n];
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			atom->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
+			atomState(rh, atom)->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
 
 		RH_TRY_GOTO(status, failed, LTEpops(rh, atom, Debeye = TRUE));
 	}

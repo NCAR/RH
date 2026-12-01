@@ -93,7 +93,7 @@ bool_t Rayleigh(RHState *rh, double lambda, Atom *atom, double *scatt)
 		sigma_Rayleigh = sigma_e * fomega;
 
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			scatt[k] = sigma_Rayleigh * atom->n[0][k];
+			scatt[k] = sigma_Rayleigh * atomState(rh, atom)->n[0][k];
 
 		return TRUE;
 	} else

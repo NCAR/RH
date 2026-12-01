@@ -1021,8 +1021,8 @@ static void freePassiveDepthArrays(RHState *rh)
 			freeMoleculeDepthArrays(&rh->atmos.molecules[n]);
 	if (strcmp(rh->input.KuruczData, "none")) {
 		for (n = 0; n < rh->atmos.Nelem; n++) {
-			if (rh->atmos.elements[n].n) freeMatrix(rh, (void **) rh->atmos.elements[n].n);
-			rh->atmos.elements[n].n = NULL;
+			if (elementState(rh, &rh->atmos.elements[n])->n) freeMatrix(rh, (void **) elementState(rh, &rh->atmos.elements[n])->n);
+			elementState(rh, &rh->atmos.elements[n])->n = NULL;
 		}
 	}
 }
@@ -1057,8 +1057,8 @@ void freeBackgroundModel(RHState *rh)
 			rh->atmos.elements[n].ionpot = NULL;
 			if (rh->atmos.elements[n].pf) freeMatrix(rh, (void **) rh->atmos.elements[n].pf);
 			rh->atmos.elements[n].pf = NULL;
-			if (rh->atmos.elements[n].n) freeMatrix(rh, (void **) rh->atmos.elements[n].n);
-			rh->atmos.elements[n].n = NULL;
+			if (elementState(rh, &rh->atmos.elements[n])->n) freeMatrix(rh, (void **) elementState(rh, &rh->atmos.elements[n])->n);
+			elementState(rh, &rh->atmos.elements[n])->n = NULL;
 		}
 	}
 	for (n = 0; n < rh->atmos.Nrlk; n++) {
@@ -1092,7 +1092,7 @@ rh_status BackgroundOfState(RHState *rh, bool_t write_analyze_output)
 	for (n = 0; n < rh->atmos.Natom; n++) {
 		atom = &rh->atmos.atoms[n];
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			atom->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
+			atomState(rh, atom)->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
 	}
 	RH_TRY(SetLTEQuantities(rh));
 	RH_TRY(ChemicalEquilibriumOfState(rh, N_MAX_CHEM_ITER, CHEM_ITER_LIMIT));

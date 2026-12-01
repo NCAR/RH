@@ -1131,10 +1131,10 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 	/* --- atom->C is allocated in readAtom; this routine is called
 		   again when the electron density changes, so reuse it -- --- */
 
-	if (atom->C == NULL) atom->C = matrix_double(rh, SQ(Nlevel), Nspace);
+	if (atomState(rh, atom)->C == NULL) atomState(rh, atom)->C = matrix_double(rh, SQ(Nlevel), Nspace);
 	for (ij = 0; ij < SQ(Nlevel); ij++) {
 		for (k = 0; k < Nspace; k++) {
-			atom->C[ij][k] = 0.0;
+			atomState(rh, atom)->C[ij][k] = 0.0;
 		}
 	}
 	C = (double *) mallocOrAbort(Nspace * sizeof(double));
@@ -1178,8 +1178,8 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			for (k = 0; k < Nspace; k++) {
 				Cdown = C0 * rh->atmos.ne[k] * C[k] /
 						(atom->g[j] * sqrt(rh->atmos.T[k]));
-				atom->C[ij][k] += Cdown;
-				atom->C[ji][k] += Cdown * atom->nstar[j][k] / atom->nstar[i][k];
+				atomState(rh, atom)->C[ij][k] += Cdown;
+				atomState(rh, atom)->C[ji][k] += Cdown * atomState(rh, atom)->nstar[j][k] / atomState(rh, atom)->nstar[i][k];
 			}
 		} else if (!strcmp(keyword, "CE")) {
 
@@ -1188,8 +1188,8 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			gij = atom->g[i] / atom->g[j];
 			for (k = 0; k < Nspace; k++) {
 				Cdown = C[k] * rh->atmos.ne[k] * gij * sqrt(rh->atmos.T[k]);
-				atom->C[ij][k] += Cdown;
-				atom->C[ji][k] += Cdown * atom->nstar[j][k] / atom->nstar[i][k];
+				atomState(rh, atom)->C[ij][k] += Cdown;
+				atomState(rh, atom)->C[ji][k] += Cdown * atomState(rh, atom)->nstar[j][k] / atomState(rh, atom)->nstar[i][k];
 			}
 		} else if (!strcmp(keyword, "CI")) {
 
@@ -1199,42 +1199,42 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			for (k = 0; k < Nspace; k++) {
 				Cup = C[k] * rh->atmos.ne[k] *
 					  exp(-dE / (KBOLTZMANN * rh->atmos.T[k])) * sqrt(rh->atmos.T[k]);
-				atom->C[ji][k] += Cup;
-				atom->C[ij][k] += Cup * atom->nstar[i][k] / atom->nstar[j][k];
+				atomState(rh, atom)->C[ji][k] += Cup;
+				atomState(rh, atom)->C[ij][k] += Cup * atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k];
 			}
 		} else if (!strcmp(keyword, "CP")) {
 
 			/* --- Collisions with protons --                -------------- */
 
-			np = rh->atmos.H->n[rh->atmos.H->Nlevel - 1];
+			np = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
 			for (k = 0; k < Nspace; k++) {
 				Cdown = np[k] * C[k];
-				atom->C[ij][k] += Cdown;
-				atom->C[ji][k] += Cdown * atom->nstar[j][k] / atom->nstar[i][k];
+				atomState(rh, atom)->C[ij][k] += Cdown;
+				atomState(rh, atom)->C[ji][k] += Cdown * atomState(rh, atom)->nstar[j][k] / atomState(rh, atom)->nstar[i][k];
 			}
 		} else if (!strcmp(keyword, "CH")) {
 
 			/* --- Collisions with neutral hydrogen --       -------------- */
 
 			for (k = 0; k < Nspace; k++) {
-				Cup = rh->atmos.H->n[0][k] * C[k];
-				atom->C[ji][k] += Cup;
-				atom->C[ij][k] += Cup * atom->nstar[i][k] / atom->nstar[j][k];
+				Cup = atomState(rh, rh->atmos.H)->n[0][k] * C[k];
+				atomState(rh, atom)->C[ji][k] += Cup;
+				atomState(rh, atom)->C[ij][k] += Cup * atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k];
 			}
 		} else if (!strcmp(keyword, "CH0")) {
 
 			/* --- Charge exchange with neutral hydrogen --  -------------- */
 
 			for (k = 0; k < Nspace; k++)
-				atom->C[ij][k] += rh->atmos.H->n[0][k] * C[k];
+				atomState(rh, atom)->C[ij][k] += atomState(rh, rh->atmos.H)->n[0][k] * C[k];
 
 		} else if (!strcmp(keyword, "CH+")) {
 
 			/* --- Charge exchange with protons --           -------------- */
 
-			np = rh->atmos.H->n[rh->atmos.H->Nlevel - 1];
+			np = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
 			for (k = 0; k < Nspace; k++)
-				atom->C[ji][k] += np[k] * C[k];
+				atomState(rh, atom)->C[ji][k] += np[k] * C[k];
 
 		} else if (!strcmp(keyword, "SHULL82")) {
 
@@ -1279,10 +1279,10 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 				/* --- 3-body recombination (high density limit) -- -------- */
 
-				cdn += cup * atom->nstar[i][k] / atom->nstar[j][k];
+				cdn += cup * atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k];
 
-				atom->C[ij][k] += cdn;
-				atom->C[ji][k] += cup;
+				atomState(rh, atom)->C[ij][k] += cdn;
+				atomState(rh, atom)->C[ji][k] += cup;
 			}
 			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
 		} else if (!strcmp(keyword, "BADNELL")) {
@@ -1311,14 +1311,14 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 				cdn *= rh->atmos.ne[k] * summrs * CUBE(CM_TO_M);
 				RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cdn, &rc, atom, keyword, i1, i2, tg));
-				cup = cdn * atom->nstar[j][k] / atom->nstar[i][k];
+				cup = cdn * atomState(rh, atom)->nstar[j][k] / atomState(rh, atom)->nstar[i][k];
 
 				/* --- 3-body recombination (high density limit) -- --------- */
 
-				cdn += cup * atom->nstar[i][k] / atom->nstar[j][k];
+				cdn += cup * atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k];
 
-				atom->C[ij][k] += cdn;
-				atom->C[ji][k] += cup;
+				atomState(rh, atom)->C[ij][k] += cdn;
+				atomState(rh, atom)->C[ji][k] += cup;
 			}
 			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
 
@@ -1349,10 +1349,10 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 				}
 				cup *= rh->atmos.ne[k];
 				RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, tg));
-				cdn = cup * atom->nstar[i][k] / atom->nstar[j][k];
+				cdn = cup * atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k];
 
-				atom->C[ij][k] += cdn;
-				atom->C[ji][k] += cup;
+				atomState(rh, atom)->C[ij][k] += cdn;
+				atomState(rh, atom)->C[ji][k] += cup;
 			}
 			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
 
@@ -1365,7 +1365,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 				RH_TRY_GOTO(result, cleanup, ar85cea(rh, i, j, k, atom, &fac));
 				cup = coeff[0] * fac * rh->atmos.ne[k];
 				RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, rh->atmos.T[k]));
-				atom->C[ji][k] += cup;
+				atomState(rh, atom)->C[ji][k] += cup;
 			}
 			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
 
@@ -1386,7 +1386,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 				   more than six levels and beyond the array for fewer
 				   (N-34) -- ------------------------------------ */
 
-			np = rh->atmos.H->n[rh->atmos.H->Nlevel - 1];
+			np = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
 			rateCheckInit(&rc);
 			for (k = 0; k < Nspace; k++) {
 				if (rh->atmos.T[k] >= ar85t1 && rh->atmos.T[k] <= ar85t2) {
@@ -1396,7 +1396,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 						  exp(-ar85d * EV / KBOLTZMANN / rh->atmos.T[k]) * np[k] *
 						  CUBE(CM_TO_M);
 					RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, rh->atmos.T[k]));
-					atom->C[ji][k] += cup;
+					atomState(rh, atom)->C[ji][k] += cup;
 				} else {
 					rateCheckOutside(&rc, rh->atmos.T[k]);
 				}
@@ -1420,10 +1420,10 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 					t4  = rh->atmos.T[k] / 1.0E4;
 					cdn = ar85a * 1E-9 * pow(t4, ar85b) *
 						  (1.0 + ar85c * exp(ar85d * t4)) *
-						  rh->atmos.H->n[0][k] * CUBE(CM_TO_M);
+						  atomState(rh, rh->atmos.H)->n[0][k] * CUBE(CM_TO_M);
 					RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cdn, &rc, atom, keyword, i1, i2, rh->atmos.T[k]));
 
-					atom->C[ij][k] += cdn;
+					atomState(rh, atom)->C[ij][k] += cdn;
 				} else {
 					rateCheckOutside(&rc, rh->atmos.T[k]);
 				}
@@ -1455,10 +1455,10 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 				cup *= coeff[0];
 				RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, rh->atmos.T[k]));
-				cdn = cup * atom->nstar[i][k] / atom->nstar[j][k];
+				cdn = cup * atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k];
 
-				atom->C[ji][k] += cup;
-				atom->C[ij][k] += cdn;
+				atomState(rh, atom)->C[ji][k] += cup;
+				atomState(rh, atom)->C[ij][k] += cdn;
 			}
 			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
 		}

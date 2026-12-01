@@ -172,16 +172,14 @@ typedef struct CollisionRecord {
 
 struct Atom {
 	char          ID[ATOM_ID_WIDTH + 1], **label, *popsinFile, *popsoutFile;
-	bool_t        active, NLTEpops, popsInit;
+	bool_t        active, NLTEpops;
 	enum solution initial_solution;
 	int           Nlevel, Nline, Ncont, Nfixed, Nprd, *stage, periodic_table,
-		activeindex, Ncoll, atmos_generation;
-	double abundance, weight, *g, *E, **C, *vbroad, **n, **nstar,
-		*ntotal, **Gamma;
+		activeindex, Ncoll, index;
+	double              abundance, weight, *g, *E;
 	AtomicLine         *line;
 	AtomicContinuum    *continuum;
 	FixedTransition    *ft;
-	struct Ng          *Ng_n;
 	rhthread           *rhth;
 	CollisionRecord    *coll;
 	struct RateReports *rateReports;
@@ -190,10 +188,40 @@ struct Atom {
 typedef struct {
 	char   ID[ATOM_ID_WIDTH + 1];
 	bool_t abundance_set;
-	int   *mol_index, Nstage, Nmolecule, n_generation;
-	double weight, abund, *ionpot, **pf, **n;
+	int   *mol_index, Nstage, Nmolecule, index;
+	double weight, abund, *ionpot, **pf;
 	Atom  *model;
 } Element;
+
+/* --- Per-atmosphere and solver data of the species (Q-66, phase 4 of
+	   the library track): the model's Atom and Element hold what is
+	   fixed once the model is built; what depends on the atmosphere or
+	   changes during a solve lives in these records, one per atom and
+	   per element, indexed like the model (Atom.index, Element.index)
+	   and found with atomState(rh, atom) and elementState(rh, element)
+	   (state.h). They are held in rh->species, which becomes part of
+	   the solver object with Q-68.
+
+	   atmos_generation: the atmosphere the depth arrays were made for
+	   (Q-65), 0 when they are not made --            -------------- */
+
+typedef struct AtomState {
+	bool_t     popsInit;
+	int        atmos_generation;
+	double   **n, **nstar, *ntotal, *vbroad, **C, **Gamma;
+	struct Ng *Ng_n;
+} AtomState;
+
+typedef struct ElementState {
+	int      n_generation;
+	double **n;
+} ElementState;
+
+typedef struct SpeciesState {
+	int           Natom, Nelem;
+	AtomState    *atoms;
+	ElementState *elements;
+} SpeciesState;
 
 struct Molecule {
 	char          ID[MOLECULE_ID_WIDTH + 1], *popsFile, *configs;

@@ -63,7 +63,7 @@ bool_t xdr_collrate(RHState *rh, XDR *xdrs, Atom *atom)
 	bool_t result = TRUE;
 
 	for (ij = 0; ij < SQ(atom->Nlevel); ij++) {
-		result &= xdr_vector(xdrs, (char *) atom->C[ij], rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) atomState(rh, atom)->C[ij], rh->atmos.Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 	return result;

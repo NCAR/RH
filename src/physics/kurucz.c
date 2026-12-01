@@ -478,13 +478,13 @@ rh_status rlk_prepare(RHState *rh)
 		if (!((rlk->stage < element->Nstage - 1) && element->abundance_set))
 			continue;
 
-		if (element->n == NULL || element->n_generation != rh->atmos.generation) {
+		if (elementState(rh, element)->n == NULL || elementState(rh, element)->n_generation != rh->atmos.generation) {
 
 			/* --- Made per atmosphere (Q-65): again for a later one -- */
 
-			if (element->n != NULL) freeMatrix(rh, (void **) element->n);
-			element->n            = matrix_double(rh, element->Nstage, rh->atmos.Nspace);
-			element->n_generation = rh->atmos.generation;
+			if (elementState(rh, element)->n != NULL) freeMatrix(rh, (void **) elementState(rh, element)->n);
+			elementState(rh, element)->n            = matrix_double(rh, element->Nstage, rh->atmos.Nspace);
+			elementState(rh, element)->n_generation = rh->atmos.generation;
 			RH_TRY(LTEpops_elem(rh, element));
 		}
 		if (rlk->polarizable && rlk->zm == NULL) RH_TRY(RLKZeeman(rh, rlk));
@@ -712,7 +712,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 
 					if (phi) {
 						kT    = 1.0 / (KBOLTZMANN * rh->atmos.T[k]);
-						ni_gi = element->n[rlk->stage][k] *
+						ni_gi = elementState(rh, element)->n[rlk->stage][k] *
 								exp(-rlk->level_i.E * kT - pf[k]);
 						nj_gj = ni_gi * exp(-hc_la * kT);
 
@@ -798,7 +798,7 @@ double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
 			GvdW = rlk->GvdWaals;
 			break;
 		}
-		np    = rh->atmos.H->n[rh->atmos.H->Nlevel - 1];
+		np    = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
 		adamp = (rlk->Grad + rlk->GStark * rh->atmos.ne[k] +
 				 GvdW * (rh->atmos.nHtot[k] - np[k])) *
 				(rlk->lambda0 * NM_TO_M) / (4.0 * PI * vbroad);

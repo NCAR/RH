@@ -127,15 +127,15 @@ rh_status FixedRate(RHState *rh, Atom *atom)
 			switch (ft->type) {
 			case FIXED_LINE:
 				exp_hckTla = exp(-xrad);
-				atom->C[ji][k] += C0 * exp_hckTla / (1.0 - exp_hckTla);
-				atom->C[ij][k] += gij * C0 / (1.0 - exp_hckTla);
+				atomState(rh, atom)->C[ji][k] += C0 * exp_hckTla / (1.0 - exp_hckTla);
+				atomState(rh, atom)->C[ij][k] += gij * C0 / (1.0 - exp_hckTla);
 				break;
 			case FIXED_CONTINUUM:
 				xe = hc_kla / Te;
 				RH_TRY(sumE1(rh, xrad, &sum));
-				atom->C[ji][k] += C0 * sum;
+				atomState(rh, atom)->C[ji][k] += C0 * sum;
 				RH_TRY(sumE1_xe(rh, xe, xrad, &sum));
-				atom->C[ij][k] += atom->nstar[i][k] / atom->nstar[j][k] * C0 * sum;
+				atomState(rh, atom)->C[ij][k] += atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k] * C0 * sum;
 				break;
 			}
 		}

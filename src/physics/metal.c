@@ -127,7 +127,7 @@ bool_t Metal_bf(RHState *rh, double lambda, int Nmetal, struct Atom *metals,
 
 			/* --- Use LTE or NonLTE population numbers ? -- -------------- */
 
-			n = (metal->n != metal->nstar) ? metal->n : metal->nstar;
+			n = (atomState(rh, metal)->n != atomState(rh, metal)->nstar) ? atomState(rh, metal)->n : atomState(rh, metal)->nstar;
 
 			for (kr = 0; kr < metal->Ncont; kr++) {
 				continuum  = metal->continuum + kr;
@@ -163,7 +163,7 @@ bool_t Metal_bf(RHState *rh, double lambda, int Nmetal, struct Atom *metals,
 					}
 
 					for (k = 0; k < rh->atmos.Nspace; k++) {
-						gijk = metal->nstar[i][k] / metal->nstar[j][k] * expla[k];
+						gijk = atomState(rh, metal)->nstar[i][k] / atomState(rh, metal)->nstar[j][k] * expla[k];
 						chi[k] += alpha_la * (1.0 - expla[k]) * n[i][k];
 						eta[k] += twohnu3_c2 * gijk * alpha_la * n[j][k];
 					}
@@ -260,7 +260,7 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 
 			/* --- Use LTE or NonLTE population numbers ? -- -------------- */
 
-			n = (atom->n != atom->nstar) ? atom->n : atom->nstar;
+			n = (atomState(rh, atom)->n != atomState(rh, atom)->nstar) ? atomState(rh, atom)->n : atomState(rh, atom)->nstar;
 
 			for (kr = 0; kr < atom->Nline; kr++) {
 				line    = atom->line + kr;
@@ -320,12 +320,12 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 					for (nc = 0; nc < line->Ncomponent; nc++) {
 						for (k = 0; k < rh->atmos.Nspace; k++) {
 							v = (lambda - line->lambda0 - line->c_shift[nc]) *
-								CLIGHT / (line->lambda0 * atom->vbroad[k]);
+								CLIGHT / (line->lambda0 * atomState(rh, atom)->vbroad[k]);
 							if (rh->atmos.moving) {
 								if (to_obs)
-									v += vproject(rh, k, mu) / atom->vbroad[k];
+									v += vproject(rh, k, mu) / atomState(rh, atom)->vbroad[k];
 								else
-									v -= vproject(rh, k, mu) / atom->vbroad[k];
+									v -= vproject(rh, k, mu) / atomState(rh, atom)->vbroad[k];
 							}
 							if (line->Voigt)
 								phi = Voigt(linelist[entry]->adamp[k], v, NULL) *
@@ -333,7 +333,7 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 							else
 								phi = exp(-SQ(v));
 
-							Vij = hc_4PI * line->Bij * phi / (SQRTPI * atom->vbroad[k]);
+							Vij = hc_4PI * line->Bij * phi / (SQRTPI * atomState(rh, atom)->vbroad[k]);
 							chi[k] += Vij * (n[i][k] - gij * n[j][k]);
 							eta[k] += twohnu3_c2 * gij * Vij * n[j][k];
 						}

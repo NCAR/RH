@@ -67,7 +67,20 @@ typedef struct RHState {
 	GetCPUState       getcpu;       /* runtime/getcpu.c */
 	WorkCounters      work;         /* runtime/work.c */
 	StopHook          stop;         /* runtime/stop.c */
+	SpeciesState      species;      /* per-atom solver records (atom.h, Q-66) */
 } RHState;
+
+/* --- The solver record of an atom or element of the model (Q-66) - */
+
+static inline AtomState *atomState(RHState *rh, const Atom *atom)
+{
+	return &rh->species.atoms[atom->index];
+}
+
+static inline ElementState *elementState(RHState *rh, const Element *element)
+{
+	return &rh->species.elements[element->index];
+}
 
 /* --- Static initializer of the instance: the topology of the program,
 	   the address of its geometry (NULL in the tools), and the initial

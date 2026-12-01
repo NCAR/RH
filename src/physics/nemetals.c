@@ -49,12 +49,12 @@ void FMetals(RHState *rh, double *F)
 		for (i = 0; i < metal->Nlevel; i++) {
 			if (metal->stage[i] > 0) {
 				for (k = 0; k < rh->atmos.Nspace; k++)
-					f_n[k] += metal->stage[i] * metal->n[i][k];
+					f_n[k] += metal->stage[i] * atomState(rh, metal)->n[i][k];
 			}
 		}
 
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			F[k] += metal->abundance * f_n[k] / metal->ntotal[k];
+			F[k] += metal->abundance * f_n[k] / atomState(rh, metal)->ntotal[k];
 	}
 
 	free(f_n);
