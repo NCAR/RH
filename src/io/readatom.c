@@ -502,7 +502,7 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 		/* --- Allocate space for thread dependent quantities -- -------- */
 
-		atom->rhth = (rhthread *) callocOrAbort(rh->input.Nthreads, sizeof(rhthread));
+		atomState(rh, atom)->rhth = (rhthread *) callocOrAbort(rh->input.Nthreads, sizeof(rhthread));
 
 		/* --- The collisional data (MULTI's GENCOL format) are read
 			   here, once, into records (Q-63); the rates are computed
@@ -597,24 +597,31 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 		atomState(rh, atom)->C = matrix_double(rh, SQ(atom->Nlevel), Nspace);
 
 		/* --- Up- and downward radiative rates, with per-thread
-			   accumulators for the shared addtoRates() (no lock) -- -- */
+			   accumulators for the shared addtoRates() (no lock), in the
+			   records of the lines and continua (Q-66) -- -- */
 
+		if (atomState(rh, atom)->line == NULL && atom->Nline > 0)
+			atomState(rh, atom)->line =
+				(TransitionState *) callocOrAbort(atom->Nline, sizeof(TransitionState));
+		if (atomState(rh, atom)->continuum == NULL && atom->Ncont > 0)
+			atomState(rh, atom)->continuum =
+				(TransitionState *) callocOrAbort(atom->Ncont, sizeof(TransitionState));
 		for (kr = 0; kr < atom->Nline; kr++) {
-			line      = atom->line + kr;
-			line->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
-			line->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
+			line                     = atom->line + kr;
+			lineState(rh, line)->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
+			lineState(rh, line)->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
 			if (rh->input.Nthreads > 1) {
-				line->Rij_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
-				line->Rji_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
+				lineState(rh, line)->Rij_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
+				lineState(rh, line)->Rji_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
 			}
 		}
 		for (kr = 0; kr < atom->Ncont; kr++) {
-			continuum      = atom->continuum + kr;
-			continuum->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
-			continuum->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
+			continuum                          = atom->continuum + kr;
+			continuumState(rh, continuum)->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
+			continuumState(rh, continuum)->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
 			if (rh->input.Nthreads > 1) {
-				continuum->Rij_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
-				continuum->Rji_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
+				continuumState(rh, continuum)->Rij_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
+				continuumState(rh, continuum)->Rji_thread = matrix_double(rh, rh->input.Nthreads, Nspace);
 			}
 		}
 	} else if (atom->popsinFile && atom->initial_solution == OLD_POPULATIONS) {
@@ -656,28 +663,30 @@ void freeAtomAtmosArrays(RHState *rh, Atom *atom)
 	freeAtomDepthArrays(rh, atom);
 	if (atomState(rh, atom)->C != NULL) freeMatrix(rh, (void **) atomState(rh, atom)->C);
 	atomState(rh, atom)->C = NULL;
-	if (atom->active) {
+	if (atom->active && atomState(rh, atom)->line != NULL) {
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line = atom->line + kr;
-			free(line->Rij);
-			free(line->Rji);
-			if (line->Rij_thread != NULL) {
-				freeMatrix(rh, (void **) line->Rij_thread);
-				freeMatrix(rh, (void **) line->Rji_thread);
+			free(lineState(rh, line)->Rij);
+			free(lineState(rh, line)->Rji);
+			if (lineState(rh, line)->Rij_thread != NULL) {
+				freeMatrix(rh, (void **) lineState(rh, line)->Rij_thread);
+				freeMatrix(rh, (void **) lineState(rh, line)->Rji_thread);
 			}
-			line->Rij = line->Rji = NULL;
-			line->Rij_thread = line->Rji_thread = NULL;
+			lineState(rh, line)->Rij = lineState(rh, line)->Rji = NULL;
+			lineState(rh, line)->Rij_thread = lineState(rh, line)->Rji_thread = NULL;
 		}
+	}
+	if (atom->active && atomState(rh, atom)->continuum != NULL) {
 		for (kr = 0; kr < atom->Ncont; kr++) {
 			continuum = atom->continuum + kr;
-			free(continuum->Rij);
-			free(continuum->Rji);
-			if (continuum->Rij_thread != NULL) {
-				freeMatrix(rh, (void **) continuum->Rij_thread);
-				freeMatrix(rh, (void **) continuum->Rji_thread);
+			free(continuumState(rh, continuum)->Rij);
+			free(continuumState(rh, continuum)->Rji);
+			if (continuumState(rh, continuum)->Rij_thread != NULL) {
+				freeMatrix(rh, (void **) continuumState(rh, continuum)->Rij_thread);
+				freeMatrix(rh, (void **) continuumState(rh, continuum)->Rji_thread);
 			}
-			continuum->Rij = continuum->Rji = NULL;
-			continuum->Rij_thread = continuum->Rji_thread = NULL;
+			continuumState(rh, continuum)->Rij = continuumState(rh, continuum)->Rji = NULL;
+			continuumState(rh, continuum)->Rij_thread = continuumState(rh, continuum)->Rji_thread = NULL;
 		}
 	}
 }
@@ -751,8 +760,6 @@ void initAtomicLine(AtomicLine *line)
 	line->lambda                                           = NULL;
 	line->wquad                                            = NULL;
 	line->Aji = line->Bji = line->Bij = 0.0;
-	line->Rij = line->Rji = NULL;
-	line->Rij_thread = line->Rji_thread = NULL;
 	line->phi = line->phi_Q = line->phi_U = line->phi_V = NULL;
 	line->psi_Q = line->psi_U = line->psi_V = NULL;
 	line->wphi = line->Qelast = NULL;
@@ -782,10 +789,9 @@ void initAtomicContinuum(AtomicContinuum *continuum)
 	continuum->lambda                            = NULL;
 	continuum->wquad                             = NULL;
 	continuum->alpha0                            = 0.0;
-	continuum->alpha = continuum->Rij = continuum->Rji = NULL;
-	continuum->Rij_thread = continuum->Rji_thread = NULL;
-	continuum->atom                               = NULL;
-	continuum->bftable.x                          = NULL;
+	continuum->alpha                             = NULL;
+	continuum->atom                              = NULL;
+	continuum->bftable.x                         = NULL;
 }
 /* ------- end ---------------------------- initAtomicContinuum.c --- */
 
@@ -812,7 +818,7 @@ void freeAtom(RHState *rh, Atom *atom)
 			   alloc_as(), and are kept for the whole run --  ---------- */
 
 		for (nt = 0; nt < rh->input.Nthreads; nt++) {
-			struct rhthread *th = &atom->rhth[nt];
+			struct rhthread *th = &atomState(rh, atom)->rhth[nt];
 
 			free(th->eta);
 			if (th->Nrt_alloc > 0) {
@@ -826,7 +832,8 @@ void freeAtom(RHState *rh, Atom *atom)
 				free(th->Uji_down);
 			}
 		}
-		free(atom->rhth);
+		free(atomState(rh, atom)->rhth);
+		atomState(rh, atom)->rhth = NULL;
 	}
 	/* --- Be careful here because atom->n points to atom->nstar in
 		   the case of LTE populations (see readAtom.c) -- ------------ */
@@ -845,6 +852,10 @@ void freeAtom(RHState *rh, Atom *atom)
 		free(atom->continuum);
 	}
 
+	free(atomState(rh, atom)->line);
+	free(atomState(rh, atom)->continuum);
+	atomState(rh, atom)->line = atomState(rh, atom)->continuum = NULL;
+
 	if (atom->Nfixed > 0) free(atom->ft);
 	freeRateReports(atom);
 }
@@ -859,11 +870,13 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 	Atom *atom = line->atom;
 
 	if (atom->active) {
-		free(line->Rij);
-		free(line->Rji);
-		if (line->Rij_thread != NULL) {
-			freeMatrix(rh, (void **) line->Rij_thread);
-			freeMatrix(rh, (void **) line->Rji_thread);
+		if (atomState(rh, atom)->line != NULL) {
+			free(lineState(rh, line)->Rij);
+			free(lineState(rh, line)->Rji);
+			if (lineState(rh, line)->Rij_thread != NULL) {
+				freeMatrix(rh, (void **) lineState(rh, line)->Rij_thread);
+				freeMatrix(rh, (void **) lineState(rh, line)->Rji_thread);
+			}
 		}
 
 		freeMatrix(rh, (void **) line->phi);
@@ -905,12 +918,14 @@ void freeAtomicContinuum(RHState *rh, AtomicContinuum *continuum)
 	Atom *atom = continuum->atom;
 
 	if (atom->active) {
-		free(continuum->Rij);
-		free(continuum->Rji);
 		free(continuum->wquad);
-		if (continuum->Rij_thread != NULL) {
-			freeMatrix(rh, (void **) continuum->Rij_thread);
-			freeMatrix(rh, (void **) continuum->Rji_thread);
+		if (atomState(rh, atom)->continuum != NULL) {
+			free(continuumState(rh, continuum)->Rij);
+			free(continuumState(rh, continuum)->Rji);
+			if (continuumState(rh, continuum)->Rij_thread != NULL) {
+				freeMatrix(rh, (void **) continuumState(rh, continuum)->Rij_thread);
+				freeMatrix(rh, (void **) continuumState(rh, continuum)->Rji_thread);
+			}
 		}
 	}
 	/* --- alpha is the continuum's own array, hydrogenic or not;

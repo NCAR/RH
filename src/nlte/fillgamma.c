@@ -107,10 +107,10 @@ void zeroGammaThreads(RHState *rh, Atom *atom)
 	if (rh->input.Nthreads <= 1) return; /* one thread uses atom->Gamma */
 
 	for (nt = 0; nt < rh->input.Nthreads; nt++) {
-		if (atom->rhth[nt].Gamma == NULL) continue;
+		if (atomState(rh, atom)->rhth[nt].Gamma == NULL) continue;
 		for (ij = 0; ij < SQ(atom->Nlevel); ij++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				atom->rhth[nt].Gamma[ij][k] = 0.0;
+				atomState(rh, atom)->rhth[nt].Gamma[ij][k] = 0.0;
 		}
 	}
 }
@@ -151,10 +151,10 @@ void mergeGammaThreads(RHState *rh, Atom *atom)
 	if (rh->input.Nthreads <= 1) return; /* already accumulated in place */
 
 	for (nt = 0; nt < rh->input.Nthreads; nt++) {
-		if (atom->rhth[nt].Gamma == NULL) continue;
+		if (atomState(rh, atom)->rhth[nt].Gamma == NULL) continue;
 		for (ij = 0; ij < SQ(atom->Nlevel); ij++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				atomState(rh, atom)->Gamma[ij][k] += atom->rhth[nt].Gamma[ij][k];
+				atomState(rh, atom)->Gamma[ij][k] += atomState(rh, atom)->rhth[nt].Gamma[ij][k];
 		}
 	}
 }
@@ -276,7 +276,7 @@ void addtoGamma(RHState *rh, int nspect, double wmu, double *I, double *Psi)
 			   thread has its own copy (no lock needed), merged into the
 			   shared one after the sweep. --              -------------- */
 
-		Gam = (rh->input.Nthreads > 1) ? atom->rhth[nt].Gamma : ast->Gamma;
+		Gam = (rh->input.Nthreads > 1) ? ast->rhth[nt].Gamma : ast->Gamma;
 
 		for (n = 0; n < as->Nactiveatomrt[nact]; n++) {
 			switch (as->art[nact][n].type) {
@@ -308,10 +308,10 @@ void addtoGamma(RHState *rh, int nspect, double wmu, double *I, double *Psi)
 				   for Stokes_I --                            -------------- */
 
 			addPreconditionedRates(atom->Nlevel, i, j, twohnu3_c2,
-								   atom->rhth[nt].Vij[n], atom->rhth[nt].wla[n],
-								   atom->rhth[nt].gij[n], ast->n[i], ast->n[j],
-								   atom->rhth[nt].Uji_down[i],
-								   atom->rhth[nt].Uji_down[j], I, Psi, wmu,
+								   ast->rhth[nt].Vij[n], ast->rhth[nt].wla[n],
+								   ast->rhth[nt].gij[n], ast->n[i], ast->n[j],
+								   ast->rhth[nt].Uji_down[i],
+								   ast->rhth[nt].Uji_down[j], I, Psi, wmu,
 								   rh->atmos.Nspace, Gam);
 		}
 	}
@@ -385,12 +385,12 @@ void addtoCoupling(RHState *rh, int nspect)
 		for (n = 0; n < as->Nlower[nact]; n++) {
 			i = as->lower_levels[nact][n];
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				atom->rhth[nt].Uji_down[i][k] = 0.0;
+				atomState(rh, atom)->rhth[nt].Uji_down[i][k] = 0.0;
 		}
 		for (n = 0; n < as->Nupper[nact]; n++) {
 			j = as->upper_levels[nact][n];
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				atom->rhth[nt].Uji_down[j][k] = 0.0;
+				atomState(rh, atom)->rhth[nt].Uji_down[j][k] = 0.0;
 		}
 	}
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
@@ -416,8 +416,8 @@ void addtoCoupling(RHState *rh, int nspect)
 			}
 			if (twohnu3_c2) {
 				for (k = 0; k < rh->atmos.Nspace; k++) {
-					atom->rhth[nt].Uji_down[j][k] +=
-						twohnu3_c2 * atom->rhth[nt].gij[n][k] * atom->rhth[nt].Vij[n][k];
+					atomState(rh, atom)->rhth[nt].Uji_down[j][k] +=
+						twohnu3_c2 * atomState(rh, atom)->rhth[nt].gij[n][k] * atomState(rh, atom)->rhth[nt].Vij[n][k];
 				}
 			}
 		}
@@ -450,13 +450,13 @@ void zeroRates(RHState *rh, bool_t redistribute)
 			for (kr = 0; kr < atom->Nline; kr++) {
 				if (!redistribute || (redistribute && atom->line[kr].PRD)) {
 					for (k = 0; k < rh->atmos.Nspace; k++) {
-						atom->line[kr].Rij[k] = 0.0;
-						atom->line[kr].Rji[k] = 0.0;
+						lineState(rh, &atom->line[kr])->Rij[k] = 0.0;
+						lineState(rh, &atom->line[kr])->Rji[k] = 0.0;
 					}
 					for (nt = 0; rh->input.Nthreads > 1 && nt < rh->input.Nthreads; nt++) {
 						for (k = 0; k < rh->atmos.Nspace; k++) {
-							atom->line[kr].Rij_thread[nt][k] = 0.0;
-							atom->line[kr].Rji_thread[nt][k] = 0.0;
+							lineState(rh, &atom->line[kr])->Rij_thread[nt][k] = 0.0;
+							lineState(rh, &atom->line[kr])->Rji_thread[nt][k] = 0.0;
 						}
 					}
 				}
@@ -464,13 +464,13 @@ void zeroRates(RHState *rh, bool_t redistribute)
 			if (!redistribute) {
 				for (kr = 0; kr < atom->Ncont; kr++) {
 					for (k = 0; k < rh->atmos.Nspace; k++) {
-						atom->continuum[kr].Rij[k] = 0.0;
-						atom->continuum[kr].Rji[k] = 0.0;
+						continuumState(rh, &atom->continuum[kr])->Rij[k] = 0.0;
+						continuumState(rh, &atom->continuum[kr])->Rji[k] = 0.0;
 					}
 					for (nt = 0; rh->input.Nthreads > 1 && nt < rh->input.Nthreads; nt++) {
 						for (k = 0; k < rh->atmos.Nspace; k++) {
-							atom->continuum[kr].Rij_thread[nt][k] = 0.0;
-							atom->continuum[kr].Rji_thread[nt][k] = 0.0;
+							continuumState(rh, &atom->continuum[kr])->Rij_thread[nt][k] = 0.0;
+							continuumState(rh, &atom->continuum[kr])->Rji_thread[nt][k] = 0.0;
 						}
 					}
 				}
@@ -505,8 +505,8 @@ void mergeRates(RHState *rh, bool_t redistribute)
 				if (!redistribute || (redistribute && atom->line[kr].PRD)) {
 					for (nt = 0; nt < rh->input.Nthreads; nt++) {
 						for (k = 0; k < rh->atmos.Nspace; k++) {
-							atom->line[kr].Rij[k] += atom->line[kr].Rij_thread[nt][k];
-							atom->line[kr].Rji[k] += atom->line[kr].Rji_thread[nt][k];
+							lineState(rh, &atom->line[kr])->Rij[k] += lineState(rh, &atom->line[kr])->Rij_thread[nt][k];
+							lineState(rh, &atom->line[kr])->Rji[k] += lineState(rh, &atom->line[kr])->Rji_thread[nt][k];
 						}
 					}
 				}
@@ -515,10 +515,10 @@ void mergeRates(RHState *rh, bool_t redistribute)
 				for (kr = 0; kr < atom->Ncont; kr++) {
 					for (nt = 0; nt < rh->input.Nthreads; nt++) {
 						for (k = 0; k < rh->atmos.Nspace; k++) {
-							atom->continuum[kr].Rij[k] +=
-								atom->continuum[kr].Rij_thread[nt][k];
-							atom->continuum[kr].Rji[k] +=
-								atom->continuum[kr].Rji_thread[nt][k];
+							continuumState(rh, &atom->continuum[kr])->Rij[k] +=
+								continuumState(rh, &atom->continuum[kr])->Rij_thread[nt][k];
+							continuumState(rh, &atom->continuum[kr])->Rji[k] +=
+								continuumState(rh, &atom->continuum[kr])->Rji_thread[nt][k];
 						}
 					}
 				}
@@ -588,8 +588,8 @@ void addtoRates(RHState *rh, int nspect, int mu, bool_t to_obs, double wmu,
 				if (redistribute && !line->PRD)
 					Rij = NULL;
 				else {
-					Rij        = (rh->input.Nthreads > 1) ? line->Rij_thread[nt] : line->Rij;
-					Rji        = (rh->input.Nthreads > 1) ? line->Rji_thread[nt] : line->Rji;
+					Rij        = (rh->input.Nthreads > 1) ? lineState(rh, line)->Rij_thread[nt] : lineState(rh, line)->Rij;
+					Rji        = (rh->input.Nthreads > 1) ? lineState(rh, line)->Rji_thread[nt] : lineState(rh, line)->Rji;
 					twohnu3_c2 = line->Aji / line->Bji;
 				}
 				break;
@@ -599,8 +599,8 @@ void addtoRates(RHState *rh, int nspect, int mu, bool_t to_obs, double wmu,
 					Rij = NULL;
 				else {
 					continuum  = as->art[nact][n].ptype.continuum;
-					Rij        = (rh->input.Nthreads > 1) ? continuum->Rij_thread[nt] : continuum->Rij;
-					Rji        = (rh->input.Nthreads > 1) ? continuum->Rji_thread[nt] : continuum->Rji;
+					Rij        = (rh->input.Nthreads > 1) ? continuumState(rh, continuum)->Rij_thread[nt] : continuumState(rh, continuum)->Rij;
+					Rji        = (rh->input.Nthreads > 1) ? continuumState(rh, continuum)->Rji_thread[nt] : continuumState(rh, continuum)->Rji;
 					twohnu3_c2 = twohc / CUBE(rh->spectrum.lambda[nspect]);
 				}
 				break;
@@ -615,8 +615,8 @@ void addtoRates(RHState *rh, int nspect, int mu, bool_t to_obs, double wmu,
 				   mergeRates() after all threads have been joined -- ----- */
 
 			if (Rij != NULL) {
-				addRates(rh->atmos.Nspace, wmu, twohnu3_c2, atom->rhth[nt].Vij[n],
-						 atom->rhth[nt].wla[n], atom->rhth[nt].gij[n], I, Rij, Rji);
+				addRates(rh->atmos.Nspace, wmu, twohnu3_c2, atomState(rh, atom)->rhth[nt].Vij[n],
+						 atomState(rh, atom)->rhth[nt].wla[n], atomState(rh, atom)->rhth[nt].gij[n], I, Rij, Rji);
 			}
 		}
 	}

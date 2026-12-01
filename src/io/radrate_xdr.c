@@ -99,16 +99,16 @@ bool_t xdr_radrate(RHState *rh, XDR *xdrs, Atom *atom)
 
 	for (kr = 0; kr < atom->Nline; kr++) {
 		line = &atom->line[kr];
-		result &= xdr_vector(xdrs, (char *) line->Rij, rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) lineState(rh, line)->Rij, rh->atmos.Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(xdrs, (char *) line->Rji, rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) lineState(rh, line)->Rji, rh->atmos.Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 	for (kr = 0; kr < atom->Ncont; kr++) {
 		continuum = &atom->continuum[kr];
-		result &= xdr_vector(xdrs, (char *) continuum->Rij, rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) continuumState(rh, continuum)->Rij, rh->atmos.Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(xdrs, (char *) continuum->Rji, rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) continuumState(rh, continuum)->Rji, rh->atmos.Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 	return result;

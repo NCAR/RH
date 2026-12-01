@@ -203,7 +203,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 
 		if (as->Nactiveatomrt[nact] > 0) {
 			for (k = 0; k < NrecStokes * rh->atmos.Nspace; k++)
-				atom->rhth[nt].eta[k] = 0.0;
+				ast->rhth[nt].eta[k] = 0.0;
 		}
 
 		for (n = 0; n < as->Nactiveatomrt[nact]; n++) {
@@ -283,8 +283,8 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				twohnu3_c2 = line->Aji / line->Bji;
 				gijk       = line->Bji / line->Bij;
 				Bijxhc_4PI = hc_4PI * line->Bij * line->isotope_frac;
-				lineVij(rh->atmos.Nspace, gijk, Bijxhc_4PI, phi, atom->rhth[nt].gij[n],
-						atom->rhth[nt].Vij[n]);
+				lineVij(rh->atmos.Nspace, gijk, Bijxhc_4PI, phi, ast->rhth[nt].gij[n],
+						ast->rhth[nt].Vij[n]);
 
 				/* --- PRD correction to emission profile --   -------------- */
 
@@ -292,14 +292,14 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 					switch (rh->input.PRD_angle_dep) {
 					case PRD_ANGLE_AVER:
 						for (k = 0; k < rh->atmos.Nspace; k++)
-							atom->rhth[nt].gij[n][k] *= line->rho_prd[la][k];
+							ast->rhth[nt].gij[n][k] *= line->rho_prd[la][k];
 
 						break;
 
 					case PRD_ANGLE_DEP:
 						lamu = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
 						for (k = 0; k < rh->atmos.Nspace; k++)
-							atom->rhth[nt].gij[n][k] *= line->rho_prd[lamu][k];
+							ast->rhth[nt].gij[n][k] *= line->rho_prd[lamu][k];
 
 						break;
 
@@ -322,7 +322,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 							}
 							rho_int = (1.0 - frac) * line->rho_prd[id0][k] +
 									  frac * line->rho_prd[id1][k];
-							atom->rhth[nt].gij[n][k] *= rho_int;
+							ast->rhth[nt].gij[n][k] *= rho_int;
 						}
 
 						break;
@@ -334,7 +334,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				if (initialize) {
 					wlambda = getwlambda_line(line, la);
 					for (k = 0; k < rh->atmos.Nspace; k++)
-						atom->rhth[nt].wla[n][k] = wlambda * line->wphi[k] / hc_4PI;
+						ast->rhth[nt].wla[n][k] = wlambda * line->wphi[k] / hc_4PI;
 				}
 
 				break;
@@ -355,12 +355,12 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				if (initialize) {
 					wlambda = getwlambda_cont(continuum, la);
 					for (k = 0; k < rh->atmos.Nspace; k++) {
-						atom->rhth[nt].Vij[n][k] = continuum->alpha[la];
-						atom->rhth[nt].gij[n][k] =
+						ast->rhth[nt].Vij[n][k] = continuum->alpha[la];
+						ast->rhth[nt].gij[n][k] =
 							ast->nstar[i][k] / ast->nstar[j][k] *
 							exp(-hc_k / (continuum->lambda[la] * rh->atmos.T[k]));
 
-						atom->rhth[nt].wla[n][k] =
+						ast->rhth[nt].wla[n][k] =
 							fourPI / HPLANCK * (wlambda / continuum->lambda[la]);
 					}
 				}
@@ -374,25 +374,25 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 			/* --- Always calculate total opacity and emissivity of set - - */
 
 			if (twohnu3_c2) {
-				addOpacity(rh->atmos.Nspace, twohnu3_c2, atom->rhth[nt].Vij[n],
-						   atom->rhth[nt].gij[n], n_i, n_j, as->chi, atom->rhth[nt].eta);
+				addOpacity(rh->atmos.Nspace, twohnu3_c2, ast->rhth[nt].Vij[n],
+						   ast->rhth[nt].gij[n], n_i, n_j, as->chi, ast->rhth[nt].eta);
 				/* --- Emission coefficients for Stokes Q, U, V -- ---------- */
 
 				if (as->art[nact][n].type == ATOMIC_LINE && solveStokes) {
 					lamu = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
 
-					eta_Q = atom->rhth[nt].eta + rh->atmos.Nspace;
-					eta_U = atom->rhth[nt].eta + 2 * rh->atmos.Nspace;
-					eta_V = atom->rhth[nt].eta + 3 * rh->atmos.Nspace;
+					eta_Q = ast->rhth[nt].eta + rh->atmos.Nspace;
+					eta_U = ast->rhth[nt].eta + 2 * rh->atmos.Nspace;
+					eta_V = ast->rhth[nt].eta + 3 * rh->atmos.Nspace;
 
 					if (rh->input.magneto_optical)
 						addStokesOpacity(rh->atmos.Nspace, Bijxhc_4PI, twohnu3_c2,
-										 atom->rhth[nt].gij[n], n_i, n_j, phi_Q, phi_U, phi_V,
+										 ast->rhth[nt].gij[n], n_i, n_j, phi_Q, phi_U, phi_V,
 										 psi_Q, psi_U, psi_V, chi_Q, chi_U, chi_V, chip_Q,
 										 chip_U, chip_V, eta_Q, eta_U, eta_V);
 					else
 						addStokesOpacity(rh->atmos.Nspace, Bijxhc_4PI, twohnu3_c2,
-										 atom->rhth[nt].gij[n], n_i, n_j, phi_Q, phi_U, phi_V,
+										 ast->rhth[nt].gij[n], n_i, n_j, phi_Q, phi_U, phi_V,
 										 NULL, NULL, NULL, chi_Q, chi_U, chi_V, NULL, NULL,
 										 NULL, eta_Q, eta_U, eta_V);
 				}
@@ -473,7 +473,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 		atom = rh->atmos.activeatoms[nact];
 		if (as->Nactiveatomrt[nact] > 0) {
 			for (k = 0; k < NrecStokes * rh->atmos.Nspace; k++)
-				as->eta[k] += atom->rhth[nt].eta[k];
+				as->eta[k] += atomState(rh, atom)->rhth[nt].eta[k];
 		}
 	}
 	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
@@ -583,8 +583,8 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 				   maximum whenever a magnetic field is present.
 				   --                                         -------------- */
 
-			if (atom->rhth[nt].eta == NULL)
-				atom->rhth[nt].eta =
+			if (atomState(rh, atom)->rhth[nt].eta == NULL)
+				atomState(rh, atom)->rhth[nt].eta =
 					(double *) mallocOrAbort((rh->atmos.Stokes ? 4 : 1) * rh->atmos.Nspace *
 											 sizeof(double));
 
@@ -599,8 +599,8 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 				   it protected. With a single thread there is no copy: the
 				   shared Gamma is accumulated into directly. --  -------- */
 
-			if (rh->input.Nthreads > 1 && atom->rhth[nt].Gamma == NULL)
-				atom->rhth[nt].Gamma = matrix_double(rh, SQ(atom->Nlevel), rh->atmos.Nspace);
+			if (rh->input.Nthreads > 1 && atomState(rh, atom)->rhth[nt].Gamma == NULL)
+				atomState(rh, atom)->rhth[nt].Gamma = matrix_double(rh, SQ(atom->Nlevel), rh->atmos.Nspace);
 
 			/* --- Vij/gij/wla are sized by the number of this atom's
 				   transitions active AT THIS WAVELENGTH, which varies from
@@ -611,28 +611,28 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 				   in between --                               -------------- */
 
 			Nrt = as->Nactiveatomrt[nact];
-			if (Nrt > atom->rhth[nt].Nrt_alloc) {
-				if (atom->rhth[nt].Nrt_alloc > 0) {
-					freeMatrix(rh, (void **) atom->rhth[nt].Vij);
-					freeMatrix(rh, (void **) atom->rhth[nt].gij);
-					freeMatrix(rh, (void **) atom->rhth[nt].wla);
+			if (Nrt > atomState(rh, atom)->rhth[nt].Nrt_alloc) {
+				if (atomState(rh, atom)->rhth[nt].Nrt_alloc > 0) {
+					freeMatrix(rh, (void **) atomState(rh, atom)->rhth[nt].Vij);
+					freeMatrix(rh, (void **) atomState(rh, atom)->rhth[nt].gij);
+					freeMatrix(rh, (void **) atomState(rh, atom)->rhth[nt].wla);
 				}
-				atom->rhth[nt].Vij       = matrix_double(rh, Nrt, rh->atmos.Nspace);
-				atom->rhth[nt].gij       = matrix_double(rh, Nrt, rh->atmos.Nspace);
-				atom->rhth[nt].wla       = matrix_double(rh, Nrt, rh->atmos.Nspace);
-				atom->rhth[nt].Nrt_alloc = Nrt;
+				atomState(rh, atom)->rhth[nt].Vij       = matrix_double(rh, Nrt, rh->atmos.Nspace);
+				atomState(rh, atom)->rhth[nt].gij       = matrix_double(rh, Nrt, rh->atmos.Nspace);
+				atomState(rh, atom)->rhth[nt].wla       = matrix_double(rh, Nrt, rh->atmos.Nspace);
+				atomState(rh, atom)->rhth[nt].Nrt_alloc = Nrt;
 			}
 
 			/* --- Allocate pointer space for cross-coupling coefficients,
 				   once per thread, sized for every level of the atom so it
 				   never needs to grow or be freed again --     -------------- */
 
-			if (crosscoupling && atom->rhth[nt].Uji_down == NULL) {
-				atom->rhth[nt].Uji_down =
+			if (crosscoupling && atomState(rh, atom)->rhth[nt].Uji_down == NULL) {
+				atomState(rh, atom)->rhth[nt].Uji_down =
 					(double **) callocOrAbort(atom->Nlevel, sizeof(double *));
 
 				for (i = 0; i < atom->Nlevel; i++) {
-					atom->rhth[nt].Uji_down[i] =
+					atomState(rh, atom)->rhth[nt].Uji_down[i] =
 						(double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 				}
 			}

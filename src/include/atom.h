@@ -69,7 +69,7 @@ struct AtomicLine {
 	int          i, j, Nlambda, Nblue, Ncomponent, Nxrd, fd_profile,
 		**id0, **id1;
 	double lambda0, *lambda, isotope_frac, g_Lande_eff,
-		Aji, Bji, Bij, *Rij, *Rji, *wphi, *Qelast, Grad, cvdWaals[4],
+		Aji, Bji, Bij, *wphi, *Qelast, Grad, cvdWaals[4],
 		cStark, qcore, qwing, **rho_prd, *c_shift, *c_fraction, **frac;
 
 	/* --- Wavelength integration weights (nm) on the merged grid where
@@ -92,21 +92,14 @@ struct AtomicLine {
 	Atom            *atom;
 	AtomicLine     **xrd;
 	ZeemanMultiplet *zm;
-	/* --- Per-thread Rij/Rji accumulators (one row per thread, see
-		   addtoRates() in fillgamma.c), the same pattern as
-		   rhth[nt].Gamma for addtoGamma(), so no lock is needed.
-		   Only allocated when N_THREADS > 1; with one thread the shared
-		   Rij/Rji are accumulated into directly. -- */
-	double **Rij_thread, **Rji_thread;
 };
 
 typedef struct {
 	bool_t     hydrogenic;
 	int        i, j, Nlambda, Nblue;
-	double     lambda0, *lambda, isotope_frac, alpha0, *alpha, *Rij, *Rji;
+	double     lambda0, *lambda, isotope_frac, alpha0, *alpha;
 	double    *wquad; /* as in AtomicLine (N-62) */
 	Atom      *atom;
-	double   **Rij_thread, **Rji_thread;
 	PchipTable bftable; /* Cross-sections for passive Metal_bf */
 } AtomicContinuum;
 
@@ -180,7 +173,6 @@ struct Atom {
 	AtomicLine         *line;
 	AtomicContinuum    *continuum;
 	FixedTransition    *ft;
-	rhthread           *rhth;
 	CollisionRecord    *coll;
 	struct RateReports *rateReports;
 };
@@ -205,11 +197,24 @@ typedef struct {
 	   atmos_generation: the atmosphere the depth arrays were made for
 	   (Q-65), 0 when they are not made --            -------------- */
 
+/* --- The rates of a line or continuum (part 2): Rij and Rji, and
+	   their per-thread accumulators (one row per thread, see addtoRates()
+	   in fillgamma.c, the same pattern as rhth[nt].Gamma for
+	   addtoGamma(), so no lock is needed; only allocated when
+	   N_THREADS > 1, with one thread the shared Rij/Rji are accumulated
+	   into directly) --                               -------------- */
+
+typedef struct TransitionState {
+	double *Rij, *Rji, **Rij_thread, **Rji_thread;
+} TransitionState;
+
 typedef struct AtomState {
-	bool_t     popsInit;
-	int        atmos_generation;
-	double   **n, **nstar, *ntotal, *vbroad, **C, **Gamma;
-	struct Ng *Ng_n;
+	bool_t           popsInit;
+	int              atmos_generation;
+	double         **n, **nstar, *ntotal, *vbroad, **C, **Gamma;
+	struct Ng       *Ng_n;
+	rhthread        *rhth;             /* per-thread accumulators */
+	TransitionState *line, *continuum; /* Nline and Ncont, per line */
 } AtomState;
 
 typedef struct ElementState {
