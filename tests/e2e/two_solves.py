@@ -288,6 +288,10 @@ for mode in modes:
             notes.append(f"run {run} log from the solve on: {diff}")
         if ended[run] != ref.status:
             notes.append(f"run {run} exit status {ended[run]}, rhf1d {ref.status}")
+    if len(ended) == 2 and r.returncode != ended[2]:
+        # The driver returns the second run's status after freeing the
+        # kept model data: an abort there must not pass (Q-64 review)
+        notes.append(f"twosolves ended with status {r.returncode} after run 2 reported {ended[2]}")
     problem = log_problem(os.path.join(d, "out.log"))
     if problem and len(ended) == 2:
         notes.append(f"log: {problem}")

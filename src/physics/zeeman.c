@@ -411,6 +411,7 @@ void initZeeman(ZeemanMultiplet *zm)
 
 void freeZeeman(ZeemanMultiplet *zm)
 {
+	if (zm == NULL) return;
 	if (zm->Ncomponent > 0) {
 		free(zm->q);
 		free(zm->shift);

@@ -628,8 +628,13 @@ rh_status remakePassiveAtom(RHState *rh, Atom *atom)
 			  "atom %s is active or has its arrays", atom->ID);
 	atomDepthArrays(rh, atom);
 	if (atom->NLTEpops) {
+		rh_status status;
+
 		atom->n = matrix_double(rh, atom->Nlevel, rh->atmos.Nspace);
-		RH_TRY(readPopulations(rh, atom));
+		if ((status = readPopulations(rh, atom)) != RH_OK) {
+			freeAtomDepthArrays(rh, atom); /* so that a retry makes them again */
+			return status;
+		}
 	} else
 		atom->n = atom->nstar;
 	return RH_OK;

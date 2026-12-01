@@ -626,6 +626,7 @@ static void closeBackgroundFile(RHState *rh)
 	}
 }
 
+static void      freePassiveDepthArrays(RHState *rh);
 static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, bool_t equilibria_only)
 {
 	const char routineName[] = "Background";
@@ -952,19 +953,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 		   Background() again; the next Background() makes them again
 		   for its atmosphere --                         -------------- */
 
-	if (!rh->atmos.hydrostatic && rh->input.solve_ne < ITERATION) {
-		for (n = 1; n < rh->atmos.Natom; n++)
-			if (!rh->atmos.atoms[n].active) freeAtomDepthArrays(rh, &rh->atmos.atoms[n]);
-		for (n = 1; n < rh->atmos.Nmolecule; n++)
-			if (!rh->atmos.molecules[n].active && &rh->atmos.molecules[n] != rh->atmos.H2)
-				freeMoleculeDepthArrays(&rh->atmos.molecules[n]);
-		if (strcmp(rh->input.KuruczData, "none")) {
-			for (n = 0; n < rh->atmos.Nelem; n++) {
-				if (rh->atmos.elements[n].n) freeMatrix(rh, (void **) rh->atmos.elements[n].n);
-				rh->atmos.elements[n].n = NULL;
-			}
-		}
-	}
+	freePassiveDepthArrays(rh);
 
 	getCPU(rh, 3, TIME_POLL, "Background Opacity");
 
@@ -1005,6 +994,35 @@ failed:
 	return result;
 }
 /* ------- end ---------------------------- backgroundOpacities.c --- */
+
+/* ------- begin -------------------------- freePassiveDepthArrays.c  */
+
+static void freePassiveDepthArrays(RHState *rh)
+{
+	register int n;
+
+	/* --- The arrays of the passive atoms and molecules (all but H and
+		   H2) and the element populations of the Kurucz lines belong to
+		   the atmosphere: freed at the end of Background() unless
+		   HYDROSTATIC or SOLVE_NE = ITERATION calls it again, as the
+		   whole species were before Q-64; computeBackground makes them
+		   again --                                      -------------- */
+
+	if (rh->atmos.hydrostatic || rh->input.solve_ne >= ITERATION) return;
+
+	for (n = 1; n < rh->atmos.Natom; n++)
+		if (!rh->atmos.atoms[n].active) freeAtomDepthArrays(rh, &rh->atmos.atoms[n]);
+	for (n = 1; n < rh->atmos.Nmolecule; n++)
+		if (!rh->atmos.molecules[n].active && &rh->atmos.molecules[n] != rh->atmos.H2)
+			freeMoleculeDepthArrays(&rh->atmos.molecules[n]);
+	if (strcmp(rh->input.KuruczData, "none")) {
+		for (n = 0; n < rh->atmos.Nelem; n++) {
+			if (rh->atmos.elements[n].n) freeMatrix(rh, (void **) rh->atmos.elements[n].n);
+			rh->atmos.elements[n].n = NULL;
+		}
+	}
+}
+/* ------- end ---------------------------- freePassiveDepthArrays.c  */
 
 /* ------- begin -------------------------- freeBackgroundModel.c --- */
 
@@ -1084,9 +1102,17 @@ rh_status BackgroundOfState(RHState *rh, bool_t write_analyze_output)
 
 rh_status Background(RHState *rh, bool_t write_analyze_output, bool_t equilibria_only)
 {
-	double t_start = wallClock();
+	double    t_start = wallClock();
+	rh_status status;
 
-	RH_TRY(computeBackground(rh, write_analyze_output, equilibria_only));
+	/* --- After a failure the passive depth arrays are freed as after
+		   a success, so that the next Background() makes them again
+		   (Q-64) --                                     -------------- */
+
+	if ((status = computeBackground(rh, write_analyze_output, equilibria_only)) != RH_OK) {
+		freePassiveDepthArrays(rh);
+		return status;
+	}
 	workAdd(rh, WORK_BACKGROUND, wallClock() - t_start);
 	return RH_OK;
 }
