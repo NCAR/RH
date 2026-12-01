@@ -77,12 +77,20 @@ typedef struct {
 		   Emissivities are stored multiplied by 2^backgretaexp, which
 		   keeps them within the range of float (see backgroundIO) -- */
 	int backgrbytes, backgretaexp;
+
+	/* --- The number of atmospheres this instance has read (Q-65):
+		   the per-atmosphere arrays of the atoms, molecules and
+		   elements record the one they were made for, and are made
+		   again for a later one --                       -------------- */
+
+	int generation;
 } Atmosphere;
 
 /* --- Associated function prototypes --               -------------- */
 
 void                   freeAtmos(RHState *rh, Atmosphere *atmos);
 RH_NODISCARD rh_status readAbundance(RHState *rh, Atmosphere *atmos);
+RH_NODISCARD rh_status atmosGridFlags(RHState *rh, Atmosphere *atmos);
 RH_NODISCARD rh_status writeAtmos(RHState *rh, Atmosphere *atmos);
 void                   Solve_ne(RHState *rh, double *ne, bool_t fromscratch);
 double                 Solve_ne_OfState(RHState *rh, double *ne, int Niter);

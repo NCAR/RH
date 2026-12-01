@@ -116,6 +116,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readInput(rh));
 	rh->spectrum.updateJ = TRUE;
 
+	ExitOnError(rh, readAbundance(rh, &rh->atmos));
 	ExitOnError(rh, MULTIatmos(rh, &rh->atmos, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
 	ExitOnError(rh, readAtomicModels(rh));

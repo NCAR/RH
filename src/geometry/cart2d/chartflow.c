@@ -76,6 +76,7 @@ int main(int argc, char *argv[])
 	rh->spectrum.updateJ = FALSE;
 
 	getCPU(rh, 1, TIME_START, NULL);
+	ExitOnError(rh, readAbundance(rh, &rh->atmos));
 	ExitOnError(rh, readAtmos(rh, &rh->atmos, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
 	ExitOnError(rh, fillMesh(rh, rh->geometry));

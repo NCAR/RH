@@ -58,9 +58,8 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	getCPU(rh, 2, TIME_START, NULL);
 
-	/* --- Get abundances of background elements --        ------------ */
-
-	RH_TRY(readAbundance(rh, atmos));
+	/* --- The abundances are model data, read before the atmosphere
+		   (Q-65) --                                     -------------- */
 
 	/* --- Open the input file for model atmosphere in MULTI format - - */
 
@@ -239,6 +238,8 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 			}
 		}
 	}
+
+	RH_TRY_GOTO(result, failed, atmosGridFlags(rh, atmos));
 
 	getCPU(rh, 2, TIME_POLL, "Read Atmosphere");
 	return RH_OK;

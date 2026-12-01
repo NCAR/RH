@@ -95,6 +95,7 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 		element->ionpot                      = NULL;
 		element->pf                          = NULL;
 		element->n                           = NULL;
+		element->n_generation                = 0;
 		element->model                       = NULL;
 	}
 

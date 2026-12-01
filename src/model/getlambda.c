@@ -62,8 +62,8 @@ rh_status getLambda(RHState *rh, AtomicLine *line)
 
 		   --                                            -------------- */
 
-	if ((rh->atmos.Stokes && line->polarizable) ||
-		rh->atmos.moving ||
+	if ((rh->input.grid_polarized && line->polarizable) ||
+		rh->input.grid_moving ||
 		line->Ncomponent > 1) {
 		line->symmetric = FALSE;
 	}

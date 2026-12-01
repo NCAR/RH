@@ -639,15 +639,15 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 	getCPU(rh, 2, TIME_START, NULL);
 
 	/* --- The arrays of the passive atoms and molecules that the
-		   previous Background() freed (Q-64): made again for the
-		   current atmosphere --                         -------------- */
+		   previous Background() freed (Q-64), made again for the
+		   current atmosphere; kept when made for it (Q-65) -- ------ */
 
 	for (n = 1; n < rh->atmos.Natom; n++)
-		if (!rh->atmos.atoms[n].active && rh->atmos.atoms[n].nstar == NULL)
-			RH_TRY(remakePassiveAtom(rh, &rh->atmos.atoms[n]));
+		if (!rh->atmos.atoms[n].active)
+			RH_TRY(atomAtmosArrays(rh, &rh->atmos.atoms[n], FALSE));
 	for (n = 1; n < rh->atmos.Nmolecule; n++)
-		if (!rh->atmos.molecules[n].active && rh->atmos.molecules[n].n == NULL)
-			remakePassiveMolecule(rh, &rh->atmos.molecules[n]);
+		if (!rh->atmos.molecules[n].active)
+			moleculeAtmosArrays(rh, &rh->atmos.molecules[n], FALSE);
 
 	if (rh->input.solve_ne == ONCE || rh->input.solve_ne == ITERATION) {
 		fromscratch = (rh->input.solve_ne == ONCE ||
