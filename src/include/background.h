@@ -130,6 +130,7 @@ RH_NODISCARD rh_status Background(RHState *rh, bool_t analyze_output, bool_t equ
 RH_NODISCARD rh_status backgrOpac(RHState *rh, int Nlambda, double *lambda);
 RH_NODISCARD rh_status backgroundPrepare(RHState *rh);
 void                   backgroundCleanup(RHState *rh);
+void                   freeBackgroundModel(RHState *rh);
 RH_NODISCARD rh_status readBackground(RHState *rh, int nspect, int mu, bool_t top_to_bottom);
 void                   mapBackground(RHState *rh);
 void                   unmapBackground(void);

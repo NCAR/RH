@@ -66,7 +66,7 @@ rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t a
 		popsFile[MAX_LINE_SIZE], labelStr[MAX_LINE_SIZE];
 	bool_t         match;
 	int            Nread, Nrequired, checkPoint, J_max, v_max, Ji, Jj, nconfig;
-	double         vtherm, dlambda, dlambda_wing, lambda;
+	double         dlambda, dlambda_wing, lambda;
 	FILE          *fp_molecule;
 	MolecularLine *mrt;
 	rh_status      result = RH_OK;
@@ -224,12 +224,7 @@ rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t a
 	/* --- Allocate memory for total population numbers, broadening
 		   velocity and partition function --            -------------- */
 
-	molecule->n      = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	molecule->vbroad = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-
-	vtherm = 2.0 * KBOLTZMANN / (AMU * molecule->weight);
-	for (k = 0; k < rh->atmos.Nspace; k++)
-		molecule->vbroad[k] = sqrt(vtherm * rh->atmos.T[k] + SQ(rh->atmos.vturb[k]));
+	moleculeDepthArrays(rh, molecule);
 
 	/* --- Collect the line transitions from separate data files -- --- */
 
@@ -345,16 +340,8 @@ rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t a
 
 		LTEmolecule(rh, molecule);
 
-	} else {
-		if (molecule->Npf > 0) {
-
-			/* --- Otherwise, the total partition function is interpolated
-			   from a polynomial in T --                 -------------- */
-
-			for (k = 0; k < rh->atmos.Nspace; k++)
-				molecule->pf[k] = partfunction(rh, molecule, rh->atmos.T[k]);
-		}
-	}
+	} else
+		passiveMoleculePf(rh, molecule);
 	/* --- Report once per molecule when the atmosphere leaves the range
 		   of the partition function and equilibrium constant fits (N-53):
 		   the partition function is held at its edge value and
@@ -442,6 +429,75 @@ void initMolecule(Molecule *molecule)
 	molecule->Ng_nv                 = NULL;
 }
 /* ------- end ---------------------------- initMolecule.c ---------- */
+
+/* ------- begin -------------------------- moleculeDepthArrays.c --- */
+
+void moleculeDepthArrays(RHState *rh, Molecule *molecule)
+{
+	register int k;
+
+	double vtherm;
+
+	/* --- Total population numbers and broadening velocities for the
+		   current atmosphere (readMolecule; Background() again for a
+		   passive molecule, Q-64) --                     -------------- */
+
+	molecule->n      = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	molecule->vbroad = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+
+	vtherm = 2.0 * KBOLTZMANN / (AMU * molecule->weight);
+	for (k = 0; k < rh->atmos.Nspace; k++)
+		molecule->vbroad[k] = sqrt(vtherm * rh->atmos.T[k] + SQ(rh->atmos.vturb[k]));
+}
+/* ------- end ---------------------------- moleculeDepthArrays.c --- */
+
+/* ------- begin -------------------------- passiveMoleculePf.c ----- */
+
+void passiveMoleculePf(RHState *rh, Molecule *molecule)
+{
+	register int k;
+
+	if (molecule->Npf > 0) {
+
+		/* --- Otherwise, the total partition function is interpolated
+		   from a polynomial in T --                 -------------- */
+
+		for (k = 0; k < rh->atmos.Nspace; k++)
+			molecule->pf[k] = partfunction(rh, molecule, rh->atmos.T[k]);
+	}
+}
+/* ------- end ---------------------------- passiveMoleculePf.c ----- */
+
+/* ------- begin -------------------------- remakePassiveMolecule.c - */
+
+void remakePassiveMolecule(RHState *rh, Molecule *molecule)
+{
+	/* --- A passive molecule's arrays for the current atmosphere, after
+		   freeMoleculeDepthArrays, as readMolecule makes them -- ---- */
+
+	RH_ASSERT(rh, !molecule->active && molecule->n == NULL, "remakePassiveMolecule",
+			  "molecule %s is active or has its arrays", molecule->ID);
+	molecule->pf = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	moleculeDepthArrays(rh, molecule);
+	passiveMoleculePf(rh, molecule);
+}
+/* ------- end ---------------------------- remakePassiveMolecule.c - */
+
+/* ------- begin -------------------------- freeMoleculeDepthArrays.c */
+
+void freeMoleculeDepthArrays(Molecule *molecule)
+{
+	/* --- The arrays of a passive molecule that depend on the
+		   atmosphere (Q-64) --                          -------------- */
+
+	free(molecule->pf);
+	free(molecule->n);
+	free(molecule->vbroad);
+	molecule->pf     = NULL;
+	molecule->n      = NULL;
+	molecule->vbroad = NULL;
+}
+/* ------- end ---------------------------- freeMoleculeDepthArrays.c */
 
 /* ------- begin -------------------------- freeMolecule.c ---------- */
 

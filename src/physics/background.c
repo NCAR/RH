@@ -626,6 +626,7 @@ static void closeBackgroundFile(RHState *rh)
 	}
 }
 
+static void      freePassiveDepthArrays(RHState *rh);
 static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, bool_t equilibria_only)
 {
 	const char routineName[] = "Background";
@@ -633,8 +634,20 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 	rh_status status;
 
 	bool_t fromscratch;
+	int    n;
 
 	getCPU(rh, 2, TIME_START, NULL);
+
+	/* --- The arrays of the passive atoms and molecules that the
+		   previous Background() freed (Q-64): made again for the
+		   current atmosphere --                         -------------- */
+
+	for (n = 1; n < rh->atmos.Natom; n++)
+		if (!rh->atmos.atoms[n].active && rh->atmos.atoms[n].nstar == NULL)
+			RH_TRY(remakePassiveAtom(rh, &rh->atmos.atoms[n]));
+	for (n = 1; n < rh->atmos.Nmolecule; n++)
+		if (!rh->atmos.molecules[n].active && rh->atmos.molecules[n].n == NULL)
+			remakePassiveMolecule(rh, &rh->atmos.molecules[n]);
 
 	if (rh->input.solve_ne == ONCE || rh->input.solve_ne == ITERATION) {
 		fromscratch = (rh->input.solve_ne == ONCE ||
@@ -930,41 +943,18 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 		RH_TRY_GOTO(result, failed, writeMetals(rh, "metals.out", &written));
 		RH_TRY_GOTO(result, failed, writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
 	}
-	/* --- Clean up but keep H, H2 (atoms[0] and molecules[0], which
-		   readAtoms and readMolecularModels require; atmos.H2 is
-		   skipped explicitly as well), and active atom and/or molecule
-		   if appropriate --                               ------------ */
+	/* --- The passive atoms and molecules (all but H and H2), the
+		   partition functions and the Kurucz lines are model data:
+		   kept, and freed by freeBackgroundModel (Q-64). Their arrays
+		   for the atmosphere (LTE populations, number densities,
+		   Doppler velocities, the element populations of the Kurucz
+		   lines) are freed here, as the whole species were before,
+		   unless HYDROSTATIC or SOLVE_NE = ITERATION calls
+		   Background() again; the next Background() makes them again
+		   for its atmosphere --                         -------------- */
 
-	if (rh->atmos.Natom > 1) {
-		for (n = 1; n < rh->atmos.Natom; n++)
-			if (!rh->atmos.atoms[n].active &&
-				!rh->atmos.hydrostatic &&
-				rh->input.solve_ne < ITERATION)
-				freeAtom(rh, &rh->atmos.atoms[n]);
-	}
-	if (rh->atmos.Nmolecule > 1) {
-		for (n = 1; n < rh->atmos.Nmolecule; n++)
-			if (!rh->atmos.molecules[n].active &&
-				&rh->atmos.molecules[n] != rh->atmos.H2 && !rh->atmos.hydrostatic &&
-				rh->input.solve_ne < ITERATION)
-				freeMolecule(rh, &rh->atmos.molecules[n]);
-	}
+	freePassiveDepthArrays(rh);
 
-	/* --- The partition functions are needed again when Background is
-		   called again (electron density iteration, hydrostatic
-		   equilibrium), like the passive atoms above --  ------------- */
-
-	if (strcmp(rh->input.KuruczData, "none") &&
-		!rh->atmos.hydrostatic && rh->input.solve_ne < ITERATION) {
-		free(rh->atmos.Tpf);
-		rh->atmos.Tpf = NULL;
-		for (n = 0; n < rh->atmos.Nelem; n++) {
-			free(rh->atmos.elements[n].ionpot);
-			freeMatrix(rh, (void **) rh->atmos.elements[n].pf);
-			if (rh->atmos.elements[n].n)
-				freeMatrix(rh, (void **) rh->atmos.elements[n].n);
-		}
-	}
 	getCPU(rh, 3, TIME_POLL, "Background Opacity");
 
 	/* --- Free the temporary space set up by backgroundPrepare -- --- */
@@ -978,19 +968,6 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	if (do_fudge) {
 		free(lambda_fudge);
 		freeMatrix(rh, (void **) fudge);
-	}
-
-	/* --- Keep the Kurucz lines if Background() will be called again,
-		   like the passive atoms and partition functions above -- ---- */
-
-	if (!rh->atmos.hydrostatic && rh->input.solve_ne < ITERATION) {
-		for (n = 0; n < rh->atmos.Nrlk; n++) {
-			if (rh->atmos.rlk_lines[n].zm != NULL) freeZeeman(rh->atmos.rlk_lines[n].zm);
-		}
-		free(rh->atmos.rlk_lines);
-		rh->atmos.rlk_lines     = NULL;
-		rh->atmos.Nrlk          = 0;
-		rh->background.rlk_read = FALSE;
 	}
 
 	/* --- The formal solutions read the file through a mapping (P-18) */
@@ -1017,6 +994,78 @@ failed:
 	return result;
 }
 /* ------- end ---------------------------- backgroundOpacities.c --- */
+
+/* ------- begin -------------------------- freePassiveDepthArrays.c  */
+
+static void freePassiveDepthArrays(RHState *rh)
+{
+	register int n;
+
+	/* --- The arrays of the passive atoms and molecules (all but H and
+		   H2) and the element populations of the Kurucz lines belong to
+		   the atmosphere: freed at the end of Background() unless
+		   HYDROSTATIC or SOLVE_NE = ITERATION calls it again, as the
+		   whole species were before Q-64; computeBackground makes them
+		   again --                                      -------------- */
+
+	if (rh->atmos.hydrostatic || rh->input.solve_ne >= ITERATION) return;
+
+	for (n = 1; n < rh->atmos.Natom; n++)
+		if (!rh->atmos.atoms[n].active) freeAtomDepthArrays(rh, &rh->atmos.atoms[n]);
+	for (n = 1; n < rh->atmos.Nmolecule; n++)
+		if (!rh->atmos.molecules[n].active && &rh->atmos.molecules[n] != rh->atmos.H2)
+			freeMoleculeDepthArrays(&rh->atmos.molecules[n]);
+	if (strcmp(rh->input.KuruczData, "none")) {
+		for (n = 0; n < rh->atmos.Nelem; n++) {
+			if (rh->atmos.elements[n].n) freeMatrix(rh, (void **) rh->atmos.elements[n].n);
+			rh->atmos.elements[n].n = NULL;
+		}
+	}
+}
+/* ------- end ---------------------------- freePassiveDepthArrays.c  */
+
+/* ------- begin -------------------------- freeBackgroundModel.c --- */
+
+void freeBackgroundModel(RHState *rh)
+{
+	register int n;
+
+	/* --- Frees the model data that Background() reads and keeps: the
+		   passive atoms and molecules except H and H2 (atoms[0] and
+		   molecules[0], which the readers require), the partition
+		   functions and ionization potentials of the elements, with the
+		   element populations made for the Kurucz lines, and the Kurucz
+		   lines with their Zeeman patterns. Until Q-64, Background()
+		   freed these at its end unless it was going to be called
+		   again; the complete free path of the model is Q-68. -- ---- */
+
+	for (n = 1; n < rh->atmos.Natom; n++)
+		if (!rh->atmos.atoms[n].active) freeAtom(rh, &rh->atmos.atoms[n]);
+	for (n = 1; n < rh->atmos.Nmolecule; n++)
+		if (!rh->atmos.molecules[n].active && &rh->atmos.molecules[n] != rh->atmos.H2)
+			freeMolecule(rh, &rh->atmos.molecules[n]);
+
+	if (strcmp(rh->input.KuruczData, "none")) {
+		free(rh->atmos.Tpf);
+		rh->atmos.Tpf = NULL;
+		for (n = 0; n < rh->atmos.Nelem; n++) {
+			free(rh->atmos.elements[n].ionpot);
+			rh->atmos.elements[n].ionpot = NULL;
+			if (rh->atmos.elements[n].pf) freeMatrix(rh, (void **) rh->atmos.elements[n].pf);
+			rh->atmos.elements[n].pf = NULL;
+			if (rh->atmos.elements[n].n) freeMatrix(rh, (void **) rh->atmos.elements[n].n);
+			rh->atmos.elements[n].n = NULL;
+		}
+	}
+	for (n = 0; n < rh->atmos.Nrlk; n++) {
+		if (rh->atmos.rlk_lines[n].zm != NULL) freeZeeman(rh->atmos.rlk_lines[n].zm);
+	}
+	free(rh->atmos.rlk_lines);
+	rh->atmos.rlk_lines     = NULL;
+	rh->atmos.Nrlk          = 0;
+	rh->background.rlk_read = FALSE;
+}
+/* ------- end ---------------------------- freeBackgroundModel.c --- */
 
 /* --- The background of the state of the map G with ne in the state
 	   (S-2b, docs/SOLVER.md): everything Background() derives from ne
@@ -1053,9 +1102,17 @@ rh_status BackgroundOfState(RHState *rh, bool_t write_analyze_output)
 
 rh_status Background(RHState *rh, bool_t write_analyze_output, bool_t equilibria_only)
 {
-	double t_start = wallClock();
+	double    t_start = wallClock();
+	rh_status status;
 
-	RH_TRY(computeBackground(rh, write_analyze_output, equilibria_only));
+	/* --- After a failure the passive depth arrays are freed as after
+		   a success, so that the next Background() makes them again
+		   (Q-64) --                                     -------------- */
+
+	if ((status = computeBackground(rh, write_analyze_output, equilibria_only)) != RH_OK) {
+		freePassiveDepthArrays(rh);
+		return status;
+	}
 	workAdd(rh, WORK_BACKGROUND, wallClock() - t_start);
 	return RH_OK;
 }
