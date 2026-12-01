@@ -18,11 +18,14 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          nothing else; its files are compared with rhf1d's (Q-64: no
          longer a use after free; molecules.out still differs at rounding
          level, until Q-67)
-  refuse  as other with an atmosphere the model was not built for: FAL-C
-         with a velocity at one depth, for a model built for the static
-         FAL-C (Q-65, LIBRARY.md 3.2). Run 1 as for the other modes; run 2
-         must stop with the refusal (RH_E_INPUT, "has velocities, but the
-         model was built for a static atmosphere", exit status 70)
+  refuse  as other with an atmosphere the model was not built for (Q-65,
+         LIBRARY.md 3.2), twice: FAL-C with a velocity at one depth, for a
+         model built for the static FAL-C ("has velocities, but the model
+         was built for a static atmosphere"), and FAL-C without a field
+         (STOKES_INPUT none), for a model built with the example's field
+         ("has no magnetic field, but the model was built with one"). Run
+         1 as for the other modes; run 2 must stop with the refusal
+         (RH_E_DATA, exit status 70)
 
 It copies the files each run writes to run1/ and run2/, and marks the
 log: "run N: solve" before the solve, "run N: end, status S" after the
@@ -89,7 +92,8 @@ from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
 MODES = ("fresh", "solve", "atmos", "other", "background", "refuse")
-REFUSAL = "has velocities, but the model was built for a static atmosphere"
+REFUSALS = (("moving", "has velocities, but the model was built for a static atmosphere"),
+            ("nofield", "has no magnetic field, but the model was built with one"))
 # What Background writes (BACKGROUND_FILE and its record file, the analysis
 # output of the metals and the molecules), not written again by a solve on
 # the same atmosphere, nor are the PRD weight files (PRD_*.dat)
@@ -271,30 +275,36 @@ if "other" in modes:
 for mode in modes:
     d = run_dir(mode)
     if mode == "refuse":
-        # run 2 reads an atmosphere with velocities into the model built
-        # for the static FAL-C: refused, exit 70
+        # run 2 reads an atmosphere the model was not built for: refused,
+        # exit 70; once for each direction of the check
         moving_atmos(d)
         os.environ["RH_TWO_SOLVES"] = "other"
-        os.environ["RH_TWO_SOLVES_ATMOS"] = MOVING_ATMOS
-        os.environ["RH_TWO_SOLVES_STOKES"] = FIELD
-        r = execute(a.twosolves, d)
-        lines = r.stdout.split("\n")
-        ended = {int(m.group(1)): int(m.group(2)) for m in map(END.match, lines) if m}
         notes = []
-        if 1 not in ended:
-            notes.append("run 1 did not end:\n      " + "\n      ".join(excerpt(lines)))
-        else:
-            files = compare_files(refs["ref"], d, "run1")
-            if files:
-                notes.append("run 1 files: " + "; ".join(files))
-        if 2 in ended:
-            notes.append("run 2 ended: the atmosphere was not refused")
-        if r.returncode != 70:
-            notes.append(f"twosolves ended with status {r.returncode}, not 70")
-        if not any(REFUSAL in line for line in lines):
-            notes.append("no refusal message:\n      " + "\n      ".join(excerpt(lines)))
+        for case, message in REFUSALS:
+            if case == "moving":
+                os.environ["RH_TWO_SOLVES_ATMOS"] = MOVING_ATMOS
+                os.environ["RH_TWO_SOLVES_STOKES"] = FIELD
+            else:
+                os.environ["RH_TWO_SOLVES_ATMOS"] = "../../Atmos/FALC_82.atmos"
+                os.environ["RH_TWO_SOLVES_STOKES"] = "none"
+            r = execute(a.twosolves, d)
+            lines = r.stdout.split("\n")
+            ended = {int(m.group(1)): int(m.group(2)) for m in map(END.match, lines) if m}
+            if 1 not in ended:
+                notes.append(f"{case}: run 1 did not end:\n      " + "\n      ".join(excerpt(lines)))
+            else:
+                files = compare_files(refs["ref"], d, "run1")
+                if files:
+                    notes.append(f"{case}: run 1 files: " + "; ".join(files))
+            if 2 in ended:
+                notes.append(f"{case}: run 2 ended: the atmosphere was not refused")
+            if r.returncode != 70:
+                notes.append(f"{case}: twosolves ended with status {r.returncode}, not 70")
+            if not any(message in line for line in lines):
+                notes.append(f"{case}: no refusal message:\n      " + "\n      ".join(excerpt(lines)))
         ok = not notes
-        ck.report(ok, "refuse: " + ("run 1 identical to rhf1d, run 2 refused (exit 70)"
+        ck.report(ok, "refuse: " + ("run 1 identical to rhf1d, run 2 refused (exit 70) for"
+                                    " velocities and for a missing field"
                                     if ok else "\n    " + "\n    ".join(notes)), mode)
         continue
     os.environ["RH_TWO_SOLVES"] = mode

@@ -525,10 +525,13 @@ void molecularAtmosArrays(RHState *rh)
 		   temperature range of the OH and CH bound-free tables (N-53),
 		   and the H^- number densities --                -------------- */
 
+	if (rh->atmos.nHmin_generation == rh->atmos.generation) return;
+
 	OHCH_bf_check(rh);
 
 	free(rh->atmos.nHmin);
-	rh->atmos.nHmin = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	rh->atmos.nHmin            = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	rh->atmos.nHmin_generation = rh->atmos.generation;
 }
 /* ------- end ---------------------------- molecularAtmosArrays.c -- */
 
@@ -550,9 +553,9 @@ void freeMolecule(RHState *rh, Molecule *molecule)
 
 	if (molecule->active) {
 		free(molecule->configs);
-		freeMatrix(rh, (void **) molecule->nv);
-		freeMatrix(rh, (void **) molecule->nvstar);
-		freeMatrix(rh, (void **) molecule->pfv);
+		if (molecule->nv != NULL) freeMatrixNULL(molecule->nv); /* made per atmosphere */
+		if (molecule->nvstar != NULL) freeMatrixNULL(molecule->nvstar);
+		if (molecule->pfv != NULL) freeMatrixNULL(molecule->pfv);
 
 		free(molecule->popsFile);
 
@@ -622,11 +625,7 @@ void freeMolLine(RHState *rh, MolecularLine *mrt)
 		free(mrt->wquad);
 	}
 
-	if (rh->atmos.Stokes &&
-		rh->input.StokesMode == FULL_STOKES &&
-		mrt->polarizable) {
-		freeZeeman(mrt->zm);
-	}
+	if (mrt->zm != NULL) freeZeeman(mrt->zm); /* whatever the atmosphere's field (Q-65) */
 }
 /* ------- end ---------------------------- freeMolLine.c ----------- */
 

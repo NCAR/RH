@@ -58,8 +58,12 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	getCPU(rh, 2, TIME_START, NULL);
 
-	/* --- The abundances are model data, read before the atmosphere
-		   (Q-65) --                                     -------------- */
+	/* --- The abundances are model data, read before the atmosphere.
+		   The atmosphere is counted now, so that arrays made for an
+		   earlier one are never taken for it, also when reading it
+		   fails or it is refused (Q-65) --              -------------- */
+
+	atmos->generation++;
 
 	/* --- Open the input file for model atmosphere in MULTI format - - */
 

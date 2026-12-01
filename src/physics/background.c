@@ -638,9 +638,13 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 
 	getCPU(rh, 2, TIME_START, NULL);
 
-	/* --- The arrays of the passive atoms and molecules that the
-		   previous Background() freed (Q-64), made again for the
-		   current atmosphere; kept when made for it (Q-65) -- ------ */
+	/* --- The arrays of hydrogen, the active species, H2 and the H^-
+		   densities must have been made for the current atmosphere
+		   (Q-65); those of the passive atoms and molecules that the
+		   previous Background() freed (Q-64) are made again here, and
+		   kept when made for it --                       -------------- */
+
+	RH_TRY(atmosArraysCurrent(rh));
 
 	for (n = 1; n < rh->atmos.Natom; n++)
 		if (!rh->atmos.atoms[n].active)

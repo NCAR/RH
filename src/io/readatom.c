@@ -746,6 +746,7 @@ void initAtomicLine(AtomicLine *line)
 
 	line->symmetric   = TRUE;
 	line->polarizable = FALSE;
+	line->zm          = NULL;
 	line->Voigt       = TRUE;
 	line->PRD         = FALSE;
 	line->vdWaals     = UNSOLD;
@@ -891,11 +892,7 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 			free(line->prd_block);
 			if (rh->input.XRD) free(line->xrd);
 		}
-		if (rh->atmos.Stokes &&
-			rh->input.StokesMode == FULL_STOKES &&
-			line->polarizable) {
-			freeZeeman(line->zm);
-		}
+		if (line->zm != NULL) freeZeeman(line->zm); /* whatever the atmosphere's field (Q-65) */
 	}
 	/* --- readAtom allocates the components of every line, active or
 		   passive (B-72) --                           -------------- */
@@ -1066,6 +1063,12 @@ rh_status readAtomicModels(RHState *rh)
 			RH_TRY_GOTO(result, failed, atomAtmosArrays(rh, atom, TRUE));
 	}
 	fclose(fp_atoms);
+
+	/* --- The model is built: its grid flags are fixed. Without an
+		   atmosphere read before it, they stay as the client set them,
+		   and the first atmosphere is checked against them (Q-65) -- */
+
+	rh->input.grid_set = TRUE;
 
 	/* --- Create an alias to the hydrogen atom structure -- ---------- */
 

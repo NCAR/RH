@@ -83,7 +83,7 @@ typedef struct {
 		   elements record the one they were made for, and are made
 		   again for a later one --                       -------------- */
 
-	int generation;
+	int generation, nHmin_generation;
 } Atmosphere;
 
 /* --- Associated function prototypes --               -------------- */
@@ -91,6 +91,7 @@ typedef struct {
 void                   freeAtmos(RHState *rh, Atmosphere *atmos);
 RH_NODISCARD rh_status readAbundance(RHState *rh, Atmosphere *atmos);
 RH_NODISCARD rh_status atmosGridFlags(RHState *rh, Atmosphere *atmos);
+RH_NODISCARD rh_status atmosArraysCurrent(RHState *rh);
 RH_NODISCARD rh_status writeAtmos(RHState *rh, Atmosphere *atmos);
 void                   Solve_ne(RHState *rh, double *ne, bool_t fromscratch);
 double                 Solve_ne_OfState(RHState *rh, double *ne, int Niter);

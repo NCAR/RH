@@ -85,6 +85,11 @@ void distribute_nH(RHState *rh)
 
 	   --                                                -------------- */
 
+	/* --- The atmosphere's hydrogen populations are distributed once
+		   per atmosphere read, and then freed (Q-65) -- ------------ */
+
+	if (rh->atmos.nH == NULL) return;
+
 	if (rh->atmos.H_LTE) {
 		rh->atmos.H->NLTEpops = FALSE;
 		Message(rh, "\nUsing LTE hydrogen populations for background opacities\n\n");
@@ -140,6 +145,7 @@ void distribute_nH(RHState *rh)
 	/* --- Free memory for atmospheric populations --    -------------- */
 
 	freeMatrix(rh, (void **) rh->atmos.nH);
+	rh->atmos.nH = NULL; /* distributed: once per atmosphere read (Q-65) */
 }
 /* ------- end ---------------------------- distribute_nH.c --------- */
 
