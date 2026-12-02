@@ -21,6 +21,7 @@
 	   --                                              -------------- */
 
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 #include "rh.h"
@@ -72,6 +73,13 @@ void workSweep(RHState *rh, bool_t eval_operator, bool_t redistribute, int Nsolv
 
 void workAdd(RHState *rh, enum WorkTimer timer, double seconds)
 {
+	/* --- Background() is counted per atmosphere (Q-67) -- ------ */
+
+	if (timer == WORK_BACKGROUND && rh->work.bg_generation != rh->atmos.generation) {
+		rh->work.bg_generation            = rh->atmos.generation;
+		rh->work.calls[WORK_BACKGROUND]   = 0;
+		rh->work.seconds[WORK_BACKGROUND] = 0.0;
+	}
 	rh->work.calls[timer]++;
 	rh->work.seconds[timer] += seconds;
 }
@@ -100,6 +108,35 @@ void workBgScatter(RHState *rh, long Nsolved)
 	rh->work.bg_lambda[rh->work.phase] += Nsolved;
 }
 /* ------- end ---------------------------- workBgScatter.c --------- */
+
+/* ------- begin -------------------------- resetWork.c ------------- */
+
+void resetWork(RHState *rh)
+{
+	WorkCounters *w = &rh->work;
+
+	/* --- At the start of a solve (freshSolve, Q-67): the counts of
+		   the solve start from zero, those of the atmosphere's setup
+		   (the Background() calls before the first solve on it) are
+		   kept --                                       -------------- */
+
+	if (w->setup_generation != rh->atmos.generation) {
+		w->setup_generation = rh->atmos.generation;
+		w->setup_calls      = w->calls[WORK_BACKGROUND];
+		w->setup_seconds    = w->seconds[WORK_BACKGROUND];
+	}
+	memset(w->sweeps, 0, sizeof(w->sweeps));
+	memset(w->lambda, 0, sizeof(w->lambda));
+	memset(w->calls, 0, sizeof(w->calls));
+	memset(w->seconds, 0, sizeof(w->seconds));
+	memset(w->bg_lambda, 0, sizeof(w->bg_lambda));
+	w->calls[WORK_BACKGROUND]   = w->setup_calls;
+	w->seconds[WORK_BACKGROUND] = w->setup_seconds;
+	w->Nrates                   = 0;
+	w->Nrates_lu                = 0;
+	w->phase                    = WORK_INITIAL;
+}
+/* ------- end ---------------------------- resetWork.c ------------- */
 
 /* ------- begin -------------------------- printWork.c ------------- */
 

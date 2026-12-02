@@ -278,6 +278,11 @@ static rh_status commandLine(RHState *rh, int argc, char *argv[],
 	/* --- A run stops between iterations on the file STOP_RH -- --- */
 
 	installStopFile(rh);
+
+	/* --- With PRD_ANGLE_APPROX a program starts Jgas from a Jgas.dat
+		   it finds in the working directory, as RH always did -- ---- */
+
+	rh->commandline.restartJgas = TRUE;
 	return RH_OK;
 }
 

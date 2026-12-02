@@ -49,9 +49,13 @@ typedef struct {
 	long        Nstate;     /* length of x */
 	long       *blockStart; /* Nblocks + 1 offsets of the blocks into x */
 	long        Gcount;     /* G evaluations */
-	double      neChange, chemChange;
-	double      resHist[RES_HIST_MAX]; /* residuals of FIXED_POINT (N-3) */
-	int         NresHist;
+	bool_t      warmStart;  /* set by a client: the next solve keeps the
+							   state of the previous one (freshSolve,
+							   initial_xdr.c; Q-67). The programs never
+							   set it */
+	double neChange, chemChange;
+	double resHist[RES_HIST_MAX]; /* residuals of FIXED_POINT (N-3) */
+	int    NresHist;
 
 	/* --- Variables u of the solvers (setupVariables) -- ---------- */
 

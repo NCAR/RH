@@ -47,7 +47,10 @@ enum anderson_extrapolate { EXTRAPOLATE_ALL,
 typedef struct {
 	char   keyword_input[MAX_VALUE_LENGTH];
 	bool_t quiet, showkeywords;
-	FILE  *logfile;
+	bool_t restartJgas; /* initSolution reads Jgas.dat from the working
+						   directory if it is there (the programs, set by
+						   setOptions; a library solve does not, Q-67) */
+	FILE *logfile;
 } CommandLine;
 
 typedef struct {

@@ -36,7 +36,9 @@ typedef struct {
 /* --- Stores emergent intensities and array of active sets -- ------ */
 
 typedef struct {
-	bool_t  vacuum_to_air, updateJ;
+	bool_t vacuum_to_air, updateJ;
+	bool_t stokesFull; /* adjustStokesMode switched this solve to full
+						  Stokes; stokesMode() (state.h), Q-67 */
 	int     Nspect, *PRDindex, fd_J, fd_J20, fd_Imu;
 	double *lambda, **J, **I, **Stokes_Q, **Stokes_U, **Stokes_V, **J20,
 		**Jgas, **Jgas_fixed, **Ilast, **v_los;
@@ -83,6 +85,7 @@ bool_t containsActive(RHState *rh, ActiveSet *as);
 void init_as(ActiveSet *as);
 void alloc_as(RHState *rh, int nspect, bool_t crosscoupling);
 void free_as(RHState *rh, int nspect, bool_t crosscoupling);
+void freeOpacityPool(RHState *rh);
 
 /* --- The opacity buffers of alloc_as, pooled per thread slot (see
 	   opacity.c), its part of RHState (rh->opacity, Q-46) -- ------ */
@@ -94,6 +97,8 @@ typedef struct {
 
 typedef struct {
 	AsPool         *as_pool; /* input.Nthreads slots, made at first use */
+	int             as_pool_size;
+	int             as_pool_generation; /* the atmosphere it was sized for */
 	pthread_mutex_t as_pool_lock;
 } OpacityState;
 

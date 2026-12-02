@@ -218,6 +218,7 @@ typedef struct AtomState {
 	double         **n, **nstar, *ntotal, *vbroad, **C, **Gamma;
 	struct Ng       *Ng_n;
 	rhthread        *rhth;             /* per-thread accumulators */
+	int              Nrhth;            /* their slots (Q-67) */
 	TransitionState *line, *continuum; /* Nline and Ncont, per line */
 } AtomState;
 
@@ -234,7 +235,8 @@ typedef struct MoleculeState {
 	double       *vbroad, *pf, **pfv, *n, **nv, **nvstar, *C_ul, **Gamma;
 	struct Ng    *Ng_nv;
 	rhthread     *rhth;
-	MolLineState *line; /* Nrt, per line */
+	int           Nrhth; /* slots of rhth (Q-67) */
+	MolLineState *line;  /* Nrt, per line */
 } MoleculeState;
 
 typedef struct ElementState {
@@ -420,6 +422,9 @@ RH_NODISCARD rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline);
 /* --- Polarization related --                         -------------- */
 
 RH_NODISCARD rh_status adjustStokesMode(RHState *rh);
+RH_NODISCARD rh_status restoreStokesMode(RHState *rh);
+void                   freeThreadBuffers(RHState *rh, rhthread *rhth, int Nslot, int Nlevel);
+void                   threadSlots(RHState *rh);
 bool_t                 determinate(RHState *rh, char *label, double g, int *n, double *S, int *L,
 								   double *J);
 double                 effectiveLande(RHState *rh, AtomicLine *line);

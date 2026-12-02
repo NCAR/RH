@@ -47,6 +47,106 @@
 
 /* --- Global variables --                             -------------- */
 
+/* ------- begin -------------------------- threadSlots.c ----------- */
+
+void threadSlots(RHState *rh)
+{
+	register int n;
+
+	Atom     *atom;
+	Molecule *molecule;
+
+	/* --- The per-thread buffers of the active atoms and molecules
+		   for the thread count of this solve (Q-67) --  -------------- */
+
+	for (n = 0; n < rh->atmos.Nactiveatom; n++) {
+		atom = rh->atmos.activeatoms[n];
+		if (atomState(rh, atom)->Nrhth == rh->input.Nthreads) continue;
+		freeThreadBuffers(rh, atomState(rh, atom)->rhth, atomState(rh, atom)->Nrhth, atom->Nlevel);
+		free(atomState(rh, atom)->rhth);
+		atomState(rh, atom)->rhth  = (rhthread *) callocOrAbort(rh->input.Nthreads, sizeof(rhthread));
+		atomState(rh, atom)->Nrhth = rh->input.Nthreads;
+	}
+	for (n = 0; n < rh->atmos.Nactivemol; n++) {
+		molecule = rh->atmos.activemols[n];
+		if (moleculeState(rh, molecule)->Nrhth == rh->input.Nthreads) continue;
+		freeThreadBuffers(rh, moleculeState(rh, molecule)->rhth, moleculeState(rh, molecule)->Nrhth, 0);
+		free(moleculeState(rh, molecule)->rhth);
+		moleculeState(rh, molecule)->rhth  = (rhthread *) callocOrAbort(rh->input.Nthreads, sizeof(rhthread));
+		moleculeState(rh, molecule)->Nrhth = rh->input.Nthreads;
+	}
+}
+/* ------- end ---------------------------- threadSlots.c ----------- */
+
+/* ------- begin -------------------------- freshSolve.c ------------ */
+
+static rh_status freshSolve(RHState *rh)
+{
+	register int kr, la, k, nact;
+
+	int              Nlamu;
+	Atom            *atom;
+	AtomicLine      *line;
+	TransitionState *ls;
+
+	/* --- A solve starts from scratch (Q-67): what an earlier solve on
+		   this instance left is set back to what a new process has.
+		   With rh->solver.warmStart (a client's choice) the state is
+		   kept; the buffers sized by the thread count and the
+		   atmosphere and the configured Stokes mode are not state and
+		   are made again anyway --                      -------------- */
+
+	RH_TRY(restoreStokesMode(rh));
+	freeOpacityPool(rh);
+	threadSlots(rh);
+	if (rh->solver.warmStart) return RH_OK;
+
+	/* --- Counters and notes of the run --          -------------- */
+
+	rh->solver.Gcount = 0;
+	resetWork(rh);
+	rh->error.exitFlags           = 0;
+	rh->chemequil.chemLastChange  = 0.0;
+	rh->redistribute.dampingNoted = FALSE;
+
+	/* --- The background scattering's memory per wavelength (made
+		   again by bgScatterSetup in initScatter) --    -------------- */
+
+	free(rh->bgscatter.pending);
+	free(rh->bgscatter.linear);
+	free(rh->bgscatter.kappa);
+	rh->bgscatter.pending = NULL;
+	rh->bgscatter.linear  = NULL;
+	rh->bgscatter.kappa   = NULL;
+	rh->bgscatter.Nlinear = 0;
+	memset(&rh->bgscatter.stats, 0, sizeof(rh->bgscatter.stats));
+
+	/* --- PRD: rho back to 1 (CRD), as Profile() starts it, and no Ng
+		   history; the weights stay with the atmosphere -- ------- */
+
+	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
+		atom = rh->atmos.activeatoms[nact];
+		for (kr = 0; kr < atom->Nline; kr++) {
+			line = &atom->line[kr];
+			if (!line->PRD) continue;
+			ls = lineState(rh, line);
+			if (ls->rho_prd != NULL) {
+				Nlamu = (rh->input.PRD_angle_dep == PRD_ANGLE_DEP)
+							? 2 * rh->atmos.Nrays * line->Nlambda
+							: line->Nlambda;
+				for (la = 0; la < Nlamu; la++)
+					for (k = 0; k < rh->atmos.Nspace; k++) ls->rho_prd[la][k] = 1.0;
+			}
+			if (ls->Ng_prd != NULL) {
+				NgFree(rh, ls->Ng_prd);
+				ls->Ng_prd = NULL;
+			}
+		}
+	}
+	return RH_OK;
+}
+/* ------- end ---------------------------- freshSolve.c ------------ */
+
 /* ------- begin -------------------------- initSolution.c ---------- */
 
 rh_status initSolution(RHState *rh)
@@ -68,6 +168,8 @@ rh_status initSolution(RHState *rh)
 	rh_status        status    = RH_OK;
 
 	getCPU(rh, 2, TIME_START, NULL);
+
+	RH_TRY(freshSolve(rh));
 
 	/* --- Allocate space for angle-averaged mean intensity -- -------- */
 
@@ -228,7 +330,7 @@ rh_status initSolution(RHState *rh)
 	if (rh->atmos.NPRDactive > 0 &&
 		rh->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 
-		fp = fopen("Jgas.dat", "r");
+		fp = (rh->commandline.restartJgas) ? fopen("Jgas.dat", "r") : NULL;
 		if (fp) {
 
 			/* --- File exists --                            -------------- */
@@ -240,7 +342,8 @@ rh_status initSolution(RHState *rh)
 
 			/* --- File does not exist --                    -------------- */
 
-			Warning(rh, routineName, "Jgas.dat does not exist,setting spectrum.Jgas spectrum.J.");
+			if (rh->commandline.restartJgas)
+				Warning(rh, routineName, "Jgas.dat does not exist,setting spectrum.Jgas spectrum.J.");
 
 			for (k = 0; k < rh->atmos.Nspace; k++) {
 				for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {

@@ -430,7 +430,7 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 	NrecStokes = 1;
 	if (rh->atmos.backgrflags[nspect].ispolarized) {
 		NskipStokes = 4;
-		if (rh->input.StokesMode == FULL_STOKES) NrecStokes = 4;
+		if (stokesMode(rh) == FULL_STOKES) NrecStokes = 4;
 	} else
 		NskipStokes = 1;
 
@@ -444,7 +444,7 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 	/* --- Read off-diagonal elements propagation matrix K -- --------- */
 
 	if (rh->atmos.backgrflags[nspect].ispolarized && rh->input.magneto_optical) {
-		if (rh->input.StokesMode == FULL_STOKES) {
+		if (stokesMode(rh) == FULL_STOKES) {
 			RH_TRY_GOTO(status, failed,
 						backgroundIO(rh, as->chip_c, 3, recordno, FALSE, FALSE, buffer, &done));
 			result &= done;
@@ -590,7 +590,7 @@ rh_status readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 	size_t recordsize;
 	off_t  offset;
 
-	if (line->polarizable && (rh->input.StokesMode > FIELD_FREE)) {
+	if (line->polarizable && (stokesMode(rh) > FIELD_FREE)) {
 		if (rh->input.magneto_optical)
 			NrecSkip = 7;
 		else
@@ -598,7 +598,7 @@ rh_status readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 	} else
 		NrecSkip = 1;
 
-	if (line->polarizable && rh->input.StokesMode == FULL_STOKES) {
+	if (line->polarizable && stokesMode(rh) == FULL_STOKES) {
 		if (rh->input.magneto_optical)
 			Nrecphi = 7;
 		else
@@ -628,7 +628,7 @@ rh_status writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 	size_t recordsize;
 	off_t  offset;
 
-	if (line->polarizable && (rh->input.StokesMode > FIELD_FREE)) {
+	if (line->polarizable && (stokesMode(rh) > FIELD_FREE)) {
 		if (rh->input.magneto_optical)
 			Nrecphi = 7;
 		else

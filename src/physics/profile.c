@@ -275,7 +275,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 
 	Atom      *atom      = line->atom;
 	bool_t     polarized = (line->polarizable &&
-                        rh->input.StokesMode == FULL_STOKES);
+                        stokesMode(rh) == FULL_STOKES);
 	ProfileJob job;
 	rh_status  result = RH_OK;
 
@@ -309,7 +309,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 
 	lineState(rh, line)->wphi = (double *) callocOrAbort(rh->atmos.Nspace, sizeof(double));
 
-	if (line->polarizable && (rh->input.StokesMode > FIELD_FREE)) {
+	if (line->polarizable && (stokesMode(rh) > FIELD_FREE)) {
 		Larmor = (Q_ELECTRON / (4.0 * PI * M_ELECTRON)) * (line->lambda0 * NM_TO_M);
 
 		RH_TRY_GOTO(result, cleanup, Zeeman(rh, line));
@@ -328,7 +328,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 			goto cleanup;
 		}
 
-		if (line->polarizable && (rh->input.StokesMode == FULL_STOKES)) {
+		if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
 			NrecStokes = (rh->input.magneto_optical) ? 7 : 4;
 			phi        = (float *) mallocOrAbort((size_t) NrecStokes * rh->atmos.Nspace * sizeof(float));
 
@@ -349,11 +349,11 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 		}
 	} else {
 		if (rh->atmos.moving ||
-			(line->polarizable && (rh->input.StokesMode == FULL_STOKES))) {
+			(line->polarizable && (stokesMode(rh) == FULL_STOKES))) {
 			Nlamu                    = 2 * rh->atmos.Nrays * line->Nlambda;
 			lineState(rh, line)->phi = matrix_float(rh, Nlamu, rh->atmos.Nspace);
 
-			if (line->polarizable && (rh->input.StokesMode == FULL_STOKES)) {
+			if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
 				lineState(rh, line)->phi_Q = matrix_float(rh, Nlamu, rh->atmos.Nspace);
 				lineState(rh, line)->phi_U = matrix_float(rh, Nlamu, rh->atmos.Nspace);
 				lineState(rh, line)->phi_V = matrix_float(rh, Nlamu, rh->atmos.Nspace);
@@ -368,7 +368,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 			lineState(rh, line)->phi = matrix_float(rh, line->Nlambda, rh->atmos.Nspace);
 	}
 
-	if (line->polarizable && (rh->input.StokesMode == FULL_STOKES)) {
+	if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
 
 		/* --- Temporary storage for inner loop variables, vB is the
 			   Zeeman splitting due to the local magnetic field -- ------ */
@@ -424,7 +424,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 
 	for (k = 0; k < rh->atmos.Nspace; k++) lineState(rh, line)->wphi[k] = 1.0 / lineState(rh, line)->wphi[k];
 
-	if (line->polarizable && (rh->input.StokesMode == FULL_STOKES))
+	if (line->polarizable && (stokesMode(rh) == FULL_STOKES))
 		snprintf(label, sizeof(label), "Stokes prof %7.1f", line->lambda0);
 	else
 		snprintf(label, sizeof(label), "Profile %7.1f", line->lambda0);
