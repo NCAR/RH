@@ -33,6 +33,15 @@ typedef struct {
 	MolTransition    **mrt;
 } ActiveSet;
 
+/* --- The opacity and emissivity buffers of a wavelength's active set
+	   (Q-68, part 4): from the pool by alloc_as, one per wavelength in
+	   rh->solver.opacity.buf, indexed like Spectrum.as. They are the
+	   solver's scratch; the ActiveSet is the model's -- ----------- */
+
+typedef struct {
+	double *chi, *eta, *chip, *chi_c, *eta_c, *sca_c, *chip_c;
+} ActiveBuffers;
+
 /* --- The wavelength grid and the active sets: the model's part of
 	   what was Spectrum (rh->model.spectrum, Q-68). The radiation
 	   field and the rest are Radiation, below -- ---------------- */
@@ -112,6 +121,7 @@ typedef struct {
 	AsPool         *as_pool; /* input.Nthreads slots, made at first use */
 	int             as_pool_size;
 	int             as_pool_generation; /* the atmosphere it was sized for */
+	ActiveBuffers  *buf;                /* Nspect entries, made by alloc_as (Q-68) */
 	pthread_mutex_t as_pool_lock;
 } OpacityState;
 

@@ -11,6 +11,9 @@
 
 #include <stdatomic.h>
 
+#include "rh.h"
+#include "atmos.h" /* flags */
+
 /* --- Include file for background opacities and emissivities. -- --- */
 
 /* --- Chemical equilibrium (N-61): the largest number of Newton steps,
@@ -79,6 +82,19 @@ double                 chemLastChangeReset(RHState *rh);
 typedef struct {
 	int ne_iter;
 	int ne_generation; /* the atmosphere ne_iter counts (Q-67) */
+
+	/* --- The background file and its records (Q-68, part 4: from the
+		   atmosphere, whose derived fields they are). backgrbytes:
+		   bytes per value, 4 (float) when this run computes the file,
+		   or as recorded in brs.out when an existing file is read (8
+		   for files from versions that wrote double). Emissivities are
+		   stored multiplied by 2^backgretaexp, which keeps them within
+		   the range of float (see backgroundIO) -- ---------------- */
+
+	flags *backgrflags;
+	int   *backgrrecno;
+	int    fd_background;
+	int    backgrbytes, backgretaexp;
 } BackgroundState;
 
 /* --- rh->model.kurucz (kurucz.c): per-point tables that depend only on

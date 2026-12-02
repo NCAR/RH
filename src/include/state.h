@@ -79,6 +79,34 @@ typedef struct {
 	bool_t    hydrostatic;
 } RHModel;
 
+/* --- The solver (Q-68, part 4): everything derived from the model and
+	   the atmosphere and iterated: the radiation field, the arrays the
+	   background and the opacities fill, the per-atom records and the
+	   states of the modules. The geometry (the stencils and long
+	   characteristics, built for the atmosphere's grid) is the
+	   solver's, as a pointer: its type is the geometry's --  ---- */
+
+typedef struct {
+	struct Geometry *geometry;
+	Radiation        radiation;
+
+	double  *nHmin; /* the H- density, made by the background */
+	int      nHmin_generation;
+	double **cos_gamma, **cos_2chi, **sin_2chi; /* the field's angles, per ray */
+
+	SolverState       outer;        /* nlte/solver.c */
+	SpeciesState      species;      /* per-atom solver records (atom.h, Q-66) */
+	BackgroundState   background;   /* physics/background.c, the background file */
+	BgScatterState    bgscatter;    /* transfer/bgscatter.c */
+	NegTauState       negtau;       /* transfer/negtau.c */
+	OpacityState      opacity;      /* transfer/opacity.c */
+	HydrogenState     hydrogen;     /* physics/hydrogen.c */
+	RedistributeState redistribute; /* nlte/redistribute.c */
+	ChemEquilState    chemequil;    /* physics/chemequil.c */
+	WorkCounters      work;         /* runtime/work.c */
+	GetCPUState       getcpu;       /* runtime/getcpu.c */
+} RHSolver;
+
 typedef struct RHState {
 	RHModel          model;
 	RHAtmos          atmos;
