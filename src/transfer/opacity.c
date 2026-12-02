@@ -501,9 +501,9 @@ void freeOpacityPool(RHState *rh)
 		   atmosphere: a solve makes it again (freshSolve, Q-67). Not
 		   while threads run --                          -------------- */
 
-	if (rh->opacity.as_pool == NULL) return;
-	for (nt = 0; nt < rh->opacity.as_pool_size; nt++) {
-		pool = &rh->opacity.as_pool[nt];
+	if (rh->solver.opacity.as_pool == NULL) return;
+	for (nt = 0; nt < rh->solver.opacity.as_pool_size; nt++) {
+		pool = &rh->solver.opacity.as_pool[nt];
 		free(pool->chi_c);
 		free(pool->eta_c);
 		free(pool->sca_c);
@@ -512,9 +512,9 @@ void freeOpacityPool(RHState *rh)
 		free(pool->eta);
 		free(pool->chip);
 	}
-	free(rh->opacity.as_pool);
-	rh->opacity.as_pool      = NULL;
-	rh->opacity.as_pool_size = 0;
+	free(rh->solver.opacity.as_pool);
+	rh->solver.opacity.as_pool      = NULL;
+	rh->solver.opacity.as_pool_size = 0;
 }
 /* ------- end ---------------------------- freeOpacityPool.c ------- */
 
@@ -538,25 +538,25 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 	as = &rh->model.spectrum.as[nspect];
 	nt = nspect % rh->model.input.Nthreads;
 
-	pthread_mutex_lock(&rh->opacity.as_pool_lock);
-	if (rh->opacity.as_pool != NULL && rh->opacity.as_pool_generation != rh->atmos.generation)
+	pthread_mutex_lock(&rh->solver.opacity.as_pool_lock);
+	if (rh->solver.opacity.as_pool != NULL && rh->solver.opacity.as_pool_generation != rh->atmos.generation)
 		freeOpacityPool(rh); /* sized for another atmosphere (Q-67); the
 								first call on a new atmosphere, so no slot
 								is in use */
-	if (rh->opacity.as_pool == NULL) {
-		rh->opacity.as_pool            = (AsPool *) callocOrAbort(rh->model.input.Nthreads, sizeof(AsPool));
-		rh->opacity.as_pool_size       = rh->model.input.Nthreads;
-		rh->opacity.as_pool_generation = rh->atmos.generation;
+	if (rh->solver.opacity.as_pool == NULL) {
+		rh->solver.opacity.as_pool            = (AsPool *) callocOrAbort(rh->model.input.Nthreads, sizeof(AsPool));
+		rh->solver.opacity.as_pool_size       = rh->model.input.Nthreads;
+		rh->solver.opacity.as_pool_generation = rh->atmos.generation;
 	}
-	pthread_mutex_unlock(&rh->opacity.as_pool_lock);
-	pool = &rh->opacity.as_pool[nt];
+	pthread_mutex_unlock(&rh->solver.opacity.as_pool_lock);
+	pool = &rh->solver.opacity.as_pool[nt];
 
 	/* --- Space for background opacities and emissivity. The pooled
 		   buffers only grow, when a wavelength needs more Stokes
 		   records than any earlier one in this slot.
 		   --                                             -------------- */
 
-	if (rh->atmos.backgrflags[nspect].ispolarized &&
+	if (rh->solver.background.backgrflags[nspect].ispolarized &&
 		stokesMode(rh) == FULL_STOKES) {
 		NrecStokes = 4;
 
@@ -1075,7 +1075,7 @@ double MolProfile(RHState *rh, MolecularLine *mrt, int k, int mu, bool_t to_obs,
 	sv = 1.0 / (SQRTPI * moleculeState(rh, molecule)->vbroad[k]);
 
 	if (mrt->polarizable) {
-		sin2_gamma = 1.0 - SQ(rh->atmos.cos_gamma[mu][k]);
+		sin2_gamma = 1.0 - SQ(rh->solver.cos_gamma[mu][k]);
 		vB         = (LARMOR * mrt->lambda0) * rh->atmos.B[k] / moleculeState(rh, molecule)->vbroad[k];
 		sign       = (to_obs) ? 1.0 : -1.0;
 
@@ -1104,17 +1104,17 @@ double MolProfile(RHState *rh, MolecularLine *mrt, int k, int mu, bool_t to_obs,
 
 		phi = (phi_delta * sin2_gamma + 0.5 * phi_sigma) * sv;
 
-		*phi_Q = sign * phi_delta * sin2_gamma * rh->atmos.cos_2chi[mu][k] * sv;
-		*phi_U = phi_delta * sin2_gamma * rh->atmos.sin_2chi[mu][k] * sv;
-		*phi_V = sign * 0.5 * (phi_sp - phi_sm) * rh->atmos.cos_gamma[mu][k] * sv;
+		*phi_Q = sign * phi_delta * sin2_gamma * rh->solver.cos_2chi[mu][k] * sv;
+		*phi_U = phi_delta * sin2_gamma * rh->solver.sin_2chi[mu][k] * sv;
+		*phi_V = sign * 0.5 * (phi_sp - phi_sm) * rh->solver.cos_gamma[mu][k] * sv;
 
 		if (rh->model.input.magneto_optical) {
 			psi_sigma = psi_sp + psi_sm;
 			psi_delta = 0.5 * psi_pi - 0.25 * psi_sigma;
 
-			*psi_Q = sign * psi_delta * sin2_gamma * rh->atmos.cos_2chi[mu][k] * sv;
-			*psi_U = psi_delta * sin2_gamma * rh->atmos.sin_2chi[mu][k] * sv;
-			*psi_V = sign * 0.5 * (psi_sp - psi_sm) * rh->atmos.cos_gamma[mu][k] * sv;
+			*psi_Q = sign * psi_delta * sin2_gamma * rh->solver.cos_2chi[mu][k] * sv;
+			*psi_U = psi_delta * sin2_gamma * rh->solver.sin_2chi[mu][k] * sv;
+			*psi_V = sign * 0.5 * (psi_sp - psi_sm) * rh->solver.cos_gamma[mu][k] * sv;
 		}
 	} else
 		phi = Voigt(adamp, v, NULL) * sv;

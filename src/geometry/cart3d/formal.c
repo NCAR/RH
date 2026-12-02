@@ -62,7 +62,7 @@ static rh_status solve_3D(RHState *rh, int nspect, int mu, bool_t to_obs, double
 {
 	(void) Tri;
 	(void) lin;
-	ShortChar(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
+	ShortChar(rh, rh->solver.geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	return RH_OK;
 }
 /* ------- end ---------------------------- solve_3D.c -------------- */
@@ -72,7 +72,7 @@ static rh_status solve_3D(RHState *rh, int nspect, int mu, bool_t to_obs, double
 static rh_status solveStokes_3D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
 								double **S, double **I, double *Psi)
 {
-	ShortChar_Stokes(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
+	ShortChar_Stokes(rh, rh->solver.geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	return RH_OK;
 }
 /* ------- end ---------------------------- solveStokes_3D.c -------- */
@@ -101,12 +101,12 @@ static void emergent_3D(RHState *rh, int nspect, int mu, const double *I, double
 	int         n    = nspect * rh->model.rays.Nrays + mu;
 
 	for (l = 0; l < grid->Nplane; l++)
-		rh->radiation.I[n][l] = I[l];
+		rh->solver.radiation.I[n][l] = I[l];
 	if (Ipol) {
 		for (l = 0; l < grid->Nplane; l++) {
-			rh->radiation.Stokes_Q[n][l] = Ipol[1][l];
-			rh->radiation.Stokes_U[n][l] = Ipol[2][l];
-			rh->radiation.Stokes_V[n][l] = Ipol[3][l];
+			rh->solver.radiation.Stokes_Q[n][l] = Ipol[1][l];
+			rh->solver.radiation.Stokes_U[n][l] = Ipol[2][l];
+			rh->solver.radiation.Stokes_V[n][l] = Ipol[3][l];
 		}
 	}
 }

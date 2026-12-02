@@ -272,8 +272,8 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 						  line->qwing * (rh->model.vmicro_char / CLIGHT);
 
 				if (fabs(lambda - line->lambda0) <= dlambda) {
-					backgrflags.hasline                   = TRUE;
-					rh->atmos.backgrflags[nspect].hasline = TRUE;
+					backgrflags.hasline                               = TRUE;
+					rh->solver.background.backgrflags[nspect].hasline = TRUE;
 
 					/* --- Add line to list if not yet present -- ----------- */
 

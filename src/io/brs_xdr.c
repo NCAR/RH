@@ -113,21 +113,21 @@ rh_status xdr_BRS(RHState *rh, XDR *xdrs, bool_t *ok)
 		/* --- Flags for presence of background line --    -------------- */
 
 		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			hasline[nspect] = rh->atmos.backgrflags[nspect].hasline;
+			hasline[nspect] = rh->solver.background.backgrflags[nspect].hasline;
 		result &= xdr_vector(xdrs, (char *) hasline, rh->model.spectrum.Nspect,
 							 sizeof(bool_t), (xdrproc_t) rh_xdr_bool);
 
 		/* --- Flags for presence of polarized background -- ------------ */
 
 		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			ispolarized[nspect] = rh->atmos.backgrflags[nspect].ispolarized;
+			ispolarized[nspect] = rh->solver.background.backgrflags[nspect].ispolarized;
 		result &= xdr_vector(xdrs, (char *) ispolarized, rh->model.spectrum.Nspect,
 							 sizeof(bool_t), (xdrproc_t) rh_xdr_bool);
 	} else {
-		free(rh->atmos.backgrflags);
-		free(rh->atmos.backgrrecno);
-		rh->atmos.backgrflags = (flags *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(flags));
-		rh->atmos.backgrrecno = (int *) mallocOrAbort(Nrecno * sizeof(int));
+		free(rh->solver.background.backgrflags);
+		free(rh->solver.background.backgrrecno);
+		rh->solver.background.backgrflags = (flags *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(flags));
+		rh->solver.background.backgrrecno = (int *) mallocOrAbort(Nrecno * sizeof(int));
 
 		result &= xdr_counted_string(xdrs, &atmosID);
 		if (!strstr(atmosID, rh->atmos.ID)) {
@@ -148,17 +148,17 @@ rh_status xdr_BRS(RHState *rh, XDR *xdrs, bool_t *ok)
 		result &= xdr_vector(xdrs, (char *) hasline, rh->model.spectrum.Nspect,
 							 sizeof(bool_t), (xdrproc_t) rh_xdr_bool);
 		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			rh->atmos.backgrflags[nspect].hasline = hasline[nspect];
+			rh->solver.background.backgrflags[nspect].hasline = hasline[nspect];
 
 		/* --- Flags for presence of polarized background -- ------------ */
 
 		result &= xdr_vector(xdrs, (char *) ispolarized, rh->model.spectrum.Nspect,
 							 sizeof(bool_t), (xdrproc_t) rh_xdr_bool);
 		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			rh->atmos.backgrflags[nspect].ispolarized = ispolarized[nspect];
+			rh->solver.background.backgrflags[nspect].ispolarized = ispolarized[nspect];
 	}
 
-	result &= xdr_vector(xdrs, (char *) rh->atmos.backgrrecno, Nrecno,
+	result &= xdr_vector(xdrs, (char *) rh->solver.background.backgrrecno, Nrecno,
 						 sizeof(int), (xdrproc_t) rh_xdr_int);
 
 	/* --- Bytes per value in the background file (4 since M-1) and
@@ -167,21 +167,21 @@ rh_status xdr_BRS(RHState *rh, XDR *xdrs, bool_t *ok)
 		   unscaled doubles --                            ------------ */
 
 	if (xdrs->x_op == XDR_ENCODE) {
-		result &= xdr_int(xdrs, &rh->atmos.backgrbytes);
-		result &= xdr_int(xdrs, &rh->atmos.backgretaexp);
+		result &= xdr_int(xdrs, &rh->solver.background.backgrbytes);
+		result &= xdr_int(xdrs, &rh->solver.background.backgretaexp);
 	} else if (result) {
-		if (!xdr_int(xdrs, &rh->atmos.backgrbytes)) {
-			rh->atmos.backgrbytes  = sizeof(double);
-			rh->atmos.backgretaexp = 0;
+		if (!xdr_int(xdrs, &rh->solver.background.backgrbytes)) {
+			rh->solver.background.backgrbytes  = sizeof(double);
+			rh->solver.background.backgretaexp = 0;
 		} else
-			result &= xdr_int(xdrs, &rh->atmos.backgretaexp);
+			result &= xdr_int(xdrs, &rh->solver.background.backgretaexp);
 
-		if (result && !((rh->atmos.backgrbytes == sizeof(float)) ||
-						(rh->atmos.backgrbytes == sizeof(double) &&
-						 rh->atmos.backgretaexp == 0))) {
+		if (result && !((rh->solver.background.backgrbytes == sizeof(float)) ||
+						(rh->solver.background.backgrbytes == sizeof(double) &&
+						 rh->solver.background.backgretaexp == 0))) {
 			status = Fail(rh, RH_E_DATA, routineName, "Unknown format of the background file: %d bytes"
 													  " per value, emissivity scale 2^%d",
-						  rh->atmos.backgrbytes, rh->atmos.backgretaexp);
+						  rh->solver.background.backgrbytes, rh->solver.background.backgretaexp);
 			free(hasline);
 			free(ispolarized);
 			return status;

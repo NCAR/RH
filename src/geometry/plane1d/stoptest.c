@@ -116,7 +116,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	SetFPEtraps(rh);
 	ExitOnError(rh, readInput(rh));
-	rh->radiation.updateJ = TRUE;
+	rh->solver.radiation.updateJ = TRUE;
 
 	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
@@ -127,7 +127,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, SortLambda(rh));
 	ExitOnError(rh, getBoundary(rh));
 	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
-	ExitOnError(rh, convertScales(rh, rh->geometry));
+	ExitOnError(rh, convertScales(rh, rh->solver.geometry));
 	ExitOnError(rh, getProfiles(rh));
 	ExitOnError(rh, initSolution(rh));
 	ExitOnError(rh, initScatter(rh));
@@ -153,7 +153,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, writeSpectrum(rh));
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
-	freeGeometry(rh, rh->geometry);
+	freeGeometry(rh, rh->solver.geometry);
 
 	freeGrid(rh);
 	freeRun(rh);

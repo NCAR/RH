@@ -105,7 +105,7 @@ static void StokesK_2D_convex(RHState *rh, StokesGrid *sg, Stencil *st, enum dir
 	}
 	/* --- Add possible contribution from the background -- ----------- */
 
-	if (rh->atmos.backgrflags[nspect].ispolarized) {
+	if (rh->solver.background.backgrflags[nspect].ispolarized) {
 		K[0][1] += Interp_2D(as->chi_c + rh->atmos.Nspace,
 							 st, direction);
 		K[0][2] += Interp_2D(as->chi_c + 2 * rh->atmos.Nspace,

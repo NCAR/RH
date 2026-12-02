@@ -70,16 +70,16 @@ static void slab_init(Slab *slab, int Ndep, bool_t exp_chi)
 	slab->P    = malloc(Ndep * sizeof(double));
 	slab->dI   = malloc(Ndep * sizeof(double));
 
-	rh->geometry->grid->Ndep   = Ndep;
-	rh->geometry->grid->height = realloc(rh->geometry->grid->height, Ndep * sizeof(double));
+	rh->solver.geometry->grid->Ndep   = Ndep;
+	rh->solver.geometry->grid->height = realloc(rh->solver.geometry->grid->height, Ndep * sizeof(double));
 	for (int k = 0; k < Ndep; k++) {
 		slab->tau[k] = tau_min * pow(tau_max / tau_min, (double) k / (Ndep - 1));
 		if (exp_chi) {
-			slab->chi[k]                  = slab->tau[k];
-			rh->geometry->grid->height[k] = -log(slab->tau[k]);
+			slab->chi[k]                         = slab->tau[k];
+			rh->solver.geometry->grid->height[k] = -log(slab->tau[k]);
 		} else {
-			slab->chi[k]                  = 1.0;
-			rh->geometry->grid->height[k] = -slab->tau[k];
+			slab->chi[k]                         = 1.0;
+			rh->solver.geometry->grid->height[k] = -slab->tau[k];
 		}
 	}
 }
@@ -102,8 +102,8 @@ static void set_source(Slab *slab, const double s[NPOLY])
 		slab->S[k] = s[0] + t * (s[1] + t * (s[2] + t * s[3]));
 	}
 	for (int mu = 0; mu < NMU; mu++) {
-		rh->geometry->grid->Itop[0][mu] = 0.0;
-		rh->geometry->grid->Ibottom[0][mu] =
+		rh->solver.geometry->grid->Itop[0][mu] = 0.0;
+		rh->solver.geometry->grid->Ibottom[0][mu] =
 			I_exact(s, slab->tau[slab->Ndep - 1], 0.0, mus[mu], TRUE);
 	}
 }
@@ -328,11 +328,11 @@ static double psi_error(const Method *m, Slab *slab, int mu, bool_t to_obs)
 			slab->S[k] -= dS;
 			dIdS = (slab->I[k] - I0) / dS;
 		} else {
-			double Itop = rh->geometry->grid->Itop[0][mu], Ibottom = rh->geometry->grid->Ibottom[0][mu];
+			double Itop = rh->solver.geometry->grid->Itop[0][mu], Ibottom = rh->solver.geometry->grid->Ibottom[0][mu];
 
 			for (int l = 0; l < slab->Ndep; l++)
 				S1[l] = (l == k) ? 1.0 : 0.0;
-			rh->geometry->grid->Itop[0][mu] = rh->geometry->grid->Ibottom[0][mu] = 0.0;
+			rh->solver.geometry->grid->Itop[0][mu] = rh->solver.geometry->grid->Ibottom[0][mu] = 0.0;
 			if (m->solver) {
 				m->solver(rh, 0, mu, to_obs, slab->chi, S1, slab->I, NULL);
 				dIdS = slab->I[k];
@@ -340,8 +340,8 @@ static double psi_error(const Method *m, Slab *slab, int mu, bool_t to_obs)
 				Feautrier(rh, 0, mu, slab->chi, S1, m->order, slab->P, NULL);
 				dIdS = slab->P[k];
 			}
-			rh->geometry->grid->Itop[0][mu]    = Itop;
-			rh->geometry->grid->Ibottom[0][mu] = Ibottom;
+			rh->solver.geometry->grid->Itop[0][mu]    = Itop;
+			rh->solver.geometry->grid->Ibottom[0][mu] = Ibottom;
 		}
 		/* --- No contribution from the upwind boundary point -- --- */
 
@@ -387,7 +387,7 @@ static double psi_excess(Slab *slab)
 {
 	double worst = -1.0;
 
-	rh->geometry->grid->vboundary[BOTTOM] = ZERO;
+	rh->solver.geometry->grid->vboundary[BOTTOM] = ZERO;
 	for (int mu = 0; mu < NMU; mu++) {
 		for (int to_obs = 0; to_obs <= 1; to_obs++) {
 			Piecewise_Bezier3_1D(rh, 0, mu, to_obs, slab->chi, slab->S, slab->I,
@@ -399,7 +399,7 @@ static double psi_excess(Slab *slab)
 			}
 		}
 	}
-	rh->geometry->grid->vboundary[BOTTOM] = IRRADIATED;
+	rh->solver.geometry->grid->vboundary[BOTTOM] = IRRADIATED;
 	return worst;
 }
 
@@ -483,12 +483,12 @@ int main(int argc, char *argv[])
 {
 	bool_t verbose = (argc > 1 && strcmp(argv[1], "-v") == 0);
 
-	rh->geometry->rays->Nrays             = NMU;
-	rh->geometry->rays->muz               = mus;
-	rh->geometry->grid->Itop              = matrix_double(rh, 1, NMU);
-	rh->geometry->grid->Ibottom           = matrix_double(rh, 1, NMU);
-	rh->geometry->grid->vboundary[TOP]    = ZERO;
-	rh->geometry->grid->vboundary[BOTTOM] = IRRADIATED;
+	rh->solver.geometry->rays->Nrays             = NMU;
+	rh->solver.geometry->rays->muz               = mus;
+	rh->solver.geometry->grid->Itop              = matrix_double(rh, 1, NMU);
+	rh->solver.geometry->grid->Ibottom           = matrix_double(rh, 1, NMU);
+	rh->solver.geometry->grid->vboundary[TOP]    = ZERO;
+	rh->solver.geometry->grid->vboundary[BOTTOM] = IRRADIATED;
 
 	check_bezier_weights(1.0e-11, verbose); /* 8.5e-13 at dt = 0.32 */
 

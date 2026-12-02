@@ -302,20 +302,20 @@ static void setup_atmosphere(void)
 	points[NPOINT - 1].gamma = acos(ray_muz[1]);
 	points[NPOINT - 1].chi   = atan2(ray_muy[1], ray_mux[1]);
 
-	rh->atmos.Nspace             = NPOINT;
-	rh->model.rays.Nrays         = NRAYS;
-	rh->atmos.Stokes             = TRUE;
-	rh->atmos.moving             = FALSE;
-	rh->model.rays.wmu           = ray_wmu;
-	rh->atmos.B                  = malloc(NPOINT * sizeof(double));
-	rh->atmos.gamma_B            = malloc(NPOINT * sizeof(double));
-	rh->atmos.chi_B              = malloc(NPOINT * sizeof(double));
-	atomState(rh, &atom)->vbroad = malloc(NPOINT * sizeof(double));
-	rh->geometry->rays->Nrays    = NRAYS;
-	rh->geometry->rays->mux      = ray_mux;
-	rh->geometry->rays->muy      = ray_muy;
-	rh->geometry->rays->muz      = ray_muz;
-	rh->geometry->rays->wmu      = ray_wmu;
+	rh->atmos.Nspace                 = NPOINT;
+	rh->model.rays.Nrays             = NRAYS;
+	rh->atmos.Stokes                 = TRUE;
+	rh->atmos.moving                 = FALSE;
+	rh->model.rays.wmu               = ray_wmu;
+	rh->atmos.B                      = malloc(NPOINT * sizeof(double));
+	rh->atmos.gamma_B                = malloc(NPOINT * sizeof(double));
+	rh->atmos.chi_B                  = malloc(NPOINT * sizeof(double));
+	atomState(rh, &atom)->vbroad     = malloc(NPOINT * sizeof(double));
+	rh->solver.geometry->rays->Nrays = NRAYS;
+	rh->solver.geometry->rays->mux   = ray_mux;
+	rh->solver.geometry->rays->muy   = ray_muy;
+	rh->solver.geometry->rays->muz   = ray_muz;
+	rh->solver.geometry->rays->wmu   = ray_wmu;
 	for (int k = 0; k < NPOINT; k++) {
 		rh->atmos.B[k]                  = points[k].B;
 		rh->atmos.gamma_B[k]            = points[k].gamma;
@@ -503,15 +503,15 @@ static void solve_me_slab(int mu, double chi_l, double Iem[NLAMBDA][4])
 	double    *chi = malloc(NDEP * sizeof(double)), **Sv = matrix_double(rh, 4, NDEP),
 		   **I = matrix_double(rh, 4, NDEP), *tau = malloc(NDEP * sizeof(double));
 
-	rh->atmos.Nspace         = NDEP;
-	rh->geometry->grid->Ndep = NDEP;
-	free(rh->geometry->grid->height);
-	rh->geometry->grid->height = malloc(NDEP * sizeof(double));
-	as->chi_c                  = realloc(as->chi_c, 4 * NDEP * sizeof(double));
-	as->chip_c                 = realloc(as->chip_c, 3 * NDEP * sizeof(double));
+	rh->atmos.Nspace                = NDEP;
+	rh->solver.geometry->grid->Ndep = NDEP;
+	free(rh->solver.geometry->grid->height);
+	rh->solver.geometry->grid->height = malloc(NDEP * sizeof(double));
+	as->chi_c                         = realloc(as->chi_c, 4 * NDEP * sizeof(double));
+	as->chip_c                        = realloc(as->chip_c, 3 * NDEP * sizeof(double));
 	for (int k = 0; k < NDEP; k++) {
-		tau[k]                        = (k == 0) ? 0.0 : 1.0e-4 * pow(1.0e6, (double) (k - 1) / (NDEP - 2));
-		rh->geometry->grid->height[k] = -tau[k];
+		tau[k]                               = (k == 0) ? 0.0 : 1.0e-4 * pow(1.0e6, (double) (k - 1) / (NDEP - 2));
+		rh->solver.geometry->grid->height[k] = -tau[k];
 	}
 	for (int la = 0; la < NLAMBDA; la++) {
 		const double *f = me_profile[la];
@@ -530,7 +530,7 @@ static void solve_me_slab(int mu, double chi_l, double Iem[NLAMBDA][4])
 			Sv[0][k]                 = S;
 			for (int n = 1; n < 4; n++) Sv[n][k] = S * chi_l * f[n] / chi[k];
 		}
-		rh->geometry->grid->Ibottom[0][mu] = S0 + S1 * tau[NDEP - 1] + ray_muz[mu] * S1;
+		rh->solver.geometry->grid->Ibottom[0][mu] = S0 + S1 * tau[NDEP - 1] + ray_muz[mu] * S1;
 		Piece_Stokes_Bezier3_1D(rh, 0, mu, TRUE, chi, Sv, I, NULL);
 		for (int n = 0; n < 4; n++) Iem[la][n] = I[n][0];
 	}
@@ -644,14 +644,14 @@ int main(int argc, char *argv[])
 	/* --- The emergent Stokes vector agreed with the analytic one to
 		   1e-12 with double profiles; stored as float (M-1) the
 		   differences are up to 4e-8 --                 -------------- */
-	static const MECase me[]              = {{0, 2, 0, 1e-7}, {0, 2, 1, 1e-7}, {0, 3, 1, 1e-7}, {2, 4, 1, 1e-7}, {3, 1, 0, 1e-7}, {4, 3, 0, 1e-7}, {4, 6, 1, 1e-7}, {6, 3, 1, 1e-7}, {0, 1, 0, 1e-7}};
-	rh->model.spectrum.as                 = calloc(1, sizeof(ActiveSet));
-	rh->atmos.backgrflags                 = calloc(1, sizeof(flags));
-	rh->atmos.backgrflags[0].ispolarized  = TRUE;
-	rh->geometry->grid->vboundary[TOP]    = ZERO;
-	rh->geometry->grid->vboundary[BOTTOM] = IRRADIATED;
-	rh->geometry->grid->Itop              = matrix_double(rh, 1, NRAYS);
-	rh->geometry->grid->Ibottom           = matrix_double(rh, 1, NRAYS);
+	static const MECase me[]                         = {{0, 2, 0, 1e-7}, {0, 2, 1, 1e-7}, {0, 3, 1, 1e-7}, {2, 4, 1, 1e-7}, {3, 1, 0, 1e-7}, {4, 3, 0, 1e-7}, {4, 6, 1, 1e-7}, {6, 3, 1, 1e-7}, {0, 1, 0, 1e-7}};
+	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
+	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
+	rh->solver.background.backgrflags[0].ispolarized = TRUE;
+	rh->solver.geometry->grid->vboundary[TOP]        = ZERO;
+	rh->solver.geometry->grid->vboundary[BOTTOM]     = IRRADIATED;
+	rh->solver.geometry->grid->Itop                  = matrix_double(rh, 1, NRAYS);
+	rh->solver.geometry->grid->Ibottom               = matrix_double(rh, 1, NRAYS);
 	for (int n = 0; n < (int) (sizeof(me) / sizeof(me[0])); n++)
 		check_milne_eddington(&me[n], verbose);
 

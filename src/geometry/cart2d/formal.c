@@ -65,9 +65,9 @@ static rh_status solve_2D(RHState *rh, int nspect, int mu, bool_t to_obs, double
 	(void) Tri;
 	(void) lin;
 	if (rh->model.input.S_interpolation == S_LINEAR) {
-		return Piecewise_Linear_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
+		return Piecewise_Linear_2D(rh, rh->solver.geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	} else if (rh->model.input.S_interpolation == S_BEZIER3) {
-		return Piecewise_Bezier3_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
+		return Piecewise_Bezier3_2D(rh, rh->solver.geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
 				  rh->model.input.S_interpolation);
@@ -84,7 +84,7 @@ static rh_status solveStokes_2D(RHState *rh, int nspect, int mu, bool_t to_obs, 
 	const char routineName[] = "solveStokes_2D";
 
 	if (rh->model.input.S_interpolation_stokes == DELO_BEZIER3) {
-		return Piece_Stokes_Bezier3_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
+		return Piece_Stokes_Bezier3_2D(rh, rh->solver.geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
 				  rh->model.input.S_interpolation_stokes);
@@ -117,12 +117,12 @@ static void emergent_2D(RHState *rh, int nspect, int mu, const double *I, double
 	int         n    = nspect * rh->model.rays.Nrays + mu;
 
 	for (l = 0; l < grid->Nx; l++)
-		rh->radiation.I[n][l] = I[l];
+		rh->solver.radiation.I[n][l] = I[l];
 	if (Ipol) {
 		for (l = 0; l < grid->Nx; l++) {
-			rh->radiation.Stokes_Q[n][l] = Ipol[1][l];
-			rh->radiation.Stokes_U[n][l] = Ipol[2][l];
-			rh->radiation.Stokes_V[n][l] = Ipol[3][l];
+			rh->solver.radiation.Stokes_Q[n][l] = Ipol[1][l];
+			rh->solver.radiation.Stokes_U[n][l] = Ipol[2][l];
+			rh->solver.radiation.Stokes_V[n][l] = Ipol[3][l];
 		}
 	}
 }

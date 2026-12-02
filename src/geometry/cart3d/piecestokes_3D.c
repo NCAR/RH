@@ -270,7 +270,7 @@ static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, S
 	}
 	/* --- Add possible contrubution from the background -- ----------- */
 
-	if (rh->atmos.backgrflags[nspect].ispolarized) {
+	if (rh->solver.background.backgrflags[nspect].ispolarized) {
 		K[0][1] += Interpolate_3D(rh, as->chi_c + rh->atmos.Nspace,
 								  geometry, st, l, m);
 		K[0][2] += Interpolate_3D(rh, as->chi_c + 2 * rh->atmos.Nspace,

@@ -52,7 +52,7 @@ void StokesK(RHState *rh, int nspect, int k, double chi_I, double K[4][4])
 			K[2][3] = as->chip[k];
 		}
 	}
-	if (rh->atmos.backgrflags[nspect].ispolarized) {
+	if (rh->solver.background.backgrflags[nspect].ispolarized) {
 		K[0][1] += as->chi_c[rh->atmos.Nspace + k];
 		K[0][2] += as->chi_c[2 * rh->atmos.Nspace + k];
 		K[0][3] += as->chi_c[3 * rh->atmos.Nspace + k];

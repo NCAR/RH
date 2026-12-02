@@ -82,7 +82,7 @@ int main(int argc, char *argv[])
 	/* --- Everything freed, as a client of the library would (Q-68):
 		   no solve, but the solver records and the background's -- -- */
 
-	freeGeometry(rh, rh->geometry);
+	freeGeometry(rh, rh->solver.geometry);
 
 	freeGrid(rh);
 	freeRun(rh);

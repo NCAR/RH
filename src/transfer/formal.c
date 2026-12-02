@@ -67,7 +67,7 @@ static rh_status bgSweep(RHState *rh, void *ctx, const double *u, double *J, dou
 		for (to_obs = 0; to_obs <= 1; to_obs++) {
 			if (c->angle_dep) {
 				initialize = (mu == 0 && to_obs == 0);
-				if (initialize || rh->atmos.backgrflags[c->nspect].hasline)
+				if (initialize || rh->solver.background.backgrflags[c->nspect].hasline)
 					RH_TRY(readBackground(rh, c->nspect, mu, to_obs));
 				if (initialize || c->boundbound)
 					RH_TRY(Opacity(rh, c->nspect, mu, to_obs, initialize));
@@ -169,7 +169,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	/* --- Check for polarized bound-bound transition in background - - */
 
-	polarized_c = rh->atmos.backgrflags[nspect].ispolarized;
+	polarized_c = rh->solver.background.backgrflags[nspect].ispolarized;
 
 	/* --- Determine if we solve for I, or for I, Q, U, V -- ---------- */
 
@@ -189,14 +189,14 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	angle_dep = (polarized_as || polarized_c || PRD_angle_dep || rh->model.input.backgr_pol ||
 				 (rh->atmos.moving &&
-				  (boundbound || rh->atmos.backgrflags[nspect].hasline)));
+				  (boundbound || rh->solver.background.backgrflags[nspect].hasline)));
 
 	/* --- Iterate the background scattering at this wavelength after
 		   the main sweep (N-51): needs the diagonal operator; not with
 		   Stokes or background polarization (J20), which keep the
 		   lambda iteration -- --                       -------------- */
 
-	bg = (rh->radiation.updateJ && bgScatterActive(rh) && !solveStokes &&
+	bg = (rh->solver.radiation.updateJ && bgScatterActive(rh) && !solveStokes &&
 		  !rh->model.input.backgr_pol);
 
 	/* --- Allocate temporary space --                   -------------- */
@@ -229,10 +229,10 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 		J = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 		RH_TRY_GOTO(status, cleanup, readJlambda(rh, nspect, Jdag));
 	} else {
-		J = rh->radiation.J[nspect];
+		J = rh->solver.radiation.J[nspect];
 		for (k = 0; k < Nspace; k++) Jdag[k] = J[k];
 	}
-	if (rh->radiation.updateJ)
+	if (rh->solver.radiation.updateJ)
 		for (k = 0; k < Nspace; k++) J[k] = 0.0;
 
 	/* --- The background scattering source: from Jdag, or, where the
@@ -278,11 +278,11 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 			J20 = (double *) mallocOrAbort(Nspace * sizeof(double));
 			RH_TRY_GOTO(status, cleanup, readJ20lambda(rh, nspect, J20dag));
 		} else {
-			J20 = rh->radiation.J20[nspect];
+			J20 = rh->solver.radiation.J20[nspect];
 			for (k = 0; k < Nspace; k++)
 				J20dag[k] = J20[k];
 		}
-		if (rh->radiation.updateJ)
+		if (rh->solver.radiation.updateJ)
 			for (k = 0; k < Nspace; k++) J20[k] = 0.0;
 	}
 	/* --- Case of angle-dependent opacity and source function -- ----- */
@@ -298,7 +298,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 			for (to_obs = 0; to_obs <= 1; to_obs++) {
 				initialize = (mu == 0 && to_obs == 0);
 
-				if (initialize || rh->atmos.backgrflags[nspect].hasline)
+				if (initialize || rh->solver.background.backgrflags[nspect].hasline)
 					RH_TRY_GOTO(status, cleanup, readBackground(rh, nspect, mu, to_obs));
 
 				if (initialize || boundbound)
@@ -366,7 +366,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 						albedo[k] += wmu * as->sca_c[k] / chi[k];
 				}
 
-				if (rh->radiation.updateJ) {
+				if (rh->solver.radiation.updateJ) {
 
 					/* --- Accumulate mean intensity and rates -- ----------- */
 
@@ -446,7 +446,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 						albedo[k] += wmu * as->sca_c[k] / chi[k];
 				}
 
-				if (rh->radiation.updateJ) {
+				if (rh->solver.radiation.updateJ) {
 					for (k = 0; k < Nspace; k++) J[k] += wmu * I[k];
 					addtoRates(rh, nspect, mu, to_obs, wmu, I, redistribute);
 
@@ -465,7 +465,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 	/* --- Write new J for current position in the spectrum -- -------- */
 
 	dJmax = 0.0;
-	if (rh->radiation.updateJ) {
+	if (rh->solver.radiation.updateJ) {
 		for (k = 0; k < Nspace; k++) {
 			/* --- J can be zero where every emissivity along the rays has
 			   underflowed (far in the EUV): count it as no change -- */

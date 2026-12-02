@@ -808,7 +808,7 @@ double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
 	}
 
 	if (rlk->polarizable) {
-		sin2_gamma = 1.0 - SQ(rh->atmos.cos_gamma[mu][k]);
+		sin2_gamma = 1.0 - SQ(rh->solver.cos_gamma[mu][k]);
 		vB         = (LARMOR * rlk->lambda0) * rh->atmos.B[k] / vbroad;
 		sign       = (to_obs) ? 1.0 : -1.0;
 
@@ -837,17 +837,17 @@ double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
 
 		phi = (phi_delta * sin2_gamma + 0.5 * phi_sigma) * sv;
 
-		*phi_Q = sign * phi_delta * sin2_gamma * rh->atmos.cos_2chi[mu][k] * sv;
-		*phi_U = phi_delta * sin2_gamma * rh->atmos.sin_2chi[mu][k] * sv;
-		*phi_V = sign * 0.5 * (phi_sp - phi_sm) * rh->atmos.cos_gamma[mu][k] * sv;
+		*phi_Q = sign * phi_delta * sin2_gamma * rh->solver.cos_2chi[mu][k] * sv;
+		*phi_U = phi_delta * sin2_gamma * rh->solver.sin_2chi[mu][k] * sv;
+		*phi_V = sign * 0.5 * (phi_sp - phi_sm) * rh->solver.cos_gamma[mu][k] * sv;
 
 		if (rh->model.input.magneto_optical) {
 			psi_sigma = psi_sp + psi_sm;
 			psi_delta = 0.5 * psi_pi - 0.25 * psi_sigma;
 
-			*psi_Q = sign * psi_delta * sin2_gamma * rh->atmos.cos_2chi[mu][k] * sv;
-			*psi_U = psi_delta * sin2_gamma * rh->atmos.sin_2chi[mu][k] * sv;
-			*psi_V = sign * 0.5 * (psi_sp - psi_sm) * rh->atmos.cos_gamma[mu][k] * sv;
+			*psi_Q = sign * psi_delta * sin2_gamma * rh->solver.cos_2chi[mu][k] * sv;
+			*psi_U = psi_delta * sin2_gamma * rh->solver.sin_2chi[mu][k] * sv;
+			*psi_V = sign * 0.5 * (psi_sp - psi_sm) * rh->solver.cos_gamma[mu][k] * sv;
 		}
 	} else
 		phi = Voigt(adamp, v, NULL) * sv;

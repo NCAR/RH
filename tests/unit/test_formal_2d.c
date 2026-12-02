@@ -538,10 +538,10 @@ static void check_stokes(bool_t verbose)
 	const enum S_interpol lc_saved   = rh->model.input.S_interpolation_longchar;
 	const double          lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
 
-	rh->model.spectrum.as                = calloc(1, sizeof(ActiveSet));
-	rh->atmos.backgrflags                = calloc(1, sizeof(flags));
-	rh->atmos.backgrflags[0].ispolarized = TRUE;
-	rh->model.input.magneto_optical      = TRUE;
+	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
+	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
+	rh->solver.background.backgrflags[0].ispolarized = TRUE;
+	rh->model.input.magneto_optical                  = TRUE;
 
 	for (int r = 0; r < NREFINE; r++)
 		for (int m = 0; m < NMESH; m++) {

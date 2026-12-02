@@ -102,9 +102,9 @@ rh_status initRays(RHState *rh)
 
 void linkGeometry(RHState *rh)
 {
-	if (rh->geometry != NULL) {
-		rh->geometry->grid = rh->atmos.grid;
-		rh->geometry->rays = &rh->model.rays;
+	if (rh->solver.geometry != NULL) {
+		rh->solver.geometry->grid = rh->atmos.grid;
+		rh->solver.geometry->rays = &rh->model.rays;
 	}
 }
 /* ------- end ---------------------------- linkGeometry.c ---------- */

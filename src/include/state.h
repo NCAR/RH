@@ -108,28 +108,17 @@ typedef struct {
 } RHSolver;
 
 typedef struct RHState {
-	RHModel          model;
-	RHAtmos          atmos;
-	struct Geometry *geometry;
-	Radiation        radiation; /* until the solver part (part 4) */
-	ProgramStats     stats;
-	CommandLine      commandline;
+	RHModel  model;
+	RHAtmos  atmos;
+	RHSolver solver;
 
-	/* --- Kept by the modules (Q-46) --               -------------- */
+	/* --- Not one of the three parts: the program's environment
+		   (Q-68 leaves them here) --                  -------------- */
 
-	SolverState       solver;       /* nlte/solver.c */
-	BgScatterState    bgscatter;    /* transfer/bgscatter.c */
-	NegTauState       negtau;       /* transfer/negtau.c */
-	OpacityState      opacity;      /* transfer/opacity.c */
-	BackgroundState   background;   /* physics/background.c */
-	HydrogenState     hydrogen;     /* physics/hydrogen.c */
-	RedistributeState redistribute; /* nlte/redistribute.c */
-	ChemEquilState    chemequil;    /* physics/chemequil.c */
-	ErrorState        error;        /* runtime/error.c */
-	GetCPUState       getcpu;       /* runtime/getcpu.c */
-	WorkCounters      work;         /* runtime/work.c */
-	StopHook          stop;         /* runtime/stop.c */
-	SpeciesState      species;      /* per-atom solver records (atom.h, Q-66) */
+	ErrorState   error; /* runtime/error.c */
+	StopHook     stop;  /* runtime/stop.c */
+	ProgramStats stats;
+	CommandLine  commandline;
 } RHState;
 
 /* --- The solver record of an atom or element of the model (Q-66) - */
@@ -141,7 +130,7 @@ static inline AtomState *atomState(RHState *rh, const Atom *atom)
 			  "atom %s has no solver record (index %d of %d)", atom->ID, atom->index,
 			  rh->species.Natom);
 #endif
-	return &rh->species.atoms[atom->index];
+	return &rh->solver.species.atoms[atom->index];
 }
 
 static inline TransitionState *lineState(RHState *rh, const AtomicLine *line)
@@ -169,7 +158,7 @@ static inline MoleculeState *moleculeState(RHState *rh, const Molecule *molecule
 			  "moleculeState", "molecule %s has no solver record (index %d of %d)",
 			  molecule->ID, molecule->index, rh->species.Nmolecule);
 #endif
-	return &rh->species.molecules[molecule->index];
+	return &rh->solver.species.molecules[molecule->index];
 }
 
 static inline MolLineState *molLineState(RHState *rh, const MolecularLine *mrt)
@@ -188,7 +177,7 @@ static inline ElementState *elementState(RHState *rh, const Element *element)
 			  "element %s has no solver record (index %d of %d)", element->ID,
 			  element->index, rh->species.Nelem);
 #endif
-	return &rh->species.elements[element->index];
+	return &rh->solver.species.elements[element->index];
 }
 
 /* --- The Stokes mode the solve uses: the configured STOKES_MODE, or
@@ -197,20 +186,20 @@ static inline ElementState *elementState(RHState *rh, const Element *element)
 
 static inline enum StokesMode stokesMode(const RHState *rh)
 {
-	return (rh->radiation.stokesFull) ? FULL_STOKES : rh->model.input.StokesMode;
+	return (rh->solver.radiation.stokesFull) ? FULL_STOKES : rh->model.input.StokesMode;
 }
 
 /* --- Static initializer of the instance: the topology of the program,
 	   the addresses of its grid and geometry (NULL in the tools), and
 	   the initial values of the modules. --           -------------- */
 
-#define RH_STATE_INIT(topo, gridp, geom) {.model.topology = (topo),               \
-										  .atmos.grid     = (gridp),              \
-										  .geometry       = (geom),               \
-										  .solver         = SOLVER_STATE_INIT,    \
-										  .bgscatter      = BGSCATTER_STATE_INIT, \
-										  .negtau         = NEGTAU_STATE_INIT,    \
-										  .opacity        = OPACITY_STATE_INIT}
+#define RH_STATE_INIT(topo, gridp, geom) {.model.topology   = (topo),               \
+										  .atmos.grid       = (gridp),              \
+										  .solver.geometry  = (geom),               \
+										  .solver.outer     = SOLVER_STATE_INIT,    \
+										  .solver.bgscatter = BGSCATTER_STATE_INIT, \
+										  .solver.negtau    = NEGTAU_STATE_INIT,    \
+										  .solver.opacity   = OPACITY_STATE_INIT}
 
 /* --- The free path of a run (model/freerun.c, Q-68): the solver,
 	   the atmosphere and the model in that order (a model outlives

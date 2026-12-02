@@ -48,7 +48,7 @@ rh_status writeFlux(RHState *rh, char *flux_output)
 	flux = (double *) callocOrAbort(rh->model.spectrum.Nspect, sizeof(double));
 	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
 		for (mu = 0; mu < rh->model.rays.Nrays; mu++)
-			flux[nspect] += rh->radiation.I[nspect][mu] * wmuz[mu];
+			flux[nspect] += rh->solver.radiation.I[nspect][mu] * wmuz[mu];
 		flux[nspect] *= 2.0 * PI;
 	}
 	xdr_vector(&xdrs, (char *) flux, rh->model.spectrum.Nspect,

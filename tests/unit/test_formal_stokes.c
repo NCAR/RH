@@ -92,9 +92,9 @@ static void slab_init(Slab *slab, int Ndep, bool_t vary, double kscale)
 	slab->S    = matrix_double(rh, 4, Ndep);
 	slab->I    = matrix_double(rh, 4, Ndep);
 
-	rh->geometry->grid->Ndep   = Ndep;
-	rh->atmos.Nspace           = Ndep;
-	rh->geometry->grid->height = realloc(rh->geometry->grid->height, Ndep * sizeof(double));
+	rh->solver.geometry->grid->Ndep   = Ndep;
+	rh->atmos.Nspace                  = Ndep;
+	rh->solver.geometry->grid->height = realloc(rh->solver.geometry->grid->height, Ndep * sizeof(double));
 
 	ActiveSet *as = &rh->model.spectrum.as[0];
 	as->chi_c     = realloc(as->chi_c, 4 * Ndep * sizeof(double));
@@ -104,9 +104,9 @@ static void slab_init(Slab *slab, int Ndep, bool_t vary, double kscale)
 		double t = TAU_MIN * pow(TAU_MAX / TAU_MIN, (double) k / (Ndep - 1)),
 			   f = kscale * K_scale(slab, t);
 
-		slab->tau[k]                  = t;
-		slab->chi[k]                  = 1.0;
-		rh->geometry->grid->height[k] = -t;
+		slab->tau[k]                         = t;
+		slab->chi[k]                         = 1.0;
+		rh->solver.geometry->grid->height[k] = -t;
 
 		/* --- StokesK: K[0][1..3] = chi_c[Q,U,V], K[1][2] = chip_c[2N]
 			   (rho_V), K[1][3] = -chip_c[N] (rho_U), K[2][3] = chip_c[0]
@@ -142,10 +142,10 @@ static void set_source(Slab *slab, const double s[NPOLY], double kscale)
 		for (int n = 0; n < 4; n++) slab->S[n][k] = K[n][0] * St;
 	}
 	for (int mu = 0; mu < NMU; mu++) {
-		rh->geometry->grid->Itop[0][mu]    = 0.0;
-		rh->geometry->grid->Ibottom[0][mu] = S_deriv(s, 0, TAU_MAX) + mus[mu] * s[1] +
-											 2.0 * mus[mu] * mus[mu] * s[2] +
-											 6.0 * pow(mus[mu], 3) * s[3];
+		rh->solver.geometry->grid->Itop[0][mu]    = 0.0;
+		rh->solver.geometry->grid->Ibottom[0][mu] = S_deriv(s, 0, TAU_MAX) + mus[mu] * s[1] +
+													2.0 * mus[mu] * mus[mu] * s[2] +
+													6.0 * pow(mus[mu], 3) * s[3];
 	}
 }
 
@@ -460,8 +460,8 @@ static void set_profile(Slab *slab, int p, const double e[6])
 		for (int n = 1; n < 4; n++) slab->S[n][k] = e[n - 1] * s;
 	}
 	for (int mu = 0; mu < NMU; mu++) {
-		rh->geometry->grid->Itop[0][mu]    = 0.0;
-		rh->geometry->grid->Ibottom[0][mu] = slab->S[0][N - 1];
+		rh->solver.geometry->grid->Itop[0][mu]    = 0.0;
+		rh->solver.geometry->grid->Ibottom[0][mu] = slab->S[0][N - 1];
 	}
 }
 
@@ -508,17 +508,17 @@ int main(int argc, char *argv[])
 {
 	bool_t verbose = (argc > 1 && strcmp(argv[1], "-v") == 0);
 
-	rh->geometry->rays->Nrays             = NMU;
-	rh->geometry->rays->muz               = mus;
-	rh->geometry->grid->Itop              = matrix_double(rh, 1, NMU);
-	rh->geometry->grid->Ibottom           = matrix_double(rh, 1, NMU);
-	rh->geometry->grid->vboundary[TOP]    = ZERO;
-	rh->geometry->grid->vboundary[BOTTOM] = IRRADIATED;
+	rh->solver.geometry->rays->Nrays             = NMU;
+	rh->solver.geometry->rays->muz               = mus;
+	rh->solver.geometry->grid->Itop              = matrix_double(rh, 1, NMU);
+	rh->solver.geometry->grid->Ibottom           = matrix_double(rh, 1, NMU);
+	rh->solver.geometry->grid->vboundary[TOP]    = ZERO;
+	rh->solver.geometry->grid->vboundary[BOTTOM] = IRRADIATED;
 
-	rh->model.spectrum.as                = calloc(1, sizeof(ActiveSet));
-	rh->atmos.backgrflags                = calloc(1, sizeof(flags));
-	rh->atmos.backgrflags[0].ispolarized = TRUE;
-	rh->model.input.magneto_optical      = TRUE;
+	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
+	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
+	rh->solver.background.backgrflags[0].ispolarized = TRUE;
+	rh->model.input.magneto_optical                  = TRUE;
 
 	check_unpolarized(verbose);
 	check_linear(verbose);

@@ -313,12 +313,12 @@ static void check_stokes(bool_t verbose)
 	const double          lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
 	int                   Nplane = NX * NY;
 
-	rh->model.spectrum.as                  = calloc(1, sizeof(ActiveSet));
-	rh->atmos.backgrflags                  = calloc(1, sizeof(flags));
-	rh->atmos.backgrflags[0].ispolarized   = TRUE;
-	rh->model.input.magneto_optical        = TRUE;
-	rh->model.input.S_interpolation        = S_BEZIER3;
-	rh->model.input.S_interpolation_stokes = DELO_BEZIER3;
+	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
+	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
+	rh->solver.background.backgrflags[0].ispolarized = TRUE;
+	rh->model.input.magneto_optical                  = TRUE;
+	rh->model.input.S_interpolation                  = S_BEZIER3;
+	rh->model.input.S_interpolation_stokes           = DELO_BEZIER3;
 
 	for (int i = 0; i < NINTERP; i++) {
 		rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;

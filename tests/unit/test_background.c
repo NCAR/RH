@@ -64,12 +64,12 @@ static void setup(void)
 	rh->model.input.magneto_optical = TRUE;
 	rh->model.input.StokesMode      = FULL_STOKES;
 
-	rh->atmos.backgrflags                = calloc(NSPECT, sizeof(flags));
-	rh->atmos.backgrrecno                = calloc(NSPECT, sizeof(int));
-	rh->model.spectrum.as                = calloc(NSPECT, sizeof(ActiveSet));
-	rh->atmos.backgrflags[1].ispolarized = TRUE;
+	rh->solver.background.backgrflags                = calloc(NSPECT, sizeof(flags));
+	rh->solver.background.backgrrecno                = calloc(NSPECT, sizeof(int));
+	rh->model.spectrum.as                            = calloc(NSPECT, sizeof(ActiveSet));
+	rh->solver.background.backgrflags[1].ispolarized = TRUE;
 	for (nspect = 0; nspect < NSPECT; nspect++) {
-		rh->atmos.backgrrecno[nspect] = rec;
+		rh->solver.background.backgrrecno[nspect] = rec;
 		rec += backgroundRecords(rh, nspect);
 		rh->model.spectrum.as[nspect].chi_c  = calloc(4 * NSPACE, sizeof(double));
 		rh->model.spectrum.as[nspect].eta_c  = calloc(4 * NSPACE, sizeof(double));
@@ -103,13 +103,13 @@ static void write_all(void)
 
 static double expect(double v, int exp2)
 {
-	if (rh->atmos.backgrbytes == sizeof(double)) return v;
+	if (rh->solver.background.backgrbytes == sizeof(double)) return v;
 	return (double) (float) ldexp(v, exp2) / ldexp(1.0, exp2);
 }
 
 static void check_read_back(const char *what)
 {
-	int nspect, k, Nrec, e = rh->atmos.backgretaexp;
+	int nspect, k, Nrec, e = rh->solver.background.backgretaexp;
 
 	for (nspect = 0; nspect < NSPECT; nspect++) {
 		ActiveSet *as = &rh->model.spectrum.as[nspect];
@@ -120,7 +120,7 @@ static void check_read_back(const char *what)
 		memset(as->chip_c, 0, 3 * NSPACE * sizeof(double));
 		CHECK_OK(readBackground(rh, nspect, 0, FALSE));
 
-		Nrec = rh->atmos.backgrflags[nspect].ispolarized ? 4 : 1;
+		Nrec = rh->solver.background.backgrflags[nspect].ispolarized ? 4 : 1;
 		for (k = 0; k < Nrec * NSPACE; k++) {
 			CHECK(as->chi_c[k] == expect(chi[nspect][k], 0),
 				  "%s: chi_c[%d] of wavelength %d: %.9g, want %.9g", what, k, nspect,
@@ -157,10 +157,10 @@ static void free_brs(void)
 {
 	/* --- readBRS allocates these anew --          -------------- */
 
-	free(rh->atmos.backgrflags);
-	free(rh->atmos.backgrrecno);
-	rh->atmos.backgrflags = NULL;
-	rh->atmos.backgrrecno = NULL;
+	free(rh->solver.background.backgrflags);
+	free(rh->solver.background.backgrrecno);
+	rh->solver.background.backgrflags = NULL;
+	rh->solver.background.backgrrecno = NULL;
 }
 
 static rh_status read_bad_brs(void)
@@ -187,12 +187,12 @@ int main(void)
 
 	/* --- Single-precision file, emissivities scaled -- ------------ */
 
-	rh->atmos.backgrbytes   = sizeof(float);
-	rh->atmos.backgretaexp  = BACKGR_ETA_EXP;
-	rh->atmos.fd_background = open_file("background.dat");
+	rh->solver.background.backgrbytes   = sizeof(float);
+	rh->solver.background.backgretaexp  = BACKGR_ETA_EXP;
+	rh->solver.background.fd_background = open_file("background.dat");
 	write_all();
 	check_read_back("float file");
-	fstat(rh->atmos.fd_background, &st);
+	fstat(rh->solver.background.fd_background, &st);
 	CHECK(st.st_size == (off_t) Nrec * NSPACE * 4, "float file has %lld bytes, want %d",
 		  (long long) st.st_size, Nrec * NSPACE * 4);
 
@@ -203,7 +203,7 @@ int main(void)
 		int below = 0, zero = 0;
 
 		for (nspect = 0; nspect < NSPECT; nspect++) {
-			int Nread = (rh->atmos.backgrflags[nspect].ispolarized ? 4 : 1) * NSPACE;
+			int Nread = (rh->solver.background.backgrflags[nspect].ispolarized ? 4 : 1) * NSPACE;
 
 			for (int k = 0; k < Nread; k++)
 				if (fabs(eta[nspect][k]) < FLT_MIN) {
@@ -217,22 +217,22 @@ int main(void)
 
 	/* --- Old (double) file --                           -------------- */
 
-	close(rh->atmos.fd_background);
-	rh->atmos.backgrbytes   = sizeof(double);
-	rh->atmos.backgretaexp  = 0;
-	rh->atmos.fd_background = open_file("background_double.dat");
+	close(rh->solver.background.fd_background);
+	rh->solver.background.backgrbytes   = sizeof(double);
+	rh->solver.background.backgretaexp  = 0;
+	rh->solver.background.fd_background = open_file("background_double.dat");
 	write_all();
 	check_read_back("double file");
-	fstat(rh->atmos.fd_background, &st);
+	fstat(rh->solver.background.fd_background, &st);
 	CHECK(st.st_size == (off_t) Nrec * NSPACE * 8, "double file has %lld bytes",
 		  (long long) st.st_size);
 
 	/* --- Emissivity beyond the range of the float file -- -------- */
 
-	close(rh->atmos.fd_background);
-	rh->atmos.backgrbytes   = sizeof(float);
-	rh->atmos.backgretaexp  = BACKGR_ETA_EXP;
-	rh->atmos.fd_background = open_file("background.dat");
+	close(rh->solver.background.fd_background);
+	rh->solver.background.backgrbytes   = sizeof(float);
+	rh->solver.background.backgretaexp  = BACKGR_ETA_EXP;
+	rh->solver.background.fd_background = open_file("background.dat");
 	CHECK(write_huge_eta() == RH_E_NUMERIC && Failed(rh) && rh->error.code == RH_E_NUMERIC,
 		  "%s", "an emissivity of 1e10 was written without RH_E_NUMERIC");
 	ClearError(rh);
@@ -240,14 +240,14 @@ int main(void)
 	/* --- brs.out: the format ints round trip --        -------------- */
 
 	CHECK_OK(writeBRS(rh));
-	rh->atmos.backgrbytes = rh->atmos.backgretaexp = -1;
+	rh->solver.background.backgrbytes = rh->solver.background.backgretaexp = -1;
 	free_brs();
 	CHECK_OK(readBRS(rh));
-	CHECK(rh->atmos.backgrbytes == sizeof(float) && rh->atmos.backgretaexp == BACKGR_ETA_EXP,
-		  "brs.out read back as %d bytes, scale 2^%d", rh->atmos.backgrbytes,
-		  rh->atmos.backgretaexp);
-	CHECK(rh->atmos.backgrrecno[1] == backgroundRecords(rh, 0), "record of wavelength 1: %d",
-		  rh->atmos.backgrrecno[1]);
+	CHECK(rh->solver.background.backgrbytes == sizeof(float) && rh->solver.background.backgretaexp == BACKGR_ETA_EXP,
+		  "brs.out read back as %d bytes, scale 2^%d", rh->solver.background.backgrbytes,
+		  rh->solver.background.backgretaexp);
+	CHECK(rh->solver.background.backgrrecno[1] == backgroundRecords(rh, 0), "record of wavelength 1: %d",
+		  rh->solver.background.backgrrecno[1]);
 
 	/* --- A brs.out of an older version, without the ints: double -- */
 
@@ -256,17 +256,17 @@ int main(void)
 	size = ftell(fp);
 	fclose(fp);
 	CHECK(truncate("brs.out", size - 8) == 0, "%s", "truncate brs.out");
-	rh->atmos.backgrbytes = rh->atmos.backgretaexp = -1;
+	rh->solver.background.backgrbytes = rh->solver.background.backgretaexp = -1;
 	free_brs();
 	CHECK_OK(readBRS(rh));
-	CHECK(rh->atmos.backgrbytes == sizeof(double) && rh->atmos.backgretaexp == 0,
-		  "old brs.out read as %d bytes, scale 2^%d", rh->atmos.backgrbytes,
-		  rh->atmos.backgretaexp);
+	CHECK(rh->solver.background.backgrbytes == sizeof(double) && rh->solver.background.backgretaexp == 0,
+		  "old brs.out read as %d bytes, scale 2^%d", rh->solver.background.backgrbytes,
+		  rh->solver.background.backgretaexp);
 
 	/* --- An unknown format returns RH_E_DATA --       -------------- */
 
-	rh->atmos.backgrbytes  = 5;
-	rh->atmos.backgretaexp = 0;
+	rh->solver.background.backgrbytes  = 5;
+	rh->solver.background.backgretaexp = 0;
 	CHECK_OK(writeBRS(rh));
 	CHECK(read_bad_brs() == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
 		  "%s", "brs.out with 5 bytes per value was accepted");
@@ -274,7 +274,7 @@ int main(void)
 		  rh->error.routine);
 	ClearError(rh);
 
-	close(rh->atmos.fd_background);
+	close(rh->solver.background.fd_background);
 	free_brs();
 	for (nspect = 0; nspect < NSPECT; nspect++) {
 		free(rh->model.spectrum.as[nspect].chi_c);

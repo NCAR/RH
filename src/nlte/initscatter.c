@@ -60,7 +60,7 @@ rh_status initScatter(RHState *rh)
 	/* --- Iterate the scattering in the background. Only iterate
 		   when we are also planning to do main iterations -- --------- */
 
-	if (rh->radiation.updateJ) {
+	if (rh->solver.radiation.updateJ) {
 		Message(rh, " %s: Lambda iterating background scattering...\n\n",
 				routineName);
 

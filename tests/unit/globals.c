@@ -40,10 +40,10 @@ __attribute__((constructor)) static void testSpeciesRecords(void)
 	geometry_data.grid = &grid_data;
 	geometry_data.rays = &rh_state.model.rays;
 
-	rh_state.species.atoms     = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));
-	rh_state.species.elements  = (ElementState *) calloc(TEST_NELEM, sizeof(ElementState));
-	rh_state.species.molecules = (MoleculeState *) calloc(TEST_NMOL, sizeof(MoleculeState));
-	rh_state.species.Natom     = TEST_NATOM;
-	rh_state.species.Nelem     = TEST_NELEM;
-	rh_state.species.Nmolecule = TEST_NMOL;
+	rh_state.solver.species.atoms     = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));
+	rh_state.solver.species.elements  = (ElementState *) calloc(TEST_NELEM, sizeof(ElementState));
+	rh_state.solver.species.molecules = (MoleculeState *) calloc(TEST_NMOL, sizeof(MoleculeState));
+	rh_state.solver.species.Natom     = TEST_NATOM;
+	rh_state.solver.species.Nelem     = TEST_NELEM;
+	rh_state.solver.species.Nmolecule = TEST_NMOL;
 }
