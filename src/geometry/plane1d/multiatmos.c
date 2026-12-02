@@ -268,16 +268,16 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 {
 	register int k;
 
-	int        ref_index, Ndep = geometry->Ndep;
+	int        ref_index, Ndep = geometry->grid->Ndep;
 	double    *rho, *height, *cmass, *tau_ref, h_zero;
 	ActiveSet *as;
 	rh_status  status;
 
 	/* --- Convert between different depth scales --       ------------ */
 
-	height  = geometry->height;
-	cmass   = geometry->cmass;
-	tau_ref = geometry->tau_ref;
+	height  = geometry->grid->height;
+	cmass   = geometry->grid->cmass;
+	tau_ref = geometry->grid->tau_ref;
 
 	rho = (double *) mallocOrAbort(Ndep * sizeof(double));
 	for (k = 0; k < Ndep; k++)
@@ -298,7 +298,7 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 
 	/* --- Convert to missing depth scales --              ------------ */
 
-	switch (geometry->scale) {
+	switch (geometry->grid->scale) {
 	case COLUMN_MASS:
 		height[0]  = 0.0;
 		tau_ref[0] = as->chi_c[0] / rho[0] * cmass[0];
@@ -334,7 +334,7 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 	}
 	free_as(rh, ref_index, FALSE);
 
-	if ((geometry->scale == COLUMN_MASS) || (geometry->scale == TAU500)) {
+	if ((geometry->grid->scale == COLUMN_MASS) || (geometry->grid->scale == TAU500)) {
 		status = zeroPointAtUnityTau(rh, "convertScales", rh->atmos.ID, Ndep, tau_ref,
 									 height, &h_zero);
 		if (status != RH_OK) {

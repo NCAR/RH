@@ -178,7 +178,7 @@ int main(int argc, char *argv[])
 	result = xdr_double(&xdrs, &mux);
 	result &= xdr_double(&xdrs, &muy);
 	result &= xdr_vector(&xdrs, (char *) rh->radiation.I[0],
-						 rh->model.spectrum.Nspect * rh->geometry->Nplane,
+						 rh->model.spectrum.Nspect * rh->geometry->grid->Nplane,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unable to write spectrum to file %s", rayFileName);
@@ -254,13 +254,13 @@ int main(int argc, char *argv[])
 
 	if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
 		result = xdr_vector(&xdrs, (char *) rh->radiation.Stokes_Q[0],
-							rh->model.spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
+							rh->model.spectrum.Nspect * rh->geometry->grid->Nplane, sizeof(double),
 							(xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) rh->radiation.Stokes_U[0],
-							 rh->model.spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
+							 rh->model.spectrum.Nspect * rh->geometry->grid->Nplane, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) rh->radiation.Stokes_V[0],
-							 rh->model.spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
+							 rh->model.spectrum.Nspect * rh->geometry->grid->Nplane, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
 		if (!result) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Unable to write Stokes spectra to file %s", rayFileName);

@@ -58,7 +58,7 @@ void Piece_Stokes_Bezier3_3D(RHState *rh, Geometry *geometry, Stencil *st_uw,
 	int     nspect = sg->nspect;
 	double *chi = sg->chi, **S = sg->S, **I = sg->I;
 
-	local = k * geometry->Nplane + m * geometry->Nx + l;
+	local = k * geometry->grid->Nplane + m * geometry->grid->Nx + l;
 
 	/* --- The upwind quantities --                      -------------- */
 
@@ -163,7 +163,7 @@ void Piecewise_Bezier3_3D(RHState *rh, Geometry *geometry, Stencil *st_uw, Stenc
 	double eps = 0, alpha = 0, beta = 0, gamma = 0, theta = 0;
 	double dchi_dw, dchi_uw, dchi_c, dS_c, ds03;
 
-	local = k * geometry->Nplane + m * geometry->Nx + l;
+	local = k * geometry->grid->Nplane + m * geometry->grid->Nx + l;
 
 	/* --- The upwind quantities --                      -------------- */
 

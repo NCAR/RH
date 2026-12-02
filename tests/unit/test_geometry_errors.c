@@ -210,11 +210,11 @@ static void testScales(void)
 	rh->atmos.backgretaexp    = 0;
 	rh->atmos.fd_background   = -1;
 	strcpy(rh->atmos.ID, "test atmosphere");
-	g.Ndep    = 2;
-	g.scale   = COLUMN_MASS;
-	g.height  = height;
-	g.cmass   = cmass;
-	g.tau_ref = tau;
+	g.grid->Ndep    = 2;
+	g.grid->scale   = COLUMN_MASS;
+	g.grid->height  = height;
+	g.grid->cmass   = cmass;
+	g.grid->tau_ref = tau;
 
 	expectError(convertScales(rh, &g), RH_E_DATA, "readBackground",
 				"Error reading file", nopen, "background not readable");
@@ -238,23 +238,23 @@ static void testBoundary(void)
 	static Rays     rays;
 	int             nopen = openFds();
 
-	geo.rays                  = &rays;
-	geo.rays->Nrays           = 2;
-	geo.vboundary[TOP]        = IRRADIATED;
-	geo.vboundary[BOTTOM]     = THERMALIZED;
-	rh->model.spectrum.Nspect = 3;
+	geo.rays                    = &rays;
+	geo.rays->Nrays             = 2;
+	geo.grid->vboundary[TOP]    = IRRADIATED;
+	geo.grid->vboundary[BOTTOM] = THERMALIZED;
+	rh->model.spectrum.Nspect   = 3;
 
 	strcpy(rh->model.input.Itop, MISSING);
 	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
 				"Unable to open inputfile " MISSING, nopen, "irradiation missing");
-	freeMatrix(rh, (void **) geo.Itop);
+	freeMatrix(rh, (void **) geo.grid->Itop);
 
 	writeText("Itop.test", "");
 	strcpy(rh->model.input.Itop, "Itop.test");
 	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
 				"Unable to read irradiation data at TOP of atmosphere", nopen,
 				"irradiation empty");
-	freeMatrix(rh, (void **) geo.Itop);
+	freeMatrix(rh, (void **) geo.grid->Itop);
 	strcpy(rh->model.input.Itop, "none");
 }
 
@@ -438,12 +438,12 @@ static void testSolvers(void)
 	Stencil         st;
 	int             nopen = openFds();
 
-	geo.rays        = &rays;
-	geo.Nx          = 2;
-	geo.Nz          = 3;
-	geo.hboundary   = PERIODIC;
-	geo.bvalue[TOP] = THERMALIZED;
-	geo.rays->mux   = mux;
+	geo.rays              = &rays;
+	geo.grid->Nx          = 2;
+	geo.grid->Nz          = 3;
+	geo.grid->hboundary   = PERIODIC;
+	geo.grid->bvalue[TOP] = THERMALIZED;
+	geo.rays->mux         = mux;
 	for (int n = 0; n < 4; n++) {
 		Sv[n] = buf[0] + 6 * n;
 		Iv[n] = buf[1] + 6 * n;

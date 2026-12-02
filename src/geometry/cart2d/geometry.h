@@ -71,14 +71,10 @@ typedef struct Grid {
 } Grid;
 
 typedef struct Geometry {
-	enum boundary hboundary;
-	enum boundval bvalue[2];
-	int           Nx, Nz;
-	double       *x, *dx, *z, *dz, *vx, *vz, **Itop, **Ibottom, **Ileft, **Iright;
-	Stencil     **stencil;
-	LongChar    **longchar;
-	Grid         *grid; /* rh->atmos.grid (linkGeometry) */
-	Rays         *rays; /* rh->model.rays (linkGeometry) */
+	Stencil  **stencil;
+	LongChar **longchar;
+	Grid      *grid; /* rh->atmos.grid (linkGeometry) */
+	Rays      *rays; /* rh->model.rays (linkGeometry) */
 } Geometry;
 
 /* --- Associated function prototypes --               -------------- */

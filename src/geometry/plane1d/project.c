@@ -24,7 +24,7 @@ double vproject(RHState *rh, int k, int mu)
 {
 	/* --- Calculate projected velocity along ray mu at depth k -- ---- */
 
-	return rh->model.rays.muz[mu] * rh->geometry->vel[k];
+	return rh->model.rays.muz[mu] * rh->geometry->grid->vel[k];
 }
 /* ------- end ---------------------------- vproject.c -------------- */
 

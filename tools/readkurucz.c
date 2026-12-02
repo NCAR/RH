@@ -143,26 +143,26 @@ int main(int argc, char *argv[])
 	if (sread == NULL) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unexpected end of input file %s", argv[1]);
 	}
-	Nread = sscanf(line, "READ DECK6 %d", &geometry.Ndep);
+	Nread = sscanf(line, "READ DECK6 %d", &geometry.grid->Ndep);
 	if (Nread != 1) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 	}
-	atmos.Nspace = geometry.Ndep;
+	atmos.Nspace = geometry.grid->Ndep;
 
-	geometry.scale = COLUMN_MASS;
-	geometry.cmass = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.T        = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.ne       = (double *) malloc(geometry.Ndep * sizeof(double));
-	geometry.vel   = (double *) calloc(geometry.Ndep, sizeof(double));
-	atmos.vturb    = (double *) malloc(geometry.Ndep * sizeof(double));
+	geometry.grid->scale = COLUMN_MASS;
+	geometry.grid->cmass = (double *) malloc(geometry.grid->Ndep * sizeof(double));
+	atmos.T              = (double *) malloc(geometry.grid->Ndep * sizeof(double));
+	atmos.ne             = (double *) malloc(geometry.grid->Ndep * sizeof(double));
+	geometry.grid->vel   = (double *) calloc(geometry.grid->Ndep, sizeof(double));
+	atmos.vturb          = (double *) malloc(geometry.grid->Ndep * sizeof(double));
 
-	for (k = 0; k < geometry.Ndep; k++) {
+	for (k = 0; k < geometry.grid->Ndep; k++) {
 		sread = fgets(line, MAX_LINE_SIZE, fp_Kurucz);
 		if (sread == NULL) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Unexpected end of input file %s", argv[1]);
 		}
 		Nread = sscanf(line, "%lf %lf %lf %lf %lf %lf %lf",
-					   &geometry.cmass[k], &atmos.T[k], &pressure,
+					   &geometry.grid->cmass[k], &atmos.T[k], &pressure,
 					   &atmos.ne[k], &Rosseland_opac, &rad_acc, &atmos.vturb[k]);
 		if (Nread != 7) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);

@@ -97,7 +97,7 @@ static double maxAlbedo(RHState *rh, const ActiveSet *as)
 		c = as->chi[k] + as->chi_c[k];
 		if (k > 0)
 			tau += 0.5 * (c + cprev) *
-				   fabs(rh->geometry->height[k] - rh->geometry->height[k - 1]);
+				   fabs(rh->geometry->grid->height[k] - rh->geometry->grid->height[k - 1]);
 		cprev = c;
 		if (tau >= rh->model.input.bg_linearTau && c > 0.0 && as->sca_c[k] / c > a)
 			a = as->sca_c[k] / c;
@@ -153,7 +153,7 @@ static bool_t checkTau_1D(RHState *rh, int nspect, int mu, int to_obs, const dou
 						  enum negtau_quadrature quad)
 {
 	return negTauColumns(rh, nspect, mu, to_obs, rh->atmos.Nspace, 1, chi,
-						 rh->geometry->height, rh->model.rays.muz[mu], quad);
+						 rh->geometry->grid->height, rh->model.rays.muz[mu], quad);
 }
 /* ------- end ---------------------------- checkTau_1D.c ----------- */
 

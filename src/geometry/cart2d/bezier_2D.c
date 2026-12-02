@@ -46,7 +46,7 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 	enum boundval  bvalue;
 	enum direction upwind, downwind;
 	enum sweep     sweep;
-	int            Nz = geometry->Nz;
+	int            Nz = geometry->grid->Nz;
 	int            local, dl, lstart, row_left, row_right, dk, kstart, kend;
 	double         mux = geometry->rays->mux[mu], I_uw[4], dtau_uw, dtau_dw, c1, c2;
 	double         chi_uw, chi_dw, Bnu_uw, Bnu, T_uw;
@@ -63,22 +63,22 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 	/* --- Boundary conditions in row at the top or bottom -- --------- */
 
 	if (to_observer) {
-		row_left = (geometry->Nz - 1) * geometry->Nx;
-		bvalue   = geometry->bvalue[BOTTOM];
+		row_left = (geometry->grid->Nz - 1) * geometry->grid->Nx;
+		bvalue   = geometry->grid->bvalue[BOTTOM];
 	} else {
 		row_left = 0;
-		bvalue   = geometry->bvalue[TOP];
+		bvalue   = geometry->grid->bvalue[TOP];
 	}
-	row_right = row_left + geometry->Nx;
+	row_right = row_left + geometry->grid->Nx;
 
 	switch (bvalue) {
 	case IRRADIATED:
 		if (to_observer) {
-			for (l = 0; l < geometry->Nx; l++)
-				I[0][row_left + l] = geometry->Ibottom[nspect][l];
+			for (l = 0; l < geometry->grid->Nx; l++)
+				I[0][row_left + l] = geometry->grid->Ibottom[nspect][l];
 		} else {
-			for (l = 0; l < geometry->Nx; l++)
-				I[0][row_left + l] = geometry->Itop[nspect][l];
+			for (l = 0; l < geometry->grid->Nx; l++)
+				I[0][row_left + l] = geometry->grid->Itop[nspect][l];
 		}
 		break;
 
@@ -88,8 +88,8 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 
 	case THERMALIZED:
 		if (to_observer) {
-			local = (geometry->Nz - 1) * geometry->Nx;
-			for (l = 0; l < geometry->Nx; l++) {
+			local = (geometry->grid->Nz - 1) * geometry->grid->Nx;
+			for (l = 0; l < geometry->grid->Nx; l++) {
 				st = &geometry->stencil[mu][local];
 
 				T_uw = Interp_2D(rh->atmos.T, st, UPWIND);
@@ -154,11 +154,11 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 		   equation --                                   -------------- */
 
 	for (k = kstart; k != kend + dk; k += dk) {
-		lc     = &geometry->longchar[mu][sweep * geometry->Nz + k];
+		lc     = &geometry->longchar[mu][sweep * geometry->grid->Nz + k];
 		lstart = lc->lstart;
 
-		for (lp = 0, l = lstart; lp < geometry->Nx; lp++, l += dl) {
-			local = k * geometry->Nx + MODULO(l, geometry->Nx);
+		for (lp = 0, l = lstart; lp < geometry->grid->Nx; lp++, l += dl) {
+			local = k * geometry->grid->Nx + MODULO(l, geometry->grid->Nx);
 			st    = &geometry->stencil[mu][local];
 
 			if (l == lc->lstart && lc->Nlc > 0)
@@ -272,7 +272,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 	enum boundval  bvalue;
 	enum direction upwind, downwind;
 	enum sweep     sweep;
-	int            Nx = geometry->Nx, Nz = geometry->Nz, local, dl, lstart;
+	int            Nx = geometry->grid->Nx, Nz = geometry->grid->Nz, local, dl, lstart;
 	int            Nrow, row_left, row_right, dk, kstart, kend;
 	double         mux = geometry->rays->mux[mu], I_uw, *Iboundary, dtau_uw, dtau_dw;
 	double         c1, c2, dS_uw, S_uw, chi_uw, S_dw, chi_dw, dt03;
@@ -286,13 +286,13 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 	/* --- In case of FIXED left and right boundary conditions treat
 		   the left and right columns --                 -------------- */
 
-	if (geometry->hboundary == FIXED) {
+	if (geometry->grid->hboundary == FIXED) {
 		if ((to_observer && mux > 0.0) || (!to_observer && mux < 0.0)) {
 
 			/* --- Rays that begin at the LEFT boundary and end at the RIGHT
 			   boundary --                               -------------- */
 
-			for (k = 0; k < Nz; k++) I[k * Nx] = geometry->Ileft[nspect][k];
+			for (k = 0; k < Nz; k++) I[k * Nx] = geometry->grid->Ileft[nspect][k];
 			if (Psi)
 				for (k = 0; k < Nz; k++) Psi[k * Nx] = 0.0;
 		} else if ((to_observer && mux < 0.0) || (!to_observer && mux > 0.0)) {
@@ -301,7 +301,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 				   LEFT boundary --                          -------------- */
 
 			for (k = 0; k < Nz; k++)
-				I[(k + 1) * Nx - 1] = geometry->Iright[nspect][k];
+				I[(k + 1) * Nx - 1] = geometry->grid->Iright[nspect][k];
 			if (Psi)
 				for (k = 0; k < Nz; k++) Psi[(k + 1) * Nx - 1] = 0.0;
 		}
@@ -310,19 +310,19 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 
 	if (to_observer) {
 		row_left = (Nz - 1) * Nx;
-		bvalue   = geometry->bvalue[BOTTOM];
+		bvalue   = geometry->grid->bvalue[BOTTOM];
 	} else {
 		row_left = 0;
-		bvalue   = geometry->bvalue[TOP];
+		bvalue   = geometry->grid->bvalue[TOP];
 	}
 	row_right = row_left + Nx;
 
 	switch (bvalue) {
 	case IRRADIATED:
 		if (to_observer)
-			Iboundary = geometry->Ibottom[nspect];
+			Iboundary = geometry->grid->Ibottom[nspect];
 		else
-			Iboundary = geometry->Itop[nspect];
+			Iboundary = geometry->grid->Itop[nspect];
 		for (l = 0; l < Nx; l++) I[row_left + l] = Iboundary[l];
 		break;
 
@@ -390,7 +390,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 
 	for (k = kstart; k != kend + dk; k += dk) {
 
-		if (geometry->hboundary == PERIODIC) {
+		if (geometry->grid->hboundary == PERIODIC) {
 			lc     = &geometry->longchar[mu][sweep * Nz + k];
 			lstart = lc->lstart;
 			Nrow   = Nx;
@@ -409,13 +409,13 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 		}
 
 		for (n = 0, l = lstart; n < Nrow; n++, l += dl) {
-			if (geometry->hboundary == PERIODIC)
+			if (geometry->grid->hboundary == PERIODIC)
 				local = k * Nx + MODULO(l, Nx);
 			else
 				local = k * Nx + l;
 			st = &geometry->stencil[mu][local];
 
-			if (geometry->hboundary == PERIODIC &&
+			if (geometry->grid->hboundary == PERIODIC &&
 				l == lc->lstart && lc->Nlc > 0)
 				I_uw = SolveLong(rh, lc, local, chi, S, I);
 			else
@@ -426,7 +426,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 			S_uw    = Interp_2D(S, st, upwind);
 
 			if (k == kend ||
-				(geometry->hboundary == FIXED && n == Nrow - 1)) {
+				(geometry->grid->hboundary == FIXED && n == Nrow - 1)) {
 
 				dtau_uw = 0.5 * (chi[local] + chi_uw) * st->ds[upwind];
 

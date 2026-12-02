@@ -60,13 +60,10 @@ typedef struct Grid {
 } Grid;
 
 typedef struct Geometry {
-	enum boundary x_boundary, y_boundary;
-	enum boundval z_boundary_value[2];
-	int           Nx, Ny, Nz, Nplane, Nlongchar;
-	double        dx, dy, *z, *vx, *vy, *vz, **Itop, **Ibottom;
-	Stencil     **stencil_uw, **stencil_dw;
-	Grid         *grid; /* rh->atmos.grid (linkGeometry) */
-	Rays         *rays; /* rh->model.rays (linkGeometry) */
+	int       Nlongchar;
+	Stencil **stencil_uw, **stencil_dw;
+	Grid     *grid; /* rh->atmos.grid (linkGeometry) */
+	Rays     *rays; /* rh->model.rays (linkGeometry) */
 } Geometry;
 
 typedef struct {

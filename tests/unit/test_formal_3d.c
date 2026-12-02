@@ -74,20 +74,20 @@ static Slab *slab_new(int Nz, double DX)
 	slab->S   = malloc(Nspace * sizeof(double));
 	slab->I   = malloc(Nspace * sizeof(double));
 
-	geo->x_boundary = geo->y_boundary = PERIODIC;
-	geo->z_boundary_value[TOP]        = ZERO;
-	geo->z_boundary_value[BOTTOM]     = IRRADIATED;
-	geo->Nx                           = NX;
-	geo->Ny                           = NY;
-	geo->Nz                           = Nz;
-	geo->Nplane                       = Nplane;
-	geo->rays->Nrays                  = NRAYS;
-	geo->dx = geo->dy = DX;
+	geo->grid->x_boundary = geo->grid->y_boundary = PERIODIC;
+	geo->grid->z_boundary_value[TOP]              = ZERO;
+	geo->grid->z_boundary_value[BOTTOM]           = IRRADIATED;
+	geo->grid->Nx                                 = NX;
+	geo->grid->Ny                                 = NY;
+	geo->grid->Nz                                 = Nz;
+	geo->grid->Nplane                             = Nplane;
+	geo->rays->Nrays                              = NRAYS;
+	geo->grid->dx = geo->grid->dy = DX;
 
-	geo->z = malloc(Nz * sizeof(double));
+	geo->grid->z = malloc(Nz * sizeof(double));
 	for (int k = 0; k < Nz; k++) {
-		slab->tau[k] = 1.0e-4 * pow(1.0e6, (double) k / (Nz - 1));
-		geo->z[k]    = -slab->tau[k];
+		slab->tau[k]    = 1.0e-4 * pow(1.0e6, (double) k / (Nz - 1));
+		geo->grid->z[k] = -slab->tau[k];
 	}
 	for (int n = 0; n < Nspace; n++) slab->chi[n] = 1.0;
 
@@ -101,8 +101,8 @@ static Slab *slab_new(int Nz, double DX)
 		geo->rays->muz[mu] = ray_mu[mu][2];
 		geo->rays->wmu[mu] = 1.0 / NRAYS;
 	}
-	geo->Itop    = matrix_double(rh, 1, Nplane);
-	geo->Ibottom = matrix_double(rh, 1, Nplane);
+	geo->grid->Itop    = matrix_double(rh, 1, Nplane);
+	geo->grid->Ibottom = matrix_double(rh, 1, Nplane);
 
 	fillMesh(rh, geo);
 	return slab;
@@ -139,8 +139,8 @@ static Errors ray_errors(Slab *slab, const double s[NPOLY], bool_t only_to_obs)
 				   Ib  = I_exact(s, slab->tau[Nz - 1], 0.0, muz, TRUE);
 
 			for (int n = 0; n < Nplane; n++) {
-				slab->geo.Itop[0][n]    = 0.0;
-				slab->geo.Ibottom[0][n] = Ib;
+				slab->geo.grid->Itop[0][n]    = 0.0;
+				slab->geo.grid->Ibottom[0][n] = Ib;
 			}
 			ShortChar(rh, &slab->geo, 0, mu, to_obs, slab->chi, slab->S, slab->I,
 					  NULL);
@@ -295,8 +295,8 @@ static void set_boundary(Slab *slab, const double s[NPOLY], int mu)
 	double Ib = I_exact(s, slab->tau[slab->Nz - 1], 0.0, ray_mu[mu][2], TRUE);
 
 	for (int n = 0; n < NX * NY; n++) {
-		slab->geo.Itop[0][n]    = 0.0;
-		slab->geo.Ibottom[0][n] = Ib;
+		slab->geo.grid->Itop[0][n]    = 0.0;
+		slab->geo.grid->Ibottom[0][n] = Ib;
 	}
 }
 
@@ -444,14 +444,14 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 
 		geo->rays                      = calloc(1, sizeof(Rays)); /* kept with the mesh */
 		rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
-		geo->x_boundary = geo->y_boundary = PERIODIC;
-		geo->Nx = geo->Ny = N;
-		geo->Nz           = Nz;
-		geo->Nplane       = Nplane;
-		geo->rays->Nrays  = Nrays;
-		geo->dx = geo->dy = dx;
-		geo->z            = malloc(Nz * sizeof(double));
-		for (int kk = 0; kk < Nz; kk++) geo->z[kk] = -dtau * kk * (1.0 + 0.04 * kk);
+		geo->grid->x_boundary = geo->grid->y_boundary = PERIODIC;
+		geo->grid->Nx = geo->grid->Ny = N;
+		geo->grid->Nz                 = Nz;
+		geo->grid->Nplane             = Nplane;
+		geo->rays->Nrays              = Nrays;
+		geo->grid->dx = geo->grid->dy = dx;
+		geo->grid->z                  = malloc(Nz * sizeof(double));
+		for (int kk = 0; kk < Nz; kk++) geo->grid->z[kk] = -dtau * kk * (1.0 + 0.04 * kk);
 		geo->rays->mux = malloc(Nrays * sizeof(double));
 		geo->rays->muy = malloc(Nrays * sizeof(double));
 		geo->rays->muz = malloc(Nrays * sizeof(double));
@@ -470,7 +470,7 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 					int n     = kk * Nplane + mm * N + ll;
 					xyz[0][n] = ll * dx;
 					xyz[1][n] = mm * dx;
-					xyz[2][n] = geo->z[kk];
+					xyz[2][n] = geo->grid->z[kk];
 				}
 
 		for (int wind = 0; wind < 2; wind++) {
@@ -481,7 +481,7 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 			for (int mu = 0; mu < Nrays; mu++) {
 				Stencil  *st  = wind ? &geo->stencil_dw[mu][k] : &geo->stencil_uw[mu][k];
 				Longchar *lc  = st->longchar;
-				double    err = 0.0, s = 0.0, x0[3] = {l * dx, m * dx, geo->z[k]};
+				double    err = 0.0, s = 0.0, x0[3] = {l * dx, m * dx, geo->grid->z[k]};
 
 				if (lc == NULL) continue;
 				Nlong++;
@@ -503,7 +503,7 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 					   (below): the 1-D distance over muz --  ---------- */
 
 				{
-					double dz    = wind ? geo->z[k] - geo->z[k + 1] : geo->z[k - 1] - geo->z[k],
+					double dz    = wind ? geo->grid->z[k] - geo->grid->z[k + 1] : geo->grid->z[k - 1] - geo->grid->z[k],
 						   dpath = dz / rays[mu][2];
 
 					CHECK(fabs(s - dpath) <= 1.0e-12 * dpath,
@@ -516,7 +516,7 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 					   start on the layer and the valid crossings --  --- */
 
 				{
-					double dz    = wind ? geo->z[k] - geo->z[k + 1] : geo->z[k - 1] - geo->z[k],
+					double dz    = wind ? geo->grid->z[k] - geo->grid->z[k + 1] : geo->grid->z[k - 1] - geo->grid->z[k],
 						   dpath = dz / rays[mu][2];
 					int ncross   = (int) floor(fabs(rays[mu][0]) * dpath / dx) + (int) floor(fabs(rays[mu][1]) * dpath / dx),
 						ndisc    = ncross + 1 - lc->Nst;
@@ -590,8 +590,8 @@ static void check_cone(bool_t verbose)
 			for (int mu = 0; mu < NRAYS; mu++)
 				for (int to_obs = 0; to_obs <= 1; to_obs++) {
 					for (int n = 0; n < Nplane; n++) {
-						slab->geo.Itop[0][n]    = 0.0;
-						slab->geo.Ibottom[0][n] = 1.0;
+						slab->geo.grid->Itop[0][n]    = 0.0;
+						slab->geo.grid->Ibottom[0][n] = 1.0;
 					}
 					ShortChar_Stokes(rh, &slab->geo, 0, mu, to_obs, chi, Sv, I, NULL);
 					for (int n = 0; n < Nspace; n++) {
@@ -654,7 +654,7 @@ static void check_psi_bound(bool_t verbose)
 				for (int mu = 0; mu < NRAYS; mu++)
 					for (int to_obs = 0; to_obs <= 1; to_obs++) {
 						for (int n = 0; n < Nplane; n++)
-							slab->geo.Itop[0][n] = slab->geo.Ibottom[0][n] = 0.0;
+							slab->geo.grid->Itop[0][n] = slab->geo.grid->Ibottom[0][n] = 0.0;
 						ShortChar(rh, &slab->geo, 0, mu, to_obs, slab->chi, slab->S,
 								  slab->I, Psi);
 						for (int n = 0; n < Nspace; n++) {

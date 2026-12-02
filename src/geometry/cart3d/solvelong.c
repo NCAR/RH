@@ -68,7 +68,7 @@ double SolveLong(RHState *rh, Geometry *geometry, Longchar *lc,
 
 	for (ls = 2; ls <= lc->Nst; ls++) {
 		if (ls == lc->Nst) {
-			local  = k * geometry->Nplane + m * geometry->Nx + l;
+			local  = k * geometry->grid->Nplane + m * geometry->grid->Nx + l;
 			chi_dw = chi[local];
 			S_dw   = S[local];
 		} else {
@@ -129,7 +129,7 @@ void SolveLongStokes(RHState *rh, Geometry *geometry, Longchar *lc, StokesGrid *
 
 	for (ls = 2; ls <= lc->Nst; ls++) {
 		if (ls == lc->Nst) {
-			local  = k * geometry->Nplane + m * geometry->Nx + l;
+			local  = k * geometry->grid->Nplane + m * geometry->grid->Nx + l;
 			chi_dw = chi[local];
 			if (bezier) StokesK(rh, nspect, local, chi_dw, K_dw);
 			for (n = 0; n < 4; n++) S_dw[n] = S[n][local];

@@ -34,12 +34,8 @@ typedef struct Grid {
 } Grid;
 
 typedef struct Geometry {
-	enum mass_scale scale;
-	enum boundcond  vboundary[2];
-	int             Ndep;
-	double         *height, *cmass, *tau_ref, *vel, **Itop, **Ibottom;
-	Grid           *grid; /* rh->atmos.grid (linkGeometry) */
-	Rays           *rays; /* rh->model.rays (linkGeometry) */
+	Grid *grid; /* rh->atmos.grid (linkGeometry) */
+	Rays *rays; /* rh->model.rays (linkGeometry) */
 } Geometry;
 
 /* --- Associated function prototypes --               -------------- */

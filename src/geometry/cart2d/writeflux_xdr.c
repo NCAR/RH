@@ -29,7 +29,7 @@ rh_status writeFlux(RHState *rh, char *fileName)
 	const char   routineName[] = "writeFlux";
 	register int k, mu, nspect;
 
-	int     Nrays = rh->model.rays.Nrays, Nx = rh->geometry->Nx;
+	int     Nrays = rh->model.rays.Nrays, Nx = rh->geometry->grid->Nx;
 	double *flux, *wmuz;
 	FILE   *fp_flux;
 	XDR     xdrs;

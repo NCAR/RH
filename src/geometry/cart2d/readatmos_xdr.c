@@ -404,7 +404,7 @@ void freeGeometry(RHState *rh, Geometry *geometry)
 	if (geometry->longchar != NULL) {
 		for (mu = 0; mu < geometry->rays->Nrays; mu++) {
 			if (geometry->longchar[mu] == NULL) continue;
-			for (l = 0; l < 2 * geometry->Nz; l++)
+			for (l = 0; l < 2 * geometry->grid->Nz; l++)
 				if (geometry->longchar[mu][l].Nlc > 0) free(geometry->longchar[mu][l].stencil);
 			free(geometry->longchar[mu]);
 		}

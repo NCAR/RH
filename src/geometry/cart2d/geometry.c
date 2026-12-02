@@ -73,8 +73,8 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 	register int mu, k, l;
 
 	enum SC_order order;
-	enum boundary hboundary = geometry->hboundary;
-	int           Nx = geometry->Nx, Nz = geometry->Nz, Nrays = geometry->rays->Nrays,
+	enum boundary hboundary = geometry->grid->hboundary;
+	int           Nx = geometry->grid->Nx, Nz = geometry->grid->Nz, Nrays = geometry->rays->Nrays,
 		count, Nlongchar = 0, Nstart, Nend;
 	double    mux, muz, dx, dz, fraction;
 	Stencil  *st;
@@ -121,7 +121,7 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 				   --                                        -------------- */
 
 			for (k = 1; k < Nz; k++) {
-				dz = geometry->dz[k - 1];
+				dz = geometry->grid->dz[k - 1];
 
 				count = 0;
 				if (hboundary == PERIODIC)
@@ -131,7 +131,7 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 				for (l = 0; l < Nend; l++) {
 					st = &geometry->stencil[mu][k * Nx + l];
 
-					dx       = geometry->dx[l];
+					dx       = geometry->grid->dx[l];
 					fraction = mux * dz / (muz * dx);
 
 					/* --- Characteristic intersects horizontal grid line? -- - */
@@ -170,7 +170,7 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 				   the reverse (UP) sweep. --                  ------------ */
 
 			for (k = 0; k < Nz - 1; k++) {
-				dz = geometry->dz[k];
+				dz = geometry->grid->dz[k];
 
 				count = 0;
 				if (hboundary == PERIODIC)
@@ -180,7 +180,7 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 				for (l = Nstart; l < Nx; l++) {
 					st = &geometry->stencil[mu][k * Nx + l];
 
-					dx       = geometry->dx[MODULO(l - 1, Nx)];
+					dx       = geometry->grid->dx[MODULO(l - 1, Nx)];
 					fraction = mux * dz / (muz * dx);
 
 					/* --- Characteristic intersects horizontal grid line? -- - */
@@ -219,24 +219,24 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 			/* --- Case for purely vertical rays --          -------------- */
 
 			for (k = 1; k < Nz; k++) {
-				dz = geometry->dz[k - 1];
+				dz = geometry->grid->dz[k - 1];
 				for (l = 0; l < Nx; l++) {
 					st = &geometry->stencil[mu][k * Nx + l];
 					setVertStencil(geometry, st, UPWIND, dz, l, k - 1);
 				}
-				if (geometry->hboundary == PERIODIC) {
+				if (geometry->grid->hboundary == PERIODIC) {
 					lc         = &geometry->longchar[mu][DOWN * Nz + k];
 					lc->Nlc    = 0;
 					lc->lstart = 0;
 				}
 			}
 			for (k = 0; k < Nz - 1; k++) {
-				dz = geometry->dz[k];
+				dz = geometry->grid->dz[k];
 				for (l = 0; l < Nx; l++) {
 					st = &geometry->stencil[mu][k * Nx + l];
 					setVertStencil(geometry, st, DOWNWIND, dz, l, k + 1);
 				}
-				if (geometry->hboundary == PERIODIC) {
+				if (geometry->grid->hboundary == PERIODIC) {
 					lc         = &geometry->longchar[mu][UP * Nz + k];
 					lc->Nlc    = 0;
 					lc->lstart = 0;
@@ -252,7 +252,7 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 				   --                                        -------------- */
 
 			for (k = 1; k < Nz; k++) {
-				dz = geometry->dz[k - 1];
+				dz = geometry->grid->dz[k - 1];
 
 				count = 0;
 				if (hboundary == PERIODIC)
@@ -262,7 +262,7 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 				for (l = Nstart; l < Nx; l++) {
 					st = &geometry->stencil[mu][k * Nx + l];
 
-					dx       = geometry->dx[MODULO(l - 1, Nx)];
+					dx       = geometry->grid->dx[MODULO(l - 1, Nx)];
 					fraction = -mux * dz / (muz * dx);
 
 					/* --- Characteristic intersects horizontal grid line? -- - */
@@ -301,7 +301,7 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 				   the reverse (UP) sweep. --                  ------------ */
 
 			for (k = 0; k < Nz - 1; k++) {
-				dz = geometry->dz[k];
+				dz = geometry->grid->dz[k];
 
 				count = 0;
 				if (hboundary == PERIODIC)
@@ -311,7 +311,7 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 				for (l = 0; l < Nend; l++) {
 					st = &geometry->stencil[mu][k * Nx + l];
 
-					dx       = geometry->dx[l];
+					dx       = geometry->grid->dx[l];
 					fraction = -mux * dz / (muz * dx);
 
 					/* --- Characteristic intersects horizontal grid line? -- - */
@@ -359,7 +359,7 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 void setVertStencil(Geometry *geometry, Stencil *stencil,
 					enum direction direction, double ds, int l, int k)
 {
-	int Nx = geometry->Nx;
+	int Nx = geometry->grid->Nx;
 
 	/* --- Purely vertical ray: the up- or downwind point is grid
 		   point (l, k) itself --                         -------------- */
@@ -385,8 +385,8 @@ rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
 {
 	const char routineName[] = "setStencil";
 
-	const bool_t periodic = (geometry->hboundary == PERIODIC);
-	const int    Nx = geometry->Nx, Nz = geometry->Nz;
+	const bool_t periodic = (geometry->grid->hboundary == PERIODIC);
+	const int    Nx = geometry->grid->Nx, Nz = geometry->grid->Nz;
 	int          p[4];
 	double       h[3];
 
@@ -427,7 +427,7 @@ rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
 			stencil->index[direction][n] = (p[n] < 0) ? -1 : k * Nx + p[n];
 		}
 		for (int n = 0; n < 3; n++)
-			h[n] = (p[n] < 0 || p[n + 1] < 0) ? 0.0 : geometry->dx[p[n]];
+			h[n] = (p[n] < 0 || p[n + 1] < 0) ? 0.0 : geometry->grid->dx[p[n]];
 	} else {
 		if (periodic) l = MODULO(l, Nx);
 		for (int n = 0; n < 4; n++) {
@@ -439,7 +439,7 @@ rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
 		else
 			p[0] = stencil->index[direction][0] = -1;
 		for (int n = 0; n < 3; n++)
-			h[n] = (p[n] < 0 || p[n + 1] < 0) ? 0.0 : geometry->dz[p[n]];
+			h[n] = (p[n] < 0 || p[n + 1] < 0) ? 0.0 : geometry->grid->dz[p[n]];
 	}
 	if (p[1] < 0 || p[2] < 0 || h[1] <= 0.0)
 		RH_ASSERT(rh, FALSE, routineName, "Interpolation interval outside the grid");
@@ -480,7 +480,7 @@ rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
 {
 	register int l, n;
 
-	int Nx = geometry->Nx, Nz = geometry->Nz, dl, k_upwind, count,
+	int Nx = geometry->grid->Nx, Nz = geometry->grid->Nz, dl, k_upwind, count,
 		l_intersect;
 	double mux, muz, dx_total, dx_intersect, dz, dz_total, ds_total,
 		ds, fraction;
@@ -499,7 +499,7 @@ rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
 	l = lc->lstart;
 	if (sweep == DOWN) {
 		k_upwind = k - 1;
-		dz       = geometry->dz[k_upwind];
+		dz       = geometry->grid->dz[k_upwind];
 		if (mux >= 0.0) {
 			dl = 1;
 		} else {
@@ -507,7 +507,7 @@ rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
 		}
 	} else {
 		k_upwind = k + 1;
-		dz       = geometry->dz[k];
+		dz       = geometry->grid->dz[k];
 		if (mux >= 0.0) {
 			dl = -1;
 		} else {
@@ -522,7 +522,7 @@ rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
 
 	if (dl > 0) {
 		while (dx_total < dx_intersect) {
-			dx_total += geometry->dx[l];
+			dx_total += geometry->grid->dx[l];
 			l = MODULO(l + 1, Nx);
 			count++;
 		}
@@ -530,7 +530,7 @@ rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
 	} else {
 		while (dx_total < dx_intersect) {
 			l = MODULO(l - 1, Nx);
-			dx_total += geometry->dx[l];
+			dx_total += geometry->grid->dx[l];
 			count++;
 		}
 	}
@@ -549,11 +549,11 @@ rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
 	/* --- Store the interpolation in the horizontal grid line -- ----- */
 
 	if (dl > 0) {
-		fraction = 1.0 - (dx_total - dx_intersect) / geometry->dx[l];
-		ds       = fraction * geometry->dx[l] / fabs(mux);
+		fraction = 1.0 - (dx_total - dx_intersect) / geometry->grid->dx[l];
+		ds       = fraction * geometry->grid->dx[l] / fabs(mux);
 	} else {
-		fraction = (dx_total - dx_intersect) / geometry->dx[l];
-		ds       = (1.0 - fraction) * geometry->dx[l] / fabs(mux);
+		fraction = (dx_total - dx_intersect) / geometry->grid->dx[l];
+		ds       = (1.0 - fraction) * geometry->grid->dx[l] / fabs(mux);
 	}
 	RH_TRY(setStencil(rh, geometry, &lc->stencil[0], UPWIND, HORIZONTAL, ds,
 					  fraction, l, k_upwind, order, sweep));
@@ -570,7 +570,7 @@ rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
 			l_intersect = MODULO(l + 1, Nx);
 
 		l  = MODULO(l - dl, Nx);
-		ds = geometry->dx[l] / fabs(mux);
+		ds = geometry->grid->dx[l] / fabs(mux);
 		if (sweep == DOWN) {
 			fraction = dz_total / dz;
 			RH_TRY(setStencil(rh, geometry, &lc->stencil[n], UPWIND, VERTICAL, ds,

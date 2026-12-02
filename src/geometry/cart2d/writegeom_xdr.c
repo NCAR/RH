@@ -31,7 +31,7 @@ rh_status writeGeometry(RHState *rh, Geometry *geometry)
 	const char routineName[] = "writeGeometry";
 
 	int result, Nrays = geometry->rays->Nrays,
-				Nspace = (geometry->Nx * geometry->Nz);
+				Nspace = (geometry->grid->Nx * geometry->grid->Nz);
 	FILE *fp_out;
 	XDR   xdrs;
 
@@ -45,8 +45,8 @@ rh_status writeGeometry(RHState *rh, Geometry *geometry)
 
 	result = xdr_enum(&xdrs, (enum_t *) &rh->model.topology);
 	result &= xdr_int(&xdrs, &geometry->rays->Nrays);
-	result &= xdr_int(&xdrs, &geometry->Nx);
-	result &= xdr_int(&xdrs, &geometry->Nz);
+	result &= xdr_int(&xdrs, &geometry->grid->Nx);
+	result &= xdr_int(&xdrs, &geometry->grid->Nz);
 	result &= xdr_enum(&xdrs, (enum_t *) &rh->model.rays.angleSet.set);
 
 	result &= xdr_vector(&xdrs, (char *) geometry->rays->mux, Nrays,
@@ -55,13 +55,13 @@ rh_status writeGeometry(RHState *rh, Geometry *geometry)
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	result &= xdr_vector(&xdrs, (char *) geometry->rays->wmu, Nrays,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->x, geometry->Nx,
+	result &= xdr_vector(&xdrs, (char *) geometry->grid->x, geometry->grid->Nx,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->z, geometry->Nz,
+	result &= xdr_vector(&xdrs, (char *) geometry->grid->z, geometry->grid->Nz,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->vx, Nspace,
+	result &= xdr_vector(&xdrs, (char *) geometry->grid->vx, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->vz, Nspace,
+	result &= xdr_vector(&xdrs, (char *) geometry->grid->vz, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		xdr_destroy(&xdrs);

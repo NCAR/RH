@@ -339,7 +339,7 @@ static void solveAndWrite(RHState *rh, int run)
 		niter++;
 	}
 	if (rh->model.hydrostatic) {
-		rh->geometry->scale = COLUMN_MASS;
+		rh->geometry->grid->scale = COLUMN_MASS;
 		ExitOnError(rh, convertScales(rh, rh->geometry));
 	}
 	ExitOnError(rh, writeInput(rh));

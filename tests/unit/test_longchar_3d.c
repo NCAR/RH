@@ -93,20 +93,20 @@ static Mesh *mesh_new(int N, double chi0)
 	ms->S     = malloc(Nspace * sizeof(double));
 	ms->I     = malloc(Nspace * sizeof(double));
 
-	geo->x_boundary = geo->y_boundary = PERIODIC;
-	geo->z_boundary_value[TOP]        = ZERO;
-	geo->z_boundary_value[BOTTOM]     = IRRADIATED;
-	geo->Nx                           = N;
-	geo->Ny                           = N;
-	geo->Nz                           = Nz;
-	geo->Nplane                       = Nplane;
-	geo->rays->Nrays                  = NRAYS;
-	geo->dx = geo->dy = dx;
+	geo->grid->x_boundary = geo->grid->y_boundary = PERIODIC;
+	geo->grid->z_boundary_value[TOP]              = ZERO;
+	geo->grid->z_boundary_value[BOTTOM]           = IRRADIATED;
+	geo->grid->Nx                                 = N;
+	geo->grid->Ny                                 = N;
+	geo->grid->Nz                                 = Nz;
+	geo->grid->Nplane                             = Nplane;
+	geo->rays->Nrays                              = NRAYS;
+	geo->grid->dx = geo->grid->dy = dx;
 
-	geo->z = malloc(Nz * sizeof(double));
+	geo->grid->z = malloc(Nz * sizeof(double));
 	for (int k = 0; k < Nz; k++) {
-		geo->z[k]  = -k * Q * dx;
-		ms->tau[k] = -chi0 * geo->z[k];
+		geo->grid->z[k] = -k * Q * dx;
+		ms->tau[k]      = -chi0 * geo->grid->z[k];
 	}
 	for (int k = 0; k < Nz; k++)
 		for (int m = 0; m < N; m++)
@@ -127,8 +127,8 @@ static Mesh *mesh_new(int N, double chi0)
 		geo->rays->muz[mu] = ray_mu[mu][2];
 		geo->rays->wmu[mu] = 1.0 / NRAYS;
 	}
-	geo->Itop    = matrix_double(rh, 1, Nplane);
-	geo->Ibottom = matrix_double(rh, 1, Nplane);
+	geo->grid->Itop    = matrix_double(rh, 1, Nplane);
+	geo->grid->Ibottom = matrix_double(rh, 1, Nplane);
 
 	fillMesh(rh, geo);
 	return ms;
@@ -158,9 +158,9 @@ static void mesh_free(Mesh *ms)
 	}
 	free(geo->stencil_uw);
 	free(geo->stencil_dw);
-	freeMatrix(rh, (void **) geo->Itop);
-	freeMatrix(rh, (void **) geo->Ibottom);
-	free(geo->z);
+	freeMatrix(rh, (void **) geo->grid->Itop);
+	freeMatrix(rh, (void **) geo->grid->Ibottom);
+	free(geo->grid->z);
 	free(geo->rays->mux);
 	free(geo->rays->muy);
 	free(geo->rays->muz);
@@ -207,9 +207,9 @@ static Errors mesh_errors(Mesh *ms, double *Isave)
 			for (int n = 0; n < Nplane; n++) {
 				double phi = 2.0 * M_PI * (n % N + n / N) * ms->dx;
 
-				ms->geo.Itop[0][n]    = 0.0;
-				ms->geo.Ibottom[0][n] = I_exact(s_lin, ms->tau[Nz - 1], 0.0, muz, TRUE) +
-										I_horizontal(phi, kappa, INFINITY);
+				ms->geo.grid->Itop[0][n]    = 0.0;
+				ms->geo.grid->Ibottom[0][n] = I_exact(s_lin, ms->tau[Nz - 1], 0.0, muz, TRUE) +
+											  I_horizontal(phi, kappa, INFINITY);
 			}
 			ShortChar(rh, &ms->geo, 0, mu, to_obs, ms->chi, ms->S, ms->I, NULL);
 			if (Isave)

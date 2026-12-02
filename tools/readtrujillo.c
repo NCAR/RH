@@ -63,39 +63,39 @@ int main(int argc, char *argv[])
 	atmos.ID[ATMOS_ID_WIDTH - 1] = '\0';
 
 	ExitOnError(rh, getLine(rh, fp_Trujillo, COMMENT_CHAR, line));
-	Nread = sscanf(line, "%d", &geometry.Ndep);
+	Nread = sscanf(line, "%d", &geometry.grid->Ndep);
 	if (Nread != 1) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 	}
-	atmos.Nspace = geometry.Ndep;
+	atmos.Nspace = geometry.grid->Ndep;
 
-	atmos.gravity    = POW10(4.44);
-	geometry.scale   = TAU500;
-	geometry.tau_ref = (double *) malloc(geometry.Ndep * sizeof(double));
+	atmos.gravity          = POW10(4.44);
+	geometry.grid->scale   = TAU500;
+	geometry.grid->tau_ref = (double *) malloc(geometry.grid->Ndep * sizeof(double));
 
-	atmos.T      = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.ne     = (double *) malloc(geometry.Ndep * sizeof(double));
-	geometry.vel = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.vturb  = (double *) malloc(geometry.Ndep * sizeof(double));
+	atmos.T            = (double *) malloc(geometry.grid->Ndep * sizeof(double));
+	atmos.ne           = (double *) malloc(geometry.grid->Ndep * sizeof(double));
+	geometry.grid->vel = (double *) malloc(geometry.grid->Ndep * sizeof(double));
+	atmos.vturb        = (double *) malloc(geometry.grid->Ndep * sizeof(double));
 
-	atmos.B       = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.gamma_B = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.chi_B   = (double *) malloc(geometry.Ndep * sizeof(double));
+	atmos.B       = (double *) malloc(geometry.grid->Ndep * sizeof(double));
+	atmos.gamma_B = (double *) malloc(geometry.grid->Ndep * sizeof(double));
+	atmos.chi_B   = (double *) malloc(geometry.grid->Ndep * sizeof(double));
 
-	for (k = geometry.Ndep - 1; k >= 0; k--) {
+	for (k = geometry.grid->Ndep - 1; k >= 0; k--) {
 		ExitOnError(rh, getLine(rh, fp_Trujillo, COMMENT_CHAR, line));
 		Nread = sscanf(line, "%lf %lf %lf %lf %lf %lf %lf %lf",
-					   &geometry.tau_ref[k], &atmos.T[k], &Pe, &atmos.vturb[k],
-					   &atmos.B[k], &geometry.vel[k], &atmos.gamma_B[k],
+					   &geometry.grid->tau_ref[k], &atmos.T[k], &Pe, &atmos.vturb[k],
+					   &atmos.B[k], &geometry.grid->vel[k], &atmos.gamma_B[k],
 					   &atmos.chi_B[k]);
 		if (Nread != 8) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 		}
 
-		geometry.tau_ref[k] = POW10(geometry.tau_ref[k]);
-		atmos.ne[k]         = (Pe * ERG_TO_JOULE) / (KBOLTZMANN * atmos.T[k]);
+		geometry.grid->tau_ref[k] = POW10(geometry.grid->tau_ref[k]);
+		atmos.ne[k]               = (Pe * ERG_TO_JOULE) / (KBOLTZMANN * atmos.T[k]);
 
-		geometry.vel[k] *= CM_TO_M;
+		geometry.grid->vel[k] *= CM_TO_M;
 		atmos.vturb[k] *= CM_TO_M;
 
 		atmos.B[k] *= GAUSS_TO_TESLA;

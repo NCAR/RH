@@ -161,7 +161,7 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 
 			/* --- Fill right hand side --                   -------------- */
 
-			f[0] -= C2 * rh->geometry->cmass[k] / rh->atmos.T[k];
+			f[0] -= C2 * rh->geometry->grid->cmass[k] / rh->atmos.T[k];
 			if (rh->atmos.Stokes) f[0] += C3 * SQ(rh->atmos.B[k]) / rh->atmos.T[k];
 
 			/* --- Solve linearized set --                   -------------- */

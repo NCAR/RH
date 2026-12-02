@@ -366,8 +366,8 @@ static void freeStencils(Stencil **st, int Nrays, int Nz)
 void freeGeometry(RHState *rh, Geometry *geometry)
 {
 	(void) rh;
-	freeStencils(geometry->stencil_uw, geometry->rays->Nrays, geometry->Nz);
-	freeStencils(geometry->stencil_dw, geometry->rays->Nrays, geometry->Nz);
+	freeStencils(geometry->stencil_uw, geometry->rays->Nrays, geometry->grid->Nz);
+	freeStencils(geometry->stencil_dw, geometry->rays->Nrays, geometry->grid->Nz);
 	geometry->stencil_uw = geometry->stencil_dw = NULL;
 	geometry->Nlongchar                         = 0;
 }

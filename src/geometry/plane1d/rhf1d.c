@@ -105,7 +105,7 @@ int main(int argc, char *argv[])
 	/* --- Write output files --                         -------------- */
 
 	if (rh->model.hydrostatic) {
-		rh->geometry->scale = COLUMN_MASS;
+		rh->geometry->grid->scale = COLUMN_MASS;
 		ExitOnError(rh, convertScales(rh, rh->geometry));
 	}
 	getCPU(rh, 1, TIME_START, NULL);
