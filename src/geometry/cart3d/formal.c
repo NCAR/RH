@@ -83,7 +83,7 @@ static bool_t checkTau_3D(RHState *rh, int nspect, int mu, int to_obs, const dou
 						  enum negtau_quadrature quad)
 {
 	return negTauColumns(rh, nspect, mu, to_obs, rh->geometry->Nz, rh->geometry->Nplane, chi,
-						 rh->geometry->z, rh->geometry->rays->muz[mu], quad);
+						 rh->geometry->z, rh->model.rays.muz[mu], quad);
 }
 /* ------- end ---------------------------- checkTau_3D.c ----------- */
 
@@ -111,11 +111,11 @@ static void emergent_3D(RHState *rh, int nspect, int mu, const double *I, double
 
 static double muz_3D(RHState *rh, int mu)
 {
-	return rh->geometry->rays->muz[mu];
+	return rh->model.rays.muz[mu];
 }
 static double wmu_3D(RHState *rh, int mu)
 {
-	return rh->geometry->rays->wmu[mu];
+	return rh->model.rays.wmu[mu];
 }
 
 /* --- The operations of the 3-D geometry for the driver -- -------- */

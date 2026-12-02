@@ -74,8 +74,8 @@ double RII(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int 
 		xg[N_GAUSS_QUADR], wg[N_GAUSS_QUADR], rii, mu12, muz1, muz2,
 		sin_theta, cos_theta, sec_theta, csc_theta2, theta, thetap;
 
-	muz1 = rh->geometry->rays->muz[mu1];
-	muz2 = rh->geometry->rays->muz[mu2];
+	muz1 = rh->model.rays.muz[mu1];
+	muz2 = rh->model.rays.muz[mu2];
 	mu12 = 1.0 - SQ(muz1) - SQ(muz2);
 
 	theta1     = acos(muz1);

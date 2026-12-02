@@ -73,6 +73,7 @@ typedef rh_status (*Solver2D)(RHState *, Geometry *, int, int, bool_t, double *,
 
 typedef struct {
 	Geometry geo;
+	Rays     rays;
 	int      Nz;
 	double  *tau, *chi, *S, *I, *Psi, *S1;
 } Slab;
@@ -83,6 +84,7 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 	Geometry *geo    = &slab->geo;
 	int       Nspace = NX * Nz;
 
+	geo->rays = &slab->rays;
 	slab->Nz  = Nz;
 	slab->tau = malloc(Nz * sizeof(double));
 	slab->chi = malloc(Nspace * sizeof(double));
@@ -96,7 +98,7 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 	geo->bvalue[BOTTOM] = IRRADIATED;
 	geo->Nx             = NX;
 	geo->Nz             = Nz;
-	geo->Nrays          = NRAYS;
+	geo->rays->Nrays    = NRAYS;
 
 	geo->x  = malloc(NX * sizeof(double));
 	geo->dx = malloc(NX * sizeof(double));
@@ -114,15 +116,15 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 	geo->dz[Nz - 1] = 0.0;
 	for (int n = 0; n < Nspace; n++) slab->chi[n] = 1.0;
 
-	geo->mux = malloc(NRAYS * sizeof(double));
-	geo->muy = malloc(NRAYS * sizeof(double));
-	geo->muz = malloc(NRAYS * sizeof(double));
-	geo->wmu = malloc(NRAYS * sizeof(double));
+	geo->rays->mux = malloc(NRAYS * sizeof(double));
+	geo->rays->muy = malloc(NRAYS * sizeof(double));
+	geo->rays->muz = malloc(NRAYS * sizeof(double));
+	geo->rays->wmu = malloc(NRAYS * sizeof(double));
 	for (int mu = 0; mu < NRAYS; mu++) {
-		geo->mux[mu] = ray_mux[mu];
-		geo->muz[mu] = ray_muz[mu];
-		geo->muy[mu] = sqrt(MAX(0.0, 1.0 - SQ(ray_mux[mu]) - SQ(ray_muz[mu])));
-		geo->wmu[mu] = 1.0 / NRAYS;
+		geo->rays->mux[mu] = ray_mux[mu];
+		geo->rays->muz[mu] = ray_muz[mu];
+		geo->rays->muy[mu] = sqrt(MAX(0.0, 1.0 - SQ(ray_mux[mu]) - SQ(ray_muz[mu])));
+		geo->rays->wmu[mu] = 1.0 / NRAYS;
 	}
 	geo->Itop    = matrix_double(rh, 1, NX);
 	geo->Ibottom = matrix_double(rh, 1, NX);
@@ -138,7 +140,7 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 
 static void mesh_free(Geometry *geo)
 {
-	for (int mu = 0; mu < geo->Nrays; mu++) {
+	for (int mu = 0; mu < geo->rays->Nrays; mu++) {
 		free(geo->stencil[mu]);
 		if (geo->longchar == NULL) continue;
 		for (int k = 1; k < geo->Nz; k++)
@@ -157,10 +159,10 @@ static void mesh_free(Geometry *geo)
 	free(geo->dx);
 	free(geo->z);
 	free(geo->dz);
-	free(geo->mux);
-	free(geo->muy);
-	free(geo->muz);
-	free(geo->wmu);
+	free(geo->rays->mux);
+	free(geo->rays->muy);
+	free(geo->rays->muz);
+	free(geo->rays->wmu);
 }
 
 static void slab_free(Slab *slab)
@@ -735,22 +737,24 @@ static void check_stencils(bool_t verbose)
 	const double mux[Nrays] = {0.6, -0.6, 0.95, -0.95, 0.2, -0.2},
 				 muz[Nrays] = {0.5, 0.5, 0.15, 0.15, 0.9, 0.9};
 	Geometry geo            = {0};
+	Rays     rays           = {0};
 	double   X[Nx * Nz], Z[Nx * Nz], L[Nx * Nz], Qx[Nx * Nz], Qz[Nx * Nz];
 	double   err_lin = 0.0, err_quad = 0.0, err_long = 0.0;
 	int      n_lin = 0, n_quad = 0, n_long = 0;
 
-	geo.hboundary = PERIODIC;
-	geo.Nx        = Nx;
-	geo.Nz        = Nz;
-	geo.Nrays     = Nrays;
-	geo.x         = malloc(Nx * sizeof(double));
-	geo.dx        = malloc(Nx * sizeof(double));
-	geo.z         = malloc(Nz * sizeof(double));
-	geo.dz        = malloc(Nz * sizeof(double));
-	geo.mux       = malloc(Nrays * sizeof(double));
-	geo.muy       = malloc(Nrays * sizeof(double));
-	geo.muz       = malloc(Nrays * sizeof(double));
-	geo.wmu       = malloc(Nrays * sizeof(double));
+	geo.rays        = &rays;
+	geo.hboundary   = PERIODIC;
+	geo.Nx          = Nx;
+	geo.Nz          = Nz;
+	geo.rays->Nrays = Nrays;
+	geo.x           = malloc(Nx * sizeof(double));
+	geo.dx          = malloc(Nx * sizeof(double));
+	geo.z           = malloc(Nz * sizeof(double));
+	geo.dz          = malloc(Nz * sizeof(double));
+	geo.rays->mux   = malloc(Nrays * sizeof(double));
+	geo.rays->muy   = malloc(Nrays * sizeof(double));
+	geo.rays->muz   = malloc(Nrays * sizeof(double));
+	geo.rays->wmu   = malloc(Nrays * sizeof(double));
 	for (int l = 0; l < Nx; l++) {
 		geo.dx[l] = (l % 3 == 0) ? 0.7 : ((l % 3 == 1) ? 1.0 : 1.3);
 		geo.x[l]  = (l == 0) ? 10.0 : geo.x[l - 1] + geo.dx[l - 1];
@@ -760,10 +764,10 @@ static void check_stencils(bool_t verbose)
 	for (int k = 0; k < Nz - 1; k++) geo.dz[k] = geo.z[k] - geo.z[k + 1];
 	geo.dz[Nz - 1] = 0.0;
 	for (int mu = 0; mu < Nrays; mu++) {
-		geo.mux[mu] = mux[mu];
-		geo.muz[mu] = muz[mu];
-		geo.muy[mu] = sqrt(MAX(0.0, 1.0 - SQ(mux[mu]) - SQ(muz[mu])));
-		geo.wmu[mu] = 1.0 / Nrays;
+		geo.rays->mux[mu] = mux[mu];
+		geo.rays->muz[mu] = muz[mu];
+		geo.rays->muy[mu] = sqrt(MAX(0.0, 1.0 - SQ(mux[mu]) - SQ(muz[mu])));
+		geo.rays->wmu[mu] = 1.0 / Nrays;
 	}
 	CHECK_OK(fillMesh(rh, &geo));
 

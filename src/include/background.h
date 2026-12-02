@@ -81,7 +81,7 @@ typedef struct {
 	int ne_generation; /* the atmosphere ne_iter counts (Q-67) */
 } BackgroundState;
 
-/* --- rh->kurucz (kurucz.c): per-point tables that depend only on
+/* --- rh->model.kurucz (kurucz.c): per-point tables that depend only on
 	   the atmosphere, the element or the ionization stage, and not on
 	   wavelength. They are filled by rlk_prepare, are read-only
 	   afterwards, and are released by rlk_cleanup -- -------------- */

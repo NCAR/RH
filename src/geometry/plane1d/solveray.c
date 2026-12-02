@@ -104,11 +104,11 @@ int main(int argc, char *argv[])
 	}
 	/* --- redefine geometry for just this one ray --    -------------- */
 
-	rh->model.rays.Nrays = rh->geometry->rays->Nrays = 1;
-	rh->geometry->rays->muz[0]                       = muz;
-	rh->geometry->rays->mux[0]                       = sqrt(1.0 - SQ(rh->geometry->rays->muz[0]));
-	rh->geometry->rays->muy[0]                       = 0.0;
-	rh->geometry->rays->wmu[0]                       = 1.0;
+	rh->model.rays.Nrays  = 1;
+	rh->model.rays.muz[0] = muz;
+	rh->model.rays.mux[0] = sqrt(1.0 - SQ(rh->model.rays.muz[0]));
+	rh->model.rays.muy[0] = 0.0;
+	rh->model.rays.wmu[0] = 1.0;
 	if (rh->atmos.Stokes) Bproject(rh);
 
 	rh->model.input.startJ = OLD_J;

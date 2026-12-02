@@ -21,7 +21,7 @@
 	   -- 2-D and 3-D: readAtmos of a file that does not open, of one
 		  that ends early and of one with an invalid boundary value (the
 		  XDR stream destroyed, the file closed); an angle set the
-		  geometry does not know (getAngleQuadr, RH_E_INPUT); a magnetic
+		  geometry does not know (initRays, RH_E_INPUT); a magnetic
 		  field file that does not open (readB, the last read); a complete
 		  atmosphere read (the file stays open for getBoundary) and then
 		  getBoundary that cannot read the irradiation (the file closed);
@@ -132,6 +132,7 @@ static void fresh(void)
 	if (Nused >= 0) atm[Nused] = rh->atmos;
 	Nused++;
 	memset(&rh->atmos, 0, sizeof(rh->atmos));
+	geo[Nused].rays = &rh->model.rays;
 }
 
 static void testMULTI(void)
@@ -234,9 +235,11 @@ static void testScales(void)
 static void testBoundary(void)
 {
 	static Geometry geo;
+	static Rays     rays;
 	int             nopen = openFds();
 
-	geo.Nrays                 = 2;
+	geo.rays                  = &rays;
+	geo.rays->Nrays           = 2;
 	geo.vboundary[TOP]        = IRRADIATED;
 	geo.vboundary[BOTTOM]     = THERMALIZED;
 	rh->model.spectrum.Nspect = 3;
@@ -344,6 +347,7 @@ static void fresh(void)
 	if (Nused >= 0) atm[Nused] = rh->atmos;
 	Nused++;
 	memset(&rh->atmos, 0, sizeof(rh->atmos));
+	geo[Nused].rays = &rh->model.rays;
 }
 
 static void testAtmos(void)
@@ -429,15 +433,17 @@ static void testAtmos(void)
 static void testSolvers(void)
 {
 	static Geometry geo;
+	static Rays     rays;
 	static double   mux[1] = {0.5}, chi[6], S[6], I[6], *Sv[4], *Iv[4], buf[2][24];
 	Stencil         st;
 	int             nopen = openFds();
 
+	geo.rays        = &rays;
 	geo.Nx          = 2;
 	geo.Nz          = 3;
 	geo.hboundary   = PERIODIC;
 	geo.bvalue[TOP] = THERMALIZED;
-	geo.mux         = mux;
+	geo.rays->mux   = mux;
 	for (int n = 0; n < 4; n++) {
 		Sv[n] = buf[0] + 6 * n;
 		Iv[n] = buf[1] + 6 * n;

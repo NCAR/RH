@@ -56,6 +56,7 @@ static const double ray_mu[NRAYS][3] = {{0.6, 0.3, 0.7416198487095663},
 
 typedef struct {
 	Geometry geo;
+	Rays     rays;
 	int      Nz;
 	double  *tau, *chi, *S, *I;
 } Slab;
@@ -66,6 +67,7 @@ static Slab *slab_new(int Nz, double DX)
 	Geometry *geo    = &slab->geo;
 	int       Nplane = NX * NY, Nspace = Nplane * Nz;
 
+	geo->rays = &slab->rays;
 	slab->Nz  = Nz;
 	slab->tau = malloc(Nz * sizeof(double));
 	slab->chi = malloc(Nspace * sizeof(double));
@@ -79,7 +81,7 @@ static Slab *slab_new(int Nz, double DX)
 	geo->Ny                           = NY;
 	geo->Nz                           = Nz;
 	geo->Nplane                       = Nplane;
-	geo->Nrays                        = NRAYS;
+	geo->rays->Nrays                  = NRAYS;
 	geo->dx = geo->dy = DX;
 
 	geo->z = malloc(Nz * sizeof(double));
@@ -89,15 +91,15 @@ static Slab *slab_new(int Nz, double DX)
 	}
 	for (int n = 0; n < Nspace; n++) slab->chi[n] = 1.0;
 
-	geo->mux = malloc(NRAYS * sizeof(double));
-	geo->muy = malloc(NRAYS * sizeof(double));
-	geo->muz = malloc(NRAYS * sizeof(double));
-	geo->wmu = malloc(NRAYS * sizeof(double));
+	geo->rays->mux = malloc(NRAYS * sizeof(double));
+	geo->rays->muy = malloc(NRAYS * sizeof(double));
+	geo->rays->muz = malloc(NRAYS * sizeof(double));
+	geo->rays->wmu = malloc(NRAYS * sizeof(double));
 	for (int mu = 0; mu < NRAYS; mu++) {
-		geo->mux[mu] = ray_mu[mu][0];
-		geo->muy[mu] = ray_mu[mu][1];
-		geo->muz[mu] = ray_mu[mu][2];
-		geo->wmu[mu] = 1.0 / NRAYS;
+		geo->rays->mux[mu] = ray_mu[mu][0];
+		geo->rays->muy[mu] = ray_mu[mu][1];
+		geo->rays->muz[mu] = ray_mu[mu][2];
+		geo->rays->wmu[mu] = 1.0 / NRAYS;
 	}
 	geo->Itop    = matrix_double(rh, 1, Nplane);
 	geo->Ibottom = matrix_double(rh, 1, Nplane);
@@ -440,24 +442,25 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 		Geometry   *geo = pos_mesh[set][i] = calloc(1, sizeof(Geometry));
 		const char *iname                  = (i == 0) ? "linear" : "bicubic";
 
+		geo->rays                      = calloc(1, sizeof(Rays)); /* kept with the mesh */
 		rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
 		geo->x_boundary = geo->y_boundary = PERIODIC;
 		geo->Nx = geo->Ny = N;
 		geo->Nz           = Nz;
 		geo->Nplane       = Nplane;
-		geo->Nrays        = Nrays;
+		geo->rays->Nrays  = Nrays;
 		geo->dx = geo->dy = dx;
 		geo->z            = malloc(Nz * sizeof(double));
 		for (int kk = 0; kk < Nz; kk++) geo->z[kk] = -dtau * kk * (1.0 + 0.04 * kk);
-		geo->mux = malloc(Nrays * sizeof(double));
-		geo->muy = malloc(Nrays * sizeof(double));
-		geo->muz = malloc(Nrays * sizeof(double));
-		geo->wmu = malloc(Nrays * sizeof(double));
+		geo->rays->mux = malloc(Nrays * sizeof(double));
+		geo->rays->muy = malloc(Nrays * sizeof(double));
+		geo->rays->muz = malloc(Nrays * sizeof(double));
+		geo->rays->wmu = malloc(Nrays * sizeof(double));
 		for (int mu = 0; mu < Nrays; mu++) {
-			geo->mux[mu] = rays[mu][0];
-			geo->muy[mu] = rays[mu][1];
-			geo->muz[mu] = rays[mu][2];
-			geo->wmu[mu] = 1.0 / Nrays;
+			geo->rays->mux[mu] = rays[mu][0];
+			geo->rays->muy[mu] = rays[mu][1];
+			geo->rays->muz[mu] = rays[mu][2];
+			geo->rays->wmu[mu] = 1.0 / Nrays;
 		}
 		fillMesh(rh, geo);
 

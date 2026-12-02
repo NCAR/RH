@@ -12,10 +12,9 @@
 
 	   Write the record structure of the output file to a separate file
 	   (ASRS_DOT_OUT). The record structure is an integer array of size
-	   spectrum.Nspect in a static atmosphere and spectrum.Nspect *
-	   atmos.Nrays otherwise. Whenever a wavelength has no overlap with
-	   an active transition the record number for that wavelength is set
-	   to -1;
+	   Nspect in a static atmosphere and Nspect * Nrays otherwise.
+	   Whenever a wavelength has no overlap with an active transition
+	   the record number for that wavelength is set to -1;
 
 	   XDR (external data representation) version. --  -------------- */
 

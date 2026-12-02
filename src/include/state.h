@@ -27,7 +27,17 @@
 	   handles and the thread-local Jgas buffers of readj.c (phase 5).
 	   Return buffers are the caller's, and the warn-once flags are
 	   here (Q-50).
-	   --                                              -------------- */
+
+	 - The model (Q-68, part 2): rh->model holds what is built once
+	   from the options and the model files, whatever the atmosphere:
+	   the options (input) and the topology, the species and Kurucz
+	   lines, the wavelength grid and its active sets, and the rays.
+	   The rays are made once by initRays of the geometry, which a
+	   program calls after readInput; the geometry points to them
+	   (geometry->rays, set by linkGeometry). The radiation field is
+	   rh->radiation until the solver part (part 4). The model is
+	   still written during a run in a few places (docs/changes/
+	   Q-68-2.md lists them). --                       -------------- */
 
 #include "rh.h"
 #include "atom.h"

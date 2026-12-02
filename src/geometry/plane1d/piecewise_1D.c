@@ -56,7 +56,7 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 	int    k_start, k_end, dk, Ndep = rh->geometry->Ndep;
 	double dtau_uw, dS_uw, I_uw = 0.0, w[2], zmu, Bnu[2], T0 = 0.0;
 
-	zmu = 0.5 / rh->geometry->rays->muz[mu];
+	zmu = 0.5 / rh->model.rays.muz[mu];
 
 	/* --- Distinguish between rays going from BOTTOM to TOP
 		   (to_obs == TRUE), and vice versa --      -------------- */

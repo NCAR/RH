@@ -67,7 +67,7 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 	ztmp = (double *) mallocOrAbort(Ndep * sizeof(double));
 	Stmp = (double *) mallocOrAbort(Ndep * sizeof(double));
 
-	zmu = 0.5 / rh->geometry->rays->muz[mu];
+	zmu = 0.5 / rh->model.rays.muz[mu];
 	for (k = 0; k < Ndep - 1; k++) {
 		dtau[k] = zmu * (chi[k] + chi[k + 1]) *
 				  (rh->geometry->height[k] - rh->geometry->height[k + 1]);

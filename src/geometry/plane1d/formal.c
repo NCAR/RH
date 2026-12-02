@@ -153,7 +153,7 @@ static bool_t checkTau_1D(RHState *rh, int nspect, int mu, int to_obs, const dou
 						  enum negtau_quadrature quad)
 {
 	return negTauColumns(rh, nspect, mu, to_obs, rh->atmos.Nspace, 1, chi,
-						 rh->geometry->height, rh->geometry->rays->muz[mu], quad);
+						 rh->geometry->height, rh->model.rays.muz[mu], quad);
 }
 /* ------- end ---------------------------- checkTau_1D.c ----------- */
 
@@ -172,11 +172,11 @@ static void emergent_1D(RHState *rh, int nspect, int mu, const double *I, double
 
 static double muz_1D(RHState *rh, int mu)
 {
-	return rh->geometry->rays->muz[mu];
+	return rh->model.rays.muz[mu];
 }
 static double wmu_1D(RHState *rh, int mu)
 {
-	return rh->geometry->rays->wmu[mu];
+	return rh->model.rays.wmu[mu];
 }
 
 /* --- The operations of the 1-D geometry for the driver -- -------- */

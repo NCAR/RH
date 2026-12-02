@@ -29,7 +29,7 @@ rh_status writeFlux(RHState *rh, char *fileName)
 	const char   routineName[] = "writeFlux";
 	register int k, mu, nspect;
 
-	int     Nrays = rh->geometry->rays->Nrays, Nx = rh->geometry->Nx;
+	int     Nrays = rh->model.rays.Nrays, Nx = rh->geometry->Nx;
 	double *flux, *wmuz;
 	FILE   *fp_flux;
 	XDR     xdrs;
@@ -45,11 +45,11 @@ rh_status writeFlux(RHState *rh, char *fileName)
 	flux = (double *) mallocOrAbort(Nx * sizeof(double));
 	wmuz = (double *) mallocOrAbort(Nrays * sizeof(double));
 	for (mu = 0; mu < Nrays; mu++)
-		wmuz[mu] = rh->geometry->rays->muz[mu] * rh->geometry->rays->wmu[mu];
+		wmuz[mu] = rh->model.rays.muz[mu] * rh->model.rays.wmu[mu];
 
 	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
 		for (k = 0; k < Nx; k++) flux[k] = 0.0;
-		for (mu = 0; mu < rh->geometry->rays->Nrays; mu++) {
+		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 			for (k = 0; k < Nx; k++)
 				flux[k] += rh->radiation.I[nspect * Nrays + mu][k] * wmuz[mu];
 		}

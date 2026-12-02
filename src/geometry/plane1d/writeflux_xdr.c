@@ -43,7 +43,7 @@ rh_status writeFlux(RHState *rh, char *flux_output)
 
 	wmuz = (double *) mallocOrAbort(rh->model.rays.Nrays * sizeof(double));
 	for (mu = 0; mu < rh->model.rays.Nrays; mu++)
-		wmuz[mu] = rh->geometry->rays->muz[mu] * rh->geometry->rays->wmu[mu];
+		wmuz[mu] = rh->model.rays.muz[mu] * rh->model.rays.wmu[mu];
 
 	flux = (double *) callocOrAbort(rh->model.spectrum.Nspect, sizeof(double));
 	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {

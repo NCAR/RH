@@ -122,11 +122,11 @@ int main(int argc, char *argv[])
 	}
 	/* --- Redefine geometry for just this one ray --    -------------- */
 
-	rh->model.rays.Nrays = rh->geometry->rays->Nrays = 1;
-	rh->geometry->rays->mux[0]                       = mux;
-	rh->geometry->rays->muy[0]                       = muy;
-	rh->geometry->rays->muz[0]                       = muz;
-	rh->geometry->rays->wmu[0]                       = 1.0;
+	rh->model.rays.Nrays  = 1;
+	rh->model.rays.mux[0] = mux;
+	rh->model.rays.muy[0] = muy;
+	rh->model.rays.muz[0] = muz;
+	rh->model.rays.wmu[0] = 1.0;
 
 	if (rh->atmos.Stokes) Bproject(rh);
 	fillMesh(rh, rh->geometry);

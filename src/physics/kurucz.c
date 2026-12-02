@@ -55,7 +55,7 @@ FORMAT(F11.4,F7.3,F6.2,F12.3,F5.2,1X,A10,F12.3,F5.2,1X,A10,
 
 
  Note: The periodic table index of Kurucz starts at 1 (for Hydrogen).
-	   In the RH routines counting starts at 0 in the atmos.elements
+	   In the RH routines counting starts at 0 in the model's elements
 	   structure. This discrepancy is accounted for in the opacity
 	   calculation (rlk_opacity.c).
 	   --                                              -------------- */

@@ -56,11 +56,11 @@ int main(int argc, char *argv[])
 		exit(0);
 	}
 
-	atmos.Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
-	atmos.elements = (Element *) malloc(atmos.Nelem * sizeof(Element));
+	rh->model.Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
+	rh->model.elements = (Element *) malloc(rh->model.Nelem * sizeof(Element));
 
-	for (n = 0; n < atmos.Nelem; n++) {
-		element = &atmos.elements[n];
+	for (n = 0; n < rh->model.Nelem; n++) {
+		element = &rh->model.elements[n];
 		strcpy(element->ID, atomweight[n].ID);
 		element->weight = atomweight[n].weight;
 	}
@@ -95,8 +95,8 @@ int main(int argc, char *argv[])
 	}
 	Nread = sscanf(line,
 				   "ABUNDANCE SCALE %lf ABUNDANCE CHANGE %d %lf %d %lf",
-				   &abundscale, &no, &atmos.elements[0].abund,
-				   &no, &atmos.elements[1].abund);
+				   &abundscale, &no, &rh->model.elements[0].abund,
+				   &no, &rh->model.elements[1].abund);
 	if (Nread != 5) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 	}
@@ -113,12 +113,12 @@ int main(int argc, char *argv[])
 		}
 		Nread = sscanf(line,
 					   "ABUNDANCE CHANGE %d %lf %d %lf %d %lf %d %lf %d %lf %d %lf",
-					   &no, &atmos.elements[n].abund,
-					   &no, &atmos.elements[n + 1].abund,
-					   &no, &atmos.elements[n + 2].abund,
-					   &no, &atmos.elements[n + 3].abund,
-					   &no, &atmos.elements[n + 4].abund,
-					   &no, &atmos.elements[n + 5].abund);
+					   &no, &rh->model.elements[n].abund,
+					   &no, &rh->model.elements[n + 1].abund,
+					   &no, &rh->model.elements[n + 2].abund,
+					   &no, &rh->model.elements[n + 3].abund,
+					   &no, &rh->model.elements[n + 4].abund,
+					   &no, &rh->model.elements[n + 5].abund);
 		if (Nread != 12) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 		}
@@ -128,16 +128,16 @@ int main(int argc, char *argv[])
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unexpected end of input file %s", argv[1]);
 	}
 	Nread = sscanf(line, "ABUNDANCE CHANGE %d %lf",
-				   &no, &atmos.elements[98].abund);
+				   &no, &rh->model.elements[98].abund);
 	if (Nread != 2) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 	}
 
-	logabundH               = log10(atmos.elements[0].abund);
-	atmos.elements[0].abund = 12.0;
-	atmos.elements[1].abund = log10(atmos.elements[1].abund) - logabundH;
-	for (n = 2; n < atmos.Nelem; n++)
-		atmos.elements[n].abund -= logabundH;
+	logabundH                   = log10(rh->model.elements[0].abund);
+	rh->model.elements[0].abund = 12.0;
+	rh->model.elements[1].abund = log10(rh->model.elements[1].abund) - logabundH;
+	for (n = 2; n < rh->model.Nelem; n++)
+		rh->model.elements[n].abund -= logabundH;
 
 	sread = fgets(line, MAX_LINE_SIZE, fp_Kurucz);
 	if (sread == NULL) {

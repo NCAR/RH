@@ -169,9 +169,9 @@ int main(int argc, char *argv[])
                       (boundbound || rh->atmos.backgrflags[wave_index[n]].hasline)));
 
 		if (angle_dep) {
-			for (mu = 0; mu < rh->geometry->rays->Nrays; mu++) {
-				wmux = rh->geometry->rays->mux[mu] * rh->geometry->rays->wmu[mu];
-				wmuz = rh->geometry->rays->muz[mu] * rh->geometry->rays->wmu[mu];
+			for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
+				wmux = rh->model.rays.mux[mu] * rh->model.rays.wmu[mu];
+				wmuz = rh->model.rays.muz[mu] * rh->model.rays.wmu[mu];
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					initialize = (mu == 0 && to_obs == 0);
 
@@ -218,9 +218,9 @@ int main(int argc, char *argv[])
                         as->sca_c[k] * J[k]) /
 					   chi[k];
 			}
-			for (mu = 0; mu < rh->geometry->rays->Nrays; mu++) {
-				wmux = rh->geometry->rays->mux[mu] * rh->geometry->rays->wmu[mu];
-				wmuz = rh->geometry->rays->muz[mu] * rh->geometry->rays->wmu[mu];
+			for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
+				wmux = rh->model.rays.mux[mu] * rh->model.rays.wmu[mu];
+				wmuz = rh->model.rays.muz[mu] * rh->model.rays.wmu[mu];
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					ExitOnError(rh, Piecewise_Bezier3_2D(rh, rh->geometry, wave_index[n], mu,
 														 to_obs, chi, S, I, Psi));
