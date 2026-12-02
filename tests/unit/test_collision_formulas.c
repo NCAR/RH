@@ -202,14 +202,14 @@ static void check_all_finite_nonneg(const char *what)
 
 static void setup(void)
 {
-	rh->commandline.logfile = fopen("/dev/null", "w");
-	rh->input.Nthreads      = 1;
-	rh->atmos.Nspace        = NT;
-	rh->atmos.T             = (double *) calloc(NT, sizeof(double));
-	rh->atmos.ne            = (double *) calloc(NT, sizeof(double));
-	rh->atmos.elements      = (Element *) calloc(30, sizeof(Element));
-	for (int n = 0; n < 28; n++) strcpy(rh->atmos.elements[n].ID, elementID[n]);
-	for (int n = 0; n < 30; n++) rh->atmos.elements[n].index = n; /* records of globals.c (Q-66) */
+	rh->commandline.logfile  = fopen("/dev/null", "w");
+	rh->model.input.Nthreads = 1;
+	rh->atmos.Nspace         = NT;
+	rh->atmos.T              = (double *) calloc(NT, sizeof(double));
+	rh->atmos.ne             = (double *) calloc(NT, sizeof(double));
+	rh->model.elements       = (Element *) calloc(30, sizeof(Element));
+	for (int n = 0; n < 28; n++) strcpy(rh->model.elements[n].ID, elementID[n]);
+	for (int n = 0; n < 30; n++) rh->model.elements[n].index = n; /* records of globals.c (Q-66) */
 
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "C");
@@ -236,7 +236,7 @@ static void setup(void)
 		for (int k = 0; k < NT; k++)
 			atomState(rh, &hydrogen)->n[i][k] = (i == 7) ? 3e10 : (i == 5) ? 2e10
 																		   : 1e10 + i;
-	rh->atmos.H = &hydrogen;
+	rh->model.H = &hydrogen;
 }
 
 /* --- Hydrogen of Nlevel levels: level 5 (if there is one) has n5, the
@@ -587,6 +587,6 @@ int main(int argc, char **argv)
 	free(atom.stage);
 	free(rh->atmos.T);
 	free(rh->atmos.ne);
-	free(rh->atmos.elements);
+	free(rh->model.elements);
 	return check_summary("test_collision_formulas");
 }

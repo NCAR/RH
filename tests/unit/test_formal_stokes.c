@@ -96,7 +96,7 @@ static void slab_init(Slab *slab, int Ndep, bool_t vary, double kscale)
 	rh->atmos.Nspace     = Ndep;
 	rh->geometry->height = realloc(rh->geometry->height, Ndep * sizeof(double));
 
-	ActiveSet *as = &rh->spectrum.as[0];
+	ActiveSet *as = &rh->model.spectrum.as[0];
 	as->chi_c     = realloc(as->chi_c, 4 * Ndep * sizeof(double));
 	as->chip_c    = realloc(as->chip_c, 3 * Ndep * sizeof(double));
 
@@ -477,7 +477,7 @@ static void check_psi_bound(bool_t verbose)
 	for (int s = 0; s < 3; s++) {
 		static const double zero[6] = {0.0};
 		const double       *e       = eset[s] ? eset[s] : zero;
-		ActiveSet          *as      = &rh->spectrum.as[0];
+		ActiveSet          *as      = &rh->model.spectrum.as[0];
 		int                 N       = slab.Ndep;
 
 		for (int k = 0; k < N; k++) {
@@ -508,17 +508,17 @@ int main(int argc, char *argv[])
 {
 	bool_t verbose = (argc > 1 && strcmp(argv[1], "-v") == 0);
 
-	rh->geometry->Nrays             = NMU;
-	rh->geometry->muz               = mus;
+	rh->geometry->rays->Nrays       = NMU;
+	rh->geometry->rays->muz         = mus;
 	rh->geometry->Itop              = matrix_double(rh, 1, NMU);
 	rh->geometry->Ibottom           = matrix_double(rh, 1, NMU);
 	rh->geometry->vboundary[TOP]    = ZERO;
 	rh->geometry->vboundary[BOTTOM] = IRRADIATED;
 
-	rh->spectrum.as                      = calloc(1, sizeof(ActiveSet));
+	rh->model.spectrum.as                = calloc(1, sizeof(ActiveSet));
 	rh->atmos.backgrflags                = calloc(1, sizeof(flags));
 	rh->atmos.backgrflags[0].ispolarized = TRUE;
-	rh->input.magneto_optical            = TRUE;
+	rh->model.input.magneto_optical      = TRUE;
 
 	check_unpolarized(verbose);
 	check_linear(verbose);

@@ -65,8 +65,8 @@ static void setup_atmos(void)
 	rh->atmos.T      = (double *) malloc(NSPACE * sizeof(double));
 	rh->atmos.ne     = (double *) malloc(NSPACE * sizeof(double));
 	rh->atmos.nHtot  = (double *) malloc(NSPACE * sizeof(double));
-	rh->atmos.Npf    = NPF;
-	rh->atmos.Tpf    = (double *) T_PF;
+	rh->model.Npf    = NPF;
+	rh->model.Tpf    = (double *) T_PF;
 
 	for (int it = 0; it < NT; it++) {
 		double T = 3000.0 * pow(1.0e6 / 3000.0, it / (double) (NT - 1));

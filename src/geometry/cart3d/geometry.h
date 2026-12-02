@@ -50,10 +50,10 @@ struct Longchar {
 typedef struct Geometry {
 	enum boundary x_boundary, y_boundary;
 	enum boundval z_boundary_value[2];
-	int           Nx, Ny, Nz, Nplane, Nrays, Nlongchar;
-	double        dx, dy, *z, *mux, *muy, *muz, *wmu, *vx, *vy, *vz,
-		**Itop, **Ibottom;
-	Stencil **stencil_uw, **stencil_dw;
+	int           Nx, Ny, Nz, Nplane, Nlongchar;
+	double        dx, dy, *z, *vx, *vy, *vz, **Itop, **Ibottom;
+	Stencil     **stencil_uw, **stencil_dw;
+	Rays         *rays; /* rh->model.rays (linkGeometry) */
 } Geometry;
 
 typedef struct {
@@ -64,16 +64,23 @@ typedef struct {
 
 /* --- Associated function prototypes --               -------------- */
 
-RH_NODISCARD rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);
-/* --- Frees everything the geometry holds (Q-68): the rays (model
-	   data), the atmosphere's grid and boundary radiation, and what is
-	   built for the atmosphere; NULL-safe --          -------------- */
+RH_NODISCARD rh_status readAtmos(RHState *rh, Geometry *geometry);
+/* --- Frees everything the geometry holds (Q-68): the atmosphere's
+	   grid and boundary radiation, and what is built for the
+	   atmosphere; NULL-safe. Not the rays: they are the model's
+	   (freeModel), and it counts the stencils by them -- ---------- */
 
 void freeGeometry(RHState *rh, Geometry *geometry);
 
-RH_NODISCARD rh_status getAngleQuadr(RHState *rh, Geometry *geometry);
+/* --- The rays of the model (rh->model.rays) from the angle set and
+	   NRAYS that readInput read; call once, before the atmosphere
+	   reader. Call-once: a later call returns at once, so a changed
+	   angle set or NRAYS has no effect until freeModel (Q-68) -- -- */
+
+RH_NODISCARD rh_status initRays(RHState *rh);
+void                   linkGeometry(RHState *rh);
 void                   fillMesh(RHState *rh, Geometry *geometry);
-RH_NODISCARD rh_status getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+RH_NODISCARD rh_status getBoundary(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status writeFlux(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
 double                 Interpolate_3D(RHState *rh, double *f, Geometry *geometry, Stencil *st,

@@ -67,7 +67,7 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 	ztmp = (double *) mallocOrAbort(Ndep * sizeof(double));
 	Stmp = (double *) mallocOrAbort(Ndep * sizeof(double));
 
-	zmu = 0.5 / rh->geometry->muz[mu];
+	zmu = 0.5 / rh->model.rays.muz[mu];
 	for (k = 0; k < Ndep - 1; k++) {
 		dtau[k] = zmu * (chi[k] + chi[k + 1]) *
 				  (rh->geometry->height[k] - rh->geometry->height[k + 1]);
@@ -81,7 +81,7 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 		break;
 	case THERMALIZED:
 		r0 = 0.0;
-		Planck(2, &rh->atmos.T[0], rh->spectrum.lambda[nspect], Bnu);
+		Planck(2, &rh->atmos.T[0], rh->model.spectrum.lambda[nspect], Bnu);
 		h0 = Bnu[0] - (Bnu[1] - Bnu[0]) / dtau[0];
 		break;
 	case IRRADIATED:
@@ -108,7 +108,7 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 		break;
 	case THERMALIZED:
 		rN = 0.0;
-		Planck(2, &rh->atmos.T[Ndep - 2], rh->spectrum.lambda[nspect], Bnu);
+		Planck(2, &rh->atmos.T[Ndep - 2], rh->model.spectrum.lambda[nspect], Bnu);
 		hN = Bnu[1] - (Bnu[0] - Bnu[1]) / dtau[Ndep - 2];
 		break;
 	case IRRADIATED:

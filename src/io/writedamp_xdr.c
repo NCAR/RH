@@ -39,7 +39,7 @@ rh_status writeDamping(RHState *rh, Atom *atom)
 
 	/* --- Write broadening velocity and damping parameter -- --------- */
 
-	if (!strcmp(rh->input.dampingFile, "none")) return RH_OK;
+	if (!strcmp(rh->model.input.dampingFile, "none")) return RH_OK;
 
 	sprintf(dampfile, (atom->ID[1] == ' ') ? "damping.%.1s.out" : "damping.%.2s.out", atom->ID);
 	if ((fp_damp = fopen(dampfile, "w")) == NULL) {

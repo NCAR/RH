@@ -58,10 +58,10 @@ rh_status SortLambda(RHState *rh)
 	/* --- First read the wavelength table if specified. The count is
 		   checked before it sizes the table --          -------------- */
 
-	if (strcmp(rh->input.wavetable_input, "none")) {
-		if ((fp_wavetable = fopen(rh->input.wavetable_input, "r")) == NULL) {
+	if (strcmp(rh->model.input.wavetable_input, "none")) {
+		if ((fp_wavetable = fopen(rh->model.input.wavetable_input, "r")) == NULL) {
 			return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s",
-						rh->input.wavetable_input);
+						rh->model.input.wavetable_input);
 		}
 		xdrstdio_create(&xdrs, fp_wavetable, XDR_DECODE);
 
@@ -71,7 +71,7 @@ rh_status SortLambda(RHState *rh)
 			fclose(fp_wavetable);
 			return Fail(rh, RH_E_DATA, routineName,
 						"Wavelength table %s: negative number of wavelengths (%d)",
-						rh->input.wavetable_input, Nwave);
+						rh->model.input.wavetable_input, Nwave);
 		}
 		if (result) {
 			wavetable = (double *) mallocOrAbort(Nwave * sizeof(double));
@@ -83,25 +83,25 @@ rh_status SortLambda(RHState *rh)
 		if (!result) {
 			free(wavetable);
 			return Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s",
-						rh->input.wavetable_input);
+						rh->model.input.wavetable_input);
 		}
 	} else
 		Nwave = 0;
 
 	/* --- Add reference wavelength if necessary --      -------------- */
 
-	Nspectrum = (rh->atmos.lambda_ref > 0.0) ? Nwave + 1 : Nwave;
+	Nspectrum = (rh->model.lambda_ref > 0.0) ? Nwave + 1 : Nwave;
 
 	/* --- Symmetric lines with wavelengths of other transitions, of
 		   the table or the reference wavelength in their blue half get
 		   full profiles (N-55) --                       -------------- */
 
-	if (rh->atmos.Natom > 0) {
+	if (rh->model.Natom > 0) {
 		double   *extra = (double *) mallocOrAbort((Nwave + 1) * sizeof(double));
 		rh_status status;
 
 		for (kr = 0; kr < Nwave; kr++) extra[kr] = wavetable[kr];
-		if (rh->atmos.lambda_ref > 0.0) extra[Nwave] = rh->atmos.lambda_ref;
+		if (rh->model.lambda_ref > 0.0) extra[Nwave] = rh->model.lambda_ref;
 		status = asymmetricBlends(rh, extra, Nspectrum, &Nchanged);
 		free(extra);
 		if (status != RH_OK) {
@@ -113,9 +113,9 @@ rh_status SortLambda(RHState *rh)
 	/* --- Go through the active atoms to collect number of wavelengths
 		   for the lines and continua treated in detail -- ------------ */
 
-	rh->atmos.Nactiveatom = 0;
-	for (n = 0; n < rh->atmos.Natom; n++) {
-		atom = &rh->atmos.atoms[n];
+	rh->model.Nactiveatom = 0;
+	for (n = 0; n < rh->model.Natom; n++) {
+		atom = &rh->model.atoms[n];
 		if (atom->active) {
 			for (kr = 0; kr < atom->Ncont; kr++) {
 				Nspectrum += atom->continuum[kr].Nlambda;
@@ -127,147 +127,147 @@ rh_status SortLambda(RHState *rh)
 			for (kr = 0; kr < atom->Nline; kr++)
 				Nspectrum += atom->line[kr].Nlambda;
 
-			atom->activeindex = rh->atmos.Nactiveatom;
-			rh->atmos.Nactiveatom++;
+			atom->activeindex = rh->model.Nactiveatom;
+			rh->model.Nactiveatom++;
 		}
 	}
 	/* --- Store the pointers to the active atoms, so that they can be
 		   enumerated --                                 -------------- */
 
-	if (rh->atmos.Nactiveatom > 0) {
-		rh->atmos.activeatoms = (Atom **) mallocOrAbort(rh->atmos.Nactiveatom *
+	if (rh->model.Nactiveatom > 0) {
+		rh->model.activeatoms = (Atom **) mallocOrAbort(rh->model.Nactiveatom *
 														sizeof(Atom *));
-		for (n = 0; n < rh->atmos.Natom; n++) {
-			atom = &rh->atmos.atoms[n];
+		for (n = 0; n < rh->model.Natom; n++) {
+			atom = &rh->model.atoms[n];
 			if (atom->active)
-				rh->atmos.activeatoms[atom->activeindex] = atom;
+				rh->model.activeatoms[atom->activeindex] = atom;
 		}
 	} else
-		rh->atmos.activeatoms = NULL;
+		rh->model.activeatoms = NULL;
 
 	/* --- Add number of wavelengths for lines in active molecules -- - */
 
-	rh->atmos.Nactivemol = 0;
-	for (n = 0; n < rh->atmos.Nmolecule; n++) {
-		molecule = &rh->atmos.molecules[n];
+	rh->model.Nactivemol = 0;
+	for (n = 0; n < rh->model.Nmolecule; n++) {
+		molecule = &rh->model.molecules[n];
 		if (molecule->active) {
 			for (kr = 0; kr < molecule->Nrt; kr++)
 				Nspectrum += molecule->mrt[kr].Nlambda;
 
-			molecule->activeindex = rh->atmos.Nactivemol;
-			rh->atmos.Nactivemol++;
+			molecule->activeindex = rh->model.Nactivemol;
+			rh->model.Nactivemol++;
 		}
 	}
 	/* --- Store the pointers to the active molecules, so that they can be
 		  enumerated --                                  -------------- */
 
-	if (rh->atmos.Nactivemol > 0) {
-		rh->atmos.activemols = (Molecule **) mallocOrAbort(rh->atmos.Nactivemol *
+	if (rh->model.Nactivemol > 0) {
+		rh->model.activemols = (Molecule **) mallocOrAbort(rh->model.Nactivemol *
 														   sizeof(Molecule *));
-		for (n = 0; n < rh->atmos.Nmolecule; n++) {
-			molecule = &rh->atmos.molecules[n];
+		for (n = 0; n < rh->model.Nmolecule; n++) {
+			molecule = &rh->model.molecules[n];
 			if (molecule->active)
-				rh->atmos.activemols[molecule->activeindex] = molecule;
+				rh->model.activemols[molecule->activeindex] = molecule;
 		}
 	} else
-		rh->atmos.activemols = NULL;
+		rh->model.activemols = NULL;
 
 	/* --- Fill the wavelength array --                  -------------- */
 
-	nspect              = 0;
-	rh->spectrum.lambda = (double *) mallocOrAbort(Nspectrum * sizeof(double));
+	nspect                    = 0;
+	rh->model.spectrum.lambda = (double *) mallocOrAbort(Nspectrum * sizeof(double));
 
 	/* --- First the referenece wavelength if specified -- ------------ */
 
-	if (rh->atmos.lambda_ref > 0.0)
-		rh->spectrum.lambda[nspect++] = rh->atmos.lambda_ref;
+	if (rh->model.lambda_ref > 0.0)
+		rh->model.spectrum.lambda[nspect++] = rh->model.lambda_ref;
 
 	/* --- Then the wavelength table --                  -------------- */
 
 	for (kr = 0; kr < Nwave; kr++)
-		rh->spectrum.lambda[nspect++] = wavetable[kr];
+		rh->model.spectrum.lambda[nspect++] = wavetable[kr];
 	free(wavetable);
 
 	/* --- Finally, all the detailed radiative transitions -- --------- */
 
-	rh->atmos.NPRDactive = 0;
+	rh->model.NPRDactive = 0;
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 		for (kr = 0; kr < atom->Ncont; kr++) {
 			continuum = &atom->continuum[kr];
 
 			/* --- NOTE(CMO): Modified the following to insert multiple copies
 			   of lambdaEdge if we go over it --         -------------- */
 
-			rh->spectrum.lambda[nspect++] = continuum->lambda0;
+			rh->model.spectrum.lambda[nspect++] = continuum->lambda0;
 			for (la = 0; la < continuum->Nlambda; la++)
 				if (continuum->lambda[la] <= continuum->lambda0)
-					rh->spectrum.lambda[nspect++] = continuum->lambda[la];
+					rh->model.spectrum.lambda[nspect++] = continuum->lambda[la];
 				else
-					rh->spectrum.lambda[nspect++] = continuum->lambda0;
+					rh->model.spectrum.lambda[nspect++] = continuum->lambda0;
 		}
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line = &atom->line[kr];
 			for (la = 0; la < line->Nlambda; la++)
-				rh->spectrum.lambda[nspect++] = line->lambda[la];
+				rh->model.spectrum.lambda[nspect++] = line->lambda[la];
 
 			if (line->PRD)
-				rh->atmos.NPRDactive++;
+				rh->model.NPRDactive++;
 		}
 	}
 	/* --- Active molecular lines --                     -------------- */
 
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
-		molecule = rh->atmos.activemols[nact];
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+		molecule = rh->model.activemols[nact];
 		for (kr = 0; kr < molecule->Nrt; kr++) {
 			mrt = &molecule->mrt[kr];
 			for (la = 0; la < mrt->Nlambda; la++)
-				rh->spectrum.lambda[nspect++] = mrt->lambda[la];
+				rh->model.spectrum.lambda[nspect++] = mrt->lambda[la];
 		}
 	}
 	/* --- Sort the wavelengths in ascending order --    -------------- */
 
-	qsort(rh->spectrum.lambda, Nspectrum, sizeof(double), qsascend);
+	qsort(rh->model.spectrum.lambda, Nspectrum, sizeof(double), qsascend);
 
 	/* --- Check for duplicate wavelengths --            -------------- */
 
-	rh->spectrum.Nspect = 1;
+	rh->model.spectrum.Nspect = 1;
 	for (nspect = 1; nspect < Nspectrum; nspect++) {
-		if (rh->spectrum.lambda[nspect] > rh->spectrum.lambda[nspect - 1] + 1e-10) {
-			rh->spectrum.lambda[rh->spectrum.Nspect] = rh->spectrum.lambda[nspect];
-			rh->spectrum.Nspect++;
+		if (rh->model.spectrum.lambda[nspect] > rh->model.spectrum.lambda[nspect - 1] + 1e-10) {
+			rh->model.spectrum.lambda[rh->model.spectrum.Nspect] = rh->model.spectrum.lambda[nspect];
+			rh->model.spectrum.Nspect++;
 		}
 	}
 	Message(rh, "\n %s: Found %d unique wavelengths\n",
-			routineName, rh->spectrum.Nspect);
-	if (rh->spectrum.Nspect < Nspectrum) {
+			routineName, rh->model.spectrum.Nspect);
+	if (rh->model.spectrum.Nspect < Nspectrum) {
 		Message(rh, " %s: Eliminated %d duplicate wavelengths\n\n",
-				routineName, Nspectrum - rh->spectrum.Nspect);
+				routineName, Nspectrum - rh->model.spectrum.Nspect);
 	}
 	/* --- Allocate space for wavelength array and active sets -- ----- */
 
-	rh->spectrum.lambda = (double *) reallocOrAbort(rh->spectrum.lambda,
-													rh->spectrum.Nspect * sizeof(double));
-	rh->spectrum.as     = (ActiveSet *) callocOrAbort(rh->spectrum.Nspect, sizeof(ActiveSet));
+	rh->model.spectrum.lambda = (double *) reallocOrAbort(rh->model.spectrum.lambda,
+														  rh->model.spectrum.Nspect * sizeof(double));
+	rh->model.spectrum.as     = (ActiveSet *) callocOrAbort(rh->model.spectrum.Nspect, sizeof(ActiveSet));
 
 	/* --- Go through each established wavelength and gather active
 		   transitions --                                -------------- */
 
-	for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {
-		as = &rh->spectrum.as[nspect];
+	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
+		as = &rh->model.spectrum.as[nspect];
 
 		/* --- as->art and as->mrt store the arrays of active
 			   transitions for each active atom
 			   and molecule at this wavelength seperately -- ------------ */
 
-		if (rh->atmos.Nactiveatom > 0) {
+		if (rh->model.Nactiveatom > 0) {
 			as->Nactiveatomrt =
-				(int *) mallocOrAbort(rh->atmos.Nactiveatom * sizeof(int));
+				(int *) mallocOrAbort(rh->model.Nactiveatom * sizeof(int));
 			as->art = (AtomicTransition **)
-				mallocOrAbort(rh->atmos.Nactiveatom * sizeof(AtomicTransition *));
+				mallocOrAbort(rh->model.Nactiveatom * sizeof(AtomicTransition *));
 
-			for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
+			for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 				as->Nactiveatomrt[nact] = 0;
 				as->art[nact]           = (AtomicTransition *)
 					mallocOrAbort(N_MAX_OVERLAP * sizeof(AtomicTransition));
@@ -277,13 +277,13 @@ rh_status SortLambda(RHState *rh)
 			as->art           = NULL;
 		}
 
-		if (rh->atmos.Nactivemol > 0) {
+		if (rh->model.Nactivemol > 0) {
 			as->Nactivemolrt = (int *)
-				mallocOrAbort(rh->atmos.Nactivemol * sizeof(int));
+				mallocOrAbort(rh->model.Nactivemol * sizeof(int));
 			as->mrt = (MolTransition **)
-				mallocOrAbort(rh->atmos.Nactivemol * sizeof(MolTransition *));
+				mallocOrAbort(rh->model.Nactivemol * sizeof(MolTransition *));
 
-			for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
+			for (nact = 0; nact < rh->model.Nactivemol; nact++) {
 				as->Nactivemolrt[nact] = 0;
 				as->mrt[nact]          = (MolTransition *)
 					mallocOrAbort(N_MAX_OVERLAP * sizeof(MolTransition));
@@ -296,8 +296,8 @@ rh_status SortLambda(RHState *rh)
 	/* --- Determine what transitions are active at which
 		   wavelengths and store the pointers to those transitions. - - */
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 
 		/*--- Go through the continua first --             -------------- */
 
@@ -312,12 +312,12 @@ rh_status SortLambda(RHState *rh)
 			/* --- Find the indices of the lowest (Nblue) and highest (Nred)
 				   wavelength of the current transition --     ------------ */
 
-			Hunt(rh->spectrum.Nspect, rh->spectrum.lambda,
+			Hunt(rh->model.spectrum.Nspect, rh->model.spectrum.lambda,
 				 continuum->lambda[0], &continuum->Nblue);
 
 			/* --- NOTE(CMO): Changed from lambda[Nlambda-1] -- ----------- */
 
-			Hunt(rh->spectrum.Nspect, rh->spectrum.lambda,
+			Hunt(rh->model.spectrum.Nspect, rh->model.spectrum.lambda,
 				 continuum->lambda0, &Nred);
 			continuum->Nlambda = Nred - continuum->Nblue + 1;
 
@@ -326,7 +326,7 @@ rh_status SortLambda(RHState *rh)
 				   transition. Calculate wavelength integration weights - - */
 
 			for (nspect = continuum->Nblue; nspect <= Nred; nspect++) {
-				as   = &rh->spectrum.as[nspect];
+				as   = &rh->model.spectrum.as[nspect];
 				nact = atom->activeindex;
 
 				as->art[nact][as->Nactiveatomrt[nact]].type            = ATOMIC_CONTINUUM;
@@ -346,7 +346,7 @@ rh_status SortLambda(RHState *rh)
 
 			if (continuum->hydrogenic) {
 				free(continuum->lambda);
-				continuum->lambda = rh->spectrum.lambda + continuum->Nblue;
+				continuum->lambda = rh->model.spectrum.lambda + continuum->Nblue;
 				continuum->alpha =
 					(double *) reallocOrAbort(continuum->alpha,
 											  continuum->Nlambda * sizeof(double));
@@ -373,11 +373,11 @@ rh_status SortLambda(RHState *rh)
 				continuum->alpha =
 					(double *) mallocOrAbort(continuum->Nlambda * sizeof(double));
 				pchipTableEval(&bftable, continuum->Nlambda,
-							   rh->spectrum.lambda + continuum->Nblue, continuum->alpha);
+							   rh->model.spectrum.lambda + continuum->Nblue, continuum->alpha);
 				pchipTableFree(&bftable);
 
 				free(continuum->lambda);
-				continuum->lambda = rh->spectrum.lambda + continuum->Nblue;
+				continuum->lambda = rh->model.spectrum.lambda + continuum->Nblue;
 				free(alpha_original);
 			}
 		}
@@ -393,9 +393,9 @@ rh_status SortLambda(RHState *rh)
 			/* --- Find the indices of the lowest (Nblue) and highest (Nred)
 				   wavelength of the current transition --      ----------- */
 
-			Hunt(rh->spectrum.Nspect, rh->spectrum.lambda, line->lambda[0],
+			Hunt(rh->model.spectrum.Nspect, rh->model.spectrum.lambda, line->lambda[0],
 				 &line->Nblue);
-			Hunt(rh->spectrum.Nspect, rh->spectrum.lambda,
+			Hunt(rh->model.spectrum.Nspect, rh->model.spectrum.lambda,
 				 line->lambda[line->Nlambda - 1], &Nred);
 			line->Nlambda = Nred - line->Nblue + 1;
 
@@ -404,7 +404,7 @@ rh_status SortLambda(RHState *rh)
 				   transition. Calculate wavelength integration weights - - */
 
 			for (nspect = line->Nblue; nspect <= Nred; nspect++) {
-				as   = &rh->spectrum.as[nspect];
+				as   = &rh->model.spectrum.as[nspect];
 				nact = atom->activeindex;
 
 				as->art[nact][as->Nactiveatomrt[nact]].type       = ATOMIC_LINE;
@@ -418,12 +418,12 @@ rh_status SortLambda(RHState *rh)
 				}
 			}
 			free(line->lambda);
-			line->lambda = rh->spectrum.lambda + line->Nblue;
+			line->lambda = rh->model.spectrum.lambda + line->Nblue;
 		}
 	}
 
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
-		molecule = rh->atmos.activemols[nact];
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+		molecule = rh->model.activemols[nact];
 
 		Nred = 0;
 		for (kr = 0; kr < molecule->Nrt; kr++) {
@@ -433,16 +433,16 @@ rh_status SortLambda(RHState *rh)
 				   wavelength of the current transition and allocate memory
 				   for the wavelength integration weights -- -------------- */
 
-			Hunt(rh->spectrum.Nspect, rh->spectrum.lambda,
+			Hunt(rh->model.spectrum.Nspect, rh->model.spectrum.lambda,
 				 mrt->lambda[0], &mrt->Nblue);
-			Hunt(rh->spectrum.Nspect, rh->spectrum.lambda,
+			Hunt(rh->model.spectrum.Nspect, rh->model.spectrum.lambda,
 				 mrt->lambda[mrt->Nlambda - 1], &Nred);
 			mrt->Nlambda = Nred - mrt->Nblue + 1;
 
 			/* --- Repoint to proper position in wavelength array -- ------ */
 
 			free(mrt->lambda);
-			mrt->lambda = rh->spectrum.lambda + mrt->Nblue;
+			mrt->lambda = rh->model.spectrum.lambda + mrt->Nblue;
 
 			/* --- Store the transition number of the current transition
 				   in the active molecular set (as) at each wavelength
@@ -451,7 +451,7 @@ rh_status SortLambda(RHState *rh)
 
 			for (nspect = mrt->Nblue;
 				 nspect < mrt->Nblue + mrt->Nlambda; nspect++) {
-				as   = &rh->spectrum.as[nspect];
+				as   = &rh->model.spectrum.as[nspect];
 				nact = molecule->activeindex;
 
 				as->mrt[nact][as->Nactivemolrt[nact]].type         = mrt->type;
@@ -467,24 +467,24 @@ rh_status SortLambda(RHState *rh)
 		}
 	}
 
-	for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {
-		as = &rh->spectrum.as[nspect];
+	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
+		as = &rh->model.spectrum.as[nspect];
 
 		/* --- For each wavelength in the spectrum gather the unique set of
 			   lower and upper levels involved in active atomic transitions at that
 			   wavelength. These are needed in the calculation of the cross
 			   coupling coefficients in the approximate lambda iteration -- */
 
-		as->Nlower = (int *) mallocOrAbort(rh->atmos.Nactiveatom * sizeof(int));
-		as->Nupper = (int *) mallocOrAbort(rh->atmos.Nactiveatom * sizeof(int));
+		as->Nlower = (int *) mallocOrAbort(rh->model.Nactiveatom * sizeof(int));
+		as->Nupper = (int *) mallocOrAbort(rh->model.Nactiveatom * sizeof(int));
 
 		as->upper_levels =
-			(int **) mallocOrAbort(rh->atmos.Nactiveatom * sizeof(int *));
+			(int **) mallocOrAbort(rh->model.Nactiveatom * sizeof(int *));
 		as->lower_levels =
-			(int **) mallocOrAbort(rh->atmos.Nactiveatom * sizeof(int *));
+			(int **) mallocOrAbort(rh->model.Nactiveatom * sizeof(int *));
 
-		for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-			atom = rh->atmos.activeatoms[nact];
+		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+			atom = rh->model.activeatoms[nact];
 
 			/* --- First, for each wavelength in the spectrum gather
 		   the unique set of lower levels of active transitions
@@ -543,7 +543,7 @@ rh_status SortLambda(RHState *rh)
 		}
 		/* --- Reallocate space for the atomic transition arrays -- ------- */
 
-		for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
+		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 			if (as->Nactiveatomrt[nact] > 0) {
 				as->art[nact] = (AtomicTransition *)
 					reallocOrAbort(as->art[nact],
@@ -559,7 +559,7 @@ rh_status SortLambda(RHState *rh)
 		}
 		/* --- Reallocate space for the molecular transition arrays -- -- */
 
-		for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
+		for (nact = 0; nact < rh->model.Nactivemol; nact++) {
 			if (as->Nactivemolrt[nact] > 0) {
 				as->mrt[nact] = (MolTransition *)
 					reallocOrAbort(as->mrt[nact],

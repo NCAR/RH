@@ -70,6 +70,7 @@ static const double chi_value[NCHI] = {1.0, 30.0};
 
 typedef struct {
 	Geometry geo;
+	Rays     rays;
 	int      N, Nz;
 	double   dx, chi0, *tau, *chi, *S, *I;
 } Mesh;
@@ -82,14 +83,15 @@ static Mesh *mesh_new(int N, double chi0)
 	int       Nz = (int) lround(DEPTH / (Q * dx)) + 1, Nplane = N * N,
 		Nspace = Nplane * Nz;
 
-	ms->N    = N;
-	ms->Nz   = Nz;
-	ms->dx   = dx;
-	ms->chi0 = chi0;
-	ms->tau  = malloc(Nz * sizeof(double));
-	ms->chi  = malloc(Nspace * sizeof(double));
-	ms->S    = malloc(Nspace * sizeof(double));
-	ms->I    = malloc(Nspace * sizeof(double));
+	geo->rays = &ms->rays;
+	ms->N     = N;
+	ms->Nz    = Nz;
+	ms->dx    = dx;
+	ms->chi0  = chi0;
+	ms->tau   = malloc(Nz * sizeof(double));
+	ms->chi   = malloc(Nspace * sizeof(double));
+	ms->S     = malloc(Nspace * sizeof(double));
+	ms->I     = malloc(Nspace * sizeof(double));
 
 	geo->x_boundary = geo->y_boundary = PERIODIC;
 	geo->z_boundary_value[TOP]        = ZERO;
@@ -98,7 +100,7 @@ static Mesh *mesh_new(int N, double chi0)
 	geo->Ny                           = N;
 	geo->Nz                           = Nz;
 	geo->Nplane                       = Nplane;
-	geo->Nrays                        = NRAYS;
+	geo->rays->Nrays                  = NRAYS;
 	geo->dx = geo->dy = dx;
 
 	geo->z = malloc(Nz * sizeof(double));
@@ -115,15 +117,15 @@ static Mesh *mesh_new(int N, double chi0)
 						   AMP * sin(2.0 * M_PI * (l + m) * dx);
 			}
 
-	geo->mux = malloc(NRAYS * sizeof(double));
-	geo->muy = malloc(NRAYS * sizeof(double));
-	geo->muz = malloc(NRAYS * sizeof(double));
-	geo->wmu = malloc(NRAYS * sizeof(double));
+	geo->rays->mux = malloc(NRAYS * sizeof(double));
+	geo->rays->muy = malloc(NRAYS * sizeof(double));
+	geo->rays->muz = malloc(NRAYS * sizeof(double));
+	geo->rays->wmu = malloc(NRAYS * sizeof(double));
 	for (int mu = 0; mu < NRAYS; mu++) {
-		geo->mux[mu] = ray_mu[mu][0];
-		geo->muy[mu] = ray_mu[mu][1];
-		geo->muz[mu] = ray_mu[mu][2];
-		geo->wmu[mu] = 1.0 / NRAYS;
+		geo->rays->mux[mu] = ray_mu[mu][0];
+		geo->rays->muy[mu] = ray_mu[mu][1];
+		geo->rays->muz[mu] = ray_mu[mu][2];
+		geo->rays->wmu[mu] = 1.0 / NRAYS;
 	}
 	geo->Itop    = matrix_double(rh, 1, Nplane);
 	geo->Ibottom = matrix_double(rh, 1, Nplane);
@@ -159,10 +161,10 @@ static void mesh_free(Mesh *ms)
 	freeMatrix(rh, (void **) geo->Itop);
 	freeMatrix(rh, (void **) geo->Ibottom);
 	free(geo->z);
-	free(geo->mux);
-	free(geo->muy);
-	free(geo->muz);
-	free(geo->wmu);
+	free(geo->rays->mux);
+	free(geo->rays->muy);
+	free(geo->rays->muz);
+	free(geo->rays->wmu);
 	free(ms->tau);
 	free(ms->chi);
 	free(ms->S);
@@ -482,16 +484,16 @@ int main(int argc, char *argv[])
 			Mesh       *ms[NREFINE];
 			const char *iname = i ? "bicubic" : "linear";
 
-			rh->input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
+			rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
 			for (int r = 0; r < NREFINE; r++) ms[r] = mesh_new(mesh_N[r], chi_value[c]);
 
 			for (int a = 0; a < 2; a++) {
 				Errors  e[2][NREFINE];
 				double *Is[2][NREFINE];
 
-				rh->input.S_interpolation = sc[a];
+				rh->model.input.S_interpolation = sc[a];
 				for (int b = 0; b < 2; b++) {
-					rh->input.S_interpolation_longchar = sc[b];
+					rh->model.input.S_interpolation_longchar = sc[b];
 					for (int r = 0; r < NREFINE; r++) {
 						Is[b][r] = malloc(2 * NRAYS * (size_t) (ms[r]->Nz * ms[r]->N * ms[r]->N) *
 										  sizeof(double));

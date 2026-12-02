@@ -69,7 +69,7 @@
 
 /* ------- begin -------------------------- readAbundance.c --------- */
 
-rh_status readAbundance(RHState *rh, Atmosphere *atmos)
+rh_status readAbundance(RHState *rh)
 {
 	const char   routineName[] = "readAbundance";
 	register int n, k, i;
@@ -82,16 +82,16 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 	FILE    *fp_abund, *fp_pf;
 	XDR      xdrs;
 
-	atmos->Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
-	atmos->elements = (Element *) mallocOrAbort(atmos->Nelem * sizeof(Element));
+	rh->model.Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
+	rh->model.elements = (Element *) mallocOrAbort(rh->model.Nelem * sizeof(Element));
 
 	/* --- Their solver records (Q-66), zeroed --        -------------- */
 
 	free(rh->species.elements);
-	rh->species.elements = (ElementState *) callocOrAbort(atmos->Nelem, sizeof(ElementState));
-	rh->species.Nelem    = atmos->Nelem;
-	for (n = 0; n < atmos->Nelem; n++) {
-		element        = &atmos->elements[n];
+	rh->species.elements = (ElementState *) callocOrAbort(rh->model.Nelem, sizeof(ElementState));
+	rh->species.Nelem    = rh->model.Nelem;
+	for (n = 0; n < rh->model.Nelem; n++) {
+		element        = &rh->model.elements[n];
 		element->index = n;
 		strcpy(element->ID, atomweight[n].ID);
 		element->abundance_set = FALSE;
@@ -104,8 +104,8 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 		element->model                       = NULL;
 	}
 
-	if ((fp_abund = fopen(rh->input.abund_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", rh->input.abund_input);
+	if ((fp_abund = fopen(rh->model.input.abund_input, "r")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", rh->model.input.abund_input);
 	}
 	/* --- Read abundances from file --                  -------------- */
 
@@ -113,17 +113,17 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 		if ((Nread = sscanf(line, "%s %lf", ID, &abund)) != 2) {
 			fclose(fp_abund);
 			return Fail(rh, RH_E_DATA, routineName, "Unable to read input file %s",
-						rh->input.abund_input);
+						rh->model.input.abund_input);
 		}
 		UpperCase(ID);
 		if (strlen(ID) == 1) strcat(ID, " ");
 
 		match = NULL;
-		for (n = 0; n < atmos->Nelem; n++) {
-			if ((match = strstr(atmos->elements[n].ID, ID))) {
-				atmos->elements[n].abund = abund;
+		for (n = 0; n < rh->model.Nelem; n++) {
+			if ((match = strstr(rh->model.elements[n].ID, ID))) {
+				rh->model.elements[n].abund = abund;
 				if (strstr(ID, "H ") && (abund == 12.0)) DEX = TRUE;
-				atmos->elements[n].abundance_set = TRUE;
+				rh->model.elements[n].abundance_set = TRUE;
 				break;
 			}
 		}
@@ -135,28 +135,28 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 
 	/* --- Multiply with metallicity factor if different from 1.0 -- -- */
 
-	metallicity = POW10(rh->input.metallicity);
-	if (rh->input.metallicity != 0.0) {
+	metallicity = POW10(rh->model.input.metallicity);
+	if (rh->model.input.metallicity != 0.0) {
 		Message(rh, "\nMultiplying metal abundances by metallicity of %5.3f\n\n",
 				metallicity);
 	}
 	/* --- Open the data file with partition functions and first read the
 		   temperature interpolation grid --             -------------- */
 
-	if ((fp_pf = fopen(rh->input.pfData, "r")) == NULL) {
+	if ((fp_pf = fopen(rh->model.input.pfData, "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s for partition function data",
-					rh->input.pfData);
+					rh->model.input.pfData);
 	}
 	xdrstdio_create(&xdrs, fp_pf, XDR_DECODE);
 
-	result &= xdr_int(&xdrs, &atmos->Npf);
-	atmos->Tpf = (double *) mallocOrAbort(atmos->Npf * sizeof(double));
-	result &= xdr_vector(&xdrs, (char *) atmos->Tpf, atmos->Npf,
+	result &= xdr_int(&xdrs, &rh->model.Npf);
+	rh->model.Tpf = (double *) mallocOrAbort(rh->model.Npf * sizeof(double));
+	result &= xdr_vector(&xdrs, (char *) rh->model.Tpf, rh->model.Npf,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 	totalAbund = avgWeight = 0.0;
-	for (n = 0; n < atmos->Nelem; n++) {
-		element = atmos->elements + n;
+	for (n = 0; n < rh->model.Nelem; n++) {
+		element = rh->model.elements + n;
 
 		if (!element->abundance_set) {
 			Warning(rh, routineName, "Found no abundance for element %s",
@@ -180,12 +180,12 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 
 		result &= xdr_int(&xdrs, &pti);
 		result &= xdr_int(&xdrs, &element->Nstage);
-		element->pf = matrix_double(rh, element->Nstage, atmos->Npf);
+		element->pf = matrix_double(rh, element->Nstage, rh->model.Npf);
 		element->ionpot =
 			(double *) mallocOrAbort(element->Nstage * sizeof(double));
 
 		result &= xdr_vector(&xdrs, (char *) element->pf[0],
-							 element->Nstage * atmos->Npf,
+							 element->Nstage * rh->model.Npf,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) element->ionpot,
 							 element->Nstage,
@@ -199,21 +199,21 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 		if (element->abundance_set) {
 			for (i = 0; i < element->Nstage; i++) {
 				element->ionpot[i] *= (HPLANCK * CLIGHT) / CM_TO_M;
-				for (k = 0; k < atmos->Npf; k++)
+				for (k = 0; k < rh->model.Npf; k++)
 					element->pf[i][k] = log(element->pf[i][k]);
 			}
 		}
 	}
-	atmos->totalAbund = totalAbund;
-	atmos->wght_per_H = avgWeight;
-	atmos->avgMolWght = avgWeight / totalAbund;
+	rh->model.totalAbund = totalAbund;
+	rh->model.wght_per_H = avgWeight;
+	rh->model.avgMolWght = avgWeight / totalAbund;
 
 	xdr_destroy(&xdrs);
 	fclose(fp_pf);
 
 	if (!result) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to read partition function data from %s",
-					rh->input.pfData);
+					rh->model.input.pfData);
 	}
 	return RH_OK;
 }

@@ -149,7 +149,7 @@ void printWork(RHState *rh)
 		   tests/analyze_run.py parses --                -------------- */
 
 	Message(rh, "\n -- Work (wavelength solves; one formal solution = %d)\n",
-			rh->spectrum.Nspect);
+			rh->model.spectrum.Nspect);
 	for (phase = 0; phase < WORK_NPHASE; phase++) {
 		Message(rh, "    %-8s", phaseName[phase]);
 		for (kind = 0; kind < WORK_NKIND; kind++) {
@@ -162,7 +162,7 @@ void printWork(RHState *rh)
 				"  Iterate %.3f s;  threads %d\n",
 			rh->work.calls[WORK_BACKGROUND], rh->work.seconds[WORK_BACKGROUND],
 			rh->work.calls[WORK_HYDROSTATIC], rh->work.seconds[WORK_HYDROSTATIC],
-			rh->work.seconds[WORK_ITERATION], rh->input.Nthreads);
+			rh->work.seconds[WORK_ITERATION], rh->model.input.Nthreads);
 	if (rh->work.bg_lambda[WORK_INITIAL] + rh->work.bg_lambda[WORK_ITERATE] +
 			rh->work.bg_lambda[WORK_FINAL] >
 		0) {

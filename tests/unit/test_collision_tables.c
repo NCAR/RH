@@ -80,11 +80,11 @@ int main(void)
 	C0 = ((E_RYDBERG / sqrt(M_ELECTRON)) * PI * SQ(RBOHR)) *
 		 sqrt(8.0 / (PI * KBOLTZMANN));
 
-	rh->commandline.logfile = fopen("/dev/null", "w");
-	rh->input.Nthreads      = 1;
-	rh->atmos.Nspace        = NT;
-	rh->atmos.T             = (double *) calloc(NT, sizeof(double));
-	rh->atmos.ne            = (double *) calloc(NT, sizeof(double));
+	rh->commandline.logfile  = fopen("/dev/null", "w");
+	rh->model.input.Nthreads = 1;
+	rh->atmos.Nspace         = NT;
+	rh->atmos.T              = (double *) calloc(NT, sizeof(double));
+	rh->atmos.ne             = (double *) calloc(NT, sizeof(double));
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "X");
 	atom.Nlevel                 = NLEVEL;
@@ -105,7 +105,7 @@ int main(void)
 		atomState(rh, &hydrogen)->n[0][k] = 1.0e20;
 		atomState(rh, &hydrogen)->n[1][k] = 1.0e18;
 	}
-	rh->atmos.H = &hydrogen;
+	rh->model.H = &hydrogen;
 
 	/* --- 1e3 to 2e5 K: 5e3 to 4e4 K is the table --   ------------ */
 

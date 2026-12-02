@@ -83,7 +83,7 @@ static bool_t checkTau_3D(RHState *rh, int nspect, int mu, int to_obs, const dou
 						  enum negtau_quadrature quad)
 {
 	return negTauColumns(rh, nspect, mu, to_obs, rh->geometry->Nz, rh->geometry->Nplane, chi,
-						 rh->geometry->z, rh->geometry->muz[mu], quad);
+						 rh->geometry->z, rh->model.rays.muz[mu], quad);
 }
 /* ------- end ---------------------------- checkTau_3D.c ----------- */
 
@@ -95,15 +95,15 @@ static void emergent_3D(RHState *rh, int nspect, int mu, const double *I, double
 {
 	register int l;
 
-	int n = nspect * rh->atmos.Nrays + mu;
+	int n = nspect * rh->model.rays.Nrays + mu;
 
 	for (l = 0; l < rh->geometry->Nplane; l++)
-		rh->spectrum.I[n][l] = I[l];
+		rh->radiation.I[n][l] = I[l];
 	if (Ipol) {
 		for (l = 0; l < rh->geometry->Nplane; l++) {
-			rh->spectrum.Stokes_Q[n][l] = Ipol[1][l];
-			rh->spectrum.Stokes_U[n][l] = Ipol[2][l];
-			rh->spectrum.Stokes_V[n][l] = Ipol[3][l];
+			rh->radiation.Stokes_Q[n][l] = Ipol[1][l];
+			rh->radiation.Stokes_U[n][l] = Ipol[2][l];
+			rh->radiation.Stokes_V[n][l] = Ipol[3][l];
 		}
 	}
 }
@@ -111,11 +111,11 @@ static void emergent_3D(RHState *rh, int nspect, int mu, const double *I, double
 
 static double muz_3D(RHState *rh, int mu)
 {
-	return rh->geometry->muz[mu];
+	return rh->model.rays.muz[mu];
 }
 static double wmu_3D(RHState *rh, int mu)
 {
-	return rh->geometry->wmu[mu];
+	return rh->model.rays.wmu[mu];
 }
 
 /* --- The operations of the 3-D geometry for the driver -- -------- */
@@ -143,7 +143,7 @@ rh_status Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	(void) NmaxIter;
 	(void) iterLimit;
 
-	if (rh->atmos.hydrostatic) {
+	if (rh->model.hydrostatic) {
 		RH_ASSERT(rh, FALSE, routineName, "Can only establish hydrostatic equilibrium in 1-D geometry");
 	}
 	return RH_OK;

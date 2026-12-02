@@ -483,8 +483,8 @@ int main(int argc, char *argv[])
 {
 	bool_t verbose = (argc > 1 && strcmp(argv[1], "-v") == 0);
 
-	rh->geometry->Nrays             = NMU;
-	rh->geometry->muz               = mus;
+	rh->geometry->rays->Nrays       = NMU;
+	rh->geometry->rays->muz         = mus;
 	rh->geometry->Itop              = matrix_double(rh, 1, NMU);
 	rh->geometry->Ibottom           = matrix_double(rh, 1, NMU);
 	rh->geometry->vboundary[TOP]    = ZERO;

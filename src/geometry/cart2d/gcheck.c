@@ -41,23 +41,25 @@ int main(int argc, char *argv[])
 	bool_t        analyze_output, equilibria_only;
 	GCheckOptions opt;
 
+	linkGeometry(rh);
 	ExitOnError(rh, setOptionsGCheck(rh, argc, argv, &opt));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
 
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	if (rh->input.solver != SOLVER_FIXED_POINT) {
+	if (rh->model.input.solver != SOLVER_FIXED_POINT) {
 		Error(rh, ERROR_LEVEL_2, "gcheck",
 			  "gcheck checks the map G of SOLVER = FIXED_POINT: set"
 			  " SOLVER = FIXED_POINT\n in keyword.input, with the"
 			  " keyword settings it requires");
 	}
-	rh->spectrum.updateJ = TRUE;
+	rh->radiation.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, readAbundance(rh, &rh->atmos));
-	ExitOnError(rh, readAtmos(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, readAbundance(rh));
+	ExitOnError(rh, readAtmos(rh, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
 	ExitOnError(rh, fillMesh(rh, rh->geometry));
 
@@ -65,7 +67,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	ExitOnError(rh, getBoundary(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, getBoundary(rh, rh->geometry));
 
 	ExitOnError(rh, Background(rh, analyze_output = FALSE, equilibria_only = FALSE));
 
@@ -82,8 +84,8 @@ int main(int argc, char *argv[])
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
-		freeRun(rh);
 		freeGeometry(rh, rh->geometry);
+		freeRun(rh);
 		freeTables();
 		return status;
 	}

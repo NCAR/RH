@@ -118,7 +118,7 @@ int main(void)
 		double         want, lambdas[] = {150.0, 300.0, 500.0, 2000.0, 2.0E5};
 
 		atomState(rh, &H)->n = n;
-		rh->atmos.H          = &H;
+		rh->model.H          = &H;
 		rh->atmos.Nspace     = NSPACE;
 		rh->atmos.T          = T;
 		rh->atmos.ne         = ne;

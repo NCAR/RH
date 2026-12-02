@@ -304,17 +304,17 @@ rh_status setThreadValue(RHState *rh, char *value, void *pointer)
 			  - SCHED_OTHER             for scheduling policy
 		  ---                                          -------------- */
 
-		pthread_attr_init(&rh->input.thread_attr);
+		pthread_attr_init(&rh->model.input.thread_attr);
 
-		if (pthread_attr_setscope(&rh->input.thread_attr, PTHREAD_SCOPE_PROCESS))
+		if (pthread_attr_setscope(&rh->model.input.thread_attr, PTHREAD_SCOPE_PROCESS))
 			Warning(rh, routineName, "Non-default thread scope");
-		if (pthread_attr_setdetachstate(&rh->input.thread_attr,
+		if (pthread_attr_setdetachstate(&rh->model.input.thread_attr,
 										PTHREAD_CREATE_JOINABLE))
 			Warning(rh, routineName, "Non-default thread detach state");
-		if (pthread_attr_setinheritsched(&rh->input.thread_attr,
+		if (pthread_attr_setinheritsched(&rh->model.input.thread_attr,
 										 PTHREAD_INHERIT_SCHED))
 			Warning(rh, routineName, "Non-default thread scheduling inheritance");
-		if (pthread_attr_setschedpolicy(&rh->input.thread_attr, SCHED_OTHER))
+		if (pthread_attr_setschedpolicy(&rh->model.input.thread_attr, SCHED_OTHER))
 			Warning(rh, routineName, "Non-default thread scheduling policy");
 
 		/* --- Suggest thread concurrency to the operating system -- ---- */

@@ -355,19 +355,19 @@ rh_status adjustStokesMode(RHState *rh)
 		   solved in case of input.StokesMode == FIELD_FREE --
 														-------------- */
 
-	if ((rh->atmos.Nactiveatom == 0 || rh->atmos.Stokes == FALSE ||
+	if ((rh->model.Nactiveatom == 0 || rh->atmos.Stokes == FALSE ||
 		 stokesMode(rh) == NO_STOKES ||
 		 stokesMode(rh) == FULL_STOKES) &&
-		!rh->input.backgr_pol)
+		!rh->model.input.backgr_pol)
 		return RH_OK;
 	else
-		rh->spectrum.stokesFull = TRUE;
+		rh->radiation.stokesFull = TRUE;
 
 	if (oldMode == FIELD_FREE) {
 		getCPU(rh, 2, TIME_START, NULL);
 
-		for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-			atom = rh->atmos.activeatoms[nact];
+		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+			atom = rh->model.activeatoms[nact];
 
 			/* --- Recalculate the profiles of polarized lines in this case */
 
@@ -378,7 +378,7 @@ rh_status adjustStokesMode(RHState *rh)
 					/* --- First free up the space used in field-free
 							   calculation --                        -------------- */
 
-					if (!rh->input.limit_memory) {
+					if (!rh->model.input.limit_memory) {
 						freeMatrix(rh, (void **) lineState(rh, line)->phi);
 						lineState(rh, line)->phi = NULL;
 					}
@@ -417,17 +417,17 @@ rh_status restoreStokesMode(RHState *rh)
 		   polarizable lines it recomputed in full Stokes computed
 		   again in it --                                -------------- */
 
-	if (!rh->spectrum.stokesFull) return RH_OK;
-	rh->spectrum.stokesFull = FALSE; /* Profile() in the configured mode */
-	if (rh->input.StokesMode != FIELD_FREE) return RH_OK;
+	if (!rh->radiation.stokesFull) return RH_OK;
+	rh->radiation.stokesFull = FALSE; /* Profile() in the configured mode */
+	if (rh->model.input.StokesMode != FIELD_FREE) return RH_OK;
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line = &atom->line[kr];
 			if (!line->polarizable) continue;
 			ls = lineState(rh, line);
-			if (!rh->input.limit_memory) {
+			if (!rh->model.input.limit_memory) {
 				freeProfile(rh, &ls->phi);
 				freeProfile(rh, &ls->phi_Q);
 				freeProfile(rh, &ls->phi_U);
@@ -439,7 +439,7 @@ rh_status restoreStokesMode(RHState *rh)
 			free(ls->wphi);
 			ls->wphi = NULL;
 			if ((status = Profile(rh, line)) != RH_OK) {
-				rh->spectrum.stokesFull = TRUE; /* a retry recomputes them */
+				rh->radiation.stokesFull = TRUE; /* a retry recomputes them */
 				return status;
 			}
 		}

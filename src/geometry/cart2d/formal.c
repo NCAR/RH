@@ -64,13 +64,13 @@ static rh_status solve_2D(RHState *rh, int nspect, int mu, bool_t to_obs, double
 
 	(void) Tri;
 	(void) lin;
-	if (rh->input.S_interpolation == S_LINEAR) {
+	if (rh->model.input.S_interpolation == S_LINEAR) {
 		return Piecewise_Linear_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
-	} else if (rh->input.S_interpolation == S_BEZIER3) {
+	} else if (rh->model.input.S_interpolation == S_BEZIER3) {
 		return Piecewise_Bezier3_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
-				  rh->input.S_interpolation);
+				  rh->model.input.S_interpolation);
 	}
 	return RH_OK;
 }
@@ -83,11 +83,11 @@ static rh_status solveStokes_2D(RHState *rh, int nspect, int mu, bool_t to_obs, 
 {
 	const char routineName[] = "solveStokes_2D";
 
-	if (rh->input.S_interpolation_stokes == DELO_BEZIER3) {
+	if (rh->model.input.S_interpolation_stokes == DELO_BEZIER3) {
 		return Piece_Stokes_Bezier3_2D(rh, rh->geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
-				  rh->input.S_interpolation_stokes);
+				  rh->model.input.S_interpolation_stokes);
 	}
 	return RH_OK;
 }
@@ -99,7 +99,7 @@ static bool_t checkTau_2D(RHState *rh, int nspect, int mu, int to_obs, const dou
 						  enum negtau_quadrature quad)
 {
 	return negTauColumns(rh, nspect, mu, to_obs, rh->geometry->Nz, rh->geometry->Nx, chi,
-						 rh->geometry->z, rh->geometry->muz[mu], quad);
+						 rh->geometry->z, rh->model.rays.muz[mu], quad);
 }
 /* ------- end ---------------------------- checkTau_2D.c ----------- */
 
@@ -111,15 +111,15 @@ static void emergent_2D(RHState *rh, int nspect, int mu, const double *I, double
 {
 	register int l;
 
-	int n = nspect * rh->atmos.Nrays + mu;
+	int n = nspect * rh->model.rays.Nrays + mu;
 
 	for (l = 0; l < rh->geometry->Nx; l++)
-		rh->spectrum.I[n][l] = I[l];
+		rh->radiation.I[n][l] = I[l];
 	if (Ipol) {
 		for (l = 0; l < rh->geometry->Nx; l++) {
-			rh->spectrum.Stokes_Q[n][l] = Ipol[1][l];
-			rh->spectrum.Stokes_U[n][l] = Ipol[2][l];
-			rh->spectrum.Stokes_V[n][l] = Ipol[3][l];
+			rh->radiation.Stokes_Q[n][l] = Ipol[1][l];
+			rh->radiation.Stokes_U[n][l] = Ipol[2][l];
+			rh->radiation.Stokes_V[n][l] = Ipol[3][l];
 		}
 	}
 }
@@ -127,11 +127,11 @@ static void emergent_2D(RHState *rh, int nspect, int mu, const double *I, double
 
 static double muz_2D(RHState *rh, int mu)
 {
-	return rh->geometry->muz[mu];
+	return rh->model.rays.muz[mu];
 }
 static double wmu_2D(RHState *rh, int mu)
 {
-	return rh->geometry->wmu[mu];
+	return rh->model.rays.wmu[mu];
 }
 
 /* --- The operations of the 2-D geometry for the driver -- -------- */
@@ -159,7 +159,7 @@ rh_status Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	(void) NmaxIter;
 	(void) iterLimit;
 
-	if (rh->atmos.hydrostatic) {
+	if (rh->model.hydrostatic) {
 		RH_ASSERT(rh, FALSE, routineName, "Can only establish hydrostatic equilibrium in 1-D geometry");
 	}
 	return RH_OK;

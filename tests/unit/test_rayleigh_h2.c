@@ -53,7 +53,7 @@ int main(void)
 	int      ok_mono = 1;
 
 	moleculeState(rh, &H2)->n = &nH2;
-	rh->atmos.H2              = &H2;
+	rh->model.H2              = &H2;
 	rh->atmos.Nspace          = 1;
 
 	for (int i = 0; i < NT; i++)

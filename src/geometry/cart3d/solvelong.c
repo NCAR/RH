@@ -77,7 +77,7 @@ double SolveLong(RHState *rh, Geometry *geometry, Longchar *lc,
 		}
 		ds_dw = lc->stencil[ls - 1].ds;
 
-		if (rh->input.S_interpolation_longchar == S_BEZIER3)
+		if (rh->model.input.S_interpolation_longchar == S_BEZIER3)
 			I_uw = LongChar_Bezier3(ds_uw, ds_dw, chi_uw, chi_loc, chi_dw,
 									S_uw, S_loc, S_dw, I_uw);
 		else
@@ -112,7 +112,7 @@ void SolveLongStokes(RHState *rh, Geometry *geometry, Longchar *lc, StokesGrid *
 	register int ls, n;
 
 	int    local;
-	bool_t bezier = (rh->input.S_interpolation_longchar == S_BEZIER3);
+	bool_t bezier = (rh->model.input.S_interpolation_longchar == S_BEZIER3);
 	double chi_uw, chi_loc, chi_dw, ds_uw, ds_dw, S_uw[4], S_loc[4], S_dw[4],
 		I_loc[4], K_uw[4][4], K_loc[4][4], K_dw[4][4];
 	int     nspect = sg->nspect;

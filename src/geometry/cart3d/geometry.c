@@ -99,6 +99,8 @@ void fillMesh(RHState *rh, Geometry *geometry)
 	const char   routineName[] = "fillMesh";
 	register int mu, k;
 
+	const Rays *rays = geometry->rays;
+
 	getCPU(rh, 2, TIME_START, NULL);
 
 	if (geometry->x_boundary != PERIODIC ||
@@ -110,11 +112,11 @@ void fillMesh(RHState *rh, Geometry *geometry)
 		   structures --                                 -------------- */
 
 	geometry->stencil_uw =
-		(Stencil **) mallocOrAbort(geometry->Nrays * sizeof(Stencil *));
+		(Stencil **) mallocOrAbort(rays->Nrays * sizeof(Stencil *));
 	geometry->stencil_dw =
-		(Stencil **) mallocOrAbort(geometry->Nrays * sizeof(Stencil *));
+		(Stencil **) mallocOrAbort(rays->Nrays * sizeof(Stencil *));
 
-	for (mu = 0; mu < geometry->Nrays; mu++) {
+	for (mu = 0; mu < rays->Nrays; mu++) {
 		geometry->stencil_uw[mu] =
 			(Stencil *) callocOrAbort(geometry->Nz, sizeof(Stencil));
 		geometry->stencil_dw[mu] =
@@ -129,7 +131,7 @@ void fillMesh(RHState *rh, Geometry *geometry)
 		   DOWNWIND in the dw_stencil array. For the UP sweep UPWIND and
 		   DOWNWIND are reversed. --                     -------------- */
 
-	for (mu = 0; mu < geometry->Nrays; mu++) {
+	for (mu = 0; mu < rays->Nrays; mu++) {
 		for (k = 1; k < geometry->Nz; k++) {
 
 			/* --- First, the UPWIND bases for the DOWN sweep. These will be
@@ -267,9 +269,10 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 	int    l0, m0, k0, countXZ, countYZ, count, Nvalid;
 	double rx, ry, rz, frac1, frac2, muz, dz, longfracx, longfracy, smin,
 		sgn, ux, uy;
-	Stencil   *st;
-	Longchar  *lc;
-	Intersect *vis;
+	Stencil    *st;
+	Longchar   *lc;
+	Intersect  *vis;
+	const Rays *rays = geometry->rays;
 
 	/* --- Fill interpolation stencil:
 
@@ -285,14 +288,14 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 		st = &geometry->stencil_dw[mu][k];
 		dz = geometry->z[k] - geometry->z[k + 1];
 	}
-	muz = geometry->muz[mu];
-	rx  = geometry->mux[mu] / geometry->dx;
-	ry  = geometry->muy[mu] / geometry->dy;
+	muz = rays->muz[mu];
+	rx  = rays->mux[mu] / geometry->dx;
+	ry  = rays->muy[mu] / geometry->dy;
 	rz  = muz / dz;
 
 	/* --- Calculate quadrant ray point to --            -------------- */
 
-	st->quadrant = getQuadrant(geometry->mux[mu], geometry->muy[mu], wind);
+	st->quadrant = getQuadrant(rays->mux[mu], rays->muy[mu], wind);
 
 	/* --- Determine which is the nearest plane in direction of ray - - */
 
@@ -315,7 +318,7 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 		m0 = floor(frac2);
 		frac2 -= m0;
 
-		switch (rh->input.interpolate_3D) {
+		switch (rh->model.input.interpolate_3D) {
 		case LINEAR_3D:
 			st->xbase[0]   = l0;
 			st->xbase[1]   = l0 + 1;
@@ -398,8 +401,8 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 			   crossings had +(mux, muy) for both) --      -------------- */
 
 		sgn       = (wind == UPWIND) ? 1.0 : -1.0;
-		ux        = sgn * geometry->mux[mu];
-		uy        = sgn * geometry->muy[mu];
+		ux        = sgn * rays->mux[mu];
+		uy        = sgn * rays->muy[mu];
 		longfracx = sgn * rx / rz;
 		longfracy = sgn * ry / rz;
 
@@ -470,7 +473,7 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 		m0    = floor(longfracy);
 		frac2 = longfracy - m0;
 
-		switch (rh->input.interpolate_3D) {
+		switch (rh->model.input.interpolate_3D) {
 		case LINEAR_3D:
 			lc->stencil[0].xbase[0]   = l0;
 			lc->stencil[0].xbase[1]   = l0 + 1;
@@ -586,7 +589,7 @@ static double interpolate3D(RHState *rh, double *f, Geometry *geometry, Stencil 
 	case XY:
 		offset1 = st->zbase[0] * geometry->Nplane;
 
-		switch (rh->input.interpolate_3D) {
+		switch (rh->model.input.interpolate_3D) {
 		case LINEAR_3D:
 			for (i = 0; i < 2; i++) {
 				xbase[i] = MODULO(l + st->xbase[i], geometry->Nx);

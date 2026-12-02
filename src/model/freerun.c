@@ -18,11 +18,12 @@
 	   freeTables are in atmosmodel.c, so that a program without a
 	   solver (backgrcontr) links without it. The geometry belongs to
 	   the program (its operations are compiled into each one) and is
-	   freed by the geometry's freeGeometry. The struct layout still
-	   mixes the parts (Atmosphere, Spectrum); these functions are where
-	   the ownership is written down until the layout follows it (phase
-	   6, or the regrouping of Q-68's part 2). Each is NULL-safe and
-	   leaves NULL behind, so it may be called once more.
+	   freed by the geometry's freeGeometry, before freeRun: it counts
+	   the stencils by the model's rays. The struct layout still mixes
+	   the parts (Atmosphere, Spectrum); these functions are where the
+	   ownership is written down until the layout follows it (Q-68's
+	   parts 3 and 4). Each is NULL-safe and leaves NULL behind, so it
+	   may be called once more.
 	   --                                              -------------- */
 
 #include <stdio.h>
@@ -90,8 +91,8 @@ static void freeSpeciesRecords(RHState *rh)
 		   (Q-66) with everything they hold for an atmosphere --  ---- */
 
 	if (rh->species.atoms != NULL) {
-		for (n = 0; n < rh->atmos.Natom; n++) {
-			Atom      *atom = &rh->atmos.atoms[n];
+		for (n = 0; n < rh->model.Natom; n++) {
+			Atom      *atom = &rh->model.atoms[n];
 			AtomState *ast  = atomState(rh, atom);
 
 			freeAtomAtmosArrays(rh, atom);
@@ -108,8 +109,8 @@ static void freeSpeciesRecords(RHState *rh)
 		rh->species.atoms = NULL;
 	}
 	if (rh->species.molecules != NULL) {
-		for (n = 0; n < rh->atmos.Nmolecule; n++) {
-			Molecule      *molecule = &rh->atmos.molecules[n];
+		for (n = 0; n < rh->model.Nmolecule; n++) {
+			Molecule      *molecule = &rh->model.molecules[n];
 			MoleculeState *mst      = moleculeState(rh, molecule);
 
 			freeMoleculeDepthArrays(rh, molecule);
@@ -131,8 +132,8 @@ static void freeSpeciesRecords(RHState *rh)
 		rh->species.molecules = NULL;
 	}
 	if (rh->species.elements != NULL) {
-		for (n = 0; n < rh->atmos.Nelem; n++)
-			freeMatrixNull(rh, &elementState(rh, &rh->atmos.elements[n])->n);
+		for (n = 0; n < rh->model.Nelem; n++)
+			freeMatrixNull(rh, &elementState(rh, &rh->model.elements[n])->n);
 		free(rh->species.elements);
 		rh->species.elements = NULL;
 	}
@@ -144,40 +145,37 @@ static void freeSpeciesRecords(RHState *rh)
 
 void freeSolver(RHState *rh)
 {
-	Spectrum   *spectrum = &rh->spectrum;
-	Atmosphere *atmos    = &rh->atmos;
-
 	/* --- Radiation field and its files --          -------------- */
 
-	freeMatrixNull(rh, &spectrum->J);
-	freeMatrixNull(rh, &spectrum->J20);
-	freeMatrixNull(rh, &spectrum->Jgas);
-	freeMatrixNull(rh, &spectrum->Jgas_fixed);
-	freeMatrixNull(rh, &spectrum->I);
-	freeMatrixNull(rh, &spectrum->Ilast);
-	freeMatrixNull(rh, &spectrum->Stokes_Q);
-	freeMatrixNull(rh, &spectrum->Stokes_U);
-	freeMatrixNull(rh, &spectrum->Stokes_V);
-	freeMatrixNull(rh, &spectrum->v_los);
+	freeMatrixNull(rh, &rh->radiation.J);
+	freeMatrixNull(rh, &rh->radiation.J20);
+	freeMatrixNull(rh, &rh->radiation.Jgas);
+	freeMatrixNull(rh, &rh->radiation.Jgas_fixed);
+	freeMatrixNull(rh, &rh->radiation.I);
+	freeMatrixNull(rh, &rh->radiation.Ilast);
+	freeMatrixNull(rh, &rh->radiation.Stokes_Q);
+	freeMatrixNull(rh, &rh->radiation.Stokes_U);
+	freeMatrixNull(rh, &rh->radiation.Stokes_V);
+	freeMatrixNull(rh, &rh->radiation.v_los);
 	freePRDhTables(rh); /* before the records it reaches through */
 	freeJgasLocks(rh);
-	closeFd(&spectrum->fd_J);
-	closeFd(&spectrum->fd_J20);
-	closeFd(&spectrum->fd_Imu);
+	closeFd(&rh->radiation.fd_J);
+	closeFd(&rh->radiation.fd_J20);
+	closeFd(&rh->radiation.fd_Imu);
 
 	/* --- The background of this atmosphere --      -------------- */
 
-	free(atmos->backgrflags);
-	free(atmos->backgrrecno);
-	atmos->backgrflags = NULL;
-	atmos->backgrrecno = NULL;
-	closeFd(&atmos->fd_background);
-	free(atmos->nHmin);
-	atmos->nHmin = NULL;
-	freeMatrixNull(rh, &atmos->nH);
-	freeMatrixNull(rh, &atmos->cos_gamma);
-	freeMatrixNull(rh, &atmos->cos_2chi);
-	freeMatrixNull(rh, &atmos->sin_2chi);
+	free(rh->atmos.backgrflags);
+	free(rh->atmos.backgrrecno);
+	rh->atmos.backgrflags = NULL;
+	rh->atmos.backgrrecno = NULL;
+	closeFd(&rh->atmos.fd_background);
+	free(rh->atmos.nHmin);
+	rh->atmos.nHmin = NULL;
+	freeMatrixNull(rh, &rh->atmos.nH);
+	freeMatrixNull(rh, &rh->atmos.cos_gamma);
+	freeMatrixNull(rh, &rh->atmos.cos_2chi);
+	freeMatrixNull(rh, &rh->atmos.sin_2chi);
 	hydrogenCleanup(rh);
 	rlk_cleanup(rh);
 

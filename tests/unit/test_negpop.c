@@ -128,9 +128,9 @@ static void check_case(const char *name, double a, double b, bool_t bad,
 
 int main(void)
 {
-	rh->commandline.logfile = fopen("/dev/null", "w");
-	rh->input.Nthreads      = 1;
-	rh->atmos.Nspace        = NSPACE;
+	rh->commandline.logfile  = fopen("/dev/null", "w");
+	rh->model.input.Nthreads = 1;
+	rh->atmos.Nspace         = NSPACE;
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "XX");
 	atom.Nlevel                  = N;

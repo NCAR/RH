@@ -303,19 +303,19 @@ static void setup_atmosphere(void)
 	points[NPOINT - 1].chi   = atan2(ray_muy[1], ray_mux[1]);
 
 	rh->atmos.Nspace             = NPOINT;
-	rh->atmos.Nrays              = NRAYS;
+	rh->model.rays.Nrays         = NRAYS;
 	rh->atmos.Stokes             = TRUE;
 	rh->atmos.moving             = FALSE;
-	rh->atmos.wmu                = ray_wmu;
+	rh->model.rays.wmu           = ray_wmu;
 	rh->atmos.B                  = malloc(NPOINT * sizeof(double));
 	rh->atmos.gamma_B            = malloc(NPOINT * sizeof(double));
 	rh->atmos.chi_B              = malloc(NPOINT * sizeof(double));
 	atomState(rh, &atom)->vbroad = malloc(NPOINT * sizeof(double));
-	rh->geometry->Nrays          = NRAYS;
-	rh->geometry->mux            = ray_mux;
-	rh->geometry->muy            = ray_muy;
-	rh->geometry->muz            = ray_muz;
-	rh->geometry->wmu            = ray_wmu;
+	rh->geometry->rays->Nrays    = NRAYS;
+	rh->geometry->rays->mux      = ray_mux;
+	rh->geometry->rays->muy      = ray_muy;
+	rh->geometry->rays->muz      = ray_muz;
+	rh->geometry->rays->wmu      = ray_wmu;
 	for (int k = 0; k < NPOINT; k++) {
 		rh->atmos.B[k]                  = points[k].B;
 		rh->atmos.gamma_B[k]            = points[k].gamma;
@@ -324,10 +324,10 @@ static void setup_atmosphere(void)
 	}
 	Bproject(rh);
 
-	rh->input.StokesMode      = FULL_STOKES;
-	rh->input.magneto_optical = TRUE;
-	rh->input.limit_memory    = FALSE;
-	rh->input.Nthreads        = 1;
+	rh->model.input.StokesMode      = FULL_STOKES;
+	rh->model.input.magneto_optical = TRUE;
+	rh->model.input.limit_memory    = FALSE;
+	rh->model.input.Nthreads        = 1;
 }
 
 /* --- Expected profiles. For propagation direction n with the
@@ -499,7 +499,7 @@ static double me_profile[NLAMBDA][7];
 
 static void solve_me_slab(int mu, double chi_l, double Iem[NLAMBDA][4])
 {
-	ActiveSet *as  = &rh->spectrum.as[0];
+	ActiveSet *as  = &rh->model.spectrum.as[0];
 	double    *chi = malloc(NDEP * sizeof(double)), **Sv = matrix_double(rh, 4, NDEP),
 		   **I = matrix_double(rh, 4, NDEP), *tau = malloc(NDEP * sizeof(double));
 
@@ -645,7 +645,7 @@ int main(int argc, char *argv[])
 		   1e-12 with double profiles; stored as float (M-1) the
 		   differences are up to 4e-8 --                 -------------- */
 	static const MECase me[]             = {{0, 2, 0, 1e-7}, {0, 2, 1, 1e-7}, {0, 3, 1, 1e-7}, {2, 4, 1, 1e-7}, {3, 1, 0, 1e-7}, {4, 3, 0, 1e-7}, {4, 6, 1, 1e-7}, {6, 3, 1, 1e-7}, {0, 1, 0, 1e-7}};
-	rh->spectrum.as                      = calloc(1, sizeof(ActiveSet));
+	rh->model.spectrum.as                = calloc(1, sizeof(ActiveSet));
 	rh->atmos.backgrflags                = calloc(1, sizeof(flags));
 	rh->atmos.backgrflags[0].ispolarized = TRUE;
 	rh->geometry->vboundary[TOP]         = ZERO;

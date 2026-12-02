@@ -19,7 +19,7 @@
 
 /* ------- begin -------------------------- atmosGridFlags.c -------- */
 
-rh_status atmosGridFlags(RHState *rh, Atmosphere *atmos)
+rh_status atmosGridFlags(RHState *rh)
 {
 	const char routineName[] = "atmosGridFlags";
 
@@ -48,28 +48,28 @@ rh_status atmosGridFlags(RHState *rh, Atmosphere *atmos)
 		   (RH_E_DATA, as for any data file inconsistent with other
 		   data) --                                      -------------- */
 
-	if (!rh->input.grid_set) {
-		rh->input.grid_moving    = atmos->moving;
-		rh->input.grid_polarized = atmos->Stokes;
-		rh->input.grid_set       = TRUE;
+	if (!rh->model.input.grid_set) {
+		rh->model.input.grid_moving    = rh->atmos.moving;
+		rh->model.input.grid_polarized = rh->atmos.Stokes;
+		rh->model.input.grid_set       = TRUE;
 	} else {
-		if (atmos->moving && !rh->input.grid_moving)
+		if (rh->atmos.moving && !rh->model.input.grid_moving)
 			return Fail(rh, RH_E_DATA, routineName,
 						"Atmosphere %s has velocities, but the model was built for a"
 						" static atmosphere:\n its wavelength grid has no room for"
 						" Doppler shifts",
-						atmos->ID);
-		if (atmos->Stokes && !rh->input.grid_polarized)
+						rh->atmos.ID);
+		if (rh->atmos.Stokes && !rh->model.input.grid_polarized)
 			return Fail(rh, RH_E_DATA, routineName,
 						"Atmosphere %s has a magnetic field, but the model was built"
 						" without one:\n it has no polarizable lines and no Zeeman"
 						" points in its wavelength grid",
-						atmos->ID);
-		if (!atmos->Stokes && rh->input.grid_polarized)
+						rh->atmos.ID);
+		if (!rh->atmos.Stokes && rh->model.input.grid_polarized)
 			return Fail(rh, RH_E_DATA, routineName,
 						"Atmosphere %s has no magnetic field, but the model was built"
 						" with one:\n its polarizable lines need the field",
-						atmos->ID);
+						rh->atmos.ID);
 	}
 	return RH_OK;
 }
@@ -94,20 +94,20 @@ rh_status atmosArraysCurrent(RHState *rh)
 
 	if (rh->atmos.generation == 0)
 		what = "the atmosphere (none has been read)";
-	else if (rh->atmos.Natom > 0 && atomState(rh, &rh->atmos.atoms[0])->atmos_generation != rh->atmos.generation)
+	else if (rh->model.Natom > 0 && atomState(rh, &rh->model.atoms[0])->atmos_generation != rh->atmos.generation)
 		what = "hydrogen";
-	else if (rh->atmos.Nmolecule > 0 &&
-			 moleculeState(rh, &rh->atmos.molecules[0])->atmos_generation != rh->atmos.generation)
+	else if (rh->model.Nmolecule > 0 &&
+			 moleculeState(rh, &rh->model.molecules[0])->atmos_generation != rh->atmos.generation)
 		what = "the first molecule (H2)";
-	else if (rh->atmos.Nmolecule > 0 && rh->atmos.nHmin_generation != rh->atmos.generation)
+	else if (rh->model.Nmolecule > 0 && rh->atmos.nHmin_generation != rh->atmos.generation)
 		what = "the H- densities";
-	for (n = 0; what == NULL && n < rh->atmos.Natom; n++)
-		if (rh->atmos.atoms[n].active &&
-			atomState(rh, &rh->atmos.atoms[n])->atmos_generation != rh->atmos.generation)
+	for (n = 0; what == NULL && n < rh->model.Natom; n++)
+		if (rh->model.atoms[n].active &&
+			atomState(rh, &rh->model.atoms[n])->atmos_generation != rh->atmos.generation)
 			what = "an active atom";
-	for (n = 0; what == NULL && n < rh->atmos.Nmolecule; n++)
-		if (rh->atmos.molecules[n].active &&
-			moleculeState(rh, &rh->atmos.molecules[n])->atmos_generation != rh->atmos.generation)
+	for (n = 0; what == NULL && n < rh->model.Nmolecule; n++)
+		if (rh->model.molecules[n].active &&
+			moleculeState(rh, &rh->model.molecules[n])->atmos_generation != rh->atmos.generation)
 			what = "an active molecule";
 	if (what != NULL)
 		return Fail(rh, RH_E_STATE, routineName,
@@ -131,13 +131,13 @@ rh_status atmosArrays(RHState *rh)
 		   switch to full Stokes of a final solution on the previous
 		   atmosphere goes with its profiles (Q-67) -- ---------- */
 
-	rh->spectrum.stokesFull = FALSE;
-	for (n = 0; n < rh->atmos.Natom; n++)
-		RH_TRY(atomAtmosArrays(rh, &rh->atmos.atoms[n], TRUE));
+	rh->radiation.stokesFull = FALSE;
+	for (n = 0; n < rh->model.Natom; n++)
+		RH_TRY(atomAtmosArrays(rh, &rh->model.atoms[n], TRUE));
 	distribute_nH(rh);
 
-	for (n = 0; n < rh->atmos.Nmolecule; n++)
-		moleculeAtmosArrays(rh, &rh->atmos.molecules[n], TRUE);
+	for (n = 0; n < rh->model.Nmolecule; n++)
+		moleculeAtmosArrays(rh, &rh->model.molecules[n], TRUE);
 	molecularAtmosArrays(rh);
 
 	return RH_OK;
@@ -153,25 +153,23 @@ rh_status atmosArrays(RHState *rh)
 
 void freeAtmosphere(RHState *rh)
 {
-	Atmosphere *atmos = &rh->atmos;
-
 	/* --- The input of one column (the geometry's own input, heights
 		   or column mass and boundary radiation, is freed with the
 		   geometry) --                                 -------------- */
 
-	free(atmos->T);
-	free(atmos->ne);
-	free(atmos->vturb);
-	free(atmos->nHtot);
-	free(atmos->B);
-	free(atmos->gamma_B);
-	free(atmos->chi_B);
-	free(atmos->N);
-	atmos->T = atmos->ne = atmos->vturb = atmos->nHtot = NULL;
-	atmos->B = atmos->gamma_B = atmos->chi_B = NULL;
-	atmos->N                                 = NULL;
-	if (atmos->fp_atmos != NULL) fclose(atmos->fp_atmos);
-	atmos->fp_atmos = NULL;
+	free(rh->atmos.T);
+	free(rh->atmos.ne);
+	free(rh->atmos.vturb);
+	free(rh->atmos.nHtot);
+	free(rh->atmos.B);
+	free(rh->atmos.gamma_B);
+	free(rh->atmos.chi_B);
+	free(rh->atmos.N);
+	rh->atmos.T = rh->atmos.ne = rh->atmos.vturb = rh->atmos.nHtot = NULL;
+	rh->atmos.B = rh->atmos.gamma_B = rh->atmos.chi_B = NULL;
+	rh->atmos.N                                       = NULL;
+	if (rh->atmos.fp_atmos != NULL) fclose(rh->atmos.fp_atmos);
+	rh->atmos.fp_atmos = NULL;
 }
 /* ------- end ---------------------------- freeAtmosphere.c -------- */
 
@@ -181,21 +179,30 @@ void freeModel(RHState *rh)
 {
 	register int n, nspect, nact;
 
-	Atmosphere *atmos    = &rh->atmos;
-	Spectrum   *spectrum = &rh->spectrum;
+	/* --- The rays (initRays) --                        -------------- */
+
+	free(rh->model.rays.mux);
+	free(rh->model.rays.muy);
+	free(rh->model.rays.muz);
+	free(rh->model.rays.wmu);
+	rh->model.rays.mux   = NULL;
+	rh->model.rays.muy   = NULL;
+	rh->model.rays.muz   = NULL;
+	rh->model.rays.wmu   = NULL;
+	rh->model.rays.Nrays = 0;
 
 	/* --- The wavelength grid and the active sets -- -------------- */
 
-	if (spectrum->as != NULL) {
-		for (nspect = 0; nspect < spectrum->Nspect; nspect++) {
-			ActiveSet *as = &spectrum->as[nspect];
+	if (rh->model.spectrum.as != NULL) {
+		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
+			ActiveSet *as = &rh->model.spectrum.as[nspect];
 
-			for (nact = 0; nact < atmos->Nactiveatom; nact++) {
+			for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 				if (as->art != NULL) free(as->art[nact]);
 				if (as->lower_levels != NULL) free(as->lower_levels[nact]);
 				if (as->upper_levels != NULL) free(as->upper_levels[nact]);
 			}
-			for (nact = 0; nact < atmos->Nactivemol; nact++)
+			for (nact = 0; nact < rh->model.Nactivemol; nact++)
 				if (as->mrt != NULL) free(as->mrt[nact]);
 			free(as->art);
 			free(as->mrt);
@@ -206,64 +213,63 @@ void freeModel(RHState *rh)
 			free(as->Nlower);
 			free(as->Nupper);
 		}
-		free(spectrum->as);
-		spectrum->as = NULL;
+		free(rh->model.spectrum.as);
+		rh->model.spectrum.as = NULL;
 	}
 
 	/* --- Atoms, molecules, elements, Kurucz lines -- ------------- */
 
-	if (atmos->atoms != NULL) {
-		for (n = 0; n < atmos->Natom; n++) freeAtom(rh, &atmos->atoms[n]);
-		free(atmos->atoms);
+	if (rh->model.atoms != NULL) {
+		for (n = 0; n < rh->model.Natom; n++) freeAtom(rh, &rh->model.atoms[n]);
+		free(rh->model.atoms);
 	}
-	free(atmos->activeatoms);
-	atmos->atoms       = NULL;
-	atmos->activeatoms = NULL;
-	atmos->H           = NULL;
-	atmos->Natom = atmos->Nactiveatom = atmos->NPRDactive = 0;
+	free(rh->model.activeatoms);
+	rh->model.atoms       = NULL;
+	rh->model.activeatoms = NULL;
+	rh->model.H           = NULL;
+	rh->model.Natom = rh->model.Nactiveatom = rh->model.NPRDactive = 0;
 
-	if (atmos->molecules != NULL) {
-		for (n = 0; n < atmos->Nmolecule; n++) freeMolecule(rh, &atmos->molecules[n]);
-		free(atmos->molecules);
+	if (rh->model.molecules != NULL) {
+		for (n = 0; n < rh->model.Nmolecule; n++) freeMolecule(rh, &rh->model.molecules[n]);
+		free(rh->model.molecules);
 	}
-	free(atmos->activemols);
-	atmos->molecules  = NULL;
-	atmos->activemols = NULL;
-	atmos->H2 = atmos->OH = atmos->CH = NULL;
-	atmos->Nmolecule = atmos->Nactivemol = 0;
+	free(rh->model.activemols);
+	rh->model.molecules  = NULL;
+	rh->model.activemols = NULL;
+	rh->model.H2 = rh->model.OH = rh->model.CH = NULL;
+	rh->model.Nmolecule = rh->model.Nactivemol = 0;
 
 	/* --- The wavelength grid, after the transitions that point into
 		   it (SortLambda) --                           -------------- */
 
-	free(spectrum->lambda);
-	free(spectrum->PRDindex);
-	free(spectrum->PRDrow);
-	spectrum->lambda   = NULL;
-	spectrum->PRDindex = NULL;
-	spectrum->PRDrow   = NULL;
-	spectrum->Nspect   = 0;
+	free(rh->model.spectrum.lambda);
+	free(rh->radiation.PRDindex);
+	free(rh->radiation.PRDrow);
+	rh->model.spectrum.lambda = NULL;
+	rh->radiation.PRDindex    = NULL;
+	rh->radiation.PRDrow      = NULL;
+	rh->model.spectrum.Nspect = 0;
 
-	if (atmos->rlk_lines != NULL) {
-		for (n = 0; n < atmos->Nrlk; n++) freeZeeman(atmos->rlk_lines[n].zm);
-		free(atmos->rlk_lines);
+	if (rh->model.rlk_lines != NULL) {
+		for (n = 0; n < rh->model.Nrlk; n++) freeZeeman(rh->model.rlk_lines[n].zm);
+		free(rh->model.rlk_lines);
 	}
-	atmos->rlk_lines        = NULL;
-	atmos->Nrlk             = 0;
-	rh->background.rlk_read = FALSE;
+	rh->model.rlk_lines       = NULL;
+	rh->model.Nrlk            = 0;
+	rh->model.kurucz.rlk_read = FALSE;
 
-	if (atmos->elements != NULL) {
-		for (n = 0; n < atmos->Nelem; n++) {
-			free(atmos->elements[n].ionpot);
-			if (atmos->elements[n].pf != NULL) freeMatrix(rh, (void **) atmos->elements[n].pf);
-			free(atmos->elements[n].mol_index); /* model points into atoms */
+	if (rh->model.elements != NULL) {
+		for (n = 0; n < rh->model.Nelem; n++) {
+			free(rh->model.elements[n].ionpot);
+			if (rh->model.elements[n].pf != NULL) freeMatrix(rh, (void **) rh->model.elements[n].pf);
+			free(rh->model.elements[n].mol_index); /* model points into atoms */
 		}
-		free(atmos->elements);
-		atmos->elements = NULL;
+		free(rh->model.elements);
+		rh->model.elements = NULL;
 	}
-	free(atmos->Tpf);
-	atmos->Tpf   = NULL;
-	atmos->Nelem = 0;
-	atmos->wmu   = NULL; /* points to the geometry's ray weights (freeGeometry) */
+	free(rh->model.Tpf);
+	rh->model.Tpf   = NULL;
+	rh->model.Nelem = 0;
 }
 /* ------- end ---------------------------- freeModel.c ------------- */
 

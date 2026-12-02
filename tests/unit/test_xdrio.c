@@ -169,7 +169,7 @@ static void testJ(void)
 				nopen, "Jgas.dat too short");
 	remove("Jgas.dat");
 
-	rh->spectrum.fd_J = -1;
+	rh->radiation.fd_J = -1;
 	expectError(readJlambda(rh, 1, J), RH_E_DATA, "readJlambda", "Error reading file: offset = 24",
 				nopen, "J file not open");
 	freeMatrix(rh, (void **) Jgas);
@@ -177,26 +177,30 @@ static void testJ(void)
 
 static void testReadB(void)
 {
-	static Atmosphere atmos;
-	bool_t            stokes = TRUE;
-	int               nopen  = openFds();
+	bool_t stokes = TRUE;
+	int    nopen  = openFds();
+	int    Nspace = rh->atmos.Nspace;
 
-	atmos.Nspace = NSPACE;
-	strcpy(rh->input.Stokes_input, "none");
-	CHECK(readB(rh, &atmos, &stokes) == RH_OK && !stokes, "%s", "readB of \"none\"");
+	rh->atmos.Nspace = NSPACE;
+	strcpy(rh->model.input.Stokes_input, "none");
+	CHECK(readB(rh, &stokes) == RH_OK && !stokes, "%s", "readB of \"none\"");
 
-	strcpy(rh->input.Stokes_input, MISSING);
-	expectError(readB(rh, &atmos, &stokes), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
+	strcpy(rh->model.input.Stokes_input, MISSING);
+	expectError(readB(rh, &stokes), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
 				nopen, "magnetic field missing");
 
 	writeBytes("empty.B", "", 0);
-	strcpy(rh->input.Stokes_input, "empty.B");
-	rh->input.xdr_endian = FALSE;
-	expectError(readB(rh, &atmos, &stokes), RH_E_DATA, "readB",
+	strcpy(rh->model.input.Stokes_input, "empty.B");
+	rh->model.input.xdr_endian = FALSE;
+	expectError(readB(rh, &stokes), RH_E_DATA, "readB",
 				"Unable to read from input file empty.B", nopen, "magnetic field empty");
-	free(atmos.B);
-	free(atmos.gamma_B);
-	free(atmos.chi_B);
+	free(rh->atmos.B);
+	free(rh->atmos.gamma_B);
+	free(rh->atmos.chi_B);
+	rh->atmos.B       = NULL;
+	rh->atmos.gamma_B = NULL;
+	rh->atmos.chi_B   = NULL;
+	rh->atmos.Nspace  = Nspace;
 	remove("empty.B");
 }
 
@@ -208,7 +212,7 @@ static void testOthers(void)
 	initAtom(&atom);
 	atom.index = 1; /* its own solver record (Q-66) */
 	strcpy(atom.ID, "H ");
-	strcpy(rh->input.radrateFile, "radrate.out");
+	strcpy(rh->model.input.radrateFile, "radrate.out");
 	expectError(readRadRate(rh, &atom), RH_E_DATA, "readRadRate",
 				"Unable to open input file radrate.H.out", nopen, "radiative rates missing");
 
@@ -219,13 +223,13 @@ static void testOthers(void)
 	expectError(writeMolecules(rh, MISSING), RH_E_DATA, "writeMolecules",
 				"Unable to open output file " MISSING, nopen, "molecules not written");
 
-	strcpy(rh->input.atmos_output, MISSING);
-	expectError(writeAtmos(rh, &rh->atmos), RH_E_DATA, "writeAtmos",
+	strcpy(rh->model.input.atmos_output, MISSING);
+	expectError(writeAtmos(rh), RH_E_DATA, "writeAtmos",
 				"Unable to open output file " MISSING, nopen, "atmosphere not written");
-	strcpy(rh->input.spectrum_output, MISSING);
-	expectError(writeSpectrum(rh, &rh->spectrum), RH_E_DATA, "writeSpectrum",
+	strcpy(rh->model.input.spectrum_output, MISSING);
+	expectError(writeSpectrum(rh), RH_E_DATA, "writeSpectrum",
 				"Unable to open output file " MISSING, nopen, "spectrum not written");
-	strcpy(rh->input.opac_output, MISSING);
+	strcpy(rh->model.input.opac_output, MISSING);
 	expectError(writeOpacity(rh), RH_E_DATA, "writeOpacity",
 				"Unable to open output file " MISSING, nopen, "opacities not written");
 }
@@ -234,10 +238,10 @@ int main(void)
 {
 	char dir[] = "test_xdrio_XXXXXX";
 
-	rh->commandline.logfile = stderr;
-	rh->commandline.quiet   = TRUE;
-	rh->atmos.Nspace        = NSPACE;
-	rh->spectrum.Nspect     = NSPECT;
+	rh->commandline.logfile   = stderr;
+	rh->commandline.quiet     = TRUE;
+	rh->atmos.Nspace          = NSPACE;
+	rh->model.spectrum.Nspect = NSPECT;
 	strcpy(rh->atmos.ID, "test atmosphere");
 
 	if (!mkdtemp(dir) || chdir(dir)) {

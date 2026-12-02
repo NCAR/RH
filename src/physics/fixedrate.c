@@ -68,10 +68,10 @@ rh_status FixedRate(RHState *rh, Atom *atom)
 	getCPU(rh, 3, TIME_START, NULL);
 
 	e_mc = (Q_ELECTRON / EPSILON_0) * (Q_ELECTRON / (CLIGHT * M_ELECTRON));
-	if (rh->topology == TWO_D_PLANE) {
+	if (rh->model.topology == TWO_D_PLANE) {
 		Nrepeat = rh->atmos.N[0];
 		Ndepth  = rh->atmos.N[1];
-	} else if (rh->topology == THREE_D_PLANE) {
+	} else if (rh->model.topology == THREE_D_PLANE) {
 		Nrepeat = rh->atmos.N[0] * rh->atmos.N[1];
 		Ndepth  = rh->atmos.N[2];
 	} else {

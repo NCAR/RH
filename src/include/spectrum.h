@@ -33,25 +33,38 @@ typedef struct {
 	MolTransition    **mrt;
 } ActiveSet;
 
-/* --- Stores emergent intensities and array of active sets -- ------ */
+/* --- The wavelength grid and the active sets: the model's part of
+	   what was Spectrum (rh->model.spectrum, Q-68). The radiation
+	   field and the rest are Radiation, below -- ---------------- */
 
 typedef struct {
-	bool_t vacuum_to_air, updateJ;
+	bool_t     vacuum_to_air;
+	int        Nspect;
+	double    *lambda;
+	ActiveSet *as;
+} Spectrum;
+
+/* --- The radiation field and the other fields of Spectrum that are
+	   not the wavelength grid (Q-68): rh->radiation, until the solver
+	   part takes it (rh->solver.radiation). Spectrum keeps the model's
+	   fields: Nspect, lambda, as, vacuum_to_air -- --------------- */
+
+typedef struct {
+	bool_t updateJ;
 	bool_t stokesFull; /* adjustStokesMode switched this solve to full
 						  Stokes; stokesMode() (state.h), Q-67 */
-	int     Nspect, *PRDindex, fd_J, fd_J20, fd_Imu;
-	double *lambda, **J, **I, **Stokes_Q, **Stokes_U, **Stokes_V, **J20,
-		**Jgas, **Jgas_fixed, **Ilast, **v_los;
-	ActiveSet *as;
-	int        NJgasFixed; /* number of rows of Jgas_fixed (N-27) */
-	int       *PRDrow;     /* N-27: -1 wavelength without PRD line, else the row of Jgas_fixed
-							  of a PRD wavelength a wavelength without PRD line can reach,
-							  -2 for one it cannot */
-	long            *nc;   /* cumulative coefficient counts (B-32) */
+	int     *PRDindex, fd_J, fd_J20, fd_Imu;
+	double **J, **I, **Stokes_Q, **Stokes_U, **Stokes_V, **J20, **Jgas, **Jgas_fixed, **Ilast,
+		**v_los;
+	int  NJgasFixed;     /* number of rows of Jgas_fixed (N-27) */
+	int *PRDrow;         /* N-27: -1 wavelength without PRD line, else the row of Jgas_fixed
+							of a PRD wavelength a wavelength without PRD line can reach,
+							-2 for one it cannot */
+	long            *nc; /* cumulative coefficient counts (B-32) */
 	int             *iprdh;
 	double          *cprdh;
 	pthread_mutex_t *Jgas_lock; /* one per wavelength row of Jgas (T-4) */
-} Spectrum;
+} Radiation;
 
 /* --- Associated function prototypes --               -------------- */
 
@@ -125,8 +138,8 @@ RH_NODISCARD rh_status readJgas(RHState *rh, double **Jgas);
 
 RH_NODISCARD rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
 RH_NODISCARD rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
-RH_NODISCARD rh_status writeSpectrum(RHState *rh, Spectrum *spectrum);
-void                   freeSpectrum(RHState *rh, Spectrum *spectrum);
+RH_NODISCARD rh_status writeSpectrum(RHState *rh);
+void                   freeSpectrum(RHState *rh);
 RH_NODISCARD rh_status writeOpacity(RHState *rh);
 
 /* --- Wavelength conversion --                         ------------- */

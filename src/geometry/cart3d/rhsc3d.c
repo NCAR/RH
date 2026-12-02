@@ -62,6 +62,7 @@ int main(int argc, char *argv[])
 	Atom     *atom;
 	Molecule *molecule;
 
+	linkGeometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
@@ -70,11 +71,12 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	rh->spectrum.updateJ = TRUE;
+	rh->radiation.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, readAbundance(rh, &rh->atmos));
-	ExitOnError(rh, readAtmos(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, readAbundance(rh));
+	ExitOnError(rh, readAtmos(rh, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
 	fillMesh(rh, rh->geometry);
 
@@ -82,7 +84,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	ExitOnError(rh, getBoundary(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, getBoundary(rh, rh->geometry));
 
 	ExitOnError(rh, Background(rh, analyze_output = TRUE, equilibria_only = FALSE));
 
@@ -94,15 +96,15 @@ int main(int argc, char *argv[])
 
 	/* --- Solve radiative transfer for active ingredients -- --------- */
 
-	ExitOnError(rh, Iterate(rh, rh->input.NmaxIter, rh->input.iterLimit));
+	ExitOnError(rh, Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit));
 
 	ExitOnError(rh, adjustStokesMode(rh));
 
 	niter = 0;
 
-	while (niter < rh->input.NmaxScatter) {
+	while (niter < rh->model.input.NmaxScatter) {
 		ExitOnError(rh, solveSpectrum(rh, FALSE, FALSE, &deltaJ));
-		if (!rh->input.backgr_pol && deltaJ <= rh->input.iterLimit) break;
+		if (!rh->model.input.backgr_pol && deltaJ <= rh->model.input.iterLimit) break;
 
 		niter++;
 	}
@@ -112,13 +114,13 @@ int main(int argc, char *argv[])
 	getCPU(rh, 1, TIME_START, NULL);
 
 	ExitOnError(rh, writeInput(rh));
-	ExitOnError(rh, writeAtmos(rh, &rh->atmos));
+	ExitOnError(rh, writeAtmos(rh));
 	ExitOnError(rh, writeGeometry(rh, rh->geometry));
-	ExitOnError(rh, writeSpectrum(rh, &rh->spectrum));
+	ExitOnError(rh, writeSpectrum(rh));
 	ExitOnError(rh, writeFlux(rh, FLUX_DOT_OUT));
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 
 		ExitOnError(rh, writeAtom(rh, atom));
 		ExitOnError(rh, writePopulations(rh, atom));
@@ -126,8 +128,8 @@ int main(int argc, char *argv[])
 		ExitOnError(rh, writeCollisionRate(rh, atom));
 		ExitOnError(rh, writeDamping(rh, atom));
 	}
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
-		molecule = rh->atmos.activemols[nact];
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+		molecule = rh->model.activemols[nact];
 		ExitOnError(rh, writeMolPops(rh, molecule));
 	}
 	ExitOnError(rh, writeOpacity(rh));
@@ -141,8 +143,8 @@ int main(int argc, char *argv[])
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
-		freeRun(rh);
 		freeGeometry(rh, rh->geometry);
+		freeRun(rh);
 		freeTables();
 		return status;
 	}

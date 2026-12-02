@@ -104,7 +104,7 @@ bool_t xdr_atom(RHState *rh, XDR *xdrs, struct Atom *atom)
 		result &= xdr_int(xdrs, &line->Nlambda);
 		result &= xdr_int(xdrs, &line->Nblue);
 
-		if (rh->spectrum.vacuum_to_air) {
+		if (rh->model.spectrum.vacuum_to_air) {
 			vacuum_to_air(1, &line->lambda0, &lambda_air);
 			result &= xdr_double(xdrs, &lambda_air);
 		} else
@@ -130,7 +130,7 @@ bool_t xdr_atom(RHState *rh, XDR *xdrs, struct Atom *atom)
 		result &= xdr_int(xdrs, &continuum->Nlambda);
 		result &= xdr_int(xdrs, &continuum->Nblue);
 
-		if (rh->spectrum.vacuum_to_air) {
+		if (rh->model.spectrum.vacuum_to_air) {
 			vacuum_to_air(1, &continuum->lambda0, &lambda_air);
 			result &= xdr_double(xdrs, &lambda_air);
 		} else
@@ -169,7 +169,7 @@ bool_t xdr_atom(RHState *rh, XDR *xdrs, struct Atom *atom)
 		result &= xdr_int(xdrs, &ft->i);
 		result &= xdr_int(xdrs, &ft->j);
 
-		if (rh->spectrum.vacuum_to_air) {
+		if (rh->model.spectrum.vacuum_to_air) {
 			vacuum_to_air(1, &ft->lambda0, &lambda_air);
 			result &= xdr_double(xdrs, &lambda_air);
 		} else

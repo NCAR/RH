@@ -28,10 +28,11 @@
 
 /* --- Global variables --                             -------------- */
 
-/* ------- begin -------------------------- getAngleQuad.c ---------- */
+/* ------- begin -------------------------- initRays.c ------------- */
 
-void getAngleQuad(RHState *rh, Geometry *geometry)
+rh_status initRays(RHState *rh)
 {
+	Rays        *rays = &rh->model.rays;
 	register int mu;
 
 	/* --- Points and Weights for the Gauss-Lobatto quadrature -- ----- */
@@ -46,51 +47,61 @@ void getAngleQuad(RHState *rh, Geometry *geometry)
 									 (14.0 - sqrt(7.0)) / 30.0,
 									 1.0 / 15.0};
 
-	/* --- Copy the number of rays to the geometry structure.
-	 Note: Nrays is read into the atmos structure in readinput.c -- --- */
+	/* --- Once: the model's rays are the same for every atmosphere.
+		   Nrays is read into the model's rays in readinput.c -- ------ */
 
-	geometry->Nrays = rh->atmos.Nrays;
+	if (rays->mux != NULL) return RH_OK;
 
-	geometry->mux = (double *) mallocOrAbort(geometry->Nrays * sizeof(double));
-	geometry->muy = (double *) mallocOrAbort(geometry->Nrays * sizeof(double));
-	geometry->muz = (double *) mallocOrAbort(geometry->Nrays * sizeof(double));
-	geometry->wmu = (double *) mallocOrAbort(geometry->Nrays * sizeof(double));
+	rays->mux = (double *) mallocOrAbort(rays->Nrays * sizeof(double));
+	rays->muy = (double *) mallocOrAbort(rays->Nrays * sizeof(double));
+	rays->muz = (double *) mallocOrAbort(rays->Nrays * sizeof(double));
+	rays->wmu = (double *) mallocOrAbort(rays->Nrays * sizeof(double));
 
-	switch (rh->atmos.angleSet.set) {
+	switch (rays->angleSet.set) {
 	case SET_VERTICAL:
-		geometry->muz[0] = 1.0;
-		geometry->wmu[0] = 1.0;
+		rays->muz[0] = 1.0;
+		rays->wmu[0] = 1.0;
 		break;
 	case SET_EDDINGTON:
-		geometry->muz[0] = 1.0 / sqrt(3.0);
-		geometry->wmu[0] = 1.0;
+		rays->muz[0] = 1.0 / sqrt(3.0);
+		rays->wmu[0] = 1.0;
 		break;
 	case SET_GAUSS_LOBATTO:
-		switch (geometry->Nrays) {
+		switch (rays->Nrays) {
 		case NRO_GLOB_4:
 			for (mu = 0; mu < NRO_GLOB_4; mu++) {
-				geometry->muz[mu] = muz_GLOB_4[mu];
-				geometry->wmu[mu] = wmu_GLOB_4[mu];
+				rays->muz[mu] = muz_GLOB_4[mu];
+				rays->wmu[mu] = wmu_GLOB_4[mu];
 			}
 			break;
 		case NRO_GLOB_6:
 			for (mu = 0; mu < NRO_GLOB_6; mu++) {
-				geometry->muz[mu] = muz_GLOB_6[mu];
-				geometry->wmu[mu] = wmu_GLOB_6[mu];
+				rays->muz[mu] = muz_GLOB_6[mu];
+				rays->wmu[mu] = wmu_GLOB_6[mu];
 			}
 			break;
 		}
 		break;
 	default:
-		GaussLeg(0.0, 1.0, geometry->muz, geometry->wmu, geometry->Nrays);
+		GaussLeg(0.0, 1.0, rays->muz, rays->wmu, rays->Nrays);
 	}
 
 	/* --- In the 1-D plane case assume that all the rays lie in the z-x
 		   plane and are pointed in the direction of positive x. -- --- */
 
-	for (mu = 0; mu < geometry->Nrays; mu++) {
-		geometry->muy[mu] = 0.0;
-		geometry->mux[mu] = sqrt(1.0 - SQ(geometry->muz[mu]));
+	for (mu = 0; mu < rays->Nrays; mu++) {
+		rays->muy[mu] = 0.0;
+		rays->mux[mu] = sqrt(1.0 - SQ(rays->muz[mu]));
 	}
+
+	return RH_OK;
 }
-/* ------- end ---------------------------- getAngleQuad.c ---------- */
+/* ------- end ---------------------------- initRays.c ------------- */
+
+/* ------- begin -------------------------- linkGeometry.c ---------- */
+
+void linkGeometry(RHState *rh)
+{
+	if (rh->geometry != NULL) rh->geometry->rays = &rh->model.rays;
+}
+/* ------- end ---------------------------- linkGeometry.c ---------- */

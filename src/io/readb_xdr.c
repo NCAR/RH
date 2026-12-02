@@ -37,7 +37,7 @@
 
 /* ------- begin -------------------------- readB.c ----------------- */
 
-rh_status readB(RHState *rh, Atmosphere *atmos, bool_t *stokes)
+rh_status readB(RHState *rh, bool_t *stokes)
 {
 	const char routineName[] = "readB";
 
@@ -50,40 +50,40 @@ rh_status readB(RHState *rh, Atmosphere *atmos, bool_t *stokes)
 	/* --- *stokes: whether a magnetic field was read -- -------------- */
 
 	*stokes = FALSE;
-	if (!strcmp(rh->input.Stokes_input, "none")) return RH_OK;
+	if (!strcmp(rh->model.input.Stokes_input, "none")) return RH_OK;
 
-	if ((fp_stokes = fopen(rh->input.Stokes_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->input.Stokes_input);
+	if ((fp_stokes = fopen(rh->model.input.Stokes_input, "r")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.Stokes_input);
 	}
 
-	atmos->B       = (double *) mallocOrAbort(atmos->Nspace * sizeof(double));
-	atmos->gamma_B = (double *) mallocOrAbort(atmos->Nspace * sizeof(double));
-	atmos->chi_B   = (double *) mallocOrAbort(atmos->Nspace * sizeof(double));
+	rh->atmos.B       = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	rh->atmos.gamma_B = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	rh->atmos.chi_B   = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
-	if (rh->input.xdr_endian) {
+	if (rh->model.input.xdr_endian) {
 		xdrstdio_create(&xdrs, fp_stokes, XDR_DECODE);
 
-		result &= xdr_vector(&xdrs, (char *) atmos->B, atmos->Nspace,
+		result &= xdr_vector(&xdrs, (char *) rh->atmos.B, rh->atmos.Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) atmos->gamma_B, atmos->Nspace,
+		result &= xdr_vector(&xdrs, (char *) rh->atmos.gamma_B, rh->atmos.Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) atmos->chi_B, atmos->Nspace,
+		result &= xdr_vector(&xdrs, (char *) rh->atmos.chi_B, rh->atmos.Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 		xdr_destroy(&xdrs);
 	} else {
-		recordsize = atmos->Nspace;
+		recordsize = rh->atmos.Nspace;
 
-		result &= (fread(atmos->B, sizeof(double), recordsize,
+		result &= (fread(rh->atmos.B, sizeof(double), recordsize,
 						 fp_stokes) == recordsize);
-		result &= (fread(atmos->gamma_B, sizeof(double), recordsize,
+		result &= (fread(rh->atmos.gamma_B, sizeof(double), recordsize,
 						 fp_stokes) == recordsize);
-		result &= (fread(atmos->chi_B, sizeof(double), recordsize,
+		result &= (fread(rh->atmos.chi_B, sizeof(double), recordsize,
 						 fp_stokes) == recordsize);
 	}
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s",
-					  rh->input.Stokes_input);
+					  rh->model.input.Stokes_input);
 		fclose(fp_stokes);
 		return status;
 	}

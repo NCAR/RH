@@ -27,7 +27,17 @@
 	   handles and the thread-local Jgas buffers of readj.c (phase 5).
 	   Return buffers are the caller's, and the warn-once flags are
 	   here (Q-50).
-	   --                                              -------------- */
+
+	 - The model (Q-68, part 2): rh->model holds what is built once
+	   from the options and the model files, whatever the atmosphere:
+	   the options (input) and the topology, the species and Kurucz
+	   lines, the wavelength grid and its active sets, and the rays.
+	   The rays are made once by initRays of the geometry, which a
+	   program calls after readInput; the geometry points to them
+	   (geometry->rays, set by linkGeometry). The radiation field is
+	   rh->radiation until the solver part (part 4). The model is
+	   still written during a run in a few places (docs/changes/
+	   Q-68-2.md lists them). --                       -------------- */
 
 #include "rh.h"
 #include "atom.h"
@@ -43,13 +53,37 @@
 
 struct Geometry;
 
+/* --- The model (Q-68, part 2): what is built once from the options
+	   and the model files and does not depend on an atmosphere. The
+	   Atmosphere and Spectrum types keep their name for the other
+	   fields until parts 3 and 4 --                   -------------- */
+
+typedef struct {
+	enum Topology topology; /* the rays depend on it */
+	InputData     input;
+	Rays          rays;     /* initRays of the geometry */
+	Spectrum      spectrum; /* Nspect, lambda, as, vacuum_to_air */
+	KuruczState   kurucz;   /* the Kurucz tables and lines */
+
+	Element  *elements;
+	int       Nelem, Npf;
+	double   *Tpf;
+	Atom     *H, *atoms, **activeatoms;
+	int       Natom, Nactiveatom, NPRDactive;
+	Molecule *H2, *OH, *CH, *molecules, **activemols;
+	int       Nmolecule, Nactivemol;
+	RLK_Line *rlk_lines;
+	int       Nrlk;
+	double    totalAbund, avgMolWght, wght_per_H, vmicro_char, vmacro_tresh, lambda_ref;
+	bool_t    hydrostatic;
+} RHModel;
+
 typedef struct RHState {
-	enum Topology    topology;
+	RHModel          model;
 	Atmosphere       atmos;
 	struct Geometry *geometry;
-	Spectrum         spectrum;
+	Radiation        radiation; /* until the solver part (part 4) */
 	ProgramStats     stats;
-	InputData        input;
 	CommandLine      commandline;
 
 	/* --- Kept by the modules (Q-46) --               -------------- */
@@ -59,7 +93,6 @@ typedef struct RHState {
 	NegTauState       negtau;       /* transfer/negtau.c */
 	OpacityState      opacity;      /* transfer/opacity.c */
 	BackgroundState   background;   /* physics/background.c */
-	KuruczState       kurucz;       /* physics/kurucz.c */
 	HydrogenState     hydrogen;     /* physics/hydrogen.c */
 	RedistributeState redistribute; /* nlte/redistribute.c */
 	ChemEquilState    chemequil;    /* physics/chemequil.c */
@@ -135,19 +168,19 @@ static inline ElementState *elementState(RHState *rh, const Element *element)
 
 static inline enum StokesMode stokesMode(const RHState *rh)
 {
-	return (rh->spectrum.stokesFull) ? FULL_STOKES : rh->input.StokesMode;
+	return (rh->radiation.stokesFull) ? FULL_STOKES : rh->model.input.StokesMode;
 }
 
 /* --- Static initializer of the instance: the topology of the program,
 	   the address of its geometry (NULL in the tools), and the initial
 	   values of the modules. --                       -------------- */
 
-#define RH_STATE_INIT(topo, geom) {.topology  = (topo),               \
-								   .geometry  = (geom),               \
-								   .solver    = SOLVER_STATE_INIT,    \
-								   .bgscatter = BGSCATTER_STATE_INIT, \
-								   .negtau    = NEGTAU_STATE_INIT,    \
-								   .opacity   = OPACITY_STATE_INIT}
+#define RH_STATE_INIT(topo, geom) {.model.topology = (topo),               \
+								   .geometry       = (geom),               \
+								   .solver         = SOLVER_STATE_INIT,    \
+								   .bgscatter      = BGSCATTER_STATE_INIT, \
+								   .negtau         = NEGTAU_STATE_INIT,    \
+								   .opacity        = OPACITY_STATE_INIT}
 
 /* --- The free path of a run (model/freerun.c, Q-68): the solver,
 	   the atmosphere and the model in that order (a model outlives
@@ -157,7 +190,9 @@ static inline enum StokesMode stokesMode(const RHState *rh)
 /* freeSolver frees the per-atom, per-molecule and per-element solver
    records too (Q-66), which the model's atoms refer to: until Q-68's
    part 2 separates them, freeSolver must be followed by freeModel, not
-   by another solve on the same model */
+   by another solve on the same model. freeModel frees the rays
+   (initRays), which freeGeometry counts the stencils by: a program
+   calls freeGeometry before freeRun */
 void freeSolver(RHState *rh);
 void freeAtmosphere(RHState *rh);
 void freeModel(RHState *rh);

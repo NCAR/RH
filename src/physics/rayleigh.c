@@ -67,7 +67,7 @@ bool_t Rayleigh(RHState *rh, double lambda, Atom *atom, double *scatt)
 			line = atom->line + kr;
 			if (line->i == 0) {
 				lambda_red   = line->lambda0 * (1.0 + line->qwing *
-                                                        rh->atmos.vmicro_char / CLIGHT);
+                                                        rh->model.vmicro_char / CLIGHT);
 				lambda_limit = MIN(lambda_limit, lambda_red);
 			}
 		}
@@ -82,7 +82,7 @@ bool_t Rayleigh(RHState *rh, double lambda, Atom *atom, double *scatt)
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line       = atom->line + kr;
 			lambda_red = line->lambda0 * (1.0 + line->qwing *
-													rh->atmos.vmicro_char / CLIGHT);
+													rh->model.vmicro_char / CLIGHT);
 			if (line->i == 0 && lambda > lambda_red) {
 				lambda2 = 1.0 / (SQ(lambda / line->lambda0) - 1.0);
 				f       = line->Aji * (atom->g[line->j] / atom->g[0]) *

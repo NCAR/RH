@@ -309,7 +309,7 @@ void negTauMessage(RHState *rh, char *message, size_t size)
 			 "negative total opacity at lambda = %.6f nm (wavelength %d),"
 			 " ray %d%s: optical depth %.4g between depth points %d and %d%s"
 			 " (limit %g)",
-			 rh->spectrum.lambda[rh->negtau.detected.nspect], rh->negtau.detected.nspect, rh->negtau.detected.mu,
+			 rh->model.spectrum.lambda[rh->negtau.detected.nspect], rh->negtau.detected.nspect, rh->negtau.detected.mu,
 			 (rh->negtau.detected.to_obs < 0) ? "" : (rh->negtau.detected.to_obs) ? " upward"
 																				  : " downward",
 			 rh->negtau.detected.tau,

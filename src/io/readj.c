@@ -57,7 +57,7 @@ rh_status readJlambda(RHState *rh, int nspect, double *J)
 	recordsize = rh->atmos.Nspace * sizeof(double);
 	offset     = recordsize * nspect;
 
-	result &= (pread_rh(rh->spectrum.fd_J, J, recordsize, offset) == recordsize);
+	result &= (pread_rh(rh->radiation.fd_J, J, recordsize, offset) == recordsize);
 
 	if (!result) {
 		return Fail(rh, RH_E_DATA, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
@@ -80,7 +80,7 @@ rh_status writeJlambda(RHState *rh, int nspect, double *J)
 	recordsize = rh->atmos.Nspace * sizeof(double);
 	offset     = recordsize * nspect;
 
-	result &= (pwrite_rh(rh->spectrum.fd_J, J, recordsize, offset) == recordsize);
+	result &= (pwrite_rh(rh->radiation.fd_J, J, recordsize, offset) == recordsize);
 
 	if (!result) {
 		return Fail(rh, RH_E_DATA, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
@@ -100,7 +100,7 @@ rh_status readJgas(RHState *rh, double **Jgas)
 	size_t    recordsize;
 	FILE     *fp;
 
-	recordsize = (size_t) rh->atmos.Nspace * rh->spectrum.Nspect;
+	recordsize = (size_t) rh->atmos.Nspace * rh->model.spectrum.Nspect;
 	if ((fp = fopen("Jgas.dat", "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Cannot open Jgas.dat for reading (%s)",
 					strerror(errno));
@@ -127,7 +127,7 @@ rh_status writeJgas(RHState *rh, double **Jgas)
 	size_t    recordsize;
 	FILE     *fp;
 
-	recordsize = (size_t) rh->atmos.Nspace * rh->spectrum.Nspect;
+	recordsize = (size_t) rh->atmos.Nspace * rh->model.spectrum.Nspect;
 	if ((fp = fopen("Jgas.dat", "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Cannot open Jgas.dat for writing (%s)",
 					strerror(errno));
@@ -157,7 +157,7 @@ rh_status readJ20lambda(RHState *rh, int nspect, double *J20)
 	recordsize = rh->atmos.Nspace * sizeof(double);
 	offset     = recordsize * nspect;
 
-	result &= (pread_rh(rh->spectrum.fd_J20, J20,
+	result &= (pread_rh(rh->radiation.fd_J20, J20,
 						recordsize, offset) == recordsize);
 
 	if (!result) {
@@ -181,7 +181,7 @@ rh_status writeJ20lambda(RHState *rh, int nspect, double *J20)
 	recordsize = rh->atmos.Nspace * sizeof(double);
 	offset     = recordsize * nspect;
 
-	result &= (pwrite_rh(rh->spectrum.fd_J20, J20,
+	result &= (pwrite_rh(rh->radiation.fd_J20, J20,
 						 recordsize, offset) == recordsize);
 
 	if (!result) {
@@ -205,11 +205,11 @@ rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 
 	recordsize = rh->atmos.Nspace * sizeof(double);
 
-	index  = rh->spectrum.PRDindex[nspect];
-	offset = 2 * (index * rh->atmos.Nrays + mu) * recordsize;
+	index  = rh->radiation.PRDindex[nspect];
+	offset = 2 * (index * rh->model.rays.Nrays + mu) * recordsize;
 	if (to_obs) offset += recordsize;
 
-	result &= (pread_rh(rh->spectrum.fd_Imu, I,
+	result &= (pread_rh(rh->radiation.fd_Imu, I,
 						recordsize, offset) == recordsize);
 
 	if (!result) {
@@ -233,11 +233,11 @@ rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 
 	recordsize = rh->atmos.Nspace * sizeof(double);
 
-	index  = rh->spectrum.PRDindex[nspect];
-	offset = 2 * (index * rh->atmos.Nrays + mu) * recordsize;
+	index  = rh->radiation.PRDindex[nspect];
+	offset = 2 * (index * rh->model.rays.Nrays + mu) * recordsize;
 	if (to_obs) offset += recordsize;
 
-	result &= (pwrite_rh(rh->spectrum.fd_Imu, I,
+	result &= (pwrite_rh(rh->radiation.fd_Imu, I,
 						 recordsize, offset) == recordsize);
 
 	if (!result) {
@@ -416,10 +416,10 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 		   different threads at the same time. Therefore, we use absolute
 		   offsets here and in writeBackground. --       -------------- */
 
-	as = &rh->spectrum.as[nspect];
+	as = &rh->model.spectrum.as[nspect];
 
 	if (rh->atmos.moving || rh->atmos.Stokes)
-		recordno = rh->atmos.backgrrecno[2 * (nspect * rh->atmos.Nrays + mu) + to_obs];
+		recordno = rh->atmos.backgrrecno[2 * (nspect * rh->model.rays.Nrays + mu) + to_obs];
 	else
 		recordno = rh->atmos.backgrrecno[nspect];
 
@@ -443,7 +443,7 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 
 	/* --- Read off-diagonal elements propagation matrix K -- --------- */
 
-	if (rh->atmos.backgrflags[nspect].ispolarized && rh->input.magneto_optical) {
+	if (rh->atmos.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical) {
 		if (stokesMode(rh) == FULL_STOKES) {
 			RH_TRY_GOTO(status, failed,
 						backgroundIO(rh, as->chip_c, 3, recordno, FALSE, FALSE, buffer, &done));
@@ -492,7 +492,7 @@ int backgroundRecords(RHState *rh, int nspect)
 	NrecStokes = (rh->atmos.backgrflags[nspect].ispolarized) ? 4 : 1;
 
 	Nrec = NrecStokes;
-	if (rh->atmos.backgrflags[nspect].ispolarized && rh->input.magneto_optical)
+	if (rh->atmos.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical)
 		Nrec += 3;
 	Nrec += NrecStokes;
 	Nrec += 1;
@@ -521,7 +521,7 @@ rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 		   each of atmos.Nspace values (see backgroundIO) -- --------- */
 
 	if (rh->atmos.moving || rh->atmos.Stokes)
-		recordno = rh->atmos.backgrrecno[2 * (nspect * rh->atmos.Nrays + mu) + to_obs];
+		recordno = rh->atmos.backgrrecno[2 * (nspect * rh->model.rays.Nrays + mu) + to_obs];
 	else
 		recordno = rh->atmos.backgrrecno[nspect];
 
@@ -541,7 +541,7 @@ rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 
 	/* --- Write off-diagonal elements of propagation matrix K -- ----- */
 
-	if (rh->atmos.backgrflags[nspect].ispolarized && rh->input.magneto_optical) {
+	if (rh->atmos.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical) {
 		RH_TRY_GOTO(status, failed,
 					backgroundIO(rh, chip_c, 3, recordno + Nwrite, TRUE, FALSE, buffer, &done));
 		result &= done;
@@ -591,7 +591,7 @@ rh_status readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 	off_t  offset;
 
 	if (line->polarizable && (stokesMode(rh) > FIELD_FREE)) {
-		if (rh->input.magneto_optical)
+		if (rh->model.input.magneto_optical)
 			NrecSkip = 7;
 		else
 			NrecSkip = 4;
@@ -599,7 +599,7 @@ rh_status readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 		NrecSkip = 1;
 
 	if (line->polarizable && stokesMode(rh) == FULL_STOKES) {
-		if (rh->input.magneto_optical)
+		if (rh->model.input.magneto_optical)
 			Nrecphi = 7;
 		else
 			Nrecphi = 4;
@@ -629,7 +629,7 @@ rh_status writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi)
 	off_t  offset;
 
 	if (line->polarizable && (stokesMode(rh) > FIELD_FREE)) {
-		if (rh->input.magneto_optical)
+		if (rh->model.input.magneto_optical)
 			Nrecphi = 7;
 		else
 			Nrecphi = 4;
@@ -715,23 +715,23 @@ void freeJgasLocks(RHState *rh)
 {
 	int nspect;
 
-	if (rh->spectrum.Jgas_lock == NULL) return;
-	for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++)
-		pthread_mutex_destroy(&rh->spectrum.Jgas_lock[nspect]);
-	free(rh->spectrum.Jgas_lock);
-	rh->spectrum.Jgas_lock = NULL;
+	if (rh->radiation.Jgas_lock == NULL) return;
+	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
+		pthread_mutex_destroy(&rh->radiation.Jgas_lock[nspect]);
+	free(rh->radiation.Jgas_lock);
+	rh->radiation.Jgas_lock = NULL;
 }
 
 rh_status initJgasLocks(RHState *rh)
 {
 	int nspect;
 
-	rh->spectrum.Jgas_lock =
-		(pthread_mutex_t *) malloc(rh->spectrum.Nspect * sizeof(pthread_mutex_t));
-	if (rh->spectrum.Jgas_lock == NULL)
+	rh->radiation.Jgas_lock =
+		(pthread_mutex_t *) malloc(rh->model.spectrum.Nspect * sizeof(pthread_mutex_t));
+	if (rh->radiation.Jgas_lock == NULL)
 		return Fail(rh, RH_E_NOMEM, "initJgasLocks", "Out of memory");
-	for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++)
-		pthread_mutex_init(&rh->spectrum.Jgas_lock[nspect], NULL);
+	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
+		pthread_mutex_init(&rh->radiation.Jgas_lock[nspect], NULL);
 	return RH_OK;
 }
 
@@ -778,45 +778,45 @@ rh_status initJgasRows(RHState *rh, const char *isPRD)
 		   smallest shift to the one at the largest holds all of them.
 		   v_los is fixed in a run. --                   -------------- */
 
-	free(rh->spectrum.PRDrow);
-	if (rh->spectrum.Jgas_fixed != NULL) freeMatrix(rh, (void **) rh->spectrum.Jgas_fixed);
-	rh->spectrum.Jgas_fixed = NULL;
-	rh->spectrum.NJgasFixed = 0;
-	rh->spectrum.PRDrow     = (int *) malloc(rh->spectrum.Nspect * sizeof(int));
-	if (rh->spectrum.PRDrow == NULL) return Fail(rh, RH_E_NOMEM, "initJgasRows", "Out of memory");
-	for (mu = 0; mu < rh->atmos.Nrays; mu++)
+	free(rh->radiation.PRDrow);
+	if (rh->radiation.Jgas_fixed != NULL) freeMatrix(rh, (void **) rh->radiation.Jgas_fixed);
+	rh->radiation.Jgas_fixed = NULL;
+	rh->radiation.NJgasFixed = 0;
+	rh->radiation.PRDrow     = (int *) malloc(rh->model.spectrum.Nspect * sizeof(int));
+	if (rh->radiation.PRDrow == NULL) return Fail(rh, RH_E_NOMEM, "initJgasRows", "Out of memory");
+	for (mu = 0; mu < rh->model.rays.Nrays; mu++)
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			vmax = MAX(vmax, fabs(rh->spectrum.v_los[mu][k]));
+			vmax = MAX(vmax, fabs(rh->radiation.v_los[mu][k]));
 	moving   = (vmax != 0.0);
 	shift_lo = 1.0 - vmax / CLIGHT;
 	shift_hi = 1.0 + vmax / CLIGHT;
 
-	reach = (char *) calloc(rh->spectrum.Nspect, 1);
+	reach = (char *) calloc(rh->model.spectrum.Nspect, 1);
 	if (reach == NULL) return Fail(rh, RH_E_NOMEM, "initJgasRows", "Out of memory");
 	if (moving) {
-		for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {
+		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
 			if (isPRD[nspect]) continue;
 			prdhBracket(rh, nspect, shift_lo, &lo);
 			prdhBracket(rh, nspect, shift_hi, &hi);
 			for (n = lo.r[0]; n < hi.r[2]; n++) reach[n] = TRUE;
 		}
 	}
-	for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {
+	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
 		if (!isPRD[nspect])
-			rh->spectrum.PRDrow[nspect] = -1;
+			rh->radiation.PRDrow[nspect] = -1;
 		else
-			rh->spectrum.PRDrow[nspect] = reach[nspect] ? Nrows++ : -2;
+			rh->radiation.PRDrow[nspect] = reach[nspect] ? Nrows++ : -2;
 	}
 	free(reach);
-	if (Nrows > 0) rh->spectrum.Jgas_fixed = matrix_double(rh, Nrows, rh->atmos.Nspace);
-	rh->spectrum.NJgasFixed = Nrows;
+	if (Nrows > 0) rh->radiation.Jgas_fixed = matrix_double(rh, Nrows, rh->atmos.Nspace);
+	rh->radiation.NJgasFixed = Nrows;
 	return RH_OK;
 }
 
 static rh_status jgasRow(RHState *rh, int src, int row, double **jrow)
 {
-	if (rh->spectrum.Jgas_fixed != NULL && rh->spectrum.PRDrow[src] == -1 && rh->spectrum.PRDrow[row] != -1) {
-		if (rh->spectrum.PRDrow[row] == -2) {
+	if (rh->radiation.Jgas_fixed != NULL && rh->radiation.PRDrow[src] == -1 && rh->radiation.PRDrow[row] != -1) {
+		if (rh->radiation.PRDrow[row] == -2) {
 
 			/* --- Called by worker threads, never with a lock held.
 				   Only a floating-point edge in the shift could reach
@@ -825,34 +825,34 @@ static rh_status jgasRow(RHState *rh, int src, int row, double **jrow)
 			return Fail(rh, RH_E_NUMERIC, "jgasRow",
 						"Wavelength %d (%g nm) without PRD line gives to wavelength %d (%g nm) "
 						"with PRD line, which the reach computed at the start excludes",
-						src, rh->spectrum.lambda[src], row, rh->spectrum.lambda[row]);
+						src, rh->model.spectrum.lambda[src], row, rh->model.spectrum.lambda[row]);
 		}
-		*jrow = rh->spectrum.Jgas_fixed[rh->spectrum.PRDrow[row]];
+		*jrow = rh->radiation.Jgas_fixed[rh->radiation.PRDrow[row]];
 		return RH_OK;
 	}
-	*jrow = rh->spectrum.Jgas[row];
+	*jrow = rh->radiation.Jgas[row];
 	return RH_OK;
 }
 
 void beginJgas(RHState *rh, bool_t redistribute)
 {
 	int    nspect;
-	size_t n = (size_t) rh->spectrum.Nspect * rh->atmos.Nspace;
+	size_t n = (size_t) rh->model.spectrum.Nspect * rh->atmos.Nspace;
 
 	/* --- Before a formal solution of all wavelengths (redistribute ==
 		   FALSE) Jgas and Jgas_fixed start at zero; before one of the PRD
 		   wavelengths only, the rows of Jgas of the PRD wavelengths that
 		   have one in Jgas_fixed start from it --       -------------- */
 
-	memset(rh->spectrum.Jgas[0], 0, n * sizeof(double));
-	if (rh->spectrum.Jgas_fixed == NULL) return;
+	memset(rh->radiation.Jgas[0], 0, n * sizeof(double));
+	if (rh->radiation.Jgas_fixed == NULL) return;
 	if (!redistribute) {
-		memset(rh->spectrum.Jgas_fixed[0], 0, (size_t) rh->spectrum.NJgasFixed * rh->atmos.Nspace * sizeof(double));
+		memset(rh->radiation.Jgas_fixed[0], 0, (size_t) rh->radiation.NJgasFixed * rh->atmos.Nspace * sizeof(double));
 		return;
 	}
-	for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++)
-		if (rh->spectrum.PRDrow[nspect] >= 0)
-			memcpy(rh->spectrum.Jgas[nspect], rh->spectrum.Jgas_fixed[rh->spectrum.PRDrow[nspect]],
+	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
+		if (rh->radiation.PRDrow[nspect] >= 0)
+			memcpy(rh->radiation.Jgas[nspect], rh->radiation.Jgas_fixed[rh->radiation.PRDrow[nspect]],
 				   rh->atmos.Nspace * sizeof(double));
 }
 
@@ -863,19 +863,19 @@ void endJgas(RHState *rh, bool_t redistribute)
 	/* --- After a full solution add the part of the wavelengths without
 		   PRD line to the rows of the PRD wavelengths --  -------------- */
 
-	if (rh->spectrum.Jgas_fixed == NULL || redistribute) return;
-	for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {
-		if (rh->spectrum.PRDrow[nspect] < 0) continue;
+	if (rh->radiation.Jgas_fixed == NULL || redistribute) return;
+	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
+		if (rh->radiation.PRDrow[nspect] < 0) continue;
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			rh->spectrum.Jgas[nspect][k] += rh->spectrum.Jgas_fixed[rh->spectrum.PRDrow[nspect]][k];
+			rh->radiation.Jgas[nspect][k] += rh->radiation.Jgas_fixed[rh->radiation.PRDrow[nspect]][k];
 	}
 }
 
 static void addJgas(RHState *rh, double *row, int nspect, int k, double value)
 {
-	pthread_mutex_lock(&rh->spectrum.Jgas_lock[nspect]);
+	pthread_mutex_lock(&rh->radiation.Jgas_lock[nspect]);
 	row[k] += value;
-	pthread_mutex_unlock(&rh->spectrum.Jgas_lock[nspect]);
+	pthread_mutex_unlock(&rh->radiation.Jgas_lock[nspect]);
 }
 
 rh_status addJgasRow(RHState *rh, int nspect, double wmu, double *I)
@@ -884,9 +884,9 @@ rh_status addJgasRow(RHState *rh, int nspect, double wmu, double *I)
 	double *row;
 
 	RH_TRY(jgasRow(rh, nspect, nspect, &row));
-	pthread_mutex_lock(&rh->spectrum.Jgas_lock[nspect]);
+	pthread_mutex_lock(&rh->radiation.Jgas_lock[nspect]);
 	for (k = 0; k < rh->atmos.Nspace; k++) row[k] += wmu * I[k];
-	pthread_mutex_unlock(&rh->spectrum.Jgas_lock[nspect]);
+	pthread_mutex_unlock(&rh->radiation.Jgas_lock[nspect]);
 	return RH_OK;
 }
 /* ------- end ---------------------------- addJgas.c --------------- */
@@ -899,7 +899,7 @@ long prdhIndex(RHState *rh, int nspect, int mu, int to_obs, int k)
 		   PRD table spectrum.nc, in long arithmetic: the table has
 		   2 Nrays Nspect Nspace entries (B-32) --         -------------- */
 
-	return (((long) nspect * rh->atmos.Nrays + mu) * 2 + to_obs) * rh->atmos.Nspace + k;
+	return (((long) nspect * rh->model.rays.Nrays + mu) * 2 + to_obs) * rh->atmos.Nspace + k;
 }
 /* ------- end ---------------------------- prdhIndex.c ------------- */
 
@@ -911,14 +911,14 @@ long prdhIndex(RHState *rh, int nspect, int mu, int to_obs, int k)
 
 static inline long jgasFirst(RHState *rh, long lamuk0, int k)
 {
-	if (rh->input.prdh_limit_mem) return jgas_br[k].r[0];
-	return (lamuk0 + k == 0) ? 0 : rh->spectrum.nc[lamuk0 + k - 1];
+	if (rh->model.input.prdh_limit_mem) return jgas_br[k].r[0];
+	return (lamuk0 + k == 0) ? 0 : rh->radiation.nc[lamuk0 + k - 1];
 }
 
 static inline long jgasLast(RHState *rh, long lamuk0, int k)
 {
-	if (rh->input.prdh_limit_mem) return jgas_br[k].r[2];
-	return rh->spectrum.nc[lamuk0 + k];
+	if (rh->model.input.prdh_limit_mem) return jgas_br[k].r[2];
+	return rh->radiation.nc[lamuk0 + k];
 }
 
 static inline void jgasPoint(RHState *rh, int k, long n, int *idx, double *w)
@@ -926,12 +926,12 @@ static inline void jgasPoint(RHState *rh, int k, long n, int *idx, double *w)
 	/* --- n runs from jgasFirst to jgasLast: a grid index with
 		   PRDH_LIMIT_MEM, a position in the table otherwise -- ---- */
 
-	if (rh->input.prdh_limit_mem) {
+	if (rh->model.input.prdh_limit_mem) {
 		*idx = (int) n;
 		*w   = prdhWeight(rh, &jgas_br[k], n);
 	} else {
-		*idx = rh->spectrum.iprdh[n];
-		*w   = rh->spectrum.cprdh[n];
+		*idx = rh->radiation.iprdh[n];
+		*w   = rh->radiation.cprdh[n];
 	}
 }
 
@@ -946,7 +946,7 @@ rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, do
 	double   *buf, *jrow, w;
 	rh_status status;
 
-	if (rh->input.prdh_limit_mem) {
+	if (rh->model.input.prdh_limit_mem) {
 		if (jgas_brN < Nspace) {
 			free(jgas_br);
 			jgas_br = (PRDhBracket *) malloc(Nspace * sizeof(PRDhBracket));
@@ -1040,9 +1040,9 @@ rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, do
 		buf = jgas_buf + (size_t) row * Nspace;
 
 		RH_TRY(jgasRow(rh, nspect, imin + row, &jrow));
-		pthread_mutex_lock(&rh->spectrum.Jgas_lock[imin + row]);
+		pthread_mutex_lock(&rh->radiation.Jgas_lock[imin + row]);
 		for (k = 0; k < Nspace; k++) jrow[k] += buf[k];
-		pthread_mutex_unlock(&rh->spectrum.Jgas_lock[imin + row]);
+		pthread_mutex_unlock(&rh->radiation.Jgas_lock[imin + row]);
 	}
 	return RH_OK;
 }

@@ -103,8 +103,8 @@ static void testReadAtom(void)
 
 	/* --- An element that is not in the table (none is) -- ---------- */
 
-	rh->atmos.Nelem    = 0;
-	rh->atmos.elements = NULL;
+	rh->model.Nelem    = 0;
+	rh->model.elements = NULL;
 	writeFile(noElement, "XX\n");
 	expectError(readAtom(rh, &atom, noElement), RH_E_DATA, "readAtom",
 				"No matching element in periodic table", nopen, "readAtom, unknown element");
@@ -116,14 +116,14 @@ static void testReadAtom(void)
 	hydrogen.abundance_set = TRUE;
 	hydrogen.abund         = 1.0;
 	hydrogen.weight        = 1.008;
-	rh->atmos.Nelem        = 1;
-	rh->atmos.elements     = &hydrogen;
+	rh->model.Nelem        = 1;
+	rh->model.elements     = &hydrogen;
 	writeFile(idOnly, "H\n");
 	expectError(readAtom(rh, &atom, idOnly), RH_E_DATA, "getLine",
 				"", nopen, "readAtom, file ends after the ID");
 
-	rh->atmos.Nelem    = 0;
-	rh->atmos.elements = NULL;
+	rh->model.Nelem    = 0;
+	rh->model.elements = NULL;
 	remove(noElement);
 	remove(idOnly);
 }
@@ -155,19 +155,19 @@ static void testReadAtomCollisions(void)
 		"109678.764   1.00 'H II                ' 1\n";
 	char good[] = "test_readers_XXXXXX", bad[] = "test_readers_XXXXXX",
 		 text[1024];
-	int nopen = openFds(), Nthreads = rh->input.Nthreads;
+	int nopen = openFds(), Nthreads = rh->model.input.Nthreads;
 
 	strcpy(hydrogen.ID, "H ");
-	hydrogen.abundance_set = TRUE;
-	hydrogen.abund         = 1.0;
-	hydrogen.weight        = 1.008;
-	rh->atmos.Nelem        = 1;
-	rh->atmos.elements     = &hydrogen;
-	rh->atmos.Nspace       = 1;
-	rh->atmos.T            = T;
-	rh->atmos.vturb        = vturb;
-	rh->atmos.nHtot        = nHtot;
-	rh->input.Nthreads     = 1;
+	hydrogen.abundance_set   = TRUE;
+	hydrogen.abund           = 1.0;
+	hydrogen.weight          = 1.008;
+	rh->model.Nelem          = 1;
+	rh->model.elements       = &hydrogen;
+	rh->atmos.Nspace         = 1;
+	rh->atmos.T              = T;
+	rh->atmos.vturb          = vturb;
+	rh->atmos.nHtot          = nHtot;
+	rh->model.input.Nthreads = 1;
 
 	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nEND\n", head);
 	writeFile(good, text);
@@ -197,11 +197,11 @@ static void testReadAtomCollisions(void)
 	freeAtom(rh, &atom);
 	freeAtomRest(&atom);
 
-	rh->atmos.Nelem    = 0;
-	rh->atmos.elements = NULL;
+	rh->model.Nelem    = 0;
+	rh->model.elements = NULL;
 	rh->atmos.Nspace   = 0;
 	rh->atmos.T = rh->atmos.vturb = rh->atmos.nHtot = NULL;
-	rh->input.Nthreads                              = Nthreads;
+	rh->model.input.Nthreads                        = Nthreads;
 	remove(good);
 	remove(bad);
 }
@@ -212,18 +212,18 @@ static void testReadAtomicModels(void)
 		 empty[] = "test_readers_XXXXXX", text[3 * MAX_LINE_SIZE];
 	int nopen    = openFds();
 
-	strcpy(rh->input.atoms_input, MISSING);
+	strcpy(rh->model.input.atoms_input, MISSING);
 	expectError(readAtomicModels(rh), RH_E_DATA, "readAtomicModels",
 				"Unable to open input file " MISSING, nopen, "atoms.input missing");
 
 	/* --- A model atom file that does not open (getAtomID) -- -------- */
 
 	writeFile(list, "1\n" MISSING " ACTIVE LTE_POPULATIONS\n");
-	strcpy(rh->input.atoms_input, list);
+	strcpy(rh->model.input.atoms_input, list);
 	expectError(readAtomicModels(rh), RH_E_DATA, "getAtomID",
 				"Unable to open inputfile " MISSING, nopen, "atoms.input, model missing");
-	free(rh->atmos.atoms);
-	rh->atmos.atoms = NULL;
+	free(rh->model.atoms);
+	rh->model.atoms = NULL;
 	remove(list);
 
 	/* --- A model atom file without its ID line: getAtomID closes it - */
@@ -232,11 +232,11 @@ static void testReadAtomicModels(void)
 	snprintf(text, sizeof(text), "1\n%s ACTIVE LTE_POPULATIONS\n", empty);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, text);
-	strcpy(rh->input.atoms_input, list);
+	strcpy(rh->model.input.atoms_input, list);
 	expectError(readAtomicModels(rh), RH_E_DATA, "getLine", "", nopen,
 				"atoms.input, model without ID");
-	free(rh->atmos.atoms);
-	rh->atmos.atoms = NULL;
+	free(rh->model.atoms);
+	rh->model.atoms = NULL;
 	remove(list);
 	remove(empty);
 
@@ -246,11 +246,11 @@ static void testReadAtomicModels(void)
 	snprintf(text, sizeof(text), "1\n%s ACTIVE LTE_POPULATIONS\n", calcium);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, text);
-	strcpy(rh->input.atoms_input, list);
+	strcpy(rh->model.input.atoms_input, list);
 	expectError(readAtomicModels(rh), RH_E_INPUT, "readAtomicModels",
 				"First atomic model is not hydrogen: CA", nopen, "atoms.input, CA first");
-	free(rh->atmos.atoms);
-	rh->atmos.atoms = NULL;
+	free(rh->model.atoms);
+	rh->model.atoms = NULL;
 	remove(list);
 	remove(calcium);
 }
@@ -263,7 +263,7 @@ static void testReadMolecularModels(void)
 		 lines[] = "test_readers_XXXXXX", text[3 * MAX_LINE_SIZE];
 	int nopen    = openFds();
 
-	strcpy(rh->input.molecules_input, MISSING);
+	strcpy(rh->model.input.molecules_input, MISSING);
 	expectError(readMolecularModels(rh), RH_E_DATA, "readMolecularModels",
 				"Unable to open input file " MISSING, nopen, "molecules.input missing");
 
@@ -273,11 +273,11 @@ static void testReadMolecularModels(void)
 	writeFile(empty, "# no ID\n");
 	snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", empty);
 	writeFile(list, text);
-	strcpy(rh->input.molecules_input, list);
+	strcpy(rh->model.input.molecules_input, list);
 	expectError(readMolecularModels(rh), RH_E_DATA, "getLine", "", nopen,
 				"molecules.input, molecule without ID");
-	free(rh->atmos.molecules);
-	rh->atmos.molecules = NULL;
+	free(rh->model.molecules);
+	rh->model.molecules = NULL;
 	remove(list);
 	remove(empty);
 
@@ -287,11 +287,11 @@ static void testReadMolecularModels(void)
 	snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", co);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, text);
-	strcpy(rh->input.molecules_input, list);
+	strcpy(rh->model.input.molecules_input, list);
 	expectError(readMolecularModels(rh), RH_E_INPUT, "readMolecularModels",
 				"must be H2, not CO", nopen, "molecules.input, CO first");
-	free(rh->atmos.molecules);
-	rh->atmos.molecules = NULL;
+	free(rh->model.molecules);
+	rh->model.molecules = NULL;
 	remove(list);
 
 	/* --- H2 with charge 2: readMolecule fails and closes its file - - */
@@ -300,12 +300,12 @@ static void testReadMolecularModels(void)
 	snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", h2);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, text);
-	strcpy(rh->input.molecules_input, list);
+	strcpy(rh->model.input.molecules_input, list);
 	expectError(readMolecularModels(rh), RH_E_DATA, "readMolecule",
 				"Only neutral or singly charged positive molecules allowed", nopen,
 				"H2 with charge 2");
-	free(rh->atmos.molecules);
-	rh->atmos.molecules = NULL;
+	free(rh->model.molecules);
+	rh->model.molecules = NULL;
 	remove(list);
 	remove(h2);
 
@@ -317,8 +317,8 @@ static void testReadMolecularModels(void)
 	hydrogen.abundance_set = TRUE;
 	hydrogen.abund         = 1.0;
 	hydrogen.weight        = 1.008;
-	rh->atmos.Nelem        = 1;
-	rh->atmos.elements     = &hydrogen;
+	rh->model.Nelem        = 1;
+	rh->model.elements     = &hydrogen;
 
 	for (int k = 0; k < 2; k++) {
 		if (k == 1) writeFile(lines, "1 BAD_TYPE GOORVITCH94\n");
@@ -330,7 +330,7 @@ static void testReadMolecularModels(void)
 		snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", h2);
 		strcpy(list, "test_readers_XXXXXX");
 		writeFile(list, text);
-		strcpy(rh->input.molecules_input, list);
+		strcpy(rh->model.input.molecules_input, list);
 		if (k == 0)
 			expectError(readMolecularModels(rh), RH_E_DATA, "readMolecularLines",
 						"Unable to open inputfile " MISSING, nopen, "H2, line list missing");
@@ -338,44 +338,44 @@ static void testReadMolecularModels(void)
 			expectError(readMolecularModels(rh), RH_E_DATA, "readMolecularLines",
 						"Unknown molecular line type: BAD_TYPE", nopen,
 						"H2, line list of an unknown type");
-		freeMolecule(rh, &rh->atmos.molecules[0]);
-		free(rh->atmos.molecules);
-		rh->atmos.molecules = NULL;
+		freeMolecule(rh, &rh->model.molecules[0]);
+		free(rh->model.molecules);
+		rh->model.molecules = NULL;
 		remove(list);
 		remove(h2);
 	}
 	remove(lines);
 	remove(co);
-	rh->atmos.Nelem    = 0;
-	rh->atmos.elements = NULL;
+	rh->model.Nelem    = 0;
+	rh->model.elements = NULL;
 }
 
 static void testReadAbundance(void)
 {
-	static Atmosphere atmos;
-	char              abund[] = "test_readers_XXXXXX";
-	int               nopen   = openFds();
+	char abund[] = "test_readers_XXXXXX";
+	int  nopen   = openFds();
 
-	strcpy(rh->input.abund_input, MISSING);
-	expectError(readAbundance(rh, &atmos), RH_E_DATA, "readAbundance",
+	strcpy(rh->model.input.abund_input, MISSING);
+	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"Unable to open input file " MISSING, nopen, "abundance file missing");
-	free(atmos.elements);
+	free(rh->model.elements);
 
 	writeFile(abund, "H 12.00\nHE\n");
-	strcpy(rh->input.abund_input, abund);
-	expectError(readAbundance(rh, &atmos), RH_E_DATA, "readAbundance",
+	strcpy(rh->model.input.abund_input, abund);
+	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"Unable to read input file", nopen, "abundance line with one item");
-	free(atmos.elements);
+	free(rh->model.elements);
 	remove(abund);
 
 	strcpy(abund, "test_readers_XXXXXX");
 	writeFile(abund, "H 12.00\n");
-	strcpy(rh->input.abund_input, abund);
-	strcpy(rh->input.pfData, MISSING);
-	expectError(readAbundance(rh, &atmos), RH_E_DATA, "readAbundance",
+	strcpy(rh->model.input.abund_input, abund);
+	strcpy(rh->model.input.pfData, MISSING);
+	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"for partition function data", nopen, "partition-function file missing");
-	free(atmos.elements);
-	atmos.elements = NULL;
+	free(rh->model.elements);
+	rh->model.elements = NULL;
+	rh->model.Nelem    = 0;
 	remove(abund);
 }
 

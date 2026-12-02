@@ -53,23 +53,28 @@ typedef struct {
 	int           Ninclination, Nazimuth;
 } AngleSet;
 
+/* --- The angle set of a model (Q-68): the options it was made from
+	   and the rays it gives. Made once by initRays of each geometry,
+	   rh->model.rays; a geometry points to them (geometry->rays) -- - */
+
 typedef struct {
-	char   ID[ATMOS_ID_WIDTH];
-	bool_t moving, H_LTE, Stokes, hydrostatic;
-	int    Ndim, *N, Nspace, Nrays, Nelem, Natom, Nmolecule, Nrlk,
-		*backgrrecno, Npf, NHydr, fd_background, NPRDactive,
-		Nactiveatom, Nactivemol;
-	double *T, *ne, *vturb, totalAbund, avgMolWght, wght_per_H, gravity,
-		vmicro_char, vmacro_tresh, lambda_ref, *wmu, *Tpf,
-		*nHtot, **nH, *nHmin, *B, *gamma_B, *chi_B, B_char,
+	AngleSet angleSet;
+	int      Nrays;
+	double  *mux, *muy, *muz, *wmu;
+} Rays;
+
+/* --- The atmosphere: what is read for a column and what is derived
+	   from it. The model's fields (the species, the Kurucz lines, the
+	   angle set) are in RHModel, rh->model (Q-68) -- -------------- */
+
+typedef struct {
+	char    ID[ATMOS_ID_WIDTH];
+	bool_t  moving, H_LTE, Stokes;
+	int     Ndim, *N, Nspace, *backgrrecno, NHydr, fd_background;
+	double *T, *ne, *vturb, gravity, *nHtot, **nH, *nHmin, *B, *gamma_B, *chi_B, B_char,
 		**cos_gamma, **cos_2chi, **sin_2chi;
-	AngleSet  angleSet;
-	Element  *elements;
-	Atom     *H, *atoms, **activeatoms;
-	Molecule *H2, *OH, *CH, *molecules, **activemols;
-	RLK_Line *rlk_lines;
-	FILE     *fp_atmos;
-	flags    *backgrflags;
+	FILE  *fp_atmos;
+	flags *backgrflags;
 
 	/* --- Bytes per value in the background file: 4 (float) when this
 		   run computes it, or as recorded in brs.out when an existing
@@ -88,11 +93,11 @@ typedef struct {
 
 /* --- Associated function prototypes --               -------------- */
 
-void                   freeAtmos(RHState *rh, Atmosphere *atmos);
-RH_NODISCARD rh_status readAbundance(RHState *rh, Atmosphere *atmos);
-RH_NODISCARD rh_status atmosGridFlags(RHState *rh, Atmosphere *atmos);
+void                   freeAtmos(RHState *rh);
+RH_NODISCARD rh_status readAbundance(RHState *rh);
+RH_NODISCARD rh_status atmosGridFlags(RHState *rh);
 RH_NODISCARD rh_status atmosArraysCurrent(RHState *rh);
-RH_NODISCARD rh_status writeAtmos(RHState *rh, Atmosphere *atmos);
+RH_NODISCARD rh_status writeAtmos(RHState *rh);
 void                   Solve_ne(RHState *rh, double *ne, bool_t fromscratch);
 double                 Solve_ne_OfState(RHState *rh, double *ne, int Niter);
 void                   initAngleSet(AngleSet *angleSet);

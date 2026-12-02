@@ -178,11 +178,11 @@ rh_status LTEpops_elem(RHState *rh, Element *element)
 		elementState(rh, element)->n[0][k] = 0.0;
 	}
 
-	Linear(rh->atmos.Npf, rh->atmos.Tpf, element->pf[0],
+	Linear(rh->model.Npf, rh->model.Tpf, element->pf[0],
 		   rh->atmos.Nspace, rh->atmos.T, Uk, hunt = TRUE);
 
 	for (i = 1; i < element->Nstage; i++) {
-		Linear(rh->atmos.Npf, rh->atmos.Tpf, element->pf[i],
+		Linear(rh->model.Npf, rh->model.Tpf, element->pf[i],
 			   rh->atmos.Nspace, rh->atmos.T, Ukp1, hunt = TRUE);
 
 		for (k = 0; k < rh->atmos.Nspace; k++) {
@@ -274,8 +274,8 @@ rh_status SetLTEQuantities(RHState *rh)
 	bool_t Debeye = TRUE;
 	Atom  *atom;
 
-	for (n = 0; n < rh->atmos.Natom; n++) {
-		atom = &rh->atmos.atoms[n];
+	for (n = 0; n < rh->model.Natom; n++) {
+		atom = &rh->model.atoms[n];
 
 		/* --- Get LTE populations for each atom --        -------------- */
 

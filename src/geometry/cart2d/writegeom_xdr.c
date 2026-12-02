@@ -30,30 +30,30 @@ rh_status writeGeometry(RHState *rh, Geometry *geometry)
 {
 	const char routineName[] = "writeGeometry";
 
-	int result, Nrays = geometry->Nrays,
+	int result, Nrays = geometry->rays->Nrays,
 				Nspace = (geometry->Nx * geometry->Nz);
 	FILE *fp_out;
 	XDR   xdrs;
 
-	if (!strcmp(rh->input.geometry_output, "none")) return RH_OK;
+	if (!strcmp(rh->model.input.geometry_output, "none")) return RH_OK;
 
-	if ((fp_out = fopen(rh->input.geometry_output, "w")) == NULL) {
+	if ((fp_out = fopen(rh->model.input.geometry_output, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
-					rh->input.geometry_output);
+					rh->model.input.geometry_output);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
-	result = xdr_enum(&xdrs, (enum_t *) &rh->topology);
-	result &= xdr_int(&xdrs, &geometry->Nrays);
+	result = xdr_enum(&xdrs, (enum_t *) &rh->model.topology);
+	result &= xdr_int(&xdrs, &geometry->rays->Nrays);
 	result &= xdr_int(&xdrs, &geometry->Nx);
 	result &= xdr_int(&xdrs, &geometry->Nz);
-	result &= xdr_enum(&xdrs, (enum_t *) &rh->atmos.angleSet.set);
+	result &= xdr_enum(&xdrs, (enum_t *) &rh->model.rays.angleSet.set);
 
-	result &= xdr_vector(&xdrs, (char *) geometry->mux, Nrays,
+	result &= xdr_vector(&xdrs, (char *) geometry->rays->mux, Nrays,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->muy, Nrays,
+	result &= xdr_vector(&xdrs, (char *) geometry->rays->muy, Nrays,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->wmu, Nrays,
+	result &= xdr_vector(&xdrs, (char *) geometry->rays->wmu, Nrays,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	result &= xdr_vector(&xdrs, (char *) geometry->x, geometry->Nx,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
@@ -66,7 +66,7 @@ rh_status writeGeometry(RHState *rh, Geometry *geometry)
 	if (!result) {
 		xdr_destroy(&xdrs);
 		fclose(fp_out);
-		return Fail(rh, RH_E_DATA, routineName, "Unable to write geometry to file %s", rh->input.geometry_output);
+		return Fail(rh, RH_E_DATA, routineName, "Unable to write geometry to file %s", rh->model.input.geometry_output);
 	}
 
 	xdr_destroy(&xdrs);

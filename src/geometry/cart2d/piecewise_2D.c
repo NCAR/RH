@@ -64,7 +64,7 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 	enum sweep     sweep;
 	int            Nx = geometry->Nx, Nz = geometry->Nz, local, dl, lstart,
 		Nrow, row_left, row_right, dk, kstart, kend;
-	double mux = geometry->mux[mu], I_uw, *Iboundary, dtau_uw,
+	double mux = geometry->rays->mux[mu], I_uw, *Iboundary, dtau_uw,
 		   c1, S_uw, chi_uw, w[2],
 		   Bnu_uw, Bnu, T_uw;
 	Stencil  *st;
@@ -122,8 +122,8 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 				st = &geometry->stencil[mu][local];
 
 				T_uw = Interp_2D(rh->atmos.T, st, UPWIND);
-				Planck(1, &T_uw, rh->spectrum.lambda[nspect], &Bnu_uw);
-				Planck(1, &rh->atmos.T[local], rh->spectrum.lambda[nspect], &Bnu);
+				Planck(1, &T_uw, rh->model.spectrum.lambda[nspect], &Bnu_uw);
+				Planck(1, &rh->atmos.T[local], rh->model.spectrum.lambda[nspect], &Bnu);
 
 				chi_uw  = Interp_2D(chi, st, UPWIND);
 				dtau_uw = 0.5 * (chi_uw + chi[local]) * st->ds[UPWIND];

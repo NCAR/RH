@@ -37,7 +37,7 @@ rh_status writeRadRate(RHState *rh, Atom *atom)
 
 	/* --- Write radiatve rates for transitions treated in detail.-- -- */
 
-	if (!strcmp(rh->input.radrateFile, "none") &&
+	if (!strcmp(rh->model.input.radrateFile, "none") &&
 		atom->Nprd == 0) return RH_OK;
 
 	sprintf(ratesfile, (atom->ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", atom->ID);
@@ -66,7 +66,7 @@ rh_status readRadRate(RHState *rh, Atom *atom)
 	XDR       xdrs;
 	rh_status status = RH_OK;
 
-	if (!strcmp(rh->input.radrateFile, "none") &&
+	if (!strcmp(rh->model.input.radrateFile, "none") &&
 		atom->Nprd == 0) return RH_OK;
 
 	sprintf(ratesfile, (atom->ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", atom->ID);

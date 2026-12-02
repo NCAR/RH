@@ -20,7 +20,7 @@
 typedef struct GeometryOps {
 	const char *name;
 
-	/* --- Ray mu (0 .. atmos.Nrays - 1): its direction cosine to the
+	/* --- Ray mu (0 .. model.rays.Nrays - 1): its direction cosine to the
 		   vertical and its quadrature weight --       -------------- */
 
 	double (*muz)(RHState *rh, int mu);

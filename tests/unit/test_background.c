@@ -56,25 +56,25 @@ static void setup(void)
 {
 	int nspect, k, rec = 0;
 
-	rh->atmos.Nspace = NSPACE;
-	rh->atmos.Nrays  = 1;
+	rh->atmos.Nspace     = NSPACE;
+	rh->model.rays.Nrays = 1;
 	rh->atmos.moving = rh->atmos.Stokes = FALSE;
 	strcpy(rh->atmos.ID, "test_background");
-	rh->spectrum.Nspect       = NSPECT;
-	rh->input.magneto_optical = TRUE;
-	rh->input.StokesMode      = FULL_STOKES;
+	rh->model.spectrum.Nspect       = NSPECT;
+	rh->model.input.magneto_optical = TRUE;
+	rh->model.input.StokesMode      = FULL_STOKES;
 
 	rh->atmos.backgrflags                = calloc(NSPECT, sizeof(flags));
 	rh->atmos.backgrrecno                = calloc(NSPECT, sizeof(int));
-	rh->spectrum.as                      = calloc(NSPECT, sizeof(ActiveSet));
+	rh->model.spectrum.as                = calloc(NSPECT, sizeof(ActiveSet));
 	rh->atmos.backgrflags[1].ispolarized = TRUE;
 	for (nspect = 0; nspect < NSPECT; nspect++) {
 		rh->atmos.backgrrecno[nspect] = rec;
 		rec += backgroundRecords(rh, nspect);
-		rh->spectrum.as[nspect].chi_c  = calloc(4 * NSPACE, sizeof(double));
-		rh->spectrum.as[nspect].eta_c  = calloc(4 * NSPACE, sizeof(double));
-		rh->spectrum.as[nspect].sca_c  = calloc(NSPACE, sizeof(double));
-		rh->spectrum.as[nspect].chip_c = calloc(3 * NSPACE, sizeof(double));
+		rh->model.spectrum.as[nspect].chi_c  = calloc(4 * NSPACE, sizeof(double));
+		rh->model.spectrum.as[nspect].eta_c  = calloc(4 * NSPACE, sizeof(double));
+		rh->model.spectrum.as[nspect].sca_c  = calloc(NSPACE, sizeof(double));
+		rh->model.spectrum.as[nspect].chip_c = calloc(3 * NSPACE, sizeof(double));
 		for (k = 0; k < 4 * NSPACE; k++) {
 			chi[nspect][k] = value(k, nspect, 1.0e-20, 1.0e5, k >= NSPACE);
 			eta[nspect][k] = value(k, nspect + 7, 1.0e-60, 1.0e2, k >= NSPACE);
@@ -112,7 +112,7 @@ static void check_read_back(const char *what)
 	int nspect, k, Nrec, e = rh->atmos.backgretaexp;
 
 	for (nspect = 0; nspect < NSPECT; nspect++) {
-		ActiveSet *as = &rh->spectrum.as[nspect];
+		ActiveSet *as = &rh->model.spectrum.as[nspect];
 
 		memset(as->chi_c, 0, 4 * NSPACE * sizeof(double));
 		memset(as->eta_c, 0, 4 * NSPACE * sizeof(double));
@@ -208,7 +208,7 @@ int main(void)
 			for (int k = 0; k < Nread; k++)
 				if (fabs(eta[nspect][k]) < FLT_MIN) {
 					below++;
-					if (rh->spectrum.as[nspect].eta_c[k] == 0.0) zero++;
+					if (rh->model.spectrum.as[nspect].eta_c[k] == 0.0) zero++;
 				}
 		}
 		CHECK(below >= 5 && zero == 0, "%d emissivities below FLT_MIN, %d read back as 0",
@@ -277,12 +277,12 @@ int main(void)
 	close(rh->atmos.fd_background);
 	free_brs();
 	for (nspect = 0; nspect < NSPECT; nspect++) {
-		free(rh->spectrum.as[nspect].chi_c);
-		free(rh->spectrum.as[nspect].eta_c);
-		free(rh->spectrum.as[nspect].sca_c);
-		free(rh->spectrum.as[nspect].chip_c);
+		free(rh->model.spectrum.as[nspect].chi_c);
+		free(rh->model.spectrum.as[nspect].eta_c);
+		free(rh->model.spectrum.as[nspect].sca_c);
+		free(rh->model.spectrum.as[nspect].chip_c);
 	}
-	free(rh->spectrum.as);
+	free(rh->model.spectrum.as);
 	unlink("background.dat");
 	unlink("background_double.dat");
 	unlink("brs.out");
