@@ -38,18 +38,21 @@ int main(void)
 	static const double T[NT] = {500.0, 1000.0, 1500.0, 2000.0 - 1.0E-6, 2000.0,
 								 9000.0, 9000.0 + 1.0E-6, 20000.0};
 	Molecule            OH, CH;
-	double              chi[NT], eta[NT], n[NT], kap[NT], lambda;
+	double              chi[NT], eta[NT], n[NT], nCH[NT], kap[NT], lambda;
 	int                 k, m;
 
 	memset(&OH, 0, sizeof(OH));
 	memset(&CH, 0, sizeof(CH));
-	for (k = 0; k < NT; k++) n[k] = 1.0E15;
+	CH.index = 1; /* a record of its own (Q-66) */
+	for (k = 0; k < NT; k++) n[k] = nCH[k] = 1.0E15;
 	moleculeState(rh, &OH)->n = n;
-	moleculeState(rh, &CH)->n = n;
-	rh->atmos.OH              = &OH;
-	rh->atmos.CH              = &CH;
-	rh->atmos.Nspace          = NT;
-	rh->atmos.T               = (double *) T;
+	moleculeState(rh, &CH)->n = nCH;
+	CHECK(moleculeState(rh, &OH)->n == n && moleculeState(rh, &CH)->n == nCH,
+		  "OH and CH have records of their own");
+	rh->atmos.OH     = &OH;
+	rh->atmos.CH     = &CH;
+	rh->atmos.Nspace = NT;
+	rh->atmos.T      = (double *) T;
 
 	for (m = 0; m < 2; m++) {
 		bool_t (*bf)(RHState *, double, double *, double *) = m ? CH_bf_opac : OH_bf_opac;

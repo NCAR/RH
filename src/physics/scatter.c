@@ -122,7 +122,7 @@ static void prdInflow(RHState *rh, Atom *atom, AtomicLine *PRDline, AtomicLine *
 	   only for m in a range [m0, m0 + len) of the line's grid, which
 	   prdFoldRange computes from the ends of the fine grid on every
 	   call (two bisections), so only W itself is stored, plus the size
-	   of each location's block (line->prd_block).
+	   of each location's block (prd_block of the line's record).
 
 	   W is kept in a scratch file per line in single precision (the
 	   dot product is accumulated in double and divided by the sum of

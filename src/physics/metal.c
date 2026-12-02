@@ -299,7 +299,7 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 						/* --- Calculate and store the line's damping parameter.
 
 							   Note: Damping stores the elastic collision rate in
-							   line->Qelast if line->PRD and Qelast != NULL. That
+							   the line record's Qelast if line->PRD and Qelast != NULL. That
 							   array is only allocated in Profile, for lines of
 							   active atoms, and this loop only visits passive
 							   atoms, so passive_bb never writes shared state

@@ -215,7 +215,9 @@ void LTEmolecule(RHState *rh, Molecule *molecule)
 	/* --- Calculate partition functions for each molecular vibrational
 		   state v of the molecule. LTE populations are then given by:
 
-		   nv^*[k] = molecule->n * pfv[v][k] / pf[k].
+		   nv^*[k] = n[k] * pfv[v][k] / pf[k],
+
+		   with n, pfv and pf from the molecule's record.
 
 	 Note: The actual LTE populations are calculated (in initSolution)
 		   only after chemical equilibrium has been established.

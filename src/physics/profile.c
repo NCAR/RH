@@ -57,7 +57,7 @@
 /* ------- begin -------------------------- profileWorker.c -------- */
 
 /* --- The absorption profile at one grid point depends only on that
-	   point's own data, and its normalization line->wphi[k] is a sum
+	   point's own data, and its normalization wphi[k] (the line's record) is a sum
 	   over wavelength, ray and direction at that same k. Workers
 	   therefore get a contiguous range of grid points and run the
 	   whole loop nest on it, which keeps every wphi[k] summed in the
