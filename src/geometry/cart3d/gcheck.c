@@ -58,8 +58,8 @@ int main(int argc, char *argv[])
 	rh->spectrum.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, readAbundance(rh, &rh->atmos));
-	ExitOnError(rh, readAtmos(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, readAbundance(rh));
+	ExitOnError(rh, readAtmos(rh, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
 	fillMesh(rh, rh->geometry);
 
@@ -67,7 +67,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	ExitOnError(rh, getBoundary(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, getBoundary(rh, rh->geometry));
 
 	ExitOnError(rh, Background(rh, analyze_output = FALSE, equilibria_only = FALSE));
 

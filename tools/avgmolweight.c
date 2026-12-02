@@ -32,8 +32,6 @@ RHState *const rh       = &rh_state;
 
 int main(int argc, char *argv[])
 {
-	Atmosphere atmos;
-
 	rh->commandline.quiet   = FALSE;
 	rh->commandline.logfile = stderr;
 
@@ -44,12 +42,12 @@ int main(int argc, char *argv[])
 	strcpy(rh->input.abund_input, argv[1]);
 	strcpy(rh->input.KuruczData, "none");
 	strcpy(rh->input.pfData, argv[2]);
-	ExitOnError(rh, readAbundance(rh, &atmos));
+	ExitOnError(rh, readAbundance(rh));
 	fprintf(stderr, "\n  The average weight per Hydrogen atom for \n"
 					"  abundance file %s is %6.4f",
-			argv[1], atmos.wght_per_H);
+			argv[1], rh->atmos.wght_per_H);
 	fprintf(stderr, "\n  The average molecular weight for \n"
 					"  abundance file %s is %6.4f\n\n",
-			argv[1], atmos.avgMolWght);
+			argv[1], rh->atmos.avgMolWght);
 }
 /* ------- end ---------------------------- avgmolweight.c ---------- */

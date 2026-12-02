@@ -73,8 +73,8 @@ int main(int argc, char *argv[])
 	rh->spectrum.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, readAbundance(rh, &rh->atmos));
-	ExitOnError(rh, readAtmos(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, readAbundance(rh));
+	ExitOnError(rh, readAtmos(rh, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
 	fillMesh(rh, rh->geometry);
 
@@ -82,7 +82,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	ExitOnError(rh, getBoundary(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, getBoundary(rh, rh->geometry));
 
 	ExitOnError(rh, Background(rh, analyze_output = TRUE, equilibria_only = FALSE));
 
@@ -112,9 +112,9 @@ int main(int argc, char *argv[])
 	getCPU(rh, 1, TIME_START, NULL);
 
 	ExitOnError(rh, writeInput(rh));
-	ExitOnError(rh, writeAtmos(rh, &rh->atmos));
+	ExitOnError(rh, writeAtmos(rh));
 	ExitOnError(rh, writeGeometry(rh, rh->geometry));
-	ExitOnError(rh, writeSpectrum(rh, &rh->spectrum));
+	ExitOnError(rh, writeSpectrum(rh));
 	ExitOnError(rh, writeFlux(rh, FLUX_DOT_OUT));
 
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {

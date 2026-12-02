@@ -49,8 +49,8 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	ExitOnError(rh, readAbundance(rh, &rh->atmos));
-	ExitOnError(rh, readAtmos(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, readAbundance(rh));
+	ExitOnError(rh, readAtmos(rh, rh->geometry));
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 

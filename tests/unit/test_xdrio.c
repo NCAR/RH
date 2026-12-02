@@ -177,26 +177,30 @@ static void testJ(void)
 
 static void testReadB(void)
 {
-	static Atmosphere atmos;
-	bool_t            stokes = TRUE;
-	int               nopen  = openFds();
+	bool_t stokes = TRUE;
+	int    nopen  = openFds();
+	int    Nspace = rh->atmos.Nspace;
 
-	atmos.Nspace = NSPACE;
+	rh->atmos.Nspace = NSPACE;
 	strcpy(rh->input.Stokes_input, "none");
-	CHECK(readB(rh, &atmos, &stokes) == RH_OK && !stokes, "%s", "readB of \"none\"");
+	CHECK(readB(rh, &stokes) == RH_OK && !stokes, "%s", "readB of \"none\"");
 
 	strcpy(rh->input.Stokes_input, MISSING);
-	expectError(readB(rh, &atmos, &stokes), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
+	expectError(readB(rh, &stokes), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
 				nopen, "magnetic field missing");
 
 	writeBytes("empty.B", "", 0);
 	strcpy(rh->input.Stokes_input, "empty.B");
 	rh->input.xdr_endian = FALSE;
-	expectError(readB(rh, &atmos, &stokes), RH_E_DATA, "readB",
+	expectError(readB(rh, &stokes), RH_E_DATA, "readB",
 				"Unable to read from input file empty.B", nopen, "magnetic field empty");
-	free(atmos.B);
-	free(atmos.gamma_B);
-	free(atmos.chi_B);
+	free(rh->atmos.B);
+	free(rh->atmos.gamma_B);
+	free(rh->atmos.chi_B);
+	rh->atmos.B       = NULL;
+	rh->atmos.gamma_B = NULL;
+	rh->atmos.chi_B   = NULL;
+	rh->atmos.Nspace  = Nspace;
 	remove("empty.B");
 }
 
@@ -220,10 +224,10 @@ static void testOthers(void)
 				"Unable to open output file " MISSING, nopen, "molecules not written");
 
 	strcpy(rh->input.atmos_output, MISSING);
-	expectError(writeAtmos(rh, &rh->atmos), RH_E_DATA, "writeAtmos",
+	expectError(writeAtmos(rh), RH_E_DATA, "writeAtmos",
 				"Unable to open output file " MISSING, nopen, "atmosphere not written");
 	strcpy(rh->input.spectrum_output, MISSING);
-	expectError(writeSpectrum(rh, &rh->spectrum), RH_E_DATA, "writeSpectrum",
+	expectError(writeSpectrum(rh), RH_E_DATA, "writeSpectrum",
 				"Unable to open output file " MISSING, nopen, "spectrum not written");
 	strcpy(rh->input.opac_output, MISSING);
 	expectError(writeOpacity(rh), RH_E_DATA, "writeOpacity",

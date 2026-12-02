@@ -69,7 +69,7 @@
 
 /* ------- begin -------------------------- readAbundance.c --------- */
 
-rh_status readAbundance(RHState *rh, Atmosphere *atmos)
+rh_status readAbundance(RHState *rh)
 {
 	const char   routineName[] = "readAbundance";
 	register int n, k, i;
@@ -82,16 +82,16 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 	FILE    *fp_abund, *fp_pf;
 	XDR      xdrs;
 
-	atmos->Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
-	atmos->elements = (Element *) mallocOrAbort(atmos->Nelem * sizeof(Element));
+	rh->atmos.Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
+	rh->atmos.elements = (Element *) mallocOrAbort(rh->atmos.Nelem * sizeof(Element));
 
 	/* --- Their solver records (Q-66), zeroed --        -------------- */
 
 	free(rh->species.elements);
-	rh->species.elements = (ElementState *) callocOrAbort(atmos->Nelem, sizeof(ElementState));
-	rh->species.Nelem    = atmos->Nelem;
-	for (n = 0; n < atmos->Nelem; n++) {
-		element        = &atmos->elements[n];
+	rh->species.elements = (ElementState *) callocOrAbort(rh->atmos.Nelem, sizeof(ElementState));
+	rh->species.Nelem    = rh->atmos.Nelem;
+	for (n = 0; n < rh->atmos.Nelem; n++) {
+		element        = &rh->atmos.elements[n];
 		element->index = n;
 		strcpy(element->ID, atomweight[n].ID);
 		element->abundance_set = FALSE;
@@ -119,11 +119,11 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 		if (strlen(ID) == 1) strcat(ID, " ");
 
 		match = NULL;
-		for (n = 0; n < atmos->Nelem; n++) {
-			if ((match = strstr(atmos->elements[n].ID, ID))) {
-				atmos->elements[n].abund = abund;
+		for (n = 0; n < rh->atmos.Nelem; n++) {
+			if ((match = strstr(rh->atmos.elements[n].ID, ID))) {
+				rh->atmos.elements[n].abund = abund;
 				if (strstr(ID, "H ") && (abund == 12.0)) DEX = TRUE;
-				atmos->elements[n].abundance_set = TRUE;
+				rh->atmos.elements[n].abundance_set = TRUE;
 				break;
 			}
 		}
@@ -149,14 +149,14 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 	}
 	xdrstdio_create(&xdrs, fp_pf, XDR_DECODE);
 
-	result &= xdr_int(&xdrs, &atmos->Npf);
-	atmos->Tpf = (double *) mallocOrAbort(atmos->Npf * sizeof(double));
-	result &= xdr_vector(&xdrs, (char *) atmos->Tpf, atmos->Npf,
+	result &= xdr_int(&xdrs, &rh->atmos.Npf);
+	rh->atmos.Tpf = (double *) mallocOrAbort(rh->atmos.Npf * sizeof(double));
+	result &= xdr_vector(&xdrs, (char *) rh->atmos.Tpf, rh->atmos.Npf,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 	totalAbund = avgWeight = 0.0;
-	for (n = 0; n < atmos->Nelem; n++) {
-		element = atmos->elements + n;
+	for (n = 0; n < rh->atmos.Nelem; n++) {
+		element = rh->atmos.elements + n;
 
 		if (!element->abundance_set) {
 			Warning(rh, routineName, "Found no abundance for element %s",
@@ -180,12 +180,12 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 
 		result &= xdr_int(&xdrs, &pti);
 		result &= xdr_int(&xdrs, &element->Nstage);
-		element->pf = matrix_double(rh, element->Nstage, atmos->Npf);
+		element->pf = matrix_double(rh, element->Nstage, rh->atmos.Npf);
 		element->ionpot =
 			(double *) mallocOrAbort(element->Nstage * sizeof(double));
 
 		result &= xdr_vector(&xdrs, (char *) element->pf[0],
-							 element->Nstage * atmos->Npf,
+							 element->Nstage * rh->atmos.Npf,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) element->ionpot,
 							 element->Nstage,
@@ -199,14 +199,14 @@ rh_status readAbundance(RHState *rh, Atmosphere *atmos)
 		if (element->abundance_set) {
 			for (i = 0; i < element->Nstage; i++) {
 				element->ionpot[i] *= (HPLANCK * CLIGHT) / CM_TO_M;
-				for (k = 0; k < atmos->Npf; k++)
+				for (k = 0; k < rh->atmos.Npf; k++)
 					element->pf[i][k] = log(element->pf[i][k]);
 			}
 		}
 	}
-	atmos->totalAbund = totalAbund;
-	atmos->wght_per_H = avgWeight;
-	atmos->avgMolWght = avgWeight / totalAbund;
+	rh->atmos.totalAbund = totalAbund;
+	rh->atmos.wght_per_H = avgWeight;
+	rh->atmos.avgMolWght = avgWeight / totalAbund;
 
 	xdr_destroy(&xdrs);
 	fclose(fp_pf);

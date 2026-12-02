@@ -125,8 +125,8 @@ RH_NODISCARD rh_status readJgas(RHState *rh, double **Jgas);
 
 RH_NODISCARD rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
 RH_NODISCARD rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
-RH_NODISCARD rh_status writeSpectrum(RHState *rh, Spectrum *spectrum);
-void                   freeSpectrum(RHState *rh, Spectrum *spectrum);
+RH_NODISCARD rh_status writeSpectrum(RHState *rh);
+void                   freeSpectrum(RHState *rh);
 RH_NODISCARD rh_status writeOpacity(RHState *rh);
 
 /* --- Wavelength conversion --                         ------------- */

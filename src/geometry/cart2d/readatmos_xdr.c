@@ -71,7 +71,7 @@ static XDR xdrs;
 
 /* ------- begin -------------------------- readAtmos.c ------------- */
 
-rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
+rh_status readAtmos(RHState *rh, Geometry *geometry)
 {
 	const char   routineName[] = "readAtmos";
 	register int n, k, l;
@@ -88,7 +88,7 @@ rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 		   earlier one are never taken for it, also when reading it
 		   fails or it is refused (Q-65) --              -------------- */
 
-	atmos->generation++;
+	rh->atmos.generation++;
 
 	/* --- What an atmosphere read before holds is freed first: its
 		   input and the geometry built for it, rays included, which
@@ -99,7 +99,7 @@ rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	/* --- Open input file for model atmosphere --       -------------- */
 
-	if ((atmos->fp_atmos = fopen(rh->input.atmos_input, "r")) == NULL) {
+	if ((rh->atmos.fp_atmos = fopen(rh->input.atmos_input, "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->input.atmos_input);
 	}
 	/* --- Construct atmosID from filename and last modification date - */
@@ -109,10 +109,10 @@ rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 		filename++;
 	else
 		filename = rh->input.atmos_input;
-	sprintf(atmos->ID, "%s (%.24s)", filename,
+	sprintf(rh->atmos.ID, "%s (%.24s)", filename,
 			asctime(localtime(&statBuffer.st_mtime)));
 
-	xdrstdio_create(&xdrs, atmos->fp_atmos, XDR_DECODE);
+	xdrstdio_create(&xdrs, rh->atmos.fp_atmos, XDR_DECODE);
 
 	/* --- Read size of horizontal and vertical grids, --  ------------ */
 
@@ -126,26 +126,26 @@ rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	/* --- Number of hydrogen levels to be used in background -- ------ */
 
-	result = xdr_int(&xdrs, &atmos->NHydr);
+	result = xdr_int(&xdrs, &rh->atmos.NHydr);
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read NHydr from file %s", rh->input.atmos_input);
 		goto failed;
 	}
-	if (atmos->NHydr < 2 && !atmos->H_LTE) {
+	if (rh->atmos.NHydr < 2 && !rh->atmos.H_LTE) {
 		status = Fail(rh, RH_E_DATA, routineName, "NHydr has to be at least 2, not %d to run with\n"
 												  " NLTE hydrogen populations in background\n",
-					  atmos->NHydr);
+					  rh->atmos.NHydr);
 		goto failed;
 	}
 
 	/* --- Keep duplicates of some of the geometrical dimensions in
 		   Atmos structure --                            -------------- */
 
-	atmos->Ndim = 2;
-	atmos->N    = (int *) mallocOrAbort(atmos->Ndim * sizeof(int));
-	atmos->N[0] = geometry->Nx = Nx;
-	atmos->N[1] = geometry->Nz = Nz;
-	atmos->Nspace              = Nspace;
+	rh->atmos.Ndim = 2;
+	rh->atmos.N    = (int *) mallocOrAbort(rh->atmos.Ndim * sizeof(int));
+	rh->atmos.N[0] = geometry->Nx = Nx;
+	rh->atmos.N[1] = geometry->Nz = Nz;
+	rh->atmos.Nspace              = Nspace;
 
 	/* --- Get the boundary conditions --                  ------------ */
 
@@ -241,19 +241,19 @@ rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	/* --- The atmospheric physics --                      ------------ */
 
-	atmos->T     = (double *) mallocOrAbort(Nspace * sizeof(double));
-	atmos->ne    = (double *) mallocOrAbort(Nspace * sizeof(double));
-	atmos->vturb = (double *) mallocOrAbort(Nspace * sizeof(double));
-	geometry->vx = (double *) mallocOrAbort(Nspace * sizeof(double));
-	geometry->vz = (double *) mallocOrAbort(Nspace * sizeof(double));
+	rh->atmos.T     = (double *) mallocOrAbort(Nspace * sizeof(double));
+	rh->atmos.ne    = (double *) mallocOrAbort(Nspace * sizeof(double));
+	rh->atmos.vturb = (double *) mallocOrAbort(Nspace * sizeof(double));
+	geometry->vx    = (double *) mallocOrAbort(Nspace * sizeof(double));
+	geometry->vz    = (double *) mallocOrAbort(Nspace * sizeof(double));
 
 	/* --- Read quantities from atmosFile --               ------------ */
 
-	result = xdr_vector(&xdrs, (char *) atmos->T, Nspace,
+	result = xdr_vector(&xdrs, (char *) rh->atmos.T, Nspace,
 						sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) atmos->ne, Nspace,
+	result &= xdr_vector(&xdrs, (char *) rh->atmos.ne, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) atmos->vturb, Nspace,
+	result &= xdr_vector(&xdrs, (char *) rh->atmos.vturb, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	result &= xdr_vector(&xdrs, (char *) geometry->vx, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
@@ -267,47 +267,47 @@ rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	/* --- Convert input velocities from km/s to m/s --    ------------ */
 
 	for (k = 0; k < Nspace; k++) {
-		atmos->vturb[k] *= KM_TO_M;
+		rh->atmos.vturb[k] *= KM_TO_M;
 		geometry->vx[k] *= KM_TO_M;
 		geometry->vz[k] *= KM_TO_M;
 	}
 	/* --- Determine whether line profiles should account for shift due
 		   to macroscopic velocities --                    ------------ */
 
-	atmos->moving = FALSE;
+	rh->atmos.moving = FALSE;
 	for (k = 0; k < Nspace; k++) {
-		if ((fabs(geometry->vx[k]) > atmos->vmacro_tresh) ||
-			(fabs(geometry->vz[k]) > atmos->vmacro_tresh)) {
-			atmos->moving = TRUE;
+		if ((fabs(geometry->vx[k]) > rh->atmos.vmacro_tresh) ||
+			(fabs(geometry->vz[k]) > rh->atmos.vmacro_tresh)) {
+			rh->atmos.moving = TRUE;
 			break;
 		}
 	}
 	/* --- Finally, the hydrogen densities --            -------------- */
 
-	atmos->nH = matrix_double(rh, atmos->NHydr, Nspace);
-	result    = xdr_vector(&xdrs, (char *) atmos->nH[0], atmos->NHydr * Nspace,
-						   sizeof(double), (xdrproc_t) rh_xdr_double);
+	rh->atmos.nH = matrix_double(rh, rh->atmos.NHydr, Nspace);
+	result       = xdr_vector(&xdrs, (char *) rh->atmos.nH[0], rh->atmos.NHydr * Nspace,
+							  sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read hydrogen density from file %s", rh->input.atmos_input);
 		goto failed;
 	}
-	atmos->nHtot = (double *) callocOrAbort(Nspace, sizeof(double));
-	for (n = 0; n < atmos->NHydr; n++) {
+	rh->atmos.nHtot = (double *) callocOrAbort(Nspace, sizeof(double));
+	for (n = 0; n < rh->atmos.NHydr; n++) {
 		for (k = 0; k < Nspace; k++) {
-			atmos->nHtot[k] += atmos->nH[n][k];
+			rh->atmos.nHtot[k] += rh->atmos.nH[n][k];
 		}
 	}
 	/* --- Get angle-quadrature and copy geometry independent quantities
 		   Nrays and wmu to atmos structure. --          -------------- */
 
 	RH_TRY_GOTO(status, failed, getAngleQuadr(rh, geometry));
-	atmos->Nrays = geometry->Nrays;
-	atmos->wmu   = geometry->wmu;
+	rh->atmos.Nrays = geometry->Nrays;
+	rh->atmos.wmu   = geometry->wmu;
 
 	/* --- Magnetic field is read here. --               -------------- */
 
-	RH_TRY_GOTO(status, failed, readB(rh, atmos, &atmos->Stokes));
-	RH_TRY_GOTO(status, failed, atmosGridFlags(rh, atmos));
+	RH_TRY_GOTO(status, failed, readB(rh, &rh->atmos.Stokes));
+	RH_TRY_GOTO(status, failed, atmosGridFlags(rh));
 
 	getCPU(rh, 2, TIME_POLL, "Read Atmosphere");
 	return RH_OK;
@@ -318,15 +318,15 @@ rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 failed:
 	xdr_destroy(&xdrs);
-	fclose(atmos->fp_atmos);
-	atmos->fp_atmos = NULL;
+	fclose(rh->atmos.fp_atmos);
+	rh->atmos.fp_atmos = NULL;
 	return status;
 }
 /* ------- end ---------------------------- readAtmos.c ------------- */
 
 /* ------- begin -------------------------- getBoundary.c ----------- */
 
-rh_status getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry)
+rh_status getBoundary(RHState *rh, Geometry *geometry)
 {
 	const char routineName[] = "getBoundary";
 
@@ -373,14 +373,14 @@ rh_status getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	}
 	if (!result) {
 		xdr_destroy(&xdrs);
-		fclose(atmos->fp_atmos);
-		atmos->fp_atmos = NULL;
+		fclose(rh->atmos.fp_atmos);
+		rh->atmos.fp_atmos = NULL;
 		return Fail(rh, RH_E_DATA, routineName, "Unable to read proper amount from input atmosphere");
 	}
 
 	xdr_destroy(&xdrs);
-	fclose(atmos->fp_atmos);
-	atmos->fp_atmos = NULL;
+	fclose(rh->atmos.fp_atmos);
+	rh->atmos.fp_atmos = NULL;
 	return RH_OK;
 }
 /* ------- end ---------------------------- getBoundary.c ----------- */

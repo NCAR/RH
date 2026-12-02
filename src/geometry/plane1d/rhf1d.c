@@ -64,8 +64,8 @@ int main(int argc, char *argv[])
 	rh->spectrum.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, readAbundance(rh, &rh->atmos));
-	ExitOnError(rh, MULTIatmos(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, readAbundance(rh));
+	ExitOnError(rh, MULTIatmos(rh, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
 
 	ExitOnError(rh, readAtomicModels(rh));
@@ -75,7 +75,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, getBoundary(rh, rh->geometry));
 
 	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
-	ExitOnError(rh, convertScales(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, convertScales(rh, rh->geometry));
 
 	ExitOnError(rh, getProfiles(rh));
 	ExitOnError(rh, initSolution(rh));
@@ -103,14 +103,14 @@ int main(int argc, char *argv[])
 
 	if (rh->atmos.hydrostatic) {
 		rh->geometry->scale = COLUMN_MASS;
-		ExitOnError(rh, convertScales(rh, &rh->atmos, rh->geometry));
+		ExitOnError(rh, convertScales(rh, rh->geometry));
 	}
 	getCPU(rh, 1, TIME_START, NULL);
 
 	ExitOnError(rh, writeInput(rh));
-	ExitOnError(rh, writeAtmos(rh, &rh->atmos));
+	ExitOnError(rh, writeAtmos(rh));
 	ExitOnError(rh, writeGeometry(rh, rh->geometry));
-	ExitOnError(rh, writeSpectrum(rh, &rh->spectrum));
+	ExitOnError(rh, writeSpectrum(rh));
 	ExitOnError(rh, writeFlux(rh, FLUX_DOT_OUT));
 
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {

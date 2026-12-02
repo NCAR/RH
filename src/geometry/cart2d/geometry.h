@@ -78,14 +78,14 @@ RH_NODISCARD rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *sten
 								  enum SC_order order, enum sweep sweep);
 RH_NODISCARD rh_status writeFlux(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
-RH_NODISCARD rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+RH_NODISCARD rh_status readAtmos(RHState *rh, Geometry *geometry);
 /* --- Frees everything the geometry holds (Q-68): the rays (model
 	   data), the atmosphere's grid and boundary radiation, and what is
 	   built for the atmosphere; NULL-safe --          -------------- */
 
 void freeGeometry(RHState *rh, Geometry *geometry);
 
-RH_NODISCARD rh_status getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+RH_NODISCARD rh_status getBoundary(RHState *rh, Geometry *geometry);
 void                   setStencilWeights(Stencil *stencil, enum direction direction,
 										 const double h[3]);
 void                   StokesK_2D(RHState *rh, StokesGrid *sg, Stencil *st, enum direction direction,

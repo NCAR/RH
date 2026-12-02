@@ -64,7 +64,7 @@ typedef struct {
 
 /* --- Associated function prototypes --               -------------- */
 
-RH_NODISCARD rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+RH_NODISCARD rh_status readAtmos(RHState *rh, Geometry *geometry);
 /* --- Frees everything the geometry holds (Q-68): the rays (model
 	   data), the atmosphere's grid and boundary radiation, and what is
 	   built for the atmosphere; NULL-safe --          -------------- */
@@ -73,7 +73,7 @@ void freeGeometry(RHState *rh, Geometry *geometry);
 
 RH_NODISCARD rh_status getAngleQuadr(RHState *rh, Geometry *geometry);
 void                   fillMesh(RHState *rh, Geometry *geometry);
-RH_NODISCARD rh_status getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+RH_NODISCARD rh_status getBoundary(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status writeFlux(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
 double                 Interpolate_3D(RHState *rh, double *f, Geometry *geometry, Stencil *st,

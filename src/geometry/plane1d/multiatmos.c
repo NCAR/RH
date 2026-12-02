@@ -38,7 +38,7 @@
 
 /* ------- begin -------------------------- MULTIatmos.c ------------ */
 
-rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
+rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 {
 	const char   routineName[] = "MULTIatmos";
 	register int k, n;
@@ -63,7 +63,7 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 		   earlier one are never taken for it, also when reading it
 		   fails or it is refused (Q-65) --              -------------- */
 
-	atmos->generation++;
+	rh->atmos.generation++;
 
 	/* --- What an atmosphere read before holds is freed first: its
 		   input and the geometry built for it, rays included, which
@@ -74,14 +74,14 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	/* --- Open the input file for model atmosphere in MULTI format - - */
 
-	if ((atmos->fp_atmos = fopen(rh->input.atmos_input, "r")) == NULL) {
+	if ((rh->atmos.fp_atmos = fopen(rh->input.atmos_input, "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->input.atmos_input);
 	} else {
 		Message(rh, "\n -- reading input file: %s\n\n",
 				rh->input.atmos_input);
 	}
 
-	atmos->NHydr = N_HYDROGEN_MULTI;
+	rh->atmos.NHydr = N_HYDROGEN_MULTI;
 
 	/* --- Boundary condition at TOP of atmosphere --      ------------ */
 
@@ -97,7 +97,7 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	/* --- Read atmos ID, scale type, gravity, and number of depth
 		   points --                                       ------------ */
 
-	RH_TRY_GOTO(result, failed, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 	if (enhanced_atmos_ID) {
 
 		/* --- Construct atmosID from filename and last modification date */
@@ -107,46 +107,46 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 			filename++;
 		else
 			filename = rh->input.atmos_input;
-		sprintf(atmos->ID, "%s (%.24s)", filename,
+		sprintf(rh->atmos.ID, "%s (%.24s)", filename,
 				asctime(localtime(&statBuffer.st_mtime)));
 		Nread = 1;
 	} else
-		Nread = sscanf(inputLine, "%s", atmos->ID);
+		Nread = sscanf(inputLine, "%s", rh->atmos.ID);
 
-	RH_TRY_GOTO(result, failed, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 	Nread += sscanf(inputLine, "%20s", scaleStr);
-	RH_TRY_GOTO(result, failed, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	Nread += sscanf(inputLine, "%lf", &atmos->gravity);
-	RH_TRY_GOTO(result, failed, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+	Nread += sscanf(inputLine, "%lf", &rh->atmos.gravity);
+	RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 	Nread += sscanf(inputLine, "%d", &geometry->Ndep);
 	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 1));
 
 	/* --- Keep duplicates of some of the geometrical quantities in
 		   Atmos structure --                            -------------- */
 
-	atmos->Ndim   = 1;
-	atmos->N      = (int *) mallocOrAbort(atmos->Ndim * sizeof(int));
-	atmos->Nspace = Ndep = geometry->Ndep;
-	atmos->N[0]          = Ndep;
+	rh->atmos.Ndim   = 1;
+	rh->atmos.N      = (int *) mallocOrAbort(rh->atmos.Ndim * sizeof(int));
+	rh->atmos.Nspace = Ndep = geometry->Ndep;
+	rh->atmos.N[0]          = Ndep;
 
-	atmos->gravity = POW10(atmos->gravity) * CM_TO_M;
+	rh->atmos.gravity = POW10(rh->atmos.gravity) * CM_TO_M;
 
 	/* --- Allocate space for arrays that define structure -- --------- */
 
 	geometry->tau_ref = (double *) mallocOrAbort(Ndep * sizeof(double));
 	geometry->cmass   = (double *) mallocOrAbort(Ndep * sizeof(double));
 	geometry->height  = (double *) mallocOrAbort(Ndep * sizeof(double));
-	atmos->T          = (double *) mallocOrAbort(Ndep * sizeof(double));
-	atmos->ne         = (double *) mallocOrAbort(Ndep * sizeof(double));
-	atmos->vturb      = (double *) mallocOrAbort(Ndep * sizeof(double));
+	rh->atmos.T       = (double *) mallocOrAbort(Ndep * sizeof(double));
+	rh->atmos.ne      = (double *) mallocOrAbort(Ndep * sizeof(double));
+	rh->atmos.vturb   = (double *) mallocOrAbort(Ndep * sizeof(double));
 	geometry->vel     = (double *) mallocOrAbort(Ndep * sizeof(double));
 
 	dscale = (double *) mallocOrAbort(Ndep * sizeof(double));
 	for (k = 0; k < Ndep; k++) {
-		RH_TRY_GOTO(result, failed, getLine(rh, atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf",
-					   &dscale[k], &atmos->T[k], &atmos->ne[k],
-					   &geometry->vel[k], &atmos->vturb[k]);
+					   &dscale[k], &rh->atmos.T[k], &rh->atmos.ne[k],
+					   &geometry->vel[k], &rh->atmos.vturb[k]);
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 5, routineName, checkPoint = 2));
 	}
 
@@ -174,13 +174,13 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	for (k = 0; k < Ndep; k++) {
 		geometry->vel[k] *= KM_TO_M;
-		atmos->vturb[k] *= KM_TO_M;
-		atmos->ne[k] /= CUBE(CM_TO_M);
+		rh->atmos.vturb[k] *= KM_TO_M;
+		rh->atmos.ne[k] /= CUBE(CM_TO_M);
 	}
-	atmos->moving = FALSE;
+	rh->atmos.moving = FALSE;
 	for (k = 0; k < Ndep; k++) {
-		if (fabs(geometry->vel[k]) > atmos->vmacro_tresh) {
-			atmos->moving = TRUE;
+		if (fabs(geometry->vel[k]) > rh->atmos.vmacro_tresh) {
+			rh->atmos.moving = TRUE;
 			break;
 		}
 	}
@@ -188,20 +188,20 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 		   wmu to atmos structure. --                    -------------- */
 
 	getAngleQuad(rh, geometry);
-	atmos->wmu = geometry->wmu;
+	rh->atmos.wmu = geometry->wmu;
 
 	/* --- Magnetic field is read here. --               -------------- */
 
-	RH_TRY_GOTO(result, failed, readB(rh, atmos, &atmos->Stokes));
+	RH_TRY_GOTO(result, failed, readB(rh, &rh->atmos.Stokes));
 
 	/* --- Read Hydrogen populations if present --       -------------- */
 
-	atmos->nH = matrix_double(rh, atmos->NHydr, Ndep);
+	rh->atmos.nH = matrix_double(rh, rh->atmos.NHydr, Ndep);
 	for (k = 0; k < Ndep; k++) {
-		if (getLineOrEOF(atmos->fp_atmos, MULTI_COMMENT_CHAR, inputLine) == EOF) break;
+		if (getLineOrEOF(rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine) == EOF) break;
 		Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf %lf",
-					   &atmos->nH[0][k], &atmos->nH[1][k], &atmos->nH[2][k],
-					   &atmos->nH[3][k], &atmos->nH[4][k], &atmos->nH[5][k]);
+					   &rh->atmos.nH[0][k], &rh->atmos.nH[1][k], &rh->atmos.nH[2][k],
+					   &rh->atmos.nH[3][k], &rh->atmos.nH[4][k], &rh->atmos.nH[5][k]);
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 6, routineName, checkPoint = 3));
 	}
 	if (k > 0 && k < Ndep) {
@@ -219,38 +219,38 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 						  rh->input.atmos_input);
 			goto failed;
 		}
-		atmos->nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
+		rh->atmos.nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
 
-		atmos->H_LTE = TRUE;
-		meanweight   = atmos->avgMolWght * AMU;
+		rh->atmos.H_LTE = TRUE;
+		meanweight      = rh->atmos.avgMolWght * AMU;
 		for (k = 0; k < Ndep; k++) {
-			turbpress     = 0.5 * meanweight * SQ(atmos->vturb[k]);
-			turbelecpress = 0.5 * M_ELECTRON * SQ(atmos->vturb[k]);
+			turbpress     = 0.5 * meanweight * SQ(rh->atmos.vturb[k]);
+			turbelecpress = 0.5 * M_ELECTRON * SQ(rh->atmos.vturb[k]);
 
 			/* --- Edits to prevent negative pressures --    -------------- */
 
-			gas_pressure  = atmos->gravity * geometry->cmass[k];     /* BRC */
-			elec_pressure = atmos->ne[k] * KBOLTZMANN * atmos->T[k]; /* BRC */
+			gas_pressure  = rh->atmos.gravity * geometry->cmass[k];        /* BRC */
+			elec_pressure = rh->atmos.ne[k] * KBOLTZMANN * rh->atmos.T[k]; /* BRC */
 			if (gas_pressure < threshold_ion * elec_pressure) {
 				gas_pressure = threshold_ion * elec_pressure; /* BRC */
 			}
 			nbaryon = (gas_pressure -
-					   atmos->ne[k] * (KBOLTZMANN * atmos->T[k] + turbelecpress)); /* BRC */
+					   rh->atmos.ne[k] * (KBOLTZMANN * rh->atmos.T[k] + turbelecpress)); /* BRC */
 
-			atmos->nHtot[k] = nbaryon /
-							  (atmos->totalAbund * (KBOLTZMANN * atmos->T[k] + turbpress));
+			rh->atmos.nHtot[k] = nbaryon /
+								 (rh->atmos.totalAbund * (KBOLTZMANN * rh->atmos.T[k] + turbpress));
 		}
 	} else if (k == Ndep) {
-		atmos->nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
-		for (n = 0; n < atmos->NHydr; n++) {
+		rh->atmos.nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
+		for (n = 0; n < rh->atmos.NHydr; n++) {
 			for (k = 0; k < Ndep; k++) {
-				atmos->nH[n][k] /= CUBE(CM_TO_M);
-				atmos->nHtot[k] += atmos->nH[n][k];
+				rh->atmos.nH[n][k] /= CUBE(CM_TO_M);
+				rh->atmos.nHtot[k] += rh->atmos.nH[n][k];
 			}
 		}
 	}
 
-	RH_TRY_GOTO(result, failed, atmosGridFlags(rh, atmos));
+	RH_TRY_GOTO(result, failed, atmosGridFlags(rh));
 
 	getCPU(rh, 2, TIME_POLL, "Read Atmosphere");
 	return RH_OK;
@@ -261,15 +261,15 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 failed:
 	free(dscale);
-	fclose(atmos->fp_atmos);
-	atmos->fp_atmos = NULL;
+	fclose(rh->atmos.fp_atmos);
+	rh->atmos.fp_atmos = NULL;
 	return result;
 }
 /* ------- end ---------------------------- MULTIatmos.c ------------ */
 
 /* ------- begin -------------------------- convertScales.c --------- */
 
-rh_status convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry)
+rh_status convertScales(RHState *rh, Geometry *geometry)
 {
 	register int k;
 
@@ -286,11 +286,11 @@ rh_status convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	rho = (double *) mallocOrAbort(Ndep * sizeof(double));
 	for (k = 0; k < Ndep; k++)
-		rho[k] = (AMU * atmos->wght_per_H) * atmos->nHtot[k];
+		rho[k] = (AMU * rh->atmos.wght_per_H) * rh->atmos.nHtot[k];
 
 	/* --- Get opacity of reference wavelength --          ------------ */
 
-	Locate(rh->spectrum.Nspect, rh->spectrum.lambda, atmos->lambda_ref, &ref_index);
+	Locate(rh->spectrum.Nspect, rh->spectrum.lambda, rh->atmos.lambda_ref, &ref_index);
 
 	as = &rh->spectrum.as[ref_index];
 	alloc_as(rh, ref_index, FALSE);
@@ -325,8 +325,8 @@ rh_status convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 		}
 		break;
 	case GEOMETRIC:
-		cmass[0] = (atmos->nHtot[0] * atmos->totalAbund + atmos->ne[0]) *
-				   (KBOLTZMANN * atmos->T[0] / atmos->gravity);
+		cmass[0] = (rh->atmos.nHtot[0] * rh->atmos.totalAbund + rh->atmos.ne[0]) *
+				   (KBOLTZMANN * rh->atmos.T[0] / rh->atmos.gravity);
 		tau_ref[0] = 0.5 * as->chi_c[0] * (height[0] - height[1]);
 		if (tau_ref[0] > 1.0) tau_ref[0] = 0.0;
 		for (k = 1; k < Ndep; k++) {
@@ -340,7 +340,7 @@ rh_status convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	free_as(rh, ref_index, FALSE);
 
 	if ((geometry->scale == COLUMN_MASS) || (geometry->scale == TAU500)) {
-		status = zeroPointAtUnityTau(rh, "convertScales", atmos->ID, Ndep, tau_ref,
+		status = zeroPointAtUnityTau(rh, "convertScales", rh->atmos.ID, Ndep, tau_ref,
 									 height, &h_zero);
 		if (status != RH_OK) {
 			free(rho);

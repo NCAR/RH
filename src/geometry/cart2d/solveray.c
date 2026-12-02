@@ -81,8 +81,8 @@ int main(int argc, char *argv[])
 	/* --- Read input data for atmosphere --             -------------- */
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, readAbundance(rh, &rh->atmos));
-	ExitOnError(rh, readAtmos(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, readAbundance(rh));
+	ExitOnError(rh, readAtmos(rh, rh->geometry));
 
 	/* --- Read direction cosines for ray --             -------------- */
 
@@ -142,7 +142,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	ExitOnError(rh, getBoundary(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, getBoundary(rh, rh->geometry));
 
 	/* --- Open file with background opacities --        -------------- */
 

@@ -144,40 +144,37 @@ static void freeSpeciesRecords(RHState *rh)
 
 void freeSolver(RHState *rh)
 {
-	Spectrum   *spectrum = &rh->spectrum;
-	Atmosphere *atmos    = &rh->atmos;
-
 	/* --- Radiation field and its files --          -------------- */
 
-	freeMatrixNull(rh, &spectrum->J);
-	freeMatrixNull(rh, &spectrum->J20);
-	freeMatrixNull(rh, &spectrum->Jgas);
-	freeMatrixNull(rh, &spectrum->Jgas_fixed);
-	freeMatrixNull(rh, &spectrum->I);
-	freeMatrixNull(rh, &spectrum->Ilast);
-	freeMatrixNull(rh, &spectrum->Stokes_Q);
-	freeMatrixNull(rh, &spectrum->Stokes_U);
-	freeMatrixNull(rh, &spectrum->Stokes_V);
-	freeMatrixNull(rh, &spectrum->v_los);
+	freeMatrixNull(rh, &rh->spectrum.J);
+	freeMatrixNull(rh, &rh->spectrum.J20);
+	freeMatrixNull(rh, &rh->spectrum.Jgas);
+	freeMatrixNull(rh, &rh->spectrum.Jgas_fixed);
+	freeMatrixNull(rh, &rh->spectrum.I);
+	freeMatrixNull(rh, &rh->spectrum.Ilast);
+	freeMatrixNull(rh, &rh->spectrum.Stokes_Q);
+	freeMatrixNull(rh, &rh->spectrum.Stokes_U);
+	freeMatrixNull(rh, &rh->spectrum.Stokes_V);
+	freeMatrixNull(rh, &rh->spectrum.v_los);
 	freePRDhTables(rh); /* before the records it reaches through */
 	freeJgasLocks(rh);
-	closeFd(&spectrum->fd_J);
-	closeFd(&spectrum->fd_J20);
-	closeFd(&spectrum->fd_Imu);
+	closeFd(&rh->spectrum.fd_J);
+	closeFd(&rh->spectrum.fd_J20);
+	closeFd(&rh->spectrum.fd_Imu);
 
 	/* --- The background of this atmosphere --      -------------- */
 
-	free(atmos->backgrflags);
-	free(atmos->backgrrecno);
-	atmos->backgrflags = NULL;
-	atmos->backgrrecno = NULL;
-	closeFd(&atmos->fd_background);
-	free(atmos->nHmin);
-	atmos->nHmin = NULL;
-	freeMatrixNull(rh, &atmos->nH);
-	freeMatrixNull(rh, &atmos->cos_gamma);
-	freeMatrixNull(rh, &atmos->cos_2chi);
-	freeMatrixNull(rh, &atmos->sin_2chi);
+	free(rh->atmos.backgrflags);
+	free(rh->atmos.backgrrecno);
+	rh->atmos.backgrflags = NULL;
+	rh->atmos.backgrrecno = NULL;
+	closeFd(&rh->atmos.fd_background);
+	free(rh->atmos.nHmin);
+	rh->atmos.nHmin = NULL;
+	freeMatrixNull(rh, &rh->atmos.nH);
+	freeMatrixNull(rh, &rh->atmos.cos_gamma);
+	freeMatrixNull(rh, &rh->atmos.cos_2chi);
+	freeMatrixNull(rh, &rh->atmos.sin_2chi);
 	hydrogenCleanup(rh);
 	rlk_cleanup(rh);
 

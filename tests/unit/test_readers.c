@@ -352,30 +352,30 @@ static void testReadMolecularModels(void)
 
 static void testReadAbundance(void)
 {
-	static Atmosphere atmos;
-	char              abund[] = "test_readers_XXXXXX";
-	int               nopen   = openFds();
+	char abund[] = "test_readers_XXXXXX";
+	int  nopen   = openFds();
 
 	strcpy(rh->input.abund_input, MISSING);
-	expectError(readAbundance(rh, &atmos), RH_E_DATA, "readAbundance",
+	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"Unable to open input file " MISSING, nopen, "abundance file missing");
-	free(atmos.elements);
+	free(rh->atmos.elements);
 
 	writeFile(abund, "H 12.00\nHE\n");
 	strcpy(rh->input.abund_input, abund);
-	expectError(readAbundance(rh, &atmos), RH_E_DATA, "readAbundance",
+	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"Unable to read input file", nopen, "abundance line with one item");
-	free(atmos.elements);
+	free(rh->atmos.elements);
 	remove(abund);
 
 	strcpy(abund, "test_readers_XXXXXX");
 	writeFile(abund, "H 12.00\n");
 	strcpy(rh->input.abund_input, abund);
 	strcpy(rh->input.pfData, MISSING);
-	expectError(readAbundance(rh, &atmos), RH_E_DATA, "readAbundance",
+	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"for partition function data", nopen, "partition-function file missing");
-	free(atmos.elements);
-	atmos.elements = NULL;
+	free(rh->atmos.elements);
+	rh->atmos.elements = NULL;
+	rh->atmos.Nelem    = 0;
 	remove(abund);
 }
 

@@ -50,13 +50,13 @@ bool_t xdr_counted_string(XDR *xdrs, char **p)
 
 /* ------- begin -------------------------- writeAtmos.c ------------ */
 
-rh_status writeAtmos(RHState *rh, Atmosphere *atmos)
+rh_status writeAtmos(RHState *rh)
 {
 	const char   routineName[] = "writeAtmos";
 	register int n;
 
 	bool_t    result = TRUE;
-	int       Nspace = atmos->Nspace;
+	int       Nspace = rh->atmos.Nspace;
 	char     *elemID, *atmosID;
 	FILE     *fp_out;
 	XDR       xdrs;
@@ -69,39 +69,39 @@ rh_status writeAtmos(RHState *rh, Atmosphere *atmos)
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
-	result &= xdr_int(&xdrs, &atmos->H->Nlevel);
-	result &= xdr_int(&xdrs, &atmos->Nelem);
-	result &= xdr_bool(&xdrs, &atmos->moving);
+	result &= xdr_int(&xdrs, &rh->atmos.H->Nlevel);
+	result &= xdr_int(&xdrs, &rh->atmos.Nelem);
+	result &= xdr_bool(&xdrs, &rh->atmos.moving);
 
-	result &= xdr_vector(&xdrs, (char *) atmos->T, Nspace,
+	result &= xdr_vector(&xdrs, (char *) rh->atmos.T, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) atmos->ne, Nspace,
+	result &= xdr_vector(&xdrs, (char *) rh->atmos.ne, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) atmos->vturb, Nspace,
+	result &= xdr_vector(&xdrs, (char *) rh->atmos.vturb, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) atomState(rh, atmos->H)->n[0],
-						 Nspace * atmos->H->Nlevel,
+	result &= xdr_vector(&xdrs, (char *) atomState(rh, rh->atmos.H)->n[0],
+						 Nspace * rh->atmos.H->Nlevel,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 
-	atmosID = atmos->ID;
+	atmosID = rh->atmos.ID;
 	result &= xdr_counted_string(&xdrs, &atmosID);
 
-	for (n = 0; n < atmos->Nelem; n++) {
-		elemID = atmos->elements[n].ID;
+	for (n = 0; n < rh->atmos.Nelem; n++) {
+		elemID = rh->atmos.elements[n].ID;
 		result &= xdr_counted_string(&xdrs, &elemID);
-		result &= xdr_double(&xdrs, &atmos->elements[n].weight);
-		result &= xdr_double(&xdrs, &atmos->elements[n].abund);
+		result &= xdr_double(&xdrs, &rh->atmos.elements[n].weight);
+		result &= xdr_double(&xdrs, &rh->atmos.elements[n].abund);
 	}
 	/* --- In case magnetic fields were present --       -------------- */
 
-	if (atmos->Stokes) {
-		result &= xdr_bool(&xdrs, &atmos->Stokes);
+	if (rh->atmos.Stokes) {
+		result &= xdr_bool(&xdrs, &rh->atmos.Stokes);
 
-		result &= xdr_vector(&xdrs, (char *) atmos->B, Nspace,
+		result &= xdr_vector(&xdrs, (char *) rh->atmos.B, Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) atmos->gamma_B, Nspace,
+		result &= xdr_vector(&xdrs, (char *) rh->atmos.gamma_B, Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) atmos->chi_B, Nspace,
+		result &= xdr_vector(&xdrs, (char *) rh->atmos.chi_B, Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 
@@ -117,46 +117,46 @@ rh_status writeAtmos(RHState *rh, Atmosphere *atmos)
 
 /* ------- begin -------------------------- freeAtmos.c ------------- */
 
-void freeAtmos(RHState *rh, Atmosphere *atmos)
+void freeAtmos(RHState *rh)
 {
 	register int n;
 
 	/* --- Free memory associated with atmospheric structure -- ------- */
 
-	free(atmos->elements);
+	free(rh->atmos.elements);
 
-	free(atmos->T);
-	free(atmos->ne);
-	free(atmos->nHtot);
-	free(atmos->nHmin);
+	free(rh->atmos.T);
+	free(rh->atmos.ne);
+	free(rh->atmos.nHtot);
+	free(rh->atmos.nHmin);
 
-	if (atmos->Stokes) {
-		free(atmos->B);
-		free(atmos->gamma_B);
-		free(atmos->chi_B);
+	if (rh->atmos.Stokes) {
+		free(rh->atmos.B);
+		free(rh->atmos.gamma_B);
+		free(rh->atmos.chi_B);
 
-		freeMatrix(rh, (void **) atmos->cos_gamma);
-		freeMatrix(rh, (void **) atmos->cos_2chi);
-		freeMatrix(rh, (void **) atmos->sin_2chi);
+		freeMatrix(rh, (void **) rh->atmos.cos_gamma);
+		freeMatrix(rh, (void **) rh->atmos.cos_2chi);
+		freeMatrix(rh, (void **) rh->atmos.sin_2chi);
 	}
 
-	for (n = 0; n < atmos->Natom; n++) {
-		if (atmos->atoms[n].active ||
-			atmos->hydrostatic ||
+	for (n = 0; n < rh->atmos.Natom; n++) {
+		if (rh->atmos.atoms[n].active ||
+			rh->atmos.hydrostatic ||
 			rh->input.solve_ne == ITERATION)
-			freeAtom(rh, &atmos->atoms[n]);
+			freeAtom(rh, &rh->atmos.atoms[n]);
 	}
-	free(atmos->activeatoms);
+	free(rh->atmos.activeatoms);
 
-	for (n = 0; n < atmos->Nmolecule; n++) {
-		if (atmos->molecules[n].active ||
-			atmos->hydrostatic ||
+	for (n = 0; n < rh->atmos.Nmolecule; n++) {
+		if (rh->atmos.molecules[n].active ||
+			rh->atmos.hydrostatic ||
 			rh->input.solve_ne == ITERATION)
-			freeMolecule(rh, &atmos->molecules[n]);
+			freeMolecule(rh, &rh->atmos.molecules[n]);
 	}
-	free(atmos->activemols);
+	free(rh->atmos.activemols);
 
-	free(atmos->backgrrecno);
-	free(atmos->backgrflags);
+	free(rh->atmos.backgrrecno);
+	free(rh->atmos.backgrflags);
 }
 /* ------- end ---------------------------- freeAtmos.c ------------- */

@@ -116,15 +116,15 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readInput(rh));
 	rh->spectrum.updateJ = TRUE;
 
-	ExitOnError(rh, readAbundance(rh, &rh->atmos));
-	ExitOnError(rh, MULTIatmos(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, readAbundance(rh));
+	ExitOnError(rh, MULTIatmos(rh, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 	ExitOnError(rh, getBoundary(rh, rh->geometry));
 	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
-	ExitOnError(rh, convertScales(rh, &rh->atmos, rh->geometry));
+	ExitOnError(rh, convertScales(rh, rh->geometry));
 	ExitOnError(rh, getProfiles(rh));
 	ExitOnError(rh, initSolution(rh));
 	ExitOnError(rh, initScatter(rh));
@@ -147,7 +147,7 @@ int main(int argc, char *argv[])
 
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++)
 		ExitOnError(rh, writePopulations(rh, rh->atmos.activeatoms[nact]));
-	ExitOnError(rh, writeSpectrum(rh, &rh->spectrum));
+	ExitOnError(rh, writeSpectrum(rh));
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
 	freeRun(rh);

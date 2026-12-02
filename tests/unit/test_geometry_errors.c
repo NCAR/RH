@@ -115,19 +115,23 @@ static void testWriters(void)
 
 /* ------- 1-D: the MULTI atmosphere and the irradiation -- -------- */
 
-/* --- Each reader call gets an atmosphere and a geometry of its own:
-	   what a reader puts there stays reachable (freeing it is phase 4),
-	   so LeakSanitizer reports only what a failure itself loses -- */
+/* --- Each reader call gets a zeroed rh->atmos and a geometry of its
+	   own: what a reader puts there stays reachable in atm[] (the
+	   atmosphere of the previous call is kept there; freeing it is
+	   phase 4), so LeakSanitizer reports only what a failure itself
+	   loses -- */
 
 static Atmosphere atm[8];
 static Geometry   geo[8];
 static int        Nused = -1;
 
-#define CUR &atm[Nused], &geo[Nused]
+#define CUR &geo[Nused]
 
 static void fresh(void)
 {
+	if (Nused >= 0) atm[Nused] = rh->atmos;
 	Nused++;
+	memset(&rh->atmos, 0, sizeof(rh->atmos));
 }
 
 static void testMULTI(void)
@@ -165,10 +169,10 @@ static void testMULTI(void)
 	writeText(ATMOS, "TEST\nMass scale\n4.44\n2\n"
 					 "-4.0 9000.0 1.0e10 0.0 1.0\n"
 					 "-3.0 8000.0 1.0e11 0.0 1.0\n");
+	fresh();
 	rh->atmos.Nrays        = 1;
 	rh->atmos.angleSet.set = SET_VERTICAL;
 	strcpy(rh->input.Stokes_input, MISSING);
-	fresh();
 	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "readB",
 				"Unable to open inputfile " MISSING, nopen, "magnetic field missing");
 	strcpy(rh->input.Stokes_input, "none");
@@ -210,7 +214,7 @@ static void testScales(void)
 	g.cmass   = cmass;
 	g.tau_ref = tau;
 
-	expectError(convertScales(rh, &rh->atmos, &g), RH_E_DATA, "readBackground",
+	expectError(convertScales(rh, &g), RH_E_DATA, "readBackground",
 				"Error reading file", nopen, "background not readable");
 
 	memset(zeros, 0, sizeof(zeros));
@@ -218,7 +222,7 @@ static void testScales(void)
 	CHECK(fd >= 0 && write(fd, zeros, sizeof(zeros)) == (ssize_t) sizeof(zeros), "%s",
 		  "cannot write background.test");
 	rh->atmos.fd_background = fd;
-	expectError(convertScales(rh, &rh->atmos, &g), RH_E_DATA, "convertScales",
+	expectError(convertScales(rh, &g), RH_E_DATA, "convertScales",
 				"reference optical depth tau_ref is not strictly increasing", nopen + 1,
 				"tau_ref does not increase");
 	close(fd);
@@ -322,19 +326,23 @@ static void writeAtmos3(const char *path, int top, int bottom, int upto)
 	fclose(fp);
 }
 
-/* --- Each reader call gets an atmosphere and a geometry of its own:
-	   what a reader puts there stays reachable (freeing it is phase 4),
-	   so LeakSanitizer reports only what a failure itself loses -- */
+/* --- Each reader call gets a zeroed rh->atmos and a geometry of its
+	   own: what a reader puts there stays reachable in atm[] (the
+	   atmosphere of the previous call is kept there; freeing it is
+	   phase 4), so LeakSanitizer reports only what a failure itself
+	   loses -- */
 
 static Atmosphere atm[8];
 static Geometry   geo[8];
 static int        Nused = -1;
 
-#define CUR &atm[Nused], &geo[Nused]
+#define CUR &geo[Nused]
 
 static void fresh(void)
 {
+	if (Nused >= 0) atm[Nused] = rh->atmos;
 	Nused++;
+	memset(&rh->atmos, 0, sizeof(rh->atmos));
 }
 
 static void testAtmos(void)
@@ -379,17 +387,17 @@ static void testAtmos(void)
 		   file is closed --                              -------------- */
 
 	writeAtmos3(ATMOS, IRRADIATED, THERMALIZED, UPTO_ALL);
-	rh->atmos.angleSet.set = (enum angleset) 99;
 	fresh();
+	rh->atmos.angleSet.set = (enum angleset) 99;
 	expectError(readAtmos(rh, CUR), RH_E_INPUT, "getAngleQuadr",
 				"Did not recognize angleset: 99", nopen, "unknown angle set");
 
 	/* --- A magnetic field file that does not open: readB, the last
 		   read, fails and the atmosphere file is closed -- ---------- */
 
+	fresh();
 	rh->atmos.angleSet.set = SET_A2;
 	strcpy(rh->input.Stokes_input, MISSING);
-	fresh();
 	expectError(readAtmos(rh, CUR), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
 				nopen, "magnetic field missing");
 	strcpy(rh->input.Stokes_input, "none");
@@ -397,12 +405,12 @@ static void testAtmos(void)
 	/* --- A complete atmosphere: the file stays open for getBoundary,
 		   which cannot read the irradiation at the top and closes it */
 
+	fresh();
 	rh->atmos.angleSet.set = SET_A2;
 	rh->spectrum.Nspect    = 3;
-	fresh();
 	CHECK_OK(readAtmos(rh, CUR));
 	CHECK(openFds() == nopen + 1, "%s", "the atmosphere file is not open for getBoundary");
-	expectError(getBoundary(rh, &atm[Nused], &geo[Nused]), RH_E_DATA, "getBoundary",
+	expectError(getBoundary(rh, &geo[Nused]), RH_E_DATA, "getBoundary",
 #if defined(GEOM_2D)
 				"Unable to read proper amount from input atmosphere",
 #else

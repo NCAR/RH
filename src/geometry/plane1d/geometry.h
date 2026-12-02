@@ -31,10 +31,10 @@ typedef struct Geometry {
 
 /* --- Associated function prototypes --               -------------- */
 
-RH_NODISCARD rh_status convertScales(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+RH_NODISCARD rh_status convertScales(RHState *rh, Geometry *geometry);
 void                   getAngleQuad(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status getBoundary(RHState *rh, Geometry *geometry);
-RH_NODISCARD rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+RH_NODISCARD rh_status MULTIatmos(RHState *rh, Geometry *geometry);
 /* --- Frees everything the geometry holds (Q-68): the rays (model
 	   data), the atmosphere's grid and boundary radiation, and what is
 	   built for the atmosphere; NULL-safe --          -------------- */
