@@ -65,9 +65,10 @@ static XDR xdrs;
 
 /* ------- begin -------------------------- readAtmos.c ------------- */
 
-rh_status readAtmos(RHState *rh, Geometry *geometry)
+rh_status readAtmos(RHState *rh)
 {
 	const char   routineName[] = "readAtmos";
+	Grid        *grid          = rh->atmos.grid;
 	register int n, k;
 
 	char       *filename;
@@ -89,7 +90,8 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 		   model's (initRays) and stay (Q-68) --          -------------- */
 
 	freeAtmosphere(rh);
-	freeGeometry(rh, geometry);
+	freeGeometry(rh, rh->geometry);
+	freeGrid(rh);
 
 	/* --- Open input file for atmospheric model --        ------------ */
 
@@ -131,16 +133,16 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 
 	rh->atmos.Ndim = 3;
 	rh->atmos.N    = (int *) mallocOrAbort(rh->atmos.Ndim * sizeof(int));
-	rh->atmos.N[0] = geometry->Nx = Nx;
-	rh->atmos.N[1] = geometry->Ny = Ny;
-	rh->atmos.N[2] = geometry->Nz = Nz;
-	geometry->Nplane = Nplane = Nx * Ny;
+	rh->atmos.N[0] = grid->Nx = Nx;
+	rh->atmos.N[1] = grid->Ny = Ny;
+	rh->atmos.N[2] = grid->Nz = Nz;
+	grid->Nplane = Nplane = Nx * Ny;
 	rh->atmos.Nspace = Nspace = Nplane * Nz;
 
 	/* --- Get the boundary conditions --                  ------------ */
 
-	geometry->x_boundary = PERIODIC;
-	geometry->y_boundary = PERIODIC;
+	grid->x_boundary = PERIODIC;
+	grid->y_boundary = PERIODIC;
 
 	result = xdr_vector(&xdrs, (char *) bc, 2,
 						sizeof(int), (xdrproc_t) rh_xdr_int);
@@ -149,52 +151,52 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 		goto failed;
 	}
 	for (n = 0; n < 2; n++)
-		geometry->z_boundary_value[n] = (enum boundval) bc[n];
+		grid->z_boundary_value[n] = (enum boundval) bc[n];
 
-	switch (geometry->z_boundary_value[TOP]) {
+	switch (grid->z_boundary_value[TOP]) {
 	case IRRADIATED: break;
 	case ZERO: break;
 	case THERMALIZED: break;
 	default:
 		status = Fail(rh, RH_E_DATA, routineName, "Invalid boundary condition value at TOP: %d",
-					  geometry->z_boundary_value[TOP]);
+					  grid->z_boundary_value[TOP]);
 		goto failed;
 		break;
 	}
-	switch (geometry->z_boundary_value[BOTTOM]) {
+	switch (grid->z_boundary_value[BOTTOM]) {
 	case IRRADIATED: break;
 	case ZERO: break;
 	case THERMALIZED: break;
 	default:
 		status = Fail(rh, RH_E_DATA, routineName, "Invalid boundary condition at BOTTOM: %d",
-					  geometry->z_boundary_value[BOTTOM]);
+					  grid->z_boundary_value[BOTTOM]);
 		goto failed;
 		break;
 	}
 
 	/* --- Get horizontal grid spacing and vertical stratification --  */
 
-	result = xdr_double(&xdrs, &geometry->dx);
+	result = xdr_double(&xdrs, &grid->dx);
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read dx from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
-	geometry->dx *= KM_TO_M;
-	result = xdr_double(&xdrs, &geometry->dy);
+	grid->dx *= KM_TO_M;
+	result = xdr_double(&xdrs, &grid->dy);
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read dy from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
-	geometry->dy *= KM_TO_M;
+	grid->dy *= KM_TO_M;
 
-	geometry->z = (double *) mallocOrAbort(Nz * sizeof(double));
-	result      = xdr_vector(&xdrs, (char *) geometry->z, Nz,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
+	grid->z = (double *) mallocOrAbort(Nz * sizeof(double));
+	result  = xdr_vector(&xdrs, (char *) grid->z, Nz,
+						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read z grid from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
-	for (k = 0; k < Nz; k++) geometry->z[k] *= KM_TO_M;
+	for (k = 0; k < Nz; k++) grid->z[k] *= KM_TO_M;
 
 	/* --- Allocate space for atmospheric physics --     -------------- */
 
@@ -213,15 +215,15 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 		goto failed;
 	}
 
-	geometry->vx = (double *) mallocOrAbort(Nspace * sizeof(double));
-	geometry->vy = (double *) mallocOrAbort(Nspace * sizeof(double));
-	geometry->vz = (double *) mallocOrAbort(Nspace * sizeof(double));
+	grid->vx = (double *) mallocOrAbort(Nspace * sizeof(double));
+	grid->vy = (double *) mallocOrAbort(Nspace * sizeof(double));
+	grid->vz = (double *) mallocOrAbort(Nspace * sizeof(double));
 
-	result = xdr_vector(&xdrs, (char *) geometry->vx, Nspace,
+	result = xdr_vector(&xdrs, (char *) grid->vx, Nspace,
 						sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->vy, Nspace,
+	result &= xdr_vector(&xdrs, (char *) grid->vy, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->vz, Nspace,
+	result &= xdr_vector(&xdrs, (char *) grid->vz, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read velocities from file %s", rh->model.input.atmos_input);
@@ -230,18 +232,18 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 
 	for (k = 0; k < Nspace; k++) {
 		rh->atmos.vturb[k] *= KM_TO_M;
-		geometry->vx[k] *= KM_TO_M;
-		geometry->vy[k] *= KM_TO_M;
-		geometry->vz[k] *= KM_TO_M;
+		grid->vx[k] *= KM_TO_M;
+		grid->vy[k] *= KM_TO_M;
+		grid->vz[k] *= KM_TO_M;
 	}
 	/* --- Determine whether line profiles should account for shift due
 		   to macroscopic velocities --                    ------------ */
 
 	rh->atmos.moving = FALSE;
 	for (k = 0; k < Nspace; k++) {
-		if ((fabs(geometry->vx[k]) > rh->model.vmacro_tresh) ||
-			(fabs(geometry->vy[k]) > rh->model.vmacro_tresh) ||
-			(fabs(geometry->vz[k]) > rh->model.vmacro_tresh)) {
+		if ((fabs(grid->vx[k]) > rh->model.vmacro_tresh) ||
+			(fabs(grid->vy[k]) > rh->model.vmacro_tresh) ||
+			(fabs(grid->vz[k]) > rh->model.vmacro_tresh)) {
 			rh->atmos.moving = TRUE;
 			break;
 		}
@@ -283,35 +285,36 @@ failed:
 
 /* ------- begin -------------------------- getBoundary.c ----------- */
 
-rh_status getBoundary(RHState *rh, Geometry *geometry)
+rh_status getBoundary(RHState *rh)
 {
 	const char routineName[] = "getBoundary";
+	Grid      *grid          = rh->atmos.grid;
 	bool_t     result        = TRUE;
-	int        Nplane = geometry->Nplane, Nspect = rh->model.spectrum.Nspect;
+	int        Nplane = grid->Nplane, Nspect = rh->model.spectrum.Nspect;
 
 	/* --- Read boundary conditions and irradiation. First VERTICAL
 		   boundary conditions --                        -------------- */
 
-	switch (geometry->z_boundary_value[TOP]) {
+	switch (grid->z_boundary_value[TOP]) {
 	case IRRADIATED:
-		geometry->Itop = matrix_double(rh, Nspect, Nplane);
-		result &= xdr_vector(&xdrs, (char *) geometry->Itop[0],
+		grid->Itop = matrix_double(rh, Nspect, Nplane);
+		result &= xdr_vector(&xdrs, (char *) grid->Itop[0],
 							 Nspect * Nplane, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
 		break;
 	default:
-		geometry->Itop = NULL;
+		grid->Itop = NULL;
 	}
 
-	switch (geometry->z_boundary_value[BOTTOM]) {
+	switch (grid->z_boundary_value[BOTTOM]) {
 	case IRRADIATED:
-		geometry->Ibottom = matrix_double(rh, Nspect, Nplane);
-		result &= xdr_vector(&xdrs, (char *) geometry->Ibottom[0],
+		grid->Ibottom = matrix_double(rh, Nspect, Nplane);
+		result &= xdr_vector(&xdrs, (char *) grid->Ibottom[0],
 							 Nspect * Nplane, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
 		break;
 	default:
-		geometry->Ibottom = NULL;
+		grid->Ibottom = NULL;
 	}
 	if (!result) {
 		xdr_destroy(&xdrs);
@@ -362,15 +365,24 @@ static void freeStencils(Stencil **st, int Nrays, int Nz)
 
 void freeGeometry(RHState *rh, Geometry *geometry)
 {
+	(void) rh;
 	freeStencils(geometry->stencil_uw, geometry->rays->Nrays, geometry->Nz);
 	freeStencils(geometry->stencil_dw, geometry->rays->Nrays, geometry->Nz);
 	geometry->stencil_uw = geometry->stencil_dw = NULL;
-	freeVector(&geometry->z);
-	freeVector(&geometry->vx);
-	freeVector(&geometry->vy);
-	freeVector(&geometry->vz);
-	freeRows(rh, &geometry->Itop);
-	freeRows(rh, &geometry->Ibottom);
-	geometry->Nlongchar = 0;
+	geometry->Nlongchar                         = 0;
+}
+
+void freeGrid(RHState *rh)
+{
+	Grid *grid = rh->atmos.grid;
+
+	if (grid == NULL) return;
+	freeVector(&grid->z);
+	freeVector(&grid->vx);
+	freeVector(&grid->vy);
+	freeVector(&grid->vz);
+	freeRows(rh, &grid->Itop);
+	freeRows(rh, &grid->Ibottom);
+	grid->Nx = grid->Ny = grid->Nz = grid->Nplane = 0;
 }
 /* ------- end ---------------------------- freeGeometry.c ---------- */

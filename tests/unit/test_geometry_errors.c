@@ -141,7 +141,7 @@ static void testMULTI(void)
 
 	strcpy(rh->model.input.atmos_input, MISSING);
 	fresh();
-	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "MULTIatmos",
+	expectError(MULTIatmos(rh), RH_E_DATA, "MULTIatmos",
 				"Unable to open inputfile " MISSING, nopen, "atmosphere missing");
 
 	/* --- Ends before the number of depth points --   -------------- */
@@ -149,7 +149,7 @@ static void testMULTI(void)
 	writeText(ATMOS, "TEST\nMass scale\n4.44\n");
 	strcpy(rh->model.input.atmos_input, ATMOS);
 	fresh();
-	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "getLine",
+	expectError(MULTIatmos(rh), RH_E_DATA, "getLine",
 				"Reached end of input file", nopen, "atmosphere ends early");
 
 	/* --- A depth scale that does not exist: the scale array is
@@ -159,7 +159,7 @@ static void testMULTI(void)
 					 "-4.0 9000.0 1.0e10 0.0 1.0\n"
 					 "-3.0 8000.0 1.0e11 0.0 1.0\n");
 	fresh();
-	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "MULTIatmos",
+	expectError(MULTIatmos(rh), RH_E_DATA, "MULTIatmos",
 				"Unknown depth scale string in file " ATMOS ": Xscale", nopen,
 				"unknown depth scale");
 
@@ -175,7 +175,7 @@ static void testMULTI(void)
 	rh->model.rays.angleSet.set = SET_VERTICAL;
 	CHECK_OK(initRays(rh));
 	strcpy(rh->model.input.Stokes_input, MISSING);
-	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "readB",
+	expectError(MULTIatmos(rh), RH_E_DATA, "readB",
 				"Unable to open inputfile " MISSING, nopen, "magnetic field missing");
 	strcpy(rh->model.input.Stokes_input, "none");
 }
@@ -245,13 +245,13 @@ static void testBoundary(void)
 	rh->model.spectrum.Nspect = 3;
 
 	strcpy(rh->model.input.Itop, MISSING);
-	expectError(getBoundary(rh, &geo), RH_E_DATA, "getBoundary",
+	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
 				"Unable to open inputfile " MISSING, nopen, "irradiation missing");
 	freeMatrix(rh, (void **) geo.Itop);
 
 	writeText("Itop.test", "");
 	strcpy(rh->model.input.Itop, "Itop.test");
-	expectError(getBoundary(rh, &geo), RH_E_DATA, "getBoundary",
+	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
 				"Unable to read irradiation data at TOP of atmosphere", nopen,
 				"irradiation empty");
 	freeMatrix(rh, (void **) geo.Itop);
@@ -356,7 +356,7 @@ static void testAtmos(void)
 
 	strcpy(rh->model.input.atmos_input, MISSING);
 	fresh();
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readAtmos",
+	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
 				"Unable to open inputfile " MISSING, nopen, "atmosphere missing");
 
 	/* --- Ends after the grid size: the stream is destroyed and the
@@ -366,11 +366,11 @@ static void testAtmos(void)
 	writeAtmos3(ATMOS, ZERO, THERMALIZED, UPTO_GRID);
 #if defined(GEOM_2D)
 	fresh();
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readAtmos",
+	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
 				"Unable to read NHydr from file " ATMOS, nopen, "atmosphere ends early");
 #else
 	fresh();
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readAtmos",
+	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
 				"Unable to read grid size and NHydr from file " ATMOS, nopen,
 				"atmosphere ends early");
 #endif
@@ -380,11 +380,11 @@ static void testAtmos(void)
 	writeAtmos3(ATMOS, 7, THERMALIZED, UPTO_ALL);
 #if defined(GEOM_2D)
 	fresh();
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readAtmos",
+	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
 				"Invalid boundary value at TOP: 7", nopen, "invalid boundary value");
 #else
 	fresh();
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readAtmos",
+	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
 				"Invalid boundary condition value at TOP: 7", nopen, "invalid boundary value");
 #endif
 
@@ -404,7 +404,7 @@ static void testAtmos(void)
 
 	fresh();
 	strcpy(rh->model.input.Stokes_input, MISSING);
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
+	expectError(readAtmos(rh), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
 				nopen, "magnetic field missing");
 	strcpy(rh->model.input.Stokes_input, "none");
 
@@ -413,9 +413,9 @@ static void testAtmos(void)
 
 	fresh();
 	rh->model.spectrum.Nspect = 3;
-	CHECK_OK(readAtmos(rh, CUR));
+	CHECK_OK(readAtmos(rh));
 	CHECK(openFds() == nopen + 1, "%s", "the atmosphere file is not open for getBoundary");
-	expectError(getBoundary(rh, &geo[Nused]), RH_E_DATA, "getBoundary",
+	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
 #if defined(GEOM_2D)
 				"Unable to read proper amount from input atmosphere",
 #else

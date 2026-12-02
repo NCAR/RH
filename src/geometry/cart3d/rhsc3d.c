@@ -47,8 +47,9 @@
 
 /* --- Global variables --                             -------------- */
 
+static Grid           grid_data;
 static Geometry       geometry_data;
-static RHState        rh_state = RH_STATE_INIT(THREE_D_PLANE, &geometry_data);
+static RHState        rh_state = RH_STATE_INIT(THREE_D_PLANE, &grid_data, &geometry_data);
 static RHState *const rh       = &rh_state;
 
 /* ------- begin -------------------------- main.c ------------------ */
@@ -76,7 +77,7 @@ int main(int argc, char *argv[])
 	getCPU(rh, 1, TIME_START, NULL);
 	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
-	ExitOnError(rh, readAtmos(rh, rh->geometry));
+	ExitOnError(rh, readAtmos(rh));
 	if (rh->atmos.Stokes) Bproject(rh);
 	fillMesh(rh, rh->geometry);
 
@@ -84,7 +85,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	ExitOnError(rh, getBoundary(rh, rh->geometry));
+	ExitOnError(rh, getBoundary(rh));
 
 	ExitOnError(rh, Background(rh, analyze_output = TRUE, equilibria_only = FALSE));
 
@@ -144,6 +145,8 @@ int main(int argc, char *argv[])
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
 		freeGeometry(rh, rh->geometry);
+
+		freeGrid(rh);
 		freeRun(rh);
 		freeTables();
 		return status;

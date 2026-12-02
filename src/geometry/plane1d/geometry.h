@@ -21,11 +21,24 @@ enum mass_scale { GEOMETRIC,
 enum vertical { TOP = 0,
 				BOTTOM };
 
+/* --- The atmosphere's grid (Q-68, part 3): what the atmosphere reader
+	   reads and the program's boundary files give (rh->atmos.grid).
+	   Geometry, below, is what is built for it and the pointers to the
+	   grid and the rays -- ---------------------------------------- */
+
+typedef struct Grid {
+	enum mass_scale scale;
+	enum boundcond  vboundary[2];
+	int             Ndep;
+	double         *height, *cmass, *tau_ref, *vel, **Itop, **Ibottom;
+} Grid;
+
 typedef struct Geometry {
 	enum mass_scale scale;
 	enum boundcond  vboundary[2];
 	int             Ndep;
 	double         *height, *cmass, *tau_ref, *vel, **Itop, **Ibottom;
+	Grid           *grid; /* rh->atmos.grid (linkGeometry) */
 	Rays           *rays; /* rh->model.rays (linkGeometry) */
 } Geometry;
 
@@ -41,14 +54,16 @@ RH_NODISCARD rh_status convertScales(RHState *rh, Geometry *geometry);
 
 RH_NODISCARD rh_status initRays(RHState *rh);
 void                   linkGeometry(RHState *rh);
-RH_NODISCARD rh_status getBoundary(RHState *rh, Geometry *geometry);
-RH_NODISCARD rh_status MULTIatmos(RHState *rh, Geometry *geometry);
-/* --- Frees everything the geometry holds (Q-68): the atmosphere's
-	   grid and boundary radiation, and what is built for the
-	   atmosphere; NULL-safe. Not the rays: they are the model's
-	   (freeModel), and it counts the stencils by them -- ---------- */
+RH_NODISCARD rh_status getBoundary(RHState *rh);
+RH_NODISCARD rh_status MULTIatmos(RHState *rh);
+/* --- The two parts of what a program frees (Q-68): freeGeometry frees
+	   what the Geometry owns (nothing in 1-D), freeGrid what the grid
+	   owns: the depth scales, velocities and boundary radiation of the
+	   atmosphere. Both NULL-safe; a program calls freeGeometry, then
+	   freeGrid, then freeRun. The rays are the model's (freeModel) -- */
 
 void freeGeometry(RHState *rh, Geometry *geometry);
+void freeGrid(RHState *rh);
 
 RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
 

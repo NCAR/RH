@@ -66,7 +66,7 @@ double square(double x)
 int    *n, *l;
 double *n_eff, E_Rydberg, f, deltaE, R0, x0, ERkT, PIa0square;
 
-static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL);
+static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
 RHState *const rh       = &rh_state;
 
 /* ------- begin -------------------------- impact.c ---------------- */

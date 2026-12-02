@@ -76,6 +76,12 @@ typedef struct {
 	FILE  *fp_atmos;
 	flags *backgrflags;
 
+	/* --- The grid of the atmosphere (velocities, boundary radiation,
+		   the depth scales of 1-D): the type is the geometry's, Grid
+		   (geometry.h), and opaque here (Q-68, part 3) -- ----------- */
+
+	struct Grid *grid;
+
 	/* --- Bytes per value in the background file: 4 (float) when this
 		   run computes it, or as recorded in brs.out when an existing
 		   file is read (8 for files from versions that wrote double).
