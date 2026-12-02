@@ -98,6 +98,7 @@ typedef struct {
 typedef struct {
 	AsPool         *as_pool; /* input.Nthreads slots, made at first use */
 	int             as_pool_size;
+	int             as_pool_generation; /* the atmosphere it was sized for */
 	pthread_mutex_t as_pool_lock;
 } OpacityState;
 

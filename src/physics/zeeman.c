@@ -409,6 +409,7 @@ rh_status restoreStokesMode(RHState *rh)
 	Atom            *atom;
 	AtomicLine      *line;
 	TransitionState *ls;
+	rh_status        status;
 
 	/* --- Undo adjustStokesMode at the start of the next solve (Q-67):
 		   the configured Stokes mode again, and the profiles of the
@@ -416,7 +417,7 @@ rh_status restoreStokesMode(RHState *rh)
 		   again in it --                                -------------- */
 
 	if (!rh->spectrum.stokesFull) return RH_OK;
-	rh->spectrum.stokesFull = FALSE;
+	rh->spectrum.stokesFull = FALSE; /* Profile() in the configured mode */
 	if (rh->input.StokesMode != FIELD_FREE) return RH_OK;
 
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
@@ -436,7 +437,10 @@ rh_status restoreStokesMode(RHState *rh)
 			}
 			free(ls->wphi);
 			ls->wphi = NULL;
-			RH_TRY(Profile(rh, line));
+			if ((status = Profile(rh, line)) != RH_OK) {
+				rh->spectrum.stokesFull = TRUE; /* a retry recomputes them */
+				return status;
+			}
 		}
 	}
 	return RH_OK;

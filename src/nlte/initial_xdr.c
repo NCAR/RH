@@ -47,6 +47,37 @@
 
 /* --- Global variables --                             -------------- */
 
+/* ------- begin -------------------------- threadSlots.c ----------- */
+
+void threadSlots(RHState *rh)
+{
+	register int n;
+
+	Atom     *atom;
+	Molecule *molecule;
+
+	/* --- The per-thread buffers of the active atoms and molecules
+		   for the thread count of this solve (Q-67) --  -------------- */
+
+	for (n = 0; n < rh->atmos.Nactiveatom; n++) {
+		atom = rh->atmos.activeatoms[n];
+		if (atomState(rh, atom)->Nrhth == rh->input.Nthreads) continue;
+		freeThreadBuffers(rh, atomState(rh, atom)->rhth, atomState(rh, atom)->Nrhth, atom->Nlevel);
+		free(atomState(rh, atom)->rhth);
+		atomState(rh, atom)->rhth  = (rhthread *) callocOrAbort(rh->input.Nthreads, sizeof(rhthread));
+		atomState(rh, atom)->Nrhth = rh->input.Nthreads;
+	}
+	for (n = 0; n < rh->atmos.Nactivemol; n++) {
+		molecule = rh->atmos.activemols[n];
+		if (moleculeState(rh, molecule)->Nrhth == rh->input.Nthreads) continue;
+		freeThreadBuffers(rh, moleculeState(rh, molecule)->rhth, moleculeState(rh, molecule)->Nrhth, 0);
+		free(moleculeState(rh, molecule)->rhth);
+		moleculeState(rh, molecule)->rhth  = (rhthread *) callocOrAbort(rh->input.Nthreads, sizeof(rhthread));
+		moleculeState(rh, molecule)->Nrhth = rh->input.Nthreads;
+	}
+}
+/* ------- end ---------------------------- threadSlots.c ----------- */
+
 /* ------- begin -------------------------- freshSolve.c ------------ */
 
 static rh_status freshSolve(RHState *rh)
@@ -60,8 +91,14 @@ static rh_status freshSolve(RHState *rh)
 
 	/* --- A solve starts from scratch (Q-67): what an earlier solve on
 		   this instance left is set back to what a new process has.
-		   With rh->solver.warmStart (a client's choice) it is kept --- */
+		   With rh->solver.warmStart (a client's choice) the state is
+		   kept; the buffers sized by the thread count and the
+		   atmosphere and the configured Stokes mode are not state and
+		   are made again anyway --                      -------------- */
 
+	RH_TRY(restoreStokesMode(rh));
+	freeOpacityPool(rh);
+	threadSlots(rh);
 	if (rh->solver.warmStart) return RH_OK;
 
 	/* --- Counters and notes of the run --          -------------- */
@@ -69,6 +106,7 @@ static rh_status freshSolve(RHState *rh)
 	rh->solver.Gcount = 0;
 	resetWork(rh);
 	rh->error.exitFlags           = 0;
+	rh->chemequil.chemLastChange  = 0.0;
 	rh->redistribute.dampingNoted = FALSE;
 
 	/* --- The background scattering's memory per wavelength (made
@@ -82,15 +120,6 @@ static rh_status freshSolve(RHState *rh)
 	rh->bgscatter.kappa   = NULL;
 	rh->bgscatter.Nlinear = 0;
 	memset(&rh->bgscatter.stats, 0, sizeof(rh->bgscatter.stats));
-
-	/* --- The switch to full Stokes of the last final solution -- -- */
-
-	RH_TRY(restoreStokesMode(rh));
-
-	/* --- The opacity buffers per thread, sized by the thread count
-		   and the atmosphere --                         -------------- */
-
-	freeOpacityPool(rh);
 
 	/* --- PRD: rho back to 1 (CRD), as Profile() starts it, and no Ng
 		   history; the weights stay with the atmosphere -- ------- */

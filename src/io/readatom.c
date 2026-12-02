@@ -512,7 +512,8 @@ rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
 
 		/* --- Allocate space for thread dependent quantities -- -------- */
 
-		atomState(rh, atom)->rhth = (rhthread *) callocOrAbort(rh->input.Nthreads, sizeof(rhthread));
+		atomState(rh, atom)->rhth  = (rhthread *) callocOrAbort(rh->input.Nthreads, sizeof(rhthread));
+		atomState(rh, atom)->Nrhth = rh->input.Nthreads;
 
 		/* --- The collisional data (MULTI's GENCOL format) are read
 			   here, once, into records (Q-63); the rates are computed
@@ -659,6 +660,36 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 }
 /* ------- end ---------------------------- atomAtmosArrays.c ------- */
 
+/* ------- begin -------------------------- freeThreadBuffers.c ----- */
+
+void freeThreadBuffers(RHState *rh, rhthread *rhth, int Nslot, int Nlevel)
+{
+	register int nt, i;
+
+	/* --- The per-thread buffers of an atom or molecule (made by
+		   alloc_as, sized by the atmosphere); the slots stay, empty
+		   (Q-67). Nlevel: the atom's levels (Uji_down), 0 for a
+		   molecule --                                   -------------- */
+
+	for (nt = 0; nt < Nslot; nt++) {
+		rhthread *th = &rhth[nt];
+
+		free(th->eta);
+		if (th->Nrt_alloc > 0) {
+			freeMatrix(rh, (void **) th->Vij);
+			freeMatrix(rh, (void **) th->gij);
+			freeMatrix(rh, (void **) th->wla);
+		}
+		if (th->Gamma != NULL) freeMatrix(rh, (void **) th->Gamma);
+		if (th->Uji_down != NULL) {
+			for (i = 0; i < Nlevel; i++) free(th->Uji_down[i]);
+			free(th->Uji_down);
+		}
+		memset(th, 0, sizeof(rhthread));
+	}
+}
+/* ------- end ---------------------------- freeThreadBuffers.c ----- */
+
 /* ------- begin -------------------------- freeLineAtmosState.c ---- */
 
 static void freeProfileMatrix(RHState *rh, float ***phi)
@@ -673,8 +704,8 @@ static void freeLineAtmosState(RHState *rh, TransitionState *ls)
 		   (Q-67): its profiles (made by getProfiles for the next one)
 		   and its PRD state, rho, its Ng structure and the file of the
 		   folded weights with its block sizes (made by the next
-		   PRDScatter). The profile file of LIMIT_MEMORY is left alone:
-		   it is rewritten in place -- ----------------------- */
+		   PRDScatter). NULL-safe. The profile file of LIMIT_MEMORY is
+		   left alone: its descriptor is never closed (B-100, #713) -- */
 
 	freeProfileMatrix(rh, &ls->phi);
 	freeProfileMatrix(rh, &ls->phi_Q);
@@ -711,6 +742,8 @@ void freeAtomAtmosArrays(RHState *rh, Atom *atom)
 
 	freeAtomDepthArrays(rh, atom);
 	atomState(rh, atom)->popsInit = FALSE; /* until initSolution (Q-67) */
+	if (atom->active && atomState(rh, atom)->rhth != NULL)
+		freeThreadBuffers(rh, atomState(rh, atom)->rhth, atomState(rh, atom)->Nrhth, atom->Nlevel);
 	if (atomState(rh, atom)->C != NULL) freeMatrix(rh, (void **) atomState(rh, atom)->C);
 	atomState(rh, atom)->C = NULL;
 	if (atom->active && atomState(rh, atom)->line != NULL) {
@@ -843,7 +876,7 @@ void initAtomicContinuum(AtomicContinuum *continuum)
 
 void freeAtom(RHState *rh, Atom *atom)
 {
-	register int kr, i, nt;
+	register int kr, i;
 
 	/* --- Free allocated memory for atomic data structure -- --------- */
 
@@ -861,21 +894,8 @@ void freeAtom(RHState *rh, Atom *atom)
 		/* --- The per-thread work arrays are allocated lazily, in
 			   alloc_as(), and are kept for the whole run --  ---------- */
 
-		for (nt = 0; atomState(rh, atom)->rhth != NULL && nt < rh->input.Nthreads; nt++) {
-			struct rhthread *th = &atomState(rh, atom)->rhth[nt];
-
-			free(th->eta);
-			if (th->Nrt_alloc > 0) {
-				freeMatrix(rh, (void **) th->Vij);
-				freeMatrix(rh, (void **) th->gij);
-				freeMatrix(rh, (void **) th->wla);
-			}
-			if (th->Gamma != NULL) freeMatrix(rh, (void **) th->Gamma);
-			if (th->Uji_down != NULL) {
-				for (i = 0; i < atom->Nlevel; i++) free(th->Uji_down[i]);
-				free(th->Uji_down);
-			}
-		}
+		if (atomState(rh, atom)->rhth != NULL)
+			freeThreadBuffers(rh, atomState(rh, atom)->rhth, atomState(rh, atom)->Nrhth, atom->Nlevel);
 		free(atomState(rh, atom)->rhth);
 		atomState(rh, atom)->rhth = NULL;
 	}
@@ -923,26 +943,13 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 			}
 		}
 
-		freeMatrix(rh, (void **) lineState(rh, line)->phi);
-		free(lineState(rh, line)->wphi);
+		/* --- Profiles and PRD state, NULL-safe: a program that
+			   never made them (backgrcontr) frees the atom too (B-94,
+			   Q-67) --                                   -------------- */
+
+		if (atomState(rh, atom)->line != NULL) freeLineAtmosState(rh, lineState(rh, line));
 		free(line->wquad);
-		if (line->polarizable) {
-			freeMatrix(rh, (void **) lineState(rh, line)->phi_Q);
-			freeMatrix(rh, (void **) lineState(rh, line)->phi_U);
-			freeMatrix(rh, (void **) lineState(rh, line)->phi_V);
-			if (rh->input.magneto_optical) {
-				freeMatrix(rh, (void **) lineState(rh, line)->psi_Q);
-				freeMatrix(rh, (void **) lineState(rh, line)->psi_U);
-				freeMatrix(rh, (void **) lineState(rh, line)->psi_V);
-			}
-		}
-		if (line->PRD) {
-			free(lineState(rh, line)->Qelast);
-			freeMatrix(rh, (void **) lineState(rh, line)->rho_prd);
-			fclose(lineState(rh, line)->fp_GII);
-			free(lineState(rh, line)->prd_block);
-			if (rh->input.XRD) free(line->xrd);
-		}
+		if (line->PRD && rh->input.XRD) free(line->xrd);
 		if (line->zm != NULL) freeZeeman(line->zm); /* whatever the atmosphere's field (Q-65) */
 	}
 	/* --- readAtom allocates the components of every line, active or

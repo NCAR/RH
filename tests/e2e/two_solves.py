@@ -22,6 +22,13 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          also between the Background() calls of SOLVE_NE = ITERATION,
          where restoring them would change results at rounding level;
          not in ctest (Q-67)
+  grow   as other, but from FALA_80 (80 depth points) to FAL-C (82): a
+         larger second atmosphere, for the buffers sized by the first
+         (Q-67 review: the opacity pool and the per-thread buffers)
+  iterate  as atmos with SOLVE_NE = ITERATION (n_e and the background
+         iterated; the log compared, chemLastChange included)
+  approx  as atmos with PRD_ANGLE_APPROX (Jgas; the driver removes the
+         Jgas.dat of run 1, which rhf1d would read)
   refuse  as other with an atmosphere the model was not built for (Q-65,
          LIBRARY.md 3.2), twice: FAL-C with a velocity at one depth, for a
          model built for the static FAL-C ("has velocities, but the model
@@ -80,9 +87,9 @@ into a new element table (Q-65: the abundances are model data, read once).
 Since Q-65 atmos runs to the end and differs as solve does; other stops in
 PRDScatter on the PRD weights of the first atmosphere. Since Q-67 a solve
 starts from scratch (freshSolve) and an atmosphere read again drops the
-line state of the previous one: solve, atmos and other pass, and ctest
-runs fresh, solve, atmos, other and refuse; background runs with
---modes.
+line state of the previous one: solve, atmos and other pass. The review of
+Q-67 added grow, iterate and approx; ctest runs every mode but
+background, which runs with --modes.
 """
 
 import os
@@ -97,7 +104,17 @@ from rhtest.cli import parse
 from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
-MODES = ("fresh", "solve", "atmos", "other", "background", "refuse")
+MODES = ("fresh", "solve", "atmos", "other", "grow", "iterate", "approx", "background",
+         "refuse")
+# Variants: the driver's mode, the keywords of the run directory and of its
+# references, and the references of run 1 and run 2
+VARIANTS = {
+    "grow": ("other", "low", "ref"),
+    "iterate": ("atmos", "iterate", "iterate"),
+    "approx": ("atmos", "approx", "approx"),
+}
+ITERATE = [("SOLVE_NE", "ITERATION")]
+APPROX = [("PRD_ANGLE_DEP", "PRD_ANGLE_APPROX")]
 REFUSALS = (("moving", "has velocities, but the model was built for a static atmosphere"),
             ("nofield", "has no magnetic field, but the model was built with one"))
 # What Background writes (BACKGROUND_FILE and its record file, the analysis
@@ -119,7 +136,7 @@ os.environ["ASAN_OPTIONS"] = "detect_leaks=0:exitcode=99:halt_on_error=1"
 os.environ["UBSAN_OPTIONS"] = "exitcode=99:halt_on_error=1:print_stacktrace=1"
 
 argv = sys.argv[1:]
-modes = ["fresh", "solve", "atmos", "other", "refuse"]
+modes = [m for m in MODES if m != "background"]
 if "--modes" in argv:
     i = argv.index("--modes")
     value = argv[i + 1] if i + 1 < len(argv) else ""
@@ -254,6 +271,16 @@ def segments(lines):
     return whole, solve
 
 
+def solve_anchor(ref, first):
+    """The first line of run 1's solve that the reference's log has (a
+    warning can come before it, at another place in the reference's log),
+    so that both are compared from the same line; None if there is none."""
+    for line in first or []:
+        if line in ref.log and ref.log.count(line) == 1:
+            return line
+    return None
+
+
 def compare_log(ref, part, anchor=None):
     """part of a run's log against the reference's log: all of it, or (with
     anchor, the first line of run 1's solve) from the first line equal to
@@ -265,6 +292,9 @@ def compare_log(ref, part, anchor=None):
         if anchor not in ref.log:
             return f"rhf1d's log has no line {anchor.strip()!r}"
         want = ref.log[ref.log.index(anchor):]
+        if anchor not in part:
+            return f"no line {anchor.strip()!r} in this run's solve"
+        part = part[part.index(anchor):]
     for k, (x, y) in enumerate(zip(masked(part), masked(want))):
         if x != y:
             return f"line {k + 1} of {len(part)}: {x.strip()!r} where rhf1d has {y.strip()!r}"
@@ -273,13 +303,20 @@ def compare_log(ref, part, anchor=None):
     return ""
 
 
+OTHER_KEYWORDS = [("ATMOS_FILE", f"../../Atmos/{OTHER_ATMOS}.atmos"), ("STOKES_INPUT", OTHER_FIELD)]
 refs = {"ref": Reference("ref")}
-if "other" in modes:
-    refs["other"] = Reference("ref_other", [("ATMOS_FILE", f"../../Atmos/{OTHER_ATMOS}.atmos"),
-                                            ("STOKES_INPUT", OTHER_FIELD)], field=True)
+if "other" in modes or "grow" in modes:
+    refs["other"] = Reference("ref_other", OTHER_KEYWORDS, field=True)
+refs["low"] = refs.get("other")
+if "iterate" in modes:
+    refs["iterate"] = Reference("ref_iterate", ITERATE)
+if "approx" in modes:
+    refs["approx"] = Reference("ref_approx", APPROX)
 
 for mode in modes:
-    d = run_dir(mode)
+    driver, first, second = VARIANTS.get(mode, (mode, "ref", "other" if mode == "other" else "ref"))
+    extra = {"low": OTHER_KEYWORDS, "iterate": ITERATE, "approx": APPROX}.get(first, [])
+    d = run_dir(mode, extra)
     if mode == "refuse":
         # run 2 reads an atmosphere the model was not built for: refused,
         # exit 70; once for each direction of the check
@@ -313,11 +350,15 @@ for mode in modes:
                                     " velocities and for a missing field"
                                     if ok else "\n    " + "\n    ".join(notes)), mode)
         continue
-    os.environ["RH_TWO_SOLVES"] = mode
+    os.environ["RH_TWO_SOLVES"] = driver
     if mode == "other":
         other_field(d)
         os.environ["RH_TWO_SOLVES_ATMOS"] = f"../../Atmos/{OTHER_ATMOS}.atmos"
         os.environ["RH_TWO_SOLVES_STOKES"] = OTHER_FIELD
+    elif mode == "grow":
+        other_field(d)
+        os.environ["RH_TWO_SOLVES_ATMOS"] = "../../Atmos/FALC_82.atmos"
+        os.environ["RH_TWO_SOLVES_STOKES"] = FIELD
     r = execute(a.twosolves, d)
     lines = r.stdout.split("\n")
     ended = {int(m.group(1)): int(m.group(2)) for m in map(END.match, lines) if m}
@@ -325,7 +366,7 @@ for mode in modes:
     whole, solve = segments(lines)
     notes = []
     for run in (1, 2):
-        ref = refs["other"] if mode == "other" and run == 2 else refs["ref"]
+        ref = refs[second] if run == 2 else refs[first]
         if run not in ended:
             status = (f"signal {-r.returncode}" if r.returncode is not None and r.returncode < 0
                       else f"status {r.returncode}")
@@ -353,8 +394,9 @@ for mode in modes:
             diff = compare_log(ref, whole.get(run))
             if diff:
                 notes.append(f"run {run} log: {diff}")
-        anchor = solve[1][0] if solve.get(1) else None
-        diff = compare_log(ref, solve.get(run), anchor) if anchor is not None else "no solve in run 1"
+        anchor = solve_anchor(ref, solve.get(1))
+        diff = compare_log(ref, solve.get(run), anchor) if anchor is not None \
+            else "no line of run 1's solve found in rhf1d's log"
         if diff:
             notes.append(f"run {run} log from the solve on: {diff}")
         if ended[run] != ref.status:

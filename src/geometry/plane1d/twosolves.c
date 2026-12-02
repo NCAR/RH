@@ -350,6 +350,20 @@ static void removeJ(RHState *rh)
 		fprintf(stderr, "twosolves: cannot remove %s: %s\n", J20_DOT_OUT, strerror(errno));
 		exit(EXIT_FAILURE);
 	}
+
+	/* --- And the Jgas.dat run 1 wrote (PRD_ANGLE_APPROX), which run
+		   2 would read as rhf1d does in a directory that has one
+		   (restartJgas, Q-67), and Imu.dat (PRD_ANGLE_DEP), opened
+		   without O_TRUNC as well (B-99, #712) -- --------------- */
+
+	if (remove("Jgas.dat") != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove Jgas.dat: %s\n", strerror(errno));
+		exit(EXIT_FAILURE);
+	}
+	if (remove(IMU_FILENAME) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", IMU_FILENAME, strerror(errno));
+		exit(EXIT_FAILURE);
+	}
 }
 /* ------- end ---------------------------- removeJ.c --------------- */
 

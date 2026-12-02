@@ -350,6 +350,7 @@ rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t a
 
 		moleculeState(rh, molecule)->rhth =
 			(rhthread *) callocOrAbort(rh->input.Nthreads, sizeof(rhthread));
+		moleculeState(rh, molecule)->Nrhth = rh->input.Nthreads;
 	}
 
 	fclose(fp_molecule);
@@ -510,6 +511,8 @@ void freeMoleculeDepthArrays(RHState *rh, Molecule *molecule)
 	if (moleculeState(rh, molecule)->nv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nv);
 	if (moleculeState(rh, molecule)->nvstar != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nvstar);
 	if (moleculeState(rh, molecule)->pfv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->pfv);
+	if (molecule->active && moleculeState(rh, molecule)->rhth != NULL)
+		freeThreadBuffers(rh, moleculeState(rh, molecule)->rhth, moleculeState(rh, molecule)->Nrhth, 0);
 	moleculeState(rh, molecule)->atmos_generation = 0;
 }
 /* ------- end ---------------------------- freeMoleculeDepthArrays.c */
@@ -537,7 +540,7 @@ void molecularAtmosArrays(RHState *rh)
 
 void freeMolecule(RHState *rh, Molecule *molecule)
 {
-	register int kr, nt;
+	register int kr;
 
 	free(molecule->pt_index);
 	free(molecule->pt_count);
@@ -559,17 +562,8 @@ void freeMolecule(RHState *rh, Molecule *molecule)
 
 		/* --- Per-thread work arrays, allocated lazily in alloc_as() -- - */
 
-		for (nt = 0; nt < rh->input.Nthreads; nt++) {
-			struct rhthread *th = &moleculeState(rh, molecule)->rhth[nt];
-
-			free(th->eta);
-			if (th->Nrt_alloc > 0) {
-				freeMatrix(rh, (void **) th->Vij);
-				freeMatrix(rh, (void **) th->gij);
-				freeMatrix(rh, (void **) th->wla);
-			}
-			if (th->Gamma != NULL) freeMatrix(rh, (void **) th->Gamma);
-		}
+		if (moleculeState(rh, molecule)->rhth != NULL)
+			freeThreadBuffers(rh, moleculeState(rh, molecule)->rhth, moleculeState(rh, molecule)->Nrhth, 0);
 		free(moleculeState(rh, molecule)->rhth);
 	}
 

@@ -539,9 +539,14 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 	nt = nspect % rh->input.Nthreads;
 
 	pthread_mutex_lock(&rh->opacity.as_pool_lock);
+	if (rh->opacity.as_pool != NULL && rh->opacity.as_pool_generation != rh->atmos.generation)
+		freeOpacityPool(rh); /* sized for another atmosphere (Q-67); the
+								first call on a new atmosphere, so no slot
+								is in use */
 	if (rh->opacity.as_pool == NULL) {
-		rh->opacity.as_pool      = (AsPool *) callocOrAbort(rh->input.Nthreads, sizeof(AsPool));
-		rh->opacity.as_pool_size = rh->input.Nthreads;
+		rh->opacity.as_pool            = (AsPool *) callocOrAbort(rh->input.Nthreads, sizeof(AsPool));
+		rh->opacity.as_pool_size       = rh->input.Nthreads;
+		rh->opacity.as_pool_generation = rh->atmos.generation;
 	}
 	pthread_mutex_unlock(&rh->opacity.as_pool_lock);
 	pool = &rh->opacity.as_pool[nt];
