@@ -43,6 +43,7 @@ int main(int argc, char *argv[])
 	bool_t        write_analyze_output, equilibria_only;
 	GCheckOptions opt;
 
+	linkGeometry(rh);
 	ExitOnError(rh, setOptionsGCheck(rh, argc, argv, &opt));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
@@ -58,6 +59,7 @@ int main(int argc, char *argv[])
 	rh->spectrum.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
+	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	ExitOnError(rh, MULTIatmos(rh, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
@@ -84,8 +86,8 @@ int main(int argc, char *argv[])
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
-		freeRun(rh);
 		freeGeometry(rh, rh->geometry);
+		freeRun(rh);
 		freeTables();
 		return status;
 	}

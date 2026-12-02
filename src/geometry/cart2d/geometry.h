@@ -66,11 +66,13 @@ typedef struct Geometry {
 		**Ibottom, **Ileft, **Iright;
 	Stencil  **stencil;
 	LongChar **longchar;
+	Rays      *rays; /* rh->model.rays (linkGeometry) */
 } Geometry;
 
 /* --- Associated function prototypes --               -------------- */
 
-RH_NODISCARD rh_status getAngleQuadr(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status initRays(RHState *rh);
+void                   linkGeometry(RHState *rh);
 RH_NODISCARD rh_status fillMesh(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
 								  enum direction direction, enum intersect intersect,
@@ -79,9 +81,10 @@ RH_NODISCARD rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *sten
 RH_NODISCARD rh_status writeFlux(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status readAtmos(RHState *rh, Geometry *geometry);
-/* --- Frees everything the geometry holds (Q-68): the rays (model
-	   data), the atmosphere's grid and boundary radiation, and what is
-	   built for the atmosphere; NULL-safe --          -------------- */
+/* --- Frees everything the geometry holds (Q-68): the atmosphere's
+	   grid and boundary radiation, and what is built for the
+	   atmosphere; NULL-safe. Not the rays: they are the model's
+	   (freeModel), and it counts the stencils by them -- ---------- */
 
 void freeGeometry(RHState *rh, Geometry *geometry);
 

@@ -179,6 +179,18 @@ void freeModel(RHState *rh)
 {
 	register int n, nspect, nact;
 
+	/* --- The rays (initRays) --                        -------------- */
+
+	free(rh->model.rays.mux);
+	free(rh->model.rays.muy);
+	free(rh->model.rays.muz);
+	free(rh->model.rays.wmu);
+	rh->model.rays.mux   = NULL;
+	rh->model.rays.muy   = NULL;
+	rh->model.rays.muz   = NULL;
+	rh->model.rays.wmu   = NULL;
+	rh->model.rays.Nrays = 0;
+
 	/* --- The wavelength grid and the active sets -- -------------- */
 
 	if (rh->spectrum.as != NULL) {
@@ -258,7 +270,6 @@ void freeModel(RHState *rh)
 	free(rh->atmos.Tpf);
 	rh->atmos.Tpf   = NULL;
 	rh->atmos.Nelem = 0;
-	rh->atmos.wmu   = NULL; /* points to the geometry's ray weights (freeGeometry) */
 }
 /* ------- end ---------------------------- freeModel.c ------------- */
 

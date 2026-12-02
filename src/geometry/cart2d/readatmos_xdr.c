@@ -297,13 +297,6 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 			rh->atmos.nHtot[k] += rh->atmos.nH[n][k];
 		}
 	}
-	/* --- Get angle-quadrature and copy geometry independent quantities
-		   Nrays and wmu to atmos structure. --          -------------- */
-
-	RH_TRY_GOTO(status, failed, getAngleQuadr(rh, geometry));
-	rh->atmos.Nrays = geometry->Nrays;
-	rh->atmos.wmu   = geometry->wmu;
-
 	/* --- Magnetic field is read here. --               -------------- */
 
 	RH_TRY_GOTO(status, failed, readB(rh, &rh->atmos.Stokes));
@@ -424,14 +417,9 @@ void freeGeometry(RHState *rh, Geometry *geometry)
 	freeVector(&geometry->dz);
 	freeVector(&geometry->vx);
 	freeVector(&geometry->vz);
-	freeVector(&geometry->mux);
-	freeVector(&geometry->muy);
-	freeVector(&geometry->muz);
-	freeVector(&geometry->wmu);
 	freeRows(rh, &geometry->Itop);
 	freeRows(rh, &geometry->Ibottom);
 	freeRows(rh, &geometry->Ileft);
 	freeRows(rh, &geometry->Iright);
-	geometry->Nrays = 0;
 }
 /* ------- end ---------------------------- freeGeometry.c ---------- */

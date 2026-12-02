@@ -53,6 +53,16 @@ typedef struct {
 	int           Ninclination, Nazimuth;
 } AngleSet;
 
+/* --- The angle set of a model (Q-68): the options it was made from
+	   and the rays it gives. Made once by initRays of each geometry,
+	   rh->model.rays; a geometry points to them (geometry->rays) -- - */
+
+typedef struct {
+	AngleSet angleSet;
+	int      Nrays;
+	double  *mux, *muy, *muz, *wmu;
+} Rays;
+
 typedef struct {
 	char   ID[ATMOS_ID_WIDTH];
 	bool_t moving, H_LTE, Stokes, hydrostatic;

@@ -18,11 +18,12 @@
 	   freeTables are in atmosmodel.c, so that a program without a
 	   solver (backgrcontr) links without it. The geometry belongs to
 	   the program (its operations are compiled into each one) and is
-	   freed by the geometry's freeGeometry. The struct layout still
-	   mixes the parts (Atmosphere, Spectrum); these functions are where
-	   the ownership is written down until the layout follows it (phase
-	   6, or the regrouping of Q-68's part 2). Each is NULL-safe and
-	   leaves NULL behind, so it may be called once more.
+	   freed by the geometry's freeGeometry, before freeRun: it counts
+	   the stencils by the model's rays. The struct layout still mixes
+	   the parts (Atmosphere, Spectrum); these functions are where the
+	   ownership is written down until the layout follows it (Q-68's
+	   parts 3 and 4). Each is NULL-safe and leaves NULL behind, so it
+	   may be called once more.
 	   --                                              -------------- */
 
 #include <stdio.h>

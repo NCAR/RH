@@ -283,8 +283,8 @@ static void reportHeapAt(const char *when)
 
 static void freeAll(RHState *rh)
 {
-	freeRun(rh);
 	freeGeometry(rh, rh->geometry);
+	freeRun(rh);
 }
 /* ------- end ---------------------------- reportHeap.c ------------ */
 
@@ -375,6 +375,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
 	rh->spectrum.updateJ = TRUE;
 
+	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	readAtmosphere(rh);
 	ExitOnError(rh, readAtomicModels(rh));
@@ -461,6 +462,8 @@ int main(int argc, char *argv[])
 	}
 	fprintf(stderr, "twosolves: mode %s\n", mode);
 	reportHeapAt("before run 1");
+	linkGeometry(&state_a);
+	linkGeometry(&state_b);
 
 	/* --- Run 1: rhf1d --                               -------------- */
 

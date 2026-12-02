@@ -63,6 +63,7 @@ int main(int argc, char *argv[])
 	XDR        xdrs;
 	ActiveSet *as;
 
+	linkGeometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
@@ -76,6 +77,7 @@ int main(int argc, char *argv[])
 	/* --- Read input data for atmosphere --             -------------- */
 
 	getCPU(rh, 1, TIME_START, NULL);
+	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	ExitOnError(rh, MULTIatmos(rh, rh->geometry));
 
@@ -284,8 +286,8 @@ int main(int argc, char *argv[])
 	free(chi);
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
-	freeRun(rh);
 	freeGeometry(rh, rh->geometry);
+	freeRun(rh);
 	freeTables();
 }
 /* ------- end ---------------------------- solveray.c -------------- */

@@ -27,17 +27,25 @@ typedef struct Geometry {
 	int             Ndep, Nrays;
 	double         *height, *cmass, *tau_ref, *mux, *muy, *muz, *wmu, *vel,
 		**Itop, **Ibottom;
+	Rays *rays; /* rh->model.rays (linkGeometry) */
 } Geometry;
 
 /* --- Associated function prototypes --               -------------- */
 
 RH_NODISCARD rh_status convertScales(RHState *rh, Geometry *geometry);
-void                   getAngleQuad(RHState *rh, Geometry *geometry);
+
+/* --- The rays of the model, once (the angle set and NRAYS read by readInput),
+	   and the geometry's pointer to them: before the atmosphere
+	   reader, and first thing in a program -- ------------------- */
+
+RH_NODISCARD rh_status initRays(RHState *rh);
+void                   linkGeometry(RHState *rh);
 RH_NODISCARD rh_status getBoundary(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status MULTIatmos(RHState *rh, Geometry *geometry);
-/* --- Frees everything the geometry holds (Q-68): the rays (model
-	   data), the atmosphere's grid and boundary radiation, and what is
-	   built for the atmosphere; NULL-safe --          -------------- */
+/* --- Frees everything the geometry holds (Q-68): the atmosphere's
+	   grid and boundary radiation, and what is built for the
+	   atmosphere; NULL-safe. Not the rays: they are the model's
+	   (freeModel), and it counts the stencils by them -- ---------- */
 
 void freeGeometry(RHState *rh, Geometry *geometry);
 

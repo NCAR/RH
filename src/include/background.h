@@ -96,6 +96,7 @@ typedef struct {
 
 typedef struct {
 	RLK_Tables rlk_tab;
+	bool_t     rlk_read; /* the Kurucz lines have been read (Q-64, Q-68) */
 } KuruczState;
 
 /* --- rh->hydrogen (hydrogen.c): per depth point, the fractional

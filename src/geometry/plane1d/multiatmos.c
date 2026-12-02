@@ -66,8 +66,8 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 	rh->atmos.generation++;
 
 	/* --- What an atmosphere read before holds is freed first: its
-		   input and the geometry built for it, rays included, which
-		   this reader makes again (Q-68) --              -------------- */
+		   input and the geometry built for it, which this reader makes
+		   again; the rays are the model's (initRays) (Q-68) -- ------ */
 
 	freeAtmosphere(rh);
 	freeGeometry(rh, geometry);
@@ -184,12 +184,6 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 			break;
 		}
 	}
-	/* --- Get angle-quadrature and copy geometry independent quantity
-		   wmu to atmos structure. --                    -------------- */
-
-	getAngleQuad(rh, geometry);
-	rh->atmos.wmu = geometry->wmu;
-
 	/* --- Magnetic field is read here. --               -------------- */
 
 	RH_TRY_GOTO(result, failed, readB(rh, &rh->atmos.Stokes));
@@ -440,12 +434,8 @@ void freeGeometry(RHState *rh, Geometry *geometry)
 	freeVector(&geometry->cmass);
 	freeVector(&geometry->tau_ref);
 	freeVector(&geometry->vel);
-	freeVector(&geometry->mux);
-	freeVector(&geometry->muy);
-	freeVector(&geometry->muz);
-	freeVector(&geometry->wmu);
 	freeRows(rh, &geometry->Itop);
 	freeRows(rh, &geometry->Ibottom);
-	geometry->Ndep = geometry->Nrays = 0;
+	geometry->Ndep = 0;
 }
 /* ------- end ---------------------------- freeGeometry.c ---------- */

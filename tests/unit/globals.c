@@ -33,6 +33,10 @@ RHState *const  rh       = &rh_state;
 
 __attribute__((constructor)) static void testSpeciesRecords(void)
 {
+	/* the geometry's pointer to the model's rays, as linkGeometry sets
+	   it (the tests do not link the geometry's anglequad.c) */
+	geometry_data.rays = &rh_state.model.rays;
+
 	rh_state.species.atoms     = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));
 	rh_state.species.elements  = (ElementState *) calloc(TEST_NELEM, sizeof(ElementState));
 	rh_state.species.molecules = (MoleculeState *) calloc(TEST_NMOL, sizeof(MoleculeState));

@@ -111,11 +111,13 @@ int main(int argc, char *argv[])
 		return RH_EXIT_USAGE;
 	}
 
+	linkGeometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	SetFPEtraps(rh);
 	ExitOnError(rh, readInput(rh));
 	rh->spectrum.updateJ = TRUE;
 
+	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	ExitOnError(rh, MULTIatmos(rh, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
@@ -150,8 +152,8 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, writeSpectrum(rh));
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
-	freeRun(rh);
 	freeGeometry(rh, rh->geometry);
+	freeRun(rh);
 	freeTables();
 	return 0;
 }

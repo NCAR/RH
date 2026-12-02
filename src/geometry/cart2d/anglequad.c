@@ -50,11 +50,12 @@
 
 /* --- Global variables --                             -------------- */
 
-/* ------- begin -------------------------- getAngleQuadr.c --------- */
+/* ------- begin -------------------------- initRays.c ------------- */
 
-rh_status getAngleQuadr(RHState *rh, Geometry *geometry)
+rh_status initRays(RHState *rh)
 {
-	const char   routineName[] = "getAngleQuadr";
+	const char   routineName[] = "initRays";
+	Rays        *rays          = &rh->model.rays;
 	register int mu, n, m;
 
 	double wnorm, *wmu, *xmu, alpha, singamma, sumsq;
@@ -121,61 +122,65 @@ rh_status getAngleQuadr(RHState *rh, Geometry *geometry)
 							 0.06900520, 0.06900520, 0.06900520,
 							 0.17152232};
 
-	switch (rh->atmos.angleSet.set) {
-	case SET_VERTICAL: geometry->Nrays = 1; break;
+	/* --- Once: the model's rays are the same for every atmosphere -- */
+
+	if (rays->mux != NULL) return RH_OK;
+
+	switch (rays->angleSet.set) {
+	case SET_VERTICAL: rays->Nrays = 1; break;
 	case SET_GL:
-		geometry->Nrays =
-			2 * rh->atmos.angleSet.Ninclination * rh->atmos.angleSet.Nazimuth;
+		rays->Nrays =
+			2 * rays->angleSet.Ninclination * rays->angleSet.Nazimuth;
 		break;
-	case SET_A2: geometry->Nrays = 2 * NRO_A2; break;
-	case SET_A4: geometry->Nrays = 2 * NRO_A4; break;
-	case SET_A6: geometry->Nrays = 2 * NRO_A6; break;
-	case SET_A8: geometry->Nrays = 2 * NRO_A8; break;
-	case SET_B4: geometry->Nrays = 2 * NRO_B4; break;
-	case SET_B6: geometry->Nrays = 2 * NRO_B6; break;
-	case SET_B8: geometry->Nrays = 2 * NRO_B8; break;
+	case SET_A2: rays->Nrays = 2 * NRO_A2; break;
+	case SET_A4: rays->Nrays = 2 * NRO_A4; break;
+	case SET_A6: rays->Nrays = 2 * NRO_A6; break;
+	case SET_A8: rays->Nrays = 2 * NRO_A8; break;
+	case SET_B4: rays->Nrays = 2 * NRO_B4; break;
+	case SET_B6: rays->Nrays = 2 * NRO_B6; break;
+	case SET_B8: rays->Nrays = 2 * NRO_B8; break;
 	case NO_SET:
 		return Fail(rh, RH_E_INPUT, routineName, "No angleset was specified: %d\n", NO_SET);
 	default:
 		return Fail(rh, RH_E_INPUT, routineName, "Did not recognize angleset: %d\n",
-					rh->atmos.angleSet.set);
+					rays->angleSet.set);
 	}
 
-	geometry->mux = (double *) mallocOrAbort(geometry->Nrays * sizeof(double));
-	geometry->muy = (double *) mallocOrAbort(geometry->Nrays * sizeof(double));
-	geometry->muz = (double *) mallocOrAbort(geometry->Nrays * sizeof(double));
-	geometry->wmu = (double *) mallocOrAbort(geometry->Nrays * sizeof(double));
+	rays->mux = (double *) mallocOrAbort(rays->Nrays * sizeof(double));
+	rays->muy = (double *) mallocOrAbort(rays->Nrays * sizeof(double));
+	rays->muz = (double *) mallocOrAbort(rays->Nrays * sizeof(double));
+	rays->wmu = (double *) mallocOrAbort(rays->Nrays * sizeof(double));
 
-	switch (rh->atmos.angleSet.set) {
+	switch (rays->angleSet.set) {
 	case SET_VERTICAL:
-		geometry->mux[0] = 0.0;
-		geometry->muy[0] = 0.0;
-		geometry->muz[0] = 1.0;
-		geometry->wmu[0] = 1.0;
+		rays->mux[0] = 0.0;
+		rays->muy[0] = 0.0;
+		rays->muz[0] = 1.0;
+		rays->wmu[0] = 1.0;
 		return RH_OK;
 
 	case SET_GL:
 
 		/* --- Quadrature in inclination --                -------------- */
 
-		wmu = (double *) mallocOrAbort(rh->atmos.angleSet.Ninclination *
+		wmu = (double *) mallocOrAbort(rays->angleSet.Ninclination *
 									   sizeof(double));
-		xmu = (double *) mallocOrAbort(rh->atmos.angleSet.Ninclination *
+		xmu = (double *) mallocOrAbort(rays->angleSet.Ninclination *
 									   sizeof(double));
-		GaussLeg(0.0, 1.0, xmu, wmu, rh->atmos.angleSet.Ninclination);
+		GaussLeg(0.0, 1.0, xmu, wmu, rays->angleSet.Ninclination);
 
 		/* --- Grid step of quadrature in azimuth --       -------------- */
 
-		alpha = HALFPI / (2.0 * rh->atmos.angleSet.Nazimuth);
+		alpha = HALFPI / (2.0 * rays->angleSet.Nazimuth);
 
 		/* --- Fill first octant --                        -------------- */
 
-		for (n = 0, mu = 0; n < rh->atmos.angleSet.Ninclination; n++) {
+		for (n = 0, mu = 0; n < rays->angleSet.Ninclination; n++) {
 			singamma = sqrt(1.0 - SQ(xmu[n]));
-			for (m = 0; m < rh->atmos.angleSet.Nazimuth; m++, mu++) {
-				geometry->mux[mu] = cos((2.0 * m + 1.0) * alpha) * singamma;
-				geometry->muy[mu] = sin((2.0 * m + 1.0) * alpha) * singamma;
-				geometry->wmu[mu] = wmu[n] / rh->atmos.angleSet.Nazimuth;
+			for (m = 0; m < rays->angleSet.Nazimuth; m++, mu++) {
+				rays->mux[mu] = cos((2.0 * m + 1.0) * alpha) * singamma;
+				rays->muy[mu] = sin((2.0 * m + 1.0) * alpha) * singamma;
+				rays->wmu[mu] = wmu[n] / rays->angleSet.Nazimuth;
 			}
 		}
 
@@ -184,51 +189,51 @@ rh_status getAngleQuadr(RHState *rh, Geometry *geometry)
 		break;
 	case SET_A2:
 		for (mu = 0; mu < NRO_A2; mu++) {
-			geometry->mux[mu] = mux_A2[mu];
-			geometry->muy[mu] = muy_A2[mu];
-			geometry->wmu[mu] = wmu_A2[mu];
+			rays->mux[mu] = mux_A2[mu];
+			rays->muy[mu] = muy_A2[mu];
+			rays->wmu[mu] = wmu_A2[mu];
 		}
 		break;
 	case SET_A4:
 		for (mu = 0; mu < NRO_A4; mu++) {
-			geometry->mux[mu] = mux_A4[mu];
-			geometry->muy[mu] = muy_A4[mu];
-			geometry->wmu[mu] = wmu_A4[mu];
+			rays->mux[mu] = mux_A4[mu];
+			rays->muy[mu] = muy_A4[mu];
+			rays->wmu[mu] = wmu_A4[mu];
 		}
 		break;
 	case SET_A6:
 		for (mu = 0; mu < NRO_A6; mu++) {
-			geometry->mux[mu] = mux_A6[mu];
-			geometry->muy[mu] = muy_A6[mu];
-			geometry->wmu[mu] = wmu_A6[mu];
+			rays->mux[mu] = mux_A6[mu];
+			rays->muy[mu] = muy_A6[mu];
+			rays->wmu[mu] = wmu_A6[mu];
 		}
 		break;
 	case SET_A8:
 		for (mu = 0; mu < NRO_A8; mu++) {
-			geometry->mux[mu] = mux_A8[mu];
-			geometry->muy[mu] = muy_A8[mu];
-			geometry->wmu[mu] = wmu_A8[mu];
+			rays->mux[mu] = mux_A8[mu];
+			rays->muy[mu] = muy_A8[mu];
+			rays->wmu[mu] = wmu_A8[mu];
 		}
 		break;
 	case SET_B4:
 		for (mu = 0; mu < NRO_B4; mu++) {
-			geometry->mux[mu] = mux_B4[mu];
-			geometry->muy[mu] = muy_B4[mu];
-			geometry->wmu[mu] = wmu_B4[mu];
+			rays->mux[mu] = mux_B4[mu];
+			rays->muy[mu] = muy_B4[mu];
+			rays->wmu[mu] = wmu_B4[mu];
 		}
 		break;
 	case SET_B6:
 		for (mu = 0; mu < NRO_B6; mu++) {
-			geometry->mux[mu] = mux_B6[mu];
-			geometry->muy[mu] = muy_B6[mu];
-			geometry->wmu[mu] = wmu_B6[mu];
+			rays->mux[mu] = mux_B6[mu];
+			rays->muy[mu] = muy_B6[mu];
+			rays->wmu[mu] = wmu_B6[mu];
 		}
 		break;
 	case SET_B8:
 		for (mu = 0; mu < NRO_B8; mu++) {
-			geometry->mux[mu] = mux_B8[mu];
-			geometry->muy[mu] = muy_B8[mu];
-			geometry->wmu[mu] = wmu_B8[mu];
+			rays->mux[mu] = mux_B8[mu];
+			rays->muy[mu] = muy_B8[mu];
+			rays->wmu[mu] = wmu_B8[mu];
 		}
 		break;
 	default:;
@@ -236,32 +241,40 @@ rh_status getAngleQuadr(RHState *rh, Geometry *geometry)
 	/* --- Normalize, remember we integrate over only two octants -- -- */
 
 	wnorm = 0.0;
-	for (mu = 0; mu < geometry->Nrays / 2; mu++)
-		wnorm += geometry->wmu[mu];
+	for (mu = 0; mu < rays->Nrays / 2; mu++)
+		wnorm += rays->wmu[mu];
 	wnorm = 0.5 / wnorm;
 
 	/* --- Fill the second octant with rays reflected in the y-z plane  */
 
-	for (mu = 0; mu < geometry->Nrays / 2; mu++) {
-		geometry->mux[geometry->Nrays / 2 + mu] = -geometry->mux[mu];
-		geometry->muy[geometry->Nrays / 2 + mu] = geometry->muy[mu];
-		geometry->wmu[mu] *= wnorm;
-		geometry->wmu[geometry->Nrays / 2 + mu] = geometry->wmu[mu];
+	for (mu = 0; mu < rays->Nrays / 2; mu++) {
+		rays->mux[rays->Nrays / 2 + mu] = -rays->mux[mu];
+		rays->muy[rays->Nrays / 2 + mu] = rays->muy[mu];
+		rays->wmu[mu] *= wnorm;
+		rays->wmu[rays->Nrays / 2 + mu] = rays->wmu[mu];
 	}
 
 	/* --- Since muz is always positive we can fill it here. The built-in
 		   sets leave muz >= 8.8e-4 (SET_GL with 40 inclinations); a set
 		   with mux^2 + muy^2 >= 1 would give a NaN or zero muz (B-34). */
 
-	for (mu = 0; mu < geometry->Nrays; mu++) {
-		sumsq = SQ(geometry->mux[mu]) + SQ(geometry->muy[mu]);
+	for (mu = 0; mu < rays->Nrays; mu++) {
+		sumsq = SQ(rays->mux[mu]) + SQ(rays->muy[mu]);
 		if (sumsq >= 1.0) {
 			RH_ASSERT(rh, FALSE, routineName, "Ray %d has no upward component: "
 											  "mux^2 + muy^2 = %.12g is not below 1\n",
 					  mu, sumsq);
 		}
-		geometry->muz[mu] = sqrt(1.0 - sumsq);
+		rays->muz[mu] = sqrt(1.0 - sumsq);
 	}
 	return RH_OK;
 }
-/* ------- end ---------------------------- getAngleQuadr.c---------- */
+/* ------- end ---------------------------- initRays.c ------------- */
+
+/* ------- begin -------------------------- linkGeometry.c ---------- */
+
+void linkGeometry(RHState *rh)
+{
+	if (rh->geometry != NULL) rh->geometry->rays = &rh->model.rays;
+}
+/* ------- end ---------------------------- linkGeometry.c ---------- */

@@ -170,8 +170,9 @@ static void testMULTI(void)
 					 "-4.0 9000.0 1.0e10 0.0 1.0\n"
 					 "-3.0 8000.0 1.0e11 0.0 1.0\n");
 	fresh();
-	rh->atmos.Nrays        = 1;
-	rh->atmos.angleSet.set = SET_VERTICAL;
+	rh->model.rays.Nrays        = 1;
+	rh->model.rays.angleSet.set = SET_VERTICAL;
+	CHECK_OK(initRays(rh));
 	strcpy(rh->input.Stokes_input, MISSING);
 	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "readB",
 				"Unable to open inputfile " MISSING, nopen, "magnetic field missing");
@@ -383,20 +384,21 @@ static void testAtmos(void)
 				"Invalid boundary condition value at TOP: 7", nopen, "invalid boundary value");
 #endif
 
-	/* --- An angle set the geometry does not know: the atmosphere
-		   file is closed --                              -------------- */
+	/* --- An angle set the geometry does not know: initRays fails and
+		   makes no rays; it makes them once the set is right -- ----- */
 
 	writeAtmos3(ATMOS, IRRADIATED, THERMALIZED, UPTO_ALL);
-	fresh();
-	rh->atmos.angleSet.set = (enum angleset) 99;
-	expectError(readAtmos(rh, CUR), RH_E_INPUT, "getAngleQuadr",
-				"Did not recognize angleset: 99", nopen, "unknown angle set");
+	rh->model.rays.angleSet.set = (enum angleset) 99;
+	expectError(initRays(rh), RH_E_INPUT, "initRays", "Did not recognize angleset: 99", nopen,
+				"unknown angle set");
+	CHECK(rh->model.rays.mux == NULL, "%s", "a failed initRays made rays");
+	rh->model.rays.angleSet.set = SET_A2;
+	CHECK_OK(initRays(rh));
 
 	/* --- A magnetic field file that does not open: readB, the last
 		   read, fails and the atmosphere file is closed -- ---------- */
 
 	fresh();
-	rh->atmos.angleSet.set = SET_A2;
 	strcpy(rh->input.Stokes_input, MISSING);
 	expectError(readAtmos(rh, CUR), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
 				nopen, "magnetic field missing");
@@ -406,8 +408,7 @@ static void testAtmos(void)
 		   which cannot read the irradiation at the top and closes it */
 
 	fresh();
-	rh->atmos.angleSet.set = SET_A2;
-	rh->spectrum.Nspect    = 3;
+	rh->spectrum.Nspect = 3;
 	CHECK_OK(readAtmos(rh, CUR));
 	CHECK(openFds() == nopen + 1, "%s", "the atmosphere file is not open for getBoundary");
 	expectError(getBoundary(rh, &geo[Nused]), RH_E_DATA, "getBoundary",

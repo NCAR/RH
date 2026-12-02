@@ -62,6 +62,7 @@ int main(int argc, char *argv[])
 	Atom     *atom;
 	Molecule *molecule;
 
+	linkGeometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
@@ -73,6 +74,7 @@ int main(int argc, char *argv[])
 	rh->spectrum.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
+	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	ExitOnError(rh, readAtmos(rh, rh->geometry));
 	if (rh->atmos.Stokes) Bproject(rh);
@@ -141,8 +143,8 @@ int main(int argc, char *argv[])
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
-		freeRun(rh);
 		freeGeometry(rh, rh->geometry);
+		freeRun(rh);
 		freeTables();
 		return status;
 	}

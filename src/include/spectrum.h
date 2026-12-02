@@ -53,6 +53,28 @@ typedef struct {
 	pthread_mutex_t *Jgas_lock; /* one per wavelength row of Jgas (T-4) */
 } Spectrum;
 
+/* --- The radiation field and the other fields of Spectrum that are
+	   not the wavelength grid (Q-68): rh->radiation, until the solver
+	   part takes it (rh->solver.radiation). Spectrum keeps the model's
+	   fields: Nspect, lambda, as, vacuum_to_air -- --------------- */
+
+typedef struct {
+	bool_t updateJ;
+	bool_t stokesFull; /* adjustStokesMode switched this solve to full
+						  Stokes; stokesMode() (state.h), Q-67 */
+	int     *PRDindex, fd_J, fd_J20, fd_Imu;
+	double **J, **I, **Stokes_Q, **Stokes_U, **Stokes_V, **J20, **Jgas, **Jgas_fixed, **Ilast,
+		**v_los;
+	int  NJgasFixed;     /* number of rows of Jgas_fixed (N-27) */
+	int *PRDrow;         /* N-27: -1 wavelength without PRD line, else the row of Jgas_fixed
+							of a PRD wavelength a wavelength without PRD line can reach,
+							-2 for one it cannot */
+	long            *nc; /* cumulative coefficient counts (B-32) */
+	int             *iprdh;
+	double          *cprdh;
+	pthread_mutex_t *Jgas_lock; /* one per wavelength row of Jgas (T-4) */
+} Radiation;
+
 /* --- Associated function prototypes --               -------------- */
 
 RH_NODISCARD rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute,
