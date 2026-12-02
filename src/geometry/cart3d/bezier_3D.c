@@ -38,6 +38,7 @@ void Piece_Stokes_Bezier3_3D(RHState *rh, Geometry *geometry, Stencil *st_uw,
 							 int k, int kend, int l, int m,
 							 double *I_uw, double *Psi)
 {
+	const Grid *grid = geometry->grid;
 	/* --- Cubic short-char Bezier Polarization solver.
 		   Coded by J. de la Cruz Rodriguez (ISP-SU 2017).
 		   Adapted to 3-D version by Han Uitenbroek.
@@ -58,7 +59,7 @@ void Piece_Stokes_Bezier3_3D(RHState *rh, Geometry *geometry, Stencil *st_uw,
 	int     nspect = sg->nspect;
 	double *chi = sg->chi, **S = sg->S, **I = sg->I;
 
-	local = k * geometry->grid->Nplane + m * geometry->grid->Nx + l;
+	local = k * grid->Nplane + m * grid->Nx + l;
 
 	/* --- The upwind quantities --                      -------------- */
 
@@ -149,6 +150,7 @@ void Piecewise_Bezier3_3D(RHState *rh, Geometry *geometry, Stencil *st_uw, Stenc
 						  int k, int kend, int l, int m, double I_uw,
 						  double *chi, double *S, double *I, double *Psi)
 {
+	const Grid *grid = geometry->grid;
 	/* --- Cubic short-char Bezier solver.
 		   Coded by J. de la Cruz Rodriguez (ISP-SU 2017).
 		   Adapted to 3-D version by Han Uitenbroek.
@@ -163,7 +165,7 @@ void Piecewise_Bezier3_3D(RHState *rh, Geometry *geometry, Stencil *st_uw, Stenc
 	double eps = 0, alpha = 0, beta = 0, gamma = 0, theta = 0;
 	double dchi_dw, dchi_uw, dchi_c, dS_c, ds03;
 
-	local = k * geometry->grid->Nplane + m * geometry->grid->Nx + l;
+	local = k * grid->Nplane + m * grid->Nx + l;
 
 	/* --- The upwind quantities --                      -------------- */
 

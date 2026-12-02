@@ -74,6 +74,7 @@ typedef rh_status (*Solver2D)(RHState *, Geometry *, int, int, bool_t, double *,
 typedef struct {
 	Geometry geo;
 	Rays     rays;
+	Grid     grid;
 	int      Nz;
 	double  *tau, *chi, *S, *I, *Psi, *S1;
 } Slab;
@@ -85,6 +86,7 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 	int       Nspace = NX * Nz;
 
 	geo->rays = &slab->rays;
+	geo->grid = &slab->grid;
 	slab->Nz  = Nz;
 	slab->tau = malloc(Nz * sizeof(double));
 	slab->chi = malloc(Nspace * sizeof(double));
@@ -738,11 +740,13 @@ static void check_stencils(bool_t verbose)
 				 muz[Nrays] = {0.5, 0.5, 0.15, 0.15, 0.9, 0.9};
 	Geometry geo            = {0};
 	Rays     rays           = {0};
+	Grid     grid           = {0};
 	double   X[Nx * Nz], Z[Nx * Nz], L[Nx * Nz], Qx[Nx * Nz], Qz[Nx * Nz];
 	double   err_lin = 0.0, err_quad = 0.0, err_long = 0.0;
 	int      n_lin = 0, n_quad = 0, n_long = 0;
 
 	geo.rays            = &rays;
+	geo.grid            = &grid;
 	geo.grid->hboundary = PERIODIC;
 	geo.grid->Nx        = Nx;
 	geo.grid->Nz        = Nz;

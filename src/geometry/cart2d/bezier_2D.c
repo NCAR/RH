@@ -32,6 +32,7 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 								  bool_t to_observer, double *chi, double **S,
 								  double **I, double *Psi)
 {
+	const Grid *grid = geometry->grid;
 	/* --- Cubic DELO-Bezier solver for polarized light
 		   Coded by J. de la Cruz Rodriguez (ISP-SU 2017).
 		   Adapted to 2-D version by Han Uitenbroek.
@@ -46,7 +47,7 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 	enum boundval  bvalue;
 	enum direction upwind, downwind;
 	enum sweep     sweep;
-	int            Nz = geometry->grid->Nz;
+	int            Nz = grid->Nz;
 	int            local, dl, lstart, row_left, row_right, dk, kstart, kend;
 	double         mux = geometry->rays->mux[mu], I_uw[4], dtau_uw, dtau_dw, c1, c2;
 	double         chi_uw, chi_dw, Bnu_uw, Bnu, T_uw;
@@ -63,22 +64,22 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 	/* --- Boundary conditions in row at the top or bottom -- --------- */
 
 	if (to_observer) {
-		row_left = (geometry->grid->Nz - 1) * geometry->grid->Nx;
-		bvalue   = geometry->grid->bvalue[BOTTOM];
+		row_left = (grid->Nz - 1) * grid->Nx;
+		bvalue   = grid->bvalue[BOTTOM];
 	} else {
 		row_left = 0;
-		bvalue   = geometry->grid->bvalue[TOP];
+		bvalue   = grid->bvalue[TOP];
 	}
-	row_right = row_left + geometry->grid->Nx;
+	row_right = row_left + grid->Nx;
 
 	switch (bvalue) {
 	case IRRADIATED:
 		if (to_observer) {
-			for (l = 0; l < geometry->grid->Nx; l++)
-				I[0][row_left + l] = geometry->grid->Ibottom[nspect][l];
+			for (l = 0; l < grid->Nx; l++)
+				I[0][row_left + l] = grid->Ibottom[nspect][l];
 		} else {
-			for (l = 0; l < geometry->grid->Nx; l++)
-				I[0][row_left + l] = geometry->grid->Itop[nspect][l];
+			for (l = 0; l < grid->Nx; l++)
+				I[0][row_left + l] = grid->Itop[nspect][l];
 		}
 		break;
 
@@ -88,8 +89,8 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 
 	case THERMALIZED:
 		if (to_observer) {
-			local = (geometry->grid->Nz - 1) * geometry->grid->Nx;
-			for (l = 0; l < geometry->grid->Nx; l++) {
+			local = (grid->Nz - 1) * grid->Nx;
+			for (l = 0; l < grid->Nx; l++) {
 				st = &geometry->stencil[mu][local];
 
 				T_uw = Interp_2D(rh->atmos.T, st, UPWIND);
@@ -154,11 +155,11 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 		   equation --                                   -------------- */
 
 	for (k = kstart; k != kend + dk; k += dk) {
-		lc     = &geometry->longchar[mu][sweep * geometry->grid->Nz + k];
+		lc     = &geometry->longchar[mu][sweep * grid->Nz + k];
 		lstart = lc->lstart;
 
-		for (lp = 0, l = lstart; lp < geometry->grid->Nx; lp++, l += dl) {
-			local = k * geometry->grid->Nx + MODULO(l, geometry->grid->Nx);
+		for (lp = 0, l = lstart; lp < grid->Nx; lp++, l += dl) {
+			local = k * grid->Nx + MODULO(l, grid->Nx);
 			st    = &geometry->stencil[mu][local];
 
 			if (l == lc->lstart && lc->Nlc > 0)
@@ -257,6 +258,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 							   bool_t to_observer, double *chi, double *S,
 							   double *I, double *Psi)
 {
+	const Grid *grid = geometry->grid;
 
 	/* --- Cubic short-char Bezier solver.
 		   Coded by J. de la Cruz Rodriguez (ISP-SU 2017).
@@ -272,7 +274,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 	enum boundval  bvalue;
 	enum direction upwind, downwind;
 	enum sweep     sweep;
-	int            Nx = geometry->grid->Nx, Nz = geometry->grid->Nz, local, dl, lstart;
+	int            Nx = grid->Nx, Nz = grid->Nz, local, dl, lstart;
 	int            Nrow, row_left, row_right, dk, kstart, kend;
 	double         mux = geometry->rays->mux[mu], I_uw, *Iboundary, dtau_uw, dtau_dw;
 	double         c1, c2, dS_uw, S_uw, chi_uw, S_dw, chi_dw, dt03;
@@ -286,13 +288,13 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 	/* --- In case of FIXED left and right boundary conditions treat
 		   the left and right columns --                 -------------- */
 
-	if (geometry->grid->hboundary == FIXED) {
+	if (grid->hboundary == FIXED) {
 		if ((to_observer && mux > 0.0) || (!to_observer && mux < 0.0)) {
 
 			/* --- Rays that begin at the LEFT boundary and end at the RIGHT
 			   boundary --                               -------------- */
 
-			for (k = 0; k < Nz; k++) I[k * Nx] = geometry->grid->Ileft[nspect][k];
+			for (k = 0; k < Nz; k++) I[k * Nx] = grid->Ileft[nspect][k];
 			if (Psi)
 				for (k = 0; k < Nz; k++) Psi[k * Nx] = 0.0;
 		} else if ((to_observer && mux < 0.0) || (!to_observer && mux > 0.0)) {
@@ -301,7 +303,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 				   LEFT boundary --                          -------------- */
 
 			for (k = 0; k < Nz; k++)
-				I[(k + 1) * Nx - 1] = geometry->grid->Iright[nspect][k];
+				I[(k + 1) * Nx - 1] = grid->Iright[nspect][k];
 			if (Psi)
 				for (k = 0; k < Nz; k++) Psi[(k + 1) * Nx - 1] = 0.0;
 		}
@@ -310,19 +312,19 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 
 	if (to_observer) {
 		row_left = (Nz - 1) * Nx;
-		bvalue   = geometry->grid->bvalue[BOTTOM];
+		bvalue   = grid->bvalue[BOTTOM];
 	} else {
 		row_left = 0;
-		bvalue   = geometry->grid->bvalue[TOP];
+		bvalue   = grid->bvalue[TOP];
 	}
 	row_right = row_left + Nx;
 
 	switch (bvalue) {
 	case IRRADIATED:
 		if (to_observer)
-			Iboundary = geometry->grid->Ibottom[nspect];
+			Iboundary = grid->Ibottom[nspect];
 		else
-			Iboundary = geometry->grid->Itop[nspect];
+			Iboundary = grid->Itop[nspect];
 		for (l = 0; l < Nx; l++) I[row_left + l] = Iboundary[l];
 		break;
 
@@ -390,7 +392,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 
 	for (k = kstart; k != kend + dk; k += dk) {
 
-		if (geometry->grid->hboundary == PERIODIC) {
+		if (grid->hboundary == PERIODIC) {
 			lc     = &geometry->longchar[mu][sweep * Nz + k];
 			lstart = lc->lstart;
 			Nrow   = Nx;
@@ -409,13 +411,13 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 		}
 
 		for (n = 0, l = lstart; n < Nrow; n++, l += dl) {
-			if (geometry->grid->hboundary == PERIODIC)
+			if (grid->hboundary == PERIODIC)
 				local = k * Nx + MODULO(l, Nx);
 			else
 				local = k * Nx + l;
 			st = &geometry->stencil[mu][local];
 
-			if (geometry->grid->hboundary == PERIODIC &&
+			if (grid->hboundary == PERIODIC &&
 				l == lc->lstart && lc->Nlc > 0)
 				I_uw = SolveLong(rh, lc, local, chi, S, I);
 			else
@@ -426,7 +428,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 			S_uw    = Interp_2D(S, st, upwind);
 
 			if (k == kend ||
-				(geometry->grid->hboundary == FIXED && n == Nrow - 1)) {
+				(grid->hboundary == FIXED && n == Nrow - 1)) {
 
 				dtau_uw = 0.5 * (chi[local] + chi_uw) * st->ds[upwind];
 

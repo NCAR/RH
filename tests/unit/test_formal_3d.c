@@ -57,6 +57,7 @@ static const double ray_mu[NRAYS][3] = {{0.6, 0.3, 0.7416198487095663},
 typedef struct {
 	Geometry geo;
 	Rays     rays;
+	Grid     grid;
 	int      Nz;
 	double  *tau, *chi, *S, *I;
 } Slab;
@@ -68,6 +69,7 @@ static Slab *slab_new(int Nz, double DX)
 	int       Nplane = NX * NY, Nspace = Nplane * Nz;
 
 	geo->rays = &slab->rays;
+	geo->grid = &slab->grid;
 	slab->Nz  = Nz;
 	slab->tau = malloc(Nz * sizeof(double));
 	slab->chi = malloc(Nspace * sizeof(double));
@@ -443,6 +445,7 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 		const char *iname                  = (i == 0) ? "linear" : "bicubic";
 
 		geo->rays                      = calloc(1, sizeof(Rays)); /* kept with the mesh */
+		geo->grid                      = calloc(1, sizeof(Grid)); /* kept with the mesh */
 		rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
 		geo->grid->x_boundary = geo->grid->y_boundary = PERIODIC;
 		geo->grid->Nx = geo->grid->Ny = N;

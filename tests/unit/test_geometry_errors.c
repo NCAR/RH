@@ -123,9 +123,8 @@ static void testWriters(void)
 
 static RHAtmos  atm[8];
 static Geometry geo[8];
+static Grid     grid[8];
 static int      Nused = -1;
-
-#define CUR &geo[Nused]
 
 static void fresh(void)
 {
@@ -133,6 +132,9 @@ static void fresh(void)
 	Nused++;
 	memset(&rh->atmos, 0, sizeof(rh->atmos));
 	geo[Nused].rays = &rh->model.rays;
+	/* what a reader reads and writes: the atmosphere's grid and its geometry */
+	geo[Nused].grid = rh->atmos.grid = &grid[Nused];
+	rh->geometry                     = &geo[Nused];
 }
 
 static void testMULTI(void)
@@ -193,6 +195,7 @@ static void testScales(void)
 	static flags     bflags[1];
 	static ActiveSet as[1];
 	static Geometry  g;
+	static Grid      gr;
 	char             zeros[16 * 2 * sizeof(double)];
 	int              nopen = openFds(), fd;
 
@@ -210,6 +213,7 @@ static void testScales(void)
 	rh->atmos.backgretaexp    = 0;
 	rh->atmos.fd_background   = -1;
 	strcpy(rh->atmos.ID, "test atmosphere");
+	g.grid          = &gr;
 	g.grid->Ndep    = 2;
 	g.grid->scale   = COLUMN_MASS;
 	g.grid->height  = height;
@@ -234,27 +238,25 @@ static void testScales(void)
 
 static void testBoundary(void)
 {
-	static Geometry geo;
-	static Rays     rays;
-	int             nopen = openFds();
+	static Grid grid;
+	int         nopen = openFds();
 
-	geo.rays                    = &rays;
-	geo.rays->Nrays             = 2;
-	geo.grid->vboundary[TOP]    = IRRADIATED;
-	geo.grid->vboundary[BOTTOM] = THERMALIZED;
-	rh->model.spectrum.Nspect   = 3;
+	rh->atmos.grid            = &grid;
+	grid.vboundary[TOP]       = IRRADIATED;
+	grid.vboundary[BOTTOM]    = THERMALIZED;
+	rh->model.spectrum.Nspect = 3;
 
 	strcpy(rh->model.input.Itop, MISSING);
 	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
 				"Unable to open inputfile " MISSING, nopen, "irradiation missing");
-	freeMatrix(rh, (void **) geo.grid->Itop);
+	freeMatrix(rh, (void **) grid.Itop);
 
 	writeText("Itop.test", "");
 	strcpy(rh->model.input.Itop, "Itop.test");
 	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
 				"Unable to read irradiation data at TOP of atmosphere", nopen,
 				"irradiation empty");
-	freeMatrix(rh, (void **) geo.grid->Itop);
+	freeMatrix(rh, (void **) grid.Itop);
 	strcpy(rh->model.input.Itop, "none");
 }
 
@@ -338,9 +340,8 @@ static void writeAtmos3(const char *path, int top, int bottom, int upto)
 
 static RHAtmos  atm[8];
 static Geometry geo[8];
+static Grid     grid[8];
 static int      Nused = -1;
-
-#define CUR &geo[Nused]
 
 static void fresh(void)
 {
@@ -348,6 +349,9 @@ static void fresh(void)
 	Nused++;
 	memset(&rh->atmos, 0, sizeof(rh->atmos));
 	geo[Nused].rays = &rh->model.rays;
+	/* what a reader reads and writes: the atmosphere's grid and its geometry */
+	geo[Nused].grid = rh->atmos.grid = &grid[Nused];
+	rh->geometry                     = &geo[Nused];
 }
 
 static void testAtmos(void)
@@ -433,12 +437,14 @@ static void testAtmos(void)
 static void testSolvers(void)
 {
 	static Geometry geo;
+	static Grid     grid;
 	static Rays     rays;
 	static double   mux[1] = {0.5}, chi[6], S[6], I[6], *Sv[4], *Iv[4], buf[2][24];
 	Stencil         st;
 	int             nopen = openFds();
 
 	geo.rays              = &rays;
+	geo.grid              = &grid;
 	geo.grid->Nx          = 2;
 	geo.grid->Nz          = 3;
 	geo.grid->hboundary   = PERIODIC;

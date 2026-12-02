@@ -46,6 +46,7 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 							 double *chi, double *S, double *I, double *Psi,
 							 double *Tri)
 {
+	const Grid *grid = rh->atmos.grid;
 	/* --- Tri (N-51): the row of the operator of this ray,
 		   Tri[3k] = dI_k/dS_k-dk (upwind), Tri[3k + 1] = dI_k/dS_k,
 		   Tri[3k + 2] = 0 (no downwind dependence) -- -------------- */
@@ -53,7 +54,7 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 	const char   routineName[] = "Piecewise_Linear_1D";
 	register int k;
 
-	int    k_start, k_end, dk, Ndep = rh->geometry->grid->Ndep;
+	int    k_start, k_end, dk, Ndep = grid->Ndep;
 	double dtau_uw, dS_uw, I_uw = 0.0, w[2], zmu, Bnu[2], T0 = 0.0;
 
 	zmu = 0.5 / rh->model.rays.muz[mu];
@@ -71,13 +72,13 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 		k_end   = Ndep - 1;
 	}
 	dtau_uw = zmu * (chi[k_start] + chi[k_start + dk]) *
-			  fabs(rh->geometry->grid->height[k_start] - rh->geometry->grid->height[k_start + dk]);
+			  fabs(grid->height[k_start] - grid->height[k_start + dk]);
 	dS_uw = (S[k_start] - S[k_start + dk]) / dtau_uw;
 
 	/* --- Boundary conditions --                        -------------- */
 
 	if (to_obs) {
-		switch (rh->geometry->grid->vboundary[BOTTOM]) {
+		switch (grid->vboundary[BOTTOM]) {
 		case ZERO:
 			I_uw = 0.0;
 			break;
@@ -86,14 +87,14 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_uw = Bnu[1] - (Bnu[0] - Bnu[1]) / dtau_uw;
 			break;
 		case IRRADIATED:
-			I_uw = rh->geometry->grid->Ibottom[nspect][mu];
+			I_uw = grid->Ibottom[nspect][mu];
 			break;
 		case REFLECTIVE:
 			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
-					  rh->geometry->grid->vboundary[BOTTOM]);
+					  grid->vboundary[BOTTOM]);
 		}
 	} else {
-		switch (rh->geometry->grid->vboundary[TOP]) {
+		switch (grid->vboundary[TOP]) {
 		case ZERO:
 			I_uw = 0.0;
 			break;
@@ -102,11 +103,11 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_uw = Bnu[0] - (Bnu[1] - Bnu[0]) / dtau_uw;
 			break;
 		case IRRADIATED:
-			I_uw = rh->geometry->grid->Itop[nspect][mu];
+			I_uw = grid->Itop[nspect][mu];
 			break;
 		case REFLECTIVE:
 			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
-					  rh->geometry->grid->vboundary[TOP]);
+					  grid->vboundary[TOP]);
 		}
 	}
 
@@ -128,7 +129,7 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 		}
 
 		dtau_uw = zmu * (chi[k] + chi[k + dk]) *
-				  fabs(rh->geometry->grid->height[k] - rh->geometry->grid->height[k + dk]);
+				  fabs(grid->height[k] - grid->height[k + dk]);
 		dS_uw = (S[k] - S[k + dk]) / dtau_uw;
 
 		I_uw = I[k];

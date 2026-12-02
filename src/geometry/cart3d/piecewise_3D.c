@@ -28,10 +28,11 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 			   bool_t to_observer, double *chi, double *S,
 			   double *I, double *Psi)
 {
+	const Grid  *grid          = geometry->grid;
 	const char   routineName[] = "ShortChar";
 	register int k, l, m;
 
-	int Nz = geometry->grid->Nz, Nplane = geometry->grid->Nplane, quadrant,
+	int Nz = grid->Nz, Nplane = grid->Nplane, quadrant,
 		dl, lstart, lend, dm, mstart, mend, dk, kstart, kend, local;
 	double   I_uw, Bnu_uw, Bnu, T_uw, chi_uw, dtau_uw;
 	Stencil *st_uw, *st_dw;
@@ -40,10 +41,10 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 
 		/* --- Boundary condition at the BOTTOM of the grid -- ---------- */
 
-		switch (geometry->grid->z_boundary_value[BOTTOM]) {
+		switch (grid->z_boundary_value[BOTTOM]) {
 		case IRRADIATED:
 			for (l = 0; l < Nplane; l++)
-				I[(Nz - 1) * Nplane + l] = geometry->grid->Ibottom[nspect][l];
+				I[(Nz - 1) * Nplane + l] = grid->Ibottom[nspect][l];
 			break;
 
 		case ZERO:
@@ -52,11 +53,11 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 			break;
 
 		case THERMALIZED:
-			local = (geometry->grid->Nz - 1) * geometry->grid->Nplane;
-			st_uw = &geometry->stencil_uw[mu][geometry->grid->Nz - 1];
+			local = (grid->Nz - 1) * grid->Nplane;
+			st_uw = &geometry->stencil_uw[mu][grid->Nz - 1];
 
-			for (m = 0; m < geometry->grid->Ny; m++) {
-				for (l = 0; l < geometry->grid->Nx; l++) {
+			for (m = 0; m < grid->Ny; m++) {
+				for (l = 0; l < grid->Nx; l++) {
 					T_uw = Interpolate_3D(rh, rh->atmos.T, geometry, st_uw, l, m);
 					Planck(1, &T_uw, rh->model.spectrum.lambda[nspect], &Bnu_uw);
 					Planck(1, &rh->atmos.T[local], rh->model.spectrum.lambda[nspect], &Bnu);
@@ -86,9 +87,9 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 
 		/* --- Boundary condition at the TOP of the grid -- ------------- */
 
-		switch (geometry->grid->z_boundary_value[TOP]) {
+		switch (grid->z_boundary_value[TOP]) {
 		case IRRADIATED:
-			for (l = 0; l < Nplane; l++) I[l] = geometry->grid->Itop[nspect][l];
+			for (l = 0; l < Nplane; l++) I[l] = grid->Itop[nspect][l];
 			break;
 
 		case ZERO:
@@ -120,16 +121,16 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 
 	if (dl == 1) {
 		lstart = 0;
-		lend   = geometry->grid->Nx - 1;
+		lend   = grid->Nx - 1;
 	} else {
-		lstart = geometry->grid->Nx - 1;
+		lstart = grid->Nx - 1;
 		lend   = 0;
 	}
 	if (dm == 1) {
 		mstart = 0;
-		mend   = geometry->grid->Ny - 1;
+		mend   = grid->Ny - 1;
 	} else {
-		mstart = geometry->grid->Ny - 1;
+		mstart = grid->Ny - 1;
 		mend   = 0;
 	}
 
@@ -200,13 +201,14 @@ void Piecewise_Linear_3D(RHState *rh, Geometry *geometry, Stencil *st_uw, Stenci
 						 int k, int kend, int l, int m, double I_uw,
 						 double *chi, double *S, double *I, double *Psi)
 {
-	int    local;
-	double chi_uw, S_uw, dS_uw, dtau_uw, w[2];
+	const Grid *grid = geometry->grid;
+	int         local;
+	double      chi_uw, S_uw, dS_uw, dtau_uw, w[2];
 
 	(void) st_dw;
 	(void) kend;
 
-	local = k * geometry->grid->Nplane + m * geometry->grid->Nx + l;
+	local = k * grid->Nplane + m * grid->Nx + l;
 
 	/* --- The upwind quantities --                      -------------- */
 

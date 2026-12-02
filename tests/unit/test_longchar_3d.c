@@ -71,6 +71,7 @@ static const double chi_value[NCHI] = {1.0, 30.0};
 typedef struct {
 	Geometry geo;
 	Rays     rays;
+	Grid     grid;
 	int      N, Nz;
 	double   dx, chi0, *tau, *chi, *S, *I;
 } Mesh;
@@ -84,6 +85,7 @@ static Mesh *mesh_new(int N, double chi0)
 		Nspace = Nplane * Nz;
 
 	geo->rays = &ms->rays;
+	geo->grid = &ms->grid;
 	ms->N     = N;
 	ms->Nz    = Nz;
 	ms->dx    = dx;

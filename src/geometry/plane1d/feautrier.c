@@ -49,10 +49,11 @@
 double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 				 enum FeautrierOrder F_order, double *P, double *Psi)
 {
+	const Grid  *grid          = rh->atmos.grid;
 	const char   routineName[] = "Feautrier";
 	register int k;
 
-	int    Ndep = rh->geometry->grid->Ndep;
+	int    Ndep = grid->Ndep;
 	double r0 = 0.0, h0 = 0.0, rN = 0.0, hN = 0.0, f0, fN, Ak, Ck,
 		   tau0 = 0.0, Bnu[2], zmu, dtau_mid, Iplus, *dtau, *abc, *A1, *C1,
 		   *F, *G, *Q, *Stmp, *ztmp;
@@ -70,12 +71,12 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 	zmu = 0.5 / rh->model.rays.muz[mu];
 	for (k = 0; k < Ndep - 1; k++) {
 		dtau[k] = zmu * (chi[k] + chi[k + 1]) *
-				  (rh->geometry->grid->height[k] - rh->geometry->grid->height[k + 1]);
+				  (grid->height[k] - grid->height[k + 1]);
 	}
 
 	/* --- Upper boundary condition:  I^- = r0*I^+ + h0 --   ---------- */
 
-	switch (rh->geometry->grid->vboundary[TOP]) {
+	switch (grid->vboundary[TOP]) {
 	case ZERO:
 		r0 = h0 = 0.0;
 		break;
@@ -86,7 +87,7 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 		break;
 	case IRRADIATED:
 		r0 = 0.0;
-		h0 = rh->geometry->grid->Itop[nspect][mu];
+		h0 = grid->Itop[nspect][mu];
 		break;
 	case REFLECTIVE:
 		r0 = 1.0;
@@ -102,7 +103,7 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 	}
 	/* --- Lower boundary condition:  I^+ = rN*I^- + hN --   ---------- */
 
-	switch (rh->geometry->grid->vboundary[BOTTOM]) {
+	switch (grid->vboundary[BOTTOM]) {
 	case ZERO:
 		rN = hN = 0.0;
 		break;
@@ -113,7 +114,7 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 		break;
 	case IRRADIATED:
 		rN = 0.0;
-		hN = rh->geometry->grid->Ibottom[nspect][mu];
+		hN = grid->Ibottom[nspect][mu];
 		break;
 	case REFLECTIVE:
 		rN = 1.0;

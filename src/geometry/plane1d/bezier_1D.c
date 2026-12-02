@@ -37,6 +37,7 @@ void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs,
 							 double *chi, double **S, double **I,
 							 double *Psi)
 {
+	const Grid *grid = rh->atmos.grid;
 	/* --- Cubic DELO-Bezier solver for polarized light
 		   Coded by J. de la Cruz Rodriguez (ISP-SU 2017)
 
@@ -50,7 +51,7 @@ void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs,
 
 	register int k, n, m, i;
 
-	int    Ndep = rh->geometry->grid->Ndep, k_start, k_end, dk, k_last;
+	int    Ndep = grid->Ndep, k_start, k_end, dk, k_last;
 	double dtau_uw, dtau_dw = 0.0, c1, c2, dsdn2, dchi_dn = 0.0,
 					I_upw[4], Bnu[2];
 	double  dchi_up, dchi_c, psi, I_loc[4];
@@ -58,7 +59,7 @@ void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs,
 	double  Ku[4][4], K0[4][4], Kd[4][4], dKu[4][4], dK0[4][4];
 	double  Su[4], S0[4], Sd[4], dSu[4], dS0[4];
 	double  imu = 1.0 / rh->model.rays.muz[mu];
-	double *z   = rh->geometry->grid->height;
+	double *z   = grid->height;
 
 	if (to_obs) {
 		dk      = -1;
@@ -75,7 +76,7 @@ void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs,
 	/* --- Boundary conditions --                        -------------- */
 
 	if (to_obs) {
-		switch (rh->geometry->grid->vboundary[BOTTOM]) {
+		switch (grid->vboundary[BOTTOM]) {
 		case ZERO:
 			for (n = 0; n < 4; n++) I_upw[n] = 0.0;
 			break;
@@ -85,25 +86,25 @@ void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs,
 			for (n = 1; n < 4; n++) I_upw[n] = 0.0;
 			break;
 		case IRRADIATED:
-			I_upw[0] = rh->geometry->grid->Ibottom[nspect][mu];
+			I_upw[0] = grid->Ibottom[nspect][mu];
 			for (n = 1; n < 4; n++) I_upw[n] = 0.0;
 			break;
 		case REFLECTIVE:
 			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
-					  rh->geometry->grid->vboundary[BOTTOM]);
+					  grid->vboundary[BOTTOM]);
 		}
 	} else {
-		switch (rh->geometry->grid->vboundary[TOP]) {
+		switch (grid->vboundary[TOP]) {
 		case ZERO:
 			for (n = 0; n < 4; n++) I_upw[n] = 0.0;
 			break;
 		case IRRADIATED:
-			I_upw[0] = rh->geometry->grid->Itop[nspect][mu];
+			I_upw[0] = grid->Itop[nspect][mu];
 			for (n = 1; n < 4; n++) I_upw[n] = 0.0;
 			break;
 		default:
 			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
-					  rh->geometry->grid->vboundary[TOP]);
+					  grid->vboundary[TOP]);
 		}
 	}
 
@@ -263,6 +264,7 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 							  double *chi, double *S, double *I, double *Psi,
 							  double *Tri)
 {
+	const Grid *grid = rh->atmos.grid;
 
 	/* --- Cubic Bezier solver for unpolarized light
 		   Coded by J. de la Cruz Rodriguez (ISP-SU 2017)
@@ -279,7 +281,7 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 	register int k;
 	const char   routineName[] = "Piecewise_Bezier3_1D";
 
-	int    k_start, k_end, dk, Ndep = rh->geometry->grid->Ndep;
+	int    k_start, k_end, dk, Ndep = grid->Ndep;
 	double dtau_uw, dtau_dw = 0.0, I_upw = 0.0, c1, c2, zmu, Bnu[2];
 	double dsup, dsdn, dt03, eps = 0, alpha = 0, beta = 0, gamma = 0, theta = 0;
 	double dS_up, dS_c, dchi_up, dchi_c, dchi_dn = 0.0, dsdn2;
@@ -309,12 +311,12 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 	}
 
 	dtau_uw = 0.5 * zmu * (chi[k_start] + chi[k_start + dk]) *
-			  fabs(rh->geometry->grid->height[k_start] - rh->geometry->grid->height[k_start + dk]);
+			  fabs(grid->height[k_start] - grid->height[k_start + dk]);
 
 	/* --- Boundary conditions --                        -------------- */
 
 	if (to_obs) {
-		switch (rh->geometry->grid->vboundary[BOTTOM]) {
+		switch (grid->vboundary[BOTTOM]) {
 		case ZERO:
 			I_upw = 0.0;
 			break;
@@ -323,14 +325,14 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_upw = Bnu[1] - (Bnu[0] - Bnu[1]) / dtau_uw;
 			break;
 		case IRRADIATED:
-			I_upw = rh->geometry->grid->Ibottom[nspect][mu];
+			I_upw = grid->Ibottom[nspect][mu];
 			break;
 		case REFLECTIVE:
 			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
-					  rh->geometry->grid->vboundary[BOTTOM]);
+					  grid->vboundary[BOTTOM]);
 		}
 	} else {
-		switch (rh->geometry->grid->vboundary[TOP]) {
+		switch (grid->vboundary[TOP]) {
 		case ZERO:
 			I_upw = 0.0;
 			break;
@@ -339,11 +341,11 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_upw = Bnu[0] - (Bnu[1] - Bnu[0]) / dtau_uw;
 			break;
 		case IRRADIATED:
-			I_upw = rh->geometry->grid->Itop[nspect][mu];
+			I_upw = grid->Itop[nspect][mu];
 			break;
 		case REFLECTIVE:
 			RH_ASSERT(rh, FALSE, routineName, "Boundary condition not implemented: %d",
-					  rh->geometry->grid->vboundary[TOP]);
+					  grid->vboundary[TOP]);
 		}
 	}
 
@@ -355,8 +357,8 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 		   shift for all next iterations --              -------------- */
 
 	k       = k_start + dk;
-	dsup    = fabs(rh->geometry->grid->height[k] - rh->geometry->grid->height[k - dk]) * zmu;
-	dsdn    = fabs(rh->geometry->grid->height[k + dk] - rh->geometry->grid->height[k]) * zmu;
+	dsup    = fabs(grid->height[k] - grid->height[k - dk]) * zmu;
+	dsdn    = fabs(grid->height[k + dk] - grid->height[k]) * zmu;
 	dchi_up = (chi[k] - chi[k - dk]) / dsup;
 
 	/* --- dchi/ds at central point --                   -------------- */
@@ -385,13 +387,13 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 
 			/* --- Downwind path length --                   -------------- */
 
-			dsdn = fabs(rh->geometry->grid->height[k + dk] - rh->geometry->grid->height[k]) * zmu;
+			dsdn = fabs(grid->height[k + dk] - grid->height[k]) * zmu;
 
 			/* --- dchi/ds at downwind point --             -------------- */
 
 			if (abs(k - k_end) > 1) {
-				dsdn2 = fabs(rh->geometry->grid->height[k + 2 * dk] -
-							 rh->geometry->grid->height[k + dk]) *
+				dsdn2 = fabs(grid->height[k + 2 * dk] -
+							 grid->height[k + dk]) *
 						zmu;
 				dchi_dn = cent_deriv(dsdn, dsdn2, chi[k], chi[k + dk], chi[k + 2 * dk]);
 			} else {
