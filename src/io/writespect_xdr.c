@@ -113,6 +113,7 @@ rh_status writeSpectrum(RHState *rh, Spectrum *spectrum)
 			status = writeJlambda(rh, nspect, spectrum->J[nspect]);
 
 		close(spectrum->fd_J);
+		spectrum->fd_J = -1; /* not closed again by freeSolver (Q-68) */
 		if (status != RH_OK) return status;
 
 		/* --- Write the anisotropy J^2_0 in the z-direction -- --------- */
@@ -126,6 +127,7 @@ rh_status writeSpectrum(RHState *rh, Spectrum *spectrum)
 				status = writeJ20lambda(rh, nspect, spectrum->J20[nspect]);
 
 			close(spectrum->fd_J20);
+			spectrum->fd_J20 = -1;
 			if (status != RH_OK) return status;
 		}
 		/* --- Write the mean intensity transformed to the gas frame -- - */

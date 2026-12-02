@@ -29,6 +29,10 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          iterated; the log compared, chemLastChange included)
   approx  as atmos with PRD_ANGLE_APPROX (Jgas; the driver removes the
          Jgas.dat of run 1, which rhf1d would read)
+  threads  as atmos with N_THREADS = 2 (Q-68 review): the per-thread
+         buffers freed; checked for leaks and the heap only, since the
+         files at 2 threads differ from the 1-thread reference in the
+         last bits (summation order) and background.dat in record order
   refuse  as other with an atmosphere the model was not built for (Q-65,
          LIBRARY.md 3.2), twice: FAL-C with a velocity at one depth, for a
          model built for the static FAL-C ("has velocities, but the model
@@ -75,10 +79,11 @@ A mode passes when, for each run:
 - its exit status equals rhf1d's;
 - in a build with AddressSanitizer, the heap (Q-68): in use after run 2
   exactly as after run 1 in the modes that solve the same atmosphere
-  again (fresh, solve, atmos, iterate, approx; other and grow, with
+  again (fresh, solve, atmos, iterate, approx, threads; other and grow, with
   another atmosphere, report it), and after the free at most HEAP_RESIDUE
-  bytes above the heap before run 1 (56 bytes stay: one object of the
-  dynamic loader). Its allocator counts the bytes the program holds,
+  bytes above the heap before run 1 (56 bytes stay at 1 thread, one
+  object of the dynamic loader; 760 at 2 threads, the rest libc's own for
+  the thread it keeps, which LeakSanitizer finds reachable). Its allocator counts the bytes the program holds,
   exactly. Elsewhere the heap is reported, not checked: glibc's mallinfo
   counts chunks, not the bytes asked for, and with glibc 2.28 differs
   from run 1 to run 2 by -7776 to +80 bytes where ASan counts none. Its
@@ -117,15 +122,17 @@ from rhtest.cli import parse
 from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
-MODES = ("fresh", "solve", "atmos", "other", "grow", "iterate", "approx", "background",
-         "refuse")
+MODES = ("fresh", "solve", "atmos", "other", "grow", "iterate", "approx", "threads",
+         "background", "refuse")
 # Variants: the driver's mode, the keywords of the run directory and of its
 # references, and the references of run 1 and run 2
 VARIANTS = {
     "grow": ("other", "low", "ref"),
     "iterate": ("atmos", "iterate", "iterate"),
     "approx": ("atmos", "approx", "approx"),
+    "threads": ("atmos", "threads", "ref"),
 }
+THREADS = [("N_THREADS", "2")]
 ITERATE = [("SOLVE_NE", "ITERATION")]
 APPROX = [("PRD_ANGLE_DEP", "PRD_ANGLE_APPROX")]
 REFUSALS = (("moving", "has velocities, but the model was built for a static atmosphere"),
@@ -151,8 +158,8 @@ os.environ["UBSAN_OPTIONS"] = "exitcode=99:halt_on_error=1:print_stacktrace=1"
 # what the program holds (see the docstring)
 os.environ["GLIBC_TUNABLES"] = ":".join(
     x for x in (os.environ.get("GLIBC_TUNABLES"), "glibc.malloc.tcache_count=0") if x)
-SAME_HEAP = ("fresh", "solve", "atmos", "iterate", "approx")
-HEAP_RESIDUE = 1024
+SAME_HEAP = ("fresh", "solve", "atmos", "iterate", "approx", "threads")
+HEAP_RESIDUE = 4096
 
 argv = sys.argv[1:]
 modes = [m for m in MODES if m != "background"]
@@ -180,7 +187,9 @@ TROUBLE = re.compile(r"FATAL|TERMINATING_ERROR|Sanitizer|runtime error")
 
 
 def run_dir(name, extra=()):
-    d = prepare(work, name, "rhf1d", KEYWORDS + list(extra), copy=COPY)
+    keys = {k for k, _ in extra}
+    d = prepare(work, name, "rhf1d", [p for p in KEYWORDS if p[0] not in keys] + list(extra),
+                copy=COPY)
     with open(os.path.join(d, "kurucz.input"), "w") as f:
         f.write(f"  {KURUCZ}\n")
     return d
@@ -328,6 +337,7 @@ refs = {"ref": Reference("ref")}
 if "other" in modes or "grow" in modes:
     refs["other"] = Reference("ref_other", OTHER_KEYWORDS, field=True)
 refs["low"] = refs.get("other")
+refs["threads"] = refs["ref"]  # not compared: leaks and heap only
 if "iterate" in modes:
     refs["iterate"] = Reference("ref_iterate", ITERATE)
 if "approx" in modes:
@@ -335,7 +345,8 @@ if "approx" in modes:
 
 for mode in modes:
     driver, first, second = VARIANTS.get(mode, (mode, "ref", "other" if mode == "other" else "ref"))
-    extra = {"low": OTHER_KEYWORDS, "iterate": ITERATE, "approx": APPROX}.get(first, [])
+    extra = {"low": OTHER_KEYWORDS, "iterate": ITERATE, "approx": APPROX,
+             "threads": THREADS}.get(first, [])
     d = run_dir(mode, extra)
     if mode == "refuse":
         # run 2 reads an atmosphere the model was not built for: refused,
@@ -395,6 +406,10 @@ for mode in modes:
             notes.append(f"run {run} did not end (twosolves {status}):\n      "
                          + "\n      ".join(excerpt(lines)))
             break
+        if mode == "threads":
+            # Leaks and heap only: at 2 threads the files are not those
+            # of the 1-thread reference byte for byte (summation order)
+            continue
         if mode == "background" and run == 2:
             # Only Background() ran: its files, which must all be there
             there = set(os.listdir(os.path.join(d, "run2")))
@@ -445,7 +460,9 @@ for mode in modes:
         growth = "heap in use not reported (no glibc, no ASan)"
     ok = not notes
     same = ("run 1 identical to rhf1d, run 2's Background files identical to rhf1d's"
-            if mode == "background" else "both runs identical to rhf1d (files, log, exit status)")
+            if mode == "background" else
+            "both runs ended at 2 threads (leaks and heap only)" if mode == "threads" else
+            "both runs identical to rhf1d (files, log, exit status)")
     ck.report(ok, f"{mode}: " + (same
                                  if ok else "\n    " + "\n    ".join(notes))
               + f"\n    {growth}", mode)

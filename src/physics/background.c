@@ -953,7 +953,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	}
 	/* --- The passive atoms and molecules (all but H and H2), the
 		   partition functions and the Kurucz lines are model data:
-		   kept, and freed by freeBackgroundModel (Q-64). Their arrays
+		   kept, and freed by freeModel (Q-68). Their arrays
 		   for the atmosphere (LTE populations, number densities,
 		   Doppler velocities, the element populations of the Kurucz
 		   lines) are freed here, as the whole species were before,
@@ -1031,49 +1031,6 @@ static void freePassiveDepthArrays(RHState *rh)
 	}
 }
 /* ------- end ---------------------------- freePassiveDepthArrays.c  */
-
-/* ------- begin -------------------------- freeBackgroundModel.c --- */
-
-void freeBackgroundModel(RHState *rh)
-{
-	register int n;
-
-	/* --- Frees the model data that Background() reads and keeps: the
-		   passive atoms and molecules except H and H2 (atoms[0] and
-		   molecules[0], which the readers require), the partition
-		   functions and ionization potentials of the elements, with the
-		   element populations made for the Kurucz lines, and the Kurucz
-		   lines with their Zeeman patterns. Until Q-64, Background()
-		   freed these at its end unless it was going to be called
-		   again; the complete free path of the model is Q-68. -- ---- */
-
-	for (n = 1; n < rh->atmos.Natom; n++)
-		if (!rh->atmos.atoms[n].active) freeAtom(rh, &rh->atmos.atoms[n]);
-	for (n = 1; n < rh->atmos.Nmolecule; n++)
-		if (!rh->atmos.molecules[n].active && &rh->atmos.molecules[n] != rh->atmos.H2)
-			freeMolecule(rh, &rh->atmos.molecules[n]);
-
-	if (strcmp(rh->input.KuruczData, "none")) {
-		free(rh->atmos.Tpf);
-		rh->atmos.Tpf = NULL;
-		for (n = 0; n < rh->atmos.Nelem; n++) {
-			free(rh->atmos.elements[n].ionpot);
-			rh->atmos.elements[n].ionpot = NULL;
-			if (rh->atmos.elements[n].pf) freeMatrix(rh, (void **) rh->atmos.elements[n].pf);
-			rh->atmos.elements[n].pf = NULL;
-			if (elementState(rh, &rh->atmos.elements[n])->n) freeMatrix(rh, (void **) elementState(rh, &rh->atmos.elements[n])->n);
-			elementState(rh, &rh->atmos.elements[n])->n = NULL;
-		}
-	}
-	for (n = 0; n < rh->atmos.Nrlk; n++) {
-		freeZeeman(rh->atmos.rlk_lines[n].zm);
-	}
-	free(rh->atmos.rlk_lines);
-	rh->atmos.rlk_lines     = NULL;
-	rh->atmos.Nrlk          = 0;
-	rh->background.rlk_read = FALSE;
-}
-/* ------- end ---------------------------- freeBackgroundModel.c --- */
 
 /* --- The background of the state of the map G with ne in the state
 	   (S-2b, docs/SOLVER.md): everything Background() derives from ne

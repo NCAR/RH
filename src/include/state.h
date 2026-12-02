@@ -154,6 +154,10 @@ static inline enum StokesMode stokesMode(const RHState *rh)
 	   its solvers), and the tables read once per process. The
 	   geometry is the program's (freeGeometry of each geometry) -- */
 
+/* freeSolver frees the per-atom, per-molecule and per-element solver
+   records too (Q-66), which the model's atoms refer to: until Q-68's
+   part 2 separates them, freeSolver must be followed by freeModel, not
+   by another solve on the same model */
 void freeSolver(RHState *rh);
 void freeAtmosphere(RHState *rh);
 void freeModel(RHState *rh);
