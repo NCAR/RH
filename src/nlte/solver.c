@@ -1968,26 +1968,3 @@ cleanup:
 	return status;
 }
 /* ------- end ---------------------------- iterateNewton.c --------- */
-
-/* ------- begin -------------------------- freeSolverLayout.c ------ */
-
-void freeSolverLayout(RHState *rh)
-{
-	/* --- The layout of x and u (stateInit, setupVariables), kept from
-		   one solve to the next and freed with the solver (Q-68) -- */
-
-	free(rh->solver.blocks);
-	free(rh->solver.blockStart);
-	free(rh->solver.packBlock);
-	free(rh->solver.carryBlock);
-	free(rh->solver.packStart);
-	free(rh->solver.varScale);
-	rh->solver.blocks     = NULL;
-	rh->solver.blockStart = NULL;
-	rh->solver.packBlock  = NULL;
-	rh->solver.carryBlock = NULL;
-	rh->solver.packStart  = NULL;
-	rh->solver.varScale   = NULL;
-	rh->solver.Nblocks = rh->solver.Npack = rh->solver.Ncarry = 0;
-}
-/* ------- end ---------------------------- freeSolverLayout.c ------ */

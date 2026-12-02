@@ -239,14 +239,8 @@ rh_status backgrOpac(RHState *rh, int Nlambda, double *lambda)
 		fclose(fp_out);
 	}
 
-	/* --- Clean up --                                     ------------ */
-
-	for (n = 0; n < rh->atmos.Natom; n++) freeAtom(rh, rh->atmos.atoms + n);
-	free(rh->atmos.atoms);
-
-	for (n = 0; n < rh->atmos.Nmolecule; n++)
-		freeMolecule(rh, rh->atmos.molecules + n);
-	if (rh->atmos.Nmolecule > 0) free(rh->atmos.molecules);
+	/* --- Clean up: the model is the caller's, freed with freeModel
+		   (Q-68; it was freed here and its pointers left behind) -- -- */
 
 	/* --- Free the temporary space set up by backgroundPrepare -- --- */
 

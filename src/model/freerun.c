@@ -25,6 +25,7 @@
 	   leaves NULL behind, so it may be called once more.
 	   --                                              -------------- */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -55,6 +56,29 @@ static void closeFd(int *fd)
 	*fd = -1;
 }
 /* ------- end ---------------------------- freeMatrixNull.c -------- */
+
+/* ------- begin -------------------------- freeSolverLayout.c ------ */
+
+static void freeSolverLayout(RHState *rh)
+{
+	/* --- The layout of x and u (stateInit, setupVariables), kept from
+		   one solve to the next and freed with the solver (Q-68) -- */
+
+	free(rh->solver.blocks);
+	free(rh->solver.blockStart);
+	free(rh->solver.packBlock);
+	free(rh->solver.carryBlock);
+	free(rh->solver.packStart);
+	free(rh->solver.varScale);
+	rh->solver.blocks     = NULL;
+	rh->solver.blockStart = NULL;
+	rh->solver.packBlock  = NULL;
+	rh->solver.carryBlock = NULL;
+	rh->solver.packStart  = NULL;
+	rh->solver.varScale   = NULL;
+	rh->solver.Nblocks = rh->solver.Npack = rh->solver.Ncarry = 0;
+}
+/* ------- end ---------------------------- freeSolverLayout.c ------ */
 
 /* ------- begin -------------------------- freeSpeciesRecords.c ---- */
 
@@ -183,5 +207,10 @@ void freeRun(RHState *rh)
 	freeSolver(rh);
 	freeAtmosphere(rh);
 	freeModel(rh);
+
+	/* --- The timing file, opened by getCPU at the start of the run - */
+
+	if (rh->stats.fp_CPU != NULL) fclose(rh->stats.fp_CPU);
+	rh->stats.fp_CPU = NULL;
 }
 /* ------- end ---------------------------- freeRun.c --------------- */

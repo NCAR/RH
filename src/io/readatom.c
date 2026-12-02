@@ -26,6 +26,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <math.h>
+#include <stdint.h>
 #include <string.h>
 
 #include "rh.h"
@@ -872,6 +873,23 @@ void initAtomicContinuum(AtomicContinuum *continuum)
 }
 /* ------- end ---------------------------- initAtomicContinuum.c --- */
 
+/* ------- begin -------------------------- ownLambda.c ------------- */
+
+static bool_t ownLambda(RHState *rh, const double *lambda)
+{
+	/* --- Whether a transition's wavelengths are its own array: SortLambda
+		   frees those of an active atom and points them into the
+		   spectrum, which a program without a solver (backgrcontr) never
+		   makes (Q-68) --                              -------------- */
+
+	uintptr_t p = (uintptr_t) lambda, s = (uintptr_t) rh->spectrum.lambda;
+
+	if (lambda == NULL) return FALSE;
+	return (rh->spectrum.lambda == NULL || p < s ||
+			p >= s + (uintptr_t) rh->spectrum.Nspect * sizeof(double));
+}
+/* ------- end ---------------------------- ownLambda.c ------------- */
+
 /* ------- begin -------------------------- freeAtom.c -------------- */
 
 void freeAtom(RHState *rh, Atom *atom)
@@ -981,7 +999,9 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 
 	free(line->c_shift);
 	free(line->c_fraction);
-	line->c_shift = line->c_fraction = NULL; /* lambda points into the spectrum (SortLambda) */
+	line->c_shift = line->c_fraction = NULL;
+	if (ownLambda(rh, line->lambda)) free(line->lambda); /* else in the spectrum (SortLambda) */
+	line->lambda = NULL;
 }
 /* ------- end ---------------------------- freeAtomicLine.c -------- */
 
@@ -1010,7 +1030,8 @@ void freeAtomicContinuum(RHState *rh, AtomicContinuum *continuum)
 		   it into the spectrum (B-72) --              -------------- */
 
 	free(continuum->alpha);
-	if (!atom->active) free(continuum->lambda);
+	if (!atom->active || ownLambda(rh, continuum->lambda)) free(continuum->lambda);
+	continuum->lambda = NULL;
 	if (continuum->bftable.x) pchipTableFree(&continuum->bftable);
 }
 /* ------- end ---------------------------- freeAtomicContinuum.c --- */

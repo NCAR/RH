@@ -77,11 +77,10 @@ int main(int argc, char *argv[])
 
 	free(lambda);
 
-	/* --- Everything freed (Q-68): a model and an atmosphere, no
-		   solver --                                     -------------- */
+	/* --- Everything freed, as a client of the library would (Q-68):
+		   no solve, but the solver records and the background's -- -- */
 
-	freeAtmosphere(rh);
-	freeModel(rh);
+	freeRun(rh);
 	freeGeometry(rh, rh->geometry);
 	freeTables();
 }

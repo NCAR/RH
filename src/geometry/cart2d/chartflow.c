@@ -255,11 +255,11 @@ int main(int argc, char *argv[])
 		if (!result) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Unable to write flow data to file %s", chartFileName);
 		}
+		xdr_destroy(&xdrs);
+		fclose(fp_out); /* each file (Q-68): only the last one was closed */
 
 		if (rh->input.limit_memory) free(J);
 	}
-	xdr_destroy(&xdrs);
-	fclose(fp_out);
 	printTotalCPU(rh);
 
 	free(wave_index);

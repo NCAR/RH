@@ -209,13 +209,6 @@ void freeModel(RHState *rh)
 		free(spectrum->as);
 		spectrum->as = NULL;
 	}
-	free(spectrum->lambda);
-	free(spectrum->PRDindex);
-	free(spectrum->PRDrow);
-	spectrum->lambda   = NULL;
-	spectrum->PRDindex = NULL;
-	spectrum->PRDrow   = NULL;
-	spectrum->Nspect   = 0;
 
 	/* --- Atoms, molecules, elements, Kurucz lines -- ------------- */
 
@@ -238,6 +231,17 @@ void freeModel(RHState *rh)
 	atmos->activemols = NULL;
 	atmos->H2 = atmos->OH = atmos->CH = NULL;
 	atmos->Nmolecule = atmos->Nactivemol = 0;
+
+	/* --- The wavelength grid, after the transitions that point into
+		   it (SortLambda) --                           -------------- */
+
+	free(spectrum->lambda);
+	free(spectrum->PRDindex);
+	free(spectrum->PRDrow);
+	spectrum->lambda   = NULL;
+	spectrum->PRDindex = NULL;
+	spectrum->PRDrow   = NULL;
+	spectrum->Nspect   = 0;
 
 	if (atmos->rlk_lines != NULL) {
 		for (n = 0; n < atmos->Nrlk; n++) freeZeeman(atmos->rlk_lines[n].zm);
