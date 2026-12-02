@@ -143,9 +143,9 @@ static void testPopulations(void)
 	expectError(writePopulations(rh, &atom), RH_E_DATA, "writePopulations",
 				"Unable to open output file " MISSING, nopen, "populations not written");
 
-	molecule.popsFile = MISSING;
-	molecule.Nv       = NLEVEL;
-	molecule.nv       = atomState(rh, &atom)->n;
+	molecule.popsFile                = MISSING;
+	molecule.Nv                      = NLEVEL;
+	moleculeState(rh, &molecule)->nv = atomState(rh, &atom)->n;
 	expectError(readMolPops(rh, &molecule), RH_E_DATA, "readMolPops",
 				"Unable to open input file " MISSING, nopen, "molecular populations missing");
 

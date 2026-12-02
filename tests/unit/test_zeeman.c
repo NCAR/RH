@@ -154,21 +154,24 @@ static void make_line(const Config *c)
 	atom.label = labels;
 	atom.g     = weights;
 	strcpy(atom.ID, "TE");
-	line.atom          = &atom;
-	line.i             = 0;
-	line.j             = 1;
-	line.lambda0       = LAMBDA0;
-	line.g_Lande_eff   = c->g_eff_explicit;
-	line.polarizable   = TRUE;
-	line.symmetric     = FALSE;
-	line.Voigt         = TRUE;
-	line.Grad          = 4.0e9; /* a ~ 0.05 */
-	line.Ncomponent    = 1;
-	line.c_shift       = calloc(1, sizeof(double));
-	line.c_fraction    = malloc(sizeof(double));
-	line.c_fraction[0] = 1.0;
-	line.Nlambda       = NLAMBDA;
-	line.lambda        = malloc(NLAMBDA * sizeof(double));
+	line.atom = &atom;
+	atom.line = &line;
+	free(atomState(rh, &atom)->line);
+	atomState(rh, &atom)->line = (TransitionState *) calloc(1, sizeof(TransitionState)); /* Q-66 */
+	line.i                     = 0;
+	line.j                     = 1;
+	line.lambda0               = LAMBDA0;
+	line.g_Lande_eff           = c->g_eff_explicit;
+	line.polarizable           = TRUE;
+	line.symmetric             = FALSE;
+	line.Voigt                 = TRUE;
+	line.Grad                  = 4.0e9; /* a ~ 0.05 */
+	line.Ncomponent            = 1;
+	line.c_shift               = calloc(1, sizeof(double));
+	line.c_fraction            = malloc(sizeof(double));
+	line.c_fraction[0]         = 1.0;
+	line.Nlambda               = NLAMBDA;
+	line.lambda                = malloc(NLAMBDA * sizeof(double));
 	for (int la = 0; la < NLAMBDA; la++)
 		line.lambda[la] = LAMBDA0 + 0.04 * (2.0 * la / (NLAMBDA - 1) - 1.0);
 }
@@ -181,16 +184,16 @@ static void free_line(void)
 		free(line.zm->shift);
 		free(line.zm);
 	}
-	if (line.phi) {
-		freeMatrix(rh, (void **) line.phi);
-		freeMatrix(rh, (void **) line.phi_Q);
-		freeMatrix(rh, (void **) line.phi_U);
-		freeMatrix(rh, (void **) line.phi_V);
-		freeMatrix(rh, (void **) line.psi_Q);
-		freeMatrix(rh, (void **) line.psi_U);
-		freeMatrix(rh, (void **) line.psi_V);
+	if (lineState(rh, &line)->phi) {
+		freeMatrix(rh, (void **) lineState(rh, &line)->phi);
+		freeMatrix(rh, (void **) lineState(rh, &line)->phi_Q);
+		freeMatrix(rh, (void **) lineState(rh, &line)->phi_U);
+		freeMatrix(rh, (void **) lineState(rh, &line)->phi_V);
+		freeMatrix(rh, (void **) lineState(rh, &line)->psi_Q);
+		freeMatrix(rh, (void **) lineState(rh, &line)->psi_U);
+		freeMatrix(rh, (void **) lineState(rh, &line)->psi_V);
 	}
-	free(line.wphi);
+	free(lineState(rh, &line)->wphi);
 	free(line.c_shift);
 	free(line.c_fraction);
 	free(line.lambda);
@@ -441,10 +444,10 @@ static void check_profiles(const Config *c, bool_t verbose)
 					field_angles(k, mu, to_obs, &ct, &c2x, &s2x);
 					expected_profiles(&p, v, a, Larmor * points[k].B / vb, ct, c2x, s2x, &e);
 
-					double got[7]  = {line.phi[lamu][k], line.phi_Q[lamu][k],
-									  line.phi_U[lamu][k], line.phi_V[lamu][k],
-									  line.psi_Q[lamu][k], line.psi_U[lamu][k],
-									  line.psi_V[lamu][k]},
+					double got[7]  = {lineState(rh, &line)->phi[lamu][k], lineState(rh, &line)->phi_Q[lamu][k],
+									  lineState(rh, &line)->phi_U[lamu][k], lineState(rh, &line)->phi_V[lamu][k],
+									  lineState(rh, &line)->psi_Q[lamu][k], lineState(rh, &line)->psi_U[lamu][k],
+									  lineState(rh, &line)->psi_V[lamu][k]},
 						   want[7] = {e.phi, e.phi_Q, e.phi_U, e.phi_V,
 									  e.psi_Q, e.psi_U, e.psi_V};
 
@@ -555,13 +558,13 @@ static void check_milne_eddington(const MECase *mc, bool_t verbose)
 	CHECK(Profile(rh, &line) == RH_OK, "%s: Profile failed: %s", c->name, rh->error.message);
 	for (int la = 0; la < NLAMBDA; la++) {
 		int lamu          = 2 * (NRAYS * la + mu) + 1;
-		me_profile[la][0] = line.phi[lamu][k];
-		me_profile[la][1] = line.phi_Q[lamu][k];
-		me_profile[la][2] = line.phi_U[lamu][k];
-		me_profile[la][3] = line.phi_V[lamu][k];
-		me_profile[la][4] = line.psi_Q[lamu][k];
-		me_profile[la][5] = line.psi_U[lamu][k];
-		me_profile[la][6] = line.psi_V[lamu][k];
+		me_profile[la][0] = lineState(rh, &line)->phi[lamu][k];
+		me_profile[la][1] = lineState(rh, &line)->phi_Q[lamu][k];
+		me_profile[la][2] = lineState(rh, &line)->phi_U[lamu][k];
+		me_profile[la][3] = lineState(rh, &line)->phi_V[lamu][k];
+		me_profile[la][4] = lineState(rh, &line)->psi_Q[lamu][k];
+		me_profile[la][5] = lineState(rh, &line)->psi_U[lamu][k];
+		me_profile[la][6] = lineState(rh, &line)->psi_V[lamu][k];
 	}
 	solve_me_slab(mu, chi_l, Iem);
 

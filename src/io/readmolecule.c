@@ -231,8 +231,14 @@ rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t a
 	}
 	/* --- Sort transitions within each molecule in wavelength -- ----- */
 
-	if (molecule->Nrt > 0)
+	if (molecule->Nrt > 0) {
 		qsort(molecule->mrt, molecule->Nrt, sizeof(MolecularLine), mrt_ascend);
+
+		/* --- The records of its lines, in the sorted order (Q-66) - */
+
+		moleculeState(rh, molecule)->line =
+			(MolLineState *) callocOrAbort(molecule->Nrt, sizeof(MolLineState));
+	}
 
 	if (active) {
 		/* --- Collisional rates exist only for CO (cocollisions.c);
@@ -342,7 +348,7 @@ rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName, bool_t a
 		}
 		/* --- Allocate space for thread dependent quantities -- -------- */
 
-		molecule->rhth =
+		moleculeState(rh, molecule)->rhth =
 			(rhthread *) callocOrAbort(rh->input.Nthreads, sizeof(rhthread));
 	}
 
@@ -375,17 +381,9 @@ void initMolecule(Molecule *molecule)
 	molecule->Nv = molecule->NJ = 0;
 	molecule->Nconfig           = 0;
 	molecule->Ediss = molecule->Tmin = molecule->Tmax = molecule->weight = 0.0;
-	molecule->vbroad                                                     = NULL;
-	molecule->pf_coef = molecule->eqc_coef = molecule->pf = NULL;
-	molecule->pfv                                         = NULL;
-	molecule->initial_solution                            = UNKNOWN;
-	molecule->n                                           = NULL;
-	molecule->nv = molecule->nvstar = NULL;
-	molecule->C_ul                  = NULL;
-	molecule->Gamma                 = NULL;
-	molecule->mrt                   = NULL;
-	molecule->Ng_nv                 = NULL;
-	molecule->atmos_generation      = 0;
+	molecule->pf_coef = molecule->eqc_coef = NULL;
+	molecule->initial_solution             = UNKNOWN;
+	molecule->mrt                          = NULL;
 }
 /* ------- end ---------------------------- initMolecule.c ---------- */
 
@@ -401,12 +399,12 @@ void moleculeDepthArrays(RHState *rh, Molecule *molecule)
 		   current atmosphere (readMolecule; Background() again for a
 		   passive molecule, Q-64) --                     -------------- */
 
-	molecule->n      = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	molecule->vbroad = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	moleculeState(rh, molecule)->n      = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	moleculeState(rh, molecule)->vbroad = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
 	vtherm = 2.0 * KBOLTZMANN / (AMU * molecule->weight);
 	for (k = 0; k < rh->atmos.Nspace; k++)
-		molecule->vbroad[k] = sqrt(vtherm * rh->atmos.T[k] + SQ(rh->atmos.vturb[k]));
+		moleculeState(rh, molecule)->vbroad[k] = sqrt(vtherm * rh->atmos.T[k] + SQ(rh->atmos.vturb[k]));
 }
 /* ------- end ---------------------------- moleculeDepthArrays.c --- */
 
@@ -422,7 +420,7 @@ void passiveMoleculePf(RHState *rh, Molecule *molecule)
 		   from a polynomial in T --                 -------------- */
 
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			molecule->pf[k] = partfunction(rh, molecule, rh->atmos.T[k]);
+			moleculeState(rh, molecule)->pf[k] = partfunction(rh, molecule, rh->atmos.T[k]);
 	}
 }
 /* ------- end ---------------------------- passiveMoleculePf.c ----- */
@@ -444,19 +442,19 @@ void moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce)
 		   molecule's fits (N-53), with readMolecule's routine name as
 		   before --                                     -------------- */
 
-	if (molecule->atmos_generation == rh->atmos.generation) return;
+	if (moleculeState(rh, molecule)->atmos_generation == rh->atmos.generation) return;
 
-	freeMoleculeDepthArrays(molecule);
-	molecule->pf = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	freeMoleculeDepthArrays(rh, molecule);
+	moleculeState(rh, molecule)->pf = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	moleculeDepthArrays(rh, molecule);
 
 	if (molecule->active) {
-		molecule->nv     = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-										 rh->atmos.Nspace);
-		molecule->nvstar = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-										 rh->atmos.Nspace);
-		molecule->pfv    = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-										 rh->atmos.Nspace);
+		moleculeState(rh, molecule)->nv     = matrix_double(rh, molecule->Nv * molecule->Nconfig,
+															rh->atmos.Nspace);
+		moleculeState(rh, molecule)->nvstar = matrix_double(rh, molecule->Nv * molecule->Nconfig,
+															rh->atmos.Nspace);
+		moleculeState(rh, molecule)->pfv    = matrix_double(rh, molecule->Nv * molecule->Nconfig,
+															rh->atmos.Nspace);
 
 		/* --- Vibrational partition functions of the molecule and each
 			   of its vibrational states --               -------------- */
@@ -489,7 +487,7 @@ void moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce)
 					molecule->Tmax, Tlo, Thi);
 		}
 	}
-	molecule->atmos_generation = rh->atmos.generation;
+	moleculeState(rh, molecule)->atmos_generation = rh->atmos.generation;
 }
 /* ------- end ---------------------------- moleculeAtmosArrays.c --- */
 
@@ -497,22 +495,22 @@ void moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce)
 
 #define freeMatrixNULL(m) (free((m)[0]), free(m), (m) = NULL)
 
-void freeMoleculeDepthArrays(Molecule *molecule)
+void freeMoleculeDepthArrays(RHState *rh, Molecule *molecule)
 {
 	/* --- The arrays of a molecule that depend on the atmosphere
 		   (Q-64; for an active one also those of its vibrational
 		   states, Q-65); NULL-safe --                    -------------- */
 
-	free(molecule->pf);
-	free(molecule->n);
-	free(molecule->vbroad);
-	molecule->pf     = NULL;
-	molecule->n      = NULL;
-	molecule->vbroad = NULL;
-	if (molecule->nv != NULL) freeMatrixNULL(molecule->nv);
-	if (molecule->nvstar != NULL) freeMatrixNULL(molecule->nvstar);
-	if (molecule->pfv != NULL) freeMatrixNULL(molecule->pfv);
-	molecule->atmos_generation = 0;
+	free(moleculeState(rh, molecule)->pf);
+	free(moleculeState(rh, molecule)->n);
+	free(moleculeState(rh, molecule)->vbroad);
+	moleculeState(rh, molecule)->pf     = NULL;
+	moleculeState(rh, molecule)->n      = NULL;
+	moleculeState(rh, molecule)->vbroad = NULL;
+	if (moleculeState(rh, molecule)->nv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nv);
+	if (moleculeState(rh, molecule)->nvstar != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nvstar);
+	if (moleculeState(rh, molecule)->pfv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->pfv);
+	moleculeState(rh, molecule)->atmos_generation = 0;
 }
 /* ------- end ---------------------------- freeMoleculeDepthArrays.c */
 
@@ -545,24 +543,24 @@ void freeMolecule(RHState *rh, Molecule *molecule)
 	free(molecule->pt_count);
 
 	if (molecule->Npf > 0) free(molecule->pf_coef);
-	free(molecule->pf);
+	free(moleculeState(rh, molecule)->pf);
 	if (molecule->Neqc > 0) free(molecule->eqc_coef);
 
-	free(molecule->n);
-	free(molecule->vbroad);
+	free(moleculeState(rh, molecule)->n);
+	free(moleculeState(rh, molecule)->vbroad);
 
 	if (molecule->active) {
 		free(molecule->configs);
-		if (molecule->nv != NULL) freeMatrixNULL(molecule->nv); /* made per atmosphere */
-		if (molecule->nvstar != NULL) freeMatrixNULL(molecule->nvstar);
-		if (molecule->pfv != NULL) freeMatrixNULL(molecule->pfv);
+		if (moleculeState(rh, molecule)->nv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nv); /* made per atmosphere */
+		if (moleculeState(rh, molecule)->nvstar != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nvstar);
+		if (moleculeState(rh, molecule)->pfv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->pfv);
 
 		free(molecule->popsFile);
 
 		/* --- Per-thread work arrays, allocated lazily in alloc_as() -- - */
 
 		for (nt = 0; nt < rh->input.Nthreads; nt++) {
-			struct rhthread *th = &molecule->rhth[nt];
+			struct rhthread *th = &moleculeState(rh, molecule)->rhth[nt];
 
 			free(th->eta);
 			if (th->Nrt_alloc > 0) {
@@ -572,7 +570,7 @@ void freeMolecule(RHState *rh, Molecule *molecule)
 			}
 			if (th->Gamma != NULL) freeMatrix(rh, (void **) th->Gamma);
 		}
-		free(molecule->rhth);
+		free(moleculeState(rh, molecule)->rhth);
 	}
 
 	if (molecule->Nrt > 0) {
@@ -580,6 +578,8 @@ void freeMolecule(RHState *rh, Molecule *molecule)
 			freeMolLine(rh, &molecule->mrt[kr]);
 		free(molecule->mrt);
 	}
+	free(moleculeState(rh, molecule)->line);
+	moleculeState(rh, molecule)->line = NULL;
 }
 /* ------- end ---------------------------- freeMolecule.c ---------- */
 
@@ -597,8 +597,6 @@ void initMolLine(MolecularLine *mrt, enum type line_type)
 	mrt->Nlambda = mrt->Nblue = 0;
 	mrt->lambda0 = mrt->isotope_frac = 0.0;
 	mrt->lambda                      = NULL;
-	mrt->phi                         = NULL;
-	mrt->wphi                        = NULL;
 	mrt->wquad                       = NULL;
 	mrt->Ei = mrt->Ej = mrt->gi = mrt->gj = 0.0;
 	mrt->Grad = mrt->qwing = mrt->qcore = 0.0;
@@ -620,8 +618,8 @@ void freeMolLine(RHState *rh, MolecularLine *mrt)
 	Molecule *molecule = mrt->molecule;
 
 	if (molecule->active) {
-		freeMatrix(rh, (void **) mrt->phi);
-		free(mrt->phi);
+		freeMatrix(rh, (void **) molLineState(rh, mrt)->phi);
+		free(molLineState(rh, mrt)->phi);
 		free(mrt->wquad);
 	}
 
@@ -1094,6 +1092,12 @@ rh_status readMolecularModels(RHState *rh)
 	rh->atmos.molecules =
 		(Molecule *) mallocOrAbort(rh->atmos.Nmolecule * sizeof(Molecule));
 
+	/* --- Their solver records (Q-66), zeroed --        -------------- */
+
+	free(rh->species.molecules);
+	rh->species.molecules = (MoleculeState *) callocOrAbort(rh->atmos.Nmolecule, sizeof(MoleculeState));
+	rh->species.Nmolecule = rh->atmos.Nmolecule;
+
 	rh->atmos.H2 = NULL;
 	rh->atmos.OH = NULL;
 	rh->atmos.CH = NULL;
@@ -1129,7 +1133,8 @@ rh_status readMolecularModels(RHState *rh)
 			}
 		}
 
-		molecule = &rh->atmos.molecules[n];
+		molecule        = &rh->atmos.molecules[n];
+		molecule->index = n;
 		RH_TRY_GOTO(result, failed,
 					readMolecule(rh, molecule, filename,
 								 active = (strstr(actionKey, "ACTIVE") ? TRUE : FALSE)));

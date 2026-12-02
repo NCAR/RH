@@ -102,7 +102,7 @@ bool_t xdr_molecules(RHState *rh, XDR *xdrs, Molecule *molecules)
 		result &= xdr_double(xdrs, &molecule->Tmin);
 		result &= xdr_double(xdrs, &molecule->Tmax);
 
-		result &= xdr_vector(xdrs, (char *) molecule->n, rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) moleculeState(rh, molecule)->n, rh->atmos.Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 		if (molecule->Nv > 0 && molecule->NJ > 0) {

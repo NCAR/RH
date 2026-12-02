@@ -66,11 +66,10 @@ typedef struct rhthread         rhthread;
 struct AtomicLine {
 	bool_t       symmetric, polarizable, Voigt, PRD;
 	enum vdWaals vdWaals;
-	int          i, j, Nlambda, Nblue, Ncomponent, Nxrd, fd_profile,
-		**id0, **id1;
-	double lambda0, *lambda, isotope_frac, g_Lande_eff,
-		Aji, Bji, Bij, *wphi, *Qelast, Grad, cvdWaals[4],
-		cStark, qcore, qwing, **rho_prd, *c_shift, *c_fraction, **frac;
+	int          i, j, Nlambda, Nblue, Ncomponent, Nxrd;
+	double       lambda0, *lambda, isotope_frac, g_Lande_eff,
+		Aji, Bji, Bij, Grad, cvdWaals[4],
+		cStark, qcore, qwing, *c_shift, *c_fraction;
 
 	/* --- Wavelength integration weights (nm) on the merged grid where
 		   they differ from the trapezoid; NULL otherwise (N-62,
@@ -78,17 +77,6 @@ struct AtomicLine {
 
 	double *wquad;
 
-	/* --- Absorption profiles (and the Stokes and magneto-optical
-		   profiles), stored in single precision: they are by far the
-		   largest arrays in angle-dependent runs (M-1). They are
-		   computed in double, rounded once on storage, and wphi
-		   normalizes the stored values. --             -------------- */
-
-	float **phi, **phi_Q, **phi_U, **phi_V, **psi_Q, **psi_U, **psi_V;
-	FILE   *fp_GII;
-	long   *prd_block; /* sizes of the per-location blocks of the
-						  folded PRD weights in fp_GII (scatter.c) */
-	struct Ng       *Ng_prd;
 	Atom            *atom;
 	AtomicLine     **xrd;
 	ZeemanMultiplet *zm;
@@ -110,10 +98,9 @@ typedef struct {
 	char      configi[3], configj[3], parityi[2], parityj[2];
 	int       vi, vj, Nlambda, Nblue, subi, subj, Lambdai, Lambdaj, ecnoi, ecnoj;
 	double    lambda0, *lambda, isotope_frac, Ei, Ej, gi, gj, Si, Sj,
-		Omegai, Omegaj, *wphi, g_Lande_eff,
+		Omegai, Omegaj, g_Lande_eff,
 		Grad, qcore, qwing, Aji, Bji, Bij;
 	double          *wquad; /* as in AtomicLine (N-62) */
-	float          **phi;   /* Absorption profile, single precision (M-1) */
 	Molecule        *molecule;
 	ZeemanMultiplet *zm;
 } MolecularLine;
@@ -206,6 +193,23 @@ typedef struct {
 
 typedef struct TransitionState {
 	double *Rij, *Rji, **Rij_thread, **Rji_thread;
+
+	/* --- Of lines only (part 3): the absorption profiles (and the
+		   Stokes and magneto-optical profiles), stored in single
+		   precision: they are by far the largest arrays in
+		   angle-dependent runs (M-1). They are computed in double,
+		   rounded once on storage, and wphi normalizes the stored
+		   values. Then the PRD state: Qelast, rho_prd and its Ng
+		   structure, the file of the folded PRD weights with the sizes of
+		   its per-location blocks (scatter.c), the file of the profile
+		   with LIMIT_MEMORY, and the hybrid-PRD tables --  ---------- */
+
+	float    **phi, **phi_Q, **phi_U, **phi_V, **psi_Q, **psi_U, **psi_V;
+	double    *wphi, *Qelast, **rho_prd, **frac;
+	struct Ng *Ng_prd;
+	FILE      *fp_GII;
+	long      *prd_block;
+	int        fd_profile, **id0, **id1;
 } TransitionState;
 
 typedef struct AtomState {
@@ -217,15 +221,32 @@ typedef struct AtomState {
 	TransitionState *line, *continuum; /* Nline and Ncont, per line */
 } AtomState;
 
+/* --- A molecule (part 3): its depth arrays, populations, rates and
+	   per-thread accumulators, and the profiles of its lines --  --- */
+
+typedef struct MolLineState {
+	float **phi;
+	double *wphi;
+} MolLineState;
+
+typedef struct MoleculeState {
+	int           atmos_generation;
+	double       *vbroad, *pf, **pfv, *n, **nv, **nvstar, *C_ul, **Gamma;
+	struct Ng    *Ng_nv;
+	rhthread     *rhth;
+	MolLineState *line; /* Nrt, per line */
+} MoleculeState;
+
 typedef struct ElementState {
 	int      n_generation;
 	double **n;
 } ElementState;
 
 typedef struct SpeciesState {
-	int           Natom, Nelem;
-	AtomState    *atoms;
-	ElementState *elements;
+	int            Natom, Nelem, Nmolecule;
+	AtomState     *atoms;
+	ElementState  *elements;
+	MoleculeState *molecules;
 } SpeciesState;
 
 struct Molecule {
@@ -234,12 +255,9 @@ struct Molecule {
 	enum fit_type fit;
 	enum solution initial_solution;
 	int          *pt_index, *pt_count, Nelement, Nnuclei, Npf, Neqc, Nrt,
-		charge, Nconfig, Nv, NJ, activeindex, atmos_generation;
-	double Ediss, Tmin, Tmax, weight, *vbroad, *pf_coef, *eqc_coef,
-		*pf, **pfv, *n, **nv, **nvstar, *C_ul, **Gamma;
+		charge, Nconfig, Nv, NJ, activeindex, index;
+	double         Ediss, Tmin, Tmax, weight, *pf_coef, *eqc_coef;
 	MolecularLine *mrt;
-	struct Ng     *Ng_nv;
-	rhthread      *rhth;
 };
 
 typedef struct {
@@ -335,7 +353,7 @@ void                   freeAtomAtmosArrays(RHState *rh, Atom *atom);
 void                   moleculeDepthArrays(RHState *rh, Molecule *molecule);
 void                   passiveMoleculePf(RHState *rh, Molecule *molecule);
 void                   moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce);
-void                   freeMoleculeDepthArrays(Molecule *molecule);
+void                   freeMoleculeDepthArrays(RHState *rh, Molecule *molecule);
 void                   molecularAtmosArrays(RHState *rh);
 void                   distribute_nH(RHState *rh);
 RH_NODISCARD rh_status atmosArrays(RHState *rh);

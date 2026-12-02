@@ -117,7 +117,7 @@ long stateInit(RHState *rh)
 	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 		molecule = rh->atmos.activemols[nact];
 		sprintf(name, "populations %s", molecule->ID);
-		addBlock(rh, name, molecule->nv[0], (long) molecule->Nv * rh->atmos.Nspace,
+		addBlock(rh, name, moleculeState(rh, molecule)->nv[0], (long) molecule->Nv * rh->atmos.Nspace,
 				 BLOCK_MOLECULE, molecule);
 	}
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
@@ -126,7 +126,7 @@ long stateInit(RHState *rh)
 			line = atom->line + kr;
 			if (line->PRD) {
 				sprintf(name, "rho %s %d-%d", atom->ID, line->j, line->i);
-				addBlock(rh, name, line->rho_prd[0], PRDRhoSize(rh, line), BLOCK_RHO, atom);
+				addBlock(rh, name, lineState(rh, line)->rho_prd[0], PRDRhoSize(rh, line), BLOCK_RHO, atom);
 			}
 		}
 	}
@@ -367,7 +367,7 @@ static rh_status prdSubIterations(RHState *rh, int Nsub, double *drhomax_out)
 
 				N   = PRDRhoSize(rh, line);
 				old = (double *) reallocOrAbort(old, N * sizeof(double));
-				memcpy(old, line->rho_prd[0], N * sizeof(double));
+				memcpy(old, lineState(rh, line)->rho_prd[0], N * sizeof(double));
 
 				if (rh->input.PRD_angle_dep == PRD_ANGLE_DEP)
 					RH_TRY_GOTO(status, cleanup, PRDAngleScatter(rh, line));
@@ -564,8 +564,8 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 		molecule = rh->atmos.activemols[nact];
 		Ngorder  = (rh->input.accelerate_mols) ? rh->input.Ngorder : 0;
 
-		molecule->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos.Nspace, rh->input.Ngdelay,
-								 Ngorder, rh->input.Ngperiod, molecule->nv[0]);
+		moleculeState(rh, molecule)->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos.Nspace, rh->input.Ngdelay,
+													Ngorder, rh->input.Ngperiod, moleculeState(rh, molecule)->nv[0]);
 	}
 	stateGather(rh, x);
 
@@ -599,10 +599,10 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 		}
 		for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 			molecule = rh->atmos.activemols[nact];
-			RH_TRY_GOTO(result, cleanup, Accelerate(rh, molecule->Ng_nv, molecule->nv[0], &accel));
+			RH_TRY_GOTO(result, cleanup, Accelerate(rh, moleculeState(rh, molecule)->Ng_nv, moleculeState(rh, molecule)->nv[0], &accel));
 			snprintf(label, sizeof(label), " %s ,", molecule->ID);
-			dpops = MaxChange(rh, molecule->Ng_nv, label, quiet = FALSE);
-			Message(rh, "%s", NgStatus(molecule->Ng_nv, accel, status, sizeof(status)));
+			dpops = MaxChange(rh, moleculeState(rh, molecule)->Ng_nv, label, quiet = FALSE);
+			Message(rh, "%s", NgStatus(moleculeState(rh, molecule)->Ng_nv, accel, status, sizeof(status)));
 			dpopsmax = MAX(dpops, dpopsmax);
 		}
 		if (rh->input.solve_ne == ITERATION) {
@@ -665,8 +665,8 @@ cleanup:
 	}
 	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 		molecule = rh->atmos.activemols[nact];
-		freeMatrix(rh, (void **) molecule->Gamma);
-		NgFree(rh, molecule->Ng_nv);
+		freeMatrix(rh, (void **) moleculeState(rh, molecule)->Gamma);
+		NgFree(rh, moleculeState(rh, molecule)->Ng_nv);
 	}
 	free(x);
 	free(saved);
@@ -1520,7 +1520,7 @@ cleanup:
 	for (n = 0; n < rh->atmos.Nactiveatom; n++)
 		freeMatrix(rh, (void **) atomState(rh, rh->atmos.activeatoms[n])->Gamma);
 	for (n = 0; n < rh->atmos.Nactivemol; n++)
-		freeMatrix(rh, (void **) rh->atmos.activemols[n]->Gamma);
+		freeMatrix(rh, (void **) moleculeState(rh, rh->atmos.activemols[n])->Gamma);
 
 	andersonFree(a);
 	free(x);
@@ -1946,7 +1946,7 @@ cleanup:
 	for (i = 0; i < rh->atmos.Nactiveatom; i++)
 		freeMatrix(rh, (void **) atomState(rh, rh->atmos.activeatoms[i])->Gamma);
 	for (i = 0; i < rh->atmos.Nactivemol; i++)
-		freeMatrix(rh, (void **) rh->atmos.activemols[i]->Gamma);
+		freeMatrix(rh, (void **) moleculeState(rh, rh->atmos.activemols[i])->Gamma);
 
 	gmresFree(gm);
 	free(x);

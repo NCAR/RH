@@ -397,20 +397,20 @@ rh_status initSolution(RHState *rh)
 
 		for (i = 0; i < molecule->Nv; i++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				molecule->nvstar[i][k] = molecule->n[k] *
-										 molecule->pfv[i][k] / molecule->pf[k];
+				moleculeState(rh, molecule)->nvstar[i][k] = moleculeState(rh, molecule)->n[k] *
+															moleculeState(rh, molecule)->pfv[i][k] / moleculeState(rh, molecule)->pf[k];
 		}
 		/* --- Allocate memory for the rate equation matrix -- ---------- */
 
 		RH_TRY_GOTO(status, failed,
-					allocMatrixDouble(rh, SQ(molecule->Nv), rh->atmos.Nspace, &molecule->Gamma));
+					allocMatrixDouble(rh, SQ(molecule->Nv), rh->atmos.Nspace, &moleculeState(rh, molecule)->Gamma));
 
 		switch (molecule->initial_solution) {
 
 		case LTE_POPULATIONS:
 			for (i = 0; i < molecule->Nv; i++) {
 				for (k = 0; k < rh->atmos.Nspace; k++)
-					molecule->nv[i][k] = molecule->nvstar[i][k];
+					moleculeState(rh, molecule)->nv[i][k] = moleculeState(rh, molecule)->nvstar[i][k];
 			}
 			break;
 

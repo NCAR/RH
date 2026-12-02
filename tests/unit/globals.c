@@ -29,11 +29,14 @@ RHState *const  rh       = &rh_state;
 
 #define TEST_NATOM 8
 #define TEST_NELEM 128
+#define TEST_NMOL  8
 
 __attribute__((constructor)) static void testSpeciesRecords(void)
 {
-	rh_state.species.atoms    = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));
-	rh_state.species.elements = (ElementState *) calloc(TEST_NELEM, sizeof(ElementState));
-	rh_state.species.Natom    = TEST_NATOM;
-	rh_state.species.Nelem    = TEST_NELEM;
+	rh_state.species.atoms     = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));
+	rh_state.species.elements  = (ElementState *) calloc(TEST_NELEM, sizeof(ElementState));
+	rh_state.species.molecules = (MoleculeState *) calloc(TEST_NMOL, sizeof(MoleculeState));
+	rh_state.species.Natom     = TEST_NATOM;
+	rh_state.species.Nelem     = TEST_NELEM;
+	rh_state.species.Nmolecule = TEST_NMOL;
 }

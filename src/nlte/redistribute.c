@@ -46,7 +46,7 @@
 double PRDDamp(RHState *rh, AtomicLine *line, const double *old, long N)
 {
 	const double w   = rh->input.PRD_damping;
-	double      *rho = line->rho_prd[0], dmax = 0.0;
+	double      *rho = lineState(rh, line)->rho_prd[0], dmax = 0.0;
 
 	if (!rh->redistribute.dampingNoted) {
 		Message(rh, " PRD sub-iterations: PRD_DAMPING = %g\n", w);
@@ -86,7 +86,7 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line = &atom->line[kr];
-			if (line->PRD && line->Ng_prd == NULL) {
+			if (line->PRD && lineState(rh, line)->Ng_prd == NULL) {
 				NlamuL = PRDRhoSize(rh, line);
 				if (NlamuL > INT_MAX) {
 					return Fail(rh, RH_E_INPUT, routineName, "PRD line %d -> %d: %ld values of rho, too many for"
@@ -95,9 +95,9 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 				}
 				Nlamu = (int) NlamuL;
 
-				line->Ng_prd = NgInit(rh, Nlamu, rh->input.PRD_Ngdelay,
-									  rh->input.PRD_Ngorder, rh->input.PRD_Ngperiod,
-									  line->rho_prd[0]);
+				lineState(rh, line)->Ng_prd = NgInit(rh, Nlamu, rh->input.PRD_Ngdelay,
+													 rh->input.PRD_Ngorder, rh->input.PRD_Ngperiod,
+													 lineState(rh, line)->rho_prd[0]);
 			}
 		}
 	}
@@ -116,20 +116,20 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 				line = &atom->line[kr];
 				if (line->PRD) {
 					if (rh->input.PRD_damping != 1.0) {
-						old = (double *) reallocOrAbort(old, (size_t) line->Ng_prd->N * sizeof(double));
-						memcpy(old, line->rho_prd[0], (size_t) line->Ng_prd->N * sizeof(double));
+						old = (double *) reallocOrAbort(old, (size_t) lineState(rh, line)->Ng_prd->N * sizeof(double));
+						memcpy(old, lineState(rh, line)->rho_prd[0], (size_t) lineState(rh, line)->Ng_prd->N * sizeof(double));
 					}
 					if (rh->input.PRD_angle_dep == PRD_ANGLE_DEP)
 						RH_TRY_GOTO(result, cleanup, PRDAngleScatter(rh, line));
 					else
 						RH_TRY_GOTO(result, cleanup, PRDScatter(rh, line));
-					dres = PRDDamp(rh, line, old, line->Ng_prd->N);
+					dres = PRDDamp(rh, line, old, lineState(rh, line)->Ng_prd->N);
 
 					/* --- Damped, the change of rho is PRD_DAMPING times
 						   the residual; the log and the PRD_ITER_LIMIT
 						   test use the residual (N-38) --  -------------- */
 
-					RH_TRY_GOTO(result, cleanup, Accelerate(rh, line->Ng_prd, line->rho_prd[0], &accel));
+					RH_TRY_GOTO(result, cleanup, Accelerate(rh, lineState(rh, line)->Ng_prd, lineState(rh, line)->rho_prd[0], &accel));
 
 					/* --- Fails if rho <= 0 or not finite (N-4). SOLVER =
 						   NG has no trial evaluations, so valid = FALSE
@@ -143,18 +143,18 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 					}
 					snprintf(label, sizeof(label),
 							 "  PRD: iter #%d, atom %s, line %d,",
-							 line->Ng_prd->count - 1, atom->ID, kr);
+							 lineState(rh, line)->Ng_prd->count - 1, atom->ID, kr);
 					if (rh->input.PRD_damping == 1.0)
-						drho = MaxChange(rh, line->Ng_prd, label, quiet = FALSE);
+						drho = MaxChange(rh, lineState(rh, line)->Ng_prd, label, quiet = FALSE);
 					else {
 						/* --- After an accepted Ng step, its jump counts
 							   too (code review) --          -------------- */
 
-						drho = accel ? MAX(dres, MaxChange(rh, line->Ng_prd, label, quiet = TRUE))
+						drho = accel ? MAX(dres, MaxChange(rh, lineState(rh, line)->Ng_prd, label, quiet = TRUE))
 									 : dres;
 						fprintf(logFile(rh), "%s delta = %6.4E", label, drho);
 					}
-					Message(rh, "%s", NgStatus(line->Ng_prd, accel, status, sizeof(status)));
+					Message(rh, "%s", NgStatus(lineState(rh, line)->Ng_prd, accel, status, sizeof(status)));
 
 					drhomax = MAX(drho, drhomax);
 				}

@@ -280,16 +280,16 @@ rh_status statEquilMolecule(RHState *rh, struct Molecule *molecule, int isum)
 	A   = matrix_double(rh, Nlevel, Nlevel);
 
 	for (k = 0; k < rh->atmos.Nspace; k++) {
-		if (molecule->n[k] > 0.0) {
-			for (vi = 0; vi < Nlevel; vi++) n_k[vi] = molecule->nv[vi][k];
+		if (moleculeState(rh, molecule)->n[k] > 0.0) {
+			for (vi = 0; vi < Nlevel; vi++) n_k[vi] = moleculeState(rh, molecule)->nv[vi][k];
 
 			RH_TRY_GOTO(status, cleanup,
-						solveRates(rh, Nlevel, molecule->Gamma, k, isum, molecule->n[k], n_k,
+						solveRates(rh, Nlevel, moleculeState(rh, molecule)->Gamma, k, isum, moleculeState(rh, molecule)->n[k], n_k,
 								   R, A, &fb));
-			for (vi = 0; vi < Nlevel; vi++) molecule->nv[vi][k] = n_k[vi];
+			for (vi = 0; vi < Nlevel; vi++) moleculeState(rh, molecule)->nv[vi][k] = n_k[vi];
 			Nsolved++;
 		} else
-			for (vi = 0; vi < Nlevel; vi++) molecule->nv[vi][k] = 0.0;
+			for (vi = 0; vi < Nlevel; vi++) moleculeState(rh, molecule)->nv[vi][k] = 0.0;
 	}
 	workRates(rh, Nsolved, fb.Nlu);
 	if (fb.Nlu) reportFallback(rh, molecule->ID, &fb, NULL, Nlevel);
@@ -339,11 +339,11 @@ rh_status updatePopulations(RHState *rh, int niter, double *dpopsmax_out)
 		molecule = rh->atmos.activemols[nact];
 
 		RH_TRY(statEquilMolecule(rh, molecule, 0));
-		RH_TRY(Accelerate(rh, molecule->Ng_nv, molecule->nv[0], &accel));
+		RH_TRY(Accelerate(rh, moleculeState(rh, molecule)->Ng_nv, moleculeState(rh, molecule)->nv[0], &accel));
 
 		snprintf(label, sizeof(label), " %s ,", molecule->ID);
-		dpops = MaxChange(rh, molecule->Ng_nv, label, quiet = FALSE);
-		Message(rh, "%s", NgStatus(molecule->Ng_nv, accel, status, sizeof(status)));
+		dpops = MaxChange(rh, moleculeState(rh, molecule)->Ng_nv, label, quiet = FALSE);
+		Message(rh, "%s", NgStatus(moleculeState(rh, molecule)->Ng_nv, accel, status, sizeof(status)));
 
 		dpopsmax = MAX(dpops, dpopsmax);
 	}

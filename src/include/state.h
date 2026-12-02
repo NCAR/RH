@@ -100,6 +100,25 @@ static inline TransitionState *continuumState(RHState *rh, const AtomicContinuum
 	return &atomState(rh, continuum->atom)->continuum[continuum - continuum->atom->continuum];
 }
 
+static inline MoleculeState *moleculeState(RHState *rh, const Molecule *molecule)
+{
+#ifndef NDEBUG
+	RH_ASSERT(rh, molecule->index >= 0 && molecule->index < rh->species.Nmolecule,
+			  "moleculeState", "molecule %s has no solver record (index %d of %d)",
+			  molecule->ID, molecule->index, rh->species.Nmolecule);
+#endif
+	return &rh->species.molecules[molecule->index];
+}
+
+static inline MolLineState *molLineState(RHState *rh, const MolecularLine *mrt)
+{
+#ifndef NDEBUG
+	RH_ASSERT(rh, moleculeState(rh, mrt->molecule)->line != NULL, "molLineState",
+			  "the lines of molecule %s have no solver records yet", mrt->molecule->ID);
+#endif
+	return &moleculeState(rh, mrt->molecule)->line[mrt - mrt->molecule->mrt];
+}
+
 static inline ElementState *elementState(RHState *rh, const Element *element)
 {
 #ifndef NDEBUG

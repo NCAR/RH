@@ -371,8 +371,8 @@ bool_t OH_bf_opac(RHState *rh, double lambda, double *chi, double *eta)
 									t_index, e_index)) *
 				SQ(CM_TO_M);
 		stimEmis = exp(-hc_kla / rh->atmos.T[k]);
-		chi[k]   = rh->atmos.OH->n[k] * (1.0 - stimEmis) * kappa;
-		eta[k]   = rh->atmos.OH->n[k] * twohnu3_c2 * stimEmis * kappa;
+		chi[k]   = moleculeState(rh, rh->atmos.OH)->n[k] * (1.0 - stimEmis) * kappa;
+		eta[k]   = moleculeState(rh, rh->atmos.OH)->n[k] * twohnu3_c2 * stimEmis * kappa;
 	}
 	return TRUE;
 }
@@ -651,8 +651,8 @@ bool_t CH_bf_opac(RHState *rh, double lambda, double *chi, double *eta)
 									t_index, e_index)) *
 				SQ(CM_TO_M);
 		stimEmis = exp(-hc_kla / rh->atmos.T[k]);
-		chi[k]   = rh->atmos.CH->n[k] * (1.0 - stimEmis) * kappa;
-		eta[k]   = rh->atmos.CH->n[k] * twohnu3_c2 * stimEmis * kappa;
+		chi[k]   = moleculeState(rh, rh->atmos.CH)->n[k] * (1.0 - stimEmis) * kappa;
+		eta[k]   = moleculeState(rh, rh->atmos.CH)->n[k] * twohnu3_c2 * stimEmis * kappa;
 	}
 	return TRUE;
 }

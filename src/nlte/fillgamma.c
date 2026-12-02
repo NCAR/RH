@@ -73,7 +73,7 @@ void initGammaMolecule(RHState *rh, Molecule *molecule)
 		   overwrite their entries (B-38) --             -------------- */
 
 	for (ij = 0; ij < SQ(molecule->Nv); ij++) {
-		for (k = 0; k < rh->atmos.Nspace; k++) molecule->Gamma[ij][k] = 0.0;
+		for (k = 0; k < rh->atmos.Nspace; k++) moleculeState(rh, molecule)->Gamma[ij][k] = 0.0;
 	}
 	/* --- Add the fixed rates into Gamma --             -------------- */
 
@@ -82,10 +82,10 @@ void initGammaMolecule(RHState *rh, Molecule *molecule)
 		ij = vi * molecule->Nv + vj;
 		ji = vj * molecule->Nv + vi;
 		for (k = 0; k < rh->atmos.Nspace; k++) {
-			if (molecule->n[k]) {
-				molecule->Gamma[ij][k] = molecule->C_ul[k];
-				molecule->Gamma[ji][k] = molecule->C_ul[k] *
-										 molecule->nvstar[vj][k] / molecule->nvstar[vi][k];
+			if (moleculeState(rh, molecule)->n[k]) {
+				moleculeState(rh, molecule)->Gamma[ij][k] = moleculeState(rh, molecule)->C_ul[k];
+				moleculeState(rh, molecule)->Gamma[ji][k] = moleculeState(rh, molecule)->C_ul[k] *
+															moleculeState(rh, molecule)->nvstar[vj][k] / moleculeState(rh, molecule)->nvstar[vi][k];
 			}
 		}
 	}
@@ -125,10 +125,10 @@ void zeroGammaThreadsMolecule(RHState *rh, Molecule *molecule)
 	if (rh->input.Nthreads <= 1) return;
 
 	for (nt = 0; nt < rh->input.Nthreads; nt++) {
-		if (molecule->rhth[nt].Gamma == NULL) continue;
+		if (moleculeState(rh, molecule)->rhth[nt].Gamma == NULL) continue;
 		for (ij = 0; ij < SQ(molecule->Nv); ij++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				molecule->rhth[nt].Gamma[ij][k] = 0.0;
+				moleculeState(rh, molecule)->rhth[nt].Gamma[ij][k] = 0.0;
 		}
 	}
 }
@@ -169,10 +169,10 @@ void mergeGammaThreadsMolecule(RHState *rh, Molecule *molecule)
 	if (rh->input.Nthreads <= 1) return;
 
 	for (nt = 0; nt < rh->input.Nthreads; nt++) {
-		if (molecule->rhth[nt].Gamma == NULL) continue;
+		if (moleculeState(rh, molecule)->rhth[nt].Gamma == NULL) continue;
 		for (ij = 0; ij < SQ(molecule->Nv); ij++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				molecule->Gamma[ij][k] += molecule->rhth[nt].Gamma[ij][k];
+				moleculeState(rh, molecule)->Gamma[ij][k] += moleculeState(rh, molecule)->rhth[nt].Gamma[ij][k];
 		}
 	}
 }
@@ -319,7 +319,7 @@ void addtoGamma(RHState *rh, int nspect, double wmu, double *I, double *Psi)
 
 	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 		molecule = rh->atmos.activemols[nact];
-		Gam      = (rh->input.Nthreads > 1) ? molecule->rhth[nt].Gamma : molecule->Gamma;
+		Gam      = (rh->input.Nthreads > 1) ? moleculeState(rh, molecule)->rhth[nt].Gamma : moleculeState(rh, molecule)->Gamma;
 
 		for (n = 0; n < as->Nactivemolrt[nact]; n++) {
 			switch (as->mrt[nact][n].type) {
@@ -342,11 +342,11 @@ void addtoGamma(RHState *rh, int nspect, double wmu, double *I, double *Psi)
 			ji = j * molecule->Nv + i;
 
 			for (k = 0; k < rh->atmos.Nspace; k++) {
-				if (molecule->n[k]) {
-					wlamu = molecule->rhth[nt].Vij[n][k] *
-							molecule->rhth[nt].wla[n][k] * wmu;
+				if (moleculeState(rh, molecule)->n[k]) {
+					wlamu = moleculeState(rh, molecule)->rhth[nt].Vij[n][k] *
+							moleculeState(rh, molecule)->rhth[nt].wla[n][k] * wmu;
 					Gam[ji][k] += I[k] * wlamu;
-					Gam[ij][k] += molecule->rhth[nt].gij[n][k] *
+					Gam[ij][k] += moleculeState(rh, molecule)->rhth[nt].gij[n][k] *
 								  (twohnu3_c2 + I[k]) * wlamu;
 				}
 			}

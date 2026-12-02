@@ -215,7 +215,9 @@ void LTEmolecule(RHState *rh, Molecule *molecule)
 	/* --- Calculate partition functions for each molecular vibrational
 		   state v of the molecule. LTE populations are then given by:
 
-		   nv^*[k] = molecule->n * pfv[v][k] / pf[k].
+		   nv^*[k] = n[k] * pfv[v][k] / pf[k],
+
+		   with n, pfv and pf from the molecule's record.
 
 	 Note: The actual LTE populations are calculated (in initSolution)
 		   only after chemical equilibrium has been established.
@@ -241,19 +243,19 @@ void LTEmolecule(RHState *rh, Molecule *molecule)
 	}
 
 	for (k = 0; k < rh->atmos.Nspace; k++)
-		molecule->pf[k] = 0.0;
+		moleculeState(rh, molecule)->pf[k] = 0.0;
 
 	for (v = 0; v < molecule->Nv; v++) {
 		for (J = 0; J < molecule->NJ; J++) {
 			gJ = 2 * J + 1;
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				molecule->pfv[v][k] +=
+				moleculeState(rh, molecule)->pfv[v][k] +=
 					gJ * exp(-E[v][J] / (KBOLTZMANN * rh->atmos.T[k]));
 		}
 		/*  --- Also store the total partition function here -- --------- */
 
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			molecule->pf[k] += molecule->pfv[v][k];
+			moleculeState(rh, molecule)->pf[k] += moleculeState(rh, molecule)->pfv[v][k];
 	}
 
 	freeMatrix(rh, (void **) E);
