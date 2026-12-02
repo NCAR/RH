@@ -170,7 +170,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 	/* --- If polarized transition is present and we solve for polarized
 		   radiation we need to fill all four Stokes components -- ---- */
 
-	if (rh->input.StokesMode == FULL_STOKES && containsPolarized(rh, as)) {
+	if (stokesMode(rh) == FULL_STOKES && containsPolarized(rh, as)) {
 		NrecStokes = 4;
 
 		chi_Q = as->chi + rh->atmos.Nspace;
@@ -222,7 +222,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				/* --- Need all four (or seven) Stokes components -- -------- */
 
 				solveStokes =
-					(line->polarizable && rh->input.StokesMode == FULL_STOKES);
+					(line->polarizable && stokesMode(rh) == FULL_STOKES);
 
 				/* --- Required size of temporary profile array -- ---------- */
 
@@ -489,6 +489,35 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 
 /* ------- begin -------------------------- alloc_as.c -------------- */
 
+/* ------- begin -------------------------- freeOpacityPool.c ------- */
+
+void freeOpacityPool(RHState *rh)
+{
+	register int nt;
+
+	AsPool *pool;
+
+	/* --- The pool is sized by the thread count and, per slot, by the
+		   atmosphere: a solve makes it again (freshSolve, Q-67). Not
+		   while threads run --                          -------------- */
+
+	if (rh->opacity.as_pool == NULL) return;
+	for (nt = 0; nt < rh->opacity.as_pool_size; nt++) {
+		pool = &rh->opacity.as_pool[nt];
+		free(pool->chi_c);
+		free(pool->eta_c);
+		free(pool->sca_c);
+		free(pool->chip_c);
+		free(pool->chi);
+		free(pool->eta);
+		free(pool->chip);
+	}
+	free(rh->opacity.as_pool);
+	rh->opacity.as_pool      = NULL;
+	rh->opacity.as_pool_size = 0;
+}
+/* ------- end ---------------------------- freeOpacityPool.c ------- */
+
 /* --- Background/active opacity buffers are pooled per thread slot
 	   (nt = nspect % Nthreads), not per wavelength: a slot's buffers
 	   are only live between one alloc_as()/free_as() pair, and a
@@ -510,8 +539,10 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 	nt = nspect % rh->input.Nthreads;
 
 	pthread_mutex_lock(&rh->opacity.as_pool_lock);
-	if (rh->opacity.as_pool == NULL)
-		rh->opacity.as_pool = (AsPool *) callocOrAbort(rh->input.Nthreads, sizeof(AsPool));
+	if (rh->opacity.as_pool == NULL) {
+		rh->opacity.as_pool      = (AsPool *) callocOrAbort(rh->input.Nthreads, sizeof(AsPool));
+		rh->opacity.as_pool_size = rh->input.Nthreads;
+	}
 	pthread_mutex_unlock(&rh->opacity.as_pool_lock);
 	pool = &rh->opacity.as_pool[nt];
 
@@ -521,7 +552,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 		   --                                             -------------- */
 
 	if (rh->atmos.backgrflags[nspect].ispolarized &&
-		rh->input.StokesMode == FULL_STOKES) {
+		stokesMode(rh) == FULL_STOKES) {
 		NrecStokes = 4;
 
 		if (rh->input.magneto_optical) {
@@ -548,7 +579,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 
 	/* --- Now for the active part --                    -------------- */
 
-	if (rh->input.StokesMode == FULL_STOKES && containsPolarized(rh, as)) {
+	if (stokesMode(rh) == FULL_STOKES && containsPolarized(rh, as)) {
 		NrecStokes_as = 4;
 
 		if (rh->input.magneto_optical) {
@@ -690,7 +721,7 @@ bool_t containsPolarized(RHState *rh, ActiveSet *as)
 {
 	register int n, nact;
 
-	if (!rh->atmos.Stokes || rh->input.StokesMode == FIELD_FREE) return FALSE;
+	if (!rh->atmos.Stokes || stokesMode(rh) == FIELD_FREE) return FALSE;
 
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
 		for (n = 0; n < as->Nactiveatomrt[nact]; n++) {

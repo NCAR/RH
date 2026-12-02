@@ -33,10 +33,11 @@ rh_status writeInput(RHState *rh)
 {
 	const char routineName[] = "writeInput";
 
-	bool_t    result = TRUE, PRD_angle_dep, XRD, big_endian;
-	FILE     *fp_out;
-	XDR       xdrs;
-	rh_status status = RH_OK;
+	bool_t          result = TRUE, PRD_angle_dep, XRD, big_endian;
+	enum StokesMode StokesMode;
+	FILE           *fp_out;
+	XDR             xdrs;
+	rh_status       status = RH_OK;
 
 	if (!strcmp(INPUT_DOT_OUT, "none")) return RH_OK;
 
@@ -56,7 +57,8 @@ rh_status writeInput(RHState *rh)
 	result &= xdr_bool(&xdrs, &XRD);
 
 	result &= xdr_enum(&xdrs, (enum_t *) &rh->input.startJ);
-	result &= xdr_enum(&xdrs, (enum_t *) &rh->input.StokesMode);
+	StokesMode = stokesMode(rh); /* as used by the final formal solution */
+	result &= xdr_enum(&xdrs, (enum_t *) &StokesMode);
 
 	result &= xdr_double(&xdrs, &rh->input.metallicity);
 

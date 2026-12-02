@@ -16,8 +16,12 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
   other  as atmos with another atmosphere (an inversion's next column)
   background  the same instance and atmosphere: Background() once more and
          nothing else; its files are compared with rhf1d's (Q-64: no
-         longer a use after free; molecules.out still differs at rounding
-         level, until Q-67)
+         longer a use after free). molecules.out differs at rounding
+         level (1e-15): Background() is not idempotent, because the
+         chemical equilibrium scales hydrogen's populations in place,
+         also between the Background() calls of SOLVE_NE = ITERATION,
+         where restoring them would change results at rounding level;
+         not in ctest (Q-67)
   refuse  as other with an atmosphere the model was not built for (Q-65,
          LIBRARY.md 3.2), twice: FAL-C with a velocity at one depth, for a
          model built for the static FAL-C ("has velocities, but the model
@@ -74,9 +78,11 @@ which found the passive atoms the first one freed (Q-64 keeps them), then
 in chemicalEquilibrium, because the atmosphere reader read the abundances
 into a new element table (Q-65: the abundances are model data, read once).
 Since Q-65 atmos runs to the end and differs as solve does; other stops in
-PRDScatter on the PRD weights of the first atmosphere (Q-66, Q-67). ctest
-runs fresh and refuse; the other modes run with --modes and join the ctest
-line as Q-66 and Q-67 make them pass.
+PRDScatter on the PRD weights of the first atmosphere. Since Q-67 a solve
+starts from scratch (freshSolve) and an atmosphere read again drops the
+line state of the previous one: solve, atmos and other pass, and ctest
+runs fresh, solve, atmos, other and refuse; background runs with
+--modes.
 """
 
 import os
@@ -113,7 +119,7 @@ os.environ["ASAN_OPTIONS"] = "detect_leaks=0:exitcode=99:halt_on_error=1"
 os.environ["UBSAN_OPTIONS"] = "exitcode=99:halt_on_error=1:print_stacktrace=1"
 
 argv = sys.argv[1:]
-modes = ["fresh", "refuse"]
+modes = ["fresh", "solve", "atmos", "other", "refuse"]
 if "--modes" in argv:
     i = argv.index("--modes")
     value = argv[i + 1] if i + 1 < len(argv) else ""

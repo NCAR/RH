@@ -173,7 +173,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	/* --- Determine if we solve for I, or for I, Q, U, V -- ---------- */
 
-	solveStokes = (rh->input.StokesMode == FULL_STOKES &&
+	solveStokes = (stokesMode(rh) == FULL_STOKES &&
 				   (polarized_as || polarized_c || rh->input.backgr_pol));
 
 	/* --- The negative-opacity detector integrates chi as the formal

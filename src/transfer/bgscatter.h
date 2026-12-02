@@ -56,6 +56,9 @@ typedef struct {
 	unsigned char  *linear;  /* per wavelength, with S_BEZIER3 (N-52) */
 	float          *kappa;   /* per wavelength: the last kappa, 0: none */
 	long            Nlinear;
+	bool_t          unsupported; /* the geometry has no iteration: lambda
+									iterated (bgScatterSetup; was a write to
+									BACKGROUND_N_MAX_ITER, Q-67) */
 } BgScatterState;
 
 #define BGSCATTER_STATE_INIT {.lock = PTHREAD_MUTEX_INITIALIZER}

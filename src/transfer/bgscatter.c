@@ -131,7 +131,7 @@
 
 int bgScatterActive(RHState *rh)
 {
-	return rh->input.bg_NmaxIter > 0;
+	return rh->input.bg_NmaxIter > 0 && !rh->bgscatter.unsupported;
 }
 /* ------- end ---------------------------- bgScatterActive.c ------- */
 
@@ -148,13 +148,14 @@ void bgScatterSetup(RHState *rh)
 		   warning if BACKGROUND_N_MAX_ITER was set -- -------------- */
 
 	if (rh->input.bg_NmaxIter == 0) return;
+	rh->bgscatter.unsupported = FALSE;
 	if ((why = geometryOps.bg_supported(rh)) != NULL) {
 		if (rh->input.bg_NmaxIter_set) {
 			Warning(rh, routineName, "BACKGROUND_N_MAX_ITER = %d is ignored: %s.\n"
 									 " The background scattering is lambda iterated.",
 					rh->input.bg_NmaxIter, why);
 		}
-		rh->input.bg_NmaxIter = 0;
+		rh->bgscatter.unsupported = TRUE;
 		return;
 	}
 	Message(rh, " Background scattering iterated at each wavelength (N-51):"

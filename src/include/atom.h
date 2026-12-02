@@ -420,6 +420,7 @@ RH_NODISCARD rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline);
 /* --- Polarization related --                         -------------- */
 
 RH_NODISCARD rh_status adjustStokesMode(RHState *rh);
+RH_NODISCARD rh_status restoreStokesMode(RHState *rh);
 bool_t                 determinate(RHState *rh, char *label, double g, int *n, double *S, int *L,
 								   double *J);
 double                 effectiveLande(RHState *rh, AtomicLine *line);

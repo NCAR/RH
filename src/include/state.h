@@ -129,6 +129,15 @@ static inline ElementState *elementState(RHState *rh, const Element *element)
 	return &rh->species.elements[element->index];
 }
 
+/* --- The Stokes mode the solve uses: the configured STOKES_MODE, or
+	   FULL_STOKES after adjustStokesMode switched to it for the final
+	   formal solution. The configuration is not written (Q-67) -- -- */
+
+static inline enum StokesMode stokesMode(const RHState *rh)
+{
+	return (rh->spectrum.stokesFull) ? FULL_STOKES : rh->input.StokesMode;
+}
+
 /* --- Static initializer of the instance: the topology of the program,
 	   the address of its geometry (NULL in the tools), and the initial
 	   values of the modules. --                       -------------- */

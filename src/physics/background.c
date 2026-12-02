@@ -654,6 +654,10 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 			moleculeAtmosArrays(rh, &rh->atmos.molecules[n], FALSE);
 
 	if (rh->input.solve_ne == ONCE || rh->input.solve_ne == ITERATION) {
+		if (rh->background.ne_generation != rh->atmos.generation) {
+			rh->background.ne_generation = rh->atmos.generation;
+			rh->background.ne_iter       = 0; /* a new atmosphere (Q-67) */
+		}
 		fromscratch = (rh->input.solve_ne == ONCE ||
 					   (rh->input.solve_ne == ITERATION && rh->background.ne_iter == 0))
 						  ? TRUE

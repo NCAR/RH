@@ -80,6 +80,7 @@ double                 chemLastChangeReset(RHState *rh);
 typedef struct {
 	bool_t rlk_read;
 	int    ne_iter;
+	int    ne_generation; /* the atmosphere ne_iter counts (Q-67) */
 } BackgroundState;
 
 /* --- rh->kurucz (kurucz.c): per-point tables that depend only on

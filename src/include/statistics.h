@@ -64,6 +64,16 @@ typedef struct {
 	long   Nrates, Nrates_lu;      /* rate equations solved, with LU (N-31) */
 	long   bg_lambda[WORK_NPHASE]; /* wavelength solves of the background
 										scattering iteration (N-51) */
+
+	/* --- A solve starts the counts again (resetWork, Q-67), but the
+		   Background() calls of the atmosphere's setup belong to every
+		   solve on it: the counts of the setup, kept at the first solve
+		   on an atmosphere --                           -------------- */
+
+	int    setup_generation;
+	int    bg_generation; /* the atmosphere Background() counts */
+	long   setup_calls;
+	double setup_seconds;
 } WorkCounters;
 
 double wallClock(void);
@@ -73,6 +83,7 @@ void   workAdd(RHState *rh, enum WorkTimer timer, double seconds);
 void   workRates(RHState *rh, long Nsolved, long Nlu);
 void   workBgScatter(RHState *rh, long Nsolved);
 void   printWork(RHState *rh);
+void   resetWork(RHState *rh);
 
 #endif /* !__STATISTICS_H__ */
 

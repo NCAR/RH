@@ -47,6 +47,77 @@
 
 /* --- Global variables --                             -------------- */
 
+/* ------- begin -------------------------- freshSolve.c ------------ */
+
+static rh_status freshSolve(RHState *rh)
+{
+	register int kr, la, k, nact;
+
+	int              Nlamu;
+	Atom            *atom;
+	AtomicLine      *line;
+	TransitionState *ls;
+
+	/* --- A solve starts from scratch (Q-67): what an earlier solve on
+		   this instance left is set back to what a new process has.
+		   With rh->solver.warmStart (a client's choice) it is kept --- */
+
+	if (rh->solver.warmStart) return RH_OK;
+
+	/* --- Counters and notes of the run --          -------------- */
+
+	rh->solver.Gcount = 0;
+	resetWork(rh);
+	rh->error.exitFlags           = 0;
+	rh->redistribute.dampingNoted = FALSE;
+
+	/* --- The background scattering's memory per wavelength (made
+		   again by bgScatterSetup in initScatter) --    -------------- */
+
+	free(rh->bgscatter.pending);
+	free(rh->bgscatter.linear);
+	free(rh->bgscatter.kappa);
+	rh->bgscatter.pending = NULL;
+	rh->bgscatter.linear  = NULL;
+	rh->bgscatter.kappa   = NULL;
+	rh->bgscatter.Nlinear = 0;
+	memset(&rh->bgscatter.stats, 0, sizeof(rh->bgscatter.stats));
+
+	/* --- The switch to full Stokes of the last final solution -- -- */
+
+	RH_TRY(restoreStokesMode(rh));
+
+	/* --- The opacity buffers per thread, sized by the thread count
+		   and the atmosphere --                         -------------- */
+
+	freeOpacityPool(rh);
+
+	/* --- PRD: rho back to 1 (CRD), as Profile() starts it, and no Ng
+		   history; the weights stay with the atmosphere -- ------- */
+
+	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
+		atom = rh->atmos.activeatoms[nact];
+		for (kr = 0; kr < atom->Nline; kr++) {
+			line = &atom->line[kr];
+			if (!line->PRD) continue;
+			ls = lineState(rh, line);
+			if (ls->rho_prd != NULL) {
+				Nlamu = (rh->input.PRD_angle_dep == PRD_ANGLE_DEP)
+							? 2 * rh->atmos.Nrays * line->Nlambda
+							: line->Nlambda;
+				for (la = 0; la < Nlamu; la++)
+					for (k = 0; k < rh->atmos.Nspace; k++) ls->rho_prd[la][k] = 1.0;
+			}
+			if (ls->Ng_prd != NULL) {
+				NgFree(rh, ls->Ng_prd);
+				ls->Ng_prd = NULL;
+			}
+		}
+	}
+	return RH_OK;
+}
+/* ------- end ---------------------------- freshSolve.c ------------ */
+
 /* ------- begin -------------------------- initSolution.c ---------- */
 
 rh_status initSolution(RHState *rh)
@@ -68,6 +139,8 @@ rh_status initSolution(RHState *rh)
 	rh_status        status    = RH_OK;
 
 	getCPU(rh, 2, TIME_START, NULL);
+
+	RH_TRY(freshSolve(rh));
 
 	/* --- Allocate space for angle-averaged mean intensity -- -------- */
 
@@ -228,7 +301,7 @@ rh_status initSolution(RHState *rh)
 	if (rh->atmos.NPRDactive > 0 &&
 		rh->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 
-		fp = fopen("Jgas.dat", "r");
+		fp = (rh->commandline.restartJgas) ? fopen("Jgas.dat", "r") : NULL;
 		if (fp) {
 
 			/* --- File exists --                            -------------- */
@@ -240,7 +313,8 @@ rh_status initSolution(RHState *rh)
 
 			/* --- File does not exist --                    -------------- */
 
-			Warning(rh, routineName, "Jgas.dat does not exist,setting spectrum.Jgas spectrum.J.");
+			if (rh->commandline.restartJgas)
+				Warning(rh, routineName, "Jgas.dat does not exist,setting spectrum.Jgas spectrum.J.");
 
 			for (k = 0; k < rh->atmos.Nspace; k++) {
 				for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {

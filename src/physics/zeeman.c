@@ -346,7 +346,7 @@ rh_status adjustStokesMode(RHState *rh)
 {
 	register int kr, nact;
 
-	enum StokesMode oldMode = rh->input.StokesMode;
+	enum StokesMode oldMode = stokesMode(rh);
 	Atom           *atom;
 	AtomicLine     *line;
 
@@ -355,12 +355,12 @@ rh_status adjustStokesMode(RHState *rh)
 														-------------- */
 
 	if ((rh->atmos.Nactiveatom == 0 || rh->atmos.Stokes == FALSE ||
-		 rh->input.StokesMode == NO_STOKES ||
-		 rh->input.StokesMode == FULL_STOKES) &&
+		 stokesMode(rh) == NO_STOKES ||
+		 stokesMode(rh) == FULL_STOKES) &&
 		!rh->input.backgr_pol)
 		return RH_OK;
 	else
-		rh->input.StokesMode = FULL_STOKES;
+		rh->spectrum.stokesFull = TRUE;
 
 	if (oldMode == FIELD_FREE) {
 		getCPU(rh, 2, TIME_START, NULL);
@@ -393,6 +393,55 @@ rh_status adjustStokesMode(RHState *rh)
 	return RH_OK;
 }
 /* ------- end ---------------------------- adjustStokesMode.c ------ */
+
+/* ------- begin -------------------------- restoreStokesMode.c ----- */
+
+static void freeProfile(RHState *rh, float ***phi)
+{
+	if (*phi != NULL) freeMatrix(rh, (void **) *phi);
+	*phi = NULL;
+}
+
+rh_status restoreStokesMode(RHState *rh)
+{
+	register int kr, nact;
+
+	Atom            *atom;
+	AtomicLine      *line;
+	TransitionState *ls;
+
+	/* --- Undo adjustStokesMode at the start of the next solve (Q-67):
+		   the configured Stokes mode again, and the profiles of the
+		   polarizable lines it recomputed in full Stokes computed
+		   again in it --                                -------------- */
+
+	if (!rh->spectrum.stokesFull) return RH_OK;
+	rh->spectrum.stokesFull = FALSE;
+	if (rh->input.StokesMode != FIELD_FREE) return RH_OK;
+
+	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
+		atom = rh->atmos.activeatoms[nact];
+		for (kr = 0; kr < atom->Nline; kr++) {
+			line = &atom->line[kr];
+			if (!line->polarizable) continue;
+			ls = lineState(rh, line);
+			if (!rh->input.limit_memory) {
+				freeProfile(rh, &ls->phi);
+				freeProfile(rh, &ls->phi_Q);
+				freeProfile(rh, &ls->phi_U);
+				freeProfile(rh, &ls->phi_V);
+				freeProfile(rh, &ls->psi_Q);
+				freeProfile(rh, &ls->psi_U);
+				freeProfile(rh, &ls->psi_V);
+			}
+			free(ls->wphi);
+			ls->wphi = NULL;
+			RH_TRY(Profile(rh, line));
+		}
+	}
+	return RH_OK;
+}
+/* ------- end ---------------------------- restoreStokesMode.c ----- */
 
 /* ------- begin -------------------------- initZeeman.c ------------ */
 

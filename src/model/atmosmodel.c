@@ -123,8 +123,11 @@ rh_status atmosArrays(RHState *rh)
 	/* --- The arrays of the model's atoms and molecules for an
 		   atmosphere read after the model was built: what
 		   readAtomicModels and readMolecularModels make for the first
-		   atmosphere, in the same order, with the same messages -- -- */
+		   atmosphere, in the same order, with the same messages. The
+		   switch to full Stokes of a final solution on the previous
+		   atmosphere goes with its profiles (Q-67) -- ---------- */
 
+	rh->spectrum.stokesFull = FALSE;
 	for (n = 0; n < rh->atmos.Natom; n++)
 		RH_TRY(atomAtmosArrays(rh, &rh->atmos.atoms[n], TRUE));
 	distribute_nH(rh);

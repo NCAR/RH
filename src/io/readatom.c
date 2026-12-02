@@ -38,6 +38,7 @@
 #include "inputs.h"
 #include "statistics.h"
 #include "state.h"
+#include "accelerate.h"
 
 #define COMMENT_CHAR    "#"
 #define MAX_ABUND_ERROR 0.001
@@ -658,6 +659,45 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 }
 /* ------- end ---------------------------- atomAtmosArrays.c ------- */
 
+/* ------- begin -------------------------- freeLineAtmosState.c ---- */
+
+static void freeProfileMatrix(RHState *rh, float ***phi)
+{
+	if (*phi != NULL) freeMatrix(rh, (void **) *phi);
+	*phi = NULL;
+}
+
+static void freeLineAtmosState(RHState *rh, TransitionState *ls)
+{
+	/* --- What a line of an active atom holds for one atmosphere
+		   (Q-67): its profiles (made by getProfiles for the next one)
+		   and its PRD state, rho, its Ng structure and the file of the
+		   folded weights with its block sizes (made by the next
+		   PRDScatter). The profile file of LIMIT_MEMORY is left alone:
+		   it is rewritten in place -- ----------------------- */
+
+	freeProfileMatrix(rh, &ls->phi);
+	freeProfileMatrix(rh, &ls->phi_Q);
+	freeProfileMatrix(rh, &ls->phi_U);
+	freeProfileMatrix(rh, &ls->phi_V);
+	freeProfileMatrix(rh, &ls->psi_Q);
+	freeProfileMatrix(rh, &ls->psi_U);
+	freeProfileMatrix(rh, &ls->psi_V);
+	free(ls->wphi);
+	ls->wphi = NULL;
+	free(ls->Qelast);
+	ls->Qelast = NULL;
+	if (ls->rho_prd != NULL) freeMatrix(rh, (void **) ls->rho_prd);
+	ls->rho_prd = NULL;
+	if (ls->Ng_prd != NULL) NgFree(rh, ls->Ng_prd);
+	ls->Ng_prd = NULL;
+	if (ls->fp_GII != NULL) fclose(ls->fp_GII);
+	ls->fp_GII = NULL;
+	free(ls->prd_block);
+	ls->prd_block = NULL;
+}
+/* ------- end ---------------------------- freeLineAtmosState.c ---- */
+
 /* ------- begin -------------------------- freeAtomAtmosArrays.c --- */
 
 void freeAtomAtmosArrays(RHState *rh, Atom *atom)
@@ -670,6 +710,7 @@ void freeAtomAtmosArrays(RHState *rh, Atom *atom)
 	/* --- The arrays atomAtmosArrays makes; NULL-safe -- ------------ */
 
 	freeAtomDepthArrays(rh, atom);
+	atomState(rh, atom)->popsInit = FALSE; /* until initSolution (Q-67) */
 	if (atomState(rh, atom)->C != NULL) freeMatrix(rh, (void **) atomState(rh, atom)->C);
 	atomState(rh, atom)->C = NULL;
 	if (atom->active && atomState(rh, atom)->line != NULL) {
@@ -683,6 +724,7 @@ void freeAtomAtmosArrays(RHState *rh, Atom *atom)
 			}
 			lineState(rh, line)->Rij = lineState(rh, line)->Rji = NULL;
 			lineState(rh, line)->Rij_thread = lineState(rh, line)->Rji_thread = NULL;
+			freeLineAtmosState(rh, lineState(rh, line));
 		}
 	}
 	if (atom->active && atomState(rh, atom)->continuum != NULL) {

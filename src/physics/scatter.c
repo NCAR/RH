@@ -727,7 +727,7 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 							   the weight of the absorption direction; folded
 							   per direction, normalized over all of them -- */
 
-						phi = (rh->atmos.moving || (line->polarizable && rh->input.StokesMode == FULL_STOKES))
+						phi = (rh->atmos.moving || (line->polarizable && stokesMode(rh) == FULL_STOKES))
 								  ? lineState(rh, line)->phi[lamu][k]
 								  : lineState(rh, line)->phi[la][k];
 						rii = (double *) reallocOrAbort(rii, Np * sizeof(double));
