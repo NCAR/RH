@@ -82,6 +82,24 @@ static inline AtomState *atomState(RHState *rh, const Atom *atom)
 	return &rh->species.atoms[atom->index];
 }
 
+static inline TransitionState *lineState(RHState *rh, const AtomicLine *line)
+{
+#ifndef NDEBUG
+	RH_ASSERT(rh, atomState(rh, line->atom)->line != NULL, "lineState",
+			  "the lines of atom %s have no solver records yet", line->atom->ID);
+#endif
+	return &atomState(rh, line->atom)->line[line - line->atom->line];
+}
+
+static inline TransitionState *continuumState(RHState *rh, const AtomicContinuum *continuum)
+{
+#ifndef NDEBUG
+	RH_ASSERT(rh, atomState(rh, continuum->atom)->continuum != NULL, "continuumState",
+			  "the continua of atom %s have no solver records yet", continuum->atom->ID);
+#endif
+	return &atomState(rh, continuum->atom)->continuum[continuum - continuum->atom->continuum];
+}
+
 static inline ElementState *elementState(RHState *rh, const Element *element)
 {
 #ifndef NDEBUG

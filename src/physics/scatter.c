@@ -82,20 +82,20 @@ static void prdInflow(RHState *rh, Atom *atom, AtomicLine *PRDline, AtomicLine *
 				if (XRD[kxrd] == line) subordinate = TRUE;
 			if (!subordinate)
 				for (k = 0; k < rh->atmos.Nspace; k++)
-					Yj[k] += atomState(rh, atom)->n[line->i][k] * line->Rij[k];
+					Yj[k] += atomState(rh, atom)->n[line->i][k] * lineState(rh, line)->Rij[k];
 		}
 		if (line->i == PRDline->j)
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				Yj[k] += atomState(rh, atom)->n[line->j][k] * line->Rji[k];
+				Yj[k] += atomState(rh, atom)->n[line->j][k] * lineState(rh, line)->Rji[k];
 	}
 	for (kr = 0; kr < atom->Ncont; kr++) {
 		continuum = &atom->continuum[kr];
 		if (continuum->j == PRDline->j)
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				Yj[k] += atomState(rh, atom)->n[continuum->i][k] * continuum->Rij[k];
+				Yj[k] += atomState(rh, atom)->n[continuum->i][k] * continuumState(rh, continuum)->Rij[k];
 		if (continuum->i == PRDline->j)
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				Yj[k] += atomState(rh, atom)->n[continuum->j][k] * continuum->Rji[k];
+				Yj[k] += atomState(rh, atom)->n[continuum->j][k] * continuumState(rh, continuum)->Rji[k];
 	}
 }
 /* ------- end ---------------------------- prdInflow.c -------------- */
@@ -539,7 +539,7 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 
 		denom[k] = 1.0;
 		for (kxrd = 0; kxrd < Nsubordinate; kxrd++)
-			denom[k] += atomState(rh, atom)->n[XRD[kxrd]->i][k] * XRD[kxrd]->Rij[k] / Yj[k];
+			denom[k] += atomState(rh, atom)->n[XRD[kxrd]->i][k] * lineState(rh, XRD[kxrd])->Rij[k] / Yj[k];
 	}
 
 	job.atom    = atom;
@@ -834,7 +834,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	prdInflow(rh, atom, PRDline, &PRDline, 1, Yj);
 	for (k = 0; k < rh->atmos.Nspace; k++) {
 		job.g[k]     = atomState(rh, atom)->n[PRDline->i][k] * PRDline->Bij / Yj[k];
-		Jbar         = PRDline->Rij[k] / PRDline->Bij;
+		Jbar         = lineState(rh, PRDline)->Rij[k] / PRDline->Bij;
 		job.denom[k] = 1.0 + job.g[k] * Jbar;
 		job.sv[k]    = 1.0 / (SQRTPI * atomState(rh, atom)->vbroad[k]);
 		job.adamp[k] = (PRDline->Grad + PRDline->Qelast[k]) * cDop / atomState(rh, atom)->vbroad[k];
