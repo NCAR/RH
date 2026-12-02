@@ -26,7 +26,7 @@
 
 /* --- Function prototypes --                          -------------- */
 
-void writeMULTIatmos(Geometry *geometry, Atmosphere *atmos,
+void writeMULTIatmos(Geometry *geometry, RHAtmos *atmos,
 					 char *modelName);
 
 /* --- Global variables --                             -------------- */
@@ -44,9 +44,9 @@ int main(int argc, char *argv[])
 	int    Nread;
 	double Pe;
 
-	Atmosphere atmos;
-	Geometry   geometry;
-	FILE      *fp_Trujillo;
+	RHAtmos  atmos;
+	Geometry geometry;
+	FILE    *fp_Trujillo;
 
 	rh->commandline.logfile = stdout;
 	if (argc < 3) {

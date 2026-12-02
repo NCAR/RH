@@ -121,9 +121,9 @@ static void testWriters(void)
 	   phase 4), so LeakSanitizer reports only what a failure itself
 	   loses -- */
 
-static Atmosphere atm[8];
-static Geometry   geo[8];
-static int        Nused = -1;
+static RHAtmos  atm[8];
+static Geometry geo[8];
+static int      Nused = -1;
 
 #define CUR &geo[Nused]
 
@@ -336,9 +336,9 @@ static void writeAtmos3(const char *path, int top, int bottom, int upto)
 	   phase 4), so LeakSanitizer reports only what a failure itself
 	   loses -- */
 
-static Atmosphere atm[8];
-static Geometry   geo[8];
-static int        Nused = -1;
+static RHAtmos  atm[8];
+static Geometry geo[8];
+static int      Nused = -1;
 
 #define CUR &geo[Nused]
 

@@ -55,8 +55,8 @@ struct Geometry;
 
 /* --- The model (Q-68, part 2): what is built once from the options
 	   and the model files and does not depend on an atmosphere. The
-	   Atmosphere and Spectrum types keep their name for the other
-	   fields until parts 3 and 4 --                   -------------- */
+	   atmosphere is RHAtmos (Q-68, part 3); Spectrum keeps its name
+	   for the other fields until part 4 --                   -------------- */
 
 typedef struct {
 	enum Topology topology; /* the rays depend on it */
@@ -80,7 +80,7 @@ typedef struct {
 
 typedef struct RHState {
 	RHModel          model;
-	Atmosphere       atmos;
+	RHAtmos          atmos;
 	struct Geometry *geometry;
 	Radiation        radiation; /* until the solver part (part 4) */
 	ProgramStats     stats;

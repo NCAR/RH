@@ -20,7 +20,7 @@
 	   the program (its operations are compiled into each one) and is
 	   freed by the geometry's freeGeometry, before freeRun: it counts
 	   the stencils by the model's rays. The struct layout still mixes
-	   the parts (Atmosphere, Spectrum); these functions are where the
+	   the parts (RHAtmos, Spectrum); these functions are where the
 	   ownership is written down until the layout follows it (Q-68's
 	   parts 3 and 4). Each is NULL-safe and leaves NULL behind, so it
 	   may be called once more.

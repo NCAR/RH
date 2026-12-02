@@ -25,7 +25,7 @@
 
 /* --- Function prototypes --                          -------------- */
 
-void writeMULTIatmos(Geometry *geometry, Atmosphere *atmos,
+void writeMULTIatmos(Geometry *geometry, RHAtmos *atmos,
 					 char *modelName);
 
 /* --- Global variables --                             -------------- */
@@ -43,10 +43,10 @@ int main(int argc, char *argv[])
 	int    Nread, no;
 	double Teff, abundscale, logabundH, pressure, Rosseland_opac, rad_acc;
 
-	Atmosphere atmos;
-	Geometry   geometry;
-	Element   *element;
-	FILE      *fp_Kurucz;
+	RHAtmos  atmos;
+	Geometry geometry;
+	Element *element;
+	FILE    *fp_Kurucz;
 
 	rh->commandline.logfile = stderr;
 

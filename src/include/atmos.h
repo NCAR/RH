@@ -89,7 +89,7 @@ typedef struct {
 		   again for a later one --                       -------------- */
 
 	int generation, nHmin_generation;
-} Atmosphere;
+} RHAtmos;
 
 /* --- Associated function prototypes --               -------------- */
 

@@ -28,7 +28,7 @@
 
 /* ------- begin -------------------------- writeMULTIatmos.c ------- */
 
-void writeMULTIatmos(Geometry *geometry, Atmosphere *atmos,
+void writeMULTIatmos(Geometry *geometry, RHAtmos *atmos,
 					 char *modelName)
 {
 	register int k;
