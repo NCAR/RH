@@ -50,11 +50,10 @@ struct Longchar {
 typedef struct Geometry {
 	enum boundary x_boundary, y_boundary;
 	enum boundval z_boundary_value[2];
-	int           Nx, Ny, Nz, Nplane, Nrays, Nlongchar;
-	double        dx, dy, *z, *mux, *muy, *muz, *wmu, *vx, *vy, *vz,
-		**Itop, **Ibottom;
-	Stencil **stencil_uw, **stencil_dw;
-	Rays     *rays; /* rh->model.rays (linkGeometry) */
+	int           Nx, Ny, Nz, Nplane, Nlongchar;
+	double        dx, dy, *z, *vx, *vy, *vz, **Itop, **Ibottom;
+	Stencil     **stencil_uw, **stencil_dw;
+	Rays         *rays; /* rh->model.rays (linkGeometry) */
 } Geometry;
 
 typedef struct {

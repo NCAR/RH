@@ -73,7 +73,7 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	rh->spectrum.updateJ = FALSE;
+	rh->radiation.updateJ = FALSE;
 
 	/* --- Read input data for atmosphere --             -------------- */
 
@@ -113,25 +113,25 @@ int main(int argc, char *argv[])
 	}
 	muz = sqrt(1.0 - sumsq);
 
-	if ((rh->atmos.Stokes && rh->input.StokesMode == FIELD_FREE) ||
-		rh->input.backgr_pol) {
+	if ((rh->atmos.Stokes && rh->model.input.StokesMode == FIELD_FREE) ||
+		rh->model.input.backgr_pol) {
 
 		/* --- Want formal solution to be polarized in these cases -- --- */
 
-		rh->input.StokesMode = FULL_STOKES;
+		rh->model.input.StokesMode = FULL_STOKES;
 	}
 	/* --- Redefine geometry for just this one ray --    -------------- */
 
-	rh->atmos.Nrays = rh->geometry->Nrays = 1;
-	rh->geometry->mux[0]                  = mux;
-	rh->geometry->muy[0]                  = muy;
-	rh->geometry->muz[0]                  = muz;
-	rh->geometry->wmu[0]                  = 1.0;
+	rh->model.rays.Nrays = rh->geometry->rays->Nrays = 1;
+	rh->geometry->rays->mux[0]                       = mux;
+	rh->geometry->rays->muy[0]                       = muy;
+	rh->geometry->rays->muz[0]                       = muz;
+	rh->geometry->rays->wmu[0]                       = 1.0;
 
 	if (rh->atmos.Stokes) Bproject(rh);
 	fillMesh(rh, rh->geometry);
 
-	rh->input.startJ = OLD_J;
+	rh->model.input.startJ = OLD_J;
 
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
@@ -140,15 +140,15 @@ int main(int argc, char *argv[])
 	/* --- Open file with background opacities --        -------------- */
 
 	if (rh->atmos.moving || rh->atmos.Stokes) {
-		strcpy(rh->input.background_File, rh->input.background_ray_File);
+		strcpy(rh->model.input.background_File, rh->model.input.background_ray_File);
 		ExitOnError(rh, Background(rh, analyze_output = FALSE, equilibria_only = FALSE));
 	} else {
 		ExitOnError(rh, Background(rh, analyze_output = FALSE, equilibria_only = TRUE));
 
 		if ((rh->atmos.fd_background =
-				 open(rh->input.background_File, O_RDONLY, 0)) == -1) {
+				 open(rh->model.input.background_File, O_RDONLY, 0)) == -1) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Unable to open inputfile %s",
-				  rh->input.background_File);
+				  rh->model.input.background_File);
 		}
 		ExitOnError(rh, readBRS(rh));
 	}
@@ -176,8 +176,8 @@ int main(int argc, char *argv[])
 
 	result = xdr_double(&xdrs, &mux);
 	result &= xdr_double(&xdrs, &muy);
-	result &= xdr_vector(&xdrs, (char *) rh->spectrum.I[0],
-						 rh->spectrum.Nspect * rh->geometry->Nplane,
+	result &= xdr_vector(&xdrs, (char *) rh->radiation.I[0],
+						 rh->model.spectrum.Nspect * rh->geometry->Nplane,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unable to write spectrum to file %s", rayFileName);
@@ -209,28 +209,28 @@ int main(int argc, char *argv[])
 
 	/* --- Go through the list of wavelengths --         -------------- */
 
-	if (Nspect > 0 && rh->input.limit_memory)
+	if (Nspect > 0 && rh->model.input.limit_memory)
 		J = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
 	for (n = 0; n < Nspect; n++) {
-		if (wave_index[n] < 0 || wave_index[n] >= rh->spectrum.Nspect) {
+		if (wave_index[n] < 0 || wave_index[n] >= rh->model.spectrum.Nspect) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Illegal value of wave_index[n]: %4d\n"
 											  "Value has to be between 0 and %4d\n",
-				  wave_index[n], rh->spectrum.Nspect);
+				  wave_index[n], rh->model.spectrum.Nspect);
 			continue;
 		}
 		Message(rh, "Processing n = %4d, lambda = %9.3f [nm]\n",
-				wave_index[n], rh->spectrum.lambda[wave_index[n]]);
+				wave_index[n], rh->model.spectrum.lambda[wave_index[n]]);
 
-		as = &rh->spectrum.as[wave_index[n]];
+		as = &rh->model.spectrum.as[wave_index[n]];
 		alloc_as(rh, wave_index[n], crosscoupling = FALSE);
 		ExitOnError(rh, Opacity(rh, wave_index[n], 0, to_obs = TRUE, initialize = TRUE));
 		ExitOnError(rh, readBackground(rh, wave_index[n], 0, to_obs = TRUE));
 
-		if (rh->input.limit_memory) {
+		if (rh->model.input.limit_memory) {
 			ExitOnError(rh, readJlambda(rh, wave_index[n], J));
 		} else
-			J = rh->spectrum.J[wave_index[n]];
+			J = rh->radiation.J[wave_index[n]];
 
 		/* --- Add the continuum opacity and emissivity -- -------------- */
 
@@ -251,22 +251,22 @@ int main(int argc, char *argv[])
 	}
 	/* --- If magnetic fields are present --             -------------- */
 
-	if (rh->atmos.Stokes || rh->input.backgr_pol) {
-		result = xdr_vector(&xdrs, (char *) rh->spectrum.Stokes_Q[0],
-							rh->spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
+	if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
+		result = xdr_vector(&xdrs, (char *) rh->radiation.Stokes_Q[0],
+							rh->model.spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
 							(xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) rh->spectrum.Stokes_U[0],
-							 rh->spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
+		result &= xdr_vector(&xdrs, (char *) rh->radiation.Stokes_U[0],
+							 rh->model.spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) rh->spectrum.Stokes_V[0],
-							 rh->spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
+		result &= xdr_vector(&xdrs, (char *) rh->radiation.Stokes_V[0],
+							 rh->model.spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
 		if (!result) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Unable to write Stokes spectra to file %s", rayFileName);
 		}
 	}
 
-	if (Nspect > 0 && rh->input.limit_memory)
+	if (Nspect > 0 && rh->model.input.limit_memory)
 		free(J);
 
 	xdr_destroy(&xdrs);

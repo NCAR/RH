@@ -115,7 +115,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	SetFPEtraps(rh);
 	ExitOnError(rh, readInput(rh));
-	rh->spectrum.updateJ = TRUE;
+	rh->radiation.updateJ = TRUE;
 
 	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
@@ -134,12 +134,12 @@ int main(int argc, char *argv[])
 	/* --- This driver's poll in place of STOP_RH --  -------------- */
 
 	SetStopPoll(rh, testPoll, &test);
-	status = Iterate(rh, rh->input.NmaxIter, rh->input.iterLimit);
+	status = Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit);
 	printf("stoptest: Iterate returned %s; polls: boundary %ld, between G %ld,"
 		   " in sweep %ld; Nspect %d\n",
 		   (status == RH_OK) ? "RH_OK" : (status == RH_E_STOPPED) ? "RH_E_STOPPED"
 																  : "another status",
-		   test.Nboundary, test.Ng, test.Nsweep, rh->spectrum.Nspect);
+		   test.Nboundary, test.Ng, test.Nsweep, rh->model.spectrum.Nspect);
 	if (status == RH_E_STOPPED) {
 		printf("stoptest: recorded by %s: %s\n", rh->error.routine, rh->error.message);
 		ClearError(rh);
@@ -147,8 +147,8 @@ int main(int argc, char *argv[])
 		ExitOnError(rh, status);
 	fflush(stdout);
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++)
-		ExitOnError(rh, writePopulations(rh, rh->atmos.activeatoms[nact]));
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++)
+		ExitOnError(rh, writePopulations(rh, rh->model.activeatoms[nact]));
 	ExitOnError(rh, writeSpectrum(rh));
 	/* --- Everything freed, as a client of the library would (Q-68) */
 

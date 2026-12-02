@@ -63,8 +63,8 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	/* --- Go through all depth points and iterate on the number
 		   densities of nH, ne, np, nH2, and nHtot --    -------------- */
 
-	np  = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
-	nH2 = moleculeState(rh, rh->atmos.H2)->n;
+	np  = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
+	nH2 = moleculeState(rh, rh->model.H2)->n;
 
 	for (k = 0; k < rh->atmos.Nspace; k++) {
 
@@ -82,13 +82,13 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 			   keep temperature and radiation field constant during the
 			   hydrostatic equilibrium iterations --       -------------- */
 
-		beta = (rh->atmos.totalAbund - 1.0) +
-			   rh->atmos.wght_per_H * C1 * SQ(rh->atmos.vturb[k]) / rh->atmos.T[k];
+		beta = (rh->model.totalAbund - 1.0) +
+			   rh->model.wght_per_H * C1 * SQ(rh->atmos.vturb[k]) / rh->atmos.T[k];
 
 		/* --- Starting solution:
 			   Note: n_k[0] is the amount of neutral atomic hydrogen. -- */
 
-		n_k[0]        = atomState(rh, rh->atmos.H)->ntotal[k] - np[k];
+		n_k[0]        = atomState(rh, rh->model.H)->ntotal[k] - np[k];
 		n_k[1]        = rh->atmos.ne[k];
 		n_k[2]        = np[k];
 		n_k[3]        = nH2[k];
@@ -189,9 +189,9 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 		}
 		/* --- Store results --                            -------------- */
 
-		nHtot_old = atomState(rh, rh->atmos.H)->ntotal[k];
+		nHtot_old = atomState(rh, rh->model.H)->ntotal[k];
 
-		atomState(rh, rh->atmos.H)->ntotal[k] = n_k[0] + n_k[2];
+		atomState(rh, rh->model.H)->ntotal[k] = n_k[0] + n_k[2];
 		rh->atmos.ne[k]                       = n_k[1];
 		np[k]                                 = n_k[2];
 		rh->atmos.nHtot[k]                    = n_k[Nhse - 1];
@@ -200,8 +200,8 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 
 		/* --- Adjust Non-LTE hydrogen level popultions -- -------------- */
 
-		for (i = 0; i < rh->atmos.H->Nlevel; i++)
-			atomState(rh, rh->atmos.H)->n[i][k] *= atomState(rh, rh->atmos.H)->ntotal[k] / nHtot_old;
+		for (i = 0; i < rh->model.H->Nlevel; i++)
+			atomState(rh, rh->model.H)->n[i][k] *= atomState(rh, rh->model.H)->ntotal[k] / nHtot_old;
 
 		NgFree(rh, Nghse);
 		free(f);
@@ -214,10 +214,10 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	/* --- Adjust total populations of background metals and recalculate
 		   all the LTE populations, including hydrogen -- ------------- */
 
-	RH_TRY_GOTO(status, failed, LTEpops(rh, rh->atmos.H, Debeye = TRUE));
+	RH_TRY_GOTO(status, failed, LTEpops(rh, rh->model.H, Debeye = TRUE));
 
-	for (n = 1; n < rh->atmos.Natom; n++) {
-		atom = &rh->atmos.atoms[n];
+	for (n = 1; n < rh->model.Natom; n++) {
+		atom = &rh->model.atoms[n];
 		for (k = 0; k < rh->atmos.Nspace; k++)
 			atomState(rh, atom)->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
 

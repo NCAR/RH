@@ -70,13 +70,10 @@ typedef struct {
 
 typedef struct RHState {
 	RHModel          model;
-	enum Topology    topology;
 	Atmosphere       atmos;
 	struct Geometry *geometry;
-	Spectrum         spectrum;
 	Radiation        radiation; /* until the solver part (part 4) */
 	ProgramStats     stats;
-	InputData        input;
 	CommandLine      commandline;
 
 	/* --- Kept by the modules (Q-46) --               -------------- */
@@ -86,7 +83,6 @@ typedef struct RHState {
 	NegTauState       negtau;       /* transfer/negtau.c */
 	OpacityState      opacity;      /* transfer/opacity.c */
 	BackgroundState   background;   /* physics/background.c */
-	KuruczState       kurucz;       /* physics/kurucz.c */
 	HydrogenState     hydrogen;     /* physics/hydrogen.c */
 	RedistributeState redistribute; /* nlte/redistribute.c */
 	ChemEquilState    chemequil;    /* physics/chemequil.c */
@@ -162,7 +158,7 @@ static inline ElementState *elementState(RHState *rh, const Element *element)
 
 static inline enum StokesMode stokesMode(const RHState *rh)
 {
-	return (rh->spectrum.stokesFull) ? FULL_STOKES : rh->input.StokesMode;
+	return (rh->radiation.stokesFull) ? FULL_STOKES : rh->model.input.StokesMode;
 }
 
 /* --- Static initializer of the instance: the topology of the program,
@@ -170,7 +166,6 @@ static inline enum StokesMode stokesMode(const RHState *rh)
 	   values of the modules. --                       -------------- */
 
 #define RH_STATE_INIT(topo, geom) {.model.topology = (topo),               \
-								   .topology       = (topo),               \
 								   .geometry       = (geom),               \
 								   .solver         = SOLVER_STATE_INIT,    \
 								   .bgscatter      = BGSCATTER_STATE_INIT, \

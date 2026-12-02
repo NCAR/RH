@@ -104,7 +104,7 @@ static void testWriters(void)
 {
 	int nopen = openFds();
 
-	strcpy(rh->input.geometry_output, MISSING);
+	strcpy(rh->model.input.geometry_output, MISSING);
 	expectError(writeGeometry(rh, rh->geometry), RH_E_DATA, "writeGeometry",
 				"Unable to open output file " MISSING, nopen, "geometry not written");
 	expectError(writeFlux(rh, MISSING), RH_E_DATA, "writeFlux",
@@ -138,7 +138,7 @@ static void testMULTI(void)
 {
 	int nopen = openFds();
 
-	strcpy(rh->input.atmos_input, MISSING);
+	strcpy(rh->model.input.atmos_input, MISSING);
 	fresh();
 	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "MULTIatmos",
 				"Unable to open inputfile " MISSING, nopen, "atmosphere missing");
@@ -146,7 +146,7 @@ static void testMULTI(void)
 	/* --- Ends before the number of depth points --   -------------- */
 
 	writeText(ATMOS, "TEST\nMass scale\n4.44\n");
-	strcpy(rh->input.atmos_input, ATMOS);
+	strcpy(rh->model.input.atmos_input, ATMOS);
 	fresh();
 	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "getLine",
 				"Reached end of input file", nopen, "atmosphere ends early");
@@ -173,10 +173,10 @@ static void testMULTI(void)
 	rh->model.rays.Nrays        = 1;
 	rh->model.rays.angleSet.set = SET_VERTICAL;
 	CHECK_OK(initRays(rh));
-	strcpy(rh->input.Stokes_input, MISSING);
+	strcpy(rh->model.input.Stokes_input, MISSING);
 	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "readB",
 				"Unable to open inputfile " MISSING, nopen, "magnetic field missing");
-	strcpy(rh->input.Stokes_input, "none");
+	strcpy(rh->model.input.Stokes_input, "none");
 }
 
 /* --- convertScales: a background that cannot be read (readBackground)
@@ -195,19 +195,19 @@ static void testScales(void)
 	char             zeros[16 * 2 * sizeof(double)];
 	int              nopen = openFds(), fd;
 
-	rh->input.Nthreads      = 1;
-	rh->spectrum.Nspect     = 1;
-	rh->spectrum.lambda     = lambda;
-	rh->spectrum.as         = as;
-	rh->atmos.Nspace        = 2;
-	rh->atmos.nHtot         = nHtot;
-	rh->atmos.wght_per_H    = 1.4;
-	rh->atmos.lambda_ref    = 500.0;
-	rh->atmos.backgrflags   = bflags;
-	rh->atmos.backgrrecno   = recno;
-	rh->atmos.backgrbytes   = sizeof(double);
-	rh->atmos.backgretaexp  = 0;
-	rh->atmos.fd_background = -1;
+	rh->model.input.Nthreads  = 1;
+	rh->model.spectrum.Nspect = 1;
+	rh->model.spectrum.lambda = lambda;
+	rh->model.spectrum.as     = as;
+	rh->atmos.Nspace          = 2;
+	rh->atmos.nHtot           = nHtot;
+	rh->model.wght_per_H      = 1.4;
+	rh->model.lambda_ref      = 500.0;
+	rh->atmos.backgrflags     = bflags;
+	rh->atmos.backgrrecno     = recno;
+	rh->atmos.backgrbytes     = sizeof(double);
+	rh->atmos.backgretaexp    = 0;
+	rh->atmos.fd_background   = -1;
 	strcpy(rh->atmos.ID, "test atmosphere");
 	g.Ndep    = 2;
 	g.scale   = COLUMN_MASS;
@@ -236,23 +236,23 @@ static void testBoundary(void)
 	static Geometry geo;
 	int             nopen = openFds();
 
-	geo.Nrays             = 2;
-	geo.vboundary[TOP]    = IRRADIATED;
-	geo.vboundary[BOTTOM] = THERMALIZED;
-	rh->spectrum.Nspect   = 3;
+	geo.Nrays                 = 2;
+	geo.vboundary[TOP]        = IRRADIATED;
+	geo.vboundary[BOTTOM]     = THERMALIZED;
+	rh->model.spectrum.Nspect = 3;
 
-	strcpy(rh->input.Itop, MISSING);
+	strcpy(rh->model.input.Itop, MISSING);
 	expectError(getBoundary(rh, &geo), RH_E_DATA, "getBoundary",
 				"Unable to open inputfile " MISSING, nopen, "irradiation missing");
 	freeMatrix(rh, (void **) geo.Itop);
 
 	writeText("Itop.test", "");
-	strcpy(rh->input.Itop, "Itop.test");
+	strcpy(rh->model.input.Itop, "Itop.test");
 	expectError(getBoundary(rh, &geo), RH_E_DATA, "getBoundary",
 				"Unable to read irradiation data at TOP of atmosphere", nopen,
 				"irradiation empty");
 	freeMatrix(rh, (void **) geo.Itop);
-	strcpy(rh->input.Itop, "none");
+	strcpy(rh->model.input.Itop, "none");
 }
 
 #else
@@ -350,7 +350,7 @@ static void testAtmos(void)
 {
 	int nopen = openFds();
 
-	strcpy(rh->input.atmos_input, MISSING);
+	strcpy(rh->model.input.atmos_input, MISSING);
 	fresh();
 	expectError(readAtmos(rh, CUR), RH_E_DATA, "readAtmos",
 				"Unable to open inputfile " MISSING, nopen, "atmosphere missing");
@@ -358,7 +358,7 @@ static void testAtmos(void)
 	/* --- Ends after the grid size: the stream is destroyed and the
 		   file closed --                                 -------------- */
 
-	strcpy(rh->input.atmos_input, ATMOS);
+	strcpy(rh->model.input.atmos_input, ATMOS);
 	writeAtmos3(ATMOS, ZERO, THERMALIZED, UPTO_GRID);
 #if defined(GEOM_2D)
 	fresh();
@@ -399,16 +399,16 @@ static void testAtmos(void)
 		   read, fails and the atmosphere file is closed -- ---------- */
 
 	fresh();
-	strcpy(rh->input.Stokes_input, MISSING);
+	strcpy(rh->model.input.Stokes_input, MISSING);
 	expectError(readAtmos(rh, CUR), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
 				nopen, "magnetic field missing");
-	strcpy(rh->input.Stokes_input, "none");
+	strcpy(rh->model.input.Stokes_input, "none");
 
 	/* --- A complete atmosphere: the file stays open for getBoundary,
 		   which cannot read the irradiation at the top and closes it */
 
 	fresh();
-	rh->spectrum.Nspect = 3;
+	rh->model.spectrum.Nspect = 3;
 	CHECK_OK(readAtmos(rh, CUR));
 	CHECK(openFds() == nopen + 1, "%s", "the atmosphere file is not open for getBoundary");
 	expectError(getBoundary(rh, &geo[Nused]), RH_E_DATA, "getBoundary",
@@ -465,10 +465,10 @@ int main(void)
 
 	rh->commandline.logfile = stderr;
 	rh->commandline.quiet   = TRUE;
-	strcpy(rh->input.abund_input, RH_SOURCE_DIR "/Atoms/abundance.input");
-	strcpy(rh->input.pfData, RH_SOURCE_DIR "/Atoms/pf_Kurucz.input");
-	strcpy(rh->input.Stokes_input, "none");
-	strcpy(rh->input.Itop, "none");
+	strcpy(rh->model.input.abund_input, RH_SOURCE_DIR "/Atoms/abundance.input");
+	strcpy(rh->model.input.pfData, RH_SOURCE_DIR "/Atoms/pf_Kurucz.input");
+	strcpy(rh->model.input.Stokes_input, "none");
+	strcpy(rh->model.input.Itop, "none");
 	rh->atmos.H_LTE = FALSE;
 
 	if (!mkdtemp(dir) || chdir(dir)) {

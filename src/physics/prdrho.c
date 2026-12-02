@@ -24,8 +24,8 @@ long PRDRhoSize(RHState *rh, const AtomicLine *line)
 		   per wavelength, or per wavelength, ray and direction with
 		   PRD_ANGLE_DEP, times the locations -- ---------------------- */
 
-	long Nlamu = (rh->input.PRD_angle_dep == PRD_ANGLE_DEP)
-					 ? 2L * rh->atmos.Nrays * line->Nlambda
+	long Nlamu = (rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP)
+					 ? 2L * rh->model.rays.Nrays * line->Nlambda
 					 : (long) line->Nlambda;
 
 	return Nlamu * rh->atmos.Nspace;
@@ -63,10 +63,10 @@ rh_status PRDRhoCheck(RHState *rh, const Atom *atom, int kr, bool_t *valid)
 	if (*valid) return RH_OK;
 
 	la = (int) (nbad / Ns);
-	if (rh->input.PRD_angle_dep == PRD_ANGLE_DEP) {
+	if (rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP) {
 		to_obs = la % 2;
-		mu     = (la / 2) % rh->atmos.Nrays;
-		la     = la / (2 * rh->atmos.Nrays);
+		mu     = (la / 2) % rh->model.rays.Nrays;
+		la     = la / (2 * rh->model.rays.Nrays);
 		snprintf(where, sizeof(where), "wavelength index %d (%.6f nm), ray %d%s", la,
 				 line->lambda[la], mu, (to_obs) ? " upward" : " downward");
 	} else

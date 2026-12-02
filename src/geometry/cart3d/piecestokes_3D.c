@@ -59,8 +59,8 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 			for (m = 0; m < geometry->Ny; m++) {
 				for (l = 0; l < geometry->Nx; l++) {
 					T_uw = Interpolate_3D(rh, rh->atmos.T, geometry, st_uw, l, m);
-					Planck(1, &T_uw, rh->spectrum.lambda[nspect], &Bnu_uw);
-					Planck(1, &rh->atmos.T[local], rh->spectrum.lambda[nspect], &Bnu);
+					Planck(1, &T_uw, rh->model.spectrum.lambda[nspect], &Bnu_uw);
+					Planck(1, &rh->atmos.T[local], rh->model.spectrum.lambda[nspect], &Bnu);
 
 					chi_uw  = Interpolate_3D(rh, chi, geometry, st_uw, l, m);
 					dtau_uw = 0.5 * (chi_uw + chi[local]) * st_uw->ds;
@@ -103,7 +103,7 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 			break;
 
 		case THERMALIZED:
-			Planck(Nplane, rh->atmos.T, rh->spectrum.lambda[nspect], I[0]);
+			Planck(Nplane, rh->atmos.T, rh->model.spectrum.lambda[nspect], I[0]);
 			break;
 
 		case REFLECTIVE:
@@ -170,12 +170,12 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 					else
 						Interpolate_Stokes_3D(rh, &sg, STOKES_INTENSITY, geometry,
 											  st_uw, l, m, I_uw);
-					if (rh->input.S_interpolation_stokes == DELO_BEZIER3) {
+					if (rh->model.input.S_interpolation_stokes == DELO_BEZIER3) {
 						Piece_Stokes_Bezier3_3D(rh, geometry, st_uw, st_dw, &sg,
 												k, kend, l, m, I_uw, Psi);
 					} else {
 						RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
-								  rh->input.S_interpolation_stokes);
+								  rh->model.input.S_interpolation_stokes);
 					}
 				}
 			}
@@ -191,12 +191,12 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 					else
 						Interpolate_Stokes_3D(rh, &sg, STOKES_INTENSITY, geometry,
 											  st_uw, l, m, I_uw);
-					if (rh->input.S_interpolation_stokes == DELO_BEZIER3) {
+					if (rh->model.input.S_interpolation_stokes == DELO_BEZIER3) {
 						Piece_Stokes_Bezier3_3D(rh, geometry, st_uw, st_dw, &sg,
 												k, kend, l, m, I_uw, Psi);
 					} else {
 						RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
-								  rh->input.S_interpolation_stokes);
+								  rh->model.input.S_interpolation_stokes);
 					}
 				}
 			}
@@ -220,7 +220,7 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 
 static inline bool_t convex_weights(RHState *rh, Stencil *st)
 {
-	return st->plane != XY || rh->input.interpolate_3D == LINEAR_3D;
+	return st->plane != XY || rh->model.input.interpolate_3D == LINEAR_3D;
 }
 
 static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, Stencil *st,
@@ -243,7 +243,7 @@ static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, S
 
 		   This is the 3-D short characteristics version.
 		   --                                            -------------- */
-	as = &rh->spectrum.as[nspect];
+	as = &rh->model.spectrum.as[nspect];
 
 	for (j = 0; j < 4; j++)
 		for (i = 0; i < 4; i++) K[j][i] = 0.0;
@@ -258,7 +258,7 @@ static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, S
 		K[0][3] = Interpolate_3D(rh, as->chi + 3 * rh->atmos.Nspace,
 								 geometry, st, l, m);
 
-		if (rh->input.magneto_optical) {
+		if (rh->model.input.magneto_optical) {
 			K[1][2] = Interpolate_3D(rh, as->chip + 2 * rh->atmos.Nspace,
 									 geometry, st, l, m);
 			K[1][3] = Interpolate_3D(rh, as->chip + rh->atmos.Nspace,
@@ -277,7 +277,7 @@ static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, S
 		K[0][3] += Interpolate_3D(rh, as->chi_c + 3 * rh->atmos.Nspace,
 								  geometry, st, l, m);
 
-		if (rh->input.magneto_optical) {
+		if (rh->model.input.magneto_optical) {
 			K[1][2] += Interpolate_3D(rh, as->chip_c + 2 * rh->atmos.Nspace,
 									  geometry, st, l, m);
 			K[1][3] += Interpolate_3D(rh, as->chip_c + rh->atmos.Nspace,
@@ -296,7 +296,7 @@ static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, S
 	}
 	/* --- Anti-symmetric magneto-optical elements --    -------------- */
 
-	if (rh->input.magneto_optical) {
+	if (rh->model.input.magneto_optical) {
 		K[1][3] *= -1.0;
 		K[2][1] *= -1.0;
 		K[3][2] *= -1.0;

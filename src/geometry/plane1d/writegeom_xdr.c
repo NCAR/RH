@@ -31,25 +31,25 @@ rh_status writeGeometry(RHState *rh, Geometry *geometry)
 	const char routineName[] = "writeGeometry";
 
 	bool_t result      = TRUE;
-	int    theTopology = (int) rh->topology;
+	int    theTopology = (int) rh->model.topology;
 	FILE  *fp_out;
 	XDR    xdrs;
 
-	if (!strcmp(rh->input.geometry_output, "none")) return RH_OK;
+	if (!strcmp(rh->model.input.geometry_output, "none")) return RH_OK;
 
-	if ((fp_out = fopen(rh->input.geometry_output, "w")) == NULL) {
+	if ((fp_out = fopen(rh->model.input.geometry_output, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
-					rh->input.geometry_output);
+					rh->model.input.geometry_output);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
 	result &= xdr_int(&xdrs, &theTopology);
-	result &= xdr_int(&xdrs, &geometry->Nrays);
+	result &= xdr_int(&xdrs, &geometry->rays->Nrays);
 	result &= xdr_int(&xdrs, &geometry->Ndep);
 
-	result &= xdr_vector(&xdrs, (char *) geometry->muz, geometry->Nrays,
+	result &= xdr_vector(&xdrs, (char *) geometry->rays->muz, geometry->rays->Nrays,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->wmu, geometry->Nrays,
+	result &= xdr_vector(&xdrs, (char *) geometry->rays->wmu, geometry->rays->Nrays,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 	result &= xdr_vector(&xdrs, (char *) geometry->height, geometry->Ndep,
@@ -64,7 +64,7 @@ rh_status writeGeometry(RHState *rh, Geometry *geometry)
 		xdr_destroy(&xdrs);
 		fclose(fp_out);
 		return Fail(rh, RH_E_DATA, routineName, "Unable to write geometry to file %s",
-					rh->input.geometry_output);
+					rh->model.input.geometry_output);
 	}
 
 	xdr_destroy(&xdrs);

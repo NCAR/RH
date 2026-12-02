@@ -99,16 +99,16 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 
 	/* --- Open input file for model atmosphere --       -------------- */
 
-	if ((rh->atmos.fp_atmos = fopen(rh->input.atmos_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->input.atmos_input);
+	if ((rh->atmos.fp_atmos = fopen(rh->model.input.atmos_input, "r")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.atmos_input);
 	}
 	/* --- Construct atmosID from filename and last modification date - */
 
-	stat(rh->input.atmos_input, &statBuffer);
-	if ((filename = strrchr(rh->input.atmos_input, '/')) != NULL)
+	stat(rh->model.input.atmos_input, &statBuffer);
+	if ((filename = strrchr(rh->model.input.atmos_input, '/')) != NULL)
 		filename++;
 	else
-		filename = rh->input.atmos_input;
+		filename = rh->model.input.atmos_input;
 	sprintf(rh->atmos.ID, "%s (%.24s)", filename,
 			asctime(localtime(&statBuffer.st_mtime)));
 
@@ -119,7 +119,7 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 	result = xdr_int(&xdrs, &Nx);
 	result &= xdr_int(&xdrs, &Nz);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read grid size from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read grid size from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
 	Nspace = Nx * Nz;
@@ -128,7 +128,7 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 
 	result = xdr_int(&xdrs, &rh->atmos.NHydr);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read NHydr from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read NHydr from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
 	if (rh->atmos.NHydr < 2 && !rh->atmos.H_LTE) {
@@ -152,7 +152,7 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 	result = xdr_vector(&xdrs, (char *) bc, 3,
 						sizeof(int), (xdrproc_t) rh_xdr_int);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read boundary conditions from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read boundary conditions from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
 	geometry->hboundary = (enum boundary) bc[0];
@@ -198,7 +198,7 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 	result       = xdr_vector(&xdrs, (char *) geometry->dx, Nx,
 							  sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read x grid from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read x grid from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
 
@@ -222,7 +222,7 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 	result      = xdr_vector(&xdrs, (char *) geometry->z, Nz,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read z grid from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read z grid from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
 	for (k = 0; k < Nz; k++) geometry->z[k] *= KM_TO_M;
@@ -260,7 +260,7 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 	result &= xdr_vector(&xdrs, (char *) geometry->vz, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read atmospheric quantities from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read atmospheric quantities from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
 
@@ -276,8 +276,8 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 
 	rh->atmos.moving = FALSE;
 	for (k = 0; k < Nspace; k++) {
-		if ((fabs(geometry->vx[k]) > rh->atmos.vmacro_tresh) ||
-			(fabs(geometry->vz[k]) > rh->atmos.vmacro_tresh)) {
+		if ((fabs(geometry->vx[k]) > rh->model.vmacro_tresh) ||
+			(fabs(geometry->vz[k]) > rh->model.vmacro_tresh)) {
 			rh->atmos.moving = TRUE;
 			break;
 		}
@@ -288,7 +288,7 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 	result       = xdr_vector(&xdrs, (char *) rh->atmos.nH[0], rh->atmos.NHydr * Nspace,
 							  sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read hydrogen density from file %s", rh->input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read hydrogen density from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
 	rh->atmos.nHtot = (double *) callocOrAbort(Nspace, sizeof(double));
@@ -324,7 +324,7 @@ rh_status getBoundary(RHState *rh, Geometry *geometry)
 	const char routineName[] = "getBoundary";
 
 	bool_t result = TRUE;
-	int    Nx = geometry->Nx, Nz = geometry->Nz, Nspect = rh->spectrum.Nspect;
+	int    Nx = geometry->Nx, Nz = geometry->Nz, Nspect = rh->model.spectrum.Nspect;
 
 	/* --- Read boundary conditions and irradiation. First VERTICAL
 		   boundary conditions --                        -------------- */
@@ -397,7 +397,7 @@ void freeGeometry(RHState *rh, Geometry *geometry)
 	register int mu, l;
 
 	if (geometry->longchar != NULL) {
-		for (mu = 0; mu < geometry->Nrays; mu++) {
+		for (mu = 0; mu < geometry->rays->Nrays; mu++) {
 			if (geometry->longchar[mu] == NULL) continue;
 			for (l = 0; l < 2 * geometry->Nz; l++)
 				if (geometry->longchar[mu][l].Nlc > 0) free(geometry->longchar[mu][l].stencil);
@@ -407,7 +407,7 @@ void freeGeometry(RHState *rh, Geometry *geometry)
 		geometry->longchar = NULL;
 	}
 	if (geometry->stencil != NULL) {
-		for (mu = 0; mu < geometry->Nrays; mu++) free(geometry->stencil[mu]);
+		for (mu = 0; mu < geometry->rays->Nrays; mu++) free(geometry->stencil[mu]);
 		free(geometry->stencil);
 		geometry->stencil = NULL;
 	}

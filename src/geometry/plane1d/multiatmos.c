@@ -74,18 +74,18 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 
 	/* --- Open the input file for model atmosphere in MULTI format - - */
 
-	if ((rh->atmos.fp_atmos = fopen(rh->input.atmos_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->input.atmos_input);
+	if ((rh->atmos.fp_atmos = fopen(rh->model.input.atmos_input, "r")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.atmos_input);
 	} else {
 		Message(rh, "\n -- reading input file: %s\n\n",
-				rh->input.atmos_input);
+				rh->model.input.atmos_input);
 	}
 
 	rh->atmos.NHydr = N_HYDROGEN_MULTI;
 
 	/* --- Boundary condition at TOP of atmosphere --      ------------ */
 
-	if (strcmp(rh->input.Itop, "none"))
+	if (strcmp(rh->model.input.Itop, "none"))
 		geometry->vboundary[TOP] = IRRADIATED;
 	else
 		geometry->vboundary[TOP] = ZERO;
@@ -102,11 +102,11 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 
 		/* --- Construct atmosID from filename and last modification date */
 
-		stat(rh->input.atmos_input, &statBuffer);
-		if ((filename = strrchr(rh->input.atmos_input, '/')) != NULL)
+		stat(rh->model.input.atmos_input, &statBuffer);
+		if ((filename = strrchr(rh->model.input.atmos_input, '/')) != NULL)
 			filename++;
 		else
-			filename = rh->input.atmos_input;
+			filename = rh->model.input.atmos_input;
 		sprintf(rh->atmos.ID, "%s (%.24s)", filename,
 				asctime(localtime(&statBuffer.st_mtime)));
 		Nread = 1;
@@ -166,7 +166,7 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 		break;
 	default:
 		result = Fail(rh, RH_E_DATA, routineName, "Unknown depth scale string in file %s: %s",
-					  rh->input.atmos_input, scaleStr);
+					  rh->model.input.atmos_input, scaleStr);
 		goto failed;
 	}
 	free(dscale);
@@ -179,7 +179,7 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 	}
 	rh->atmos.moving = FALSE;
 	for (k = 0; k < Ndep; k++) {
-		if (fabs(geometry->vel[k]) > rh->atmos.vmacro_tresh) {
+		if (fabs(geometry->vel[k]) > rh->model.vmacro_tresh) {
 			rh->atmos.moving = TRUE;
 			break;
 		}
@@ -200,7 +200,7 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 	}
 	if (k > 0 && k < Ndep) {
 		result = Fail(rh, RH_E_DATA, routineName, "Reached end of input file %s before all data was read",
-					  rh->input.atmos_input);
+					  rh->model.input.atmos_input);
 		goto failed;
 	} else if (k == 0) {
 
@@ -210,13 +210,13 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 		if (geometry->scale != COLUMN_MASS) {
 			result = Fail(rh, RH_E_DATA, routineName, "Height scale should be COLUMNMASS when nH not supplied: "
 													  "File %s",
-						  rh->input.atmos_input);
+						  rh->model.input.atmos_input);
 			goto failed;
 		}
 		rh->atmos.nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
 
 		rh->atmos.H_LTE = TRUE;
-		meanweight      = rh->atmos.avgMolWght * AMU;
+		meanweight      = rh->model.avgMolWght * AMU;
 		for (k = 0; k < Ndep; k++) {
 			turbpress     = 0.5 * meanweight * SQ(rh->atmos.vturb[k]);
 			turbelecpress = 0.5 * M_ELECTRON * SQ(rh->atmos.vturb[k]);
@@ -232,7 +232,7 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 					   rh->atmos.ne[k] * (KBOLTZMANN * rh->atmos.T[k] + turbelecpress)); /* BRC */
 
 			rh->atmos.nHtot[k] = nbaryon /
-								 (rh->atmos.totalAbund * (KBOLTZMANN * rh->atmos.T[k] + turbpress));
+								 (rh->model.totalAbund * (KBOLTZMANN * rh->atmos.T[k] + turbpress));
 		}
 	} else if (k == Ndep) {
 		rh->atmos.nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
@@ -280,13 +280,13 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 
 	rho = (double *) mallocOrAbort(Ndep * sizeof(double));
 	for (k = 0; k < Ndep; k++)
-		rho[k] = (AMU * rh->atmos.wght_per_H) * rh->atmos.nHtot[k];
+		rho[k] = (AMU * rh->model.wght_per_H) * rh->atmos.nHtot[k];
 
 	/* --- Get opacity of reference wavelength --          ------------ */
 
-	Locate(rh->spectrum.Nspect, rh->spectrum.lambda, rh->atmos.lambda_ref, &ref_index);
+	Locate(rh->model.spectrum.Nspect, rh->model.spectrum.lambda, rh->model.lambda_ref, &ref_index);
 
-	as = &rh->spectrum.as[ref_index];
+	as = &rh->model.spectrum.as[ref_index];
 	alloc_as(rh, ref_index, FALSE);
 	status = readBackground(rh, ref_index, 0, 0);
 	if (status != RH_OK) {
@@ -319,7 +319,7 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 		}
 		break;
 	case GEOMETRIC:
-		cmass[0] = (rh->atmos.nHtot[0] * rh->atmos.totalAbund + rh->atmos.ne[0]) *
+		cmass[0] = (rh->atmos.nHtot[0] * rh->model.totalAbund + rh->atmos.ne[0]) *
 				   (KBOLTZMANN * rh->atmos.T[0] / rh->atmos.gravity);
 		tau_ref[0] = 0.5 * as->chi_c[0] * (height[0] - height[1]);
 		if (tau_ref[0] > 1.0) tau_ref[0] = 0.0;
@@ -364,19 +364,19 @@ rh_status getBoundary(RHState *rh, Geometry *geometry)
 	case IRRADIATED:
 
 		Message(rh, "\n -- reading irradiance input file: %s\n\n",
-				rh->input.Itop);
+				rh->model.input.Itop);
 
-		geometry->Itop = matrix_double(rh, rh->spectrum.Nspect, geometry->Nrays);
+		geometry->Itop = matrix_double(rh, rh->model.spectrum.Nspect, geometry->rays->Nrays);
 
 		/* --- Open input file for irradiation at TOP --     -------------- */
 
-		if ((fp_Itop = fopen(rh->input.Itop, "r")) == NULL) {
-			return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->input.Itop);
+		if ((fp_Itop = fopen(rh->model.input.Itop, "r")) == NULL) {
+			return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.Itop);
 		}
 		xdrstdio_create(&xdrs, fp_Itop, XDR_DECODE);
 
 		result &= xdr_vector(&xdrs, (char *) geometry->Itop[0],
-							 rh->spectrum.Nspect * geometry->Nrays,
+							 rh->model.spectrum.Nspect * geometry->rays->Nrays,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 		if (!result) {
 			xdr_destroy(&xdrs);
@@ -397,7 +397,7 @@ rh_status getBoundary(RHState *rh, Geometry *geometry)
 	case ZERO: break;
 	case THERMALIZED: break;
 	case IRRADIATED:
-		geometry->Ibottom = matrix_double(rh, rh->spectrum.Nspect, geometry->Nrays);
+		geometry->Ibottom = matrix_double(rh, rh->model.spectrum.Nspect, geometry->rays->Nrays);
 
 		/* --- Infalling intensities at BOTTOM should be read here -- --- */
 

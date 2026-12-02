@@ -91,8 +91,8 @@ static void freeSpeciesRecords(RHState *rh)
 		   (Q-66) with everything they hold for an atmosphere --  ---- */
 
 	if (rh->species.atoms != NULL) {
-		for (n = 0; n < rh->atmos.Natom; n++) {
-			Atom      *atom = &rh->atmos.atoms[n];
+		for (n = 0; n < rh->model.Natom; n++) {
+			Atom      *atom = &rh->model.atoms[n];
 			AtomState *ast  = atomState(rh, atom);
 
 			freeAtomAtmosArrays(rh, atom);
@@ -109,8 +109,8 @@ static void freeSpeciesRecords(RHState *rh)
 		rh->species.atoms = NULL;
 	}
 	if (rh->species.molecules != NULL) {
-		for (n = 0; n < rh->atmos.Nmolecule; n++) {
-			Molecule      *molecule = &rh->atmos.molecules[n];
+		for (n = 0; n < rh->model.Nmolecule; n++) {
+			Molecule      *molecule = &rh->model.molecules[n];
 			MoleculeState *mst      = moleculeState(rh, molecule);
 
 			freeMoleculeDepthArrays(rh, molecule);
@@ -132,8 +132,8 @@ static void freeSpeciesRecords(RHState *rh)
 		rh->species.molecules = NULL;
 	}
 	if (rh->species.elements != NULL) {
-		for (n = 0; n < rh->atmos.Nelem; n++)
-			freeMatrixNull(rh, &elementState(rh, &rh->atmos.elements[n])->n);
+		for (n = 0; n < rh->model.Nelem; n++)
+			freeMatrixNull(rh, &elementState(rh, &rh->model.elements[n])->n);
 		free(rh->species.elements);
 		rh->species.elements = NULL;
 	}
@@ -147,21 +147,21 @@ void freeSolver(RHState *rh)
 {
 	/* --- Radiation field and its files --          -------------- */
 
-	freeMatrixNull(rh, &rh->spectrum.J);
-	freeMatrixNull(rh, &rh->spectrum.J20);
-	freeMatrixNull(rh, &rh->spectrum.Jgas);
-	freeMatrixNull(rh, &rh->spectrum.Jgas_fixed);
-	freeMatrixNull(rh, &rh->spectrum.I);
-	freeMatrixNull(rh, &rh->spectrum.Ilast);
-	freeMatrixNull(rh, &rh->spectrum.Stokes_Q);
-	freeMatrixNull(rh, &rh->spectrum.Stokes_U);
-	freeMatrixNull(rh, &rh->spectrum.Stokes_V);
-	freeMatrixNull(rh, &rh->spectrum.v_los);
+	freeMatrixNull(rh, &rh->radiation.J);
+	freeMatrixNull(rh, &rh->radiation.J20);
+	freeMatrixNull(rh, &rh->radiation.Jgas);
+	freeMatrixNull(rh, &rh->radiation.Jgas_fixed);
+	freeMatrixNull(rh, &rh->radiation.I);
+	freeMatrixNull(rh, &rh->radiation.Ilast);
+	freeMatrixNull(rh, &rh->radiation.Stokes_Q);
+	freeMatrixNull(rh, &rh->radiation.Stokes_U);
+	freeMatrixNull(rh, &rh->radiation.Stokes_V);
+	freeMatrixNull(rh, &rh->radiation.v_los);
 	freePRDhTables(rh); /* before the records it reaches through */
 	freeJgasLocks(rh);
-	closeFd(&rh->spectrum.fd_J);
-	closeFd(&rh->spectrum.fd_J20);
-	closeFd(&rh->spectrum.fd_Imu);
+	closeFd(&rh->radiation.fd_J);
+	closeFd(&rh->radiation.fd_J20);
+	closeFd(&rh->radiation.fd_Imu);
 
 	/* --- The background of this atmosphere --      -------------- */
 

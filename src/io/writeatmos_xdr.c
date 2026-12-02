@@ -62,15 +62,15 @@ rh_status writeAtmos(RHState *rh)
 	XDR       xdrs;
 	rh_status status = RH_OK;
 
-	if (!strcmp(rh->input.atmos_output, "none")) return RH_OK;
+	if (!strcmp(rh->model.input.atmos_output, "none")) return RH_OK;
 
-	if ((fp_out = fopen(rh->input.atmos_output, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", rh->input.atmos_output);
+	if ((fp_out = fopen(rh->model.input.atmos_output, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", rh->model.input.atmos_output);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
-	result &= xdr_int(&xdrs, &rh->atmos.H->Nlevel);
-	result &= xdr_int(&xdrs, &rh->atmos.Nelem);
+	result &= xdr_int(&xdrs, &rh->model.H->Nlevel);
+	result &= xdr_int(&xdrs, &rh->model.Nelem);
 	result &= xdr_bool(&xdrs, &rh->atmos.moving);
 
 	result &= xdr_vector(&xdrs, (char *) rh->atmos.T, Nspace,
@@ -79,18 +79,18 @@ rh_status writeAtmos(RHState *rh)
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	result &= xdr_vector(&xdrs, (char *) rh->atmos.vturb, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) atomState(rh, rh->atmos.H)->n[0],
-						 Nspace * rh->atmos.H->Nlevel,
+	result &= xdr_vector(&xdrs, (char *) atomState(rh, rh->model.H)->n[0],
+						 Nspace * rh->model.H->Nlevel,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 	atmosID = rh->atmos.ID;
 	result &= xdr_counted_string(&xdrs, &atmosID);
 
-	for (n = 0; n < rh->atmos.Nelem; n++) {
-		elemID = rh->atmos.elements[n].ID;
+	for (n = 0; n < rh->model.Nelem; n++) {
+		elemID = rh->model.elements[n].ID;
 		result &= xdr_counted_string(&xdrs, &elemID);
-		result &= xdr_double(&xdrs, &rh->atmos.elements[n].weight);
-		result &= xdr_double(&xdrs, &rh->atmos.elements[n].abund);
+		result &= xdr_double(&xdrs, &rh->model.elements[n].weight);
+		result &= xdr_double(&xdrs, &rh->model.elements[n].abund);
 	}
 	/* --- In case magnetic fields were present --       -------------- */
 
@@ -107,7 +107,7 @@ rh_status writeAtmos(RHState *rh)
 
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write proper amount to output file %s",
-					  rh->input.atmos_output);
+					  rh->model.input.atmos_output);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
@@ -123,7 +123,7 @@ void freeAtmos(RHState *rh)
 
 	/* --- Free memory associated with atmospheric structure -- ------- */
 
-	free(rh->atmos.elements);
+	free(rh->model.elements);
 
 	free(rh->atmos.T);
 	free(rh->atmos.ne);
@@ -140,21 +140,21 @@ void freeAtmos(RHState *rh)
 		freeMatrix(rh, (void **) rh->atmos.sin_2chi);
 	}
 
-	for (n = 0; n < rh->atmos.Natom; n++) {
-		if (rh->atmos.atoms[n].active ||
-			rh->atmos.hydrostatic ||
-			rh->input.solve_ne == ITERATION)
-			freeAtom(rh, &rh->atmos.atoms[n]);
+	for (n = 0; n < rh->model.Natom; n++) {
+		if (rh->model.atoms[n].active ||
+			rh->model.hydrostatic ||
+			rh->model.input.solve_ne == ITERATION)
+			freeAtom(rh, &rh->model.atoms[n]);
 	}
-	free(rh->atmos.activeatoms);
+	free(rh->model.activeatoms);
 
-	for (n = 0; n < rh->atmos.Nmolecule; n++) {
-		if (rh->atmos.molecules[n].active ||
-			rh->atmos.hydrostatic ||
-			rh->input.solve_ne == ITERATION)
-			freeMolecule(rh, &rh->atmos.molecules[n]);
+	for (n = 0; n < rh->model.Nmolecule; n++) {
+		if (rh->model.molecules[n].active ||
+			rh->model.hydrostatic ||
+			rh->model.input.solve_ne == ITERATION)
+			freeMolecule(rh, &rh->model.molecules[n]);
 	}
-	free(rh->atmos.activemols);
+	free(rh->model.activemols);
 
 	free(rh->atmos.backgrrecno);
 	free(rh->atmos.backgrflags);

@@ -74,7 +74,7 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	rh->spectrum.updateJ = FALSE;
+	rh->radiation.updateJ = FALSE;
 
 	getCPU(rh, 1, TIME_START, NULL);
 	ExitOnError(rh, initRays(rh));
@@ -83,7 +83,7 @@ int main(int argc, char *argv[])
 	if (rh->atmos.Stokes) Bproject(rh);
 	ExitOnError(rh, fillMesh(rh, rh->geometry));
 
-	rh->input.startJ = OLD_J;
+	rh->model.input.startJ = OLD_J;
 
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
@@ -96,9 +96,9 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, Background(rh, analyze_output = FALSE, equilibria_only = TRUE));
 
 	if ((rh->atmos.fd_background =
-			 open(rh->input.background_File, O_RDONLY, 0)) == -1) {
+			 open(rh->model.input.background_File, O_RDONLY, 0)) == -1) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unable to open inputfile %s",
-			  rh->input.background_File);
+			  rh->model.input.background_File);
 	}
 	ExitOnError(rh, readBRS(rh));
 
@@ -133,26 +133,26 @@ int main(int argc, char *argv[])
 	getCPU(rh, 1, TIME_POLL, "Total initialize");
 
 	for (n = 0; n < Nspect; n++) {
-		if (wave_index[n] < 0 || wave_index[n] >= rh->spectrum.Nspect) {
+		if (wave_index[n] < 0 || wave_index[n] >= rh->model.spectrum.Nspect) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Illegal value of wave_index[n]: %4d\n"
 											  "Value has to be between 0 and %4d\n",
-				  wave_index[n], rh->spectrum.Nspect);
+				  wave_index[n], rh->model.spectrum.Nspect);
 			continue;
 		}
 		Message(rh, "Processing n = %4d, lambda = %9.3f [nm]\n",
-				wave_index[n], rh->spectrum.lambda[wave_index[n]]);
+				wave_index[n], rh->model.spectrum.lambda[wave_index[n]]);
 
 		/* --- Retrieve active set of transitions as and read current
 			   mean intensities at wavelength nspect. --   -------------- */
 
-		as = &rh->spectrum.as[wave_index[n]];
+		as = &rh->model.spectrum.as[wave_index[n]];
 		alloc_as(rh, wave_index[n], crosscoupling = FALSE);
 
-		if (rh->input.limit_memory) {
+		if (rh->model.input.limit_memory) {
 			J = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 			ExitOnError(rh, readJlambda(rh, wave_index[n], J));
 		} else {
-			J = rh->spectrum.J[wave_index[n]];
+			J = rh->radiation.J[wave_index[n]];
 		}
 
 		/* --- Check whether current active set includes a bound-bound
@@ -161,7 +161,7 @@ int main(int argc, char *argv[])
 			   source functions are needed --              -------------- */
 
 		boundbound    = containsBoundBound(rh, as);
-		PRD_angle_dep = (containsPRDline(rh, as) && rh->input.PRD_angle_dep);
+		PRD_angle_dep = (containsPRDline(rh, as) && rh->model.input.PRD_angle_dep);
 		polarized_as  = containsPolarized(rh, as);
 		polarized_c   = rh->atmos.backgrflags[wave_index[n]].ispolarized;
 		angle_dep     = (polarized_as || polarized_c || PRD_angle_dep ||
@@ -169,9 +169,9 @@ int main(int argc, char *argv[])
                       (boundbound || rh->atmos.backgrflags[wave_index[n]].hasline)));
 
 		if (angle_dep) {
-			for (mu = 0; mu < rh->geometry->Nrays; mu++) {
-				wmux = rh->geometry->mux[mu] * rh->geometry->wmu[mu];
-				wmuz = rh->geometry->muz[mu] * rh->geometry->wmu[mu];
+			for (mu = 0; mu < rh->geometry->rays->Nrays; mu++) {
+				wmux = rh->geometry->rays->mux[mu] * rh->geometry->rays->wmu[mu];
+				wmuz = rh->geometry->rays->muz[mu] * rh->geometry->rays->wmu[mu];
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					initialize = (mu == 0 && to_obs == 0);
 
@@ -218,9 +218,9 @@ int main(int argc, char *argv[])
                         as->sca_c[k] * J[k]) /
 					   chi[k];
 			}
-			for (mu = 0; mu < rh->geometry->Nrays; mu++) {
-				wmux = rh->geometry->mux[mu] * rh->geometry->wmu[mu];
-				wmuz = rh->geometry->muz[mu] * rh->geometry->wmu[mu];
+			for (mu = 0; mu < rh->geometry->rays->Nrays; mu++) {
+				wmux = rh->geometry->rays->mux[mu] * rh->geometry->rays->wmu[mu];
+				wmuz = rh->geometry->rays->muz[mu] * rh->geometry->rays->wmu[mu];
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					ExitOnError(rh, Piecewise_Bezier3_2D(rh, rh->geometry, wave_index[n], mu,
 														 to_obs, chi, S, I, Psi));
@@ -260,7 +260,7 @@ int main(int argc, char *argv[])
 		xdr_destroy(&xdrs);
 		fclose(fp_out); /* each file (Q-68): only the last one was closed */
 
-		if (rh->input.limit_memory) free(J);
+		if (rh->model.input.limit_memory) free(J);
 	}
 	printTotalCPU(rh);
 

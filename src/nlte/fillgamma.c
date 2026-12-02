@@ -49,9 +49,9 @@ void initGammaAtom(RHState *rh, Atom *atom, int niter)
 	}
 	/* --- Apply Collisional Relaxation (CR) factor --   -------------- */
 
-	if (rh->input.CR_Nstep > 0 && niter <= rh->input.CR_Nstep) {
-		CR_factor = pow(rh->input.CR_factor,
-						(1.0 - (double) rh->input.CR_Nstep / niter));
+	if (rh->model.input.CR_Nstep > 0 && niter <= rh->model.input.CR_Nstep) {
+		CR_factor = pow(rh->model.input.CR_factor,
+						(1.0 - (double) rh->model.input.CR_Nstep / niter));
 
 		for (ij = 0; ij < SQ(atom->Nlevel); ij++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
@@ -104,9 +104,9 @@ void zeroGammaThreads(RHState *rh, Atom *atom)
 {
 	register int nt, ij, k;
 
-	if (rh->input.Nthreads <= 1) return; /* one thread uses atom->Gamma */
+	if (rh->model.input.Nthreads <= 1) return; /* one thread uses atom->Gamma */
 
-	for (nt = 0; nt < rh->input.Nthreads; nt++) {
+	for (nt = 0; nt < rh->model.input.Nthreads; nt++) {
 		if (atomState(rh, atom)->rhth[nt].Gamma == NULL) continue;
 		for (ij = 0; ij < SQ(atom->Nlevel); ij++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
@@ -122,9 +122,9 @@ void zeroGammaThreadsMolecule(RHState *rh, Molecule *molecule)
 {
 	register int nt, ij, k;
 
-	if (rh->input.Nthreads <= 1) return;
+	if (rh->model.input.Nthreads <= 1) return;
 
-	for (nt = 0; nt < rh->input.Nthreads; nt++) {
+	for (nt = 0; nt < rh->model.input.Nthreads; nt++) {
 		if (moleculeState(rh, molecule)->rhth[nt].Gamma == NULL) continue;
 		for (ij = 0; ij < SQ(molecule->Nv); ij++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
@@ -148,9 +148,9 @@ void mergeGammaThreads(RHState *rh, Atom *atom)
 {
 	register int nt, ij, k;
 
-	if (rh->input.Nthreads <= 1) return; /* already accumulated in place */
+	if (rh->model.input.Nthreads <= 1) return; /* already accumulated in place */
 
-	for (nt = 0; nt < rh->input.Nthreads; nt++) {
+	for (nt = 0; nt < rh->model.input.Nthreads; nt++) {
 		if (atomState(rh, atom)->rhth[nt].Gamma == NULL) continue;
 		for (ij = 0; ij < SQ(atom->Nlevel); ij++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
@@ -166,9 +166,9 @@ void mergeGammaThreadsMolecule(RHState *rh, Molecule *molecule)
 {
 	register int nt, ij, k;
 
-	if (rh->input.Nthreads <= 1) return;
+	if (rh->model.input.Nthreads <= 1) return;
 
-	for (nt = 0; nt < rh->input.Nthreads; nt++) {
+	for (nt = 0; nt < rh->model.input.Nthreads; nt++) {
 		if (moleculeState(rh, molecule)->rhth[nt].Gamma == NULL) continue;
 		for (ij = 0; ij < SQ(molecule->Nv); ij++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
@@ -262,13 +262,13 @@ void addtoGamma(RHState *rh, int nspect, double wmu, double *I, double *Psi)
 
 	twohc = 2.0 * HPLANCK * CLIGHT / CUBE(NM_TO_M);
 
-	as = &rh->spectrum.as[nspect];
-	nt = nspect % rh->input.Nthreads;
+	as = &rh->model.spectrum.as[nspect];
+	nt = nspect % rh->model.input.Nthreads;
 
 	/* --- Contributions from the active transitions in atoms -- ------ */
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom           = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom           = rh->model.activeatoms[nact];
 		AtomState *ast = atomState(rh, atom); /* looked up once (Q-66) */
 
 		/* --- With a single thread, accumulate straight into the shared
@@ -276,7 +276,7 @@ void addtoGamma(RHState *rh, int nspect, double wmu, double *I, double *Psi)
 			   thread has its own copy (no lock needed), merged into the
 			   shared one after the sweep. --              -------------- */
 
-		Gam = (rh->input.Nthreads > 1) ? ast->rhth[nt].Gamma : ast->Gamma;
+		Gam = (rh->model.input.Nthreads > 1) ? ast->rhth[nt].Gamma : ast->Gamma;
 
 		for (n = 0; n < as->Nactiveatomrt[nact]; n++) {
 			switch (as->art[nact][n].type) {
@@ -291,7 +291,7 @@ void addtoGamma(RHState *rh, int nspect, double wmu, double *I, double *Psi)
 				continuum  = as->art[nact][n].ptype.continuum;
 				i          = continuum->i;
 				j          = continuum->j;
-				twohnu3_c2 = twohc / CUBE(rh->spectrum.lambda[nspect]);
+				twohnu3_c2 = twohc / CUBE(rh->model.spectrum.lambda[nspect]);
 				break;
 
 			default:
@@ -317,9 +317,9 @@ void addtoGamma(RHState *rh, int nspect, double wmu, double *I, double *Psi)
 	}
 	/* --- Add the active molecular contributions --     -------------- */
 
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
-		molecule = rh->atmos.activemols[nact];
-		Gam      = (rh->input.Nthreads > 1) ? moleculeState(rh, molecule)->rhth[nt].Gamma : moleculeState(rh, molecule)->Gamma;
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+		molecule = rh->model.activemols[nact];
+		Gam      = (rh->model.input.Nthreads > 1) ? moleculeState(rh, molecule)->rhth[nt].Gamma : moleculeState(rh, molecule)->Gamma;
 
 		for (n = 0; n < as->Nactivemolrt[nact]; n++) {
 			switch (as->mrt[nact][n].type) {
@@ -371,16 +371,16 @@ void addtoCoupling(RHState *rh, int nspect)
 
 	twohc = 2.0 * HPLANCK * CLIGHT / CUBE(NM_TO_M);
 
-	as = &rh->spectrum.as[nspect];
-	nt = nspect % rh->input.Nthreads;
+	as = &rh->model.spectrum.as[nspect];
+	nt = nspect % rh->model.input.Nthreads;
 
 	/* --- Emission coefficient Uji_down[a] summed over the active
 		   transitions with upper level a, for the preconditioning in
 		   addPreconditionedRates. It is zero for levels that are only
 		   lower levels at this wavelength --             -------------- */
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 
 		for (n = 0; n < as->Nlower[nact]; n++) {
 			i = as->lower_levels[nact][n];
@@ -393,8 +393,8 @@ void addtoCoupling(RHState *rh, int nspect)
 				atomState(rh, atom)->rhth[nt].Uji_down[j][k] = 0.0;
 		}
 	}
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 
 		for (n = 0; n < as->Nactiveatomrt[nact]; n++) {
 			switch (as->art[nact][n].type) {
@@ -407,7 +407,7 @@ void addtoCoupling(RHState *rh, int nspect)
 			case ATOMIC_CONTINUUM:
 				continuum  = as->art[nact][n].ptype.continuum;
 				j          = continuum->j;
-				twohnu3_c2 = twohc / CUBE(rh->spectrum.lambda[nspect]);
+				twohnu3_c2 = twohc / CUBE(rh->model.spectrum.lambda[nspect]);
 				break;
 
 			default:
@@ -444,8 +444,8 @@ void zeroRates(RHState *rh, bool_t redistribute)
 		   zeroed, matching the set of lines addtoRates() actually
 		   updates during a PRD sub-iteration.          -------------- */
 
-	for (n = 0; n < rh->atmos.Natom; n++) {
-		atom = &rh->atmos.atoms[n];
+	for (n = 0; n < rh->model.Natom; n++) {
+		atom = &rh->model.atoms[n];
 		if (atom->active) {
 			for (kr = 0; kr < atom->Nline; kr++) {
 				if (!redistribute || (redistribute && atom->line[kr].PRD)) {
@@ -453,7 +453,7 @@ void zeroRates(RHState *rh, bool_t redistribute)
 						lineState(rh, &atom->line[kr])->Rij[k] = 0.0;
 						lineState(rh, &atom->line[kr])->Rji[k] = 0.0;
 					}
-					for (nt = 0; rh->input.Nthreads > 1 && nt < rh->input.Nthreads; nt++) {
+					for (nt = 0; rh->model.input.Nthreads > 1 && nt < rh->model.input.Nthreads; nt++) {
 						for (k = 0; k < rh->atmos.Nspace; k++) {
 							lineState(rh, &atom->line[kr])->Rij_thread[nt][k] = 0.0;
 							lineState(rh, &atom->line[kr])->Rji_thread[nt][k] = 0.0;
@@ -467,7 +467,7 @@ void zeroRates(RHState *rh, bool_t redistribute)
 						continuumState(rh, &atom->continuum[kr])->Rij[k] = 0.0;
 						continuumState(rh, &atom->continuum[kr])->Rji[k] = 0.0;
 					}
-					for (nt = 0; rh->input.Nthreads > 1 && nt < rh->input.Nthreads; nt++) {
+					for (nt = 0; rh->model.input.Nthreads > 1 && nt < rh->model.input.Nthreads; nt++) {
 						for (k = 0; k < rh->atmos.Nspace; k++) {
 							continuumState(rh, &atom->continuum[kr])->Rij_thread[nt][k] = 0.0;
 							continuumState(rh, &atom->continuum[kr])->Rji_thread[nt][k] = 0.0;
@@ -496,14 +496,14 @@ void mergeRates(RHState *rh, bool_t redistribute)
 
 	Atom *atom;
 
-	if (rh->input.Nthreads <= 1) return; /* rates were accumulated in place */
+	if (rh->model.input.Nthreads <= 1) return; /* rates were accumulated in place */
 
-	for (n = 0; n < rh->atmos.Natom; n++) {
-		atom = &rh->atmos.atoms[n];
+	for (n = 0; n < rh->model.Natom; n++) {
+		atom = &rh->model.atoms[n];
 		if (atom->active) {
 			for (kr = 0; kr < atom->Nline; kr++) {
 				if (!redistribute || (redistribute && atom->line[kr].PRD)) {
-					for (nt = 0; nt < rh->input.Nthreads; nt++) {
+					for (nt = 0; nt < rh->model.input.Nthreads; nt++) {
 						for (k = 0; k < rh->atmos.Nspace; k++) {
 							lineState(rh, &atom->line[kr])->Rij[k] += lineState(rh, &atom->line[kr])->Rij_thread[nt][k];
 							lineState(rh, &atom->line[kr])->Rji[k] += lineState(rh, &atom->line[kr])->Rji_thread[nt][k];
@@ -513,7 +513,7 @@ void mergeRates(RHState *rh, bool_t redistribute)
 			}
 			if (!redistribute) {
 				for (kr = 0; kr < atom->Ncont; kr++) {
-					for (nt = 0; nt < rh->input.Nthreads; nt++) {
+					for (nt = 0; nt < rh->model.input.Nthreads; nt++) {
 						for (k = 0; k < rh->atmos.Nspace; k++) {
 							continuumState(rh, &atom->continuum[kr])->Rij[k] +=
 								continuumState(rh, &atom->continuum[kr])->Rij_thread[nt][k];
@@ -575,11 +575,11 @@ void addtoRates(RHState *rh, int nspect, int mu, bool_t to_obs, double wmu,
 
 	twohc = 2.0 * HPLANCK * CLIGHT / CUBE(NM_TO_M);
 
-	as = &rh->spectrum.as[nspect];
-	nt = nspect % rh->input.Nthreads;
+	as = &rh->model.spectrum.as[nspect];
+	nt = nspect % rh->model.input.Nthreads;
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 
 		for (n = 0; n < as->Nactiveatomrt[nact]; n++) {
 			switch (as->art[nact][n].type) {
@@ -588,8 +588,8 @@ void addtoRates(RHState *rh, int nspect, int mu, bool_t to_obs, double wmu,
 				if (redistribute && !line->PRD)
 					Rij = NULL;
 				else {
-					Rij        = (rh->input.Nthreads > 1) ? lineState(rh, line)->Rij_thread[nt] : lineState(rh, line)->Rij;
-					Rji        = (rh->input.Nthreads > 1) ? lineState(rh, line)->Rji_thread[nt] : lineState(rh, line)->Rji;
+					Rij        = (rh->model.input.Nthreads > 1) ? lineState(rh, line)->Rij_thread[nt] : lineState(rh, line)->Rij;
+					Rji        = (rh->model.input.Nthreads > 1) ? lineState(rh, line)->Rji_thread[nt] : lineState(rh, line)->Rji;
 					twohnu3_c2 = line->Aji / line->Bji;
 				}
 				break;
@@ -599,9 +599,9 @@ void addtoRates(RHState *rh, int nspect, int mu, bool_t to_obs, double wmu,
 					Rij = NULL;
 				else {
 					continuum  = as->art[nact][n].ptype.continuum;
-					Rij        = (rh->input.Nthreads > 1) ? continuumState(rh, continuum)->Rij_thread[nt] : continuumState(rh, continuum)->Rij;
-					Rji        = (rh->input.Nthreads > 1) ? continuumState(rh, continuum)->Rji_thread[nt] : continuumState(rh, continuum)->Rji;
-					twohnu3_c2 = twohc / CUBE(rh->spectrum.lambda[nspect]);
+					Rij        = (rh->model.input.Nthreads > 1) ? continuumState(rh, continuum)->Rij_thread[nt] : continuumState(rh, continuum)->Rij;
+					Rji        = (rh->model.input.Nthreads > 1) ? continuumState(rh, continuum)->Rji_thread[nt] : continuumState(rh, continuum)->Rji;
+					twohnu3_c2 = twohc / CUBE(rh->model.spectrum.lambda[nspect]);
 				}
 				break;
 

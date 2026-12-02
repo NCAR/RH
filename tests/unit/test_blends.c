@@ -82,7 +82,7 @@ static void check_errors(void)
 		  "getLambda with qcore = 0: not RH_E_DATA");
 	ClearError(rh);
 
-	snprintf(rh->input.wavetable_input, sizeof(rh->input.wavetable_input), "%s",
+	snprintf(rh->model.input.wavetable_input, sizeof(rh->model.input.wavetable_input), "%s",
 			 "/nonexistent/wavetable");
 	CHECK(SortLambda(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
 		  "SortLambda, missing wavelength table: not RH_E_DATA");
@@ -98,7 +98,7 @@ static void check_errors(void)
 	CHECK(xdr_int(&xdrs, &Nwave) && xdr_double(&xdrs, &lambda), "cannot write %s", path);
 	xdr_destroy(&xdrs);
 	fclose(fp);
-	snprintf(rh->input.wavetable_input, sizeof(rh->input.wavetable_input), "%s", path);
+	snprintf(rh->model.input.wavetable_input, sizeof(rh->model.input.wavetable_input), "%s", path);
 	CHECK(SortLambda(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
 		  "SortLambda, truncated wavelength table: not RH_E_DATA");
 	ClearError(rh);
@@ -134,7 +134,7 @@ int main(void)
 	rh->commandline.quiet   = TRUE;
 	rh->atmos.moving        = FALSE;
 	rh->atmos.Stokes        = FALSE;
-	rh->atmos.vmicro_char   = 3.0E3; /* q_to_lambda = 1e-5 lambda0: 3 nm at 500 */
+	rh->model.vmicro_char   = 3.0E3; /* q_to_lambda = 1e-5 lambda0: 3 nm at 500 */
 
 	for (kr = 0; kr < NLINE; kr++) {
 		initLine(&lines[kr], lambda0[kr], kr + 1, 0);
@@ -167,9 +167,9 @@ int main(void)
 	atoms[1].Nline  = 1;
 	atoms[1].line   = &passive;
 
-	rh->atmos.Natom     = 2;
-	rh->atmos.atoms     = atoms;
-	rh->atmos.Nmolecule = 0;
+	rh->model.Natom     = 2;
+	rh->model.atoms     = atoms;
+	rh->model.Nmolecule = 0;
 
 	CHECK(asymmetricBlends(rh, extra, 2, &Nchanged) == RH_OK, "asymmetricBlends failed");
 	CHECK(Nchanged == 4, "%d lines made asymmetric, want 4", Nchanged);

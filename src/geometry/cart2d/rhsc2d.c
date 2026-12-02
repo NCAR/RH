@@ -61,7 +61,7 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	rh->spectrum.updateJ = TRUE;
+	rh->radiation.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
 	ExitOnError(rh, initRays(rh));
@@ -86,16 +86,16 @@ int main(int argc, char *argv[])
 
 	/* --- Solve radiative transfer for active ingredients -- --------- */
 
-	ExitOnError(rh, Iterate(rh, rh->input.NmaxIter, rh->input.iterLimit));
+	ExitOnError(rh, Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit));
 
 	/* --- If appropriate final solution(s) should be polarized -- ---- */
 
 	ExitOnError(rh, adjustStokesMode(rh));
 
 	niter = 0;
-	while (niter < rh->input.NmaxScatter) {
+	while (niter < rh->model.input.NmaxScatter) {
 		ExitOnError(rh, solveSpectrum(rh, FALSE, FALSE, &deltaJ));
-		if (!rh->input.backgr_pol && deltaJ <= rh->input.iterLimit) break;
+		if (!rh->model.input.backgr_pol && deltaJ <= rh->model.input.iterLimit) break;
 
 		niter++;
 	}
@@ -110,8 +110,8 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, writeSpectrum(rh));
 	ExitOnError(rh, writeFlux(rh, FLUX_DOT_OUT));
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 
 		ExitOnError(rh, writeAtom(rh, atom));
 		ExitOnError(rh, writePopulations(rh, atom));
@@ -119,8 +119,8 @@ int main(int argc, char *argv[])
 		ExitOnError(rh, writeCollisionRate(rh, atom));
 		ExitOnError(rh, writeDamping(rh, atom));
 	}
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
-		molecule = rh->atmos.activemols[nact];
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+		molecule = rh->model.activemols[nact];
 		ExitOnError(rh, writeMolPops(rh, molecule));
 	}
 

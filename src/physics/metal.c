@@ -81,8 +81,8 @@ rh_status metalPrepare(RHState *rh)
 		   threads. The tables live in, and are freed with, the
 		   continuum. --                               -------------- */
 
-	for (m = 1; m < rh->atmos.Natom; m++) {
-		metal = rh->atmos.atoms + m;
+	for (m = 1; m < rh->model.Natom; m++) {
+		metal = rh->model.atoms + m;
 		if (!metal->active) {
 			for (kr = 0; kr < metal->Ncont; kr++) {
 				continuum = metal->continuum + kr;
@@ -243,7 +243,7 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 			chi[k] = 0.0;
 			eta[k] = 0.0;
 		}
-		if (rh->input.magneto_optical)
+		if (rh->model.input.magneto_optical)
 			for (k = 0; k < 3 * rh->atmos.Nspace; k++) chip[k] = 0.0;
 	}
 	/* --- Reset the used tags in the linelist --        -------------- */
@@ -255,8 +255,8 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 		   transition for which the current wavelength falls within the
 		   limits of the line. --                        -------------- */
 
-	for (m = 0; m < rh->atmos.Natom; m++) {
-		atom           = rh->atmos.atoms + m;
+	for (m = 0; m < rh->model.Natom; m++) {
+		atom           = rh->model.atoms + m;
 		AtomState *ast = atomState(rh, atom); /* looked up once (Q-66) */
 		if (!atom->active) {
 
@@ -269,7 +269,7 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 				i       = line->i;
 				j       = line->j;
 				dlambda = line->lambda0 *
-						  line->qwing * (rh->atmos.vmicro_char / CLIGHT);
+						  line->qwing * (rh->model.vmicro_char / CLIGHT);
 
 				if (fabs(lambda - line->lambda0) <= dlambda) {
 					backgrflags.hasline                   = TRUE;

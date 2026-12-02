@@ -406,9 +406,9 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 			   and absorption grid in Doppler units --     -------------- */
 
 		for (la = 0; la < XRDline->Nlambda; la++)
-			J_k[la] = (rh->input.PRD_angle_dep == PRD_ANGLE_APPROX)
-						  ? rh->spectrum.Jgas[XRDline->Nblue + la][k]
-						  : rh->spectrum.J[XRDline->Nblue + la][k];
+			J_k[la] = (rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX)
+						  ? rh->radiation.Jgas[XRDline->Nblue + la][k]
+						  : rh->radiation.J[XRDline->Nblue + la][k];
 		prdAbsGrid(rh, atom, XRDline, k, q_abs);
 
 		/* --- Loop over emission wavelengths --         -------------- */
@@ -507,14 +507,14 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 
 	/* --- Set XRD line array --                         -------------- */
 
-	if (rh->input.XRD)
+	if (rh->model.input.XRD)
 		Nsubordinate = 1 + PRDline->Nxrd;
 	else
 		Nsubordinate = 1;
 
 	XRD    = (AtomicLine **) mallocOrAbort(Nsubordinate * sizeof(AtomicLine *));
 	XRD[0] = PRDline;
-	if (rh->input.XRD) {
+	if (rh->model.input.XRD) {
 		for (kxrd = 0; kxrd < PRDline->Nxrd; kxrd++)
 			XRD[kxrd + 1] = PRDline->xrd[kxrd];
 	}
@@ -570,13 +570,13 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 
 		if (job.initialize)
 			RH_TRY_GOTO(result, cleanup,
-						parallelFor(rh, rh->atmos.Nspace, rh->input.Nthreads, prdBlockSizes, &job));
+						parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdBlockSizes, &job));
 		offset = prdOffsets(rh, job.blocksize, job.kstart, offset);
 
 		/* --- Loop over all spatial locations --          -------------- */
 
 		RH_TRY_GOTO(result, cleanup,
-					parallelFor(rh, rh->atmos.Nspace, rh->input.Nthreads, prdIntegrate, &job));
+					parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdIntegrate, &job));
 	}
 	for (la = 0; la < PRDline->Nlambda; la++) {
 		for (k = 0; k < rh->atmos.Nspace; k++) lineState(rh, PRDline)->rho_prd[la][k] /= denom[k];
@@ -661,7 +661,7 @@ static void prdAngleBlockSizes(RHState *rh, int kbeg, int kend, int nt, void *ar
 		for (d = 0; d < job->Ndir; d++) prdAngleAbsGrid(rh, job, k, d, v_abs + d * line->Nlambda);
 		n = 0;
 		for (la = 0; la < line->Nlambda; la++) {
-			for (mu = 0; mu < rh->atmos.Nrays; mu++) {
+			for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					v_emit = prdAngleEmit(rh, job, k, la, mu, to_obs);
 					Np     = prdGrid(v_emit, 1.0, &v0, &vN);
@@ -705,9 +705,9 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 
 		pos = 0;
 		for (la = 0; la < Nl; la++) {
-			for (mu = 0; mu < rh->atmos.Nrays; mu++) {
+			for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
-					lamu   = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
+					lamu   = 2 * (rh->model.rays.Nrays * la + mu) + to_obs;
 					v_emit = prdAngleEmit(rh, job, k, la, mu, to_obs);
 					Np     = prdGrid(v_emit, 1.0, &v0, &vN);
 
@@ -737,7 +737,7 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 						for (m = 0; m < Nrow; m++) W[m] = 0.0;
 						for (d = 0, start = 0; d < job->Ndir; start += len[d], d++) {
 							mup  = d / 2;
-							wmup = 0.5 * rh->atmos.wmu[mup];
+							wmup = 0.5 * rh->model.rays.wmu[mup];
 							for (lap = 0; lap < Np; lap++) {
 								rii[lap] = RII(rh, v_emit, vp[lap], job->adamp[k], mu, mup) *
 										   (job->sv[k] / phi) * prdQuadWeight(lap, Np) * wmup;
@@ -814,12 +814,12 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	job.atom = atom;
 	RH_TRY(prdOpenFile(rh, PRDline, routineName, &job.initialize));
 	job.PRDline = PRDline;
-	job.Ndir    = 2 * rh->atmos.Nrays;
+	job.Ndir    = 2 * rh->model.rays.Nrays;
 	job.g       = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	job.denom   = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	job.adamp   = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	job.sv      = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	job.v_los   = matrix_double(rh, rh->atmos.Nrays, rh->atmos.Nspace);
+	job.v_los   = matrix_double(rh, rh->model.rays.Nrays, rh->atmos.Nspace);
 	job.kstart  = (off_t *) mallocOrAbort(rh->atmos.Nspace * sizeof(off_t));
 	if (job.initialize) {
 		free(lineState(rh, PRDline)->prd_block);
@@ -842,7 +842,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 
 	/* --- Line-of-sight velocity in Doppler units --    -------------- */
 
-	for (mu = 0; mu < rh->atmos.Nrays; mu++) {
+	for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 		for (k = 0; k < rh->atmos.Nspace; k++)
 			job.v_los[mu][k] = vproject(rh, k, mu) / atomState(rh, atom)->vbroad[k];
 	}
@@ -880,10 +880,10 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 
 	if (job.initialize)
 		RH_TRY_GOTO(result, cleanup,
-					parallelFor(rh, rh->atmos.Nspace, rh->input.Nthreads, prdAngleBlockSizes, &job));
+					parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdAngleBlockSizes, &job));
 	prdOffsets(rh, job.blocksize, job.kstart, 0);
 	RH_TRY_GOTO(result, cleanup,
-				parallelFor(rh, rh->atmos.Nspace, rh->input.Nthreads, prdAngleIntegrate, &job));
+				parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdAngleIntegrate, &job));
 
 	snprintf(label, sizeof(label), "Scatter Int %5.1f", PRDline->lambda0);
 	getCPU(rh, 3, TIME_POLL, label);

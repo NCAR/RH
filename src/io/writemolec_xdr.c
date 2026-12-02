@@ -41,7 +41,7 @@ rh_status writeMolecules(RHState *rh, char *fileName)
 	}
 	xdrstdio_create(&xdrs, fp_molecules, XDR_ENCODE);
 
-	if (!xdr_molecules(rh, &xdrs, rh->atmos.molecules)) {
+	if (!xdr_molecules(rh, &xdrs, rh->model.molecules)) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", fileName);
 	}
 	xdr_destroy(&xdrs);
@@ -67,7 +67,7 @@ rh_status readMolecules(RHState *rh, char *fileName)
 	}
 	xdrstdio_create(&xdrs, fp_molecules, XDR_DECODE);
 
-	if (!xdr_molecules(rh, &xdrs, rh->atmos.molecules)) {
+	if (!xdr_molecules(rh, &xdrs, rh->model.molecules)) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s", fileName);
 	}
 	xdr_destroy(&xdrs);
@@ -88,9 +88,9 @@ bool_t xdr_molecules(RHState *rh, XDR *xdrs, Molecule *molecules)
 	Molecule      *molecule;
 	MolecularLine *mrt;
 
-	result &= xdr_int(xdrs, &rh->atmos.Nmolecule);
+	result &= xdr_int(xdrs, &rh->model.Nmolecule);
 
-	for (n = 0; n < rh->atmos.Nmolecule; n++) {
+	for (n = 0; n < rh->model.Nmolecule; n++) {
 		molecule = &molecules[n];
 
 		molecID = molecule->ID;

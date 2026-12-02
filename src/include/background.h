@@ -72,15 +72,13 @@ double                 chemLastChangeReset(RHState *rh);
 /* --- The state of the background opacities between calls, their
 	   parts of RHState (Q-46) --                      -------------- */
 
-/* --- rh->background (background.c): whether the Kurucz lines have
-	   been read (they are kept when Background() runs more than once),
-	   and the ne solves so far (with SOLVE_NE = ITERATION the first
-	   starts from scratch) --                         -------------- */
+/* --- rh->background (background.c): the ne solves so far (with
+	   SOLVE_NE = ITERATION the first starts from scratch). Whether the
+	   Kurucz lines have been read is rh->model.kurucz.rlk_read -- - */
 
 typedef struct {
-	bool_t rlk_read;
-	int    ne_iter;
-	int    ne_generation; /* the atmosphere ne_iter counts (Q-67) */
+	int ne_iter;
+	int ne_generation; /* the atmosphere ne_iter counts (Q-67) */
 } BackgroundState;
 
 /* --- rh->kurucz (kurucz.c): per-point tables that depend only on

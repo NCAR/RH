@@ -45,13 +45,13 @@ int main(void)
 	atomState(rh, &H)->n      = n;
 	H.Nlevel                  = 2;
 	moleculeState(rh, &H2)->n = nm[0];
-	rh->atmos.H               = &H;
-	rh->atmos.H2              = &H2;
+	rh->model.H               = &H;
+	rh->model.H2              = &H2;
 	rh->atmos.Nspace          = NSPACE;
 	rh->atmos.T               = T;
 	rh->atmos.ne              = ne;
-	strcpy(rh->input.GauntFfData, RH_SOURCE_DIR "/Atoms/gauntff.dat");
-	strcpy(rh->input.HminusBfData, RH_SOURCE_DIR "/Atoms/Hminus_bf.ecsv");
+	strcpy(rh->model.input.GauntFfData, RH_SOURCE_DIR "/Atoms/gauntff.dat");
+	strcpy(rh->model.input.HminusBfData, RH_SOURCE_DIR "/Atoms/Hminus_bf.ecsv");
 	CHECK(log != NULL, "%s", "tmpfile");
 	rh->commandline.logfile = log;
 	CHECK(hydrogenPrepare(rh) == RH_OK, "hydrogenPrepare failed: %s", rh->error.message);

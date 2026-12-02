@@ -41,17 +41,17 @@ rh_status writeFlux(RHState *rh, char *flux_output)
 	}
 	xdrstdio_create(&xdrs, fp_flux, XDR_ENCODE);
 
-	wmuz = (double *) mallocOrAbort(rh->atmos.Nrays * sizeof(double));
-	for (mu = 0; mu < rh->atmos.Nrays; mu++)
-		wmuz[mu] = rh->geometry->muz[mu] * rh->geometry->wmu[mu];
+	wmuz = (double *) mallocOrAbort(rh->model.rays.Nrays * sizeof(double));
+	for (mu = 0; mu < rh->model.rays.Nrays; mu++)
+		wmuz[mu] = rh->geometry->rays->muz[mu] * rh->geometry->rays->wmu[mu];
 
-	flux = (double *) callocOrAbort(rh->spectrum.Nspect, sizeof(double));
-	for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {
-		for (mu = 0; mu < rh->atmos.Nrays; mu++)
-			flux[nspect] += rh->spectrum.I[nspect][mu] * wmuz[mu];
+	flux = (double *) callocOrAbort(rh->model.spectrum.Nspect, sizeof(double));
+	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
+		for (mu = 0; mu < rh->model.rays.Nrays; mu++)
+			flux[nspect] += rh->radiation.I[nspect][mu] * wmuz[mu];
 		flux[nspect] *= 2.0 * PI;
 	}
-	xdr_vector(&xdrs, (char *) flux, rh->spectrum.Nspect,
+	xdr_vector(&xdrs, (char *) flux, rh->model.spectrum.Nspect,
 			   sizeof(double), (xdrproc_t) rh_xdr_double);
 
 	xdr_destroy(&xdrs);

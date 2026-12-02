@@ -48,7 +48,7 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 	enum sweep     sweep;
 	int            Nz = geometry->Nz;
 	int            local, dl, lstart, row_left, row_right, dk, kstart, kend;
-	double         mux = geometry->mux[mu], I_uw[4], dtau_uw, dtau_dw, c1, c2;
+	double         mux = geometry->rays->mux[mu], I_uw[4], dtau_uw, dtau_dw, c1, c2;
 	double         chi_uw, chi_dw, Bnu_uw, Bnu, T_uw;
 	double         dchi_uw, dchi_c, dchi_dw, ds03, psi;
 	double         K_uw[4][4], K_loc[4][4], K_dw[4][4];
@@ -93,8 +93,8 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 				st = &geometry->stencil[mu][local];
 
 				T_uw = Interp_2D(rh->atmos.T, st, UPWIND);
-				Planck(1, &T_uw, rh->spectrum.lambda[nspect], &Bnu_uw);
-				Planck(1, &rh->atmos.T[local], rh->spectrum.lambda[nspect], &Bnu);
+				Planck(1, &T_uw, rh->model.spectrum.lambda[nspect], &Bnu_uw);
+				Planck(1, &rh->atmos.T[local], rh->model.spectrum.lambda[nspect], &Bnu);
 
 				chi_uw  = Interp_2D(chi, st, UPWIND);
 				dtau_uw = 0.5 * (chi_uw + chi[local]) * st->ds[UPWIND];
@@ -274,7 +274,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 	enum sweep     sweep;
 	int            Nx = geometry->Nx, Nz = geometry->Nz, local, dl, lstart;
 	int            Nrow, row_left, row_right, dk, kstart, kend;
-	double         mux = geometry->mux[mu], I_uw, *Iboundary, dtau_uw, dtau_dw;
+	double         mux = geometry->rays->mux[mu], I_uw, *Iboundary, dtau_uw, dtau_dw;
 	double         c1, c2, dS_uw, S_uw, chi_uw, S_dw, chi_dw, dt03;
 	double         eps = 0, alpha = 0, beta = 0, gamma = 0, theta = 0;
 	double         dchi_dw, dchi_uw, dchi_c, dS_c, ds03;
@@ -337,8 +337,8 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 				st = &geometry->stencil[mu][local];
 
 				T_uw = Interp_2D(rh->atmos.T, st, UPWIND);
-				Planck(1, &T_uw, rh->spectrum.lambda[nspect], &Bnu_uw);
-				Planck(1, &rh->atmos.T[local], rh->spectrum.lambda[nspect], &Bnu);
+				Planck(1, &T_uw, rh->model.spectrum.lambda[nspect], &Bnu_uw);
+				Planck(1, &rh->atmos.T[local], rh->model.spectrum.lambda[nspect], &Bnu);
 
 				chi_uw  = Interp_2D(chi, st, UPWIND);
 				dtau_uw = 0.5 * (chi_uw + chi[local]) * st->ds[UPWIND];

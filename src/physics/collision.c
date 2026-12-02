@@ -219,7 +219,7 @@ void atomnm(RHState *rh, int anr, char *cseq)
 	/* --- Returns element ID --                         -------------- */
 
 	if (anr < 28) {
-		strcpy(cseq, rh->atmos.elements[anr].ID);
+		strcpy(cseq, rh->model.elements[anr].ID);
 	} else {
 		strcpy(cseq, "  ");
 	}
@@ -472,7 +472,7 @@ int atomnr(RHState *rh, char *ID)
 
 	int i = 0;
 
-	while (strcmp(rh->atmos.elements[i].ID, ID)) i++;
+	while (strcmp(rh->model.elements[i].ID, ID)) i++;
 
 	return i;
 }
@@ -1206,7 +1206,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 			/* --- Collisions with protons --                -------------- */
 
-			np = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
+			np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
 			for (k = 0; k < Nspace; k++) {
 				Cdown = np[k] * C[k];
 				atomState(rh, atom)->C[ij][k] += Cdown;
@@ -1217,7 +1217,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			/* --- Collisions with neutral hydrogen --       -------------- */
 
 			for (k = 0; k < Nspace; k++) {
-				Cup = atomState(rh, rh->atmos.H)->n[0][k] * C[k];
+				Cup = atomState(rh, rh->model.H)->n[0][k] * C[k];
 				atomState(rh, atom)->C[ji][k] += Cup;
 				atomState(rh, atom)->C[ij][k] += Cup * atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k];
 			}
@@ -1226,13 +1226,13 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			/* --- Charge exchange with neutral hydrogen --  -------------- */
 
 			for (k = 0; k < Nspace; k++)
-				atomState(rh, atom)->C[ij][k] += atomState(rh, rh->atmos.H)->n[0][k] * C[k];
+				atomState(rh, atom)->C[ij][k] += atomState(rh, rh->model.H)->n[0][k] * C[k];
 
 		} else if (!strcmp(keyword, "CH+")) {
 
 			/* --- Charge exchange with protons --           -------------- */
 
-			np = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
+			np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
 			for (k = 0; k < Nspace; k++)
 				atomState(rh, atom)->C[ji][k] += np[k] * C[k];
 
@@ -1386,7 +1386,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 				   more than six levels and beyond the array for fewer
 				   (N-34) -- ------------------------------------ */
 
-			np = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
+			np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
 			rateCheckInit(&rc);
 			for (k = 0; k < Nspace; k++) {
 				if (rh->atmos.T[k] >= ar85t1 && rh->atmos.T[k] <= ar85t2) {
@@ -1420,7 +1420,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 					t4  = rh->atmos.T[k] / 1.0E4;
 					cdn = ar85a * 1E-9 * pow(t4, ar85b) *
 						  (1.0 + ar85c * exp(ar85d * t4)) *
-						  atomState(rh, rh->atmos.H)->n[0][k] * CUBE(CM_TO_M);
+						  atomState(rh, rh->model.H)->n[0][k] * CUBE(CM_TO_M);
 					RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cdn, &rc, atom, keyword, i1, i2, rh->atmos.T[k]));
 
 					atomState(rh, atom)->C[ij][k] += cdn;

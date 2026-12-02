@@ -50,17 +50,17 @@ rh_status readB(RHState *rh, bool_t *stokes)
 	/* --- *stokes: whether a magnetic field was read -- -------------- */
 
 	*stokes = FALSE;
-	if (!strcmp(rh->input.Stokes_input, "none")) return RH_OK;
+	if (!strcmp(rh->model.input.Stokes_input, "none")) return RH_OK;
 
-	if ((fp_stokes = fopen(rh->input.Stokes_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->input.Stokes_input);
+	if ((fp_stokes = fopen(rh->model.input.Stokes_input, "r")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.Stokes_input);
 	}
 
 	rh->atmos.B       = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	rh->atmos.gamma_B = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	rh->atmos.chi_B   = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
-	if (rh->input.xdr_endian) {
+	if (rh->model.input.xdr_endian) {
 		xdrstdio_create(&xdrs, fp_stokes, XDR_DECODE);
 
 		result &= xdr_vector(&xdrs, (char *) rh->atmos.B, rh->atmos.Nspace,
@@ -83,7 +83,7 @@ rh_status readB(RHState *rh, bool_t *stokes)
 	}
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s",
-					  rh->input.Stokes_input);
+					  rh->model.input.Stokes_input);
 		fclose(fp_stokes);
 		return status;
 	}

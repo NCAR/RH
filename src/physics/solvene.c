@@ -85,21 +85,21 @@ static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
 		   have to allocate and free memory all the time -- ----------- */
 
 	Nmaxstage = 0;
-	for (n = 0; n < rh->atmos.Nelem; n++)
-		Nmaxstage = MAX(Nmaxstage, rh->atmos.elements[n].Nstage);
+	for (n = 0; n < rh->model.Nelem; n++)
+		Nmaxstage = MAX(Nmaxstage, rh->model.elements[n].Nstage);
 	fjk  = (double *) mallocOrAbort(Nmaxstage * sizeof(double));
 	dfjk = (double *) mallocOrAbort(Nmaxstage * sizeof(double));
 
-	np = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
+	np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
 	for (k = 0; k < rh->atmos.Nspace; k++) {
 		if (fromscratch) {
 
 			/* --- Get the initial solution from ionization of H only -- -- */
 
 			if (rh->atmos.H_LTE) {
-				Uk   = getKuruczpf(rh, &rh->atmos.elements[0], 0, k);
+				Uk   = getKuruczpf(rh, &rh->model.elements[0], 0, k);
 				PhiH = 0.5 * pow(C1 / rh->atmos.T[k], 1.5) *
-					   exp(Uk + rh->atmos.elements[0].ionpot[0] / (KBOLTZMANN * rh->atmos.T[k]));
+					   exp(Uk + rh->model.elements[0].ionpot[0] / (KBOLTZMANN * rh->atmos.T[k]));
 				ne_old = (sqrt(1.0 + 4.0 * rh->atmos.nHtot[k] * PhiH) - 1.0) / (2.0 * PhiH);
 			} else
 				ne_old = np[k];
@@ -118,8 +118,8 @@ static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
 			error = ne_old / rh->atmos.nHtot[k];
 			sum   = 0.0;
 
-			for (n = 0; n < rh->atmos.Nelem; n++) {
-				getfjk(rh, &rh->atmos.elements[n], ne_old, k, fjk, dfjk);
+			for (n = 0; n < rh->model.Nelem; n++) {
+				getfjk(rh, &rh->model.elements[n], ne_old, k, fjk, dfjk);
 
 				/* --- Contribution from Hminus --             -------------- */
 
@@ -130,8 +130,8 @@ static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
 					sum -= (fjk[0] + ne_old * dfjk[0]) * PhiHmin;
 				}
 
-				for (j = 1; j < rh->atmos.elements[n].Nstage; j++) {
-					akj = rh->atmos.elements[n].abund * j;
+				for (j = 1; j < rh->model.elements[n].Nstage; j++) {
+					akj = rh->model.elements[n].abund * j;
 					error -= akj * fjk[j];
 					sum += akj * dfjk[j];
 				}
@@ -235,7 +235,7 @@ double getKuruczpf(RHState *rh, Element *element, int stage, int k)
 	bool_t hunt = TRUE;
 	double Uk;
 
-	Linear(rh->atmos.Npf, rh->atmos.Tpf, element->pf[stage],
+	Linear(rh->model.Npf, rh->model.Tpf, element->pf[stage],
 		   1, &rh->atmos.T[k], &Uk, hunt);
 
 	return Uk;

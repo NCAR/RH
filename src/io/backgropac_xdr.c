@@ -59,26 +59,26 @@ rh_status backgrOpac(RHState *rh, int Nlambda, double *lambda)
 	rh->atmos.moving = FALSE;
 	rh->atmos.Stokes = FALSE;
 
-	if (rh->input.solve_ne) Solve_ne(rh, rh->atmos.ne, TRUE);
+	if (rh->model.input.solve_ne) Solve_ne(rh, rh->atmos.ne, TRUE);
 
 	RH_TRY(SetLTEQuantities(rh));
 
-	if (rh->input.NonICE)
+	if (rh->model.input.NonICE)
 		RH_TRY(readMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
 	else
 		RH_TRY(ChemicalEquilibrium(rh, N_MAX_CHEM_ITER, CHEM_ITER_LIMIT));
 
-	if (strcmp(rh->input.fudgeData, "none")) {
+	if (strcmp(rh->model.input.fudgeData, "none")) {
 		do_fudge = TRUE;
 
 		/* --- Read wavelength-dependent fudge factors to compensate for
 			   missing UV backround line haze --           -------------- */
 
-		if ((fp_fudge = fopen(rh->input.fudgeData, "r")) == NULL) {
-			return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", rh->input.fudgeData);
+		if ((fp_fudge = fopen(rh->model.input.fudgeData, "r")) == NULL) {
+			return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", rh->model.input.fudgeData);
 		}
 		Message(rh, "\n-Fudging background opacities with file\n  %s\n\n",
-				rh->input.fudgeData);
+				rh->model.input.fudgeData);
 
 		RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, COMMENT_CHAR, inputLine));
 		sscanf(inputLine, "%d", &Nfudge);
@@ -104,7 +104,7 @@ rh_status backgrOpac(RHState *rh, int Nlambda, double *lambda)
 
 	/* --- Check whether He is present among the metals --  ----------- */
 
-	He = (rh->atmos.elements[1].model) ? rh->atmos.elements[1].model : NULL;
+	He = (rh->model.elements[1].model) ? rh->model.elements[1].model : NULL;
 
 	RH_TRY_GOTO(result, failed, backgroundPrepare(rh));
 
@@ -184,7 +184,7 @@ rh_status backgrOpac(RHState *rh, int Nlambda, double *lambda)
 
 		/* --- Rayleigh scattering by neutral hydrogen --  -------------- */
 
-		if (Rayleigh(rh, lambda[nspect], rh->atmos.H, scatt)) {
+		if (Rayleigh(rh, lambda[nspect], rh->model.H, scatt)) {
 			if (do_fudge) {
 				for (k = 0; k < rh->atmos.Nspace; k++) scatt[k] *= scatt_fudge;
 			}
@@ -226,9 +226,9 @@ rh_status backgrOpac(RHState *rh, int Nlambda, double *lambda)
 			Linear(Nfudge, lambda_fudge, fudge[2],
 				   1, &lambda[nspect], &metal_fudge, FALSE);
 		}
-		for (n = 1; n < rh->atmos.Natom; n++) {
-			Metal_bf(rh, lambda[nspect], 1, &rh->atmos.atoms[n], chi, eta);
-			sprintf(metalID, "METAL_BF_%2s", rh->atmos.atoms[n].ID);
+		for (n = 1; n < rh->model.Natom; n++) {
+			Metal_bf(rh, lambda[nspect], 1, &rh->model.atoms[n], chi, eta);
+			sprintf(metalID, "METAL_BF_%2s", rh->model.atoms[n].ID);
 			if (do_fudge) {
 				for (k = 0; k < rh->atmos.Nspace; k++) chi[k] *= metal_fudge;
 			}

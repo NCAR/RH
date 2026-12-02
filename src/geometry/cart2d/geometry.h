@@ -61,12 +61,11 @@ typedef struct {
 typedef struct Geometry {
 	enum boundary hboundary;
 	enum boundval bvalue[2];
-	int           Nx, Nz, Nrays;
-	double       *x, *dx, *z, *dz, *mux, *muy, *muz, *wmu, *vx, *vz, **Itop,
-		**Ibottom, **Ileft, **Iright;
-	Stencil  **stencil;
-	LongChar **longchar;
-	Rays      *rays; /* rh->model.rays (linkGeometry) */
+	int           Nx, Nz;
+	double       *x, *dx, *z, *dz, *vx, *vz, **Itop, **Ibottom, **Ileft, **Iright;
+	Stencil     **stencil;
+	LongChar    **longchar;
+	Rays         *rays; /* rh->model.rays (linkGeometry) */
 } Geometry;
 
 /* --- Associated function prototypes --               -------------- */

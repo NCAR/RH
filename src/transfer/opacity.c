@@ -164,8 +164,8 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 	twohc  = 2.0 * hc / CUBE(NM_TO_M);
 	hc_k   = hc / (KBOLTZMANN * NM_TO_M);
 
-	as = &rh->spectrum.as[nspect];
-	nt = nspect % rh->input.Nthreads;
+	as = &rh->model.spectrum.as[nspect];
+	nt = nspect % rh->model.input.Nthreads;
 
 	/* --- If polarized transition is present and we solve for polarized
 		   radiation we need to fill all four Stokes components -- ---- */
@@ -177,7 +177,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 		chi_U = as->chi + 2 * rh->atmos.Nspace;
 		chi_V = as->chi + 3 * rh->atmos.Nspace;
 
-		if (rh->input.magneto_optical) {
+		if (rh->model.input.magneto_optical) {
 			for (k = 0; k < 3 * rh->atmos.Nspace; k++) as->chip[k] = 0.0;
 
 			chip_Q = as->chip;
@@ -194,8 +194,8 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 
 	/* --- Loop over set of active transitions at current wavelength -- */
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom           = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom           = rh->model.activeatoms[nact];
 		AtomState *ast = atomState(rh, atom); /* looked up once (Q-66) */
 
 		/* --- Zero the emissivities for each active atom,
@@ -226,9 +226,9 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 
 				/* --- Required size of temporary profile array -- ---------- */
 
-				if (rh->input.limit_memory) {
+				if (rh->model.input.limit_memory) {
 					if (solveStokes)
-						Nrecphi = (rh->input.magneto_optical) ? 7 : 4;
+						Nrecphi = (rh->model.input.magneto_optical) ? 7 : 4;
 					else
 						Nrecphi = 1;
 
@@ -237,9 +237,9 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				}
 
 				if (rh->atmos.moving || solveStokes) {
-					lamu = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
+					lamu = 2 * (rh->model.rays.Nrays * la + mu) + to_obs;
 
-					if (rh->input.limit_memory) {
+					if (rh->model.input.limit_memory) {
 						if ((status = readProfile(rh, line, lamu, phi)) != RH_OK) {
 							free(phi);
 							return status;
@@ -249,7 +249,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 							phi_U = phi + 2 * rh->atmos.Nspace;
 							phi_V = phi + 3 * rh->atmos.Nspace;
 
-							if (rh->input.magneto_optical) {
+							if (rh->model.input.magneto_optical) {
 								psi_Q = phi + 4 * rh->atmos.Nspace;
 								psi_U = phi + 5 * rh->atmos.Nspace;
 								psi_V = phi + 6 * rh->atmos.Nspace;
@@ -263,7 +263,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 							phi_U = lineState(rh, line)->phi_U[lamu];
 							phi_V = lineState(rh, line)->phi_V[lamu];
 
-							if (rh->input.magneto_optical) {
+							if (rh->model.input.magneto_optical) {
 								psi_Q = lineState(rh, line)->psi_Q[lamu];
 								psi_U = lineState(rh, line)->psi_U[lamu];
 								psi_V = lineState(rh, line)->psi_V[lamu];
@@ -271,7 +271,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 						}
 					}
 				} else {
-					if (rh->input.limit_memory) {
+					if (rh->model.input.limit_memory) {
 						if ((status = readProfile(rh, line, la, phi)) != RH_OK) {
 							free(phi);
 							return status;
@@ -289,7 +289,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				/* --- PRD correction to emission profile --   -------------- */
 
 				if (line->PRD) {
-					switch (rh->input.PRD_angle_dep) {
+					switch (rh->model.input.PRD_angle_dep) {
 					case PRD_ANGLE_AVER:
 						for (k = 0; k < rh->atmos.Nspace; k++)
 							ast->rhth[nt].gij[n][k] *= lineState(rh, line)->rho_prd[la][k];
@@ -297,7 +297,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 						break;
 
 					case PRD_ANGLE_DEP:
-						lamu = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
+						lamu = 2 * (rh->model.rays.Nrays * la + mu) + to_obs;
 						for (k = 0; k < rh->atmos.Nspace; k++)
 							ast->rhth[nt].gij[n][k] *= lineState(rh, line)->rho_prd[lamu][k];
 
@@ -310,9 +310,9 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 							   PRDH_LIMIT_MEM, the same weights computed here
 							   (P-17) --                         -------------- */
 
-						lamu = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
+						lamu = 2 * (rh->model.rays.Nrays * la + mu) + to_obs;
 						for (k = 0; k < rh->atmos.Nspace; k++) {
-							if (rh->input.prdh_limit_mem)
+							if (rh->model.input.prdh_limit_mem)
 								prdhRhoWeights(line, line->lambda[la] * prdhShift(rh, mu, to_obs, k),
 											   &id0, &id1, &frac);
 							else {
@@ -379,13 +379,13 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				/* --- Emission coefficients for Stokes Q, U, V -- ---------- */
 
 				if (as->art[nact][n].type == ATOMIC_LINE && solveStokes) {
-					lamu = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
+					lamu = 2 * (rh->model.rays.Nrays * la + mu) + to_obs;
 
 					eta_Q = ast->rhth[nt].eta + rh->atmos.Nspace;
 					eta_U = ast->rhth[nt].eta + 2 * rh->atmos.Nspace;
 					eta_V = ast->rhth[nt].eta + 3 * rh->atmos.Nspace;
 
-					if (rh->input.magneto_optical)
+					if (rh->model.input.magneto_optical)
 						addStokesOpacity(rh->atmos.Nspace, Bijxhc_4PI, twohnu3_c2,
 										 ast->rhth[nt].gij[n], n_i, n_j, phi_Q, phi_U, phi_V,
 										 psi_Q, psi_U, psi_V, chi_Q, chi_U, chi_V, chip_Q,
@@ -397,13 +397,13 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 										 NULL, eta_Q, eta_U, eta_V);
 				}
 			}
-			if (as->art[nact][n].type == ATOMIC_LINE && rh->input.limit_memory)
+			if (as->art[nact][n].type == ATOMIC_LINE && rh->model.input.limit_memory)
 				free(phi);
 		}
 	}
 
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
-		molecule = rh->atmos.activemols[nact];
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+		molecule = rh->model.activemols[nact];
 
 		if (as->Nactivemolrt[nact] > 0) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
@@ -421,7 +421,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 
 				la = nspect - mrt->Nblue;
 				if (rh->atmos.moving) {
-					lamu = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
+					lamu = 2 * (rh->model.rays.Nrays * la + mu) + to_obs;
 					phi  = molLineState(rh, mrt)->phi[lamu];
 				} else
 					phi = molLineState(rh, mrt)->phi[la];
@@ -469,15 +469,15 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 	/* --- Add all the active contributions into the total
 		   emissivities of this active set --            -------------- */
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 		if (as->Nactiveatomrt[nact] > 0) {
 			for (k = 0; k < NrecStokes * rh->atmos.Nspace; k++)
 				as->eta[k] += atomState(rh, atom)->rhth[nt].eta[k];
 		}
 	}
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
-		molecule = rh->atmos.activemols[nact];
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+		molecule = rh->model.activemols[nact];
 		if (as->Nactivemolrt[nact] > 0) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
 				as->eta[k] += moleculeState(rh, molecule)->rhth[nt].eta[k];
@@ -535,8 +535,8 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 	ActiveSet *as;
 	AsPool    *pool;
 
-	as = &rh->spectrum.as[nspect];
-	nt = nspect % rh->input.Nthreads;
+	as = &rh->model.spectrum.as[nspect];
+	nt = nspect % rh->model.input.Nthreads;
 
 	pthread_mutex_lock(&rh->opacity.as_pool_lock);
 	if (rh->opacity.as_pool != NULL && rh->opacity.as_pool_generation != rh->atmos.generation)
@@ -544,8 +544,8 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 								first call on a new atmosphere, so no slot
 								is in use */
 	if (rh->opacity.as_pool == NULL) {
-		rh->opacity.as_pool            = (AsPool *) callocOrAbort(rh->input.Nthreads, sizeof(AsPool));
-		rh->opacity.as_pool_size       = rh->input.Nthreads;
+		rh->opacity.as_pool            = (AsPool *) callocOrAbort(rh->model.input.Nthreads, sizeof(AsPool));
+		rh->opacity.as_pool_size       = rh->model.input.Nthreads;
 		rh->opacity.as_pool_generation = rh->atmos.generation;
 	}
 	pthread_mutex_unlock(&rh->opacity.as_pool_lock);
@@ -560,7 +560,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 		stokesMode(rh) == FULL_STOKES) {
 		NrecStokes = 4;
 
-		if (rh->input.magneto_optical) {
+		if (rh->model.input.magneto_optical) {
 			if (pool->chip_c == NULL)
 				pool->chip_c = (double *) mallocOrAbort(3 * rh->atmos.Nspace * sizeof(double));
 			as->chip_c = pool->chip_c;
@@ -587,7 +587,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 	if (stokesMode(rh) == FULL_STOKES && containsPolarized(rh, as)) {
 		NrecStokes_as = 4;
 
-		if (rh->input.magneto_optical) {
+		if (rh->model.input.magneto_optical) {
 			if (pool->chip == NULL)
 				pool->chip = (double *) mallocOrAbort(3 * rh->atmos.Nspace * sizeof(double));
 			as->chip = pool->chip;
@@ -609,8 +609,8 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 		   atom seperately. The contributions are needed individually
 		   in the approximate operator --                -------------- */
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 
 		if (as->Nactiveatomrt[nact] > 0) {
 			/* --- The record count can change between calls: FIELD_FREE
@@ -635,7 +635,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 				   it protected. With a single thread there is no copy: the
 				   shared Gamma is accumulated into directly. --  -------- */
 
-			if (rh->input.Nthreads > 1 && atomState(rh, atom)->rhth[nt].Gamma == NULL)
+			if (rh->model.input.Nthreads > 1 && atomState(rh, atom)->rhth[nt].Gamma == NULL)
 				atomState(rh, atom)->rhth[nt].Gamma = matrix_double(rh, SQ(atom->Nlevel), rh->atmos.Nspace);
 
 			/* --- Vij/gij/wla are sized by the number of this atom's
@@ -674,15 +674,15 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 			}
 		}
 	}
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
-		molecule = rh->atmos.activemols[nact];
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+		molecule = rh->model.activemols[nact];
 
 		if (as->Nactivemolrt[nact] > 0) {
 			if (moleculeState(rh, molecule)->rhth[nt].eta == NULL)
 				moleculeState(rh, molecule)->rhth[nt].eta =
 					(double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
-			if (rh->input.Nthreads > 1 && moleculeState(rh, molecule)->rhth[nt].Gamma == NULL)
+			if (rh->model.input.Nthreads > 1 && moleculeState(rh, molecule)->rhth[nt].Gamma == NULL)
 				moleculeState(rh, molecule)->rhth[nt].Gamma =
 					matrix_double(rh, SQ(molecule->Nv), rh->atmos.Nspace);
 
@@ -707,7 +707,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 
 void free_as(RHState *rh, int nspect, bool_t crosscoupling)
 {
-	ActiveSet *as = &rh->spectrum.as[nspect];
+	ActiveSet *as = &rh->model.spectrum.as[nspect];
 
 	(void) crosscoupling;
 
@@ -728,7 +728,7 @@ bool_t containsPolarized(RHState *rh, ActiveSet *as)
 
 	if (!rh->atmos.Stokes || stokesMode(rh) == FIELD_FREE) return FALSE;
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 		for (n = 0; n < as->Nactiveatomrt[nact]; n++) {
 			if (as->art[nact][n].type == ATOMIC_LINE &&
 				as->art[nact][n].ptype.line->polarizable) {
@@ -746,14 +746,14 @@ bool_t containsBoundBound(RHState *rh, ActiveSet *as)
 {
 	register int n, nact;
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 		for (n = 0; n < as->Nactiveatomrt[nact]; n++) {
 			if (as->art[nact][n].type == ATOMIC_LINE) {
 				return TRUE;
 			}
 		}
 	}
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
 		for (n = 0; n < as->Nactivemolrt[nact]; n++) {
 			if (as->mrt[nact][n].type == VIBRATION_ROTATION) {
 				return TRUE;
@@ -770,12 +770,12 @@ bool_t containsActive(RHState *rh, ActiveSet *as)
 {
 	register int nact;
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 		if (as->Nactiveatomrt[nact] > 0)
 			return TRUE;
 	}
 
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
 		if (as->Nactivemolrt[nact] > 0)
 			return TRUE;
 	}
@@ -790,7 +790,7 @@ bool_t containsPRDline(RHState *rh, ActiveSet *as)
 {
 	register int n, nact;
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 		for (n = 0; n < as->Nactiveatomrt[nact]; n++) {
 			if (as->art[nact][n].type == ATOMIC_LINE &&
 				as->art[nact][n].ptype.line->PRD) {
@@ -881,20 +881,20 @@ rh_status molecularPrepare(RHState *rh)
 		   the one in MolecularOpacity (it uses the range of the
 		   spectrum, not the individual wavelengths). -- -------------- */
 
-	if (!rh->atmos.Stokes || rh->spectrum.Nspect < 1) return RH_OK;
+	if (!rh->atmos.Stokes || rh->model.spectrum.Nspect < 1) return RH_OK;
 
-	lamin = lamax = rh->spectrum.lambda[0];
-	for (la = 1; la < rh->spectrum.Nspect; la++) {
-		lamin = MIN(lamin, rh->spectrum.lambda[la]);
-		lamax = MAX(lamax, rh->spectrum.lambda[la]);
+	lamin = lamax = rh->model.spectrum.lambda[0];
+	for (la = 1; la < rh->model.spectrum.Nspect; la++) {
+		lamin = MIN(lamin, rh->model.spectrum.lambda[la]);
+		lamax = MAX(lamax, rh->model.spectrum.lambda[la]);
 	}
-	for (n = 0; n < rh->atmos.Nmolecule; n++) {
-		molecule = &rh->atmos.molecules[n];
+	for (n = 0; n < rh->model.Nmolecule; n++) {
+		molecule = &rh->model.molecules[n];
 		if (molecule->Nrt > 0 && !molecule->active) {
 			for (kr = 0; kr < molecule->Nrt; kr++) {
 				mrt = &molecule->mrt[kr];
 				if (mrt->polarizable && mrt->zm == NULL) {
-					w     = mrt->qwing * (rh->atmos.vmicro_char / CLIGHT);
+					w     = mrt->qwing * (rh->model.vmicro_char / CLIGHT);
 					ratio = (w < 1.0) ? 1.0 / (1.0 - w) : 1.0E+300;
 					if (mrt->lambda0 / (1.0 + w) <= lamax &&
 						mrt->lambda0 * ratio >= lamin)
@@ -956,7 +956,7 @@ rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu, bool_
 		eta_U = eta + 2 * rh->atmos.Nspace;
 		eta_V = eta + 3 * rh->atmos.Nspace;
 
-		if (rh->input.magneto_optical) {
+		if (rh->model.input.magneto_optical) {
 			chip_Q = chip;
 			chip_U = chip + rh->atmos.Nspace;
 			chip_V = chip + 2 * rh->atmos.Nspace;
@@ -973,21 +973,21 @@ rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu, bool_
 
 	/* --- Loop through the list of molecules and their lines -- ------ */
 
-	for (n = 0; n < rh->atmos.Nmolecule; n++) {
-		molecule = &rh->atmos.molecules[n];
+	for (n = 0; n < rh->model.Nmolecule; n++) {
+		molecule = &rh->model.molecules[n];
 
 		if ((molecule->Nrt > 0 && !molecule->active)) {
 			dlamb_char0 = lambda * molecule->mrt[0].qwing *
-						  (rh->atmos.vmicro_char / CLIGHT);
+						  (rh->model.vmicro_char / CLIGHT);
 			dlamb_charN = lambda * molecule->mrt[molecule->Nrt - 1].qwing *
-						  (rh->atmos.vmicro_char / CLIGHT);
+						  (rh->model.vmicro_char / CLIGHT);
 
 			if (lambda >= molecule->mrt[0].lambda0 - dlamb_char0 &&
 				lambda <= molecule->mrt[molecule->Nrt - 1].lambda0 + dlamb_charN) {
 
 				for (kr = 0; kr < molecule->Nrt; kr++) {
 					mrt         = &molecule->mrt[kr];
-					dlamb_char0 = lambda * mrt->qwing * (rh->atmos.vmicro_char / CLIGHT);
+					dlamb_char0 = lambda * mrt->qwing * (rh->model.vmicro_char / CLIGHT);
 
 					if (fabs(mrt->lambda0 - lambda) <= dlamb_char0) {
 						hc_la      = (HPLANCK * CLIGHT) / (mrt->lambda0 * NM_TO_M);
@@ -1029,7 +1029,7 @@ rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu, bool_
 									eta_U[k] += eta_l * phi_U;
 									eta_V[k] += eta_l * phi_V;
 
-									if (rh->input.magneto_optical) {
+									if (rh->model.input.magneto_optical) {
 										chip_Q[k] += chi_l * psi_Q;
 										chip_U[k] += chi_l * psi_U;
 										chip_V[k] += chi_l * psi_V;
@@ -1108,7 +1108,7 @@ double MolProfile(RHState *rh, MolecularLine *mrt, int k, int mu, bool_t to_obs,
 		*phi_U = phi_delta * sin2_gamma * rh->atmos.sin_2chi[mu][k] * sv;
 		*phi_V = sign * 0.5 * (phi_sp - phi_sm) * rh->atmos.cos_gamma[mu][k] * sv;
 
-		if (rh->input.magneto_optical) {
+		if (rh->model.input.magneto_optical) {
 			psi_sigma = psi_sp + psi_sm;
 			psi_delta = 0.5 * psi_pi - 0.25 * psi_sigma;
 

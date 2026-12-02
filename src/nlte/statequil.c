@@ -321,10 +321,10 @@ rh_status updatePopulations(RHState *rh, int niter, double *dpopsmax_out)
 
 	/* --- Update active atoms --                        -------------- */
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 
-		RH_TRY(statEquil(rh, atom, rh->input.isum));
+		RH_TRY(statEquil(rh, atom, rh->model.input.isum));
 		RH_TRY(Accelerate(rh, atomState(rh, atom)->Ng_n, atomState(rh, atom)->n[0], &accel));
 
 		snprintf(label, sizeof(label), " %s,", atom->ID);
@@ -335,8 +335,8 @@ rh_status updatePopulations(RHState *rh, int niter, double *dpopsmax_out)
 	}
 	/* --- Update active molecules --                    -------------- */
 
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
-		molecule = rh->atmos.activemols[nact];
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+		molecule = rh->model.activemols[nact];
 
 		RH_TRY(statEquilMolecule(rh, molecule, 0));
 		RH_TRY(Accelerate(rh, moleculeState(rh, molecule)->Ng_nv, moleculeState(rh, molecule)->nv[0], &accel));

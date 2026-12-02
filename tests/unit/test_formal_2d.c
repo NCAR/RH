@@ -457,7 +457,7 @@ static double **stokes_S[NREFINE][NMESH], **stokes_I[NREFINE][NMESH];
 static void stokes_set(Slab *slab, double **Sv, const double s[NPOLY], double kscale)
 {
 	int        Nspace = NX * slab->Nz;
-	ActiveSet *as     = &rh->spectrum.as[0];
+	ActiveSet *as     = &rh->model.spectrum.as[0];
 	Mat        K;
 
 	rh->atmos.Nspace = Nspace;
@@ -531,13 +531,13 @@ static void stokes_solve(Slab *slab, double **Sv, double **I, const double s[NPO
 
 static void check_stokes(bool_t verbose)
 {
-	const enum S_interpol lc_saved   = rh->input.S_interpolation_longchar;
+	const enum S_interpol lc_saved   = rh->model.input.S_interpolation_longchar;
 	const double          lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
 
-	rh->spectrum.as                      = calloc(1, sizeof(ActiveSet));
+	rh->model.spectrum.as                = calloc(1, sizeof(ActiveSet));
 	rh->atmos.backgrflags                = calloc(1, sizeof(flags));
 	rh->atmos.backgrflags[0].ispolarized = TRUE;
-	rh->input.magneto_optical            = TRUE;
+	rh->model.input.magneto_optical      = TRUE;
 
 	for (int r = 0; r < NREFINE; r++)
 		for (int m = 0; m < NMESH; m++) {
@@ -556,7 +556,7 @@ static void check_stokes(bool_t verbose)
 		for (int lc = 0; lc < 2; lc++) {
 			const char *lcname = lc ? "BEZIER3" : "LINEAR";
 
-			rh->input.S_interpolation_longchar = lc ? S_BEZIER3 : S_LINEAR;
+			rh->model.input.S_interpolation_longchar = lc ? S_BEZIER3 : S_LINEAR;
 			double unpol = 0.0, quv = 0.0, lin_err = 0.0, lin_em = 0.0;
 
 			/* --- K' = 0: the unpolarized solution, Q = U = V = 0 -- --- */
@@ -591,7 +591,7 @@ static void check_stokes(bool_t verbose)
 		}
 	}
 
-	rh->input.S_interpolation_longchar = lc_saved;
+	rh->model.input.S_interpolation_longchar = lc_saved;
 
 	/* --- Cubic S on "layers": emergent Stokes vector converges -- */
 
@@ -699,11 +699,11 @@ static void check_linear_interp(bool_t verbose)
 {
 	const double lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
 
-	rh->input.interpolate_2D = LINEAR_2D;
-	Slab  *slab              = slab_new(161, mesh_dx[1], FALSE);
-	Errors up                = ray_errors(Piecewise_Bezier3_2D, slab, lin, TRUE),
-		   cubic             = ray_errors(Piecewise_Bezier3_2D, slab, cub, TRUE);
-	rh->input.interpolate_2D = BEZIER_2D;
+	rh->model.input.interpolate_2D = LINEAR_2D;
+	Slab  *slab                    = slab_new(161, mesh_dx[1], FALSE);
+	Errors up                      = ray_errors(Piecewise_Bezier3_2D, slab, lin, TRUE),
+		   cubic                   = ray_errors(Piecewise_Bezier3_2D, slab, cub, TRUE);
+	rh->model.input.interpolate_2D = BEZIER_2D;
 
 	if (verbose)
 		printf("LINEAR_2D columns Nz 161: linear S up %.2e; cubic S emergent %.2e\n",
@@ -862,7 +862,7 @@ static const double CONE_I[NX] = {27.0, 1.0, 30.0, 200.0, 200.0, 27.0},
 
 static void check_cone(bool_t verbose)
 {
-	ActiveSet *as = &rh->spectrum.as[0];
+	ActiveSet *as = &rh->model.spectrum.as[0];
 
 	for (int mesh = 0; mesh < NMESH; mesh++) {
 		Slab    *slab   = slabs[1][mesh];
@@ -914,9 +914,9 @@ int main(int argc, char *argv[])
 
 	/* --- fillMesh reports the number of long characteristics -- */
 
-	rh->commandline.logfile  = stdout;
-	rh->commandline.quiet    = !verbose;
-	rh->input.interpolate_2D = BEZIER_2D;
+	rh->commandline.logfile        = stdout;
+	rh->commandline.quiet          = !verbose;
+	rh->model.input.interpolate_2D = BEZIER_2D;
 
 	for (int r = 0; r < NREFINE; r++)
 		for (int m = 0; m < NMESH; m++)

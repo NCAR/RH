@@ -148,12 +148,12 @@ int main(void)
 	atom.continuum = conts;
 	active[0]      = &atom;
 
-	rh->atmos.Natom       = 1;
-	rh->atmos.atoms       = &atom;
-	rh->atmos.Nactiveatom = 1;
-	rh->atmos.activeatoms = active;
-	rh->atmos.Nmolecule   = 0;
-	rh->atmos.Nactivemol  = 0;
+	rh->model.Natom       = 1;
+	rh->model.atoms       = &atom;
+	rh->model.Nactiveatom = 1;
+	rh->model.activeatoms = active;
+	rh->model.Nmolecule   = 0;
+	rh->model.Nactivemol  = 0;
 
 	Npair = mirrorQuadrature(rh);
 	CHECK(Npair == 4, "%d (transition, line) pairs, want 4", Npair);

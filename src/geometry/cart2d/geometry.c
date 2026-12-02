@@ -74,7 +74,7 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 
 	enum SC_order order;
 	enum boundary hboundary = geometry->hboundary;
-	int           Nx = geometry->Nx, Nz = geometry->Nz, Nrays = geometry->Nrays,
+	int           Nx = geometry->Nx, Nz = geometry->Nz, Nrays = geometry->rays->Nrays,
 		count, Nlongchar = 0, Nstart, Nend;
 	double    mux, muz, dx, dz, fraction;
 	Stencil  *st;
@@ -99,15 +99,15 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 	} else
 		geometry->longchar = NULL;
 
-	order = (rh->input.interpolate_2D == LINEAR_2D) ? SC_LINEAR : SC_BEZIER;
+	order = (rh->model.input.interpolate_2D == LINEAR_2D) ? SC_LINEAR : SC_BEZIER;
 
 	/* --- For each direction ray go through the x-z grid and store the
 		   stencil of interpolation indices and coefficients in the
 		   Geometry structure --                         -------------- */
 
 	for (mu = 0; mu < Nrays; mu++) {
-		mux = geometry->mux[mu];
-		muz = geometry->muz[mu];
+		mux = geometry->rays->mux[mu];
+		muz = geometry->rays->muz[mu];
 
 		/* --- Distinguish between mux > 0.0, mu = 0.0, and mux < 0.0.
 			   Rays with mux > 0.0 run from right to left in the downsweep,
@@ -493,8 +493,8 @@ rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
 		   line for a given k. --                        -------------- */
 
 	lc  = geometry->longchar[mu] + (sweep * Nz + k);
-	mux = geometry->mux[mu];
-	muz = geometry->muz[mu];
+	mux = geometry->rays->mux[mu];
+	muz = geometry->rays->muz[mu];
 
 	l = lc->lstart;
 	if (sweep == DOWN) {

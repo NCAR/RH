@@ -327,16 +327,16 @@ static void solveAndWrite(RHState *rh, int run)
 	fprintf(stderr, "twosolves: run %d: solve\n", run);
 	ExitOnError(rh, initSolution(rh));
 	ExitOnError(rh, initScatter(rh));
-	ExitOnError(rh, Iterate(rh, rh->input.NmaxIter, rh->input.iterLimit));
+	ExitOnError(rh, Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit));
 	ExitOnError(rh, adjustStokesMode(rh));
 
 	niter = 0;
-	while (niter < rh->input.NmaxScatter) {
+	while (niter < rh->model.input.NmaxScatter) {
 		ExitOnError(rh, solveSpectrum(rh, FALSE, FALSE, &deltaJ));
-		if (!rh->input.backgr_pol && deltaJ <= rh->input.iterLimit) break;
+		if (!rh->model.input.backgr_pol && deltaJ <= rh->model.input.iterLimit) break;
 		niter++;
 	}
-	if (rh->atmos.hydrostatic) {
+	if (rh->model.hydrostatic) {
 		rh->geometry->scale = COLUMN_MASS;
 		ExitOnError(rh, convertScales(rh, rh->geometry));
 	}
@@ -346,16 +346,16 @@ static void solveAndWrite(RHState *rh, int run)
 	ExitOnError(rh, writeSpectrum(rh));
 	ExitOnError(rh, writeFlux(rh, FLUX_DOT_OUT));
 
-	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+		atom = rh->model.activeatoms[nact];
 		ExitOnError(rh, writeAtom(rh, atom));
 		ExitOnError(rh, writePopulations(rh, atom));
 		ExitOnError(rh, writeRadRate(rh, atom));
 		ExitOnError(rh, writeCollisionRate(rh, atom));
 		ExitOnError(rh, writeDamping(rh, atom));
 	}
-	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
-		molecule = rh->atmos.activemols[nact];
+	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+		molecule = rh->model.activemols[nact];
 		ExitOnError(rh, writeMolPops(rh, molecule));
 	}
 	ExitOnError(rh, writeOpacity(rh));
@@ -373,7 +373,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	SetFPEtraps(rh);
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
-	rh->spectrum.updateJ = TRUE;
+	rh->radiation.updateJ = TRUE;
 
 	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
@@ -395,9 +395,9 @@ static void removeJ(RHState *rh)
 		   shorter or partial J of run 2. With LIMIT_MEMORY the J file
 		   holds J during the run and is left alone -- -------------- */
 
-	if (rh->input.limit_memory) return;
-	if (remove(rh->input.JFile) != 0 && errno != ENOENT) {
-		fprintf(stderr, "twosolves: cannot remove %s: %s\n", rh->input.JFile, strerror(errno));
+	if (rh->model.input.limit_memory) return;
+	if (remove(rh->model.input.JFile) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", rh->model.input.JFile, strerror(errno));
 		exit(EXIT_FAILURE);
 	}
 	if (remove(J20_DOT_OUT) != 0 && errno != ENOENT) {
@@ -487,8 +487,8 @@ int main(int argc, char *argv[])
 		ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
 	} else {
 		if (!strcmp(mode, "other")) {
-			setFile(rh->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
-			setFile(rh->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
+			setFile(rh->model.input.atmos_input, "RH_TWO_SOLVES_ATMOS");
+			setFile(rh->model.input.Stokes_input, "RH_TWO_SOLVES_STOKES");
 		}
 		readAtmosphere(rh);
 		ExitOnError(rh, atmosArrays(rh));

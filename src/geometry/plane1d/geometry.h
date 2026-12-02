@@ -24,10 +24,9 @@ enum vertical { TOP = 0,
 typedef struct Geometry {
 	enum mass_scale scale;
 	enum boundcond  vboundary[2];
-	int             Ndep, Nrays;
-	double         *height, *cmass, *tau_ref, *mux, *muy, *muz, *wmu, *vel,
-		**Itop, **Ibottom;
-	Rays *rays; /* rh->model.rays (linkGeometry) */
+	int             Ndep;
+	double         *height, *cmass, *tau_ref, *vel, **Itop, **Ibottom;
+	Rays           *rays; /* rh->model.rays (linkGeometry) */
 } Geometry;
 
 /* --- Associated function prototypes --               -------------- */

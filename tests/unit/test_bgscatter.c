@@ -49,7 +49,7 @@ static const char *bgSupported(RHState *rh)
 
 static bool_t bgLinearFallback(RHState *rh)
 {
-	return rh->input.S_interpolation != S_LINEAR;
+	return rh->model.input.S_interpolation != S_LINEAR;
 }
 
 const GeometryOps geometryOps = {.name               = "unit test",
@@ -292,10 +292,10 @@ static void check_iterate(double eps, enum bg_operator op, int depth,
 
 	slab_init(&s, N, eps, FALSE);
 	exact(&s, Jx, Lam);
-	rh->input.bg_operator  = op;
-	rh->input.bg_depth     = depth;
-	rh->input.bg_iterLimit = 1.0e-10;
-	rh->input.bg_NmaxIter  = 1000;
+	rh->model.input.bg_operator  = op;
+	rh->model.input.bg_depth     = depth;
+	rh->model.input.bg_iterLimit = 1.0e-10;
+	rh->model.input.bg_NmaxIter  = 1000;
 	for (int k = 0; k < N; k++) alb[k] = 1.0 - eps;
 
 	bgScatterStats(rh, &st, TRUE);
@@ -319,8 +319,8 @@ static void check_iterate(double eps, enum bg_operator op, int depth,
 
 	/* --- BACKGROUND_N_MAX_ITER bounds the work; J stays positive -- */
 
-	rh->input.bg_NmaxIter = 3;
-	kap                   = 0.0;
+	rh->model.input.bg_NmaxIter = 3;
+	kap                         = 0.0;
 	CHECK_OK(bgScatterIterate(rh, N, Jdag, Jfs, A, alb, J, &kap, sweep, &s, &Niter));
 	bgScatterStats(rh, &st, TRUE);
 	CHECK(st.Nsweeps == 3 && st.Nunconverged == 1, "N_MAX_ITER = 3: %ld solves",
@@ -354,14 +354,14 @@ static void check_error_bound(double eps, enum bg_operator op, int depth)
 
 	slab_init(&s, N, eps, FALSE);
 	exact(&s, Jx, Lam);
-	rh->input.bg_operator = op;
-	rh->input.bg_depth    = depth;
-	rh->input.bg_NmaxIter = 5000;
+	rh->model.input.bg_operator = op;
+	rh->model.input.bg_depth    = depth;
+	rh->model.input.bg_NmaxIter = 5000;
 	for (int k = 0; k < N; k++) alb[k] = 1.0 - eps;
 
 	for (double tol = 1.0e-3; tol > 1.0e-8; tol *= 0.01) {
-		rh->input.bg_iterLimit = tol;
-		kap                    = 0.0;
+		rh->model.input.bg_iterLimit = tol;
+		kap                          = 0.0;
 		bgScatterStats(rh, &st, TRUE);
 		sweep(rh, &s, Jdag, Jfs, A, NULL);
 		CHECK_OK(bgScatterIterate(rh, N, Jdag, Jfs, A, alb, J, &kap, sweep, &s, &Niter));
@@ -409,10 +409,10 @@ static double warm_error(double eps, enum bg_operator op, double tol,
 		   err = 0.0, kap = 0.0;
 
 	slab_init(&s, N, eps, FALSE);
-	rh->input.bg_operator  = op;
-	rh->input.bg_depth     = 3;
-	rh->input.bg_NmaxIter  = 5000;
-	rh->input.bg_iterLimit = tol;
+	rh->model.input.bg_operator  = op;
+	rh->model.input.bg_depth     = 3;
+	rh->model.input.bg_NmaxIter  = 5000;
+	rh->model.input.bg_iterLimit = tol;
 	for (int k = 0; k < N; k++) alb[k] = 1.0 - eps;
 	sweep(rh, &s, J0, Jfs, A, NULL);
 	CHECK_OK(bgScatterIterate(rh, N, J0, Jfs, A, alb, J1, &kap, sweep, &s, &Niter));
@@ -474,13 +474,13 @@ static void check_before_after(void)
 
 	slab_init(&s, N, eps, FALSE);
 	exact(&s, Jx, Lam);
-	rh->commandline.logfile   = stderr; /* bgScatterSetup's message */
-	rh->spectrum.Nspect       = 2;
-	rh->input.S_interpolation = S_LINEAR;
-	rh->input.bg_operator     = BG_OPERATOR_TRIDIAGONAL;
-	rh->input.bg_depth        = 3;
-	rh->input.bg_iterLimit    = 1.0e-10;
-	rh->input.bg_NmaxIter     = 1000;
+	rh->commandline.logfile         = stderr; /* bgScatterSetup's message */
+	rh->model.spectrum.Nspect       = 2;
+	rh->model.input.S_interpolation = S_LINEAR;
+	rh->model.input.bg_operator     = BG_OPERATOR_TRIDIAGONAL;
+	rh->model.input.bg_depth        = 3;
+	rh->model.input.bg_iterLimit    = 1.0e-10;
+	rh->model.input.bg_NmaxIter     = 1000;
 	bgScatterSetup(rh);
 	CHECK(bgScatterPending(rh, 0) && bgScatterPending(rh, 1),
 		  "the first sweep does not iterate first");
@@ -527,10 +527,10 @@ static void check_sweep_fails(void)
 		   *J = malloc(N * sizeof(double)), kap = 0.0;
 
 	slab_init(&s, N, 1.0e-4, FALSE);
-	rh->input.bg_operator  = BG_OPERATOR_TRIDIAGONAL;
-	rh->input.bg_depth     = 3;
-	rh->input.bg_iterLimit = 1.0e-10;
-	rh->input.bg_NmaxIter  = 1000;
+	rh->model.input.bg_operator  = BG_OPERATOR_TRIDIAGONAL;
+	rh->model.input.bg_depth     = 3;
+	rh->model.input.bg_iterLimit = 1.0e-10;
+	rh->model.input.bg_NmaxIter  = 1000;
 	for (int k = 0; k < N; k++) alb[k] = 1.0 - s.eps;
 
 	CHECK_OK(sweep(rh, &s, Jdag, Jfs, A, NULL));
@@ -540,7 +540,7 @@ static void check_sweep_fails(void)
 		  "%s", "bgScatterIterate: the failure of the third sweep was not returned");
 	ClearError(rh);
 
-	rh->spectrum.Nspect = 1;
+	rh->model.spectrum.Nspect = 1;
 	bgScatterSetup(rh);
 	for (int fail = 1; fail <= 2; fail++) {
 		s.fail_at = fail;
@@ -565,12 +565,12 @@ static void check_linear_choice(void)
 {
 	BgScatterStats st;
 
-	rh->commandline.logfile   = stderr; /* bgScatterSetup's message */
-	rh->spectrum.Nspect       = 4;
-	rh->input.S_interpolation = S_BEZIER3;
-	rh->input.bg_NmaxIter     = 50;
-	rh->input.bg_linearAlbedo = 0.9;
-	rh->input.bg_linearTau    = 1.0;
+	rh->commandline.logfile         = stderr; /* bgScatterSetup's message */
+	rh->model.spectrum.Nspect       = 4;
+	rh->model.input.S_interpolation = S_BEZIER3;
+	rh->model.input.bg_NmaxIter     = 50;
+	rh->model.input.bg_linearAlbedo = 0.9;
+	rh->model.input.bg_linearTau    = 1.0;
 	bgScatterSetup(rh);
 
 	CHECK(!bgScatterLinear(rh, 0, -1.0), "query set the flag");
@@ -591,9 +591,9 @@ static void check_linear_choice(void)
 int main(void)
 {
 	gauss3();
-	rh->geometry->Nrays             = NMU;
-	rh->geometry->muz               = mus;
-	rh->geometry->wmu               = wmus;
+	rh->geometry->rays->Nrays       = NMU;
+	rh->geometry->rays->muz         = mus;
+	rh->geometry->rays->wmu         = wmus;
 	rh->geometry->Itop              = matrix_double(rh, 1, NMU);
 	rh->geometry->Ibottom           = matrix_double(rh, 1, NMU);
 	rh->geometry->vboundary[TOP]    = ZERO;

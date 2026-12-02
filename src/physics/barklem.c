@@ -210,7 +210,7 @@ bool_t getBarklemcross(RHState *rh, Barklemstruct *bs, RLK_Line *rlk)
 		crossmean, E_Rydberg, deltaEi, deltaEj;
 	Element *element;
 
-	element = &rh->atmos.elements[rlk->pt_index - 1];
+	element = &rh->model.elements[rlk->pt_index - 1];
 
 	/* --- Note: ABO tabulations are valid only for neutral atoms -- -- */
 
@@ -250,7 +250,7 @@ bool_t getBarklemcross(RHState *rh, Barklemstruct *bs, RLK_Line *rlk)
 								bs->alpha[0], findex2, findex1);
 	}
 
-	reducedmass  = AMU / (1.0 / rh->atmos.H->weight + 1.0 / element->weight);
+	reducedmass  = AMU / (1.0 / rh->model.H->weight + 1.0 / element->weight);
 	meanvelocity = sqrt(8.0 * KBOLTZMANN / (PI * reducedmass));
 	crossmean    = SQ(RBOHR) * pow(meanvelocity / 1.0E4, -rlk->alpha);
 
@@ -342,7 +342,7 @@ rh_status getBarklemactivecross(RHState *rh, AtomicLine *line, bool_t *found)
 	line->cvdWaals[1] = cubeconvol(bs.N2, bs.N1,
 								   bs.alpha[0], findex2, findex1);
 
-	reducedmass  = AMU / (1.0 / rh->atmos.atoms[0].weight + 1.0 / atom->weight);
+	reducedmass  = AMU / (1.0 / rh->model.atoms[0].weight + 1.0 / atom->weight);
 	meanvelocity = sqrt(8.0 * KBOLTZMANN / (PI * reducedmass));
 	crossmean    = SQ(RBOHR) * pow(meanvelocity / 1.0E4, -line->cvdWaals[1]);
 
@@ -368,7 +368,7 @@ bool_t getBarklemExplicit(RHState *rh, AtomicLine *line)
 
 	atom = line->atom;
 
-	reducedmass  = AMU / (1.0 / rh->atmos.atoms[0].weight + 1.0 / atom->weight);
+	reducedmass  = AMU / (1.0 / rh->model.atoms[0].weight + 1.0 / atom->weight);
 	meanvelocity = sqrt(8.0 * KBOLTZMANN / (PI * reducedmass));
 	crossmean    = SQ(RBOHR) * pow(meanvelocity / 1.0E4, -line->cvdWaals[1]);
 

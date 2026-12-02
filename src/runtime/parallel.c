@@ -83,7 +83,7 @@ rh_status parallelFor(RHState *rh, int N, int nthreads, ParallelRange work, void
 		chunk[nt].end   = (nt + 1) * size < N ? (nt + 1) * size : N;
 	}
 	for (nt = 1; nt < Nchunk; nt++) {
-		if (pthread_create(&id[nt], &rh->input.thread_attr, runChunk, &chunk[nt])) {
+		if (pthread_create(&id[nt], &rh->model.input.thread_attr, runChunk, &chunk[nt])) {
 
 			/* --- Could not start the thread: do its share here instead --- */
 
@@ -169,7 +169,7 @@ rh_status parallelForDynamic(RHState *rh, int N, int chunk, int nthreads,
 		worker[nt].nt  = nt;
 	}
 	for (nt = 1; nt < nthreads; nt++) {
-		if (pthread_create(&id[nt], &rh->input.thread_attr, runDynamic, &worker[nt])) {
+		if (pthread_create(&id[nt], &rh->model.input.thread_attr, runDynamic, &worker[nt])) {
 
 			/* --- Could not start the thread: the others will simply
 				   take its chunks. Worker nt stays unused --  ---------- */

@@ -35,15 +35,15 @@ rh_status initScatter(RHState *rh)
 	/* --- Fill the radiative rates from previous solution if
 		   PRD lines are present --                      -------------- */
 
-	if (rh->atmos.NPRDactive > 0 && rh->input.startJ == OLD_J) {
-		for (n = 0; n < rh->atmos.Natom; n++) {
-			atom = &rh->atmos.atoms[n];
+	if (rh->model.NPRDactive > 0 && rh->model.input.startJ == OLD_J) {
+		for (n = 0; n < rh->model.Natom; n++) {
+			atom = &rh->model.atoms[n];
 			if (atom->active) {
 				RH_TRY(readRadRate(rh, atom));
 				for (kr = 0; kr < atom->Nline; kr++) {
 					line = atom->line + kr;
 					if (line->PRD) {
-						if (rh->input.PRD_angle_dep == PRD_ANGLE_DEP)
+						if (rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP)
 							RH_TRY(PRDAngleScatter(rh, line));
 						else
 							RH_TRY(PRDScatter(rh, line));
@@ -60,14 +60,14 @@ rh_status initScatter(RHState *rh)
 	/* --- Iterate the scattering in the background. Only iterate
 		   when we are also planning to do main iterations -- --------- */
 
-	if (rh->spectrum.updateJ) {
+	if (rh->radiation.updateJ) {
 		Message(rh, " %s: Lambda iterating background scattering...\n\n",
 				routineName);
 
 		niter = 0;
-		while (rh->input.NmaxIter && niter < rh->input.NmaxScatter) {
+		while (rh->model.input.NmaxIter && niter < rh->model.input.NmaxScatter) {
 			RH_TRY(solveSpectrum(rh, FALSE, FALSE, &dJmax));
-			if (dJmax < rh->input.iterLimit) break;
+			if (dJmax < rh->model.input.iterLimit) break;
 			niter++;
 		}
 	}

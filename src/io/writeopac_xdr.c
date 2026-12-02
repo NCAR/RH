@@ -52,24 +52,24 @@ rh_status writeOpacity(RHState *rh)
 	ActiveSet *as;
 	rh_status  status;
 
-	if (!strcmp(rh->input.opac_output, "none")) return RH_OK;
+	if (!strcmp(rh->model.input.opac_output, "none")) return RH_OK;
 
-	if ((fp_out = fopen(rh->input.opac_output, "w")) == NULL) {
+	if ((fp_out = fopen(rh->model.input.opac_output, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
-					rh->input.opac_output);
+					rh->model.input.opac_output);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
 	if (rh->atmos.moving || rh->atmos.Stokes ||
-		(rh->atmos.NPRDactive > 0 && rh->input.PRD_angle_dep))
-		Nrecord = rh->atmos.Nrays * rh->spectrum.Nspect;
+		(rh->model.NPRDactive > 0 && rh->model.input.PRD_angle_dep))
+		Nrecord = rh->model.rays.Nrays * rh->model.spectrum.Nspect;
 	else
-		Nrecord = rh->spectrum.Nspect;
+		Nrecord = rh->model.spectrum.Nspect;
 	as_rn = (int *) mallocOrAbort(Nrecord * sizeof(int));
 
 	record = -1;
-	for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {
-		as = &rh->spectrum.as[nspect];
+	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
+		as = &rh->model.spectrum.as[nspect];
 
 		if (containsActive(rh, as)) {
 			alloc_as(rh, nspect, crosscoupling = FALSE);
@@ -80,20 +80,20 @@ rh_status writeOpacity(RHState *rh)
 				   source functions are needed --            -------------- */
 
 			boundbound    = containsBoundBound(rh, as);
-			PRD_angle_dep = (containsPRDline(rh, as) && rh->input.PRD_angle_dep);
+			PRD_angle_dep = (containsPRDline(rh, as) && rh->model.input.PRD_angle_dep);
 			polarized     = containsPolarized(rh, as);
 
 			/* --- Case of angle-dependent opacity and source function -- - */
 
 			if (polarized || PRD_angle_dep || (rh->atmos.moving && boundbound)) {
-				for (mu = 0; mu < rh->atmos.Nrays; mu++) {
+				for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 					initialize = (mu == 0);
 					RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, mu, to_obs = TRUE, initialize));
 					result &= xdr_vector(&xdrs, (char *) as->chi, Nspace,
 										 sizeof(double), (xdrproc_t) rh_xdr_double);
 					result &= xdr_vector(&xdrs, (char *) as->eta, Nspace,
 										 sizeof(double), (xdrproc_t) rh_xdr_double);
-					as_rn[nspect * rh->atmos.Nrays + mu] = ++record;
+					as_rn[nspect * rh->model.rays.Nrays + mu] = ++record;
 				}
 			} else {
 				RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, 0, to_obs = TRUE, initialize = TRUE));
@@ -102,26 +102,26 @@ rh_status writeOpacity(RHState *rh)
 				result &= xdr_vector(&xdrs, (char *) as->eta, Nspace,
 									 sizeof(double), (xdrproc_t) rh_xdr_double);
 				if (rh->atmos.moving || rh->atmos.Stokes ||
-					(rh->atmos.NPRDactive > 0 && rh->input.PRD_angle_dep)) {
+					(rh->model.NPRDactive > 0 && rh->model.input.PRD_angle_dep)) {
 					record++;
-					for (mu = 0; mu < rh->atmos.Nrays; mu++)
-						as_rn[nspect * rh->atmos.Nrays + mu] = record;
+					for (mu = 0; mu < rh->model.rays.Nrays; mu++)
+						as_rn[nspect * rh->model.rays.Nrays + mu] = record;
 				} else
 					as_rn[nspect] = ++record;
 			}
 			free_as(rh, nspect, crosscoupling = FALSE);
 		} else {
 			if (rh->atmos.moving || rh->atmos.Stokes ||
-				(rh->atmos.NPRDactive > 0 && rh->input.PRD_angle_dep))
-				for (mu = 0; mu < rh->atmos.Nrays; mu++)
-					as_rn[nspect * rh->atmos.Nrays + mu] = -1;
+				(rh->model.NPRDactive > 0 && rh->model.input.PRD_angle_dep))
+				for (mu = 0; mu < rh->model.rays.Nrays; mu++)
+					as_rn[nspect * rh->model.rays.Nrays + mu] = -1;
 			else
 				as_rn[nspect] = -1;
 		}
 	}
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write opacities to file %s",
-					  rh->input.opac_output);
+					  rh->model.input.opac_output);
 		xdr_destroy(&xdrs);
 		fclose(fp_out);
 		free(as_rn);

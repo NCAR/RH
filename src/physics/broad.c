@@ -63,7 +63,7 @@ void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
 	double vrel35_H, vrel35_He       = 0.0, fourPIeps0, deltaR, cross, gammaCorrH,
 					 gammaCorrHe, *T = rh->atmos.T, C625 = 0.0;
 	Atom    *atom = line->atom;
-	Element *He   = &rh->atmos.elements[1];
+	Element *He   = &rh->model.elements[1];
 
 	j = line->j;
 	i = line->i;
@@ -92,7 +92,7 @@ void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
 			   velocity distributions --                   -------------- */
 
 		vrel35_H = pow(8.0 * KBOLTZMANN / (PI * AMU * atom->weight) *
-						   (1.0 + atom->weight / rh->atmos.H->weight),
+						   (1.0 + atom->weight / rh->model.H->weight),
 					   0.3);
 
 		cross = 8.08 * (line->cvdWaals[0] * vrel35_H + line->cvdWaals[2] * He->abund * vrel35_He) * C625;
@@ -108,7 +108,7 @@ void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
 					 = 1.0E-9 * cvdW[1]  (Helium broadening) -- --------- */
 
 		gammaCorrH = 1.0E-8 * CUBE(CM_TO_M) *
-					 pow(1.0 + rh->atmos.H->weight / atom->weight, line->cvdWaals[1]);
+					 pow(1.0 + rh->model.H->weight / atom->weight, line->cvdWaals[1]);
 		gammaCorrHe = 1.0E-9 * CUBE(CM_TO_M) *
 					  pow(1.0 + He->weight / atom->weight, line->cvdWaals[3]);
 
@@ -141,7 +141,7 @@ void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
 	}
 	/* --- Multiply with the Hydrogen ground level population -- ------ */
 
-	for (k = 0; k < rh->atmos.Nspace; k++) GvdW[k] *= atomState(rh, rh->atmos.H)->n[0][k];
+	for (k = 0; k < rh->atmos.Nspace; k++) GvdW[k] *= atomState(rh, rh->model.H)->n[0][k];
 }
 /* ------- end ---------------------------- VanderWaals.c ----------- */
 

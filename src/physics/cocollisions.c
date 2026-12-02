@@ -87,20 +87,20 @@ void COcollisions(RHState *rh, struct Molecule *molecule)
 
 			moleculeState(rh, molecule)->C_ul[k] = C_0 * rh->atmos.T[k] *
 												   exp(B_H - A_H * pow(rh->atmos.T[k], -0.33333333)) /
-												   (1.0 - exp(-beta[k])) * atomState(rh, rh->atmos.H)->n[0][k];
+												   (1.0 - exp(-beta[k])) * atomState(rh, rh->model.H)->n[0][k];
 
 			/* --- Neutral helium contribution
 			   (assuming all helium is neutral) --       -------------- */
 
 			moleculeState(rh, molecule)->C_ul[k] += C_0 * rh->atmos.T[k] *
 													exp(B_HE - A_HE * pow(rh->atmos.T[k], -0.33333333)) /
-													(1.0 - exp(-beta[k])) * rh->atmos.elements[1].abund * rh->atmos.nHtot[k];
+													(1.0 - exp(-beta[k])) * rh->model.elements[1].abund * rh->atmos.nHtot[k];
 
 			/* --- H2 contribution --                        -------------- */
 
 			moleculeState(rh, molecule)->C_ul[k] += C_0 * rh->atmos.T[k] *
 													exp(B_H2 - A_H2 * pow(rh->atmos.T[k], -0.33333333)) /
-													(1.0 - exp(-beta[k])) * moleculeState(rh, rh->atmos.H2)->n[k];
+													(1.0 - exp(-beta[k])) * moleculeState(rh, rh->model.H2)->n[k];
 
 			/* --- Electronic contribution --                -------------- */
 

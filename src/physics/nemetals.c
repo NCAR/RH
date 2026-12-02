@@ -42,8 +42,8 @@ void FMetals(RHState *rh, double *F)
 	f_n = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	for (k = 0; k < rh->atmos.Nspace; k++) F[k] = 0.0;
 
-	for (n = 1; n < rh->atmos.Natom; n++) {
-		metal = &rh->atmos.atoms[n];
+	for (n = 1; n < rh->model.Natom; n++) {
+		metal = &rh->model.atoms[n];
 		for (k = 0; k < rh->atmos.Nspace; k++) f_n[k] = 0.0;
 
 		for (i = 0; i < metal->Nlevel; i++) {
@@ -84,8 +84,8 @@ rh_status dFMetals(RHState *rh, double *dFdne)
 		neold[k]        = rh->atmos.ne[k];
 		rh->atmos.ne[k] = (1.0 - NEFRACTION) * neold[k];
 	}
-	for (n = 1; n < rh->atmos.Natom; n++)
-		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->atmos.atoms[n], Debeye = TRUE));
+	for (n = 1; n < rh->model.Natom; n++)
+		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->model.atoms[n], Debeye = TRUE));
 
 	/* --- Get reduced ionization fraction F --          -------------- */
 
@@ -95,8 +95,8 @@ rh_status dFMetals(RHState *rh, double *dFdne)
 
 	for (k = 0; k < rh->atmos.Nspace; k++)
 		rh->atmos.ne[k] = (1.0 + NEFRACTION) * neold[k];
-	for (n = 1; n < rh->atmos.Natom; n++)
-		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->atmos.atoms[n], Debeye = TRUE));
+	for (n = 1; n < rh->model.Natom; n++)
+		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->model.atoms[n], Debeye = TRUE));
 
 	/* --- Get enhanced ionization fraction F --         -------------- */
 
@@ -110,8 +110,8 @@ rh_status dFMetals(RHState *rh, double *dFdne)
 	}
 	/* --- Restore the LTE populations --                 ------------- */
 
-	for (n = 1; n < rh->atmos.Natom; n++)
-		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->atmos.atoms[n], Debeye = TRUE));
+	for (n = 1; n < rh->model.Natom; n++)
+		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->model.atoms[n], Debeye = TRUE));
 
 	free(neold);
 	free(Fmin);
