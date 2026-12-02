@@ -377,6 +377,8 @@ void freeGrid(RHState *rh)
 	Grid *grid = rh->atmos.grid;
 
 	if (grid == NULL) return;
+	RH_ASSERT(rh, rh->geometry == NULL || (rh->geometry->stencil_uw == NULL && rh->geometry->stencil_dw == NULL),
+			  "freeGrid", "freeGeometry must run before freeGrid");
 	freeVector(&grid->z);
 	freeVector(&grid->vx);
 	freeVector(&grid->vy);

@@ -98,8 +98,10 @@ RH_NODISCARD rh_status readAtmos(RHState *rh);
 	   what the Geometry owns (the stencils and long characteristics,
 	   counted by the rays and the grid), freeGrid what the grid owns:
 	   the grid, velocities and boundary radiation of the atmosphere.
-	   Both NULL-safe; a program calls freeGeometry, then freeGrid,
-	   then freeRun. The rays are the model's (freeModel) -- ------- */
+	   freeGrid is NULL-safe; freeGeometry needs a linked geometry
+	   (geometry->rays and ->grid, set by linkGeometry) and must run
+	   before freeGrid, which asserts it. A program calls freeGeometry,
+	   then freeGrid, then freeRun. The rays are the model's (freeModel) -- ------- */
 
 void freeGeometry(RHState *rh, Geometry *geometry);
 void freeGrid(RHState *rh);

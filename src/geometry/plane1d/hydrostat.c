@@ -42,10 +42,11 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	bool_t  Debeye, quiet, accelerated;
 	int     niter, Ngdelay, Ngperiod, Ngorder, Nhse;
 	double *n_k = NULL, **dfdn = NULL, C1, C2, C3, beta, Phi_H, Phi_H2, *F, *dFdne, *f = NULL,
-		   dnmax     = 0.0, nHtot_old, *np, *nH2, fH;
-	struct Ng *Nghse = NULL;
-	rh_status  status;
-	Atom      *atom;
+		   dnmax      = 0.0, nHtot_old, *np, *nH2, fH;
+	struct Ng  *Nghse = NULL;
+	rh_status   status;
+	Atom       *atom;
+	const Grid *grid = rh->atmos.grid;
 
 	C1 = AMU / (2.0 * KBOLTZMANN);
 	C2 = rh->atmos.gravity / KBOLTZMANN;
@@ -161,7 +162,7 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 
 			/* --- Fill right hand side --                   -------------- */
 
-			f[0] -= C2 * rh->geometry->grid->cmass[k] / rh->atmos.T[k];
+			f[0] -= C2 * grid->cmass[k] / rh->atmos.T[k];
 			if (rh->atmos.Stokes) f[0] += C3 * SQ(rh->atmos.B[k]) / rh->atmos.T[k];
 
 			/* --- Solve linearized set --                   -------------- */

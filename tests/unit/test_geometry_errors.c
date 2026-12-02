@@ -241,9 +241,12 @@ static void testBoundary(void)
 	static Grid grid;
 	int         nopen = openFds();
 
-	rh->atmos.grid            = &grid;
-	grid.vboundary[TOP]       = IRRADIATED;
-	grid.vboundary[BOTTOM]    = THERMALIZED;
+	rh->atmos.grid         = &grid;
+	grid.vboundary[TOP]    = IRRADIATED;
+	grid.vboundary[BOTTOM] = THERMALIZED;
+	int Nrays_saved        = rh->model.rays.Nrays;
+
+	rh->model.rays.Nrays      = 2;
 	rh->model.spectrum.Nspect = 3;
 
 	strcpy(rh->model.input.Itop, MISSING);
@@ -258,6 +261,8 @@ static void testBoundary(void)
 				"irradiation empty");
 	freeMatrix(rh, (void **) grid.Itop);
 	strcpy(rh->model.input.Itop, "none");
+	rh->model.rays.Nrays = Nrays_saved;
+	rh->atmos.grid       = NULL;
 }
 
 #else

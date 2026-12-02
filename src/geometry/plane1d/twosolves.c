@@ -514,6 +514,8 @@ int main(int argc, char *argv[])
 		memset(&state_b, 0, sizeof(state_b));
 		memset(&geometry_a, 0, sizeof(geometry_a));
 		memset(&geometry_b, 0, sizeof(geometry_b));
+		memset(&grid_a, 0, sizeof(grid_a));
+		memset(&grid_b, 0, sizeof(grid_b));
 		return status;
 	}
 }
