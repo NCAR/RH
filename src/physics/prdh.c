@@ -149,6 +149,32 @@ void prdhRhoWeights(const AtomicLine *line, double lag, int *id0, int *id1, doub
 
 /* ------- begin -------------------------- initPRDhTables.c -------- */
 
+void freePRDhTables(RHState *rh)
+{
+	register int nact, kr;
+
+	/* --- The tables initPRDhTables makes; NULL-safe (Q-68) -- ---- */
+
+	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
+		Atom *atom = rh->atmos.activeatoms[nact];
+
+		if (rh->species.atoms == NULL || atomState(rh, atom)->line == NULL) continue;
+		for (kr = 0; kr < atom->Nline; kr++) {
+			TransitionState *ls = lineState(rh, &atom->line[kr]);
+
+			freeMatrixClear(rh, (void ***) &ls->frac);
+			freeMatrixClear(rh, (void ***) &ls->id0);
+			freeMatrixClear(rh, (void ***) &ls->id1);
+		}
+	}
+	free(rh->spectrum.nc);
+	free(rh->spectrum.iprdh);
+	free(rh->spectrum.cprdh);
+	rh->spectrum.nc    = NULL;
+	rh->spectrum.iprdh = NULL;
+	rh->spectrum.cprdh = NULL;
+}
+
 rh_status initPRDhTables(RHState *rh)
 {
 	/* --- Tabulate the weights of prdhRhoWeights for every PRD line,
@@ -167,6 +193,7 @@ rh_status initPRDhTables(RHState *rh)
 	PRDhBracket b;
 
 	if (rh->input.prdh_limit_mem) return RH_OK;
+	freePRDhTables(rh); /* an earlier solve's (Q-68) */
 
 	/* --- Interpolation of rho --                       -------------- */
 

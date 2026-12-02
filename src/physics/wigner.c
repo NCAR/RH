@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <math.h>
+#include <pthread.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -187,6 +188,17 @@ rh_status w6js(RHState *rh, double j1, double j2, double j3,
 }
 /* ------- begin -------------------------- fact.c ------------------ */
 
+static double         factorial[NFACT];
+static pthread_once_t factorial_once = PTHREAD_ONCE_INIT;
+
+static void factorialInit(void)
+{
+	register int n;
+
+	factorial[0] = 1.0;
+	for (n = 1; n < NFACT; n++) factorial[n] = factorial[n - 1] * n;
+}
+
 double fact(RHState *rh, double xi)
 {
 	/* --- Returns the factorial of xi. On first call the factorials
@@ -194,19 +206,11 @@ double fact(RHState *rh, double xi)
 		   variable factorial. w3js and w6js check that their
 		   arguments stay in that range (Q-54) --        -------------- */
 
-	register int n;
+	/* --- The table is static, filled once per process under
+		   pthread_once, so that threads may call this and nothing is
+		   left to free (Q-68) --                         -------------- */
 
-	static bool_t  initialize = TRUE;
-	static double *factorial;
-
-	if (initialize) {
-		factorial = (double *) mallocOrAbort(NFACT * sizeof(double));
-
-		factorial[0] = 1.0;
-		for (n = 1; n < NFACT; n++) factorial[n] = factorial[n - 1] * n;
-
-		initialize = FALSE;
-	}
+	pthread_once(&factorial_once, factorialInit);
 	RH_ASSERT(rh, !fmod(xi, 1.0) && xi >= 0.0 && xi < NFACT, "fact",
 			  "Factorial of %g: needs an integer from 0 to %d", xi, NFACT - 1);
 	return factorial[(int) xi];

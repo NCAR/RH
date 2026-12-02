@@ -6,12 +6,16 @@
 
 	   --------------------------                      ----------RH-- */
 
+#include <stdlib.h>
+
 #include "rh.h"
 #include "atom.h"
 #include "atmos.h"
 #include "error.h"
 #include "inputs.h"
 #include "state.h"
+#include "spectrum.h"
+#include "background.h"
 
 /* ------- begin -------------------------- atmosGridFlags.c -------- */
 
@@ -139,3 +143,145 @@ rh_status atmosArrays(RHState *rh)
 	return RH_OK;
 }
 /* ------- end ---------------------------- atmosArrays.c ----------- */
+
+/* --- The free path of the atmosphere, the model and the tables (Q-68;
+	   the solver and freeRun are in freerun.c). In this file because the
+	   programs that read an atmosphere and models without solving
+	   (backgrcontr) link it without the solver --   -------------- */
+
+/* ------- begin -------------------------- freeAtmosphere.c -------- */
+
+void freeAtmosphere(RHState *rh)
+{
+	Atmosphere *atmos = &rh->atmos;
+
+	/* --- The input of one column (the geometry's own input, heights
+		   or column mass and boundary radiation, is freed with the
+		   geometry) --                                 -------------- */
+
+	free(atmos->T);
+	free(atmos->ne);
+	free(atmos->vturb);
+	free(atmos->nHtot);
+	free(atmos->B);
+	free(atmos->gamma_B);
+	free(atmos->chi_B);
+	free(atmos->N);
+	atmos->T = atmos->ne = atmos->vturb = atmos->nHtot = NULL;
+	atmos->B = atmos->gamma_B = atmos->chi_B = NULL;
+	atmos->N                                 = NULL;
+	if (atmos->fp_atmos != NULL) fclose(atmos->fp_atmos);
+	atmos->fp_atmos = NULL;
+}
+/* ------- end ---------------------------- freeAtmosphere.c -------- */
+
+/* ------- begin -------------------------- freeModel.c ------------- */
+
+void freeModel(RHState *rh)
+{
+	register int n, nspect, nact;
+
+	Atmosphere *atmos    = &rh->atmos;
+	Spectrum   *spectrum = &rh->spectrum;
+
+	/* --- The wavelength grid and the active sets -- -------------- */
+
+	if (spectrum->as != NULL) {
+		for (nspect = 0; nspect < spectrum->Nspect; nspect++) {
+			ActiveSet *as = &spectrum->as[nspect];
+
+			for (nact = 0; nact < atmos->Nactiveatom; nact++) {
+				if (as->art != NULL) free(as->art[nact]);
+				if (as->lower_levels != NULL) free(as->lower_levels[nact]);
+				if (as->upper_levels != NULL) free(as->upper_levels[nact]);
+			}
+			for (nact = 0; nact < atmos->Nactivemol; nact++)
+				if (as->mrt != NULL) free(as->mrt[nact]);
+			free(as->art);
+			free(as->mrt);
+			free(as->lower_levels);
+			free(as->upper_levels);
+			free(as->Nactiveatomrt);
+			free(as->Nactivemolrt);
+			free(as->Nlower);
+			free(as->Nupper);
+		}
+		free(spectrum->as);
+		spectrum->as = NULL;
+	}
+
+	/* --- Atoms, molecules, elements, Kurucz lines -- ------------- */
+
+	if (atmos->atoms != NULL) {
+		for (n = 0; n < atmos->Natom; n++) freeAtom(rh, &atmos->atoms[n]);
+		free(atmos->atoms);
+	}
+	free(atmos->activeatoms);
+	atmos->atoms       = NULL;
+	atmos->activeatoms = NULL;
+	atmos->H           = NULL;
+	atmos->Natom = atmos->Nactiveatom = atmos->NPRDactive = 0;
+
+	if (atmos->molecules != NULL) {
+		for (n = 0; n < atmos->Nmolecule; n++) freeMolecule(rh, &atmos->molecules[n]);
+		free(atmos->molecules);
+	}
+	free(atmos->activemols);
+	atmos->molecules  = NULL;
+	atmos->activemols = NULL;
+	atmos->H2 = atmos->OH = atmos->CH = NULL;
+	atmos->Nmolecule = atmos->Nactivemol = 0;
+
+	/* --- The wavelength grid, after the transitions that point into
+		   it (SortLambda) --                           -------------- */
+
+	free(spectrum->lambda);
+	free(spectrum->PRDindex);
+	free(spectrum->PRDrow);
+	spectrum->lambda   = NULL;
+	spectrum->PRDindex = NULL;
+	spectrum->PRDrow   = NULL;
+	spectrum->Nspect   = 0;
+
+	if (atmos->rlk_lines != NULL) {
+		for (n = 0; n < atmos->Nrlk; n++) freeZeeman(atmos->rlk_lines[n].zm);
+		free(atmos->rlk_lines);
+	}
+	atmos->rlk_lines        = NULL;
+	atmos->Nrlk             = 0;
+	rh->background.rlk_read = FALSE;
+
+	if (atmos->elements != NULL) {
+		for (n = 0; n < atmos->Nelem; n++) {
+			free(atmos->elements[n].ionpot);
+			if (atmos->elements[n].pf != NULL) freeMatrix(rh, (void **) atmos->elements[n].pf);
+			free(atmos->elements[n].mol_index); /* model points into atoms */
+		}
+		free(atmos->elements);
+		atmos->elements = NULL;
+	}
+	free(atmos->Tpf);
+	atmos->Tpf   = NULL;
+	atmos->Nelem = 0;
+	atmos->wmu   = NULL; /* points to the geometry's ray weights (freeGeometry) */
+}
+/* ------- end ---------------------------- freeModel.c ------------- */
+
+/* ------- begin -------------------------- freeTables.c ------------ */
+
+void freeTables(void)
+{
+	/* --- The tables read or computed once per process: the free-free
+		   Gaunt factors and the H-minus bound-free cross sections
+		   (hydrogenPrepare); the factorials of the Wigner symbols are a
+		   static array (fact, wigner.c). The
+		   background file map and the per-thread Jgas buffers of
+		   readj.c stay until phase 5, which takes the scratch files
+		   out of the core (the calling thread's Jgas buffer is freed
+		   here) --                                      -------------- */
+
+	Gaunt_ff_freeTable();
+	Hminus_bf_freeTable();
+	freeJgasBuffer();
+}
+/* ------- end ---------------------------- freeTables.c ------------ */

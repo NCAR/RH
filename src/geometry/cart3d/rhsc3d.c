@@ -136,6 +136,15 @@ int main(int argc, char *argv[])
 	printWork(rh);
 	printTotalCPU(rh);
 
-	return ExitStatus(rh);
+	{
+		int status = ExitStatus(rh);
+
+		/* --- Everything freed, as a client of the library would (Q-68) */
+
+		freeRun(rh);
+		freeGeometry(rh, rh->geometry);
+		freeTables();
+		return status;
+	}
 }
 /* ------- end ---------------------------- main.c ------------------ */

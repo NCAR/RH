@@ -36,5 +36,6 @@ void                   prdhBracket(RHState *rh, int nspect, double fac, PRDhBrac
 double                 prdhWeight(RHState *rh, const PRDhBracket *b, long idx);
 void                   prdhRhoWeights(const AtomicLine *line, double lag, int *id0, int *id1, double *frac);
 RH_NODISCARD rh_status initPRDhTables(RHState *rh);
+void                   freePRDhTables(RHState *rh);
 
 #endif /* !PRDH_H */

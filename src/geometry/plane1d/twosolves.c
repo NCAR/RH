@@ -53,8 +53,19 @@
 	   their place in the log: "twosolves: run N: solve" before the
 	   solve, and after the run's output and its work statistics
 	   (printWork) "twosolves: run N: end, status S" with the run's exit
-	   status (ExitStatus) and "twosolves: run N: heap in use B bytes"
-	   (glibc mallinfo2 or mallinfo; "unknown" elsewhere). The command
+	   status (ExitStatus) and "twosolves: run N: heap in use B bytes":
+	   in a build with AddressSanitizer the bytes its allocator counts as
+	   held by the program, exact; elsewhere glibc's mallinfo2 or
+	   mallinfo, which counts chunks, not the bytes asked for, and
+	   differs by up to a few kB between two runs that hold the same
+	   bytes by ASan's count; "unknown" without either. Before run 1 it
+	   reports "twosolves: heap before run 1: B bytes (C)", C the counter
+	   (asan, glibc), and at the end, after freeing everything (freeRun,
+	   freeGeometry, freeTables, Q-68), "twosolves: heap after free: B
+	   bytes (C)"; then it clears both
+	   states, so that LeakSanitizer reports whatever the free path
+	   missed. In mode fresh the first instance is freed before the
+	   second runs, so that the second starts from the same heap. The command
 	   line is that of rhf1d. Exit status: that of the second run, 70
 	   through ExitOnError on an error, 64 on a usage error of the
 	   command line or of RH_TWO_SOLVES.
@@ -66,8 +77,22 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#if defined(__GLIBC__)
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define TWOSOLVES_ASAN 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+#define TWOSOLVES_ASAN 1
+#endif
+#if defined(TWOSOLVES_ASAN)
+size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_interface.h> */
+#define HEAP_COUNTER "asan"
+#elif defined(__GLIBC__)
 #include <malloc.h>
+#define HEAP_COUNTER "glibc"
+#else
+#define HEAP_COUNTER "none"
 #endif
 
 #include "rh.h"
@@ -218,20 +243,48 @@ static void keepOutput(int run)
 
 /* ------- begin -------------------------- reportHeap.c ------------ */
 
-static void reportHeap(int run)
+static long heapInUse(void)
 {
-#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+	/* --- Under ASan its allocator counts the bytes the program holds
+		   (mallinfo reads 0 there); otherwise glibc's, which also
+		   holds libc's own per-thread caches --         -------------- */
+
+#if defined(TWOSOLVES_ASAN)
+	return (long) __sanitizer_get_current_allocated_bytes();
+#elif defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
 	struct mallinfo2 mi = mallinfo2();
 
-	fprintf(stderr, "twosolves: run %d: heap in use %zu bytes\n", run, mi.uordblks + mi.hblkhd);
+	return (long) (mi.uordblks + mi.hblkhd);
 #elif defined(__GLIBC__)
 	struct mallinfo mi = mallinfo();
 
-	fprintf(stderr, "twosolves: run %d: heap in use %zu bytes\n", run,
-			(size_t) (unsigned int) mi.uordblks + (size_t) (unsigned int) mi.hblkhd);
+	return (long) ((size_t) (unsigned int) mi.uordblks + (size_t) (unsigned int) mi.hblkhd);
 #else
-	fprintf(stderr, "twosolves: run %d: heap in use unknown\n", run);
+	return -1;
 #endif
+}
+
+static void reportHeap(int run)
+{
+	long heap = heapInUse();
+
+	if (heap < 0)
+		fprintf(stderr, "twosolves: run %d: heap in use unknown\n", run);
+	else
+		fprintf(stderr, "twosolves: run %d: heap in use %ld bytes\n", run, heap);
+}
+
+static void reportHeapAt(const char *when)
+{
+	long heap = heapInUse();
+
+	if (heap >= 0) fprintf(stderr, "twosolves: heap %s: %ld bytes (%s)\n", when, heap, HEAP_COUNTER);
+}
+
+static void freeAll(RHState *rh)
+{
+	freeRun(rh);
+	freeGeometry(rh, rh->geometry);
 }
 /* ------- end ---------------------------- reportHeap.c ------------ */
 
@@ -407,6 +460,7 @@ int main(int argc, char *argv[])
 		return RH_EXIT_USAGE;
 	}
 	fprintf(stderr, "twosolves: mode %s\n", mode);
+	reportHeapAt("before run 1");
 
 	/* --- Run 1: rhf1d --                               -------------- */
 
@@ -419,6 +473,7 @@ int main(int argc, char *argv[])
 	removeJ(rh);
 	snapshot();
 	if (!strcmp(mode, "fresh")) {
+		freeAll(&state_a); /* the second instance starts from the same heap */
 		rh = &state_b;
 		wholeRun(rh, argc, argv, 2);
 	} else if (!strcmp(mode, "solve")) {
@@ -439,13 +494,22 @@ int main(int argc, char *argv[])
 	}
 	endRun(rh, 2);
 
-	/* --- The model data Background() keeps (Q-64), freed as a
-		   client would at the end; the rest of the free path is
-		   Q-68 --                                       -------------- */
+	/* --- Everything freed, as a client would at the end (Q-68), and
+		   the states cleared, so that LeakSanitizer sees what the free
+		   path missed --                                -------------- */
 
-	freeBackgroundModel(&state_a);
-	if (!strcmp(mode, "fresh")) freeBackgroundModel(&state_b);
+	{
+		int status = ExitStatus(rh);
 
-	return ExitStatus(rh);
+		freeAll(&state_a);
+		freeAll(&state_b);
+		freeTables();
+		reportHeapAt("after free");
+		memset(&state_a, 0, sizeof(state_a));
+		memset(&state_b, 0, sizeof(state_b));
+		memset(&geometry_a, 0, sizeof(geometry_a));
+		memset(&geometry_b, 0, sizeof(geometry_b));
+		return status;
+	}
 }
 /* ------- end ---------------------------- twosolves.c ------------- */

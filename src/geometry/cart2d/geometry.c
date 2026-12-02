@@ -95,7 +95,7 @@ rh_status fillMesh(RHState *rh, Geometry *geometry)
 	if (hboundary == PERIODIC) {
 		geometry->longchar = (LongChar **) mallocOrAbort(Nrays * sizeof(LongChar *));
 		for (mu = 0; mu < Nrays; mu++)
-			geometry->longchar[mu] = (LongChar *) mallocOrAbort(2 * Nz * sizeof(LongChar));
+			geometry->longchar[mu] = (LongChar *) callocOrAbort(2 * Nz, sizeof(LongChar));
 	} else
 		geometry->longchar = NULL;
 

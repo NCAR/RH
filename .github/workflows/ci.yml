@@ -224,6 +224,12 @@ jobs:
       - name: Unit tests with sanitizers
         if: matrix.sanitize
         run: ctest --test-dir build-san -L unit --output-on-failure
+      # Two solves in one process with LeakSanitizer on and the heap counted
+      # by ASan's allocator, exactly: no leak, no growth from one solve to
+      # the next, nothing left after the free (Q-68)
+      - name: Two solves with sanitizers
+        if: matrix.sanitize
+        run: ctest --test-dir build-san -R '^e2e_two_solves$' --output-on-failure
       - name: Regression suite against the base commit
         id: regress
         run: |

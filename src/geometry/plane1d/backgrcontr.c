@@ -75,5 +75,12 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, backgrOpac(rh, Nlambda, lambda));
 
 	free(lambda);
+
+	/* --- Everything freed, as a client of the library would (Q-68):
+		   no solve, but the solver records and the background's -- -- */
+
+	freeRun(rh);
+	freeGeometry(rh, rh->geometry);
+	freeTables();
 }
 /* ------- end ---------------------------- backgrcontr.c ----------- */

@@ -80,6 +80,23 @@ void threadSlots(RHState *rh)
 
 /* ------- begin -------------------------- freshSolve.c ------------ */
 
+static void freeSolveArrays(RHState *rh)
+{
+	/* --- The arrays initSolution makes for a solve, freed when the
+		   next solve makes them again (Q-68), whether or not that one
+		   starts from scratch: they are made new below either way -- */
+
+	freeMatrixClear(rh, (void ***) &rh->spectrum.J);
+	freeMatrixClear(rh, (void ***) &rh->spectrum.J20);
+	freeMatrixClear(rh, (void ***) &rh->spectrum.Jgas);
+	freeMatrixClear(rh, (void ***) &rh->spectrum.v_los);
+	freeMatrixClear(rh, (void ***) &rh->spectrum.I);
+	freeMatrixClear(rh, (void ***) &rh->spectrum.Stokes_Q);
+	freeMatrixClear(rh, (void ***) &rh->spectrum.Stokes_U);
+	freeMatrixClear(rh, (void ***) &rh->spectrum.Stokes_V);
+	freeJgasLocks(rh);
+}
+
 static rh_status freshSolve(RHState *rh)
 {
 	register int kr, la, k, nact;
@@ -170,6 +187,7 @@ rh_status initSolution(RHState *rh)
 	getCPU(rh, 2, TIME_START, NULL);
 
 	RH_TRY(freshSolve(rh));
+	freeSolveArrays(rh);
 
 	/* --- Allocate space for angle-averaged mean intensity -- -------- */
 
@@ -383,6 +401,7 @@ rh_status initSolution(RHState *rh)
 			   of intensity Imu in file spectrum.fd_Imu at wavelength
 			   corresponding to nspect. --                 -------------- */
 
+		free(rh->spectrum.PRDindex); /* an earlier solve's (Q-68) */
 		rh->spectrum.PRDindex = (int *) mallocOrAbort(rh->spectrum.Nspect * sizeof(int));
 		index                 = 0;
 		for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++) {

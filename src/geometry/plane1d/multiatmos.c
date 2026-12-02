@@ -65,6 +65,13 @@ rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	atmos->generation++;
 
+	/* --- What an atmosphere read before holds is freed first: its
+		   input and the geometry built for it, rays included, which
+		   this reader makes again (Q-68) --              -------------- */
+
+	freeAtmosphere(rh);
+	freeGeometry(rh, geometry);
+
 	/* --- Open the input file for model atmosphere in MULTI format - - */
 
 	if ((atmos->fp_atmos = fopen(rh->input.atmos_input, "r")) == NULL) {
@@ -412,3 +419,33 @@ rh_status getBoundary(RHState *rh, Geometry *geometry)
 	return RH_OK;
 }
 /* ------- end ---------------------------- getBoundary.c ----------- */
+
+/* ------- begin -------------------------- freeGeometry.c ---------- */
+
+static void freeVector(double **v)
+{
+	free(*v);
+	*v = NULL;
+}
+
+static void freeRows(RHState *rh, double ***m)
+{
+	if (*m != NULL) freeMatrix(rh, (void **) *m);
+	*m = NULL;
+}
+
+void freeGeometry(RHState *rh, Geometry *geometry)
+{
+	freeVector(&geometry->height);
+	freeVector(&geometry->cmass);
+	freeVector(&geometry->tau_ref);
+	freeVector(&geometry->vel);
+	freeVector(&geometry->mux);
+	freeVector(&geometry->muy);
+	freeVector(&geometry->muz);
+	freeVector(&geometry->wmu);
+	freeRows(rh, &geometry->Itop);
+	freeRows(rh, &geometry->Ibottom);
+	geometry->Ndep = geometry->Nrays = 0;
+}
+/* ------- end ---------------------------- freeGeometry.c ---------- */
