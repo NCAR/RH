@@ -141,7 +141,7 @@ void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
 	}
 	/* --- Multiply with the Hydrogen ground level population -- ------ */
 
-	for (k = 0; k < rh->atmos.Nspace; k++) GvdW[k] *= rh->atmos.H->n[0][k];
+	for (k = 0; k < rh->atmos.Nspace; k++) GvdW[k] *= atomState(rh, rh->atmos.H)->n[0][k];
 }
 /* ------- end ---------------------------- VanderWaals.c ----------- */
 
@@ -309,7 +309,7 @@ void Damping(RHState *rh, AtomicLine *line, double *adamp)
 			line->Qelast[k] = Qelast[k];
 	}
 	for (k = 0; k < rh->atmos.Nspace; k++)
-		adamp[k] = (line->Grad + Qelast[k]) * cDop / atom->vbroad[k];
+		adamp[k] = (line->Grad + Qelast[k]) * cDop / atomState(rh, atom)->vbroad[k];
 
 	free(Qelast);
 }

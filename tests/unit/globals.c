@@ -6,6 +6,8 @@
 	   the test, RH_TOPOLOGY from its CMake definition.
 	   --                                              -------------- */
 
+#include <stdlib.h>
+
 #include "rh.h"
 #include "atom.h"
 #include "atmos.h"
@@ -18,3 +20,20 @@
 static Geometry geometry_data;
 static RHState  rh_state = RH_STATE_INIT(RH_TOPOLOGY, &geometry_data);
 RHState *const  rh       = &rh_state;
+
+/* --- Solver records for the atoms and elements a test makes by hand
+	   (Q-66): a test that reads its models gets records of the right
+	   size from readAtomicModels and readAbundance; one that sets up an
+	   Atom or Element itself uses these, record 0 unless it sets the
+	   index (two atoms of one test need different indices) -- ------ */
+
+#define TEST_NATOM 8
+#define TEST_NELEM 128
+
+__attribute__((constructor)) static void testSpeciesRecords(void)
+{
+	rh_state.species.atoms    = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));
+	rh_state.species.elements = (ElementState *) calloc(TEST_NELEM, sizeof(ElementState));
+	rh_state.species.Natom    = TEST_NATOM;
+	rh_state.species.Nelem    = TEST_NELEM;
+}

@@ -442,9 +442,9 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 					   the G solvers (H2, H-, ne by 1e-6) and a restart
 					   changed the result -- --------------------------- */
 
-				double **pop = atom->n;
-				if (atom->active && !ofState && !atom->popsInit)
-					pop = atom->nstar;
+				double **pop = atomState(rh, atom)->n;
+				if (atom->active && !ofState && !atomState(rh, atom)->popsInit)
+					pop = atomState(rh, atom)->nstar;
 				for (pass = 0; pass < 2; pass++) {
 					fn0[i] = sum = 0.0;
 					for (j = 0; j < atom->Nlevel; j++) {
@@ -452,7 +452,7 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 						sum += pop[j][k];
 					}
 					if (sum > 0.0 && isfinite(sum)) break;
-					pop = atom->nstar;
+					pop = atomState(rh, atom)->nstar;
 				}
 				fn0[i] /= sum;
 				a[i] = atom->abundance * rh->atmos.nHtot[k];
@@ -512,14 +512,14 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 
 		for (i = 0; i < Nnuclei; i++) {
 			if ((atom = nuclei[i]->model) != NULL) {
-				fraction = n[i] / atom->ntotal[k];
+				fraction = n[i] / atomState(rh, atom)->ntotal[k];
 
 				for (j = 0; j < atom->Nlevel; j++) {
-					atom->nstar[j][k] *= fraction;
-					if (atom->n != atom->nstar && !ofState)
-						atom->n[j][k] *= fraction;
+					atomState(rh, atom)->nstar[j][k] *= fraction;
+					if (atomState(rh, atom)->n != atomState(rh, atom)->nstar && !ofState)
+						atomState(rh, atom)->n[j][k] *= fraction;
 				}
-				atom->ntotal[k] = n[i];
+				atomState(rh, atom)->ntotal[k] = n[i];
 			}
 		}
 		/* --- Store Hmin density, from neutral hydrogen as in the

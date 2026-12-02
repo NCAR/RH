@@ -42,14 +42,14 @@ int main(void)
 	char            line[512];
 	FILE           *log = tmpfile();
 
-	H.n              = n;
-	H.Nlevel         = 2;
-	H2.n             = nm[0];
-	rh->atmos.H      = &H;
-	rh->atmos.H2     = &H2;
-	rh->atmos.Nspace = NSPACE;
-	rh->atmos.T      = T;
-	rh->atmos.ne     = ne;
+	atomState(rh, &H)->n = n;
+	H.Nlevel             = 2;
+	H2.n                 = nm[0];
+	rh->atmos.H          = &H;
+	rh->atmos.H2         = &H2;
+	rh->atmos.Nspace     = NSPACE;
+	rh->atmos.T          = T;
+	rh->atmos.ne         = ne;
 	strcpy(rh->input.GauntFfData, RH_SOURCE_DIR "/Atoms/gauntff.dat");
 	strcpy(rh->input.HminusBfData, RH_SOURCE_DIR "/Atoms/Hminus_bf.ecsv");
 	CHECK(log != NULL, "%s", "tmpfile");

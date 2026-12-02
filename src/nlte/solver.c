@@ -111,7 +111,7 @@ long stateInit(RHState *rh)
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
 		atom = rh->atmos.activeatoms[nact];
 		sprintf(name, "populations %s", atom->ID);
-		addBlock(rh, name, atom->n[0], (long) atom->Nlevel * rh->atmos.Nspace,
+		addBlock(rh, name, atomState(rh, atom)->n[0], (long) atom->Nlevel * rh->atmos.Nspace,
 				 BLOCK_ATOM, atom);
 	}
 	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
@@ -556,9 +556,9 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 		   the change measure --                         -------------- */
 
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom       = rh->atmos.activeatoms[nact];
-		atom->Ng_n = NgInit(rh, atom->Nlevel * rh->atmos.Nspace, rh->input.Ngdelay,
-							rh->input.Ngorder, rh->input.Ngperiod, atom->n[0]);
+		atom                      = rh->atmos.activeatoms[nact];
+		atomState(rh, atom)->Ng_n = NgInit(rh, atom->Nlevel * rh->atmos.Nspace, rh->input.Ngdelay,
+										   rh->input.Ngorder, rh->input.Ngperiod, atomState(rh, atom)->n[0]);
 	}
 	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 		molecule = rh->atmos.activemols[nact];
@@ -591,10 +591,10 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 		dpopsmax = 0.0;
 		for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
 			atom = rh->atmos.activeatoms[nact];
-			RH_TRY_GOTO(result, cleanup, Accelerate(rh, atom->Ng_n, atom->n[0], &accel));
+			RH_TRY_GOTO(result, cleanup, Accelerate(rh, atomState(rh, atom)->Ng_n, atomState(rh, atom)->n[0], &accel));
 			snprintf(label, sizeof(label), " %s,", atom->ID);
-			dpops = MaxChange(rh, atom->Ng_n, label, quiet = FALSE);
-			Message(rh, "%s", NgStatus(atom->Ng_n, accel, status, sizeof(status)));
+			dpops = MaxChange(rh, atomState(rh, atom)->Ng_n, label, quiet = FALSE);
+			Message(rh, "%s", NgStatus(atomState(rh, atom)->Ng_n, accel, status, sizeof(status)));
 			dpopsmax = MAX(dpops, dpopsmax);
 		}
 		for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
@@ -660,8 +660,8 @@ cleanup:
 	if (result == RH_E_STOPPED) stateScatter(rh, x);
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
 		atom = rh->atmos.activeatoms[nact];
-		freeMatrix(rh, (void **) atom->Gamma);
-		NgFree(rh, atom->Ng_n);
+		freeMatrix(rh, (void **) atomState(rh, atom)->Gamma);
+		NgFree(rh, atomState(rh, atom)->Ng_n);
 	}
 	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 		molecule = rh->atmos.activemols[nact];
@@ -787,7 +787,7 @@ static void setVarScale(RHState *rh, const double *x0)
 		case BLOCK_ATOM:
 			atom = (Atom *) rh->solver.blocks[n].owner;
 			for (i = 0; i < rh->solver.blocks[n].N; i++)
-				rh->solver.varScale[poff + i] = atom->ntotal[i % Nspace];
+				rh->solver.varScale[poff + i] = atomState(rh, atom)->ntotal[i % Nspace];
 			break;
 		case BLOCK_MOLECULE:
 			molecule = (Molecule *) rh->solver.blocks[n].owner;
@@ -1518,7 +1518,7 @@ cleanup:
 	rh->stop.armed = FALSE;
 	if (status == RH_E_STOPPED) stateScatter(rh, (niter > 1) ? gacc : x);
 	for (n = 0; n < rh->atmos.Nactiveatom; n++)
-		freeMatrix(rh, (void **) rh->atmos.activeatoms[n]->Gamma);
+		freeMatrix(rh, (void **) atomState(rh, rh->atmos.activeatoms[n])->Gamma);
 	for (n = 0; n < rh->atmos.Nactivemol; n++)
 		freeMatrix(rh, (void **) rh->atmos.activemols[n]->Gamma);
 
@@ -1944,7 +1944,7 @@ cleanup:
 	rh->stop.armed = FALSE;
 	if (status == RH_E_STOPPED) stateScatter(rh, (Nbase > 0) ? gx : x);
 	for (i = 0; i < rh->atmos.Nactiveatom; i++)
-		freeMatrix(rh, (void **) rh->atmos.activeatoms[i]->Gamma);
+		freeMatrix(rh, (void **) atomState(rh, rh->atmos.activeatoms[i])->Gamma);
 	for (i = 0; i < rh->atmos.Nactivemol; i++)
 		freeMatrix(rh, (void **) rh->atmos.activemols[i]->Gamma);
 

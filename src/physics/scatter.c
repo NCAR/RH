@@ -68,11 +68,11 @@ static void prdInflow(RHState *rh, Atom *atom, AtomicLine *PRDline, AtomicLine *
 		   during the PRD sub-iterations (B-29). --        -------------- */
 
 	for (k = 0; k < rh->atmos.Nspace; k++)
-		Yj[k] = atom->n[PRDline->j][k] * PRDline->Qelast[k];
+		Yj[k] = atomState(rh, atom)->n[PRDline->j][k] * PRDline->Qelast[k];
 	for (ip = 0; ip < atom->Nlevel; ip++) {
 		if (ip == PRDline->j) continue;
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			Yj[k] += atom->n[ip][k] * atom->C[PRDline->j * atom->Nlevel + ip][k];
+			Yj[k] += atomState(rh, atom)->n[ip][k] * atomState(rh, atom)->C[PRDline->j * atom->Nlevel + ip][k];
 	}
 	for (kr = 0; kr < atom->Nline; kr++) {
 		line = &atom->line[kr];
@@ -82,20 +82,20 @@ static void prdInflow(RHState *rh, Atom *atom, AtomicLine *PRDline, AtomicLine *
 				if (XRD[kxrd] == line) subordinate = TRUE;
 			if (!subordinate)
 				for (k = 0; k < rh->atmos.Nspace; k++)
-					Yj[k] += atom->n[line->i][k] * line->Rij[k];
+					Yj[k] += atomState(rh, atom)->n[line->i][k] * line->Rij[k];
 		}
 		if (line->i == PRDline->j)
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				Yj[k] += atom->n[line->j][k] * line->Rji[k];
+				Yj[k] += atomState(rh, atom)->n[line->j][k] * line->Rji[k];
 	}
 	for (kr = 0; kr < atom->Ncont; kr++) {
 		continuum = &atom->continuum[kr];
 		if (continuum->j == PRDline->j)
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				Yj[k] += atom->n[continuum->i][k] * continuum->Rij[k];
+				Yj[k] += atomState(rh, atom)->n[continuum->i][k] * continuum->Rij[k];
 		if (continuum->i == PRDline->j)
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				Yj[k] += atom->n[continuum->j][k] * continuum->Rji[k];
+				Yj[k] += atomState(rh, atom)->n[continuum->j][k] * continuum->Rji[k];
 	}
 }
 /* ------- end ---------------------------- prdInflow.c -------------- */
@@ -335,13 +335,13 @@ typedef struct {
 
 /* --- Absorption grid of XRDline at location k, in Doppler units -- */
 
-static void prdAbsGrid(Atom *atom, AtomicLine *XRDline, int k, double *q_abs)
+static void prdAbsGrid(RHState *rh, Atom *atom, AtomicLine *XRDline, int k, double *q_abs)
 {
 	int la;
 
 	for (la = 0; la < XRDline->Nlambda; la++)
 		q_abs[la] = (XRDline->lambda[la] - XRDline->lambda0) * CLIGHT /
-					(XRDline->lambda0 * atom->vbroad[k]);
+					(XRDline->lambda0 * atomState(rh, atom)->vbroad[k]);
 }
 
 /* ------- begin -------------------------- prdBlockSizes.c --------- */
@@ -359,11 +359,11 @@ static void prdBlockSizes(RHState *rh, int kbeg, int kend, int nt, void *arg)
 
 	q_abs = (double *) mallocOrAbort(XRDline->Nlambda * sizeof(double));
 	for (k = kbeg; k < kend; k++) {
-		prdAbsGrid(job->atom, XRDline, k, q_abs);
+		prdAbsGrid(rh, job->atom, XRDline, k, q_abs);
 		n = 0;
 		for (la = 0; la < PRDline->Nlambda; la++) {
 			q_emit = (PRDline->lambda[la] - PRDline->lambda0) * CLIGHT /
-					 (PRDline->lambda0 * job->atom->vbroad[k]);
+					 (PRDline->lambda0 * atomState(rh, job->atom)->vbroad[k]);
 			Np = prdGrid(q_emit, job->waveratio, &q0, &qN);
 			n += prdFoldRange(XRDline->Nlambda, q_abs, q0, Np, XRDline->symmetric, &m0);
 		}
@@ -400,7 +400,7 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 
 	for (k = kbeg; k < kend; k++) {
 		RH_TRY_GOTO(result, cleanup, prdWindowBlock(rh, &win, k, routineName, &wbuf));
-		g = atom->n[XRDline->i][k] * XRDline->Bij / job->Yj[k];
+		g = atomState(rh, atom)->n[XRDline->i][k] * XRDline->Bij / job->Yj[k];
 
 		/* --- Local mean intensity (in the gas frame for hybrid PRD)
 			   and absorption grid in Doppler units --     -------------- */
@@ -409,14 +409,14 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 			J_k[la] = (rh->input.PRD_angle_dep == PRD_ANGLE_APPROX)
 						  ? rh->spectrum.Jgas[XRDline->Nblue + la][k]
 						  : rh->spectrum.J[XRDline->Nblue + la][k];
-		prdAbsGrid(atom, XRDline, k, q_abs);
+		prdAbsGrid(rh, atom, XRDline, k, q_abs);
 
 		/* --- Loop over emission wavelengths --         -------------- */
 
 		pos = 0;
 		for (la = 0; la < PRDline->Nlambda; la++) {
 			q_emit = (PRDline->lambda[la] - PRDline->lambda0) * CLIGHT /
-					 (PRDline->lambda0 * atom->vbroad[k]);
+					 (PRDline->lambda0 * atomState(rh, atom)->vbroad[k]);
 			Np  = prdGrid(q_emit, job->waveratio, &q0, &qN);
 			len = prdFoldRange(XRDline->Nlambda, q_abs, q0, Np, XRDline->symmetric, &m0);
 			if (pos + len > job->blocksize[k])
@@ -533,13 +533,13 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 
 	prdInflow(rh, atom, PRDline, XRD, Nsubordinate, Yj);
 	for (k = 0; k < rh->atmos.Nspace; k++) {
-		adamp[k] = (PRDline->Grad + PRDline->Qelast[k]) * cDop / atom->vbroad[k];
+		adamp[k] = (PRDline->Grad + PRDline->Qelast[k]) * cDop / atomState(rh, atom)->vbroad[k];
 
 		/* --- Denominator 1 + sum_x g_x Jbar(x) of rho (see prdInflow) - */
 
 		denom[k] = 1.0;
 		for (kxrd = 0; kxrd < Nsubordinate; kxrd++)
-			denom[k] += atom->n[XRD[kxrd]->i][k] * XRD[kxrd]->Rij[k] / Yj[k];
+			denom[k] += atomState(rh, atom)->n[XRD[kxrd]->i][k] * XRD[kxrd]->Rij[k] / Yj[k];
 	}
 
 	job.atom    = atom;
@@ -624,16 +624,16 @@ typedef struct {
 /* --- Emission wavelength in Doppler units for (la, mu, to_obs), and
 	   absorption grid of direction d = 2 mup + to_obs_p, at location k */
 
-static double prdAngleEmit(PRDAngleJob *job, int k, int la, int mu, bool_t to_obs)
+static double prdAngleEmit(RHState *rh, PRDAngleJob *job, int k, int la, int mu, bool_t to_obs)
 {
 	AtomicLine *line = job->PRDline;
 	double      q    = (line->lambda[la] - line->lambda0) * CLIGHT /
-			   (line->lambda0 * job->atom->vbroad[k]);
+			   (line->lambda0 * atomState(rh, job->atom)->vbroad[k]);
 
 	return (to_obs) ? q + job->v_los[mu][k] : q - job->v_los[mu][k];
 }
 
-static void prdAngleAbsGrid(PRDAngleJob *job, int k, int d, double *v_abs)
+static void prdAngleAbsGrid(RHState *rh, PRDAngleJob *job, int k, int d, double *v_abs)
 {
 	AtomicLine *line = job->PRDline;
 	int         lap, mup = d / 2;
@@ -641,7 +641,7 @@ static void prdAngleAbsGrid(PRDAngleJob *job, int k, int d, double *v_abs)
 
 	for (lap = 0; lap < line->Nlambda; lap++) {
 		v_abs[lap] = (line->lambda[lap] - line->lambda0) * CLIGHT /
-					 (line->lambda0 * job->atom->vbroad[k]);
+					 (line->lambda0 * atomState(rh, job->atom)->vbroad[k]);
 		v_abs[lap] += (to_obs_p) ? job->v_los[mup][k] : -job->v_los[mup][k];
 	}
 }
@@ -658,12 +658,12 @@ static void prdAngleBlockSizes(RHState *rh, int kbeg, int kend, int nt, void *ar
 
 	v_abs = (double *) mallocOrAbort((size_t) job->Ndir * line->Nlambda * sizeof(double));
 	for (k = kbeg; k < kend; k++) {
-		for (d = 0; d < job->Ndir; d++) prdAngleAbsGrid(job, k, d, v_abs + d * line->Nlambda);
+		for (d = 0; d < job->Ndir; d++) prdAngleAbsGrid(rh, job, k, d, v_abs + d * line->Nlambda);
 		n = 0;
 		for (la = 0; la < line->Nlambda; la++) {
 			for (mu = 0; mu < rh->atmos.Nrays; mu++) {
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
-					v_emit = prdAngleEmit(job, k, la, mu, to_obs);
+					v_emit = prdAngleEmit(rh, job, k, la, mu, to_obs);
 					Np     = prdGrid(v_emit, 1.0, &v0, &vN);
 					for (d = 0; d < job->Ndir; d++)
 						n += prdFoldRange(line->Nlambda, v_abs + d * line->Nlambda, v0, Np, FALSE,
@@ -701,14 +701,14 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 
 	for (k = kbeg; k < kend; k++) {
 		RH_TRY_GOTO(result, cleanup, prdWindowBlock(rh, &win, k, routineName, &wbuf));
-		for (d = 0; d < job->Ndir; d++) prdAngleAbsGrid(job, k, d, v_abs + d * Nl);
+		for (d = 0; d < job->Ndir; d++) prdAngleAbsGrid(rh, job, k, d, v_abs + d * Nl);
 
 		pos = 0;
 		for (la = 0; la < Nl; la++) {
 			for (mu = 0; mu < rh->atmos.Nrays; mu++) {
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					lamu   = 2 * (rh->atmos.Nrays * la + mu) + to_obs;
-					v_emit = prdAngleEmit(job, k, la, mu, to_obs);
+					v_emit = prdAngleEmit(rh, job, k, la, mu, to_obs);
 					Np     = prdGrid(v_emit, 1.0, &v0, &vN);
 
 					Nrow = 0;
@@ -833,18 +833,18 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 
 	prdInflow(rh, atom, PRDline, &PRDline, 1, Yj);
 	for (k = 0; k < rh->atmos.Nspace; k++) {
-		job.g[k]     = atom->n[PRDline->i][k] * PRDline->Bij / Yj[k];
+		job.g[k]     = atomState(rh, atom)->n[PRDline->i][k] * PRDline->Bij / Yj[k];
 		Jbar         = PRDline->Rij[k] / PRDline->Bij;
 		job.denom[k] = 1.0 + job.g[k] * Jbar;
-		job.sv[k]    = 1.0 / (SQRTPI * atom->vbroad[k]);
-		job.adamp[k] = (PRDline->Grad + PRDline->Qelast[k]) * cDop / atom->vbroad[k];
+		job.sv[k]    = 1.0 / (SQRTPI * atomState(rh, atom)->vbroad[k]);
+		job.adamp[k] = (PRDline->Grad + PRDline->Qelast[k]) * cDop / atomState(rh, atom)->vbroad[k];
 	}
 
 	/* --- Line-of-sight velocity in Doppler units --    -------------- */
 
 	for (mu = 0; mu < rh->atmos.Nrays; mu++) {
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			job.v_los[mu][k] = vproject(rh, k, mu) / atom->vbroad[k];
+			job.v_los[mu][k] = vproject(rh, k, mu) / atomState(rh, atom)->vbroad[k];
 	}
 
 	/* --- Specific intensity of every absorption direction d = 2 mup

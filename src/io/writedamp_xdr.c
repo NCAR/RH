@@ -65,7 +65,7 @@ bool_t xdr_damping(RHState *rh, XDR *xdrs, Atom *atom)
 	bool_t  result = TRUE;
 	double *adamp;
 
-	result += xdr_vector(xdrs, (char *) atom->vbroad, rh->atmos.Nspace,
+	result += xdr_vector(xdrs, (char *) atomState(rh, atom)->vbroad, rh->atmos.Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 	/* --- We only export the damping parameters and don't do anything

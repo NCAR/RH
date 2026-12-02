@@ -79,7 +79,7 @@ rh_status writeAtmos(RHState *rh, Atmosphere *atmos)
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	result &= xdr_vector(&xdrs, (char *) atmos->vturb, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) atmos->H->n[0],
+	result &= xdr_vector(&xdrs, (char *) atomState(rh, atmos->H)->n[0],
 						 Nspace * atmos->H->Nlevel,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 

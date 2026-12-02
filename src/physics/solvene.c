@@ -90,7 +90,7 @@ static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
 	fjk  = (double *) mallocOrAbort(Nmaxstage * sizeof(double));
 	dfjk = (double *) mallocOrAbort(Nmaxstage * sizeof(double));
 
-	np = rh->atmos.H->n[rh->atmos.H->Nlevel - 1];
+	np = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
 	for (k = 0; k < rh->atmos.Nspace; k++) {
 		if (fromscratch) {
 
@@ -192,9 +192,9 @@ void getfjk(RHState *rh, Element *element, double ne, int k, double *fjk, double
 
 			/* --- Correction (CMO): no multiplication with stage[i] -- --- */
 
-			fjk[atom->stage[i]] += atom->n[i][k];
+			fjk[atom->stage[i]] += atomState(rh, atom)->n[i][k];
 
-		for (j = 0; j < element->Nstage; j++) fjk[j] /= atom->ntotal[k];
+		for (j = 0; j < element->Nstage; j++) fjk[j] /= atomState(rh, atom)->ntotal[k];
 	} else {
 
 		/* --- Else use estimate from LTE from Kurucz partition

@@ -96,13 +96,14 @@ static void testPopulations(void)
 	int             nopen = openFds(), i, k;
 
 	initAtom(&atom);
-	atom.Nlevel = NLEVEL;
-	atom.n      = matrix_double(rh, NLEVEL, NSPACE);
-	atom.nstar  = matrix_double(rh, NLEVEL, NSPACE);
+	atom.index                  = 0; /* a solver record of globals.c (Q-66) */
+	atom.Nlevel                 = NLEVEL;
+	atomState(rh, &atom)->n     = matrix_double(rh, NLEVEL, NSPACE);
+	atomState(rh, &atom)->nstar = matrix_double(rh, NLEVEL, NSPACE);
 	for (i = 0; i < NLEVEL; i++)
 		for (k = 0; k < NSPACE; k++) {
-			atom.n[i][k]     = 1.0 + i + 0.1 * k;
-			atom.nstar[i][k] = 2.0 + i + 0.1 * k;
+			atomState(rh, &atom)->n[i][k]     = 1.0 + i + 0.1 * k;
+			atomState(rh, &atom)->nstar[i][k] = 2.0 + i + 0.1 * k;
 		}
 
 	/* --- Round trip --                                 -------------- */
@@ -110,9 +111,9 @@ static void testPopulations(void)
 	atom.popsoutFile = POPS_FILE;
 	atom.popsinFile  = POPS_FILE;
 	CHECK_OK(writePopulations(rh, &atom));
-	atom.n[1][2] = 0.0;
+	atomState(rh, &atom)->n[1][2] = 0.0;
 	CHECK_OK(readPopulations(rh, &atom));
-	CHECK(atom.n[1][2] == 2.0 + 0.2, "populations read back as %g", atom.n[1][2]);
+	CHECK(atomState(rh, &atom)->n[1][2] == 2.0 + 0.2, "populations read back as %g", atomState(rh, &atom)->n[1][2]);
 	CHECK(openFds() == nopen, "%s", "the round trip left a file open");
 
 	/* --- Another atmosphere: the ID read is freed once -- -------- */
@@ -144,12 +145,13 @@ static void testPopulations(void)
 
 	molecule.popsFile = MISSING;
 	molecule.Nv       = NLEVEL;
-	molecule.nv       = atom.n;
+	molecule.nv       = atomState(rh, &atom)->n;
 	expectError(readMolPops(rh, &molecule), RH_E_DATA, "readMolPops",
 				"Unable to open input file " MISSING, nopen, "molecular populations missing");
 
-	freeMatrix(rh, (void **) atom.n);
-	freeMatrix(rh, (void **) atom.nstar);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->n);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->nstar);
+	atomState(rh, &atom)->n = atomState(rh, &atom)->nstar = NULL;
 	remove(POPS_FILE);
 	remove("empty.pops");
 }
@@ -204,6 +206,7 @@ static void testOthers(void)
 	int         nopen = openFds();
 
 	initAtom(&atom);
+	atom.index = 1; /* its own solver record (Q-66) */
 	strcpy(atom.ID, "H ");
 	strcpy(rh->input.radrateFile, "radrate.out");
 	expectError(readRadRate(rh, &atom), RH_E_DATA, "readRadRate",

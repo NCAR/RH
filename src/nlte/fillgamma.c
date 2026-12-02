@@ -45,7 +45,7 @@ void initGammaAtom(RHState *rh, Atom *atom, int niter)
 
 	for (ij = 0; ij < SQ(atom->Nlevel); ij++) {
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			atom->Gamma[ij][k] = atom->C[ij][k];
+			atomState(rh, atom)->Gamma[ij][k] = atomState(rh, atom)->C[ij][k];
 	}
 	/* --- Apply Collisional Relaxation (CR) factor --   -------------- */
 
@@ -55,7 +55,7 @@ void initGammaAtom(RHState *rh, Atom *atom, int niter)
 
 		for (ij = 0; ij < SQ(atom->Nlevel); ij++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				atom->Gamma[ij][k] *= CR_factor;
+				atomState(rh, atom)->Gamma[ij][k] *= CR_factor;
 		}
 	}
 }
@@ -154,7 +154,7 @@ void mergeGammaThreads(RHState *rh, Atom *atom)
 		if (atom->rhth[nt].Gamma == NULL) continue;
 		for (ij = 0; ij < SQ(atom->Nlevel); ij++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				atom->Gamma[ij][k] += atom->rhth[nt].Gamma[ij][k];
+				atomState(rh, atom)->Gamma[ij][k] += atom->rhth[nt].Gamma[ij][k];
 		}
 	}
 }
@@ -268,14 +268,15 @@ void addtoGamma(RHState *rh, int nspect, double wmu, double *I, double *Psi)
 	/* --- Contributions from the active transitions in atoms -- ------ */
 
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
-		atom = rh->atmos.activeatoms[nact];
+		atom           = rh->atmos.activeatoms[nact];
+		AtomState *ast = atomState(rh, atom); /* looked up once (Q-66) */
 
 		/* --- With a single thread, accumulate straight into the shared
 			   Gamma, as a serial run always did. With more threads each
 			   thread has its own copy (no lock needed), merged into the
 			   shared one after the sweep. --              -------------- */
 
-		Gam = (rh->input.Nthreads > 1) ? atom->rhth[nt].Gamma : atom->Gamma;
+		Gam = (rh->input.Nthreads > 1) ? atom->rhth[nt].Gamma : ast->Gamma;
 
 		for (n = 0; n < as->Nactiveatomrt[nact]; n++) {
 			switch (as->art[nact][n].type) {
@@ -308,7 +309,7 @@ void addtoGamma(RHState *rh, int nspect, double wmu, double *I, double *Psi)
 
 			addPreconditionedRates(atom->Nlevel, i, j, twohnu3_c2,
 								   atom->rhth[nt].Vij[n], atom->rhth[nt].wla[n],
-								   atom->rhth[nt].gij[n], atom->n[i], atom->n[j],
+								   atom->rhth[nt].gij[n], ast->n[i], ast->n[j],
 								   atom->rhth[nt].Uji_down[i],
 								   atom->rhth[nt].Uji_down[j], I, Psi, wmu,
 								   rh->atmos.Nspace, Gam);

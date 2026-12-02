@@ -58,11 +58,11 @@ static Atom atom;
 static void set_rates(double a, double b)
 {
 	for (int k = 0; k < NSPACE; k++) {
-		atom.Gamma[1 * N + 0][k] = (k == 1) ? a : 1.0; /* 0 -> 1 */
-		atom.Gamma[0 * N + 1][k] = (k == 1) ? b : 1.0; /* 1 -> 0 */
-		atom.n[0][k]             = 0.5;
-		atom.n[1][k]             = 0.5;
-		atom.ntotal[k]           = 1.0;
+		atomState(rh, &atom)->Gamma[1 * N + 0][k] = (k == 1) ? a : 1.0; /* 0 -> 1 */
+		atomState(rh, &atom)->Gamma[0 * N + 1][k] = (k == 1) ? b : 1.0; /* 1 -> 0 */
+		atomState(rh, &atom)->n[0][k]             = 0.5;
+		atomState(rh, &atom)->n[1][k]             = 0.5;
+		atomState(rh, &atom)->ntotal[k]           = 1.0;
 	}
 }
 
@@ -133,14 +133,14 @@ int main(void)
 	rh->atmos.Nspace        = NSPACE;
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "XX");
-	atom.Nlevel   = N;
-	atom.label    = (char **) malloc(N * sizeof(char *));
-	atom.label[0] = strdup("first");
-	atom.label[1] = strdup("second");
-	atom.Gamma    = matrix_double(rh, N * N, NSPACE);
-	atom.C        = matrix_double(rh, N * N, NSPACE);
-	atom.n        = matrix_double(rh, N, NSPACE);
-	atom.ntotal   = (double *) malloc(NSPACE * sizeof(double));
+	atom.Nlevel                  = N;
+	atom.label                   = (char **) malloc(N * sizeof(char *));
+	atom.label[0]                = strdup("first");
+	atom.label[1]                = strdup("second");
+	atomState(rh, &atom)->Gamma  = matrix_double(rh, N * N, NSPACE);
+	atomState(rh, &atom)->C      = matrix_double(rh, N * N, NSPACE);
+	atomState(rh, &atom)->n      = matrix_double(rh, N, NSPACE);
+	atomState(rh, &atom)->ntotal = (double *) malloc(NSPACE * sizeof(double));
 
 	/* --- n_1 = a / (a + b) N: -1 for a = -0.5, b = 1 -- ------------ */
 
@@ -156,9 +156,9 @@ int main(void)
 	free(atom.label[0]);
 	free(atom.label[1]);
 	free(atom.label);
-	freeMatrix(rh, (void **) atom.Gamma);
-	freeMatrix(rh, (void **) atom.C);
-	freeMatrix(rh, (void **) atom.n);
-	free(atom.ntotal);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->Gamma);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->C);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->n);
+	free(atomState(rh, &atom)->ntotal);
 	return check_summary("test_negpop");
 }

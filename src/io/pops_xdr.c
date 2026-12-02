@@ -129,7 +129,7 @@ static rh_status popsFile(RHState *rh, const char *routineName, const char *name
 rh_status writePopulations(RHState *rh, Atom *atom)
 {
 	return popsFile(rh, "writePopulations", atom->popsoutFile, XDR_ENCODE, atom->Nlevel,
-					atom->n[0], atom->nstar[0]);
+					atomState(rh, atom)->n[0], atomState(rh, atom)->nstar[0]);
 }
 /* ------- end ---------------------------- writePopulations.c ------ */
 
@@ -147,7 +147,7 @@ rh_status readPopulations(RHState *rh, Atom *atom)
 		   --                                            -------------- */
 
 	return popsFile(rh, "readPopulations", atom->popsinFile, XDR_DECODE, atom->Nlevel,
-					atom->n[0], NULL);
+					atomState(rh, atom)->n[0], NULL);
 }
 /* ------- end ---------------------------- readPopulations.c ------- */
 

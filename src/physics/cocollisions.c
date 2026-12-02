@@ -87,7 +87,7 @@ void COcollisions(RHState *rh, struct Molecule *molecule)
 
 			molecule->C_ul[k] = C_0 * rh->atmos.T[k] *
 								exp(B_H - A_H * pow(rh->atmos.T[k], -0.33333333)) /
-								(1.0 - exp(-beta[k])) * rh->atmos.H->n[0][k];
+								(1.0 - exp(-beta[k])) * atomState(rh, rh->atmos.H)->n[0][k];
 
 			/* --- Neutral helium contribution
 			   (assuming all helium is neutral) --       -------------- */

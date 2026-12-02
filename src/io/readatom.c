@@ -543,20 +543,20 @@ void atomDepthArrays(RHState *rh, Atom *atom)
 		   Background() freed (Q-64; Q-65 makes them per atmosphere for
 		   every atom) --                                -------------- */
 
-	atom->nstar  = matrix_double(rh, atom->Nlevel, Nspace);
-	atom->ntotal = (double *) mallocOrAbort(Nspace * sizeof(double));
+	atomState(rh, atom)->nstar  = matrix_double(rh, atom->Nlevel, Nspace);
+	atomState(rh, atom)->ntotal = (double *) mallocOrAbort(Nspace * sizeof(double));
 
 	for (k = 0; k < Nspace; k++)
-		atom->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
+		atomState(rh, atom)->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
 
 	/* --- Ratio of thermal velocity and speed of light for use in
 		   Doppler width for this particular atomic weight --  -------- */
 
 	if (atom->Nline > 0) {
-		atom->vbroad = (double *) mallocOrAbort(Nspace * sizeof(double));
-		vtherm       = 2.0 * KBOLTZMANN / (AMU * atom->weight);
+		atomState(rh, atom)->vbroad = (double *) mallocOrAbort(Nspace * sizeof(double));
+		vtherm                      = 2.0 * KBOLTZMANN / (AMU * atom->weight);
 		for (k = 0; k < Nspace; k++)
-			atom->vbroad[k] = sqrt(vtherm * rh->atmos.T[k] + SQ(rh->atmos.vturb[k]));
+			atomState(rh, atom)->vbroad[k] = sqrt(vtherm * rh->atmos.T[k] + SQ(rh->atmos.vturb[k]));
 	}
 }
 /* ------- end ---------------------------- atomDepthArrays.c ------- */
@@ -587,14 +587,14 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 		   arrays the previous Background() freed (Q-64); announce
 		   prints the message about the NLTE populations -- -------- */
 
-	if (atom->atmos_generation == rh->atmos.generation) return RH_OK;
+	if (atomState(rh, atom)->atmos_generation == rh->atmos.generation) return RH_OK;
 
 	freeAtomAtmosArrays(rh, atom);
 	atomDepthArrays(rh, atom);
 
 	if (atom->active) {
-		atom->n = matrix_double(rh, atom->Nlevel, Nspace);
-		atom->C = matrix_double(rh, SQ(atom->Nlevel), Nspace);
+		atomState(rh, atom)->n = matrix_double(rh, atom->Nlevel, Nspace);
+		atomState(rh, atom)->C = matrix_double(rh, SQ(atom->Nlevel), Nspace);
 
 		/* --- Up- and downward radiative rates, with per-thread
 			   accumulators for the shared addtoRates() (no lock) -- -- */
@@ -622,7 +622,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 
 		/* --- Allocate memory for Non-LTE populations -- ------------- */
 
-		atom->n = matrix_double(rh, atom->Nlevel, Nspace);
+		atomState(rh, atom)->n = matrix_double(rh, atom->Nlevel, Nspace);
 		if ((status = readPopulations(rh, atom)) != RH_OK) {
 			freeAtomAtmosArrays(rh, atom); /* so that a retry makes them again */
 			return status;
@@ -635,9 +635,9 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 
 		/* --- Save some memory by aliasing n to nstar if passive -- -- */
 
-		atom->n = atom->nstar;
+		atomState(rh, atom)->n = atomState(rh, atom)->nstar;
 	}
-	atom->atmos_generation = rh->atmos.generation;
+	atomState(rh, atom)->atmos_generation = rh->atmos.generation;
 	return RH_OK;
 }
 /* ------- end ---------------------------- atomAtmosArrays.c ------- */
@@ -654,8 +654,8 @@ void freeAtomAtmosArrays(RHState *rh, Atom *atom)
 	/* --- The arrays atomAtmosArrays makes; NULL-safe -- ------------ */
 
 	freeAtomDepthArrays(rh, atom);
-	if (atom->C != NULL) freeMatrix(rh, (void **) atom->C);
-	atom->C = NULL;
+	if (atomState(rh, atom)->C != NULL) freeMatrix(rh, (void **) atomState(rh, atom)->C);
+	atomState(rh, atom)->C = NULL;
 	if (atom->active) {
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line = atom->line + kr;
@@ -690,15 +690,15 @@ void freeAtomDepthArrays(RHState *rh, Atom *atom)
 	/* --- Be careful here because atom->n points to atom->nstar in
 		   the case of LTE populations (see readAtom.c) -- ------------ */
 
-	free(atom->ntotal);
-	if (atom->n != NULL && atom->n != atom->nstar) freeMatrix(rh, (void **) atom->n);
-	if (atom->nstar != NULL) freeMatrix(rh, (void **) atom->nstar);
-	free(atom->vbroad);
-	atom->ntotal           = NULL;
-	atom->n                = NULL;
-	atom->nstar            = NULL;
-	atom->vbroad           = NULL;
-	atom->atmos_generation = 0;
+	free(atomState(rh, atom)->ntotal);
+	if (atomState(rh, atom)->n != NULL && atomState(rh, atom)->n != atomState(rh, atom)->nstar) freeMatrix(rh, (void **) atomState(rh, atom)->n);
+	if (atomState(rh, atom)->nstar != NULL) freeMatrix(rh, (void **) atomState(rh, atom)->nstar);
+	free(atomState(rh, atom)->vbroad);
+	atomState(rh, atom)->ntotal           = NULL;
+	atomState(rh, atom)->n                = NULL;
+	atomState(rh, atom)->nstar            = NULL;
+	atomState(rh, atom)->vbroad           = NULL;
+	atomState(rh, atom)->atmos_generation = 0;
 }
 /* ------- end ---------------------------- freeAtomDepthArrays.c --- */
 
@@ -714,25 +714,19 @@ void initAtom(Atom *atom)
 	atom->initial_solution = UNKNOWN;
 	atom->active           = FALSE;
 	atom->NLTEpops         = FALSE;
-	atom->popsInit         = FALSE;
 	atom->Nfixed = atom->Ncont = atom->Nline = atom->Nlevel = 0;
 	atom->Nprd                                              = 0;
 	atom->stage                                             = NULL;
 	atom->periodic_table                                    = 0;
 	atom->abundance = atom->weight = 0.0;
-	atom->g = atom->E = atom->vbroad = NULL;
-	atom->C                          = NULL;
-	atom->n = atom->nstar  = NULL;
-	atom->ntotal           = NULL;
-	atom->Gamma            = NULL;
-	atom->line             = NULL;
-	atom->continuum        = NULL;
-	atom->ft               = NULL;
-	atom->Ng_n             = NULL;
-	atom->Ncoll            = 0;
-	atom->coll             = NULL;
-	atom->atmos_generation = 0;
-	atom->rateReports      = NULL;
+	atom->g = atom->E = NULL;
+	atom->line        = NULL;
+	atom->continuum   = NULL;
+	atom->ft          = NULL;
+	atom->Ncoll       = 0;
+	atom->coll        = NULL;
+	atom->index       = -1; /* set by readAtomicModels (Q-66) */
+	atom->rateReports = NULL;
 }
 /* ------- end ---------------------------- initAtom.c -------------- */
 
@@ -810,8 +804,8 @@ void freeAtom(RHState *rh, Atom *atom)
 	free(atom->label);
 
 	if (atom->active) {
-		if (atom->C != NULL) freeMatrix(rh, (void **) atom->C); /* made per atmosphere */
-		atom->C = NULL;
+		if (atomState(rh, atom)->C != NULL) freeMatrix(rh, (void **) atomState(rh, atom)->C); /* made per atmosphere */
+		atomState(rh, atom)->C = NULL;
 		freeCollisionData(rh, atom);
 
 		/* --- The per-thread work arrays are allocated lazily, in
@@ -960,6 +954,12 @@ rh_status readAtomicModels(RHState *rh)
 
 	rh->atmos.atoms = (Atom *) mallocOrAbort(rh->atmos.Natom * sizeof(Atom));
 
+	/* --- Their solver records (Q-66), zeroed: no depth arrays yet - */
+
+	free(rh->species.atoms);
+	rh->species.atoms = (AtomState *) callocOrAbort(rh->atmos.Natom, sizeof(AtomState));
+	rh->species.Natom = rh->atmos.Natom;
+
 	/* --- Read atomic data for the various model atoms -- ------------ */
 
 	for (n = 0; n < rh->atmos.Natom; n++) {
@@ -988,6 +988,7 @@ rh_status readAtomicModels(RHState *rh)
 
 		atom = &rh->atmos.atoms[n];
 		initAtom(atom);
+		atom->index = n;
 
 		atom->active = (strstr(actionKey, "ACTIVE") ? TRUE : FALSE);
 

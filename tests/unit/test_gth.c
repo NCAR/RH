@@ -275,35 +275,35 @@ static void test_statequil(void)
 
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "XX");
-	atom.Nlevel      = N;
-	atom.Gamma       = matrix_double(rh, N * N, Nspace);
-	atom.C           = matrix_double(rh, N * N, Nspace);
-	atom.n           = matrix_double(rh, N, Nspace);
-	atom.ntotal      = malloc(Nspace * sizeof(double));
-	rh->atmos.Nspace = Nspace;
+	atom.Nlevel                  = N;
+	atomState(rh, &atom)->Gamma  = matrix_double(rh, N * N, Nspace);
+	atomState(rh, &atom)->C      = matrix_double(rh, N * N, Nspace);
+	atomState(rh, &atom)->n      = matrix_double(rh, N, Nspace);
+	atomState(rh, &atom)->ntotal = malloc(Nspace * sizeof(double));
+	rh->atmos.Nspace             = Nspace;
 
 	for (int i = 0; i < N; i++)
 		for (int j = 0; j < i; j++) c[i][j] = c[j][i] = 1.0 + uniform();
 	detailed_balance(N, c, p, R);
 
 	for (int k = 0; k < Nspace; k++) {
-		atom.ntotal[k] = 1.0;
+		atomState(rh, &atom)->ntotal[k] = 1.0;
 		for (int i = 0; i < N; i++) {
-			atom.n[i][k] = p[i];
+			atomState(rh, &atom)->n[i][k] = p[i];
 			for (int j = 0; j < N; j++) {
-				atom.Gamma[j * N + i][k] = (i == j) ? 0.0 : R[i][j];
-				atom.C[j * N + i][k]     = 0.0;
+				atomState(rh, &atom)->Gamma[j * N + i][k] = (i == j) ? 0.0 : R[i][j];
+				atomState(rh, &atom)->C[j * N + i][k]     = 0.0;
 			}
 		}
 	}
 	/* --- At k = 1 the collisional rate 1 -> 3 is negative -- ------ */
 
-	atom.C[3 * N + 1][1] = -0.1;
-	atom.Gamma[3 * N + 1][1] += -0.1;
+	atomState(rh, &atom)->C[3 * N + 1][1] = -0.1;
+	atomState(rh, &atom)->Gamma[3 * N + 1][1] += -0.1;
 
 	CHECK(statEquil(rh, &atom, -1) == RH_OK, "statEquil failed");
 
-	CHECK_CLOSE(atom.n[0][0], p[0] / (p[0] + p[1] + p[2] + p[3] + p[4]),
+	CHECK_CLOSE(atomState(rh, &atom)->n[0][0], p[0] / (p[0] + p[1] + p[2] + p[3] + p[4]),
 				1.0e-14, 0.0, "statEquil GTH, n[0] at k = %d", 0);
 	for (int k = 0; k < Nspace; k++) {
 		double sum = 0.0, res = 0.0, scale = 0.0;
@@ -311,11 +311,11 @@ static void test_statequil(void)
 		for (int i = 0; i < N; i++) {
 			double in = 0.0, out = 0.0;
 
-			sum += atom.n[i][k];
+			sum += atomState(rh, &atom)->n[i][k];
 			for (int j = 0; j < N; j++) {
 				if (j == i) continue;
-				in += atom.n[j][k] * atom.Gamma[i * N + j][k];
-				out += atom.n[i][k] * atom.Gamma[j * N + i][k];
+				in += atomState(rh, &atom)->n[j][k] * atomState(rh, &atom)->Gamma[i * N + j][k];
+				out += atomState(rh, &atom)->n[i][k] * atomState(rh, &atom)->Gamma[j * N + i][k];
 			}
 			res   = MAX(res, fabs(in - out));
 			scale = MAX(scale, MAX(fabs(in), fabs(out)));
@@ -329,10 +329,10 @@ static void test_statequil(void)
 	}
 	freeMatrix(rh, (void **) c);
 	freeMatrix(rh, (void **) R);
-	freeMatrix(rh, (void **) atom.Gamma);
-	freeMatrix(rh, (void **) atom.C);
-	freeMatrix(rh, (void **) atom.n);
-	free(atom.ntotal);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->Gamma);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->C);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->n);
+	free(atomState(rh, &atom)->ntotal);
 }
 
 int main(int argc, char *argv[])

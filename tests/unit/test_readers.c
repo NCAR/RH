@@ -97,6 +97,7 @@ static void testReadAtom(void)
 	int            nopen = openFds();
 
 	initAtom(&atom);
+	atom.index = 0; /* a solver record of globals.c (Q-66) */
 	expectError(readAtom(rh, &atom, MISSING), RH_E_DATA, "readAtom",
 				"Unable to open input file " MISSING, nopen, "readAtom, missing file");
 
@@ -171,6 +172,7 @@ static void testReadAtomCollisions(void)
 	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nEND\n", head);
 	writeFile(good, text);
 	initAtom(&atom);
+	atom.index  = 0; /* a solver record of globals.c (Q-66) */
 	atom.active = TRUE;
 	CHECK(readAtom(rh, &atom, good) == RH_OK, "readAtom, active: %s",
 		  rh->error.message ? rh->error.message : "");
@@ -186,6 +188,7 @@ static void testReadAtomCollisions(void)
 	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nBOGUS 1 0\nEND\n", head);
 	writeFile(bad, text);
 	initAtom(&atom);
+	atom.index  = 0; /* a solver record of globals.c (Q-66) */
 	atom.active = TRUE;
 	expectError(readAtom(rh, &atom, bad), RH_E_DATA, "readCollisionData",
 				"Unknown keyword: !BOGUS!", nopen, "readAtom, unknown collision keyword");

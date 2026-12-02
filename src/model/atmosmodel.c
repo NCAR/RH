@@ -90,7 +90,7 @@ rh_status atmosArraysCurrent(RHState *rh)
 
 	if (rh->atmos.generation == 0)
 		what = "the atmosphere (none has been read)";
-	else if (rh->atmos.Natom > 0 && rh->atmos.atoms[0].atmos_generation != rh->atmos.generation)
+	else if (rh->atmos.Natom > 0 && atomState(rh, &rh->atmos.atoms[0])->atmos_generation != rh->atmos.generation)
 		what = "hydrogen";
 	else if (rh->atmos.Nmolecule > 0 &&
 			 rh->atmos.molecules[0].atmos_generation != rh->atmos.generation)
@@ -99,7 +99,7 @@ rh_status atmosArraysCurrent(RHState *rh)
 		what = "the H- densities";
 	for (n = 0; what == NULL && n < rh->atmos.Natom; n++)
 		if (rh->atmos.atoms[n].active &&
-			rh->atmos.atoms[n].atmos_generation != rh->atmos.generation)
+			atomState(rh, &rh->atmos.atoms[n])->atmos_generation != rh->atmos.generation)
 			what = "an active atom";
 	for (n = 0; what == NULL && n < rh->atmos.Nmolecule; n++)
 		if (rh->atmos.molecules[n].active &&

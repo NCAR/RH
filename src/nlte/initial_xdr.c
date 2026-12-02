@@ -308,13 +308,13 @@ rh_status initSolution(RHState *rh)
 		/* --- Allocate memory for the rate equation matrix -- ---------- */
 
 		RH_TRY_GOTO(status, failed,
-					allocMatrixDouble(rh, SQ(atom->Nlevel), rh->atmos.Nspace, &atom->Gamma));
+					allocMatrixDouble(rh, SQ(atom->Nlevel), rh->atmos.Nspace, &atomState(rh, atom)->Gamma));
 
 		switch (atom->initial_solution) {
 		case LTE_POPULATIONS:
 			for (i = 0; i < atom->Nlevel; i++) {
 				for (k = 0; k < rh->atmos.Nspace; k++)
-					atom->n[i][k] = atom->nstar[i][k];
+					atomState(rh, atom)->n[i][k] = atomState(rh, atom)->nstar[i][k];
 			}
 			break;
 
@@ -341,7 +341,7 @@ rh_status initSolution(RHState *rh)
 
 						if (la == 0) {
 							for (k = 0; k < rh->atmos.Nspace; k++)
-								atom->Gamma[ij][k] += line->Aji;
+								atomState(rh, atom)->Gamma[ij][k] += line->Aji;
 						}
 						break;
 
@@ -356,10 +356,10 @@ rh_status initSolution(RHState *rh)
 							  continuum->lambda[la];
 						twohnu3_c2 = twoc / CUBE(continuum->lambda[la]);
 						for (k = 0; k < rh->atmos.Nspace; k++) {
-							gijk = atom->nstar[i][k] / atom->nstar[j][k] *
+							gijk = atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k] *
 								   exp(-hc_k / (continuum->lambda[la] * rh->atmos.T[k]));
-							atom->Gamma[ij][k] += gijk * twohnu3_c2 *
-												  continuum->alpha[la] * wla;
+							atomState(rh, atom)->Gamma[ij][k] += gijk * twohnu3_c2 *
+																 continuum->alpha[la] * wla;
 						}
 						break;
 					default:
@@ -384,7 +384,7 @@ rh_status initSolution(RHState *rh)
 			   ChemicalEquilibrium() takes its neutral fraction from them
 			   (N-36) --                                   -------------- */
 
-		atom->popsInit = TRUE;
+		atomState(rh, atom)->popsInit = TRUE;
 	}
 	/* --- Now the molecules that are active --          -------------- */
 

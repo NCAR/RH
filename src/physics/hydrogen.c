@@ -97,12 +97,12 @@ void distribute_nH(RHState *rh)
 		/* --- To save memory space let atmos.H->n point to LTE populations
 			   atmos.H->nstar --                           -------------- */
 
-		if (!rh->atmos.H->active) rh->atmos.H->n = rh->atmos.H->nstar;
+		if (!rh->atmos.H->active) atomState(rh, rh->atmos.H)->n = atomState(rh, rh->atmos.H)->nstar;
 
 	} else {
 		rh->atmos.H->NLTEpops = TRUE;
 		if (!rh->atmos.H->active)
-			rh->atmos.H->n = matrix_double(rh, rh->atmos.H->Nlevel, rh->atmos.Nspace);
+			atomState(rh, rh->atmos.H)->n = matrix_double(rh, rh->atmos.H->Nlevel, rh->atmos.Nspace);
 
 		/* --- Find principal quantum number from label --   ------------ */
 
@@ -127,7 +127,7 @@ void distribute_nH(RHState *rh)
 				iq  = quantumNo[i] - 1;
 				g_i = rh->atmos.H->g[i] / g_total[iq];
 				for (k = 0; k < Nspace; k++)
-					rh->atmos.H->n[i][k] = g_i * rh->atmos.nH[iq][k];
+					atomState(rh, rh->atmos.H)->n[i][k] = g_i * rh->atmos.nH[iq][k];
 			} else {
 				Warning(rh, routineName, "Too many hydrogen levels (level n = %d)\n"
 										 " Background opacity additional levels set to zero%s",
@@ -140,7 +140,7 @@ void distribute_nH(RHState *rh)
 		/* --- The protons come last --                    -------------- */
 
 		for (k = 0; k < Nspace; k++)
-			rh->atmos.H->n[rh->atmos.H->Nlevel - 1][k] = rh->atmos.nH[rh->atmos.NHydr - 1][k];
+			atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1][k] = rh->atmos.nH[rh->atmos.NHydr - 1][k];
 	}
 	/* --- Free memory for atmospheric populations --    -------------- */
 
@@ -177,7 +177,7 @@ bool_t Hydrogen_bf(RHState *rh, double lambda, double *chi, double *eta)
 	sigma0 = 32.0 / (3.0 * sqrt(3.0)) * SQ(Q_ELECTRON) / (4.0 * PI * EPSILON_0) /
 			 (M_ELECTRON * CLIGHT) * HPLANCK / (2.0 * E_RYDBERG);
 
-	npstar = rh->atmos.H->nstar[rh->atmos.H->Nlevel - 1];
+	npstar = atomState(rh, rh->atmos.H)->nstar[rh->atmos.H->Nlevel - 1];
 
 	for (kr = 0; kr < rh->atmos.H->Ncont; kr++) {
 		continuum  = rh->atmos.H->continuum + kr;
@@ -197,11 +197,11 @@ bool_t Hydrogen_bf(RHState *rh, double lambda, double *chi, double *eta)
 			hc_kla     = hc_k / lambda;
 			twohnu3_c2 = twohc / CUBE(lambda);
 
-			np = rh->atmos.H->n[rh->atmos.H->Nlevel - 1];
+			np = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
 			for (k = 0; k < rh->atmos.Nspace; k++) {
 				expla = exp(-hc_kla / rh->atmos.T[k]);
-				gijk  = rh->atmos.H->nstar[i][k] / npstar[k] * expla;
-				chi[k] += sigma * (1.0 - expla) * rh->atmos.H->n[i][k];
+				gijk  = atomState(rh, rh->atmos.H)->nstar[i][k] / npstar[k] * expla;
+				chi[k] += sigma * (1.0 - expla) * atomState(rh, rh->atmos.H)->n[i][k];
 				eta[k] += twohnu3_c2 * gijk * sigma * np[k];
 			}
 		}
@@ -230,7 +230,7 @@ rh_status Hydrogen_ff(RHState *rh, double lambda, double *chi)
 	nu3    = CUBE((lambda * NM_TO_M) / CLIGHT);
 	hc_kla = (HPLANCK * CLIGHT) / (KBOLTZMANN * NM_TO_M * lambda);
 
-	np = rh->atmos.H->n[rh->atmos.H->Nlevel - 1];
+	np = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
 	for (k = 0; k < Nspace; k++) {
 		stim = 1.0 - exp(-hc_kla / rh->atmos.T[k]);
 		RH_TRY(Gaunt_ff(rh, lambda, 1, rh->atmos.T[k], &g_ff));
@@ -889,7 +889,7 @@ bool_t Hminus_ff(RHState *rh, double lambda, double *chi)
 	scale = Hmff_coeffs(lambda, C_lambda) * 1.0E-32;
 	for (k = 0; k < rh->atmos.Nspace; k++) {
 		pe     = rh->atmos.ne[k] * KBOLTZMANN * rh->atmos.T[k];
-		chi[k] = rh->atmos.H->n[0][k] * pe * scale *
+		chi[k] = atomState(rh, rh->atmos.H)->n[0][k] * pe * scale *
 				 Hmff_sum(C_lambda, THETA0 / rh->atmos.T[k]);
 	}
 	return TRUE;
@@ -1162,11 +1162,11 @@ bool_t H2plus_ff(RHState *rh, double lambda, double *chi)
 								   (lambdaFF[index + 1] - lambdaFF[index]);
 	}
 
-	np = rh->atmos.H->n[rh->atmos.H->Nlevel - 1];
+	np = atomState(rh, rh->atmos.H)->n[rh->atmos.H->Nlevel - 1];
 	for (k = 0; k < Nspace; k++) {
 		kappa  = bilinear(NTEMP_H2P, NFF_H2P, kappaFF,
 						  rh->hydrogen.H2pff_temp_index[k], lambda_index);
-		chi[k] = (rh->atmos.H->n[0][k] * 1.0E-29) * (np[k] * 1.0E-20) * kappa;
+		chi[k] = (atomState(rh, rh->atmos.H)->n[0][k] * 1.0E-29) * (np[k] * 1.0E-20) * kappa;
 	}
 
 	return TRUE;

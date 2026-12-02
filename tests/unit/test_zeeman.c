@@ -299,25 +299,25 @@ static void setup_atmosphere(void)
 	points[NPOINT - 1].gamma = acos(ray_muz[1]);
 	points[NPOINT - 1].chi   = atan2(ray_muy[1], ray_mux[1]);
 
-	rh->atmos.Nspace    = NPOINT;
-	rh->atmos.Nrays     = NRAYS;
-	rh->atmos.Stokes    = TRUE;
-	rh->atmos.moving    = FALSE;
-	rh->atmos.wmu       = ray_wmu;
-	rh->atmos.B         = malloc(NPOINT * sizeof(double));
-	rh->atmos.gamma_B   = malloc(NPOINT * sizeof(double));
-	rh->atmos.chi_B     = malloc(NPOINT * sizeof(double));
-	atom.vbroad         = malloc(NPOINT * sizeof(double));
-	rh->geometry->Nrays = NRAYS;
-	rh->geometry->mux   = ray_mux;
-	rh->geometry->muy   = ray_muy;
-	rh->geometry->muz   = ray_muz;
-	rh->geometry->wmu   = ray_wmu;
+	rh->atmos.Nspace             = NPOINT;
+	rh->atmos.Nrays              = NRAYS;
+	rh->atmos.Stokes             = TRUE;
+	rh->atmos.moving             = FALSE;
+	rh->atmos.wmu                = ray_wmu;
+	rh->atmos.B                  = malloc(NPOINT * sizeof(double));
+	rh->atmos.gamma_B            = malloc(NPOINT * sizeof(double));
+	rh->atmos.chi_B              = malloc(NPOINT * sizeof(double));
+	atomState(rh, &atom)->vbroad = malloc(NPOINT * sizeof(double));
+	rh->geometry->Nrays          = NRAYS;
+	rh->geometry->mux            = ray_mux;
+	rh->geometry->muy            = ray_muy;
+	rh->geometry->muz            = ray_muz;
+	rh->geometry->wmu            = ray_wmu;
 	for (int k = 0; k < NPOINT; k++) {
-		rh->atmos.B[k]       = points[k].B;
-		rh->atmos.gamma_B[k] = points[k].gamma;
-		rh->atmos.chi_B[k]   = points[k].chi;
-		atom.vbroad[k]       = points[k].vbroad;
+		rh->atmos.B[k]                  = points[k].B;
+		rh->atmos.gamma_B[k]            = points[k].gamma;
+		rh->atmos.chi_B[k]              = points[k].chi;
+		atomState(rh, &atom)->vbroad[k] = points[k].vbroad;
 	}
 	Bproject(rh);
 
@@ -432,7 +432,7 @@ static void check_profiles(const Config *c, bool_t verbose)
 				int lamu = 2 * (NRAYS * la + mu) + to_obs;
 
 				for (int k = 0; k < NPOINT; k++) {
-					double vb = atom.vbroad[k], sv = 1.0 / (SQRTPI * vb),
+					double vb = atomState(rh, &atom)->vbroad[k], sv = 1.0 / (SQRTPI * vb),
 						   v = (line.lambda[la] - LAMBDA0) * CLIGHT / (vb * LAMBDA0),
 						   a = line.Grad * (NM_TO_M * LAMBDA0) / (4.0 * PI) / vb,
 						   ct, c2x, s2x;
