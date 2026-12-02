@@ -131,7 +131,18 @@ static void fresh(void)
 	if (Nused >= 0) atm[Nused] = rh->atmos;
 	Nused++;
 	memset(&rh->atmos, 0, sizeof(rh->atmos));
-	geo[Nused].rays = &rh->model.rays;
+	/* what the atmosphere's reset cleared before Q-68 (4) and now lives in
+	   the solver: the background file fields (their arrays belong to the
+	   test, and so does the descriptor) and H-minus */
+	rh->solver.background.backgrflags   = NULL;
+	rh->solver.background.backgrrecno   = NULL;
+	rh->solver.background.backgrbytes   = 0;
+	rh->solver.background.backgretaexp  = 0;
+	rh->solver.background.fd_background = 0;
+	free(rh->solver.nHmin);
+	rh->solver.nHmin            = NULL;
+	rh->solver.nHmin_generation = 0;
+	geo[Nused].rays             = &rh->model.rays;
 	/* what a reader reads and writes: the atmosphere's grid and its geometry */
 	geo[Nused].grid = rh->atmos.grid = &grid[Nused];
 	rh->solver.geometry              = &geo[Nused];
@@ -353,7 +364,18 @@ static void fresh(void)
 	if (Nused >= 0) atm[Nused] = rh->atmos;
 	Nused++;
 	memset(&rh->atmos, 0, sizeof(rh->atmos));
-	geo[Nused].rays = &rh->model.rays;
+	/* what the atmosphere's reset cleared before Q-68 (4) and now lives in
+	   the solver: the background file fields (their arrays belong to the
+	   test, and so does the descriptor) and H-minus */
+	rh->solver.background.backgrflags   = NULL;
+	rh->solver.background.backgrrecno   = NULL;
+	rh->solver.background.backgrbytes   = 0;
+	rh->solver.background.backgretaexp  = 0;
+	rh->solver.background.fd_background = 0;
+	free(rh->solver.nHmin);
+	rh->solver.nHmin            = NULL;
+	rh->solver.nHmin_generation = 0;
+	geo[Nused].rays             = &rh->model.rays;
 	/* what a reader reads and writes: the atmosphere's grid and its geometry */
 	geo[Nused].grid = rh->atmos.grid = &grid[Nused];
 	rh->solver.geometry              = &geo[Nused];

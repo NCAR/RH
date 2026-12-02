@@ -315,6 +315,7 @@ static void check_stokes(bool_t verbose)
 
 	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
 	rh->solver.opacity.buf                           = calloc(1, sizeof(ActiveBuffers));
+	rh->solver.opacity.Nbuf                          = 1;
 	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
 	rh->solver.background.backgrflags[0].ispolarized = TRUE;
 	rh->model.input.magneto_optical                  = TRUE;
@@ -698,6 +699,12 @@ int main(int argc, char *argv[])
 	check_cone(verbose);
 	check_longchar_positions(verbose);
 	check_psi_bound(verbose);
+
+	free(rh->solver.opacity.buf[0].chi_c);
+	free(rh->solver.opacity.buf[0].chip_c);
+	free(rh->solver.opacity.buf);
+	rh->solver.opacity.buf  = NULL;
+	rh->solver.opacity.Nbuf = 0;
 
 	return check_summary("test_formal_3d");
 }

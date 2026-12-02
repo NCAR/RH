@@ -121,7 +121,8 @@ typedef struct {
 	AsPool         *as_pool; /* input.Nthreads slots, made at first use */
 	int             as_pool_size;
 	int             as_pool_generation; /* the atmosphere it was sized for */
-	ActiveBuffers  *buf;                /* Nspect entries, made by alloc_as (Q-68) */
+	ActiveBuffers  *buf;                /* Nbuf entries, made by alloc_as (Q-68) */
+	int             Nbuf;               /* the Nspect buf was made for */
 	pthread_mutex_t as_pool_lock;
 } OpacityState;
 

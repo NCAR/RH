@@ -647,6 +647,7 @@ int main(int argc, char *argv[])
 	static const MECase me[]                         = {{0, 2, 0, 1e-7}, {0, 2, 1, 1e-7}, {0, 3, 1, 1e-7}, {2, 4, 1, 1e-7}, {3, 1, 0, 1e-7}, {4, 3, 0, 1e-7}, {4, 6, 1, 1e-7}, {6, 3, 1, 1e-7}, {0, 1, 0, 1e-7}};
 	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
 	rh->solver.opacity.buf                           = calloc(1, sizeof(ActiveBuffers));
+	rh->solver.opacity.Nbuf                          = 1;
 	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
 	rh->solver.background.backgrflags[0].ispolarized = TRUE;
 	rh->solver.geometry->grid->vboundary[TOP]        = ZERO;
@@ -655,6 +656,12 @@ int main(int argc, char *argv[])
 	rh->solver.geometry->grid->Ibottom               = matrix_double(rh, 1, NRAYS);
 	for (int n = 0; n < (int) (sizeof(me) / sizeof(me[0])); n++)
 		check_milne_eddington(&me[n], verbose);
+
+	free(rh->solver.opacity.buf[0].chi_c);
+	free(rh->solver.opacity.buf[0].chip_c);
+	free(rh->solver.opacity.buf);
+	rh->solver.opacity.buf  = NULL;
+	rh->solver.opacity.Nbuf = 0;
 
 	return check_summary("test_zeeman");
 }

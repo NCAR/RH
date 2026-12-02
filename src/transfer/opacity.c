@@ -504,7 +504,8 @@ void freeOpacityPool(RHState *rh)
 		   while threads run --                          -------------- */
 
 	free(rh->solver.opacity.buf); /* pointers into the pool */
-	rh->solver.opacity.buf = NULL;
+	rh->solver.opacity.buf  = NULL;
+	rh->solver.opacity.Nbuf = 0;
 	if (rh->solver.opacity.as_pool == NULL) return;
 	for (nt = 0; nt < rh->solver.opacity.as_pool_size; nt++) {
 		pool = &rh->solver.opacity.as_pool[nt];
@@ -553,8 +554,14 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 		rh->solver.opacity.as_pool_size       = rh->model.input.Nthreads;
 		rh->solver.opacity.as_pool_generation = rh->atmos.generation;
 	}
-	if (rh->solver.opacity.buf == NULL) /* freeOpacityPool frees it with the pool */
-		rh->solver.opacity.buf = (ActiveBuffers *) callocOrAbort(rh->model.spectrum.Nspect, sizeof(ActiveBuffers));
+	if (rh->solver.opacity.buf == NULL) { /* freeOpacityPool frees it with the pool */
+		rh->solver.opacity.buf  = (ActiveBuffers *) callocOrAbort(rh->model.spectrum.Nspect, sizeof(ActiveBuffers));
+		rh->solver.opacity.Nbuf = rh->model.spectrum.Nspect;
+	}
+	/* --- buf is sized once and only re-made with the pool; a model
+		   with another Nspect and no freeOpacityPool in between would
+		   index past its end --                         -------------- */
+	RH_ASSERT(rh, rh->solver.opacity.Nbuf == rh->model.spectrum.Nspect, "alloc_as", "opacity buffers made for %d wavelengths, model has %d", rh->solver.opacity.Nbuf, rh->model.spectrum.Nspect);
 	pthread_mutex_unlock(&rh->solver.opacity.as_pool_lock);
 	pool = &rh->solver.opacity.as_pool[nt];
 	ab   = &rh->solver.opacity.buf[nspect];
