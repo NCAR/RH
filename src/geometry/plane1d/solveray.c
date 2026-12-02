@@ -278,5 +278,14 @@ int main(int argc, char *argv[])
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
 	printTotalCPU(rh);
+
+	free(wave_index);
+	free(S);
+	free(chi);
+	/* --- Everything freed, as a client of the library would (Q-68) */
+
+	freeRun(rh);
+	freeGeometry(rh, rh->geometry);
+	freeTables();
 }
 /* ------- end ---------------------------- solveray.c -------------- */

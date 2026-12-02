@@ -116,9 +116,9 @@ void fillMesh(RHState *rh, Geometry *geometry)
 
 	for (mu = 0; mu < geometry->Nrays; mu++) {
 		geometry->stencil_uw[mu] =
-			(Stencil *) mallocOrAbort(geometry->Nz * sizeof(Stencil));
+			(Stencil *) callocOrAbort(geometry->Nz, sizeof(Stencil));
 		geometry->stencil_dw[mu] =
-			(Stencil *) mallocOrAbort(geometry->Nz * sizeof(Stencil));
+			(Stencil *) callocOrAbort(geometry->Nz, sizeof(Stencil));
 	}
 	geometry->Nlongchar = 0;
 

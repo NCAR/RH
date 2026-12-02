@@ -120,6 +120,7 @@ RH_NODISCARD rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, d
 long                   prdhIndex(RHState *rh, int nspect, int mu, int to_obs, int k);
 RH_NODISCARD rh_status initJgasLocks(RHState *rh);
 void                   freeJgasBuffer(void);
+void                   freeJgasLocks(RHState *rh);
 RH_NODISCARD rh_status readJgas(RHState *rh, double **Jgas);
 
 RH_NODISCARD rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);

@@ -148,6 +148,11 @@ int main(int argc, char *argv[])
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++)
 		ExitOnError(rh, writePopulations(rh, rh->atmos.activeatoms[nact]));
 	ExitOnError(rh, writeSpectrum(rh, &rh->spectrum));
+	/* --- Everything freed, as a client of the library would (Q-68) */
+
+	freeRun(rh);
+	freeGeometry(rh, rh->geometry);
+	freeTables();
 	return 0;
 }
 /* ------- end ---------------------------- stoptest.c -------------- */

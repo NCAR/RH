@@ -59,8 +59,9 @@ A mode passes when, for each run:
 - the run ended ("run N: end") and nothing in the log reports a problem
   (rhtest.run.log_problem: TERMINATING_ERROR, a sanitizer report, a NaN);
   the sanitizers exit with 99 and UBSan stops at its first error, so that
-  neither passes for a status 1 ("not converged"); leaks are not looked at
-  until Q-68 gives the library a free path;
+  neither passes for a status 1 ("not converged"); LeakSanitizer is on
+  (Q-68): the driver frees everything at the end and clears its states,
+  so that whatever the free path misses is reported;
 - the files it wrote are those of the reference and identical to them byte
   for byte (all but out.log and time.out, which holds timings), both ways:
   a file the reference writes and the run does not, or the other way
@@ -71,9 +72,21 @@ A mode passes when, for each run:
   lines left out: run 1 from the start, run 2 of fresh as a whole, and for
   every mode the part from the solve on, against the reference's log from
   the line where the solve of run 1 begins;
-- its exit status equals rhf1d's.
-The heap growth from run 1 to run 2 is reported, not checked (zero growth
-is Q-68's). Before run 2 the driver removes the J files, which
+- its exit status equals rhf1d's;
+- in a build with AddressSanitizer, the heap (Q-68): in use after run 2
+  exactly as after run 1 in the modes that solve the same atmosphere
+  again (fresh, solve, atmos, iterate, approx; other and grow, with
+  another atmosphere, report it), and after the free at most HEAP_RESIDUE
+  bytes above the heap before run 1 (56 bytes stay: one object of the
+  dynamic loader). Its allocator counts the bytes the program holds,
+  exactly. Elsewhere the heap is reported, not checked: glibc's mallinfo
+  counts chunks, not the bytes asked for, and with glibc 2.28 differs
+  from run 1 to run 2 by -7776 to +80 bytes where ASan counts none. Its
+  per-thread cache, whose chunks mallinfo counts as in use, is switched
+  off (GLIBC_TUNABLES glibc.malloc.tcache_count=0): with it the numbers
+  move by several kB more, and 72 kB instead of 1744 bytes stay after
+  the free.
+Before run 2 the driver removes the J files, which
 writeSpectrum opens without truncating (B-97, #700): a short or partial J
 of run 2 would otherwise keep run 1's tail and compare equal.
 
@@ -129,11 +142,17 @@ OTHER_FIELD = "FALA_80_500G_45.B"
 KURUCZ = "../../Atoms/Kurucz/gf06302_1564.kur"
 
 # Sanitizer builds: exit with 99 when they report (their default, 1, is
-# "not converged" for RH), UBSan stops at its first error. Leaks are not
-# checked yet: the library has no free path before Q-68, which turns
-# detect_leaks on here.
-os.environ["ASAN_OPTIONS"] = "detect_leaks=0:exitcode=99:halt_on_error=1"
+# "not converged" for RH), UBSan stops at its first error. Leaks are
+# checked (Q-68): the driver frees everything and clears its states
+# before it returns, so LeakSanitizer reports what the free path missed.
+os.environ["ASAN_OPTIONS"] = "detect_leaks=1:exitcode=99:halt_on_error=1"
 os.environ["UBSAN_OPTIONS"] = "exitcode=99:halt_on_error=1:print_stacktrace=1"
+# The heap: glibc's per-thread cache off, so that mallinfo counts only
+# what the program holds (see the docstring)
+os.environ["GLIBC_TUNABLES"] = ":".join(
+    x for x in (os.environ.get("GLIBC_TUNABLES"), "glibc.malloc.tcache_count=0") if x)
+SAME_HEAP = ("fresh", "solve", "atmos", "iterate", "approx")
+HEAP_RESIDUE = 1024
 
 argv = sys.argv[1:]
 modes = [m for m in MODES if m != "background"]
@@ -156,6 +175,7 @@ WRITTEN = re.compile(r"^twosolves: run (\d): \d+ files written")
 END = re.compile(r"^twosolves: run (\d): end, status (-?\d+)$")
 HEAP = re.compile(r"^twosolves: run (\d): heap in use (\d+) bytes$")
 HEAP_ANY = re.compile(r"^twosolves: run (\d): heap in use ")
+HEAP_AT = re.compile(r"^twosolves: heap (before run 1|after free): (\d+) bytes \((\w+)\)$")
 TROUBLE = re.compile(r"FATAL|TERMINATING_ERROR|Sanitizer|runtime error")
 
 
@@ -363,6 +383,8 @@ for mode in modes:
     lines = r.stdout.split("\n")
     ended = {int(m.group(1)): int(m.group(2)) for m in map(END.match, lines) if m}
     heap = {int(m.group(1)): int(m.group(2)) for m in map(HEAP.match, lines) if m}
+    heap_at = {m.group(1): int(m.group(2)) for m in map(HEAP_AT.match, lines) if m}
+    exact = any(m.group(3) == "asan" for m in map(HEAP_AT.match, lines) if m)
     whole, solve = segments(lines)
     notes = []
     for run in (1, 2):
@@ -408,9 +430,19 @@ for mode in modes:
     problem = log_problem(os.path.join(d, "out.log"))
     if problem and len(ended) == 2:
         notes.append(f"log: {problem}")
-    growth = (f"heap in use after run 1 {heap[1]} bytes, after run 2 {heap[2]}"
-              f" ({heap[2] - heap[1]:+d}; 0 under the sanitizers)") if len(heap) == 2 \
-        else "heap in use not reported"
+    if len(heap) == 2 and len(heap_at) == 2:
+        growth = (f"heap in use before run 1 {heap_at['before run 1']} bytes, after run 1"
+                  f" {heap[1]}, after run 2 {heap[2]} ({heap[2] - heap[1]:+d}), after the free"
+                  f" {heap_at['after free']}"
+                  f" ({heap_at['after free'] - heap_at['before run 1']:+d})"
+                  + ("" if exact else "; not checked: glibc's count"))
+        if exact and mode in SAME_HEAP and heap[2] != heap[1]:
+            notes.append(f"heap grew by {heap[2] - heap[1]} bytes from run 1 to run 2")
+        if exact and heap_at["after free"] - heap_at["before run 1"] > HEAP_RESIDUE:
+            notes.append(f"heap after the free {heap_at['after free'] - heap_at['before run 1']}"
+                         f" bytes above that before run 1 (at most {HEAP_RESIDUE})")
+    else:
+        growth = "heap in use not reported (no glibc, no ASan)"
     ok = not notes
     same = ("run 1 identical to rhf1d, run 2's Background files identical to rhf1d's"
             if mode == "background" else "both runs identical to rhf1d (files, log, exit status)")

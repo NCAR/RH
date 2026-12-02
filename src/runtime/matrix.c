@@ -180,3 +180,14 @@ void freeMatrix(RHState *rh, void **matrix)
 	free(matrix);
 }
 /* ------- end ---------------------------- freeMatrix.c ------------ */
+
+/* ------- begin -------------------------- freeMatrixClear.c ------- */
+
+void freeMatrixClear(RHState *rh, void ***matrix)
+{
+	/* --- Frees a matrix if there is one and leaves NULL behind (Q-68) */
+
+	if (*matrix != NULL) freeMatrix(rh, *matrix);
+	*matrix = NULL;
+}
+/* ------- end ---------------------------- freeMatrixClear.c ------- */

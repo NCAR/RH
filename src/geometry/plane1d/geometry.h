@@ -35,6 +35,12 @@ RH_NODISCARD rh_status convertScales(RHState *rh, Atmosphere *atmos, Geometry *g
 void                   getAngleQuad(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status getBoundary(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status MULTIatmos(RHState *rh, Atmosphere *atmos, Geometry *geometry);
+/* --- Frees everything the geometry holds (Q-68): the rays (model
+	   data), the atmosphere's grid and boundary radiation, and what is
+	   built for the atmosphere; NULL-safe --          -------------- */
+
+void freeGeometry(RHState *rh, Geometry *geometry);
+
 RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
 
 /* --- Formal solution related --                      -------------- */

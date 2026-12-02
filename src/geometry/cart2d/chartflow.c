@@ -261,5 +261,18 @@ int main(int argc, char *argv[])
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
 	printTotalCPU(rh);
+
+	free(wave_index);
+	free(I);
+	free(Psi);
+	free(chi);
+	free(S);
+	free(Fx);
+	free(Fz);
+	/* --- Everything freed, as a client of the library would (Q-68) */
+
+	freeRun(rh);
+	freeGeometry(rh, rh->geometry);
+	freeTables();
 }
 /* ------- end ---------------------------- chartflow.c ------------- */

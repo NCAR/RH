@@ -215,14 +215,14 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 		if (niter < rh->input.CR_Nstep) {
 			for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
 				atom = rh->atmos.activeatoms[nact];
-				NgFree(rh, atomState(rh, atom)->Ng_n);
+				NgFreeClear(rh, &atomState(rh, atom)->Ng_n);
 				atomState(rh, atom)->Ng_n = NgInit(rh, atom->Nlevel * rh->atmos.Nspace, rh->input.Ngdelay,
 												   rh->input.Ngorder, rh->input.Ngperiod, atomState(rh, atom)->n[0]);
 			}
 			for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 				molecule = rh->atmos.activemols[nact];
 				Ngorder  = (rh->input.accelerate_mols) ? rh->input.Ngorder : 0;
-				NgFree(rh, moleculeState(rh, molecule)->Ng_nv);
+				NgFreeClear(rh, &moleculeState(rh, molecule)->Ng_nv);
 				moleculeState(rh, molecule)->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos.Nspace, rh->input.Ngdelay,
 															Ngorder, rh->input.Ngperiod, moleculeState(rh, molecule)->nv[0]);
 			}
@@ -288,13 +288,13 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 cleanup:
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
 		atom = rh->atmos.activeatoms[nact];
-		freeMatrix(rh, (void **) atomState(rh, atom)->Gamma);
-		NgFree(rh, atomState(rh, atom)->Ng_n);
+		freeMatrixClear(rh, (void ***) &atomState(rh, atom)->Gamma);
+		NgFreeClear(rh, &atomState(rh, atom)->Ng_n);
 	}
 	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 		molecule = rh->atmos.activemols[nact];
-		freeMatrix(rh, (void **) moleculeState(rh, molecule)->Gamma);
-		NgFree(rh, moleculeState(rh, molecule)->Ng_nv);
+		freeMatrixClear(rh, (void ***) &moleculeState(rh, molecule)->Gamma);
+		NgFreeClear(rh, &moleculeState(rh, molecule)->Ng_nv);
 	}
 	return status;
 }

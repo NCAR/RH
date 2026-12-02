@@ -1066,7 +1066,7 @@ void freeBackgroundModel(RHState *rh)
 		}
 	}
 	for (n = 0; n < rh->atmos.Nrlk; n++) {
-		if (rh->atmos.rlk_lines[n].zm != NULL) freeZeeman(rh->atmos.rlk_lines[n].zm);
+		freeZeeman(rh->atmos.rlk_lines[n].zm);
 	}
 	free(rh->atmos.rlk_lines);
 	rh->atmos.rlk_lines     = NULL;

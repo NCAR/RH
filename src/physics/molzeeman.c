@@ -176,6 +176,7 @@ rh_status MolZeeman(RHState *rh, MolecularLine *mrt)
 
 	   --                                            -------------- */
 
+	freeZeeman(mrt->zm); /* made again (Q-68) */
 	mrt->zm = (ZeemanMultiplet *) mallocOrAbort(sizeof(ZeemanMultiplet));
 	initZeeman(mrt->zm);
 	zm = mrt->zm;

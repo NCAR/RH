@@ -72,6 +72,8 @@ typedef struct {
 
 #define SOLVER_STATE_INIT {.offJ = -1, .varKind = VARIABLES_LOG}
 
+void freeSolverLayout(RHState *rh);
+
 RH_NODISCARD rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit);
 RH_NODISCARD rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit);
 RH_NODISCARD rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit);

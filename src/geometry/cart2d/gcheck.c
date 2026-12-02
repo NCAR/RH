@@ -77,6 +77,15 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, gcheckRun(rh, &opt));
 
-	return ExitStatus(rh);
+	{
+		int status = ExitStatus(rh);
+
+		/* --- Everything freed, as a client of the library would (Q-68) */
+
+		freeRun(rh);
+		freeGeometry(rh, rh->geometry);
+		freeTables();
+		return status;
+	}
 }
 /* ------- end ---------------------------- gcheck.c ---------------- */

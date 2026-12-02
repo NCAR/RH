@@ -84,6 +84,13 @@ rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	atmos->generation++;
 
+	/* --- What an atmosphere read before holds is freed first: its
+		   input and the geometry built for it, rays included, which
+		   this reader makes again (Q-68) --              -------------- */
+
+	freeAtmosphere(rh);
+	freeGeometry(rh, geometry);
+
 	/* --- Open input file for atmospheric model --        ------------ */
 
 	if ((atmos->fp_atmos = fopen(rh->input.atmos_input, "r")) == NULL) {
@@ -327,3 +334,54 @@ rh_status getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	return RH_OK;
 }
 /* ------- end ---------------------------- getBoundary.c ----------- */
+
+/* ------- begin -------------------------- freeGeometry.c ---------- */
+
+static void freeVector(double **v)
+{
+	free(*v);
+	*v = NULL;
+}
+
+static void freeRows(RHState *rh, double ***m)
+{
+	if (*m != NULL) freeMatrix(rh, (void **) *m);
+	*m = NULL;
+}
+
+static void freeStencils(Stencil **st, int Nrays, int Nz)
+{
+	register int mu, k;
+
+	if (st == NULL) return;
+	for (mu = 0; mu < Nrays; mu++) {
+		if (st[mu] == NULL) continue;
+		for (k = 0; k < Nz; k++) {
+			if (st[mu][k].longchar != NULL) {
+				free(st[mu][k].longchar->stencil);
+				free(st[mu][k].longchar);
+			}
+		}
+		free(st[mu]);
+	}
+	free(st);
+}
+
+void freeGeometry(RHState *rh, Geometry *geometry)
+{
+	freeStencils(geometry->stencil_uw, geometry->Nrays, geometry->Nz);
+	freeStencils(geometry->stencil_dw, geometry->Nrays, geometry->Nz);
+	geometry->stencil_uw = geometry->stencil_dw = NULL;
+	freeVector(&geometry->z);
+	freeVector(&geometry->vx);
+	freeVector(&geometry->vy);
+	freeVector(&geometry->vz);
+	freeVector(&geometry->mux);
+	freeVector(&geometry->muy);
+	freeVector(&geometry->muz);
+	freeVector(&geometry->wmu);
+	freeRows(rh, &geometry->Itop);
+	freeRows(rh, &geometry->Ibottom);
+	geometry->Nrays = geometry->Nlongchar = 0;
+}
+/* ------- end ---------------------------- freeGeometry.c ---------- */

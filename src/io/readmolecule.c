@@ -545,35 +545,51 @@ void freeMolecule(RHState *rh, Molecule *molecule)
 	free(molecule->pt_index);
 	free(molecule->pt_count);
 
+	bool_t records = (rh->species.molecules != NULL);
+
 	if (molecule->Npf > 0) free(molecule->pf_coef);
-	free(moleculeState(rh, molecule)->pf);
 	if (molecule->Neqc > 0) free(molecule->eqc_coef);
+	molecule->pt_index = molecule->pt_count = NULL;
+	molecule->pf_coef = molecule->eqc_coef = NULL;
 
-	free(moleculeState(rh, molecule)->n);
-	free(moleculeState(rh, molecule)->vbroad);
+	/* --- What the solver record holds (Q-66) only while the records
+		   exist: after freeSolver (Q-68) it has been freed there -- */
 
+	if (records) {
+		free(moleculeState(rh, molecule)->pf);
+		free(moleculeState(rh, molecule)->n);
+		free(moleculeState(rh, molecule)->vbroad);
+		moleculeState(rh, molecule)->pf = moleculeState(rh, molecule)->n = NULL;
+		moleculeState(rh, molecule)->vbroad                              = NULL;
+	}
 	if (molecule->active) {
 		free(molecule->configs);
-		if (moleculeState(rh, molecule)->nv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nv); /* made per atmosphere */
-		if (moleculeState(rh, molecule)->nvstar != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nvstar);
-		if (moleculeState(rh, molecule)->pfv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->pfv);
-
 		free(molecule->popsFile);
+		molecule->configs = molecule->popsFile = NULL;
+		if (records) {
+			if (moleculeState(rh, molecule)->nv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nv); /* made per atmosphere */
+			if (moleculeState(rh, molecule)->nvstar != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nvstar);
+			if (moleculeState(rh, molecule)->pfv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->pfv);
 
-		/* --- Per-thread work arrays, allocated lazily in alloc_as() -- - */
+			/* --- Per-thread work arrays, allocated lazily in alloc_as() */
 
-		if (moleculeState(rh, molecule)->rhth != NULL)
-			freeThreadBuffers(rh, moleculeState(rh, molecule)->rhth, moleculeState(rh, molecule)->Nrhth, 0);
-		free(moleculeState(rh, molecule)->rhth);
+			if (moleculeState(rh, molecule)->rhth != NULL)
+				freeThreadBuffers(rh, moleculeState(rh, molecule)->rhth, moleculeState(rh, molecule)->Nrhth, 0);
+			free(moleculeState(rh, molecule)->rhth);
+			moleculeState(rh, molecule)->rhth = NULL;
+		}
 	}
 
-	if (molecule->Nrt > 0) {
+	if (molecule->mrt != NULL) {
 		for (kr = 0; kr < molecule->Nrt; kr++)
 			freeMolLine(rh, &molecule->mrt[kr]);
-		free(molecule->mrt);
 	}
-	free(moleculeState(rh, molecule)->line);
-	moleculeState(rh, molecule)->line = NULL;
+	free(molecule->mrt);
+	molecule->mrt = NULL;
+	if (records) {
+		free(moleculeState(rh, molecule)->line);
+		moleculeState(rh, molecule)->line = NULL;
+	}
 }
 /* ------- end ---------------------------- freeMolecule.c ---------- */
 
@@ -612,12 +628,24 @@ void freeMolLine(RHState *rh, MolecularLine *mrt)
 	Molecule *molecule = mrt->molecule;
 
 	if (molecule->active) {
-		freeMatrix(rh, (void **) molLineState(rh, mrt)->phi);
-		free(molLineState(rh, mrt)->phi);
+		/* --- B-71: phi was freed twice (freeMatrix, then free) and
+			   wphi never; both belong to the line's solver record and
+			   are freed there while it exists (Q-68) -- -------------- */
+
+		if (rh->species.molecules != NULL && moleculeState(rh, molecule)->line != NULL) {
+			MolLineState *ls = molLineState(rh, mrt);
+
+			if (ls->phi != NULL) freeMatrix(rh, (void **) ls->phi);
+			free(ls->wphi);
+			ls->phi  = NULL;
+			ls->wphi = NULL;
+		}
 		free(mrt->wquad);
+		mrt->wquad = NULL;
 	}
 
-	if (mrt->zm != NULL) freeZeeman(mrt->zm); /* whatever the atmosphere's field (Q-65) */
+	freeZeeman(mrt->zm); /* whatever the atmosphere's field (Q-65) */
+	mrt->zm = NULL;
 }
 /* ------- end ---------------------------- freeMolLine.c ----------- */
 

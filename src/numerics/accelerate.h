@@ -24,6 +24,7 @@ struct Ng {
 RH_NODISCARD rh_status Accelerate(RHState *rh, struct Ng *Ngs, double *solution,
 								  bool_t *accelerated);
 void                   NgFree(RHState *rh, struct Ng *Ngs);
+void                   NgFreeClear(RHState *rh, struct Ng **Ngs); /* NULL-safe, leaves NULL */
 struct Ng             *NgInit(RHState *rh, int N, int Ndelay, int Norder, int Nperiod,
 							  double *solution);
 double                 MaxChange(RHState *rh, struct Ng *Ngs, char *text, bool_t quiet);

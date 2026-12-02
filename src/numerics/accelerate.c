@@ -219,3 +219,12 @@ void NgFree(RHState *rh, struct Ng *Ngs)
 	free(Ngs);
 }
 /* ------- end ---------------------------- NgFree.c ---------------- */
+
+/* ------- begin -------------------------- NgFreeClear.c ----------- */
+
+void NgFreeClear(RHState *rh, struct Ng **Ngs)
+{
+	if (*Ngs != NULL) NgFree(rh, *Ngs);
+	*Ngs = NULL;
+}
+/* ------- end ---------------------------- NgFreeClear.c ----------- */

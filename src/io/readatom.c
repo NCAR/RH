@@ -882,11 +882,25 @@ void freeAtom(RHState *rh, Atom *atom)
 
 	free(atom->g);
 	free(atom->E);
+	free(atom->stage);
+	free(atom->popsinFile);
+	free(atom->popsoutFile);
+	atom->g = atom->E = NULL;
+	atom->stage       = NULL;
+	atom->popsinFile = atom->popsoutFile = NULL;
 
-	for (i = 0; i < atom->Nlevel; i++) free(atom->label[i]);
+	if (atom->label != NULL)
+		for (i = 0; i < atom->Nlevel; i++) free(atom->label[i]);
 	free(atom->label);
+	atom->label = NULL;
 
-	if (atom->active) {
+	/* --- What the solver record holds (Q-66) is freed here only while
+		   the records exist: after freeSolver (Q-68) they are gone and
+		   it has been freed there --                     -------------- */
+
+	if (rh->species.atoms == NULL) {
+		freeCollisionData(rh, atom);
+	} else if (atom->active) {
 		if (atomState(rh, atom)->C != NULL) freeMatrix(rh, (void **) atomState(rh, atom)->C); /* made per atmosphere */
 		atomState(rh, atom)->C = NULL;
 		freeCollisionData(rh, atom);
@@ -902,25 +916,30 @@ void freeAtom(RHState *rh, Atom *atom)
 	/* --- Be careful here because atom->n points to atom->nstar in
 		   the case of LTE populations (see readAtom.c) -- ------------ */
 
-	freeAtomDepthArrays(rh, atom);
+	if (rh->species.atoms != NULL) freeAtomDepthArrays(rh, atom);
 
-	if (atom->Nline > 0) {
+	if (atom->line != NULL) {
 		for (kr = 0; kr < atom->Nline; kr++)
 			freeAtomicLine(rh, &atom->line[kr]);
-		free(atom->line);
 	}
+	free(atom->line); /* also when Nline = 0: readAtom allocates it (Q-68) */
+	atom->line = NULL;
 
-	if (atom->Ncont > 0) {
+	if (atom->continuum != NULL) {
 		for (kr = 0; kr < atom->Ncont; kr++)
 			freeAtomicContinuum(rh, &atom->continuum[kr]);
-		free(atom->continuum);
+	}
+	free(atom->continuum);
+	atom->continuum = NULL;
+
+	if (rh->species.atoms != NULL) {
+		free(atomState(rh, atom)->line);
+		free(atomState(rh, atom)->continuum);
+		atomState(rh, atom)->line = atomState(rh, atom)->continuum = NULL;
 	}
 
-	free(atomState(rh, atom)->line);
-	free(atomState(rh, atom)->continuum);
-	atomState(rh, atom)->line = atomState(rh, atom)->continuum = NULL;
-
-	if (atom->Nfixed > 0) free(atom->ft);
+	free(atom->ft);
+	atom->ft = NULL;
 	freeRateReports(atom);
 }
 /* ------- end ---------------------------- freeAtom.c -------------- */
@@ -933,8 +952,10 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 
 	Atom *atom = line->atom;
 
+	bool_t records = (rh->species.atoms != NULL && atomState(rh, atom)->line != NULL);
+
 	if (atom->active) {
-		if (atomState(rh, atom)->line != NULL) {
+		if (records) {
 			free(lineState(rh, line)->Rij);
 			free(lineState(rh, line)->Rji);
 			if (lineState(rh, line)->Rij_thread != NULL) {
@@ -947,16 +968,20 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 			   never made them (backgrcontr) frees the atom too (B-94,
 			   Q-67) --                                   -------------- */
 
-		if (atomState(rh, atom)->line != NULL) freeLineAtmosState(rh, lineState(rh, line));
+		if (records) freeLineAtmosState(rh, lineState(rh, line));
 		free(line->wquad);
 		if (line->PRD && rh->input.XRD) free(line->xrd);
-		if (line->zm != NULL) freeZeeman(line->zm); /* whatever the atmosphere's field (Q-65) */
+		line->wquad = NULL;
+		line->xrd   = NULL;
 	}
+	freeZeeman(line->zm); /* whatever the atmosphere's field (Q-65) */
+	line->zm = NULL;
 	/* --- readAtom allocates the components of every line, active or
 		   passive (B-72) --                           -------------- */
 
 	free(line->c_shift);
 	free(line->c_fraction);
+	line->c_shift = line->c_fraction = NULL; /* lambda points into the spectrum (SortLambda) */
 }
 /* ------- end ---------------------------- freeAtomicLine.c -------- */
 
@@ -970,7 +995,8 @@ void freeAtomicContinuum(RHState *rh, AtomicContinuum *continuum)
 
 	if (atom->active) {
 		free(continuum->wquad);
-		if (atomState(rh, atom)->continuum != NULL) {
+		continuum->wquad = NULL;
+		if (rh->species.atoms != NULL && atomState(rh, atom)->continuum != NULL) {
 			free(continuumState(rh, continuum)->Rij);
 			free(continuumState(rh, continuum)->Rji);
 			if (continuumState(rh, continuum)->Rij_thread != NULL) {

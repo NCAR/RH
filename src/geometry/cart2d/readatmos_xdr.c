@@ -90,6 +90,13 @@ rh_status readAtmos(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 
 	atmos->generation++;
 
+	/* --- What an atmosphere read before holds is freed first: its
+		   input and the geometry built for it, rays included, which
+		   this reader makes again (Q-68) --              -------------- */
+
+	freeAtmosphere(rh);
+	freeGeometry(rh, geometry);
+
 	/* --- Open input file for model atmosphere --       -------------- */
 
 	if ((atmos->fp_atmos = fopen(rh->input.atmos_input, "r")) == NULL) {
@@ -377,3 +384,54 @@ rh_status getBoundary(RHState *rh, Atmosphere *atmos, Geometry *geometry)
 	return RH_OK;
 }
 /* ------- end ---------------------------- getBoundary.c ----------- */
+
+/* ------- begin -------------------------- freeGeometry.c ---------- */
+
+static void freeVector(double **v)
+{
+	free(*v);
+	*v = NULL;
+}
+
+static void freeRows(RHState *rh, double ***m)
+{
+	if (*m != NULL) freeMatrix(rh, (void **) *m);
+	*m = NULL;
+}
+
+void freeGeometry(RHState *rh, Geometry *geometry)
+{
+	register int mu, l;
+
+	if (geometry->longchar != NULL) {
+		for (mu = 0; mu < geometry->Nrays; mu++) {
+			if (geometry->longchar[mu] == NULL) continue;
+			for (l = 0; l < 2 * geometry->Nz; l++)
+				if (geometry->longchar[mu][l].Nlc > 0) free(geometry->longchar[mu][l].stencil);
+			free(geometry->longchar[mu]);
+		}
+		free(geometry->longchar);
+		geometry->longchar = NULL;
+	}
+	if (geometry->stencil != NULL) {
+		for (mu = 0; mu < geometry->Nrays; mu++) free(geometry->stencil[mu]);
+		free(geometry->stencil);
+		geometry->stencil = NULL;
+	}
+	freeVector(&geometry->x);
+	freeVector(&geometry->dx);
+	freeVector(&geometry->z);
+	freeVector(&geometry->dz);
+	freeVector(&geometry->vx);
+	freeVector(&geometry->vz);
+	freeVector(&geometry->mux);
+	freeVector(&geometry->muy);
+	freeVector(&geometry->muz);
+	freeVector(&geometry->wmu);
+	freeRows(rh, &geometry->Itop);
+	freeRows(rh, &geometry->Ibottom);
+	freeRows(rh, &geometry->Ileft);
+	freeRows(rh, &geometry->Iright);
+	geometry->Nrays = 0;
+}
+/* ------- end ---------------------------- freeGeometry.c ---------- */

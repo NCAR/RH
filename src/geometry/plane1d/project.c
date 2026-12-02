@@ -40,6 +40,9 @@ void Bproject(RHState *rh)
 
 	double bx, by, bz, b1, b2, b3, csc_theta, sin_gamma;
 
+	freeMatrixClear(rh, (void ***) &rh->atmos.cos_gamma); /* an earlier atmosphere's (Q-68) */
+	freeMatrixClear(rh, (void ***) &rh->atmos.cos_2chi);
+	freeMatrixClear(rh, (void ***) &rh->atmos.sin_2chi);
 	rh->atmos.cos_gamma = matrix_double(rh, rh->atmos.Nrays, rh->atmos.Nspace);
 	rh->atmos.cos_2chi  = matrix_double(rh, rh->atmos.Nrays, rh->atmos.Nspace);
 	rh->atmos.sin_2chi  = matrix_double(rh, rh->atmos.Nrays, rh->atmos.Nspace);

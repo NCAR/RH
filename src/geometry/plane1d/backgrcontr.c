@@ -75,5 +75,13 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, backgrOpac(rh, Nlambda, lambda));
 
 	free(lambda);
+
+	/* --- Everything freed (Q-68): a model and an atmosphere, no
+		   solver --                                     -------------- */
+
+	freeAtmosphere(rh);
+	freeModel(rh);
+	freeGeometry(rh, rh->geometry);
+	freeTables();
 }
 /* ------- end ---------------------------- backgrcontr.c ----------- */

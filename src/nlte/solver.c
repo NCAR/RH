@@ -660,13 +660,13 @@ cleanup:
 	if (result == RH_E_STOPPED) stateScatter(rh, x);
 	for (nact = 0; nact < rh->atmos.Nactiveatom; nact++) {
 		atom = rh->atmos.activeatoms[nact];
-		freeMatrix(rh, (void **) atomState(rh, atom)->Gamma);
-		NgFree(rh, atomState(rh, atom)->Ng_n);
+		freeMatrixClear(rh, (void ***) &atomState(rh, atom)->Gamma);
+		NgFreeClear(rh, &atomState(rh, atom)->Ng_n);
 	}
 	for (nact = 0; nact < rh->atmos.Nactivemol; nact++) {
 		molecule = rh->atmos.activemols[nact];
-		freeMatrix(rh, (void **) moleculeState(rh, molecule)->Gamma);
-		NgFree(rh, moleculeState(rh, molecule)->Ng_nv);
+		freeMatrixClear(rh, (void ***) &moleculeState(rh, molecule)->Gamma);
+		NgFreeClear(rh, &moleculeState(rh, molecule)->Ng_nv);
 	}
 	free(x);
 	free(saved);
@@ -1518,9 +1518,9 @@ cleanup:
 	rh->stop.armed = FALSE;
 	if (status == RH_E_STOPPED) stateScatter(rh, (niter > 1) ? gacc : x);
 	for (n = 0; n < rh->atmos.Nactiveatom; n++)
-		freeMatrix(rh, (void **) atomState(rh, rh->atmos.activeatoms[n])->Gamma);
+		freeMatrixClear(rh, (void ***) &atomState(rh, rh->atmos.activeatoms[n])->Gamma);
 	for (n = 0; n < rh->atmos.Nactivemol; n++)
-		freeMatrix(rh, (void **) moleculeState(rh, rh->atmos.activemols[n])->Gamma);
+		freeMatrixClear(rh, (void ***) &moleculeState(rh, rh->atmos.activemols[n])->Gamma);
 
 	andersonFree(a);
 	free(x);
@@ -1944,9 +1944,9 @@ cleanup:
 	rh->stop.armed = FALSE;
 	if (status == RH_E_STOPPED) stateScatter(rh, (Nbase > 0) ? gx : x);
 	for (i = 0; i < rh->atmos.Nactiveatom; i++)
-		freeMatrix(rh, (void **) atomState(rh, rh->atmos.activeatoms[i])->Gamma);
+		freeMatrixClear(rh, (void ***) &atomState(rh, rh->atmos.activeatoms[i])->Gamma);
 	for (i = 0; i < rh->atmos.Nactivemol; i++)
-		freeMatrix(rh, (void **) moleculeState(rh, rh->atmos.activemols[i])->Gamma);
+		freeMatrixClear(rh, (void ***) &moleculeState(rh, rh->atmos.activemols[i])->Gamma);
 
 	gmresFree(gm);
 	free(x);
@@ -1968,3 +1968,26 @@ cleanup:
 	return status;
 }
 /* ------- end ---------------------------- iterateNewton.c --------- */
+
+/* ------- begin -------------------------- freeSolverLayout.c ------ */
+
+void freeSolverLayout(RHState *rh)
+{
+	/* --- The layout of x and u (stateInit, setupVariables), kept from
+		   one solve to the next and freed with the solver (Q-68) -- */
+
+	free(rh->solver.blocks);
+	free(rh->solver.blockStart);
+	free(rh->solver.packBlock);
+	free(rh->solver.carryBlock);
+	free(rh->solver.packStart);
+	free(rh->solver.varScale);
+	rh->solver.blocks     = NULL;
+	rh->solver.blockStart = NULL;
+	rh->solver.packBlock  = NULL;
+	rh->solver.carryBlock = NULL;
+	rh->solver.packStart  = NULL;
+	rh->solver.varScale   = NULL;
+	rh->solver.Nblocks = rh->solver.Npack = rh->solver.Ncarry = 0;
+}
+/* ------- end ---------------------------- freeSolverLayout.c ------ */

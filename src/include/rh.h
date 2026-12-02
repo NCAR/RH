@@ -165,6 +165,7 @@ float                **matrix_float(RHState *rh, int Nrow, int Ncol);
 RH_NODISCARD rh_status allocMatrixDouble(RHState *rh, int Nrow, int Ncol, double ***matrix);
 RH_NODISCARD rh_status allocMatrixInt(RHState *rh, int Nrow, int Ncol, int ***matrix);
 void                   freeMatrix(RHState *rh, void **Matrix);
+void                   freeMatrixClear(RHState *rh, void ***matrix); /* NULL-safe, leaves NULL */
 RH_NODISCARD rh_status SolveLinearEq(RHState *rh, int N, double **A, double *b,
 									 bool_t improve);
 RH_NODISCARD rh_status LUdecomp(RHState *rh, int N, double **A, int *index, double *d);

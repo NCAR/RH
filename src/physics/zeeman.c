@@ -244,6 +244,7 @@ rh_status Zeeman(RHState *rh, AtomicLine *line)
 
 	   --                                            -------------- */
 
+	freeZeeman(line->zm); /* made again, e.g. by adjustStokesMode (Q-68) */
 	line->zm = (ZeemanMultiplet *) mallocOrAbort(sizeof(ZeemanMultiplet));
 	initZeeman(line->zm);
 	zm = line->zm;
@@ -470,6 +471,7 @@ void freeZeeman(ZeemanMultiplet *zm)
 		free(zm->shift);
 		free(zm->strength);
 	}
+	free(zm); /* the multiplet itself (Q-68); callers drop the pointer */
 }
 /* ------- end ---------------------------- freeZeeman.c ------------ */
 

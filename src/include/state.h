@@ -149,6 +149,17 @@ static inline enum StokesMode stokesMode(const RHState *rh)
 								   .negtau    = NEGTAU_STATE_INIT,    \
 								   .opacity   = OPACITY_STATE_INIT}
 
+/* --- The free path of a run (model/freerun.c, Q-68): the solver,
+	   the atmosphere and the model in that order (a model outlives
+	   its solvers), and the tables read once per process. The
+	   geometry is the program's (freeGeometry of each geometry) -- */
+
+void freeSolver(RHState *rh);
+void freeAtmosphere(RHState *rh);
+void freeModel(RHState *rh);
+void freeRun(RHState *rh);
+void freeTables(void);
+
 #endif /* !__STATE_H__ */
 
 /* ------- end ---------------------------- state.h ----------------- */

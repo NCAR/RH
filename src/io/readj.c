@@ -711,6 +711,17 @@ static __thread int          jgas_bufrows;
 static __thread PRDhBracket *jgas_br; /* brackets of one ray, PRDH_LIMIT_MEM */
 static __thread int          jgas_brN;
 
+void freeJgasLocks(RHState *rh)
+{
+	int nspect;
+
+	if (rh->spectrum.Jgas_lock == NULL) return;
+	for (nspect = 0; nspect < rh->spectrum.Nspect; nspect++)
+		pthread_mutex_destroy(&rh->spectrum.Jgas_lock[nspect]);
+	free(rh->spectrum.Jgas_lock);
+	rh->spectrum.Jgas_lock = NULL;
+}
+
 rh_status initJgasLocks(RHState *rh)
 {
 	int nspect;
