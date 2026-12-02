@@ -499,16 +499,16 @@ static double me_profile[NLAMBDA][7];
 
 static void solve_me_slab(int mu, double chi_l, double Iem[NLAMBDA][4])
 {
-	ActiveSet *as  = &rh->model.spectrum.as[0];
-	double    *chi = malloc(NDEP * sizeof(double)), **Sv = matrix_double(rh, 4, NDEP),
+	ActiveBuffers *ab  = &rh->solver.opacity.buf[0];
+	double        *chi = malloc(NDEP * sizeof(double)), **Sv = matrix_double(rh, 4, NDEP),
 		   **I = matrix_double(rh, 4, NDEP), *tau = malloc(NDEP * sizeof(double));
 
 	rh->atmos.Nspace                = NDEP;
 	rh->solver.geometry->grid->Ndep = NDEP;
 	free(rh->solver.geometry->grid->height);
 	rh->solver.geometry->grid->height = malloc(NDEP * sizeof(double));
-	as->chi_c                         = realloc(as->chi_c, 4 * NDEP * sizeof(double));
-	as->chip_c                        = realloc(as->chip_c, 3 * NDEP * sizeof(double));
+	ab->chi_c                         = realloc(ab->chi_c, 4 * NDEP * sizeof(double));
+	ab->chip_c                        = realloc(ab->chip_c, 3 * NDEP * sizeof(double));
 	for (int k = 0; k < NDEP; k++) {
 		tau[k]                               = (k == 0) ? 0.0 : 1.0e-4 * pow(1.0e6, (double) (k - 1) / (NDEP - 2));
 		rh->solver.geometry->grid->height[k] = -tau[k];
@@ -520,13 +520,13 @@ static void solve_me_slab(int mu, double chi_l, double Iem[NLAMBDA][4])
 			double S = S0 + S1 * tau[k];
 
 			chi[k]                   = 1.0 + chi_l * f[0];
-			as->chi_c[k]             = chi[k];
-			as->chi_c[NDEP + k]      = chi_l * f[1];
-			as->chi_c[2 * NDEP + k]  = chi_l * f[2];
-			as->chi_c[3 * NDEP + k]  = chi_l * f[3];
-			as->chip_c[k]            = chi_l * f[4];
-			as->chip_c[NDEP + k]     = chi_l * f[5];
-			as->chip_c[2 * NDEP + k] = chi_l * f[6];
+			ab->chi_c[k]             = chi[k];
+			ab->chi_c[NDEP + k]      = chi_l * f[1];
+			ab->chi_c[2 * NDEP + k]  = chi_l * f[2];
+			ab->chi_c[3 * NDEP + k]  = chi_l * f[3];
+			ab->chip_c[k]            = chi_l * f[4];
+			ab->chip_c[NDEP + k]     = chi_l * f[5];
+			ab->chip_c[2 * NDEP + k] = chi_l * f[6];
 			Sv[0][k]                 = S;
 			for (int n = 1; n < 4; n++) Sv[n][k] = S * chi_l * f[n] / chi[k];
 		}
@@ -646,6 +646,7 @@ int main(int argc, char *argv[])
 		   differences are up to 4e-8 --                 -------------- */
 	static const MECase me[]                         = {{0, 2, 0, 1e-7}, {0, 2, 1, 1e-7}, {0, 3, 1, 1e-7}, {2, 4, 1, 1e-7}, {3, 1, 0, 1e-7}, {4, 3, 0, 1e-7}, {4, 6, 1, 1e-7}, {6, 3, 1, 1e-7}, {0, 1, 0, 1e-7}};
 	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
+	rh->solver.opacity.buf                           = calloc(1, sizeof(ActiveBuffers));
 	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
 	rh->solver.background.backgrflags[0].ispolarized = TRUE;
 	rh->solver.geometry->grid->vboundary[TOP]        = ZERO;

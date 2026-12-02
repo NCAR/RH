@@ -60,11 +60,12 @@ int main(int argc, char *argv[])
 	bool_t result, crosscoupling, to_obs, initialize,
 		boundbound, PRD_angle_dep, polarized_as,
 		polarized_c, angle_dep, analyze_output, equilibria_only;
-	int        Nspect, Nread, *wave_index, checkPoint;
-	double     wmux, wmuz, *I, *J, *Psi, *S, *chi, *Fx, *Fz;
-	FILE      *fp_out = NULL, *fp_flow = NULL;
-	XDR        xdrs;
-	ActiveSet *as;
+	int            Nspect, Nread, *wave_index, checkPoint;
+	double         wmux, wmuz, *I, *J, *Psi, *S, *chi, *Fx, *Fz;
+	FILE          *fp_out = NULL, *fp_flow = NULL;
+	XDR            xdrs;
+	ActiveSet     *as;
+	ActiveBuffers *ab;
 
 	linkGeometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
@@ -148,6 +149,7 @@ int main(int argc, char *argv[])
 
 		as = &rh->model.spectrum.as[wave_index[n]];
 		alloc_as(rh, wave_index[n], crosscoupling = FALSE);
+		ab = &rh->solver.opacity.buf[wave_index[n]];
 
 		if (rh->model.input.limit_memory) {
 			J = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
@@ -183,9 +185,9 @@ int main(int argc, char *argv[])
 						ExitOnError(rh, Opacity(rh, wave_index[n], mu, to_obs, initialize));
 
 					for (k = 0; k < rh->atmos.Nspace; k++) {
-						chi[k] = as->chi[k] + as->chi_c[k];
-						S[k]   = (as->eta[k] + as->eta_c[k] +
-                                as->sca_c[k] * J[k]) /
+						chi[k] = ab->chi[k] + ab->chi_c[k];
+						S[k]   = (ab->eta[k] + ab->eta_c[k] +
+                                ab->sca_c[k] * J[k]) /
 							   chi[k];
 					}
 					ExitOnError(rh, Piecewise_Bezier3_2D(rh, rh->solver.geometry, wave_index[n], mu, to_obs,
@@ -214,9 +216,9 @@ int main(int argc, char *argv[])
 				   filled (B-37) --                       -------------- */
 
 			for (k = 0; k < rh->atmos.Nspace; k++) {
-				chi[k] = as->chi[k] + as->chi_c[k];
-				S[k]   = (as->eta[k] + as->eta_c[k] +
-                        as->sca_c[k] * J[k]) /
+				chi[k] = ab->chi[k] + ab->chi_c[k];
+				S[k]   = (ab->eta[k] + ab->eta_c[k] +
+                        ab->sca_c[k] * J[k]) /
 					   chi[k];
 			}
 			for (mu = 0; mu < rh->model.rays.Nrays; mu++) {

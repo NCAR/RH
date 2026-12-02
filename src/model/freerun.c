@@ -5,13 +5,16 @@
 	   each one owns, freed in the order solver, atmosphere, model (a
 	   model outlives its solvers), then the static tables.
 
-		 solver      the arrays computed for an atmosphere or iterated
-					 (J, I, Jgas, the per-atom solver records, the
-					 background records and flags, the opacity pool,
-					 the background-scattering and solver work arrays)
-		 atmosphere  the input grid and fields (T, n_e, v_turb, n_H, B)
-		 model       atoms, molecules, elements, Kurucz lines, the
-					 wavelength grid and the active sets
+		 solver      RHSolver: the arrays computed for an atmosphere or
+					 iterated (J, I, Jgas and the PRD tables, the
+					 per-atom solver records, the background records
+					 and flags, the opacity pool and its buffers, the
+					 background-scattering and solver work arrays)
+		 atmosphere  RHAtmos: the fields of one column (T, n_e,
+					 v_turb, n_H, B); its grid is freed by freeGrid
+		 model       RHModel: atoms, molecules, elements, Kurucz lines
+					 and tables, the wavelength grid, the active sets
+					 and the rays
 		 tables      the static tables read or computed once per process
 
 	   Here freeSolver and freeRun; freeAtmosphere, freeModel and
@@ -19,11 +22,12 @@
 	   solver (backgrcontr) links without it. The geometry belongs to
 	   the program (its operations are compiled into each one) and is
 	   freed by the geometry's freeGeometry, before freeRun: it counts
-	   the stencils by the model's rays. The struct layout still mixes
-	   the parts (RHAtmos, Spectrum); these functions are where the
-	   ownership is written down until the layout follows it (Q-68's
-	   parts 3 and 4). Each is NULL-safe and leaves NULL behind, so it
-	   may be called once more.
+	   the stencils by the model's rays. The struct layout follows the
+	   parts (RHState: model, atmos, solver): each function frees the
+	   fields of its part. The model builders still make the solver's
+	   per-atom records (docs/changes/Q-68-4.md), so freeSolver must
+	   be followed by freeModel. Each is NULL-safe and leaves NULL
+	   behind, so it may be called once more.
 	   --                                              -------------- */
 
 #include <stdio.h>
@@ -153,6 +157,10 @@ void freeSolver(RHState *rh)
 	freeMatrixNull(rh, &rh->solver.radiation.Jgas_fixed);
 	freeMatrixNull(rh, &rh->solver.radiation.I);
 	freeMatrixNull(rh, &rh->solver.radiation.Ilast);
+	free(rh->solver.radiation.PRDindex); /* initSolution, initJgasRows */
+	free(rh->solver.radiation.PRDrow);
+	rh->solver.radiation.PRDindex = NULL;
+	rh->solver.radiation.PRDrow   = NULL;
 	freeMatrixNull(rh, &rh->solver.radiation.Stokes_Q);
 	freeMatrixNull(rh, &rh->solver.radiation.Stokes_U);
 	freeMatrixNull(rh, &rh->solver.radiation.Stokes_V);
@@ -172,12 +180,10 @@ void freeSolver(RHState *rh)
 	closeFd(&rh->solver.background.fd_background);
 	free(rh->solver.nHmin);
 	rh->solver.nHmin = NULL;
-	freeMatrixNull(rh, &rh->atmos.nH);
 	freeMatrixNull(rh, &rh->solver.cos_gamma);
 	freeMatrixNull(rh, &rh->solver.cos_2chi);
 	freeMatrixNull(rh, &rh->solver.sin_2chi);
 	hydrogenCleanup(rh);
-	rlk_cleanup(rh);
 
 	/* --- The per-atom records, the work arrays, the error -- ----- */
 
@@ -191,7 +197,6 @@ void freeSolver(RHState *rh)
 	rh->solver.bgscatter.kappa   = NULL;
 	rh->solver.bgscatter.Nlinear = 0;
 	freeSolverLayout(rh);
-	ClearError(rh);
 }
 /* ------- end ---------------------------- freeSolver.c ------------ */
 
@@ -205,6 +210,7 @@ void freeRun(RHState *rh)
 	freeSolver(rh);
 	freeAtmosphere(rh);
 	freeModel(rh);
+	ClearError(rh); /* the error is the program's, not a part's */
 
 	/* --- The timing file, opened by getCPU at the start of the run - */
 

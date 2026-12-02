@@ -271,23 +271,23 @@ static double **stokes_S[NINTERP][NMESH], **stokes_I[NINTERP][NMESH];
 
 static void stokes_set(Slab *slab, double **Sv, const double s[NPOLY], double kscale)
 {
-	int        Nspace = NX * NY * slab->Nz;
-	ActiveSet *as     = &rh->model.spectrum.as[0];
-	Mat        K;
+	int            Nspace = NX * NY * slab->Nz;
+	ActiveBuffers *ab     = &rh->solver.opacity.buf[0];
+	Mat            K;
 
 	rh->atmos.Nspace = Nspace;
-	as->chi_c        = realloc(as->chi_c, 4 * Nspace * sizeof(double));
-	as->chip_c       = realloc(as->chip_c, 3 * Nspace * sizeof(double));
+	ab->chi_c        = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
+	ab->chip_c       = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
 	full_K(K_ELEMENTS, kscale, K);
 	set_source(slab, s);
 	for (int n = 0; n < Nspace; n++) {
-		as->chi_c[n]               = 1.0;
-		as->chi_c[Nspace + n]      = K[0][1];
-		as->chi_c[2 * Nspace + n]  = K[0][2];
-		as->chi_c[3 * Nspace + n]  = K[0][3];
-		as->chip_c[n]              = K[2][3]; /* rho_Q */
-		as->chip_c[Nspace + n]     = K[3][1]; /* rho_U */
-		as->chip_c[2 * Nspace + n] = K[1][2]; /* rho_V */
+		ab->chi_c[n]               = 1.0;
+		ab->chi_c[Nspace + n]      = K[0][1];
+		ab->chi_c[2 * Nspace + n]  = K[0][2];
+		ab->chi_c[3 * Nspace + n]  = K[0][3];
+		ab->chip_c[n]              = K[2][3]; /* rho_Q */
+		ab->chip_c[Nspace + n]     = K[3][1]; /* rho_U */
+		ab->chip_c[2 * Nspace + n] = K[1][2]; /* rho_V */
 		for (int i = 0; i < 4; i++) Sv[i][n] = K[i][0] * slab->S[n];
 	}
 }
@@ -314,6 +314,7 @@ static void check_stokes(bool_t verbose)
 	int                   Nplane = NX * NY;
 
 	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
+	rh->solver.opacity.buf                           = calloc(1, sizeof(ActiveBuffers));
 	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
 	rh->solver.background.backgrflags[0].ispolarized = TRUE;
 	rh->model.input.magneto_optical                  = TRUE;
@@ -562,8 +563,8 @@ static const double CONE_I[NX] = {27.0, 1.0, 30.0, 200.0}, CONE_Q[NX] = {-26.9, 
 
 static void check_cone(bool_t verbose)
 {
-	ActiveSet *as     = &rh->model.spectrum.as[0];
-	int        Nplane = NX * NY;
+	ActiveBuffers *ab     = &rh->solver.opacity.buf[0];
+	int            Nplane = NX * NY;
 
 	for (int i = 0; i < NINTERP; i++) {
 		rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
@@ -575,17 +576,17 @@ static void check_cone(bool_t verbose)
 			double *chi = malloc(Nspace * sizeof(double));
 
 			rh->atmos.Nspace = Nspace;
-			as->chi_c        = realloc(as->chi_c, 4 * Nspace * sizeof(double));
-			as->chip_c       = realloc(as->chip_c, 3 * Nspace * sizeof(double));
+			ab->chi_c        = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
+			ab->chip_c       = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
 			for (int n = 0; n < Nspace; n++) {
 				int l = n % NX;
 
 				chi[n]                    = CONE_I[l];
-				as->chi_c[n]              = CONE_I[l];
-				as->chi_c[Nspace + n]     = CONE_Q[l];
-				as->chi_c[2 * Nspace + n] = 0.0;
-				as->chi_c[3 * Nspace + n] = 0.0;
-				for (int j = 0; j < 3; j++) as->chip_c[j * Nspace + n] = 0.0;
+				ab->chi_c[n]              = CONE_I[l];
+				ab->chi_c[Nspace + n]     = CONE_Q[l];
+				ab->chi_c[2 * Nspace + n] = 0.0;
+				ab->chi_c[3 * Nspace + n] = 0.0;
+				for (int j = 0; j < 3; j++) ab->chip_c[j * Nspace + n] = 0.0;
 				Sv[0][n] = CONE_I[l] / 30.0;
 				Sv[1][n] = CONE_Q[l] / 30.0;
 				Sv[2][n] = Sv[3][n] = 0.0;

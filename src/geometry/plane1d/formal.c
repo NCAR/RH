@@ -84,7 +84,7 @@ static bool_t bgLinearFallback(RHState *rh)
 
 /* ------- begin -------------------------- maxAlbedo.c ------------- */
 
-static double maxAlbedo(RHState *rh, const ActiveSet *as)
+static double maxAlbedo(RHState *rh, const ActiveBuffers *ab)
 {
 	register int k;
 	const Grid  *grid = rh->atmos.grid;
@@ -95,13 +95,13 @@ static double maxAlbedo(RHState *rh, const ActiveSet *as)
 		   the photons escape and the lambda iteration converges -- -- */
 
 	for (k = 0; k < rh->atmos.Nspace; k++) {
-		c = as->chi[k] + as->chi_c[k];
+		c = ab->chi[k] + ab->chi_c[k];
 		if (k > 0)
 			tau += 0.5 * (c + cprev) *
 				   fabs(grid->height[k] - grid->height[k - 1]);
 		cprev = c;
-		if (tau >= rh->model.input.bg_linearTau && c > 0.0 && as->sca_c[k] / c > a)
-			a = as->sca_c[k] / c;
+		if (tau >= rh->model.input.bg_linearTau && c > 0.0 && ab->sca_c[k] / c > a)
+			a = ab->sca_c[k] / c;
 	}
 	return a;
 }

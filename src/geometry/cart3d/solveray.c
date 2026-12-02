@@ -60,10 +60,10 @@ int main(int argc, char *argv[])
 		to_obs, equilibria_only;
 	int Nspect, Nread, Nrequired, checkPoint,
 		*wave_index = NULL;
-	double     mux, muy, muz, sumsq, *S = NULL, *chi = NULL, *J = NULL;
-	FILE      *fp_out, *fp_ray;
-	XDR        xdrs;
-	ActiveSet *as;
+	double         mux, muy, muz, sumsq, *S = NULL, *chi = NULL, *J = NULL;
+	FILE          *fp_out, *fp_ray;
+	XDR            xdrs;
+	ActiveBuffers *ab;
 
 	linkGeometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
@@ -223,8 +223,8 @@ int main(int argc, char *argv[])
 		Message(rh, "Processing n = %4d, lambda = %9.3f [nm]\n",
 				wave_index[n], rh->model.spectrum.lambda[wave_index[n]]);
 
-		as = &rh->model.spectrum.as[wave_index[n]];
 		alloc_as(rh, wave_index[n], crosscoupling = FALSE);
+		ab = &rh->solver.opacity.buf[wave_index[n]];
 		ExitOnError(rh, Opacity(rh, wave_index[n], 0, to_obs = TRUE, initialize = TRUE));
 		ExitOnError(rh, readBackground(rh, wave_index[n], 0, to_obs = TRUE));
 
@@ -236,8 +236,8 @@ int main(int argc, char *argv[])
 		/* --- Add the continuum opacity and emissivity -- -------------- */
 
 		for (k = 0; k < rh->atmos.Nspace; k++) {
-			chi[k] = as->chi[k] + as->chi_c[k];
-			S[k]   = (as->eta[k] + as->eta_c[k] + as->sca_c[k] * J[k]) / chi[k];
+			chi[k] = ab->chi[k] + ab->chi_c[k];
+			S[k]   = (ab->eta[k] + ab->eta_c[k] + ab->sca_c[k] * J[k]) / chi[k];
 		}
 		result = xdr_int(&xdrs, &wave_index[n]);
 		result &= xdr_vector(&xdrs, (char *) chi, rh->atmos.Nspace,

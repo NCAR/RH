@@ -165,6 +165,8 @@ void freeAtmosphere(RHState *rh)
 	free(rh->atmos.gamma_B);
 	free(rh->atmos.chi_B);
 	free(rh->atmos.N);
+	if (rh->atmos.nH != NULL) freeMatrix(rh, (void **) rh->atmos.nH); /* distribute_nH */
+	rh->atmos.nH = NULL;
 	rh->atmos.T = rh->atmos.ne = rh->atmos.vturb = rh->atmos.nHtot = NULL;
 	rh->atmos.B = rh->atmos.gamma_B = rh->atmos.chi_B = NULL;
 	rh->atmos.N                                       = NULL;
@@ -243,12 +245,8 @@ void freeModel(RHState *rh)
 		   it (SortLambda) --                           -------------- */
 
 	free(rh->model.spectrum.lambda);
-	free(rh->solver.radiation.PRDindex);
-	free(rh->solver.radiation.PRDrow);
-	rh->model.spectrum.lambda     = NULL;
-	rh->solver.radiation.PRDindex = NULL;
-	rh->solver.radiation.PRDrow   = NULL;
-	rh->model.spectrum.Nspect     = 0;
+	rh->model.spectrum.lambda = NULL;
+	rh->model.spectrum.Nspect = 0;
 
 	if (rh->model.rlk_lines != NULL) {
 		for (n = 0; n < rh->model.Nrlk; n++) freeZeeman(rh->model.rlk_lines[n].zm);
@@ -257,6 +255,7 @@ void freeModel(RHState *rh)
 	rh->model.rlk_lines       = NULL;
 	rh->model.Nrlk            = 0;
 	rh->model.kurucz.rlk_read = FALSE;
+	rlk_cleanup(rh); /* the per-point tables of the Kurucz lines */
 
 	if (rh->model.elements != NULL) {
 		for (n = 0; n < rh->model.Nelem; n++) {

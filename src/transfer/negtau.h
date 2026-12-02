@@ -77,8 +77,8 @@ void                   negTauReset(RHState *rh);
 void                   negTauMessage(RHState *rh, char *message, size_t size);
 RH_NODISCARD rh_status negTauStop(RHState *rh);
 
-/* --- The state of the detector between calls, its part of RHState
-	   (rh->negtau, Q-46). The threads of solveSpectrum write detected
+/* --- The state of the detector between calls, its part of the solver
+	   (rh->solver.negtau, Q-46). The threads of solveSpectrum write detected
 	   and read invalid under the mutex; reset and the messages run in
 	   the main thread between sweeps -- --------------- */
 

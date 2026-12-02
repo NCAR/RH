@@ -53,7 +53,7 @@ RH_NODISCARD rh_status getAtomID(RHState *rh, char *atom_file, char atomID[ATOM_
 /* ------- begin -------------------------- readAtom.c -------------- */
 
 /* --- Precondition (Q-66): an ACTIVE atom must have its solver record,
-	   atom->index valid in rh->species (readAtomicModels sets it), since
+	   atom->index valid in rh->solver.species (readAtomicModels sets it), since
 	   readAtom allocates the per-thread accumulators there -- ----- */
 
 rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)

@@ -22,13 +22,13 @@
 
 #define IMU_FILENAME "Imu.dat"
 
-/* --- Stores set of active transitions at each wavelength and pointers
-	   to temporary storage for opacity and emissivity components --  */
+/* --- Stores set of active transitions at each wavelength. The
+	   temporary storage for opacity and emissivity components is the
+	   solver's: ActiveBuffers, below --                -------------- */
 
 typedef struct {
 	int *Nactiveatomrt, *Nactivemolrt,
 		*Nlower, *Nupper, **lower_levels, **upper_levels;
-	double            *chi, *eta, *chip, *chi_c, *eta_c, *sca_c, *chip_c;
 	AtomicTransition **art;
 	MolTransition    **mrt;
 } ActiveSet;
@@ -54,9 +54,9 @@ typedef struct {
 } Spectrum;
 
 /* --- The radiation field and the other fields of Spectrum that are
-	   not the wavelength grid (Q-68): rh->radiation, until the solver
-	   part takes it (rh->solver.radiation). Spectrum keeps the model's
-	   fields: Nspect, lambda, as, vacuum_to_air -- --------------- */
+	   not the wavelength grid (Q-68): the solver's, rh->solver.radiation.
+	   Spectrum keeps the model's fields: Nspect, lambda, as,
+	   vacuum_to_air -- --------------------------------------------- */
 
 typedef struct {
 	bool_t updateJ;
@@ -110,7 +110,7 @@ void free_as(RHState *rh, int nspect, bool_t crosscoupling);
 void freeOpacityPool(RHState *rh);
 
 /* --- The opacity buffers of alloc_as, pooled per thread slot (see
-	   opacity.c), its part of RHState (rh->opacity, Q-46) -- ------ */
+	   opacity.c), its part of the solver (rh->solver.opacity, Q-46) -- ------ */
 
 typedef struct {
 	double *chi_c, *eta_c, *sca_c, *chip_c, *chi, *eta, *chip;

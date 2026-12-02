@@ -402,11 +402,11 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 {
 	const char routineName[] = "readBackground";
 
-	int        recordno, NrecStokes, NskipStokes;
-	bool_t     result = TRUE, done;
-	float     *buffer;
-	ActiveSet *as;
-	rh_status  status;
+	int            recordno, NrecStokes, NskipStokes;
+	bool_t         result = TRUE, done;
+	float         *buffer;
+	ActiveBuffers *ab;
+	rh_status      status;
 
 	RH_TRY(backgroundBuffer(rh, &buffer));
 
@@ -416,7 +416,7 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 		   different threads at the same time. Therefore, we use absolute
 		   offsets here and in writeBackground. --       -------------- */
 
-	as = &rh->model.spectrum.as[nspect];
+	ab = &rh->solver.opacity.buf[nspect];
 
 	if (rh->atmos.moving || rh->atmos.Stokes)
 		recordno = rh->solver.background.backgrrecno[2 * (nspect * rh->model.rays.Nrays + mu) + to_obs];
@@ -437,7 +437,7 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 	/* --- Read background opacity --                    -------------- */
 
 	RH_TRY_GOTO(status, failed,
-				backgroundIO(rh, as->chi_c, NrecStokes, recordno, FALSE, FALSE, buffer, &done));
+				backgroundIO(rh, ab->chi_c, NrecStokes, recordno, FALSE, FALSE, buffer, &done));
 	result &= done;
 	recordno += NskipStokes;
 
@@ -446,7 +446,7 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 	if (rh->solver.background.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical) {
 		if (stokesMode(rh) == FULL_STOKES) {
 			RH_TRY_GOTO(status, failed,
-						backgroundIO(rh, as->chip_c, 3, recordno, FALSE, FALSE, buffer, &done));
+						backgroundIO(rh, ab->chip_c, 3, recordno, FALSE, FALSE, buffer, &done));
 			result &= done;
 		}
 		recordno += 3;
@@ -454,14 +454,14 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 	/* --- Read background emissivity --                 -------------- */
 
 	RH_TRY_GOTO(status, failed,
-				backgroundIO(rh, as->eta_c, NrecStokes, recordno, FALSE, TRUE, buffer, &done));
+				backgroundIO(rh, ab->eta_c, NrecStokes, recordno, FALSE, TRUE, buffer, &done));
 	result &= done;
 	recordno += NskipStokes;
 
 	/* --- Read background scattering opacity --         -------------- */
 
 	RH_TRY_GOTO(status, failed,
-				backgroundIO(rh, as->sca_c, 1, recordno, FALSE, FALSE, buffer, &done));
+				backgroundIO(rh, ab->sca_c, 1, recordno, FALSE, FALSE, buffer, &done));
 	result &= done;
 	free(buffer);
 

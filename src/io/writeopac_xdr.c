@@ -45,11 +45,12 @@ rh_status writeOpacity(RHState *rh)
 
 	bool_t to_obs, initialize, crosscoupling, boundbound, polarized,
 		PRD_angle_dep, result = TRUE;
-	int        Nspace = rh->atmos.Nspace, record, *as_rn, Nrecord;
-	FILE      *fp_out;
-	XDR        xdrs;
-	ActiveSet *as;
-	rh_status  status;
+	int            Nspace = rh->atmos.Nspace, record, *as_rn, Nrecord;
+	FILE          *fp_out;
+	XDR            xdrs;
+	ActiveSet     *as;
+	ActiveBuffers *ab;
+	rh_status      status;
 
 	if (!strcmp(rh->model.input.opac_output, "none")) return RH_OK;
 
@@ -72,6 +73,7 @@ rh_status writeOpacity(RHState *rh)
 
 		if (containsActive(rh, as)) {
 			alloc_as(rh, nspect, crosscoupling = FALSE);
+			ab = &rh->solver.opacity.buf[nspect];
 
 			/* --- Check whether current active set includes a bound-bound
 				   and/or polarized transition and/or angledependent PRD
@@ -88,17 +90,17 @@ rh_status writeOpacity(RHState *rh)
 				for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 					initialize = (mu == 0);
 					RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, mu, to_obs = TRUE, initialize));
-					result &= xdr_vector(&xdrs, (char *) as->chi, Nspace,
+					result &= xdr_vector(&xdrs, (char *) ab->chi, Nspace,
 										 sizeof(double), (xdrproc_t) rh_xdr_double);
-					result &= xdr_vector(&xdrs, (char *) as->eta, Nspace,
+					result &= xdr_vector(&xdrs, (char *) ab->eta, Nspace,
 										 sizeof(double), (xdrproc_t) rh_xdr_double);
 					as_rn[nspect * rh->model.rays.Nrays + mu] = ++record;
 				}
 			} else {
 				RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, 0, to_obs = TRUE, initialize = TRUE));
-				result &= xdr_vector(&xdrs, (char *) as->chi, Nspace,
+				result &= xdr_vector(&xdrs, (char *) ab->chi, Nspace,
 									 sizeof(double), (xdrproc_t) rh_xdr_double);
-				result &= xdr_vector(&xdrs, (char *) as->eta, Nspace,
+				result &= xdr_vector(&xdrs, (char *) ab->eta, Nspace,
 									 sizeof(double), (xdrproc_t) rh_xdr_double);
 				if (rh->atmos.moving || rh->atmos.Stokes ||
 					(rh->model.NPRDactive > 0 && rh->model.input.PRD_angle_dep)) {

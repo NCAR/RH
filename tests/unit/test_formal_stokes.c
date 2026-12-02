@@ -96,9 +96,9 @@ static void slab_init(Slab *slab, int Ndep, bool_t vary, double kscale)
 	rh->atmos.Nspace                  = Ndep;
 	rh->solver.geometry->grid->height = realloc(rh->solver.geometry->grid->height, Ndep * sizeof(double));
 
-	ActiveSet *as = &rh->model.spectrum.as[0];
-	as->chi_c     = realloc(as->chi_c, 4 * Ndep * sizeof(double));
-	as->chip_c    = realloc(as->chip_c, 3 * Ndep * sizeof(double));
+	ActiveBuffers *ab = &rh->solver.opacity.buf[0];
+	ab->chi_c         = realloc(ab->chi_c, 4 * Ndep * sizeof(double));
+	ab->chip_c        = realloc(ab->chip_c, 3 * Ndep * sizeof(double));
 
 	for (int k = 0; k < Ndep; k++) {
 		double t = TAU_MIN * pow(TAU_MAX / TAU_MIN, (double) k / (Ndep - 1)),
@@ -112,13 +112,13 @@ static void slab_init(Slab *slab, int Ndep, bool_t vary, double kscale)
 			   (rho_V), K[1][3] = -chip_c[N] (rho_U), K[2][3] = chip_c[0]
 			   (rho_Q), all over chi_I = 1 --          -------------- */
 
-		as->chi_c[k]             = 1.0;
-		as->chi_c[Ndep + k]      = f * K_ELEMENTS[0];
-		as->chi_c[2 * Ndep + k]  = f * K_ELEMENTS[1];
-		as->chi_c[3 * Ndep + k]  = f * K_ELEMENTS[2];
-		as->chip_c[k]            = f * K_ELEMENTS[3];
-		as->chip_c[Ndep + k]     = f * K_ELEMENTS[4];
-		as->chip_c[2 * Ndep + k] = f * K_ELEMENTS[5];
+		ab->chi_c[k]             = 1.0;
+		ab->chi_c[Ndep + k]      = f * K_ELEMENTS[0];
+		ab->chi_c[2 * Ndep + k]  = f * K_ELEMENTS[1];
+		ab->chi_c[3 * Ndep + k]  = f * K_ELEMENTS[2];
+		ab->chip_c[k]            = f * K_ELEMENTS[3];
+		ab->chip_c[Ndep + k]     = f * K_ELEMENTS[4];
+		ab->chip_c[2 * Ndep + k] = f * K_ELEMENTS[5];
 	}
 }
 
@@ -477,12 +477,12 @@ static void check_psi_bound(bool_t verbose)
 	for (int s = 0; s < 3; s++) {
 		static const double zero[6] = {0.0};
 		const double       *e       = eset[s] ? eset[s] : zero;
-		ActiveSet          *as      = &rh->model.spectrum.as[0];
+		ActiveBuffers      *ab      = &rh->solver.opacity.buf[0];
 		int                 N       = slab.Ndep;
 
 		for (int k = 0; k < N; k++) {
-			for (int n = 0; n < 3; n++) as->chi_c[(n + 1) * N + k] = e[n];
-			for (int n = 0; n < 3; n++) as->chip_c[n * N + k] = e[3 + n];
+			for (int n = 0; n < 3; n++) ab->chi_c[(n + 1) * N + k] = e[n];
+			for (int n = 0; n < 3; n++) ab->chip_c[n * N + k] = e[3 + n];
 		}
 		for (int p = 0; p < 4; p++) {
 			double w = 0.0;
@@ -516,6 +516,7 @@ int main(int argc, char *argv[])
 	rh->solver.geometry->grid->vboundary[BOTTOM] = IRRADIATED;
 
 	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
+	rh->solver.opacity.buf                           = calloc(1, sizeof(ActiveBuffers));
 	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
 	rh->solver.background.backgrflags[0].ispolarized = TRUE;
 	rh->model.input.magneto_optical                  = TRUE;

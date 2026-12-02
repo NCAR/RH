@@ -63,9 +63,11 @@ typedef struct {
 	double  *mux, *muy, *muz, *wmu;
 } Rays;
 
-/* --- The atmosphere: what is read for a column and what is derived
-	   from it. The model's fields (the species, the Kurucz lines, the
-	   angle set) are in RHModel, rh->model (Q-68) -- -------------- */
+/* --- The atmosphere: what is read for a column (Q-68, part 3). The
+	   model's fields (the species, the Kurucz lines, the angle set) are
+	   in RHModel, rh->model, and what is derived from the atmosphere
+	   (the background records, cos_gamma, nHmin, the radiation field)
+	   is the solver's, rh->solver -- -------------------------------- */
 
 typedef struct {
 	char    ID[ATMOS_ID_WIDTH];

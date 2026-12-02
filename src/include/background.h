@@ -73,9 +73,9 @@ RH_NODISCARD rh_status BackgroundOfState(RHState *rh, bool_t write_analyze_outpu
 double                 chemLastChangeReset(RHState *rh);
 
 /* --- The state of the background opacities between calls, their
-	   parts of RHState (Q-46) --                      -------------- */
+	   parts of the solver, rh->solver (Q-46, Q-68) --  -------------- */
 
-/* --- rh->background (background.c): the ne solves so far (with
+/* --- rh->solver.background (background.c): the ne solves so far (with
 	   SOLVE_NE = ITERATION the first starts from scratch). Whether the
 	   Kurucz lines have been read is rh->model.kurucz.rlk_read -- - */
 
@@ -113,7 +113,7 @@ typedef struct {
 	bool_t     rlk_read; /* the Kurucz lines have been read (Q-64, Q-68) */
 } KuruczState;
 
-/* --- rh->hydrogen (hydrogen.c): per depth point, the fractional
+/* --- rh->solver.hydrogen (hydrogen.c): per depth point, the fractional
 	   index into the theta table of H2- free-free and into the
 	   temperature table of H2+ free-free, made by hydrogenPrepare from
 	   atmos.T; and whether the note that a table ends has been
@@ -126,7 +126,7 @@ typedef struct {
 	atomic_flag H2mff_beyond_told, H2pff_beyond_told;
 } HydrogenState;
 
-/* --- rh->chemequil (chemequil.c): the largest change of a log
+/* --- rh->solver.chemequil (chemequil.c): the largest change of a log
 	   density in the last Newton step of the chemical equilibrium of
 	   state, since chemLastChangeReset --             -------------- */
 
