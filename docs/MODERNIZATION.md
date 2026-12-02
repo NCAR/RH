@@ -23,8 +23,8 @@ upstream. Newest changes go at the top of the changelog.
 *Status on 2026-11-29.* The work is on the fork
 [dwijn/RH](https://github.com/dwijn/RH), integration branch `modernize`.
 Every change is a pull request, verified against upstream RH (`c95bdf6`)
-or against its base commit. 295 issues are logged; 183 are fixed and 5
-closed without a fix. Of the 107 open, 37 are on the wishlist.
+or against its base commit. 297 issues are logged; 183 are fixed and 5
+closed without a fix. Of the 109 open, 37 are on the wishlist.
 Plan steps 1–4 (crash fixes, build and hygiene, tests, the solver) are
 done: step 4 closed on 2026-11-23, its research items and the parts not
 needed now on the wishlist (§4). The library track (errors that return,
@@ -32,7 +32,7 @@ no globals; from step 7) is in its phase 4, phases 0 to 3 merged;
 then speed and memory.
 
 - **Wrong answers that looked right, also in upstream RH.**
-  - 127 of the problems found also exist upstream (§3.9), and 86 of them
+  - 129 of the problems found also exist upstream (§3.9), and 86 of them
     are fixed here.
   - **Formal solvers:**
     - 2-D and 3-D long characteristics stopped one section short (B-24):
@@ -557,6 +557,8 @@ SOLVER.md S-5, Results.
 | [B-96](https://github.com/dwijn/RH/issues/678) | low | The tool `avgmolweight` crashes when given one argument instead of two: it checks `argc < 2` but then copies `argv[2]` (the partition-function file), which is NULL, with `strcpy`. The independent review of Q-60 saw `make_h` crash with one argument as well (not traced). Also upstream (`tools/avgmolweight.c:40-46`) | `tools/avgmolweight.c:40-46` | independent review of Q-60, checked by reading 2026-11-28 | open |
 | [B-97](https://github.com/dwijn/RH/issues/700) | low | `J.dat` and `J20.dat` keep the tail of an older, longer file: `writeSpectrum` opens them with `O_WRONLY | O_CREAT` and no `O_TRUNC`, so a run on fewer depth points or wavelengths in a directory that already has these files leaves the old records after its own. Reproduced with rhf1d: FALA_80 run after FAL-C in the same directory writes a `J.dat` of 190896 bytes instead of 186240 (the first 186240 identical). A reader that takes the size from the file, or a restart with `STARTING_J = OLD_J` on another grid, gets stale data. Also upstream (`writespect_xdr.c:119,133`) | `writespect_xdr.c:115,129` | independent review of Q-62, reproduced 2026-11-30 | open |
 | [B-98](https://github.com/dwijn/RH/issues/705) | low | The LTE ion populations of the Kurucz-line elements are computed once and never updated under `SOLVE_NE = ITERATION` or `HYDROSTATIC`: `rlk_prepare` computes `element->n` only when it is NULL, and the free at the end of `Background` that set it back to NULL is skipped in those two modes (it keeps the species for the next call). So every later `Background`, and `BackgroundOfState` in the G evaluations, uses the populations from the first call's n_e (and n_H with `HYDROSTATIC`), although n_e and n_H change; the Kurucz line opacity is not a function of the current state, as `BackgroundOfState` assumes. Found by reading in the independent review of Q-64; the size of the effect is not measured yet. The same guard is upstream (`kurucz.c:573`), not run there | `kurucz.c:475` (`modernize`), `src/physics/kurucz.c:481` (`chrysalis`) | independent review of Q-64, by reading, 2026-11-30 | open |
+| [B-99](https://github.com/dwijn/RH/issues/712) | low | `Imu.dat` keeps the tail of an older, longer file: `initSolution` opens it with `O_RDWR | O_CREAT` and no `O_TRUNC` (`PRD_ANGLE_DEP`), the same defect as B-97 for `J.dat`; a run on a smaller grid in a directory with an older `Imu.dat` leaves the old records after its own. Seen in the two-solves test (Q-67 review): a second atmosphere with fewer points kept the first run's tail, the first 376320 bytes identical. Also upstream (`initial_xdr.c:541`) | `initial_xdr.c:284-286` | independent review of Q-67, 2026-12-01 | open |
+| [B-100](https://github.com/dwijn/RH/issues/713) | low | With `LIMIT_MEMORY`, `Profile` opens its line's profile file on every call (`open(filename, O_RDWR | O_CREAT)`) and never closes it: one descriptor per line per call stays open until the process ends. A run calls it once per line, so a run with many lines holds that many descriptors; a client that solves repeatedly runs out of them. Also upstream (`profile.c:126`) | `profile.c:325` | independent review of Q-67, by reading, 2026-12-01 | open |
 
 ### 3.2 Numerics and convergence
 
@@ -936,6 +938,8 @@ branch. Most severe first.
 | [B-95](https://github.com/dwijn/RH/issues/676) | low | Unbounded `%s` in 19 `sscanf` calls of the data readers overflow fixed buffers on malformed files (model atoms, molecules, line lists, abundances) | — | — |
 | [B-96](https://github.com/dwijn/RH/issues/678) | low | The tool `avgmolweight` crashes when given one argument: it checks for 2 but uses `argv[2]` | — | — |
 | [B-97](https://github.com/dwijn/RH/issues/700) | low | `J.dat` and `J20.dat` are opened without `O_TRUNC` and keep the tail of a longer earlier file | — | — |
+| [B-99](https://github.com/dwijn/RH/issues/712) | low | `Imu.dat` is opened without `O_TRUNC` and keeps the tail of a longer earlier file | — | — |
+| [B-100](https://github.com/dwijn/RH/issues/713) | low | With `LIMIT_MEMORY`, `Profile` opens a profile file per line per call and never closes it | — | — |
 | [N-54](https://github.com/dwijn/RH/issues/498) | low | The height zero point at τ = 1 is interpolated linearly in τ and silently held at the table end when τ = 1 is outside the atmosphere | [#513](https://github.com/dwijn/RH/pull/513) | — |
 | [N-57](https://github.com/dwijn/RH/issues/501) | low | Feautrier's emergent I⁺ = 2P₀ − I⁻ can be negative with an irradiated top | — | — |
 | [N-58](https://github.com/dwijn/RH/issues/502) | low | The `THERMALIZED` boundary intensity B ∓ ΔB/Δτ can be negative over a thin or steep boundary interval | — | — |
