@@ -72,6 +72,11 @@ RH_NODISCARD rh_status readAtmos(RHState *rh, Geometry *geometry);
 
 void freeGeometry(RHState *rh, Geometry *geometry);
 
+/* --- The rays of the model (rh->model.rays) from the angle set and
+	   NRAYS that readInput read; call once, before the atmosphere
+	   reader. Call-once: a later call returns at once, so a changed
+	   angle set or NRAYS has no effect until freeModel (Q-68) -- -- */
+
 RH_NODISCARD rh_status initRays(RHState *rh);
 void                   linkGeometry(RHState *rh);
 void                   fillMesh(RHState *rh, Geometry *geometry);

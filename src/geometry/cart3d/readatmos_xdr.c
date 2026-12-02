@@ -85,8 +85,8 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 	rh->atmos.generation++;
 
 	/* --- What an atmosphere read before holds is freed first: its
-		   input and the geometry built for it, rays included, which
-		   this reader makes again (Q-68) --              -------------- */
+		   input and the geometry built for it. The rays are the
+		   model's (initRays) and stay (Q-68) --          -------------- */
 
 	freeAtmosphere(rh);
 	freeGeometry(rh, geometry);

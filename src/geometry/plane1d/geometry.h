@@ -35,7 +35,9 @@ RH_NODISCARD rh_status convertScales(RHState *rh, Geometry *geometry);
 
 /* --- The rays of the model, once (the angle set and NRAYS read by readInput),
 	   and the geometry's pointer to them: before the atmosphere
-	   reader, and first thing in a program -- ------------------- */
+	   reader, and first thing in a program. Call-once: a later call
+	   returns at once, so a changed NRAYS has no effect until
+	   freeModel -- --------------------------------------------- */
 
 RH_NODISCARD rh_status initRays(RHState *rh);
 void                   linkGeometry(RHState *rh);

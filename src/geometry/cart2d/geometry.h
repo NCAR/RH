@@ -70,6 +70,11 @@ typedef struct Geometry {
 
 /* --- Associated function prototypes --               -------------- */
 
+/* --- The rays of the model (rh->model.rays) from the angle set and
+	   NRAYS that readInput read; call once, before the atmosphere
+	   reader. Call-once: a later call returns at once, so a changed
+	   angle set or NRAYS has no effect until freeModel (Q-68) -- -- */
+
 RH_NODISCARD rh_status initRays(RHState *rh);
 void                   linkGeometry(RHState *rh);
 RH_NODISCARD rh_status fillMesh(RHState *rh, Geometry *geometry);
