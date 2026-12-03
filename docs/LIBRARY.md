@@ -917,6 +917,27 @@ flowchart TB
    things this list did not have: `rho_prd` carried from one solve to the
    next, `Jgas.dat` read from the working directory, and the Kurucz lines
    read on every `Background`.
+   *Phase 4 done 2026-12-03: Q-62 (#703), Q-63 (#704), Q-64 (#707), Q-65
+   (#708), Q-66 (#709–#711), Q-67 (#715), Q-68 (#716–#719). As built:
+   `RHState` is `{ RHModel model; RHAtmos atmos; RHSolver solver; }` plus
+   the error record, the stop hook, the statistics and the command line,
+   which belong to none of the three (phases 5 and 6 place them). The
+   rays are the model's, built once from the options (`initRays`); each
+   geometry splits into the atmosphere's `Grid` and the solver's
+   `Geometry`; the opacity buffers of the active sets are the solver's.
+   No `RHTables`: the static tables stay process-wide, made once (their
+   reference counting is phase 6). The split is of the layout, not of the
+   program flow (decided 2026-12-02): the stand-alone programs still read
+   the atmosphere before they build the model, so the model builders make
+   the solver's records for that first atmosphere, and the atmosphere is
+   still written in place (n_e, n_Htot, the 1-D depth scales); copying
+   the atmosphere into the solver and rebuilding a solver for another
+   atmosphere is the `set_atmos` of phase 6. Until then `freeSolver` must
+   be followed by `freeModel`. The solar-specific values of §3.10 went to
+   `modernize` instead (decided 2026-11-30). Checked: a second solve
+   holds exactly the first one's heap under ASan, LeakSanitizer is clean
+   in every program, and the split costs 0.04-0.05 % in instructions
+   (`claude/RH/evidence/lib-q68-objects-free`).*
 5. **The stand-alone program and its files.** `librh_io` separates from the
    core; background opacity, PRD weights, Jgas and the angle-dependent
    intensities live in memory with the storage policies of §3.7. One `rh`
