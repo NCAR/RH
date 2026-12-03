@@ -945,6 +945,28 @@ flowchart TB
    with its converter (F-5); every path from the configuration (S4); the
    statistics of §3.9 replace `time.out` and `PRINT_CPU`. Results unchanged;
    the output files stay byte-identical.
+   *Agreed 2026-12-02 (survey, proposal and builder check:
+   `claude/RH/evidence/lib-phase5-survey`):* ten steps, about twenty pull
+   requests, each with results unchanged: a test that compares every file
+   a run writes (1 thread) and an `nm` test that the core uses no file
+   I/O, with an allow-list that only shrinks (Q-70); the keyword schema as
+   an options object in the core, `librh_io` begun with the `keyword.input`
+   reader (Q-71); TOML (`tomlc17`), the key mapping first as a docs PR, and
+   `rh --convert` (Q-72); one `rh` program, the geometry operations a
+   table chosen at run time, modes run, ray and gcheck (Q-73); the data
+   readers out of the core, every path from the configuration (Q-74); the
+   store interface and the background (Q-75); PRD weights, Imu and Jgas,
+   `LIMIT_MEMORY` dropped (Q-76); restarts read by the program (Q-77); the
+   writers in `librh_io`, analysis files on request (Q-78); statistics,
+   signals and the thread count (Q-79). In phase 5 `librh_io` fills the
+   internal structs; the descriptor structs come with the API of phase 6.
+   A file moves to `librh_io` only when the core no longer uses it. The
+   legacy `keyword.input` front end converts in memory and keeps today's
+   behaviour and files exactly, quirks included; the new defaults apply to
+   TOML runs. The background file keeps today's record order
+   (byte-identical at 1 thread); the in-memory stores are indexed directly.
+   Bugs found by the survey: B-101 to B-106, Q-69 (the keyword reader's
+   overflow was already B-89 and B-95).
 6. **API and clients.** The public `rh.h`; the env thread pool; Python
    bindings; an inversion-style test driver (many columns, one solver per
    thread, shared model) that exercises C3, C4 and I1 to I5; checkpoint and
@@ -1002,6 +1024,9 @@ on review (user, 2026-11-24).
 | `rhsphere` | **Decided:** retire (phase 1, Q-43); it does not fit the shared driver cleanly | static, unpolarized, angle-averaged PRD only; six special paths in the driver |
 | `HYDROSTATIC` | **Decided:** a 1-D step of the NG solver | changes the atmosphere; a block in G is a later question |
 | `N_THREADS` | **Decided:** an env setting; the configuration sets it for `rh` | threads are a runtime property |
+| `J.dat` | **Decided 2026-12-02:** written only when asked (TOML runs) | 420 GB at 256² × 200; restarts name it explicitly |
+| `chartflow`, `backgrcontr` | **Decided 2026-12-02:** retire (phase 5) | no tests; `chartflow` 2-D only |
+| `keyword.input` and its companion files | **Decided 2026-12-02:** read by `rh` through phase 5 (converted in memory); retired in phase 6, when a separate conversion program may be spun off | one configuration format |
 
 ---
 
@@ -1017,11 +1042,17 @@ on review (user, 2026-11-24).
 5. *Settled 2026-11-30:* the documented rule that a model outlives its
    solvers, from phase 4; reference counting of tables and models, if
    wanted, with the API of phase 6.
-6. Output and checkpoint format of the stand-alone program: RH's XDR
-   files, or a structured format (HDF5, netCDF). The library does not care;
-   `rhanalyze` would need a reader for a new format.
-7. Which TOML parser to vendor (TOML itself is decided), and whether the
-   converter from `keyword.input` lives in C (`rh --convert`) or Python.
-8. Where `Atoms/`, `Molecules/` and `Atmos/` live once runs are
-   self-contained (a `data/` directory?).
-9. A file-based stop as a convenience where signals do not reach the job.
+6. *Settled 2026-12-02:* XDR through phase 5 (byte-identical files, read
+   by `rhanalyze` and the IDL procedures); an HDF5 writer and the
+   checkpoint format are decided in phase 6.
+7. *Settled 2026-12-02:* `tomlc17` (C. K. Tan, MIT) vendored into
+   `librh_io`; the converter is in C (`rh --convert`), sharing the
+   `keyword.input` reader.
+8. *Settled 2026-12-02:* `Atoms/`, `Molecules/` and `Atmos/` stay where they
+   are in the repository; the configuration names a data directory
+   (`[data] dir`) for the physics tables, each table also by its own key,
+   installed to `share/rh/`; atom, molecule and atmosphere files are named
+   in the configuration.
+9. *Settled 2026-12-02:* an optional stop file (`[run] stop_file`), off
+   by default, checked at the same boundaries as the signals; legacy runs
+   keep `STOP_RH`.
