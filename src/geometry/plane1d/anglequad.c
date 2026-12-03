@@ -48,7 +48,7 @@ rh_status initRays(RHState *rh)
 									 1.0 / 15.0};
 
 	/* --- Once: the model's rays are the same for every atmosphere.
-		   Nrays is read into the model's rays in readinput.c -- ------ */
+		   Nrays is read into the model's rays in options.c -- ------ */
 
 	if (rays->mux != NULL) return RH_OK;
 

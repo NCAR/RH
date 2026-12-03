@@ -31,11 +31,10 @@
 
 	   Keywords with KEYWORD_REQUIRED required always have to be set;
 	   a fatal error will occur otherwise. In case of a KEYWORD_DEFAULT
-	   the default (set in the structure initialization for theKeywords,
-	   in the readInput routines of each of the RH codes) is used when
-	   the keyword has not been set. A warning that the default has been
-	   overridden is issued when the keyword is set. In the case of
-	   KEYWORD_OPTIONAL no such warning is issued.
+	   the default (set in the table of optionsInit, src/model/options.c)
+	   is used when the keyword has not been set. A warning that the
+	   default has been overridden is issued when the keyword is set. In
+	   the case of KEYWORD_OPTIONAL no such warning is issued.
 
 	   The setValue pointers should point to functions that translate
 	   the string input value to the proper type and store the latter

@@ -202,6 +202,75 @@ static void testReadInput(void)
 	remove(path2);
 }
 
+/* --- The options object: the length limit of a value (159 characters
+	   fit, 160 do not), a second optionsInit/readInput on the same rh
+	   starts afresh, and the table points into this rh -- --------- */
+
+static const Keyword *findKeyword(const char *name)
+{
+	int n;
+
+	for (n = 0; n < rh->options.Nkeyword; n++)
+		if (!strcmp(rh->options.keyword[n].keyword, name)) return &rh->options.keyword[n];
+	return NULL;
+}
+
+static void testOptionsObject(void)
+{
+	char           value[MAX_VALUE_LENGTH + 1], path[] = "test_config_XXXXXX";
+	const Keyword *k;
+	FILE          *fp;
+
+	optionsInit(rh);
+	memset(value, 'x', MAX_VALUE_LENGTH);
+	value[MAX_VALUE_LENGTH - 1] = '\0';
+	CHECK_OK(optionsSet(rh, "ATMOS_FILE", value));
+	CHECK(strlen(findKeyword("ATMOS_FILE")->value) == MAX_VALUE_LENGTH - 1,
+		  "optionsSet: a value of %d characters is not stored whole", MAX_VALUE_LENGTH - 1);
+	value[MAX_VALUE_LENGTH - 1] = 'x';
+	value[MAX_VALUE_LENGTH]     = '\0';
+	expectError(optionsSet(rh, "ATMOS_FILE", value), RH_E_INPUT, "optionsSet",
+				"optionsSet, a value of 160 characters");
+
+	/* --- A second optionsInit resets the flags and the values -- --- */
+
+	CHECK(findKeyword("ATMOS_FILE")->set, "ATMOS_FILE not set after optionsSet");
+	CHECK_OK(optionsSet(rh, "SOLVER", "NG"));
+	optionsInit(rh);
+	CHECK(!findKeyword("ATMOS_FILE")->set && findKeyword("ATMOS_FILE")->value[0] == '\0' &&
+			  !findKeyword("SOLVER")->set && !strcmp(findKeyword("SOLVER")->value, "ANDERSON"),
+		  "optionsInit does not reset the table");
+
+	/* --- Likewise readInput on the same rh: the keyword that the first
+		   file set is unset in the second --               ------- */
+
+	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\nN_MAX_SCATTER = 7\n")) == NULL) return;
+	fclose(fp);
+	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
+	CHECK_OK(readInput(rh));
+	CHECK(findKeyword("N_MAX_SCATTER")->set, "N_MAX_SCATTER not set by the first file");
+	CHECK_OK(readInput(rh));
+	CHECK(findKeyword("N_MAX_SCATTER")->set, "N_MAX_SCATTER not set by the second read of the same file");
+	remove(path);
+	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n")) == NULL) return;
+	fclose(fp);
+	CHECK_OK(readInput(rh));
+	CHECK(!findKeyword("N_MAX_SCATTER")->set && !strcmp(findKeyword("N_MAX_SCATTER")->value, "5"),
+		  "readInput: N_MAX_SCATTER of the first file is left in the second");
+	remove(path);
+
+	/* --- The pointers are into this rh --                 ---------- */
+
+	k = findKeyword("ITER_LIMIT");
+	CHECK(k != NULL && k->pointer == &rh->model.input.iterLimit, "ITER_LIMIT does not point into rh");
+	k = findKeyword("ATMOS_FILE");
+	CHECK(k != NULL && k->pointer == rh->model.input.atmos_input,
+		  "ATMOS_FILE does not point into rh");
+	k = findKeyword("PRINT_CPU");
+	CHECK(k != NULL && k->pointer == &rh->stats.printCPU, "PRINT_CPU does not point into rh");
+	ClearError(rh);
+}
+
 /* --- --show-keywords: readInput prints the keyword table to stderr and
 	   returns RH_OK; the program ends after it (Q-60: it used to end
 	   the process inside readInput) --               -------------- */
@@ -255,6 +324,7 @@ int main(void)
 	testSetters();
 	testReadValues();
 	testReadInput();
+	testOptionsObject();
 	testShowKeywords();
 
 	return check_summary("test_config");

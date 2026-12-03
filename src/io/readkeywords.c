@@ -15,7 +15,7 @@
 
 #define COMMENT_CHAR "#"
 
-/* ------- begin -------------------------- readInput.c ------------- */
+/* ------- begin -------------------------- readkeywords.c ---------- */
 
 rh_status readInput(RHState *rh)
 {
@@ -55,4 +55,4 @@ rh_status readInput(RHState *rh)
 	if (rh->commandline.showkeywords) optionsShow(rh);
 	return RH_OK;
 }
-/* ------- end ---------------------------- readInput.c ------------- */
+/* ------- end ---------------------------- readkeywords.c ---------- */
