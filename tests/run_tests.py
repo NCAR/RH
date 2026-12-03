@@ -20,8 +20,10 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    regular file of the candidate's 1-thread run directory
                    with the baseline's, byte for byte (the cases and the
                    2d/mem case; not 1d/kurucz_blank, which has no baseline run).
-                   Excluded: the files the harness writes (log.log,
-                   time.txt), time.out and stats.toml. A file on one side
+                   Excluded, at the top of the run directory only: the
+                   files the harness writes (log.log, time.txt), time.out
+                   and stats.toml. Fails too when a run directory is missing
+                   or empty, or lacks spectrum.out. A file on one side
                    only fails, unless named in --allow-missing. Only the
                    baseline-vs-candidate comparisons at 1 thread are
                    compared this way; the comparisons at other thread

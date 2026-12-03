@@ -71,38 +71,69 @@ def compare_spectra(a, b, tol=1e-8, exact=False, stokes=None):
     return 0, f"match (tol {tol:.0e}): {summary}"
 
 
-def _regular_files(d):
-    """{relative path: absolute path} of the regular files below d (symlinks,
-    which the run directories use for Atoms/ and the like, are not files of the
-    run)."""
-    found = {}
-    for top, dirs, files in os.walk(d):
+def _scan(d):
+    """({relative path: absolute path} of the regular files below d,
+    {relative path: link target} of its symlinks, to files and to directories
+    (not followed))."""
+    files, links = {}, {}
+    for top, dirs, names in os.walk(d):
         dirs.sort()
-        for f in sorted(files):
+        for f in sorted(names + [x for x in dirs if os.path.islink(os.path.join(top, x))]):
             p = os.path.join(top, f)
-            if os.path.isfile(p) and not os.path.islink(p):
-                found[os.path.relpath(p, d)] = p
-    return found
+            rel = os.path.relpath(p, d)
+            if os.path.islink(p):
+                links[rel] = os.readlink(p)
+            elif os.path.isfile(p):
+                files[rel] = p
+    return files, links
 
 
-def compare_dirs(base, cand, exclude=(), allow_missing=()):
+def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.out",)):
     """Compare every regular file below the run directories base and cand byte
-    for byte (run_tests.py --exact-all). exclude and allow_missing are lists of
-    names or glob patterns (matched against the path relative to the run
-    directory and against its last component): excluded files are not looked
-    at; a file present on one side only fails unless allow_missing names it.
+    for byte (run_tests.py --exact-all). exclude: file names (or glob patterns)
+    of the run directory's top level, not looked at; the pattern is matched
+    against the whole path relative to the run directory, so log.log does not
+    exclude sub/log.log. allow_missing: names or glob patterns (matched against
+    the relative path and its last component) of files that may be on one side
+    only; else a file on one side only fails.
+
+    The comparison also fails when a directory does not exist, when either has
+    no file left after the exclusions, and when a file of required (the result
+    the run is for: spectrum.out) is not among those compared on both sides: a
+    comparison of nothing must not pass. Symlinks are not followed: they are
+    counted, and a symlink on one side only, or with another target on the
+    two sides, is a difference.
 
     Returns (ok, summary, lines): summary "N files compared, N identical, N
-    differing, N missing"; lines one entry per differing or missing file
-    (name, size each side, first differing offset)."""
+    differing, N missing, N symlinks"; lines one entry per problem (name,
+    size each side, first differing offset)."""
     def matches(rel, patterns):
         return any(fnmatch.fnmatchcase(rel, p) or fnmatch.fnmatchcase(os.path.basename(rel), p)
                    for p in patterns)
 
-    fb = {k: v for k, v in _regular_files(base).items() if not matches(k, exclude)}
-    fc = {k: v for k, v in _regular_files(cand).items() if not matches(k, exclude)}
-    same = diff = missing = tolerated = 0
+    def excluded(rel):
+        return any(fnmatch.fnmatchcase(rel, p) for p in exclude)
+
     lines = []
+    for what, d in (("baseline", base), ("candidate", cand)):
+        if not os.path.isdir(d):
+            lines.append("%s run directory does not exist: %s" % (what, d))
+    if lines:
+        return False, "no run directory", lines
+    (fb, lb), (fc, lc) = _scan(base), _scan(cand)
+    fb = {k: v for k, v in fb.items() if not excluded(k)}
+    fc = {k: v for k, v in fc.items() if not excluded(k)}
+    lb = {k: v for k, v in lb.items() if not excluded(k)}
+    lc = {k: v for k, v in lc.items() if not excluded(k)}
+    for what, f in (("baseline", fb), ("candidate", fc)):
+        if not f:
+            lines.append("no files in the %s run directory (after the exclusions)" % what)
+    for r in required:
+        if r not in fb or r not in fc:
+            lines.append("required file %s is not among the files compared on both sides "
+                         "(baseline: %s, candidate: %s)" % (
+                             r, "yes" if r in fb else "no", "yes" if r in fc else "no"))
+    same = diff = missing = tolerated = 0
     for rel in sorted(set(fb) | set(fc)):
         if rel not in fb or rel not in fc:
             only = "baseline" if rel not in fc else "candidate"
@@ -133,8 +164,18 @@ def compare_dirs(base, cand, exclude=(), allow_missing=()):
             diff += 1
             lines.append("differs: %s (baseline %d bytes, candidate %d bytes, first difference at "
                          "offset %d)" % (rel, sb, sc, offset))
-    summary = "%d files compared, %d identical, %d differing, %d missing" % (
-        same + diff, same, diff, missing)
+    nlink = ldiff = 0
+    for rel in sorted(set(lb) | set(lc)):
+        if lb.get(rel) == lc.get(rel):
+            nlink += 1
+        elif matches(rel, allow_missing) and (rel not in lb or rel not in lc):
+            tolerated += 1
+        else:
+            ldiff += 1
+            lines.append("symlink differs: %s (baseline -> %s, candidate -> %s)" % (
+                rel, lb.get(rel, "(none)"), lc.get(rel, "(none)")))
+    summary = "%d files compared, %d identical, %d differing, %d missing, %d symlinks skipped" % (
+        same + diff, same, diff, missing, nlink + ldiff)
     if tolerated:
         summary += " (+%d one-sided, allowed)" % tolerated
-    return diff == 0 and missing == 0, summary, lines
+    return not lines, summary, lines

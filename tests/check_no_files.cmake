@@ -2,11 +2,14 @@
 # references of every archive member; names are normalised (below) and those in
 # the file-I/O set are looked up in the allow-list tests/librh_file_allowlist.txt,
 # one line "member symbol" per pair found when the guard was introduced. The
-# test FAILS for a (member, symbol) pair that is found and not listed. A listed
-# pair that is no longer found is only reported ("stale, remove it from the
-# allow-list"): fortify variants and other platforms must not break CI, and
-# phase 5 shrinks the list to empty one member at a time. The PR check is that
-# no pair is stale on the gcc build.
+# test FAILS for a (member, symbol) pair that is found and not listed. The
+# guard is per (member, symbol), not per call site: a second fopen in an object
+# that already has one is not seen. A listed pair that is no longer found is
+# "stale, remove it from the allow-list": with -DSTRICT_STALE=ON it fails (CMake
+# sets it on Linux with GCC, where the list was made), else it is only printed,
+# so that fortify variants and other platforms cannot break CI. A stale pair
+# left in the list would otherwise be a free pass to reintroduce the call.
+# Phase 5 shrinks the list to empty one member at a time.
 #
 # The set is about opening, mapping, reading and removing files, not about the
 # log: calls on a FILE* the library was given or on stdout/stderr cannot be told
@@ -14,22 +17,28 @@
 # fputs, fputc, putc, fwrite (GCC turns fprintf(stderr, "text") into fwrite),
 # fflush (alloc.c and error.c flush stdout and stderr; the log sink is a FILE*
 # made by the program), printf, and write (fpehandler.c writes to STDERR_FILENO
-# from a signal handler). Every object that writes a file of its own also
-# references fopen or open, which are in the set. Also left out because only
-# next to a listed fopen: fileno, feof, setvbuf.
+# from a signal handler); their _unlocked variants likewise. Every object that
+# writes a file of its own also references fopen or open, which are in the set.
+# Also left out because only next to a listed fopen: fileno, feof, setvbuf.
+#
+# KNOWN BLIND SPOT: because fwrite, fprintf, fputs, fputc and write are not
+# checked, a core function that writes to a FILE* or file descriptor handed in
+# by the caller is invisible to this test. Reviewers of phase-5 PRs must watch
+# for FILE* and fd parameters in the core themselves.
 #
 # Normalisation: a leading underscore is dropped (macOS: _fopen; glibc's
 # __names are handled first); glibc variants map to the plain name:
 # fopen64 -> fopen, pread64, mmap64, ..., __xstat/__xstat64/__fxstat*/__lxstat*/
-# stat64 -> stat/fstat/lstat, __open_2/__open64_2/__openat_2 -> open/openat,
+# stat64 -> stat/fstat/lstat, __fxstatat -> fstatat, __open_2/__open64_2/__openat_2 -> open/openat,
 # __X_chk -> X (__fread_chk, __fgets_chk, __read_chk, __pread64_chk, ...),
-# __isoc99_fscanf and __isoc23_fscanf -> fscanf. A trailing 64 is dropped when
-# that gives a name in the set.
+# __isoc99_fscanf and __isoc23_fscanf -> fscanf, newfstatat -> fstatat,
+# X_unlocked and __X_unlocked_chk -> X (fread_unlocked -> fread). A trailing 64
+# is dropped when that gives a name in the set.
 #
 # Positive control as in check_no_exit.cmake: the library always references
 # abort; if nm shows none (GCC LTO objects), the check would mean nothing.
 #
-#   cmake -DNM=<nm> -DLIB=<librh.a> -DALLOWLIST=<file> -P check_no_files.cmake
+#   cmake -DNM=<nm> -DLIB=<librh.a> -DALLOWLIST=<file> [-DSTRICT_STALE=ON] -P check_no_files.cmake
 #   add -DREGENERATE=<file> to write the pairs found as a new allow-list
 
 if(NOT NM OR NOT LIB OR NOT ALLOWLIST)
@@ -39,8 +48,9 @@ endif()
 
 set(fileio fopen freopen fdopen fclose fread fgets fgetc getc fscanf fseek fseeko ftell ftello
     rewind open openat creat close read pread pwrite lseek mmap munmap msync ftruncate
-    stat fstat lstat access unlink remove rename mkdir opendir readdir xdrstdio_create
-    popen tmpfile mkstemp)
+    stat fstat lstat fstatat statx access unlink remove rename mkdir rmdir readlink realpath
+    chdir opendir readdir closedir dup dup2 fgetpos fsetpos ungetc fsync fdatasync
+    xdrstdio_create popen tmpfile mkstemp mkostemp)
 
 function(normalise name out)
   set(n "${name}")
@@ -52,6 +62,8 @@ function(normalise name out)
       set(n fstat)
     elseif(n MATCHES "^__lxstat(64)?$")
       set(n lstat)
+    elseif(n MATCHES "^__fxstatat(64)?$")
+      set(n fstatat)
     elseif(n MATCHES "^__(open|openat)(64)?_2$")
       set(n "${CMAKE_MATCH_1}")
     elseif(n MATCHES "^__(.+)_chk$")
@@ -59,8 +71,17 @@ function(normalise name out)
     elseif(n MATCHES "^__isoc(99|23)_(.+)$")
       set(n "${CMAKE_MATCH_2}")
     endif()
+    if(n MATCHES "^__(.+)_unlocked(_chk)?$")
+      set(n "${CMAKE_MATCH_1}")
+    endif()
   elseif(n MATCHES "^_(.+)$")
     set(n "${CMAKE_MATCH_1}")            # macOS
+  endif()
+  if(n STREQUAL "newfstatat")
+    set(n fstatat)
+  endif()
+  if(n MATCHES "^(.+)_unlocked(_chk)?$")
+    set(n "${CMAKE_MATCH_1}")
   endif()
   if(NOT n IN_LIST fileio AND n MATCHES "^(.+)64$" AND CMAKE_MATCH_1 IN_LIST fileio)
     set(n "${CMAKE_MATCH_1}")
@@ -136,6 +157,10 @@ foreach(p IN LISTS allowed)
 endforeach()
 if(stale)
   list(JOIN stale "\n  " text)
+  if(STRICT_STALE)
+    message(FATAL_ERROR "stale, remove from the allow-list ${ALLOWLIST} (no longer found; a "
+                        "pair left in the list would let the call come back unseen):\n  ${text}")
+  endif()
   message(STATUS "stale, remove from the allow-list ${ALLOWLIST}:\n  ${text}")
 endif()
 if(new)

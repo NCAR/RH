@@ -148,7 +148,9 @@ for changes that must not alter a single bit (memory management).
 `--exact-all` (Q-70, phase 5 of the library track) also compares **every
 regular file** of the 1-thread run directories with the baseline's, byte for
 byte, so that a change of any output file shows: the cases and `2d/mem`, not the
-files the harness writes (`log.log`, `time.txt`) nor `time.out` and `stats.toml`.
+files the harness writes (`log.log`, `time.txt`) nor `time.out` and `stats.toml` (excluded at the top of the run directory only).
+The comparison fails when a run directory is missing or empty, or lacks `spectrum.out`; symlinks are
+counted, not followed, and differ when on one side only or with other targets.
 A file on one side only fails unless named in `--allow-missing NAME[,NAME...]`
 (glob patterns). The comparisons at more threads are those of `--exact` (the
 order of the records of `background.dat` and `brs.out`, and the spectra at the

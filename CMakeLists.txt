@@ -289,9 +289,17 @@ set_tests_properties(librh_no_exit PROPERTIES LABELS unit)
 # file-I/O functions (fopen, open, mmap, pread/pwrite, xdrstdio_create, ...,
 # with their glibc variants) except the (object, symbol) pairs of the
 # allow-list, which may only shrink. Same nm requirements as librh_no_exit.
+# A stale allow-list pair fails on Linux with GCC (where the list was made), and
+# is only reported elsewhere.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+  set(RH_STRICT_STALE ON)
+else()
+  set(RH_STRICT_STALE OFF)
+endif()
 add_test(NAME librh_no_files
          COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh>
                  -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/librh_file_allowlist.txt
+                 -DSTRICT_STALE=${RH_STRICT_STALE}
                  -P ${PROJECT_SOURCE_DIR}/tests/check_no_files.cmake)
 set_tests_properties(librh_no_files PROPERTIES LABELS unit)
 
