@@ -60,11 +60,12 @@ int main(int argc, char *argv[])
 	bool_t result, crosscoupling, to_obs, initialize,
 		boundbound, PRD_angle_dep, polarized_as,
 		polarized_c, angle_dep, analyze_output, equilibria_only;
-	int        Nspect, Nread, *wave_index, checkPoint;
-	double     wmux, wmuz, *I, *J, *Psi, *S, *chi, *Fx, *Fz;
-	FILE      *fp_out = NULL, *fp_flow = NULL;
-	XDR        xdrs;
-	ActiveSet *as;
+	int            Nspect, Nread, *wave_index, checkPoint;
+	double         wmux, wmuz, *I, *J, *Psi, *S, *chi, *Fx, *Fz;
+	FILE          *fp_out = NULL, *fp_flow = NULL;
+	XDR            xdrs;
+	ActiveSet     *as;
+	ActiveBuffers *ab;
 
 	linkGeometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
@@ -75,14 +76,14 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	rh->radiation.updateJ = FALSE;
+	rh->solver.radiation.updateJ = FALSE;
 
 	getCPU(rh, 1, TIME_START, NULL);
 	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	ExitOnError(rh, readAtmos(rh));
 	if (rh->atmos.Stokes) Bproject(rh);
-	ExitOnError(rh, fillMesh(rh, rh->geometry));
+	ExitOnError(rh, fillMesh(rh, rh->solver.geometry));
 
 	rh->model.input.startJ = OLD_J;
 
@@ -96,7 +97,7 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, Background(rh, analyze_output = FALSE, equilibria_only = TRUE));
 
-	if ((rh->atmos.fd_background =
+	if ((rh->solver.background.fd_background =
 			 open(rh->model.input.background_File, O_RDONLY, 0)) == -1) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unable to open inputfile %s",
 			  rh->model.input.background_File);
@@ -148,12 +149,13 @@ int main(int argc, char *argv[])
 
 		as = &rh->model.spectrum.as[wave_index[n]];
 		alloc_as(rh, wave_index[n], crosscoupling = FALSE);
+		ab = &rh->solver.opacity.buf[wave_index[n]];
 
 		if (rh->model.input.limit_memory) {
 			J = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 			ExitOnError(rh, readJlambda(rh, wave_index[n], J));
 		} else {
-			J = rh->radiation.J[wave_index[n]];
+			J = rh->solver.radiation.J[wave_index[n]];
 		}
 
 		/* --- Check whether current active set includes a bound-bound
@@ -164,10 +166,10 @@ int main(int argc, char *argv[])
 		boundbound    = containsBoundBound(rh, as);
 		PRD_angle_dep = (containsPRDline(rh, as) && rh->model.input.PRD_angle_dep);
 		polarized_as  = containsPolarized(rh, as);
-		polarized_c   = rh->atmos.backgrflags[wave_index[n]].ispolarized;
+		polarized_c   = rh->solver.background.backgrflags[wave_index[n]].ispolarized;
 		angle_dep     = (polarized_as || polarized_c || PRD_angle_dep ||
                      (rh->atmos.moving &&
-                      (boundbound || rh->atmos.backgrflags[wave_index[n]].hasline)));
+                      (boundbound || rh->solver.background.backgrflags[wave_index[n]].hasline)));
 
 		if (angle_dep) {
 			for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
@@ -176,19 +178,19 @@ int main(int argc, char *argv[])
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					initialize = (mu == 0 && to_obs == 0);
 
-					if (initialize || rh->atmos.backgrflags[wave_index[n]].hasline)
+					if (initialize || rh->solver.background.backgrflags[wave_index[n]].hasline)
 						ExitOnError(rh, readBackground(rh, wave_index[n], mu, to_obs));
 
 					if (initialize || boundbound)
 						ExitOnError(rh, Opacity(rh, wave_index[n], mu, to_obs, initialize));
 
 					for (k = 0; k < rh->atmos.Nspace; k++) {
-						chi[k] = as->chi[k] + as->chi_c[k];
-						S[k]   = (as->eta[k] + as->eta_c[k] +
-                                as->sca_c[k] * J[k]) /
+						chi[k] = ab->chi[k] + ab->chi_c[k];
+						S[k]   = (ab->eta[k] + ab->eta_c[k] +
+                                ab->sca_c[k] * J[k]) /
 							   chi[k];
 					}
-					ExitOnError(rh, Piecewise_Bezier3_2D(rh, rh->geometry, wave_index[n], mu, to_obs,
+					ExitOnError(rh, Piecewise_Bezier3_2D(rh, rh->solver.geometry, wave_index[n], mu, to_obs,
 														 chi, S, I, Psi));
 
 					if (to_obs) {
@@ -214,16 +216,16 @@ int main(int argc, char *argv[])
 				   filled (B-37) --                       -------------- */
 
 			for (k = 0; k < rh->atmos.Nspace; k++) {
-				chi[k] = as->chi[k] + as->chi_c[k];
-				S[k]   = (as->eta[k] + as->eta_c[k] +
-                        as->sca_c[k] * J[k]) /
+				chi[k] = ab->chi[k] + ab->chi_c[k];
+				S[k]   = (ab->eta[k] + ab->eta_c[k] +
+                        ab->sca_c[k] * J[k]) /
 					   chi[k];
 			}
 			for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 				wmux = rh->model.rays.mux[mu] * rh->model.rays.wmu[mu];
 				wmuz = rh->model.rays.muz[mu] * rh->model.rays.wmu[mu];
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
-					ExitOnError(rh, Piecewise_Bezier3_2D(rh, rh->geometry, wave_index[n], mu,
+					ExitOnError(rh, Piecewise_Bezier3_2D(rh, rh->solver.geometry, wave_index[n], mu,
 														 to_obs, chi, S, I, Psi));
 
 					if (to_obs) {
@@ -274,7 +276,7 @@ int main(int argc, char *argv[])
 	free(Fz);
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
-	freeGeometry(rh, rh->geometry);
+	freeGeometry(rh, rh->solver.geometry);
 
 	freeGrid(rh);
 	freeRun(rh);

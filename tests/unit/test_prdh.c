@@ -174,15 +174,15 @@ static void check_jgas(void)
 	double  **Jtab, **Jmem, **J, *I, wmu, maxrel = 0.0;
 
 	makeGrid(N);
-	rh->model.rays.Nrays  = Nrays;
-	rh->atmos.Nspace      = Nspace;
-	rh->model.Nactiveatom = 0;
-	rh->radiation.v_los   = matrix_double(rh, Nrays, Nspace);
+	rh->model.rays.Nrays       = Nrays;
+	rh->atmos.Nspace           = Nspace;
+	rh->model.Nactiveatom      = 0;
+	rh->solver.radiation.v_los = matrix_double(rh, Nrays, Nspace);
 	for (mu = 0; mu < Nrays; mu++)
 		for (k = 0; k < Nspace; k++)
-			rh->radiation.v_los[mu][k] = (k % 3 == 0) ? 0.0 : 2.0e4 * (2.0 * urand() - 1.0); /* m/s */
+			rh->solver.radiation.v_los[mu][k] = (k % 3 == 0) ? 0.0 : 2.0e4 * (2.0 * urand() - 1.0); /* m/s */
 
-	rh->radiation.Jgas = matrix_double(rh, N, Nspace);
+	rh->solver.radiation.Jgas = matrix_double(rh, N, Nspace);
 	CHECK_OK(initJgasLocks(rh));
 	rh->model.input.prdh_limit_mem = FALSE;
 	CHECK(initPRDhTables(rh) == RH_OK, "initPRDhTables failed: %s", rh->error.message);
@@ -194,7 +194,7 @@ static void check_jgas(void)
 
 	for (rest = 0; rest < 2; rest++) {
 		rh->model.input.prdh_limit_mem = rest; /* first the table, then on the fly */
-		memset(rh->radiation.Jgas[0], 0, (size_t) N * Nspace * sizeof(double));
+		memset(rh->solver.radiation.Jgas[0], 0, (size_t) N * Nspace * sizeof(double));
 		srand(7);
 		for (la = 0; la < N; la++) {
 			for (mu = 0; mu < Nrays; mu++) {
@@ -207,7 +207,7 @@ static void check_jgas(void)
 				}
 			}
 		}
-		memcpy((rest ? Jmem : Jtab)[0], rh->radiation.Jgas[0], (size_t) N * Nspace * sizeof(double));
+		memcpy((rest ? Jmem : Jtab)[0], rh->solver.radiation.Jgas[0], (size_t) N * Nspace * sizeof(double));
 	}
 	freeJgasBuffer();
 

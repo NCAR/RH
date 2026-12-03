@@ -288,8 +288,8 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 
 		/* --- Initialize the flags for this wavelength -- -------------- */
 
-		rh->atmos.backgrflags[nspect].hasline     = FALSE;
-		rh->atmos.backgrflags[nspect].ispolarized = FALSE;
+		rh->solver.background.backgrflags[nspect].hasline     = FALSE;
+		rh->solver.background.backgrflags[nspect].ispolarized = FALSE;
 
 		/* --- Initialize angle-independent quantities --  -------------- */
 
@@ -448,10 +448,10 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 									   chip, &backgrflags) != RH_OK)
 							return;
 						if (backgrflags.hasline) {
-							rh->atmos.backgrflags[nspect].hasline = TRUE;
+							rh->solver.background.backgrflags[nspect].hasline = TRUE;
 							if (backgrflags.ispolarized) {
-								NrecStokes                                = 4;
-								rh->atmos.backgrflags[nspect].ispolarized = TRUE;
+								NrecStokes                                            = 4;
+								rh->solver.background.backgrflags[nspect].ispolarized = TRUE;
 								if (rh->model.input.magneto_optical) {
 									for (k = 0; k < 3 * rh->atmos.Nspace; k++)
 										chip_c[k] += chip[k];
@@ -471,10 +471,10 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 						backgrflags = rlk_opacity(rh, wavelength, nspect, mu, to_obs,
 												  chi, eta, scatt, chip);
 						if (backgrflags.hasline) {
-							rh->atmos.backgrflags[nspect].hasline = TRUE;
+							rh->solver.background.backgrflags[nspect].hasline = TRUE;
 							if (backgrflags.ispolarized) {
-								NrecStokes                                = 4;
-								rh->atmos.backgrflags[nspect].ispolarized = TRUE;
+								NrecStokes                                            = 4;
+								rh->solver.background.backgrflags[nspect].ispolarized = TRUE;
 								if (rh->model.input.magneto_optical) {
 									for (k = 0; k < 3 * rh->atmos.Nspace; k++)
 										chip_c[k] += chip[k];
@@ -500,10 +500,10 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 										 &backgrflags) != RH_OK)
 						return;
 					if (backgrflags.hasline) {
-						rh->atmos.backgrflags[nspect].hasline = TRUE;
+						rh->solver.background.backgrflags[nspect].hasline = TRUE;
 						if (backgrflags.ispolarized) {
-							NrecStokes                                = 4;
-							rh->atmos.backgrflags[nspect].ispolarized = TRUE;
+							NrecStokes                                            = 4;
+							rh->solver.background.backgrflags[nspect].ispolarized = TRUE;
 							if (rh->model.input.magneto_optical) {
 								for (k = 0; k < 3 * rh->atmos.Nspace; k++)
 									chip_c[k] += chip[k];
@@ -520,8 +520,8 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 							   line was found at this wavelength --  -------------- */
 
 					if ((mu == rh->model.rays.Nrays - 1 && to_obs) ||
-						(rh->atmos.backgrflags[nspect].hasline &&
-						 (rh->atmos.moving || rh->atmos.backgrflags[nspect].ispolarized))) {
+						(rh->solver.background.backgrflags[nspect].hasline &&
+						 (rh->atmos.moving || rh->solver.background.backgrflags[nspect].ispolarized))) {
 
 						/* --- Reserve the records of this block. Entries
 							   that were not written since the previous
@@ -531,9 +531,9 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 
 						if (reserveRecords(rh, job, nspect, &recno) != RH_OK) return;
 						for (n = 0; n < sc->Npending; n++)
-							rh->atmos.backgrrecno[sc->pending[n]] = recno;
-						sc->Npending                 = 0;
-						rh->atmos.backgrrecno[index] = recno;
+							rh->solver.background.backgrrecno[sc->pending[n]] = recno;
+						sc->Npending                             = 0;
+						rh->solver.background.backgrrecno[index] = recno;
 						if (writeBackground(rh, nspect, mu, to_obs, chi_c, eta_c, sca_c, chip_c,
 											&Nwrite) != RH_OK)
 							return;
@@ -552,7 +552,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 							   &backgrflags) != RH_OK)
 					return;
 				if (backgrflags.hasline) {
-					rh->atmos.backgrflags[nspect].hasline = TRUE;
+					rh->solver.background.backgrflags[nspect].hasline = TRUE;
 					for (k = 0; k < rh->atmos.Nspace; k++) {
 						chi_c[k] += chi[k];
 						eta_c[k] += eta[k];
@@ -565,7 +565,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 				backgrflags = rlk_opacity(rh, wavelength, nspect, 0, TRUE,
 										  chi, eta, scatt, NULL);
 				if (backgrflags.hasline) {
-					rh->atmos.backgrflags[nspect].hasline = TRUE;
+					rh->solver.background.backgrflags[nspect].hasline = TRUE;
 					for (k = 0; k < rh->atmos.Nspace; k++) {
 						chi_c[k] += chi[k];
 						eta_c[k] += eta[k];
@@ -584,7 +584,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 								 &backgrflags) != RH_OK)
 				return;
 			if (backgrflags.hasline) {
-				rh->atmos.backgrflags[nspect].hasline = TRUE;
+				rh->solver.background.backgrflags[nspect].hasline = TRUE;
 				for (k = 0; k < rh->atmos.Nspace; k++) {
 					chi_c[k] += chi[k];
 					eta_c[k] += eta[k];
@@ -593,7 +593,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 			/* --- Store results --                          -------------- */
 
 			if (reserveRecords(rh, job, nspect, &recno) != RH_OK) return;
-			rh->atmos.backgrrecno[nspect] = recno;
+			rh->solver.background.backgrrecno[nspect] = recno;
 			if (writeBackground(rh, nspect, 0, 0, chi_c, eta_c, sca_c, NULL, &Nwrite) != RH_OK)
 				return;
 			RH_ASSERT(rh, Nwrite == backgroundRecords(rh, nspect), routineName,
@@ -621,7 +621,7 @@ static void closeBackgroundFile(RHState *rh)
 {
 	if (fd_open) {
 		unmapBackground();
-		close(rh->atmos.fd_background);
+		close(rh->solver.background.fd_background);
 		fd_open = FALSE;
 	}
 }
@@ -654,16 +654,16 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 			moleculeAtmosArrays(rh, &rh->model.molecules[n], FALSE);
 
 	if (rh->model.input.solve_ne == ONCE || rh->model.input.solve_ne == ITERATION) {
-		if (rh->background.ne_generation != rh->atmos.generation) {
-			rh->background.ne_generation = rh->atmos.generation;
-			rh->background.ne_iter       = 0; /* a new atmosphere (Q-67) */
+		if (rh->solver.background.ne_generation != rh->atmos.generation) {
+			rh->solver.background.ne_generation = rh->atmos.generation;
+			rh->solver.background.ne_iter       = 0; /* a new atmosphere (Q-67) */
 		}
 		fromscratch = (rh->model.input.solve_ne == ONCE ||
-					   (rh->model.input.solve_ne == ITERATION && rh->background.ne_iter == 0))
+					   (rh->model.input.solve_ne == ITERATION && rh->solver.background.ne_iter == 0))
 						  ? TRUE
 						  : FALSE;
 		Solve_ne(rh, rh->atmos.ne, fromscratch);
-		rh->background.ne_iter++;
+		rh->solver.background.ne_iter++;
 	}
 	RH_TRY(SetLTEQuantities(rh));
 
@@ -688,7 +688,7 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 	closeBackgroundFile(rh);
 
 	if (rh->model.input.old_background) {
-		if ((rh->atmos.fd_background =
+		if ((rh->solver.background.fd_background =
 				 open(rh->model.input.background_File, O_RDONLY, 0)) == -1) {
 			return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s",
 						rh->model.input.background_File);
@@ -856,22 +856,22 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 		   and in hydrostatic equilibrium: free the arrays of the
 		   previous call (B-11) --                        -------------- */
 
-	free(rh->atmos.backgrflags);
-	free(rh->atmos.backgrrecno);
-	rh->atmos.backgrflags = (flags *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(flags));
+	free(rh->solver.background.backgrflags);
+	free(rh->solver.background.backgrrecno);
+	rh->solver.background.backgrflags = (flags *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(flags));
 	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
-		rh->atmos.backgrflags[nspect].hasline     = FALSE;
-		rh->atmos.backgrflags[nspect].ispolarized = FALSE;
+		rh->solver.background.backgrflags[nspect].hasline     = FALSE;
+		rh->solver.background.backgrflags[nspect].ispolarized = FALSE;
 	}
 	/* --- Allocate memory for the list of record numbers that specifies
 		   for each wavelength where to find the background opacity,
 		   scattering opacity, and emissivity --         -------------- */
 
 	if (rh->atmos.moving || rh->atmos.Stokes) {
-		rh->atmos.backgrrecno =
+		rh->solver.background.backgrrecno =
 			(int *) mallocOrAbort(2 * rh->model.spectrum.Nspect * rh->model.rays.Nrays * sizeof(int));
 	} else
-		rh->atmos.backgrrecno = (int *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(int));
+		rh->solver.background.backgrrecno = (int *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(int));
 
 	/* --- Open output file for background opacity, emissivity,
 		   scattering. The values are stored as float (M-1); truncate,
@@ -884,13 +884,13 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 		   the iteration) --                              -------------- */
 
 	if (rh->model.input.background_double) {
-		rh->atmos.backgrbytes  = sizeof(double);
-		rh->atmos.backgretaexp = 0;
+		rh->solver.background.backgrbytes  = sizeof(double);
+		rh->solver.background.backgretaexp = 0;
 	} else {
-		rh->atmos.backgrbytes  = sizeof(float);
-		rh->atmos.backgretaexp = BACKGR_ETA_EXP;
+		rh->solver.background.backgrbytes  = sizeof(float);
+		rh->solver.background.backgretaexp = BACKGR_ETA_EXP;
 	}
-	if ((rh->atmos.fd_background =
+	if ((rh->solver.background.fd_background =
 			 open(rh->model.input.background_File, O_RDWR | O_CREAT | O_TRUNC,
 				  PERMISSIONS)) == -1) {
 		result = Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",

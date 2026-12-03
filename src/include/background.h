@@ -11,6 +11,9 @@
 
 #include <stdatomic.h>
 
+#include "rh.h"
+#include "atmos.h" /* flags */
+
 /* --- Include file for background opacities and emissivities. -- --- */
 
 /* --- Chemical equilibrium (N-61): the largest number of Newton steps,
@@ -70,15 +73,28 @@ RH_NODISCARD rh_status BackgroundOfState(RHState *rh, bool_t write_analyze_outpu
 double                 chemLastChangeReset(RHState *rh);
 
 /* --- The state of the background opacities between calls, their
-	   parts of RHState (Q-46) --                      -------------- */
+	   parts of the solver, rh->solver (Q-46, Q-68) --  -------------- */
 
-/* --- rh->background (background.c): the ne solves so far (with
+/* --- rh->solver.background (background.c): the ne solves so far (with
 	   SOLVE_NE = ITERATION the first starts from scratch). Whether the
 	   Kurucz lines have been read is rh->model.kurucz.rlk_read -- - */
 
 typedef struct {
 	int ne_iter;
 	int ne_generation; /* the atmosphere ne_iter counts (Q-67) */
+
+	/* --- The background file and its records (Q-68, part 4: from the
+		   atmosphere, whose derived fields they are). backgrbytes:
+		   bytes per value, 4 (float) when this run computes the file,
+		   or as recorded in brs.out when an existing file is read (8
+		   for files from versions that wrote double). Emissivities are
+		   stored multiplied by 2^backgretaexp, which keeps them within
+		   the range of float (see backgroundIO) -- ---------------- */
+
+	flags *backgrflags;
+	int   *backgrrecno;
+	int    fd_background;
+	int    backgrbytes, backgretaexp;
 } BackgroundState;
 
 /* --- rh->model.kurucz (kurucz.c): per-point tables that depend only on
@@ -97,7 +113,7 @@ typedef struct {
 	bool_t     rlk_read; /* the Kurucz lines have been read (Q-64, Q-68) */
 } KuruczState;
 
-/* --- rh->hydrogen (hydrogen.c): per depth point, the fractional
+/* --- rh->solver.hydrogen (hydrogen.c): per depth point, the fractional
 	   index into the theta table of H2- free-free and into the
 	   temperature table of H2+ free-free, made by hydrogenPrepare from
 	   atmos.T; and whether the note that a table ends has been
@@ -110,7 +126,7 @@ typedef struct {
 	atomic_flag H2mff_beyond_told, H2pff_beyond_told;
 } HydrogenState;
 
-/* --- rh->chemequil (chemequil.c): the largest change of a log
+/* --- rh->solver.chemequil (chemequil.c): the largest change of a log
 	   density in the last Newton step of the chemical equilibrium of
 	   state, since chemLastChangeReset --             -------------- */
 

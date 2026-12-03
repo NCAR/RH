@@ -48,9 +48,9 @@ double PRDDamp(RHState *rh, AtomicLine *line, const double *old, long N)
 	const double w   = rh->model.input.PRD_damping;
 	double      *rho = lineState(rh, line)->rho_prd[0], dmax = 0.0;
 
-	if (!rh->redistribute.dampingNoted) {
+	if (!rh->solver.redistribute.dampingNoted) {
 		Message(rh, " PRD sub-iterations: PRD_DAMPING = %g\n", w);
-		rh->redistribute.dampingNoted = TRUE;
+		rh->solver.redistribute.dampingNoted = TRUE;
 	}
 	if (old == NULL) return 0.0;
 	for (long k = 0; k < N; k++) {

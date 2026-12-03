@@ -65,10 +65,10 @@ void getCPU(RHState *rh, int level, enum CPUaction action, char *label)
 
 		switch (action) {
 		case TIME_START:
-			rh->getcpu.CPU[level] = CPUtime;
+			rh->solver.getcpu.CPU[level] = CPUtime;
 			return;
 		case TIME_POLL:
-			CPUtime = CPUtime - rh->getcpu.CPU[level];
+			CPUtime = CPUtime - rh->solver.getcpu.CPU[level];
 			break;
 		case TIME_ADD:
 			break;

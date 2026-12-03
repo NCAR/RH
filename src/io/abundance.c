@@ -87,9 +87,9 @@ rh_status readAbundance(RHState *rh)
 
 	/* --- Their solver records (Q-66), zeroed --        -------------- */
 
-	free(rh->species.elements);
-	rh->species.elements = (ElementState *) callocOrAbort(rh->model.Nelem, sizeof(ElementState));
-	rh->species.Nelem    = rh->model.Nelem;
+	free(rh->solver.species.elements);
+	rh->solver.species.elements = (ElementState *) callocOrAbort(rh->model.Nelem, sizeof(ElementState));
+	rh->solver.species.Nelem    = rh->model.Nelem;
 	for (n = 0; n < rh->model.Nelem; n++) {
 		element        = &rh->model.elements[n];
 		element->index = n;

@@ -41,10 +41,9 @@
 	   assign); otherwise those already in as and chi -- -------- */
 
 typedef struct {
-	int        nspect;
-	bool_t     angle_dep, boundbound;
-	double    *chi, *S, *I, *Tri;
-	ActiveSet *as;
+	int     nspect;
+	bool_t  angle_dep, boundbound;
+	double *chi, *S, *I, *Tri;
 } BgCtx;
 
 static rh_status bgSweep(RHState *rh, void *ctx, const double *u, double *J, double *A,
@@ -52,11 +51,11 @@ static rh_status bgSweep(RHState *rh, void *ctx, const double *u, double *J, dou
 {
 	register int k, mu;
 
-	BgCtx     *c  = (BgCtx *) ctx;
-	ActiveSet *as = c->as;
-	bool_t     to_obs, initialize;
-	int        Nspace = rh->atmos.Nspace;
-	double     wmu;
+	BgCtx               *c  = (BgCtx *) ctx;
+	const ActiveBuffers *ab = &rh->solver.opacity.buf[c->nspect];
+	bool_t               to_obs, initialize;
+	int                  Nspace = rh->atmos.Nspace;
+	double               wmu;
 
 	for (k = 0; k < Nspace; k++) J[k] = 0.0;
 	for (k = 0; k < 3 * Nspace; k++) A[k] = 0.0;
@@ -67,25 +66,25 @@ static rh_status bgSweep(RHState *rh, void *ctx, const double *u, double *J, dou
 		for (to_obs = 0; to_obs <= 1; to_obs++) {
 			if (c->angle_dep) {
 				initialize = (mu == 0 && to_obs == 0);
-				if (initialize || rh->atmos.backgrflags[c->nspect].hasline)
+				if (initialize || rh->solver.background.backgrflags[c->nspect].hasline)
 					RH_TRY(readBackground(rh, c->nspect, mu, to_obs));
 				if (initialize || c->boundbound)
 					RH_TRY(Opacity(rh, c->nspect, mu, to_obs, initialize));
-				for (k = 0; k < Nspace; k++) c->chi[k] = as->chi[k] + as->chi_c[k];
+				for (k = 0; k < Nspace; k++) c->chi[k] = ab->chi[k] + ab->chi_c[k];
 			}
 			if (c->angle_dep || (mu == 0 && to_obs == 0)) {
 				for (k = 0; k < Nspace; k++)
-					c->S[k] = (as->eta[k] + as->eta_c[k] + as->sca_c[k] * u[k]) /
+					c->S[k] = (ab->eta[k] + ab->eta_c[k] + ab->sca_c[k] * u[k]) /
 							  c->chi[k];
 			}
 			RH_TRY(geometryOps.solve(rh, c->nspect, mu, to_obs, c->chi, c->S, c->I, NULL,
 									 c->Tri, TRUE));
 			for (k = 0; k < Nspace; k++) J[k] += wmu * c->I[k];
-			geometryOps.bg_add_operator(Nspace, to_obs, wmu, c->Tri, as->sca_c,
+			geometryOps.bg_add_operator(Nspace, to_obs, wmu, c->Tri, ab->sca_c,
 										c->chi, A);
 			if (albedo)
 				for (k = 0; k < Nspace; k++)
-					albedo[k] += wmu * as->sca_c[k] / c->chi[k];
+					albedo[k] += wmu * ab->sca_c[k] / c->chi[k];
 		}
 	}
 	return RH_OK;
@@ -103,12 +102,12 @@ static rh_status bgSweep(RHState *rh, void *ctx, const double *u, double *J, dou
 	   background scattering (*bg, *Tri) -- --          -------------- */
 
 static bool_t linearChoice(RHState *rh, int nspect, bool_t *bg, double **Tri,
-						   const ActiveSet *as)
+						   const ActiveBuffers *ab)
 {
 	bool_t lin;
 
 	if (!geometryOps.bg_linear_fallback(rh)) return FALSE;
-	lin = bgScatterLinear(rh, nspect, (*bg) ? geometryOps.bg_max_albedo(rh, as) : -1.0);
+	lin = bgScatterLinear(rh, nspect, (*bg) ? geometryOps.bg_max_albedo(rh, ab) : -1.0);
 	if (!lin) {
 		*bg  = FALSE;
 		*Tri = NULL;
@@ -132,10 +131,11 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 						 dJmax = 0.0, dJ, *J20dag = NULL, musq, threemu1 = 0.0, threemu2 = 0.0,
 						 *J, *J20 = NULL, *Abg = NULL, *albedo = NULL, *Tri = NULL,
 						 *Jsrc, *Jstar = NULL;
-	bool_t     bg, pending = FALSE, lin = FALSE;
-	BgCtx      bgc;
-	ActiveSet *as;
-	rh_status  status = RH_OK;
+	bool_t         bg, pending = FALSE, lin = FALSE;
+	BgCtx          bgc;
+	ActiveSet     *as;
+	ActiveBuffers *ab;
+	rh_status      status = RH_OK;
 
 	/* --- The largest relative change of J goes to *dJmax_out; a
 		   failure frees what the solution holds and is returned -- */
@@ -146,6 +146,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	as = &rh->model.spectrum.as[nspect];
 	alloc_as(rh, nspect, eval_operator);
+	ab = &rh->solver.opacity.buf[nspect];
 
 	/* --- Check whether current active set includes a bound-bound
 		   and/or polarized transition and/or angle-dependent PRD
@@ -169,7 +170,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	/* --- Check for polarized bound-bound transition in background - - */
 
-	polarized_c = rh->atmos.backgrflags[nspect].ispolarized;
+	polarized_c = rh->solver.background.backgrflags[nspect].ispolarized;
 
 	/* --- Determine if we solve for I, or for I, Q, U, V -- ---------- */
 
@@ -189,14 +190,14 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	angle_dep = (polarized_as || polarized_c || PRD_angle_dep || rh->model.input.backgr_pol ||
 				 (rh->atmos.moving &&
-				  (boundbound || rh->atmos.backgrflags[nspect].hasline)));
+				  (boundbound || rh->solver.background.backgrflags[nspect].hasline)));
 
 	/* --- Iterate the background scattering at this wavelength after
 		   the main sweep (N-51): needs the diagonal operator; not with
 		   Stokes or background polarization (J20), which keep the
 		   lambda iteration -- --                       -------------- */
 
-	bg = (rh->radiation.updateJ && bgScatterActive(rh) && !solveStokes &&
+	bg = (rh->solver.radiation.updateJ && bgScatterActive(rh) && !solveStokes &&
 		  !rh->model.input.backgr_pol);
 
 	/* --- Allocate temporary space --                   -------------- */
@@ -229,10 +230,10 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 		J = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 		RH_TRY_GOTO(status, cleanup, readJlambda(rh, nspect, Jdag));
 	} else {
-		J = rh->radiation.J[nspect];
+		J = rh->solver.radiation.J[nspect];
 		for (k = 0; k < Nspace; k++) Jdag[k] = J[k];
 	}
-	if (rh->radiation.updateJ)
+	if (rh->solver.radiation.updateJ)
 		for (k = 0; k < Nspace; k++) J[k] = 0.0;
 
 	/* --- The background scattering source: from Jdag, or, where the
@@ -251,7 +252,6 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 		bgc.S          = S;
 		bgc.I          = I;
 		bgc.Tri        = Tri;
-		bgc.as         = as;
 		pending        = bgScatterPending(rh, nspect);
 	}
 	if (bg && angle_dep && geometryOps.bg_linear_fallback(rh)) {
@@ -262,7 +262,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 		RH_TRY_GOTO(status, cleanup, readBackground(rh, nspect, 0, 0));
 		RH_TRY_GOTO(status, cleanup, Opacity(rh, nspect, 0, 0, TRUE));
-		lin = linearChoice(rh, nspect, &bg, &Tri, as);
+		lin = linearChoice(rh, nspect, &bg, &Tri, ab);
 	}
 	if (bg && pending && angle_dep) {
 		Jstar = (double *) mallocOrAbort(Nspace * sizeof(double));
@@ -278,11 +278,11 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 			J20 = (double *) mallocOrAbort(Nspace * sizeof(double));
 			RH_TRY_GOTO(status, cleanup, readJ20lambda(rh, nspect, J20dag));
 		} else {
-			J20 = rh->radiation.J20[nspect];
+			J20 = rh->solver.radiation.J20[nspect];
 			for (k = 0; k < Nspace; k++)
 				J20dag[k] = J20[k];
 		}
-		if (rh->radiation.updateJ)
+		if (rh->solver.radiation.updateJ)
 			for (k = 0; k < Nspace; k++) J20[k] = 0.0;
 	}
 	/* --- Case of angle-dependent opacity and source function -- ----- */
@@ -298,23 +298,23 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 			for (to_obs = 0; to_obs <= 1; to_obs++) {
 				initialize = (mu == 0 && to_obs == 0);
 
-				if (initialize || rh->atmos.backgrflags[nspect].hasline)
+				if (initialize || rh->solver.background.backgrflags[nspect].hasline)
 					RH_TRY_GOTO(status, cleanup, readBackground(rh, nspect, mu, to_obs));
 
 				if (initialize || boundbound)
 					RH_TRY_GOTO(status, cleanup, Opacity(rh, nspect, mu, to_obs, initialize));
-				if (initialize) lin = linearChoice(rh, nspect, &bg, &Tri, as);
+				if (initialize) lin = linearChoice(rh, nspect, &bg, &Tri, ab);
 
 				if (eval_operator) addtoCoupling(rh, nspect);
 				for (k = 0; k < Nspace; k++) {
-					chi[k] = as->chi[k] + as->chi_c[k];
-					S[k]   = as->eta[k] + as->eta_c[k] + as->sca_c[k] * Jsrc[k];
+					chi[k] = ab->chi[k] + ab->chi_c[k];
+					S[k]   = ab->eta[k] + ab->eta_c[k] + ab->sca_c[k] * Jsrc[k];
 				}
 				if (geometryOps.check_tau(rh, nspect, mu, to_obs, chi, quad_ray))
 					goto cleanup;
 				if (rh->model.input.backgr_pol) {
 					for (k = 0; k < Nspace; k++) {
-						S[k] += threemu1 * as->sca_c[k] * J20dag[k];
+						S[k] += threemu1 * ab->sca_c[k] * J20dag[k];
 					}
 				}
 				if (solveStokes) {
@@ -324,19 +324,19 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 					if (polarized_as) {
 						for (k = Nspace; k < 4 * Nspace; k++)
-							Spol[0][k] += as->eta[k];
+							Spol[0][k] += ab->eta[k];
 					}
 					/* --- Add emissivity due to background lines -- ---------- */
 
 					if (polarized_c) {
 						for (k = Nspace; k < 4 * Nspace; k++)
-							Spol[0][k] += as->eta_c[k];
+							Spol[0][k] += ab->eta_c[k];
 					}
 					/* --- Add emissivity due to background scattering -- ----- */
 
 					if (rh->model.input.backgr_pol) {
 						for (k = 0; k < Nspace; k++) {
-							Spol[1][k] += threemu2 * as->sca_c[k] * J20dag[k];
+							Spol[1][k] += threemu2 * ab->sca_c[k] * J20dag[k];
 						}
 					}
 					for (n = 0; n < 4; n++) {
@@ -361,12 +361,12 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 					if (eval_operator) addtoGamma(rh, nspect, wmu, I, Psi);
 				}
 				if (bg) {
-					geometryOps.bg_add_operator(Nspace, to_obs, wmu, Tri, as->sca_c, chi, Abg);
+					geometryOps.bg_add_operator(Nspace, to_obs, wmu, Tri, ab->sca_c, chi, Abg);
 					for (k = 0; k < Nspace; k++)
-						albedo[k] += wmu * as->sca_c[k] / chi[k];
+						albedo[k] += wmu * ab->sca_c[k] / chi[k];
 				}
 
-				if (rh->radiation.updateJ) {
+				if (rh->solver.radiation.updateJ) {
 
 					/* --- Accumulate mean intensity and rates -- ----------- */
 
@@ -415,10 +415,10 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 		RH_TRY_GOTO(status, cleanup, readBackground(rh, nspect, 0, 0));
 		RH_TRY_GOTO(status, cleanup, Opacity(rh, nspect, 0, 0, initialize = TRUE));
-		lin = linearChoice(rh, nspect, &bg, &Tri, as);
+		lin = linearChoice(rh, nspect, &bg, &Tri, ab);
 		if (eval_operator) addtoCoupling(rh, nspect);
 
-		for (k = 0; k < Nspace; k++) chi[k] = as->chi[k] + as->chi_c[k];
+		for (k = 0; k < Nspace; k++) chi[k] = ab->chi[k] + ab->chi_c[k];
 		for (mu = 1, muslant = 0; mu < Nrays; mu++) /* the most slanted ray */
 			if (geometryOps.muz(rh, mu) < geometryOps.muz(rh, muslant)) muslant = mu;
 		if (geometryOps.check_tau(rh, nspect, muslant, -1, chi, quad))
@@ -429,7 +429,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 			Jsrc = Jstar;
 		}
 		for (k = 0; k < Nspace; k++)
-			S[k] = (as->eta[k] + as->eta_c[k] + as->sca_c[k] * Jsrc[k]) / chi[k];
+			S[k] = (ab->eta[k] + ab->eta_c[k] + ab->sca_c[k] * Jsrc[k]) / chi[k];
 
 		for (mu = 0; mu < Nrays; mu++) {
 			wmu = 0.5 * geometryOps.wmu(rh, mu);
@@ -441,12 +441,12 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 					if (eval_operator) addtoGamma(rh, nspect, wmu, I, Psi);
 				}
 				if (bg) {
-					geometryOps.bg_add_operator(Nspace, to_obs, wmu, Tri, as->sca_c, chi, Abg);
+					geometryOps.bg_add_operator(Nspace, to_obs, wmu, Tri, ab->sca_c, chi, Abg);
 					for (k = 0; k < Nspace; k++)
-						albedo[k] += wmu * as->sca_c[k] / chi[k];
+						albedo[k] += wmu * ab->sca_c[k] / chi[k];
 				}
 
-				if (rh->radiation.updateJ) {
+				if (rh->solver.radiation.updateJ) {
 					for (k = 0; k < Nspace; k++) J[k] += wmu * I[k];
 					addtoRates(rh, nspect, mu, to_obs, wmu, I, redistribute);
 
@@ -465,7 +465,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 	/* --- Write new J for current position in the spectrum -- -------- */
 
 	dJmax = 0.0;
-	if (rh->radiation.updateJ) {
+	if (rh->solver.radiation.updateJ) {
 		for (k = 0; k < Nspace; k++) {
 			/* --- J can be zero where every emissivity along the rays has
 			   underflowed (far in the EUV): count it as no change -- */

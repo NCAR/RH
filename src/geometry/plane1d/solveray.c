@@ -58,11 +58,11 @@ int main(int argc, char *argv[])
 	char   rayFileName[14], inputLine[MAX_LINE_SIZE], ascFilename[18];
 	bool_t result, to_obs, initialize, crosscoupling,
 		analyze_output, equilibria_only;
-	int        Nspect, Nread, Nrequired, checkPoint, *wave_index = NULL;
-	double     muz, *S = NULL, *chi = NULL, *J = NULL;
-	FILE      *fp_out, *fp_ray, *fp_out_asc;
-	XDR        xdrs;
-	ActiveSet *as;
+	int            Nspect, Nread, Nrequired, checkPoint, *wave_index = NULL;
+	double         muz, *S = NULL, *chi = NULL, *J = NULL;
+	FILE          *fp_out, *fp_ray, *fp_out_asc;
+	XDR            xdrs;
+	ActiveBuffers *ab;
 
 	linkGeometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
@@ -73,7 +73,7 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	rh->radiation.updateJ = FALSE;
+	rh->solver.radiation.updateJ = FALSE;
 
 	/* --- Read input data for atmosphere --             -------------- */
 
@@ -131,14 +131,14 @@ int main(int argc, char *argv[])
 	} else {
 		ExitOnError(rh, Background(rh, analyze_output = FALSE, equilibria_only = TRUE));
 
-		if ((rh->atmos.fd_background =
+		if ((rh->solver.background.fd_background =
 				 open(rh->model.input.background_File, O_RDONLY, 0)) == -1) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Unable to open inputfile %s",
 				  rh->model.input.background_File);
 		}
 		ExitOnError(rh, readBRS(rh));
 	}
-	ExitOnError(rh, convertScales(rh, rh->geometry));
+	ExitOnError(rh, convertScales(rh, rh->solver.geometry));
 
 	ExitOnError(rh, getProfiles(rh));
 	ExitOnError(rh, initSolution(rh));
@@ -159,7 +159,7 @@ int main(int argc, char *argv[])
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
 	result = xdr_double(&xdrs, &muz);
-	result &= xdr_vector(&xdrs, (char *) rh->radiation.I[0], rh->model.spectrum.Nspect,
+	result &= xdr_vector(&xdrs, (char *) rh->solver.radiation.I[0], rh->model.spectrum.Nspect,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unable to write spectrum to file %s", rayFileName);
@@ -178,14 +178,14 @@ int main(int argc, char *argv[])
 			for (la = 0; la < rh->model.spectrum.Nspect; la++) {
 				fprintf(fp_out_asc, "%15.6lg %12.5lg %12.5lg %12.5lg %12.5lg\n",
 						rh->model.spectrum.lambda[la],
-						rh->radiation.I[0][la], rh->radiation.Stokes_Q[0][la],
-						rh->radiation.Stokes_U[0][la], rh->radiation.Stokes_V[0][la]);
+						rh->solver.radiation.I[0][la], rh->solver.radiation.Stokes_Q[0][la],
+						rh->solver.radiation.Stokes_U[0][la], rh->solver.radiation.Stokes_V[0][la]);
 			}
 		} else {
 			for (la = 0; la < rh->model.spectrum.Nspect; la++) {
 				fprintf(fp_out_asc, "%15.6lg %12.5lg %12.5lg %12.5lg %12.5lg\n",
 						rh->model.spectrum.lambda[la],
-						rh->radiation.I[0][la], 0.0, 0.0, 0.0);
+						rh->solver.radiation.I[0][la], 0.0, 0.0, 0.0);
 			}
 		}
 	}
@@ -229,21 +229,21 @@ int main(int argc, char *argv[])
 		Message(rh, "Processing n = %4d, lambda = %9.3f [nm]\n",
 				wave_index[n], rh->model.spectrum.lambda[wave_index[n]]);
 
-		as = &rh->model.spectrum.as[wave_index[n]];
 		alloc_as(rh, wave_index[n], crosscoupling = FALSE);
+		ab = &rh->solver.opacity.buf[wave_index[n]];
 		ExitOnError(rh, Opacity(rh, wave_index[n], 0, to_obs = TRUE, initialize = TRUE));
 		ExitOnError(rh, readBackground(rh, wave_index[n], 0, to_obs = TRUE));
 
 		if (rh->model.input.limit_memory) {
 			ExitOnError(rh, readJlambda(rh, wave_index[n], J));
 		} else
-			J = rh->radiation.J[wave_index[n]];
+			J = rh->solver.radiation.J[wave_index[n]];
 
 		/* --- Add the continuum opacity and emissivity -- -------------- */
 
 		for (k = 0; k < rh->atmos.Nspace; k++) {
-			chi[k] = as->chi[k] + as->chi_c[k];
-			S[k]   = (as->eta[k] + as->eta_c[k] + as->sca_c[k] * J[k]) / chi[k];
+			chi[k] = ab->chi[k] + ab->chi_c[k];
+			S[k]   = (ab->eta[k] + ab->eta_c[k] + ab->sca_c[k] * J[k]) / chi[k];
 		}
 		result = xdr_int(&xdrs, &wave_index[n]);
 		result &= xdr_vector(&xdrs, (char *) chi, rh->atmos.Nspace,
@@ -261,13 +261,13 @@ int main(int argc, char *argv[])
 														 -------------- */
 
 	if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
-		result = xdr_vector(&xdrs, (char *) rh->radiation.Stokes_Q[0],
+		result = xdr_vector(&xdrs, (char *) rh->solver.radiation.Stokes_Q[0],
 							rh->model.spectrum.Nspect, sizeof(double),
 							(xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) rh->radiation.Stokes_U[0],
+		result &= xdr_vector(&xdrs, (char *) rh->solver.radiation.Stokes_U[0],
 							 rh->model.spectrum.Nspect, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) rh->radiation.Stokes_V[0],
+		result &= xdr_vector(&xdrs, (char *) rh->solver.radiation.Stokes_V[0],
 							 rh->model.spectrum.Nspect, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
 		if (!result) {
@@ -287,7 +287,7 @@ int main(int argc, char *argv[])
 	free(chi);
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
-	freeGeometry(rh, rh->geometry);
+	freeGeometry(rh, rh->solver.geometry);
 
 	freeGrid(rh);
 	freeRun(rh);

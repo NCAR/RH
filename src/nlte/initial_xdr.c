@@ -86,14 +86,14 @@ static void freeSolveArrays(RHState *rh)
 		   next solve makes them again (Q-68), whether or not that one
 		   starts from scratch: they are made new below either way -- */
 
-	freeMatrixClear(rh, (void ***) &rh->radiation.J);
-	freeMatrixClear(rh, (void ***) &rh->radiation.J20);
-	freeMatrixClear(rh, (void ***) &rh->radiation.Jgas);
-	freeMatrixClear(rh, (void ***) &rh->radiation.v_los);
-	freeMatrixClear(rh, (void ***) &rh->radiation.I);
-	freeMatrixClear(rh, (void ***) &rh->radiation.Stokes_Q);
-	freeMatrixClear(rh, (void ***) &rh->radiation.Stokes_U);
-	freeMatrixClear(rh, (void ***) &rh->radiation.Stokes_V);
+	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J);
+	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J20);
+	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas);
+	freeMatrixClear(rh, (void ***) &rh->solver.radiation.v_los);
+	freeMatrixClear(rh, (void ***) &rh->solver.radiation.I);
+	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Stokes_Q);
+	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Stokes_U);
+	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Stokes_V);
 	freeJgasLocks(rh);
 }
 
@@ -116,27 +116,27 @@ static rh_status freshSolve(RHState *rh)
 	RH_TRY(restoreStokesMode(rh));
 	freeOpacityPool(rh);
 	threadSlots(rh);
-	if (rh->solver.warmStart) return RH_OK;
+	if (rh->solver.outer.warmStart) return RH_OK;
 
 	/* --- Counters and notes of the run --          -------------- */
 
-	rh->solver.Gcount = 0;
+	rh->solver.outer.Gcount = 0;
 	resetWork(rh);
-	rh->error.exitFlags           = 0;
-	rh->chemequil.chemLastChange  = 0.0;
-	rh->redistribute.dampingNoted = FALSE;
+	rh->error.exitFlags                  = 0;
+	rh->solver.chemequil.chemLastChange  = 0.0;
+	rh->solver.redistribute.dampingNoted = FALSE;
 
 	/* --- The background scattering's memory per wavelength (made
 		   again by bgScatterSetup in initScatter) --    -------------- */
 
-	free(rh->bgscatter.pending);
-	free(rh->bgscatter.linear);
-	free(rh->bgscatter.kappa);
-	rh->bgscatter.pending = NULL;
-	rh->bgscatter.linear  = NULL;
-	rh->bgscatter.kappa   = NULL;
-	rh->bgscatter.Nlinear = 0;
-	memset(&rh->bgscatter.stats, 0, sizeof(rh->bgscatter.stats));
+	free(rh->solver.bgscatter.pending);
+	free(rh->solver.bgscatter.linear);
+	free(rh->solver.bgscatter.kappa);
+	rh->solver.bgscatter.pending = NULL;
+	rh->solver.bgscatter.linear  = NULL;
+	rh->solver.bgscatter.kappa   = NULL;
+	rh->solver.bgscatter.Nlinear = 0;
+	memset(&rh->solver.bgscatter.stats, 0, sizeof(rh->solver.bgscatter.stats));
 
 	/* --- PRD: rho back to 1 (CRD), as Profile() starts it, and no Ng
 		   history; the weights stay with the atmosphere -- ------- */
@@ -192,13 +192,13 @@ rh_status initSolution(RHState *rh)
 	/* --- Allocate space for angle-averaged mean intensity -- -------- */
 
 	if (!rh->model.input.limit_memory) {
-		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->radiation.J));
+		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J));
 
 		/* --- If we do background polarization we need space for the
 			   anisotropy --                               -------------- */
 
 		if (rh->model.input.backgr_pol)
-			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->radiation.J20));
+			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J20));
 	}
 
 	/* --- For the PRD angle approximation we need to store J in
@@ -207,15 +207,15 @@ rh_status initSolution(RHState *rh)
 	if (rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX &&
 		rh->model.NPRDactive > 0) {
 
-		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->radiation.Jgas));
+		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.Jgas));
 		RH_TRY(initJgasLocks(rh));
-		RH_TRY(allocMatrixDouble(rh, rh->model.rays.Nrays, rh->atmos.Nspace, &rh->radiation.v_los));
+		RH_TRY(allocMatrixDouble(rh, rh->model.rays.Nrays, rh->atmos.Nspace, &rh->solver.radiation.v_los));
 
 		/* --- Calculate line of sight velocity --         -------------- */
 
 		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 			for (k = 0; k < rh->atmos.Nspace; k++) {
-				rh->radiation.v_los[mu][k] = vproject(rh, k, mu); // / vbroad[k];
+				rh->solver.radiation.v_los[mu][k] = vproject(rh, k, mu); // / vbroad[k];
 			}
 		}
 
@@ -229,30 +229,30 @@ rh_status initSolution(RHState *rh)
 
 	switch (rh->model.topology) {
 	case ONE_D_PLANE:
-		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->radiation.I));
+		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->solver.radiation.I));
 		if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
-			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->radiation.Stokes_Q));
-			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->radiation.Stokes_U));
-			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->radiation.Stokes_V));
+			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->solver.radiation.Stokes_Q));
+			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->solver.radiation.Stokes_U));
+			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->solver.radiation.Stokes_V));
 		}
 		break;
 	case TWO_D_PLANE:
 		Nsr = rh->model.spectrum.Nspect * rh->model.rays.Nrays;
-		RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->radiation.I));
+		RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->solver.radiation.I));
 		if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
-			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->radiation.Stokes_Q));
-			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->radiation.Stokes_U));
-			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->radiation.Stokes_V));
+			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->solver.radiation.Stokes_Q));
+			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->solver.radiation.Stokes_U));
+			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->solver.radiation.Stokes_V));
 		}
 		break;
 	case THREE_D_PLANE:
 		Nsr    = rh->model.spectrum.Nspect * rh->model.rays.Nrays;
 		Nplane = rh->atmos.N[0] * rh->atmos.N[1];
-		RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->radiation.I));
+		RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver.radiation.I));
 		if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
-			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->radiation.Stokes_Q));
-			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->radiation.Stokes_U));
-			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->radiation.Stokes_V));
+			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver.radiation.Stokes_Q));
+			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver.radiation.Stokes_U));
+			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver.radiation.Stokes_V));
 		}
 		break;
 	default:
@@ -263,13 +263,13 @@ rh_status initSolution(RHState *rh)
 		   From here on a failure closes the files opened here (failed,
 		   below) --                                     -------------- */
 
-	rh->radiation.fd_J   = -1;
-	rh->radiation.fd_J20 = -1;
-	oflag                = 0;
-	openJfile            = FALSE;
+	rh->solver.radiation.fd_J   = -1;
+	rh->solver.radiation.fd_J20 = -1;
+	oflag                       = 0;
+	openJfile                   = FALSE;
 
 	if (rh->model.input.startJ == OLD_J) {
-		if (rh->radiation.updateJ) {
+		if (rh->solver.radiation.updateJ) {
 			strcpy(permission, "r+");
 			oflag |= O_RDWR;
 		} else {
@@ -285,14 +285,14 @@ rh_status initSolution(RHState *rh)
 		}
 	}
 	if (openJfile) {
-		if ((rh->radiation.fd_J = open(rh->model.input.JFile, oflag, PERMISSIONS)) == -1) {
+		if ((rh->solver.radiation.fd_J = open(rh->model.input.JFile, oflag, PERMISSIONS)) == -1) {
 			status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s",
 						  rh->model.input.JFile, permission);
 			goto failed;
 		}
 		if (rh->model.input.backgr_pol) {
-			if ((rh->radiation.fd_J20 = open(J20_DOT_OUT, oflag,
-											 PERMISSIONS)) == -1) {
+			if ((rh->solver.radiation.fd_J20 = open(J20_DOT_OUT, oflag,
+													PERMISSIONS)) == -1) {
 				status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s",
 							  J20_DOT_OUT, permission);
 				goto failed;
@@ -328,17 +328,17 @@ rh_status initSolution(RHState *rh)
 			/* --- Fill matrix J with old values from previous run ----- -- */
 
 			for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-				RH_TRY_GOTO(status, failed, readJlambda(rh, nspect, rh->radiation.J[nspect]));
+				RH_TRY_GOTO(status, failed, readJlambda(rh, nspect, rh->solver.radiation.J[nspect]));
 
-			close(rh->radiation.fd_J);
-			rh->radiation.fd_J = -1;
+			close(rh->solver.radiation.fd_J);
+			rh->solver.radiation.fd_J = -1;
 
 			if (rh->model.input.backgr_pol) {
 				for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-					RH_TRY_GOTO(status, failed, readJ20lambda(rh, nspect, rh->radiation.J20[nspect]));
+					RH_TRY_GOTO(status, failed, readJ20lambda(rh, nspect, rh->solver.radiation.J20[nspect]));
 
-				close(rh->radiation.fd_J20);
-				rh->radiation.fd_J20 = -1;
+				close(rh->solver.radiation.fd_J20);
+				rh->solver.radiation.fd_J20 = -1;
 			}
 		}
 	}
@@ -354,7 +354,7 @@ rh_status initSolution(RHState *rh)
 			/* --- File exists --                            -------------- */
 
 			fclose(fp);
-			RH_TRY_GOTO(status, failed, readJgas(rh, rh->radiation.Jgas));
+			RH_TRY_GOTO(status, failed, readJgas(rh, rh->solver.radiation.Jgas));
 			Message(rh, "Read spectrum.Jgas from file.");
 		} else {
 
@@ -365,7 +365,7 @@ rh_status initSolution(RHState *rh)
 
 			for (k = 0; k < rh->atmos.Nspace; k++) {
 				for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
-					rh->radiation.Jgas[nspect][k] = rh->radiation.J[nspect][k];
+					rh->solver.radiation.Jgas[nspect][k] = rh->solver.radiation.J[nspect][k];
 				}
 			}
 		}
@@ -379,7 +379,7 @@ rh_status initSolution(RHState *rh)
 
 		oflag = 0;
 		if (rh->model.input.startJ == OLD_J) {
-			if (rh->radiation.updateJ) {
+			if (rh->solver.radiation.updateJ) {
 				strcpy(permission, "r+");
 				oflag |= O_RDWR;
 			} else {
@@ -390,9 +390,9 @@ rh_status initSolution(RHState *rh)
 			strcpy(permission, "w+");
 			oflag |= (O_RDWR | O_CREAT);
 		}
-		if ((rh->radiation.fd_Imu = open(IMU_FILENAME, oflag, PERMISSIONS)) == -1) {
+		if ((rh->solver.radiation.fd_Imu = open(IMU_FILENAME, oflag, PERMISSIONS)) == -1) {
 			status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
-						  (rh->radiation.updateJ) ? "update" : "input",
+						  (rh->solver.radiation.updateJ) ? "update" : "input",
 						  IMU_FILENAME, permission);
 			goto failed;
 		}
@@ -401,12 +401,12 @@ rh_status initSolution(RHState *rh)
 			   of intensity Imu in file spectrum.fd_Imu at wavelength
 			   corresponding to nspect. --                 -------------- */
 
-		free(rh->radiation.PRDindex); /* an earlier solve's (Q-68) */
-		rh->radiation.PRDindex = (int *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(int));
-		index                  = 0;
+		free(rh->solver.radiation.PRDindex); /* an earlier solve's (Q-68) */
+		rh->solver.radiation.PRDindex = (int *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(int));
+		index                         = 0;
 		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
 			if (containsPRDline(rh, &rh->model.spectrum.as[nspect])) {
-				rh->radiation.PRDindex[nspect] = index;
+				rh->solver.radiation.PRDindex[nspect] = index;
 				index++;
 			}
 		}
@@ -556,13 +556,13 @@ failed:
 	/* --- The files opened here are closed; the arrays made here
 		   belong to the run (phase 4) --                -------------- */
 
-	if (rh->radiation.fd_J >= 0) close(rh->radiation.fd_J);
-	if (rh->radiation.fd_J20 >= 0) close(rh->radiation.fd_J20);
-	rh->radiation.fd_J   = -1;
-	rh->radiation.fd_J20 = -1;
+	if (rh->solver.radiation.fd_J >= 0) close(rh->solver.radiation.fd_J);
+	if (rh->solver.radiation.fd_J20 >= 0) close(rh->solver.radiation.fd_J20);
+	rh->solver.radiation.fd_J   = -1;
+	rh->solver.radiation.fd_J20 = -1;
 	if (openedImu) {
-		close(rh->radiation.fd_Imu);
-		rh->radiation.fd_Imu = -1;
+		close(rh->solver.radiation.fd_Imu);
+		rh->solver.radiation.fd_Imu = -1;
 	}
 	return status;
 }

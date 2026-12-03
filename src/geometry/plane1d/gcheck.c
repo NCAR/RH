@@ -57,7 +57,7 @@ int main(int argc, char *argv[])
 			  " SOLVER = FIXED_POINT\n in keyword.input, with the"
 			  " keyword settings it requires");
 	}
-	rh->radiation.updateJ = TRUE;
+	rh->solver.radiation.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
 	ExitOnError(rh, initRays(rh));
@@ -72,7 +72,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, getBoundary(rh));
 
 	ExitOnError(rh, Background(rh, write_analyze_output = FALSE, equilibria_only = FALSE));
-	ExitOnError(rh, convertScales(rh, rh->geometry));
+	ExitOnError(rh, convertScales(rh, rh->solver.geometry));
 
 	ExitOnError(rh, getProfiles(rh));
 	ExitOnError(rh, initSolution(rh));
@@ -87,7 +87,7 @@ int main(int argc, char *argv[])
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
-		freeGeometry(rh, rh->geometry);
+		freeGeometry(rh, rh->solver.geometry);
 
 		freeGrid(rh);
 		freeRun(rh);

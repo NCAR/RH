@@ -268,10 +268,10 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 {
 	register int k;
 
-	int        ref_index, Ndep = geometry->grid->Ndep;
-	double    *rho, *height, *cmass, *tau_ref, h_zero;
-	ActiveSet *as;
-	rh_status  status;
+	int            ref_index, Ndep = geometry->grid->Ndep;
+	double        *rho, *height, *cmass, *tau_ref, h_zero;
+	ActiveBuffers *ab;
+	rh_status      status;
 
 	/* --- Convert between different depth scales --       ------------ */
 
@@ -287,8 +287,8 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 
 	Locate(rh->model.spectrum.Nspect, rh->model.spectrum.lambda, rh->model.lambda_ref, &ref_index);
 
-	as = &rh->model.spectrum.as[ref_index];
 	alloc_as(rh, ref_index, FALSE);
+	ab     = &rh->solver.opacity.buf[ref_index];
 	status = readBackground(rh, ref_index, 0, 0);
 	if (status != RH_OK) {
 		free_as(rh, ref_index, FALSE);
@@ -301,20 +301,20 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 	switch (geometry->grid->scale) {
 	case COLUMN_MASS:
 		height[0]  = 0.0;
-		tau_ref[0] = as->chi_c[0] / rho[0] * cmass[0];
+		tau_ref[0] = ab->chi_c[0] / rho[0] * cmass[0];
 		for (k = 1; k < Ndep; k++) {
 			height[k] = height[k - 1] - 2.0 * (cmass[k] - cmass[k - 1]) /
 											(rho[k - 1] + rho[k]);
-			tau_ref[k] = tau_ref[k - 1] + 0.5 * (as->chi_c[k - 1] + as->chi_c[k]) *
+			tau_ref[k] = tau_ref[k - 1] + 0.5 * (ab->chi_c[k - 1] + ab->chi_c[k]) *
 											  (height[k - 1] - height[k]);
 		}
 		break;
 	case TAU500:
 		height[0] = 0.0;
-		cmass[0]  = (tau_ref[0] / as->chi_c[0]) * rho[0];
+		cmass[0]  = (tau_ref[0] / ab->chi_c[0]) * rho[0];
 		for (k = 1; k < Ndep; k++) {
 			height[k] = height[k - 1] - 2.0 * (tau_ref[k] - tau_ref[k - 1]) /
-											(as->chi_c[k - 1] + as->chi_c[k]);
+											(ab->chi_c[k - 1] + ab->chi_c[k]);
 			cmass[k] = cmass[k - 1] + 0.5 * (rho[k - 1] + rho[k]) *
 										  (height[k - 1] - height[k]);
 		}
@@ -322,12 +322,12 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 	case GEOMETRIC:
 		cmass[0] = (rh->atmos.nHtot[0] * rh->model.totalAbund + rh->atmos.ne[0]) *
 				   (KBOLTZMANN * rh->atmos.T[0] / rh->atmos.gravity);
-		tau_ref[0] = 0.5 * as->chi_c[0] * (height[0] - height[1]);
+		tau_ref[0] = 0.5 * ab->chi_c[0] * (height[0] - height[1]);
 		if (tau_ref[0] > 1.0) tau_ref[0] = 0.0;
 		for (k = 1; k < Ndep; k++) {
 			cmass[k] = cmass[k - 1] + 0.5 * (rho[k - 1] + rho[k]) *
 										  (height[k - 1] - height[k]);
-			tau_ref[k] = tau_ref[k - 1] + 0.5 * (as->chi_c[k - 1] + as->chi_c[k]) *
+			tau_ref[k] = tau_ref[k - 1] + 0.5 * (ab->chi_c[k - 1] + ab->chi_c[k]) *
 											  (height[k - 1] - height[k]);
 		}
 		break;

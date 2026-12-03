@@ -21,7 +21,8 @@
 
 	   And what the modules kept in static variables for the length of
 	   a run (Q-46): one part per module, of a type declared in the
-	   module's header, as rh->solver.Nstate. Their initial values are
+	   module's header, in the solver: rh->solver.outer, rh->solver.opacity
+	   and so on. Their initial values are
 	   in the module's <MODULE>_STATE_INIT; the others start at zero.
 	   Still static: the tables loaded once (phase 4), and the file
 	   handles and the thread-local Jgas buffers of readj.c (phase 5).
@@ -34,10 +35,23 @@
 	   lines, the wavelength grid and its active sets, and the rays.
 	   The rays are made once by initRays of the geometry, which a
 	   program calls after readInput; the geometry points to them
-	   (geometry->rays, set by linkGeometry). The radiation field is
-	   rh->radiation until the solver part (part 4). The model is
-	   still written during a run in a few places (docs/changes/
-	   Q-68-2.md lists them). --                       -------------- */
+	   (geometry->rays, set by linkGeometry). The model is still
+	   written during a run in a few places (docs/changes/Q-68-2.md
+	   lists them).
+
+	 - The atmosphere (Q-68, part 3): rh->atmos holds what is read for
+	   a column, and rh->atmos.grid its grid (velocities, boundary
+	   radiation, in 1-D the depth scales). n_e, n_Htot and the 1-D
+	   depth scales are still written in place (docs/changes/
+	   Q-68-3.md).
+
+	 - The solver (Q-68, part 4): rh->solver holds what is derived
+	   from the model and the atmosphere and iterated: the geometry
+	   (the stencils and long characteristics), the radiation field,
+	   the background records, the opacity buffers and the states of
+	   the modules. The error, the stop hook, the statistics and the
+	   command line are the program's and stay at the top of RHState.
+	   --                                              -------------- */
 
 #include "rh.h"
 #include "atom.h"
@@ -56,8 +70,8 @@ struct Grid;
 
 /* --- The model (Q-68, part 2): what is built once from the options
 	   and the model files and does not depend on an atmosphere. The
-	   atmosphere is RHAtmos (Q-68, part 3); Spectrum keeps its name
-	   for the other fields until part 4 --                   -------------- */
+	   atmosphere is RHAtmos (Q-68, part 3), and the solver RHSolver
+	   (part 4) --                                    -------------- */
 
 typedef struct {
 	enum Topology topology; /* the rays depend on it */
@@ -79,29 +93,46 @@ typedef struct {
 	bool_t    hydrostatic;
 } RHModel;
 
-typedef struct RHState {
-	RHModel          model;
-	RHAtmos          atmos;
+/* --- The solver (Q-68, part 4): everything derived from the model and
+	   the atmosphere and iterated: the radiation field, the arrays the
+	   background and the opacities fill, the per-atom records and the
+	   states of the modules. The geometry (the stencils and long
+	   characteristics, built for the atmosphere's grid) is the
+	   solver's, as a pointer: its type is the geometry's --  ---- */
+
+typedef struct {
 	struct Geometry *geometry;
-	Radiation        radiation; /* until the solver part (part 4) */
-	ProgramStats     stats;
-	CommandLine      commandline;
+	Radiation        radiation;
 
-	/* --- Kept by the modules (Q-46) --               -------------- */
+	double  *nHmin; /* the H- density, made by the background */
+	int      nHmin_generation;
+	double **cos_gamma, **cos_2chi, **sin_2chi; /* the field's angles, per ray */
 
-	SolverState       solver;       /* nlte/solver.c */
+	SolverState       outer;        /* nlte/solver.c */
+	SpeciesState      species;      /* per-atom solver records (atom.h, Q-66) */
+	BackgroundState   background;   /* physics/background.c, the background file */
 	BgScatterState    bgscatter;    /* transfer/bgscatter.c */
 	NegTauState       negtau;       /* transfer/negtau.c */
 	OpacityState      opacity;      /* transfer/opacity.c */
-	BackgroundState   background;   /* physics/background.c */
 	HydrogenState     hydrogen;     /* physics/hydrogen.c */
 	RedistributeState redistribute; /* nlte/redistribute.c */
 	ChemEquilState    chemequil;    /* physics/chemequil.c */
-	ErrorState        error;        /* runtime/error.c */
-	GetCPUState       getcpu;       /* runtime/getcpu.c */
 	WorkCounters      work;         /* runtime/work.c */
-	StopHook          stop;         /* runtime/stop.c */
-	SpeciesState      species;      /* per-atom solver records (atom.h, Q-66) */
+	GetCPUState       getcpu;       /* runtime/getcpu.c */
+} RHSolver;
+
+typedef struct RHState {
+	RHModel  model;
+	RHAtmos  atmos;
+	RHSolver solver;
+
+	/* --- Not one of the three parts: the program's environment
+		   (Q-68 leaves them here) --                  -------------- */
+
+	ErrorState   error; /* runtime/error.c */
+	StopHook     stop;  /* runtime/stop.c */
+	ProgramStats stats;
+	CommandLine  commandline;
 } RHState;
 
 /* --- The solver record of an atom or element of the model (Q-66) - */
@@ -109,11 +140,11 @@ typedef struct RHState {
 static inline AtomState *atomState(RHState *rh, const Atom *atom)
 {
 #ifndef NDEBUG
-	RH_ASSERT(rh, atom->index >= 0 && atom->index < rh->species.Natom, "atomState",
+	RH_ASSERT(rh, atom->index >= 0 && atom->index < rh->solver.species.Natom, "atomState",
 			  "atom %s has no solver record (index %d of %d)", atom->ID, atom->index,
-			  rh->species.Natom);
+			  rh->solver.species.Natom);
 #endif
-	return &rh->species.atoms[atom->index];
+	return &rh->solver.species.atoms[atom->index];
 }
 
 static inline TransitionState *lineState(RHState *rh, const AtomicLine *line)
@@ -137,11 +168,11 @@ static inline TransitionState *continuumState(RHState *rh, const AtomicContinuum
 static inline MoleculeState *moleculeState(RHState *rh, const Molecule *molecule)
 {
 #ifndef NDEBUG
-	RH_ASSERT(rh, molecule->index >= 0 && molecule->index < rh->species.Nmolecule,
+	RH_ASSERT(rh, molecule->index >= 0 && molecule->index < rh->solver.species.Nmolecule,
 			  "moleculeState", "molecule %s has no solver record (index %d of %d)",
-			  molecule->ID, molecule->index, rh->species.Nmolecule);
+			  molecule->ID, molecule->index, rh->solver.species.Nmolecule);
 #endif
-	return &rh->species.molecules[molecule->index];
+	return &rh->solver.species.molecules[molecule->index];
 }
 
 static inline MolLineState *molLineState(RHState *rh, const MolecularLine *mrt)
@@ -156,11 +187,11 @@ static inline MolLineState *molLineState(RHState *rh, const MolecularLine *mrt)
 static inline ElementState *elementState(RHState *rh, const Element *element)
 {
 #ifndef NDEBUG
-	RH_ASSERT(rh, element->index >= 0 && element->index < rh->species.Nelem, "elementState",
+	RH_ASSERT(rh, element->index >= 0 && element->index < rh->solver.species.Nelem, "elementState",
 			  "element %s has no solver record (index %d of %d)", element->ID,
-			  element->index, rh->species.Nelem);
+			  element->index, rh->solver.species.Nelem);
 #endif
-	return &rh->species.elements[element->index];
+	return &rh->solver.species.elements[element->index];
 }
 
 /* --- The Stokes mode the solve uses: the configured STOKES_MODE, or
@@ -169,20 +200,20 @@ static inline ElementState *elementState(RHState *rh, const Element *element)
 
 static inline enum StokesMode stokesMode(const RHState *rh)
 {
-	return (rh->radiation.stokesFull) ? FULL_STOKES : rh->model.input.StokesMode;
+	return (rh->solver.radiation.stokesFull) ? FULL_STOKES : rh->model.input.StokesMode;
 }
 
 /* --- Static initializer of the instance: the topology of the program,
 	   the addresses of its grid and geometry (NULL in the tools), and
 	   the initial values of the modules. --           -------------- */
 
-#define RH_STATE_INIT(topo, gridp, geom) {.model.topology = (topo),               \
-										  .atmos.grid     = (gridp),              \
-										  .geometry       = (geom),               \
-										  .solver         = SOLVER_STATE_INIT,    \
-										  .bgscatter      = BGSCATTER_STATE_INIT, \
-										  .negtau         = NEGTAU_STATE_INIT,    \
-										  .opacity        = OPACITY_STATE_INIT}
+#define RH_STATE_INIT(topo, gridp, geom) {.model.topology   = (topo),               \
+										  .atmos.grid       = (gridp),              \
+										  .solver.geometry  = (geom),               \
+										  .solver.outer     = SOLVER_STATE_INIT,    \
+										  .solver.bgscatter = BGSCATTER_STATE_INIT, \
+										  .solver.negtau    = NEGTAU_STATE_INIT,    \
+										  .solver.opacity   = OPACITY_STATE_INIT}
 
 /* --- The free path of a run (model/freerun.c, Q-68): the solver,
 	   the atmosphere and the model in that order (a model outlives
@@ -190,10 +221,13 @@ static inline enum StokesMode stokesMode(const RHState *rh)
 	   geometry and the grid are the program's (freeGeometry and
 	   freeGrid of each geometry, in that order) -- */
 
-/* freeSolver frees the per-atom, per-molecule and per-element solver
-   records too (Q-66), which the model's atoms refer to: until Q-68's
-   part 2 separates them, freeSolver must be followed by freeModel, not
-   by another solve on the same model. freeModel frees the rays
+/* freeSolver frees what RHSolver owns, freeAtmosphere what RHAtmos
+   owns, freeModel what RHModel owns. The model builders still make
+   the per-atom, per-molecule and per-element solver records (Q-66)
+   and the arrays of the atoms for the atmosphere (the model's atoms
+   refer to them), and freeSolver frees them: it must be followed by
+   freeModel, not by another solve on the same model (the phase-6
+   set_atmos will make them). freeModel frees the rays
    (initRays), which freeGeometry counts the stencils by: a program
    calls freeGeometry and freeGrid before freeRun */
 void freeSolver(RHState *rh);

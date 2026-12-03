@@ -121,7 +121,7 @@ bool_t xdr_molecules(RHState *rh, XDR *xdrs, Molecule *molecules)
 			freeMatrix(rh, (void **) E);
 		}
 	}
-	result &= xdr_vector(xdrs, (char *) rh->atmos.nHmin, rh->atmos.Nspace,
+	result &= xdr_vector(xdrs, (char *) rh->solver.nHmin, rh->atmos.Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 	return result;

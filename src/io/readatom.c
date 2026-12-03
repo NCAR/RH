@@ -53,7 +53,7 @@ RH_NODISCARD rh_status getAtomID(RHState *rh, char *atom_file, char atomID[ATOM_
 /* ------- begin -------------------------- readAtom.c -------------- */
 
 /* --- Precondition (Q-66): an ACTIVE atom must have its solver record,
-	   atom->index valid in rh->species (readAtomicModels sets it), since
+	   atom->index valid in rh->solver.species (readAtomicModels sets it), since
 	   readAtom allocates the per-thread accumulators there -- ----- */
 
 rh_status readAtom(RHState *rh, Atom *atom, char *atom_file)
@@ -916,7 +916,7 @@ void freeAtom(RHState *rh, Atom *atom)
 		   the records exist: after freeSolver (Q-68) they are gone and
 		   it has been freed there --                     -------------- */
 
-	if (rh->species.atoms == NULL) {
+	if (rh->solver.species.atoms == NULL) {
 		freeCollisionData(rh, atom);
 	} else if (atom->active) {
 		if (atomState(rh, atom)->C != NULL) freeMatrix(rh, (void **) atomState(rh, atom)->C); /* made per atmosphere */
@@ -934,7 +934,7 @@ void freeAtom(RHState *rh, Atom *atom)
 	/* --- Be careful here because atom->n points to atom->nstar in
 		   the case of LTE populations (see readAtom.c) -- ------------ */
 
-	if (rh->species.atoms != NULL) freeAtomDepthArrays(rh, atom);
+	if (rh->solver.species.atoms != NULL) freeAtomDepthArrays(rh, atom);
 
 	if (atom->line != NULL) {
 		for (kr = 0; kr < atom->Nline; kr++)
@@ -950,7 +950,7 @@ void freeAtom(RHState *rh, Atom *atom)
 	free(atom->continuum);
 	atom->continuum = NULL;
 
-	if (rh->species.atoms != NULL) {
+	if (rh->solver.species.atoms != NULL) {
 		free(atomState(rh, atom)->line);
 		free(atomState(rh, atom)->continuum);
 		atomState(rh, atom)->line = atomState(rh, atom)->continuum = NULL;
@@ -970,7 +970,7 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 
 	Atom *atom = line->atom;
 
-	bool_t records = (rh->species.atoms != NULL && atomState(rh, atom)->line != NULL);
+	bool_t records = (rh->solver.species.atoms != NULL && atomState(rh, atom)->line != NULL);
 
 	if (atom->active) {
 		if (records) {
@@ -1016,7 +1016,7 @@ void freeAtomicContinuum(RHState *rh, AtomicContinuum *continuum)
 	if (atom->active) {
 		free(continuum->wquad);
 		continuum->wquad = NULL;
-		if (rh->species.atoms != NULL && atomState(rh, atom)->continuum != NULL) {
+		if (rh->solver.species.atoms != NULL && atomState(rh, atom)->continuum != NULL) {
 			free(continuumState(rh, continuum)->Rij);
 			free(continuumState(rh, continuum)->Rji);
 			if (continuumState(rh, continuum)->Rij_thread != NULL) {
@@ -1069,9 +1069,9 @@ rh_status readAtomicModels(RHState *rh)
 
 	/* --- Their solver records (Q-66), zeroed: no depth arrays yet - */
 
-	free(rh->species.atoms);
-	rh->species.atoms = (AtomState *) callocOrAbort(rh->model.Natom, sizeof(AtomState));
-	rh->species.Natom = rh->model.Natom;
+	free(rh->solver.species.atoms);
+	rh->solver.species.atoms = (AtomState *) callocOrAbort(rh->model.Natom, sizeof(AtomState));
+	rh->solver.species.Natom = rh->model.Natom;
 
 	/* --- Read atomic data for the various model atoms -- ------------ */
 

@@ -67,7 +67,7 @@ typedef struct GeometryOps {
 
 	const char *(*bg_supported)(RHState *rh);
 	bool_t (*bg_linear_fallback)(RHState *rh);
-	double (*bg_max_albedo)(RHState *rh, const ActiveSet *as);
+	double (*bg_max_albedo)(RHState *rh, const ActiveBuffers *ab);
 	void (*bg_add_operator)(int Nspace, bool_t to_obs, double wmu,
 							const double *Tri, const double *sca_c,
 							const double *chi, double *A);

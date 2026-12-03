@@ -96,7 +96,7 @@ rh_status readAtmos(RHState *rh)
 		   model's (initRays) and stay (Q-68) --          -------------- */
 
 	freeAtmosphere(rh);
-	freeGeometry(rh, rh->geometry);
+	freeGeometry(rh, rh->solver.geometry);
 	freeGrid(rh);
 
 	/* --- Open input file for model atmosphere --       -------------- */
@@ -423,7 +423,7 @@ void freeGrid(RHState *rh)
 	Grid *grid = rh->atmos.grid;
 
 	if (grid == NULL) return;
-	RH_ASSERT(rh, rh->geometry == NULL || (rh->geometry->longchar == NULL && rh->geometry->stencil == NULL),
+	RH_ASSERT(rh, rh->solver.geometry == NULL || (rh->solver.geometry->longchar == NULL && rh->solver.geometry->stencil == NULL),
 			  "freeGrid", "freeGeometry must run before freeGrid");
 	freeVector(&grid->x);
 	freeVector(&grid->dx);

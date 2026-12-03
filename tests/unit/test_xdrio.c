@@ -169,7 +169,7 @@ static void testJ(void)
 				nopen, "Jgas.dat too short");
 	remove("Jgas.dat");
 
-	rh->radiation.fd_J = -1;
+	rh->solver.radiation.fd_J = -1;
 	expectError(readJlambda(rh, 1, J), RH_E_DATA, "readJlambda", "Error reading file: offset = 24",
 				nopen, "J file not open");
 	freeMatrix(rh, (void **) Jgas);

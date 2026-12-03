@@ -229,8 +229,9 @@ static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, S
 {
 	register int i, j;
 
-	int        nspect = sg->nspect;
-	ActiveSet *as;
+	int            nspect = sg->nspect;
+	ActiveSet     *as;
+	ActiveBuffers *ab;
 
 	/* --- Return the elements of the reduced 4x4 Stokes
 		   opacity matrix K', which is defined as:
@@ -245,6 +246,7 @@ static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, S
 		   This is the 3-D short characteristics version.
 		   --                                            -------------- */
 	as = &rh->model.spectrum.as[nspect];
+	ab = &rh->solver.opacity.buf[nspect];
 
 	for (j = 0; j < 4; j++)
 		for (i = 0; i < 4; i++) K[j][i] = 0.0;
@@ -252,38 +254,38 @@ static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, S
 	/* --- First the contribution from the active set -- -------------- */
 
 	if (containsPolarized(rh, as)) {
-		K[0][1] = Interpolate_3D(rh, as->chi + rh->atmos.Nspace,
+		K[0][1] = Interpolate_3D(rh, ab->chi + rh->atmos.Nspace,
 								 geometry, st, l, m);
-		K[0][2] = Interpolate_3D(rh, as->chi + 2 * rh->atmos.Nspace,
+		K[0][2] = Interpolate_3D(rh, ab->chi + 2 * rh->atmos.Nspace,
 								 geometry, st, l, m);
-		K[0][3] = Interpolate_3D(rh, as->chi + 3 * rh->atmos.Nspace,
+		K[0][3] = Interpolate_3D(rh, ab->chi + 3 * rh->atmos.Nspace,
 								 geometry, st, l, m);
 
 		if (rh->model.input.magneto_optical) {
-			K[1][2] = Interpolate_3D(rh, as->chip + 2 * rh->atmos.Nspace,
+			K[1][2] = Interpolate_3D(rh, ab->chip + 2 * rh->atmos.Nspace,
 									 geometry, st, l, m);
-			K[1][3] = Interpolate_3D(rh, as->chip + rh->atmos.Nspace,
+			K[1][3] = Interpolate_3D(rh, ab->chip + rh->atmos.Nspace,
 									 geometry, st, l, m);
-			K[2][3] = Interpolate_3D(rh, as->chip,
+			K[2][3] = Interpolate_3D(rh, ab->chip,
 									 geometry, st, l, m);
 		}
 	}
 	/* --- Add possible contrubution from the background -- ----------- */
 
-	if (rh->atmos.backgrflags[nspect].ispolarized) {
-		K[0][1] += Interpolate_3D(rh, as->chi_c + rh->atmos.Nspace,
+	if (rh->solver.background.backgrflags[nspect].ispolarized) {
+		K[0][1] += Interpolate_3D(rh, ab->chi_c + rh->atmos.Nspace,
 								  geometry, st, l, m);
-		K[0][2] += Interpolate_3D(rh, as->chi_c + 2 * rh->atmos.Nspace,
+		K[0][2] += Interpolate_3D(rh, ab->chi_c + 2 * rh->atmos.Nspace,
 								  geometry, st, l, m);
-		K[0][3] += Interpolate_3D(rh, as->chi_c + 3 * rh->atmos.Nspace,
+		K[0][3] += Interpolate_3D(rh, ab->chi_c + 3 * rh->atmos.Nspace,
 								  geometry, st, l, m);
 
 		if (rh->model.input.magneto_optical) {
-			K[1][2] += Interpolate_3D(rh, as->chip_c + 2 * rh->atmos.Nspace,
+			K[1][2] += Interpolate_3D(rh, ab->chip_c + 2 * rh->atmos.Nspace,
 									  geometry, st, l, m);
-			K[1][3] += Interpolate_3D(rh, as->chip_c + rh->atmos.Nspace,
+			K[1][3] += Interpolate_3D(rh, ab->chip_c + rh->atmos.Nspace,
 									  geometry, st, l, m);
-			K[2][3] += Interpolate_3D(rh, as->chip_c,
+			K[2][3] += Interpolate_3D(rh, ab->chip_c,
 									  geometry, st, l, m);
 		}
 	}

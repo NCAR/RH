@@ -113,9 +113,9 @@
 
 double chemLastChangeReset(RHState *rh)
 {
-	double d = rh->chemequil.chemLastChange;
+	double d = rh->solver.chemequil.chemLastChange;
 
-	rh->chemequil.chemLastChange = 0.0;
+	rh->solver.chemequil.chemLastChange = 0.0;
 	return d;
 }
 
@@ -506,7 +506,7 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 		}
 		for (i = 0; i < Nnuclei; i++) n[i] = cs.n[i];
 		for (i = 0; i < rh->model.Nmolecule; i++) n[Nnuclei + i] = cs.n[Nnuclei + 1 + i];
-		if (ofState) rh->chemequil.chemLastChange = MAX(rh->chemequil.chemLastChange, step);
+		if (ofState) rh->solver.chemequil.chemLastChange = MAX(rh->solver.chemequil.chemLastChange, step);
 
 		/* --- Store population numbers nuclei --          -------------- */
 
@@ -525,7 +525,7 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 		/* --- Store Hmin density, from neutral hydrogen as in the
 			   conservation equation above (B-40) --       -------------- */
 
-		rh->atmos.nHmin[k] = fHmin * n[0];
+		rh->solver.nHmin[k] = fHmin * n[0];
 
 		/* --- Store molecular densities --                -------------- */
 

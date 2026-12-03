@@ -526,13 +526,13 @@ void molecularAtmosArrays(RHState *rh)
 		   temperature range of the OH and CH bound-free tables (N-53),
 		   and the H^- number densities --                -------------- */
 
-	if (rh->atmos.nHmin_generation == rh->atmos.generation) return;
+	if (rh->solver.nHmin_generation == rh->atmos.generation) return;
 
 	OHCH_bf_check(rh);
 
-	free(rh->atmos.nHmin);
-	rh->atmos.nHmin            = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	rh->atmos.nHmin_generation = rh->atmos.generation;
+	free(rh->solver.nHmin);
+	rh->solver.nHmin            = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	rh->solver.nHmin_generation = rh->atmos.generation;
 }
 /* ------- end ---------------------------- molecularAtmosArrays.c -- */
 
@@ -545,7 +545,7 @@ void freeMolecule(RHState *rh, Molecule *molecule)
 	free(molecule->pt_index);
 	free(molecule->pt_count);
 
-	bool_t records = (rh->species.molecules != NULL);
+	bool_t records = (rh->solver.species.molecules != NULL);
 
 	if (molecule->Npf > 0) free(molecule->pf_coef);
 	if (molecule->Neqc > 0) free(molecule->eqc_coef);
@@ -632,7 +632,7 @@ void freeMolLine(RHState *rh, MolecularLine *mrt)
 			   wphi never; both belong to the line's solver record and
 			   are freed there while it exists (Q-68) -- -------------- */
 
-		if (rh->species.molecules != NULL && moleculeState(rh, molecule)->line != NULL) {
+		if (rh->solver.species.molecules != NULL && moleculeState(rh, molecule)->line != NULL) {
 			MolLineState *ls = molLineState(rh, mrt);
 
 			if (ls->phi != NULL) freeMatrix(rh, (void **) ls->phi);
@@ -1116,9 +1116,9 @@ rh_status readMolecularModels(RHState *rh)
 
 	/* --- Their solver records (Q-66), zeroed --        -------------- */
 
-	free(rh->species.molecules);
-	rh->species.molecules = (MoleculeState *) callocOrAbort(rh->model.Nmolecule, sizeof(MoleculeState));
-	rh->species.Nmolecule = rh->model.Nmolecule;
+	free(rh->solver.species.molecules);
+	rh->solver.species.molecules = (MoleculeState *) callocOrAbort(rh->model.Nmolecule, sizeof(MoleculeState));
+	rh->solver.species.Nmolecule = rh->model.Nmolecule;
 
 	rh->model.H2 = NULL;
 	rh->model.OH = NULL;

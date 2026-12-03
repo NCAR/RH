@@ -139,7 +139,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 					}
 					if (job->polarized) {
 						for (k = kbeg; k < kend; k++) {
-							sin2_gamma = 1.0 - SQ(rh->atmos.cos_gamma[mu][k]);
+							sin2_gamma = 1.0 - SQ(rh->solver.cos_gamma[mu][k]);
 
 							/* --- For the sign conventions to the phi and psi
 						   contributions depending on the direction along the ray
@@ -181,10 +181,10 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 
 								p += (phi_delta * sin2_gamma + 0.5 * phi_sigma) * sv[k];
 								pQ += sign *
-									  phi_delta * sin2_gamma * rh->atmos.cos_2chi[mu][k] * sv[k];
-								pU += phi_delta * sin2_gamma * rh->atmos.sin_2chi[mu][k] * sv[k];
+									  phi_delta * sin2_gamma * rh->solver.cos_2chi[mu][k] * sv[k];
+								pU += phi_delta * sin2_gamma * rh->solver.sin_2chi[mu][k] * sv[k];
 								pV += sign * line->c_fraction[n] *
-									  0.5 * (phi_sp - phi_sm) * rh->atmos.cos_gamma[mu][k] * sv[k];
+									  0.5 * (phi_sp - phi_sm) * rh->solver.cos_gamma[mu][k] * sv[k];
 
 								if (rh->model.input.magneto_optical) {
 									psi_sigma = (psi_sp + psi_sm) * line->c_fraction[n];
@@ -192,10 +192,10 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 												0.25 * psi_sigma;
 
 									sQ += sign *
-										  psi_delta * sin2_gamma * rh->atmos.cos_2chi[mu][k] * sv[k];
-									sU += psi_delta * sin2_gamma * rh->atmos.sin_2chi[mu][k] * sv[k];
+										  psi_delta * sin2_gamma * rh->solver.cos_2chi[mu][k] * sv[k];
+									sU += psi_delta * sin2_gamma * rh->solver.sin_2chi[mu][k] * sv[k];
 									sV += sign * line->c_fraction[n] *
-										  0.5 * (psi_sp - psi_sm) * rh->atmos.cos_gamma[mu][k] * sv[k];
+										  0.5 * (psi_sp - psi_sm) * rh->solver.cos_gamma[mu][k] * sv[k];
 								}
 							}
 							phi[k]   = (float) p;

@@ -72,18 +72,18 @@ bool_t negTauCheck(RHState *rh, int nspect, int mu, int to_obs, int Ninterval,
 
 	if (!(tau < NEG_TAU_LIMIT)) return FALSE;
 
-	pthread_mutex_lock(&rh->negtau.lock);
-	if (!rh->negtau.detected.found || tau < rh->negtau.detected.tau) {
-		rh->negtau.detected.found  = TRUE;
-		rh->negtau.detected.nspect = nspect;
-		rh->negtau.detected.mu     = mu;
-		rh->negtau.detected.to_obs = to_obs;
-		rh->negtau.detected.kfirst = kfirst;
-		rh->negtau.detected.klast  = klast;
-		rh->negtau.detected.column = column;
-		rh->negtau.detected.tau    = tau;
+	pthread_mutex_lock(&rh->solver.negtau.lock);
+	if (!rh->solver.negtau.detected.found || tau < rh->solver.negtau.detected.tau) {
+		rh->solver.negtau.detected.found  = TRUE;
+		rh->solver.negtau.detected.nspect = nspect;
+		rh->solver.negtau.detected.mu     = mu;
+		rh->solver.negtau.detected.to_obs = to_obs;
+		rh->solver.negtau.detected.kfirst = kfirst;
+		rh->solver.negtau.detected.klast  = klast;
+		rh->solver.negtau.detected.column = column;
+		rh->solver.negtau.detected.tau    = tau;
 	}
-	pthread_mutex_unlock(&rh->negtau.lock);
+	pthread_mutex_unlock(&rh->solver.negtau.lock);
 
 	return TRUE;
 }
@@ -230,7 +230,7 @@ void negTauTrial(RHState *rh, bool_t is_trial)
 	/* --- Called by the solvers around G_eval at a trial point, from
 		   the main thread between sweeps --             -------------- */
 
-	rh->negtau.trial = is_trial;
+	rh->solver.negtau.trial = is_trial;
 }
 /* ------- end ---------------------------- negTauTrial.c ----------- */
 
@@ -238,7 +238,7 @@ void negTauTrial(RHState *rh, bool_t is_trial)
 
 bool_t negTauInTrial(RHState *rh)
 {
-	return rh->negtau.trial;
+	return rh->solver.negtau.trial;
 }
 /* ------- end ---------------------------- negTauInTrial.c --------- */
 
@@ -252,14 +252,14 @@ void negTauInvalid(RHState *rh, const char *message)
 		   came first). Only during a trial, from the main thread;
 		   the callers check negTauInTrial first --       -------------- */
 
-	RH_ASSERT(rh, rh->negtau.trial, "negTauInvalid",
+	RH_ASSERT(rh, rh->solver.negtau.trial, "negTauInvalid",
 			  "called outside a trial evaluation of G (programming error)");
-	pthread_mutex_lock(&rh->negtau.lock);
-	if (!rh->negtau.invalid) {
-		rh->negtau.invalid = TRUE;
-		snprintf(rh->negtau.invalidMessage, sizeof(rh->negtau.invalidMessage), "%s", message);
+	pthread_mutex_lock(&rh->solver.negtau.lock);
+	if (!rh->solver.negtau.invalid) {
+		rh->solver.negtau.invalid = TRUE;
+		snprintf(rh->solver.negtau.invalidMessage, sizeof(rh->solver.negtau.invalidMessage), "%s", message);
 	}
-	pthread_mutex_unlock(&rh->negtau.lock);
+	pthread_mutex_unlock(&rh->solver.negtau.lock);
 }
 /* ------- end ---------------------------- negTauInvalid.c --------- */
 
@@ -272,9 +272,9 @@ bool_t negTauFound(RHState *rh)
 	/* --- Also read by the threads of solveSpectrum, to skip the
 		   wavelengths left once one has been found --   -------------- */
 
-	pthread_mutex_lock(&rh->negtau.lock);
-	found = rh->negtau.detected.found || rh->negtau.invalid;
-	pthread_mutex_unlock(&rh->negtau.lock);
+	pthread_mutex_lock(&rh->solver.negtau.lock);
+	found = rh->solver.negtau.detected.found || rh->solver.negtau.invalid;
+	pthread_mutex_unlock(&rh->solver.negtau.lock);
 
 	return found;
 }
@@ -284,9 +284,9 @@ bool_t negTauFound(RHState *rh)
 
 void negTauReset(RHState *rh)
 {
-	rh->negtau.detected.found = FALSE;
-	rh->negtau.detected.tau   = 0.0;
-	rh->negtau.invalid        = FALSE;
+	rh->solver.negtau.detected.found = FALSE;
+	rh->solver.negtau.detected.tau   = 0.0;
+	rh->solver.negtau.invalid        = FALSE;
 }
 /* ------- end ---------------------------- negTauReset.c ----------- */
 
@@ -296,12 +296,12 @@ void negTauMessage(RHState *rh, char *message, size_t size)
 {
 	char where[64];
 
-	if (!rh->negtau.detected.found && rh->negtau.invalid) {
-		snprintf(message, size, "%s", rh->negtau.invalidMessage);
+	if (!rh->solver.negtau.detected.found && rh->solver.negtau.invalid) {
+		snprintf(message, size, "%s", rh->solver.negtau.invalidMessage);
 		return;
 	}
-	if (rh->negtau.detected.column >= 0)
-		snprintf(where, sizeof(where), ", column %ld", rh->negtau.detected.column);
+	if (rh->solver.negtau.detected.column >= 0)
+		snprintf(where, sizeof(where), ", column %ld", rh->solver.negtau.detected.column);
 	else
 		where[0] = '\0';
 
@@ -309,11 +309,11 @@ void negTauMessage(RHState *rh, char *message, size_t size)
 			 "negative total opacity at lambda = %.6f nm (wavelength %d),"
 			 " ray %d%s: optical depth %.4g between depth points %d and %d%s"
 			 " (limit %g)",
-			 rh->model.spectrum.lambda[rh->negtau.detected.nspect], rh->negtau.detected.nspect, rh->negtau.detected.mu,
-			 (rh->negtau.detected.to_obs < 0) ? "" : (rh->negtau.detected.to_obs) ? " upward"
-																				  : " downward",
-			 rh->negtau.detected.tau,
-			 rh->negtau.detected.kfirst, rh->negtau.detected.klast + 1, where, NEG_TAU_LIMIT);
+			 rh->model.spectrum.lambda[rh->solver.negtau.detected.nspect], rh->solver.negtau.detected.nspect, rh->solver.negtau.detected.mu,
+			 (rh->solver.negtau.detected.to_obs < 0) ? "" : (rh->solver.negtau.detected.to_obs) ? " upward"
+																								: " downward",
+			 rh->solver.negtau.detected.tau,
+			 rh->solver.negtau.detected.kfirst, rh->solver.negtau.detected.klast + 1, where, NEG_TAU_LIMIT);
 }
 /* ------- end ---------------------------- negTauMessage.c --------- */
 
@@ -329,7 +329,7 @@ rh_status negTauStop(RHState *rh)
 		   reject it) unless a solver is evaluating a trial point. The
 		   detection is reset when it fails --         -------------- */
 
-	if (!rh->negtau.detected.found || rh->negtau.trial) return RH_OK; /* (invalid only in a trial) */
+	if (!rh->solver.negtau.detected.found || rh->solver.negtau.trial) return RH_OK; /* (invalid only in a trial) */
 
 	negTauMessage(rh, what, sizeof(what));
 	negTauReset(rh);

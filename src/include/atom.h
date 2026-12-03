@@ -178,8 +178,8 @@ typedef struct {
 	   changes during a solve lives in these records, one per atom and
 	   per element, indexed like the model (Atom.index, Element.index)
 	   and found with atomState(rh, atom) and elementState(rh, element)
-	   (state.h). They are held in rh->species, which becomes part of
-	   the solver object with Q-68.
+	   (state.h). They are held in rh->solver.species, the solver's
+	   part (Q-68), and freed by freeSolver.
 
 	   atmos_generation: the atmosphere the depth arrays were made for
 	   (Q-65), 0 when they are not made --            -------------- */
@@ -403,7 +403,7 @@ RH_NODISCARD rh_status writeMolPops(RHState *rh, Molecule *molecule);
 
 /* --- Redistribution function --                      -------------- */
 
-/* --- rh->redistribute (redistribute.c): whether the PRD_DAMPING note
+/* --- rh->solver.redistribute (redistribute.c): whether the PRD_DAMPING note
 	   is in the log, once per run --                  -------------- */
 
 typedef struct {

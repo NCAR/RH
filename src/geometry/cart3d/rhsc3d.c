@@ -72,14 +72,14 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	rh->radiation.updateJ = TRUE;
+	rh->solver.radiation.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
 	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	ExitOnError(rh, readAtmos(rh));
 	if (rh->atmos.Stokes) Bproject(rh);
-	fillMesh(rh, rh->geometry);
+	fillMesh(rh, rh->solver.geometry);
 
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
@@ -116,7 +116,7 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, writeInput(rh));
 	ExitOnError(rh, writeAtmos(rh));
-	ExitOnError(rh, writeGeometry(rh, rh->geometry));
+	ExitOnError(rh, writeGeometry(rh, rh->solver.geometry));
 	ExitOnError(rh, writeSpectrum(rh));
 	ExitOnError(rh, writeFlux(rh, FLUX_DOT_OUT));
 
@@ -144,7 +144,7 @@ int main(int argc, char *argv[])
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
-		freeGeometry(rh, rh->geometry);
+		freeGeometry(rh, rh->solver.geometry);
 
 		freeGrid(rh);
 		freeRun(rh);

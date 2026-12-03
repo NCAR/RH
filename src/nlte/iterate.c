@@ -384,7 +384,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 		   re-solve only the wavelengths with a PRD line and keep the
 		   contributions of the other wavelengths (N-27) -- ---------- */
 
-	if (rh->radiation.updateJ &&
+	if (rh->solver.radiation.updateJ &&
 		rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX &&
 		rh->model.NPRDactive > 0) {
 		beginJgas(rh, redistribute);
@@ -471,7 +471,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 
 	mergeRates(rh, redistribute);
 
-	if (rh->radiation.updateJ &&
+	if (rh->solver.radiation.updateJ &&
 		rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX &&
 		rh->model.NPRDactive > 0)
 		endJgas(rh, redistribute);

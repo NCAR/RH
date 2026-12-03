@@ -76,18 +76,18 @@ rh_status writeSpectrum(RHState *rh)
 		Nintensity = 0;
 		break;
 	}
-	result &= xdr_vector(&xdrs, (char *) rh->radiation.I[0], Nintensity,
+	result &= xdr_vector(&xdrs, (char *) rh->solver.radiation.I[0], Nintensity,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 	result &= xdr_bool(&xdrs, &rh->model.spectrum.vacuum_to_air);
 	result &= xdr_double(&xdrs, &vacuum_to_air_limit);
 
 	if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
-		result &= xdr_vector(&xdrs, (char *) rh->radiation.Stokes_Q[0], Nintensity,
+		result &= xdr_vector(&xdrs, (char *) rh->solver.radiation.Stokes_Q[0], Nintensity,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) rh->radiation.Stokes_U[0], Nintensity,
+		result &= xdr_vector(&xdrs, (char *) rh->solver.radiation.Stokes_U[0], Nintensity,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) rh->radiation.Stokes_V[0], Nintensity,
+		result &= xdr_vector(&xdrs, (char *) rh->solver.radiation.Stokes_V[0], Nintensity,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 
@@ -103,31 +103,31 @@ rh_status writeSpectrum(RHState *rh)
 
 	/* --- Write angle-averaged mean intensity to file -- ------------- */
 
-	if (rh->radiation.updateJ && !rh->model.input.limit_memory) {
-		if ((rh->radiation.fd_J =
+	if (rh->solver.radiation.updateJ && !rh->model.input.limit_memory) {
+		if ((rh->solver.radiation.fd_J =
 				 open(rh->model.input.JFile, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
 			return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", rh->model.input.JFile);
 		}
 		status = RH_OK;
 		for (nspect = 0; nspect < rh->model.spectrum.Nspect && status == RH_OK; nspect++)
-			status = writeJlambda(rh, nspect, rh->radiation.J[nspect]);
+			status = writeJlambda(rh, nspect, rh->solver.radiation.J[nspect]);
 
-		close(rh->radiation.fd_J);
-		rh->radiation.fd_J = -1; /* not closed again by freeSolver (Q-68) */
+		close(rh->solver.radiation.fd_J);
+		rh->solver.radiation.fd_J = -1; /* not closed again by freeSolver (Q-68) */
 		if (status != RH_OK) return status;
 
 		/* --- Write the anisotropy J^2_0 in the z-direction -- --------- */
 
 		if (rh->model.input.backgr_pol) {
-			if ((rh->radiation.fd_J20 =
+			if ((rh->solver.radiation.fd_J20 =
 					 open(J20_DOT_OUT, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
 				return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", J20_DOT_OUT);
 			}
 			for (nspect = 0; nspect < rh->model.spectrum.Nspect && status == RH_OK; nspect++)
-				status = writeJ20lambda(rh, nspect, rh->radiation.J20[nspect]);
+				status = writeJ20lambda(rh, nspect, rh->solver.radiation.J20[nspect]);
 
-			close(rh->radiation.fd_J20);
-			rh->radiation.fd_J20 = -1;
+			close(rh->solver.radiation.fd_J20);
+			rh->solver.radiation.fd_J20 = -1;
 			if (status != RH_OK) return status;
 		}
 		/* --- Write the mean intensity transformed to the gas frame -- - */
@@ -135,7 +135,7 @@ rh_status writeSpectrum(RHState *rh)
 		if (rh->model.NPRDactive > 0 &&
 			rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 
-			RH_TRY(writeJgas(rh, rh->radiation.Jgas));
+			RH_TRY(writeJgas(rh, rh->solver.radiation.Jgas));
 		}
 	}
 	return RH_OK;
@@ -156,19 +156,19 @@ void freeSpectrum(RHState *rh)
 	free(rh->model.spectrum.lambda);
 
 	if (rh->model.NPRDactive > 0 && rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP)
-		free(rh->radiation.PRDindex);
+		free(rh->solver.radiation.PRDindex);
 
-	free(rh->radiation.PRDrow);
-	if (rh->radiation.Jgas_fixed != NULL) freeMatrix(rh, (void **) rh->radiation.Jgas_fixed);
-	freeMatrix(rh, (void **) rh->radiation.I);
-	freeMatrix(rh, (void **) rh->radiation.J);
+	free(rh->solver.radiation.PRDrow);
+	if (rh->solver.radiation.Jgas_fixed != NULL) freeMatrix(rh, (void **) rh->solver.radiation.Jgas_fixed);
+	freeMatrix(rh, (void **) rh->solver.radiation.I);
+	freeMatrix(rh, (void **) rh->solver.radiation.J);
 
 	if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
-		freeMatrix(rh, (void **) rh->radiation.Stokes_Q);
-		freeMatrix(rh, (void **) rh->radiation.Stokes_U);
-		freeMatrix(rh, (void **) rh->radiation.Stokes_V);
+		freeMatrix(rh, (void **) rh->solver.radiation.Stokes_Q);
+		freeMatrix(rh, (void **) rh->solver.radiation.Stokes_U);
+		freeMatrix(rh, (void **) rh->solver.radiation.Stokes_V);
 	}
-	if (rh->model.input.backgr_pol) freeMatrix(rh, (void **) rh->radiation.J20);
+	if (rh->model.input.backgr_pol) freeMatrix(rh, (void **) rh->solver.radiation.J20);
 
 	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
 		as = &rh->model.spectrum.as[nspect];

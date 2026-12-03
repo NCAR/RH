@@ -407,8 +407,8 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 
 		for (la = 0; la < XRDline->Nlambda; la++)
 			J_k[la] = (rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX)
-						  ? rh->radiation.Jgas[XRDline->Nblue + la][k]
-						  : rh->radiation.J[XRDline->Nblue + la][k];
+						  ? rh->solver.radiation.Jgas[XRDline->Nblue + la][k]
+						  : rh->solver.radiation.J[XRDline->Nblue + la][k];
 		prdAbsGrid(rh, atom, XRDline, k, q_abs);
 
 		/* --- Loop over emission wavelengths --         -------------- */

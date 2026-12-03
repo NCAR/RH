@@ -105,7 +105,7 @@ static void testWriters(void)
 	int nopen = openFds();
 
 	strcpy(rh->model.input.geometry_output, MISSING);
-	expectError(writeGeometry(rh, rh->geometry), RH_E_DATA, "writeGeometry",
+	expectError(writeGeometry(rh, rh->solver.geometry), RH_E_DATA, "writeGeometry",
 				"Unable to open output file " MISSING, nopen, "geometry not written");
 	expectError(writeFlux(rh, MISSING), RH_E_DATA, "writeFlux",
 				"Unable to open output", nopen, "flux not written");
@@ -131,10 +131,21 @@ static void fresh(void)
 	if (Nused >= 0) atm[Nused] = rh->atmos;
 	Nused++;
 	memset(&rh->atmos, 0, sizeof(rh->atmos));
-	geo[Nused].rays = &rh->model.rays;
+	/* what the atmosphere's reset cleared before Q-68 (4) and now lives in
+	   the solver: the background file fields (their arrays belong to the
+	   test, and so does the descriptor) and H-minus */
+	rh->solver.background.backgrflags   = NULL;
+	rh->solver.background.backgrrecno   = NULL;
+	rh->solver.background.backgrbytes   = 0;
+	rh->solver.background.backgretaexp  = 0;
+	rh->solver.background.fd_background = 0;
+	free(rh->solver.nHmin);
+	rh->solver.nHmin            = NULL;
+	rh->solver.nHmin_generation = 0;
+	geo[Nused].rays             = &rh->model.rays;
 	/* what a reader reads and writes: the atmosphere's grid and its geometry */
 	geo[Nused].grid = rh->atmos.grid = &grid[Nused];
-	rh->geometry                     = &geo[Nused];
+	rh->solver.geometry              = &geo[Nused];
 }
 
 static void testMULTI(void)
@@ -199,19 +210,19 @@ static void testScales(void)
 	char             zeros[16 * 2 * sizeof(double)];
 	int              nopen = openFds(), fd;
 
-	rh->model.input.Nthreads  = 1;
-	rh->model.spectrum.Nspect = 1;
-	rh->model.spectrum.lambda = lambda;
-	rh->model.spectrum.as     = as;
-	rh->atmos.Nspace          = 2;
-	rh->atmos.nHtot           = nHtot;
-	rh->model.wght_per_H      = 1.4;
-	rh->model.lambda_ref      = 500.0;
-	rh->atmos.backgrflags     = bflags;
-	rh->atmos.backgrrecno     = recno;
-	rh->atmos.backgrbytes     = sizeof(double);
-	rh->atmos.backgretaexp    = 0;
-	rh->atmos.fd_background   = -1;
+	rh->model.input.Nthreads            = 1;
+	rh->model.spectrum.Nspect           = 1;
+	rh->model.spectrum.lambda           = lambda;
+	rh->model.spectrum.as               = as;
+	rh->atmos.Nspace                    = 2;
+	rh->atmos.nHtot                     = nHtot;
+	rh->model.wght_per_H                = 1.4;
+	rh->model.lambda_ref                = 500.0;
+	rh->solver.background.backgrflags   = bflags;
+	rh->solver.background.backgrrecno   = recno;
+	rh->solver.background.backgrbytes   = sizeof(double);
+	rh->solver.background.backgretaexp  = 0;
+	rh->solver.background.fd_background = -1;
 	strcpy(rh->atmos.ID, "test atmosphere");
 	g.grid          = &gr;
 	g.grid->Ndep    = 2;
@@ -227,12 +238,12 @@ static void testScales(void)
 	fd = open("background.test", O_RDWR | O_CREAT | O_TRUNC, 0644);
 	CHECK(fd >= 0 && write(fd, zeros, sizeof(zeros)) == (ssize_t) sizeof(zeros), "%s",
 		  "cannot write background.test");
-	rh->atmos.fd_background = fd;
+	rh->solver.background.fd_background = fd;
 	expectError(convertScales(rh, &g), RH_E_DATA, "convertScales",
 				"reference optical depth tau_ref is not strictly increasing", nopen + 1,
 				"tau_ref does not increase");
 	close(fd);
-	rh->atmos.fd_background = -1;
+	rh->solver.background.fd_background = -1;
 	unlink("background.test");
 }
 
@@ -353,10 +364,21 @@ static void fresh(void)
 	if (Nused >= 0) atm[Nused] = rh->atmos;
 	Nused++;
 	memset(&rh->atmos, 0, sizeof(rh->atmos));
-	geo[Nused].rays = &rh->model.rays;
+	/* what the atmosphere's reset cleared before Q-68 (4) and now lives in
+	   the solver: the background file fields (their arrays belong to the
+	   test, and so does the descriptor) and H-minus */
+	rh->solver.background.backgrflags   = NULL;
+	rh->solver.background.backgrrecno   = NULL;
+	rh->solver.background.backgrbytes   = 0;
+	rh->solver.background.backgretaexp  = 0;
+	rh->solver.background.fd_background = 0;
+	free(rh->solver.nHmin);
+	rh->solver.nHmin            = NULL;
+	rh->solver.nHmin_generation = 0;
+	geo[Nused].rays             = &rh->model.rays;
 	/* what a reader reads and writes: the atmosphere's grid and its geometry */
 	geo[Nused].grid = rh->atmos.grid = &grid[Nused];
-	rh->geometry                     = &geo[Nused];
+	rh->solver.geometry              = &geo[Nused];
 }
 
 static void testAtmos(void)

@@ -99,7 +99,7 @@ rh_status atmosArraysCurrent(RHState *rh)
 	else if (rh->model.Nmolecule > 0 &&
 			 moleculeState(rh, &rh->model.molecules[0])->atmos_generation != rh->atmos.generation)
 		what = "the first molecule (H2)";
-	else if (rh->model.Nmolecule > 0 && rh->atmos.nHmin_generation != rh->atmos.generation)
+	else if (rh->model.Nmolecule > 0 && rh->solver.nHmin_generation != rh->atmos.generation)
 		what = "the H- densities";
 	for (n = 0; what == NULL && n < rh->model.Natom; n++)
 		if (rh->model.atoms[n].active &&
@@ -131,7 +131,7 @@ rh_status atmosArrays(RHState *rh)
 		   switch to full Stokes of a final solution on the previous
 		   atmosphere goes with its profiles (Q-67) -- ---------- */
 
-	rh->radiation.stokesFull = FALSE;
+	rh->solver.radiation.stokesFull = FALSE;
 	for (n = 0; n < rh->model.Natom; n++)
 		RH_TRY(atomAtmosArrays(rh, &rh->model.atoms[n], TRUE));
 	distribute_nH(rh);
@@ -165,6 +165,8 @@ void freeAtmosphere(RHState *rh)
 	free(rh->atmos.gamma_B);
 	free(rh->atmos.chi_B);
 	free(rh->atmos.N);
+	if (rh->atmos.nH != NULL) freeMatrix(rh, (void **) rh->atmos.nH); /* distribute_nH */
+	rh->atmos.nH = NULL;
 	rh->atmos.T = rh->atmos.ne = rh->atmos.vturb = rh->atmos.nHtot = NULL;
 	rh->atmos.B = rh->atmos.gamma_B = rh->atmos.chi_B = NULL;
 	rh->atmos.N                                       = NULL;
@@ -243,11 +245,7 @@ void freeModel(RHState *rh)
 		   it (SortLambda) --                           -------------- */
 
 	free(rh->model.spectrum.lambda);
-	free(rh->radiation.PRDindex);
-	free(rh->radiation.PRDrow);
 	rh->model.spectrum.lambda = NULL;
-	rh->radiation.PRDindex    = NULL;
-	rh->radiation.PRDrow      = NULL;
 	rh->model.spectrum.Nspect = 0;
 
 	if (rh->model.rlk_lines != NULL) {
@@ -257,6 +255,7 @@ void freeModel(RHState *rh)
 	rh->model.rlk_lines       = NULL;
 	rh->model.Nrlk            = 0;
 	rh->model.kurucz.rlk_read = FALSE;
+	rlk_cleanup(rh); /* the per-point tables of the Kurucz lines */
 
 	if (rh->model.elements != NULL) {
 		for (n = 0; n < rh->model.Nelem; n++) {

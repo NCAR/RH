@@ -29,7 +29,7 @@ rh_status writeFlux(RHState *rh, char *fileName)
 	const char   routineName[] = "writeFlux";
 	register int k, mu, nspect;
 
-	int     Nrays = rh->model.rays.Nrays, Nplane = rh->geometry->grid->Nplane;
+	int     Nrays = rh->model.rays.Nrays, Nplane = rh->solver.geometry->grid->Nplane;
 	double *flux, *wmuz;
 	FILE   *fp_flux;
 	XDR     xdrs;
@@ -51,7 +51,7 @@ rh_status writeFlux(RHState *rh, char *fileName)
 		for (k = 0; k < Nplane; k++) flux[k] = 0.0;
 		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 			for (k = 0; k < Nplane; k++)
-				flux[k] += rh->radiation.I[nspect * Nrays + mu][k] * wmuz[mu];
+				flux[k] += rh->solver.radiation.I[nspect * Nrays + mu][k] * wmuz[mu];
 		}
 		for (k = 0; k < Nplane; k++) flux[k] *= 2.0 * PI;
 		xdr_vector(&xdrs, (char *) flux, Nplane,

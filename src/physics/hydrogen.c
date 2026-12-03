@@ -747,8 +747,8 @@ bool_t Hminus_bf(RHState *rh, double lambda, double *chi, double *eta)
 
 	for (k = 0; k < Nspace; k++) {
 		stimEmis = exp(-hc_kla / rh->atmos.T[k]);
-		chi[k]   = rh->atmos.nHmin[k] * (1.0 - stimEmis) * alpha_bf;
-		eta[k]   = rh->atmos.nHmin[k] * twohnu3_c2 * stimEmis * alpha_bf;
+		chi[k]   = rh->solver.nHmin[k] * (1.0 - stimEmis) * alpha_bf;
+		eta[k]   = rh->solver.nHmin[k] * twohnu3_c2 * stimEmis * alpha_bf;
 	}
 
 	return TRUE;
@@ -911,18 +911,18 @@ static void H2minus_ff_prepare(RHState *rh)
 	int    index = 0;
 	double theta;
 
-	atomic_flag_clear(&rh->hydrogen.H2mff_beyond_told);
-	rh->hydrogen.H2mff_theta_index = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	atomic_flag_clear(&rh->solver.hydrogen.H2mff_beyond_told);
+	rh->solver.hydrogen.H2mff_theta_index = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	for (k = 0; k < rh->atmos.Nspace; k++) {
 		theta = THETA0 / rh->atmos.T[k];
 		if (theta <= thetaFF_H2m[0])
-			rh->hydrogen.H2mff_theta_index[k] = 0;
+			rh->solver.hydrogen.H2mff_theta_index[k] = 0;
 		else if (theta >= thetaFF_H2m[NTHETA_H2 - 1])
-			rh->hydrogen.H2mff_theta_index[k] = NTHETA_H2 - 1;
+			rh->solver.hydrogen.H2mff_theta_index[k] = NTHETA_H2 - 1;
 		else {
 			Hunt(NTHETA_H2, thetaFF_H2m, theta, &index);
-			rh->hydrogen.H2mff_theta_index[k] = index + (theta - thetaFF_H2m[index]) /
-															(thetaFF_H2m[index + 1] - thetaFF_H2m[index]);
+			rh->solver.hydrogen.H2mff_theta_index[k] = index + (theta - thetaFF_H2m[index]) /
+																   (thetaFF_H2m[index + 1] - thetaFF_H2m[index]);
 		}
 	}
 }
@@ -1018,13 +1018,13 @@ bool_t H2minus_ff(RHState *rh, double lambda, double *chi)
 	int    Nspace = rh->atmos.Nspace, index = 0;
 	double pe, lambda_index, kappa, *nH2, scale = 1.0;
 
-	RH_ASSERT(rh, rh->hydrogen.H2mff_theta_index != NULL, routineName,
+	RH_ASSERT(rh, rh->solver.hydrogen.H2mff_theta_index != NULL, routineName,
 			  "Index table not set up (call hydrogenPrepare first)");
 
 	if (lambda >= lambdaFF[NFF_H2 - 1]) {
 		lambda_index = NFF_H2 - 1;
 		scale        = SQ(lambda / lambdaFF[NFF_H2 - 1]);
-		if (lambda > lambdaFF[NFF_H2 - 1] && !atomic_flag_test_and_set(&rh->hydrogen.H2mff_beyond_told)) {
+		if (lambda > lambdaFF[NFF_H2 - 1] && !atomic_flag_test_and_set(&rh->solver.hydrogen.H2mff_beyond_told)) {
 			Warning(rh, routineName, "H2- free-free table ends at %.1f nm: kappa extended as lambda^2 "
 									 "beyond it (first at %.1f nm; message once per run)",
 					lambdaFF[NFF_H2 - 1], lambda);
@@ -1040,7 +1040,7 @@ bool_t H2minus_ff(RHState *rh, double lambda, double *chi)
 		if (nH2[k] > 0.0) {
 			pe     = rh->atmos.ne[k] * KBOLTZMANN * rh->atmos.T[k];
 			kappa  = bilinear(NTHETA_H2, NFF_H2, kappaFF,
-							  rh->hydrogen.H2mff_theta_index[k], lambda_index);
+							  rh->solver.hydrogen.H2mff_theta_index[k], lambda_index);
 			chi[k] = (nH2[k] * 1.0E-29) * pe * (scale * kappa);
 		} else
 			chi[k] = 0.0;
@@ -1065,18 +1065,18 @@ static void H2plus_ff_prepare(RHState *rh)
 	int    index = 0;
 	double T;
 
-	atomic_flag_clear(&rh->hydrogen.H2pff_beyond_told);
-	rh->hydrogen.H2pff_temp_index = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	atomic_flag_clear(&rh->solver.hydrogen.H2pff_beyond_told);
+	rh->solver.hydrogen.H2pff_temp_index = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	for (k = 0; k < rh->atmos.Nspace; k++) {
 		T = rh->atmos.T[k];
 		if (T <= tempFF_H2p[0])
-			rh->hydrogen.H2pff_temp_index[k] = 0;
+			rh->solver.hydrogen.H2pff_temp_index[k] = 0;
 		else if (T >= tempFF_H2p[NTEMP_H2P - 1])
-			rh->hydrogen.H2pff_temp_index[k] = NTEMP_H2P - 1;
+			rh->solver.hydrogen.H2pff_temp_index[k] = NTEMP_H2P - 1;
 		else {
 			Hunt(NTEMP_H2P, tempFF_H2p, T, &index);
-			rh->hydrogen.H2pff_temp_index[k] = index + (T - tempFF_H2p[index]) /
-														   (tempFF_H2p[index + 1] - tempFF_H2p[index]);
+			rh->solver.hydrogen.H2pff_temp_index[k] = index + (T - tempFF_H2p[index]) /
+																  (tempFF_H2p[index + 1] - tempFF_H2p[index]);
 		}
 	}
 }
@@ -1146,12 +1146,12 @@ bool_t H2plus_ff(RHState *rh, double lambda, double *chi)
 	int    Nspace = rh->atmos.Nspace, index = 0;
 	double lambda_index, kappa, *np;
 
-	RH_ASSERT(rh, rh->hydrogen.H2pff_temp_index != NULL, routineName,
+	RH_ASSERT(rh, rh->solver.hydrogen.H2pff_temp_index != NULL, routineName,
 			  "Index table not set up (call hydrogenPrepare first)");
 
 	if (lambda >= lambdaFF[NFF_H2P - 1]) {
 		lambda_index = NFF_H2P - 1;
-		if (lambda > lambdaFF[NFF_H2P - 1] && !atomic_flag_test_and_set(&rh->hydrogen.H2pff_beyond_told)) {
+		if (lambda > lambdaFF[NFF_H2P - 1] && !atomic_flag_test_and_set(&rh->solver.hydrogen.H2pff_beyond_told)) {
 			Warning(rh, routineName, "H2+ free-free table ends at %.1f nm: last column held beyond it "
 									 "(first at %.1f nm; message once per run)",
 					lambdaFF[NFF_H2P - 1], lambda);
@@ -1165,7 +1165,7 @@ bool_t H2plus_ff(RHState *rh, double lambda, double *chi)
 	np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
 	for (k = 0; k < Nspace; k++) {
 		kappa  = bilinear(NTEMP_H2P, NFF_H2P, kappaFF,
-						  rh->hydrogen.H2pff_temp_index[k], lambda_index);
+						  rh->solver.hydrogen.H2pff_temp_index[k], lambda_index);
 		chi[k] = (atomState(rh, rh->model.H)->n[0][k] * 1.0E-29) * (np[k] * 1.0E-20) * kappa;
 	}
 
@@ -1314,8 +1314,8 @@ void hydrogenCleanup(RHState *rh)
 		   table, which does not depend on the atmosphere, is kept.
 		   --                                            -------------- */
 
-	free(rh->hydrogen.H2mff_theta_index);
-	free(rh->hydrogen.H2pff_temp_index);
-	rh->hydrogen.H2mff_theta_index = rh->hydrogen.H2pff_temp_index = NULL;
+	free(rh->solver.hydrogen.H2mff_theta_index);
+	free(rh->solver.hydrogen.H2pff_temp_index);
+	rh->solver.hydrogen.H2mff_theta_index = rh->solver.hydrogen.H2pff_temp_index = NULL;
 }
 /* ------- end ---------------------------- hydrogenCleanup.c ------- */

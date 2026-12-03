@@ -84,7 +84,7 @@ static bool_t bgLinearFallback(RHState *rh)
 
 /* ------- begin -------------------------- maxAlbedo.c ------------- */
 
-static double maxAlbedo(RHState *rh, const ActiveSet *as)
+static double maxAlbedo(RHState *rh, const ActiveBuffers *ab)
 {
 	register int k;
 	const Grid  *grid = rh->atmos.grid;
@@ -95,13 +95,13 @@ static double maxAlbedo(RHState *rh, const ActiveSet *as)
 		   the photons escape and the lambda iteration converges -- -- */
 
 	for (k = 0; k < rh->atmos.Nspace; k++) {
-		c = as->chi[k] + as->chi_c[k];
+		c = ab->chi[k] + ab->chi_c[k];
 		if (k > 0)
 			tau += 0.5 * (c + cprev) *
 				   fabs(grid->height[k] - grid->height[k - 1]);
 		cprev = c;
-		if (tau >= rh->model.input.bg_linearTau && c > 0.0 && as->sca_c[k] / c > a)
-			a = as->sca_c[k] / c;
+		if (tau >= rh->model.input.bg_linearTau && c > 0.0 && ab->sca_c[k] / c > a)
+			a = ab->sca_c[k] / c;
 	}
 	return a;
 }
@@ -162,11 +162,11 @@ static bool_t checkTau_1D(RHState *rh, int nspect, int mu, int to_obs, const dou
 
 static void emergent_1D(RHState *rh, int nspect, int mu, const double *I, double **Ipol)
 {
-	rh->radiation.I[nspect][mu] = I[0];
+	rh->solver.radiation.I[nspect][mu] = I[0];
 	if (Ipol) {
-		rh->radiation.Stokes_Q[nspect][mu] = Ipol[1][0];
-		rh->radiation.Stokes_U[nspect][mu] = Ipol[2][0];
-		rh->radiation.Stokes_V[nspect][mu] = Ipol[3][0];
+		rh->solver.radiation.Stokes_Q[nspect][mu] = Ipol[1][0];
+		rh->solver.radiation.Stokes_U[nspect][mu] = Ipol[2][0];
+		rh->solver.radiation.Stokes_V[nspect][mu] = Ipol[3][0];
 	}
 }
 /* ------- end ---------------------------- emergent_1D.c ----------- */

@@ -128,16 +128,16 @@ void freeAtmos(RHState *rh)
 	free(rh->atmos.T);
 	free(rh->atmos.ne);
 	free(rh->atmos.nHtot);
-	free(rh->atmos.nHmin);
+	free(rh->solver.nHmin);
 
 	if (rh->atmos.Stokes) {
 		free(rh->atmos.B);
 		free(rh->atmos.gamma_B);
 		free(rh->atmos.chi_B);
 
-		freeMatrix(rh, (void **) rh->atmos.cos_gamma);
-		freeMatrix(rh, (void **) rh->atmos.cos_2chi);
-		freeMatrix(rh, (void **) rh->atmos.sin_2chi);
+		freeMatrix(rh, (void **) rh->solver.cos_gamma);
+		freeMatrix(rh, (void **) rh->solver.cos_2chi);
+		freeMatrix(rh, (void **) rh->solver.sin_2chi);
 	}
 
 	for (n = 0; n < rh->model.Natom; n++) {
@@ -156,7 +156,7 @@ void freeAtmos(RHState *rh)
 	}
 	free(rh->model.activemols);
 
-	free(rh->atmos.backgrrecno);
-	free(rh->atmos.backgrflags);
+	free(rh->solver.background.backgrrecno);
+	free(rh->solver.background.backgrflags);
 }
 /* ------- end ---------------------------- freeAtmos.c ------------- */

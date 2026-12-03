@@ -32,8 +32,8 @@ typedef struct {
 void getCPU(RHState *rh, int level, enum CPUaction action, char *label);
 void printTotalCPU(RHState *rh);
 
-/* --- Start of each timer level of getCPU, its part of RHState
-	   (rh->getcpu, Q-46) --                           -------------- */
+/* --- Start of each timer level of getCPU, its part of the solver
+	   (rh->solver.getcpu, Q-46) --                           -------------- */
 
 typedef struct {
 	clock_t CPU[N_TIME_LEVELS];

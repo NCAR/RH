@@ -361,7 +361,7 @@ rh_status adjustStokesMode(RHState *rh)
 		!rh->model.input.backgr_pol)
 		return RH_OK;
 	else
-		rh->radiation.stokesFull = TRUE;
+		rh->solver.radiation.stokesFull = TRUE;
 
 	if (oldMode == FIELD_FREE) {
 		getCPU(rh, 2, TIME_START, NULL);
@@ -417,8 +417,8 @@ rh_status restoreStokesMode(RHState *rh)
 		   polarizable lines it recomputed in full Stokes computed
 		   again in it --                                -------------- */
 
-	if (!rh->radiation.stokesFull) return RH_OK;
-	rh->radiation.stokesFull = FALSE; /* Profile() in the configured mode */
+	if (!rh->solver.radiation.stokesFull) return RH_OK;
+	rh->solver.radiation.stokesFull = FALSE; /* Profile() in the configured mode */
 	if (rh->model.input.StokesMode != FIELD_FREE) return RH_OK;
 
 	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
@@ -439,7 +439,7 @@ rh_status restoreStokesMode(RHState *rh)
 			free(ls->wphi);
 			ls->wphi = NULL;
 			if ((status = Profile(rh, line)) != RH_OK) {
-				rh->radiation.stokesFull = TRUE; /* a retry recomputes them */
+				rh->solver.radiation.stokesFull = TRUE; /* a retry recomputes them */
 				return status;
 			}
 		}

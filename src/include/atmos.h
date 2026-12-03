@@ -63,18 +63,18 @@ typedef struct {
 	double  *mux, *muy, *muz, *wmu;
 } Rays;
 
-/* --- The atmosphere: what is read for a column and what is derived
-	   from it. The model's fields (the species, the Kurucz lines, the
-	   angle set) are in RHModel, rh->model (Q-68) -- -------------- */
+/* --- The atmosphere: what is read for a column (Q-68, part 3). The
+	   model's fields (the species, the Kurucz lines, the angle set) are
+	   in RHModel, rh->model, and what is derived from the atmosphere
+	   (the background records, cos_gamma, nHmin, the radiation field)
+	   is the solver's, rh->solver -- -------------------------------- */
 
 typedef struct {
 	char    ID[ATMOS_ID_WIDTH];
 	bool_t  moving, H_LTE, Stokes;
-	int     Ndim, *N, Nspace, *backgrrecno, NHydr, fd_background;
-	double *T, *ne, *vturb, gravity, *nHtot, **nH, *nHmin, *B, *gamma_B, *chi_B, B_char,
-		**cos_gamma, **cos_2chi, **sin_2chi;
-	FILE  *fp_atmos;
-	flags *backgrflags;
+	int     Ndim, *N, Nspace, NHydr;
+	double *T, *ne, *vturb, gravity, *nHtot, **nH, *B, *gamma_B, *chi_B, B_char;
+	FILE   *fp_atmos;
 
 	/* --- The grid of the atmosphere (velocities, boundary radiation,
 		   the depth scales of 1-D): the type is the geometry's, Grid
@@ -82,19 +82,12 @@ typedef struct {
 
 	struct Grid *grid;
 
-	/* --- Bytes per value in the background file: 4 (float) when this
-		   run computes it, or as recorded in brs.out when an existing
-		   file is read (8 for files from versions that wrote double).
-		   Emissivities are stored multiplied by 2^backgretaexp, which
-		   keeps them within the range of float (see backgroundIO) -- */
-	int backgrbytes, backgretaexp;
-
 	/* --- The number of atmospheres this instance has read (Q-65):
 		   the per-atmosphere arrays of the atoms, molecules and
 		   elements record the one they were made for, and are made
 		   again for a later one --                       -------------- */
 
-	int generation, nHmin_generation;
+	int generation;
 } RHAtmos;
 
 /* --- Associated function prototypes --               -------------- */
