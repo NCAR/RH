@@ -252,6 +252,7 @@ static void testOptionsObject(void)
 	CHECK_OK(readInput(rh));
 	CHECK(findKeyword("N_MAX_SCATTER")->set, "N_MAX_SCATTER not set by the second read of the same file");
 	remove(path);
+	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n")) == NULL) return;
 	fclose(fp);
 	CHECK_OK(readInput(rh));
