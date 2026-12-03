@@ -965,7 +965,8 @@ flowchart TB
    behaviour and files exactly, quirks included; the new defaults apply to
    TOML runs. The background file keeps today's record order
    (byte-identical at 1 thread); the in-memory stores are indexed directly.
-   Bugs found by the survey: B-101 to B-107, Q-69.
+   Bugs found by the survey: B-101 to B-106, Q-69 (the keyword reader's
+   overflow was already B-89 and B-95).
 6. **API and clients.** The public `rh.h`; the env thread pool; Python
    bindings; an inversion-style test driver (many columns, one solver per
    thread, shared model) that exercises C3, C4 and I1 to I5; checkpoint and

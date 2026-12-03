@@ -76,12 +76,13 @@ def step_label(step):
 # float PRD weights came with P-8/P-14; Q-35: upstream still uses spline.c;
 # N-65: ERROR_LIMIT (N-3) and bgscatter.c (N-51) exist only here; N-66: as N-65;
 # Q-36, Q-37: CI exists only here; Q-38, Q-39, Q-41, Q-43: decisions of the
-# library track)
+# library track; Q-70 to Q-79: the phase 5 steps)
 NOT_UPSTREAM = {"M-3", "M-9", "P-5", "Q-2", "Q-12", "B-39", "N-33", "Q-21", "Q-22",
                 "N-36", "B-46", "B-47", "Q-23", "Q-28", "P-19", "N-42", "Q-31", "Q-32",
                 "Q-33", "N-49", "Q-34", "B-68",
                 "N-56", "Q-35", "N-63", "N-65", "N-66", "Q-36", "Q-37",
-                "Q-38", "Q-39", "Q-41", "Q-43"}
+                "Q-38", "Q-39", "Q-41", "Q-43", "Q-70", "Q-71", "Q-72", "Q-73", "Q-74",
+                "Q-75", "Q-76", "Q-77", "Q-78", "Q-79"}
 
 
 def gh(*args, json_out=False, check=True):
