@@ -61,6 +61,18 @@ typedef struct {
 	rh_status (*setValue)(RHState *rh, char *value, void *pointer);
 } Keyword;
 
+/* --- The keyword schema of an instance (Q-71, rh->options): the
+	   table made by optionsInit (model/options.c), with the
+	   keyword file's value strings once optionsSet recorded them.
+	   Owns nothing -- -------------------------------------------- */
+
+#define RH_N_OPTIONS 96
+
+typedef struct {
+	Keyword keyword[RH_N_OPTIONS];
+	int     Nkeyword;
+} Options;
+
 typedef struct {
 	char atmos_input[MAX_VALUE_LENGTH],
 		abund_input[MAX_VALUE_LENGTH],
@@ -154,8 +166,6 @@ int                    getLineOrEOF(FILE *inputFile, const char *commentChar, ch
 RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *commentChar,
 							   char *line);
 RH_NODISCARD rh_status readInput(RHState *rh);
-RH_NODISCARD rh_status readValues(RHState *rh, FILE *fp_keyword, int Nkeyword,
-								  Keyword *theKeywords);
 
 RH_NODISCARD rh_status setAngleSet(RHState *rh, char *value, void *pointer);
 RH_NODISCARD rh_status setcharValue(RHState *rh, char *value, void *pointer);
@@ -181,7 +191,6 @@ RH_NODISCARD rh_status set_S_Interpolation(RHState *rh, char *value, void *point
 RH_NODISCARD rh_status set_S_interpolation_longchar(RHState *rh, char *value, void *pointer);
 RH_NODISCARD rh_status set_S_interpolation_stokes(RHState *rh, char *value, void *pointer);
 
-void showValues(int Nkeyword, Keyword *theKeywords);
 void UpperCase(char *string);
 
 RH_NODISCARD rh_status writeInput(RHState *rh);

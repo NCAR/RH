@@ -133,6 +133,7 @@ typedef struct RHState {
 	StopHook     stop;  /* runtime/stop.c */
 	ProgramStats stats;
 	CommandLine  commandline;
+	Options      options; /* the keyword schema (model/options.c, Q-71) */
 } RHState;
 
 /* --- The solver record of an atom or element of the model (Q-66) - */

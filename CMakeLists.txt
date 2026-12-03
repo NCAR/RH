@@ -192,6 +192,14 @@ target_link_libraries(rh PUBLIC rh_options rh_xdr Threads::Threads)
 if(RH_MATH_LIBRARY)
   target_link_libraries(rh PUBLIC ${RH_MATH_LIBRARY})
 endif()
+
+# rh_io (Q-71, phase 5): the file side of the library, which librh.a is to
+# have none of. It calls the core; the core never calls it. For now the
+# keyword file (readInput over the options object of model/options.c); every
+# program links it. (Not the list rh_io above, the I/O sources that still
+# belong to the core.)
+add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c)
+target_link_libraries(rh_io PUBLIC rh)
 if(RH_HAVE_FEENABLEEXCEPT)
   set_property(SOURCE ${RH_SRC}/runtime/fpehandler.c APPEND PROPERTY
                COMPILE_DEFINITIONS HAVE_FEENABLEEXCEPT)
@@ -240,7 +248,7 @@ function(rh_program target name)
   set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
   target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
                              ${RH_SRC}/program ${RH_GENERATED_DIR})
-  target_link_libraries(${target} PRIVATE rh)
+  target_link_libraries(${target} PRIVATE rh_io)
   if(NOT P_INSTALL_NAME)
     set(P_INSTALL_NAME ${name})
   endif()

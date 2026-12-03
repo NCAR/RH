@@ -11,8 +11,9 @@
 	   -- a keyword setter with a value outside its set returns
 		  RH_E_INPUT (SOLVER, ANGLE_SET, S_INTERPOLATION), and a valid
 		  one RH_OK with the value stored;
-	   -- readValues: a line without a value, a required keyword not
-		  set, and a value its setter rejects return RH_E_INPUT;
+	   -- readInput and the options object: a line without a value, a
+		  required keyword not set, a value its setter rejects and one
+		  that does not fit return RH_E_INPUT;
 	   -- readInput: a keyword file that cannot be opened returns
 		  RH_E_DATA; one with the required keywords and an invalid
 		  value returns the setter's RH_E_INPUT, one with a value that
@@ -28,6 +29,7 @@
 #include "atom.h"
 #include "atmos.h"
 #include "inputs.h"
+#include "options.h"
 #include "error.h"
 #include "check.h"
 #include "state.h"
@@ -106,49 +108,6 @@ static void testSetters(void)
 	CHECK(interpolation == S_BEZIER3, "S_INTERPOLATION = S_BEZIER3 not stored");
 }
 
-static void testReadValues(void)
-{
-	char             path[32];
-	FILE            *fp;
-	enum solver_type solver        = SOLVER_NG;
-	int              Nrays         = 0;
-	Keyword          theKeywords[] = {
-        {"SOLVER", "NG", FALSE, KEYWORD_DEFAULT, &solver, setsolver},
-        {"NRAYS", "", FALSE, KEYWORD_REQUIRED, &Nrays, setintValue}};
-
-	strcpy(path, "test_config_XXXXXX");
-	if ((fp = tempFile(path, "NRAYS\n")) == NULL) return;
-	expectError(readValues(rh, fp, 2, theKeywords), RH_E_INPUT, "readValues",
-				"readValues, a line without a value");
-	fclose(fp);
-	remove(path);
-
-	strcpy(path, "test_config_XXXXXX");
-	if ((fp = tempFile(path, "SOLVER = ANDERSON\n")) == NULL) return;
-	expectError(readValues(rh, fp, 2, theKeywords), RH_E_INPUT, "readValues",
-				"readValues, a required keyword not set");
-	fclose(fp);
-	remove(path);
-
-	theKeywords[0].set = FALSE;
-	strcpy(path, "test_config_XXXXXX");
-	if ((fp = tempFile(path, "NRAYS = 3\nSOLVER = FOO\n")) == NULL) return;
-	expectError(readValues(rh, fp, 2, theKeywords), RH_E_INPUT, "setsolver",
-				"readValues, SOLVER = FOO");
-	fclose(fp);
-	remove(path);
-
-	theKeywords[0].set = theKeywords[1].set = FALSE;
-	strcpy(theKeywords[0].value, "NG");
-	strcpy(path, "test_config_XXXXXX");
-	if ((fp = tempFile(path, "NRAYS = 3\n# SOLVER = FOO\n")) == NULL) return;
-	CHECK_OK(readValues(rh, fp, 2, theKeywords));
-	CHECK(Nrays == 3 && solver == SOLVER_NG, "readValues: NRAYS = %d, SOLVER = %d", Nrays,
-		  (int) solver);
-	fclose(fp);
-	remove(path);
-}
-
 /* --- The keywords that readInput requires, and NRAYS in 1-D -- ---- */
 
 #define REQUIRED                                                   \
@@ -156,6 +115,66 @@ static void testReadValues(void)
 	"MOLECULES_FILE = d\nI_SUM = 0\nN_MAX_ITER = 10\nJ_FILE = J\n" \
 	"BACKGROUND_FILE = bg\nSTARTING_J = NEW_J\n"                   \
 	"KURUCZ_PF_DATA = pf\nVMICRO_CHAR = 2.0\nNRAYS = 3\n"
+
+/* --- The keyword file's lines (readInput) and the options object
+	   (optionsSet, optionsFinish, Q-71) -- -------------------------- */
+
+static void testReadValues(void)
+{
+	char  path[32];
+	FILE *fp;
+
+	/* --- A line without a value --                    -------------- */
+
+	strcpy(path, "test_config_XXXXXX");
+	if ((fp = tempFile(path, "NRAYS\n")) == NULL) return;
+	fclose(fp);
+	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
+	expectError(readInput(rh), RH_E_INPUT, "readValues", "readInput, a line without a value");
+	remove(path);
+
+	/* --- A required keyword not set --                -------------- */
+
+	optionsInit(rh);
+	CHECK_OK(optionsSet(rh, "SOLVER", "ANDERSON"));
+	expectError(optionsFinish(rh), RH_E_INPUT, "readValues",
+				"optionsFinish, a required keyword not set");
+
+	/* --- A value its setter rejects --                -------------- */
+
+	strcpy(path, "test_config_XXXXXX");
+	if ((fp = tempFile(path, REQUIRED "SOLVER = FOO\n")) == NULL) return;
+	fclose(fp);
+	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
+	expectError(readInput(rh), RH_E_INPUT, "setsolver", "readInput, SOLVER = FOO");
+	remove(path);
+
+	/* --- A commented-out line is not read --          -------------- */
+
+	strcpy(path, "test_config_XXXXXX");
+	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n# SOLVER = FOO\n")) == NULL) return;
+	fclose(fp);
+	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
+	CHECK_OK(readInput(rh));
+	CHECK(rh->model.rays.Nrays == 3 && rh->model.input.solver == SOLVER_ANDERSON,
+		  "readInput: NRAYS = %d, SOLVER = %d", rh->model.rays.Nrays,
+		  (int) rh->model.input.solver);
+	remove(path);
+
+	/* --- optionsSet: an unknown keyword is a warning, a value that does
+		   not fit an error --                          -------------- */
+
+	{
+		char longValue[MAX_VALUE_LENGTH + 8];
+
+		optionsInit(rh);
+		CHECK_OK(optionsSet(rh, "NO_SUCH_KEYWORD", "1"));
+		memset(longValue, 'x', sizeof(longValue) - 1);
+		longValue[sizeof(longValue) - 1] = '\0';
+		expectError(optionsSet(rh, "ATMOS_FILE", longValue), RH_E_INPUT, "optionsSet",
+					"optionsSet, a value too long");
+	}
+}
 
 static void testReadInput(void)
 {
