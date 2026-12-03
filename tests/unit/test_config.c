@@ -255,6 +255,7 @@ static void testOptionsObject(void)
 	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n")) == NULL) return;
 	fclose(fp);
+	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
 	CHECK_OK(readInput(rh));
 	CHECK(!findKeyword("N_MAX_SCATTER")->set && !strcmp(findKeyword("N_MAX_SCATTER")->value, "5"),
 		  "readInput: N_MAX_SCATTER of the first file is left in the second");
