@@ -1,6 +1,8 @@
 """Comparison of two spectrum.out files (what tests/compare_spectra.py
 prints and returns, without numpy)."""
+import fnmatch
 import math
+import os
 import struct
 
 from . import output
@@ -67,3 +69,72 @@ def compare_spectra(a, b, tol=1e-8, exact=False, stokes=None):
     if bad:
         return 1, f"MISMATCH (tol {tol:.0e}): {summary}  worst I at {where}"
     return 0, f"match (tol {tol:.0e}): {summary}"
+
+
+def _regular_files(d):
+    """{relative path: absolute path} of the regular files below d (symlinks,
+    which the run directories use for Atoms/ and the like, are not files of the
+    run)."""
+    found = {}
+    for top, dirs, files in os.walk(d):
+        dirs.sort()
+        for f in sorted(files):
+            p = os.path.join(top, f)
+            if os.path.isfile(p) and not os.path.islink(p):
+                found[os.path.relpath(p, d)] = p
+    return found
+
+
+def compare_dirs(base, cand, exclude=(), allow_missing=()):
+    """Compare every regular file below the run directories base and cand byte
+    for byte (run_tests.py --exact-all). exclude and allow_missing are lists of
+    names or glob patterns (matched against the path relative to the run
+    directory and against its last component): excluded files are not looked
+    at; a file present on one side only fails unless allow_missing names it.
+
+    Returns (ok, summary, lines): summary "N files compared, N identical, N
+    differing, N missing"; lines one entry per differing or missing file
+    (name, size each side, first differing offset)."""
+    def matches(rel, patterns):
+        return any(fnmatch.fnmatchcase(rel, p) or fnmatch.fnmatchcase(os.path.basename(rel), p)
+                   for p in patterns)
+
+    fb = {k: v for k, v in _regular_files(base).items() if not matches(k, exclude)}
+    fc = {k: v for k, v in _regular_files(cand).items() if not matches(k, exclude)}
+    same = diff = missing = tolerated = 0
+    lines = []
+    for rel in sorted(set(fb) | set(fc)):
+        if rel not in fb or rel not in fc:
+            only = "baseline" if rel not in fc else "candidate"
+            if matches(rel, allow_missing):
+                tolerated += 1
+            else:
+                missing += 1
+                lines.append("missing: %s (only in %s, %d bytes)" % (
+                    rel, only, os.path.getsize(fb.get(rel) or fc[rel])))
+            continue
+        sb, sc = os.path.getsize(fb[rel]), os.path.getsize(fc[rel])
+        offset = -1
+        with open(fb[rel], "rb") as x, open(fc[rel], "rb") as y:
+            pos, step = 0, 1 << 20
+            while True:
+                u, v = x.read(step), y.read(step)
+                if u != v:
+                    n = min(len(u), len(v))
+                    k = next((i for i in range(n) if u[i] != v[i]), n)
+                    offset = pos + k
+                    break
+                if not u:
+                    break
+                pos += len(u)
+        if offset < 0:
+            same += 1
+        else:
+            diff += 1
+            lines.append("differs: %s (baseline %d bytes, candidate %d bytes, first difference at "
+                         "offset %d)" % (rel, sb, sc, offset))
+    summary = "%d files compared, %d identical, %d differing, %d missing" % (
+        same + diff, same, diff, missing)
+    if tolerated:
+        summary += " (+%d one-sided, allowed)" % tolerated
+    return diff == 0 and missing == 0, summary, lines

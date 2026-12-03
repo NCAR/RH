@@ -285,6 +285,16 @@ add_test(NAME librh_no_exit
                  -P ${PROJECT_SOURCE_DIR}/tests/check_no_exit.cmake)
 set_tests_properties(librh_no_exit PROPERTIES LABELS unit)
 
+# librh.a touches no file (Q-70, phase 5): no undefined reference to the
+# file-I/O functions (fopen, open, mmap, pread/pwrite, xdrstdio_create, ...,
+# with their glibc variants) except the (object, symbol) pairs of the
+# allow-list, which may only shrink. Same nm requirements as librh_no_exit.
+add_test(NAME librh_no_files
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh>
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/librh_file_allowlist.txt
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_no_files.cmake)
+set_tests_properties(librh_no_files PROPERTIES LABELS unit)
+
 # --- End-to-end tests ---------------------------------------------------------
 # Whole runs of the programs on problems with exact properties (label
 # "e2e"); the scripts need only a Python 3 interpreter.
