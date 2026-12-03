@@ -96,6 +96,7 @@ void           setStencil(RHState *rh, Geometry *geometry, int mu, int k,
 
 void fillMesh(RHState *rh, Geometry *geometry)
 {
+	const Grid  *grid          = geometry->grid;
 	const char   routineName[] = "fillMesh";
 	register int mu, k;
 
@@ -103,8 +104,8 @@ void fillMesh(RHState *rh, Geometry *geometry)
 
 	getCPU(rh, 2, TIME_START, NULL);
 
-	if (geometry->x_boundary != PERIODIC ||
-		geometry->y_boundary != PERIODIC) {
+	if (grid->x_boundary != PERIODIC ||
+		grid->y_boundary != PERIODIC) {
 		RH_ASSERT(rh, FALSE, routineName,
 				  "Horizontal boundary conditions in x AND y must be PERIODIC");
 	}
@@ -118,9 +119,9 @@ void fillMesh(RHState *rh, Geometry *geometry)
 
 	for (mu = 0; mu < rays->Nrays; mu++) {
 		geometry->stencil_uw[mu] =
-			(Stencil *) callocOrAbort(geometry->Nz, sizeof(Stencil));
+			(Stencil *) callocOrAbort(grid->Nz, sizeof(Stencil));
 		geometry->stencil_dw[mu] =
-			(Stencil *) callocOrAbort(geometry->Nz, sizeof(Stencil));
+			(Stencil *) callocOrAbort(grid->Nz, sizeof(Stencil));
 	}
 	geometry->Nlongchar = 0;
 
@@ -132,14 +133,14 @@ void fillMesh(RHState *rh, Geometry *geometry)
 		   DOWNWIND are reversed. --                     -------------- */
 
 	for (mu = 0; mu < rays->Nrays; mu++) {
-		for (k = 1; k < geometry->Nz; k++) {
+		for (k = 1; k < grid->Nz; k++) {
 
 			/* --- First, the UPWIND bases for the DOWN sweep. These will be
 				   the DOWNWIND bases for the final UP sweep. -- ---------- */
 
 			setStencil(rh, geometry, mu, k, UPWIND);
 		}
-		for (k = 0; k < geometry->Nz - 1; k++) {
+		for (k = 0; k < grid->Nz - 1; k++) {
 			setStencil(rh, geometry, mu, k, DOWNWIND);
 		}
 	}
@@ -263,6 +264,7 @@ double calcDistance(RHState *rh, double frac1, double frac2, enum intersect plan
 
 void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction wind)
 {
+	const Grid  *grid          = geometry->grid;
 	const char   routineName[] = "setStencil";
 	register int l, m, n;
 
@@ -283,14 +285,14 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 
 	if (wind == UPWIND) {
 		st = &geometry->stencil_uw[mu][k];
-		dz = geometry->z[k - 1] - geometry->z[k];
+		dz = grid->z[k - 1] - grid->z[k];
 	} else {
 		st = &geometry->stencil_dw[mu][k];
-		dz = geometry->z[k] - geometry->z[k + 1];
+		dz = grid->z[k] - grid->z[k + 1];
 	}
 	muz = rays->muz[mu];
-	rx  = rays->mux[mu] / geometry->dx;
-	ry  = rays->muy[mu] / geometry->dy;
+	rx  = rays->mux[mu] / grid->dx;
+	ry  = rays->muy[mu] / grid->dy;
 	rz  = muz / dz;
 
 	/* --- Calculate quadrant ray point to --            -------------- */
@@ -306,7 +308,7 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 
 	calcFrac(&frac1, &frac2, rx, ry, rz, st->plane, wind);
 	st->ds = calcDistance(rh, frac1, frac2, st->plane,
-						  geometry->dx, geometry->dy, dz);
+						  grid->dx, grid->dy, dz);
 
 	switch (st->plane) {
 	case XY:
@@ -421,7 +423,7 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 		for (l = 0; l < countYZ; l++) {
 			vis[count].plane = YZ;
 			vis[count].index = (ux > 0.0) ? l + 1 : -(l + 1);
-			vis[count].s     = ((l + 1) * geometry->dx) / fabs(ux);
+			vis[count].s     = ((l + 1) * grid->dx) / fabs(ux);
 			vis[count].x     = ux * vis[count].s;
 			vis[count].y     = uy * vis[count].s;
 			vis[count].z     = muz * vis[count].s;
@@ -430,7 +432,7 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 		for (m = 0; m < countXZ; m++) {
 			vis[count].plane = XZ;
 			vis[count].index = (uy > 0.0) ? m + 1 : -(m + 1);
-			vis[count].s     = ((m + 1) * geometry->dy) / fabs(uy);
+			vis[count].s     = ((m + 1) * grid->dy) / fabs(uy);
 			vis[count].x     = ux * vis[count].s;
 			vis[count].y     = uy * vis[count].s;
 			vis[count].z     = muz * vis[count].s;
@@ -451,7 +453,7 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 			   compaction writes only to indices <= n, so vis[n - 1] is
 			   intact when it is read --                   -------------- */
 
-		smin   = MIN_FRAC * MIN(geometry->dx, geometry->dy);
+		smin   = MIN_FRAC * MIN(grid->dx, grid->dy);
 		Nvalid = 1;
 		for (n = 1; n < count; n++)
 			if (!(vis[n].s - vis[n - 1].s < smin)) vis[Nvalid++] = vis[n];
@@ -505,10 +507,10 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 
 			switch (vis[n].plane) {
 			case XZ:
-				l0                            = floor(vis[n].x / geometry->dx);
+				l0                            = floor(vis[n].x / grid->dx);
 				lc->stencil[count].xbase[0]   = l0;
 				lc->stencil[count].xbase[1]   = l0 + 1;
-				frac1                         = vis[n].x / geometry->dx - l0;
+				frac1                         = vis[n].x / grid->dx - l0;
 				lc->stencil[count].xkernel[0] = 1.0 - frac1;
 				lc->stencil[count].xkernel[1] = frac1;
 
@@ -518,10 +520,10 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 			case YZ:
 				lc->stencil[count].xbase[0] = vis[n].index;
 
-				m0                            = floor(vis[n].y / geometry->dy);
+				m0                            = floor(vis[n].y / grid->dy);
 				lc->stencil[count].ybase[0]   = m0;
 				lc->stencil[count].ybase[1]   = m0 + 1;
-				frac1                         = vis[n].y / geometry->dy - m0;
+				frac1                         = vis[n].y / grid->dy - m0;
 				lc->stencil[count].ykernel[0] = 1.0 - frac1;
 				lc->stencil[count].ykernel[1] = frac1;
 				break;
@@ -551,9 +553,9 @@ void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction w
 		/* --- Store total number of long characteristics to be used - -- */
 
 		if (st->plane == YZ)
-			geometry->Nlongchar += geometry->Ny;
+			geometry->Nlongchar += grid->Ny;
 		else
-			geometry->Nlongchar += geometry->Nx;
+			geometry->Nlongchar += grid->Nx;
 	}
 }
 /* ------- end ---------------------------- setStencil.c ------------ */
@@ -578,6 +580,7 @@ int sascend(const void *vis1, const void *vis2)
 static double interpolate3D(RHState *rh, double *f, Geometry *geometry, Stencil *st,
 							int l, int m, bool_t monotonic)
 {
+	const Grid  *grid = geometry->grid;
 	register int i, j;
 
 	int    index, offset1, offset2, xbase[NCC], ybase[NCC];
@@ -587,16 +590,16 @@ static double interpolate3D(RHState *rh, double *f, Geometry *geometry, Stencil 
 
 	switch (st->plane) {
 	case XY:
-		offset1 = st->zbase[0] * geometry->Nplane;
+		offset1 = st->zbase[0] * grid->Nplane;
 
 		switch (rh->model.input.interpolate_3D) {
 		case LINEAR_3D:
 			for (i = 0; i < 2; i++) {
-				xbase[i] = MODULO(l + st->xbase[i], geometry->Nx);
-				ybase[i] = MODULO(m + st->ybase[i], geometry->Ny);
+				xbase[i] = MODULO(l + st->xbase[i], grid->Nx);
+				ybase[i] = MODULO(m + st->ybase[i], grid->Ny);
 			}
 			for (j = 0; j < 2; j++) {
-				offset2 = offset1 + ybase[j] * geometry->Nx;
+				offset2 = offset1 + ybase[j] * grid->Nx;
 				for (i = 0; i < 2; i++)
 					value += f[offset2 + xbase[i]] *
 							 st->xkernel[i] * st->ykernel[j];
@@ -605,35 +608,35 @@ static double interpolate3D(RHState *rh, double *f, Geometry *geometry, Stencil 
 
 		case BICUBIC_3D:
 			for (i = 0; i < NCC; i++) {
-				xbase[i] = MODULO(l + st->xbase[i], geometry->Nx);
-				ybase[i] = MODULO(m + st->ybase[i], geometry->Ny);
+				xbase[i] = MODULO(l + st->xbase[i], grid->Nx);
+				ybase[i] = MODULO(m + st->ybase[i], grid->Ny);
 			}
-			value = cubicconvol(f + offset1, geometry->Nx, xbase, ybase,
+			value = cubicconvol(f + offset1, grid->Nx, xbase, ybase,
 								st->xkernel, st->ykernel, monotonic);
 		}
 		break;
 
 	case XZ:
 		for (i = 0; i < 2; i++)
-			xbase[i] = MODULO(l + st->xbase[i], geometry->Nx);
-		offset1 = MODULO(m + st->ybase[0], geometry->Ny) * geometry->Nx;
+			xbase[i] = MODULO(l + st->xbase[i], grid->Nx);
+		offset1 = MODULO(m + st->ybase[0], grid->Ny) * grid->Nx;
 
 		for (j = 0; j < 2; j++) {
-			offset2 = offset1 + st->zbase[j] * geometry->Nplane;
+			offset2 = offset1 + st->zbase[j] * grid->Nplane;
 			for (i = 0; i < 2; i++)
 				value += f[offset2 + xbase[i]] * st->xkernel[i] * st->zkernel[j];
 		}
 		break;
 
 	case YZ:
-		offset1 = MODULO(l + st->xbase[0], geometry->Nx);
+		offset1 = MODULO(l + st->xbase[0], grid->Nx);
 		for (i = 0; i < 2; i++)
-			ybase[i] = MODULO(m + st->ybase[i], geometry->Ny);
+			ybase[i] = MODULO(m + st->ybase[i], grid->Ny);
 
 		for (j = 0; j < 2; j++) {
-			offset2 = st->zbase[j] * geometry->Nplane + offset1;
+			offset2 = st->zbase[j] * grid->Nplane + offset1;
 			for (i = 0; i < 2; i++) {
-				index = offset2 + ybase[i] * geometry->Nx;
+				index = offset2 + ybase[i] * grid->Nx;
 				value += f[index] * st->ykernel[i] * st->zkernel[j];
 			}
 		}

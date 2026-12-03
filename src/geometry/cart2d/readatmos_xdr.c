@@ -71,9 +71,10 @@ static XDR xdrs;
 
 /* ------- begin -------------------------- readAtmos.c ------------- */
 
-rh_status readAtmos(RHState *rh, Geometry *geometry)
+rh_status readAtmos(RHState *rh)
 {
 	const char   routineName[] = "readAtmos";
+	Grid        *grid          = rh->atmos.grid;
 	register int n, k, l;
 
 	char       *filename;
@@ -95,7 +96,8 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 		   model's (initRays) and stay (Q-68) --          -------------- */
 
 	freeAtmosphere(rh);
-	freeGeometry(rh, geometry);
+	freeGeometry(rh, rh->geometry);
+	freeGrid(rh);
 
 	/* --- Open input file for model atmosphere --       -------------- */
 
@@ -143,9 +145,9 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 
 	rh->atmos.Ndim = 2;
 	rh->atmos.N    = (int *) mallocOrAbort(rh->atmos.Ndim * sizeof(int));
-	rh->atmos.N[0] = geometry->Nx = Nx;
-	rh->atmos.N[1] = geometry->Nz = Nz;
-	rh->atmos.Nspace              = Nspace;
+	rh->atmos.N[0] = grid->Nx = Nx;
+	rh->atmos.N[1] = grid->Nz = Nz;
+	rh->atmos.Nspace          = Nspace;
 
 	/* --- Get the boundary conditions --                  ------------ */
 
@@ -155,97 +157,97 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read boundary conditions from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
-	geometry->hboundary = (enum boundary) bc[0];
+	grid->hboundary = (enum boundary) bc[0];
 	for (n = 0; n < 2; n++)
-		geometry->bvalue[n] = (enum boundval) bc[1 + n];
+		grid->bvalue[n] = (enum boundval) bc[1 + n];
 
 	/* --- Check the validity of boundary conditions and values -- ---- */
 
-	switch (geometry->hboundary) {
+	switch (grid->hboundary) {
 	case FIXED: break;
 	case PERIODIC: break;
 	default:
 		status = Fail(rh, RH_E_DATA, routineName, "Invalid horizontal boundary condition: %d",
-					  geometry->hboundary);
+					  grid->hboundary);
 		goto failed;
 		break;
 	}
 
-	switch (geometry->bvalue[TOP]) {
+	switch (grid->bvalue[TOP]) {
 	case IRRADIATED: break;
 	case ZERO: break;
 	case THERMALIZED: break;
 	default:
 		status = Fail(rh, RH_E_DATA, routineName, "Invalid boundary value at TOP: %d",
-					  geometry->bvalue[TOP]);
+					  grid->bvalue[TOP]);
 		goto failed;
 		break;
 	}
-	switch (geometry->bvalue[BOTTOM]) {
+	switch (grid->bvalue[BOTTOM]) {
 	case IRRADIATED: break;
 	case ZERO: break;
 	case THERMALIZED: break;
 	default:
 		status = Fail(rh, RH_E_DATA, routineName, "Invalid boundary value at BOTTOM: %d",
-					  geometry->bvalue[BOTTOM]);
+					  grid->bvalue[BOTTOM]);
 		goto failed;
 		break;
 	}
 
 	/* --- Get increments in x, store and check for monotonicity -- --- */
 
-	geometry->dx = (double *) mallocOrAbort(Nx * sizeof(double));
-	result       = xdr_vector(&xdrs, (char *) geometry->dx, Nx,
-							  sizeof(double), (xdrproc_t) rh_xdr_double);
+	grid->dx = (double *) mallocOrAbort(Nx * sizeof(double));
+	result   = xdr_vector(&xdrs, (char *) grid->dx, Nx,
+						  sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read x grid from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
 
-	for (l = 0; l < ((geometry->hboundary == PERIODIC) ? Nx : Nx - 1); l++) {
-		geometry->dx[l] *= KM_TO_M;
-		if (geometry->dx[l] <= 0.0) {
+	for (l = 0; l < ((grid->hboundary == PERIODIC) ? Nx : Nx - 1); l++) {
+		grid->dx[l] *= KM_TO_M;
+		if (grid->dx[l] <= 0.0) {
 			status = Fail(rh, RH_E_DATA, routineName, "At l = %d: \n  x does not increase "
 													  "strictly monotonically towards the right",
 						  l);
 			goto failed;
 		}
 	}
-	geometry->x    = (double *) mallocOrAbort(Nx * sizeof(double));
-	geometry->x[0] = 0.0;
+	grid->x    = (double *) mallocOrAbort(Nx * sizeof(double));
+	grid->x[0] = 0.0;
 	for (l = 0; l < Nx - 1; l++)
-		geometry->x[l + 1] = geometry->x[l] + geometry->dx[l];
+		grid->x[l + 1] = grid->x[l] + grid->dx[l];
 
 	/* --- Get vertical grid --                          -------------- */
 
-	geometry->z = (double *) mallocOrAbort(Nz * sizeof(double));
-	result      = xdr_vector(&xdrs, (char *) geometry->z, Nz,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
+	grid->z = (double *) mallocOrAbort(Nz * sizeof(double));
+	result  = xdr_vector(&xdrs, (char *) grid->z, Nz,
+						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read z grid from file %s", rh->model.input.atmos_input);
 		goto failed;
 	}
-	for (k = 0; k < Nz; k++) geometry->z[k] *= KM_TO_M;
+	for (k = 0; k < Nz; k++) grid->z[k] *= KM_TO_M;
 
-	geometry->dz = (double *) mallocOrAbort(Nz * sizeof(double));
+	grid->dz = (double *) mallocOrAbort(Nz * sizeof(double));
 	for (k = 0; k < Nz - 1; k++) {
-		geometry->dz[k] = geometry->z[k] - geometry->z[k + 1];
-		if (geometry->dz[k] <= 0.0) {
+		grid->dz[k] = grid->z[k] - grid->z[k + 1];
+		if (grid->dz[k] <= 0.0) {
 			status = Fail(rh, RH_E_DATA, routineName, "At k = %d:\n z does not decrease "
 													  "strictly monotonically towards the bottom",
 						  k);
 			goto failed;
 		}
 	}
-	geometry->dz[Nz - 1] = 0.0;
+	grid->dz[Nz - 1] = 0.0;
 
 	/* --- The atmospheric physics --                      ------------ */
 
 	rh->atmos.T     = (double *) mallocOrAbort(Nspace * sizeof(double));
 	rh->atmos.ne    = (double *) mallocOrAbort(Nspace * sizeof(double));
 	rh->atmos.vturb = (double *) mallocOrAbort(Nspace * sizeof(double));
-	geometry->vx    = (double *) mallocOrAbort(Nspace * sizeof(double));
-	geometry->vz    = (double *) mallocOrAbort(Nspace * sizeof(double));
+	grid->vx        = (double *) mallocOrAbort(Nspace * sizeof(double));
+	grid->vz        = (double *) mallocOrAbort(Nspace * sizeof(double));
 
 	/* --- Read quantities from atmosFile --               ------------ */
 
@@ -255,9 +257,9 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	result &= xdr_vector(&xdrs, (char *) rh->atmos.vturb, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->vx, Nspace,
+	result &= xdr_vector(&xdrs, (char *) grid->vx, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->vz, Nspace,
+	result &= xdr_vector(&xdrs, (char *) grid->vz, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read atmospheric quantities from file %s", rh->model.input.atmos_input);
@@ -268,16 +270,16 @@ rh_status readAtmos(RHState *rh, Geometry *geometry)
 
 	for (k = 0; k < Nspace; k++) {
 		rh->atmos.vturb[k] *= KM_TO_M;
-		geometry->vx[k] *= KM_TO_M;
-		geometry->vz[k] *= KM_TO_M;
+		grid->vx[k] *= KM_TO_M;
+		grid->vz[k] *= KM_TO_M;
 	}
 	/* --- Determine whether line profiles should account for shift due
 		   to macroscopic velocities --                    ------------ */
 
 	rh->atmos.moving = FALSE;
 	for (k = 0; k < Nspace; k++) {
-		if ((fabs(geometry->vx[k]) > rh->model.vmacro_tresh) ||
-			(fabs(geometry->vz[k]) > rh->model.vmacro_tresh)) {
+		if ((fabs(grid->vx[k]) > rh->model.vmacro_tresh) ||
+			(fabs(grid->vz[k]) > rh->model.vmacro_tresh)) {
 			rh->atmos.moving = TRUE;
 			break;
 		}
@@ -319,49 +321,50 @@ failed:
 
 /* ------- begin -------------------------- getBoundary.c ----------- */
 
-rh_status getBoundary(RHState *rh, Geometry *geometry)
+rh_status getBoundary(RHState *rh)
 {
 	const char routineName[] = "getBoundary";
+	Grid      *grid          = rh->atmos.grid;
 
 	bool_t result = TRUE;
-	int    Nx = geometry->Nx, Nz = geometry->Nz, Nspect = rh->model.spectrum.Nspect;
+	int    Nx = grid->Nx, Nz = grid->Nz, Nspect = rh->model.spectrum.Nspect;
 
 	/* --- Read boundary conditions and irradiation. First VERTICAL
 		   boundary conditions --                        -------------- */
 
-	switch (geometry->bvalue[TOP]) {
+	switch (grid->bvalue[TOP]) {
 	case IRRADIATED:
-		geometry->Itop = matrix_double(rh, Nspect, Nx);
-		result &= xdr_vector(&xdrs, (char *) geometry->Itop[0], Nspect * Nx,
+		grid->Itop = matrix_double(rh, Nspect, Nx);
+		result &= xdr_vector(&xdrs, (char *) grid->Itop[0], Nspect * Nx,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 		break;
 	default:
-		geometry->Itop = NULL;
+		grid->Itop = NULL;
 	}
 
-	switch (geometry->bvalue[BOTTOM]) {
+	switch (grid->bvalue[BOTTOM]) {
 	case IRRADIATED:
-		geometry->Ibottom = matrix_double(rh, Nspect, Nx);
-		result &= xdr_vector(&xdrs, (char *) geometry->Ibottom[0], Nspect * Nx,
+		grid->Ibottom = matrix_double(rh, Nspect, Nx);
+		result &= xdr_vector(&xdrs, (char *) grid->Ibottom[0], Nspect * Nx,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 		break;
 	default:
-		geometry->Ibottom = NULL;
+		grid->Ibottom = NULL;
 	}
 	/* --- Get the HORIZONTAL boundary conditions --        ----------- */
 
-	switch (geometry->hboundary) {
+	switch (grid->hboundary) {
 	case FIXED:
-		geometry->Ileft  = matrix_double(rh, Nspect, Nz);
-		geometry->Iright = matrix_double(rh, Nspect, Nz);
+		grid->Ileft  = matrix_double(rh, Nspect, Nz);
+		grid->Iright = matrix_double(rh, Nspect, Nz);
 
-		result &= xdr_vector(&xdrs, (char *) geometry->Ileft[0], Nspect * Nz,
+		result &= xdr_vector(&xdrs, (char *) grid->Ileft[0], Nspect * Nz,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) geometry->Iright[0], Nspect * Nz,
+		result &= xdr_vector(&xdrs, (char *) grid->Iright[0], Nspect * Nz,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 		break;
 	case PERIODIC:
-		geometry->Ileft = NULL;
+		grid->Ileft = NULL;
 		break;
 	}
 	if (!result) {
@@ -396,10 +399,12 @@ void freeGeometry(RHState *rh, Geometry *geometry)
 {
 	register int mu, l;
 
+	(void) rh;
+
 	if (geometry->longchar != NULL) {
 		for (mu = 0; mu < geometry->rays->Nrays; mu++) {
 			if (geometry->longchar[mu] == NULL) continue;
-			for (l = 0; l < 2 * geometry->Nz; l++)
+			for (l = 0; l < 2 * geometry->grid->Nz; l++)
 				if (geometry->longchar[mu][l].Nlc > 0) free(geometry->longchar[mu][l].stencil);
 			free(geometry->longchar[mu]);
 		}
@@ -411,15 +416,25 @@ void freeGeometry(RHState *rh, Geometry *geometry)
 		free(geometry->stencil);
 		geometry->stencil = NULL;
 	}
-	freeVector(&geometry->x);
-	freeVector(&geometry->dx);
-	freeVector(&geometry->z);
-	freeVector(&geometry->dz);
-	freeVector(&geometry->vx);
-	freeVector(&geometry->vz);
-	freeRows(rh, &geometry->Itop);
-	freeRows(rh, &geometry->Ibottom);
-	freeRows(rh, &geometry->Ileft);
-	freeRows(rh, &geometry->Iright);
+}
+
+void freeGrid(RHState *rh)
+{
+	Grid *grid = rh->atmos.grid;
+
+	if (grid == NULL) return;
+	RH_ASSERT(rh, rh->geometry == NULL || (rh->geometry->longchar == NULL && rh->geometry->stencil == NULL),
+			  "freeGrid", "freeGeometry must run before freeGrid");
+	freeVector(&grid->x);
+	freeVector(&grid->dx);
+	freeVector(&grid->z);
+	freeVector(&grid->dz);
+	freeVector(&grid->vx);
+	freeVector(&grid->vz);
+	freeRows(rh, &grid->Itop);
+	freeRows(rh, &grid->Ibottom);
+	freeRows(rh, &grid->Ileft);
+	freeRows(rh, &grid->Iright);
+	grid->Nx = grid->Nz = 0;
 }
 /* ------- end ---------------------------- freeGeometry.c ---------- */

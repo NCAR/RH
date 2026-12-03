@@ -82,8 +82,10 @@ static rh_status solveStokes_3D(RHState *rh, int nspect, int mu, bool_t to_obs, 
 static bool_t checkTau_3D(RHState *rh, int nspect, int mu, int to_obs, const double *chi,
 						  enum negtau_quadrature quad)
 {
-	return negTauColumns(rh, nspect, mu, to_obs, rh->geometry->Nz, rh->geometry->Nplane, chi,
-						 rh->geometry->z, rh->model.rays.muz[mu], quad);
+	const Grid *grid = rh->atmos.grid;
+
+	return negTauColumns(rh, nspect, mu, to_obs, grid->Nz, grid->Nplane, chi, grid->z,
+						 rh->model.rays.muz[mu], quad);
 }
 /* ------- end ---------------------------- checkTau_3D.c ----------- */
 
@@ -95,12 +97,13 @@ static void emergent_3D(RHState *rh, int nspect, int mu, const double *I, double
 {
 	register int l;
 
-	int n = nspect * rh->model.rays.Nrays + mu;
+	const Grid *grid = rh->atmos.grid;
+	int         n    = nspect * rh->model.rays.Nrays + mu;
 
-	for (l = 0; l < rh->geometry->Nplane; l++)
+	for (l = 0; l < grid->Nplane; l++)
 		rh->radiation.I[n][l] = I[l];
 	if (Ipol) {
-		for (l = 0; l < rh->geometry->Nplane; l++) {
+		for (l = 0; l < grid->Nplane; l++) {
 			rh->radiation.Stokes_Q[n][l] = Ipol[1][l];
 			rh->radiation.Stokes_U[n][l] = Ipol[2][l];
 			rh->radiation.Stokes_V[n][l] = Ipol[3][l];

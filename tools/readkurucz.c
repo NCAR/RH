@@ -25,12 +25,12 @@
 
 /* --- Function prototypes --                          -------------- */
 
-void writeMULTIatmos(Geometry *geometry, Atmosphere *atmos,
+void writeMULTIatmos(Grid *grid, RHAtmos *atmos,
 					 char *modelName);
 
 /* --- Global variables --                             -------------- */
 
-static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL);
+static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
 RHState *const rh       = &rh_state;
 
 /* ------- begin -------------------------- readKurucz.c ------------ */
@@ -43,10 +43,10 @@ int main(int argc, char *argv[])
 	int    Nread, no;
 	double Teff, abundscale, logabundH, pressure, Rosseland_opac, rad_acc;
 
-	Atmosphere atmos;
-	Geometry   geometry;
-	Element   *element;
-	FILE      *fp_Kurucz;
+	RHAtmos  atmos;
+	Grid     grid;
+	Element *element;
+	FILE    *fp_Kurucz;
 
 	rh->commandline.logfile = stderr;
 
@@ -143,26 +143,26 @@ int main(int argc, char *argv[])
 	if (sread == NULL) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unexpected end of input file %s", argv[1]);
 	}
-	Nread = sscanf(line, "READ DECK6 %d", &geometry.Ndep);
+	Nread = sscanf(line, "READ DECK6 %d", &grid.Ndep);
 	if (Nread != 1) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 	}
-	atmos.Nspace = geometry.Ndep;
+	atmos.Nspace = grid.Ndep;
 
-	geometry.scale = COLUMN_MASS;
-	geometry.cmass = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.T        = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.ne       = (double *) malloc(geometry.Ndep * sizeof(double));
-	geometry.vel   = (double *) calloc(geometry.Ndep, sizeof(double));
-	atmos.vturb    = (double *) malloc(geometry.Ndep * sizeof(double));
+	grid.scale  = COLUMN_MASS;
+	grid.cmass  = (double *) malloc(grid.Ndep * sizeof(double));
+	atmos.T     = (double *) malloc(grid.Ndep * sizeof(double));
+	atmos.ne    = (double *) malloc(grid.Ndep * sizeof(double));
+	grid.vel    = (double *) calloc(grid.Ndep, sizeof(double));
+	atmos.vturb = (double *) malloc(grid.Ndep * sizeof(double));
 
-	for (k = 0; k < geometry.Ndep; k++) {
+	for (k = 0; k < grid.Ndep; k++) {
 		sread = fgets(line, MAX_LINE_SIZE, fp_Kurucz);
 		if (sread == NULL) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Unexpected end of input file %s", argv[1]);
 		}
 		Nread = sscanf(line, "%lf %lf %lf %lf %lf %lf %lf",
-					   &geometry.cmass[k], &atmos.T[k], &pressure,
+					   &grid.cmass[k], &atmos.T[k], &pressure,
 					   &atmos.ne[k], &Rosseland_opac, &rad_acc, &atmos.vturb[k]);
 		if (Nread != 7) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
@@ -176,8 +176,8 @@ int main(int argc, char *argv[])
 
 	fclose(fp_Kurucz);
 	if (argc == 1)
-		writeMULTIatmos(&geometry, &atmos, NULL);
+		writeMULTIatmos(&grid, &atmos, NULL);
 	else
-		writeMULTIatmos(&geometry, &atmos, argv[2]);
+		writeMULTIatmos(&grid, &atmos, argv[2]);
 }
 /* ------- end ---------------------------- readKurucz.c ------------ */

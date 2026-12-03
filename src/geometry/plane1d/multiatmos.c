@@ -38,9 +38,10 @@
 
 /* ------- begin -------------------------- MULTIatmos.c ------------ */
 
-rh_status MULTIatmos(RHState *rh, Geometry *geometry)
+rh_status MULTIatmos(RHState *rh)
 {
 	const char   routineName[] = "MULTIatmos";
+	Grid        *grid          = rh->atmos.grid;
 	register int k, n;
 
 	char    scaleStr[21], inputLine[MAX_LINE_SIZE], *filename;
@@ -70,7 +71,7 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 		   again; the rays are the model's (initRays) (Q-68) -- ------ */
 
 	freeAtmosphere(rh);
-	freeGeometry(rh, geometry);
+	freeGrid(rh);
 
 	/* --- Open the input file for model atmosphere in MULTI format - - */
 
@@ -86,13 +87,13 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 	/* --- Boundary condition at TOP of atmosphere --      ------------ */
 
 	if (strcmp(rh->model.input.Itop, "none"))
-		geometry->vboundary[TOP] = IRRADIATED;
+		grid->vboundary[TOP] = IRRADIATED;
 	else
-		geometry->vboundary[TOP] = ZERO;
+		grid->vboundary[TOP] = ZERO;
 
 	/* --- Boundary condition at BOTTOM of atmosphere --   ------------ */
 
-	geometry->vboundary[BOTTOM] = THERMALIZED;
+	grid->vboundary[BOTTOM] = THERMALIZED;
 
 	/* --- Read atmos ID, scale type, gravity, and number of depth
 		   points --                                       ------------ */
@@ -118,7 +119,7 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 	RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 	Nread += sscanf(inputLine, "%lf", &rh->atmos.gravity);
 	RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	Nread += sscanf(inputLine, "%d", &geometry->Ndep);
+	Nread += sscanf(inputLine, "%d", &grid->Ndep);
 	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 1));
 
 	/* --- Keep duplicates of some of the geometrical quantities in
@@ -126,43 +127,43 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 
 	rh->atmos.Ndim   = 1;
 	rh->atmos.N      = (int *) mallocOrAbort(rh->atmos.Ndim * sizeof(int));
-	rh->atmos.Nspace = Ndep = geometry->Ndep;
+	rh->atmos.Nspace = Ndep = grid->Ndep;
 	rh->atmos.N[0]          = Ndep;
 
 	rh->atmos.gravity = POW10(rh->atmos.gravity) * CM_TO_M;
 
 	/* --- Allocate space for arrays that define structure -- --------- */
 
-	geometry->tau_ref = (double *) mallocOrAbort(Ndep * sizeof(double));
-	geometry->cmass   = (double *) mallocOrAbort(Ndep * sizeof(double));
-	geometry->height  = (double *) mallocOrAbort(Ndep * sizeof(double));
-	rh->atmos.T       = (double *) mallocOrAbort(Ndep * sizeof(double));
-	rh->atmos.ne      = (double *) mallocOrAbort(Ndep * sizeof(double));
-	rh->atmos.vturb   = (double *) mallocOrAbort(Ndep * sizeof(double));
-	geometry->vel     = (double *) mallocOrAbort(Ndep * sizeof(double));
+	grid->tau_ref   = (double *) mallocOrAbort(Ndep * sizeof(double));
+	grid->cmass     = (double *) mallocOrAbort(Ndep * sizeof(double));
+	grid->height    = (double *) mallocOrAbort(Ndep * sizeof(double));
+	rh->atmos.T     = (double *) mallocOrAbort(Ndep * sizeof(double));
+	rh->atmos.ne    = (double *) mallocOrAbort(Ndep * sizeof(double));
+	rh->atmos.vturb = (double *) mallocOrAbort(Ndep * sizeof(double));
+	grid->vel       = (double *) mallocOrAbort(Ndep * sizeof(double));
 
 	dscale = (double *) mallocOrAbort(Ndep * sizeof(double));
 	for (k = 0; k < Ndep; k++) {
 		RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf",
 					   &dscale[k], &rh->atmos.T[k], &rh->atmos.ne[k],
-					   &geometry->vel[k], &rh->atmos.vturb[k]);
+					   &grid->vel[k], &rh->atmos.vturb[k]);
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 5, routineName, checkPoint = 2));
 	}
 
 	switch (toupper(scaleStr[0])) {
 	case 'M':
-		geometry->scale = COLUMN_MASS;
+		grid->scale = COLUMN_MASS;
 		for (k = 0; k < Ndep; k++)
-			geometry->cmass[k] = POW10(dscale[k]) * (G_TO_KG / SQ(CM_TO_M));
+			grid->cmass[k] = POW10(dscale[k]) * (G_TO_KG / SQ(CM_TO_M));
 		break;
 	case 'T':
-		geometry->scale = TAU500;
-		for (k = 0; k < Ndep; k++) geometry->tau_ref[k] = POW10(dscale[k]);
+		grid->scale = TAU500;
+		for (k = 0; k < Ndep; k++) grid->tau_ref[k] = POW10(dscale[k]);
 		break;
 	case 'H':
-		geometry->scale = GEOMETRIC;
-		for (k = 0; k < Ndep; k++) geometry->height[k] = dscale[k] * KM_TO_M;
+		grid->scale = GEOMETRIC;
+		for (k = 0; k < Ndep; k++) grid->height[k] = dscale[k] * KM_TO_M;
 		break;
 	default:
 		result = Fail(rh, RH_E_DATA, routineName, "Unknown depth scale string in file %s: %s",
@@ -173,13 +174,13 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 	dscale = NULL;
 
 	for (k = 0; k < Ndep; k++) {
-		geometry->vel[k] *= KM_TO_M;
+		grid->vel[k] *= KM_TO_M;
 		rh->atmos.vturb[k] *= KM_TO_M;
 		rh->atmos.ne[k] /= CUBE(CM_TO_M);
 	}
 	rh->atmos.moving = FALSE;
 	for (k = 0; k < Ndep; k++) {
-		if (fabs(geometry->vel[k]) > rh->model.vmacro_tresh) {
+		if (fabs(grid->vel[k]) > rh->model.vmacro_tresh) {
 			rh->atmos.moving = TRUE;
 			break;
 		}
@@ -207,7 +208,7 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 		/* --- No hydrogen populations supplied: use LTE populations
 			   like MULTI does --                          -------------- */
 
-		if (geometry->scale != COLUMN_MASS) {
+		if (grid->scale != COLUMN_MASS) {
 			result = Fail(rh, RH_E_DATA, routineName, "Height scale should be COLUMNMASS when nH not supplied: "
 													  "File %s",
 						  rh->model.input.atmos_input);
@@ -223,7 +224,7 @@ rh_status MULTIatmos(RHState *rh, Geometry *geometry)
 
 			/* --- Edits to prevent negative pressures --    -------------- */
 
-			gas_pressure  = rh->atmos.gravity * geometry->cmass[k];        /* BRC */
+			gas_pressure  = rh->atmos.gravity * grid->cmass[k];            /* BRC */
 			elec_pressure = rh->atmos.ne[k] * KBOLTZMANN * rh->atmos.T[k]; /* BRC */
 			if (gas_pressure < threshold_ion * elec_pressure) {
 				gas_pressure = threshold_ion * elec_pressure; /* BRC */
@@ -267,16 +268,16 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 {
 	register int k;
 
-	int        ref_index, Ndep = geometry->Ndep;
+	int        ref_index, Ndep = geometry->grid->Ndep;
 	double    *rho, *height, *cmass, *tau_ref, h_zero;
 	ActiveSet *as;
 	rh_status  status;
 
 	/* --- Convert between different depth scales --       ------------ */
 
-	height  = geometry->height;
-	cmass   = geometry->cmass;
-	tau_ref = geometry->tau_ref;
+	height  = geometry->grid->height;
+	cmass   = geometry->grid->cmass;
+	tau_ref = geometry->grid->tau_ref;
 
 	rho = (double *) mallocOrAbort(Ndep * sizeof(double));
 	for (k = 0; k < Ndep; k++)
@@ -297,7 +298,7 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 
 	/* --- Convert to missing depth scales --              ------------ */
 
-	switch (geometry->scale) {
+	switch (geometry->grid->scale) {
 	case COLUMN_MASS:
 		height[0]  = 0.0;
 		tau_ref[0] = as->chi_c[0] / rho[0] * cmass[0];
@@ -333,7 +334,7 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 	}
 	free_as(rh, ref_index, FALSE);
 
-	if ((geometry->scale == COLUMN_MASS) || (geometry->scale == TAU500)) {
+	if ((geometry->grid->scale == COLUMN_MASS) || (geometry->grid->scale == TAU500)) {
 		status = zeroPointAtUnityTau(rh, "convertScales", rh->atmos.ID, Ndep, tau_ref,
 									 height, &h_zero);
 		if (status != RH_OK) {
@@ -350,15 +351,16 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 
 /* ------- begin -------------------------- getBoundary.c ----------- */
 
-rh_status getBoundary(RHState *rh, Geometry *geometry)
+rh_status getBoundary(RHState *rh)
 {
 	const char routineName[] = "getBoundary";
+	Grid      *grid          = rh->atmos.grid;
 
 	bool_t result = TRUE;
 	FILE  *fp_Itop;
 	XDR    xdrs;
 
-	switch (geometry->vboundary[TOP]) {
+	switch (grid->vboundary[TOP]) {
 	case ZERO: break;
 	case THERMALIZED: break;
 	case IRRADIATED:
@@ -366,7 +368,7 @@ rh_status getBoundary(RHState *rh, Geometry *geometry)
 		Message(rh, "\n -- reading irradiance input file: %s\n\n",
 				rh->model.input.Itop);
 
-		geometry->Itop = matrix_double(rh, rh->model.spectrum.Nspect, geometry->rays->Nrays);
+		grid->Itop = matrix_double(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays);
 
 		/* --- Open input file for irradiation at TOP --     -------------- */
 
@@ -375,8 +377,8 @@ rh_status getBoundary(RHState *rh, Geometry *geometry)
 		}
 		xdrstdio_create(&xdrs, fp_Itop, XDR_DECODE);
 
-		result &= xdr_vector(&xdrs, (char *) geometry->Itop[0],
-							 rh->model.spectrum.Nspect * geometry->rays->Nrays,
+		result &= xdr_vector(&xdrs, (char *) grid->Itop[0],
+							 rh->model.spectrum.Nspect * rh->model.rays.Nrays,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 		if (!result) {
 			xdr_destroy(&xdrs);
@@ -393,11 +395,11 @@ rh_status getBoundary(RHState *rh, Geometry *geometry)
 				  "Invalid boundary condition at the TOP of atmosphere");
 	}
 
-	switch (geometry->vboundary[BOTTOM]) {
+	switch (grid->vboundary[BOTTOM]) {
 	case ZERO: break;
 	case THERMALIZED: break;
 	case IRRADIATED:
-		geometry->Ibottom = matrix_double(rh, rh->model.spectrum.Nspect, geometry->rays->Nrays);
+		grid->Ibottom = matrix_double(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays);
 
 		/* --- Infalling intensities at BOTTOM should be read here -- --- */
 
@@ -430,12 +432,24 @@ static void freeRows(RHState *rh, double ***m)
 
 void freeGeometry(RHState *rh, Geometry *geometry)
 {
-	freeVector(&geometry->height);
-	freeVector(&geometry->cmass);
-	freeVector(&geometry->tau_ref);
-	freeVector(&geometry->vel);
-	freeRows(rh, &geometry->Itop);
-	freeRows(rh, &geometry->Ibottom);
-	geometry->Ndep = 0;
+	/* --- The 1-D geometry owns nothing: the grid and the boundary
+		   radiation are the atmosphere's (freeGrid) --  -------------- */
+
+	(void) rh;
+	(void) geometry;
+}
+
+void freeGrid(RHState *rh)
+{
+	Grid *grid = rh->atmos.grid;
+
+	if (grid == NULL) return;
+	freeVector(&grid->height);
+	freeVector(&grid->cmass);
+	freeVector(&grid->tau_ref);
+	freeVector(&grid->vel);
+	freeRows(rh, &grid->Itop);
+	freeRows(rh, &grid->Ibottom);
+	grid->Ndep = 0;
 }
 /* ------- end ---------------------------- freeGeometry.c ---------- */

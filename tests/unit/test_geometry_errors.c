@@ -121,11 +121,10 @@ static void testWriters(void)
 	   phase 4), so LeakSanitizer reports only what a failure itself
 	   loses -- */
 
-static Atmosphere atm[8];
-static Geometry   geo[8];
-static int        Nused = -1;
-
-#define CUR &geo[Nused]
+static RHAtmos  atm[8];
+static Geometry geo[8];
+static Grid     grid[8];
+static int      Nused = -1;
 
 static void fresh(void)
 {
@@ -133,6 +132,9 @@ static void fresh(void)
 	Nused++;
 	memset(&rh->atmos, 0, sizeof(rh->atmos));
 	geo[Nused].rays = &rh->model.rays;
+	/* what a reader reads and writes: the atmosphere's grid and its geometry */
+	geo[Nused].grid = rh->atmos.grid = &grid[Nused];
+	rh->geometry                     = &geo[Nused];
 }
 
 static void testMULTI(void)
@@ -141,7 +143,7 @@ static void testMULTI(void)
 
 	strcpy(rh->model.input.atmos_input, MISSING);
 	fresh();
-	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "MULTIatmos",
+	expectError(MULTIatmos(rh), RH_E_DATA, "MULTIatmos",
 				"Unable to open inputfile " MISSING, nopen, "atmosphere missing");
 
 	/* --- Ends before the number of depth points --   -------------- */
@@ -149,7 +151,7 @@ static void testMULTI(void)
 	writeText(ATMOS, "TEST\nMass scale\n4.44\n");
 	strcpy(rh->model.input.atmos_input, ATMOS);
 	fresh();
-	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "getLine",
+	expectError(MULTIatmos(rh), RH_E_DATA, "getLine",
 				"Reached end of input file", nopen, "atmosphere ends early");
 
 	/* --- A depth scale that does not exist: the scale array is
@@ -159,7 +161,7 @@ static void testMULTI(void)
 					 "-4.0 9000.0 1.0e10 0.0 1.0\n"
 					 "-3.0 8000.0 1.0e11 0.0 1.0\n");
 	fresh();
-	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "MULTIatmos",
+	expectError(MULTIatmos(rh), RH_E_DATA, "MULTIatmos",
 				"Unknown depth scale string in file " ATMOS ": Xscale", nopen,
 				"unknown depth scale");
 
@@ -175,7 +177,7 @@ static void testMULTI(void)
 	rh->model.rays.angleSet.set = SET_VERTICAL;
 	CHECK_OK(initRays(rh));
 	strcpy(rh->model.input.Stokes_input, MISSING);
-	expectError(MULTIatmos(rh, CUR), RH_E_DATA, "readB",
+	expectError(MULTIatmos(rh), RH_E_DATA, "readB",
 				"Unable to open inputfile " MISSING, nopen, "magnetic field missing");
 	strcpy(rh->model.input.Stokes_input, "none");
 }
@@ -193,6 +195,7 @@ static void testScales(void)
 	static flags     bflags[1];
 	static ActiveSet as[1];
 	static Geometry  g;
+	static Grid      gr;
 	char             zeros[16 * 2 * sizeof(double)];
 	int              nopen = openFds(), fd;
 
@@ -210,11 +213,12 @@ static void testScales(void)
 	rh->atmos.backgretaexp    = 0;
 	rh->atmos.fd_background   = -1;
 	strcpy(rh->atmos.ID, "test atmosphere");
-	g.Ndep    = 2;
-	g.scale   = COLUMN_MASS;
-	g.height  = height;
-	g.cmass   = cmass;
-	g.tau_ref = tau;
+	g.grid          = &gr;
+	g.grid->Ndep    = 2;
+	g.grid->scale   = COLUMN_MASS;
+	g.grid->height  = height;
+	g.grid->cmass   = cmass;
+	g.grid->tau_ref = tau;
 
 	expectError(convertScales(rh, &g), RH_E_DATA, "readBackground",
 				"Error reading file", nopen, "background not readable");
@@ -234,28 +238,31 @@ static void testScales(void)
 
 static void testBoundary(void)
 {
-	static Geometry geo;
-	static Rays     rays;
-	int             nopen = openFds();
+	static Grid grid;
+	int         nopen = openFds();
 
-	geo.rays                  = &rays;
-	geo.rays->Nrays           = 2;
-	geo.vboundary[TOP]        = IRRADIATED;
-	geo.vboundary[BOTTOM]     = THERMALIZED;
+	rh->atmos.grid         = &grid;
+	grid.vboundary[TOP]    = IRRADIATED;
+	grid.vboundary[BOTTOM] = THERMALIZED;
+	int Nrays_saved        = rh->model.rays.Nrays;
+
+	rh->model.rays.Nrays      = 2;
 	rh->model.spectrum.Nspect = 3;
 
 	strcpy(rh->model.input.Itop, MISSING);
-	expectError(getBoundary(rh, &geo), RH_E_DATA, "getBoundary",
+	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
 				"Unable to open inputfile " MISSING, nopen, "irradiation missing");
-	freeMatrix(rh, (void **) geo.Itop);
+	freeMatrix(rh, (void **) grid.Itop);
 
 	writeText("Itop.test", "");
 	strcpy(rh->model.input.Itop, "Itop.test");
-	expectError(getBoundary(rh, &geo), RH_E_DATA, "getBoundary",
+	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
 				"Unable to read irradiation data at TOP of atmosphere", nopen,
 				"irradiation empty");
-	freeMatrix(rh, (void **) geo.Itop);
+	freeMatrix(rh, (void **) grid.Itop);
 	strcpy(rh->model.input.Itop, "none");
+	rh->model.rays.Nrays = Nrays_saved;
+	rh->atmos.grid       = NULL;
 }
 
 #else
@@ -336,11 +343,10 @@ static void writeAtmos3(const char *path, int top, int bottom, int upto)
 	   phase 4), so LeakSanitizer reports only what a failure itself
 	   loses -- */
 
-static Atmosphere atm[8];
-static Geometry   geo[8];
-static int        Nused = -1;
-
-#define CUR &geo[Nused]
+static RHAtmos  atm[8];
+static Geometry geo[8];
+static Grid     grid[8];
+static int      Nused = -1;
 
 static void fresh(void)
 {
@@ -348,6 +354,9 @@ static void fresh(void)
 	Nused++;
 	memset(&rh->atmos, 0, sizeof(rh->atmos));
 	geo[Nused].rays = &rh->model.rays;
+	/* what a reader reads and writes: the atmosphere's grid and its geometry */
+	geo[Nused].grid = rh->atmos.grid = &grid[Nused];
+	rh->geometry                     = &geo[Nused];
 }
 
 static void testAtmos(void)
@@ -356,7 +365,7 @@ static void testAtmos(void)
 
 	strcpy(rh->model.input.atmos_input, MISSING);
 	fresh();
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readAtmos",
+	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
 				"Unable to open inputfile " MISSING, nopen, "atmosphere missing");
 
 	/* --- Ends after the grid size: the stream is destroyed and the
@@ -366,11 +375,11 @@ static void testAtmos(void)
 	writeAtmos3(ATMOS, ZERO, THERMALIZED, UPTO_GRID);
 #if defined(GEOM_2D)
 	fresh();
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readAtmos",
+	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
 				"Unable to read NHydr from file " ATMOS, nopen, "atmosphere ends early");
 #else
 	fresh();
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readAtmos",
+	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
 				"Unable to read grid size and NHydr from file " ATMOS, nopen,
 				"atmosphere ends early");
 #endif
@@ -380,11 +389,11 @@ static void testAtmos(void)
 	writeAtmos3(ATMOS, 7, THERMALIZED, UPTO_ALL);
 #if defined(GEOM_2D)
 	fresh();
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readAtmos",
+	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
 				"Invalid boundary value at TOP: 7", nopen, "invalid boundary value");
 #else
 	fresh();
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readAtmos",
+	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
 				"Invalid boundary condition value at TOP: 7", nopen, "invalid boundary value");
 #endif
 
@@ -404,7 +413,7 @@ static void testAtmos(void)
 
 	fresh();
 	strcpy(rh->model.input.Stokes_input, MISSING);
-	expectError(readAtmos(rh, CUR), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
+	expectError(readAtmos(rh), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
 				nopen, "magnetic field missing");
 	strcpy(rh->model.input.Stokes_input, "none");
 
@@ -413,9 +422,9 @@ static void testAtmos(void)
 
 	fresh();
 	rh->model.spectrum.Nspect = 3;
-	CHECK_OK(readAtmos(rh, CUR));
+	CHECK_OK(readAtmos(rh));
 	CHECK(openFds() == nopen + 1, "%s", "the atmosphere file is not open for getBoundary");
-	expectError(getBoundary(rh, &geo[Nused]), RH_E_DATA, "getBoundary",
+	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
 #if defined(GEOM_2D)
 				"Unable to read proper amount from input atmosphere",
 #else
@@ -433,17 +442,19 @@ static void testAtmos(void)
 static void testSolvers(void)
 {
 	static Geometry geo;
+	static Grid     grid;
 	static Rays     rays;
 	static double   mux[1] = {0.5}, chi[6], S[6], I[6], *Sv[4], *Iv[4], buf[2][24];
 	Stencil         st;
 	int             nopen = openFds();
 
-	geo.rays        = &rays;
-	geo.Nx          = 2;
-	geo.Nz          = 3;
-	geo.hboundary   = PERIODIC;
-	geo.bvalue[TOP] = THERMALIZED;
-	geo.rays->mux   = mux;
+	geo.rays              = &rays;
+	geo.grid              = &grid;
+	geo.grid->Nx          = 2;
+	geo.grid->Nz          = 3;
+	geo.grid->hboundary   = PERIODIC;
+	geo.grid->bvalue[TOP] = THERMALIZED;
+	geo.rays->mux         = mux;
 	for (int n = 0; n < 4; n++) {
 		Sv[n] = buf[0] + 6 * n;
 		Iv[n] = buf[1] + 6 * n;

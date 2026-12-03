@@ -74,6 +74,7 @@ typedef rh_status (*Solver2D)(RHState *, Geometry *, int, int, bool_t, double *,
 typedef struct {
 	Geometry geo;
 	Rays     rays;
+	Grid     grid;
 	int      Nz;
 	double  *tau, *chi, *S, *I, *Psi, *S1;
 } Slab;
@@ -85,6 +86,7 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 	int       Nspace = NX * Nz;
 
 	geo->rays = &slab->rays;
+	geo->grid = &slab->grid;
 	slab->Nz  = Nz;
 	slab->tau = malloc(Nz * sizeof(double));
 	slab->chi = malloc(Nspace * sizeof(double));
@@ -93,27 +95,27 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 	slab->I   = malloc(Nspace * sizeof(double));
 	slab->Psi = malloc(Nspace * sizeof(double));
 
-	geo->hboundary      = PERIODIC;
-	geo->bvalue[TOP]    = ZERO;
-	geo->bvalue[BOTTOM] = IRRADIATED;
-	geo->Nx             = NX;
-	geo->Nz             = Nz;
-	geo->rays->Nrays    = NRAYS;
+	geo->grid->hboundary      = PERIODIC;
+	geo->grid->bvalue[TOP]    = ZERO;
+	geo->grid->bvalue[BOTTOM] = IRRADIATED;
+	geo->grid->Nx             = NX;
+	geo->grid->Nz             = Nz;
+	geo->rays->Nrays          = NRAYS;
 
-	geo->x  = malloc(NX * sizeof(double));
-	geo->dx = malloc(NX * sizeof(double));
+	geo->grid->x  = malloc(NX * sizeof(double));
+	geo->grid->dx = malloc(NX * sizeof(double));
 	for (int l = 0; l < NX; l++) {
-		geo->dx[l] = uneven ? DX * ((l % 2) ? 1.4 : 0.6) : DX;
-		geo->x[l]  = (l == 0) ? 0.0 : geo->x[l - 1] + geo->dx[l - 1];
+		geo->grid->dx[l] = uneven ? DX * ((l % 2) ? 1.4 : 0.6) : DX;
+		geo->grid->x[l]  = (l == 0) ? 0.0 : geo->grid->x[l - 1] + geo->grid->dx[l - 1];
 	}
-	geo->z  = malloc(Nz * sizeof(double));
-	geo->dz = malloc(Nz * sizeof(double));
+	geo->grid->z  = malloc(Nz * sizeof(double));
+	geo->grid->dz = malloc(Nz * sizeof(double));
 	for (int k = 0; k < Nz; k++) {
-		slab->tau[k] = 1.0e-4 * pow(1.0e6, (double) k / (Nz - 1));
-		geo->z[k]    = -slab->tau[k];
+		slab->tau[k]    = 1.0e-4 * pow(1.0e6, (double) k / (Nz - 1));
+		geo->grid->z[k] = -slab->tau[k];
 	}
-	for (int k = 0; k < Nz - 1; k++) geo->dz[k] = geo->z[k] - geo->z[k + 1];
-	geo->dz[Nz - 1] = 0.0;
+	for (int k = 0; k < Nz - 1; k++) geo->grid->dz[k] = geo->grid->z[k] - geo->grid->z[k + 1];
+	geo->grid->dz[Nz - 1] = 0.0;
 	for (int n = 0; n < Nspace; n++) slab->chi[n] = 1.0;
 
 	geo->rays->mux = malloc(NRAYS * sizeof(double));
@@ -126,8 +128,8 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 		geo->rays->muy[mu] = sqrt(MAX(0.0, 1.0 - SQ(ray_mux[mu]) - SQ(ray_muz[mu])));
 		geo->rays->wmu[mu] = 1.0 / NRAYS;
 	}
-	geo->Itop    = matrix_double(rh, 1, NX);
-	geo->Ibottom = matrix_double(rh, 1, NX);
+	geo->grid->Itop    = matrix_double(rh, 1, NX);
+	geo->grid->Ibottom = matrix_double(rh, 1, NX);
 
 	CHECK_OK(fillMesh(rh, geo));
 	return slab;
@@ -143,22 +145,22 @@ static void mesh_free(Geometry *geo)
 	for (int mu = 0; mu < geo->rays->Nrays; mu++) {
 		free(geo->stencil[mu]);
 		if (geo->longchar == NULL) continue;
-		for (int k = 1; k < geo->Nz; k++)
-			if (geo->longchar[mu][DOWN * geo->Nz + k].Nlc > 0)
-				free(geo->longchar[mu][DOWN * geo->Nz + k].stencil);
-		for (int k = 0; k < geo->Nz - 1; k++)
-			if (geo->longchar[mu][UP * geo->Nz + k].Nlc > 0)
-				free(geo->longchar[mu][UP * geo->Nz + k].stencil);
+		for (int k = 1; k < geo->grid->Nz; k++)
+			if (geo->longchar[mu][DOWN * geo->grid->Nz + k].Nlc > 0)
+				free(geo->longchar[mu][DOWN * geo->grid->Nz + k].stencil);
+		for (int k = 0; k < geo->grid->Nz - 1; k++)
+			if (geo->longchar[mu][UP * geo->grid->Nz + k].Nlc > 0)
+				free(geo->longchar[mu][UP * geo->grid->Nz + k].stencil);
 		free(geo->longchar[mu]);
 	}
 	free(geo->stencil);
 	free(geo->longchar);
-	if (geo->Itop != NULL) freeMatrix(rh, (void **) geo->Itop);
-	if (geo->Ibottom != NULL) freeMatrix(rh, (void **) geo->Ibottom);
-	free(geo->x);
-	free(geo->dx);
-	free(geo->z);
-	free(geo->dz);
+	if (geo->grid->Itop != NULL) freeMatrix(rh, (void **) geo->grid->Itop);
+	if (geo->grid->Ibottom != NULL) freeMatrix(rh, (void **) geo->grid->Ibottom);
+	free(geo->grid->x);
+	free(geo->grid->dx);
+	free(geo->grid->z);
+	free(geo->grid->dz);
 	free(geo->rays->mux);
 	free(geo->rays->muy);
 	free(geo->rays->muz);
@@ -195,8 +197,8 @@ static void solve(Solver2D solver, Slab *slab, const double s[NPOLY], int mu,
 	double Ib = I_exact(s, slab->tau[slab->Nz - 1], 0.0, ray_muz[mu], TRUE);
 
 	for (int l = 0; l < NX; l++) {
-		slab->geo.Itop[0][l]    = 0.0;
-		slab->geo.Ibottom[0][l] = Ib;
+		slab->geo.grid->Itop[0][l]    = 0.0;
+		slab->geo.grid->Ibottom[0][l] = Ib;
 	}
 	CHECK_OK(solver(rh, &slab->geo, 0, mu, to_obs, slab->chi, slab->S, slab->I, Psi));
 }
@@ -368,7 +370,7 @@ static double psi_error(Slab *slab)
 		for (int to_obs = 0; to_obs <= 1; to_obs++) {
 			for (int n = 0; n < Nspace; n++) slab->S[n] = 1.0 + slab->tau[n / NX];
 			for (int l = 0; l < NX; l++)
-				slab->geo.Itop[0][l] = slab->geo.Ibottom[0][l] = 0.0;
+				slab->geo.grid->Itop[0][l] = slab->geo.grid->Ibottom[0][l] = 0.0;
 			CHECK_OK(Piecewise_Linear_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi, slab->S,
 										 slab->I, slab->Psi));
 
@@ -432,7 +434,7 @@ static void check_psi_bound(bool_t verbose)
 			for (int mu = 0; mu < NRAYS; mu++)
 				for (int to_obs = 0; to_obs <= 1; to_obs++) {
 					for (int l = 0; l < NX; l++)
-						slab->geo.Itop[0][l] = slab->geo.Ibottom[0][l] = 0.0;
+						slab->geo.grid->Itop[0][l] = slab->geo.grid->Ibottom[0][l] = 0.0;
 					CHECK_OK(Piecewise_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi,
 												  slab->S, slab->I, slab->Psi));
 					for (int n = 0; n < Nspace; n++) {
@@ -511,8 +513,8 @@ static void stokes_solve(Slab *slab, double **Sv, double **I, const double s[NPO
 	double Ib = I_exact(s, slab->tau[slab->Nz - 1], 0.0, ray_muz[mu], TRUE);
 
 	for (int l = 0; l < NX; l++) {
-		slab->geo.Itop[0][l]    = 0.0;
-		slab->geo.Ibottom[0][l] = Ib;
+		slab->geo.grid->Itop[0][l]    = 0.0;
+		slab->geo.grid->Ibottom[0][l] = Ib;
 	}
 	CHECK_OK(Piece_Stokes_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi, Sv, I, NULL));
 }
@@ -738,31 +740,33 @@ static void check_stencils(bool_t verbose)
 				 muz[Nrays] = {0.5, 0.5, 0.15, 0.15, 0.9, 0.9};
 	Geometry geo            = {0};
 	Rays     rays           = {0};
+	Grid     grid           = {0};
 	double   X[Nx * Nz], Z[Nx * Nz], L[Nx * Nz], Qx[Nx * Nz], Qz[Nx * Nz];
 	double   err_lin = 0.0, err_quad = 0.0, err_long = 0.0;
 	int      n_lin = 0, n_quad = 0, n_long = 0;
 
-	geo.rays        = &rays;
-	geo.hboundary   = PERIODIC;
-	geo.Nx          = Nx;
-	geo.Nz          = Nz;
-	geo.rays->Nrays = Nrays;
-	geo.x           = malloc(Nx * sizeof(double));
-	geo.dx          = malloc(Nx * sizeof(double));
-	geo.z           = malloc(Nz * sizeof(double));
-	geo.dz          = malloc(Nz * sizeof(double));
-	geo.rays->mux   = malloc(Nrays * sizeof(double));
-	geo.rays->muy   = malloc(Nrays * sizeof(double));
-	geo.rays->muz   = malloc(Nrays * sizeof(double));
-	geo.rays->wmu   = malloc(Nrays * sizeof(double));
+	geo.rays            = &rays;
+	geo.grid            = &grid;
+	geo.grid->hboundary = PERIODIC;
+	geo.grid->Nx        = Nx;
+	geo.grid->Nz        = Nz;
+	geo.rays->Nrays     = Nrays;
+	geo.grid->x         = malloc(Nx * sizeof(double));
+	geo.grid->dx        = malloc(Nx * sizeof(double));
+	geo.grid->z         = malloc(Nz * sizeof(double));
+	geo.grid->dz        = malloc(Nz * sizeof(double));
+	geo.rays->mux       = malloc(Nrays * sizeof(double));
+	geo.rays->muy       = malloc(Nrays * sizeof(double));
+	geo.rays->muz       = malloc(Nrays * sizeof(double));
+	geo.rays->wmu       = malloc(Nrays * sizeof(double));
 	for (int l = 0; l < Nx; l++) {
-		geo.dx[l] = (l % 3 == 0) ? 0.7 : ((l % 3 == 1) ? 1.0 : 1.3);
-		geo.x[l]  = (l == 0) ? 10.0 : geo.x[l - 1] + geo.dx[l - 1];
+		geo.grid->dx[l] = (l % 3 == 0) ? 0.7 : ((l % 3 == 1) ? 1.0 : 1.3);
+		geo.grid->x[l]  = (l == 0) ? 10.0 : geo.grid->x[l - 1] + geo.grid->dx[l - 1];
 	}
 	for (int k = 0; k < Nz; k++)
-		geo.z[k] = (k == 0) ? -10.0 : geo.z[k - 1] - ((k % 2) ? 0.4 : 0.9);
-	for (int k = 0; k < Nz - 1; k++) geo.dz[k] = geo.z[k] - geo.z[k + 1];
-	geo.dz[Nz - 1] = 0.0;
+		geo.grid->z[k] = (k == 0) ? -10.0 : geo.grid->z[k - 1] - ((k % 2) ? 0.4 : 0.9);
+	for (int k = 0; k < Nz - 1; k++) geo.grid->dz[k] = geo.grid->z[k] - geo.grid->z[k + 1];
+	geo.grid->dz[Nz - 1] = 0.0;
 	for (int mu = 0; mu < Nrays; mu++) {
 		geo.rays->mux[mu] = mux[mu];
 		geo.rays->muz[mu] = muz[mu];
@@ -774,8 +778,8 @@ static void check_stencils(bool_t verbose)
 	for (int k = 0; k < Nz; k++)
 		for (int l = 0; l < Nx; l++) {
 			int n = k * Nx + l;
-			X[n]  = geo.x[l];
-			Z[n]  = geo.z[k];
+			X[n]  = geo.grid->x[l];
+			Z[n]  = geo.grid->z[k];
 			L[n]  = 3.0 + 2.0 * X[n] - 5.0 * Z[n];
 			Qx[n] = SQ(X[n]);
 			Qz[n] = SQ(Z[n]);
@@ -893,8 +897,8 @@ static void check_cone(bool_t verbose)
 		for (int mu = 0; mu < NRAYS; mu++)
 			for (int to_obs = 0; to_obs <= 1; to_obs++) {
 				for (int l = 0; l < NX; l++) {
-					slab->geo.Itop[0][l]    = 0.0;
-					slab->geo.Ibottom[0][l] = 1.0;
+					slab->geo.grid->Itop[0][l]    = 0.0;
+					slab->geo.grid->Ibottom[0][l] = 1.0;
 				}
 				CHECK_OK(Piece_Stokes_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, chi, Sv, I, NULL));
 				for (int n = 0; n < Nspace; n++) {

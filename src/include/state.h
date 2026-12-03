@@ -52,11 +52,12 @@
 #include "negtau.h"
 
 struct Geometry;
+struct Grid;
 
 /* --- The model (Q-68, part 2): what is built once from the options
 	   and the model files and does not depend on an atmosphere. The
-	   Atmosphere and Spectrum types keep their name for the other
-	   fields until parts 3 and 4 --                   -------------- */
+	   atmosphere is RHAtmos (Q-68, part 3); Spectrum keeps its name
+	   for the other fields until part 4 --                   -------------- */
 
 typedef struct {
 	enum Topology topology; /* the rays depend on it */
@@ -80,7 +81,7 @@ typedef struct {
 
 typedef struct RHState {
 	RHModel          model;
-	Atmosphere       atmos;
+	RHAtmos          atmos;
 	struct Geometry *geometry;
 	Radiation        radiation; /* until the solver part (part 4) */
 	ProgramStats     stats;
@@ -172,27 +173,29 @@ static inline enum StokesMode stokesMode(const RHState *rh)
 }
 
 /* --- Static initializer of the instance: the topology of the program,
-	   the address of its geometry (NULL in the tools), and the initial
-	   values of the modules. --                       -------------- */
+	   the addresses of its grid and geometry (NULL in the tools), and
+	   the initial values of the modules. --           -------------- */
 
-#define RH_STATE_INIT(topo, geom) {.model.topology = (topo),               \
-								   .geometry       = (geom),               \
-								   .solver         = SOLVER_STATE_INIT,    \
-								   .bgscatter      = BGSCATTER_STATE_INIT, \
-								   .negtau         = NEGTAU_STATE_INIT,    \
-								   .opacity        = OPACITY_STATE_INIT}
+#define RH_STATE_INIT(topo, gridp, geom) {.model.topology = (topo),               \
+										  .atmos.grid     = (gridp),              \
+										  .geometry       = (geom),               \
+										  .solver         = SOLVER_STATE_INIT,    \
+										  .bgscatter      = BGSCATTER_STATE_INIT, \
+										  .negtau         = NEGTAU_STATE_INIT,    \
+										  .opacity        = OPACITY_STATE_INIT}
 
 /* --- The free path of a run (model/freerun.c, Q-68): the solver,
 	   the atmosphere and the model in that order (a model outlives
 	   its solvers), and the tables read once per process. The
-	   geometry is the program's (freeGeometry of each geometry) -- */
+	   geometry and the grid are the program's (freeGeometry and
+	   freeGrid of each geometry, in that order) -- */
 
 /* freeSolver frees the per-atom, per-molecule and per-element solver
    records too (Q-66), which the model's atoms refer to: until Q-68's
    part 2 separates them, freeSolver must be followed by freeModel, not
    by another solve on the same model. freeModel frees the rays
    (initRays), which freeGeometry counts the stencils by: a program
-   calls freeGeometry before freeRun */
+   calls freeGeometry and freeGrid before freeRun */
 void freeSolver(RHState *rh);
 void freeAtmosphere(RHState *rh);
 void freeModel(RHState *rh);

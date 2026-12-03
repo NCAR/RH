@@ -36,7 +36,7 @@ void writeCollisions(FILE *atomFile, struct Atom *atom, FILE *fpOut);
 
 /* --- Global variables --                             -------------- */
 
-static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL);
+static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
 RHState *const rh       = &rh_state;
 
 /* ------- begin -------------------------- convertAtom.c ----------- */

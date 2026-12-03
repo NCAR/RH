@@ -28,8 +28,9 @@
 
 /* --- Global variables --                             -------------- */
 
+static Grid           grid_data;
 static Geometry       geometry_data;
-static RHState        rh_state = RH_STATE_INIT(TWO_D_PLANE, &geometry_data);
+static RHState        rh_state = RH_STATE_INIT(TWO_D_PLANE, &grid_data, &geometry_data);
 static RHState *const rh       = &rh_state;
 
 /* ------- begin -------------------------- backgrcontr.c ----------- */
@@ -52,7 +53,7 @@ int main(int argc, char *argv[])
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
 	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
-	ExitOnError(rh, readAtmos(rh, rh->geometry));
+	ExitOnError(rh, readAtmos(rh));
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 
@@ -83,6 +84,8 @@ int main(int argc, char *argv[])
 		   no solve, but the solver records and the background's -- -- */
 
 	freeGeometry(rh, rh->geometry);
+
+	freeGrid(rh);
 	freeRun(rh);
 	freeTables();
 }

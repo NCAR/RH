@@ -54,6 +54,7 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 							  bool_t to_observer, double *chi, double *S,
 							  double *I, double *Psi)
 {
+	const Grid *grid = geometry->grid;
 	/* --- Linear interpolation of source function --    -------------- */
 
 	const char   routineName[] = "Piecewise_Linear_2D";
@@ -62,7 +63,7 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 	enum boundval  bvalue;
 	enum direction upwind;
 	enum sweep     sweep;
-	int            Nx = geometry->Nx, Nz = geometry->Nz, local, dl, lstart,
+	int            Nx = grid->Nx, Nz = grid->Nz, local, dl, lstart,
 		Nrow, row_left, row_right, dk, kstart, kend;
 	double mux = geometry->rays->mux[mu], I_uw, *Iboundary, dtau_uw,
 		   c1, S_uw, chi_uw, w[2],
@@ -73,13 +74,13 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 	/* --- In case of FIXED left and right boundary conditions treat
 		   the left and right columns --                 -------------- */
 
-	if (geometry->hboundary == FIXED) {
+	if (grid->hboundary == FIXED) {
 		if ((to_observer && mux > 0.0) || (!to_observer && mux < 0.0)) {
 
 			/* --- Rays that begin at the LEFT boundary and end at the RIGHT
 			   boundary --                               -------------- */
 
-			for (k = 0; k < Nz; k++) I[k * Nx] = geometry->Ileft[nspect][k];
+			for (k = 0; k < Nz; k++) I[k * Nx] = grid->Ileft[nspect][k];
 			if (Psi)
 				for (k = 0; k < Nz; k++) Psi[k * Nx] = 0.0;
 		} else if ((to_observer && mux < 0.0) || (!to_observer && mux > 0.0)) {
@@ -88,7 +89,7 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 				   LEFT boundary --                          -------------- */
 
 			for (k = 0; k < Nz; k++)
-				I[(k + 1) * Nx - 1] = geometry->Iright[nspect][k];
+				I[(k + 1) * Nx - 1] = grid->Iright[nspect][k];
 			if (Psi)
 				for (k = 0; k < Nz; k++) Psi[(k + 1) * Nx - 1] = 0.0;
 		}
@@ -97,19 +98,19 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 
 	if (to_observer) {
 		row_left = (Nz - 1) * Nx;
-		bvalue   = geometry->bvalue[BOTTOM];
+		bvalue   = grid->bvalue[BOTTOM];
 	} else {
 		row_left = 0;
-		bvalue   = geometry->bvalue[TOP];
+		bvalue   = grid->bvalue[TOP];
 	}
 	row_right = row_left + Nx;
 
 	switch (bvalue) {
 	case IRRADIATED:
 		if (to_observer)
-			Iboundary = geometry->Ibottom[nspect];
+			Iboundary = grid->Ibottom[nspect];
 		else
-			Iboundary = geometry->Itop[nspect];
+			Iboundary = grid->Itop[nspect];
 		for (l = 0; l < Nx; l++) I[row_left + l] = Iboundary[l];
 		break;
 	case ZERO:
@@ -172,7 +173,7 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 
 	for (k = kstart; k != kend + dk; k += dk) {
 
-		if (geometry->hboundary == PERIODIC) {
+		if (grid->hboundary == PERIODIC) {
 			lc     = &geometry->longchar[mu][sweep * Nz + k];
 			lstart = lc->lstart;
 			Nrow   = Nx;
@@ -191,7 +192,7 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 		}
 
 		for (n = 0, l = lstart; n < Nrow; n++, l += dl) {
-			if (geometry->hboundary == PERIODIC)
+			if (grid->hboundary == PERIODIC)
 				local = k * Nx + MODULO(l, Nx);
 			else
 				local = k * Nx + l;
@@ -201,7 +202,7 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 			dtau_uw = 0.5 * (chi_uw + chi[local]) * st->ds[upwind];
 			S_uw    = Interp_2D(S, st, upwind);
 
-			if (geometry->hboundary == PERIODIC && l == lc->lstart && lc->Nlc > 0)
+			if (grid->hboundary == PERIODIC && l == lc->lstart && lc->Nlc > 0)
 				I_uw = SolveLong(rh, lc, local, chi, S, I);
 			else
 				I_uw = Interp_2D(I, st, upwind);

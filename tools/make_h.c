@@ -50,7 +50,7 @@ void   writeModelAtom(Atom *atom, FILE *fpOut);
 /* --- Global variables --                             -------------- */
 
 double         E_Rydberg;
-static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL);
+static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
 RHState *const rh       = &rh_state;
 
 /* --- E1 and E2 that end the program on a domain error -- --------- */

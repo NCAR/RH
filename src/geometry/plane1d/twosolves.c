@@ -61,7 +61,7 @@
 	   bytes by ASan's count; "unknown" without either. Before run 1 it
 	   reports "twosolves: heap before run 1: B bytes (C)", C the counter
 	   (asan, glibc), and at the end, after freeing everything (freeRun,
-	   freeGeometry, freeTables, Q-68), "twosolves: heap after free: B
+	   freeGeometry, freeGrid, freeTables, Q-68), "twosolves: heap after free: B
 	   bytes (C)"; then it clears both
 	   states, so that LeakSanitizer reports whatever the free path
 	   missed. In mode fresh the first instance is freed before the
@@ -110,9 +110,10 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 
 /* --- Two instances, for the mode fresh --          -------------- */
 
+static Grid     grid_a, grid_b;
 static Geometry geometry_a, geometry_b;
-static RHState  state_a = RH_STATE_INIT(ONE_D_PLANE, &geometry_a);
-static RHState  state_b = RH_STATE_INIT(ONE_D_PLANE, &geometry_b);
+static RHState  state_a = RH_STATE_INIT(ONE_D_PLANE, &grid_a, &geometry_a);
+static RHState  state_b = RH_STATE_INIT(ONE_D_PLANE, &grid_b, &geometry_b);
 
 /* --- The files of the working directory before a run -- ---------- */
 
@@ -284,6 +285,7 @@ static void reportHeapAt(const char *when)
 static void freeAll(RHState *rh)
 {
 	freeGeometry(rh, rh->geometry);
+	freeGrid(rh);
 	freeRun(rh);
 }
 /* ------- end ---------------------------- reportHeap.c ------------ */
@@ -292,7 +294,7 @@ static void freeAll(RHState *rh)
 
 static void readAtmosphere(RHState *rh)
 {
-	ExitOnError(rh, MULTIatmos(rh, rh->geometry));
+	ExitOnError(rh, MULTIatmos(rh));
 	if (rh->atmos.Stokes) Bproject(rh);
 }
 /* ------- end ---------------------------- readAtmosphere.c -------- */
@@ -305,7 +307,7 @@ static void prepareAtmosphere(RHState *rh)
 
 	bool_t write_analyze_output, equilibria_only;
 
-	ExitOnError(rh, getBoundary(rh, rh->geometry));
+	ExitOnError(rh, getBoundary(rh));
 	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
 	ExitOnError(rh, convertScales(rh, rh->geometry));
 	ExitOnError(rh, getProfiles(rh));
@@ -337,7 +339,7 @@ static void solveAndWrite(RHState *rh, int run)
 		niter++;
 	}
 	if (rh->model.hydrostatic) {
-		rh->geometry->scale = COLUMN_MASS;
+		rh->geometry->grid->scale = COLUMN_MASS;
 		ExitOnError(rh, convertScales(rh, rh->geometry));
 	}
 	ExitOnError(rh, writeInput(rh));
@@ -512,6 +514,8 @@ int main(int argc, char *argv[])
 		memset(&state_b, 0, sizeof(state_b));
 		memset(&geometry_a, 0, sizeof(geometry_a));
 		memset(&geometry_b, 0, sizeof(geometry_b));
+		memset(&grid_a, 0, sizeof(grid_a));
+		memset(&grid_b, 0, sizeof(grid_b));
 		return status;
 	}
 }

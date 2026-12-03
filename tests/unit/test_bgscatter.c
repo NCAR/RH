@@ -97,14 +97,14 @@ static void slab_init(Slab *s, int N, double eps, bool_t bezier)
 	s->I       = malloc(N * sizeof(double));
 	s->Tri     = malloc(3 * N * sizeof(double));
 
-	rh->geometry->Ndep   = N;
-	rh->geometry->height = realloc(rh->geometry->height, N * sizeof(double));
+	rh->geometry->grid->Ndep   = N;
+	rh->geometry->grid->height = realloc(rh->geometry->grid->height, N * sizeof(double));
 	for (int k = 0; k < N; k++)
-		rh->geometry->height[k] =
+		rh->geometry->grid->height[k] =
 			-tau_min * pow(tau_max / tau_min, (double) k / (N - 1));
 	for (int mu = 0; mu < NMU; mu++) {
-		rh->geometry->Itop[0][mu]    = 0.0;
-		rh->geometry->Ibottom[0][mu] = 1.0;
+		rh->geometry->grid->Itop[0][mu]    = 0.0;
+		rh->geometry->grid->Ibottom[0][mu] = 1.0;
 	}
 }
 
@@ -591,13 +591,13 @@ static void check_linear_choice(void)
 int main(void)
 {
 	gauss3();
-	rh->geometry->rays->Nrays       = NMU;
-	rh->geometry->rays->muz         = mus;
-	rh->geometry->rays->wmu         = wmus;
-	rh->geometry->Itop              = matrix_double(rh, 1, NMU);
-	rh->geometry->Ibottom           = matrix_double(rh, 1, NMU);
-	rh->geometry->vboundary[TOP]    = ZERO;
-	rh->geometry->vboundary[BOTTOM] = IRRADIATED;
+	rh->geometry->rays->Nrays             = NMU;
+	rh->geometry->rays->muz               = mus;
+	rh->geometry->rays->wmu               = wmus;
+	rh->geometry->grid->Itop              = matrix_double(rh, 1, NMU);
+	rh->geometry->grid->Ibottom           = matrix_double(rh, 1, NMU);
+	rh->geometry->grid->vboundary[TOP]    = ZERO;
+	rh->geometry->grid->vboundary[BOTTOM] = IRRADIATED;
 
 	check_tri_linear(1.0e-4);
 	check_tri_bezier();

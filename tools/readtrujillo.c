@@ -26,12 +26,12 @@
 
 /* --- Function prototypes --                          -------------- */
 
-void writeMULTIatmos(Geometry *geometry, Atmosphere *atmos,
+void writeMULTIatmos(Grid *grid, RHAtmos *atmos,
 					 char *modelName);
 
 /* --- Global variables --                             -------------- */
 
-static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL);
+static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
 RHState *const rh       = &rh_state;
 
 /* ------- begin -------------------------- readTrujillo.c ---------- */
@@ -44,9 +44,9 @@ int main(int argc, char *argv[])
 	int    Nread;
 	double Pe;
 
-	Atmosphere atmos;
-	Geometry   geometry;
-	FILE      *fp_Trujillo;
+	RHAtmos atmos;
+	Grid    grid;
+	FILE   *fp_Trujillo;
 
 	rh->commandline.logfile = stdout;
 	if (argc < 3) {
@@ -63,39 +63,39 @@ int main(int argc, char *argv[])
 	atmos.ID[ATMOS_ID_WIDTH - 1] = '\0';
 
 	ExitOnError(rh, getLine(rh, fp_Trujillo, COMMENT_CHAR, line));
-	Nread = sscanf(line, "%d", &geometry.Ndep);
+	Nread = sscanf(line, "%d", &grid.Ndep);
 	if (Nread != 1) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 	}
-	atmos.Nspace = geometry.Ndep;
+	atmos.Nspace = grid.Ndep;
 
-	atmos.gravity    = POW10(4.44);
-	geometry.scale   = TAU500;
-	geometry.tau_ref = (double *) malloc(geometry.Ndep * sizeof(double));
+	atmos.gravity = POW10(4.44);
+	grid.scale    = TAU500;
+	grid.tau_ref  = (double *) malloc(grid.Ndep * sizeof(double));
 
-	atmos.T      = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.ne     = (double *) malloc(geometry.Ndep * sizeof(double));
-	geometry.vel = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.vturb  = (double *) malloc(geometry.Ndep * sizeof(double));
+	atmos.T     = (double *) malloc(grid.Ndep * sizeof(double));
+	atmos.ne    = (double *) malloc(grid.Ndep * sizeof(double));
+	grid.vel    = (double *) malloc(grid.Ndep * sizeof(double));
+	atmos.vturb = (double *) malloc(grid.Ndep * sizeof(double));
 
-	atmos.B       = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.gamma_B = (double *) malloc(geometry.Ndep * sizeof(double));
-	atmos.chi_B   = (double *) malloc(geometry.Ndep * sizeof(double));
+	atmos.B       = (double *) malloc(grid.Ndep * sizeof(double));
+	atmos.gamma_B = (double *) malloc(grid.Ndep * sizeof(double));
+	atmos.chi_B   = (double *) malloc(grid.Ndep * sizeof(double));
 
-	for (k = geometry.Ndep - 1; k >= 0; k--) {
+	for (k = grid.Ndep - 1; k >= 0; k--) {
 		ExitOnError(rh, getLine(rh, fp_Trujillo, COMMENT_CHAR, line));
 		Nread = sscanf(line, "%lf %lf %lf %lf %lf %lf %lf %lf",
-					   &geometry.tau_ref[k], &atmos.T[k], &Pe, &atmos.vturb[k],
-					   &atmos.B[k], &geometry.vel[k], &atmos.gamma_B[k],
+					   &grid.tau_ref[k], &atmos.T[k], &Pe, &atmos.vturb[k],
+					   &atmos.B[k], &grid.vel[k], &atmos.gamma_B[k],
 					   &atmos.chi_B[k]);
 		if (Nread != 8) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 		}
 
-		geometry.tau_ref[k] = POW10(geometry.tau_ref[k]);
-		atmos.ne[k]         = (Pe * ERG_TO_JOULE) / (KBOLTZMANN * atmos.T[k]);
+		grid.tau_ref[k] = POW10(grid.tau_ref[k]);
+		atmos.ne[k]     = (Pe * ERG_TO_JOULE) / (KBOLTZMANN * atmos.T[k]);
 
-		geometry.vel[k] *= CM_TO_M;
+		grid.vel[k] *= CM_TO_M;
 		atmos.vturb[k] *= CM_TO_M;
 
 		atmos.B[k] *= GAUSS_TO_TESLA;
@@ -105,7 +105,7 @@ int main(int argc, char *argv[])
 	atmos.H_LTE = TRUE;
 
 	fclose(fp_Trujillo);
-	writeMULTIatmos(&geometry, &atmos, argv[2]);
+	writeMULTIatmos(&grid, &atmos, argv[2]);
 	return 0;
 }
 /* ------- end ---------------------------- readTrujillo.c ---------- */

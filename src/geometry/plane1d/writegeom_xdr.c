@@ -45,20 +45,20 @@ rh_status writeGeometry(RHState *rh, Geometry *geometry)
 
 	result &= xdr_int(&xdrs, &theTopology);
 	result &= xdr_int(&xdrs, &geometry->rays->Nrays);
-	result &= xdr_int(&xdrs, &geometry->Ndep);
+	result &= xdr_int(&xdrs, &geometry->grid->Ndep);
 
 	result &= xdr_vector(&xdrs, (char *) geometry->rays->muz, geometry->rays->Nrays,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	result &= xdr_vector(&xdrs, (char *) geometry->rays->wmu, geometry->rays->Nrays,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 
-	result &= xdr_vector(&xdrs, (char *) geometry->height, geometry->Ndep,
+	result &= xdr_vector(&xdrs, (char *) geometry->grid->height, geometry->grid->Ndep,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->cmass, geometry->Ndep,
+	result &= xdr_vector(&xdrs, (char *) geometry->grid->cmass, geometry->grid->Ndep,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->tau_ref, geometry->Ndep,
+	result &= xdr_vector(&xdrs, (char *) geometry->grid->tau_ref, geometry->grid->Ndep,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) geometry->vel, geometry->Ndep,
+	result &= xdr_vector(&xdrs, (char *) geometry->grid->vel, geometry->grid->Ndep,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		xdr_destroy(&xdrs);

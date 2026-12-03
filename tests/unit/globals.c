@@ -17,8 +17,9 @@
 #include "inputs.h"
 #include "state.h"
 
+static Grid     grid_data;
 static Geometry geometry_data;
-static RHState  rh_state = RH_STATE_INIT(RH_TOPOLOGY, &geometry_data);
+static RHState  rh_state = RH_STATE_INIT(RH_TOPOLOGY, &grid_data, &geometry_data);
 RHState *const  rh       = &rh_state;
 
 /* --- Solver records for the atoms and elements a test makes by hand
@@ -33,8 +34,10 @@ RHState *const  rh       = &rh_state;
 
 __attribute__((constructor)) static void testSpeciesRecords(void)
 {
-	/* the geometry's pointer to the model's rays, as linkGeometry sets
-	   it (the tests do not link the geometry's anglequad.c) */
+	/* the geometry's pointers to the atmosphere's grid and the model's
+	   rays, as linkGeometry sets them (the tests do not link the
+	   geometry's anglequad.c) */
+	geometry_data.grid = &grid_data;
 	geometry_data.rays = &rh_state.model.rays;
 
 	rh_state.species.atoms     = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));

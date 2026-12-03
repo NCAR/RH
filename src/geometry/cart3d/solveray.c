@@ -44,8 +44,9 @@
 
 /* --- Global variables --                             -------------- */
 
+static Grid           grid_data;
 static Geometry       geometry_data;
-static RHState        rh_state = RH_STATE_INIT(THREE_D_PLANE, &geometry_data);
+static RHState        rh_state = RH_STATE_INIT(THREE_D_PLANE, &grid_data, &geometry_data);
 static RHState *const rh       = &rh_state;
 
 /* ------- begin -------------------------- solveray.c -------------- */
@@ -80,7 +81,7 @@ int main(int argc, char *argv[])
 	getCPU(rh, 1, TIME_START, NULL);
 	ExitOnError(rh, initRays(rh));
 	ExitOnError(rh, readAbundance(rh));
-	ExitOnError(rh, readAtmos(rh, rh->geometry));
+	ExitOnError(rh, readAtmos(rh));
 
 	/* --- Read direction cosines for ray --             -------------- */
 
@@ -177,7 +178,7 @@ int main(int argc, char *argv[])
 	result = xdr_double(&xdrs, &mux);
 	result &= xdr_double(&xdrs, &muy);
 	result &= xdr_vector(&xdrs, (char *) rh->radiation.I[0],
-						 rh->model.spectrum.Nspect * rh->geometry->Nplane,
+						 rh->model.spectrum.Nspect * rh->geometry->grid->Nplane,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unable to write spectrum to file %s", rayFileName);
@@ -253,13 +254,13 @@ int main(int argc, char *argv[])
 
 	if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
 		result = xdr_vector(&xdrs, (char *) rh->radiation.Stokes_Q[0],
-							rh->model.spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
+							rh->model.spectrum.Nspect * rh->geometry->grid->Nplane, sizeof(double),
 							(xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) rh->radiation.Stokes_U[0],
-							 rh->model.spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
+							 rh->model.spectrum.Nspect * rh->geometry->grid->Nplane, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) rh->radiation.Stokes_V[0],
-							 rh->model.spectrum.Nspect * rh->geometry->Nplane, sizeof(double),
+							 rh->model.spectrum.Nspect * rh->geometry->grid->Nplane, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
 		if (!result) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Unable to write Stokes spectra to file %s", rayFileName);
@@ -279,6 +280,8 @@ int main(int argc, char *argv[])
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
 	freeGeometry(rh, rh->geometry);
+
+	freeGrid(rh);
 	freeRun(rh);
 	freeTables();
 }

@@ -24,8 +24,8 @@
 
 double vproject(RHState *rh, int k, int mu)
 {
-	return rh->model.rays.mux[mu] * rh->geometry->vx[k] +
-		   rh->model.rays.muz[mu] * rh->geometry->vz[k];
+	return rh->model.rays.mux[mu] * rh->atmos.grid->vx[k] +
+		   rh->model.rays.muz[mu] * rh->atmos.grid->vz[k];
 }
 /* ------- end ---------------------------- vproject.c -------------- */
 

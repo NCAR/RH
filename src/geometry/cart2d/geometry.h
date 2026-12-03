@@ -58,14 +58,23 @@ typedef struct {
 	Stencil *stencil;
 } LongChar;
 
-typedef struct Geometry {
+/* --- The atmosphere's grid (Q-68, part 3): what the atmosphere reader
+	   reads and the program's boundary files give (rh->atmos.grid).
+	   Geometry, below, is what is built for it and the pointers to the
+	   grid and the rays -- ---------------------------------------- */
+
+typedef struct Grid {
 	enum boundary hboundary;
 	enum boundval bvalue[2];
 	int           Nx, Nz;
 	double       *x, *dx, *z, *dz, *vx, *vz, **Itop, **Ibottom, **Ileft, **Iright;
-	Stencil     **stencil;
-	LongChar    **longchar;
-	Rays         *rays; /* rh->model.rays (linkGeometry) */
+} Grid;
+
+typedef struct Geometry {
+	Stencil  **stencil;
+	LongChar **longchar;
+	Grid      *grid; /* rh->atmos.grid (linkGeometry) */
+	Rays      *rays; /* rh->model.rays (linkGeometry) */
 } Geometry;
 
 /* --- Associated function prototypes --               -------------- */
@@ -84,15 +93,20 @@ RH_NODISCARD rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *sten
 								  enum SC_order order, enum sweep sweep);
 RH_NODISCARD rh_status writeFlux(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
-RH_NODISCARD rh_status readAtmos(RHState *rh, Geometry *geometry);
-/* --- Frees everything the geometry holds (Q-68): the atmosphere's
-	   grid and boundary radiation, and what is built for the
-	   atmosphere; NULL-safe. Not the rays: they are the model's
-	   (freeModel), and it counts the stencils by them -- ---------- */
+RH_NODISCARD rh_status readAtmos(RHState *rh);
+/* --- The two parts of what a program frees (Q-68): freeGeometry frees
+	   what the Geometry owns (the stencils and long characteristics,
+	   counted by the rays and the grid), freeGrid what the grid owns:
+	   the grid, velocities and boundary radiation of the atmosphere.
+	   freeGrid is NULL-safe; freeGeometry needs a linked geometry
+	   (geometry->rays and ->grid, set by linkGeometry) and must run
+	   before freeGrid, which asserts it. A program calls freeGeometry,
+	   then freeGrid, then freeRun. The rays are the model's (freeModel) -- ------- */
 
 void freeGeometry(RHState *rh, Geometry *geometry);
+void freeGrid(RHState *rh);
 
-RH_NODISCARD rh_status getBoundary(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status getBoundary(RHState *rh);
 void                   setStencilWeights(Stencil *stencil, enum direction direction,
 										 const double h[3]);
 void                   StokesK_2D(RHState *rh, StokesGrid *sg, Stencil *st, enum direction direction,

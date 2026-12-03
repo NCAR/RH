@@ -87,6 +87,7 @@ static bool_t bgLinearFallback(RHState *rh)
 static double maxAlbedo(RHState *rh, const ActiveSet *as)
 {
 	register int k;
+	const Grid  *grid = rh->atmos.grid;
 	double       a = 0.0, tau = 0.0, c, cprev = 0.0;
 
 	/* --- Largest background scattering albedo sca_c / chi below the
@@ -97,7 +98,7 @@ static double maxAlbedo(RHState *rh, const ActiveSet *as)
 		c = as->chi[k] + as->chi_c[k];
 		if (k > 0)
 			tau += 0.5 * (c + cprev) *
-				   fabs(rh->geometry->height[k] - rh->geometry->height[k - 1]);
+				   fabs(grid->height[k] - grid->height[k - 1]);
 		cprev = c;
 		if (tau >= rh->model.input.bg_linearTau && c > 0.0 && as->sca_c[k] / c > a)
 			a = as->sca_c[k] / c;
@@ -153,7 +154,7 @@ static bool_t checkTau_1D(RHState *rh, int nspect, int mu, int to_obs, const dou
 						  enum negtau_quadrature quad)
 {
 	return negTauColumns(rh, nspect, mu, to_obs, rh->atmos.Nspace, 1, chi,
-						 rh->geometry->height, rh->model.rays.muz[mu], quad);
+						 rh->atmos.grid->height, rh->model.rays.muz[mu], quad);
 }
 /* ------- end ---------------------------- checkTau_1D.c ----------- */
 
