@@ -1,4 +1,4 @@
-/* ------- file: -------------------------- readinput.c -------------
+/* ------- file: -------------------------- options.c ---------------
 
 	   Version:       rh2.0, 1-D plane-parallel
 	   Author:        Han Uitenbroek (huitenbroek@nso.edu)
@@ -6,8 +6,13 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Reads input data for and defines keywords for 1-D
-	   plane-parallel version --                       -------------- */
+/* --- The keyword schema as an options object (Q-71, phase 5 of the
+	   library track): rh->options holds the table of keywords with
+	   their defaults, types, setters and the variables they set.
+	   optionsInit fills it, optionsSet records one keyword = value
+	   pair, optionsFinish checks and converts the values and the
+	   keywords against each other. The file is read by readInput
+	   (src/io/readkeywords.c, rh_io), which calls them -- ------- */
 
 #include <string.h>
 
@@ -21,6 +26,7 @@
 #include "anderson.h"
 #include "error.h"
 #include "state.h"
+#include "options.h"
 
 /* --- BACKGROUND_ITER_LIMIT by default, times min(ITER_LIMIT,
 	   ERROR_LIMIT) (N-65) --                         -------------- */
@@ -40,25 +46,16 @@
 
 /* --- Function prototypes --                          -------------- */
 
-static bool_t keywordSet(const Keyword *theKeywords, int Nkeyword,
-						 const char *name);
-static void   setKeywordValue(Keyword *theKeywords, int Nkeyword,
-							  const char *name, const char *value);
+static bool_t keywordSet(const RHState *rh, const char *name);
+static void   setKeywordValue(RHState *rh, const char *name, const char *value);
 
-/* ------- begin -------------------------- readInput.c ------------- */
+/* ------- begin -------------------------- optionsInit ------------- */
 
-rh_status readInput(RHState *rh)
+/* --- The table of keywords, in the order in which they are checked
+	   and set; the pointers are into this rh. All unset -- ------- */
+
+void optionsInit(RHState *rh)
 {
-	const char routineName[] = "readInput";
-	char       errorStr[MAX_MESSAGE_LENGTH];
-	rh_status  status;
-
-	int              Nkeyword, Nconflict, n, p;
-	char             sname[MAX_KEYWORD_LENGTH + 16];
-	const char      *prefix;
-	enum solver_type owner;
-	FILE            *fp_keyword;
-
 	Keyword theKeywords[] = {
 		{"ATMOS_FILE", "", FALSE, KEYWORD_REQUIRED, rh->model.input.atmos_input,
 		 setcharValue},
@@ -258,7 +255,13 @@ rh_status readInput(RHState *rh)
 		 setboolValue},
 		{"ALLOW_PASSIVE_BB", "TRUE", FALSE, KEYWORD_DEFAULT,
 		 &rh->model.input.allow_passive_bb, setboolValue}};
-	Nkeyword = sizeof(theKeywords) / sizeof(Keyword);
+
+	_Static_assert(sizeof(theKeywords) / sizeof(theKeywords[0]) <= RH_N_OPTIONS,
+				   "RH_N_OPTIONS (inputs.h) is too small for the keyword table");
+
+	memset(&rh->options, 0, sizeof(rh->options));
+	memcpy(rh->options.keyword, theKeywords, sizeof(theKeywords));
+	rh->options.Nkeyword = (int) (sizeof(theKeywords) / sizeof(theKeywords[0]));
 
 	/* --- The default solver is ANDERSON in every geometry (S-10,
 		   S-11). In 2-D and 3-D it extrapolates only the populations
@@ -266,18 +269,72 @@ rh_status readInput(RHState *rh)
 		   state does not fit in memory there (S-11, item 6) -- ----- */
 
 	if (rh->model.topology != ONE_D_PLANE)
-		setKeywordValue(theKeywords, Nkeyword, "ANDERSON_EXTRAPOLATE", "POPULATIONS_RHO");
+		setKeywordValue(rh, "ANDERSON_EXTRAPOLATE", "POPULATIONS_RHO");
+}
+/* ------- end ---------------------------- optionsInit ------------- */
 
-	/* --- Open the input data file --                    ------------- */
+/* ------- begin -------------------------- optionsSet -------------- */
 
-	if ((fp_keyword = fopen(rh->commandline.keyword_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s",
-					rh->commandline.keyword_input);
+/* --- One keyword = value pair of the keyword file: the value string
+	   is recorded, the setters run in optionsFinish -- ----------- */
+
+rh_status optionsSet(RHState *rh, const char *keyword, const char *value)
+{
+	const char routineName[] = "readValues";
+	Keyword   *theKeywords   = rh->options.keyword;
+	int        Nkeyword      = rh->options.Nkeyword;
+	int        n;
+
+	for (n = 0; n < Nkeyword; n++) {
+		if (!strcmp(keyword, theKeywords[n].keyword)) {
+			if (strlen(value) >= MAX_VALUE_LENGTH) {
+				return Fail(rh, RH_E_INPUT, "optionsSet",
+							"Value of keyword %s is longer than %d characters",
+							keyword, MAX_VALUE_LENGTH - 1);
+			}
+			if (theKeywords[n].type == KEYWORD_DEFAULT) {
+				Warning(rh, routineName, "Overriding default value %s for keyword %s with %s",
+						theKeywords[n].value, theKeywords[n].keyword, value);
+			}
+			strcpy(theKeywords[n].value, value);
+			theKeywords[n].set = TRUE;
+			return RH_OK;
+		}
 	}
+	Warning(rh, routineName, "Did not recognize keyword %s with value %s",
+			keyword, value);
+	return RH_OK;
+}
+/* ------- end ---------------------------- optionsSet -------------- */
 
-	status = readValues(rh, fp_keyword, Nkeyword, theKeywords);
-	fclose(fp_keyword);
-	if (status != RH_OK) return status;
+/* ------- begin -------------------------- optionsFinish ----------- */
+
+/* --- After the last pair: the required keywords, the setters, the
+	   defaults that depend on others and the checks of the keywords
+	   against each other -- ------------------------------------- */
+
+rh_status optionsFinish(RHState *rh)
+{
+	const char routineName[] = "readInput";
+	char       errorStr[MAX_MESSAGE_LENGTH];
+
+	Keyword         *theKeywords = rh->options.keyword;
+	int              Nkeyword    = rh->options.Nkeyword;
+	int              Nconflict, n, p;
+	char             sname[MAX_KEYWORD_LENGTH + 16];
+	const char      *prefix;
+	enum solver_type owner;
+
+	/* --- Go through all possible keywords and set their values -- --- */
+
+	for (n = 0; n < Nkeyword; n++) {
+		if ((!theKeywords[n].set) &&
+			(theKeywords[n].type == KEYWORD_REQUIRED)) {
+			return Fail(rh, RH_E_INPUT, "readValues", "Missing input value for required keyword %s",
+						theKeywords[n].keyword);
+		}
+		RH_TRY((*theKeywords[n].setValue)(rh, theKeywords[n].value, theKeywords[n].pointer));
+	}
 
 	/* --- Perform some sanity checks --                 -------------- */
 
@@ -458,9 +515,9 @@ rh_status readInput(RHState *rh)
 		   keyword file written for the old default (NG) explains
 		   itself (S-10) -- -------------------------------------- */
 
-	rh->model.input.solver_default = !keywordSet(theKeywords, Nkeyword, "SOLVER");
+	rh->model.input.solver_default = !keywordSet(rh, "SOLVER");
 	rh->model.input.Anderson_extrapolate_default =
-		!keywordSet(theKeywords, Nkeyword, "ANDERSON_EXTRAPOLATE");
+		!keywordSet(rh, "ANDERSON_EXTRAPOLATE");
 	sprintf(sname, "%s%s", solverName(rh->model.input.solver),
 			rh->model.input.solver_default ? " (the default)" : "");
 	for (p = 0; p < 2; p++) {
@@ -492,8 +549,8 @@ rh_status readInput(RHState *rh)
 		   ERROR_LIMIT alone, and then ITER_LIMIT (also the limit of the
 		   background-scattering iterations) takes its value -- ----- */
 
-	rh->model.input.iterLimit_set = keywordSet(theKeywords, Nkeyword, "ITER_LIMIT");
-	if (keywordSet(theKeywords, Nkeyword, "ERROR_LIMIT")) {
+	rh->model.input.iterLimit_set = keywordSet(rh, "ITER_LIMIT");
+	if (keywordSet(rh, "ERROR_LIMIT")) {
 		if (rh->model.input.solver != SOLVER_ANDERSON &&
 			rh->model.input.solver != SOLVER_NEWTON_KRYLOV) {
 			return Fail(rh, RH_E_INPUT, routineName, "ERROR_LIMIT is set, but SOLVER = %s has no error"
@@ -513,7 +570,7 @@ rh_status readInput(RHState *rh)
 
 			rh->model.input.iterLimit = rh->model.input.errorLimit;
 			snprintf(value, sizeof(value), "%.6E", rh->model.input.errorLimit);
-			setKeywordValue(theKeywords, Nkeyword, "ITER_LIMIT", value);
+			setKeywordValue(rh, "ITER_LIMIT", value);
 		} else if (rh->model.input.solver == SOLVER_ANDERSON ||
 				   rh->model.input.solver == SOLVER_NEWTON_KRYLOV) {
 			return Fail(rh, RH_E_INPUT, routineName, "SOLVER = %s: set ITER_LIMIT (the residual of the"
@@ -538,8 +595,8 @@ rh_status readInput(RHState *rh)
 		   (N-65, N-66) -- --                             -------------- */
 
 	rh->model.input.bg_NmaxIter_set =
-		keywordSet(theKeywords, Nkeyword, "BACKGROUND_N_MAX_ITER");
-	if (!keywordSet(theKeywords, Nkeyword, "BACKGROUND_ITER_LIMIT")) {
+		keywordSet(rh, "BACKGROUND_N_MAX_ITER");
+	if (!keywordSet(rh, "BACKGROUND_ITER_LIMIT")) {
 		char   value[32];
 		double target = rh->model.input.iterLimit;
 
@@ -550,7 +607,7 @@ rh_status readInput(RHState *rh)
 			rh->model.input.Newton_noise < rh->model.input.bg_iterLimit)
 			rh->model.input.bg_iterLimit = rh->model.input.Newton_noise;
 		snprintf(value, sizeof(value), "%.6E", rh->model.input.bg_iterLimit);
-		setKeywordValue(theKeywords, Nkeyword, "BACKGROUND_ITER_LIMIT", value);
+		setKeywordValue(rh, "BACKGROUND_ITER_LIMIT", value);
 	}
 	if (rh->model.input.bg_NmaxIter < 0 || rh->model.input.bg_depth < 0 || rh->model.input.bg_depth > 50 ||
 		(rh->model.input.bg_NmaxIter > 0 && !(rh->model.input.bg_iterLimit > 0.0)) ||
@@ -578,9 +635,9 @@ rh_status readInput(RHState *rh)
 		   stay as they were (N-38) --                     -------------- */
 
 	if (rh->model.input.solver == SOLVER_NG &&
-		!keywordSet(theKeywords, Nkeyword, "PRD_DAMPING")) {
+		!keywordSet(rh, "PRD_DAMPING")) {
 		rh->model.input.PRD_damping = 1.0;
-		setKeywordValue(theKeywords, Nkeyword, "PRD_DAMPING", "1.0");
+		setKeywordValue(rh, "PRD_DAMPING", "1.0");
 	}
 
 	if (rh->model.input.solver != SOLVER_NG) {
@@ -600,7 +657,7 @@ rh_status readInput(RHState *rh)
 		Nconflict = 0;
 		for (n = 0; n < (int) (sizeof(noOff) / sizeof(noOff[0])); n++) {
 			if (noOff[n].ng && rh->model.input.solver == SOLVER_FIXED_POINT) continue;
-			if (keywordSet(theKeywords, Nkeyword, noOff[n].name)) {
+			if (keywordSet(rh, noOff[n].name)) {
 				Warning(rh, routineName, "%s is set, but SOLVER = %s does not use it. Set"
 										 " SOLVER = NG\n or remove the keyword.",
 						noOff[n].name, sname);
@@ -645,9 +702,9 @@ rh_status readInput(RHState *rh)
 		}
 		/* --- The default 1.0E-2 is the NG solver's; unset, the map
 			   does PRD_N_MAX_ITER sub-iterations -- -------------- */
-		if (!keywordSet(theKeywords, Nkeyword, "PRD_ITER_LIMIT")) {
+		if (!keywordSet(rh, "PRD_ITER_LIMIT")) {
 			rh->model.input.PRDiterLimit = 0.0;
-			setKeywordValue(theKeywords, Nkeyword, "PRD_ITER_LIMIT", "0.0");
+			setKeywordValue(rh, "PRD_ITER_LIMIT", "0.0");
 		} else if (rh->model.input.PRDiterLimit != 0.0) {
 			Warning(rh, routineName, "SOLVER = %s: PRD_ITER_LIMIT = %g lets the PRD"
 									 " sub-iterations stop early,\n which makes the map"
@@ -663,7 +720,7 @@ rh_status readInput(RHState *rh)
 					sname, rh->model.input.PRD_Ngorder);
 			Nconflict++;
 		}
-		if (keywordSet(theKeywords, Nkeyword, "COLL_RELAX_FACTOR") &&
+		if (keywordSet(rh, "COLL_RELAX_FACTOR") &&
 			rh->model.input.CR_factor != 1.0) {
 			Warning(rh, routineName, "SOLVER = %s: COLL_RELAX_FACTOR = %g, but the map has no"
 									 " collisional\n relaxation. Set SOLVER = NG, or remove the"
@@ -711,7 +768,7 @@ rh_status readInput(RHState *rh)
 			   file makes G a step function of ne, which limits
 			   finite-difference Jacobian products to ~3e-3. -- -- */
 		if (rh->model.input.solve_ne == ITERATION) {
-			if (keywordSet(theKeywords, Nkeyword, "BACKGROUND_DOUBLE") &&
+			if (keywordSet(rh, "BACKGROUND_DOUBLE") &&
 				!rh->model.input.background_double) {
 				Warning(rh, routineName, "SOLVER = %s with SOLVE_NE = ITERATION has ne in"
 										 " the state, and\n the background must then be stored"
@@ -736,24 +793,60 @@ rh_status readInput(RHState *rh)
 	rh->model.vmicro_char *= KM_TO_M;
 	rh->model.vmacro_tresh *= KM_TO_M;
 
-	/* --- With --show-keywords (-s): the keyword table (the value
-		   strings as read); the program ends after readInput (Q-60; it
-		   used to end here) --                          -------------- */
-
-	if (rh->commandline.showkeywords) showValues(Nkeyword, theKeywords);
 	return RH_OK;
 }
-/* ------- end ---------------------------- readInput.c ------------- */
+/* ------- end ---------------------------- optionsFinish ----------- */
+
+/* ------- begin -------------------------- optionsShow ------------- */
+
+/* --- The keyword table (the value strings as read) for --show-keywords
+	   (-s) to stderr; readInput calls it after optionsFinish, and the
+	   program ends after readInput (Q-60; it used to end there) -- - */
+
+void optionsShow(const RHState *rh)
+{
+	const Keyword *theKeywords = rh->options.keyword;
+	int            Nkeyword    = rh->options.Nkeyword;
+	int            n;
+
+	char        typeStr[MAX_VALUE_LENGTH];
+	const char *value;
+	int         length;
+
+	fprintf(stderr, "\n  %-20s = %-30.30s %-18.18s %s\n\n",
+			"KEYWORD", "VALUE", "(KEYWORD_TYPE)", "SET");
+
+	for (n = 0; n < Nkeyword; n++) {
+		switch (theKeywords[n].type) {
+		case KEYWORD_REQUIRED: strcpy(typeStr, "(KEYWORD_REQUIRED)"); break;
+		case KEYWORD_DEFAULT: strcpy(typeStr, "(KEYWORD_DEFAULT)"); break;
+		case KEYWORD_OPTIONAL: strcpy(typeStr, "(KEYWORD_OPTIONAL)"); break;
+		}
+		/* --- Display end rather than begin of keyword value if string is
+			   too long --                                 -------------- */
+
+		if ((length = strlen(theKeywords[n].value)) > 30)
+			value = theKeywords[n].value + (length - 30);
+		else
+			value = theKeywords[n].value;
+
+		fprintf(stderr, "  %-20s = %-30.30s %-18.18s  %s\n",
+				theKeywords[n].keyword, value, typeStr,
+				(theKeywords[n].set) ? "X" : "");
+	}
+}
+/* ------- end ---------------------------- optionsShow ------------- */
 
 /* ------- begin -------------------------- keywordSet -------------- */
 
 /* --- Whether the keyword was given in the keyword input file (its
 	   default is never a conflict) -- --------------------------- */
 
-static bool_t keywordSet(const Keyword *theKeywords, int Nkeyword,
-						 const char *name)
+static bool_t keywordSet(const RHState *rh, const char *name)
 {
-	int n;
+	const Keyword *theKeywords = rh->options.keyword;
+	int            Nkeyword    = rh->options.Nkeyword;
+	int            n;
 
 	for (n = 0; n < Nkeyword; n++) {
 		if (!strcmp(theKeywords[n].keyword, name)) return theKeywords[n].set;
@@ -768,10 +861,11 @@ static bool_t keywordSet(const Keyword *theKeywords, int Nkeyword,
 	   a default that depends on the program, or the value in use for
 	   --show-keywords -- ----------------------------------------- */
 
-static void setKeywordValue(Keyword *theKeywords, int Nkeyword,
-							const char *name, const char *value)
+static void setKeywordValue(RHState *rh, const char *name, const char *value)
 {
-	int n;
+	Keyword *theKeywords = rh->options.keyword;
+	int      Nkeyword    = rh->options.Nkeyword;
+	int      n;
 
 	for (n = 0; n < Nkeyword; n++) {
 		if (!strcmp(theKeywords[n].keyword, name)) {

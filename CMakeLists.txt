@@ -172,17 +172,20 @@ set(rh_physics background barklem broad chemequil cocollisions collision
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
 set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
-set(rh_model atmosmodel freerun getlambda sortlambda)
-set(rh_io abundance backgropac_xdr brs_xdr getline pops_xdr
-  radrate_xdr readatom readb_xdr readinput readj readmolecule readvalue
+set(rh_model atmosmodel freerun getlambda options sortlambda)
+set(rh_io_srcs abundance backgropac_xdr brs_xdr getline pops_xdr
+  radrate_xdr readatom readb_xdr readj readmolecule readvalue
   writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr
   writemetal_xdr writemolec_xdr writeopac_xdr writespect_xdr)
 
 set(rh_sources)
-foreach(dir runtime numerics physics transfer nlte model io)
+foreach(dir runtime numerics physics transfer nlte model)
   foreach(name ${rh_${dir}})
     list(APPEND rh_sources ${RH_SRC}/${dir}/${name}.c)
   endforeach()
+endforeach()
+foreach(name ${rh_io_srcs})
+  list(APPEND rh_sources ${RH_SRC}/io/${name}.c)
 endforeach()
 add_library(rh STATIC ${rh_sources})
 foreach(dir include runtime numerics physics transfer nlte model io)
@@ -192,6 +195,14 @@ target_link_libraries(rh PUBLIC rh_options rh_xdr Threads::Threads)
 if(RH_MATH_LIBRARY)
   target_link_libraries(rh PUBLIC ${RH_MATH_LIBRARY})
 endif()
+
+# rh_io (Q-71, phase 5): the file side of the library, which librh.a is to
+# have none of. It calls the core; the core never calls it. For now the
+# keyword file (readInput over the options object of model/options.c); every
+# program links it. (The I/O sources of the core, rh_io_srcs, move here in
+# the next steps.)
+add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c)
+target_link_libraries(rh_io PUBLIC rh)
 if(RH_HAVE_FEENABLEEXCEPT)
   set_property(SOURCE ${RH_SRC}/runtime/fpehandler.c APPEND PROPERTY
                COMPILE_DEFINITIONS HAVE_FEENABLEEXCEPT)
@@ -240,7 +251,7 @@ function(rh_program target name)
   set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
   target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
                              ${RH_SRC}/program ${RH_GENERATED_DIR})
-  target_link_libraries(${target} PRIVATE rh)
+  target_link_libraries(${target} PRIVATE rh_io)
   if(NOT P_INSTALL_NAME)
     set(P_INSTALL_NAME ${name})
   endif()

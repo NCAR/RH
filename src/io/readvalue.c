@@ -31,11 +31,10 @@
 
 	   Keywords with KEYWORD_REQUIRED required always have to be set;
 	   a fatal error will occur otherwise. In case of a KEYWORD_DEFAULT
-	   the default (set in the structure initialization for theKeywords,
-	   in the readInput routines of each of the RH codes) is used when
-	   the keyword has not been set. A warning that the default has been
-	   overridden is issued when the keyword is set. In the case of
-	   KEYWORD_OPTIONAL no such warning is issued.
+	   the default (set in the table of optionsInit, src/model/options.c)
+	   is used when the keyword has not been set. A warning that the
+	   default has been overridden is issued when the keyword is set. In
+	   the case of KEYWORD_OPTIONAL no such warning is issued.
 
 	   The setValue pointers should point to functions that translate
 	   the string input value to the proper type and store the latter
@@ -54,97 +53,11 @@
 #include "inputs.h"
 #include "state.h"
 
-#define COMMENT_CHAR "#"
-
 /* --- Function prototypes --                          -------------- */
 
 int pthread_setconcurrency(int new_level);
 
 /* --- Global variables --                             -------------- */
-
-/* ------- begin -------------------------- readValues.c ------------ */
-
-rh_status readValues(RHState *rh, FILE *fp_keyword, int Nkeyword, Keyword *theKeywords)
-{
-	const char   routineName[] = "readValues";
-	register int n;
-
-	char keyword[MAX_KEYWORD_LENGTH], value[MAX_VALUE_LENGTH],
-		line[MAX_LINE_SIZE];
-	bool_t recognized;
-	int    nread;
-
-	/* --- Read input data line-by-line --                ------------- */
-
-	while (getLineOrEOF(fp_keyword, COMMENT_CHAR, line) != EOF) {
-		if ((nread = sscanf(line, "%s = %s", keyword, value)) != 2) {
-			return Fail(rh, RH_E_INPUT, routineName, "Missing input value for keyword %s", keyword);
-		}
-
-		recognized = FALSE;
-		for (n = 0; n < Nkeyword; n++) {
-			if (!strcmp(keyword, theKeywords[n].keyword)) {
-				recognized = TRUE;
-				if (theKeywords[n].type == KEYWORD_DEFAULT) {
-					Warning(rh, routineName, "Overriding default value %s for keyword %s with %s",
-							theKeywords[n].value, theKeywords[n].keyword, value);
-				}
-				strcpy(theKeywords[n].value, value);
-				theKeywords[n].set = TRUE;
-				break;
-			}
-		}
-		if (!recognized) {
-			Warning(rh, routineName, "Did not recognize keyword %s with value %s",
-					keyword, value);
-		}
-	}
-	/* --- Go through all possible keywords and set their values -- --- */
-
-	for (n = 0; n < Nkeyword; n++) {
-		if ((!theKeywords[n].set) &&
-			(theKeywords[n].type == KEYWORD_REQUIRED)) {
-			return Fail(rh, RH_E_INPUT, routineName, "Missing input value for required keyword %s",
-						theKeywords[n].keyword);
-		}
-		RH_TRY((*theKeywords[n].setValue)(rh, theKeywords[n].value, theKeywords[n].pointer));
-	}
-	return RH_OK;
-}
-/* ------- end ---------------------------- readValues.c ------------ */
-
-/* ------- end ---------------------------- showValues.c ------------ */
-
-void showValues(int Nkeyword, Keyword *theKeywords)
-{
-	register int n;
-
-	char typeStr[MAX_VALUE_LENGTH], *value;
-	int  length;
-
-	fprintf(stderr, "\n  %-20s = %-30.30s %-18.18s %s\n\n",
-			"KEYWORD", "VALUE", "(KEYWORD_TYPE)", "SET");
-
-	for (n = 0; n < Nkeyword; n++) {
-		switch (theKeywords[n].type) {
-		case KEYWORD_REQUIRED: strcpy(typeStr, "(KEYWORD_REQUIRED)"); break;
-		case KEYWORD_DEFAULT: strcpy(typeStr, "(KEYWORD_DEFAULT)"); break;
-		case KEYWORD_OPTIONAL: strcpy(typeStr, "(KEYWORD_OPTIONAL)"); break;
-		}
-		/* --- Display end rather than begin of keyword value if string is
-			   too long --                                 -------------- */
-
-		if ((length = strlen(theKeywords[n].value)) > 30)
-			value = theKeywords[n].value + (length - 30);
-		else
-			value = theKeywords[n].value;
-
-		fprintf(stderr, "  %-20s = %-30.30s %-18.18s  %s\n",
-				theKeywords[n].keyword, value, typeStr,
-				(theKeywords[n].set) ? "X" : "");
-	}
-}
-/* ------- end ---------------------------- showValues.c ------------ */
 
 /* ------- begin -------------------------- setcharValue.c ---------- */
 

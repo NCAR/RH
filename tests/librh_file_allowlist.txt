@@ -54,8 +54,6 @@ readb_xdr.c.o fclose
 readb_xdr.c.o fopen
 readb_xdr.c.o fread
 readb_xdr.c.o xdrstdio_create
-readinput.c.o fclose
-readinput.c.o fopen
 readj.c.o fclose
 readj.c.o fopen
 readj.c.o fread
