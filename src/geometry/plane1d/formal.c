@@ -182,7 +182,7 @@ static double wmu_1D(RHState *rh, int mu)
 
 /* --- The operations of the 1-D geometry for the driver -- -------- */
 
-const GeometryOps geometryOps = {
+const GeometryOps geometryOps1D = {
 	.name               = "1-D plane",
 	.muz                = muz_1D,
 	.wmu                = wmu_1D,
@@ -194,4 +194,7 @@ const GeometryOps geometryOps = {
 	.bg_supported       = bgSupported,
 	.bg_linear_fallback = bgLinearFallback,
 	.bg_max_albedo      = maxAlbedo,
-	.bg_add_operator    = addTri};
+	.bg_add_operator    = addTri,
+	.rii                = RII_1D,
+	.vproject           = vproject_1D,
+	.hydrostatic        = Hydrostatic_1D};

@@ -132,7 +132,7 @@ static Mesh *mesh_new(int N, double chi0)
 	geo->grid->Itop    = matrix_double(rh, 1, Nplane);
 	geo->grid->Ibottom = matrix_double(rh, 1, Nplane);
 
-	fillMesh_3D(rh, geo);
+	CHECK_OK(fillMesh_3D(rh, geo));
 	return ms;
 }
 

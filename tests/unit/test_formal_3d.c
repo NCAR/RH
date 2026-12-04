@@ -106,7 +106,7 @@ static Slab *slab_new(int Nz, double DX)
 	geo->grid->Itop    = matrix_double(rh, 1, Nplane);
 	geo->grid->Ibottom = matrix_double(rh, 1, Nplane);
 
-	fillMesh_3D(rh, geo);
+	CHECK_OK(fillMesh_3D(rh, geo));
 	return slab;
 }
 
@@ -467,7 +467,7 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 			geo->rays->muz[mu] = rays[mu][2];
 			geo->rays->wmu[mu] = 1.0 / Nrays;
 		}
-		fillMesh_3D(rh, geo);
+		CHECK_OK(fillMesh_3D(rh, geo));
 
 		for (int kk = 0; kk < Nz; kk++)
 			for (int mm = 0; mm < N; mm++)

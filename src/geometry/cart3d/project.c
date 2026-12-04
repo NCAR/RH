@@ -26,7 +26,7 @@
 
 /* ------- begin -------------------------- vproject.c -------------- */
 
-double vproject(RHState *rh, int k, int mu)
+double vproject_3D(RHState *rh, int k, int mu)
 {
 	return rh->model.rays.mux[mu] * rh->atmos.grid->vx[k] +
 		   rh->model.rays.muy[mu] * rh->atmos.grid->vy[k] +

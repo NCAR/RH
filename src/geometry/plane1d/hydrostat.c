@@ -247,7 +247,7 @@ failed:
 /* --- Hydrostatic() with its calls and wall time counted for the work
 	   statistics (S-1, SOLVER.md section 4.1) --       -------------- */
 
-rh_status Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
+rh_status Hydrostatic_1D(RHState *rh, int NmaxIter, double iterLimit)
 {
 	double    t_start = wallClock();
 	rh_status status  = solveHydrostatic(rh, NmaxIter, iterLimit);

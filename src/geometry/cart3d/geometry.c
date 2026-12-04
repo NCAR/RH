@@ -94,7 +94,7 @@ void           setStencil_3D(RHState *rh, Geometry *geometry, int mu, int k,
 
 /* ------- begin -------------------------- fillMesh.c -------------- */
 
-void fillMesh_3D(RHState *rh, Geometry *geometry)
+rh_status fillMesh_3D(RHState *rh, Geometry *geometry)
 {
 	const Grid  *grid          = geometry->grid;
 	const char   routineName[] = "fillMesh";
@@ -149,6 +149,7 @@ void fillMesh_3D(RHState *rh, Geometry *geometry)
 				geometry->Nlongchar);
 	}
 	getCPU(rh, 2, TIME_POLL, "Geometry");
+	return RH_OK;
 }
 /* ------- end ---------------------------- fillMesh.c -------------- */
 

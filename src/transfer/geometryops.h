@@ -1,21 +1,26 @@
 /* ------- file: -------------------------- geometryops.h -----------
 
-	   The operations a geometry provides to the transfer driver
-	   (Formal(), src/transfer/formal.c): docs/LIBRARY.md §3.4, Q-42.
+	   The operations a geometry provides to the core: the transfer
+	   driver (Formal(), src/transfer/formal.c) and the three
+	   functions the physics calls where it depends on the geometry
+	   (docs/LIBRARY.md §3.4, Q-42, Q-73).
 
-	   Include after rh.h and spectrum.h (bool_t, ActiveSet).
+	   Includes rh.h and spectrum.h (RHState, bool_t, ActiveBuffers).
 
 	   --                                              -------------- */
 
 #ifndef __GEOMETRYOPS_H__
 #define __GEOMETRYOPS_H__
 
+#include "rh.h"
+#include "spectrum.h"
 #include "negtau.h"
 
-/* --- Each geometry (src/geometry/<name>/formal.c) defines one table,
-	   geometryOps, through which the driver does everything that
-	   depends on the geometry. The entries marked optional may be
-	   NULL --                                         -------------- */
+/* --- Each geometry (src/geometry/<name>/formal.c) defines one table
+	   (geometryOps1D, geometryOps2D, geometryOps3D), through which the
+	   core does everything that depends on the geometry: it calls
+	   rh->ops->x, with rh->ops set by rhSelectGeometry from the
+	   topology (Q-73). The entries marked optional may be NULL --- */
 
 typedef struct GeometryOps {
 	const char *name;
@@ -71,9 +76,27 @@ typedef struct GeometryOps {
 	void (*bg_add_operator)(int Nspace, bool_t to_obs, double wmu,
 							const double *Tri, const double *sca_c,
 							const double *chi, double *A);
+
+	/* --- What the physics asks of the geometry: the redistribution
+		   function of a line between the rays mu1 and mu2 (RII; called
+		   once with v 0 to initialize), the projection of the velocity
+		   of depth point k on ray mu (vproject), and the hydrostatic
+		   equilibrium iteration of a model atmosphere (all three
+		   geometries have one; those of 2-D and 3-D only reject the
+		   request) -- ------------------------------------------- */
+
+	double (*rii)(RHState *rh, double v_emit, double v_abs, double adamp, int mu1,
+				  int mu2);
+	double (*vproject)(RHState *rh, int k, int mu);
+	rh_status (*hydrostatic)(RHState *rh, int NmaxIter, double iterLimit);
 } GeometryOps;
 
-extern const GeometryOps geometryOps;
+/* --- The tables, one per geometry, defined in its formal.c; the
+	   program side picks one (rhSelectGeometry) -- --------------- */
+
+extern const GeometryOps geometryOps1D;
+extern const GeometryOps geometryOps2D;
+extern const GeometryOps geometryOps3D;
 
 #endif /* !__GEOMETRYOPS_H__ */
 

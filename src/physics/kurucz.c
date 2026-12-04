@@ -73,6 +73,7 @@ FORMAT(F11.4,F7.3,F6.2,F12.3,F5.2,1X,A10,F12.3,F5.2,1X,A10,
 #include "constant.h"
 #include "inputs.h"
 #include "error.h"
+#include "geometryops.h"
 #include "state.h"
 
 #define COMMENT_CHAR             "#"
@@ -778,9 +779,9 @@ double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
 	v = (lambda / rlk->lambda0 - 1.0) * CLIGHT / vbroad;
 	if (rh->atmos.moving) {
 		if (to_obs)
-			v += vproject(rh, k, mu) / vbroad;
+			v += rh->ops->vproject(rh, k, mu) / vbroad;
 		else
-			v -= vproject(rh, k, mu) / vbroad;
+			v -= rh->ops->vproject(rh, k, mu) / vbroad;
 	}
 	sv = 1.0 / (SQRTPI * vbroad);
 

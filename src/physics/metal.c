@@ -47,6 +47,7 @@
 #include "constant.h"
 #include "background.h"
 #include "inputs.h"
+#include "geometryops.h"
 #include "state.h"
 
 #define N_MAX_METAL_OVERLAP 10
@@ -325,9 +326,9 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 								CLIGHT / (line->lambda0 * ast->vbroad[k]);
 							if (rh->atmos.moving) {
 								if (to_obs)
-									v += vproject(rh, k, mu) / ast->vbroad[k];
+									v += rh->ops->vproject(rh, k, mu) / ast->vbroad[k];
 								else
-									v -= vproject(rh, k, mu) / ast->vbroad[k];
+									v -= rh->ops->vproject(rh, k, mu) / ast->vbroad[k];
 							}
 							if (line->Voigt)
 								phi = Voigt(linelist[entry]->adamp[k], v, NULL) *

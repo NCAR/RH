@@ -22,7 +22,7 @@
 
 /* ------- begin -------------------------- vproject.c -------------- */
 
-double vproject(RHState *rh, int k, int mu)
+double vproject_2D(RHState *rh, int k, int mu)
 {
 	return rh->model.rays.mux[mu] * rh->atmos.grid->vx[k] +
 		   rh->model.rays.muz[mu] * rh->atmos.grid->vz[k];

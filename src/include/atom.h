@@ -411,7 +411,6 @@ typedef struct {
 } RedistributeState;
 
 double                 GII(double adamp, double waveRatio, double q_emit, double q_abs);
-double                 RII(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2);
 RH_NODISCARD rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit);
 double                 PRDDamp(RHState *rh, AtomicLine *line, const double *old, long N);
 long                   PRDRhoSize(RHState *rh, const AtomicLine *line);

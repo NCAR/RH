@@ -149,7 +149,7 @@ void bgScatterSetup(RHState *rh)
 
 	if (rh->model.input.bg_NmaxIter == 0) return;
 	rh->solver.bgscatter.unsupported = FALSE;
-	if ((why = geometryOps.bg_supported(rh)) != NULL) {
+	if ((why = rh->ops->bg_supported(rh)) != NULL) {
 		if (rh->model.input.bg_NmaxIter_set) {
 			Warning(rh, routineName, "BACKGROUND_N_MAX_ITER = %d is ignored: %s.\n"
 									 " The background scattering is lambda iterated.",
@@ -173,7 +173,7 @@ void bgScatterSetup(RHState *rh)
 		rh->solver.bgscatter.kappa = (float *) callocOrAbort(rh->model.spectrum.Nspect, sizeof(float));
 	}
 
-	if (geometryOps.bg_linear_fallback(rh) && rh->solver.bgscatter.linear == NULL) {
+	if (rh->ops->bg_linear_fallback(rh) && rh->solver.bgscatter.linear == NULL) {
 		rh->solver.bgscatter.linear = (unsigned char *) callocOrAbort(rh->model.spectrum.Nspect, 1);
 		Message(rh, "  with S_INTERPOLATION = S_BEZIER3: wavelengths whose albedo"
 					" exceeds BACKGROUND_LINEAR_ALBEDO = %.2f\n  below vertical"

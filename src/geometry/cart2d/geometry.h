@@ -93,6 +93,14 @@ RH_NODISCARD rh_status setStencil_2D(RHState *rh, Geometry *geometry, Stencil *s
 									 enum SC_order order, enum sweep sweep);
 RH_NODISCARD rh_status writeFlux_2D(RHState *rh, char *fileName);
 void                   Bproject_2D(RHState *rh);
+
+/* --- Entries of this geometry's GeometryOps (geometryops.h) that are
+	   defined in files of their own: the projection of the velocity
+	   of depth point k on ray mu, and the redistribution function
+	   of a line between the rays mu1 and mu2 -- ------- */
+
+double                 vproject_2D(RHState *rh, int k, int mu);
+double                 RII_2D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2);
 RH_NODISCARD rh_status writeGeometry_2D(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status readAtmos_2D(RHState *rh);
 /* --- The two parts of what a program frees (Q-68): freeGeometry_2D frees

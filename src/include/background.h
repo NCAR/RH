@@ -140,7 +140,6 @@ int                    Gaunt_ff_readTable(const char *fileName, char *errmsg, si
 void                   Gaunt_ff_freeTable(void);
 void                   FMetals(RHState *rh, double *Fmetal);
 RH_NODISCARD rh_status dFMetals(RHState *rh, double *dFdne);
-RH_NODISCARD rh_status Hydrostatic(RHState *rh, int NmaxIter, double iterLimit);
 
 RH_NODISCARD rh_status Background(RHState *rh, bool_t analyze_output, bool_t equilibria_only);
 RH_NODISCARD rh_status backgrOpac(RHState *rh, int Nlambda, double *lambda);

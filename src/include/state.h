@@ -67,6 +67,7 @@
 
 struct Geometry;
 struct Grid;
+struct GeometryOps;
 
 /* --- The model (Q-68, part 2): what is built once from the options
 	   and the model files and does not depend on an atmosphere. The
@@ -134,6 +135,14 @@ typedef struct RHState {
 	ProgramStats stats;
 	CommandLine  commandline;
 	Options      options; /* the keyword schema (model/options.c, Q-71) */
+
+	/* --- The operations of the geometry (geometryops.h, Q-73): what the
+		   core calls where it depends on the geometry. Set by
+		   rhSelectGeometry (src/geometry/select.c, program side) from
+		   model.topology before anything uses the geometry; the core
+		   does not know the tables of the geometries -- -------- */
+
+	const struct GeometryOps *ops;
 } RHState;
 
 /* --- The solver record of an atom or element of the model (Q-66) - */

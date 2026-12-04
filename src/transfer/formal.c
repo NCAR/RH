@@ -2,7 +2,7 @@
 
 	   The transfer driver: the formal solution at one wavelength, for
 	   every geometry, through the operations of the geometry
-	   (geometryOps, geometryops.h; docs/LIBRARY.md §3.4, Q-42). It was
+	   (rh->ops, geometryops.h; docs/LIBRARY.md §3.4, Q-42). It was
 	   the Formal() of rhf1d, rhsc2d and rhsc3d (Han Uitenbroek), which
 	   differed only in what the geometry now provides.
 
@@ -62,7 +62,7 @@ static rh_status bgSweep(RHState *rh, void *ctx, const double *u, double *J, dou
 	if (albedo)
 		for (k = 0; k < Nspace; k++) albedo[k] = 0.0;
 	for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
-		wmu = 0.5 * geometryOps.wmu(rh, mu);
+		wmu = 0.5 * rh->ops->wmu(rh, mu);
 		for (to_obs = 0; to_obs <= 1; to_obs++) {
 			if (c->angle_dep) {
 				initialize = (mu == 0 && to_obs == 0);
@@ -77,11 +77,11 @@ static rh_status bgSweep(RHState *rh, void *ctx, const double *u, double *J, dou
 					c->S[k] = (ab->eta[k] + ab->eta_c[k] + ab->sca_c[k] * u[k]) /
 							  c->chi[k];
 			}
-			RH_TRY(geometryOps.solve(rh, c->nspect, mu, to_obs, c->chi, c->S, c->I, NULL,
-									 c->Tri, TRUE));
+			RH_TRY(rh->ops->solve(rh, c->nspect, mu, to_obs, c->chi, c->S, c->I, NULL,
+								  c->Tri, TRUE));
 			for (k = 0; k < Nspace; k++) J[k] += wmu * c->I[k];
-			geometryOps.bg_add_operator(Nspace, to_obs, wmu, c->Tri, ab->sca_c,
-										c->chi, A);
+			rh->ops->bg_add_operator(Nspace, to_obs, wmu, c->Tri, ab->sca_c,
+									 c->chi, A);
 			if (albedo)
 				for (k = 0; k < Nspace; k++)
 					albedo[k] += wmu * ab->sca_c[k] / c->chi[k];
@@ -106,8 +106,8 @@ static bool_t linearChoice(RHState *rh, int nspect, bool_t *bg, double **Tri,
 {
 	bool_t lin;
 
-	if (!geometryOps.bg_linear_fallback(rh)) return FALSE;
-	lin = bgScatterLinear(rh, nspect, (*bg) ? geometryOps.bg_max_albedo(rh, ab) : -1.0);
+	if (!rh->ops->bg_linear_fallback(rh)) return FALSE;
+	lin = bgScatterLinear(rh, nspect, (*bg) ? rh->ops->bg_max_albedo(rh, ab) : -1.0);
 	if (!lin) {
 		*bg  = FALSE;
 		*Tri = NULL;
@@ -181,9 +181,9 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 		   solver will (B-68): Bezier for S_BEZIER3 and for the
 		   polarized solver (DELO_BEZIER3), trapezoid for S_LINEAR -- */
 
-	quad     = (rh->model.input.S_interpolation == S_BEZIER3) ? geometryOps.negtau_bezier
+	quad     = (rh->model.input.S_interpolation == S_BEZIER3) ? rh->ops->negtau_bezier
 															  : NEGTAU_LINEAR;
-	quad_ray = (solveStokes) ? geometryOps.negtau_bezier : quad;
+	quad_ray = (solveStokes) ? rh->ops->negtau_bezier : quad;
 
 	/* --- Determine if we have to do angle-dependent opacity and
 		   emissivity --                                 -------------- */
@@ -254,7 +254,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 		bgc.Tri        = Tri;
 		pending        = bgScatterPending(rh, nspect);
 	}
-	if (bg && angle_dep && geometryOps.bg_linear_fallback(rh)) {
+	if (bg && angle_dep && rh->ops->bg_linear_fallback(rh)) {
 
 		/* --- With S_BEZIER3, whether this wavelength is solved and
 			   iterated linear (N-52), from the opacities of the first
@@ -289,9 +289,9 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	if (angle_dep) {
 		for (mu = 0; mu < Nrays; mu++) {
-			wmu = 0.5 * geometryOps.wmu(rh, mu);
+			wmu = 0.5 * rh->ops->wmu(rh, mu);
 			if (rh->model.input.backgr_pol) {
-				musq     = SQ(geometryOps.muz(rh, mu));
+				musq     = SQ(rh->ops->muz(rh, mu));
 				threemu1 = TWOSQRTTWO * (3.0 * musq - 1.0);
 				threemu2 = (3.0 * TWOSQRTTWO) * (musq - 1.0);
 			}
@@ -310,7 +310,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 					chi[k] = ab->chi[k] + ab->chi_c[k];
 					S[k]   = ab->eta[k] + ab->eta_c[k] + ab->sca_c[k] * Jsrc[k];
 				}
-				if (geometryOps.check_tau(rh, nspect, mu, to_obs, chi, quad_ray))
+				if (rh->ops->check_tau(rh, nspect, mu, to_obs, chi, quad_ray))
 					goto cleanup;
 				if (rh->model.input.backgr_pol) {
 					for (k = 0; k < Nspace; k++) {
@@ -345,7 +345,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 					}
 					/* --- Polarized transfer --                 -------------- */
 
-					RH_TRY_GOTO(status, cleanup, geometryOps.solve_stokes(rh, nspect, mu, to_obs, chi, Spol, Ipol, Psi));
+					RH_TRY_GOTO(status, cleanup, rh->ops->solve_stokes(rh, nspect, mu, to_obs, chi, Spol, Ipol, Psi));
 				} else {
 
 					for (k = 0; k < Nspace; k++)
@@ -353,7 +353,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 					/* --- Intensity only --                     -------------- */
 
-					RH_TRY_GOTO(status, cleanup, geometryOps.solve(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri, lin));
+					RH_TRY_GOTO(status, cleanup, rh->ops->solve(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri, lin));
 				}
 
 				if (Psi) {
@@ -361,7 +361,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 					if (eval_operator) addtoGamma(rh, nspect, wmu, I, Psi);
 				}
 				if (bg) {
-					geometryOps.bg_add_operator(Nspace, to_obs, wmu, Tri, ab->sca_c, chi, Abg);
+					rh->ops->bg_add_operator(Nspace, to_obs, wmu, Tri, ab->sca_c, chi, Abg);
 					for (k = 0; k < Nspace; k++)
 						albedo[k] += wmu * ab->sca_c[k] / chi[k];
 				}
@@ -405,7 +405,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 			}
 			/* --- Save emergent intensity --              -------------- */
 
-			geometryOps.emergent(rh, nspect, mu, I, (solveStokes) ? Ipol : NULL);
+			rh->ops->emergent(rh, nspect, mu, I, (solveStokes) ? Ipol : NULL);
 		}
 	} else {
 
@@ -420,8 +420,8 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 		for (k = 0; k < Nspace; k++) chi[k] = ab->chi[k] + ab->chi_c[k];
 		for (mu = 1, muslant = 0; mu < Nrays; mu++) /* the most slanted ray */
-			if (geometryOps.muz(rh, mu) < geometryOps.muz(rh, muslant)) muslant = mu;
-		if (geometryOps.check_tau(rh, nspect, muslant, -1, chi, quad))
+			if (rh->ops->muz(rh, mu) < rh->ops->muz(rh, muslant)) muslant = mu;
+		if (rh->ops->check_tau(rh, nspect, muslant, -1, chi, quad))
 			goto cleanup;
 		if (bg && pending) {
 			Jstar = (double *) mallocOrAbort(Nspace * sizeof(double));
@@ -432,16 +432,16 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 			S[k] = (ab->eta[k] + ab->eta_c[k] + ab->sca_c[k] * Jsrc[k]) / chi[k];
 
 		for (mu = 0; mu < Nrays; mu++) {
-			wmu = 0.5 * geometryOps.wmu(rh, mu);
+			wmu = 0.5 * rh->ops->wmu(rh, mu);
 			for (to_obs = 0; to_obs <= 1; to_obs++) {
-				RH_TRY_GOTO(status, cleanup, geometryOps.solve(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri, lin));
+				RH_TRY_GOTO(status, cleanup, rh->ops->solve(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri, lin));
 
 				if (Psi) {
 					for (k = 0; k < Nspace; k++) Psi[k] /= chi[k];
 					if (eval_operator) addtoGamma(rh, nspect, wmu, I, Psi);
 				}
 				if (bg) {
-					geometryOps.bg_add_operator(Nspace, to_obs, wmu, Tri, ab->sca_c, chi, Abg);
+					rh->ops->bg_add_operator(Nspace, to_obs, wmu, Tri, ab->sca_c, chi, Abg);
 					for (k = 0; k < Nspace; k++)
 						albedo[k] += wmu * ab->sca_c[k] / chi[k];
 				}
@@ -459,7 +459,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 					}
 				}
 			}
-			geometryOps.emergent(rh, nspect, mu, I, NULL);
+			rh->ops->emergent(rh, nspect, mu, I, NULL);
 		}
 	}
 	/* --- Write new J for current position in the spectrum -- -------- */

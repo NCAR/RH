@@ -34,6 +34,7 @@
 #include "statistics.h"
 #include "parallel.h"
 #include "prdfold.h"
+#include "geometryops.h"
 #include "state.h"
 
 #define PRD_FILE_TEMPLATE "PRD_%s_%d-%d.dat"
@@ -739,7 +740,7 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 							mup  = d / 2;
 							wmup = 0.5 * rh->model.rays.wmu[mup];
 							for (lap = 0; lap < Np; lap++) {
-								rii[lap] = RII(rh, v_emit, vp[lap], job->adamp[k], mu, mup) *
+								rii[lap] = rh->ops->rii(rh, v_emit, vp[lap], job->adamp[k], mu, mup) *
 										   (job->sv[k] / phi) * prdQuadWeight(lap, Np) * wmup;
 								norm += rii[lap];
 							}
@@ -844,7 +845,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 
 	for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 		for (k = 0; k < rh->atmos.Nspace; k++)
-			job.v_los[mu][k] = vproject(rh, k, mu) / atomState(rh, atom)->vbroad[k];
+			job.v_los[mu][k] = rh->ops->vproject(rh, k, mu) / atomState(rh, atom)->vbroad[k];
 	}
 
 	/* --- Specific intensity of every absorption direction d = 2 mup
@@ -876,7 +877,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	/* --- RII is called from several threads; a geometry that does not
 		   implement it stops here, in this thread --     -------------- */
 
-	if (job.initialize) (void) RII(rh, 0.0, 0.0, job.adamp[0], 0, 0);
+	if (job.initialize) (void) rh->ops->rii(rh, 0.0, 0.0, job.adamp[0], 0, 0);
 
 	if (job.initialize)
 		RH_TRY_GOTO(result, cleanup,

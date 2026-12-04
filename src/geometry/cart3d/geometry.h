@@ -94,10 +94,18 @@ void freeGrid_3D(RHState *rh);
 
 RH_NODISCARD rh_status initRays_3D(RHState *rh);
 void                   linkGeometry_3D(RHState *rh);
-void                   fillMesh_3D(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status fillMesh_3D(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status getBoundary_3D(RHState *rh);
 RH_NODISCARD rh_status writeFlux_3D(RHState *rh, char *fileName);
 void                   Bproject_3D(RHState *rh);
+
+/* --- Entries of this geometry's GeometryOps (geometryops.h) that are
+	   defined in files of their own: the projection of the velocity
+	   of depth point k on ray mu, and the redistribution function
+	   of a line between the rays mu1 and mu2 -- ------- */
+
+double                 vproject_3D(RHState *rh, int k, int mu);
+double                 RII_3D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2);
 RH_NODISCARD rh_status writeGeometry_3D(RHState *rh, Geometry *geometry);
 double                 Interpolate_3D(RHState *rh, double *f, Geometry *geometry, Stencil *st,
 									  int l, int m);

@@ -69,6 +69,16 @@ RH_NODISCARD rh_status writeFlux_1D(RHState *rh, char *fileName);
 
 void Bproject_1D(RHState *rh);
 
+/* --- Entries of this geometry's GeometryOps (geometryops.h) that are
+	   defined in files of their own: the projection of the velocity
+	   of depth point k on ray mu, and the redistribution function
+	   of a line between the rays mu1 and mu2, and the
+	   hydrostatic equilibrium iteration -- ------- */
+
+double                 vproject_1D(RHState *rh, int k, int mu);
+double                 RII_1D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2);
+RH_NODISCARD rh_status Hydrostatic_1D(RHState *rh, int NmaxIter, double iterLimit);
+
 /* --- Formal solution related --                      -------------- */
 
 double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,

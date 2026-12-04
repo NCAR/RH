@@ -43,6 +43,7 @@
 #include "inputs.h"
 #include "prdh.h"
 #include "constant.h"
+#include "geometryops.h"
 #include "state.h"
 
 /* --- Function prototypes --                          -------------- */
@@ -1085,9 +1086,9 @@ double MolProfile(RHState *rh, MolecularLine *mrt, int k, int mu, bool_t to_obs,
 	v     = (lambda / mrt->lambda0 - 1.0) * CLIGHT / moleculeState(rh, molecule)->vbroad[k];
 	if (rh->atmos.moving) {
 		if (to_obs)
-			v += vproject(rh, k, mu) / moleculeState(rh, molecule)->vbroad[k];
+			v += rh->ops->vproject(rh, k, mu) / moleculeState(rh, molecule)->vbroad[k];
 		else
-			v -= vproject(rh, k, mu) / moleculeState(rh, molecule)->vbroad[k];
+			v -= rh->ops->vproject(rh, k, mu) / moleculeState(rh, molecule)->vbroad[k];
 	}
 	sv = 1.0 / (SQRTPI * moleculeState(rh, molecule)->vbroad[k]);
 

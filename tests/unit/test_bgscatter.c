@@ -37,7 +37,7 @@
 #include "check.h"
 #include "state.h"
 
-/* --- bgscatter.c asks the geometry (geometryOps) whether it
+/* --- bgscatter.c asks the geometry (rh->ops) whether it
 	   supports the iteration: here it does, with the linear fallback of
 	   rhf1d (N-52) --                                -------------- */
 
@@ -52,9 +52,9 @@ static bool_t bgLinearFallback(RHState *rh)
 	return rh->model.input.S_interpolation != S_LINEAR;
 }
 
-const GeometryOps geometryOps = {.name               = "unit test",
-								 .bg_supported       = bgSupported,
-								 .bg_linear_fallback = bgLinearFallback};
+static const GeometryOps unitOps = {.name               = "unit test",
+									.bg_supported       = bgSupported,
+									.bg_linear_fallback = bgLinearFallback};
 
 #define NMU 3
 static double mus[NMU], wmus[NMU];
@@ -590,6 +590,7 @@ static void check_linear_choice(void)
 
 int main(void)
 {
+	rh->ops = &unitOps;
 	gauss3();
 	rh->solver.geometry->rays->Nrays             = NMU;
 	rh->solver.geometry->rays->muz               = mus;

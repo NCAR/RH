@@ -20,7 +20,7 @@
 
 /* ------- begin -------------------------- vproject.c -------------- */
 
-double vproject(RHState *rh, int k, int mu)
+double vproject_1D(RHState *rh, int k, int mu)
 {
 	/* --- Calculate projected velocity along ray mu at depth k -- ---- */
 
