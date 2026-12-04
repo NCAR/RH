@@ -26,7 +26,7 @@
 
 /* ------- begin -------------------------- writeGeometry.c --------- */
 
-rh_status writeGeometry(RHState *rh, Geometry *geometry)
+rh_status writeGeometry_2D(RHState *rh, Geometry *geometry)
 {
 	const char routineName[] = "writeGeometry";
 

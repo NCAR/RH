@@ -67,7 +67,7 @@ int main(int argc, char *argv[])
 	ActiveSet     *as;
 	ActiveBuffers *ab;
 
-	linkGeometry(rh);
+	linkGeometry_2D(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
@@ -79,11 +79,11 @@ int main(int argc, char *argv[])
 	rh->solver.radiation.updateJ = FALSE;
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, initRays_2D(rh));
 	ExitOnError(rh, readAbundance(rh));
-	ExitOnError(rh, readAtmos(rh));
-	if (rh->atmos.Stokes) Bproject(rh);
-	ExitOnError(rh, fillMesh(rh, rh->solver.geometry));
+	ExitOnError(rh, readAtmos_2D(rh));
+	if (rh->atmos.Stokes) Bproject_2D(rh);
+	ExitOnError(rh, fillMesh_2D(rh, rh->solver.geometry));
 
 	rh->model.input.startJ = OLD_J;
 
@@ -91,7 +91,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	ExitOnError(rh, getBoundary(rh));
+	ExitOnError(rh, getBoundary_2D(rh));
 
 	/* --- Solve chemical equilibrium and open background opacity file- */
 
@@ -276,9 +276,9 @@ int main(int argc, char *argv[])
 	free(Fz);
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
-	freeGeometry(rh, rh->solver.geometry);
+	freeGeometry_2D(rh, rh->solver.geometry);
 
-	freeGrid(rh);
+	freeGrid_2D(rh);
 	freeRun(rh);
 	freeTables();
 }

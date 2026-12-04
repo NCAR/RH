@@ -67,6 +67,17 @@ static int openFds(void)
 	return count;
 }
 
+/* --- The functions of the geometry under test carry its suffix
+	   (Q-73): GEO(getBoundary) is getBoundary_1D, _2D or _3D -- --- */
+
+#if defined(GEOM_1D)
+#define GEO(name) name##_1D
+#elif defined(GEOM_2D)
+#define GEO(name) name##_2D
+#else
+#define GEO(name) name##_3D
+#endif
+
 /* --- The recorded error is code from routine, its message contains
 	   text; no file was left open; clears the error -- ------------- */
 
@@ -105,9 +116,9 @@ static void testWriters(void)
 	int nopen = openFds();
 
 	strcpy(rh->model.input.geometry_output, MISSING);
-	expectError(writeGeometry(rh, rh->solver.geometry), RH_E_DATA, "writeGeometry",
+	expectError(GEO(writeGeometry)(rh, rh->solver.geometry), RH_E_DATA, "writeGeometry",
 				"Unable to open output file " MISSING, nopen, "geometry not written");
-	expectError(writeFlux(rh, MISSING), RH_E_DATA, "writeFlux",
+	expectError(GEO(writeFlux)(rh, MISSING), RH_E_DATA, "writeFlux",
 				"Unable to open output", nopen, "flux not written");
 }
 
@@ -186,7 +197,7 @@ static void testMULTI(void)
 	fresh();
 	rh->model.rays.Nrays        = 1;
 	rh->model.rays.angleSet.set = SET_VERTICAL;
-	CHECK_OK(initRays(rh));
+	CHECK_OK(GEO(initRays)(rh));
 	strcpy(rh->model.input.Stokes_input, MISSING);
 	expectError(MULTIatmos(rh), RH_E_DATA, "readB",
 				"Unable to open inputfile " MISSING, nopen, "magnetic field missing");
@@ -261,13 +272,13 @@ static void testBoundary(void)
 	rh->model.spectrum.Nspect = 3;
 
 	strcpy(rh->model.input.Itop, MISSING);
-	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
+	expectError(GEO(getBoundary)(rh), RH_E_DATA, "getBoundary",
 				"Unable to open inputfile " MISSING, nopen, "irradiation missing");
 	freeMatrix(rh, (void **) grid.Itop);
 
 	writeText("Itop.test", "");
 	strcpy(rh->model.input.Itop, "Itop.test");
-	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
+	expectError(GEO(getBoundary)(rh), RH_E_DATA, "getBoundary",
 				"Unable to read irradiation data at TOP of atmosphere", nopen,
 				"irradiation empty");
 	freeMatrix(rh, (void **) grid.Itop);
@@ -387,7 +398,7 @@ static void testAtmos(void)
 
 	strcpy(rh->model.input.atmos_input, MISSING);
 	fresh();
-	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
+	expectError(GEO(readAtmos)(rh), RH_E_DATA, "readAtmos",
 				"Unable to open inputfile " MISSING, nopen, "atmosphere missing");
 
 	/* --- Ends after the grid size: the stream is destroyed and the
@@ -397,11 +408,11 @@ static void testAtmos(void)
 	writeAtmos3(ATMOS, ZERO, THERMALIZED, UPTO_GRID);
 #if defined(GEOM_2D)
 	fresh();
-	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
+	expectError(GEO(readAtmos)(rh), RH_E_DATA, "readAtmos",
 				"Unable to read NHydr from file " ATMOS, nopen, "atmosphere ends early");
 #else
 	fresh();
-	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
+	expectError(GEO(readAtmos)(rh), RH_E_DATA, "readAtmos",
 				"Unable to read grid size and NHydr from file " ATMOS, nopen,
 				"atmosphere ends early");
 #endif
@@ -411,11 +422,11 @@ static void testAtmos(void)
 	writeAtmos3(ATMOS, 7, THERMALIZED, UPTO_ALL);
 #if defined(GEOM_2D)
 	fresh();
-	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
+	expectError(GEO(readAtmos)(rh), RH_E_DATA, "readAtmos",
 				"Invalid boundary value at TOP: 7", nopen, "invalid boundary value");
 #else
 	fresh();
-	expectError(readAtmos(rh), RH_E_DATA, "readAtmos",
+	expectError(GEO(readAtmos)(rh), RH_E_DATA, "readAtmos",
 				"Invalid boundary condition value at TOP: 7", nopen, "invalid boundary value");
 #endif
 
@@ -424,18 +435,18 @@ static void testAtmos(void)
 
 	writeAtmos3(ATMOS, IRRADIATED, THERMALIZED, UPTO_ALL);
 	rh->model.rays.angleSet.set = (enum angleset) 99;
-	expectError(initRays(rh), RH_E_INPUT, "initRays", "Did not recognize angleset: 99", nopen,
+	expectError(GEO(initRays)(rh), RH_E_INPUT, "initRays", "Did not recognize angleset: 99", nopen,
 				"unknown angle set");
 	CHECK(rh->model.rays.mux == NULL, "%s", "a failed initRays made rays");
 	rh->model.rays.angleSet.set = SET_A2;
-	CHECK_OK(initRays(rh));
+	CHECK_OK(GEO(initRays)(rh));
 
 	/* --- A magnetic field file that does not open: readB, the last
 		   read, fails and the atmosphere file is closed -- ---------- */
 
 	fresh();
 	strcpy(rh->model.input.Stokes_input, MISSING);
-	expectError(readAtmos(rh), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
+	expectError(GEO(readAtmos)(rh), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
 				nopen, "magnetic field missing");
 	strcpy(rh->model.input.Stokes_input, "none");
 
@@ -444,9 +455,9 @@ static void testAtmos(void)
 
 	fresh();
 	rh->model.spectrum.Nspect = 3;
-	CHECK_OK(readAtmos(rh));
+	CHECK_OK(GEO(readAtmos)(rh));
 	CHECK(openFds() == nopen + 1, "%s", "the atmosphere file is not open for getBoundary");
-	expectError(getBoundary(rh), RH_E_DATA, "getBoundary",
+	expectError(GEO(getBoundary)(rh), RH_E_DATA, "getBoundary",
 #if defined(GEOM_2D)
 				"Unable to read proper amount from input atmosphere",
 #else
@@ -491,7 +502,7 @@ static void testSolvers(void)
 				"Piecewise_Bezier3_2D", "Boundary condition THERMALIZED not implemented for TOP",
 				nopen, "polarized solver, THERMALIZED top");
 
-	expectError(setStencil(rh, &geo, &st, UPWIND, HORIZONTAL, 1.0, -0.5, 0, 1, SC_LINEAR, DOWN),
+	expectError(GEO(setStencil)(rh, &geo, &st, UPWIND, HORIZONTAL, 1.0, -0.5, 0, 1, SC_LINEAR, DOWN),
 				RH_E_NUMERIC, "setStencil", "Fractional index for interpolation should be > 0.0",
 				nopen, "negative fraction");
 }

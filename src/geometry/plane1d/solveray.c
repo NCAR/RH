@@ -64,7 +64,7 @@ int main(int argc, char *argv[])
 	XDR            xdrs;
 	ActiveBuffers *ab;
 
-	linkGeometry(rh);
+	linkGeometry_1D(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
@@ -78,7 +78,7 @@ int main(int argc, char *argv[])
 	/* --- Read input data for atmosphere --             -------------- */
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, initRays_1D(rh));
 	ExitOnError(rh, readAbundance(rh));
 	ExitOnError(rh, MULTIatmos(rh));
 
@@ -110,7 +110,7 @@ int main(int argc, char *argv[])
 	rh->model.rays.mux[0] = sqrt(1.0 - SQ(rh->model.rays.muz[0]));
 	rh->model.rays.muy[0] = 0.0;
 	rh->model.rays.wmu[0] = 1.0;
-	if (rh->atmos.Stokes) Bproject(rh);
+	if (rh->atmos.Stokes) Bproject_1D(rh);
 
 	rh->model.input.startJ = OLD_J;
 
@@ -118,7 +118,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	ExitOnError(rh, getBoundary(rh));
+	ExitOnError(rh, getBoundary_1D(rh));
 
 	/* --- Open file with background opacities --        -------------- */
 
@@ -287,9 +287,9 @@ int main(int argc, char *argv[])
 	free(chi);
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
-	freeGeometry(rh, rh->solver.geometry);
+	freeGeometry_1D(rh, rh->solver.geometry);
 
-	freeGrid(rh);
+	freeGrid_1D(rh);
 	freeRun(rh);
 	freeTables();
 }

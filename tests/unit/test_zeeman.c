@@ -56,7 +56,7 @@
 #include "stokes_exact.h"
 #include "state.h"
 
-void Bproject(RHState *rh);
+void Bproject_1D(RHState *rh);
 void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
 							 double **S, double **I, double *Psi);
 
@@ -322,7 +322,7 @@ static void setup_atmosphere(void)
 		rh->atmos.chi_B[k]              = points[k].chi;
 		atomState(rh, &atom)->vbroad[k] = points[k].vbroad;
 	}
-	Bproject(rh);
+	Bproject_1D(rh);
 
 	rh->model.input.StokesMode      = FULL_STOKES;
 	rh->model.input.magneto_optical = TRUE;

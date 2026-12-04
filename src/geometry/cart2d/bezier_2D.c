@@ -163,7 +163,7 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 			st    = &geometry->stencil[mu][local];
 
 			if (l == lc->lstart && lc->Nlc > 0)
-				SolveLongStokes(rh, &sg, lc, local, I_uw);
+				SolveLongStokes_2D(rh, &sg, lc, local, I_uw);
 			else
 				Interp_Stokes_2D(&sg, STOKES_INTENSITY, st, upwind, I_uw);
 
@@ -419,7 +419,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 
 			if (grid->hboundary == PERIODIC &&
 				l == lc->lstart && lc->Nlc > 0)
-				I_uw = SolveLong(rh, lc, local, chi, S, I);
+				I_uw = SolveLong_2D(rh, lc, local, chi, S, I);
 			else
 				I_uw = Interp_2D(I, st, upwind);
 

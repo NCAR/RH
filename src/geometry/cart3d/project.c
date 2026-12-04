@@ -36,7 +36,7 @@ double vproject(RHState *rh, int k, int mu)
 
 /* ------- begin -------------------------- Bproject.c -------------- */
 
-void Bproject(RHState *rh)
+void Bproject_3D(RHState *rh)
 {
 	/* --- Compute the cosine of gamma, the angle of B with the line of
 		   sight, and the sine and cosine of 2*chi, the angle of B

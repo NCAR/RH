@@ -51,7 +51,7 @@
 
 /* ------- begin -------------------------- initRays.c ------------- */
 
-rh_status initRays(RHState *rh)
+rh_status initRays_3D(RHState *rh)
 {
 	const char   routineName[] = "initRays";
 	Rays        *rays          = &rh->model.rays;
@@ -281,7 +281,7 @@ rh_status initRays(RHState *rh)
 
 /* ------- begin -------------------------- linkGeometry.c ---------- */
 
-void linkGeometry(RHState *rh)
+void linkGeometry_3D(RHState *rh)
 {
 	if (rh->solver.geometry != NULL) {
 		rh->solver.geometry->grid = rh->atmos.grid;

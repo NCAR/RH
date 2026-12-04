@@ -44,13 +44,13 @@ int main(int argc, char *argv[])
 
 	/* --- Read input data and initialize --             -------------- */
 
-	linkGeometry(rh);
+	linkGeometry_1D(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	SetFPEtraps(rh);
 
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, initRays_1D(rh));
 	ExitOnError(rh, readAbundance(rh));
 	ExitOnError(rh, MULTIatmos(rh));
 	ExitOnError(rh, readAtomicModels(rh));
@@ -82,9 +82,9 @@ int main(int argc, char *argv[])
 	/* --- Everything freed, as a client of the library would (Q-68):
 		   no solve, but the solver records and the background's -- -- */
 
-	freeGeometry(rh, rh->solver.geometry);
+	freeGeometry_1D(rh, rh->solver.geometry);
 
-	freeGrid(rh);
+	freeGrid_1D(rh);
 	freeRun(rh);
 	freeTables();
 }

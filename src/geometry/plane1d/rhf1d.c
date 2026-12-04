@@ -56,7 +56,7 @@ int main(int argc, char *argv[])
 
 	/* --- Read input data and initialize --             -------------- */
 
-	linkGeometry(rh);
+	linkGeometry_1D(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
@@ -66,16 +66,16 @@ int main(int argc, char *argv[])
 	rh->solver.radiation.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, initRays_1D(rh));
 	ExitOnError(rh, readAbundance(rh));
 	ExitOnError(rh, MULTIatmos(rh));
-	if (rh->atmos.Stokes) Bproject(rh);
+	if (rh->atmos.Stokes) Bproject_1D(rh);
 
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	ExitOnError(rh, getBoundary(rh));
+	ExitOnError(rh, getBoundary_1D(rh));
 
 	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
 	ExitOnError(rh, convertScales(rh, rh->solver.geometry));
@@ -112,9 +112,9 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, writeInput(rh));
 	ExitOnError(rh, writeAtmos(rh));
-	ExitOnError(rh, writeGeometry(rh, rh->solver.geometry));
+	ExitOnError(rh, writeGeometry_1D(rh, rh->solver.geometry));
 	ExitOnError(rh, writeSpectrum(rh));
-	ExitOnError(rh, writeFlux(rh, FLUX_DOT_OUT));
+	ExitOnError(rh, writeFlux_1D(rh, FLUX_DOT_OUT));
 
 	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 		atom = rh->model.activeatoms[nact];
@@ -141,9 +141,9 @@ int main(int argc, char *argv[])
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
-		freeGeometry(rh, rh->solver.geometry);
+		freeGeometry_1D(rh, rh->solver.geometry);
 
-		freeGrid(rh);
+		freeGrid_1D(rh);
 		freeRun(rh);
 		freeTables();
 		return status;

@@ -71,7 +71,7 @@ static XDR xdrs;
 
 /* ------- begin -------------------------- readAtmos.c ------------- */
 
-rh_status readAtmos(RHState *rh)
+rh_status readAtmos_2D(RHState *rh)
 {
 	const char   routineName[] = "readAtmos";
 	Grid        *grid          = rh->atmos.grid;
@@ -93,11 +93,11 @@ rh_status readAtmos(RHState *rh)
 
 	/* --- What an atmosphere read before holds is freed first: its
 		   input and the geometry built for it. The rays are the
-		   model's (initRays) and stay (Q-68) --          -------------- */
+		   model's (initRays_2D) and stay (Q-68) --          -------------- */
 
 	freeAtmosphere(rh);
-	freeGeometry(rh, rh->solver.geometry);
-	freeGrid(rh);
+	freeGeometry_2D(rh, rh->solver.geometry);
+	freeGrid_2D(rh);
 
 	/* --- Open input file for model atmosphere --       -------------- */
 
@@ -308,7 +308,7 @@ rh_status readAtmos(RHState *rh)
 	return RH_OK;
 
 	/* --- A failure destroys the XDR stream and closes the file (on
-		   success getBoundary reads on and closes it); the arrays
+		   success getBoundary_2D reads on and closes it); the arrays
 		   already made belong to the run (phase 4) --  -------------- */
 
 failed:
@@ -321,7 +321,7 @@ failed:
 
 /* ------- begin -------------------------- getBoundary.c ----------- */
 
-rh_status getBoundary(RHState *rh)
+rh_status getBoundary_2D(RHState *rh)
 {
 	const char routineName[] = "getBoundary";
 	Grid      *grid          = rh->atmos.grid;
@@ -395,7 +395,7 @@ static void freeRows(RHState *rh, double ***m)
 	*m = NULL;
 }
 
-void freeGeometry(RHState *rh, Geometry *geometry)
+void freeGeometry_2D(RHState *rh, Geometry *geometry)
 {
 	register int mu, l;
 
@@ -418,7 +418,7 @@ void freeGeometry(RHState *rh, Geometry *geometry)
 	}
 }
 
-void freeGrid(RHState *rh)
+void freeGrid_2D(RHState *rh)
 {
 	Grid *grid = rh->atmos.grid;
 

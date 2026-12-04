@@ -203,7 +203,7 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 			S_uw    = Interp_2D(S, st, upwind);
 
 			if (grid->hboundary == PERIODIC && l == lc->lstart && lc->Nlc > 0)
-				I_uw = SolveLong(rh, lc, local, chi, S, I);
+				I_uw = SolveLong_2D(rh, lc, local, chi, S, I);
 			else
 				I_uw = Interp_2D(I, st, upwind);
 

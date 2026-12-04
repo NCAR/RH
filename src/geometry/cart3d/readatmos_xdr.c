@@ -65,7 +65,7 @@ static XDR xdrs;
 
 /* ------- begin -------------------------- readAtmos.c ------------- */
 
-rh_status readAtmos(RHState *rh)
+rh_status readAtmos_3D(RHState *rh)
 {
 	const char   routineName[] = "readAtmos";
 	Grid        *grid          = rh->atmos.grid;
@@ -87,11 +87,11 @@ rh_status readAtmos(RHState *rh)
 
 	/* --- What an atmosphere read before holds is freed first: its
 		   input and the geometry built for it. The rays are the
-		   model's (initRays) and stay (Q-68) --          -------------- */
+		   model's (initRays_3D) and stay (Q-68) --          -------------- */
 
 	freeAtmosphere(rh);
-	freeGeometry(rh, rh->solver.geometry);
-	freeGrid(rh);
+	freeGeometry_3D(rh, rh->solver.geometry);
+	freeGrid_3D(rh);
 
 	/* --- Open input file for atmospheric model --        ------------ */
 
@@ -272,7 +272,7 @@ rh_status readAtmos(RHState *rh)
 	return RH_OK;
 
 	/* --- A failure destroys the XDR stream and closes the file (on
-		   success getBoundary reads on and closes it); the arrays
+		   success getBoundary_3D reads on and closes it); the arrays
 		   already made belong to the run (phase 4) --  -------------- */
 
 failed:
@@ -285,7 +285,7 @@ failed:
 
 /* ------- begin -------------------------- getBoundary.c ----------- */
 
-rh_status getBoundary(RHState *rh)
+rh_status getBoundary_3D(RHState *rh)
 {
 	const char routineName[] = "getBoundary";
 	Grid      *grid          = rh->atmos.grid;
@@ -363,7 +363,7 @@ static void freeStencils(Stencil **st, int Nrays, int Nz)
 	free(st);
 }
 
-void freeGeometry(RHState *rh, Geometry *geometry)
+void freeGeometry_3D(RHState *rh, Geometry *geometry)
 {
 	(void) rh;
 	freeStencils(geometry->stencil_uw, geometry->rays->Nrays, geometry->grid->Nz);
@@ -372,7 +372,7 @@ void freeGeometry(RHState *rh, Geometry *geometry)
 	geometry->Nlongchar                         = 0;
 }
 
-void freeGrid(RHState *rh)
+void freeGrid_3D(RHState *rh)
 {
 	Grid *grid = rh->atmos.grid;
 

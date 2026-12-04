@@ -42,7 +42,7 @@ int main(int argc, char *argv[])
 	bool_t        analyze_output, equilibria_only;
 	GCheckOptions opt;
 
-	linkGeometry(rh);
+	linkGeometry_3D(rh);
 	ExitOnError(rh, setOptionsGCheck(rh, argc, argv, &opt));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
@@ -60,17 +60,17 @@ int main(int argc, char *argv[])
 	rh->solver.radiation.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, initRays_3D(rh));
 	ExitOnError(rh, readAbundance(rh));
-	ExitOnError(rh, readAtmos(rh));
-	if (rh->atmos.Stokes) Bproject(rh);
-	fillMesh(rh, rh->solver.geometry);
+	ExitOnError(rh, readAtmos_3D(rh));
+	if (rh->atmos.Stokes) Bproject_3D(rh);
+	fillMesh_3D(rh, rh->solver.geometry);
 
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	ExitOnError(rh, getBoundary(rh));
+	ExitOnError(rh, getBoundary_3D(rh));
 
 	ExitOnError(rh, Background(rh, analyze_output = FALSE, equilibria_only = FALSE));
 
@@ -87,9 +87,9 @@ int main(int argc, char *argv[])
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
-		freeGeometry(rh, rh->solver.geometry);
+		freeGeometry_3D(rh, rh->solver.geometry);
 
-		freeGrid(rh);
+		freeGrid_3D(rh);
 		freeRun(rh);
 		freeTables();
 		return status;

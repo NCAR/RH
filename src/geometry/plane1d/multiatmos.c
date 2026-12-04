@@ -68,10 +68,10 @@ rh_status MULTIatmos(RHState *rh)
 
 	/* --- What an atmosphere read before holds is freed first: its
 		   input and the geometry built for it, which this reader makes
-		   again; the rays are the model's (initRays) (Q-68) -- ------ */
+		   again; the rays are the model's (initRays_1D) (Q-68) -- ------ */
 
 	freeAtmosphere(rh);
-	freeGrid(rh);
+	freeGrid_1D(rh);
 
 	/* --- Open the input file for model atmosphere in MULTI format - - */
 
@@ -351,7 +351,7 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 
 /* ------- begin -------------------------- getBoundary.c ----------- */
 
-rh_status getBoundary(RHState *rh)
+rh_status getBoundary_1D(RHState *rh)
 {
 	const char routineName[] = "getBoundary";
 	Grid      *grid          = rh->atmos.grid;
@@ -430,16 +430,16 @@ static void freeRows(RHState *rh, double ***m)
 	*m = NULL;
 }
 
-void freeGeometry(RHState *rh, Geometry *geometry)
+void freeGeometry_1D(RHState *rh, Geometry *geometry)
 {
 	/* --- The 1-D geometry owns nothing: the grid and the boundary
-		   radiation are the atmosphere's (freeGrid) --  -------------- */
+		   radiation are the atmosphere's (freeGrid_1D) --  -------------- */
 
 	(void) rh;
 	(void) geometry;
 }
 
-void freeGrid(RHState *rh)
+void freeGrid_1D(RHState *rh)
 {
 	Grid *grid = rh->atmos.grid;
 

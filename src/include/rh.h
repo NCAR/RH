@@ -150,7 +150,6 @@ void                   SetFPEtraps(RHState *rh);
 RH_NODISCARD rh_status checkNread(RHState *rh, int Nread, int Nrequired,
 								  const char *routineName, int checkPoint);
 double                 vproject(RHState *rh, int k, int mu);
-void                   Bproject(RHState *rh);
 void                   SetStopPoll(RHState *rh, rh_stop_poll poll, void *data);
 bool_t                 StopAtBoundary(RHState *rh);
 RH_NODISCARD rh_status StopPoll(RHState *rh, rh_stop_point where, const char *routineName);

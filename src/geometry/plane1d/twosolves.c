@@ -61,7 +61,7 @@
 	   bytes by ASan's count; "unknown" without either. Before run 1 it
 	   reports "twosolves: heap before run 1: B bytes (C)", C the counter
 	   (asan, glibc), and at the end, after freeing everything (freeRun,
-	   freeGeometry, freeGrid, freeTables, Q-68), "twosolves: heap after free: B
+	   freeGeometry_1D, freeGrid_1D, freeTables, Q-68), "twosolves: heap after free: B
 	   bytes (C)"; then it clears both
 	   states, so that LeakSanitizer reports whatever the free path
 	   missed. In mode fresh the first instance is freed before the
@@ -284,8 +284,8 @@ static void reportHeapAt(const char *when)
 
 static void freeAll(RHState *rh)
 {
-	freeGeometry(rh, rh->solver.geometry);
-	freeGrid(rh);
+	freeGeometry_1D(rh, rh->solver.geometry);
+	freeGrid_1D(rh);
 	freeRun(rh);
 }
 /* ------- end ---------------------------- reportHeap.c ------------ */
@@ -295,7 +295,7 @@ static void freeAll(RHState *rh)
 static void readAtmosphere(RHState *rh)
 {
 	ExitOnError(rh, MULTIatmos(rh));
-	if (rh->atmos.Stokes) Bproject(rh);
+	if (rh->atmos.Stokes) Bproject_1D(rh);
 }
 /* ------- end ---------------------------- readAtmosphere.c -------- */
 
@@ -307,7 +307,7 @@ static void prepareAtmosphere(RHState *rh)
 
 	bool_t write_analyze_output, equilibria_only;
 
-	ExitOnError(rh, getBoundary(rh));
+	ExitOnError(rh, getBoundary_1D(rh));
 	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
 	ExitOnError(rh, convertScales(rh, rh->solver.geometry));
 	ExitOnError(rh, getProfiles(rh));
@@ -344,9 +344,9 @@ static void solveAndWrite(RHState *rh, int run)
 	}
 	ExitOnError(rh, writeInput(rh));
 	ExitOnError(rh, writeAtmos(rh));
-	ExitOnError(rh, writeGeometry(rh, rh->solver.geometry));
+	ExitOnError(rh, writeGeometry_1D(rh, rh->solver.geometry));
 	ExitOnError(rh, writeSpectrum(rh));
-	ExitOnError(rh, writeFlux(rh, FLUX_DOT_OUT));
+	ExitOnError(rh, writeFlux_1D(rh, FLUX_DOT_OUT));
 
 	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 		atom = rh->model.activeatoms[nact];
@@ -377,7 +377,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
 	rh->solver.radiation.updateJ = TRUE;
 
-	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, initRays_1D(rh));
 	ExitOnError(rh, readAbundance(rh));
 	readAtmosphere(rh);
 	ExitOnError(rh, readAtomicModels(rh));
@@ -464,8 +464,8 @@ int main(int argc, char *argv[])
 	}
 	fprintf(stderr, "twosolves: mode %s\n", mode);
 	reportHeapAt("before run 1");
-	linkGeometry(&state_a);
-	linkGeometry(&state_b);
+	linkGeometry_1D(&state_a);
+	linkGeometry_1D(&state_b);
 
 	/* --- Run 1: rhf1d --                               -------------- */
 

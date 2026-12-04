@@ -149,8 +149,8 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 			for (m = mstart; m != mend + dm; m += dm) {
 				for (l = lstart; l != lend + dl; l += dl) {
 					if (st_uw->plane == XZ && m == mstart)
-						I_uw = SolveLong(rh, geometry, st_uw->longchar,
-										 k, l, m, chi, S, I);
+						I_uw = SolveLong_3D(rh, geometry, st_uw->longchar,
+											k, l, m, chi, S, I);
 					else
 						I_uw = Interpolate_3D(rh, I, geometry, st_uw, l, m);
 
@@ -173,8 +173,8 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 			for (l = lstart; l != lend + dl; l += dl) {
 				for (m = mstart; m != mend + dm; m += dm) {
 					if (l == lstart)
-						I_uw = SolveLong(rh, geometry, st_uw->longchar,
-										 k, l, m, chi, S, I);
+						I_uw = SolveLong_3D(rh, geometry, st_uw->longchar,
+											k, l, m, chi, S, I);
 					else
 						I_uw = Interpolate_3D(rh, I, geometry, st_uw, l, m);
 

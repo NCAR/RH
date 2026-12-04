@@ -24,7 +24,7 @@
 
 /* ------- begin -------------------------- writeFlux.c ------------- */
 
-rh_status writeFlux(RHState *rh, char *fileName)
+rh_status writeFlux_3D(RHState *rh, char *fileName)
 {
 	const char   routineName[] = "writeFlux";
 	register int k, mu, nspect;
