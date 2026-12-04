@@ -135,6 +135,19 @@ double effectiveLande(AtomicLine *line)
 }
 /* ------- end ---------------------------- effectiveLande.c -------- */
 
+/* ------- begin -------------------------- zeemanJAllowed.c -------- */
+
+/* --- Does a line with these total angular momenta have Zeeman
+	   components with a non-zero strength? Not for |Ju - Jl| > 1, nor
+	   for J = 0 -> 0 (B-27, B-108). Used for the atomic lines and for
+	   the Kurucz lines (readKuruczLines) --           -------------- */
+
+bool_t zeemanJAllowed(double Jl, double Ju)
+{
+	return fabs(Ju - Jl) <= 1.0 && !(Ju == 0.0 && Jl == 0.0);
+}
+/* ------- end ---------------------------- zeemanJAllowed.c -------- */
+
 /* ------- begin -------------------------- zeemanPolarizable.c ----- */
 
 /* --- Can line i -> j be treated with Zeeman splitting? With an
@@ -152,7 +165,7 @@ bool_t zeemanPolarizable(Atom *atom, int i, int j, double g_Lande_eff)
 
 	return determinate(atom->label[i], atom->g[i], &n, &S, &L, &Jl) &&
 		   determinate(atom->label[j], atom->g[j], &n, &S, &L, &Ju) &&
-		   fabs(Ju - Jl) <= 1.0 && !(Ju == 0.0 && Jl == 0.0);
+		   zeemanJAllowed(Jl, Ju);
 }
 /* ------- end ---------------------------- zeemanPolarizable.c ----- */
 

@@ -277,6 +277,8 @@ if(Python3_Interpreter_FOUND)
       --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(passive_atoms passive_atoms
       --rhf1d $<TARGET_FILE:rhf1d>)
+  rh_add_e2e(kurucz_zeeman kurucz_zeeman
+      --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(molecules_input molecules_input
       --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(active_molecules active_molecules
