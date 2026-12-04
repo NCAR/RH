@@ -20,11 +20,11 @@ upstream. Newest changes go at the top of the changelog.
 
 ## At a glance
 
-*Status on 2026-12-02.* The work is on the fork
+*Status on 2026-12-04.* The work is on the fork
 [dwijn/RH](https://github.com/dwijn/RH), integration branch `modernize`.
 Every change is a pull request, verified against upstream RH (`c95bdf6`)
-or against its base commit. 297 issues are logged; 190 are fixed and 5
-closed without a fix. Of the 102 open, 37 are on the wishlist.
+or against its base commit. 322 issues are logged; 190 are fixed and 5
+closed without a fix. Of the 127 open, 37 are on the wishlist.
 Plan steps 1–4 (crash fixes, build and hygiene, tests, the solver) are
 done: step 4 closed on 2026-11-23, its research items and the parts not
 needed now on the wishlist (§4). The library track (errors that return,
@@ -32,7 +32,7 @@ no globals; from step 7) is in its phase 5, phases 0 to 4 merged;
 then speed and memory.
 
 - **Wrong answers that looked right, also in upstream RH.**
-  - 129 of the problems found also exist upstream (§3.9), and 86 of them
+  - 142 of the problems found also exist upstream (§3.9), and 86 of them
     are fixed here.
   - **Formal solvers:**
     - 2-D and 3-D long characteristics stopped one section short (B-24):
@@ -153,9 +153,9 @@ then speed and memory.
     solve starts from scratch (#715); and the run state split into
     model, atmosphere and solver, with a complete free path (#716–#719):
     a second solve holds exactly the first one's heap, and every program
-    is clean under LeakSanitizer. Next, phase 5: the stand-alone program
+    is clean under LeakSanitizer. Now phase 5: the stand-alone program
     and its files (one `rh` program, the TOML configuration, no files in
-    the core).
+    the core), agreed 2026-12-02 as ten steps, Q-70 to Q-79.
   - Then speed (step 5) and memory (step 6).
   - Report the upstream bugs of §3.9 to upstream RH.
 
