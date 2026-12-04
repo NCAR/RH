@@ -1,0 +1,1001 @@
+# The RH configuration file (TOML): key mapping
+
+**Status: draft of Q-72 (a), for review (2026-12-04). No code yet.** It defines the TOML schema that replaces
+`keyword.input` (92 flat `KEY = value` keywords), `atoms.input`, `molecules.input` and `ray.input`, and maps every legacy keyword onto it.
+Sources: `LIBRARY.md` §3.1, §3.7 to §3.9, §6.3 item 5, §7, §8; the phase 5 survey and proposal
+(`claude/RH/evidence/lib-phase5-survey`); `optionsInit` and `optionsFinish` (`src/model/options.c`) and the setters of `src/io/readvalue.c` at
+`origin/chrysalis`; log rows F-5, Q-44, Q-69, F-13, F-14, Q-72. `mapping.tsv` (`claude/RH/evidence/lib-q72-config`) is generated from the `optionsInit` table by
+`make_config.py`, which also checks that every legacy keyword appears exactly once.
+
+## 1. What the file is
+
+One TOML (v1.0) file describes a run: geometry and mode, input files, physics options, solver, storage, restart and outputs. `rh config.toml`
+(Q-73) reads it; `rh --convert keyword.input` (Q-72 c) writes one from the legacy files; the legacy front end keeps reading `keyword.input` until
+phase 6 (LIBRARY §7). Atom, molecule, atmosphere, abundance and line-list files keep their formats and are named in the configuration.
+The command line keeps `-l`, `-q`, `-V` and the options of `gcheck`; `--show-keywords` becomes `--show-config` (effective values, Q-72 b).
+
+**Paths** are relative to the working directory of the process, or absolute (LIBRARY §7). `[data] dir` is a directory for the physics tables;
+`[output] dir` applies to outputs only.
+
+## 2. Conventions
+
+- **Tables by subsystem**, `snake_case` keys. An unknown table or key is an error (legacy: a warning "Did not recognize keyword"). A duplicate key is a
+  TOML error, found by the parser (legacy: the last one wins).
+- **Types.** Booleans are `true`/`false` (legacy: the substring `TRUE`, B-101). Integers and floats are TOML numbers; an integer is accepted
+  where a float is expected (`vmicro_kms = 3`). Enumerations are lowercase strings, the legacy value in lowercase without its group prefix
+  (`SET_VERTICAL` -> `"vertical"`, `FULL_STOKES` -> `"full_stokes"`); an unknown string is an error naming the allowed ones. Values have no length limit
+  (legacy: 159 characters, B-89).
+- **Absent is "off".** The legacy sentinel `none` (for `ATMOS_ITOP`, `WAVETABLE`, `KURUCZ_DATA`, `OPACITY_FUDGE`, `STOKES_INPUT`, `OPACITY_OUTPUT`) is a
+  key that is not there; TOML has no null.
+- **Units** stay as today (no unit changes in phase 5). A key with a dimension says the unit in its name: `vmicro_kms`, `vmacro_threshold_kms`,
+  `reference_nm`, `b_char_tesla`, `metallicity_dex` (open point 3). Dimensionless limits carry none.
+- **Defaults** are those of `optionsInit`. Where a default depends on the geometry or on other keys, the table says so and the rule is the one in
+  `optionsInit`/`optionsFinish`. The "Overriding default value" warning for `KEYWORD_DEFAULT` keywords is gone.
+- **Required** keys: `atmosphere.file`, `abundances.file`, `lines.vmicro_kms`, `solver.n_max_iter`, at least one limit (`solver.iter_limit` or
+  `solver.error_limit`, as today), at least one `[[atoms]]` and one `[[molecules]]`, and `run.geometry` from Q-73. Legacy also required
+  `J_FILE`, `BACKGROUND_FILE`, `STARTING_J`, `KURUCZ_PF_DATA`, `ATOMS_FILE`, `MOLECULES_FILE`, `I_SUM`; they are optional, replaced or defaulted here.
+- **Two front ends, one table.** The legacy front end keeps today's names, messages, defaults and quirks (phase 5 rule); the TOML reader uses the TOML
+  names in its messages and the checks of section 5. Where TOML is stricter than legacy the check is marked "new".
+- **Steps.** A key without a legacy keyword is added by the step in its notes (Q-73 to Q-79). It is part of the schema now so that the structure is reviewed once;
+  the reader rejects it as an unknown key until the step lands. Keys that map a legacy keyword exist from Q-72 (b); where their meaning changes later, the notes say when.
+
+## 3. Tables
+
+Rows are `TOML key | type | default | allowed | legacy keyword | notes`. A key's full name is `table.key` (`solver.anderson.depth`).
+Sub-tables that are valid for one solver only are the structural form of the legacy solver-conflict checks (section 5).
+
+| table | keys | legacy keywords | new keys (step) |
+|---|---|---|---|
+| `[run]` | 4 | 1 | Q-73, Q-79 |
+| `[atmosphere]` | 3 | 3 |  |
+| `[abundances]` | 4 | 2 |  |
+| `[angles]` | 4 | 2 |  |
+| `[wavelengths]` | 3 | 3 |  |
+| `[lines]` | 2 | 2 |  |
+| `[chemistry]` | 3 | 2 | Q-74 |
+| `[background]` | 3 | 3 |  |
+| `[background.kurucz]` | 3 | 3 |  |
+| `[background.scattering]` | 7 | 7 |  |
+| `[data]` | 7 | 3 | Q-74 |
+| `[formal_solution]` | 5 | 5 |  |
+| `[polarization]` | 6 | 6 |  |
+| `[prd]` | 5 | 5 |  |
+| `[solver]` | 5 | 5 |  |
+| `[solver.anderson]` | 8 | 8 |  |
+| `[solver.newton]` | 4 | 4 |  |
+| `[solver.ng]` | 4 | 4 |  |
+| `[solver.ng.prd]` | 4 | 4 |  |
+| `[solver.ng.collisional_relaxation]` | 2 | 2 |  |
+| `[storage.background]` | 4 | 3 | Q-75 |
+| `[storage.prd_weights]` | 1 | 0 | Q-76 |
+| `[storage.imu]` | 1 | 0 | Q-76 |
+| `[restart]` | 3 | 1 | Q-77 |
+| `[output]` | 13 | 8 | Q-78 |
+| `[ray]` | 6 | 1 | Q-73 |
+| `[profile]` | 1 | 0 | Q-79 |
+| `[[atoms]]` | 5 | 0 (file columns) | Q-77 |
+| `[[molecules]]` | 4 | 0 (file columns) |  |
+
+Total: 115 keys in 27 tables, plus 9 in the two arrays of tables.
+
+### `[run]`
+
+What is run and how. The geometry and the mode are the program's name today (`rhf1d`, `rhsc2d`, `rhsc3d`, `solveray_*`, `gcheck_*`); in the single `rh` of Q-73 they are settings. From Q-72 (b) on `geometry` is accepted and must agree with the program that reads the file.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `geometry` | string | required | `"plane_1d"`, `"plane_2d"`, `"plane_3d"` | (new) (program name) | Selects the geometry operations at run time (Q-73). Q-72 (b): optional, checked against the program. The legacy front end takes it from the program that was started. |
+| `mode` | string | `"run"` | `"run"`, `"ray"`, `"gcheck"` | (new) (program name) | Q-73. `"ray"` needs `[ray]` and `restart.j_file` (today's `solveray` sets `STARTING_J = OLD_J` itself); `[ray]` is an error in the other modes. `gcheck` needs `solver.method = "fixed_point"` (today's check of gcheck). The command-line options of `gcheck` (`--steps`, `--lag`, ...) stay on the command line. |
+| `threads` | integer | `1` | >= 1 | `N_THREADS` | Legacy: `< 1` becomes 1, default 0 (serial); a value below 1 in TOML is an error. Replaces the `pthread_setconcurrency` call and its warning (Q-79). LIBRARY §7: threads are a runtime property (an env setting for the library); the configuration sets it for `rh`. |
+| `stop_file` | string | absent (no polling) | a path | (new) (`STOP_RH`) | Q-79. Optional file polled at the same boundaries as the signals. The legacy front end sets it to `STOP_RH` (LIBRARY §8 item 9). |
+
+### `[atmosphere]`
+
+The atmosphere and what happens to it. The atmosphere file format stays as it is (XDR for 2-D/3-D, the MULTI format for 1-D); the file is read in the program, Q-74.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `file` | string | required | path | `ATMOS_FILE` | Required in legacy as well. |
+| `itop_file` | string | absent (no incident radiation) | path | `ATMOS_ITOP` | 1-D only: TOML makes the use in 2-D/3-D an error [new check]; legacy ignores it there. Legacy `none` becomes "absent". In 2-D/3-D the top boundary comes from the atmosphere file. |
+| `hydrostatic` | boolean | `false` | `true`, `false` | `HYDROSTATIC` | 1-D plane only (check kept). With `solver.method` other than `"ng"` it is an error (LIBRARY §7: "a 1-D step of the NG solver"; check kept as a conflict). Alternative placement: `[solver.ng] hydrostatic` (open point 4). |
+
+### `[abundances]`
+
+Abundances as model data (LIBRARY §3.10, A2 to A4). `file` and `metallicity_dex` map today's keywords; `scale` and `override` are the planned F-14 and F-13 (work on `modernize`, not phase 5): they are listed so the structure is reviewed once, and the reader rejects them until those items land.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `file` | string | required | path | `ABUND_FILE` | Same format as today. Read in the program from Q-74. |
+| `metallicity_dex` | float | `0.0` | any (dex) | `METALLICITY` | Multiplies every element except H by 10^value (today also He; helium becomes its own parameter with N-71, which changes results of runs that set it). The unit is dex, so the name says so. |
+| `scale` | string | `"auto"` until F-14, then required | `"log"`, `"linear"`, `"auto"` | F-14 (planned) | F-14: the abundance file is taken as logarithmic only if its H entry is exactly 12.00 (`abundance.c:123`); `"auto"` is that rule (kept for legacy and the converter), the explicit values are the fix. Not in phase 5. |
+| `override.<El>` | float | absent | A = log eps + 12, per element symbol | F-13 (planned) | F-13: `[abundances.override]` with `Fe = 7.30`. A sub-table, so that element symbols never share a namespace with the schema keys (open point 5). Not in phase 5. |
+
+### `[angles]`
+
+The angle quadrature (today's `ANGLE_SET` and `NRAYS`). Not to be confused with `[ray]`, the single direction of `mode = "ray"`.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `set` | string | 1-D: `"gauss_legendre"`; 2-D/3-D: required | 1-D: `"gauss_legendre"`, `"vertical"`, `"gauss_lobatto"`, `"eddington"`; 2-D/3-D: `"a2"`, `"a4"`, `"a6"`, `"a8"`, `"b4"`, `"b6"`, `"b8"`, `"vertical"`, `"gl"` | `ANGLE_SET` | Legacy values `SET_X` become lowercase `x` (`SET_GAUSS_LOBATTO` -> `gauss_lobatto`). Legacy `NO_SET` in 1-D is the Gauss-Legendre quadrature with `NRAYS` rays: written as `"gauss_legendre"` (the default); `NO_SET` in 2-D/3-D is an error in the code ("No angleset was specified", at `anglequad`, in 3-D at `readInput`), here a missing key. `SET_GL_<n>X<m>` becomes `set = "gl"` with `n_inclination` and `n_azimuth`. A multi-D set in 1-D, or a 1-D set in 2-D/3-D, is an error (legacy: warning and ignore in 1-D, as Q-44 notes). `"vertical"` in 2-D/3-D is accepted by the code (one ray) and kept. |
+| `n_rays` | integer | required for `gauss_legendre` and `gauss_lobatto` (1-D) | > 0; `gauss_lobatto`: 4 or 6 | `NRAYS` | 1-D only; an error with `vertical` and `eddington` (one ray, fixed) and in 2-D/3-D (derived from the set). Legacy: `NRAYS` must be set in 1-D even with `SET_VERTICAL`, a value other than 1 is replaced with a warning (Q-44). The converter drops `NRAYS` (with a comment) where the legacy front end overrides or ignores it. |
+| `n_inclination` | integer | required with `set = "gl"` | 1 .. NMAXINCLINATION | ANGLE_SET (`SET_GL_<n>X<m>`, n) | Only with `"gl"`. The limit is the compile-time `NMAXINCLINATION`. |
+| `n_azimuth` | integer | required with `set = "gl"` | 1 .. NMAXAZIMUTH | ANGLE_SET (`SET_GL_<n>X<m>`, m) | Only with `"gl"`. The limit is the compile-time `NMAXAZIMUTH`. |
+
+### `[wavelengths]`
+
+The wavelength grid beyond the lines.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `table_file` | string | absent | path | `WAVETABLE` | Extra wavelengths (nm) of the wave table; legacy `none` is "absent". Read in the program, Q-74. |
+| `reference_nm` | float | `500.0` | 1-D: > 0; 2-D/3-D: >= 0 (0 = no extra point) | `LAMBDA_REF` | Reference wavelength in nm, an extra wavelength and the one used by `convertScales`. Checks kept (1-D positive, multi-D non-negative). Shipped 2-D/3-D examples set 0.0. |
+| `vacuum_to_air` | boolean | `false` | `true`, `false` | `VACUUM_TO_AIR` | Output wavelengths at and above `VACUUM_TO_AIR_LIMIT` (spectrum.h) in air. |
+
+### `[lines]`
+
+Characteristic velocities of the line profiles.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `vmicro_kms` | float | required | km/s | `VMICRO_CHAR` | Characteristic microturbulence, sets the wavelength grid of the lines (`getlambda.c`). Required in legacy as well. The file stays in km/s; the m/s conversion (x1000 after the checks) is internal. |
+| `vmacro_threshold_kms` | float | `0.0` | km/s | `VMACRO_TRESH` | Macroscopic velocity above which line opacity is computed per direction. The legacy name has a typo (`TRESH`); the TOML key spells it. |
+
+### `[chemistry]`
+
+Electron density and molecular equilibrium.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `solve_ne` | string | `"none"` | `"none"`, `"once"`, `"iteration"` | `SOLVE_NE` | `"iteration"` puts n_e in the solver state; combined with `solver.method` other than `"ng"` it forces `storage.background.double_precision = true` and conflicts with `storage.background.reuse` and `non_ice` (checks kept). |
+| `non_ice` | boolean | `false` | `true`, `false` | `NON_ICE` | Molecular concentrations taken from a previous run instead of the instantaneous chemical equilibrium [unverified: wording; the code reads `molecules.out` from the working directory with it]. Bug B-105: the legacy front end keeps reading `./molecules.out`. |
+| `non_ice_file` | string | required with `non_ice = true` | path | (new) (cwd `molecules.out`) | Q-74 (b), B-105: names the file that legacy reads from the working directory. The legacy front end sets it to `molecules.out`. |
+
+### `[background]`
+
+Background opacity: which sources, and what is read for it. The storage of the result is `[storage.background]`.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `hydrogen_lte` | boolean | `false` | `true`, `false` | `HYDROGEN_LTE` | Hydrogen in the background in LTE. |
+| `allow_passive_bb` | boolean | `true` | `true`, `false` | `ALLOW_PASSIVE_BB` | Bound-bound opacity of passive atoms' lines (including hydrogen) in the background. |
+| `opacity_fudge_file` | string | absent | path | `OPACITY_FUDGE` | Opacity fudge table (N, then N rows `lambda f1 f2 f3`). Legacy `none` is "absent". Read in the program, Q-74. |
+
+### `[background.kurucz]`
+
+Kurucz line lists in the background. Today `KURUCZ_DATA` names a list file (`kurucz.input`: one line-list file name per line, `#` comments); the TOML names the line-list files themselves.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `line_lists` | array of strings | `[]` | paths | `KURUCZ_DATA` | The converter reads the list file and writes its names (comments and blank lines dropped); later edits of the list file no longer reach the run. Legacy `none` and a list file with no names both give `[]`. The legacy front end reads the list file. |
+| `scatter` | boolean | `false` | `true`, `false` | `RLK_SCATTER` | Kurucz lines as scatterers in the background. |
+| `explicit_labels` | boolean | `false` | `true`, `false` | `RLK_EXPLICIT` | Level labels with explicit quantum numbers in the line lists (`kurucz.c`); explicit and non-explicit labels cannot be mixed. |
+
+### `[background.scattering]`
+
+Scattering in the background (the lambda iteration of `N_MAX_SCATTER`; the per-wavelength iteration of N-51, 1-D only according to the keyword documentation; `options.c` has no topology check for it).
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `n_max_scatter` | integer | `5` | >= 0 | `N_MAX_SCATTER` | Iterations to initialize the scattering radiation field in the background. |
+| `n_max_iter` | integer | `50` | >= 0 (0 = lambda iteration) | `BACKGROUND_N_MAX_ITER` | Range check kept. |
+| `iter_limit` | float | derived | > 0 when `n_max_iter > 0` | `BACKGROUND_ITER_LIMIT` | Default: 0.1 x the smaller of `solver.iter_limit` and `solver.error_limit` (the error limit only if positive), at most `solver.newton.noise` with Newton-Krylov (N-65). Conversion rule: the converter writes it only if the keyword was set. |
+| `anderson_depth` | integer | `3` | 0 .. 50 | `BACKGROUND_ANDERSON_DEPTH` | Range check kept. |
+| `operator` | string | `"tridiagonal"` | `"tridiagonal"`, `"diagonal"` | `BACKGROUND_OPERATOR` |  |
+| `linear_albedo` | float | `0.9` | >= 0 (>= 1: never) | `BACKGROUND_LINEAR_ALBEDO` | Range check kept. |
+| `linear_tau` | float | `1.0` | >= 0 | `BACKGROUND_LINEAR_TAU` | Range check kept. |
+
+### `[data]`
+
+Physics tables that ship with the code. Paths: `dir` plus a name per table, each table overridable. Today three defaults point into `../../Atoms/` and three Barklem tables are hard-coded there. The installed default of `dir` is `share/rh/` (Q8 of the survey). Atoms, molecules and atmospheres are named where they are used, not here.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `dir` | string | installed data directory (`share/rh`) | path | (new) (`../../Atoms`) | Q-74 (a). The converter writes `dir = "../../Atoms"` when it finds that prefix on a table path or the hard-coded Barklem default; a table path that differs from `dir` + its standard file name is written as its own key. |
+| `kurucz_pf` | string | `<dir>/pf_Kurucz.input` | path | `KURUCZ_PF_DATA` | Kurucz partition functions. Legacy: REQUIRED with a default that is never used (Q-69); here the default is real. |
+| `hminus_bf` | string | `<dir>/Hminus_bf.ecsv` | path | `HMINUS_BF_DATA` | H- bound-free table (McLaughlin et al. 2017). |
+| `gaunt_ff` | string | `<dir>/gauntff.dat` | path | `GAUNT_FF_DATA` | Free-free Gaunt factors (van Hoof et al. 2014). |
+| `barklem_sp` | string | `<dir>/Barklem_spdata.dat` | path | (new) (hard-coded) | Q-74 (a). Barklem broadening, s-p. |
+| `barklem_pd` | string | `<dir>/Barklem_pddata.dat` | path | (new) (hard-coded) | Q-74 (a). Barklem broadening, p-d. |
+| `barklem_df` | string | `<dir>/Barklem_dfdata.dat` | path | (new) (hard-coded) | Q-74 (a). Barklem broadening, d-f. |
+
+### `[formal_solution]`
+
+Interpolation in the formal solution. Keys that belong to one geometry are errors in the others [new check; legacy ignores them].
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `source` | string | `"bezier3"` | `"linear"`, `"bezier3"` | `S_INTERPOLATION` | Legacy `S_PARABOLIC` was removed with an error message and stays an error (an unknown value). |
+| `source_stokes` | string | `"delo_bezier3"` | `"delo_bezier3"` | `S_INTERPOLATION_STOKES` | One value only, as in the code; `DELO_PARABOLIC` was removed. Kept as a key so a second method can come back. |
+| `source_longchar` | string | `"linear"` | `"linear"`, `"bezier3"` | `S_INTERPOLATION_LONGCHAR` | 2-D and 3-D only (long characteristics, N-39). |
+| `interp_2d` | string | `"bezier"` | `"linear"`, `"bezier"` | `INTERPOLATE_2D` | 2-D only. Legacy `LINEAR_2D`, `BEZIER_2D`. |
+| `interp_3d` | string | `"bicubic"` | `"linear"`, `"bicubic"` | `INTERPOLATE_3D` | 3-D only. Legacy `LINEAR_3D`, `BICUBIC_3D`. |
+
+### `[polarization]`
+
+Magnetic field and polarized transfer.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `mode` | string | `"none"` | `"none"`, `"field_free"`, `"full_stokes"` | `STOKES_MODE` | Legacy `NO_STOKES`, `FIELD_FREE`, `FULL_STOKES`. Checks kept: with `field_file` the mode may not be `"none"`; without `field_file` `field_free` and `full_stokes` need `background_polarization = true`. |
+| `field_file` | string | absent | path | `STOKES_INPUT` | Legacy `none` is "absent". Read in the program, Q-74 (c). |
+| `field_format` | string | `"xdr"` | `"xdr"`, `"native"` | `XDR_ENDIAN` | Legacy `XDR_ENDIAN = FALSE` reads the field file as native doubles. The same keyword also makes the 1-D `solveray` write an ASCII table (`spectrum_*.asc`): that is `[ray] ascii_table` in TOML; the legacy front end sets both from `XDR_ENDIAN`. |
+| `b_char_tesla` | float | `0.0` | Tesla | `B_STRENGTH_CHAR` | Characteristic field strength for the wavelength grids of the lines (1 T = 10^4 G). With `field_file` and 0: warning kept. Without `field_file`: error in TOML (legacy: warning "Ignoring value", and the converter drops the key). |
+| `magneto_optical` | boolean | `true` | `true`, `false` | `MAGNETO_OPTICAL` | Magneto-optical effects. |
+| `background_polarization` | boolean | `false` | `true`, `false` | `BACKGROUND_POLARIZATION` | Scattering polarization in the background. |
+
+### `[prd]`
+
+Partial redistribution, for all solvers. The settings that only the NG solver honours are in `[solver.ng.prd]`.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `n_max_iter` | integer | `3` | >= 0 (0: all lines CRD) | `PRD_N_MAX_ITER` | Sub-iterations per main iteration (with `"ng"` the maximum). |
+| `damping` | float | `0.7`; `1.0` with `solver.method = "ng"` when not set | (0, 1] | `PRD_DAMPING` | Fraction of the change of rho applied per sub-iteration (N-38). Default depends on the solver; check kept. |
+| `angle_dependence` | string | `"averaged"` | `"averaged"`, `"approximate"`, `"full"` | `PRD_ANGLE_DEP` | Legacy `PRD_ANGLE_AVER` and `FALSE` -> `averaged`, `PRD_ANGLE_APPROX` -> `approximate`, `PRD_ANGLE_DEP` -> `full`. |
+| `xrd` | boolean | `false` | `true`, `false` | `XRD` | Cross redistribution for lines sharing an upper level. |
+| `hybrid_limit_memory` | boolean | `false` | `true`, `false` | `PRDH_LIMIT_MEM` | Hybrid PRD (`angle_dependence = "approximate"`) without interpolation tables (P-17). Legacy does not check the combination; neither does TOML. |
+
+### `[solver]`
+
+The outer iteration. Solver-specific settings are in the sub-tables `[solver.anderson]`, `[solver.newton]`, `[solver.ng]`; a sub-table of a solver other than `method` is an error (this is the legacy check "ANDERSON_* without SOLVER = ANDERSON" made structural).
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `method` | string | `"anderson"` | `"anderson"`, `"ng"`, `"fixed_point"`, `"newton_krylov"` | `SOLVER` | Tables allowed: `anderson` -> `[solver.anderson]`; `newton_krylov` -> `[solver.newton]`; `ng` -> `[solver.ng]` and its sub-tables; `fixed_point` -> `[solver.ng]` only (Ng acceleration of G, keys `delay`, `order`, `period`, `molecules`, not the sub-tables). |
+| `n_max_iter` | integer | required | >= 0 | `N_MAX_ITER` | Required in legacy as well. |
+| `iter_limit` | float | see notes | > 0 | `ITER_LIMIT` | Residual limit of the populations. Required, except that `anderson` and `newton_krylov` accept `error_limit` instead, and then `iter_limit` takes its value (checks kept). Legacy distinguishes set from not set (the converter writes only set keys). |
+| `error_limit` | float | absent | > 0 | `ERROR_LIMIT` | Estimated error of the state; `anderson` and `newton_krylov` only (check kept: error with `ng` or `fixed_point`). |
+| `i_sum` | integer | `-1` | -1, or a level index of every active atom | `I_SUM` | Row of the statistical-equilibrium equation to eliminate (-1: the one with the largest population). Required in legacy; every shipped example sets -1, which TOML takes as the default (my call, open point 9). Checked against the number of levels of every active atom, as today (`readatom.c:160`). |
+
+### `[solver.anderson]`
+
+Only with `solver.method = "anderson"`. Every key is a range check as in `optionsFinish`.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `depth` | integer | `10` | 0 .. 50 | `ANDERSON_DEPTH` |  |
+| `delay` | integer | `2` | >= 0 | `ANDERSON_DELAY` |  |
+| `cond_max` | float | `1.0e8` | > 1 | `ANDERSON_COND_MAX` |  |
+| `safeguard` | float | `1.0` | >= 0 (0 = off) | `ANDERSON_SAFEGUARD` |  |
+| `safeguard_window` | integer | `10` | 1 .. `ANDERSON_WINDOW_MAX` | `ANDERSON_SAFEGUARD_WINDOW` |  |
+| `variables` | string | `"log"` | `"log"`, `"relative"` | `ANDERSON_VARIABLES` |  |
+| `coefficients` | string | `"global"` | `"global"`, `"per_block"` | `ANDERSON_COEFFICIENTS` |  |
+| `extrapolate` | string | `"all"` in 1-D, `"populations_rho"` in 2-D/3-D | `"all"`, `"populations"`, `"populations_rho"` | `ANDERSON_EXTRAPOLATE` | The default depends on the geometry (S-11): set in `optionsInit` today; the message of a conflict names the default when the key was not set. |
+
+### `[solver.newton]`
+
+Only with `solver.method = "newton_krylov"`.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `noise` | float | `1.0e-10` | (0, 1) | `NEWTON_NOISE` |  |
+| `krylov_max` | integer | `20` | 1 .. 200 | `NEWTON_KRYLOV_MAX` |  |
+| `eta_max` | float | `0.9` | (0, 1) | `NEWTON_ETA_MAX` |  |
+| `variables` | string | `"log"` | `"log"`, `"relative"` | `NEWTON_VARIABLES` |  |
+
+### `[solver.ng]`
+
+Only with `solver.method = "ng"` or `"fixed_point"` (legacy: `NG_*` are accepted with `FIXED_POINT`, the Ng-on-G control). `NG_ORDER`, `NG_DELAY`, `NG_PERIOD` set with `anderson` or `newton_krylov` are errors in legacy; here the table is.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `delay` | integer | `0` | >= 0 | `NG_DELAY` |  |
+| `order` | integer | `0` | >= 0 (0 = no acceleration) | `NG_ORDER` |  |
+| `period` | integer | `1` | >= 1 when `order > 0` | `NG_PERIOD` |  |
+| `molecules` | boolean | `false` | `true`, `false` | `NG_MOLECULES` | Ng acceleration of the molecular populations too. |
+
+### `[solver.ng.prd]`
+
+Only with `solver.method = "ng"`. Legacy: errors with the G solvers, except the "off" values `PRD_NG_ORDER = 0` and `PRD_ITER_LIMIT = 0`.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `iter_limit` | float | `1.0e-2` | any; < 0 uses the dpopsmax of the current main iteration | `PRD_ITER_LIMIT` | With the G solvers the effective value is 0 (the map does `prd.n_max_iter` sub-iterations); legacy sets that in `optionsFinish`. |
+| `ng_delay` | integer | `0` | >= 0 | `PRD_NG_DELAY` |  |
+| `ng_order` | integer | `0` | >= 0 | `PRD_NG_ORDER` |  |
+| `ng_period` | integer | `1` | >= 1 when `ng_order > 0` | `PRD_NG_PERIOD` |  |
+
+### `[solver.ng.collisional_relaxation]`
+
+Only with `solver.method = "ng"` (legacy: `COLL_RELAX_*` with a G solver conflict unless at the "off" values 0 and 1).
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `n_step` | integer | `0` | >= 0 | `COLL_RELAX_NSTEP` |  |
+| `factor` | float | `1.0` | any | `COLL_RELAX_FACTOR` |  |
+
+### `[storage.background]`
+
+Storage of the background opacity (LIBRARY §3.7). `file` and `reuse` map keywords that exist; `store` and `double_precision` carry the policy. Until Q-75 the store is always the file, so `file` is required then.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `store` | string | `"memory"` | `"memory"`, `"file"` | (new) (policy) | Q-75. TOML runs keep the background in memory, with its size printed (survey Q-A); `"file"` selects the file store of today. The legacy front end always uses the file store. |
+| `file` | string | `"background.dat"` with `store = "file"` | path | `BACKGROUND_FILE` | Name of the file store (the index `brs.out` is written beside it). Required in legacy. Only with `store = "file"`. |
+| `reuse` | boolean | `false` | `true`, `false` | `OLD_BACKGROUND` | Open the file read-only and skip the background opacities (needs the file store; in memory there is nothing to reuse). Conflicts with `solve_ne = "iteration"` and a G solver (check kept). |
+| `double_precision` | boolean | `false`; `true` with `chemistry.solve_ne = "iteration"` and a G solver | `true`, `false` | `BACKGROUND_DOUBLE` | Store the background in double. `false` set with `solve_ne = "iteration"` and a G solver is an error (check kept). |
+
+### `[storage.prd_weights]`
+
+Folded redistribution weights of the PRD lines (`PRD_*.dat` today). No keyword.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `store` | string | `"memory"` | `"memory"`, `"file"` | (new) (policy) | Q-76. The legacy front end uses the file store (today's `PRD_*.dat`). |
+
+### `[storage.imu]`
+
+Angle-dependent intensities of `prd.angle_dependence = "full"` (`Imu.dat` today). No keyword.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `store` | string | `"memory"` | `"memory"`, `"file"` | (new) (policy) | Q-76. Only meaningful with `angle_dependence = "full"`; the legacy front end uses the file store. |
+
+### `[restart]`
+
+Starting from the results of an earlier run (today `STARTING_J = OLD_J` and `OLD_POPULATIONS` in the atom lists). Present only for restarts. Checkpoints (LIBRARY §3.8) are phase 6 and get a `[checkpoint]` table then.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `j_file` | string | absent (new J) | path | `STARTING_J` | `STARTING_J = OLD_J` is the presence of this key with the value of `J_FILE`; `NEW_J` is its absence. With it every active atom must have `initial = "old_populations"` (legacy forces it silently; the converter writes it). Required with `run.mode = "ray"`. Q-77. |
+| `jgas_file` | string | absent | path | (new) (`Jgas.dat` in the cwd) | Q-77, B-104: legacy restarts silently from a `Jgas.dat` that happens to be in the working directory (the legacy front end keeps it); TOML only when named. |
+| `imu_file` | string | absent | path | (new) (`Imu.dat`) | Q-77. Angle-dependent intensities of a restart with `prd.angle_dependence = "full"`. |
+
+### `[output]`
+
+What is written. Names are relative to `dir`. Files that have no keyword keep their fixed names (`input.out`, `flux.out`, `asrs.out`, `pops.XX.out`, `atom.XX.out`, ...) [my call, survey P5-9]. The analysis files are written only on request in TOML runs.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `dir` | string | `"."` | path | (new) | Q-78. The directory of all outputs. Inputs are not affected: they are relative to the working directory. |
+| `atmos_file` | string | `"atmos.out"` | name | `ATMOS_OUTPUT` |  |
+| `geometry_file` | string | `"geometry.out"` | name | `GEOMETRY_OUTPUT` |  |
+| `spectrum_file` | string | `"spectrum.out"` | name | `SPECTRUM_OUTPUT` |  |
+| `opacity_file` | string | absent (not written) | name | `OPACITY_OUTPUT` | Written together with `asrs.out`. Legacy `none` is "absent". |
+| `radrate` | boolean | `false` | `true`, `false` | `RADRATE_OUTPUT` | Per active atom `radrate.XX.out`. The legacy value is only compared with `none`; the name is built from the atom ID, so any other value means `true` and the converter drops the given name (a comment says so if it was not `radrate.out`). |
+| `collrate` | boolean | `false` | `true`, `false` | `COLLRATE_OUTPUT` | As `radrate`: `collrate.XX.out`. |
+| `damping` | boolean | `false` | `true`, `false` | `DAMPING_OUTPUT` | As `radrate`: `damping.XX.out`. |
+| `metals` | boolean | `false` | `true`, `false` | (new) (`metals.out`) | Q-78. Written in every legacy run. |
+| `molecules` | boolean | `false` | `true`, `false` | (new) (`molecules.out`) | Q-78. Written in every legacy run. |
+| `brs` | boolean | `false` | `true`, `false` | (new) (`brs.out`) | Q-78. Analysis copy of the background index; the file store writes its own index regardless (Q-75). |
+| `j_file` | string | absent (J not written) | name | `J_FILE` | `J.dat`, and `J20.out` beside it with `background_polarization`. Written only on request in TOML runs (420 GB at 256^2 x 200). Legacy: required, always written; with `STARTING_J = OLD_J` the same value is `restart.j_file`. |
+| `jgas_file` | string | absent (not written) | name | (new) (`Jgas.dat`) | Q-78. Gas-frame J of hybrid PRD. |
+
+### `[ray]`
+
+The single direction of `run.mode = "ray"` (today `ray.input`), which solves one ray after a run and writes the spectrum for it. An error in the other modes. The format of `ray.input` differs per geometry; so do the keys.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `muz` | float | required in 1-D and 2-D | (0, 1] | ray.input line 1 (1-D: `muz`; 2-D: second value) | 1-D and 2-D. |
+| `mux` | float | required in 2-D and 3-D | (-1, 1) | ray.input line 1 (2-D: first value; 3-D: first value) | 2-D: `mux^2 + muz^2 <= 1 + MU_SUMSQ_TOL`. 3-D: `mux^2 + muy^2 < 1` (B-34). |
+| `muy` | float | required in 3-D | (-1, 1) | ray.input line 1 (3-D: second value) | 3-D only; `muz` follows. |
+| `wavelengths` | array of integers | `[]` | indices of the wavelength grid | ray.input (count and indices) | Wavelengths for which chi and S are also written. Legacy: `Nspect` then `Nspect` indices, to the end of the file (`fscanf`). Q-73 (c). |
+| `background_file` | string | `"background.ray"` | name | `BACKGROUND_RAY_FILE` | File store of the angle-dependent background that ray mode recomputes for a moving or polarized atmosphere. Only with `storage.background.store = "file"`. |
+| `ascii_table` | boolean | `false` | `true`, `false` | XDR_ENDIAN (side effect) | 1-D only: also write `spectrum_*.asc`. Set by the legacy front end when `XDR_ENDIAN = FALSE` (see `polarization.field_format`). New key, no row of its own in the legacy table. |
+
+### `[profile]`
+
+Profiling (LIBRARY §3.9). The always-on statistics need no key.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `probes` | boolean | `false` | `true`, `false` | (new) | Q-79. Finer probes (per wavelength and thread, load balance, merges). |
+
+### `[[atoms]]`
+
+An array of tables replaces `atoms.input` (the count line goes: the count is the length of the array). The order is the order of the file. 
+**Hydrogen must be the first atom** (check kept; known open question, B-62, not changed here); atom IDs must be unique; there must be at least one atom (B-90).
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `file` | string | required | path | atoms.input col 1 (`model file`) | Opened twice today (`getAtomID`, `readAtom`); relative to the working directory. |
+| `active` | boolean | `false` | `true`, `false` | atoms.input col 2 (`ACTIVE`, `PASSIVE`) | Legacy: ACTIVE iff the field contains the substring `ACTIVE` (B-101: `INACTIVE` is ACTIVE); the converter reads exact `ACTIVE`/`PASSIVE`. |
+| `initial` | string | `"lte"` | `"lte"`, `"zero_radiation"`, `"old_populations"` | atoms.input col 3 (`LTE_POPULATIONS`, `ZERO_RADIATION`, `OLD_POPULATIONS`) | `zero_radiation` for active atoms only; passive hydrogen cannot be `old_populations` (checks kept). |
+| `populations_file` | string | required with `initial = "old_populations"` | path | atoms.input col 4 | Only with `old_populations` (input). Legacy: the field is ignored for `LTE_POPULATIONS` and `ZERO_RADIATION` (a warning for a passive LTE atom); the converter drops it and the TOML makes it an error. The output `pops.XX.out` keeps its fixed name. |
+| `radrate_file` | string | absent | path | (new) (`radrate.XX.out` of the same atom) | Q-77. PRD restart (`initScatter`): legacy reads `radrate.XX.out` of every active atom for `STARTING_J = OLD_J` with PRD lines. |
+
+### `[[molecules]]`
+
+An array of tables replaces `molecules.input`. **H2 must be the first molecule and the only one with that ID** (checks kept, B-62); at least one molecule.
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `file` | string | required | path | molecules.input col 1 (`model file`) | Relative to the working directory. |
+| `active` | boolean | `false` | `true`, `false` | molecules.input col 2 (`ACTIVE`, `PASSIVE`) | Only CO can be active (B-69). Substring match in legacy (B-101). |
+| `initial` | string | `"lte"` | `"lte"`, `"old_populations"` | molecules.input col 3 (`LTE_POPULATIONS`, `OLD_POPULATIONS`) | No `zero_radiation` for molecules. |
+| `populations_file` | string | required with `initial = "old_populations"` | path | molecules.input col 4 | As for atoms; output `pops_mol.ID.out`. |
+
+
+## 4. Conversion rules where a key is not a rename
+
+`rh --convert` (Q-72 c) reads the legacy files with the legacy setters, so a value is converted as the legacy run would have used it (`NOT_TRUE` is
+`true`, B-101: the quirk becomes the proper value). It writes only the keywords that were set, because the cross-checks depend on which were set, plus
+the derived pieces below. Relative paths are copied as written.
+
+| Legacy | TOML | Rule |
+|---|---|---|
+| program (`rhf1d`, `rhsc2d`, `rhsc3d`) | `run.geometry` | from the program that is converting (or `--geometry`) |
+| `ATOMS_FILE`, `MOLECULES_FILE` | `[[atoms]]`, `[[molecules]]` | the named list file is read; per line `active = true` iff the field is `ACTIVE`; `initial` is written when not `"lte"`, `active` when true (defaults are not written); the fourth column is `populations_file` only for `OLD_POPULATIONS`, otherwise dropped with a comment |
+| `STARTING_J = OLD_J`, `J_FILE` | `restart.j_file`, `output.j_file` | `J_FILE` is `output.j_file` always; with `OLD_J` the same value is `restart.j_file`, and every active atom gets `initial = "old_populations"` (legacy forces it; the line must name a populations file or the conversion fails as the run would) |
+| `STARTING_J = NEW_J` | (no `[restart]`) | |
+| `BACKGROUND_FILE` | `storage.background.store = "file"` and `.file` | `store` is written because the keyword was set (Q-75); `BACKGROUND_RAY_FILE` -> `ray.background_file` only if set |
+| `KURUCZ_DATA = file` | `background.kurucz.line_lists` | the list file's names (`#` comments and blank lines dropped) as an array |
+| `KURUCZ_PF_DATA`, `HMINUS_BF_DATA`, `GAUNT_FF_DATA` | `data.dir`, `data.*` | if every path has the form `<d>/<standard name>` with one `d`, `data.dir = d` and no per-table key; a path that differs is its own key. No keyword and no `dir`: legacy used `../../Atoms` for the Barklem tables, so `dir` is `../../Atoms` if nothing says otherwise |
+| `NRAYS`, `ANGLE_SET` (1-D) | `angles.set`, `angles.n_rays` | `NO_SET`: `set` omitted, `n_rays = NRAYS`; `SET_VERTICAL`, `SET_EDDINGTON`: `set` written, `NRAYS` dropped (legacy replaces it by 1); `SET_GAUSS_LOBATTO`: both; a multi-D set (legacy: warning, ignored): dropped, a comment says so |
+| `NRAYS`, `ANGLE_SET` (2-D, 3-D) | `angles.set` (+ `n_inclination`, `n_azimuth`) | `NRAYS` is dropped (derived from the set; legacy warns in 3-D); `SET_GL_<n>X<m>` -> `set = "gl"`, `n_inclination = n`, `n_azimuth = m` |
+| `NG_*` with `SOLVER = FIXED_POINT` | `solver.ng.*` | the same table as with `NG` |
+| `PRD_ITER_LIMIT`, `PRD_NG_*`, `COLL_RELAX_*` (with `NG`) | `solver.ng.prd.*`, `solver.ng.collisional_relaxation.*` | as renames; with any other solver only the "off" values are accepted by legacy (`PRD_NG_ORDER = 0`, `PRD_ITER_LIMIT = 0`, `COLL_RELAX_NSTEP = 0`, `COLL_RELAX_FACTOR = 1`) and the converter drops them |
+| `ITER_LIMIT` unset, `ERROR_LIMIT` set | `solver.error_limit` only | `iter_limit` is not written (it takes `error_limit` at run time, as legacy) |
+| `ANDERSON_EXTRAPOLATE` unset | not written | the default is by geometry (`"all"` in 1-D, `"populations_rho"` in 2-D/3-D) |
+| `PRD_DAMPING` unset | not written | default 0.7, 1.0 with `ng` |
+| `BACKGROUND_ITER_LIMIT` unset | not written | derived (see `background.scattering.iter_limit`) |
+| `BACKGROUND_DOUBLE` unset | not written | derived (`true` with `solve_ne = "iteration"` and a G solver) |
+| `B_STRENGTH_CHAR` without `STOKES_INPUT` | dropped | legacy only warns "Ignoring value"; TOML makes it an error |
+| `INTERPOLATE_2D`, `INTERPOLATE_3D`, `S_INTERPOLATION_LONGCHAR`, `ATMOS_ITOP` in the wrong geometry | dropped | legacy ignores silently; TOML makes them errors |
+| `XDR_ENDIAN = FALSE` | `polarization.field_format = "native"` and, in 1-D, `ray.ascii_table = true` | the second only matters in ray mode |
+| `RADRATE_OUTPUT`, `COLLRATE_OUTPUT`, `DAMPING_OUTPUT` | `output.radrate`, `.collrate`, `.damping` | `none` -> `false` (or not written), anything else -> `true`; the file name is not kept (legacy builds it from the atom ID) |
+| `N_THREADS` | `run.threads` | `< 1` -> 1 (not written); legacy default 0 |
+| `COOLING_OUTPUT`, `LIMIT_MEMORY`, `PRINT_CPU` | dropped | see section 6 |
+| `ray.input` | `[ray]` | `mode = "ray"` only. 1-D: `muz`; 2-D: `mux muz`; 3-D: `mux muy`; then the wavelength-index list as `wavelengths`; `XDR_ENDIAN` and `BACKGROUND_RAY_FILE` as above |
+| no keyword | `output.metals`, `.molecules`, `.brs`, `.jgas_file`, `storage.prd_weights.store`, `storage.imu.store`, `non_ice_file` | written so that the converted run writes exactly the legacy run's files: `storage.prd_weights.store = "file"`, `storage.imu.store = "file"`, `output.metals`, `.molecules`, `.brs = true`, `output.jgas_file = "Jgas.dat"` when the run has hybrid PRD (open point 8, settled). For `non_ice = true` the converter writes `non_ice_file = "molecules.out"` (legacy reads that name from the working directory, B-105). A Jgas.dat restart found in the working directory is not converted (legacy-only quirk, B-104); the converter says so when the file exists |
+
+## 5. Checks
+
+Every cross-check of `optionsFinish` (rows 1 to 34 cover the 42 rows of `keyword_checks.tsv`, 26 distinct conditions; rows 35 to 38 are the required-key, default and
+enumeration rules) and of the atom, molecule and ray readers, and how it is expressed. **Structural**: unwritable in TOML, no code. **Kept**: a remaining check, same condition, message naming the TOML key.
+**New**: stricter than legacy. Line numbers are those of the survey (`readinput.c` at 767ea75); the code is `optionsFinish` today. Where the legacy check collects
+conflicts (warning per item, then one error), the TOML reader reports every conflict and fails once, as today.
+
+### 5.1 optionsFinish
+
+| # | Legacy (condition -> result) | In TOML | Kind |
+|---|---|---|---|
+| 1 | 274 keyword file cannot be opened | file cannot be opened or is not valid TOML (the parser reports line and column) | kept |
+| 2 | 287 1-D, `NRAYS` unset: error | `angles.n_rays` required with `set = "gauss_legendre"` or `"gauss_lobatto"` | kept, narrowed: `vertical` and `eddington` need no count (Q-44 item 1) |
+| 3 | 297 1-D `SET_VERTICAL` with `NRAYS != 1`: warning, `NRAYS := 1` | `n_rays` with `vertical` or `eddington`: error "n_rays is not used with angles.set = ..." | new (Q-44 plan); the converter drops `NRAYS` |
+| 4 | 309 1-D `SET_GAUSS_LOBATTO`, `NRAYS` not 4 or 6: error | same, naming `angles.n_rays` | kept |
+| 5 | 318 1-D `SET_EDDINGTON`, `NRAYS` not 0 or 1: warning, `NRAYS := 1`, muz = 1/sqrt(3) | as 3 | new |
+| 6 | 330 1-D `ANGLE_SET` other than vertical, Gauss-Lobatto, Eddington: warning, ignored (Gauss-Legendre with `NRAYS`) | a multi-D set (`a2` ... `b8`, `gl`) in 1-D: error | new (Q-44 item 3) |
+| 7 | 337, 345 2-D/3-D `SET_EDDINGTON`: error (Q-41) | `angles.set = "eddington"` in 2-D/3-D: error, same text | kept |
+| 8 | 342 3-D `NO_SET`: error (2-D: fails later, in `anglequad`) | `angles.set` required in 2-D and 3-D | kept (2-D now at input) |
+| 9 | 347 3-D `NRAYS > 0`: warning, ignored | `angles.n_rays` in 2-D/3-D: error | new |
+| 10 | 362, 365, 368, 371 Ng order and delay >= 0; period >= 1 when order > 0 (also PRD) | range checks of `solver.ng.*` and `solver.ng.prd.*` | kept |
+| 11 | 378 `PRD_DAMPING` not in (0, 1] | `prd.damping` | kept |
+| 12 | 388, 393 `LAMBDA_REF` <= 0 (1-D), < 0 (multi-D) | `wavelengths.reference_nm` | kept |
+| 13 | 407 field given and `B_STRENGTH_CHAR = 0`: warning | `polarization.field_file` without `b_char_tesla` (or 0): same warning | kept |
+| 14 | 413 field given and `STOKES_MODE = NO_STOKES`: error | `polarization.mode = "none"` with `field_file`: error | kept |
+| 15 | 427 no field, `B_STRENGTH_CHAR != 0`: warning | `b_char_tesla` without `field_file`: error | new |
+| 16 | 434 no field, `FIELD_FREE`/`FULL_STOKES`, `BACKGROUND_POLARIZATION = FALSE`: error | `mode` other than `"none"` without `field_file` and `background_polarization = false`: error | kept |
+| 17 | 447 `HYDROSTATIC` outside 1-D plane: error | `atmosphere.hydrostatic = true` with `run.geometry` other than `plane_1d`: error | kept |
+| 18 | 474, 481 `ANDERSON_*` set with another solver, `NEWTON_*` likewise | `[solver.anderson]` only with `method = "anderson"`, `[solver.newton]` only with `"newton_krylov"` | **structural** |
+| 19 | 499 `ERROR_LIMIT` set with `NG` or `FIXED_POINT`: error | `solver.error_limit` with `method = "ng"` or `"fixed_point"`: error | kept |
+| 20 | 505 `ERROR_LIMIT <= 0` | same | kept |
+| 21 | 519 Anderson or Newton-Krylov with neither limit: error | same | kept |
+| 22 | 524 other solvers without `ITER_LIMIT`: error | `solver.iter_limit` required with `ng` and `fixed_point` | kept |
+| 23 | 558 background-scattering ranges | `background.scattering.*` range checks | kept |
+| 24 | 604 `NG_DELAY`/`NG_PERIOD` with a solver other than `NG` and `FIXED_POINT`; `PRD_NG_DELAY`/`PRD_NG_PERIOD` with any solver but `NG` | `[solver.ng]` only with `ng` and `fixed_point`; `[solver.ng.prd]` only with `ng` | **structural** |
+| 25 | 613 Anderson or Newton-Krylov with `NG_ORDER != 0` | `[solver.ng]` not allowed there | **structural** |
+| 26 | 625, 639 Anderson and Newton ranges (warning, counted, then error) | range checks of `solver.anderson.*`, `solver.newton.*`; each out-of-range key is an error message | kept |
+| 27 | 652 G solver with `PRD_ITER_LIMIT != 0`; 660 `PRD_NG_ORDER != 0` | `[solver.ng.prd]` only with `ng` | **structural** |
+| 28 | 668 `COLL_RELAX_FACTOR != 1`; 675 `COLL_RELAX_NSTEP != 0` with a G solver | `[solver.ng.collisional_relaxation]` only with `ng` | **structural** |
+| 29 | 682 G solver with `HYDROSTATIC = TRUE` | `atmosphere.hydrostatic = true` with `method` other than `"ng"`: error | kept (open point 4: structural if it moved into `[solver.ng]`) |
+| 30 | 689 G solver with `LIMIT_MEMORY = TRUE` | the keyword is gone (J stays in memory) | dropped |
+| 31 | 696 G solver, `SOLVE_NE = ITERATION`, `OLD_BACKGROUND` | `chemistry.solve_ne = "iteration"`, `method` other than `"ng"`, `storage.background.reuse = true`: error | kept |
+| 32 | 703 same with `NON_ICE` | same with `chemistry.non_ice = true` | kept |
+| 33 | 716 same with `BACKGROUND_DOUBLE = FALSE` set (else forced `TRUE`) | `storage.background.double_precision = false` set in that case: error; unset: `true` | kept |
+| 34 | 726 total of the counted conflicts | one error "solver.method = ...: N settings conflict with it" after the individual messages | kept |
+| 35 | required keywords missing ("Missing input value for required keyword") | the required keys of section 2 | kept |
+| 36 | default rules: `PRD_DAMPING` 1.0 with `NG`; `PRD_ITER_LIMIT` 0 unless `NG`; `ANDERSON_EXTRAPOLATE` by geometry; `BACKGROUND_ITER_LIMIT`; `ITER_LIMIT` from `ERROR_LIMIT` | as defaults (tables) | kept |
+| 37 | `setAngleSet`, `setStokesMode`, ... unknown enumeration value: error | unknown string: error naming the allowed values | kept |
+| 38 | `S_PARABOLIC`, `DELO_PARABOLIC`: removed, error with advice | unknown value; the message keeps the advice | kept |
+
+Rows 3, 5, 6 and 9 follow the plan of Q-44 (a wishlist item): TOML is new, so the stricter rule costs no compatibility, and the legacy front end keeps its warnings.
+
+### 5.2 New checks of the TOML reader (no legacy counterpart)
+
+| Condition | Message (sketch) |
+|---|---|
+| unknown table or key; wrong type; value not in the allowed set | names the key, its type or the allowed values |
+| `atmosphere.itop_file` outside 1-D | only for plane_1d |
+| `formal_solution.interp_2d` outside 2-D, `interp_3d` outside 3-D, `source_longchar` in 1-D | only for that geometry |
+| `[ray]` outside `mode = "ray"`; missing keys of `[ray]` for the geometry | `[ray]` is for run.mode = "ray" |
+| `run.mode = "ray"` without `restart.j_file` | ray mode starts from a stored J (today `solveray` sets `OLD_J`) |
+| `run.mode = "gcheck"` with `solver.method` other than `"fixed_point"` | as the check in `gcheck` today |
+| `restart.j_file` with an active atom whose `initial` is not `"old_populations"` | legacy forces it (`readAtomicModels`); here the converter writes it and a hand-written file must say it |
+| `storage.background.file` or `reuse` with `store = "memory"` | needs the file store |
+| `chemistry.non_ice = true` without `non_ice_file` | B-105 |
+| `angles.n_inclination`/`n_azimuth` without `set = "gl"`; `set = "gl"` without them | |
+| `polarization.field_format`, `b_char_tesla` without `field_file` (the second is row 15) | |
+| `abundances.override` / `scale` before F-13/F-14 | unknown key |
+| `restart.*` and `output.*` paths: not opened here (the writer/reader reports) | not a check |
+
+### 5.3 Atom, molecule and ray lists
+
+| Legacy (`readAtomicModels`, `readMolecularModels`, `solveray`) | In TOML | Kind |
+|---|---|---|
+| atom list file cannot be opened | the atom file cannot be opened (reported when read) | kept |
+| 0 atoms accepted (B-90) | at least one `[[atoms]]` | new |
+| first atom is not hydrogen (`strstr(ID, "H ")`) | same check on the atom ID of `atoms[0]`, exact | kept (B-62 question open) |
+| duplicate atom ID (substring match) | same, exact | kept |
+| unknown initial solution; `ACTIVE`, `OLD_POPULATIONS` by substring (B-101) | `initial` and `active` have their types: **structural** | structural |
+| `PASSIVE` with `ZERO_RADIATION` | `active = false` with `initial = "zero_radiation"`: error, same text | kept |
+| passive hydrogen with `OLD_POPULATIONS` | same text | kept |
+| `OLD_POPULATIONS` without a file | `populations_file` required with `initial = "old_populations"` | kept |
+| populations file with `LTE_POPULATIONS` (passive: warning; active: ignored) | `populations_file` only with `old_populations`: error | new |
+| active atoms forced to `OLD_POPULATIONS` with `OLD_J` | `restart.j_file` check (5.2) | kept, moved |
+| molecules: count < 1; first is not exactly H2; duplicate; H2 not `molecules[0]` | same, on the molecule IDs | kept |
+| molecules: unknown initial solution (only `OLD_POPULATIONS`, `LTE_POPULATIONS`) | `initial` allows `"lte"` and `"old_populations"`: **structural** | structural |
+| `ray.input`: `muz` in (0, 1]; 2-D `mux` in (-1, 1), `muz` in (0, 1], `mux^2 + muz^2 <= 1 + MU_SUMSQ_TOL`; 3-D `mux`, `muy` in (-1, 1), `mux^2 + muy^2 < 1` (B-34) | range checks of `ray.muz`, `ray.mux`, `ray.muy` | kept |
+| `ray.input`: wavelength count and indices (`fscanf` to the end of the file) | `ray.wavelengths` is an array; indices checked against the grid when read | kept |
+
+## 6. Dropped and replaced keywords
+
+Five of the 92 keywords have no key. Every other keyword maps to exactly one key (`mapping.tsv`).
+
+| legacy keyword | legacy default | fate | reason |
+|---|---|---|---|
+| `ATOMS_FILE` | `(none)` | replaced | the file `atoms.input` becomes the array `[[atoms]]`; the converter reads the file named by the keyword |
+| `MOLECULES_FILE` | `(none)` | replaced | the file `molecules.input` becomes the array `[[molecules]]`; the converter reads the file named by the keyword |
+| `COOLING_OUTPUT` | `none` | dropped | parsed into `input.coolingFile` and used nowhere (Q-69); the legacy front end warns "ignored" |
+| `LIMIT_MEMORY` | `FALSE` | dropped | J and the profiles stay in memory; storage policies replace it (LIBRARY §7, Q-76 (c)); the legacy front end keeps it until Q-76 (c), then warns |
+| `PRINT_CPU` | `0` | dropped | always-on statistics replace `time.out` and the CPU timer (LIBRARY §3.9, Q-79 (a)); the legacy key warns |
+
+## 7. Examples
+
+Both are real regression cases; the legacy files are shown without comment lines and blank lines (the shipped files are mostly comments). The TOML files
+are written by hand with the rules of section 4, their `[[atoms]]` and `[[molecules]]` blocks generated from the list files, and checked to parse
+with `tomllib` and to use only keys of this schema (`make_config.py`).
+
+### 7.1 One-dimensional Ca II (`examples/rhf1d`, regression case `1d/fieldfree`)
+
+H (passive, LTE) and 10 other passive metals, Ca II active from zero radiation with PRD, 12 molecules, a magnetic field read in field-free mode,
+5 Gauss-Legendre rays, Anderson (the default). The shipped example is the case itself: `fieldfree` sets only `STOKES_MODE = FIELD_FREE`, which it already has.
+
+`keyword.input`:
+
+```
+ATMOS_FILE = ../../Atmos/FALC_82.atmos
+ABUND_FILE = ../../Atoms/abundance.input
+NRAYS = 5
+ATOMS_FILE = atoms.input
+MOLECULES_FILE = molecules.input
+N_MAX_SCATTER = 2
+I_SUM = -1
+N_MAX_ITER = 25
+ITER_LIMIT = 1.0E-2
+PRD_N_MAX_ITER = 3
+PRD_ANGLE_DEP = PRD_ANGLE_AVER
+J_FILE          = J.dat
+STARTING_J      = NEW_J
+BACKGROUND_FILE = background.dat
+OLD_BACKGROUND  = FALSE
+KURUCZ_PF_DATA = ../../Atoms/pf_Kurucz.input
+KURUCZ_DATA = kurucz.input
+SPECTRUM_OUTPUT = spectrum.out
+OPACITY_OUTPUT  = opacity.out
+RADRATE_OUTPUT  = radrate.out
+COLLRATE_OUTPUT = collrate.out
+DAMPING_OUTPUT  = damping.out
+VMICRO_CHAR = 3.0
+VMACRO_TRESH = 0.0
+S_INTERPOLATION = S_BEZIER3
+S_INTERPOLATION_STOKES = DELO_BEZIER3
+VACUUM_TO_AIR = TRUE
+STOKES_INPUT = ./FALC_82_500G_45.B
+STOKES_MODE = FIELD_FREE
+B_STRENGTH_CHAR = 0.05
+PRINT_CPU = TRUE
+N_THREADS = 4
+```
+
+`atoms.input` (12 atoms; the shipped file also has `#` header lines):
+
+```
+12
+../../Atoms/H_6.atom        PASSIVE     LTE_POPULATIONS
+../../Atoms/C.atom	      PASSIVE     LTE_POPULATIONS
+../../Atoms/O.atom          PASSIVE     LTE_POPULATIONS
+../../Atoms/Si.atom	      PASSIVE     LTE_POPULATIONS
+../../Atoms/Al.atom	      PASSIVE     LTE_POPULATIONS
+../../Atoms/CaII.atom       ACTIVE      ZERO_RADIATION    pops.CA.out
+../../Atoms/Fe.atom	      PASSIVE     LTE_POPULATIONS
+../../Atoms/He.atom         PASSIVE     LTE_POPULATIONS
+../../Atoms/Mg.atom         PASSIVE     LTE_POPULATIONS
+../../Atoms/N.atom	      PASSIVE     LTE_POPULATIONS
+../../Atoms/Na.atom         PASSIVE     LTE_POPULATIONS
+../../Atoms/S.atom	      PASSIVE     LTE_POPULATIONS
+```
+
+`molecules.input`: 12 lines, all `PASSIVE LTE_POPULATIONS`:
+
+```
+12
+../../Molecules/H2.molecule      PASSIVE    LTE_POPULATIONS
+../../Molecules/H2+.molecule     PASSIVE    LTE_POPULATIONS
+../../Molecules/C2.molecule      PASSIVE    LTE_POPULATIONS
+../../Molecules/N2.molecule      PASSIVE    LTE_POPULATIONS
+../../Molecules/O2.molecule      PASSIVE    LTE_POPULATIONS
+../../Molecules/CH.molecule      PASSIVE    LTE_POPULATIONS
+../../Molecules/CO.molecule      PASSIVE    LTE_POPULATIONS
+../../Molecules/CN.molecule      PASSIVE    LTE_POPULATIONS
+../../Molecules/NH.molecule      PASSIVE    LTE_POPULATIONS
+../../Molecules/NO.molecule      PASSIVE    LTE_POPULATIONS
+../../Molecules/OH.molecule      PASSIVE    LTE_POPULATIONS
+../../Molecules/H2O.molecule     PASSIVE    LTE_POPULATIONS
+```
+
+`kurucz.input`: one line, `## ../../Atoms/Kurucz/gf0620.10`, commented out, so no line list is read.
+
+The TOML (`CONFIG` of the same run):
+
+```toml
+# rhf1d example (= regression case 1d/fieldfree), converted.
+# Converted from keyword.input, atoms.input, molecules.input; kurucz.input names no files.
+
+[run]
+geometry = "plane_1d"        # the program that was started (rhf1d)
+threads = 4                  # N_THREADS
+
+[atmosphere]
+file = "../../Atmos/FALC_82.atmos"
+
+[abundances]
+file = "../../Atoms/abundance.input"
+
+[data]
+dir = "../../Atoms"          # KURUCZ_PF_DATA equals dir + its standard name: no key of its own
+
+[angles]
+n_rays = 5                   # NRAYS; ANGLE_SET not set: Gauss-Legendre
+
+[wavelengths]
+vacuum_to_air = true
+
+[lines]
+vmicro_kms = 3.0
+vmacro_threshold_kms = 0.0
+
+[background.kurucz]
+line_lists = []              # KURUCZ_DATA = kurucz.input; the list file has no active lines
+
+[background.scattering]
+n_max_scatter = 2
+
+[formal_solution]
+source = "bezier3"
+source_stokes = "delo_bezier3"
+
+[polarization]
+mode = "field_free"
+field_file = "./FALC_82_500G_45.B"
+b_char_tesla = 0.05
+
+[prd]
+n_max_iter = 3
+angle_dependence = "averaged"
+
+[solver]
+n_max_iter = 25
+iter_limit = 1.0e-2
+i_sum = -1
+
+[storage.background]
+store = "file"               # Q-75: set because BACKGROUND_FILE was; until then always the file
+file = "background.dat"
+reuse = false                # OLD_BACKGROUND = FALSE
+
+[output]
+spectrum_file = "spectrum.out"
+opacity_file = "opacity.out"
+radrate = true               # RADRATE_OUTPUT = radrate.out: the name is built from the atom ID
+collrate = true
+damping = true
+j_file = "J.dat"             # J_FILE; STARTING_J = NEW_J: no [restart] table
+
+# PRINT_CPU = TRUE: dropped (statistics are always on)
+
+[[atoms]]
+file = "../../Atoms/H_6.atom"
+
+[[atoms]]
+file = "../../Atoms/C.atom"
+
+[[atoms]]
+file = "../../Atoms/O.atom"
+
+[[atoms]]
+file = "../../Atoms/Si.atom"
+
+[[atoms]]
+file = "../../Atoms/Al.atom"
+
+[[atoms]]
+# atoms.input also names pops.CA.out (an output name; ignored)
+file = "../../Atoms/CaII.atom"
+active = true
+initial = "zero_radiation"
+
+[[atoms]]
+file = "../../Atoms/Fe.atom"
+
+[[atoms]]
+file = "../../Atoms/He.atom"
+
+[[atoms]]
+file = "../../Atoms/Mg.atom"
+
+[[atoms]]
+file = "../../Atoms/N.atom"
+
+[[atoms]]
+file = "../../Atoms/Na.atom"
+
+[[atoms]]
+file = "../../Atoms/S.atom"
+
+[[molecules]]
+file = "../../Molecules/H2.molecule"
+
+[[molecules]]
+file = "../../Molecules/H2+.molecule"
+
+[[molecules]]
+file = "../../Molecules/C2.molecule"
+
+[[molecules]]
+file = "../../Molecules/N2.molecule"
+
+[[molecules]]
+file = "../../Molecules/O2.molecule"
+
+[[molecules]]
+file = "../../Molecules/CH.molecule"
+
+[[molecules]]
+file = "../../Molecules/CO.molecule"
+
+[[molecules]]
+file = "../../Molecules/CN.molecule"
+
+[[molecules]]
+file = "../../Molecules/NH.molecule"
+
+[[molecules]]
+file = "../../Molecules/NO.molecule"
+
+[[molecules]]
+file = "../../Molecules/OH.molecule"
+
+[[molecules]]
+file = "../../Molecules/H2O.molecule"
+```
+
+What the conversion did that is not a rename: `NRAYS` with no `ANGLE_SET` gives only `n_rays`; `KURUCZ_PF_DATA` is absorbed into `data.dir`; `KURUCZ_DATA`'s list file
+gives an empty array; `STARTING_J = NEW_J` is the absence of `[restart]`; `RADRATE_OUTPUT` and the other two switches become booleans; `PRINT_CPU` and
+`ATOMS_FILE`/`MOLECULES_FILE` are gone; the fourth column of the Ca II line is dropped (an output name). `solver.method`, `prd.damping` and `solver.anderson.*` are
+not written: not set.
+
+### 7.2 Two-dimensional, Anderson, full Stokes (`examples/rhsc2d`, regression case `2d/fullstokes`)
+
+The shipped 2-D example plus the settings of the regression case `fullstokes` (`STOKES_INPUT`, `STOKES_MODE = FULL_STOKES`), and, added here to make Anderson and its limits
+explicit, `B_STRENGTH_CHAR`, `SOLVER`, `ANDERSON_DEPTH`, `ANDERSON_EXTRAPOLATE` and `ERROR_LIMIT` (the last block of lines). `atoms.input` is the 1-D one with `H.atom` in
+place of `H_6.atom` (12 atoms); `molecules.input` is the 1-D one plus `MgH` (13 molecules). Their TOML form is at the end of the file below.
+
+`keyword.input`:
+
+```
+ATMOS_FILE = ../../Atmos/FALC_03x82.atmos
+ABUND_FILE = ../../Atoms/abundance.input
+ANGLE_SET = SET_GL_3X2
+ATOMS_FILE = atoms.input
+MOLECULES_FILE = molecules.input
+N_MAX_SCATTER = 3
+I_SUM = -1
+N_MAX_ITER = 25
+ITER_LIMIT = 1.0E-2
+PRD_N_MAX_ITER = 3
+PRD_ANGLE_DEP = FALSE
+XRD = FALSE
+J_FILE          = J.dat
+STARTING_J      = NEW_J
+BACKGROUND_FILE = background.dat
+KURUCZ_PF_DATA = ../../Atoms/pf_Kurucz.input
+OPACITY_OUTPUT  = opacity.out
+RADRATE_OUTPUT  = radrate.out
+COLLRATE_OUTPUT = collrate.out
+DAMPING_OUTPUT  = damping.out
+VMICRO_CHAR = 3.0
+VMACRO_TRESH = 1.0E-1
+LAMBDA_REF = 0.0
+VACUUM_TO_AIR = TRUE
+S_INTERPOLATION = S_BEZIER3
+INTERPOLATE_2D = BEZIER_2D
+S_INTERPOLATION_LONGCHAR = S_LINEAR
+PRINT_CPU = TRUE
+N_THREADS = 0
+
+STOKES_INPUT = field_2d.B
+STOKES_MODE = FULL_STOKES
+B_STRENGTH_CHAR = 0.1
+SOLVER = ANDERSON
+ANDERSON_DEPTH = 8
+ANDERSON_EXTRAPOLATE = POPULATIONS_RHO
+ERROR_LIMIT = 1.0E-3
+```
+
+The TOML:
+
+```toml
+# rhsc2d example with Anderson and full Stokes (regression case 2d/fullstokes,
+# plus the lines added at the end of keyword.input), converted.
+
+[run]
+geometry = "plane_2d"        # N_THREADS = 0 means 1 thread: the default, no key
+
+[atmosphere]
+file = "../../Atmos/FALC_03x82.atmos"
+
+[abundances]
+file = "../../Atoms/abundance.input"
+
+[data]
+dir = "../../Atoms"
+
+[angles]
+set = "gl"                   # ANGLE_SET = SET_GL_3X2
+n_inclination = 3
+n_azimuth = 2
+
+[wavelengths]
+reference_nm = 0.0           # LAMBDA_REF
+vacuum_to_air = true
+
+[lines]
+vmicro_kms = 3.0
+vmacro_threshold_kms = 0.1
+
+[background.scattering]
+n_max_scatter = 3
+
+[formal_solution]
+source = "bezier3"
+source_longchar = "linear"
+interp_2d = "bezier"
+
+[polarization]
+mode = "full_stokes"
+field_file = "field_2d.B"    # the regression harness uses an absolute path here
+b_char_tesla = 0.1
+
+[prd]
+n_max_iter = 3
+angle_dependence = "averaged"
+xrd = false
+
+[solver]
+method = "anderson"
+n_max_iter = 25
+iter_limit = 1.0e-2
+error_limit = 1.0e-3
+i_sum = -1
+
+[solver.anderson]
+depth = 8
+extrapolate = "populations_rho"   # also the 2-D/3-D default
+
+[storage.background]
+store = "file"               # Q-75
+file = "background.dat"
+
+[output]
+opacity_file = "opacity.out"
+radrate = true
+collrate = true
+damping = true
+j_file = "J.dat"
+
+[[atoms]]
+file = "../../Atoms/H.atom"
+
+[[atoms]]
+file = "../../Atoms/C.atom"
+
+[[atoms]]
+file = "../../Atoms/O.atom"
+
+[[atoms]]
+file = "../../Atoms/Si.atom"
+
+[[atoms]]
+file = "../../Atoms/Al.atom"
+
+[[atoms]]
+# atoms.input also names pops.CA.out (an output name; ignored)
+file = "../../Atoms/CaII.atom"
+active = true
+initial = "zero_radiation"
+
+[[atoms]]
+file = "../../Atoms/Fe.atom"
+
+[[atoms]]
+file = "../../Atoms/He.atom"
+
+[[atoms]]
+file = "../../Atoms/Mg.atom"
+
+[[atoms]]
+file = "../../Atoms/N.atom"
+
+[[atoms]]
+file = "../../Atoms/Na.atom"
+
+[[atoms]]
+file = "../../Atoms/S.atom"
+
+[[molecules]]
+file = "../../Molecules/H2.molecule"
+
+[[molecules]]
+file = "../../Molecules/H2+.molecule"
+
+[[molecules]]
+file = "../../Molecules/C2.molecule"
+
+[[molecules]]
+file = "../../Molecules/N2.molecule"
+
+[[molecules]]
+file = "../../Molecules/O2.molecule"
+
+[[molecules]]
+file = "../../Molecules/CH.molecule"
+
+[[molecules]]
+file = "../../Molecules/CO.molecule"
+
+[[molecules]]
+file = "../../Molecules/CN.molecule"
+
+[[molecules]]
+file = "../../Molecules/NH.molecule"
+
+[[molecules]]
+file = "../../Molecules/NO.molecule"
+
+[[molecules]]
+file = "../../Molecules/OH.molecule"
+
+[[molecules]]
+file = "../../Molecules/H2O.molecule"
+
+[[molecules]]
+file = "../../Molecules/MgH.molecule"
+```
+
+Here `NRAYS` is absent (derived from the set), `SET_GL_3X2` became `set = "gl"` with its two integers, `N_THREADS = 0` is the default 1 thread, `SOLVER = ANDERSON` is written because it was set,
+and `J_FILE` and `BACKGROUND_FILE` give today's scratch behaviour (`output.j_file`, the file store); a new TOML run would leave them out and keep the background in memory.
+
+## 8. Open points
+
+Each is a naming or structure choice I was unsure about: my pick, the alternative.
+
+1. **Geometry values.** Pick `"plane_1d"`, `"plane_2d"`, `"plane_3d"` (snake_case, enumerations as for the rest). Alternative: `"1d-plane"` as in the example of LIBRARY §3.1; that text is an example, not a decision, so I did not take it as one.
+2. **Angle sets.** Pick `angles.set = "gl"` with `n_inclination` and `n_azimuth` as integers (typed, nothing to parse), and `"gauss_legendre"` for the 1-D default (legacy `NO_SET`). Alternatives: keep the string `"gl_3x2"` (closer to the legacy value, a parser inside the reader); or a list of mu and weights (Q-44's remark about F-5, a physics-option change, not in this step). TOML also follows the stricter Q-44 rules (no `n_rays` with the one-ray sets, no multi-D set in 1-D).
+3. **Units in key names.** Pick the suffix for dimensional quantities (`vmicro_kms`, `reference_nm`, `b_char_tesla`, `metallicity_dex`), and `vmacro_threshold_kms` (fixes the `TRESH` typo). Alternative: the legacy names with the unit in a comment (`vmicro_char`): shorter, the unit is then only in the documentation.
+4. **`hydrostatic` and the Ng table.** Pick `atmosphere.hydrostatic` with a remaining check against the G solvers (LIBRARY §7 calls it "a 1-D step of the NG solver"). Alternative: `[solver.ng] hydrostatic`, structural for `anderson` and `newton_krylov` but then wrong for `fixed_point`, which shares `[solver.ng]` for its Ng control. Related: `fixed_point` using `[solver.ng]` keeps one key per legacy `NG_*` keyword; the alternative `[solver.fixed_point]` would give `NG_ORDER` two TOML homes.
+5. **F-13 and F-14 in the schema.** Pick `[abundances.override]` (a sub-table: `Fe = 7.30`) and `abundances.scale`. Alternative: element symbols directly in `[abundances]` as written in F-13 and LIBRARY A3: terser, but element symbols and schema keys then share one namespace and a typo in a key name would read as an element.
+6. **Exports and fixed names.** Pick booleans for `metals`, `molecules`, `brs` and file names for `j_file`, `jgas_file`; the other outputs keep fixed names (survey P5-9, my call there). `J20.out` has no name of its own and sits next to `j_file`. Alternative: a name for every file (`input.out`, `flux.out`, `pops.XX.out`, ...): flexible, 25 more keys.
+7. **List defaults.** Pick `active = false` and `initial = "lte"` as defaults in `[[atoms]]` and `[[molecules]]`, so that the 20 passive entries of an example are one line each. Alternative: both required, as the legacy columns are (more to type; no "why is this passive" question for a missing key).
+8. *Settled (main session, 2026-12-04): the converter reproduces the legacy file set, and the Q-72 (c) test compares every file (`--exact-all`).* **Converted runs and scratch files.** The converter writes what the keywords say, so a converted run keeps the background in the file store (`BACKGROUND_FILE` was set), but PRD weights and Imu in memory, and no `metals.out`, `molecules.out`, `brs.out` analysis copy. The numbers are the same, the file set differs from the legacy run. Alternative: write `store = "file"` for all three and the exports `true` when converting, to reproduce the file set exactly (the byte-identical test of Q-72 c compares spectra and results, not scratch files [needs your decision on what it compares]).
+9. **`solver.i_sum` default.** Pick `-1` (every shipped example sets it; the code documents it as the usual choice) instead of required. Alternative: required, as legacy.
+10. *Settled (main session): strict, as picked; the user's rule for conflicting keywords is to stop with a clear error, never to override silently.* **Strictness.** TOML is stricter than legacy: unknown keys, keys that legacy only warns about and ignores (rows 3, 5, 6, 9, 15 of section 5), and keys of the wrong geometry are errors, and the converter drops them with a comment. Integers are accepted for floats. Alternative: warnings as in legacy, which is the "silent override" the keyword-validation rule excludes.
+
+## 9. Not mapped, not checked
+
+- **Everything mapped.** All 92 keywords have a key or a stated fate (section 6); the three input files and `ray.input` have their fields in `[[atoms]]`, `[[molecules]]` and `[ray]`.
+- **Not in TOML on purpose**: the command line (`-i`, `-l`, `-q`, `-s`, the `gcheck` options); `contribute.input` and `flow.input` (`backgrcontr` and `chartflow` are retired, Q-C); the `[checkpoint]` table of LIBRARY §3.8 (phase 6).
+- **[unverified]**: that `BACKGROUND_*` (N-51) is 1-D only (the keyword documentation says so, `options.c` does not check it, I did not trace the code); the wording of `NON_ICE` (the code reads `molecules.out` with it; I did not trace what ICE stands for in `readMolecules`); that `tomlc17` implements TOML v1.0 with arrays of tables and integer/float distinction as assumed (not checked; version and licence are checked in the first commit of Q-72 b); the exact spelling of the thread environment variable of LIBRARY §7.
+- **Order of keys in a file** is free; `rh --convert` writes the table order of section 3.
+- **`--show-config`** (Q-72 b) is not designed here beyond "effective values, derived values as comments".
