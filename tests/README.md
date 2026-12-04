@@ -145,6 +145,21 @@ to the peak. The defaults are based on the noise of unmodified code against
 itself (about 1e-11 in 1-D and 3-D, 2e-9 in the ill-conditioned 2-D
 example), since floating-point sums depend on thread count. Use `--exact`
 for changes that must not alter a single bit (memory management).
+`--exact-all` (Q-70, phase 5 of the library track) also compares **every
+regular file** of the 1-thread run directories with the baseline's, byte for
+byte, so that a change of any output file shows: the cases and `2d/mem`, not the
+files the harness writes (`log.log`, `time.txt`) nor `time.out` and `stats.toml` (excluded at the top of the run directory only).
+The comparison fails when a run directory is missing or empty, or lacks `spectrum.out`; symlinks are
+counted, not followed, and differ when on one side only or with other targets.
+A file on one side only fails unless named in `--allow-missing NAME[,NAME...]`
+(glob patterns). The comparisons at more threads are those of `--exact` (the
+order of the records of `background.dat` and `brs.out`, and the spectra at the
+1e-9 level, change from run to run there). The baseline must be a CMake build
+of `modernize` or `chrysalis`: with an upstream baseline (built with its
+makefiles) the option stops, since the set of files differs. The report has one
+line per case (files compared, identical, differing, missing) and, under a
+failure, each differing file with its size on both sides and the first
+differing offset.
 
 The log, `keyword.input` and timing of the runs behind every failure (both
 sides of a comparison, in subdirectories named like the run directories; for

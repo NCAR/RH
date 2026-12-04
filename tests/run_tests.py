@@ -16,6 +16,29 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
   --exact          require byte-identical output between baseline and
                    candidate at 1 thread. Use for pure refactors / memory
                    management; leave off when summation order may change.
+  --exact-all      with --exact semantics, and in addition compare every
+                   regular file of the candidate's 1-thread run directory
+                   with the baseline's, byte for byte (the cases and the
+                   2d/mem case; not 1d/kurucz_blank, which has no baseline run).
+                   Excluded, at the top of the run directory only: the
+                   files the harness writes (log.log, time.txt), time.out
+                   and stats.toml. Fails too when a run directory is missing
+                   or empty, or lacks spectrum.out. A file on one side
+                   only fails, unless named in --allow-missing. Only the
+                   baseline-vs-candidate comparisons at 1 thread are
+                   compared this way; the comparisons at other thread
+                   counts (candidate against its own 1-thread run) are
+                   unchanged, since background.dat and brs.out differ in
+                   record order, and the spectra at the 1e-9 level, from
+                   run to run with more threads. Refused for an upstream RH
+                   baseline (built with its makefiles), whose set of files
+                   differs: the baseline must be a CMake build of modernize
+                   or chrysalis. Reports per case: files compared,
+                   identical, differing (sizes, first differing offset),
+                   missing
+  --allow-missing NAMES
+                   comma-separated names or glob patterns of files that may
+                   exist on one side only (with --exact-all)
   --tol X          allowed relative difference otherwise. Defaults are set per
                    geometry from the noise of unmodified code against itself
                    at different thread counts: 1e-9 (1-D, 3-D) and 1e-7 (2-D,
@@ -77,11 +100,12 @@ def fail(message):
 
 def parse_args(argv):
     """The options, in order, as the old loop read them."""
-    o = dict(baseline="", candidate="", asan="", exact=False, tol="", threads="3 8",
+    o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False,
+             allow_missing="", tol="", threads="3 8",
              memtol="1.05", only="", skip="", work=os.path.join(HERE, "work"))
     with_value = {"--baseline": "baseline", "--candidate": "candidate", "--asan": "asan",
                   "--tol": "tol", "--threads": "threads", "--memtol": "memtol",
-                  "--only": "only", "--skip": "skip", "--work": "work"}
+                  "--only": "only", "--skip": "skip", "--work": "work", "--allow-missing": "allow_missing"}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -94,6 +118,9 @@ def parse_args(argv):
         elif a == "--exact":
             o["exact"] = True
             i += 1
+        elif a == "--exact-all":
+            o["exact"] = o["exact_all"] = True
+            i += 1
         elif a in ("-h", "--help"):
             sys.stdout.write(HELP)
             sys.exit(0)
@@ -102,6 +129,8 @@ def parse_args(argv):
     if not (o["baseline"] and o["candidate"]):
         sys.stdout.write(USAGE)
         sys.exit(1)
+    if o["allow_missing"] and not o["exact_all"]:
+        fail("--allow-missing needs --exact-all")
     for t in o["threads"].split():
         if not (t.isdigit() and int(t) > 0):
             fail("--threads needs positive integers, not '%s'" % t)
@@ -125,6 +154,8 @@ class Suite:
     def __init__(self, o):
         self.o = o
         self.exact = o["exact"]
+        self.exact_all = o["exact_all"]
+        self.allow_missing = [p for p in o["allow_missing"].split(",") if p]
         self.tol = o["tol"]
         self.threads = o["threads"].split()
         self.npass = self.nfail = self.nskip = 0
@@ -218,6 +249,21 @@ class Suite:
             stokes=True if keywords.has_stokes_input(os.path.join(a, "keyword.input")) else None)
         return status == 0, text
 
+    # Files the harness writes into the run directories, and files that are
+    # not results (time.out: Q-..., removed in phase 5; stats.toml: later)
+    EXCLUDE_ALL = ("log.log", "time.txt", "time.out", "stats.toml")
+
+    def compare_all(self, cid, a, b):
+        """--exact-all: every file of the run directories a (baseline) and b
+        (candidate), byte for byte; one line per case, the problems under it."""
+        if not self.exact_all:
+            return
+        ok, text, lines = compare.compare_dirs(a, b, exclude=self.EXCLUDE_ALL,
+                                               allow_missing=self.allow_missing)
+        self.record("PASS" if ok else "FAIL", "%s all files vs baseline" % cid, text, [a, b])
+        for l in lines:
+            print("       " + l)
+
     # -- the cases ---------------------------------------------------------
     def run_case(self, geom, name, mods):
         cid = "%s/%s" % (geom, name)
@@ -238,6 +284,7 @@ class Suite:
             return
         ok, text = self.compare(B1, C1, geom, exact=self.exact)
         self.record("PASS" if ok else "FAIL", "%s candidate N=1 vs baseline" % cid, text, [B1, C1])
+        self.compare_all(cid, B1, C1)
 
         for n in self.threads:
             self.prepare(geom, name, "cand", n, mods)
@@ -347,6 +394,7 @@ class Suite:
         text = "candidate %d MB vs baseline %d MB (%s)" % (cm, bm, note)
         self.record("PASS" if cm <= bm * float(self.o["memtol"]) else "FAIL", "2d/mem peak memory", text,
                     [B, C])
+        self.compare_all("2d/mem", B, C)
 
     def run_kurucz_blank_case(self):
         """A Kurucz list with a leading blank line (as downloaded from the
@@ -421,6 +469,10 @@ class Suite:
             if not tree.tree_sanitized(asan) and os.path.isfile(
                     os.path.join(self.asan_bin, "CMakeCache.txt")):
                 fail("--asan %s: %s is not configured with -DRH_SANITIZE" % (asan, self.asan_bin))
+        if o["exact_all"] and not os.path.isfile(os.path.join(self.base_bin, "CMakeCache.txt")):
+            fail("--exact-all: the baseline %s is not a CMake build (upstream RH, built with its "
+                 "makefiles?): its set of files differs from ours. Use a build of modernize or "
+                 "chrysalis" % base)
         self.cand_src = tree.tree_src(cand)
         self.wd = workdir.WorkDir(self.cand_src, o["work"], relink=True, announce=False)
         self.work = self.wd.path
@@ -445,8 +497,14 @@ class Suite:
         print("baseline : " + self.base_bin)
         print("candidate: " + self.cand_bin + ("   (ASan: %s)" % self.asan_bin if asan else ""))
         print("mode     : %s, threads: %s" % (
+            "byte-identical, all files" if self.exact_all else
             "byte-identical" if self.exact else "tolerance " + (self.tol or "per geometry"),
             o["threads"]))
+        if self.exact_all:
+            print("--exact-all: every file of the 1-thread runs against the baseline's (excluding %s%s);\n"
+                  "the thread-count comparisons (N > 1) are as for --exact, spectrum only"
+                  % (", ".join(self.EXCLUDE_ALL),
+                     "; may be one-sided: " + ", ".join(self.allow_missing) if self.allow_missing else ""))
         print()
 
         # An OSError of a case (a directory that cannot be made, a program that
