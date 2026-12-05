@@ -205,8 +205,13 @@ add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c)
 target_link_libraries(rh_io PUBLIC rh)
 
 # rh_geometry (Q-73, phase 5): the three geometries (src/geometry/plane1d,
-# cart2d, cart3d) in one library, with what the programs call of them
-# (program.c of each geometry, select.c: geometryprogram.h). Their names
+# cart2d, cart3d), with what the programs call of them (program.c of each
+# geometry, select.c: geometryprogram.h). One static library per geometry
+# (rh_geom1d, rh_geom2d, rh_geom3d), so that no archive has two members of
+# the same name (formal.c.o of each geometry), which `ar x` and Apple's
+# libtool do not handle; rh_geometry_select (select.c) uses all three; and
+# rh_geometry, an INTERFACE target, links them: what programs and tests
+# link. Their names
 # are per geometry (initRays_1D, initRays_2D, ...), so that they link into
 # one binary; the core reaches them only through rh->ops (geometryops.h),
 # which rhSelectGeometry sets from the topology, and so librh.a has no
@@ -220,15 +225,22 @@ set(rh_geometry_cart2d anglequad bezier_2D formal geometry piecestokes_2D
 set(rh_geometry_cart3d anglequad bezier_3D formal geometry piecestokes_3D
   piecewise_3D program project readatmos_xdr rii solvelong writeflux_xdr
   writegeom_xdr)
-set(rh_geometry_sources ${RH_SRC}/geometry/select.c)
-foreach(dir plane1d cart2d cart3d)
+foreach(pair plane1d:rh_geom1d cart2d:rh_geom2d cart3d:rh_geom3d)
+  string(REPLACE ":" ";" pair ${pair})
+  list(GET pair 0 dir)
+  list(GET pair 1 lib)
+  set(sources)
   foreach(name ${rh_geometry_${dir}})
-    list(APPEND rh_geometry_sources ${RH_SRC}/geometry/${dir}/${name}.c)
+    list(APPEND sources ${RH_SRC}/geometry/${dir}/${name}.c)
   endforeach()
+  add_library(${lib} STATIC ${sources})
+  target_include_directories(${lib} PUBLIC ${RH_SRC}/geometry PRIVATE ${RH_SRC}/program)
+  target_link_libraries(${lib} PUBLIC rh)
 endforeach()
-add_library(rh_geometry STATIC ${rh_geometry_sources})
-target_include_directories(rh_geometry PUBLIC ${RH_SRC}/geometry PRIVATE ${RH_SRC}/program)
-target_link_libraries(rh_geometry PUBLIC rh)
+add_library(rh_geometry_select STATIC ${RH_SRC}/geometry/select.c)
+target_link_libraries(rh_geometry_select PUBLIC rh_geom1d rh_geom2d rh_geom3d)
+add_library(rh_geometry INTERFACE)
+target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 if(RH_HAVE_FEENABLEEXCEPT)
   set_property(SOURCE ${RH_SRC}/runtime/fpehandler.c APPEND PROPERTY
                COMPILE_DEFINITIONS HAVE_FEENABLEEXCEPT)

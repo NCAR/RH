@@ -61,7 +61,7 @@
 	   bytes by ASan's count; "unknown" without either. Before run 1 it
 	   reports "twosolves: heap before run 1: B bytes (C)", C the counter
 	   (asan, glibc), and at the end, after freeing everything (freeRun,
-	   freeGeometry_1D, freeGrid_1D, freeTables, Q-68), "twosolves: heap after free: B
+	   freeGeometry, freeGrid, freeTables, Q-68), "twosolves: heap after free: B
 	   bytes (C)"; then it clears both
 	   states, so that LeakSanitizer reports whatever the free path
 	   missed. In mode fresh the first instance is freed before the
