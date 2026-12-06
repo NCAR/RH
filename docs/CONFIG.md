@@ -32,7 +32,7 @@ The command line keeps `-l`, `-q`, `-V` and the options of `gcheck`; `--show-key
 - **Defaults** are those of `optionsInit`. Where a default depends on the geometry or on other keys, the table says so and the rule is the one in
   `optionsInit`/`optionsFinish`. The "Overriding default value" warning for `KEYWORD_DEFAULT` keywords is gone.
 - **Required** keys: `atmosphere.file`, `abundances.file`, `lines.vmicro_kms`, `solver.n_max_iter`, at least one limit (`solver.iter_limit` or
-  `solver.error_limit`, as today), at least one `[[atoms]]` and one `[[molecules]]`, and `run.geometry` from Q-73. Legacy also required
+  `solver.error_limit`, as today), at least one entry in `species.atoms` and one in `species.molecules`, and `run.geometry` from Q-73. Legacy also required
   `J_FILE`, `BACKGROUND_FILE`, `STARTING_J`, `KURUCZ_PF_DATA`, `ATOMS_FILE`, `MOLECULES_FILE`, `I_SUM`; they are optional, replaced or defaulted here.
 - **Two front ends, one table.** The legacy front end keeps today's names, messages, defaults and quirks (phase 5 rule); the TOML reader uses the TOML
   names in its messages and the checks of section 5. Where TOML is stricter than legacy the check is marked "new".
@@ -73,10 +73,10 @@ Sub-tables that are valid for one solver only are the structural form of the leg
 | `[output]` | 13 | 8 | Q-78 |
 | `[ray]` | 6 | 1 | Q-73 |
 | `[profile]` | 1 | 0 | Q-79 |
-| `[[atoms]]` | 5 | 0 (file columns) | Q-77 |
-| `[[molecules]]` | 4 | 0 (file columns) |  |
+| `species.atoms` | 5 | 0 (file columns) | Q-77 |
+| `species.molecules` | 4 | 0 (file columns) |  |
 
-Total: 115 keys in 27 tables, plus 9 in the two arrays of tables.
+Total: 115 keys in 27 tables, plus 9 in the two arrays of inline tables of `[species]`.
 
 ### `[run]`
 
@@ -382,9 +382,33 @@ Profiling (LIBRARY §3.9). The always-on statistics need no key.
 |---|---|---|---|---|---|
 | `probes` | boolean | `false` | `true`, `false` | (new) | Q-79. Finer probes (per wavelength and thread, load balance, merges). |
 
-### `[[atoms]]`
+### `[species]`
 
-An array of tables replaces `atoms.input` (the count line goes: the count is the length of the array). The order is the order of the file. 
+`[species]` holds the two lists that replace `atoms.input` and `molecules.input`: `atoms` and `molecules`, each an array of inline tables, one table per
+atom or molecule, several per line allowed:
+
+```toml
+[species]
+atoms = [
+  { file = "H_6.atom" }, { file = "C.atom" }, { file = "O.atom" }, { file = "Si.atom" }, { file = "Al.atom" },
+  { file = "CaII.atom", active = true, initial = "zero_radiation" },
+  { file = "Fe.atom" }, { file = "He.atom" },
+]
+molecules = [
+  { file = "H2.molecule" }, { file = "H2+.molecule" }, { file = "C2.molecule" },
+  { file = "CO.molecule", active = true },
+]
+```
+
+- **Order.** Each array keeps the order of the legacy file. The order matters: hydrogen first, H2 first, and the summation order behind byte-identity.
+- **One type per array.** An entry is always an inline table, never a bare string (one type per array, and the keys of an entry can be added later without changing the form).
+- **One line per entry.** TOML 1.0 inline tables must fit on one line (1.1 allows newlines); every entry does, since an atom has at most five keys.
+- **Placement.** `[species]` is an ordinary table, so the two arrays can sit anywhere in the file (a bare top-level key, in contrast, would have to precede the first table header).
+- **Converter output.** Entries with only `file` are packed several per line (up to about 100 characters); an entry with other keys is on a line of its own; the order of the file is kept. A comment the converter writes for an entry (for example "atoms.input also names `pops.CA.out`") goes on the line above it.
+
+#### `species.atoms`
+
+The array `species.atoms` replaces `atoms.input` (the count line goes: the count is the length of the array). The order is the order of the file.
 **Hydrogen must be the first atom** (check kept; known open question, B-62, not changed here); atom IDs must be unique; there must be at least one atom (B-90).
 
 | TOML key | type | default | allowed | legacy keyword | notes |
@@ -395,9 +419,9 @@ An array of tables replaces `atoms.input` (the count line goes: the count is the
 | `populations_file` | string | required with `initial = "old_populations"` | path | atoms.input col 4 | Only with `old_populations` (input). Legacy: the field is ignored for `LTE_POPULATIONS` and `ZERO_RADIATION` (a warning for a passive LTE atom); the converter drops it and the TOML makes it an error. The output `pops.XX.out` keeps its fixed name. |
 | `radrate_file` | string | absent | path | (new) (`radrate.XX.out` of the same atom) | Q-77. PRD restart (`initScatter`): legacy reads `radrate.XX.out` of every active atom for `STARTING_J = OLD_J` with PRD lines. |
 
-### `[[molecules]]`
+#### `species.molecules`
 
-An array of tables replaces `molecules.input`. **H2 must be the first molecule and the only one with that ID** (checks kept, B-62); at least one molecule.
+The array `species.molecules` replaces `molecules.input`. **H2 must be the first molecule and the only one with that ID** (checks kept, B-62); at least one molecule.
 
 | TOML key | type | default | allowed | legacy keyword | notes |
 |---|---|---|---|---|---|
@@ -416,7 +440,7 @@ the derived pieces below. Relative paths are copied as written.
 | Legacy | TOML | Rule |
 |---|---|---|
 | program (`rhf1d`, `rhsc2d`, `rhsc3d`) | `run.geometry` | from the program that is converting (or `--geometry`) |
-| `ATOMS_FILE`, `MOLECULES_FILE` | `[[atoms]]`, `[[molecules]]` | the named list file is read; per line `active = true` iff the field is `ACTIVE`; `initial` is written when not `"lte"`, `active` when true (defaults are not written); the fourth column is `populations_file` only for `OLD_POPULATIONS`, otherwise dropped with a comment |
+| `ATOMS_FILE`, `MOLECULES_FILE` | `species.atoms`, `species.molecules` | the named list file is read; per line `active = true` iff the field is `ACTIVE`; `initial` is written when not `"lte"`, `active` when true (defaults are not written); the fourth column is `populations_file` only for `OLD_POPULATIONS`, otherwise dropped with a comment |
 | `STARTING_J = OLD_J`, `J_FILE` | `restart.j_file`, `output.j_file` | `J_FILE` is `output.j_file` always; with `OLD_J` the same value is `restart.j_file`, and every active atom gets `initial = "old_populations"` (legacy forces it; the line must name a populations file or the conversion fails as the run would) |
 | `STARTING_J = NEW_J` | (no `[restart]`) | |
 | `BACKGROUND_FILE` | `storage.background.store = "file"` and `.file` | `store` is written because the keyword was set (Q-75); `BACKGROUND_RAY_FILE` -> `ray.background_file` only if set |
@@ -515,7 +539,7 @@ Rows 3, 5, 6 and 9 follow the plan of Q-44 (a wishlist item): TOML is new, so th
 | Legacy (`readAtomicModels`, `readMolecularModels`, `solveray`) | In TOML | Kind |
 |---|---|---|
 | atom list file cannot be opened | the atom file cannot be opened (reported when read) | kept |
-| 0 atoms accepted (B-90) | at least one `[[atoms]]` | new |
+| 0 atoms accepted (B-90) | at least one entry in `species.atoms` | new |
 | first atom is not hydrogen (`strstr(ID, "H ")`) | same check on the atom ID of `atoms[0]`, exact | kept (B-62 question open) |
 | duplicate atom ID (substring match) | same, exact | kept |
 | unknown initial solution; `ACTIVE`, `OLD_POPULATIONS` by substring (B-101) | `initial` and `active` have their types: **structural** | structural |
@@ -535,8 +559,8 @@ Five of the 92 keywords have no key. Every other keyword maps to exactly one key
 
 | legacy keyword | legacy default | fate | reason |
 |---|---|---|---|
-| `ATOMS_FILE` | `(none)` | replaced | the file `atoms.input` becomes the array `[[atoms]]`; the converter reads the file named by the keyword |
-| `MOLECULES_FILE` | `(none)` | replaced | the file `molecules.input` becomes the array `[[molecules]]`; the converter reads the file named by the keyword |
+| `ATOMS_FILE` | `(none)` | replaced | the file `atoms.input` becomes the array `species.atoms`; the converter reads the file named by the keyword |
+| `MOLECULES_FILE` | `(none)` | replaced | the file `molecules.input` becomes the array `species.molecules`; the converter reads the file named by the keyword |
 | `COOLING_OUTPUT` | `none` | dropped | parsed into `input.coolingFile` and used nowhere (Q-69); the legacy front end warns "ignored" |
 | `LIMIT_MEMORY` | `FALSE` | dropped | J and the profiles stay in memory; storage policies replace it (LIBRARY §7, Q-76 (c)); the legacy front end keeps it until Q-76 (c), then warns |
 | `PRINT_CPU` | `0` | dropped | always-on statistics replace `time.out` and the CPU timer (LIBRARY §3.9, Q-79 (a)); the legacy key warns |
@@ -544,7 +568,7 @@ Five of the 92 keywords have no key. Every other keyword maps to exactly one key
 ## 7. Examples
 
 Both are real regression cases; the legacy files are shown without comment lines and blank lines (the shipped files are mostly comments). The TOML files
-are written by hand with the rules of section 4, their `[[atoms]]` and `[[molecules]]` blocks generated from the list files, and checked to parse
+are written by hand with the rules of section 4, their `[species]` arrays generated from the list files, and checked to parse
 with `tomllib` and to use only keys of this schema (`make_config.py`).
 
 ### 7.1 One-dimensional Ca II (`examples/rhf1d`, regression case `1d/fieldfree`)
@@ -695,80 +719,25 @@ j_file = "J.dat"             # J_FILE; STARTING_J = NEW_J: no [restart] table
 
 # PRINT_CPU = TRUE: dropped (statistics are always on)
 
-[[atoms]]
-file = "../../Atoms/H_6.atom"
-
-[[atoms]]
-file = "../../Atoms/C.atom"
-
-[[atoms]]
-file = "../../Atoms/O.atom"
-
-[[atoms]]
-file = "../../Atoms/Si.atom"
-
-[[atoms]]
-file = "../../Atoms/Al.atom"
-
-[[atoms]]
-# atoms.input also names pops.CA.out (an output name; ignored)
-file = "../../Atoms/CaII.atom"
-active = true
-initial = "zero_radiation"
-
-[[atoms]]
-file = "../../Atoms/Fe.atom"
-
-[[atoms]]
-file = "../../Atoms/He.atom"
-
-[[atoms]]
-file = "../../Atoms/Mg.atom"
-
-[[atoms]]
-file = "../../Atoms/N.atom"
-
-[[atoms]]
-file = "../../Atoms/Na.atom"
-
-[[atoms]]
-file = "../../Atoms/S.atom"
-
-[[molecules]]
-file = "../../Molecules/H2.molecule"
-
-[[molecules]]
-file = "../../Molecules/H2+.molecule"
-
-[[molecules]]
-file = "../../Molecules/C2.molecule"
-
-[[molecules]]
-file = "../../Molecules/N2.molecule"
-
-[[molecules]]
-file = "../../Molecules/O2.molecule"
-
-[[molecules]]
-file = "../../Molecules/CH.molecule"
-
-[[molecules]]
-file = "../../Molecules/CO.molecule"
-
-[[molecules]]
-file = "../../Molecules/CN.molecule"
-
-[[molecules]]
-file = "../../Molecules/NH.molecule"
-
-[[molecules]]
-file = "../../Molecules/NO.molecule"
-
-[[molecules]]
-file = "../../Molecules/OH.molecule"
-
-[[molecules]]
-file = "../../Molecules/H2O.molecule"
+[species]
+atoms = [
+  { file = "../../Atoms/H_6.atom" }, { file = "../../Atoms/C.atom" },
+  { file = "../../Atoms/O.atom" }, { file = "../../Atoms/Si.atom" },
+  { file = "../../Atoms/Al.atom" },
+  # atoms.input also names pops.CA.out (an output name; ignored)
+  { file = "../../Atoms/CaII.atom", active = true, initial = "zero_radiation" },
+  { file = "../../Atoms/Fe.atom" }, { file = "../../Atoms/He.atom" },
+  { file = "../../Atoms/Mg.atom" }, { file = "../../Atoms/N.atom" },
+  { file = "../../Atoms/Na.atom" }, { file = "../../Atoms/S.atom" },
+]
+molecules = [
+  { file = "../../Molecules/H2.molecule" }, { file = "../../Molecules/H2+.molecule" },
+  { file = "../../Molecules/C2.molecule" }, { file = "../../Molecules/N2.molecule" },
+  { file = "../../Molecules/O2.molecule" }, { file = "../../Molecules/CH.molecule" },
+  { file = "../../Molecules/CO.molecule" }, { file = "../../Molecules/CN.molecule" },
+  { file = "../../Molecules/NH.molecule" }, { file = "../../Molecules/NO.molecule" },
+  { file = "../../Molecules/OH.molecule" }, { file = "../../Molecules/H2O.molecule" },
+]
 ```
 
 What the conversion did that is not a rename: `NRAYS` with no `ANGLE_SET` gives only `n_rays`; `KURUCZ_PF_DATA` is absorbed into `data.dir`; `KURUCZ_DATA`'s list file
@@ -895,83 +864,25 @@ collrate = true
 damping = true
 j_file = "J.dat"
 
-[[atoms]]
-file = "../../Atoms/H.atom"
-
-[[atoms]]
-file = "../../Atoms/C.atom"
-
-[[atoms]]
-file = "../../Atoms/O.atom"
-
-[[atoms]]
-file = "../../Atoms/Si.atom"
-
-[[atoms]]
-file = "../../Atoms/Al.atom"
-
-[[atoms]]
-# atoms.input also names pops.CA.out (an output name; ignored)
-file = "../../Atoms/CaII.atom"
-active = true
-initial = "zero_radiation"
-
-[[atoms]]
-file = "../../Atoms/Fe.atom"
-
-[[atoms]]
-file = "../../Atoms/He.atom"
-
-[[atoms]]
-file = "../../Atoms/Mg.atom"
-
-[[atoms]]
-file = "../../Atoms/N.atom"
-
-[[atoms]]
-file = "../../Atoms/Na.atom"
-
-[[atoms]]
-file = "../../Atoms/S.atom"
-
-[[molecules]]
-file = "../../Molecules/H2.molecule"
-
-[[molecules]]
-file = "../../Molecules/H2+.molecule"
-
-[[molecules]]
-file = "../../Molecules/C2.molecule"
-
-[[molecules]]
-file = "../../Molecules/N2.molecule"
-
-[[molecules]]
-file = "../../Molecules/O2.molecule"
-
-[[molecules]]
-file = "../../Molecules/CH.molecule"
-
-[[molecules]]
-file = "../../Molecules/CO.molecule"
-
-[[molecules]]
-file = "../../Molecules/CN.molecule"
-
-[[molecules]]
-file = "../../Molecules/NH.molecule"
-
-[[molecules]]
-file = "../../Molecules/NO.molecule"
-
-[[molecules]]
-file = "../../Molecules/OH.molecule"
-
-[[molecules]]
-file = "../../Molecules/H2O.molecule"
-
-[[molecules]]
-file = "../../Molecules/MgH.molecule"
+[species]
+atoms = [
+  { file = "../../Atoms/H.atom" }, { file = "../../Atoms/C.atom" }, { file = "../../Atoms/O.atom" },
+  { file = "../../Atoms/Si.atom" }, { file = "../../Atoms/Al.atom" },
+  # atoms.input also names pops.CA.out (an output name; ignored)
+  { file = "../../Atoms/CaII.atom", active = true, initial = "zero_radiation" },
+  { file = "../../Atoms/Fe.atom" }, { file = "../../Atoms/He.atom" },
+  { file = "../../Atoms/Mg.atom" }, { file = "../../Atoms/N.atom" },
+  { file = "../../Atoms/Na.atom" }, { file = "../../Atoms/S.atom" },
+]
+molecules = [
+  { file = "../../Molecules/H2.molecule" }, { file = "../../Molecules/H2+.molecule" },
+  { file = "../../Molecules/C2.molecule" }, { file = "../../Molecules/N2.molecule" },
+  { file = "../../Molecules/O2.molecule" }, { file = "../../Molecules/CH.molecule" },
+  { file = "../../Molecules/CO.molecule" }, { file = "../../Molecules/CN.molecule" },
+  { file = "../../Molecules/NH.molecule" }, { file = "../../Molecules/NO.molecule" },
+  { file = "../../Molecules/OH.molecule" }, { file = "../../Molecules/H2O.molecule" },
+  { file = "../../Molecules/MgH.molecule" },
+]
 ```
 
 Here `NRAYS` is absent (derived from the set), `SET_GL_3X2` became `set = "gl"` with its two integers, `N_THREADS = 0` is the default 1 thread, `SOLVER = ANDERSON` is written because it was set,
@@ -987,15 +898,15 @@ Each is a naming or structure choice I was unsure about: my pick, the alternativ
 4. **`hydrostatic` and the Ng table.** Pick `atmosphere.hydrostatic` with a remaining check against the G solvers (LIBRARY §7 calls it "a 1-D step of the NG solver"). Alternative: `[solver.ng] hydrostatic`, structural for `anderson` and `newton_krylov` but then wrong for `fixed_point`, which shares `[solver.ng]` for its Ng control. Related: `fixed_point` using `[solver.ng]` keeps one key per legacy `NG_*` keyword; the alternative `[solver.fixed_point]` would give `NG_ORDER` two TOML homes.
 5. **F-13 and F-14 in the schema.** Pick `[abundances.override]` (a sub-table: `Fe = 7.30`) and `abundances.scale`. Alternative: element symbols directly in `[abundances]` as written in F-13 and LIBRARY A3: terser, but element symbols and schema keys then share one namespace and a typo in a key name would read as an element.
 6. **Exports and fixed names.** Pick booleans for `metals`, `molecules`, `brs` and file names for `j_file`, `jgas_file`; the other outputs keep fixed names (survey P5-9, my call there). `J20.out` has no name of its own and sits next to `j_file`. Alternative: a name for every file (`input.out`, `flux.out`, `pops.XX.out`, ...): flexible, 25 more keys.
-7. **List defaults.** Pick `active = false` and `initial = "lte"` as defaults in `[[atoms]]` and `[[molecules]]`, so that the 20 passive entries of an example are one line each. Alternative: both required, as the legacy columns are (more to type; no "why is this passive" question for a missing key).
+7. **List defaults.** Pick `active = false` and `initial = "lte"` as defaults in `species.atoms` and `species.molecules`, so that the passive entries of an example are a few words each. Alternative: both required, as the legacy columns are (more to type; no "why is this passive" question for a missing key).
 8. *Settled (main session, 2026-12-04): the converter reproduces the legacy file set, and the Q-72 (c) test compares every file (`--exact-all`).* **Converted runs and scratch files.** The converter writes what the keywords say, so a converted run keeps the background in the file store (`BACKGROUND_FILE` was set), but PRD weights and Imu in memory, and no `metals.out`, `molecules.out`, `brs.out` analysis copy. The numbers are the same, the file set differs from the legacy run. Alternative: write `store = "file"` for all three and the exports `true` when converting, to reproduce the file set exactly (the byte-identical test of Q-72 c compares spectra and results, not scratch files [needs your decision on what it compares]).
 9. **`solver.i_sum` default.** Pick `-1` (every shipped example sets it; the code documents it as the usual choice) instead of required. Alternative: required, as legacy.
 10. *Settled (main session): strict, as picked; the user's rule for conflicting keywords is to stop with a clear error, never to override silently.* **Strictness.** TOML is stricter than legacy: unknown keys, keys that legacy only warns about and ignores (rows 3, 5, 6, 9, 15 of section 5), and keys of the wrong geometry are errors, and the converter drops them with a comment. Integers are accepted for floats. Alternative: warnings as in legacy, which is the "silent override" the keyword-validation rule excludes.
 
 ## 9. Not mapped, not checked
 
-- **Everything mapped.** All 92 keywords have a key or a stated fate (section 6); the three input files and `ray.input` have their fields in `[[atoms]]`, `[[molecules]]` and `[ray]`.
+- **Everything mapped.** All 92 keywords have a key or a stated fate (section 6); the three input files and `ray.input` have their fields in `species.atoms`, `species.molecules` and `[ray]`.
 - **Not in TOML on purpose**: the command line (`-i`, `-l`, `-q`, `-s`, the `gcheck` options); `contribute.input` and `flow.input` (`backgrcontr` and `chartflow` are retired, Q-C); the `[checkpoint]` table of LIBRARY §3.8 (phase 6).
-- **[unverified]**: that `BACKGROUND_*` (N-51) is 1-D only (the keyword documentation says so, `options.c` does not check it, I did not trace the code); the wording of `NON_ICE` (the code reads `molecules.out` with it; I did not trace what ICE stands for in `readMolecules`); that `tomlc17` implements TOML v1.0 with arrays of tables and integer/float distinction as assumed (not checked; version and licence are checked in the first commit of Q-72 b); the exact spelling of the thread environment variable of LIBRARY §7.
+- **[unverified]**: that `BACKGROUND_*` (N-51) is 1-D only (the keyword documentation says so, `options.c` does not check it, I did not trace the code); the wording of `NON_ICE` (the code reads `molecules.out` with it; I did not trace what ICE stands for in `readMolecules`); that `tomlc17` implements TOML v1.0 with arrays of inline tables and integer/float distinction as assumed (not checked; version and licence are checked in the first commit of Q-72 b); the exact spelling of the thread environment variable of LIBRARY §7.
 - **Order of keys in a file** is free; `rh --convert` writes the table order of section 3.
 - **`--show-config`** (Q-72 b) is not designed here beyond "effective values, derived values as comments".
