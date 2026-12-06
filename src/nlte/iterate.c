@@ -24,6 +24,7 @@
 #include "inputs.h"
 #include "negtau.h"
 #include "bgscatter.h"
+#include "geometryops.h"
 #include "state.h"
 
 typedef struct {
@@ -259,7 +260,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 				   HSE change in the output (N-16). A converged run never
 				   gets here --                                ------------ */
 
-			if (more) RH_TRY_GOTO(status, cleanup, Hydrostatic(rh, N_MAX_HSE_ITER, HSE_ITER_LIMIT));
+			if (more) RH_TRY_GOTO(status, cleanup, rh->ops->hydrostatic(rh, N_MAX_HSE_ITER, HSE_ITER_LIMIT));
 		}
 		if (stopped) break;
 	}

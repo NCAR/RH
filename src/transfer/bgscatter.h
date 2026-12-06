@@ -33,7 +33,7 @@ typedef struct {
 } BgScatterStats;
 
 /* --- Whether the geometry has the iteration, and whether it falls back
-	   to the linear solver (N-52), it says in geometryOps
+	   to the linear solver (N-52), it says in its GeometryOps
 	   (bg_supported, bg_linear_fallback; geometryops.h) -- ------- */
 
 int                    bgScatterActive(RHState *rh);

@@ -41,6 +41,7 @@
 #include "inputs.h"
 #include "xdr.h"
 #include "prdh.h"
+#include "geometryops.h"
 #include "state.h"
 
 /* --- Function prototypes --                          -------------- */
@@ -215,7 +216,7 @@ rh_status initSolution(RHState *rh)
 
 		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 			for (k = 0; k < rh->atmos.Nspace; k++) {
-				rh->solver.radiation.v_los[mu][k] = vproject(rh, k, mu); // / vbroad[k];
+				rh->solver.radiation.v_los[mu][k] = rh->ops->vproject(rh, k, mu); // / vbroad[k];
 			}
 		}
 

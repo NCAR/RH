@@ -62,8 +62,8 @@ typedef struct Grid {
 typedef struct Geometry {
 	int       Nlongchar;
 	Stencil **stencil_uw, **stencil_dw;
-	Grid     *grid; /* rh->atmos.grid (linkGeometry) */
-	Rays     *rays; /* rh->model.rays (linkGeometry) */
+	Grid     *grid; /* rh->atmos.grid (linkGeometry_3D) */
+	Rays     *rays; /* rh->model.rays (linkGeometry_3D) */
 } Geometry;
 
 typedef struct {
@@ -74,30 +74,39 @@ typedef struct {
 
 /* --- Associated function prototypes --               -------------- */
 
-RH_NODISCARD rh_status readAtmos(RHState *rh);
-/* --- The two parts of what a program frees (Q-68): freeGeometry frees
+RH_NODISCARD rh_status readAtmos_3D(RHState *rh);
+/* --- The two parts of what a program frees (Q-68): freeGeometry_3D frees
 	   what the Geometry owns (the stencils and long characteristics,
-	   counted by the rays and the grid), freeGrid what the grid owns:
+	   counted by the rays and the grid), freeGrid_3D what the grid owns:
 	   the grid, velocities and boundary radiation of the atmosphere.
-	   freeGrid is NULL-safe; freeGeometry needs a linked geometry
-	   (geometry->rays and ->grid, set by linkGeometry) and must run
-	   before freeGrid, which asserts it. A program calls freeGeometry,
-	   then freeGrid, then freeRun. The rays are the model's (freeModel) -- ------- */
+	   freeGrid_3D is NULL-safe; freeGeometry_3D needs a linked geometry
+	   (geometry->rays and ->grid, set by linkGeometry_3D) and must run
+	   before freeGrid_3D, which asserts it. A program calls freeGeometry_3D,
+	   then freeGrid_3D, then freeRun. The rays are the model's (freeModel) -- ------- */
 
-void freeGeometry(RHState *rh, Geometry *geometry);
-void freeGrid(RHState *rh);
+void freeGeometry_3D(RHState *rh, Geometry *geometry);
+void freeGrid_3D(RHState *rh);
 
 /* --- The rays of the model (rh->model.rays) from the angle set and
 	   NRAYS that readInput read; call once, before the atmosphere
 	   reader. Call-once: a later call returns at once, so a changed
 	   angle set or NRAYS has no effect until freeModel (Q-68) -- -- */
 
-RH_NODISCARD rh_status initRays(RHState *rh);
-void                   linkGeometry(RHState *rh);
-void                   fillMesh(RHState *rh, Geometry *geometry);
-RH_NODISCARD rh_status getBoundary(RHState *rh);
-RH_NODISCARD rh_status writeFlux(RHState *rh, char *fileName);
-RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status initRays_3D(RHState *rh);
+void                   linkGeometry_3D(RHState *rh);
+RH_NODISCARD rh_status fillMesh_3D(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status getBoundary_3D(RHState *rh);
+RH_NODISCARD rh_status writeFlux_3D(RHState *rh, char *fileName);
+void                   Bproject_3D(RHState *rh);
+
+/* --- Entries of this geometry's GeometryOps (geometryops.h) that are
+	   defined in files of their own: the projection of the velocity
+	   of depth point k on ray mu, and the redistribution function
+	   of a line between the rays mu1 and mu2 -- ------- */
+
+double                 vproject_3D(RHState *rh, int k, int mu);
+double                 RII_3D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2);
+RH_NODISCARD rh_status writeGeometry_3D(RHState *rh, Geometry *geometry);
 double                 Interpolate_3D(RHState *rh, double *f, Geometry *geometry, Stencil *st,
 									  int l, int m);
 double                 Interpolate_3D_linear(RHState *rh, double *f, Geometry *geometry, Stencil *st,
@@ -121,10 +130,10 @@ void Piece_Stokes_Bezier3_3D(RHState *rh, Geometry *geometry, Stencil *st_uw,
 							 int k, int kend, int l, int m,
 							 double *I_uw, double *Psi);
 
-double SolveLong(RHState *rh, Geometry *geometry, Longchar *lc, int k, int l, int m,
-				 double *chi, double *S, double *I);
-void   SolveLongStokes(RHState *rh, Geometry *geometry, Longchar *lc, StokesGrid *sg,
-					   int k, int l, int m, double *I_uw);
+double SolveLong_3D(RHState *rh, Geometry *geometry, Longchar *lc, int k, int l, int m,
+					double *chi, double *S, double *I);
+void   SolveLongStokes_3D(RHState *rh, Geometry *geometry, Longchar *lc, StokesGrid *sg,
+						  int k, int l, int m, double *I_uw);
 
 void StokesK_3D(RHState *rh, StokesGrid *sg, Geometry *geometry, Stencil *st,
 				int l, int m, double chi_I, double K[4][4]);

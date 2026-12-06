@@ -166,8 +166,8 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 			for (m = mstart; m != mend + dm; m += dm) {
 				for (l = lstart; l != lend + dl; l += dl) {
 					if (st_uw->plane == XZ && m == mstart)
-						SolveLongStokes(rh, geometry, st_uw->longchar, &sg,
-										k, l, m, I_uw);
+						SolveLongStokes_3D(rh, geometry, st_uw->longchar, &sg,
+										   k, l, m, I_uw);
 					else
 						Interpolate_Stokes_3D(rh, &sg, STOKES_INTENSITY, geometry,
 											  st_uw, l, m, I_uw);
@@ -187,8 +187,8 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 			for (l = lstart; l != lend + dl; l += dl) {
 				for (m = mstart; m != mend + dm; m += dm) {
 					if (l == lstart)
-						SolveLongStokes(rh, geometry, st_uw->longchar, &sg,
-										k, l, m, I_uw);
+						SolveLongStokes_3D(rh, geometry, st_uw->longchar, &sg,
+										   k, l, m, I_uw);
 					else
 						Interpolate_Stokes_3D(rh, &sg, STOKES_INTENSITY, geometry,
 											  st_uw, l, m, I_uw);

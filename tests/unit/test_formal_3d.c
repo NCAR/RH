@@ -106,7 +106,7 @@ static Slab *slab_new(int Nz, double DX)
 	geo->grid->Itop    = matrix_double(rh, 1, Nplane);
 	geo->grid->Ibottom = matrix_double(rh, 1, Nplane);
 
-	fillMesh(rh, geo);
+	CHECK_OK(fillMesh_3D(rh, geo));
 	return slab;
 }
 
@@ -168,7 +168,7 @@ static Errors ray_errors(Slab *slab, const double s[NPOLY], bool_t only_to_obs)
 }
 
 /* --- Meshes [i][r][m]: horizontal interpolation i (the stencils are
-	   built for it by fillMesh), refinement r (Nz = 41 ... 321, 7 to 53
+	   built for it by fillMesh_3D), refinement r (Nz = 41 ... 321, 7 to 53
 	   points per decade), m = 0 "layers" (DX = 1e8), 1 "columns"
 	   (DX = 0.05) --                                  -------------- */
 
@@ -384,7 +384,7 @@ static void check_stokes(bool_t verbose)
 }
 
 /* --- Positions of the long-characteristic points (B-52, B-53): x, y and z
-	   interpolated with each stencil of fillMesh from coordinate
+	   interpolated with each stencil of fillMesh_3D from coordinate
 	   arrays, against the ray, for both horizontal interpolations. On
 	   a 128 x 128 mesh with dx = 1/64 and layers 0.25 to 0.9 apart
 	   (uneven, so that the layer gaps above and below a point differ)
@@ -467,7 +467,7 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 			geo->rays->muz[mu] = rays[mu][2];
 			geo->rays->wmu[mu] = 1.0 / Nrays;
 		}
-		fillMesh(rh, geo);
+		CHECK_OK(fillMesh_3D(rh, geo));
 
 		for (int kk = 0; kk < Nz; kk++)
 			for (int mm = 0; mm < N; mm++)

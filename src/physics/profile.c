@@ -48,6 +48,7 @@
 #include "statistics.h"
 #include "error.h"
 #include "parallel.h"
+#include "geometryops.h"
 #include "state.h"
 
 /* --- Function prototypes --                          -------------- */
@@ -391,7 +392,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 		v_los = matrix_double(rh, rh->model.rays.Nrays, rh->atmos.Nspace);
 		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 			for (k = 0; k < rh->atmos.Nspace; k++) {
-				v_los[mu][k] = vproject(rh, k, mu) / vbroad[k];
+				v_los[mu][k] = rh->ops->vproject(rh, k, mu) / vbroad[k];
 			}
 		}
 	}
@@ -470,7 +471,7 @@ void MolecularProfile(RHState *rh, MolecularLine *mrt)
 		v_los = matrix_double(rh, rh->model.rays.Nrays, rh->atmos.Nspace);
 		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
 			for (k = 0; k < rh->atmos.Nspace; k++)
-				v_los[mu][k] = vproject(rh, k, mu) / moleculeState(rh, molecule)->vbroad[k];
+				v_los[mu][k] = rh->ops->vproject(rh, k, mu) / moleculeState(rh, molecule)->vbroad[k];
 		}
 		/* --- Initialize permanent storage for line profiles -- -------- */
 

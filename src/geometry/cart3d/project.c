@@ -26,7 +26,7 @@
 
 /* ------- begin -------------------------- vproject.c -------------- */
 
-double vproject(RHState *rh, int k, int mu)
+double vproject_3D(RHState *rh, int k, int mu)
 {
 	return rh->model.rays.mux[mu] * rh->atmos.grid->vx[k] +
 		   rh->model.rays.muy[mu] * rh->atmos.grid->vy[k] +
@@ -36,7 +36,7 @@ double vproject(RHState *rh, int k, int mu)
 
 /* ------- begin -------------------------- Bproject.c -------------- */
 
-void Bproject(RHState *rh)
+void Bproject_3D(RHState *rh)
 {
 	/* --- Compute the cosine of gamma, the angle of B with the line of
 		   sight, and the sine and cosine of 2*chi, the angle of B

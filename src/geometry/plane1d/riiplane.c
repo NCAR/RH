@@ -66,7 +66,7 @@ static void riiNodes(void)
 	GaussLeg(0.0, 1.0, xg0, wg0, N_GAUSS_QUADR);
 }
 
-double RII(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2)
+double RII_1D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2)
 {
 	register int n;
 

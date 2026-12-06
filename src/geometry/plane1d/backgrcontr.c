@@ -14,6 +14,7 @@
 #include "atmos.h"
 #include "spectrum.h"
 #include "geometry.h"
+#include "geometryprogram.h"
 #include "background.h"
 #include "inputs.h"
 #include "error.h"
@@ -27,10 +28,11 @@
 
 /* --- Global variables --                             -------------- */
 
-static Grid           grid_data;
-static Geometry       geometry_data;
-static RHState        rh_state = RH_STATE_INIT(ONE_D_PLANE, &grid_data, &geometry_data);
-static RHState *const rh       = &rh_state;
+static Grid                   grid_data;
+static Geometry               geometry_data;
+static RHState                rh_state = RH_STATE_INIT(ONE_D_PLANE, &grid_data, &geometry_data);
+static RHState *const         rh       = &rh_state;
+static const GeometryProgram *gp; /* of the topology of rh (rhSelectGeometry) */
 
 /* ------- begin -------------------------- backgrcontr.c ----------- */
 
@@ -44,15 +46,16 @@ int main(int argc, char *argv[])
 
 	/* --- Read input data and initialize --             -------------- */
 
-	linkGeometry(rh);
+	ExitOnError(rh, rhSelectGeometry(rh, &gp));
+	gp->link_geometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	SetFPEtraps(rh);
 
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
-	ExitOnError(rh, MULTIatmos(rh));
+	ExitOnError(rh, gp->read_atmos(rh));
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 
@@ -82,9 +85,9 @@ int main(int argc, char *argv[])
 	/* --- Everything freed, as a client of the library would (Q-68):
 		   no solve, but the solver records and the background's -- -- */
 
-	freeGeometry(rh, rh->solver.geometry);
+	gp->free_geometry(rh, rh->solver.geometry);
 
-	freeGrid(rh);
+	gp->free_grid(rh);
 	freeRun(rh);
 	freeTables();
 }

@@ -47,7 +47,7 @@
 	   integration used before did not (N-39, see rhsc3d/solvelong.c)
 	   --                                              -------------- */
 
-double SolveLong(RHState *rh, LongChar *lc, int local, double *chi, double *S, double *I)
+double SolveLong_2D(RHState *rh, LongChar *lc, int local, double *chi, double *S, double *I)
 {
 	register int ls;
 
@@ -90,9 +90,9 @@ double SolveLong(RHState *rh, LongChar *lc, int local, double *chi, double *S, d
 
 /* ------- begin -------------------------- SolveLongStokes.c ------- */
 
-void SolveLongStokes(RHState *rh, StokesGrid *sg, LongChar *lc, int local, double *I_uw)
+void SolveLongStokes_2D(RHState *rh, StokesGrid *sg, LongChar *lc, int local, double *I_uw)
 {
-	/* --- The polarized counterpart of SolveLong: the same points, and
+	/* --- The polarized counterpart of SolveLong_2D: the same points, and
 		   each section integrated with DELO-linear (LongChar_Stokes_Linear)
 		   or DELO-Bezier (LongChar_Stokes_Bezier3), as
 		   S_INTERPOLATION_LONGCHAR sets. The parabolic integration used

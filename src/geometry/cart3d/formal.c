@@ -121,25 +121,10 @@ static double wmu_3D(RHState *rh, int mu)
 	return rh->model.rays.wmu[mu];
 }
 
-/* --- The operations of the 3-D geometry for the driver -- -------- */
+/* --- The hydrostatic equilibrium iteration of a model atmosphere:
+	   only the 1-D geometry has one -- ------------------------ */
 
-const GeometryOps geometryOps = {
-	.name               = "3-D Cartesian",
-	.muz                = muz_3D,
-	.wmu                = wmu_3D,
-	.solve              = solve_3D,
-	.solve_stokes       = solveStokes_3D,
-	.check_tau          = checkTau_3D,
-	.negtau_bezier      = NEGTAU_BEZIER_SC,
-	.emergent           = emergent_3D,
-	.bg_supported       = bgSupported,
-	.bg_linear_fallback = bgLinearFallback,
-	.bg_max_albedo      = NULL,
-	.bg_add_operator    = NULL};
-
-/* ------- begin -------------------------- Hydrostatic.c ----------- */
-
-rh_status Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
+static rh_status hydrostatic_3D(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char routineName[] = "Hydrostatic";
 
@@ -151,4 +136,22 @@ rh_status Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	}
 	return RH_OK;
 }
-/* ------- end ---------------------------- Hydrostatic.c ----------- */
+
+/* --- The operations of the 3-D geometry for the driver -- -------- */
+
+const GeometryOps geometryOps3D = {
+	.name               = "3-D Cartesian",
+	.muz                = muz_3D,
+	.wmu                = wmu_3D,
+	.solve              = solve_3D,
+	.solve_stokes       = solveStokes_3D,
+	.check_tau          = checkTau_3D,
+	.negtau_bezier      = NEGTAU_BEZIER_SC,
+	.emergent           = emergent_3D,
+	.bg_supported       = bgSupported,
+	.bg_linear_fallback = bgLinearFallback,
+	.bg_max_albedo      = NULL,
+	.bg_add_operator    = NULL,
+	.rii                = RII_3D,
+	.vproject           = vproject_3D,
+	.hydrostatic        = hydrostatic_3D};

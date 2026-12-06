@@ -137,25 +137,10 @@ static double wmu_2D(RHState *rh, int mu)
 	return rh->model.rays.wmu[mu];
 }
 
-/* --- The operations of the 2-D geometry for the driver -- -------- */
+/* --- The hydrostatic equilibrium iteration of a model atmosphere:
+	   only the 1-D geometry has one -- ------------------------ */
 
-const GeometryOps geometryOps = {
-	.name               = "2-D Cartesian",
-	.muz                = muz_2D,
-	.wmu                = wmu_2D,
-	.solve              = solve_2D,
-	.solve_stokes       = solveStokes_2D,
-	.check_tau          = checkTau_2D,
-	.negtau_bezier      = NEGTAU_BEZIER_SC,
-	.emergent           = emergent_2D,
-	.bg_supported       = bgSupported,
-	.bg_linear_fallback = bgLinearFallback,
-	.bg_max_albedo      = NULL,
-	.bg_add_operator    = NULL};
-
-/* ------- begin -------------------------- Hydrostatic.c ----------- */
-
-rh_status Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
+static rh_status hydrostatic_2D(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char routineName[] = "Hydrostatic";
 
@@ -167,4 +152,22 @@ rh_status Hydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	}
 	return RH_OK;
 }
-/* ------- end ---------------------------- Hydrostatic.c ----------- */
+
+/* --- The operations of the 2-D geometry for the driver -- -------- */
+
+const GeometryOps geometryOps2D = {
+	.name               = "2-D Cartesian",
+	.muz                = muz_2D,
+	.wmu                = wmu_2D,
+	.solve              = solve_2D,
+	.solve_stokes       = solveStokes_2D,
+	.check_tau          = checkTau_2D,
+	.negtau_bezier      = NEGTAU_BEZIER_SC,
+	.emergent           = emergent_2D,
+	.bg_supported       = bgSupported,
+	.bg_linear_fallback = bgLinearFallback,
+	.bg_max_albedo      = NULL,
+	.bg_add_operator    = NULL,
+	.rii                = RII_2D,
+	.vproject           = vproject_2D,
+	.hydrostatic        = hydrostatic_2D};

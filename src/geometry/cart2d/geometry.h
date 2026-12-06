@@ -73,8 +73,8 @@ typedef struct Grid {
 typedef struct Geometry {
 	Stencil  **stencil;
 	LongChar **longchar;
-	Grid      *grid; /* rh->atmos.grid (linkGeometry) */
-	Rays      *rays; /* rh->model.rays (linkGeometry) */
+	Grid      *grid; /* rh->atmos.grid (linkGeometry_2D) */
+	Rays      *rays; /* rh->model.rays (linkGeometry_2D) */
 } Geometry;
 
 /* --- Associated function prototypes --               -------------- */
@@ -84,29 +84,38 @@ typedef struct Geometry {
 	   reader. Call-once: a later call returns at once, so a changed
 	   angle set or NRAYS has no effect until freeModel (Q-68) -- -- */
 
-RH_NODISCARD rh_status initRays(RHState *rh);
-void                   linkGeometry(RHState *rh);
-RH_NODISCARD rh_status fillMesh(RHState *rh, Geometry *geometry);
-RH_NODISCARD rh_status setStencil(RHState *rh, Geometry *geometry, Stencil *stencil,
-								  enum direction direction, enum intersect intersect,
-								  double ds, double fraction, int l, int k,
-								  enum SC_order order, enum sweep sweep);
-RH_NODISCARD rh_status writeFlux(RHState *rh, char *fileName);
-RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
-RH_NODISCARD rh_status readAtmos(RHState *rh);
-/* --- The two parts of what a program frees (Q-68): freeGeometry frees
+RH_NODISCARD rh_status initRays_2D(RHState *rh);
+void                   linkGeometry_2D(RHState *rh);
+RH_NODISCARD rh_status fillMesh_2D(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status setStencil_2D(RHState *rh, Geometry *geometry, Stencil *stencil,
+									 enum direction direction, enum intersect intersect,
+									 double ds, double fraction, int l, int k,
+									 enum SC_order order, enum sweep sweep);
+RH_NODISCARD rh_status writeFlux_2D(RHState *rh, char *fileName);
+void                   Bproject_2D(RHState *rh);
+
+/* --- Entries of this geometry's GeometryOps (geometryops.h) that are
+	   defined in files of their own: the projection of the velocity
+	   of depth point k on ray mu, and the redistribution function
+	   of a line between the rays mu1 and mu2 -- ------- */
+
+double                 vproject_2D(RHState *rh, int k, int mu);
+double                 RII_2D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2);
+RH_NODISCARD rh_status writeGeometry_2D(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status readAtmos_2D(RHState *rh);
+/* --- The two parts of what a program frees (Q-68): freeGeometry_2D frees
 	   what the Geometry owns (the stencils and long characteristics,
-	   counted by the rays and the grid), freeGrid what the grid owns:
+	   counted by the rays and the grid), freeGrid_2D what the grid owns:
 	   the grid, velocities and boundary radiation of the atmosphere.
-	   freeGrid is NULL-safe; freeGeometry needs a linked geometry
-	   (geometry->rays and ->grid, set by linkGeometry) and must run
-	   before freeGrid, which asserts it. A program calls freeGeometry,
-	   then freeGrid, then freeRun. The rays are the model's (freeModel) -- ------- */
+	   freeGrid_2D is NULL-safe; freeGeometry_2D needs a linked geometry
+	   (geometry->rays and ->grid, set by linkGeometry_2D) and must run
+	   before freeGrid_2D, which asserts it. A program calls freeGeometry_2D,
+	   then freeGrid_2D, then freeRun. The rays are the model's (freeModel) -- ------- */
 
-void freeGeometry(RHState *rh, Geometry *geometry);
-void freeGrid(RHState *rh);
+void freeGeometry_2D(RHState *rh, Geometry *geometry);
+void freeGrid_2D(RHState *rh);
 
-RH_NODISCARD rh_status getBoundary(RHState *rh);
+RH_NODISCARD rh_status getBoundary_2D(RHState *rh);
 void                   setStencilWeights(Stencil *stencil, enum direction direction,
 										 const double h[3]);
 void                   StokesK_2D(RHState *rh, StokesGrid *sg, Stencil *st, enum direction direction,
@@ -251,8 +260,8 @@ static inline double Interp_2D_linear(const double *values, const Stencil *stenc
 
 /* --- Formal solution related --                      -------------- */
 
-double SolveLong(RHState *rh, LongChar *lc, int local, double *chi, double *S,
-				 double *I);
+double SolveLong_2D(RHState *rh, LongChar *lc, int local, double *chi, double *S,
+					double *I);
 
 RH_NODISCARD rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int mu,
 										   bool_t to_observer, double *chi, double *S,
@@ -260,7 +269,7 @@ RH_NODISCARD rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int 
 
 /* --- Polarized long characteristics (N-41) --       -------------- */
 
-void SolveLongStokes(RHState *rh, StokesGrid *sg, LongChar *lc, int local, double *I_uw);
+void SolveLongStokes_2D(RHState *rh, StokesGrid *sg, LongChar *lc, int local, double *I_uw);
 
 /* --- Prototypes for cubic Bezier solvers --          -------------- */
 

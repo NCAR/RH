@@ -87,14 +87,14 @@ void           calcFrac(double *frac1, double *frac2,
 						enum direction wind);
 enum intersect getIntersect(double rx, double ry, double rz);
 int            getQuadrant(double mux, double muy, enum direction wind);
-void           setStencil(RHState *rh, Geometry *geometry, int mu, int k,
-						  enum direction wind);
+void           setStencil_3D(RHState *rh, Geometry *geometry, int mu, int k,
+							 enum direction wind);
 
 /* --- Global variables --                             -------------- */
 
 /* ------- begin -------------------------- fillMesh.c -------------- */
 
-void fillMesh(RHState *rh, Geometry *geometry)
+rh_status fillMesh_3D(RHState *rh, Geometry *geometry)
 {
 	const Grid  *grid          = geometry->grid;
 	const char   routineName[] = "fillMesh";
@@ -138,10 +138,10 @@ void fillMesh(RHState *rh, Geometry *geometry)
 			/* --- First, the UPWIND bases for the DOWN sweep. These will be
 				   the DOWNWIND bases for the final UP sweep. -- ---------- */
 
-			setStencil(rh, geometry, mu, k, UPWIND);
+			setStencil_3D(rh, geometry, mu, k, UPWIND);
 		}
 		for (k = 0; k < grid->Nz - 1; k++) {
-			setStencil(rh, geometry, mu, k, DOWNWIND);
+			setStencil_3D(rh, geometry, mu, k, DOWNWIND);
 		}
 	}
 	if (geometry->Nlongchar) {
@@ -149,6 +149,7 @@ void fillMesh(RHState *rh, Geometry *geometry)
 				geometry->Nlongchar);
 	}
 	getCPU(rh, 2, TIME_POLL, "Geometry");
+	return RH_OK;
 }
 /* ------- end ---------------------------- fillMesh.c -------------- */
 
@@ -262,7 +263,7 @@ double calcDistance(RHState *rh, double frac1, double frac2, enum intersect plan
 
 /* ------- begin -------------------------- setStencil.c ------------ */
 
-void setStencil(RHState *rh, Geometry *geometry, int mu, int k, enum direction wind)
+void setStencil_3D(RHState *rh, Geometry *geometry, int mu, int k, enum direction wind)
 {
 	const Grid  *grid          = geometry->grid;
 	const char   routineName[] = "setStencil";

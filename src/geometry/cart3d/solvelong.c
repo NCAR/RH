@@ -50,8 +50,8 @@
 	   point, so that J depended negatively on the local S and the
 	   Lambda iteration of background scattering diverged -- ------- */
 
-double SolveLong(RHState *rh, Geometry *geometry, Longchar *lc,
-				 int k, int l, int m, double *chi, double *S, double *I)
+double SolveLong_3D(RHState *rh, Geometry *geometry, Longchar *lc,
+					int k, int l, int m, double *chi, double *S, double *I)
 {
 	const Grid  *grid = geometry->grid;
 	register int ls;
@@ -99,11 +99,11 @@ double SolveLong(RHState *rh, Geometry *geometry, Longchar *lc,
 
 /* ------- begin -------------------------- SolveLongStokes.c ------- */
 
-void SolveLongStokes(RHState *rh, Geometry *geometry, Longchar *lc, StokesGrid *sg,
-					 int k, int l, int m, double *I_uw)
+void SolveLongStokes_3D(RHState *rh, Geometry *geometry, Longchar *lc, StokesGrid *sg,
+						int k, int l, int m, double *I_uw)
 {
 	const Grid *grid = geometry->grid;
-	/* --- The polarized counterpart of SolveLong: the same points, and
+	/* --- The polarized counterpart of SolveLong_3D: the same points, and
 		   each section integrated with DELO-linear (LongChar_Stokes_Linear)
 		   or DELO-Bezier (LongChar_Stokes_Bezier3), as
 		   S_INTERPOLATION_LONGCHAR sets. The parabolic integration used

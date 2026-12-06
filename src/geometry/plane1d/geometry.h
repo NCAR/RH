@@ -34,8 +34,8 @@ typedef struct Grid {
 } Grid;
 
 typedef struct Geometry {
-	Grid *grid; /* rh->atmos.grid (linkGeometry) */
-	Rays *rays; /* rh->model.rays (linkGeometry) */
+	Grid *grid; /* rh->atmos.grid (linkGeometry_1D) */
+	Rays *rays; /* rh->model.rays (linkGeometry_1D) */
 } Geometry;
 
 /* --- Associated function prototypes --               -------------- */
@@ -48,20 +48,36 @@ RH_NODISCARD rh_status convertScales(RHState *rh, Geometry *geometry);
 	   returns at once, so a changed NRAYS has no effect until
 	   freeModel -- --------------------------------------------- */
 
-RH_NODISCARD rh_status initRays(RHState *rh);
-void                   linkGeometry(RHState *rh);
-RH_NODISCARD rh_status getBoundary(RHState *rh);
+RH_NODISCARD rh_status initRays_1D(RHState *rh);
+void                   linkGeometry_1D(RHState *rh);
+RH_NODISCARD rh_status getBoundary_1D(RHState *rh);
 RH_NODISCARD rh_status MULTIatmos(RHState *rh);
-/* --- The two parts of what a program frees (Q-68): freeGeometry frees
-	   what the Geometry owns (nothing in 1-D), freeGrid what the grid
+/* --- The two parts of what a program frees (Q-68): freeGeometry_1D frees
+	   what the Geometry owns (nothing in 1-D), freeGrid_1D what the grid
 	   owns: the depth scales, velocities and boundary radiation of the
-	   atmosphere. Both NULL-safe; a program calls freeGeometry, then
-	   freeGrid, then freeRun. The rays are the model's (freeModel) -- */
+	   atmosphere. Both NULL-safe; a program calls freeGeometry_1D, then
+	   freeGrid_1D, then freeRun. The rays are the model's (freeModel) -- */
 
-void freeGeometry(RHState *rh, Geometry *geometry);
-void freeGrid(RHState *rh);
+void freeGeometry_1D(RHState *rh, Geometry *geometry);
+void freeGrid_1D(RHState *rh);
 
-RH_NODISCARD rh_status writeGeometry(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status writeGeometry_1D(RHState *rh, Geometry *geometry);
+RH_NODISCARD rh_status writeFlux_1D(RHState *rh, char *fileName);
+
+/* --- The magnetic field projected on the rays of the model (if the
+	   atmosphere has a field) -- ----------------------------- */
+
+void Bproject_1D(RHState *rh);
+
+/* --- Entries of this geometry's GeometryOps (geometryops.h) that are
+	   defined in files of their own: the projection of the velocity
+	   of depth point k on ray mu, and the redistribution function
+	   of a line between the rays mu1 and mu2, and the
+	   hydrostatic equilibrium iteration -- ------- */
+
+double                 vproject_1D(RHState *rh, int k, int mu);
+double                 RII_1D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2);
+RH_NODISCARD rh_status Hydrostatic_1D(RHState *rh, int NmaxIter, double iterLimit);
 
 /* --- Formal solution related --                      -------------- */
 

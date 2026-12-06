@@ -16,6 +16,7 @@
 #include "atom.h"
 #include "atmos.h"
 #include "geometry.h"
+#include "geometryprogram.h"
 #include "spectrum.h"
 #include "background.h"
 #include "statistics.h"
@@ -30,10 +31,11 @@
 
 /* --- Global variables --                             -------------- */
 
-static Grid           grid_data;
-static Geometry       geometry_data;
-static RHState        rh_state = RH_STATE_INIT(TWO_D_PLANE, &grid_data, &geometry_data);
-static RHState *const rh       = &rh_state;
+static Grid                   grid_data;
+static Geometry               geometry_data;
+static RHState                rh_state = RH_STATE_INIT(TWO_D_PLANE, &grid_data, &geometry_data);
+static RHState *const         rh       = &rh_state;
+static const GeometryProgram *gp; /* of the topology of rh (rhSelectGeometry) */
 
 /* ------- begin -------------------------- gcheck.c ---------------- */
 
@@ -42,7 +44,8 @@ int main(int argc, char *argv[])
 	bool_t        analyze_output, equilibria_only;
 	GCheckOptions opt;
 
-	linkGeometry(rh);
+	ExitOnError(rh, rhSelectGeometry(rh, &gp));
+	gp->link_geometry(rh);
 	ExitOnError(rh, setOptionsGCheck(rh, argc, argv, &opt));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
@@ -58,17 +61,17 @@ int main(int argc, char *argv[])
 	rh->solver.radiation.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
-	ExitOnError(rh, readAtmos(rh));
-	if (rh->atmos.Stokes) Bproject(rh);
-	ExitOnError(rh, fillMesh(rh, rh->solver.geometry));
+	ExitOnError(rh, gp->read_atmos(rh));
+	if (rh->atmos.Stokes) gp->Bproject(rh);
+	ExitOnError(rh, gp->fill_mesh(rh, rh->solver.geometry));
 
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 
-	ExitOnError(rh, getBoundary(rh));
+	ExitOnError(rh, gp->get_boundary(rh));
 
 	ExitOnError(rh, Background(rh, analyze_output = FALSE, equilibria_only = FALSE));
 
@@ -85,9 +88,9 @@ int main(int argc, char *argv[])
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
-		freeGeometry(rh, rh->solver.geometry);
+		gp->free_geometry(rh, rh->solver.geometry);
 
-		freeGrid(rh);
+		gp->free_grid(rh);
 		freeRun(rh);
 		freeTables();
 		return status;

@@ -203,6 +203,44 @@ endif()
 # the next steps.)
 add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c)
 target_link_libraries(rh_io PUBLIC rh)
+
+# rh_geometry (Q-73, phase 5): the three geometries (src/geometry/plane1d,
+# cart2d, cart3d), with what the programs call of them (program.c of each
+# geometry, select.c: geometryprogram.h). One static library per geometry
+# (rh_geom1d, rh_geom2d, rh_geom3d), so that no archive has two members of
+# the same name (formal.c.o of each geometry), which `ar x` and Apple's
+# libtool do not handle; rh_geometry_select (select.c) uses all three; and
+# rh_geometry, an INTERFACE target, links them: what programs and tests
+# link. Their names
+# are per geometry (initRays_1D, initRays_2D, ...), so that they link into
+# one binary; the core reaches them only through rh->ops (geometryops.h),
+# which rhSelectGeometry sets from the topology, and so librh.a has no
+# reference to this library. The programs, tools and tests that use a
+# geometry link it; each program keeps its own main file.
+set(rh_geometry_plane1d anglequad bezier_1D feautrier formal hydrostat multiatmos
+  piecewise_1D program project riiplane writeflux_xdr writegeom_xdr)
+set(rh_geometry_cart2d anglequad bezier_2D formal geometry piecestokes_2D
+  piecewise_2D program project readatmos_xdr rii solvelong writeflux_xdr
+  writegeom_xdr)
+set(rh_geometry_cart3d anglequad bezier_3D formal geometry piecestokes_3D
+  piecewise_3D program project readatmos_xdr rii solvelong writeflux_xdr
+  writegeom_xdr)
+foreach(pair plane1d:rh_geom1d cart2d:rh_geom2d cart3d:rh_geom3d)
+  string(REPLACE ":" ";" pair ${pair})
+  list(GET pair 0 dir)
+  list(GET pair 1 lib)
+  set(sources)
+  foreach(name ${rh_geometry_${dir}})
+    list(APPEND sources ${RH_SRC}/geometry/${dir}/${name}.c)
+  endforeach()
+  add_library(${lib} STATIC ${sources})
+  target_include_directories(${lib} PUBLIC ${RH_SRC}/geometry PRIVATE ${RH_SRC}/program)
+  target_link_libraries(${lib} PUBLIC rh)
+endforeach()
+add_library(rh_geometry_select STATIC ${RH_SRC}/geometry/select.c)
+target_link_libraries(rh_geometry_select PUBLIC rh_geom1d rh_geom2d rh_geom3d)
+add_library(rh_geometry INTERFACE)
+target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 if(RH_HAVE_FEENABLEEXCEPT)
   set_property(SOURCE ${RH_SRC}/runtime/fpehandler.c APPEND PROPERTY
                COMPILE_DEFINITIONS HAVE_FEENABLEEXCEPT)
@@ -214,12 +252,13 @@ endif()
 
 # --- Programs --------------------------------------------------------------
 
-# rh_program(TARGET NAME [CLI] [NOINSTALL] SOURCES...): an executable called
-# NAME in the build directory of the current geometry (build/rhf1d/solveray,
-# ...). It is installed as INSTALL_NAME (default NAME), since several
-# geometries have programs of the same name; a test driver (NOINSTALL) is
-# not. Every program and tool gets the program side of src/program (Q-60):
-# fatal.c, the end of a run on an error, which librh.a does not contain;
+# rh_program(TARGET NAME [CLI] [NOINSTALL] [GEOMETRY] SOURCES...): an executable
+# called NAME in the build directory of the current geometry
+# (build/rhf1d/solveray, ...). It is installed as INSTALL_NAME (default NAME),
+# since several geometries have programs of the same name; a test driver
+# (NOINSTALL) is not. GEOMETRY links rh_geometry (Q-73): the programs of the
+# geometries and the drivers that use one, not the tools. Every program and
+# tool gets the program side of src/program (Q-60): fatal.c, the end of a run on an error, which librh.a does not contain;
 # with CLI also RH's command line (options.c, GNU options, Q-61) and the stop
 # request STOP_RH (stopfile.c, Q-52).
 #
@@ -238,7 +277,7 @@ add_custom_target(rh_version ALL
   VERBATIM)
 
 function(rh_program target name)
-  cmake_parse_arguments(P "CLI;NOINSTALL" "INSTALL_NAME" "" ${ARGN})
+  cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY" "INSTALL_NAME" "" ${ARGN})
   set(program_sources ${RH_SRC}/program/fatal.c)
   if(P_CLI)
     list(APPEND program_sources ${RH_SRC}/program/options.c
@@ -252,6 +291,9 @@ function(rh_program target name)
   target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
                              ${RH_SRC}/program ${RH_GENERATED_DIR})
   target_link_libraries(${target} PRIVATE rh_io)
+  if(P_GEOMETRY)
+    target_link_libraries(${target} PRIVATE rh_geometry)
+  endif()
   if(NOT P_INSTALL_NAME)
     set(P_INSTALL_NAME ${name})
   endif()

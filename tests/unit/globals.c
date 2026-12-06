@@ -3,7 +3,10 @@
 	   The global variables that the RH programs define in their main
 	   source file and that librh refers to, so that unit tests can link
 	   against librh. geometry.h comes from the geometry directory of
-	   the test, RH_TOPOLOGY from its CMake definition.
+	   the test, RH_TOPOLOGY from its CMake definition. The geometry is
+	   selected from the topology for rh->ops, as the programs do
+	   (rhSelectGeometry, Q-73); a test that wants other operations
+	   sets rh->ops itself.
 	   --                                              -------------- */
 
 #include <stdlib.h>
@@ -16,6 +19,7 @@
 #include "statistics.h"
 #include "inputs.h"
 #include "state.h"
+#include "geometryprogram.h"
 
 static Grid     grid_data;
 static Geometry geometry_data;
@@ -39,6 +43,8 @@ __attribute__((constructor)) static void testSpeciesRecords(void)
 	   geometry's anglequad.c) */
 	geometry_data.grid = &grid_data;
 	geometry_data.rays = &rh_state.model.rays;
+
+	if (rhSelectGeometry(&rh_state, NULL) != RH_OK) abort();
 
 	rh_state.solver.species.atoms     = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));
 	rh_state.solver.species.elements  = (ElementState *) calloc(TEST_NELEM, sizeof(ElementState));

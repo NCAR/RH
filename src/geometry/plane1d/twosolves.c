@@ -99,6 +99,7 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "atom.h"
 #include "atmos.h"
 #include "geometry.h"
+#include "geometryprogram.h"
 #include "spectrum.h"
 #include "background.h"
 #include "statistics.h"
@@ -110,10 +111,11 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 
 /* --- Two instances, for the mode fresh --          -------------- */
 
-static Grid     grid_a, grid_b;
-static Geometry geometry_a, geometry_b;
-static RHState  state_a = RH_STATE_INIT(ONE_D_PLANE, &grid_a, &geometry_a);
-static RHState  state_b = RH_STATE_INIT(ONE_D_PLANE, &grid_b, &geometry_b);
+static Grid                   grid_a, grid_b;
+static Geometry               geometry_a, geometry_b;
+static RHState                state_a = RH_STATE_INIT(ONE_D_PLANE, &grid_a, &geometry_a);
+static RHState                state_b = RH_STATE_INIT(ONE_D_PLANE, &grid_b, &geometry_b);
+static const GeometryProgram *gp; /* of the topology of rh (rhSelectGeometry) */
 
 /* --- The files of the working directory before a run -- ---------- */
 
@@ -284,8 +286,8 @@ static void reportHeapAt(const char *when)
 
 static void freeAll(RHState *rh)
 {
-	freeGeometry(rh, rh->solver.geometry);
-	freeGrid(rh);
+	gp->free_geometry(rh, rh->solver.geometry);
+	gp->free_grid(rh);
 	freeRun(rh);
 }
 /* ------- end ---------------------------- reportHeap.c ------------ */
@@ -294,8 +296,8 @@ static void freeAll(RHState *rh)
 
 static void readAtmosphere(RHState *rh)
 {
-	ExitOnError(rh, MULTIatmos(rh));
-	if (rh->atmos.Stokes) Bproject(rh);
+	ExitOnError(rh, gp->read_atmos(rh));
+	if (rh->atmos.Stokes) gp->Bproject(rh);
 }
 /* ------- end ---------------------------- readAtmosphere.c -------- */
 
@@ -307,9 +309,9 @@ static void prepareAtmosphere(RHState *rh)
 
 	bool_t write_analyze_output, equilibria_only;
 
-	ExitOnError(rh, getBoundary(rh));
+	ExitOnError(rh, gp->get_boundary(rh));
 	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
-	ExitOnError(rh, convertScales(rh, rh->solver.geometry));
+	ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
 	ExitOnError(rh, getProfiles(rh));
 }
 /* ------- end ---------------------------- prepareAtmosphere.c ----- */
@@ -340,13 +342,13 @@ static void solveAndWrite(RHState *rh, int run)
 	}
 	if (rh->model.hydrostatic) {
 		rh->solver.geometry->grid->scale = COLUMN_MASS;
-		ExitOnError(rh, convertScales(rh, rh->solver.geometry));
+		ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
 	}
 	ExitOnError(rh, writeInput(rh));
 	ExitOnError(rh, writeAtmos(rh));
-	ExitOnError(rh, writeGeometry(rh, rh->solver.geometry));
+	ExitOnError(rh, gp->write_geometry(rh, rh->solver.geometry));
 	ExitOnError(rh, writeSpectrum(rh));
-	ExitOnError(rh, writeFlux(rh, FLUX_DOT_OUT));
+	ExitOnError(rh, gp->write_flux(rh, FLUX_DOT_OUT));
 
 	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 		atom = rh->model.activeatoms[nact];
@@ -377,7 +379,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
 	rh->solver.radiation.updateJ = TRUE;
 
-	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	readAtmosphere(rh);
 	ExitOnError(rh, readAtomicModels(rh));
@@ -464,8 +466,10 @@ int main(int argc, char *argv[])
 	}
 	fprintf(stderr, "twosolves: mode %s\n", mode);
 	reportHeapAt("before run 1");
-	linkGeometry(&state_a);
-	linkGeometry(&state_b);
+	ExitOnError(&state_a, rhSelectGeometry(&state_a, &gp));
+	ExitOnError(&state_b, rhSelectGeometry(&state_b, &gp));
+	gp->link_geometry(&state_a);
+	gp->link_geometry(&state_b);
 
 	/* --- Run 1: rhf1d --                               -------------- */
 

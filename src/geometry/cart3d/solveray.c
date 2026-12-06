@@ -28,6 +28,7 @@
 #include "atom.h"
 #include "atmos.h"
 #include "geometry.h"
+#include "geometryprogram.h"
 #include "spectrum.h"
 #include "background.h"
 #include "statistics.h"
@@ -44,10 +45,11 @@
 
 /* --- Global variables --                             -------------- */
 
-static Grid           grid_data;
-static Geometry       geometry_data;
-static RHState        rh_state = RH_STATE_INIT(THREE_D_PLANE, &grid_data, &geometry_data);
-static RHState *const rh       = &rh_state;
+static Grid                   grid_data;
+static Geometry               geometry_data;
+static RHState                rh_state = RH_STATE_INIT(THREE_D_PLANE, &grid_data, &geometry_data);
+static RHState *const         rh       = &rh_state;
+static const GeometryProgram *gp; /* of the topology of rh (rhSelectGeometry) */
 
 /* ------- begin -------------------------- solveray.c -------------- */
 
@@ -65,7 +67,8 @@ int main(int argc, char *argv[])
 	XDR            xdrs;
 	ActiveBuffers *ab;
 
-	linkGeometry(rh);
+	ExitOnError(rh, rhSelectGeometry(rh, &gp));
+	gp->link_geometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	getCPU(rh, 0, TIME_START, NULL);
 	SetFPEtraps(rh);
@@ -79,9 +82,9 @@ int main(int argc, char *argv[])
 	/* --- Read input data for atmosphere --             -------------- */
 
 	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, initRays(rh));
+	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
-	ExitOnError(rh, readAtmos(rh));
+	ExitOnError(rh, gp->read_atmos(rh));
 
 	/* --- Read direction cosines for ray --             -------------- */
 
@@ -129,8 +132,8 @@ int main(int argc, char *argv[])
 	rh->model.rays.muz[0] = muz;
 	rh->model.rays.wmu[0] = 1.0;
 
-	if (rh->atmos.Stokes) Bproject(rh);
-	fillMesh(rh, rh->solver.geometry);
+	if (rh->atmos.Stokes) gp->Bproject(rh);
+	ExitOnError(rh, gp->fill_mesh(rh, rh->solver.geometry));
 
 	rh->model.input.startJ = OLD_J;
 
@@ -279,9 +282,9 @@ int main(int argc, char *argv[])
 	free(chi);
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
-	freeGeometry(rh, rh->solver.geometry);
+	gp->free_geometry(rh, rh->solver.geometry);
 
-	freeGrid(rh);
+	gp->free_grid(rh);
 	freeRun(rh);
 	freeTables();
 }

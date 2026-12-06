@@ -30,7 +30,7 @@
 
 /* ------- begin -------------------------- initRays.c ------------- */
 
-rh_status initRays(RHState *rh)
+rh_status initRays_1D(RHState *rh)
 {
 	Rays        *rays = &rh->model.rays;
 	register int mu;
@@ -100,7 +100,7 @@ rh_status initRays(RHState *rh)
 
 /* ------- begin -------------------------- linkGeometry.c ---------- */
 
-void linkGeometry(RHState *rh)
+void linkGeometry_1D(RHState *rh)
 {
 	if (rh->solver.geometry != NULL) {
 		rh->solver.geometry->grid = rh->atmos.grid;

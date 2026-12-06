@@ -20,7 +20,7 @@
 
 /* ------- begin -------------------------- vproject.c -------------- */
 
-double vproject(RHState *rh, int k, int mu)
+double vproject_1D(RHState *rh, int k, int mu)
 {
 	/* --- Calculate projected velocity along ray mu at depth k -- ---- */
 
@@ -30,7 +30,7 @@ double vproject(RHState *rh, int k, int mu)
 
 /* ------- begin -------------------------- Bproject.c -------------- */
 
-void Bproject(RHState *rh)
+void Bproject_1D(RHState *rh)
 {
 	/* --- Compute the cosine of gamma, the angle of B with the line of
 		   sight, and the sine and cosine of 2*chi, the angle of B

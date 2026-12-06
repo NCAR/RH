@@ -132,13 +132,13 @@ static Mesh *mesh_new(int N, double chi0)
 	geo->grid->Itop    = matrix_double(rh, 1, Nplane);
 	geo->grid->Ibottom = matrix_double(rh, 1, Nplane);
 
-	fillMesh(rh, geo);
+	CHECK_OK(fillMesh_3D(rh, geo));
 	return ms;
 }
 
 static void mesh_free(Mesh *ms)
 {
-	/* --- fillMesh sets the stencil_uw of layers 1 .. Nz - 1 and the
+	/* --- fillMesh_3D sets the stencil_uw of layers 1 .. Nz - 1 and the
 		   stencil_dw of layers 0 .. Nz - 2; the others are not
 		   initialized (code review) --                  -------------- */
 

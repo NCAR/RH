@@ -19,7 +19,7 @@
 	   the linear solver against the response to a unit S; Psi of the
 	   Bezier3 solver never above the weight of S in I (B-66).
 
-	   The stencils of fillMesh, short and long characteristics, on an
+	   The stencils of fillMesh_2D, short and long characteristics, on an
 	   uneven mesh: exact for linear fields, and for quadratic ones
 	   where all four points are present.
 
@@ -131,11 +131,11 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 	geo->grid->Itop    = matrix_double(rh, 1, NX);
 	geo->grid->Ibottom = matrix_double(rh, 1, NX);
 
-	CHECK_OK(fillMesh(rh, geo));
+	CHECK_OK(fillMesh_2D(rh, geo));
 	return slab;
 }
 
-/* --- Free what fillMesh allocated and the arrays of the mesh (RH
+/* --- Free what fillMesh_2D allocated and the arrays of the mesh (RH
 	   itself keeps its mesh to the end of the run). Long
 	   characteristics: DOWN sweep from layer 1, UP sweep to layer
 	   Nz - 2, with stencils where Nlc > 0 --         -------------- */
@@ -721,7 +721,7 @@ static void check_linear_interp(bool_t verbose)
 	slab_free(slab);
 }
 
-/* --- The stencils of fillMesh on a periodic mesh with uneven
+/* --- The stencils of fillMesh_2D on a periodic mesh with uneven
 	   spacing in x and z, rays of either sign of mux and both shallow
 	   and steep (long characteristics): every short- and long-
 	   characteristic stencil reproduces a field linear in x and z at
@@ -775,7 +775,7 @@ static void check_stencils(bool_t verbose)
 		geo.rays->muy[mu] = sqrt(MAX(0.0, 1.0 - SQ(mux[mu]) - SQ(muz[mu])));
 		geo.rays->wmu[mu] = 1.0 / Nrays;
 	}
-	CHECK_OK(fillMesh(rh, &geo));
+	CHECK_OK(fillMesh_2D(rh, &geo));
 
 	for (int k = 0; k < Nz; k++)
 		for (int l = 0; l < Nx; l++) {
@@ -922,7 +922,7 @@ int main(int argc, char *argv[])
 {
 	bool_t verbose = (argc > 1 && strcmp(argv[1], "-v") == 0);
 
-	/* --- fillMesh reports the number of long characteristics -- */
+	/* --- fillMesh_2D reports the number of long characteristics -- */
 
 	rh->commandline.logfile        = stdout;
 	rh->commandline.quiet          = !verbose;
