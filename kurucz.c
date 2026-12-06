@@ -302,6 +302,24 @@ void readKuruczLines(char *inputFile)
 
 				if (!useBarklem) {
 					getUnsoldcross(rlk);
+
+					/* --- B-107: a given sigma.alpha (field >= 20) is used
+					   only by the Barklem branch, and Unsoeld sets no
+					   broadening (vdwaals = KURUCZ) above its range: the
+					   line has no van der Waals broadening, GvdWaals = 0
+					   (initRLK). --- */
+
+					if (rlk->vdwaals == KURUCZ && GvdWaals >= 20.0) {
+						sprintf(messageStr,
+								"Kurucz line %s stage %d (0 = neutral) %.4f nm (vacuum):"
+								" van der Waals broadening is zero (sigma.alpha"
+								" given, but no Barklem or Unsoeld cross section"
+								" applies: level above the ionization limit or"
+								" stage out of range)\n",
+								atmos.elements[rlk->pt_index - 1].ID,
+								rlk->stage, rlk->lambda0);
+						Error(WARNING, routineName, messageStr);
+					}
 				}
 				/* --- Radiative broadening --                 -------------- */
 
@@ -1092,10 +1110,11 @@ void initRLK(RLK_Line *rlk)
 {
 	rlk->polarizable = FALSE;
 	rlk->zm          = NULL;
-	rlk->level_i.l   = 0; // JdlCR: init to zero
-	rlk->level_j.l   = 0; // JdlCR: init to zero
-	rlk->cross       = 0; // JdlCR: init to zero
-	rlk->alpha       = 0; // JdlCR: init to zero
+	rlk->level_i.l   = 0;   // JdlCR: init to zero
+	rlk->level_j.l   = 0;   // JdlCR: init to zero
+	rlk->cross       = 0;   // JdlCR: init to zero
+	rlk->alpha       = 0;   // JdlCR: init to zero
+	rlk->GvdWaals    = 0.0; // B-107: read by RLKProfile for vdwaals = KURUCZ
 }
 /* ------- end ---------------------------- initRLK.c --------------- */
 
