@@ -46,7 +46,7 @@ enum anderson_extrapolate { EXTRAPOLATE_ALL,
 
 typedef struct {
 	char   keyword_input[MAX_VALUE_LENGTH];
-	bool_t quiet, showkeywords;
+	bool_t quiet, showkeywords, showconfig;
 	bool_t restartJgas; /* initSolution reads Jgas.dat from the working
 						   directory if it is there (the programs, set by
 						   setOptions; a library solve does not, Q-67) */
@@ -103,6 +103,16 @@ typedef struct {
 	int         Nkeyword;
 	SpeciesList atoms, molecules;
 	KuruczList  kurucz;
+
+	/* --- Which front end filled the table (Q-72 b2): the TOML reader
+		   (readConfigToml) has made every check of optionsFinish
+		   itself, with messages in TOML terms, so optionsFinish keeps
+		   quiet for it; and which keywords it set for the legacy code
+		   that requires them without the file naming them
+		   (synthesised, shown as derived by --show-config) -- ------- */
+
+	bool_t toml;
+	bool_t synthesised[RH_N_OPTIONS];
 } Options;
 
 typedef struct {
@@ -199,6 +209,8 @@ RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *comment
 							   char *line);
 RH_NODISCARD rh_status readInput(RHState *rh);
 RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
+RH_NODISCARD rh_status readConfigToml(RHState *rh);
+RH_NODISCARD rh_status printConfig(RHState *rh, FILE *out);
 
 RH_NODISCARD rh_status setAngleSet(RHState *rh, char *value, void *pointer);
 RH_NODISCARD rh_status setcharValue(RHState *rh, char *value, void *pointer);
