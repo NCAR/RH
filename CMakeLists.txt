@@ -198,10 +198,10 @@ endif()
 
 # rh_io (Q-71, phase 5): the file side of the library, which librh.a is to
 # have none of. It calls the core; the core never calls it. For now the
-# keyword file (readInput over the options object of model/options.c); every
-# program links it. (The I/O sources of the core, rh_io_srcs, move here in
+# keyword file (readInput over the options object of model/options.c) and the
+# list files it names (readlists.c, Q-72); every program links it. (The I/O sources of the core, rh_io_srcs, move here in
 # the next steps.)
-add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c)
+add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c)
 target_link_libraries(rh_io PUBLIC rh)
 
 # rh_geometry (Q-73, phase 5): the three geometries (src/geometry/plane1d,

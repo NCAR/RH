@@ -1077,29 +1077,19 @@ rh_status readMolecularModels(RHState *rh)
 	const char   routineName[] = "readMolecularModels";
 	register int n, m, i;
 
-	char filename[MAX_LINE_SIZE], inputLine[MAX_LINE_SIZE],
-		actionKey[MAX_KEYWORD_SIZE], popsKey[MAX_KEYWORD_SIZE],
-		popsFile[MAX_LINE_SIZE], moleculeID[MOLECULE_ID_WIDTH + 1];
-	bool_t    active;
-	int       Nread, Nrequired, checkPoint;
-	FILE     *fp_molecules;
-	Molecule *molecule;
-	Element  *element;
-	rh_status result = RH_OK;
+	char                moleculeID[MOLECULE_ID_WIDTH + 1];
+	char               *filename;
+	const SpeciesEntry *entry;
+	Molecule           *molecule;
+	Element            *element;
+	rh_status           result = RH_OK;
 
 	getCPU(rh, 2, TIME_START, NULL);
 
-	/* --- Open input file for molecular models --       -------------- */
+	/* --- The molecular models to be read: the list of the options,
+		   which the front end filled (readSpeciesLists, Q-72) -- ----- */
 
-	if ((fp_molecules = fopen(rh->model.input.molecules_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s",
-					rh->model.input.molecules_input);
-	}
-	/* --- Get the number of molecular models to be read -- ----------- */
-
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecules, COMMENT_CHAR, inputLine));
-	Nread = sscanf(inputLine, "%d", &rh->model.Nmolecule);
-	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
+	rh->model.Nmolecule = rh->options.molecules.count;
 
 	/* --- H2 is required: the background opacities (H2- free-free,
 		   Rayleigh scattering by H2), H2 collisions and hydrostatic
@@ -1128,10 +1118,8 @@ rh_status readMolecularModels(RHState *rh)
 
 	for (n = 0; n < rh->model.Nmolecule; n++) {
 
-		RH_TRY_GOTO(result, failed, getLine(rh, fp_molecules, COMMENT_CHAR, inputLine));
-		Nread = sscanf(inputLine, "%s %s %s %s",
-					   filename, actionKey, popsKey, popsFile);
-		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 3, routineName, checkPoint = 2));
+		entry    = &rh->options.molecules.entry[n];
+		filename = entry->file;
 
 		RH_TRY_GOTO(result, failed, getMoleculeID(rh, filename, moleculeID));
 
@@ -1158,8 +1146,7 @@ rh_status readMolecularModels(RHState *rh)
 		molecule        = &rh->model.molecules[n];
 		molecule->index = n;
 		RH_TRY_GOTO(result, failed,
-					readMolecule(rh, molecule, filename,
-								 active = (strstr(actionKey, "ACTIVE") ? TRUE : FALSE)));
+					readMolecule(rh, molecule, filename, entry->active));
 
 		/* --- Its arrays for the atmosphere, when one has been read -- */
 
@@ -1177,17 +1164,17 @@ rh_status readMolecularModels(RHState *rh)
 
 		/* --- Set flag for initial soltion --             -------------- */
 
-		if (strstr(popsKey, "OLD_POPULATIONS")) {
+		if (entry->initial == OLD_POPULATIONS) {
 			molecule->initial_solution = OLD_POPULATIONS;
-			if (Nread < 4) {
+			if (entry->populations_file == NULL) {
 				result = Fail(rh, RH_E_INPUT, routineName, "No file with OLD_POPULATIONS specified for molecule: %s\n",
 							  moleculeID);
 				goto failed;
 			}
 			molecule->popsFile =
-				(char *) mallocOrAbort((strlen(popsFile) + 1) * sizeof(char));
-			strcpy(molecule->popsFile, popsFile);
-		} else if (strstr(popsKey, "LTE_POPULATIONS")) {
+				(char *) mallocOrAbort((strlen(entry->populations_file) + 1) * sizeof(char));
+			strcpy(molecule->popsFile, entry->populations_file);
+		} else if (entry->initial == LTE_POPULATIONS) {
 			molecule->initial_solution = LTE_POPULATIONS;
 		}
 
@@ -1212,7 +1199,6 @@ rh_status readMolecularModels(RHState *rh)
 					  (rh->model.H2 == NULL) ? "none" : "another one later in the list");
 		goto failed;
 	}
-	fclose(fp_molecules);
 
 	/* --- Figure out for each element in which molecule it may be
 		   bound and store the indices of those molecules -- ---------- */
@@ -1244,10 +1230,8 @@ rh_status readMolecularModels(RHState *rh)
 	return RH_OK;
 
 failed:
-	/* --- The list is closed; the molecules read so far belong to the
-		   run (phase 4) --                                -------------- */
+	/* --- The molecules read so far belong to the run (phase 4) -- --- */
 
-	fclose(fp_molecules);
 	return result;
 }
 /* ------- end ---------------------------- readMolecularModels.c --- */

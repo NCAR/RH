@@ -52,7 +52,12 @@ rh_status readInput(RHState *rh)
 	status = optionsFinish(rh);
 	if (status != RH_OK) return status;
 
-	if (rh->commandline.showkeywords) optionsShow(rh);
-	return RH_OK;
+	/* --- --show-keywords never needed the list files -- ------------- */
+
+	if (rh->commandline.showkeywords) {
+		optionsShow(rh);
+		return RH_OK;
+	}
+	return readSpeciesLists(rh);
 }
 /* ------- end ---------------------------- readkeywords.c ---------- */

@@ -842,7 +842,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 
 	if (!rh->model.kurucz.rlk_read) {
 		rh->model.Nrlk = 0;
-		RH_TRY_GOTO(result, failed, readKuruczLines(rh, rh->model.input.KuruczData));
+		RH_TRY_GOTO(result, failed, readKuruczLines(rh));
 		if (rh->model.Nrlk > 0) {
 			qsort(rh->model.rlk_lines, rh->model.Nrlk, sizeof(RLK_Line), rlk_ascend);
 		}
@@ -1023,7 +1023,7 @@ static void freePassiveDepthArrays(RHState *rh)
 	for (n = 1; n < rh->model.Nmolecule; n++)
 		if (!rh->model.molecules[n].active && &rh->model.molecules[n] != rh->model.H2)
 			freeMoleculeDepthArrays(rh, &rh->model.molecules[n]);
-	if (strcmp(rh->model.input.KuruczData, "none")) {
+	if (rh->options.kurucz.named) {
 		for (n = 0; n < rh->model.Nelem; n++) {
 			if (elementState(rh, &rh->model.elements[n])->n) freeMatrix(rh, (void **) elementState(rh, &rh->model.elements[n])->n);
 			elementState(rh, &rh->model.elements[n])->n = NULL;

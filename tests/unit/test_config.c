@@ -110,10 +110,15 @@ static void testSetters(void)
 
 /* --- The keywords that readInput requires, and NRAYS in 1-D -- ---- */
 
-#define REQUIRED                                                   \
-	"ATMOS_FILE = a\nABUND_FILE = b\nATOMS_FILE = c\n"             \
-	"MOLECULES_FILE = d\nI_SUM = 0\nN_MAX_ITER = 10\nJ_FILE = J\n" \
-	"BACKGROUND_FILE = bg\nSTARTING_J = NEW_J\n"                   \
+/* --- The list files that readInput reads after the keywords (Q-72 b1,
+	   readSpeciesLists): one with count 0, written by main -- ------ */
+
+#define ZERO_LIST "test_config_zero.list"
+
+#define REQUIRED                                                               \
+	"ATMOS_FILE = a\nABUND_FILE = b\nATOMS_FILE = " ZERO_LIST "\n"             \
+	"MOLECULES_FILE = " ZERO_LIST "\nI_SUM = 0\nN_MAX_ITER = 10\nJ_FILE = J\n" \
+	"BACKGROUND_FILE = bg\nSTARTING_J = NEW_J\n"                               \
 	"KURUCZ_PF_DATA = pf\nVMICRO_CHAR = 2.0\nNRAYS = 3\n"
 
 /* --- The keyword file's lines (readInput) and the options object
@@ -200,6 +205,35 @@ static void testReadInput(void)
 		  "readInput, NG_ORDER = -1: %s", rh->error.message ? rh->error.message : "no error");
 	expectError(RH_E_INPUT, RH_E_INPUT, "readInput", "readInput, NG_ORDER = -1");
 	remove(path2);
+}
+
+/* --- readInput reads the list files the keywords name into the lists
+	   of the options (Q-72 b1), and --show-keywords does not -- ----- */
+
+static void testLists(void)
+{
+	char  list[] = "test_config_XXXXXX", kw[] = "test_config_XXXXXX", text[512];
+	FILE *fp;
+
+	if ((fp = tempFile(list, "1\nH.atom PASSIVE LTE_POPULATIONS\n")) == NULL) return;
+	fclose(fp);
+	snprintf(text, sizeof(text), "%sATOMS_FILE = %s\nITER_LIMIT = 1.0E-3\n", REQUIRED, list);
+	if ((fp = tempFile(kw, text)) == NULL) return;
+	fclose(fp);
+	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", kw);
+	CHECK_OK(readInput(rh));
+	CHECK(rh->options.atoms.count == 1 && !strcmp(rh->options.atoms.entry[0].file, "H.atom") &&
+			  !rh->options.atoms.entry[0].active && rh->options.molecules.count == 0,
+		  "readInput: atoms.input not in the options (%d atoms)", rh->options.atoms.count);
+	rh->commandline.showkeywords = TRUE;
+	CHECK_OK(readInput(rh));
+	rh->commandline.showkeywords = FALSE;
+	CHECK(rh->options.atoms.count == 0 && rh->options.atoms.entry == NULL,
+		  "--show-keywords read the list files");
+	optionsFree(rh);
+	remove(list);
+	remove(kw);
+	ClearError(rh);
 }
 
 /* --- The options object: the length limit of a value (159 characters
@@ -322,12 +356,24 @@ int main(void)
 	rh->commandline.logfile = stderr;
 	rh->commandline.quiet   = TRUE;
 
+	{
+		FILE *fp = fopen(ZERO_LIST, "w");
+
+		CHECK(fp != NULL, "cannot write " ZERO_LIST);
+		if (fp != NULL) {
+			fputs("0\n", fp);
+			fclose(fp);
+		}
+	}
 	testGetLine();
 	testSetters();
 	testReadValues();
 	testReadInput();
 	testOptionsObject();
+	testLists();
 	testShowKeywords();
+	optionsFree(rh);
+	remove(ZERO_LIST);
 
 	return check_summary("test_config");
 }
