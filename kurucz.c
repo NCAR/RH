@@ -252,6 +252,23 @@ void readKuruczLines(char *inputFile)
                               RLKdet_level(labelj, &rlk->level_j));
 				rlk->polarizable = (atmos.Stokes && determined);
 
+				/* --- Same rule as zeemanPolarizable() for the atomic
+					   lines: no Zeeman components with a strength for
+					   J = 0 -> 0 or |dJ| > 1 (B-108). The line is then
+					   unpolarized. --                       -------------- */
+
+				if (rlk->polarizable &&
+					!zeemanJAllowed(rlk->level_i.J, rlk->level_j.J)) {
+					rlk->polarizable = FALSE;
+					sprintf(messageStr,
+							"Kurucz line of element %d, stage %d, at %.4f nm "
+							"(J = %.1f -> %.1f) has no Zeeman components: "
+							"treated as unpolarized\n",
+							rlk->pt_index, rlk->stage, rlk->lambda0,
+							rlk->level_i.J, rlk->level_j.J);
+					Error(WARNING, routineName, messageStr);
+				}
+
 				/* --- Line broadening --                      -------------- */
 
 				strncpy(Gvalues, inputLine + 79, 20); // JdlCR: read 3 more characters from the vdW label
@@ -868,7 +885,8 @@ void RLKZeeman(RLK_Line *rlk)
 {
 	register int n;
 
-	double Jl, Ju, Mu, Ml, norm[3], gLu, gLl, g_eff;
+	const char routineName[] = "RLKZeeman";
+	double     Jl, Ju, Mu, Ml, norm[3], gLu, gLl, g_eff;
 
 	ZeemanMultiplet *zm;
 
@@ -929,8 +947,24 @@ void RLKZeeman(RLK_Line *rlk)
 			}
 		}
 	}
-	for (n = 0; n < zm->Ncomponent; n++)
+
+	/* --- Invariant: readKuruczLines sets up only lines with components
+		   of non-zero strength as polarizable (B-108). Error rather than
+		   RH_ASSERT, which is not on this branch. --  -------------- */
+
+	if (!(norm[2] > 0.0)) {
+		sprintf(messageStr, "No Zeeman strength for q = +1 (J = %.1f -> %.1f)",
+				Jl, Ju);
+		Error(ERROR_LEVEL_2, routineName, messageStr);
+	}
+	for (n = 0; n < zm->Ncomponent; n++) {
+		if (!(norm[zm->q[n] + 1] > 0.0)) {
+			sprintf(messageStr, "No Zeeman strength for q = %d (J = %.1f -> %.1f)",
+					zm->q[n], Jl, Ju);
+			Error(ERROR_LEVEL_2, routineName, messageStr);
+		}
 		zm->strength[n] /= norm[zm->q[n] + 1];
+	}
 
 	g_eff /= norm[2];
 	zm->g_eff = g_eff;
