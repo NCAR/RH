@@ -1,6 +1,6 @@
 # The RH configuration file (TOML): key mapping
 
-**Status: draft of Q-72 (a), for review (2026-12-04). No code yet.** It defines the TOML schema that replaces
+**Status: agreed 2026-12-05 (Q-72 part a, #753); the reader is Q-72 part b.** It defines the TOML schema that replaces
 `keyword.input` (92 flat `KEY = value` keywords), `atoms.input`, `molecules.input` and `ray.input`, and maps every legacy keyword onto it.
 Sources: `LIBRARY.md` §3.1, §3.7 to §3.9, §6.3 item 5, §7, §8; the phase 5 survey and proposal
 (`claude/RH/evidence/lib-phase5-survey`); `optionsInit` and `optionsFinish` (`src/model/options.c`) and the setters of `src/io/readvalue.c` at
