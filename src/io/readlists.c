@@ -137,8 +137,10 @@ static rh_status readKuruczList(RHState *rh)
 		if (kurucz->count == size) {
 			size         = (size == 0) ? 8 : 2 * size;
 			kurucz->file = (char **) reallocOrAbort(kurucz->file, size * sizeof(char *));
+			kurucz->line = (char **) reallocOrAbort(kurucz->line, size * sizeof(char *));
 		}
-		kurucz->file[kurucz->count++] = copyString(filename);
+		kurucz->file[kurucz->count]   = copyString(filename);
+		kurucz->line[kurucz->count++] = copyString(listName);
 	}
 	fclose(fp);
 	return RH_OK;

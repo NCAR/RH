@@ -86,6 +86,8 @@ typedef struct {
 	bool_t named; /* a list file was named (legacy: KURUCZ_DATA is not "none") */
 	int    count;
 	char **file; /* the line-list files */
+	char **line; /* the line of the list file each name was read from, as read
+					(the log prints it: leading blanks, comment, newline) */
 } KuruczList;
 
 /* --- The keyword schema of an instance (Q-71, rh->options): the

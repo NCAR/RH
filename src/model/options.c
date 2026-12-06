@@ -296,9 +296,14 @@ void optionsFree(RHState *rh)
 
 	freeSpeciesList(&rh->options.atoms);
 	freeSpeciesList(&rh->options.molecules);
-	for (n = 0; n < rh->options.kurucz.count; n++) free(rh->options.kurucz.file[n]);
+	for (n = 0; n < rh->options.kurucz.count; n++) {
+		free(rh->options.kurucz.file[n]);
+		if (rh->options.kurucz.line != NULL) free(rh->options.kurucz.line[n]);
+	}
 	free(rh->options.kurucz.file);
+	free(rh->options.kurucz.line);
 	rh->options.kurucz.file  = NULL;
+	rh->options.kurucz.line  = NULL;
 	rh->options.kurucz.count = 0;
 	rh->options.kurucz.named = FALSE;
 }

@@ -338,11 +338,14 @@ rh_status readKuruczLines(RHState *rh)
 		}
 		fclose(fp_linelist);
 
-		/* --- (The log has always had an empty line after this one: the
-			   line of the list file it printed ended in a newline) -- - */
+		/* --- The line of the list file, as it was read: its own
+			   newline ends the message, as it always did. A client
+			   that fills the list itself may leave line NULL -- -- */
 
-		Message(rh, "Read %d Kurucz lines from file %s\n\n",
-				Nline, filename);
+		Message(rh, "Read %d Kurucz lines from file %s\n", Nline,
+				(rh->options.kurucz.line != NULL && rh->options.kurucz.line[nlist] != NULL)
+					? rh->options.kurucz.line[nlist]
+					: filename);
 		rh->model.Nrlk += Nline;
 	}
 

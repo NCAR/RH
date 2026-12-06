@@ -455,6 +455,9 @@ static void testReadLists(void)
 			  !strcmp(rh->options.kurucz.file[0], "one.dat") &&
 			  !strcmp(rh->options.kurucz.file[1], "three.dat"),
 		  "lists: Kurucz list: %d files", rh->options.kurucz.count);
+	CHECK(rh->options.kurucz.count == 2 && !strcmp(rh->options.kurucz.line[0], "  one.dat\n") &&
+			  !strcmp(rh->options.kurucz.line[1], "\tthree.dat  \n"),
+		  "lists: Kurucz list: the raw lines are kept");
 	remove(kurucz);
 	strcpy(kurucz, "test_readers_XXXXXX");
 	writeFile(kurucz, "# nothing\n");
