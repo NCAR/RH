@@ -308,7 +308,9 @@ operations:
   which a loop over columns does with any angle set. In 1-D `SET_EDDINGTON`
   stays: there it is only an angle set (one ray at μ = 1/√3, weight 1), and
   with rays from the configuration it can become a preset (Q-44).
-- `Hydrostatic` is not a geometry operation: it changes the atmosphere. It
+- *As built (Q-73 part 1, #754):* `hydrostatic` is an entry of `GeometryOps`,
+  with `rii` and `vproject`: the table of each geometry has one, and those of
+  2-D and 3-D only reject the request. It still changes the atmosphere, and
   stays a 1-D step that only the NG solver allows (§7).
 - The indirect call per ray costs nothing measurable: each call does
   O(Nspace) work.
