@@ -202,7 +202,8 @@ rh_status setThreadValue(RHState *rh, char *value, void *pointer)
 {
 	const char routineName[] = "setThreadValue";
 
-	int Nthreads = atoi(value), return_value;
+	int    Nthreads = atoi(value), return_value;
+	bool_t say      = !rh->options.toml; /* a TOML run says nothing from the options */
 
 	if (Nthreads < 1) Nthreads = 1;
 
@@ -219,15 +220,17 @@ rh_status setThreadValue(RHState *rh, char *value, void *pointer)
 
 		pthread_attr_init(&rh->model.input.thread_attr);
 
-		if (pthread_attr_setscope(&rh->model.input.thread_attr, PTHREAD_SCOPE_PROCESS))
+		if (pthread_attr_setscope(&rh->model.input.thread_attr, PTHREAD_SCOPE_PROCESS) && say)
 			Warning(rh, routineName, "Non-default thread scope");
 		if (pthread_attr_setdetachstate(&rh->model.input.thread_attr,
-										PTHREAD_CREATE_JOINABLE))
+										PTHREAD_CREATE_JOINABLE) &&
+			say)
 			Warning(rh, routineName, "Non-default thread detach state");
 		if (pthread_attr_setinheritsched(&rh->model.input.thread_attr,
-										 PTHREAD_INHERIT_SCHED))
+										 PTHREAD_INHERIT_SCHED) &&
+			say)
 			Warning(rh, routineName, "Non-default thread scheduling inheritance");
-		if (pthread_attr_setschedpolicy(&rh->model.input.thread_attr, SCHED_OTHER))
+		if (pthread_attr_setschedpolicy(&rh->model.input.thread_attr, SCHED_OTHER) && say)
 			Warning(rh, routineName, "Non-default thread scheduling policy");
 
 		/* --- Suggest thread concurrency to the operating system -- ---- */
@@ -235,7 +238,7 @@ rh_status setThreadValue(RHState *rh, char *value, void *pointer)
 		if ((return_value = pthread_setconcurrency(Nthreads)))
 			return Fail(rh, RH_E_INPUT, routineName,
 						"Failed to set concurrency level for threads.");
-		else {
+		else if (say) {
 			Warning(rh, routineName, "Setting thread concurrency to %d", Nthreads);
 		}
 	}

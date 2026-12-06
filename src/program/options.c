@@ -200,6 +200,9 @@ static void showUsage(const char *programName, bool_t gcheck,
 		   " or the TOML file)\n"
 		   "                         as TOML, with the default and derived values"
 		   " as comments, then exit\n"
+		   "                         (for reading: with the # of the comments removed"
+		   " the keys\n"
+		   "                         may not be valid together)\n"
 		   "  -h, --help             display this help and exit\n"
 		   "  -V, --version          output version information and exit\n",
 		   programName);

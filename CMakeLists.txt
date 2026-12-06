@@ -433,7 +433,8 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(show_config show_config
       --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
   rh_add_e2e(toml_errors toml_errors
-      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
+      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
+      --rhsc3d $<TARGET_FILE:rhsc3d>)
   rh_add_e2e(eddington eddington
       --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
       --solveray2d $<TARGET_FILE:rhsc2d_solveray>

@@ -44,6 +44,7 @@ enum marker { M_SET,
 
 typedef struct {
 	bool_t      present; /* a value to print (not absent, applies) */
+	bool_t      isList;  /* the Kurucz line lists: printed from the options, no text */
 	char        text[MAX_LINE_SIZE];
 	enum marker marker;
 } Shown;
@@ -242,19 +243,10 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		fmtBool(s->text, sizeof(s->text), strcmp(in->dampingFile, "none") != 0);
 		s->marker = markerOf(rh, "DAMPING_OUTPUT");
 	} else if (!strcmp(kd->key, "background.kurucz.line_lists")) {
-		const KuruczList *kl = &rh->options.kurucz;
-		size_t            n  = 0;
-		int               i;
+		/* --- Any length: printed straight from the list by printList -- */
 
-		s->text[n++] = '[';
-		for (i = 0; i < kl->count; i++) {
-			char q[MAX_LINE_SIZE];
-
-			fmtString(q, sizeof(q), kl->file[i]);
-			n += (size_t) snprintf(s->text + n, sizeof(s->text) - n, "%s%s", (i) ? ", " : "", q);
-		}
-		snprintf(s->text + n, sizeof(s->text) - n, "]");
-		s->marker = (kl->count > 0 || markerOf(rh, "KURUCZ_DATA") == M_SET) ? M_SET : M_DEFAULT;
+		s->isList = TRUE;
+		s->marker = (rh->options.kurucz.count > 0 || markerOf(rh, "KURUCZ_DATA") == M_SET) ? M_SET : M_DEFAULT;
 	} else {
 		s->present = FALSE;
 	}
@@ -350,6 +342,43 @@ static void printSpecies(FILE *out, const char *name, const SpeciesList *list)
 }
 /* ------- end ---------------------------- printSpecies ------------ */
 
+/* ------- begin -------------------------- printList --------------- */
+
+/* name = [ "a", "b" ] one name to a line, each line commented for a
+   default; the names are written to the stream, of any number and length */
+
+static void printList(FILE *out, const char *name, const KuruczList *kl, enum marker marker)
+{
+	const char *c = (marker == M_SET) ? "" : "# ";
+	const char *m = (marker == M_DEFAULT) ? "  # default" : (marker == M_DERIVED) ? "  # derived"
+																				  : "";
+	int         i;
+
+	if (kl->count < 1) {
+		fprintf(out, "%s%s = []%s\n", c, name, m);
+		return;
+	}
+	fprintf(out, "%s%s = [%s\n", c, name, m);
+	for (i = 0; i < kl->count; i++) {
+		const char *p;
+
+		fprintf(out, "%s  \"", c);
+		for (p = kl->file[i]; *p; p++) {
+			unsigned char ch = (unsigned char) *p;
+
+			if (ch == '"' || ch == '\\')
+				fprintf(out, "\\%c", ch);
+			else if (ch < 0x20 || ch == 0x7f)
+				fprintf(out, "\\u%04x", ch);
+			else
+				fputc(ch, out);
+		}
+		fprintf(out, "\",\n");
+	}
+	fprintf(out, "%s]\n", c);
+}
+/* ------- end ---------------------------- printList --------------- */
+
 /* ------- begin -------------------------- printConfig.c ----------- */
 
 rh_status printConfig(RHState *rh, FILE *out)
@@ -394,6 +423,10 @@ rh_status printConfig(RHState *rh, FILE *out)
 		{
 			const char *name = kd->key + strlen(table) + 1;
 
+			if (s.isList) {
+				printList(out, name, &rh->options.kurucz, s.marker);
+				continue;
+			}
 			switch (s.marker) {
 			case M_SET: fprintf(out, "%s = %s\n", name, s.text); break;
 			case M_DEFAULT: fprintf(out, "# %s = %s  # default\n", name, s.text); break;

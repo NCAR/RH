@@ -135,13 +135,18 @@ static void problem(Doc *D, const toml_datum_t *at, const char *fmt, ...)
 
 static const char *geomName(unsigned mask)
 {
-	static char name[64];
+	/* --- String literals: the name is used twice in a message -- ---- */
 
-	name[0] = '\0';
-	if (mask & G1) strcat(name, "plane_1d");
-	if (mask & G2) strcat(name, name[0] ? " and plane_2d" : "plane_2d");
-	if (mask & G3) strcat(name, name[0] ? " and plane_3d" : "plane_3d");
-	return name;
+	switch (mask & (G1 | G2 | G3)) {
+	case G1: return "plane_1d";
+	case G2: return "plane_2d";
+	case G3: return "plane_3d";
+	case G1 | G2: return "plane_1d and plane_2d";
+	case G1 | G3: return "plane_1d and plane_3d";
+	case G2 | G3: return "plane_2d and plane_3d";
+	case G1 | G2 | G3: return "plane_1d, plane_2d and plane_3d";
+	default: return "no geometry";
+	}
 }
 
 static const char *typeName(const toml_datum_t *d)
@@ -432,6 +437,14 @@ static void convert(Doc *D, int k)
 					kd->key, MAX_VALUE_LENGTH - 1);
 			goto bad;
 		}
+		if (d->u.s[0] == '\0') {
+			problem(D, d, "%s is an empty string: give a path, or omit the key", kd->key);
+			goto bad;
+		}
+		if ((kd->flags & KF_ABSENT_NONE) && !strcmp(d->u.s, "none")) {
+			problem(D, d, "%s = \"none\": omit the key for none", kd->key);
+			goto bad;
+		}
 		strcpy(out, d->u.s);
 		return;
 	case K_ENUM:
@@ -458,6 +471,9 @@ static void convert(Doc *D, int k)
 			if (d->u.arr.elem[i].type != TOML_STRING) {
 				problem(D, &d->u.arr.elem[i], "%s must be an array of strings, not of %s", kd->key,
 						typeName(&d->u.arr.elem[i]));
+				goto bad;
+			} else if (d->u.arr.elem[i].u.s[0] == '\0') {
+				problem(D, &d->u.arr.elem[i], "%s[%d] is an empty string: give a path", kd->key, i + 1);
 				goto bad;
 			}
 		return;
@@ -527,6 +543,8 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 			problem(D, e, "%s[%d] has no file", what, n + 1);
 		else if (dFile->type != TOML_STRING)
 			problem(D, dFile, "%s[%d].file must be a string, not %s", what, n + 1, typeName(dFile));
+		else if (dFile->u.s[0] == '\0')
+			problem(D, dFile, "%s[%d].file is an empty string: give a path", what, n + 1);
 		else
 			s->file = dFile->u.s;
 
@@ -555,6 +573,8 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 		if (dPops != NULL) {
 			if (dPops->type != TOML_STRING)
 				problem(D, dPops, "%s[%d].populations_file must be a string, not %s", what, n + 1, typeName(dPops));
+			else if (dPops->u.s[0] == '\0')
+				problem(D, dPops, "%s[%d].populations_file is an empty string: give a path", what, n + 1);
 			else
 				s->populations_file = dPops->u.s;
 		}
@@ -845,6 +865,21 @@ static void checkRest(Doc *D)
 		else if (D->geom != G1 && number(d) < 0.0)
 			problem(D, d, "wavelengths.reference_nm = %g should be larger than or equal to 0.0", number(d));
 	}
+
+	/* --- Counts and limits that need no other key (CONFIG.md 3) -- --- */
+
+	if ((d = get(D, "run.threads")) != NULL && intOf(d) < 1)
+		problem(D, d, "run.threads = %d must be at least 1", intOf(d));
+	if ((d = get(D, "solver.n_max_iter")) != NULL && intOf(d) < 0)
+		problem(D, d, "solver.n_max_iter = %d must be at least 0", intOf(d));
+	if ((d = get(D, "prd.n_max_iter")) != NULL && intOf(d) < 0)
+		problem(D, d, "prd.n_max_iter = %d must be at least 0 (0: all lines CRD)", intOf(d));
+	if ((d = get(D, "solver.i_sum")) != NULL && intOf(d) < -1)
+		problem(D, d, "solver.i_sum = %d must be -1 (the row with the largest population) or a level index"
+					  " of every active atom",
+				intOf(d));
+	if ((d = get(D, "solver.ng.collisional_relaxation.n_step")) != NULL && intOf(d) < 0)
+		problem(D, d, "solver.ng.collisional_relaxation.n_step = %d must be at least 0", intOf(d));
 
 	if ((d = get(D, "prd.damping")) != NULL && !(number(d) > 0.0 && number(d) <= 1.0))
 		problem(D, d, "prd.damping = %g should be in (0, 1]", number(d));

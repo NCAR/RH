@@ -112,4 +112,33 @@ for case in ("1d", "2d"):
     ck.check(r.returncode == 0 and "ATMOS_FILE" in r.stdout + r.stderr and "[run]" not in r.stdout,
              f"{case}: --show-keywords alone prints the keyword table")
 
+# a long list of Kurucz line lists (40 names of 45 characters): the lists are
+# printed from the options, whatever their number and length
+NAMES = ["../../Atoms/Kurucz/line_list_number_%03d.kur" % i for i in range(40)]
+ck.check(all(len(n) >= 43 for n in NAMES), "the names are about 45 characters")
+variant = {"legacy": lambda t: t.replace("KURUCZ_DATA = none", "KURUCZ_DATA = kurucz.input"),
+           "toml": lambda t: t.replace("[data]", "[background.kurucz]\nline_lists = [%s]\n\n[data]"
+                                       % ", ".join('"%s"' % n for n in NAMES), 1)}
+out = {}
+for front in ("legacy", "toml"):
+    d = tomlcases.setup(work, f"long_{front}", "1d", front, variant=dict(
+        variant, files={"kurucz.input": "\n".join(NAMES) + "\n"} if front == "legacy" else {}))
+    r = show(PROGRAM["1d"], d, tomlcases.input_name(front))
+    ck.check(r.returncode == 0, f"long line_lists: {front} --show-config exits 0",
+             f"(status {r.returncode})\n{r.stderr[-600:]}")
+    out[front] = r.stdout
+    out[front + "_dir"] = d
+ck.check(all(('  "%s",' % n) in out["toml"].splitlines() for n in NAMES),
+         "long line_lists: all 40 names are printed, one to a line")
+ck.check(values(out["legacy"]) == values(out["toml"]), "long line_lists: the front ends agree")
+if tomllib is not None:
+    doc = tomllib.loads(out["toml"])
+    ck.check(doc["background"]["kurucz"]["line_lists"] == NAMES, "long line_lists: parsed back")
+set_only = "\n".join(l for l in out["toml"].splitlines() if not l.startswith("#"))
+with open(os.path.join(out["toml_dir"], "again.toml"), "w") as f:
+    f.write(set_only + "\n")
+r = show(PROGRAM["1d"], out["toml_dir"], "again.toml")
+ck.check(r.returncode == 0 and values(r.stdout) == values(out["toml"]),
+         "long line_lists: the set lines print the same configuration again")
+
 ck.finish("show_config", work)

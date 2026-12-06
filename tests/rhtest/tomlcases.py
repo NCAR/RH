@@ -38,7 +38,11 @@ def species_toml(atoms, mols):
     for a in atoms:
         extra = ""
         if a[1] == "ACTIVE":
-            extra = ', active = true, initial = "zero_radiation"'
+            extra = ", active = true"
+        if len(a) > 2 and a[2] == "ZERO_RADIATION":
+            extra += ', initial = "zero_radiation"'
+        if len(a) > 2 and a[2] == "OLD_POPULATIONS":
+            extra += ', initial = "old_populations", populations_file = "%s"' % a[3]
         out += '  { file = "../../Atoms/%s.atom"%s },\n' % (a[0], extra)
     out += "]\nmolecules = [\n"
     for m in mols:
@@ -225,7 +229,13 @@ damping = true
 j_file = "J.dat"
 """
 
+TOML_3D = (TOML_2D.replace("plane_2d", "plane_3d").replace("FALC_03x82", "FALC_04x04x82")
+           .replace('interp_2d = "bezier"', 'interp_3d = "bicubic"'))
+
 CASES = {
+    # 3-D: the TOML only (no run of it in the tests, the error cases of toml_errors)
+    "3d": dict(geom="rhsc3d", legacy=LEGACY_2D, toml=TOML_3D, atoms=ATOMS_2D, mols=MOLECULES_2D,
+               copy=("ray.input",)),
     "1d": dict(geom="rhf1d", legacy=LEGACY_1D, toml=TOML_1D, atoms=ATOMS_1D, mols=MOLECULES_1D,
                copy=("FALC_82_500G_45.B", "ray.input")),
     "2d": dict(geom="rhsc2d", legacy=LEGACY_2D, toml=TOML_2D, atoms=ATOMS_2D, mols=MOLECULES_2D,
@@ -233,12 +243,45 @@ CASES = {
 }
 
 
-def setup(work, name, case, front, edits=()):
+KURUCZ_LISTS = ["../../Atoms/Kurucz/gf06302_1564.kur", "../../Atoms/Kurucz/gbandlines.kur"]
+
+
+def kurucz(front):
+    """Edits for the variant with two Kurucz line lists: (legacy edit, TOML
+    edit, extra files): the list file of the keyword front end names them
+    (with a comment, a blank line and a trailing comment, which the log
+    prints as it reads them), the TOML has the array."""
+    legacy_text = "# Kurucz line lists\n\n%s\n  %s   # more\n" % tuple(KURUCZ_LISTS)
+    return dict(legacy=lambda t: t.replace("KURUCZ_DATA = none", "KURUCZ_DATA = kurucz.input"),
+                toml=lambda t: t.replace("[data]", "[background.kurucz]\nline_lists = [\n  \"%s\",\n  \"%s\",\n]"
+                                         "\n\n[data]" % tuple(KURUCZ_LISTS), 1),
+                files={"kurucz.input": legacy_text} if front == "legacy" else {})
+
+
+def restart(front):
+    """Edits for the restart variant: the Ca II atom starts from its
+    populations file and J from J.dat (copy both from a first run with
+    copy_from)."""
+    return dict(legacy=lambda t: t.replace("STARTING_J = NEW_J", "STARTING_J = OLD_J"),
+                toml=lambda t: t.replace("[output]", '[restart]\nj_file = "J.dat"\n\n[output]', 1),
+                atoms=[a if a[0] != "CaII" else ("CaII", "ACTIVE", "OLD_POPULATIONS", "pops.CA.out")
+                       for a in ATOMS_1D])
+
+
+def setup(work, name, case, front, edits=(), variant=None, copy_from=None, copy_names=()):
     """A run directory runs/<name> of the case (a key of CASES) for the
     front end "legacy" or "toml"; edits: functions text -> text applied to
-    the TOML text. Returns the directory; the command line argument for -i is
-    returned by input_name()."""
-    c = CASES[case]
+    the TOML text; variant: a dict of kurucz() or restart(); copy_from: a
+    directory whose files copy_names (globs) are copied in. Returns the
+    directory; the command line argument for -i is returned by input_name()."""
+    c = dict(CASES[case])
+    variant = variant or {}
+    if "atoms" in variant:
+        c["atoms"] = variant["atoms"]
+    if front == "legacy" and "legacy" in variant:
+        c["legacy"] = variant["legacy"](c["legacy"])
+    if front == "toml" and "toml" in variant:
+        c["toml"] = variant["toml"](c["toml"])
     d = run.fresh_dir(work, name)
     t = run.template(work.src, c["geom"])
     for f in c["copy"]:
@@ -257,6 +300,14 @@ def setup(work, name, case, front, edits=()):
             text = e(text)
         with open(os.path.join(d, "run.toml"), "w") as f:
             f.write(text)
+    for fname, text in variant.get("files", {}).items():
+        with open(os.path.join(d, fname), "w") as f:
+            f.write(text)
+    if copy_from:
+        import glob
+        for pattern in copy_names:
+            for f in glob.glob(os.path.join(copy_from, pattern)):
+                shutil.copy(f, d)
     return d
 
 
