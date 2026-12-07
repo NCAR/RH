@@ -1,11 +1,20 @@
 # The RH configuration file (TOML): key mapping
 
-**Status: agreed 2026-12-05 (Q-72 part a, #753); the reader is Q-72 part b.** It defines the TOML schema that replaces
+**Status: agreed 2026-12-05 (Q-72 part a, #753); built in part b (the reader and `--show-config`, #760, #761) and part c (the converter `--convert`, #762, in review).** It defines the TOML schema that replaces
 `keyword.input` (92 flat `KEY = value` keywords), `atoms.input`, `molecules.input` and `ray.input`, and maps every legacy keyword onto it.
 Sources: `LIBRARY.md` §3.1, §3.7 to §3.9, §6.3 item 5, §7, §8; the phase 5 survey and proposal
 (`claude/RH/evidence/lib-phase5-survey`); `optionsInit` and `optionsFinish` (`src/model/options.c`) and the setters of `src/io/readvalue.c` at
 `origin/chrysalis`; log rows F-5, Q-44, Q-69, F-13, F-14, Q-72. `mapping.tsv` (`claude/RH/evidence/lib-q72-config`) is generated from the `optionsInit` table by
 `make_config.py`, which also checks that every legacy keyword appears exactly once.
+
+**As built (Q-72 b, c).** The reader checks every rule of section 5 for the keys that exist so far. Until the later steps of the track add their keys, these interim rules hold:
+
+- The keys of later steps (`store` of the three storage tables, `data.dir` and the Barklem tables, `output.metals`, `output.molecules`, `output.brs`, `output.jgas_file`, `chemistry.non_ice_file`, `[ray]`, ...) are unknown keys, and the error names the step. The converter does not write them; each of Q-73 to Q-78 extends it with its own keys.
+- `storage.background.file` is required (the memory store comes with Q-75) and `output.j_file` is required (J on request comes with Q-78).
+- `restart.j_file`, when present, must equal `output.j_file` (separate files come with Q-77).
+- `chemistry.non_ice = true` is an error until Q-74 (it needs `non_ice_file`).
+- A string of 160 characters or more is an error (B-89, the fixed buffers of the input structures).
+- An empty string `""` is an error for every string key, and `"none"` is an error where it was the legacy sentinel (`atmosphere.itop_file`, `wavelengths.table_file`, `background.opacity_fudge_file`, `polarization.field_file`, `output.opacity_file`): omit the key.
 
 ## 1. What the file is
 
@@ -117,7 +126,7 @@ The angle quadrature (today's `ANGLE_SET` and `NRAYS`). Not to be confused with 
 | TOML key | type | default | allowed | legacy keyword | notes |
 |---|---|---|---|---|---|
 | `set` | string | 1-D: `"gauss_legendre"`; 2-D/3-D: required | 1-D: `"gauss_legendre"`, `"vertical"`, `"gauss_lobatto"`, `"eddington"`; 2-D/3-D: `"a2"`, `"a4"`, `"a6"`, `"a8"`, `"b4"`, `"b6"`, `"b8"`, `"vertical"`, `"gl"` | `ANGLE_SET` | Legacy values `SET_X` become lowercase `x` (`SET_GAUSS_LOBATTO` -> `gauss_lobatto`). Legacy `NO_SET` in 1-D is the Gauss-Legendre quadrature with `NRAYS` rays: written as `"gauss_legendre"` (the default); `NO_SET` in 2-D/3-D is an error in the code ("No angleset was specified", at `anglequad`, in 3-D at `readInput`), here a missing key. `SET_GL_<n>X<m>` becomes `set = "gl"` with `n_inclination` and `n_azimuth`. A multi-D set in 1-D, or a 1-D set in 2-D/3-D, is an error (legacy: warning and ignore in 1-D, as Q-44 notes). `"vertical"` in 2-D/3-D is accepted by the code (one ray) and kept. |
-| `n_rays` | integer | required for `gauss_legendre` and `gauss_lobatto` (1-D) | > 0; `gauss_lobatto`: 4 or 6 | `NRAYS` | 1-D only; an error with `vertical` and `eddington` (one ray, fixed) and in 2-D/3-D (derived from the set). Legacy: `NRAYS` must be set in 1-D even with `SET_VERTICAL`, a value other than 1 is replaced with a warning (Q-44). The converter drops `NRAYS` (with a comment) where the legacy front end overrides or ignores it. |
+| `n_rays` | integer | required for `gauss_legendre` and `gauss_lobatto` (1-D) | > 0; `gauss_lobatto`: 2 or 3 (the directions per hemisphere of the 4- and 6-point Lobatto rules: `NRO_GLOB_4 = 2`, `NRO_GLOB_6 = 3`) | `NRAYS` | 1-D only; an error with `vertical` and `eddington` (one ray, fixed) and in 2-D/3-D (derived from the set). Legacy: `NRAYS` must be set in 1-D even with `SET_VERTICAL`, a value other than 1 is replaced with a warning (Q-44). The converter drops `NRAYS` (with a comment) where the legacy front end overrides or ignores it. |
 | `n_inclination` | integer | required with `set = "gl"` | 1 .. NMAXINCLINATION | ANGLE_SET (`SET_GL_<n>X<m>`, n) | Only with `"gl"`. The limit is the compile-time `NMAXINCLINATION`. |
 | `n_azimuth` | integer | required with `set = "gl"` | 1 .. NMAXAZIMUTH | ANGLE_SET (`SET_GL_<n>X<m>`, m) | Only with `"gl"`. The limit is the compile-time `NMAXAZIMUTH`. |
 
@@ -478,7 +487,7 @@ conflicts (warning per item, then one error), the TOML reader reports every conf
 | 1 | 274 keyword file cannot be opened | file cannot be opened or is not valid TOML (the parser reports line and column) | kept |
 | 2 | 287 1-D, `NRAYS` unset: error | `angles.n_rays` required with `set = "gauss_legendre"` or `"gauss_lobatto"` | kept, narrowed: `vertical` and `eddington` need no count (Q-44 item 1) |
 | 3 | 297 1-D `SET_VERTICAL` with `NRAYS != 1`: warning, `NRAYS := 1` | `n_rays` with `vertical` or `eddington`: error "n_rays is not used with angles.set = ..." | new (Q-44 plan); the converter drops `NRAYS` |
-| 4 | 309 1-D `SET_GAUSS_LOBATTO`, `NRAYS` not 4 or 6: error | same, naming `angles.n_rays` | kept |
+| 4 | 309 1-D `SET_GAUSS_LOBATTO`, `NRAYS` not 2 or 3: error (the code says "NRAYS must be 2 or 3"; the number of directions per hemisphere) | same, naming `angles.n_rays` | kept |
 | 5 | 318 1-D `SET_EDDINGTON`, `NRAYS` not 0 or 1: warning, `NRAYS := 1`, muz = 1/sqrt(3) | as 3 | new |
 | 6 | 330 1-D `ANGLE_SET` other than vertical, Gauss-Lobatto, Eddington: warning, ignored (Gauss-Legendre with `NRAYS`) | a multi-D set (`a2` ... `b8`, `gl`) in 1-D: error | new (Q-44 item 3) |
 | 7 | 337, 345 2-D/3-D `SET_EDDINGTON`: error (Q-41) | `angles.set = "eddington"` in 2-D/3-D: error, same text | kept |
@@ -568,8 +577,8 @@ Five of the 92 keywords have no key. Every other keyword maps to exactly one key
 ## 7. Examples
 
 Both are real regression cases; the legacy files are shown without comment lines and blank lines (the shipped files are mostly comments). The TOML files
-are written by hand with the rules of section 4, their `[species]` arrays generated from the list files, and checked to parse
-with `tomllib` and to use only keys of this schema (`make_config.py`).
+are what `--convert` writes from them (Q-72 c; the species arrays are the generated ones of the list files), the 2-D one with the shipped `atoms.input` and `molecules.input`; the
+run with each of them is byte-identical to the run from the keyword file (`run_tests.py --exact-all --via-toml`). Comments are only on what the conversion dropped.
 
 ### 7.1 One-dimensional Ca II (`examples/rhf1d`, regression case `1d/fieldfree`)
 
@@ -654,12 +663,13 @@ N_THREADS = 4
 The TOML (`CONFIG` of the same run):
 
 ```toml
-# rhf1d example (= regression case 1d/fieldfree), converted.
-# Converted from keyword.input, atoms.input, molecules.input; kurucz.input names no files.
+# RH configuration for plane_1d, converted by --convert from keyword.input,
+# atoms.input, molecules.input, kurucz.input.
+# kurucz.input names no line lists.
 
 [run]
-geometry = "plane_1d"        # the program that was started (rhf1d)
-threads = 4                  # N_THREADS
+geometry = "plane_1d"
+threads = 4
 
 [atmosphere]
 file = "../../Atmos/FALC_82.atmos"
@@ -667,11 +677,8 @@ file = "../../Atmos/FALC_82.atmos"
 [abundances]
 file = "../../Atoms/abundance.input"
 
-[data]
-dir = "../../Atoms"          # KURUCZ_PF_DATA equals dir + its standard name: no key of its own
-
 [angles]
-n_rays = 5                   # NRAYS; ANGLE_SET not set: Gauss-Legendre
+n_rays = 5
 
 [wavelengths]
 vacuum_to_air = true
@@ -680,11 +687,11 @@ vacuum_to_air = true
 vmicro_kms = 3.0
 vmacro_threshold_kms = 0.0
 
-[background.kurucz]
-line_lists = []              # KURUCZ_DATA = kurucz.input; the list file has no active lines
-
 [background.scattering]
 n_max_scatter = 2
+
+[data]
+kurucz_pf = "../../Atoms/pf_Kurucz.input"
 
 [formal_solution]
 source = "bezier3"
@@ -701,21 +708,20 @@ angle_dependence = "averaged"
 
 [solver]
 n_max_iter = 25
-iter_limit = 1.0e-2
+iter_limit = 0.01
 i_sum = -1
 
 [storage.background]
-store = "file"               # Q-75: set because BACKGROUND_FILE was; until then always the file
 file = "background.dat"
-reuse = false                # OLD_BACKGROUND = FALSE
+reuse = false
 
 [output]
 spectrum_file = "spectrum.out"
 opacity_file = "opacity.out"
-radrate = true               # RADRATE_OUTPUT = radrate.out: the name is built from the atom ID
+radrate = true
 collrate = true
 damping = true
-j_file = "J.dat"             # J_FILE; STARTING_J = NEW_J: no [restart] table
+j_file = "J.dat"
 
 # PRINT_CPU = TRUE: dropped (statistics are always on)
 
@@ -740,9 +746,9 @@ molecules = [
 ]
 ```
 
-What the conversion did that is not a rename: `NRAYS` with no `ANGLE_SET` gives only `n_rays`; `KURUCZ_PF_DATA` is absorbed into `data.dir`; `KURUCZ_DATA`'s list file
-gives an empty array; `STARTING_J = NEW_J` is the absence of `[restart]`; `RADRATE_OUTPUT` and the other two switches become booleans; `PRINT_CPU` and
-`ATOMS_FILE`/`MOLECULES_FILE` are gone; the fourth column of the Ca II line is dropped (an output name). `solver.method`, `prd.damping` and `solver.anderson.*` are
+What the conversion did that is not a rename: `NRAYS` with no `ANGLE_SET` gives only `n_rays`; `KURUCZ_PF_DATA` is `data.kurucz_pf` as set (`data.dir` is not written: it comes with Q-73 to Q-78, with the Barklem tables); `KURUCZ_DATA`'s list file
+names no lines, so `line_lists` is not written; `STARTING_J = NEW_J` is the absence of `[restart]`; `BACKGROUND_FILE` is `storage.background.file` (no `store` until Q-75); `RADRATE_OUTPUT` and the other two switches become booleans; `PRINT_CPU` and
+`ATOMS_FILE`/`MOLECULES_FILE` are gone; the fourth column of the Ca II line is dropped (an output name). Floats are in the shortest form that reads back (`1.0E-2` is `0.01`). `solver.method`, `prd.damping` and `solver.anderson.*` are
 not written: not set.
 
 ### 7.2 Two-dimensional, Anderson, full Stokes (`examples/rhsc2d`, regression case `2d/fullstokes`)
@@ -796,11 +802,11 @@ ERROR_LIMIT = 1.0E-3
 The TOML:
 
 ```toml
-# rhsc2d example with Anderson and full Stokes (regression case 2d/fullstokes,
-# plus the lines added at the end of keyword.input), converted.
+# RH configuration for plane_2d, converted by --convert from keyword.input,
+# atoms.input, molecules.input.
 
 [run]
-geometry = "plane_2d"        # N_THREADS = 0 means 1 thread: the default, no key
+geometry = "plane_2d"
 
 [atmosphere]
 file = "../../Atmos/FALC_03x82.atmos"
@@ -808,16 +814,13 @@ file = "../../Atmos/FALC_03x82.atmos"
 [abundances]
 file = "../../Atoms/abundance.input"
 
-[data]
-dir = "../../Atoms"
-
 [angles]
-set = "gl"                   # ANGLE_SET = SET_GL_3X2
+set = "gl"
 n_inclination = 3
 n_azimuth = 2
 
 [wavelengths]
-reference_nm = 0.0           # LAMBDA_REF
+reference_nm = 0.0
 vacuum_to_air = true
 
 [lines]
@@ -827,6 +830,9 @@ vmacro_threshold_kms = 0.1
 [background.scattering]
 n_max_scatter = 3
 
+[data]
+kurucz_pf = "../../Atoms/pf_Kurucz.input"
+
 [formal_solution]
 source = "bezier3"
 source_longchar = "linear"
@@ -834,7 +840,7 @@ interp_2d = "bezier"
 
 [polarization]
 mode = "full_stokes"
-field_file = "field_2d.B"    # the regression harness uses an absolute path here
+field_file = "field_2d.B"
 b_char_tesla = 0.1
 
 [prd]
@@ -845,16 +851,15 @@ xrd = false
 [solver]
 method = "anderson"
 n_max_iter = 25
-iter_limit = 1.0e-2
-error_limit = 1.0e-3
+iter_limit = 0.01
+error_limit = 0.001
 i_sum = -1
 
 [solver.anderson]
 depth = 8
-extrapolate = "populations_rho"   # also the 2-D/3-D default
+extrapolate = "populations_rho"
 
 [storage.background]
-store = "file"               # Q-75
 file = "background.dat"
 
 [output]
@@ -863,6 +868,9 @@ radrate = true
 collrate = true
 damping = true
 j_file = "J.dat"
+
+# N_THREADS = 0: not written (one thread is the default)
+# PRINT_CPU = TRUE: dropped (statistics are always on)
 
 [species]
 atoms = [
@@ -885,8 +893,8 @@ molecules = [
 ]
 ```
 
-Here `NRAYS` is absent (derived from the set), `SET_GL_3X2` became `set = "gl"` with its two integers, `N_THREADS = 0` is the default 1 thread, `SOLVER = ANDERSON` is written because it was set,
-and `J_FILE` and `BACKGROUND_FILE` give today's scratch behaviour (`output.j_file`, the file store); a new TOML run would leave them out and keep the background in memory.
+Here `NRAYS` is absent (derived from the set), `SET_GL_3X2` became `set = "gl"` with its two integers, `N_THREADS = 0` is the default of one thread and is not written (a comment says so, with `PRINT_CPU`), `SOLVER = ANDERSON` is written because it was set,
+and `J_FILE` and `BACKGROUND_FILE` give today's scratch behaviour (`output.j_file`, `storage.background.file`; the interim rules at the top). Keys of later steps (`store`, `data.dir`, `output.metals` and the like) are written by the converter once their steps add them; a new TOML run would leave `j_file` and the background file out and keep both in memory.
 
 ## 8. Open points
 
