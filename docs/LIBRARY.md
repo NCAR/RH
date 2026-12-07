@@ -1029,7 +1029,9 @@ on review (user, 2026-11-24).
 | `N_THREADS` | **Decided:** an env setting; the configuration sets it for `rh` | threads are a runtime property |
 | `J.dat` | **Decided 2026-12-02:** written only when asked (TOML runs) | 420 GB at 256² × 200; restarts name it explicitly |
 | `chartflow`, `backgrcontr` | **Decided 2026-12-02:** retire (phase 5) | no tests; `chartflow` 2-D only |
-| `keyword.input` and its companion files | **Decided 2026-12-02:** read by `rh` through phase 5 (converted in memory); retired in phase 6, when a separate conversion program may be spun off | one configuration format |
+| `keyword.input` and its companion files | **Decided 2026-12-02:** read by `rh` through phase 5 (converted in memory); retired in phase 6. *Decided 2026-12-07:* phase 6 keeps a small, self-contained conversion program next to `rh`, in the tree and built by CI (see below the table) | one configuration format |
+
+**The conversion program (phase 6, decided 2026-12-07).** When `rh` drops the legacy front end, the code that reads it moves into a separate program (working name `rh-convert`) instead of being deleted: the keyword reader and the legacy setters (`readkeywords.c`, `readvalue.c`), the list readers (`readlists.c`), the converter (`convert.c`, Q-72 c) and the legacy half of `optionsFinish` (the keyword table, its cross-checks and derived defaults, which decide the `set` flags and how quirks such as `NOT_TRUE` are read). So the core keeps no legacy code. The program links `rh_io` for the TOML writer and reader, and reads its output back before printing it (the self-check of Q-72 c), so a converter that has fallen behind the schema fails instead of writing a wrong file; each schema change after phase 6 updates it. It stays in the tree and in CI because the regression cases can then keep their `keyword.input` files: the harness converts them on the fly (`run_tests.py --via-toml`, Q-72 c), so the test inputs need not be rewritten, and every case also tests the converter.
 
 ---
 
@@ -1050,7 +1052,8 @@ on review (user, 2026-11-24).
    checkpoint format are decided in phase 6.
 7. *Settled 2026-12-02:* `tomlc17` (C. K. Tan, MIT) vendored into
    `librh_io`; the converter is in C (`rh --convert`), sharing the
-   `keyword.input` reader.
+   `keyword.input` reader. Built as Q-72 c (#762); in phase 6 it becomes
+   the conversion program of §7.
 8. *Settled 2026-12-02:* `Atoms/`, `Molecules/` and `Atmos/` stay where they
    are in the repository; the configuration names a data directory
    (`[data] dir`) for the physics tables, each table also by its own key,
