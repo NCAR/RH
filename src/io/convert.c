@@ -70,14 +70,32 @@ static void note(Conv *C, const char *fmt, ...) __attribute__((format(printf, 2,
 
 /* ------- begin -------------------------- helpers ----------------- */
 
+/* Text for a comment: control characters (a keyword value or a file name
+   can have them) as \xNN, so that the comment stays on its line and the
+   document stays TOML -- ---------------------------------------------- */
+
+static void escaped(FILE *f, const char *s)
+{
+	for (; *s; s++) {
+		unsigned char c = (unsigned char) *s;
+
+		if (c < 0x20 || c == 0x7f)
+			fprintf(f, "\\x%02x", c);
+		else
+			fputc(c, f);
+	}
+}
+
 static void note(Conv *C, const char *fmt, ...)
 {
 	va_list ap;
+	char    buf[4 * MAX_LINE_SIZE];
 
-	fprintf(C->notes, "# ");
 	va_start(ap, fmt);
-	vfprintf(C->notes, fmt, ap);
+	vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
+	fprintf(C->notes, "# ");
+	escaped(C->notes, buf);
 	fprintf(C->notes, "\n");
 }
 
@@ -351,7 +369,21 @@ static rh_status convertSpecies(Conv *C, bool_t isAtom, const char *name, const 
 					 e->populations_file);
 			e->populations_file = NULL;
 		}
-		if (text[0]) comment[n] = strdup(text);
+		if (text[0]) {
+			char  *s = (char *) callocOrAbort(4 * strlen(text) + 1, 1);
+			char  *q = s;
+			size_t i;
+
+			for (i = 0; text[i]; i++) {
+				unsigned char c = (unsigned char) text[i];
+
+				if (c < 0x20 || c == 0x7f)
+					q += sprintf(q, "\\x%02x", c);
+				else
+					*q++ = (char) c;
+			}
+			comment[n] = s;
+		}
 	}
 	if (status == RH_OK) {
 		fprintf(C->doc, "%s", isAtom ? "[species]\n" : "");
@@ -398,13 +430,30 @@ static rh_status checkDocument(RHState *rh, const char *text, size_t length)
 static void header(Conv *C)
 {
 	const RHState *rh = C->rh;
+	char           buf[6 * MAX_LINE_SIZE];
+	int            n;
 
-	fprintf(C->doc, "# RH configuration for %s, converted by --convert from %s,\n# %s, %s", geomKeyword(rh),
-			rh->commandline.keyword_input, rh->model.input.atoms_input, rh->model.input.molecules_input);
-	if (rh->options.kurucz.named) fprintf(C->doc, ", %s", rh->model.input.KuruczData);
-	fprintf(C->doc, ".\n");
-	if (rh->options.kurucz.named && rh->options.kurucz.count < 1)
-		fprintf(C->doc, "# %s names no line lists.\n", rh->model.input.KuruczData);
+	n = snprintf(buf, sizeof(buf), "# RH configuration for %s, converted by --convert from %s,\n# %s, %s",
+				 geomKeyword(rh), rh->commandline.keyword_input, rh->model.input.atoms_input,
+				 rh->model.input.molecules_input);
+	if (rh->options.kurucz.named && n < (int) sizeof(buf))
+		n += snprintf(buf + n, sizeof(buf) - (size_t) n, ", %s", rh->model.input.KuruczData);
+	if (n < (int) sizeof(buf)) n += snprintf(buf + n, sizeof(buf) - (size_t) n, ".\n");
+	if (rh->options.kurucz.named && rh->options.kurucz.count < 1 && n < (int) sizeof(buf))
+		snprintf(buf + n, sizeof(buf) - (size_t) n, "# %s names no line lists.\n", rh->model.input.KuruczData);
+	{
+		/* --- The newline between the two lines is the only one kept -- */
+		const char *s;
+
+		for (s = buf; *s; s++) {
+			unsigned char c = (unsigned char) *s;
+
+			if (c == '\n' || (c >= 0x20 && c != 0x7f))
+				fputc(c, C->doc);
+			else
+				fprintf(C->doc, "\\x%02x", c);
+		}
+	}
 	fprintf(C->doc, "\n");
 }
 
@@ -421,8 +470,13 @@ rh_status convertConfig(RHState *rh, FILE *out)
 	C.status = RH_OK;
 	C.doc    = open_memstream(&C.docBuf, &C.docSize);
 	C.notes  = open_memstream(&C.notesBuf, &C.notesSize);
-	if (C.doc == NULL || C.notes == NULL)
+	if (C.doc == NULL || C.notes == NULL) {
+		if (C.doc) fclose(C.doc);
+		if (C.notes) fclose(C.notes);
+		free(C.docBuf);
+		free(C.notesBuf);
 		return Fail(rh, RH_E_NOMEM, "convertConfig", "Unable to make the document in memory");
+	}
 
 	/* --- The defaults of this geometry, for the values -- ----------- */
 
@@ -448,6 +502,13 @@ rh_status convertConfig(RHState *rh, FILE *out)
 
 			if (k->set && strcmp(k->value, "none")) note(&C, "%s = %s: dropped (%s)", k->keyword, k->value, dropped[n].why);
 		}
+		if (isSet(&C, "BACKGROUND_RAY_FILE"))
+			note(&C, "BACKGROUND_RAY_FILE = %s: not written (ray mode is Q-73 (c))", kw(&C, "BACKGROUND_RAY_FILE")->value);
+		if (rh->model.input.limit_memory && isSet(&C, "LIMIT_MEMORY"))
+			Warning(rh, "convertConfig",
+					"LIMIT_MEMORY = %s is dropped: a TOML run keeps J in memory, which changes the memory"
+					" footprint (notably in 3-D)",
+					kw(&C, "LIMIT_MEMORY")->value);
 		fclose(C.notes);
 		C.notes = NULL;
 		if (C.notesSize > 0) fprintf(C.doc, "\n%s", C.notesBuf);
@@ -463,8 +524,12 @@ rh_status convertConfig(RHState *rh, FILE *out)
 
 	if (status == RH_OK) status = checkDocument(rh, C.docBuf, C.docSize);
 	if (status == RH_OK) {
-		fwrite(C.docBuf, 1, C.docSize, out);
-		fflush(out);
+		/* --- A full disk or an exceeded quota must not leave a
+			   truncated document and status 0 -- ------------------ */
+
+		if (fwrite(C.docBuf, 1, C.docSize, out) != C.docSize || fflush(out) != 0 || ferror(out))
+			status = Fail(rh, RH_E_DATA, "convertConfig", "Cannot write the converted configuration to"
+														  " standard output (disk full?)");
 	}
 	free(C.docBuf);
 	free(C.notesBuf);

@@ -194,6 +194,36 @@ for needle in ("# NRAYS = 4: not written", "# ATMOS_ITOP = top.dat: not written"
     ck.check(needle in doc, f"2d_drops: a comment: {needle}")
 ck.check("threads = 2" in doc, "2d_drops: threads = 2")
 
+# LIMIT_MEMORY = TRUE (NG only) warns; BACKGROUND_RAY_FILE is named; a control character in a
+# value that goes into a comment is escaped
+d = tomlcases.setup(work, "quirks_legacy", "1d", "legacy", variant=dict(
+    legacy=lambda t: t + "SOLVER = NG\nLIMIT_MEMORY = TRUE\nBACKGROUND_RAY_FILE = bgr.ray\n"
+                        "COOLING_OUTPUT = cool\x01x.out\n"))
+r = prog(a.rhf1d, d, "--convert")
+ck.check(r.returncode == 0, "quirks: --convert exits 0", f"(status {r.returncode})\n{r.stderr[-600:]}")
+ck.check("LIMIT_MEMORY = TRUE is dropped" in r.stderr and "J in memory" in r.stderr,
+         "quirks: LIMIT_MEMORY = TRUE gives a warning")
+ck.check("# LIMIT_MEMORY = TRUE: dropped" in r.stdout, "quirks: LIMIT_MEMORY comment")
+ck.check("# BACKGROUND_RAY_FILE = bgr.ray: not written (ray mode is Q-73 (c))" in r.stdout,
+         "quirks: BACKGROUND_RAY_FILE comment")
+ck.check("# COOLING_OUTPUT = cool\\x01x.out: dropped" in r.stdout and "\x01" not in r.stdout,
+         "quirks: a control character in a comment is escaped")
+if tomllib is not None:
+    try:
+        tomllib.loads(r.stdout)
+        ck.check(True, "quirks: the document is TOML")
+    except tomllib.TOMLDecodeError as e:
+        ck.check(False, "quirks: the document is TOML", str(e))
+
+# a full disk: the document must not be truncated with status 0 (Linux)
+if sys.platform.startswith("linux") and os.path.exists("/dev/full"):
+    d = tomlcases.setup(work, "full_legacy", "1d", "legacy")
+    with open("/dev/full", "wb") as full:
+        r = subprocess.run([a.rhf1d, "--convert"], cwd=d, stdout=full, stderr=subprocess.PIPE, text=True,
+                           timeout=300)
+    ck.check(r.returncode == EXIT_FATAL and "Cannot write the converted configuration" in r.stderr,
+             "/dev/full: status 70 and a message", f"(status {r.returncode})\n{r.stderr[-400:]}")
+
 # --- 5: what cannot be converted
 def fails(label, program, d, args, code, *needles):
     r = prog(program, d, *args)

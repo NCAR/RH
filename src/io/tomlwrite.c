@@ -77,8 +77,6 @@ void tomlFmtString(char *out, size_t size, const char *s)
 
 /* ------- begin -------------------------- describe ---------------- */
 
-/* ------- begin -------------------------- describe ---------------- */
-
 const char *tomlAngleName(const AngleSet *a)
 {
 	switch (a->set) {
@@ -169,10 +167,6 @@ void tomlDescribeSimple(const RHState *rh, const RHState *dflt, const KeyDef *kd
 	if (s->marker == M_DEFAULT && !same) s->marker = M_DERIVED;
 	if (s->marker == M_DERIVED && same && kw->set) s->marker = M_SET;
 }
-
-/* The keys that have no keyword of their own, or a different shape */
-
-/* ------- end ---------------------------- describe ---------------- */
 
 /* ------- end ---------------------------- describe ---------------- */
 
