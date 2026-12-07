@@ -69,17 +69,18 @@ def same_files(label, d1, d2):
 
 # --- 1. run mode
 for geom in ("1d", "2d", "3d"):
-    old = tomlcases.setup(work, f"{geom}_old", geom, "legacy")
+    case = "3d_run" if geom == "3d" else geom
+    old = tomlcases.setup(work, f"{geom}_old", case, "legacy")
     r_old = execute(OLD[geom], old, args=("-i", "keyword.input"), timeout=900)
     ck.check(r_old.returncode in RAN, f"{geom}: the old program completes", f"(status {r_old.returncode})\n{r_old.tail(15)}")
 
-    legacy = tomlcases.setup(work, f"{geom}_rh_legacy", geom, "legacy")
+    legacy = tomlcases.setup(work, f"{geom}_rh_legacy", case, "legacy")
     r = execute(a.rh, legacy, args=(f"--geometry={GEOMETRY[geom]}", "keyword.input"), timeout=900)
     ck.check(r.returncode == r_old.returncode, f"{geom}: rh on the keyword file, the same status",
              f"({r.returncode} vs {r_old.returncode})\n{r.tail(15)}")
     same_files(f"{geom} rh keyword.input", old, legacy)
 
-    toml = tomlcases.setup(work, f"{geom}_rh_toml", geom, "toml")
+    toml = tomlcases.setup(work, f"{geom}_rh_toml", case, "toml")
     r = execute(a.rh, toml, args=("run.toml",), timeout=900)
     ck.check(r.returncode == r_old.returncode, f"{geom}: rh on the TOML twin, the same status",
              f"({r.returncode} vs {r_old.returncode})\n{r.tail(15)}")
