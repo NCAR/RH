@@ -29,9 +29,10 @@ Plan steps 1–4 (crash fixes, build and hygiene, tests, the solver) are
 done: step 4 closed on 2026-11-23, its research items and the parts not
 needed now on the wishlist (§4). The library track (errors that return,
 no globals; from step 7) is in its phase 5, phases 0 to 4 merged: Q-70
-and Q-71 are merged, Q-72 part a (the TOML schema, `docs/CONFIG.md`) is
-merged and part b (the reader) is in progress, and Q-73 part 1 (the
-geometry tables at run time) is merged; then speed and memory.
+and Q-71 are merged, Q-72 parts a and b (the TOML schema, `docs/CONFIG.md`;
+the reader and `--show-config`, #760, #761) are merged and part c
+(`--convert`) is in review (#762), and Q-73 part 1 (the geometry tables at
+run time) is merged and part 2 (one `main`) is next; then speed and memory.
 
 - **Wrong answers that looked right, also in upstream RH.**
   - 143 of the problems found also exist upstream (§3.9), and 88 of them

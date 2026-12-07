@@ -274,14 +274,15 @@ operations:
 |---|---|---|
 | `setup` | rays and weights, stencils, long characteristics, depth scales, from `rh_atmos` and the angle-set options | `MULTIatmos`/`readAtmos` + `fillMesh` + `getAngleQuad(r)` + `getRays` + `convertScales` |
 | `rays` | number of rays; direction cosines; integration weights | `geometry.mux/muy/muz/wmu`, sphere `Ray` |
-| `vlos` | line-of-sight velocity of each point for each ray | the callback `vproject` |
+| `vlos` | line-of-sight velocity of each point for each ray (entry `vproject`, Q-73 part 1) | the callback `vproject` |
 | `bproject` | cos γ, cos 2χ, sin 2χ of the field for each ray | `Bproject` |
 | `solve` | one ray, one direction: I and the diagonal operator Ψ (and the tridiagonal operator where the method has it) from χ and S, with linear or Bézier interpolation | `Piecewise_*`, `ShortChar`, `Feautrier` |
 | `solve_stokes` | the same for I, Q, U, V, returning Ψ for I as well | `Piece_Stokes_Bezier3_*` |
 | `check_tau` | the negative-optical-depth check with the geometry's columns and quadrature | `negTauColumns` arguments |
 | `emergent` | which points are the surface for a ray, and the emergent values there | `I[0]`, top row, top plane |
 | `boundary` | incoming intensities at the boundaries for a wavelength | `getBoundary`, `Itop`, `Ibottom` |
-| `rii` | the angle-dependent PRD redistribution function for two rays | `RII` |
+| `rii` | the angle-dependent PRD redistribution function for two rays (an entry since Q-73 part 1) | `RII` |
+| `hydrostatic` | the hydrostatic equilibrium iteration of a model atmosphere: 1-D iterates, 2-D and 3-D reject the request (Q-73 part 1, #754) | `Hydrostatic` |
 | capabilities | angle-dependent opacity, Stokes, tridiagonal operator, positive operator | scattered checks (`bgScatterSupported`, `bgScatterLinearFallback`) |
 
 - Polarized and unpolarized transfer differ only in the `solve` operation
