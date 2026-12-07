@@ -85,6 +85,16 @@ static void testFlags(void)
 		  "--quiet --show-keywords");
 	CHECK(run(2, a3, NULL, NULL) == CL_RUN && rh->commandline.quiet && rh->commandline.showkeywords,
 		  "-qs");
+	{
+		char *a6[] = {"prog", "--show-config", NULL};
+
+		CHECK(run(2, a6, NULL, NULL) == CL_RUN && rh->commandline.showconfig &&
+				  rh->commandline.showkeywords,
+			  "--show-config: showconfig %d, showkeywords %d", rh->commandline.showconfig,
+			  rh->commandline.showkeywords);
+		CHECK(run(3, a1, NULL, NULL) == CL_RUN && !rh->commandline.showconfig,
+			  "-q -s: no showconfig");
+	}
 	CHECK(run(3, a4, NULL, &log) == CL_RUN && log && !strcmp(log, "run.log"), "-l run.log: \"%s\"",
 		  log ? log : "(null)");
 	CHECK(run(2, a5, NULL, &log) == CL_RUN && log && !strcmp(log, "other.log"),

@@ -57,7 +57,7 @@ def check(what, got, want_status, out=(), err=(), out_empty=False, err_empty=Fal
 
 for opt in ("--help", "-h"):
     check(f"rhf1d {opt}: usage on stdout, exit 0", run(a.rhf1d, opt), 0,
-          out=("Usage:", "--input=FILE", "--show-keywords", "Exit status",
+          out=("Usage:", "--input=FILE", "--show-keywords", "--show-config", ".toml", "Exit status",
                "1 to 63 completed with problems"), err_empty=True)
 r = run(a.solveray1d, "--help")
 check("solveray --help: exit 0, no 1 to 63", r, 0, out=("Usage:", "Exit status: 0 success"),

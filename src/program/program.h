@@ -34,7 +34,7 @@ void ExitOnError(RHState *rh, rh_status status);
 
 /* --- options.c: RH's command line, GNU options read with getopt_long
 	   (Q-61): -h/--help, -i/--input=FILE, -l/--logfile=FILE, -q/--quiet,
-	   -s/--show-keywords, -V/--version, and for the gcheck programs their
+	   -s/--show-keywords, --show-config, -V/--version, and for the gcheck programs their
 	   options (--steps, --lag, --ecnoise, --necn, --fd, --fdmax,
 	   --perturb).
 

@@ -16,6 +16,12 @@
 /* optionsInit: the table of keywords with their defaults, all unset
    optionsSet: record keyword = value (RH_E_INPUT if the value does not
 	   fit in MAX_VALUE_LENGTH); an unknown keyword is a warning
+   optionsSetQuiet: as optionsSet without the "Overriding default value"
+	   warning, for a front end that has no such warning (the TOML reader);
+	   optionsSetSynthesised: also quiet, for a keyword the front end sets
+	   because legacy requires it, not because the file names it: set,
+	   and marked in options.synthesised
+   optionsFind: the table entry of a keyword, NULL if there is none
    optionsFinish: required keywords, the setters, defaults that depend
 	   on others, checks and unit conversions
    optionsShow: the table to stderr (--show-keywords)
@@ -25,6 +31,9 @@
 void                   optionsInit(RHState *rh);
 void                   optionsFree(RHState *rh);
 RH_NODISCARD rh_status optionsSet(RHState *rh, const char *keyword, const char *value);
+RH_NODISCARD rh_status optionsSetQuiet(RHState *rh, const char *keyword, const char *value);
+RH_NODISCARD rh_status optionsSetSynthesised(RHState *rh, const char *keyword, const char *value);
+const Keyword         *optionsFind(const RHState *rh, const char *keyword);
 RH_NODISCARD rh_status optionsFinish(RHState *rh);
 void                   optionsShow(const RHState *rh);
 

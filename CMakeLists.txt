@@ -198,10 +198,12 @@ endif()
 
 # rh_io (Q-71, phase 5): the file side of the library, which librh.a is to
 # have none of. It calls the core; the core never calls it. For now the
-# keyword file (readInput over the options object of model/options.c) and the
-# list files it names (readlists.c, Q-72); every program links it. (The I/O sources of the core, rh_io_srcs, move here in
+# keyword file (readInput over the options object of model/options.c), the
+# list files it names (readlists.c, Q-72), the TOML configuration
+# (readtoml.c) and --show-config (showconfig.c); every program links it. (The I/O sources of the core, rh_io_srcs, move here in
 # the next steps.)
-add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c)
+add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
+            ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c)
 target_link_libraries(rh_io PUBLIC rh)
 
 # rh_geometry (Q-73, phase 5): the three geometries (src/geometry/plane1d,
@@ -241,6 +243,12 @@ add_library(rh_geometry_select STATIC ${RH_SRC}/geometry/select.c)
 target_link_libraries(rh_geometry_select PUBLIC rh_geom1d rh_geom2d rh_geom3d)
 add_library(rh_geometry INTERFACE)
 target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
+
+# tomlc17 (third_party/tomlc17, unmodified, MIT): the TOML parser of
+# readtoml.c, built without the warning flags of RH and linked by rh_io only.
+add_library(tomlc17 STATIC third_party/tomlc17/tomlc17.c)
+target_include_directories(tomlc17 PUBLIC third_party/tomlc17)
+target_link_libraries(rh_io PRIVATE tomlc17)
 if(RH_HAVE_FEENABLEEXCEPT)
   set_property(SOURCE ${RH_SRC}/runtime/fpehandler.c APPEND PROPERTY
                COMPILE_DEFINITIONS HAVE_FEENABLEEXCEPT)
@@ -420,6 +428,13 @@ if(Python3_Interpreter_FOUND)
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(opacity_fudge opacity_fudge
       --rhf1d $<TARGET_FILE:rhf1d>)
+  rh_add_e2e(toml_equivalence toml_equivalence
+      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
+  rh_add_e2e(show_config show_config
+      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
+  rh_add_e2e(toml_errors toml_errors
+      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
+      --rhsc3d $<TARGET_FILE:rhsc3d>)
   rh_add_e2e(eddington eddington
       --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
       --solveray2d $<TARGET_FILE:rhsc2d_solveray>

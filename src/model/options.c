@@ -314,7 +314,8 @@ void optionsFree(RHState *rh)
 /* --- One keyword = value pair of the keyword file: the value string
 	   is recorded, the setters run in optionsFinish -- ----------- */
 
-rh_status optionsSet(RHState *rh, const char *keyword, const char *value)
+static rh_status setOption(RHState *rh, const char *keyword, const char *value, bool_t warn,
+						   bool_t synthesised)
 {
 	const char routineName[] = "readValues";
 	Keyword   *theKeywords   = rh->options.keyword;
@@ -328,18 +329,43 @@ rh_status optionsSet(RHState *rh, const char *keyword, const char *value)
 							"Value of keyword %s is longer than %d characters",
 							keyword, MAX_VALUE_LENGTH - 1);
 			}
-			if (theKeywords[n].type == KEYWORD_DEFAULT) {
+			if (warn && theKeywords[n].type == KEYWORD_DEFAULT) {
 				Warning(rh, routineName, "Overriding default value %s for keyword %s with %s",
 						theKeywords[n].value, theKeywords[n].keyword, value);
 			}
 			strcpy(theKeywords[n].value, value);
-			theKeywords[n].set = TRUE;
+			theKeywords[n].set         = TRUE;
+			rh->options.synthesised[n] = synthesised;
 			return RH_OK;
 		}
 	}
 	Warning(rh, routineName, "Did not recognize keyword %s with value %s",
 			keyword, value);
 	return RH_OK;
+}
+
+rh_status optionsSet(RHState *rh, const char *keyword, const char *value)
+{
+	return setOption(rh, keyword, value, TRUE, FALSE);
+}
+
+rh_status optionsSetQuiet(RHState *rh, const char *keyword, const char *value)
+{
+	return setOption(rh, keyword, value, FALSE, FALSE);
+}
+
+rh_status optionsSetSynthesised(RHState *rh, const char *keyword, const char *value)
+{
+	return setOption(rh, keyword, value, FALSE, TRUE);
+}
+
+const Keyword *optionsFind(const RHState *rh, const char *keyword)
+{
+	int n;
+
+	for (n = 0; n < rh->options.Nkeyword; n++)
+		if (!strcmp(keyword, rh->options.keyword[n].keyword)) return &rh->options.keyword[n];
+	return NULL;
 }
 /* ------- end ---------------------------- optionsSet -------------- */
 
@@ -419,7 +445,8 @@ rh_status optionsFinish(RHState *rh)
 			default:
 				break;
 			}
-		} else {
+		} else if (!rh->options.toml) {
+			/* --- (The TOML reader has no angles.set that this fits) -- */
 			Warning(rh, routineName,
 					"Ignoring value of keyword ANGLE_SET in 1-D plane geometry");
 		}
@@ -496,7 +523,7 @@ rh_status optionsFinish(RHState *rh)
 		case ONE_D_PLANE:
 		case TWO_D_PLANE:
 		case THREE_D_PLANE:
-			if (rh->atmos.B_char == 0.0) {
+			if (rh->atmos.B_char == 0.0 && !rh->options.toml) {
 				Warning(rh, routineName,
 						"Parameter atmos.B_char not set or set to zero\n"
 						" Wavelength grids of line profiles do not take account "

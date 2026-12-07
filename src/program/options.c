@@ -32,15 +32,17 @@ enum {
 	OPT_NECN,
 	OPT_FD,
 	OPT_FDMAX,
-	OPT_PERTURB
+	OPT_PERTURB,
+	OPT_SHOW_CONFIG
 };
 
-#define BASE_OPTIONS                               \
-	{"help", no_argument, NULL, 'h'},              \
-		{"input", required_argument, NULL, 'i'},   \
-		{"logfile", required_argument, NULL, 'l'}, \
-		{"quiet", no_argument, NULL, 'q'},         \
-		{"show-keywords", no_argument, NULL, 's'}, \
+#define BASE_OPTIONS                                         \
+	{"help", no_argument, NULL, 'h'},                        \
+		{"input", required_argument, NULL, 'i'},             \
+		{"logfile", required_argument, NULL, 'l'},           \
+		{"quiet", no_argument, NULL, 'q'},                   \
+		{"show-keywords", no_argument, NULL, 's'},           \
+		{"show-config", no_argument, NULL, OPT_SHOW_CONFIG}, \
 		{"version", no_argument, NULL, 'V'}
 
 static const struct option baseOptions[] = {BASE_OPTIONS, {NULL, 0, NULL, 0}};
@@ -73,6 +75,7 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			 "%s", "keyword.input");
 	rh->commandline.quiet        = FALSE;
 	rh->commandline.showkeywords = FALSE;
+	rh->commandline.showconfig   = FALSE;
 	*logfileName                 = NULL;
 
 	if (gcheck) {
@@ -122,6 +125,13 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			rh->commandline.quiet = TRUE;
 			break;
 		case 's':
+			rh->commandline.showkeywords = TRUE;
+			break;
+		case OPT_SHOW_CONFIG:
+			/* --- The programs end after readInput when showkeywords is
+				   set; readInput prints the configuration, not the
+				   keyword table, when showconfig is set (Q-72 b2) -- - */
+			rh->commandline.showconfig   = TRUE;
 			rh->commandline.showkeywords = TRUE;
 			break;
 		case OPT_STEPS:
@@ -176,14 +186,23 @@ static void showUsage(const char *programName, bool_t gcheck,
 {
 	printf("Usage: %s [OPTION]...\n"
 		   "Run RH with the keywords of a keyword file.\n\n"
-		   "  -i, --input=FILE       read the keywords from FILE"
-		   " (default keyword.input)\n"
+		   "  -i, --input=FILE       read the keywords from FILE (default"
+		   " keyword.input);\n"
+		   "                         a file whose name ends in .toml is read as a"
+		   " TOML configuration\n"
 		   "  -l, --logfile=FILE     write the log to FILE instead of"
 		   " standard error\n"
 		   "  -q, --quiet            leave out the messages (warnings and"
 		   " errors stay)\n"
 		   "  -s, --show-keywords    print the keywords and their values,"
 		   " then exit\n"
+		   "      --show-config      print the configuration read (the keywords"
+		   " or the TOML file)\n"
+		   "                         as TOML, with the default and derived values"
+		   " as comments, then exit\n"
+		   "                         (for reading: with the # of the comments removed"
+		   " the keys\n"
+		   "                         may not be valid together)\n"
 		   "  -h, --help             display this help and exit\n"
 		   "  -V, --version          output version information and exit\n",
 		   programName);

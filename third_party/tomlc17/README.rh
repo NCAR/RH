@@ -1,0 +1,14 @@
+tomlc17, a TOML parser in C (used by src/io/readtoml.c, library rh_io)
+
+  upstream   https://github.com/cktan/tomlc17
+  release    R261116 (tag, commit bfc5b9cd953daa07d095dc7e893954b2115ee8e0), published 2026-11-16
+  fetched    2026-12-05, from the release archive tomlc17-R261116.tar.gz
+             (sha256 0a9fd8636cf79a08a01e75cb04a1a62b7e0e689576c2407cc1d571e92df7df4b)
+  licence    MIT (LICENSE, Copyright (c) 2024-2026, CK Tan)
+  files      tomlc17.c, tomlc17.h (src/ of the release) and LICENSE
+
+The files are unmodified. They are not formatted by clang-format (.clang-format
+here disables it) and are built without the warning flags of the rest of RH.
+To update: replace the three files from a newer release (at least two weeks old),
+change this file, and run the TOML tests (e2e_toml_errors, e2e_toml_equivalence,
+e2e_show_config).

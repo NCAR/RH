@@ -1,11 +1,15 @@
 /* ------- file: -------------------------- readkeywords.c ----------
 
-	   Reads the keyword input file (Q-71, library rh_io): the file
-	   side of the options object of the core (model/options.c).
+	   Reads the configuration (Q-71, library rh_io): the file side of
+	   the options object of the core (model/options.c). The file named
+	   by -i/--input is a TOML configuration (readConfigToml,
+	   readtoml.c, Q-72 b2) when its name ends in .toml, else a keyword
+	   file, read here, with the list files it names (readlists.c).
 
 	   --------------------------                      ----------RH-- */
 
 #include <stdio.h>
+#include <string.h>
 
 #include "rh.h"
 #include "inputs.h"
@@ -17,6 +21,30 @@
 
 /* ------- begin -------------------------- readkeywords.c ---------- */
 
+static bool_t isTomlName(const char *name)
+{
+	size_t n = strlen(name);
+
+	return n >= 5 && !strcmp(name + n - 5, ".toml");
+}
+
+/* --- What follows reading the options, for either front end: the
+	   keyword table for --show-keywords, or (--show-config) the
+	   configuration -- ------------------------------------------- */
+
+static rh_status finishInput(RHState *rh, bool_t legacy)
+{
+	/* --- --show-keywords never needed the list files -- ------------- */
+
+	if (rh->commandline.showkeywords && !rh->commandline.showconfig) {
+		optionsShow(rh);
+		return RH_OK;
+	}
+	if (legacy) RH_TRY(readSpeciesLists(rh));
+	if (rh->commandline.showconfig) return printConfig(rh, stdout);
+	return RH_OK;
+}
+
 rh_status readInput(RHState *rh)
 {
 	const char routineName[] = "readInput";
@@ -25,6 +53,10 @@ rh_status readInput(RHState *rh)
 	char       keyword[MAX_KEYWORD_LENGTH], value[MAX_VALUE_LENGTH],
 		line[MAX_LINE_SIZE];
 
+	if (isTomlName(rh->commandline.keyword_input)) {
+		RH_TRY(readConfigToml(rh));
+		return finishInput(rh, FALSE);
+	}
 	optionsInit(rh);
 
 	/* --- Open the input data file --                    ------------- */
@@ -52,12 +84,6 @@ rh_status readInput(RHState *rh)
 	status = optionsFinish(rh);
 	if (status != RH_OK) return status;
 
-	/* --- --show-keywords never needed the list files -- ------------- */
-
-	if (rh->commandline.showkeywords) {
-		optionsShow(rh);
-		return RH_OK;
-	}
-	return readSpeciesLists(rh);
+	return finishInput(rh, TRUE);
 }
 /* ------- end ---------------------------- readkeywords.c ---------- */

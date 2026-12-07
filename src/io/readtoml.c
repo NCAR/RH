@@ -1,0 +1,1232 @@
+/* ------- file: -------------------------- readtoml.c ---------------
+
+	   The TOML front end (Q-72 b2, library rh_io): reads a
+	   configuration file (docs/CONFIG.md) into rh->options, as
+	   readInput does for keyword.input, with the parser tomlc17
+	   (third_party/tomlc17).
+
+	   The reader owns the validation of a TOML file. It walks the
+	   document, rejects unknown tables and keys (naming them and the
+	   keys the table has), checks the types and the values of the
+	   enumerations, and makes every check of CONFIG.md section 5 itself
+	   (the kept checks of optionsFinish, the new ones, the geometry and
+	   solver-method rules, the lists), with messages in TOML terms:
+	   the keys and values of the file, with the line they are on. All
+	   the problems it finds in a stage are reported together, one
+	   error. Only a file with no problem goes on: the values are
+	   turned into the value strings of the legacy keywords the setters
+	   expect (booleans TRUE and FALSE, enumerations by the table of
+	   tomlkeys.c, numbers with %.17g so that the setter reads the same
+	   double) and recorded with optionsSetQuiet; the keywords that
+	   legacy requires and TOML does not are synthesised
+	   (optionsSetSynthesised); the lists go into the options directly;
+	   then optionsFinish runs as for a keyword file. For a valid
+	   document it neither warns nor fails (it knows the front end,
+	   rh->options.toml): anything it said would be a bug of this
+	   file. Phase 6 removes the legacy front end and with it the
+	   duplicate checks of optionsFinish.
+
+	   Interim rules, until the later steps of the library track
+	   land (docs/CONFIG.md, the notes of Q-73 to Q-79):
+	   -- the keys of those steps (tomlLater in tomlkeys.c) are unknown
+		  keys; run.geometry exists, optional, and must be the
+		  geometry of the program;
+	   -- behaviour they change stays legacy behaviour: the background
+		  is in the file store, so storage.background.file is
+		  required (until Q-75); J is always written, so output.j_file
+		  is required (until Q-78); restart.j_file, if present, equals
+		  output.j_file (there is one J_FILE; until Q-77); PRD
+		  weights and Imu are in files, metals.out, molecules.out and
+		  brs.out are written, STOP_RH is polled, Jgas.dat in the
+		  working directory restarts, as in a legacy run;
+	   -- chemistry.non_ice = true is an error (it needs
+		  chemistry.non_ice_file, Q-74);
+	   -- a key that maps a legacy keyword takes the default of
+		  optionsInit when absent (data.kurucz_pf keeps today's path),
+		  except solver.i_sum, which is -1.
+	   -- the exact-ID checks of the atom and molecule lists
+		  (CONFIG.md 5.3) stay with the model readers, with the
+		  substring tests they have, for both front ends until
+		  phase 6.
+
+	   --------------------------                      ----------RH-- */
+
+#include <limits.h>
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rh.h"
+#include "atmos.h"
+#include "anderson.h"
+#include "inputs.h"
+#include "error.h"
+#include "state.h"
+#include "options.h"
+#include "tomlc17.h"
+#include "tomlkeys.h"
+
+/* --- The one-ray sets of 1-D, the sets of 2-D and 3-D -- ---------- */
+
+static const char *const sets1D[] = {"gauss_legendre", "vertical", "gauss_lobatto", "eddington", NULL};
+static const char *const setsMD[] = {"a2", "a4", "a6", "a8", "b4", "b6", "b8", "vertical", "gl", NULL};
+
+/* --- A species entry of the file -- ------------------------------- */
+
+typedef struct {
+	const char         *file, *populations_file;
+	bool_t              active;
+	enum solution       initial;
+	const toml_datum_t *at;
+} SpeciesTmp;
+
+typedef struct {
+	RHState      *rh;
+	const char   *file;
+	toml_result_t res;
+	unsigned      geom;
+	int           method; /* MET_ */
+	const char   *methodName;
+
+	const toml_datum_t **val;         /* per key of tomlKeys: where it is in the document */
+	char (*str)[MAX_VALUE_LENGTH];    /* its value as the legacy setter wants it */
+	bool_t             *tablePresent; /* per table of tomlTables */
+	const toml_datum_t *atomsAt, *moleculesAt;
+	SpeciesTmp         *atoms, *molecules;
+	int                 Natoms, Nmolecules;
+
+	char  *errors; /* the problems found, one per line */
+	size_t errorsLen;
+	int    Nerrors;
+} Doc;
+
+/* --- Function prototypes --                          -------------- */
+
+static void problem(Doc *D, const toml_datum_t *at, const char *fmt, ...)
+	__attribute__((format(printf, 3, 4)));
+
+/* ------- begin -------------------------- problem.c --------------- */
+
+static void problem(Doc *D, const toml_datum_t *at, const char *fmt, ...)
+{
+	char    text[2 * MAX_MESSAGE_LENGTH], where[MAX_LINE_SIZE + 32];
+	va_list ap;
+	size_t  n;
+
+	if (at != NULL && at->lineno > 0)
+		snprintf(where, sizeof(where), "%s:%d: ", D->file, at->lineno);
+	else
+		snprintf(where, sizeof(where), "%s: ", D->file);
+
+	va_start(ap, fmt);
+	vsnprintf(text, sizeof(text), fmt, ap);
+	va_end(ap);
+
+	n         = strlen(where) + strlen(text) + 4;
+	D->errors = (char *) reallocOrAbort(D->errors, D->errorsLen + n);
+	D->errorsLen += (size_t) sprintf(D->errors + D->errorsLen, "\n  %s%s", where, text);
+	D->Nerrors++;
+}
+/* ------- end ---------------------------- problem.c --------------- */
+
+/* ------- begin -------------------------- names ------------------- */
+
+static const char *geomName(unsigned mask)
+{
+	/* --- String literals: the name is used twice in a message -- ---- */
+
+	switch (mask & (G1 | G2 | G3)) {
+	case G1: return "plane_1d";
+	case G2: return "plane_2d";
+	case G3: return "plane_3d";
+	case G1 | G2: return "plane_1d and plane_2d";
+	case G1 | G3: return "plane_1d and plane_3d";
+	case G2 | G3: return "plane_2d and plane_3d";
+	case G1 | G2 | G3: return "plane_1d, plane_2d and plane_3d";
+	default: return "no geometry";
+	}
+}
+
+static const char *typeName(const toml_datum_t *d)
+{
+	switch (d->type) {
+	case TOML_STRING: return "a string";
+	case TOML_INT64: return "an integer";
+	case TOML_FP64: return "a float";
+	case TOML_BOOLEAN: return "a boolean";
+	case TOML_ARRAY: return "an array";
+	case TOML_TABLE: return "a table";
+	default: return "a date or time";
+	}
+}
+
+static const char *kindName(KType type)
+{
+	switch (type) {
+	case K_BOOL: return "a boolean (true or false)";
+	case K_INT: return "an integer";
+	case K_FLOAT: return "a number";
+	case K_STRING: return "a string";
+	case K_ENUM: return "a string";
+	default: return "an array of strings";
+	}
+}
+
+/* The text of the allowed values of an enumeration: "a", "b" and "c" */
+static void listEnum(char *out, size_t size, const EnumVal *e)
+{
+	size_t n = 0;
+
+	out[0] = '\0';
+	for (; e->toml; e++) {
+		const char *sep = (n == 0) ? "" : ((e[1].toml) ? ", " : " and ");
+
+		n += (size_t) snprintf(out + n, size - n, "%s\"%s\"", sep, e->toml);
+	}
+}
+
+static void listStrings(char *out, size_t size, const char *const *s)
+{
+	size_t n = 0;
+
+	out[0] = '\0';
+	for (; *s; s++) {
+		const char *sep = (n == 0) ? "" : ((s[1]) ? ", " : " and ");
+
+		n += (size_t) snprintf(out + n, size - n, "%s\"%s\"", sep, *s);
+	}
+}
+/* ------- end ---------------------------- names ------------------- */
+
+/* ------- begin -------------------------- lookups ----------------- */
+
+static const toml_datum_t *get(const Doc *D, const char *key)
+{
+	int k = tomlKeyIndex(key);
+
+	if (k < 0) {
+		fprintf(stderr, "readtoml.c: no key %s in tomlKeys\n", key);
+		abort();
+	}
+	return D->val[k];
+}
+
+static double number(const toml_datum_t *d)
+{
+	return (d->type == TOML_INT64) ? (double) d->u.int64 : d->u.fp64;
+}
+
+static int intOf(const toml_datum_t *d)
+{
+	return (int) d->u.int64;
+}
+
+static bool_t isTrue(const Doc *D, const char *key)
+{
+	const toml_datum_t *d = get(D, key);
+
+	return d != NULL && d->u.boolean;
+}
+
+static const char *stringOf(const Doc *D, const char *key, const char *dflt)
+{
+	const toml_datum_t *d = get(D, key);
+
+	return (d != NULL) ? d->u.s : dflt;
+}
+
+static int integerOf(const Doc *D, const char *key, int dflt)
+{
+	const toml_datum_t *d = get(D, key);
+
+	return (d != NULL) ? intOf(d) : dflt;
+}
+
+static const char *valueOf(const Doc *D, const char *key)
+{
+	return D->str[tomlKeyIndex(key)];
+}
+/* ------- end ---------------------------- lookups ----------------- */
+
+/* ------- begin -------------------------- parentOf ---------------- */
+
+/* The table a full name is in: the name up to its last dot ("" at the top) */
+static void parentOf(const char *full, char *parent, size_t size)
+{
+	const char *dot = strrchr(full, '.');
+	size_t      n   = (dot) ? (size_t) (dot - full) : 0;
+
+	if (n >= size) n = size - 1;
+	memcpy(parent, full, n);
+	parent[n] = '\0';
+}
+
+static bool_t isLater(const char *full)
+{
+	const LaterDef *l;
+
+	for (l = tomlLater; l->key; l++) {
+		size_t n = strlen(l->key);
+
+		if (!strncmp(full, l->key, n) && (full[n] == '\0' || full[n] == '.')) return TRUE;
+	}
+	return FALSE;
+}
+
+static const char *laterStep(const char *full)
+{
+	const LaterDef *l;
+
+	for (l = tomlLater; l->key; l++) {
+		size_t n = strlen(l->key);
+
+		if (!strncmp(full, l->key, n) && (full[n] == '\0' || full[n] == '.')) return l->step;
+	}
+	return "";
+}
+
+/* "the keys of [solver] are a, b and c, and its tables anderson, ..." */
+static void allowedIn(const char *path, char *out, size_t size)
+{
+	char   parent[MAX_LINE_SIZE];
+	size_t n = 0;
+	int    k, Nkey = 0, Ntab = 0;
+
+	out[0] = '\0';
+	for (k = 0; k < tomlNkeys; k++) {
+		parentOf(tomlKeys[k].key, parent, sizeof(parent));
+		if (!strcmp(parent, path)) Nkey++;
+	}
+	if (!strcmp(path, "species")) Nkey += 2;
+	for (k = 0; k < tomlNtables; k++) {
+		parentOf(tomlTables[k].name, parent, sizeof(parent));
+		if (!strcmp(parent, path) && strcmp(tomlTables[k].name, "species")) Ntab++;
+	}
+	if (path[0])
+		n += (size_t) snprintf(out + n, size - n, "the keys of [%s] are ", path);
+	else
+		n += (size_t) snprintf(out + n, size - n, "the tables are ");
+	if (!strcmp(path, "species")) {
+		n += (size_t) snprintf(out + n, size - n, "atoms and molecules");
+	} else {
+		int i = 0;
+
+		for (k = 0; k < tomlNkeys; k++) {
+			parentOf(tomlKeys[k].key, parent, sizeof(parent));
+			if (strcmp(parent, path)) continue;
+			n += (size_t) snprintf(out + n, size - n, "%s%s", (i++) ? ", " : "",
+								   tomlKeys[k].key + (path[0] ? strlen(path) + 1 : 0));
+		}
+		if (Nkey == 0 && path[0]) n += (size_t) snprintf(out + n, size - n, "(none)");
+		if (Ntab > 0) {
+			int j = 0;
+
+			if (path[0]) n += (size_t) snprintf(out + n, size - n, "; the tables in it are ");
+			for (k = 0; k < tomlNtables; k++) {
+				parentOf(tomlTables[k].name, parent, sizeof(parent));
+				if (strcmp(parent, path) || !strcmp(tomlTables[k].name, "species")) continue;
+				n += (size_t) snprintf(out + n, size - n, "%s%s", (j++) ? ", " : "",
+									   tomlTables[k].name + (path[0] ? strlen(path) + 1 : 0));
+			}
+		}
+		if (!path[0]) n += (size_t) snprintf(out + n, size - n, ", species");
+	}
+}
+/* ------- end ---------------------------- parentOf ---------------- */
+
+/* ------- begin -------------------------- walk -------------------- */
+
+static void unknown(Doc *D, const toml_datum_t *d, const char *path, const char *full)
+{
+	char allowed[2 * MAX_LINE_SIZE];
+
+	allowedIn(path, allowed, sizeof(allowed));
+	if (isLater(full))
+		problem(D, d, "unknown %s \"%s\": it belongs to step %s of the library track, which has not"
+					  " landed (docs/CONFIG.md); %s",
+				(d->type == TOML_TABLE) ? "table" : "key", full, laterStep(full), allowed);
+	else
+		problem(D, d, "unknown %s \"%s\"; %s", (d->type == TOML_TABLE) ? "table" : "key", full,
+				allowed);
+}
+
+/* The table tab at path: every table and key it has is a table or key of
+   the schema, found in tomlTables and tomlKeys; the species arrays and
+   the leaves are recorded -- ---------------------------------------- */
+
+static void walk(Doc *D, const toml_datum_t *tab, const char *path)
+{
+	int i, t, k;
+
+	for (i = 0; i < tab->u.tab.size; i++) {
+		const char         *name = tab->u.tab.key[i];
+		const toml_datum_t *d    = &tab->u.tab.value[i];
+		char                full[MAX_LINE_SIZE];
+
+		snprintf(full, sizeof(full), "%s%s%s", path, path[0] ? "." : "", name);
+
+		if (!strcmp(full, "species.atoms")) {
+			D->atomsAt = d;
+			continue;
+		}
+		if (!strcmp(full, "species.molecules")) {
+			D->moleculesAt = d;
+			continue;
+		}
+		if (tomlTable(full) != NULL) {
+			if (d->type != TOML_TABLE) {
+				problem(D, d, "\"%s\" is a table, not %s", full, typeName(d));
+				continue;
+			}
+			for (t = 0; t < tomlNtables; t++)
+				if (!strcmp(tomlTables[t].name, full)) D->tablePresent[t] = TRUE;
+			walk(D, d, full);
+			continue;
+		}
+		if ((k = tomlKeyIndex(full)) >= 0) {
+			D->val[k] = d;
+			continue;
+		}
+		unknown(D, d, path, full);
+	}
+}
+/* ------- end ---------------------------- walk -------------------- */
+
+/* ------- begin -------------------------- convert ----------------- */
+
+/* The type and value of the key k as the legacy setter wants it, into
+   D->str[k]; a problem sets D->val[k] to NULL, so that the checks that
+   follow do not read it -- ----------------------------------------- */
+
+static void convert(Doc *D, int k)
+{
+	const KeyDef       *kd  = &tomlKeys[k];
+	const toml_datum_t *d   = D->val[k];
+	char               *out = D->str[k];
+	const EnumVal      *e;
+	char                list[MAX_LINE_SIZE];
+
+	switch (kd->type) {
+	case K_BOOL:
+		if (d->type != TOML_BOOLEAN) goto wrongType;
+		strcpy(out, d->u.boolean ? "TRUE" : "FALSE");
+		return;
+	case K_INT:
+		if (d->type != TOML_INT64) goto wrongType;
+		if (d->u.int64 < INT_MIN || d->u.int64 > INT_MAX) {
+			problem(D, d, "%s = %lld does not fit an integer of the program", kd->key,
+					(long long) d->u.int64);
+			goto bad;
+		}
+		snprintf(out, MAX_VALUE_LENGTH, "%d", (int) d->u.int64);
+		return;
+	case K_FLOAT:
+		if (d->type != TOML_INT64 && d->type != TOML_FP64) goto wrongType;
+		if (!isfinite(number(d))) {
+			problem(D, d, "%s must be a finite number", kd->key);
+			goto bad;
+		}
+		snprintf(out, MAX_VALUE_LENGTH, "%.17g", number(d));
+		return;
+	case K_STRING:
+		if (d->type != TOML_STRING) goto wrongType;
+		if (strlen(d->u.s) >= MAX_VALUE_LENGTH) {
+			problem(D, d, "%s is longer than %d characters, which the input structures hold (B-89)",
+					kd->key, MAX_VALUE_LENGTH - 1);
+			goto bad;
+		}
+		if (d->u.s[0] == '\0') {
+			problem(D, d, "%s is an empty string: give a path, or omit the key", kd->key);
+			goto bad;
+		}
+		if ((kd->flags & KF_ABSENT_NONE) && !strcmp(d->u.s, "none")) {
+			problem(D, d, "%s = \"none\": omit the key for none", kd->key);
+			goto bad;
+		}
+		strcpy(out, d->u.s);
+		return;
+	case K_ENUM:
+		if (d->type != TOML_STRING) goto wrongType;
+		for (e = kd->enums; e->toml; e++)
+			if (!strcmp(e->toml, d->u.s)) {
+				strcpy(out, e->legacy);
+				return;
+			}
+		listEnum(list, sizeof(list), kd->enums);
+		if (!strcmp(kd->key, "formal_solution.source") && !strcmp(d->u.s, "parabolic"))
+			problem(D, d, "%s = \"parabolic\" has been removed: the quadratic interpolation is not"
+						  " monotonic and makes the iteration unstable in dynamic atmospheres. Use"
+						  " \"bezier3\" (monotonic, higher order) or \"linear\"",
+					kd->key);
+		else
+			problem(D, d, "%s = \"%s\" is not one of %s", kd->key, d->u.s, list);
+		goto bad;
+	case K_STRLIST: {
+		int i;
+
+		if (d->type != TOML_ARRAY) goto wrongType;
+		for (i = 0; i < d->u.arr.size; i++)
+			if (d->u.arr.elem[i].type != TOML_STRING) {
+				problem(D, &d->u.arr.elem[i], "%s must be an array of strings, not of %s", kd->key,
+						typeName(&d->u.arr.elem[i]));
+				goto bad;
+			} else if (d->u.arr.elem[i].u.s[0] == '\0') {
+				problem(D, &d->u.arr.elem[i], "%s[%d] is an empty string: give a path", kd->key, i + 1);
+				goto bad;
+			}
+		return;
+	}
+	}
+wrongType:
+	problem(D, d, "%s must be %s, not %s", kd->key, kindName(kd->type), typeName(d));
+bad:
+	D->val[k] = NULL;
+}
+/* ------- end ---------------------------- convert ----------------- */
+
+/* ------- begin -------------------------- readSpecies ------------- */
+
+static const char *const speciesKeys[] = {"file", "active", "initial", "populations_file", NULL};
+
+/* One of the arrays of species.atoms or species.molecules: tables, with
+   file (required), active, initial and populations_file; the rules that
+   need no model file (CONFIG.md 5.3, 5.2) -- ------------------------- */
+
+static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTmp **list)
+{
+	const char *what = isAtom ? "species.atoms" : "species.molecules";
+	int         n, i;
+	char        keys[MAX_LINE_SIZE];
+
+	*list = NULL;
+	if (arr == NULL) return 0;
+	if (arr->type != TOML_ARRAY) {
+		problem(D, arr, "%s must be an array of tables, not %s", what, typeName(arr));
+		return 0;
+	}
+	*list = (SpeciesTmp *) callocOrAbort(arr->u.arr.size + 1, sizeof(SpeciesTmp));
+
+	for (n = 0; n < arr->u.arr.size; n++) {
+		const toml_datum_t *e     = &arr->u.arr.elem[n];
+		SpeciesTmp         *s     = &(*list)[n];
+		const toml_datum_t *dFile = NULL, *dActive = NULL, *dInitial = NULL, *dPops = NULL;
+
+		s->at      = e;
+		s->initial = LTE_POPULATIONS;
+		if (e->type != TOML_TABLE) {
+			problem(D, e, "%s[%d] must be a table such as { file = \"X.atom\" }, not %s", what, n + 1,
+					typeName(e));
+			continue;
+		}
+		for (i = 0; i < e->u.tab.size; i++) {
+			const char         *name = e->u.tab.key[i];
+			const toml_datum_t *v    = &e->u.tab.value[i];
+
+			if (!strcmp(name, "file"))
+				dFile = v;
+			else if (!strcmp(name, "active"))
+				dActive = v;
+			else if (!strcmp(name, "initial"))
+				dInitial = v;
+			else if (!strcmp(name, "populations_file"))
+				dPops = v;
+			else {
+				listStrings(keys, sizeof(keys), speciesKeys);
+				problem(D, v, "unknown key \"%s\" in %s[%d]%s; the keys of an entry are %s", name, what,
+						n + 1, (isAtom && !strcmp(name, "radrate_file")) ? " (step Q-77, not landed)" : "",
+						keys);
+			}
+		}
+		if (dFile == NULL)
+			problem(D, e, "%s[%d] has no file", what, n + 1);
+		else if (dFile->type != TOML_STRING)
+			problem(D, dFile, "%s[%d].file must be a string, not %s", what, n + 1, typeName(dFile));
+		else if (dFile->u.s[0] == '\0')
+			problem(D, dFile, "%s[%d].file is an empty string: give a path", what, n + 1);
+		else
+			s->file = dFile->u.s;
+
+		if (dActive != NULL) {
+			if (dActive->type != TOML_BOOLEAN)
+				problem(D, dActive, "%s[%d].active must be a boolean, not %s", what, n + 1, typeName(dActive));
+			else
+				s->active = dActive->u.boolean;
+		}
+		if (dInitial != NULL) {
+			const char *v = (dInitial->type == TOML_STRING) ? dInitial->u.s : NULL;
+
+			if (v == NULL)
+				problem(D, dInitial, "%s[%d].initial must be a string, not %s", what, n + 1, typeName(dInitial));
+			else if (!strcmp(v, "lte"))
+				s->initial = LTE_POPULATIONS;
+			else if (!strcmp(v, "old_populations"))
+				s->initial = OLD_POPULATIONS;
+			else if (isAtom && !strcmp(v, "zero_radiation"))
+				s->initial = ZERO_RADIATION;
+			else
+				problem(D, dInitial, "%s[%d].initial = \"%s\" is not one of %s", what, n + 1, v,
+						isAtom ? "\"lte\", \"zero_radiation\" and \"old_populations\""
+							   : "\"lte\" and \"old_populations\" (molecules have no \"zero_radiation\")");
+		}
+		if (dPops != NULL) {
+			if (dPops->type != TOML_STRING)
+				problem(D, dPops, "%s[%d].populations_file must be a string, not %s", what, n + 1, typeName(dPops));
+			else if (dPops->u.s[0] == '\0')
+				problem(D, dPops, "%s[%d].populations_file is an empty string: give a path", what, n + 1);
+			else
+				s->populations_file = dPops->u.s;
+		}
+		if (s->initial == OLD_POPULATIONS && dPops == NULL)
+			problem(D, e, "%s[%d] (%s) has initial = \"old_populations\" and no populations_file", what,
+					n + 1, s->file ? s->file : "?");
+		if (s->initial != OLD_POPULATIONS && dPops != NULL)
+			problem(D, dPops, "%s[%d] (%s): populations_file is read only with initial = \"old_populations\"",
+					what, n + 1, s->file ? s->file : "?");
+		if (isAtom && s->initial == ZERO_RADIATION && !s->active)
+			problem(D, e, "%s[%d] (%s): initial = \"zero_radiation\" is for active atoms only (active = true)."
+						  " A passive atom keeps its populations: \"lte\", or \"old_populations\" with a"
+						  " populations_file",
+					what, n + 1, s->file ? s->file : "?");
+	}
+	return arr->u.arr.size;
+}
+/* ------- end ---------------------------- readSpecies ------------- */
+
+/* ------- begin -------------------------- checkAngles ------------- */
+
+static int indexOfString(const char *const *list, const char *s)
+{
+	int n;
+
+	for (n = 0; list[n]; n++)
+		if (!strcmp(list[n], s)) return n;
+	return -1;
+}
+
+static void checkAngles(Doc *D)
+{
+	const toml_datum_t *dSet = get(D, "angles.set"), *dRays = get(D, "angles.n_rays"),
+					   *dInc = get(D, "angles.n_inclination"), *dAz = get(D, "angles.n_azimuth");
+	const char *set = (dSet) ? dSet->u.s : NULL;
+	char        list[MAX_LINE_SIZE];
+
+	if (D->geom == G1) {
+		/* --- 1-D: the quadrature is Gauss-Legendre unless set -- ---- */
+
+		if (set == NULL) set = "gauss_legendre";
+		if (indexOfString(sets1D, set) < 0) {
+			if (indexOfString(setsMD, set) >= 0)
+				problem(D, dSet, "angles.set = \"%s\" is a set for 2-D and 3-D; plane_1d has Gauss-Legendre"
+								 " with angles.n_rays, \"vertical\", \"gauss_lobatto\" and \"eddington\"",
+						set);
+			else {
+				listStrings(list, sizeof(list), sets1D);
+				problem(D, dSet, "angles.set = \"%s\" is not one of %s in plane_1d", set, list);
+			}
+			return;
+		}
+		if (!strcmp(set, "vertical") || !strcmp(set, "eddington")) {
+			if (dRays != NULL)
+				problem(D, dRays, "angles.n_rays is not used with angles.set = \"%s\" (one ray, fixed)", set);
+		} else {
+			if (dRays == NULL)
+				problem(D, dSet, "angles.n_rays is required with angles.set = \"%s\" (the number of rays)",
+						set);
+			else if (!strcmp(set, "gauss_lobatto")) {
+				if (intOf(dRays) != NRO_GLOB_4 && intOf(dRays) != NRO_GLOB_6)
+					problem(D, dRays, "angles.n_rays must be %d or %d for angles.set = \"gauss_lobatto\"",
+							NRO_GLOB_4, NRO_GLOB_6);
+			} else if (intOf(dRays) <= 0)
+				problem(D, dRays, "angles.n_rays = %d must be larger than 0", intOf(dRays));
+		}
+		return;
+	}
+
+	/* --- 2-D and 3-D: a set is required; the number of rays follows
+		   from it -- ------------------------------------------------ */
+
+	if (set == NULL) {
+		problem(D, NULL, "angles.set is required in %s", geomName(D->geom));
+		return;
+	}
+	if (!strcmp(set, "eddington")) {
+		problem(D, dSet, "angles.set = \"eddington\" is available in 1-D plane geometry only (Q-41): use another"
+						 " angle set, or run the columns one by one in 1-D");
+		return;
+	}
+	if (indexOfString(setsMD, set) < 0) {
+		if (indexOfString(sets1D, set) >= 0)
+			problem(D, dSet, "angles.set = \"%s\" is a set for plane_1d; %s has %s", set,
+					geomName(D->geom), "\"a2\" ... \"b8\", \"vertical\" and \"gl\"");
+		else {
+			listStrings(list, sizeof(list), setsMD);
+			problem(D, dSet, "angles.set = \"%s\" is not one of %s in %s", set, list, geomName(D->geom));
+		}
+		return;
+	}
+	if (!strcmp(set, "gl")) {
+		if (dInc == NULL || dAz == NULL)
+			problem(D, dSet, "angles.set = \"gl\" needs angles.n_inclination and angles.n_azimuth");
+		if (dInc != NULL && (intOf(dInc) < 1 || intOf(dInc) > NMAXINCLINATION))
+			problem(D, dInc, "angles.n_inclination = %d must be in 1 .. %d", intOf(dInc), NMAXINCLINATION);
+		if (dAz != NULL && (intOf(dAz) < 1 || intOf(dAz) > NMAXAZIMUTH))
+			problem(D, dAz, "angles.n_azimuth = %d must be in 1 .. %d", intOf(dAz), NMAXAZIMUTH);
+	} else {
+		if (dInc != NULL) problem(D, dInc, "angles.n_inclination is used only with angles.set = \"gl\"");
+		if (dAz != NULL) problem(D, dAz, "angles.n_azimuth is used only with angles.set = \"gl\"");
+	}
+}
+/* ------- end ---------------------------- checkAngles ------------- */
+
+/* ------- begin -------------------------- checkSolver ------------- */
+
+/* The checks of the solver, its limits and its sub-tables (CONFIG.md
+   5.1 rows 10, 19 to 29, 31 to 34) -- ------------------------------- */
+
+static void rangeConflict(Doc *D, int *Nconflict, const toml_datum_t *d, const char *fmt, ...)
+	__attribute__((format(printf, 4, 5)));
+
+static void rangeConflict(Doc *D, int *Nconflict, const toml_datum_t *d, const char *fmt, ...)
+{
+	char    text[MAX_MESSAGE_LENGTH];
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(text, sizeof(text), fmt, ap);
+	va_end(ap);
+	problem(D, d, "%s", text);
+	(*Nconflict)++;
+}
+
+static void checkSolver(Doc *D)
+{
+	const toml_datum_t *dIter = get(D, "solver.iter_limit"), *dErr = get(D, "solver.error_limit");
+	int                 Nconflict = 0;
+	const toml_datum_t *d;
+	bool_t              G    = (D->method & (MET_NG | MET_FIXED)) != 0; /* iterates G with Ng */
+	const char         *name = D->methodName;
+
+	/* --- The limits: iter_limit tests the residual of the populations,
+		   error_limit the estimated error (anderson and newton_krylov
+		   only); every solver needs iter_limit, except that anderson and
+		   newton_krylov take error_limit alone -- ------------------- */
+
+	if (dErr != NULL) {
+		if (D->method & (MET_NG | MET_FIXED))
+			problem(D, dErr, "solver.error_limit is set, but solver.method = \"%s\" has no error estimate:"
+							 " use \"anderson\" or \"newton_krylov\", or remove the key and use iter_limit",
+					name);
+		else if (!(number(dErr) > 0.0))
+			problem(D, dErr, "solver.error_limit = %g must be positive", number(dErr));
+	}
+	if (dIter != NULL && !(number(dIter) > 0.0))
+		problem(D, dIter, "solver.iter_limit = %g must be positive", number(dIter));
+	if (dIter == NULL && dErr == NULL) {
+		if (D->method & (MET_ANDERSON | MET_NEWTON))
+			problem(D, NULL, "solver.method = \"%s\": set solver.iter_limit (the residual of the populations),"
+							 " solver.error_limit (their estimated error, and that of rho, ne and J), or both",
+					name);
+		else
+			problem(D, NULL, "solver.iter_limit is required with solver.method = \"%s\"", name);
+	}
+
+	/* --- Ng orders and delays are counts, and Ng acceleration is
+		   applied every period iterations (B-45) -- ---------------- */
+
+	if (G) {
+		int order = integerOf(D, "solver.ng.order", 0);
+
+		if ((d = get(D, "solver.ng.order")) && order < 0)
+			problem(D, d, "solver.ng.order = %d must be at least 0", order);
+		if ((d = get(D, "solver.ng.delay")) && intOf(d) < 0)
+			problem(D, d, "solver.ng.delay = %d must be at least 0", intOf(d));
+		if ((d = get(D, "solver.ng.period")) && order > 0 && intOf(d) < 1)
+			problem(D, d, "solver.ng.period = %d must be at least 1 when solver.ng.order > 0", intOf(d));
+	}
+	if (D->method & MET_NG) {
+		int order = integerOf(D, "solver.ng.prd.ng_order", 0);
+
+		if ((d = get(D, "solver.ng.prd.ng_order")) && order < 0)
+			problem(D, d, "solver.ng.prd.ng_order = %d must be at least 0", order);
+		if ((d = get(D, "solver.ng.prd.ng_delay")) && intOf(d) < 0)
+			problem(D, d, "solver.ng.prd.ng_delay = %d must be at least 0", intOf(d));
+		if ((d = get(D, "solver.ng.prd.ng_period")) && order > 0 && intOf(d) < 1)
+			problem(D, d, "solver.ng.prd.ng_period = %d must be at least 1 when solver.ng.prd.ng_order > 0",
+					intOf(d));
+	}
+
+	/* --- The ranges of the settings of anderson and newton_krylov
+		   (one message each, counted as conflicts) -- --------------- */
+
+	if (D->method & MET_ANDERSON) {
+		if ((d = get(D, "solver.anderson.depth")) && (intOf(d) < 0 || intOf(d) > 50))
+			rangeConflict(D, &Nconflict, d, "solver.anderson.depth = %d is out of range (0 .. 50)", intOf(d));
+		if ((d = get(D, "solver.anderson.delay")) && intOf(d) < 0)
+			rangeConflict(D, &Nconflict, d, "solver.anderson.delay = %d is out of range (>= 0)", intOf(d));
+		if ((d = get(D, "solver.anderson.cond_max")) && !(number(d) > 1.0))
+			rangeConflict(D, &Nconflict, d, "solver.anderson.cond_max = %g is out of range (> 1)", number(d));
+		if ((d = get(D, "solver.anderson.safeguard")) && !(number(d) >= 0.0))
+			rangeConflict(D, &Nconflict, d, "solver.anderson.safeguard = %g is out of range (>= 0, 0 = off)",
+						  number(d));
+		if ((d = get(D, "solver.anderson.safeguard_window")) &&
+			(intOf(d) < 1 || intOf(d) > ANDERSON_WINDOW_MAX))
+			rangeConflict(D, &Nconflict, d, "solver.anderson.safeguard_window = %d is out of range (1 .. %d)",
+						  intOf(d), ANDERSON_WINDOW_MAX);
+	}
+	if (D->method & MET_NEWTON) {
+		if ((d = get(D, "solver.newton.noise")) && !(number(d) > 0.0 && number(d) < 1.0))
+			rangeConflict(D, &Nconflict, d, "solver.newton.noise = %g is out of range (0 .. 1)", number(d));
+		if ((d = get(D, "solver.newton.krylov_max")) && (intOf(d) < 1 || intOf(d) > 200))
+			rangeConflict(D, &Nconflict, d, "solver.newton.krylov_max = %d is out of range (1 .. 200)", intOf(d));
+		if ((d = get(D, "solver.newton.eta_max")) && !(number(d) > 0.0 && number(d) < 1.0))
+			rangeConflict(D, &Nconflict, d, "solver.newton.eta_max = %g is out of range (0 .. 1)", number(d));
+	}
+
+	/* --- What only the Ng solver does: hydrostatic equilibrium, and
+		   the background that is recomputed from the state -- -------- */
+
+	if ((d = get(D, "atmosphere.hydrostatic")) != NULL && d->u.boolean && !(D->method & MET_NG))
+		rangeConflict(D, &Nconflict, d,
+					  "atmosphere.hydrostatic = true changes the atmosphere between iterations: use"
+					  " solver.method = \"ng\" (now \"%s\") or hydrostatic = false",
+					  name);
+	if (!strcmp(stringOf(D, "chemistry.solve_ne", "none"), "iteration") && !(D->method & MET_NG)) {
+		if ((d = get(D, "storage.background.reuse")) != NULL && d->u.boolean)
+			rangeConflict(D, &Nconflict, d,
+						  "solver.method = \"%s\" with chemistry.solve_ne = \"iteration\" recomputes the"
+						  " background from the state: use \"ng\" or storage.background.reuse = false",
+						  name);
+		if ((d = get(D, "chemistry.non_ice")) != NULL && d->u.boolean)
+			rangeConflict(D, &Nconflict, d,
+						  "solver.method = \"%s\" with chemistry.solve_ne = \"iteration\" computes the"
+						  " chemical equilibrium from the state: use \"ng\" or chemistry.non_ice = false",
+						  name);
+		if ((d = get(D, "storage.background.double_precision")) != NULL && !d->u.boolean)
+			rangeConflict(D, &Nconflict, d,
+						  "solver.method = \"%s\" with chemistry.solve_ne = \"iteration\" has ne in the"
+						  " state, and the background must then be stored in double: set"
+						  " storage.background.double_precision = true or leave it out",
+						  name);
+	}
+	if (Nconflict > 0)
+		problem(D, NULL, "solver.method = \"%s\": %d setting%s conflict%s with it; see the messages above."
+						 " docs/SOLVER.md describes the solvers and their keys",
+				name, Nconflict, (Nconflict > 1) ? "s" : "", (Nconflict > 1) ? "" : "s");
+}
+/* ------- end ---------------------------- checkSolver ------------- */
+
+/* ------- begin -------------------------- checkRest --------------- */
+
+/* The other checks of the file: the geometry rules, the physics keys,
+   the polarization, the background, the required keys and the interim
+   rules -- ---------------------------------------------------------- */
+
+static void checkRest(Doc *D)
+{
+	const toml_datum_t *d, *dField;
+	bool_t              hasField;
+	int                 n;
+
+	/* --- run.geometry is the geometry of the program -- ------------ */
+
+	if ((d = get(D, "run.geometry")) != NULL) {
+		static const char *const names[] = {"plane_1d", "plane_2d", "plane_3d", NULL};
+		char                     list[MAX_LINE_SIZE];
+		int                      i = indexOfString(names, d->u.s);
+
+		if (i < 0) {
+			listStrings(list, sizeof(list), names);
+			problem(D, d, "run.geometry = \"%s\" is not one of %s", d->u.s, list);
+		} else {
+			if ((1u << i) != D->geom)
+				problem(D, d, "run.geometry = \"%s\", but this program is for %s", d->u.s, geomName(D->geom));
+		}
+	}
+
+	/* --- Keys of one geometry only (they are errors in the others) - */
+
+	for (n = 0; n < tomlNkeys; n++) {
+		const KeyDef *kd = &tomlKeys[n];
+
+		if (D->val[n] != NULL && kd->geom != 0 && !(kd->geom & D->geom))
+			problem(D, D->val[n], "%s is for %s only (this program is for %s)", kd->key, geomName(kd->geom),
+					geomName(D->geom));
+	}
+
+	checkAngles(D);
+
+	if ((d = get(D, "wavelengths.reference_nm")) != NULL) {
+		if (D->geom == G1 && !(number(d) > 0.0))
+			problem(D, d, "wavelengths.reference_nm = %g should be larger than 0.0 in plane_1d (the conversion"
+						  " of the depth scale uses it)",
+					number(d));
+		else if (D->geom != G1 && number(d) < 0.0)
+			problem(D, d, "wavelengths.reference_nm = %g should be larger than or equal to 0.0", number(d));
+	}
+
+	/* --- Counts and limits that need no other key (CONFIG.md 3) -- --- */
+
+	if ((d = get(D, "run.threads")) != NULL && intOf(d) < 1)
+		problem(D, d, "run.threads = %d must be at least 1", intOf(d));
+	if ((d = get(D, "solver.n_max_iter")) != NULL && intOf(d) < 0)
+		problem(D, d, "solver.n_max_iter = %d must be at least 0", intOf(d));
+	if ((d = get(D, "prd.n_max_iter")) != NULL && intOf(d) < 0)
+		problem(D, d, "prd.n_max_iter = %d must be at least 0 (0: all lines CRD)", intOf(d));
+	if ((d = get(D, "solver.i_sum")) != NULL && intOf(d) < -1)
+		problem(D, d, "solver.i_sum = %d must be -1 (the row with the largest population) or a level index"
+					  " of every active atom",
+				intOf(d));
+	if ((d = get(D, "solver.ng.collisional_relaxation.n_step")) != NULL && intOf(d) < 0)
+		problem(D, d, "solver.ng.collisional_relaxation.n_step = %d must be at least 0", intOf(d));
+
+	if ((d = get(D, "prd.damping")) != NULL && !(number(d) > 0.0 && number(d) <= 1.0))
+		problem(D, d, "prd.damping = %g should be in (0, 1]", number(d));
+
+	/* --- Polarization (rows 13 to 16) -- ---------------------------- */
+
+	dField   = get(D, "polarization.field_file");
+	hasField = (dField != NULL);
+	{
+		const char         *mode  = stringOf(D, "polarization.mode", "none");
+		const toml_datum_t *dB    = get(D, "polarization.b_char_tesla");
+		const toml_datum_t *dMode = get(D, "polarization.mode");
+
+		if (hasField) {
+			if (!strcmp(mode, "none"))
+				problem(D, dMode ? dMode : dField,
+						"polarization.mode is \"none\", but polarization.field_file is given: set"
+						" polarization.mode to \"field_free\" or \"full_stokes\" when doing polarization"
+						" calculations");
+			if (dB == NULL || number(dB) == 0.0)
+				Warning(D->rh, "readConfigToml",
+						"%s: polarization.b_char_tesla is not set or zero, with a magnetic field file: the"
+						" wavelength grids of the line profiles do not take account of Zeeman splitting",
+						D->file);
+		} else {
+			if (dB != NULL)
+				problem(D, dB, "polarization.b_char_tesla is set, but no magnetic field is read"
+							   " (polarization.field_file is not set)");
+			if ((d = get(D, "polarization.field_format")) != NULL)
+				problem(D, d, "polarization.field_format is set, but no magnetic field is read"
+							  " (polarization.field_file is not set)");
+			if (strcmp(mode, "none") && !isTrue(D, "polarization.background_polarization"))
+				problem(D, dMode, "polarization.mode = \"%s\" without a magnetic field file needs"
+								  " polarization.background_polarization = true",
+						mode);
+		}
+	}
+
+	/* --- Hydrostatic equilibrium is for 1-D plane parallel only -- -- */
+
+	if ((d = get(D, "atmosphere.hydrostatic")) != NULL && d->u.boolean && D->geom != G1)
+		problem(D, d, "atmosphere.hydrostatic = true: hydrostatic equilibrium can only be calculated in"
+					  " plane_1d (this program is for %s)",
+				geomName(D->geom));
+
+	/* --- Background scattering at each wavelength (row 23) -- ------- */
+
+	{
+		const toml_datum_t *dIter = get(D, "background.scattering.iter_limit");
+		int                 nIter = integerOf(D, "background.scattering.n_max_iter", 50);
+
+		if ((d = get(D, "background.scattering.n_max_scatter")) && intOf(d) < 0)
+			problem(D, d, "background.scattering.n_max_scatter = %d should be at least 0", intOf(d));
+		if ((d = get(D, "background.scattering.n_max_iter")) && intOf(d) < 0)
+			problem(D, d, "background.scattering.n_max_iter = %d should be at least 0 (0 = lambda iteration)",
+					intOf(d));
+		if ((d = get(D, "background.scattering.anderson_depth")) && (intOf(d) < 0 || intOf(d) > 50))
+			problem(D, d, "background.scattering.anderson_depth = %d should be in 0 .. 50", intOf(d));
+		if (dIter != NULL && nIter > 0 && !(number(dIter) > 0.0))
+			problem(D, dIter, "background.scattering.iter_limit = %g should be larger than 0 when"
+							  " background.scattering.n_max_iter > 0",
+					number(dIter));
+		if ((d = get(D, "background.scattering.linear_albedo")) && !(number(d) >= 0.0))
+			problem(D, d, "background.scattering.linear_albedo = %g should be at least 0 (>= 1 = never)",
+					number(d));
+		if ((d = get(D, "background.scattering.linear_tau")) && !(number(d) >= 0.0))
+			problem(D, d, "background.scattering.linear_tau = %g should be at least 0", number(d));
+	}
+
+	checkSolver(D);
+
+	/* --- The required keys (Q-72 b interim rules for the last two) -- */
+
+	{
+		static const char *const required[] = {"atmosphere.file", "abundances.file", "lines.vmicro_kms",
+											   "solver.n_max_iter", NULL};
+
+		for (n = 0; required[n]; n++)
+			if (get(D, required[n]) == NULL) problem(D, NULL, "the key %s is required", required[n]);
+	}
+	if (get(D, "storage.background.file") == NULL)
+		problem(D, NULL, "storage.background.file is required until step Q-75: the background opacity is in"
+						 " the file store (the default memory store comes with Q-75)");
+	if (get(D, "output.j_file") == NULL)
+		problem(D, NULL, "output.j_file is required until step Q-78: the mean intensity J is always written"
+						 " (it is written on request only after Q-78)");
+
+	/* --- Restart and the other interim rules -- --------------------- */
+
+	if ((d = get(D, "restart.j_file")) != NULL) {
+		const toml_datum_t *dJ = get(D, "output.j_file");
+
+		if (dJ != NULL && strcmp(d->u.s, dJ->u.s))
+			problem(D, d, "restart.j_file = \"%s\" must equal output.j_file = \"%s\" until step Q-77: there is"
+						  " one J file",
+					d->u.s, dJ->u.s);
+		for (n = 0; n < D->Natoms; n++)
+			if (D->atoms[n].active && D->atoms[n].initial != OLD_POPULATIONS)
+				problem(D, D->atoms[n].at,
+						"restart.j_file is set, so every active atom must have initial = \"old_populations\""
+						" (with a populations_file); %s does not",
+						D->atoms[n].file ? D->atoms[n].file : "an active atom");
+	}
+	if ((d = get(D, "chemistry.non_ice")) != NULL && d->u.boolean)
+		problem(D, d, "chemistry.non_ice = true needs chemistry.non_ice_file (B-105), which comes with step Q-74:"
+					  " not supported in a TOML run yet");
+
+	if (D->Natoms == 0) problem(D, D->atomsAt, "species.atoms must have at least one entry (hydrogen first)");
+	if (D->Nmolecules == 0)
+		problem(D, D->moleculesAt, "species.molecules must have at least one entry (H2 first)");
+}
+/* ------- end ---------------------------- checkRest --------------- */
+
+/* ------- begin -------------------------- apply ------------------- */
+
+static rh_status setOpt(Doc *D, const char *keyword, const char *value)
+{
+	return optionsSetQuiet(D->rh, keyword, value);
+}
+
+static rh_status setSynth(Doc *D, const char *keyword, const char *value)
+{
+	return optionsSetSynthesised(D->rh, keyword, value);
+}
+
+static char *copyString(const char *s)
+{
+	char *copy = (char *) mallocOrAbort(strlen(s) + 1);
+
+	strcpy(copy, s);
+	return copy;
+}
+
+static void fillList(SpeciesList *list, const SpeciesTmp *tmp, int count)
+{
+	int n;
+
+	list->count = count;
+	list->entry = (SpeciesEntry *) callocOrAbort(count, sizeof(SpeciesEntry));
+	for (n = 0; n < count; n++) {
+		list->entry[n].file             = copyString(tmp[n].file);
+		list->entry[n].active           = tmp[n].active;
+		list->entry[n].initial          = tmp[n].initial;
+		list->entry[n].populations_file = (tmp[n].populations_file) ? copyString(tmp[n].populations_file) : NULL;
+	}
+}
+
+/* The document is valid: record its values for the legacy setters, the
+   keywords that legacy requires and the file does not name, and the
+   lists -- ------------------------------------------------------------ */
+
+static rh_status apply(Doc *D)
+{
+	RHState            *rh = D->rh;
+	char                buf[MAX_VALUE_LENGTH];
+	const toml_datum_t *d;
+	int                 k;
+
+	/* --- Every key that maps a legacy keyword -- -------------------- */
+
+	for (k = 0; k < tomlNkeys; k++)
+		if (D->val[k] != NULL && tomlKeys[k].legacy != NULL)
+			RH_TRY(setOpt(D, tomlKeys[k].legacy, D->str[k]));
+
+	/* --- The angle set and the number of rays -- -------------------- */
+
+	{
+		const char *set = stringOf(D, "angles.set", (D->geom == G1) ? "gauss_legendre" : "");
+
+		if (D->geom == G1) {
+			if (!strcmp(set, "gauss_legendre")) {
+				RH_TRY(setOpt(D, "NRAYS", valueOf(D, "angles.n_rays")));
+			} else if (!strcmp(set, "gauss_lobatto")) {
+				RH_TRY(setOpt(D, "ANGLE_SET", "SET_GAUSS_LOBATTO"));
+				RH_TRY(setOpt(D, "NRAYS", valueOf(D, "angles.n_rays")));
+			} else if (!strcmp(set, "vertical")) {
+				RH_TRY(setOpt(D, "ANGLE_SET", "SET_VERTICAL"));
+				RH_TRY(setSynth(D, "NRAYS", "1"));
+			} else { /* eddington */
+				RH_TRY(setOpt(D, "ANGLE_SET", "SET_EDDINGTON"));
+				RH_TRY(setSynth(D, "NRAYS", "1"));
+			}
+		} else if (!strcmp(set, "gl")) {
+			snprintf(buf, sizeof(buf), "SET_GL_%sX%s", valueOf(D, "angles.n_inclination"),
+					 valueOf(D, "angles.n_azimuth"));
+			RH_TRY(setOpt(D, "ANGLE_SET", buf));
+		} else {
+			size_t n;
+
+			snprintf(buf, sizeof(buf), "SET_%s", set);
+			for (n = 0; buf[n]; n++)
+				if (buf[n] >= 'a' && buf[n] <= 'z') buf[n] = (char) (buf[n] - 'a' + 'A');
+			RH_TRY(setOpt(D, "ANGLE_SET", buf));
+		}
+	}
+
+	/* --- The switches that name a file of the legacy keywords -- ---- */
+
+	if (isTrue(D, "output.radrate")) RH_TRY(setOpt(D, "RADRATE_OUTPUT", "radrate.out"));
+	if (isTrue(D, "output.collrate")) RH_TRY(setOpt(D, "COLLRATE_OUTPUT", "collrate.out"));
+	if (isTrue(D, "output.damping")) RH_TRY(setOpt(D, "DAMPING_OUTPUT", "damping.out"));
+	if (get(D, "polarization.field_format") != NULL)
+		RH_TRY(setOpt(D, "XDR_ENDIAN", valueOf(D, "polarization.field_format")));
+
+	/* --- What legacy requires and TOML does not -- ------------------- */
+
+	if (get(D, "solver.i_sum") == NULL) RH_TRY(setSynth(D, "I_SUM", "-1"));
+	if ((d = get(D, "restart.j_file")) != NULL)
+		RH_TRY(setOpt(D, "STARTING_J", "OLD_J"));
+	else
+		RH_TRY(setSynth(D, "STARTING_J", "NEW_J"));
+	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
+	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
+	if (get(D, "data.kurucz_pf") == NULL)
+		RH_TRY(setSynth(D, "KURUCZ_PF_DATA", optionsFind(rh, "KURUCZ_PF_DATA")->value));
+
+	/* --- The lists --                                    -------------- */
+
+	fillList(&rh->options.atoms, D->atoms, D->Natoms);
+	fillList(&rh->options.molecules, D->molecules, D->Nmolecules);
+	if ((d = get(D, "background.kurucz.line_lists")) != NULL && d->u.arr.size > 0) {
+		int n;
+
+		rh->options.kurucz.named = TRUE;
+		rh->options.kurucz.count = d->u.arr.size;
+		rh->options.kurucz.file  = (char **) callocOrAbort(d->u.arr.size, sizeof(char *));
+		for (n = 0; n < d->u.arr.size; n++)
+			rh->options.kurucz.file[n] = copyString(d->u.arr.elem[n].u.s);
+	}
+	return RH_OK;
+}
+/* ------- end ---------------------------- apply ------------------- */
+
+/* ------- begin -------------------------- readConfigToml.c -------- */
+
+static rh_status failWith(Doc *D, const char *what)
+{
+	return Fail(D->rh, RH_E_INPUT, "readConfigToml", "%s: %s (%d problem%s):%s", D->file, what, D->Nerrors,
+				(D->Nerrors > 1) ? "s" : "", D->errors);
+}
+
+rh_status readConfigToml(RHState *rh)
+{
+	Doc       D;
+	FILE     *fp;
+	rh_status status = RH_OK;
+	int       k, t;
+
+	optionsInit(rh);
+	rh->options.toml = TRUE;
+
+	memset(&D, 0, sizeof(D));
+	D.rh   = rh;
+	D.file = rh->commandline.keyword_input;
+	switch (rh->model.topology) {
+	case TWO_D_PLANE: D.geom = G2; break;
+	case THREE_D_PLANE: D.geom = G3; break;
+	default: D.geom = G1; break;
+	}
+
+	/* --- Open and parse --                              -------------- */
+
+	if ((fp = fopen(D.file, "r")) == NULL)
+		return Fail(rh, RH_E_DATA, "readConfigToml", "Unable to open inputfile %s", D.file);
+	fclose(fp);
+
+	D.res = toml_parse_file_ex(D.file);
+	if (!D.res.ok) {
+		status = Fail(rh, RH_E_INPUT, "readConfigToml", "%s: not valid TOML: %s", D.file, D.res.errmsg);
+		toml_free(D.res);
+		return status;
+	}
+	D.val          = (const toml_datum_t **) callocOrAbort(tomlNkeys, sizeof(*D.val));
+	D.str          = (char(*)[MAX_VALUE_LENGTH]) callocOrAbort(tomlNkeys, MAX_VALUE_LENGTH);
+	D.tablePresent = (bool_t *) callocOrAbort(tomlNtables, sizeof(bool_t));
+
+	/* --- Stage 1: the tables and keys, their types and values -- --- */
+
+	walk(&D, &D.res.toptab, "");
+	if ((k = tomlKeyIndex("solver.method")) >= 0 && D.val[k] != NULL) convert(&D, k);
+	D.method     = MET_ANDERSON;
+	D.methodName = "anderson";
+	if ((k = tomlKeyIndex("solver.method")) >= 0 && D.val[k] != NULL) {
+		const EnumVal *e = tomlEnumByCode(&tomlKeys[k], tomlEnumLegacyCode(&tomlKeys[k], D.str[k]));
+
+		D.methodName = e->toml;
+		D.method     = (e->code == SOLVER_NG)              ? MET_NG
+					   : (e->code == SOLVER_FIXED_POINT)   ? MET_FIXED
+					   : (e->code == SOLVER_NEWTON_KRYLOV) ? MET_NEWTON
+														   : MET_ANDERSON;
+	}
+	for (t = 0; t < tomlNtables; t++) {
+		const TableDef *td = &tomlTables[t];
+
+		if (D.tablePresent[t] && td->methods != 0 && !(td->methods & D.method))
+			problem(&D, NULL, "[%s] is only for solver.method = %s; solver.method is \"%s\"", td->name,
+					(td->methods == (MET_NG | MET_FIXED)) ? "\"ng\" or \"fixed_point\""
+					: (td->methods == MET_ANDERSON)       ? "\"anderson\""
+					: (td->methods == MET_NEWTON)         ? "\"newton_krylov\""
+														  : "\"ng\"",
+					D.methodName);
+	}
+	for (k = 0; k < tomlNkeys; k++) {
+		char parent[MAX_LINE_SIZE];
+
+		if (D.val[k] == NULL || !strcmp(tomlKeys[k].key, "solver.method")) continue;
+		parentOf(tomlKeys[k].key, parent, sizeof(parent));
+		{
+			const TableDef *td = tomlTable(parent);
+
+			/* a key of a table of another solver: the table was reported */
+			if (td && td->methods != 0 && !(td->methods & D.method)) {
+				D.val[k] = NULL;
+				continue;
+			}
+		}
+		convert(&D, k);
+	}
+	D.Natoms     = readSpecies(&D, D.atomsAt, TRUE, &D.atoms);
+	D.Nmolecules = readSpecies(&D, D.moleculesAt, FALSE, &D.molecules);
+	if (D.Nerrors > 0) {
+		status = failWith(&D, "invalid configuration");
+		goto done;
+	}
+
+	/* --- Stage 2: the rules of CONFIG.md section 5 -- ----------------- */
+
+	checkRest(&D);
+	if (D.Nerrors > 0) {
+		status = failWith(&D, "invalid configuration");
+		goto done;
+	}
+
+	/* --- The values are the legacy keywords' now; the checks of
+		   optionsFinish must find nothing -- ------------------------- */
+
+	if ((status = apply(&D)) != RH_OK) goto done;
+	status = optionsFinish(rh);
+
+done:
+	free(D.errors);
+	free(D.atoms);
+	free(D.molecules);
+	free(D.val);
+	free(D.str);
+	free(D.tablePresent);
+	toml_free(D.res);
+	return status;
+}
+/* ------- end ---------------------------- readConfigToml.c -------- */
