@@ -41,6 +41,10 @@
 #   cmake -DNM=<nm> -DLIB=<librh.a> -DALLOWLIST=<file> [-DSTRICT_STALE=ON] -P check_no_files.cmake
 #   add -DREGENERATE=<file> to write the pairs found as a new allow-list
 
+# IN_LIST below: a cmake -P script has no cmake_minimum_required, so the
+# policy is unset (OLD, error "Unknown arguments") on CMake 3.31.
+cmake_policy(SET CMP0057 NEW)
+
 if(NOT NM OR NOT LIB OR NOT ALLOWLIST)
   message(FATAL_ERROR "usage: cmake -DNM=<nm> -DLIB=<librh.a> -DALLOWLIST=<file> "
                       "-P check_no_files.cmake")
