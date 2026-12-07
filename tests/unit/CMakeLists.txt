@@ -88,6 +88,7 @@ rh_unit_test(test_alloc test_alloc.c)
 # malloc to return NULL, as it does without sanitizers
 set_tests_properties(test_alloc PROPERTIES ENVIRONMENT "ASAN_OPTIONS=allocator_may_return_null=1")
 rh_unit_test(test_readers test_readers.c)
+target_link_libraries(test_readers PRIVATE rh_io)
 rh_unit_test(test_xdrio test_xdrio.c)
 
 # The error paths of the geometry code (Q-59), once per geometry

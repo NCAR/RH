@@ -14,6 +14,7 @@
 	   keywords against each other. The file is read by readInput
 	   (src/io/readkeywords.c, rh_io), which calls them -- ------- */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "rh.h"
@@ -259,6 +260,7 @@ void optionsInit(RHState *rh)
 	_Static_assert(sizeof(theKeywords) / sizeof(theKeywords[0]) <= RH_N_OPTIONS,
 				   "RH_N_OPTIONS (inputs.h) is too small for the keyword table");
 
+	optionsFree(rh); /* the lists of an earlier read */
 	memset(&rh->options, 0, sizeof(rh->options));
 	memcpy(rh->options.keyword, theKeywords, sizeof(theKeywords));
 	rh->options.Nkeyword = (int) (sizeof(theKeywords) / sizeof(theKeywords[0]));
@@ -272,6 +274,40 @@ void optionsInit(RHState *rh)
 		setKeywordValue(rh, "ANDERSON_EXTRAPOLATE", "POPULATIONS_RHO");
 }
 /* ------- end ---------------------------- optionsInit ------------- */
+
+/* ------- begin -------------------------- optionsFree ------------- */
+
+static void freeSpeciesList(SpeciesList *list)
+{
+	int n;
+
+	for (n = 0; n < list->count; n++) {
+		free(list->entry[n].file);
+		free(list->entry[n].populations_file);
+	}
+	free(list->entry);
+	list->entry = NULL;
+	list->count = 0;
+}
+
+void optionsFree(RHState *rh)
+{
+	int n;
+
+	freeSpeciesList(&rh->options.atoms);
+	freeSpeciesList(&rh->options.molecules);
+	for (n = 0; n < rh->options.kurucz.count; n++) {
+		free(rh->options.kurucz.file[n]);
+		if (rh->options.kurucz.line != NULL) free(rh->options.kurucz.line[n]);
+	}
+	free(rh->options.kurucz.file);
+	free(rh->options.kurucz.line);
+	rh->options.kurucz.file  = NULL;
+	rh->options.kurucz.line  = NULL;
+	rh->options.kurucz.count = 0;
+	rh->options.kurucz.named = FALSE;
+}
+/* ------- end ---------------------------- optionsFree ------------- */
 
 /* ------- begin -------------------------- optionsSet -------------- */
 

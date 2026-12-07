@@ -103,27 +103,29 @@ void                   free_BS(RHState *rh, Barklemstruct *bs);
 
 /* ------- begin -------------------------- readKuruczLines.c ------- */
 
-rh_status readKuruczLines(RHState *rh, char *inputFile)
+rh_status readKuruczLines(RHState *rh)
 {
 	const char   routineName[] = "readKuruczLines";
 	const double C             = 2.0 * PI * (Q_ELECTRON / EPSILON_0) *
 					 (Q_ELECTRON / M_ELECTRON) / CLIGHT;
 
-	char inputLine[RLK_RECORD_LENGTH + 1], listName[MAX_LINE_SIZE],
-		filename[MAX_LINE_SIZE], Gvalues[20 + 1], elem_code[7],
+	char inputLine[RLK_RECORD_LENGTH + 1], *filename, Gvalues[20 + 1], elem_code[7],
 		labeli[RLK_LABEL_LENGTH + 1], labelj[RLK_LABEL_LENGTH + 1],
 		*commentChar = COMMENT_CHAR;
 	bool_t swap_levels, determined, useBarklem;
 	int    Nline, Nread, Nrequired, checkPoint, hfs_i, hfs_j, gL_i, gL_j,
-		iso_dl, Li, Lj, tmp;
+		iso_dl, Li, Lj, tmp, nlist;
 	double lambda0, Ji, Jj, Grad, GStark, GvdWaals,
 		Ei, Ej, gf, lambda_air;
 	RLK_Line     *rlk;
 	Barklemstruct bs_SP, bs_PD, bs_DF;
-	FILE         *fp_Kurucz, *fp_linelist;
+	FILE         *fp_linelist;
 	rh_status     status;
 
-	if (!strcmp(inputFile, "none")) return RH_OK;
+	/* --- Without a list file (KURUCZ_DATA = none) there are no lines;
+		   the list of the options names the line-list files (Q-72) -- */
+
+	if (!rh->options.kurucz.named) return RH_OK;
 
 	/* --- Read in the data files for Barklem collisional broadening -- */
 
@@ -137,16 +139,11 @@ rh_status readKuruczLines(RHState *rh, char *inputFile)
 	labeli[RLK_LABEL_LENGTH] = '\0';
 	labelj[RLK_LABEL_LENGTH] = '\0';
 
-	if ((fp_Kurucz = fopen(inputFile, "r")) == NULL) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", inputFile);
-		goto failed;
-	}
-	/* --- Go through each of the linelist files listed in input file - */
+	/* --- Go through each of the linelist files of the list -- ------- */
 
-	while (getLineOrEOF(fp_Kurucz, commentChar, listName) != EOF) {
-		Nread = sscanf(listName, "%s", filename);
+	for (nlist = 0; nlist < rh->options.kurucz.count; nlist++) {
+		filename = rh->options.kurucz.file[nlist];
 		if ((fp_linelist = fopen(filename, "r")) == NULL) {
-			fclose(fp_Kurucz);
 			status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", filename);
 			goto failed;
 		}
@@ -241,7 +238,6 @@ rh_status readKuruczLines(RHState *rh, char *inputFile)
 					status = RLKdet_level(rh, labelj, &rlk->level_j, &determined);
 				if (status != RH_OK) {
 					fclose(fp_linelist);
-					fclose(fp_Kurucz);
 					goto failed;
 				}
 				rlk->polarizable = (rh->model.input.grid_polarized && determined);
@@ -335,7 +331,6 @@ rh_status readKuruczLines(RHState *rh, char *inputFile)
 				if ((status = checkNread(rh, Nread, Nrequired = 17, routineName,
 										 checkPoint = 1)) != RH_OK) {
 					fclose(fp_linelist);
-					fclose(fp_Kurucz);
 					goto failed;
 				}
 				rlk++;
@@ -343,12 +338,16 @@ rh_status readKuruczLines(RHState *rh, char *inputFile)
 		}
 		fclose(fp_linelist);
 
-		Message(rh, "Read %d Kurucz lines from file %s\n",
-				Nline, listName);
+		/* --- The line of the list file, as it was read: its own
+			   newline ends the message, as it always did. A client
+			   that fills the list itself may leave line NULL -- -- */
+
+		Message(rh, "Read %d Kurucz lines from file %s\n", Nline,
+				(rh->options.kurucz.line != NULL && rh->options.kurucz.line[nlist] != NULL)
+					? rh->options.kurucz.line[nlist]
+					: filename);
 		rh->model.Nrlk += Nline;
 	}
-
-	fclose(fp_Kurucz);
 
 	free_BS(rh, &bs_SP);
 	free_BS(rh, &bs_PD);

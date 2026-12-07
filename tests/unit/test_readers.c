@@ -16,7 +16,12 @@
 		  it (Q-63) and closes its file; a collision record with an
 		  unknown keyword fails in readCollisionData (RH_E_DATA), the
 		  file closed and no records kept;
-	   -- readAtomicModels: atoms.input that does not open, a model
+	   -- readSpeciesLists (rh_io, Q-72 b1): the list files of the legacy
+		  front end: a count line that is not a number, a line with two
+		  items, a list shorter than its count, the fields as the core
+		  read them (ACTIVE by substring, UNKNOWN, the fourth field), a
+		  Kurucz list with comments, one that does not open;
+	   -- readAtomicModels (from the lists): atoms.input that does not open, a model
 		  atom file that does not open and one without its ID line
 		  (getAtomID, the second through getLine), a first model that
 		  is not hydrogen (RH_E_INPUT);
@@ -40,6 +45,7 @@
 #include "inputs.h"
 #include "error.h"
 #include "state.h"
+#include "options.h"
 #include "check.h"
 
 #define MISSING "no_such_directory/no_such.file"
@@ -87,6 +93,20 @@ static void expectError(rh_status got, rh_status code, const char *routine,
 		  "%s: message \"%s\" lacks \"%s\"", what, rh->error.message, text);
 	CHECK(openFds() == nopen, "%s: a file was left open", what);
 	ClearError(rh);
+}
+
+/* --- The list files of the legacy front end into the lists of the
+	   options (readSpeciesLists, rh_io): the core reads atoms and
+	   molecules from them. zeroList is a list file with count 0 -- - */
+
+static char zeroList[] = "test_readers_XXXXXX";
+
+static rh_status lists(const char *atoms, const char *molecules)
+{
+	strcpy(rh->model.input.atoms_input, atoms);
+	strcpy(rh->model.input.molecules_input, molecules);
+	strcpy(rh->model.input.KuruczData, "none");
+	return readSpeciesLists(rh);
 }
 
 static void testReadAtom(void)
@@ -212,14 +232,13 @@ static void testReadAtomicModels(void)
 		 empty[] = "test_readers_XXXXXX", text[3 * MAX_LINE_SIZE];
 	int nopen    = openFds();
 
-	strcpy(rh->model.input.atoms_input, MISSING);
-	expectError(readAtomicModels(rh), RH_E_DATA, "readAtomicModels",
+	expectError(lists(MISSING, zeroList), RH_E_DATA, "readAtomicModels",
 				"Unable to open input file " MISSING, nopen, "atoms.input missing");
 
 	/* --- A model atom file that does not open (getAtomID) -- -------- */
 
 	writeFile(list, "1\n" MISSING " ACTIVE LTE_POPULATIONS\n");
-	strcpy(rh->model.input.atoms_input, list);
+	CHECK_OK(lists(list, zeroList));
 	expectError(readAtomicModels(rh), RH_E_DATA, "getAtomID",
 				"Unable to open inputfile " MISSING, nopen, "atoms.input, model missing");
 	free(rh->model.atoms);
@@ -232,7 +251,7 @@ static void testReadAtomicModels(void)
 	snprintf(text, sizeof(text), "1\n%s ACTIVE LTE_POPULATIONS\n", empty);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, text);
-	strcpy(rh->model.input.atoms_input, list);
+	CHECK_OK(lists(list, zeroList));
 	expectError(readAtomicModels(rh), RH_E_DATA, "getLine", "", nopen,
 				"atoms.input, model without ID");
 	free(rh->model.atoms);
@@ -246,7 +265,7 @@ static void testReadAtomicModels(void)
 	snprintf(text, sizeof(text), "1\n%s ACTIVE LTE_POPULATIONS\n", calcium);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, text);
-	strcpy(rh->model.input.atoms_input, list);
+	CHECK_OK(lists(list, zeroList));
 	expectError(readAtomicModels(rh), RH_E_INPUT, "readAtomicModels",
 				"First atomic model is not hydrogen: CA", nopen, "atoms.input, CA first");
 	free(rh->model.atoms);
@@ -263,8 +282,7 @@ static void testReadMolecularModels(void)
 		 lines[] = "test_readers_XXXXXX", text[3 * MAX_LINE_SIZE];
 	int nopen    = openFds();
 
-	strcpy(rh->model.input.molecules_input, MISSING);
-	expectError(readMolecularModels(rh), RH_E_DATA, "readMolecularModels",
+	expectError(lists(zeroList, MISSING), RH_E_DATA, "readMolecularModels",
 				"Unable to open input file " MISSING, nopen, "molecules.input missing");
 
 	/* --- A molecule file without its ID line: getMoleculeID closes
@@ -273,7 +291,7 @@ static void testReadMolecularModels(void)
 	writeFile(empty, "# no ID\n");
 	snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", empty);
 	writeFile(list, text);
-	strcpy(rh->model.input.molecules_input, list);
+	CHECK_OK(lists(zeroList, list));
 	expectError(readMolecularModels(rh), RH_E_DATA, "getLine", "", nopen,
 				"molecules.input, molecule without ID");
 	free(rh->model.molecules);
@@ -287,7 +305,7 @@ static void testReadMolecularModels(void)
 	snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", co);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, text);
-	strcpy(rh->model.input.molecules_input, list);
+	CHECK_OK(lists(zeroList, list));
 	expectError(readMolecularModels(rh), RH_E_INPUT, "readMolecularModels",
 				"must be H2, not CO", nopen, "molecules.input, CO first");
 	free(rh->model.molecules);
@@ -300,7 +318,7 @@ static void testReadMolecularModels(void)
 	snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", h2);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, text);
-	strcpy(rh->model.input.molecules_input, list);
+	CHECK_OK(lists(zeroList, list));
 	expectError(readMolecularModels(rh), RH_E_DATA, "readMolecule",
 				"Only neutral or singly charged positive molecules allowed", nopen,
 				"H2 with charge 2");
@@ -330,7 +348,7 @@ static void testReadMolecularModels(void)
 		snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", h2);
 		strcpy(list, "test_readers_XXXXXX");
 		writeFile(list, text);
-		strcpy(rh->model.input.molecules_input, list);
+		CHECK_OK(lists(zeroList, list));
 		if (k == 0)
 			expectError(readMolecularModels(rh), RH_E_DATA, "readMolecularLines",
 						"Unable to open inputfile " MISSING, nopen, "H2, line list missing");
@@ -348,6 +366,113 @@ static void testReadMolecularModels(void)
 	remove(co);
 	rh->model.Nelem    = 0;
 	rh->model.elements = NULL;
+}
+
+/* --- readSpeciesLists: the list files of the legacy front end (Q-72
+	   b1). Their failures keep the messages and the routine names of the
+	   core readers that used to read them; the fields are kept as the
+	   core read them (ACTIVE by substring, an unrecognised initial
+	   solution as UNKNOWN, the fourth field even when it is not used),
+	   and the Kurucz list skips comments and blank lines -- -------- */
+
+static void testReadLists(void)
+{
+	char list[] = "test_readers_XXXXXX", kurucz[] = "test_readers_XXXXXX";
+	int  nopen = openFds();
+
+	/* --- A count line that is not a number (checkNread) -- --------- */
+
+	writeFile(list, "# models\nmany\n");
+	expectError(lists(list, zeroList), RH_E_DATA, "readAtomicModels",
+				"Unable to read input file\n At checkpoint 1. Needed at least 1, read 0 item", nopen,
+				"atoms.input, count line");
+	remove(list);
+
+	/* --- A line with two items; a list shorter than its count -- ---- */
+
+	strcpy(list, "test_readers_XXXXXX");
+	writeFile(list, "1\nH.atom ACTIVE\n");
+	expectError(lists(zeroList, list), RH_E_DATA, "readMolecularModels",
+				"At checkpoint 2. Needed at least 3, read 2 items", nopen,
+				"molecules.input, line with two items");
+	remove(list);
+	strcpy(list, "test_readers_XXXXXX");
+	writeFile(list, "2\nH.atom ACTIVE LTE_POPULATIONS\n");
+	expectError(lists(list, zeroList), RH_E_DATA, "getLine",
+				"Reached end of input file before all data was read", nopen,
+				"atoms.input, fewer lines than the count");
+	remove(list);
+
+	/* --- The fields as the core read them --           -------------- */
+
+	strcpy(list, "test_readers_XXXXXX");
+	writeFile(list, "# a\n4\n\nH.atom INACTIVE ZERO_RADIATION\nC.atom PASSIVE LTE_POPULATIONS pops.C.out\n"
+					"O.atom PASSIVE whatever\nN.atom ACTIVE OLD_POPULATIONS pops.N.out extra\n");
+	CHECK_OK(lists(list, zeroList));
+	CHECK(rh->options.atoms.count == 4 && rh->options.molecules.count == 0 &&
+			  !rh->options.kurucz.named,
+		  "lists: %d atoms, %d molecules", rh->options.atoms.count, rh->options.molecules.count);
+	if (rh->options.atoms.count == 4) {
+		const SpeciesEntry *e = rh->options.atoms.entry;
+
+		CHECK(!strcmp(e[0].file, "H.atom") && e[0].active && e[0].initial == ZERO_RADIATION &&
+				  e[0].populations_file == NULL,
+			  "lists: INACTIVE is ACTIVE, ZERO_RADIATION, no fourth field (B-101)");
+		CHECK(!e[1].active && e[1].initial == LTE_POPULATIONS && !strcmp(e[1].populations_file, "pops.C.out"),
+			  "lists: the fourth field is kept with LTE_POPULATIONS");
+		CHECK(!e[2].active && e[2].initial == UNKNOWN, "lists: an unrecognised initial solution is UNKNOWN");
+		CHECK(e[3].active && e[3].initial == OLD_POPULATIONS && !strcmp(e[3].populations_file, "pops.N.out"),
+			  "lists: OLD_POPULATIONS with its file");
+	}
+	remove(list);
+
+	/* --- Molecules: no ZERO_RADIATION; a count below 1 is kept for the
+		   core to report -- ---------------------------------------- */
+
+	strcpy(list, "test_readers_XXXXXX");
+	writeFile(list, "-2\n");
+	CHECK_OK(lists(zeroList, list));
+	CHECK(rh->options.molecules.count == -2 && rh->options.molecules.entry == NULL,
+		  "lists: molecule count %d", rh->options.molecules.count);
+	remove(list);
+	strcpy(list, "test_readers_XXXXXX");
+	writeFile(list, "1\nH2.molecule PASSIVE ZERO_RADIATION\n");
+	CHECK_OK(lists(zeroList, list));
+	CHECK(rh->options.molecules.entry[0].initial == UNKNOWN,
+		  "lists: ZERO_RADIATION is not an initial solution of a molecule");
+	remove(list);
+
+	/* --- The Kurucz list: a file named, comments and blank lines
+		   skipped; a comment-only list is still named; one that does
+		   not open is an error --                      -------------- */
+
+	writeFile(kurucz, "# line lists\n\n  one.dat\n#two.dat\n\tthree.dat  \n");
+	strcpy(rh->model.input.atoms_input, zeroList);
+	strcpy(rh->model.input.molecules_input, zeroList);
+	strcpy(rh->model.input.KuruczData, kurucz);
+	CHECK_OK(readSpeciesLists(rh));
+	CHECK(rh->options.kurucz.named && rh->options.kurucz.count == 2 &&
+			  !strcmp(rh->options.kurucz.file[0], "one.dat") &&
+			  !strcmp(rh->options.kurucz.file[1], "three.dat"),
+		  "lists: Kurucz list: %d files", rh->options.kurucz.count);
+	CHECK(rh->options.kurucz.count == 2 && !strcmp(rh->options.kurucz.line[0], "  one.dat\n") &&
+			  !strcmp(rh->options.kurucz.line[1], "\tthree.dat  \n"),
+		  "lists: Kurucz list: the raw lines are kept");
+	remove(kurucz);
+	strcpy(kurucz, "test_readers_XXXXXX");
+	writeFile(kurucz, "# nothing\n");
+	strcpy(rh->model.input.KuruczData, kurucz);
+	CHECK_OK(readSpeciesLists(rh));
+	CHECK(rh->options.kurucz.named && rh->options.kurucz.count == 0,
+		  "lists: a comment-only Kurucz list is still named");
+	remove(kurucz);
+	strcpy(rh->model.input.KuruczData, MISSING);
+	expectError(readSpeciesLists(rh), RH_E_DATA, "readKuruczLines",
+				"Unable to open input file " MISSING, nopen, "Kurucz list missing");
+	strcpy(rh->model.input.KuruczData, "none");
+	CHECK_OK(readSpeciesLists(rh));
+	CHECK(!rh->options.kurucz.named, "lists: KURUCZ_DATA = none is not named");
+	optionsFree(rh);
 }
 
 static void testReadAbundance(void)
@@ -384,11 +509,15 @@ int main(void)
 	rh->commandline.logfile = stderr;
 	rh->commandline.quiet   = TRUE;
 
+	writeFile(zeroList, "0\n");
 	testReadAtom();
 	testReadAtomCollisions();
 	testReadAtomicModels();
 	testReadMolecularModels();
+	testReadLists();
 	testReadAbundance();
+	optionsFree(rh);
+	remove(zeroList);
 
 	return check_summary("test_readers");
 }

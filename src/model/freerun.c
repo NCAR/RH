@@ -43,6 +43,7 @@
 #include "background.h"
 #include "error.h"
 #include "state.h"
+#include "options.h"
 #include "../nlte/solver.h"
 #include "accelerate.h"
 #include "../physics/prdh.h"
@@ -210,7 +211,8 @@ void freeRun(RHState *rh)
 	freeSolver(rh);
 	freeAtmosphere(rh);
 	freeModel(rh);
-	ClearError(rh); /* the error is the program's, not a part's */
+	optionsFree(rh); /* the lists of the options (Q-72) */
+	ClearError(rh);  /* the error is the program's, not a part's */
 
 	/* --- The timing file, opened by getCPU at the start of the run - */
 

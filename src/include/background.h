@@ -155,7 +155,7 @@ RH_NODISCARD rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t t
 RH_NODISCARD rh_status writeBRS(RHState *rh);
 RH_NODISCARD rh_status readBRS(RHState *rh);
 
-RH_NODISCARD rh_status readKuruczLines(RHState *rh, char *fileName);
+RH_NODISCARD rh_status readKuruczLines(RHState *rh);
 int                    rlk_ascend(const void *v1, const void *v2);
 void                   rlk_locate(int N, RLK_Line *lines, double lambda, int *low);
 RH_NODISCARD rh_status rlk_prepare(RHState *rh);

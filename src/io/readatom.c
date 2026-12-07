@@ -1043,28 +1043,18 @@ rh_status readAtomicModels(RHState *rh)
 	const char   routineName[] = "readAtomicModels";
 	register int n, m;
 
-	char filename[MAX_LINE_SIZE],
-		actionKey[MAX_KEYWORD_SIZE], popsKey[MAX_KEYWORD_SIZE],
-		popsFile[MAX_LINE_SIZE], inputLine[MAX_LINE_SIZE], atomID[ATOM_ID_WIDTH + 1];
-	int       Nread, Nrequired, checkPoint;
-	FILE     *fp_atoms;
-	Atom     *atom;
-	rh_status result = RH_OK;
+	char                atomID[ATOM_ID_WIDTH + 1];
+	char               *filename;
+	const SpeciesEntry *entry;
+	Atom               *atom;
+	rh_status           result = RH_OK;
 
 	getCPU(rh, 2, TIME_START, NULL);
 
-	/* --- Open input file for atomic models --          -------------- */
+	/* --- The atomic models to be read: the list of the options, which
+		   the front end filled (readSpeciesLists, Q-72) -- ----------- */
 
-	if ((fp_atoms = fopen(rh->model.input.atoms_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s",
-					rh->model.input.atoms_input);
-	}
-	/* --- Get the number of atomic models to be read -- -------------- */
-
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_atoms, COMMENT_CHAR, inputLine));
-	Nread = sscanf(inputLine, "%d", &rh->model.Natom);
-	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
-
+	rh->model.Natom = rh->options.atoms.count;
 	rh->model.atoms = (Atom *) mallocOrAbort(rh->model.Natom * sizeof(Atom));
 
 	/* --- Their solver records (Q-66), zeroed: no depth arrays yet - */
@@ -1077,10 +1067,8 @@ rh_status readAtomicModels(RHState *rh)
 
 	for (n = 0; n < rh->model.Natom; n++) {
 
-		RH_TRY_GOTO(result, failed, getLine(rh, fp_atoms, COMMENT_CHAR, inputLine));
-		Nread = sscanf(inputLine, "%s %s %s %s ",
-					   filename, actionKey, popsKey, popsFile);
-		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 3, routineName, checkPoint = 2));
+		entry    = &rh->options.atoms.entry[n];
+		filename = entry->file;
 
 		RH_TRY_GOTO(result, failed, getAtomID(rh, filename, atomID));
 		if (n == 0 && !strstr(atomID, "H ")) {
@@ -1103,18 +1091,13 @@ rh_status readAtomicModels(RHState *rh)
 		initAtom(atom);
 		atom->index = n;
 
-		atom->active = (strstr(actionKey, "ACTIVE") ? TRUE : FALSE);
+		atom->active = entry->active;
 
-		/* --- Set flag for initial soltion --             -------------- */
+		/* --- Set flag for initial soltion (UNKNOWN stays UNKNOWN) -- - */
 
-		if (strstr(popsKey, "OLD_POPULATIONS")) {
-			atom->initial_solution = OLD_POPULATIONS;
-		} else if (strstr(popsKey, "LTE_POPULATIONS")) {
-			atom->initial_solution = LTE_POPULATIONS;
-		} else if (strstr(popsKey, "ZERO_RADIATION")) {
-			atom->initial_solution = ZERO_RADIATION;
-		}
-		/* --- If popsKey is not recognized --             -------------- */
+		atom->initial_solution = entry->initial;
+
+		/* --- If the initial solution is not recognized -- ------------ */
 
 		if (atom->initial_solution == UNKNOWN) {
 			result = Fail(rh, RH_E_INPUT, routineName, "Unknown initial solution specified for atom: %s\n",
@@ -1145,10 +1128,10 @@ rh_status readAtomicModels(RHState *rh)
 														   " hydrogen ACTIVE");
 				goto failed;
 			}
-			if (atom->initial_solution == LTE_POPULATIONS && Nread == 4) {
+			if (atom->initial_solution == LTE_POPULATIONS && entry->populations_file != NULL) {
 				Warning(rh, routineName, "Populations file %s of PASSIVE atom %s is not read\n"
 										 " with LTE_POPULATIONS (OLD_POPULATIONS reads it)",
-						popsFile, atomID);
+						entry->populations_file, atomID);
 			}
 		}
 		/* --- If input.startJ == OLD_J then enforce OLD_POPULATIONAS - - */
@@ -1159,14 +1142,14 @@ rh_status readAtomicModels(RHState *rh)
 		/* --- Copy filename for old population numbers -- -------------- */
 
 		if (atom->initial_solution == OLD_POPULATIONS) {
-			if (Nread < 4) {
+			if (entry->populations_file == NULL) {
 				result = Fail(rh, RH_E_INPUT, routineName, "No file with OLD_POPULATIONS specified for atom: %s\n",
 							  atomID);
 				goto failed;
 			}
 			atom->popsinFile =
-				(char *) mallocOrAbort((strlen(popsFile) + 1) * sizeof(char));
-			strcpy(atom->popsinFile, popsFile);
+				(char *) mallocOrAbort((strlen(entry->populations_file) + 1) * sizeof(char));
+			strcpy(atom->popsinFile, entry->populations_file);
 		}
 		RH_TRY_GOTO(result, failed, readAtom(rh, atom, filename));
 
@@ -1176,7 +1159,6 @@ rh_status readAtomicModels(RHState *rh)
 		if (rh->atmos.generation > 0)
 			RH_TRY_GOTO(result, failed, atomAtmosArrays(rh, atom, TRUE));
 	}
-	fclose(fp_atoms);
 
 	/* --- The model is built: its grid flags are fixed. Without an
 		   atmosphere read before it, they stay as the client set them,
@@ -1201,10 +1183,8 @@ rh_status readAtomicModels(RHState *rh)
 	return RH_OK;
 
 failed:
-	/* --- The list is closed; the models read so far belong to the run
-		   (phase 4) --                                     -------------- */
+	/* --- The models read so far belong to the run (phase 4) -- ------ */
 
-	fclose(fp_atoms);
 	return result;
 }
 

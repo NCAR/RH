@@ -61,16 +61,48 @@ typedef struct {
 	rh_status (*setValue)(RHState *rh, char *value, void *pointer);
 } Keyword;
 
+/* --- The lists of the options (Q-72 b1): one entry per atom or
+	   molecule of the model, as atoms.input and molecules.input
+	   name them, and the Kurucz line-list files. The front end fills
+	   them (the legacy one in readSpeciesLists, src/io/readlists.c);
+	   the core builds the model from them. initial is UNKNOWN for a
+	   field that names no initial solution (the core reports it with
+	   the atom ID); populations_file is NULL when the list line has
+	   no fourth field -- ------------------------------------------ */
+
+typedef struct {
+	char         *file;
+	bool_t        active;
+	enum solution initial;
+	char         *populations_file;
+} SpeciesEntry;
+
+typedef struct {
+	int           count; /* the count line of the list file: can be < 1 */
+	SpeciesEntry *entry; /* max(count, 0) entries */
+} SpeciesList;
+
+typedef struct {
+	bool_t named; /* a list file was named (legacy: KURUCZ_DATA is not "none") */
+	int    count;
+	char **file; /* the line-list files */
+	char **line; /* the line of the list file each name was read from, as read
+					(the log prints it: leading blanks, comment, newline) */
+} KuruczList;
+
 /* --- The keyword schema of an instance (Q-71, rh->options): the
 	   table made by optionsInit (model/options.c), with the
 	   keyword file's value strings once optionsSet recorded them.
-	   Owns nothing -- -------------------------------------------- */
+	   Owns the three lists, which optionsFree (and optionsInit)
+	   free -- ----------------------------------------------------- */
 
 #define RH_N_OPTIONS 96
 
 typedef struct {
-	Keyword keyword[RH_N_OPTIONS];
-	int     Nkeyword;
+	Keyword     keyword[RH_N_OPTIONS];
+	int         Nkeyword;
+	SpeciesList atoms, molecules;
+	KuruczList  kurucz;
 } Options;
 
 typedef struct {
@@ -166,6 +198,7 @@ int                    getLineOrEOF(FILE *inputFile, const char *commentChar, ch
 RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *commentChar,
 							   char *line);
 RH_NODISCARD rh_status readInput(RHState *rh);
+RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 
 RH_NODISCARD rh_status setAngleSet(RHState *rh, char *value, void *pointer);
 RH_NODISCARD rh_status setcharValue(RHState *rh, char *value, void *pointer);
