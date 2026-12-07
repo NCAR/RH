@@ -457,6 +457,8 @@ if(Python3_Interpreter_FOUND)
       --rh $<TARGET_FILE:rh_main> --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
       --rhsc3d $<TARGET_FILE:rhsc3d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
       --gcheck2d $<TARGET_FILE:rhsc2d_gcheck> ${rh_program_args})
+  rh_add_e2e(help_text help_text
+      --rhf1d $<TARGET_FILE:rhf1d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>)
   rh_add_e2e(toml_equivalence toml_equivalence
       --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
   rh_add_e2e(show_config show_config

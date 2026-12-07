@@ -23,6 +23,11 @@ MOLECULES_1D = ["H2", "H2+", "C2", "N2", "O2", "CH", "CO", "CN", "NH", "NO", "OH
 MOLECULES_2D = MOLECULES_1D + ["MgH"]
 
 
+# The files a case puts in its run directory (setup() below): inputs, not output
+INPUT_FILES = {"keyword.input", "atoms.input", "molecules.input", "run.toml", "kurucz.input",
+               "out.log", "ray.input", "FALC_82_500G_45.B"}
+
+
 def atoms_file(atoms):
     return f"{len(atoms)}\n" + "".join(
         f"  ../../Atoms/{a[0]}.atom  " + "  ".join(a[1:]) + "\n" for a in atoms)

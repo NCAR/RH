@@ -238,7 +238,12 @@ int rhProgramMain(int argc, char *argv[], const ProgramSpec *spec)
 	/* --- Read input data and initialize --             -------------- */
 
 	ExitOnError(rh, readInput(rh));
-	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
+	if (rh->commandline.showkeywords) {
+		/* the keyword table, the configuration or the conversion is printed */
+		free(rh->solver.geometry);
+		free(rh->atmos.grid);
+		exit(EXIT_SUCCESS);
+	}
 
 	ExitOnError(rh, rhRunProgram(rh, gp, mode, &opt));
 

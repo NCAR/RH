@@ -53,8 +53,7 @@ work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 OLD = {"1d": a.rhf1d, "2d": a.rhsc2d, "3d": a.rhsc3d}
 GEOMETRY = {"1d": "plane_1d", "2d": "plane_2d", "3d": "plane_3d"}
-INPUTS = {"keyword.input", "atoms.input", "molecules.input", "run.toml", "out.log",
-          "ray.input", "FALC_82_500G_45.B"}
+INPUTS = tomlcases.INPUT_FILES
 NOT_COMPARED = {"time.out", "log.log", "time.txt", "stats.toml"}
 USAGE = 64
 
@@ -152,6 +151,13 @@ for geom, program, threads in gchecks:
         ck.check(written(d) == written(old) and all(read(d, f) == read(old, f) for f in written(d)),
                  f"{geom} gcheck: rh on {front} writes the files of the old program", f"({written(d)} vs {written(old)})")
 
+# the old gcheck program on the TOML twin (run.mode = "gcheck") gives its keyword-file run's lines
+d = gcheck_setup("1d", "1d_gcheck_old_toml", "toml", "1")
+r_old = execute(a.gcheck1d, gcheck_setup("1d", "1d_gcheck_old_kw", "legacy", "1"), args=GCHECK_ARGS, timeout=900)
+r = execute(a.gcheck1d, d, args=(*GCHECK_ARGS, "-i", "run.toml"), timeout=900)
+ck.check(r.returncode == r_old.returncode == 0 and gcheck_lines(r) == gcheck_lines(r_old) and len(gcheck_lines(r)) >= 2,
+         "1d: the old gcheck program on the TOML twin equals its keyword-file run", f"(status {r.returncode})\n{r.tail(8)}")
+
 # --- 3. the configuration
 LINE = re.compile(r"^#? ?(geometry|mode) = .*$", re.M)
 
@@ -209,6 +215,14 @@ with open(os.path.join(tray, "run.toml"), "w") as f:
     f.write(read(t, "run.toml").decode().replace('geometry = "plane_1d"', 'geometry = "plane_1d"\nmode = "ray"'))
 
 
+tg = tomlcases.setup(work, "errors_toml_gcheck", "1d", "toml")
+with open(os.path.join(tg, "run.toml"), "w") as f:
+    f.write(read(t, "run.toml").decode().replace('geometry = "plane_1d"', 'geometry = "plane_1d"\nmode = "gcheck"'))
+tt = tomlcases.setup(work, "errors_toml_runint", "1d", "toml")
+with open(os.path.join(tt, "run.toml"), "w") as f:
+    f.write("run = 3\n")
+
+
 def fails(label, program, d, args, status, *needles):
     r = execute(program, d, args=args, timeout=120)
     ck.check(r.returncode == status, f"{label}: status {status}", f"(got {r.returncode})\n{r.tail(8)}")
@@ -223,6 +237,8 @@ fails("no run.geometry", a.rh, tr, ("run.toml",), EXIT_FATAL, "run.geometry is r
 fails("geometry conflict", a.rh, t, ("--geometry=plane_2d", "run.toml"), EXIT_FATAL, "--geometry=plane_2d",
       'run.geometry = "plane_1d"')
 fails("mode conflict", a.rh, tm, ("--mode=gcheck", "run.toml"), EXIT_FATAL, "--mode=gcheck", 'run.mode = "run"')
+fails("mode conflict, the other way", a.rh, tg, ("--mode=run", "run.toml"), EXIT_FATAL, "--mode=run", 'run.mode = "gcheck"')
+fails("[run] is not a table", a.rh, tt, ("run.toml",), EXIT_FATAL, '"run" is a table, not an integer')
 fails("ray mode in the file", a.rh, tray, ("run.toml",), EXIT_FATAL, "ray mode is Q-73 (c)")
 fails("ray mode on the command line", a.rh, d, ("--geometry=plane_1d", "--mode=ray", "keyword.input"), EXIT_FATAL,
       "ray mode is Q-73 (c)")

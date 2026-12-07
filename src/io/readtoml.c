@@ -1322,13 +1322,17 @@ rh_status readRunTable(RHState *rh, const char *file, RunTable *run)
 	D.val  = (const toml_datum_t **) callocOrAbort(tomlNkeys, sizeof(*D.val));
 	D.str  = (char(*)[MAX_VALUE_LENGTH]) callocOrAbort(tomlNkeys, MAX_VALUE_LENGTH);
 
-	/* --- A [run] that is not a table is the reader's to report -- --- */
+	/* --- A [run] that is not a table is reported as the reader does -- */
 
 	for (i = 0; i < D.res.toptab.u.tab.size; i++) {
 		const toml_datum_t *t = &D.res.toptab.u.tab.value[i];
 		int                 j;
 
-		if (strcmp(D.res.toptab.u.tab.key[i], "run") || t->type != TOML_TABLE) continue;
+		if (strcmp(D.res.toptab.u.tab.key[i], "run")) continue;
+		if (t->type != TOML_TABLE) {
+			problem(&D, t, "\"run\" is a table, not %s", typeName(t));
+			continue;
+		}
 		for (j = 0; j < t->u.tab.size; j++) {
 			char full[MAX_LINE_SIZE];
 
