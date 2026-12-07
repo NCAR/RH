@@ -24,6 +24,9 @@ the smallest atmosphere that exists, FALC_04x04x82), a few iterations each:
     argument, an unknown geometry or mode, gcheck mode with another solver method,
     and the old programs, which take none of --geometry, --mode (a usage error).
 
+--config-only-3d (the sanitizer builds of ctest pass it) leaves out the 3-D runs, which
+take long under a sanitizer; the configuration of item 3 is checked in 3-D in any case.
+
 Python 3 standard library only. Exit status 0 = pass.
 """
 import os
@@ -38,7 +41,14 @@ from rhtest.cli import parse
 from rhtest.run import EXIT_FATAL, RAN, execute
 from rhtest.workdir import WorkDir
 
-a = parse(required=("rh", "rhf1d", "rhsc2d", "rhsc3d", "gcheck1d"), optional=("gcheck2d",), verbose=True)
+import argparse
+
+_p = argparse.ArgumentParser(add_help=False)
+_p.add_argument("--config-only-3d", action="store_true")
+_flags, _rest = _p.parse_known_args()
+a = parse(required=("rh", "rhf1d", "rhsc2d", "rhsc3d", "gcheck1d"), optional=("gcheck2d",), verbose=True,
+          argv=_rest)
+a.config_only_3d = _flags.config_only_3d
 work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 OLD = {"1d": a.rhf1d, "2d": a.rhsc2d, "3d": a.rhsc3d}
@@ -70,6 +80,8 @@ def same_files(label, d1, d2):
 # --- 1. run mode
 for geom in ("1d", "2d", "3d"):
     case = "3d_run" if geom == "3d" else geom
+    if geom == "3d" and a.config_only_3d:
+        continue  # (under a sanitizer: the configuration below, not the run)
     old = tomlcases.setup(work, f"{geom}_old", case, "legacy")
     r_old = execute(OLD[geom], old, args=("-i", "keyword.input"), timeout=900)
     ck.check(r_old.returncode in RAN, f"{geom}: the old program completes", f"(status {r_old.returncode})\n{r_old.tail(15)}")
@@ -153,9 +165,9 @@ def strip_run(text):
     return LINE.sub("", text)
 
 
-for geom in ("1d", "2d"):
-    d = tomlcases.setup(work, f"{geom}_config", geom, "legacy")
-    t = tomlcases.setup(work, f"{geom}_config_toml", geom, "toml")
+for geom in ("1d", "2d", "3d"):
+    d = tomlcases.setup(work, f"{geom}_config", "3d_run" if geom == "3d" else geom, "legacy")
+    t = tomlcases.setup(work, f"{geom}_config_toml", "3d_run" if geom == "3d" else geom, "toml")
     g = f"--geometry={GEOMETRY[geom]}"
     o = config(OLD[geom], d, "--show-config")
     r = config(a.rh, d, g, "--show-config", "keyword.input")

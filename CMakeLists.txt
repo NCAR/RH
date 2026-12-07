@@ -447,10 +447,16 @@ if(Python3_Interpreter_FOUND)
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(opacity_fudge opacity_fudge
       --rhf1d $<TARGET_FILE:rhf1d>)
+  # The 3-D runs take about 50 s each; under a sanitizer the test keeps the
+  # 3-D case at the level of the configuration (--config-only-3d)
+  set(rh_program_args)
+  if(RH_SANITIZE)
+    set(rh_program_args --config-only-3d)
+  endif()
   rh_add_e2e(rh_program rh_program
       --rh $<TARGET_FILE:rh_main> --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
       --rhsc3d $<TARGET_FILE:rhsc3d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
-      --gcheck2d $<TARGET_FILE:rhsc2d_gcheck>)
+      --gcheck2d $<TARGET_FILE:rhsc2d_gcheck> ${rh_program_args})
   rh_add_e2e(toml_equivalence toml_equivalence
       --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
   rh_add_e2e(show_config show_config
