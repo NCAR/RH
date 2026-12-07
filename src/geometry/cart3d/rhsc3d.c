@@ -29,130 +29,22 @@
 
 	   --                                              -------------- */
 
-#include <stdlib.h>
 #include "rh.h"
-#include "atom.h"
-#include "atmos.h"
-#include "geometry.h"
-#include "geometryprogram.h"
-#include "spectrum.h"
-#include "background.h"
-#include "statistics.h"
-#include "error.h"
 #include "program.h"
-#include "inputs.h"
-#include "xdr.h"
-#include "state.h"
 
-/* --- Function prototypes --                          -------------- */
+/* --- The program is rhProgramMain (src/program/run.c) with its geometry
+	   and its mode (Q-73 b) --                        -------------- */
 
-/* --- Global variables --                             -------------- */
-
-static Grid                   grid_data;
-static Geometry               geometry_data;
-static RHState                rh_state = RH_STATE_INIT(THREE_D_PLANE, &grid_data, &geometry_data);
-static RHState *const         rh       = &rh_state;
-static const GeometryProgram *gp; /* of the topology of rh (rhSelectGeometry) */
+static const ProgramSpec spec = {.fromInput = FALSE,
+								 .topology  = THREE_D_PLANE,
+								 .mode      = RUN_MODE_RUN,
+								 .table     = OPTIONS_PLAIN,
+								 .statuses  = STATUS_RUN};
 
 /* ------- begin -------------------------- main.c ------------------ */
 
 int main(int argc, char *argv[])
 {
-	bool_t analyze_output, equilibria_only;
-	int    niter, nact;
-	double deltaJ;
-
-	Atom     *atom;
-	Molecule *molecule;
-
-	ExitOnError(rh, rhSelectGeometry(rh, &gp));
-	gp->link_geometry(rh);
-	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
-	getCPU(rh, 0, TIME_START, NULL);
-	SetFPEtraps(rh);
-
-	/* --- Read input data and initialize --             -------------- */
-
-	ExitOnError(rh, readInput(rh));
-	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS); /* the keyword table is printed */
-	rh->solver.radiation.updateJ = TRUE;
-
-	getCPU(rh, 1, TIME_START, NULL);
-	ExitOnError(rh, gp->init_rays(rh));
-	ExitOnError(rh, readAbundance(rh));
-	ExitOnError(rh, gp->read_atmos(rh));
-	if (rh->atmos.Stokes) gp->Bproject(rh);
-	ExitOnError(rh, gp->fill_mesh(rh, rh->solver.geometry));
-
-	ExitOnError(rh, readAtomicModels(rh));
-	ExitOnError(rh, readMolecularModels(rh));
-	ExitOnError(rh, SortLambda(rh));
-
-	ExitOnError(rh, gp->get_boundary(rh));
-
-	ExitOnError(rh, Background(rh, analyze_output = TRUE, equilibria_only = FALSE));
-
-	ExitOnError(rh, getProfiles(rh));
-	ExitOnError(rh, initSolution(rh));
-	ExitOnError(rh, initScatter(rh));
-
-	getCPU(rh, 1, TIME_POLL, "Total initialize");
-
-	/* --- Solve radiative transfer for active ingredients -- --------- */
-
-	ExitOnError(rh, Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit));
-
-	ExitOnError(rh, adjustStokesMode(rh));
-
-	niter = 0;
-
-	while (niter < rh->model.input.NmaxScatter) {
-		ExitOnError(rh, solveSpectrum(rh, FALSE, FALSE, &deltaJ));
-		if (!rh->model.input.backgr_pol && deltaJ <= rh->model.input.iterLimit) break;
-
-		niter++;
-	}
-
-	/* --- Write output files --                     ------------------ */
-
-	getCPU(rh, 1, TIME_START, NULL);
-
-	ExitOnError(rh, writeInput(rh));
-	ExitOnError(rh, writeAtmos(rh));
-	ExitOnError(rh, gp->write_geometry(rh, rh->solver.geometry));
-	ExitOnError(rh, writeSpectrum(rh));
-	ExitOnError(rh, gp->write_flux(rh, FLUX_DOT_OUT));
-
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
-
-		ExitOnError(rh, writeAtom(rh, atom));
-		ExitOnError(rh, writePopulations(rh, atom));
-		ExitOnError(rh, writeRadRate(rh, atom));
-		ExitOnError(rh, writeCollisionRate(rh, atom));
-		ExitOnError(rh, writeDamping(rh, atom));
-	}
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		molecule = rh->model.activemols[nact];
-		ExitOnError(rh, writeMolPops(rh, molecule));
-	}
-	ExitOnError(rh, writeOpacity(rh));
-
-	getCPU(rh, 1, TIME_POLL, "Write output");
-	printWork(rh);
-	printTotalCPU(rh);
-
-	{
-		int status = ExitStatus(rh);
-
-		/* --- Everything freed, as a client of the library would (Q-68) */
-
-		gp->free_geometry(rh, rh->solver.geometry);
-
-		gp->free_grid(rh);
-		freeRun(rh);
-		freeTables();
-		return status;
-	}
+	return rhProgramMain(argc, argv, &spec);
 }
 /* ------- end ---------------------------- main.c ------------------ */

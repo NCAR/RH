@@ -34,7 +34,9 @@ enum {
 	OPT_FDMAX,
 	OPT_PERTURB,
 	OPT_SHOW_CONFIG,
-	OPT_CONVERT
+	OPT_CONVERT,
+	OPT_GEOMETRY,
+	OPT_MODE
 };
 
 #define BASE_OPTIONS                                         \
@@ -47,39 +49,84 @@ enum {
 		{"convert", no_argument, NULL, OPT_CONVERT},         \
 		{"version", no_argument, NULL, 'V'}
 
+#define GCHECK_OPTIONS                                     \
+	{"steps", required_argument, NULL, OPT_STEPS},         \
+		{"lag", required_argument, NULL, OPT_LAG},         \
+		{"ecnoise", required_argument, NULL, OPT_ECNOISE}, \
+		{"necn", required_argument, NULL, OPT_NECN},       \
+		{"fd", no_argument, NULL, OPT_FD},                 \
+		{"fdmax", required_argument, NULL, OPT_FDMAX},     \
+	{                                                      \
+		"perturb", required_argument, NULL, OPT_PERTURB    \
+	}
+
 static const struct option baseOptions[] = {BASE_OPTIONS, {NULL, 0, NULL, 0}};
 
-static const struct option gcheckOptions[] = {
+static const struct option gcheckOptions[] = {BASE_OPTIONS, GCHECK_OPTIONS, {NULL, 0, NULL, 0}};
+
+/* --- The one program: the gcheck options too (they are an error
+	   outside gcheck mode, which main checks), --geometry and --mode -- */
+
+static const struct option rhOptions[] = {
 	BASE_OPTIONS,
-	{"steps", required_argument, NULL, OPT_STEPS},
-	{"lag", required_argument, NULL, OPT_LAG},
-	{"ecnoise", required_argument, NULL, OPT_ECNOISE},
-	{"necn", required_argument, NULL, OPT_NECN},
-	{"fd", no_argument, NULL, OPT_FD},
-	{"fdmax", required_argument, NULL, OPT_FDMAX},
-	{"perturb", required_argument, NULL, OPT_PERTURB},
+	{"geometry", required_argument, NULL, OPT_GEOMETRY},
+	{"mode", required_argument, NULL, OPT_MODE},
+	GCHECK_OPTIONS,
 	{NULL, 0, NULL, 0}};
 
 static const char shortOptions[] = "hi:l:qsV";
 
 /* ------- begin -------------------------- parseCommandLine.c ------ */
 
-enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
-										struct GCheckOptions *gcheck,
-										const char          **logfileName)
+static const char *gcheckOptionName(int c)
 {
-	const struct option *longOptions = (gcheck) ? gcheckOptions : baseOptions;
+	switch (c) {
+	case OPT_STEPS: return "--steps";
+	case OPT_LAG: return "--lag";
+	case OPT_ECNOISE: return "--ecnoise";
+	case OPT_NECN: return "--necn";
+	case OPT_FD: return "--fd";
+	case OPT_FDMAX: return "--fdmax";
+	default: return "--perturb";
+	}
+}
+
+/* --- The checks of the gcheck options, as before Q-61 -- ---------- */
+
+enum CommandLineAction checkGCheckOptions(const struct GCheckOptions *gcheck)
+{
+	if (gcheck->lag < 1 || gcheck->lag > gcheck->Nsteps) {
+		fprintf(stderr, "gcheck: need 1 <= --lag <= --steps\n");
+		return CL_BAD_VALUE;
+	}
+	if (gcheck->Necn < 4 || gcheck->Necn % 2 || gcheck->Necn > 64) {
+		fprintf(stderr, "gcheck: --necn must be even, from 4 to 64\n");
+		return CL_BAD_VALUE;
+	}
+	return CL_RUN;
+}
+
+enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
+										enum OptionTable table, struct GCheckOptions *gcheck,
+										const char **logfileName)
+{
+	const struct option *longOptions = (table == OPTIONS_RH) ? rhOptions : (table == OPTIONS_GCHECK) ? gcheckOptions
+																									 : baseOptions;
+	bool_t               inputGiven  = FALSE;
 	int                  c;
 
 	/* --- The defaults --                               -------------- */
 
 	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input),
 			 "%s", "keyword.input");
-	rh->commandline.quiet        = FALSE;
-	rh->commandline.showkeywords = FALSE;
-	rh->commandline.showconfig   = FALSE;
-	rh->commandline.convert      = FALSE;
-	*logfileName                 = NULL;
+	rh->commandline.quiet         = FALSE;
+	rh->commandline.showkeywords  = FALSE;
+	rh->commandline.showconfig    = FALSE;
+	rh->commandline.convert       = FALSE;
+	rh->commandline.geometryGiven = FALSE;
+	rh->commandline.modeGiven     = FALSE;
+	rh->commandline.gcheckOption  = NULL;
+	*logfileName                  = NULL;
 
 	if (gcheck) {
 		gcheck->Nsteps   = 30;
@@ -112,6 +159,7 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 		case 'V':
 			return CL_VERSION;
 		case 'i':
+			inputGiven = TRUE;
 			if (strlen(optarg) >= sizeof(rh->commandline.keyword_input)) {
 				fprintf(stderr,
 						"%s: argument of option '-i/--input' too long (at most %zu characters)\n",
@@ -143,30 +191,78 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			rh->commandline.convert      = TRUE;
 			rh->commandline.showkeywords = TRUE;
 			break;
+		case OPT_GEOMETRY:
+			if (!strcmp(optarg, "plane_1d"))
+				rh->commandline.geometry = ONE_D_PLANE;
+			else if (!strcmp(optarg, "plane_2d"))
+				rh->commandline.geometry = TWO_D_PLANE;
+			else if (!strcmp(optarg, "plane_3d"))
+				rh->commandline.geometry = THREE_D_PLANE;
+			else {
+				fprintf(stderr, "%s: invalid argument '%s' for '--geometry' (plane_1d, plane_2d or plane_3d)\n",
+						argv[0], optarg);
+				return CL_USAGE;
+			}
+			rh->commandline.geometryGiven = TRUE;
+			break;
+		case OPT_MODE:
+			if (!strcmp(optarg, "run"))
+				rh->commandline.mode = RUN_MODE_RUN;
+			else if (!strcmp(optarg, "gcheck"))
+				rh->commandline.mode = RUN_MODE_GCHECK;
+			else if (!strcmp(optarg, "ray"))
+				rh->commandline.mode = RUN_MODE_RAY; /* main rejects it (Q-73 c) */
+			else {
+				fprintf(stderr, "%s: invalid argument '%s' for '--mode' (run or gcheck)\n", argv[0], optarg);
+				return CL_USAGE;
+			}
+			rh->commandline.modeGiven = TRUE;
+			break;
 		case OPT_STEPS:
 			gcheck->Nsteps = atoi(optarg);
-			break;
+			goto gcheckGiven;
 		case OPT_LAG:
 			gcheck->lag = atoi(optarg);
-			break;
+			goto gcheckGiven;
 		case OPT_ECNOISE:
 			gcheck->hEcnoise = atof(optarg);
-			break;
+			goto gcheckGiven;
 		case OPT_NECN:
 			gcheck->Necn = atoi(optarg);
-			break;
+			goto gcheckGiven;
 		case OPT_FD:
 			gcheck->fd = TRUE;
-			break;
+			goto gcheckGiven;
 		case OPT_FDMAX:
 			gcheck->fdmax = atof(optarg);
-			break;
+			goto gcheckGiven;
 		case OPT_PERTURB:
 			gcheck->perturb = optarg;
+		gcheckGiven:
+			if (rh->commandline.gcheckOption == NULL) rh->commandline.gcheckOption = gcheckOptionName(c);
 			break;
 		default:
 			return CL_USAGE;
 		}
+	}
+	if (table == OPTIONS_RH && optind < argc) {
+		/* --- The one program takes the input file as an argument -- --- */
+
+		if (inputGiven) {
+			fprintf(stderr, "%s: the input file is given twice (-i/--input and an argument)\n", argv[0]);
+			return CL_USAGE;
+		}
+		if (optind + 1 < argc) {
+			fprintf(stderr, "%s: unexpected argument '%s'\n", argv[0], argv[optind + 1]);
+			return CL_USAGE;
+		}
+		if (strlen(argv[optind]) >= sizeof(rh->commandline.keyword_input)) {
+			fprintf(stderr, "%s: input file name too long (at most %zu characters)\n", argv[0],
+					sizeof(rh->commandline.keyword_input) - 1);
+			return CL_USAGE;
+		}
+		snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", argv[optind]);
+		optind++;
 	}
 	if (optind < argc) {
 		fprintf(stderr, "%s: unexpected argument '%s'\n", argv[0], argv[optind]);
@@ -176,55 +272,64 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 		fprintf(stderr, "%s: --convert and --show-config cannot be used together\n", argv[0]);
 		return CL_USAGE;
 	}
-	/* --- The checks of the gcheck options, as before Q-61 -- -------- */
+	/* --- (the one program checks them once its mode is known) -- ---- */
 
-	if (gcheck) {
-		if (gcheck->lag < 1 || gcheck->lag > gcheck->Nsteps) {
-			fprintf(stderr, "gcheck: need 1 <= --lag <= --steps\n");
-			return CL_BAD_VALUE;
-		}
-		if (gcheck->Necn < 4 || gcheck->Necn % 2 || gcheck->Necn > 64) {
-			fprintf(stderr, "gcheck: --necn must be even, from 4 to 64\n");
-			return CL_BAD_VALUE;
-		}
-	}
+	if (table == OPTIONS_GCHECK) return checkGCheckOptions(gcheck);
 	return CL_RUN;
 }
 /* ------- end ---------------------------- parseCommandLine.c ------ */
 
 /* ------- begin -------------------------- showUsage.c ------------- */
 
-static void showUsage(const char *programName, bool_t gcheck,
+static void showUsage(const char *programName, enum OptionTable table,
 					  enum ProgramStatuses statuses)
 {
-	printf("Usage: %s [OPTION]...\n"
-		   "Run RH with the keywords of a keyword file.\n\n"
-		   "  -i, --input=FILE       read the keywords from FILE (default"
-		   " keyword.input);\n"
-		   "                         a file whose name ends in .toml is read as a"
-		   " TOML configuration\n"
-		   "  -l, --logfile=FILE     write the log to FILE instead of"
-		   " standard error\n"
-		   "  -q, --quiet            leave out the messages (warnings and"
-		   " errors stay)\n"
-		   "  -s, --show-keywords    print the keywords and their values,"
-		   " then exit\n"
-		   "      --show-config      print the configuration read (the keywords"
-		   " or the TOML file)\n"
-		   "                         as TOML, with the default and derived values"
-		   " as comments, then exit\n"
-		   "                         (for reading: with the # of the comments removed"
-		   " the keys\n"
-		   "                         may not be valid together)\n"
-		   "      --convert          read a keyword file (and the list files it names) and"
-		   " write the\n"
-		   "                         equivalent TOML configuration to standard output,"
-		   " then exit\n"
-		   "  -h, --help             display this help and exit\n"
-		   "  -V, --version          output version information and exit\n",
-		   programName);
+	bool_t gcheck = (table != OPTIONS_PLAIN), one = (table == OPTIONS_RH);
+
+	if (one)
+		printf("Usage: %s [OPTION]... [INPUT]\n"
+			   "Run RH in one of its geometries and modes, with the keywords of a keyword"
+			   " file or\nthe configuration of a TOML file.\n\n"
+			   "  -i, --input=FILE       read the keywords from FILE (default"
+			   " keyword.input), or give\n"
+			   "                         the file as an argument; a file whose name ends"
+			   " in .toml is read\n"
+			   "                         as a TOML configuration\n"
+			   "      --geometry=NAME    plane_1d, plane_2d or plane_3d (run.geometry of"
+			   " a TOML file;\n"
+			   "                         required for a keyword file)\n"
+			   "      --mode=NAME        run (default) or gcheck (run.mode of a TOML file)\n",
+			   programName);
+	else
+		printf("Usage: %s [OPTION]...\n"
+			   "Run RH with the keywords of a keyword file.\n\n"
+			   "  -i, --input=FILE       read the keywords from FILE (default"
+			   " keyword.input);\n"
+			   "                         a file whose name ends in .toml is read as a"
+			   " TOML configuration\n",
+			   programName);
+	printf(
+		"  -l, --logfile=FILE     write the log to FILE instead of"
+		" standard error\n"
+		"  -q, --quiet            leave out the messages (warnings and"
+		" errors stay)\n"
+		"  -s, --show-keywords    print the keywords and their values,"
+		" then exit\n"
+		"      --show-config      print the configuration read (the keywords"
+		" or the TOML file)\n"
+		"                         as TOML, with the default and derived values"
+		" as comments, then exit\n"
+		"                         (for reading: with the # of the comments removed"
+		" the keys\n"
+		"                         may not be valid together)\n"
+		"      --convert          read a keyword file (and the list files it names) and"
+		" write the\n"
+		"                         equivalent TOML configuration to standard output,"
+		" then exit\n"
+		"  -h, --help             display this help and exit\n"
+		"  -V, --version          output version information and exit\n");
 	if (gcheck)
-		printf("\nChecks of the map G (docs/SOLVER.md, S-2):\n"
+		printf("\nChecks of the map G (docs/SOLVER.md, S-2%s):\n"
 			   "      --steps=N          plain steps of G from the starting"
 			   " state (default 30)\n"
 			   "      --lag=N            the earlier state, N steps before"
@@ -240,7 +345,8 @@ static void showUsage(const char *programName, bool_t gcheck,
 			   "      --perturb=NAME     ECnoise and finite-difference"
 			   " directions only in the\n"
 			   "                         blocks of x whose name starts"
-			   " with NAME\n");
+			   " with NAME\n",
+			   (one) ? "; for --mode=gcheck only" : "");
 	if (statuses == STATUS_RUN)
 		printf("\nExit status: 0 converged; 1 to 63 completed with problems"
 			   " (1: not converged);\n"
@@ -269,20 +375,20 @@ static void closeStdout(const char *programName)
 /* ------- begin -------------------------- setOptions.c ------------ */
 
 /* --- What a program does with its command line: print the help or
-	   the version and exit, end on a usage error, or set the options
-	   and open the log file --                        -------------- */
+	   the version and exit, end on a usage error (the part of it that
+	   needs no state, exitUnlessRun), set the options and open the log
+	   file (openProgram). rhProgramMain does the two apart, with the
+	   state made in between; setOptions and setOptionsGCheck are both
+	   for the programs that have the topology fixed -- ------------ */
 
-static rh_status commandLine(RHState *rh, int argc, char *argv[],
-							 struct GCheckOptions *gcheck,
-							 enum ProgramStatuses  statuses)
+void exitUnlessRun(enum CommandLineAction action, char *argv[], enum OptionTable table,
+				   enum ProgramStatuses statuses)
 {
-	const char  routineName[] = "setOptions";
-	const char *logfileName, *name;
-	FILE       *fp;
+	const char *name;
 
-	switch (parseCommandLine(rh, argc, argv, gcheck, &logfileName)) {
+	switch (action) {
 	case CL_HELP:
-		showUsage(argv[0], gcheck != NULL, statuses);
+		showUsage(argv[0], table, statuses);
 		closeStdout(argv[0]);
 		exit(EXIT_SUCCESS);
 	case CL_VERSION:
@@ -300,6 +406,13 @@ static rh_status commandLine(RHState *rh, int argc, char *argv[],
 	case CL_RUN:
 		break;
 	}
+}
+
+rh_status openProgram(RHState *rh, const char *logfileName)
+{
+	const char routineName[] = "setOptions";
+	FILE      *fp;
+
 	/* --- Until the log file is open, messages go to stderr (Log falls
 		   back to it while rh->commandline.logfile is NULL) -- ------- */
 
@@ -322,15 +435,24 @@ static rh_status commandLine(RHState *rh, int argc, char *argv[],
 	return RH_OK;
 }
 
+static rh_status commandLine(RHState *rh, int argc, char *argv[], enum OptionTable table,
+							 struct GCheckOptions *gcheck, enum ProgramStatuses statuses)
+{
+	const char *logfileName;
+
+	exitUnlessRun(parseCommandLine(rh, argc, argv, table, gcheck, &logfileName), argv, table, statuses);
+	return openProgram(rh, logfileName);
+}
+
 rh_status setOptions(RHState *rh, int argc, char *argv[],
 					 enum ProgramStatuses statuses)
 {
-	return commandLine(rh, argc, argv, NULL, statuses);
+	return commandLine(rh, argc, argv, OPTIONS_PLAIN, NULL, statuses);
 }
 
 rh_status setOptionsGCheck(RHState *rh, int argc, char *argv[],
 						   struct GCheckOptions *opt)
 {
-	return commandLine(rh, argc, argv, opt, STATUS_RUN);
+	return commandLine(rh, argc, argv, OPTIONS_GCHECK, opt, STATUS_RUN);
 }
 /* ------- end ---------------------------- setOptions.c ------------ */

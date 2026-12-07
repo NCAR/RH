@@ -55,7 +55,12 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 					  (rh->model.topology == TWO_D_PLANE)     ? "plane_2d"
 					  : (rh->model.topology == THREE_D_PLANE) ? "plane_3d"
 															  : "plane_1d");
-		s->marker = M_DERIVED; /* the program's geometry */
+		/* set in the file or by --geometry, else the program's own */
+		s->marker = (rh->options.runGeometryInFile || rh->commandline.geometryGiven) ? M_SET : M_DERIVED;
+	} else if (!strcmp(kd->key, "run.mode")) {
+		tomlFmtString(s->text, sizeof(s->text),
+					  (rh->commandline.mode == RUN_MODE_GCHECK) ? "gcheck" : "run");
+		s->marker = (rh->options.runModeInFile || rh->commandline.modeGiven) ? M_SET : M_DERIVED;
 	} else if (!strcmp(kd->key, "angles.set")) {
 		tomlFmtString(s->text, sizeof(s->text), tomlAngleName(as));
 		s->marker = tomlMarkerOf(rh, "ANGLE_SET");

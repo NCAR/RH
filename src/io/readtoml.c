@@ -29,8 +29,11 @@
 	   Interim rules, until the later steps of the library track
 	   land (docs/CONFIG.md, the notes of Q-73 to Q-79):
 	   -- the keys of those steps (tomlLater in tomlkeys.c) are unknown
-		  keys; run.geometry exists, optional, and must be the
-		  geometry of the program;
+		  keys; run.geometry and run.mode exist, optional, and must be
+		  the geometry and the mode of the program (the old programs),
+		  or settle them (rh, Q-73 b: the program has read them with
+		  readRunTable before the state exists; run.mode = "ray" is
+		  Q-73 c);
 	   -- behaviour they change stays legacy behaviour: the background
 		  is in the file store, so storage.background.file is
 		  required (until Q-75); J is always written, so output.j_file
@@ -817,6 +820,45 @@ static void checkSolver(Doc *D)
 }
 /* ------- end ---------------------------- checkSolver ------------- */
 
+/* ------- begin -------------------------- checkRunTable ----------- */
+
+static const char *const runGeometryNames[] = {"plane_1d", "plane_2d", "plane_3d", NULL};
+static const char *const runModeNames[]     = {"run", "gcheck", "ray", NULL};
+
+/* The values of run.geometry and run.mode: names of the schema, no
+   ray mode yet (Q-73 c); with agree the old programs' rule, that they
+   are those of the program -- ------------------------------------- */
+
+static void checkRunTable(Doc *D, bool_t agree)
+{
+	const toml_datum_t *d;
+	char                list[MAX_LINE_SIZE];
+	int                 i;
+
+	if ((d = get(D, "run.geometry")) != NULL) {
+		i = indexOfString(runGeometryNames, d->u.s);
+		if (i < 0) {
+			listStrings(list, sizeof(list), runGeometryNames);
+			problem(D, d, "run.geometry = \"%s\" is not one of %s", d->u.s, list);
+		} else if (agree && (1u << i) != D->geom) {
+			problem(D, d, "run.geometry = \"%s\", but this program is for %s", d->u.s, geomName(D->geom));
+		}
+	}
+	if ((d = get(D, "run.mode")) != NULL) {
+		i = indexOfString(runModeNames, d->u.s);
+		if (i < 0) {
+			listStrings(list, sizeof(list), runModeNames);
+			problem(D, d, "run.mode = \"%s\" is not one of %s", d->u.s, list);
+		} else if (i == RUN_MODE_RAY) {
+			problem(D, d, "run.mode = \"ray\": ray mode is Q-73 (c), not available yet");
+		} else if (agree && i != (int) D->rh->commandline.mode) {
+			problem(D, d, "run.mode = \"%s\", but this program is for mode \"%s\"", d->u.s,
+					runModeNames[D->rh->commandline.mode]);
+		}
+	}
+}
+/* ------- end ---------------------------- checkRunTable ----------- */
+
 /* ------- begin -------------------------- checkRest --------------- */
 
 /* The other checks of the file: the geometry rules, the physics keys,
@@ -829,21 +871,17 @@ static void checkRest(Doc *D)
 	bool_t              hasField;
 	int                 n;
 
-	/* --- run.geometry is the geometry of the program -- ------------ */
+	/* --- run.geometry and run.mode are those of the program -- ------ */
 
-	if ((d = get(D, "run.geometry")) != NULL) {
-		static const char *const names[] = {"plane_1d", "plane_2d", "plane_3d", NULL};
-		char                     list[MAX_LINE_SIZE];
-		int                      i = indexOfString(names, d->u.s);
+	checkRunTable(D, !D->rh->commandline.oneProgram);
 
-		if (i < 0) {
-			listStrings(list, sizeof(list), names);
-			problem(D, d, "run.geometry = \"%s\" is not one of %s", d->u.s, list);
-		} else {
-			if ((1u << i) != D->geom)
-				problem(D, d, "run.geometry = \"%s\", but this program is for %s", d->u.s, geomName(D->geom));
-		}
-	}
+	/* --- gcheck checks the map G of the fixed-point solver -- -------- */
+
+	if (D->rh->commandline.mode == RUN_MODE_GCHECK && !(D->method & MET_FIXED))
+		problem(D, get(D, "solver.method"),
+				"gcheck mode checks the map G of solver.method = \"fixed_point\" (now \"%s\"): set"
+				" solver.method = \"fixed_point\", with the settings it requires",
+				D->methodName);
 
 	/* --- Keys of one geometry only (they are errors in the others) - */
 
@@ -1037,6 +1075,11 @@ static rh_status apply(Doc *D)
 	char                buf[MAX_VALUE_LENGTH];
 	const toml_datum_t *d;
 	int                 k;
+
+	/* --- Which of run.geometry and run.mode the file has (--show-config) */
+
+	rh->options.runGeometryInFile = (get(D, "run.geometry") != NULL);
+	rh->options.runModeInFile     = (get(D, "run.mode") != NULL);
 
 	/* --- Every key that maps a legacy keyword -- -------------------- */
 
@@ -1242,6 +1285,84 @@ rh_status readConfigToml(RHState *rh)
 	}
 	return readDocument(rh, file, res);
 }
+
+/* ------- begin -------------------------- readRunTable ------------ */
+
+/* run.geometry and run.mode of the TOML file, for the one program (rh),
+   which needs them before the state exists: parse the file as readConfigToml
+   does (the same message for a file that is not TOML), read the two keys
+   with the reader's checks of their type and value (a problem is
+   reported as the reader reports it, "invalid configuration"), and leave
+   everything else to readConfigToml. A key not in the file is not set in
+   *run; rh is used only to record the error -- --------------------- */
+
+rh_status readRunTable(RHState *rh, const char *file, RunTable *run)
+{
+	const char   *what = "readConfigToml";
+	FILE         *fp;
+	toml_result_t res;
+	Doc           D;
+	rh_status     status = RH_OK;
+	int           k, i;
+
+	memset(run, 0, sizeof(*run));
+	if ((fp = fopen(file, "r")) == NULL) return Fail(rh, RH_E_DATA, what, "Unable to open inputfile %s", file);
+	fclose(fp);
+
+	res = toml_parse_file_ex(file);
+	if (!res.ok) {
+		status = Fail(rh, RH_E_INPUT, what, "%s: not valid TOML: %s", file, res.errmsg);
+		toml_free(res);
+		return status;
+	}
+	memset(&D, 0, sizeof(D));
+	D.rh   = rh;
+	D.file = file;
+	D.res  = res;
+	D.val  = (const toml_datum_t **) callocOrAbort(tomlNkeys, sizeof(*D.val));
+	D.str  = (char(*)[MAX_VALUE_LENGTH]) callocOrAbort(tomlNkeys, MAX_VALUE_LENGTH);
+
+	/* --- A [run] that is not a table is the reader's to report -- --- */
+
+	for (i = 0; i < D.res.toptab.u.tab.size; i++) {
+		const toml_datum_t *t = &D.res.toptab.u.tab.value[i];
+		int                 j;
+
+		if (strcmp(D.res.toptab.u.tab.key[i], "run") || t->type != TOML_TABLE) continue;
+		for (j = 0; j < t->u.tab.size; j++) {
+			char full[MAX_LINE_SIZE];
+
+			snprintf(full, sizeof(full), "run.%s", t->u.tab.key[j]);
+			if (!strcmp(full, "run.geometry") || !strcmp(full, "run.mode"))
+				D.val[tomlKeyIndex(full)] = &t->u.tab.value[j];
+		}
+	}
+	for (k = 0; k < tomlNkeys; k++)
+		if (D.val[k] != NULL) convert(&D, k);
+	checkRunTable(&D, FALSE);
+	if (D.Nerrors > 0) {
+		status = failWith(&D, "invalid configuration");
+	} else {
+		const toml_datum_t *d;
+
+		if ((d = get(&D, "run.geometry")) != NULL) {
+			run->hasGeometry = TRUE;
+			i                = indexOfString(runGeometryNames, d->u.s);
+			run->geometry    = (i == 0) ? ONE_D_PLANE : (i == 1) ? TWO_D_PLANE
+																 : THREE_D_PLANE;
+		}
+		if ((d = get(&D, "run.mode")) != NULL) {
+			run->hasMode = TRUE;
+			run->mode    = (enum RunMode) indexOfString(runModeNames, d->u.s);
+		}
+	}
+	free(D.errors);
+	free(D.val);
+	free(D.str);
+	toml_free(D.res);
+	return status;
+}
+/* ------- end ---------------------------- readRunTable ------------ */
 
 /* A document in memory (text, length bytes) named name in the messages:
    what the converter (convert.c) checks its output with -- ---------- */
