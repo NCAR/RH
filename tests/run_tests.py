@@ -36,6 +36,14 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    or chrysalis. Reports per case: files compared,
                    identical, differing (sizes, first differing offset),
                    missing
+  --via-toml       the candidate side converts each case's keyword.input with its own
+                   converter (`PROGRAM --convert`, Q-72 c) and runs the case with
+                   `-i converted.toml`; the baseline side runs the keyword file.
+                   With --exact-all this is "each regression case from converted
+                   TOML, byte-identical to the same case from keyword.input".
+                   converted.toml and convert.log stay in the candidate's run
+                   directories and are excluded from the comparison. A conversion
+                   that fails fails the case.
   --allow-missing NAMES
                    comma-separated names or glob patterns of files that may
                    exist on one side only (with --exact-all)
@@ -100,7 +108,7 @@ def fail(message):
 
 def parse_args(argv):
     """The options, in order, as the old loop read them."""
-    o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False,
+    o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False, via_toml=False,
              allow_missing="", tol="", threads="3 8",
              memtol="1.05", only="", skip="", work=os.path.join(HERE, "work"))
     with_value = {"--baseline": "baseline", "--candidate": "candidate", "--asan": "asan",
@@ -117,6 +125,9 @@ def parse_args(argv):
             i += 2
         elif a == "--exact":
             o["exact"] = True
+            i += 1
+        elif a == "--via-toml":
+            o["via_toml"] = True
             i += 1
         elif a == "--exact-all":
             o["exact"] = o["exact_all"] = True
@@ -155,6 +166,7 @@ class Suite:
         self.o = o
         self.exact = o["exact"]
         self.exact_all = o["exact_all"]
+        self.via_toml = o["via_toml"]
         self.allow_missing = [p for p in o["allow_missing"].split(",") if p]
         self.tol = o["tol"]
         self.threads = o["threads"].split()
@@ -235,7 +247,20 @@ class Suite:
         env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0:exitcode=99",
                    UBSAN_OPTIONS="exitcode=99")
         prog = os.path.join(bin_dir, GEOMDIR[geom], GEOMDIR[geom])
-        return run.execute_to_log(prog, self.rundir, env=env)
+        if not self.via_toml or bin_dir == self.base_bin:
+            return run.execute_to_log(prog, self.rundir, env=env)
+        # --via-toml: the candidate converts the keyword file, then runs the TOML
+        with open(os.path.join(self.rundir, "converted.toml"), "wb") as out, \
+                open(os.path.join(self.rundir, "convert.log"), "wb") as err:
+            rc = run.shell_status(subprocess.call([os.path.abspath(prog), "--convert"], cwd=self.rundir,
+                                                  stdout=out, stderr=err, env=env))
+        if rc != 0:
+            with open(os.path.join(self.rundir, "log.log"), "w") as log:
+                log.write("--convert failed (status %d):\n" % rc)
+                with open(os.path.join(self.rundir, "convert.log"), errors="replace") as err:
+                    log.write(err.read())
+            return rc
+        return run.execute_to_log(prog, self.rundir, env=env, args=("-i", "converted.toml"))
 
     def problem(self):
         return run.log_problem(os.path.join(self.rundir, "log.log"))
@@ -251,7 +276,7 @@ class Suite:
 
     # Files the harness writes into the run directories, and files that are
     # not results (time.out: Q-..., removed in phase 5; stats.toml: later)
-    EXCLUDE_ALL = ("log.log", "time.txt", "time.out", "stats.toml")
+    EXCLUDE_ALL = ("log.log", "time.txt", "time.out", "stats.toml", "converted.toml", "convert.log")
 
     def compare_all(self, cid, a, b):
         """--exact-all: every file of the run directories a (baseline) and b
@@ -497,8 +522,9 @@ class Suite:
         print("baseline : " + self.base_bin)
         print("candidate: " + self.cand_bin + ("   (ASan: %s)" % self.asan_bin if asan else ""))
         print("mode     : %s, threads: %s" % (
-            "byte-identical, all files" if self.exact_all else
-            "byte-identical" if self.exact else "tolerance " + (self.tol or "per geometry"),
+            ("candidate from converted TOML (--via-toml), " if self.via_toml else "") +
+            ("byte-identical, all files" if self.exact_all else
+            "byte-identical" if self.exact else "tolerance " + (self.tol or "per geometry")),
             o["threads"]))
         if self.exact_all:
             print("--exact-all: every file of the 1-thread runs against the baseline's (excluding %s%s);\n"

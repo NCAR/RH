@@ -29,19 +29,21 @@ static bool_t isTomlName(const char *name)
 }
 
 /* --- What follows reading the options, for either front end: the
-	   keyword table for --show-keywords, or (--show-config) the
-	   configuration -- ------------------------------------------- */
+	   keyword table for --show-keywords, the configuration
+	   (--show-config), or the TOML document of a keyword file
+	   (--convert, Q-72 c) -- ------------------------------------------- */
 
 static rh_status finishInput(RHState *rh, bool_t legacy)
 {
 	/* --- --show-keywords never needed the list files -- ------------- */
 
-	if (rh->commandline.showkeywords && !rh->commandline.showconfig) {
+	if (rh->commandline.showkeywords && !rh->commandline.showconfig && !rh->commandline.convert) {
 		optionsShow(rh);
 		return RH_OK;
 	}
 	if (legacy) RH_TRY(readSpeciesLists(rh));
 	if (rh->commandline.showconfig) return printConfig(rh, stdout);
+	if (rh->commandline.convert) return convertConfig(rh, stdout);
 	return RH_OK;
 }
 
@@ -54,6 +56,11 @@ rh_status readInput(RHState *rh)
 		line[MAX_LINE_SIZE];
 
 	if (isTomlName(rh->commandline.keyword_input)) {
+		if (rh->commandline.convert)
+			return Fail(rh, RH_E_INPUT, routineName,
+						"--convert converts a keyword file, but %s is a TOML configuration (its name"
+						" ends in .toml)",
+						rh->commandline.keyword_input);
 		RH_TRY(readConfigToml(rh));
 		return finishInput(rh, FALSE);
 	}
