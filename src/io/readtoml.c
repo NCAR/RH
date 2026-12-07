@@ -1121,37 +1121,25 @@ static rh_status failWith(Doc *D, const char *what)
 				(D->Nerrors > 1) ? "s" : "", D->errors);
 }
 
-rh_status readConfigToml(RHState *rh)
+/* The parsed document res (which this takes over and frees) under the
+   name file: the checks and the options -- ------------------------- */
+
+static rh_status readDocument(RHState *rh, const char *file, toml_result_t res)
 {
 	Doc       D;
-	FILE     *fp;
 	rh_status status = RH_OK;
 	int       k, t;
 
-	optionsInit(rh);
-	rh->options.toml = TRUE;
-
 	memset(&D, 0, sizeof(D));
 	D.rh   = rh;
-	D.file = rh->commandline.keyword_input;
+	D.file = file;
+	D.res  = res;
 	switch (rh->model.topology) {
 	case TWO_D_PLANE: D.geom = G2; break;
 	case THREE_D_PLANE: D.geom = G3; break;
 	default: D.geom = G1; break;
 	}
 
-	/* --- Open and parse --                              -------------- */
-
-	if ((fp = fopen(D.file, "r")) == NULL)
-		return Fail(rh, RH_E_DATA, "readConfigToml", "Unable to open inputfile %s", D.file);
-	fclose(fp);
-
-	D.res = toml_parse_file_ex(D.file);
-	if (!D.res.ok) {
-		status = Fail(rh, RH_E_INPUT, "readConfigToml", "%s: not valid TOML: %s", D.file, D.res.errmsg);
-		toml_free(D.res);
-		return status;
-	}
 	D.val          = (const toml_datum_t **) callocOrAbort(tomlNkeys, sizeof(*D.val));
 	D.str          = (char(*)[MAX_VALUE_LENGTH]) callocOrAbort(tomlNkeys, MAX_VALUE_LENGTH);
 	D.tablePresent = (bool_t *) callocOrAbort(tomlNtables, sizeof(bool_t));
@@ -1228,5 +1216,50 @@ done:
 	free(D.tablePresent);
 	toml_free(D.res);
 	return status;
+}
+
+rh_status readConfigToml(RHState *rh)
+{
+	const char   *file = rh->commandline.keyword_input;
+	FILE         *fp;
+	toml_result_t res;
+
+	optionsInit(rh);
+	rh->options.toml = TRUE;
+
+	/* --- Open and parse --                              -------------- */
+
+	if ((fp = fopen(file, "r")) == NULL)
+		return Fail(rh, RH_E_DATA, "readConfigToml", "Unable to open inputfile %s", file);
+	fclose(fp);
+
+	res = toml_parse_file_ex(file);
+	if (!res.ok) {
+		rh_status status = Fail(rh, RH_E_INPUT, "readConfigToml", "%s: not valid TOML: %s", file, res.errmsg);
+
+		toml_free(res);
+		return status;
+	}
+	return readDocument(rh, file, res);
+}
+
+/* A document in memory (text, length bytes) named name in the messages:
+   what the converter (convert.c) checks its output with -- ---------- */
+
+rh_status readConfigTomlText(RHState *rh, const char *name, const char *text, size_t length)
+{
+	toml_result_t res;
+
+	optionsInit(rh);
+	rh->options.toml = TRUE;
+
+	res = toml_parse(text, (int) length);
+	if (!res.ok) {
+		rh_status status = Fail(rh, RH_E_INPUT, "readConfigToml", "%s: not valid TOML: %s", name, res.errmsg);
+
+		toml_free(res);
+		return status;
+	}
+	return readDocument(rh, name, res);
 }
 /* ------- end ---------------------------- readConfigToml.c -------- */

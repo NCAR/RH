@@ -198,7 +198,7 @@ def have_time():
     return os.access(TIME, os.X_OK)
 
 
-def execute_to_log(program, d, log="log.log", env=None, time_file="time.txt"):
+def execute_to_log(program, d, log="log.log", env=None, time_file="time.txt", args=()):
     """Run program in the directory d with stdout and stderr in d/<log>, as
     `cd d && /usr/bin/time -v -o time.txt program > log 2>&1`, and return the
     exit status as a shell reports it (128 + signal). The peak memory and the
@@ -208,9 +208,10 @@ def execute_to_log(program, d, log="log.log", env=None, time_file="time.txt"):
     its parent at the fork, and in a vfork child at the parent's high-water
     mark, so a Python process that has read a spectrum would put a floor of
     tens of MB under every measurement. env: the environment (default: this
-    one)."""
+    one). args: the command line arguments."""
     program = os.path.abspath(program)
     cmd = [TIME, TIME_FLAG, "-o", time_file, program] if time_file and have_time() else [program]
+    cmd = cmd + list(args)
     with open(os.path.join(d, log), "wb") as f:
         return shell_status(subprocess.call(cmd, cwd=d, stdout=f, stderr=subprocess.STDOUT,
                                             env=env))

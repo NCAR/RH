@@ -200,10 +200,12 @@ endif()
 # have none of. It calls the core; the core never calls it. For now the
 # keyword file (readInput over the options object of model/options.c), the
 # list files it names (readlists.c, Q-72), the TOML configuration
-# (readtoml.c) and --show-config (showconfig.c); every program links it. (The I/O sources of the core, rh_io_srcs, move here in
+# (readtoml.c), --show-config (showconfig.c) and --convert (convert.c, Q-72 c);
+# every program links it. (The I/O sources of the core, rh_io_srcs, move here in
 # the next steps.)
 add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
-            ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c)
+            ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c
+            ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c)
 target_link_libraries(rh_io PUBLIC rh)
 
 # rh_geometry (Q-73, phase 5): the three geometries (src/geometry/plane1d,
@@ -432,6 +434,9 @@ if(Python3_Interpreter_FOUND)
       --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
   rh_add_e2e(show_config show_config
       --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
+  rh_add_e2e(convert convert
+      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
+      --rhsc3d $<TARGET_FILE:rhsc3d>)
   rh_add_e2e(toml_errors toml_errors
       --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
       --rhsc3d $<TARGET_FILE:rhsc3d>)

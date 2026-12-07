@@ -33,7 +33,8 @@ enum {
 	OPT_FD,
 	OPT_FDMAX,
 	OPT_PERTURB,
-	OPT_SHOW_CONFIG
+	OPT_SHOW_CONFIG,
+	OPT_CONVERT
 };
 
 #define BASE_OPTIONS                                         \
@@ -43,6 +44,7 @@ enum {
 		{"quiet", no_argument, NULL, 'q'},                   \
 		{"show-keywords", no_argument, NULL, 's'},           \
 		{"show-config", no_argument, NULL, OPT_SHOW_CONFIG}, \
+		{"convert", no_argument, NULL, OPT_CONVERT},         \
 		{"version", no_argument, NULL, 'V'}
 
 static const struct option baseOptions[] = {BASE_OPTIONS, {NULL, 0, NULL, 0}};
@@ -76,6 +78,7 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 	rh->commandline.quiet        = FALSE;
 	rh->commandline.showkeywords = FALSE;
 	rh->commandline.showconfig   = FALSE;
+	rh->commandline.convert      = FALSE;
 	*logfileName                 = NULL;
 
 	if (gcheck) {
@@ -134,6 +137,12 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			rh->commandline.showconfig   = TRUE;
 			rh->commandline.showkeywords = TRUE;
 			break;
+		case OPT_CONVERT:
+			/* --- Likewise: readInput writes the TOML configuration
+				   equivalent to the keyword file (Q-72 c) -- --------- */
+			rh->commandline.convert      = TRUE;
+			rh->commandline.showkeywords = TRUE;
+			break;
 		case OPT_STEPS:
 			gcheck->Nsteps = atoi(optarg);
 			break;
@@ -161,6 +170,10 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 	}
 	if (optind < argc) {
 		fprintf(stderr, "%s: unexpected argument '%s'\n", argv[0], argv[optind]);
+		return CL_USAGE;
+	}
+	if (rh->commandline.convert && rh->commandline.showconfig) {
+		fprintf(stderr, "%s: --convert and --show-config cannot be used together\n", argv[0]);
 		return CL_USAGE;
 	}
 	/* --- The checks of the gcheck options, as before Q-61 -- -------- */
@@ -203,6 +216,10 @@ static void showUsage(const char *programName, bool_t gcheck,
 		   "                         (for reading: with the # of the comments removed"
 		   " the keys\n"
 		   "                         may not be valid together)\n"
+		   "      --convert          read a keyword file (and the list files it names) and"
+		   " write the\n"
+		   "                         equivalent TOML configuration to standard output,"
+		   " then exit\n"
 		   "  -h, --help             display this help and exit\n"
 		   "  -V, --version          output version information and exit\n",
 		   programName);

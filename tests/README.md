@@ -161,6 +161,15 @@ line per case (files compared, identical, differing, missing) and, under a
 failure, each differing file with its size on both sides and the first
 differing offset.
 
+`--via-toml` (Q-72 c) makes the candidate side run each case from the TOML
+document its own converter writes: the candidate program is run with
+`--convert` in the run directory (`converted.toml`, with the messages in
+`convert.log`), then with `-i converted.toml`; the baseline runs
+`keyword.input`. With `--exact-all` that is "each regression case from
+converted TOML, byte-identical to the same case from `keyword.input`"; both
+files are excluded from the comparison, and a conversion that fails fails the
+case. It takes as long as the suite and is not part of CI.
+
 The log, `keyword.input` and timing of the runs behind every failure (both
 sides of a comparison, in subdirectories named like the run directories; for
 a failure raised as an error, every run of its case) are kept in
