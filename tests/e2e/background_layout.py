@@ -17,7 +17,12 @@ its background.dat and brs.out (OLD_BACKGROUND = TRUE):
     "Unknown format" of xdr_BRS; the files untouched;
  3. polarized (FULL_STOKES with a field): the same;
  4. a table too long for the run (the first run moving, the reuse static)
-    is refused too.
+    is refused too;
+ 5. ray mode in a moving (or polarized) atmosphere writes only background.ray,
+    never a brs.out of its own, so OLD_BACKGROUND = TRUE there would pair the
+    main run's brs.out with the ray file: refused at once with an input error
+    saying so (exit status 70); without OLD_BACKGROUND the ray run completes
+    and the main run's files are untouched.
 
 FAL-C, passive H only, 1 thread, 2 iterations. Python 3 standard library only.
 Exit status 0 = pass.
@@ -31,10 +36,10 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest.check import Checker
 from rhtest.cli import parse
-from rhtest.run import EXIT_FATAL, RAN, execute, prepare
+from rhtest.run import EXIT_FATAL, RAN, copy_dir, execute, prepare
 from rhtest.workdir import WorkDir
 
-a = parse(required=("rhf1d",), verbose=True)
+a = parse(required=("rhf1d", "solveray1d"), verbose=True)
 work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 
@@ -119,5 +124,26 @@ refused("polarized", static, POLARIZED)
 # 4: the table of the first run is longer
 moving = main_run("moving_first", STATIC + MOVING)
 refused("static_after_moving", moving, STATIC)
+
+# 5: ray mode, moving or polarized: no brs.out of its own, reuse refused
+RAYMSG = "cannot be used in ray mode with a moving or polarized atmosphere"
+for label, first in (("moving", moving), ("polarized", main_run("polarized_first", POLARIZED))):
+    d = copy_dir(work, f"ray_{label}", first.dir)
+    before = {f: digest(os.path.join(d, f)) for f in FILES}
+    res = execute(a.solveray1d, d, timeout=600)
+    ray_dir = d
+    ck.check(res.returncode == 0 and os.path.exists(os.path.join(d, "background.ray")),
+             f"ray {label}: completes without OLD_BACKGROUND, writes background.ray", f"({res.returncode})")
+    ck.check({f: digest(os.path.join(d, f)) for f in FILES} == before, f"ray {label}: main run's files untouched")
+    d = copy_dir(work, f"ray_{label}_reuse", ray_dir)    # with background.ray of the ray run
+    with open(os.path.join(d, "keyword.input"), "a") as f:
+        f.write("  OLD_BACKGROUND = TRUE\n")
+    res = execute(a.solveray1d, d, timeout=600)
+    ck.check(res.returncode == EXIT_FATAL, f"ray {label} with OLD_BACKGROUND: fatal exit status", f"({res.returncode})")
+    ck.check(RAYMSG in res.stdout, f"ray {label} with OLD_BACKGROUND: the message says ray mode keeps no index",
+             "" if RAYMSG in res.stdout else "\n" + res.tail())
+    ck.check("another number of ray directions" not in res.stdout and "do not fit this run" not in res.stdout,
+             f"ray {label} with OLD_BACKGROUND: not the size-check message")
+    ck.check({f: digest(os.path.join(d, f)) for f in FILES} == before, f"ray {label} with OLD_BACKGROUND: files untouched")
 
 ck.finish("background_layout", work)

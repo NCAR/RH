@@ -101,7 +101,29 @@ static rh_status brsCheckLayout(RHState *rh, FILE *fp, const char *who, const ch
 	base = 4L * Nrecno;
 	if (rest == base || rest == base + 8) return RH_OK;
 
-	Nfile  = (int) ((rest - 8) / 4);
+	if (rest < 0) {
+		return Fail(rh, RH_E_DATA, who,
+					"%s and %s do not fit this run: %s is too short (%ld bytes) to hold the header"
+					" and the flags of %d wavelengths. Do not reuse them",
+					BRS_DOT_OUT, bgfile, BRS_DOT_OUT, size, Nsp);
+	}
+
+	/* --- The count for the format the file appears to be in: with
+		   the two format ints at its end if the int 8 bytes before
+		   the end is a size of a value (4 or 8), without them
+		   otherwise -- ----------------------------------------------- */
+
+	Nfile = (int) (rest / 4);
+	if (rest >= 8 && fseek(fp, size - 8, SEEK_SET) == 0) {
+		unsigned char b[4];
+
+		if (fread(b, 1, 4, fp) == 4) {
+			long v = ((long) b[0] << 24) | ((long) b[1] << 16) | ((long) b[2] << 8) | (long) b[3];
+
+			if (v == 4 || v == 8) Nfile = (int) ((rest - 8) / 4);
+		}
+		fseek(fp, 0, SEEK_SET);
+	}
 	status = Fail(rh, RH_E_DATA, who,
 				  "%s and %s do not fit this run: %s holds %d record numbers, this run needs %d"
 				  " (%d wavelengths, %d ray directions, %s). They come from a run with another number"

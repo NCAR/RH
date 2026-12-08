@@ -195,6 +195,20 @@ static void free_brs(void)
 	rh->solver.background.backgrrecno = NULL;
 }
 
+/* The end of a brs.out whose record table was cut: nextra zero record
+   numbers, then the two format ints of M-1 (4 bytes, emissivity scale) */
+
+static void append_table_end(int nextra)
+{
+	FILE *fp = fopen("brs.out", "ab");
+	int   n;
+
+	for (n = 0; n < 4 * nextra; n++) fputc(0, fp);
+	fputc(0, fp), fputc(0, fp), fputc(0, fp), fputc(4, fp);
+	fputc(0, fp), fputc(0, fp), fputc(0, fp), fputc(BACKGR_ETA_EXP, fp);
+	fclose(fp);
+}
+
 static rh_status read_bad_brs(void)
 {
 	free_brs();
@@ -205,7 +219,7 @@ int main(void)
 {
 	char        dir[] = "/tmp/rh_test_background.XXXXXX";
 	struct stat st;
-	int         Nrec = 0, nspect;
+	int         Nrec = 0, nspect, n;
 	FILE       *fp;
 	long        size;
 
@@ -341,12 +355,8 @@ int main(void)
 	rh->solver.background.store->bytes  = sizeof(float);
 	rh->solver.background.store->etaexp = BACKGR_ETA_EXP;
 	CHECK_OK(writeBRS(rh));
-	fp = fopen("brs.out", "ab");
-	fputc(0, fp);
-	fputc(0, fp);
-	fputc(0, fp);
-	fputc(0, fp);
-	fclose(fp);
+	CHECK(truncate("brs.out", size - 8) == 0, "%s", "truncate brs.out");
+	append_table_end(1);
 	CHECK(read_bad_brs() == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
 		  "%s", "brs.out with an extra record number was accepted");
 	CHECK(rh->error.routine && !strcmp(rh->error.routine, "readBRS") && rh->error.message &&
@@ -354,8 +364,30 @@ int main(void)
 			  strstr(rh->error.message, "holds 4 record numbers"),
 		  "message %s", rh->error.message ? rh->error.message : "(none)");
 	ClearError(rh);
-	CHECK(truncate("brs.out", size - 4) == 0, "%s", "truncate brs.out");
-	CHECK(read_bad_brs() == RH_E_DATA, "%s", "brs.out with a record number missing was accepted");
+	CHECK(truncate("brs.out", size - 12) == 0, "%s", "truncate brs.out");
+	append_table_end(0);
+	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "holds 2 record numbers"),
+		  "message %s", rh->error.message ? rh->error.message : "(none)");
+	ClearError(rh);
+
+	/* --- A file of before M-1 (no format ints) with an extra record
+		   number is counted as that format -- ---------------------- */
+
+	CHECK(truncate("brs.out", size - 12) == 0, "%s", "truncate brs.out");
+	fp = fopen("brs.out", "ab");
+	for (n = 0; n < 8; n++) fputc(0, fp);
+	fclose(fp);
+	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "holds 4 record numbers"),
+		  "message %s", rh->error.message ? rh->error.message : "(none)");
+	ClearError(rh);
+
+	/* --- A truncated brs.out, ending inside the flags: too short,
+		   not a negative count -- ------------------------------------ */
+
+	CHECK(truncate("brs.out", size - 32) == 0, "%s", "truncate brs.out");
+	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "too short") &&
+			  !strstr(rh->error.message, "holds"),
+		  "message %s", rh->error.message ? rh->error.message : "(none)");
 	ClearError(rh);
 
 	storeDestroy(&rh->solver.background.store);

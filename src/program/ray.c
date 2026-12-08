@@ -230,6 +230,12 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 		   the main run, so it computes the background as well (Q-75 a2:
 		   what the TOML front end does) -- --------------------------- */
 
+	if ((rh->atmos.moving || rh->atmos.Stokes) && rh->model.input.old_background)
+		return Fail(rh, RH_E_INPUT, who,
+					"OLD_BACKGROUND = TRUE (storage.background.reuse) cannot be used in ray mode with a"
+					" moving or polarized atmosphere: the background of the ray is angle dependent,"
+					" the ray run computes and writes it itself and keeps no brs.out for it (the brs.out of the"
+					" main run holds another set of directions). Set OLD_BACKGROUND = FALSE");
 	if (rh->atmos.moving || rh->atmos.Stokes || rh->model.input.background_store == BG_STORE_MEMORY) {
 		if (rh->model.input.background_store == BG_STORE_FILE)
 			strcpy(rh->model.input.background_File, rh->model.input.background_ray_File);
