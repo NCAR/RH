@@ -184,7 +184,8 @@ RH_NODISCARD rh_status applyNonIce(RHState *rh);
 RH_NODISCARD rh_status rhReadSpecies(RHState *rh);
 RH_NODISCARD rh_status parseNonIce(RHState *rh);
 RH_NODISCARD rh_status parseAtomFile(RHState *rh, const char *path, bool_t active, ParsedAtom *pa);
-RH_NODISCARD rh_status parseCollisionData(RHState *rh, const char *atomID, FILE *fp, ParsedCollision *pc);
+RH_NODISCARD rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, FILE *fp,
+										  ParsedCollision *pc);
 RH_NODISCARD rh_status parseMoleculeFile(RHState *rh, const char *path, ParsedMolecule *pm);
 RH_NODISCARD rh_status parseMolecularLines(RHState *rh, const char *path, ParsedMolLines *list);
 RH_NODISCARD rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size, const char *path,

@@ -294,9 +294,17 @@ typedef struct {
 
 /* --- Associated function prototypes --               -------------- */
 
-int                    getLineOrEOF(FILE *inputFile, const char *commentChar, char *line);
-RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *commentChar,
-							   char *line);
+/* --- Lines of the input files (getline.c): file is the name of the
+	   file for the messages. A line has at most MAX_LINE_SIZE - 1
+	   characters: a longer comment line is skipped, any other is an
+	   error (B-106). getLineOrEOF gives the length of the line in
+	   *length, or EOF at the end of the file (*length may be NULL);
+	   getLine takes the end of the file for an error -- ---------- */
+
+RH_NODISCARD rh_status getLineOrEOF(RHState *rh, FILE *inputFile, const char *file,
+									const char *commentChar, char *line, int *length);
+RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *file,
+							   const char *commentChar, char *line);
 
 /* --- The text fields of the readers that fit a fixed buffer (B-95).
 	   SCAN_TOKEN(size) is the sscanf conversion "%<size>s". In the

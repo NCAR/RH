@@ -16,7 +16,6 @@ brs_xdr.c.o xdrstdio_create
 freerun.c.o close
 freerun.c.o fclose
 getcpu.c.o fopen
-getline.c.o fgets
 initial_xdr.c.o close
 initial_xdr.c.o fclose
 initial_xdr.c.o fopen

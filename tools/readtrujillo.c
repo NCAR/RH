@@ -62,7 +62,7 @@ int main(int argc, char *argv[])
 			ATMOS_ID_WIDTH);
 	atmos.ID[ATMOS_ID_WIDTH - 1] = '\0';
 
-	ExitOnError(rh, getLine(rh, fp_Trujillo, COMMENT_CHAR, line));
+	ExitOnError(rh, getLine(rh, fp_Trujillo, argv[1], COMMENT_CHAR, line));
 	Nread = sscanf(line, "%d", &grid.Ndep);
 	if (Nread != 1) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
@@ -83,7 +83,7 @@ int main(int argc, char *argv[])
 	atmos.chi_B   = (double *) malloc(grid.Ndep * sizeof(double));
 
 	for (k = grid.Ndep - 1; k >= 0; k--) {
-		ExitOnError(rh, getLine(rh, fp_Trujillo, COMMENT_CHAR, line));
+		ExitOnError(rh, getLine(rh, fp_Trujillo, argv[1], COMMENT_CHAR, line));
 		Nread = sscanf(line, "%lf %lf %lf %lf %lf %lf %lf %lf",
 					   &grid.tau_ref[k], &atmos.T[k], &Pe, &atmos.vturb[k],
 					   &atmos.B[k], &grid.vel[k], &atmos.gamma_B[k],

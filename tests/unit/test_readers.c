@@ -713,7 +713,7 @@ static void testReadLists(void)
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, "2\nH.atom ACTIVE LTE_POPULATIONS\n");
 	expectError(lists(list, zeroList), RH_E_DATA, "getLine",
-				"Reached end of input file before all data was read", nopen,
+				"Reached end of input file test_readers_", nopen,
 				"atoms.input, fewer lines than the count");
 	remove(list);
 

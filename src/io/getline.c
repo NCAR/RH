@@ -21,39 +21,6 @@
 
 /* --- Global variables --                             -------------- */
 
-/* ------- begin -------------------------- getLineOrEOF.c ---------- */
-
-int getLineOrEOF(FILE *inputFile, const char *commentChar, char *line)
-{
-	char *linePtr, dummy[2];
-
-	/* --- Reads (into char array line) inputFile till first line
-		   that does not start with commentChar and returns length of
-		   line, or EOF at end of file. Empty lines are also ignored.
-		   --                                            -------------- */
-
-	while ((linePtr = fgets(line, MAX_LINE_SIZE, inputFile)) != NULL) {
-		if ((sscanf(line, "%1s", dummy) > 0) && (*line != *commentChar))
-			break;
-	}
-	if (linePtr == NULL) return EOF;
-	return strlen(line);
-}
-/* ------- end ---------------------------- getLineOrEOF.c ---------- */
-
-/* ------- begin -------------------------- getLine.c --------------- */
-
-rh_status getLine(RHState *rh, FILE *inputFile, const char *commentChar, char *line)
-{
-	/* --- As getLineOrEOF, for a line that must be there: the end of
-		   the file is an error (Q-56) --                -------------- */
-
-	if (getLineOrEOF(inputFile, commentChar, line) == EOF)
-		return Fail(rh, RH_E_DATA, "getLine", "Reached end of input file before all data was read");
-	return RH_OK;
-}
-/* ------- end ---------------------------- getLine.c --------------- */
-
 /* ------- begin -------------------------- copyToken.c ------------- */
 
 rh_status copyToken(RHState *rh, const char *routineName, const char *file, const char *field,
