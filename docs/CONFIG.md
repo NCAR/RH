@@ -9,7 +9,7 @@ Sources: `LIBRARY.md` §3.1, §3.7 to §3.9, §6.3 item 5, §7, §8; the phase 5
 
 **As built (Q-72 b, c).** The reader checks every rule of section 5 for the keys that exist so far. Until the later steps of the track add their keys, these interim rules hold:
 
-- The keys of later steps (`store` of the three storage tables, `data.dir` and the Barklem tables, `output.metals`, `output.molecules`, `output.brs`, `output.jgas_file`, `chemistry.non_ice_file`, `[ray]`, ...) are unknown keys, and the error names the step. The converter does not write them; each of Q-73 to Q-78 extends it with its own keys.
+- The keys of later steps (`store` of the three storage tables, `data.dir` and the Barklem tables, `output.metals`, `output.molecules`, `output.brs`, `output.jgas_file`, `chemistry.non_ice_file`, ...) are unknown keys, and the error names the step. The converter does not write them; each of Q-73 to Q-78 extends it with its own keys.
 - `storage.background.file` is required (the memory store comes with Q-75) and `output.j_file` is required (J on request comes with Q-78).
 - `restart.j_file`, when present, must equal `output.j_file` (separate files come with Q-77).
 - `chemistry.non_ice = true` is an error until Q-74 (it needs `non_ice_file`).
@@ -19,9 +19,9 @@ Sources: `LIBRARY.md` §3.1, §3.7 to §3.9, §6.3 item 5, §7, §8; the phase 5
 ## 1. What the file is
 
 One TOML (v1.0) file describes a run: geometry and mode, input files, physics options, solver, storage, restart and outputs. `rh config.toml`
-(Q-73) reads it; `rh --convert keyword.input` (Q-72 c) writes one from the legacy files; the legacy front end keeps reading `keyword.input` until
+reads it (Q-73); `rh --convert keyword.input` (Q-72 c) writes one from the legacy files; the legacy front end keeps reading `keyword.input` until
 phase 6 (LIBRARY §7). Atom, molecule, atmosphere, abundance and line-list files keep their formats and are named in the configuration.
-The command line keeps `-l`, `-q`, `-V` and the options of `gcheck`; `--show-keywords` becomes `--show-config` (effective values, Q-72 b).
+The command line keeps `-l`, `-q`, `-V`, `--geometry`, `--mode` and the options of gcheck mode; `--show-keywords` becomes `--show-config` (effective values, Q-72 b).
 
 **Paths** are relative to the working directory of the process, or absolute (LIBRARY §7). `[data] dir` is a directory for the physics tables;
 `[output] dir` applies to outputs only.
@@ -89,12 +89,12 @@ Total: 115 keys in 27 tables, plus 9 in the two arrays of inline tables of `[spe
 
 ### `[run]`
 
-What is run and how. The geometry and the mode are the program's name today (`rhf1d`, `rhsc2d`, `rhsc3d`, `solveray_*`, `gcheck_*`); in the single `rh` of Q-73 they are settings. From Q-72 (b) on `geometry` is accepted and must agree with the program that reads the file.
+What is run and how. The geometry and the mode are settings of the one program `rh` (Q-73, as built): the command line (`--geometry=`, `--mode=`) or this table, never the program's name. Both may be given when they agree; a command line and a file that disagree are an error naming both. The old programs (`rhf1d`, `rhsc2d`, `rhsc3d`, `solveray_*`, `gcheck_*`) no longer exist.
 
 | TOML key | type | default | allowed | legacy keyword | notes |
 |---|---|---|---|---|---|
-| `geometry` | string | required | `"plane_1d"`, `"plane_2d"`, `"plane_3d"` | (new) (program name) | Selects the geometry operations at run time (Q-73). Q-72 (b): optional, checked against the program. The legacy front end takes it from the program that was started. |
-| `mode` | string | `"run"` | `"run"`, `"ray"`, `"gcheck"` | (new) (program name) | Q-73. `"ray"` needs `[ray]` and `restart.j_file` (today's `solveray` sets `STARTING_J = OLD_J` itself); `[ray]` is an error in the other modes. `gcheck` needs `solver.method = "fixed_point"` (today's check of gcheck). The command-line options of `gcheck` (`--steps`, `--lag`, ...) stay on the command line. |
+| `geometry` | string | required (command line or file) | `"plane_1d"`, `"plane_2d"`, `"plane_3d"` | (new) | Selects the geometry operations at run time (Q-73). `rh` takes it from `--geometry=` or from this key; given in both and different: an error naming both. A TOML file needs one of them ("run.geometry" missing otherwise); a legacy keyword file needs `--geometry` ("legacy keyword files need --geometry"). It is read first, from the file alone, so a wrong type or value is reported as the reader reports any other. |
+| `mode` | string | `"run"` | `"run"`, `"ray"`, `"gcheck"` | (new) | Q-73, as built. `rh` takes it from `--mode=` or from this key (default `run`); given in both and different: an error naming both. `"ray"` needs `[ray]` and `restart.j_file` (the legacy `solveray` set `STARTING_J = OLD_J` itself; `rh` does it for a keyword file in ray mode); `[ray]` is an error in the other modes. `"gcheck"` needs `solver.method = "fixed_point"` (checked by the reader in TOML terms, so `--show-config` and `--convert` report it too). The gcheck options (`--steps`, `--lag`, `--ecnoise`, `--necn`, `--fd`, `--fdmax`, `--perturb`) stay on the command line; `rh` accepts them only in gcheck mode (the first one given otherwise is a usage error, status 64). `--convert` writes `mode` only when it is not `run`. |
 | `threads` | integer | `1` | >= 1 | `N_THREADS` | Legacy: `< 1` becomes 1, default 0 (serial); a value below 1 in TOML is an error. Replaces the `pthread_setconcurrency` call and its warning (Q-79). LIBRARY §7: threads are a runtime property (an env setting for the library); the configuration sets it for `rh`. |
 | `stop_file` | string | absent (no polling) | a path | (new) (`STOP_RH`) | Q-79. Optional file polled at the same boundaries as the signals. The legacy front end sets it to `STOP_RH` (LIBRARY §8 item 9). |
 
@@ -227,7 +227,7 @@ Magnetic field and polarized transfer.
 |---|---|---|---|---|---|
 | `mode` | string | `"none"` | `"none"`, `"field_free"`, `"full_stokes"` | `STOKES_MODE` | Legacy `NO_STOKES`, `FIELD_FREE`, `FULL_STOKES`. Checks kept: with `field_file` the mode may not be `"none"`; without `field_file` `field_free` and `full_stokes` need `background_polarization = true`. |
 | `field_file` | string | absent | path | `STOKES_INPUT` | Legacy `none` is "absent". Read in the program, Q-74 (c). |
-| `field_format` | string | `"xdr"` | `"xdr"`, `"native"` | `XDR_ENDIAN` | Legacy `XDR_ENDIAN = FALSE` reads the field file as native doubles. The same keyword also makes the 1-D `solveray` write an ASCII table (`spectrum_*.asc`): that is `[ray] ascii_table` in TOML; the legacy front end sets both from `XDR_ENDIAN`. |
+| `field_format` | string | `"xdr"` | `"xdr"`, `"native"` | `XDR_ENDIAN` | Legacy `XDR_ENDIAN = FALSE` reads the field file as native doubles. The same keyword also makes the 1-D ray mode write an ASCII table (`spectrum_*.asc`): that is `[ray] ascii_table` in TOML; the legacy front end sets both from `XDR_ENDIAN`. |
 | `b_char_tesla` | float | `0.0` | Tesla | `B_STRENGTH_CHAR` | Characteristic field strength for the wavelength grids of the lines (1 T = 10^4 G). With `field_file` and 0: warning kept. Without `field_file`: error in TOML (legacy: warning "Ignoring value", and the converter drops the key). |
 | `magneto_optical` | boolean | `true` | `true`, `false` | `MAGNETO_OPTICAL` | Magneto-optical effects. |
 | `background_polarization` | boolean | `false` | `true`, `false` | `BACKGROUND_POLARIZATION` | Scattering polarization in the background. |
@@ -372,16 +372,16 @@ What is written. Names are relative to `dir`. Files that have no keyword keep th
 
 ### `[ray]`
 
-The single direction of `run.mode = "ray"` (today `ray.input`), which solves one ray after a run and writes the spectrum for it. An error in the other modes. The format of `ray.input` differs per geometry; so do the keys.
+The single direction of `run.mode = "ray"` (the legacy `ray.input`), which solves one ray after a run and writes the spectrum for it (as built, Q-73 c). An error in the other modes ("[ray] is for run.mode = \"ray\"", at the line of its first key); in ray mode the table is required. The format of `ray.input` differs per geometry; so do the keys: the required ones are `muz` in 1-D, `mux` and `muz` in 2-D, `mux` and `muy` in 3-D, and a key of another geometry is the reader's usual "is for ... only" error. `--show-config` and `--convert` write `[ray]` after `[run]` (the order of the keys in the reader), whatever its place in this document; `restart.j_file` is required in ray mode.
 
 | TOML key | type | default | allowed | legacy keyword | notes |
 |---|---|---|---|---|---|
-| `muz` | float | required in 1-D and 2-D | (0, 1] | ray.input line 1 (1-D: `muz`; 2-D: second value) | 1-D and 2-D. |
-| `mux` | float | required in 2-D and 3-D | (-1, 1) | ray.input line 1 (2-D: first value; 3-D: first value) | 2-D: `mux^2 + muz^2 <= 1 + MU_SUMSQ_TOL`. 3-D: `mux^2 + muy^2 < 1` (B-34). |
-| `muy` | float | required in 3-D | (-1, 1) | ray.input line 1 (3-D: second value) | 3-D only; `muz` follows. |
-| `wavelengths` | array of integers | `[]` | indices of the wavelength grid | ray.input (count and indices) | Wavelengths for which chi and S are also written. Legacy: `Nspect` then `Nspect` indices, to the end of the file (`fscanf`). Q-73 (c). |
-| `background_file` | string | `"background.ray"` | name | `BACKGROUND_RAY_FILE` | File store of the angle-dependent background that ray mode recomputes for a moving or polarized atmosphere. Only with `storage.background.store = "file"`. |
-| `ascii_table` | boolean | `false` | `true`, `false` | XDR_ENDIAN (side effect) | 1-D only: also write `spectrum_*.asc`. Set by the legacy front end when `XDR_ENDIAN = FALSE` (see `polarization.field_format`). New key, no row of its own in the legacy table. |
+| `mux` | float | required in 2-D and 3-D | (-1, 1) | ray.input line 1 (2-D: first value; 3-D: first value) | 2-D and 3-D only. 2-D: `mux^2 + muz^2 <= 1 + MU_SUMSQ_TOL`. 3-D: `mux^2 + muy^2 < 1` (B-34). |
+| `muy` | float | required in 3-D | (-1, 1) | ray.input line 1 (3-D: second value) | 3-D only; `muz` follows (the converter never writes the derived cosine). |
+| `muz` | float | required in 1-D and 2-D | (0, 1] | ray.input line 1 (1-D: `muz`; 2-D: second value) | 1-D and 2-D only. |
+| `wavelengths` | array of integers | `[]` | indices of the wavelength grid | ray.input (count and indices) | Wavelengths for which chi and S are also written. Legacy: `Nspect` then `Nspect` indices, to the end of the file (`fscanf`). An index beyond the grid is an error before the solve (legacy: after it, in the loop that writes them). |
+| `background_file` | string | `"background.ray"` | name | `BACKGROUND_RAY_FILE` | File store of the angle-dependent background that ray mode recomputes for a moving or polarized atmosphere. Accepted without the `storage.background.store = "file"` condition until the memory store exists (Q-75). |
+| `ascii_table` | boolean | `false` | `true`, `false` | XDR_ENDIAN (side effect) | 1-D only: also write `spectrum_*.asc`. Its own flag in `rh`: the legacy front end sets it from `XDR_ENDIAN = FALSE` (see `polarization.field_format`). New key, no row of its own in the legacy table. |
 
 ### `[profile]`
 
@@ -448,7 +448,8 @@ the derived pieces below. Relative paths are copied as written.
 
 | Legacy | TOML | Rule |
 |---|---|---|
-| program (`rhf1d`, `rhsc2d`, `rhsc3d`) | `run.geometry` | from the program that is converting (or `--geometry`) |
+| `--geometry` | `run.geometry` | always written, from `--geometry` (a keyword file needs it) |
+| `--mode` | `run.mode` | written only when the mode is not `run` (`gcheck`, `ray`) |
 | `ATOMS_FILE`, `MOLECULES_FILE` | `species.atoms`, `species.molecules` | the named list file is read; per line `active = true` iff the field is `ACTIVE`; `initial` is written when not `"lte"`, `active` when true (defaults are not written); the fourth column is `populations_file` only for `OLD_POPULATIONS`, otherwise dropped with a comment |
 | `STARTING_J = OLD_J`, `J_FILE` | `restart.j_file`, `output.j_file` | `J_FILE` is `output.j_file` always; with `OLD_J` the same value is `restart.j_file`, and every active atom gets `initial = "old_populations"` (legacy forces it; the line must name a populations file or the conversion fails as the run would) |
 | `STARTING_J = NEW_J` | (no `[restart]`) | |
@@ -466,11 +467,11 @@ the derived pieces below. Relative paths are copied as written.
 | `BACKGROUND_DOUBLE` unset | not written | derived (`true` with `solve_ne = "iteration"` and a G solver) |
 | `B_STRENGTH_CHAR` without `STOKES_INPUT` | dropped | legacy only warns "Ignoring value"; TOML makes it an error |
 | `INTERPOLATE_2D`, `INTERPOLATE_3D`, `S_INTERPOLATION_LONGCHAR`, `ATMOS_ITOP` in the wrong geometry | dropped | legacy ignores silently; TOML makes them errors |
-| `XDR_ENDIAN = FALSE` | `polarization.field_format = "native"` and, in 1-D, `ray.ascii_table = true` | the second only matters in ray mode |
+| `XDR_ENDIAN = FALSE` | `polarization.field_format = "native"` and, in 1-D, `ray.ascii_table = true` | the second is written in ray mode only |
 | `RADRATE_OUTPUT`, `COLLRATE_OUTPUT`, `DAMPING_OUTPUT` | `output.radrate`, `.collrate`, `.damping` | `none` -> `false` (or not written), anything else -> `true`; the file name is not kept (legacy builds it from the atom ID) |
 | `N_THREADS` | `run.threads` | `< 1` -> 1 (not written); legacy default 0 |
 | `COOLING_OUTPUT`, `LIMIT_MEMORY`, `PRINT_CPU` | dropped | see section 6 |
-| `ray.input` | `[ray]` | `mode = "ray"` only. 1-D: `muz`; 2-D: `mux muz`; 3-D: `mux muy`; then the wavelength-index list as `wavelengths`; `XDR_ENDIAN` and `BACKGROUND_RAY_FILE` as above |
+| `ray.input` | `[ray]` | read only with `--mode=ray` (`rh --convert` in ray mode), which also writes `mode = "ray"`, `restart.j_file` and the atoms' `old_populations` (the mode makes `STARTING_J = OLD_J`). The given cosines only, never the derived one: 1-D `muz`; 2-D `mux muz`; 3-D `mux muy`; then the wavelength-index list as `wavelengths` (`[]` for a count of 0); `ascii_table = true` from `XDR_ENDIAN = FALSE` in 1-D; `background_file` only if `BACKGROUND_RAY_FILE` is set (outside ray mode it is named in a comment, "for ray mode only") |
 | no keyword | `output.metals`, `.molecules`, `.brs`, `.jgas_file`, `storage.prd_weights.store`, `storage.imu.store`, `non_ice_file` | written so that the converted run writes exactly the legacy run's files: `storage.prd_weights.store = "file"`, `storage.imu.store = "file"`, `output.metals`, `.molecules`, `.brs = true`, `output.jgas_file = "Jgas.dat"` when the run has hybrid PRD (open point 8, settled). For `non_ice = true` the converter writes `non_ice_file = "molecules.out"` (legacy reads that name from the working directory, B-105). A Jgas.dat restart found in the working directory is not converted (legacy-only quirk, B-104); the converter says so when the file exists |
 
 ## 5. Checks
@@ -532,9 +533,10 @@ Rows 3, 5, 6 and 9 follow the plan of Q-44 (a wishlist item): TOML is new, so th
 | unknown table or key; wrong type; value not in the allowed set | names the key, its type or the allowed values |
 | `atmosphere.itop_file` outside 1-D | only for plane_1d |
 | `formal_solution.interp_2d` outside 2-D, `interp_3d` outside 3-D, `source_longchar` in 1-D | only for that geometry |
-| `[ray]` outside `mode = "ray"`; missing keys of `[ray]` for the geometry | `[ray]` is for run.mode = "ray" |
-| `run.mode = "ray"` without `restart.j_file` | ray mode starts from a stored J (today `solveray` sets `OLD_J`) |
-| `run.mode = "gcheck"` with `solver.method` other than `"fixed_point"` | as the check in `gcheck` today |
+| `[ray]` outside `mode = "ray"`; `mode = "ray"` without `[ray]`; missing keys of `[ray]` for the geometry; a key of another geometry | `[ray]` is for run.mode = "ray" (at the line of its first key); a missing key is named; "is for plane_2d and plane_3d only" |
+| `run.mode = "ray"` without `restart.j_file` | `run.mode = "ray" needs restart.j_file` (ray mode starts from a stored J; the legacy `solveray` set `OLD_J`) |
+| command line and file disagree on `run.geometry` or `run.mode`; no geometry for a keyword file or a TOML file without `run.geometry`; a gcheck option outside gcheck mode | an error naming both values; "legacy keyword files need --geometry"; usage error 64 "option '--steps' is for gcheck mode only" |
+| `run.mode = "gcheck"` (file or `--mode=gcheck`) with `solver.method` other than `"fixed_point"` | "gcheck mode checks the map G of solver.method = \"fixed_point\" (now ...)" |
 | `restart.j_file` with an active atom whose `initial` is not `"old_populations"` | legacy forces it (`readAtomicModels`); here the converter writes it and a hand-written file must say it |
 | `storage.background.file` or `reuse` with `store = "memory"` | needs the file store |
 | `chemistry.non_ice = true` without `non_ice_file` | B-105 |
@@ -560,7 +562,8 @@ Rows 3, 5, 6 and 9 follow the plan of Q-44 (a wishlist item): TOML is new, so th
 | molecules: count < 1; first is not exactly H2; duplicate; H2 not `molecules[0]` | same, on the molecule IDs | kept |
 | molecules: unknown initial solution (only `OLD_POPULATIONS`, `LTE_POPULATIONS`) | `initial` allows `"lte"` and `"old_populations"`: **structural** | structural |
 | `ray.input`: `muz` in (0, 1]; 2-D `mux` in (-1, 1), `muz` in (0, 1], `mux^2 + muz^2 <= 1 + MU_SUMSQ_TOL`; 3-D `mux`, `muy` in (-1, 1), `mux^2 + muy^2 < 1` (B-34) | range checks of `ray.muz`, `ray.mux`, `ray.muy` | kept |
-| `ray.input`: wavelength count and indices (`fscanf` to the end of the file) | `ray.wavelengths` is an array; indices checked against the grid when read | kept |
+| `ray.input`: wavelength count and indices (`fscanf` to the end of the file) | `ray.wavelengths` is an array; indices checked against the grid right after `SortLambda` (legacy: in the loop that writes them, after the solve) | kept, earlier |
+| `ray.input`: a negative count (legacy: accepted, `Nspect = -1`); a non-integer index or a comment after the indices (legacy: looped forever); more indices than the count (legacy: written past the end of the array) | the keyword reader of `ray.input` stops with an error for each (the messages name the program, `argv[0]`, as before); in TOML the type of `wavelengths` does it | new |
 
 ## 6. Dropped and replaced keywords
 
@@ -914,7 +917,7 @@ Each is a naming or structure choice I was unsure about: my pick, the alternativ
 ## 9. Not mapped, not checked
 
 - **Everything mapped.** All 92 keywords have a key or a stated fate (section 6); the three input files and `ray.input` have their fields in `species.atoms`, `species.molecules` and `[ray]`.
-- **Not in TOML on purpose**: the command line (`-i`, `-l`, `-q`, `-s`, the `gcheck` options); `contribute.input` and `flow.input` (`backgrcontr` and `chartflow` are retired, Q-C); the `[checkpoint]` table of LIBRARY §3.8 (phase 6).
+- **Not in TOML on purpose**: the command line (`-i`, `-l`, `-q`, `-s`, `--geometry`, `--mode`, the gcheck options); `contribute.input` and `flow.input` (`backgrcontr` and `chartflow` are retired, Q-C, and removed in Q-73 c); the `[checkpoint]` table of LIBRARY §3.8 (phase 6).
 - **[unverified]**: that `BACKGROUND_*` (N-51) is 1-D only (the keyword documentation says so, `options.c` does not check it, I did not trace the code); the wording of `NON_ICE` (the code reads `molecules.out` with it; I did not trace what ICE stands for in `readMolecules`); that `tomlc17` implements TOML v1.0 with arrays of inline tables and integer/float distinction as assumed (not checked; version and licence are checked in the first commit of Q-72 b); the exact spelling of the thread environment variable of LIBRARY §7.
 - **Order of keys in a file** is free; `rh --convert` writes the table order of section 3.
 - **`--show-config`** (Q-72 b) is not designed here beyond "effective values, derived values as comments".
