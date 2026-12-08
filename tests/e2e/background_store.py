@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""End-to-end test of the memory store of the background (Q-75 a2).
+"""End-to-end test of the memory stores of the background (Q-75 a2) and of the
+PRD weights (Q-76 b).
 
 usage: background_store.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 The TOML front end keeps the background opacities in memory unless
-storage.background.store = "file". The 1-D TOML twin of tests/rhtest/tomlcases.py
-(the file store, as the keyword file has it) and the same run with the memory
-store:
+storage.background.store = "file", and the PRD weights unless
+storage.prd_weights.store = "file". The 1-D TOML twin of tests/rhtest/tomlcases.py
+(the file stores, as the keyword file has them) and the same run with the memory
+stores:
 
  1. N = 1: every file the file-store run writes is identical in the memory run,
-    byte for byte, except background.dat and brs.out, which the memory run does
-    not write; the log says the background is kept in memory;
+    byte for byte, except background.dat, brs.out and PRD_*.dat, which the memory
+    run does not write; the log says the background and the PRD weights are kept
+    in memory; and with only one of the two in memory (each way), the same, with
+    the other's files written;
  2. N = 3: the spectrum of the memory run equals the file run's within 1e-9
     (the order of the summation over wavelengths changes with the threads);
  3. chemistry.solve_ne = "iteration" (the background computed again at every
@@ -21,7 +25,9 @@ The memory store has nothing to reuse: the TOML reader refuses reuse with it
 
 Python 3 standard library only. Exit status 0 = pass.
 """
+import glob
 import os
+import re
 import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -38,7 +44,8 @@ work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 
 FILE_STORE = '[storage.background]\nstore = "file"\nfile = "background.dat"\n'
-NOT_WRITTEN = ("background.dat", "brs.out")
+PRD_STORE = '[storage.prd_weights]\nstore = "file"\n'
+NOT_WRITTEN = ("background.dat", "brs.out", "PRD_*.dat")
 EXCLUDE = ("log.log", "out.log", "time.out", "stats.toml", "run.toml")
 
 
@@ -59,31 +66,40 @@ def run(name, *edits):
     return d, r
 
 
-def compare(label, base, cand):
-    ok, summary, lines = compare_dirs(base, cand, exclude=EXCLUDE, allow_missing=NOT_WRITTEN)
-    ck.check(ok, f"{label}: every file but background.dat and brs.out identical ({summary})", "\n".join(lines))
-    ck.check(not any(os.path.exists(os.path.join(cand, f)) for f in NOT_WRITTEN),
-             f"{label}: the memory run writes no background.dat and no brs.out")
+def compare(label, base, cand, not_written=NOT_WRITTEN):
+    ok, summary, lines = compare_dirs(base, cand, exclude=EXCLUDE, allow_missing=not_written)
+    ck.check(ok, f"{label}: every file but {', '.join(not_written)} identical ({summary})", "\n".join(lines))
+    ck.check(not any(glob.glob(os.path.join(cand, f)) for f in not_written),
+             f"{label}: the memory run writes no {' and no '.join(not_written)}")
 
 
-MEMORY = (FILE_STORE, "")
+MEMORY = (FILE_STORE, ""), (PRD_STORE, "")
 THREADS = [("threads = 1", "threads = 3")]
 ITERATION = [("[wavelengths]", '[chemistry]\nsolve_ne = "iteration"\n\n[wavelengths]')]
 
 # 1
 file1, _ = run("file_n1")
-mem1, r = run("memory_n1", MEMORY)
+mem1, r = run("memory_n1", *MEMORY)
 compare("N=1", file1, mem1)
 ck.check("Background opacities kept in memory" in r.stdout, "N=1: the log reports the memory store")
+ck.check(re.search(r"PRD weights of CA 3-0 kept in memory: [0-9.]+ MB", r.stdout) is not None and
+         re.search(r"PRD weights of CA 4-0 kept in memory: [0-9.]+ MB", r.stdout) is not None,
+         "N=1: the log reports the memory store of each PRD line, once", r.stdout[-300:])
+ck.check(len(re.findall(r"PRD weights of CA 3-0 kept in memory", r.stdout)) == 1,
+         "N=1: the size of a line's weights is printed once, not at every call")
+bgonly, r = run("memory_background_only", MEMORY[0])
+compare("background only", file1, bgonly, ("background.dat", "brs.out"))
+prdonly, r = run("memory_prd_only", MEMORY[1])
+compare("PRD weights only", file1, prdonly, ("PRD_*.dat",))
 
 # 2
-mem3, _ = run("memory_n3", MEMORY, *THREADS)
+mem3, _ = run("memory_n3", *MEMORY, *THREADS)
 status, text = compare_spectra(os.path.join(file1, "spectrum.out"), os.path.join(mem3, "spectrum.out"), tol=1e-9)
 ck.check(status == 0, "N=3: the spectrum of the memory run matches the file run's within 1e-9", text)
 
 # 3
 fileI, _ = run("file_iteration", *ITERATION)
-memI, _ = run("memory_iteration", MEMORY, *ITERATION)
+memI, _ = run("memory_iteration", *MEMORY, *ITERATION)
 compare("solve_ne = iteration", fileI, memI)
 
 ck.finish("background_store", work)

@@ -210,12 +210,12 @@ typedef struct TransitionState {
 		   its per-location blocks (scatter.c), and the hybrid-PRD tables
 		   --                                             ---------- */
 
-	float    **phi, **phi_Q, **phi_U, **phi_V, **psi_Q, **psi_U, **psi_V;
-	double    *wphi, *Qelast, **rho_prd, **frac;
-	struct Ng *Ng_prd;
-	FILE      *fp_GII;
-	long      *prd_block;
-	int      **id0, **id1;
+	float              **phi, **phi_Q, **phi_U, **phi_V, **psi_Q, **psi_U, **psi_V;
+	double              *wphi, *Qelast, **rho_prd, **frac;
+	struct Ng           *Ng_prd;
+	struct RHBlockStore *prd_store; /* the weights (store.h), NULL until the first PRD call */
+	long                *prd_block;
+	int                **id0, **id1;
 } TransitionState;
 
 typedef struct AtomState {

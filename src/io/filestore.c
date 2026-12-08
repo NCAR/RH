@@ -269,6 +269,7 @@ rh_status rhAttachStores(RHState *rh)
 
 	if (rh->model.input.background_store == BG_STORE_FILE && rh->solver.background.store == NULL)
 		rh->solver.background.store = fileStoreCreate();
+	rh->solver.factories.prd_weights = fileBlockStoreCreate; /* Q-76 b: made when a line asks for it */
 	return RH_OK;
 }
 /* ------- end ---------------------------- fileStore.c ----------- */

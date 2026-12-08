@@ -53,26 +53,28 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    converted.toml and convert.log stay in the candidate's run
                    directories and are excluded from the comparison. A conversion
                    that fails fails the case.
-  --store memory   (Q-75 a2) the candidate keeps the background opacities in
-                   memory: as --via-toml, but the harness first deletes from the
-                   converted TOML the lines that select the file store
-                   (`store`, `file` and `reuse` of [storage.background], a
-                   `background_file` of [ray]); a line that is not there is an
-                   error of the harness. The only value besides the default,
+  --store memory   (Q-75 a2, Q-76 b) the candidate keeps the background opacities
+                   and the PRD weights in memory: as --via-toml, but the harness
+                   first deletes from the converted TOML the lines that select the
+                   file store (`store`, `file` and `reuse` of [storage.background],
+                   a `background_file` of [ray], `store` of [storage.prd_weights]);
+                   a line that is not there is an error of the harness. The only value besides the default,
                    `file`. Implies --via-toml. Runs the 1-D and 2-D cases, the
                    ray cases, non_ice, lte_nh, boundary_tail (2-D), 2d/mem and
                    kurucz_blank; the 3-D cases are skipped (cost). Per case:
                    the candidate directory has no background.dat and no brs.out
-                   (nor background.ray),
-                   and its log says "Background opacities kept in memory". The
+                   (nor background.ray, nor PRD_*.dat),
+                   and its log says "Background opacities kept in memory" (and, where
+                   the baseline wrote PRD weight files, "PRD weights of ... kept in
+                   memory"). The
                    spectra at 1 thread are compared as with --exact; with
                    --exact-all background.dat and brs.out (and the ray run's
                    background.ray) may be missing on the candidate side (only; any other file on one side still
-                   fails). Ray cases: the ray run recomputes the background,
+                   fails; PRD_*.dat likewise). Ray cases: the ray run recomputes the background,
                    so the ray files (spectra) are compared at 1e-9 (--tol)
                    instead of byte for byte. 2d/mem: the limit is
                    (baseline + B) * max(memtol, 1.15), B = the baseline's
-                   background.dat
+                   background.dat and PRD_*.dat
   --allow-missing NAMES
                    comma-separated names or glob patterns of files that may
                    exist on one side only (with --exact-all)
@@ -118,6 +120,7 @@ if sys.version_info < (3, 8):
              "Run it with a newer python3."
              % (sys.version_info[0], sys.version_info[1], sys.executable))
 
+import glob
 import mmap
 import os
 import re
@@ -402,15 +405,17 @@ class Suite:
 
     # The files of the file store: not written (and not changed by a ray run)
     # by a run with the memory store (background.ray: the baseline's ray run
-    # with a field writes the recomputed background there)
-    BACKGROUND_FILES = ("background.dat", "brs.out", "background.ray")
+    # with a field writes the recomputed background there; PRD_*.dat: the weights
+    # of the PRD lines, Q-76 b)
+    BACKGROUND_FILES = ("background.dat", "brs.out", "background.ray", "PRD_*.dat")
 
     @staticmethod
     def memory_toml(path):
         """--store memory: delete from the converted TOML in path the lines that
         select the file store: `store`, `file` and `reuse` of [storage.background]
         (`store` and `file` must be there; the converter writes `reuse` only
-        for some cases) and a `background_file` of [ray] (optional).
+        for some cases), a `background_file` of [ray] (optional) and the `store`
+        of [storage.prd_weights] (must be there).
         An AssertionError when a required line is not there."""
         with open(path, newline="") as f:
             lines = f.read().split("\n")
@@ -422,30 +427,37 @@ class Suite:
             key = re.match(r"\s*([A-Za-z_][\w-]*)\s*=", l)
             key = key.group(1) if key else ""
             if (table == "storage.background" and key in ("store", "file", "reuse")) or \
+                    (table == "storage.prd_weights" and key == "store") or \
                     (table == "ray" and key == "background_file"):
                 found.add((table, key))
                 continue
             out.append(l)
-        need = {("storage.background", k) for k in ("store", "file")}
+        need = {("storage.background", k) for k in ("store", "file")} | {("storage.prd_weights", "store")}
         assert need <= found, "%s: no line %s to delete for the memory store" % (
             os.path.basename(path), sorted(need - found))
         with open(path, "w", newline="") as f:
             f.write("\n".join(out))
 
-    def check_memory(self, cid, d):
+    def check_memory(self, cid, d, bdir=None):
         """--store memory: the candidate's run directory d has neither background.dat,
-        brs.out nor background.ray, and its log (the main run's) says that the background is kept in memory."""
+        brs.out, background.ray nor PRD_*.dat, and its log (the main run's) says that the background is
+        kept in memory, and, if the baseline's directory bdir has PRD weight files, that the PRD weights are."""
         if not self.memory:
             return
-        problems = ["%s exists" % f for f in self.BACKGROUND_FILES if os.path.lexists(os.path.join(d, f))]
+        problems = ["%s exists" % f for f in self.BACKGROUND_FILES if glob.glob(os.path.join(d, f))]
+        prd = bdir is not None and bool(glob.glob(os.path.join(bdir, "PRD_*.dat")))
         try:
             with open(os.path.join(d, "log.log"), errors="replace") as f:
-                if "Background opacities kept in memory" not in f.read():
-                    problems.append('log lacks "Background opacities kept in memory"')
+                log = f.read()
+            if "Background opacities kept in memory" not in log:
+                problems.append('log lacks "Background opacities kept in memory"')
+            if prd and not re.search(r"PRD weights of \S+ \d+-\d+ kept in memory", log):
+                problems.append('log lacks "PRD weights of ... kept in memory"')
         except OSError as e:
             problems.append("no log: %s" % e)
         self.record("FAIL" if problems else "PASS", "%s memory store" % cid,
-                    "; ".join(problems) or "no background.dat, no brs.out, background kept in memory", [d])
+                    "; ".join(problems) or "no background.dat, no brs.out%s, background%s kept in memory" % (
+                        ", no PRD_*.dat" if prd else "", " and PRD weights" if prd else ""), [d])
 
     def problem(self):
         return run.log_problem(os.path.join(self.rundir, "log.log"))
@@ -499,7 +511,7 @@ class Suite:
             return
         ok, text = self.compare(B1, C1, geom, exact=self.exact)
         self.record("PASS" if ok else "FAIL", "%s candidate N=1 vs baseline" % cid, text, [B1, C1])
-        self.check_memory(cid, C1)
+        self.check_memory(cid, C1, B1)
         self.compare_all(cid, B1, C1)
 
         for n in self.threads:
@@ -609,16 +621,17 @@ class Suite:
         limit = bm * float(self.o["memtol"])
         if self.memory:
             # the candidate holds the background in its own memory: about the size of the baseline's file
-            bg = os.path.getsize(os.path.join(B, "background.dat")) / 1048576
+            bg = sum(os.path.getsize(f) for f in glob.glob(os.path.join(B, "background.dat")) +
+                     glob.glob(os.path.join(B, "PRD_*.dat"))) / 1048576
             # the sum is an estimate of the candidate's peak (131 MB against a limit of 136 MB at
             # x1.05): x1.15 here absorbs 10% of noise of the peak RSS (--memtol may raise it further)
             factor = max(float(self.o["memtol"]), MEMTOL_STORE)
             limit = (bm + bg) * factor
-            note += ("; memory store: B = %.1f MB (the baseline's background.dat) added to the baseline,"
+            note += ("; memory store: B = %.1f MB (the baseline's background.dat and PRD_*.dat) added to the baseline,"
                      " limit x%s" % (bg, factor))
         text = "candidate %d MB vs baseline %d MB (%s)" % (cm, bm, note)
         self.record("PASS" if cm <= limit else "FAIL", "2d/mem peak memory", text, [B, C])
-        self.check_memory("2d/mem", C)
+        self.check_memory("2d/mem", C, B)
         self.compare_all("2d/mem", B, C)
 
     def run_kurucz_blank_case(self):

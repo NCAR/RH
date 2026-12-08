@@ -621,8 +621,7 @@ static void freeLineAtmosState(RHState *rh, TransitionState *ls)
 	ls->rho_prd = NULL;
 	if (ls->Ng_prd != NULL) NgFree(rh, ls->Ng_prd);
 	ls->Ng_prd = NULL;
-	if (ls->fp_GII != NULL) fclose(ls->fp_GII);
-	ls->fp_GII = NULL;
+	blockStoreDestroy(&ls->prd_store);
 	free(ls->prd_block);
 	ls->prd_block = NULL;
 }

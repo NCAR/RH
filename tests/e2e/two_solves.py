@@ -22,11 +22,12 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          also between the Background() calls of SOLVE_NE = ITERATION,
          where restoring them would change results at rounding level;
          not in ctest (Q-67)
-  freshmem  as fresh, with the memory store of the background in each state
-         (RH_TWO_SOLVES_STORE=memory, Q-75 a2: a second solve, a fresh
-         state, the free; no leak, the heap as after run 1): every file
-         of rh's but background.dat and brs.out identical (neither is
-         written), the log says "kept in memory" once per state, the log
+  freshmem  as fresh, with the memory stores of the background and of the PRD
+         weights in each state (RH_TWO_SOLVES_STORE=memory, Q-75 a2, Q-76 b:
+         a second solve, a fresh state, the free; no leak, the heap as after
+         run 1): every file of rh's but background.dat, brs.out and PRD_*.dat
+         identical (none is written), the log says "kept in memory" once per
+         state (the background, and each PRD line), the log
          is not compared (it has the size line), no file descriptor
   grow   as other, but from FALA_80 (80 depth points) to FAL-C (82): a
          larger second atmosphere, for the buffers sized by the first
@@ -440,9 +441,11 @@ for mode in modes:
         optional = [f for f in ref.files if f in BACKGROUND_FILES or f.startswith("PRD_")] \
             if mode == "solve" and run == 2 else ()
         if mode == "freshmem":
-            # the memory store writes neither background.dat nor brs.out: absent, not just optional
-            optional = [f for f in ref.files if f in MEMORY_ABSENT]
-            written = [f for f in MEMORY_ABSENT if f in os.listdir(os.path.join(d, f"run{run}"))]
+            # the memory stores write neither background.dat, brs.out nor the PRD weight files:
+            # absent, not just optional
+            optional = [f for f in ref.files if f in MEMORY_ABSENT or f.startswith("PRD_")]
+            written = [f for f in os.listdir(os.path.join(d, f"run{run}"))
+                       if f in MEMORY_ABSENT or f.startswith("PRD_")]
             if written:
                 notes.append(f"run {run} wrote {', '.join(written)} with the memory store")
         files = compare_files(ref, d, f"run{run}", optional)
@@ -481,6 +484,9 @@ for mode in modes:
         kept = sum("Background opacities kept in memory" in line for line in lines)
         if kept != 2:
             notes.append(f"'kept in memory' in the log {kept} times, not once per state")
+        prd = sum(bool(re.search(r"PRD weights of \S+ \d+-\d+ kept in memory", line)) for line in lines)
+        if prd != 4:
+            notes.append(f"'PRD weights of ... kept in memory' in the log {prd} times, not once per line and state")
     problem = log_problem(os.path.join(d, "out.log"))
     if problem and len(ended) == 2:
         notes.append(f"log: {problem}")

@@ -32,7 +32,9 @@
 		  of the legacy front end included (datapaths.c);
 	   -- storage.background.store = "file" is written for every
 		  conversion (the legacy front end has the file store only,
-		  Q-75); the keys of the later steps of the library track (Q-76
+		  Q-75), and storage.prd_weights.store = "file" too (Q-76 b: a
+		  converted run writes the PRD_*.dat files of the legacy run);
+		  the keys of the later steps of the library track (Q-76
 		  to Q-78) are not written: the interim behaviour of the reader is
 		  the legacy behaviour (readtoml.c); each of those steps
 		  extends this file.
@@ -269,6 +271,11 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 	} else if (!strcmp(kd->key, "storage.background.store")) {
 		/* --- The legacy front end has the file store only: written for
 			   every conversion, before the file (Q-75 a2) -- ---------- */
+
+		emit(C, table, name, "\"file\"");
+	} else if (!strcmp(kd->key, "storage.prd_weights.store")) {
+		/* --- The same for the PRD weights: one file per line, as the
+			   legacy front end writes them (Q-76 b) -- ---------------- */
 
 		emit(C, table, name, "\"file\"");
 	} else if (!strcmp(kd->key, "polarization.field_format")) {

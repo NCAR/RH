@@ -124,6 +124,11 @@ typedef struct {
 	ChemEquilState    chemequil;    /* physics/chemequil.c */
 	WorkCounters      work;         /* runtime/work.c */
 	GetCPUState       getcpu;       /* runtime/getcpu.c */
+
+	/* --- What the program made for the core to make its file stores
+		   with (rhAttachStores, store.h): the core never calls rh_io -- */
+
+	RHStoreFactories factories;
 } RHSolver;
 
 typedef struct RHState {
