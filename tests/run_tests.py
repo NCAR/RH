@@ -680,6 +680,80 @@ class Suite:
             else:
                 self.record("FAIL", "1d/non_ice ASan N=1", "rc=%d %s" % (rc, why), [self.rundir])
 
+    @staticmethod
+    def make_tail_atmos(src, dst, geom, Nspect, value=1.0e-9):
+        """A copy of the XDR atmosphere src with the boundary radiation after
+        the atmosphere data (Q-74 c): the shipped atmospheres end there, with
+        ZERO or THERMALIZED boundaries, so the continuation of the XDR stream
+        that the boundary reader makes is not exercised by them. 2-D: FIXED
+        horizontal boundaries and IRRADIATED top and bottom, the tail Itop,
+        Ibottom (Nspect x Nx), Ileft, Iright (Nspect x Nz); 3-D: IRRADIATED
+        top and bottom, Itop, Ibottom (Nspect x Nx*Ny). Every value is `value`.
+        Returns the number of doubles of the tail."""
+        with open(src, "rb") as f:
+            data = bytearray(f.read())
+        if geom == "2d":
+            Nx, Nz, NHydr = struct.unpack(">3i", data[:12])
+            Nspace = Nx * Nz
+            end = 24 + 8 * (Nx + Nz + 5 * Nspace + NHydr * Nspace)
+            data[12:24] = struct.pack(">3i", 0, 0, 0)           # FIXED, IRRADIATED, IRRADIATED
+            Ntail = Nspect * (2 * Nx + 2 * Nz)
+        else:
+            Nx, Ny, Nz, NHydr = struct.unpack(">4i", data[:16])
+            Nspace = Nx * Ny * Nz
+            end = 24 + 16 + 8 * (Nz + 6 * Nspace + NHydr * Nspace)
+            data[16:24] = struct.pack(">2i", 0, 0)              # IRRADIATED, IRRADIATED
+            Ntail = Nspect * 2 * Nx * Ny
+        if len(data) != end:
+            raise OSError("%s: %d bytes, the atmosphere data of its header end at %d" % (src, len(data), end))
+        data += struct.pack(">%dd" % Ntail, *([value] * Ntail))
+        with open(dst, "wb") as f:
+            f.write(data)
+        return Ntail
+
+    def run_tail_case(self, geom):
+        """An atmosphere with the boundary radiation in its file (2-D: FIXED
+        horizontal boundaries, IRRADIATED top and bottom; 3-D: IRRADIATED top
+        and bottom), made from the shipped one with the number of wavelengths
+        of a generating run; baseline and candidate read it (Q-74 c: the
+        program reads the tail from the file that the atmosphere left open),
+        and must agree."""
+        cid = "%s/boundary_tail" % geom
+        mods = ["N_MAX_ITER=2"]
+        G = self.prepare(geom, "tail_gen", "cand", "1", mods)
+        rc = self.execute(self.cand_bin, geom)
+        why = self.problem()
+        spec = os.path.join(G, "spectrum.out")
+        if not run.completed(rc) or why or not os.path.isfile(spec):
+            self.record("FAIL", "%s generating run" % cid, "rc=%d %s" % (rc, why or "no spectrum.out"), [G])
+            return
+        with open(spec, "rb") as f:
+            Nspect = struct.unpack(">i", f.read(4))[0]
+        with open(os.path.join(G, "keyword.input"), errors="replace") as f:
+            m = re.search(r"^[ \t]*ATMOS_FILE[ \t]*=[ \t]*(\S+)", f.read(), re.M)
+        if m is None:
+            self.record("FAIL", "%s generating run" % cid, "no ATMOS_FILE in keyword.input", [G])
+            return
+        atmos = os.path.join(G, m.group(1))
+        tail = os.path.join(self.work, "tail_%s.atmos" % geom)
+        self.make_tail_atmos(atmos, tail, geom, Nspect)
+        dirs = {}
+        for label, bin_dir, fatal in (("base", self.base_bin, False), ("cand", self.cand_bin, True)):
+            d = dirs[label] = self.prepare(geom, "tail", label, "1", mods + ["ATMOS_FILE=tail.atmos"])
+            # the modification time is in the atmosphere ID (atmos.out, brs.out, pops.*.out)
+            shutil.copy2(tail, os.path.join(d, "tail.atmos"))
+            rc = self.execute(bin_dir, geom)
+            why = self.problem()
+            if not run.completed(rc) or why:
+                if fatal:
+                    self.record("FAIL", "%s %s run" % (cid, label), "rc=%d %s" % (rc, why), [d])
+                else:
+                    self.record("SKIP", cid, "baseline run failed (rc=%d)" % rc)
+                return
+        ok, text = self.compare(dirs["base"], dirs["cand"], geom, exact=self.exact)
+        self.record("PASS" if ok else "FAIL", "%s vs baseline" % cid, text, [dirs["base"], dirs["cand"]])
+        self.compare_all(cid, dirs["base"], dirs["cand"])
+
     def guarded(self, name, case, *args):
         """Run a case; an OSError fails it and keeps the runs it made."""
         self.casedirs = []
@@ -777,6 +851,9 @@ class Suite:
                 self.guarded("%s/%s" % (geom, name), self.run_ray_case, name, geom, mods, ray_input)
         if self.selected("1d/non_ice"):
             self.guarded("1d/non_ice", self.run_non_ice_case)
+        for geom in ("2d", "3d"):
+            if self.selected("%s/boundary_tail" % geom):
+                self.guarded("%s/boundary_tail" % geom, self.run_tail_case, geom)
         if self.selected("2d/mem"):
             self.guarded("2d/mem", self.run_mem_case)
         if self.selected("1d/kurucz_blank"):
