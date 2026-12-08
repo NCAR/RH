@@ -6,8 +6,9 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Write and read molecular data of opacity package to output file.
-	   XDR (external data representation) version. --  -------------- */
+/* --- Write molecular data of opacity package to output file. XDR
+	   (external data representation) version. The file is read by the
+	   program (parseNonIce, rh_io), for NON_ICE. --   -------------- */
 
 #include <string.h>
 
@@ -49,32 +50,6 @@ rh_status writeMolecules(RHState *rh, char *fileName)
 	return status;
 }
 /* ------- end ---------------------------- writeMolecules.c -------- */
-
-/* ------- begin -------------------------- readMolecules.c --------- */
-
-rh_status readMolecules(RHState *rh, char *fileName)
-{
-	const char routineName[] = "readMolecules";
-
-	FILE     *fp_molecules;
-	XDR       xdrs;
-	rh_status status = RH_OK;
-
-	if (!strcmp(fileName, "none")) return RH_OK;
-
-	if ((fp_molecules = fopen(fileName, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, "readMolecules", "Unable to open intput file %s", fileName);
-	}
-	xdrstdio_create(&xdrs, fp_molecules, XDR_DECODE);
-
-	if (!xdr_molecules(rh, &xdrs, rh->model.molecules)) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s", fileName);
-	}
-	xdr_destroy(&xdrs);
-	fclose(fp_molecules);
-	return status;
-}
-/* ------- end ---------------------------- readMolecules.c --------- */
 
 /* ------- begin -------------------------- xdr_molecules.c --------- */
 

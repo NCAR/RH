@@ -30,7 +30,6 @@ radrate_xdr.c.o fclose
 radrate_xdr.c.o fopen
 radrate_xdr.c.o xdrstdio_create
 readatom.c.o fclose
-readatom.c.o fopen
 readb_xdr.c.o fclose
 readb_xdr.c.o fopen
 readb_xdr.c.o fread
@@ -43,8 +42,6 @@ readj.c.o mmap
 readj.c.o munmap
 readj.c.o pread
 readj.c.o pwrite
-readmolecule.c.o fclose
-readmolecule.c.o fopen
 scatter.c.o fclose
 scatter.c.o fopen
 scatter.c.o pread

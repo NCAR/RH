@@ -193,6 +193,7 @@ rh_status rhRunRay(RHState *rh, const GeometryProgram *gp)
 	RH_TRY(gp->init_rays(rh));
 	RH_TRY(readAbundance(rh));
 	RH_TRY(gp->read_atmos(rh));
+	RH_TRY(parseNonIce(rh)); /* the NON_ICE file, for this atmosphere (Q-74 b) */
 
 	if ((rh->atmos.Stokes && rh->model.input.StokesMode == FIELD_FREE) || rh->model.input.backgr_pol) {
 

@@ -297,6 +297,7 @@ static void freeAll(RHState *rh)
 static void readAtmosphere(RHState *rh)
 {
 	ExitOnError(rh, gp->read_atmos(rh));
+	ExitOnError(rh, parseNonIce(rh)); /* the NON_ICE file, for this atmosphere (Q-74 b) */
 	if (rh->atmos.Stokes) gp->Bproject(rh);
 }
 /* ------- end ---------------------------- readAtmosphere.c -------- */

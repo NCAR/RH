@@ -14,6 +14,7 @@
 #include "inputs.h"
 #include "state.h"
 #include "options.h"
+#include "atmos.h"
 #include "datapaths.h"
 
 /* --- The directory of the installed tables (CMake sets it to
@@ -83,6 +84,11 @@ void dataLegacyDefaults(RHState *rh)
 	int n;
 
 	snprintf(rh->options.data.dir, sizeof(rh->options.data.dir), "%s", LEGACY_DATA_DIR);
+
+	/* --- NON_ICE reads the file a run writes, in the working directory
+		   (B-105: the legacy front end has no keyword for the name) -- */
+
+	snprintf(rh->model.input.nonIceFile, sizeof(rh->model.input.nonIceFile), "%s", MOLECULAR_CONCENTRATION_FILE);
 	for (n = 0; n < DATA_NPATHS; n++) {
 		const DataPath *p = &dataPaths[n];
 		char           *path;

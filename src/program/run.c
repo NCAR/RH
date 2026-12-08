@@ -67,6 +67,7 @@ rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode
 	RH_TRY(gp->init_rays(rh));
 	RH_TRY(readAbundance(rh));
 	RH_TRY(gp->read_atmos(rh));
+	RH_TRY(parseNonIce(rh)); /* the NON_ICE file, for this atmosphere (Q-74 b) */
 	if (rh->atmos.Stokes) gp->Bproject(rh);
 	if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver.geometry));
 

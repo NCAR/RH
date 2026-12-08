@@ -207,7 +207,8 @@ endif()
 add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c
             ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c
-            ${RH_SRC}/io/readtables.c ${RH_SRC}/io/readmodelfiles.c ${RH_SRC}/io/datapaths.c)
+            ${RH_SRC}/io/readtables.c ${RH_SRC}/io/readmodelfiles.c ${RH_SRC}/io/datapaths.c
+            ${RH_SRC}/io/readspecies.c)
 target_link_libraries(rh_io PUBLIC rh)
 
 # The physics tables (Q-74 a): the files of Atoms/ that the core needs are

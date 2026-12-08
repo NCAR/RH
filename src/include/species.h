@@ -1,0 +1,189 @@
+/* ------- file: -------------------------- species.h ---------------
+
+	   The atoms, molecules and the NON_ICE file of a run, as the
+	   program reads them (Q-74 b, phase 5 of the library track): the
+	   parsers are in rh_io (src/io/readspecies.c) and fill the plain
+	   structures below with everything the files say, before the
+	   model is built (rhReadData); the builders in the core
+	   (readatom.c, readmolecule.c, collision.c, background.c) make the
+	   model from them where the model was built before, and open no
+	   file. The parsed data are the model's (rh->model.files): each
+	   atom and molecule is freed as soon as it is built, the rest by
+	   freeModel.
+
+	   Rule R, as for the tables (tables.h): a file that is named and
+	   cannot be opened is recorded as absent (path, errno), and the
+	   core fails where it first needs it, with the message the
+	   reader gave before; a file that opens and does not parse is an
+	   error of the parser. What depends on the options or on the
+	   model (the element lookup, the polarization flags, the SI
+	   units of an atom, the wavelength grids) is the builder's.
+
+	   --------------------------                      ----------RH-- */
+
+#ifndef __SPECIES_H__
+#define __SPECIES_H__
+
+#include "rh.h"
+#include "atom.h"
+#include "inputs.h"
+
+/* --- A file that is named: its path as the list gave it, present
+	   when it was opened and parsed, err the errno of the open that
+	   failed -- ----------------------------------------------------- */
+
+typedef struct {
+	char  *path;
+	bool_t present;
+	int    err;
+} SpeciesFile;
+
+/* --- One atom file, as it is written. Energies are in cm^-1, the
+	   transitions as the file gives them (level indices in either
+	   order), strings as read -- ------------------------------------ */
+
+typedef struct {
+	int     j, i, Nlambda, Ncomponent;
+	double  f, qcore, qwing, cvdWaals[4], Grad, cStark, g_Lande_eff;
+	char    shape[20], symm[20], vdW[20];
+	bool_t  composite;
+	double *c_shift, *c_fraction; /* Ncomponent of a composite line */
+} ParsedLine;
+
+typedef struct {
+	int     j, i, Nlambda, Ndup;
+	double  alpha0, lambdamin;
+	char    nuDep[20];
+	bool_t  hydrogenic;
+	double *lambda, *alpha; /* Nlambda long (an explicit table: as read, repeated rows dropped, Ndup of them) */
+} ParsedContinuum;
+
+typedef struct {
+	int    j, i;
+	double strength, Trad;
+	char   option[20];
+} ParsedFixed;
+
+/* --- One record of the collision section (MULTI's GENCOL format) as
+	   the file gives it: the keyword, the levels as written, the
+	   coefficients (Nitem; a table's values), the temperature grid in
+	   force for a table (copy), the rows of BADNELL (Nrow x Ncoef) and
+	   AR85-CDI (Nrow x 5), and the SUMMERS factor in force -- ------- */
+
+typedef struct {
+	char    keyword[16];
+	bool_t  table;
+	int     i1, i2, Nitem, Nrow, Ncoef;
+	double *coeff, *T, **rows, sumscl;
+} ParsedCollRecord;
+
+typedef struct {
+	int               N;
+	ParsedCollRecord *rec;
+} ParsedCollision;
+
+typedef struct {
+	SpeciesFile      file;
+	bool_t           active;                /* the collision section is parsed for an active atom only */
+	char             ID[ATOM_ID_WIDTH + 1]; /* upper case, two characters wide */
+	int              Nlevel, Nline, Ncont, Nfixed;
+	double          *E, *g; /* E in cm^-1 */
+	int             *stage;
+	char           **label;
+	ParsedLine      *line;
+	ParsedContinuum *cont;
+	ParsedFixed     *fixed;
+	ParsedCollision  coll;
+} ParsedAtom;
+
+/* --- One molecule file with its line lists. The molecule's own fields
+	   are those of the file in the units of the model (Ediss in J);
+	   mol.pt_index, the weight, the lines' molecule pointers and the
+	   active-molecule grids are made by the builder. element[n] is the
+	   upper-case symbol of constituent n (padded to two characters),
+	   mol.pt_count[n] its count. Each line list is parsed into
+	   MolecularLine records (polarizable is TRUE when the record has
+	   Zeeman data: the builder lets grid_polarized decide) -- ------- */
+
+#define PARSED_ELEMENT_ID 16
+
+typedef struct {
+	SpeciesFile    file;
+	int            N; /* lines */
+	char           type[25];
+	MolecularLine *mrt;
+} ParsedMolLines;
+
+typedef struct {
+	SpeciesFile file;
+	Molecule    mol;
+	char (*element)[PARSED_ELEMENT_ID];
+	int             Nlist;
+	ParsedMolLines *list;
+} ParsedMolecule;
+
+/* --- The NON_ICE file (molecules.out, B-105): the bytes the program
+	   read (absent if it cannot be opened), and what parseNonIce
+	   decoded from them for an atmosphere of Nspace points: per
+	   molecule Nv, NJ, Ediss, Tmin, Tmax and the populations n, and
+	   nHmin. The identifiers and energy tables of the file are
+	   dropped, as they always were -- ------------------------------- */
+
+typedef struct {
+	SpeciesFile    file;
+	unsigned char *bytes;
+	size_t         size;
+} NonIceFile;
+
+typedef struct {
+	int    Nv, NJ;
+	double Ediss, Tmin, Tmax, *n;
+} NonIceMolecule;
+
+typedef struct {
+	bool_t          parsed;
+	int             Nspace, Nmolecule;
+	NonIceMolecule *mol;
+	double         *nHmin;
+} NonIce;
+
+typedef struct {
+	int             Natom, Nmolecule; /* the lists of the options when read (-1: not read) */
+	ParsedAtom     *atom;
+	ParsedMolecule *molecule;
+	NonIceFile      nonIceFile;
+	NonIce          nonIce;
+} ParsedSpecies;
+
+/* --- Core side (model/modelfiles.c, readatom.c, readmolecule.c,
+	   collision.c, background.c) -- ---------------------------------- */
+
+void                   freeParsedAtom(RHState *rh, ParsedAtom *pa);
+void                   freeParsedMolecule(ParsedMolecule *pm);
+void                   freeParsedCollision(RHState *rh, ParsedCollision *pc);
+void                   freeParsedSpecies(RHState *rh);
+void                   freeNonIce(NonIce *ni);
+RH_NODISCARD rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa);
+RH_NODISCARD rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, bool_t active);
+RH_NODISCARD rh_status buildCollisionData(RHState *rh, Atom *atom, ParsedCollision *pc);
+RH_NODISCARD rh_status applyNonIce(RHState *rh);
+
+/* --- rh_io side (src/io/readspecies.c): rhReadSpecies reads the atom
+	   and molecule files of the lists of the options and the bytes of
+	   the NON_ICE file into rh->model.files.species (rhReadData calls
+	   it after the model files); parseNonIce decodes the bytes for the
+	   atmosphere just read and is called by the program after every
+	   atmosphere read. The parsers of the single files are exported
+	   for the unit tests: each fills its argument and leaves a file
+	   that cannot be opened as absent (RH_OK) -- ------------------- */
+
+RH_NODISCARD rh_status rhReadSpecies(RHState *rh);
+RH_NODISCARD rh_status parseNonIce(RHState *rh);
+RH_NODISCARD rh_status parseAtomFile(RHState *rh, const char *path, bool_t active, ParsedAtom *pa);
+RH_NODISCARD rh_status parseCollisionData(RHState *rh, const char *atomID, FILE *fp, ParsedCollision *pc);
+RH_NODISCARD rh_status parseMoleculeFile(RHState *rh, const char *path, ParsedMolecule *pm);
+RH_NODISCARD rh_status parseMolecularLines(RHState *rh, const char *path, ParsedMolLines *list);
+RH_NODISCARD rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size, const char *path,
+										int Nspace, NonIce *ni);
+
+#endif /* !__SPECIES_H__ */

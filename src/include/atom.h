@@ -304,7 +304,6 @@ void                   OHCH_bf_check(RHState *rh);
 RH_NODISCARD rh_status statEquil(RHState *rh, Atom *atom, int isum);
 RH_NODISCARD rh_status updatePopulations(RHState *rh, int niter, double *dpopsmax);
 
-RH_NODISCARD rh_status readCollisionData(RHState *rh, Atom *atom, FILE *fp_atom);
 RH_NODISCARD rh_status CollisionRate(RHState *rh, Atom *atom);
 void                   freeCollisionData(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status fone(RHState *rh, double x, double *f);
@@ -346,7 +345,6 @@ RH_NODISCARD rh_status getProfiles(RHState *rh);
 RH_NODISCARD rh_status Profile(RHState *rh, AtomicLine *line);
 RH_NODISCARD rh_status readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi);
 RH_NODISCARD rh_status writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi);
-RH_NODISCARD rh_status readAtom(RHState *rh, Atom *atom, char *atomFileName);
 RH_NODISCARD rh_status readPopulations(RHState *rh, Atom *atom);
 void                   atomDepthArrays(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce);
