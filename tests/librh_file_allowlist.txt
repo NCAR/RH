@@ -11,9 +11,6 @@
 abundance.c.o fclose
 abundance.c.o fopen
 atmosmodel.c.o fclose
-backgropac_xdr.c.o fclose
-backgropac_xdr.c.o fopen
-backgropac_xdr.c.o xdrstdio_create
 background.c.o close
 background.c.o fclose
 background.c.o fopen

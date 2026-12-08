@@ -174,7 +174,7 @@ set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac
 set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
 set(rh_model atmosmodel freerun getlambda options sortlambda tables)
-set(rh_io_srcs abundance backgropac_xdr brs_xdr getline pops_xdr
+set(rh_io_srcs abundance brs_xdr getline pops_xdr
   radrate_xdr readatom readb_xdr readj readmolecule readvalue
   writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr
   writemetal_xdr writemolec_xdr writeopac_xdr writespect_xdr)
