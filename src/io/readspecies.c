@@ -357,9 +357,9 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 	const char   routineName[] = "readAtom";
 	register int kr, kf, la, n;
 
-	char inputLine[MAX_LINE_SIZE], IDTok[ATOM_ID_SIZE + 1];
-	char shapeTok[PARSED_STRING_SIZE + 1], symmTok[PARSED_STRING_SIZE + 1],
-		vdWTok[PARSED_STRING_SIZE + 1], nuDepTok[PARSED_STRING_SIZE + 1], optionTok[PARSED_STRING_SIZE + 1];
+	char inputLine[MAX_LINE_SIZE], IDTok[FIELD_SCRATCH_SIZE];
+	char shapeTok[FIELD_SCRATCH_SIZE], symmTok[FIELD_SCRATCH_SIZE],
+		vdWTok[FIELD_SCRATCH_SIZE], nuDepTok[FIELD_SCRATCH_SIZE], optionTok[FIELD_SCRATCH_SIZE];
 	int              i, j, Nlevel, Nline, Ncont, Nfixed, Nread, Nrequired, checkPoint, Ndup;
 	ParsedLine      *line;
 	ParsedContinuum *continuum;
@@ -382,7 +382,7 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 	/* --- Read atom ID and convert to uppercase --     -------------- */
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
-	Nread = sscanf(inputLine, SCAN_TOKEN(ATOM_ID_SIZE), IDTok);
+	Nread = sscanf(inputLine, SCAN_FIELD, IDTok);
 	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
 	RH_TRY_GOTO(result, failed, copyToken(rh, routineName, atom_file, "atom ID", pa->ID, sizeof(pa->ID), IDTok));
 	for (n = 0; n < (int) strlen(pa->ID); n++)
@@ -430,7 +430,7 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 
 		RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine,
-					   "%d %d %lf " SCAN_TOKEN(PARSED_STRING_SIZE) " %d " SCAN_TOKEN(PARSED_STRING_SIZE) " %lf %lf " SCAN_TOKEN(PARSED_STRING_SIZE) " %lf %lf %lf %lf %lf %lf %lf",
+					   "%d %d %lf " SCAN_FIELD " %d " SCAN_FIELD " %lf %lf " SCAN_FIELD " %lf %lf %lf %lf %lf %lf %lf",
 					   &line->j, &line->i, &line->f, shapeTok, &line->Nlambda, symmTok,
 					   &line->qcore, &line->qwing, vdWTok,
 					   &line->cvdWaals[0], &line->cvdWaals[1],
@@ -483,7 +483,7 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 		continuum = pa->cont + kr;
 
 		RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
-		Nread = sscanf(inputLine, "%d %d %lf %d " SCAN_TOKEN(PARSED_STRING_SIZE) " %lf",
+		Nread = sscanf(inputLine, "%d %d %lf %d " SCAN_FIELD " %lf",
 					   &j, &i, &continuum->alpha0, &continuum->Nlambda,
 					   nuDepTok, &continuum->lambdamin);
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 6, routineName, checkPoint = 5));
@@ -557,7 +557,7 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 			fixed = pa->fixed + kf;
 
 			RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, COMMENT_CHAR, inputLine));
-			Nread = sscanf(inputLine, "%d %d %lf %lf " SCAN_TOKEN(PARSED_STRING_SIZE),
+			Nread = sscanf(inputLine, "%d %d %lf %lf " SCAN_FIELD,
 						   &j, &i, &fixed->strength,
 						   &fixed->Trad, optionTok);
 			RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 5, routineName, checkPoint = 6));
@@ -648,12 +648,12 @@ rh_status parseMolecularLines(RHState *rh, const char *line_data, ParsedMolLines
 	register int kr;
 
 	/* --- The tokens of the first line and the branch go to scratch
-		   buffers one longer than their fields (SCAN_TOKEN, B-95): the
-		   branch is one letter (the CO data fill its two bytes) -- --- */
+		   buffers of a line's size (SCAN_FIELD, B-95): the branch is
+		   one letter (the CO data fill its two bytes) -- ----------- */
 
 	char inputLine[MAX_LINE_SIZE], branchStr[BRANCH_SIZE], type_string[PARSED_TYPE_SIZE],
-		format_string[PARSED_FORMAT_SIZE], branchTok[BRANCH_SIZE + 1], typeTok[PARSED_TYPE_SIZE + 1],
-		formatTok[PARSED_FORMAT_SIZE + 1], Lambdai[2], Lambdaj[2], Hundi[2], Hundj[2];
+		format_string[PARSED_FORMAT_SIZE], branchTok[FIELD_SCRATCH_SIZE], typeTok[FIELD_SCRATCH_SIZE],
+		formatTok[FIELD_SCRATCH_SIZE], Lambdai[2], Lambdaj[2], Hundi[2], Hundj[2];
 	enum type      line_type;
 	int            Nrt, Nread, Nrequired, checkPoint, isotope, Nlambda, Ji, Jj;
 	double         dipole, C, strength, gf, qwing, lambda_air, log_gf, lambda0;
@@ -675,7 +675,7 @@ rh_status parseMolecularLines(RHState *rh, const char *line_data, ParsedMolLines
 	/* --- Get count, type, and format of the lines in this file -- -- */
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_lines, COMMENT_CHAR, inputLine));
-	Nread = sscanf(inputLine, "%d " SCAN_TOKEN(PARSED_TYPE_SIZE) " " SCAN_TOKEN(PARSED_FORMAT_SIZE), &Nrt,
+	Nread = sscanf(inputLine, "%d " SCAN_FIELD " " SCAN_FIELD, &Nrt,
 				   typeTok, formatTok);
 	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 3, routineName, checkPoint = 1));
 	RH_TRY_GOTO(result, failed, copyToken(rh, routineName, line_data, "line list type", type_string, sizeof(type_string), typeTok));
@@ -710,7 +710,7 @@ rh_status parseMolecularLines(RHState *rh, const char *line_data, ParsedMolLines
 			mrt->qwing   = qwing;
 
 			RH_TRY_GOTO(result, failed, getLine(rh, fp_lines, COMMENT_CHAR, inputLine));
-			Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf %lf %d %d " SCAN_TOKEN(BRANCH_SIZE) " %d %d",
+			Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf %lf %d %d " SCAN_FIELD " %d %d",
 						   &mrt->lambda0, &dipole, &mrt->Aji, &mrt->Ei, &gf,
 						   &strength, &mrt->vj, &mrt->vi, branchTok, &Ji,
 						   &isotope);
@@ -986,8 +986,8 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	const char   routineName[] = "readMolecule";
 	register int n;
 
-	char inputLine[MAX_LINE_SIZE], fitStr[FIT_SIZE], fitTok[FIT_SIZE + 1], IDTok[MOLECULE_ID_SIZE + 1],
-		line_data[MAX_LINE_SIZE + 1], elementID[PARSED_ELEMENT_ID], elementTok[PARSED_ELEMENT_ID + 1], *token;
+	char inputLine[MAX_LINE_SIZE], fitStr[FIT_SIZE], fitTok[FIELD_SCRATCH_SIZE], IDTok[FIELD_SCRATCH_SIZE],
+		line_data[MAX_LINE_SIZE + 1], elementID[PARSED_ELEMENT_ID], elementTok[FIELD_SCRATCH_SIZE], *token;
 	int       Nread, Nrequired, checkPoint, Nalloc = 0;
 	FILE     *fp_molecule;
 	Molecule *molecule = &pm->mol;
@@ -1007,7 +1007,7 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	/* --- Read molecule ID --                           -------------- */
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
-	Nread = sscanf(inputLine, SCAN_TOKEN(MOLECULE_ID_SIZE), IDTok);
+	Nread = sscanf(inputLine, SCAN_FIELD, IDTok);
 	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
 	RH_TRY_GOTO(result, failed, copyToken(rh, routineName, fileName, "molecule ID", molecule->ID, sizeof(molecule->ID), IDTok));
 
@@ -1046,10 +1046,10 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 			goto failed;
 		}
 		elementTok[0] = '\0';
-		Nread         = sscanf(token, "%d" SCAN_TOKEN(PARSED_ELEMENT_ID), molecule->pt_count + n, elementTok);
+		Nread         = sscanf(token, "%d" SCAN_FIELD, molecule->pt_count + n, elementTok);
 		if (Nread == 0) {
 			molecule->pt_count[n] = 1;
-			Nread                 = sscanf(token, SCAN_TOKEN(PARSED_ELEMENT_ID), elementTok);
+			Nread                 = sscanf(token, SCAN_FIELD, elementTok);
 		}
 		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, fileName, "element symbol", elementID, sizeof(elementID), elementTok));
 		UpperCase(elementID);
@@ -1071,7 +1071,7 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 		   partition function and molecular equilibrium constant -- -- */
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, COMMENT_CHAR, inputLine));
-	Nread = sscanf(inputLine, SCAN_TOKEN(FIT_SIZE), fitTok);
+	Nread = sscanf(inputLine, SCAN_FIELD, fitTok);
 	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 4));
 	RH_TRY_GOTO(result, failed, copyToken(rh, routineName, fileName, "fit type", fitStr, sizeof(fitStr), fitTok));
 	if (strstr(fitStr, "KURUCZ_70"))

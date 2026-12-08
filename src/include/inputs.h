@@ -299,16 +299,21 @@ RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *comment
 							   char *line);
 
 /* --- The text fields of the readers that fit a fixed buffer (B-95).
-	   SCAN_TOKEN(size) is the sscanf conversion "%<size>s" for a token
-	   that goes to a buffer of size characters (NUL included): it is
-	   read into a scratch buffer of size + 1, so that a token of size
-	   characters or more is seen as too long, and copyToken checks that
-	   and copies it, or fails with the file, the field and the limit
-	   (size - 1 characters) -- ----------------------------------- */
+	   SCAN_TOKEN(size) is the sscanf conversion "%<size>s". In the
+	   data readers a token is read with SCAN_FIELD into a scratch
+	   buffer of FIELD_SCRATCH_SIZE characters, as long as a line (a
+	   line is at most MAX_LINE_SIZE - 1 characters, B-106), so that
+	   the whole token is always read, however long, and copyToken
+	   checks it against the field and copies it, or fails with the
+	   file, the field and the limit -- --------------------------- */
 
 #define SCAN_TOKEN_STR_(w) #w
 #define SCAN_TOKEN_STR(w)  SCAN_TOKEN_STR_(w)
 #define SCAN_TOKEN(size)   "%" SCAN_TOKEN_STR(size) "s"
+
+#define FIELD_SCRATCH_SIZE MAX_LINE_SIZE
+#define SCAN_FIELD         SCAN_TOKEN(511)
+_Static_assert(MAX_LINE_SIZE == 512, "SCAN_FIELD is %511s: the width of a line buffer less one");
 
 RH_NODISCARD rh_status copyToken(RHState *rh, const char *routineName, const char *file,
 								 const char *field, char *dest, size_t size, const char *token);

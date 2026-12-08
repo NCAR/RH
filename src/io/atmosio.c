@@ -130,7 +130,7 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 	const char   routineName[] = "MULTIatmos";
 	register int k;
 
-	char      inputLine[MAX_LINE_SIZE], IDTok[ATMOS_ID_WIDTH + 1], scaleTok[ATMOS_SCALE_SIZE + 1];
+	char      inputLine[MAX_LINE_SIZE], IDTok[FIELD_SCRATCH_SIZE], scaleTok[FIELD_SCRATCH_SIZE];
 	int       Nread, nScale, Ndep, Nrequired, checkPoint;
 	FILE     *fp_atmos;
 	rh_status result = RH_OK;
@@ -148,12 +148,12 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 		   points --                                       ------------ */
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	Nread = sscanf(inputLine, SCAN_TOKEN(ATMOS_ID_WIDTH), IDTok);
+	Nread = sscanf(inputLine, SCAN_FIELD, IDTok);
 	if (Nread == 1)
 		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, rh->model.input.atmos_input, "atmosphere ID", d->ID, sizeof(d->ID), IDTok));
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	nScale = sscanf(inputLine, SCAN_TOKEN(ATMOS_SCALE_SIZE), scaleTok);
+	nScale = sscanf(inputLine, SCAN_FIELD, scaleTok);
 	Nread += nScale;
 	if (nScale == 1)
 		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, rh->model.input.atmos_input, "depth scale type", d->scaleStr, sizeof(d->scaleStr), scaleTok));

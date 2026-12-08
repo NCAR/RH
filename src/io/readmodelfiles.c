@@ -58,7 +58,7 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 		   characters. A line without the two items is an error -- --- */
 
 	const char routineName[] = "readAbundTable";
-	char       ID[ABUND_ID_LENGTH], IDTok[ABUND_ID_LENGTH + 1], line[MAX_LINE_SIZE];
+	char       ID[ABUND_ID_LENGTH], IDTok[FIELD_SCRATCH_SIZE], line[MAX_LINE_SIZE];
 	int        Nalloc = 0;
 	double     abund;
 	FILE      *fp_abund;
@@ -73,7 +73,7 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 		return RH_OK;
 	}
 	while (getLineOrEOF(fp_abund, COMMENT_CHAR, line) != EOF) {
-		if (sscanf(line, SCAN_TOKEN(ABUND_ID_LENGTH) " %lf", IDTok, &abund) != 2)
+		if (sscanf(line, SCAN_FIELD " %lf", IDTok, &abund) != 2)
 			status = Fail(rh, RH_E_DATA, routineName, "Unable to read input file %s", filename);
 		else
 			status = copyToken(rh, routineName, filename, "element symbol", ID, sizeof(ID), IDTok);
@@ -257,7 +257,7 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 
 	const char    routineName[] = "readKuruczFile";
 	const char   *commentChar   = COMMENT_CHAR;
-	char          Gvalues[20 + 1], elem_code[KURUCZ_CODE_SIZE], codeTok[KURUCZ_CODE_SIZE + 1];
+	char          Gvalues[20 + 1], elem_code[KURUCZ_CODE_SIZE], codeTok[FIELD_SCRATCH_SIZE];
 	int           Nline, Nread, Nrequired, checkPoint;
 	KuruczRecord *rec;
 	FILE         *fp_linelist;
@@ -288,7 +288,7 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 			memset(rec, 0, sizeof(*rec));
 
 			codeTok[0] = '\0';
-			Nread      = sscanf(inputLine, "%lf %lf " SCAN_TOKEN(KURUCZ_CODE_SIZE) " %lf", &rec->lambda_air,
+			Nread      = sscanf(inputLine, "%lf %lf " SCAN_FIELD " %lf", &rec->lambda_air,
 								&rec->gf, codeTok, &rec->Ei);
 			if ((status = copyToken(rh, routineName, filename, "element code", elem_code, sizeof(elem_code),
 									codeTok)) != RH_OK) {

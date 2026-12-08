@@ -59,7 +59,7 @@ rh_status getLine(RHState *rh, FILE *inputFile, const char *commentChar, char *l
 rh_status copyToken(RHState *rh, const char *routineName, const char *file, const char *field,
 					char *dest, size_t size, const char *token)
 {
-	/* --- A token that was read with SCAN_TOKEN(size) into a scratch
+	/* --- A token that was read with SCAN_FIELD into a scratch
 		   buffer: copied into dest (size characters, NUL included), or
 		   an error if it does not fit (B-95), where the sscanf of old
 		   overran the buffer -- ------------------------------------ */

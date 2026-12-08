@@ -454,6 +454,90 @@ static void testFiles(void)
 	free(k21);
 }
 
+/* --- A token far over its limit (twice the limit, the limit and 30, 300 characters)
+	   gives the same message as one that is one over: the width of the
+	   scan never splits a token into the next field -- -------------- */
+
+typedef enum { K_ATOM,
+			   K_ABUND,
+			   K_KURUCZ,
+			   K_ATMOS,
+			   K_MOLECULE,
+			   K_LINES } FarKind;
+
+static const struct {
+	FarKind     kind;
+	const char *routine, *field, *format; /* format: the file's text, %s is the token */
+	int         limit;
+} farCases[] = {
+	{K_ATOM, "readAtom", "atom ID", "%s\n2 0 0 0\n" LEVELS_2, 2},
+	{K_ATOM, "readAtom", "line-shape string", "H\n2 1 0 0\n" LEVELS_2 "2 1 0.5 %s 5 SYMM 2.0 4.0 UNSOLD 0 0 0 0 1e8 0 0\n", 19},
+	{K_ATOM, "readAtom", "line-symmetry string", "H\n2 1 0 0\n" LEVELS_2 "2 1 0.5 VOIGT 5 %s 2.0 4.0 UNSOLD 0 0 0 0 1e8 0 0\n", 19},
+	{K_ATOM, "readAtom", "van der Waals string", "H\n2 1 0 0\n" LEVELS_2 "2 1 0.5 VOIGT 5 SYMM 2.0 4.0 %s 0 0 0 0 1e8 0 0\n", 19},
+	{K_ATOM, "readAtom", "wavelength dependence string", "H\n2 0 1 0\n" LEVELS_2 "2 1 6.3e-22 0 %s 91.0\n", 19},
+	{K_ATOM, "readAtom", "option string of a fixed transition", "H\n2 0 0 1\n" LEVELS_2 "2 1 1.0 5000.0 %s\n", 19},
+	{K_MOLECULE, "readMolecule", "molecule ID", "%s\n" H2_BODY, 10},
+	{K_MOLECULE, "readMolecule", "element symbol", "H2\n0\n2%s\n4.478\nKURUCZ_85\n1.0E+3 9.0E+3\n1 0.5\n1 -46.0\n", 15},
+	{K_MOLECULE, "readMolecule", "fit type", "H2\n0\n2H\n4.478\n%s\n1.0E+3 9.0E+3\n1 0.5\n1 -46.0\n", 19},
+	{K_LINES, "readMolecularLines", "line list type", "1 %s GOORVITCH94\n", 24},
+	{K_LINES, "readMolecularLines", "line list format", "1 VIBRATION_ROTATION %s\n", 14},
+	{K_LINES, "readMolecularLines", "branch", "1 VIBRATION_ROTATION GOORVITCH94\n11 4.0\n2143.27 0.1 34.0 0.0 0.1 0.1 1 0 %s 0 12\n", 1},
+	{K_ABUND, "readAbundTable", "element symbol", "H 12.00\n%s 3.0\n", 63},
+	{K_KURUCZ, "readKuruczFile", "element code", "630.2494 -1.236 %s 45595.083\n", 6},
+	{K_ATMOS, "MULTIatmos", "atmosphere ID", "%s\nMass\n4.44\n1\n-4.0 9000.0 1.0e10 0.0 1.0\n", 199},
+	{K_ATMOS, "MULTIatmos", "depth scale type", "TEST\n%s\n4.44\n1\n-4.0 9000.0 1.0e10 0.0 1.0\n", 20},
+};
+
+static void testFarOver(void)
+{
+	char        path[] = "test_scanwidths_XXXXXX", text[4096], what[160], buffer[KURUCZ_RECORD_LENGTH + 1];
+	int         nopen  = openFds(), c, v;
+	AtmosReader ctx;
+
+	atmosReaderInit(&ctx);
+	memset(buffer, 0, sizeof(buffer));
+	for (c = 0; c < (int) (sizeof(farCases) / sizeof(farCases[0])); c++) {
+		int sizes[3] = {2 * farCases[c].limit, farCases[c].limit + 30, 300};
+
+		for (v = 0; v < 3; v++) {
+			char     *token = repeat('Q', sizes[v]);
+			rh_status st    = RH_OK;
+			union {
+				ParsedAtom     a;
+				ParsedMolecule m;
+				ParsedMolLines l;
+				AbundTable     ab;
+				KuruczFile     k;
+				Atmos1DData    d;
+			} u;
+
+			snprintf(text, sizeof(text), farCases[c].format, token);
+			snprintf(what, sizeof(what), "%s of %d characters", farCases[c].field, sizes[v]);
+			strcpy(path, "test_scanwidths_XXXXXX");
+			writeFile(path, text);
+			memset(&u, 0, sizeof(u));
+			switch (farCases[c].kind) {
+			case K_ATOM: st = parseAtomFile(rh, path, FALSE, &u.a); break;
+			case K_MOLECULE: st = parseMoleculeFile(rh, path, &u.m); break;
+			case K_LINES: st = parseMolecularLines(rh, path, &u.l); break;
+			case K_ABUND: st = readAbundTable(rh, path, &u.ab); break;
+			case K_KURUCZ:
+				st = readKuruczFile(rh, path, buffer, &u.k);
+				free(u.k.path);
+				break;
+			case K_ATMOS:
+				snprintf(rh->model.input.atmos_input, sizeof(rh->model.input.atmos_input), "%s", path);
+				st = parseAtmos1D(rh, &ctx, &u.d);
+				break;
+			}
+			expectTooLong(st, farCases[c].routine, path, farCases[c].field, farCases[c].limit, nopen, what);
+			remove(path);
+			free(token);
+		}
+	}
+	atmosReaderClose(&ctx);
+}
+
 /* --- The list files: a file name that fills the line is read whole -- */
 
 static void testLists(void)
@@ -509,6 +593,25 @@ static void testLabels(void)
 	CHECK(!determinate_abo(rh, label, &l), "%s", "determinate_abo: a one-word label");
 	strcpy(label, "X 4s2.3d6.4p2 3PO");
 	(void) determinate_abo(rh, label, &l);
+
+	/* --- Kurucz line list: a last word shorter than two characters has
+		   no term to read: not determined, no read before the word --- */
+
+	{
+		RLK_level                level;
+		bool_t                   determined = TRUE;
+		static const char *const words[]    = {"A", "3", "[2P]", "7D"};
+		int                      k;
+
+		rh->model.input.RLK_explicit = FALSE;
+		for (k = 0; k < 4; k++) {
+			strcpy(label, words[k]);
+			memset(&level, 0, sizeof(level));
+			determined = TRUE;
+			CHECK_OK(RLKdet_level(rh, label, &level, &determined));
+			CHECK(determined == (k == 3), "RLKdet_level: label \"%s\" determined %d", label, (int) determined);
+		}
+	}
 }
 
 /* --- The shipped atom and molecule files parse: every field fits -- */
@@ -618,6 +721,7 @@ int main(void)
 	testAtom();
 	testMolecule();
 	testFiles();
+	testFarOver();
 	testLists();
 	testLabels();
 	testShipped();
