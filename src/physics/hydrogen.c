@@ -64,7 +64,7 @@ void distribute_nH(RHState *rh)
 	const char   routineName[] = "distribute_nH";
 	register int k, i;
 
-	char    config[4], *ptr;
+	char    config[ATOM_LABEL_SIZE + 1], *ptr; /* a label is at most ATOM_LABEL_WIDTH characters (B-95: four) */
 	int    *quantumNo, Nspace = rh->atmos.Nspace, iq;
 	double *g_total, g_i;
 
@@ -111,7 +111,8 @@ void distribute_nH(RHState *rh)
 		g_total   = (double *) callocOrAbort(rh->atmos.NHydr - 1, sizeof(double));
 
 		for (i = 0; i < rh->model.H->Nlevel - 1; i++) {
-			sscanf(rh->model.H->label[i], "H I %s", config);
+			config[0] = '\0';
+			sscanf(rh->model.H->label[i], "H I " SCAN_TOKEN(ATOM_LABEL_SIZE), config);
 			ptr = config;
 			while (isdigit(*ptr)) ptr++;
 			*ptr = ' ';

@@ -80,8 +80,11 @@ static char *copyString(const char *string)
 static rh_status readSpeciesList(RHState *rh, const char *routineName, const char *listFile,
 								 bool_t isAtom, SpeciesList *list)
 {
-	char filename[MAX_LINE_SIZE], actionKey[MAX_LINE_SIZE], popsKey[MAX_LINE_SIZE],
-		popsFile[MAX_LINE_SIZE], inputLine[MAX_LINE_SIZE];
+	/* --- The tokens are at most as long as the line: buffers one
+		   larger take any of them (B-95) -- ----------------------- */
+
+	char filename[MAX_LINE_SIZE + 1], actionKey[MAX_LINE_SIZE + 1], popsKey[MAX_LINE_SIZE + 1],
+		popsFile[MAX_LINE_SIZE + 1], inputLine[MAX_LINE_SIZE];
 	int       n, Nread, Nrequired, checkPoint, count;
 	FILE     *fp;
 	rh_status result = RH_OK;
@@ -101,7 +104,9 @@ static rh_status readSpeciesList(RHState *rh, const char *routineName, const cha
 	for (n = 0; n < count; n++) {
 		popsFile[0] = '\0';
 		RH_TRY_GOTO(result, failed, getLine(rh, fp, COMMENT_CHAR, inputLine));
-		Nread = sscanf(inputLine, "%s %s %s %s ", filename, actionKey, popsKey, popsFile);
+		Nread = sscanf(inputLine,
+					   SCAN_TOKEN(MAX_LINE_SIZE) " " SCAN_TOKEN(MAX_LINE_SIZE) " " SCAN_TOKEN(MAX_LINE_SIZE) " " SCAN_TOKEN(MAX_LINE_SIZE) " ",
+					   filename, actionKey, popsKey, popsFile);
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 3, routineName, checkPoint = 2));
 
 		list->entry[n].file             = copyString(filename);
@@ -121,7 +126,7 @@ static rh_status readKuruczList(RHState *rh)
 {
 	const char  routineName[] = "readKuruczLines";
 	KuruczList *kurucz        = &rh->options.kurucz;
-	char        listName[MAX_LINE_SIZE], filename[MAX_LINE_SIZE];
+	char        listName[MAX_LINE_SIZE], filename[MAX_LINE_SIZE + 1];
 	int         size = 0;
 	FILE       *fp;
 
@@ -133,7 +138,7 @@ static rh_status readKuruczList(RHState *rh)
 					rh->model.input.KuruczData);
 	}
 	while (getLineOrEOF(fp, COMMENT_CHAR, listName) != EOF) {
-		(void) sscanf(listName, "%s", filename);
+		(void) sscanf(listName, SCAN_TOKEN(MAX_LINE_SIZE), filename);
 		if (kurucz->count == size) {
 			size         = (size == 0) ? 8 : 2 * size;
 			kurucz->file = (char **) reallocOrAbort(kurucz->file, size * sizeof(char *));

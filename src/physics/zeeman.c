@@ -33,7 +33,7 @@ bool_t determinate(RHState *rh, char *label, double g, int *n, double *S, int *L
 {
 	const char routineName[] = "determinate";
 
-	char multiplet[ATOM_LABEL_WIDTH + 1], *ptr, **words, orbit[3];
+	char multiplet[ATOM_LABEL_WIDTH + 1], *ptr, **words, orbit[ATOM_LABEL_SIZE + 1];
 	int  count, multiplicity, length;
 
 	/* --- Get the principal, spin, orbital, and angular quantum numbers
@@ -50,9 +50,20 @@ bool_t determinate(RHState *rh, char *label, double g, int *n, double *S, int *L
 	}
 
 	words = getWords(multiplet, " ", &count);
+
+	/* --- The last word is read from its last three characters: a label
+		   without two words, or a last word shorter than that, has no
+		   term to read (B-95: the read started before the word) -- --- */
+
+	if (count < 2 || strlen(words[count - 1]) < 3) {
+		free(words);
+		Warning(rh, routineName, "Cannot determine the term of atomic level %s", label);
+		return FALSE;
+	}
 	sscanf(words[count - 2], "%d", n);
-	length = strlen(words[count - 1]);
-	sscanf(words[count - 1] + length - 3, "%d%s", &multiplicity, orbit);
+	length   = strlen(words[count - 1]);
+	orbit[0] = '\0';
+	sscanf(words[count - 1] + length - 3, "%d" SCAN_TOKEN(ATOM_LABEL_SIZE), &multiplicity, orbit);
 	free(words);
 
 	/* --- Spin quantum number --                        -------------- */

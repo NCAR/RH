@@ -961,8 +961,8 @@ rh_status RLKdet_level(RHState *rh, char *label, RLK_level *level, bool_t *deter
 		words = getWords(label, " ", &count);
 		if (words[0]) {
 			length = strlen(words[count - 1]);
-			Nread  = sscanf(words[count - 1] + length - 2, "%d%1s",
-							&multiplicity, orbit);
+			/* B-95: a last word shorter than two characters has no term to read */
+			Nread = (length < 2) ? 0 : sscanf(words[count - 1] + length - 2, "%d%1s", &multiplicity, orbit);
 			if (Nread != 2 || !isupper(orbit[0])) {
 				free(words);
 				*determined = FALSE;
