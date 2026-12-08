@@ -215,7 +215,7 @@ target_link_libraries(rh_io PUBLIC rh)
 # data.dir reads them there). The path is compiled in, from the prefix at
 # configure time; only the rh_io of the data paths (datapaths.c) uses it.
 target_compile_definitions(rh_io PRIVATE
-  RH_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/rh")
+  "RH_DATA_DIR=\"${CMAKE_INSTALL_FULL_DATADIR}/rh\"")
 install(FILES Atoms/pf_Kurucz.input Atoms/Hminus_bf.ecsv Atoms/gauntff.dat
               Atoms/Barklem_spdata.dat Atoms/Barklem_pddata.dat
               Atoms/Barklem_dfdata.dat

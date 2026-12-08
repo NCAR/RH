@@ -199,7 +199,7 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 	table->ionpot = (double **) callocOrAbort(Nelem, sizeof(double *));
 
 	result &= xdr_int(&xdrs, &table->Npf);
-	if (!result || table->Npf < 1 || table->Npf > PF_MAX_POINTS) goto bad;
+	if (!result) goto bad;
 	table->Tpf = (double *) mallocOrAbort(table->Npf * sizeof(double));
 	result &= xdr_vector(&xdrs, (char *) table->Tpf, table->Npf, sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) goto bad;
@@ -207,10 +207,7 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 	for (n = 0; n < Nelem; n++) {
 		result &= xdr_int(&xdrs, &pti);
 		result &= xdr_int(&xdrs, &table->Nstage[n]);
-		if (!result || table->Nstage[n] < 1 || table->Nstage[n] > PF_MAX_STAGES) {
-			table->Nstage[n] = 0;
-			goto bad;
-		}
+		if (!result) goto bad;
 		table->pf[n]     = matrix_double(rh, table->Nstage[n], table->Npf);
 		table->ionpot[n] = (double *) mallocOrAbort(table->Nstage[n] * sizeof(double));
 

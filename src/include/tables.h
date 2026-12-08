@@ -54,12 +54,6 @@
 
 /* --- The thermally averaged Gaunt factors of van Hoof et al. (2014) */
 
-/* --- Sanity limits of the partition function file (sizes read before
-	   they size an array) -- ----------------------------------- */
-
-#define PF_MAX_POINTS 1000000
-#define PF_MAX_STAGES 1000
-
 #define GFF_MAGIC    20140210
 #define GFF_MAX_LINE 4096
 
@@ -111,7 +105,6 @@ typedef struct {
 	HminusBfTable  hminus_bf;
 	GauntFfTable   gaunt_ff;
 	PartitionTable pf;
-	bool_t         hminusJoinChecked; /* the join warning is given once per state */
 } RHTables;
 
 /* --- Core side (model/tables.c): the failure of a table that is

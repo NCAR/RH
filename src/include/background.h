@@ -125,6 +125,7 @@ typedef struct {
 	double     *H2mff_theta_index;
 	double     *H2pff_temp_index;
 	atomic_flag H2mff_beyond_told, H2pff_beyond_told;
+	bool_t      hminus_join_checked; /* the H- join warning is given once per state (not cleared) */
 } HydrogenState;
 
 /* --- rh->solver.chemequil (chemequil.c): the largest change of a log

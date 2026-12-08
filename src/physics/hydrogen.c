@@ -1027,8 +1027,8 @@ rh_status hydrogenPrepare(RHState *rh)
 	if (!hm->file.present)
 		return tableAbsent(rh, routineName, &hm->file, "H-minus bound-free table", "data.hminus_bf",
 						   "Unable to open H-minus bound-free table", "");
-	if (!rh->tables.hminusJoinChecked) {
-		rh->tables.hminusJoinChecked = TRUE;
+	if (!rh->solver.hydrogen.hminus_join_checked) {
+		rh->solver.hydrogen.hminus_join_checked = TRUE;
 		Hminus_bf_joins(hm, &short_ratio, &long_ratio);
 		if (fabs(short_ratio - 1.0) > HMBF_JOIN_WARN ||
 			fabs(long_ratio - 1.0) > HMBF_JOIN_WARN) {
