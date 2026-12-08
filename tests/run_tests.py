@@ -18,8 +18,8 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    management; leave off when summation order may change.
   --exact-all      with --exact semantics, and in addition compare every
                    regular file of the candidate's 1-thread run directory
-                   with the baseline's, byte for byte (the cases and the
-                   2d/mem case; not 1d/kurucz_blank, which has no baseline run).
+                   with the baseline's, byte for byte (the cases, the ray
+                   cases and the 2d/mem case; not 1d/kurucz_blank, which has no baseline run).
                    Excluded, at the top of the run directory only: the
                    files the harness writes (log.log, time.txt), time.out
                    and stats.toml. Fails too when a run directory is missing
@@ -67,7 +67,9 @@ Stokes, CRD only, two active atoms, ...):
     1-thread result (up to floating-point summation order)
   * with --asan: no sanitizer reports at 1 thread and the largest count
     (3-D at the largest count only)
-plus a memory-scaling case and a Kurucz line list with a leading blank line.
+plus a memory-scaling case, a Kurucz line list with a leading blank line and
+ray mode (the solveray program of each side after a main run: 1-D with and
+without a field, 2-D with a negative mux; the ray files, the ASCII table).
 
 The code reads atomic data through hard-coded ../../Atoms paths, so runs
 are made in WORK/runs/<name>, with WORK/Atoms etc. symlinked to the
@@ -93,7 +95,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from rhtest import compare, keywords, run, tree, workdir      # noqa: E402
+from rhtest import compare, keywords, output, run, tree, workdir      # noqa: E402
 
 HELP = __doc__.split("\n\n(Python 3.8")[0] + "\n"
 USAGE = "\n".join(HELP.split("\n")[:5]) + "\n"
@@ -239,28 +241,31 @@ class Suite:
         with open(path, "w", newline="", errors="surrogateescape") as f:
             f.write("\n".join(lines))
 
-    def execute(self, bin_dir, geom):
-        """Run the program of the tree in the last run directory; the exit
+    def execute(self, bin_dir, geom, ray=False):
+        """Run the program of the tree in the last run directory (ray: its
+        solveray program, which runs ray mode after a main run); the exit
         status of the program (128 + signal). Sanitizers exit with 99 when
         they report an error (their default, 1, would look like "not
         converged")."""
         env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0:exitcode=99",
                    UBSAN_OPTIONS="exitcode=99")
-        prog = os.path.join(bin_dir, GEOMDIR[geom], GEOMDIR[geom])
+        prog = tree.ray_program(bin_dir, geom) if ray else os.path.join(bin_dir, GEOMDIR[geom], GEOMDIR[geom])
         if not self.via_toml or bin_dir == self.base_bin:
             return run.execute_to_log(prog, self.rundir, env=env)
-        # --via-toml: the candidate converts the keyword file, then runs the TOML
-        with open(os.path.join(self.rundir, "converted.toml"), "wb") as out, \
-                open(os.path.join(self.rundir, "convert.log"), "wb") as err:
+        # --via-toml: the candidate converts the keyword file (in ray mode too:
+        # [ray] from ray.input), then runs the TOML
+        toml, convlog = ("converted_ray.toml", "convert_ray.log") if ray else ("converted.toml", "convert.log")
+        with open(os.path.join(self.rundir, toml), "wb") as out, \
+                open(os.path.join(self.rundir, convlog), "wb") as err:
             rc = run.shell_status(subprocess.call([os.path.abspath(prog), "--convert"], cwd=self.rundir,
                                                   stdout=out, stderr=err, env=env))
         if rc != 0:
             with open(os.path.join(self.rundir, "log.log"), "w") as log:
                 log.write("--convert failed (status %d):\n" % rc)
-                with open(os.path.join(self.rundir, "convert.log"), errors="replace") as err:
+                with open(os.path.join(self.rundir, convlog), errors="replace") as err:
                     log.write(err.read())
             return rc
-        return run.execute_to_log(prog, self.rundir, env=env, args=("-i", "converted.toml"))
+        return run.execute_to_log(prog, self.rundir, env=env, args=("-i", toml))
 
     def problem(self):
         return run.log_problem(os.path.join(self.rundir, "log.log"))
@@ -276,7 +281,8 @@ class Suite:
 
     # Files the harness writes into the run directories, and files that are
     # not results (time.out: Q-..., removed in phase 5; stats.toml: later)
-    EXCLUDE_ALL = ("log.log", "time.txt", "time.out", "stats.toml", "converted.toml", "convert.log")
+    EXCLUDE_ALL = ("log.log", "time.txt", "time.out", "stats.toml", "converted.toml", "convert.log",
+                   "converted_ray.toml", "convert_ray.log")
 
     def compare_all(self, cid, a, b):
         """--exact-all: every file of the run directories a (baseline) and b
@@ -452,6 +458,103 @@ class Suite:
         else:
             self.record("FAIL", "1d/kurucz_blank", text, [A, B])
 
+    # Ray mode (Q-73 c): after a main run, the solveray program of each side
+    # computes one ray in the same directory. (3-D stays out: the cost.)
+    # name, geometry, modifications of the main run, ray.input
+    RAY_CASES = (
+        # with a field: the background is recomputed for the ray; chi and S at three wavelengths
+        ("ray_field", "1d", ["STOKES_MODE=FIELD_FREE"], "0.5\n3\n10 100 200\n"),
+        # no field, XDR_ENDIAN = FALSE: the ASCII table; two wavelengths
+        ("ray_ascii", "1d", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "XDR_ENDIAN=FALSE"],
+         "0.5\n2\n10 100\n"),
+        # a negative mux (the file name has one more character)
+        ("ray_negmux", "2d", [], "-0.5 0.5\n2\n10 100\n"),
+    )
+
+    @staticmethod
+    def snapshot(d):
+        """{name: contents} of the regular files at the top of the run directory d, without
+        the ones the harness writes."""
+        out = {}
+        for f in sorted(os.listdir(d)):
+            p = os.path.join(d, f)
+            if os.path.isfile(p) and not os.path.islink(p) and f not in Suite.EXCLUDE_ALL:
+                with open(p, "rb") as x:
+                    out[f] = x.read()
+        return out
+
+    def run_ray_case(self, name, geom, mods, ray_input):
+        """The main run, then ray mode in the same directory, on each side;
+        compared: the files the ray run writes (spectrum_*: the direction, I,
+        chi and S, Q, U, V; the ASCII table), the files that it changes (the
+        same set on both sides; contents with --exact-all) and the main run's
+        spectrum.out after it."""
+        cid = "%s/%s" % (geom, name)
+        side = {}
+        for label, bin_dir, fatal in (("base", self.base_bin, False), ("cand", self.cand_bin, True)):
+            d = self.prepare(geom, name, label, "1", mods)
+            if not os.access(tree.ray_program(bin_dir, geom), os.X_OK):
+                self.record("SKIP", cid, "no solveray program in %s" % bin_dir)
+                return
+            with open(os.path.join(d, "ray.input"), "w") as f:
+                f.write(ray_input)
+            for what, ray in (("", False), (" ray", True)):
+                rc = self.execute(bin_dir, geom, ray=ray)
+                why = self.problem()
+                if not run.completed(rc) or why:
+                    if fatal:
+                        self.record("FAIL", "%s %s%s run" % (cid, label, what), "rc=%d %s" % (rc, why), [d])
+                    else:
+                        self.record("SKIP", cid, "baseline%s run failed (rc=%d), nothing to compare against"
+                                    % (what, rc))
+                    return
+                if not ray:
+                    before = self.snapshot(d)
+            after = self.snapshot(d)
+            side[label] = (d, {f for f in after if f not in before},
+                           {f for f in before if after.get(f) != before[f]})
+        (B, new_b, chg_b), (C, new_c, chg_c) = side["base"], side["cand"]
+
+        tol = float(self.tol or ("1e-7" if geom == "2d" else "1e-9"))
+        raw, lam, arrays, nspect = output.read_spectrum_file(
+            os.path.join(C, "spectrum.out"),
+            True if keywords.has_stokes_input(os.path.join(C, "keyword.input")) else None)
+        nh, ndata, stokes = (1 if geom == "1d" else 2), len(arrays["I"]), "Q" in arrays
+        problems, lines = [], []
+        if new_b != new_c:
+            problems.append("files written: baseline %s, candidate %s" % (sorted(new_b), sorted(new_c)))
+        rays = sorted(f for f in new_b & new_c if f.startswith("spectrum_"))
+        if not any(not f.endswith(".asc") for f in rays):
+            problems.append("no ray file spectrum_* written")
+        if name == "ray_ascii" and not any(f.endswith(".asc") for f in rays):
+            problems.append("no ASCII table written")
+        for f in sorted(new_b & new_c):
+            a, b = os.path.join(B, f), os.path.join(C, f)
+            if f.endswith(".asc"):
+                status, text = compare.compare_tables(a, b, tol=max(tol, 1e-5), exact=self.exact)
+            elif f.startswith("spectrum_"):
+                status, text = compare.compare_ray_files(a, b, nh, ndata, stokes, tol=tol, exact=self.exact)
+            else:
+                same = self.snapshot(B)[f] == self.snapshot(C)[f]       # any other new file: its bytes
+                status, text = (0, "identical") if same else (1, "differs")
+            lines.append("%s: %s" % (f, text))
+            if status != 0:
+                problems.append("%s: %s" % (f, text))
+        self.record("FAIL" if problems else "PASS", "%s ray files vs baseline" % cid,
+                    "; ".join(problems) if problems else "; ".join(lines), [B, C])
+
+        problems = []
+        if chg_b != chg_c:
+            problems.append("files changed by the ray run: baseline %s, candidate %s" % (sorted(chg_b),
+                                                                                      sorted(chg_c)))
+        ok, text = self.compare(B, C, geom, exact=self.exact)
+        if not ok:
+            problems.append(text)
+        self.record("FAIL" if problems else "PASS", "%s main run after ray vs baseline" % cid,
+                    "; ".join(problems) if problems else "%s (the ray run changed %s)" % (
+                        text, ", ".join(sorted(chg_c)) or "no file"), [B, C])
+        self.compare_all(cid, B, C)
+
     def guarded(self, name, case, *args):
         """Run a case; an OSError fails it and keeps the runs it made."""
         self.casedirs = []
@@ -539,6 +642,9 @@ class Suite:
         for geom, name, mods in self.cases():
             if self.selected("%s/%s" % (geom, name)):
                 self.guarded("%s/%s" % (geom, name), self.run_case, geom, name, mods)
+        for name, geom, mods, ray_input in self.RAY_CASES:
+            if self.selected("%s/%s" % (geom, name)):
+                self.guarded("%s/%s" % (geom, name), self.run_ray_case, name, geom, mods, ray_input)
         if self.selected("2d/mem"):
             self.guarded("2d/mem", self.run_mem_case)
         if self.selected("1d/kurucz_blank"):

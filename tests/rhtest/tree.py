@@ -53,6 +53,13 @@ def tree_src(d):
     return d
 
 
+def ray_program(bin_dir, geom):
+    """The solveray program of geometry geom ("1d", "2d", "3d") of a build:
+    bin_dir/<rhf1d, ...>/solveray (installed as solveray_1d, ...; since Q-73 c1
+    a wrapper of rh's ray mode)."""
+    return os.path.join(bin_dir, GEOMDIR[geom], "solveray")
+
+
 def missing_programs(bin_dir):
     """The programs bin_dir/<p>/<p> that are not executable."""
     return [os.path.join(bin_dir, p, p) for p in PROGRAMS
