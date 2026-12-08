@@ -990,12 +990,6 @@ rh_status readAtomicModels(RHState *rh)
 						  entry->file);
 			goto failed;
 		}
-		if (pa->file.path == NULL) {
-			result = Fail(rh, RH_E_STATE, routineName, "The atom file %s was built already: call rhReadData"
-													   " again before a second model is built",
-						  entry->file);
-			goto failed;
-		}
 		/* --- A file that could not be opened (rule R) -- ------------- */
 
 		if (!pa->file.present) {
@@ -1015,6 +1009,16 @@ rh_status readAtomicModels(RHState *rh)
 				result = Fail(rh, RH_E_INPUT, routineName, "Aready read atomic model for element %s\n", atomID);
 				goto failed;
 			}
+		}
+		/* --- The file was parsed for the active flag of the list entry
+			   then (collision data only for an active atom): an entry
+			   changed since is the wrong state -- --------------------- */
+
+		if (pa->active != entry->active) {
+			result = Fail(rh, RH_E_STATE, routineName, "The atom file %s was parsed as %s, but the list entry is %s now:"
+													   " call rhReadData again after changing the atom list",
+						  entry->file, pa->active ? "ACTIVE" : "PASSIVE", entry->active ? "ACTIVE" : "PASSIVE");
+			goto failed;
 		}
 		/* --- Set active flag. Active set to TRUE means atom will be
 			   treated in Non-LTE --                       -------------- */
