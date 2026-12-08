@@ -14,6 +14,7 @@
 #include "rh.h"
 #include "atmos.h" /* flags */
 #include "tables.h"
+#include "store.h"
 
 /* --- Include file for background opacities and emissivities. -- --- */
 
@@ -84,18 +85,21 @@ typedef struct {
 	int ne_iter;
 	int ne_generation; /* the atmosphere ne_iter counts (Q-67) */
 
-	/* --- The background file and its records (Q-68, part 4: from the
-		   atmosphere, whose derived fields they are). backgrbytes:
-		   bytes per value, 4 (float) when this run computes the file,
-		   or as recorded in brs.out when an existing file is read (8
-		   for files from versions that wrote double). Emissivities are
-		   stored multiplied by 2^backgretaexp, which keeps them within
-		   the range of float (see backgroundIO) -- ---------------- */
+	/* --- The background records (Q-68, part 4: from the atmosphere,
+		   whose derived fields they are): which record each block of
+		   wavelength (and ray, direction) starts at, and the store that
+		   holds them (Q-75, store.h). The format of the values is the
+		   store's: store->bytes per value, 4 (float) when this run
+		   computes the records, or as recorded in brs.out when an
+		   existing file is read (8 for files from versions that wrote
+		   double); the emissivities are stored multiplied by
+		   2^store->etaexp, which keeps them within the range of float
+		   (see backgroundIO). NULL until Background() makes it, freed
+		   by freeSolver -- ----------------------------------------- */
 
-	flags *backgrflags;
-	int   *backgrrecno;
-	int    fd_background;
-	int    backgrbytes, backgretaexp;
+	flags   *backgrflags;
+	int     *backgrrecno;
+	RHStore *store;
 } BackgroundState;
 
 /* --- rh->model.kurucz (kurucz.c): per-point tables that depend only on
@@ -144,9 +148,8 @@ RH_NODISCARD rh_status dFMetals(RHState *rh, double *dFdne);
 RH_NODISCARD rh_status Background(RHState *rh, bool_t analyze_output, bool_t equilibria_only);
 RH_NODISCARD rh_status backgroundPrepare(RHState *rh);
 void                   backgroundCleanup(RHState *rh);
+RHStore               *backgroundEnsureStore(RHState *rh);
 RH_NODISCARD rh_status readBackground(RHState *rh, int nspect, int mu, bool_t top_to_bottom);
-void                   mapBackground(RHState *rh);
-void                   unmapBackground(void);
 int                    backgroundRecords(RHState *rh, int nspect);
 RH_NODISCARD rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 									   double *chi_c, double *eta_c, double *sca_c,

@@ -90,6 +90,19 @@ static int open_file(const char *name)
 	return open(name, O_RDWR | O_CREAT | O_TRUNC, 0644);
 }
 
+/* --- The file store over a new file of the given format, replacing
+	   the one before -- ---------------------------------------- */
+
+static void use_file(const char *name, int bytes, int etaexp)
+{
+	RHStore *store;
+
+	storeDestroy(&rh->solver.background.store);
+	store = fileStoreFromFd(rh, open_file(name));
+	store->ops->set_format(store, bytes, etaexp);
+	rh->solver.background.store = store;
+}
+
 static void write_all(void)
 {
 	int Nwrite;
@@ -104,13 +117,13 @@ static void write_all(void)
 
 static double expect(double v, int exp2)
 {
-	if (rh->solver.background.backgrbytes == sizeof(double)) return v;
+	if (rh->solver.background.store->bytes == sizeof(double)) return v;
 	return (double) (float) ldexp(v, exp2) / ldexp(1.0, exp2);
 }
 
 static void check_read_back(const char *what)
 {
-	int nspect, k, Nrec, e = rh->solver.background.backgretaexp;
+	int nspect, k, Nrec, e = rh->solver.background.store->etaexp;
 
 	for (nspect = 0; nspect < NSPECT; nspect++) {
 		ActiveBuffers *ab = &rh->solver.opacity.buf[nspect];
@@ -188,12 +201,10 @@ int main(void)
 
 	/* --- Single-precision file, emissivities scaled -- ------------ */
 
-	rh->solver.background.backgrbytes   = sizeof(float);
-	rh->solver.background.backgretaexp  = BACKGR_ETA_EXP;
-	rh->solver.background.fd_background = open_file("background.dat");
+	use_file("background.dat", sizeof(float), BACKGR_ETA_EXP);
 	write_all();
 	check_read_back("float file");
-	fstat(rh->solver.background.fd_background, &st);
+	fstat(fileStoreFd(rh->solver.background.store), &st);
 	CHECK(st.st_size == (off_t) Nrec * NSPACE * 4, "float file has %lld bytes, want %d",
 		  (long long) st.st_size, Nrec * NSPACE * 4);
 
@@ -218,22 +229,16 @@ int main(void)
 
 	/* --- Old (double) file --                           -------------- */
 
-	close(rh->solver.background.fd_background);
-	rh->solver.background.backgrbytes   = sizeof(double);
-	rh->solver.background.backgretaexp  = 0;
-	rh->solver.background.fd_background = open_file("background_double.dat");
+	use_file("background_double.dat", sizeof(double), 0);
 	write_all();
 	check_read_back("double file");
-	fstat(rh->solver.background.fd_background, &st);
+	fstat(fileStoreFd(rh->solver.background.store), &st);
 	CHECK(st.st_size == (off_t) Nrec * NSPACE * 8, "double file has %lld bytes",
 		  (long long) st.st_size);
 
 	/* --- Emissivity beyond the range of the float file -- -------- */
 
-	close(rh->solver.background.fd_background);
-	rh->solver.background.backgrbytes   = sizeof(float);
-	rh->solver.background.backgretaexp  = BACKGR_ETA_EXP;
-	rh->solver.background.fd_background = open_file("background.dat");
+	use_file("background.dat", sizeof(float), BACKGR_ETA_EXP);
 	CHECK(write_huge_eta() == RH_E_NUMERIC && Failed(rh) && rh->error.code == RH_E_NUMERIC,
 		  "%s", "an emissivity of 1e10 was written without RH_E_NUMERIC");
 	ClearError(rh);
@@ -241,12 +246,12 @@ int main(void)
 	/* --- brs.out: the format ints round trip --        -------------- */
 
 	CHECK_OK(writeBRS(rh));
-	rh->solver.background.backgrbytes = rh->solver.background.backgretaexp = -1;
+	rh->solver.background.store->bytes = rh->solver.background.store->etaexp = -1;
 	free_brs();
 	CHECK_OK(readBRS(rh));
-	CHECK(rh->solver.background.backgrbytes == sizeof(float) && rh->solver.background.backgretaexp == BACKGR_ETA_EXP,
-		  "brs.out read back as %d bytes, scale 2^%d", rh->solver.background.backgrbytes,
-		  rh->solver.background.backgretaexp);
+	CHECK(rh->solver.background.store->bytes == sizeof(float) && rh->solver.background.store->etaexp == BACKGR_ETA_EXP,
+		  "brs.out read back as %d bytes, scale 2^%d", rh->solver.background.store->bytes,
+		  rh->solver.background.store->etaexp);
 	CHECK(rh->solver.background.backgrrecno[1] == backgroundRecords(rh, 0), "record of wavelength 1: %d",
 		  rh->solver.background.backgrrecno[1]);
 
@@ -257,17 +262,17 @@ int main(void)
 	size = ftell(fp);
 	fclose(fp);
 	CHECK(truncate("brs.out", size - 8) == 0, "%s", "truncate brs.out");
-	rh->solver.background.backgrbytes = rh->solver.background.backgretaexp = -1;
+	rh->solver.background.store->bytes = rh->solver.background.store->etaexp = -1;
 	free_brs();
 	CHECK_OK(readBRS(rh));
-	CHECK(rh->solver.background.backgrbytes == sizeof(double) && rh->solver.background.backgretaexp == 0,
-		  "old brs.out read as %d bytes, scale 2^%d", rh->solver.background.backgrbytes,
-		  rh->solver.background.backgretaexp);
+	CHECK(rh->solver.background.store->bytes == sizeof(double) && rh->solver.background.store->etaexp == 0,
+		  "old brs.out read as %d bytes, scale 2^%d", rh->solver.background.store->bytes,
+		  rh->solver.background.store->etaexp);
 
 	/* --- An unknown format returns RH_E_DATA --       -------------- */
 
-	rh->solver.background.backgrbytes  = 5;
-	rh->solver.background.backgretaexp = 0;
+	rh->solver.background.store->bytes  = 5;
+	rh->solver.background.store->etaexp = 0;
 	CHECK_OK(writeBRS(rh));
 	CHECK(read_bad_brs() == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
 		  "%s", "brs.out with 5 bytes per value was accepted");
@@ -275,7 +280,7 @@ int main(void)
 		  rh->error.routine);
 	ClearError(rh);
 
-	close(rh->solver.background.fd_background);
+	storeDestroy(&rh->solver.background.store);
 	free_brs();
 	for (nspect = 0; nspect < NSPECT; nspect++) {
 		free(rh->solver.opacity.buf[nspect].chi_c);

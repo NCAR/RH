@@ -1,6 +1,6 @@
 /* ------- file: -------------------------- test_jgas_split.c --------
 
-	   Jgas in the PRD sub-iterations of hybrid PRD (readj.c, N-27).
+	   Jgas in the PRD sub-iterations of hybrid PRD (jgas.c, N-27).
 
 	   A sub-iteration re-solves only the wavelengths with a PRD line,
 	   but Jgas at those wavelengths also holds contributions of

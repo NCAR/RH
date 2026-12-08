@@ -90,9 +90,11 @@ rh_status xdr_BRS(RHState *rh, XDR *xdrs, bool_t *ok)
 	char     *atmosID;
 	bool_t    result = TRUE, *hasline, *ispolarized;
 	int       Nspace, Nsp, Nrecno;
+	RHStore  *st = rh->solver.background.store; /* the format of the records */
 	rh_status status;
 
 	*ok = FALSE;
+	if (st == NULL) return Fail(rh, RH_E_INTERNAL, routineName, "The background has no store");
 
 	hasline =
 		(bool_t *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(bool_t));
@@ -167,21 +169,21 @@ rh_status xdr_BRS(RHState *rh, XDR *xdrs, bool_t *ok)
 		   unscaled doubles --                            ------------ */
 
 	if (xdrs->x_op == XDR_ENCODE) {
-		result &= xdr_int(xdrs, &rh->solver.background.backgrbytes);
-		result &= xdr_int(xdrs, &rh->solver.background.backgretaexp);
+		result &= xdr_int(xdrs, &st->bytes);
+		result &= xdr_int(xdrs, &st->etaexp);
 	} else if (result) {
-		if (!xdr_int(xdrs, &rh->solver.background.backgrbytes)) {
-			rh->solver.background.backgrbytes  = sizeof(double);
-			rh->solver.background.backgretaexp = 0;
+		if (!xdr_int(xdrs, &st->bytes)) {
+			st->bytes  = sizeof(double);
+			st->etaexp = 0;
 		} else
-			result &= xdr_int(xdrs, &rh->solver.background.backgretaexp);
+			result &= xdr_int(xdrs, &st->etaexp);
 
-		if (result && !((rh->solver.background.backgrbytes == sizeof(float)) ||
-						(rh->solver.background.backgrbytes == sizeof(double) &&
-						 rh->solver.background.backgretaexp == 0))) {
+		if (result && !((st->bytes == sizeof(float)) ||
+						(st->bytes == sizeof(double) &&
+						 st->etaexp == 0))) {
 			status = Fail(rh, RH_E_DATA, routineName, "Unknown format of the background file: %d bytes"
 													  " per value, emissivity scale 2^%d",
-						  rh->solver.background.backgrbytes, rh->solver.background.backgretaexp);
+						  st->bytes, st->etaexp);
 			free(hasline);
 			free(ispolarized);
 			return status;

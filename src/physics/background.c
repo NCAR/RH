@@ -605,11 +605,6 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 
 /* ------- begin -------------------------- Background.c ------------ */
 
-/* --- Whether background.dat is open, kept between calls of
-	   Background() --                                 -------------- */
-
-static bool_t fd_open = FALSE;
-
 static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output);
 
 /* --- Background() runs more than once with SOLVE_NE = ITERATION, in
@@ -619,19 +614,25 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output);
 
 static void closeBackgroundFile(RHState *rh)
 {
-	if (fd_open) {
-		unmapBackground();
-		close(rh->solver.background.fd_background);
-		fd_open = FALSE;
-	}
+	RHStore *st = rh->solver.background.store;
+
+	if (st != NULL) st->ops->reset(st);
+}
+
+/* --- The store of the background: the state's, made when the first
+	   Background() or the ray program needs it (the file store: the
+	   legacy front end of the keywords has no other, Q-75 a2) -- --- */
+
+RHStore *backgroundEnsureStore(RHState *rh)
+{
+	if (rh->solver.background.store == NULL) rh->solver.background.store = fileStoreCreate();
+	return rh->solver.background.store;
 }
 
 static void      freePassiveDepthArrays(RHState *rh);
 static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, bool_t equilibria_only)
 {
 	const char routineName[] = "Background";
-
-	rh_status status;
 
 	bool_t fromscratch;
 	int    n;
@@ -688,18 +689,9 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 	closeBackgroundFile(rh);
 
 	if (rh->model.input.old_background) {
-		if ((rh->solver.background.fd_background =
-				 open(rh->model.input.background_File, O_RDONLY, 0)) == -1) {
-			return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s",
-						rh->model.input.background_File);
-		}
-		fd_open = TRUE;
-		if ((status = readBRS(rh)) != RH_OK) {
-			closeBackgroundFile(rh);
-			return status;
-		}
-		mapBackground(rh);
-		return RH_OK;
+		RHStore *st = backgroundEnsureStore(rh);
+
+		return st->ops->attach_reuse(rh, st, rh->model.input.background_File, routineName);
 	}
 
 	return backgroundOpacities(rh, write_analyze_output);
@@ -720,11 +712,13 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	BackgroundJob     job;
 	rh_status         result = RH_OK;
 	bool_t            written;
+	RHStore          *st;
 
 	/* --- The opacities, emissivities and scattering of the background
 		   at every wavelength, from the current ne, LTE populations and
 		   chemical equilibrium, into background.dat --  -------------- */
 
+	st = backgroundEnsureStore(rh);
 	closeBackgroundFile(rh);
 	getCPU(rh, 3, TIME_START, NULL);
 
@@ -833,21 +827,23 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 		   the float rounding is noise when Background() runs inside
 		   the iteration) --                              -------------- */
 
-	if (rh->model.input.background_double) {
-		rh->solver.background.backgrbytes  = sizeof(double);
-		rh->solver.background.backgretaexp = 0;
-	} else {
-		rh->solver.background.backgrbytes  = sizeof(float);
-		rh->solver.background.backgretaexp = BACKGR_ETA_EXP;
+	if (rh->model.input.background_double)
+		st->ops->set_format(st, sizeof(double), 0);
+	else
+		st->ops->set_format(st, sizeof(float), BACKGR_ETA_EXP);
+	{
+		/* --- The largest number of records the blocks can take: up
+			   to 12 per entry of backgrrecno -- ------------------- */
+
+		long long Nentries = (rh->atmos.moving || rh->atmos.Stokes)
+								 ? 2LL * rh->model.spectrum.Nspect * rh->model.rays.Nrays
+								 : rh->model.spectrum.Nspect;
+		long long Nrecmax  = 12 * Nentries;
+
+		RH_TRY_GOTO(result, failed,
+					st->ops->begin_write(rh, st, rh->model.input.background_File,
+										 (int) MIN(Nrecmax, (long long) INT_MAX)));
 	}
-	if ((rh->solver.background.fd_background =
-			 open(rh->model.input.background_File, O_RDWR | O_CREAT | O_TRUNC,
-				  PERMISSIONS)) == -1) {
-		result = Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
-					  rh->model.input.background_File);
-		goto failed;
-	}
-	fd_open = TRUE;
 
 	/* --- One-time setup for the opacity routines called in the main
 		   loop, and the cache for passive_bb --         -------------- */
@@ -892,7 +888,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	if (write_analyze_output) {
 		/* --- Write background record structure --          ------------ */
 
-		RH_TRY_GOTO(result, failed, writeBRS(rh));
+		RH_TRY_GOTO(result, failed, st->ops->save_index(rh, st));
 
 		/* --- Write out the metals and molecules --         ------------ */
 
@@ -923,9 +919,13 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	free(job.scratch);
 	free(thomson);
 
-	/* --- The formal solutions read the file through a mapping (P-18) */
+	/* --- The formal solutions read the records from the store's
+		   memory where it has them (the file through a mapping, P-18) */
 
-	mapBackground(rh);
+	if ((result = st->ops->finish(rh, st)) != RH_OK) {
+		closeBackgroundFile(rh);
+		return result;
+	}
 
 	getCPU(rh, 2, TIME_POLL, "Total Background");
 	return RH_OK;

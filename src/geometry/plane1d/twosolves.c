@@ -73,6 +73,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -433,9 +434,21 @@ static void removeJ(RHState *rh)
 
 /* ------- begin -------------------------- endRun.c ---------------- */
 
+static bool_t fd0_at_start = FALSE;
+
 static void endRun(RHState *rh, int run)
 {
+	int fd = (rh->solver.background.store != NULL) ? fileStoreFd(rh->solver.background.store) : -1;
+
 	keepOutput(run);
+
+	/* --- The descriptors of the process stay its own (B-110, Q-75): the
+		   background file of this state is on a descriptor above 2, and
+		   standard input, if it was open at the start, still is. A state
+		   that closed another one's descriptor 0 shows here -- ------ */
+
+	fprintf(stderr, "twosolves: run %d: descriptor 0 %s, background file on descriptor %d\n", run,
+			(fcntl(0, F_GETFD) != -1) ? "open" : "closed", fd);
 	fprintf(stderr, "twosolves: run %d: end, status %d\n", run, ExitStatus(rh));
 	reportHeap(run);
 }
@@ -471,6 +484,8 @@ int main(int argc, char *argv[])
 		return RH_EXIT_USAGE;
 	}
 	fprintf(stderr, "twosolves: mode %s\n", mode);
+	fd0_at_start = (fcntl(0, F_GETFD) != -1);
+	fprintf(stderr, "twosolves: descriptor 0 %s at the start\n", fd0_at_start ? "open" : "closed");
 	reportHeapAt("before run 1");
 	ExitOnError(&state_a, rhSelectGeometry(&state_a, &gp));
 	ExitOnError(&state_b, rhSelectGeometry(&state_b, &gp));

@@ -8,8 +8,6 @@
 # is reported as stale and is to be removed. Regenerate with
 #   cmake -DNM=nm -DLIB=<build>/librh.a -DALLOWLIST=x -DREGENERATE=<file> -P tests/check_no_files.cmake
 # (check the diff: a regeneration must only remove lines).
-background.c.o close
-background.c.o open
 brs_xdr.c.o fclose
 brs_xdr.c.o fopen
 brs_xdr.c.o xdrstdio_create
@@ -28,12 +26,14 @@ radrate_xdr.c.o fclose
 radrate_xdr.c.o fopen
 radrate_xdr.c.o xdrstdio_create
 readatom.c.o fclose
+readj.c.o close
 readj.c.o fclose
 readj.c.o fopen
 readj.c.o fread
 readj.c.o fstat
 readj.c.o mmap
 readj.c.o munmap
+readj.c.o open
 readj.c.o pread
 readj.c.o pwrite
 scatter.c.o fclose
