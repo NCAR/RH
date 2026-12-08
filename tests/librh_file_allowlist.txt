@@ -8,12 +8,8 @@
 # is reported as stale and is to be removed. Regenerate with
 #   cmake -DNM=nm -DLIB=<build>/librh.a -DALLOWLIST=x -DREGENERATE=<file> -P tests/check_no_files.cmake
 # (check the diff: a regeneration must only remove lines).
-abundance.c.o fclose
-abundance.c.o fopen
 atmosmodel.c.o fclose
 background.c.o close
-background.c.o fclose
-background.c.o fopen
 background.c.o open
 brs_xdr.c.o fclose
 brs_xdr.c.o fopen
@@ -26,10 +22,6 @@ initial_xdr.c.o close
 initial_xdr.c.o fclose
 initial_xdr.c.o fopen
 initial_xdr.c.o open
-kurucz.c.o fclose
-kurucz.c.o fgets
-kurucz.c.o fopen
-kurucz.c.o rewind
 pops_xdr.c.o fclose
 pops_xdr.c.o fopen
 pops_xdr.c.o xdrstdio_create
@@ -57,9 +49,6 @@ scatter.c.o fclose
 scatter.c.o fopen
 scatter.c.o pread
 scatter.c.o pwrite
-sortlambda.c.o fclose
-sortlambda.c.o fopen
-sortlambda.c.o xdrstdio_create
 writeatmos_xdr.c.o fclose
 writeatmos_xdr.c.o fopen
 writeatmos_xdr.c.o xdrstdio_create

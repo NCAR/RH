@@ -712,15 +712,14 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	const char   routineName[] = "Background";
 	register int nspect, n;
 
-	char          inputLine[MAX_LINE_SIZE];
-	bool_t        do_fudge;
-	int           Nfudge, Nworker = 0, chunk;
-	double       *thomson = NULL, *lambda_fudge = NULL, **fudge = NULL;
-	Atom         *He;
-	FILE         *fp_fudge = NULL;
-	BackgroundJob job;
-	rh_status     result = RH_OK;
-	bool_t        written;
+	bool_t            do_fudge;
+	int               Nfudge = 0, Nworker = 0, chunk;
+	double           *thomson = NULL, *lambda_fudge = NULL, **fudge = NULL;
+	Atom             *He;
+	const FudgeTable *ft = &rh->model.files.fudge;
+	BackgroundJob     job;
+	rh_status         result = RH_OK;
+	bool_t            written;
 
 	/* --- The opacities, emissivities and scattering of the background
 		   at every wavelength, from the current ne, LTE populations and
@@ -732,74 +731,25 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	job.scratch = NULL;
 	do_fudge    = FALSE;
 
-	if (strcmp(rh->model.input.fudgeData, "none")) {
+	if (ft->file.path[0] != '\0') {
 		do_fudge = TRUE;
 
-		/* --- Read wavelength-dependent fudge factors to compensate for
-			   missing UV backround line haze --           -------------- */
+		/* --- The wavelength-dependent fudge factors to compensate for
+			   missing UV backround line haze, as the program read and
+			   checked them (rhReadData); each value is the factor.
+			   Named and not there: this is where they are first
+			   needed --                                   -------------- */
 
-		if ((fp_fudge = fopen(rh->model.input.fudgeData, "r")) == NULL) {
-			result = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", rh->model.input.fudgeData);
+		if (!ft->file.present) {
+			result = tableAbsent(rh, routineName, &ft->file, "opacity fudge file", "background.opacity_fudge_file",
+								 "Unable to open input file", "");
 			goto failed;
 		}
 		Message(rh, "\n-Fudging background opacities with file\n  %s\n\n",
-				rh->model.input.fudgeData);
-
-		/* --- The table is interpolated with Linear (at least two
-			   wavelengths, strictly monotonic), and each value is the
-			   factor minus 1 for the H-minus, scattering and metal
-			   opacities, so it must be at least -1 (a factor >= 0).
-			   Anything else stops here (B-65): one wavelength made
-			   Linear read past the table, a repeated one divided by
-			   zero, a value below -1 gave a negative opacity -- ----- */
-
-		RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, COMMENT_CHAR, inputLine));
-		if (sscanf(inputLine, "%d", &Nfudge) != 1 || Nfudge < 2) {
-			result = Fail(rh, RH_E_DATA, routineName, "Opacity fudge file %.200s: the first line must give the number"
-													  " of wavelengths, at least 2 (read \"%.40s\")",
-						  rh->model.input.fudgeData, inputLine);
-			goto failed;
-		}
-		lambda_fudge = (double *) mallocOrAbort(Nfudge * sizeof(double));
-		fudge        = matrix_double(rh, 3, Nfudge);
-		for (n = 0; n < Nfudge; n++) {
-			RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, COMMENT_CHAR, inputLine));
-			if (sscanf(inputLine, "%lf %lf %lf %lf", &lambda_fudge[n],
-					   &fudge[0][n], &fudge[1][n], &fudge[2][n]) != 4 ||
-				!isfinite(lambda_fudge[n]) || !isfinite(fudge[0][n]) ||
-				!isfinite(fudge[1][n]) || !isfinite(fudge[2][n])) {
-				result = Fail(rh, RH_E_DATA, routineName, "Opacity fudge file %.200s, wavelength %d of %d: need four"
-														  " numbers, wavelength and three factors minus 1 (read \"%.60s\")",
-							  rh->model.input.fudgeData, n + 1, Nfudge, inputLine);
-				goto failed;
-			}
-			for (int i = 0; i < 3; i++) {
-				if (fudge[i][n] < -1.0) {
-					result = Fail(rh, RH_E_DATA, routineName, "Opacity fudge file %.200s, wavelength %g nm: value %g"
-															  " below -1 (the file gives factor - 1, and the factor"
-															  " multiplies an opacity: it must be >= 0)",
-								  rh->model.input.fudgeData, lambda_fudge[n], fudge[i][n]);
-					goto failed;
-				}
-			}
-			if (n >= 2 && (lambda_fudge[n] - lambda_fudge[n - 1]) *
-								  (lambda_fudge[1] - lambda_fudge[0]) <=
-							  0.0) {
-				result = Fail(rh, RH_E_DATA, routineName, "Opacity fudge file %.200s: wavelengths must be strictly"
-														  " increasing or decreasing (%g nm after %g nm)",
-							  rh->model.input.fudgeData, lambda_fudge[n], lambda_fudge[n - 1]);
-				goto failed;
-			}
-		}
-		if (lambda_fudge[1] == lambda_fudge[0]) {
-			result = Fail(rh, RH_E_DATA, routineName, "Opacity fudge file %.200s: wavelengths must be strictly"
-													  " increasing or decreasing (%g nm repeated)",
-						  rh->model.input.fudgeData, lambda_fudge[0]);
-			goto failed;
-		}
-		for (n = 0; n < 3 * Nfudge; n++) fudge[0][n] += 1.0;
-		fclose(fp_fudge);
-		fp_fudge = NULL;
+				ft->file.path);
+		Nfudge       = ft->N;
+		lambda_fudge = ft->lambda;
+		fudge        = ft->fudge;
 	}
 
 	/* --- The temporary storage space is allocated per worker, further
@@ -973,11 +923,6 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	free(job.scratch);
 	free(thomson);
 
-	if (do_fudge) {
-		free(lambda_fudge);
-		freeMatrix(rh, (void **) fudge);
-	}
-
 	/* --- The formal solutions read the file through a mapping (P-18) */
 
 	mapBackground(rh);
@@ -988,9 +933,6 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	/* --- After a failure: free and close what this call holds -- -- */
 
 failed:
-	if (fp_fudge != NULL) fclose(fp_fudge);
-	free(lambda_fudge);
-	if (fudge != NULL) freeMatrix(rh, (void **) fudge);
 	rlk_cleanup(rh);
 	backgroundCleanup(rh);
 	if (job.scratch != NULL) {

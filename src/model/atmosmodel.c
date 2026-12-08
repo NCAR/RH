@@ -269,6 +269,8 @@ void freeModel(RHState *rh)
 	free(rh->model.Tpf);
 	rh->model.Tpf   = NULL;
 	rh->model.Nelem = 0;
+
+	freeModelFiles(rh); /* what the program read (Q-74) */
 }
 /* ------- end ---------------------------- freeModel.c ------------- */
 

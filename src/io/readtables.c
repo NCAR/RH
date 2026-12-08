@@ -32,6 +32,7 @@
 #include "error.h"
 #include "state.h"
 #include "tables.h"
+#include "modelfiles.h"
 #include "options.h"
 #include "xdr.h"
 #include "atomweights.h"
@@ -508,7 +509,8 @@ rh_status rhReadData(RHState *rh)
 	/* --- Every physics table the configuration names, read before the
 		   model is built into rh->tables; the tables of an earlier read
 		   are freed first. A table that cannot be opened is recorded as
-		   absent: the core fails where it first needs it. -- ------- */
+		   absent: the core fails where it first needs it. The model
+		   files (modelfiles.h) are read last -- ------------------- */
 
 	const InputData *in = &rh->model.input;
 	RHTables        *t  = &rh->tables;
@@ -540,7 +542,10 @@ rh_status rhReadData(RHState *rh)
 		t->gaunt_ff.file.derived  = rh->options.synthesised[optionsFind(rh, "GAUNT_FF_DATA") - kw0];
 		for (n = 0; n < 3; n++) t->barklem[n].file.derived = !rh->options.data.barklemInFile[n];
 	}
-	return RH_OK;
+
+	/* --- The other files of the model (modelfiles.h) -- ----------- */
+
+	return rhReadModelFiles(rh);
 }
 /* ------- end ---------------------------- rhReadData.c ----------- */
 

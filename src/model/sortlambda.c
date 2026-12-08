@@ -25,7 +25,8 @@
 #include "inputs.h"
 #include "error.h"
 #include "statistics.h"
-#include "xdr.h"
+#include "tables.h"
+#include "modelfiles.h"
 #include "state.h"
 
 /* --- Function prototypes --                          -------------- */
@@ -39,10 +40,12 @@ rh_status SortLambda(RHState *rh)
 	const char   routineName[] = "SortLambda";
 	register int kr, n, m, nspect, la, nact;
 
-	bool_t unique, result;
+	bool_t unique;
 	int    Nred, Nspectrum, Nlambda_original, Z, i = 0, j = 0, Nwave,
 											  Nchanged;
-	double          *alpha_original, gbf_0, n_eff, *wavetable = NULL;
+	double          *alpha_original, gbf_0, n_eff;
+	const double    *wavetable = NULL;
+	const WaveTable *wt        = &rh->model.files.wave;
 	PchipTable       bftable;
 	ActiveSet       *as;
 	Atom            *atom;
@@ -50,43 +53,18 @@ rh_status SortLambda(RHState *rh)
 	AtomicLine      *line;
 	AtomicContinuum *continuum;
 	MolecularLine   *mrt;
-	FILE            *fp_wavetable;
-	XDR              xdrs;
 
 	getCPU(rh, 2, TIME_START, NULL);
 
-	/* --- First read the wavelength table if specified. The count is
-		   checked before it sizes the table --          -------------- */
+	/* --- The wavelength table, if specified, as the program read it
+		   (rhReadData). Named and not there: this is where it is
+		   first needed --                               -------------- */
 
-	if (strcmp(rh->model.input.wavetable_input, "none")) {
-		if ((fp_wavetable = fopen(rh->model.input.wavetable_input, "r")) == NULL) {
-			return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s",
-						rh->model.input.wavetable_input);
-		}
-		xdrstdio_create(&xdrs, fp_wavetable, XDR_DECODE);
-
-		result = xdr_int(&xdrs, &Nwave);
-		if (result && Nwave < 0) {
-			xdr_destroy(&xdrs);
-			fclose(fp_wavetable);
-			return Fail(rh, RH_E_DATA, routineName,
-						"Wavelength table %s: negative number of wavelengths (%d)",
-						rh->model.input.wavetable_input, Nwave);
-		}
-		if (result) {
-			wavetable = (double *) mallocOrAbort(Nwave * sizeof(double));
-			result    = xdr_vector(&xdrs, (char *) wavetable, Nwave,
-								   sizeof(double), (xdrproc_t) rh_xdr_double);
-		}
-		xdr_destroy(&xdrs);
-		fclose(fp_wavetable);
-		if (!result) {
-			free(wavetable);
-			return Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s",
-						rh->model.input.wavetable_input);
-		}
-	} else
-		Nwave = 0;
+	if (wt->file.path[0] != '\0' && !wt->file.present)
+		return tableAbsent(rh, routineName, &wt->file, "wavelength table", "wavelengths.table_file",
+						   "Unable to open input file", "");
+	Nwave     = wt->N;
+	wavetable = wt->lambda;
 
 	/* --- Add reference wavelength if necessary --      -------------- */
 
@@ -104,10 +82,7 @@ rh_status SortLambda(RHState *rh)
 		if (rh->model.lambda_ref > 0.0) extra[Nwave] = rh->model.lambda_ref;
 		status = asymmetricBlends(rh, extra, Nspectrum, &Nchanged);
 		free(extra);
-		if (status != RH_OK) {
-			free(wavetable);
-			return status;
-		}
+		if (status != RH_OK) return status;
 	}
 
 	/* --- Go through the active atoms to collect number of wavelengths
@@ -186,7 +161,6 @@ rh_status SortLambda(RHState *rh)
 
 	for (kr = 0; kr < Nwave; kr++)
 		rh->model.spectrum.lambda[nspect++] = wavetable[kr];
-	free(wavetable);
 
 	/* --- Finally, all the detailed radiative transitions -- --------- */
 

@@ -77,8 +77,6 @@ FORMAT(F11.4,F7.3,F6.2,F12.3,F5.2,1X,A10,F12.3,F5.2,1X,A10,
 #include "state.h"
 #include "tables.h"
 
-#define COMMENT_CHAR             "#"
-#define RLK_RECORD_LENGTH        160
 #define Q_WING                   20.0
 #define MILLI                    1.0E-03
 #define ANGSTROM_TO_NM           0.1
@@ -109,17 +107,16 @@ rh_status readKuruczLines(RHState *rh)
 	const double C             = 2.0 * PI * (Q_ELECTRON / EPSILON_0) *
 					 (Q_ELECTRON / M_ELECTRON) / CLIGHT;
 
-	char inputLine[RLK_RECORD_LENGTH + 1], *filename, Gvalues[20 + 1], elem_code[7],
-		labeli[RLK_LABEL_LENGTH + 1], labelj[RLK_LABEL_LENGTH + 1],
-		*commentChar = COMMENT_CHAR;
+	char  *filename, labeli[RLK_LABEL_LENGTH + 1], labelj[RLK_LABEL_LENGTH + 1];
 	bool_t swap_levels, determined, useBarklem;
-	int    Nline, Nread, Nrequired, checkPoint, hfs_i, hfs_j, gL_i, gL_j,
-		iso_dl, Li, Lj, tmp, nlist;
+	int    Nline, iso_dl, Li, Lj, tmp, nlist, nrec;
 	double lambda0, Ji, Jj, Grad, GStark, GvdWaals,
 		Ei, Ej, gf, lambda_air;
 	RLK_Line            *rlk;
 	const Barklemstruct *bs_SP, *bs_PD, *bs_DF;
-	FILE                *fp_linelist;
+	const KuruczRaw     *raw = &rh->model.files.kurucz;
+	const KuruczFile    *kfile;
+	const KuruczRecord  *rec;
 	rh_status            status;
 
 	/* --- Without a list file (KURUCZ_DATA = none) there are no lines;
@@ -142,200 +139,181 @@ rh_status readKuruczLines(RHState *rh)
 
 	for (nlist = 0; nlist < rh->options.kurucz.count; nlist++) {
 		filename = rh->options.kurucz.file[nlist];
-		if ((fp_linelist = fopen(filename, "r")) == NULL) {
+
+		/* --- The records of this file, as the program read them
+			   (rhReadData). Named and not there: this is where the
+			   file is first needed --                    -------------- */
+
+		kfile = (nlist < raw->Nfile) ? &raw->file[nlist] : NULL;
+		if (kfile == NULL || !kfile->present) {
 			status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", filename);
 			goto failed;
 		}
-		/* --- Count the number of lines in this file --   -------------- */
-
-		Nline = 0;
-		while (fgets(inputLine, RLK_RECORD_LENGTH + 1, fp_linelist) != NULL)
-			if (*inputLine != *commentChar && *inputLine != '\n') Nline++;
-		rewind(fp_linelist);
+		Nline = kfile->N;
 
 		if (rh->model.Nrlk == 0) rh->model.rlk_lines = NULL;
 		rh->model.rlk_lines = (RLK_Line *)
 			reallocOrAbort(rh->model.rlk_lines, (Nline + rh->model.Nrlk) * sizeof(RLK_Line));
 
-		/* --- Read lines from file --                     -------------- */
+		/* --- The lines of the file --                    -------------- */
 
 		rlk = rh->model.rlk_lines + rh->model.Nrlk;
-		while (fgets(inputLine, RLK_RECORD_LENGTH + 1, fp_linelist) != NULL) {
-			if (*inputLine != *commentChar && *inputLine != '\n') {
+		for (nrec = 0; nrec < Nline; nrec++) {
+			rec = &kfile->record[nrec];
 
-				initRLK(rlk);
+			initRLK(rlk);
 
-				Nread = sscanf(inputLine, "%lf %lf %s %lf",
-							   &lambda_air, &gf, (char *) &elem_code, &Ei);
+			lambda_air = rec->lambda_air;
+			gf         = rec->gf;
 
-				/* --- Ionization stage and periodic table index -- --------- */
+			/* --- Ionization stage and periodic table index -- --------- */
 
-				sscanf(elem_code, "%d.%d", &rlk->pt_index, &rlk->stage);
+			rlk->pt_index = rec->pt_index;
+			rlk->stage    = rec->stage;
 
-				Nread += sscanf(inputLine + 53, "%lf", &Ej);
+			Ei = rec->Ei * (HPLANCK * CLIGHT) / CM_TO_M;
+			Ej = rec->Ej * (HPLANCK * CLIGHT) / CM_TO_M;
 
-				Ei = fabs(Ei) * (HPLANCK * CLIGHT) / CM_TO_M;
-				Ej = fabs(Ej) * (HPLANCK * CLIGHT) / CM_TO_M;
+			/* --- Beware: the Kurucz linelist has upper and lower levels
+				   of a transition in random order. Therefore, we have to
+				   check for the lowest energy of the two and use that as
+				   lower level --                            -------------- */
 
-				/* --- Beware: the Kurucz linelist has upper and lower levels
-					   of a transition in random order. Therefore, we have to
-						   check for the lowest energy of the two and use that as
-						   lower level --                          -------------- */
-
-				if (Ej < Ei) {
-					swap_levels    = TRUE;
-					rlk->level_i.E = Ej;
-					rlk->level_j.E = Ei;
-					snprintf(labeli, RLK_LABEL_LENGTH + 1, "%.*s", RLK_LABEL_LENGTH,
-							 inputLine + 69);
-					snprintf(labelj, RLK_LABEL_LENGTH + 1, "%.*s", RLK_LABEL_LENGTH,
-							 inputLine + 41);
-				} else {
-					swap_levels    = FALSE;
-					rlk->level_i.E = Ei;
-					rlk->level_j.E = Ej;
-					snprintf(labeli, RLK_LABEL_LENGTH + 1, "%.*s", RLK_LABEL_LENGTH,
-							 inputLine + 41);
-					snprintf(labelj, RLK_LABEL_LENGTH + 1, "%.*s", RLK_LABEL_LENGTH,
-							 inputLine + 69);
-				}
-
-				Nread += sscanf(inputLine + 35, "%lf", &Ji);
-				Nread += sscanf(inputLine + 63, "%lf", &Jj);
-				if (swap_levels) SWAPDOUBLE(Ji, Jj);
-
-				rlk->level_i.J = Ji;
-				rlk->level_i.g = 2 * Ji + 1;
-				rlk->level_j.J = Jj;
-				rlk->level_j.g = 2 * Jj + 1;
-
-				if (USE_TABULATED_WAVELENGTH) {
-
-					/* --- In this case use tabulated wavelength and adjust
-						   upper-level energy --                 -------------- */
-
-					air_to_vacuum(1, &lambda_air, &lambda0);
-					lambda0 *= NM_TO_M;
-					rlk->level_j.E = rlk->level_i.E + (HPLANCK * CLIGHT) / lambda0;
-				} else {
-					/* --- Else use energy levels to calculate lambda0 -- ----- */
-
-					lambda0 = (HPLANCK * CLIGHT) / (rlk->level_j.E - rlk->level_i.E);
-				}
-				rlk->Aji = C / SQ(lambda0) * POW10(gf) / rlk->level_j.g;
-				rlk->Bji = CUBE(lambda0) / (2.0 * HPLANCK * CLIGHT) * rlk->Aji;
-				rlk->Bij = (rlk->level_j.g / rlk->level_i.g) * rlk->Bji;
-
-				/* --- Store in nm --                          -------------- */
-
-				rlk->lambda0 = lambda0 / NM_TO_M;
-
-				/* --- Get quantum numbers for angular momentum and spin -- - */
-
-				status = RLKdet_level(rh, labeli, &rlk->level_i, &determined);
-				if (status == RH_OK && determined)
-					status = RLKdet_level(rh, labelj, &rlk->level_j, &determined);
-				if (status != RH_OK) {
-					fclose(fp_linelist);
-					goto failed;
-				}
-				rlk->polarizable = (rh->model.input.grid_polarized && determined);
-
-				/* --- Line broadening --                      -------------- */
-
-				strncpy(Gvalues, inputLine + 79, 20); // JdlCR: read 3 more characters from the vdW label
-				Gvalues[20] = '\0';
-				Nread += sscanf(Gvalues, "%lf %lf %lf", &Grad, &GStark, &GvdWaals);
-
-				if (GStark != 0.0)
-					rlk->GStark = POW10(GStark) * CUBE(CM_TO_M);
-				else
-					rlk->GStark = 0.0;
-
-				if (GvdWaals != 0.0) {
-					if (GvdWaals < 20.0) // JdlCR: If larger than 20, we are providing sigma.alpha
-						rlk->GvdWaals = POW10(GvdWaals) * CUBE(CM_TO_M);
-					else { // User provided Barklem cross sections, integer part is sigma and decimal part is alpha
-						tmp        = (int) GvdWaals;
-						rlk->cross = (double) tmp;   // integer part
-						rlk->alpha = GvdWaals - tmp; // decimal part
-					}
-				} else
-					rlk->GvdWaals = 0.0;
-
-				/* --- If possible use Barklem formalism --    -------------- */
-
-				useBarklem = FALSE;
-				if (determined &&
-					rlk->level_i.cpl == LS_COUPLING &&
-					rlk->level_j.cpl == LS_COUPLING) {
-
-					/* --- JdlCR: changed to lower "l" value, the search will
-					   fail if "l" is not provided as both will be zero --- */
-
-					Li = rlk->level_i.l;
-					Lj = rlk->level_j.l;
-
-					if ((Li == S_ORBIT && Lj == P_ORBIT) ||
-						(Li == P_ORBIT && Lj == S_ORBIT)) {
-						useBarklem = getBarklemcross(rh, bs_SP, rlk);
-					} else if ((Li == P_ORBIT && Lj == D_ORBIT) ||
-							   (Li == D_ORBIT && Lj == P_ORBIT)) {
-						useBarklem = getBarklemcross(rh, bs_PD, rlk);
-					} else if ((Li == D_ORBIT && Lj == F_ORBIT) ||
-							   (Li == F_ORBIT && Lj == D_ORBIT)) {
-						useBarklem = getBarklemcross(rh, bs_DF, rlk);
-					}
-				}
-				/* --- Else use good old Unsoeld --            -------------- */
-
-				if (!useBarklem) {
-					getUnsoldcross(rh, rlk);
-				}
-				/* --- Radiative broadening --                 -------------- */
-
-				if (Grad != 0.0) {
-					rlk->Grad = POW10(Grad);
-				} else {
-
-					/* --- Just take the Einstein Aji value--    -------------- */
-
-					rlk->Grad = rlk->Aji;
-				}
-				/* --- Isotope and hyperfine fractions and slpittings -- ---- */
-
-				Nread += sscanf(inputLine + 106, "%d", &rlk->isotope);
-				Nread += sscanf(inputLine + 108, "%lf", &rlk->isotope_frac);
-				rlk->isotope_frac = POW10(rlk->isotope_frac);
-				Nread += sscanf(inputLine + 117, "%lf", &rlk->hyperfine_frac);
-				rlk->hyperfine_frac = POW10(rlk->hyperfine_frac);
-				Nread += sscanf(inputLine + 123, "%5d%5d", &hfs_i, &hfs_j);
-				rlk->level_i.hfs = ((double) hfs_i) * MILLI * KBOLTZMANN;
-				rlk->level_j.hfs = ((double) hfs_j) * MILLI * KBOLTZMANN;
-
-				/* --- Effective Lande factors --              -------------- */
-
-				Nread += sscanf(inputLine + 143, "%5d%5d", &gL_i, &gL_j);
-				rlk->level_i.gL = gL_i * MILLI;
-				rlk->level_j.gL = gL_j * MILLI;
-				if (swap_levels) {
-					SWAPDOUBLE(rlk->level_i.hfs, rlk->level_j.hfs);
-					SWAPDOUBLE(rlk->level_i.gL, rlk->level_j.gL);
-				}
-
-				/*      Nread += sscanf(inputLine+154, "%d", &iso_dl); */
-				iso_dl      = 0;
-				rlk->iso_dl = iso_dl * MILLI * ANGSTROM_TO_NM;
-
-				if ((status = checkNread(rh, Nread, Nrequired = 17, routineName,
-										 checkPoint = 1)) != RH_OK) {
-					fclose(fp_linelist);
-					goto failed;
-				}
-				rlk++;
+			if (Ej < Ei) {
+				swap_levels    = TRUE;
+				rlk->level_i.E = Ej;
+				rlk->level_j.E = Ei;
+				snprintf(labeli, RLK_LABEL_LENGTH + 1, "%s", rec->labelj);
+				snprintf(labelj, RLK_LABEL_LENGTH + 1, "%s", rec->labeli);
+			} else {
+				swap_levels    = FALSE;
+				rlk->level_i.E = Ei;
+				rlk->level_j.E = Ej;
+				snprintf(labeli, RLK_LABEL_LENGTH + 1, "%s", rec->labeli);
+				snprintf(labelj, RLK_LABEL_LENGTH + 1, "%s", rec->labelj);
 			}
+
+			Ji = rec->Ji;
+			Jj = rec->Jj;
+			if (swap_levels) SWAPDOUBLE(Ji, Jj);
+
+			rlk->level_i.J = Ji;
+			rlk->level_i.g = 2 * Ji + 1;
+			rlk->level_j.J = Jj;
+			rlk->level_j.g = 2 * Jj + 1;
+
+			if (USE_TABULATED_WAVELENGTH) {
+
+				/* --- In this case use tabulated wavelength and adjust
+					   upper-level energy --                 -------------- */
+
+				air_to_vacuum(1, &lambda_air, &lambda0);
+				lambda0 *= NM_TO_M;
+				rlk->level_j.E = rlk->level_i.E + (HPLANCK * CLIGHT) / lambda0;
+			} else {
+				/* --- Else use energy levels to calculate lambda0 -- ----- */
+
+				lambda0 = (HPLANCK * CLIGHT) / (rlk->level_j.E - rlk->level_i.E);
+			}
+			rlk->Aji = C / SQ(lambda0) * POW10(gf) / rlk->level_j.g;
+			rlk->Bji = CUBE(lambda0) / (2.0 * HPLANCK * CLIGHT) * rlk->Aji;
+			rlk->Bij = (rlk->level_j.g / rlk->level_i.g) * rlk->Bji;
+
+			/* --- Store in nm --                          -------------- */
+
+			rlk->lambda0 = lambda0 / NM_TO_M;
+
+			/* --- Get quantum numbers for angular momentum and spin -- - */
+
+			status = RLKdet_level(rh, labeli, &rlk->level_i, &determined);
+			if (status == RH_OK && determined)
+				status = RLKdet_level(rh, labelj, &rlk->level_j, &determined);
+			if (status != RH_OK) goto failed;
+			rlk->polarizable = (rh->model.input.grid_polarized && determined);
+
+			/* --- Line broadening --                      -------------- */
+
+			Grad     = rec->Grad;
+			GStark   = rec->GStark;
+			GvdWaals = rec->GvdWaals;
+
+			if (GStark != 0.0)
+				rlk->GStark = POW10(GStark) * CUBE(CM_TO_M);
+			else
+				rlk->GStark = 0.0;
+
+			if (GvdWaals != 0.0) {
+				if (GvdWaals < 20.0) // JdlCR: If larger than 20, we are providing sigma.alpha
+					rlk->GvdWaals = POW10(GvdWaals) * CUBE(CM_TO_M);
+				else { // User provided Barklem cross sections, integer part is sigma and decimal part is alpha
+					tmp        = (int) GvdWaals;
+					rlk->cross = (double) tmp;   // integer part
+					rlk->alpha = GvdWaals - tmp; // decimal part
+				}
+			} else
+				rlk->GvdWaals = 0.0;
+
+			/* --- If possible use Barklem formalism --    -------------- */
+
+			useBarklem = FALSE;
+			if (determined &&
+				rlk->level_i.cpl == LS_COUPLING &&
+				rlk->level_j.cpl == LS_COUPLING) {
+
+				/* --- JdlCR: changed to lower "l" value, the search will
+				   fail if "l" is not provided as both will be zero --- */
+
+				Li = rlk->level_i.l;
+				Lj = rlk->level_j.l;
+
+				if ((Li == S_ORBIT && Lj == P_ORBIT) ||
+					(Li == P_ORBIT && Lj == S_ORBIT)) {
+					useBarklem = getBarklemcross(rh, bs_SP, rlk);
+				} else if ((Li == P_ORBIT && Lj == D_ORBIT) ||
+						   (Li == D_ORBIT && Lj == P_ORBIT)) {
+					useBarklem = getBarklemcross(rh, bs_PD, rlk);
+				} else if ((Li == D_ORBIT && Lj == F_ORBIT) ||
+						   (Li == F_ORBIT && Lj == D_ORBIT)) {
+					useBarklem = getBarklemcross(rh, bs_DF, rlk);
+				}
+			}
+			/* --- Else use good old Unsoeld --            -------------- */
+
+			if (!useBarklem) {
+				getUnsoldcross(rh, rlk);
+			}
+			/* --- Radiative broadening --                 -------------- */
+
+			if (Grad != 0.0) {
+				rlk->Grad = POW10(Grad);
+			} else {
+
+				/* --- Just take the Einstein Aji value--    -------------- */
+
+				rlk->Grad = rlk->Aji;
+			}
+			/* --- Isotope and hyperfine fractions and slpittings -- ---- */
+
+			rlk->isotope        = rec->isotope;
+			rlk->isotope_frac   = POW10(rec->isotope_frac);
+			rlk->hyperfine_frac = POW10(rec->hyperfine_frac);
+			rlk->level_i.hfs    = ((double) rec->hfs_i) * MILLI * KBOLTZMANN;
+			rlk->level_j.hfs    = ((double) rec->hfs_j) * MILLI * KBOLTZMANN;
+
+			/* --- Effective Lande factors --              -------------- */
+
+			rlk->level_i.gL = rec->gL_i * MILLI;
+			rlk->level_j.gL = rec->gL_j * MILLI;
+			if (swap_levels) {
+				SWAPDOUBLE(rlk->level_i.hfs, rlk->level_j.hfs);
+				SWAPDOUBLE(rlk->level_i.gL, rlk->level_j.gL);
+			}
+
+			iso_dl      = 0;
+			rlk->iso_dl = iso_dl * MILLI * ANGSTROM_TO_NM;
+
+			rlk++;
 		}
-		fclose(fp_linelist);
 
 		/* --- The line of the list file, as it was read: its own
 			   newline ends the message, as it always did. A client
@@ -348,9 +326,13 @@ rh_status readKuruczLines(RHState *rh)
 		rh->model.Nrlk += Nline;
 	}
 
+	/* --- The lines are built: the records are not needed again (the
+		   lines are read once per model, rlk_read) -- ------------- */
+
+	freeKuruczRaw(rh);
 	return RH_OK;
 
-	/* --- After a failure (files closed where it happened) -- ------- */
+	/* --- After a failure --                              -------------- */
 
 failed:
 	return status;
