@@ -83,8 +83,6 @@ FORMAT(F11.4,F7.3,F6.2,F12.3,F5.2,1X,A10,F12.3,F5.2,1X,A10,
 #define MAX_GAUSS_DOPPLER        7.0
 #define USE_TABULATED_WAVELENGTH 1
 
-#define RLK_LABEL_LENGTH 10
-
 /* --- Function prototypes --                          -------------- */
 
 double                 RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
@@ -107,7 +105,7 @@ rh_status readKuruczLines(RHState *rh)
 	const double C             = 2.0 * PI * (Q_ELECTRON / EPSILON_0) *
 					 (Q_ELECTRON / M_ELECTRON) / CLIGHT;
 
-	char  *filename, labeli[RLK_LABEL_LENGTH + 1], labelj[RLK_LABEL_LENGTH + 1];
+	char  *filename, labeli[KURUCZ_RECORD_LABEL + 1], labelj[KURUCZ_RECORD_LABEL + 1];
 	bool_t swap_levels, determined, useBarklem;
 	int    Nline, iso_dl, Li, Lj, tmp, nlist, nrec;
 	double lambda0, Ji, Jj, Grad, GStark, GvdWaals,
@@ -132,8 +130,8 @@ rh_status readKuruczLines(RHState *rh)
 	RH_TRY(getBarklemTable(rh, PD, routineName, &bs_PD));
 	RH_TRY(getBarklemTable(rh, DF, routineName, &bs_DF));
 
-	labeli[RLK_LABEL_LENGTH] = '\0';
-	labelj[RLK_LABEL_LENGTH] = '\0';
+	labeli[KURUCZ_RECORD_LABEL] = '\0';
+	labelj[KURUCZ_RECORD_LABEL] = '\0';
 
 	/* --- Go through each of the linelist files of the list -- ------- */
 
@@ -183,14 +181,14 @@ rh_status readKuruczLines(RHState *rh)
 				swap_levels    = TRUE;
 				rlk->level_i.E = Ej;
 				rlk->level_j.E = Ei;
-				snprintf(labeli, RLK_LABEL_LENGTH + 1, "%s", rec->labelj);
-				snprintf(labelj, RLK_LABEL_LENGTH + 1, "%s", rec->labeli);
+				snprintf(labeli, KURUCZ_RECORD_LABEL + 1, "%s", rec->labelj);
+				snprintf(labelj, KURUCZ_RECORD_LABEL + 1, "%s", rec->labeli);
 			} else {
 				swap_levels    = FALSE;
 				rlk->level_i.E = Ei;
 				rlk->level_j.E = Ej;
-				snprintf(labeli, RLK_LABEL_LENGTH + 1, "%s", rec->labeli);
-				snprintf(labelj, RLK_LABEL_LENGTH + 1, "%s", rec->labelj);
+				snprintf(labeli, KURUCZ_RECORD_LABEL + 1, "%s", rec->labeli);
+				snprintf(labelj, KURUCZ_RECORD_LABEL + 1, "%s", rec->labelj);
 			}
 
 			Ji = rec->Ji;

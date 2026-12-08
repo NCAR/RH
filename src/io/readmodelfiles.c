@@ -70,7 +70,7 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 		return RH_OK;
 	}
 	while (getLineOrEOF(fp_abund, COMMENT_CHAR, line) != EOF) {
-		if (sscanf(line, "%63s %lf", ID, &abund) != 2) {
+		if (sscanf(line, "%s %lf", ID, &abund) != 2) {
 			fclose(fp_abund);
 			free(table->entry);
 			table->entry = NULL;
@@ -280,7 +280,7 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 		if (*inputLine != *commentChar && *inputLine != '\n') {
 			memset(rec, 0, sizeof(*rec));
 
-			Nread = sscanf(inputLine, "%lf %lf %6s %lf", &rec->lambda_air, &rec->gf, elem_code, &rec->Ei);
+			Nread = sscanf(inputLine, "%lf %lf %s %lf", &rec->lambda_air, &rec->gf, elem_code, &rec->Ei);
 
 			/* --- Ionization stage and periodic table index -- --------- */
 
