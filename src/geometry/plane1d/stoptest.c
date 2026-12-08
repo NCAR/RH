@@ -138,6 +138,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
 	ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
 	ExitOnError(rh, getProfiles(rh));
+	ExitOnError(rh, jgasReadRestart(rh));
 	ExitOnError(rh, initSolution(rh));
 	ExitOnError(rh, initScatter(rh));
 
@@ -160,6 +161,7 @@ int main(int argc, char *argv[])
 	for (nact = 0; nact < rh->model.Nactiveatom; nact++)
 		ExitOnError(rh, writePopulations(rh, rh->model.activeatoms[nact]));
 	ExitOnError(rh, writeSpectrum(rh));
+	ExitOnError(rh, jgasWrite(rh));
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
 	atmosReaderClose(&reader);

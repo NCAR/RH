@@ -180,7 +180,6 @@ rh_status initSolution(RHState *rh)
 	ActiveSet       *as;
 	AtomicLine      *line;
 	AtomicContinuum *continuum;
-	FILE            *fp;
 	rh_status        status = RH_OK;
 
 	getCPU(rh, 2, TIME_START, NULL);
@@ -307,17 +306,17 @@ rh_status initSolution(RHState *rh)
 	if (rh->model.NPRDactive > 0 &&
 		rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 
-		fp = (rh->commandline.restartJgas) ? fopen("Jgas.dat", "r") : NULL;
-		if (fp) {
+		if (rh->solver.radiation.Jgas_restart != NULL) {
 
-			/* --- File exists --                            -------------- */
+			/* --- The program read Jgas.dat (jgasReadRestart, Q-76 d) -- */
 
-			fclose(fp);
-			RH_TRY_GOTO(status, failed, readJgas(rh, rh->solver.radiation.Jgas));
+			memcpy(&(rh->solver.radiation.Jgas[0][0]), &(rh->solver.radiation.Jgas_restart[0][0]),
+				   (size_t) rh->model.spectrum.Nspect * rh->atmos.Nspace * sizeof(double));
+			freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
 			Message(rh, "Read spectrum.Jgas from file.");
 		} else {
 
-			/* --- File does not exist --                    -------------- */
+			/* --- No file --                                 -------------- */
 
 			if (rh->commandline.restartJgas)
 				Warning(rh, routineName, "Jgas.dat does not exist,setting spectrum.Jgas spectrum.J.");
@@ -544,6 +543,7 @@ failed:
 	/* --- The files opened here are closed; the arrays made here
 		   belong to the run (phase 4) --                -------------- */
 
+	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
 	if (rh->solver.radiation.fd_J >= 0) close(rh->solver.radiation.fd_J);
 	if (rh->solver.radiation.fd_J20 >= 0) close(rh->solver.radiation.fd_J20);
 	rh->solver.radiation.fd_J   = -1;

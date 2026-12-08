@@ -12,8 +12,6 @@ freerun.c.o close
 freerun.c.o fclose
 getcpu.c.o fopen
 initial_xdr.c.o close
-initial_xdr.c.o fclose
-initial_xdr.c.o fopen
 initial_xdr.c.o open
 pops_xdr.c.o fclose
 pops_xdr.c.o fopen
@@ -21,9 +19,6 @@ pops_xdr.c.o xdrstdio_create
 radrate_xdr.c.o fclose
 radrate_xdr.c.o fopen
 radrate_xdr.c.o xdrstdio_create
-readj.c.o fclose
-readj.c.o fopen
-readj.c.o fread
 readj.c.o pread
 readj.c.o pwrite
 writeatmos_xdr.c.o fclose

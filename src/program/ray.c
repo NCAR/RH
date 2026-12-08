@@ -248,6 +248,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver.geometry));
 
 	RH_TRY(getProfiles(rh));
+	RH_TRY(jgasReadRestart(rh));
 	RH_TRY(initSolution(rh));
 	RH_TRY(initScatter(rh));
 

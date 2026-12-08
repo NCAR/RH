@@ -159,6 +159,80 @@ static void testPopulations(void)
 	remove("empty.pops");
 }
 
+/* --- The program's side of Jgas.dat (Q-76 d): jgasWrite writes it where
+	   writeSpectrum did, jgasReadRestart reads it for initSolution -- */
+
+static void testJgasFile(void)
+{
+	double    **Jgas = matrix_double(rh, NSPECT, NSPACE);
+	Radiation  *rad  = &rh->solver.radiation;
+	int         nspect, k, nopen = openFds();
+	struct stat sb;
+	char       *save = strdup(rh->model.input.spectrum_output);
+
+	rh->model.spectrum.Nspect = NSPECT;
+	rh->atmos.Nspace          = NSPACE;
+	for (nspect = 0; nspect < NSPECT; nspect++)
+		for (k = 0; k < NSPACE; k++) Jgas[nspect][k] = 1.0 + 100.0 * nspect + 0.5 * k;
+	rad->Jgas = Jgas;
+
+	/* each condition of the write alone keeps the file from being made */
+	strcpy(rh->model.input.spectrum_output, "spectrum.out");
+	rad->updateJ                  = TRUE;
+	rh->model.NPRDactive          = 1;
+	rh->model.input.PRD_angle_dep = PRD_ANGLE_APPROX;
+	rad->updateJ                  = FALSE;
+	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite without updateJ");
+	rad->updateJ         = TRUE;
+	rh->model.NPRDactive = 0;
+	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite without PRD lines");
+	rh->model.NPRDactive          = 1;
+	rh->model.input.PRD_angle_dep = PRD_ANGLE_DEP;
+	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite with angle dependence full");
+	rh->model.input.PRD_angle_dep = PRD_ANGLE_APPROX;
+	strcpy(rh->model.input.spectrum_output, "none");
+	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite with no spectrum output");
+	strcpy(rh->model.input.spectrum_output, "spectrum.out");
+
+	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) == 0 &&
+			  sb.st_size == (off_t) (NSPECT * NSPACE * sizeof(double)),
+		  "%s", "jgasWrite");
+	CHECK(openFds() == nopen, "%s", "jgasWrite leaves a file open");
+
+	/* the restart: not asked for, not the approximation, no file, then the file */
+	rad->Jgas                   = NULL;
+	rh->commandline.restartJgas = FALSE;
+	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart == NULL, "%s", "jgasReadRestart not asked for");
+	rh->commandline.restartJgas = TRUE;
+	rh->model.NPRDactive        = 0;
+	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart == NULL, "%s", "jgasReadRestart without PRD lines");
+	rh->model.NPRDactive = 1;
+	rename("Jgas.dat", "Jgas.saved");
+	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart == NULL, "%s", "jgasReadRestart without the file");
+	rename("Jgas.saved", "Jgas.dat");
+	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart != NULL, "%s", "jgasReadRestart");
+	if (rad->Jgas_restart != NULL) {
+		int same = 1;
+
+		for (nspect = 0; nspect < NSPECT; nspect++)
+			for (k = 0; k < NSPACE; k++)
+				if (rad->Jgas_restart[nspect][k] != Jgas[nspect][k]) same = 0;
+		CHECK(same, "%s", "jgasReadRestart values");
+	}
+	/* a second call frees the first's; a cut file fails and frees the array */
+	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart != NULL, "%s", "jgasReadRestart again");
+	CHECK(truncate("Jgas.dat", 3 * sizeof(double)) == 0, "%s", "truncate Jgas.dat");
+	expectError(jgasReadRestart(rh), RH_E_DATA, "readJgas", "Error reading Jgas.dat", nopen, "Jgas.dat cut");
+	CHECK(rad->Jgas_restart == NULL, "%s", "a failed jgasReadRestart leaves Jgas_restart allocated");
+	remove("Jgas.dat");
+	rad->updateJ                = FALSE;
+	rh->commandline.restartJgas = FALSE;
+	rh->model.NPRDactive        = 0;
+	strcpy(rh->model.input.spectrum_output, save);
+	free(save);
+	freeMatrix(rh, (void **) Jgas);
+}
+
 static void testJ(void)
 {
 	double J[NSPACE], **Jgas = matrix_double(rh, NSPECT, NSPACE);
@@ -176,6 +250,7 @@ static void testJ(void)
 	expectError(readJlambda(rh, 1, J), RH_E_DATA, "readJlambda", "Error reading file: offset = 24",
 				nopen, "J file not open");
 	freeMatrix(rh, (void **) Jgas);
+	testJgasFile();
 }
 
 static void testReadB(void)
