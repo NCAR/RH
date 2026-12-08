@@ -5,14 +5,11 @@
 # sorted, as tests/librh_file_allowlist.txt: it may only shrink, a pair found
 # and not listed fails the test, a listed pair not found is stale. The geometry
 # archives are core for phase 5 (formal solvers, grids); the atmosphere and
-# boundary readers left them in Q-74 c, what is listed is the output writers
+# boundary readers left them in Q-74 c (the parsers are in rh_io), what is
+# listed is the output writers
 # (writeflux_xdr.c, writegeom_xdr.c)
 # whose move is Q-78. Regenerate with
 #   cmake -DNM=nm -DLIB=<build>/librh_geom3d.a -DALLOWLIST=x -DPOSITIVE=Fail -DREGENERATE=<file> -P tests/check_no_files.cmake
-readatmos_xdr.c.o fclose
-readatmos_xdr.c.o fopen
-readatmos_xdr.c.o stat
-readatmos_xdr.c.o xdrstdio_create
 writeflux_xdr.c.o fclose
 writeflux_xdr.c.o fopen
 writeflux_xdr.c.o xdrstdio_create

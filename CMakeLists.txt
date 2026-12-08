@@ -175,7 +175,7 @@ set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
 set(rh_model atmosmodel freerun getlambda options sortlambda tables modelfiles)
 set(rh_io_srcs abundance brs_xdr getline pops_xdr
-  radrate_xdr readatom readb_xdr readj readmolecule readvalue
+  radrate_xdr readatom readj readmolecule readvalue
   writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr
   writemetal_xdr writemolec_xdr writeopac_xdr writespect_xdr)
 
@@ -208,7 +208,7 @@ add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c
             ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c
             ${RH_SRC}/io/readtables.c ${RH_SRC}/io/readmodelfiles.c ${RH_SRC}/io/datapaths.c
-            ${RH_SRC}/io/readspecies.c)
+            ${RH_SRC}/io/readspecies.c ${RH_SRC}/io/atmosio.c)
 target_link_libraries(rh_io PUBLIC rh)
 
 # The physics tables (Q-74 a): the files of Atoms/ that the core needs are
@@ -265,9 +265,17 @@ target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 # the file side, which it links, and the program side of src/program
 # (fatal.c, options.c, stopfile.c), which every program that links it has
 # (rh_program with CLI).
+# rh_program_atmos (Q-74 c): the program's reading of the atmosphere and the
+# boundary radiation (src/program/atmosread.c: rh_io parses, the geometry's
+# build_atmos and assign_boundary build). Linked by rh_program_main and by the
+# test drivers that read an atmosphere (twosolves, stoptest).
+add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c)
+target_include_directories(rh_program_atmos PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
+target_link_libraries(rh_program_atmos PUBLIC rh_io)
+
 add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
-target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io)
+target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_program_atmos)
 
 # tomlc17 (third_party/tomlc17, unmodified, MIT): the TOML parser of
 # readtoml.c, built without the warning flags of RH and linked by rh_io only.

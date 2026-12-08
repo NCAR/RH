@@ -6,7 +6,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Reads atmospheric model in MULTI format. --     -------------- */
+/* --- Builds the atmosphere of 1-D from the model in MULTI format, as
+	   the program parsed it (atmosio.c). --           -------------- */
 
 #include <ctype.h>
 #include <stdlib.h>
@@ -28,36 +29,35 @@
 #include "statistics.h"
 #include "xdr.h"
 #include "state.h"
-
-#define MULTI_COMMENT_CHAR "*"
-#define N_HYDROGEN_MULTI   6
+#include "atmosio.h"
 
 /* --- Function prototypes --                          -------------- */
 
 /* --- Global variables --                             -------------- */
 
-/* ------- begin -------------------------- MULTIatmos.c ------------ */
+/* ------- begin -------------------------- buildAtmos.c ----------- */
 
-rh_status MULTIatmos(RHState *rh)
+/* --- The atmosphere of 1-D from what the program parsed (MULTI
+	   format, atmosio.h): the depth scale, the units, the moving
+	   test, nHtot (from nH, or the LTE hydrogen of MULTI from the gas
+	   pressure with the abundances) and the grid flags. The arrays of
+	   the parse are adopted. The routine is named MULTIatmos in the
+	   messages, as it always was -- ------------------------------ */
+
+rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 {
 	const char   routineName[] = "MULTIatmos";
 	Grid        *grid          = rh->atmos.grid;
+	Atmos1DData *d             = &ad->u.d1;
 	register int k, n;
 
-	char    scaleStr[21], inputLine[MAX_LINE_SIZE], *filename;
-	bool_t  enhanced_atmos_ID = FALSE;
-	int     Nread, Ndep, Nrequired, checkPoint;
-	double *dscale = NULL, turbpress, turbelecpress, nbaryon, meanweight;
+	int     Ndep;
+	double *dscale, turbpress, turbelecpress, nbaryon, meanweight;
 
 	/* --- P/Pe total ionized gas. Edited: BRC --          ------------ */
 
 	double threshold_ion = 1.9082806;
 	double gas_pressure, elec_pressure;
-
-	struct stat statBuffer;
-	rh_status   result = RH_OK;
-
-	getCPU(rh, 2, TIME_START, NULL);
 
 	/* --- The abundances are model data, read before the atmosphere.
 		   The atmosphere is counted now, so that arrays made for an
@@ -73,14 +73,8 @@ rh_status MULTIatmos(RHState *rh)
 	freeAtmosphere(rh);
 	freeGrid_1D(rh);
 
-	/* --- Open the input file for model atmosphere in MULTI format - - */
-
-	if ((rh->atmos.fp_atmos = fopen(rh->model.input.atmos_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.atmos_input);
-	} else {
-		Message(rh, "\n -- reading input file: %s\n\n",
-				rh->model.input.atmos_input);
-	}
+	Message(rh, "\n -- reading input file: %s\n\n",
+			rh->model.input.atmos_input);
 
 	rh->atmos.NHydr = N_HYDROGEN_MULTI;
 
@@ -95,32 +89,13 @@ rh_status MULTIatmos(RHState *rh)
 
 	grid->vboundary[BOTTOM] = THERMALIZED;
 
-	/* --- Read atmos ID, scale type, gravity, and number of depth
-		   points --                                       ------------ */
+	/* --- What the program reads of the boundary radiation, later -- - */
 
-	RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	if (enhanced_atmos_ID) {
+	ctx->plan.top    = (grid->vboundary[TOP] == IRRADIATED);
+	ctx->plan.bottom = FALSE;
 
-		/* --- Construct atmosID from filename and last modification date */
-
-		stat(rh->model.input.atmos_input, &statBuffer);
-		if ((filename = strrchr(rh->model.input.atmos_input, '/')) != NULL)
-			filename++;
-		else
-			filename = rh->model.input.atmos_input;
-		sprintf(rh->atmos.ID, "%s (%.24s)", filename,
-				asctime(localtime(&statBuffer.st_mtime)));
-		Nread = 1;
-	} else
-		Nread = sscanf(inputLine, "%s", rh->atmos.ID);
-
-	RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	Nread += sscanf(inputLine, "%20s", scaleStr);
-	RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	Nread += sscanf(inputLine, "%lf", &rh->atmos.gravity);
-	RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	Nread += sscanf(inputLine, "%d", &grid->Ndep);
-	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 1));
+	memcpy(rh->atmos.ID, d->ID, sizeof(rh->atmos.ID));
+	grid->Ndep = d->Ndep;
 
 	/* --- Keep duplicates of some of the geometrical quantities in
 		   Atmos structure --                            -------------- */
@@ -130,28 +105,24 @@ rh_status MULTIatmos(RHState *rh)
 	rh->atmos.Nspace = Ndep = grid->Ndep;
 	rh->atmos.N[0]          = Ndep;
 
-	rh->atmos.gravity = POW10(rh->atmos.gravity) * CM_TO_M;
+	rh->atmos.gravity = POW10(d->gravity) * CM_TO_M;
 
-	/* --- Allocate space for arrays that define structure -- --------- */
+	/* --- Allocate space for arrays that define structure, and adopt
+		   the columns of the parse -- ------------------------------ */
 
 	grid->tau_ref   = (double *) mallocOrAbort(Ndep * sizeof(double));
 	grid->cmass     = (double *) mallocOrAbort(Ndep * sizeof(double));
 	grid->height    = (double *) mallocOrAbort(Ndep * sizeof(double));
-	rh->atmos.T     = (double *) mallocOrAbort(Ndep * sizeof(double));
-	rh->atmos.ne    = (double *) mallocOrAbort(Ndep * sizeof(double));
-	rh->atmos.vturb = (double *) mallocOrAbort(Ndep * sizeof(double));
-	grid->vel       = (double *) mallocOrAbort(Ndep * sizeof(double));
+	rh->atmos.T     = d->T;
+	rh->atmos.ne    = d->ne;
+	rh->atmos.vturb = d->vturb;
+	grid->vel       = d->vel;
+	rh->atmos.nH    = d->nH;
+	dscale          = d->dscale;
+	d->T = d->ne = d->vturb = d->vel = d->dscale = NULL;
+	d->nH                                        = NULL;
 
-	dscale = (double *) mallocOrAbort(Ndep * sizeof(double));
-	for (k = 0; k < Ndep; k++) {
-		RH_TRY_GOTO(result, failed, getLine(rh, rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-		Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf",
-					   &dscale[k], &rh->atmos.T[k], &rh->atmos.ne[k],
-					   &grid->vel[k], &rh->atmos.vturb[k]);
-		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 5, routineName, checkPoint = 2));
-	}
-
-	switch (toupper(scaleStr[0])) {
+	switch (toupper(d->scaleStr[0])) {
 	case 'M':
 		grid->scale = COLUMN_MASS;
 		for (k = 0; k < Ndep; k++)
@@ -166,12 +137,11 @@ rh_status MULTIatmos(RHState *rh)
 		for (k = 0; k < Ndep; k++) grid->height[k] = dscale[k] * KM_TO_M;
 		break;
 	default:
-		result = Fail(rh, RH_E_DATA, routineName, "Unknown depth scale string in file %s: %s",
-					  rh->model.input.atmos_input, scaleStr);
-		goto failed;
+		free(dscale);
+		return Fail(rh, RH_E_DATA, routineName, "Unknown depth scale string in file %s: %s",
+					rh->model.input.atmos_input, d->scaleStr);
 	}
 	free(dscale);
-	dscale = NULL;
 
 	for (k = 0; k < Ndep; k++) {
 		grid->vel[k] *= KM_TO_M;
@@ -185,34 +155,27 @@ rh_status MULTIatmos(RHState *rh)
 			break;
 		}
 	}
-	/* --- Magnetic field is read here. --               -------------- */
+	/* --- The magnetic field, parsed after the atmosphere -- --------- */
 
-	RH_TRY_GOTO(result, failed, readB(rh, &rh->atmos.Stokes));
-
-	/* --- Read Hydrogen populations if present --       -------------- */
-
-	rh->atmos.nH = matrix_double(rh, rh->atmos.NHydr, Ndep);
-	for (k = 0; k < Ndep; k++) {
-		if (getLineOrEOF(rh->atmos.fp_atmos, MULTI_COMMENT_CHAR, inputLine) == EOF) break;
-		Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf %lf",
-					   &rh->atmos.nH[0][k], &rh->atmos.nH[1][k], &rh->atmos.nH[2][k],
-					   &rh->atmos.nH[3][k], &rh->atmos.nH[4][k], &rh->atmos.nH[5][k]);
-		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 6, routineName, checkPoint = 3));
+	rh->atmos.Stokes = ad->field.present;
+	if (ad->field.present) {
+		rh->atmos.B       = ad->field.B;
+		rh->atmos.gamma_B = ad->field.gamma_B;
+		rh->atmos.chi_B   = ad->field.chi_B;
+		ad->field.B = ad->field.gamma_B = ad->field.chi_B = NULL;
 	}
-	if (k > 0 && k < Ndep) {
-		result = Fail(rh, RH_E_DATA, routineName, "Reached end of input file %s before all data was read",
-					  rh->model.input.atmos_input);
-		goto failed;
-	} else if (k == 0) {
+
+	/* --- The hydrogen populations if the file has them -- ----------- */
+
+	if (d->NnH == 0) {
 
 		/* --- No hydrogen populations supplied: use LTE populations
 			   like MULTI does --                          -------------- */
 
 		if (grid->scale != COLUMN_MASS) {
-			result = Fail(rh, RH_E_DATA, routineName, "Height scale should be COLUMNMASS when nH not supplied: "
-													  "File %s",
-						  rh->model.input.atmos_input);
-			goto failed;
+			return Fail(rh, RH_E_DATA, routineName, "Height scale should be COLUMNMASS when nH not supplied: "
+													"File %s",
+						rh->model.input.atmos_input);
 		}
 		rh->atmos.nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
 
@@ -235,7 +198,7 @@ rh_status MULTIatmos(RHState *rh)
 			rh->atmos.nHtot[k] = nbaryon /
 								 (rh->model.totalAbund * (KBOLTZMANN * rh->atmos.T[k] + turbpress));
 		}
-	} else if (k == Ndep) {
+	} else {
 		rh->atmos.nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
 		for (n = 0; n < rh->atmos.NHydr; n++) {
 			for (k = 0; k < Ndep; k++) {
@@ -245,22 +208,9 @@ rh_status MULTIatmos(RHState *rh)
 		}
 	}
 
-	RH_TRY_GOTO(result, failed, atmosGridFlags(rh));
-
-	getCPU(rh, 2, TIME_POLL, "Read Atmosphere");
-	return RH_OK;
-
-	/* --- A failure closes the atmosphere file (on success it stays
-		   open, as before) and frees the depth scale; the arrays
-		   already made belong to the run (phase 4) --  -------------- */
-
-failed:
-	free(dscale);
-	fclose(rh->atmos.fp_atmos);
-	rh->atmos.fp_atmos = NULL;
-	return result;
+	return atmosGridFlags(rh);
 }
-/* ------- end ---------------------------- MULTIatmos.c ------------ */
+/* ------- end ---------------------------- buildAtmos.c ----------- */
 
 /* ------- begin -------------------------- convertScales.c --------- */
 
@@ -349,44 +299,23 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 }
 /* ------- end ---------------------------- convertScales.c --------- */
 
-/* ------- begin -------------------------- getBoundary.c ----------- */
+/* ------- begin -------------------------- assignBoundary.c -------- */
 
-rh_status getBoundary_1D(RHState *rh)
+/* --- The boundary radiation the program parsed (the irradiation at
+	   the top, Nspect x Nrays) becomes the grid's. The routine is
+	   named getBoundary in the messages, as it always was -- ------- */
+
+rh_status assignBoundary_1D(RHState *rh, BoundaryData *bd)
 {
 	const char routineName[] = "getBoundary";
 	Grid      *grid          = rh->atmos.grid;
-
-	bool_t result = TRUE;
-	FILE  *fp_Itop;
-	XDR    xdrs;
 
 	switch (grid->vboundary[TOP]) {
 	case ZERO: break;
 	case THERMALIZED: break;
 	case IRRADIATED:
-
-		Message(rh, "\n -- reading irradiance input file: %s\n\n",
-				rh->model.input.Itop);
-
-		grid->Itop = matrix_double(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays);
-
-		/* --- Open input file for irradiation at TOP --     -------------- */
-
-		if ((fp_Itop = fopen(rh->model.input.Itop, "r")) == NULL) {
-			return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.Itop);
-		}
-		xdrstdio_create(&xdrs, fp_Itop, XDR_DECODE);
-
-		result &= xdr_vector(&xdrs, (char *) grid->Itop[0],
-							 rh->model.spectrum.Nspect * rh->model.rays.Nrays,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		if (!result) {
-			xdr_destroy(&xdrs);
-			fclose(fp_Itop);
-			return Fail(rh, RH_E_DATA, routineName, "Unable to read irradiation data at TOP of atmosphere");
-		}
-		xdr_destroy(&xdrs);
-		fclose(fp_Itop);
+		grid->Itop = bd->Itop;
+		bd->Itop   = NULL;
 		break;
 	case REFLECTIVE:
 		break;
@@ -414,7 +343,7 @@ rh_status getBoundary_1D(RHState *rh)
 	}
 	return RH_OK;
 }
-/* ------- end ---------------------------- getBoundary.c ----------- */
+/* ------- end ---------------------------- assignBoundary.c -------- */
 
 /* ------- begin -------------------------- freeGeometry.c ---------- */
 

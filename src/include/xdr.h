@@ -48,7 +48,6 @@ static inline bool_t rh_xdr_bool(XDR *xdrs, void *p, unsigned int n)
 /* --- Associated function prototypes --               -------------- */
 
 void                   convertJ(FILE *fp_J, int Nspect, enum xdr_op xdrOperation);
-RH_NODISCARD rh_status readB(RHState *rh, bool_t *stokes);
 RH_NODISCARD rh_status writeMetals(RHState *rh, char *fileName, bool_t *written);
 bool_t                 xdr_atom(RHState *rh, XDR *xdrs, Atom *atom);
 bool_t                 xdr_counted_string(XDR *xdrs, char **p);

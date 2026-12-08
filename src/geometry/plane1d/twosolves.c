@@ -108,6 +108,8 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
+#include "atmosio.h"
+#include "atmosread.h"
 
 /* --- Two instances, for the mode fresh --          -------------- */
 
@@ -115,7 +117,8 @@ static Grid                   grid_a, grid_b;
 static Geometry               geometry_a, geometry_b;
 static RHState                state_a = RH_STATE_INIT(ONE_D_PLANE, &grid_a, &geometry_a);
 static RHState                state_b = RH_STATE_INIT(ONE_D_PLANE, &grid_b, &geometry_b);
-static const GeometryProgram *gp; /* of the topology of rh (rhSelectGeometry) */
+static const GeometryProgram *gp;     /* of the topology of rh (rhSelectGeometry) */
+static AtmosReader            reader; /* the atmosphere file between the atmosphere and the boundary (Q-74 c) */
 
 /* --- The files of the working directory before a run -- ---------- */
 
@@ -286,6 +289,7 @@ static void reportHeapAt(const char *when)
 
 static void freeAll(RHState *rh)
 {
+	atmosReaderClose(&reader);
 	gp->free_geometry(rh, rh->solver.geometry);
 	gp->free_grid(rh);
 	freeRun(rh);
@@ -296,8 +300,7 @@ static void freeAll(RHState *rh)
 
 static void readAtmosphere(RHState *rh)
 {
-	ExitOnError(rh, gp->read_atmos(rh));
-	ExitOnError(rh, parseNonIce(rh)); /* the NON_ICE file, for this atmosphere (Q-74 b) */
+	ExitOnError(rh, rhReadAtmosphere(rh, gp, &reader)); /* parsed, built, NON_ICE decoded (Q-74 b, c) */
 	if (rh->atmos.Stokes) gp->Bproject(rh);
 }
 /* ------- end ---------------------------- readAtmosphere.c -------- */
@@ -310,7 +313,7 @@ static void prepareAtmosphere(RHState *rh)
 
 	bool_t write_analyze_output, equilibria_only;
 
-	ExitOnError(rh, gp->get_boundary(rh));
+	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
 	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
 	ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
 	ExitOnError(rh, getProfiles(rh));
@@ -389,6 +392,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	ExitOnError(rh, SortLambda(rh));
 	prepareAtmosphere(rh);
 	solveAndWrite(rh, run);
+	atmosReaderClose(&reader);
 }
 /* ------- end ---------------------------- wholeRun.c -------------- */
 
@@ -472,6 +476,7 @@ int main(int argc, char *argv[])
 	ExitOnError(&state_b, rhSelectGeometry(&state_b, &gp));
 	gp->link_geometry(&state_a);
 	gp->link_geometry(&state_b);
+	atmosReaderInit(&reader);
 
 	/* --- Run 1: rhf1d --                               -------------- */
 

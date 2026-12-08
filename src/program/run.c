@@ -34,11 +34,13 @@
 #include "solver.h"
 #include "state.h"
 #include "geometryprogram.h"
+#include "atmosio.h"
+#include "atmosread.h"
 
 /* ------- begin -------------------------- rhRunProgram.c ---------- */
 
-rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode,
-					   const GCheckOptions *opt)
+static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum RunMode mode,
+								const GCheckOptions *opt, AtmosReader *ctx)
 {
 	bool_t    write_analyze_output, equilibria_only;
 	int       niter, nact;
@@ -59,15 +61,14 @@ rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode
 
 	RH_TRY(rhReadData(rh));
 
-	if (mode == RUN_MODE_RAY) return rhRunRay(rh, gp);
+	if (mode == RUN_MODE_RAY) return runRayBody(rh, gp, ctx);
 
 	rh->solver.radiation.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
 	RH_TRY(gp->init_rays(rh));
 	RH_TRY(readAbundance(rh));
-	RH_TRY(gp->read_atmos(rh));
-	RH_TRY(parseNonIce(rh)); /* the NON_ICE file, for this atmosphere (Q-74 b) */
+	RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
 	if (rh->atmos.Stokes) gp->Bproject(rh);
 	if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver.geometry));
 
@@ -75,7 +76,7 @@ rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode
 	RH_TRY(readMolecularModels(rh));
 	RH_TRY(SortLambda(rh));
 
-	RH_TRY(gp->get_boundary(rh));
+	RH_TRY(rhReadBoundary(rh, gp, ctx));
 
 	RH_TRY(Background(rh, write_analyze_output = (mode == RUN_MODE_RUN), equilibria_only = FALSE));
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver.geometry));
@@ -135,6 +136,22 @@ rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode
 	printWork(rh);
 	printTotalCPU(rh);
 	return RH_OK;
+}
+
+/* --- The reader context lives as long as the run: the atmosphere file
+	   of 2-D and 3-D is open between the atmosphere and the boundary
+	   radiation, and is closed on every way out -- ---------------- */
+
+rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode,
+					   const GCheckOptions *opt)
+{
+	AtmosReader ctx;
+	rh_status   status;
+
+	atmosReaderInit(&ctx);
+	status = runProgramBody(rh, gp, mode, opt, &ctx);
+	atmosReaderClose(&ctx);
+	return status;
 }
 /* ------- end ---------------------------- rhRunProgram.c ---------- */
 

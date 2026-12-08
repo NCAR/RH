@@ -14,6 +14,7 @@
 #include "rh.h"
 #include "error.h"
 #include "inputs.h"
+#include "atmosio.h"
 
 /* --- fatal.c --                                      -------------- */
 
@@ -111,8 +112,13 @@ RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *g
 
 /* --- ray.c: ray mode (Q-73 c), the sequence of the solveray programs:
 	   the model of an earlier run, one ray, the spectrum written to the
-	   file of the ray. rhRunProgram calls it for the mode ray -- ---- */
+	   file of the ray. rhRunProgram calls runRayBody for the mode ray
+	   with its reader context (Q-74 c: the atmosphere file of 2-D and
+	   3-D, which a run closes at its end; ray mode in 3-D never reads
+	   the boundary, so the file stays open until then); rhRunRay is
+	   the same with a context of its own -- ----------------------- */
 
+RH_NODISCARD rh_status runRayBody(RHState *rh, const struct GeometryProgram *gp, AtmosReader *ctx);
 RH_NODISCARD rh_status rhRunRay(RHState *rh, const struct GeometryProgram *gp);
 
 /* --- stopfile.c: a run stops at the end of an iteration when the file
