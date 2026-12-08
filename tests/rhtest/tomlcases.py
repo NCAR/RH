@@ -240,6 +240,17 @@ LEGACY_3D = (LEGACY_2D.replace("FALC_03x82", "FALC_04x04x82")
 TOML_3D = (TOML_2D.replace("plane_2d", "plane_3d").replace("FALC_03x82", "FALC_04x04x82")
            .replace('interp_2d = "bezier"', 'interp_3d = "bicubic"'))
 
+# 1-D without the magnetic field: the background is not recomputed for a ray (ray mode
+# reads it, as in 2-D and 3-D), and XDR_ENDIAN can be FALSE (it only concerns the field file)
+LEGACY_1D_NOFIELD = "".join(l + "\n" for l in LEGACY_1D.split("\n") if not l.startswith(("STOKES_INPUT", "STOKES_MODE", "B_STRENGTH_CHAR")))
+TOML_1D_NOFIELD = TOML_1D.replace('''[polarization]
+mode = "field_free"
+field_file = "./FALC_82_500G_45.B"
+b_char_tesla = 0.05
+
+''', "")
+assert "STOKES_INPUT" not in LEGACY_1D_NOFIELD and "[polarization]" not in TOML_1D_NOFIELD
+
 CASES = {
     # 3-D: the TOML only (the error cases of toml_errors, the converter)
     "3d": dict(geom="rhsc3d", legacy=LEGACY_2D, toml=TOML_3D, atoms=ATOMS_2D, mols=MOLECULES_2D,
@@ -249,6 +260,8 @@ CASES = {
                    copy=("ray.input",)),
     "1d": dict(geom="rhf1d", legacy=LEGACY_1D, toml=TOML_1D, atoms=ATOMS_1D, mols=MOLECULES_1D,
                copy=("FALC_82_500G_45.B", "ray.input")),
+    "1d_nofield": dict(geom="rhf1d", legacy=LEGACY_1D_NOFIELD, toml=TOML_1D_NOFIELD, atoms=ATOMS_1D,
+                       mols=MOLECULES_1D, copy=("ray.input",)),
     "2d": dict(geom="rhsc2d", legacy=LEGACY_2D, toml=TOML_2D, atoms=ATOMS_2D, mols=MOLECULES_2D,
                copy=("ray.input",)),
 }

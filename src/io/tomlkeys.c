@@ -68,6 +68,13 @@ const KeyDef tomlKeys[] = {
 	{"run.geometry", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"run.mode", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"run.threads", K_INT, "N_THREADS", NULL, 0, 0},
+	/* [ray]: the table of ray mode, written after [run] (Q-73 c) */
+	{"ray.muz", K_FLOAT, NULL, NULL, G1 | G2, KF_SPECIAL},
+	{"ray.mux", K_FLOAT, NULL, NULL, G2 | G3, KF_SPECIAL},
+	{"ray.muy", K_FLOAT, NULL, NULL, G3, KF_SPECIAL},
+	{"ray.wavelengths", K_INTLIST, NULL, NULL, 0, KF_SPECIAL},
+	{"ray.background_file", K_STRING, "BACKGROUND_RAY_FILE", NULL, 0, 0},
+	{"ray.ascii_table", K_BOOL, NULL, NULL, G1, KF_SPECIAL},
 	/* [atmosphere] */
 	{"atmosphere.file", K_STRING, "ATMOS_FILE", NULL, 0, 0},
 	{"atmosphere.itop_file", K_STRING, "ATMOS_ITOP", NULL, G1, KF_ABSENT_NONE},
@@ -184,6 +191,7 @@ const int tomlNkeys = (int) (sizeof(tomlKeys) / sizeof(tomlKeys[0]));
 	   the table above; [storage] only the table background -- ----- */
 
 const TableDef tomlTables[] = {{"run", 0, 0},
+							   {"ray", 0, 0},
 							   {"atmosphere", 0, 0},
 							   {"abundances", 0, 0},
 							   {"angles", 0, 0},
@@ -233,7 +241,6 @@ const LaterDef tomlLater[] = {{"run.stop_file", "Q-79"},
 							  {"output.molecules", "Q-78"},
 							  {"output.brs", "Q-78"},
 							  {"output.jgas_file", "Q-78"},
-							  {"ray", "Q-73"},
 							  {"profile", "Q-79"},
 							  {NULL, NULL}};
 

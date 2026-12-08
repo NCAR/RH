@@ -22,6 +22,8 @@
 
 #include <stddef.h>
 
+#include "inputs.h"
+
 struct Geometry;
 struct GeometryOps;
 
@@ -64,6 +66,24 @@ typedef struct GeometryProgram {
 	/* freeGeometry, then freeGrid, then freeRun; both NULL-safe */
 	void (*free_geometry)(RHState *rh, struct Geometry *geometry);
 	void (*free_grid)(RHState *rh);
+
+	/* --- Ray mode (Q-73 c, ray.c), the steps in which the three
+		   solveray programs differed. ray_reads_boundary: the boundary
+		   condition is read after the models, as in a run (1-D and 2-D;
+		   the 3-D solveray did not call getBoundary, B-102, which is kept);
+		   ray_columns: the number of columns of the emergent intensity
+		   (1 in 1-D, atmos.N[0] in 2-D, the number of columns of the
+		   plane in 3-D); ray_file_name: the name of the file of the
+		   spectrum, from the direction; ray_header: the doubles that
+		   head that file (1-D: muz; 2-D: mux, muz; 3-D: mux, muy), their
+		   number is returned; write_ray_table: the ASCII table of the
+		   spectrum of 1-D (NULL elsewhere) -- ----------------------- */
+
+	bool_t ray_reads_boundary;
+	int (*ray_columns)(RHState *rh);
+	void (*ray_file_name)(const RayOptions *ray, char *name, size_t size);
+	int (*ray_header)(const RayOptions *ray, double value[2]);
+	RH_NODISCARD rh_status (*write_ray_table)(RHState *rh, const RayOptions *ray);
 } GeometryProgram;
 
 extern const GeometryProgram geometryProgram1D;

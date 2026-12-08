@@ -45,7 +45,8 @@ enum anderson_extrapolate { EXTRAPOLATE_ALL,
 							EXTRAPOLATE_POPULATIONS_RHO };
 
 /* --- What a run does (Q-73): the mode of the program (run.mode of a TOML
-	   configuration, --mode of rh); RUN_MODE_RAY is Q-73 (c) -- ------ */
+	   configuration, --mode of rh): run, gcheck, or ray (one ray of a
+	   converged model, Q-73 c) -- -------------------------------- */
 
 enum RunMode { RUN_MODE_RUN,
 			   RUN_MODE_GCHECK,
@@ -70,9 +71,12 @@ typedef struct {
 	enum Topology geometry; /* --geometry, valid when geometryGiven */
 	bool_t        oneProgram, geometryGiven, modeGiven;
 	const char   *gcheckOption;
-	bool_t        restartJgas; /* initSolution reads Jgas.dat from the working
-								  directory if it is there (the programs, set by
-								  setOptions; a library solve does not, Q-67) */
+	const char   *program; /* argv[0]: the routine name of the messages that
+							  named the program (ray mode, Q-73 c); NULL in a
+							  client of the library */
+	bool_t restartJgas;    /* initSolution reads Jgas.dat from the working
+							  directory if it is there (the programs, set by
+							  setOptions; a library solve does not, Q-67) */
 	FILE *logfile;
 } CommandLine;
 
@@ -113,6 +117,29 @@ typedef struct {
 					(the log prints it: leading blanks, comment, newline) */
 } KuruczList;
 
+/* --- The one ray of ray mode (Q-73 c): the direction cosines, the
+	   wavelength indices for which chi and S are also written, and
+	   whether the 1-D program writes the ASCII table. The input of
+	   the ray (ray.input of the keyword front end, [ray] of a TOML
+	   file) is read into it with the rest of the input and checked
+	   there (the ranges of the cosines; the indices against the
+	   wavelength grid when it exists, ray.c). mux, muy and muz are
+	   all set: the two that the input gives, and the third, which
+	   follows from them (1-D: mux from muz; 2-D: muy; 3-D: muz).
+	   wave_index is owned (optionsFree). asciiInFile and
+	   wavelengthsInFile: the TOML file has the key (--show-config) -- */
+
+#define MU_SUMSQ_TOL 1.0E-9 /* 2-D: mux^2 + muz^2 may exceed 1 by this (B-34) */
+
+typedef struct {
+	bool_t read;
+	double mux, muy, muz;
+	int    Nspect;
+	int   *wave_index;
+	bool_t ascii_table;
+	bool_t asciiInFile, wavelengthsInFile;
+} RayOptions;
+
 /* --- The keyword schema of an instance (Q-71, rh->options): the
 	   table made by optionsInit (model/options.c), with the
 	   keyword file's value strings once optionsSet recorded them.
@@ -141,6 +168,12 @@ typedef struct {
 		   shows them as set) -- ------------------------------------ */
 
 	bool_t runGeometryInFile, runModeInFile;
+
+	/* --- The ray of ray mode (Q-73 c), read with the input by either
+		   front end (ray.input or [ray]); read is FALSE in the other
+		   modes -- ------------------------------------------------ */
+
+	RayOptions ray;
 } Options;
 
 typedef struct {
@@ -238,6 +271,17 @@ RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *comment
 RH_NODISCARD rh_status readInput(RHState *rh);
 RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 RH_NODISCARD rh_status readConfigToml(RHState *rh);
+
+/* --- Ray mode (Q-73 c), readray.c: ray.input of the keyword front end
+	   into rh->options.ray (the program's name in the messages, as
+	   solveray had it), and the third direction cosine from the two
+	   that are given, for either front end: 1-D from muz, 2-D muy
+	   from mux and muz (a sum of squares up to MU_SUMSQ_TOL above 1 is
+	   clamped), 3-D muz from mux and muy. The ranges are checked by
+	   the readers, each with its own messages -- ------------------ */
+
+RH_NODISCARD rh_status readRayInput(RHState *rh);
+void                   rayDeriveCosines(enum Topology topology, RayOptions *ray);
 
 /* --- run.geometry and run.mode of a TOML file (Q-73 b), which the one
 	   program needs before it can make the state; the file is read in

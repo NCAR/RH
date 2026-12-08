@@ -32,8 +32,10 @@
 		  keys; run.geometry and run.mode exist, optional, and must be
 		  the geometry and the mode of the program (the old programs),
 		  or settle them (rh, Q-73 b: the program has read them with
-		  readRunTable before the state exists; run.mode = "ray" is
-		  Q-73 c);
+		  readRunTable before the state exists); [ray] (Q-73 c) is for
+		  run.mode = "ray" and nothing else, which also needs
+		  restart.j_file; its values go into rh->options.ray, with the
+		  third cosine derived and the ranges checked;
 	   -- behaviour they change stays legacy behaviour: the background
 		  is in the file store, so storage.background.file is
 		  required (until Q-75); J is always written, so output.j_file
@@ -173,7 +175,8 @@ static const char *kindName(KType type)
 	case K_FLOAT: return "a number";
 	case K_STRING: return "a string";
 	case K_ENUM: return "a string";
-	default: return "an array of strings";
+	case K_STRLIST: return "an array of strings";
+	default: return "an array of integers";
 	}
 }
 
@@ -466,6 +469,22 @@ static void convert(Doc *D, int k)
 		else
 			problem(D, d, "%s = \"%s\" is not one of %s", kd->key, d->u.s, list);
 		goto bad;
+	case K_INTLIST: {
+		int i;
+
+		if (d->type != TOML_ARRAY) goto wrongType;
+		for (i = 0; i < d->u.arr.size; i++)
+			if (d->u.arr.elem[i].type != TOML_INT64) {
+				problem(D, &d->u.arr.elem[i], "%s must be an array of integers, not of %s", kd->key,
+						typeName(&d->u.arr.elem[i]));
+				goto bad;
+			} else if (d->u.arr.elem[i].u.int64 < INT_MIN || d->u.arr.elem[i].u.int64 > INT_MAX) {
+				problem(D, &d->u.arr.elem[i], "%s[%d] = %lld does not fit an integer of the program", kd->key,
+						i + 1, (long long) d->u.arr.elem[i].u.int64);
+				goto bad;
+			}
+		return;
+	}
 	case K_STRLIST: {
 		int i;
 
@@ -825,9 +844,8 @@ static void checkSolver(Doc *D)
 static const char *const runGeometryNames[] = {"plane_1d", "plane_2d", "plane_3d", NULL};
 static const char *const runModeNames[]     = {"run", "gcheck", "ray", NULL};
 
-/* The values of run.geometry and run.mode: names of the schema, no
-   ray mode yet (Q-73 c); with agree the old programs' rule, that they
-   are those of the program -- ------------------------------------- */
+/* The values of run.geometry and run.mode: names of the schema; with
+   agree the old programs' rule, that they are those of the program -- */
 
 static void checkRunTable(Doc *D, bool_t agree)
 {
@@ -849,8 +867,6 @@ static void checkRunTable(Doc *D, bool_t agree)
 		if (i < 0) {
 			listStrings(list, sizeof(list), runModeNames);
 			problem(D, d, "run.mode = \"%s\" is not one of %s", d->u.s, list);
-		} else if (i == RUN_MODE_RAY) {
-			problem(D, d, "run.mode = \"ray\": ray mode is Q-73 (c), not available yet");
 		} else if (agree && i != (int) D->rh->commandline.mode) {
 			problem(D, d, "run.mode = \"%s\", but this program is for mode \"%s\"", d->u.s,
 					runModeNames[D->rh->commandline.mode]);
@@ -858,6 +874,77 @@ static void checkRunTable(Doc *D, bool_t agree)
 	}
 }
 /* ------- end ---------------------------- checkRunTable ----------- */
+
+/* ------- begin -------------------------- checkRay ---------------- */
+
+/* [ray] is the table of ray mode and of nothing else; in ray mode it
+   has the direction of its geometry (keys of another geometry were
+   reported with the other geometry-only keys) and the ranges of
+   ray.input (CONFIG.md 5.3): 1-D muz in (0, 1]; 2-D mux in (-1, 1),
+   muz in (0, 1], mux^2 + muz^2 at most 1 + MU_SUMSQ_TOL; 3-D mux and
+   muy in (-1, 1), mux^2 + muy^2 below 1 (B-34). The indices of
+   ray.wavelengths are checked against the wavelength grid when it is
+   made (ray.c) -- ---------------------------------------------- */
+
+static bool_t rayTablePresent(const Doc *D)
+{
+	int t;
+
+	for (t = 0; t < tomlNtables; t++)
+		if (!strcmp(tomlTables[t].name, "ray")) return D->tablePresent[t];
+	return FALSE;
+}
+
+static void checkRay(Doc *D)
+{
+	const toml_datum_t *first = NULL, *mux = get(D, "ray.mux"), *muy = get(D, "ray.muy"),
+					   *muz = get(D, "ray.muz");
+	bool_t rayMode          = (D->rh->commandline.mode == RUN_MODE_RAY);
+	int    n;
+
+	for (n = 0; n < tomlNkeys && first == NULL; n++)
+		if (!strncmp(tomlKeys[n].key, "ray.", 4)) first = D->val[n];
+
+	if (!rayMode) {
+		if (rayTablePresent(D))
+			problem(D, first, "[ray] is for run.mode = \"ray\" (this run's mode is \"%s\")",
+					runModeNames[D->rh->commandline.mode]);
+		return;
+	}
+
+	if (D->geom & (G1 | G2) && muz == NULL)
+		problem(D, NULL, "ray.muz is required in ray mode in %s", geomName(D->geom));
+	if (D->geom & (G2 | G3) && mux == NULL)
+		problem(D, NULL, "ray.mux is required in ray mode in %s", geomName(D->geom));
+	if (D->geom & G3 && muy == NULL) problem(D, NULL, "ray.muy is required in ray mode in plane_3d");
+
+	if (muz != NULL && (D->geom & (G1 | G2)) && !(number(muz) > 0.0 && number(muz) <= 1.0))
+		problem(D, muz, "ray.muz = %g does not lie in the interval (0, 1]", number(muz));
+	if (mux != NULL && (D->geom & (G2 | G3)) && !(number(mux) > -1.0 && number(mux) < 1.0))
+		problem(D, mux, "ray.mux = %g does not lie in the interval (-1, 1)", number(mux));
+	if (muy != NULL && (D->geom & G3) && !(number(muy) > -1.0 && number(muy) < 1.0))
+		problem(D, muy, "ray.muy = %g does not lie in the interval (-1, 1)", number(muy));
+	if (D->geom == G2 && mux != NULL && muz != NULL) {
+		double sumsq = SQ(number(mux)) + SQ(number(muz));
+
+		if (sumsq > 1.0 + MU_SUMSQ_TOL)
+			problem(D, mux, "ray.mux = %.12g and ray.muz = %.12g are inconsistent: mux^2 + muz^2 = %.12g exceeds 1",
+					number(mux), number(muz), sumsq);
+	}
+	if (D->geom == G3 && mux != NULL && muy != NULL) {
+		double sumsq = SQ(number(mux)) + SQ(number(muy));
+
+		if (sumsq >= 1.0)
+			problem(D, mux,
+					"ray.mux = %.12g and ray.muy = %.12g leave no upward component: mux^2 + muy^2 = %.12g is not"
+					" below 1",
+					number(mux), number(muy), sumsq);
+	}
+	if (get(D, "restart.j_file") == NULL)
+		problem(D, NULL, "run.mode = \"ray\" needs restart.j_file: ray mode starts from the J of an earlier run"
+						 " (solveray set STARTING_J = OLD_J itself)");
+}
+/* ------- end ---------------------------- checkRay ---------------- */
 
 /* ------- begin -------------------------- checkRest --------------- */
 
@@ -894,6 +981,7 @@ static void checkRest(Doc *D)
 	}
 
 	checkAngles(D);
+	checkRay(D);
 
 	if ((d = get(D, "wavelengths.reference_nm")) != NULL) {
 		if (D->geom == G1 && !(number(d) > 0.0))
@@ -1138,6 +1226,30 @@ static rh_status apply(Doc *D)
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
 	if (get(D, "data.kurucz_pf") == NULL)
 		RH_TRY(setSynth(D, "KURUCZ_PF_DATA", optionsFind(rh, "KURUCZ_PF_DATA")->value));
+
+	/* --- The ray of ray mode -- ------------------------------------- */
+
+	if (rh->commandline.mode == RUN_MODE_RAY) {
+		RayOptions *ray = &rh->options.ray;
+
+		if ((d = get(D, "ray.muz")) != NULL) ray->muz = number(d);
+		if ((d = get(D, "ray.mux")) != NULL) ray->mux = number(d);
+		if ((d = get(D, "ray.muy")) != NULL) ray->muy = number(d);
+		rayDeriveCosines(rh->model.topology, ray);
+		if ((d = get(D, "ray.wavelengths")) != NULL) {
+			int n;
+
+			ray->wavelengthsInFile = TRUE;
+			ray->Nspect            = d->u.arr.size;
+			if (ray->Nspect > 0) {
+				ray->wave_index = (int *) mallocOrAbort(ray->Nspect * sizeof(int));
+				for (n = 0; n < ray->Nspect; n++) ray->wave_index[n] = intOf(&d->u.arr.elem[n]);
+			}
+		}
+		ray->asciiInFile = (get(D, "ray.ascii_table") != NULL);
+		ray->ascii_table = isTrue(D, "ray.ascii_table");
+		ray->read        = TRUE;
+	}
 
 	/* --- The lists --                                    -------------- */
 

@@ -5,6 +5,7 @@
 	   (formal.c).
 	   --                                              -------------- */
 
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "rh.h"
@@ -16,21 +17,48 @@
 #include "geometryops.h"
 #include "geometryprogram.h"
 
-const GeometryProgram geometryProgram3D = {.name           = "3-D Cartesian",
-										   .topology       = THREE_D_PLANE,
-										   .ops            = &geometryOps3D,
-										   .geometry_size  = sizeof(Geometry),
-										   .grid_size      = sizeof(Grid),
-										   .link_geometry  = linkGeometry_3D,
-										   .init_rays      = initRays_3D,
-										   .read_atmos     = readAtmos_3D,
-										   .Bproject       = Bproject_3D,
-										   .fill_mesh      = fillMesh_3D,
-										   .get_boundary   = getBoundary_3D,
-										   .convert_scales = NULL,
-										   .write_geometry = writeGeometry_3D,
-										   .write_flux     = writeFlux_3D,
-										   .free_geometry  = freeGeometry_3D,
-										   .free_grid      = freeGrid_3D};
+/* --- Ray mode: the columns of the plane, the file is named by mux
+	   and muy, which head it. The 3-D solveray did not read the
+	   boundary condition (B-102); ray_reads_boundary keeps that -- - */
+
+static int rayColumns_3D(RHState *rh)
+{
+	return rh->solver.geometry->grid->Nplane;
+}
+
+static void rayFileName_3D(const RayOptions *ray, char *name, size_t size)
+{
+	snprintf(name, size, "spectrum_%*.2f_%*.2f", (ray->mux < 0.0) ? 5 : 4, ray->mux, (ray->muy < 0.0) ? 5 : 4,
+			 ray->muy);
+}
+
+static int rayHeader_3D(const RayOptions *ray, double value[2])
+{
+	value[0] = ray->mux;
+	value[1] = ray->muy;
+	return 2;
+}
+
+const GeometryProgram geometryProgram3D = {.name               = "3-D Cartesian",
+										   .topology           = THREE_D_PLANE,
+										   .ops                = &geometryOps3D,
+										   .geometry_size      = sizeof(Geometry),
+										   .grid_size          = sizeof(Grid),
+										   .link_geometry      = linkGeometry_3D,
+										   .init_rays          = initRays_3D,
+										   .read_atmos         = readAtmos_3D,
+										   .Bproject           = Bproject_3D,
+										   .fill_mesh          = fillMesh_3D,
+										   .get_boundary       = getBoundary_3D,
+										   .convert_scales     = NULL,
+										   .write_geometry     = writeGeometry_3D,
+										   .write_flux         = writeFlux_3D,
+										   .free_geometry      = freeGeometry_3D,
+										   .free_grid          = freeGrid_3D,
+										   .ray_reads_boundary = FALSE,
+										   .ray_columns        = rayColumns_3D,
+										   .ray_file_name      = rayFileName_3D,
+										   .ray_header         = rayHeader_3D,
+										   .write_ray_table    = NULL};
 
 /* ------- end ---------------------------- program.c --------------- */

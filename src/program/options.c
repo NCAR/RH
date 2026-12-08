@@ -211,9 +211,9 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			else if (!strcmp(optarg, "gcheck"))
 				rh->commandline.mode = RUN_MODE_GCHECK;
 			else if (!strcmp(optarg, "ray"))
-				rh->commandline.mode = RUN_MODE_RAY; /* main rejects it (Q-73 c) */
+				rh->commandline.mode = RUN_MODE_RAY;
 			else {
-				fprintf(stderr, "%s: invalid argument '%s' for '--mode' (run or gcheck)\n", argv[0], optarg);
+				fprintf(stderr, "%s: invalid argument '%s' for '--mode' (run, gcheck or ray)\n", argv[0], optarg);
 				return CL_USAGE;
 			}
 			rh->commandline.modeGiven = TRUE;
@@ -298,7 +298,8 @@ static void showUsage(const char *programName, enum OptionTable table,
 			   "      --geometry=NAME    plane_1d, plane_2d or plane_3d (run.geometry of"
 			   " a TOML file;\n"
 			   "                         required for a keyword file)\n"
-			   "      --mode=NAME        run (default) or gcheck (run.mode of a TOML file)\n",
+			   "      --mode=NAME        run (default), gcheck or ray (run.mode of a TOML"
+			   " file)\n",
 			   programName);
 	else
 		printf("Usage: %s [OPTION]...\n"
@@ -347,11 +348,12 @@ static void showUsage(const char *programName, enum OptionTable table,
 			   "                         blocks of x whose name starts"
 			   " with NAME\n",
 			   (one) ? "; for --mode=gcheck only" : "");
-	if (statuses == STATUS_RUN)
+	if (statuses == STATUS_RUN) {
 		printf("\nExit status: 0 converged; 1 to 63 completed with problems"
 			   " (1: not converged);\n"
 			   "64 usage error; 70 fatal error.\n");
-	else
+		if (one) printf("Ray mode exits with 0 (success), 64 or 70.\n");
+	} else
 		printf("\nExit status: 0 success; 64 usage error; 70 fatal error.\n");
 }
 /* ------- end ---------------------------- showUsage.c ------------- */

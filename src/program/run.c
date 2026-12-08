@@ -1,9 +1,10 @@
 /* ------- file: -------------------------- run.c -------------------
 
 	   The one main of the programs (Q-73 b): rhProgramMain is what
-	   rhf1d, rhsc2d, rhsc3d, their gcheck programs and rh all do, and
-	   rhRunProgram the sequence from the input to the output, for the
-	   mode of the program (run or gcheck). The geometry comes in
+	   rhf1d, rhsc2d, rhsc3d, their gcheck and solveray programs and rh
+	   all do, and rhRunProgram the sequence from the input to the
+	   output, for the mode of the program (run, gcheck, or ray, which
+	   is ray.c). The geometry comes in
 	   through the GeometryProgram of the topology (geometryprogram.h),
 	   which has no entry (NULL) for a step another geometry has
 	   (fill_mesh in 1-D, convert_scales and the hydrostatic rescale
@@ -45,6 +46,7 @@ rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode
 	Atom     *atom;
 	Molecule *molecule;
 
+	if (mode == RUN_MODE_RAY) return rhRunRay(rh, gp);
 	if (mode == RUN_MODE_GCHECK && !rh->options.toml && rh->model.input.solver != SOLVER_FIXED_POINT) {
 		/* (a TOML file has been checked in its own terms by the reader) */
 		Error(rh, ERROR_LEVEL_2, "gcheck",
@@ -177,7 +179,6 @@ static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode)
 			  modeName(cl->mode), file, modeName(run.mode));
 	*mode = (cl->modeGiven) ? cl->mode : (run.hasMode) ? run.mode
 													   : RUN_MODE_RUN;
-	if (*mode == RUN_MODE_RAY) Error(rh, ERROR_LEVEL_2, "rh", "--mode=ray: ray mode is Q-73 (c), not available yet");
 
 	/* --- The gcheck options belong to gcheck mode -- ---------------- */
 
@@ -219,6 +220,7 @@ int rhProgramMain(int argc, char *argv[], const ProgramSpec *spec)
 		rh->commandline            = cl;
 		rh->commandline.mode       = mode;
 		rh->commandline.oneProgram = spec->fromInput;
+		rh->commandline.program    = argv[0];
 	}
 	ExitOnError(rh, rhSelectGeometry(rh, &gp));
 
@@ -248,7 +250,9 @@ int rhProgramMain(int argc, char *argv[], const ProgramSpec *spec)
 	ExitOnError(rh, rhRunProgram(rh, gp, mode, &opt));
 
 	{
-		int status = ExitStatus(rh);
+		/* the exit status is that of the program: the flags of a run, and in
+		   ray mode 0 (solveray never set a flag) */
+		int status = (mode == RUN_MODE_RAY) ? EXIT_SUCCESS : ExitStatus(rh);
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 

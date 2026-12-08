@@ -71,7 +71,7 @@ def add(after, text):
 case("unknown_key", "1d", [rep("threads = 1", "threads = 1\nbogus = 1")], "bogus = 1",
      'unknown key "run.bogus"', "the keys of [run] are geometry, mode, threads")
 case("unknown_table", "1d", [rep("[prd]", "[prdx]\na = 1\n[prd]")], "[prdx]",
-     'unknown table "prdx"', "the tables are run, atmosphere")
+     'unknown table "prdx"', "the tables are run, ray, atmosphere")
 case("later_step_key", "1d", [rep("kurucz_pf =", 'dir = "x"\nkurucz_pf =')], 'dir = "x"',
      'unknown key "data.dir"', "Q-74", "the keys of [data] are kurucz_pf")
 case("wrong_type", "1d", [rep("threads = 1", 'threads = "four"')], 'threads = "four"',
@@ -101,7 +101,11 @@ case("mode_mismatch", "1d", [add('geometry = "plane_1d"', 'mode = "gcheck"')], '
 case("mode_unknown", "2d", [add('geometry = "plane_2d"', 'mode = "fast"')], 'mode = "fast"',
      'run.mode = "fast" is not one of "run", "gcheck" and "ray"')
 case("mode_ray", "1d", [add('geometry = "plane_1d"', 'mode = "ray"')], 'mode = "ray"',
-     'run.mode = "ray": ray mode is Q-73 (c)')
+     'run.mode = "ray", but this program is for mode "run"')
+case("ray_table_in_run_mode", "1d", [rep("[prd]", "[ray]\nmuz = 0.5\n\n[prd]")], "muz = 0.5",
+     '[ray] is for run.mode = "ray" (this run\'s mode is "run")')
+case("ray_key_wrong_type", "1d", [rep("[prd]", '[ray]\nmuz = "up"\n\n[prd]')], 'muz = "up"',
+     "ray.muz must be a number, not a string")
 case("mode_wrong_type", "3d", [add('geometry = "plane_3d"', "mode = 3")], "mode = 3",
      "run.mode must be a string, not an integer")
 case("itop_file_in_2d", "2d", [add('file = "../../Atmos/FALC_03x82.atmos"', 'itop_file = "top.dat"')],

@@ -21,7 +21,12 @@
 		  that readSpeciesLists read; STARTING_J = OLD_J becomes
 		  restart.j_file with every active atom starting from its
 		  populations file, as the core enforces it;
-	   -- the keys of the later steps of the library track (Q-73 to
+	   -- in ray mode (Q-73 c) ray.input is read with the input and
+		  written as [ray], with run.mode = "ray", restart.j_file (the
+		  mode makes STARTING_J = OLD_J) and the atoms that start from
+		  their populations; the 1-D ASCII table of XDR_ENDIAN = FALSE
+		  is ray.ascii_table;
+	   -- the keys of the later steps of the library track (Q-74 to
 		  Q-78) are not written: the interim behaviour of the reader is
 		  the legacy behaviour (readtoml.c); each of those steps
 		  extends this file.
@@ -220,6 +225,28 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 	} else if (!strcmp(kd->key, "run.mode")) {
 		/* the default is not written */
 		if (rh->commandline.mode == RUN_MODE_GCHECK) emit(C, table, name, "\"gcheck\"");
+		if (rh->commandline.mode == RUN_MODE_RAY) emit(C, table, name, "\"ray\"");
+	} else if (!strncmp(kd->key, "ray.", 4)) {
+		const RayOptions *ray = &rh->options.ray;
+
+		/* --- ray.input, in ray mode; the third cosine is not written -- */
+
+		if (rh->commandline.mode != RUN_MODE_RAY || (kd->geom && !(kd->geom & C->geom))) return;
+		if (!strcmp(kd->key, "ray.wavelengths")) {
+			int i;
+
+			openTable(C, table);
+			fprintf(C->doc, "%s = [", name);
+			for (i = 0; i < ray->Nspect; i++) fprintf(C->doc, "%s%d", (i) ? ", " : "", ray->wave_index[i]);
+			fprintf(C->doc, "]\n");
+		} else if (!strcmp(kd->key, "ray.ascii_table")) {
+			if (ray->ascii_table) emit(C, table, name, "true");
+		} else {
+			tomlFmtFloat(text, sizeof(text),
+						 (!strcmp(kd->key, "ray.muz")) ? ray->muz : (!strcmp(kd->key, "ray.mux")) ? ray->mux
+																								  : ray->muy);
+			emit(C, table, name, text);
+		}
 	} else if (!strncmp(kd->key, "angles.", 7)) {
 		convertAngles(C, kd, table, name);
 	} else if (!strcmp(kd->key, "polarization.field_format")) {
@@ -230,10 +257,6 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 		} else {
 			note(C, "XDR_ENDIAN = %s: not written (no magnetic field file is read)", kw(C, "XDR_ENDIAN")->value);
 		}
-		if (!rh->model.input.xdr_endian && rh->model.topology == ONE_D_PLANE)
-			note(C, "XDR_ENDIAN = %s: also ray.ascii_table = true (plane_1d: solveray writes spectrum_*.asc),"
-					" which waits for [ray] (Q-73 c)",
-				 kw(C, "XDR_ENDIAN")->value);
 	} else if (!strcmp(kd->key, "restart.j_file")) {
 		if (rh->model.input.startJ == OLD_J) {
 			tomlFmtString(text, sizeof(text), rh->model.input.JFile);
@@ -309,6 +332,14 @@ static void convertKeys(Conv *C, const RHState *dflt)
 		bool_t          applies;
 
 		tomlTableOfKey(kd->key, table, sizeof(table));
+
+		/* --- [ray] is for ray mode: BACKGROUND_RAY_FILE of another mode is named --- */
+
+		if (!strcmp(table, "ray") && C->rh->commandline.mode != RUN_MODE_RAY) {
+			if (kd->legacy != NULL && isSet(C, kd->legacy))
+				note(C, "%s = %s: not written (%s is for ray mode only)", kd->legacy, kw(C, kd->legacy)->value, kd->key);
+			continue;
+		}
 		td      = tomlTable(table);
 		applies = !(kd->geom && !(kd->geom & C->geom)) && !(td && td->methods && !(td->methods & C->method));
 
@@ -506,8 +537,6 @@ rh_status convertConfig(RHState *rh, FILE *out)
 
 			if (k->set && strcmp(k->value, "none")) note(&C, "%s = %s: dropped (%s)", k->keyword, k->value, dropped[n].why);
 		}
-		if (isSet(&C, "BACKGROUND_RAY_FILE"))
-			note(&C, "BACKGROUND_RAY_FILE = %s: not written (ray mode is Q-73 (c))", kw(&C, "BACKGROUND_RAY_FILE")->value);
 		if (rh->model.input.limit_memory && isSet(&C, "LIMIT_MEMORY"))
 			Warning(rh, "convertConfig",
 					"LIMIT_MEMORY = %s is dropped: a TOML run keeps J in memory, which changes the memory"
