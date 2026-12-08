@@ -130,8 +130,8 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 	const char   routineName[] = "MULTIatmos";
 	register int k;
 
-	char      inputLine[MAX_LINE_SIZE];
-	int       Nread, Ndep, Nrequired, checkPoint;
+	char      inputLine[MAX_LINE_SIZE], IDTok[ATMOS_ID_WIDTH + 1], scaleTok[ATMOS_SCALE_SIZE + 1];
+	int       Nread, nScale, Ndep, Nrequired, checkPoint;
 	FILE     *fp_atmos;
 	rh_status result = RH_OK;
 
@@ -148,10 +148,15 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 		   points --                                       ------------ */
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	Nread = sscanf(inputLine, "%s", d->ID);
+	Nread = sscanf(inputLine, SCAN_TOKEN(ATMOS_ID_WIDTH), IDTok);
+	if (Nread == 1)
+		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, rh->model.input.atmos_input, "atmosphere ID", d->ID, sizeof(d->ID), IDTok));
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	Nread += sscanf(inputLine, "%20s", d->scaleStr);
+	nScale = sscanf(inputLine, SCAN_TOKEN(ATMOS_SCALE_SIZE), scaleTok);
+	Nread += nScale;
+	if (nScale == 1)
+		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, rh->model.input.atmos_input, "depth scale type", d->scaleStr, sizeof(d->scaleStr), scaleTok));
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, MULTI_COMMENT_CHAR, inputLine));
 	Nread += sscanf(inputLine, "%lf", &d->gravity);
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, MULTI_COMMENT_CHAR, inputLine));
@@ -225,7 +230,11 @@ static void atmosID(RHState *rh, char *ID)
 		filename++;
 	else
 		filename = rh->model.input.atmos_input;
-	sprintf(ID, "%s (%.24s)", filename, asctime(localtime(&statBuffer.st_mtime)));
+	/* --- The ID holds ATMOS_ID_WIDTH - 1 characters: a longer name is cut
+		   (not the date after it), B-95 -- ------------------------- */
+
+	snprintf(ID, ATMOS_ID_WIDTH, "%.*s (%.24s)", ATMOS_ID_WIDTH - 1 - 3 - 24, filename,
+			 asctime(localtime(&statBuffer.st_mtime)));
 }
 
 rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)

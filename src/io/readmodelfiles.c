@@ -36,6 +36,8 @@
 
 #define COMMENT_CHAR "#"
 
+#define KURUCZ_CODE_SIZE 7 /* the element code of a record ("26.00"), NUL included */
+
 /* --- The file is not named when the path is empty, or the keyword
 	   says "none" (the wavelength table, the fudge file) -- ------- */
 
@@ -56,10 +58,11 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 		   characters. A line without the two items is an error -- --- */
 
 	const char routineName[] = "readAbundTable";
-	char       ID[ABUND_ID_LENGTH], line[MAX_LINE_SIZE];
+	char       ID[ABUND_ID_LENGTH], IDTok[ABUND_ID_LENGTH + 1], line[MAX_LINE_SIZE];
 	int        Nalloc = 0;
 	double     abund;
 	FILE      *fp_abund;
+	rh_status  status;
 
 	setFile(&table->file, filename);
 	table->N     = 0;
@@ -70,12 +73,16 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 		return RH_OK;
 	}
 	while (getLineOrEOF(fp_abund, COMMENT_CHAR, line) != EOF) {
-		if (sscanf(line, "%s %lf", ID, &abund) != 2) {
+		if (sscanf(line, SCAN_TOKEN(ABUND_ID_LENGTH) " %lf", IDTok, &abund) != 2)
+			status = Fail(rh, RH_E_DATA, routineName, "Unable to read input file %s", filename);
+		else
+			status = copyToken(rh, routineName, filename, "element symbol", ID, sizeof(ID), IDTok);
+		if (status != RH_OK) {
 			fclose(fp_abund);
 			free(table->entry);
 			table->entry = NULL;
 			table->N     = 0;
-			return Fail(rh, RH_E_DATA, routineName, "Unable to read input file %s", filename);
+			return status;
 		}
 		UpperCase(ID);
 		if (strlen(ID) == 1) strcat(ID, " ");
@@ -250,7 +257,7 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 
 	const char    routineName[] = "readKuruczFile";
 	const char   *commentChar   = COMMENT_CHAR;
-	char          Gvalues[20 + 1], elem_code[7];
+	char          Gvalues[20 + 1], elem_code[KURUCZ_CODE_SIZE], codeTok[KURUCZ_CODE_SIZE + 1];
 	int           Nline, Nread, Nrequired, checkPoint;
 	KuruczRecord *rec;
 	FILE         *fp_linelist;
@@ -280,7 +287,16 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 		if (*inputLine != *commentChar && *inputLine != '\n') {
 			memset(rec, 0, sizeof(*rec));
 
-			Nread = sscanf(inputLine, "%lf %lf %s %lf", &rec->lambda_air, &rec->gf, elem_code, &rec->Ei);
+			codeTok[0] = '\0';
+			Nread      = sscanf(inputLine, "%lf %lf " SCAN_TOKEN(KURUCZ_CODE_SIZE) " %lf", &rec->lambda_air,
+								&rec->gf, codeTok, &rec->Ei);
+			if ((status = copyToken(rh, routineName, filename, "element code", elem_code, sizeof(elem_code),
+									codeTok)) != RH_OK) {
+				fclose(fp_linelist);
+				free(file->record);
+				file->record = NULL;
+				return status;
+			}
 
 			/* --- Ionization stage and periodic table index -- --------- */
 

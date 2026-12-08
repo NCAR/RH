@@ -297,6 +297,21 @@ typedef struct {
 int                    getLineOrEOF(FILE *inputFile, const char *commentChar, char *line);
 RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *commentChar,
 							   char *line);
+
+/* --- The text fields of the readers that fit a fixed buffer (B-95).
+	   SCAN_TOKEN(size) is the sscanf conversion "%<size>s" for a token
+	   that goes to a buffer of size characters (NUL included): it is
+	   read into a scratch buffer of size + 1, so that a token of size
+	   characters or more is seen as too long, and copyToken checks that
+	   and copies it, or fails with the file, the field and the limit
+	   (size - 1 characters) -- ----------------------------------- */
+
+#define SCAN_TOKEN_STR_(w) #w
+#define SCAN_TOKEN_STR(w)  SCAN_TOKEN_STR_(w)
+#define SCAN_TOKEN(size)   "%" SCAN_TOKEN_STR(size) "s"
+
+RH_NODISCARD rh_status copyToken(RHState *rh, const char *routineName, const char *file,
+								 const char *field, char *dest, size_t size, const char *token);
 RH_NODISCARD rh_status readInput(RHState *rh);
 RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 RH_NODISCARD rh_status readConfigToml(RHState *rh);

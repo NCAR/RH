@@ -53,9 +53,11 @@ typedef struct {
 	   file), and the rows of nH (6 columns) if the file has them
 	   (NnH = Ndep; else NnH = 0 and nH is allocated and zero) -- ---- */
 
+#define ATMOS_SCALE_SIZE 21 /* the depth scale type, NUL included */
+
 typedef struct {
 	char    ID[ATMOS_ID_WIDTH];
-	char    scaleStr[21];
+	char    scaleStr[ATMOS_SCALE_SIZE];
 	double  gravity;
 	int     Ndep, NnH;
 	double *dscale, *T, *ne, *vel, *vturb, **nH;

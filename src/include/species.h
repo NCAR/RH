@@ -42,10 +42,12 @@ typedef struct {
 	   transitions as the file gives them (level indices in either
 	   order), strings as read -- ------------------------------------ */
 
+#define PARSED_STRING_SIZE 20 /* the string fields below (and the type of a molecular line list), NUL included */
+
 typedef struct {
 	int     j, i, Nlambda, Ncomponent;
 	double  f, qcore, qwing, cvdWaals[4], Grad, cStark, g_Lande_eff;
-	char    shape[20], symm[20], vdW[20];
+	char    shape[PARSED_STRING_SIZE], symm[PARSED_STRING_SIZE], vdW[PARSED_STRING_SIZE];
 	bool_t  composite;
 	double *c_shift, *c_fraction; /* Ncomponent of a composite line */
 } ParsedLine;
@@ -53,7 +55,7 @@ typedef struct {
 typedef struct {
 	int     j, i, Nlambda, Ndup;
 	double  alpha0, lambdamin;
-	char    nuDep[20];
+	char    nuDep[PARSED_STRING_SIZE];
 	bool_t  hydrogenic;
 	double *lambda, *alpha; /* Nlambda long (an explicit table: as read, repeated rows dropped, Ndup of them) */
 } ParsedContinuum;
@@ -61,7 +63,7 @@ typedef struct {
 typedef struct {
 	int    j, i;
 	double strength, Trad;
-	char   option[20];
+	char   option[PARSED_STRING_SIZE];
 } ParsedFixed;
 
 /* --- One record of the collision section (MULTI's GENCOL format) as
@@ -105,12 +107,14 @@ typedef struct {
 	   MolecularLine records (polarizable is TRUE when the record has
 	   Zeeman data: the builder lets grid_polarized decide) -- ------- */
 
-#define PARSED_ELEMENT_ID 16
+#define PARSED_ELEMENT_ID  16
+#define PARSED_TYPE_SIZE   25 /* the type of a line list (VIBRATION_ROTATION), NUL included */
+#define PARSED_FORMAT_SIZE 15 /* its format (GOORVITCH94), NUL included */
 
 typedef struct {
 	SpeciesFile    file;
 	int            N; /* lines */
-	char           type[25];
+	char           type[PARSED_TYPE_SIZE];
 	MolecularLine *mrt;
 } ParsedMolLines;
 

@@ -54,6 +54,28 @@ rh_status getLine(RHState *rh, FILE *inputFile, const char *commentChar, char *l
 }
 /* ------- end ---------------------------- getLine.c --------------- */
 
+/* ------- begin -------------------------- copyToken.c ------------- */
+
+rh_status copyToken(RHState *rh, const char *routineName, const char *file, const char *field,
+					char *dest, size_t size, const char *token)
+{
+	/* --- A token that was read with SCAN_TOKEN(size) into a scratch
+		   buffer: copied into dest (size characters, NUL included), or
+		   an error if it does not fit (B-95), where the sscanf of old
+		   overran the buffer -- ------------------------------------ */
+
+	size_t length = strlen(token);
+
+	if (length >= size) {
+		return Fail(rh, RH_E_DATA, routineName,
+					"%s: %s \"%.*s...\" is too long: at most %zu characters fit", file, field,
+					(int) (size < 20 ? size : 20), token, size - 1);
+	}
+	memcpy(dest, token, length + 1);
+	return RH_OK;
+}
+/* ------- end ---------------------------- copyToken.c ------------- */
+
 /* ------- begin -------------------------- checkNread.c ------------ */
 
 rh_status checkNread(RHState *rh, int Nread, int Nrequired, const char *routineName,

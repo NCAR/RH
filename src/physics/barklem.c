@@ -26,6 +26,7 @@
 #include "atmos.h"
 #include "constant.h"
 #include "error.h"
+#include "inputs.h"
 #include "state.h"
 #include "tables.h"
 
@@ -37,7 +38,7 @@ bool_t determinate_abo(RHState *rh, char *label, int *l)
 {
 	const char routineName[] = "determinate";
 
-	char multiplet[ATOM_LABEL_WIDTH + 1], *ptr, **words, orbit[3];
+	char multiplet[ATOM_LABEL_WIDTH + 1], *ptr, **words, orbit[ATOM_LABEL_SIZE + 1];
 	int  count, multiplicity;
 
 	/* --- Get the principal, spin, orbital, and angular quantum numbers
@@ -54,9 +55,18 @@ bool_t determinate_abo(RHState *rh, char *label, int *l)
 	}
 
 	words = getWords(multiplet, " ", &count);
+	if (count < 2) {
+		free(words);
+		Warning(rh, routineName, "Cannot determine the configuration of atomic level %s", label);
+		return FALSE;
+	}
 
 	// ---JdlCR: get the level l from the level configuration, not from the spectral term! --- //
-	sscanf(words[count - 2], "%d%s", &multiplicity, orbit);
+	/* --- A word is at most as long as the label, which orbit holds
+		   (B-95: orbit was three characters) --          -------------- */
+
+	orbit[0] = '\0';
+	sscanf(words[count - 2], "%d" SCAN_TOKEN(ATOM_LABEL_SIZE), &multiplicity, orbit);
 	free(words);
 
 	/* --- Orbital quantum number --                     -------------- */
