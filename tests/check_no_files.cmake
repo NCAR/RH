@@ -38,12 +38,26 @@
 # Positive control as in check_no_exit.cmake: the library always references
 # abort; if nm shows none (GCC LTO objects), the check would mean nothing.
 #
-#   cmake -DNM=<nm> -DLIB=<librh.a> -DALLOWLIST=<file> [-DSTRICT_STALE=ON] -P check_no_files.cmake
+# The same script checks the geometry archives (rh_geom1d, rh_geom2d, rh_geom3d,
+# Q-74 c), each with its own allow-list: -DPOSITIVE=<an undefined symbol the
+# archive surely uses> replaces abort (the geometries call Fail, not abort
+# themselves) and -DMIN_SYMBOLS=<n> the lower bound of the symbol count (the
+# geometries are smaller than the core).
+#
+#   cmake -DNM=<nm> -DLIB=<librh.a> -DALLOWLIST=<file> [-DSTRICT_STALE=ON]
+#         [-DPOSITIVE=<symbol>] [-DMIN_SYMBOLS=<n>] -P check_no_files.cmake
 #   add -DREGENERATE=<file> to write the pairs found as a new allow-list
 
 # IN_LIST below: a cmake -P script has no cmake_minimum_required, so the
 # policy is unset (OLD, error "Unknown arguments") on CMake 3.31.
 cmake_policy(SET CMP0057 NEW)
+
+if(NOT POSITIVE)
+  set(POSITIVE abort)
+endif()
+if(NOT MIN_SYMBOLS)
+  set(MIN_SYMBOLS 100)
+endif()
 
 if(NOT NM OR NOT LIB OR NOT ALLOWLIST)
   message(FATAL_ERROR "usage: cmake -DNM=<nm> -DLIB=<librh.a> -DALLOWLIST=<file> "
@@ -110,7 +124,7 @@ foreach(line IN LISTS lines)
     set(member "${CMAKE_MATCH_1}")
   elseif(line MATCHES "^[ \t]*U[ \t]+([A-Za-z_0-9]+)(@.*)?$")
     set(sym "${CMAKE_MATCH_1}")
-    if(sym MATCHES "^_?abort$")
+    if(sym MATCHES "^_?${POSITIVE}$")
       math(EXPR nabort "${nabort} + 1")
     endif()
     normalise("${sym}" nsym)
@@ -127,11 +141,11 @@ if(lto)
   message(FATAL_ERROR "${LIB} holds GCC LTO objects (__gnu_lto_ symbols): nm does not "
                       "list references to builtins there; build without LTO for this check")
 endif()
-if(nsymbols LESS 100)
+if(nsymbols LESS ${MIN_SYMBOLS})
   message(FATAL_ERROR "${NM} ${LIB}: only ${nsymbols} symbols read; not the library?")
 endif()
 if(nabort EQUAL 0)
-  message(FATAL_ERROR "${NM} ${LIB}: no undefined reference to abort, which the library "
+  message(FATAL_ERROR "${NM} ${LIB}: no undefined reference to ${POSITIVE}, which the library "
                       "always has: nm cannot see builtin references (LTO IR?), so the "
                       "check would mean nothing")
 endif()
@@ -169,11 +183,11 @@ if(stale)
 endif()
 if(new)
   list(JOIN new "\n  " text)
-  message(FATAL_ERROR "librh.a touches files outside the allow-list (member symbol):\n  ${text}\n"
+  message(FATAL_ERROR "${LIB} touches files outside the allow-list (member symbol):\n  ${text}\n"
                       "Move the file operation out of the core (phase 5); the allow-list may "
                       "only shrink")
 endif()
 list(LENGTH found nfound)
 list(LENGTH stale nstale)
-message(STATUS "librh.a: ${nfound} file-I/O pairs, all in the allow-list "
+message(STATUS "${LIB}: ${nfound} file-I/O pairs, all in the allow-list "
                "(${nstale} stale; ${nsymbols} symbols read)")
