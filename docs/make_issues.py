@@ -17,7 +17,7 @@ project: creates the user-owned Project (if missing), its custom fields
 (Area, Severity, Plan step) and adds every "[ID]" issue to it with those
 fields set; items already on the board without a plan step get one. Plan
 step has the options 1 to 7 and Wishlist (F-* items, label "wishlist"
-instead of step-N). gh cannot add options to an existing field: add a
+instead of step-N; step 7, the library track, has the label "library"). gh cannot add options to an existing field: add a
 missing one in the web UI, and the command says when one is missing. Views (board, grouping) cannot be created from the CLI; set them
 up once in the web UI.
 """
@@ -47,21 +47,24 @@ for ids, step in [
     ("B-1 B-2 B-3 B-4 B-8 B-9 B-13 B-15 B-16 B-17 B-18 B-19 N-1 N-5 N-11 B-29 B-34 B-36 B-37 B-49 B-50 B-51", 1),
     ("Q-1 Q-2 Q-3 Q-10 Q-12 Q-13 Q-15 Q-17 B-33 B-48", 2),
     ("B-20 B-21 B-22 B-23 N-17 N-18 B-24 B-25 B-26 B-27 B-28 N-20 N-21 N-22 N-23 N-24 Q-11 Q-14 Q-18 Q-20 B-30 B-31 B-32 B-35 N-25 T-4", 3),
-    ("B-5 B-6 B-7 N-2 N-3 N-4 N-6 N-7 N-8 N-10 N-13 N-16 N-19 N-27 N-28 N-29 B-38 B-39 B-40 B-42 B-43 B-44 B-45 B-46 N-31 N-32 N-33 N-34 N-35 N-36 N-37 N-38 N-39 N-40 B-52 B-53 B-54 Q-21 Q-22 Q-23 N-41 Q-25 B-55 B-47 Q-28 Q-29 N-42 N-43 B-57 Q-31 N-44 N-45 B-62 Q-32 B-59 B-60 B-61 B-63 B-64 Q-33 N-47 B-65 N-48 N-49 Q-34 B-66 N-50 B-67 B-68 N-51 N-53 N-54 N-55 N-56 B-69 Q-35 N-61 N-62 N-65 N-66 B-73 Q-36 Q-37", 4),
+    ("B-5 B-6 B-7 N-2 N-3 N-4 N-6 N-7 N-8 N-10 N-13 N-16 N-19 N-27 N-28 N-29 B-38 B-39 B-40 B-42 B-43 B-44 B-45 B-46 N-31 N-32 N-33 N-34 N-35 N-36 N-37 N-38 N-39 N-40 B-52 B-53 B-54 Q-21 Q-22 Q-23 N-41 Q-25 B-55 B-47 Q-28 Q-29 N-42 N-43 B-57 Q-31 N-44 N-45 B-62 Q-32 B-59 B-60 B-61 B-63 B-64 Q-33 N-47 B-65 N-48 N-49 Q-34 B-66 N-50 B-67 B-68 N-51 N-53 N-54 N-55 N-56 B-69 Q-35 N-61 N-62 N-65 N-66 B-73 Q-36 Q-37 B-72", 4),
     ("S-1 S-2 S-3 S-4 S-5 S-10 S-11 S-13 S-14", 4),
     ("P-1 P-2 P-3 P-4 P-5 P-6 P-7 P-8 P-9 P-10 P-12 P-13 P-14 P-15 T-5 P-16 P-17 P-18 P-19 B-56", 5),
     ("B-10 B-11 M-1 M-2 M-3 M-4 M-5 M-6 M-7 M-8 M-9", 6),
-    ("B-41 B-12 B-14 T-1 T-2 T-3 Q-4 Q-5 Q-6 Q-7 Q-8 Q-9 Q-16 Q-19 Q-30 P-11 B-71 Q-38 Q-39 Q-40 Q-41 Q-42 Q-43 Q-45 Q-46 Q-47 Q-48 Q-49 Q-50 Q-51 Q-52 Q-53 Q-54 Q-55 Q-56 Q-57 Q-58 Q-59 Q-60 Q-61 B-74 B-75 B-76 B-77 B-78 B-79 B-80 B-81 B-82 B-83 B-84 B-85 B-86 B-87 B-88 B-89 B-90 B-91 B-92 B-93 B-94 B-95 B-96 Q-62 Q-63 Q-64 Q-65 Q-66 Q-67 Q-68 B-97 B-98 B-99 B-100", 7),
+    ("B-41 B-12 B-14 T-1 T-2 T-3 Q-4 Q-5 Q-6 Q-7 Q-8 Q-9 Q-16 Q-19 Q-30 P-11 B-71 Q-38 Q-39 Q-40 Q-41 Q-42 Q-43 Q-45 Q-46 Q-47 Q-48 Q-49 Q-50 Q-51 Q-52 Q-53 Q-54 Q-55 Q-56 Q-57 Q-58 Q-59 Q-60 Q-61 B-74 B-75 B-76 B-77 B-78 B-79 B-80 B-81 B-82 B-83 B-84 B-85 B-86 B-87 B-88 B-89 B-90 B-91 B-92 B-93 B-94 B-95 B-96 Q-62 Q-63 Q-64 Q-65 Q-66 Q-67 Q-68 B-97 B-98 B-99 B-100 Q-69 Q-70 Q-71 Q-72 Q-73 Q-74 Q-75 Q-76 Q-77 Q-78 Q-79 Q-80 B-101 B-102 B-103 B-104 B-105 B-106 B-107 B-108 B-109", 7),
     # Not planned work: the wishlist (section 3.7) has its own option
-    ("F-1 F-2 F-3 F-4 F-5 S-6 S-7 S-8 S-9 S-12 N-14 N-12 N-30 F-6 F-7 N-9 F-8 N-46 N-15 N-26 F-9 F-10 B-58 N-57 N-58 N-59 N-60 B-70 N-63 N-52 N-64 F-11 F-12 N-67 N-68 Q-44 F-13 F-14", "Wishlist"),
+    ("F-1 F-2 F-3 F-4 F-5 S-6 S-7 S-8 S-9 S-12 N-14 N-12 N-30 F-6 F-7 N-9 F-8 N-46 N-15 N-26 F-9 F-10 B-58 N-57 N-58 N-59 N-60 B-70 N-63 N-52 N-64 F-11 F-12 N-67 N-68 Q-44 F-13 F-14 F-15", "Wishlist"),
 ]:
     for i in ids.split():
         STEP[i] = step
 
 
 def step_label(step):
-    """Label for a plan step: step-1 ... step-7, or wishlist."""
-    return "wishlist" if step == "Wishlist" else f"step-{step}"
+    """Label for a plan step: step-1 ... step-6, library (step 7, the library
+    track), or wishlist."""
+    if step == "Wishlist":
+        return "wishlist"
+    return "library" if step == 7 else f"step-{step}"
 
 
 # Problems introduced by the uncommitted threading work, not present upstream,
@@ -174,7 +177,7 @@ def ensure_labels(dry):
                                   "--json", "name", json_out=True)}
     want = {**{a: AREA_COLOR[a] for a in AREA.values()},
             **{f"sev:{s}": c for s, c in SEV_COLOR.items()},
-            **{f"step-{i}": "bfdadc" for i in range(1, 8)},
+            **{step_label(i): "bfdadc" for i in range(1, 8)},
             "wishlist": "bfdadc",
             "upstream": "cccccc"}
     for name, color in want.items():

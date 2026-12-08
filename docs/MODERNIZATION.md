@@ -24,7 +24,7 @@ upstream. Newest changes go at the top of the changelog.
 [dwijn/RH](https://github.com/dwijn/RH), integration branch `modernize`.
 Every change is a pull request, verified against upstream RH (`c95bdf6`)
 or against its base commit. 324 issues are logged; 196 are fixed and 5
-closed without a fix. Of the 123 open, 37 are on the wishlist.
+closed without a fix. Of the 123 open, 38 are on the wishlist.
 Plan steps 1–4 (crash fixes, build and hygiene, tests, the solver) are
 done: step 4 closed on 2026-11-23, its research items and the parts not
 needed now on the wishlist (§4). The library track (errors that return,
