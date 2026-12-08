@@ -42,8 +42,24 @@ class opacity:
         ispolarized = read_farray(Nspect, up, "int")
         self.backgrflags = backgrflags(hasline, ispolarized)
         
-        if self.atmos.moving or self.atmos.stokes:
-            dim = 2*Nspect * self.geometry.Nrays
+        # The size of the record table follows the run that wrote brs.out.
+        # Newer versions of RH append a layout record to brs.out (below),
+        # which says what that run was; older files do not, and then the
+        # atmosphere and geometry given here must be those of the run.
+
+        self.bg_nrays  = self.geometry.Nrays
+        self.bg_moving = self.atmos.moving
+        self.bg_stokes = self.atmos.stokes
+        self.bg_magneto_optical = self.inputs.magneto_optical
+        self.bg_layout = None   # the ints of the layout record, if any
+
+        tail = self._brs_layout_tail(up, Nspect)
+        if tail is not None:
+            (self.bg_nrays, self.bg_moving, self.bg_stokes,
+             self.bg_magneto_optical) = tail
+
+        if self.bg_moving or self.bg_stokes:
+            dim = 2*Nspect * self.bg_nrays
         else:
             dim = Nspect
 
@@ -61,12 +77,41 @@ class opacity:
         if up.get_position() < len(up.get_buffer()):
             self.bg_bytes = up.unpack_int()
             self.bg_etaexp = up.unpack_int()
+
+        # The layout record: a version (1), then Nrays, moving, Stokes
+        # and magneto_optical of the run that wrote the file (all ints,
+        # read above from the end of the file; 5 ints, 20 bytes).
+
+        if self.bg_layout is not None:
+            for i in range(self.LAYOUT_NINTS):
+                up.unpack_int()
         up.done()
 
         if self.bg_bytes not in (4, 8):
             raise ValueError("brs.out: unsupported bytes per value in "
                              "background.dat: {0}".format(self.bg_bytes))
         
+    LAYOUT_VERSION = 1
+    LAYOUT_NINTS = 5
+
+    def _brs_layout_tail(self, up, Nspect):
+        """The layout record at the end of brs.out as (Nrays, moving,
+        stokes, magneto_optical), or None for a file of an
+        older RH. The record is the last 5 ints (version 1 first); in an
+        older file these are table entries (never 1: a block takes 3 or
+        more records) and the format ints. Found from the end of the
+        buffer, as the table length depends on it."""
+        buf = up.get_buffer()
+        n = 4 * self.LAYOUT_NINTS
+        if len(buf) - up.get_position() < n + 8 + 4 * Nspect:
+            return None
+        v = xdr.Unpacker(buf[len(buf) - n:])
+        ints = [v.unpack_int() for i in range(self.LAYOUT_NINTS)]
+        if ints[0] != self.LAYOUT_VERSION:
+            return None
+        self.bg_layout = ints
+        return (ints[1], bool(ints[2]), bool(ints[3]), bool(ints[4]))
+
     def read_ASRS(self):
 
         asrsfile = '{0}/asrs.out'.format(self.rhdir)
@@ -159,8 +204,8 @@ class opacity:
             self.eta_as = np.zeros(dim1, dtype='float')
 
 
-        if self.atmos.moving or self.atmos.stokes:
-            index_bg = 2 * (waveno * self.geometry.Nrays + rayno) + 1
+        if self.bg_moving or self.bg_stokes:
+            index_bg = 2 * (waveno * self.bg_nrays + rayno) + 1
         else:
             index_bg = waveno
 
@@ -169,9 +214,9 @@ class opacity:
         offset_bg = self.bg_recno[index_bg] * reclen_bg
         file_bg.seek(offset_bg, 0)
         
-        if self.atmos.stokes and self.backgrflags.ispolarized[waveno]:
+        if self.bg_stokes and self.backgrflags.ispolarized[waveno]:
             chunk_bg = 9 * dim1 * SIZE_OF_BG
-            if self.inputs.magneto_optical:
+            if self.bg_magneto_optical:
                 chunk_bg += 3 * dim1 * SIZE_OF_BG
         else:
             chunk_bg = 3 * dim1 * SIZE_OF_BG
@@ -179,9 +224,9 @@ class opacity:
         buffer_bg = file_bg.read(chunk_bg)   
         self.chi_c = np.frombuffer(buffer_bg, dtype=bg_dtype, count=dim1)
 
-        if self.atmos.stokes and self.backgrflags.ispolarized[waveno]:
+        if self.bg_stokes and self.backgrflags.ispolarized[waveno]:
             offset = 4 * dim1 * SIZE_OF_BG
-            if self.inputs.magneto_optical:
+            if self.bg_magneto_optical:
                 offset += 3 * dim1 * SIZE_OF_BG
         else:
             offset = dim1 * SIZE_OF_BG
@@ -189,7 +234,7 @@ class opacity:
         self.eta_c = np.frombuffer(buffer_bg, dtype=bg_dtype, count=dim1, \
                                    offset=offset)
         
-        if self.atmos.stokes and self.backgrflags.ispolarized[waveno]:
+        if self.bg_stokes and self.backgrflags.ispolarized[waveno]:
             offset += 4 * dim1 * SIZE_OF_BG
         else:
             offset += dim1 * SIZE_OF_BG

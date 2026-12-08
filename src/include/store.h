@@ -33,6 +33,9 @@
 		 attach_reuse      the records of an earlier run (OLD_BACKGROUND):
 						   open them, read the index into the state's
 						   backgrflags and backgrrecno, set the format
+						   (for_ray: the caller is ray mode, which attaches the
+						   main run's index whatever OLD_BACKGROUND says; it
+						   only changes the advice of an error message)
 		 get, map          read records; map gives a read-only pointer to
 						   them in the store's memory, or NULL if the store
 						   cannot give one (the caller then uses get)
@@ -67,7 +70,7 @@ typedef struct RHStoreOps {
 	bool_t (*put)(RHStore *st, int recno, const void *src, int nrec);
 	rh_status (*finish)(RHState *rh, RHStore *st);
 	rh_status (*save_index)(RHState *rh, RHStore *st);
-	rh_status (*attach_reuse)(RHState *rh, RHStore *st, const char *path, const char *who);
+	rh_status (*attach_reuse)(RHState *rh, RHStore *st, const char *path, const char *who, bool_t for_ray);
 	bool_t (*get)(RHStore *st, int recno, void *dst, int nrec);
 	const void *(*map)(RHStore *st, int recno, int nrec); /* may be NULL, or return NULL */
 	void (*reset)(RHStore *st);
@@ -92,7 +95,7 @@ RHStore               *fileStoreFromFd(RHState *rh, int fd); /* a store over an 
 int                    fileStoreFd(const RHStore *st);       /* -1: no file */
 RH_NODISCARD rh_status rhAttachStores(RHState *rh);
 RH_NODISCARD rh_status writeBRS(RHState *rh);
-RH_NODISCARD rh_status readBRS(RHState *rh, const char *who, const char *bgfile);
+RH_NODISCARD rh_status readBRS(RHState *rh, const char *who, const char *bgfile, bool_t for_ray);
 
 /* --- The memory store (runtime/memstore.c): the records in the process,
 	   a block per put -- ------------------------------------------- */

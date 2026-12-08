@@ -249,7 +249,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 			RHStore *st = backgroundEnsureStore(rh);
 
 			if (st == NULL) return backgroundNoStore(rh, who);
-			RH_TRY(st->ops->attach_reuse(rh, st, rh->model.input.background_File, who));
+			RH_TRY(st->ops->attach_reuse(rh, st, rh->model.input.background_File, who, TRUE));
 		}
 	}
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver.geometry));

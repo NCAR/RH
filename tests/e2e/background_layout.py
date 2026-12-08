@@ -18,6 +18,16 @@ its background.dat and brs.out (OLD_BACKGROUND = TRUE):
  3. polarized (FULL_STOKES with a field): the same;
  4. a table too long for the run (the first run moving, the reuse static)
     is refused too;
+ 6. a moving first run reused by a polarized run (same Nrays, equal table
+    length, which the size alone cannot tell) and the reverse: refused, the
+    message names moving and Stokes with the values of the file and the run;
+ 7. a brs.out without the layout record (cut by 20 bytes: of M-1, or by 28:
+    of before the format ints): refused, "predates the layout record";
+ 8. a static run with NRAYS 3 reused by one with NRAYS 5: accepted (the table
+    has Nspect entries whatever Nrays is), spectrum.out byte-identical to a
+    fresh NRAYS 5 run's; static ray mode on a current main run's index works,
+    and on an index without the layout record stops with "redo the main run"
+    (not the advice of OLD_BACKGROUND = FALSE, which does not apply there);
  5. ray mode in a moving (or polarized) atmosphere writes only background.ray,
     never a brs.out of its own, so OLD_BACKGROUND = TRUE there would pair the
     main run's brs.out with the ray file: refused at once with an input error
@@ -124,6 +134,57 @@ refused("polarized", static, POLARIZED)
 # 4: the table of the first run is longer
 moving = main_run("moving_first", STATIC + MOVING)
 refused("static_after_moving", moving, STATIC)
+
+# 6: a moving background reused for a polarized run with the same Nrays (equal
+# table length: the gap of the size check): refused, naming the properties
+res = refused("moving_for_polarized", moving, POLARIZED)
+ck.check("moving: brs.out holds 1, this run has 0" in res.stdout and "Stokes (polarized atmosphere): brs.out holds 0, this run has 1" in res.stdout,
+         "moving for polarized: names moving and Stokes", "\n" + res.tail())
+res = refused("polarized_for_moving", main_run("polarized_first0", POLARIZED), STATIC + MOVING)
+ck.check("moving: brs.out holds 0, this run has 1" in res.stdout and "Stokes (polarized atmosphere): brs.out holds 1, this run has 0" in res.stdout,
+         "polarized for moving: names moving and Stokes", "\n" + res.tail())
+
+# 7: an index of before the layout record (the last 20 bytes: M-1, the last 28:
+# before the format ints) is refused with a message that says what to do
+for label, cut in (("m1", 20), ("pre_m1", 28)):
+    d, res, before = None, None, None
+    d = prepare(work, f"old_{label}", "rhf1d", KWS + STATIC + [("OLD_BACKGROUND", "TRUE")], ATOMS, copy=COPY)
+    for f in FILES:
+        shutil.copy(os.path.join(static.dir, f), os.path.join(d, f))
+    with open(os.path.join(d, "brs.out"), "rb") as f:
+        data = f.read()
+    with open(os.path.join(d, "brs.out"), "wb") as f:
+        f.write(data[:-cut])
+    before = {f: digest(os.path.join(d, f)) for f in FILES}
+    res = execute(a.rhf1d, d, timeout=600)
+    ck.check(res.returncode == EXIT_FATAL, f"older brs.out ({label}): fatal exit status", f"({res.returncode})")
+    ck.check("predates the layout record" in res.stdout and "OLD_BACKGROUND = FALSE" in res.stdout,
+             f"older brs.out ({label}): the message says it predates the layout record", "\n" + res.tail())
+    ck.check({f: digest(os.path.join(d, f)) for f in FILES} == before, f"older brs.out ({label}): files untouched")
+
+# 8: Nrays does not matter for a static, unpolarized background
+r3 = main_run("nrays3", STATIC + [("NRAYS", "3")])
+r5 = main_run("nrays5", STATIC + [("NRAYS", "5")])
+d, res, before = reuse("nrays3_for_5", r3, STATIC + [("NRAYS", "5")])
+ck.check(res.returncode in RAN, "NRAYS 3 reused for NRAYS 5: accepted", f"({res.returncode})\n" + res.tail())
+ck.check(digest(os.path.join(d, "spectrum.out")) == digest(os.path.join(r5.dir, "spectrum.out")),
+         "NRAYS 3 reused for NRAYS 5: spectrum.out identical to a fresh NRAYS 5 run's")
+ck.check({f: digest(os.path.join(d, f)) for f in FILES} == before, "NRAYS 3 reused for NRAYS 5: files untouched")
+
+# 8: static ray mode attaches the main run's index
+d = copy_dir(work, "ray_static", static.dir)
+names = set(os.listdir(d))
+res = execute(a.solveray1d, d, timeout=600)
+ck.check(res.returncode == 0 and set(os.listdir(d)) - names,
+         "ray static: completes on a current main run's index, writes its ray file", f"({res.returncode})\n" + res.tail())
+d = copy_dir(work, "ray_static_old", static.dir)
+with open(os.path.join(d, "brs.out"), "rb") as f:
+    data = f.read()
+with open(os.path.join(d, "brs.out"), "wb") as f:
+    f.write(data[:-20])
+res = execute(a.solveray1d, d, timeout=600)
+ck.check(res.returncode == EXIT_FATAL and "redo the main run" in res.stdout and "OLD_BACKGROUND" not in res.stdout,
+         "ray static on an index without the layout record: 'redo the main run'", f"({res.returncode})\n" + res.tail())
 
 # 5: ray mode, moving or polarized: no brs.out of its own, reuse refused
 RAYMSG = "cannot be used in ray mode with a moving or polarized atmosphere"

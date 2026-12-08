@@ -56,24 +56,44 @@ rh_status writeBRS(RHState *rh)
 
 /* ------- begin -------------------------- readBRS.c --------------- */
 
-/* --- brs.out does not say how many ray directions the run that wrote
-	   it had, nor whether its atmosphere was moving or polarized, but
-	   these decide the length of its record table (2 Nspect Nrays
-	   entries if moving or polarized, Nspect otherwise) and so the size
-	   of the file. Compare the bytes that follow the two flag vectors
-	   with what this run's table needs (with the trailing format of
-	   M-1, or without it for older files); the format of the file is
-	   not touched. A header of another Nspace or Nspect is left to
-	   xdr_BRS -- --------------------------------------------------- */
+/* --- The layout record at the end of brs.out (B-111): after the two
+	   format ints a version (BRS_LAYOUT_VERSION) and the properties of
+	   the run that decide the shape of the record table and of a block
+	   (backgroundRecords): Nrays, moving, Stokes,
+	   magneto_optical, each an XDR int (backgr_pol is not among them:
+	   it does not change background.dat). --  ------------------------- */
 
-static rh_status brsCheckLayout(RHState *rh, FILE *fp, const char *who, const char *bgfile)
+#define BRS_LAYOUT_VERSION 1
+#define BRS_LAYOUT_NINTS   5
+
+static const char *const brsLayoutName[BRS_LAYOUT_NINTS] = {"version", "Nrays", "moving",
+															"Stokes (polarized atmosphere)", "magneto_optical"};
+
+static void brsLayoutOfRun(const RHState *rh, int v[BRS_LAYOUT_NINTS])
 {
-	char     *atmosID = NULL;
-	int       Nspace, Nsp, Nrecno, Nfile;
-	long      size, pos, rest, base;
-	bool_t    ok = TRUE;
-	XDR       xdrs;
-	rh_status status = RH_OK;
+	v[0] = BRS_LAYOUT_VERSION;
+	v[1] = rh->model.rays.Nrays;
+	v[2] = rh->atmos.moving ? 1 : 0;
+	v[3] = rh->atmos.Stokes ? 1 : 0;
+	v[4] = rh->model.input.magneto_optical ? 1 : 0;
+}
+
+/* --- brs.out must carry the layout record, and it must agree with
+	   this run: every stored property is compared and the ones that
+	   differ are named. The size of the file is then a consistency
+	   check (the table has 2 Nspect Nrays entries if the atmosphere
+	   was moving or polarized and Nspect otherwise, as xdr_BRS writes
+	   it). A header of another Nspace or Nspect is left to xdr_BRS. -- */
+
+static rh_status brsCheckLayout(RHState *rh, FILE *fp, const char *who, const char *bgfile, bool_t for_ray)
+{
+	char  *atmosID = NULL;
+	int    Nspace, Nsp, Nrecno, n, f[BRS_LAYOUT_NINTS], r[BRS_LAYOUT_NINTS];
+	long   size, pos, rest;
+	bool_t ok = TRUE, have = FALSE;
+	XDR    xdrs;
+	char   diff[1024];
+	size_t len = 0;
 
 	if (fseek(fp, 0, SEEK_END) != 0 || (size = ftell(fp)) < 0 || fseek(fp, 0, SEEK_SET) != 0)
 		return RH_OK;
@@ -88,54 +108,81 @@ static rh_status brsCheckLayout(RHState *rh, FILE *fp, const char *who, const ch
 	fseek(fp, 0, SEEK_SET);
 	if (!ok || Nspace != rh->atmos.Nspace || Nsp != rh->model.spectrum.Nspect) return RH_OK;
 
-	if (rh->atmos.moving || rh->atmos.Stokes)
-		Nrecno = 2 * rh->model.spectrum.Nspect * rh->model.rays.Nrays;
-	else
-		Nrecno = rh->model.spectrum.Nspect;
-
 	/* --- After the header: two flag vectors of Nspect XDR bools (4
-		   bytes), the table of Nrecno ints, and the bytes per value and
-		   the emissivity exponent (two ints; absent in old files) -- - */
+		   bytes), the table, two format ints, the layout record -- --- */
 
 	rest = size - pos - 2L * Nsp * 4;
-	base = 4L * Nrecno;
-	if (rest == base || rest == base + 8) return RH_OK;
-
-	if (rest < 0) {
+	if (rest < 0)
 		return Fail(rh, RH_E_DATA, who,
 					"%s and %s do not fit this run: %s is too short (%ld bytes) to hold the header"
 					" and the flags of %d wavelengths. Do not reuse them",
 					BRS_DOT_OUT, bgfile, BRS_DOT_OUT, size, Nsp);
-	}
 
-	/* --- The count for the format the file appears to be in: with
-		   the two format ints at its end if the int 8 bytes before
-		   the end is a size of a value (4 or 8), without them
-		   otherwise -- ----------------------------------------------- */
+	/* --- The version leads the record. It is 1; the entries of the
+		   table before it are record numbers or -1, and never 1: a block
+		   takes 3 or more records and the first numbers are multiples
+		   of 3 -- ----------------------------------------------------- */
 
-	Nfile = (int) (rest / 4);
-	if (rest >= 8 && fseek(fp, size - 8, SEEK_SET) == 0) {
-		unsigned char b[4];
+	if (rest >= 4L * BRS_LAYOUT_NINTS + 8 && fseek(fp, size - 4L * BRS_LAYOUT_NINTS, SEEK_SET) == 0) {
+		unsigned char b[4 * BRS_LAYOUT_NINTS];
 
-		if (fread(b, 1, 4, fp) == 4) {
-			long v = ((long) b[0] << 24) | ((long) b[1] << 16) | ((long) b[2] << 8) | (long) b[3];
-
-			if (v == 4 || v == 8) Nfile = (int) ((rest - 8) / 4);
+		if (fread(b, 1, sizeof b, fp) == sizeof b) {
+			for (n = 0; n < BRS_LAYOUT_NINTS; n++)
+				f[n] = (int) (((unsigned) b[4 * n] << 24) | ((unsigned) b[4 * n + 1] << 16) |
+							  ((unsigned) b[4 * n + 2] << 8) | (unsigned) b[4 * n + 3]);
+			have = (f[0] == BRS_LAYOUT_VERSION);
 		}
 		fseek(fp, 0, SEEK_SET);
 	}
-	status = Fail(rh, RH_E_DATA, who,
-				  "%s and %s do not fit this run: %s holds %d record numbers, this run needs %d"
-				  " (%d wavelengths, %d ray directions, %s). They come from a run with another number"
-				  " of ray directions or another kind of atmosphere: do not reuse them",
-				  BRS_DOT_OUT, bgfile, BRS_DOT_OUT, Nfile, Nrecno, Nsp, rh->model.rays.Nrays,
-				  (rh->atmos.moving || rh->atmos.Stokes)
-					  ? "a moving or polarized atmosphere: 2 entries per wavelength and ray direction"
-					  : "a static, unpolarized atmosphere: 1 entry per wavelength");
-	return status;
+	if (!have && for_ray)
+		return Fail(rh, RH_E_DATA, who,
+					"%s of the main run predates the layout record, which ray mode needs to check it"
+					" against this run: redo the main run (without ray mode) with this version of RH,"
+					" then run ray mode",
+					BRS_DOT_OUT);
+	if (!have)
+		return Fail(rh, RH_E_DATA, who,
+					"%s of the previous run predates the layout record (which says how many ray"
+					" directions it had and whether its atmosphere was moving or polarized) and cannot be"
+					" checked against this run: redo the run that wrote %s and %s without reuse"
+					" (OLD_BACKGROUND = FALSE), then reuse",
+					BRS_DOT_OUT, BRS_DOT_OUT, bgfile);
+
+	brsLayoutOfRun(rh, r);
+	diff[0] = '\0';
+	for (n = 1; n < BRS_LAYOUT_NINTS; n++) {
+		bool_t angle = (f[2] || f[3]) && (r[2] || r[3]);
+
+		if (f[n] == r[n]) continue;
+		if (n == 1 && !angle) continue;          /* Nrays matters for the angle-dependent table only */
+		if (n == 4 && !(f[3] || r[3])) continue; /* magneto-optical terms of polarized blocks only */
+		len += (size_t) snprintf(diff + len, sizeof diff - len, "%s%s: %s holds %d, this run has %d",
+								 len ? "; " : "", brsLayoutName[n], BRS_DOT_OUT, f[n], r[n]);
+		if (len >= sizeof diff) {
+			len = sizeof diff - 1;
+			break;
+		}
+	}
+	if (len)
+		return Fail(rh, RH_E_DATA, who,
+					"%s and %s do not fit this run (they come from a run that differs in: %s). Do not"
+					" reuse them",
+					BRS_DOT_OUT, bgfile, diff);
+
+	/* --- Consistency of the file with its own record -- ---------- */
+
+	Nrecno = (f[2] || f[3]) ? 2 * Nsp * f[1] : Nsp;
+	if (rest != 4L * Nrecno + 8 + 4L * BRS_LAYOUT_NINTS)
+		return Fail(rh, RH_E_DATA, who,
+					"%s is inconsistent: its layout record (%d ray directions, %s) needs a table of %d"
+					" record numbers for %d wavelengths, but its size holds %ld. It is damaged or"
+					" truncated: do not reuse %s and %s",
+					BRS_DOT_OUT, f[1], (f[2] || f[3]) ? "moving or polarized" : "static, unpolarized", Nrecno, Nsp,
+					(rest - 8L - 4L * BRS_LAYOUT_NINTS) / 4, BRS_DOT_OUT, bgfile);
+	return RH_OK;
 }
 
-rh_status readBRS(RHState *rh, const char *who, const char *bgfile)
+rh_status readBRS(RHState *rh, const char *who, const char *bgfile, bool_t for_ray)
 {
 	const char routineName[] = "readBRS";
 
@@ -147,7 +194,7 @@ rh_status readBRS(RHState *rh, const char *who, const char *bgfile)
 	if ((fp_in = fopen(BRS_DOT_OUT, "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", BRS_DOT_OUT);
 	}
-	if ((status = brsCheckLayout(rh, fp_in, who, bgfile)) != RH_OK) {
+	if ((status = brsCheckLayout(rh, fp_in, who, bgfile, for_ray)) != RH_OK) {
 		fclose(fp_in);
 		return status;
 	}
@@ -252,8 +299,12 @@ rh_status xdr_BRS(RHState *rh, XDR *xdrs, bool_t *ok)
 		   unscaled doubles --                            ------------ */
 
 	if (xdrs->x_op == XDR_ENCODE) {
+		int lay[BRS_LAYOUT_NINTS];
+
 		result &= xdr_int(xdrs, &st->bytes);
 		result &= xdr_int(xdrs, &st->etaexp);
+		brsLayoutOfRun(rh, lay);
+		for (int n = 0; n < BRS_LAYOUT_NINTS; n++) result &= xdr_int(xdrs, &lay[n]);
 	} else if (result) {
 		if (!xdr_int(xdrs, &st->bytes)) {
 			st->bytes  = sizeof(double);

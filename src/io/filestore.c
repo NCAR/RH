@@ -179,7 +179,7 @@ static rh_status fileSaveIndex(RHState *rh, RHStore *st)
 	return writeBRS(rh);
 }
 
-static rh_status fileAttachReuse(RHState *rh, RHStore *st, const char *path, const char *who)
+static rh_status fileAttachReuse(RHState *rh, RHStore *st, const char *path, const char *who, bool_t for_ray)
 {
 	FileStore *f = fileOf(st);
 	rh_status  status;
@@ -188,7 +188,7 @@ static rh_status fileAttachReuse(RHState *rh, RHStore *st, const char *path, con
 	st->Nspace = rh->atmos.Nspace;
 	if ((f->fd = open(path, O_RDONLY, 0)) == -1)
 		return Fail(rh, RH_E_DATA, who, "Unable to open input file %s", path);
-	if ((status = readBRS(rh, who, path)) != RH_OK) {
+	if ((status = readBRS(rh, who, path, for_ray)) != RH_OK) {
 		fileReset(st);
 		return status;
 	}

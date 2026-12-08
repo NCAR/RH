@@ -134,10 +134,11 @@ static rh_status memSaveIndex(RHState *rh, RHStore *st)
 	return RH_OK;
 }
 
-static rh_status memAttachReuse(RHState *rh, RHStore *st, const char *path, const char *who)
+static rh_status memAttachReuse(RHState *rh, RHStore *st, const char *path, const char *who, bool_t for_ray)
 {
 	(void) st;
 	(void) path;
+	(void) for_ray;
 	return Fail(rh, RH_E_INPUT, who, "The background is kept in memory: there is no file of an earlier run to reuse");
 }
 
