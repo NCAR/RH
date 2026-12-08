@@ -996,6 +996,11 @@ Why this order:
   leave the core once each array has an owner; the API comes last because
   it exposes all of it.
 
+After phase 5 (decided 2026-12-07): rays as the last step of a run,
+with ray mode a restart followed by the same step (Q-80); it removes the
+coupling of a ray run to the `background.dat` record index and to a re-run
+of `SortLambda`. It needs the stores and restarts of Q-75 to Q-77.
+
 After phase 6, separately: N-67 and N-68 on the shared driver, response
 functions, synthesis on other wavelength grids, then plan steps 5 and 6.
 
