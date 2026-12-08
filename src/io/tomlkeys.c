@@ -97,6 +97,7 @@ const KeyDef tomlKeys[] = {
 	/* [chemistry] */
 	{"chemistry.solve_ne", K_ENUM, "SOLVE_NE", eSolveNe, 0, 0},
 	{"chemistry.non_ice", K_BOOL, "NON_ICE", NULL, 0, 0},
+	{"chemistry.non_ice_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [background] */
 	{"background.hydrogen_lte", K_BOOL, "HYDROGEN_LTE", NULL, 0, 0},
 	{"background.allow_passive_bb", K_BOOL, "ALLOW_PASSIVE_BB", NULL, 0, 0},
@@ -230,7 +231,6 @@ const int tomlNtables = (int) (sizeof(tomlTables) / sizeof(tomlTables[0]));
 const LaterDef tomlLater[] = {{"run.stop_file", "Q-79"},
 							  {"abundances.scale", "F-14"},
 							  {"abundances.override", "F-13"},
-							  {"chemistry.non_ice_file", "Q-74"},
 							  {"storage.background.store", "Q-75"},
 							  {"storage.prd_weights", "Q-76"},
 							  {"storage.imu", "Q-76"},

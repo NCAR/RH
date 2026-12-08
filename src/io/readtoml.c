@@ -44,8 +44,9 @@
 		  weights and Imu are in files, metals.out, molecules.out and
 		  brs.out are written, STOP_RH is polled, Jgas.dat in the
 		  working directory restarts, as in a legacy run;
-	   -- chemistry.non_ice = true is an error (it needs
-		  chemistry.non_ice_file, Q-74);
+	   -- chemistry.non_ice = true needs chemistry.non_ice_file (the
+		  molecules.out of a previous run, B-105; Q-74 b), and the file
+		  is an error without it;
 	   -- a key that maps a legacy keyword takes the default of
 		  optionsInit when absent, except solver.i_sum, which is -1,
 		  and the paths of [data], which are made from data.dir (the
@@ -1120,9 +1121,21 @@ static void checkRest(Doc *D)
 						" structures hold: give it, or a shorter data.dir",
 						dataPaths[n].key, dir, dataPaths[n].name, MAX_VALUE_LENGTH - 1);
 	}
-	if ((d = get(D, "chemistry.non_ice")) != NULL && d->u.boolean)
-		problem(D, d, "chemistry.non_ice = true needs chemistry.non_ice_file (B-105), which comes with step Q-74:"
-					  " not supported in a TOML run yet");
+	/* --- NON_ICE reads the molecular concentrations of a previous run
+		   (B-105): the file is named, and only then -- -------------- */
+
+	{
+		const toml_datum_t *dn = get(D, "chemistry.non_ice"), *df = get(D, "chemistry.non_ice_file");
+
+		if (dn != NULL && dn->u.boolean && df == NULL)
+			problem(D, dn, "chemistry.non_ice = true needs chemistry.non_ice_file (the molecular"
+						   " concentrations of a previous run, B-105)");
+		if (df != NULL && !(dn != NULL && dn->u.boolean))
+			problem(D, df, "chemistry.non_ice_file needs chemistry.non_ice = true");
+		if (df != NULL && !strcmp(df->u.s, "none"))
+			problem(D, df, "chemistry.non_ice_file = \"none\": name the file, or leave the key out with"
+						   " chemistry.non_ice = false");
+	}
 
 	if (D->Natoms == 0) problem(D, D->atomsAt, "species.atoms must have at least one entry (hydrogen first)");
 	if (D->Nmolecules == 0)
@@ -1267,6 +1280,8 @@ static rh_status apply(Doc *D)
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
 	RH_TRY(applyData(D));
+	if ((d = get(D, "chemistry.non_ice_file")) != NULL)
+		snprintf(rh->model.input.nonIceFile, sizeof(rh->model.input.nonIceFile), "%s", valueOf(D, "chemistry.non_ice_file"));
 
 	/* --- The ray of ray mode -- ------------------------------------- */
 
