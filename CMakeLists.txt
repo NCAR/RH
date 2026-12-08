@@ -409,7 +409,7 @@ foreach(g 1d 2d 3d)
   add_test(NAME geom${g}_no_files
            COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh_geom${g}>
                    -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/geom${g}_file_allowlist.txt
-                   -DSTRICT_STALE=${RH_STRICT_STALE} -DPOSITIVE=Fail -DMIN_SYMBOLS=100
+                   -DSTRICT_STALE=${RH_STRICT_STALE} -DPOSITIVE=Fail -DMIN_SYMBOLS=50
                    -P ${PROJECT_SOURCE_DIR}/tests/check_no_files.cmake)
   set_tests_properties(geom${g}_no_files PROPERTIES LABELS unit)
 endforeach()

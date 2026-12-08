@@ -754,6 +754,41 @@ class Suite:
         self.record("PASS" if ok else "FAIL", "%s vs baseline" % cid, text, [dirs["base"], dirs["cand"]])
         self.compare_all(cid, dirs["base"], dirs["cand"])
 
+    def run_lte_nh_case(self):
+        """A 1-D atmosphere without the rows of hydrogen populations (Q-74 c):
+        the shipped one cut at its "Hydrogen populations" comment, so that
+        the build computes the hydrostatic LTE populations from the
+        abundances (the shipped file has the rows, which is why the other
+        cases do not run that path). Baseline and candidate must agree."""
+        cid = "1d/lte_nh"
+        mods = ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none"]
+        dirs = {}
+        for label, bin_dir, fatal in (("base", self.base_bin, False), ("cand", self.cand_bin, True)):
+            d = dirs[label] = self.prepare("1d", "lte_nh", label, "1", mods + ["ATMOS_FILE=nonh.atmos"])
+            with open(os.path.join(d, "keyword.input"), errors="replace") as f:
+                m = re.search(r"^[ \t]*ATMOS_FILE[ \t]*=[ \t]*(\S+)", f.read(), re.M)
+            src = os.path.normpath(os.path.join(run.template(self.cand_src, GEOMDIR["1d"]), "..", "..",
+                                                "Atmos", "FALC_82.atmos"))
+            with open(src, errors="surrogateescape") as f:
+                text = f.read()
+            cut = text.find("* Hydrogen populations")
+            if cut < 0 or m is None:
+                self.record("FAIL", cid, "no Hydrogen populations comment in %s" % src, [d])
+                return
+            with open(os.path.join(d, "nonh.atmos"), "w", errors="surrogateescape") as f:
+                f.write(text[:cut])
+            rc = self.execute(bin_dir, "1d")
+            why = self.problem()
+            if not run.completed(rc) or why:
+                if fatal:
+                    self.record("FAIL", "%s %s run" % (cid, label), "rc=%d %s" % (rc, why), [d])
+                else:
+                    self.record("SKIP", cid, "baseline run failed (rc=%d)" % rc)
+                return
+        ok, text = self.compare(dirs["base"], dirs["cand"], "1d", exact=self.exact)
+        self.record("PASS" if ok else "FAIL", "%s vs baseline" % cid, text, [dirs["base"], dirs["cand"]])
+        self.compare_all(cid, dirs["base"], dirs["cand"])
+
     def guarded(self, name, case, *args):
         """Run a case; an OSError fails it and keeps the runs it made."""
         self.casedirs = []
@@ -851,6 +886,8 @@ class Suite:
                 self.guarded("%s/%s" % (geom, name), self.run_ray_case, name, geom, mods, ray_input)
         if self.selected("1d/non_ice"):
             self.guarded("1d/non_ice", self.run_non_ice_case)
+        if self.selected("1d/lte_nh"):
+            self.guarded("1d/lte_nh", self.run_lte_nh_case)
         for geom in ("2d", "3d"):
             if self.selected("%s/boundary_tail" % geom):
                 self.guarded("%s/boundary_tail" % geom, self.run_tail_case, geom)
