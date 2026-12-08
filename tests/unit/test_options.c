@@ -39,7 +39,7 @@ static enum CommandLineAction run(int argc, char **argv, GCheckOptions *opt,
 {
 	const char *ignored;
 
-	return parseCommandLine(rh, argc, argv, opt, logfileName ? logfileName : &ignored);
+	return parseCommandLine(rh, argc, argv, opt ? OPTIONS_GCHECK : OPTIONS_PLAIN, opt, logfileName ? logfileName : &ignored);
 }
 
 static void testDefaults(void)
@@ -171,6 +171,56 @@ static void testGCheck(void)
 	CHECK(run(3, a5, &opt, NULL) == CL_RUN && opt.fdmax == 0.5, "--fdm 0.5 (abbreviation of --fdmax)");
 }
 
+static enum CommandLineAction runRh(int argc, char **argv, GCheckOptions *opt)
+{
+	const char *ignored;
+
+	return parseCommandLine(rh, argc, argv, OPTIONS_RH, opt, &ignored);
+}
+
+/* --- The one program (Q-73 b): the input as an argument, --geometry,
+	   --mode, and the gcheck options, whose values it does not check (it
+	   does once it knows the mode) and which the old programs do not
+	   take --                                         -------------- */
+
+static void testRh(void)
+{
+	GCheckOptions opt;
+	char         *a0[] = {"rh", NULL}, *a1[] = {"rh", "run.toml", NULL}, *a2[] = {"rh", "-i", "k.input", NULL},
+		 *a3[] = {"rh", "-i", "k.input", "run.toml", NULL}, *a4[] = {"rh", "run.toml", "other.toml", NULL},
+		 *a5[] = {"rh", "--geometry=plane_2d", "--mode", "gcheck", "k.input", NULL},
+		 *a6[] = {"rh", "--geometry=plane_4d", NULL}, *a7[] = {"rh", "--mode=fast", NULL},
+		 *a8[] = {"rh", "--steps", "10", "--fd", "run.toml", NULL}, *a9[] = {"rh", "--lag", "0", NULL},
+		 *b0[] = {"rh", "--geometry=plane_3d", "--mode=ray", NULL}, *b1[] = {"rh", "run.toml", "--necn", "3", NULL},
+		 *p1[] = {"prog", "--geometry=plane_1d", NULL}, *p2[] = {"prog", "--mode=run", NULL},
+		 *p3[] = {"prog", "run.toml", NULL};
+
+	CHECK(runRh(1, a0, &opt) == CL_RUN && !rh->commandline.geometryGiven && !rh->commandline.modeGiven &&
+			  rh->commandline.gcheckOption == NULL && !strcmp(rh->commandline.keyword_input, "keyword.input"),
+		  "rh: defaults");
+	CHECK(runRh(2, a1, &opt) == CL_RUN && !strcmp(rh->commandline.keyword_input, "run.toml"),
+		  "rh: the input as an argument");
+	CHECK(runRh(3, a2, &opt) == CL_RUN && !strcmp(rh->commandline.keyword_input, "k.input"), "rh: -i");
+	CHECK(runRh(4, a3, &opt) == CL_USAGE, "rh: -i and an argument");
+	CHECK(runRh(3, a4, &opt) == CL_USAGE, "rh: two arguments");
+	CHECK(runRh(5, a5, &opt) == CL_RUN && rh->commandline.geometryGiven && rh->commandline.geometry == TWO_D_PLANE &&
+			  rh->commandline.modeGiven && rh->commandline.mode == RUN_MODE_GCHECK &&
+			  !strcmp(rh->commandline.keyword_input, "k.input"),
+		  "rh: --geometry=plane_2d --mode gcheck k.input");
+	CHECK(runRh(2, a6, &opt) == CL_USAGE, "rh: unknown geometry");
+	CHECK(runRh(2, a7, &opt) == CL_USAGE, "rh: unknown mode");
+	CHECK(runRh(5, a8, &opt) == CL_RUN && opt.Nsteps == 10 && opt.fd && rh->commandline.gcheckOption &&
+			  !strcmp(rh->commandline.gcheckOption, "--steps"),
+		  "rh: gcheck options are taken and remembered (first: %s)", rh->commandline.gcheckOption);
+	CHECK(runRh(3, a9, &opt) == CL_RUN && opt.lag == 0, "rh: a bad --lag is not checked yet");
+	CHECK(checkGCheckOptions(&opt) == CL_BAD_VALUE, "rh: the check of --lag 0");
+	CHECK(runRh(3, b0, &opt) == CL_RUN && rh->commandline.mode == RUN_MODE_RAY, "rh: --mode=ray is read (main rejects it)");
+	CHECK(runRh(4, b1, &opt) == CL_RUN && !strcmp(rh->commandline.gcheckOption, "--necn"), "rh: --necn after the input");
+	CHECK(run(2, p1, NULL, NULL) == CL_USAGE, "plain: --geometry is not an option");
+	CHECK(run(2, p2, NULL, NULL) == CL_USAGE, "plain: --mode is not an option");
+	CHECK(run(2, p3, NULL, NULL) == CL_USAGE, "plain: an argument is not accepted");
+}
+
 int main(void)
 {
 	rh->commandline.logfile = stderr;
@@ -182,6 +232,7 @@ int main(void)
 	testUsage();
 	testOldForm();
 	testGCheck();
+	testRh();
 
 	return check_summary("test_options");
 }

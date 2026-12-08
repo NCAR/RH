@@ -44,12 +44,35 @@ enum anderson_extrapolate { EXTRAPOLATE_ALL,
 							EXTRAPOLATE_POPULATIONS,
 							EXTRAPOLATE_POPULATIONS_RHO };
 
+/* --- What a run does (Q-73): the mode of the program (run.mode of a TOML
+	   configuration, --mode of rh); RUN_MODE_RAY is Q-73 (c) -- ------ */
+
+enum RunMode { RUN_MODE_RUN,
+			   RUN_MODE_GCHECK,
+			   RUN_MODE_RAY };
+
 typedef struct {
 	char   keyword_input[MAX_VALUE_LENGTH];
 	bool_t quiet, showkeywords, showconfig, convert;
-	bool_t restartJgas; /* initSolution reads Jgas.dat from the working
-						   directory if it is there (the programs, set by
-						   setOptions; a library solve does not, Q-67) */
+
+	/* --- The geometry and the mode of the program (Q-73 b). The old
+		   programs have theirs fixed (mode is set before readInput, the
+		   topology is rh->model.topology). The one program rh takes them
+		   from --geometry and --mode or from run.geometry and run.mode of
+		   a TOML file, settles them before readInput (oneProgram), and
+		   so the reader does not check run.geometry and run.mode against
+		   the program. geometryGiven and modeGiven: they were given on
+		   the command line (--show-config shows them as set).
+		   gcheckOption: the first gcheck option on the command line,
+		   NULL if none -- ---------------------------------------------- */
+
+	enum RunMode  mode;
+	enum Topology geometry; /* --geometry, valid when geometryGiven */
+	bool_t        oneProgram, geometryGiven, modeGiven;
+	const char   *gcheckOption;
+	bool_t        restartJgas; /* initSolution reads Jgas.dat from the working
+								  directory if it is there (the programs, set by
+								  setOptions; a library solve does not, Q-67) */
 	FILE *logfile;
 } CommandLine;
 
@@ -113,6 +136,11 @@ typedef struct {
 
 	bool_t toml;
 	bool_t synthesised[RH_N_OPTIONS];
+
+	/* --- run.geometry and run.mode are in the TOML file (--show-config
+		   shows them as set) -- ------------------------------------ */
+
+	bool_t runGeometryInFile, runModeInFile;
 } Options;
 
 typedef struct {
@@ -210,6 +238,22 @@ RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *comment
 RH_NODISCARD rh_status readInput(RHState *rh);
 RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 RH_NODISCARD rh_status readConfigToml(RHState *rh);
+
+/* --- run.geometry and run.mode of a TOML file (Q-73 b), which the one
+	   program needs before it can make the state; the file is read in
+	   full by readConfigToml later. A key that is not in the file has
+	   its has-flag FALSE -- ---------------------------------------- */
+
+typedef struct {
+	bool_t        hasGeometry, hasMode;
+	enum Topology geometry;
+	enum RunMode  mode;
+} RunTable;
+
+/* a file whose name ends in .toml is a TOML configuration (readInput) */
+bool_t isTomlName(const char *name);
+
+RH_NODISCARD rh_status readRunTable(RHState *rh, const char *file, RunTable *run);
 RH_NODISCARD rh_status readConfigTomlText(RHState *rh, const char *name, const char *text,
 										  size_t length);
 RH_NODISCARD rh_status printConfig(RHState *rh, FILE *out);

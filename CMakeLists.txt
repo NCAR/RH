@@ -246,6 +246,17 @@ target_link_libraries(rh_geometry_select PUBLIC rh_geom1d rh_geom2d rh_geom3d)
 add_library(rh_geometry INTERFACE)
 target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 
+# rh_program_main (Q-73 b): the one main of the programs (src/program/run.c:
+# rhProgramMain, rhRunProgram), for rh and the six programs that are rh with
+# a geometry and a mode fixed (rhf1d, rhsc2d, rhsc3d and their gcheck
+# programs). Program layer, so outside librh.a; it calls the geometries and
+# the file side, which it links, and the program side of src/program
+# (fatal.c, options.c, stopfile.c), which every program that links it has
+# (rh_program with CLI).
+add_library(rh_program_main STATIC ${RH_SRC}/program/run.c)
+target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
+target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io)
+
 # tomlc17 (third_party/tomlc17, unmodified, MIT): the TOML parser of
 # readtoml.c, built without the warning flags of RH and linked by rh_io only.
 add_library(tomlc17 STATIC third_party/tomlc17/tomlc17.c)
@@ -262,12 +273,13 @@ endif()
 
 # --- Programs --------------------------------------------------------------
 
-# rh_program(TARGET NAME [CLI] [NOINSTALL] [GEOMETRY] SOURCES...): an executable
+# rh_program(TARGET NAME [CLI] [NOINSTALL] [GEOMETRY] [MAIN] SOURCES...): an executable
 # called NAME in the build directory of the current geometry
 # (build/rhf1d/solveray, ...). It is installed as INSTALL_NAME (default NAME),
 # since several geometries have programs of the same name; a test driver
 # (NOINSTALL) is not. GEOMETRY links rh_geometry (Q-73): the programs of the
-# geometries and the drivers that use one, not the tools. Every program and
+# geometries and the drivers that use one, not the tools. MAIN (Q-73 b) links
+# rh_program_main, the one main (it needs CLI and GEOMETRY). Every program and
 # tool gets the program side of src/program (Q-60): fatal.c, the end of a run on an error, which librh.a does not contain;
 # with CLI also RH's command line (options.c, GNU options, Q-61) and the stop
 # request STOP_RH (stopfile.c, Q-52).
@@ -287,7 +299,7 @@ add_custom_target(rh_version ALL
   VERBATIM)
 
 function(rh_program target name)
-  cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY" "INSTALL_NAME" "" ${ARGN})
+  cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY;MAIN" "INSTALL_NAME" "" ${ARGN})
   set(program_sources ${RH_SRC}/program/fatal.c)
   if(P_CLI)
     list(APPEND program_sources ${RH_SRC}/program/options.c
@@ -300,9 +312,14 @@ function(rh_program target name)
   set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
   target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
                              ${RH_SRC}/program ${RH_GENERATED_DIR})
-  target_link_libraries(${target} PRIVATE rh_io)
+  if(NOT P_MAIN) # rh_program_main links rh_io (a second mention: ld warns)
+    target_link_libraries(${target} PRIVATE rh_io)
+  endif()
   if(P_GEOMETRY)
     target_link_libraries(${target} PRIVATE rh_geometry)
+  endif()
+  if(P_MAIN)
+    target_link_libraries(${target} PRIVATE rh_program_main)
   endif()
   if(NOT P_INSTALL_NAME)
     set(P_INSTALL_NAME ${name})
@@ -317,6 +334,8 @@ endfunction()
 add_subdirectory(src/geometry/plane1d rhf1d)
 add_subdirectory(src/geometry/cart2d rhsc2d)
 add_subdirectory(src/geometry/cart3d rhsc3d)
+# The one program, build/rh (the target is rh_main: rh is the library)
+rh_program(rh_main rh CLI GEOMETRY MAIN ${RH_SRC}/program/rh.c)
 if(RH_BUILD_TOOLS)
   add_subdirectory(tools)
 endif()
@@ -327,7 +346,7 @@ endif()
 # tests/run_tests.py.
 
 enable_testing()
-foreach(prog rhf1d rhsc2d rhsc3d)
+foreach(prog rhf1d rhsc2d rhsc3d rh_main)
   add_test(NAME start_${prog} COMMAND ${prog}
            WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
   set_tests_properties(start_${prog} PROPERTIES
@@ -430,6 +449,18 @@ if(Python3_Interpreter_FOUND)
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rhf1d $<TARGET_FILE:rhf1d>)
   rh_add_e2e(opacity_fudge opacity_fudge
       --rhf1d $<TARGET_FILE:rhf1d>)
+  # The 3-D runs take about 50 s each; under a sanitizer the test keeps the
+  # 3-D case at the level of the configuration (--config-only-3d)
+  set(rh_program_args)
+  if(RH_SANITIZE)
+    set(rh_program_args --config-only-3d)
+  endif()
+  rh_add_e2e(rh_program rh_program
+      --rh $<TARGET_FILE:rh_main> --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
+      --rhsc3d $<TARGET_FILE:rhsc3d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
+      --gcheck2d $<TARGET_FILE:rhsc2d_gcheck> ${rh_program_args})
+  rh_add_e2e(help_text help_text
+      --rhf1d $<TARGET_FILE:rhf1d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>)
   rh_add_e2e(toml_equivalence toml_equivalence
       --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
   rh_add_e2e(show_config show_config

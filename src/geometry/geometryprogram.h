@@ -53,6 +53,11 @@ typedef struct GeometryProgram {
 	   the hydrostatic equilibrium): 1-D only, NULL else */
 	RH_NODISCARD rh_status (*convert_scales)(RHState *rh, struct Geometry *geometry);
 
+	/* the depth scale of the output of a hydrostatic run (rh->model.hydrostatic,
+	   which only 1-D allows): the column mass, converted as convert_scales does;
+	   NULL in 2-D and 3-D */
+	RH_NODISCARD rh_status (*rescale_column_mass)(RHState *rh);
+
 	RH_NODISCARD rh_status (*write_geometry)(RHState *rh, struct Geometry *geometry);
 	RH_NODISCARD rh_status (*write_flux)(RHState *rh, char *fileName);
 

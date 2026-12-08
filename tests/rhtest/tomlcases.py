@@ -23,6 +23,11 @@ MOLECULES_1D = ["H2", "H2+", "C2", "N2", "O2", "CH", "CO", "CN", "NH", "NO", "OH
 MOLECULES_2D = MOLECULES_1D + ["MgH"]
 
 
+# The files a case puts in its run directory (setup() below): inputs, not output
+INPUT_FILES = {"keyword.input", "atoms.input", "molecules.input", "run.toml", "kurucz.input",
+               "out.log", "ray.input", "FALC_82_500G_45.B"}
+
+
 def atoms_file(atoms):
     return f"{len(atoms)}\n" + "".join(
         f"  ../../Atoms/{a[0]}.atom  " + "  ".join(a[1:]) + "\n" for a in atoms)
@@ -229,13 +234,19 @@ damping = true
 j_file = "J.dat"
 """
 
+LEGACY_3D = (LEGACY_2D.replace("FALC_03x82", "FALC_04x04x82")
+             .replace("INTERPOLATE_2D = BEZIER_2D", "INTERPOLATE_3D = BICUBIC_3D"))
+
 TOML_3D = (TOML_2D.replace("plane_2d", "plane_3d").replace("FALC_03x82", "FALC_04x04x82")
            .replace('interp_2d = "bezier"', 'interp_3d = "bicubic"'))
 
 CASES = {
-    # 3-D: the TOML only (no run of it in the tests, the error cases of toml_errors)
+    # 3-D: the TOML only (the error cases of toml_errors, the converter)
     "3d": dict(geom="rhsc3d", legacy=LEGACY_2D, toml=TOML_3D, atoms=ATOMS_2D, mols=MOLECULES_2D,
                copy=("ray.input",)),
+    # 3-D with its own keywords, run by rh_program (the smallest 3-D atmosphere)
+    "3d_run": dict(geom="rhsc3d", legacy=LEGACY_3D, toml=TOML_3D, atoms=ATOMS_2D, mols=MOLECULES_2D,
+                   copy=("ray.input",)),
     "1d": dict(geom="rhf1d", legacy=LEGACY_1D, toml=TOML_1D, atoms=ATOMS_1D, mols=MOLECULES_1D,
                copy=("FALC_82_500G_45.B", "ray.input")),
     "2d": dict(geom="rhsc2d", legacy=LEGACY_2D, toml=TOML_2D, atoms=ATOMS_2D, mols=MOLECULES_2D,

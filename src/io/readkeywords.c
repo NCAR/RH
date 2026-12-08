@@ -21,7 +21,7 @@
 
 /* ------- begin -------------------------- readkeywords.c ---------- */
 
-static bool_t isTomlName(const char *name)
+bool_t isTomlName(const char *name)
 {
 	size_t n = strlen(name);
 

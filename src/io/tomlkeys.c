@@ -66,6 +66,7 @@ static const EnumVal eExtrapolate[]  = {{"all", "ALL", EXTRAPOLATE_ALL},
 const KeyDef tomlKeys[] = {
 	/* [run] */
 	{"run.geometry", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"run.mode", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"run.threads", K_INT, "N_THREADS", NULL, 0, 0},
 	/* [atmosphere] */
 	{"atmosphere.file", K_STRING, "ATMOS_FILE", NULL, 0, 0},
@@ -214,8 +215,7 @@ const int tomlNtables = (int) (sizeof(tomlTables) / sizeof(tomlTables[0]));
 	   the schema has and the reader does not accept yet (CONFIG.md
 	   section 2, "Steps") -- ---------------------------------------- */
 
-const LaterDef tomlLater[] = {{"run.mode", "Q-73"},
-							  {"run.stop_file", "Q-79"},
+const LaterDef tomlLater[] = {{"run.stop_file", "Q-79"},
 							  {"abundances.scale", "F-14"},
 							  {"abundances.override", "F-13"},
 							  {"chemistry.non_ice_file", "Q-74"},

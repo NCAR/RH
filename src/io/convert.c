@@ -217,6 +217,9 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 	if (!strcmp(kd->key, "run.geometry")) {
 		tomlFmtString(text, sizeof(text), geomKeyword(rh));
 		emit(C, table, name, text);
+	} else if (!strcmp(kd->key, "run.mode")) {
+		/* the default is not written */
+		if (rh->commandline.mode == RUN_MODE_GCHECK) emit(C, table, name, "\"gcheck\"");
 	} else if (!strncmp(kd->key, "angles.", 7)) {
 		convertAngles(C, kd, table, name);
 	} else if (!strcmp(kd->key, "polarization.field_format")) {
@@ -410,6 +413,7 @@ static rh_status checkDocument(RHState *rh, const char *text, size_t length)
 	rh_status status;
 
 	probe->model.topology      = rh->model.topology;
+	probe->commandline.mode    = rh->commandline.mode;
 	probe->commandline.logfile = null;
 	status                     = readConfigTomlText(probe, "the converted document", text, length);
 	if (status != RH_OK)

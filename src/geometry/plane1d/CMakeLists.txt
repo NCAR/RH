@@ -1,8 +1,8 @@
 # 1-D plane-parallel geometry: the programs of it. The geometry itself is in
 # the library rh_geometry (CMakeLists.txt at the top).
 
-rh_program(rhf1d rhf1d CLI GEOMETRY rhf1d.c)
-rh_program(rhf1d_gcheck gcheck CLI GEOMETRY INSTALL_NAME gcheck_1d gcheck.c)
+rh_program(rhf1d rhf1d CLI GEOMETRY MAIN rhf1d.c)
+rh_program(rhf1d_gcheck gcheck CLI GEOMETRY MAIN INSTALL_NAME gcheck_1d gcheck.c)
 rh_program(rhf1d_solveray solveray CLI GEOMETRY INSTALL_NAME solveray_1d solveray.c)
 rh_program(rhf1d_backgrcontr backgrcontr CLI GEOMETRY INSTALL_NAME backgrcontr_1d
   backgrcontr.c)
