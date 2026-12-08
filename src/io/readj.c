@@ -735,8 +735,14 @@ rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 	Nwrite += 1;
 	free(buffer);
 
-	if (!result)
+	if (!result) {
+		if (!strcmp(st->ops->name, "memory"))
+			return Fail(rh, RH_E_DATA, routineName,
+						"Background store full: records %d to %d could not be kept in memory (the table"
+						" bound, a record put twice, or out of memory)",
+						recordno, recordno + Nwrite - 1);
 		return Fail(rh, RH_E_DATA, routineName, "Error writing file");
+	}
 
 	RH_ASSERT(rh, Nwrite == backgroundRecords(rh, nspect), routineName,
 			  "Number of records written differs from backgroundRecords");

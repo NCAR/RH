@@ -113,6 +113,9 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		tomlFmtString(s->text, sizeof(s->text), in->xdr_endian ? "xdr" : "native");
 		s->marker = tomlMarkerOf(rh, "XDR_ENDIAN");
 		if (s->marker == M_DEFAULT && !in->xdr_endian) s->marker = M_DERIVED;
+	} else if (!strcmp(kd->key, "storage.background.store")) {
+		tomlFmtString(s->text, sizeof(s->text), (in->background_store == BG_STORE_MEMORY) ? "memory" : "file");
+		s->marker = (rh->options.toml) ? ((rh->options.backgroundStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
 	} else if (!strcmp(kd->key, "restart.j_file")) {
 		if (in->startJ != OLD_J) s->present = FALSE;
 		tomlFmtString(s->text, sizeof(s->text), in->JFile);
@@ -164,6 +167,13 @@ rh_status printConfig(RHState *rh, FILE *out)
 
 		memset(&s, 0, sizeof(s));
 		if (!strncmp(kd->key, "ray.", 4) && rh->commandline.mode != RUN_MODE_RAY) continue;
+
+		/* --- The keys of the file store: not with the memory store -- */
+
+		if (rh->model.input.background_store == BG_STORE_MEMORY &&
+			(!strcmp(kd->key, "storage.background.file") || !strcmp(kd->key, "storage.background.reuse") ||
+			 !strcmp(kd->key, "ray.background_file")))
+			continue;
 		if (!strncmp(kd->key, "data.", 5))
 			dataDescribe(rh, kd, &s);
 		else if (kd->legacy != NULL)

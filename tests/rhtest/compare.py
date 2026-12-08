@@ -203,14 +203,17 @@ def _scan(d):
     return files, links
 
 
-def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.out",)):
+def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.out",),
+                 allow_missing_candidate=()):
     """Compare every regular file below the run directories base and cand byte
     for byte (run_tests.py --exact-all). exclude: file names (or glob patterns)
     of the run directory's top level, not looked at; the pattern is matched
     against the whole path relative to the run directory, so log.log does not
     exclude sub/log.log. allow_missing: names or glob patterns (matched against
     the relative path and its last component) of files that may be on one side
-    only; else a file on one side only fails.
+    only; else a file on one side only fails. allow_missing_candidate: the same
+    for files that may be missing on the candidate side only (a file of that name
+    only in the candidate fails).
 
     The comparison also fails when a directory does not exist, when either has
     no file left after the exclusions, and when a file of required (the result
@@ -252,7 +255,7 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
     for rel in sorted(set(fb) | set(fc)):
         if rel not in fb or rel not in fc:
             only = "baseline" if rel not in fc else "candidate"
-            if matches(rel, allow_missing):
+            if matches(rel, allow_missing) or (only == "baseline" and matches(rel, allow_missing_candidate)):
                 tolerated += 1
             else:
                 missing += 1
@@ -283,7 +286,8 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
     for rel in sorted(set(lb) | set(lc)):
         if lb.get(rel) == lc.get(rel):
             nlink += 1
-        elif matches(rel, allow_missing) and (rel not in lb or rel not in lc):
+        elif (rel not in lb or rel not in lc) and (
+                matches(rel, allow_missing) or (rel not in lc and matches(rel, allow_missing_candidate))):
             tolerated += 1
         else:
             ldiff += 1

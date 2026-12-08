@@ -163,7 +163,7 @@ check_include_file(execinfo.h RH_HAVE_EXECINFO_H)
 # API) from the internal ones is a later phase of the library track.
 
 set(RH_SRC ${PROJECT_SOURCE_DIR}/src)
-set(rh_runtime alloc error fpehandler getcpu matrix parallel stop work)
+set(rh_runtime alloc error fpehandler getcpu matrix memstore parallel stop work)
 set(rh_numerics accelerate anderson cubeconvol expint gammafunc gaussleg gth
   hunt linear ludcmp maxchange mpe newton order pchip w3)
 set(rh_physics background barklem broad chemequil cocollisions collision
@@ -449,6 +449,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(hydrostatic_final hydrostatic_final --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(pops_file pops_file --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(background_reuse background_reuse --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(background_store background_store --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(passive_atoms passive_atoms --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(molecules_input molecules_input --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(active_molecules active_molecules --rh $<TARGET_FILE:rh_main>)

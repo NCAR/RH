@@ -30,8 +30,10 @@
 		  data.dir/<standard name> as their own keys, so that the
 		  document names the files the legacy run reads, the defaults
 		  of the legacy front end included (datapaths.c);
-	   -- the keys of the later steps of the library track (Q-75 to
-		  Q-78) are not written: the interim behaviour of the reader is
+	   -- storage.background.store = "file" is written for every
+		  conversion (the legacy front end has the file store only,
+		  Q-75); the keys of the later steps of the library track (Q-76
+		  to Q-78) are not written: the interim behaviour of the reader is
 		  the legacy behaviour (readtoml.c); each of those steps
 		  extends this file.
 
@@ -264,6 +266,11 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 		if (td && td->methods && !(td->methods & C->method)) return;
 		tomlFmtString(text, sizeof(text), rh->model.input.nonIceFile);
 		emit(C, table, name, text);
+	} else if (!strcmp(kd->key, "storage.background.store")) {
+		/* --- The legacy front end has the file store only: written for
+			   every conversion, before the file (Q-75 a2) -- ---------- */
+
+		emit(C, table, name, "\"file\"");
 	} else if (!strcmp(kd->key, "polarization.field_format")) {
 		if (!isSet(C, "XDR_ENDIAN")) return;
 		if (hasField(C)) {

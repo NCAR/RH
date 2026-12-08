@@ -222,13 +222,17 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 
 	if (gp->ray_reads_boundary) RH_TRY(rhReadBoundary(rh, gp, ctx));
 
-	/* --- Open file with background opacities --        -------------- */
+	/* --- The background opacities. A moving or polarized atmosphere
+		   has an angle-dependent background of the one ray, which the
+		   ray run computes (into the file store of ray.background_file,
+		   or the memory store). A static one reads the main run's
+		   background file; with the memory store there is no file of
+		   the main run, so it computes the background as well (Q-75 a2:
+		   what the TOML front end does) -- --------------------------- */
 
-	if (rh->atmos.moving || rh->atmos.Stokes) {
-
-		/* --- Case of angle-dependent background opacities -- ---------- */
-
-		strcpy(rh->model.input.background_File, rh->model.input.background_ray_File);
+	if (rh->atmos.moving || rh->atmos.Stokes || rh->model.input.background_store == BG_STORE_MEMORY) {
+		if (rh->model.input.background_store == BG_STORE_FILE)
+			strcpy(rh->model.input.background_File, rh->model.input.background_ray_File);
 		RH_TRY(Background(rh, analyze_output = FALSE, equilibria_only = FALSE));
 	} else {
 		RH_TRY(Background(rh, analyze_output = FALSE, equilibria_only = TRUE));

@@ -53,6 +53,26 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    converted.toml and convert.log stay in the candidate's run
                    directories and are excluded from the comparison. A conversion
                    that fails fails the case.
+  --store memory   (Q-75 a2) the candidate keeps the background opacities in
+                   memory: as --via-toml, but the harness first deletes from the
+                   converted TOML the lines that select the file store
+                   (`store`, `file` and `reuse` of [storage.background], a
+                   `background_file` of [ray]); a line that is not there is an
+                   error of the harness. The only value besides the default,
+                   `file`. Implies --via-toml. Runs the 1-D and 2-D cases, the
+                   ray cases, non_ice, lte_nh, boundary_tail (2-D), 2d/mem and
+                   kurucz_blank; the 3-D cases are skipped (cost). Per case:
+                   the candidate directory has no background.dat and no brs.out
+                   (nor background.ray),
+                   and its log says "Background opacities kept in memory". The
+                   spectra at 1 thread are compared as with --exact; with
+                   --exact-all background.dat and brs.out (and the ray run's
+                   background.ray) may be missing on the candidate side (only; any other file on one side still
+                   fails). Ray cases: the ray run recomputes the background,
+                   so the ray files (spectra) are compared at 1e-9 (--tol)
+                   instead of byte for byte. 2d/mem: the limit is
+                   (baseline + B) * max(memtol, 1.15), B = the baseline's
+                   background.dat
   --allow-missing NAMES
                    comma-separated names or glob patterns of files that may
                    exist on one side only (with --exact-all)
@@ -118,14 +138,17 @@ def fail(message):
     sys.exit(1)
 
 
+MEMTOL_STORE = 1.15   # 2d/mem with the memory store: the factor on (baseline + background file)
+
+
 def parse_args(argv):
     """The options, in order, as the old loop read them."""
-    o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False, via_toml=False,
+    o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False, via_toml=False, store="file",
              allow_missing="", tol="", threads="3 8", baseline_program="auto", candidate_program="auto",
              memtol="1.05", only="", skip="", work=os.path.join(HERE, "work"))
     with_value = {"--baseline": "baseline", "--candidate": "candidate", "--asan": "asan",
                   "--tol": "tol", "--threads": "threads", "--memtol": "memtol",
-                  "--only": "only", "--skip": "skip", "--work": "work", "--allow-missing": "allow_missing",
+                  "--only": "only", "--store": "store", "--skip": "skip", "--work": "work", "--allow-missing": "allow_missing",
                   "--baseline-program": "baseline_program", "--candidate-program": "candidate_program"}
     # --option=value as well as --option value
     argv = [x for a in argv for x in (a.split("=", 1) if a.split("=", 1)[0] in with_value and "=" in a else [a])]
@@ -157,6 +180,10 @@ def parse_args(argv):
         sys.exit(1)
     if o["allow_missing"] and not o["exact_all"]:
         fail("--allow-missing needs --exact-all")
+    if o["store"] not in ("file", "memory"):
+        fail("--store needs file or memory, not '%s'" % o["store"])
+    if o["store"] == "memory":
+        o["via_toml"] = True
     for k in ("baseline_program", "candidate_program"):
         if o[k] not in tree.PROGRAM_KINDS:
             fail("--%s needs one of %s, not '%s'" % (k.replace("_", "-"), ", ".join(tree.PROGRAM_KINDS), o[k]))
@@ -243,6 +270,7 @@ class Suite:
         self.exact = o["exact"]
         self.exact_all = o["exact_all"]
         self.via_toml = o["via_toml"]
+        self.memory = o["store"] == "memory"
         self.allow_missing = [p for p in o["allow_missing"].split(",") if p]
         self.tol = o["tol"]
         self.threads = o["threads"].split()
@@ -347,7 +375,61 @@ class Suite:
                 with open(os.path.join(self.rundir, convlog), errors="replace") as err:
                     log.write(err.read())
             return rc
+        if self.memory:
+            try:
+                self.memory_toml(os.path.join(self.rundir, toml))
+            except AssertionError as e:
+                with open(os.path.join(self.rundir, "log.log"), "w") as log:
+                    log.write("harness error: %s\n" % e)
+                return 99
         return run.execute_to_log(prog, self.rundir, env=env, args=("-i", toml))
+
+    # The files of the file store: not written (and not changed by a ray run)
+    # by a run with the memory store (background.ray: the baseline's ray run
+    # with a field writes the recomputed background there)
+    BACKGROUND_FILES = ("background.dat", "brs.out", "background.ray")
+
+    @staticmethod
+    def memory_toml(path):
+        """--store memory: delete from the converted TOML in path the lines that
+        select the file store: `store`, `file` and `reuse` of [storage.background]
+        (`store` and `file` must be there; the converter writes `reuse` only
+        for some cases) and a `background_file` of [ray] (optional).
+        An AssertionError when a required line is not there."""
+        with open(path, newline="") as f:
+            lines = f.read().split("\n")
+        table, out, found = "", [], set()
+        for l in lines:
+            m = re.match(r"\s*\[([^\]]*)\]\s*$", l)
+            if m:
+                table = m.group(1).strip()
+            key = re.match(r"\s*([A-Za-z_][\w-]*)\s*=", l)
+            key = key.group(1) if key else ""
+            if (table == "storage.background" and key in ("store", "file", "reuse")) or \
+                    (table == "ray" and key == "background_file"):
+                found.add((table, key))
+                continue
+            out.append(l)
+        need = {("storage.background", k) for k in ("store", "file")}
+        assert need <= found, "%s: no line %s to delete for the memory store" % (
+            os.path.basename(path), sorted(need - found))
+        with open(path, "w", newline="") as f:
+            f.write("\n".join(out))
+
+    def check_memory(self, cid, d):
+        """--store memory: the candidate's run directory d has neither background.dat,
+        brs.out nor background.ray, and its log (the main run's) says that the background is kept in memory."""
+        if not self.memory:
+            return
+        problems = ["%s exists" % f for f in self.BACKGROUND_FILES if os.path.lexists(os.path.join(d, f))]
+        try:
+            with open(os.path.join(d, "log.log"), errors="replace") as f:
+                if "Background opacities kept in memory" not in f.read():
+                    problems.append('log lacks "Background opacities kept in memory"')
+        except OSError as e:
+            problems.append("no log: %s" % e)
+        self.record("FAIL" if problems else "PASS", "%s memory store" % cid,
+                    "; ".join(problems) or "no background.dat, no brs.out, background kept in memory", [d])
 
     def problem(self):
         return run.log_problem(os.path.join(self.rundir, "log.log"))
@@ -371,8 +453,9 @@ class Suite:
         (candidate), byte for byte; one line per case, the problems under it."""
         if not self.exact_all:
             return
-        ok, text, lines = compare.compare_dirs(a, b, exclude=self.EXCLUDE_ALL,
-                                               allow_missing=self.allow_missing)
+        ok, text, lines = compare.compare_dirs(
+            a, b, exclude=self.EXCLUDE_ALL, allow_missing=self.allow_missing,
+            allow_missing_candidate=self.BACKGROUND_FILES if self.memory else ())
         self.record("PASS" if ok else "FAIL", "%s all files vs baseline" % cid, text, [a, b])
         for l in lines:
             print("       " + l)
@@ -380,6 +463,9 @@ class Suite:
     # -- the cases ---------------------------------------------------------
     def run_case(self, geom, name, mods):
         cid = "%s/%s" % (geom, name)
+        if self.memory and geom == "3d":
+            self.record("SKIP", cid, "--store memory: 3-D cases are not run (cost)")
+            return
         threads_max = max(self.threads, key=int) if self.threads else ""
         self.prepare(geom, name, "base", "1", mods)
         B1 = self.rundir
@@ -397,6 +483,7 @@ class Suite:
             return
         ok, text = self.compare(B1, C1, geom, exact=self.exact)
         self.record("PASS" if ok else "FAIL", "%s candidate N=1 vs baseline" % cid, text, [B1, C1])
+        self.check_memory(cid, C1)
         self.compare_all(cid, B1, C1)
 
         for n in self.threads:
@@ -503,9 +590,19 @@ class Suite:
         cm = self.rss_mb() - cmap
         note = ("limit x%s; mapped background file not counted: baseline %d MB, candidate %d MB"
                 % (self.o["memtol"], bmap, cmap))
+        limit = bm * float(self.o["memtol"])
+        if self.memory:
+            # the candidate holds the background in its own memory: about the size of the baseline's file
+            bg = os.path.getsize(os.path.join(B, "background.dat")) / 1048576
+            # the sum is an estimate of the candidate's peak (131 MB against a limit of 136 MB at
+            # x1.05): x1.15 here absorbs 10% of noise of the peak RSS (--memtol may raise it further)
+            factor = max(float(self.o["memtol"]), MEMTOL_STORE)
+            limit = (bm + bg) * factor
+            note += ("; memory store: B = %.1f MB (the baseline's background.dat) added to the baseline,"
+                     " limit x%s" % (bg, factor))
         text = "candidate %d MB vs baseline %d MB (%s)" % (cm, bm, note)
-        self.record("PASS" if cm <= bm * float(self.o["memtol"]) else "FAIL", "2d/mem peak memory", text,
-                    [B, C])
+        self.record("PASS" if cm <= limit else "FAIL", "2d/mem peak memory", text, [B, C])
+        self.check_memory("2d/mem", C)
         self.compare_all("2d/mem", B, C)
 
     def run_kurucz_blank_case(self):
@@ -591,12 +688,20 @@ class Suite:
                     return
                 if not ray:
                     before = self.snapshot(d)
+                    if self.memory and label == "cand":
+                        self.check_memory(cid, d)
             after = self.snapshot(d)
             side[label] = (d, {f for f in after if f not in before},
                            {f for f in before if after.get(f) != before[f]})
         (B, new_b, chg_b), (C, new_c, chg_c) = side["base"], side["cand"]
+        ray_exact = self.exact
+        if self.memory:
+            # the candidate has no background.dat and brs.out, which the baseline's ray run may
+            # change; the ray run recomputes the background, so its spectra are compared at 1e-9
+            new_b, chg_b = new_b.difference(self.BACKGROUND_FILES), chg_b.difference(self.BACKGROUND_FILES)
+            ray_exact = False
 
-        tol = float(self.tol or ("1e-7" if geom == "2d" else "1e-9"))
+        tol = float(self.tol or ("1e-9" if self.memory or geom != "2d" else "1e-7"))
         raw, lam, arrays, nspect = output.read_spectrum_file(
             os.path.join(C, "spectrum.out"),
             True if keywords.has_stokes_input(os.path.join(C, "keyword.input")) else None)
@@ -614,7 +719,7 @@ class Suite:
             if f.endswith(".asc"):
                 status, text = compare.compare_tables(a, b, tol=max(tol, 1e-5), exact=self.exact)
             elif f.startswith("spectrum_"):
-                status, text = compare.compare_ray_files(a, b, nh, nspect, stokes, tol=tol, exact=self.exact)
+                status, text = compare.compare_ray_files(a, b, nh, nspect, stokes, tol=tol, exact=ray_exact)
             else:
                 same = self.snapshot(B)[f] == self.snapshot(C)[f]       # any other new file: its bytes
                 status, text = (0, "identical") if same else (1, "differs")
@@ -727,6 +832,9 @@ class Suite:
         program reads the tail from the file that the atmosphere left open),
         and must agree."""
         cid = "%s/boundary_tail" % geom
+        if self.memory and geom == "3d":
+            self.record("SKIP", cid, "--store memory: 3-D cases are not run (cost)")
+            return
         mods = ["N_MAX_ITER=2"]
         G = self.prepare(geom, "tail_gen", "cand", "1", mods)
         rc = self.execute(self.cand_bin, geom)
@@ -872,7 +980,8 @@ class Suite:
         print("candidate: %s   (programs: %s)%s" % (self.cand_bin, self.kind[self.cand_bin],
                                                    "   (ASan: %s)" % self.asan_bin if asan else ""))
         print("mode     : %s, threads: %s" % (
-            ("candidate from converted TOML (--via-toml), " if self.via_toml else "") +
+            ("candidate from converted TOML (--via-toml%s), " % (", memory store" if self.memory else "")
+             if self.via_toml else "") +
             ("byte-identical, all files" if self.exact_all else
             "byte-identical" if self.exact else "tolerance " + (self.tol or "per geometry")),
             o["threads"]))

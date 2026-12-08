@@ -67,6 +67,7 @@ for case in ("1d", "2d"):
         ck.check(set(os.listdir(d)) == before, f"{case}: {front} --show-config writes no file")
         out[front] = r.stdout
         out[front + "_dir"] = d
+    out_store = out
     ck.check(values(out["legacy"]) == values(out["toml"]), f"{case}: legacy and TOML twins show "
              "the same configuration")
     text = out["toml"]
@@ -112,6 +113,27 @@ for case in ("1d", "2d"):
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
     ck.check(r.returncode == 0 and "ATMOS_FILE" in r.stdout + r.stderr and "[run]" not in r.stdout,
              f"{case}: --show-keywords alone prints the keyword table")
+
+# The store of the background (Q-75): a TOML file with store = "file" shows it set; a keyword file
+# derived (it has the file store only); a TOML file without it the default, memory, without the
+# keys of the file store
+ck.check('store = "file"' in values(out_store["toml"]) and
+         '# store = "file"  # derived' in out_store["legacy"].splitlines(),
+         "store: set in the TOML twin, derived for the keyword file")
+d = tomlcases.setup(work, "memory_toml", "1d", "toml", variant=dict(
+    toml=lambda t: t.replace('[storage.background]\nstore = "file"\nfile = "background.dat"\n', "", 1)))
+r = show(PROGRAM["1d"], d, "run.toml")
+ck.check(r.returncode == 0, "store: memory --show-config exits 0", f"(status {r.returncode})\n{r.stderr[-600:]}")
+mem = r.stdout.splitlines()
+ck.check('# store = "memory"  # default' in mem, "store: the default is memory")
+i = mem.index("[storage.background]")
+section = mem[i + 1:]
+section = section[:section.index("")] if "" in section else section
+ck.check(not any(l.lstrip("# ").startswith(("file", "reuse")) for l in section),
+         "store: no file and no reuse with the memory store")
+if tomllib is not None:
+    tomllib.loads("\n".join(re.sub(r"^# ", "", l) for l in mem))
+    ck.check(True, "store: the memory output de-commented is TOML")
 
 # a long list of Kurucz line lists (40 names of 45 characters): the lists are
 # printed from the options, whatever their number and length

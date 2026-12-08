@@ -32,6 +32,10 @@
 			  are scaled in place by the first chemical equilibrium; Q-65,
 			  Q-67)
 
+	   The environment variable RH_TWO_SOLVES_STORE=memory gives each
+	   state the memory store of the background (Q-75 a2) instead of the
+	   file store: the keyword front end has no way to ask for it.
+
 	   In the modes solve, atmos and other the model is kept: the second
 	   run does not read the atoms and molecules again or sort the
 	   wavelengths (readAtomicModels, readMolecularModels, SortLambda),
@@ -383,6 +387,8 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
 	rh->solver.radiation.updateJ = TRUE;
+	if (getenv("RH_TWO_SOLVES_STORE") != NULL && !strcmp(getenv("RH_TWO_SOLVES_STORE"), "memory"))
+		rh->model.input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
 
 	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, gp->init_rays(rh));
@@ -438,7 +444,9 @@ static bool_t fd0_at_start = FALSE;
 
 static void endRun(RHState *rh, int run)
 {
-	int fd = (rh->solver.background.store != NULL) ? fileStoreFd(rh->solver.background.store) : -1;
+	int fd = (rh->solver.background.store != NULL && !strcmp(rh->solver.background.store->ops->name, "file"))
+				 ? fileStoreFd(rh->solver.background.store)
+				 : -1;
 
 	keepOutput(run);
 

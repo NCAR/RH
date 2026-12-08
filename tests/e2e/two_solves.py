@@ -22,6 +22,12 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          also between the Background() calls of SOLVE_NE = ITERATION,
          where restoring them would change results at rounding level;
          not in ctest (Q-67)
+  freshmem  as fresh, with the memory store of the background in each state
+         (RH_TWO_SOLVES_STORE=memory, Q-75 a2: a second solve, a fresh
+         state, the free; no leak, the heap as after run 1): every file
+         of rh's but background.dat and brs.out identical (neither is
+         written), the log says "kept in memory" once per state, the log
+         is not compared (it has the size line), no file descriptor
   grow   as other, but from FALA_80 (80 depth points) to FAL-C (82): a
          larger second atmosphere, for the buffers sized by the first
          (Q-67 review: the opacity pool and the per-thread buffers)
@@ -122,11 +128,12 @@ from rhtest.cli import parse
 from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
-MODES = ("fresh", "solve", "atmos", "other", "grow", "iterate", "approx", "threads",
+MODES = ("fresh", "freshmem", "solve", "atmos", "other", "grow", "iterate", "approx", "threads",
          "background", "refuse")
 # Variants: the driver's mode, the keywords of the run directory and of its
 # references, and the references of run 1 and run 2
 VARIANTS = {
+    "freshmem": ("fresh", "ref", "ref"),
     "grow": ("other", "low", "ref"),
     "iterate": ("atmos", "iterate", "iterate"),
     "approx": ("atmos", "approx", "approx"),
@@ -141,6 +148,7 @@ REFUSALS = (("moving", "has velocities, but the model was built for a static atm
 # output of the metals and the molecules), not written again by a solve on
 # the same atmosphere, nor are the PRD weight files (PRD_*.dat)
 BACKGROUND_FILES = ("background.dat", "brs.out", "metals.out", "molecules.out")
+MEMORY_ABSENT = ("background.dat", "brs.out")
 NOT_OUTPUT = ("out.log", "time.out")
 OTHER_ATMOS, OTHER_NDEP = "FALA_80", 80
 MOVING_ATMOS = "FALC_82_moving.atmos"
@@ -158,7 +166,7 @@ os.environ["UBSAN_OPTIONS"] = "exitcode=99:halt_on_error=1:print_stacktrace=1"
 # what the program holds (see the docstring)
 os.environ["GLIBC_TUNABLES"] = ":".join(
     x for x in (os.environ.get("GLIBC_TUNABLES"), "glibc.malloc.tcache_count=0") if x)
-SAME_HEAP = ("fresh", "solve", "atmos", "iterate", "approx", "threads")
+SAME_HEAP = ("fresh", "freshmem", "solve", "atmos", "iterate", "approx", "threads")
 HEAP_RESIDUE = 4096
 
 argv = sys.argv[1:]
@@ -384,6 +392,9 @@ for mode in modes:
                                     if ok else "\n    " + "\n    ".join(notes)), mode)
         continue
     os.environ["RH_TWO_SOLVES"] = driver
+    os.environ.pop("RH_TWO_SOLVES_STORE", None)
+    if mode == "freshmem":
+        os.environ["RH_TWO_SOLVES_STORE"] = "memory"
     if mode == "other":
         other_field(d)
         os.environ["RH_TWO_SOLVES_ATMOS"] = f"../../Atmos/{OTHER_ATMOS}.atmos"
@@ -428,9 +439,17 @@ for mode in modes:
             continue
         optional = [f for f in ref.files if f in BACKGROUND_FILES or f.startswith("PRD_")] \
             if mode == "solve" and run == 2 else ()
+        if mode == "freshmem":
+            # the memory store writes neither background.dat nor brs.out: absent, not just optional
+            optional = [f for f in ref.files if f in MEMORY_ABSENT]
+            written = [f for f in MEMORY_ABSENT if f in os.listdir(os.path.join(d, f"run{run}"))]
+            if written:
+                notes.append(f"run {run} wrote {', '.join(written)} with the memory store")
         files = compare_files(ref, d, f"run{run}", optional)
         if files:
             notes.append(f"run {run} files: " + "; ".join(files))
+        if mode == "freshmem":
+            continue  # no log comparison: the memory store's size line
         if run == 1 or mode == "fresh":
             diff = compare_log(ref, whole.get(run))
             if diff:
@@ -447,7 +466,10 @@ for mode in modes:
     for run, (fd0, fdb) in sorted(desc.items()):
         if start0 == ["open"] and fd0 != "open":
             notes.append(f"run {run}: descriptor 0 (standard input) was closed")
-        if fdb <= 2 and start0 == ["open"]:  # with standard input closed, 0 is a free number
+        if mode == "freshmem":
+            if fdb != -1:
+                notes.append(f"run {run}: the memory store has a file on descriptor {fdb}")
+        elif fdb <= 2 and start0 == ["open"]:  # with standard input closed, 0 is a free number
             notes.append(f"run {run}: the background file is on descriptor {fdb}")
     if len(desc) != len(ended):
         notes.append(f"descriptor lines for runs {sorted(desc)}, runs ended {sorted(ended)}")
@@ -455,6 +477,10 @@ for mode in modes:
         # The driver returns the second run's status after freeing the
         # kept model data: an abort there must not pass (Q-64 review)
         notes.append(f"twosolves ended with status {r.returncode} after run 2 reported {ended[2]}")
+    if mode == "freshmem":
+        kept = sum("Background opacities kept in memory" in line for line in lines)
+        if kept != 2:
+            notes.append(f"'kept in memory' in the log {kept} times, not once per state")
     problem = log_problem(os.path.join(d, "out.log"))
     if problem and len(ended) == 2:
         notes.append(f"log: {problem}")

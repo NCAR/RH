@@ -135,6 +135,7 @@ n_max_iter = 3
 iter_limit = 1.0e-2
 
 [storage.background]
+store = "file"
 file = "background.dat"
 
 [output]
@@ -224,6 +225,7 @@ n_max_iter = 2
 iter_limit = 1.0e-2
 
 [storage.background]
+store = "file"
 file = "background.dat"
 
 [output]

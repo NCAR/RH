@@ -36,10 +36,12 @@
 		  run.mode = "ray" and nothing else, which also needs
 		  restart.j_file; its values go into rh->options.ray, with the
 		  third cosine derived and the ranges checked;
-	   -- behaviour they change stays legacy behaviour: the background
-		  is in the file store, so storage.background.file is
-		  required (until Q-75); J is always written, so output.j_file
-		  is required (until Q-78); restart.j_file, if present, equals
+	   -- the background is in memory unless storage.background.store =
+		  "file" (Q-75: the file, its reuse and ray.background_file need
+		  the file store, and ray mode with the memory store and
+		  chemistry.solve_ne = "iteration" is refused); behaviour the
+		  later steps change stays legacy behaviour: J is always
+		  written, so output.j_file is required (until Q-78); restart.j_file, if present, equals
 		  output.j_file (there is one J_FILE; until Q-77); PRD
 		  weights and Imu are in files, metals.out, molecules.out and
 		  brs.out are written, STOP_RH is polled, Jgas.dat in the
@@ -1084,9 +1086,34 @@ static void checkRest(Doc *D)
 		for (n = 0; required[n]; n++)
 			if (get(D, required[n]) == NULL) problem(D, NULL, "the key %s is required", required[n]);
 	}
-	if (get(D, "storage.background.file") == NULL)
-		problem(D, NULL, "storage.background.file is required until step Q-75: the background opacity is in"
-						 " the file store (the default memory store comes with Q-75)");
+
+	/* --- [storage.background]: the store is "memory" (the default) or
+		   "file"; the file, its reuse and the file of the ray belong to
+		   the file store (Q-75) -- ---------------------------------- */
+
+	{
+		const toml_datum_t *dStore = get(D, "storage.background.store");
+		const char         *store  = stringOf(D, "storage.background.store", "memory");
+
+		if (dStore != NULL && strcmp(store, "memory") && strcmp(store, "file"))
+			problem(D, dStore, "storage.background.store = \"%s\" should be \"memory\" or \"file\"", store);
+		else if (!strcmp(store, "memory")) {
+			if ((d = get(D, "storage.background.file")) != NULL)
+				problem(D, d, "storage.background.file needs storage.background.store = \"file\": the memory store"
+							  " has no file");
+			if ((d = get(D, "storage.background.reuse")) != NULL)
+				problem(D, d, "storage.background.reuse needs storage.background.store = \"file\": in memory there"
+							  " is nothing to reuse");
+			if ((d = get(D, "ray.background_file")) != NULL)
+				problem(D, d, "ray.background_file needs storage.background.store = \"file\": the memory store"
+							  " has no file");
+			if (D->rh->commandline.mode == RUN_MODE_RAY && !strcmp(stringOf(D, "chemistry.solve_ne", "none"), "iteration"))
+				problem(D, get(D, "chemistry.solve_ne"),
+						"run.mode = \"ray\" with the memory store recomputes the background, and with"
+						" chemistry.solve_ne = \"iteration\" the electron density of the main run is not"
+						" reproduced: use storage.background.store = \"file\" (and the file of the main run)");
+		}
+	}
 	if (get(D, "output.j_file") == NULL)
 		problem(D, NULL, "output.j_file is required until step Q-78: the mean intensity J is always written"
 						 " (it is written on request only after Q-78)");
@@ -1277,6 +1304,10 @@ static rh_status apply(Doc *D)
 		RH_TRY(setOpt(D, "STARTING_J", "OLD_J"));
 	else
 		RH_TRY(setSynth(D, "STARTING_J", "NEW_J"));
+	if (get(D, "storage.background.file") == NULL) RH_TRY(setSynth(D, "BACKGROUND_FILE", "background.dat"));
+	rh->model.input.background_store =
+		(!strcmp(stringOf(D, "storage.background.store", "memory"), "file")) ? BG_STORE_FILE : BG_STORE_MEMORY;
+	rh->options.backgroundStoreInFile = (get(D, "storage.background.store") != NULL);
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
 	RH_TRY(applyData(D));

@@ -14,7 +14,7 @@ geometry: itop_file, n_rays, interp_2d, interp_3d, source_longchar,
 hydrostatic, in 1-D, 2-D and 3-D, with the geometry names right in the
 message); the angle sets (n_rays with vertical, missing, zero, Gauss-Lobatto,
 the sets of the other dimension, the gl counts and ranges); the keys required
-until their step (Q-75, Q-78), restart.j_file, non_ice_file, a string of 160
+until their step (Q-78), the file store keys, restart.j_file, non_ice_file, a string of 160
 characters; empty strings and "none"; every count and limit of CONFIG.md
 section 3 (threads, n_max_iter, i_sum, limits, damping, reference_nm, the
 Anderson, Newton, Ng, PRD and background-scattering ranges); conflicts
@@ -56,11 +56,13 @@ def rep(old, new):
 # name: (case, edits, text of the offending line (None: not a line problem),
 #        strings the message must contain)
 CASES = {}
+EXTRA_ARGS = {}   # name: command-line arguments after -i run.toml
 
 
-def case(name, case, edits, offending, *needles):
+def case(name, case, edits, offending, *needles, args=()):
     assert name not in CASES, name
     CASES[name] = (case, edits, offending, list(needles))
+    EXTRA_ARGS[name] = list(args)
 
 
 def add(after, text):
@@ -148,8 +150,25 @@ case("inclination_without_gl", "2d", [rep('set = "gl"', 'set = "a4"')], "n_incli
      'angles.n_inclination is used only with angles.set = "gl"')
 
 # --- the keys required until their step, restart, non_ice, strings
-case("missing_background_file", "1d", [rep('[storage.background]\nfile = "background.dat"\n', "")], None,
-     "storage.background.file is required until step Q-75")
+case("background_file_needs_file_store", "1d", [rep('[storage.background]\nstore = "file"\n', "[storage.background]\n")],
+     'file = "background.dat"', 'storage.background.file needs storage.background.store = "file"')
+case("background_reuse_needs_file_store", "1d", [rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n',
+                                                      "[storage.background]\nreuse = true\n")],
+     "reuse = true", 'storage.background.reuse needs storage.background.store = "file"')
+case("background_store_unknown", "1d", [rep('store = "file"', 'store = "disk"')], 'store = "disk"',
+     'storage.background.store = "disk" should be "memory" or "file"')
+case("ray_file_needs_file_store", "1d", [rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', ""),
+                                         rep("[output]", '[ray]\nbackground_file = "bg.ray"\n\n[output]')],
+     'background_file = "bg.ray"', 'ray.background_file needs storage.background.store = "file"')
+# ray mode with the memory store recomputes the background: with solve_ne = "iteration" the
+# electron density of the main run is not reproduced (B-112 asks for it to work)
+_ne_iter = rep("[wavelengths]", '[chemistry]\nsolve_ne = "iteration"\n[wavelengths]')
+_memory = rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', "")
+_ray_msg = ('run.mode = "ray" with the memory store recomputes the background', "the electron density of the main run is not reproduced",
+            'use storage.background.store = "file"')
+case("ray_memory_iteration_cli", "1d", [_ne_iter, _memory], "solve_ne = \"iteration\"", *_ray_msg, args=["--mode=ray"])
+case("ray_memory_iteration_toml", "1d", [_ne_iter, _memory, add('geometry = "plane_1d"', 'mode = "ray"')],
+     "solve_ne = \"iteration\"", *_ray_msg)
 case("missing_j_file", "1d", [rep('j_file = "J.dat"\n', "")], None, "output.j_file is required until step Q-78")
 case("missing_required_atmosphere", "1d", [rep('[atmosphere]\nfile = "../../Atmos/FALC_82.atmos"\n', "")],
      None, "the key atmosphere.file is required")
@@ -325,7 +344,7 @@ for name, (case, edits, offending, needles) in CASES.items():
     toml_name = "run.toml"
     if name == "missing_file":
         toml_name = "absent.toml"
-    r = subprocess.run(cli.argv(PROGRAM[case], "-i", toml_name), cwd=d, stdout=subprocess.PIPE,
+    r = subprocess.run(cli.argv(PROGRAM[case], "-i", toml_name, *EXTRA_ARGS[name]), cwd=d, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, text=True, timeout=120)
     flat = " ".join(r.stdout.split())
     ck.check(r.returncode == EXIT_FATAL and ("readConfigToml" in flat or name == "missing_file"),
