@@ -17,7 +17,12 @@ a run that never needs it works.
  3. The partition functions are needed by every run.
  4. A path made from [data] dir (the key is not given) says so when it is
     not there.
- 5. The same run with data.dir = the source's Atoms, ../../Atoms and a
+ 5. The model files (Q-74 a2): the abundance file, the wavelength table, the
+    opacity fudge file and the Kurucz line lists; a missing one stops the run
+    where it is needed, with the old message; with the background reused the
+    fudge file and the lists are not needed; one that does not parse stops
+    the run at read time, also when it would not be used.
+ 6. The same run with data.dir = the source's Atoms, ../../Atoms and a
     directory the tables were installed in (cmake --install to a scratch
     prefix, the six files there) gives byte-identical files; without data.dir
     the default of dir is the installed data directory of this build (the
@@ -163,5 +168,71 @@ r = subprocess.run(cli.argv(a.rhf1d, "-i", "run.toml", "--show-config"), cwd=d, 
                    stderr=subprocess.PIPE, text=True, timeout=120)
 ck.check(f'# dir = "{want}"  # default' in r.stdout and f'# kurucz_pf = "{want}/pf_Kurucz.input"  # derived' in r.stdout,
          "--show-config without data.dir: dir is the installed data directory", f"(want {want}) {r.stdout[-900:]}")
+
+# --- the model files (Q-74 a2): the abundance file, the wavelength table,
+# the opacity fudge file and the Kurucz line lists are read by the program too
+ABUND = 'file = "../../Atoms/abundance.input"'
+BG = "[background.scattering]"
+
+
+def with_text(d, edits):
+    with open(os.path.join(d, "run.toml")) as f:
+        text = f.read()
+    for e in edits:
+        text = e(text)
+    with open(os.path.join(d, "run.toml"), "w") as f:
+        f.write(text)
+
+
+REUSE = rep('file = "background.dat"', 'file = "background.dat"\nreuse = true')
+FUDGE_MISSING = rep(BG, '[background]\nopacity_fudge_file = "missing_fudge.input"\n\n' + BG)
+FUDGE_BAD = rep(BG, '[background]\nopacity_fudge_file = "bad_fudge.input"\n\n' + BG)
+
+stops("abundance_missing", [rep(ABUND, 'file = "missing_ab.input"')],
+      "Unable to open input file missing_ab.input")
+stops("wavetable_missing", [rep("[wavelengths]", '[wavelengths]\ntable_file = "missing.wave"')],
+      "Unable to open input file missing.wave")
+stops("fudge_missing", [FUDGE_MISSING], "Unable to open input file missing_fudge.input")
+stops("kurucz_list_missing",
+      [rep("[data]", '[background.kurucz]\nline_lists = ["missing.kur"]\n\n[data]')],
+      "Unable to open input file missing.kur")
+
+# a file that opens and does not parse stops at read time, before the model is built
+d = data("abundance_malformed", [rep(ABUND, 'file = "bad_ab.input"')])
+with open(os.path.join(d, "bad_ab.input"), "w") as f:
+    f.write("H 12.00\nHE\n")
+status, out = run(d)
+ck.check(status == EXIT_FATAL and "Unable to read input file bad_ab.input" in out and "Read " not in out,
+         "abundance file with a one-item line: stops at read time", f"(status {status}) {out[-300:]}")
+d = data("wavetable_negative", [rep("[wavelengths]", '[wavelengths]\ntable_file = "neg.wave"')])
+with open(os.path.join(d, "neg.wave"), "wb") as f:
+    f.write(b"\xff\xff\xff\xff")
+status, out = run(d)
+ck.check(status == EXIT_FATAL and "negative number of wavelengths (-1)" in out and "Read " not in out,
+         "wavelength table with a negative count: stops at read time", f"(status {status}) {out[-300:]}")
+d = data("kurucz_record_short", [rep("[data]", '[background.kurucz]\nline_lists = ["bad.kur"]\n\n[data]')])
+with open(os.path.join(d, "bad.kur"), "w") as f:
+    f.write("not a Kurucz record\n")
+status, out = run(d)
+ck.check(status == EXIT_FATAL and "Unable to read input file" in out and "At checkpoint 1" in out
+         and "Read " not in out, "Kurucz record that is too short: stops at read time",
+         f"(status {status}) {out[-300:]}")
+
+# the background of a run before is reused: the fudge file and the line lists are not needed
+d = completes("modelfiles_first", [])
+with_text(d, [REUSE, FUDGE_MISSING,
+              rep("[data]", '[background.kurucz]\nline_lists = ["missing.kur"]\n\n[data]')])
+status, out = run(d)
+ck.check(status in RAN and "Unable to open" not in out and "TERMINATING" not in out and "Fudging" not in out,
+         "reuse of the background: a missing fudge file and Kurucz list are not needed",
+         f"(status {status}) {out[-300:]}")
+# ... but a fudge file that does not parse is an error at read time even then (F10)
+with open(os.path.join(d, "bad_fudge.input"), "w") as f:
+    f.write("1\n500.0 0.0 0.0 0.0\n")
+with_text(d, [rep("missing_fudge.input", "bad_fudge.input")])
+status, out = run(d)
+ck.check(status == EXIT_FATAL and "the number of wavelengths, at least 2" in out,
+         "reuse of the background: a malformed fudge file still stops at read time",
+         f"(status {status}) {out[-300:]}")
 
 ck.finish("data_tables", work)

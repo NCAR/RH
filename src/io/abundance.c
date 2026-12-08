@@ -8,8 +8,10 @@
 
 /* --- Defines the content of the elements structure of atmosphere atmos.
 	   The periodic table index pt_index and atomic weight weight are
-	   hard wired for all the elements. The abundance values are read
-	   from the file defined by the keyword ABUND_FILE in keyword.input.
+	   hard wired for all the elements. The abundance values are the
+	   entries of the file defined by the keyword ABUND_FILE, which the
+	   program has read (rhReadData, modelfiles.h); this routine replays
+	   them in file order.
 	   (see atom.h for a structure definition of struct Element.)
 
 	   struct Element {
@@ -58,6 +60,8 @@
 #include "inputs.h"
 #include "atomweights.h"
 #include "state.h"
+#include "tables.h"
+#include "modelfiles.h"
 
 #define COMMENT_CHAR          "#"
 #define MINIMUM_LOG_ABUNDANCE -8.0
@@ -73,13 +77,13 @@ rh_status readAbundance(RHState *rh)
 	const char   routineName[] = "readAbundance";
 	register int n, k, i;
 
-	char                  ID[ATOM_ID_WIDTH + 1], line[MAX_LINE_SIZE], *match;
+	char                 *match;
 	bool_t                DEX = FALSE;
-	int                   Nread;
-	double                abund, totalAbund, avgWeight, metallicity;
+	double                totalAbund, avgWeight, metallicity;
 	Element              *element;
-	FILE                 *fp_abund;
 	const PartitionTable *pft = &rh->tables.pf;
+	const AbundTable     *abt = &rh->model.files.abund;
+	const AbundEntry     *entry;
 
 	rh->model.Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
 	rh->model.elements = (Element *) mallocOrAbort(rh->model.Nelem * sizeof(Element));
@@ -103,34 +107,30 @@ rh_status readAbundance(RHState *rh)
 		element->model                       = NULL;
 	}
 
-	if ((fp_abund = fopen(rh->model.input.abund_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", rh->model.input.abund_input);
-	}
-	/* --- Read abundances from file --                  -------------- */
+	/* --- The abundances, as the program read the file (rhReadData),
+		   replayed in file order: a later entry for an element
+		   replaces an earlier one --                    -------------- */
 
-	while (getLineOrEOF(fp_abund, COMMENT_CHAR, line) != EOF) {
-		if ((Nread = sscanf(line, "%s %lf", ID, &abund)) != 2) {
-			fclose(fp_abund);
-			return Fail(rh, RH_E_DATA, routineName, "Unable to read input file %s",
-						rh->model.input.abund_input);
-		}
-		UpperCase(ID);
-		if (strlen(ID) == 1) strcat(ID, " ");
+	if (!abt->file.present)
+		return tableAbsent(rh, routineName, &abt->file, "abundance file", "abundances.file",
+						   "Unable to open input file", "");
+
+	for (i = 0; i < abt->N; i++) {
+		entry = &abt->entry[i];
 
 		match = NULL;
 		for (n = 0; n < rh->model.Nelem; n++) {
-			if ((match = strstr(rh->model.elements[n].ID, ID))) {
-				rh->model.elements[n].abund = abund;
-				if (strstr(ID, "H ") && (abund == 12.0)) DEX = TRUE;
+			if ((match = strstr(rh->model.elements[n].ID, entry->ID))) {
+				rh->model.elements[n].abund = entry->value;
+				if (strstr(entry->ID, "H ") && (entry->value == 12.0)) DEX = TRUE;
 				rh->model.elements[n].abundance_set = TRUE;
 				break;
 			}
 		}
 		if (!match) {
-			Warning(rh, routineName, "Abundance for element %s not used", ID);
+			Warning(rh, routineName, "Abundance for element %s not used", entry->ID);
 		}
 	}
-	fclose(fp_abund);
 
 	/* --- Multiply with metallicity factor if different from 1.0 -- -- */
 

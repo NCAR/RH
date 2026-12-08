@@ -142,7 +142,6 @@ void                   FMetals(RHState *rh, double *Fmetal);
 RH_NODISCARD rh_status dFMetals(RHState *rh, double *dFdne);
 
 RH_NODISCARD rh_status Background(RHState *rh, bool_t analyze_output, bool_t equilibria_only);
-RH_NODISCARD rh_status backgrOpac(RHState *rh, int Nlambda, double *lambda);
 RH_NODISCARD rh_status backgroundPrepare(RHState *rh);
 void                   backgroundCleanup(RHState *rh);
 RH_NODISCARD rh_status readBackground(RHState *rh, int nspect, int mu, bool_t top_to_bottom);

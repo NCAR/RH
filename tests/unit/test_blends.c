@@ -37,6 +37,7 @@
 #include "xdr.h"
 #include "check.h"
 #include "state.h"
+#include "modelfiles.h"
 
 #define NLINE   7
 #define NHALF   21
@@ -84,6 +85,12 @@ static void check_errors(void)
 
 	snprintf(rh->model.input.wavetable_input, sizeof(rh->model.input.wavetable_input), "%s",
 			 "/nonexistent/wavetable");
+	/* --- The program reads the table (Q-74): one that cannot be
+		   opened is absent, and SortLambda fails where it needs it -- */
+
+	CHECK(rhReadModelFiles(rh) == RH_OK && !rh->model.files.wave.file.present &&
+			  rh->model.files.wave.file.err != 0,
+		  "missing wavelength table: not recorded as absent");
 	CHECK(SortLambda(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
 		  "SortLambda, missing wavelength table: not RH_E_DATA");
 	ClearError(rh);
@@ -99,8 +106,9 @@ static void check_errors(void)
 	xdr_destroy(&xdrs);
 	fclose(fp);
 	snprintf(rh->model.input.wavetable_input, sizeof(rh->model.input.wavetable_input), "%s", path);
-	CHECK(SortLambda(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
-		  "SortLambda, truncated wavelength table: not RH_E_DATA");
+	CHECK(rhReadModelFiles(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA &&
+			  !rh->model.files.wave.file.present,
+		  "truncated wavelength table: not RH_E_DATA at read time");
 	ClearError(rh);
 
 	/* --- A negative count --                         ------------ */
@@ -116,8 +124,9 @@ static void check_errors(void)
 	CHECK(xdr_int(&xdrs, &Nwave), "cannot write %s", path);
 	xdr_destroy(&xdrs);
 	fclose(fp);
-	CHECK(SortLambda(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
-		  "SortLambda, negative count in the wavelength table: not RH_E_DATA");
+	CHECK(rhReadModelFiles(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA &&
+			  !rh->model.files.wave.file.present,
+		  "negative count in the wavelength table: not RH_E_DATA at read time");
 	ClearError(rh);
 	remove(path);
 }

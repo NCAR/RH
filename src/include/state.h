@@ -60,6 +60,7 @@
 #include "spectrum.h"
 #include "inputs.h"
 #include "tables.h"
+#include "modelfiles.h"
 #include "statistics.h"
 #include "error.h"
 #include "background.h"
@@ -82,6 +83,7 @@ typedef struct {
 	Rays          rays;     /* initRays of the geometry */
 	Spectrum      spectrum; /* Nspect, lambda, as, vacuum_to_air */
 	KuruczState   kurucz;   /* the Kurucz tables and lines */
+	ModelFiles    files;    /* the files the program read (modelfiles.h, Q-74) */
 
 	Element  *elements;
 	int       Nelem, Npf;

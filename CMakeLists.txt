@@ -173,8 +173,8 @@ set(rh_physics background barklem broad chemequil cocollisions collision
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
 set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
-set(rh_model atmosmodel freerun getlambda options sortlambda tables)
-set(rh_io_srcs abundance backgropac_xdr brs_xdr getline pops_xdr
+set(rh_model atmosmodel freerun getlambda options sortlambda tables modelfiles)
+set(rh_io_srcs abundance brs_xdr getline pops_xdr
   radrate_xdr readatom readb_xdr readj readmolecule readvalue
   writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr
   writemetal_xdr writemolec_xdr writeopac_xdr writespect_xdr)
@@ -207,7 +207,7 @@ endif()
 add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c
             ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c
-            ${RH_SRC}/io/readtables.c ${RH_SRC}/io/datapaths.c)
+            ${RH_SRC}/io/readtables.c ${RH_SRC}/io/readmodelfiles.c ${RH_SRC}/io/datapaths.c)
 target_link_libraries(rh_io PUBLIC rh)
 
 # The physics tables (Q-74 a): the files of Atoms/ that the core needs are

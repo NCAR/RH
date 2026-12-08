@@ -482,16 +482,36 @@ static void testReadAbundance(void)
 	char abund[] = "test_readers_XXXXXX";
 	int  nopen   = openFds();
 
+	/* --- The program reads the abundance file (rhReadModelFiles, Q-74
+		   a2): one that cannot be opened is recorded as absent, and
+		   readAbundance fails where it needs it -- ---------------- */
+
 	strcpy(rh->model.input.abund_input, MISSING);
+	CHECK_OK(rhReadModelFiles(rh));
+	CHECK(!rh->model.files.abund.file.present && rh->model.files.abund.file.err == ENOENT, "%s",
+		  "abundance file missing: recorded as absent, errno ENOENT");
 	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"Unable to open input file " MISSING, nopen, "abundance file missing");
 	free(rh->model.elements);
+	rh->model.elements = NULL;
+	rh->model.Nelem    = 0;
+
+	rh->model.input.abund_input[0] = '\0';
+	CHECK_OK(rhReadModelFiles(rh));
+	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
+				"No abundance file named (abundances.file)", nopen, "abundance file not named");
+	free(rh->model.elements);
+	rh->model.elements = NULL;
+	rh->model.Nelem    = 0;
+
+	/* --- A line without two items is an error at read time -- ----- */
 
 	writeFile(abund, "H 12.00\nHE\n");
 	strcpy(rh->model.input.abund_input, abund);
-	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
+	expectError(rhReadModelFiles(rh), RH_E_DATA, "readAbundTable",
 				"Unable to read input file", nopen, "abundance line with one item");
-	free(rh->model.elements);
+	CHECK(!rh->model.files.abund.file.present && rh->model.files.abund.N == 0, "%s",
+		  "malformed abundance file: not present");
 	remove(abund);
 
 	strcpy(abund, "test_readers_XXXXXX");
@@ -551,9 +571,17 @@ static void testReadAbundance(void)
 		double pf00 = rh->tables.pf.pf[0][0][0];
 
 		strcpy(abund, "test_readers_XXXXXX");
-		writeFile(abund, "H 12.00\nHE 10.93\n");
+		writeFile(abund, "# comment\nH 12.00\nhe 10.93\n\nHE 11.00\nXX 1.0\n");
 		strcpy(rh->model.input.abund_input, abund);
+		CHECK_OK(rhReadModelFiles(rh));
+		CHECK(rh->model.files.abund.file.present && rh->model.files.abund.N == 4 &&
+				  !strcmp(rh->model.files.abund.entry[0].ID, "H ") &&
+				  !strcmp(rh->model.files.abund.entry[1].ID, "HE") &&
+				  rh->model.files.abund.entry[2].value == 11.0,
+			  "%s", "abundance entries: file order, upper case, padded");
 		CHECK_OK(readAbundance(rh));
+		CHECK(fabs(rh->model.elements[1].abund - 0.1) < 1e-15, "%s",
+			  "the last entry for an element wins, on the DEX scale");
 		CHECK(rh->tables.pf.pf[0][0][0] == pf00, "%s", "the partition table is not scaled");
 		CHECK(rh->model.elements[0].pf[0][0] == log(pf00), "%s", "the copy is the log of the table");
 		remove(abund);
@@ -602,6 +630,60 @@ static void testBarklem(void)
 	freeTablesData(rh);
 }
 
+/* --- The opacity fudge file and the Kurucz line lists (Q-74 a2):
+	   absent is recorded, a file that does not parse is an error at
+	   read time, a file that parses gives the table as the core uses it -- */
+
+static void testFudgeAndKurucz(void)
+{
+	char          bad[] = "test_readers_XXXXXX";
+	int           nopen = openFds();
+	char          buffer[KURUCZ_RECORD_LENGTH + 1];
+	FudgeTable    ft;
+	KuruczFile    kf;
+	KuruczRecord *r;
+
+	memset(&ft, 0, sizeof(ft));
+	CHECK_OK(readFudgeTable(rh, MISSING, &ft));
+	CHECK(!ft.file.present && ft.file.err == ENOENT && ft.fudge == NULL, "%s",
+		  "fudge file missing: recorded as absent");
+
+	CHECK_OK(readFudgeTable(rh, RH_SOURCE_DIR "/Atmos/opacity_fudge.input", &ft));
+	CHECK(ft.file.present && ft.N >= 2 && ft.fudge[0][0] >= 0.0 && ft.fudge[2][ft.N - 1] >= 0.0, "%s",
+		  "fudge file read: the factors, not the factors minus 1");
+	free(ft.lambda);
+	freeMatrix(rh, (void **) ft.fudge);
+
+	writeFile(bad, "1\n500.0 0.0 0.0 0.0\n");
+	expectError(readFudgeTable(rh, bad, &ft), RH_E_DATA, "readFudgeTable",
+				"the number of wavelengths, at least 2", nopen, "fudge file with one wavelength");
+	CHECK(!ft.file.present && ft.fudge == NULL, "%s", "malformed fudge file: not present");
+	remove(bad);
+
+	memset(buffer, 0, sizeof(buffer));
+	memset(&kf, 0, sizeof(kf));
+	CHECK_OK(readKuruczFile(rh, MISSING, buffer, &kf));
+	CHECK(!kf.present && kf.err == ENOENT && kf.record == NULL && !strcmp(kf.path, MISSING), "%s",
+		  "Kurucz line list missing: recorded as absent");
+	free(kf.path);
+
+	CHECK_OK(readKuruczFile(rh, RH_SOURCE_DIR "/Atoms/Kurucz/gf06302_1564.kur", buffer, &kf));
+	r = kf.record;
+	CHECK(kf.present && kf.N == 4 && r[0].pt_index == 26 && r[0].stage == 0 && r[0].Ei == 45595.083 &&
+			  r[0].Ej == 29732.734 && r[0].Jj == 1.0 && r[0].lambda_air == 630.2494 && r[0].isotope == 0,
+		  "Kurucz line list: %d records, first Ei %g Ej %g", kf.N, r[0].Ei, r[0].Ej);
+	free(kf.path);
+	free(kf.record);
+
+	strcpy(bad, "test_readers_XXXXXX");
+	writeFile(bad, "not a Kurucz record\n");
+	expectError(readKuruczFile(rh, bad, buffer, &kf), RH_E_DATA, "readKuruczFile",
+				"Unable to read input file", nopen, "Kurucz record too short");
+	CHECK(!kf.present && kf.record == NULL, "%s", "malformed Kurucz list: not present");
+	free(kf.path);
+	remove(bad);
+}
+
 int main(void)
 {
 	rh->commandline.logfile = stderr;
@@ -615,6 +697,7 @@ int main(void)
 	testReadLists();
 	testReadAbundance();
 	testBarklem();
+	testFudgeAndKurucz();
 	optionsFree(rh);
 	remove(zeroList);
 
