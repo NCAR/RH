@@ -68,10 +68,10 @@ const KeyDef tomlKeys[] = {
 	{"run.geometry", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"run.mode", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"run.threads", K_INT, "N_THREADS", NULL, 0, 0},
-	/* [ray]: the table of ray mode, written after [run] (Q-73 c) */
-	{"ray.muz", K_FLOAT, NULL, NULL, G1 | G2, KF_SPECIAL},
+	/* [ray]: the table of ray mode, written after [run] (Q-73 c); the order of ray.input */
 	{"ray.mux", K_FLOAT, NULL, NULL, G2 | G3, KF_SPECIAL},
 	{"ray.muy", K_FLOAT, NULL, NULL, G3, KF_SPECIAL},
+	{"ray.muz", K_FLOAT, NULL, NULL, G1 | G2, KF_SPECIAL},
 	{"ray.wavelengths", K_INTLIST, NULL, NULL, 0, KF_SPECIAL},
 	{"ray.background_file", K_STRING, "BACKGROUND_RAY_FILE", NULL, 0, 0},
 	{"ray.ascii_table", K_BOOL, NULL, NULL, G1, KF_SPECIAL},

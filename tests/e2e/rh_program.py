@@ -453,7 +453,7 @@ ray_fails("2d: ascii_table is for 1-D", "2d", swap("wavelengths = [", "ascii_tab
           "ray.ascii_table is for plane_1d only")
 ray_fails("2d: mux out of range", "2d", swap("mux = 0.5\n", "mux = 1.0\n"), EXIT_FATAL,
           "ray.mux = 1 does not lie in the interval (-1, 1)")
-ray_fails("2d: inconsistent cosines", "2d", swap("muz = 0.5\nmux = 0.5\n", "muz = 0.9\nmux = 0.9\n"), EXIT_FATAL,
+ray_fails("2d: inconsistent cosines", "2d", swap("mux = 0.5\nmuz = 0.5\n", "mux = 0.9\nmuz = 0.9\n"), EXIT_FATAL,
           "mux^2 + muz^2 = 1.62 exceeds 1")
 ray_fails("3d: muz is for 1-D and 2-D", "3d", swap(mux3, mux3 + "muz = 0.1\n"), EXIT_FATAL, "ray.muz is for plane_1d and plane_2d only")
 ray_fails("3d: no upward component", "3d", swap(mux3 + muy3, "mux = 0.9\nmuy = 0.9\n"), EXIT_FATAL,
