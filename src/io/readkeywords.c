@@ -58,6 +58,7 @@ rh_status readInput(RHState *rh)
 	const char routineName[] = "readInput";
 	rh_status  status;
 	FILE      *fp_keyword;
+	int        length;
 	char       keyword[MAX_KEYWORD_LENGTH], value[MAX_VALUE_LENGTH],
 		line[MAX_LINE_SIZE];
 
@@ -83,7 +84,9 @@ rh_status readInput(RHState *rh)
 	/* --- Read input data line-by-line --                ------------- */
 
 	status = RH_OK;
-	while (getLineOrEOF(fp_keyword, COMMENT_CHAR, line) != EOF) {
+	for (;;) {
+		status = getLineOrEOF(rh, fp_keyword, rh->commandline.keyword_input, COMMENT_CHAR, line, &length);
+		if (status != RH_OK || length == EOF) break;
 		if (sscanf(line, "%s = %s", keyword, value) != 2) {
 			status = Fail(rh, RH_E_INPUT, "readValues",
 						  "Missing input value for keyword %s", keyword);

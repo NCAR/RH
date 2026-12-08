@@ -88,7 +88,7 @@ rh_status readRayInput(RHState *rh)
 
 	/* --- The direction cosines -- ----------------------------------- */
 
-	RH_TRY_GOTO(status, failed, getLine(rh, fp, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(status, failed, getLine(rh, fp, RAY_INPUT_FILE, COMMENT_CHAR, inputLine));
 	switch (rh->model.topology) {
 	case TWO_D_PLANE:
 		Nread = sscanf(inputLine, "%lf %lf", &ray->mux, &ray->muz);

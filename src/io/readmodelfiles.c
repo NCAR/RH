@@ -59,7 +59,7 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 
 	const char routineName[] = "readAbundTable";
 	char       ID[ABUND_ID_LENGTH], IDTok[FIELD_SCRATCH_SIZE], line[MAX_LINE_SIZE];
-	int        Nalloc = 0;
+	int        Nalloc = 0, length;
 	double     abund;
 	FILE      *fp_abund;
 	rh_status  status;
@@ -72,7 +72,16 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 		table->file.err = errno;
 		return RH_OK;
 	}
-	while (getLineOrEOF(fp_abund, COMMENT_CHAR, line) != EOF) {
+	for (;;) {
+		status = getLineOrEOF(rh, fp_abund, filename, COMMENT_CHAR, line, &length);
+		if (status == RH_OK && length == EOF) break;
+		if (status != RH_OK) {
+			fclose(fp_abund);
+			free(table->entry);
+			table->entry = NULL;
+			table->N     = 0;
+			return status;
+		}
 		if (sscanf(line, SCAN_FIELD " %lf", IDTok, &abund) != 2)
 			status = Fail(rh, RH_E_DATA, routineName, "Unable to read input file %s", filename);
 		else
@@ -182,7 +191,7 @@ rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table)
 		return RH_OK;
 	}
 
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, filename, COMMENT_CHAR, inputLine));
 	if (sscanf(inputLine, "%d", &Nfudge) != 1 || Nfudge < 2) {
 		result = Fail(rh, RH_E_DATA, routineName, "Opacity fudge file %.200s: the first line must give the number"
 												  " of wavelengths, at least 2 (read \"%.40s\")",
@@ -192,7 +201,7 @@ rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table)
 	lambda_fudge = (double *) mallocOrAbort(Nfudge * sizeof(double));
 	fudge        = matrix_double(rh, 3, Nfudge);
 	for (n = 0; n < Nfudge; n++) {
-		RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, filename, COMMENT_CHAR, inputLine));
 		if (sscanf(inputLine, "%lf %lf %lf %lf", &lambda_fudge[n],
 				   &fudge[0][n], &fudge[1][n], &fudge[2][n]) != 4 ||
 			!isfinite(lambda_fudge[n]) || !isfinite(fudge[0][n]) ||

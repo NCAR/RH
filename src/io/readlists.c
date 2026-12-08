@@ -94,7 +94,7 @@ static rh_status readSpeciesList(RHState *rh, const char *routineName, const cha
 	}
 	/* --- The number of models --                       -------------- */
 
-	RH_TRY_GOTO(result, failed, getLine(rh, fp, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp, listFile, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%d", &count);
 	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
 
@@ -103,7 +103,7 @@ static rh_status readSpeciesList(RHState *rh, const char *routineName, const cha
 
 	for (n = 0; n < count; n++) {
 		popsFile[0] = '\0';
-		RH_TRY_GOTO(result, failed, getLine(rh, fp, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, fp, listFile, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine,
 					   SCAN_TOKEN(MAX_LINE_SIZE) " " SCAN_TOKEN(MAX_LINE_SIZE) " " SCAN_TOKEN(MAX_LINE_SIZE) " " SCAN_TOKEN(MAX_LINE_SIZE) " ",
 					   filename, actionKey, popsKey, popsFile);
@@ -127,7 +127,7 @@ static rh_status readKuruczList(RHState *rh)
 	const char  routineName[] = "readKuruczLines";
 	KuruczList *kurucz        = &rh->options.kurucz;
 	char        listName[MAX_LINE_SIZE], filename[MAX_LINE_SIZE + 1];
-	int         size = 0;
+	int         size = 0, length;
 	FILE       *fp;
 
 	kurucz->named = (strcmp(rh->model.input.KuruczData, "none") != 0);
@@ -137,7 +137,14 @@ static rh_status readKuruczList(RHState *rh)
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s",
 					rh->model.input.KuruczData);
 	}
-	while (getLineOrEOF(fp, COMMENT_CHAR, listName) != EOF) {
+	for (;;) {
+		rh_status status = getLineOrEOF(rh, fp, rh->model.input.KuruczData, COMMENT_CHAR, listName, &length);
+
+		if (status != RH_OK) {
+			fclose(fp);
+			return status;
+		}
+		if (length == EOF) break;
 		(void) sscanf(listName, SCAN_TOKEN(MAX_LINE_SIZE), filename);
 		if (kurucz->count == size) {
 			size         = (size == 0) ? 8 : 2 * size;

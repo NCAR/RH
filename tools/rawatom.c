@@ -53,7 +53,7 @@ void rawAtom(Atom *atom, char *atomFileName)
 	}
 	/* --- Read atom ID and convert to uppercase --      -------------- */
 
-	ExitOnError(rh, getLine(rh, atomFile, COMMENT_CHAR, inputLine));
+	ExitOnError(rh, getLine(rh, atomFile, atomFileName, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%2s", atom->ID);
 	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 1, routineName, checkPoint = 1));
 	for (n = 0; n < (int) strlen(atom->ID); n++)
@@ -73,7 +73,7 @@ void rawAtom(Atom *atom, char *atomFileName)
 	}
 	/* --- Get Number of levels, lines fixed transitions, and continua  */
 
-	ExitOnError(rh, getLine(rh, atomFile, COMMENT_CHAR, inputLine));
+	ExitOnError(rh, getLine(rh, atomFile, atomFileName, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%d %d %d %d",
 				   &atom->Nlevel, &atom->Nline, &atom->Ncont, &atom->Nfixed);
 	ExitOnError(rh, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 2));
@@ -92,7 +92,7 @@ void rawAtom(Atom *atom, char *atomFileName)
 
 	for (i = 0; i < Nlevel; i++) {
 		atom->label[i] = (char *) calloc((ATOM_LABEL_WIDTH + 1), sizeof(char));
-		ExitOnError(rh, getLine(rh, atomFile, COMMENT_CHAR, inputLine));
+		ExitOnError(rh, getLine(rh, atomFile, atomFileName, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%lf %lf '%20c' %d",
 					   &atom->E[i], &atom->g[i], atom->label[i], &atom->stage[i]);
 		ExitOnError(rh, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 3));
@@ -114,7 +114,7 @@ void rawAtom(Atom *atom, char *atomFileName)
 		line->atom         = atom;
 		line->isotope_frac = 1.0;
 
-		ExitOnError(rh, getLine(rh, atomFile, COMMENT_CHAR, inputLine));
+		ExitOnError(rh, getLine(rh, atomFile, atomFileName, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine,
 					   "%d %d %lf %s %d %s %lf %lf %s %lf %lf %lf %lf %lf %lf %lf",
 					   &j, &i, &f, shapeStr,
@@ -165,7 +165,7 @@ void rawAtom(Atom *atom, char *atomFileName)
 		continuum->atom         = atom;
 		continuum->isotope_frac = 1.0;
 
-		ExitOnError(rh, getLine(rh, atomFile, COMMENT_CHAR, inputLine));
+		ExitOnError(rh, getLine(rh, atomFile, atomFileName, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%d %d %lf %d %s %lf",
 					   &j, &i, &continuum->alpha0, &continuum->Nlambda,
 					   nuDepStr, &lambdamin);
@@ -186,7 +186,7 @@ void rawAtom(Atom *atom, char *atomFileName)
 		if (strstr(nuDepStr, "EXPLICIT")) {
 			continuum->hydrogenic = FALSE;
 			for (la = continuum->Nlambda - 1; la >= 0; la--) {
-				ExitOnError(rh, getLine(rh, atomFile, COMMENT_CHAR, inputLine));
+				ExitOnError(rh, getLine(rh, atomFile, atomFileName, COMMENT_CHAR, inputLine));
 				Nread = sscanf(inputLine, "%lf %lf",
 							   &continuum->lambda[la], &continuum->alpha[la]);
 				ExitOnError(rh, checkNread(rh, Nread, Nrequired = 2, routineName, checkPoint = 6));
@@ -216,7 +216,7 @@ void rawAtom(Atom *atom, char *atomFileName)
 		for (kf = 0; kf < Nfixed; kf++) {
 			fixed = atom->ft + kf;
 
-			ExitOnError(rh, getLine(rh, atomFile, COMMENT_CHAR, inputLine));
+			ExitOnError(rh, getLine(rh, atomFile, atomFileName, COMMENT_CHAR, inputLine));
 			Nread = sscanf(inputLine, "%d %d %lf %lf %s",
 						   &j, &i, &fixed->strength,
 						   &fixed->Trad, optionStr);
