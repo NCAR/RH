@@ -105,15 +105,20 @@ static void use_file(const char *name, int bytes, int etaexp)
 
 /* --- The memory store, in the format given, empty -- ------------- */
 
-static void use_memory(int bytes, int etaexp)
+static void use_memory_table(int bytes, int etaexp, int Nrecmax)
 {
 	RHStore *store;
 
 	storeDestroy(&rh->solver.background.store);
 	store = memoryStoreCreate();
 	store->ops->set_format(store, bytes, etaexp);
-	CHECK_OK(store->ops->begin_write(rh, store, "", 12 * NSPECT));
+	CHECK_OK(store->ops->begin_write(rh, store, "", Nrecmax));
 	rh->solver.background.store = store;
+}
+
+static void use_memory(int bytes, int etaexp)
+{
+	use_memory_table(bytes, etaexp, 12 * NSPECT);
 }
 
 static void write_all(void)
@@ -270,6 +275,21 @@ int main(void)
 	CHECK(write_huge_eta() == RH_E_NUMERIC && Failed(rh) && rh->error.code == RH_E_NUMERIC,
 		  "%s", "an emissivity of 1e10 was written to the memory store without RH_E_NUMERIC");
 	ClearError(rh);
+
+	/* --- A put beyond the table of the memory store: its own message,
+		   not "Error writing file" -- ------------------------------- */
+
+	{
+		int Nwrite;
+
+		use_memory_table(sizeof(float), BACKGR_ETA_EXP, 2);
+		CHECK(writeBackground(rh, 0, 0, FALSE, chi[0], eta[0], sca[0], chip[0], &Nwrite) == RH_E_DATA &&
+				  rh->error.routine && !strcmp(rh->error.routine, "writeBackground") && rh->error.message &&
+				  strstr(rh->error.message, "Background store full: records") != NULL,
+			  "a put beyond the table of the memory store: %s",
+			  rh->error.message ? rh->error.message : "(no error)");
+		ClearError(rh);
+	}
 
 	/* --- Emissivity beyond the range of the float file -- -------- */
 
