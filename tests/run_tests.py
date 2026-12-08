@@ -688,7 +688,8 @@ class Suite:
         that the boundary reader makes is not exercised by them. 2-D: FIXED
         horizontal boundaries and IRRADIATED top and bottom, the tail Itop,
         Ibottom (Nspect x Nx), Ileft, Iright (Nspect x Nz); 3-D: IRRADIATED
-        top and bottom, Itop, Ibottom (Nspect x Nx*Ny). Every value is `value`.
+        top and bottom, Itop, Ibottom (Nspect x Nx*Ny). Each array has its own
+        value, `value*(1+0.5*i)` for the i-th in file order.
         Returns the number of doubles of the tail."""
         with open(src, "rb") as f:
             data = bytearray(f.read())
@@ -706,7 +707,14 @@ class Suite:
             Ntail = Nspect * 2 * Nx * Ny
         if len(data) != end:
             raise OSError("%s: %d bytes, the atmosphere data of its header end at %d" % (src, len(data), end))
-        data += struct.pack(">%dd" % Ntail, *([value] * Ntail))
+        # one value per boundary array, in file order (Itop, Ibottom, Ileft,
+        # Iright), so that a swapped assignment changes the results
+        if geom == "2d":
+            sizes = [Nspect * Nx, Nspect * Nx, Nspect * Nz, Nspect * Nz]
+        else:
+            sizes = [Nspect * Nx * Ny] * 2
+        for i, n in enumerate(sizes):
+            data += struct.pack(">%dd" % n, *([value * (1 + 0.5 * i)] * n))
         with open(dst, "wb") as f:
             f.write(data)
         return Ntail

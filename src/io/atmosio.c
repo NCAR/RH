@@ -51,7 +51,8 @@ void atmosReaderClose(AtmosReader *ctx)
 	ctx->xdrOpen = FALSE;
 	if (ctx->fp != NULL) fclose(ctx->fp);
 	ctx->fp = NULL;
-	memset(&ctx->plan, 0, sizeof(ctx->plan));
+	/* the plan belongs to the atmosphere that the build made (written there),
+	   not to the stream: a failed parse leaves it as it was */
 }
 /* ------- end ---------------------------- atmosReader.c ----------- */
 

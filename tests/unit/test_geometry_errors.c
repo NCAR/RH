@@ -377,6 +377,51 @@ static void testBoundary(void)
 	rh->model.rays.Nrays = Nrays_saved;
 }
 
+/* --- A failed parse leaves the atmosphere of the last good read and
+	   its boundary plan as they were: a re-read of a bad file, then the
+	   irradiation of the first atmosphere is still read -- ---------- */
+
+static void testFailedReread(void)
+{
+	int          nopen       = openFds(), s, r;
+	int          Nrays_saved = rh->model.rays.Nrays;
+	double      *T;
+	int          generation;
+	BoundaryPlan plan;
+
+	rh->model.rays.Nrays      = 2;
+	rh->model.spectrum.Nspect = 3;
+	writeAtmos1D(ATMOS, "Mass", 1);
+	writeXdrValues("Itop.test", AF_ITOP, 6);
+	strcpy(rh->model.input.atmos_input, ATMOS);
+	strcpy(rh->model.input.Itop, "Itop.test");
+	fresh();
+	CHECK_OK(rhReadAtmosphere(rh, GP, &ctx));
+	CHECK(ctx.plan.top, "%s", "the plan of an irradiated top");
+	T          = rh->atmos.T;
+	generation = rh->atmos.generation;
+	plan       = ctx.plan;
+
+	writeText("bad.test", "TEST\nMass scale\n4.44\n");
+	strcpy(rh->model.input.atmos_input, "bad.test");
+	expectError(rhReadAtmosphere(rh, GP, &ctx), RH_E_DATA, "getLine",
+				"Reached end of input file", nopen, "re-read of a bad atmosphere");
+	CHECK(rh->atmos.T == T && rh->atmos.generation == generation, "%s",
+		  "a failed parse changed the atmosphere");
+	CHECK(!memcmp(&ctx.plan, &plan, sizeof(plan)) && ctx.plan.top, "%s",
+		  "a failed parse changed the boundary plan");
+	CHECK_OK(rhReadBoundary(rh, GP, &ctx));
+	CHECK(grid[Nused].Itop != NULL, "%s", "no irradiation after a failed re-read");
+	for (s = 0; s < 3; s++)
+		for (r = 0; r < 2; r++)
+			CHECK(grid[Nused].Itop[s][r] == afValue(AF_ITOP, s * 2 + r), "Itop[%d][%d]", s, r);
+	unlink("Itop.test");
+	unlink("bad.test");
+
+	fresh();
+	rh->model.rays.Nrays = Nrays_saved;
+}
+
 #else
 
 /* ------- 2-D and 3-D: the XDR atmosphere --          -------------- */
@@ -657,6 +702,50 @@ static void testTail(void)
 	fresh(); /* what the last read made is in atm[] now */
 }
 
+/* --- A failed parse leaves the atmosphere of the last good read and
+	   its boundary plan as they were. The file of the new parse
+	   replaces the old stream, so the tail of the first file is
+	   gone: the boundary read says so (and does not assign) -- ---- */
+
+static void testFailedReread(void)
+{
+	int          nopen = openFds(), Nspect = 2;
+	double      *T;
+	int          generation;
+	BoundaryPlan plan;
+
+	strcpy(rh->model.input.atmos_input, ATMOS);
+	rh->model.spectrum.Nspect = Nspect;
+	writeAtmosFile(ATMOS, AF_FIXED, AF_IRRADIATED, AF_IRRADIATED, AF_ALL, Nspect);
+	fresh();
+	CHECK_OK(rhReadAtmosphere(rh, GP, &ctx));
+	CHECK(ctx.plan.top && ctx.plan.bottom, "%s", "the plan of an irradiated top and bottom");
+	T          = rh->atmos.T;
+	generation = rh->atmos.generation;
+	plan       = ctx.plan;
+
+	writeAtmosFile("bad.test", AF_PERIODIC, AF_ZERO, AF_THERMALIZED, AF_GRID, 0);
+	strcpy(rh->model.input.atmos_input, "bad.test");
+	expectError(rhReadAtmosphere(rh, GP, &ctx), RH_E_DATA, "readAtmos",
+#if defined(GEOM_2D)
+				"Unable to read NHydr from file bad.test",
+#else
+				"Unable to read grid size and NHydr from file bad.test",
+#endif
+				nopen, "re-read of a bad atmosphere");
+	CHECK(rh->atmos.T == T && rh->atmos.generation == generation, "%s",
+		  "a failed parse changed the atmosphere");
+	CHECK(!memcmp(&ctx.plan, &plan, sizeof(plan)) && ctx.plan.top && ctx.plan.bottom, "%s",
+		  "a failed parse changed the boundary plan");
+	strcpy(rh->model.input.atmos_input, ATMOS);
+	expectError(rhReadBoundary(rh, GP, &ctx), RH_E_STATE, "getBoundary", "is not open", nopen,
+				"boundary read after a failed re-read");
+	CHECK(GRID.Itop == NULL && GRID.Ibottom == NULL, "%s", "a boundary read without a file made matrices");
+	unlink("bad.test");
+
+	fresh();
+}
+
 #endif
 
 #if defined(GEOM_2D)
@@ -719,10 +808,12 @@ int main(void)
 #if defined(GEOM_1D)
 	testMULTI();
 	testBoundary();
+	testFailedReread();
 	testScales();
 #else
 	testAtmos();
 	testTail();
+	testFailedReread();
 #endif
 #if defined(GEOM_2D)
 	testSolvers();
