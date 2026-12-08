@@ -293,12 +293,13 @@ endif()
 
 # --- Programs --------------------------------------------------------------
 
-# rh_program(TARGET NAME [CLI] [NOINSTALL] [GEOMETRY] [MAIN] SOURCES...): an executable
+# rh_program(TARGET NAME [CLI] [NOINSTALL] [GEOMETRY] [MAIN] [ATMOS] SOURCES...): an executable
 # called NAME in the build directory of the current directory (rh: build/rh).
 # It is installed as INSTALL_NAME (default NAME); a test driver (NOINSTALL)
 # is not. GEOMETRY links rh_geometry (Q-73): the programs of the
 # geometries and the drivers that use one, not the tools. MAIN (Q-73 b) links
-# rh_program_main, the one main (it needs CLI and GEOMETRY). Every program and
+# rh_program_main, the one main (it needs CLI and GEOMETRY). ATMOS links
+# rh_program_atmos (and so rh_io), for a driver that reads an atmosphere. Every program and
 # tool gets the program side of src/program (Q-60): fatal.c, the end of a run on an error, which librh.a does not contain;
 # with CLI also RH's command line (options.c, GNU options, Q-61) and the stop
 # request STOP_RH (stopfile.c, Q-52).
@@ -318,7 +319,7 @@ add_custom_target(rh_version ALL
   VERBATIM)
 
 function(rh_program target name)
-  cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY;MAIN" "INSTALL_NAME" "" ${ARGN})
+  cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY;MAIN;ATMOS" "INSTALL_NAME" "" ${ARGN})
   set(program_sources ${RH_SRC}/program/fatal.c)
   if(P_CLI)
     list(APPEND program_sources ${RH_SRC}/program/options.c
@@ -331,8 +332,12 @@ function(rh_program target name)
   set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
   target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
                              ${RH_SRC}/program ${RH_GENERATED_DIR})
-  if(NOT P_MAIN) # rh_program_main links rh_io (a second mention: ld warns)
+  # MAIN and ATMOS bring rh_io with them (a second mention: ld warns)
+  if(NOT P_MAIN AND NOT P_ATMOS)
     target_link_libraries(${target} PRIVATE rh_io)
+  endif()
+  if(P_ATMOS)
+    target_link_libraries(${target} PRIVATE rh_program_atmos)
   endif()
   if(P_GEOMETRY)
     target_link_libraries(${target} PRIVATE rh_geometry)
