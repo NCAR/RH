@@ -1078,3 +1078,9 @@ on review (user, 2026-11-24).
 9. *Settled 2026-12-02:* an optional stop file (`[run] stop_file`), off
    by default, checked at the same boundaries as the signals; legacy runs
    keep `STOP_RH`.
+10. A failed re-read of an atmosphere leaves the previous atmosphere in
+    place (Q-74 c, #780), but in 2-D and 3-D not its boundary radiation: the
+    new parse has replaced the open file, so a later boundary read is an
+    error. A client that goes on after a failed read reads the atmosphere
+    again. Revisit in phase 6 if clients need to recover; a failed re-read
+    is close to fatal anyway (user, 2026-12-08).
