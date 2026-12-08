@@ -294,9 +294,11 @@ static void test2D(void)
 	CHECK_OK(parseAtmos2D(rh, &ctx, &d));
 	ad.u.d2 = d;
 	freeAtmosData(rh, &ad);
-	ctx.plan.top    = TRUE;
-	ctx.plan.Nhoriz = AF_NX;
-	ctx.plan.Nvert  = AF_NZ;
+	ctx.plan.top        = TRUE; /* the plan stays as the build wrote it: set all of it */
+	ctx.plan.bottom     = FALSE;
+	ctx.plan.left_right = FALSE;
+	ctx.plan.Nhoriz     = AF_NX;
+	ctx.plan.Nvert      = AF_NZ;
 	CHECK_OK(parseBoundary2D(rh, &ctx, 2, &bd));
 	checkRows(bd.Itop, AF_ITOP, 2, AF_NX, "2-D Itop alone");
 	CHECK(bd.Ibottom == NULL && bd.Ileft == NULL, "%s", "unplanned boundary radiation was read");
