@@ -953,7 +953,7 @@ static void checkRest(Doc *D)
 	bool_t              hasField;
 	int                 n;
 
-	/* --- run.geometry and run.mode are those of the program -- ------ */
+	/* --- run.geometry and run.mode: the program's, or settled by rh -- ------ */
 
 	checkRunTable(D);
 

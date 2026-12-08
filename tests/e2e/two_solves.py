@@ -239,7 +239,7 @@ def excerpt(lines, n=8):
 
 
 class Reference:
-    """rhf1d in a directory of its own: its status, log and output files."""
+    """rh in a directory of its own: its status, log and output files."""
 
     def __init__(self, name, extra=(), field=False):
         self.dir = run_dir(name, extra)
@@ -249,7 +249,7 @@ class Reference:
         r = execute(a.rhf1d, self.dir).require(ok=RAN)
         problem = log_problem(os.path.join(self.dir, "out.log"))
         if problem:
-            sys.exit(f"rhf1d in {self.dir}: {problem}")
+            sys.exit(f"rh in {self.dir}: {problem}")
         self.status = r.returncode
         self.log = r.stdout.split("\n")
         if self.log and self.log[-1] == "":
@@ -272,7 +272,7 @@ def compare_files(ref, d, sub, optional=()):
     if missing:
         out.append(f"missing {', '.join(missing)}")
     if extra:
-        out.append(f"not written by rhf1d: {', '.join(extra)}")
+        out.append(f"not written by rh: {', '.join(extra)}")
     if differ:
         out.append(f"DIFFER {', '.join(differ)}")
     return out
@@ -319,16 +319,16 @@ def compare_log(ref, part, anchor=None):
     want = ref.log
     if anchor is not None:
         if anchor not in ref.log:
-            return f"rhf1d's log has no line {anchor.strip()!r}"
+            return f"rh's log has no line {anchor.strip()!r}"
         want = ref.log[ref.log.index(anchor):]
         if anchor not in part:
             return f"no line {anchor.strip()!r} in this run's solve"
         part = part[part.index(anchor):]
     for k, (x, y) in enumerate(zip(masked(part), masked(want))):
         if x != y:
-            return f"line {k + 1} of {len(part)}: {x.strip()!r} where rhf1d has {y.strip()!r}"
+            return f"line {k + 1} of {len(part)}: {x.strip()!r} where rh has {y.strip()!r}"
     if len(part) != len(want):
-        return f"{len(part)} lines, rhf1d's {len(want)}"
+        return f"{len(part)} lines, rh's {len(want)}"
     return ""
 
 
@@ -377,7 +377,7 @@ for mode in modes:
             if not any(message in line for line in lines):
                 notes.append(f"{case}: no refusal message:\n      " + "\n      ".join(excerpt(lines)))
         ok = not notes
-        ck.report(ok, "refuse: " + ("run 1 identical to rhf1d, run 2 refused (exit 70) for"
+        ck.report(ok, "refuse: " + ("run 1 identical to rh, run 2 refused (exit 70) for"
                                     " velocities and for a missing field"
                                     if ok else "\n    " + "\n    ".join(notes)), mode)
         continue
@@ -420,7 +420,7 @@ for mode in modes:
             if files:
                 notes.append("run 2 files: " + "; ".join(files))
             if ended[run] != ref.status:
-                notes.append(f"run {run} exit status {ended[run]}, rhf1d {ref.status}")
+                notes.append(f"run {run} exit status {ended[run]}, rh {ref.status}")
             continue
         optional = [f for f in ref.files if f in BACKGROUND_FILES or f.startswith("PRD_")] \
             if mode == "solve" and run == 2 else ()
@@ -437,7 +437,7 @@ for mode in modes:
         if diff:
             notes.append(f"run {run} log from the solve on: {diff}")
         if ended[run] != ref.status:
-            notes.append(f"run {run} exit status {ended[run]}, rhf1d {ref.status}")
+            notes.append(f"run {run} exit status {ended[run]}, rh {ref.status}")
     if len(ended) == 2 and r.returncode != ended[2]:
         # The driver returns the second run's status after freeing the
         # kept model data: an abort there must not pass (Q-64 review)
@@ -459,10 +459,10 @@ for mode in modes:
     else:
         growth = "heap in use not reported (no glibc, no ASan)"
     ok = not notes
-    same = ("run 1 identical to rhf1d, run 2's Background files identical to rhf1d's"
+    same = ("run 1 identical to rh, run 2's Background files identical to rh's"
             if mode == "background" else
             "both runs ended at 2 threads (leaks and heap only)" if mode == "threads" else
-            "both runs identical to rhf1d (files, log, exit status)")
+            "both runs identical to rh (files, log, exit status)")
     ck.report(ok, f"{mode}: " + (same
                                  if ok else "\n    " + "\n    ".join(notes))
               + f"\n    {growth}", mode)

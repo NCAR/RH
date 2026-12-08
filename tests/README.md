@@ -140,7 +140,7 @@ the suite's own memory would be a floor under every measurement.
 | `2d/fullstokes` | `2d/fieldfree` with the polarized formal solution inside the iteration (`STOKES_MODE = FULL_STOKES`); diverged before B-55 |
 | `2d/mem` | peak memory on a tiled grid of 96 columns (buffers must not scale with Nspect) |
 | `1d/kurucz_blank` | Kurucz list with a leading blank line (currently crashes upstream) |
-| `1d/ray_field`, `1d/ray_ascii`, `2d/ray_negmux` | ray mode (Q-73 c): after a main run, each side's `solveray` program in the same directory; the ray file, the ASCII table (`XDR_ENDIAN = FALSE`), the files the ray run changes and the main `spectrum.out` after it, against the baseline (`--exact-all`: every file; `--via-toml`: the candidate converts in ray mode). About 20 s; 3-D is not run |
+| `1d/ray_field`, `1d/ray_ascii`, `2d/ray_negmux` | ray mode (Q-73 c): after a main run, ray mode of each side in the same directory (`rh --mode=ray`; the `solveray` program of a base with the old programs); the ray file, the ASCII table (`XDR_ENDIAN = FALSE`), the files the ray run changes and the main `spectrum.out` after it, against the baseline (`--exact-all`: every file; `--via-toml`: the candidate converts in ray mode). About 20 s; 3-D is not run |
 
 Each case checks the candidate at 1 thread against the baseline, the candidate
 at other thread counts (3 and 8 by default) against its own 1-thread result,

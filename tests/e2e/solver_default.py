@@ -49,9 +49,9 @@ def report_run(label, ok, r):
 
 # --- 1. The default of each geometry
 for name, program, rundir, want in (
-        ("rhf1d", a.rhf1d, "rhf1d", "ALL"),
-        ("rhsc2d", a.rhsc2d, "rhsc2d", "POPULATIONS_RHO"),
-        ("rhsc3d", a.rhsc3d, "rhsc3d", "POPULATIONS_RHO")):
+        ("rh_1d", a.rhf1d, "rhf1d", "ALL"),
+        ("rh_2d", a.rhsc2d, "rhsc2d", "POPULATIONS_RHO"),
+        ("rh_3d", a.rhsc3d, "rhsc3d", "POPULATIONS_RHO")):
     r = run(f"default_{name}", program, rundir, [("N_MAX_ITER", "2")])
     ok = r.ran and " -- SOLVER = ANDERSON (the default)\n" in r.stdout \
         and "-- Anderson: extrapolated" in r.stdout \
@@ -74,9 +74,9 @@ OLD = [("NG_ORDER", "2"), ("NG_DELAY", "10"), ("NG_PERIOD", "3"),
 r = run("old_file", a.rhf1d, "rhf1d", OLD)
 ok = r.returncode == EXIT_FATAL and "SOLVER = ANDERSON (the default)" in r.stdout and \
     "Set SOLVER = NG" in r.stdout and "4 keyword settings conflict" in r.stdout
-report_run("rhf1d, old keyword file without SOLVER stops at input", ok, r)
+report_run("rh (1-D), old keyword file without SOLVER stops at input", ok, r)
 r = run("old_file_ng", a.rhf1d, "rhf1d", OLD + [("SOLVER", "NG"), ("N_MAX_ITER", "2")])
 ok = r.ran and " -- SOLVER = NG\n" in r.stdout
-report_run("rhf1d, old keyword file with SOLVER = NG runs with NG", ok, r)
+report_run("rh (1-D), old keyword file with SOLVER = NG runs with NG", ok, r)
 
 ck.finish("solver_default", work)

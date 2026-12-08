@@ -382,6 +382,9 @@ class Programs(Files):
         self.assertEqual(tree.program(both, "1d", "old"), os.path.join(both, "rhf1d", "rhf1d"))
         with self.assertRaises(ValueError):
             tree.program_kind(both, "new")
+        r = tree.ray_program(both, "2d")                                   # ray mode: rh with --mode=ray
+        self.assertEqual((str(r), r.prefix), (os.path.join(both, "rh"), ("--geometry=plane_2d", "--mode=ray")))
+        self.assertEqual(tree.ray_program(both, "1d", "old"), os.path.join(both, "rhf1d", "solveray"))
 
     def test_directory_named_rh_is_no_program(self):
         d = self.make("rh/other")        # (the library has no directory of this name, but a tree might)

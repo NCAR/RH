@@ -53,7 +53,7 @@ KWS = [("STOKES_MODE", "NO_STOKES"), ("STOKES_INPUT", "none"), ("N_THREADS", "1"
 
 
 def run(name, atoms, files=None):
-    """rhf1d on the rhf1d example with the atoms of atoms.input; files
+    """rh (1-D) on the rhf1d example with the atoms of atoms.input; files
     {name: path} are copied into the run directory first."""
     d = prepare(work, name, "rhf1d", KWS, atoms, copy=(),
                 required=("molecules.input", "ray.input"))

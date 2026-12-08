@@ -103,7 +103,7 @@ def gauss_legendre_01(n):
 
 
 NRAYS = 3
-MU = gauss_legendre_01(NRAYS)        # rhf1d's rays: muz, mux = sqrt(1 - muz^2), muy = 0
+MU = gauss_legendre_01(NRAYS)        # rh's rays in 1-D: muz, mux = sqrt(1 - muz^2), muy = 0
 
 
 def write_atmos_text(path, logm, T, ne, v, vturb, ident):
@@ -150,7 +150,7 @@ def write_B(path, B, gamma, chi):
             f.write(struct.pack(f">{len(q)}d", *q))
 
 
-# --- Running rhf1d ----------------------------------------------------------
+# --- Running rh (1-D) ----------------------------------------------------------
 
 def run(name, atmos_text, ndep, field, vertical=False, solve_ne=False, mo="TRUE"):
     """field: (B [T], gamma, chi) per depth, or None for B = 0. Returns

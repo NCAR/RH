@@ -80,9 +80,9 @@ ck.report(crd, f"history  PRD_N_MAX_ITER = 0 {'differs from PRD (CRD)' if crd el
           "history: PRD_N_MAX_ITER = 0 did not change the run")
 
 # --- 2. gcheck: twice and history independence
-checks = [("gcheck_1d", "1d", a.gcheck1d, "1")]
+checks = [("rh_gcheck_1d", "1d", a.gcheck1d, "1")]
 if a.gcheck2d:
-    checks.append(("gcheck_2d", "2d", a.gcheck2d, "2"))
+    checks.append(("rh_gcheck_2d", "2d", a.gcheck2d, "2"))
 for name, geom, program, threads in checks:
     d = prepare_g(name, geom, G_KEYWORDS + [("N_THREADS", threads)])
     r = execute(program, d, ["--steps", "3", "--lag", "1"])

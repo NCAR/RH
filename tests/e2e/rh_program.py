@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """End-to-end test of the one program rh (Q-73 b, c): its three modes, its front ends and its errors.
-The old programs it replaced are gone (Q-73 c2); that rh gives what they gave is
-`run_tests.py --exact-all` against the build of c1 (tests/README.md), not this test.
+The old programs it replaced are gone (Q-73 c2). That rh gives what they gave is
+`run_tests.py --exact-all` against the build of c1 for run mode and for ray mode (the
+ray cases of tests/README.md; 3-D ray mode not), not this test; gcheck mode has
+tests/e2e/solver_g.py and the gcheck part of this one, which do not compare with
+the old programs.
 
 usage: rh_program.py --rh P [--config-only-3d] [--src DIR] [--work DIR] [-v]
 
