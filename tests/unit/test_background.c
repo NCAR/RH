@@ -103,6 +103,19 @@ static void use_file(const char *name, int bytes, int etaexp)
 	rh->solver.background.store = store;
 }
 
+/* --- The memory store, in the format given, empty -- ------------- */
+
+static void use_memory(int bytes, int etaexp)
+{
+	RHStore *store;
+
+	storeDestroy(&rh->solver.background.store);
+	store = memoryStoreCreate();
+	store->ops->set_format(store, bytes, etaexp);
+	CHECK_OK(store->ops->begin_write(rh, store, "", 12 * NSPECT));
+	rh->solver.background.store = store;
+}
+
 static void write_all(void)
 {
 	int Nwrite;
@@ -235,6 +248,28 @@ int main(void)
 	fstat(fileStoreFd(rh->solver.background.store), &st);
 	CHECK(st.st_size == (off_t) Nrec * NSPACE * 8, "double file has %lld bytes",
 		  (long long) st.st_size);
+
+	/* --- The memory store (Q-75 a2) gives back the same numbers: the
+		   conversion is the core's, the store holds the bytes -- ---- */
+
+	use_memory(sizeof(float), BACKGR_ETA_EXP);
+	write_all();
+	check_read_back("float memory store");
+	use_memory(sizeof(double), 0);
+	write_all();
+	check_read_back("double memory store");
+
+	/* --- Records never put: a read fails like a short file -- ----- */
+
+	use_memory(sizeof(float), BACKGR_ETA_EXP);
+	CHECK(readBackground(rh, 1, 0, FALSE) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA &&
+			  rh->error.routine && !strcmp(rh->error.routine, "readBackground"),
+		  "%s", "a read of records never put did not fail with RH_E_DATA in readBackground");
+	ClearError(rh);
+	use_memory(sizeof(float), BACKGR_ETA_EXP);
+	CHECK(write_huge_eta() == RH_E_NUMERIC && Failed(rh) && rh->error.code == RH_E_NUMERIC,
+		  "%s", "an emissivity of 1e10 was written to the memory store without RH_E_NUMERIC");
+	ClearError(rh);
 
 	/* --- Emissivity beyond the range of the float file -- -------- */
 

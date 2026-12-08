@@ -1,6 +1,6 @@
 /* ------- file: -------------------------- test_store.c ------------
 
-	   The store interface (store.h, Q-75): the file store behind it,
+	   The store interface (store.h, Q-75): the file store and the memory store behind it,
 	   put, get, map, reset, begin_write and close on records of
 	   NSPACE values:
 
@@ -13,6 +13,8 @@
 	   -- two stores in one process keep their own descriptors: destroying
 		  one leaves the other's file open (B-110: the statics of the file
 		  store closed descriptors that were not theirs);
+	   -- the same for the memory store, and its own promises (a block is
+		  found by the record it starts at, a record is put once);
 	   -- a state without a store: readBackground fails with RH_E_INTERNAL.
 
 	   Run under the thread sanitizer when it builds (the put threads),
@@ -76,7 +78,7 @@ static void *putter(void *arg)
 	return NULL;
 }
 
-static void exerciseStore(RHStore *st, const char *name, int bytes)
+static void exerciseStore(RHStore *st, const char *name, int bytes, bool_t file)
 {
 	pthread_t   thread[NTHREAD];
 	PutJob      job[NTHREAD];
@@ -125,11 +127,44 @@ static void exerciseStore(RHStore *st, const char *name, int bytes)
 	CHECK(st->ops->map == NULL || st->ops->map(st, 0, 1) == NULL, "%s: map after reset", name);
 	CHECK_OK(st->ops->begin_write(rh, st, name, NRECORDS));
 	CHECK(!st->ops->get(st, 0, got, 1), "%s: a record survived begin_write", name);
-	{
+	if (file) {
 		struct stat sb;
 
 		CHECK(stat(name, &sb) == 0 && sb.st_size == 0, "%s: file not truncated", name);
 	}
+}
+
+/* --- What the memory store promises beyond the common part: a block is
+	   found by the record it starts at, as long as it is asked for no
+	   more records than were put; a record is put once; none beyond the
+	   table -- ------------------------------------------------------- */
+
+static void exerciseMemory(void)
+{
+	RHStore *st = memoryStoreCreate();
+	char     buf[3 * NSPACE * sizeof(float)], got[3 * NSPACE * sizeof(float)];
+
+	st->ops->set_format(st, 4, 0);
+	CHECK_OK(st->ops->begin_write(rh, st, "", 10));
+	fill(buf, 2, 3, 4);
+	CHECK(st->ops->put(st, 2, buf, 3), "%s", "memory: put");
+	CHECK(!st->ops->put(st, 2, buf, 3), "%s", "memory: a record put twice");
+	CHECK(!st->ops->put(st, 9, buf, 2), "%s", "memory: put beyond the table");
+	CHECK(!st->ops->put(st, -1, buf, 1), "%s", "memory: put at a negative record");
+	CHECK(st->ops->get(st, 2, got, 1) && !memcmp(got, buf, NSPACE * 4), "%s", "memory: get of fewer records");
+	CHECK(st->ops->get(st, 2, got, 3) && !memcmp(got, buf, 3 * NSPACE * 4), "%s", "memory: get of the block");
+	CHECK(!st->ops->get(st, 2, got, 4), "%s", "memory: get of more records than put");
+	CHECK(!st->ops->get(st, 3, got, 1) && st->ops->map(st, 3, 1) == NULL, "%s",
+		  "memory: a record inside a block is not found");
+	CHECK(!st->ops->get(st, 0, got, 1) && st->ops->map(st, 0, 1) == NULL, "%s",
+		  "memory: a record never put is found");
+	CHECK(st->ops->map(st, 2, 3) != NULL && !memcmp(st->ops->map(st, 2, 3), buf, 3 * NSPACE * 4), "%s",
+		  "memory: map of the block");
+	st->ops->reset(st);
+	CHECK(!st->ops->get(st, 2, got, 1), "%s", "memory: a record survived reset");
+	CHECK_OK(st->ops->begin_write(rh, st, "", 20)); /* the table grows */
+	CHECK(st->ops->put(st, 15, buf, 3), "%s", "memory: put after the table grew");
+	storeDestroy(&st);
 }
 
 int main(void)
@@ -147,8 +182,20 @@ int main(void)
 
 	a = fileStoreCreate();
 	CHECK(fileStoreFd(a) == -1, "a new file store has descriptor %d", fileStoreFd(a));
-	exerciseStore(a, "store4.dat", 4);
-	exerciseStore(a, "store8.dat", 8);
+	exerciseStore(a, "store4.dat", 4, TRUE);
+	exerciseStore(a, "store8.dat", 8, TRUE);
+
+	/* --- The memory store: the same, and its own promises -- -------- */
+
+	{
+		RHStore *m = memoryStoreCreate();
+
+		exerciseStore(m, "memory4", 4, FALSE);
+		exerciseStore(m, "memory8", 8, FALSE);
+		storeDestroy(&m);
+		CHECK(m == NULL, "%s", "storeDestroy leaves the pointer");
+		exerciseMemory();
+	}
 
 	/* --- Two stores: destroying one leaves the other's file -- ---- */
 

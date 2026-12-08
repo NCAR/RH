@@ -175,6 +175,7 @@ const KeyDef tomlKeys[] = {
 	{"solver.ng.collisional_relaxation.n_step", K_INT, "COLL_RELAX_NSTEP", NULL, 0, 0},
 	{"solver.ng.collisional_relaxation.factor", K_FLOAT, "COLL_RELAX_FACTOR", NULL, 0, 0},
 	/* [storage.background] */
+	{"storage.background.store", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"storage.background.file", K_STRING, "BACKGROUND_FILE", NULL, 0, 0},
 	{"storage.background.reuse", K_BOOL, "OLD_BACKGROUND", NULL, 0, 0},
 	{"storage.background.double_precision", K_BOOL, "BACKGROUND_DOUBLE", NULL, 0, 0},
@@ -231,7 +232,6 @@ const int tomlNtables = (int) (sizeof(tomlTables) / sizeof(tomlTables[0]));
 const LaterDef tomlLater[] = {{"run.stop_file", "Q-79"},
 							  {"abundances.scale", "F-14"},
 							  {"abundances.override", "F-13"},
-							  {"storage.background.store", "Q-75"},
 							  {"storage.prd_weights", "Q-76"},
 							  {"storage.imu", "Q-76"},
 							  {"restart.jgas_file", "Q-77"},

@@ -88,6 +88,11 @@ RHStore *fileStoreCreate(void);
 RHStore *fileStoreFromFd(RHState *rh, int fd); /* a store over an open file (the unit tests) */
 int      fileStoreFd(const RHStore *st);       /* -1: no file */
 
+/* --- The memory store (runtime/memstore.c): the records in the process,
+	   a block per put -- ------------------------------------------- */
+
+RHStore *memoryStoreCreate(void);
+
 /* --- A store is freed with storeDestroy (close, free, *st = NULL) --- */
 
 void storeDestroy(RHStore **st);

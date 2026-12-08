@@ -30,6 +30,14 @@ enum order_3D { LINEAR_3D,
 enum ne_solution { NONE,
 				   ONCE,
 				   ITERATION };
+/* --- Where the background records are kept (Q-75): the file store of
+	   the legacy front end (the zero value, so that every state that
+	   does not choose is a file state), or the memory store, which
+	   the TOML front end makes the default -- ---------------------- */
+
+enum BackgroundStore { BG_STORE_FILE,
+					   BG_STORE_MEMORY };
+
 enum solver_type { SOLVER_NG,
 				   SOLVER_FIXED_POINT,
 				   SOLVER_ANDERSON,
@@ -183,6 +191,10 @@ typedef struct {
 
 	bool_t runGeometryInFile, runModeInFile;
 
+	/* --- storage.background.store is in the TOML file (--show-config) -- */
+
+	bool_t backgroundStoreInFile;
+
 	/* --- The ray of ray mode (Q-73 c), read with the input by either
 		   front end (ray.input or [ray]); read is FALSE in the other
 		   modes -- ------------------------------------------------ */
@@ -236,7 +248,8 @@ typedef struct {
 		rlkscatter, xdr_endian, old_background, accelerate_mols,
 		background_double,
 		RLK_explicit, prdh_limit_mem;
-	enum solution startJ;
+	enum BackgroundStore background_store;
+	enum solution        startJ;
 
 	enum StokesMode        StokesMode;
 	enum S_interpol        S_interpolation;

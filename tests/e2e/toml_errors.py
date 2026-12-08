@@ -14,7 +14,7 @@ geometry: itop_file, n_rays, interp_2d, interp_3d, source_longchar,
 hydrostatic, in 1-D, 2-D and 3-D, with the geometry names right in the
 message); the angle sets (n_rays with vertical, missing, zero, Gauss-Lobatto,
 the sets of the other dimension, the gl counts and ranges); the keys required
-until their step (Q-75, Q-78), restart.j_file, non_ice_file, a string of 160
+until their step (Q-78), the file store keys, restart.j_file, non_ice_file, a string of 160
 characters; empty strings and "none"; every count and limit of CONFIG.md
 section 3 (threads, n_max_iter, i_sum, limits, damping, reference_nm, the
 Anderson, Newton, Ng, PRD and background-scattering ranges); conflicts
@@ -148,8 +148,16 @@ case("inclination_without_gl", "2d", [rep('set = "gl"', 'set = "a4"')], "n_incli
      'angles.n_inclination is used only with angles.set = "gl"')
 
 # --- the keys required until their step, restart, non_ice, strings
-case("missing_background_file", "1d", [rep('[storage.background]\nfile = "background.dat"\n', "")], None,
-     "storage.background.file is required until step Q-75")
+case("background_file_needs_file_store", "1d", [rep('[storage.background]\nstore = "file"\n', "[storage.background]\n")],
+     'file = "background.dat"', 'storage.background.file needs storage.background.store = "file"')
+case("background_reuse_needs_file_store", "1d", [rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n',
+                                                      "[storage.background]\nreuse = true\n")],
+     "reuse = true", 'storage.background.reuse needs storage.background.store = "file"')
+case("background_store_unknown", "1d", [rep('store = "file"', 'store = "disk"')], 'store = "disk"',
+     'storage.background.store = "disk" should be "memory" or "file"')
+case("ray_file_needs_file_store", "1d", [rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', ""),
+                                         rep("[output]", '[ray]\nbackground_file = "bg.ray"\n\n[output]')],
+     'background_file = "bg.ray"', 'ray.background_file needs storage.background.store = "file"')
 case("missing_j_file", "1d", [rep('j_file = "J.dat"\n', "")], None, "output.j_file is required until step Q-78")
 case("missing_required_atmosphere", "1d", [rep('[atmosphere]\nfile = "../../Atmos/FALC_82.atmos"\n', "")],
      None, "the key atmosphere.file is required")

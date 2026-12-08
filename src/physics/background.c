@@ -620,12 +620,16 @@ static void closeBackgroundFile(RHState *rh)
 }
 
 /* --- The store of the background: the state's, made when the first
-	   Background() or the ray program needs it (the file store: the
-	   legacy front end of the keywords has no other, Q-75 a2) -- --- */
+	   Background() or the ray program needs it, of the kind the input
+	   chose (the legacy front end always the file store, the TOML
+	   front end the memory store unless storage.background.store =
+	   "file") -- ----------------------------------------------------- */
 
 RHStore *backgroundEnsureStore(RHState *rh)
 {
-	if (rh->solver.background.store == NULL) rh->solver.background.store = fileStoreCreate();
+	if (rh->solver.background.store == NULL)
+		rh->solver.background.store =
+			(rh->model.input.background_store == BG_STORE_MEMORY) ? memoryStoreCreate() : fileStoreCreate();
 	return rh->solver.background.store;
 }
 
