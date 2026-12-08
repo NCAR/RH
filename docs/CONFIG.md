@@ -232,6 +232,8 @@ Magnetic field and polarized transfer.
 | `magneto_optical` | boolean | `true` | `true`, `false` | `MAGNETO_OPTICAL` | Magneto-optical effects. |
 | `background_polarization` | boolean | `false` | `true`, `false` | `BACKGROUND_POLARIZATION` | Scattering polarization in the background. |
 
+`mode = "field_free"` iterates the populations and the PRD scattering field-free and switches the line profiles to their Zeeman components only for the final spectrum; the PRD ratio rho of the field-free solution is kept with the Zeeman profiles. Ray mode (`[ray]`) solves with the Zeeman profiles from the start and rebuilds the PRD scattering with them. So with PRD lines and a field, the main run's spectrum and a ray-mode spectrum in the same direction differ in the line cores by the size of the Zeeman effect on I (on `examples/rhf1d`, 500 G: 1e-3 at the Ca II H core, ray mode against main run; with CRD lines, without a field or with `"full_stokes"`: below 1e-6). Neither is the self-consistent answer, which is `"full_stokes"`. A property of the mode, not a defect (2026-12-08; evidence `claude/RH/evidence/ray-ne/README.md`).
+
 ### `[prd]`
 
 Partial redistribution, for all solvers. The settings that only the NG solver honours are in `[solver.ng.prd]`.
