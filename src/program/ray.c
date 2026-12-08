@@ -122,9 +122,6 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 
 	/* --- Go through the list of wavelengths --         -------------- */
 
-	if (Nspect > 0 && rh->model.input.limit_memory)
-		J = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-
 	for (n = 0; n < Nspect; n++) {
 		int la = ray->wave_index[n];
 
@@ -135,10 +132,7 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 		RH_TRY_GOTO(status, done, Opacity(rh, la, 0, to_obs = TRUE, initialize = TRUE));
 		RH_TRY_GOTO(status, done, readBackground(rh, la, 0, to_obs = TRUE));
 
-		if (rh->model.input.limit_memory) {
-			RH_TRY_GOTO(status, done, readJlambda(rh, la, J));
-		} else
-			J = rh->solver.radiation.J[la];
+		J = rh->solver.radiation.J[la];
 
 		/* --- Add the continuum opacity and emissivity -- -------------- */
 
@@ -170,7 +164,6 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 	}
 
 done:
-	if (Nspect > 0 && rh->model.input.limit_memory) free(J);
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
 	free(S);

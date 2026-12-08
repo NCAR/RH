@@ -18,7 +18,6 @@ initial_xdr.c.o open
 pops_xdr.c.o fclose
 pops_xdr.c.o fopen
 pops_xdr.c.o xdrstdio_create
-profile.c.o open
 radrate_xdr.c.o fclose
 radrate_xdr.c.o fopen
 radrate_xdr.c.o xdrstdio_create

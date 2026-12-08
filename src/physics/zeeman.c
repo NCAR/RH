@@ -389,10 +389,8 @@ rh_status adjustStokesMode(RHState *rh)
 					/* --- First free up the space used in field-free
 							   calculation --                        -------------- */
 
-					if (!rh->model.input.limit_memory) {
-						freeMatrix(rh, (void **) lineState(rh, line)->phi);
-						lineState(rh, line)->phi = NULL;
-					}
+					freeMatrix(rh, (void **) lineState(rh, line)->phi);
+					lineState(rh, line)->phi = NULL;
 					free(lineState(rh, line)->wphi);
 					lineState(rh, line)->wphi = NULL;
 
@@ -438,15 +436,13 @@ rh_status restoreStokesMode(RHState *rh)
 			line = &atom->line[kr];
 			if (!line->polarizable) continue;
 			ls = lineState(rh, line);
-			if (!rh->model.input.limit_memory) {
-				freeProfile(rh, &ls->phi);
-				freeProfile(rh, &ls->phi_Q);
-				freeProfile(rh, &ls->phi_U);
-				freeProfile(rh, &ls->phi_V);
-				freeProfile(rh, &ls->psi_Q);
-				freeProfile(rh, &ls->psi_U);
-				freeProfile(rh, &ls->psi_V);
-			}
+			freeProfile(rh, &ls->phi);
+			freeProfile(rh, &ls->phi_Q);
+			freeProfile(rh, &ls->phi_U);
+			freeProfile(rh, &ls->phi_V);
+			freeProfile(rh, &ls->psi_Q);
+			freeProfile(rh, &ls->psi_U);
+			freeProfile(rh, &ls->psi_V);
 			free(ls->wphi);
 			ls->wphi = NULL;
 			if ((status = Profile(rh, line)) != RH_OK) {

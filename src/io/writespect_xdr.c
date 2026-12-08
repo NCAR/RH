@@ -103,7 +103,7 @@ rh_status writeSpectrum(RHState *rh)
 
 	/* --- Write angle-averaged mean intensity to file -- ------------- */
 
-	if (rh->solver.radiation.updateJ && !rh->model.input.limit_memory) {
+	if (rh->solver.radiation.updateJ) {
 		if ((rh->solver.radiation.fd_J =
 				 open(rh->model.input.JFile, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
 			return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", rh->model.input.JFile);

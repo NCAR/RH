@@ -275,10 +275,8 @@
 
 ##  BACKGROUND_POLARIZATION = TRUE
 
-# LIMIT_MEMORY = TRUE keeps J on disk; it needs SOLVER = NG, since
-# ANDERSON keeps J in memory.
-
-##  LIMIT_MEMORY = TRUE
+# LIMIT_MEMORY (J on disk) is gone: J and the line profiles are kept in
+# memory. The keyword is ignored, with a warning.
 
 #  ALLOW_PASSIVE_BB = FALSE
 

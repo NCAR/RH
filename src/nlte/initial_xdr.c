@@ -173,9 +173,8 @@ rh_status initSolution(RHState *rh)
 	register int k, i, ij, nspect, n, nact, mu;
 
 	char             permission[3];
-	bool_t           openJfile;
 	int              la, j, Nsr, Nplane, index, oflag;
-	double           gijk, wla, twohnu3_c2, hc_k, twoc, fourPI, *J, *J20;
+	double           gijk, wla, twohnu3_c2, hc_k, twoc, fourPI;
 	Atom            *atom;
 	Molecule        *molecule;
 	ActiveSet       *as;
@@ -192,15 +191,13 @@ rh_status initSolution(RHState *rh)
 
 	/* --- Allocate space for angle-averaged mean intensity -- -------- */
 
-	if (!rh->model.input.limit_memory) {
-		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J));
+	RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J));
 
-		/* --- If we do background polarization we need space for the
-			   anisotropy --                               -------------- */
+	/* --- If we do background polarization we need space for the
+		   anisotropy --                                 -------------- */
 
-		if (rh->model.input.backgr_pol)
-			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J20));
-	}
+	if (rh->model.input.backgr_pol)
+		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J20));
 
 	/* --- For the PRD angle approximation we need to store J in
 		   the gas frame --                              -------------- */
@@ -260,16 +257,14 @@ rh_status initSolution(RHState *rh)
 		RH_ASSERT(rh, FALSE, routineName, "Unknown topology (%d)", rh->model.topology);
 	}
 	/* --- Read angle-averaged intensity from previous run if necessary,
-		   and open file for J in case option for limited memory is set.
-		   From here on a failure closes the files opened here (failed,
+		   (the files are closed again once read). From here on a failure closes the files opened here (failed,
 		   below) --                                     -------------- */
 
 	rh->solver.radiation.fd_J   = -1;
 	rh->solver.radiation.fd_J20 = -1;
-	oflag                       = 0;
-	openJfile                   = FALSE;
 
 	if (rh->model.input.startJ == OLD_J) {
+		oflag = 0;
 		if (rh->solver.radiation.updateJ) {
 			strcpy(permission, "r+");
 			oflag |= O_RDWR;
@@ -277,15 +272,6 @@ rh_status initSolution(RHState *rh)
 			strcpy(permission, "r");
 			oflag |= O_RDONLY;
 		}
-		openJfile = TRUE;
-	} else {
-		if (rh->model.input.limit_memory) {
-			strcpy(permission, "w+");
-			oflag |= (O_RDWR | O_CREAT);
-			openJfile = TRUE;
-		}
-	}
-	if (openJfile) {
 		if ((rh->solver.radiation.fd_J = open(rh->model.input.JFile, oflag, PERMISSIONS)) == -1) {
 			status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s",
 						  rh->model.input.JFile, permission);
@@ -299,48 +285,21 @@ rh_status initSolution(RHState *rh)
 				goto failed;
 			}
 		}
-	}
-	if (rh->model.input.limit_memory) {
-		if (oflag & O_CREAT) {
-			J = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
-			/* --- Initialize J file with zeroes --          -------------- */
+		/* --- Fill matrix J with old values from previous run --- ---- */
 
-			for (k = 0; k < rh->atmos.Nspace; k++) J[k] = 0.0;
-			for (nspect = 0; nspect < rh->model.spectrum.Nspect && status == RH_OK; nspect++)
-				status = writeJlambda(rh, nspect, J);
+		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
+			RH_TRY_GOTO(status, failed, readJlambda(rh, nspect, rh->solver.radiation.J[nspect]));
 
-			free(J);
-			if (status != RH_OK) goto failed;
+		close(rh->solver.radiation.fd_J);
+		rh->solver.radiation.fd_J = -1;
 
-			if (rh->model.input.backgr_pol) {
-				J20 = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-				for (k = 0; k < rh->atmos.Nspace; k++) J20[k] = 0.0;
-				for (nspect = 0; nspect < rh->model.spectrum.Nspect && status == RH_OK; nspect++)
-					status = writeJ20lambda(rh, nspect, J20);
-
-				free(J20);
-				if (status != RH_OK) goto failed;
-			}
-		}
-	} else {
-		if (rh->model.input.startJ == OLD_J) {
-
-			/* --- Fill matrix J with old values from previous run ----- -- */
-
+		if (rh->model.input.backgr_pol) {
 			for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-				RH_TRY_GOTO(status, failed, readJlambda(rh, nspect, rh->solver.radiation.J[nspect]));
+				RH_TRY_GOTO(status, failed, readJ20lambda(rh, nspect, rh->solver.radiation.J20[nspect]));
 
-			close(rh->solver.radiation.fd_J);
-			rh->solver.radiation.fd_J = -1;
-
-			if (rh->model.input.backgr_pol) {
-				for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-					RH_TRY_GOTO(status, failed, readJ20lambda(rh, nspect, rh->solver.radiation.J20[nspect]));
-
-				close(rh->solver.radiation.fd_J20);
-				rh->solver.radiation.fd_J20 = -1;
-			}
+			close(rh->solver.radiation.fd_J20);
+			rh->solver.radiation.fd_J20 = -1;
 		}
 	}
 

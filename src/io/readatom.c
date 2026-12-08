@@ -184,11 +184,6 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 		if (strstr(pline->shape, "PRD") && rh->model.input.PRD_NmaxIter > 0) {
 			atom->Nprd++;
 			line->PRD = TRUE;
-
-			if (rh->model.input.limit_memory && atom->active) {
-				result = Fail(rh, RH_E_INPUT, routineName, "Cannot limit memory with PRD lines present in active atom");
-				goto failed;
-			}
 		}
 
 		if (strstr(pline->shape, "GAUSS")) line->Voigt = FALSE;
@@ -609,8 +604,7 @@ static void freeLineAtmosState(RHState *rh, TransitionState *ls)
 		   (Q-67): its profiles (made by getProfiles for the next one)
 		   and its PRD state, rho, its Ng structure and the file of the
 		   folded weights with its block sizes (made by the next
-		   PRDScatter). NULL-safe. The profile file of LIMIT_MEMORY is
-		   left alone: its descriptor is never closed (B-100, #713) -- */
+		   PRDScatter). NULL-safe -- ---------------------------- */
 
 	freeProfileMatrix(rh, &ls->phi);
 	freeProfileMatrix(rh, &ls->phi_Q);

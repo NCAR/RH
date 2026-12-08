@@ -32,8 +32,7 @@
 	   every call before it is used (Gamma, the radiative rates, Jgas,
 	   the intensity scratch files). readInput() rejects the keywords
 	   that would break this (collisional relaxation, hydrostatic
-	   equilibrium, SOLVE_NE = ITERATION, LIMIT_MEMORY, PRD early exit
-	   and PRD Ng).
+	   equilibrium, SOLVE_NE = ITERATION, PRD early exit and PRD Ng).
 
 	   The fixed-point driver iterates x <- G(x). With NG_ORDER > 0 it
 	   applies RH's Ng acceleration to the populations of each atom

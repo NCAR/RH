@@ -405,6 +405,12 @@ rh_status optionsFinish(RHState *rh)
 		RH_TRY((*theKeywords[n].setValue)(rh, theKeywords[n].value, theKeywords[n].pointer));
 	}
 
+	/* --- LIMIT_MEMORY is gone (Q-76 a): J and the line profiles are
+		   always kept in memory. The field stays, set and unused -- -- */
+
+	if (rh->model.input.limit_memory)
+		Warning(rh, routineName, "LIMIT_MEMORY is ignored: J and the line profiles are kept in memory");
+
 	/* --- Perform some sanity checks --                 -------------- */
 
 	switch (rh->model.topology) {
@@ -809,13 +815,6 @@ rh_status optionsFinish(RHState *rh)
 			Warning(rh, routineName, "SOLVER = %s: HYDROSTATIC = TRUE changes the"
 									 " atmosphere between\n iterations. Set SOLVER = NG or"
 									 " HYDROSTATIC = FALSE.",
-					sname);
-			Nconflict++;
-		}
-		if (rh->model.input.limit_memory) {
-			Warning(rh, routineName, "SOLVER = %s: the mean intensity J is part of the"
-									 " state and must be\n kept in memory. Set SOLVER = NG or"
-									 " LIMIT_MEMORY = FALSE.",
 					sname);
 			Nconflict++;
 		}
