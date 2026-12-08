@@ -62,8 +62,9 @@ typedef struct {
 	bool_t updateJ;
 	bool_t stokesFull; /* adjustStokesMode switched this solve to full
 						  Stokes; stokesMode() (state.h), Q-67 */
-	int     *PRDindex, fd_J, fd_J20, fd_Imu;
-	double **J, **I, **Stokes_Q, **Stokes_U, **Stokes_V, **J20, **Jgas, **Jgas_fixed, **Ilast,
+	int               *PRDindex, fd_J, fd_J20;
+	struct RHImuStore *imu_store; /* Imu of PRD_ANGLE_DEP = full (store.h, Q-76 c): made by initSolution */
+	double           **J, **I, **Stokes_Q, **Stokes_U, **Stokes_V, **J20, **Jgas, **Jgas_fixed, **Ilast,
 		**v_los;
 	int  NJgasFixed;     /* number of rows of Jgas_fixed (N-27) */
 	int *PRDrow;         /* N-27: -1 wavelength without PRD line, else the row of Jgas_fixed

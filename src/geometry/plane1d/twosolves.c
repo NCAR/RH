@@ -34,7 +34,7 @@
 
 	   The environment variable RH_TWO_SOLVES_STORE=memory gives each
 	   state the memory store of the background (Q-75 a2) and of the PRD
-	   weights (Q-76 b) instead of the file store: the keyword front end
+	   weights (Q-76 b) and of Imu (Q-76 c) instead of the file store: the keyword front end
 	   has no way to ask for it.
 
 	   In the modes solve, atmos and other the model is kept: the second
@@ -390,6 +390,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	if (getenv("RH_TWO_SOLVES_STORE") != NULL && !strcmp(getenv("RH_TWO_SOLVES_STORE"), "memory")) {
 		rh->model.input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
 		rh->model.input.prd_store        = PRD_STORE_MEMORY;
+		rh->model.input.imu_store        = IMU_STORE_MEMORY;
 	}
 
 	ExitOnError(rh, rhReadData(rh));

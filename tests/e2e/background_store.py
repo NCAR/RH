@@ -45,7 +45,8 @@ ck = Checker(a.verbose)
 
 FILE_STORE = '[storage.background]\nstore = "file"\nfile = "background.dat"\n'
 PRD_STORE = '[storage.prd_weights]\nstore = "file"\n'
-NOT_WRITTEN = ("background.dat", "brs.out", "PRD_*.dat")
+IMU_STORE = '[storage.imu]\nstore = "file"\n'
+NOT_WRITTEN = ("background.dat", "brs.out", "PRD_*.dat", "Imu.dat")
 EXCLUDE = ("log.log", "out.log", "time.out", "stats.toml", "run.toml")
 
 
@@ -73,7 +74,7 @@ def compare(label, base, cand, not_written=NOT_WRITTEN):
              f"{label}: the memory run writes no {' and no '.join(not_written)}")
 
 
-MEMORY = (FILE_STORE, ""), (PRD_STORE, "")
+MEMORY = (FILE_STORE, ""), (PRD_STORE, ""), (IMU_STORE, "")
 THREADS = [("threads = 1", "threads = 3")]
 ITERATION = [("[wavelengths]", '[chemistry]\nsolve_ne = "iteration"\n\n[wavelengths]')]
 

@@ -181,8 +181,7 @@ rh_status initSolution(RHState *rh)
 	AtomicLine      *line;
 	AtomicContinuum *continuum;
 	FILE            *fp;
-	bool_t           openedImu = FALSE;
-	rh_status        status    = RH_OK;
+	rh_status        status = RH_OK;
 
 	getCPU(rh, 2, TIME_START, NULL);
 
@@ -337,26 +336,55 @@ rh_status initSolution(RHState *rh)
 	if (rh->model.NPRDactive > 0 &&
 		rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP) {
 
-		oflag = 0;
+		RHImuStore *ist;
+		int         mode = IMU_OPEN_NEW;
+		long        Nrows;
+
+		/* --- The store: the memory one is the core's, the file one the
+			   program's (rhAttachStores); one made by an earlier solve is
+			   released and opened again (Q-76 c) --         -------------- */
+
+		if (rh->solver.radiation.imu_store == NULL) {
+			if (rh->model.input.imu_store == IMU_STORE_MEMORY)
+				rh->solver.radiation.imu_store = memoryImuStoreCreate();
+			else if (rh->solver.factories.imu != NULL)
+				rh->solver.radiation.imu_store = rh->solver.factories.imu();
+			else {
+				status = Fail(rh, RH_E_STATE, routineName,
+							  "The Imu has no file store: the program makes it (rhAttachStores)");
+				goto failed;
+			}
+		}
+		ist = rh->solver.radiation.imu_store;
+		ist->ops->reset(ist);
 		if (rh->model.input.startJ == OLD_J) {
 			if (rh->solver.radiation.updateJ) {
 				strcpy(permission, "r+");
-				oflag |= O_RDWR;
+				mode = IMU_OPEN_UPDATE;
 			} else {
 				strcpy(permission, "r");
-				oflag |= O_RDONLY;
+				mode = IMU_OPEN_INPUT;
 			}
 		} else {
 			strcpy(permission, "w+");
-			oflag |= (O_RDWR | O_CREAT);
 		}
-		if ((rh->solver.radiation.fd_Imu = open(IMU_FILENAME, oflag, PERMISSIONS)) == -1) {
-			status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
-						  (rh->solver.radiation.updateJ) ? "update" : "input",
-						  IMU_FILENAME, permission);
+		if (mode != IMU_OPEN_NEW && !strcmp(ist->ops->name, "memory")) {
+			status = Fail(rh, RH_E_INPUT, routineName,
+						  "The Imu of an earlier run (STARTING_J = OLD_J) is a file: it needs storage.imu.store = "
+						  "\"file\" until step Q-77");
 			goto failed;
 		}
-		openedImu = TRUE;
+
+		/* --- The rows: 2 Nrays per PRD wavelength --       -------------- */
+
+		Nrows = 0;
+		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
+			if (containsPRDline(rh, &rh->model.spectrum.as[nspect])) Nrows += 2L * rh->model.rays.Nrays;
+		if (!ist->ops->open(rh, ist, IMU_FILENAME, mode, Nrows, rh->atmos.Nspace)) {
+			status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
+						  (rh->solver.radiation.updateJ) ? "update" : "input", IMU_FILENAME, permission);
+			goto failed;
+		}
 		/* --- Fill the index list that keeps track of the location
 			   of intensity Imu in file spectrum.fd_Imu at wavelength
 			   corresponding to nspect. --                 -------------- */
@@ -520,10 +548,7 @@ failed:
 	if (rh->solver.radiation.fd_J20 >= 0) close(rh->solver.radiation.fd_J20);
 	rh->solver.radiation.fd_J   = -1;
 	rh->solver.radiation.fd_J20 = -1;
-	if (openedImu) {
-		close(rh->solver.radiation.fd_Imu);
-		rh->solver.radiation.fd_Imu = -1;
-	}
+	if (rh->solver.radiation.imu_store != NULL) rh->solver.radiation.imu_store->ops->reset(rh->solver.radiation.imu_store);
 	return status;
 }
 /* ------- end ---------------------------- initSolution.c ---------- */

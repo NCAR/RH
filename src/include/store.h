@@ -196,12 +196,67 @@ RHBlockStore *memoryBlockStoreCreate(void);
 RHBlockStore *fileBlockStoreCreate(void);
 void          blockStoreDestroy(RHBlockStore **st);
 
+/* ------- The Imu store (Q-76 c): the specific intensity of angle-dependent
+	   PRD (PRD_ANGLE_DEP = full), one row of Nspace doubles for every
+	   (PRD wavelength, ray, direction), at the record
+	   2 (PRDindex Nrays + mu) + to_obs. Written by the formal-solution
+	   workers (each row by one worker, the rows of a call by whoever
+	   solves that wavelength), read whole, all rows, by the calling
+	   thread between the sweeps. Records are overwritten, never cleared:
+	   the file flavour opens as the code before the interface did (no
+	   O_TRUNC, the size of an older file is kept), the memory flavour is
+	   one array, zero at the start.
+
+		 open     start (IMU_OPEN_NEW: a new run's, made if need be;
+				  IMU_OPEN_UPDATE, IMU_OPEN_INPUT: the file of an earlier
+				  run, read-write or read-only: the file flavour only, the
+				  memory flavour has none and fails, until Q-77). Nrows
+				  rows are addressed. Returns whether it worked (errno for
+				  the file); the caller makes the error
+		 put, get one row (Nspace doubles) by record number; whether it
+				  worked (errno is set when it did not, for the message)
+		 reset    release what is held (close the file, free the array);
+				  open follows
+		 close    release everything, including the implementation
+
+	   Threads: put of different rows may run concurrently, get of any
+	   row too between the sweeps; open, reset and close with nothing in
+	   flight.
+
+	   --------------------------                      ----------RH-- */
+
+typedef struct RHImuStore RHImuStore;
+
+enum { IMU_OPEN_NEW,
+	   IMU_OPEN_UPDATE,
+	   IMU_OPEN_INPUT };
+
+typedef struct RHImuStoreOps {
+	const char *name; /* "file", "memory" */
+
+	bool_t (*open)(RHState *rh, RHImuStore *st, const char *path, int mode, long Nrows, int Nspace);
+	bool_t (*put)(RHImuStore *st, long recno, const double *src);
+	bool_t (*get)(RHImuStore *st, long recno, double *dst);
+	void (*reset)(RHImuStore *st);
+	void (*close)(RHImuStore *st);
+} RHImuStoreOps;
+
+struct RHImuStore {
+	const RHImuStoreOps *ops;
+	void                *impl;
+};
+
+RHImuStore *memoryImuStoreCreate(void);
+RHImuStore *fileImuStoreCreate(void);
+void        imuStoreDestroy(RHImuStore **st);
+
 /* --- What the program gives the core to make its file stores with
 	   (rhAttachStores, rh->solver.factories); NULL: the program has
 	   none, and a state that asks for a file store fails -- ------- */
 
 typedef struct {
 	RHBlockStore *(*prd_weights)(void);
+	RHImuStore *(*imu)(void);
 } RHStoreFactories;
 
 #endif /* !__STORE_H__ */

@@ -170,7 +170,7 @@ void freeSolver(RHState *rh)
 	freeJgasLocks(rh);
 	closeFd(&rh->solver.radiation.fd_J);
 	closeFd(&rh->solver.radiation.fd_J20);
-	closeFd(&rh->solver.radiation.fd_Imu);
+	imuStoreDestroy(&rh->solver.radiation.imu_store);
 
 	/* --- The background of this atmosphere --      -------------- */
 
