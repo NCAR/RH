@@ -27,26 +27,7 @@
 #include "constant.h"
 #include "error.h"
 #include "state.h"
-
-#define BARKLEM_SP_DATA  "../../Atoms/Barklem_spdata.dat"
-#define BARKLEM_SP_NS    21
-#define BARKLEM_SP_NP    18
-#define BARKLEM_SP_NEFF1 1.0
-#define BARKLEM_SP_NEFF2 1.3
-
-#define BARKLEM_PD_DATA  "../../Atoms/Barklem_pddata.dat"
-#define BARKLEM_PD_NP    18
-#define BARKLEM_PD_ND    18
-#define BARKLEM_PD_NEFF1 1.3
-#define BARKLEM_PD_NEFF2 2.3
-
-#define BARKLEM_DF_DATA  "../../Atoms/Barklem_dfdata.dat"
-#define BARKLEM_DF_ND    18
-#define BARKLEM_DF_NF    18
-#define BARKLEM_DF_NEFF1 2.3
-#define BARKLEM_DF_NEFF2 3.3
-
-#define BARKLEM_DELTA_NEFF 0.1
+#include "tables.h"
 
 /* --- Global variables --                             -------------- */
 
@@ -88,122 +69,29 @@ bool_t determinate_abo(RHState *rh, char *label, int *l)
 
 /* ------- end ---------------------------- determinate_abo.c ------- */
 
-/* ------- begin -------------------------- readBarklemTable.c ------ */
+/* ------- begin -------------------------- getBarklemTable.c ------- */
 
-rh_status readBarklemTable(RHState *rh, enum Barklemtype type, Barklemstruct *bs)
+rh_status getBarklemTable(RHState *rh, enum Barklemtype type, const char *routineName,
+						  const Barklemstruct **bs)
 {
-	register int n, i, j;
-	const char   routineName[] = "readBarklemTable";
+	/* --- The table of this type, read by the program (rhReadData);
+		   absent, the failure is the one of the reader of old, here
+		   where the table is first needed (rule R of Q-74) -- ----- */
 
-	char      filename[MAX_LINE_SIZE], inputLine[MAX_LINE_SIZE], *charptr;
-	int       nread;
-	double    neff1_0 = 0.0, neff2_0 = 0.0;
-	FILE     *fp_Barklem;
-	rh_status result;
+	static const char *const what[3] = {"Barklem s-p table", "Barklem p-d table", "Barklem d-f table"};
+	static const char *const key[3]  = {"data.barklem_sp", "data.barklem_pd", "data.barklem_df"};
+	const BarklemTable      *t       = &rh->tables.barklem[type];
 
-	switch (type) {
-	case SP:
-		strcpy(filename, BARKLEM_SP_DATA);
-		bs->N1 = BARKLEM_SP_NS;
-		bs->N2 = BARKLEM_SP_NP;
-
-		neff1_0 = BARKLEM_SP_NEFF1;
-		neff2_0 = BARKLEM_SP_NEFF2;
-		break;
-
-	case PD:
-		strcpy(filename, BARKLEM_PD_DATA);
-		bs->N1 = BARKLEM_PD_NP;
-		bs->N2 = BARKLEM_PD_ND;
-
-		neff1_0 = BARKLEM_PD_NEFF1;
-		neff2_0 = BARKLEM_PD_NEFF2;
-		break;
-
-	case DF:
-		strcpy(filename, BARKLEM_DF_DATA);
-		bs->N1 = BARKLEM_DF_ND;
-		bs->N2 = BARKLEM_DF_NF;
-
-		neff1_0 = BARKLEM_DF_NEFF1;
-		neff2_0 = BARKLEM_DF_NEFF2;
-		break;
-	}
-
-	bs->neff1 = bs->neff2 = NULL;
-	bs->cross = bs->alpha = NULL;
-	if ((fp_Barklem = fopen(filename, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", filename);
-	}
-
-	bs->neff1 = (double *) mallocOrAbort(bs->N1 * sizeof(double));
-	for (n = 0; n < bs->N1; n++)
-		bs->neff1[n] = neff1_0 + n * BARKLEM_DELTA_NEFF;
-
-	bs->neff2 = (double *) mallocOrAbort(bs->N2 * sizeof(double));
-	for (n = 0; n < bs->N2; n++)
-		bs->neff2[n] = neff2_0 + n * BARKLEM_DELTA_NEFF;
-
-	bs->cross = matrix_double(rh, bs->N1, bs->N2);
-	bs->alpha = matrix_double(rh, bs->N1, bs->N2);
-
-	for (n = 0; n < 3; n++) {
-		charptr = fgets(inputLine, MAX_LINE_SIZE, fp_Barklem);
-		if (charptr == NULL) {
-			result = Fail(rh, RH_E_DATA, routineName, "Unable to read header of Barklem table %s",
-						  filename);
-			goto failed;
-		}
-	}
-
-	for (i = 0; i < bs->N1; i++)
-		for (j = 0; j < bs->N2; j++) {
-			nread = fscanf(fp_Barklem, "%lf", &bs->cross[i][j]);
-			if (nread != 1) {
-				result = Fail(rh, RH_E_DATA, routineName,
-							  "Unable to read cross[%d][%d] from Barklem table %s", i, j, filename);
-				goto failed;
-			}
-		}
-	for (n = 0; n < 2; n++) {
-		charptr = fgets(inputLine, MAX_LINE_SIZE, fp_Barklem);
-		if (charptr == NULL) {
-			result = Fail(rh, RH_E_DATA, routineName, "Unable to read header of Barklem table %s",
-						  filename);
-			goto failed;
-		}
-	}
-
-	for (i = 0; i < bs->N1; i++)
-		for (j = 0; j < bs->N2; j++) {
-			nread = fscanf(fp_Barklem, "%lf", &bs->alpha[i][j]);
-			if (nread != 1) {
-				result = Fail(rh, RH_E_DATA, routineName,
-							  "Unable to read alpha[%d][%d] from Barklem table %s", i, j, filename);
-				goto failed;
-			}
-		}
-
-	fclose(fp_Barklem);
+	if (!t->file.present)
+		return tableAbsent(rh, routineName, &t->file, what[type], key[type], "Unable to open input file", "");
+	*bs = &t->bs;
 	return RH_OK;
-
-	/* --- After a failure: the file closed, the arrays freed -- ----- */
-
-failed:
-	fclose(fp_Barklem);
-	free(bs->neff1);
-	free(bs->neff2);
-	freeMatrix(rh, (void **) bs->cross);
-	freeMatrix(rh, (void **) bs->alpha);
-	bs->neff1 = bs->neff2 = NULL;
-	bs->cross = bs->alpha = NULL;
-	return result;
 }
-/* ------- end ---------------------------- readBarklemTable.c------- */
+/* ------- end ---------------------------- getBarklemTable.c ------- */
 
 /* ------- begin -------------------------- getBarklemcross.c ------- */
 
-bool_t getBarklemcross(RHState *rh, Barklemstruct *bs, RLK_Line *rlk)
+bool_t getBarklemcross(RHState *rh, const Barklemstruct *bs, RLK_Line *rlk)
 {
 	int    index;
 	double Z, neff1, neff2, findex1, findex2, reducedmass, meanvelocity,
@@ -266,12 +154,13 @@ bool_t getBarklemcross(RHState *rh, Barklemstruct *bs, RLK_Line *rlk)
 
 rh_status getBarklemactivecross(RHState *rh, AtomicLine *line, bool_t *found)
 {
-	bool_t determined = TRUE, useBarklem = FALSE;
-	int    index, Ll, Lu, i, j, ic;
-	double Z, neff1, neff2, findex1, findex2, reducedmass, meanvelocity,
+	const char routineName[] = "getBarklemactivecross";
+	bool_t     determined = TRUE, useBarklem = FALSE;
+	int        index, Ll, Lu, i, j, ic;
+	double     Z, neff1, neff2, findex1, findex2, reducedmass, meanvelocity,
 		crossmean, E_Rydberg, deltaEi, deltaEj;
-	Atom         *atom;
-	Barklemstruct bs;
+	Atom                *atom;
+	const Barklemstruct *bs = NULL;
 
 	*found = FALSE;
 	atom   = line->atom;
@@ -293,15 +182,15 @@ rh_status getBarklemactivecross(RHState *rh, AtomicLine *line, bool_t *found)
 	if (determined) {
 		if ((Ll == S_ORBIT && Lu == P_ORBIT) ||
 			(Ll == P_ORBIT && Lu == S_ORBIT)) {
-			RH_TRY(readBarklemTable(rh, SP, &bs));
+			RH_TRY(getBarklemTable(rh, SP, routineName, &bs));
 			useBarklem = TRUE;
 		} else if ((Ll == P_ORBIT && Lu == D_ORBIT) ||
 				   (Ll == D_ORBIT && Lu == P_ORBIT)) {
-			RH_TRY(readBarklemTable(rh, PD, &bs));
+			RH_TRY(getBarklemTable(rh, PD, routineName, &bs));
 			useBarklem = TRUE;
 		} else if ((Ll == D_ORBIT && Lu == F_ORBIT) ||
 				   (Ll == F_ORBIT && Lu == D_ORBIT)) {
-			RH_TRY(readBarklemTable(rh, DF, &bs));
+			RH_TRY(getBarklemTable(rh, DF, routineName, &bs));
 			useBarklem = TRUE;
 		}
 	}
@@ -323,24 +212,24 @@ rh_status getBarklemactivecross(RHState *rh, AtomicLine *line, bool_t *found)
 
 	/* --- Interpolate according to effective principal quantum number  */
 
-	if (neff1 < bs.neff1[0] || neff1 > bs.neff1[bs.N1 - 1])
+	if (neff1 < bs->neff1[0] || neff1 > bs->neff1[bs->N1 - 1])
 		return RH_OK;
-	Locate(bs.N1, bs.neff1, neff1, &index);
+	Locate(bs->N1, bs->neff1, neff1, &index);
 	findex1 =
-		(double) index + (neff1 - bs.neff1[index]) / BARKLEM_DELTA_NEFF;
+		(double) index + (neff1 - bs->neff1[index]) / BARKLEM_DELTA_NEFF;
 
-	if (neff2 < bs.neff2[0] || neff2 > bs.neff2[bs.N2 - 1])
+	if (neff2 < bs->neff2[0] || neff2 > bs->neff2[bs->N2 - 1])
 		return RH_OK;
-	Locate(bs.N2, bs.neff2, neff2, &index);
+	Locate(bs->N2, bs->neff2, neff2, &index);
 	findex2 =
-		(double) index + (neff2 - bs.neff2[index]) / BARKLEM_DELTA_NEFF;
+		(double) index + (neff2 - bs->neff2[index]) / BARKLEM_DELTA_NEFF;
 
 	/* --- Find interpolation in table --                -------------- */
 
-	line->cvdWaals[0] = cubeconvol(bs.N2, bs.N1,
-								   bs.cross[0], findex2, findex1);
-	line->cvdWaals[1] = cubeconvol(bs.N2, bs.N1,
-								   bs.alpha[0], findex2, findex1);
+	line->cvdWaals[0] = cubeconvol(bs->N2, bs->N1,
+								   bs->cross[0], findex2, findex1);
+	line->cvdWaals[1] = cubeconvol(bs->N2, bs->N1,
+								   bs->alpha[0], findex2, findex1);
 
 	reducedmass  = AMU / (1.0 / rh->model.atoms[0].weight + 1.0 / atom->weight);
 	meanvelocity = sqrt(8.0 * KBOLTZMANN / (PI * reducedmass));

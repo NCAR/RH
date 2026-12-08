@@ -42,6 +42,7 @@ int main(int argc, char *argv[])
 	strcpy(rh->model.input.abund_input, argv[1]);
 	strcpy(rh->model.input.KuruczData, "none");
 	strcpy(rh->model.input.pfData, argv[2]);
+	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, readAbundance(rh));
 	fprintf(stderr, "\n  The average weight per Hydrogen atom for \n"
 					"  abundance file %s is %6.4f",

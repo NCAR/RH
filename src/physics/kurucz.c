@@ -75,6 +75,7 @@ FORMAT(F11.4,F7.3,F6.2,F12.3,F5.2,1X,A10,F12.3,F5.2,1X,A10,
 #include "error.h"
 #include "geometryops.h"
 #include "state.h"
+#include "tables.h"
 
 #define COMMENT_CHAR             "#"
 #define RLK_RECORD_LENGTH        160
@@ -97,7 +98,6 @@ double                 RLKLande(RHState *rh, RLK_level *level);
 void                   initRLK(RLK_Line *rlk);
 RH_NODISCARD rh_status getJK_K(RHState *rh, char c, double *K);
 void                   getUnsoldcross(RHState *rh, RLK_Line *rlk);
-void                   free_BS(RHState *rh, Barklemstruct *bs);
 
 /* --- Global variables --                             -------------- */
 
@@ -117,24 +117,23 @@ rh_status readKuruczLines(RHState *rh)
 		iso_dl, Li, Lj, tmp, nlist;
 	double lambda0, Ji, Jj, Grad, GStark, GvdWaals,
 		Ei, Ej, gf, lambda_air;
-	RLK_Line     *rlk;
-	Barklemstruct bs_SP, bs_PD, bs_DF;
-	FILE         *fp_linelist;
-	rh_status     status;
+	RLK_Line            *rlk;
+	const Barklemstruct *bs_SP, *bs_PD, *bs_DF;
+	FILE                *fp_linelist;
+	rh_status            status;
 
 	/* --- Without a list file (KURUCZ_DATA = none) there are no lines;
 		   the list of the options names the line-list files (Q-72) -- */
 
 	if (!rh->options.kurucz.named) return RH_OK;
 
-	/* --- Read in the data files for Barklem collisional broadening -- */
+	/* --- The tables for Barklem collisional broadening, read by the
+		   program: a named list needs all three (also an empty one,
+		   as it always did) -- ----------------------------------- */
 
-	memset(&bs_SP, 0, sizeof(bs_SP));
-	memset(&bs_PD, 0, sizeof(bs_PD));
-	memset(&bs_DF, 0, sizeof(bs_DF));
-	RH_TRY_GOTO(status, failed, readBarklemTable(rh, SP, &bs_SP));
-	RH_TRY_GOTO(status, failed, readBarklemTable(rh, PD, &bs_PD));
-	RH_TRY_GOTO(status, failed, readBarklemTable(rh, DF, &bs_DF));
+	RH_TRY(getBarklemTable(rh, SP, routineName, &bs_SP));
+	RH_TRY(getBarklemTable(rh, PD, routineName, &bs_PD));
+	RH_TRY(getBarklemTable(rh, DF, routineName, &bs_DF));
 
 	labeli[RLK_LABEL_LENGTH] = '\0';
 	labelj[RLK_LABEL_LENGTH] = '\0';
@@ -279,13 +278,13 @@ rh_status readKuruczLines(RHState *rh)
 
 					if ((Li == S_ORBIT && Lj == P_ORBIT) ||
 						(Li == P_ORBIT && Lj == S_ORBIT)) {
-						useBarklem = getBarklemcross(rh, &bs_SP, rlk);
+						useBarklem = getBarklemcross(rh, bs_SP, rlk);
 					} else if ((Li == P_ORBIT && Lj == D_ORBIT) ||
 							   (Li == D_ORBIT && Lj == P_ORBIT)) {
-						useBarklem = getBarklemcross(rh, &bs_PD, rlk);
+						useBarklem = getBarklemcross(rh, bs_PD, rlk);
 					} else if ((Li == D_ORBIT && Lj == F_ORBIT) ||
 							   (Li == F_ORBIT && Lj == D_ORBIT)) {
-						useBarklem = getBarklemcross(rh, &bs_DF, rlk);
+						useBarklem = getBarklemcross(rh, bs_DF, rlk);
 					}
 				}
 				/* --- Else use good old Unsoeld --            -------------- */
@@ -349,17 +348,11 @@ rh_status readKuruczLines(RHState *rh)
 		rh->model.Nrlk += Nline;
 	}
 
-	free_BS(rh, &bs_SP);
-	free_BS(rh, &bs_PD);
-	free_BS(rh, &bs_DF);
 	return RH_OK;
 
 	/* --- After a failure (files closed where it happened) -- ------- */
 
 failed:
-	free_BS(rh, &bs_SP);
-	free_BS(rh, &bs_PD);
-	free_BS(rh, &bs_DF);
 	return status;
 }
 /* ------- end ---------------------------- readKuruczLines.c ------- */
@@ -1167,21 +1160,6 @@ void getUnsoldcross(RHState *rh, RLK_Line *rlk)
 	rlk->vdwaals = UNSOLD;
 }
 /* ------- end ---------------------------- getUnsoldcross.c -------- */
-
-/* ------- begin -------------------------- free_BS.c --------------- */
-
-void free_BS(RHState *rh, Barklemstruct *bs)
-{
-	/* --- Also for a table that was not read (NULL pointers) -- ----- */
-
-	free(bs->neff1);
-	free(bs->neff2);
-	if (bs->cross != NULL) freeMatrix(rh, (void **) bs->cross);
-	if (bs->alpha != NULL) freeMatrix(rh, (void **) bs->alpha);
-	bs->neff1 = bs->neff2 = NULL;
-	bs->cross = bs->alpha = NULL;
-}
-/* ------- end ---------------------------- free_BS.c --------------- */
 
 /* ------- begin -------------------------- RLKLande.c -------------- */
 

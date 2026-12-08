@@ -379,6 +379,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
 	rh->solver.radiation.updateJ = TRUE;
 
+	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	readAtmosphere(rh);

@@ -47,15 +47,18 @@ rh_unit_test(test_prdrho test_prdrho.c)
 rh_unit_test(test_collision_formulas test_collision_formulas.c)
 rh_unit_test(test_background test_background.c)
 rh_unit_test(test_hminus_bf test_hminus_bf.c)
+target_link_libraries(test_hminus_bf PRIVATE rh_io)
 rh_unit_test(test_chemequil test_chemequil.c)
 target_compile_definitions(test_hminus_bf PRIVATE
   RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 rh_unit_test(test_hminus_ff test_hminus_ff.c)
 rh_unit_test(test_rayleigh_h2 test_rayleigh_h2.c)
 rh_unit_test(test_h2ff test_h2ff.c)
+target_link_libraries(test_h2ff PRIVATE rh_io)
 target_compile_definitions(test_h2ff PRIVATE
   RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 rh_unit_test(test_gaunt_ff test_gaunt_ff.c)
+target_link_libraries(test_gaunt_ff PRIVATE rh_io)
 target_compile_definitions(test_gaunt_ff PRIVATE
   RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 rh_unit_test(test_formal_1d test_formal_1d.c)
@@ -89,6 +92,8 @@ rh_unit_test(test_alloc test_alloc.c)
 set_tests_properties(test_alloc PROPERTIES ENVIRONMENT "ASAN_OPTIONS=allocator_may_return_null=1")
 rh_unit_test(test_readers test_readers.c)
 target_link_libraries(test_readers PRIVATE rh_io)
+target_compile_definitions(test_readers PRIVATE
+  RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 rh_unit_test(test_xdrio test_xdrio.c)
 
 # The error paths of the geometry code (Q-59), once per geometry

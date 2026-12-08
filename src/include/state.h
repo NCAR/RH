@@ -24,8 +24,9 @@
 	   module's header, in the solver: rh->solver.outer, rh->solver.opacity
 	   and so on. Their initial values are
 	   in the module's <MODULE>_STATE_INIT; the others start at zero.
-	   Still static: the tables loaded once (phase 4), and the file
-	   handles and the thread-local Jgas buffers of readj.c (phase 5).
+	   The physics tables are the state's own since Q-74 (rh->tables).
+	   Still static: the file handles and the thread-local Jgas
+	   buffers of readj.c (phase 5).
 	   Return buffers are the caller's, and the warn-once flags are
 	   here (Q-50).
 
@@ -58,6 +59,7 @@
 #include "atmos.h"
 #include "spectrum.h"
 #include "inputs.h"
+#include "tables.h"
 #include "statistics.h"
 #include "error.h"
 #include "background.h"
@@ -126,6 +128,13 @@ typedef struct RHState {
 	RHModel  model;
 	RHAtmos  atmos;
 	RHSolver solver;
+
+	/* --- The physics tables (Q-74 a, tables.h): read by the program
+		   before the model is built, freed with the state (freeRun).
+		   Phase 6 makes them the shared, reference-counted rh_tables
+		   of LIBRARY 3.1 -- ---------------------------------------- */
+
+	RHTables tables;
 
 	/* --- Not one of the three parts: the program's environment
 		   (Q-68 leaves them here) --                  -------------- */
@@ -227,7 +236,7 @@ static inline enum StokesMode stokesMode(const RHState *rh)
 
 /* --- The free path of a run (model/freerun.c, Q-68): the solver,
 	   the atmosphere and the model in that order (a model outlives
-	   its solvers), and the tables read once per process. The
+	   its solvers), then the physics tables (rh->tables, Q-74). The
 	   geometry and the grid are the program's (freeGeometry and
 	   freeGrid of each geometry, in that order) -- */
 
@@ -244,7 +253,7 @@ void freeSolver(RHState *rh);
 void freeAtmosphere(RHState *rh);
 void freeModel(RHState *rh);
 void freeRun(RHState *rh);
-void freeTables(void);
+void freeTables(void); /* what is left per process: the Jgas buffer of the calling thread */
 
 #endif /* !__STATE_H__ */
 

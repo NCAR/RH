@@ -13,6 +13,7 @@
 
 #include "rh.h"
 #include "atmos.h" /* flags */
+#include "tables.h"
 
 /* --- Include file for background opacities and emissivities. -- --- */
 
@@ -136,8 +137,6 @@ typedef struct {
 
 double                 Gaunt_bf(double lambda, double n_eff, int charge);
 RH_NODISCARD rh_status Gaunt_ff(RHState *rh, double lambda, int charge, double T, double *gff);
-int                    Gaunt_ff_readTable(const char *fileName, char *errmsg, size_t len);
-void                   Gaunt_ff_freeTable(void);
 void                   FMetals(RHState *rh, double *Fmetal);
 RH_NODISCARD rh_status dFMetals(RHState *rh, double *dFdne);
 
@@ -162,10 +161,8 @@ RH_NODISCARD rh_status rlk_prepare(RHState *rh);
 void                   rlk_cleanup(RHState *rh);
 
 bool_t                 Hminus_bf(RHState *rh, double lambda, double *chi, double *eta);
-double                 Hminus_bf_sigma(double lambda);
-int                    Hminus_bf_readTable(const char *fileName, char *errmsg, size_t len);
-void                   Hminus_bf_freeTable(void);
-void                   Hminus_bf_joins(double *short_ratio, double *long_ratio);
+double                 Hminus_bf_sigma(const HminusBfTable *t, double lambda);
+void                   Hminus_bf_joins(const HminusBfTable *t, double *short_ratio, double *long_ratio);
 bool_t                 Hminus_ff(RHState *rh, double lambda, double *chi);
 double                 Hminus_ff_kappa(double lambda, double theta);
 bool_t                 Hydrogen_bf(RHState *rh, double lambda, double *chi, double *eta);

@@ -26,7 +26,11 @@
 		  mode makes STARTING_J = OLD_J) and the atoms that start from
 		  their populations; the 1-D ASCII table of XDR_ENDIAN = FALSE
 		  is ray.ascii_table;
-	   -- the keys of the later steps of the library track (Q-74 to
+	   -- [data] (Q-74 a): data.dir, and the tables whose path is not
+		  data.dir/<standard name> as their own keys, so that the
+		  document names the files the legacy run reads, the defaults
+		  of the legacy front end included (datapaths.c);
+	   -- the keys of the later steps of the library track (Q-75 to
 		  Q-78) are not written: the interim behaviour of the reader is
 		  the legacy behaviour (readtoml.c); each of those steps
 		  extends this file.
@@ -55,6 +59,7 @@
 #include "options.h"
 #include "tomlkeys.h"
 #include "tomlwrite.h"
+#include "datapaths.h"
 
 typedef struct {
 	RHState  *rh;
@@ -277,6 +282,34 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 }
 /* ------- end ---------------------------- specialKey -------------- */
 
+/* ------- begin -------------------------- convertData ------------- */
+
+/* [data] (CONFIG.md 4): the paths of the tables as the legacy run reads
+   them, which includes the defaults (HMINUS_BF_DATA, GAUNT_FF_DATA and
+   the hard-coded Barklem tables are in ../../Atoms): data.dir, and the
+   table whose path is not data.dir/<standard name> as its own key
+   (datapaths.c, dataPlanConvert) -- ------------------------------- */
+
+static void convertData(Conv *C, const KeyDef *kd, const char *table, const char *name)
+{
+	DataPlan plan;
+	char     text[MAX_LINE_SIZE];
+	int      n;
+
+	dataPlanConvert(C->rh, &plan);
+	if (!strcmp(kd->key, "data.dir")) {
+		tomlFmtString(text, sizeof(text), plan.dir);
+		emit(C, table, name, text);
+		return;
+	}
+	for (n = 0; n < DATA_NPATHS; n++)
+		if (!strcmp(dataPaths[n].key, kd->key) && plan.own[n]) {
+			tomlFmtString(text, sizeof(text), dataPathValue(C->rh, &dataPaths[n]));
+			emit(C, table, name, text);
+		}
+}
+/* ------- end ---------------------------- convertData ------------- */
+
 /* ------- begin -------------------------- convertKeys ------------- */
 
 /* A keyword that was set and has a key, in the tables of CONFIG.md
@@ -343,7 +376,9 @@ static void convertKeys(Conv *C, const RHState *dflt)
 		td      = tomlTable(table);
 		applies = !(kd->geom && !(kd->geom & C->geom)) && !(td && td->methods && !(td->methods & C->method));
 
-		if (kd->legacy == NULL)
+		if (!strncmp(kd->key, "data.", 5))
+			convertData(C, kd, table, kd->key + strlen(table) + 1);
+		else if (kd->legacy == NULL)
 			convertSpecial(C, kd, table, kd->key + strlen(table) + 1);
 		else
 			convertSimple(C, dflt, kd, table, kd->key + strlen(table) + 1, applies);
@@ -518,6 +553,7 @@ rh_status convertConfig(RHState *rh, FILE *out)
 	dflt                 = (RHState *) callocOrAbort(1, sizeof(RHState));
 	dflt->model.topology = rh->model.topology;
 	optionsInit(dflt);
+	dataLegacyDefaults(dflt);
 
 	header(&C);
 	convertKeys(&C, dflt);

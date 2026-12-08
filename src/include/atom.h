@@ -373,8 +373,7 @@ RH_NODISCARD rh_status writeRadRate(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status writeCollisionRate(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status writeDamping(RHState *rh, Atom *atom);
 
-RH_NODISCARD rh_status readBarklemTable(RHState *rh, enum Barklemtype type, Barklemstruct *bs);
-bool_t                 getBarklemcross(RHState *rh, Barklemstruct *bs, RLK_Line *rlk);
+bool_t                 getBarklemcross(RHState *rh, const Barklemstruct *bs, RLK_Line *rlk);
 RH_NODISCARD rh_status getBarklemactivecross(RHState *rh, AtomicLine *line, bool_t *found);
 bool_t                 getBarklemExplicit(RHState *rh, AtomicLine *line);
 bool_t                 determinate_abo(RHState *rh, char *label, int *l);

@@ -54,6 +54,7 @@ int main(void)
 	strcpy(rh->model.input.HminusBfData, RH_SOURCE_DIR "/Atoms/Hminus_bf.ecsv");
 	CHECK(log != NULL, "%s", "tmpfile");
 	rh->commandline.logfile = log;
+	CHECK(rhReadData(rh) == RH_OK, "rhReadData failed: %s", rh->error.message);
 	CHECK(hydrogenPrepare(rh) == RH_OK, "hydrogenPrepare failed: %s", rh->error.message);
 
 	/* --- Table nodes (theta = 0.5 for depth 0, T = 2500 K for depth 1) --- */
@@ -109,6 +110,7 @@ int main(void)
 	fclose(log);
 
 	hydrogenCleanup(rh);
+	freeTablesData(rh);
 	return check_summary("test_h2ff");
 }
 /* ------- end ---------------------------- test_h2ff.c ------------- */

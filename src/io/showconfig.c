@@ -38,6 +38,7 @@
 #include "options.h"
 #include "tomlkeys.h"
 #include "tomlwrite.h"
+#include "datapaths.h"
 
 /* ------- begin -------------------------- describe ---------------- */
 
@@ -142,6 +143,7 @@ rh_status printConfig(RHState *rh, FILE *out)
 
 	dflt->model.topology = rh->model.topology;
 	optionsInit(dflt);
+	dataLegacyDefaults(dflt);
 
 	for (k = 0; k < tomlNkeys; k++) {
 		const KeyDef   *kd = &tomlKeys[k];
@@ -155,7 +157,9 @@ rh_status printConfig(RHState *rh, FILE *out)
 
 		memset(&s, 0, sizeof(s));
 		if (!strncmp(kd->key, "ray.", 4) && rh->commandline.mode != RUN_MODE_RAY) continue;
-		if (kd->legacy != NULL)
+		if (!strncmp(kd->key, "data.", 5))
+			dataDescribe(rh, kd, &s);
+		else if (kd->legacy != NULL)
 			tomlDescribeSimple(rh, dflt, kd, &s);
 		else
 			describeSpecial(rh, kd, &s);

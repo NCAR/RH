@@ -10,7 +10,6 @@
 # (check the diff: a regeneration must only remove lines).
 abundance.c.o fclose
 abundance.c.o fopen
-abundance.c.o xdrstdio_create
 atmosmodel.c.o fclose
 backgropac_xdr.c.o fclose
 backgropac_xdr.c.o fopen
@@ -19,10 +18,6 @@ background.c.o close
 background.c.o fclose
 background.c.o fopen
 background.c.o open
-barklem.c.o fclose
-barklem.c.o fgets
-barklem.c.o fopen
-barklem.c.o fscanf
 brs_xdr.c.o fclose
 brs_xdr.c.o fopen
 brs_xdr.c.o xdrstdio_create
@@ -30,9 +25,6 @@ freerun.c.o close
 freerun.c.o fclose
 getcpu.c.o fopen
 getline.c.o fgets
-hydrogen.c.o fclose
-hydrogen.c.o fgets
-hydrogen.c.o fopen
 initial_xdr.c.o close
 initial_xdr.c.o fclose
 initial_xdr.c.o fopen

@@ -51,6 +51,7 @@
 #include "error.h"
 #include "inputs.h"
 #include "state.h"
+#include "tables.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -267,9 +268,10 @@ double Gaunt_bf(double lambda, double n_eff, int charge)
 	   MNRAS 444, 420: the non-relativistic table <g_ff>(gamma^2, u),
 	   gamma^2 = Z^2 Ry / kT and u = h nu / kT, on a grid of 0.2 dex in
 	   both (log gamma^2 = -6 to 10, log u = -16 to 13; relative
-	   accuracy 1.0E-5). The file is read at run time (keyword
-	   GAUNT_FF_DATA, default Atoms/gauntff.dat, the file of
-	   http://data.nublado.org/gauntff/ unaltered, with its licence).
+	   accuracy 1.0E-5). The file (Atoms/gauntff.dat, key data.gaunt_ff, keyword
+	   GAUNT_FF_DATA) is read by the program (rhReadData, Q-74 a) into
+	   rh->tables; it is the file of http://data.nublado.org/gauntff/
+	   unaltered, with its licence.
 
  ln g is interpolated with four-point Lagrange polynomials in
  log gamma^2 and log u (bicubic; one-sided stencils at the edges of
@@ -277,18 +279,12 @@ double Gaunt_bf(double lambda, double n_eff, int charge)
  table between its nodes. Outside the table, which covers 1.6E-5 K to
  1.6E11 K and every wavelength RH uses, the run stops.
 
- Note: The table is read once in hydrogenPrepare, so that Gaunt_ff
-	   can be called from several threads.
+ Note: hydrogenPrepare checks that the table is there, so that Gaunt_ff
+	   can be called from several threads, which only read it.
 
  Replaces the expansion in (h nu / Ry)^1/3 of Seaton (1960), which
  was used far outside its range and floored at 1: in the mm it gave
  g = 1 where the table gives 2.2 to 3.5. --        -------------- */
-
-#define GFF_MAGIC    20140210
-#define GFF_MAX_LINE 4096
-
-static int    gff_Ng = 0, gff_Nu = 0;
-static double gff_lg0, gff_lu0, gff_step, *gff_lng = NULL; /* ln g [u][g] */
 
 /* ------- begin -------------------------- gff_weights.c ----------- */
 
@@ -319,154 +315,32 @@ static int gff_stencil(double x, int N, double w[4])
 }
 /* ------- end ---------------------------- gff_stencil.c ----------- */
 
-/* ------- begin -------------------------- Gaunt_ff_readTable.c ---- */
-
-int Gaunt_ff_readTable(const char *fileName, char *errmsg, size_t len)
-{
-	/* --- Read the thermally averaged table of van Hoof et al. (2014)
-		   (gauntff.dat: comment lines start with '#'; the magic number
-		   20140210; the numbers of points in log gamma^2 and log u;
-		   the first log gamma^2, the first log u, the step in dex;
-		   then the Gaunt factors, one row per log u. A second block
-		   of the same size, the uncertainties, is not read.) Returns
-		   0, or -1 with a message in errmsg. Replaces a table read
-		   before. --                                    -------------- */
-
-	char   line[GFF_MAX_LINE], *p, *end;
-	int    Ng = 0, Nu = 0, n = 0, Ntot = 0, field = 0, lineNo = 0, status = -1;
-	long   magic;
-	double lg0 = 0.0, lu0 = 0.0, step = 0.0, v, *lng = NULL;
-	FILE  *fp;
-
-	if ((fp = fopen(fileName, "r")) == NULL) {
-		snprintf(errmsg, len, "Unable to open free-free Gaunt factor table %s",
-				 fileName);
-		return -1;
-	}
-	while (fgets(line, sizeof(line), fp) != NULL) {
-		lineNo++;
-		if (strchr(line, '\n') == NULL && !feof(fp)) {
-			snprintf(errmsg, len, "%s:%d: line too long", fileName, lineNo);
-			goto done;
-		}
-		if (line[0] == '#') continue;
-		switch (field) {
-		case 0:
-			if (sscanf(line, "%ld", &magic) != 1) continue; /* blank */
-			if (magic != GFF_MAGIC) {
-				snprintf(errmsg, len,
-						 "%s:%d: magic number %ld, expected %d (the thermally "
-						 "averaged table of van Hoof et al. 2014)",
-						 fileName, lineNo, magic, GFF_MAGIC);
-				goto done;
-			}
-			field++;
-			continue;
-		case 1:
-			if (sscanf(line, "%d %d", &Ng, &Nu) != 2 || Ng < 4 || Nu < 4) {
-				snprintf(errmsg, len,
-						 "%s:%d: expected at least 4 x 4 grid points",
-						 fileName, lineNo);
-				goto done;
-			}
-			Ntot = Ng * Nu;
-			lng  = (double *) mallocOrAbort(Ntot * sizeof(double));
-			field++;
-			continue;
-		case 2:
-		case 3:
-		case 4:
-			if (sscanf(line, "%lf", &v) != 1 || !isfinite(v)) {
-				snprintf(errmsg, len, "%s:%d: expected a number", fileName,
-						 lineNo);
-				goto done;
-			}
-			if (field == 2) lg0 = v;
-			if (field == 3) lu0 = v;
-			if (field == 4) step = v;
-			if (field == 4 && !(step > 0.0)) {
-				snprintf(errmsg, len, "%s:%d: step must be positive",
-						 fileName, lineNo);
-				goto done;
-			}
-			field++;
-			continue;
-		}
-		for (p = line; n < Ntot; p = end) {
-			v = strtod(p, &end);
-			if (end == p) break;
-			if (!(v > 0.0) || !isfinite(v)) {
-				snprintf(errmsg, len,
-						 "%s:%d: Gaunt factors must be positive and finite",
-						 fileName, lineNo);
-				goto done;
-			}
-			lng[n++] = log(v);
-		}
-		if (n == Ntot) break;
-		while (isspace((unsigned char) *p)) p++;
-		if (*p != '\0') {
-			snprintf(errmsg, len, "%s:%d: not a number: %.20s", fileName,
-					 lineNo, p);
-			goto done;
-		}
-	}
-	if (field < 5 || n < Ntot) {
-		snprintf(errmsg, len, "%s: incomplete table (%d of %d Gaunt factors)",
-				 fileName, n, Ntot);
-		goto done;
-	}
-	Gaunt_ff_freeTable();
-	gff_Ng   = Ng;
-	gff_Nu   = Nu;
-	gff_lg0  = lg0;
-	gff_lu0  = lu0;
-	gff_step = step;
-	gff_lng  = lng;
-	lng      = NULL;
-	status   = 0;
-
-done:
-	fclose(fp);
-	free(lng);
-	return status;
-}
-/* ------- end ---------------------------- Gaunt_ff_readTable.c ---- */
-
-/* ------- begin -------------------------- Gaunt_ff_freeTable.c ---- */
-
-void Gaunt_ff_freeTable(void)
-{
-	free(gff_lng);
-	gff_lng = NULL;
-	gff_Ng = gff_Nu = 0;
-}
-/* ------- end ---------------------------- Gaunt_ff_freeTable.c ---- */
-
 rh_status Gaunt_ff(RHState *rh, double lambda, int charge, double T, double *gff)
 {
 	/* --- <g_ff> at lambda [nm] and temperature T [K] for an ion of
-		   charge Z. Needs the table (Gaunt_ff_readTable). -- ----- */
+		   charge Z. Needs the table of rh->tables (read by the
+		   program, checked by hydrogenPrepare). -- ------------- */
 
-	const char routineName[] = "Gaunt_ff";
-	int        i0, j0, i, j;
-	double     x, y, wg[4], wu[4], sum = 0.0;
+	const char          routineName[] = "Gaunt_ff";
+	const GauntFfTable *g             = &rh->tables.gaunt_ff;
+	int                 i0, j0, i, j;
+	double              x, y, wg[4], wu[4], sum = 0.0;
 
-	RH_ASSERT(rh, gff_lng != NULL, routineName,
+	RH_ASSERT(rh, g->lng != NULL, routineName,
 			  "free-free Gaunt factor table not read (call hydrogenPrepare first)");
-	x = (log10(SQ(charge) * E_RYDBERG / (KBOLTZMANN * T)) - gff_lg0) / gff_step;
+	x = (log10(SQ(charge) * E_RYDBERG / (KBOLTZMANN * T)) - g->lg0) / g->step;
 	y = (log10(HPLANCK * CLIGHT / (lambda * NM_TO_M * KBOLTZMANN * T)) -
-		 gff_lu0) /
-		gff_step;
-	if (!(x >= 0.0 && x <= gff_Ng - 1 && y >= 0.0 && y <= gff_Nu - 1)) {
+		 g->lu0) /
+		g->step;
+	if (!(x >= 0.0 && x <= g->Ng - 1 && y >= 0.0 && y <= g->Nu - 1)) {
 		return Fail(rh, RH_E_NUMERIC, routineName, "lambda = %g nm, T = %g K, Z = %d outside the free-free "
 												   "Gaunt factor table",
 					lambda, T, charge);
 	}
-	i0 = gff_stencil(x, gff_Ng, wg);
-	j0 = gff_stencil(y, gff_Nu, wu);
+	i0 = gff_stencil(x, g->Ng, wg);
+	j0 = gff_stencil(y, g->Nu, wu);
 	for (j = 0; j < 4; j++) {
-		const double *row = gff_lng + (j0 + j) * gff_Ng + i0;
+		const double *row = g->lng + (j0 + j) * g->Ng + i0;
 		double        r   = 0.0;
 		for (i = 0; i < 4; i++) r += wg[i] * row[i];
 		sum += wu[j] * r;
@@ -487,9 +361,9 @@ rh_status Gaunt_ff(RHState *rh, double lambda, int charge, double T, double *gff
 
  Three parts:
   -- lambda_min <= lambda <= lambda_max: linear interpolation in a
-	 table read at run time (keyword HMINUS_BF_DATA, default
-	 Atoms/Hminus_bf.ecsv: 80-125 nm, with the n = 2, 3, 4
-	 resonances).
+	 table read by the program (rhReadData, Q-74 a; key
+	 data.hminus_bf, keyword HMINUS_BF_DATA, Atoms/Hminus_bf.ecsv:
+	 80-125 nm, with the n = 2, 3, 4 resonances).
   -- lambda < lambda_min: sigma = A E^p (1 + (Ec/E)^q)^-s, E in eV,
 	 a fit to the source below 85 nm.
   -- lambda > lambda_max: the form of John (1988, A&A 193, 189),
@@ -499,23 +373,15 @@ rh_status Gaunt_ff(RHState *rh, double lambda, int charge, double T, double *gff
  where neither fit holds (85-120 nm). The table and the fits are made
  by docs/opacity/hminus_bf_table.py.
 
- Note: The table is read once in hydrogenPrepare, so that Hminus_bf
+ Note: hydrogenPrepare checks that the table is there, so that Hminus_bf
 	   can be called from several threads. -------------- */
 
-#define HMBF_LAMBDA0   1643.907988 /* threshold [nm], E0 = 0.754204 eV */
-#define HMBF_SHORT_MAX 85.0        /* short-wavelength fit holds below */
-#define HMBF_LONG_MIN  120.0       /* long-wavelength fit holds above */
-#define HMBF_JOIN_WARN 0.02        /* warn when a join steps more */
-#define MBARN_TO_M2    1.0E-22
-#define HMBF_MAX_LINE  4096
+#define MBARN_TO_M2 1.0E-22
 
 static const double Hmbf_short[5] = {71425.67213, -3.295011963, 39.10512916,
 									 4.530454567, 0.1547112957};
 static const double Hmbf_John[6]  = {149.5104613, 43.6244984, -99.21317025,
 									 73.67718562, -26.18373202, 3.742690569};
-
-static int     Hmbf_N      = 0;
-static double *Hmbf_lambda = NULL, *Hmbf_sigma = NULL;
 
 /* ------- begin -------------------------- Hmbf_short_fit.c -------- */
 
@@ -553,14 +419,16 @@ static double Hmbf_long_fit(double lambda)
 
 /* ------- begin -------------------------- Hminus_bf_sigma.c ------- */
 
-double Hminus_bf_sigma(double lambda)
+double Hminus_bf_sigma(const HminusBfTable *t, double lambda)
 {
 	/* --- Cross-section [m^2] at lambda [nm]; zero outside
-		   0 < lambda < HMBF_LAMBDA0. Needs the table
-		   (Hminus_bf_readTable). --                     -------------- */
+		   0 < lambda < HMBF_LAMBDA0. The table t is the one of
+		   rh->tables, read by the program. --           -------------- */
 
-	int    lo, hi, mid;
-	double w;
+	const double *Hmbf_lambda = t->lambda, *Hmbf_sigma = t->sigma;
+	const int     Hmbf_N = t->N;
+	int           lo, hi, mid;
+	double        w;
 
 	if (lambda <= 0.0 || lambda >= HMBF_LAMBDA0) return 0.0;
 	if (lambda < Hmbf_lambda[0]) return Hmbf_short_fit(lambda) * MBARN_TO_M2;
@@ -581,150 +449,14 @@ double Hminus_bf_sigma(double lambda)
 }
 /* ------- end ---------------------------- Hminus_bf_sigma.c ------- */
 
-/* ------- begin -------------------------- Hmbf_column.c ----------- */
-
-static bool_t Hmbf_column(const char *line, const char *name,
-						  const char *unit)
-{
-	/* --- Whether an ECSV datatype line declares column name with
-		   unit, e.g. "# - {name: lambda, unit: nm, ...}". -- ---- */
-
-	char        key[64];
-	const char *p;
-
-	snprintf(key, sizeof(key), "name: %s,", name);
-	if ((p = strstr(line, key)) == NULL) return FALSE;
-	snprintf(key, sizeof(key), "unit: %s", unit);
-	if ((p = strstr(p, key)) == NULL) return FALSE;
-	p += strlen(key);
-	return (*p == ',' || *p == '}');
-}
-/* ------- end ---------------------------- Hmbf_column.c ----------- */
-
-/* ------- begin -------------------------- Hminus_bf_readTable.c --- */
-
-int Hminus_bf_readTable(const char *fileName, char *errmsg, size_t len)
-{
-	/* --- Read the table of Hminus_bf from an ECSV file (the subset
-		   written by docs/opacity/hminus_bf_table.py: space-delimited,
-		   columns lambda [nm] and sigma [Mbarn]). Returns 0, or -1
-		   with a message in errmsg. Replaces a table read before.
-		   --                                            -------------- */
-
-	char    line[HMBF_MAX_LINE], first[64], second[64], extra[2];
-	bool_t  header = TRUE, has_lambda = FALSE, has_sigma = FALSE;
-	int     N = 0, Nmax = 0, lineNo = 0, status = -1;
-	double *lambda = NULL, *sigma = NULL, l, s;
-	FILE   *fp;
-
-	if ((fp = fopen(fileName, "r")) == NULL) {
-		snprintf(errmsg, len, "Unable to open H-minus bound-free table %s",
-				 fileName);
-		return -1;
-	}
-	while (fgets(line, sizeof(line), fp) != NULL) {
-		lineNo++;
-		if (strchr(line, '\n') == NULL && !feof(fp)) {
-			snprintf(errmsg, len, "%s:%d: line too long", fileName, lineNo);
-			goto done;
-		}
-		if (lineNo == 1 && strncmp(line, "# %ECSV ", 8) != 0) {
-			snprintf(errmsg, len, "%s: not an ECSV file (no \"# %%ECSV\")",
-					 fileName);
-			goto done;
-		}
-		if (line[0] == '#') {
-			if (!header) continue;
-			if (Hmbf_column(line, "lambda", "nm")) has_lambda = TRUE;
-			if (Hmbf_column(line, "sigma", "Mbarn")) has_sigma = TRUE;
-			if (strstr(line, "delimiter:") != NULL &&
-				strstr(line, "delimiter: ' '") == NULL) {
-				snprintf(errmsg, len,
-						 "%s:%d: only space-delimited ECSV is supported",
-						 fileName, lineNo);
-				goto done;
-			}
-			continue;
-		}
-		if (sscanf(line, "%1s", extra) != 1) continue; /* blank line */
-
-		if (header) {
-			/* --- The column-name line ends the header -- -------------- */
-
-			if (!has_lambda || !has_sigma ||
-				sscanf(line, "%63s %63s %1s", first, second, extra) != 2 ||
-				strcmp(first, "lambda") != 0 || strcmp(second, "sigma") != 0) {
-				snprintf(errmsg, len,
-						 "%s: need exactly the columns lambda [nm] and sigma "
-						 "[Mbarn], in this order",
-						 fileName);
-				goto done;
-			}
-			header = FALSE;
-			continue;
-		}
-		if (sscanf(line, "%lf %lf %1s", &l, &s, extra) != 2) {
-			snprintf(errmsg, len, "%s:%d: expected two numbers", fileName,
-					 lineNo);
-			goto done;
-		}
-		if (s < 0.0 || (N > 0 && l <= lambda[N - 1])) {
-			snprintf(errmsg, len,
-					 "%s:%d: need sigma >= 0 and lambda strictly increasing",
-					 fileName, lineNo);
-			goto done;
-		}
-		if (N == Nmax) {
-			Nmax   = (Nmax == 0) ? 64 : 2 * Nmax;
-			lambda = (double *) reallocOrAbort(lambda, Nmax * sizeof(double));
-			sigma  = (double *) reallocOrAbort(sigma, Nmax * sizeof(double));
-		}
-		lambda[N] = l;
-		sigma[N]  = s;
-		N++;
-	}
-	if (N < 2 || lambda[0] > HMBF_SHORT_MAX || lambda[N - 1] < HMBF_LONG_MIN ||
-		lambda[N - 1] >= HMBF_LAMBDA0) {
-		snprintf(errmsg, len,
-				 "%s: the table must have at least two rows and cover "
-				 "%.0f-%.0f nm, below threshold (%.2f nm)",
-				 fileName, HMBF_SHORT_MAX, HMBF_LONG_MIN, HMBF_LAMBDA0);
-		goto done;
-	}
-	Hminus_bf_freeTable();
-	Hmbf_N      = N;
-	Hmbf_lambda = lambda;
-	Hmbf_sigma  = sigma;
-	lambda = sigma = NULL;
-	status         = 0;
-
-done:
-	fclose(fp);
-	free(lambda);
-	free(sigma);
-	return status;
-}
-/* ------- end ---------------------------- Hminus_bf_readTable.c --- */
-
-/* ------- begin -------------------------- Hminus_bf_freeTable.c --- */
-
-void Hminus_bf_freeTable(void)
-{
-	free(Hmbf_lambda);
-	free(Hmbf_sigma);
-	Hmbf_lambda = Hmbf_sigma = NULL;
-	Hmbf_N                   = 0;
-}
-/* ------- end ---------------------------- Hminus_bf_freeTable.c --- */
-
 /* ------- begin -------------------------- Hminus_bf_joins.c ------- */
 
-void Hminus_bf_joins(double *short_ratio, double *long_ratio)
+void Hminus_bf_joins(const HminusBfTable *t, double *short_ratio, double *long_ratio)
 {
 	/* --- Ratio fit / table at both ends of the table. -- ------- */
 
-	*short_ratio = Hmbf_short_fit(Hmbf_lambda[0]) / Hmbf_sigma[0];
-	*long_ratio  = Hmbf_long_fit(Hmbf_lambda[Hmbf_N - 1]) / Hmbf_sigma[Hmbf_N - 1];
+	*short_ratio = Hmbf_short_fit(t->lambda[0]) / t->sigma[0];
+	*long_ratio  = Hmbf_long_fit(t->lambda[t->N - 1]) / t->sigma[t->N - 1];
 }
 /* ------- end ---------------------------- Hminus_bf_joins.c ------- */
 
@@ -738,9 +470,9 @@ bool_t Hminus_bf(RHState *rh, double lambda, double *chi, double *eta)
 
 	if (lambda <= 0.0 || lambda >= HMBF_LAMBDA0) return FALSE;
 
-	RH_ASSERT(rh, Hmbf_lambda != NULL, routineName,
+	RH_ASSERT(rh, rh->tables.hminus_bf.lambda != NULL, routineName,
 			  "H-minus bound-free table not read (call hydrogenPrepare first)");
-	alpha_bf = Hminus_bf_sigma(lambda);
+	alpha_bf = Hminus_bf_sigma(&rh->tables.hminus_bf, lambda);
 
 	hc_kla     = (HPLANCK * CLIGHT) / (KBOLTZMANN * NM_TO_M * lambda);
 	twohnu3_c2 = (2.0 * HPLANCK * CLIGHT) / CUBE(NM_TO_M * lambda);
@@ -1278,26 +1010,32 @@ rh_status hydrogenPrepare(RHState *rh)
 		   for different wavelengths. The temperature indices depend on
 		   atmos.T, which should not change until hydrogenCleanup. - - */
 
-	const char routineName[] = "hydrogenPrepare";
-	char       msg[MAX_MESSAGE_LENGTH];
-	double     short_ratio, long_ratio;
+	const char           routineName[] = "hydrogenPrepare";
+	const GauntFfTable  *gff           = &rh->tables.gaunt_ff;
+	const HminusBfTable *hm            = &rh->tables.hminus_bf;
+	double               short_ratio, long_ratio;
 
 	hydrogenCleanup(rh);
 
-	if (gff_lng == NULL &&
-		Gaunt_ff_readTable(rh->model.input.GauntFfData, msg, MAX_MESSAGE_LENGTH) != 0)
-		return Fail(rh, RH_E_DATA, routineName, "%s", msg);
-	if (Hmbf_lambda == NULL) {
-		if (Hminus_bf_readTable(rh->model.input.HminusBfData, msg,
-								MAX_MESSAGE_LENGTH) != 0)
-			return Fail(rh, RH_E_DATA, routineName, "%s", msg);
-		Hminus_bf_joins(&short_ratio, &long_ratio);
+	/* --- The tables are the state's own (rh->tables, read by the
+		   program); absent, the failure is the reader's of old, here
+		   where they are first needed -- ----------------------- */
+
+	if (!gff->file.present)
+		return tableAbsent(rh, routineName, &gff->file, "free-free Gaunt factor table", "data.gaunt_ff",
+						   "Unable to open free-free Gaunt factor table", "");
+	if (!hm->file.present)
+		return tableAbsent(rh, routineName, &hm->file, "H-minus bound-free table", "data.hminus_bf",
+						   "Unable to open H-minus bound-free table", "");
+	if (!rh->tables.hminusJoinChecked) {
+		rh->tables.hminusJoinChecked = TRUE;
+		Hminus_bf_joins(hm, &short_ratio, &long_ratio);
 		if (fabs(short_ratio - 1.0) > HMBF_JOIN_WARN ||
 			fabs(long_ratio - 1.0) > HMBF_JOIN_WARN) {
 			Warning(rh, routineName, "H-minus bound-free table %s does not join its fits: "
 									 "fit/table = %.4f at %.2f nm, %.4f at %.2f nm",
-					rh->model.input.HminusBfData, short_ratio, Hmbf_lambda[0], long_ratio,
-					Hmbf_lambda[Hmbf_N - 1]);
+					hm->file.path, short_ratio, hm->lambda[0], long_ratio,
+					hm->lambda[hm->N - 1]);
 		}
 	}
 	H2minus_ff_prepare(rh);
