@@ -34,32 +34,32 @@ void ExitOnError(RHState *rh, rh_status status);
 
 /* --- options.c: RH's command line, GNU options read with getopt_long
 	   (Q-61): -h/--help, -i/--input=FILE, -l/--logfile=FILE, -q/--quiet,
-	   -s/--show-keywords, --show-config, --convert, -V/--version, and for the gcheck programs their
+	   -s/--show-keywords, --show-config, --convert, -V/--version, and for gcheck mode its
 	   options (--steps, --lag, --ecnoise, --necn, --fd, --fdmax,
 	   --perturb).
 
 	   setOptions(rh, argc, argv, statuses)
-	   setOptionsGCheck(rh, argc, argv, opt)   (the gcheck programs)
-		   set rh->commandline from the command line and open the log
+		   (the test drivers; rh uses the two halves below) set
+		   rh->commandline from the command line and open the log
 		   file (RH_E_DATA if it cannot be opened). --help and
 		   --version print and exit 0; a usage error (unknown option,
 		   missing argument, any other argument) prints getopt's message
 		   and exits with RH_EXIT_USAGE; a bad gcheck value prints its
 		   message and exits with RH_EXIT_FATAL. statuses says which
 		   exit statuses --help lists: STATUS_RUN for the programs that
-		   return the flags of a run (ExitStatus: rhf1d, rhsc2d,
-		   rhsc3d, gcheck), STATUS_PLAIN for the others (0, 64, 70).
+		   return the flags of a run (ExitStatus: rh, twosolves),
+		   STATUS_PLAIN for the others (0, 64, 70).
 	   parseCommandLine(rh, argc, argv, table, opt, &logfileName)
 		   reads the command line and says what it asks for, without
 		   printing the help or exiting (the unit test); table says
-		   which options (OPTIONS_PLAIN, _GCHECK, or _RH, the one
-		   program, which takes the input file as an argument, the
+		   which options (OPTIONS_PLAIN, _GCHECK, or _RH, the
+		   program rh, which takes the input file as an argument, the
 		   gcheck options without checking their values, and --geometry
 		   and --mode); opt NULL for the plain table.
 	   exitUnlessRun(action, argv, table, statuses) and
 	   openProgram(rh, logfileName) are the two halves of setOptions,
 	   which rhProgramMain calls apart, with the state made in between.
-	   setOptions and setOptionsGCheck also install the programs' stop
+	   setOptions also installs the programs' stop
 	   request, the file STOP_RH (stopfile.c, Q-52). --  ------------ */
 
 struct GCheckOptions;
@@ -84,8 +84,6 @@ enum CommandLineAction { CL_RUN,
 
 RH_NODISCARD rh_status setOptions(RHState *rh, int argc, char *argv[],
 								  enum ProgramStatuses statuses);
-RH_NODISCARD rh_status setOptionsGCheck(RHState *rh, int argc, char *argv[],
-										struct GCheckOptions *opt);
 enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 										enum OptionTable table, struct GCheckOptions *gcheck,
 										const char **logfileName);
@@ -99,24 +97,14 @@ RH_NODISCARD rh_status openProgram(RHState *rh, const char *logfileName);
 	   of the run, the input, the run or the gcheck sequence, the output
 	   and the frees. It exits as the programs did (ExitOnError, exit
 	   after --show-keywords, --show-config and --convert) and returns
-	   ExitStatus(rh) for a completed run. The programs differ by their
-	   ProgramSpec only: rhf1d, rhsc2d and rhsc3d and the three gcheck
-	   programs have a geometry and a mode fixed; rh takes them from
-	   the command line (--geometry, --mode) or from run.geometry and
-	   run.mode of a TOML input. rhRunProgram is the sequence that
-	   follows the input, by mode -- -------------------------------- */
+	   ExitStatus(rh) for a completed run (0 in ray mode). The geometry
+	   and the mode come from the command line (--geometry, --mode) or
+	   from run.geometry and run.mode of a TOML input. rhRunProgram is
+	   the sequence that follows the input, by mode -- -------------- */
 
 struct GeometryProgram;
 
-typedef struct ProgramSpec {
-	bool_t               fromInput; /* geometry and mode come from the command line or the input */
-	enum Topology        topology;  /* the fixed geometry (not fromInput) */
-	enum RunMode         mode;      /* the fixed mode (not fromInput) */
-	enum OptionTable     table;
-	enum ProgramStatuses statuses;
-} ProgramSpec;
-
-int rhProgramMain(int argc, char *argv[], const ProgramSpec *spec);
+int rhProgramMain(int argc, char *argv[]);
 
 RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *gp,
 									enum RunMode mode, const struct GCheckOptions *opt);

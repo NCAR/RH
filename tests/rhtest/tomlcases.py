@@ -251,18 +251,20 @@ b_char_tesla = 0.05
 ''', "")
 assert "STOKES_INPUT" not in LEGACY_1D_NOFIELD and "[polarization]" not in TOML_1D_NOFIELD
 
+# geom: the example directory of the case (examples/<geom>, data, not a program);
+# geometry: the value of run.geometry / --geometry= (the program is rh)
 CASES = {
     # 3-D: the TOML only (the error cases of toml_errors, the converter)
-    "3d": dict(geom="rhsc3d", legacy=LEGACY_2D, toml=TOML_3D, atoms=ATOMS_2D, mols=MOLECULES_2D,
+    "3d": dict(geom="rhsc3d", geometry="plane_3d", legacy=LEGACY_2D, toml=TOML_3D, atoms=ATOMS_2D, mols=MOLECULES_2D,
                copy=("ray.input",)),
     # 3-D with its own keywords, run by rh_program (the smallest 3-D atmosphere)
-    "3d_run": dict(geom="rhsc3d", legacy=LEGACY_3D, toml=TOML_3D, atoms=ATOMS_2D, mols=MOLECULES_2D,
+    "3d_run": dict(geom="rhsc3d", geometry="plane_3d", legacy=LEGACY_3D, toml=TOML_3D, atoms=ATOMS_2D, mols=MOLECULES_2D,
                    copy=("ray.input",)),
-    "1d": dict(geom="rhf1d", legacy=LEGACY_1D, toml=TOML_1D, atoms=ATOMS_1D, mols=MOLECULES_1D,
+    "1d": dict(geom="rhf1d", geometry="plane_1d", legacy=LEGACY_1D, toml=TOML_1D, atoms=ATOMS_1D, mols=MOLECULES_1D,
                copy=("FALC_82_500G_45.B", "ray.input")),
-    "1d_nofield": dict(geom="rhf1d", legacy=LEGACY_1D_NOFIELD, toml=TOML_1D_NOFIELD, atoms=ATOMS_1D,
+    "1d_nofield": dict(geom="rhf1d", geometry="plane_1d", legacy=LEGACY_1D_NOFIELD, toml=TOML_1D_NOFIELD, atoms=ATOMS_1D,
                        mols=MOLECULES_1D, copy=("ray.input",)),
-    "2d": dict(geom="rhsc2d", legacy=LEGACY_2D, toml=TOML_2D, atoms=ATOMS_2D, mols=MOLECULES_2D,
+    "2d": dict(geom="rhsc2d", geometry="plane_2d", legacy=LEGACY_2D, toml=TOML_2D, atoms=ATOMS_2D, mols=MOLECULES_2D,
                copy=("ray.input",)),
 }
 
@@ -290,6 +292,11 @@ def restart(front):
                 toml=lambda t: t.replace("[output]", '[restart]\nj_file = "J.dat"\n\n[output]', 1),
                 atoms=[a if a[0] != "CaII" else ("CaII", "ACTIVE", "OLD_POPULATIONS", "pops.CA.out")
                        for a in ATOMS_1D])
+
+
+def geometry(case):
+    """The geometry of a case, as --geometry= takes it (plane_1d, plane_2d, plane_3d)."""
+    return CASES[case]["geometry"]
 
 
 def setup(work, name, case, front, edits=(), variant=None, copy_from=None, copy_names=()):

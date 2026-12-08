@@ -1,8 +1,8 @@
 /* ------- file: -------------------------- run.c -------------------
 
-	   The one main of the programs (Q-73 b): rhProgramMain is what
-	   rhf1d, rhsc2d, rhsc3d, their gcheck and solveray programs and rh
-	   all do, and rhRunProgram the sequence from the input to the
+	   The main of rh (Q-73 b, c): rhProgramMain is what rh does
+	   in every geometry and mode (it replaced rhf1d, rhsc2d, rhsc3d, their
+	   gcheck and solveray programs), and rhRunProgram the sequence from the input to the
 	   output, for the mode of the program (run, gcheck, or ray, which
 	   is ray.c). The geometry comes in
 	   through the GeometryProgram of the topology (geometryprogram.h),
@@ -193,34 +193,30 @@ static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode)
 
 /* ------- begin -------------------------- rhProgramMain.c --------- */
 
-int rhProgramMain(int argc, char *argv[], const ProgramSpec *spec)
+int rhProgramMain(int argc, char *argv[])
 {
 	static RHState         rh_state;
 	RHState *const         rh = &rh_state;
 	const GeometryProgram *gp;
 	GCheckOptions          opt;
-	enum Topology          topology = spec->topology;
-	enum RunMode           mode     = spec->mode;
+	enum Topology          topology = ONE_D_PLANE; /* settled below */
+	enum RunMode           mode     = RUN_MODE_RUN;
 	const char            *logfileName;
 
 	/* --- The command line, then the geometry and the mode, then the
 		   state --                                      -------------- */
 
-	exitUnlessRun(parseCommandLine(rh, argc, argv, spec->table,
-								   (spec->table == OPTIONS_PLAIN) ? NULL : &opt, &logfileName),
-				  argv, spec->table, spec->statuses);
-	if (spec->fromInput) {
-		settleRun(rh, &topology, &mode);
-		if (mode == RUN_MODE_GCHECK && checkGCheckOptions(&opt) != CL_RUN) exit(RH_EXIT_FATAL);
-	}
+	exitUnlessRun(parseCommandLine(rh, argc, argv, OPTIONS_RH, &opt, &logfileName),
+				  argv, OPTIONS_RH, STATUS_RUN);
+	settleRun(rh, &topology, &mode);
+	if (mode == RUN_MODE_GCHECK && checkGCheckOptions(&opt) != CL_RUN) exit(RH_EXIT_FATAL);
 	{
 		CommandLine cl = rh->commandline;
 
-		*rh                        = (RHState) RH_STATE_INIT(topology, NULL, NULL);
-		rh->commandline            = cl;
-		rh->commandline.mode       = mode;
-		rh->commandline.oneProgram = spec->fromInput;
-		rh->commandline.program    = argv[0];
+		*rh                     = (RHState) RH_STATE_INIT(topology, NULL, NULL);
+		rh->commandline         = cl;
+		rh->commandline.mode    = mode;
+		rh->commandline.program = argv[0];
 	}
 	ExitOnError(rh, rhSelectGeometry(rh, &gp));
 
@@ -251,7 +247,7 @@ int rhProgramMain(int argc, char *argv[], const ProgramSpec *spec)
 
 	{
 		/* the exit status is that of the program: the flags of a run, and in
-		   ray mode 0 (solveray never set a flag) */
+		   ray mode 0 (solveray, which ray mode replaced, never set a flag) */
 		int status = (mode == RUN_MODE_RAY) ? EXIT_SUCCESS : ExitStatus(rh);
 
 		/* --- Everything freed, as a client of the library would (Q-68) */

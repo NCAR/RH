@@ -119,12 +119,14 @@ def _result(program, d, returncode, out, log, timed_out):
 
 
 def execute(program, d, args=(), timeout=600, log="out.log"):
-    """Run program in the directory d, its output (stdout and stderr merged)
+    """Run program in the directory d (a cli.Prog: with its --geometry and
+    --mode arguments in front of args), its output (stdout and stderr merged)
     in d/<log> (not written with log=None). A timeout (seconds, None for
     none) ends the test."""
+    prefix = getattr(program, "prefix", ())
     program = os.path.abspath(program)
     try:
-        r = subprocess.run([program, *args], cwd=d, stdout=subprocess.PIPE,
+        r = subprocess.run([program, *prefix, *args], cwd=d, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return _result(program, d, None, "", log, True)
@@ -137,8 +139,9 @@ def execute_streaming(program, d, args=(), timeout=600, log="out.log", on_line=N
     given point of the run. The timeout (seconds, None for none) kills the
     program; whatever ends the loop (an exception in on_line included), the
     timer is cancelled and the program does not outlive the call."""
+    prefix = getattr(program, "prefix", ())
     program = os.path.abspath(program)
-    proc = subprocess.Popen([program, *args], cwd=d, stdout=subprocess.PIPE,
+    proc = subprocess.Popen([program, *prefix, *args], cwd=d, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
     timed_out = threading.Event()
 
@@ -209,9 +212,10 @@ def execute_to_log(program, d, log="log.log", env=None, time_file="time.txt", ar
     mark, so a Python process that has read a spectrum would put a floor of
     tens of MB under every measurement. env: the environment (default: this
     one). args: the command line arguments."""
+    prefix = getattr(program, "prefix", ())
     program = os.path.abspath(program)
     cmd = [TIME, TIME_FLAG, "-o", time_file, program] if time_file and have_time() else [program]
-    cmd = cmd + list(args)
+    cmd = cmd + list(prefix) + list(args)
     with open(os.path.join(d, log), "wb") as f:
         return shell_status(subprocess.call(cmd, cwd=d, stdout=f, stderr=subprocess.STDOUT,
                                             env=env))

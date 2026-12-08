@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of --show-config (Q-72 b2).
 
-usage: show_config.py --rhf1d P --rhsc2d P [--src DIR] [--work DIR] [-v]
+usage: show_config.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 For the twins of tests/rhtest/tomlcases.py (1-D and 2-D):
  1. --show-config of the keyword file and of the TOML file print the same
@@ -28,6 +28,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest import tomlcases
 from rhtest.check import Checker
+from rhtest import cli
 from rhtest.cli import parse
 from rhtest.workdir import WorkDir
 
@@ -39,7 +40,7 @@ MARK = re.compile(r"\s+# (default|derived)$")
 
 
 def show(program, d, name, *extra):
-    r = subprocess.run([program, "-i", name, "--show-config", *extra], cwd=d,
+    r = subprocess.run(cli.argv(program, "-i", name, "--show-config", *extra), cwd=d,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
     return r
 
@@ -107,7 +108,7 @@ for case in ("1d", "2d"):
     r = show(PROGRAM[case], out["toml_dir"], "run.toml", "--show-keywords")
     ck.check(r.returncode == 0 and r.stdout == text, f"{case}: --show-keywords adds nothing")
     d = out["legacy_dir"]
-    r = subprocess.run([PROGRAM[case], "-i", "keyword.input", "--show-keywords"], cwd=d,
+    r = subprocess.run(cli.argv(PROGRAM[case], "-i", "keyword.input", "--show-keywords"), cwd=d,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
     ck.check(r.returncode == 0 and "ATMOS_FILE" in r.stdout + r.stderr and "[run]" not in r.stdout,
              f"{case}: --show-keywords alone prints the keyword table")

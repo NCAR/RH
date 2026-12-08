@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the convergence report of the G solvers (N-3).
 
-usage: convergence_report.py --rhf1d PATH [--src DIR] [--work DIR]
+usage: convergence_report.py --rh PATH [--src DIR] [--work DIR]
 
 Ca II with angle-averaged PRD (two PRD lines) on FAL-C, H_6 passive, as
 solver_anderson.py:

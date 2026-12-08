@@ -44,7 +44,7 @@
 	   Bezier step of the short characteristics, as
 	   S_INTERPOLATION_LONGCHAR sets. Both keep I between the extremes of
 	   the upwind intensity and the source function; the parabolic
-	   integration used before did not (N-39, see rhsc3d/solvelong.c)
+	   integration used before did not (N-39, see cart3d/solvelong.c)
 	   --                                              -------------- */
 
 double SolveLong_2D(RHState *rh, LongChar *lc, int local, double *chi, double *S, double *I)

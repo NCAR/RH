@@ -844,10 +844,10 @@ static void checkSolver(Doc *D)
 static const char *const runGeometryNames[] = {"plane_1d", "plane_2d", "plane_3d", NULL};
 static const char *const runModeNames[]     = {"run", "gcheck", "ray", NULL};
 
-/* The values of run.geometry and run.mode: names of the schema; with
-   agree the old programs' rule, that they are those of the program -- */
+/* The values of run.geometry and run.mode: names of the schema (rh settles
+   which geometry and mode the run has, run.c) -- ----------------- */
 
-static void checkRunTable(Doc *D, bool_t agree)
+static void checkRunTable(Doc *D)
 {
 	const toml_datum_t *d;
 	char                list[MAX_LINE_SIZE];
@@ -858,8 +858,6 @@ static void checkRunTable(Doc *D, bool_t agree)
 		if (i < 0) {
 			listStrings(list, sizeof(list), runGeometryNames);
 			problem(D, d, "run.geometry = \"%s\" is not one of %s", d->u.s, list);
-		} else if (agree && (1u << i) != D->geom) {
-			problem(D, d, "run.geometry = \"%s\", but this program is for %s", d->u.s, geomName(D->geom));
 		}
 	}
 	if ((d = get(D, "run.mode")) != NULL) {
@@ -867,9 +865,6 @@ static void checkRunTable(Doc *D, bool_t agree)
 		if (i < 0) {
 			listStrings(list, sizeof(list), runModeNames);
 			problem(D, d, "run.mode = \"%s\" is not one of %s", d->u.s, list);
-		} else if (agree && i != (int) D->rh->commandline.mode) {
-			problem(D, d, "run.mode = \"%s\", but this program is for mode \"%s\"", d->u.s,
-					runModeNames[D->rh->commandline.mode]);
 		}
 	}
 }
@@ -960,7 +955,7 @@ static void checkRest(Doc *D)
 
 	/* --- run.geometry and run.mode are those of the program -- ------ */
 
-	checkRunTable(D, !D->rh->commandline.oneProgram);
+	checkRunTable(D);
 
 	/* --- gcheck checks the map G of the fixed-point solver -- -------- */
 
@@ -1455,7 +1450,7 @@ rh_status readRunTable(RHState *rh, const char *file, RunTable *run)
 	}
 	for (k = 0; k < tomlNkeys; k++)
 		if (D.val[k] != NULL) convert(&D, k);
-	checkRunTable(&D, FALSE);
+	checkRunTable(&D);
 	if (D.Nerrors > 0) {
 		status = failWith(&D, "invalid configuration");
 	} else {

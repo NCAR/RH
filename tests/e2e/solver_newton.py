@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of SOLVER = NEWTON_KRYLOV (S-4, docs/SOLVER.md).
 
-usage: solver_newton.py --rhf1d PATH [--src DIR] [--work DIR]
+usage: solver_newton.py --rh PATH [--src DIR] [--work DIR]
 
 Ca II with angle-averaged PRD (two PRD lines) on FAL-C, H_6 passive, as
 solver_anderson.py:

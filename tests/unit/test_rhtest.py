@@ -15,7 +15,7 @@ import unittest
 
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TESTS)
-from rhtest import compare, keywords, output, run   # noqa: E402
+from rhtest import cli, compare, keywords, output, run, tree   # noqa: E402
 
 
 def be(values):
@@ -354,6 +354,54 @@ class Helpers(Files):
             with open(os.path.join(d, "time.txt"), "w") as f:
                 f.write("\tExit status: 0\n")
             self.assertIsNone(run.peak_rss_mb(d))
+
+
+class Programs(Files):
+    """Which programs a tree has (tree.py) and rh with a geometry and a mode (cli.py), Q-73 c2."""
+
+    def make(self, *names):
+        for n in names:
+            p = os.path.join(self.tmp.name, n)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w") as f:
+                f.write("#!/bin/sh\n")
+            os.chmod(p, 0o755)
+        return self.tmp.name
+
+    def test_resolution(self):
+        old = self.make("rhf1d/rhf1d", "rhsc2d/rhsc2d", "rhsc3d/rhsc3d")
+        self.assertEqual(tree.program_kind(old), "old")
+        self.assertEqual(tree.missing_programs(old), [])
+        self.assertEqual(tree.program(old, "2d"), os.path.join(old, "rhsc2d", "rhsc2d"))
+        self.assertEqual(tree.missing_programs(old, "rh"), [os.path.join(old, "rh")])
+        both = self.make("rh")
+        self.assertEqual(tree.program_kind(both), "rh")                   # auto: rh if there is one
+        self.assertEqual(tree.program_kind(both, "old"), "old")           # a build of c1 has both
+        p = tree.program(both, "3d", mode="ray")
+        self.assertEqual((str(p), p.prefix), (os.path.join(both, "rh"), ("--geometry=plane_3d", "--mode=ray")))
+        self.assertEqual(tree.program(both, "1d", "old"), os.path.join(both, "rhf1d", "rhf1d"))
+        with self.assertRaises(ValueError):
+            tree.program_kind(both, "new")
+
+    def test_directory_named_rh_is_no_program(self):
+        d = self.make("rh/other")        # (the library has no directory of this name, but a tree might)
+        self.assertFalse(tree.has_rh(d))
+
+    def test_cli_names(self):
+        a = cli.parse(required=("rhf1d", "solveray2d"), optional=("gcheck1d",),
+                      argv=["--rh", "x/rh", "--src", "."])
+        self.assertEqual(os.path.basename(a.rh), "rh")
+        self.assertEqual(cli.argv(a.rhf1d, "-i", "k"), [a.rh, "--geometry=plane_1d", "-i", "k"])
+        self.assertEqual(cli.argv(a.solveray2d), [a.rh, "--geometry=plane_2d", "--mode=ray"])
+        self.assertEqual(cli.argv(a.gcheck1d, "--steps", "3")[1:3], ["--geometry=plane_1d", "--mode=gcheck"])
+        self.assertEqual(cli.argv("/bin/true"), ["/bin/true"])
+
+    def test_execute_honours_the_prefix(self):
+        d = self.make("echo.sh")
+        with open(os.path.join(d, "echo.sh"), "w") as f:
+            f.write("#!/bin/sh\necho \"$@\"\n")
+        r = run.execute(cli.Prog(os.path.join(d, "echo.sh"), "2d", "gcheck"), d, args=("x",), log=None)
+        self.assertEqual(r.stdout.strip(), "--geometry=plane_2d --mode=gcheck x")
 
 
 if __name__ == "__main__":

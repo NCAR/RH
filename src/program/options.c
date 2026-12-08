@@ -380,8 +380,8 @@ static void closeStdout(const char *programName)
 	   the version and exit, end on a usage error (the part of it that
 	   needs no state, exitUnlessRun), set the options and open the log
 	   file (openProgram). rhProgramMain does the two apart, with the
-	   state made in between; setOptions and setOptionsGCheck are both
-	   for the programs that have the topology fixed -- ------------ */
+	   state made in between; setOptions is for the test drivers, which
+	   have the topology fixed -- ------------ */
 
 void exitUnlessRun(enum CommandLineAction action, char *argv[], enum OptionTable table,
 				   enum ProgramStatuses statuses)
@@ -452,9 +452,4 @@ rh_status setOptions(RHState *rh, int argc, char *argv[],
 	return commandLine(rh, argc, argv, OPTIONS_PLAIN, NULL, statuses);
 }
 
-rh_status setOptionsGCheck(RHState *rh, int argc, char *argv[],
-						   struct GCheckOptions *opt)
-{
-	return commandLine(rh, argc, argv, OPTIONS_GCHECK, opt, STATUS_RUN);
-}
 /* ------- end ---------------------------- setOptions.c ------------ */

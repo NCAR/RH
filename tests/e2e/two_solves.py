@@ -2,10 +2,10 @@
 """End-to-end test of two solves in one process (Q-62; phase 4 of the
 library track, docs/LIBRARY.md 6.3).
 
-usage: two_solves.py --twosolves PATH --rhf1d PATH [--modes M[,M...]|all]
+usage: two_solves.py --twosolves PATH --rh PATH [--modes M[,M...]|all]
                      [--src DIR] [--work DIR]
 
-twosolves (src/geometry/plane1d/twosolves.c) runs the rhf1d sequence twice
+twosolves (src/geometry/plane1d/twosolves.c) runs the rh (plane_1d) sequence twice
 in one process; RH_TWO_SOLVES chooses what the second run reuses:
 
   fresh  a second RHState instance, the whole sequence again
@@ -15,7 +15,7 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          on it (MULTIatmos .. getProfiles), then the solve
   other  as atmos with another atmosphere (an inversion's next column)
   background  the same instance and atmosphere: Background() once more and
-         nothing else; its files are compared with rhf1d's (Q-64: no
+         nothing else; its files are compared with rh (plane_1d)'s (Q-64: no
          longer a use after free). molecules.out differs at rounding
          level (1e-15): Background() is not idempotent, because the
          chemical equilibrium scales hydrogen's populations in place,
@@ -28,7 +28,7 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
   iterate  as atmos with SOLVE_NE = ITERATION (n_e and the background
          iterated; the log compared, chemLastChange included)
   approx  as atmos with PRD_ANGLE_APPROX (Jgas; the driver removes the
-         Jgas.dat of run 1, which rhf1d would read)
+         Jgas.dat of run 1, which rh (plane_1d) would read)
   threads  as atmos with N_THREADS = 2 (Q-68 review): the per-thread
          buffers freed; checked for leaks and the heap only, since the
          files at 2 threads differ from the 1-thread reference in the
@@ -51,7 +51,7 @@ formal solution in full Stokes) with a Kurucz line list of its own (the
 example's kurucz.input lists none: Atoms/Kurucz/gf06302_1564.kur, the four
 lines around 630 nm, so that the line list Background reads is exercised),
 one thread, so that every file is deterministic, and PRINT_CPU = FALSE. The
-reference is rhf1d in a directory of its own with the same input (runs/ref;
+reference is rh (plane_1d) in a directory of its own with the same input (runs/ref;
 for other runs/ref_other: FALA_80, the other 1-D FAL model of the same
 composition, with the example's constant field on its 80 depth points;
 ATMOS_FILE and STOKES_INPUT replaced, everything else the same). The other
@@ -76,7 +76,7 @@ A mode passes when, for each run:
   lines left out: run 1 from the start, run 2 of fresh as a whole, and for
   every mode the part from the solve on, against the reference's log from
   the line where the solve of run 1 begins;
-- its exit status equals rhf1d's;
+- its exit status equals rh (plane_1d)'s;
 - in a build with AddressSanitizer, the heap (Q-68): in use after run 2
   exactly as after run 1 in the modes that solve the same atmosphere
   again (fresh, solve, atmos, iterate, approx, threads; other and grow, with

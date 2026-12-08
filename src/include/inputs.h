@@ -56,20 +56,19 @@ typedef struct {
 	char   keyword_input[MAX_VALUE_LENGTH];
 	bool_t quiet, showkeywords, showconfig, convert;
 
-	/* --- The geometry and the mode of the program (Q-73 b). The old
-		   programs have theirs fixed (mode is set before readInput, the
-		   topology is rh->model.topology). The one program rh takes them
-		   from --geometry and --mode or from run.geometry and run.mode of
-		   a TOML file, settles them before readInput (oneProgram), and
-		   so the reader does not check run.geometry and run.mode against
-		   the program. geometryGiven and modeGiven: they were given on
-		   the command line (--show-config shows them as set).
+	/* --- The geometry and the mode of the program (Q-73 b, c). rh takes
+		   them from --geometry and --mode or from run.geometry and
+		   run.mode of a TOML file and settles them before readInput
+		   (rh->model.topology, mode), so the reader does not check
+		   run.geometry and run.mode against anything. geometryGiven and
+		   modeGiven: they were given on the command line (--show-config
+		   shows them as set).
 		   gcheckOption: the first gcheck option on the command line,
 		   NULL if none -- ---------------------------------------------- */
 
 	enum RunMode  mode;
 	enum Topology geometry; /* --geometry, valid when geometryGiven */
-	bool_t        oneProgram, geometryGiven, modeGiven;
+	bool_t        geometryGiven, modeGiven;
 	const char   *gcheckOption;
 	const char   *program; /* argv[0]: the routine name of the messages that
 							  named the program (ray mode, Q-73 c); NULL in a

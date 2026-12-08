@@ -2,16 +2,15 @@
 """End-to-end test of the default solver (S-10, docs/SOLVER.md, Anderson as
 the default solver).
 
-usage: solver_default.py --rhf1d PATH --rhsc2d PATH --rhsc3d PATH
-                         [--src DIR] [--work DIR]
+usage: solver_default.py --rh PATH [--src DIR] [--work DIR]
 
 Each program runs its shipped example (run/) for one or two iterations:
- 1. rhf1d, rhsc2d and rhsc3d iterate with ANDERSON when the keyword
+ 1. rh (plane_1d), rh (plane_2d) and rh (plane_3d) iterate with ANDERSON when the keyword
     file does not set SOLVER, and say so (" -- SOLVER = ANDERSON (the
-    default)"). rhf1d extrapolates the whole state
-    (ANDERSON_EXTRAPOLATE = ALL), rhsc2d and rhsc3d only the populations
+    default)"). rh (plane_1d) extrapolates the whole state
+    (ANDERSON_EXTRAPOLATE = ALL), rh (plane_2d) and rh (plane_3d) only the populations
     and rho (POPULATIONS_RHO, S-11); the banner marks it "(the default)".
-    Without PRD lines (PRD_N_MAX_ITER = 0) rhsc2d's default runs as
+    Without PRD lines (PRD_N_MAX_ITER = 0) rh (plane_2d)'s default runs as
     POPULATIONS without the warning that a keyword file setting
     POPULATIONS_RHO gets.
  2. A 1-D keyword file written for the old default (Ng keywords, no SOLVER)

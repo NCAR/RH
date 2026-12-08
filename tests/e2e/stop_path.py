@@ -3,7 +3,7 @@
 
 usage: stop_path.py --stoptest PATH [--src DIR] [--work DIR]
 
-stoptest is rhf1d up to the end of Iterate with a poll function of its own
+stoptest is rh (plane_1d) up to the end of Iterate with a poll function of its own
 (src/geometry/plane1d/stoptest.c, set by RH_STOP_TEST), and writes the
 populations and the spectrum (J.dat) as Iterate left them. Ca II (two PRD
 lines) with H_6 passive on FAL-C, as solver_newton.py, for each solver (NG,

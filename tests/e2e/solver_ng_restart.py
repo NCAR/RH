@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the legacy chemical equilibrium (N-36).
 
-usage: solver_ng_restart.py --rhf1d PATH [--src DIR] [--work DIR]
+usage: solver_ng_restart.py --rh PATH [--src DIR] [--work DIR]
 
 SOLVER = NG with SOLVE_NE = ITERATION on FAL-C, Ng acceleration on:
 

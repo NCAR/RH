@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the initial solutions of PASSIVE atoms in atoms.input (B-59).
 
-usage: passive_atoms.py --rhf1d PATH [--src DIR] [--work DIR] [-v]
+usage: passive_atoms.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 A PASSIVE atom keeps the populations it starts with: LTE (LTE_POPULATIONS),
 or populations read from a file (OLD_POPULATIONS). Passive hydrogen takes its

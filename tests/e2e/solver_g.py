@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the map G and SOLVER = FIXED_POINT (S-2, docs/SOLVER.md).
 
-usage: solver_g.py --rhf1d PATH --gcheck1d PATH [--gcheck2d PATH]
-                   [--src DIR] [--work DIR]
+usage: solver_g.py --rh PATH [--src DIR] [--work DIR]
 
 Ca II with angle-averaged PRD (two PRD lines) on FAL-C, H_6 passive:
 
@@ -14,7 +13,7 @@ Ca II with angle-averaged PRD (two PRD lines) on FAL-C, H_6 passive:
     FIXED_POINT without PRD_ITER_LIMIT in the file (its default is 0
     under a G solver). With PRD_N_MAX_ITER = 0 (every line in CRD, B-46)
     NG and FIXED_POINT agree as well, and differ from the runs with PRD.
- 2. gcheck (rhf1d, and rhsc2d at 2 threads with --gcheck2d): G(x_a) twice
+ 2. gcheck (rh (plane_1d), and rh (plane_2d) at 2 threads): G(x_a) twice
     gives bit-identical results, and G(x_b) between two calls of G(x_a)
     changes nothing.
  3. validation: SOLVER = FIXED_POINT with PRD_ITER_LIMIT = 1e-2 (NG's

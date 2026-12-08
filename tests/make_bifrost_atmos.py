@@ -15,7 +15,7 @@ uz, bz positive upward; arrays are stored [z][y][x] with z increasing.
 Writes OUT.atmos (the layout read by src/geometry/cart2d/ or
 cart3d/readatmos_xdr.c) and
 OUT.B (B [T], gamma and chi [rad], read by readb_xdr.c). With --1d it writes
-the single column (X0, Y0) as a text atmosphere on a height scale for rhf1d
+the single column (X0, Y0) as a text atmosphere on a height scale for rh (plane_1d)
 (src/geometry/plane1d/multiatmos.c), e.g. to compare a 2-D run with its columns in 1-D.
 
 RH treats both horizontal boundaries as periodic (3-D: the only option;
@@ -47,7 +47,7 @@ p = argparse.ArgumentParser()
 p.add_argument("dir"); p.add_argument("out")
 p.add_argument("--3d", dest="three_d", action="store_true")
 p.add_argument("--1d", dest="one_d", action="store_true",
-               help="column X0 (strided) of row Y0, for rhf1d")
+               help="column X0 (strided) of row Y0, for rh --geometry=plane_1d")
 p.add_argument("--y0", type=int, default=0, help="row for the 2-D plane")
 p.add_argument("--stride", type=int, default=1, help="horizontal sampling")
 p.add_argument("--x0", type=int, default=0, help="window start (strided)")

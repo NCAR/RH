@@ -879,7 +879,7 @@ static bool_t ownLambda(RHState *rh, const double *lambda)
 {
 	/* --- Whether a transition's wavelengths are its own array: SortLambda
 		   frees those of an active atom and points them into the
-		   spectrum, which a program without a solver (backgrcontr) never
+		   spectrum, which a program without a solver (a library client) never
 		   makes (Q-68) --                              -------------- */
 
 	uintptr_t p = (uintptr_t) lambda, s = (uintptr_t) rh->model.spectrum.lambda;
@@ -983,7 +983,7 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 		}
 
 		/* --- Profiles and PRD state, NULL-safe: a program that
-			   never made them (backgrcontr) frees the atom too (B-94,
+			   never made them (a client without a solver) frees the atom too (B-94,
 			   Q-67) --                                   -------------- */
 
 		if (records) freeLineAtmosState(rh, lineState(rh, line));

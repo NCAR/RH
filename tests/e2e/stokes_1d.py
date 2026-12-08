@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""End-to-end Stokes tests of rhf1d with a fictional atom in LTE.
+"""End-to-end Stokes tests of rh (plane_1d) with a fictional atom in LTE.
 
-usage: stokes_1d.py --rhf1d PATH [--src DIR] [--work DIR] [-v]
+usage: stokes_1d.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 The fictional atom (TI_fict.atom: two lines with anomalous Zeeman patterns,
 g_eff = 4/3 and 7/6) is active with LTE populations and N_MAX_ITER = 0, so
-rhf1d computes one formal solution of the full Stokes vector through the
+rh (plane_1d) computes one formal solution of the full Stokes vector through the
 whole program: atom and field input, Bproject, profiles, opacities and the
 polarized solver. N_MAX_SCATTER = 1 makes that solution use the initial
 J = 0 for background scattering in every run, so all runs solve the same

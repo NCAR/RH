@@ -1,35 +1,32 @@
 #!/usr/bin/env python3
-"""End-to-end test of the one program rh (Q-73 b, c): rh runs literally the same
-sequence as rhf1d, rhsc2d, rhsc3d, the gcheck programs and the solveray programs.
+"""End-to-end test of the one program rh (Q-73 b, c): its three modes, its front ends and its errors.
+The old programs it replaced are gone (Q-73 c2); that rh gives what they gave is
+`run_tests.py --exact-all` against the build of c1 (tests/README.md), not this test.
 
-usage: rh_program.py --rh P --rhf1d P --rhsc2d P --rhsc3d P --gcheck1d P
-                     --solveray1d P --solveray2d P --solveray3d P
-                     [--gcheck2d P] [--config-only-3d] [--src DIR] [--work DIR] [-v]
+usage: rh_program.py --rh P [--config-only-3d] [--src DIR] [--work DIR] [-v]
 
 The cases of tests/rhtest/tomlcases.py (1-D and 2-D as in toml_equivalence, 3-D
 the smallest atmosphere that exists, FALC_04x04x82), a few iterations each:
 
  1. run mode: `rh --geometry=plane_Nd keyword.input` and `rh run.toml` (run.geometry
-    from the file) write every file the old program writes, byte for byte (the
+    from the file) write every file, byte for byte alike, with the same status (the
     console text and time.out, which has the timings, are not compared);
- 2. gcheck mode in 1-D (and 2-D at one thread, with --gcheck2d): `rh --mode=gcheck`
-    on the keyword file and on the TOML twin (run.mode = "gcheck",
-    solver.method = "fixed_point") gives the lines "gcheck:" and the exit status of
-    the old gcheck program;
- 3. the configuration: --show-config and --convert of rh equal those of the old
-    program, up to the lines of run.geometry and run.mode (set instead of derived
-    when --geometry or --mode is given; run.mode = "gcheck" written by --convert);
+ 2. gcheck mode in 1-D and 2-D (one thread): `rh --mode=gcheck` on the keyword file and on
+    the TOML twin (run.mode = "gcheck", solver.method = "fixed_point") gives the same lines
+    "gcheck:", exit status and files;
+ 3. the configuration: --show-config and --convert of rh, with run.geometry and run.mode
+    set when --geometry or --mode is given and derived else (run.mode = "gcheck" written
+    by --convert);
  4. the errors, with their statuses: no geometry for a keyword file, geometry or
     mode in conflict between the command line and the file, a TOML file without
     run.geometry, a gcheck option outside gcheck mode, -i and an
-    argument, an unknown geometry or mode, gcheck mode with another solver method,
-    and the old programs, which take none of --geometry, --mode (a usage error);
+    argument, an unknown geometry or mode, gcheck mode with another solver method;
  5. ray mode (Q-73 c) after a main run, in 1-D (with a field, so that the background
     is recomputed for the ray; and without, with the ASCII table and the list of
-    wavelengths or none), 2-D and 3-D: `rh --mode=ray` on the keyword file (ray.input),
-    on the TOML twin that --convert writes ([ray]), and the solveray program on both,
-    write the same files byte for byte, with the same status; --convert and
-    --show-config of ray mode; the errors of ray.input and of [ray].
+    wavelengths or none), 2-D and 3-D: `rh --mode=ray` on the keyword file (ray.input)
+    and on the TOML twin that --convert writes ([ray]) write the same files byte for
+    byte, with the same status; --convert and --show-config of ray mode; the errors of
+    ray.input and of [ray].
 
 --config-only-3d (the sanitizer builds of ctest pass it) leaves out the 3-D runs, which
 take long under a sanitizer; the configuration of item 3 is checked in 3-D in any case.
@@ -54,12 +51,10 @@ import argparse
 _p = argparse.ArgumentParser(add_help=False)
 _p.add_argument("--config-only-3d", action="store_true")
 _flags, _rest = _p.parse_known_args()
-a = parse(required=("rh", "rhf1d", "rhsc2d", "rhsc3d", "gcheck1d", "solveray1d", "solveray2d", "solveray3d"),
-          optional=("gcheck2d",), verbose=True, argv=_rest)
+a = parse(required=("rhf1d",), verbose=True, argv=_rest)   # (a.rh: the program; a.rhf1d: with --geometry=plane_1d)
 a.config_only_3d = _flags.config_only_3d
 work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
-OLD = {"1d": a.rhf1d, "2d": a.rhsc2d, "3d": a.rhsc3d}
 GEOMETRY = {"1d": "plane_1d", "2d": "plane_2d", "3d": "plane_3d"}
 INPUTS = tomlcases.INPUT_FILES
 NOT_COMPARED = {"time.out", "log.log", "time.txt", "stats.toml"}
@@ -90,22 +85,17 @@ for geom in ("1d", "2d", "3d"):
     case = "3d_run" if geom == "3d" else geom
     if geom == "3d" and a.config_only_3d:
         continue  # (under a sanitizer: the configuration below, not the run)
-    old = tomlcases.setup(work, f"{geom}_old", case, "legacy")
-    r_old = execute(OLD[geom], old, args=("-i", "keyword.input"), timeout=900)
-    ck.check(r_old.returncode in RAN, f"{geom}: the old program completes", f"(status {r_old.returncode})\n{r_old.tail(15)}")
-    MAIN[geom] = old
-
     legacy = tomlcases.setup(work, f"{geom}_rh_legacy", case, "legacy")
-    r = execute(a.rh, legacy, args=(f"--geometry={GEOMETRY[geom]}", "keyword.input"), timeout=900)
-    ck.check(r.returncode == r_old.returncode, f"{geom}: rh on the keyword file, the same status",
-             f"({r.returncode} vs {r_old.returncode})\n{r.tail(15)}")
-    same_files(f"{geom} rh keyword.input", old, legacy)
+    r_old = execute(a.rh, legacy, args=(f"--geometry={GEOMETRY[geom]}", "keyword.input"), timeout=900)
+    ck.check(r_old.returncode in RAN, f"{geom}: rh on the keyword file completes",
+             f"(status {r_old.returncode})\n{r_old.tail(15)}")
+    MAIN[geom] = legacy
 
     toml = tomlcases.setup(work, f"{geom}_rh_toml", case, "toml")
     r = execute(a.rh, toml, args=("run.toml",), timeout=900)
     ck.check(r.returncode == r_old.returncode, f"{geom}: rh on the TOML twin, the same status",
              f"({r.returncode} vs {r_old.returncode})\n{r.tail(15)}")
-    same_files(f"{geom} rh run.toml", old, toml)
+    same_files(f"{geom} rh run.toml", legacy, toml)
 
 # --- 2. gcheck mode
 G_LEGACY = "\nSOLVER = FIXED_POINT\nNG_ORDER = 0\nPRD_NG_ORDER = 0\nPRD_ITER_LIMIT = 0\n"
@@ -140,33 +130,22 @@ def gcheck_lines(r):
             for l in r.stdout.splitlines() if l.startswith("gcheck:")]
 
 
-gchecks = [("1d", a.gcheck1d, "1")]
-if a.gcheck2d:
-    gchecks.append(("2d", a.gcheck2d, "1"))
-for geom, program, threads in gchecks:
-    old = gcheck_setup(geom, f"{geom}_gcheck_old", "legacy", threads)
-    r_old = execute(program, old, args=GCHECK_ARGS, timeout=900)
+for geom, threads in (("1d", "1"), ("2d", "1")):
+    old = gcheck_setup(geom, f"{geom}_gcheck_kw", "legacy", threads)
+    r_old = execute(a.rh, old, args=(f"--geometry={GEOMETRY[geom]}", "--mode=gcheck", *GCHECK_ARGS, "keyword.input"),
+                    timeout=900)
     lines_old = gcheck_lines(r_old)
-    ck.check(len(lines_old) >= 2 and r_old.returncode == 0, f"{geom}: the old gcheck program completes",
+    ck.check(len(lines_old) >= 2 and r_old.returncode == 0, f"{geom}: rh gcheck on the keyword file completes",
              f"(status {r_old.returncode})\n{r_old.tail(15)}")
-    for front, name, args in (("legacy", "gcheck_rh_legacy", (f"--geometry={GEOMETRY[geom]}", "--mode=gcheck", *GCHECK_ARGS, "keyword.input")),
-                              ("toml", "gcheck_rh_toml", (*GCHECK_ARGS, "run.toml"))):
-        d = gcheck_setup(geom, f"{geom}_{name}", front, threads)
-        r = execute(a.rh, d, args=args, timeout=900)
-        ck.check(r.returncode == r_old.returncode, f"{geom} gcheck: rh on {front}, the same status",
-                 f"({r.returncode} vs {r_old.returncode})\n{r.tail(15)}")
-        ck.check(gcheck_lines(r) == lines_old, f"{geom} gcheck: rh on {front}, the same gcheck lines",
-                 f"\n{gcheck_lines(r)}\nvs\n{lines_old}")
-        # what gcheck writes (the background file, the PRD weights) is the old program's
-        ck.check(written(d) == written(old) and all(read(d, f) == read(old, f) for f in written(d)),
-                 f"{geom} gcheck: rh on {front} writes the files of the old program", f"({written(d)} vs {written(old)})")
-
-# the old gcheck program on the TOML twin (run.mode = "gcheck") gives its keyword-file run's lines
-d = gcheck_setup("1d", "1d_gcheck_old_toml", "toml", "1")
-r_old = execute(a.gcheck1d, gcheck_setup("1d", "1d_gcheck_old_kw", "legacy", "1"), args=GCHECK_ARGS, timeout=900)
-r = execute(a.gcheck1d, d, args=(*GCHECK_ARGS, "-i", "run.toml"), timeout=900)
-ck.check(r.returncode == r_old.returncode == 0 and gcheck_lines(r) == gcheck_lines(r_old) and len(gcheck_lines(r)) >= 2,
-         "1d: the old gcheck program on the TOML twin equals its keyword-file run", f"(status {r.returncode})\n{r.tail(8)}")
+    d = gcheck_setup(geom, f"{geom}_gcheck_toml", "toml", threads)
+    r = execute(a.rh, d, args=(*GCHECK_ARGS, "run.toml"), timeout=900)
+    ck.check(r.returncode == r_old.returncode, f"{geom} gcheck: rh on the TOML twin, the same status",
+             f"({r.returncode} vs {r_old.returncode})\n{r.tail(15)}")
+    ck.check(gcheck_lines(r) == lines_old, f"{geom} gcheck: rh on the TOML twin, the same gcheck lines",
+             f"\n{gcheck_lines(r)}\nvs\n{lines_old}")
+    # what gcheck writes (the background file, the PRD weights)
+    ck.check(written(d) == written(old) and all(read(d, f) == read(old, f) for f in written(d)),
+             f"{geom} gcheck: rh on the TOML twin writes the same files", f"({written(d)} vs {written(old)})")
 
 # --- 3. the configuration
 LINE = re.compile(r"^#? ?(geometry|mode) = .*$", re.M)
@@ -185,23 +164,18 @@ for geom in ("1d", "2d", "3d"):
     d = tomlcases.setup(work, f"{geom}_config", "3d_run" if geom == "3d" else geom, "legacy")
     t = tomlcases.setup(work, f"{geom}_config_toml", "3d_run" if geom == "3d" else geom, "toml")
     g = f"--geometry={GEOMETRY[geom]}"
-    o = config(OLD[geom], d, "--show-config")
     r = config(a.rh, d, g, "--show-config", "keyword.input")
-    ck.check(o.returncode == 0 and r.returncode == 0, f"{geom}: --show-config of rh and of the old program run")
-    ck.check(strip_run(o.stdout) == strip_run(r.stdout), f"{geom}: --show-config of rh equals the old program's"
-             " (but run.geometry and run.mode)")
-    ck.check(f'\ngeometry = "{GEOMETRY[geom]}"\n' in r.stdout and f'\n# geometry = "{GEOMETRY[geom]}"  # derived' in o.stdout,
-             f"{geom}: run.geometry is set with --geometry, derived for the old program")
+    ck.check(r.returncode == 0, f"{geom}: --show-config of rh on the keyword file runs")
+    ck.check(f'\ngeometry = "{GEOMETRY[geom]}"\n' in r.stdout, f"{geom}: run.geometry is set with --geometry")
     ck.check('# mode = "run"  # derived' in r.stdout, f"{geom}: run.mode is derived when not given")
     r2 = config(a.rh, d, g, "--mode=gcheck", "--show-config", "keyword.input")
     ck.check('\nmode = "gcheck"\n' in r2.stdout, f"{geom}: --show-config with --mode=gcheck: run.mode is set",
              f"(status {r2.returncode})\n{r2.stdout[-300:]}")
-    o = config(OLD[geom], t, "--show-config", "-i", "run.toml")
-    r = config(a.rh, t, "--show-config", "run.toml")
-    ck.check(o.stdout == r.stdout and o.returncode == 0, f"{geom}: --show-config of a TOML file: rh equals the old program")
-    o = config(OLD[geom], d, "--convert")
+    rt = config(a.rh, t, "--show-config", "run.toml")
+    ck.check(rt.returncode == 0 and f'\ngeometry = "{GEOMETRY[geom]}"\n' in rt.stdout,
+             f"{geom}: --show-config of a TOML file runs, run.geometry is set")
     r = config(a.rh, d, g, "--convert", "keyword.input")
-    ck.check(o.returncode == 0 and o.stdout == r.stdout, f"{geom}: --convert of rh equals the old program's")
+    ck.check(r.returncode == 0 and f'geometry = "{GEOMETRY[geom]}"' in r.stdout, f"{geom}: --convert of rh writes run.geometry")
     ck.check('\nmode = "run"' not in r.stdout and '"gcheck"' not in r.stdout,
              f"{geom}: --convert writes no run.mode for run")
 
@@ -269,17 +243,12 @@ fails("gcheck mode with another solver, TOML", a.rh, t, ("--mode=gcheck", "run.t
       "gcheck mode checks the map G of solver.method = \"fixed_point\"")
 fails("gcheck mode with another solver, keyword file", a.rh, d, ("--geometry=plane_1d", "--mode=gcheck", "keyword.input"),
       EXIT_FATAL, "gcheck checks the map G of SOLVER = FIXED_POINT")
-fails("old program: --geometry", a.rhf1d, d, ("--geometry=plane_1d",), USAGE, "unrecognized option")
-fails("old program: --mode", a.rhsc2d, d, ("--mode=run",), USAGE, "unrecognized option")
-fails("old program: a gcheck option", a.rhf1d, d, ("--steps", "10"), USAGE, "unrecognized option")
-fails("old program: a second argument", a.rhf1d, d, ("keyword.input",), USAGE, "unexpected argument")
 r = execute(a.rh, d, args=("--help",), timeout=60, log=None)
 ck.check(r.returncode == 0 and "1 to 63 completed with problems" in r.stdout and "--geometry=NAME" in r.stdout
          and "--mode=NAME" in r.stdout and "Ray mode exits with 0 (success), 64 or 70." in r.stdout,
          "rh --help: the options and the exit statuses")
 
 # --- 5. ray mode: after a main run, one ray
-SOLVERAY = {"1d": a.solveray1d, "2d": a.solveray2d, "3d": a.solveray3d}
 RAY_INPUT = {"1d": "0.5\n3\n10 100 200\n",       # muz; 3 wavelengths (chi and S are written for them)
              "1d_ascii": "0.5\n2\n10 100\n",      # + XDR_ENDIAN = FALSE: the ASCII table
              "1d_zero": "0.5\n0\n",              # no wavelengths; BACKGROUND_RAY_FILE named
@@ -329,7 +298,7 @@ def ray_table(text):
 
 # a main run without the field, for the cases that need XDR_ENDIAN = FALSE or no field
 nofield = tomlcases.setup(work, "1d_nofield_main", "1d_nofield", "legacy")
-r = execute(a.rhf1d, nofield, args=("-i", "keyword.input"), timeout=900)
+r = execute(a.rhf1d, nofield, args=("keyword.input",), timeout=900)
 ck.check(r.returncode in RAN, "1d without field: the main run completes", f"(status {r.returncode})\n{r.tail(15)}")
 MAIN["1d_ascii"] = MAIN["1d_zero"] = nofield
 
@@ -339,21 +308,12 @@ for case, main in MAIN.items():
         continue
     g = f"--geometry={GEOMETRY[geom]}"
     label = f"ray {case}"
-    old = ray_dir(f"{case}_ray_old", main, RAY_INPUT[case], RAY_KEYWORDS.get(case, ""))
-    r_old = execute(SOLVERAY[geom], old, args=("-i", "keyword.input"), timeout=900)
-    ck.check(r_old.returncode == 0 and len(ray_files(old)) >= 1, f"{label}: the solveray program completes",
+    old = ray_dir(f"{case}_ray_rh", main, RAY_INPUT[case], RAY_KEYWORDS.get(case, ""))
+    r_old = execute(a.rh, old, args=(g, "--mode=ray", "keyword.input"), timeout=900)
+    ck.check(r_old.returncode == 0 and len(ray_files(old)) >= 1, f"{label}: rh --mode=ray on the keyword file completes",
              f"(status {r_old.returncode})\n{r_old.tail(15)}")
     if case == "1d_ascii":
-        ck.check(any(f.endswith(".asc") for f in ray_files(old)), f"{label}: solveray writes the ASCII table")
-
-    legacy = ray_dir(f"{case}_ray_rh", main, RAY_INPUT[case], RAY_KEYWORDS.get(case, ""))
-    r = execute(a.rh, legacy, args=(g, "--mode=ray", "keyword.input"), timeout=900)
-    ck.check(r.returncode == r_old.returncode, f"{label}: rh --mode=ray on the keyword file, the same status",
-             f"({r.returncode} vs {r_old.returncode})\n{r.tail(15)}")
-    same_files(f"{label} rh keyword.input", old, legacy)
-    ck.check([l for l in r.stdout.splitlines() if l.startswith("Processing")] ==
-             [l for l in r_old.stdout.splitlines() if l.startswith("Processing")],
-             f"{label}: the same wavelengths are processed")
+        ck.check(any(f.endswith(".asc") for f in ray_files(old)), f"{label}: the ASCII table is written")
 
     # the TOML twin, as --convert writes it
     status, text = convert_text(old, g, "--mode=ray")
@@ -372,14 +332,9 @@ for case, main in MAIN.items():
     ck.check(r.returncode == r_old.returncode, f"{label}: rh on the TOML twin, the same status",
              f"({r.returncode} vs {r_old.returncode})\n{r.tail(15)}")
     same_files(f"{label} rh run.toml", old, toml)
-    toml2 = ray_dir(f"{case}_ray_toml_old", main, RAY_INPUT[case], RAY_KEYWORDS.get(case, ""))
-    os.remove(os.path.join(toml2, "ray.input"))
-    with open(os.path.join(toml2, "run.toml"), "w") as f:
-        f.write(text)
-    r = execute(SOLVERAY[geom], toml2, args=("-i", "run.toml"), timeout=900)
-    ck.check(r.returncode == r_old.returncode, f"{label}: the solveray program on the TOML twin, the same status",
-             f"({r.returncode} vs {r_old.returncode})\n{r.tail(15)}")
-    same_files(f"{label} solveray run.toml", old, toml2)
+    ck.check([l for l in r.stdout.splitlines() if l.startswith("Processing")] ==
+             [l for l in r_old.stdout.splitlines() if l.startswith("Processing")],
+             f"{label}: the same wavelengths are processed")
 
     # the configuration read back from the twin is the one of the keyword file
     c1 = execute(a.rh, old, args=(g, "--mode=ray", "--show-config", "keyword.input"), timeout=120, log=None)
@@ -401,8 +356,6 @@ d3 = ray_dir("3d_ray_config", tomlcases.setup(work, "3d_ray_config_base", "3d_ru
 status, text = convert_text(d3, "--geometry=plane_3d", "--mode=ray")
 ck.check(status == 0 and "mux = 0.3" in text and "muy = 0.4" in text and "muz" not in text,
          "ray 3d: --convert writes mux and muy", f"(status {status})\n{text[-300:]}")
-r = subprocess.run([SOLVERAY["3d"], "--convert"], cwd=d3, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-ck.check(r.returncode == 0 and 'mode = "ray"' in r.stdout, "ray 3d: the solveray program converts in ray mode too")
 
 # --- 6. the errors of ray.input and [ray]
 # (the errors of the input come before any model is read: the directories need no main run)

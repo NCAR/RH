@@ -147,7 +147,7 @@ rh_status atmosArrays(RHState *rh)
 /* --- The free path of the atmosphere, the model and the tables (Q-68;
 	   the solver and freeRun are in freerun.c). In this file because the
 	   programs that read an atmosphere and models without solving
-	   (backgrcontr) link it without the solver --   -------------- */
+	   (a client without the solver) link it without it --   -------------- */
 
 /* ------- begin -------------------------- freeAtmosphere.c -------- */
 
