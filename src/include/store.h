@@ -92,7 +92,7 @@ RHStore               *fileStoreFromFd(RHState *rh, int fd); /* a store over an 
 int                    fileStoreFd(const RHStore *st);       /* -1: no file */
 RH_NODISCARD rh_status rhAttachStores(RHState *rh);
 RH_NODISCARD rh_status writeBRS(RHState *rh);
-RH_NODISCARD rh_status readBRS(RHState *rh);
+RH_NODISCARD rh_status readBRS(RHState *rh, const char *who, const char *bgfile);
 
 /* --- The memory store (runtime/memstore.c): the records in the process,
 	   a block per put -- ------------------------------------------- */

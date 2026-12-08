@@ -198,7 +198,7 @@ static void free_brs(void)
 static rh_status read_bad_brs(void)
 {
 	free_brs();
-	return readBRS(rh);
+	return readBRS(rh, "readBRS", "background.dat");
 }
 
 int main(void)
@@ -303,7 +303,7 @@ int main(void)
 	CHECK_OK(writeBRS(rh));
 	rh->solver.background.store->bytes = rh->solver.background.store->etaexp = -1;
 	free_brs();
-	CHECK_OK(readBRS(rh));
+	CHECK_OK(readBRS(rh, "readBRS", "background.dat"));
 	CHECK(rh->solver.background.store->bytes == sizeof(float) && rh->solver.background.store->etaexp == BACKGR_ETA_EXP,
 		  "brs.out read back as %d bytes, scale 2^%d", rh->solver.background.store->bytes,
 		  rh->solver.background.store->etaexp);
@@ -319,7 +319,7 @@ int main(void)
 	CHECK(truncate("brs.out", size - 8) == 0, "%s", "truncate brs.out");
 	rh->solver.background.store->bytes = rh->solver.background.store->etaexp = -1;
 	free_brs();
-	CHECK_OK(readBRS(rh));
+	CHECK_OK(readBRS(rh, "readBRS", "background.dat"));
 	CHECK(rh->solver.background.store->bytes == sizeof(double) && rh->solver.background.store->etaexp == 0,
 		  "old brs.out read as %d bytes, scale 2^%d", rh->solver.background.store->bytes,
 		  rh->solver.background.store->etaexp);
@@ -333,6 +333,29 @@ int main(void)
 		  "%s", "brs.out with 5 bytes per value was accepted");
 	CHECK(rh->error.routine && !strcmp(rh->error.routine, "xdr_BRS"), "routine %s",
 		  rh->error.routine);
+	ClearError(rh);
+
+	/* --- A brs.out of another layout (B-111): the table of this run
+		   has one entry per wavelength, the file's has more or fewer --- */
+
+	rh->solver.background.store->bytes  = sizeof(float);
+	rh->solver.background.store->etaexp = BACKGR_ETA_EXP;
+	CHECK_OK(writeBRS(rh));
+	fp = fopen("brs.out", "ab");
+	fputc(0, fp);
+	fputc(0, fp);
+	fputc(0, fp);
+	fputc(0, fp);
+	fclose(fp);
+	CHECK(read_bad_brs() == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
+		  "%s", "brs.out with an extra record number was accepted");
+	CHECK(rh->error.routine && !strcmp(rh->error.routine, "readBRS") && rh->error.message &&
+			  strstr(rh->error.message, "do not fit this run") && strstr(rh->error.message, "background.dat") &&
+			  strstr(rh->error.message, "holds 4 record numbers"),
+		  "message %s", rh->error.message ? rh->error.message : "(none)");
+	ClearError(rh);
+	CHECK(truncate("brs.out", size - 4) == 0, "%s", "truncate brs.out");
+	CHECK(read_bad_brs() == RH_E_DATA, "%s", "brs.out with a record number missing was accepted");
 	ClearError(rh);
 
 	storeDestroy(&rh->solver.background.store);

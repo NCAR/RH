@@ -188,7 +188,7 @@ static rh_status fileAttachReuse(RHState *rh, RHStore *st, const char *path, con
 	st->Nspace = rh->atmos.Nspace;
 	if ((f->fd = open(path, O_RDONLY, 0)) == -1)
 		return Fail(rh, RH_E_DATA, who, "Unable to open input file %s", path);
-	if ((status = readBRS(rh)) != RH_OK) {
+	if ((status = readBRS(rh, who, path)) != RH_OK) {
 		fileReset(st);
 		return status;
 	}

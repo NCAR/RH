@@ -56,7 +56,64 @@ rh_status writeBRS(RHState *rh)
 
 /* ------- begin -------------------------- readBRS.c --------------- */
 
-rh_status readBRS(RHState *rh)
+/* --- brs.out does not say how many ray directions the run that wrote
+	   it had, nor whether its atmosphere was moving or polarized, but
+	   these decide the length of its record table (2 Nspect Nrays
+	   entries if moving or polarized, Nspect otherwise) and so the size
+	   of the file. Compare the bytes that follow the two flag vectors
+	   with what this run's table needs (with the trailing format of
+	   M-1, or without it for older files); the format of the file is
+	   not touched. A header of another Nspace or Nspect is left to
+	   xdr_BRS -- --------------------------------------------------- */
+
+static rh_status brsCheckLayout(RHState *rh, FILE *fp, const char *who, const char *bgfile)
+{
+	char     *atmosID = NULL;
+	int       Nspace, Nsp, Nrecno, Nfile;
+	long      size, pos, rest, base;
+	bool_t    ok = TRUE;
+	XDR       xdrs;
+	rh_status status = RH_OK;
+
+	if (fseek(fp, 0, SEEK_END) != 0 || (size = ftell(fp)) < 0 || fseek(fp, 0, SEEK_SET) != 0)
+		return RH_OK;
+
+	xdrstdio_create(&xdrs, fp, XDR_DECODE);
+	ok &= xdr_counted_string(&xdrs, &atmosID);
+	free(atmosID);
+	ok &= xdr_int(&xdrs, &Nspace);
+	ok &= xdr_int(&xdrs, &Nsp);
+	pos = (long) xdr_getpos(&xdrs);
+	xdr_destroy(&xdrs);
+	fseek(fp, 0, SEEK_SET);
+	if (!ok || Nspace != rh->atmos.Nspace || Nsp != rh->model.spectrum.Nspect) return RH_OK;
+
+	if (rh->atmos.moving || rh->atmos.Stokes)
+		Nrecno = 2 * rh->model.spectrum.Nspect * rh->model.rays.Nrays;
+	else
+		Nrecno = rh->model.spectrum.Nspect;
+
+	/* --- After the header: two flag vectors of Nspect XDR bools (4
+		   bytes), the table of Nrecno ints, and the bytes per value and
+		   the emissivity exponent (two ints; absent in old files) -- - */
+
+	rest = size - pos - 2L * Nsp * 4;
+	base = 4L * Nrecno;
+	if (rest == base || rest == base + 8) return RH_OK;
+
+	Nfile  = (int) ((rest - 8) / 4);
+	status = Fail(rh, RH_E_DATA, who,
+				  "%s and %s do not fit this run: %s holds %d record numbers, this run needs %d"
+				  " (%d wavelengths, %d ray directions, %s). They come from a run with another number"
+				  " of ray directions or another kind of atmosphere: do not reuse them",
+				  BRS_DOT_OUT, bgfile, BRS_DOT_OUT, Nfile, Nrecno, Nsp, rh->model.rays.Nrays,
+				  (rh->atmos.moving || rh->atmos.Stokes)
+					  ? "a moving or polarized atmosphere: 2 entries per wavelength and ray direction"
+					  : "a static, unpolarized atmosphere: 1 entry per wavelength");
+	return status;
+}
+
+rh_status readBRS(RHState *rh, const char *who, const char *bgfile)
 {
 	const char routineName[] = "readBRS";
 
@@ -67,6 +124,10 @@ rh_status readBRS(RHState *rh)
 
 	if ((fp_in = fopen(BRS_DOT_OUT, "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s", BRS_DOT_OUT);
+	}
+	if ((status = brsCheckLayout(rh, fp_in, who, bgfile)) != RH_OK) {
+		fclose(fp_in);
+		return status;
 	}
 	xdrstdio_create(&xdrs, fp_in, XDR_DECODE);
 
