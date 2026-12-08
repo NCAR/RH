@@ -46,9 +46,6 @@
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
-#include <time.h>
-#include <sys/types.h>
-#include <sys/stat.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -62,27 +59,25 @@
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
+#include "atmosio.h"
 
-/* --- Function prototypes --                          -------------- */
+/* ------- begin -------------------------- buildAtmos.c ----------- */
 
-/* --- Global variables --                             -------------- */
+/* --- The atmosphere and the grid of 2-D from what the program parsed
+	   (atmosio.h): the checks of the boundary values and of the
+	   monotonicity of the grid, the units, the moving test, nHtot and
+	   the grid flags. The arrays of the parse are adopted. The
+	   routine is named readAtmos in the messages, as it always was --- */
 
-static XDR xdrs;
-
-/* ------- begin -------------------------- readAtmos.c ------------- */
-
-rh_status readAtmos_2D(RHState *rh)
+rh_status buildAtmos_2D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 {
 	const char   routineName[] = "readAtmos";
 	Grid        *grid          = rh->atmos.grid;
+	Atmos2DData *d             = &ad->u.d2;
 	register int n, k, l;
 
-	char       *filename;
-	int         result, Nx, Nz, Nspace, bc[3];
-	struct stat statBuffer;
-	rh_status   status;
-
-	getCPU(rh, 2, TIME_START, NULL);
+	int       Nx = d->Nx, Nz = d->Nz, Nspace = Nx * Nz;
+	rh_status status;
 
 	/* --- The abundances are model data, read before the atmosphere.
 		   The atmosphere is counted now, so that arrays made for an
@@ -99,46 +94,8 @@ rh_status readAtmos_2D(RHState *rh)
 	freeGeometry_2D(rh, rh->solver.geometry);
 	freeGrid_2D(rh);
 
-	/* --- Open input file for model atmosphere --       -------------- */
-
-	if ((rh->atmos.fp_atmos = fopen(rh->model.input.atmos_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.atmos_input);
-	}
-	/* --- Construct atmosID from filename and last modification date - */
-
-	stat(rh->model.input.atmos_input, &statBuffer);
-	if ((filename = strrchr(rh->model.input.atmos_input, '/')) != NULL)
-		filename++;
-	else
-		filename = rh->model.input.atmos_input;
-	sprintf(rh->atmos.ID, "%s (%.24s)", filename,
-			asctime(localtime(&statBuffer.st_mtime)));
-
-	xdrstdio_create(&xdrs, rh->atmos.fp_atmos, XDR_DECODE);
-
-	/* --- Read size of horizontal and vertical grids, --  ------------ */
-
-	result = xdr_int(&xdrs, &Nx);
-	result &= xdr_int(&xdrs, &Nz);
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read grid size from file %s", rh->model.input.atmos_input);
-		goto failed;
-	}
-	Nspace = Nx * Nz;
-
-	/* --- Number of hydrogen levels to be used in background -- ------ */
-
-	result = xdr_int(&xdrs, &rh->atmos.NHydr);
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read NHydr from file %s", rh->model.input.atmos_input);
-		goto failed;
-	}
-	if (rh->atmos.NHydr < 2 && !rh->atmos.H_LTE) {
-		status = Fail(rh, RH_E_DATA, routineName, "NHydr has to be at least 2, not %d to run with\n"
-												  " NLTE hydrogen populations in background\n",
-					  rh->atmos.NHydr);
-		goto failed;
-	}
+	memcpy(rh->atmos.ID, d->ID, sizeof(rh->atmos.ID));
+	rh->atmos.NHydr = d->NHydr;
 
 	/* --- Keep duplicates of some of the geometrical dimensions in
 		   Atmos structure --                            -------------- */
@@ -149,17 +106,24 @@ rh_status readAtmos_2D(RHState *rh)
 	rh->atmos.N[1] = grid->Nz = Nz;
 	rh->atmos.Nspace          = Nspace;
 
-	/* --- Get the boundary conditions --                  ------------ */
+	/* --- Adopt the arrays of the parse --                -------------- */
 
-	result = xdr_vector(&xdrs, (char *) bc, 3,
-						sizeof(int), (xdrproc_t) rh_xdr_int);
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read boundary conditions from file %s", rh->model.input.atmos_input);
-		goto failed;
-	}
-	grid->hboundary = (enum boundary) bc[0];
+	grid->dx        = d->dx;
+	grid->z         = d->z;
+	rh->atmos.T     = d->T;
+	rh->atmos.ne    = d->ne;
+	rh->atmos.vturb = d->vturb;
+	grid->vx        = d->vx;
+	grid->vz        = d->vz;
+	rh->atmos.nH    = d->nH;
+	d->dx = d->z = d->T = d->ne = d->vturb = d->vx = d->vz = NULL;
+	d->nH                                                  = NULL;
+
+	/* --- The boundary conditions --                      ------------ */
+
+	grid->hboundary = (enum boundary) d->bc[0];
 	for (n = 0; n < 2; n++)
-		grid->bvalue[n] = (enum boundval) bc[1 + n];
+		grid->bvalue[n] = (enum boundval) d->bc[1 + n];
 
 	/* --- Check the validity of boundary conditions and values -- ---- */
 
@@ -169,7 +133,7 @@ rh_status readAtmos_2D(RHState *rh)
 	default:
 		status = Fail(rh, RH_E_DATA, routineName, "Invalid horizontal boundary condition: %d",
 					  grid->hboundary);
-		goto failed;
+		return status;
 		break;
 	}
 
@@ -180,7 +144,7 @@ rh_status readAtmos_2D(RHState *rh)
 	default:
 		status = Fail(rh, RH_E_DATA, routineName, "Invalid boundary value at TOP: %d",
 					  grid->bvalue[TOP]);
-		goto failed;
+		return status;
 		break;
 	}
 	switch (grid->bvalue[BOTTOM]) {
@@ -190,19 +154,20 @@ rh_status readAtmos_2D(RHState *rh)
 	default:
 		status = Fail(rh, RH_E_DATA, routineName, "Invalid boundary value at BOTTOM: %d",
 					  grid->bvalue[BOTTOM]);
-		goto failed;
+		return status;
 		break;
 	}
 
-	/* --- Get increments in x, store and check for monotonicity -- --- */
+	/* --- What the program reads of the boundary radiation, later:
+		   the rest of the file -- ---------------------------------- */
 
-	grid->dx = (double *) mallocOrAbort(Nx * sizeof(double));
-	result   = xdr_vector(&xdrs, (char *) grid->dx, Nx,
-						  sizeof(double), (xdrproc_t) rh_xdr_double);
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read x grid from file %s", rh->model.input.atmos_input);
-		goto failed;
-	}
+	ctx->plan.top        = (grid->bvalue[TOP] == IRRADIATED);
+	ctx->plan.bottom     = (grid->bvalue[BOTTOM] == IRRADIATED);
+	ctx->plan.left_right = (grid->hboundary == FIXED);
+	ctx->plan.Nhoriz     = Nx;
+	ctx->plan.Nvert      = Nz;
+
+	/* --- Increments in x, check for monotonicity -- ------------------ */
 
 	for (l = 0; l < ((grid->hboundary == PERIODIC) ? Nx : Nx - 1); l++) {
 		grid->dx[l] *= KM_TO_M;
@@ -210,7 +175,7 @@ rh_status readAtmos_2D(RHState *rh)
 			status = Fail(rh, RH_E_DATA, routineName, "At l = %d: \n  x does not increase "
 													  "strictly monotonically towards the right",
 						  l);
-			goto failed;
+			return status;
 		}
 	}
 	grid->x    = (double *) mallocOrAbort(Nx * sizeof(double));
@@ -218,15 +183,8 @@ rh_status readAtmos_2D(RHState *rh)
 	for (l = 0; l < Nx - 1; l++)
 		grid->x[l + 1] = grid->x[l] + grid->dx[l];
 
-	/* --- Get vertical grid --                          -------------- */
+	/* --- The vertical grid --                          -------------- */
 
-	grid->z = (double *) mallocOrAbort(Nz * sizeof(double));
-	result  = xdr_vector(&xdrs, (char *) grid->z, Nz,
-						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read z grid from file %s", rh->model.input.atmos_input);
-		goto failed;
-	}
 	for (k = 0; k < Nz; k++) grid->z[k] *= KM_TO_M;
 
 	grid->dz = (double *) mallocOrAbort(Nz * sizeof(double));
@@ -236,35 +194,10 @@ rh_status readAtmos_2D(RHState *rh)
 			status = Fail(rh, RH_E_DATA, routineName, "At k = %d:\n z does not decrease "
 													  "strictly monotonically towards the bottom",
 						  k);
-			goto failed;
+			return status;
 		}
 	}
 	grid->dz[Nz - 1] = 0.0;
-
-	/* --- The atmospheric physics --                      ------------ */
-
-	rh->atmos.T     = (double *) mallocOrAbort(Nspace * sizeof(double));
-	rh->atmos.ne    = (double *) mallocOrAbort(Nspace * sizeof(double));
-	rh->atmos.vturb = (double *) mallocOrAbort(Nspace * sizeof(double));
-	grid->vx        = (double *) mallocOrAbort(Nspace * sizeof(double));
-	grid->vz        = (double *) mallocOrAbort(Nspace * sizeof(double));
-
-	/* --- Read quantities from atmosFile --               ------------ */
-
-	result = xdr_vector(&xdrs, (char *) rh->atmos.T, Nspace,
-						sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) rh->atmos.ne, Nspace,
-						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) rh->atmos.vturb, Nspace,
-						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) grid->vx, Nspace,
-						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(&xdrs, (char *) grid->vz, Nspace,
-						 sizeof(double), (xdrproc_t) rh_xdr_double);
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read atmospheric quantities from file %s", rh->model.input.atmos_input);
-		goto failed;
-	}
 
 	/* --- Convert input velocities from km/s to m/s --    ------------ */
 
@@ -284,102 +217,55 @@ rh_status readAtmos_2D(RHState *rh)
 			break;
 		}
 	}
-	/* --- Finally, the hydrogen densities --            -------------- */
+	/* --- The hydrogen densities --                     -------------- */
 
-	rh->atmos.nH = matrix_double(rh, rh->atmos.NHydr, Nspace);
-	result       = xdr_vector(&xdrs, (char *) rh->atmos.nH[0], rh->atmos.NHydr * Nspace,
-							  sizeof(double), (xdrproc_t) rh_xdr_double);
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read hydrogen density from file %s", rh->model.input.atmos_input);
-		goto failed;
-	}
 	rh->atmos.nHtot = (double *) callocOrAbort(Nspace, sizeof(double));
 	for (n = 0; n < rh->atmos.NHydr; n++) {
 		for (k = 0; k < Nspace; k++) {
 			rh->atmos.nHtot[k] += rh->atmos.nH[n][k];
 		}
 	}
-	/* --- Magnetic field is read here. --               -------------- */
+	/* --- The magnetic field, parsed after the atmosphere -- --------- */
 
-	RH_TRY_GOTO(status, failed, readB(rh, &rh->atmos.Stokes));
-	RH_TRY_GOTO(status, failed, atmosGridFlags(rh));
-
-	getCPU(rh, 2, TIME_POLL, "Read Atmosphere");
-	return RH_OK;
-
-	/* --- A failure destroys the XDR stream and closes the file (on
-		   success getBoundary_2D reads on and closes it); the arrays
-		   already made belong to the run (phase 4) --  -------------- */
-
-failed:
-	xdr_destroy(&xdrs);
-	fclose(rh->atmos.fp_atmos);
-	rh->atmos.fp_atmos = NULL;
-	return status;
+	rh->atmos.Stokes = ad->field.present;
+	if (ad->field.present) {
+		rh->atmos.B       = ad->field.B;
+		rh->atmos.gamma_B = ad->field.gamma_B;
+		rh->atmos.chi_B   = ad->field.chi_B;
+		ad->field.B = ad->field.gamma_B = ad->field.chi_B = NULL;
+	}
+	return atmosGridFlags(rh);
 }
-/* ------- end ---------------------------- readAtmos.c ------------- */
+/* ------- end ---------------------------- buildAtmos.c ----------- */
 
-/* ------- begin -------------------------- getBoundary.c ----------- */
+/* ------- begin -------------------------- assignBoundary.c -------- */
 
-rh_status getBoundary_2D(RHState *rh)
+/* --- The boundary radiation the program parsed becomes the grid's:
+	   Itop and Ibottom if irradiated, Ileft and Iright for FIXED
+	   horizontal boundaries. The routine is named getBoundary in
+	   the messages, as it always was -- ---------------------------- */
+
+rh_status assignBoundary_2D(RHState *rh, BoundaryData *bd)
 {
-	const char routineName[] = "getBoundary";
-	Grid      *grid          = rh->atmos.grid;
+	Grid *grid = rh->atmos.grid;
 
-	bool_t result = TRUE;
-	int    Nx = grid->Nx, Nz = grid->Nz, Nspect = rh->model.spectrum.Nspect;
-
-	/* --- Read boundary conditions and irradiation. First VERTICAL
-		   boundary conditions --                        -------------- */
-
-	switch (grid->bvalue[TOP]) {
-	case IRRADIATED:
-		grid->Itop = matrix_double(rh, Nspect, Nx);
-		result &= xdr_vector(&xdrs, (char *) grid->Itop[0], Nspect * Nx,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		break;
-	default:
-		grid->Itop = NULL;
-	}
-
-	switch (grid->bvalue[BOTTOM]) {
-	case IRRADIATED:
-		grid->Ibottom = matrix_double(rh, Nspect, Nx);
-		result &= xdr_vector(&xdrs, (char *) grid->Ibottom[0], Nspect * Nx,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		break;
-	default:
-		grid->Ibottom = NULL;
-	}
-	/* --- Get the HORIZONTAL boundary conditions --        ----------- */
+	grid->Itop    = bd->Itop;
+	grid->Ibottom = bd->Ibottom;
+	bd->Itop = bd->Ibottom = NULL;
 
 	switch (grid->hboundary) {
 	case FIXED:
-		grid->Ileft  = matrix_double(rh, Nspect, Nz);
-		grid->Iright = matrix_double(rh, Nspect, Nz);
-
-		result &= xdr_vector(&xdrs, (char *) grid->Ileft[0], Nspect * Nz,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) grid->Iright[0], Nspect * Nz,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
+		grid->Ileft  = bd->Ileft;
+		grid->Iright = bd->Iright;
+		bd->Ileft = bd->Iright = NULL;
 		break;
 	case PERIODIC:
 		grid->Ileft = NULL;
 		break;
 	}
-	if (!result) {
-		xdr_destroy(&xdrs);
-		fclose(rh->atmos.fp_atmos);
-		rh->atmos.fp_atmos = NULL;
-		return Fail(rh, RH_E_DATA, routineName, "Unable to read proper amount from input atmosphere");
-	}
-
-	xdr_destroy(&xdrs);
-	fclose(rh->atmos.fp_atmos);
-	rh->atmos.fp_atmos = NULL;
 	return RH_OK;
 }
-/* ------- end ---------------------------- getBoundary.c ----------- */
+/* ------- end ---------------------------- assignBoundary.c -------- */
 
 /* ------- begin -------------------------- freeGeometry.c ---------- */
 

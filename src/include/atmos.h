@@ -74,7 +74,6 @@ typedef struct {
 	bool_t  moving, H_LTE, Stokes;
 	int     Ndim, *N, Nspace, NHydr;
 	double *T, *ne, *vturb, gravity, *nHtot, **nH, *B, *gamma_B, *chi_B, B_char;
-	FILE   *fp_atmos;
 
 	/* --- The grid of the atmosphere (velocities, boundary radiation,
 		   the depth scales of 1-D): the type is the geometry's, Grid

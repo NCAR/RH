@@ -175,7 +175,7 @@ set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
 set(rh_model atmosmodel freerun getlambda options sortlambda tables modelfiles)
 set(rh_io_srcs abundance brs_xdr getline pops_xdr
-  radrate_xdr readatom readb_xdr readj readmolecule readvalue
+  radrate_xdr readatom readj readmolecule readvalue
   writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr
   writemetal_xdr writemolec_xdr writeopac_xdr writespect_xdr)
 
@@ -208,7 +208,7 @@ add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c
             ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c
             ${RH_SRC}/io/readtables.c ${RH_SRC}/io/readmodelfiles.c ${RH_SRC}/io/datapaths.c
-            ${RH_SRC}/io/readspecies.c)
+            ${RH_SRC}/io/readspecies.c ${RH_SRC}/io/atmosio.c)
 target_link_libraries(rh_io PUBLIC rh)
 
 # The physics tables (Q-74 a): the files of Atoms/ that the core needs are
@@ -265,9 +265,17 @@ target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 # the file side, which it links, and the program side of src/program
 # (fatal.c, options.c, stopfile.c), which every program that links it has
 # (rh_program with CLI).
+# rh_program_atmos (Q-74 c): the program's reading of the atmosphere and the
+# boundary radiation (src/program/atmosread.c: rh_io parses, the geometry's
+# build_atmos and assign_boundary build). Linked by rh_program_main and by the
+# test drivers that read an atmosphere (twosolves, stoptest).
+add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c)
+target_include_directories(rh_program_atmos PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
+target_link_libraries(rh_program_atmos PUBLIC rh_io)
+
 add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
-target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io)
+target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_program_atmos)
 
 # tomlc17 (third_party/tomlc17, unmodified, MIT): the TOML parser of
 # readtoml.c, built without the warning flags of RH and linked by rh_io only.
@@ -285,12 +293,13 @@ endif()
 
 # --- Programs --------------------------------------------------------------
 
-# rh_program(TARGET NAME [CLI] [NOINSTALL] [GEOMETRY] [MAIN] SOURCES...): an executable
+# rh_program(TARGET NAME [CLI] [NOINSTALL] [GEOMETRY] [MAIN] [ATMOS] SOURCES...): an executable
 # called NAME in the build directory of the current directory (rh: build/rh).
 # It is installed as INSTALL_NAME (default NAME); a test driver (NOINSTALL)
 # is not. GEOMETRY links rh_geometry (Q-73): the programs of the
 # geometries and the drivers that use one, not the tools. MAIN (Q-73 b) links
-# rh_program_main, the one main (it needs CLI and GEOMETRY). Every program and
+# rh_program_main, the one main (it needs CLI and GEOMETRY). ATMOS links
+# rh_program_atmos (and so rh_io), for a driver that reads an atmosphere. Every program and
 # tool gets the program side of src/program (Q-60): fatal.c, the end of a run on an error, which librh.a does not contain;
 # with CLI also RH's command line (options.c, GNU options, Q-61) and the stop
 # request STOP_RH (stopfile.c, Q-52).
@@ -310,7 +319,7 @@ add_custom_target(rh_version ALL
   VERBATIM)
 
 function(rh_program target name)
-  cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY;MAIN" "INSTALL_NAME" "" ${ARGN})
+  cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY;MAIN;ATMOS" "INSTALL_NAME" "" ${ARGN})
   set(program_sources ${RH_SRC}/program/fatal.c)
   if(P_CLI)
     list(APPEND program_sources ${RH_SRC}/program/options.c
@@ -323,8 +332,12 @@ function(rh_program target name)
   set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
   target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
                              ${RH_SRC}/program ${RH_GENERATED_DIR})
-  if(NOT P_MAIN) # rh_program_main links rh_io (a second mention: ld warns)
+  # MAIN and ATMOS bring rh_io with them (a second mention: ld warns)
+  if(NOT P_MAIN AND NOT P_ATMOS)
     target_link_libraries(${target} PRIVATE rh_io)
+  endif()
+  if(P_ATMOS)
+    target_link_libraries(${target} PRIVATE rh_program_atmos)
   endif()
   if(P_GEOMETRY)
     target_link_libraries(${target} PRIVATE rh_geometry)
@@ -392,6 +405,19 @@ add_test(NAME librh_no_files
                  -DSTRICT_STALE=${RH_STRICT_STALE}
                  -P ${PROJECT_SOURCE_DIR}/tests/check_no_files.cmake)
 set_tests_properties(librh_no_files PROPERTIES LABELS unit)
+
+# The geometry archives are core too for phase 5 (Q-74 c): the same check on each,
+# with its allow-list. POSITIVE is a symbol every geometry archive uses (nm cannot
+# see builtins; abort is not called by the geometries themselves). rh_geometry_select
+# (select.c) holds no file call and is not checked.
+foreach(g 1d 2d 3d)
+  add_test(NAME geom${g}_no_files
+           COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh_geom${g}>
+                   -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/geom${g}_file_allowlist.txt
+                   -DSTRICT_STALE=${RH_STRICT_STALE} -DPOSITIVE=Fail -DMIN_SYMBOLS=50
+                   -P ${PROJECT_SOURCE_DIR}/tests/check_no_files.cmake)
+  set_tests_properties(geom${g}_no_files PROPERTIES LABELS unit)
+endforeach()
 
 # --- End-to-end tests ---------------------------------------------------------
 # Whole runs of the programs on problems with exact properties (label

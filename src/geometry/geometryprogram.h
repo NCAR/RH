@@ -23,6 +23,7 @@
 #include <stddef.h>
 
 #include "inputs.h"
+#include "atmosio.h"
 
 struct Geometry;
 struct GeometryOps;
@@ -43,13 +44,22 @@ typedef struct GeometryProgram {
 	void (*link_geometry)(RHState *rh);
 	RH_NODISCARD rh_status (*init_rays)(RHState *rh);
 
-	/* the atmosphere: MULTIatmos of 1-D, readAtmos of 2-D and 3-D */
-	RH_NODISCARD rh_status (*read_atmos)(RHState *rh);
+	/* the atmosphere from what the program parsed of its file (atmosio.h;
+	   Q-74 c): the core builds rh->atmos and the grid, and writes in
+	   the reader context the boundary radiation that the file holds
+	   after the atmosphere (BoundaryPlan). It adopts the arrays of
+	   *ad. The program parses before, and calls this at the time the
+	   atmosphere was read (rhReadAtmosphere, program/atmosread.c) */
+	RH_NODISCARD rh_status (*build_atmos)(RHState *rh, AtmosData *ad, AtmosReader *ctx);
 	void (*Bproject)(RHState *rh);
 
 	/* the mesh of the stencils: NULL in 1-D */
 	RH_NODISCARD rh_status (*fill_mesh)(RHState *rh, struct Geometry *geometry);
-	RH_NODISCARD rh_status (*get_boundary)(RHState *rh);
+
+	/* the boundary radiation, parsed by the program after SortLambda
+	   (it needs Nspect and Nrays; rhReadBoundary), becomes the grid's;
+	   adopts the arrays of *bd */
+	RH_NODISCARD rh_status (*assign_boundary)(RHState *rh, BoundaryData *bd);
 
 	/* the depth scales (the column mass and tau scales of the atmosphere,
 	   the hydrostatic equilibrium): 1-D only, NULL else */

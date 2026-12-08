@@ -12,6 +12,7 @@
 #define __GEOMETRY_H__
 
 #include "stokesgrid.h"
+#include "atmosio.h"
 
 /* --- Defines structures to contain the angle quadrature and
 	   interpolation mesh for 3-D Cartesian version. --  ------------ */
@@ -74,7 +75,11 @@ typedef struct {
 
 /* --- Associated function prototypes --               -------------- */
 
-RH_NODISCARD rh_status readAtmos_3D(RHState *rh);
+/* --- The atmosphere and the boundary radiation the program parsed (atmosio.h),
+	   built into rh->atmos and the grid (Q-74 c) -- ---------------------------- */
+
+RH_NODISCARD rh_status buildAtmos_3D(RHState *rh, AtmosData *ad, AtmosReader *ctx);
+RH_NODISCARD rh_status assignBoundary_3D(RHState *rh, BoundaryData *bd);
 /* --- The two parts of what a program frees (Q-68): freeGeometry_3D frees
 	   what the Geometry owns (the stencils and long characteristics,
 	   counted by the rays and the grid), freeGrid_3D what the grid owns:
@@ -95,7 +100,6 @@ void freeGrid_3D(RHState *rh);
 RH_NODISCARD rh_status initRays_3D(RHState *rh);
 void                   linkGeometry_3D(RHState *rh);
 RH_NODISCARD rh_status fillMesh_3D(RHState *rh, Geometry *geometry);
-RH_NODISCARD rh_status getBoundary_3D(RHState *rh);
 RH_NODISCARD rh_status writeFlux_3D(RHState *rh, char *fileName);
 void                   Bproject_3D(RHState *rh);
 

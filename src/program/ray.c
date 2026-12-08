@@ -41,6 +41,8 @@
 #include "xdr.h"
 #include "state.h"
 #include "geometryprogram.h"
+#include "atmosio.h"
+#include "atmosread.h"
 
 /* ------- begin -------------------------- checkWavelengths.c ------ */
 
@@ -179,7 +181,7 @@ done:
 
 /* ------- begin -------------------------- rhRunRay.c -------------- */
 
-rh_status rhRunRay(RHState *rh, const GeometryProgram *gp)
+rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 {
 	const char       *who = (rh->commandline.program) ? rh->commandline.program : "rhRunRay";
 	const RayOptions *ray = &rh->options.ray;
@@ -192,8 +194,7 @@ rh_status rhRunRay(RHState *rh, const GeometryProgram *gp)
 	getCPU(rh, 1, TIME_START, NULL);
 	RH_TRY(gp->init_rays(rh));
 	RH_TRY(readAbundance(rh));
-	RH_TRY(gp->read_atmos(rh));
-	RH_TRY(parseNonIce(rh)); /* the NON_ICE file, for this atmosphere (Q-74 b) */
+	RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
 
 	if ((rh->atmos.Stokes && rh->model.input.StokesMode == FIELD_FREE) || rh->model.input.backgr_pol) {
 
@@ -219,7 +220,7 @@ rh_status rhRunRay(RHState *rh, const GeometryProgram *gp)
 	RH_TRY(SortLambda(rh));
 	RH_TRY(checkWavelengths(rh, who));
 
-	if (gp->ray_reads_boundary) RH_TRY(gp->get_boundary(rh));
+	if (gp->ray_reads_boundary) RH_TRY(rhReadBoundary(rh, gp, ctx));
 
 	/* --- Open file with background opacities --        -------------- */
 
@@ -253,6 +254,17 @@ rh_status rhRunRay(RHState *rh, const GeometryProgram *gp)
 	RH_TRY(writeRay(rh, gp, who));
 	printTotalCPU(rh);
 	return RH_OK;
+}
+
+rh_status rhRunRay(RHState *rh, const GeometryProgram *gp)
+{
+	AtmosReader ctx;
+	rh_status   status;
+
+	atmosReaderInit(&ctx);
+	status = runRayBody(rh, gp, &ctx);
+	atmosReaderClose(&ctx);
+	return status;
 }
 /* ------- end ---------------------------- rhRunRay.c -------------- */
 

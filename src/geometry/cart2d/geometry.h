@@ -12,6 +12,7 @@
 #include <math.h>
 
 #include "stokesgrid.h"
+#include "atmosio.h"
 
 /* --- Defines structures to contain the angle quadrature and
 	   interpolation mesh for 2-D Cartesian version. -- ------------- */
@@ -102,7 +103,11 @@ void                   Bproject_2D(RHState *rh);
 double                 vproject_2D(RHState *rh, int k, int mu);
 double                 RII_2D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2);
 RH_NODISCARD rh_status writeGeometry_2D(RHState *rh, Geometry *geometry);
-RH_NODISCARD rh_status readAtmos_2D(RHState *rh);
+/* --- The atmosphere and the boundary radiation the program parsed (atmosio.h),
+	   built into rh->atmos and the grid (Q-74 c) -- ---------------------------- */
+
+RH_NODISCARD rh_status buildAtmos_2D(RHState *rh, AtmosData *ad, AtmosReader *ctx);
+RH_NODISCARD rh_status assignBoundary_2D(RHState *rh, BoundaryData *bd);
 /* --- The two parts of what a program frees (Q-68): freeGeometry_2D frees
 	   what the Geometry owns (the stencils and long characteristics,
 	   counted by the rays and the grid), freeGrid_2D what the grid owns:
@@ -115,13 +120,12 @@ RH_NODISCARD rh_status readAtmos_2D(RHState *rh);
 void freeGeometry_2D(RHState *rh, Geometry *geometry);
 void freeGrid_2D(RHState *rh);
 
-RH_NODISCARD rh_status getBoundary_2D(RHState *rh);
-void                   setStencilWeights(Stencil *stencil, enum direction direction,
-										 const double h[3]);
-void                   StokesK_2D(RHState *rh, StokesGrid *sg, Stencil *st, enum direction direction,
-								  double chi_I, double K[4][4]);
-void                   Interp_Stokes_2D(StokesGrid *sg, enum stokes_vector v, Stencil *st,
-										enum direction direction, double out[4]);
+void setStencilWeights(Stencil *stencil, enum direction direction,
+					   const double h[3]);
+void StokesK_2D(RHState *rh, StokesGrid *sg, Stencil *st, enum direction direction,
+				double chi_I, double K[4][4]);
+void Interp_Stokes_2D(StokesGrid *sg, enum stokes_vector v, Stencil *st,
+					  enum direction direction, double out[4]);
 
 /* --- Interpolation at the up- and downwind points, inline: the
 	   formal solvers call it five times per point with one stencil

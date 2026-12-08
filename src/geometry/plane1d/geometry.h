@@ -9,6 +9,8 @@
 #ifndef __GEOMETRY_H__
 #define __GEOMETRY_H__
 
+#include "atmosio.h"
+
 /* --- Define geometric quantities for 1-D plane-parallel version --  */
 
 enum boundcond { IRRADIATED,
@@ -50,8 +52,11 @@ RH_NODISCARD rh_status convertScales(RHState *rh, Geometry *geometry);
 
 RH_NODISCARD rh_status initRays_1D(RHState *rh);
 void                   linkGeometry_1D(RHState *rh);
-RH_NODISCARD rh_status getBoundary_1D(RHState *rh);
-RH_NODISCARD rh_status MULTIatmos(RHState *rh);
+/* --- The atmosphere and the boundary radiation the program parsed (atmosio.h),
+	   built into rh->atmos and the grid (Q-74 c) -- ---------------------------- */
+
+RH_NODISCARD rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx);
+RH_NODISCARD rh_status assignBoundary_1D(RHState *rh, BoundaryData *bd);
 /* --- The two parts of what a program frees (Q-68): freeGeometry_1D frees
 	   what the Geometry owns (nothing in 1-D), freeGrid_1D what the grid
 	   owns: the depth scales, velocities and boundary radiation of the

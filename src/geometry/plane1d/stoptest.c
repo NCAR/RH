@@ -45,6 +45,8 @@
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
+#include "atmosio.h"
+#include "atmosread.h"
 
 enum StopMode { MODE_NONE,
 				MODE_BOUNDARY,
@@ -62,7 +64,8 @@ static Grid                   grid_data;
 static Geometry               geometry_data;
 static RHState                rh_state = RH_STATE_INIT(ONE_D_PLANE, &grid_data, &geometry_data);
 static RHState *const         rh       = &rh_state;
-static const GeometryProgram *gp; /* of the topology of rh (rhSelectGeometry) */
+static const GeometryProgram *gp;     /* of the topology of rh (rhSelectGeometry) */
+static AtmosReader            reader; /* the atmosphere file between the atmosphere and the boundary (Q-74 c) */
 
 /* ------- begin -------------------------- testPoll.c -------------- */
 
@@ -124,13 +127,13 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
-	ExitOnError(rh, gp->read_atmos(rh));
-	ExitOnError(rh, parseNonIce(rh)); /* the NON_ICE file, for this atmosphere (Q-74 b) */
+	atmosReaderInit(&reader);
+	ExitOnError(rh, rhReadAtmosphere(rh, gp, &reader)); /* parsed, built, NON_ICE decoded (Q-74 b, c) */
 	if (rh->atmos.Stokes) gp->Bproject(rh);
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
-	ExitOnError(rh, gp->get_boundary(rh));
+	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
 	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
 	ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
 	ExitOnError(rh, getProfiles(rh));
@@ -158,6 +161,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, writeSpectrum(rh));
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
+	atmosReaderClose(&reader);
 	gp->free_geometry(rh, rh->solver.geometry);
 
 	gp->free_grid(rh);

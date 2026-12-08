@@ -170,8 +170,6 @@ void freeAtmosphere(RHState *rh)
 	rh->atmos.T = rh->atmos.ne = rh->atmos.vturb = rh->atmos.nHtot = NULL;
 	rh->atmos.B = rh->atmos.gamma_B = rh->atmos.chi_B = NULL;
 	rh->atmos.N                                       = NULL;
-	if (rh->atmos.fp_atmos != NULL) fclose(rh->atmos.fp_atmos);
-	rh->atmos.fp_atmos = NULL;
 }
 /* ------- end ---------------------------- freeAtmosphere.c -------- */
 

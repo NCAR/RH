@@ -98,6 +98,9 @@ target_link_libraries(test_readers PRIVATE rh_io)
 target_compile_definitions(test_readers PRIVATE
   RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 rh_unit_test(test_xdrio test_xdrio.c)
+rh_unit_test(test_atmosio test_atmosio.c)
+target_link_libraries(test_atmosio PRIVATE rh_io)
+target_link_libraries(test_xdrio PRIVATE rh_io)
 
 # The error paths of the geometry code (Q-59), once per geometry
 rh_unit_test(test_geometry_errors_1d test_geometry_errors.c)
@@ -105,6 +108,9 @@ rh_unit_test(test_geometry_errors_2d GEOMETRY cart2d TOPOLOGY TWO_D_PLANE
   test_geometry_errors.c)
 rh_unit_test(test_geometry_errors_3d GEOMETRY cart3d TOPOLOGY THREE_D_PLANE
   test_geometry_errors.c)
+foreach(g 1d 2d 3d)
+  target_link_libraries(test_geometry_errors_${g} PRIVATE rh_program_atmos)
+endforeach()
 target_compile_definitions(test_geometry_errors_1d PRIVATE GEOM_1D
   RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_compile_definitions(test_geometry_errors_2d PRIVATE GEOM_2D

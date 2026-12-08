@@ -17,8 +17,9 @@
 		  open;
 	   -- readJgas: Jgas.dat missing and too short (the file is closed);
 	   -- readJlambda from a file that is not open;
-	   -- readB: "none", a file that does not open, and one that is
-		  empty (the file is closed);
+	   -- readB (rh_io, Q-74 c): "none", a file that does not open, one
+		  that is empty (the file is closed, the arrays freed) and two
+		  that are complete, XDR and native;
 	   -- readRadRate and readBRS of files that do not exist (the NON_ICE
 		  file molecules.out is read by the program, Q-74 b: test_readers);
 		  writeMolecules, writeAtmos, writeSpectrum and
@@ -40,6 +41,7 @@
 #include "error.h"
 #include "xdr.h"
 #include "state.h"
+#include "atmosio.h"
 #include "check.h"
 
 #define MISSING   "no_such_directory/no_such.file"
@@ -178,31 +180,59 @@ static void testJ(void)
 
 static void testReadB(void)
 {
-	bool_t stokes = TRUE;
-	int    nopen  = openFds();
-	int    Nspace = rh->atmos.Nspace;
+	FieldData field;
+	int       nopen = openFds(), k;
+	double    values[3 * NSPACE];
+	FILE     *fp;
+	XDR       xdrs;
 
-	rh->atmos.Nspace = NSPACE;
 	strcpy(rh->model.input.Stokes_input, "none");
-	CHECK(readB(rh, &stokes) == RH_OK && !stokes, "%s", "readB of \"none\"");
+	CHECK(readB(rh, NSPACE, &field) == RH_OK && !field.present && field.B == NULL, "%s",
+		  "readB of \"none\"");
 
 	strcpy(rh->model.input.Stokes_input, MISSING);
-	expectError(readB(rh, &stokes), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
+	expectError(readB(rh, NSPACE, &field), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
 				nopen, "magnetic field missing");
+	CHECK(!field.present && field.B == NULL, "%s", "a field that did not open is present");
 
 	writeBytes("empty.B", "", 0);
 	strcpy(rh->model.input.Stokes_input, "empty.B");
 	rh->model.input.xdr_endian = FALSE;
-	expectError(readB(rh, &stokes), RH_E_DATA, "readB",
+	expectError(readB(rh, NSPACE, &field), RH_E_DATA, "readB",
 				"Unable to read from input file empty.B", nopen, "magnetic field empty");
-	free(rh->atmos.B);
-	free(rh->atmos.gamma_B);
-	free(rh->atmos.chi_B);
-	rh->atmos.B       = NULL;
-	rh->atmos.gamma_B = NULL;
-	rh->atmos.chi_B   = NULL;
-	rh->atmos.Nspace  = Nspace;
+	CHECK(!field.present && field.B == NULL && field.gamma_B == NULL && field.chi_B == NULL, "%s",
+		  "a field that did not read keeps arrays");
 	remove("empty.B");
+
+	/* --- Complete files: three records of NSPACE doubles, native and XDR --- */
+
+	for (k = 0; k < 3 * NSPACE; k++) values[k] = 0.125 * (k + 1);
+	writeBytes("native.B", (const char *) values, sizeof(values));
+	strcpy(rh->model.input.Stokes_input, "native.B");
+	CHECK(readB(rh, NSPACE, &field) == RH_OK && field.present, "%s", "native field not read");
+	CHECK(field.B[0] == values[0] && field.gamma_B[NSPACE - 1] == values[2 * NSPACE - 1] &&
+			  field.chi_B[1] == values[2 * NSPACE + 1],
+		  "%s", "native field values");
+	freeFieldData(&field);
+
+	fp = fopen("xdr.B", "w");
+	CHECK(fp != NULL, "%s", "cannot create xdr.B");
+	if (fp != NULL) {
+		xdrstdio_create(&xdrs, fp, XDR_ENCODE);
+		for (k = 0; k < 3 * NSPACE; k++) xdr_double(&xdrs, &values[k]);
+		xdr_destroy(&xdrs);
+		fclose(fp);
+	}
+	strcpy(rh->model.input.Stokes_input, "xdr.B");
+	rh->model.input.xdr_endian = TRUE;
+	CHECK(readB(rh, NSPACE, &field) == RH_OK && field.present, "%s", "XDR field not read");
+	CHECK(field.B[2] == values[2] && field.gamma_B[0] == values[NSPACE] &&
+			  field.chi_B[NSPACE - 1] == values[3 * NSPACE - 1],
+		  "%s", "XDR field values");
+	freeFieldData(&field);
+	CHECK(openFds() == nopen, "%s", "readB left a file open");
+	remove("native.B");
+	remove("xdr.B");
 }
 
 static void testOthers(void)
