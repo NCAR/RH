@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the errors of the TOML reader (Q-72 b2).
 
-usage: toml_errors.py --rhf1d P --rhsc2d P --rhsc3d P [--src DIR] [--work DIR] [-v]
+usage: toml_errors.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 Each case edits the TOML twin of tests/rhtest/tomlcases.py once and runs the
 program: it must stop at readInput with status 70, name the problem (and,
@@ -35,6 +35,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest import tomlcases
 from rhtest.check import Checker
+from rhtest import cli
 from rhtest.cli import parse
 from rhtest.run import EXIT_FATAL
 from rhtest.workdir import WorkDir
@@ -90,18 +91,10 @@ case("two_problems", "1d", [rep("threads = 1", 'threads = "four"\nbogus = 1')], 
 case("missing_file", "1d", [], None, "Unable to open")
 
 # --- run, geometry (L2b: the geometry names in the messages)
-case("geometry_mismatch", "1d", [rep("plane_1d", "plane_2d")], 'geometry = "plane_2d"',
-     'run.geometry = "plane_2d", but this program is for plane_1d')
-case("geometry_mismatch_2d", "2d", [rep("plane_2d", "plane_3d")], 'geometry = "plane_3d"',
-     'run.geometry = "plane_3d", but this program is for plane_2d')
 case("geometry_unknown", "1d", [rep("plane_1d", "plane_4d")], 'geometry = "plane_4d"',
      'run.geometry = "plane_4d" is not one of "plane_1d", "plane_2d" and "plane_3d"')
-case("mode_mismatch", "1d", [add('geometry = "plane_1d"', 'mode = "gcheck"')], 'mode = "gcheck"',
-     'run.mode = "gcheck", but this program is for mode "run"')
 case("mode_unknown", "2d", [add('geometry = "plane_2d"', 'mode = "fast"')], 'mode = "fast"',
      'run.mode = "fast" is not one of "run", "gcheck" and "ray"')
-case("mode_ray", "1d", [add('geometry = "plane_1d"', 'mode = "ray"')], 'mode = "ray"',
-     'run.mode = "ray", but this program is for mode "run"')
 case("ray_table_in_run_mode", "1d", [rep("[prd]", "[ray]\nmuz = 0.5\n\n[prd]")], "muz = 0.5",
      '[ray] is for run.mode = "ray" (this run\'s mode is "run")')
 case("ray_key_wrong_type", "1d", [rep("[prd]", '[ray]\nmuz = "up"\n\n[prd]')], 'muz = "up"',
@@ -326,7 +319,7 @@ for name, (case, edits, offending, needles) in CASES.items():
     toml_name = "run.toml"
     if name == "missing_file":
         toml_name = "absent.toml"
-    r = subprocess.run([PROGRAM[case], "-i", toml_name], cwd=d, stdout=subprocess.PIPE,
+    r = subprocess.run(cli.argv(PROGRAM[case], "-i", toml_name), cwd=d, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, text=True, timeout=120)
     flat = " ".join(r.stdout.split())
     ck.check(r.returncode == EXIT_FATAL and ("readConfigToml" in flat or name == "missing_file"),
@@ -344,7 +337,7 @@ for name, (case, edits, offending, needles) in CASES.items():
 # an integer is accepted for a float
 d = tomlcases.setup(work, "int_for_float", "1d", "toml",
                     [rep("vmicro_kms = 3.0", "vmicro_kms = 3"), rep("n_max_iter = 3", "n_max_iter = 1")])
-r = subprocess.run([a.rhf1d, "-i", "run.toml", "--show-config"], cwd=d, stdout=subprocess.PIPE,
+r = subprocess.run(cli.argv(a.rhf1d, "-i", "run.toml", "--show-config"), cwd=d, stdout=subprocess.PIPE,
                    stderr=subprocess.PIPE, text=True, timeout=120)
 ck.check(r.returncode == 0 and "vmicro_kms = 3.0" in r.stdout,
          "an integer is accepted for a float", f"(status {r.returncode}) {r.stderr[-400:]}")

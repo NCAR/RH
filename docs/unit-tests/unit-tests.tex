@@ -1044,9 +1044,9 @@ Mg\,\textsc{i}+\textsc{ii} (76 levels) & $3.4\times10^{-2}$ & $3.4\times10^{-2}$
 \end{table}
 
 %======================================================================
-\section{End to end: rhf1d with a fictional atom}\label{sec:e2e}
+\section{End to end: rh in 1-D with a fictional atom}\label{sec:e2e}
 \code{tests/e2e/stokes\_1d.py} (\code{ctest -L e2e}) runs the whole of
-\code{rhf1d}: reading the atom and the field, \code{Bproject},
+\code{rh --geometry=plane\_1d}: reading the atom and the field, \code{Bproject},
 \code{Zeeman}, the profiles, the opacities and the polarized solver. The
 atom \code{TI\_fict.atom} has two lines from a $^2S_{1/2}$ ground level,
 analogues of the sodium D lines at made-up energies (588.24 and

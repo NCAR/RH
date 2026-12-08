@@ -19,16 +19,20 @@ of the system.
 cmake -B build
 cmake --build build -j
 ctest --test-dir build                    # unit tests; the programs start cleanly
-cmake --install build --prefix ~/rh       # optional: ~/rh/bin/rhf1d, ...
+cmake --install build --prefix ~/rh       # optional: ~/rh/bin/rh
 ```
 
-The programs are built in `build/rhf1d/rhf1d`, `build/rhsc2d/rhsc2d` and
-`build/rhsc3d/rhsc3d`, next to the auxiliary
-programs of each geometry (`solveray`, `backgrcontr`, ...); the atomic-data
-tools are in `build/tools/`. Run a program from a run directory, e.g.
-`cd examples/rhf1d && ../../build/rhf1d/rhf1d`. Installed, the auxiliary
-programs that exist for several geometries get a suffix (`solveray_1d`,
-`solveray_2d`, ...).
+There is one program, `build/rh`. It runs one of the three geometries
+(`plane_1d`, `plane_2d`, `plane_3d`) in one of three modes (`run`, the default;
+`gcheck`, the checks of the map G; `ray`, one ray of a converged model), chosen
+by `--geometry=` and `--mode=` or by `run.geometry` and `run.mode` of a TOML
+configuration. A legacy keyword file needs `--geometry`. The atomic-data tools
+are in `build/tools/`. Run it from a run directory, e.g.
+`cd examples/rhf1d && ../../build/rh --geometry=plane_1d keyword.input`
+(`../../build/rh --geometry=plane_1d` reads `keyword.input` by default).
+The earlier programs `rhf1d`, `rhsc2d`, `rhsc3d`, `gcheck_*d` and `solveray_*d`
+are gone (the example directories keep their names); `chartflow` and
+`backgrcontr` were retired with them.
 
 The default build type is `RelWithDebInfo` (`-O3 -g`). Options, given as
 `-D<option>=<value>` when configuring:
@@ -64,21 +68,25 @@ the whole tree.
 
 ## Command line
 
-Every program (`rhf1d`, `rhsc2d`, `rhsc3d`, `solveray`, `backgrcontr`,
-`chartflow`, the `gcheck` programs) takes the same GNU-style options:
+`rh [OPTION]... [INPUT]` takes GNU-style options:
 
 | Option | Meaning |
 |---|---|
-| `-i FILE`, `--input=FILE` | read the keywords from FILE (default `keyword.input`) |
+| `-i FILE`, `--input=FILE` | read the keywords from FILE (default `keyword.input`); the file may also be given as the argument INPUT; a name ending in `.toml` is read as a TOML configuration |
+| `--geometry=NAME` | `plane_1d`, `plane_2d` or `plane_3d` (`run.geometry` of a TOML file; required for a keyword file) |
+| `--mode=NAME` | `run` (default), `gcheck` or `ray` (`run.mode` of a TOML file) |
 | `-l FILE`, `--logfile=FILE` | write the log to FILE instead of standard error |
 | `-q`, `--quiet` | leave out the messages (warnings and errors stay) |
 | `-s`, `--show-keywords` | print the keywords and their values, then exit |
+| `--show-config` | print the configuration read, as TOML, then exit |
+| `--convert` | write the TOML configuration equivalent to a keyword file, then exit |
 | `-h`, `--help` | print the options and exit |
 | `-V`, `--version` | print the version and exit |
 
-The `gcheck` programs also take the options of their checks of the map G
+In gcheck mode `rh` also takes the options of the checks of the map G
 (`--steps`, `--lag`, `--ecnoise`, `--necn`, `--fd`, `--fdmax`,
-`--perturb`); `--help` lists them. Long options can be abbreviated as long
+`--perturb`); `--help` lists them. In ray mode the direction and the
+wavelengths come from `ray.input` (keyword file) or the `[ray]` table (TOML). Long options can be abbreviated as long
 as they are unambiguous. The single-hyphen forms of earlier versions
 (`-input`, `-logfile`, `-showkeywords`, ...) are no longer accepted;
 `docs/rhmanual.pdf` (section 4) still describes them until the manual is
@@ -86,8 +94,8 @@ rewritten (Q-19).
 
 ## Exit status
 
-`rhf1d`, `rhsc2d` and `rhsc3d` report the outcome of a run in
-their exit status:
+`rh` reports the outcome of a run in its exit status (ray mode exits with 0,
+64 or 70 only):
 
 | Status | Meaning |
 |---|---|

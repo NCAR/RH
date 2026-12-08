@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of which molecules can be active (B-69).
 
-usage: active_molecules.py --rhf1d PATH [--src DIR] [--work DIR] [-v]
+usage: active_molecules.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 Collisional rates exist only for CO (cocollisions.c, Ayres & Wiedemann
 1989). Until B-69 the collisions were chosen by substring: an ID containing

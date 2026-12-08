@@ -3,7 +3,7 @@
 hand-written run.toml gives byte-for-byte the files of the same run
 configured by keyword.input, atoms.input and molecules.input.
 
-usage: toml_equivalence.py --rhf1d P --rhsc2d P [--src DIR] [--work DIR] [-v]
+usage: toml_equivalence.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 Cases (tests/rhtest/tomlcases.py): the 1-D field-free FAL-C case and a small
 2-D one, a few iterations each; a restart of the 1-D case from the J and Ca II

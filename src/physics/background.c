@@ -87,7 +87,7 @@
  Note: If write_analyze_output == FALSE the auxiliary output files for
 	   the Background Record Structure (BRS), metals, and molecules
 	   are NOT written. This option is used when Background is called
-	   from programs like solveray (formal solution along one specific
+	   from ray mode (rh --mode=ray: formal solution along one specific
 	   ray) in cases with moving atmospheres (angle-dependent opacity).
 
  Note: If equilibria_only is set to TRUE only the electron density,

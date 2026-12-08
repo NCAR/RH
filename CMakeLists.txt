@@ -246,10 +246,8 @@ target_link_libraries(rh_geometry_select PUBLIC rh_geom1d rh_geom2d rh_geom3d)
 add_library(rh_geometry INTERFACE)
 target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 
-# rh_program_main (Q-73 b): the one main of the programs (src/program/run.c:
-# rhProgramMain, rhRunProgram), for rh and the six programs that are rh with
-# a geometry and a mode fixed (rhf1d, rhsc2d, rhsc3d and their gcheck
-# programs). Program layer, so outside librh.a; it calls the geometries and
+# rh_program_main (Q-73 b): the main of rh (src/program/run.c: rhProgramMain,
+# rhRunProgram, ray.c). Program layer, so outside librh.a; it calls the geometries and
 # the file side, which it links, and the program side of src/program
 # (fatal.c, options.c, stopfile.c), which every program that links it has
 # (rh_program with CLI).
@@ -274,10 +272,9 @@ endif()
 # --- Programs --------------------------------------------------------------
 
 # rh_program(TARGET NAME [CLI] [NOINSTALL] [GEOMETRY] [MAIN] SOURCES...): an executable
-# called NAME in the build directory of the current geometry
-# (build/rhf1d/solveray, ...). It is installed as INSTALL_NAME (default NAME),
-# since several geometries have programs of the same name; a test driver
-# (NOINSTALL) is not. GEOMETRY links rh_geometry (Q-73): the programs of the
+# called NAME in the build directory of the current directory (rh: build/rh).
+# It is installed as INSTALL_NAME (default NAME); a test driver (NOINSTALL)
+# is not. GEOMETRY links rh_geometry (Q-73): the programs of the
 # geometries and the drivers that use one, not the tools. MAIN (Q-73 b) links
 # rh_program_main, the one main (it needs CLI and GEOMETRY). Every program and
 # tool gets the program side of src/program (Q-60): fatal.c, the end of a run on an error, which librh.a does not contain;
@@ -329,24 +326,21 @@ function(rh_program target name)
   endif()
 endfunction()
 
-# The geometries live in src/geometry/; their programs keep their build
-# directories (build/rhf1d/rhf1d, ...), where the test scripts look for them.
-add_subdirectory(src/geometry/plane1d rhf1d)
-add_subdirectory(src/geometry/cart2d rhsc2d)
-add_subdirectory(src/geometry/cart3d rhsc3d)
 # The one program, build/rh (the target is rh_main: rh is the library)
 rh_program(rh_main rh CLI GEOMETRY MAIN ${RH_SRC}/program/rh.c)
+# The two test drivers (twosolves, stoptest), in build/rhf1d
+add_subdirectory(src/geometry/plane1d rhf1d)
 if(RH_BUILD_TOOLS)
   add_subdirectory(tools)
 endif()
 
 # --- Smoke tests -----------------------------------------------------------
-# Each program, run where it finds no input, must fail cleanly with RH's
+# The program, run where it finds no input, must fail cleanly with RH's
 # own error message rather than crash. The physics regression suite is
 # tests/run_tests.py.
 
 enable_testing()
-foreach(prog rhf1d rhsc2d rhsc3d rh_main)
+foreach(prog rh_main)
   add_test(NAME start_${prog} COMMAND ${prog}
            WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
   set_tests_properties(start_${prog} PROPERTIES
@@ -403,52 +397,28 @@ if(Python3_Interpreter_FOUND)
       LABELS e2e TIMEOUT 900
       ENVIRONMENT TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
   endfunction()
-  rh_add_e2e(stokes_1d stokes_1d
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(prd_hybrid prd_hybrid
-      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
-      --rhsc3d $<TARGET_FILE:rhsc3d>)
-  rh_add_e2e(solver_g solver_g
-      --rhf1d $<TARGET_FILE:rhf1d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
-      --gcheck2d $<TARGET_FILE:rhsc2d_gcheck>)
-  rh_add_e2e(solver_anderson solver_anderson
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(convergence_report convergence_report
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(solver_default solver_default
-      --rhf1d $<TARGET_FILE:rhf1d>
-      --rhsc2d $<TARGET_FILE:rhsc2d> --rhsc3d $<TARGET_FILE:rhsc3d>)
-  rh_add_e2e(solveray_cosines solveray_cosines
-      --rhsc2d $<TARGET_FILE:rhsc2d>
-      --solveray2d $<TARGET_FILE:rhsc2d_solveray>
-      --solveray3d $<TARGET_FILE:rhsc3d_solveray>)
-  rh_add_e2e(solver_newton solver_newton
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(solver_ng_restart solver_ng_restart
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(hydrostatic_final hydrostatic_final
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(pops_file pops_file
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(passive_atoms passive_atoms
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(molecules_input molecules_input
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(active_molecules active_molecules
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(formal_failure formal_failure
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(cli_options cli_options
-      --rhf1d $<TARGET_FILE:rhf1d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
-      --solveray1d $<TARGET_FILE:rhf1d_solveray>)
-  rh_add_e2e(solver_failure_2d solver_failure_2d
-      --rhsc2d $<TARGET_FILE:rhsc2d>)
+  rh_add_e2e(stokes_1d stokes_1d --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(prd_hybrid prd_hybrid --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_g solver_g --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_anderson solver_anderson --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(convergence_report convergence_report --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_default solver_default --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solveray_cosines solveray_cosines --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_newton solver_newton --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_ng_restart solver_ng_restart --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(hydrostatic_final hydrostatic_final --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(pops_file pops_file --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(passive_atoms passive_atoms --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(molecules_input molecules_input --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(active_molecules active_molecules --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(formal_failure formal_failure --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(cli_options cli_options --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_failure_2d solver_failure_2d --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(stop_path stop_path
       --stoptest $<TARGET_FILE:rhf1d_stoptest>)
   rh_add_e2e(two_solves two_solves
-      --twosolves $<TARGET_FILE:rhf1d_twosolves> --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(opacity_fudge opacity_fudge
-      --rhf1d $<TARGET_FILE:rhf1d>)
+      --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
   # The 3-D runs take about 50 s each; under a sanitizer the test keeps the
   # 3-D case at the level of the configuration (--config-only-3d)
   set(rh_program_args)
@@ -456,28 +426,13 @@ if(Python3_Interpreter_FOUND)
     set(rh_program_args --config-only-3d)
   endif()
   rh_add_e2e(rh_program rh_program
-      --rh $<TARGET_FILE:rh_main> --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
-      --rhsc3d $<TARGET_FILE:rhsc3d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
-      --gcheck2d $<TARGET_FILE:rhsc2d_gcheck>
-      --solveray1d $<TARGET_FILE:rhf1d_solveray> --solveray2d $<TARGET_FILE:rhsc2d_solveray>
-      --solveray3d $<TARGET_FILE:rhsc3d_solveray> ${rh_program_args})
-  rh_add_e2e(help_text help_text
-      --rhf1d $<TARGET_FILE:rhf1d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
-      --solveray1d $<TARGET_FILE:rhf1d_solveray>)
-  rh_add_e2e(toml_equivalence toml_equivalence
-      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
-  rh_add_e2e(show_config show_config
-      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
-  rh_add_e2e(convert convert
-      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
-      --rhsc3d $<TARGET_FILE:rhsc3d>)
-  rh_add_e2e(toml_errors toml_errors
-      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
-      --rhsc3d $<TARGET_FILE:rhsc3d>)
-  rh_add_e2e(eddington eddington
-      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
-      --solveray2d $<TARGET_FILE:rhsc2d_solveray>
-      --rhsc3d $<TARGET_FILE:rhsc3d>)
+      --rh $<TARGET_FILE:rh_main> ${rh_program_args})
+  rh_add_e2e(help_text help_text --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(toml_equivalence toml_equivalence --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(show_config show_config --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(convert convert --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(toml_errors toml_errors --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(eddington eddington --rh $<TARGET_FILE:rh_main>)
 
   if(RH_BUILD_TOOLS)
     rh_add_e2e(waveinfo waveinfo

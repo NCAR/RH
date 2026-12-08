@@ -2,10 +2,10 @@
 """End-to-end test of two solves in one process (Q-62; phase 4 of the
 library track, docs/LIBRARY.md 6.3).
 
-usage: two_solves.py --twosolves PATH --rhf1d PATH [--modes M[,M...]|all]
+usage: two_solves.py --twosolves PATH --rh PATH [--modes M[,M...]|all]
                      [--src DIR] [--work DIR]
 
-twosolves (src/geometry/plane1d/twosolves.c) runs the rhf1d sequence twice
+twosolves (src/geometry/plane1d/twosolves.c) runs the rh (plane_1d) sequence twice
 in one process; RH_TWO_SOLVES chooses what the second run reuses:
 
   fresh  a second RHState instance, the whole sequence again
@@ -15,7 +15,7 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          on it (MULTIatmos .. getProfiles), then the solve
   other  as atmos with another atmosphere (an inversion's next column)
   background  the same instance and atmosphere: Background() once more and
-         nothing else; its files are compared with rhf1d's (Q-64: no
+         nothing else; its files are compared with rh (plane_1d)'s (Q-64: no
          longer a use after free). molecules.out differs at rounding
          level (1e-15): Background() is not idempotent, because the
          chemical equilibrium scales hydrogen's populations in place,
@@ -28,7 +28,7 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
   iterate  as atmos with SOLVE_NE = ITERATION (n_e and the background
          iterated; the log compared, chemLastChange included)
   approx  as atmos with PRD_ANGLE_APPROX (Jgas; the driver removes the
-         Jgas.dat of run 1, which rhf1d would read)
+         Jgas.dat of run 1, which rh (plane_1d) would read)
   threads  as atmos with N_THREADS = 2 (Q-68 review): the per-thread
          buffers freed; checked for leaks and the heap only, since the
          files at 2 threads differ from the 1-thread reference in the
@@ -51,7 +51,7 @@ formal solution in full Stokes) with a Kurucz line list of its own (the
 example's kurucz.input lists none: Atoms/Kurucz/gf06302_1564.kur, the four
 lines around 630 nm, so that the line list Background reads is exercised),
 one thread, so that every file is deterministic, and PRINT_CPU = FALSE. The
-reference is rhf1d in a directory of its own with the same input (runs/ref;
+reference is rh (plane_1d) in a directory of its own with the same input (runs/ref;
 for other runs/ref_other: FALA_80, the other 1-D FAL model of the same
 composition, with the example's constant field on its 80 depth points;
 ATMOS_FILE and STOKES_INPUT replaced, everything else the same). The other
@@ -76,7 +76,7 @@ A mode passes when, for each run:
   lines left out: run 1 from the start, run 2 of fresh as a whole, and for
   every mode the part from the solve on, against the reference's log from
   the line where the solve of run 1 begins;
-- its exit status equals rhf1d's;
+- its exit status equals rh (plane_1d)'s;
 - in a build with AddressSanitizer, the heap (Q-68): in use after run 2
   exactly as after run 1 in the modes that solve the same atmosphere
   again (fresh, solve, atmos, iterate, approx, threads; other and grow, with
@@ -239,7 +239,7 @@ def excerpt(lines, n=8):
 
 
 class Reference:
-    """rhf1d in a directory of its own: its status, log and output files."""
+    """rh in a directory of its own: its status, log and output files."""
 
     def __init__(self, name, extra=(), field=False):
         self.dir = run_dir(name, extra)
@@ -249,7 +249,7 @@ class Reference:
         r = execute(a.rhf1d, self.dir).require(ok=RAN)
         problem = log_problem(os.path.join(self.dir, "out.log"))
         if problem:
-            sys.exit(f"rhf1d in {self.dir}: {problem}")
+            sys.exit(f"rh in {self.dir}: {problem}")
         self.status = r.returncode
         self.log = r.stdout.split("\n")
         if self.log and self.log[-1] == "":
@@ -272,7 +272,7 @@ def compare_files(ref, d, sub, optional=()):
     if missing:
         out.append(f"missing {', '.join(missing)}")
     if extra:
-        out.append(f"not written by rhf1d: {', '.join(extra)}")
+        out.append(f"not written by rh: {', '.join(extra)}")
     if differ:
         out.append(f"DIFFER {', '.join(differ)}")
     return out
@@ -319,16 +319,16 @@ def compare_log(ref, part, anchor=None):
     want = ref.log
     if anchor is not None:
         if anchor not in ref.log:
-            return f"rhf1d's log has no line {anchor.strip()!r}"
+            return f"rh's log has no line {anchor.strip()!r}"
         want = ref.log[ref.log.index(anchor):]
         if anchor not in part:
             return f"no line {anchor.strip()!r} in this run's solve"
         part = part[part.index(anchor):]
     for k, (x, y) in enumerate(zip(masked(part), masked(want))):
         if x != y:
-            return f"line {k + 1} of {len(part)}: {x.strip()!r} where rhf1d has {y.strip()!r}"
+            return f"line {k + 1} of {len(part)}: {x.strip()!r} where rh has {y.strip()!r}"
     if len(part) != len(want):
-        return f"{len(part)} lines, rhf1d's {len(want)}"
+        return f"{len(part)} lines, rh's {len(want)}"
     return ""
 
 
@@ -377,7 +377,7 @@ for mode in modes:
             if not any(message in line for line in lines):
                 notes.append(f"{case}: no refusal message:\n      " + "\n      ".join(excerpt(lines)))
         ok = not notes
-        ck.report(ok, "refuse: " + ("run 1 identical to rhf1d, run 2 refused (exit 70) for"
+        ck.report(ok, "refuse: " + ("run 1 identical to rh, run 2 refused (exit 70) for"
                                     " velocities and for a missing field"
                                     if ok else "\n    " + "\n    ".join(notes)), mode)
         continue
@@ -420,7 +420,7 @@ for mode in modes:
             if files:
                 notes.append("run 2 files: " + "; ".join(files))
             if ended[run] != ref.status:
-                notes.append(f"run {run} exit status {ended[run]}, rhf1d {ref.status}")
+                notes.append(f"run {run} exit status {ended[run]}, rh {ref.status}")
             continue
         optional = [f for f in ref.files if f in BACKGROUND_FILES or f.startswith("PRD_")] \
             if mode == "solve" and run == 2 else ()
@@ -437,7 +437,7 @@ for mode in modes:
         if diff:
             notes.append(f"run {run} log from the solve on: {diff}")
         if ended[run] != ref.status:
-            notes.append(f"run {run} exit status {ended[run]}, rhf1d {ref.status}")
+            notes.append(f"run {run} exit status {ended[run]}, rh {ref.status}")
     if len(ended) == 2 and r.returncode != ended[2]:
         # The driver returns the second run's status after freeing the
         # kept model data: an abort there must not pass (Q-64 review)
@@ -459,10 +459,10 @@ for mode in modes:
     else:
         growth = "heap in use not reported (no glibc, no ASan)"
     ok = not notes
-    same = ("run 1 identical to rhf1d, run 2's Background files identical to rhf1d's"
+    same = ("run 1 identical to rh, run 2's Background files identical to rh's"
             if mode == "background" else
             "both runs ended at 2 threads (leaks and heap only)" if mode == "threads" else
-            "both runs identical to rhf1d (files, log, exit status)")
+            "both runs identical to rh (files, log, exit status)")
     ck.report(ok, f"{mode}: " + (same
                                  if ok else "\n    " + "\n    ".join(notes))
               + f"\n    {growth}", mode)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of --convert, the converter keyword.input -> TOML (Q-72 c).
 
-usage: convert.py --rhf1d P --rhsc2d P --rhsc3d P [--src DIR] [--work DIR] [-v]
+usage: convert.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 For the keyword-file cases of tests/rhtest/tomlcases.py (the 1-D field-free
 case, with two Kurucz line lists, restarted with OLD_J from the J and the Ca II
@@ -36,6 +36,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest import tomlcases
 from rhtest.check import Checker
+from rhtest import cli
 from rhtest.cli import parse
 from rhtest.run import EXIT_FATAL, EXIT_USAGE, RAN, execute
 from rhtest.workdir import WorkDir
@@ -55,7 +56,7 @@ except ImportError:
 
 
 def prog(program, d, *args):
-    return subprocess.run([program, *args], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    return subprocess.run(cli.argv(program, *args), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           text=True, timeout=300)
 
 
@@ -220,7 +221,7 @@ if tomllib is not None:
 if sys.platform.startswith("linux") and os.path.exists("/dev/full"):
     d = tomlcases.setup(work, "full_legacy", "1d", "legacy")
     with open("/dev/full", "wb") as full:
-        r = subprocess.run([a.rhf1d, "--convert"], cwd=d, stdout=full, stderr=subprocess.PIPE, text=True,
+        r = subprocess.run(cli.argv(a.rhf1d, "--convert"), cwd=d, stdout=full, stderr=subprocess.PIPE, text=True,
                            timeout=300)
     ck.check(r.returncode == EXIT_FATAL and "Cannot write the converted configuration" in r.stderr,
              "/dev/full: status 70 and a message", f"(status {r.returncode})\n{r.stderr[-400:]}")

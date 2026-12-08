@@ -1,8 +1,13 @@
-Usage: PROG [OPTION]...
-Run RH with the keywords of a keyword file.
+Usage: PROG [OPTION]... [INPUT]
+Run RH in one of its geometries and modes, with the keywords of a keyword file or
+the configuration of a TOML file.
 
-  -i, --input=FILE       read the keywords from FILE (default keyword.input);
-                         a file whose name ends in .toml is read as a TOML configuration
+  -i, --input=FILE       read the keywords from FILE (default keyword.input), or give
+                         the file as an argument; a file whose name ends in .toml is read
+                         as a TOML configuration
+      --geometry=NAME    plane_1d, plane_2d or plane_3d (run.geometry of a TOML file;
+                         required for a keyword file)
+      --mode=NAME        run (default), gcheck or ray (run.mode of a TOML file)
   -l, --logfile=FILE     write the log to FILE instead of standard error
   -q, --quiet            leave out the messages (warnings and errors stay)
   -s, --show-keywords    print the keywords and their values, then exit
@@ -15,7 +20,7 @@ Run RH with the keywords of a keyword file.
   -h, --help             display this help and exit
   -V, --version          output version information and exit
 
-Checks of the map G (docs/SOLVER.md, S-2):
+Checks of the map G (docs/SOLVER.md, S-2; for --mode=gcheck only):
       --steps=N          plain steps of G from the starting state (default 30)
       --lag=N            the earlier state, N steps before the end (default 3)
       --ecnoise=H        estimate the noise of G with ECnoise, relative step H
@@ -27,3 +32,4 @@ Checks of the map G (docs/SOLVER.md, S-2):
 
 Exit status: 0 converged; 1 to 63 completed with problems (1: not converged);
 64 usage error; 70 fatal error.
+Ray mode exits with 0 (success), 64 or 70.

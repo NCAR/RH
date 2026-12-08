@@ -19,7 +19,7 @@
 
 	   Here freeSolver and freeRun; freeAtmosphere, freeModel and
 	   freeTables are in atmosmodel.c, so that a program without a
-	   solver (backgrcontr) links without it. The geometry belongs to
+	   solver (a client that does not solve) links without it. The geometry belongs to
 	   the program (its operations are compiled into each one) and is
 	   freed by the geometry's freeGeometry, before freeRun: it counts
 	   the stencils by the model's rays. The struct layout follows the

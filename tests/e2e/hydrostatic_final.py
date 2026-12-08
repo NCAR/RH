@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the final state of SOLVER = NG with HYDROSTATIC = TRUE (N-16).
 
-usage: hydrostatic_final.py --rhf1d PATH [--src DIR] [--work DIR]
+usage: hydrostatic_final.py --rh PATH [--src DIR] [--work DIR]
 
 H_6 and Ca II active on FAL-C, SOLVE_NE = ITERATION. The hydrostatic step
 (Hydrostatic) rescales only hydrogen to the new nHtot, so a state that is

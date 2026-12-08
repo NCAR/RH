@@ -6,10 +6,14 @@ peak memory, and the difference between the builds.
 
 usage: run_stress.py --tree NAME=DIR [--tree NAME=DIR ...] [options]
 
-  --tree NAME=DIR  a build of RH: a source tree with rhf1d, rhsc2d and
-                   rhsc3d built in place or in build/, or a CMake
+  --tree NAME=DIR  a build of RH: a source tree with rh (or, an older one, rhf1d,
+                   rhsc2d and rhsc3d) built in place or in build/, or a CMake
                    build directory. The first tree is the reference for
                    comparisons.
+  --program auto|old|rh
+                   which programs of the trees to run: rh, or the old ones
+                   (rhf1d/rhf1d, ...); auto (default): rh if a tree has it
+                   (Q-73 c2)
   --only PATTERN   only run cases whose name matches PATTERN (grep -E).
                    Matching cases that --set or a missing --bifrost exclude
                    are listed as "not run" with the reason; when no case is
@@ -170,10 +174,10 @@ def fail(message, stream=sys.stdout):
 
 def parse_args(argv):
     o = dict(trees=[], only="", set="conv", jobs="4", threads="", work=os.path.join(HERE, "work_stress"),
-             list=False, kw="", ref="", bifrost=os.environ.get("RH_BIFROST_DIR", ""))
+             list=False, kw="", ref="", program="auto", bifrost=os.environ.get("RH_BIFROST_DIR", ""))
     with_value = {"--tree": "tree", "--only": "only", "--set": "set", "--jobs": "jobs",
                   "--threads": "threads", "--work": "work", "--kw": "kw", "--ref": "ref",
-                  "--bifrost": "bifrost"}
+                  "--bifrost": "bifrost", "--program": "program"}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -391,7 +395,7 @@ class Stress:
         if err is not None:
             self.append(n, tname, json.dumps({"status": err}))
             return
-        prog = os.path.join(tdir, GEOMDIR[g], GEOMDIR[g])
+        prog = tree.program(tdir, g, self.o["program"])
         run.execute_to_log(prog, d)
         lim = self.iter_limit(d) or "1e-2"
         analyze = os.path.join(HERE, "analyze_run.py")
@@ -427,6 +431,8 @@ class Stress:
 
     def select(self):
         o = self.o
+        if o["program"] not in tree.PROGRAM_KINDS:
+            fail("run_stress.py: --program must be auto, old or rh, not '%s'" % o["program"], sys.stderr)
         if o["set"] not in ("conv", "perf", "all"):
             fail("run_stress.py: --set must be conv, perf or all, not '%s'" % o["set"], sys.stderr)
         if o["only"]:
@@ -473,7 +479,7 @@ class Stress:
             srcs.append(tree.tree_src(d))
             d = tree.tree_bin(d)
             self.dirs.append(d)
-            miss = tree.missing_programs(d)
+            miss = tree.missing_programs(d, o["program"])
             if miss:
                 fail("missing binary: " + miss[0])
         self.ref_src = srcs[0]

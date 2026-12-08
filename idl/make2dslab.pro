@@ -1,6 +1,6 @@
 PRO make2dslab, IRRAD=irrad
 
-  ;; Write a 2-D slab for rhsc2d
+  ;; Write a 2-D slab for rh --geometry=plane_2d
 
   FIXED = 0L  &  PERIODIC = 1L
   IRRADIATED =  0L  &  ZERO = 1L  &  THERMALIZED = 2L

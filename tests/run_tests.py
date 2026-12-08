@@ -10,6 +10,15 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
   --candidate DIR  the build under test, given the same way. Example
                    inputs, Atoms/, Atmos/ and Molecules/ are taken from its
                    source tree.
+  --baseline-program=auto|old|rh
+  --candidate-program=auto|old|rh (or with a space)
+                   which programs of a side to run (Q-73 c2): the one program
+                   `rh` (`rh --geometry=...`), or the old ones (rhf1d/rhf1d, ...:
+                   upstream, builds before Q-73 c). auto (default): rh if the
+                   build has it, else the old ones, so that a base from before
+                   the switch still works. A build that has both (Q-73 c1)
+                   is compared with --baseline-program=old. The --asan build
+                   follows --candidate-program
   --asan DIR       also run the candidate cases with an AddressSanitizer
                    build, e.g. a CMake build directory configured with
                    -DRH_SANITIZE=address
@@ -95,7 +104,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from rhtest import compare, keywords, output, run, tree, workdir      # noqa: E402
+from rhtest import cli, compare, keywords, output, run, tree, workdir      # noqa: E402
 
 HELP = __doc__.split("\n\n(Python 3.8")[0] + "\n"
 USAGE = "\n".join(HELP.split("\n")[:5]) + "\n"
@@ -111,11 +120,14 @@ def fail(message):
 def parse_args(argv):
     """The options, in order, as the old loop read them."""
     o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False, via_toml=False,
-             allow_missing="", tol="", threads="3 8",
+             allow_missing="", tol="", threads="3 8", baseline_program="auto", candidate_program="auto",
              memtol="1.05", only="", skip="", work=os.path.join(HERE, "work"))
     with_value = {"--baseline": "baseline", "--candidate": "candidate", "--asan": "asan",
                   "--tol": "tol", "--threads": "threads", "--memtol": "memtol",
-                  "--only": "only", "--skip": "skip", "--work": "work", "--allow-missing": "allow_missing"}
+                  "--only": "only", "--skip": "skip", "--work": "work", "--allow-missing": "allow_missing",
+                  "--baseline-program": "baseline_program", "--candidate-program": "candidate_program"}
+    # --option=value as well as --option value
+    argv = [x for a in argv for x in (a.split("=", 1) if a.split("=", 1)[0] in with_value and "=" in a else [a])]
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -144,6 +156,9 @@ def parse_args(argv):
         sys.exit(1)
     if o["allow_missing"] and not o["exact_all"]:
         fail("--allow-missing needs --exact-all")
+    for k in ("baseline_program", "candidate_program"):
+        if o[k] not in tree.PROGRAM_KINDS:
+            fail("--%s needs one of %s, not '%s'" % (k.replace("_", "-"), ", ".join(tree.PROGRAM_KINDS), o[k]))
     for t in o["threads"].split():
         if not (t.isdigit() and int(t) > 0):
             fail("--threads needs positive integers, not '%s'" % t)
@@ -241,15 +256,22 @@ class Suite:
         with open(path, "w", newline="", errors="surrogateescape") as f:
             f.write("\n".join(lines))
 
+    def program(self, bin_dir, geom, ray=False):
+        """The program of the side (its build directory bin_dir) for geometry geom
+        (ray: for ray mode: rh --mode=ray, or the solveray program of the old ones)."""
+        if ray:
+            return tree.ray_program(bin_dir, geom, self.kind[bin_dir])
+        return tree.program(bin_dir, geom, self.kind[bin_dir])
+
     def execute(self, bin_dir, geom, ray=False):
-        """Run the program of the tree in the last run directory (ray: its
-        solveray program, which runs ray mode after a main run); the exit
+        """Run the program of the tree in the last run directory (ray: ray mode,
+        which runs after a main run); the exit
         status of the program (128 + signal). Sanitizers exit with 99 when
         they report an error (their default, 1, would look like "not
         converged")."""
         env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0:exitcode=99",
                    UBSAN_OPTIONS="exitcode=99")
-        prog = tree.ray_program(bin_dir, geom) if ray else os.path.join(bin_dir, GEOMDIR[geom], GEOMDIR[geom])
+        prog = self.program(bin_dir, geom, ray)
         if not self.via_toml or bin_dir == self.base_bin:
             return run.execute_to_log(prog, self.rundir, env=env)
         # --via-toml: the candidate converts the keyword file (in ray mode too:
@@ -257,7 +279,8 @@ class Suite:
         toml, convlog = ("converted_ray.toml", "convert_ray.log") if ray else ("converted.toml", "convert.log")
         with open(os.path.join(self.rundir, toml), "wb") as out, \
                 open(os.path.join(self.rundir, convlog), "wb") as err:
-            rc = run.shell_status(subprocess.call([os.path.abspath(prog), "--convert"], cwd=self.rundir,
+            rc = run.shell_status(subprocess.call(cli.argv(os.path.abspath(prog), *getattr(prog, "prefix", ()),
+                                                           "--convert"), cwd=self.rundir,
                                                   stdout=out, stderr=err, env=env))
         if rc != 0:
             with open(os.path.join(self.rundir, "log.log"), "w") as log:
@@ -347,16 +370,15 @@ class Suite:
             else:
                 self.record("FAIL", "%s ASan N=%s" % (cid, n), "rc=%d %s" % (rc, why), [self.rundir])
 
-    @staticmethod
-    def mapped_mb(bin_dir, d):
+    def mapped_mb(self, bin_dir, d):
         """MB of the background file that the program in bin dir maps
         read-only (P-18, recognised by its warning text) in run dir d: the
         pages it reads count in the peak RSS but are clean, shared page
         cache, which pread used to copy from, not memory the program
         allocates. 0 for a program that reads the file with pread."""
-        prog = os.path.join(bin_dir, GEOMDIR["2d"], GEOMDIR["2d"])
+        prog = self.program(bin_dir, "2d")
         bg = os.path.join(d, "background.dat")
-        with open(prog, "rb") as f:
+        with open(str(prog), "rb") as f:
             maps = False
             if os.fstat(f.fileno()).st_size > 0:
                 with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
@@ -601,6 +623,10 @@ class Suite:
             fail("--exact-all: the baseline %s is not a CMake build (upstream RH, built with its "
                  "makefiles?): its set of files differs from ours. Use a build of modernize or "
                  "chrysalis" % base)
+        self.kind = {self.base_bin: tree.program_kind(self.base_bin, o["baseline_program"]),
+                     self.cand_bin: tree.program_kind(self.cand_bin, o["candidate_program"])}
+        if asan:
+            self.kind[self.asan_bin] = tree.program_kind(self.asan_bin, o["candidate_program"])
         self.cand_src = tree.tree_src(cand)
         self.wd = workdir.WorkDir(self.cand_src, o["work"], relink=True, announce=False)
         self.work = self.wd.path
@@ -615,15 +641,16 @@ class Suite:
             print("make_field.py failed: the 2d/3d fieldfree cases will fail")
 
         for t in (self.base_bin, self.cand_bin) + ((self.asan_bin,) if asan else ()):
-            miss = tree.missing_programs(t)
+            miss = tree.missing_programs(t, self.kind[t])
             if miss:
                 fail("missing binary: " + miss[0])
 
         if not run.have_time():
             print("warning: /usr/bin/time missing, memory case skipped")
 
-        print("baseline : " + self.base_bin)
-        print("candidate: " + self.cand_bin + ("   (ASan: %s)" % self.asan_bin if asan else ""))
+        print("baseline : %s   (programs: %s)" % (self.base_bin, self.kind[self.base_bin]))
+        print("candidate: %s   (programs: %s)%s" % (self.cand_bin, self.kind[self.cand_bin],
+                                                   "   (ASan: %s)" % self.asan_bin if asan else ""))
         print("mode     : %s, threads: %s" % (
             ("candidate from converted TOML (--via-toml), " if self.via_toml else "") +
             ("byte-identical, all files" if self.exact_all else

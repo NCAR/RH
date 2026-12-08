@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of a failure of a 2-D formal solver (Q-59).
 
-usage: solver_failure_2d.py --rhsc2d PATH [--src DIR] [--work DIR] [-v]
+usage: solver_failure_2d.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 The 2-D atmosphere reader accepts a THERMALIZED top boundary, which the
 short-characteristic solvers do not have: the first downward ray of the

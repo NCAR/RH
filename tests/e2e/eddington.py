@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 """End-to-end test of ANGLE_SET = SET_EDDINGTON, which is 1-D only (Q-41).
 
-usage: eddington.py --rhf1d P --rhsc2d P [--rhsc3d P] [--solveray2d P]
-                    [--src DIR] [--work DIR] [-v]
+usage: eddington.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 SET_EDDINGTON is one ray at mu = 1/sqrt(3) with weight 1. The 2-D solver
 of B-57, which solved each column on its own without horizontal transfer,
 was retired in Q-41: a column of it is a 1-D run.
 
- 1. rhf1d with SET_EDDINGTON converges (Ca II with PRD on FAL-C); NRAYS
+ 1. rh (plane_1d) with SET_EDDINGTON converges (Ca II with PRD on FAL-C); NRAYS
     other than 1 is set to 1 with a warning.
- 2. rhsc2d, rhsc3d and the 2-D solveray stop at readInput with status 70
+ 2. rh (plane_2d), rh (plane_3d) and the 2-D ray mode stop at readInput with status 70
     and a message that says SET_EDDINGTON is 1-D only.
 
 Python 3 standard library only. Exit status 0 = pass.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the initial solutions of PASSIVE atoms in atoms.input (B-59).
 
-usage: passive_atoms.py --rhf1d PATH [--src DIR] [--work DIR] [-v]
+usage: passive_atoms.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 A PASSIVE atom keeps the populations it starts with: LTE (LTE_POPULATIONS),
 or populations read from a file (OLD_POPULATIONS). Passive hydrogen takes its
@@ -53,7 +53,7 @@ KWS = [("STOKES_MODE", "NO_STOKES"), ("STOKES_INPUT", "none"), ("N_THREADS", "1"
 
 
 def run(name, atoms, files=None):
-    """rhf1d on the rhf1d example with the atoms of atoms.input; files
+    """rh (1-D) on the rhf1d example with the atoms of atoms.input; files
     {name: path} are copied into the run directory first."""
     d = prepare(work, name, "rhf1d", KWS, atoms, copy=(),
                 required=("molecules.input", "ray.input"))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of a failure in the threads of the formal solution (Q-58).
 
-usage: formal_failure.py --rhf1d PATH [--src DIR] [--work DIR] [-v]
+usage: formal_failure.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 With LIMIT_MEMORY the formal solution of each wavelength reads the J of the
 previous sweep from J_FILE (readJlambda in Formal), and with N_THREADS > 1

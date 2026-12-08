@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the H2 requirement of molecules.input (B-62).
 
-usage: molecules_input.py --rhf1d PATH [--src DIR] [--work DIR] [-v]
+usage: molecules_input.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 RH uses atmos.H2, the molecule with ID H2, in the background opacities
 (H2- free-free, Rayleigh scattering by H2), the H2 collisions and

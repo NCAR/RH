@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""End-to-end test of the direction cosines of solveray, B-34.
+"""End-to-end test of the direction cosines of ray mode, B-34.
 
-usage: solveray_cosines.py --rhsc2d P --solveray2d P --solveray3d P
-                           [--src DIR] [--work DIR] [-v]
+usage: solveray_cosines.py --rh PATH [--src DIR] [--work DIR] [-v]
 
-solveray reads two cosines from ray.input and derives the third from
+ray mode reads two cosines from ray.input and derives the third from
 mux^2 + muy^2 + muz^2 = 1. A sum of squares just over 1 (an input rounded
 up, or FMA contraction) made the root a NaN and the run completed:
 polarized 2-D results were NaN (muy only enters Bproject), in 3-D muz was
 NaN (a crash here). 2-D runs a short FAL-C case with a magnetic field
-(make_field.py), then solveray for:
+(make_field.py), then rh --mode=ray for:
 
  2-D: mux = 0.8541662602, muz = 0.52, whose squares sum to 1 + 6e-11 in
       double precision: finite I, Q, U, V, and equal to the run with
