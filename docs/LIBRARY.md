@@ -55,7 +55,7 @@ today's code maps onto it, §6 the branch, the layout and the migration plan,
 
 | Client | Typical use | What it needs from RH |
 |---|---|---|
-| **Stand-alone program** (`rh`, today `rhf1d`, `rhsc2d`, `rhsc3d`, `rhsphere`) | One atmosphere per run, the geometry chosen in the configuration; long 2-D and 3-D runs on HPC systems that preempt or time-limit jobs | Every current configuration, with the results of the current programs; a structured configuration; self-contained run directories; checkpoint and restart; file formats handled outside the core |
+| **Stand-alone program** (`rh`; formerly `rhf1d`, `rhsc2d`, `rhsc3d`, `rhsphere`) | One atmosphere per run, the geometry chosen in the configuration; long 2-D and 3-D runs on HPC systems that preempt or time-limit jobs | Every current configuration, with the results of the current programs; a structured configuration; self-contained run directories; checkpoint and restart; file formats handled outside the core |
 | **Inversion codes** (STIC-like) | Thousands to millions of 1-D (1.5-D) syntheses per process, same atoms and wavelength grid, a different atmosphere each time; many columns at once on threads; response functions | Set up the atoms and the wavelength grid once; per column: new atmosphere, warm start, solve, emergent spectrum at the observed angles; a failing column returns an error and the process carries on |
 | **Python bindings** | Interactive work and scripts: build or load an atmosphere, solve, inspect populations and J, change a keyword, solve again | Arrays in, arrays out; exceptions instead of exits; warnings into Python's logging; interrupt with Ctrl-C; no files left behind |
 
@@ -255,7 +255,7 @@ flowchart LR
    `solver.c` does today, but on the solver's own state.
 4. **`synthesize`**: the final formal solution with populations fixed,
    iterating the background scattering as stage H does today, at the rays
-   the request names (the model's rays, or any μ as `solveray` does), with
+   the request names (the model's rays, or any μ as ray mode of `rh` does), with
    or without Stokes. **Open:** synthesis on wavelengths outside the model's
    grid (the observed grid of an inversion) needs active opacity from
    populations at new wavelengths; it is possible but not part of the first
@@ -738,7 +738,7 @@ src/
   io/          configuration and atom/molecule readers, B field, scratch-file
                I/O, XDR writers
   geometry/
-    plane1d/   today's rhf1d/, with its main programs for now
+    plane1d/   today's rhf1d/ (the main programs went to `src/program/` in Q-73)
     cart2d/    rhsc2d/
     cart3d/    rhsc3d/
     sphere/    rhsphere/ (retired in phase 1, Q-43)
@@ -970,6 +970,17 @@ flowchart TB
    (byte-identical at 1 thread); the in-memory stores are indexed directly.
    Bugs found by the survey: B-101 to B-106, Q-69 (the keyword reader's
    overflow was already B-89 and B-95).
+   *Q-73 done 2026-12-07 (#754, #765, #768, #769).* As built: four pull
+   requests (a: the geometry tables chosen at run time; b: one `rh`,
+   `rhRunProgram`, modes run and gcheck; c1: ray mode in `rh`, the
+   `[ray]` table, `solveray` as a wrapper; c2: the harness and the tests
+   run `rh`, the old programs go). `chartflow` and `backgrcontr` were
+   removed, not ported (as decided). In `[ray]` the cosines come first
+   (`mux`, `muy`, `muz`), the order of `ray.input`. Ray mode has three
+   regression cases in `run_tests.py` (`1d/ray_field`, `1d/ray_ascii`,
+   `2d/ray_negmux`; 3-D stays out for its cost), and the 3-D ray run keeps
+   the missing boundary read (B-102). Malformed `ray.input` files that the
+   old programs accepted or looped on are errors now.
 6. **API and clients.** The public `rh.h`; the env thread pool; Python
    bindings; an inversion-style test driver (many columns, one solver per
    thread, shared model) that exercises C3, C4 and I1 to I5; checkpoint and
