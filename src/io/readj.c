@@ -503,6 +503,14 @@ static rh_status backgroundIO(RHState *rh, RHStore *st, double *values, int Nrec
 		   *ok; a failure of another kind is the status.
 		   --                                            -------------- */
 
+	/* --- The records are sized by the store's Nspace and the buffer by
+		   atmos.Nspace: they must agree -- ------------------------- */
+
+	if (st->Nspace != rh->atmos.Nspace)
+		return Fail(rh, RH_E_STATE, routineName,
+					"The store has records of %d values, the atmosphere has %d points", st->Nspace,
+					rh->atmos.Nspace);
+
 	if (emissivity && st->etaexp != 0) scale = ldexp(1.0, st->etaexp);
 
 	/* --- Read from the store's memory when it has the records there:
