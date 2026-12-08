@@ -178,7 +178,7 @@ void freeSolver(RHState *rh)
 	free(rh->solver.background.backgrrecno);
 	rh->solver.background.backgrflags = NULL;
 	rh->solver.background.backgrrecno = NULL;
-	closeFd(&rh->solver.background.fd_background);
+	storeDestroy(&rh->solver.background.store);
 	free(rh->solver.nHmin);
 	rh->solver.nHmin = NULL;
 	freeMatrixNull(rh, &rh->solver.cos_gamma);

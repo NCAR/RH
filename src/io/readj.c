@@ -6,8 +6,12 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Routines to read and write angle-averaged mean intensity and
-	   background opacities and emissivities. --       -------------- */
+/* --- Routines to read and write angle-averaged mean intensity, the
+	   profiles and the angle-dependent intensity, and the file store of
+	   the background opacities and emissivities (Q-75: the background
+	   goes through the store interface of store.h, whose file
+	   implementation is here until Q-75 b moves it to rh_io). The
+	   Jgas maths is in physics/jgas.c. --             -------------- */
 
 /* --- Note: pread and pwrite are only able to deal with chunks
 			 that are less than 2^31 - 1 bytes. The routines
@@ -15,6 +19,7 @@
 			 sequentially to overcome this. --         -------------- */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <float.h>
 #include <limits.h>
 #include <math.h>
@@ -248,60 +253,221 @@ rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 }
 /* ------- end ---------------------------- writeImu.c -------------- */
 
-/* ------- begin -------------------------- mapBackground.c --------- */
+/* ------- begin -------------------------- fileStore.c ----------- */
 
-/* --- The background file read-only mapped into memory (P-18). The
-	   formal solution reads the background of every wavelength, and in
-	   a moving atmosphere of every ray and direction, in every sweep:
-	   with pread that is a system call and a copy into a buffer
+/* --- The file store of the background (Q-75 a1): the records in a
+	   file of bytes-per-value values, record r at offset
+	   r x Nspace x bytes (today's background.dat), and the index beside
+	   it (brs.out, brs_xdr.c). The state owns it (rh->solver.background
+	   .store): its descriptor and its mapping are fields of the store,
+	   not of the process (B-110).
+
+	   The file is mapped read-only once it is written or opened (P-18).
+	   The formal solution reads the background of every wavelength, and
+	   in a moving atmosphere of every ray and direction, in every
+	   sweep: with pread that is a system call and a copy into a buffer
 	   (allocated for each read) per record block, 6 % of the time of
 	   the formal solution on a 1-D Bifrost column. The mapping takes
 	   the pages from the page cache (or /dev/shm), which hold them
 	   anyway, so it needs no memory of its own. Reads fall back to
 	   pread if the file cannot be mapped --          -------------- */
 
-static const char *bg_map;
-static size_t      bg_maplen;
+typedef struct {
+	int         fd; /* -1: no file */
+	const char *map;
+	size_t      maplen;
+} FileStore;
 
-void mapBackground(RHState *rh)
+static FileStore *fileOf(const RHStore *st)
+{
+	return (FileStore *) st->impl;
+}
+
+static void fileUnmap(FileStore *f)
+{
+	/* --- Before the file is written again or closed -- ------------ */
+
+	if (f->map != NULL) {
+		munmap((void *) f->map, f->maplen);
+		f->map    = NULL;
+		f->maplen = 0;
+	}
+}
+
+static void fileMap(RHState *rh, FileStore *f)
 {
 	struct stat st;
 	void       *p;
 
-	unmapBackground();
-	if (fstat(rh->solver.background.fd_background, &st) != 0 || st.st_size <= 0) return;
+	fileUnmap(f);
+	if (fstat(f->fd, &st) != 0 || st.st_size <= 0) return;
 
-	p = mmap(NULL, (size_t) st.st_size, PROT_READ, MAP_SHARED, rh->solver.background.fd_background, 0);
+	p = mmap(NULL, (size_t) st.st_size, PROT_READ, MAP_SHARED, f->fd, 0);
 	if (p == MAP_FAILED) {
 		Warning(rh, "mapBackground", "Cannot map the background file (%s); reading it with pread",
 				strerror(errno));
 		return;
 	}
-	bg_map    = (const char *) p;
-	bg_maplen = (size_t) st.st_size;
+	f->map    = (const char *) p;
+	f->maplen = (size_t) st.st_size;
 }
 
-void unmapBackground(void)
+static void fileReset(RHStore *st)
 {
-	/* --- Before the file is written again or closed -- ------------ */
+	FileStore *f = fileOf(st);
 
-	if (bg_map != NULL) {
-		munmap((void *) bg_map, bg_maplen);
-		bg_map    = NULL;
-		bg_maplen = 0;
-	}
+	fileUnmap(f);
+	if (f->fd >= 0) close(f->fd);
+	f->fd = -1;
 }
-/* ------- end ---------------------------- mapBackground.c --------- */
+
+static void fileClose(RHStore *st)
+{
+	fileReset(st);
+	free(st->impl);
+	st->impl = NULL;
+}
+
+static void fileSetFormat(RHStore *st, int bytes, int etaexp)
+{
+	st->bytes  = bytes;
+	st->etaexp = etaexp;
+}
+
+static rh_status fileBeginWrite(RHState *rh, RHStore *st, const char *path, int Nrecmax)
+{
+	FileStore *f = fileOf(st);
+
+	(void) Nrecmax;
+	fileReset(st);
+	st->Nspace = rh->atmos.Nspace;
+	if ((f->fd = open(path, O_RDWR | O_CREAT | O_TRUNC, PERMISSIONS)) == -1)
+		return Fail(rh, RH_E_DATA, "Background", "Unable to open output file %s", path);
+	return RH_OK;
+}
+
+static rh_status fileFinish(RHState *rh, RHStore *st)
+{
+	fileMap(rh, fileOf(st));
+	return RH_OK;
+}
+
+static rh_status fileSaveIndex(RHState *rh, RHStore *st)
+{
+	(void) st;
+	return writeBRS(rh);
+}
+
+static rh_status fileAttachReuse(RHState *rh, RHStore *st, const char *path, const char *who)
+{
+	FileStore *f = fileOf(st);
+	rh_status  status;
+
+	fileReset(st);
+	st->Nspace = rh->atmos.Nspace;
+	if ((f->fd = open(path, O_RDONLY, 0)) == -1)
+		return Fail(rh, RH_E_DATA, who, "Unable to open input file %s", path);
+	if ((status = readBRS(rh)) != RH_OK) {
+		fileReset(st);
+		return status;
+	}
+	fileMap(rh, f);
+	return RH_OK;
+}
+
+static bool_t filePut(RHStore *st, int recno, const void *src, int nrec)
+{
+	size_t count  = (size_t) nrec * st->Nspace * st->bytes;
+	off_t  offset = (off_t) recno * st->Nspace * st->bytes;
+
+	return pwrite_rh(fileOf(st)->fd, src, count, offset) == count;
+}
+
+static bool_t fileGet(RHStore *st, int recno, void *dst, int nrec)
+{
+	size_t count  = (size_t) nrec * st->Nspace * st->bytes;
+	off_t  offset = (off_t) recno * st->Nspace * st->bytes;
+
+	return pread_rh(fileOf(st)->fd, dst, count, offset) == count;
+}
+
+static const void *fileMapRecords(RHStore *st, int recno, int nrec)
+{
+	const FileStore *f      = fileOf(st);
+	size_t           count  = (size_t) nrec * st->Nspace * st->bytes;
+	off_t            offset = (off_t) recno * st->Nspace * st->bytes;
+
+	if (f->map == NULL || offset < 0 || (size_t) offset + count > f->maplen) return NULL;
+	return f->map + offset;
+}
+
+static const RHStoreOps fileOps = {"file",
+								   fileSetFormat,
+								   fileBeginWrite,
+								   filePut,
+								   fileFinish,
+								   fileSaveIndex,
+								   fileAttachReuse,
+								   fileGet,
+								   fileMapRecords,
+								   fileReset,
+								   fileClose};
+
+RHStore *fileStoreCreate(void)
+{
+	RHStore   *st = (RHStore *) callocOrAbort(1, sizeof(RHStore));
+	FileStore *f  = (FileStore *) callocOrAbort(1, sizeof(FileStore));
+
+	f->fd      = -1;
+	st->ops    = &fileOps;
+	st->bytes  = sizeof(float);
+	st->etaexp = BACKGR_ETA_EXP;
+	st->impl   = f;
+	return st;
+}
+
+RHStore *fileStoreFromFd(RHState *rh, int fd)
+{
+	RHStore *st = fileStoreCreate();
+
+	fileOf(st)->fd = fd;
+	st->Nspace     = rh->atmos.Nspace;
+	return st;
+}
+
+int fileStoreFd(const RHStore *st)
+{
+	return fileOf(st)->fd;
+}
+
+void storeDestroy(RHStore **st)
+{
+	if (*st == NULL) return;
+	(*st)->ops->close(*st);
+	free(*st);
+	*st = NULL;
+}
+/* ------- end ---------------------------- fileStore.c ----------- */
 
 /* ------- begin -------------------------- backgroundIO.c ---------- */
 
+static rh_status backgroundStore(RHState *rh, const char *who, RHStore **st)
+{
+	/* --- The store of the background (store.h); none yet is an error
+		   of the caller --                              -------------- */
+
+	*st = rh->solver.background.store;
+	if (*st == NULL) return Fail(rh, RH_E_INTERNAL, who, "The background has no store");
+	return RH_OK;
+}
+
 static rh_status backgroundBuffer(RHState *rh, float **buffer)
 {
-	/* --- Conversion buffer for backgroundIO: the largest part of a
-		   block is 4 records (the Stokes opacity or emissivity) -- -- */
+	/* --- Conversion buffer for backgroundIO, made when a transfer
+		   needs one: the largest part of a block is 4 records (the
+		   Stokes opacity or emissivity) -- ------------------------- */
 
-	*buffer = NULL;
-	if (rh->solver.background.backgrbytes == sizeof(float) && bg_map == NULL) {
+	if (*buffer == NULL) {
 		*buffer = (float *) malloc(4 * (size_t) rh->atmos.Nspace * sizeof(float));
 		if (*buffer == NULL)
 			return Fail(rh, RH_E_NOMEM, "backgroundBuffer", "Out of memory");
@@ -309,73 +475,70 @@ static rh_status backgroundBuffer(RHState *rh, float **buffer)
 	return RH_OK;
 }
 
-static rh_status backgroundIO(RHState *rh, double *values, int Nrec, off_t recordno,
-							  bool_t write_it, bool_t emissivity, float *buffer, bool_t *ok)
+static rh_status backgroundIO(RHState *rh, RHStore *st, double *values, int Nrec, int recordno,
+							  bool_t write_it, bool_t emissivity, float **buffer, bool_t *ok)
 {
 	const char routineName[] = "backgroundIO";
 
-	size_t Nvalues = (size_t) Nrec * rh->atmos.Nspace, n, count;
-	off_t  offset;
-	double scale = 1.0, v;
+	size_t Nvalues = (size_t) Nrec * rh->atmos.Nspace, n;
+	double scale   = 1.0, v;
+	float *buf;
 
 	/* --- Transfer Nrec records (of atmos.Nspace values each) starting
-		   at record recordno of the background file. Values are double
-		   in memory and atmos.backgrbytes wide on disk: float since M-1,
-		   so that the file is half the size, double in files written
-		   by older versions (read with OLD_BACKGROUND). The rounding to
-		   float changes the background opacities by at most 6e-8
-		   relative.
+		   at record recordno of the store. Values are double in memory
+		   and st->bytes wide in the store: float since M-1, so that the
+		   file is half the size, double in files written by older
+		   versions (read with OLD_BACKGROUND). The rounding to float
+		   changes the background opacities by at most 6e-8 relative.
 
 		   Emissivities in SI units go far below the smallest float
 		   (1.2e-38) at short wavelengths and low temperatures (1e-50 in
 		   FAL-C below 100 nm), and a zero emissivity can make J vanish.
-		   They are stored multiplied by 2^atmos.backgretaexp (exact, a
-		   power of two), which maps 1e-68 to the smallest float and
-		   leaves room up to 2.7e8 before overflow. A value beyond the
-		   range of float is an error rather than an infinity in the
-		   file. buffer holds at least Nrec records (backgroundBuffer).
-		   Whether the transfer succeeded goes to *ok; a failure of
-		   another kind is the status.
+		   They are stored multiplied by 2^st->etaexp (exact, a power of
+		   two), which maps 1e-68 to the smallest float and leaves room
+		   up to 2.7e8 before overflow. A value beyond the range of
+		   float is an error rather than an infinity in the store.
+		   *buffer holds at least Nrec records, made when needed
+		   (backgroundBuffer). Whether the transfer succeeded goes to
+		   *ok; a failure of another kind is the status.
 		   --                                            -------------- */
 
-	if (emissivity && rh->solver.background.backgretaexp != 0)
-		scale = ldexp(1.0, rh->solver.background.backgretaexp);
+	if (emissivity && st->etaexp != 0) scale = ldexp(1.0, st->etaexp);
 
-	count  = Nvalues * rh->solver.background.backgrbytes;
-	offset = recordno * (off_t) rh->atmos.Nspace * rh->solver.background.backgrbytes;
+	/* --- Read from the store's memory when it has the records there:
+		   the same conversion as below, without the copy into buffer -- */
 
-	/* --- Read from the mapped file: the same conversion as below,
-		   without the copy into buffer --               -------------- */
+	if (!write_it && st->ops->map != NULL) {
+		const void *p = st->ops->map(st, recordno, Nrec);
 
-	if (!write_it && bg_map != NULL) {
-		if (offset < 0 || (size_t) offset + count > bg_maplen) {
-			*ok = FALSE;
-			return RH_OK;
-		}
-		if (rh->solver.background.backgrbytes == sizeof(double) && scale == 1.0) {
-			memcpy(values, bg_map + offset, count);
-			*ok = TRUE;
-			return RH_OK;
-		} else if (rh->solver.background.backgrbytes == sizeof(float)) {
-			const float *src = (const float *) (bg_map + offset);
+		if (p != NULL) {
+			if (st->bytes == sizeof(double) && scale == 1.0) {
+				memcpy(values, p, Nvalues * sizeof(double));
+				*ok = TRUE;
+				return RH_OK;
+			} else if (st->bytes == sizeof(float)) {
+				const float *src = (const float *) p;
 
-			for (n = 0; n < Nvalues; n++) values[n] = src[n] / scale;
-			*ok = TRUE;
-			return RH_OK;
+				for (n = 0; n < Nvalues; n++) values[n] = src[n] / scale;
+				*ok = TRUE;
+				return RH_OK;
+			}
 		}
 	}
 
-	if (rh->solver.background.backgrbytes == sizeof(double) && scale == 1.0) {
+	if (st->bytes == sizeof(double) && scale == 1.0) {
 		if (write_it)
-			*ok = (pwrite_rh(rh->solver.background.fd_background, values, count, offset) == count);
+			*ok = st->ops->put(st, recordno, values, Nrec);
 		else
-			*ok = (pread_rh(rh->solver.background.fd_background, values, count, offset) == count);
+			*ok = st->ops->get(st, recordno, values, Nrec);
 		return RH_OK;
 	}
-	RH_ASSERT(rh, rh->solver.background.backgrbytes == sizeof(float) && buffer != NULL, routineName,
+	RH_ASSERT(rh, st->bytes == sizeof(float), routineName,
 			  "Unknown format of the background file: %d bytes"
 			  " per value, emissivity scale 2^%d",
-			  rh->solver.background.backgrbytes, rh->solver.background.backgretaexp);
+			  st->bytes, st->etaexp);
+	RH_TRY(backgroundBuffer(rh, buffer));
+	buf = *buffer;
 	if (write_it) {
 		for (n = 0; n < Nvalues; n++) {
 			v = values[n] * scale;
@@ -384,13 +547,13 @@ static rh_status backgroundIO(RHState *rh, double *values, int Nrec, off_t recor
 														   " the (single-precision) background file",
 							(emissivity) ? "emissivity" : "opacity", values[n]);
 			}
-			buffer[n] = (float) v;
+			buf[n] = (float) v;
 		}
-		*ok = (pwrite_rh(rh->solver.background.fd_background, buffer, count, offset) == count);
+		*ok = st->ops->put(st, recordno, buf, Nrec);
 	} else {
-		*ok = (pread_rh(rh->solver.background.fd_background, buffer, count, offset) == count);
+		*ok = st->ops->get(st, recordno, buf, Nrec);
 		if (*ok)
-			for (n = 0; n < Nvalues; n++) values[n] = buffer[n] / scale;
+			for (n = 0; n < Nvalues; n++) values[n] = buf[n] / scale;
 	}
 	return RH_OK;
 }
@@ -404,11 +567,12 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 
 	int            recordno, NrecStokes, NskipStokes;
 	bool_t         result = TRUE, done;
-	float         *buffer;
+	float         *buffer = NULL;
 	ActiveBuffers *ab;
+	RHStore       *st;
 	rh_status      status;
 
-	RH_TRY(backgroundBuffer(rh, &buffer));
+	RH_TRY(backgroundStore(rh, routineName, &st));
 
 	/* --- Read background opacity, emissivity and scattering opacity
 		   into ActiveSet structure as. This cannot be done sequentially
@@ -437,7 +601,7 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 	/* --- Read background opacity --                    -------------- */
 
 	RH_TRY_GOTO(status, failed,
-				backgroundIO(rh, ab->chi_c, NrecStokes, recordno, FALSE, FALSE, buffer, &done));
+				backgroundIO(rh, st, ab->chi_c, NrecStokes, recordno, FALSE, FALSE, &buffer, &done));
 	result &= done;
 	recordno += NskipStokes;
 
@@ -446,7 +610,7 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 	if (rh->solver.background.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical) {
 		if (stokesMode(rh) == FULL_STOKES) {
 			RH_TRY_GOTO(status, failed,
-						backgroundIO(rh, ab->chip_c, 3, recordno, FALSE, FALSE, buffer, &done));
+						backgroundIO(rh, st, ab->chip_c, 3, recordno, FALSE, FALSE, &buffer, &done));
 			result &= done;
 		}
 		recordno += 3;
@@ -454,14 +618,14 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 	/* --- Read background emissivity --                 -------------- */
 
 	RH_TRY_GOTO(status, failed,
-				backgroundIO(rh, ab->eta_c, NrecStokes, recordno, FALSE, TRUE, buffer, &done));
+				backgroundIO(rh, st, ab->eta_c, NrecStokes, recordno, FALSE, TRUE, &buffer, &done));
 	result &= done;
 	recordno += NskipStokes;
 
 	/* --- Read background scattering opacity --         -------------- */
 
 	RH_TRY_GOTO(status, failed,
-				backgroundIO(rh, ab->sca_c, 1, recordno, FALSE, FALSE, buffer, &done));
+				backgroundIO(rh, st, ab->sca_c, 1, recordno, FALSE, FALSE, &buffer, &done));
 	result &= done;
 	free(buffer);
 
@@ -511,10 +675,11 @@ rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 
 	int       recordno, Nwrite, NrecStokes;
 	bool_t    result = TRUE, done;
-	float    *buffer;
+	float    *buffer = NULL;
+	RHStore  *st;
 	rh_status status;
 
-	RH_TRY(backgroundBuffer(rh, &buffer));
+	RH_TRY(backgroundStore(rh, routineName, &st));
 
 	/* --- Writes background opacity, emissivity, and scattering
 		   opacity. Gives *Nwritten, the number of records written,
@@ -535,7 +700,7 @@ rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 	/* --- Write background opacity --                   -------------- */
 
 	RH_TRY_GOTO(status, failed,
-				backgroundIO(rh, chi_c, NrecStokes, recordno + Nwrite, TRUE, FALSE, buffer, &done));
+				backgroundIO(rh, st, chi_c, NrecStokes, recordno + Nwrite, TRUE, FALSE, &buffer, &done));
 	result &= done;
 	Nwrite += NrecStokes;
 
@@ -543,21 +708,21 @@ rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 
 	if (rh->solver.background.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical) {
 		RH_TRY_GOTO(status, failed,
-					backgroundIO(rh, chip_c, 3, recordno + Nwrite, TRUE, FALSE, buffer, &done));
+					backgroundIO(rh, st, chip_c, 3, recordno + Nwrite, TRUE, FALSE, &buffer, &done));
 		result &= done;
 		Nwrite += 3;
 	}
 	/* --- Write background emissivity --                -------------- */
 
 	RH_TRY_GOTO(status, failed,
-				backgroundIO(rh, eta_c, NrecStokes, recordno + Nwrite, TRUE, TRUE, buffer, &done));
+				backgroundIO(rh, st, eta_c, NrecStokes, recordno + Nwrite, TRUE, TRUE, &buffer, &done));
 	result &= done;
 	Nwrite += NrecStokes;
 
 	/* --- Write background scattering opacity --        -------------- */
 
 	RH_TRY_GOTO(status, failed,
-				backgroundIO(rh, sca_c, 1, recordno + Nwrite, TRUE, FALSE, buffer, &done));
+				backgroundIO(rh, st, sca_c, 1, recordno + Nwrite, TRUE, FALSE, &buffer, &done));
 	result &= done;
 	Nwrite += 1;
 	free(buffer);
@@ -690,360 +855,3 @@ size_t pwrite_rh(int fd, const void *buffer, size_t count, off_t offset)
 	return fullIO(fd, (char *) buffer, count, offset, TRUE);
 }
 /* ------- end ---------------------------- pwrite_rh.c ------------- */
-
-/* ------- begin -------------------------- addJgas.c --------------- */
-
-/* --- The gas-frame mean intensity Jgas of the hybrid PRD approximation
-	   (PRD_ANGLE_APPROX). The formal solution of one wavelength adds its
-	   intensity, shifted to the gas frame, to the rows of neighbouring
-	   wavelengths, and with several threads neighbouring wavelengths are
-	   solved at the same time. Each row therefore has a lock (T-4).
-	   A ray's contributions are first summed in a buffer of the thread
-	   (they fall in a narrow band of rows around its own wavelength) and
-	   then added row by row: a few lock operations per ray instead of
-	   one per point and coefficient. --               -------------- */
-
-#define JGAS_MAXROWS 64 /* widest band that is buffered */
-
-static __thread double      *jgas_buf;
-static __thread char        *jgas_used;
-static __thread int          jgas_bufrows;
-static __thread PRDhBracket *jgas_br; /* brackets of one ray, PRDH_LIMIT_MEM */
-static __thread int          jgas_brN;
-
-void freeJgasLocks(RHState *rh)
-{
-	int nspect;
-
-	if (rh->solver.radiation.Jgas_lock == NULL) return;
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-		pthread_mutex_destroy(&rh->solver.radiation.Jgas_lock[nspect]);
-	free(rh->solver.radiation.Jgas_lock);
-	rh->solver.radiation.Jgas_lock = NULL;
-}
-
-rh_status initJgasLocks(RHState *rh)
-{
-	int nspect;
-
-	rh->solver.radiation.Jgas_lock =
-		(pthread_mutex_t *) malloc(rh->model.spectrum.Nspect * sizeof(pthread_mutex_t));
-	if (rh->solver.radiation.Jgas_lock == NULL)
-		return Fail(rh, RH_E_NOMEM, "initJgasLocks", "Out of memory");
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-		pthread_mutex_init(&rh->solver.radiation.Jgas_lock[nspect], NULL);
-	return RH_OK;
-}
-
-void freeJgasBuffer(void)
-{
-	/* --- Worker threads end after each formal solution of the
-		   spectrum: free their buffers --               -------------- */
-
-	free(jgas_buf);
-	free(jgas_used);
-	free(jgas_br);
-	jgas_buf     = NULL;
-	jgas_used    = NULL;
-	jgas_br      = NULL;
-	jgas_bufrows = 0;
-	jgas_brN     = 0;
-}
-
-/* --- A PRD sub-iteration re-solves only the wavelengths with a PRD
-	   line, but Jgas of those wavelengths also holds the contributions of
-	   their neighbours without one (N-27). In a moving atmosphere the
-	   contributions of the wavelengths without PRD line to the rows of
-	   wavelengths with PRD line therefore go into their own array,
-	   Jgas_fixed, which the sub-iterations leave alone: Jgas of a PRD
-	   wavelength = Jgas_fixed + the contributions of the wavelengths with
-	   PRD line. Jgas_fixed has a row only for the PRD wavelengths that a
-	   wavelength without PRD line can reach (spectrum.PRDrow, see
-	   initJgasRows). Everything else, and everything without
-	   spectrum.Jgas_fixed, goes into Jgas. --            -------------- */
-
-rh_status initJgasRows(RHState *rh, const char *isPRD)
-{
-	int         nspect, mu, k, Nrows = 0, moving = FALSE;
-	long        n;
-	double      vmax = 0.0, shift_lo, shift_hi;
-	char       *reach;
-	PRDhBracket lo, hi;
-
-	/* --- PRDrow: -1 without PRD line; a row for a PRD wavelength that a
-		   wavelength without PRD line can reach, -2 for one it cannot.
-		   The shift of a ray at a location is 1 +- v_los / c; the points
-		   a wavelength gives to run from r[0] to r[2] of its bracket, and
-		   both ends do not decrease with the shift, so the range at the
-		   smallest shift to the one at the largest holds all of them.
-		   v_los is fixed in a run. --                   -------------- */
-
-	free(rh->solver.radiation.PRDrow);
-	if (rh->solver.radiation.Jgas_fixed != NULL) freeMatrix(rh, (void **) rh->solver.radiation.Jgas_fixed);
-	rh->solver.radiation.Jgas_fixed = NULL;
-	rh->solver.radiation.NJgasFixed = 0;
-	rh->solver.radiation.PRDrow     = (int *) malloc(rh->model.spectrum.Nspect * sizeof(int));
-	if (rh->solver.radiation.PRDrow == NULL) return Fail(rh, RH_E_NOMEM, "initJgasRows", "Out of memory");
-	for (mu = 0; mu < rh->model.rays.Nrays; mu++)
-		for (k = 0; k < rh->atmos.Nspace; k++)
-			vmax = MAX(vmax, fabs(rh->solver.radiation.v_los[mu][k]));
-	moving   = (vmax != 0.0);
-	shift_lo = 1.0 - vmax / CLIGHT;
-	shift_hi = 1.0 + vmax / CLIGHT;
-
-	reach = (char *) calloc(rh->model.spectrum.Nspect, 1);
-	if (reach == NULL) return Fail(rh, RH_E_NOMEM, "initJgasRows", "Out of memory");
-	if (moving) {
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
-			if (isPRD[nspect]) continue;
-			prdhBracket(rh, nspect, shift_lo, &lo);
-			prdhBracket(rh, nspect, shift_hi, &hi);
-			for (n = lo.r[0]; n < hi.r[2]; n++) reach[n] = TRUE;
-		}
-	}
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
-		if (!isPRD[nspect])
-			rh->solver.radiation.PRDrow[nspect] = -1;
-		else
-			rh->solver.radiation.PRDrow[nspect] = reach[nspect] ? Nrows++ : -2;
-	}
-	free(reach);
-	if (Nrows > 0) rh->solver.radiation.Jgas_fixed = matrix_double(rh, Nrows, rh->atmos.Nspace);
-	rh->solver.radiation.NJgasFixed = Nrows;
-	return RH_OK;
-}
-
-static rh_status jgasRow(RHState *rh, int src, int row, double **jrow)
-{
-	if (rh->solver.radiation.Jgas_fixed != NULL && rh->solver.radiation.PRDrow[src] == -1 && rh->solver.radiation.PRDrow[row] != -1) {
-		if (rh->solver.radiation.PRDrow[row] == -2) {
-
-			/* --- Called by worker threads, never with a lock held.
-				   Only a floating-point edge in the shift could reach
-				   it (an invariant of low confidence) -- -------- */
-
-			return Fail(rh, RH_E_NUMERIC, "jgasRow",
-						"Wavelength %d (%g nm) without PRD line gives to wavelength %d (%g nm) "
-						"with PRD line, which the reach computed at the start excludes",
-						src, rh->model.spectrum.lambda[src], row, rh->model.spectrum.lambda[row]);
-		}
-		*jrow = rh->solver.radiation.Jgas_fixed[rh->solver.radiation.PRDrow[row]];
-		return RH_OK;
-	}
-	*jrow = rh->solver.radiation.Jgas[row];
-	return RH_OK;
-}
-
-void beginJgas(RHState *rh, bool_t redistribute)
-{
-	int    nspect;
-	size_t n = (size_t) rh->model.spectrum.Nspect * rh->atmos.Nspace;
-
-	/* --- Before a formal solution of all wavelengths (redistribute ==
-		   FALSE) Jgas and Jgas_fixed start at zero; before one of the PRD
-		   wavelengths only, the rows of Jgas of the PRD wavelengths that
-		   have one in Jgas_fixed start from it --       -------------- */
-
-	memset(rh->solver.radiation.Jgas[0], 0, n * sizeof(double));
-	if (rh->solver.radiation.Jgas_fixed == NULL) return;
-	if (!redistribute) {
-		memset(rh->solver.radiation.Jgas_fixed[0], 0, (size_t) rh->solver.radiation.NJgasFixed * rh->atmos.Nspace * sizeof(double));
-		return;
-	}
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-		if (rh->solver.radiation.PRDrow[nspect] >= 0)
-			memcpy(rh->solver.radiation.Jgas[nspect], rh->solver.radiation.Jgas_fixed[rh->solver.radiation.PRDrow[nspect]],
-				   rh->atmos.Nspace * sizeof(double));
-}
-
-void endJgas(RHState *rh, bool_t redistribute)
-{
-	int nspect, k;
-
-	/* --- After a full solution add the part of the wavelengths without
-		   PRD line to the rows of the PRD wavelengths --  -------------- */
-
-	if (rh->solver.radiation.Jgas_fixed == NULL || redistribute) return;
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
-		if (rh->solver.radiation.PRDrow[nspect] < 0) continue;
-		for (k = 0; k < rh->atmos.Nspace; k++)
-			rh->solver.radiation.Jgas[nspect][k] += rh->solver.radiation.Jgas_fixed[rh->solver.radiation.PRDrow[nspect]][k];
-	}
-}
-
-static void addJgas(RHState *rh, double *row, int nspect, int k, double value)
-{
-	pthread_mutex_lock(&rh->solver.radiation.Jgas_lock[nspect]);
-	row[k] += value;
-	pthread_mutex_unlock(&rh->solver.radiation.Jgas_lock[nspect]);
-}
-
-rh_status addJgasRow(RHState *rh, int nspect, double wmu, double *I)
-{
-	int     k;
-	double *row;
-
-	RH_TRY(jgasRow(rh, nspect, nspect, &row));
-	pthread_mutex_lock(&rh->solver.radiation.Jgas_lock[nspect]);
-	for (k = 0; k < rh->atmos.Nspace; k++) row[k] += wmu * I[k];
-	pthread_mutex_unlock(&rh->solver.radiation.Jgas_lock[nspect]);
-	return RH_OK;
-}
-/* ------- end ---------------------------- addJgas.c --------------- */
-
-/* ------- begin -------------------------- prdhIndex.c ------------- */
-
-long prdhIndex(RHState *rh, int nspect, int mu, int to_obs, int k)
-{
-	/* --- Index of (wavelength, ray, direction, location) in the hybrid
-		   PRD table spectrum.nc, in long arithmetic: the table has
-		   2 Nrays Nspect Nspace entries (B-32) --         -------------- */
-
-	return (((long) nspect * rh->model.rays.Nrays + mu) * 2 + to_obs) * rh->atmos.Nspace + k;
-}
-/* ------- end ---------------------------- prdhIndex.c ------------- */
-
-/* ------- begin -------------------------- addJgasRay.c ------------ */
-
-/* --- Grid points (a range per location) and weights of one ray: from
-	   the table spectrum.nc, iprdh and cprdh, or, with PRDH_LIMIT_MEM,
-	   from prdhBracket and prdhWeight, which the table holds (P-17) -- */
-
-static inline long jgasFirst(RHState *rh, long lamuk0, int k)
-{
-	if (rh->model.input.prdh_limit_mem) return jgas_br[k].r[0];
-	return (lamuk0 + k == 0) ? 0 : rh->solver.radiation.nc[lamuk0 + k - 1];
-}
-
-static inline long jgasLast(RHState *rh, long lamuk0, int k)
-{
-	if (rh->model.input.prdh_limit_mem) return jgas_br[k].r[2];
-	return rh->solver.radiation.nc[lamuk0 + k];
-}
-
-static inline void jgasPoint(RHState *rh, int k, long n, int *idx, double *w)
-{
-	/* --- n runs from jgasFirst to jgasLast: a grid index with
-		   PRDH_LIMIT_MEM, a position in the table otherwise -- ---- */
-
-	if (rh->model.input.prdh_limit_mem) {
-		*idx = (int) n;
-		*w   = prdhWeight(rh, &jgas_br[k], n);
-	} else {
-		*idx = rh->solver.radiation.iprdh[n];
-		*w   = rh->solver.radiation.cprdh[n];
-	}
-}
-
-rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, double *I)
-{
-	/* --- Add the intensity I of ray (nspect, mu, to_obs) to Jgas.
-		   With and without PRDH_LIMIT_MEM the same points get the same
-		   weights, added in the same order --           -------------- */
-
-	int       Nspace = rh->atmos.Nspace, k, row, imin, imax, Nrow, idx;
-	long int  lamuk0 = 0, n, n0, n1;
-	double   *buf, *jrow, w;
-	rh_status status;
-
-	if (rh->model.input.prdh_limit_mem) {
-		if (jgas_brN < Nspace) {
-			free(jgas_br);
-			jgas_br = (PRDhBracket *) malloc(Nspace * sizeof(PRDhBracket));
-			if (jgas_br == NULL) {
-				jgas_brN = 0;
-				return Fail(rh, RH_E_NOMEM, "addJgasRay", "Out of memory");
-			}
-			jgas_brN = Nspace;
-		}
-		for (k = 0; k < Nspace; k++)
-			prdhBracket(rh, nspect, prdhShift(rh, mu, to_obs, k), &jgas_br[k]);
-	} else
-		lamuk0 = prdhIndex(rh, nspect, mu, to_obs, 0);
-
-	imin = INT_MAX;
-	imax = -1;
-	for (k = 0; k < Nspace; k++) {
-		n0 = jgasFirst(rh, lamuk0, k);
-		n1 = jgasLast(rh, lamuk0, k);
-		for (n = n0; n < n1; n++) {
-			jgasPoint(rh, k, n, &idx, &w);
-			if (idx < imin) imin = idx;
-			if (idx > imax) imax = idx;
-		}
-	}
-	if (imax < 0) return RH_OK;
-	Nrow = imax - imin + 1;
-
-	/* --- A band wider than JGAS_MAXROWS (not seen in practice: the
-		   widest in the test cases has 34 rows) is added point by
-		   point, to bound the buffer --                 -------------- */
-
-	if (Nrow > JGAS_MAXROWS) {
-
-		/* --- The target row of each index is resolved on first use -- */
-
-		double **rowp = (double **) callocOrAbort(Nrow, sizeof(double *));
-
-		for (k = 0; k < Nspace; k++) {
-			n1 = jgasLast(rh, lamuk0, k);
-			for (n = jgasFirst(rh, lamuk0, k); n < n1; n++) {
-				jgasPoint(rh, k, n, &idx, &w);
-				if (rowp[idx - imin] == NULL) {
-					status = jgasRow(rh, nspect, idx, &rowp[idx - imin]);
-					if (status != RH_OK) {
-						free(rowp);
-						return status;
-					}
-				}
-				addJgas(rh, rowp[idx - imin], idx, k, wmu * w * I[k]);
-			}
-		}
-		free(rowp);
-		return RH_OK;
-	}
-
-	if (Nrow > jgas_bufrows) {
-		free(jgas_buf);
-		free(jgas_used);
-		jgas_buf  = (double *) malloc((size_t) Nrow * Nspace * sizeof(double));
-		jgas_used = (char *) malloc(Nrow);
-		if (jgas_buf == NULL || jgas_used == NULL) {
-			free(jgas_buf);
-			free(jgas_used);
-			jgas_buf     = NULL;
-			jgas_used    = NULL;
-			jgas_bufrows = 0;
-			return Fail(rh, RH_E_NOMEM, "addJgasRay", "Out of memory");
-		}
-		jgas_bufrows = Nrow;
-	}
-	memset(jgas_used, 0, Nrow);
-
-	for (k = 0; k < Nspace; k++) {
-		n1 = jgasLast(rh, lamuk0, k);
-		for (n = jgasFirst(rh, lamuk0, k); n < n1; n++) {
-			jgasPoint(rh, k, n, &idx, &w);
-			row = idx - imin;
-			if (!jgas_used[row]) {
-
-				/* --- Zero a row when the ray first reaches it -- ---- */
-
-				memset(jgas_buf + (size_t) row * Nspace, 0, Nspace * sizeof(double));
-				jgas_used[row] = 1;
-			}
-			jgas_buf[(size_t) row * Nspace + k] += wmu * w * I[k];
-		}
-	}
-	for (row = 0; row < Nrow; row++) {
-		if (!jgas_used[row]) continue;
-		buf = jgas_buf + (size_t) row * Nspace;
-
-		RH_TRY(jgasRow(rh, nspect, imin + row, &jrow));
-		pthread_mutex_lock(&rh->solver.radiation.Jgas_lock[imin + row]);
-		for (k = 0; k < Nspace; k++) jrow[k] += buf[k];
-		pthread_mutex_unlock(&rh->solver.radiation.Jgas_lock[imin + row]);
-	}
-	return RH_OK;
-}
-/* ------- end ---------------------------- addJgasRay.c ------------ */

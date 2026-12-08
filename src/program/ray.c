@@ -233,9 +233,13 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 	} else {
 		RH_TRY(Background(rh, analyze_output = FALSE, equilibria_only = TRUE));
 
-		if ((rh->solver.background.fd_background = open(rh->model.input.background_File, O_RDONLY, 0)) == -1)
-			return Fail(rh, RH_E_DATA, who, "Unable to open inputfile %s", rh->model.input.background_File);
-		RH_TRY(readBRS(rh));
+		/* --- The main run's background, through its store -- ---------- */
+
+		{
+			RHStore *st = backgroundEnsureStore(rh);
+
+			RH_TRY(st->ops->attach_reuse(rh, st, rh->model.input.background_File, who));
+		}
 	}
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver.geometry));
 

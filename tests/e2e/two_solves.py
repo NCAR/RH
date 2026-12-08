@@ -181,6 +181,8 @@ SOLVE = re.compile(r"^twosolves: run (\d): solve$")
 WRITTEN = re.compile(r"^twosolves: run (\d): \d+ files written")
 END = re.compile(r"^twosolves: run (\d): end, status (-?\d+)$")
 HEAP = re.compile(r"^twosolves: run (\d): heap in use (\d+) bytes$")
+DESC = re.compile(r"^twosolves: run (\d): descriptor 0 (open|closed), background file on descriptor (-?\d+)$")
+DESC0 = re.compile(r"^twosolves: descriptor 0 (open|closed) at the start$")
 HEAP_ANY = re.compile(r"^twosolves: run (\d): heap in use ")
 HEAP_AT = re.compile(r"^twosolves: heap (before run 1|after free): (\d+) bytes \((\w+)\)$")
 TROUBLE = re.compile(r"FATAL|TERMINATING_ERROR|Sanitizer|runtime error")
@@ -395,6 +397,8 @@ for mode in modes:
     ended = {int(m.group(1)): int(m.group(2)) for m in map(END.match, lines) if m}
     heap = {int(m.group(1)): int(m.group(2)) for m in map(HEAP.match, lines) if m}
     heap_at = {m.group(1): int(m.group(2)) for m in map(HEAP_AT.match, lines) if m}
+    desc = {int(m.group(1)): (m.group(2), int(m.group(3))) for m in map(DESC.match, lines) if m}
+    start0 = [m.group(1) for m in map(DESC0.match, lines) if m]
     exact = any(m.group(3) == "asan" for m in map(HEAP_AT.match, lines) if m)
     whole, solve = segments(lines)
     notes = []
@@ -438,6 +442,15 @@ for mode in modes:
             notes.append(f"run {run} log from the solve on: {diff}")
         if ended[run] != ref.status:
             notes.append(f"run {run} exit status {ended[run]}, rh {ref.status}")
+    # B-110 (Q-75): a state's background file is its own: it is on a descriptor
+    # above 2, and standard input, open at the start, is still open after each run
+    for run, (fd0, fdb) in sorted(desc.items()):
+        if start0 == ["open"] and fd0 != "open":
+            notes.append(f"run {run}: descriptor 0 (standard input) was closed")
+        if fdb <= 2 and start0 == ["open"]:  # with standard input closed, 0 is a free number
+            notes.append(f"run {run}: the background file is on descriptor {fdb}")
+    if len(desc) != len(ended):
+        notes.append(f"descriptor lines for runs {sorted(desc)}, runs ended {sorted(ended)}")
     if len(ended) == 2 and r.returncode != ended[2]:
         # The driver returns the second run's status after freeing the
         # kept model data: an abort there must not pass (Q-64 review)
