@@ -205,7 +205,7 @@ endif()
 # the next steps.)
 add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c
-            ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c)
+            ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c)
 target_link_libraries(rh_io PUBLIC rh)
 
 # rh_geometry (Q-73, phase 5): the three geometries (src/geometry/plane1d,
@@ -253,7 +253,7 @@ target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 # the file side, which it links, and the program side of src/program
 # (fatal.c, options.c, stopfile.c), which every program that links it has
 # (rh_program with CLI).
-add_library(rh_program_main STATIC ${RH_SRC}/program/run.c)
+add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
 target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io)
 
@@ -458,9 +458,12 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(rh_program rh_program
       --rh $<TARGET_FILE:rh_main> --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
       --rhsc3d $<TARGET_FILE:rhsc3d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
-      --gcheck2d $<TARGET_FILE:rhsc2d_gcheck> ${rh_program_args})
+      --gcheck2d $<TARGET_FILE:rhsc2d_gcheck>
+      --solveray1d $<TARGET_FILE:rhf1d_solveray> --solveray2d $<TARGET_FILE:rhsc2d_solveray>
+      --solveray3d $<TARGET_FILE:rhsc3d_solveray> ${rh_program_args})
   rh_add_e2e(help_text help_text
-      --rhf1d $<TARGET_FILE:rhf1d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>)
+      --rhf1d $<TARGET_FILE:rhf1d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
+      --solveray1d $<TARGET_FILE:rhf1d_solveray>)
   rh_add_e2e(toml_equivalence toml_equivalence
       --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>)
   rh_add_e2e(show_config show_config

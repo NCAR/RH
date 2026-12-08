@@ -24,6 +24,7 @@ enum marker { M_SET,
 typedef struct {
 	bool_t      present; /* a value to print (not absent, applies) */
 	bool_t      isList;  /* the Kurucz line lists: printed from the options, no text */
+	bool_t      isWaves; /* ray.wavelengths: printed from the options, no text */
 	char        text[MAX_LINE_SIZE];
 	enum marker marker;
 } Shown;

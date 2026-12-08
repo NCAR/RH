@@ -121,6 +121,12 @@ int rhProgramMain(int argc, char *argv[], const ProgramSpec *spec);
 RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *gp,
 									enum RunMode mode, const struct GCheckOptions *opt);
 
+/* --- ray.c: ray mode (Q-73 c), the sequence of the solveray programs:
+	   the model of an earlier run, one ray, the spectrum written to the
+	   file of the ray. rhRunProgram calls it for the mode ray -- ---- */
+
+RH_NODISCARD rh_status rhRunRay(RHState *rh, const struct GeometryProgram *gp);
+
 /* --- stopfile.c: a run stops at the end of an iteration when the file
 	   STOP_RH is present (the poll of SetStopPoll, src/runtime/stop.c;
 	   only between iterations) --                    -------------- */

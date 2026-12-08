@@ -59,8 +59,33 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		s->marker = (rh->options.runGeometryInFile || rh->commandline.geometryGiven) ? M_SET : M_DERIVED;
 	} else if (!strcmp(kd->key, "run.mode")) {
 		tomlFmtString(s->text, sizeof(s->text),
-					  (rh->commandline.mode == RUN_MODE_GCHECK) ? "gcheck" : "run");
+					  (rh->commandline.mode == RUN_MODE_GCHECK) ? "gcheck" : (rh->commandline.mode == RUN_MODE_RAY) ? "ray"
+																													: "run");
 		s->marker = (rh->options.runModeInFile || rh->commandline.modeGiven) ? M_SET : M_DERIVED;
+	} else if (!strncmp(kd->key, "ray.", 4)) {
+		const RayOptions *ray = &rh->options.ray;
+
+		/* --- Ray mode only; the direction is in the input (set) -- --- */
+
+		if (rh->commandline.mode != RUN_MODE_RAY) {
+			s->present = FALSE;
+		} else if (!strcmp(kd->key, "ray.muz")) {
+			tomlFmtFloat(s->text, sizeof(s->text), ray->muz);
+			s->marker = M_SET;
+		} else if (!strcmp(kd->key, "ray.mux")) {
+			tomlFmtFloat(s->text, sizeof(s->text), ray->mux);
+			s->marker = M_SET;
+		} else if (!strcmp(kd->key, "ray.muy")) {
+			tomlFmtFloat(s->text, sizeof(s->text), ray->muy);
+			s->marker = M_SET;
+		} else if (!strcmp(kd->key, "ray.wavelengths")) {
+			s->isWaves = TRUE;
+			s->marker  = (!rh->options.toml || ray->wavelengthsInFile) ? M_SET : M_DEFAULT;
+		} else { /* ray.ascii_table */
+			tomlFmtBool(s->text, sizeof(s->text), ray->ascii_table);
+			s->marker = (rh->options.toml) ? ((ray->asciiInFile) ? M_SET : M_DEFAULT)
+										   : ((ray->ascii_table) ? M_DERIVED : M_DEFAULT);
+		}
 	} else if (!strcmp(kd->key, "angles.set")) {
 		tomlFmtString(s->text, sizeof(s->text), tomlAngleName(as));
 		s->marker = tomlMarkerOf(rh, "ANGLE_SET");
@@ -129,6 +154,7 @@ rh_status printConfig(RHState *rh, FILE *out)
 		if ((td = tomlTable(table)) != NULL && td->methods && !(td->methods & method)) continue;
 
 		memset(&s, 0, sizeof(s));
+		if (!strncmp(kd->key, "ray.", 4) && rh->commandline.mode != RUN_MODE_RAY) continue;
 		if (kd->legacy != NULL)
 			tomlDescribeSimple(rh, dflt, kd, &s);
 		else
@@ -149,6 +175,15 @@ rh_status printConfig(RHState *rh, FILE *out)
 
 			if (s.isList) {
 				tomlPrintList(out, name, &rh->options.kurucz, s.marker);
+				continue;
+			}
+			if (s.isWaves) {
+				const RayOptions *ray = &rh->options.ray;
+				int               i;
+
+				fprintf(out, "%s%s = [", (s.marker == M_SET) ? "" : "# ", name);
+				for (i = 0; i < ray->Nspect; i++) fprintf(out, "%s%d", (i) ? ", " : "", ray->wave_index[i]);
+				fprintf(out, "]%s\n", (s.marker == M_SET) ? "" : "  # default");
 				continue;
 			}
 			switch (s.marker) {

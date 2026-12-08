@@ -306,6 +306,9 @@ void optionsFree(RHState *rh)
 	rh->options.kurucz.line  = NULL;
 	rh->options.kurucz.count = 0;
 	rh->options.kurucz.named = FALSE;
+	free(rh->options.ray.wave_index);
+	rh->options.ray.wave_index = NULL;
+	rh->options.ray.Nspect     = 0;
 }
 /* ------- end ---------------------------- optionsFree ------------- */
 

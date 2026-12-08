@@ -4,7 +4,8 @@
 	   the options object of the core (model/options.c). The file named
 	   by -i/--input is a TOML configuration (readConfigToml,
 	   readtoml.c, Q-72 b2) when its name ends in .toml, else a keyword
-	   file, read here, with the list files it names (readlists.c).
+	   file, read here, with the list files it names (readlists.c) and,
+	   in ray mode (Q-73 c), ray.input (readray.c).
 
 	   --------------------------                      ----------RH-- */
 
@@ -42,6 +43,11 @@ static rh_status finishInput(RHState *rh, bool_t legacy)
 		return RH_OK;
 	}
 	if (legacy) RH_TRY(readSpeciesLists(rh));
+
+	/* --- Ray mode: ray.input is part of the input (a TOML file has
+		   [ray]) -- ---------------------------------------------- */
+
+	if (legacy && rh->commandline.mode == RUN_MODE_RAY) RH_TRY(readRayInput(rh));
 	if (rh->commandline.showconfig) return printConfig(rh, stdout);
 	if (rh->commandline.convert) return convertConfig(rh, stdout);
 	return RH_OK;
@@ -87,6 +93,14 @@ rh_status readInput(RHState *rh)
 	}
 	fclose(fp_keyword);
 	if (status != RH_OK) return status;
+
+	/* --- Ray mode solves for the J of an earlier run: STARTING_J =
+		   OLD_J, whatever the file says (solveray set it after reading
+		   the input; it is part of the input now, so that --convert,
+		   --show-config and the model readers all see it) -- --------- */
+
+	if (rh->commandline.mode == RUN_MODE_RAY && optionsFind(rh, "STARTING_J")->set)
+		RH_TRY(optionsSetSynthesised(rh, "STARTING_J", "OLD_J"));
 
 	status = optionsFinish(rh);
 	if (status != RH_OK) return status;

@@ -20,7 +20,8 @@ typedef enum { K_BOOL,
 			   K_FLOAT,
 			   K_STRING,
 			   K_ENUM,
-			   K_STRLIST } KType;
+			   K_STRLIST,
+			   K_INTLIST } KType;
 
 typedef struct {
 	const char *toml;   /* the value in the file, lower case */

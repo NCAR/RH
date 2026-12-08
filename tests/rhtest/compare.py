@@ -71,6 +71,121 @@ def compare_spectra(a, b, tol=1e-8, exact=False, stokes=None):
     return 0, f"match (tol {tol:.0e}): {summary}"
 
 
+def _ray_layout(raw, nh, nspect, stokes, ncol):
+    """{name: array('d')} of a ray file (src/program/ray.c, writeRay; big-endian
+    XDR) if it has the layout with ncol columns of nspect wavelengths, else None:
+    nh doubles of header (the direction cosines), I (nspect * ncol doubles), the
+    int count n of the wavelengths, n times (an int index, then chi and S of
+    Nspace doubles each), and, when the run was polarized, Q, U and V (as I).
+    Nspace follows from the size."""
+    ndata = nspect * ncol
+    off = 8 * nh + 8 * ndata
+    if len(raw) < off + 4:
+        return None
+    n = struct.unpack(">i", raw[off:off + 4])[0]
+    body = len(raw) - off - 4 - (24 * ndata if stokes else 0)
+    if n < 0 or body < 0 or (n == 0 and body != 0) or (n > 0 and (body % n or (body // n - 4) % 16 or body // n < 4)):
+        return None
+    segs = {"header": output.doubles(raw, 0, nh), "I": output.doubles(raw, 8 * nh, ndata)}
+    off += 4
+    nspace = (body // n - 4) // 16 if n else 0
+    for _ in range(n):
+        la = struct.unpack(">i", raw[off:off + 4])[0]
+        off += 4
+        for name in ("chi", "S"):
+            segs["%s[%d]" % (name, la)] = output.doubles(raw, off, nspace)
+            off += 8 * nspace
+    for name in ("Q", "U", "V") if stokes else ():
+        segs[name] = output.doubles(raw, off, ndata)
+        off += 8 * ndata
+    return segs
+
+
+def _ray_segments(raw, nh, nspect, stokes):
+    """The arrays of a ray file: _ray_layout for the one number of columns (1 to
+    4096) that fits its size and its count; ValueError if none or several do.
+    (The layout is not in the file: it is read from what the run wrote.)"""
+    fits = [(ncol, segs) for ncol in range(1, 4097)
+            for segs in [_ray_layout(raw, nh, nspect, stokes, ncol)] if segs is not None]
+    # a count read from the last four bytes of the file (the low word of a double that is
+    # zero there) makes a fit with n = 0 and nothing after it: a file with wavelengths wins
+    with_n = [f for f in fits if any(k.startswith("chi[") for k in f[1])]
+    fits = with_n or fits
+    if len(fits) != 1:
+        raise ValueError("size %d fits %d layouts of a ray file (Nspect %d)" % (len(raw), len(fits), nspect))
+    return fits[0][1]
+
+
+def compare_ray_files(a, b, nh, nspect, stokes, tol=1e-8, exact=False):
+    """(status, message) of two ray files (status as compare_spectra). exact
+    demands byte-identical files. Else the layout is read (nh header doubles,
+    nspect wavelengths: those of the main run's spectrum.out; stokes: it had
+    Q, U and V; the number of columns follows from the size), the direction
+    cosines must be equal and every other array agree to tol of its own peak."""
+    try:
+        raw_a, raw_b = output.read_bytes(a), output.read_bytes(b)
+    except OSError as e:
+        return 2, "UNREADABLE: %s" % e
+    if len(raw_a) != len(raw_b):
+        return 1, "SIZE DIFFERS: %d vs %d bytes" % (len(raw_a), len(raw_b))
+    if raw_a == raw_b:
+        return 0, "byte-identical"
+    if exact:
+        return 1, "NOT BYTE-IDENTICAL: %d differing bytes" % _differing_bytes(raw_a, raw_b)
+    try:
+        sa, sb = _ray_segments(raw_a, nh, nspect, stokes), _ray_segments(raw_b, nh, nspect, stokes)
+    except (ValueError, struct.error) as e:
+        return 2, "UNREADABLE: %s" % e
+    if list(sa) != list(sb) or list(sa["header"]) != list(sb["header"]):
+        return 1, "HEADER OR WAVELENGTH INDICES DIFFER"
+    worst = (0.0, "")
+    for name in sa:
+        x, y = sa[name], sb[name]
+        if not (all(map(math.isfinite, x)) and all(map(math.isfinite, y))):
+            return 1, "NON-FINITE VALUES in %s" % name
+        d = max((abs(u - v) for u, v in zip(x, y)), default=0.0)
+        peak = max((abs(u) for u in x), default=0.0)
+        r = d / peak if peak > 0 else d
+        if r > worst[0]:
+            worst = (r, name)
+    if worst[0] > tol:
+        return 1, "MISMATCH (tol %.0e): %.1e in %s" % (tol, worst[0], worst[1])
+    return 0, "match (tol %.0e): %.1e" % (tol, worst[0])
+
+
+def compare_tables(a, b, tol=1e-8, exact=False):
+    """(status, message) of two ASCII tables of a 1-D ray (a line with the
+    number of rows, then rows of numbers). exact demands the same text; else
+    the same shape, and every column within tol of its own peak (the table
+    has 6 digits, so its tolerance cannot be tighter than about 1e-5)."""
+    try:
+        with open(a, errors="replace") as f:
+            ta = f.read()
+        with open(b, errors="replace") as f:
+            tb = f.read()
+    except OSError as e:
+        return 2, "UNREADABLE: %s" % e
+    if ta == tb:
+        return 0, "identical"
+    if exact:
+        return 1, "TEXT DIFFERS"
+    try:
+        ra = [[float(t) for t in l.split()] for l in ta.splitlines()]
+        rb = [[float(t) for t in l.split()] for l in tb.splitlines()]
+    except ValueError as e:
+        return 2, "UNREADABLE: %s" % e
+    if [len(r) for r in ra] != [len(r) for r in rb]:
+        return 1, "SHAPE DIFFERS"
+    worst = 0.0
+    for col in range(max((len(r) for r in ra), default=0)):
+        xs = [r[col] for r in ra if len(r) > col]
+        ys = [r[col] for r in rb if len(r) > col]
+        peak = max((abs(u) for u in xs), default=0.0)
+        d = max((abs(u - v) for u, v in zip(xs, ys)), default=0.0)
+        worst = max(worst, d / peak if peak > 0 else d)
+    return (0 if worst <= tol else 1), "%s (tol %.0e): %.1e" % ("match" if worst <= tol else "MISMATCH", tol, worst)
+
+
 def _scan(d):
     """({relative path: absolute path} of the regular files below d,
     {relative path: link target} of its symlinks, to files and to directories

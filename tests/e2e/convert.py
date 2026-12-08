@@ -179,9 +179,10 @@ for needle in ("# N_THREADS = 0: not written", "# RADRATE_OUTPUT = foo.out: the 
                "# NG_MOLECULES = TRUE: not written ([solver.ng] is not used with SOLVER = ANDERSON)",
                "# PRD_ITER_LIMIT = 0: not written",
                "# COOLING_OUTPUT = cool.out: dropped", "# LIMIT_MEMORY = FALSE: dropped",
-               "# PRINT_CPU = FALSE: dropped", "# XDR_ENDIAN = FALSE: also ray.ascii_table"):
+               "# PRINT_CPU = FALSE: dropped"):
     ck.check(needle in notes, f"1d_drops: a comment: {needle}")
 ck.check('field_format = "native"' in doc, "1d_drops: XDR_ENDIAN = FALSE is field_format = native")
+ck.check("[ray]" not in doc and "ascii_table" not in doc, "1d_drops: no [ray] outside ray mode")
 ck.check(not re.search(r"^(threads|interp_2d|source_longchar|itop_file) =", doc, re.M) and "n_rays = 5" in doc,
          "1d_drops: threads, interp_2d, source_longchar are not written, n_rays is")
 
@@ -204,8 +205,8 @@ ck.check(r.returncode == 0, "quirks: --convert exits 0", f"(status {r.returncode
 ck.check("LIMIT_MEMORY = TRUE is dropped" in r.stderr and "J in memory" in r.stderr,
          "quirks: LIMIT_MEMORY = TRUE gives a warning")
 ck.check("# LIMIT_MEMORY = TRUE: dropped" in r.stdout, "quirks: LIMIT_MEMORY comment")
-ck.check("# BACKGROUND_RAY_FILE = bgr.ray: not written (ray mode is Q-73 (c))" in r.stdout,
-         "quirks: BACKGROUND_RAY_FILE comment")
+ck.check("# BACKGROUND_RAY_FILE = bgr.ray: not written (ray.background_file is for ray mode only)" in r.stdout
+         and "[ray]" not in r.stdout, "quirks: BACKGROUND_RAY_FILE comment")
 ck.check("# COOLING_OUTPUT = cool\\x01x.out: dropped" in r.stdout and "\x01" not in r.stdout,
          "quirks: a control character in a comment is escaped")
 if tomllib is not None:

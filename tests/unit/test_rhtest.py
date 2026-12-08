@@ -167,6 +167,64 @@ class Compare(Files):
             self.assertEqual((r.returncode, r.stdout), (status, msg + "\n"), args)
 
 
+class CompareRay(Files):
+    """compare_ray_files() and compare_tables(): the files of ray mode."""
+
+    NH, NSPECT, NCOL, NSPACE = 2, 3, 2, 5
+    NDATA = NSPECT * NCOL
+
+    def ray(self, name, stokes=False, scale=1.0, bump=None, indices=(10, 100)):
+        # header, I, count; per wavelength index, chi, S; Q, U, V
+        out = be([-0.5, 0.5]) + be([scale * (1.0 + k) for k in range(self.NDATA)])
+        out += struct.pack(">i", len(indices))
+        for la in indices:
+            out += struct.pack(">i", la) + be([scale * (2.0 + k) for k in range(self.NSPACE)]) + \
+                be([scale * (3.0 + k) for k in range(self.NSPACE)])
+        if stokes:
+            q = [0.01 * (1 + k) for k in range(self.NDATA)]
+            if bump:
+                q[bump[0]] += bump[1]
+            out += be(q) + be(q) + be(q)
+        return self.write(name, out)
+
+    def cmp(self, a, b, stokes=False, **kw):
+        return compare.compare_ray_files(a, b, self.NH, self.NSPECT, stokes, **kw)
+
+    def test_identical_and_layouts(self):
+        for stokes in (False, True):
+            for idx in ((10, 100), ()):
+                a, b = self.ray("a", stokes, indices=idx), self.ray("b", stokes, indices=idx)
+                self.assertEqual(self.cmp(a, b, stokes, exact=True), (0, "byte-identical"))
+                self.assertEqual(self.cmp(a, b, stokes)[0], 0)
+
+    def test_difference_is_found_in_every_part(self):
+        a = self.ray("a", True)
+        self.assertEqual(self.cmp(a, self.ray("b", True, scale=1.0 + 1e-3), True)[0], 1)    # I, chi, S
+        self.assertEqual(self.cmp(a, self.ray("b", True, scale=1.0 + 1e-3), True, tol=1e-2)[0], 0)
+        self.assertEqual(self.cmp(a, self.ray("b", True, bump=(2, 1e-3)), True)[0], 1)    # Q, U, V
+        self.assertEqual(self.cmp(a, self.ray("b", True, bump=(2, 1e-3)), True, exact=True)[0], 1)
+        self.assertEqual(self.cmp(a, self.ray("b", True, indices=(10, 101)), True)[0], 1)  # which wavelengths
+
+    def test_header_and_size(self):
+        a = self.ray("a")
+        raw = bytearray(output.read_bytes(a))
+        raw[0] ^= 0x01                                     # a different mux in the last bit
+        b = self.write("b", bytes(raw))
+        self.assertEqual(self.cmp(a, b, tol=1.0)[0], 1)    # the header is exact at any tolerance
+        self.assertEqual(self.cmp(a, self.ray("c", indices=(10,)))[0], 1)
+        self.assertEqual(self.cmp(self.write("d", b"\0" * 10), self.write("e", b"\1" * 10))[0], 2)
+
+    def test_tables(self):
+        a = self.write("a.asc", b"2\n 400 1.0 0 0 0\n 401 2.0 0 0 0\n")
+        b = self.write("b.asc", b"2\n 400 1.0 0 0 0\n 401 2.00001 0 0 0\n")
+        self.assertEqual(compare.compare_tables(a, a, exact=True)[0], 0)
+        self.assertEqual(compare.compare_tables(a, b, exact=True)[0], 1)
+        self.assertEqual(compare.compare_tables(a, b, tol=1e-4)[0], 0)
+        self.assertEqual(compare.compare_tables(a, b, tol=1e-7)[0], 1)
+        c = self.write("c.asc", b"1\n 400 1.0 0 0 0\n")
+        self.assertEqual(compare.compare_tables(a, c)[0], 1)
+
+
 class CompareDirs(Files):
     """compare_dirs (run_tests.py --exact-all)"""
 
