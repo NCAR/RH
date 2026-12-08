@@ -97,6 +97,9 @@ Stokes, CRD only, two active atoms, ...):
   * with --asan: no sanitizer reports at 1 thread and the largest count
     (3-D at the largest count only)
 plus a memory-scaling case, a Kurucz line list with a leading blank line and
+the stores of Q-76 (1d/prdangledep: PRD_ANGLE_DEP, Imu.dat; 1d/xrd: XRD with Ca II
+from Atoms/CaII_XRD.atom, PRD weight files with subordinate lines; 1d/jgas_rerun: hybrid
+PRD, a second run in the same directory reads Jgas.dat) and
 ray mode (the solveray program of each side after a main run: 1-D with and
 without a field, 2-D with a negative mux; the ray files, the ASCII table).
 
@@ -328,6 +331,8 @@ class Suite:
         for m in mods:
             if m == "@H6_ACTIVE":
                 self.h6_active(os.path.join(d, "atoms.input"))
+            elif m == "@CAII_XRD":
+                self.caii_xrd(os.path.join(d, "atoms.input"))
             elif "=" in m[1:]:
                 pairs.append(tuple(m.split("=", 1)))
         keywords.edit_file(os.path.join(d, "keyword.input"), pairs)
@@ -342,6 +347,17 @@ class Suite:
                         l, count=1) for l in lines]
         with open(path, "w", newline="", errors="surrogateescape") as f:
             f.write("\n".join(lines))
+
+    @staticmethod
+    def caii_xrd(path):
+        """The Ca II atom of the example replaced by Atoms/CaII_XRD.atom, whose PRD lines
+        share upper levels (3-0 and 3-1, 4-0, 4-1 and 4-2): with XRD = TRUE the lines have
+        subordinate lines (Q-76 tests)."""
+        with open(path, newline="", errors="surrogateescape") as f:
+            text = f.read()
+        assert text.count("CaII.atom") == 1, "%s: no CaII.atom line to replace" % path
+        with open(path, "w", newline="", errors="surrogateescape") as f:
+            f.write(text.replace("CaII.atom", "CaII_XRD.atom"))
 
     def program(self, bin_dir, geom, ray=False):
         """The program of the side (its build directory bin_dir) for geometry geom
@@ -905,6 +921,45 @@ class Suite:
         self.record("PASS" if ok else "FAIL", "%s vs baseline" % cid, text, [dirs["base"], dirs["cand"]])
         self.compare_all(cid, dirs["base"], dirs["cand"])
 
+    def run_jgas_rerun_case(self):
+        """Hybrid angle-dependent PRD (PRD_ANGLE_DEP = PRD_ANGLE_APPROX) with an active PRD
+        line writes Jgas.dat at the end of a run (Q-76 layer 0); a second run in the same
+        directory reads it ("Read spectrum.Jgas from file.", B-104: the programs do, a library
+        solve does not). Both sides run twice in their directories; compared after the first
+        run and after the second (spectra, all files with --exact-all), and the second run's
+        log must say that it read Jgas.dat, the first's that the file is missing."""
+        cid = "1d/jgas_rerun"
+        mods = ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "NRAYS=3", "PRD_ANGLE_DEP=PRD_ANGLE_APPROX"]
+        dirs = {}
+        for label, bin_dir in (("base", self.base_bin), ("cand", self.cand_bin)):
+            dirs[label] = self.prepare("1d", "jgas_rerun", label, "1", mods)
+        for rerun in (False, True):
+            what = "second run" if rerun else "first run"
+            for label, bin_dir in (("base", self.base_bin), ("cand", self.cand_bin)):
+                self.rundir = dirs[label]
+                rc = self.execute(bin_dir, "1d")
+                why = self.problem()
+                if not run.completed(rc) or why:
+                    status = "FAIL" if label == "cand" else "SKIP"
+                    self.record(status, "%s %s %s" % (cid, label, what), "rc=%d %s" % (rc, why),
+                                [dirs[label]])
+                    return
+                with open(os.path.join(dirs[label], "log.log"), errors="replace") as f:
+                    log = f.read()
+                has_file = os.path.isfile(os.path.join(dirs[label], "Jgas.dat"))
+                problems = []
+                if ("Read spectrum.Jgas from file" in log) != rerun:
+                    problems.append('log %s "Read spectrum.Jgas from file"' % ("lacks" if rerun else "has"))
+                if not has_file:
+                    problems.append("no Jgas.dat written")
+                if problems:
+                    self.record("FAIL", "%s %s %s" % (cid, label, what), "; ".join(problems), [dirs[label]])
+                    return
+            ok, text = self.compare(dirs["base"], dirs["cand"], "1d", exact=self.exact)
+            self.record("PASS" if ok else "FAIL", "%s %s vs baseline" % (cid, what), text,
+                        [dirs["base"], dirs["cand"]])
+            self.compare_all("%s %s" % (cid, what), dirs["base"], dirs["cand"])
+
     def guarded(self, name, case, *args):
         """Run a case; an OSError fails it and keeps the runs it made."""
         self.casedirs = []
@@ -933,6 +988,11 @@ class Suite:
             ("2d", "lcbezier", ["STOKES_INPUT=%s/field_2d.B" % w, "STOKES_MODE=FIELD_FREE",
                                 "S_INTERPOLATION_LONGCHAR=S_BEZIER3"]),
             ("2d", "fullstokes", ["STOKES_INPUT=%s/field_2d.B" % w, "STOKES_MODE=FULL_STOKES"]),
+            # Q-76 (layer 0): the stores of the PRD weights and of Imu. Angle-dependent PRD (Imu.dat),
+            # cross redistribution (PRD weight files with subordinate lines: Ca II 3-0 and 3-1 ...)
+            ("1d", "prdangledep", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "NRAYS=3",
+                                   "PRD_ANGLE_DEP=PRD_ANGLE_DEP"]),
+            ("1d", "xrd", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "XRD=TRUE", "@CAII_XRD"]),
         ]
 
     def main(self):
@@ -1001,6 +1061,8 @@ class Suite:
         for name, geom, mods, ray_input in self.RAY_CASES:
             if self.selected("%s/%s" % (geom, name)):
                 self.guarded("%s/%s" % (geom, name), self.run_ray_case, name, geom, mods, ray_input)
+        if self.selected("1d/jgas_rerun"):
+            self.guarded("1d/jgas_rerun", self.run_jgas_rerun_case)
         if self.selected("1d/non_ice"):
             self.guarded("1d/non_ice", self.run_non_ice_case)
         if self.selected("1d/lte_nh"):
