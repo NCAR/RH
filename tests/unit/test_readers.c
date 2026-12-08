@@ -6,30 +6,47 @@
 	   routine that recorded it, and closes the files the reader opened:
 	   the number of open file descriptors is the same before and after
 	   (all of them are counted, so that a file left open by an inner
-	   reader shows although the outer one closes its own list):
+	   reader shows although the outer one closes its own list). Since
+	   Q-74 b the program parses the atom and molecule files (rh_io:
+	   parseAtomFile, parseMoleculeFile, parseMolecularLines,
+	   parseCollisionData, rhReadSpecies) and the core builds from the
+	   parsed records (buildAtom, buildMolecule, buildCollisionData,
+	   readAtomicModels, readMolecularModels): parse-level errors come
+	   from the parsers at read time, build-level errors from complete
+	   minimal files:
 
-	   -- readAtom: a model atom file that does not open (RH_E_DATA,
-		  with the path in the message, B-74), an element that is not
-		  in the abundance table, a file that ends after its ID (the
-		  failure of getLine, passed on); the atom's file is closed;
-	   -- readAtom of an active atom reads its collision section with
-		  it (Q-63) and closes its file; a collision record with an
-		  unknown keyword fails in readCollisionData (RH_E_DATA), the
-		  file closed and no records kept;
+	   -- parseAtomFile: an atom file that does not open (recorded as
+		  absent, not an error), one that ends after its ID (getLine),
+		  a bad line-shape string, a good active atom and its collision
+		  records, the same file passive (no collision section parsed),
+		  a collision record with an unknown keyword (readCollisionData,
+		  RH_E_DATA, nothing kept);
+	   -- buildAtom: an element that is not in the abundance table, an
+		  active atom with its records (the levels in SI, the parsed
+		  arrays adopted), a collision record that is not finite
+		  (buildCollisionData);
 	   -- readSpeciesLists (rh_io, Q-72 b1): the list files of the legacy
 		  front end: a count line that is not a number, a line with two
 		  items, a list shorter than its count, the fields as the core
 		  read them (ACTIVE by substring, UNKNOWN, the fourth field), a
 		  Kurucz list with comments, one that does not open;
-	   -- readAtomicModels (from the lists): atoms.input that does not open, a model
-		  atom file that does not open and one without its ID line
-		  (getAtomID, the second through getLine), a first model that
-		  is not hydrogen (RH_E_INPUT);
-	   -- readMolecularModels: molecules.input that does not open, a
-		  molecule file without its ID line (getMoleculeID), a first
-		  molecule that is not H2 (RH_E_INPUT), a molecule with charge 2
-		  (readMolecule, RH_E_DATA), a line list that does not open and
-		  one of an unknown type (readMolecularLines, RH_E_DATA);
+	   -- readAtomicModels (from the lists): atoms.input that does not open,
+		  a model atom file that does not open (at the top of the entry,
+		  "Unable to open inputfile") and one without its ID line (the
+		  parser's getLine), a first model that is not hydrogen
+		  (RH_E_INPUT), a call without rhReadSpecies (RH_E_STATE);
+	   -- the molecule files: parseMoleculeFile (absent, no ID line, a
+		  molecule with charge 2, a good one with a line list that is
+		  not there), parseMolecularLines (an unknown type, a
+		  GOORVITCH94 line), readMolecularModels (molecules.input that
+		  does not open, a molecule file that does not open, a first
+		  molecule that is not H2, an element that is not in the table,
+		  a line list that is not there: buildMolecule, a built H2);
+	   -- NON_ICE: the bytes of molecules.out (rhReadSpecies), decoded
+		  for the atmosphere (parseNonIce), applied (applyNonIce): the
+		  round trip of writeMolecules, another atmosphere or set of
+		  molecules, bytes after the last array, a file that is too
+		  short, absent, not named;
 	   -- readAbundance: an abundance file that does not open, a line
 		  with one item, a partition-function file that does not open.
 	   --                                              -------------- */
@@ -44,6 +61,7 @@
 #include "rh.h"
 #include "atom.h"
 #include "atmos.h"
+#include "constant.h"
 #include "inputs.h"
 #include "error.h"
 #include "state.h"
@@ -111,78 +129,142 @@ static rh_status lists(const char *atoms, const char *molecules)
 	return readSpeciesLists(rh);
 }
 
-static void testReadAtom(void)
+/* --- The atom files, parsed by the program (parseAtomFile, rh_io) and
+	   made into atoms by the core (buildAtom). Parse-level failures come
+	   from the parser, build-level ones (the element table, ISUM, the
+	   options) from complete minimal files -- ------------------------ */
+
+/* --- A model atom file of two levels and no transitions, ID as given -- */
+
+#define ATOM_HEAD(ID_)                                 \
+	ID_ "\n"                                           \
+		"2 0 0 0\n"                                    \
+		"     0.000   2.00 'H I 1S 2SE          ' 0\n" \
+		"109678.764   1.00 'H II                ' 1\n"
+
+static void testParseAtom(void)
 {
-	static Atom    atom;
-	static Element hydrogen;
-	char           noElement[] = "test_readers_XXXXXX", idOnly[] = "test_readers_XXXXXX";
-	int            nopen = openFds();
+	char idOnly[] = "test_readers_XXXXXX", good[] = "test_readers_XXXXXX",
+		 bad[] = "test_readers_XXXXXX", badShape[] = "test_readers_XXXXXX", text[1024];
+	int        nopen = openFds();
+	ParsedAtom pa;
 
-	initAtom(&atom);
-	atom.index = 0; /* a solver record of globals.c (Q-66) */
-	expectError(readAtom(rh, &atom, MISSING), RH_E_DATA, "readAtom",
-				"Unable to open input file " MISSING, nopen, "readAtom, missing file");
+	/* --- A file that cannot be opened is recorded as absent (rule R) -- */
 
-	/* --- An element that is not in the table (none is) -- ---------- */
+	CHECK_OK(parseAtomFile(rh, MISSING, TRUE, &pa));
+	CHECK(!pa.file.present && pa.file.err == ENOENT && !strcmp(pa.file.path, MISSING), "%s",
+		  "atom file missing: recorded as absent, errno ENOENT, the path kept");
+	CHECK(openFds() == nopen, "%s", "atom file missing: a file was left open");
+	freeParsedAtom(rh, &pa);
 
-	rh->model.Nelem    = 0;
-	rh->model.elements = NULL;
-	writeFile(noElement, "XX\n");
-	expectError(readAtom(rh, &atom, noElement), RH_E_DATA, "readAtom",
-				"No matching element in periodic table", nopen, "readAtom, unknown element");
+	/* --- A file that ends after the ID: the failure of getLine, the
+		   file closed, nothing kept -- ------------------------------- */
 
-	/* --- Hydrogen with its abundance, and a file that ends after the
-		   ID: the failure of getLine is passed on -- ---------------- */
-
-	strcpy(hydrogen.ID, "H ");
-	hydrogen.abundance_set = TRUE;
-	hydrogen.abund         = 1.0;
-	hydrogen.weight        = 1.008;
-	rh->model.Nelem        = 1;
-	rh->model.elements     = &hydrogen;
 	writeFile(idOnly, "H\n");
-	expectError(readAtom(rh, &atom, idOnly), RH_E_DATA, "getLine",
-				"", nopen, "readAtom, file ends after the ID");
+	expectError(parseAtomFile(rh, idOnly, FALSE, &pa), RH_E_DATA, "getLine", "", nopen,
+				"atom file ends after the ID");
+	CHECK(pa.file.path == NULL && pa.E == NULL && pa.label == NULL, "%s", "malformed atom file: nothing kept");
 
-	rh->model.Nelem    = 0;
-	rh->model.elements = NULL;
-	remove(noElement);
+	/* --- A line-shape string that is none of the four -- ----------- */
+
+	snprintf(text, sizeof(text), "H\n3 1 0 0\n"
+								 "     0.000   2.00 'H I 1S 2SE          ' 0\n"
+								 "  82258.000   2.00 'H I 2P 2PO          ' 0\n"
+								 " 109678.764   1.00 'H II                ' 1\n"
+								 "2 1 0.5 BOGUS 5 SYMM 2.0 4.0 UNSOLD 0 0 0 0 1e8 0 0\n");
+	writeFile(badShape, text);
+	expectError(parseAtomFile(rh, badShape, FALSE, &pa), RH_E_DATA, "readAtom",
+				"Invalid value for line-shape string: BOGUS", nopen, "atom file with a bad line shape");
+
+	/* --- A good active atom: what the file says (the energies still in
+		   cm^-1), and its collision records -- ----------------------- */
+
+	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nEND\n", ATOM_HEAD("h"));
+	writeFile(good, text);
+	CHECK_OK(parseAtomFile(rh, good, TRUE, &pa));
+	CHECK(pa.file.present && !strcmp(pa.ID, "H ") && pa.Nlevel == 2 && pa.Nline == 0 && pa.E[1] == 109678.764 &&
+			  pa.stage[1] == 1 && !strncmp(pa.label[0], "H I 1S 2SE", 10),
+		  "parsed atom: ID \"%s\", %d levels, E[1] %g", pa.ID, pa.Nlevel, pa.E[1]);
+	CHECK(pa.coll.N == 1 && !strcmp(pa.coll.rec[0].keyword, "CE") && pa.coll.rec[0].table &&
+			  pa.coll.rec[0].i1 == 1 && pa.coll.rec[0].i2 == 0 && pa.coll.rec[0].Nitem == 2 &&
+			  pa.coll.rec[0].T[1] == 10000.0 && pa.coll.rec[0].coeff[1] == 2e-16,
+		  "parsed atom: %d collision records, not the CE record of the file", pa.coll.N);
+	freeParsedAtom(rh, &pa);
+
+	/* --- The same file as a passive atom: the collision section is not
+		   parsed (a bad record there is no matter) -- --------------- */
+
+	CHECK_OK(parseAtomFile(rh, good, FALSE, &pa));
+	CHECK(pa.file.present && pa.coll.N == 0, "%s", "passive atom: no collision records parsed");
+	freeParsedAtom(rh, &pa);
+
+	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nBOGUS 1 0\nEND\n", ATOM_HEAD("H"));
+	writeFile(bad, text);
+	CHECK_OK(parseAtomFile(rh, bad, FALSE, &pa));
+	freeParsedAtom(rh, &pa);
+	expectError(parseAtomFile(rh, bad, TRUE, &pa), RH_E_DATA, "readCollisionData",
+				"Unknown keyword: !BOGUS!", nopen, "atom file, unknown collision keyword");
+	CHECK(pa.coll.N == 0 && pa.coll.rec == NULL, "parsed atom, unknown collision keyword: %d records kept",
+		  pa.coll.N);
+
 	remove(idOnly);
+	remove(good);
+	remove(bad);
+	remove(badShape);
 }
 
 /* --- What freeAtom does not free (the free path is phase 4, Q-68):
-	   the levels' stages, the populations file name of an active atom,
-	   and the empty arrays of lines and continua -- --------------- */
+	   the populations file name of an active atom, and the empty arrays
+	   of lines and continua -- ------------------------------------ */
 
 static void freeAtomRest(Atom *atom)
 {
-	free(atom->stage);
 	free(atom->popsoutFile);
 	if (atom->Nline == 0) free(atom->line);
 	if (atom->Ncont == 0) free(atom->continuum);
 }
 
-/* --- An active atom of two levels and no transitions, with a
-	   collision section --                            -------------- */
-
-static void testReadAtomCollisions(void)
+static Element hydrogenElement(void)
 {
-	static Atom       atom;
-	static Element    hydrogen;
-	static double     T[1] = {6000.0}, vturb[1] = {0.0}, nHtot[1] = {1.0e20};
-	static const char head[] =
-		"H\n"
-		"2 0 0 0\n"
-		"     0.000   2.00 'H I 1S 2SE          ' 0\n"
-		"109678.764   1.00 'H II                ' 1\n";
-	char good[] = "test_readers_XXXXXX", bad[] = "test_readers_XXXXXX",
-		 text[1024];
-	int nopen = openFds(), Nthreads = rh->model.input.Nthreads;
+	Element hydrogen;
 
+	memset(&hydrogen, 0, sizeof(hydrogen));
 	strcpy(hydrogen.ID, "H ");
-	hydrogen.abundance_set   = TRUE;
-	hydrogen.abund           = 1.0;
-	hydrogen.weight          = 1.008;
+	hydrogen.abundance_set = TRUE;
+	hydrogen.abund         = 1.0;
+	hydrogen.weight        = 1.008;
+	return hydrogen;
+}
+
+/* --- buildAtom: the element table, an active atom with its
+	   collision records, and a collision record that is not finite -- */
+
+static void testBuildAtom(void)
+{
+	static Atom    atom;
+	static Element hydrogen;
+	static double  T[1] = {6000.0}, vturb[1] = {0.0}, nHtot[1] = {1.0e20};
+	char           noElement[] = "test_readers_XXXXXX", good[] = "test_readers_XXXXXX",
+		 nan[]       = "test_readers_XXXXXX", text[1024];
+	int        nopen = openFds(), Nthreads = rh->model.input.Nthreads;
+	ParsedAtom pa;
+
+	/* --- An element that is not in the table (none is) -- ---------- */
+
+	rh->model.Nelem    = 0;
+	rh->model.elements = NULL;
+	writeFile(noElement, ATOM_HEAD("XX"));
+	CHECK_OK(parseAtomFile(rh, noElement, FALSE, &pa));
+	initAtom(&atom);
+	atom.index = 0; /* a solver record of globals.c (Q-66) */
+	expectError(buildAtom(rh, &atom, &pa), RH_E_DATA, "buildAtom",
+				"No matching element in periodic table", nopen, "buildAtom, unknown element");
+	freeParsedAtom(rh, &pa);
+
+	/* --- Hydrogen with its abundance: an active atom of two levels with
+		   a collision section --------------------------------------- */
+
+	hydrogen                 = hydrogenElement();
 	rh->model.Nelem          = 1;
 	rh->model.elements       = &hydrogen;
 	rh->atmos.Nspace         = 1;
@@ -191,31 +273,40 @@ static void testReadAtomCollisions(void)
 	rh->atmos.nHtot          = nHtot;
 	rh->model.input.Nthreads = 1;
 
-	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nEND\n", head);
+	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nEND\n", ATOM_HEAD("H"));
 	writeFile(good, text);
+	CHECK_OK(parseAtomFile(rh, good, TRUE, &pa));
 	initAtom(&atom);
-	atom.index  = 0; /* a solver record of globals.c (Q-66) */
+	atom.index  = 0;
 	atom.active = TRUE;
-	CHECK(readAtom(rh, &atom, good) == RH_OK, "readAtom, active: %s",
+	CHECK(buildAtom(rh, &atom, &pa) == RH_OK, "buildAtom, active: %s",
 		  rh->error.message ? rh->error.message : "");
-	CHECK(openFds() == nopen, "readAtom, active: the atom file was left open");
+	CHECK(openFds() == nopen, "%s", "buildAtom, active: a file was left open");
+	CHECK(!strcmp(atom.ID, "H ") && atom.Nlevel == 2 && atom.weight == 1.008 &&
+			  atom.E[1] == 109678.764 * ((HPLANCK * CLIGHT) / CM_TO_M) && pa.E == NULL && pa.label == NULL,
+		  "%s", "buildAtom: the levels in SI, adopted from the parsed atom");
 	CHECK(atom.Ncoll == 1 && atom.coll != NULL && !strcmp(atom.coll[0].keyword, "CE") &&
 			  atom.coll[0].i1 == 1 && atom.coll[0].i2 == 0 && atom.coll[0].Nitem == 2 &&
-			  atom.coll[0].T[1] == 10000.0 && atom.coll[0].coeff[1] == 2e-16,
-		  "readAtom, active: %d records, not the CE record of the file", atom.Ncoll);
+			  atom.coll[0].T[1] == 10000.0 && atom.coll[0].coeff[1] == 2e-16 && pa.coll.rec[0].coeff == NULL,
+		  "buildAtom, active: %d records, not the CE record of the file", atom.Ncoll);
+	freeParsedAtom(rh, &pa);
 	freeAtom(rh, &atom);
 	freeAtomRest(&atom);
 	ClearError(rh);
 
-	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nBOGUS 1 0\nEND\n", head);
-	writeFile(bad, text);
+	/* --- A collision record that is not finite is the builder's error:
+		   the atom gets no records -- ------------------------------- */
+
+	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 nan\nEND\n", ATOM_HEAD("H"));
+	writeFile(nan, text);
+	CHECK_OK(parseAtomFile(rh, nan, TRUE, &pa));
 	initAtom(&atom);
-	atom.index  = 0; /* a solver record of globals.c (Q-66) */
+	atom.index  = 0;
 	atom.active = TRUE;
-	expectError(readAtom(rh, &atom, bad), RH_E_DATA, "readCollisionData",
-				"Unknown keyword: !BOGUS!", nopen, "readAtom, unknown collision keyword");
-	CHECK(atom.Ncoll == 0 && atom.coll == NULL,
-		  "readAtom, unknown collision keyword: %d records kept", atom.Ncoll);
+	expectError(buildAtom(rh, &atom, &pa), RH_E_DATA, "buildCollisionData",
+				"has a non-finite value", nopen, "buildAtom, non-finite collision record");
+	CHECK(atom.Ncoll == 0 && atom.coll == NULL, "buildAtom, non-finite record: %d records kept", atom.Ncoll);
+	freeParsedAtom(rh, &pa);
 	freeAtom(rh, &atom);
 	freeAtomRest(&atom);
 
@@ -224,9 +315,17 @@ static void testReadAtomCollisions(void)
 	rh->atmos.Nspace   = 0;
 	rh->atmos.T = rh->atmos.vturb = rh->atmos.nHtot = NULL;
 	rh->model.input.Nthreads                        = Nthreads;
+	remove(noElement);
 	remove(good);
-	remove(bad);
+	remove(nan);
 }
+
+/* --- readAtomicModels from the lists, with the files the program
+	   parsed (rhReadSpecies): atoms.input that does not open, a model
+	   atom file that does not open (rule R: the failure is at the top of
+	   the entry, with the text getAtomID gave) and one without its ID line
+	   (the parser's), a first model that is not hydrogen, a call without
+	   rhReadSpecies (RH_E_STATE) -- ---------------------------------- */
 
 static void testReadAtomicModels(void)
 {
@@ -237,130 +336,210 @@ static void testReadAtomicModels(void)
 	expectError(lists(MISSING, zeroList), RH_E_DATA, "readAtomicModels",
 				"Unable to open input file " MISSING, nopen, "atoms.input missing");
 
-	/* --- A model atom file that does not open (getAtomID) -- -------- */
+	/* --- A model atom file that does not open -- --------------------- */
 
 	writeFile(list, "1\n" MISSING " ACTIVE LTE_POPULATIONS\n");
 	CHECK_OK(lists(list, zeroList));
-	expectError(readAtomicModels(rh), RH_E_DATA, "getAtomID",
+	expectError(readAtomicModels(rh), RH_E_STATE, "readAtomicModels",
+				"were not read: call rhReadData", nopen, "atoms: rhReadSpecies not called");
+	free(rh->model.atoms);
+	rh->model.atoms = NULL;
+	CHECK_OK(rhReadSpecies(rh));
+	CHECK(rh->model.files.species.Natom == 1 && !rh->model.files.species.atom[0].file.present &&
+			  rh->model.files.species.atom[0].file.err == ENOENT,
+		  "%s", "atoms.input, model missing: recorded as absent");
+	expectError(readAtomicModels(rh), RH_E_DATA, "readAtomicModels",
 				"Unable to open inputfile " MISSING, nopen, "atoms.input, model missing");
 	free(rh->model.atoms);
 	rh->model.atoms = NULL;
 	remove(list);
 
-	/* --- A model atom file without its ID line: getAtomID closes it - */
+	/* --- A model atom file without its ID line: the parser's error
+		   (getLine), at read time, the file closed -- --------------- */
 
 	writeFile(empty, "# no ID\n");
 	snprintf(text, sizeof(text), "1\n%s ACTIVE LTE_POPULATIONS\n", empty);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, text);
 	CHECK_OK(lists(list, zeroList));
-	expectError(readAtomicModels(rh), RH_E_DATA, "getLine", "", nopen,
-				"atoms.input, model without ID");
-	free(rh->model.atoms);
-	rh->model.atoms = NULL;
+	expectError(rhReadSpecies(rh), RH_E_DATA, "getLine", "", nopen, "atoms.input, model without ID");
+	freeModelFiles(rh);
 	remove(list);
 	remove(empty);
 
-	/* --- The first model is not hydrogen --           -------------- */
+	/* --- The first model is not hydrogen (a complete file) -- ------- */
 
-	writeFile(calcium, "CA\n");
-	snprintf(text, sizeof(text), "1\n%s ACTIVE LTE_POPULATIONS\n", calcium);
+	writeFile(calcium, ATOM_HEAD("CA"));
+	snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", calcium);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, text);
 	CHECK_OK(lists(list, zeroList));
+	CHECK_OK(rhReadSpecies(rh));
 	expectError(readAtomicModels(rh), RH_E_INPUT, "readAtomicModels",
 				"First atomic model is not hydrogen: CA", nopen, "atoms.input, CA first");
 	free(rh->model.atoms);
 	rh->model.atoms = NULL;
+	freeModelFiles(rh);
 	remove(list);
 	remove(calcium);
+}
+
+/* --- The molecule files: parsed by the program (parseMoleculeFile,
+	   parseMolecularLines), made into molecules by buildMolecule from
+	   readMolecularModels -- -------------------------------------- */
+
+#define H2_HEAD "H2\n0\n2H\n4.478\nKURUCZ_85\n1.0E+3 9.0E+3\n1 0.5\n1 -46.0\n"
+
+static void testParseMolecule(void)
+{
+	char h2[] = "test_readers_XXXXXX", empty[] = "test_readers_XXXXXX",
+		 lines[] = "test_readers_XXXXXX", unknown[] = "test_readers_XXXXXX", text[3 * MAX_LINE_SIZE];
+	int            nopen = openFds();
+	ParsedMolecule pm;
+	ParsedMolLines pl;
+
+	CHECK_OK(parseMoleculeFile(rh, MISSING, &pm));
+	CHECK(!pm.file.present && pm.file.err == ENOENT && !strcmp(pm.file.path, MISSING), "%s",
+		  "molecule file missing: recorded as absent");
+	freeParsedMolecule(&pm);
+
+	writeFile(empty, "# no ID\n");
+	expectError(parseMoleculeFile(rh, empty, &pm), RH_E_DATA, "getLine", "", nopen,
+				"molecule file without ID");
+
+	/* --- H2 with charge 2 -- ------------------------------------- */
+
+	writeFile(h2, "H2\n2\n");
+	expectError(parseMoleculeFile(rh, h2, &pm), RH_E_DATA, "readMolecule",
+				"Only neutral or singly charged positive molecules allowed", nopen, "H2 with charge 2");
+
+	/* --- A good molecule: its numbers (Ediss in J), the constituents,
+		   the line list that is not there recorded as absent -- ------ */
+
+	snprintf(text, sizeof(text), H2_HEAD "%s\n", MISSING);
+	remove(h2);
+	strcpy(h2, "test_readers_XXXXXX");
+	writeFile(h2, text);
+	CHECK_OK(parseMoleculeFile(rh, h2, &pm));
+	CHECK(pm.file.present && !strcmp(pm.mol.ID, "H2") && pm.mol.Nelement == 1 && pm.mol.pt_count[0] == 2 &&
+			  !strcmp(pm.element[0], "H ") && pm.mol.Nnuclei == 2 && pm.mol.fit == KURUCZ_85 &&
+			  pm.mol.Tmax == 9.0e3 && pm.mol.Npf == 1 && pm.mol.pf_coef[0] == 0.5 && pm.mol.eqc_coef[0] == -46.0 &&
+			  fabs(pm.mol.Ediss - 4.478 * EV) <= 1e-30,
+		  "%s", "parsed molecule");
+	CHECK(pm.Nlist == 1 && !pm.list[0].file.present && pm.list[0].file.err == ENOENT &&
+			  !strcmp(pm.list[0].file.path, MISSING),
+		  "%s", "molecule: the line list that is not there is recorded as absent");
+	freeParsedMolecule(&pm);
+
+	/* --- A line list of an unknown type; one that parses -- ---------- */
+
+	writeFile(unknown, "1 BAD_TYPE GOORVITCH94\n");
+	expectError(parseMolecularLines(rh, unknown, &pl), RH_E_DATA, "readMolecularLines",
+				"Unknown molecular line type: BAD_TYPE", nopen, "line list of an unknown type");
+	CHECK(pl.mrt == NULL && pl.file.path == NULL, "%s", "malformed line list: nothing kept");
+	writeFile(lines, "1 VIBRATION_ROTATION GOORVITCH94\n11 4.0\n"
+					 "2143.27 0.1 34.0 0.0 0.1 0.1 1 0 R 0 12\n");
+	CHECK_OK(parseMolecularLines(rh, lines, &pl));
+	CHECK(pl.file.present && pl.N == 1 && !strcmp(pl.type, "VIBRATION_ROTATION") && pl.mrt[0].vj == 1 &&
+			  pl.mrt[0].vi == 0 && pl.mrt[0].gi == 1.0 && pl.mrt[0].gj == 3.0 && pl.mrt[0].Nlambda == 11 &&
+			  pl.mrt[0].molecule == NULL && !pl.mrt[0].polarizable,
+		  "%s", "parsed GOORVITCH94 line");
+	free(pl.mrt);
+	free(pl.file.path);
+
+	remove(h2);
+	remove(empty);
+	remove(lines);
+	remove(unknown);
 }
 
 static void testReadMolecularModels(void)
 {
 	static Element hydrogen;
 	char           list[] = "test_readers_XXXXXX", co[] = "test_readers_XXXXXX",
-		 h2[] = "test_readers_XXXXXX", empty[] = "test_readers_XXXXXX",
-		 lines[] = "test_readers_XXXXXX", text[3 * MAX_LINE_SIZE];
-	int nopen    = openFds();
+		 h2[] = "test_readers_XXXXXX", lines[] = "test_readers_XXXXXX", text[3 * MAX_LINE_SIZE];
+	int nopen = openFds();
 
 	expectError(lists(zeroList, MISSING), RH_E_DATA, "readMolecularModels",
 				"Unable to open input file " MISSING, nopen, "molecules.input missing");
 
-	/* --- A molecule file without its ID line: getMoleculeID closes
-		   it --                                        -------------- */
+	/* --- A molecule file that does not open, and the call without
+		   rhReadSpecies -- ------------------------------------------- */
 
-	writeFile(empty, "# no ID\n");
-	snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", empty);
-	writeFile(list, text);
+	writeFile(list, "1\n" MISSING " PASSIVE LTE_POPULATIONS\n");
 	CHECK_OK(lists(zeroList, list));
-	expectError(readMolecularModels(rh), RH_E_DATA, "getLine", "", nopen,
-				"molecules.input, molecule without ID");
+	expectError(readMolecularModels(rh), RH_E_STATE, "readMolecularModels",
+				"were not read: call rhReadData", nopen, "molecules: rhReadSpecies not called");
+	free(rh->model.molecules);
+	rh->model.molecules = NULL;
+	CHECK_OK(rhReadSpecies(rh));
+	expectError(readMolecularModels(rh), RH_E_DATA, "readMolecularModels",
+				"Unable to open inputfile " MISSING, nopen, "molecules.input, model missing");
 	free(rh->model.molecules);
 	rh->model.molecules = NULL;
 	remove(list);
-	remove(empty);
 
-	/* --- The first molecule is not H2 --             -------------- */
+	/* --- The first molecule is not H2 (a complete file) -- ---------- */
 
-	writeFile(co, "CO\n");
+	writeFile(co, "CO\n0\nC,O\n11.09\nKURUCZ_85\n1.0E+3 9.0E+3\n1 0.5\n1 -46.0\n");
 	snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", co);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, text);
 	CHECK_OK(lists(zeroList, list));
+	CHECK_OK(rhReadSpecies(rh));
 	expectError(readMolecularModels(rh), RH_E_INPUT, "readMolecularModels",
 				"must be H2, not CO", nopen, "molecules.input, CO first");
 	free(rh->model.molecules);
 	rh->model.molecules = NULL;
+	freeModelFiles(rh);
 	remove(list);
 
-	/* --- H2 with charge 2: readMolecule fails and closes its file - - */
-
-	writeFile(h2, "H2\n2\n");
-	snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", h2);
-	strcpy(list, "test_readers_XXXXXX");
-	writeFile(list, text);
-	CHECK_OK(lists(zeroList, list));
-	expectError(readMolecularModels(rh), RH_E_DATA, "readMolecule",
-				"Only neutral or singly charged positive molecules allowed", nopen,
-				"H2 with charge 2");
-	free(rh->model.molecules);
-	rh->model.molecules = NULL;
-	remove(list);
-	remove(h2);
-
-	/* --- H2 that reads up to its line lists (hydrogen in the table):
-		   a line list that does not open, and one of an unknown type.
-		   readMolecularLines fails, and each reader closes its file -- */
+	/* --- H2 whose hydrogen is not in the table (buildMolecule), then
+		   with hydrogen: a line list that is not there is the builder's
+		   error --------------------------------------------------- */
 
 	strcpy(hydrogen.ID, "H ");
 	hydrogen.abundance_set = TRUE;
 	hydrogen.abund         = 1.0;
 	hydrogen.weight        = 1.008;
-	rh->model.Nelem        = 1;
-	rh->model.elements     = &hydrogen;
 
-	for (int k = 0; k < 2; k++) {
-		if (k == 1) writeFile(lines, "1 BAD_TYPE GOORVITCH94\n");
-		snprintf(text, sizeof(text),
-				 "H2\n0\n2H\n4.478\nKURUCZ_85\n1.0E+3 9.0E+3\n1 0.5\n1 -46.0\n%s\n",
-				 (k == 0) ? MISSING : lines);
+	for (int k = 0; k < 3; k++) {
+		if (k == 2) writeFile(lines, "1 VIBRATION_ROTATION GOORVITCH94\n5 4.0\n2143.27 0.1 34.0 0.0 0.1 0.1 1 0 R 0 12\n");
+		snprintf(text, sizeof(text), H2_HEAD "%s\n", (k == 1) ? MISSING : lines);
+		if (k == 0) snprintf(text, sizeof(text), H2_HEAD);
 		strcpy(h2, "test_readers_XXXXXX");
 		writeFile(h2, text);
 		snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", h2);
 		strcpy(list, "test_readers_XXXXXX");
 		writeFile(list, text);
 		CHECK_OK(lists(zeroList, list));
-		if (k == 0)
-			expectError(readMolecularModels(rh), RH_E_DATA, "readMolecularLines",
+		CHECK_OK(rhReadSpecies(rh));
+		rh->model.Nelem    = (k == 0) ? 0 : 1;
+		rh->model.elements = (k == 0) ? NULL : &hydrogen;
+		if (k == 0) {
+			expectError(readMolecularModels(rh), RH_E_DATA, "buildMolecule",
+						"Could not find element H  of molecule H2", nopen, "H2, element not in the table");
+		} else if (k == 1) {
+			expectError(readMolecularModels(rh), RH_E_DATA, "buildMolecule",
 						"Unable to open inputfile " MISSING, nopen, "H2, line list missing");
-		else
-			expectError(readMolecularModels(rh), RH_E_DATA, "readMolecularLines",
-						"Unknown molecular line type: BAD_TYPE", nopen,
-						"H2, line list of an unknown type");
+		} else {
+			Molecule *m;
+
+			CHECK(readMolecularModels(rh) == RH_OK, "H2 with its line list: %s",
+				  rh->error.message ? rh->error.message : "");
+			m = &rh->model.molecules[0];
+			CHECK(m->Nrt == 1 && m->mrt[0].molecule == m && !m->mrt[0].polarizable && m->weight == 2 * 1.008 &&
+					  rh->model.H2 == m && m->initial_solution == LTE_POPULATIONS && m->pt_index[0] == 0 &&
+					  rh->model.molecules[0].Nelement == 1 && hydrogen.Nmolecule == 1 &&
+					  rh->model.files.species.molecule[0].file.path == NULL,
+				  "%s", "H2 built from the parsed molecule: lines, weight, aliases, the parse freed");
+			free(hydrogen.mol_index);
+			hydrogen.mol_index = NULL;
+		}
 		freeMolecule(rh, &rh->model.molecules[0]);
 		free(rh->model.molecules);
 		rh->model.molecules = NULL;
+		freeModelFiles(rh);
 		remove(list);
 		remove(h2);
 	}
@@ -368,6 +547,139 @@ static void testReadMolecularModels(void)
 	remove(co);
 	rh->model.Nelem    = 0;
 	rh->model.elements = NULL;
+}
+
+/* --- NON_ICE (B-105, Q-74 b): the program reads the bytes of the
+	   file (rhReadSpecies), decodes them for the atmosphere (parseNonIce)
+	   and the core applies them (applyNonIce). The file is the
+	   core's own writeMolecules output: what was written is what is applied -- */
+
+#define NI_NSPACE 3
+#define NI_NMOL   2
+
+static void testNonIce(void)
+{
+	static Molecule mol[NI_NMOL];
+	static double   n[NI_NMOL][NI_NSPACE], nHmin[NI_NSPACE];
+	char            file[]     = "test_readers_XXXXXX";
+	int             nopen      = openFds(), m, k;
+	double         *nHminSaved = rh->solver.nHmin;
+	const NonIce   *ni         = &rh->model.files.species.nonIce;
+	FILE           *fp;
+
+	/* --- A model of two molecules, written by writeMolecules -- ------ */
+
+	free(rh->solver.species.molecules); /* readMolecularModels made records for its own list */
+	rh->solver.species.molecules = (MoleculeState *) calloc(NI_NMOL, sizeof(MoleculeState));
+	rh->solver.species.Nmolecule = NI_NMOL;
+	rh->model.Nmolecule          = NI_NMOL;
+	rh->model.molecules          = mol;
+	rh->atmos.Nspace             = NI_NSPACE;
+	rh->solver.nHmin             = nHmin;
+	for (m = 0; m < NI_NMOL; m++) {
+		snprintf(mol[m].ID, sizeof(mol[m].ID), "%s", (m == 0) ? "H2" : "CO");
+		mol[m].index                  = m;
+		mol[m].Nv                     = 2 + m;
+		mol[m].NJ                     = 3;
+		mol[m].Ediss                  = 4.5 * (m + 1);
+		mol[m].Tmin                   = 1000.0 * (m + 1);
+		mol[m].Tmax                   = 9000.0 * (m + 1);
+		moleculeState(rh, &mol[m])->n = n[m];
+		for (k = 0; k < NI_NSPACE; k++) n[m][k] = 1.0e10 * (m + 1) + 0.125 * k;
+	}
+	for (k = 0; k < NI_NSPACE; k++) nHmin[k] = 3.0e5 + 0.5 * k;
+	writeFile(file, "");
+	CHECK_OK(writeMolecules(rh, file));
+
+	rh->model.input.NonICE = TRUE;
+	snprintf(rh->model.input.nonIceFile, sizeof(rh->model.input.nonIceFile), "%s", file);
+	CHECK_OK(rhReadSpecies(rh));
+	CHECK(rh->model.files.species.nonIceFile.file.present && rh->model.files.species.nonIceFile.size > 0, "%s",
+		  "NON_ICE file: the bytes are read");
+	CHECK(!ni->parsed, "%s", "NON_ICE file: not decoded before the atmosphere");
+
+	/* --- Not decoded for the atmosphere yet: the core's error -- ----- */
+
+	expectError(applyNonIce(rh), RH_E_STATE, "applyNonIce", "was not decoded for the atmosphere", nopen,
+				"NON_ICE, not decoded");
+
+	/* --- Decoded: what the file holds; the identifier and the energy
+		   table are dropped -- -------------------------------------- */
+
+	CHECK_OK(parseNonIce(rh));
+	CHECK(ni->parsed && ni->Nspace == NI_NSPACE && ni->Nmolecule == NI_NMOL && ni->mol[1].Nv == 3 &&
+			  ni->mol[1].NJ == 3 && ni->mol[1].Ediss == 9.0 && ni->mol[1].Tmin == 2000.0 &&
+			  ni->mol[1].Tmax == 18000.0 && ni->mol[1].n[2] == 2.0e10 + 0.25 && ni->mol[0].n[1] == 1.0e10 + 0.125 &&
+			  ni->nHmin[2] == 3.0e5 + 1.0,
+		  "%s", "NON_ICE file decoded: the values of the file");
+
+	/* --- Applied: the model's values are those of the file; what
+		   the model had is overwritten -- ----------------------------- */
+
+	for (m = 0; m < NI_NMOL; m++) {
+		mol[m].Nv = mol[m].NJ = 0;
+		mol[m].Ediss = mol[m].Tmin = mol[m].Tmax = 0.0;
+		for (k = 0; k < NI_NSPACE; k++) n[m][k] = 0.0;
+	}
+	for (k = 0; k < NI_NSPACE; k++) nHmin[k] = 0.0;
+	CHECK_OK(applyNonIce(rh));
+	CHECK(mol[0].Nv == 2 && mol[0].NJ == 3 && mol[1].Nv == 3 && mol[1].Ediss == 9.0 && mol[0].Tmax == 9000.0 &&
+			  n[0][1] == 1.0e10 + 0.125 && n[1][2] == 2.0e10 + 0.25 && nHmin[2] == 3.0e5 + 1.0,
+		  "%s", "NON_ICE applied: the values of the file, round trip of writeMolecules");
+
+	/* --- The file is for this atmosphere and this set of molecules -- */
+
+	rh->atmos.Nspace = NI_NSPACE + 1;
+	expectError(applyNonIce(rh), RH_E_DATA, "applyNonIce", "decoded for an atmosphere of 3 points", nopen,
+				"NON_ICE, another atmosphere");
+	rh->atmos.Nspace    = NI_NSPACE;
+	rh->model.Nmolecule = 1;
+	expectError(applyNonIce(rh), RH_E_DATA, "applyNonIce", "holds 2 molecules, the model has 1", nopen,
+				"NON_ICE, another set of molecules");
+	rh->model.Nmolecule = NI_NMOL;
+
+	/* --- Bytes after the last array are ignored; a file that ends
+		   early is an error of the decoder, not of the application -- */
+
+	fp = fopen(file, "ab");
+	CHECK(fp != NULL, "%s", "cannot append to the NON_ICE file");
+	if (fp) {
+		fwrite("trailing bytes!!", 1, 16, fp);
+		fclose(fp);
+	}
+	CHECK_OK(rhReadSpecies(rh));
+	CHECK_OK(parseNonIce(rh));
+	CHECK(ni->parsed && ni->nHmin[2] == 3.0e5 + 1.0, "%s", "NON_ICE file with trailing bytes");
+	CHECK(truncate(file, (off_t) rh->model.files.species.nonIceFile.size - 16 - 8) == 0, "%s", "truncate");
+	CHECK_OK(rhReadSpecies(rh));
+	expectError(parseNonIce(rh), RH_E_DATA, "readMolecules", "Unable to read from input file test_readers_", nopen,
+				"NON_ICE file too short");
+	CHECK(!ni->parsed && ni->mol == NULL, "%s", "NON_ICE file too short: nothing kept");
+
+	/* --- Absent (rule R): recorded at read time, an error where the
+		   background needs it, with the text of the old reader; not named -- */
+
+	strcpy(rh->model.input.nonIceFile, MISSING);
+	CHECK_OK(rhReadSpecies(rh));
+	CHECK(!rh->model.files.species.nonIceFile.file.present && rh->model.files.species.nonIceFile.file.err == ENOENT, "%s",
+		  "NON_ICE file missing: recorded as absent, errno ENOENT");
+	CHECK_OK(parseNonIce(rh));
+	expectError(applyNonIce(rh), RH_E_DATA, "applyNonIce", "Unable to open intput file " MISSING, nopen,
+				"NON_ICE file missing");
+	rh->model.input.nonIceFile[0] = '\0';
+	CHECK_OK(rhReadSpecies(rh));
+	expectError(applyNonIce(rh), RH_E_STATE, "applyNonIce", "none is named", nopen, "NON_ICE file not named");
+
+	freeModelFiles(rh);
+	rh->model.input.NonICE = FALSE;
+	rh->model.Nmolecule    = 0;
+	rh->model.molecules    = NULL;
+	rh->atmos.Nspace       = 0;
+	rh->solver.nHmin       = nHminSaved;
+	free(rh->solver.species.molecules);
+	rh->solver.species.molecules = NULL;
+	rh->solver.species.Nmolecule = 0;
+	remove(file);
 }
 
 /* --- readSpeciesLists: the list files of the legacy front end (Q-72
@@ -690,10 +1002,12 @@ int main(void)
 	rh->commandline.quiet   = TRUE;
 
 	writeFile(zeroList, "0\n");
-	testReadAtom();
-	testReadAtomCollisions();
+	testParseAtom();
+	testBuildAtom();
 	testReadAtomicModels();
+	testParseMolecule();
 	testReadMolecularModels();
+	testNonIce();
 	testReadLists();
 	testReadAbundance();
 	testBarklem();

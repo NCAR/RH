@@ -28,6 +28,7 @@
 #include "error.h"
 #include "check.h"
 #include "state.h"
+#include "collision_file.h"
 
 #define NLEVEL 3
 #define NT     41

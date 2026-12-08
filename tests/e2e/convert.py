@@ -18,9 +18,10 @@ populations of its first run, the small 2-D case, and the configuration of the
     front end ignores or accepts at an "off" value, N_THREADS = 0, a radrate name,
     COOLING_OUTPUT, LIMIT_MEMORY, XDR_ENDIAN = FALSE, ANGLE_SET of 2-D in 1-D, NRAYS in
     2-D, B_STRENGTH_CHAR without a field, ...) is converted with a comment each and
-    still shows the same configuration.
+    still shows the same configuration; NON_ICE = TRUE is converted with the
+    name of the file the legacy front end reads (molecules.out).
  5. What cannot be converted fails with status 70, a message naming the keyword,
-    and nothing on standard output: --convert of a .toml file, NON_ICE = TRUE, an
+    and nothing on standard output: --convert of a .toml file, an
     ACTIVE atom with OLD_J and no populations file, a 2-D file with no ANGLE_SET, a
     value the TOML reader rejects, an initial solution that is not named, and
     --convert together with --show-config (usage, 64).
@@ -151,6 +152,12 @@ ck.check('geometry = "plane_3d"' in doc, "3d: run.geometry")
 ck.check("# INTERPOLATE_2D = BEZIER_2D: not written" in doc and not re.search(r"^interp_2d =", doc, re.M),
          "3d: INTERPOLATE_2D is dropped with a comment")
 
+# NON_ICE = TRUE converts: the file the legacy front end reads is named (Q-74 b)
+d = tomlcases.setup(work, "non_ice_legacy", "1d", "legacy", variant=dict(legacy=lambda t: t + "NON_ICE = TRUE\n"))
+doc = convert("1d_non_ice", "1d", d)
+ck.check("non_ice = true" in doc and 'non_ice_file = "molecules.out"' in doc,
+         "1d_non_ice: NON_ICE = TRUE is non_ice = true with non_ice_file = molecules.out")
+
 # --- 4: keywords that are not a rename
 EXTRA = """ANGLE_SET = SET_A4
 INTERPOLATE_2D = LINEAR_2D
@@ -241,8 +248,6 @@ fails("--convert of a .toml file", a.rhf1d, d, ("-i", "run.toml", "--convert"), 
 d = tomlcases.setup(work, "err_both", "1d", "legacy")
 fails("--convert with --show-config", a.rhf1d, d, ("--convert", "--show-config"), EXIT_USAGE,
       "--convert and --show-config cannot be used together")
-d = tomlcases.setup(work, "err_non_ice", "1d", "legacy", variant=dict(legacy=lambda t: t + "NON_ICE = TRUE\n"))
-fails("NON_ICE = TRUE", a.rhf1d, d, ("--convert",), EXIT_FATAL, "NON_ICE = TRUE", "chemistry.non_ice_file")
 d = tomlcases.setup(work, "err_old_j", "1d", "legacy", variant=dict(
     legacy=lambda t: t.replace("STARTING_J = NEW_J", "STARTING_J = OLD_J")))
 fails("OLD_J, an active atom without populations file", a.rhf1d, d, ("--convert",), EXIT_FATAL,

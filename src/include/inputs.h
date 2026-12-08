@@ -222,7 +222,15 @@ typedef struct {
 		   (rh_io, datapaths.c). The three Barklem tables (data.barklem_sp,
 		   _pd and _df, by enum Barklemtype) have no legacy keyword --- */
 
-	char   BarklemData[3][MAX_VALUE_LENGTH];
+	char BarklemData[3][MAX_VALUE_LENGTH];
+
+	/* --- The molecular concentrations NON_ICE reads (Q-74 b, B-105):
+		   the legacy front end names molecules.out, the file a run writes
+		   (MOLECULAR_CONCENTRATION_FILE); a TOML run names it
+		   (chemistry.non_ice_file). Empty: none named -- ------------- */
+
+	char nonIceFile[MAX_VALUE_LENGTH];
+
 	bool_t magneto_optical, XRD,
 		backgr_pol, limit_memory, allow_passive_bb, NonICE,
 		rlkscatter, xdr_endian, old_background, accelerate_mols,

@@ -19,8 +19,9 @@
 	   -- readJlambda from a file that is not open;
 	   -- readB: "none", a file that does not open, and one that is
 		  empty (the file is closed);
-	   -- readRadRate, readBRS and readMolecules of files that do not
-		  exist; writeMolecules, writeAtmos, writeSpectrum and
+	   -- readRadRate and readBRS of files that do not exist (the NON_ICE
+		  file molecules.out is read by the program, Q-74 b: test_readers);
+		  writeMolecules, writeAtmos, writeSpectrum and
 		  writeOpacity to files that cannot be opened.
 	   --                                              -------------- */
 
@@ -218,8 +219,6 @@ static void testOthers(void)
 
 	expectError(readBRS(rh), RH_E_DATA, "readBRS", "Unable to open input file brs.out", nopen,
 				"brs.out missing");
-	expectError(readMolecules(rh, MISSING), RH_E_DATA, "readMolecules",
-				"Unable to open intput file " MISSING, nopen, "molecules missing");
 	expectError(writeMolecules(rh, MISSING), RH_E_DATA, "writeMolecules",
 				"Unable to open output file " MISSING, nopen, "molecules not written");
 

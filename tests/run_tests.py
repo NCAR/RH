@@ -99,6 +99,7 @@ import mmap
 import os
 import re
 import shutil
+import struct
 import subprocess
 import time
 
@@ -176,6 +177,64 @@ def absdir(path, what):
     if not os.path.isdir(path):
         fail("%s: not a directory: %s" % (what, path))
     return os.path.abspath(path)
+
+
+def perturb_molecules_out(path, out):
+    """Write to out a copy of the NON_ICE file path (molecules.out, XDR:
+    Nmolecule; per molecule the counted ID, Nv, NJ, Ediss, Tmin, Tmax, n[Nspace]
+    and, when Nv and NJ are positive, E[Nv][NJ]; then nHmin[Nspace]) with
+    every value the program applies changed: n x 0.5, nHmin x 2, Ediss x 0.9,
+    Tmin + 7, Tmax - 11. Nv and NJ are kept (they set the layout). A wrong
+    application of any of them by the program then fails the comparison with
+    the baseline. Nspace is not in the file: it is the one for which the
+    layout consumes exactly the bytes of the file."""
+    raw = open(path, "rb").read()
+
+    def layout(nsp):
+        """(offsets of the doubles to change as (offset, kind)), or None."""
+        pos, edits = 4, []
+        if len(raw) < 4:
+            return None
+        nmol = struct.unpack(">i", raw[:4])[0]
+        if nmol < 0:
+            return None
+        for _ in range(nmol):
+            if pos + 8 > len(raw):
+                return None
+            length = struct.unpack(">i", raw[pos:pos + 4])[0]
+            pos += 4
+            if length:
+                pos += 4 + 4 * ((length + 3) // 4)      # xdr_string: length, padded bytes
+            if pos + 8 > len(raw):
+                return None
+            nv, nj = struct.unpack(">ii", raw[pos:pos + 8])
+            pos += 8
+            if pos + 24 + 8 * nsp > len(raw):
+                return None
+            edits += [(pos, "Ediss"), (pos + 8, "Tmin"), (pos + 16, "Tmax")]
+            pos += 24
+            edits += [(pos + 8 * i, "n") for i in range(nsp)]
+            pos += 8 * nsp
+            if nv > 0 and nj > 0:
+                pos += 8 * nv * nj
+        edits += [(pos + 8 * i, "nHmin") for i in range(nsp)]
+        pos += 8 * nsp
+        return edits if pos == len(raw) else None
+
+    edits = None
+    for nsp in range(1, len(raw) // 8 + 1):
+        edits = layout(nsp)
+        if edits:
+            break
+    if not edits:
+        raise OSError("%s: not a molecules.out layout that perturb_molecules_out knows" % path)
+    new = bytearray(raw)
+    change = {"n": lambda x: 0.5 * x, "nHmin": lambda x: 2.0 * x, "Ediss": lambda x: 0.9 * x,
+              "Tmin": lambda x: x + 7.0, "Tmax": lambda x: x - 11.0}
+    for off, kind in edits:
+        new[off:off + 8] = struct.pack(">d", change[kind](struct.unpack(">d", raw[off:off + 8])[0]))
+    with open(out, "wb") as f:
+        f.write(bytes(new))
 
 
 class Suite:
@@ -577,6 +636,50 @@ class Suite:
                         text, ", ".join(sorted(chg_c)) or "no file"), [B, C])
         self.compare_all(cid, B, C)
 
+    def run_non_ice_case(self):
+        """NON_ICE = TRUE with SOLVE_NE = ITERATION (Q-74 b): the molecular
+        concentrations of a previous run (molecules.out, made by a candidate
+        run of the same atmosphere without NON_ICE, then perturbed so that
+        every applied value differs) are read once and applied
+        in every Background() call of the iteration; the legacy program read
+        the file in each of them. Baseline and candidate must agree (the
+        candidate also from the converted TOML with --via-toml), which is
+        the check that the program applies the values of the file."""
+        mods = ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "SOLVER=NG", "SOLVE_NE=ITERATION"]
+        G = self.prepare("1d", "non_ice_gen", "cand", "1", mods)
+        rc = self.execute(self.cand_bin, "1d")
+        why = self.problem()
+        mol = os.path.join(G, "molecules.out")
+        if not run.completed(rc) or why or not os.path.isfile(mol):
+            self.record("FAIL", "1d/non_ice generating run", "rc=%d %s" % (rc, why or "no molecules.out"), [G])
+            return
+        pert = os.path.join(G, "molecules.perturbed")
+        perturb_molecules_out(mol, pert)
+        dirs = {}
+        for label, bin_dir, fatal in (("base", self.base_bin, False), ("cand", self.cand_bin, True)):
+            d = dirs[label] = self.prepare("1d", "non_ice", label, "1", mods + ["NON_ICE=TRUE"])
+            shutil.copy(pert, os.path.join(d, "molecules.out"))
+            rc = self.execute(bin_dir, "1d")
+            why = self.problem()
+            if not run.completed(rc) or why:
+                if fatal:
+                    self.record("FAIL", "1d/non_ice %s run" % label, "rc=%d %s" % (rc, why), [d])
+                else:
+                    self.record("SKIP", "1d/non_ice", "baseline run failed (rc=%d)" % rc)
+                return
+        ok, text = self.compare(dirs["base"], dirs["cand"], "1d", exact=self.exact)
+        self.record("PASS" if ok else "FAIL", "1d/non_ice vs baseline", text, [dirs["base"], dirs["cand"]])
+        self.compare_all("1d/non_ice", dirs["base"], dirs["cand"])
+        if self.asan_bin:
+            self.prepare("1d", "non_ice", "asan", "1", mods + ["NON_ICE=TRUE"])
+            shutil.copy(pert, os.path.join(self.rundir, "molecules.out"))
+            rc = self.execute(self.asan_bin, "1d")
+            why = self.problem()
+            if run.completed(rc) and not why:
+                self.record("PASS", "1d/non_ice ASan N=1", "clean")
+            else:
+                self.record("FAIL", "1d/non_ice ASan N=1", "rc=%d %s" % (rc, why), [self.rundir])
+
     def guarded(self, name, case, *args):
         """Run a case; an OSError fails it and keeps the runs it made."""
         self.casedirs = []
@@ -672,6 +775,8 @@ class Suite:
         for name, geom, mods, ray_input in self.RAY_CASES:
             if self.selected("%s/%s" % (geom, name)):
                 self.guarded("%s/%s" % (geom, name), self.run_ray_case, name, geom, mods, ray_input)
+        if self.selected("1d/non_ice"):
+            self.guarded("1d/non_ice", self.run_non_ice_case)
         if self.selected("2d/mem"):
             self.guarded("2d/mem", self.run_mem_case)
         if self.selected("1d/kurucz_blank"):

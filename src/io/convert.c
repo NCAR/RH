@@ -254,6 +254,16 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 		}
 	} else if (!strncmp(kd->key, "angles.", 7)) {
 		convertAngles(C, kd, table, name);
+	} else if (!strcmp(kd->key, "chemistry.non_ice_file")) {
+		/* --- NON_ICE reads the molecules.out of the working directory:
+			   the TOML run names it (B-105) -- ------------------------ */
+
+		const TableDef *td = tomlTable(table);
+
+		if (!rh->model.input.NonICE || !isSet(C, "NON_ICE")) return;
+		if (td && td->methods && !(td->methods & C->method)) return;
+		tomlFmtString(text, sizeof(text), rh->model.input.nonIceFile);
+		emit(C, table, name, text);
 	} else if (!strcmp(kd->key, "polarization.field_format")) {
 		if (!isSet(C, "XDR_ENDIAN")) return;
 		if (hasField(C)) {
@@ -334,13 +344,6 @@ static void convertSimple(Conv *C, const RHState *dflt, const KeyDef *kd, const 
 	}
 	if (!strcmp(kd->legacy, "N_THREADS") && atoi(k->value) < 1) {
 		note(C, "N_THREADS = %s: not written (one thread is the default)", k->value);
-		return;
-	}
-	if (!strcmp(kd->legacy, "NON_ICE") && C->rh->model.input.NonICE) {
-		C->status = Fail(C->rh, RH_E_INPUT, "convertConfig",
-						 "NON_ICE = %s: a TOML run needs chemistry.non_ice_file for the molecules file"
-						 " it reads (step Q-74, B-105); it cannot be converted yet",
-						 k->value);
 		return;
 	}
 	if (!strcmp(kd->legacy, "B_STRENGTH_CHAR") && !hasField(C)) {

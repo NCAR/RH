@@ -25,6 +25,7 @@
 #include "atom.h"
 #include "inputs.h"
 #include "tables.h"
+#include "species.h"
 
 /* --- The abundance file: the entries in file order, the element
 	   symbol upper-cased and padded to two characters as the matching
@@ -96,6 +97,10 @@ typedef struct {
 	WaveTable  wave;
 	FudgeTable fudge;
 	KuruczRaw  kurucz;
+
+	/* --- The atoms, molecules and the NON_ICE file (species.h, Q-74 b) -- */
+
+	ParsedSpecies species;
 } ModelFiles;
 
 /* --- Core side (model/modelfiles.c) -- ----------------------------- */

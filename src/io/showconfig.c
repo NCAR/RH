@@ -102,6 +102,13 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		if (as->set != SET_GL) s->present = FALSE;
 		tomlFmtInt(s->text, sizeof(s->text), as->Nazimuth);
 		s->marker = tomlMarkerOf(rh, "ANGLE_SET");
+	} else if (!strcmp(kd->key, "chemistry.non_ice_file")) {
+		/* --- Only with NON_ICE; named in the input (a legacy run reads
+			   molecules.out, which is what a converted file names) -- */
+
+		if (!in->NonICE) s->present = FALSE;
+		tomlFmtString(s->text, sizeof(s->text), in->nonIceFile);
+		s->marker = M_SET;
 	} else if (!strcmp(kd->key, "polarization.field_format")) {
 		tomlFmtString(s->text, sizeof(s->text), in->xdr_endian ? "xdr" : "native");
 		s->marker = tomlMarkerOf(rh, "XDR_ENDIAN");

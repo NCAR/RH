@@ -545,7 +545,11 @@ rh_status rhReadData(RHState *rh)
 
 	/* --- The other files of the model (modelfiles.h) -- ----------- */
 
-	return rhReadModelFiles(rh);
+	RH_TRY(rhReadModelFiles(rh));
+
+	/* --- The atoms, the molecules and the NON_ICE file (species.h) -- */
+
+	return rhReadSpecies(rh);
 }
 /* ------- end ---------------------------- rhReadData.c ----------- */
 

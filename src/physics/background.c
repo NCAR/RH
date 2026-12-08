@@ -668,7 +668,7 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 	RH_TRY(SetLTEQuantities(rh));
 
 	if (rh->model.input.NonICE)
-		RH_TRY(readMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
+		RH_TRY(applyNonIce(rh));
 	else
 		RH_TRY(ChemicalEquilibrium(rh, N_MAX_CHEM_ITER, CHEM_ITER_LIMIT));
 

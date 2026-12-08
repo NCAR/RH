@@ -49,6 +49,7 @@
 #include "error.h"
 #include "check.h"
 #include "state.h"
+#include "collision_file.h"
 
 /* --- Proton density that AR85-CHP uses: the last level of the hydrogen model --- */
 #define CHP_PROTONS 9e10

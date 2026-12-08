@@ -124,7 +124,6 @@ RH_NODISCARD rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, 
 /* --- Moleculear concentrations --                    -------------- */
 
 RH_NODISCARD rh_status writeMolecules(RHState *rh, char *fileName);
-RH_NODISCARD rh_status readMolecules(RHState *rh, char *fileName);
 
 #endif /* !__ATMOS_H__ */
 

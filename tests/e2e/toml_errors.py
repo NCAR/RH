@@ -14,7 +14,7 @@ geometry: itop_file, n_rays, interp_2d, interp_3d, source_longchar,
 hydrostatic, in 1-D, 2-D and 3-D, with the geometry names right in the
 message); the angle sets (n_rays with vertical, missing, zero, Gauss-Lobatto,
 the sets of the other dimension, the gl counts and ranges); the keys required
-until their step (Q-75, Q-78), restart.j_file, non_ice, a string of 160
+until their step (Q-75, Q-78), restart.j_file, non_ice_file, a string of 160
 characters; empty strings and "none"; every count and limit of CONFIG.md
 section 3 (threads, n_max_iter, i_sum, limits, damping, reference_nm, the
 Anderson, Newton, Ng, PRD and background-scattering ranges); conflicts
@@ -159,6 +159,12 @@ case("restart_needs_old_populations", "1d", [rep("[output]", '[restart]\nj_file 
      None, "restart.j_file is set, so every active atom must have initial = \"old_populations\"")
 case("non_ice", "1d", [rep("[wavelengths]", "[chemistry]\nnon_ice = true\n[wavelengths]")], "non_ice = true",
      "chemistry.non_ice = true needs chemistry.non_ice_file")
+case("non_ice_file_without_non_ice", "1d",
+     [rep("[wavelengths]", '[chemistry]\nnon_ice_file = "molecules.out"\n[wavelengths]')], "non_ice_file",
+     "chemistry.non_ice_file needs chemistry.non_ice = true")
+case("non_ice_none", "1d",
+     [rep("[wavelengths]", '[chemistry]\nnon_ice = true\nnon_ice_file = "none"\n[wavelengths]')],
+     'non_ice_file = "none"', 'chemistry.non_ice_file = "none": name the file')
 case("long_string", "1d", [rep('file = "background.dat"', 'file = "%s"' % ("x" * 200))], "xxxxxxxx",
      "storage.background.file is longer than 159 characters")
 

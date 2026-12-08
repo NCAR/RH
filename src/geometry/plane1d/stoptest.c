@@ -125,6 +125,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	ExitOnError(rh, gp->read_atmos(rh));
+	ExitOnError(rh, parseNonIce(rh)); /* the NON_ICE file, for this atmosphere (Q-74 b) */
 	if (rh->atmos.Stokes) gp->Bproject(rh);
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
