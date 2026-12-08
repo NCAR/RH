@@ -214,6 +214,19 @@ int main(void)
 	storeDestroy(&b);
 	CHECK(fcntl(fd_b, F_GETFD) == -1, "%s", "storeDestroy left the file open");
 
+	/* --- The program makes the file store for a file state (rhAttachStores),
+		   and none for the memory state, which the core makes -- ----- */
+
+	rh->model.input.background_store = BG_STORE_MEMORY;
+	CHECK_OK(rhAttachStores(rh));
+	CHECK(rh->solver.background.store == NULL, "%s", "rhAttachStores made a store for the memory state");
+	rh->model.input.background_store = BG_STORE_FILE;
+	CHECK_OK(rhAttachStores(rh));
+	CHECK(rh->solver.background.store != NULL && !strcmp(rh->solver.background.store->ops->name, "file") &&
+			  fileStoreFd(rh->solver.background.store) == -1,
+		  "%s", "rhAttachStores did not make a file store");
+	storeDestroy(&rh->solver.background.store);
+
 	/* --- A state without a store --                    ------------ */
 
 	rh->solver.background.store = NULL;
