@@ -391,6 +391,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 		rh->model.input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
 
 	ExitOnError(rh, rhReadData(rh));
+	ExitOnError(rh, rhAttachStores(rh));
 	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	readAtmosphere(rh);

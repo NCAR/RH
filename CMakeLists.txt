@@ -163,7 +163,7 @@ check_include_file(execinfo.h RH_HAVE_EXECINFO_H)
 # API) from the internal ones is a later phase of the library track.
 
 set(RH_SRC ${PROJECT_SOURCE_DIR}/src)
-set(rh_runtime alloc error fpehandler getcpu matrix memstore parallel stop work)
+set(rh_runtime alloc error fpehandler getcpu matrix memstore parallel stop store work)
 set(rh_numerics accelerate anderson cubeconvol expint gammafunc gaussleg gth
   hunt linear ludcmp maxchange mpe newton order pchip w3)
 set(rh_physics background barklem broad chemequil cocollisions collision
@@ -174,7 +174,7 @@ set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac
 set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
 set(rh_model atmosmodel freerun getlambda options sortlambda tables modelfiles)
-set(rh_io_srcs abundance brs_xdr getline pops_xdr
+set(rh_io_srcs abundance getline pops_xdr
   radrate_xdr readatom readj readmolecule readvalue
   writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr
   writemetal_xdr writemolec_xdr writeopac_xdr writespect_xdr)
@@ -208,7 +208,8 @@ add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c
             ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c
             ${RH_SRC}/io/readtables.c ${RH_SRC}/io/readmodelfiles.c ${RH_SRC}/io/datapaths.c
-            ${RH_SRC}/io/readspecies.c ${RH_SRC}/io/atmosio.c ${RH_SRC}/io/readlines.c)
+            ${RH_SRC}/io/readspecies.c ${RH_SRC}/io/atmosio.c ${RH_SRC}/io/readlines.c
+            ${RH_SRC}/io/filestore.c ${RH_SRC}/io/brs_xdr.c)
 target_link_libraries(rh_io PUBLIC rh)
 
 # The physics tables (Q-74 a): the files of Atoms/ that the core needs are

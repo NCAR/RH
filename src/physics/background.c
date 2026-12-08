@@ -619,18 +619,22 @@ static void closeBackgroundFile(RHState *rh)
 	if (st != NULL) st->ops->reset(st);
 }
 
-/* --- The store of the background: the state's, made when the first
-	   Background() or the ray program needs it, of the kind the input
-	   chose (the legacy front end always the file store, the TOML
-	   front end the memory store unless storage.background.store =
-	   "file") -- ----------------------------------------------------- */
+/* --- The store of the background: the state's. The memory store is
+	   the core's, made here when the first Background() needs it; the
+	   file store the program's (rhAttachStores, rh_io): a state that
+	   keeps the background in a file and has none was not set up, and
+	   the caller fails with backgroundNoStore -- ------------------- */
 
 RHStore *backgroundEnsureStore(RHState *rh)
 {
-	if (rh->solver.background.store == NULL)
-		rh->solver.background.store =
-			(rh->model.input.background_store == BG_STORE_MEMORY) ? memoryStoreCreate() : fileStoreCreate();
+	if (rh->solver.background.store == NULL && rh->model.input.background_store == BG_STORE_MEMORY)
+		rh->solver.background.store = memoryStoreCreate();
 	return rh->solver.background.store;
+}
+
+rh_status backgroundNoStore(RHState *rh, const char *who)
+{
+	return Fail(rh, RH_E_STATE, who, "The background has no file store: the program makes it (rhAttachStores)");
 }
 
 static void      freePassiveDepthArrays(RHState *rh);
@@ -695,6 +699,7 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 	if (rh->model.input.old_background) {
 		RHStore *st = backgroundEnsureStore(rh);
 
+		if (st == NULL) return backgroundNoStore(rh, routineName);
 		return st->ops->attach_reuse(rh, st, rh->model.input.background_File, routineName);
 	}
 
@@ -722,7 +727,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 		   at every wavelength, from the current ne, LTE populations and
 		   chemical equilibrium, into background.dat --  -------------- */
 
-	st = backgroundEnsureStore(rh);
+	if ((st = backgroundEnsureStore(rh)) == NULL) return backgroundNoStore(rh, routineName);
 	closeBackgroundFile(rh);
 	getCPU(rh, 3, TIME_START, NULL);
 

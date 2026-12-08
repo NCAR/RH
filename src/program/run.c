@@ -60,6 +60,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		   input (gcheck) -- */
 
 	RH_TRY(rhReadData(rh));
+	RH_TRY(rhAttachStores(rh)); /* the file store of the background, if it is the file (Q-75 b) */
 
 	if (mode == RUN_MODE_RAY) return runRayBody(rh, gp, ctx);
 

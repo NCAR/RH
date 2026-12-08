@@ -82,18 +82,24 @@ struct RHStore {
 	void             *impl;   /* the implementation's own data                              */
 };
 
-/* --- The file store (readj.c, until Q-75 b moves it to rh_io) --- */
+/* --- The file store (rh_io, io/filestore.c): the program makes it
+	   with rhAttachStores before the first Background() and the state
+	   owns it from then on; the index beside the file (brs.out,
+	   brs_xdr.c) is read and written by the store's own operations -- */
 
-RHStore *fileStoreCreate(void);
-RHStore *fileStoreFromFd(RHState *rh, int fd); /* a store over an open file (the unit tests) */
-int      fileStoreFd(const RHStore *st);       /* -1: no file */
+RHStore               *fileStoreCreate(void);
+RHStore               *fileStoreFromFd(RHState *rh, int fd); /* a store over an open file (the unit tests) */
+int                    fileStoreFd(const RHStore *st);       /* -1: no file */
+RH_NODISCARD rh_status rhAttachStores(RHState *rh);
+RH_NODISCARD rh_status writeBRS(RHState *rh);
+RH_NODISCARD rh_status readBRS(RHState *rh);
 
 /* --- The memory store (runtime/memstore.c): the records in the process,
 	   a block per put -- ------------------------------------------- */
 
 RHStore *memoryStoreCreate(void);
 
-/* --- A store is freed with storeDestroy (close, free, *st = NULL) --- */
+/* --- A store is freed with storeDestroy (close, free, *st = NULL; runtime/store.c) --- */
 
 void storeDestroy(RHStore **st);
 
