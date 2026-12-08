@@ -263,8 +263,7 @@ int main(void)
 {
 	char        dir[] = "/tmp/rh_test_background.XXXXXX";
 	struct stat st;
-	int         Nrec = 0, nspect, n;
-	FILE       *fp;
+	int         Nrec = 0, nspect;
 	long        size;
 
 	rh->commandline.logfile = stderr;
