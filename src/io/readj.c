@@ -682,7 +682,7 @@ rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 	const char routineName[] = "writeBackground";
 
 	int       recordno, Nwrite, NrecStokes;
-	bool_t    result = TRUE, done;
+	bool_t    result = TRUE, done = TRUE;
 	float    *buffer = NULL;
 	RHStore  *st;
 	rh_status status;
