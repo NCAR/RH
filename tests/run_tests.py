@@ -519,7 +519,7 @@ class Suite:
         raw, lam, arrays, nspect = output.read_spectrum_file(
             os.path.join(C, "spectrum.out"),
             True if keywords.has_stokes_input(os.path.join(C, "keyword.input")) else None)
-        nh, ndata, stokes = (1 if geom == "1d" else 2), len(arrays["I"]), "Q" in arrays
+        nh, stokes = (1 if geom == "1d" else 2), "Q" in arrays
         problems, lines = [], []
         if new_b != new_c:
             problems.append("files written: baseline %s, candidate %s" % (sorted(new_b), sorted(new_c)))
@@ -533,7 +533,7 @@ class Suite:
             if f.endswith(".asc"):
                 status, text = compare.compare_tables(a, b, tol=max(tol, 1e-5), exact=self.exact)
             elif f.startswith("spectrum_"):
-                status, text = compare.compare_ray_files(a, b, nh, ndata, stokes, tol=tol, exact=self.exact)
+                status, text = compare.compare_ray_files(a, b, nh, nspect, stokes, tol=tol, exact=self.exact)
             else:
                 same = self.snapshot(B)[f] == self.snapshot(C)[f]       # any other new file: its bytes
                 status, text = (0, "identical") if same else (1, "differs")

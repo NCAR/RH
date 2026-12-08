@@ -170,7 +170,8 @@ class Compare(Files):
 class CompareRay(Files):
     """compare_ray_files() and compare_tables(): the files of ray mode."""
 
-    NH, NDATA, NSPACE = 2, 6, 5
+    NH, NSPECT, NCOL, NSPACE = 2, 3, 2, 5
+    NDATA = NSPECT * NCOL
 
     def ray(self, name, stokes=False, scale=1.0, bump=None, indices=(10, 100)):
         # header, I, count; per wavelength index, chi, S; Q, U, V
@@ -187,7 +188,7 @@ class CompareRay(Files):
         return self.write(name, out)
 
     def cmp(self, a, b, stokes=False, **kw):
-        return compare.compare_ray_files(a, b, self.NH, self.NDATA, stokes, **kw)
+        return compare.compare_ray_files(a, b, self.NH, self.NSPECT, stokes, **kw)
 
     def test_identical_and_layouts(self):
         for stokes in (False, True):
