@@ -130,8 +130,8 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 	const char   routineName[] = "MULTIatmos";
 	register int k;
 
-	char      inputLine[MAX_LINE_SIZE];
-	int       Nread, Ndep, Nrequired, checkPoint;
+	char      inputLine[MAX_LINE_SIZE], IDTok[FIELD_SCRATCH_SIZE], scaleTok[FIELD_SCRATCH_SIZE];
+	int       Nread, nScale, Ndep, Nrequired, checkPoint, length;
 	FILE     *fp_atmos;
 	rh_status result = RH_OK;
 
@@ -147,14 +147,19 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 	/* --- Read atmos ID, scale type, gravity, and number of depth
 		   points --                                       ------------ */
 
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	Nread = sscanf(inputLine, "%s", d->ID);
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
+	Nread = sscanf(inputLine, SCAN_FIELD, IDTok);
+	if (Nread == 1)
+		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, rh->model.input.atmos_input, "atmosphere ID", d->ID, sizeof(d->ID), IDTok));
 
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, MULTI_COMMENT_CHAR, inputLine));
-	Nread += sscanf(inputLine, "%20s", d->scaleStr);
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
+	nScale = sscanf(inputLine, SCAN_FIELD, scaleTok);
+	Nread += nScale;
+	if (nScale == 1)
+		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, rh->model.input.atmos_input, "depth scale type", d->scaleStr, sizeof(d->scaleStr), scaleTok));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
 	Nread += sscanf(inputLine, "%lf", &d->gravity);
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
 	Nread += sscanf(inputLine, "%d", &d->Ndep);
 	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 1));
 
@@ -168,7 +173,7 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 	d->vel    = (double *) mallocOrAbort(Ndep * sizeof(double));
 	d->dscale = (double *) mallocOrAbort(Ndep * sizeof(double));
 	for (k = 0; k < Ndep; k++) {
-		RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, MULTI_COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf",
 					   &d->dscale[k], &d->T[k], &d->ne[k],
 					   &d->vel[k], &d->vturb[k]);
@@ -179,7 +184,8 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 
 	d->nH = matrix_double(rh, N_HYDROGEN_MULTI, Ndep);
 	for (k = 0; k < Ndep; k++) {
-		if (getLineOrEOF(fp_atmos, MULTI_COMMENT_CHAR, inputLine) == EOF) break;
+		RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine, &length));
+		if (length == EOF) break;
 		Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf %lf",
 					   &d->nH[0][k], &d->nH[1][k], &d->nH[2][k],
 					   &d->nH[3][k], &d->nH[4][k], &d->nH[5][k]);
@@ -225,7 +231,11 @@ static void atmosID(RHState *rh, char *ID)
 		filename++;
 	else
 		filename = rh->model.input.atmos_input;
-	sprintf(ID, "%s (%.24s)", filename, asctime(localtime(&statBuffer.st_mtime)));
+	/* --- The ID holds ATMOS_ID_WIDTH - 1 characters: a longer name is cut
+		   (not the date after it), B-95 -- ------------------------- */
+
+	snprintf(ID, ATMOS_ID_WIDTH, "%.*s (%.24s)", ATMOS_ID_WIDTH - 1 - 3 - 24, filename,
+			 asctime(localtime(&statBuffer.st_mtime)));
 }
 
 rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)

@@ -36,6 +36,8 @@
 
 #define COMMENT_CHAR "#"
 
+#define KURUCZ_CODE_SIZE 7 /* the element code of a record ("26.00"), NUL included */
+
 /* --- The file is not named when the path is empty, or the keyword
 	   says "none" (the wavelength table, the fudge file) -- ------- */
 
@@ -56,10 +58,11 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 		   characters. A line without the two items is an error -- --- */
 
 	const char routineName[] = "readAbundTable";
-	char       ID[ABUND_ID_LENGTH], line[MAX_LINE_SIZE];
-	int        Nalloc = 0;
+	char       ID[ABUND_ID_LENGTH], IDTok[FIELD_SCRATCH_SIZE], line[MAX_LINE_SIZE];
+	int        Nalloc = 0, length;
 	double     abund;
 	FILE      *fp_abund;
+	rh_status  status;
 
 	setFile(&table->file, filename);
 	table->N     = 0;
@@ -69,13 +72,26 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 		table->file.err = errno;
 		return RH_OK;
 	}
-	while (getLineOrEOF(fp_abund, COMMENT_CHAR, line) != EOF) {
-		if (sscanf(line, "%s %lf", ID, &abund) != 2) {
+	for (;;) {
+		status = getLineOrEOF(rh, fp_abund, filename, COMMENT_CHAR, line, &length);
+		if (status == RH_OK && length == EOF) break;
+		if (status != RH_OK) {
 			fclose(fp_abund);
 			free(table->entry);
 			table->entry = NULL;
 			table->N     = 0;
-			return Fail(rh, RH_E_DATA, routineName, "Unable to read input file %s", filename);
+			return status;
+		}
+		if (sscanf(line, SCAN_FIELD " %lf", IDTok, &abund) != 2)
+			status = Fail(rh, RH_E_DATA, routineName, "Unable to read input file %s", filename);
+		else
+			status = copyToken(rh, routineName, filename, "element symbol", ID, sizeof(ID), IDTok);
+		if (status != RH_OK) {
+			fclose(fp_abund);
+			free(table->entry);
+			table->entry = NULL;
+			table->N     = 0;
+			return status;
 		}
 		UpperCase(ID);
 		if (strlen(ID) == 1) strcat(ID, " ");
@@ -175,7 +191,7 @@ rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table)
 		return RH_OK;
 	}
 
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, filename, COMMENT_CHAR, inputLine));
 	if (sscanf(inputLine, "%d", &Nfudge) != 1 || Nfudge < 2) {
 		result = Fail(rh, RH_E_DATA, routineName, "Opacity fudge file %.200s: the first line must give the number"
 												  " of wavelengths, at least 2 (read \"%.40s\")",
@@ -185,7 +201,7 @@ rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table)
 	lambda_fudge = (double *) mallocOrAbort(Nfudge * sizeof(double));
 	fudge        = matrix_double(rh, 3, Nfudge);
 	for (n = 0; n < Nfudge; n++) {
-		RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, filename, COMMENT_CHAR, inputLine));
 		if (sscanf(inputLine, "%lf %lf %lf %lf", &lambda_fudge[n],
 				   &fudge[0][n], &fudge[1][n], &fudge[2][n]) != 4 ||
 			!isfinite(lambda_fudge[n]) || !isfinite(fudge[0][n]) ||
@@ -250,7 +266,7 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 
 	const char    routineName[] = "readKuruczFile";
 	const char   *commentChar   = COMMENT_CHAR;
-	char          Gvalues[20 + 1], elem_code[7];
+	char          Gvalues[20 + 1], elem_code[KURUCZ_CODE_SIZE], codeTok[FIELD_SCRATCH_SIZE];
 	int           Nline, Nread, Nrequired, checkPoint;
 	KuruczRecord *rec;
 	FILE         *fp_linelist;
@@ -280,7 +296,16 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 		if (*inputLine != *commentChar && *inputLine != '\n') {
 			memset(rec, 0, sizeof(*rec));
 
-			Nread = sscanf(inputLine, "%lf %lf %s %lf", &rec->lambda_air, &rec->gf, elem_code, &rec->Ei);
+			codeTok[0] = '\0';
+			Nread      = sscanf(inputLine, "%lf %lf " SCAN_FIELD " %lf", &rec->lambda_air,
+								&rec->gf, codeTok, &rec->Ei);
+			if ((status = copyToken(rh, routineName, filename, "element code", elem_code, sizeof(elem_code),
+									codeTok)) != RH_OK) {
+				fclose(fp_linelist);
+				free(file->record);
+				file->record = NULL;
+				return status;
+			}
 
 			/* --- Ionization stage and periodic table index -- --------- */
 

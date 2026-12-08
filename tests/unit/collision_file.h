@@ -24,7 +24,7 @@ static rh_status readCollisionData(RHState *rh, Atom *atom, FILE *fp)
 	rh_status       status;
 
 	memset(&pc, 0, sizeof(pc));
-	status = parseCollisionData(rh, atom->ID, fp, &pc);
+	status = parseCollisionData(rh, atom->ID, "the collision data", fp, &pc);
 	if (status == RH_OK) status = buildCollisionData(rh, atom, &pc);
 	freeParsedCollision(rh, &pc);
 	return status;

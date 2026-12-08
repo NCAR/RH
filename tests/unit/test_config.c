@@ -65,15 +65,18 @@ static void testGetLine(void)
 {
 	char  path[] = "test_config_XXXXXX", line[MAX_LINE_SIZE];
 	FILE *fp     = tempFile(path, "# comment\n\n   \nfirst line\n#\n");
+	int   length = 0;
 
 	if (fp == NULL) return;
-	CHECK(getLineOrEOF(fp, "#", line) == (int) strlen("first line\n") &&
-			  !strcmp(line, "first line\n"),
+
+	CHECK_OK(getLineOrEOF(rh, fp, path, "#", line, &length));
+	CHECK(length == (int) strlen("first line\n") && !strcmp(line, "first line\n"),
 		  "getLineOrEOF: read \"%s\"", line);
-	CHECK(getLineOrEOF(fp, "#", line) == EOF, "getLineOrEOF: no EOF at the end");
-	expectError(getLine(rh, fp, "#", line), RH_E_DATA, "getLine", "getLine at the end");
+	CHECK_OK(getLineOrEOF(rh, fp, path, "#", line, &length));
+	CHECK(length == EOF, "getLineOrEOF: no EOF at the end");
+	expectError(getLine(rh, fp, path, "#", line), RH_E_DATA, "getLine", "getLine at the end");
 	rewind(fp);
-	CHECK_OK(getLine(rh, fp, "#", line));
+	CHECK_OK(getLine(rh, fp, path, "#", line));
 	CHECK(!strcmp(line, "first line\n"), "getLine: read \"%s\"", line);
 	fclose(fp);
 	remove(path);

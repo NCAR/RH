@@ -100,6 +100,12 @@ rh_unit_test(test_readers test_readers.c)
 target_link_libraries(test_readers PRIVATE rh_io)
 target_compile_definitions(test_readers PRIVATE
   RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+rh_unit_test(test_scanwidths test_scanwidths.c)
+target_link_libraries(test_scanwidths PRIVATE rh_io)
+target_compile_definitions(test_scanwidths PRIVATE
+  RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+rh_unit_test(test_longlines test_longlines.c)
+target_link_libraries(test_longlines PRIVATE rh_io)
 rh_unit_test(test_xdrio test_xdrio.c)
 rh_unit_test(test_atmosio test_atmosio.c)
 target_link_libraries(test_atmosio PRIVATE rh_io)

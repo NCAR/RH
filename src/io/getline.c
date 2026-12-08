@@ -21,38 +21,27 @@
 
 /* --- Global variables --                             -------------- */
 
-/* ------- begin -------------------------- getLineOrEOF.c ---------- */
+/* ------- begin -------------------------- copyToken.c ------------- */
 
-int getLineOrEOF(FILE *inputFile, const char *commentChar, char *line)
+rh_status copyToken(RHState *rh, const char *routineName, const char *file, const char *field,
+					char *dest, size_t size, const char *token)
 {
-	char *linePtr, dummy[2];
+	/* --- A token that was read with SCAN_FIELD into a scratch
+		   buffer: copied into dest (size characters, NUL included), or
+		   an error if it does not fit (B-95), where the sscanf of old
+		   overran the buffer -- ------------------------------------ */
 
-	/* --- Reads (into char array line) inputFile till first line
-		   that does not start with commentChar and returns length of
-		   line, or EOF at end of file. Empty lines are also ignored.
-		   --                                            -------------- */
+	size_t length = strlen(token);
 
-	while ((linePtr = fgets(line, MAX_LINE_SIZE, inputFile)) != NULL) {
-		if ((sscanf(line, "%1s", dummy) > 0) && (*line != *commentChar))
-			break;
+	if (length >= size) {
+		return Fail(rh, RH_E_DATA, routineName,
+					"%s: %s \"%.*s...\" is too long: at most %zu characters fit", file, field,
+					(int) (size < 20 ? size : 20), token, size - 1);
 	}
-	if (linePtr == NULL) return EOF;
-	return strlen(line);
-}
-/* ------- end ---------------------------- getLineOrEOF.c ---------- */
-
-/* ------- begin -------------------------- getLine.c --------------- */
-
-rh_status getLine(RHState *rh, FILE *inputFile, const char *commentChar, char *line)
-{
-	/* --- As getLineOrEOF, for a line that must be there: the end of
-		   the file is an error (Q-56) --                -------------- */
-
-	if (getLineOrEOF(inputFile, commentChar, line) == EOF)
-		return Fail(rh, RH_E_DATA, "getLine", "Reached end of input file before all data was read");
+	memcpy(dest, token, length + 1);
 	return RH_OK;
 }
-/* ------- end ---------------------------- getLine.c --------------- */
+/* ------- end ---------------------------- copyToken.c ------------- */
 
 /* ------- begin -------------------------- checkNread.c ------------ */
 

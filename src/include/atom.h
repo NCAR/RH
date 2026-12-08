@@ -11,9 +11,15 @@
 
 /* --- Defines atomic data structures. --              -------------- */
 
-#define ATOM_LABEL_WIDTH  20
-#define ATOM_ID_WIDTH     2
+#define ATOM_LABEL_WIDTH 20
+#define ATOM_LABEL_SIZE  21 /* ATOM_LABEL_WIDTH + 1, as a plain number for SCAN_TOKEN */
+_Static_assert(ATOM_LABEL_SIZE == ATOM_LABEL_WIDTH + 1, "ATOM_LABEL_SIZE");
+#define ATOM_ID_WIDTH 2
+#define ATOM_ID_SIZE  3 /* ATOM_ID_WIDTH + 1, as a plain number for SCAN_TOKEN */
+_Static_assert(ATOM_ID_SIZE == ATOM_ID_WIDTH + 1, "ATOM_ID_SIZE");
 #define MOLECULE_ID_WIDTH 10
+#define MOLECULE_ID_SIZE  11 /* MOLECULE_ID_WIDTH + 1, as a plain number for SCAN_TOKEN */
+_Static_assert(MOLECULE_ID_SIZE == MOLECULE_ID_WIDTH + 1, "MOLECULE_ID_SIZE");
 
 #define PRD_QCORE   2.0
 #define PRD_QWING   4.0

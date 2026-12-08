@@ -19,6 +19,7 @@
 #include "atmos.h"
 #include "constant.h"
 #include "error.h"
+#include "inputs.h"
 #include "state.h"
 
 /* --- Function prototypes --                          -------------- */
@@ -236,7 +237,7 @@ void StarkLinear(RHState *rh, AtomicLine *line, double *GStark)
 	const char   routineName[] = "StarkLinear";
 	register int k;
 
-	char   config[4], *ptr;
+	char   config[ATOM_LABEL_SIZE + 1], *ptr; /* a label is at most ATOM_LABEL_WIDTH characters (B-95: four) */
 	int    n_upper, n_lower;
 	double a1, C;
 	Atom  *atom = line->atom;
@@ -247,13 +248,15 @@ void StarkLinear(RHState *rh, AtomicLine *line, double *GStark)
 			  "Model is not a hydrogen atom: %s", atom->ID);
 	/* --- Find principal quantum number of lower and upper level -- -- */
 
-	sscanf(atom->label[line->i], "H I %s", config);
+	config[0] = '\0';
+	sscanf(atom->label[line->i], "H I " SCAN_TOKEN(ATOM_LABEL_SIZE), config);
 	ptr = config;
 	while (isdigit(*ptr)) ptr++;
 	*ptr = ' ';
 	sscanf(config, "%d", &n_lower);
 
-	sscanf(atom->label[line->j], "H I %s", config);
+	config[0] = '\0';
+	sscanf(atom->label[line->j], "H I " SCAN_TOKEN(ATOM_LABEL_SIZE), config);
 	ptr = config;
 	while (isdigit(*ptr)) ptr++;
 	*ptr = ' ';
