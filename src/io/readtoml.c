@@ -47,8 +47,9 @@
 	   -- chemistry.non_ice = true is an error (it needs
 		  chemistry.non_ice_file, Q-74);
 	   -- a key that maps a legacy keyword takes the default of
-		  optionsInit when absent (data.kurucz_pf keeps today's path),
-		  except solver.i_sum, which is -1.
+		  optionsInit when absent, except solver.i_sum, which is -1,
+		  and the paths of [data], which are made from data.dir (the
+		  installed data directory if the file has none, datapaths.c);
 	   -- the exact-ID checks of the atom and molecule lists
 		  (CONFIG.md 5.3) stay with the model readers, with the
 		  substring tests they have, for both front ends until
@@ -72,6 +73,7 @@
 #include "options.h"
 #include "tomlc17.h"
 #include "tomlkeys.h"
+#include "datapaths.h"
 
 /* --- The one-ray sets of 1-D, the sets of 2-D and 3-D -- ---------- */
 
@@ -1104,6 +1106,20 @@ static void checkRest(Doc *D)
 						" (with a populations_file); %s does not",
 						D->atoms[n].file ? D->atoms[n].file : "an active atom");
 	}
+	/* --- [data]: a path made from data.dir must fit the structures --- */
+
+	{
+		const toml_datum_t *dd  = get(D, "data.dir");
+		const char         *dir = (dd != NULL) ? dd->u.s : dataDefaultDir();
+		char                path[MAX_VALUE_LENGTH];
+
+		for (n = 0; n < DATA_NPATHS; n++)
+			if (get(D, dataPaths[n].key) == NULL && !dataJoin(dir, dataPaths[n].name, path))
+				problem(D, dd,
+						"%s is not given and \"%s/%s\" is longer than %d characters, which the input"
+						" structures hold: give it, or a shorter data.dir",
+						dataPaths[n].key, dir, dataPaths[n].name, MAX_VALUE_LENGTH - 1);
+	}
 	if ((d = get(D, "chemistry.non_ice")) != NULL && d->u.boolean)
 		problem(D, d, "chemistry.non_ice = true needs chemistry.non_ice_file (B-105), which comes with step Q-74:"
 					  " not supported in a TOML run yet");
@@ -1146,6 +1162,37 @@ static void fillList(SpeciesList *list, const SpeciesTmp *tmp, int count)
 		list->entry[n].initial          = tmp[n].initial;
 		list->entry[n].populations_file = (tmp[n].populations_file) ? copyString(tmp[n].populations_file) : NULL;
 	}
+}
+
+/* [data] (Q-74 a): the directory of the tables (the compiled-in default
+   if the file has none), and every table path that the file does not
+   name made from it. The three that have a legacy keyword are recorded
+   as synthesised (shown as derived), the Barklem tables, which have
+   none, are set in the input -- ---------------------------------- */
+
+static rh_status applyData(Doc *D)
+{
+	RHState            *rh  = D->rh;
+	const toml_datum_t *d   = get(D, "data.dir");
+	const char         *dir = (d != NULL) ? d->u.s : dataDefaultDir();
+	char                path[MAX_VALUE_LENGTH];
+	int                 n;
+
+	snprintf(rh->options.data.dir, sizeof(rh->options.data.dir), "%s", dir);
+	rh->options.data.dirInFile = (d != NULL);
+	for (n = 0; n < DATA_NPATHS; n++) {
+		const DataPath *p       = &dataPaths[n];
+		bool_t          present = (get(D, p->key) != NULL);
+
+		if (!present) (void) dataJoin(dir, p->name, path); /* it fits: checkRest */
+		if (p->keyword != NULL) {
+			if (!present) RH_TRY(setSynth(D, p->keyword, path));
+		} else {
+			snprintf(dataPathField(rh, p), MAX_VALUE_LENGTH, "%s", present ? valueOf(D, p->key) : path);
+			rh->options.data.barklemInFile[p->barklem] = present;
+		}
+	}
+	return RH_OK;
 }
 
 /* The document is valid: record its values for the legacy setters, the
@@ -1219,8 +1266,7 @@ static rh_status apply(Doc *D)
 		RH_TRY(setSynth(D, "STARTING_J", "NEW_J"));
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
-	if (get(D, "data.kurucz_pf") == NULL)
-		RH_TRY(setSynth(D, "KURUCZ_PF_DATA", optionsFind(rh, "KURUCZ_PF_DATA")->value));
+	RH_TRY(applyData(D));
 
 	/* --- The ray of ray mode -- ------------------------------------- */
 

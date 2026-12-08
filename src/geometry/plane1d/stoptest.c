@@ -121,6 +121,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readInput(rh));
 	rh->solver.radiation.updateJ = TRUE;
 
+	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	ExitOnError(rh, gp->read_atmos(rh));

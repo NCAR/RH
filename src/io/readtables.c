@@ -1,0 +1,547 @@
+/* ------- file: -------------------------- readtables.c ------------
+
+	   The physics tables of a run (Q-74 a, library rh_io): the
+	   parsers of the Barklem tables, the H-minus bound-free table, the
+	   free-free Gaunt factors and the Kurucz partition functions, and
+	   rhReadData, which reads every table the configuration names
+	   before the model is built and fills rh->tables (tables.h) for
+	   the core, which opens none of these files any more.
+
+	   A table that cannot be opened is recorded as absent (path and
+	   errno) and is not an error here: the core fails where it first
+	   needs the table, with the message the reader gave before (rule R
+	   of Q-74, as a run that never needed the table keeps working). A
+	   table that opens and does not parse is an error here. The
+	   formats and the parsing code are those of the readers that were
+	   in the core (barklem.c, hydrogen.c, abundance.c): the numbers are
+	   the same doubles.
+
+	   --------------------------                      ----------RH-- */
+
+#include <ctype.h>
+#include <errno.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rh.h"
+#include "atom.h"
+#include "atmos.h"
+#include "inputs.h"
+#include "error.h"
+#include "state.h"
+#include "tables.h"
+#include "options.h"
+#include "xdr.h"
+#include "atomweights.h"
+
+/* ------- begin -------------------------- readBarklemTable.c ------ */
+
+rh_status readBarklemTable(RHState *rh, enum Barklemtype type, const char *filename, BarklemTable *table)
+{
+	/* --- One of the three tables of Anstee & O'Mara, Barklem &
+		   O'Mara, and Barklem, O'Mara & Ross: 3 header lines, the
+		   cross sections, 2 header lines, the alpha values; the grids
+		   of the effective principal quantum numbers follow from the
+		   sizes. A file that cannot be opened leaves the table absent
+		   (no error) -- ------------------------------------------ */
+
+	register int n, i, j;
+	const char   routineName[] = "readBarklemTable";
+
+	char           inputLine[MAX_LINE_SIZE], *charptr;
+	int            nread;
+	double         neff1_0 = 0.0, neff2_0 = 0.0;
+	FILE          *fp_Barklem;
+	rh_status      result;
+	Barklemstruct *bs = &table->bs;
+
+	snprintf(table->file.path, sizeof(table->file.path), "%s", filename);
+	table->file.present = FALSE;
+	table->file.err     = 0;
+	if (filename[0] == '\0') return RH_OK;
+
+	switch (type) {
+	case SP:
+		bs->N1 = BARKLEM_SP_NS;
+		bs->N2 = BARKLEM_SP_NP;
+
+		neff1_0 = BARKLEM_SP_NEFF1;
+		neff2_0 = BARKLEM_SP_NEFF2;
+		break;
+
+	case PD:
+		bs->N1 = BARKLEM_PD_NP;
+		bs->N2 = BARKLEM_PD_ND;
+
+		neff1_0 = BARKLEM_PD_NEFF1;
+		neff2_0 = BARKLEM_PD_NEFF2;
+		break;
+
+	case DF:
+		bs->N1 = BARKLEM_DF_ND;
+		bs->N2 = BARKLEM_DF_NF;
+
+		neff1_0 = BARKLEM_DF_NEFF1;
+		neff2_0 = BARKLEM_DF_NEFF2;
+		break;
+	}
+
+	bs->neff1 = bs->neff2 = NULL;
+	bs->cross = bs->alpha = NULL;
+	if ((fp_Barklem = fopen(filename, "r")) == NULL) {
+		table->file.err = errno;
+		bs->N1 = bs->N2 = 0;
+		return RH_OK;
+	}
+
+	bs->neff1 = (double *) mallocOrAbort(bs->N1 * sizeof(double));
+	for (n = 0; n < bs->N1; n++)
+		bs->neff1[n] = neff1_0 + n * BARKLEM_DELTA_NEFF;
+
+	bs->neff2 = (double *) mallocOrAbort(bs->N2 * sizeof(double));
+	for (n = 0; n < bs->N2; n++)
+		bs->neff2[n] = neff2_0 + n * BARKLEM_DELTA_NEFF;
+
+	bs->cross = matrix_double(rh, bs->N1, bs->N2);
+	bs->alpha = matrix_double(rh, bs->N1, bs->N2);
+
+	for (n = 0; n < 3; n++) {
+		charptr = fgets(inputLine, MAX_LINE_SIZE, fp_Barklem);
+		if (charptr == NULL) {
+			result = Fail(rh, RH_E_DATA, routineName, "Unable to read header of Barklem table %s",
+						  filename);
+			goto failed;
+		}
+	}
+
+	for (i = 0; i < bs->N1; i++)
+		for (j = 0; j < bs->N2; j++) {
+			nread = fscanf(fp_Barklem, "%lf", &bs->cross[i][j]);
+			if (nread != 1) {
+				result = Fail(rh, RH_E_DATA, routineName,
+							  "Unable to read cross[%d][%d] from Barklem table %s", i, j, filename);
+				goto failed;
+			}
+		}
+	for (n = 0; n < 2; n++) {
+		charptr = fgets(inputLine, MAX_LINE_SIZE, fp_Barklem);
+		if (charptr == NULL) {
+			result = Fail(rh, RH_E_DATA, routineName, "Unable to read header of Barklem table %s",
+						  filename);
+			goto failed;
+		}
+	}
+
+	for (i = 0; i < bs->N1; i++)
+		for (j = 0; j < bs->N2; j++) {
+			nread = fscanf(fp_Barklem, "%lf", &bs->alpha[i][j]);
+			if (nread != 1) {
+				result = Fail(rh, RH_E_DATA, routineName,
+							  "Unable to read alpha[%d][%d] from Barklem table %s", i, j, filename);
+				goto failed;
+			}
+		}
+
+	fclose(fp_Barklem);
+	table->file.present = TRUE;
+	return RH_OK;
+
+	/* --- After a failure: the file closed, the arrays freed -- ----- */
+
+failed:
+	fclose(fp_Barklem);
+	free(bs->neff1);
+	free(bs->neff2);
+	freeMatrix(rh, (void **) bs->cross);
+	freeMatrix(rh, (void **) bs->alpha);
+	bs->neff1 = bs->neff2 = NULL;
+	bs->cross = bs->alpha = NULL;
+	bs->N1 = bs->N2 = 0;
+	return result;
+}
+/* ------- end ---------------------------- readBarklemTable.c------- */
+
+/* ------- begin -------------------------- readPartitionTable.c ---- */
+
+rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *table)
+{
+	/* --- The Kurucz partition functions, XDR: Npf, Tpf[Npf], then for
+		   each element of the periodic table (atomweights.h) pti, the
+		   number of stages, pf[Nstage][Npf] and ionpot[Nstage] [cm^-1],
+		   as the file has them. A file that cannot be opened leaves the
+		   table absent. Every XDR result is checked, and the sizes
+		   before they size an array -- ------------------------------ */
+
+	const char routineName[] = "readPartitionTable";
+	const int  Nelem         = sizeof(atomweight) / sizeof(struct AtomWeight);
+	int        n, pti;
+	bool_t     result = TRUE;
+	FILE      *fp_pf;
+	XDR        xdrs;
+
+	snprintf(table->file.path, sizeof(table->file.path), "%s", filename);
+	table->file.present = FALSE;
+	table->file.err     = 0;
+	if (filename[0] == '\0') return RH_OK;
+	if ((fp_pf = fopen(filename, "r")) == NULL) {
+		table->file.err = errno;
+		return RH_OK;
+	}
+	xdrstdio_create(&xdrs, fp_pf, XDR_DECODE);
+
+	table->Nelem  = Nelem;
+	table->Npf    = 0;
+	table->Tpf    = NULL;
+	table->Nstage = (int *) callocOrAbort(Nelem, sizeof(int));
+	table->pf     = (double ***) callocOrAbort(Nelem, sizeof(double **));
+	table->ionpot = (double **) callocOrAbort(Nelem, sizeof(double *));
+
+	result &= xdr_int(&xdrs, &table->Npf);
+	if (!result) goto bad;
+	table->Tpf = (double *) mallocOrAbort(table->Npf * sizeof(double));
+	result &= xdr_vector(&xdrs, (char *) table->Tpf, table->Npf, sizeof(double), (xdrproc_t) rh_xdr_double);
+	if (!result) goto bad;
+
+	for (n = 0; n < Nelem; n++) {
+		result &= xdr_int(&xdrs, &pti);
+		result &= xdr_int(&xdrs, &table->Nstage[n]);
+		if (!result) goto bad;
+		table->pf[n]     = matrix_double(rh, table->Nstage[n], table->Npf);
+		table->ionpot[n] = (double *) mallocOrAbort(table->Nstage[n] * sizeof(double));
+
+		result &= xdr_vector(&xdrs, (char *) table->pf[n][0], table->Nstage[n] * table->Npf,
+							 sizeof(double), (xdrproc_t) rh_xdr_double);
+		result &= xdr_vector(&xdrs, (char *) table->ionpot[n], table->Nstage[n], sizeof(double),
+							 (xdrproc_t) rh_xdr_double);
+		if (!result) goto bad;
+	}
+	xdr_destroy(&xdrs);
+	fclose(fp_pf);
+	table->file.present = TRUE;
+	return RH_OK;
+
+bad:
+	xdr_destroy(&xdrs);
+	fclose(fp_pf);
+	for (n = 0; n < Nelem; n++) {
+		if (table->pf[n] != NULL) freeMatrix(rh, (void **) table->pf[n]);
+		free(table->ionpot[n]);
+	}
+	free(table->pf);
+	free(table->ionpot);
+	free(table->Nstage);
+	free(table->Tpf);
+	table->pf     = NULL;
+	table->ionpot = NULL;
+	table->Nstage = NULL;
+	table->Tpf    = NULL;
+	table->Npf = table->Nelem = 0;
+	return Fail(rh, RH_E_DATA, routineName, "Unable to read partition function data from %s", filename);
+}
+/* ------- end ---------------------------- readPartitionTable.c ---- */
+
+/* ------- begin -------------------------- Gaunt_ff_readTable.c ---- */
+
+int Gaunt_ff_readTable(const char *fileName, GauntFfTable *table, char *errmsg, size_t len)
+{
+	/* --- Read the thermally averaged table of van Hoof et al. (2014)
+		   (gauntff.dat: comment lines start with '#'; the magic number
+		   20140210; the numbers of points in log gamma^2 and log u;
+		   the first log gamma^2, the first log u, the step in dex;
+		   then the Gaunt factors, one row per log u. A second block
+		   of the same size, the uncertainties, is not read.) Returns
+		   0 and the table filled, 1 if the file could not be opened
+		   (errno in table->file.err; the message of the old reader in
+		   errmsg), or -1 with a message in errmsg. Replaces a table
+		   read before. --                               -------------- */
+
+	char   line[GFF_MAX_LINE], *p, *end;
+	int    Ng = 0, Nu = 0, n = 0, Ntot = 0, field = 0, lineNo = 0, status = -1;
+	long   magic;
+	double lg0 = 0.0, lu0 = 0.0, step = 0.0, v, *lng = NULL;
+	FILE  *fp;
+
+	snprintf(table->file.path, sizeof(table->file.path), "%s", fileName);
+	if ((fp = fopen(fileName, "r")) == NULL) {
+		table->file.err     = errno;
+		table->file.present = FALSE;
+		snprintf(errmsg, len, "Unable to open free-free Gaunt factor table %s",
+				 fileName);
+		return 1;
+	}
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		lineNo++;
+		if (strchr(line, '\n') == NULL && !feof(fp)) {
+			snprintf(errmsg, len, "%s:%d: line too long", fileName, lineNo);
+			goto done;
+		}
+		if (line[0] == '#') continue;
+		switch (field) {
+		case 0:
+			if (sscanf(line, "%ld", &magic) != 1) continue; /* blank */
+			if (magic != GFF_MAGIC) {
+				snprintf(errmsg, len,
+						 "%s:%d: magic number %ld, expected %d (the thermally "
+						 "averaged table of van Hoof et al. 2014)",
+						 fileName, lineNo, magic, GFF_MAGIC);
+				goto done;
+			}
+			field++;
+			continue;
+		case 1:
+			if (sscanf(line, "%d %d", &Ng, &Nu) != 2 || Ng < 4 || Nu < 4) {
+				snprintf(errmsg, len,
+						 "%s:%d: expected at least 4 x 4 grid points",
+						 fileName, lineNo);
+				goto done;
+			}
+			Ntot = Ng * Nu;
+			lng  = (double *) mallocOrAbort(Ntot * sizeof(double));
+			field++;
+			continue;
+		case 2:
+		case 3:
+		case 4:
+			if (sscanf(line, "%lf", &v) != 1 || !isfinite(v)) {
+				snprintf(errmsg, len, "%s:%d: expected a number", fileName,
+						 lineNo);
+				goto done;
+			}
+			if (field == 2) lg0 = v;
+			if (field == 3) lu0 = v;
+			if (field == 4) step = v;
+			if (field == 4 && !(step > 0.0)) {
+				snprintf(errmsg, len, "%s:%d: step must be positive",
+						 fileName, lineNo);
+				goto done;
+			}
+			field++;
+			continue;
+		}
+		for (p = line; n < Ntot; p = end) {
+			v = strtod(p, &end);
+			if (end == p) break;
+			if (!(v > 0.0) || !isfinite(v)) {
+				snprintf(errmsg, len,
+						 "%s:%d: Gaunt factors must be positive and finite",
+						 fileName, lineNo);
+				goto done;
+			}
+			lng[n++] = log(v);
+		}
+		if (n == Ntot) break;
+		while (isspace((unsigned char) *p)) p++;
+		if (*p != '\0') {
+			snprintf(errmsg, len, "%s:%d: not a number: %.20s", fileName,
+					 lineNo, p);
+			goto done;
+		}
+	}
+	if (field < 5 || n < Ntot) {
+		snprintf(errmsg, len, "%s: incomplete table (%d of %d Gaunt factors)",
+				 fileName, n, Ntot);
+		goto done;
+	}
+	free(table->lng);
+	table->Ng           = Ng;
+	table->Nu           = Nu;
+	table->lg0          = lg0;
+	table->lu0          = lu0;
+	table->step         = step;
+	table->lng          = lng;
+	table->file.present = TRUE;
+	table->file.err     = 0;
+	lng                 = NULL;
+	status              = 0;
+
+done:
+	fclose(fp);
+	free(lng);
+	return status;
+}
+/* ------- end ---------------------------- Gaunt_ff_readTable.c ---- */
+
+/* ------- begin -------------------------- Hmbf_column.c ----------- */
+
+static bool_t Hmbf_column(const char *line, const char *name,
+						  const char *unit)
+{
+	/* --- Whether an ECSV datatype line declares column name with
+		   unit, e.g. "# - {name: lambda, unit: nm, ...}". -- ---- */
+
+	char        key[64];
+	const char *p;
+
+	snprintf(key, sizeof(key), "name: %s,", name);
+	if ((p = strstr(line, key)) == NULL) return FALSE;
+	snprintf(key, sizeof(key), "unit: %s", unit);
+	if ((p = strstr(p, key)) == NULL) return FALSE;
+	p += strlen(key);
+	return (*p == ',' || *p == '}');
+}
+/* ------- end ---------------------------- Hmbf_column.c ----------- */
+
+/* ------- begin -------------------------- Hminus_bf_readTable.c --- */
+
+int Hminus_bf_readTable(const char *fileName, HminusBfTable *table, char *errmsg, size_t len)
+{
+	/* --- Read the table of Hminus_bf from an ECSV file (the subset
+		   written by docs/opacity/hminus_bf_table.py: space-delimited,
+		   columns lambda [nm] and sigma [Mbarn]). Returns 0 and the
+		   table filled, 1 if the file could not be opened (errno in
+		   table->file.err; the message of the old reader in errmsg),
+		   or -1 with a message in errmsg. Replaces a table read
+		   before. --                                    -------------- */
+
+	char    line[HMBF_MAX_LINE], first[64], second[64], extra[2];
+	bool_t  header = TRUE, has_lambda = FALSE, has_sigma = FALSE;
+	int     N = 0, Nmax = 0, lineNo = 0, status = -1;
+	double *lambda = NULL, *sigma = NULL, l, s;
+	FILE   *fp;
+
+	snprintf(table->file.path, sizeof(table->file.path), "%s", fileName);
+	if ((fp = fopen(fileName, "r")) == NULL) {
+		table->file.err     = errno;
+		table->file.present = FALSE;
+		snprintf(errmsg, len, "Unable to open H-minus bound-free table %s",
+				 fileName);
+		return 1;
+	}
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		lineNo++;
+		if (strchr(line, '\n') == NULL && !feof(fp)) {
+			snprintf(errmsg, len, "%s:%d: line too long", fileName, lineNo);
+			goto done;
+		}
+		if (lineNo == 1 && strncmp(line, "# %ECSV ", 8) != 0) {
+			snprintf(errmsg, len, "%s: not an ECSV file (no \"# %%ECSV\")",
+					 fileName);
+			goto done;
+		}
+		if (line[0] == '#') {
+			if (!header) continue;
+			if (Hmbf_column(line, "lambda", "nm")) has_lambda = TRUE;
+			if (Hmbf_column(line, "sigma", "Mbarn")) has_sigma = TRUE;
+			if (strstr(line, "delimiter:") != NULL &&
+				strstr(line, "delimiter: ' '") == NULL) {
+				snprintf(errmsg, len,
+						 "%s:%d: only space-delimited ECSV is supported",
+						 fileName, lineNo);
+				goto done;
+			}
+			continue;
+		}
+		if (sscanf(line, "%1s", extra) != 1) continue; /* blank line */
+
+		if (header) {
+			/* --- The column-name line ends the header -- -------------- */
+
+			if (!has_lambda || !has_sigma ||
+				sscanf(line, "%63s %63s %1s", first, second, extra) != 2 ||
+				strcmp(first, "lambda") != 0 || strcmp(second, "sigma") != 0) {
+				snprintf(errmsg, len,
+						 "%s: need exactly the columns lambda [nm] and sigma "
+						 "[Mbarn], in this order",
+						 fileName);
+				goto done;
+			}
+			header = FALSE;
+			continue;
+		}
+		if (sscanf(line, "%lf %lf %1s", &l, &s, extra) != 2) {
+			snprintf(errmsg, len, "%s:%d: expected two numbers", fileName,
+					 lineNo);
+			goto done;
+		}
+		if (s < 0.0 || (N > 0 && l <= lambda[N - 1])) {
+			snprintf(errmsg, len,
+					 "%s:%d: need sigma >= 0 and lambda strictly increasing",
+					 fileName, lineNo);
+			goto done;
+		}
+		if (N == Nmax) {
+			Nmax   = (Nmax == 0) ? 64 : 2 * Nmax;
+			lambda = (double *) reallocOrAbort(lambda, Nmax * sizeof(double));
+			sigma  = (double *) reallocOrAbort(sigma, Nmax * sizeof(double));
+		}
+		lambda[N] = l;
+		sigma[N]  = s;
+		N++;
+	}
+	if (N < 2 || lambda[0] > HMBF_SHORT_MAX || lambda[N - 1] < HMBF_LONG_MIN ||
+		lambda[N - 1] >= HMBF_LAMBDA0) {
+		snprintf(errmsg, len,
+				 "%s: the table must have at least two rows and cover "
+				 "%.0f-%.0f nm, below threshold (%.2f nm)",
+				 fileName, HMBF_SHORT_MAX, HMBF_LONG_MIN, HMBF_LAMBDA0);
+		goto done;
+	}
+	free(table->lambda);
+	free(table->sigma);
+	table->N            = N;
+	table->lambda       = lambda;
+	table->sigma        = sigma;
+	table->file.present = TRUE;
+	table->file.err     = 0;
+	lambda = sigma = NULL;
+	status         = 0;
+
+done:
+	fclose(fp);
+	free(lambda);
+	free(sigma);
+	return status;
+}
+/* ------- end ---------------------------- Hminus_bf_readTable.c --- */
+
+/* ------- begin -------------------------- rhReadData.c ----------- */
+
+static rh_status failedTable(RHState *rh, int status, const char *message)
+{
+	return (status < 0) ? Fail(rh, RH_E_DATA, "rhReadData", "%s", message) : RH_OK;
+}
+
+rh_status rhReadData(RHState *rh)
+{
+	/* --- Every physics table the configuration names, read before the
+		   model is built into rh->tables; the tables of an earlier read
+		   are freed first. A table that cannot be opened is recorded as
+		   absent: the core fails where it first needs it. -- ------- */
+
+	const InputData *in = &rh->model.input;
+	RHTables        *t  = &rh->tables;
+	char             msg[MAX_MESSAGE_LENGTH];
+	int              n;
+
+	freeTablesData(rh);
+
+	RH_TRY(readPartitionTable(rh, in->pfData, &t->pf));
+	msg[0] = '\0';
+	if (in->HminusBfData[0] != '\0')
+		RH_TRY(failedTable(rh, Hminus_bf_readTable(in->HminusBfData, &t->hminus_bf, msg, sizeof(msg)), msg));
+	else
+		t->hminus_bf.file.path[0] = '\0';
+	if (in->GauntFfData[0] != '\0')
+		RH_TRY(failedTable(rh, Gaunt_ff_readTable(in->GauntFfData, &t->gaunt_ff, msg, sizeof(msg)), msg));
+	else
+		t->gaunt_ff.file.path[0] = '\0';
+	for (n = 0; n < 3; n++) RH_TRY(readBarklemTable(rh, (enum Barklemtype) n, in->BarklemData[n], &t->barklem[n]));
+
+	/* --- Which paths a TOML run made from data.dir, for the message of
+		   a table that is not there -- ---------------------------- */
+
+	if (rh->options.toml) {
+		const Keyword *kw0 = rh->options.keyword;
+
+		t->pf.file.derived        = rh->options.synthesised[optionsFind(rh, "KURUCZ_PF_DATA") - kw0];
+		t->hminus_bf.file.derived = rh->options.synthesised[optionsFind(rh, "HMINUS_BF_DATA") - kw0];
+		t->gaunt_ff.file.derived  = rh->options.synthesised[optionsFind(rh, "GAUNT_FF_DATA") - kw0];
+		for (n = 0; n < 3; n++) t->barklem[n].file.derived = !rh->options.data.barklemInFile[n];
+	}
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhReadData.c ----------- */
+
+/* ------- end ---------------------------- readtables.c ------------ */

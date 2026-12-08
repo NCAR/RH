@@ -34,6 +34,8 @@
 		  with one item, a partition-function file that does not open.
 	   --                                              -------------- */
 
+#include <errno.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
@@ -495,13 +497,109 @@ static void testReadAbundance(void)
 	strcpy(abund, "test_readers_XXXXXX");
 	writeFile(abund, "H 12.00\n");
 	strcpy(rh->model.input.abund_input, abund);
+	/* --- rhReadData records a partition function file that cannot be
+		   opened as absent (rule R of Q-74); readAbundance fails where it
+		   needs it, with the message of the old reader -- --------- */
+
 	strcpy(rh->model.input.pfData, MISSING);
+	CHECK_OK(rhReadData(rh));
+	CHECK(!rh->tables.pf.file.present && rh->tables.pf.file.err == ENOENT, "%s",
+		  "pf file missing: recorded as absent, errno ENOENT");
 	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
-				"for partition function data", nopen, "partition-function file missing");
+				"Unable to open input file " MISSING " for partition function data", nopen,
+				"partition-function file missing");
+	free(rh->model.elements);
+	rh->model.elements = NULL;
+	rh->model.Nelem    = 0;
+
+	/* --- Not named: the failure names the table and the key -- --- */
+
+	rh->model.input.pfData[0] = '\0';
+	CHECK_OK(rhReadData(rh));
+	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
+				"No Kurucz partition function table named (data.kurucz_pf)", nopen,
+				"partition-function file not named");
 	free(rh->model.elements);
 	rh->model.elements = NULL;
 	rh->model.Nelem    = 0;
 	remove(abund);
+
+	/* --- A file that opens and does not parse is an error at read
+		   time -- ----------------------------------------------- */
+
+	{
+		char pf[] = "test_readers_XXXXXX";
+
+		writeFile(pf, "not a partition function table, too short");
+		strcpy(rh->model.input.pfData, pf);
+		expectError(rhReadData(rh), RH_E_DATA, "readPartitionTable",
+					"Unable to read partition function data from test_readers_", nopen,
+					"partition-function file malformed");
+		CHECK(!rh->tables.pf.file.present, "%s", "malformed pf file: not present");
+		remove(pf);
+	}
+
+	/* --- The real table parses; the copies readAbundance makes are
+		   its own, scaled; the table stays as read -- ------------ */
+
+	strcpy(rh->model.input.pfData, RH_SOURCE_DIR "/Atoms/pf_Kurucz.input");
+	CHECK_OK(rhReadData(rh));
+	CHECK(rh->tables.pf.file.present && rh->tables.pf.Npf == 201 && rh->tables.pf.Nelem == 99,
+		  "pf table: present %d, Npf %d, Nelem %d", rh->tables.pf.file.present, rh->tables.pf.Npf,
+		  rh->tables.pf.Nelem);
+	{
+		double pf00 = rh->tables.pf.pf[0][0][0];
+
+		strcpy(abund, "test_readers_XXXXXX");
+		writeFile(abund, "H 12.00\nHE 10.93\n");
+		strcpy(rh->model.input.abund_input, abund);
+		CHECK_OK(readAbundance(rh));
+		CHECK(rh->tables.pf.pf[0][0][0] == pf00, "%s", "the partition table is not scaled");
+		CHECK(rh->model.elements[0].pf[0][0] == log(pf00), "%s", "the copy is the log of the table");
+		remove(abund);
+	}
+	freeModel(rh);
+	freeTablesData(rh);
+}
+
+/* --- The Barklem tables (Q-74 a): absent is recorded, a file that
+	   does not parse is an error, the core fails where it needs one -- */
+
+static void testBarklem(void)
+{
+	char                 bad[] = "test_readers_XXXXXX";
+	int                  nopen = openFds();
+	BarklemTable         t;
+	const Barklemstruct *bs = NULL;
+
+	memset(&t, 0, sizeof(t));
+	CHECK_OK(readBarklemTable(rh, SP, MISSING, &t));
+	CHECK(!t.file.present && t.file.err == ENOENT && t.bs.cross == NULL, "%s",
+		  "Barklem table missing: recorded as absent");
+
+	CHECK_OK(readBarklemTable(rh, SP, RH_SOURCE_DIR "/Atoms/Barklem_spdata.dat", &t));
+	CHECK(t.file.present && t.bs.N1 == BARKLEM_SP_NS && t.bs.N2 == BARKLEM_SP_NP, "%s",
+		  "Barklem s-p table read");
+	CHECK(t.bs.neff1[1] - t.bs.neff1[0] > 0.0999 && t.bs.cross[0][0] > 0.0, "%s", "Barklem s-p grid and values");
+	rh->tables.barklem[SP] = t;
+	CHECK_OK(getBarklemTable(rh, SP, "test", &bs));
+	CHECK(bs == &rh->tables.barklem[SP].bs, "%s", "getBarklemTable gives the table");
+
+	writeFile(bad, "h1\nh2\nh3\n1.0 2.0\n");
+	expectError(readBarklemTable(rh, PD, bad, &t), RH_E_DATA, "readBarklemTable",
+				"Unable to read cross[0][2] from Barklem table test_readers_", nopen, "Barklem table truncated");
+	CHECK(!t.file.present && t.bs.cross == NULL, "%s", "truncated Barklem table: not present, arrays freed");
+	remove(bad);
+
+	/* --- Absent where needed: named (the old text) and not named -- */
+
+	snprintf(rh->tables.barklem[PD].file.path, sizeof(rh->tables.barklem[PD].file.path), "%s", MISSING);
+	expectError(getBarklemTable(rh, PD, "test", &bs), RH_E_DATA, "test",
+				"Unable to open input file " MISSING, nopen, "Barklem table named, absent");
+	rh->tables.barklem[DF].file.path[0] = '\0';
+	expectError(getBarklemTable(rh, DF, "test", &bs), RH_E_DATA, "test",
+				"No Barklem d-f table named (data.barklem_df)", nopen, "Barklem table not named");
+	freeTablesData(rh);
 }
 
 int main(void)
@@ -516,6 +614,7 @@ int main(void)
 	testReadMolecularModels();
 	testReadLists();
 	testReadAbundance();
+	testBarklem();
 	optionsFree(rh);
 	remove(zeroList);
 

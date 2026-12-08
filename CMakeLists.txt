@@ -41,6 +41,7 @@ set(RH_SANITIZE "" CACHE STRING
 include(CheckCCompilerFlag)
 include(CheckIncludeFile)
 include(CheckSymbolExists)
+include(GNUInstallDirs)
 
 # --- Compiler settings shared by every target ----------------------------
 
@@ -172,7 +173,7 @@ set(rh_physics background barklem broad chemequil cocollisions collision
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
 set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
-set(rh_model atmosmodel freerun getlambda options sortlambda)
+set(rh_model atmosmodel freerun getlambda options sortlambda tables)
 set(rh_io_srcs abundance backgropac_xdr brs_xdr getline pops_xdr
   radrate_xdr readatom readb_xdr readj readmolecule readvalue
   writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr
@@ -205,8 +206,20 @@ endif()
 # the next steps.)
 add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c
-            ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c)
+            ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c
+            ${RH_SRC}/io/readtables.c ${RH_SRC}/io/datapaths.c)
 target_link_libraries(rh_io PUBLIC rh)
+
+# The physics tables (Q-74 a): the files of Atoms/ that the core needs are
+# installed in share/rh, the default of [data] dir (a TOML run without
+# data.dir reads them there). The path is compiled in, from the prefix at
+# configure time; only the rh_io of the data paths (datapaths.c) uses it.
+target_compile_definitions(rh_io PRIVATE
+  "RH_DATA_DIR=\"${CMAKE_INSTALL_FULL_DATADIR}/rh\"")
+install(FILES Atoms/pf_Kurucz.input Atoms/Hminus_bf.ecsv Atoms/gauntff.dat
+              Atoms/Barklem_spdata.dat Atoms/Barklem_pddata.dat
+              Atoms/Barklem_dfdata.dat
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/rh)
 
 # rh_geometry (Q-73, phase 5): the three geometries (src/geometry/plane1d,
 # cart2d, cart3d), with what the programs call of them (program.c of each
@@ -432,6 +445,8 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(show_config show_config --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(convert convert --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(toml_errors toml_errors --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(data_tables data_tables --rh $<TARGET_FILE:rh_main>
+             --build-dir ${PROJECT_BINARY_DIR})
   rh_add_e2e(eddington eddington --rh $<TARGET_FILE:rh_main>)
 
   if(RH_BUILD_TOOLS)

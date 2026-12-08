@@ -276,17 +276,14 @@ void freeModel(RHState *rh)
 
 void freeTables(void)
 {
-	/* --- The tables read or computed once per process: the free-free
-		   Gaunt factors and the H-minus bound-free cross sections
-		   (hydrogenPrepare); the factorials of the Wigner symbols are a
-		   static array (fact, wigner.c). The
-		   background file map and the per-thread Jgas buffers of
+	/* --- What is left per process: the factorials of the Wigner
+		   symbols are a static array (fact, wigner.c). The physics
+		   tables are the state's (rh->tables, freed by freeRun, Q-74).
+		   The background file map and the per-thread Jgas buffers of
 		   readj.c stay until phase 5, which takes the scratch files
 		   out of the core (the calling thread's Jgas buffer is freed
 		   here) --                                      -------------- */
 
-	Gaunt_ff_freeTable();
-	Hminus_bf_freeTable();
 	freeJgasBuffer();
 }
 /* ------- end ---------------------------- freeTables.c ------------ */

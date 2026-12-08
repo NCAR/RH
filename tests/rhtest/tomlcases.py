@@ -108,7 +108,7 @@ n_rays = 5
 n_max_scatter = 2
 
 [data]
-kurucz_pf = "../../Atoms/pf_Kurucz.input"
+dir = "../../Atoms"
 
 [formal_solution]
 source = "bezier3"
@@ -199,7 +199,7 @@ n_azimuth = 2
 n_max_scatter = 3
 
 [data]
-kurucz_pf = "../../Atoms/pf_Kurucz.input"
+dir = "../../Atoms"
 
 [formal_solution]
 source = "bezier3"

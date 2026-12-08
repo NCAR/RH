@@ -46,7 +46,6 @@ rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode
 	Atom     *atom;
 	Molecule *molecule;
 
-	if (mode == RUN_MODE_RAY) return rhRunRay(rh, gp);
 	if (mode == RUN_MODE_GCHECK && !rh->options.toml && rh->model.input.solver != SOLVER_FIXED_POINT) {
 		/* (a TOML file has been checked in its own terms by the reader) */
 		Error(rh, ERROR_LEVEL_2, "gcheck",
@@ -54,6 +53,14 @@ rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode
 			  " SOLVER = FIXED_POINT\n in keyword.input, with the"
 			  " keyword settings it requires");
 	}
+	/* --- The physics tables, before anything uses the data: the core
+		   opens none of these files (Q-74 a). Every mode, also ray; after the checks of the
+		   input (gcheck) -- */
+
+	RH_TRY(rhReadData(rh));
+
+	if (mode == RUN_MODE_RAY) return rhRunRay(rh, gp);
+
 	rh->solver.radiation.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);

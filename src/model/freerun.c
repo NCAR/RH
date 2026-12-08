@@ -15,7 +15,7 @@
 		 model       RHModel: atoms, molecules, elements, Kurucz lines
 					 and tables, the wavelength grid, the active sets
 					 and the rays
-		 tables      the static tables read or computed once per process
+		 tables      RHTables: the physics tables the program read (Q-74)
 
 	   Here freeSolver and freeRun; freeAtmosphere, freeModel and
 	   freeTables are in atmosmodel.c, so that a program without a
@@ -205,14 +205,15 @@ void freeSolver(RHState *rh)
 
 void freeRun(RHState *rh)
 {
-	/* --- Everything of a run but the geometry and the tables, in the
+	/* --- Everything of a run but the geometry, in the
 		   order the ownership requires: solver, atmosphere, model -- */
 
 	freeSolver(rh);
 	freeAtmosphere(rh);
 	freeModel(rh);
-	optionsFree(rh); /* the lists of the options (Q-72) */
-	ClearError(rh);  /* the error is the program's, not a part's */
+	freeTablesData(rh); /* the physics tables (Q-74), the state's own */
+	optionsFree(rh);    /* the lists of the options (Q-72) */
+	ClearError(rh);     /* the error is the program's, not a part's */
 
 	/* --- The timing file, opened by getCPU at the start of the run - */
 

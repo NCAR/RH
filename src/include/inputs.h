@@ -147,6 +147,17 @@ typedef struct {
 
 #define RH_N_OPTIONS 96
 
+/* --- [data] of the TOML front end (Q-74 a): the directory of the
+	   physics tables, and which of the Barklem paths the file names
+	   (the other paths are made from the directory). The legacy front
+	   end has the directory of its defaults (datapaths.c).
+	   The paths of the tables are in InputData -- ----------------- */
+
+typedef struct {
+	char   dir[MAX_VALUE_LENGTH];
+	bool_t dirInFile, barklemInFile[3];
+} DataOptions;
+
 typedef struct {
 	Keyword     keyword[RH_N_OPTIONS];
 	int         Nkeyword;
@@ -162,6 +173,10 @@ typedef struct {
 
 	bool_t toml;
 	bool_t synthesised[RH_N_OPTIONS];
+
+	/* --- data.dir and what follows from it (Q-74 a) -- ------------- */
+
+	DataOptions data;
 
 	/* --- run.geometry and run.mode are in the TOML file (--show-config
 		   shows them as set) -- ------------------------------------ */
@@ -201,6 +216,13 @@ typedef struct {
 		Itop[MAX_VALUE_LENGTH],
 		HminusBfData[MAX_VALUE_LENGTH],
 		GauntFfData[MAX_VALUE_LENGTH];
+
+	/* --- The paths of the physics tables (Q-74 a). The core's defaults
+		   are empty ("not named"): each front end applies its own
+		   (rh_io, datapaths.c). The three Barklem tables (data.barklem_sp,
+		   _pd and _df, by enum Barklemtype) have no legacy keyword --- */
+
+	char   BarklemData[3][MAX_VALUE_LENGTH];
 	bool_t magneto_optical, XRD,
 		backgr_pol, limit_memory, allow_passive_bb, NonICE,
 		rlkscatter, xdr_endian, old_background, accelerate_mols,
@@ -270,6 +292,10 @@ RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *comment
 RH_NODISCARD rh_status readInput(RHState *rh);
 RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 RH_NODISCARD rh_status readConfigToml(RHState *rh);
+
+/* the legacy front end's defaults of the table paths (rh_io, datapaths.c), applied
+   after optionsInit; phase 6 retires them with the legacy front end */
+void dataLegacyDefaults(RHState *rh);
 
 /* --- Ray mode (Q-73 c), readray.c: ray.input of the keyword front end
 	   into rh->options.ray (the program's name in the messages, as

@@ -73,8 +73,8 @@ case("unknown_key", "1d", [rep("threads = 1", "threads = 1\nbogus = 1")], "bogus
      'unknown key "run.bogus"', "the keys of [run] are geometry, mode, threads")
 case("unknown_table", "1d", [rep("[prd]", "[prdx]\na = 1\n[prd]")], "[prdx]",
      'unknown table "prdx"', "the tables are run, ray, atmosphere")
-case("later_step_key", "1d", [rep("kurucz_pf =", 'dir = "x"\nkurucz_pf =')], 'dir = "x"',
-     'unknown key "data.dir"', "Q-74", "the keys of [data] are kurucz_pf")
+case("later_step_key", "1d", [rep("[data]", '[storage]\nimu = "x"\n\n[data]')], 'imu = "x"',
+     'unknown key "storage.imu"', "Q-76", "the keys of [storage] are (none)")
 case("wrong_type", "1d", [rep("threads = 1", 'threads = "four"')], 'threads = "four"',
      "run.threads must be an integer, not a string")
 case("integer_too_big", "1d", [rep("threads = 1", "threads = 99999999999")], "threads = 99999999999",

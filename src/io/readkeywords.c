@@ -71,6 +71,7 @@ rh_status readInput(RHState *rh)
 		return finishInput(rh, FALSE);
 	}
 	optionsInit(rh);
+	dataLegacyDefaults(rh); /* the paths of the tables the keyword file may leave out (Q-74) */
 
 	/* --- Open the input data file --                    ------------- */
 

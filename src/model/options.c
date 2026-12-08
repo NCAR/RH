@@ -151,11 +151,15 @@ void optionsInit(RHState *rh)
 		 setcharValue},
 		{"RLK_SCATTER", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->model.input.rlkscatter,
 		 setboolValue},
-		{"KURUCZ_PF_DATA", "../../Atoms/pf_Kurucz.input", FALSE,
+		/* --- The paths of the physics tables have no default in the
+			   core (Q-74 a): "" is not named, and the front ends apply
+			   their own (dataLegacyDefaults, the TOML reader's data.dir)
+			   --                                     -------------- */
+		{"KURUCZ_PF_DATA", "", FALSE,
 		 KEYWORD_REQUIRED, &rh->model.input.pfData, setcharValue},
-		{"HMINUS_BF_DATA", "../../Atoms/Hminus_bf.ecsv", FALSE,
+		{"HMINUS_BF_DATA", "", FALSE,
 		 KEYWORD_DEFAULT, rh->model.input.HminusBfData, setcharValue},
-		{"GAUNT_FF_DATA", "../../Atoms/gauntff.dat", FALSE, KEYWORD_DEFAULT,
+		{"GAUNT_FF_DATA", "", FALSE, KEYWORD_DEFAULT,
 		 rh->model.input.GauntFfData, setcharValue},
 		{"SOLVE_NE", "NONE", FALSE, KEYWORD_DEFAULT, &rh->model.input.solve_ne,
 		 setnesolution},

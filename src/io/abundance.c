@@ -56,7 +56,6 @@
 #include "constant.h"
 #include "error.h"
 #include "inputs.h"
-#include "xdr.h"
 #include "atomweights.h"
 #include "state.h"
 
@@ -74,13 +73,13 @@ rh_status readAbundance(RHState *rh)
 	const char   routineName[] = "readAbundance";
 	register int n, k, i;
 
-	char     ID[ATOM_ID_WIDTH + 1], line[MAX_LINE_SIZE], *match;
-	bool_t   result = TRUE, DEX = FALSE;
-	int      Nread, pti;
-	double   abund, totalAbund, avgWeight, metallicity;
-	Element *element;
-	FILE    *fp_abund, *fp_pf;
-	XDR      xdrs;
+	char                  ID[ATOM_ID_WIDTH + 1], line[MAX_LINE_SIZE], *match;
+	bool_t                DEX = FALSE;
+	int                   Nread;
+	double                abund, totalAbund, avgWeight, metallicity;
+	Element              *element;
+	FILE                 *fp_abund;
+	const PartitionTable *pft = &rh->tables.pf;
 
 	rh->model.Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
 	rh->model.elements = (Element *) mallocOrAbort(rh->model.Nelem * sizeof(Element));
@@ -140,19 +139,21 @@ rh_status readAbundance(RHState *rh)
 		Message(rh, "\nMultiplying metal abundances by metallicity of %5.3f\n\n",
 				metallicity);
 	}
-	/* --- Open the data file with partition functions and first read the
-		   temperature interpolation grid --             -------------- */
+	/* --- The partition functions, as the program read them (the file
+		   of the Kurucz tables, rhReadData): absent, this is where they
+		   are first needed. The copies are scaled below, the table in
+		   rh->tables stays as read --                   -------------- */
 
-	if ((fp_pf = fopen(rh->model.input.pfData, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s for partition function data",
-					rh->model.input.pfData);
-	}
-	xdrstdio_create(&xdrs, fp_pf, XDR_DECODE);
+	if (!pft->file.present)
+		return tableAbsent(rh, routineName, &pft->file, "Kurucz partition function table",
+						   "data.kurucz_pf", "Unable to open input file", " for partition function data");
+	RH_ASSERT(rh, pft->Nelem == rh->model.Nelem, routineName,
+			  "the partition function table has %d elements, the periodic table %d", pft->Nelem,
+			  rh->model.Nelem);
 
-	result &= xdr_int(&xdrs, &rh->model.Npf);
+	rh->model.Npf = pft->Npf;
 	rh->model.Tpf = (double *) mallocOrAbort(rh->model.Npf * sizeof(double));
-	result &= xdr_vector(&xdrs, (char *) rh->model.Tpf, rh->model.Npf,
-						 sizeof(double), (xdrproc_t) rh_xdr_double);
+	memcpy(rh->model.Tpf, pft->Tpf, rh->model.Npf * sizeof(double));
 
 	totalAbund = avgWeight = 0.0;
 	for (n = 0; n < rh->model.Nelem; n++) {
@@ -175,21 +176,14 @@ rh_status readAbundance(RHState *rh)
 			totalAbund += element->abund;
 			avgWeight += element->abund * element->weight;
 		}
-		/* --- Read partition function information for all elements
-			   to prevent complications in the PF input file processing - */
+		/* --- Partition function information for all elements, to
+			   prevent complications in the PF input file processing -- */
 
-		result &= xdr_int(&xdrs, &pti);
-		result &= xdr_int(&xdrs, &element->Nstage);
-		element->pf = matrix_double(rh, element->Nstage, rh->model.Npf);
-		element->ionpot =
-			(double *) mallocOrAbort(element->Nstage * sizeof(double));
-
-		result &= xdr_vector(&xdrs, (char *) element->pf[0],
-							 element->Nstage * rh->model.Npf,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) element->ionpot,
-							 element->Nstage,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
+		element->Nstage = pft->Nstage[n];
+		element->pf     = matrix_double(rh, element->Nstage, rh->model.Npf);
+		element->ionpot = (double *) mallocOrAbort(element->Nstage * sizeof(double));
+		memcpy(element->pf[0], pft->pf[n][0], (size_t) element->Nstage * rh->model.Npf * sizeof(double));
+		memcpy(element->ionpot, pft->ionpot[n], element->Nstage * sizeof(double));
 
 		/* --- Store the logarithmic values of the partition functions
 		   to facilitate logarithmic interpolation in temperature
@@ -208,13 +202,6 @@ rh_status readAbundance(RHState *rh)
 	rh->model.wght_per_H = avgWeight;
 	rh->model.avgMolWght = avgWeight / totalAbund;
 
-	xdr_destroy(&xdrs);
-	fclose(fp_pf);
-
-	if (!result) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to read partition function data from %s",
-					rh->model.input.pfData);
-	}
 	return RH_OK;
 }
 /* ------- end ---------------------------- readAbundance.c --------- */
