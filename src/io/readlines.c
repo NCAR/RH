@@ -38,41 +38,67 @@ static long lineNumberAt(FILE *inputFile, long offset)
 	return number;
 }
 
+#define WHITE " \t\n\v\f\r"
+
 rh_status getLineOrEOF(RHState *rh, FILE *inputFile, const char *file, const char *commentChar,
 					   char *line, int *length)
 {
-	size_t n;
+	size_t n, count;
 	int    c;
 
 	/* --- Reads (into char array line, MAX_LINE_SIZE) inputFile till
 		   first line that does not start with commentChar and gives
 		   its length in *length (NULL: not wanted), or EOF at end of
 		   file. Empty lines are also ignored. A line has at most
-		   MAX_LINE_SIZE - 1 characters (not counting the newline):
-		   a longer one that is a comment is skipped whole, any other
-		   is an error that names the file (file, as the caller
-		   opened it), the line and the limit (B-106: it was split
-		   without a message, and its rest parsed as another line).
-		   The last line of a file need not end with a newline --- -- */
+		   MAX_LINE_SIZE - 1 characters (not counting the newline; a
+		   CR before it counts): a longer one that is a comment, or
+		   white space only, is skipped whole, any other is an error
+		   that names the file (file, as the caller opened it), the
+		   line and the limit (B-106: it was split without a message,
+		   and its rest parsed as another line). The last line of a
+		   file need not end with a newline. A NUL in a line ends it
+		   for the caller, as it did with fgets and strlen: the line is
+		   read by character, so that its length is the characters
+		   read, not what strlen finds --- ------------------------ */
 
 	if (length != NULL) *length = EOF;
 	for (;;) {
-		if (fgets(line, MAX_LINE_SIZE, inputFile) == NULL) return RH_OK;
+		count = 0;
+		while (count < MAX_LINE_SIZE - 1 && (c = fgetc(inputFile)) != EOF) {
+			line[count++] = (char) c;
+			if (c == '\n') break;
+		}
+		line[count] = '\0';
+		if (count == 0) return RH_OK;
 		n = strlen(line);
 
 		/* --- No newline within the buffer: the line may still end
 			   right after it (at the newline, or the end of the file) -- */
 
-		if (n > 0 && line[n - 1] != '\n') {
+		if (line[count - 1] != '\n' && count == MAX_LINE_SIZE - 1) {
 			c = fgetc(inputFile);
-			if (c == '\n' || c == EOF) {
-				/* the whole line, in the buffer */
-			} else {
-				if (*line != *commentChar) {
-					/* the line began n + 1 characters (and the one just read) before here */
+			if (c != '\n' && c != EOF) {
+				long extra = 0; /* characters read after the buffer and c */
+				int  blank = (*line != *commentChar) && strspn(line, WHITE) == n && n == count &&
+							c != '\0' && strchr(WHITE, c) != NULL;
 
+				if (*line == *commentChar || blank) {
+					/* a comment or a blank line of any length: skip the rest */
+
+					while (blank && (c = fgetc(inputFile)) != '\n' && c != EOF) {
+						extra++;
+						if (c == '\0' || strchr(WHITE, c) == NULL) blank = 0;
+					}
+					if (*line == *commentChar)
+						while (c != '\n' && c != EOF) c = fgetc(inputFile);
+					if (*line == *commentChar || blank) continue;
+				}
+
+				/* the line began count + 1 + extra characters before here */
+
+				{
 					long pos    = ftell(inputFile);
-					long number = (pos < 0) ? 0 : lineNumberAt(inputFile, pos - (long) n - 1);
+					long number = (pos < 0) ? 0 : lineNumberAt(inputFile, pos - (long) count - 1 - extra);
 
 					if (number > 0)
 						return Fail(rh, RH_E_DATA, "getLine",
@@ -82,11 +108,9 @@ rh_status getLineOrEOF(RHState *rh, FILE *inputFile, const char *file, const cha
 								"%s: a line is longer than the %d characters that are read", file,
 								MAX_LINE_SIZE - 1);
 				}
-				while (c != '\n' && c != EOF) c = fgetc(inputFile); /* a comment: skip the rest */
-				continue;
 			}
 		}
-		if (*line != *commentChar && strspn(line, " \t\n\v\f\r") < n) {
+		if (*line != *commentChar && strspn(line, WHITE) < n) {
 			if (length != NULL) *length = (int) n;
 			return RH_OK;
 		}
@@ -106,7 +130,7 @@ rh_status getLine(RHState *rh, FILE *inputFile, const char *file, const char *co
 
 	if (status != RH_OK) return status;
 	if (length == EOF)
-		return Fail(rh, RH_E_DATA, "getLine", "Reached end of input file before all data was read");
+		return Fail(rh, RH_E_DATA, "getLine", "Reached end of input file %s before all data was read", file);
 	return RH_OK;
 }
 /* ------- end ---------------------------- getLine.c --------------- */

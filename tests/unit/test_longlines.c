@@ -184,6 +184,97 @@ static void testGetLine(void)
 	fclose(fp);
 	remove(path);
 
+	/* --- A line of white space only, however long, is a blank line: it is
+		   skipped (as it was before B-106); with a character that is none
+		   after 600 of them it is an error, at its own line number -- -- */
+
+	{
+		char *sp600 = spread(' ', 600, ""), *sp511 = spread('\t', LIMIT, "");
+
+		strcpy(path, "test_longlines_XXXXXX");
+		snprintf(text, 16000, "x 1\n%s\n%s\n%s\ny 2\n", sp600, sp511, sp600);
+		fp = openText(path, text);
+		CHECK_OK(getLine(rh, fp, path, "#", line));
+		CHECK_OK(getLine(rh, fp, path, "#", line));
+		CHECK(!strcmp(line, "y 2\n"), "white-space lines of 600 and 511 characters are skipped: read \"%s\"", line);
+		CHECK_OK(getLineOrEOF(rh, fp, path, "#", line, &length));
+		CHECK(length == EOF, "%s", "then the end of the file");
+		fclose(fp);
+		remove(path);
+
+		strcpy(path, "test_longlines_XXXXXX");
+		snprintf(text, 16000, "x 1\n%s\n%sx\ny 2\n", sp600, sp600);
+		fp = openText(path, text);
+		CHECK_OK(getLine(rh, fp, path, "#", line));
+		expectLong(getLine(rh, fp, path, "#", line), "getLine", path, 3, nopen + 1,
+				   "600 blanks and a letter, line 3");
+		fclose(fp);
+		remove(path);
+
+		strcpy(path, "test_longlines_XXXXXX");
+		snprintf(text, 16000, "%s", sp600); /* at the end of the file, no newline */
+		fp = openText(path, text);
+		CHECK_OK(getLineOrEOF(rh, fp, path, "#", line, &length));
+		CHECK(length == EOF, "%s", "600 blanks at the end of the file without a newline");
+		fclose(fp);
+		remove(path);
+		free(sp600);
+		free(sp511);
+	}
+
+	/* --- CRLF: the CR counts toward the 511 (510 characters and CRLF are
+		   read, 511 and CRLF are an error); an embedded NUL ends the
+		   line for the caller, as before, and the next line is read -- -- */
+
+	{
+		char *e510 = spread('e', LIMIT - 1, "\r\nnext\n"), *e511 = spread('e', LIMIT, "\r\nnext\n");
+
+		strcpy(path, "test_longlines_XXXXXX");
+		fp = openText(path, e510);
+		CHECK_OK(getLine(rh, fp, path, "#", line));
+		CHECK(strlen(line) == LIMIT && line[LIMIT - 1] == '\r', "510 characters and CRLF are read: %zu", strlen(line));
+		CHECK_OK(getLine(rh, fp, path, "#", line));
+		CHECK(!strcmp(line, "next\n"), "then the next line: \"%s\"", line);
+		fclose(fp);
+		remove(path);
+		strcpy(path, "test_longlines_XXXXXX");
+		fp = openText(path, e511);
+		expectLong(getLine(rh, fp, path, "#", line), "getLine", path, 1, nopen + 1,
+				   "511 characters and CRLF");
+		fclose(fp);
+		remove(path);
+		free(e510);
+		free(e511);
+
+		strcpy(path, "test_longlines_XXXXXX");
+		{
+			int        fd    = mkstemp(path);
+			const char nul[] = "ab\0cd\nnext\n";
+
+			CHECK(fd >= 0 && write(fd, nul, sizeof(nul) - 1) == (ssize_t) sizeof(nul) - 1, "%s", "write");
+			close(fd);
+		}
+		fp = fopen(path, "r");
+		CHECK_OK(getLineOrEOF(rh, fp, path, "#", line, &length));
+		CHECK(length == 2 && !strcmp(line, "ab"), "a NUL ends the line for the caller: \"%s\" (%d)", line, length);
+		CHECK_OK(getLineOrEOF(rh, fp, path, "#", line, &length));
+		CHECK(!strcmp(line, "next\n"), "the next line follows: \"%s\"", line);
+		fclose(fp);
+		remove(path);
+	}
+
+	/* --- The end of the file that getLine must not reach names the file -- */
+
+	strcpy(path, "test_longlines_XXXXXX");
+	fp = openText(path, "only\n");
+	CHECK_OK(getLine(rh, fp, path, "#", line));
+	CHECK(getLine(rh, fp, path, "#", line) == RH_E_DATA && rh->error.message &&
+			  strstr(rh->error.message, path) && strstr(rh->error.message, "Reached end of input file"),
+		  "getLine at the end of the file names it: %s", rh->error.message);
+	ClearError(rh);
+	fclose(fp);
+	remove(path);
+
 	free(c600);
 	free(d600);
 	free(d511);
