@@ -6,7 +6,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Routines for reading and writing populations from and to file.
+/* --- Routines for writing populations to file, and for restoring the
+	   populations an earlier run wrote (the program reads them, Q-77).
 	   XDR (external data representation) version. --  -------------- */
 
 #include <stdlib.h>
@@ -25,67 +26,29 @@
 
 /* ------- begin -------------------------- xdr_populations.c ------- */
 
-rh_status xdr_populations(RHState *rh, XDR *xdrs, char *atmosID, int Nlevel, int Nspace,
-						  double *n, double *nstar, bool_t *ok)
+/* --- The file of populations: the counted string of the atmosphere
+	   ID, Nlevel and Nspace (int), then n and nstar, each Nlevel x
+	   Nspace doubles (XDR). The core writes it (below) and checks a
+	   restart against the model (restorePopulations); the program reads
+	   it (readPopsFile, src/io/popsrestart.c, rh_io), Q-77 -- ------- */
+
+static rh_status xdrPopulationsEncode(XDR *xdrs, char *atmosID, int Nlevel, int Nspace,
+									  double *n, double *nstar, bool_t *ok)
 {
-	const char routineName[] = "xdr_populations";
-
-	char     *ID;
-	bool_t    result = TRUE;
-	int       Npop   = Nlevel * Nspace, Nl, Ns;
-	rh_status status;
-
-	/* --- The actual reading/writing routine. Upon input the values
-		   for atmosID, Nlevel and Nspace in the file are checked against
-		   the values supplied in the call: populations of another
-		   atmosphere (ID) or of another model are an error (B-61).
-		   Whether the transfer succeeded goes to *ok --  -------------- */
+	bool_t result = TRUE;
+	int    Npop   = Nlevel * Nspace;
 
 	*ok = FALSE;
-	if (xdrs->x_op == XDR_ENCODE) {
-		result &= xdr_counted_string(xdrs, &atmosID);
-		result &= xdr_int(xdrs, &Nlevel);
-		result &= xdr_int(xdrs, &Nspace);
-	} else {
-		ID = NULL;
-		if (!xdr_counted_string(xdrs, &ID)) {
-			free(ID);
-			return RH_OK;
-		}
-		if (strcmp(ID, atmosID) != 0) {
-			status = Fail(rh, RH_E_DATA, routineName,
-						  "Populations were computed with atmosphere \"%s\",\n"
-						  " not with the current one, \"%s\"",
-						  ID, atmosID);
-			free(ID);
-			return status;
-		}
-		free(ID);
+	result &= xdr_counted_string(xdrs, &atmosID);
+	result &= xdr_int(xdrs, &Nlevel);
+	result &= xdr_int(xdrs, &Nspace);
 
-		result &= xdr_int(xdrs, &Nl);
-		result &= xdr_int(xdrs, &Ns);
-		if (result && ((Nl != Nlevel) || (Ns != Nspace))) {
-			return Fail(rh, RH_E_DATA, routineName,
-						"Populations have %d levels at %d depths, the model and\n"
-						" atmosphere %d levels at %d depths",
-						Nl, Ns, Nlevel, Nspace);
-		}
-	}
 	/* --- No transfer if true populations do not exist -- ---------- */
 
-	if (n != NULL) {
-		result &= xdr_vector(xdrs, (char *) n, Npop,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-	} else
-		return RH_OK;
-
-	/* --- We can live without the LTE values since they can always be
-		   constructed with routine LTEpops --           -------------- */
-
+	if (n == NULL) return RH_OK;
+	result &= xdr_vector(xdrs, (char *) n, Npop, sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (nstar != NULL)
-		result &= xdr_vector(xdrs, (char *) nstar, Npop,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-
+		result &= xdr_vector(xdrs, (char *) nstar, Npop, sizeof(double), (xdrproc_t) rh_xdr_double);
 	*ok = result;
 	return RH_OK;
 }
@@ -93,30 +56,27 @@ rh_status xdr_populations(RHState *rh, XDR *xdrs, char *atmosID, int Nlevel, int
 
 /* ------- begin -------------------------- popsFile.c -------------- */
 
-/* --- Write (XDR_ENCODE) or read (XDR_DECODE) populations n (and
-	   nstar, if not NULL) of Nlevel levels in file name, as
-	   writePopulations and the others below did each: the file is
+/* --- Write populations n and nstar of Nlevel levels to file name,
+	   as writePopulations and writeMolPops did each: the file is
 	   closed and the XDR stream destroyed on every path, and the
 	   messages name the routine of the caller -- -------------- */
 
 static rh_status popsFile(RHState *rh, const char *routineName, const char *name,
-						  enum xdr_op op, int Nlevel, double *n, double *nstar)
+						  int Nlevel, double *n, double *nstar)
 {
 	FILE     *fp;
 	XDR       xdrs;
 	bool_t    ok;
 	rh_status status;
 
-	if ((fp = fopen(name, (op == XDR_ENCODE) ? "w" : "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, (op == XDR_ENCODE) ? "Unable to open output file %s" : "Unable to open input file %s",
-					name);
+	if ((fp = fopen(name, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", name);
 	}
-	xdrstdio_create(&xdrs, fp, op);
+	xdrstdio_create(&xdrs, fp, XDR_ENCODE);
 
-	status = xdr_populations(rh, &xdrs, rh->atmos.ID, Nlevel, rh->atmos.Nspace, n, nstar, &ok);
+	status = xdrPopulationsEncode(&xdrs, rh->atmos.ID, Nlevel, rh->atmos.Nspace, n, nstar, &ok);
 	if (status == RH_OK && !ok) {
-		status = Fail(rh, RH_E_DATA, routineName, (op == XDR_ENCODE) ? "Unable to write to output file %s" : "Unable to read from input file %s",
-					  name);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", name);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp);
@@ -124,32 +84,64 @@ static rh_status popsFile(RHState *rh, const char *routineName, const char *name
 }
 /* ------- end ---------------------------- popsFile.c -------------- */
 
+/* ------- begin -------------------------- restoreFromPops.c ------- */
+
+/* --- Copy the populations the program read (restart) into the
+	   Nlevel x Nspace block n[0], after the checks xdr_populations made
+	   on reading the file: the atmosphere ID, the number of levels and
+	   of depths (B-61). The texts are those of before the move. A
+	   restart that was not attached is the client's omission -- ---- */
+
+static rh_status restoreFromPops(RHState *rh, const char *routineName, const char *kind, const char *ID,
+								 const char *file, const RHPopsRestart *restart, int Nlevel, double *n)
+{
+	if (restart == NULL || restart->n == NULL || restart->atmosID == NULL)
+		return Fail(rh, RH_E_STATE, routineName, "The populations file %s of %s %s was not read: the program reads"
+												 " it before the model is built (rhReadPopsRestart)",
+					file, kind, ID);
+	if (strcmp(restart->atmosID, rh->atmos.ID) != 0)
+		return Fail(rh, RH_E_DATA, "xdr_populations", "Populations were computed with atmosphere \"%s\",\n"
+													  " not with the current one, \"%s\"",
+					restart->atmosID, rh->atmos.ID);
+	if (restart->Nlevel != Nlevel || restart->Nspace != rh->atmos.Nspace)
+		return Fail(rh, RH_E_DATA, "xdr_populations", "Populations have %d levels at %d depths, the model and\n"
+													  " atmosphere %d levels at %d depths",
+					restart->Nlevel, restart->Nspace, Nlevel, rh->atmos.Nspace);
+	memcpy(n, restart->n, (size_t) Nlevel * rh->atmos.Nspace * sizeof(double));
+	return RH_OK;
+}
+
+void freePopsRestart(RHPopsRestart *restart)
+{
+	if (restart == NULL) return;
+	free(restart->atmosID);
+	free(restart->n);
+	free(restart);
+}
+/* ------- end ---------------------------- restoreFromPops.c ------- */
+
 /* ------- begin -------------------------- writePopulations.c ------ */
 
 rh_status writePopulations(RHState *rh, Atom *atom)
 {
-	return popsFile(rh, "writePopulations", atom->popsoutFile, XDR_ENCODE, atom->Nlevel,
+	return popsFile(rh, "writePopulations", atom->popsoutFile, atom->Nlevel,
 					atomState(rh, atom)->n[0], atomState(rh, atom)->nstar[0]);
 }
 /* ------- end ---------------------------- writePopulations.c ------ */
 
-/* ------- begin -------------------------- readPopulations.c ------- */
+/* ------- begin -------------------------- restorePopulations.c ---- */
 
-rh_status readPopulations(RHState *rh, Atom *atom)
+rh_status restorePopulations(RHState *rh, Atom *atom)
 {
-	/* --- Read populations from file.
+	/* --- The populations n of an earlier run, read by the program
+		   (the LTE populations are those of the current atmosphere and
+		   electron density, SetLTEQuantities: nstar of the file was
+		   never read, B-60) --                           -------------- */
 
-	 Note: readPopulations only reads the true populations and not
-		   the LTE populations, which are those of the current
-		   atmosphere and electron density (SetLTEQuantities). To this
-		   effect it passes a NULL pointer to xdr_populations as its
-		   last argument (it passed nstar until B-60).
-		   --                                            -------------- */
-
-	return popsFile(rh, "readPopulations", atom->popsinFile, XDR_DECODE, atom->Nlevel,
-					atomState(rh, atom)->n[0], NULL);
+	return restoreFromPops(rh, "restorePopulations", "atom", atom->ID, atom->popsinFile, atom->pops_restart,
+						   atom->Nlevel, atomState(rh, atom)->n[0]);
 }
-/* ------- end ---------------------------- readPopulations.c ------- */
+/* ------- end ---------------------------- restorePopulations.c ---- */
 
 /* ------- begin -------------------------- writeMolPops.c ---------- */
 
@@ -157,23 +149,19 @@ rh_status writeMolPops(RHState *rh, struct Molecule *molecule)
 {
 	/* --- Write molecular (vibration) populations to file. -- -------- */
 
-	return popsFile(rh, "writeMolPops", molecule->popsFile, XDR_ENCODE, molecule->Nv,
+	return popsFile(rh, "writeMolPops", molecule->popsFile, molecule->Nv,
 					moleculeState(rh, molecule)->nv[0], moleculeState(rh, molecule)->nvstar[0]);
 }
 /* ------- end ---------------------------- writeMolPops.c ---------- */
 
-/* ------- begin -------------------------- readMolPops.c ----------- */
+/* ------- begin -------------------------- restoreMolPops.c -------- */
 
-rh_status readMolPops(RHState *rh, struct Molecule *molecule)
+rh_status restoreMolPops(RHState *rh, struct Molecule *molecule)
 {
-	/* --- Read molecular (vibration) populations from file.
+	/* --- Molecular (vibration) populations of an earlier run: the
+		   true populations only, as for atoms -- ---------------------- */
 
-	 Note: readMolPops only reads the true populations and not
-		   the LTE populations. To this effect it passes a NULL pointer
-		   to xdr_populations as its last argument.
-		   --                                            -------------- */
-
-	return popsFile(rh, "readMolPops", molecule->popsFile, XDR_DECODE, molecule->Nv,
-					moleculeState(rh, molecule)->nv[0], NULL);
+	return restoreFromPops(rh, "restoreMolPops", "molecule", molecule->ID, molecule->popsFile, molecule->pops_restart,
+						   molecule->Nv, moleculeState(rh, molecule)->nv[0]);
 }
-/* ------- end ---------------------------- readMolPops.c ----------- */
+/* ------- end ---------------------------- restoreMolPops.c -------- */

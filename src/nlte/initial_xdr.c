@@ -483,7 +483,7 @@ rh_status initSolution(RHState *rh)
 			break;
 
 		case OLD_POPULATIONS:
-			RH_TRY_GOTO(status, failed, readPopulations(rh, atom));
+			RH_TRY_GOTO(status, failed, restorePopulations(rh, atom));
 			break;
 
 		default:;
@@ -524,7 +524,7 @@ rh_status initSolution(RHState *rh)
 			break;
 
 		case OLD_POPULATIONS:
-			RH_TRY_GOTO(status, failed, readMolPops(rh, molecule));
+			RH_TRY_GOTO(status, failed, restoreMolPops(rh, molecule));
 			break;
 
 		default:;

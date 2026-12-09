@@ -288,6 +288,7 @@ static void freeSpeciesList(SpeciesList *list)
 	for (n = 0; n < list->count; n++) {
 		free(list->entry[n].file);
 		free(list->entry[n].populations_file);
+		freePopsRestart(list->entry[n].restart);
 	}
 	free(list->entry);
 	list->entry = NULL;

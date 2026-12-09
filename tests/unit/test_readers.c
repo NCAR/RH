@@ -369,6 +369,28 @@ static void testReadAtomicModels(void)
 
 	/* --- The first model is not hydrogen (a complete file) -- ------- */
 
+	/* --- A restart (STARTING_J = OLD_J) with an active atom that does not
+		   start from old populations: the core no longer makes it so, the
+		   legacy front end does (popsRestartForce, Q-77 a) -- ------- */
+
+	writeFile(calcium, ATOM_HEAD("H ") "END\n"); /* no collisional data: the end of them */
+	snprintf(text, sizeof(text), "1\n%s ACTIVE LTE_POPULATIONS\n", calcium);
+	strcpy(list, "test_readers_XXXXXX");
+	writeFile(list, text);
+	CHECK_OK(lists(list, zeroList));
+	CHECK_OK(rhReadSpecies(rh));
+	rh->model.input.startJ = OLD_J;
+	expectError(readAtomicModels(rh), RH_E_INPUT, "readAtomicModels",
+				"a restart (STARTING_J = OLD_J) starts it", nopen, "restart, active atom not from old populations");
+	rh->model.input.startJ = NEW_J;
+	free(rh->model.atoms);
+	rh->model.atoms = NULL;
+	freeModelFiles(rh);
+	remove(list);
+	remove(calcium);
+	strcpy(list, "test_readers_XXXXXX");
+	strcpy(calcium, "test_readers_XXXXXX");
+
 	writeFile(calcium, ATOM_HEAD("CA"));
 	snprintf(text, sizeof(text), "1\n%s PASSIVE LTE_POPULATIONS\n", calcium);
 	strcpy(list, "test_readers_XXXXXX");

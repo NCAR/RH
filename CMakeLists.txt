@@ -210,7 +210,7 @@ add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/readtables.c ${RH_SRC}/io/readmodelfiles.c ${RH_SRC}/io/datapaths.c
             ${RH_SRC}/io/readspecies.c ${RH_SRC}/io/atmosio.c ${RH_SRC}/io/readlines.c
             ${RH_SRC}/io/filestore.c ${RH_SRC}/io/prdfilestore.c ${RH_SRC}/io/imufilestore.c
-            ${RH_SRC}/io/jgasfile.c
+            ${RH_SRC}/io/jgasfile.c ${RH_SRC}/io/popsrestart.c
             ${RH_SRC}/io/brs_xdr.c)
 target_link_libraries(rh_io PUBLIC rh)
 

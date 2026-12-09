@@ -116,10 +116,13 @@ typedef struct {
 	   no fourth field -- ------------------------------------------ */
 
 typedef struct {
-	char         *file;
-	bool_t        active;
-	enum solution initial;
-	char         *populations_file;
+	char          *file;
+	bool_t         active;
+	enum solution  initial;
+	char          *populations_file;
+	RHPopsRestart *restart; /* what the program read from populations_file
+							   (rhReadPopsRestart); owned by the entry, which
+							   the atom or molecule borrows it from (Q-77) */
 } SpeciesEntry;
 
 typedef struct {
@@ -353,6 +356,24 @@ RH_NODISCARD rh_status copyToken(RHState *rh, const char *routineName, const cha
 								 const char *field, char *dest, size_t size, const char *token);
 RH_NODISCARD rh_status readInput(RHState *rh);
 RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
+
+/* --- The populations of an earlier run (Q-77 a), popsrestart.c:
+	   rhReadPopsRestart reads the file of every atom and molecule of the
+	   lists that starts from OLD_POPULATIONS (a passive molecule and
+	   passive hydrogen never read it) into entry->restart; the programs
+	   call it after the atmosphere is read, before readAtomicModels.
+	   rhRereadPopsRestart reads the files of the ACTIVE ones again, in
+	   place, before a second solve in the process (the first rewrote
+	   them). popsRestartForce is the legacy front end's rule: with
+	   STARTING_J = OLD_J an ACTIVE atom starts from OLD_POPULATIONS. The
+	   decoder reads the file of xdr_populations (core: writePopulations,
+	   writeMolPops) --  ------------------------------------------- */
+
+RH_NODISCARD rh_status rhReadPopsRestart(RHState *rh);
+RH_NODISCARD rh_status rhRereadPopsRestart(RHState *rh); /* ACTIVE entries again, in place: before a second solve */
+void                   popsRestartForce(RHState *rh);
+RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const char *file,
+									RHPopsRestart **restart);
 RH_NODISCARD rh_status readConfigToml(RHState *rh);
 
 /* the legacy front end's defaults of the table paths (rh_io, datapaths.c), applied

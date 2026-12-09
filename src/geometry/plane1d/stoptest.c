@@ -131,6 +131,7 @@ int main(int argc, char *argv[])
 	atmosReaderInit(&reader);
 	ExitOnError(rh, rhReadAtmosphere(rh, gp, &reader)); /* parsed, built, NON_ICE decoded (Q-74 b, c) */
 	if (rh->atmos.Stokes) gp->Bproject(rh);
+	ExitOnError(rh, rhReadPopsRestart(rh));
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));

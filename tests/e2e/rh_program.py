@@ -38,6 +38,7 @@ Python 3 standard library only. Exit status 0 = pass.
 """
 import os
 import re
+import struct
 import subprocess
 import sys
 
@@ -362,7 +363,19 @@ ck.check(status == 0 and "mux = 0.3" in text and "muy = 0.4" in text and "muz" n
 
 # --- 6. the errors of ray.input and [ray]
 # (the errors of the input come before any model is read: the directories need no main run)
-BASE = {"1d": tomlcases.setup(work, "ray_errors_1d", "1d_nofield", "legacy"),
+
+
+def stub_pops(d):
+    """A populations file that only has the right form (header and n block of one level at one depth): the
+    program reads the file of OLD_POPULATIONS before the model (Q-77), the checks against the model come later,
+    so that errors found in between (a wavelength beyond the grid) need no main run"""
+    ID = b"stub"
+    with open(os.path.join(d, "pops.CA.out"), "wb") as f:
+        f.write(struct.pack(">ii", len(ID), len(ID)) + ID + struct.pack(">iidd", 1, 1, 1.0, 1.0))
+    return d
+
+
+BASE = {"1d": stub_pops(tomlcases.setup(work, "ray_errors_1d", "1d_nofield", "legacy")),
         "2d": tomlcases.setup(work, "ray_errors_2d", "2d", "legacy"),
         "3d": tomlcases.setup(work, "ray_errors_3d", "3d_run", "legacy")}
 rd = ray_dir("ray_errors_dir", BASE["1d"], RAY_INPUT["1d_zero"])

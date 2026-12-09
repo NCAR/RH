@@ -48,6 +48,12 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          ("has no magnetic field, but the model was built with one"). Run
          1 as for the other modes; run 2 must stop with the refusal
          (RH_E_DATA, exit status 70)
+  restart  as solve, with Ca II ACTIVE and OLD_POPULATIONS from pops.CA.out
+         (Q-77 a): run 1 rewrites that file, so run 2 starts from what run 1
+         wrote, as when rh is run twice in one directory. The references are
+         rh run twice that way (the second in a directory holding the file the
+         first wrote); the program reads the file again before the second
+         solve
 
 It copies the files each run writes to run1/ and run2/, and marks the
 log: "run N: solve" before the solve, "run N: end, status S" after the
@@ -119,6 +125,7 @@ background, which runs with --modes.
 
 import os
 import re
+import shutil
 import struct
 import sys
 
@@ -129,11 +136,12 @@ from rhtest.cli import parse
 from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
-MODES = ("fresh", "freshmem", "solve", "atmos", "other", "grow", "iterate", "approx", "threads",
-         "background", "refuse")
+MODES = ("fresh", "freshmem", "solve", "restart", "atmos", "other", "grow", "iterate", "approx",
+         "threads", "background", "refuse")
 # Variants: the driver's mode, the keywords of the run directory and of its
 # references, and the references of run 1 and run 2
 VARIANTS = {
+    "restart": ("solve", "rst1", "rst2"),
     "freshmem": ("fresh", "ref", "ref"),
     "grow": ("other", "low", "ref"),
     "iterate": ("atmos", "iterate", "iterate"),
@@ -167,7 +175,7 @@ os.environ["UBSAN_OPTIONS"] = "exitcode=99:halt_on_error=1:print_stacktrace=1"
 # what the program holds (see the docstring)
 os.environ["GLIBC_TUNABLES"] = ":".join(
     x for x in (os.environ.get("GLIBC_TUNABLES"), "glibc.malloc.tcache_count=0") if x)
-SAME_HEAP = ("fresh", "freshmem", "solve", "atmos", "iterate", "approx", "threads")
+SAME_HEAP = ("fresh", "freshmem", "solve", "restart", "atmos", "iterate", "approx", "threads")
 HEAP_RESIDUE = 4096
 
 argv = sys.argv[1:]
@@ -204,6 +212,24 @@ def run_dir(name, extra=()):
     with open(os.path.join(d, "kurucz.input"), "w") as f:
         f.write(f"  {KURUCZ}\n")
     return d
+
+
+POPS = "pops.CA.out"
+CA_LINE = re.compile(r"^(\s*\S*CaII\.atom\s+ACTIVE\s+)ZERO_RADIATION(\s+)" + re.escape(POPS), re.M)
+
+
+def old_populations(d, pops_from):
+    """Ca II ACTIVE starts from OLD_POPULATIONS (pops.CA.out, a copy of the
+    file in pops_from) in the run directory d."""
+    path = os.path.join(d, "atoms.input")
+    with open(path) as f:
+        text = f.read()
+    text, n = CA_LINE.subn(r"\1OLD_POPULATIONS\2" + POPS, text)
+    if n != 1:
+        sys.exit(f"{path}: the Ca II line was not found exactly once")
+    with open(path, "w") as f:
+        f.write(text)
+    shutil.copy(os.path.join(pops_from, POPS), os.path.join(d, POPS))
 
 
 def other_field(d):
@@ -252,11 +278,13 @@ def excerpt(lines, n=8):
 class Reference:
     """rh in a directory of its own: its status, log and output files."""
 
-    def __init__(self, name, extra=(), field=False):
+    def __init__(self, name, extra=(), field=False, pops_from=None):
         self.dir = run_dir(name, extra)
         if field:
             other_field(self.dir)
         before = set(os.listdir(self.dir))
+        if pops_from is not None:
+            old_populations(self.dir, pops_from)  # the file counts as written: the run rewrites it
         r = execute(a.rhf1d, self.dir).require(ok=RAN)
         problem = log_problem(os.path.join(self.dir, "out.log"))
         if problem:
@@ -349,6 +377,10 @@ if "other" in modes or "grow" in modes:
     refs["other"] = Reference("ref_other", OTHER_KEYWORDS, field=True)
 refs["low"] = refs.get("other")
 refs["threads"] = refs["ref"]  # not compared: leaks and heap only
+if "restart" in modes:
+    # rh twice in one directory each: the second reads what the first wrote
+    refs["rst1"] = Reference("ref_rst1", pops_from=refs["ref"].dir)
+    refs["rst2"] = Reference("ref_rst2", pops_from=refs["rst1"].dir)
 if "iterate" in modes:
     refs["iterate"] = Reference("ref_iterate", ITERATE)
 if "approx" in modes:
@@ -359,6 +391,8 @@ for mode in modes:
     extra = {"low": OTHER_KEYWORDS, "iterate": ITERATE, "approx": APPROX,
              "threads": THREADS}.get(first, [])
     d = run_dir(mode, extra)
+    if mode == "restart":
+        old_populations(d, refs["ref"].dir)
     if mode == "refuse":
         # run 2 reads an atmosphere the model was not built for: refused,
         # exit 70; once for each direction of the check
@@ -439,7 +473,7 @@ for mode in modes:
                 notes.append(f"run {run} exit status {ended[run]}, rh {ref.status}")
             continue
         optional = [f for f in ref.files if f in BACKGROUND_FILES or f.startswith("PRD_")] \
-            if mode == "solve" and run == 2 else ()
+            if mode in ("solve", "restart") and run == 2 else ()
         if mode == "freshmem":
             # the memory stores write neither background.dat, brs.out nor the PRD weight files:
             # absent, not just optional

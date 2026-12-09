@@ -73,6 +73,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	if (rh->atmos.Stokes) gp->Bproject(rh);
 	if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver.geometry));
 
+	RH_TRY(rhReadPopsRestart(rh)); /* the files of OLD_POPULATIONS, read here, not by the core (Q-77) */
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
 	RH_TRY(SortLambda(rh));

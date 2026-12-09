@@ -208,6 +208,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 	if (rh->atmos.Stokes) gp->Bproject(rh);
 	if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver.geometry));
 
+	RH_TRY(rhReadPopsRestart(rh));
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
 	RH_TRY(SortLambda(rh));
