@@ -214,18 +214,20 @@ static long brs_size(void)
 }
 
 /* brs.out of size bytes (as brs_size) with its table one record number
-   longer (nextra = 1) or shorter (-1) */
+   longer (nextra = 1) or shorter (-1); FALSE if the file could not be
+   rewritten */
 
-static void brs_retable(long size, int nextra)
+static bool_t brs_retable(long size, int nextra)
 {
-	FILE *fp;
-	int   n;
+	FILE  *fp;
+	int    n;
+	bool_t ok;
 
-	truncate("brs.out", size - (long) sizeof brs_tail + (nextra < 0 ? -4 : 0));
-	fp = fopen("brs.out", "ab");
+	if (truncate("brs.out", size - (long) sizeof brs_tail + (nextra < 0 ? -4 : 0)) != 0) return FALSE;
+	if ((fp = fopen("brs.out", "ab")) == NULL) return FALSE;
 	for (n = 0; n < (nextra > 0 ? 4 : 0); n++) fputc(0, fp);
-	fwrite(brs_tail, 1, sizeof brs_tail, fp);
-	fclose(fp);
+	ok = (fwrite(brs_tail, 1, sizeof brs_tail, fp) == sizeof brs_tail);
+	return (fclose(fp) == 0) && ok;
 }
 
 /* The brs.out of the run, kept aside (brs.good) and put back, with the
@@ -447,7 +449,7 @@ int main(void)
 	/* --- A table of another length than the record says: the file is
 		   inconsistent -- ------------------------------------------- */
 
-	brs_retable(size, 1);
+	CHECK(brs_retable(size, 1), "%s", "rewrite brs.out");
 	CHECK(read_bad_brs() == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
 		  "%s", "brs.out with an extra record number was accepted");
 	CHECK(rh->error.routine && !strcmp(rh->error.routine, "readBRS") && rh->error.message &&
@@ -456,7 +458,7 @@ int main(void)
 		  "message %s", rh->error.message ? rh->error.message : "(none)");
 	ClearError(rh);
 	restore_brs();
-	brs_retable(size, -1);
+	CHECK(brs_retable(size, -1), "%s", "rewrite brs.out");
 	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "inconsistent") &&
 			  strstr(rh->error.message, "holds 2"),
 		  "message %s", rh->error.message ? rh->error.message : "(none)");
