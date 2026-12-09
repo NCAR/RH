@@ -561,6 +561,43 @@ unchanged: A1 is N-70, A2 N-71, A3 F-13, A4 F-14, A5 N-69. Phase 4 only
 moves the abundances into the model part. The partition-function warning
 goes on `modernize` too.
 
+### 3.11 Output files: self-describing and versioned
+
+**Why** (user, 2026-12-08). The outputs are XDR streams whose layout is
+implicit: a reader must know the run's dimensions from other files
+(`rhanalyze` sizes the `brs.out` table from `atmos.out` and `geometry.out`),
+and a file says nothing about what it was computed from. Each fix of that
+so far has been local and has changed a format: the format ints of
+`brs.out` (M-1), its layout record (B-111). A reused or restarted file
+that was computed on another wavelength grid or atmosphere of the same
+size is accepted silently (B-113). Readers break on every such change
+(the IDL readers are deprecated; `rhanalyze` needs work anyway).
+
+**How (proposed, decided in phase 6).**
+- **One container format** for every file `rh` writes or reads back:
+  outputs (spectrum, J, populations, rates, opacities, atmosphere and
+  geometry, the background index), the file flavour of the stores (§3.7)
+  and checkpoints (§3.8). HDF5 is the candidate (§8, item 6); the choice,
+  and whether XDR stays as an export, is part of the phase-6 decision.
+- **Self-describing:** each file names its format and schema version and
+  the writer (RH version, commit), and carries the dimensions and layout a
+  reader needs, so no file is read through another.
+- **Provenance:** each file records what it was computed from: a hash of
+  the configuration, the wavelength grid, the atmosphere arrays and the
+  atomic and molecular models it depends on. A reuse or restart compares
+  them and refuses a mismatch with a message naming what differs (B-113 in
+  general, and the checks of B-111 as a special case).
+- **Versioned schema:** readers refuse an unknown major version and accept
+  additions; a change of a file is a schema change, documented in one place
+  (a `docs/` page listing every file, its fields and units).
+- **Readers:** `rhanalyze` is reworked against the schema; the IDL readers
+  are retired, not ported. The regression harness compares values through
+  the reader (exactly, or at a tolerance), not bytes, once the formats
+  change.
+- **Byte identity:** phase 5 keeps today's XDR files byte for byte; the
+  switch is one breaking change in phase 6 (§7), checked by reading the new
+  files and comparing the values with the old ones on every regression case.
+
 ---
 
 ## 4. The API in outline
@@ -985,7 +1022,8 @@ flowchart TB
    bindings; an inversion-style test driver (many columns, one solver per
    thread, shared model) that exercises C3, C4 and I1 to I5; checkpoint and
    restart in `rh` (§3.8, tested by bit-identical continuation);
-   block-ordered reductions (`changes-results`).
+   block-ordered reductions (`changes-results`); self-describing,
+   versioned output files with provenance, and `rhanalyze` on them (§3.11).
 
 Why this order:
 
@@ -1045,6 +1083,7 @@ on review (user, 2026-11-24).
 | `N_THREADS` | **Decided:** an env setting; the configuration sets it for `rh` | threads are a runtime property |
 | `J.dat` | **Decided 2026-12-02:** written only when asked (TOML runs) | 420 GB at 256² × 200; restarts name it explicitly |
 | `chartflow`, `backgrcontr` | **Decided 2026-12-02:** retire (phase 5) | no tests; `chartflow` 2-D only |
+| XDR output files and their readers | **Agreed in direction 2026-12-08 (format decided in phase 6):** one self-describing, versioned container format with provenance for every file (§3.11); `rhanalyze` reworked, IDL readers retired | layouts implicit, readers coupled to other files, no check of what a reused or restarted file was computed from (B-111, B-113) |
 | `keyword.input` and its companion files | **Decided 2026-12-02:** read by `rh` through phase 5 (converted in memory); retired in phase 6. *Decided 2026-12-07:* phase 6 keeps a small, self-contained conversion program next to `rh`, in the tree and built by CI (see below the table) | one configuration format |
 
 **The conversion program (phase 6, decided 2026-12-07).** When `rh` drops the legacy front end, the code that reads it moves into a separate program (working name `rh-convert`) instead of being deleted: the keyword reader and the legacy setters (`readkeywords.c`, `readvalue.c`), the list readers (`readlists.c`), the converter (`convert.c`, Q-72 c) and the legacy half of `optionsFinish` (the keyword table, its cross-checks and derived defaults, which decide the `set` flags and how quirks such as `NOT_TRUE` are read). So the core keeps no legacy code. The program links `rh_io` for the TOML writer and reader, and reads its output back before printing it (the self-check of Q-72 c), so a converter that has fallen behind the schema fails instead of writing a wrong file; each schema change after phase 6 updates it. It stays in the tree and in CI because the regression cases can then keep their `keyword.input` files: the harness converts them on the fly (`run_tests.py --via-toml`, Q-72 c), so the test inputs need not be rewritten, and every case also tests the converter.
@@ -1065,7 +1104,10 @@ on review (user, 2026-11-24).
    wanted, with the API of phase 6.
 6. *Settled 2026-12-02:* XDR through phase 5 (byte-identical files, read
    by `rhanalyze` and the IDL procedures); an HDF5 writer and the
-   checkpoint format are decided in phase 6.
+   checkpoint format are decided in phase 6. *Widened 2026-12-08:* the phase-6
+   decision covers every file (outputs, store files, checkpoints) and
+   makes them self-describing, versioned and recorded with their
+   provenance (§3.11).
 7. *Settled 2026-12-02:* `tomlc17` (C. K. Tan, MIT) vendored into
    `librh_io`; the converter is in C (`rh --convert`), sharing the
    `keyword.input` reader. Built as Q-72 c (#762); in phase 6 it becomes
