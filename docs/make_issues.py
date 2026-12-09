@@ -16,7 +16,7 @@ then turned into links to their issues.
 project: creates the user-owned Project (if missing), its custom fields
 (Area, Severity, Plan step) and adds every "[ID]" issue to it with those
 fields set; items already on the board without a plan step get one. Plan
-step has the options 1 to 7 and Wishlist (F-* items, label "wishlist"
+step has the options 1 to 8 and Wishlist (F-* items, label "wishlist"
 instead of step-N; step 7, the library track, has the label "library"). gh cannot add options to an existing field: add a
 missing one in the web UI, and the command says when one is missing. Views (board, grouping) cannot be created from the CLI; set them
 up once in the web UI.
@@ -51,7 +51,8 @@ for ids, step in [
     ("S-1 S-2 S-3 S-4 S-5 S-10 S-11 S-13 S-14", 4),
     ("P-1 P-2 P-3 P-4 P-5 P-6 P-7 P-8 P-9 P-10 P-12 P-13 P-14 P-15 T-5 P-16 P-17 P-18 P-19 B-56", 5),
     ("B-10 B-11 M-1 M-2 M-3 M-4 M-5 M-6 M-7 M-8 M-9", 6),
-    ("B-41 B-12 B-14 T-1 T-2 T-3 Q-4 Q-5 Q-6 Q-7 Q-8 Q-9 Q-16 Q-19 Q-30 P-11 B-71 Q-38 Q-39 Q-40 Q-41 Q-42 Q-43 Q-45 Q-46 Q-47 Q-48 Q-49 Q-50 Q-51 Q-52 Q-53 Q-54 Q-55 Q-56 Q-57 Q-58 Q-59 Q-60 Q-61 B-74 B-75 B-76 B-77 B-78 B-79 B-80 B-81 B-82 B-83 B-84 B-85 B-86 B-87 B-88 B-89 B-90 B-91 B-92 B-93 B-94 B-95 B-96 Q-62 Q-63 Q-64 Q-65 Q-66 Q-67 Q-68 B-97 B-98 B-99 B-100 Q-69 Q-70 Q-71 Q-72 Q-73 Q-74 Q-75 Q-76 Q-77 Q-78 Q-79 Q-80 B-101 B-102 B-103 B-104 B-105 B-106 B-107 B-108 B-109 B-110 B-111 B-112 B-113", 7),
+    ("B-41 B-12 B-14 T-1 T-2 T-3 Q-4 Q-5 Q-6 Q-7 Q-8 Q-9 Q-16 Q-19 Q-30 P-11 B-71 Q-38 Q-39 Q-40 Q-41 Q-42 Q-43 Q-45 Q-46 Q-47 Q-48 Q-49 Q-50 Q-51 Q-52 Q-53 Q-54 Q-55 Q-56 Q-57 Q-58 Q-59 Q-60 Q-61 B-74 B-75 B-76 B-77 B-78 B-79 B-80 B-81 B-82 B-83 B-84 B-85 B-86 B-87 B-88 B-89 B-90 B-91 B-92 B-93 B-94 B-95 B-96 Q-62 Q-63 Q-64 Q-65 Q-66 Q-67 Q-68 B-97 B-98 B-99 B-100 Q-69 Q-70 Q-71 Q-72 Q-73 Q-74 Q-75 Q-76 Q-77 Q-78 Q-79 Q-80 B-101 B-102 B-103 B-104 B-105 B-106 B-107 B-108 B-109 B-110 B-111 B-112 B-113 B-114 B-115 B-116 B-117 B-118 B-119", 7),
+    ("N-78", 8),
     # Not planned work: the wishlist (section 3.7) has its own option
     ("F-1 F-2 F-3 F-4 F-5 S-6 S-7 S-8 S-9 S-12 N-14 N-12 N-30 F-6 F-7 N-9 F-8 N-46 N-15 N-26 F-9 F-10 B-58 N-57 N-58 N-59 N-60 B-70 N-63 N-52 N-64 F-11 F-12 N-67 N-68 Q-44 F-13 F-14 F-15", "Wishlist"),
 ]:
@@ -61,7 +62,7 @@ for ids, step in [
 
 def step_label(step):
     """Label for a plan step: step-1 ... step-6, library (step 7, the library
-    track), or wishlist."""
+    track), step-8, or wishlist."""
     if step == "Wishlist":
         return "wishlist"
     return "library" if step == 7 else f"step-{step}"
@@ -177,7 +178,7 @@ def ensure_labels(dry):
                                   "--json", "name", json_out=True)}
     want = {**{a: AREA_COLOR[a] for a in AREA.values()},
             **{f"sev:{s}": c for s, c in SEV_COLOR.items()},
-            **{step_label(i): "bfdadc" for i in range(1, 8)},
+            **{step_label(i): "bfdadc" for i in range(1, 9)},
             "wishlist": "bfdadc",
             "upstream": "cccccc"}
     for name, color in want.items():
@@ -239,7 +240,7 @@ def cmd_project(dry):
     num, pid = str(proj["number"]), proj["id"]
 
     want = {"Area": list(AREA.values()), "Severity": ["high", "medium", "low"],
-            "Plan step": [str(i) for i in range(1, 8)] + ["Wishlist"]}
+            "Plan step": [str(i) for i in range(1, 9)] + ["Wishlist"]}
 
     def field_list():
         if proj["number"] is None:
