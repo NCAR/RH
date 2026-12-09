@@ -35,6 +35,7 @@
 #include "state.h"
 #include "geometryprogram.h"
 #include "atmosio.h"
+#include "geomwriters.h"
 #include "atmosread.h"
 
 /* ------- begin -------------------------- rhRunProgram.c ---------- */
@@ -118,11 +119,11 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 
 	RH_TRY(writeInput(rh));
 	RH_TRY(writeAtmos(rh));
-	RH_TRY(gp->write_geometry(rh, rh->solver.geometry));
+	RH_TRY(rhWriteGeometry(rh));
 	RH_TRY(writeSpectrum(rh));
 	RH_TRY(writeJ(rh));
 	RH_TRY(jgasWrite(rh));
-	RH_TRY(gp->write_flux(rh, FLUX_DOT_OUT));
+	RH_TRY(rhWriteFlux(rh, FLUX_DOT_OUT));
 
 	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 		atom = rh->model.activeatoms[nact];

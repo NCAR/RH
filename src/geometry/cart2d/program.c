@@ -49,14 +49,11 @@ const GeometryProgram geometryProgram2D = {.name               = "2-D Cartesian"
 										   .fill_mesh          = fillMesh_2D,
 										   .assign_boundary    = assignBoundary_2D,
 										   .convert_scales     = NULL,
-										   .write_geometry     = writeGeometry_2D,
-										   .write_flux         = writeFlux_2D,
 										   .free_geometry      = freeGeometry_2D,
 										   .free_grid          = freeGrid_2D,
 										   .ray_reads_boundary = TRUE,
 										   .ray_columns        = rayColumns_2D,
 										   .ray_file_name      = rayFileName_2D,
-										   .ray_header         = rayHeader_2D,
-										   .write_ray_table    = NULL};
+										   .ray_header         = rayHeader_2D};
 
 /* ------- end ---------------------------- program.c --------------- */

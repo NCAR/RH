@@ -120,6 +120,7 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "xdr.h"
 #include "state.h"
 #include "atmosio.h"
+#include "geomwriters.h"
 #include "atmosread.h"
 
 /* --- Two instances, for the mode fresh --          -------------- */
@@ -403,11 +404,11 @@ static void solveAndWrite(RHState *rh, int run)
 	if (writersWanted()) {
 		ExitOnError(rh, writeInput(rh));
 		ExitOnError(rh, writeAtmos(rh));
-		ExitOnError(rh, gp->write_geometry(rh, rh->solver.geometry));
+		ExitOnError(rh, rhWriteGeometry(rh));
 		ExitOnError(rh, writeSpectrum(rh));
 		ExitOnError(rh, writeJ(rh));
 		ExitOnError(rh, jgasWrite(rh));
-		ExitOnError(rh, gp->write_flux(rh, FLUX_DOT_OUT));
+		ExitOnError(rh, rhWriteFlux(rh, FLUX_DOT_OUT));
 
 		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 			atom = rh->model.activeatoms[nact];

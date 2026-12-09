@@ -4,7 +4,7 @@
 	   of the geometries, which the core library knows nothing of.
 	   The core calls the geometry through the GeometryOps of
 	   rh->ops (src/transfer/geometryops.h); the programs read the
-	   atmosphere, set up the mesh, write the geometry and free it
+	   atmosphere, set up the mesh and free the geometry
 	   through the GeometryProgram of the geometry, one table per
 	   geometry (geometryProgram1D, ... in src/geometry/<name>/
 	   program.c), chosen by rhSelectGeometry from the topology.
@@ -70,9 +70,6 @@ typedef struct GeometryProgram {
 	   NULL in 2-D and 3-D */
 	RH_NODISCARD rh_status (*rescale_column_mass)(RHState *rh);
 
-	RH_NODISCARD rh_status (*write_geometry)(RHState *rh, struct Geometry *geometry);
-	RH_NODISCARD rh_status (*write_flux)(RHState *rh, char *fileName);
-
 	/* freeGeometry, then freeGrid, then freeRun; both NULL-safe */
 	void (*free_geometry)(RHState *rh, struct Geometry *geometry);
 	void (*free_grid)(RHState *rh);
@@ -86,14 +83,14 @@ typedef struct GeometryProgram {
 		   plane in 3-D); ray_file_name: the name of the file of the
 		   spectrum, from the direction; ray_header: the doubles that
 		   head that file (1-D: muz; 2-D: mux, muz; 3-D: mux, muy), their
-		   number is returned; write_ray_table: the ASCII table of the
-		   spectrum of 1-D (NULL elsewhere) -- ----------------------- */
+		   number is returned. The files of the geometry (geometry.out,
+		   flux.out, the ASCII table of 1-D) are written by rh_io
+		   (src/io/geomwriters.h, Q-78 b) -- ------------------------ */
 
 	bool_t ray_reads_boundary;
 	int (*ray_columns)(RHState *rh);
 	void (*ray_file_name)(const RayOptions *ray, char *name, size_t size);
 	int (*ray_header)(const RayOptions *ray, double value[2]);
-	RH_NODISCARD rh_status (*write_ray_table)(RHState *rh, const RayOptions *ray);
 } GeometryProgram;
 
 extern const GeometryProgram geometryProgram1D;
