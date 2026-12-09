@@ -75,8 +75,8 @@ case("unknown_key", "1d", [rep("threads = 1", "threads = 1\nbogus = 1")], "bogus
      'unknown key "run.bogus"', "the keys of [run] are geometry, mode, threads")
 case("unknown_table", "1d", [rep("[prd]", "[prdx]\na = 1\n[prd]")], "[prdx]",
      'unknown table "prdx"', "the tables are run, ray, atmosphere")
-case("later_step_key", "1d", [rep("[data]", '[storage]\nimu = "x"\n\n[data]')], 'imu = "x"',
-     'unknown key "storage.imu"', "Q-76", "the keys of [storage] are (none)")
+case("later_step_key", "1d", [rep("[data]", '[restart]\njgas_file = "x"\n\n[data]')], 'jgas_file = "x"',
+     'unknown key "restart.jgas_file"', "Q-77", "the keys of [restart] are j_file")
 case("wrong_type", "1d", [rep("threads = 1", 'threads = "four"')], 'threads = "four"',
      "run.threads must be an integer, not a string")
 case("integer_too_big", "1d", [rep("threads = 1", "threads = 99999999999")], "threads = 99999999999",
@@ -157,6 +157,8 @@ case("background_reuse_needs_file_store", "1d", [rep('[storage.background]\nstor
      "reuse = true", 'storage.background.reuse needs storage.background.store = "file"')
 case("background_store_unknown", "1d", [rep('store = "file"', 'store = "disk"')], 'store = "disk"',
      'storage.background.store = "disk" should be "memory" or "file"')
+case("prd_weights_store_unknown", "1d", [rep('[storage.prd_weights]\nstore = "file"', '[storage.prd_weights]\nstore = "disk"')],
+     'store = "disk"', 'storage.prd_weights.store = "disk" should be "memory" or "file"')
 case("ray_file_needs_file_store", "1d", [rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', ""),
                                          rep("[output]", '[ray]\nbackground_file = "bg.ray"\n\n[output]')],
      'background_file = "bg.ray"', 'ray.background_file needs storage.background.store = "file"')

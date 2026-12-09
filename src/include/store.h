@@ -106,6 +106,104 @@ RHStore *memoryStoreCreate(void);
 
 void storeDestroy(RHStore **st);
 
+/* ------- The block store (Q-76 b): the weights of the PRD scattering
+	   integral. The record store above did not fit: its records are
+	   all Nspace values long and addressed by one number, written once
+	   by whoever has the data. A line's weights are a block per
+	   location of a size of its own (the number of weights depends on
+	   the location's grid, and for each subordinate line of cross
+	   redistribution there is one set of blocks), and each worker
+	   handles a contiguous range of locations: it writes its blocks on
+	   the first call of the atmosphere and every later call reads them
+	   all, in the order of the locations. So the interface is by
+	   location, through a cursor per worker.
+
+	   The core keeps the sizes (prd_block of the line's state, which it
+	   computes with the weights) and hands them in with set_sizes;
+	   the file store makes the offsets from them and keeps the
+	   windows of several MB per worker (the one big read or write per
+	   window is what the disk and the OS cache handle well); the
+	   memory store keeps a block per location and returns a pointer to
+	   it.
+
+	   The lifecycle, as scatter.c calls it:
+
+		 begin        the store is empty and the file (if any) is made, at
+					  the first call of a PRD line for an atmosphere
+		 set_sizes    the sizes of the blocks of subordinate line sub (in
+					  the order sub = 0, 1, ...); called every call
+					  with the core's own array, which the store copies
+		 open_range   a cursor for the locations kbeg .. kend - 1 of
+					  subordinate line sub, to write (the call that
+					  computes the weights) or to read
+		 block        the weights of location k, which must be in the
+					  range, in order (the pointer is valid until the next
+					  call of block of the cursor); written in place
+		 close_range  flush (write) and free the cursor; with flush FALSE
+					  only free (after a failure)
+		 finish       after the call that filled the store (the memory
+					  store reports its size)
+		 reset        discard everything (the call that filled the store
+					  failed, or a new atmosphere); begin follows
+		 close        release everything, including the implementation
+
+	   Threads: the cursors of different ranges are used concurrently
+	   (one per worker; the ranges do not overlap); begin, set_sizes,
+	   finish, reset and close are called with nothing else in flight.
+	   The operations that can fail make their own error (Fail, who
+	   names the routine), with the texts of the code of before the
+	   interface.
+
+	   --------------------------                      ----------RH-- */
+
+typedef float prdw_t; /* a stored folded weight */
+
+typedef struct RHBlockStore RHBlockStore;
+
+typedef struct RHBlockRange {
+	RHBlockStore *st;
+	int           sub, kbeg, kend;
+	bool_t        write;
+} RHBlockRange; /* the flavour's cursor starts with these */
+
+typedef struct RHBlockStoreOps {
+	const char *name; /* "file", "memory" */
+
+	rh_status (*begin)(RHState *rh, RHBlockStore *st, const char *who, const char *file, const char *label,
+					   int Nsub, int Nspace);
+	void (*set_sizes)(RHBlockStore *st, int sub, const long *size);
+	rh_status (*open_range)(RHState *rh, RHBlockStore *st, int sub, int kbeg, int kend, bool_t write,
+							RHBlockRange **r);
+	rh_status (*block)(RHState *rh, RHBlockRange *r, int k, const char *who, prdw_t **block);
+	rh_status (*close_range)(RHState *rh, RHBlockRange **r, const char *who, bool_t flush);
+	void (*finish)(RHState *rh, RHBlockStore *st);
+	void (*reset)(RHBlockStore *st);
+	void (*close)(RHBlockStore *st);
+} RHBlockStoreOps;
+
+struct RHBlockStore {
+	const RHBlockStoreOps *ops;
+	bool_t                 begun; /* begin was called and no reset since: the weights are being or have been made */
+	int                    Nsub, Nspace;
+	void                  *impl;
+};
+
+/* --- The flavours: the memory one is the core's (runtime/blockstore.c),
+	   the file one rh_io's (io/prdfilestore.c), which the program hands
+	   to the state with rhAttachStores (the factory below) -- ------- */
+
+RHBlockStore *memoryBlockStoreCreate(void);
+RHBlockStore *fileBlockStoreCreate(void);
+void          blockStoreDestroy(RHBlockStore **st);
+
+/* --- What the program gives the core to make its file stores with
+	   (rhAttachStores, rh->solver.factories); NULL: the program has
+	   none, and a state that asks for a file store fails -- ------- */
+
+typedef struct {
+	RHBlockStore *(*prd_weights)(void);
+} RHStoreFactories;
+
 #endif /* !__STORE_H__ */
 
 /* ------- end ---------------------------- store.h ----------------- */

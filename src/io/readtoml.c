@@ -1114,6 +1114,17 @@ static void checkRest(Doc *D)
 						" reproduced: use storage.background.store = \"file\" (and the file of the main run)");
 		}
 	}
+
+	/* --- [storage.prd_weights]: "memory" (the default) or "file", one
+		   scratch file per line (Q-76) -- ------------------------------ */
+
+	{
+		const toml_datum_t *dStore = get(D, "storage.prd_weights.store");
+		const char         *store  = stringOf(D, "storage.prd_weights.store", "memory");
+
+		if (dStore != NULL && strcmp(store, "memory") && strcmp(store, "file"))
+			problem(D, dStore, "storage.prd_weights.store = \"%s\" should be \"memory\" or \"file\"", store);
+	}
 	if (get(D, "output.j_file") == NULL)
 		problem(D, NULL, "output.j_file is required until step Q-78: the mean intensity J is always written"
 						 " (it is written on request only after Q-78)");
@@ -1308,6 +1319,9 @@ static rh_status apply(Doc *D)
 	rh->model.input.background_store =
 		(!strcmp(stringOf(D, "storage.background.store", "memory"), "file")) ? BG_STORE_FILE : BG_STORE_MEMORY;
 	rh->options.backgroundStoreInFile = (get(D, "storage.background.store") != NULL);
+	rh->model.input.prd_store =
+		(!strcmp(stringOf(D, "storage.prd_weights.store", "memory"), "file")) ? PRD_STORE_FILE : PRD_STORE_MEMORY;
+	rh->options.prdStoreInFile = (get(D, "storage.prd_weights.store") != NULL);
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
 	RH_TRY(applyData(D));

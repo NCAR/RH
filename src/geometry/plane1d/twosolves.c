@@ -33,8 +33,9 @@
 			  Q-67)
 
 	   The environment variable RH_TWO_SOLVES_STORE=memory gives each
-	   state the memory store of the background (Q-75 a2) instead of the
-	   file store: the keyword front end has no way to ask for it.
+	   state the memory store of the background (Q-75 a2) and of the PRD
+	   weights (Q-76 b) instead of the file store: the keyword front end
+	   has no way to ask for it.
 
 	   In the modes solve, atmos and other the model is kept: the second
 	   run does not read the atoms and molecules again or sort the
@@ -386,8 +387,10 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
 	rh->solver.radiation.updateJ = TRUE;
-	if (getenv("RH_TWO_SOLVES_STORE") != NULL && !strcmp(getenv("RH_TWO_SOLVES_STORE"), "memory"))
+	if (getenv("RH_TWO_SOLVES_STORE") != NULL && !strcmp(getenv("RH_TWO_SOLVES_STORE"), "memory")) {
 		rh->model.input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
+		rh->model.input.prd_store        = PRD_STORE_MEMORY;
+	}
 
 	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, rhAttachStores(rh));

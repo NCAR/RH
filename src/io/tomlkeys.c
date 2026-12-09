@@ -179,6 +179,8 @@ const KeyDef tomlKeys[] = {
 	{"storage.background.file", K_STRING, "BACKGROUND_FILE", NULL, 0, 0},
 	{"storage.background.reuse", K_BOOL, "OLD_BACKGROUND", NULL, 0, 0},
 	{"storage.background.double_precision", K_BOOL, "BACKGROUND_DOUBLE", NULL, 0, 0},
+	/* [storage.prd_weights], [storage.imu] (Q-76) */
+	{"storage.prd_weights.store", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [restart] */
 	{"restart.j_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [output] */
@@ -219,6 +221,7 @@ const TableDef tomlTables[] = {{"run", 0, 0},
 							   {"solver.ng.collisional_relaxation", 0, MET_NG},
 							   {"storage", 0, 0},
 							   {"storage.background", 0, 0},
+							   {"storage.prd_weights", 0, 0},
 							   {"restart", 0, 0},
 							   {"output", 0, 0},
 							   {"species", 0, 0}};
@@ -232,7 +235,6 @@ const int tomlNtables = (int) (sizeof(tomlTables) / sizeof(tomlTables[0]));
 const LaterDef tomlLater[] = {{"run.stop_file", "Q-79"},
 							  {"abundances.scale", "F-14"},
 							  {"abundances.override", "F-13"},
-							  {"storage.prd_weights", "Q-76"},
 							  {"storage.imu", "Q-76"},
 							  {"restart.jgas_file", "Q-77"},
 							  {"restart.imu_file", "Q-77"},

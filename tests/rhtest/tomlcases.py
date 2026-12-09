@@ -138,6 +138,9 @@ iter_limit = 1.0e-2
 store = "file"
 file = "background.dat"
 
+[storage.prd_weights]
+store = "file"
+
 [output]
 spectrum_file = "spectrum.out"
 opacity_file = "opacity.out"
@@ -227,6 +230,9 @@ iter_limit = 1.0e-2
 [storage.background]
 store = "file"
 file = "background.dat"
+
+[storage.prd_weights]
+store = "file"
 
 [output]
 opacity_file = "opacity.out"

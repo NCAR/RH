@@ -21,16 +21,11 @@ pops_xdr.c.o xdrstdio_create
 radrate_xdr.c.o fclose
 radrate_xdr.c.o fopen
 radrate_xdr.c.o xdrstdio_create
-readatom.c.o fclose
 readj.c.o fclose
 readj.c.o fopen
 readj.c.o fread
 readj.c.o pread
 readj.c.o pwrite
-scatter.c.o fclose
-scatter.c.o fopen
-scatter.c.o pread
-scatter.c.o pwrite
 writeatmos_xdr.c.o fclose
 writeatmos_xdr.c.o fopen
 writeatmos_xdr.c.o xdrstdio_create

@@ -38,6 +38,12 @@ enum ne_solution { NONE,
 enum BackgroundStore { BG_STORE_FILE,
 					   BG_STORE_MEMORY };
 
+/* --- The same for the PRD weights (Q-76 b): the file per line of the
+	   legacy front end, or the memory of the TOML default -- ------- */
+
+enum PrdStore { PRD_STORE_FILE,
+				PRD_STORE_MEMORY };
+
 enum solver_type { SOLVER_NG,
 				   SOLVER_FIXED_POINT,
 				   SOLVER_ANDERSON,
@@ -193,7 +199,7 @@ typedef struct {
 
 	/* --- storage.background.store is in the TOML file (--show-config) -- */
 
-	bool_t backgroundStoreInFile;
+	bool_t backgroundStoreInFile, prdStoreInFile;
 
 	/* --- The ray of ray mode (Q-73 c), read with the input by either
 		   front end (ray.input or [ray]); read is FALSE in the other
@@ -249,6 +255,7 @@ typedef struct {
 		background_double,
 		RLK_explicit, prdh_limit_mem;
 	enum BackgroundStore background_store;
+	enum PrdStore        prd_store;
 	enum solution        startJ;
 
 	enum StokesMode        StokesMode;

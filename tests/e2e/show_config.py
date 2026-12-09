@@ -135,6 +135,18 @@ if tomllib is not None:
     tomllib.loads("\n".join(re.sub(r"^# ", "", l) for l in mem))
     ck.check(True, "store: the memory output de-commented is TOML")
 
+# The store of the PRD weights (Q-76 b): set in the TOML twin, derived for the keyword file, the
+# default (memory) in a TOML file without it
+sec = lambda lines: lines[lines.index("[storage.prd_weights]") + 1:][:1]
+ck.check(sec(values(out_store["toml"])) == ['store = "file"'] and
+         sec(out_store["legacy"].splitlines()) == ['# store = "file"  # derived'],
+         "prd_weights.store: set in the TOML twin, derived for the keyword file")
+d = tomlcases.setup(work, "memory_prd_toml", "1d", "toml", variant=dict(
+    toml=lambda t: t.replace('[storage.prd_weights]\nstore = "file"\n', "", 1)))
+r = show(PROGRAM["1d"], d, "run.toml")
+ck.check(r.returncode == 0 and sec(r.stdout.splitlines()) == ['# store = "memory"  # default'],
+         "prd_weights.store: the default is memory", f"(status {r.returncode})\n{r.stderr[-600:]}")
+
 # a long list of Kurucz line lists (40 names of 45 characters): the lists are
 # printed from the options, whatever their number and length
 NAMES = ["../../Atoms/Kurucz/line_list_number_%03d.kur" % i for i in range(40)]

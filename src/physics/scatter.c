@@ -13,9 +13,12 @@
 		  Eliza Miller-Ricci (Middlebury College), Jun 29 2001
 
 
- Note: Scratch files for the redistribution weights are now written
-	   in a location determined from PRD_FILE_TEMPLATE. The files are
-	   no longer automatically deleted. Careful, they can be quite big.
+ Note: The redistribution weights are kept in a block store (store.h,
+	   Q-76 b): in memory (the core's, runtime/blockstore.c), or, for
+	   the legacy front end and PRD_STORE = file, in a scratch file per
+	   line, PRD_<ID>_<j>-<i>.dat (the program's, io/prdfilestore.c).
+	   The files are not automatically deleted. Careful, they can be
+	   quite big.
 	   --                                              -------------- */
 
 #include <stdlib.h>
@@ -36,8 +39,6 @@
 #include "prdfold.h"
 #include "geometryops.h"
 #include "state.h"
-
-#define PRD_FILE_TEMPLATE "PRD_%s_%d-%d.dat"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -125,139 +126,44 @@ static void prdInflow(RHState *rh, Atom *atom, AtomicLine *PRDline, AtomicLine *
 	   call (two bisections), so only W itself is stored, plus the size
 	   of each location's block (prd_block of the line's record).
 
-	   W is kept in a scratch file per line in single precision (the
+	   W is kept in a block store per line in single precision (the
 	   dot product is accumulated in double and divided by the sum of
-	   the stored weights of the row, N-56). The file holds one block
+	   the stored weights of the row, N-56). The store holds one block
 	   per location; workers handle contiguous ranges of locations and
-	   read or write their blocks in windows of several MB.
+	   read or write their blocks through a cursor of their own.
 	   --                                              -------------- */
 
-typedef float prdw_t; /* stored folded weights */
+/* --- The store of the weights of PRDline (store.h): made at the first
+	   call for an atmosphere, in memory or, for a state that wants the
+	   file, by the program's factory (rhAttachStores); *initialize is
+	   TRUE when the weights still have to be computed. The name of the
+	   scratch file and the label of the message of the memory store
+	   are made here -- --------------------------------------------- */
 
-/* ------- begin -------------------------- prdFileIO.c ------------- */
-
-static bool_t prdFileIO(int fd, prdw_t *buf, size_t Nvalue, off_t offset,
-						bool_t write_it)
+static rh_status prdEnsureStore(RHState *rh, AtomicLine *PRDline, const char *routineName, int Nsub,
+								bool_t *initialize)
 {
-	char   *p    = (char *) buf;
-	size_t  left = Nvalue * sizeof(prdw_t);
-	ssize_t n;
+	TransitionState *ls   = lineState(rh, PRDline);
+	Atom            *atom = PRDline->atom;
+	char             filename[MAX_LINE_SIZE], label[64];
 
-	while (left > 0) {
-
-		/* --- A single call may not take more than INT_MAX bytes on
-			   some systems, and may be interrupted --     -------------- */
-
-		size_t chunk = (left < (size_t) 1 << 30) ? left : (size_t) 1 << 30;
-
-		n = (write_it) ? pwrite(fd, p, chunk, offset) : pread(fd, p, chunk, offset);
-		if (n < 0 && errno == EINTR) continue;
-		if (n <= 0) return FALSE;
-		p += n;
-		offset += n;
-		left -= n;
+	*initialize = FALSE;
+	if (ls->prd_store == NULL) {
+		if (rh->model.input.prd_store == PRD_STORE_MEMORY)
+			ls->prd_store = memoryBlockStoreCreate();
+		else if (rh->solver.factories.prd_weights != NULL)
+			ls->prd_store = rh->solver.factories.prd_weights();
+		else
+			return Fail(rh, RH_E_STATE, routineName,
+						"The PRD weights have no file store: the program makes it (rhAttachStores)");
 	}
-	return TRUE;
-}
-/* ------- end ---------------------------- prdFileIO.c ------------- */
-
-/* --- Windows of consecutive locations, several MB at a time: large
-	   requests are what the disk and the OS cache handle well. With
-	   one small block per location, runs whose weight files did not
-	   stay in the cache became limited by disk latency. -- --------- */
-
-#define PRD_IO_WINDOW (2 * 1024 * 1024)
-
-typedef struct {
-	int     fd;
-	char    name[MAX_LINE_SIZE]; /* file name, for messages */
-	bool_t  initialize;
-	long   *blocksize; /* number of weights in each location's block */
-	off_t  *kstart;    /* byte offset of each location's block       */
-	int     kbeg, kend, kwin_start, kwin_end;
-	size_t  cap;
-	prdw_t *win;
-} PRDWindow;
-
-static void prdFileName(AtomicLine *PRDline, char *filename)
-{
-	Atom *atom = PRDline->atom;
-
-	sprintf(filename, (atom->ID[1] == ' ') ? "PRD_%.1s_%d-%d.dat" : "PRD_%s_%d-%d.dat",
-			atom->ID, PRDline->j, PRDline->i);
-}
-
-static void prdWindowOpen(RHState *rh, PRDWindow *w, AtomicLine *PRDline, bool_t initialize,
-						  long *blocksize, off_t *kstart, int kbeg, int kend)
-{
-	w->fd = fileno(lineState(rh, PRDline)->fp_GII);
-	prdFileName(PRDline, w->name);
-	w->initialize = initialize;
-	w->blocksize  = blocksize;
-	w->kstart     = kstart;
-	w->kbeg       = kbeg;
-	w->kend       = kend;
-	w->kwin_start = w->kwin_end = kbeg;
-	w->cap                      = 0;
-	w->win                      = NULL;
-}
-
-static rh_status prdWindowFlush(RHState *rh, PRDWindow *w, const char *routineName)
-{
-	size_t N;
-
-	if (!w->initialize || w->kwin_end <= w->kwin_start) return RH_OK;
-	N = (w->kstart[w->kwin_end - 1] - w->kstart[w->kwin_start]) / sizeof(prdw_t) +
-		w->blocksize[w->kwin_end - 1];
-	if (!prdFileIO(w->fd, w->win, N, w->kstart[w->kwin_start], TRUE)) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to write the redistribution weights of locations %d to %d"
-												" to %s",
-					w->kwin_start, w->kwin_end - 1, w->name);
-	}
-	return RH_OK;
-}
-
-/* --- The weights of location k: starts a new window (writing the
-	   finished one first, or reading the next one) when needed -- --- */
-
-static rh_status prdWindowBlock(RHState *rh, PRDWindow *w, int k, const char *routineName,
-								prdw_t **block)
-{
-	size_t  bytes, N;
-	prdw_t *win;
-
-	if (k == w->kwin_end) {
-		RH_TRY(prdWindowFlush(rh, w, routineName));
-		w->kwin_start = k;
-		bytes         = 0;
-		w->kwin_end   = k;
-		while (w->kwin_end < w->kend &&
-			   (w->kwin_end == k ||
-				bytes + w->blocksize[w->kwin_end] * sizeof(prdw_t) <= PRD_IO_WINDOW)) {
-			bytes += w->blocksize[w->kwin_end] * sizeof(prdw_t);
-			w->kwin_end++;
-		}
-		N = (w->kstart[w->kwin_end - 1] - w->kstart[k]) / sizeof(prdw_t) +
-			w->blocksize[w->kwin_end - 1];
-
-		/* --- One buffer per worker, sized for a full window and kept:
-			   growing it window by window, with sizes that differ a
-			   little each time, made the allocator hold on to several
-			   windows' worth of freed blocks. --        -------------- */
-
-		if (N > w->cap) {
-			w->cap = MAX(N, PRD_IO_WINDOW / sizeof(prdw_t));
-			win    = (prdw_t *) realloc(w->win, w->cap * sizeof(prdw_t));
-			if (win == NULL) return Fail(rh, RH_E_NOMEM, routineName, "Out of memory");
-			w->win = win;
-		}
-		if (!w->initialize && !prdFileIO(w->fd, w->win, N, w->kstart[k], FALSE)) {
-			return Fail(rh, RH_E_DATA, routineName, "Unable to read the redistribution weights of locations %d to %d"
-													" from %s",
-						k, w->kwin_end - 1, w->name);
-		}
-	}
-	*block = w->win + (w->kstart[k] - w->kstart[w->kwin_start]) / sizeof(prdw_t);
+	if (ls->prd_store->begun) return RH_OK;
+	sprintf(filename, (atom->ID[1] == ' ') ? "PRD_%.1s_%d-%d.dat" : "PRD_%s_%d-%d.dat", atom->ID, PRDline->j,
+			PRDline->i);
+	snprintf(label, sizeof(label), "PRD weights of %.2s %d-%d", atom->ID, PRDline->j, PRDline->i);
+	RH_TRY(ls->prd_store->ops->begin(rh, ls->prd_store, routineName, filename, label, Nsub, rh->atmos.Nspace));
+	ls->prd_store->begun = TRUE;
+	*initialize          = TRUE;
 	return RH_OK;
 }
 
@@ -270,50 +176,23 @@ static rh_status prdBlockError(RHState *rh, const char *routineName, int k, long
 											   " location %d: %ld instead of %ld",
 				k, n, size);
 }
-
-/* --- Block offsets in the file from the block sizes -- ---------- */
-
-static off_t prdOffsets(RHState *rh, long *blocksize, off_t *kstart, off_t offset)
-{
-	int k;
-
-	for (k = 0; k < rh->atmos.Nspace; k++) {
-		kstart[k] = offset;
-		offset += blocksize[k] * sizeof(prdw_t);
-	}
-	return offset;
-}
-
-/* --- Opens the scratch file of the weights of PRDline on the first
-	   call; *initialize is TRUE when the weights still have to be
-	   computed --                                      -------------- */
-
-static rh_status prdOpenFile(RHState *rh, AtomicLine *PRDline, const char *routineName,
-							 bool_t *initialize)
-{
-	char filename[MAX_LINE_SIZE];
-
-	*initialize = FALSE;
-	if (lineState(rh, PRDline)->fp_GII != NULL) return RH_OK;
-	prdFileName(PRDline, filename);
-	if ((lineState(rh, PRDline)->fp_GII = fopen(filename, "w+")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open temporary file %s", filename);
-	}
-	*initialize = TRUE;
-	return RH_OK;
-}
 /* ------- end ---------------------------- folded weights ---------- */
 
 /* ------- begin -------------------------- PRDScatter.c ------------ */
 
-/* --- After a failure in the call that opened the scratch file of the
-	   weights: the file is closed and the block sizes dropped, so that
-	   the next call computes the weights again -- ---------------- */
+/* --- After a failure in the call that began the store of the
+	   weights: the store is reset (the file closed, the blocks freed)
+	   and the block sizes dropped, so that the next call computes the
+	   weights again -- ------------------------------------------- */
 
-static void prdDropFile(RHState *rh, AtomicLine *PRDline)
+static void prdDropStore(RHState *rh, AtomicLine *PRDline)
 {
-	fclose(lineState(rh, PRDline)->fp_GII);
-	lineState(rh, PRDline)->fp_GII = NULL;
+	RHBlockStore *st = lineState(rh, PRDline)->prd_store;
+
+	if (st != NULL) {
+		st->ops->reset(st);
+		st->begun = FALSE;
+	}
 	free(lineState(rh, PRDline)->prd_block);
 	lineState(rh, PRDline)->prd_block = NULL;
 }
@@ -331,7 +210,7 @@ typedef struct {
 	bool_t      initialize;
 	double      waveratio, *Yj, *adamp;
 	long       *blocksize;
-	off_t      *kstart;
+	int         sub; /* the subordinate line */
 } PRDjob;
 
 /* --- Absorption grid of XRDline at location k, in Doppler units -- */
@@ -388,19 +267,21 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 	long         pos;
 	double       q_emit, q0, qN, *q_abs, *qp = NULL, *qu = NULL, *gw = NULL, *W, *J_k,
 								   gnorm, g, scatInt, wsum;
-	prdw_t   *wbuf;
-	PRDWindow win;
-	rh_status result = RH_OK;
+	prdw_t       *wbuf;
+	RHBlockStore *st     = lineState(rh, job->PRDline)->prd_store;
+	RHBlockRange *range  = NULL;
+	rh_status     result = RH_OK;
 
 	(void) nt;
 
 	J_k   = (double *) mallocOrAbort(XRDline->Nlambda * sizeof(double));
 	q_abs = (double *) mallocOrAbort(XRDline->Nlambda * sizeof(double));
 	W     = (double *) mallocOrAbort(XRDline->Nlambda * sizeof(double));
-	prdWindowOpen(rh, &win, job->PRDline, job->initialize, job->blocksize, job->kstart, kbeg, kend);
+	RH_TRY_GOTO(result, cleanup,
+				st->ops->open_range(rh, st, job->sub, kbeg, kend, job->initialize, &range));
 
 	for (k = kbeg; k < kend; k++) {
-		RH_TRY_GOTO(result, cleanup, prdWindowBlock(rh, &win, k, routineName, &wbuf));
+		RH_TRY_GOTO(result, cleanup, st->ops->block(rh, range, k, routineName, &wbuf));
 		g = atomState(rh, atom)->n[XRDline->i][k] * XRDline->Bij / job->Yj[k];
 
 		/* --- Local mean intensity (in the gas frame for hybrid PRD)
@@ -463,10 +344,10 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 		if (pos != job->blocksize[k])
 			RH_TRY_GOTO(result, cleanup, prdBlockError(rh, routineName, k, pos, job->blocksize[k]));
 	}
-	result = prdWindowFlush(rh, &win, routineName);
+	result = st->ops->close_range(rh, &range, routineName, TRUE);
 
 cleanup:
-	free(win.win);
+	(void) st->ops->close_range(rh, &range, routineName, FALSE);
 	free(J_k);
 	free(q_abs);
 	free(W);
@@ -491,7 +372,6 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 	register int la, k, kxrd;
 	char         label[MAX_MESSAGE_LENGTH];
 	int          Nsubordinate;
-	off_t        offset;
 	double       cDop, *adamp, *Yj, *denom;
 	Atom        *atom;
 	AtomicLine **XRD;
@@ -547,8 +427,7 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 	job.PRDline = PRDline;
 	job.Yj      = Yj;
 	job.adamp   = adamp;
-	job.kstart  = (off_t *) mallocOrAbort(rh->atmos.Nspace * sizeof(off_t));
-	RH_TRY_GOTO(result, cleanup, prdOpenFile(rh, PRDline, routineName, &job.initialize));
+	RH_TRY_GOTO(result, cleanup, prdEnsureStore(rh, PRDline, routineName, Nsubordinate, &job.initialize));
 
 	/* --- Sizes of the locations' blocks of weights, for each
 		   subordinate line: computed with the weights, kept with the
@@ -561,7 +440,6 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 
 	/* --- Loop over subordinate lines --                -------------- */
 
-	offset = 0;
 	for (kxrd = 0; kxrd < Nsubordinate; kxrd++) {
 		job.XRDline   = XRD[kxrd];
 		job.waveratio = job.XRDline->lambda0 / PRDline->lambda0;
@@ -572,13 +450,16 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 		if (job.initialize)
 			RH_TRY_GOTO(result, cleanup,
 						parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdBlockSizes, &job));
-		offset = prdOffsets(rh, job.blocksize, job.kstart, offset);
+		job.sub = kxrd;
+		lineState(rh, PRDline)->prd_store->ops->set_sizes(lineState(rh, PRDline)->prd_store, kxrd, job.blocksize);
 
 		/* --- Loop over all spatial locations --          -------------- */
 
 		RH_TRY_GOTO(result, cleanup,
 					parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdIntegrate, &job));
 	}
+	if (job.initialize)
+		lineState(rh, PRDline)->prd_store->ops->finish(rh, lineState(rh, PRDline)->prd_store);
 	for (la = 0; la < PRDline->Nlambda; la++) {
 		for (k = 0; k < rh->atmos.Nspace; k++) lineState(rh, PRDline)->rho_prd[la][k] /= denom[k];
 	}
@@ -587,8 +468,7 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 	getCPU(rh, 3, TIME_POLL, label);
 
 cleanup:
-	if (result != RH_OK && job.initialize) prdDropFile(rh, PRDline);
-	free(job.kstart);
+	if (result != RH_OK && job.initialize) prdDropStore(rh, PRDline);
 	free(XRD);
 	free(Yj);
 	free(denom);
@@ -619,7 +499,6 @@ typedef struct {
 	int         Ndir;
 	double     *g, *denom, *adamp, *sv, **v_los, *Iall;
 	long       *blocksize;
-	off_t      *kstart;
 } PRDAngleJob;
 
 /* --- Emission wavelength in Doppler units for (la, mu, to_obs), and
@@ -688,9 +567,10 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 	long   pos, start;
 	double v_emit, v0, vN, *vp = NULL, *v_abs, *rii = NULL, *W, norm, wmup, s, wsum,
 						   *I_d, phi;
-	prdw_t   *wbuf;
-	PRDWindow win;
-	rh_status result = RH_OK;
+	prdw_t       *wbuf;
+	RHBlockStore *st     = lineState(rh, job->PRDline)->prd_store;
+	RHBlockRange *range  = NULL;
+	rh_status     result = RH_OK;
 
 	(void) nt;
 
@@ -698,10 +578,10 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 	W     = (double *) mallocOrAbort((size_t) job->Ndir * Nl * sizeof(double));
 	m0    = (int *) mallocOrAbort(job->Ndir * sizeof(int));
 	len   = (int *) mallocOrAbort(job->Ndir * sizeof(int));
-	prdWindowOpen(rh, &win, job->PRDline, job->initialize, job->blocksize, job->kstart, kbeg, kend);
+	RH_TRY_GOTO(result, cleanup, st->ops->open_range(rh, st, 0, kbeg, kend, job->initialize, &range));
 
 	for (k = kbeg; k < kend; k++) {
-		RH_TRY_GOTO(result, cleanup, prdWindowBlock(rh, &win, k, routineName, &wbuf));
+		RH_TRY_GOTO(result, cleanup, st->ops->block(rh, range, k, routineName, &wbuf));
 		for (d = 0; d < job->Ndir; d++) prdAngleAbsGrid(rh, job, k, d, v_abs + d * Nl);
 
 		pos = 0;
@@ -770,10 +650,10 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 		if (pos != job->blocksize[k])
 			RH_TRY_GOTO(result, cleanup, prdBlockError(rh, routineName, k, pos, job->blocksize[k]));
 	}
-	result = prdWindowFlush(rh, &win, routineName);
+	result = st->ops->close_range(rh, &range, routineName, TRUE);
 
 cleanup:
-	free(win.win);
+	(void) st->ops->close_range(rh, &range, routineName, FALSE);
 	free(v_abs);
 	free(W);
 	free(m0);
@@ -813,7 +693,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	cDop = (NM_TO_M * PRDline->lambda0) / (4.0 * PI);
 
 	job.atom = atom;
-	RH_TRY(prdOpenFile(rh, PRDline, routineName, &job.initialize));
+	RH_TRY(prdEnsureStore(rh, PRDline, routineName, 1, &job.initialize));
 	job.PRDline = PRDline;
 	job.Ndir    = 2 * rh->model.rays.Nrays;
 	job.g       = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
@@ -821,7 +701,6 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	job.adamp   = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	job.sv      = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 	job.v_los   = matrix_double(rh, rh->model.rays.Nrays, rh->atmos.Nspace);
-	job.kstart  = (off_t *) mallocOrAbort(rh->atmos.Nspace * sizeof(off_t));
 	if (job.initialize) {
 		free(lineState(rh, PRDline)->prd_block);
 		lineState(rh, PRDline)->prd_block = (long *) mallocOrAbort(rh->atmos.Nspace * sizeof(long));
@@ -882,22 +761,23 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	if (job.initialize)
 		RH_TRY_GOTO(result, cleanup,
 					parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdAngleBlockSizes, &job));
-	prdOffsets(rh, job.blocksize, job.kstart, 0);
+	lineState(rh, PRDline)->prd_store->ops->set_sizes(lineState(rh, PRDline)->prd_store, 0, job.blocksize);
 	RH_TRY_GOTO(result, cleanup,
 				parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdAngleIntegrate, &job));
+	if (job.initialize)
+		lineState(rh, PRDline)->prd_store->ops->finish(rh, lineState(rh, PRDline)->prd_store);
 
 	snprintf(label, sizeof(label), "Scatter Int %5.1f", PRDline->lambda0);
 	getCPU(rh, 3, TIME_POLL, label);
 
 cleanup:
-	if (result != RH_OK && job.initialize) prdDropFile(rh, PRDline);
+	if (result != RH_OK && job.initialize) prdDropStore(rh, PRDline);
 	free(job.Iall);
 	free(job.g);
 	free(job.denom);
 	free(job.adamp);
 	free(job.sv);
 	freeMatrix(rh, (void **) job.v_los);
-	free(job.kstart);
 	free(Yj);
 	return result;
 }
