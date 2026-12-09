@@ -147,6 +147,17 @@ r = show(PROGRAM["1d"], d, "run.toml")
 ck.check(r.returncode == 0 and sec(r.stdout.splitlines()) == ['# store = "memory"  # default'],
          "prd_weights.store: the default is memory", f"(status {r.returncode})\n{r.stderr[-600:]}")
 
+# The store of Imu (Q-76 c): the same three cases
+sec = lambda lines: lines[lines.index("[storage.imu]") + 1:][:1]
+ck.check(sec(values(out_store["toml"])) == ['store = "file"'] and
+         sec(out_store["legacy"].splitlines()) == ['# store = "file"  # derived'],
+         "imu.store: set in the TOML twin, derived for the keyword file")
+d = tomlcases.setup(work, "memory_imu_toml", "1d", "toml", variant=dict(
+    toml=lambda t: t.replace('[storage.imu]\nstore = "file"\n', "", 1)))
+r = show(PROGRAM["1d"], d, "run.toml")
+ck.check(r.returncode == 0 and sec(r.stdout.splitlines()) == ['# store = "memory"  # default'],
+         "imu.store: the default is memory", f"(status {r.returncode})\n{r.stderr[-600:]}")
+
 # a long list of Kurucz line lists (40 names of 45 characters): the lists are
 # printed from the options, whatever their number and length
 NAMES = ["../../Atoms/Kurucz/line_list_number_%03d.kur" % i for i in range(40)]

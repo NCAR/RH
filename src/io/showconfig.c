@@ -119,6 +119,9 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 	} else if (!strcmp(kd->key, "storage.prd_weights.store")) {
 		tomlFmtString(s->text, sizeof(s->text), (in->prd_store == PRD_STORE_MEMORY) ? "memory" : "file");
 		s->marker = (rh->options.toml) ? ((rh->options.prdStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
+	} else if (!strcmp(kd->key, "storage.imu.store")) {
+		tomlFmtString(s->text, sizeof(s->text), (in->imu_store == IMU_STORE_MEMORY) ? "memory" : "file");
+		s->marker = (rh->options.toml) ? ((rh->options.imuStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
 	} else if (!strcmp(kd->key, "restart.j_file")) {
 		if (in->startJ != OLD_J) s->present = FALSE;
 		tomlFmtString(s->text, sizeof(s->text), in->JFile);

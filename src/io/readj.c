@@ -197,27 +197,27 @@ rh_status writeJ20lambda(RHState *rh, int nspect, double *J20)
 
 /* ------- begin -------------------------- readImu.c --------------- */
 
+/* --- The record of (nspect, mu, to_obs) in the Imu store (store.h): the
+	   file offset of the text of the error is what the file code of before
+	   the store gave -- ------------------------------------------- */
+
+static long imuRecord(RHState *rh, int nspect, int mu, bool_t to_obs)
+{
+	return 2L * ((long) rh->solver.radiation.PRDindex[nspect] * rh->model.rays.Nrays + mu) + (to_obs ? 1 : 0);
+}
+
 rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 {
 	const char routineName[] = "readImu";
 
-	bool_t result = TRUE;
-	int    index;
-	size_t recordsize;
-	off_t  offset;
+	RHImuStore *st         = rh->solver.radiation.imu_store;
+	size_t      recordsize = rh->atmos.Nspace * sizeof(double);
+	long        recno      = imuRecord(rh, nspect, mu, to_obs);
 
-	recordsize = rh->atmos.Nspace * sizeof(double);
-
-	index  = rh->solver.radiation.PRDindex[nspect];
-	offset = 2 * (index * rh->model.rays.Nrays + mu) * recordsize;
-	if (to_obs) offset += recordsize;
-
-	result &= (pread_rh(rh->solver.radiation.fd_Imu, I,
-						recordsize, offset) == recordsize);
-
-	if (!result) {
+	if (st == NULL) return Fail(rh, RH_E_INTERNAL, routineName, "There is no Imu store");
+	if (!st->ops->get(st, recno, I)) {
 		return Fail(rh, RH_E_DATA, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
-					(long long) offset, recordsize, strerror(errno));
+					(long long) recno * (long long) recordsize, recordsize, strerror(errno));
 	}
 	return RH_OK;
 }
@@ -229,23 +229,14 @@ rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 {
 	const char routineName[] = "writeImu";
 
-	bool_t result = TRUE;
-	int    index;
-	size_t recordsize;
-	off_t  offset;
+	RHImuStore *st         = rh->solver.radiation.imu_store;
+	size_t      recordsize = rh->atmos.Nspace * sizeof(double);
+	long        recno      = imuRecord(rh, nspect, mu, to_obs);
 
-	recordsize = rh->atmos.Nspace * sizeof(double);
-
-	index  = rh->solver.radiation.PRDindex[nspect];
-	offset = 2 * (index * rh->model.rays.Nrays + mu) * recordsize;
-	if (to_obs) offset += recordsize;
-
-	result &= (pwrite_rh(rh->solver.radiation.fd_Imu, I,
-						 recordsize, offset) == recordsize);
-
-	if (!result) {
+	if (st == NULL) return Fail(rh, RH_E_INTERNAL, routineName, "There is no Imu store");
+	if (!st->ops->put(st, recno, I)) {
 		return Fail(rh, RH_E_DATA, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
-					(long long) offset, recordsize, strerror(errno));
+					(long long) recno * (long long) recordsize, recordsize, strerror(errno));
 	}
 	return RH_OK;
 }

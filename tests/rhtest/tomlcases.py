@@ -141,6 +141,9 @@ file = "background.dat"
 [storage.prd_weights]
 store = "file"
 
+[storage.imu]
+store = "file"
+
 [output]
 spectrum_file = "spectrum.out"
 opacity_file = "opacity.out"
@@ -232,6 +235,9 @@ store = "file"
 file = "background.dat"
 
 [storage.prd_weights]
+store = "file"
+
+[storage.imu]
 store = "file"
 
 [output]

@@ -1125,6 +1125,25 @@ static void checkRest(Doc *D)
 		if (dStore != NULL && strcmp(store, "memory") && strcmp(store, "file"))
 			problem(D, dStore, "storage.prd_weights.store = \"%s\" should be \"memory\" or \"file\"", store);
 	}
+
+	/* --- [storage.imu]: the specific intensities of angle-dependent PRD
+		   (prd.angle_dependence = "full"), "memory" (the default) or
+		   "file". The Imu of an earlier run (restart.j_file, ray mode) is
+		   a file, until Q-77 moves the restarts -- ------------------- */
+
+	{
+		const toml_datum_t *dStore = get(D, "storage.imu.store");
+		const char         *store  = stringOf(D, "storage.imu.store", "memory");
+
+		if (dStore != NULL && strcmp(store, "memory") && strcmp(store, "file"))
+			problem(D, dStore, "storage.imu.store = \"%s\" should be \"memory\" or \"file\"", store);
+		else if (!strcmp(store, "memory") && !strcmp(stringOf(D, "prd.angle_dependence", "averaged"), "full") &&
+				 (get(D, "restart.j_file") != NULL || D->rh->commandline.mode == RUN_MODE_RAY))
+			problem(D, (get(D, "restart.j_file") != NULL) ? get(D, "restart.j_file") : get(D, "prd.angle_dependence"),
+					"prd.angle_dependence = \"full\" with %s needs storage.imu.store = \"file\" until step Q-77:"
+					" the Imu of the earlier run is a file",
+					(get(D, "restart.j_file") != NULL) ? "restart.j_file" : "run.mode = \"ray\"");
+	}
 	if (get(D, "output.j_file") == NULL)
 		problem(D, NULL, "output.j_file is required until step Q-78: the mean intensity J is always written"
 						 " (it is written on request only after Q-78)");
@@ -1322,6 +1341,9 @@ static rh_status apply(Doc *D)
 	rh->model.input.prd_store =
 		(!strcmp(stringOf(D, "storage.prd_weights.store", "memory"), "file")) ? PRD_STORE_FILE : PRD_STORE_MEMORY;
 	rh->options.prdStoreInFile = (get(D, "storage.prd_weights.store") != NULL);
+	rh->model.input.imu_store =
+		(!strcmp(stringOf(D, "storage.imu.store", "memory"), "file")) ? IMU_STORE_FILE : IMU_STORE_MEMORY;
+	rh->options.imuStoreInFile = (get(D, "storage.imu.store") != NULL);
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
 	RH_TRY(applyData(D));

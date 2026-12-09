@@ -407,7 +407,7 @@ class Suite:
     # by a run with the memory store (background.ray: the baseline's ray run
     # with a field writes the recomputed background there; PRD_*.dat: the weights
     # of the PRD lines, Q-76 b)
-    BACKGROUND_FILES = ("background.dat", "brs.out", "background.ray", "PRD_*.dat")
+    BACKGROUND_FILES = ("background.dat", "brs.out", "background.ray", "PRD_*.dat", "Imu.dat")
 
     @staticmethod
     def memory_toml(path):
@@ -415,7 +415,7 @@ class Suite:
         select the file store: `store`, `file` and `reuse` of [storage.background]
         (`store` and `file` must be there; the converter writes `reuse` only
         for some cases), a `background_file` of [ray] (optional) and the `store`
-        of [storage.prd_weights] (must be there).
+        of [storage.prd_weights] and of [storage.imu] (both must be there).
         An AssertionError when a required line is not there."""
         with open(path, newline="") as f:
             lines = f.read().split("\n")
@@ -428,11 +428,12 @@ class Suite:
             key = key.group(1) if key else ""
             if (table == "storage.background" and key in ("store", "file", "reuse")) or \
                     (table == "storage.prd_weights" and key == "store") or \
+                    (table == "storage.imu" and key == "store") or \
                     (table == "ray" and key == "background_file"):
                 found.add((table, key))
                 continue
             out.append(l)
-        need = {("storage.background", k) for k in ("store", "file")} | {("storage.prd_weights", "store")}
+        need = {("storage.background", k) for k in ("store", "file")} | {("storage.prd_weights", "store"), ("storage.imu", "store")}
         assert need <= found, "%s: no line %s to delete for the memory store" % (
             os.path.basename(path), sorted(need - found))
         with open(path, "w", newline="") as f:
@@ -440,12 +441,13 @@ class Suite:
 
     def check_memory(self, cid, d, bdir=None):
         """--store memory: the candidate's run directory d has neither background.dat,
-        brs.out, background.ray nor PRD_*.dat, and its log (the main run's) says that the background is
-        kept in memory, and, if the baseline's directory bdir has PRD weight files, that the PRD weights are."""
+        brs.out, background.ray nor PRD_*.dat or Imu.dat, and its log (the main run's) says that the background is
+        kept in memory, and, if the baseline's directory bdir has PRD weight files, that the PRD weights are, and, if it has Imu.dat, Imu."""
         if not self.memory:
             return
         problems = ["%s exists" % f for f in self.BACKGROUND_FILES if glob.glob(os.path.join(d, f))]
         prd = bdir is not None and bool(glob.glob(os.path.join(bdir, "PRD_*.dat")))
+        imu = bdir is not None and bool(glob.glob(os.path.join(bdir, "Imu.dat")))
         try:
             with open(os.path.join(d, "log.log"), errors="replace") as f:
                 log = f.read()
@@ -453,11 +455,14 @@ class Suite:
                 problems.append('log lacks "Background opacities kept in memory"')
             if prd and not re.search(r"PRD weights of \S+ \d+-\d+ kept in memory", log):
                 problems.append('log lacks "PRD weights of ... kept in memory"')
+            if imu and "Imu kept in memory" not in log:
+                problems.append('log lacks "Imu kept in memory"')
         except OSError as e:
             problems.append("no log: %s" % e)
         self.record("FAIL" if problems else "PASS", "%s memory store" % cid,
-                    "; ".join(problems) or "no background.dat, no brs.out%s, background%s kept in memory" % (
-                        ", no PRD_*.dat" if prd else "", " and PRD weights" if prd else ""), [d])
+                    "; ".join(problems) or "no background.dat, no brs.out%s%s, background%s%s kept in memory" % (
+                        ", no PRD_*.dat" if prd else "", ", no Imu.dat" if imu else "",
+                        " and PRD weights" if prd else "", " and Imu" if imu else ""), [d])
 
     def problem(self):
         return run.log_problem(os.path.join(self.rundir, "log.log"))

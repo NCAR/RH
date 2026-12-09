@@ -44,6 +44,11 @@ enum BackgroundStore { BG_STORE_FILE,
 enum PrdStore { PRD_STORE_FILE,
 				PRD_STORE_MEMORY };
 
+/* --- And for the specific intensities of angle-dependent PRD (Q-76 c) -- */
+
+enum ImuStore { IMU_STORE_FILE,
+				IMU_STORE_MEMORY };
+
 enum solver_type { SOLVER_NG,
 				   SOLVER_FIXED_POINT,
 				   SOLVER_ANDERSON,
@@ -199,7 +204,7 @@ typedef struct {
 
 	/* --- storage.background.store is in the TOML file (--show-config) -- */
 
-	bool_t backgroundStoreInFile, prdStoreInFile;
+	bool_t backgroundStoreInFile, prdStoreInFile, imuStoreInFile;
 
 	/* --- The ray of ray mode (Q-73 c), read with the input by either
 		   front end (ray.input or [ray]); read is FALSE in the other
@@ -256,6 +261,7 @@ typedef struct {
 		RLK_explicit, prdh_limit_mem;
 	enum BackgroundStore background_store;
 	enum PrdStore        prd_store;
+	enum ImuStore        imu_store;
 	enum solution        startJ;
 
 	enum StokesMode        StokesMode;
