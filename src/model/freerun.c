@@ -156,6 +156,7 @@ void freeSolver(RHState *rh)
 	freeMatrixNull(rh, &rh->solver.radiation.J20);
 	freeMatrixNull(rh, &rh->solver.radiation.Jgas);
 	freeMatrixNull(rh, &rh->solver.radiation.Jgas_fixed);
+	freeMatrixNull(rh, &rh->solver.radiation.Jgas_restart);
 	freeMatrixNull(rh, &rh->solver.radiation.I);
 	freeMatrixNull(rh, &rh->solver.radiation.Ilast);
 	free(rh->solver.radiation.PRDindex); /* initSolution, initJgasRows */

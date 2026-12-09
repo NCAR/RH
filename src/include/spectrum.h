@@ -66,11 +66,13 @@ typedef struct {
 	struct RHImuStore *imu_store; /* Imu of PRD_ANGLE_DEP = full (store.h, Q-76 c): made by initSolution */
 	double           **J, **I, **Stokes_Q, **Stokes_U, **Stokes_V, **J20, **Jgas, **Jgas_fixed, **Ilast,
 		**v_los;
-	int  NJgasFixed;     /* number of rows of Jgas_fixed (N-27) */
-	int *PRDrow;         /* N-27: -1 wavelength without PRD line, else the row of Jgas_fixed
-							of a PRD wavelength a wavelength without PRD line can reach,
-							-2 for one it cannot */
-	long            *nc; /* cumulative coefficient counts (B-32) */
+	double **Jgas_restart; /* Jgas of an earlier run, read by the program (jgasReadRestart) before
+							  initSolution, which copies it into Jgas and frees it (Q-76 d) */
+	int  NJgasFixed;       /* number of rows of Jgas_fixed (N-27) */
+	int *PRDrow;           /* N-27: -1 wavelength without PRD line, else the row of Jgas_fixed
+							  of a PRD wavelength a wavelength without PRD line can reach,
+							  -2 for one it cannot */
+	long            *nc;   /* cumulative coefficient counts (B-32) */
 	int             *iprdh;
 	double          *cprdh;
 	pthread_mutex_t *Jgas_lock; /* one per wavelength row of Jgas (T-4) */
@@ -136,7 +138,9 @@ RH_NODISCARD rh_status readJlambda(RHState *rh, int nspect, double *J);
 RH_NODISCARD rh_status writeJlambda(RHState *rh, int nspect, double *J);
 RH_NODISCARD rh_status readJ20lambda(RHState *rh, int nspect, double *J20);
 RH_NODISCARD rh_status writeJ20lambda(RHState *rh, int nspect, double *J20);
-RH_NODISCARD rh_status writeJgas(RHState *rh, double **Jgas);
+RH_NODISCARD rh_status writeJgas(RHState *rh, double **Jgas); /* rh_io (io/jgasfile.c) */
+RH_NODISCARD rh_status jgasWrite(RHState *rh);                /* writeJgas where writeSpectrum wrote it before (Q-76 d) */
+RH_NODISCARD rh_status jgasReadRestart(RHState *rh);          /* before initSolution (Q-76 d) */
 RH_NODISCARD rh_status initJgasRows(RHState *rh, const char *isPRD);
 void                   beginJgas(RHState *rh, bool_t redistribute);
 void                   endJgas(RHState *rh, bool_t redistribute);
@@ -146,7 +150,7 @@ long                   prdhIndex(RHState *rh, int nspect, int mu, int to_obs, in
 RH_NODISCARD rh_status initJgasLocks(RHState *rh);
 void                   freeJgasBuffer(void);
 void                   freeJgasLocks(RHState *rh);
-RH_NODISCARD rh_status readJgas(RHState *rh, double **Jgas);
+RH_NODISCARD rh_status readJgas(RHState *rh, double **Jgas); /* rh_io */
 
 RH_NODISCARD rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
 RH_NODISCARD rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);

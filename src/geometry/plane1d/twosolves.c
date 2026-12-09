@@ -338,6 +338,7 @@ static void solveAndWrite(RHState *rh, int run)
 	Molecule *molecule;
 
 	fprintf(stderr, "twosolves: run %d: solve\n", run);
+	ExitOnError(rh, jgasReadRestart(rh));
 	ExitOnError(rh, initSolution(rh));
 	ExitOnError(rh, initScatter(rh));
 	ExitOnError(rh, Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit));
@@ -357,6 +358,7 @@ static void solveAndWrite(RHState *rh, int run)
 	ExitOnError(rh, writeAtmos(rh));
 	ExitOnError(rh, gp->write_geometry(rh, rh->solver.geometry));
 	ExitOnError(rh, writeSpectrum(rh));
+	ExitOnError(rh, jgasWrite(rh));
 	ExitOnError(rh, gp->write_flux(rh, FLUX_DOT_OUT));
 
 	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {

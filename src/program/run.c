@@ -83,6 +83,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver.geometry));
 
 	RH_TRY(getProfiles(rh));
+	RH_TRY(jgasReadRestart(rh));
 	RH_TRY(initSolution(rh));
 	RH_TRY(initScatter(rh));
 
@@ -115,6 +116,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(writeAtmos(rh));
 	RH_TRY(gp->write_geometry(rh, rh->solver.geometry));
 	RH_TRY(writeSpectrum(rh));
+	RH_TRY(jgasWrite(rh));
 	RH_TRY(gp->write_flux(rh, FLUX_DOT_OUT));
 
 	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {

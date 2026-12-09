@@ -130,13 +130,8 @@ rh_status writeSpectrum(RHState *rh)
 			rh->solver.radiation.fd_J20 = -1;
 			if (status != RH_OK) return status;
 		}
-		/* --- Write the mean intensity transformed to the gas frame -- - */
-
-		if (rh->model.NPRDactive > 0 &&
-			rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) {
-
-			RH_TRY(writeJgas(rh, rh->solver.radiation.Jgas));
-		}
+		/* --- The mean intensity in the gas frame (Jgas.dat) is written
+			   by the program after this (jgasWrite, rh_io, Q-76 d) -- -- */
 	}
 	return RH_OK;
 }

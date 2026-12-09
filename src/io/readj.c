@@ -11,7 +11,7 @@
 	   the background opacities and emissivities (Q-75: the background
 	   goes through the store interface of store.h, whose file
 	   implementation is in rh_io, io/filestore.c). The Jgas maths is
-	   in physics/jgas.c. --                           -------------- */
+	   in physics/jgas.c, the file Jgas.dat in rh_io (io/jgasfile.c, Q-76 d). --                           -------------- */
 
 /* --- Note: pread and pwrite are only able to deal with chunks
 			 that are less than 2^31 - 1 bytes. The routines
@@ -92,60 +92,6 @@ rh_status writeJlambda(RHState *rh, int nspect, double *J)
 	return RH_OK;
 }
 /* ------- end ---------------------------- writeJlambda.c ---------- */
-
-/* ------- begin -------------------------- readJgas.c -------------- */
-
-rh_status readJgas(RHState *rh, double **Jgas)
-{
-	const char routineName[] = "readJgas";
-
-	rh_status result;
-	size_t    recordsize;
-	FILE     *fp;
-
-	recordsize = (size_t) rh->atmos.Nspace * rh->model.spectrum.Nspect;
-	if ((fp = fopen("Jgas.dat", "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Cannot open Jgas.dat for reading (%s)",
-					strerror(errno));
-	}
-	if (fread(&(Jgas[0][0]), sizeof(double), recordsize, fp) != recordsize) {
-		result = Fail(rh, RH_E_DATA, routineName, "Error reading Jgas.dat (%zu values expected)",
-					  recordsize);
-		fclose(fp);
-		return result;
-	}
-
-	fclose(fp);
-	return RH_OK;
-}
-/* ------- end ---------------------------- readJgas.c ------------- */
-
-/* ------- begin -------------------------- writeJgas.c ------------ */
-
-rh_status writeJgas(RHState *rh, double **Jgas)
-{
-	const char routineName[] = "writeJgas";
-
-	rh_status result;
-	size_t    recordsize;
-	FILE     *fp;
-
-	recordsize = (size_t) rh->atmos.Nspace * rh->model.spectrum.Nspect;
-	if ((fp = fopen("Jgas.dat", "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Cannot open Jgas.dat for writing (%s)",
-					strerror(errno));
-	}
-	if (fwrite(&(Jgas[0][0]), sizeof(double), recordsize, fp) != recordsize) {
-		result = Fail(rh, RH_E_DATA, routineName, "Error writing Jgas.dat (%zu values expected)",
-					  recordsize);
-		fclose(fp);
-		return result;
-	}
-
-	fclose(fp);
-	return RH_OK;
-}
-/* ------- end ------------------------------- writeJgas.c ---------- */
 
 /* ------- begin -------------------------- readJ20lambda.c --------- */
 
