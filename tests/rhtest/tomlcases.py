@@ -48,6 +48,8 @@ def species_toml(atoms, mols):
             extra += ', initial = "zero_radiation"'
         if len(a) > 2 and a[2] == "OLD_POPULATIONS":
             extra += ', initial = "old_populations", populations_file = "%s"' % a[3]
+            if a[1] == "ACTIVE":  # a restart reads the rates of the earlier run (Q-77 c): radrate.<ID>.out
+                extra += ', radrate_file = "%s"' % a[3].replace("pops.", "radrate.", 1)
         out += '  { file = "../../Atoms/%s.atom"%s },\n' % (a[0], extra)
     out += "]\nmolecules = [\n"
     for m in mols:

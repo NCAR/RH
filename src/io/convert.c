@@ -296,6 +296,29 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 			tomlFmtString(text, sizeof(text), rh->model.input.JFile);
 			emit(C, table, name, text);
 		}
+	} else if (!strcmp(kd->key, "restart.imu_file")) {
+		/* --- The angle-dependent intensities of the earlier run: the
+			   legacy program always reads Imu.dat for them -- --------- */
+
+		if (rh->model.input.startJ == OLD_J && rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP) {
+			tomlFmtString(text, sizeof(text), IMU_FILENAME);
+			emit(C, table, name, text);
+		}
+	} else if (!strcmp(kd->key, "restart.jgas_file")) {
+		/* --- Not written: a legacy run restarts Jgas from a Jgas.dat that
+			   happens to be in the working directory (B-104), a TOML run
+			   only from a file it names. Said, when it would matter -- */
+
+		FILE *fp = (rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) ? fopen("Jgas.dat", "r") : NULL;
+
+		if (fp != NULL) {
+			fclose(fp);
+			note(C, "Jgas.dat is in the working directory: a keyword-file run restarts Jgas from it with"
+					" PRD_ANGLE_DEP = PRD_ANGLE_APPROX; this configuration does not (restart.jgas_file, not written)");
+			Warning(C->rh, "convertConfig", "Jgas.dat is in the working directory: a keyword-file run reads it for\n"
+											" PRD_ANGLE_DEP = PRD_ANGLE_APPROX, the converted configuration does not;\n"
+											" name it in restart.jgas_file to restart from it");
+		}
 	} else if (!strcmp(kd->key, "output.radrate")) {
 		convertRate(C, table, name, "RADRATE_OUTPUT", "radrate.out", "radrate.<ID>.out");
 	} else if (!strcmp(kd->key, "output.collrate")) {
@@ -454,6 +477,14 @@ static rh_status convertSpecies(Conv *C, bool_t isAtom, const char *name, const 
 				snprintf(text, sizeof(text), "STARTING_J = OLD_J: this active atom starts from %s",
 						 e->populations_file);
 			e->initial = OLD_POPULATIONS;
+
+			/* --- A restart reads the rates of every active atom (with PRD
+				   lines): the file radrate.<ID>.out the legacy program reads -- */
+
+			e->radrate_file = legacyRadrateFile(C->rh, e->file);
+			if (e->radrate_file == NULL)
+				snprintf(text + strlen(text), sizeof(text) - strlen(text), "%sthe atom ID of %s is not known: radrate_file not written",
+						 text[0] ? "; " : "", e->file);
 		}
 		if (e->initial != OLD_POPULATIONS && e->populations_file != NULL) {
 			snprintf(text, sizeof(text), "%s also names %s (an output name; ignored)", listFile,
@@ -482,6 +513,8 @@ static rh_status convertSpecies(Conv *C, bool_t isAtom, const char *name, const 
 	}
 	for (n = 0; n < in->count; n++) free(comment ? comment[n] : NULL);
 	free(comment);
+	for (n = 0; n < in->count && out.entry != NULL; n++)
+		if (out.entry[n].radrate_file != in->entry[n].radrate_file) free(out.entry[n].radrate_file);
 	free(out.entry);
 	return status;
 }

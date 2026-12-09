@@ -55,7 +55,10 @@ static rh_status finishInput(RHState *rh, bool_t legacy)
 		   from their old populations (Q-77), after --show-config and
 		   --convert have printed the list as the file says it -- ----- */
 
-	if (legacy) popsRestartForce(rh);
+	if (legacy) {
+		popsRestartForce(rh);
+		legacyRestartNames(rh);
+	}
 	return RH_OK;
 }
 

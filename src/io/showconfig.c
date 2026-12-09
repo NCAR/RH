@@ -124,8 +124,23 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		s->marker = (rh->options.toml) ? ((rh->options.imuStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
 	} else if (!strcmp(kd->key, "restart.j_file")) {
 		if (in->startJ != OLD_J) s->present = FALSE;
-		tomlFmtString(s->text, sizeof(s->text), in->JFile);
+		tomlFmtString(s->text, sizeof(s->text), (rh->options.toml) ? in->JRestartFile : in->JFile);
 		s->marker = tomlMarkerOf(rh, "STARTING_J");
+	} else if (!strcmp(kd->key, "restart.imu_file")) {
+		/* --- A keyword file always restarts from Imu.dat; a TOML file
+			   says its own -- ---------------------------------------- */
+
+		if (in->startJ != OLD_J || (rh->options.toml && in->ImuRestartFile[0] == '\0') ||
+			(!rh->options.toml && (in->PRD_angle_dep != PRD_ANGLE_DEP)))
+			s->present = FALSE;
+		tomlFmtString(s->text, sizeof(s->text), (rh->options.toml) ? in->ImuRestartFile : IMU_FILENAME);
+		s->marker = (rh->options.toml) ? M_SET : tomlMarkerOf(rh, "STARTING_J");
+	} else if (!strcmp(kd->key, "restart.jgas_file")) {
+		/* --- Never for a keyword file (it probes for Jgas.dat, B-104) -- */
+
+		if (!rh->options.toml || in->JgasRestartFile[0] == '\0') s->present = FALSE;
+		tomlFmtString(s->text, sizeof(s->text), in->JgasRestartFile);
+		s->marker = M_SET;
 	} else if (!strcmp(kd->key, "output.radrate")) {
 		tomlFmtBool(s->text, sizeof(s->text), strcmp(in->radrateFile, "none") != 0);
 		s->marker = tomlMarkerOf(rh, "RADRATE_OUTPUT");
@@ -221,6 +236,7 @@ rh_status printConfig(RHState *rh, FILE *out)
 		}
 	}
 	fprintf(out, "\n[species]\n");
+	legacyRadrateFiles(rh); /* a keyword file's restart reads radrate.<ID>.out of every active atom */
 	tomlPrintSpecies(out, "atoms", &rh->options.atoms, NULL);
 	tomlPrintSpecies(out, "molecules", &rh->options.molecules, NULL);
 

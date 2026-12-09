@@ -143,7 +143,8 @@ d, r, doc = compare("1d_restart", "1d", tomlcases.restart, first,
                     ("J.dat", "pops.*.out", "radrate.*.out", "collrate.*.out", "damping.*.out"))
 ck.check('[restart]\nj_file = "J.dat"' in doc, "1d_restart: OLD_J is restart.j_file")
 ck.check('{ file = "../../Atoms/CaII.atom", active = true, initial = "old_populations", '
-         'populations_file = "pops.CA.out" }' in doc, "1d_restart: the active atom starts from its populations")
+         'populations_file = "pops.CA.out", radrate_file = "radrate.CA.out" }' in doc,
+         "1d_restart: the active atom starts from its populations and reads the rates of the earlier run")
 
 # the configuration of the 3-D case (not run)
 d3 = tomlcases.setup(work, "3d_legacy", "3d", "legacy")

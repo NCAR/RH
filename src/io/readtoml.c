@@ -41,11 +41,10 @@
 		  the file store, and ray mode with the memory store and
 		  chemistry.solve_ne = "iteration" is refused); behaviour the
 		  later steps change stays legacy behaviour: J is always
-		  written, so output.j_file is required (until Q-78); restart.j_file, if present, equals
-		  output.j_file (there is one J_FILE; until Q-77); PRD
+		  written, so output.j_file is required (until Q-78); restart.j_file
+		  is read and output.j_file written (Q-77 c); PRD
 		  weights and Imu are in files, metals.out, molecules.out and
-		  brs.out are written, STOP_RH is polled, Jgas.dat in the
-		  working directory restarts, as in a legacy run;
+		  brs.out are written, STOP_RH is polled;
 	   -- chemistry.non_ice = true needs chemistry.non_ice_file (the
 		  molecules.out of a previous run, B-105; Q-74 b), and the file
 		  is an error without it;
@@ -86,7 +85,7 @@ static const char *const setsMD[] = {"a2", "a4", "a6", "a8", "b4", "b6", "b8", "
 /* --- A species entry of the file -- ------------------------------- */
 
 typedef struct {
-	const char         *file, *populations_file;
+	const char         *file, *populations_file, *radrate_file;
 	bool_t              active;
 	enum solution       initial;
 	const toml_datum_t *at;
@@ -516,6 +515,7 @@ bad:
 /* ------- begin -------------------------- readSpecies ------------- */
 
 static const char *const speciesKeys[] = {"file", "active", "initial", "populations_file", NULL};
+static const char *const atomKeys[]    = {"file", "active", "initial", "populations_file", "radrate_file", NULL};
 
 /* One of the arrays of species.atoms or species.molecules: tables, with
    file (required), active, initial and populations_file; the rules that
@@ -538,7 +538,7 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 	for (n = 0; n < arr->u.arr.size; n++) {
 		const toml_datum_t *e     = &arr->u.arr.elem[n];
 		SpeciesTmp         *s     = &(*list)[n];
-		const toml_datum_t *dFile = NULL, *dActive = NULL, *dInitial = NULL, *dPops = NULL;
+		const toml_datum_t *dFile = NULL, *dActive = NULL, *dInitial = NULL, *dPops = NULL, *dRates = NULL;
 
 		s->at      = e;
 		s->initial = LTE_POPULATIONS;
@@ -559,11 +559,11 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 				dInitial = v;
 			else if (!strcmp(name, "populations_file"))
 				dPops = v;
+			else if (isAtom && !strcmp(name, "radrate_file"))
+				dRates = v;
 			else {
-				listStrings(keys, sizeof(keys), speciesKeys);
-				problem(D, v, "unknown key \"%s\" in %s[%d]%s; the keys of an entry are %s", name, what,
-						n + 1, (isAtom && !strcmp(name, "radrate_file")) ? " (step Q-77, not landed)" : "",
-						keys);
+				listStrings(keys, sizeof(keys), isAtom ? atomKeys : speciesKeys);
+				problem(D, v, "unknown key \"%s\" in %s[%d]; the keys of an entry are %s", name, what, n + 1, keys);
 			}
 		}
 		if (dFile == NULL)
@@ -604,6 +604,22 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 				problem(D, dPops, "%s[%d].populations_file is an empty string: give a path", what, n + 1);
 			else
 				s->populations_file = dPops->u.s;
+		}
+		if (dRates != NULL) {
+			if (dRates->type != TOML_STRING)
+				problem(D, dRates, "%s[%d].radrate_file must be a string, not %s", what, n + 1, typeName(dRates));
+			else if (dRates->u.s[0] == '\0')
+				problem(D, dRates, "%s[%d].radrate_file is an empty string: give a path", what, n + 1);
+			else {
+				s->radrate_file = dRates->u.s;
+				if (!s->active)
+					problem(D, dRates, "%s[%d] (%s): radrate_file is for active atoms only (active = true)", what,
+							n + 1, s->file ? s->file : "?");
+				if (get(D, "restart.j_file") == NULL)
+					problem(D, dRates, "%s[%d] (%s): radrate_file is the radiative rates of an earlier run and needs"
+									   " restart.j_file",
+							what, n + 1, s->file ? s->file : "?");
+			}
 		}
 		if (s->initial == OLD_POPULATIONS && dPops == NULL)
 			problem(D, e, "%s[%d] (%s) has initial = \"old_populations\" and no populations_file", what,
@@ -1145,12 +1161,6 @@ static void checkRest(Doc *D)
 	/* --- Restart and the other interim rules -- --------------------- */
 
 	if ((d = get(D, "restart.j_file")) != NULL) {
-		const toml_datum_t *dJ = get(D, "output.j_file");
-
-		if (dJ != NULL && strcmp(d->u.s, dJ->u.s))
-			problem(D, d, "restart.j_file = \"%s\" must equal output.j_file = \"%s\" until step Q-77: there is"
-						  " one J file",
-					d->u.s, dJ->u.s);
 		for (n = 0; n < D->Natoms; n++)
 			if (D->atoms[n].active && D->atoms[n].initial != OLD_POPULATIONS)
 				problem(D, D->atoms[n].at,
@@ -1158,6 +1168,14 @@ static void checkRest(Doc *D)
 						" (with a populations_file); %s does not",
 						D->atoms[n].file ? D->atoms[n].file : "an active atom");
 	}
+	if (get(D, "restart.j_file") == NULL && (d = get(D, "restart.imu_file")) != NULL)
+		problem(D, d, "restart.imu_file is the angle-dependent intensities of the J of an earlier run and needs"
+					  " restart.j_file");
+	if ((d = get(D, "restart.imu_file")) != NULL && d->u.s[0] == '\0')
+		problem(D, d, "restart.imu_file is an empty string: give a path");
+	if ((d = get(D, "restart.jgas_file")) != NULL && d->u.s[0] == '\0')
+		problem(D, d, "restart.jgas_file is an empty string: give a path");
+
 	/* --- [data]: a path made from data.dir must fit the structures --- */
 
 	{
@@ -1225,6 +1243,7 @@ static void fillList(SpeciesList *list, const SpeciesTmp *tmp, int count)
 		list->entry[n].active           = tmp[n].active;
 		list->entry[n].initial          = tmp[n].initial;
 		list->entry[n].populations_file = (tmp[n].populations_file) ? copyString(tmp[n].populations_file) : NULL;
+		list->entry[n].radrate_file     = (tmp[n].radrate_file) ? copyString(tmp[n].radrate_file) : NULL;
 	}
 }
 
@@ -1328,6 +1347,16 @@ static rh_status apply(Doc *D)
 		RH_TRY(setOpt(D, "STARTING_J", "OLD_J"));
 	else
 		RH_TRY(setSynth(D, "STARTING_J", "NEW_J"));
+
+	/* --- The files of an earlier run (Q-77 c): J is read from
+		   restart.j_file and written to output.j_file, J20 is J20.out
+		   for both. The Imu and Jgas of the earlier run are named or not
+		   asked for (Jgas: B-104, a TOML run reads no file that merely
+		   is in the directory) -- ---------------------------------- */
+
+	snprintf(rh->model.input.JRestartFile, sizeof(rh->model.input.JRestartFile), "%s", stringOf(D, "restart.j_file", ""));
+	snprintf(rh->model.input.ImuRestartFile, sizeof(rh->model.input.ImuRestartFile), "%s", stringOf(D, "restart.imu_file", ""));
+	snprintf(rh->model.input.JgasRestartFile, sizeof(rh->model.input.JgasRestartFile), "%s", stringOf(D, "restart.jgas_file", ""));
 	if (get(D, "storage.background.file") == NULL) RH_TRY(setSynth(D, "BACKGROUND_FILE", "background.dat"));
 	rh->model.input.background_store =
 		(!strcmp(stringOf(D, "storage.background.store", "memory"), "file")) ? BG_STORE_FILE : BG_STORE_MEMORY;

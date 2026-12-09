@@ -83,6 +83,7 @@ rh_status restoreRadRate(RHState *rh, Atom *atom)
 	size_t        Nspace = (size_t) rh->atmos.Nspace;
 	const double *from   = atom->radrate_restart;
 
+	if (from == NULL && atom->Nprd == 0) return RH_OK; /* a TOML restart names the rates of atoms with PRD lines only */
 	if (from == NULL)
 		return Fail(rh, RH_E_STATE, routineName, "The radiative rates of atom %s of an earlier run (STARTING_J = OLD_J)"
 												 " were not read: the program reads them after initSolution"

@@ -165,6 +165,23 @@ static rh_status freshSolve(RHState *rh)
 }
 /* ------- end ---------------------------- freshSolve.c ------------ */
 
+/* ------- begin -------------------------- imuRestartFills.c ------- */
+
+bool_t imuRestartFills(RHState *rh)
+{
+	/* --- Whether the Imu of a restart reaches the store through the
+		   program (rhReadRestart) instead of the store opening the file
+		   of the earlier run: a memory store always; the file store only
+		   when the run writes another Imu.dat than the file it restarts
+		   from (that file stays untouched), and not in ray mode, which
+		   writes no Imu and reads the restart file in place -- ------- */
+
+	if (rh->model.input.startJ != OLD_J) return FALSE;
+	if (rh->model.input.imu_store == IMU_STORE_MEMORY) return TRUE;
+	return rh->solver.radiation.updateJ && strcmp(rh->model.input.ImuRestartFile, IMU_FILENAME) != 0;
+}
+/* ------- end ---------------------------- imuRestartFills.c ------- */
+
 /* ------- begin -------------------------- imuRowCount.c ----------- */
 
 long imuRowCount(RHState *rh)
@@ -323,6 +340,7 @@ rh_status initSolution(RHState *rh)
 		rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP) {
 
 		RHImuStore *ist;
+		const char *imuFile;
 		int         mode = IMU_OPEN_NEW;
 		long        Nrows;
 
@@ -345,11 +363,11 @@ rh_status initSolution(RHState *rh)
 		}
 		ist   = rh->solver.radiation.imu_store;
 		Nrows = imuRowCount(rh);
-		if (rh->model.input.startJ == OLD_J && !strcmp(ist->ops->name, "memory")) {
+		if (imuRestartFills(rh)) {
 			if (!rh->solver.radiation.imu_restored) {
 				status = Fail(rh, RH_E_STATE, routineName,
-							  "The Imu of an earlier run (STARTING_J = OLD_J) in memory was not read: the program fills"
-							  " the store before initSolution (rhReadRestart)");
+							  "The Imu of an earlier run (STARTING_J = OLD_J) was not read into the store: the program"
+							  " fills it before initSolution (rhReadRestart)");
 				goto failed;
 			}
 			rh->solver.radiation.imu_restored = FALSE;
@@ -367,11 +385,19 @@ rh_status initSolution(RHState *rh)
 				strcpy(permission, "w+");
 			}
 
-			/* --- The rows: 2 Nrays per PRD wavelength --       -------------- */
+			/* --- The rows: 2 Nrays per PRD wavelength. A restart opens the
+				   file of the earlier run (restart.imu_file), a new run its own -- */
 
-			if (!ist->ops->open(rh, ist, IMU_FILENAME, mode, Nrows, rh->atmos.Nspace)) {
+			imuFile = (mode == IMU_OPEN_NEW) ? IMU_FILENAME : rh->model.input.ImuRestartFile;
+			if (imuFile[0] == '\0') {
+				status = Fail(rh, RH_E_STATE, routineName,
+							  "The Imu of an earlier run (STARTING_J = OLD_J) has no file name: the front end sets it"
+							  " (restart.imu_file)");
+				goto failed;
+			}
+			if (!ist->ops->open(rh, ist, imuFile, mode, Nrows, rh->atmos.Nspace)) {
 				status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
-							  (rh->solver.radiation.updateJ) ? "update" : "input", IMU_FILENAME, permission);
+							  (rh->solver.radiation.updateJ) ? "update" : "input", imuFile, permission);
 				goto failed;
 			}
 		}

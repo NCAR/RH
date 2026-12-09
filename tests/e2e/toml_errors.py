@@ -75,8 +75,10 @@ case("unknown_key", "1d", [rep("threads = 1", "threads = 1\nbogus = 1")], "bogus
      'unknown key "run.bogus"', "the keys of [run] are geometry, mode, threads")
 case("unknown_table", "1d", [rep("[prd]", "[prdx]\na = 1\n[prd]")], "[prdx]",
      'unknown table "prdx"', "the tables are run, ray, atmosphere")
-case("later_step_key", "1d", [rep("[data]", '[restart]\njgas_file = "x"\n\n[data]')], 'jgas_file = "x"',
-     'unknown key "restart.jgas_file"', "Q-77", "the keys of [restart] are j_file")
+case("later_step_key", "1d", [rep("threads = 1", 'threads = 1\nstop_file = "x"')], 'stop_file = "x"',
+     'unknown key "run.stop_file"', "Q-79", "the keys of [run] are geometry, mode, threads")
+case("restart_unknown_key", "1d", [rep("[data]", '[restart]\nbogus = "x"\n\n[data]')], 'bogus = "x"',
+     'unknown key "restart.bogus"', "the keys of [restart] are j_file, imu_file, jgas_file")
 case("wrong_type", "1d", [rep("threads = 1", 'threads = "four"')], 'threads = "four"',
      "run.threads must be an integer, not a string")
 case("integer_too_big", "1d", [rep("threads = 1", "threads = 99999999999")], "threads = 99999999999",
@@ -176,8 +178,26 @@ case("ray_memory_iteration_toml", "1d", [_ne_iter, _memory, add('geometry = "pla
 case("missing_j_file", "1d", [rep('j_file = "J.dat"\n', "")], None, "output.j_file is required until step Q-78")
 case("missing_required_atmosphere", "1d", [rep('[atmosphere]\nfile = "../../Atmos/FALC_82.atmos"\n', "")],
      None, "the key atmosphere.file is required")
-case("restart_j_file_differs", "1d", [rep("[output]", '[restart]\nj_file = "other.dat"\n[output]')],
-     'j_file = "other.dat"', 'restart.j_file = "other.dat" must equal output.j_file = "J.dat"')
+_restart = rep("[output]", '[restart]\nj_file = "J.dat"\n[output]')
+case("restart_imu_file_without_j_file", "1d", [rep("[output]", '[restart]\nimu_file = "Imu.dat"\n[output]')],
+     'imu_file = "Imu.dat"', "restart.imu_file is the angle-dependent intensities of the J of an earlier run and needs"
+     " restart.j_file")
+case("restart_imu_file_empty", "1d", [rep("[output]", '[restart]\nj_file = "J.dat"\nimu_file = ""\n[output]')],
+     'imu_file = ""', "restart.imu_file is an empty string")
+case("restart_jgas_file_empty", "1d", [rep("[output]", '[restart]\njgas_file = ""\n[output]')],
+     'jgas_file = ""', "restart.jgas_file is an empty string")
+case("radrate_file_passive", "1d", [_restart, rep('{ file = "../../Atoms/C.atom" }',
+                                                  '{ file = "../../Atoms/C.atom", radrate_file = "r.out" }')],
+     'radrate_file = "r.out"', "radrate_file is for active atoms only")
+case("radrate_file_without_restart", "1d", [rep('{ file = "../../Atoms/C.atom" }',
+                                                '{ file = "../../Atoms/C.atom", active = true, radrate_file = "r.out" }')],
+     'radrate_file = "r.out"', "radrate_file is the radiative rates of an earlier run and needs restart.j_file")
+case("radrate_file_empty", "1d", [_restart, rep('{ file = "../../Atoms/C.atom" }',
+                                                '{ file = "../../Atoms/C.atom", active = true, radrate_file = "" }')],
+     'radrate_file = ""', "species.atoms[2].radrate_file is an empty string")
+case("molecule_radrate_file", "1d", [rep('{ file = "../../Molecules/H2.molecule" }',
+                                         '{ file = "../../Molecules/H2.molecule", radrate_file = "r.out" }')],
+     'radrate_file = "r.out"', 'unknown key "radrate_file" in species.molecules[1]')
 case("restart_needs_old_populations", "1d", [rep("[output]", '[restart]\nj_file = "J.dat"\n[output]')],
      None, "restart.j_file is set, so every active atom must have initial = \"old_populations\"")
 case("non_ice", "1d", [rep("[wavelengths]", "[chemistry]\nnon_ice = true\n[wavelengths]")], "non_ice = true",

@@ -232,6 +232,11 @@ void tomlPrintSpecies(FILE *out, const char *name, const SpeciesList *list,
 			strcat(text, ", populations_file = ");
 			strcat(text, q);
 		}
+		if (e->radrate_file) {
+			tomlFmtString(q, sizeof(q), e->radrate_file);
+			strcat(text, ", radrate_file = ");
+			strcat(text, q);
+		}
 		strcat(text, " }");
 
 		/* --- An entry with a comment is on a line of its own, the
