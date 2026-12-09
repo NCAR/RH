@@ -71,8 +71,8 @@ typedef struct {
 	double **J_restart, **J20_restart; /* J and J20 of an earlier run (STARTING_J = OLD_J), read by the
 										  program (rhReadRestart) before initSolution, which adopts them
 										  as J and J20 (Q-77 b) */
-	bool_t imu_restored;               /* the program filled the memory Imu store from the file of an
-										  earlier run (rhReadRestart); initSolution does not reset it */
+	bool_t imu_restored;               /* the program filled the Imu store from the file of an
+										  earlier run (rhReadRestart, imuRestartFills); initSolution does not reset it */
 	int  NJgasFixed;                   /* number of rows of Jgas_fixed (N-27) */
 	int *PRDrow;                       /* N-27: -1 wavelength without PRD line, else the row of Jgas_fixed
 										  of a PRD wavelength a wavelength without PRD line can reach,
@@ -140,7 +140,8 @@ RH_NODISCARD rh_status Opacity(RHState *rh, int nspect, int mu, bool_t top_to_bo
 void                   Planck(int Nspace, double *T, double lambda0, double *Bnu);
 
 RH_NODISCARD rh_status writeJlambda(RHState *rh, int nspect, double *J);
-long                   imuRowCount(RHState *rh); /* rows of the Imu store: 2 Nrays per PRD wavelength */
+long                   imuRowCount(RHState *rh);     /* rows of the Imu store: 2 Nrays per PRD wavelength */
+bool_t                 imuRestartFills(RHState *rh); /* the Imu of a restart is put into the store by the program (Q-77 c) */
 RH_NODISCARD rh_status writeJ20lambda(RHState *rh, int nspect, double *J20);
 RH_NODISCARD rh_status writeJgas(RHState *rh, double **Jgas); /* rh_io (io/jgasfile.c) */
 RH_NODISCARD rh_status jgasWrite(RHState *rh);                /* writeJgas where writeSpectrum wrote it before (Q-76 d) */
@@ -154,7 +155,7 @@ long                   prdhIndex(RHState *rh, int nspect, int mu, int to_obs, in
 RH_NODISCARD rh_status initJgasLocks(RHState *rh);
 void                   freeJgasBuffer(void);
 void                   freeJgasLocks(RHState *rh);
-RH_NODISCARD rh_status readJgas(RHState *rh, double **Jgas); /* rh_io */
+RH_NODISCARD rh_status readJgas(RHState *rh, const char *file, double **Jgas); /* rh_io */
 
 RH_NODISCARD rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
 RH_NODISCARD rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);

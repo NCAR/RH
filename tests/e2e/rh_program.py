@@ -434,7 +434,8 @@ ray_fails("1d: a wavelength beyond the grid", "1d", swap("wavelengths = []", "wa
           "Illegal value of wave_index[n]: 99999")
 ray_fails("1d: a negative wavelength", "1d", swap("wavelengths = []", "wavelengths = [-1]"), EXIT_FATAL,
           "Illegal value of wave_index[n]:   -1")
-ray_fails("1d: without restart.j_file", "1d", swap('[restart]\nj_file = "J.dat"\n\n', ""), EXIT_FATAL,
+ray_fails("1d: without restart.j_file", "1d",
+          lambda t: re.sub(r', radrate_file = "[^"]*"', "", swap('[restart]\nj_file = "J.dat"\n\n', "")(t)), EXIT_FATAL,
          'run.mode = "ray" needs restart.j_file')
 dd = ray_toml("1d", swap('mode = "ray"\n', ""))
 r = execute(a.rh, dd, args=("run.toml",), timeout=60)

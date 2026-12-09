@@ -92,9 +92,10 @@ typedef struct {
 	const char   *program; /* argv[0]: the routine name of the messages that
 							  named the program (ray mode, Q-73 c); NULL in a
 							  client of the library */
-	bool_t restartJgas;    /* initSolution reads Jgas.dat from the working
-							  directory if it is there (the programs, set by
-							  setOptions; a library solve does not, Q-67) */
+	bool_t restartJgas;    /* the legacy front end: Jgas.dat of the working directory is read if it
+							  is there, and the core says if it is not (set by readInput for a keyword
+							  file; TOML reads restart.jgas_file only when named, Q-77 c; a library
+							  solve does not, Q-67) */
 	FILE *logfile;
 } CommandLine;
 
@@ -116,13 +117,15 @@ typedef struct {
 	   no fourth field -- ------------------------------------------ */
 
 typedef struct {
-	char          *file;
-	bool_t         active;
-	enum solution  initial;
-	char          *populations_file;
-	RHPopsRestart *restart; /* what the program read from populations_file
-							   (rhReadPopsRestart); owned by the entry, which
-							   the atom or molecule borrows it from (Q-77) */
+	char         *file;
+	bool_t        active;
+	enum solution initial;
+	char         *populations_file;
+	char         *radrate_file; /* atoms: the radiative rates of an earlier run (restart.j_file), NULL: none
+								   named (the legacy front end derives radrate.XX.out from the atom ID) */
+	RHPopsRestart *restart;     /* what the program read from populations_file
+								   (rhReadPopsRestart); owned by the entry, which
+								   the atom or molecule borrows it from (Q-77) */
 } SpeciesEntry;
 
 typedef struct {
@@ -231,6 +234,12 @@ typedef struct {
 		geometry_output[MAX_VALUE_LENGTH],
 		opac_output[MAX_VALUE_LENGTH],
 		JFile[MAX_VALUE_LENGTH],
+		JRestartFile[MAX_VALUE_LENGTH],    /* the J file of an earlier run, read with STARTING_J = OLD_J:
+											  JFile for the legacy front end, restart.j_file for TOML (Q-77 c) */
+		ImuRestartFile[MAX_VALUE_LENGTH],  /* its Imu (angle-dependent PRD): Imu.dat for the legacy front end,
+											  restart.imu_file, empty if not named */
+		JgasRestartFile[MAX_VALUE_LENGTH], /* its Jgas (hybrid PRD): Jgas.dat for the legacy front end (which
+											  probes for it, restartJgas), restart.jgas_file, empty: none */
 		background_File[MAX_VALUE_LENGTH],
 		background_ray_File[MAX_VALUE_LENGTH],
 		H_atom[MAX_VALUE_LENGTH],
@@ -384,6 +393,9 @@ RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const 
 	   writeRadRate writes; preadFull (filestore.c) reads count bytes
 	   at offset, in pieces, retrying: count, or 0 with errno set -- --- */
 
+void                   legacyRestartNames(RHState *rh);
+char                  *legacyRadrateFile(RHState *rh, const char *atomFile);
+void                   legacyRadrateFiles(RHState *rh);
 RH_NODISCARD rh_status rhReadRestart(RHState *rh);
 RH_NODISCARD rh_status rhReadRadrateRestart(RHState *rh);
 RH_NODISCARD rh_status readRadrateFile(RHState *rh, const char *file, size_t Nvalues, double **rates);

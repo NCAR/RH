@@ -23,7 +23,7 @@
 
 /* ------- begin -------------------------- readJgas.c -------------- */
 
-rh_status readJgas(RHState *rh, double **Jgas)
+rh_status readJgas(RHState *rh, const char *file, double **Jgas)
 {
 	const char routineName[] = "readJgas";
 
@@ -32,12 +32,12 @@ rh_status readJgas(RHState *rh, double **Jgas)
 	FILE     *fp;
 
 	recordsize = (size_t) rh->atmos.Nspace * rh->model.spectrum.Nspect;
-	if ((fp = fopen("Jgas.dat", "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Cannot open Jgas.dat for reading (%s)",
+	if ((fp = fopen(file, "r")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Cannot open %s for reading (%s)", file,
 					strerror(errno));
 	}
 	if (fread(&(Jgas[0][0]), sizeof(double), recordsize, fp) != recordsize) {
-		result = Fail(rh, RH_E_DATA, routineName, "Error reading Jgas.dat (%zu values expected)",
+		result = Fail(rh, RH_E_DATA, routineName, "Error reading %s (%zu values expected)", file,
 					  recordsize);
 		fclose(fp);
 		return result;
@@ -85,17 +85,21 @@ rh_status jgasReadRestart(RHState *rh)
 	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
 
 	/* --- Only where initSolution would use it: the hybrid PRD
-		   approximation with active PRD lines, restart requested and
-		   the file there (initSolution says if it is not) -- ---------- */
+		   approximation with active PRD lines and a file asked for
+		   (JgasRestartFile: the legacy front end names Jgas.dat and
+		   probes for it, restartJgas, initSolution says if it is not
+		   there; TOML names it in restart.jgas_file and a file that is
+		   not there is an error, B-104, Q-77 c) -- ------------------- */
 
 	if (rh->model.NPRDactive <= 0 || rh->model.input.PRD_angle_dep != PRD_ANGLE_APPROX ||
-		!rh->commandline.restartJgas)
+		rh->model.input.JgasRestartFile[0] == '\0')
 		return RH_OK;
-	if ((fp = fopen("Jgas.dat", "r")) == NULL) return RH_OK;
-	fclose(fp);
-
+	if (rh->commandline.restartJgas) {
+		if ((fp = fopen(rh->model.input.JgasRestartFile, "r")) == NULL) return RH_OK;
+		fclose(fp);
+	}
 	RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.Jgas_restart));
-	status = readJgas(rh, rh->solver.radiation.Jgas_restart);
+	status = readJgas(rh, rh->model.input.JgasRestartFile, rh->solver.radiation.Jgas_restart);
 	if (status != RH_OK) freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
 	return status;
 }

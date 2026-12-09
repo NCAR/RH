@@ -240,16 +240,24 @@ static void testJgasFile(void)
 	CHECK(openFds() == nopen, "%s", "jgasWrite leaves a file open");
 
 	/* the restart: not asked for, not the approximation, no file, then the file */
-	rad->Jgas                   = NULL;
-	rh->commandline.restartJgas = FALSE;
-	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart == NULL, "%s", "jgasReadRestart not asked for");
+	rad->Jgas                          = NULL;
+	rh->commandline.restartJgas        = FALSE;
+	rh->model.input.JgasRestartFile[0] = '\0';
+	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart == NULL, "%s", "jgasReadRestart not asked for (no name)");
+	strcpy(rh->model.input.JgasRestartFile, "Jgas.dat");
 	rh->commandline.restartJgas = TRUE;
 	rh->model.NPRDactive        = 0;
 	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart == NULL, "%s", "jgasReadRestart without PRD lines");
 	rh->model.NPRDactive = 1;
 	rename("Jgas.dat", "Jgas.saved");
-	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart == NULL, "%s", "jgasReadRestart without the file");
+	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart == NULL, "%s",
+		  "jgasReadRestart of the legacy front end without the file: it probes");
+	rh->commandline.restartJgas = FALSE; /* TOML: named, so a file that is not there is an error (B-104) */
+	expectError(jgasReadRestart(rh), RH_E_DATA, "readJgas", "Cannot open Jgas.dat for reading", nopen,
+				"jgasReadRestart of a named file that is not there");
 	rename("Jgas.saved", "Jgas.dat");
+	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart != NULL, "%s", "jgasReadRestart of a named file, TOML");
+	rh->commandline.restartJgas = TRUE;
 	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart != NULL, "%s", "jgasReadRestart");
 	if (rad->Jgas_restart != NULL) {
 		int same = 1;
@@ -291,13 +299,25 @@ static void testRestartFiles(void)
 	int             saveNPRD = rh->model.NPRDactive;
 
 	for (k = 0; k < NSPECT * NSPACE; k++) values[k] = 0.5 + k;
-	rh->model.NPRDactive   = 0; /* no Jgas, no Imu */
-	rh->model.input.startJ = OLD_J;
+	rh->model.NPRDactive            = 0; /* no Jgas, no Imu */
+	rh->model.input.startJ          = OLD_J;
+	rh->model.input.JRestartFile[0] = '\0';
+	rad->updateJ                    = TRUE;
+	expectError(rhReadRestart(rh), RH_E_INPUT, "rhReadRestart", "needs the J file of the earlier run (restart.j_file)",
+				nopen, "a restart without a J file name");
 	strcpy(rh->model.input.JFile, "J.test");
-	rad->updateJ = TRUE;
+	strcpy(rh->model.input.JRestartFile, "J.test");
 
 	expectError(rhReadRestart(rh), RH_E_DATA, "rhReadRestart", "Unable to open input file J.test with permission r+", nopen,
 				"J.dat missing");
+
+	/* the file written is not the one read (Q-77 c): the restart file is only read */
+	strcpy(rh->model.input.JFile, "J.other");
+	CHECK(rhReadRestart(rh) == RH_E_DATA && strstr(rh->error.message, "input file J.test with permission r") != NULL &&
+			  strstr(rh->error.message, "r+") == NULL,
+		  "%s", "J.dat missing, another file written: permission r");
+	ClearError(rh);
+	strcpy(rh->model.input.JFile, "J.test");
 	rad->updateJ = FALSE;
 	CHECK(rhReadRestart(rh) == RH_E_DATA && strstr(rh->error.message, "permission r") != NULL &&
 			  strstr(rh->error.message, "r+") == NULL,
@@ -315,6 +335,17 @@ static void testRestartFiles(void)
 			  rad->J_restart[1][0] == values[NSPACE] && rad->J20_restart == NULL,
 		  "%s", "J_restart values");
 	CHECK(openFds() == nopen, "%s", "rhReadRestart left a file open");
+
+	/* --- The Imu of an earlier run needs its name when PRD lines are active
+		   and the angle dependence is full (a TOML restart without imu_file) --- */
+
+	rh->model.NPRDactive              = 1;
+	rh->model.input.PRD_angle_dep     = PRD_ANGLE_DEP;
+	rh->model.input.ImuRestartFile[0] = '\0';
+	expectError(rhReadRestart(rh), RH_E_INPUT, "rhReadRestart", "(restart.imu_file)", nopen, "no name for the Imu");
+	rh->model.NPRDactive          = 0;
+	rh->model.input.PRD_angle_dep = PRD_ANGLE_AVER;
+	freeMatrixClear(rh, (void ***) &rad->J_restart);
 
 	rh->model.input.backgr_pol = TRUE;
 	expectError(rhReadRestart(rh), RH_E_DATA, "rhReadRestart", "Unable to open input file J20.out with permission r+", nopen,
@@ -369,8 +400,11 @@ static void testRestartFiles(void)
 
 	expectError(rhReadRadrateRestart(rh), RH_E_DATA, "readRadRate", "Unable to open input file radrate.H.out", nopen,
 				"radiative rates missing");
+	CHECK(restoreRadRate(rh, &atom) == RH_OK, "%s", "no rates attached, no PRD lines: nothing to restore (TOML)");
+	atom.Nprd = 1;
 	expectError(restoreRadRate(rh, &atom), RH_E_STATE, "restoreRadRate", "rhReadRadrateRestart", nopen,
 				"radiative rates not attached");
+	atom.Nprd = 0;
 	CHECK_OK(writeRadRate(rh, &atom));
 	CHECK_OK(rhReadRadrateRestart(rh));
 	CHECK(atom.radrate_restart != NULL && atom.radrate_restart[0] == 1.0 && atom.radrate_restart[NSPACE + 2] == 2.2 &&
@@ -455,6 +489,8 @@ static void testImuRestart(void)
 	rh->model.input.imu_store     = IMU_STORE_MEMORY;
 	rh->model.input.startJ        = OLD_J;
 	strcpy(rh->model.input.JFile, "J.test");
+	strcpy(rh->model.input.JRestartFile, "J.test");
+	strcpy(rh->model.input.ImuRestartFile, IMU_FILENAME);
 	rad->updateJ = FALSE;
 	CHECK(imuRowCount(rh) == NROWS, "%s", "imuRowCount of the test spectrum");
 
@@ -489,7 +525,45 @@ static void testImuRestart(void)
 	remove(IMU_FILENAME);
 	expectError(rhReadRestart(rh), RH_E_DATA, "rhReadRestart", "Unable to open input file Imu.dat", nopen, "Imu.dat missing");
 
+	/* --- The file store of a run that writes another Imu.dat than the file it
+		   restarts from (Q-77 c): filled from the restart file, which stays as
+		   it was; the same names, and ray mode, leave the file to the store -- */
+
 	imuStoreDestroy(&rad->imu_store);
+	rh->model.input.imu_store = IMU_STORE_FILE;
+	rh->solver.factories.imu  = fileImuStoreCreate;
+	rad->updateJ              = TRUE;
+	strcpy(rh->model.input.ImuRestartFile, "Imu.old");
+	writeBytes("Imu.old", rows, sizeof(rows));
+	CHECK(imuRestartFills(rh), "%s", "the file store of a restart under another name is filled by the program");
+	CHECK_OK(rhReadRestart(rh));
+	ist = rad->imu_store;
+	CHECK(ist != NULL && rad->imu_restored && !strcmp(ist->ops->name, "file"), "%s", "the Imu is in a file store, marked filled");
+	{
+		char   back[sizeof(rows) + 1]; /* one byte more than the file should have */
+		FILE  *fp = fopen(IMU_FILENAME, "r");
+		size_t n  = (fp != NULL) ? fread(back, 1, sizeof(back), fp) : 0;
+
+		if (fp != NULL) fclose(fp);
+		CHECK(n == sizeof(rows) && !memcmp(back, rows, sizeof(rows)), "%s", "a new Imu.dat has the rows of the restart file");
+		fp = fopen("Imu.old", "r");
+		n  = (fp != NULL) ? fread(back, 1, sizeof(back), fp) : 0;
+		if (fp != NULL) fclose(fp);
+		CHECK(n == sizeof(rows) && !memcmp(back, rows, sizeof(rows)), "%s", "the restart file is as it was");
+	}
+	strcpy(rh->model.input.ImuRestartFile, IMU_FILENAME);
+	CHECK(!imuRestartFills(rh), "%s", "the file store of a restart under its own name opens the file itself");
+	strcpy(rh->model.input.ImuRestartFile, "Imu.old");
+	rad->updateJ = FALSE;
+	CHECK(!imuRestartFills(rh), "%s", "ray mode reads the restart file in place");
+	rad->updateJ             = TRUE;
+	rh->solver.factories.imu = NULL;
+	remove("Imu.old");
+	remove(IMU_FILENAME);
+
+	imuStoreDestroy(&rad->imu_store);
+	CHECK(openFds() == nopen, "%s", "rhReadRestart into a file store left a file open once the store is closed");
+	rh->model.input.imu_store = IMU_STORE_MEMORY;
 	freeMatrixClear(rh, (void ***) &rad->J_restart);
 	remove("J.test");
 	rh->model.spectrum.as         = save_as;
@@ -506,10 +580,10 @@ static void testJ(void)
 	char   bytes[3 * sizeof(double)] = {0};
 	int    nopen                     = openFds();
 
-	expectError(readJgas(rh, Jgas), RH_E_DATA, "readJgas", "Cannot open Jgas.dat for reading",
+	expectError(readJgas(rh, "Jgas.dat", Jgas), RH_E_DATA, "readJgas", "Cannot open Jgas.dat for reading",
 				nopen, "Jgas.dat missing");
 	writeBytes("Jgas.dat", bytes, sizeof(bytes));
-	expectError(readJgas(rh, Jgas), RH_E_DATA, "readJgas", "Error reading Jgas.dat (12 values",
+	expectError(readJgas(rh, "Jgas.dat", Jgas), RH_E_DATA, "readJgas", "Error reading Jgas.dat (12 values",
 				nopen, "Jgas.dat too short");
 	remove("Jgas.dat");
 

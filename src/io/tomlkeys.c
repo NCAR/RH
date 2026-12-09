@@ -184,6 +184,8 @@ const KeyDef tomlKeys[] = {
 	{"storage.imu.store", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [restart] */
 	{"restart.j_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"restart.imu_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"restart.jgas_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [output] */
 	{"output.atmos_file", K_STRING, "ATMOS_OUTPUT", NULL, 0, 0},
 	{"output.geometry_file", K_STRING, "GEOMETRY_OUTPUT", NULL, 0, 0},
@@ -237,8 +239,6 @@ const int tomlNtables = (int) (sizeof(tomlTables) / sizeof(tomlTables[0]));
 const LaterDef tomlLater[] = {{"run.stop_file", "Q-79"},
 							  {"abundances.scale", "F-14"},
 							  {"abundances.override", "F-13"},
-							  {"restart.jgas_file", "Q-77"},
-							  {"restart.imu_file", "Q-77"},
 							  {"output.dir", "Q-78"},
 							  {"output.metals", "Q-78"},
 							  {"output.molecules", "Q-78"},

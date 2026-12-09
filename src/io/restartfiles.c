@@ -29,6 +29,7 @@
 #include "error.h"
 #include "inputs.h"
 #include "store.h"
+#include "species.h"
 #include "xdr.h"
 #include "state.h"
 
@@ -62,31 +63,38 @@ static rh_status readJRestart(RHState *rh)
 {
 	const char routineName[] = "rhReadRestart";
 
-	int         fd_J = -1, fd_J20 = -1, oflag;
-	const char *permission;
+	int         fd_J = -1, fd_J20 = -1, oflag_J, oflag_J20;
+	const char *permission_J, *permission_J20;
 	rh_status   status = RH_OK;
 
 	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J_restart);
 	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J20_restart);
 	if (rh->model.input.startJ != OLD_J) return RH_OK;
+	if (rh->model.input.JRestartFile[0] == '\0')
+		return Fail(rh, RH_E_INPUT, routineName,
+					"A restart (STARTING_J = OLD_J) needs the J file of the earlier run (restart.j_file)");
 
 	/* --- The permission initSolution opened the files with: read and
 		   write for a run that rewrites them, so that a file that
-		   could not be written fails at the start -- --------------- */
+		   could not be written fails at the start. A J file that the run
+		   does not write (restart.j_file is not output.j_file) is only
+		   read; J20.out is read and written under its fixed name -- --- */
 
-	if (rh->solver.radiation.updateJ) {
-		permission = "r+";
-		oflag      = O_RDWR;
+	permission_J20 = rh->solver.radiation.updateJ ? "r+" : "r";
+	oflag_J20      = rh->solver.radiation.updateJ ? O_RDWR : O_RDONLY;
+	if (rh->solver.radiation.updateJ && !strcmp(rh->model.input.JRestartFile, rh->model.input.JFile)) {
+		permission_J = "r+";
+		oflag_J      = O_RDWR;
 	} else {
-		permission = "r";
-		oflag      = O_RDONLY;
+		permission_J = "r";
+		oflag_J      = O_RDONLY;
 	}
-	if ((fd_J = open(rh->model.input.JFile, oflag)) == -1)
+	if ((fd_J = open(rh->model.input.JRestartFile, oflag_J)) == -1)
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s",
-					rh->model.input.JFile, permission);
-	if (rh->model.input.backgr_pol && (fd_J20 = open(J20_DOT_OUT, oflag)) == -1) {
+					rh->model.input.JRestartFile, permission_J);
+	if (rh->model.input.backgr_pol && (fd_J20 = open(J20_DOT_OUT, oflag_J20)) == -1) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s", J20_DOT_OUT,
-					  permission);
+					  permission_J20);
 		goto done;
 	}
 	RH_TRY_GOTO(status, done,
@@ -111,16 +119,22 @@ done:
 
 static rh_status readImuRestart(RHState *rh)
 {
-	/* --- The Imu of an earlier run, for a memory store: the file store
-		   opens the file itself (initSolution). The store is made and
-		   opened here, filled row by row (the footprint is the whole
-		   Imu anyway) and marked for initSolution, which skips its
-		   reset and open. The file must have the size of the store -- */
+	/* --- The Imu of an earlier run, for a store that does not open the
+		   restart file itself (imuRestartFills: a memory store, and the
+		   file store of a run that writes another Imu.dat than the file it
+		   restarts from, which stays untouched). The store is made and
+		   opened here (memory: nothing named; file: a new Imu.dat), filled
+		   row by row (the footprint of the memory store is the whole Imu
+		   anyway) and marked for initSolution, which skips its reset and
+		   open. The file must have the size of the store. The file store
+		   of a restart under its own name opens the file itself
+		   (initSolution) -- --------------------------------------------- */
 
 	const char routineName[] = "rhReadRestart";
 
 	RHImuStore *ist;
 	struct stat st;
+	bool_t      memory;
 	long        Nrows, row;
 	size_t      recordsize = (size_t) rh->atmos.Nspace * sizeof(double);
 	double     *buffer;
@@ -128,35 +142,50 @@ static rh_status readImuRestart(RHState *rh)
 	rh_status   status = RH_OK;
 
 	rh->solver.radiation.imu_restored = FALSE;
-	if (rh->model.input.startJ != OLD_J || rh->model.NPRDactive <= 0 || rh->model.input.PRD_angle_dep != PRD_ANGLE_DEP ||
-		rh->model.input.imu_store != IMU_STORE_MEMORY)
+	if (rh->model.input.startJ != OLD_J || rh->model.NPRDactive <= 0 || rh->model.input.PRD_angle_dep != PRD_ANGLE_DEP)
 		return RH_OK;
+	if (rh->model.input.ImuRestartFile[0] == '\0')
+		return Fail(rh, RH_E_INPUT, routineName,
+					"A restart with prd.angle_dependence = \"full\" and active PRD lines needs the angle-dependent"
+					" intensities of the earlier run (restart.imu_file)");
+	if (!imuRestartFills(rh)) return RH_OK; /* the file store opens it (initSolution) */
 
-	if (rh->solver.radiation.imu_store == NULL) rh->solver.radiation.imu_store = memoryImuStoreCreate();
+	memory = (rh->model.input.imu_store == IMU_STORE_MEMORY);
+	if (rh->solver.radiation.imu_store == NULL) {
+		if (memory)
+			rh->solver.radiation.imu_store = memoryImuStoreCreate();
+		else if (rh->solver.factories.imu != NULL)
+			rh->solver.radiation.imu_store = rh->solver.factories.imu();
+		else
+			return Fail(rh, RH_E_STATE, routineName, "The Imu has no file store: the program makes it (rhAttachStores)");
+	}
 	ist = rh->solver.radiation.imu_store;
-	if (strcmp(ist->ops->name, "memory") != 0)
-		return Fail(rh, RH_E_STATE, routineName, "The Imu store is a %s store, but storage.imu.store asks for memory",
-					ist->ops->name);
+	if (strcmp(ist->ops->name, memory ? "memory" : "file") != 0)
+		return Fail(rh, RH_E_STATE, routineName, "The Imu store is a %s store, but storage.imu.store asks for %s",
+					ist->ops->name, memory ? "memory" : "file");
 	ist->ops->reset(ist);
 	Nrows = imuRowCount(rh);
 
-	if ((fd = open(IMU_FILENAME, O_RDONLY)) == -1)
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission r", IMU_FILENAME);
+	if ((fd = open(rh->model.input.ImuRestartFile, O_RDONLY)) == -1)
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission r",
+					rh->model.input.ImuRestartFile);
 	if (fstat(fd, &st) != 0) {
-		status = Fail(rh, RH_E_DATA, routineName, "Error reading file: cannot get the size of %s (%s)", IMU_FILENAME,
-					  strerror(errno));
+		status = Fail(rh, RH_E_DATA, routineName, "Error reading file: cannot get the size of %s (%s)",
+					  rh->model.input.ImuRestartFile, strerror(errno));
 		goto done;
 	}
 	if ((long long) st.st_size != (long long) Nrows * (long long) recordsize) {
 		status = Fail(rh, RH_E_DATA, routineName,
-					  "Error reading file: %s has %lld bytes, the memory store holds %ld rows of %zu bytes (%lld bytes)%s",
-					  IMU_FILENAME, (long long) st.st_size, Nrows, recordsize, (long long) Nrows * (long long) recordsize,
+					  "Error reading file: %s has %lld bytes, the %s store holds %ld rows of %zu bytes (%lld bytes)%s",
+					  rh->model.input.ImuRestartFile, (long long) st.st_size, ist->ops->name, Nrows, recordsize,
+					  (long long) Nrows * (long long) recordsize,
 					  (rh->commandline.mode == RUN_MODE_RAY) ? " (ray mode: the main run had more rays; B-114)" : "");
 		goto done;
 	}
 	if (!ist->ops->open(rh, ist, IMU_FILENAME, IMU_OPEN_NEW, Nrows, rh->atmos.Nspace)) {
-		status = Fail(rh, RH_E_NOMEM, routineName, "Unable to keep the Imu of %ld rows of %d values in memory", Nrows,
-					  rh->atmos.Nspace);
+		status = memory ? Fail(rh, RH_E_NOMEM, routineName, "Unable to keep the Imu of %ld rows of %d values in memory",
+							   Nrows, rh->atmos.Nspace)
+						: Fail(rh, RH_E_DATA, routineName, "Unable to open update file %s with permission w+", IMU_FILENAME);
 		goto done;
 	}
 	buffer = (double *) mallocOrAbort(recordsize);
@@ -179,6 +208,62 @@ done:
 	return status;
 }
 /* ------- end ---------------------------- readImuRestart.c -------- */
+
+/* ------- begin -------------------------- legacyRadrateFile.c ---- */
+
+char *legacyRadrateFile(RHState *rh, const char *atomFile)
+{
+	/* --- radrate.<ID>.out of the atom file, as the legacy program names
+		   the rates of an atom (writeRadRate): the atom ID is its first
+		   token, which parseAtomFile reads (passive: no collision data).
+		   NULL, with the error cleared, if the file cannot be parsed -- */
+
+	ParsedAtom pa;
+	char       name[32];
+	char      *copy = NULL;
+
+	if (parseAtomFile(rh, atomFile, FALSE, &pa) == RH_OK && pa.file.present) {
+		snprintf(name, sizeof(name), (pa.ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", pa.ID);
+		copy = (char *) mallocOrAbort(strlen(name) + 1);
+		strcpy(copy, name);
+	}
+	ClearError(rh);
+	freeParsedAtom(rh, &pa);
+	return copy;
+}
+
+void legacyRadrateFiles(RHState *rh)
+{
+	/* --- For --show-config of a keyword file with STARTING_J = OLD_J:
+		   the names the restart reads, in the list that is printed.
+		   Not for a TOML configuration, which names its own -- -------- */
+
+	int n;
+
+	if (rh->options.toml || rh->model.input.startJ != OLD_J) return;
+	for (n = 0; n < rh->options.atoms.count; n++) {
+		SpeciesEntry *e = &rh->options.atoms.entry[n];
+
+		if (e->active && e->radrate_file == NULL) e->radrate_file = legacyRadrateFile(rh, e->file);
+	}
+}
+/* ------- end ---------------------------- legacyRadrateFile.c ---- */
+
+/* ------- begin -------------------------- legacyRestartNames.c --- */
+
+void legacyRestartNames(RHState *rh)
+{
+	/* --- The files of an earlier run, as the keyword file front end
+		   names them: J_FILE (read and written), Imu.dat, and Jgas.dat
+		   of the working directory, which it probes for (B-104). A TOML
+		   configuration names them in [restart] -- ----------------- */
+
+	snprintf(rh->model.input.JRestartFile, sizeof(rh->model.input.JRestartFile), "%s", rh->model.input.JFile);
+	snprintf(rh->model.input.ImuRestartFile, sizeof(rh->model.input.ImuRestartFile), "%s", IMU_FILENAME);
+	snprintf(rh->model.input.JgasRestartFile, sizeof(rh->model.input.JgasRestartFile), "%s", "Jgas.dat");
+	rh->commandline.restartJgas = TRUE;
+}
+/* ------- end ---------------------------- legacyRestartNames.c --- */
 
 /* ------- begin -------------------------- rhReadRestart.c --------- */
 
@@ -227,19 +312,37 @@ rh_status rhReadRadrateRestart(RHState *rh)
 		   (radrateRestartNeeded), from radrate.XX.out as the core named
 		   it. The next call replaces what an earlier one read -- ---- */
 
-	char   ratesfile[15];
-	Atom  *atom;
-	int    n;
-	size_t Nvalues;
+	char        ratesfile[15];
+	const char *file;
+	Atom       *atom;
+	int         n;
+	size_t      Nvalues;
 
 	for (n = 0; n < rh->model.Natom; n++) {
 		atom = &rh->model.atoms[n];
 		free(atom->radrate_restart);
 		atom->radrate_restart = NULL;
 		if (!radrateRestartNeeded(rh, atom)) continue;
-		sprintf(ratesfile, (atom->ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", atom->ID);
+
+		/* --- The file the atom's entry names (radrate_file); the legacy
+			   front end names radrate.XX.out. A TOML restart of an atom
+			   with PRD lines must name it; another atom's rates are read
+			   if named only (the core restores none for it, Q-77 c) -- */
+
+		file = (n < rh->options.atoms.count) ? rh->options.atoms.entry[n].radrate_file : NULL;
+		if (file == NULL && !rh->options.toml) {
+			sprintf(ratesfile, (atom->ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", atom->ID);
+			file = ratesfile;
+		}
+		if (file == NULL) {
+			if (atom->Nprd == 0) continue;
+			return Fail(rh, RH_E_INPUT, "rhReadRadrateRestart",
+						"A restart with active PRD lines needs the radiative rates of atom %s, which has PRD lines of"
+						" its own: name the file of the earlier run in radrate_file of its entry in species.atoms",
+						atom->ID);
+		}
 		Nvalues = 2 * ((size_t) atom->Nline + (size_t) atom->Ncont) * (size_t) rh->atmos.Nspace;
-		RH_TRY(readRadrateFile(rh, ratesfile, Nvalues, &atom->radrate_restart));
+		RH_TRY(readRadrateFile(rh, file, Nvalues, &atom->radrate_restart));
 	}
 	return RH_OK;
 }

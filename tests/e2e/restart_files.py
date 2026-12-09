@@ -19,6 +19,14 @@ writes Imu.dat) leaves J.dat, Imu.dat, pops.CA.out and radrate.CA.out. Then:
    POLARIZATION) or no filled Imu store gets RH_E_STATE from initSolution
    (the driver twosolves, RH_TWO_SOLVES_OMIT).
 
+Q-77 c: restart files under other names than the first run wrote (restart.j_file
+!= output.j_file, restart.imu_file other than Imu.dat, populations and rates), for
+the 1-D case with the field: the same spectrum and J, the restart files untouched
+and a restart file named but absent stops at the program's reader with status 70.
+For the PRD_ANGLE_DEP case: the memory store reads restart.imu_file, the file store
+writes its own Imu.dat and leaves the restart file as it was, and restart files the
+run does not write need no write permission (read-only copies).
+
 Python 3 standard library only. Exit status 0 = pass.
 """
 import filecmp
@@ -59,9 +67,13 @@ MEMORY = rep('[storage.imu]\nstore = "file"', '[storage.imu]\nstore = "memory"')
 COPY = ("J.dat", "pops.CA.out", "radrate.CA.out", "Imu.dat")
 
 
+# A restart with prd.angle_dependence = "full" names the Imu of the earlier run (Q-77 c)
+IMU_FILE = rep('[restart]\nj_file = "J.dat"', '[restart]\nj_file = "J.dat"\nimu_file = "Imu.dat"')
+
+
 def toml_restart(name, edits=()):
     return tomlcases.setup(work, name, "1d_nofield", "toml", variant=tomlcases.restart("toml"),
-                           edits=PRD_DEP + list(edits), copy_from=first, copy_names=COPY)
+                           edits=PRD_DEP + [IMU_FILE] + list(edits), copy_from=first, copy_names=COPY)
 
 
 def toml_run(d):
@@ -142,5 +154,91 @@ for what, d, args in (("J", toml_restart("omit_j"), ["-i", "run.toml"]),
     fails(f"a client with no {what} attached: initSolution stops with RH_E_STATE (status 70)", r, needle)
     ck.check("rhReadRestart" in squash(r.stdout), f"the message for {what} names rhReadRestart")
 os.environ.pop("RH_TWO_SOLVES_OMIT")
+
+# --- 5. the names of the restart files (Q-77 c): other than the first run wrote
+c_first = tomlcases.setup(work, "c_first", "1d", "toml")
+r = run.execute(a.rhf1d, c_first, ["-i", "run.toml"])
+ck.check(r.ran, "c first run ran", f"(status {r.returncode})")
+for f in ("J.dat", "pops.CA.out", "radrate.CA.out", "spectrum.out"):
+    ck.check(os.path.exists(os.path.join(c_first, f)), f"the first run wrote {f}")
+
+C_COPY = ("J.dat", "pops.CA.out", "radrate.CA.out")
+coupled = tomlcases.setup(work, "same_names", "1d", "toml", variant=tomlcases.restart("toml"),
+                          copy_from=c_first, copy_names=C_COPY)
+r = run.execute(a.rhf1d, coupled, ["-i", "run.toml"])
+ck.check(r.ran, "restart under the written names ran", f"(status {r.returncode})")
+
+NAMES = (("J.dat", "Jold.dat"), ("pops.CA.out", "oldpops.out"), ("radrate.CA.out", "oldrate.out"))
+other = tomlcases.setup(work, "other_names", "1d", "toml", variant=tomlcases.restart("toml"), edits=[
+    rep('j_file = "J.dat"\n\n[output]', 'j_file = "Jold.dat"\n\n[output]'),
+    rep('populations_file = "pops.CA.out"', 'populations_file = "oldpops.out"'),
+    rep('radrate_file = "radrate.CA.out"', 'radrate_file = "oldrate.out"'),
+    rep('damping = true\nj_file = "J.dat"', 'damping = true\nj_file = "Jnew.dat"'),
+])
+for src, dst in NAMES:
+    shutil.copy(os.path.join(c_first, src), os.path.join(other, dst))
+r = run.execute(a.rhf1d, other, ["-i", "run.toml"])
+ck.check(r.ran, "restart under other names ran", f"(status {r.returncode})")
+ck.check(same(os.path.join(coupled, "spectrum.out"), os.path.join(other, "spectrum.out")),
+         "the spectra of the two restarts are identical")
+ck.check(os.path.exists(os.path.join(other, "Jnew.dat")) and
+         same(os.path.join(coupled, "J.dat"), os.path.join(other, "Jnew.dat")),
+         "output.j_file is written under its own name, with the J of the other restart")
+for src, dst in NAMES:
+    ck.check(same(os.path.join(c_first, src), os.path.join(other, dst)), f"the restart file {dst} is left untouched")
+ck.check(not os.path.exists(os.path.join(other, "J.dat")), "no J.dat is written when output.j_file is Jnew.dat")
+
+for name, edit, needle in (
+        ("absent_j", rep('j_file = "J.dat"\n\n[output]', 'j_file = "nojfile.dat"\n\n[output]'), "nojfile.dat"),
+        ("absent_pops", rep('populations_file = "pops.CA.out"', 'populations_file = "nopops.out"'), "nopops.out"),
+        ("absent_radrate", rep('radrate_file = "radrate.CA.out"', 'radrate_file = "norate.out"'), "norate.out")):
+    d = tomlcases.setup(work, name, "1d", "toml", variant=tomlcases.restart("toml"), edits=[edit],
+                        copy_from=c_first, copy_names=C_COPY)
+    r = run.execute(a.rhf1d, d, ["-i", "run.toml"])
+    ck.check(r.returncode == run.EXIT_FATAL and needle in " ".join(r.stdout.split()),
+             f"{name}: status 70 and the name of the file", f"(status {r.returncode})\n{r.stdout[-500:]}")
+
+# --- 6. the Imu restart under another name than Imu.dat (Q-77 c): the memory store reads restart.imu_file
+# (not Imu.dat), the file store writes its own Imu.dat and leaves the restart file as it was
+OLD_NAMES = (("J.dat", "Jold.dat"), ("Imu.dat", "Imuold.dat"), ("pops.CA.out", "oldpops.out"),
+             ("radrate.CA.out", "oldrate.out"))
+RENAME = [rep('[restart]\nj_file = "J.dat"\nimu_file = "Imu.dat"', '[restart]\nj_file = "Jold.dat"\nimu_file = "Imuold.dat"'),
+          rep('populations_file = "pops.CA.out"', 'populations_file = "oldpops.out"'),
+          rep('radrate_file = "radrate.CA.out"', 'radrate_file = "oldrate.out"'),
+          rep('damping = true\nj_file = "J.dat"', 'damping = true\nj_file = "Jnew.dat"')]
+
+
+def renamed(name, edits=()):
+    d = tomlcases.setup(work, name, "1d_nofield", "toml", variant=tomlcases.restart("toml"),
+                        edits=PRD_DEP + [IMU_FILE] + RENAME + list(edits))
+    for src, dst in OLD_NAMES:
+        shutil.copy(os.path.join(first, src), os.path.join(d, dst))
+    return d
+
+
+for label, edits in (("memory", [MEMORY]), ("file", [])):
+    d = renamed(f"names_imu_{label}", edits)
+    r = toml_run(d)
+    ck.check(r.ran, f"restart under other names, the Imu in a {label} store, ran", f"(status {r.returncode})\n{r.stdout[-500:]}")
+    for f, g in (("spectrum.out", "spectrum.out"), ("Jnew.dat", "J.dat")):
+        ck.check(same(os.path.join(by_file, g), os.path.join(d, f)), f"{label} store, other names: {f} as the restart under the written names")
+    ck.check(same(os.path.join(first, "Imu.dat"), os.path.join(d, "Imuold.dat")),
+             f"{label} store, other names: Imuold.dat is left as it was")
+    if label == "file":
+        ck.check(os.path.exists(os.path.join(d, "Imu.dat")) and same(os.path.join(by_file, "Imu.dat"), os.path.join(d, "Imu.dat")),
+                 "file store, other names: a new Imu.dat with the rows the restart under the written names left")
+    else:
+        ck.check(not os.path.exists(os.path.join(d, "Imu.dat")), "memory store, other names: no Imu.dat is written")
+
+# --- 7. restart files that the run does not write need no write permission
+ro = renamed("names_read_only")
+for _, dst in OLD_NAMES:
+    os.chmod(os.path.join(ro, dst), 0o444)
+r = toml_run(ro)
+ck.check(r.ran, "restart under other names from read-only files ran", f"(status {r.returncode})\n{r.stdout[-600:]}")
+ck.check(same(os.path.join(by_file, "spectrum.out"), os.path.join(ro, "spectrum.out")),
+         "read-only restart files: the spectrum is that of the restart under the written names")
+for src, dst in OLD_NAMES:
+    ck.check(same(os.path.join(first, src), os.path.join(ro, dst)), f"the read-only restart file {dst} is left untouched")
 
 ck.finish("restart_files", work)

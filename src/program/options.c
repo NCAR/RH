@@ -430,10 +430,6 @@ rh_status openProgram(RHState *rh, const char *logfileName)
 
 	installStopFile(rh);
 
-	/* --- With PRD_ANGLE_APPROX a program starts Jgas from a Jgas.dat
-		   it finds in the working directory, as RH always did -- ---- */
-
-	rh->commandline.restartJgas = TRUE;
 	return RH_OK;
 }
 

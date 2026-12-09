@@ -277,6 +277,7 @@ class Suite:
         self.exact_all = o["exact_all"]
         self.via_toml = o["via_toml"]
         self.memory = o["store"] == "memory"
+        self.toml_extra = ""      # appended to the converted TOML of --via-toml (the jgas_rerun case)
         self.allow_missing = [p for p in o["allow_missing"].split(",") if p]
         self.tol = o["tol"]
         self.threads = o["threads"].split()
@@ -394,6 +395,11 @@ class Suite:
                 with open(os.path.join(self.rundir, convlog), errors="replace") as err:
                     log.write(err.read())
             return rc
+        if self.toml_extra and not ray:
+            # a restart that the keyword file has no keyword for (Jgas.dat of the working directory,
+            # B-104 and Q-77 c: a TOML run reads it only when it is named)
+            with open(os.path.join(self.rundir, toml), "a") as f:
+                f.write(self.toml_extra)
         if self.memory:
             try:
                 self.memory_toml(os.path.join(self.rundir, toml))
@@ -953,6 +959,9 @@ class Suite:
             dirs[label] = self.prepare("1d", "jgas_rerun", label, "1", mods)
         for rerun in (False, True):
             what = "second run" if rerun else "first run"
+            # the TOML twin names the file of the first run for the second (Q-77 c): its configuration
+            # does not look for a Jgas.dat that merely is in the directory
+            self.toml_extra = '\n[restart]\njgas_file = "Jgas.dat"\n' if rerun else ""
             for label, bin_dir in (("base", self.base_bin), ("cand", self.cand_bin)):
                 self.rundir = dirs[label]
                 rc = self.execute(bin_dir, "1d")
@@ -977,6 +986,7 @@ class Suite:
             self.record("PASS" if ok else "FAIL", "%s %s vs baseline" % (cid, what), text,
                         [dirs["base"], dirs["cand"]])
             self.compare_all("%s %s" % (cid, what), dirs["base"], dirs["cand"])
+        self.toml_extra = ""
 
     # Q-77 (layer a): restarts. The first run is a normal one (NEW_J); the second starts from
     # what it wrote (STARTING_J = OLD_J: J.dat, J20.out, Imu.dat, radrate.CA.out, and the populations
@@ -1064,6 +1074,7 @@ class Suite:
     def guarded(self, name, case, *args):
         """Run a case; an OSError fails it and keeps the runs it made."""
         self.casedirs = []
+        self.toml_extra = ""
         try:
             case(*args)
         except OSError as e:
