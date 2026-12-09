@@ -66,13 +66,18 @@ typedef struct {
 	struct RHImuStore *imu_store; /* Imu of PRD_ANGLE_DEP = full (store.h, Q-76 c): made by initSolution */
 	double           **J, **I, **Stokes_Q, **Stokes_U, **Stokes_V, **J20, **Jgas, **Jgas_fixed, **Ilast,
 		**v_los;
-	double **Jgas_restart; /* Jgas of an earlier run, read by the program (jgasReadRestart) before
-							  initSolution, which copies it into Jgas and frees it (Q-76 d) */
-	int  NJgasFixed;       /* number of rows of Jgas_fixed (N-27) */
-	int *PRDrow;           /* N-27: -1 wavelength without PRD line, else the row of Jgas_fixed
-							  of a PRD wavelength a wavelength without PRD line can reach,
-							  -2 for one it cannot */
-	long            *nc;   /* cumulative coefficient counts (B-32) */
+	double **Jgas_restart;             /* Jgas of an earlier run, read by the program (jgasReadRestart) before
+										  initSolution, which copies it into Jgas and frees it (Q-76 d) */
+	double **J_restart, **J20_restart; /* J and J20 of an earlier run (STARTING_J = OLD_J), read by the
+										  program (rhReadRestart) before initSolution, which adopts them
+										  as J and J20 (Q-77 b) */
+	bool_t imu_restored;               /* the program filled the memory Imu store from the file of an
+										  earlier run (rhReadRestart); initSolution does not reset it */
+	int  NJgasFixed;                   /* number of rows of Jgas_fixed (N-27) */
+	int *PRDrow;                       /* N-27: -1 wavelength without PRD line, else the row of Jgas_fixed
+										  of a PRD wavelength a wavelength without PRD line can reach,
+										  -2 for one it cannot */
+	long            *nc;               /* cumulative coefficient counts (B-32) */
 	int             *iprdh;
 	double          *cprdh;
 	pthread_mutex_t *Jgas_lock; /* one per wavelength row of Jgas (T-4) */
@@ -134,9 +139,8 @@ void                   initSpectrum(void);
 RH_NODISCARD rh_status Opacity(RHState *rh, int nspect, int mu, bool_t top_to_bottom, bool_t activate);
 void                   Planck(int Nspace, double *T, double lambda0, double *Bnu);
 
-RH_NODISCARD rh_status readJlambda(RHState *rh, int nspect, double *J);
 RH_NODISCARD rh_status writeJlambda(RHState *rh, int nspect, double *J);
-RH_NODISCARD rh_status readJ20lambda(RHState *rh, int nspect, double *J20);
+long                   imuRowCount(RHState *rh); /* rows of the Imu store: 2 Nrays per PRD wavelength */
 RH_NODISCARD rh_status writeJ20lambda(RHState *rh, int nspect, double *J20);
 RH_NODISCARD rh_status writeJgas(RHState *rh, double **Jgas); /* rh_io (io/jgasfile.c) */
 RH_NODISCARD rh_status jgasWrite(RHState *rh);                /* writeJgas where writeSpectrum wrote it before (Q-76 d) */

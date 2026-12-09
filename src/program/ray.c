@@ -249,8 +249,9 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver.geometry));
 
 	RH_TRY(getProfiles(rh));
-	RH_TRY(jgasReadRestart(rh));
+	RH_TRY(rhReadRestart(rh)); /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
 	RH_TRY(initSolution(rh));
+	RH_TRY(rhReadRadrateRestart(rh));
 	RH_TRY(initScatter(rh));
 
 	getCPU(rh, 1, TIME_POLL, "Total initialize");

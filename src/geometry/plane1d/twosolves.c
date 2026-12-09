@@ -37,6 +37,12 @@
 	   weights (Q-76 b) and of Imu (Q-76 c) instead of the file store: the keyword front end
 	   has no way to ask for it.
 
+	   The environment variable RH_TWO_SOLVES_OMIT (J, J20 or Imu) makes the
+	   driver a client that attaches less than initSolution needs for a
+	   restart: after rhReadRestart it drops the J, the J20 (BACKGROUND_
+	   POLARIZATION) or the filled mark of the Imu in memory, and
+	   initSolution must stop with RH_E_STATE (tests/e2e/restart_files.py).
+
 	   In the modes solve, atmos and other the model is kept: the second
 	   run does not read the atoms and molecules again or sort the
 	   wavelengths (readAtomicModels, readMolecularModels, SortLambda),
@@ -325,6 +331,29 @@ static void prepareAtmosphere(RHState *rh)
 }
 /* ------- end ---------------------------- prepareAtmosphere.c ----- */
 
+/* ------- begin -------------------------- omitRestart.c ----------- */
+
+static void omitRestart(RHState *rh)
+{
+	/* --- A client that forgot to attach what a restart needs (Q-77 b
+		   review): what rhReadRestart attached is dropped -- -------- */
+
+	const char *what = getenv("RH_TWO_SOLVES_OMIT");
+
+	if (what == NULL) return;
+	if (!strcmp(what, "J"))
+		freeMatrixClear(rh, (void ***) &rh->solver.radiation.J_restart);
+	else if (!strcmp(what, "J20"))
+		freeMatrixClear(rh, (void ***) &rh->solver.radiation.J20_restart);
+	else if (!strcmp(what, "Imu"))
+		rh->solver.radiation.imu_restored = FALSE;
+	else {
+		fprintf(stderr, "twosolves: RH_TWO_SOLVES_OMIT must be J, J20 or Imu\n");
+		exit(RH_EXIT_USAGE);
+	}
+}
+/* ------- end ---------------------------- omitRestart.c ----------- */
+
 /* ------- begin -------------------------- solveAndWrite.c --------- */
 
 static void solveAndWrite(RHState *rh, int run)
@@ -339,8 +368,10 @@ static void solveAndWrite(RHState *rh, int run)
 
 	fprintf(stderr, "twosolves: run %d: solve\n", run);
 	if (run > 1) ExitOnError(rh, rhRereadPopsRestart(rh)); /* run 1 rewrote the files of the ACTIVE atoms */
-	ExitOnError(rh, jgasReadRestart(rh));
+	ExitOnError(rh, rhReadRestart(rh));
+	omitRestart(rh);
 	ExitOnError(rh, initSolution(rh));
+	ExitOnError(rh, rhReadRadrateRestart(rh));
 	ExitOnError(rh, initScatter(rh));
 	ExitOnError(rh, Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit));
 	ExitOnError(rh, adjustStokesMode(rh));

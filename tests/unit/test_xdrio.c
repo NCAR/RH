@@ -17,11 +17,14 @@
 		  attached (RH_E_STATE); an output file that cannot be opened;
 		  the same for a molecule (restoreMolPops);
 	   -- readJgas: Jgas.dat missing and too short (the file is closed);
-	   -- readJlambda from a file that is not open;
+	   -- the restart files read by the program (Q-77 b): J.dat, J20.out,
+		  radrate.XX.out, and what is not attached (RH_E_STATE);
+	   -- the Imu of an earlier run into a memory store (Q-77 b): all rows,
+		  a file one row short (also in ray mode), a missing file;
 	   -- readB (rh_io, Q-74 c): "none", a file that does not open, one
 		  that is empty (the file is closed, the arrays freed) and two
 		  that are complete, XDR and native;
-	   -- readRadRate and readBRS of files that do not exist (the NON_ICE
+	   -- readBRS of a file that does not exist (the NON_ICE
 		  file molecules.out is read by the program, Q-74 b: test_readers);
 		  writeMolecules, writeAtmos, writeSpectrum and
 		  writeOpacity to files that cannot be opened.
@@ -270,6 +273,233 @@ static void testJgasFile(void)
 	freeMatrix(rh, (void **) Jgas);
 }
 
+/* --- The files of an earlier run that the program reads (Q-77 b):
+	   J.dat and J20.out into radiation.J_restart / J20_restart (a
+	   file that does not open, one that is cut, the permission in the
+	   text, the values), the rates (core encoder writeRadRate, decoder
+	   of rh_io, copy of the core restoreRadRate), and what is not
+	   attached (RH_E_STATE) -- ------------------------------------- */
+
+static void testRestartFiles(void)
+{
+	Radiation      *rad   = &rh->solver.radiation;
+	int             nopen = openFds(), k, nspect;
+	double          values[NSPECT * NSPACE];
+	static Atom     atom;
+	AtomicLine      line;
+	AtomicContinuum continuum;
+	int             saveNPRD = rh->model.NPRDactive;
+
+	for (k = 0; k < NSPECT * NSPACE; k++) values[k] = 0.5 + k;
+	rh->model.NPRDactive   = 0; /* no Jgas, no Imu */
+	rh->model.input.startJ = OLD_J;
+	strcpy(rh->model.input.JFile, "J.test");
+	rad->updateJ = TRUE;
+
+	expectError(rhReadRestart(rh), RH_E_DATA, "rhReadRestart", "Unable to open input file J.test with permission r+", nopen,
+				"J.dat missing");
+	rad->updateJ = FALSE;
+	CHECK(rhReadRestart(rh) == RH_E_DATA && strstr(rh->error.message, "permission r") != NULL &&
+			  strstr(rh->error.message, "r+") == NULL,
+		  "%s", "J.dat missing, read only: permission r");
+	ClearError(rh);
+	rad->updateJ = TRUE;
+
+	writeBytes("J.test", values, 1 * NSPACE * sizeof(double)); /* one record of NSPECT */
+	expectError(rhReadRestart(rh), RH_E_DATA, "rhReadRestart", "Error reading file: offset = 24, recordsize = 24", nopen, "J.dat cut");
+	CHECK(rad->J_restart == NULL, "%s", "a failed read keeps no J_restart");
+
+	writeBytes("J.test", values, sizeof(values));
+	CHECK_OK(rhReadRestart(rh));
+	CHECK(rad->J_restart != NULL && rad->J_restart[NSPECT - 1][NSPACE - 1] == values[NSPECT * NSPACE - 1] &&
+			  rad->J_restart[1][0] == values[NSPACE] && rad->J20_restart == NULL,
+		  "%s", "J_restart values");
+	CHECK(openFds() == nopen, "%s", "rhReadRestart left a file open");
+
+	rh->model.input.backgr_pol = TRUE;
+	expectError(rhReadRestart(rh), RH_E_DATA, "rhReadRestart", "Unable to open input file J20.out with permission r+", nopen,
+				"J20.out missing");
+	writeBytes("J20.out", values, sizeof(values));
+	CHECK_OK(rhReadRestart(rh));
+	CHECK(rad->J20_restart != NULL && rad->J20_restart[2][1] == values[2 * NSPACE + 1], "%s", "J20_restart values");
+	freeMatrixClear(rh, (void ***) &rad->J_restart);
+	freeMatrixClear(rh, (void ***) &rad->J20_restart);
+	rh->model.input.backgr_pol = FALSE;
+	remove("J.test");
+	remove("J20.out");
+
+	/* --- The rates: one line, one continuum, a round trip -- ------- */
+
+	initAtom(&atom);
+	atom.index = 1;
+	strcpy(atom.ID, "H ");
+	atom.active = TRUE;
+	atom.Nline = atom.Ncont         = 1;
+	atom.line                       = &line;
+	atom.continuum                  = &continuum;
+	line.atom                       = &atom;
+	continuum.atom                  = &atom;
+	atomState(rh, &atom)->line      = (TransitionState *) calloc(1, sizeof(TransitionState));
+	atomState(rh, &atom)->continuum = (TransitionState *) calloc(1, sizeof(TransitionState));
+	for (k = 0; k < 2; k++) {
+		TransitionState *ts = (k == 0) ? atomState(rh, &atom)->line : atomState(rh, &atom)->continuum;
+		int              j;
+
+		ts->Rij = (double *) calloc(NSPACE, sizeof(double));
+		ts->Rji = (double *) calloc(NSPACE, sizeof(double));
+		for (j = 0; j < NSPACE; j++) {
+			ts->Rij[j] = 1.0 + 10.0 * k + 0.1 * j;
+			ts->Rji[j] = 2.0 + 10.0 * k + 0.1 * j;
+		}
+	}
+	rh->model.atoms      = &atom;
+	rh->model.Natom      = 1;
+	rh->model.NPRDactive = 1;
+	strcpy(rh->model.input.radrateFile, "none");
+	atom.Nprd = 0;
+	CHECK(!radrateRestartNeeded(rh, &atom), "%s", "no rates without RADRATE_OUTPUT and PRD lines");
+	atom.Nprd = 1;
+	CHECK(radrateRestartNeeded(rh, &atom), "%s", "rates with PRD lines");
+	atom.Nprd = 0;
+	strcpy(rh->model.input.radrateFile, "radrate.out");
+	CHECK(radrateRestartNeeded(rh, &atom), "%s", "rates with RADRATE_OUTPUT");
+	rh->model.input.startJ = NEW_J;
+	CHECK(!radrateRestartNeeded(rh, &atom), "%s", "no rates without a restart");
+	rh->model.input.startJ = OLD_J;
+
+	expectError(rhReadRadrateRestart(rh), RH_E_DATA, "readRadRate", "Unable to open input file radrate.H.out", nopen,
+				"radiative rates missing");
+	expectError(restoreRadRate(rh, &atom), RH_E_STATE, "restoreRadRate", "rhReadRadrateRestart", nopen,
+				"radiative rates not attached");
+	CHECK_OK(writeRadRate(rh, &atom));
+	CHECK_OK(rhReadRadrateRestart(rh));
+	CHECK(atom.radrate_restart != NULL && atom.radrate_restart[0] == 1.0 && atom.radrate_restart[NSPACE + 2] == 2.2 &&
+			  atom.radrate_restart[3 * NSPACE + 1] == 12.1,
+		  "%s", "radrate_restart values: the layout of xdr_radrate");
+	for (k = 0; k < NSPACE; k++) atomState(rh, &atom)->line->Rij[k] = atomState(rh, &atom)->continuum->Rji[k] = 0.0;
+	CHECK_OK(restoreRadRate(rh, &atom));
+	CHECK(atomState(rh, &atom)->line->Rij[1] == 1.1 && atomState(rh, &atom)->continuum->Rji[2] == 12.2 &&
+			  atom.radrate_restart == NULL,
+		  "%s", "restoreRadRate copies and frees");
+
+	/* --- a file that is cut -- --------------------------------- */
+
+	{
+		FILE  *fp = fopen("radrate.H.out", "r");
+		char   bytes[200];
+		size_t got = 0;
+
+		if (fp != NULL) {
+			got = fread(bytes, 1, sizeof(bytes), fp);
+			fclose(fp);
+		}
+		CHECK(got == 4 * NSPACE * 8, "%s", "the rates file is there, 4 records of 8-byte doubles");
+		writeBytes("radrate.H.out", bytes, 60);
+		expectError(rhReadRadrateRestart(rh), RH_E_DATA, "readRadRate", "Unable to read from input file radrate.H.out", nopen, "rates cut");
+		CHECK(atom.radrate_restart == NULL, "%s", "a failed read keeps no rates");
+	}
+	remove("radrate.H.out");
+	for (k = 0; k < 2; k++) {
+		TransitionState *ts = (k == 0) ? atomState(rh, &atom)->line : atomState(rh, &atom)->continuum;
+
+		free(ts->Rij);
+		free(ts->Rji);
+	}
+	free(atomState(rh, &atom)->line);
+	free(atomState(rh, &atom)->continuum);
+	atomState(rh, &atom)->line = atomState(rh, &atom)->continuum = NULL;
+	rh->model.atoms                                              = NULL;
+	rh->model.Natom                                              = 0;
+	rh->model.NPRDactive                                         = saveNPRD;
+	rh->model.input.startJ                                       = NEW_J;
+	(void) nspect;
+}
+
+/* --- The Imu of an earlier run into a memory store (Q-77 b): every
+	   row of the file is in the store (the first, a middle one, the
+	   last), a file one row short or missing is an error, and the
+	   file is closed -- --------------------------------------------- */
+
+static void testImuRestart(void)
+{
+	enum { NPRD  = 2,
+		   NRAYS = 3,
+		   NROWS = 2 * NRAYS * NPRD };
+
+	Radiation               *rad   = &rh->solver.radiation;
+	int                      nopen = openFds(), k, r, nspect;
+	static AtomicLine        line;
+	static AtomicTransition  art[NSPECT];
+	static AtomicTransition *arts[NSPECT];
+	static int               Nrt[NSPECT];
+	static ActiveSet         as[NSPECT];
+	double                   J[NSPECT * NSPACE], rows[NROWS * NSPACE], got[NSPACE];
+	ActiveSet               *save_as      = rh->model.spectrum.as;
+	int                      save_Nactive = rh->model.Nactiveatom, save_Nrays = rh->model.rays.Nrays;
+	RHImuStore              *ist;
+
+	line.PRD = TRUE;
+	for (nspect = 0; nspect < NSPECT; nspect++) {
+		art[nspect].type         = ATOMIC_LINE;
+		art[nspect].ptype.line   = &line;
+		arts[nspect]             = &art[nspect];
+		Nrt[nspect]              = (nspect == 0 || nspect == 2) ? 1 : 0; /* two PRD wavelengths */
+		as[nspect].Nactiveatomrt = &Nrt[nspect];
+		as[nspect].art           = &arts[nspect];
+	}
+	rh->model.spectrum.as         = as;
+	rh->model.Nactiveatom         = 1;
+	rh->model.rays.Nrays          = NRAYS;
+	rh->model.NPRDactive          = 1;
+	rh->model.input.PRD_angle_dep = PRD_ANGLE_DEP;
+	rh->model.input.imu_store     = IMU_STORE_MEMORY;
+	rh->model.input.startJ        = OLD_J;
+	strcpy(rh->model.input.JFile, "J.test");
+	rad->updateJ = FALSE;
+	CHECK(imuRowCount(rh) == NROWS, "%s", "imuRowCount of the test spectrum");
+
+	for (k = 0; k < NSPECT * NSPACE; k++) J[k] = 0.5 + k;
+	writeBytes("J.test", J, sizeof(J));
+	for (r = 0; r < NROWS; r++)
+		for (k = 0; k < NSPACE; k++) rows[r * NSPACE + k] = 100.0 + r + 0.01 * k;
+	writeBytes(IMU_FILENAME, rows, sizeof(rows));
+
+	CHECK_OK(rhReadRestart(rh));
+	ist = rad->imu_store;
+	CHECK(ist != NULL && rad->imu_restored && !strcmp(ist->ops->name, "memory"), "%s", "the Imu is in a memory store, marked filled");
+	for (r = 0; ist != NULL && r < NROWS; r++) {
+		int same = ist->ops->get(ist, r, got);
+
+		for (k = 0; k < NSPACE; k++) same = same && got[k] == rows[r * NSPACE + k];
+		CHECK(same, "memory Imu row %d (of %d) is the file's", r, NROWS); /* the first and the last among them */
+	}
+	CHECK(openFds() == nopen, "%s", "rhReadRestart of the Imu left a file open");
+
+	/* --- a file one row short: the size of the store is the file's -- */
+
+	writeBytes(IMU_FILENAME, rows, sizeof(rows) - NSPACE * sizeof(double));
+	expectError(rhReadRestart(rh), RH_E_DATA, "rhReadRestart", "Imu.dat has", nopen, "Imu.dat one row short");
+	CHECK(!rad->imu_restored, "%s", "a failed read does not mark the Imu filled");
+	rh->commandline.mode = RUN_MODE_RAY;
+	CHECK(rhReadRestart(rh) == RH_E_DATA && strstr(rh->error.message, "ray mode") != NULL, "%s",
+		  "Imu.dat one row short in ray mode: the text says so");
+	ClearError(rh);
+	rh->commandline.mode = RUN_MODE_RUN;
+
+	remove(IMU_FILENAME);
+	expectError(rhReadRestart(rh), RH_E_DATA, "rhReadRestart", "Unable to open input file Imu.dat", nopen, "Imu.dat missing");
+
+	imuStoreDestroy(&rad->imu_store);
+	freeMatrixClear(rh, (void ***) &rad->J_restart);
+	remove("J.test");
+	rh->model.spectrum.as         = save_as;
+	rh->model.Nactiveatom         = save_Nactive;
+	rh->model.rays.Nrays          = save_Nrays;
+	rh->model.NPRDactive          = 0;
+	rh->model.input.PRD_angle_dep = PRD_ANGLE_AVER;
+	rh->model.input.startJ        = NEW_J;
+}
+
 static void testJ(void)
 {
 	double J[NSPACE], **Jgas = matrix_double(rh, NSPECT, NSPACE);
@@ -283,11 +513,10 @@ static void testJ(void)
 				nopen, "Jgas.dat too short");
 	remove("Jgas.dat");
 
-	rh->solver.radiation.fd_J = -1;
-	expectError(readJlambda(rh, 1, J), RH_E_DATA, "readJlambda", "Error reading file: offset = 24",
-				nopen, "J file not open");
+	(void) J;
 	freeMatrix(rh, (void **) Jgas);
 	testJgasFile();
+	testRestartFiles();
 }
 
 static void testReadB(void)
@@ -356,8 +585,6 @@ static void testOthers(void)
 	atom.index = 1; /* its own solver record (Q-66) */
 	strcpy(atom.ID, "H ");
 	strcpy(rh->model.input.radrateFile, "radrate.out");
-	expectError(readRadRate(rh, &atom), RH_E_DATA, "readRadRate",
-				"Unable to open input file radrate.H.out", nopen, "radiative rates missing");
 
 	expectError(readBRS(rh, "readBRS", "background.dat", FALSE), RH_E_DATA, "readBRS", "Unable to open input file brs.out", nopen,
 				"brs.out missing");
@@ -391,6 +618,7 @@ int main(void)
 	}
 	testPopulations();
 	testJ();
+	testImuRestart();
 	testReadB();
 	testOthers();
 	if (chdir("..") == 0) rmdir(dir);

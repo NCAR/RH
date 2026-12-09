@@ -165,6 +165,21 @@ static rh_status freshSolve(RHState *rh)
 }
 /* ------- end ---------------------------- freshSolve.c ------------ */
 
+/* ------- begin -------------------------- imuRowCount.c ----------- */
+
+long imuRowCount(RHState *rh)
+{
+	/* --- The rows of the Imu store: 2 Nrays per PRD wavelength --- */
+
+	long Nrows = 0;
+	int  nspect;
+
+	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
+		if (containsPRDline(rh, &rh->model.spectrum.as[nspect])) Nrows += 2L * rh->model.rays.Nrays;
+	return Nrows;
+}
+/* ------- end ---------------------------- imuRowCount.c ----------- */
+
 /* ------- begin -------------------------- initSolution.c ---------- */
 
 rh_status initSolution(RHState *rh)
@@ -173,7 +188,7 @@ rh_status initSolution(RHState *rh)
 	register int k, i, ij, nspect, n, nact, mu;
 
 	char             permission[3];
-	int              la, j, Nsr, Nplane, index, oflag;
+	int              la, j, Nsr, Nplane, index;
 	double           gijk, wla, twohnu3_c2, hc_k, twoc, fourPI;
 	Atom            *atom;
 	Molecule        *molecule;
@@ -187,15 +202,28 @@ rh_status initSolution(RHState *rh)
 	RH_TRY(freshSolve(rh));
 	freeSolveArrays(rh);
 
-	/* --- Allocate space for angle-averaged mean intensity -- -------- */
+	/* --- Space for angle-averaged mean intensity, and for the
+		   anisotropy if we do background polarization. A restart
+		   (STARTING_J = OLD_J) takes the matrices the program read
+		   from the files of the earlier run (rhReadRestart, Q-77 b):
+		   adopted, not copied -- ------------------------------------- */
 
-	RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J));
-
-	/* --- If we do background polarization we need space for the
-		   anisotropy --                                 -------------- */
-
-	if (rh->model.input.backgr_pol)
-		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J20));
+	if (rh->model.input.startJ == OLD_J) {
+		if (rh->solver.radiation.J_restart == NULL || (rh->model.input.backgr_pol && rh->solver.radiation.J20_restart == NULL))
+			return Fail(rh, RH_E_STATE, routineName,
+						"The mean intensity of an earlier run (STARTING_J = OLD_J) was not read: the program reads"
+						" it before initSolution (rhReadRestart)");
+		rh->solver.radiation.J         = rh->solver.radiation.J_restart;
+		rh->solver.radiation.J_restart = NULL;
+		if (rh->model.input.backgr_pol) {
+			rh->solver.radiation.J20         = rh->solver.radiation.J20_restart;
+			rh->solver.radiation.J20_restart = NULL;
+		}
+	} else {
+		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J));
+		if (rh->model.input.backgr_pol)
+			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J20));
+	}
 
 	/* --- For the PRD angle approximation we need to store J in
 		   the gas frame --                              -------------- */
@@ -254,52 +282,11 @@ rh_status initSolution(RHState *rh)
 	default:
 		RH_ASSERT(rh, FALSE, routineName, "Unknown topology (%d)", rh->model.topology);
 	}
-	/* --- Read angle-averaged intensity from previous run if necessary,
-		   (the files are closed again once read). From here on a failure closes the files opened here (failed,
-		   below) --                                     -------------- */
+	/* --- The descriptors of the files of J and J20 (writeSpectrum
+		   opens them to write) -- --------------------------------- */
 
 	rh->solver.radiation.fd_J   = -1;
 	rh->solver.radiation.fd_J20 = -1;
-
-	if (rh->model.input.startJ == OLD_J) {
-		oflag = 0;
-		if (rh->solver.radiation.updateJ) {
-			strcpy(permission, "r+");
-			oflag |= O_RDWR;
-		} else {
-			strcpy(permission, "r");
-			oflag |= O_RDONLY;
-		}
-		if ((rh->solver.radiation.fd_J = open(rh->model.input.JFile, oflag, PERMISSIONS)) == -1) {
-			status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s",
-						  rh->model.input.JFile, permission);
-			goto failed;
-		}
-		if (rh->model.input.backgr_pol) {
-			if ((rh->solver.radiation.fd_J20 = open(J20_DOT_OUT, oflag,
-													PERMISSIONS)) == -1) {
-				status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s",
-							  J20_DOT_OUT, permission);
-				goto failed;
-			}
-		}
-
-		/* --- Fill matrix J with old values from previous run --- ---- */
-
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			RH_TRY_GOTO(status, failed, readJlambda(rh, nspect, rh->solver.radiation.J[nspect]));
-
-		close(rh->solver.radiation.fd_J);
-		rh->solver.radiation.fd_J = -1;
-
-		if (rh->model.input.backgr_pol) {
-			for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-				RH_TRY_GOTO(status, failed, readJ20lambda(rh, nspect, rh->solver.radiation.J20[nspect]));
-
-			close(rh->solver.radiation.fd_J20);
-			rh->solver.radiation.fd_J20 = -1;
-		}
-	}
 
 	/* --- Look for Jgas and read, otherwise use spectrum.J --- ------- */
 
@@ -341,7 +328,9 @@ rh_status initSolution(RHState *rh)
 
 		/* --- The store: the memory one is the core's, the file one the
 			   program's (rhAttachStores); one made by an earlier solve is
-			   released and opened again (Q-76 c) --         -------------- */
+			   released and opened again (Q-76 c). A restart in memory is
+			   the program's: it made the store and filled it from the
+			   file of the earlier run (rhReadRestart, Q-77 b) -- ------ */
 
 		if (rh->solver.radiation.imu_store == NULL) {
 			if (rh->model.input.imu_store == IMU_STORE_MEMORY)
@@ -354,35 +343,37 @@ rh_status initSolution(RHState *rh)
 				goto failed;
 			}
 		}
-		ist = rh->solver.radiation.imu_store;
-		ist->ops->reset(ist);
-		if (rh->model.input.startJ == OLD_J) {
-			if (rh->solver.radiation.updateJ) {
-				strcpy(permission, "r+");
-				mode = IMU_OPEN_UPDATE;
-			} else {
-				strcpy(permission, "r");
-				mode = IMU_OPEN_INPUT;
+		ist   = rh->solver.radiation.imu_store;
+		Nrows = imuRowCount(rh);
+		if (rh->model.input.startJ == OLD_J && !strcmp(ist->ops->name, "memory")) {
+			if (!rh->solver.radiation.imu_restored) {
+				status = Fail(rh, RH_E_STATE, routineName,
+							  "The Imu of an earlier run (STARTING_J = OLD_J) in memory was not read: the program fills"
+							  " the store before initSolution (rhReadRestart)");
+				goto failed;
 			}
+			rh->solver.radiation.imu_restored = FALSE;
 		} else {
-			strcpy(permission, "w+");
-		}
-		if (mode != IMU_OPEN_NEW && !strcmp(ist->ops->name, "memory")) {
-			status = Fail(rh, RH_E_INPUT, routineName,
-						  "The Imu of an earlier run (STARTING_J = OLD_J) is a file: it needs storage.imu.store = "
-						  "\"file\" until step Q-77");
-			goto failed;
-		}
+			ist->ops->reset(ist);
+			if (rh->model.input.startJ == OLD_J) {
+				if (rh->solver.radiation.updateJ) {
+					strcpy(permission, "r+");
+					mode = IMU_OPEN_UPDATE;
+				} else {
+					strcpy(permission, "r");
+					mode = IMU_OPEN_INPUT;
+				}
+			} else {
+				strcpy(permission, "w+");
+			}
 
-		/* --- The rows: 2 Nrays per PRD wavelength --       -------------- */
+			/* --- The rows: 2 Nrays per PRD wavelength --       -------------- */
 
-		Nrows = 0;
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			if (containsPRDline(rh, &rh->model.spectrum.as[nspect])) Nrows += 2L * rh->model.rays.Nrays;
-		if (!ist->ops->open(rh, ist, IMU_FILENAME, mode, Nrows, rh->atmos.Nspace)) {
-			status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
-						  (rh->solver.radiation.updateJ) ? "update" : "input", IMU_FILENAME, permission);
-			goto failed;
+			if (!ist->ops->open(rh, ist, IMU_FILENAME, mode, Nrows, rh->atmos.Nspace)) {
+				status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
+							  (rh->solver.radiation.updateJ) ? "update" : "input", IMU_FILENAME, permission);
+				goto failed;
+			}
 		}
 		/* --- Fill the index list that keeps track of the location
 			   of intensity Imu in file spectrum.fd_Imu at wavelength
@@ -544,10 +535,9 @@ failed:
 		   belong to the run (phase 4) --                -------------- */
 
 	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
-	if (rh->solver.radiation.fd_J >= 0) close(rh->solver.radiation.fd_J);
-	if (rh->solver.radiation.fd_J20 >= 0) close(rh->solver.radiation.fd_J20);
-	rh->solver.radiation.fd_J   = -1;
-	rh->solver.radiation.fd_J20 = -1;
+	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J_restart);
+	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J20_restart);
+	rh->solver.radiation.imu_restored = FALSE;
 	if (rh->solver.radiation.imu_store != NULL) rh->solver.radiation.imu_store->ops->reset(rh->solver.radiation.imu_store);
 	return status;
 }

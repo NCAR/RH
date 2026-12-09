@@ -68,6 +68,11 @@ static size_t pread_rh(int fd, const void *buffer, size_t count, off_t offset)
 	return fullIO(fd, (char *) buffer, count, offset, FALSE);
 }
 
+size_t preadFull(int fd, void *buffer, size_t count, off_t offset)
+{
+	return pread_rh(fd, buffer, count, offset);
+}
+
 static size_t pwrite_rh(int fd, const void *buffer, size_t count, off_t offset)
 {
 	return fullIO(fd, (char *) buffer, count, offset, TRUE);

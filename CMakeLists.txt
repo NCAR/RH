@@ -211,6 +211,7 @@ add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/readspecies.c ${RH_SRC}/io/atmosio.c ${RH_SRC}/io/readlines.c
             ${RH_SRC}/io/filestore.c ${RH_SRC}/io/prdfilestore.c ${RH_SRC}/io/imufilestore.c
             ${RH_SRC}/io/jgasfile.c ${RH_SRC}/io/popsrestart.c
+            ${RH_SRC}/io/restartfiles.c
             ${RH_SRC}/io/brs_xdr.c)
 target_link_libraries(rh_io PUBLIC rh)
 
@@ -463,6 +464,8 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(stop_path stop_path
       --stoptest $<TARGET_FILE:rhf1d_stoptest>)
   rh_add_e2e(two_solves two_solves
+      --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
   # The 3-D runs take about 50 s each; under a sanitizer the test keeps the

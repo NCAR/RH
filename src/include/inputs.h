@@ -374,6 +374,20 @@ RH_NODISCARD rh_status rhRereadPopsRestart(RHState *rh); /* ACTIVE entries again
 void                   popsRestartForce(RHState *rh);
 RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const char *file,
 									RHPopsRestart **restart);
+
+/* --- The other files of an earlier run (Q-77 b), restartfiles.c:
+	   rhReadRestart (Jgas, J and J20 into radiation.*_restart, the
+	   Imu into a memory store) just before initSolution,
+	   rhReadRadrateRestart (atom->radrate_restart of the active atoms
+	   that radrateRestartNeeded names) between initSolution and
+	   initScatter. readRadrateFile is the decoder of the file
+	   writeRadRate writes; preadFull (filestore.c) reads count bytes
+	   at offset, in pieces, retrying: count, or 0 with errno set -- --- */
+
+RH_NODISCARD rh_status rhReadRestart(RHState *rh);
+RH_NODISCARD rh_status rhReadRadrateRestart(RHState *rh);
+RH_NODISCARD rh_status readRadrateFile(RHState *rh, const char *file, size_t Nvalues, double **rates);
+size_t                 preadFull(int fd, void *buffer, size_t count, off_t offset);
 RH_NODISCARD rh_status readConfigToml(RHState *rh);
 
 /* the legacy front end's defaults of the table paths (rh_io, datapaths.c), applied

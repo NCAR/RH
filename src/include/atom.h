@@ -158,10 +158,13 @@ typedef struct CollisionRecord {
 
 struct Atom {
 	char                 ID[ATOM_ID_WIDTH + 1], **label, *popsinFile, *popsoutFile;
-	const RHPopsRestart *pops_restart; /* of popsinFile, borrowed from the list entry (Q-77) */
-	bool_t               active, NLTEpops;
-	enum solution        initial_solution;
-	int                  Nlevel, Nline, Ncont, Nfixed, Nprd, *stage, periodic_table,
+	const RHPopsRestart *pops_restart;    /* of popsinFile, borrowed from the list entry (Q-77) */
+	double              *radrate_restart; /* the rates of an earlier run (radrate.XX.out), read by the program
+											 (rhReadRadrateRestart), copied and freed by initScatter (Q-77 b): per line,
+											 then per continuum, Rij and Rji, each Nspace doubles */
+	bool_t        active, NLTEpops;
+	enum solution initial_solution;
+	int           Nlevel, Nline, Ncont, Nfixed, Nprd, *stage, periodic_table,
 		activeindex, Ncoll, index;
 	double              abundance, weight, *g, *E;
 	AtomicLine         *line;
@@ -373,7 +376,8 @@ RH_NODISCARD rh_status writePopulations(RHState *rh, Atom *atom);
 void                   zeroRates(RHState *rh, bool_t redistribute);
 void                   mergeRates(RHState *rh, bool_t redistribute);
 
-RH_NODISCARD rh_status readRadRate(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status restoreRadRate(RHState *rh, Atom *atom);
+bool_t                 radrateRestartNeeded(RHState *rh, const Atom *atom);
 RH_NODISCARD rh_status writeRadRate(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status writeCollisionRate(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status writeDamping(RHState *rh, Atom *atom);

@@ -1026,9 +1026,6 @@ class Suite:
 
     def run_restart_case(self, geom, name, mods, extra, need):
         cid = "%s/%s" % (geom, name)
-        if need == "imu" and self.memory:
-            self.record("SKIP", cid, "an Imu restart needs the file store with TOML until Q-77 b")
-            return
         dirs = {}
         for label in ("base", "cand"):
             dirs[label] = self.prepare(geom, name, label, "1", [m for m in mods if m != "@CO_ACTIVE"])
@@ -1038,16 +1035,27 @@ class Suite:
             what = "restart" if restart else "first run"
             for label, bin_dir in (("base", self.base_bin), ("cand", self.cand_bin)):
                 d = self.rundir = dirs[label]
+                imu_copied = None
                 if restart:
                     keywords.edit_file(os.path.join(d, "keyword.input"), [("STARTING_J", "OLD_J")])
+                    if self.memory and label == "cand" and os.path.exists(os.path.join(dirs["base"], "Imu.dat")):
+                        # the memory store writes no Imu.dat: a restart needs the file of a first run
+                        # with the file store (Q-77 b); the baseline's, from before its restart
+                        imu_copied = os.path.join(d, "Imu.dat")
+                        shutil.copy(imu_first, imu_copied)
                     if "@CO_RESTART" in extra:
                         self.co_restart(d)
                 rc = self.execute(bin_dir, geom)
+                if imu_copied:
+                    os.remove(imu_copied)
                 why = self.problem()
                 if not run.completed(rc) or why:
                     self.record("FAIL" if label == "cand" else "SKIP", "%s %s %s" % (cid, label, what),
                                 "rc=%d %s" % (rc, why), [d])
                     return
+                if label == "base" and not restart and os.path.exists(os.path.join(d, "Imu.dat")):
+                    imu_first = d.rstrip("/") + ".Imu.first"
+                    shutil.copy(os.path.join(d, "Imu.dat"), imu_first)
             ok, text = self.compare(dirs["base"], dirs["cand"], geom, exact=self.exact)
             self.record("PASS" if ok else "FAIL", "%s %s vs baseline" % (cid, what), text,
                         [dirs["base"], dirs["cand"]])
