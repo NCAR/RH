@@ -42,7 +42,7 @@
 static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum RunMode mode,
 								const GCheckOptions *opt, AtmosReader *ctx)
 {
-	bool_t    write_analyze_output, equilibria_only;
+	bool_t    analyze, equilibria_only;
 	int       niter, nact;
 	double    deltaJ;
 	Atom     *atom;
@@ -64,6 +64,8 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 
 	if (mode == RUN_MODE_RAY) return runRayBody(rh, gp, ctx);
 
+	RH_TRY(rhAttachAnalysisWriter(rh)); /* metals.out and molecules.out of Background (Q-78 a) */
+
 	rh->solver.radiation.updateJ = TRUE;
 
 	getCPU(rh, 1, TIME_START, NULL);
@@ -80,7 +82,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 
 	RH_TRY(rhReadBoundary(rh, gp, ctx));
 
-	RH_TRY(Background(rh, write_analyze_output = (mode == RUN_MODE_RUN), equilibria_only = FALSE));
+	RH_TRY(Background(rh, analyze = (mode == RUN_MODE_RUN), equilibria_only = FALSE));
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver.geometry));
 
 	RH_TRY(getProfiles(rh));
@@ -118,6 +120,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(writeAtmos(rh));
 	RH_TRY(gp->write_geometry(rh, rh->solver.geometry));
 	RH_TRY(writeSpectrum(rh));
+	RH_TRY(writeJ(rh));
 	RH_TRY(jgasWrite(rh));
 	RH_TRY(gp->write_flux(rh, FLUX_DOT_OUT));
 

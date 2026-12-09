@@ -55,7 +55,7 @@
 	   inode) is copied to runN/; the files stay where they are, so the
 	   second run sees what the first left behind, as a client working
 	   in one directory would. One exception: before run 2 the driver
-	   removes the J file and J20, because writeSpectrum opens them
+	   removes the J file and J20, because writeJ opens them
 	   without truncating, so a shorter or partial J of run 2 would keep
 	   run 1's tail and still compare equal (B-97, #700).
 
@@ -322,10 +322,10 @@ static void prepareAtmosphere(RHState *rh)
 {
 	/* --- What rhf1d does after the models and the wavelengths -- --- */
 
-	bool_t write_analyze_output, equilibria_only;
+	bool_t analyze, equilibria_only;
 
 	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
-	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
+	ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
 	ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
 	ExitOnError(rh, getProfiles(rh));
 }
@@ -353,6 +353,20 @@ static void omitRestart(RHState *rh)
 	}
 }
 /* ------- end ---------------------------- omitRestart.c ----------- */
+
+/* ------- begin -------------------------- writersWanted.c -------- */
+
+static bool_t writersWanted(void)
+{
+	/* --- RH_TWO_SOLVES_WRITERS=none: a library client that attaches no
+		   writer and writes no file itself (Q-78 a, tests/e2e/
+		   output_writers.py) -- --------------------------------- */
+
+	const char *what = getenv("RH_TWO_SOLVES_WRITERS");
+
+	return what == NULL || strcmp(what, "none") != 0;
+}
+/* ------- end ---------------------------- writersWanted.c -------- */
 
 /* ------- begin -------------------------- solveAndWrite.c --------- */
 
@@ -386,26 +400,29 @@ static void solveAndWrite(RHState *rh, int run)
 		rh->solver.geometry->grid->scale = COLUMN_MASS;
 		ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
 	}
-	ExitOnError(rh, writeInput(rh));
-	ExitOnError(rh, writeAtmos(rh));
-	ExitOnError(rh, gp->write_geometry(rh, rh->solver.geometry));
-	ExitOnError(rh, writeSpectrum(rh));
-	ExitOnError(rh, jgasWrite(rh));
-	ExitOnError(rh, gp->write_flux(rh, FLUX_DOT_OUT));
+	if (writersWanted()) {
+		ExitOnError(rh, writeInput(rh));
+		ExitOnError(rh, writeAtmos(rh));
+		ExitOnError(rh, gp->write_geometry(rh, rh->solver.geometry));
+		ExitOnError(rh, writeSpectrum(rh));
+		ExitOnError(rh, writeJ(rh));
+		ExitOnError(rh, jgasWrite(rh));
+		ExitOnError(rh, gp->write_flux(rh, FLUX_DOT_OUT));
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
-		ExitOnError(rh, writeAtom(rh, atom));
-		ExitOnError(rh, writePopulations(rh, atom));
-		ExitOnError(rh, writeRadRate(rh, atom));
-		ExitOnError(rh, writeCollisionRate(rh, atom));
-		ExitOnError(rh, writeDamping(rh, atom));
+		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+			atom = rh->model.activeatoms[nact];
+			ExitOnError(rh, writeAtom(rh, atom));
+			ExitOnError(rh, writePopulations(rh, atom));
+			ExitOnError(rh, writeRadRate(rh, atom));
+			ExitOnError(rh, writeCollisionRate(rh, atom));
+			ExitOnError(rh, writeDamping(rh, atom));
+		}
+		for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+			molecule = rh->model.activemols[nact];
+			ExitOnError(rh, writeMolPops(rh, molecule));
+		}
+		ExitOnError(rh, writeOpacity(rh));
 	}
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		molecule = rh->model.activemols[nact];
-		ExitOnError(rh, writeMolPops(rh, molecule));
-	}
-	ExitOnError(rh, writeOpacity(rh));
 	printWork(rh);
 }
 /* ------- end ---------------------------- solveAndWrite.c --------- */
@@ -429,6 +446,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 
 	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, rhAttachStores(rh));
+	if (writersWanted()) ExitOnError(rh, rhAttachAnalysisWriter(rh));
 	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	readAtmosphere(rh);
@@ -447,7 +465,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 static void removeJ(RHState *rh)
 {
 	/* --- Before run 2: J and J20 are opened without O_TRUNC by
-		   writeSpectrum (B-97, #700), so run 1's files would hide a
+		   writeJ (B-97, #700), so run 1's files would hide a
 		   shorter or partial J of run 2 -- ------------------------ */
 
 	if (remove(rh->model.input.JFile) != 0 && errno != ENOENT) {
@@ -555,9 +573,9 @@ int main(int argc, char *argv[])
 	} else if (!strcmp(mode, "solve")) {
 		solveAndWrite(rh, 2);
 	} else if (!strcmp(mode, "background")) {
-		bool_t write_analyze_output, equilibria_only;
+		bool_t analyze, equilibria_only;
 
-		ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
+		ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
 	} else {
 		if (!strcmp(mode, "other")) {
 			setFile(rh->model.input.atmos_input, "RH_TWO_SOLVES_ATMOS");

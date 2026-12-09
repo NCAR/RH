@@ -84,7 +84,7 @@
 	   In static atmospheres these quantities are just mapped to
 	   atmos.chi_c and atmos.eta_c to save memory space.
 
- Note: If write_analyze_output == FALSE the auxiliary output files for
+ Note: If analyze == FALSE the auxiliary output files for
 	   the Background Record Structure (BRS), metals, and molecules
 	   are NOT written. This option is used when Background is called
 	   from ray mode (rh --mode=ray: formal solution along one specific
@@ -605,7 +605,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 
 /* ------- begin -------------------------- Background.c ------------ */
 
-static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output);
+static rh_status backgroundOpacities(RHState *rh, bool_t analyze);
 
 /* --- Background() runs more than once with SOLVE_NE = ITERATION, in
 	   hydrostatic equilibrium and in the map G with ne in the state:
@@ -638,7 +638,7 @@ rh_status backgroundNoStore(RHState *rh, const char *who)
 }
 
 static void      freePassiveDepthArrays(RHState *rh);
-static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, bool_t equilibria_only)
+static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibria_only)
 {
 	const char routineName[] = "Background";
 
@@ -703,12 +703,12 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 		return st->ops->attach_reuse(rh, st, rh->model.input.background_File, routineName, FALSE);
 	}
 
-	return backgroundOpacities(rh, write_analyze_output);
+	return backgroundOpacities(rh, analyze);
 }
 
 /* ------- begin -------------------------- backgroundOpacities.c --- */
 
-static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
+static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 {
 	const char   routineName[] = "Background";
 	register int nspect, n;
@@ -720,7 +720,6 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 	const FudgeTable *ft = &rh->model.files.fudge;
 	BackgroundJob     job;
 	rh_status         result = RH_OK;
-	bool_t            written;
 	RHStore          *st;
 
 	/* --- The opacities, emissivities and scattering of the background
@@ -894,17 +893,16 @@ static rh_status backgroundOpacities(RHState *rh, bool_t write_analyze_output)
 
 	if (rh->model.Nrlk > 0) rlk_cleanup(rh);
 
-	if (write_analyze_output) {
+	if (analyze) {
 		/* --- Write background record structure --          ------------ */
 
 		RH_TRY_GOTO(result, failed, st->ops->save_index(rh, st));
 
-		/* --- Write out the metals and molecules --         ------------ */
+		/* --- The analysis files, metals.out and molecules.out: the
+			   program's writer (Q-78 a, rh->solver.analysis); a state
+			   with none writes nothing -- ------------------------- */
 
-		/* --- Whether metals.out was written is not checked (B-85) -- */
-
-		RH_TRY_GOTO(result, failed, writeMetals(rh, "metals.out", &written));
-		RH_TRY_GOTO(result, failed, writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
+		if (rh->solver.analysis.write != NULL) RH_TRY_GOTO(result, failed, rh->solver.analysis.write(rh));
 	}
 	/* --- The passive atoms and molecules (all but H and H2), the
 		   partition functions and the Kurucz lines are model data:
@@ -993,7 +991,7 @@ static void freePassiveDepthArrays(RHState *rh)
 	   populations of active atoms are not rescaled. Analysis output
 	   (brs.out, metals.out, molecules.out) only if asked -- ------- */
 
-rh_status BackgroundOfState(RHState *rh, bool_t write_analyze_output)
+rh_status BackgroundOfState(RHState *rh, bool_t analyze)
 {
 	register int n, k;
 
@@ -1008,7 +1006,7 @@ rh_status BackgroundOfState(RHState *rh, bool_t write_analyze_output)
 	}
 	RH_TRY(SetLTEQuantities(rh));
 	RH_TRY(ChemicalEquilibriumOfState(rh, N_MAX_CHEM_ITER, CHEM_ITER_LIMIT));
-	RH_TRY(backgroundOpacities(rh, write_analyze_output));
+	RH_TRY(backgroundOpacities(rh, analyze));
 	workAdd(rh, WORK_BACKGROUND, wallClock() - t_start);
 	return RH_OK;
 }
@@ -1016,7 +1014,7 @@ rh_status BackgroundOfState(RHState *rh, bool_t write_analyze_output)
 /* --- Background() with its calls and wall time counted for the work
 	   statistics (S-1, SOLVER.md section 4.1) --       -------------- */
 
-rh_status Background(RHState *rh, bool_t write_analyze_output, bool_t equilibria_only)
+rh_status Background(RHState *rh, bool_t analyze, bool_t equilibria_only)
 {
 	double    t_start = wallClock();
 	rh_status status;
@@ -1025,7 +1023,7 @@ rh_status Background(RHState *rh, bool_t write_analyze_output, bool_t equilibria
 		   a success, so that the next Background() makes them again
 		   (Q-64) --                                     -------------- */
 
-	if ((status = computeBackground(rh, write_analyze_output, equilibria_only)) != RH_OK) {
+	if ((status = computeBackground(rh, analyze, equilibria_only)) != RH_OK) {
 		freePassiveDepthArrays(rh);
 		return status;
 	}

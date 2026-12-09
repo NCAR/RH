@@ -71,8 +71,23 @@ typedef struct {
 
 int                    chemSolve(ChemSystem *cs, const double *a, double *u, int maxIter, double tol,
 								 double *res, double *step);
-RH_NODISCARD rh_status BackgroundOfState(RHState *rh, bool_t write_analyze_output);
+RH_NODISCARD rh_status BackgroundOfState(RHState *rh, bool_t analyze);
 double                 chemLastChangeReset(RHState *rh);
+
+/* --- The analysis files of the background (Q-78 a): metals.out and
+	   molecules.out, which Background(analyze = TRUE) used to write
+	   itself. The program sets this (rhAttachAnalysisWriter, rh_io): write
+	   is called by the core at the end of the background loop, after the
+	   index of the store was saved, and writes the files whose flag is
+	   set; a state whose program set none (a library client) writes no
+	   file --                                          -------------- */
+
+typedef struct {
+	rh_status (*write)(struct RHState *rh);
+	bool_t metals, molecules;
+} RHAnalysisWriter;
+
+RH_NODISCARD rh_status rhAttachAnalysisWriter(struct RHState *rh);
 
 /* --- The state of the background opacities between calls, their
 	   parts of the solver, rh->solver (Q-46, Q-68) --  -------------- */
@@ -145,7 +160,7 @@ RH_NODISCARD rh_status Gaunt_ff(RHState *rh, double lambda, int charge, double T
 void                   FMetals(RHState *rh, double *Fmetal);
 RH_NODISCARD rh_status dFMetals(RHState *rh, double *dFdne);
 
-RH_NODISCARD rh_status Background(RHState *rh, bool_t analyze_output, bool_t equilibria_only);
+RH_NODISCARD rh_status Background(RHState *rh, bool_t analyze, bool_t equilibria_only);
 RH_NODISCARD rh_status backgroundPrepare(RHState *rh);
 void                   backgroundCleanup(RHState *rh);
 RHStore               *backgroundEnsureStore(RHState *rh);

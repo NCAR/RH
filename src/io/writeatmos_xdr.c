@@ -24,30 +24,6 @@
 
 /* --- Global variables --                             -------------- */
 
-/* ------- begin -------------------------- xdr_counted_string.c ---- */
-
-bool_t xdr_counted_string(XDR *xdrs, char **p)
-{
-	bool_t output = (xdrs->x_op == XDR_ENCODE) ? TRUE : FALSE;
-	short  length;
-
-	/* --- Reads or writes string of length length from or to xdr stream
-		   pointed to by xdrs.
-
-	  See: IDL User's Guide 17-34
-		   --                                            -------------- */
-
-	if (output) length = strlen(*p);
-
-	if (!xdr_short(xdrs, &length)) return FALSE;
-	if (!output) {
-		*p           = (char *) mallocOrAbort((length + 1) * sizeof(char));
-		(*p)[length] = '\0';
-	}
-	return (length ? xdr_string(xdrs, p, length) : TRUE);
-}
-/* ------- end ---------------------------- xdr_counted_string.c ---- */
-
 /* ------- begin -------------------------- writeAtmos.c ------------ */
 
 rh_status writeAtmos(RHState *rh)

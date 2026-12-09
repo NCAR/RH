@@ -56,11 +56,6 @@ static void freeMatrixNull(RHState *rh, double ***m)
 	*m = NULL;
 }
 
-static void closeFd(int *fd)
-{
-	if (*fd > 0) close(*fd);
-	*fd = -1;
-}
 /* ------- end ---------------------------- freeMatrixNull.c -------- */
 
 /* ------- begin -------------------------- freeSolverLayout.c ------ */
@@ -171,8 +166,6 @@ void freeSolver(RHState *rh)
 	freeMatrixNull(rh, &rh->solver.radiation.v_los);
 	freePRDhTables(rh); /* before the records it reaches through */
 	freeJgasLocks(rh);
-	closeFd(&rh->solver.radiation.fd_J);
-	closeFd(&rh->solver.radiation.fd_J20);
 	imuStoreDestroy(&rh->solver.radiation.imu_store);
 
 	/* --- The background of this atmosphere --      -------------- */

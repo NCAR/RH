@@ -299,12 +299,6 @@ rh_status initSolution(RHState *rh)
 	default:
 		RH_ASSERT(rh, FALSE, routineName, "Unknown topology (%d)", rh->model.topology);
 	}
-	/* --- The descriptors of the files of J and J20 (writeSpectrum
-		   opens them to write) -- --------------------------------- */
-
-	rh->solver.radiation.fd_J   = -1;
-	rh->solver.radiation.fd_J20 = -1;
-
 	/* --- Look for Jgas and read, otherwise use spectrum.J --- ------- */
 
 	if (rh->model.NPRDactive > 0 &&

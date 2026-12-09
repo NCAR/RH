@@ -6,9 +6,9 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Routines for writing populations to file, and for restoring the
-	   populations an earlier run wrote (the program reads them, Q-77).
-	   XDR (external data representation) version. --  -------------- */
+/* --- Routines for restoring the populations an earlier run wrote (the
+	   program reads them, Q-77). They are written by rh_io
+	   (writepops_xdr.c, Q-78 a). --                   -------------- */
 
 #include <stdlib.h>
 #include <string.h>
@@ -23,66 +23,6 @@
 /* --- Function prototypes --                          -------------- */
 
 /* --- Global variables --                             -------------- */
-
-/* ------- begin -------------------------- xdr_populations.c ------- */
-
-/* --- The file of populations: the counted string of the atmosphere
-	   ID, Nlevel and Nspace (int), then n and nstar, each Nlevel x
-	   Nspace doubles (XDR). The core writes it (below) and checks a
-	   restart against the model (restorePopulations); the program reads
-	   it (readPopsFile, src/io/popsrestart.c, rh_io), Q-77 -- ------- */
-
-static rh_status xdrPopulationsEncode(XDR *xdrs, char *atmosID, int Nlevel, int Nspace,
-									  double *n, double *nstar, bool_t *ok)
-{
-	bool_t result = TRUE;
-	int    Npop   = Nlevel * Nspace;
-
-	*ok = FALSE;
-	result &= xdr_counted_string(xdrs, &atmosID);
-	result &= xdr_int(xdrs, &Nlevel);
-	result &= xdr_int(xdrs, &Nspace);
-
-	/* --- No transfer if true populations do not exist -- ---------- */
-
-	if (n == NULL) return RH_OK;
-	result &= xdr_vector(xdrs, (char *) n, Npop, sizeof(double), (xdrproc_t) rh_xdr_double);
-	if (nstar != NULL)
-		result &= xdr_vector(xdrs, (char *) nstar, Npop, sizeof(double), (xdrproc_t) rh_xdr_double);
-	*ok = result;
-	return RH_OK;
-}
-/* ------- end ---------------------------- xdr_populations.c ------- */
-
-/* ------- begin -------------------------- popsFile.c -------------- */
-
-/* --- Write populations n and nstar of Nlevel levels to file name,
-	   as writePopulations and writeMolPops did each: the file is
-	   closed and the XDR stream destroyed on every path, and the
-	   messages name the routine of the caller -- -------------- */
-
-static rh_status popsFile(RHState *rh, const char *routineName, const char *name,
-						  int Nlevel, double *n, double *nstar)
-{
-	FILE     *fp;
-	XDR       xdrs;
-	bool_t    ok;
-	rh_status status;
-
-	if ((fp = fopen(name, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", name);
-	}
-	xdrstdio_create(&xdrs, fp, XDR_ENCODE);
-
-	status = xdrPopulationsEncode(&xdrs, rh->atmos.ID, Nlevel, rh->atmos.Nspace, n, nstar, &ok);
-	if (status == RH_OK && !ok) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", name);
-	}
-	xdr_destroy(&xdrs);
-	fclose(fp);
-	return status;
-}
-/* ------- end ---------------------------- popsFile.c -------------- */
 
 /* ------- begin -------------------------- restoreFromPops.c ------- */
 
@@ -120,15 +60,6 @@ void freePopsRestart(RHPopsRestart *restart)
 }
 /* ------- end ---------------------------- restoreFromPops.c ------- */
 
-/* ------- begin -------------------------- writePopulations.c ------ */
-
-rh_status writePopulations(RHState *rh, Atom *atom)
-{
-	return popsFile(rh, "writePopulations", atom->popsoutFile, atom->Nlevel,
-					atomState(rh, atom)->n[0], atomState(rh, atom)->nstar[0]);
-}
-/* ------- end ---------------------------- writePopulations.c ------ */
-
 /* ------- begin -------------------------- restorePopulations.c ---- */
 
 rh_status restorePopulations(RHState *rh, Atom *atom)
@@ -142,17 +73,6 @@ rh_status restorePopulations(RHState *rh, Atom *atom)
 						   atom->Nlevel, atomState(rh, atom)->n[0]);
 }
 /* ------- end ---------------------------- restorePopulations.c ---- */
-
-/* ------- begin -------------------------- writeMolPops.c ---------- */
-
-rh_status writeMolPops(RHState *rh, struct Molecule *molecule)
-{
-	/* --- Write molecular (vibration) populations to file. -- -------- */
-
-	return popsFile(rh, "writeMolPops", molecule->popsFile, molecule->Nv,
-					moleculeState(rh, molecule)->nv[0], moleculeState(rh, molecule)->nvstar[0]);
-}
-/* ------- end ---------------------------- writeMolPops.c ---------- */
 
 /* ------- begin -------------------------- restoreMolPops.c -------- */
 

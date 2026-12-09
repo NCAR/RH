@@ -8,42 +8,5 @@
 # is reported as stale and is to be removed. Regenerate with
 #   cmake -DNM=nm -DLIB=<build>/librh.a -DALLOWLIST=x -DREGENERATE=<file> -P tests/check_no_files.cmake
 # (check the diff: a regeneration must only remove lines).
-freerun.c.o close
 freerun.c.o fclose
 getcpu.c.o fopen
-pops_xdr.c.o fclose
-pops_xdr.c.o fopen
-pops_xdr.c.o xdrstdio_create
-radrate_xdr.c.o fclose
-radrate_xdr.c.o fopen
-radrate_xdr.c.o xdrstdio_create
-readj.c.o pwrite
-writeatmos_xdr.c.o fclose
-writeatmos_xdr.c.o fopen
-writeatmos_xdr.c.o xdrstdio_create
-writeatom_xdr.c.o fclose
-writeatom_xdr.c.o fopen
-writeatom_xdr.c.o xdrstdio_create
-writecoll_xdr.c.o fclose
-writecoll_xdr.c.o fopen
-writecoll_xdr.c.o xdrstdio_create
-writedamp_xdr.c.o fclose
-writedamp_xdr.c.o fopen
-writedamp_xdr.c.o xdrstdio_create
-writeinput_xdr.c.o fclose
-writeinput_xdr.c.o fopen
-writeinput_xdr.c.o xdrstdio_create
-writemetal_xdr.c.o fclose
-writemetal_xdr.c.o fopen
-writemetal_xdr.c.o xdrstdio_create
-writemolec_xdr.c.o fclose
-writemolec_xdr.c.o fopen
-writemolec_xdr.c.o xdrstdio_create
-writeopac_xdr.c.o fclose
-writeopac_xdr.c.o fopen
-writeopac_xdr.c.o xdrstdio_create
-writespect_xdr.c.o close
-writespect_xdr.c.o fclose
-writespect_xdr.c.o fopen
-writespect_xdr.c.o open
-writespect_xdr.c.o xdrstdio_create

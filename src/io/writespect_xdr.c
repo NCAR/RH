@@ -6,13 +6,12 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Writes spectroscopic data to output file.
+/* --- Writes spectroscopic data to output file (rh_io, Q-78 a; the mean
+	   intensity J is writeJ, writej.c).
 	   XDR (external data representation) version. --  -------------- */
 
-#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -32,8 +31,7 @@
 
 rh_status writeSpectrum(RHState *rh)
 {
-	const char   routineName[] = "writeSpectrum";
-	register int nspect;
+	const char routineName[] = "writeSpectrum";
 
 	bool_t    result = TRUE;
 	int       Nintensity;
@@ -100,39 +98,6 @@ rh_status writeSpectrum(RHState *rh)
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_spectrum);
-
-	/* --- Write angle-averaged mean intensity to file -- ------------- */
-
-	if (rh->solver.radiation.updateJ) {
-		if ((rh->solver.radiation.fd_J =
-				 open(rh->model.input.JFile, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
-			return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", rh->model.input.JFile);
-		}
-		status = RH_OK;
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect && status == RH_OK; nspect++)
-			status = writeJlambda(rh, nspect, rh->solver.radiation.J[nspect]);
-
-		close(rh->solver.radiation.fd_J);
-		rh->solver.radiation.fd_J = -1; /* not closed again by freeSolver (Q-68) */
-		if (status != RH_OK) return status;
-
-		/* --- Write the anisotropy J^2_0 in the z-direction -- --------- */
-
-		if (rh->model.input.backgr_pol) {
-			if ((rh->solver.radiation.fd_J20 =
-					 open(J20_DOT_OUT, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
-				return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", J20_DOT_OUT);
-			}
-			for (nspect = 0; nspect < rh->model.spectrum.Nspect && status == RH_OK; nspect++)
-				status = writeJ20lambda(rh, nspect, rh->solver.radiation.J20[nspect]);
-
-			close(rh->solver.radiation.fd_J20);
-			rh->solver.radiation.fd_J20 = -1;
-			if (status != RH_OK) return status;
-		}
-		/* --- The mean intensity in the gas frame (Jgas.dat) is written
-			   by the program after this (jgasWrite, rh_io, Q-76 d) -- -- */
-	}
 	return RH_OK;
 }
 

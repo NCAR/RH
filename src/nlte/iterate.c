@@ -108,7 +108,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 	register int niter, nact;
 
 	char   label[MAX_MESSAGE_LENGTH];
-	bool_t eval_operator, write_analyze_output, equilibria_only,
+	bool_t eval_operator, analyze, equilibria_only,
 		converged = FALSE, stopped = FALSE, more;
 	int       Ngorder;
 	double    dpopsmax = 0.0, PRDiterlimit;
@@ -244,7 +244,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 
 		if (rh->model.input.solve_ne == ITERATION)
 			RH_TRY_GOTO(status, cleanup,
-						Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
+						Background(rh, analyze = TRUE, equilibria_only = FALSE));
 
 		if (rh->model.hydrostatic) {
 			if (!rh->model.atoms[0].active) {

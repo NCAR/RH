@@ -129,6 +129,11 @@ typedef struct {
 		   with (rhAttachStores, store.h): the core never calls rh_io -- */
 
 	RHStoreFactories factories;
+
+	/* --- The program's writer of the analysis files of the background
+		   (rhAttachAnalysisWriter, background.h, Q-78 a): the same --- */
+
+	RHAnalysisWriter analysis;
 } RHSolver;
 
 typedef struct RHState {
