@@ -247,7 +247,7 @@ static void testOthers(void)
 	expectError(readRadRate(rh, &atom), RH_E_DATA, "readRadRate",
 				"Unable to open input file radrate.H.out", nopen, "radiative rates missing");
 
-	expectError(readBRS(rh), RH_E_DATA, "readBRS", "Unable to open input file brs.out", nopen,
+	expectError(readBRS(rh, "readBRS", "background.dat", FALSE), RH_E_DATA, "readBRS", "Unable to open input file brs.out", nopen,
 				"brs.out missing");
 	expectError(writeMolecules(rh, MISSING), RH_E_DATA, "writeMolecules",
 				"Unable to open output file " MISSING, nopen, "molecules not written");

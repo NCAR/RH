@@ -700,7 +700,7 @@ static rh_status computeBackground(RHState *rh, bool_t write_analyze_output, boo
 		RHStore *st = backgroundEnsureStore(rh);
 
 		if (st == NULL) return backgroundNoStore(rh, routineName);
-		return st->ops->attach_reuse(rh, st, rh->model.input.background_File, routineName);
+		return st->ops->attach_reuse(rh, st, rh->model.input.background_File, routineName, FALSE);
 	}
 
 	return backgroundOpacities(rh, write_analyze_output);

@@ -195,10 +195,70 @@ static void free_brs(void)
 	rh->solver.background.backgrrecno = NULL;
 }
 
+/* The last 28 bytes of a brs.out (the two format ints and the layout
+   record), kept to put them back behind a table of another length */
+
+static unsigned char brs_tail[28];
+
+static long brs_size(void)
+{
+	FILE *fp = fopen("brs.out", "rb");
+	long  size;
+
+	fseek(fp, 0, SEEK_END);
+	size = ftell(fp);
+	fseek(fp, size - (long) sizeof brs_tail, SEEK_SET);
+	if (fread(brs_tail, 1, sizeof brs_tail, fp) != sizeof brs_tail) size = -1;
+	fclose(fp);
+	return size;
+}
+
+/* brs.out of size bytes (as brs_size) with its table one record number
+   longer (nextra = 1) or shorter (-1); FALSE if the file could not be
+   rewritten */
+
+static bool_t brs_retable(long size, int nextra)
+{
+	FILE  *fp;
+	int    n;
+	bool_t ok;
+
+	if (truncate("brs.out", size - (long) sizeof brs_tail + (nextra < 0 ? -4 : 0)) != 0) return FALSE;
+	if ((fp = fopen("brs.out", "ab")) == NULL) return FALSE;
+	for (n = 0; n < (nextra > 0 ? 4 : 0); n++) fputc(0, fp);
+	ok = (fwrite(brs_tail, 1, sizeof brs_tail, fp) == sizeof brs_tail);
+	return (fclose(fp) == 0) && ok;
+}
+
+/* The brs.out of the run, kept aside (brs.good) and put back, with the
+   arrays that readBRS allocates, after a test has damaged it */
+
+static void keep_brs(void)
+{
+	FILE *in = fopen("brs.out", "rb"), *out = fopen("brs.good", "wb");
+	int   c;
+
+	while ((c = fgetc(in)) != EOF) fputc(c, out);
+	fclose(in);
+	fclose(out);
+}
+
+static void restore_brs(void)
+{
+	FILE *in = fopen("brs.good", "rb"), *out = fopen("brs.out", "wb");
+	int   c;
+
+	while ((c = fgetc(in)) != EOF) fputc(c, out);
+	fclose(in);
+	fclose(out);
+	free_brs();
+	CHECK_OK(readBRS(rh, "readBRS", "background.dat", FALSE));
+}
+
 static rh_status read_bad_brs(void)
 {
 	free_brs();
-	return readBRS(rh);
+	return readBRS(rh, "readBRS", "background.dat", FALSE);
 }
 
 int main(void)
@@ -206,7 +266,6 @@ int main(void)
 	char        dir[] = "/tmp/rh_test_background.XXXXXX";
 	struct stat st;
 	int         Nrec = 0, nspect;
-	FILE       *fp;
 	long        size;
 
 	rh->commandline.logfile = stderr;
@@ -303,26 +362,35 @@ int main(void)
 	CHECK_OK(writeBRS(rh));
 	rh->solver.background.store->bytes = rh->solver.background.store->etaexp = -1;
 	free_brs();
-	CHECK_OK(readBRS(rh));
+	CHECK_OK(readBRS(rh, "readBRS", "background.dat", FALSE));
 	CHECK(rh->solver.background.store->bytes == sizeof(float) && rh->solver.background.store->etaexp == BACKGR_ETA_EXP,
 		  "brs.out read back as %d bytes, scale 2^%d", rh->solver.background.store->bytes,
 		  rh->solver.background.store->etaexp);
 	CHECK(rh->solver.background.backgrrecno[1] == backgroundRecords(rh, 0), "record of wavelength 1: %d",
 		  rh->solver.background.backgrrecno[1]);
 
-	/* --- A brs.out of an older version, without the ints: double -- */
+	/* --- brs.out of before the layout record, with or without the
+		   format ints: refused, naming what to do -- -------------------- */
 
-	fp = fopen("brs.out", "r+");
-	fseek(fp, 0, SEEK_END);
-	size = ftell(fp);
-	fclose(fp);
-	CHECK(truncate("brs.out", size - 8) == 0, "%s", "truncate brs.out");
-	rh->solver.background.store->bytes = rh->solver.background.store->etaexp = -1;
+	size = brs_size();
+	CHECK(size > 0, "%s", "size of brs.out");
+	keep_brs();
+	CHECK(truncate("brs.out", size - 20) == 0, "%s", "truncate brs.out");
+	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "predates the layout record") &&
+			  strstr(rh->error.message, "OLD_BACKGROUND = FALSE"),
+		  "brs.out of M-1: %s", rh->error.message ? rh->error.message : "(none)");
+	ClearError(rh);
 	free_brs();
-	CHECK_OK(readBRS(rh));
-	CHECK(rh->solver.background.store->bytes == sizeof(double) && rh->solver.background.store->etaexp == 0,
-		  "old brs.out read as %d bytes, scale 2^%d", rh->solver.background.store->bytes,
-		  rh->solver.background.store->etaexp);
+	CHECK(readBRS(rh, "rhRunRay", "background.dat", TRUE) == RH_E_DATA && rh->error.message &&
+			  strstr(rh->error.message, "of the main run predates the layout record") &&
+			  strstr(rh->error.message, "redo the main run") && !strstr(rh->error.message, "OLD_BACKGROUND"),
+		  "brs.out of M-1, ray mode: %s", rh->error.message ? rh->error.message : "(none)");
+	ClearError(rh);
+	CHECK(truncate("brs.out", size - 28) == 0, "%s", "truncate brs.out");
+	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "predates the layout record"),
+		  "brs.out before M-1: %s", rh->error.message ? rh->error.message : "(none)");
+	ClearError(rh);
+	restore_brs();
 
 	/* --- An unknown format returns RH_E_DATA --       -------------- */
 
@@ -333,6 +401,77 @@ int main(void)
 		  "%s", "brs.out with 5 bytes per value was accepted");
 	CHECK(rh->error.routine && !strcmp(rh->error.routine, "xdr_BRS"), "routine %s",
 		  rh->error.routine);
+	ClearError(rh);
+
+	/* --- A brs.out of another layout (B-111): each property of the
+		   record that differs from the run is named -- ---------------- */
+
+	rh->solver.background.store->bytes  = sizeof(float);
+	rh->solver.background.store->etaexp = BACKGR_ETA_EXP;
+	CHECK_OK(writeBRS(rh));
+	size             = brs_size();
+	rh->atmos.moving = TRUE;
+	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "moving: brs.out holds 0, this run has 1") &&
+			  !strstr(rh->error.message, "Stokes") && !strstr(rh->error.message, "Nrays"),
+		  "moving: %s", rh->error.message ? rh->error.message : "(none)");
+	ClearError(rh);
+	rh->atmos.Stokes = TRUE;
+	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "moving: ") &&
+			  strstr(rh->error.message, "Stokes (polarized atmosphere): brs.out holds 0"),
+		  "moving and Stokes: %s", rh->error.message ? rh->error.message : "(none)");
+	ClearError(rh);
+	rh->atmos.moving = rh->atmos.Stokes = FALSE;
+
+	/* --- backgr_pol does not change background.dat: a reuse that
+		   toggles it is accepted (B-111, 2nd review) -- ------------- */
+
+	rh->model.input.backgr_pol = TRUE;
+	CHECK_OK(read_bad_brs());
+	rh->model.input.backgr_pol = FALSE;
+
+	/* --- magneto_optical shapes only the blocks of polarized
+		   wavelengths: a static, unpolarized pair accepts a mismatch,
+		   a polarized run names it -- -------------------------------- */
+
+	rh->model.input.magneto_optical = !rh->model.input.magneto_optical;
+	CHECK_OK(read_bad_brs());
+	rh->atmos.Stokes = TRUE;
+	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "magneto_optical: brs.out holds") &&
+			  strstr(rh->error.message, "Stokes (polarized atmosphere): brs.out holds 0"),
+		  "polarized, magneto_optical: %s", rh->error.message ? rh->error.message : "(none)");
+	ClearError(rh);
+	rh->atmos.Stokes                = FALSE;
+	rh->model.input.magneto_optical = !rh->model.input.magneto_optical;
+	rh->model.rays.Nrays            = 3; /* a static run: the table does not depend on Nrays */
+	CHECK_OK(read_bad_brs());
+	rh->model.rays.Nrays = 1;
+
+	/* --- A table of another length than the record says: the file is
+		   inconsistent -- ------------------------------------------- */
+
+	CHECK(brs_retable(size, 1), "%s", "rewrite brs.out");
+	CHECK(read_bad_brs() == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
+		  "%s", "brs.out with an extra record number was accepted");
+	CHECK(rh->error.routine && !strcmp(rh->error.routine, "readBRS") && rh->error.message &&
+			  strstr(rh->error.message, "inconsistent") && strstr(rh->error.message, "background.dat") &&
+			  strstr(rh->error.message, "holds 4"),
+		  "message %s", rh->error.message ? rh->error.message : "(none)");
+	ClearError(rh);
+	restore_brs();
+	CHECK(brs_retable(size, -1), "%s", "rewrite brs.out");
+	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "inconsistent") &&
+			  strstr(rh->error.message, "holds 2"),
+		  "message %s", rh->error.message ? rh->error.message : "(none)");
+	ClearError(rh);
+
+	/* --- A truncated brs.out, ending inside the flags: too short,
+		   not a negative count -- ------------------------------------ */
+
+	restore_brs();
+	CHECK(truncate("brs.out", size - 56) == 0, "%s", "truncate brs.out");
+	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "too short") &&
+			  !strstr(rh->error.message, "holds"),
+		  "message %s", rh->error.message ? rh->error.message : "(none)");
 	ClearError(rh);
 
 	storeDestroy(&rh->solver.background.store);
@@ -349,6 +488,7 @@ int main(void)
 	unlink("background.dat");
 	unlink("background_double.dat");
 	unlink("brs.out");
+	unlink("brs.good");
 	if (chdir("/") == 0) rmdir(dir);
 
 	return check_summary("test_background");
