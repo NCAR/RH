@@ -226,13 +226,8 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 	/* --- Store current mean intensity, initialize new one to zero - - */
 
 	Jdag = (double *) mallocOrAbort(Nspace * sizeof(double));
-	if (rh->model.input.limit_memory) {
-		J = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-		RH_TRY_GOTO(status, cleanup, readJlambda(rh, nspect, Jdag));
-	} else {
-		J = rh->solver.radiation.J[nspect];
-		for (k = 0; k < Nspace; k++) Jdag[k] = J[k];
-	}
+	J    = rh->solver.radiation.J[nspect];
+	for (k = 0; k < Nspace; k++) Jdag[k] = J[k];
 	if (rh->solver.radiation.updateJ)
 		for (k = 0; k < Nspace; k++) J[k] = 0.0;
 
@@ -274,14 +269,9 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	if (rh->model.input.backgr_pol) {
 		J20dag = (double *) mallocOrAbort(Nspace * sizeof(double));
-		if (rh->model.input.limit_memory) {
-			J20 = (double *) mallocOrAbort(Nspace * sizeof(double));
-			RH_TRY_GOTO(status, cleanup, readJ20lambda(rh, nspect, J20dag));
-		} else {
-			J20 = rh->solver.radiation.J20[nspect];
-			for (k = 0; k < Nspace; k++)
-				J20dag[k] = J20[k];
-		}
+		J20    = rh->solver.radiation.J20[nspect];
+		for (k = 0; k < Nspace; k++)
+			J20dag[k] = J20[k];
 		if (rh->solver.radiation.updateJ)
 			for (k = 0; k < Nspace; k++) J20[k] = 0.0;
 	}
@@ -480,11 +470,6 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 			   scattering at this wavelength first (N-51) -- -------- */
 
 		if (bg && !pending) bgScatterAfter(rh, nspect, Nspace, Jsrc, J, Abg, albedo);
-		if (rh->model.input.limit_memory) {
-			RH_TRY_GOTO(status, cleanup, writeJlambda(rh, nspect, J));
-			if (rh->model.input.backgr_pol)
-				RH_TRY_GOTO(status, cleanup, writeJ20lambda(rh, nspect, J20));
-		}
 	}
 	/* --- Clean up; the formal solution of this wavelength stops here
 		   when the opacity is negative enough to overflow it (N-40;
@@ -507,11 +492,7 @@ cleanup:
 
 	free(Jdag);
 	free(Jstar);
-	if (rh->model.input.limit_memory) free(J);
-	if (rh->model.input.backgr_pol) {
-		free(J20dag);
-		if (rh->model.input.limit_memory) free(J20);
-	}
+	if (rh->model.input.backgr_pol) free(J20dag);
 
 	if (status == RH_OK) *dJmax_out = dJmax;
 	return status;

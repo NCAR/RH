@@ -207,15 +207,15 @@ typedef struct TransitionState {
 		   rounded once on storage, and wphi normalizes the stored
 		   values. Then the PRD state: Qelast, rho_prd and its Ng
 		   structure, the file of the folded PRD weights with the sizes of
-		   its per-location blocks (scatter.c), the file of the profile
-		   with LIMIT_MEMORY, and the hybrid-PRD tables --  ---------- */
+		   its per-location blocks (scatter.c), and the hybrid-PRD tables
+		   --                                             ---------- */
 
 	float    **phi, **phi_Q, **phi_U, **phi_V, **psi_Q, **psi_U, **psi_V;
 	double    *wphi, *Qelast, **rho_prd, **frac;
 	struct Ng *Ng_prd;
 	FILE      *fp_GII;
 	long      *prd_block;
-	int        fd_profile, **id0, **id1;
+	int      **id0, **id1;
 } TransitionState;
 
 typedef struct AtomState {
@@ -349,8 +349,6 @@ RH_NODISCARD rh_status LTEpops_elem(RHState *rh, Element *element);
 RH_NODISCARD rh_status SetLTEQuantities(RHState *rh);
 RH_NODISCARD rh_status getProfiles(RHState *rh);
 RH_NODISCARD rh_status Profile(RHState *rh, AtomicLine *line);
-RH_NODISCARD rh_status readProfile(RHState *rh, AtomicLine *line, int lamu, float *phi);
-RH_NODISCARD rh_status writeProfile(RHState *rh, AtomicLine *line, int lamu, float *phi);
 RH_NODISCARD rh_status readPopulations(RHState *rh, Atom *atom);
 void                   atomDepthArrays(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce);

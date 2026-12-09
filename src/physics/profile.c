@@ -16,11 +16,6 @@
 	   continua. Instead we have to store the line profile for both the
 	   up- and down directions along a ray mu.
 
- Note: If the option input.limit_memory is set profiles are written
-	   to file for each line seperately. This prevents huge memory
-	   allocations in the case of multi-dimensional geometry, at the
-	   cost of more I/O overhead.
-
 	   Naming convention for the profile functions (see for instance
 	   J. Stenflo 1994, in "Solar Magnetic Fields", p. 108 & 115):
 
@@ -76,7 +71,6 @@
 typedef struct {
 	AtomicLine *line;
 	double     *adamp, *vbroad, **v_los, *vB, *sv;
-	float      *phi, *phi_Q, *phi_U, *phi_V, *psi_Q, *psi_U, *psi_V;
 	bool_t      polarized;
 } ProfileJob;
 
@@ -89,9 +83,8 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 	AtomState       *ast   = atomState(rh, atom); /* looked up once (Q-66) */
 	double          *adamp = job->adamp, *vbroad = job->vbroad, **v_los = job->v_los,
 		   *vB = job->vB, *sv = job->sv, *v;
-	float *phi = job->phi, *phi_Q = job->phi_Q, *phi_U = job->phi_U,
-		  *phi_V = job->phi_V, *psi_Q = job->psi_Q, *psi_U = job->psi_U,
-		  *psi_V = job->psi_V;
+	float *phi = NULL, *phi_Q = NULL, *phi_U = NULL, *phi_V = NULL, *psi_Q = NULL, *psi_U = NULL,
+		  *psi_V = NULL;
 	register int la, k, mu, n, to_obs, nz;
 	int          lamu;
 	double       H, F, wlamu, vk, phi_pi, phi_sm, phi_sp, phi_delta, phi_sigma,
@@ -120,22 +113,17 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 					sign = (to_obs) ? 1.0 : -1.0;
 					lamu = 2 * (rh->model.rays.Nrays * la + mu) + to_obs;
 
-					/* --- Assign pointers to the proper phi and psi arrays,
-						   except in the conservative-memory mode, which
-						   fills one shared row (single worker, all k, every
-						   profile it holds: no zeroing needed) -- ----------- */
+					/* --- Assign pointers to the proper phi and psi arrays -- */
 
-					if (!rh->model.input.limit_memory) {
-						phi = lst->phi[lamu];
-						if (job->polarized) {
-							phi_Q = lst->phi_Q[lamu];
-							phi_U = lst->phi_U[lamu];
-							phi_V = lst->phi_V[lamu];
-							if (rh->model.input.magneto_optical) {
-								psi_Q = lst->psi_Q[lamu];
-								psi_U = lst->psi_U[lamu];
-								psi_V = lst->psi_V[lamu];
-							}
+					phi = lst->phi[lamu];
+					if (job->polarized) {
+						phi_Q = lst->phi_Q[lamu];
+						phi_U = lst->phi_U[lamu];
+						phi_V = lst->phi_V[lamu];
+						if (rh->model.input.magneto_optical) {
+							psi_Q = lst->psi_Q[lamu];
+							psi_U = lst->psi_U[lamu];
+							psi_V = lst->psi_V[lamu];
 						}
 					}
 					if (job->polarized) {
@@ -227,10 +215,6 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 							lst->wphi[k] += phi[k] * wlamu;
 						}
 					}
-					if (rh->model.input.limit_memory && writeProfile(rh, line, lamu, phi) != RH_OK) {
-						free(v);
-						return;
-					}
 				}
 			}
 		}
@@ -241,7 +225,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 
 		for (la = 0; la < line->Nlambda; la++) {
 			wlamu = getwlambda_line(line, la);
-			if (!rh->model.input.limit_memory) phi = lst->phi[la];
+			phi   = lst->phi[la];
 
 			for (k = kbeg; k < kend; k++) {
 				p = 0.0;
@@ -254,7 +238,6 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 				phi[k] = (float) p;
 				lst->wphi[k] += phi[k] * wlamu;
 			}
-			if (rh->model.input.limit_memory && writeProfile(rh, line, la, phi) != RH_OK) return;
 		}
 	}
 }
@@ -264,15 +247,12 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 
 rh_status Profile(RHState *rh, AtomicLine *line)
 {
-	const char   routineName[] = "Profile";
 	register int la, k, mu;
 
-	char    filename[MAX_LINE_SIZE], label[MAX_MESSAGE_LENGTH];
-	int     Nlamu, NrecStokes = 0;
+	char    label[MAX_MESSAGE_LENGTH];
+	int     Nlamu;
 	double *adamp = NULL, **v_los = NULL, *vB = NULL, *sv = NULL, *vbroad,
 		   Larmor = 0.0;
-	float *phi = NULL, *phi_Q = NULL, *phi_U = NULL, *phi_V = NULL,
-		  *psi_Q = NULL, *psi_U = NULL, *psi_V = NULL;
 
 	Atom      *atom      = line->atom;
 	bool_t     polarized = (line->polarizable &&
@@ -320,54 +300,24 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 
 	/* --- Initialize permanent storage for line profiles -- ---------- */
 
-	if (rh->model.input.limit_memory) {
-		sprintf(filename, (atom->ID[1] == ' ') ? "profile.%.1s_%d-%d.dat" : "profile.%.2s_%d-%d.dat", atom->ID,
-				line->j, line->i);
-		if ((lineState(rh, line)->fd_profile =
-				 open(filename, O_RDWR | O_CREAT, PERMISSIONS)) == -1) {
-			result = Fail(rh, RH_E_DATA, routineName, "Unable to open profile file %s", filename);
-			goto cleanup;
-		}
+	if (rh->atmos.moving ||
+		(line->polarizable && (stokesMode(rh) == FULL_STOKES))) {
+		Nlamu                    = 2 * rh->model.rays.Nrays * line->Nlambda;
+		lineState(rh, line)->phi = matrix_float(rh, Nlamu, rh->atmos.Nspace);
 
 		if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
-			NrecStokes = (rh->model.input.magneto_optical) ? 7 : 4;
-			phi        = (float *) mallocOrAbort((size_t) NrecStokes * rh->atmos.Nspace * sizeof(float));
-
-			/* --- Assign pointers to subarrays of phi --    -------------- */
-
-			phi_Q = phi + rh->atmos.Nspace;
-			phi_U = phi + 2 * rh->atmos.Nspace;
-			phi_V = phi + 3 * rh->atmos.Nspace;
+			lineState(rh, line)->phi_Q = matrix_float(rh, Nlamu, rh->atmos.Nspace);
+			lineState(rh, line)->phi_U = matrix_float(rh, Nlamu, rh->atmos.Nspace);
+			lineState(rh, line)->phi_V = matrix_float(rh, Nlamu, rh->atmos.Nspace);
 
 			if (rh->model.input.magneto_optical) {
-				psi_Q = phi + 4 * rh->atmos.Nspace;
-				psi_U = phi + 5 * rh->atmos.Nspace;
-				psi_V = phi + 6 * rh->atmos.Nspace;
+				lineState(rh, line)->psi_Q = matrix_float(rh, Nlamu, rh->atmos.Nspace);
+				lineState(rh, line)->psi_U = matrix_float(rh, Nlamu, rh->atmos.Nspace);
+				lineState(rh, line)->psi_V = matrix_float(rh, Nlamu, rh->atmos.Nspace);
 			}
-		} else {
-			NrecStokes = 1;
-			phi        = (float *) mallocOrAbort(rh->atmos.Nspace * sizeof(float));
 		}
-	} else {
-		if (rh->atmos.moving ||
-			(line->polarizable && (stokesMode(rh) == FULL_STOKES))) {
-			Nlamu                    = 2 * rh->model.rays.Nrays * line->Nlambda;
-			lineState(rh, line)->phi = matrix_float(rh, Nlamu, rh->atmos.Nspace);
-
-			if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
-				lineState(rh, line)->phi_Q = matrix_float(rh, Nlamu, rh->atmos.Nspace);
-				lineState(rh, line)->phi_U = matrix_float(rh, Nlamu, rh->atmos.Nspace);
-				lineState(rh, line)->phi_V = matrix_float(rh, Nlamu, rh->atmos.Nspace);
-
-				if (rh->model.input.magneto_optical) {
-					lineState(rh, line)->psi_Q = matrix_float(rh, Nlamu, rh->atmos.Nspace);
-					lineState(rh, line)->psi_U = matrix_float(rh, Nlamu, rh->atmos.Nspace);
-					lineState(rh, line)->psi_V = matrix_float(rh, Nlamu, rh->atmos.Nspace);
-				}
-			}
-		} else
-			lineState(rh, line)->phi = matrix_float(rh, line->Nlambda, rh->atmos.Nspace);
-	}
+	} else
+		lineState(rh, line)->phi = matrix_float(rh, line->Nlambda, rh->atmos.Nspace);
 
 	if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
 
@@ -384,9 +334,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 	}
 
 	/* --- Calculate the absorption profile and store for each line.
-		   The loop over grid points is split between the threads; the
-		   conservative-memory mode keeps a single shared row, so it
-		   stays on one thread. --                       -------------- */
+		   The loop over grid points is split between the threads. -- --- */
 
 	if (rh->atmos.moving) {
 		v_los = matrix_double(rh, rh->model.rays.Nrays, rh->atmos.Nspace);
@@ -402,24 +350,10 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 	job.v_los     = (rh->atmos.moving) ? v_los : NULL;
 	job.vB        = (polarized) ? vB : NULL;
 	job.sv        = (polarized) ? sv : NULL;
-	job.phi       = (rh->model.input.limit_memory) ? phi : NULL;
-	job.phi_Q     = (rh->model.input.limit_memory && polarized) ? phi_Q : NULL;
-	job.phi_U     = (rh->model.input.limit_memory && polarized) ? phi_U : NULL;
-	job.phi_V     = (rh->model.input.limit_memory && polarized) ? phi_V : NULL;
-	job.psi_Q     = (rh->model.input.limit_memory && polarized && rh->model.input.magneto_optical)
-						? psi_Q
-						: NULL;
-	job.psi_U     = (rh->model.input.limit_memory && polarized && rh->model.input.magneto_optical)
-						? psi_U
-						: NULL;
-	job.psi_V     = (rh->model.input.limit_memory && polarized && rh->model.input.magneto_optical)
-						? psi_V
-						: NULL;
 	job.polarized = polarized;
 
 	RH_TRY_GOTO(result, cleanup,
-				parallelFor(rh, rh->atmos.Nspace, (rh->model.input.limit_memory) ? 1 : rh->model.input.Nthreads,
-							profileWorker, &job));
+				parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, profileWorker, &job));
 
 	/* --- Store the inverse of the profile normalization -- ---------- */
 
@@ -431,13 +365,12 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 		snprintf(label, sizeof(label), "Profile %7.1f", line->lambda0);
 	getCPU(rh, 3, TIME_POLL, label);
 
-	/* --- Clean up, also after a failure (phi only with limit_memory,
-		   v_los only in a moving atmosphere, vB and sv only with full
-		   Stokes; NULL otherwise) --                  ------------ */
+	/* --- Clean up, also after a failure (v_los only in a moving
+		   atmosphere, vB and sv only with full Stokes; NULL
+		   otherwise) --                               ------------ */
 
 cleanup:
 	free(adamp);
-	free(phi);
 	if (v_los != NULL) freeMatrix(rh, (void **) v_los);
 	free(vB);
 	free(sv);

@@ -138,7 +138,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 	const char   routineName[] = "Opacity";
 	register int k, n, nact;
 
-	int    la, i, j, vi, vj, lamu, nt, NrecStokes, Nrecphi, id0, id1;
+	int    la, i, j, vi, vj, lamu, nt, NrecStokes, id0, id1;
 	double gijk, twohnu3_c2, twohc, hc_4PI, hc_k, hc, fourPI,
 		*n_i, *n_j, Bijxhc_4PI = 0.0, wlambda,
 					*chi_Q = NULL, *chi_U = NULL, *chi_V = NULL,
@@ -147,8 +147,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 					rho_int, frac;
 	float *phi = NULL, *phi_Q = NULL, *phi_U = NULL, *phi_V = NULL,
 		  *psi_Q = NULL, *psi_U = NULL, *psi_V = NULL;
-	bool_t    solveStokes = FALSE;
-	rh_status status;
+	bool_t solveStokes = FALSE;
 
 	Atom            *atom;
 	Molecule        *molecule;
@@ -227,60 +226,24 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				solveStokes =
 					(line->polarizable && stokesMode(rh) == FULL_STOKES);
 
-				/* --- Required size of temporary profile array -- ---------- */
-
-				if (rh->model.input.limit_memory) {
-					if (solveStokes)
-						Nrecphi = (rh->model.input.magneto_optical) ? 7 : 4;
-					else
-						Nrecphi = 1;
-
-					phi = (float *) mallocOrAbort(Nrecphi *
-												  rh->atmos.Nspace * sizeof(float));
-				}
-
 				if (rh->atmos.moving || solveStokes) {
 					lamu = 2 * (rh->model.rays.Nrays * la + mu) + to_obs;
 
-					if (rh->model.input.limit_memory) {
-						if ((status = readProfile(rh, line, lamu, phi)) != RH_OK) {
-							free(phi);
-							return status;
-						}
-						if (solveStokes) {
-							phi_Q = phi + rh->atmos.Nspace;
-							phi_U = phi + 2 * rh->atmos.Nspace;
-							phi_V = phi + 3 * rh->atmos.Nspace;
+					phi = lineState(rh, line)->phi[lamu];
 
-							if (rh->model.input.magneto_optical) {
-								psi_Q = phi + 4 * rh->atmos.Nspace;
-								psi_U = phi + 5 * rh->atmos.Nspace;
-								psi_V = phi + 6 * rh->atmos.Nspace;
-							}
-						}
-					} else {
-						phi = lineState(rh, line)->phi[lamu];
+					if (solveStokes) {
+						phi_Q = lineState(rh, line)->phi_Q[lamu];
+						phi_U = lineState(rh, line)->phi_U[lamu];
+						phi_V = lineState(rh, line)->phi_V[lamu];
 
-						if (solveStokes) {
-							phi_Q = lineState(rh, line)->phi_Q[lamu];
-							phi_U = lineState(rh, line)->phi_U[lamu];
-							phi_V = lineState(rh, line)->phi_V[lamu];
-
-							if (rh->model.input.magneto_optical) {
-								psi_Q = lineState(rh, line)->psi_Q[lamu];
-								psi_U = lineState(rh, line)->psi_U[lamu];
-								psi_V = lineState(rh, line)->psi_V[lamu];
-							}
+						if (rh->model.input.magneto_optical) {
+							psi_Q = lineState(rh, line)->psi_Q[lamu];
+							psi_U = lineState(rh, line)->psi_U[lamu];
+							psi_V = lineState(rh, line)->psi_V[lamu];
 						}
 					}
 				} else {
-					if (rh->model.input.limit_memory) {
-						if ((status = readProfile(rh, line, la, phi)) != RH_OK) {
-							free(phi);
-							return status;
-						}
-					} else
-						phi = lineState(rh, line)->phi[la];
+					phi = lineState(rh, line)->phi[la];
 				}
 
 				twohnu3_c2 = line->Aji / line->Bji;
@@ -400,8 +363,6 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 										 NULL, eta_Q, eta_U, eta_V);
 				}
 			}
-			if (as->art[nact][n].type == ATOMIC_LINE && rh->model.input.limit_memory)
-				free(phi);
 		}
 	}
 

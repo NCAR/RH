@@ -48,8 +48,7 @@
 	   inode) is copied to runN/; the files stay where they are, so the
 	   second run sees what the first left behind, as a client working
 	   in one directory would. One exception: before run 2 the driver
-	   removes the J file and J20 (unless LIMIT_MEMORY, which keeps J in
-	   that file during the run), because writeSpectrum opens them
+	   removes the J file and J20, because writeSpectrum opens them
 	   without truncating, so a shorter or partial J of run 2 would keep
 	   run 1's tail and still compare equal (B-97, #700).
 
@@ -410,10 +409,8 @@ static void removeJ(RHState *rh)
 {
 	/* --- Before run 2: J and J20 are opened without O_TRUNC by
 		   writeSpectrum (B-97, #700), so run 1's files would hide a
-		   shorter or partial J of run 2. With LIMIT_MEMORY the J file
-		   holds J during the run and is left alone -- -------------- */
+		   shorter or partial J of run 2 -- ------------------------ */
 
-	if (rh->model.input.limit_memory) return;
 	if (remove(rh->model.input.JFile) != 0 && errno != ENOENT) {
 		fprintf(stderr, "twosolves: cannot remove %s: %s\n", rh->model.input.JFile, strerror(errno));
 		exit(EXIT_FAILURE);
