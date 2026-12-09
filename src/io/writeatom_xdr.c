@@ -21,6 +21,7 @@
 #include "error.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -35,21 +36,23 @@ rh_status writeAtom(RHState *rh, struct Atom *atom)
 	const char routineName[] = "writeAtom";
 
 	char      atomoutfile[12];
+	char      path[OUTPUT_PATH_LENGTH];
 	FILE     *fp_out;
 	XDR       xdrs;
 	rh_status status = RH_OK;
 
 	sprintf(atomoutfile, (atom->ID[1] == ' ') ? "atom.%.1s.out" : "atom.%.2s.out", atom->ID);
+	RH_TRY(rhOutputPath(rh, routineName, atomoutfile, path, sizeof(path)));
 
-	if ((fp_out = fopen(atomoutfile, "w")) == NULL) {
+	if ((fp_out = fopen(path, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
-					atomoutfile);
+					path);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
 	if (!xdr_atom(rh, &xdrs, atom)) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s",
-					  atomoutfile);
+					  path);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_out);

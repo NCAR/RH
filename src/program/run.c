@@ -36,6 +36,7 @@
 #include "geometryprogram.h"
 #include "atmosio.h"
 #include "geomwriters.h"
+#include "outputpath.h"
 #include "atmosread.h"
 
 /* ------- begin -------------------------- rhRunProgram.c ---------- */
@@ -56,6 +57,11 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 			  " SOLVER = FIXED_POINT\n in keyword.input, with the"
 			  " keyword settings it requires");
 	}
+	/* --- output.dir is checked before anything is read or computed
+		   (gcheck writes no output) -- ------------------------------ */
+
+	if (mode != RUN_MODE_GCHECK) RH_TRY(rhCheckOutputDir(rh));
+
 	/* --- The physics tables, before anything uses the data: the core
 		   opens none of these files (Q-74 a). Every mode, also ray; after the checks of the
 		   input (gcheck) -- */

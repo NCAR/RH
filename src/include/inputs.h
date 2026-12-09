@@ -211,6 +211,7 @@ typedef struct {
 	/* --- storage.background.store is in the TOML file (--show-config) -- */
 
 	bool_t backgroundStoreInFile, prdStoreInFile, imuStoreInFile;
+	bool_t outputDirInFile, outputMetalsInFile, outputMoleculesInFile, outputBRSInFile, jgasFileInFile; /* --show-config (Q-78 c) */
 
 	/* --- The ray of ray mode (Q-73 c), read with the input by either
 		   front end (ray.input or [ray]); read is FALSE in the other
@@ -265,6 +266,21 @@ typedef struct {
 		   (chemistry.non_ice_file). Empty: none named -- ------------- */
 
 	char nonIceFile[MAX_VALUE_LENGTH];
+
+	/* --- Where and which outputs a run writes (Q-78 c). outputDir
+		   ([output] dir): in front of the name of every output file
+		   (outputpath.h); empty: the working directory, as the keyword
+		   file front end has it. JFile (output.j_file) empty: J is not
+		   written. JgasFile: the name of the Jgas of the hybrid PRD,
+		   Jgas.dat for the keyword file front end, empty: not written.
+		   The analysis files, metals.out, molecules.out and the copy of
+		   the background index (brs.out) in outputDir, are written for
+		   the keyword file front end and on request in a TOML run; an
+		   input made by neither (a library client) asks for none -- --- */
+
+	char   outputDir[MAX_VALUE_LENGTH];
+	char   JgasFile[MAX_VALUE_LENGTH];
+	bool_t outputMetals, outputMolecules, outputBRS;
 
 	bool_t magneto_optical, XRD,
 		backgr_pol, limit_memory, allow_passive_bb, NonICE,
@@ -394,6 +410,7 @@ RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const 
 	   at offset, in pieces, retrying: count, or 0 with errno set -- --- */
 
 void                   legacyRestartNames(RHState *rh);
+void                   legacyOutputNames(RHState *rh); /* rh_io, outputpath.c (Q-78 c) */
 char                  *legacyRadrateFile(RHState *rh, const char *atomFile);
 void                   legacyRadrateFiles(RHState *rh);
 RH_NODISCARD rh_status rhReadRestart(RHState *rh);

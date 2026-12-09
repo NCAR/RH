@@ -43,6 +43,7 @@
 #include "geometryprogram.h"
 #include "atmosio.h"
 #include "geomwriters.h"
+#include "outputpath.h"
 #include "atmosread.h"
 
 /* ------- begin -------------------------- checkWavelengths.c ------ */
@@ -74,7 +75,7 @@ static rh_status checkWavelengths(RHState *rh, const char *who)
 static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *who)
 {
 	const RayOptions *ray = &rh->options.ray;
-	char              rayFileName[64];
+	char              rayName[64], rayFileName[OUTPUT_PATH_LENGTH];
 	double            header[2], *S = NULL, *chi = NULL, *J = NULL;
 	bool_t            result, to_obs, initialize, crosscoupling;
 	int               n, k, Nheader, Nspect = ray->Nspect, Ncolumn = gp->ray_columns(rh);
@@ -84,7 +85,8 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 	rh_status         status = RH_OK;
 	long              Ndata  = (long) rh->model.spectrum.Nspect * Ncolumn;
 
-	gp->ray_file_name(ray, rayFileName, sizeof(rayFileName));
+	gp->ray_file_name(ray, rayName, sizeof(rayName));
+	RH_TRY(rhOutputPath(rh, who, rayName, rayFileName, sizeof(rayFileName)));
 	if ((fp_out = fopen(rayFileName, "w")) == NULL)
 		return Fail(rh, RH_E_DATA, who, "Unable to open output file %s", rayFileName);
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);

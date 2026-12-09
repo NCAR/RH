@@ -20,6 +20,7 @@
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -34,6 +35,7 @@ rh_status writeRadRate(RHState *rh, Atom *atom)
 	const char routineName[] = "writeRadRate";
 
 	char  ratesfile[15];
+	char  path[OUTPUT_PATH_LENGTH];
 	FILE *fp;
 	XDR   xdrs;
 
@@ -43,13 +45,14 @@ rh_status writeRadRate(RHState *rh, Atom *atom)
 		atom->Nprd == 0) return RH_OK;
 
 	sprintf(ratesfile, (atom->ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", atom->ID);
-	if ((fp = fopen(ratesfile, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", ratesfile);
+	RH_TRY(rhOutputPath(rh, routineName, ratesfile, path, sizeof(path)));
+	if ((fp = fopen(path, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 	}
 	xdrstdio_create(&xdrs, fp, XDR_ENCODE);
 
 	if (!xdr_radrate(rh, &xdrs, atom)) {
-		Warning(rh, routineName, "Unable to write to output file %s", ratesfile);
+		Warning(rh, routineName, "Unable to write to output file %s", path);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp);

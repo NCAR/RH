@@ -147,6 +147,9 @@ store = "file"
 store = "file"
 
 [output]
+metals = true
+molecules = true
+brs = true
 spectrum_file = "spectrum.out"
 opacity_file = "opacity.out"
 radrate = true
@@ -243,6 +246,9 @@ store = "file"
 store = "file"
 
 [output]
+metals = true
+molecules = true
+brs = true
 opacity_file = "opacity.out"
 radrate = true
 collrate = true

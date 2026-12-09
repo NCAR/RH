@@ -27,6 +27,13 @@ For the PRD_ANGLE_DEP case: the memory store reads restart.imu_file, the file st
 writes its own Imu.dat and leaves the restart file as it was, and restart files the
 run does not write need no write permission (read-only copies).
 
+Q-78 c: the J20.out of a restart is opened for writing only when it is the one the run
+writes (next to the output J file), as for J.dat: restart files in ref/ (read-only, with
+BACKGROUND_POLARIZATION) and the outputs in out/ (output.dir) leave ref/ untouched and
+write out/J.dat and out/J20.out; and dir = "." is the working directory (the J restart
+under the written name is opened for writing, so a read-only J.dat stops the run at the
+start, as for the keyword file).
+
 Python 3 standard library only. Exit status 0 = pass.
 """
 import filecmp
@@ -121,6 +128,11 @@ if os.access(os.path.join(readonly, "J.dat"), os.W_OK):
     print("  (J.dat stays writable for this user: the read-only cases are skipped)")
 else:
     fails("a read-only J.dat stops a restart at the start (permission r+)", toml_run(readonly),
+          "Unable to open input file J.dat with permission r+")
+    # output.dir = "." is the working directory: the same path, the same permission (Q-78 c)
+    dot = toml_restart("readonly_j_dot", [rep("[output]\n", '[output]\ndir = "."\n')])
+    os.chmod(os.path.join(dot, "J.dat"), 0o444)
+    fails("with output.dir = \".\" a read-only J.dat stops a restart at the start too (permission r+)", toml_run(dot),
           "Unable to open input file J.dat with permission r+")
     # ray mode writes no J: a read-only J.dat is read
     main = tomlcases.setup(work, "main_legacy", "1d_nofield", "legacy")
@@ -240,5 +252,31 @@ ck.check(same(os.path.join(by_file, "spectrum.out"), os.path.join(ro, "spectrum.
          "read-only restart files: the spectrum is that of the restart under the written names")
 for src, dst in OLD_NAMES:
     ck.check(same(os.path.join(first, src), os.path.join(ro, dst)), f"the read-only restart file {dst} is left untouched")
+
+# --- 8. J20.out of a restart in another directory than the outputs (Q-78 c): read-only restart
+# files in ref/, the run writes out/J.dat and out/J20.out
+POL = rep("[prd]", "[polarization]\nbackground_polarization = true\n\n[prd]")
+p_first = tomlcases.setup(work, "pol_first", "1d_nofield", "toml", edits=[POL])
+ck.check(toml_run(p_first).ran, "first run with background_polarization ran")
+for f in ("J.dat", "J20.out"):
+    ck.check(os.path.exists(os.path.join(p_first, f)), f"the first run wrote {f}")
+ref_dir = tomlcases.setup(work, "ref_out", "1d_nofield", "toml", variant=tomlcases.restart("toml"), copy_from=p_first,
+                          copy_names=("pops.CA.out", "radrate.CA.out"),
+                          edits=[POL, rep('[restart]\nj_file = "J.dat"', '[restart]\nj_file = "ref/J.dat"'),
+                                 rep("[output]\n", '[output]\ndir = "out"\n')])
+os.mkdir(os.path.join(ref_dir, "ref"))
+os.mkdir(os.path.join(ref_dir, "out"))
+for f in ("J.dat", "J20.out"):
+    shutil.copy(os.path.join(p_first, f), os.path.join(ref_dir, "ref", f))
+    os.chmod(os.path.join(ref_dir, "ref", f), 0o444)
+r = toml_run(ref_dir)
+if os.access(os.path.join(ref_dir, "ref", "J20.out"), os.W_OK):
+    print("  (the restart files stay writable for this user: the read-only check is not made)")
+ck.check(r.ran, "a restart from read-only ref/J.dat and ref/J20.out with output.dir = out runs",
+         f"(status {r.returncode})\n{r.stdout[-600:]}")
+for f in ("J.dat", "J20.out"):
+    ck.check(os.path.exists(os.path.join(ref_dir, "out", f)), f"out/{f} is written")
+    ck.check(same(os.path.join(p_first, f), os.path.join(ref_dir, "ref", f)), f"ref/{f} is left untouched")
+ck.check(not os.path.exists(os.path.join(ref_dir, "J20.out")), "no J20.out in the working directory")
 
 ck.finish("restart_files", work)

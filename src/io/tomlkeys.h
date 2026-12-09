@@ -45,11 +45,14 @@ enum { MET_ANDERSON = 1,
 	   there (optional file names); KF_KMS: the effective value is
 	   kept in m/s, the file's km/s is the value string; KF_SPECIAL:
 	   the reader and --show-config treat the key in code, it has no
-	   legacy keyword of its own (or more than one) -- ------------- */
+	   legacy keyword of its own (or more than one); KF_ABSENT_EMPTY:
+	   the empty value is the key that is not there (output.j_file,
+	   Q-78 c) -- ------------------------------------------------ */
 
-enum { KF_ABSENT_NONE = 1,
-	   KF_KMS         = 2,
-	   KF_SPECIAL     = 4 };
+enum { KF_ABSENT_NONE  = 1,
+	   KF_KMS          = 2,
+	   KF_SPECIAL      = 4,
+	   KF_ABSENT_EMPTY = 8 };
 
 typedef struct {
 	const char    *key; /* the full name, solver.anderson.depth */

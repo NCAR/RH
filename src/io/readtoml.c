@@ -40,11 +40,9 @@
 		  "file" (Q-75: the file, its reuse and ray.background_file need
 		  the file store, and ray mode with the memory store and
 		  chemistry.solve_ne = "iteration" is refused); behaviour the
-		  later steps change stays legacy behaviour: J is always
-		  written, so output.j_file is required (until Q-78); restart.j_file
-		  is read and output.j_file written (Q-77 c); PRD
-		  weights and Imu are in files, metals.out, molecules.out and
-		  brs.out are written, STOP_RH is polled;
+		  later steps change stays legacy behaviour: restart.j_file
+		  is read and output.j_file written (Q-77 c), which is optional
+		  (Q-78 c); PRD weights and Imu are in files, STOP_RH is polled;
 	   -- chemistry.non_ice = true needs chemistry.non_ice_file (the
 		  molecules.out of a previous run, B-105; Q-74 b), and the file
 		  is an error without it;
@@ -1154,9 +1152,6 @@ static void checkRest(Doc *D)
 		if (dStore != NULL && strcmp(store, "memory") && strcmp(store, "file"))
 			problem(D, dStore, "storage.imu.store = \"%s\" should be \"memory\" or \"file\"", store);
 	}
-	if (get(D, "output.j_file") == NULL)
-		problem(D, NULL, "output.j_file is required until step Q-78: the mean intensity J is always written"
-						 " (it is written on request only after Q-78)");
 
 	/* --- Restart and the other interim rules -- --------------------- */
 
@@ -1340,6 +1335,17 @@ static rh_status apply(Doc *D)
 	if (get(D, "polarization.field_format") != NULL)
 		RH_TRY(setOpt(D, "XDR_ENDIAN", valueOf(D, "polarization.field_format")));
 
+	/* --- The outputs of Q-78 c: the directory in front of every output
+		   name, the analysis files and Jgas.dat on request, J when
+		   output.j_file names it (J_FILE is required by the keyword file) -- */
+
+	snprintf(rh->model.input.outputDir, sizeof(rh->model.input.outputDir), "%s", stringOf(D, "output.dir", ""));
+	snprintf(rh->model.input.JgasFile, sizeof(rh->model.input.JgasFile), "%s", stringOf(D, "output.jgas_file", ""));
+	rh->model.input.outputMetals    = isTrue(D, "output.metals");
+	rh->model.input.outputMolecules = isTrue(D, "output.molecules");
+	rh->model.input.outputBRS       = isTrue(D, "output.brs");
+	if (get(D, "output.j_file") == NULL) RH_TRY(setSynth(D, "J_FILE", ""));
+
 	/* --- What legacy requires and TOML does not -- ------------------- */
 
 	if (get(D, "solver.i_sum") == NULL) RH_TRY(setSynth(D, "I_SUM", "-1"));
@@ -1366,7 +1372,12 @@ static rh_status apply(Doc *D)
 	rh->options.prdStoreInFile = (get(D, "storage.prd_weights.store") != NULL);
 	rh->model.input.imu_store =
 		(!strcmp(stringOf(D, "storage.imu.store", "memory"), "file")) ? IMU_STORE_FILE : IMU_STORE_MEMORY;
-	rh->options.imuStoreInFile = (get(D, "storage.imu.store") != NULL);
+	rh->options.imuStoreInFile        = (get(D, "storage.imu.store") != NULL);
+	rh->options.outputDirInFile       = (get(D, "output.dir") != NULL);
+	rh->options.outputMetalsInFile    = (get(D, "output.metals") != NULL);
+	rh->options.outputMoleculesInFile = (get(D, "output.molecules") != NULL);
+	rh->options.outputBRSInFile       = (get(D, "output.brs") != NULL);
+	rh->options.jgasFileInFile        = (get(D, "output.jgas_file") != NULL);
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
 	RH_TRY(applyData(D));

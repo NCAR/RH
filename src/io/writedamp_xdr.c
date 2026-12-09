@@ -20,6 +20,7 @@
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -34,6 +35,7 @@ rh_status writeDamping(RHState *rh, Atom *atom)
 	const char routineName[] = "writeDamping";
 
 	char  dampfile[15];
+	char  path[OUTPUT_PATH_LENGTH];
 	FILE *fp_damp;
 	XDR   xdrs;
 
@@ -42,13 +44,14 @@ rh_status writeDamping(RHState *rh, Atom *atom)
 	if (!strcmp(rh->model.input.dampingFile, "none")) return RH_OK;
 
 	sprintf(dampfile, (atom->ID[1] == ' ') ? "damping.%.1s.out" : "damping.%.2s.out", atom->ID);
-	if ((fp_damp = fopen(dampfile, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", dampfile);
+	RH_TRY(rhOutputPath(rh, routineName, dampfile, path, sizeof(path)));
+	if ((fp_damp = fopen(path, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 	}
 	xdrstdio_create(&xdrs, fp_damp, XDR_ENCODE);
 
 	if (!xdr_damping(rh, &xdrs, atom)) {
-		Warning(rh, routineName, "Unable to write to output file %s", dampfile);
+		Warning(rh, routineName, "Unable to write to output file %s", path);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_damp);

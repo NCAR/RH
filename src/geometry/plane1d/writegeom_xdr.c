@@ -19,6 +19,7 @@
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -29,6 +30,7 @@
 rh_status writeGeometry_1D(RHState *rh, Geometry *geometry)
 {
 	const char routineName[] = "writeGeometry";
+	char       path[OUTPUT_PATH_LENGTH];
 
 	bool_t result      = TRUE;
 	int    theTopology = (int) rh->model.topology;
@@ -37,9 +39,10 @@ rh_status writeGeometry_1D(RHState *rh, Geometry *geometry)
 
 	if (!strcmp(rh->model.input.geometry_output, "none")) return RH_OK;
 
-	if ((fp_out = fopen(rh->model.input.geometry_output, "w")) == NULL) {
+	RH_TRY(rhOutputPath(rh, routineName, rh->model.input.geometry_output, path, sizeof(path)));
+	if ((fp_out = fopen(path, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
-					rh->model.input.geometry_output);
+					path);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
@@ -64,7 +67,7 @@ rh_status writeGeometry_1D(RHState *rh, Geometry *geometry)
 		xdr_destroy(&xdrs);
 		fclose(fp_out);
 		return Fail(rh, RH_E_DATA, routineName, "Unable to write geometry to file %s",
-					rh->model.input.geometry_output);
+					path);
 	}
 
 	xdr_destroy(&xdrs);

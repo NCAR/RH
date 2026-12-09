@@ -17,6 +17,7 @@
 #include "error.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -29,17 +30,23 @@ rh_status writeMetals(RHState *rh, char *fileName, bool_t *written)
 	const char   routineName[] = "writeMetals";
 	register int n;
 
-	int   result = TRUE, Nmetal;
-	Atom *atom;
-	FILE *fp_out;
-	XDR   xdrs;
+	int       result = TRUE, Nmetal;
+	Atom     *atom;
+	FILE     *fp_out;
+	XDR       xdrs;
+	rh_status status;
+	char      path[OUTPUT_PATH_LENGTH];
 
 	*written = result;
 	if (!strcmp(fileName, "none")) return RH_OK;
 
-	if ((fp_out = fopen(fileName, "w")) == NULL) {
+	if ((status = rhOutputPath(rh, routineName, fileName, path, sizeof(path))) != RH_OK) {
 		*written = FALSE;
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", fileName);
+		return status;
+	}
+	if ((fp_out = fopen(path, "w")) == NULL) {
+		*written = FALSE;
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 

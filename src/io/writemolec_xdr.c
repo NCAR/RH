@@ -18,6 +18,7 @@
 #include "error.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -30,6 +31,7 @@ bool_t xdr_molecules(RHState *rh, XDR *xdrs, Molecule *molecules);
 rh_status writeMolecules(RHState *rh, char *fileName)
 {
 	const char routineName[] = "writeMolecules";
+	char       path[OUTPUT_PATH_LENGTH];
 
 	FILE     *fp_molecules;
 	XDR       xdrs;
@@ -37,13 +39,14 @@ rh_status writeMolecules(RHState *rh, char *fileName)
 
 	if (!strcmp(fileName, "none")) return RH_OK;
 
-	if ((fp_molecules = fopen(fileName, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, "writeMolecules", "Unable to open output file %s", fileName);
+	RH_TRY(rhOutputPath(rh, "writeMolecules", fileName, path, sizeof(path)));
+	if ((fp_molecules = fopen(path, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, "writeMolecules", "Unable to open output file %s", path);
 	}
 	xdrstdio_create(&xdrs, fp_molecules, XDR_ENCODE);
 
 	if (!xdr_molecules(rh, &xdrs, rh->model.molecules)) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", fileName);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", path);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_molecules);

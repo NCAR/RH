@@ -187,6 +187,7 @@ const KeyDef tomlKeys[] = {
 	{"restart.imu_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"restart.jgas_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [output] */
+	{"output.dir", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"output.atmos_file", K_STRING, "ATMOS_OUTPUT", NULL, 0, 0},
 	{"output.geometry_file", K_STRING, "GEOMETRY_OUTPUT", NULL, 0, 0},
 	{"output.spectrum_file", K_STRING, "SPECTRUM_OUTPUT", NULL, 0, 0},
@@ -194,7 +195,11 @@ const KeyDef tomlKeys[] = {
 	{"output.radrate", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.collrate", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.damping", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
-	{"output.j_file", K_STRING, "J_FILE", NULL, 0, 0}};
+	{"output.metals", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
+	{"output.molecules", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
+	{"output.brs", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
+	{"output.j_file", K_STRING, "J_FILE", NULL, 0, KF_ABSENT_EMPTY},
+	{"output.jgas_file", K_STRING, NULL, NULL, 0, KF_SPECIAL}};
 
 const int tomlNkeys = (int) (sizeof(tomlKeys) / sizeof(tomlKeys[0]));
 
@@ -239,11 +244,6 @@ const int tomlNtables = (int) (sizeof(tomlTables) / sizeof(tomlTables[0]));
 const LaterDef tomlLater[] = {{"run.stop_file", "Q-79"},
 							  {"abundances.scale", "F-14"},
 							  {"abundances.override", "F-13"},
-							  {"output.dir", "Q-78"},
-							  {"output.metals", "Q-78"},
-							  {"output.molecules", "Q-78"},
-							  {"output.brs", "Q-78"},
-							  {"output.jgas_file", "Q-78"},
 							  {"profile", "Q-79"},
 							  {NULL, NULL}};
 

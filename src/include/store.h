@@ -94,7 +94,8 @@ RHStore               *fileStoreCreate(void);
 RHStore               *fileStoreFromFd(RHState *rh, int fd); /* a store over an open file (the unit tests) */
 int                    fileStoreFd(const RHStore *st);       /* -1: no file */
 RH_NODISCARD rh_status rhAttachStores(RHState *rh);
-RH_NODISCARD rh_status writeBRS(RHState *rh);
+RH_NODISCARD rh_status writeBRS(RHState *rh);                     /* the file store's brs.out of the working directory */
+RH_NODISCARD rh_status writeBRSTo(RHState *rh, const char *path); /* the same index, to path (rh_io, Q-78 c) */
 RH_NODISCARD rh_status readBRS(RHState *rh, const char *who, const char *bgfile, bool_t for_ray);
 
 /* --- The memory store (runtime/memstore.c): the records in the process,

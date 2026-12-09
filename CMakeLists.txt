@@ -210,7 +210,7 @@ add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/filestore.c ${RH_SRC}/io/prdfilestore.c ${RH_SRC}/io/imufilestore.c
             ${RH_SRC}/io/jgasfile.c ${RH_SRC}/io/popsrestart.c
             ${RH_SRC}/io/restartfiles.c
-            ${RH_SRC}/io/brs_xdr.c
+            ${RH_SRC}/io/brs_xdr.c ${RH_SRC}/io/outputpath.c
             ${RH_SRC}/io/writeatmos_xdr.c ${RH_SRC}/io/writeatom_xdr.c
             ${RH_SRC}/io/writecoll_xdr.c ${RH_SRC}/io/writedamp_xdr.c
             ${RH_SRC}/io/writeinput_xdr.c ${RH_SRC}/io/writemetal_xdr.c
@@ -286,7 +286,7 @@ foreach(pair plane1d:rh_io_geom1d cart2d:rh_io_geom2d cart3d:rh_io_geom3d)
     list(APPEND sources ${RH_SRC}/geometry/${dir}/${name}.c)
   endforeach()
   add_library(${lib} STATIC ${sources})
-  target_link_libraries(${lib} PUBLIC rh)
+  target_link_libraries(${lib} PUBLIC rh_io)
 endforeach()
 add_library(rh_io_geometry STATIC ${RH_SRC}/io/geomwriters.c)
 target_link_libraries(rh_io_geometry PUBLIC rh_io_geom1d rh_io_geom2d rh_io_geom3d)
@@ -497,7 +497,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_imu ray_imu --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(output_writers output_writers
-      --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
+      --rh $<TARGET_FILE:rh_main> --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   # The 3-D runs take about 50 s each; under a sanitizer the test keeps the
   # 3-D case at the level of the configuration (--config-only-3d)
   set(rh_program_args)

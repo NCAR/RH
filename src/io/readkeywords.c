@@ -58,6 +58,7 @@ static rh_status finishInput(RHState *rh, bool_t legacy)
 	if (legacy) {
 		popsRestartForce(rh);
 		legacyRestartNames(rh);
+		legacyOutputNames(rh);
 	}
 	return RH_OK;
 }

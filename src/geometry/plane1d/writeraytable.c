@@ -17,6 +17,7 @@
 #include "spectrum.h"
 #include "error.h"
 #include "state.h"
+#include "outputpath.h"
 
 #define ASCII_SPECTRUM_FILE "spectrum_%4.2f.asc"
 
@@ -25,13 +26,14 @@
 rh_status writeRayTable_1D(RHState *rh, const RayOptions *ray)
 {
 	const char *who = (rh->commandline.program) ? rh->commandline.program : "writeRayTable";
-	char        ascFilename[64];
+	char        ascFilename[64], path[OUTPUT_PATH_LENGTH];
 	FILE       *fp_out_asc;
 	int         la;
 
 	snprintf(ascFilename, sizeof(ascFilename), ASCII_SPECTRUM_FILE, ray->muz);
-	if ((fp_out_asc = fopen(ascFilename, "w")) == NULL)
-		return Fail(rh, RH_E_DATA, who, "Unable to open output file %s", ascFilename);
+	RH_TRY(rhOutputPath(rh, who, ascFilename, path, sizeof(path)));
+	if ((fp_out_asc = fopen(path, "w")) == NULL)
+		return Fail(rh, RH_E_DATA, who, "Unable to open output file %s", path);
 	fprintf(fp_out_asc, "%d\n", rh->model.spectrum.Nspect);
 
 	if (rh->atmos.Stokes || rh->model.input.backgr_pol) {

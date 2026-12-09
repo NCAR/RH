@@ -18,6 +18,7 @@
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 #define INPUT_DOT_OUT "input.out"
 
@@ -32,6 +33,7 @@ int is_big_endian(void);
 rh_status writeInput(RHState *rh)
 {
 	const char routineName[] = "writeInput";
+	char       path[OUTPUT_PATH_LENGTH];
 
 	bool_t          result = TRUE, PRD_angle_dep, XRD, big_endian;
 	enum StokesMode StokesMode;
@@ -41,9 +43,10 @@ rh_status writeInput(RHState *rh)
 
 	if (!strcmp(INPUT_DOT_OUT, "none")) return RH_OK;
 
-	if ((fp_out = fopen(INPUT_DOT_OUT, "w")) == NULL) {
+	RH_TRY(rhOutputPath(rh, routineName, INPUT_DOT_OUT, path, sizeof(path)));
+	if ((fp_out = fopen(path, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
-					INPUT_DOT_OUT);
+					path);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
@@ -72,7 +75,7 @@ rh_status writeInput(RHState *rh)
 
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write proper amount to output file %s",
-					  INPUT_DOT_OUT);
+					  path);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_out);

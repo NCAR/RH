@@ -14,7 +14,7 @@ geometry: itop_file, n_rays, interp_2d, interp_3d, source_longchar,
 hydrostatic, in 1-D, 2-D and 3-D, with the geometry names right in the
 message); the angle sets (n_rays with vertical, missing, zero, Gauss-Lobatto,
 the sets of the other dimension, the gl counts and ranges); the keys required
-until their step (Q-78), the file store keys, restart.j_file, non_ice_file, a string of 160
+until their step, the file store keys, restart.j_file, non_ice_file, a string of 160
 characters; empty strings and "none"; every count and limit of CONFIG.md
 section 3 (threads, n_max_iter, i_sum, limits, damping, reference_nm, the
 Anderson, Newton, Ng, PRD and background-scattering ranges); conflicts
@@ -175,7 +175,13 @@ _ray_msg = ('run.mode = "ray" with the memory store recomputes the background', 
 case("ray_memory_iteration_cli", "1d", [_ne_iter, _memory], "solve_ne = \"iteration\"", *_ray_msg, args=["--mode=ray"])
 case("ray_memory_iteration_toml", "1d", [_ne_iter, _memory, add('geometry = "plane_1d"', 'mode = "ray"')],
      "solve_ne = \"iteration\"", *_ray_msg)
-case("missing_j_file", "1d", [rep('j_file = "J.dat"\n', "")], None, "output.j_file is required until step Q-78")
+# output.j_file is optional since Q-78 c; the new keys of [output] are checked as the others
+case("output_dir_empty", "1d", [rep('j_file = "J.dat"\n', 'j_file = "J.dat"\ndir = ""\n')], 'dir = ""',
+     "output.dir is an empty string")
+case("output_jgas_file_empty", "1d", [rep('j_file = "J.dat"\n', 'j_file = "J.dat"\njgas_file = ""\n')], 'jgas_file = ""',
+     "output.jgas_file is an empty string")
+case("output_metals_not_boolean", "1d", [rep("metals = true", 'metals = "yes"')], 'metals = "yes"',
+     "output.metals must be a boolean (true or false), not a string")
 case("missing_required_atmosphere", "1d", [rep('[atmosphere]\nfile = "../../Atmos/FALC_82.atmos"\n', "")],
      None, "the key atmosphere.file is required")
 _restart = rep("[output]", '[restart]\nj_file = "J.dat"\n[output]')

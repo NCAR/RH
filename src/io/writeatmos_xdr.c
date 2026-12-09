@@ -19,6 +19,7 @@
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -29,6 +30,7 @@
 rh_status writeAtmos(RHState *rh)
 {
 	const char   routineName[] = "writeAtmos";
+	char         path[OUTPUT_PATH_LENGTH];
 	register int n;
 
 	bool_t    result = TRUE;
@@ -40,8 +42,9 @@ rh_status writeAtmos(RHState *rh)
 
 	if (!strcmp(rh->model.input.atmos_output, "none")) return RH_OK;
 
-	if ((fp_out = fopen(rh->model.input.atmos_output, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", rh->model.input.atmos_output);
+	RH_TRY(rhOutputPath(rh, routineName, rh->model.input.atmos_output, path, sizeof(path)));
+	if ((fp_out = fopen(path, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
@@ -83,7 +86,7 @@ rh_status writeAtmos(RHState *rh)
 
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write proper amount to output file %s",
-					  rh->model.input.atmos_output);
+					  path);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_out);

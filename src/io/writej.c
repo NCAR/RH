@@ -26,6 +26,7 @@
 #include "inputs.h"
 #include "error.h"
 #include "state.h"
+#include "outputpath.h"
 
 #define PWRITE_SLICE 1073741824
 
@@ -119,6 +120,7 @@ rh_status writeJ(RHState *rh)
 	register int nspect;
 
 	int       fd;
+	char      path[OUTPUT_PATH_LENGTH], pathJ20[OUTPUT_PATH_LENGTH];
 	rh_status status;
 
 	/* --- Written with the spectrum: a run that writes no spectrum
@@ -126,11 +128,16 @@ rh_status writeJ(RHState *rh)
 
 	if (!strcmp(rh->model.input.spectrum_output, "none")) return RH_OK;
 
+	/* --- A TOML run asks for J with output.j_file -- ---------------- */
+
+	if (rh->model.input.JFile[0] == '\0') return RH_OK;
+
 	/* --- Write angle-averaged mean intensity to file -- ------------- */
 
 	if (rh->solver.radiation.updateJ) {
-		if ((fd = open(rh->model.input.JFile, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
-			return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", rh->model.input.JFile);
+		RH_TRY(rhOutputPath(rh, routineName, rh->model.input.JFile, path, sizeof(path)));
+		if ((fd = open(path, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
+			return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 		}
 		status = RH_OK;
 		for (nspect = 0; nspect < rh->model.spectrum.Nspect && status == RH_OK; nspect++)
@@ -142,8 +149,9 @@ rh_status writeJ(RHState *rh)
 		/* --- Write the anisotropy J^2_0 in the z-direction -- --------- */
 
 		if (rh->model.input.backgr_pol) {
-			if ((fd = open(J20_DOT_OUT, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
-				return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", J20_DOT_OUT);
+			RH_TRY(rhJ20Path(rh, routineName, path, pathJ20, sizeof(pathJ20)));
+			if ((fd = open(pathJ20, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
+				return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", pathJ20);
 			}
 			for (nspect = 0; nspect < rh->model.spectrum.Nspect && status == RH_OK; nspect++)
 				status = writeJ20lambda(rh, fd, nspect, rh->solver.radiation.J20[nspect]);

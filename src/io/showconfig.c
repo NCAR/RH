@@ -141,6 +141,39 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		if (!rh->options.toml || in->JgasRestartFile[0] == '\0') s->present = FALSE;
 		tomlFmtString(s->text, sizeof(s->text), in->JgasRestartFile);
 		s->marker = M_SET;
+	} else if (!strcmp(kd->key, "output.dir")) {
+		/* --- The directory of the outputs, default "." (the working
+			   directory, which a keyword-file run always has) -- ------- */
+
+		tomlFmtString(s->text, sizeof(s->text), (in->outputDir[0] != '\0') ? in->outputDir : ".");
+		s->marker = (rh->options.outputDirInFile) ? M_SET : M_DEFAULT;
+	} else if (!strcmp(kd->key, "output.metals") || !strcmp(kd->key, "output.molecules") ||
+			   !strcmp(kd->key, "output.brs")) {
+		/* --- A keyword-file run writes the three analysis files (derived:
+			   what the converter writes); a TOML run on request, default false -- */
+
+		bool_t on    = !strcmp(kd->key, "output.metals")      ? in->outputMetals
+					   : !strcmp(kd->key, "output.molecules") ? in->outputMolecules
+															  : in->outputBRS;
+		bool_t named = !strcmp(kd->key, "output.metals")      ? rh->options.outputMetalsInFile
+					   : !strcmp(kd->key, "output.molecules") ? rh->options.outputMoleculesInFile
+															  : rh->options.outputBRSInFile;
+
+		if (!rh->options.toml) on = TRUE;
+		tomlFmtBool(s->text, sizeof(s->text), on);
+		s->marker = (rh->options.toml) ? ((named) ? M_SET : M_DEFAULT) : M_DERIVED;
+	} else if (!strcmp(kd->key, "output.jgas_file")) {
+		/* --- Keyword file: Jgas.dat for the hybrid PRD approximation; TOML: only when named -- */
+
+		if (rh->options.toml) {
+			if (in->JgasFile[0] == '\0') s->present = FALSE;
+			tomlFmtString(s->text, sizeof(s->text), in->JgasFile);
+			s->marker = M_SET;
+		} else {
+			if (in->PRD_angle_dep != PRD_ANGLE_APPROX) s->present = FALSE;
+			tomlFmtString(s->text, sizeof(s->text), "Jgas.dat");
+			s->marker = M_DERIVED;
+		}
 	} else if (!strcmp(kd->key, "output.radrate")) {
 		tomlFmtBool(s->text, sizeof(s->text), strcmp(in->radrateFile, "none") != 0);
 		s->marker = tomlMarkerOf(rh, "RADRATE_OUTPUT");

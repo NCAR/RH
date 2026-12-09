@@ -24,12 +24,15 @@
 	   -- readB (rh_io, Q-74 c): "none", a file that does not open, one
 		  that is empty (the file is closed, the arrays freed) and two
 		  that are complete, XDR and native;
+	   -- the same-file skip of the analysis copy of the index brs.out and
+		  the check of output.dir (Q-78 c);
 	   -- readBRS of a file that does not exist (the NON_ICE
 		  file molecules.out is read by the program, Q-74 b: test_readers);
 		  writeMolecules, writeAtmos, writeSpectrum and
 		  writeOpacity to files that cannot be opened.
 	   --                                              -------------- */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
@@ -46,6 +49,7 @@
 #include "xdr.h"
 #include "state.h"
 #include "atmosio.h"
+#include "outputpath.h"
 #include "check.h"
 
 #define MISSING   "no_such_directory/no_such.file"
@@ -218,6 +222,7 @@ static void testJgasFile(void)
 
 	/* each condition of the write alone keeps the file from being made */
 	strcpy(rh->model.input.spectrum_output, "spectrum.out");
+	strcpy(rh->model.input.JgasFile, "Jgas.dat");
 	rad->updateJ                  = TRUE;
 	rh->model.NPRDactive          = 1;
 	rh->model.input.PRD_angle_dep = PRD_ANGLE_APPROX;
@@ -233,6 +238,9 @@ static void testJgasFile(void)
 	strcpy(rh->model.input.spectrum_output, "none");
 	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite with no spectrum output");
 	strcpy(rh->model.input.spectrum_output, "spectrum.out");
+	rh->model.input.JgasFile[0] = '\0'; /* output.jgas_file absent (Q-78 c) */
+	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite with no Jgas file named");
+	strcpy(rh->model.input.JgasFile, "Jgas.dat");
 
 	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) == 0 &&
 			  sb.st_size == (off_t) (NSPECT * NSPACE * sizeof(double)),
@@ -593,6 +601,126 @@ static void testJ(void)
 	testRestartFiles();
 }
 
+/* --- Where the outputs go (Q-78 c): the directory in front of a name, an
+	   absolute name left alone, a path that does not fit an error, J20.out
+	   beside the J file (a TOML run only) -- ------------------------- */
+
+static void testOutputPath(void)
+{
+	char path[OUTPUT_PATH_LENGTH], small[8];
+	char dir[MAX_VALUE_LENGTH];
+	int  toml = rh->options.toml;
+
+	strcpy(dir, rh->model.input.outputDir);
+	rh->model.input.outputDir[0] = '\0';
+	CHECK(rhOutputPath(rh, "t", "spectrum.out", path, sizeof(path)) == RH_OK && !strcmp(path, "spectrum.out"), "%s",
+		  "rhOutputPath without a directory");
+	strcpy(rh->model.input.outputDir, ".");
+	CHECK(rhOutputPath(rh, "t", "J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J.dat"), "%s",
+		  "rhOutputPath with dir = \".\": the name as it is");
+	strcpy(rh->model.input.outputDir, "./");
+	CHECK(rhOutputPath(rh, "t", "J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J.dat"), "%s",
+		  "rhOutputPath with dir = \"./\": the name as it is");
+	strcpy(rh->model.input.outputDir, "out");
+	CHECK(rhOutputPath(rh, "t", "spectrum.out", path, sizeof(path)) == RH_OK && !strcmp(path, "out/spectrum.out"), "%s",
+		  "rhOutputPath with a directory");
+	strcpy(rh->model.input.outputDir, "out/");
+	CHECK(rhOutputPath(rh, "t", "J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "out/J.dat"), "%s",
+		  "rhOutputPath with a trailing slash");
+	CHECK(rhOutputPath(rh, "t", "/abs/J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "/abs/J.dat"), "%s",
+		  "rhOutputPath leaves an absolute name");
+	expectError(rhOutputPath(rh, "t", "spectrum.out", small, sizeof(small)), RH_E_DATA, "t", "longer than 7",
+				openFds(), "rhOutputPath: a path that does not fit");
+	rh->options.toml = TRUE;
+	CHECK(rhJ20Path(rh, "t", "out/sub/J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "out/sub/J20.out"), "%s",
+		  "rhJ20Path next to the J file of a TOML run");
+	CHECK(rhJ20Path(rh, "t", "J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J20.out"), "%s",
+		  "rhJ20Path with no directory");
+	rh->options.toml = FALSE;
+	CHECK(rhJ20Path(rh, "t", "out/J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J20.out"), "%s",
+		  "rhJ20Path of a keyword file: the working directory, as before");
+	rh->options.toml = toml;
+	strcpy(rh->model.input.outputDir, dir);
+}
+
+/* --- The same-file skip of the analysis copy of the index (Q-78 c): the
+	   file store has written brs.out; the copy asked for is that file
+	   (no directory, "." or "./"), so it is not opened again. The file
+	   is read-only, as the store left it: a second write would fail -- */
+
+static void testIndexCopySkip(void)
+{
+	static const char   *dirs[] = {"", ".", "./"};
+	char                 dir[MAX_VALUE_LENGTH];
+	struct stat          st;
+	int                  k, nopen = openFds();
+	enum BackgroundStore store  = rh->model.input.background_store;
+	bool_t               brs    = rh->model.input.outputBRS;
+	bool_t               metals = rh->model.input.outputMetals, molecules = rh->model.input.outputMolecules;
+
+	writeBytes("brs.out", "x", 1);
+	chmod("brs.out", 0444);
+	if (access("brs.out", W_OK) == 0) {
+		printf("  (brs.out stays writable for this user: the index copy skip is not tested)\n");
+		unlink("brs.out");
+		return;
+	}
+	strcpy(dir, rh->model.input.outputDir);
+	rh->model.input.background_store = BG_STORE_FILE;
+	rh->model.input.outputBRS        = TRUE;
+	rh->model.input.outputMetals     = FALSE;
+	rh->model.input.outputMolecules  = FALSE;
+	CHECK_OK(rhAttachAnalysisWriter(rh));
+	for (k = 0; k < 3; k++) {
+		strcpy(rh->model.input.outputDir, dirs[k]);
+		CHECK(rh->solver.analysis.write(rh) == RH_OK, "the index copy is the store's brs.out (dir \"%s\"): not written again",
+			  dirs[k]);
+		if (Failed(rh)) ClearError(rh);
+	}
+	CHECK(stat("brs.out", &st) == 0 && st.st_size == 1, "%s", "brs.out as the store left it");
+	CHECK(openFds() == nopen, "%s", "the index copy skip leaves no file open");
+	strcpy(rh->model.input.outputDir, dir);
+	rh->model.input.background_store = store;
+	rh->model.input.outputBRS        = brs;
+	rh->model.input.outputMetals     = metals;
+	rh->model.input.outputMolecules  = molecules;
+	rh->solver.analysis.write        = NULL;
+	chmod("brs.out", 0644);
+	unlink("brs.out");
+}
+
+/* --- output.dir is checked before anything is computed (Q-78 c) -- -- */
+
+static void testCheckOutputDir(void)
+{
+	char dir[MAX_VALUE_LENGTH];
+	int  nopen = openFds();
+
+	strcpy(dir, rh->model.input.outputDir);
+	rh->model.input.outputDir[0] = '\0';
+	CHECK(rhCheckOutputDir(rh) == RH_OK, "%s", "no output.dir: nothing to check");
+	strcpy(rh->model.input.outputDir, ".");
+	CHECK(rhCheckOutputDir(rh) == RH_OK, "%s", "output.dir = \".\"");
+	strcpy(rh->model.input.outputDir, "nodir");
+	expectError(rhCheckOutputDir(rh), RH_E_INPUT, "rhCheckOutputDir", "output.dir \"nodir\" does not exist", nopen,
+				"a missing output.dir");
+	writeBytes("afile", "x", 1);
+	strcpy(rh->model.input.outputDir, "afile");
+	expectError(rhCheckOutputDir(rh), RH_E_INPUT, "rhCheckOutputDir", "output.dir \"afile\" is not a directory", nopen,
+				"an output.dir that is a file");
+	unlink("afile");
+	mkdir("rodir", 0555);
+	if (access("rodir", W_OK) == 0) {
+		printf("  (rodir stays writable for this user: the not-writable case is not tested)\n");
+	} else {
+		strcpy(rh->model.input.outputDir, "rodir");
+		expectError(rhCheckOutputDir(rh), RH_E_INPUT, "rhCheckOutputDir", "output.dir \"rodir\" is not writable", nopen,
+					"a read-only output.dir");
+	}
+	rmdir("rodir");
+	strcpy(rh->model.input.outputDir, dir);
+}
+
 static void testReadB(void)
 {
 	FieldData field;
@@ -693,6 +821,9 @@ int main(void)
 	testPopulations();
 	testJ();
 	testImuRestart();
+	testOutputPath();
+	testIndexCopySkip();
+	testCheckOutputDir();
 	testReadB();
 	testOthers();
 	if (chdir("..") == 0) rmdir(dir);
