@@ -161,14 +161,6 @@ case("prd_weights_store_unknown", "1d", [rep('[storage.prd_weights]\nstore = "fi
      'store = "disk"', 'storage.prd_weights.store = "disk" should be "memory" or "file"')
 case("imu_store_unknown", "1d", [rep('[storage.imu]\nstore = "file"', '[storage.imu]\nstore = "disk"')],
      'store = "disk"', 'storage.imu.store = "disk" should be "memory" or "file"')
-case("imu_memory_needs_file_with_restart", "1d", [rep('[storage.imu]\nstore = "file"\n', ""),
-                                                  rep('angle_dependence = "averaged"', 'angle_dependence = "full"'),
-                                                  rep("[output]", '[restart]\nj_file = "J.dat"\n\n[output]')],
-     'j_file = "J.dat"', 'prd.angle_dependence = "full" with restart.j_file needs storage.imu.store = "file"')
-case("imu_memory_needs_file_in_ray_mode", "1d", [rep('[storage.imu]\nstore = "file"\n', ""),
-                                                 rep('angle_dependence = "averaged"', 'angle_dependence = "full"'),
-                                                 add('geometry = "plane_1d"', 'mode = "ray"')],
-     'angle_dependence = "full"', 'prd.angle_dependence = "full" with run.mode = "ray" needs storage.imu.store = "file"')
 case("ray_file_needs_file_store", "1d", [rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', ""),
                                          rep("[output]", '[ray]\nbackground_file = "bg.ray"\n\n[output]')],
      'background_file = "bg.ray"', 'ray.background_file needs storage.background.store = "file"')

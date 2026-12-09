@@ -703,6 +703,7 @@ void initAtom(Atom *atom)
 	atom->popsinFile       = NULL;
 	atom->popsoutFile      = NULL;
 	atom->pops_restart     = NULL;
+	atom->radrate_restart  = NULL;
 	atom->initial_solution = UNKNOWN;
 	atom->active           = FALSE;
 	atom->NLTEpops         = FALSE;
@@ -805,6 +806,8 @@ void freeAtom(RHState *rh, Atom *atom)
 	atom->stage       = NULL;
 	atom->popsinFile = atom->popsoutFile = NULL;
 	atom->pops_restart                   = NULL;
+	free(atom->radrate_restart);
+	atom->radrate_restart = NULL;
 
 	if (atom->label != NULL)
 		for (i = 0; i < atom->Nlevel; i++) free(atom->label[i]);

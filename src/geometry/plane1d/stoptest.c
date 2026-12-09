@@ -139,8 +139,9 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
 	ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
 	ExitOnError(rh, getProfiles(rh));
-	ExitOnError(rh, jgasReadRestart(rh));
+	ExitOnError(rh, rhReadRestart(rh));
 	ExitOnError(rh, initSolution(rh));
+	ExitOnError(rh, rhReadRadrateRestart(rh));
 	ExitOnError(rh, initScatter(rh));
 
 	/* --- This driver's poll in place of STOP_RH --  -------------- */

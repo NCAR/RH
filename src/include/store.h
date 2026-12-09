@@ -210,7 +210,9 @@ void          blockStoreDestroy(RHBlockStore **st);
 		 open     start (IMU_OPEN_NEW: a new run's, made if need be;
 				  IMU_OPEN_UPDATE, IMU_OPEN_INPUT: the file of an earlier
 				  run, read-write or read-only: the file flavour only, the
-				  memory flavour has none and fails, until Q-77). Nrows
+				  memory flavour has none and fails: the program fills a
+				  memory store from the file of the earlier run instead,
+				  Q-77 b). Nrows
 				  rows are addressed. Returns whether it worked (errno for
 				  the file); the caller makes the error
 		 put, get one row (Nspace doubles) by record number; whether it

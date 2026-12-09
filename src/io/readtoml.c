@@ -1128,8 +1128,8 @@ static void checkRest(Doc *D)
 
 	/* --- [storage.imu]: the specific intensities of angle-dependent PRD
 		   (prd.angle_dependence = "full"), "memory" (the default) or
-		   "file". The Imu of an earlier run (restart.j_file, ray mode) is
-		   a file, until Q-77 moves the restarts -- ------------------- */
+		   "file". A restart with the memory store has the program fill the
+		   store from the file of the earlier run (Q-77 b) -- ---------- */
 
 	{
 		const toml_datum_t *dStore = get(D, "storage.imu.store");
@@ -1137,12 +1137,6 @@ static void checkRest(Doc *D)
 
 		if (dStore != NULL && strcmp(store, "memory") && strcmp(store, "file"))
 			problem(D, dStore, "storage.imu.store = \"%s\" should be \"memory\" or \"file\"", store);
-		else if (!strcmp(store, "memory") && !strcmp(stringOf(D, "prd.angle_dependence", "averaged"), "full") &&
-				 (get(D, "restart.j_file") != NULL || D->rh->commandline.mode == RUN_MODE_RAY))
-			problem(D, (get(D, "restart.j_file") != NULL) ? get(D, "restart.j_file") : get(D, "prd.angle_dependence"),
-					"prd.angle_dependence = \"full\" with %s needs storage.imu.store = \"file\" until step Q-77:"
-					" the Imu of the earlier run is a file",
-					(get(D, "restart.j_file") != NULL) ? "restart.j_file" : "run.mode = \"ray\"");
 	}
 	if (get(D, "output.j_file") == NULL)
 		problem(D, NULL, "output.j_file is required until step Q-78: the mean intensity J is always written"
