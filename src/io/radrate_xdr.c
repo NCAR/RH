@@ -10,6 +10,7 @@
 	   the rates an earlier run wrote (the program reads them, Q-77 b).
 	   XDR (external data representation) version. --  -------------- */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "rh.h"
