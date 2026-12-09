@@ -50,6 +50,12 @@ static rh_status finishInput(RHState *rh, bool_t legacy)
 	if (legacy && rh->commandline.mode == RUN_MODE_RAY) RH_TRY(readRayInput(rh));
 	if (rh->commandline.showconfig) return printConfig(rh, stdout);
 	if (rh->commandline.convert) return convertConfig(rh, stdout);
+
+	/* --- What the core did itself: a restart starts the ACTIVE atoms
+		   from their old populations (Q-77), after --show-config and
+		   --convert have printed the list as the file says it -- ----- */
+
+	if (legacy) popsRestartForce(rh);
 	return RH_OK;
 }
 

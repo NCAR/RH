@@ -157,10 +157,11 @@ typedef struct CollisionRecord {
 } CollisionRecord;
 
 struct Atom {
-	char          ID[ATOM_ID_WIDTH + 1], **label, *popsinFile, *popsoutFile;
-	bool_t        active, NLTEpops;
-	enum solution initial_solution;
-	int           Nlevel, Nline, Ncont, Nfixed, Nprd, *stage, periodic_table,
+	char                 ID[ATOM_ID_WIDTH + 1], **label, *popsinFile, *popsoutFile;
+	const RHPopsRestart *pops_restart; /* of popsinFile, borrowed from the list entry (Q-77) */
+	bool_t               active, NLTEpops;
+	enum solution        initial_solution;
+	int                  Nlevel, Nline, Ncont, Nfixed, Nprd, *stage, periodic_table,
 		activeindex, Ncoll, index;
 	double              abundance, weight, *g, *E;
 	AtomicLine         *line;
@@ -258,11 +259,12 @@ typedef struct SpeciesState {
 } SpeciesState;
 
 struct Molecule {
-	char          ID[MOLECULE_ID_WIDTH + 1], *popsFile, *configs;
-	bool_t        active;
-	enum fit_type fit;
-	enum solution initial_solution;
-	int          *pt_index, *pt_count, Nelement, Nnuclei, Npf, Neqc, Nrt,
+	char                 ID[MOLECULE_ID_WIDTH + 1], *popsFile, *configs;
+	const RHPopsRestart *pops_restart; /* of popsFile, borrowed from the list entry (Q-77) */
+	bool_t               active;
+	enum fit_type        fit;
+	enum solution        initial_solution;
+	int                 *pt_index, *pt_count, Nelement, Nnuclei, Npf, Neqc, Nrt,
 		charge, Nconfig, Nv, NJ, activeindex, index;
 	double         Ediss, Tmin, Tmax, weight, *pf_coef, *eqc_coef;
 	MolecularLine *mrt;
@@ -349,7 +351,8 @@ RH_NODISCARD rh_status LTEpops_elem(RHState *rh, Element *element);
 RH_NODISCARD rh_status SetLTEQuantities(RHState *rh);
 RH_NODISCARD rh_status getProfiles(RHState *rh);
 RH_NODISCARD rh_status Profile(RHState *rh, AtomicLine *line);
-RH_NODISCARD rh_status readPopulations(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status restorePopulations(RHState *rh, Atom *atom);
+void                   freePopsRestart(RHPopsRestart *restart);
 void                   atomDepthArrays(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce);
 void                   freeAtomDepthArrays(RHState *rh, Atom *atom);
@@ -399,7 +402,7 @@ double                 partfunction(RHState *rh, Molecule *molecule, double T);
 RH_NODISCARD rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName,
 									bool_t active);
 RH_NODISCARD rh_status readMolecularLines(RHState *rh, Molecule *molecule, char *line_data);
-RH_NODISCARD rh_status readMolPops(RHState *rh, Molecule *molecule);
+RH_NODISCARD rh_status restoreMolPops(RHState *rh, Molecule *molecule);
 RH_NODISCARD rh_status writeMolPops(RHState *rh, Molecule *molecule);
 
 /* --- Redistribution function --                      -------------- */

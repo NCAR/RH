@@ -9,12 +9,13 @@
 	   names (Jgas.dat, brs.out, radrate.H.out) are made in a directory
 	   of the test's own:
 
-	   -- populations (writePopulations, readPopulations): a round trip;
-		  a file that does not open; populations of another atmosphere
-		  and of another number of levels (xdr_populations, which frees
-		  the ID it read once); a file that is empty; an output file
-		  that cannot be opened; readMolPops of a file that does not
-		  open;
+	   -- populations (Q-77): writePopulations (core), readPopsFile
+		  (rh_io) and restorePopulations (core): a round trip; a file
+		  that does not open, is empty or is cut; populations of another
+		  atmosphere and of another number of levels (restorePopulations,
+		  the texts of xdr_populations); a restart that was not
+		  attached (RH_E_STATE); an output file that cannot be opened;
+		  the same for a molecule (restoreMolPops);
 	   -- readJgas: Jgas.dat missing and too short (the file is closed);
 	   -- readJlambda from a file that is not open;
 	   -- readB (rh_io, Q-74 c): "none", a file that does not open, one
@@ -96,7 +97,8 @@ static void testPopulations(void)
 {
 	static Atom     atom;
 	static Molecule molecule;
-	int             nopen = openFds(), i, k;
+	RHPopsRestart  *restart = NULL;
+	int             nopen   = openFds(), i, k;
 
 	initAtom(&atom);
 	atom.index                  = 0; /* a solver record of globals.c (Q-66) */
@@ -109,47 +111,81 @@ static void testPopulations(void)
 			atomState(rh, &atom)->nstar[i][k] = 2.0 + i + 0.1 * k;
 		}
 
-	/* --- Round trip --                                 -------------- */
+	/* --- Round trip: the core's encoder (writePopulations), the
+		   decoder of rh_io (readPopsFile), the copy of the core
+		   (restorePopulations), Q-77 -- --------------------------- */
 
 	atom.popsoutFile = POPS_FILE;
 	atom.popsinFile  = POPS_FILE;
 	CHECK_OK(writePopulations(rh, &atom));
+	CHECK_OK(readPopsFile(rh, "readPopulations", POPS_FILE, &restart));
+	CHECK(restart != NULL && restart->Nlevel == NLEVEL && restart->Nspace == NSPACE &&
+			  !strcmp(restart->atmosID, "test atmosphere"),
+		  "%s", "the header of the populations file");
+	CHECK(restart != NULL && restart->n[1 * NSPACE + 2] == 2.0 + 0.2, "%s", "the n block of the file");
+	atom.pops_restart             = restart;
 	atomState(rh, &atom)->n[1][2] = 0.0;
-	CHECK_OK(readPopulations(rh, &atom));
+	CHECK_OK(restorePopulations(rh, &atom));
 	CHECK(atomState(rh, &atom)->n[1][2] == 2.0 + 0.2, "populations read back as %g", atomState(rh, &atom)->n[1][2]);
 	CHECK(openFds() == nopen, "%s", "the round trip left a file open");
 
-	/* --- Another atmosphere: the ID read is freed once -- -------- */
+	/* --- Another atmosphere --                         -------------- */
 
 	strcpy(rh->atmos.ID, "another atmosphere");
-	expectError(readPopulations(rh, &atom), RH_E_DATA, "xdr_populations",
+	expectError(restorePopulations(rh, &atom), RH_E_DATA, "xdr_populations",
 				"Populations were computed with atmosphere", nopen, "another atmosphere");
 	strcpy(rh->atmos.ID, "test atmosphere");
 
 	/* --- Another number of levels --                   -------------- */
 
 	atom.Nlevel = NLEVEL + 1;
-	expectError(readPopulations(rh, &atom), RH_E_DATA, "xdr_populations",
+	expectError(restorePopulations(rh, &atom), RH_E_DATA, "xdr_populations",
 				"Populations have 2 levels at 3 depths", nopen, "another number of levels");
 	atom.Nlevel = NLEVEL;
 
-	/* --- A file that does not open, one that is empty -- ---------- */
+	/* --- A restart the program did not attach: the client's omission --- */
 
-	atom.popsinFile = MISSING;
-	expectError(readPopulations(rh, &atom), RH_E_DATA, "readPopulations",
+	atom.pops_restart = NULL;
+	expectError(restorePopulations(rh, &atom), RH_E_STATE, "restorePopulations",
+				"rhReadPopsRestart", nopen, "populations not attached");
+	freePopsRestart(restart);
+	restart = NULL;
+
+	/* --- A file that does not open, one that is empty, one that is
+		   cut inside the n block (the header says more than there is) --- */
+
+	expectError(readPopsFile(rh, "readPopulations", MISSING, &restart), RH_E_DATA, "readPopulations",
 				"Unable to open input file " MISSING, nopen, "populations missing");
+	CHECK(restart == NULL, "%s", "a failed read leaves no restart");
 	writeBytes("empty.pops", "", 0);
-	atom.popsinFile = "empty.pops";
-	expectError(readPopulations(rh, &atom), RH_E_DATA, "readPopulations",
+	expectError(readPopsFile(rh, "readPopulations", "empty.pops", &restart), RH_E_DATA, "readPopulations",
 				"Unable to read from input file empty.pops", nopen, "populations empty");
+	{
+		FILE  *fp = fopen(POPS_FILE, "r");
+		char   bytes[200];
+		size_t got;
+
+		CHECK(fp != NULL, "%s", "the populations file is there");
+		if (fp != NULL) {
+			got = fread(bytes, 1, sizeof(bytes), fp);
+			fclose(fp);
+			writeBytes("cut.pops", bytes, got < 40 ? got : 40);
+			expectError(readPopsFile(rh, "readMolPops", "cut.pops", &restart), RH_E_DATA, "readMolPops",
+						"Unable to read from input file cut.pops", nopen, "populations cut");
+		}
+	}
 	atom.popsoutFile = MISSING;
 	expectError(writePopulations(rh, &atom), RH_E_DATA, "writePopulations",
 				"Unable to open output file " MISSING, nopen, "populations not written");
 
+	/* --- A molecule: the same, with its routine names -- --------- */
+
 	molecule.popsFile                = MISSING;
 	molecule.Nv                      = NLEVEL;
 	moleculeState(rh, &molecule)->nv = atomState(rh, &atom)->n;
-	expectError(readMolPops(rh, &molecule), RH_E_DATA, "readMolPops",
+	expectError(restoreMolPops(rh, &molecule), RH_E_STATE, "restoreMolPops",
+				"rhReadPopsRestart", nopen, "molecular populations not attached");
+	expectError(readPopsFile(rh, "readMolPops", MISSING, &restart), RH_E_DATA, "readMolPops",
 				"Unable to open input file " MISSING, nopen, "molecular populations missing");
 
 	freeMatrix(rh, (void **) atomState(rh, &atom)->n);
@@ -157,6 +193,7 @@ static void testPopulations(void)
 	atomState(rh, &atom)->n = atomState(rh, &atom)->nstar = NULL;
 	remove(POPS_FILE);
 	remove("empty.pops");
+	remove("cut.pops");
 }
 
 /* --- The program's side of Jgas.dat (Q-76 d): jgasWrite writes it where

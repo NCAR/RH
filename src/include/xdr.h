@@ -51,8 +51,6 @@ void                   convertJ(FILE *fp_J, int Nspect, enum xdr_op xdrOperation
 RH_NODISCARD rh_status writeMetals(RHState *rh, char *fileName, bool_t *written);
 bool_t                 xdr_atom(RHState *rh, XDR *xdrs, Atom *atom);
 bool_t                 xdr_counted_string(XDR *xdrs, char **p);
-RH_NODISCARD rh_status xdr_populations(RHState *rh, XDR *xdrs, char *atmosID, int Nlevel, int Nspace,
-									   double *n, double *nstar, bool_t *ok);
 RH_NODISCARD rh_status xdr_BRS(RHState *rh, XDR *xdrs, bool_t *ok);
 
 #endif /* !__XDR_H__ */

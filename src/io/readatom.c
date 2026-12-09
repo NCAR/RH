@@ -541,7 +541,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 		/* --- Allocate memory for Non-LTE populations -- ------------- */
 
 		atomState(rh, atom)->n = matrix_double(rh, atom->Nlevel, Nspace);
-		if ((status = readPopulations(rh, atom)) != RH_OK) {
+		if ((status = restorePopulations(rh, atom)) != RH_OK) {
 			freeAtomAtmosArrays(rh, atom); /* so that a retry makes them again */
 			return status;
 		}
@@ -702,6 +702,7 @@ void initAtom(Atom *atom)
 	atom->label            = NULL;
 	atom->popsinFile       = NULL;
 	atom->popsoutFile      = NULL;
+	atom->pops_restart     = NULL;
 	atom->initial_solution = UNKNOWN;
 	atom->active           = FALSE;
 	atom->NLTEpops         = FALSE;
@@ -803,6 +804,7 @@ void freeAtom(RHState *rh, Atom *atom)
 	atom->g = atom->E = NULL;
 	atom->stage       = NULL;
 	atom->popsinFile = atom->popsoutFile = NULL;
+	atom->pops_restart                   = NULL;
 
 	if (atom->label != NULL)
 		for (i = 0; i < atom->Nlevel; i++) free(atom->label[i]);
@@ -1063,10 +1065,17 @@ rh_status readAtomicModels(RHState *rh)
 						entry->populations_file, atomID);
 			}
 		}
-		/* --- If input.startJ == OLD_J then enforce OLD_POPULATIONAS - - */
+		/* --- A restart (STARTING_J = OLD_J) starts an ACTIVE atom from
+			   its old populations. The legacy front end makes it so
+			   (popsRestartForce), the TOML one demands it (Q-77) --- */
 
-		if (atom->active && rh->model.input.startJ == OLD_J)
-			atom->initial_solution = OLD_POPULATIONS;
+		if (atom->active && rh->model.input.startJ == OLD_J && atom->initial_solution != OLD_POPULATIONS) {
+			result = Fail(rh, RH_E_INPUT, routineName, "ACTIVE atom %s: a restart (STARTING_J = OLD_J) starts it from its"
+													   " old populations, but its initial solution is not"
+													   " OLD_POPULATIONS (with a populations file)",
+						  atomID);
+			goto failed;
+		}
 
 		/* --- Copy filename for old population numbers -- -------------- */
 
@@ -1079,6 +1088,7 @@ rh_status readAtomicModels(RHState *rh)
 			atom->popsinFile =
 				(char *) mallocOrAbort((strlen(entry->populations_file) + 1) * sizeof(char));
 			strcpy(atom->popsinFile, entry->populations_file);
+			atom->pops_restart = entry->restart;
 		}
 		RH_TRY_GOTO(result, failed, buildAtom(rh, atom, pa));
 		freeParsedAtom(rh, pa); /* built: what it parsed is the atom's now */

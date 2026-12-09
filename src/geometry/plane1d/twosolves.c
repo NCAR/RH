@@ -338,6 +338,7 @@ static void solveAndWrite(RHState *rh, int run)
 	Molecule *molecule;
 
 	fprintf(stderr, "twosolves: run %d: solve\n", run);
+	if (run > 1) ExitOnError(rh, rhRereadPopsRestart(rh)); /* run 1 rewrote the files of the ACTIVE atoms */
 	ExitOnError(rh, jgasReadRestart(rh));
 	ExitOnError(rh, initSolution(rh));
 	ExitOnError(rh, initScatter(rh));
@@ -400,6 +401,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	readAtmosphere(rh);
+	ExitOnError(rh, rhReadPopsRestart(rh));
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));

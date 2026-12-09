@@ -978,6 +978,81 @@ class Suite:
                         [dirs["base"], dirs["cand"]])
             self.compare_all("%s %s" % (cid, what), dirs["base"], dirs["cand"])
 
+    # Q-77 (layer a): restarts. The first run is a normal one (NEW_J); the second starts from
+    # what it wrote (STARTING_J = OLD_J: J.dat, J20.out, Imu.dat, radrate.CA.out, and the populations
+    # of the active atoms, which the legacy front end forces). The program reads these files, not the core.
+    # Each case: (geometry, name, modifications of the first run, extra of the restart, need)
+    RESTART_CASES = [
+        ("1d", "restart", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none"], [], ""),
+        ("1d", "restart_prdangledep", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "NRAYS=3",
+                                       "PRD_ANGLE_DEP=PRD_ANGLE_DEP"], [], "imu"),
+        ("1d", "restart_j20", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none",
+                               "BACKGROUND_POLARIZATION=TRUE"], [], ""),
+        ("1d", "restart_hybrid", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "NRAYS=3",
+                                  "PRD_ANGLE_DEP=PRD_ANGLE_APPROX"], [], ""),
+        ("2d", "restart", [], [], ""),
+        ("1d", "restart_mol", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "KURUCZ_DATA=none",
+                               "@CO_ACTIVE"], ["@CO_RESTART"], ""),
+    ]
+
+    @staticmethod
+    def co_active(d, src):
+        """CO ACTIVE (LTE start) with a small line list: the active molecule of tests/e2e/active_molecules.py"""
+        with open(os.path.join(src, "Molecules", "CO_NLTE.molecule")) as f:
+            co = [l for l in f.read().splitlines() if "Molecules/CO/" not in l]
+        co.append("  ../../Molecules/CO/vmax=3_Jmax=49_dv=1_26")
+        with open(os.path.join(d, "co_small.molecule"), "w") as f:
+            f.write("\n".join(co) + "\n")
+        path = os.path.join(d, "molecules.input")
+        with open(path) as f:
+            text = f.read()
+        assert text.count("CO.molecule      PASSIVE    LTE_POPULATIONS") == 1, "no CO line in molecules.input"
+        with open(path, "w") as f:
+            f.write(text.replace("../../Molecules/CO.molecule      PASSIVE    LTE_POPULATIONS",
+                                 "co_small.molecule   ACTIVE    LTE_POPULATIONS"))
+
+    @staticmethod
+    def co_restart(d):
+        """The restart starts the active CO from the populations of the first run. The run rewrites
+        the file it reads from (the molecule has one name for both), so it reads a copy"""
+        shutil.copy(os.path.join(d, "pops_mol.CO.out"), os.path.join(d, "pops_mol_in.CO.out"))
+        path = os.path.join(d, "molecules.input")
+        with open(path) as f:
+            text = f.read()
+        assert text.count("co_small.molecule   ACTIVE    LTE_POPULATIONS") == 1
+        with open(path, "w") as f:
+            f.write(text.replace("co_small.molecule   ACTIVE    LTE_POPULATIONS",
+                                 "co_small.molecule   ACTIVE    OLD_POPULATIONS  pops_mol_in.CO.out"))
+
+    def run_restart_case(self, geom, name, mods, extra, need):
+        cid = "%s/%s" % (geom, name)
+        if need == "imu" and self.memory:
+            self.record("SKIP", cid, "an Imu restart needs the file store with TOML until Q-77 b")
+            return
+        dirs = {}
+        for label in ("base", "cand"):
+            dirs[label] = self.prepare(geom, name, label, "1", [m for m in mods if m != "@CO_ACTIVE"])
+            if "@CO_ACTIVE" in mods:
+                self.co_active(dirs[label], self.cand_src)
+        for restart in (False, True):
+            what = "restart" if restart else "first run"
+            for label, bin_dir in (("base", self.base_bin), ("cand", self.cand_bin)):
+                d = self.rundir = dirs[label]
+                if restart:
+                    keywords.edit_file(os.path.join(d, "keyword.input"), [("STARTING_J", "OLD_J")])
+                    if "@CO_RESTART" in extra:
+                        self.co_restart(d)
+                rc = self.execute(bin_dir, geom)
+                why = self.problem()
+                if not run.completed(rc) or why:
+                    self.record("FAIL" if label == "cand" else "SKIP", "%s %s %s" % (cid, label, what),
+                                "rc=%d %s" % (rc, why), [d])
+                    return
+            ok, text = self.compare(dirs["base"], dirs["cand"], geom, exact=self.exact)
+            self.record("PASS" if ok else "FAIL", "%s %s vs baseline" % (cid, what), text,
+                        [dirs["base"], dirs["cand"]])
+            self.compare_all("%s %s" % (cid, what), dirs["base"], dirs["cand"])
+
     def guarded(self, name, case, *args):
         """Run a case; an OSError fails it and keeps the runs it made."""
         self.casedirs = []
@@ -1079,6 +1154,9 @@ class Suite:
         for name, geom, mods, ray_input in self.RAY_CASES:
             if self.selected("%s/%s" % (geom, name)):
                 self.guarded("%s/%s" % (geom, name), self.run_ray_case, name, geom, mods, ray_input)
+        for geom, name, mods, extra, need in self.RESTART_CASES:
+            if self.selected("%s/%s" % (geom, name)):
+                self.guarded("%s/%s" % (geom, name), self.run_restart_case, geom, name, mods, extra, need)
         if self.selected("1d/jgas_rerun"):
             self.guarded("1d/jgas_rerun", self.run_jgas_rerun_case)
         if self.selected("1d/non_ice"):
