@@ -51,14 +51,11 @@ const GeometryProgram geometryProgram3D = {.name               = "3-D Cartesian"
 										   .fill_mesh          = fillMesh_3D,
 										   .assign_boundary    = assignBoundary_3D,
 										   .convert_scales     = NULL,
-										   .write_geometry     = writeGeometry_3D,
-										   .write_flux         = writeFlux_3D,
 										   .free_geometry      = freeGeometry_3D,
 										   .free_grid          = freeGrid_3D,
 										   .ray_reads_boundary = FALSE,
 										   .ray_columns        = rayColumns_3D,
 										   .ray_file_name      = rayFileName_3D,
-										   .ray_header         = rayHeader_3D,
-										   .write_ray_table    = NULL};
+										   .ray_header         = rayHeader_3D};
 
 /* ------- end ---------------------------- program.c --------------- */

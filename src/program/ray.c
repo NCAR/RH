@@ -42,6 +42,7 @@
 #include "state.h"
 #include "geometryprogram.h"
 #include "atmosio.h"
+#include "geomwriters.h"
 #include "atmosread.h"
 
 /* ------- begin -------------------------- checkWavelengths.c ------ */
@@ -100,8 +101,8 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 
 	/* --- The ASCII table for special applications (1-D) -- ---------- */
 
-	if (ray->ascii_table && gp->write_ray_table != NULL) {
-		status = gp->write_ray_table(rh, ray);
+	if (ray->ascii_table) {
+		status = rhWriteRayTable(rh, ray);
 		if (status != RH_OK) goto done;
 	}
 

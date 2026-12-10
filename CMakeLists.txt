@@ -245,13 +245,11 @@ install(FILES Atoms/pf_Kurucz.input Atoms/Hminus_bf.ecsv Atoms/gauntff.dat
 # reference to this library. The programs, tools and tests that use a
 # geometry link it; each program keeps its own main file.
 set(rh_geometry_plane1d anglequad bezier_1D feautrier formal hydrostat multiatmos
-  piecewise_1D program project riiplane writeflux_xdr writegeom_xdr)
+  piecewise_1D program project riiplane)
 set(rh_geometry_cart2d anglequad bezier_2D formal geometry piecestokes_2D
-  piecewise_2D program project readatmos_xdr rii solvelong writeflux_xdr
-  writegeom_xdr)
+  piecewise_2D program project readatmos_xdr rii solvelong)
 set(rh_geometry_cart3d anglequad bezier_3D formal geometry piecestokes_3D
-  piecewise_3D program project readatmos_xdr rii solvelong writeflux_xdr
-  writegeom_xdr)
+  piecewise_3D program project readatmos_xdr rii solvelong)
 foreach(pair plane1d:rh_geom1d cart2d:rh_geom2d cart3d:rh_geom3d)
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 dir)
@@ -269,6 +267,30 @@ target_link_libraries(rh_geometry_select PUBLIC rh_geom1d rh_geom2d rh_geom3d)
 add_library(rh_geometry INTERFACE)
 target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 
+# rh_io_geometry (Q-78 b): the output files of the geometries (geometry.out,
+# flux.out, the ASCII table of the 1-D ray mode), which the geometry libraries
+# above no longer write. One library per geometry (rh_io_geom1d, ...: the
+# writers use the geometry.h of their geometry, whose types clash, and their
+# names are per geometry), and rh_io_geometry (src/io/geomwriters.c), which
+# chooses by topology as select.c does and is what programs link, with
+# rh_io. They call the core; neither the core nor the geometries call them.
+set(rh_io_geom_plane1d writegeom_xdr writeflux_xdr writeraytable)
+set(rh_io_geom_cart2d writegeom_xdr writeflux_xdr)
+set(rh_io_geom_cart3d writegeom_xdr writeflux_xdr)
+foreach(pair plane1d:rh_io_geom1d cart2d:rh_io_geom2d cart3d:rh_io_geom3d)
+  string(REPLACE ":" ";" pair ${pair})
+  list(GET pair 0 dir)
+  list(GET pair 1 lib)
+  set(sources)
+  foreach(name ${rh_io_geom_${dir}})
+    list(APPEND sources ${RH_SRC}/geometry/${dir}/${name}.c)
+  endforeach()
+  add_library(${lib} STATIC ${sources})
+  target_link_libraries(${lib} PUBLIC rh)
+endforeach()
+add_library(rh_io_geometry STATIC ${RH_SRC}/io/geomwriters.c)
+target_link_libraries(rh_io_geometry PUBLIC rh_io_geom1d rh_io_geom2d rh_io_geom3d)
+
 # rh_program_main (Q-73 b): the main of rh (src/program/run.c: rhProgramMain,
 # rhRunProgram, ray.c). Program layer, so outside librh.a; it calls the geometries and
 # the file side, which it links, and the program side of src/program
@@ -284,7 +306,7 @@ target_link_libraries(rh_program_atmos PUBLIC rh_io)
 
 add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
-target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_program_atmos)
+target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos)
 
 # tomlc17 (third_party/tomlc17, unmodified, MIT): the TOML parser of
 # readtoml.c, built without the warning flags of RH and linked by rh_io only.
@@ -349,7 +371,7 @@ function(rh_program target name)
     target_link_libraries(${target} PRIVATE rh_program_atmos)
   endif()
   if(P_GEOMETRY)
-    target_link_libraries(${target} PRIVATE rh_geometry)
+    target_link_libraries(${target} PRIVATE rh_geometry rh_io_geometry)
   endif()
   if(P_MAIN)
     target_link_libraries(${target} PRIVATE rh_program_main)
@@ -418,12 +440,14 @@ set_tests_properties(librh_no_files PROPERTIES LABELS unit)
 # The geometry archives are core too for phase 5 (Q-74 c): the same check on each,
 # with its allow-list. POSITIVE is a symbol every geometry archive uses (nm cannot
 # see builtins; abort is not called by the geometries themselves). rh_geometry_select
-# (select.c) holds no file call and is not checked.
+# (select.c) holds no file call and is not checked. MIN_SYMBOLS is only a floor
+# that shows nm read the archive: since Q-78 b (writers moved out) macOS nm lists
+# 46 to 48 symbols for the 1-D and 2-D archives (Linux about 200).
 foreach(g 1d 2d 3d)
   add_test(NAME geom${g}_no_files
            COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh_geom${g}>
                    -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/geom${g}_file_allowlist.txt
-                   -DSTRICT_STALE=${RH_STRICT_STALE} -DPOSITIVE=Fail -DMIN_SYMBOLS=50
+                   -DSTRICT_STALE=${RH_STRICT_STALE} -DPOSITIVE=Fail -DMIN_SYMBOLS=20
                    -P ${PROJECT_SOURCE_DIR}/tests/check_no_files.cmake)
   set_tests_properties(geom${g}_no_files PROPERTIES LABELS unit)
 endforeach()
