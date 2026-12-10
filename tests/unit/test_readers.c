@@ -246,7 +246,7 @@ static void testBuildAtom(void)
 	static double  T[1] = {6000.0}, vturb[1] = {0.0}, nHtot[1] = {1.0e20};
 	char           noElement[] = "test_readers_XXXXXX", good[] = "test_readers_XXXXXX",
 		 nan[]       = "test_readers_XXXXXX", text[1024];
-	int        nopen = openFds(), Nthreads = rh->model.input.Nthreads;
+	int        nopen = openFds(), Nthreads = rh->run.Nthreads;
 	ParsedAtom pa;
 
 	/* --- An element that is not in the table (none is) -- ---------- */
@@ -264,14 +264,14 @@ static void testBuildAtom(void)
 	/* --- Hydrogen with its abundance: an active atom of two levels with
 		   a collision section --------------------------------------- */
 
-	hydrogen                 = hydrogenElement();
-	rh->model.Nelem          = 1;
-	rh->model.elements       = &hydrogen;
-	rh->atmos.Nspace         = 1;
-	rh->atmos.T              = T;
-	rh->atmos.vturb          = vturb;
-	rh->atmos.nHtot          = nHtot;
-	rh->model.input.Nthreads = 1;
+	hydrogen           = hydrogenElement();
+	rh->model.Nelem    = 1;
+	rh->model.elements = &hydrogen;
+	rh->atmos.Nspace   = 1;
+	rh->atmos.T        = T;
+	rh->atmos.vturb    = vturb;
+	rh->atmos.nHtot    = nHtot;
+	rh->run.Nthreads   = 1;
 
 	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nEND\n", ATOM_HEAD("H"));
 	writeFile(good, text);
@@ -314,7 +314,7 @@ static void testBuildAtom(void)
 	rh->model.elements = NULL;
 	rh->atmos.Nspace   = 0;
 	rh->atmos.T = rh->atmos.vturb = rh->atmos.nHtot = NULL;
-	rh->model.input.Nthreads                        = Nthreads;
+	rh->run.Nthreads                                = Nthreads;
 	remove(noElement);
 	remove(good);
 	remove(nan);

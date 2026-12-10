@@ -67,8 +67,6 @@ int main(void)
 	Job      *job;
 	rh_status s;
 
-	pthread_attr_init(&rh->model.input.thread_attr);
-
 	/* --- No failure --                                 -------------- */
 
 	for (int nthreads = 1; nthreads <= 4; nthreads += 3) {

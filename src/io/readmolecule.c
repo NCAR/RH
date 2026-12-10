@@ -271,8 +271,8 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 		/* --- Allocate space for thread dependent quantities -- -------- */
 
 		moleculeState(rh, molecule)->rhth =
-			(rhthread *) callocOrAbort(rh->model.input.Nthreads, sizeof(rhthread));
-		moleculeState(rh, molecule)->Nrhth = rh->model.input.Nthreads;
+			(rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
+		moleculeState(rh, molecule)->Nrhth = rh->run.Nthreads;
 	}
 
 	sprintf(labelStr, "Read %s %3s",

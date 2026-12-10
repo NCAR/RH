@@ -58,6 +58,12 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 															  : "plane_1d");
 		/* set in the file or by --geometry, else the program's own */
 		s->marker = (rh->options.runGeometryInFile || rh->commandline.geometryGiven) ? M_SET : M_DERIVED;
+	} else if (!strcmp(kd->key, "run.stop_file")) {
+		/* --- No stop file by default; a keyword file run polls STOP_RH -- */
+
+		tomlFmtString(s->text, sizeof(s->text), (rh->options.toml) ? rh->options.stopFile : "STOP_RH");
+		if (rh->options.toml && rh->options.stopFile[0] == '\0') s->present = FALSE;
+		s->marker = (rh->options.toml) ? M_SET : M_DERIVED;
 	} else if (!strcmp(kd->key, "run.mode")) {
 		tomlFmtString(s->text, sizeof(s->text),
 					  (rh->commandline.mode == RUN_MODE_GCHECK) ? "gcheck" : (rh->commandline.mode == RUN_MODE_RAY) ? "ray"

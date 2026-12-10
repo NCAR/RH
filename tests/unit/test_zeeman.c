@@ -327,7 +327,7 @@ static void setup_atmosphere(void)
 	rh->model.input.StokesMode      = FULL_STOKES;
 	rh->model.input.magneto_optical = TRUE;
 	rh->model.input.limit_memory    = FALSE;
-	rh->model.input.Nthreads        = 1;
+	rh->run.Nthreads                = 1;
 }
 
 /* --- Expected profiles. For propagation direction n with the

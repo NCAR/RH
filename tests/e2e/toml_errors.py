@@ -75,8 +75,12 @@ case("unknown_key", "1d", [rep("threads = 1", "threads = 1\nbogus = 1")], "bogus
      'unknown key "run.bogus"', "the keys of [run] are geometry, mode, threads")
 case("unknown_table", "1d", [rep("[prd]", "[prdx]\na = 1\n[prd]")], "[prdx]",
      'unknown table "prdx"', "the tables are run, ray, atmosphere")
-case("later_step_key", "1d", [rep("threads = 1", 'threads = 1\nstop_file = "x"')], 'stop_file = "x"',
-     'unknown key "run.stop_file"', "Q-79", "the keys of [run] are geometry, mode, threads")
+case("later_step_table", "1d", [rep("[prd]", "[profile]\nx = 1\n[prd]")], "[profile]",
+     'unknown table "profile"', "a later step of the library track", "the tables are run, ray, atmosphere")
+case("run_stop_file_type", "1d", [rep('stop_file = "STOP_RH"', "stop_file = 3")], "stop_file = 3",
+     "run.stop_file must be a string, not an integer")
+case("run_stop_file_empty", "1d", [rep('stop_file = "STOP_RH"', 'stop_file = ""')], 'stop_file = ""',
+     "run.stop_file is an empty string")
 case("restart_unknown_key", "1d", [rep("[data]", '[restart]\nbogus = "x"\n\n[data]')], 'bogus = "x"',
      'unknown key "restart.bogus"', "the keys of [restart] are j_file, imu_file, jgas_file")
 case("wrong_type", "1d", [rep("threads = 1", 'threads = "four"')], 'threads = "four"',

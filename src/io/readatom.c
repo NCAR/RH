@@ -412,8 +412,8 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 		/* --- Allocate space for thread dependent quantities -- -------- */
 
-		atomState(rh, atom)->rhth  = (rhthread *) callocOrAbort(rh->model.input.Nthreads, sizeof(rhthread));
-		atomState(rh, atom)->Nrhth = rh->model.input.Nthreads;
+		atomState(rh, atom)->rhth  = (rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
+		atomState(rh, atom)->Nrhth = rh->run.Nthreads;
 
 		/* --- The collisional data (MULTI's GENCOL format) were parsed
 			   with the atom's file; the records are made here, once (Q-63);
@@ -521,18 +521,18 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 			line                     = atom->line + kr;
 			lineState(rh, line)->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
 			lineState(rh, line)->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
-			if (rh->model.input.Nthreads > 1) {
-				lineState(rh, line)->Rij_thread = matrix_double(rh, rh->model.input.Nthreads, Nspace);
-				lineState(rh, line)->Rji_thread = matrix_double(rh, rh->model.input.Nthreads, Nspace);
+			if (rh->run.Nthreads > 1) {
+				lineState(rh, line)->Rij_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
+				lineState(rh, line)->Rji_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
 			}
 		}
 		for (kr = 0; kr < atom->Ncont; kr++) {
 			continuum                          = atom->continuum + kr;
 			continuumState(rh, continuum)->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
 			continuumState(rh, continuum)->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
-			if (rh->model.input.Nthreads > 1) {
-				continuumState(rh, continuum)->Rij_thread = matrix_double(rh, rh->model.input.Nthreads, Nspace);
-				continuumState(rh, continuum)->Rji_thread = matrix_double(rh, rh->model.input.Nthreads, Nspace);
+			if (rh->run.Nthreads > 1) {
+				continuumState(rh, continuum)->Rij_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
+				continuumState(rh, continuum)->Rji_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
 			}
 		}
 	} else if (atom->popsinFile && atom->initial_solution == OLD_POPULATIONS) {

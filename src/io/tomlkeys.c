@@ -68,6 +68,7 @@ const KeyDef tomlKeys[] = {
 	{"run.geometry", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"run.mode", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"run.threads", K_INT, "N_THREADS", NULL, 0, 0},
+	{"run.stop_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [ray]: the table of ray mode, written after [run] (Q-73 c); the order of ray.input */
 	{"ray.mux", K_FLOAT, NULL, NULL, G2 | G3, KF_SPECIAL},
 	{"ray.muy", K_FLOAT, NULL, NULL, G3, KF_SPECIAL},
@@ -242,10 +243,9 @@ const int tomlNtables = (int) (sizeof(tomlTables) / sizeof(tomlTables[0]));
 	   the schema has and the reader does not accept yet (CONFIG.md
 	   section 2, "Steps") -- ---------------------------------------- */
 
-const LaterDef tomlLater[] = {{"run.stop_file", "Q-79"},
-							  {"abundances.scale", "F-14"},
-							  {"abundances.override", "F-13"},
-							  {"profile", "Q-79"},
+const LaterDef tomlLater[] = {{"abundances.scale", "step F-14"},
+							  {"abundances.override", "step F-13"},
+							  {"profile", "a later step"},
 							  {NULL, NULL}};
 
 /* ------- begin -------------------------- tomlKeyIndex.c ---------- */

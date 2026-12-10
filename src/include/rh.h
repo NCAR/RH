@@ -89,6 +89,14 @@ typedef struct {
 	bool_t       armed; /* the running solver can go back to its last
 						   completed iterate: in-sweep and between-G
 						   points are polled */
+
+	/* --- Why the poll asked to stop: set by the poll when it answers a
+		   stop request (a string that outlives the run: "STOP_RH",
+		   "SIGTERM"), named in the message of the solver that stopped.
+		   NULL: not named -- ---------------------------------------- */
+
+	const char *reason;
+	char        reasonText[96]; /* StopReasonText: " (reason)" */
 } StopHook;
 
 /* --- SPHERICAL_SYMMETRIC is no longer a geometry (rhsphere was
@@ -158,11 +166,11 @@ enum PRDangle { PRD_ANGLE_AVER = 0,
 
 /* --- Function prototypes --                          -------------- */
 
-void                   SetFPEtraps(RHState *rh);
 RH_NODISCARD rh_status checkNread(RHState *rh, int Nread, int Nrequired,
 								  const char *routineName, int checkPoint);
 void                   SetStopPoll(RHState *rh, rh_stop_poll poll, void *data);
 bool_t                 StopAtBoundary(RHState *rh);
+const char            *StopReasonText(RHState *rh);
 RH_NODISCARD rh_status StopPoll(RHState *rh, rh_stop_point where, const char *routineName);
 char                 **getWords(char *label, char *separator, int *count);
 

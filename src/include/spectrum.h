@@ -126,7 +126,7 @@ typedef struct {
 } AsPool;
 
 typedef struct {
-	AsPool         *as_pool; /* input.Nthreads slots, made at first use */
+	AsPool         *as_pool; /* run.Nthreads slots, made at first use */
 	int             as_pool_size;
 	int             as_pool_generation; /* the atmosphere it was sized for */
 	ActiveBuffers  *buf;                /* Nbuf entries, made by alloc_as (Q-68) */

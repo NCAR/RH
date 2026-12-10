@@ -631,9 +631,9 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 					" %.4E < ITER_LIMIT = %.4E\n",
 				niter, dpopsmax, iterLimit);
 	} else if (stopped) {
-		Warning(rh, routineName, "Stopped on request (STOP_RH) after %d iterations:"
+		Warning(rh, routineName, "Stopped on request%s after %d iterations:"
 								 " NOT CONVERGED.\n The output is not a converged solution",
-				niter - 1);
+				StopReasonText(rh), niter - 1);
 		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	} else {
 		Warning(rh, routineName, "NOT CONVERGED after %d iterations: max change"
@@ -1477,10 +1477,10 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 		if (niter > 1) stateScatter(rh, gacc);
 		if (stopped) {
 			Warning(rh, routineName,
-					"Stopped on request (STOP_RH) after %d iterations:"
+					"Stopped on request%s after %d iterations:"
 					" NOT CONVERGED.\n The output is not a converged"
 					" solution",
-					niter - 1);
+					StopReasonText(rh), niter - 1);
 		} else {
 			errorTestLimits(rh, &et, limits, sizeof(limits), dpopsmax, iterLimit, FALSE);
 			Warning(rh, routineName,
@@ -1907,10 +1907,10 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 	} else {
 		if (stopped) {
 			Warning(rh, routineName,
-					"Stopped on request (STOP_RH) after %ld G"
+					"Stopped on request%s after %ld G"
 					" evaluations: NOT CONVERGED.\n The output is not a"
 					" converged solution",
-					Neval);
+					StopReasonText(rh), Neval);
 		} else {
 			errorTestLimits(rh, &et, limits, sizeof(limits), dpopsmax, iterLimit, FALSE);
 			Warning(rh, routineName,

@@ -867,13 +867,13 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		   forests versus continuum). The chunk is about 1/8 of a
 		   thread's share of the spectrum, at most 32 wavelengths: small
 		   enough to balance the load, large enough to keep the counter
-		   uncontended. With input.Nthreads <= 1 everything runs in this
+		   uncontended. With run.Nthreads <= 1 everything runs in this
 		   thread, in wavelength order, and the layout of background.dat
 		   is the sequential one. With more threads the order of the
 		   blocks in the file varies from run to run; readers find them
 		   through atmos.backgrrecno. --                 -------------- */
 
-	Nworker = (rh->model.input.Nthreads > 1) ? rh->model.input.Nthreads : 1;
+	Nworker = (rh->run.Nthreads > 1) ? rh->run.Nthreads : 1;
 	chunk   = rh->model.spectrum.Nspect / (8 * Nworker);
 	if (chunk > 32) chunk = 32;
 	if (chunk < 1) chunk = 1;

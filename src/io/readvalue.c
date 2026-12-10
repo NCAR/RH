@@ -44,7 +44,6 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
-#include <pthread.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -54,8 +53,6 @@
 #include "state.h"
 
 /* --- Function prototypes --                          -------------- */
-
-int pthread_setconcurrency(int new_level);
 
 /* --- Global variables --                             -------------- */
 
@@ -200,49 +197,17 @@ rh_status setStokesMode(RHState *rh, char *value, void *pointer)
 
 rh_status setThreadValue(RHState *rh, char *value, void *pointer)
 {
-	const char routineName[] = "setThreadValue";
+	int Nthreads = atoi(value);
 
-	int    Nthreads = atoi(value), return_value;
-	bool_t say      = !rh->options.toml; /* a TOML run says nothing from the options */
+	/* --- The number of threads (N_THREADS, [run] threads): the threads
+		   are made with the default attributes, which are what the
+		   attributes set here used to be on Linux (joinable, system
+		   scope, inherited scheduling), and no concurrency level is
+		   suggested to the system (Q-79). A TOML file with less than 1
+		   has been refused by the reader -- --------------------------- */
 
+	(void) rh;
 	if (Nthreads < 1) Nthreads = 1;
-
-	if (Nthreads > 1) {
-
-		/* --- For now we try to use the default thread attributes,
-			   most notably:
-
-			  - PTHREAD_SCOPE_PROCESS   for scope
-			  - PTHREAD_CREATE_JOINABLE for detach state
-			  - PTHREAD_INHERIT_SCHED   for scheduling inheritance
-			  - SCHED_OTHER             for scheduling policy
-		  ---                                          -------------- */
-
-		pthread_attr_init(&rh->model.input.thread_attr);
-
-		if (pthread_attr_setscope(&rh->model.input.thread_attr, PTHREAD_SCOPE_PROCESS) && say)
-			Warning(rh, routineName, "Non-default thread scope");
-		if (pthread_attr_setdetachstate(&rh->model.input.thread_attr,
-										PTHREAD_CREATE_JOINABLE) &&
-			say)
-			Warning(rh, routineName, "Non-default thread detach state");
-		if (pthread_attr_setinheritsched(&rh->model.input.thread_attr,
-										 PTHREAD_INHERIT_SCHED) &&
-			say)
-			Warning(rh, routineName, "Non-default thread scheduling inheritance");
-		if (pthread_attr_setschedpolicy(&rh->model.input.thread_attr, SCHED_OTHER) && say)
-			Warning(rh, routineName, "Non-default thread scheduling policy");
-
-		/* --- Suggest thread concurrency to the operating system -- ---- */
-
-		if ((return_value = pthread_setconcurrency(Nthreads)))
-			return Fail(rh, RH_E_INPUT, routineName,
-						"Failed to set concurrency level for threads.");
-		else if (say) {
-			Warning(rh, routineName, "Setting thread concurrency to %d", Nthreads);
-		}
-	}
-
 	memcpy(pointer, &Nthreads, sizeof(int));
 	return RH_OK;
 }

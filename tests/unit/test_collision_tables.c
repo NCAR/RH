@@ -81,11 +81,11 @@ int main(void)
 	C0 = ((E_RYDBERG / sqrt(M_ELECTRON)) * PI * SQ(RBOHR)) *
 		 sqrt(8.0 / (PI * KBOLTZMANN));
 
-	rh->commandline.logfile  = fopen("/dev/null", "w");
-	rh->model.input.Nthreads = 1;
-	rh->atmos.Nspace         = NT;
-	rh->atmos.T              = (double *) calloc(NT, sizeof(double));
-	rh->atmos.ne             = (double *) calloc(NT, sizeof(double));
+	rh->commandline.logfile = fopen("/dev/null", "w");
+	rh->run.Nthreads        = 1;
+	rh->atmos.Nspace        = NT;
+	rh->atmos.T             = (double *) calloc(NT, sizeof(double));
+	rh->atmos.ne            = (double *) calloc(NT, sizeof(double));
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "X");
 	atom.Nlevel                 = NLEVEL;

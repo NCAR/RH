@@ -162,7 +162,7 @@ void printWork(RHState *rh)
 				"  Iterate %.3f s;  threads %d\n",
 			rh->solver.work.calls[WORK_BACKGROUND], rh->solver.work.seconds[WORK_BACKGROUND],
 			rh->solver.work.calls[WORK_HYDROSTATIC], rh->solver.work.seconds[WORK_HYDROSTATIC],
-			rh->solver.work.seconds[WORK_ITERATION], rh->model.input.Nthreads);
+			rh->solver.work.seconds[WORK_ITERATION], rh->run.Nthreads);
 	if (rh->solver.work.bg_lambda[WORK_INITIAL] + rh->solver.work.bg_lambda[WORK_ITERATE] +
 			rh->solver.work.bg_lambda[WORK_FINAL] >
 		0) {

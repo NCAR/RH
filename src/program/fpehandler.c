@@ -20,6 +20,7 @@
 
 #include "rh.h"
 #include "error.h"
+#include "program.h"
 
 #if defined(HAVE_FEENABLEEXCEPT)
 

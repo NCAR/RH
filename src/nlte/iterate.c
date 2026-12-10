@@ -272,9 +272,9 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 					" %.4E < ITER_LIMIT = %.4E\n",
 				niter, dpopsmax, iterLimit);
 	} else if (stopped) {
-		Warning(rh, routineName, "Stopped on request (STOP_RH) after %d iterations:"
+		Warning(rh, routineName, "Stopped on request%s after %d iterations:"
 								 " NOT CONVERGED.\n The output is not a converged solution",
-				niter - 1);
+				StopReasonText(rh), niter - 1);
 		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	} else {
 		Warning(rh, routineName, "NOT CONVERGED after %d iterations: max change"
@@ -325,7 +325,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 	threadinfo *ti;
 
 	/* --- Administers the formal solution for each wavelength. When
-		   input.Nthreads > 1 the solutions are performed concurrently
+		   run.Nthreads > 1 the solutions are performed concurrently
 		   in Nthreads threads. These are POSIX style threads.
 
 	  See: - David R. Butenhof, Programming with POSIX threads,
@@ -389,35 +389,35 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 		beginJgas(rh, redistribute);
 	}
 
-	if (rh->model.input.Nthreads > 1) {
+	if (rh->run.Nthreads > 1) {
 
-		/* --- Spawn input.Nthreads worker threads ONCE for this call,
-			   rather than once per batch of input.Nthreads wavelengths.
+		/* --- Spawn run.Nthreads worker threads ONCE for this call,
+			   rather than once per batch of run.Nthreads wavelengths.
 			   Each thread nt processes its own strided slice of the
 			   wavelength grid (nt, nt+Nthreads, nt+2*Nthreads, ...) and
 			   is joined only after it has worked through all of it.
 
 			   The earlier per-batch create/join meant spectrum.Nspect
 			   pthread_create/pthread_join cycles per call to
-			   solveSpectrum, regardless of input.Nthreads (batches *
+			   solveSpectrum, regardless of run.Nthreads (batches *
 			   threads-per-batch = total wavelengths, always) -- measured
 			   to completely swamp any benefit from the parallelism, with
 			   wall-clock time flat-to-worse as thread count increased and
 			   system time (thread creation/teardown) growing by two
 			   orders of magnitude from 1 to 12 threads. This reduces
-			   thread creation to input.Nthreads per call. --  ---------- */
+			   thread creation to run.Nthreads per call. --  ---------- */
 
-		ti        = (threadinfo *) mallocOrAbort(rh->model.input.Nthreads * sizeof(threadinfo));
-		thread_id = (pthread_t *) mallocOrAbort(rh->model.input.Nthreads * sizeof(pthread_t));
+		ti        = (threadinfo *) mallocOrAbort(rh->run.Nthreads * sizeof(threadinfo));
+		thread_id = (pthread_t *) mallocOrAbort(rh->run.Nthreads * sizeof(pthread_t));
 
-		for (nt = 0; nt < rh->model.input.Nthreads; nt++) {
+		for (nt = 0; nt < rh->run.Nthreads; nt++) {
 			ti[nt].rh            = rh;
 			ti[nt].eval_operator = eval_operator;
 			ti[nt].redistribute  = redistribute;
 			ti[nt].nt            = nt;
-			ti[nt].Nthreads      = rh->model.input.Nthreads;
+			ti[nt].Nthreads      = rh->run.Nthreads;
 
-			if (pthread_create(&thread_id[nt], &rh->model.input.thread_attr,
+			if (pthread_create(&thread_id[nt], NULL,
 							   Formal_pthread, &ti[nt])) {
 
 				/* --- Could not start the thread: do its slice here --- ---- */
@@ -429,7 +429,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 			}
 		}
 		failure = RH_OK;
-		for (nt = 0; nt < rh->model.input.Nthreads; nt++) {
+		for (nt = 0; nt < rh->run.Nthreads; nt++) {
 			if (thread_id[nt]) pthread_join(thread_id[nt], NULL);
 			if (ti[nt].status != RH_OK && failure == RH_OK) failure = ti[nt].status;
 			if (ti[nt].dJmax > dJmax) {

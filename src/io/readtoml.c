@@ -352,7 +352,7 @@ static void unknown(Doc *D, const toml_datum_t *d, const char *path, const char 
 
 	allowedIn(path, allowed, sizeof(allowed));
 	if (isLater(full))
-		problem(D, d, "unknown %s \"%s\": it belongs to step %s of the library track, which has not"
+		problem(D, d, "unknown %s \"%s\": it belongs to %s of the library track, which has not"
 					  " landed (docs/CONFIG.md); %s",
 				(d->type == TOML_TABLE) ? "table" : "key", full, laterStep(full), allowed);
 	else
@@ -1379,7 +1379,8 @@ static rh_status apply(Doc *D)
 	rh->options.outputBRSInFile       = (get(D, "output.brs") != NULL);
 	rh->options.jgasFileInFile        = (get(D, "output.jgas_file") != NULL);
 	rh->options.outputStats           = isTrue(D, "output.stats");
-	rh->options.statsInFile           = (get(D, "output.stats") != NULL);
+	snprintf(rh->options.stopFile, sizeof(rh->options.stopFile), "%s", stringOf(D, "run.stop_file", ""));
+	rh->options.statsInFile = (get(D, "output.stats") != NULL);
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
 	RH_TRY(applyData(D));
