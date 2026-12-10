@@ -49,8 +49,10 @@ int prdGrid(double q_emit, double waveratio, double *q0, double *qN)
 
 double prdQuadWeight(int lap, int Np)
 {
-	/* --- Integration weight of point lap of the fine grid (Press et
-		   al., Numerical Recipes, p. 107, eq. 4.1.12) -- ------------ */
+	/* --- Integration weight of point lap of the fine grid: a
+		   trapezoid rule with modified end weights, 5/12, 13/12, 1,
+		   ..., 1, 13/12, 5/12 times the spacing (exact for constants
+		   and linear functions) -- ---------------------------------- */
 
 	if (lap == 0 || lap == Np - 1) return 5.0 / 12.0 * PRD_DQ;
 	if (lap == 1 || lap == Np - 2) return 13.0 / 12.0 * PRD_DQ;
