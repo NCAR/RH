@@ -645,7 +645,7 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 	bool_t fromscratch;
 	int    n;
 
-	getCPU(rh, 2, TIME_START, NULL);
+	stageTimer(rh, 2, STAGE_START, NULL);
 
 	/* --- The arrays of hydrogen, the active species, H2 and the H^-
 		   densities must have been made for the current atmosphere
@@ -686,7 +686,7 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 		/* --- If we only need ne, LTE populations and collisions, and
 			   chemical equilibrium leave here --          -------------- */
 
-		getCPU(rh, 2, TIME_POLL, "Total Background");
+		stageTimer(rh, 2, STAGE_POLL, "Total Background");
 		return RH_OK;
 	}
 
@@ -728,7 +728,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 
 	if ((st = backgroundEnsureStore(rh)) == NULL) return backgroundNoStore(rh, routineName);
 	closeBackgroundFile(rh);
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	job.scratch = NULL;
 	do_fudge    = FALSE;
@@ -916,7 +916,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 
 	freePassiveDepthArrays(rh);
 
-	getCPU(rh, 3, TIME_POLL, "Background Opacity");
+	stageTimer(rh, 3, STAGE_POLL, "Background Opacity");
 
 	/* --- Free the temporary space set up by backgroundPrepare -- --- */
 
@@ -934,7 +934,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		return result;
 	}
 
-	getCPU(rh, 2, TIME_POLL, "Total Background");
+	stageTimer(rh, 2, STAGE_POLL, "Total Background");
 	return RH_OK;
 
 	/* --- After a failure: free and close what this call holds -- -- */
@@ -998,7 +998,7 @@ rh_status BackgroundOfState(RHState *rh, bool_t analyze)
 	double t_start = wallClock();
 	Atom  *atom;
 
-	getCPU(rh, 2, TIME_START, NULL);
+	stageTimer(rh, 2, STAGE_START, NULL);
 	for (n = 0; n < rh->model.Natom; n++) {
 		atom = &rh->model.atoms[n];
 		for (k = 0; k < rh->atmos.Nspace; k++)

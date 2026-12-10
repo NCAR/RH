@@ -174,6 +174,11 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 			tomlFmtString(s->text, sizeof(s->text), "Jgas.dat");
 			s->marker = M_DERIVED;
 		}
+	} else if (!strcmp(kd->key, "output.stats")) {
+		/* --- stats.toml: a keyword file run always writes it; TOML on request -- */
+
+		tomlFmtBool(s->text, sizeof(s->text), rh->options.outputStats || !rh->options.toml);
+		s->marker = (rh->options.toml) ? ((rh->options.statsInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
 	} else if (!strcmp(kd->key, "output.radrate")) {
 		tomlFmtBool(s->text, sizeof(s->text), strcmp(in->radrateFile, "none") != 0);
 		s->marker = tomlMarkerOf(rh, "RADRATE_OUTPUT");

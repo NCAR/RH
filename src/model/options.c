@@ -251,7 +251,7 @@ void optionsInit(RHState *rh)
 		{"INTERPOLATE_3D", "BICUBIC_3D", FALSE, KEYWORD_DEFAULT,
 		 &rh->model.input.interpolate_3D, setInterpolate_3D},
 
-		{"PRINT_CPU", "0", FALSE, KEYWORD_OPTIONAL, &rh->stats.printCPU,
+		{"PRINT_CPU", "0", FALSE, KEYWORD_OPTIONAL, &rh->options.printCPU,
 		 setboolValue},
 		{"N_THREADS", "0", FALSE, KEYWORD_OPTIONAL, &rh->model.input.Nthreads,
 		 setThreadValue},

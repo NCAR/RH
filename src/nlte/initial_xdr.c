@@ -214,7 +214,7 @@ rh_status initSolution(RHState *rh)
 	AtomicContinuum *continuum;
 	rh_status        status = RH_OK;
 
-	getCPU(rh, 2, TIME_START, NULL);
+	stageTimer(rh, 2, STAGE_START, NULL);
 
 	RH_TRY(freshSolve(rh));
 	freeSolveArrays(rh);

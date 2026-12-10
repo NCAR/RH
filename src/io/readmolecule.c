@@ -57,7 +57,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 	rh_status       result   = RH_OK;
 	const char     *fileName = pm->file.path;
 
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	Message(rh, " -- reading input file: %s %s",
 			fileName, (active) ? "(active)\n\n" : "(passive)\n");
@@ -277,7 +277,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 
 	sprintf(labelStr, "Read %s %3s",
 			(molecule->active) ? "Active" : "Molecule", molecule->ID);
-	getCPU(rh, 3, TIME_POLL, labelStr);
+	stageTimer(rh, 3, STAGE_POLL, labelStr);
 	return RH_OK;
 
 failed:
@@ -618,7 +618,7 @@ rh_status readMolecularModels(RHState *rh)
 	Element            *element;
 	rh_status           result = RH_OK;
 
-	getCPU(rh, 2, TIME_START, NULL);
+	stageTimer(rh, 2, STAGE_START, NULL);
 
 	/* --- The molecular models to be read: the list of the options,
 		   which the front end filled (readSpeciesLists, Q-72) -- ----- */
@@ -789,7 +789,7 @@ rh_status readMolecularModels(RHState *rh)
 	}
 	if (rh->atmos.generation > 0) molecularAtmosArrays(rh);
 
-	getCPU(rh, 2, TIME_POLL, "Read molecular input");
+	stageTimer(rh, 2, STAGE_POLL, "Read molecular input");
 	return RH_OK;
 
 failed:

@@ -487,7 +487,7 @@ class Suite:
         return status == 0, text
 
     # Files the harness writes into the run directories, and files that are
-    # not results (time.out: Q-..., removed in phase 5; stats.toml: later)
+    # not results (time.out: no longer written, Q-79; stats.toml: the timings)
     EXCLUDE_ALL = ("log.log", "time.txt", "time.out", "stats.toml", "converted.toml", "convert.log",
                    "converted_ray.toml", "convert_ray.log")
 

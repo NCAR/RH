@@ -213,6 +213,15 @@ typedef struct {
 	bool_t backgroundStoreInFile, prdStoreInFile, imuStoreInFile;
 	bool_t outputDirInFile, outputMetalsInFile, outputMoleculesInFile, outputBRSInFile, jgasFileInFile; /* --show-config (Q-78 c) */
 
+	/* --- What the program does besides the computation (Q-79), filled
+		   by the front end: outputStats, the run writes stats.toml
+		   (output.stats; always for a keyword file); printCPU, the
+		   legacy PRINT_CPU, which does nothing but warn (a TRUE value
+		   in the file) --  ------------------------------------------- */
+
+	bool_t outputStats, statsInFile;
+	bool_t printCPU;
+
 	/* --- The ray of ray mode (Q-73 c), read with the input by either
 		   front end (ray.input or [ray]); read is FALSE in the other
 		   modes -- ------------------------------------------------ */

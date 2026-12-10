@@ -199,7 +199,8 @@ const KeyDef tomlKeys[] = {
 	{"output.molecules", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.brs", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.j_file", K_STRING, "J_FILE", NULL, 0, KF_ABSENT_EMPTY},
-	{"output.jgas_file", K_STRING, NULL, NULL, 0, KF_SPECIAL}};
+	{"output.jgas_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.stats", K_BOOL, NULL, NULL, 0, KF_SPECIAL}};
 
 const int tomlNkeys = (int) (sizeof(tomlKeys) / sizeof(tomlKeys[0]));
 

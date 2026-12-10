@@ -8,5 +8,3 @@
 # is reported as stale and is to be removed. Regenerate with
 #   cmake -DNM=nm -DLIB=<build>/librh.a -DALLOWLIST=x -DREGENERATE=<file> -P tests/check_no_files.cmake
 # (check the diff: a regeneration must only remove lines).
-freerun.c.o fclose
-getcpu.c.o fopen

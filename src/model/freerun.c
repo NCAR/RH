@@ -211,9 +211,9 @@ void freeRun(RHState *rh)
 	optionsFree(rh);    /* the lists of the options (Q-72) */
 	ClearError(rh);     /* the error is the program's, not a part's */
 
-	/* --- The timing file, opened by getCPU at the start of the run - */
+	/* --- The stage times (stagetimer.c) -- --------------------------- */
 
-	if (rh->stats.fp_CPU != NULL) fclose(rh->stats.fp_CPU);
-	rh->stats.fp_CPU = NULL;
+	free(rh->stats.stage);
+	memset(&rh->stats, 0, sizeof(rh->stats));
 }
 /* ------- end ---------------------------- freeRun.c --------------- */

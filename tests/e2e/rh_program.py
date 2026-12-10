@@ -13,7 +13,7 @@ the smallest atmosphere that exists, FALC_04x04x82), a few iterations each:
 
  1. run mode: `rh --geometry=plane_Nd keyword.input` and `rh run.toml` (run.geometry
     from the file) write every file, byte for byte alike, with the same status (the
-    console text and time.out, which has the timings, are not compared);
+    console text and stats.toml, which has the timings, are not compared);
  2. gcheck mode in 1-D and 2-D (one thread): `rh --mode=gcheck` on the keyword file and on
     the TOML twin (run.mode = "gcheck", solver.method = "fixed_point") gives the same lines
     "gcheck:", exit status and files;
@@ -61,7 +61,7 @@ work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 GEOMETRY = {"1d": "plane_1d", "2d": "plane_2d", "3d": "plane_3d"}
 INPUTS = tomlcases.INPUT_FILES
-NOT_COMPARED = {"time.out", "log.log", "time.txt", "stats.toml"}
+NOT_COMPARED = {"log.log", "time.txt", "stats.toml"}
 USAGE = 64
 
 

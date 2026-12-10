@@ -47,7 +47,7 @@ work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 PROGRAM = {"1d": a.rhf1d, "2d": a.rhsc2d, "3d": a.rhsc3d}
 INPUTS = {"keyword.input", "atoms.input", "molecules.input", "run.toml", "out.log", "converted.toml",
-          "ray.input", "FALC_82_500G_45.B", "time.out", "kurucz.input", "convert.err"}
+          "ray.input", "FALC_82_500G_45.B", "stats.toml", "kurucz.input", "convert.err"}
 MARK = re.compile(r"\s+# (default|derived)$")
 
 try:

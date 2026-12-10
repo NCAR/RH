@@ -123,7 +123,6 @@ typedef struct {
 	RedistributeState redistribute; /* nlte/redistribute.c */
 	ChemEquilState    chemequil;    /* physics/chemequil.c */
 	WorkCounters      work;         /* runtime/work.c */
-	GetCPUState       getcpu;       /* runtime/getcpu.c */
 
 	/* --- What the program made for the core to make its file stores
 		   with (rhAttachStores, store.h): the core never calls rh_io -- */

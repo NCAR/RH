@@ -578,7 +578,7 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 			stopped = TRUE;
 			break;
 		}
-		getCPU(rh, 2, TIME_START, NULL);
+		stageTimer(rh, 2, STAGE_START, NULL);
 
 		rhoNeSave(rh, x, saved);
 		RH_TRY_GOTO(result, cleanup, G_eval(rh, x, x, &valid));
@@ -616,8 +616,7 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 
 		stateGather(rh, x);
 
-		snprintf(label, sizeof(label), "Total Iteration %3d", niter);
-		getCPU(rh, 2, TIME_POLL, label);
+		stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
 
 		if (dpopsmax < iterLimit) {
 			converged = TRUE;
@@ -1374,7 +1373,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			stopped = TRUE;
 			break;
 		}
-		getCPU(rh, 2, TIME_START, NULL);
+		stageTimer(rh, 2, STAGE_START, NULL);
 
 		/* --- The carried blocks of every point are those of G at the
 			   last accepted point (S-11), checked bit for bit -- ---- */
@@ -1405,8 +1404,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			negTauReset(rh);
 			andersonRejectTrial(a);
 			memcpy(x, gacc, rh->solver.outer.Nstate * sizeof(double));
-			snprintf(line, sizeof(line), "Total Iteration %3d", niter);
-			getCPU(rh, 2, TIME_POLL, line);
+			stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
 			niter++;
 			continue;
 		}
@@ -1414,8 +1412,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 		dpopsmax = printChange(rh, niter, x, gx);
 		RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &et, niter, x, gx, dpopsmax, iterLimit, &stop));
 		if (stop) converged = TRUE;
-		snprintf(line, sizeof(line), "Total Iteration %3d", niter);
-		getCPU(rh, 2, TIME_POLL, line);
+		stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
 		if (converged) break;
 		/* --- The next point --                          -------------- */
 
@@ -1753,7 +1750,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 		/* --- Newton step: J d = -R by GMRES, at most k products and
 			   one evaluation left for the line search -- ---------- */
 
-		getCPU(rh, 2, TIME_START, NULL);
+		stageTimer(rh, 2, STAGE_START, NULL);
 		rnorm = residualOf(rh, x, gx, u, gu, valid, validg, r, w);
 		eta   = newtonForcing(Nsteps == 0, eta, rnorm, rnorm_prev,
 							  rh->model.input.Newton_eta_max,
@@ -1880,7 +1877,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 				RH_TRY_GOTO(status, cleanup, G_eval(rh, x, gx, &Gok));
 				Neval++;
 				Nrestore++;
-				getCPU(rh, 2, TIME_POLL, "Newton step");
+				stageTimer(rh, 2, STAGE_POLL, "Newton step");
 				break;
 			}
 			memcpy(x, gx, rh->solver.outer.Nstate * sizeof(double));
@@ -1889,7 +1886,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 			Nbase++;
 		}
 		rnorm_prev = rnorm;
-		getCPU(rh, 2, TIME_POLL, "Newton step");
+		stageTimer(rh, 2, STAGE_POLL, "Newton step");
 		niter++;
 	}
 	rh->stop.armed = FALSE;

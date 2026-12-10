@@ -292,10 +292,9 @@
 
 #  ALLOW_PASSIVE_BB = FALSE
 
-# Set this value to TRUE to get printout on CPU usage (may take some
-# extra CPU usage though!).
-
-  PRINT_CPU = TRUE
+# PRINT_CPU is gone: run statistics (time per stage, work counters) are
+# written to stats.toml at the end of every keyword-file run. The keyword
+# is ignored, with a warning when TRUE.
 
 # Enable program to do the formal solution for N_THREADS wavelengths
 # concurrently (KEYWORD_OPTIONAL). There is no upper limit; typically

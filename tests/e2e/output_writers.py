@@ -9,9 +9,10 @@ are written by a writer the program attaches (rhAttachAnalysisWriter).
 
  - a library client that attaches no writer and calls none (the driver
    twosolves with RH_TWO_SOLVES_WRITERS=none and the memory stores) leaves
-   nothing in the run directory but its inputs and time.out (the file
-   time.out is Q-79's): not metals.out, molecules.out, spectrum.out, J.dat,
-   nor any of the files of the end of the run;
+   nothing in the run directory but its inputs: not metals.out,
+   molecules.out, spectrum.out, J.dat, nor any of the files of the end of
+   the run, nor time.out or stats.toml (Q-79: the statistics are kept in
+   memory and the program writes them);
  - the same run with the writers writes them (the positive control);
  - writeJ (J.dat and J20.out, apart from writeSpectrum since Q-78 a) reports
    its errors as routine writeSpectrum, as before: a run whose J.dat is a
@@ -21,7 +22,7 @@ are written by a writer the program attaches (rhAttachAnalysisWriter).
 Q-78 c: outputs on request, in [output] dir (the TOML twin of the 1-D case, run by rh):
  - dir = "out": every output file lands in out/ with the bytes of the run without a
    directory, inputs are read from the working directory, and the store scratch files
-   (background.dat, brs.out of the file store, PRD_*.dat) and time.out stay where they were;
+   (background.dat, brs.out of the file store, PRD_*.dat) stay where they were;
  - a dir that does not exist, is a file or cannot be written stops the run before anything
    is read or computed (status 70) with a text that names it (output.dir "nodir" does not
    exist / is not a directory / is not writable), and makes no directory;
@@ -73,8 +74,8 @@ def twosolves(name):
 
 os.environ["RH_TWO_SOLVES_WRITERS"] = "none"
 d = twosolves("no_writers")
-left = {f for f in produced(d) if os.path.basename(f) != "time.out"}
-ck.check(not left, "a client with no writer attached leaves no output file (time.out apart)",
+left = produced(d)
+ck.check(not left, "a client with no writer attached leaves no output file",
          "found: " + ", ".join(sorted(left)))
 
 os.environ["RH_TWO_SOLVES_WRITERS"] = "all"
@@ -132,7 +133,8 @@ ck.check(OUTPUTS <= inside, "c: dir = \"out\": the output files are in out/", "m
 here = (OUTPUTS - {"brs.out"}) & outside
 ck.check(not here, "c: dir = \"out\": none of them in the working directory (brs.out is the file store's)",
          "found: " + ", ".join(sorted(here)))
-ck.check({"background.dat", "brs.out", "time.out"} <= outside, "c: dir = \"out\": the store files and time.out stay in the working directory")
+ck.check({"background.dat", "brs.out"} <= outside and "time.out" not in outside,
+         "c: dir = \"out\": the store files stay in the working directory, and there is no time.out")
 same = [f for f in sorted(OUTPUTS) if os.path.exists(os.path.join(ref, f)) and os.path.exists(os.path.join(d, "out", f)) and
         open(os.path.join(ref, f), "rb").read() != open(os.path.join(d, "out", f), "rb").read()]
 ck.check(not same, "c: dir = \"out\": the files are those of the run without a directory", "differ: " + ", ".join(same))
@@ -144,8 +146,8 @@ ck.check(r.returncode == 70 and 'output.dir "nodir" does not exist' in " ".join(
          "c: a missing directory stops the run with its name (status 70)",
          f"(status {r.returncode})\n{r.stdout[-400:]}")
 ck.check(not os.path.exists(os.path.join(d, "nodir")), "c: a missing directory is not made")
-ck.check(listing(d) - tomlcases.INPUT_FILES <= {"time.out"},
-         "c: a missing directory: nothing was computed or written (time.out apart)", f"found {sorted(listing(d))}")
+ck.check(not (listing(d) - tomlcases.INPUT_FILES),
+         "c: a missing directory: nothing was computed or written", f"found {sorted(listing(d))}")
 
 
 def file_dir(d):
@@ -165,7 +167,7 @@ else:
     r = run.execute(a.rhf1d, d, ["-i", "run.toml"])
     ck.check(r.returncode == 70 and 'output.dir "nodir" is not writable' in " ".join(r.stdout.split()),
              "c: a read-only dir stops the run (status 70, \"is not writable\")", f"(status {r.returncode})\n{r.stdout[-400:]}")
-    ck.check(listing(d) - tomlcases.INPUT_FILES <= {"time.out"}, "c: a read-only dir: nothing was computed or written",
+    ck.check(not (listing(d) - tomlcases.INPUT_FILES), "c: a read-only dir: nothing was computed or written",
              f"found {sorted(listing(d))}")
 
 # no J

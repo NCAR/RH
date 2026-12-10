@@ -5,7 +5,7 @@ usage: toml_errors.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 Each case edits the TOML twin of tests/rhtest/tomlcases.py once and runs the
 program: it must stop at readInput with status 70, name the problem (and,
-for a problem in a value, the line of the file), and write no output file (but time.out).
+for a problem in a value, the line of the file), and write no output file.
 Cases (about 100), by group: the document (unknown key, table, later-step
 key, wrong type, integer too big, unknown enumeration value, the solver
 sub-table of another method, TOML syntax errors with the line from the parser,
@@ -182,6 +182,8 @@ case("output_jgas_file_empty", "1d", [rep('j_file = "J.dat"\n', 'j_file = "J.dat
      "output.jgas_file is an empty string")
 case("output_metals_not_boolean", "1d", [rep("metals = true", 'metals = "yes"')], 'metals = "yes"',
      "output.metals must be a boolean (true or false), not a string")
+case("output_stats_not_boolean", "1d", [rep("stats = true", 'stats = "yes"')], 'stats = "yes"',
+     "output.stats must be a boolean (true or false), not a string")
 case("missing_required_atmosphere", "1d", [rep('[atmosphere]\nfile = "../../Atmos/FALC_82.atmos"\n', "")],
      None, "the key atmosphere.file is required")
 _restart = rep("[output]", '[restart]\nj_file = "J.dat"\n[output]')
@@ -386,7 +388,7 @@ for name, (case, edits, offending, needles) in CASES.items():
             lines = f.read().splitlines()
         n = next(i + 1 for i, l in enumerate(lines) if offending in l)
         ck.check(f"run.toml:{n}:" in flat, f"{name}: the line is {n}", f"\n{r.stdout[-800:]}")
-    new = set(os.listdir(d)) - before - {"time.out"}   # time.out: the timer of the program
+    new = set(os.listdir(d)) - before
     ck.check(not new, f"{name}: no output file written", f"({sorted(new)})")
 
 # an integer is accepted for a float

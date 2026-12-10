@@ -306,7 +306,7 @@ static void testOptionsObject(void)
 	CHECK(k != NULL && k->pointer == rh->model.input.atmos_input,
 		  "ATMOS_FILE does not point into rh");
 	k = findKeyword("PRINT_CPU");
-	CHECK(k != NULL && k->pointer == &rh->stats.printCPU, "PRINT_CPU does not point into rh");
+	CHECK(k != NULL, "PRINT_CPU is not a keyword (it stays, as a no-op that warns, Q-79)");
 	ClearError(rh);
 }
 

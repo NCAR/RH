@@ -716,6 +716,14 @@ static void testCheckOutputDir(void)
 		strcpy(rh->model.input.outputDir, "rodir");
 		expectError(rhCheckOutputDir(rh), RH_E_INPUT, "rhCheckOutputDir", "output.dir \"rodir\" is not writable", nopen,
 					"a read-only output.dir");
+
+		/* --- No output.dir: the working directory is the one (B-119) -- */
+
+		rh->model.input.outputDir[0] = '\0';
+		CHECK(chdir("rodir") == 0, "%s", "chdir to the read-only directory");
+		expectError(rhCheckOutputDir(rh), RH_E_INPUT, "rhCheckOutputDir", "output directory \".\" is not writable", nopen,
+					"a read-only working directory");
+		CHECK(chdir("..") == 0, "%s", "chdir back");
 	}
 	rmdir("rodir");
 	strcpy(rh->model.input.outputDir, dir);

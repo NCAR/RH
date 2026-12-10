@@ -221,7 +221,7 @@ rh_status statEquil(RHState *rh, Atom *atom, int isum)
 	rh_status  status = RH_OK;
 	SEFallback fb     = SE_FALLBACK_INIT;
 
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	Nlevel = atom->Nlevel;
 
@@ -255,7 +255,7 @@ cleanup:
 	freeMatrix(rh, (void **) R);
 	freeMatrix(rh, (void **) A);
 
-	getCPU(rh, 3, TIME_POLL, "Stat Equil");
+	stageTimer(rh, 3, STAGE_POLL, "Stat Equil");
 	return status;
 }
 /* ------- end ---------------------------- statEquil.c ------------- */
@@ -271,7 +271,7 @@ rh_status statEquilMolecule(RHState *rh, struct Molecule *molecule, int isum)
 	rh_status  status = RH_OK;
 	SEFallback fb     = SE_FALLBACK_INIT;
 
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	Nlevel = molecule->Nv;
 
@@ -300,7 +300,7 @@ cleanup:
 	freeMatrix(rh, (void **) R);
 	freeMatrix(rh, (void **) A);
 
-	getCPU(rh, 3, TIME_POLL, "Stat Equil");
+	stageTimer(rh, 3, STAGE_POLL, "Stat Equil");
 	return status;
 }
 /* ------- end ---------------------------- statEquilMolecule.c ----- */

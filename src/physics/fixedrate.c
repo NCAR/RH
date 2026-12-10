@@ -65,7 +65,7 @@ rh_status FixedRate(RHState *rh, Atom *atom)
 							 exp_hckTla, sum;
 	FixedTransition *ft = atom->ft;
 
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	e_mc = (Q_ELECTRON / EPSILON_0) * (Q_ELECTRON / (CLIGHT * M_ELECTRON));
 	if (rh->model.topology == TWO_D_PLANE) {
@@ -140,7 +140,7 @@ rh_status FixedRate(RHState *rh, Atom *atom)
 			}
 		}
 	}
-	getCPU(rh, 3, TIME_POLL, "Fixed Rates");
+	stageTimer(rh, 3, STAGE_POLL, "Fixed Rates");
 	return RH_OK;
 }
 /* ------- end ---------------------------- FixedRate.c ------------- */
