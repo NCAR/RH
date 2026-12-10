@@ -336,7 +336,10 @@ operations:
 - **Inversions:** one solver per client thread with a single-threaded env.
   The model is shared read-only, so columns never contend.
 - No nested parallelism: a solver's tasks do not start tasks. No
-  `pthread_setconcurrency`, no thread attributes in the options.
+  `pthread_setconcurrency`, no thread attributes in the options. *Done
+  2026-12-10 (Q-79 b, #827): the count is `rh->run.Nthreads`, the threads
+  have the default attributes, and the thread warnings of keyword file runs
+  are gone.*
 
 ### 3.6 Errors, warnings, stopping
 
@@ -389,7 +392,9 @@ flowchart LR
   not asserted.
 - Allocation failure is `RH_E_NOMEM`, not an exit.
 - Floating-point traps move to the stand-alone program, which may set
-  them around its calls (CI relies on them).
+  them around its calls (CI relies on them). *Done 2026-12-10 (Q-79 b,
+  #827): `fpehandler.c` is in `src/program/` (the library `rh_fpetraps`,
+  linked by `rh` and the test drivers).*
 - Stopping is a callback that the transfer driver polls between blocks of
   wavelengths (C11). On a stop the outer solver drops the G evaluation in
   flight and returns `RH_E_STOPPED`, with the solver at its last completed
@@ -410,6 +415,22 @@ policy each, set in the options:
 Candidates: background opacity, line profiles, PRD weights, hybrid-PRD
 tables, Jgas, the angle-dependent intensities of `PRD_ANGLE_DEP`. This is
 where plan steps 5 and 6 (M-1, M-4, M-7) plug in without touching the API.
+
+*As built (phase 5, Q-75 and Q-76):* three store interfaces in
+`src/include/store.h`, each with a memory flavour in the core and a file
+flavour in `rh_io` that the program hands to the state through factories
+(`rhAttachStores`; the core never calls `rh_io`): `RHStore` for the
+background, by record number (`backgroundIO` keeps the conversion of
+values, so the formal solution reads the same numbers whichever store);
+`RHBlockStore` for the PRD weights, by location through a cursor per
+worker (the record store did not fit their blocks of varying size);
+`RHImuStore` for the rows of the angle-dependent intensities. Of the
+policies of the table only `memory` (the default of the TOML front end)
+and `file` (legacy and converted runs, byte-identical files) exist;
+`RECOMPUTE` and `CLIENT` are not built. The line profiles and J are always
+in memory (`LIMIT_MEMORY` is dropped); `Jgas.dat` is read and written by
+the program and is not a store. The keys are `storage.background.store`,
+`storage.prd_weights.store` and `storage.imu.store` (`docs/CONFIG.md`).
 
 **Response functions (room, not implemented now).** The design keeps the
 pieces they need explicit:
@@ -514,6 +535,20 @@ profile case, 2 × 10⁻⁷ of it.
   with no code in RH.
 - `STOP_RH` goes; signals (Ctrl-C, `kill -TERM`, the batch system) stop a
   run with a checkpoint (§3.8).
+
+*As built (Q-79, 2026-12-10, #826, #827):* the stage timer
+(`stageTimer`, `src/runtime/stagetimer.c`) is in memory and aggregates one
+entry per (level, label) in first-seen order, cumulative over the run, with
+the count of polls and the summed wall and CPU time, so labels carry no
+iteration counter and the record does not grow after the first pass. The
+program writes it as `stats.toml` (`rhWriteStats`, `rh_io`) with the work
+counters, at the end of run mode and ray mode: always for a keyword file
+run, for a TOML run when `[output] stats = true`. `time.out`, `PRINT_CPU`
+(a no-op that warns when TRUE) and `getCPU` are gone, and `librh.a` opens
+no file. The finer probes (`[profile] probes`) are not built. The stop file
+is `[run] stop_file`, off by default (a keyword file run polls `STOP_RH`);
+in run mode SIGINT, SIGTERM and SIGUSR1 stop the run at the end of the next
+iteration, with no checkpoint (phase 6), and a second signal kills it.
 
 ### 3.10 Solar-specific assumptions
 
@@ -714,7 +749,7 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
 | `spectrum`: λ, active sets | `rh_model` |
 | `spectrum`: J, J20, Jgas, I, Stokes, file descriptors | solver |
 | `geometry` | the solver's geometry object, built by the geometry's `setup` |
-| `stats`, work counters, CPU timers | solver statistics, returned in `rh_solve_info`; the program writes `time.out` |
+| `stats`, work counters, CPU timers | solver statistics, returned in `rh_solve_info`; the program writes `stats.toml` (Q-79) |
 | `messageStr` | error records and stack buffers |
 | `topology` | the geometry operations table |
 | statics: tables loaded once (Gaunt, H⁻, OH/CH, Wigner, PRD trig tables) | `rh_tables` or constant data, with thread-safe initialization |
@@ -1052,6 +1087,55 @@ flowchart TB
    `2d/ray_negmux`; 3-D stays out for its cost), and the 3-D ray run keeps
    the missing boundary read (B-102). Malformed `ray.input` files that the
    old programs accepted or looped on are errors now.
+   *Q-74 done 2026-12-08 (#773, #774, #775, #780).* As built: the files
+   are parsed by `rh_io` and the core builds from what was parsed. (a) the
+   six physics tables into `rh->tables`, then the abundance file, the wave
+   table, the fudge file and the Kurucz lists into `rh->model.files`; (b)
+   the atom and molecule files and the NON_ICE file into plain structures
+   (`species.h`); (c) the atmosphere, the magnetic field and the boundary
+   radiation, read by the program (`atmosread.c`) with the stream of a 2-D
+   or 3-D file kept open in a reader context, and the geometries build
+   `rh->atmos` and the grid through two new entries of `GeometryProgram`
+   (`build_atmos`, `assign_boundary`). A file that cannot be opened is
+   recorded as absent and the core fails where it first needs it (rule R);
+   a file that opens and does not parse is an error at read time. Every
+   path comes from the configuration (`[data] dir`), and the geometry
+   archives have their own file-I/O guards. B-95 (#784) and B-106 (#785)
+   are separate pull requests.
+   *Q-75 done 2026-12-08 (#787, #788, #789).* As built: the store
+   interface and the file store behind it (B-110 fixed on `chrysalis`),
+   the memory store with `storage.background.store` (the default for TOML),
+   and the file store with `readBRS` and `writeBRS` moved to `rh_io`.
+   B-111 (#790) is its own pull request.
+   *Q-76 done 2026-12-09 (#794, #795, #796, #797).* As built: (a)
+   `LIMIT_MEMORY` is dropped, J and the line profiles are always in memory
+   (B-100, B-103 fixed on `chrysalis`); (b) the PRD weights go through a
+   block store by location, memory or one file per line (the record store
+   of Q-75 did not fit); (c) the Imu through its own store; (d) `Jgas.dat`
+   read and written by the program (`rh_io`).
+   *Q-77 done 2026-12-09 (#798, #799, #800).* As built: (a) the populations
+   of an earlier run are read by the program and hang on the species list
+   entry, and the rule "`STARTING_J = OLD_J` starts every active atom from
+   `OLD_POPULATIONS`" moved to the legacy front end; (b) J, J20, Imu and
+   the radiative rates are read by the program (`rhReadRestart`,
+   `rhReadRadrateRestart`), J and J20 adopted without a copy, the Imu also
+   into a memory store; (c) the `[restart]` table and `radrate_file` name
+   the files, so the restart files need not be the ones the run writes.
+   *Q-78 done 2026-12-10 (#816, #817, #818).* As built: (a) the XDR
+   writers move to `rh_io`, and `Background(analyze)` reaches `metals.out`
+   and `molecules.out` through a callback the program attaches
+   (`rhAttachAnalysisWriter`); (b) the geometry writers leave the geometry
+   libraries for `rh_io_geom1d/2d/3d`, chosen by `rh_io_geometry`; (c)
+   outputs on request and in a directory (`[output] dir`, `metals`,
+   `molecules`, `brs`, `jgas_file`, an optional `j_file`).
+   *Q-79 done 2026-12-10 (#826, #827).* As built, in two parts instead of
+   three: (a) the stage timer in memory, aggregated per label, and
+   `stats.toml` written by the program on request for TOML runs (always for
+   keyword files), `time.out` and `PRINT_CPU` gone (B-119 fixed on
+   `chrysalis`); (b) signals, the stop file, the thread count and the
+   floating-point traps leave the core, the program owning them. After
+   Q-78 and Q-79 the core opens no file: the allow-list of
+   `librh_no_files` is empty.
 6. **API and clients.** The public `rh.h`; the env thread pool; Python
    bindings; an inversion-style test driver (many columns, one solver per
    thread, shared model) that exercises C3, C4 and I1 to I5; checkpoint and
