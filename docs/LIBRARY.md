@@ -612,9 +612,11 @@ size is accepted silently (B-113). Readers break on every such change
   count is part of the provenance, and a store file is compared through its
   index, not by bytes. The harness checks the claim: two runs with equal
   provenance must compare equal, which also catches non-determinism (an
-  uninitialised read, a race). Not yet measured: PRD, hydrostatic and 3-D
-  cases; a future dynamic schedule or worker pool must keep the reductions
-  in a fixed order to keep this.
+  uninitialised read, a race), within the tolerance: bit-identity at a
+  fixed thread count is what today's code happens to give (PRD,
+  hydrostatic and 3-D cases not measured), not a requirement. A future
+  dynamic schedule or worker pool may add in any order (user, 2026-12-10);
+  bit-identical runs then need one thread.
   The same comparison decides when the regression harness may reuse a base
   run instead of repeating it (Q-82: a rule on changed paths until then):
   the base program reads and hashes its inputs only, and a match with the
