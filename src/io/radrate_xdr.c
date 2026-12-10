@@ -6,9 +6,9 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Routines for writing radiative rates to file, and for restoring
-	   the rates an earlier run wrote (the program reads them, Q-77 b).
-	   XDR (external data representation) version. --  -------------- */
+/* --- Routines for restoring the radiative rates an earlier run wrote
+	   (the program reads them, Q-77 b). The rates are written by rh_io
+	   (writeradrate_xdr.c, Q-78 a). --                -------------- */
 
 #include <stdlib.h>
 #include <string.h>
@@ -21,41 +21,7 @@
 #include "xdr.h"
 #include "state.h"
 
-/* --- Function prototypes --                          -------------- */
-
-static bool_t xdr_radrate(RHState *rh, XDR *xdrs, Atom *atom);
-
 /* --- Global variables --                             -------------- */
-
-/* ------- begin -------------------------- writeRadRate.c - -------- */
-
-rh_status writeRadRate(RHState *rh, Atom *atom)
-{
-	const char routineName[] = "writeRadRate";
-
-	char  ratesfile[15];
-	FILE *fp;
-	XDR   xdrs;
-
-	/* --- Write radiatve rates for transitions treated in detail.-- -- */
-
-	if (!strcmp(rh->model.input.radrateFile, "none") &&
-		atom->Nprd == 0) return RH_OK;
-
-	sprintf(ratesfile, (atom->ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", atom->ID);
-	if ((fp = fopen(ratesfile, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", ratesfile);
-	}
-	xdrstdio_create(&xdrs, fp, XDR_ENCODE);
-
-	if (!xdr_radrate(rh, &xdrs, atom)) {
-		Warning(rh, routineName, "Unable to write to output file %s", ratesfile);
-	}
-	xdr_destroy(&xdrs);
-	fclose(fp);
-	return RH_OK;
-}
-/* ------- end ---------------------------- writeRadRate.c ---------- */
 
 /* ------- begin -------------------------- radrateRestart.c ------- */
 
@@ -106,34 +72,3 @@ rh_status restoreRadRate(RHState *rh, Atom *atom)
 	return RH_OK;
 }
 /* ------- end ---------------------------- radrateRestart.c ------- */
-
-/* ------- begin -------------------------- xdr_radrate.c ----------- */
-
-static bool_t xdr_radrate(RHState *rh, XDR *xdrs, Atom *atom)
-{
-	/* --- Encode only (the file of the rates of an earlier run is read
-		   by rh_io, Q-77 b): per line, then per continuum, Rij and Rji -- */
-
-	register int kr;
-
-	bool_t           result = TRUE;
-	AtomicLine      *line;
-	AtomicContinuum *continuum;
-
-	for (kr = 0; kr < atom->Nline; kr++) {
-		line = &atom->line[kr];
-		result &= xdr_vector(xdrs, (char *) lineState(rh, line)->Rij, rh->atmos.Nspace,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(xdrs, (char *) lineState(rh, line)->Rji, rh->atmos.Nspace,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-	}
-	for (kr = 0; kr < atom->Ncont; kr++) {
-		continuum = &atom->continuum[kr];
-		result &= xdr_vector(xdrs, (char *) continuumState(rh, continuum)->Rij, rh->atmos.Nspace,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(xdrs, (char *) continuumState(rh, continuum)->Rji, rh->atmos.Nspace,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-	}
-	return result;
-}
-/* ------- end ---------------------------- xdr_radrate.c ----------- */

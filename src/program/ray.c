@@ -178,7 +178,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 {
 	const char       *who = (rh->commandline.program) ? rh->commandline.program : "rhRunRay";
 	const RayOptions *ray = &rh->options.ray;
-	bool_t            analyze_output, equilibria_only;
+	bool_t            analyze, equilibria_only;
 
 	rh->solver.radiation.updateJ = FALSE;
 
@@ -233,9 +233,9 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 	if (rh->atmos.moving || rh->atmos.Stokes || rh->model.input.background_store == BG_STORE_MEMORY) {
 		if (rh->model.input.background_store == BG_STORE_FILE)
 			strcpy(rh->model.input.background_File, rh->model.input.background_ray_File);
-		RH_TRY(Background(rh, analyze_output = FALSE, equilibria_only = FALSE));
+		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = FALSE));
 	} else {
-		RH_TRY(Background(rh, analyze_output = FALSE, equilibria_only = TRUE));
+		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = TRUE));
 
 		/* --- The main run's background, through its store -- ---------- */
 

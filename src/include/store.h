@@ -29,7 +29,7 @@
 		 finish            all records are put; they are read from now on
 						   (file: map the file)
 		 save_index        the index of the records beside the file (brs.out),
-						   called under write_analyze_output only
+						   called under analyze only
 		 attach_reuse      the records of an earlier run (OLD_BACKGROUND):
 						   open them, read the index into the state's
 						   backgrflags and backgrrecno, set the format

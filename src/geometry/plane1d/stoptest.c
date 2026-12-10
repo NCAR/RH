@@ -96,7 +96,7 @@ static rh_stop_request testPoll(void *data, rh_stop_point where)
 
 int main(int argc, char *argv[])
 {
-	bool_t      write_analyze_output, equilibria_only;
+	bool_t      analyze, equilibria_only;
 	int         nact;
 	const char *spec = getenv("RH_STOP_TEST");
 	char        mode[16];
@@ -126,6 +126,7 @@ int main(int argc, char *argv[])
 
 	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, rhAttachStores(rh));
+	ExitOnError(rh, rhAttachAnalysisWriter(rh));
 	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
 	atmosReaderInit(&reader);
@@ -136,7 +137,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
-	ExitOnError(rh, Background(rh, write_analyze_output = TRUE, equilibria_only = FALSE));
+	ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
 	ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
 	ExitOnError(rh, getProfiles(rh));
 	ExitOnError(rh, rhReadRestart(rh));
@@ -163,6 +164,7 @@ int main(int argc, char *argv[])
 	for (nact = 0; nact < rh->model.Nactiveatom; nact++)
 		ExitOnError(rh, writePopulations(rh, rh->model.activeatoms[nact]));
 	ExitOnError(rh, writeSpectrum(rh));
+	ExitOnError(rh, writeJ(rh));
 	ExitOnError(rh, jgasWrite(rh));
 	/* --- Everything freed, as a client of the library would (Q-68) */
 

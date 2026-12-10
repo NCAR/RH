@@ -62,7 +62,7 @@ typedef struct {
 	bool_t updateJ;
 	bool_t stokesFull; /* adjustStokesMode switched this solve to full
 						  Stokes; stokesMode() (state.h), Q-67 */
-	int               *PRDindex, fd_J, fd_J20;
+	int               *PRDindex;
 	struct RHImuStore *imu_store; /* Imu of PRD_ANGLE_DEP = full (store.h, Q-76 c): made by initSolution */
 	double           **J, **I, **Stokes_Q, **Stokes_U, **Stokes_V, **J20, **Jgas, **Jgas_fixed, **Ilast,
 		**v_los;
@@ -139,10 +139,8 @@ void                   initSpectrum(void);
 RH_NODISCARD rh_status Opacity(RHState *rh, int nspect, int mu, bool_t top_to_bottom, bool_t activate);
 void                   Planck(int Nspace, double *T, double lambda0, double *Bnu);
 
-RH_NODISCARD rh_status writeJlambda(RHState *rh, int nspect, double *J);
-long                   imuRowCount(RHState *rh);     /* rows of the Imu store: 2 Nrays per PRD wavelength */
-bool_t                 imuRestartFills(RHState *rh); /* the Imu of a restart is put into the store by the program (Q-77 c) */
-RH_NODISCARD rh_status writeJ20lambda(RHState *rh, int nspect, double *J20);
+long                   imuRowCount(RHState *rh);              /* rows of the Imu store: 2 Nrays per PRD wavelength */
+bool_t                 imuRestartFills(RHState *rh);          /* the Imu of a restart is put into the store by the program (Q-77 c) */
 RH_NODISCARD rh_status writeJgas(RHState *rh, double **Jgas); /* rh_io (io/jgasfile.c) */
 RH_NODISCARD rh_status jgasWrite(RHState *rh);                /* writeJgas where writeSpectrum wrote it before (Q-76 d) */
 RH_NODISCARD rh_status jgasReadRestart(RHState *rh);          /* before initSolution (Q-76 d) */
@@ -159,9 +157,10 @@ RH_NODISCARD rh_status readJgas(RHState *rh, const char *file, double **Jgas); /
 
 RH_NODISCARD rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
 RH_NODISCARD rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
-RH_NODISCARD rh_status writeSpectrum(RHState *rh);
+RH_NODISCARD rh_status writeSpectrum(RHState *rh); /* rh_io (io/writespect_xdr.c, Q-78 a) */
+RH_NODISCARD rh_status writeJ(RHState *rh);        /* rh_io (io/writej.c): J.dat and J20.out, after writeSpectrum */
 void                   freeSpectrum(RHState *rh);
-RH_NODISCARD rh_status writeOpacity(RHState *rh);
+RH_NODISCARD rh_status writeOpacity(RHState *rh); /* rh_io (io/writeopac_xdr.c) */
 
 /* --- Wavelength conversion --                         ------------- */
 

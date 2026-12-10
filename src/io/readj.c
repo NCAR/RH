@@ -6,17 +6,11 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Routines to write angle-averaged mean intensity (the files of an
-	   earlier run are read by the program, io/restartfiles.c, Q-77 b), the
-	   profiles and the angle-dependent intensity, and the file store of
+/* --- Routines for the angle-dependent intensity and the file store of
 	   the background opacities and emissivities (Q-75: the background
 	   goes through the store interface of store.h, whose file
 	   implementation is in rh_io, io/filestore.c). The Jgas maths is
 	   in physics/jgas.c, the file Jgas.dat in rh_io (io/jgasfile.c, Q-76 d). --                           -------------- */
-
-/* --- Note: pwrite is only able to deal with chunks that are less
-			 than 2^31 - 1 bytes. The routine pwrite_rh writes chunks of
-			 PWRITE_SLICE sequentially to overcome this. -- ----------- */
 
 #include <errno.h>
 #include <fcntl.h>
@@ -38,60 +32,9 @@
 #include "prdh.h"
 #include "state.h"
 
-#define PWRITE_SLICE 1073741824
-
 /* --- Function prototypes --                          -------------- */
 
-size_t pwrite_rh(int fd, const void *buf, size_t count, off_t offset);
-
 /* --- Global variables --                             -------------- */
-
-/* ------- begin -------------------------- writeJlambda.c ---------- */
-
-rh_status writeJlambda(RHState *rh, int nspect, double *J)
-{
-	const char routineName[] = "writeJlambda";
-
-	bool_t result = TRUE;
-	size_t recordsize;
-	off_t  offset;
-
-	recordsize = rh->atmos.Nspace * sizeof(double);
-	offset     = recordsize * nspect;
-
-	result &= (pwrite_rh(rh->solver.radiation.fd_J, J, recordsize, offset) == recordsize);
-
-	if (!result) {
-		return Fail(rh, RH_E_DATA, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
-					(long long) offset, recordsize, strerror(errno));
-	}
-	return RH_OK;
-}
-/* ------- end ---------------------------- writeJlambda.c ---------- */
-
-/* ------- begin -------------------------- writeJ20lambda.c -------- */
-
-rh_status writeJ20lambda(RHState *rh, int nspect, double *J20)
-{
-	const char routineName[] = "writeJ20lambda";
-
-	bool_t result = TRUE;
-	size_t recordsize;
-	off_t  offset;
-
-	recordsize = rh->atmos.Nspace * sizeof(double);
-	offset     = recordsize * nspect;
-
-	result &= (pwrite_rh(rh->solver.radiation.fd_J20, J20,
-						 recordsize, offset) == recordsize);
-
-	if (!result) {
-		return Fail(rh, RH_E_DATA, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
-					(long long) offset, recordsize, strerror(errno));
-	}
-	return RH_OK;
-}
-/* ------- end ---------------------------- writeJ20lambda.c -------- */
 
 /* ------- begin -------------------------- readImu.c --------------- */
 
@@ -448,39 +391,3 @@ failed:
 	return status;
 }
 /* ------- end ---------------------------- writeBackground.c ------- */
-
-/* ------- begin -------------------------- fullIO.c ---------------- */
-
-static size_t fullIO(int fd, char *buf, size_t count, off_t offset)
-{
-	/* --- Write count bytes, in pieces of at most PWRITE_SLICE, and
-		   retry partial transfers and interrupted calls. Returns count
-		   on success and 0 on failure, with errno set. (The reading
-		   of the files of an earlier run is rh_io's, Q-77 b) -- ------ */
-
-	size_t  left = count, chunk;
-	ssize_t n;
-
-	while (left > 0) {
-		chunk = MIN(left, (size_t) PWRITE_SLICE);
-		n     = pwrite(fd, buf, chunk, offset);
-		if (n < 0 && errno == EINTR) continue;
-		if (n <= 0) {
-			if (n == 0) errno = EIO;
-			return 0;
-		}
-		buf += n;
-		offset += n;
-		left -= n;
-	}
-	return count;
-}
-/* ------- end ---------------------------- fullIO.c ---------------- */
-
-/* ------- begin -------------------------- pwrite_rh.c ------------- */
-
-size_t pwrite_rh(int fd, const void *buffer, size_t count, off_t offset)
-{
-	return fullIO(fd, (char *) buffer, count, offset);
-}
-/* ------- end ---------------------------- pwrite_rh.c ------------- */
