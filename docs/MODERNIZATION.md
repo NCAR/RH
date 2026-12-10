@@ -36,7 +36,10 @@ run, gcheck and ray in place of the nine old programs (Q-73, #754 to
 weights, Imu, Jgas) in memory by default for TOML, restarts read by the
 program and the output writers in `rh_io` (#773 to #818), and Q-79
 (statistics, signals, threads; #826, #827): the core touches no file. Next
-Q-82 (tooling) and Q-80; then plan step 8 (N-78), speed and memory.
+Q-80 (rays at the end of a run), then the merge of `chrysalis` into
+`modernize` at the end of phase 5 (work continues on `chrysalis`), then
+phase 6 (API and clients); plan step 8 (N-78), speed and memory after it
+(decided 2026-12-10).
 
 - **Wrong answers that looked right, also in upstream RH.**
   - 149 of the problems found also exist upstream (§3.9), and 88 of them
