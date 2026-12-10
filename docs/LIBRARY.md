@@ -586,7 +586,32 @@ size is accepted silently (B-113). Readers break on every such change
   the configuration, the wavelength grid, the atmosphere arrays and the
   atomic and molecular models it depends on. A reuse or restart compares
   them and refuses a mismatch with a message naming what differs (B-113 in
-  general, and the checks of B-111 as a special case).
+  general, and the checks of B-111 as a special case). *Added 2026-12-10
+  (user):* the aim is that the provenance covers everything the result
+  depends on, so that equal provenance means an equal result. It therefore
+  also records:
+  - the **build**: compiler and version, flags and build type, set at
+    configure time (the commit does not fix the bits: gcc and icx, or two
+    optimisation levels, differ in the last places);
+  - the **run settings** outside the configuration: the thread count and
+    the scheduling of the parallel loops, and any environment variable the
+    code reads;
+  - the **platform** where it changes results: the C library and its
+    version (libm functions differ between versions and are chosen per CPU
+    at load time) and the CPU model.
+
+  The guarantee is stated with its limit: equal provenance gives
+  bit-identical files at one thread on the same platform; with more threads
+  the summation order of some reductions varies from run to run (records of
+  `background.dat` and `brs.out` in another order, spectra at the 1e-9
+  level, as the regression harness allows today), so equal provenance then
+  means equal within that tolerance. The harness checks the claim: two runs
+  with equal provenance must compare equal (bitwise at one thread), which
+  also catches non-determinism (an uninitialised read, a race).
+  The same comparison decides when the regression harness may reuse a base
+  run instead of repeating it (Q-82: a rule on changed paths until then):
+  the base program reads and hashes its inputs only, and a match with the
+  stored provenance allows the reuse.
 - **Versioned schema:** readers refuse an unknown major version and accept
   additions; a change of a file is a schema change, documented in one place
   (a `docs/` page listing every file, its fields and units).
