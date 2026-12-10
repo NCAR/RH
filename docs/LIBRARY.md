@@ -612,8 +612,7 @@ size is accepted silently (B-113). Readers break on every such change
 - **One container format** for every file `rh` writes or reads back:
   outputs (spectrum, J, populations, rates, opacities, atmosphere and
   geometry, the background index), the file flavour of the stores (§3.7)
-  and checkpoints (§3.8). HDF5 is the candidate (§8, item 6); the choice,
-  and whether XDR stays as an export, is part of the phase-6 decision.
+  and checkpoints (§3.8).
   *Decided 2026-12-10 (user):* HDF5 for the self-describing output files and
   the checkpoints (§3.8, §3.11). The build finds HDF5 through the environment
   (the sundogs have no system HDF5; the micromamba environment has it); the
