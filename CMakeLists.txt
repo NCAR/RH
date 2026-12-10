@@ -468,6 +468,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(ray_imu ray_imu --rh $<TARGET_FILE:rh_main>)
   # The 3-D runs take about 50 s each; under a sanitizer the test keeps the
   # 3-D case at the level of the configuration (--config-only-3d)
   set(rh_program_args)
