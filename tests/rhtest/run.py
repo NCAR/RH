@@ -30,6 +30,17 @@ def template(src, geom):
     return old if not os.path.isdir(d) and os.path.isdir(old) else d
 
 
+# The modification time of the atmosphere file goes into the atmosphere ID that
+# the programs write (atmos.out, brs.out, pops.*.out): the atmosphere files that
+# the harness generates get this one, so that runs of different times agree.
+FIXED_MTIME = 1000000000        # 2001-09-09
+
+
+def fix_mtime(path):
+    """Set the access and modification time of path to FIXED_MTIME."""
+    os.utime(path, (FIXED_MTIME, FIXED_MTIME))
+
+
 def _remove(d):
     """Remove the directory d if it exists; a failed removal raises."""
     if os.path.lexists(d):

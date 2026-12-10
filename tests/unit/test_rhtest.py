@@ -15,7 +15,7 @@ import unittest
 
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TESTS)
-from rhtest import cli, compare, keywords, output, run, tree   # noqa: E402
+from rhtest import baseline, cli, compare, keywords, output, run, tree   # noqa: E402
 
 
 def be(values):
@@ -405,6 +405,70 @@ class Programs(Files):
             f.write("#!/bin/sh\necho \"$@\"\n")
         r = run.execute(cli.Prog(os.path.join(d, "echo.sh"), "2d", "gcheck"), d, args=("x",), log=None)
         self.assertEqual(r.stdout.strip(), "--geometry=plane_2d --mode=gcheck x")
+
+
+class SavedBaselineCalls(unittest.TestCase):
+    """rhtest.baseline (Q-82): saving a call, finding it again only when the program and the
+    contents of the directory before the call are the same, restoring."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work, self.d = os.path.join(tmp.name, "work"), os.path.join(tmp.name, "run")
+        os.makedirs(self.work)
+        os.makedirs(os.path.join(self.d, "sub"))
+        for n, t in (("a.txt", "in"), ("sub/b.txt", "deep")):
+            with open(os.path.join(self.d, n), "w") as f:
+                f.write(t)
+        os.symlink("a.txt", os.path.join(self.d, "link"))
+
+    def test_digest_follows_contents_not_times(self):
+        before = baseline.dir_digest(self.d)
+        os.utime(os.path.join(self.d, "a.txt"), (1, 1))
+        self.assertEqual(baseline.dir_digest(self.d), before)
+        with open(os.path.join(self.d, "sub", "b.txt"), "a") as f:
+            f.write("x")
+        self.assertNotEqual(baseline.dir_digest(self.d), before)
+
+    def test_save_find_restore(self):
+        before = baseline.dir_digest(self.d)
+        with open(os.path.join(self.d, "out"), "w") as f:       # what the call writes
+            f.write("result")
+        baseline.save(self.work, "base_x", 0, self.d, 1, "P", before)
+        ok = lambda rc: 0 <= rc <= 63
+        found = baseline.find(self.work, "base_x", 0, "P", before, ok)
+        self.assertEqual(found[0], 1)
+        self.assertIsNone(baseline.find(self.work, "base_x", 1, "P", before, ok))        # no such call
+        self.assertIsNone(baseline.find(self.work, "base_x", 0, "Q", before, ok))        # another program
+        self.assertIsNone(baseline.find(self.work, "base_x", 0, "P", "0" * 64, ok))      # other inputs
+        # a directory that differs now is made to be the saved one again, links included
+        with open(os.path.join(self.d, "out"), "w") as f:
+            f.write("changed")
+        os.remove(os.path.join(self.d, "a.txt"))
+        baseline.restore(self.d, found[1])
+        with open(os.path.join(self.d, "out")) as f:
+            self.assertEqual(f.read(), "result")
+        self.assertEqual(os.readlink(os.path.join(self.d, "link")), "a.txt")
+        self.assertTrue(os.path.isfile(os.path.join(self.d, "a.txt")))
+
+    def test_failed_and_partial_calls_are_not_restored(self):
+        before = baseline.dir_digest(self.d)
+        baseline.save(self.work, "f", 0, self.d, 70, "P", before)                         # a fatal error
+        self.assertIsNone(baseline.find(self.work, "f", 0, "P", before, lambda rc: 0 <= rc <= 63))
+        baseline.save(self.work, "p", 0, self.d, 0, "P", before)
+        os.remove(os.path.join(self.work, baseline.SAVED, "p", "0", "rc"))                # no rc: partial
+        self.assertIsNone(baseline.find(self.work, "p", 0, "P", before, lambda rc: True))
+
+    def test_resave_of_a_restored_call_links_the_files(self):
+        before = baseline.dir_digest(self.d)
+        baseline.save(self.work, "n", 0, self.d, 0, "P", before)
+        src = os.path.join(self.work, baseline.SAVED, "n", "0", "dir")
+        other = os.path.join(os.path.dirname(self.work), "work2")
+        os.makedirs(other)
+        baseline.save(other, "n", 0, self.d, 0, "P", before, from_dir=src)
+        a, b = os.path.join(src, "a.txt"), os.path.join(other, baseline.SAVED, "n", "0", "dir", "a.txt")
+        self.assertTrue(os.path.samefile(a, b))
+        self.assertIsNotNone(baseline.find(other, "n", 0, "P", before, lambda rc: True))
 
 
 if __name__ == "__main__":
