@@ -21,6 +21,10 @@
 	   and sizes. Messages, files and statuses are those of the
 	   solveray programs, with the inputs checked earlier (readray.c).
 
+	   What ray mode reads from the files of the main run it can take
+	   from a state instead (RestartSource, program.h): the ray state
+	   of a run in the same process (raystate.c, Q-80 a).
+
 	   --------------------------                      ----------RH-- */
 
 #include <fcntl.h>
@@ -177,11 +181,12 @@ done:
 
 /* ------- begin -------------------------- rhRunRay.c -------------- */
 
-rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
+rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, const RestartSource *src)
 {
 	const char       *who = (rh->commandline.program) ? rh->commandline.program : "rhRunRay";
 	const RayOptions *ray = &rh->options.ray;
 	bool_t            analyze, equilibria_only;
+	const bool_t      fromState = (src != NULL && src->kind == RESTART_STATE);
 
 	rh->solver.radiation.updateJ = FALSE;
 
@@ -191,6 +196,11 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 	RH_TRY(gp->init_rays(rh));
 	RH_TRY(readAbundance(rh));
 	RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
+
+	/* --- A ray from the state of a main run has its n_e and n_Htot (and a
+		   hydrostatic run's depth scale), before the models take n_Htot -- */
+
+	if (fromState) RH_TRY(rhRestartAtmosphere(rh, src->from, gp));
 
 	if ((rh->atmos.Stokes && rh->model.input.StokesMode == FIELD_FREE) || rh->model.input.backgr_pol) {
 
@@ -211,7 +221,10 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 	if (rh->atmos.Stokes) gp->Bproject(rh);
 	if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver.geometry));
 
-	RH_TRY(rhReadPopsRestart(rh));
+	if (fromState)
+		RH_TRY(rhRestartPops(rh, src->from));
+	else
+		RH_TRY(rhReadPopsRestart(rh));
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
 	RH_TRY(SortLambda(rh));
@@ -252,9 +265,15 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver.geometry));
 
 	RH_TRY(getProfiles(rh));
-	RH_TRY(rhReadRestart(rh)); /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
+	if (fromState)
+		RH_TRY(rhRestartJ(rh, src->from)); /* J, J20 lent, Jgas copied */
+	else
+		RH_TRY(rhReadRestart(rh)); /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
 	RH_TRY(initSolution(rh));
-	RH_TRY(rhReadRadrateRestart(rh));
+	if (fromState)
+		RH_TRY(rhRestartRates(rh, src->from));
+	else
+		RH_TRY(rhReadRadrateRestart(rh));
 	RH_TRY(initScatter(rh));
 
 	stageTimer(rh, 1, STAGE_POLL, "Total initialize");
@@ -276,7 +295,7 @@ rh_status rhRunRay(RHState *rh, const GeometryProgram *gp)
 	rh_status   status;
 
 	atmosReaderInit(&ctx);
-	status = runRayBody(rh, gp, &ctx);
+	status = runRayBody(rh, gp, &ctx, NULL);
 	atmosReaderClose(&ctx);
 	return status;
 }

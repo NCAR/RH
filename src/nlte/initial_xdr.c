@@ -87,8 +87,7 @@ static void freeSolveArrays(RHState *rh)
 		   next solve makes them again (Q-68), whether or not that one
 		   starts from scratch: they are made new below either way -- */
 
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J);
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J20);
+	releaseJ(rh);
 	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas);
 	freeMatrixClear(rh, (void ***) &rh->solver.radiation.v_los);
 	freeMatrixClear(rh, (void ***) &rh->solver.radiation.I);
@@ -237,6 +236,7 @@ rh_status initSolution(RHState *rh)
 			rh->solver.radiation.J20_restart = NULL;
 		}
 	} else {
+		rh->solver.radiation.J_lent = FALSE; /* a J of its own */
 		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J));
 		if (rh->model.input.backgr_pol)
 			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J20));
@@ -555,8 +555,7 @@ failed:
 		   belong to the run (phase 4) --                -------------- */
 
 	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J_restart);
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J20_restart);
+	releaseJRestart(rh);
 	rh->solver.radiation.imu_restored = FALSE;
 	if (rh->solver.radiation.imu_store != NULL) rh->solver.radiation.imu_store->ops->reset(rh->solver.radiation.imu_store);
 	return status;

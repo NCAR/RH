@@ -109,6 +109,15 @@ struct GeometryProgram;
 
 int rhProgramMain(int argc, char *argv[]);
 
+/* rhProgramMain with a step after a completed run of mode run (after its
+   outputs, before the state is freed): after(rh, gp, arg) is called with the
+   state of the run; a status other than RH_OK ends the program as an error
+   of the run does (the error is in rh). For the test driver of the ray
+   state (raystatetest.c); NULL: rhProgramMain */
+
+int rhProgramMainWith(int argc, char                                                                     *argv[],
+					  rh_status (*after)(RHState *rh, const struct GeometryProgram *gp, void *arg), void *arg);
+
 /* The end of a run or a ray (Q-79): the Time line and, if the run asks
    for it (rh->options.outputStats), stats.toml in the output directory.
    Not called after an error. */
@@ -125,8 +134,67 @@ RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *g
 	   the boundary, so the file stays open until then); rhRunRay is
 	   the same with a context of its own -- ----------------------- */
 
-RH_NODISCARD rh_status runRayBody(RHState *rh, const struct GeometryProgram *gp, AtmosReader *ctx);
+/* --- Where ray mode takes what it restarts from (Q-80 a): the files of an
+	   earlier run (RESTART_FILES: ray mode, as it always was) or the state
+	   of a main run in this process (RESTART_STATE: the ray state of
+	   raystate.c). Each fills the same four slots before the core uses
+	   them: the populations of the ACTIVE species (the entries of the
+	   species lists, before the models are built), J, J20 and Jgas
+	   (radiation.*_restart, before initSolution), the radiative rates
+	   (atom->radrate_restart, between initSolution and initScatter); the
+	   Imu is not filled from a state (angle-dependent PRD, N-78). The
+	   static background is recomputed in both, into the memory store.
+	   A state source also gives the ray its n_e and n_Htot (and the depth
+	   scale of a hydrostatic run), which a ray run from files makes anew.
+	   src NULL: RESTART_FILES -- --------------------------------------- */
+
+enum RestartKind { RESTART_FILES,
+				   RESTART_STATE };
+
+typedef struct RestartSource {
+	enum RestartKind kind;
+	const RHState   *from; /* RESTART_STATE: the main run's state, read, never changed (J and J20 are lent) */
+} RestartSource;
+
+RH_NODISCARD rh_status runRayBody(RHState *rh, const struct GeometryProgram *gp, AtmosReader *ctx,
+								  const RestartSource *src);
 RH_NODISCARD rh_status rhRunRay(RHState *rh, const struct GeometryProgram *gp);
+
+/* --- raystate.c (Q-80 a): the ray run as a state of its own, built from
+	   the state of a main run in this process, which it leaves as it was.
+	   rhRayStateFrom makes the state *ray (the caller's memory, zeroed or
+	   not: it is overwritten) for the direction dir: the options of main
+	   (the lists copied: the two states share no pointer but the log
+	   file), mode ray, and what a ray run from the state needs (the
+	   populations and the J of main, n_e: solve_ne NONE; the stores in
+	   memory; no restart files, no output of J, background or analysis, no
+	   stats.toml). It reads nothing. rhRunRayFrom does what ray mode does
+	   with RESTART_STATE: rhReadData, rhAttachStores, runRayBody; it writes
+	   the file of the ray in the output directory of ray. rhRayStateFree
+	   frees the state whatever it holds; also after a failed
+	   rhRayStateFrom or rhRunRayFrom, once the error in ray has been read
+	   (it clears it). main is a state of the same geometry, as run mode left
+	   it: after the writers, before it is freed. Two states of
+	   this kind and main can be alive at once -- ------------------------- */
+
+RH_NODISCARD rh_status rhRayStateFrom(RHState *ray, const RHState *main, const struct GeometryProgram *gp,
+									  const RayOptions *dir);
+RH_NODISCARD rh_status rhRunRayFrom(RHState *ray, const RHState *main, const struct GeometryProgram *gp);
+void                   rhRayStateFree(RHState *ray, const struct GeometryProgram *gp);
+
+/* The fills of a RESTART_STATE ray (runRayBody calls them where the
+   files are read otherwise) */
+
+RH_NODISCARD rh_status rhRestartAtmosphere(RHState *ray, const RHState *from, const struct GeometryProgram *gp);
+RH_NODISCARD rh_status rhRestartPops(RHState *ray, const RHState *from);
+RH_NODISCARD rh_status rhRestartJ(RHState *ray, const RHState *from);
+RH_NODISCARD rh_status rhRestartRates(RHState *ray, const RHState *from);
+
+/* The free path of rhProgramMain (geometry, grid, the run), for a state
+   made like its own: not the per-process tables (freeTables), which the
+   last state of the process frees */
+
+void rhFreeProgramState(RHState *rh, const struct GeometryProgram *gp);
 
 /* --- stop.c, signals.c (Q-52, Q-79 b): a run stops at the end of an
 	   iteration when a signal has been received (SIGINT, SIGTERM or

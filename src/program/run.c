@@ -90,7 +90,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(rhReadData(rh));
 	RH_TRY(rhAttachStores(rh)); /* the file store of the background, if it is the file (Q-75 b) */
 
-	if (mode == RUN_MODE_RAY) return runRayBody(rh, gp, ctx);
+	if (mode == RUN_MODE_RAY) return runRayBody(rh, gp, ctx, NULL);
 
 	RH_TRY(rhAttachAnalysisWriter(rh)); /* metals.out and molecules.out of Background (Q-78 a) */
 
@@ -254,7 +254,33 @@ static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode)
 
 /* ------- begin -------------------------- rhProgramMain.c --------- */
 
+/* ------- begin -------------------------- rhFreeProgramState.c --- */
+
+/* --- Everything of a state made like rhProgramMain's freed, as a client of
+	   the library would (Q-68): the geometry, the grid, the run, and
+	   the memory the program made for the geometry and the grid. Not the
+	   tables of the process (freeTables: the Jgas buffer of the thread),
+	   which another state may still use -- --------------------------- */
+
+void rhFreeProgramState(RHState *rh, const GeometryProgram *gp)
+{
+	gp->free_geometry(rh, rh->solver.geometry);
+	gp->free_grid(rh);
+	freeRun(rh);
+	free(rh->solver.geometry);
+	free(rh->atmos.grid);
+	rh->solver.geometry = NULL;
+	rh->atmos.grid      = NULL;
+}
+/* ------- end ---------------------------- rhFreeProgramState.c --- */
+
 int rhProgramMain(int argc, char *argv[])
+{
+	return rhProgramMainWith(argc, argv, NULL, NULL);
+}
+
+int rhProgramMainWith(int argc, char                                                              *argv[],
+					  rh_status (*after)(RHState *rh, const GeometryProgram *gp, void *arg), void *arg)
 {
 	static RHState         rh_state;
 	RHState *const         rh = &rh_state;
@@ -313,6 +339,7 @@ int rhProgramMain(int argc, char *argv[])
 	if (mode == RUN_MODE_RUN) installSignals();
 
 	ExitOnError(rh, rhRunProgram(rh, gp, mode, &opt));
+	if (after != NULL && mode == RUN_MODE_RUN) ExitOnError(rh, after(rh, gp, arg));
 
 	{
 		/* the exit status is that of the program: the flags of a run, and in
@@ -321,15 +348,8 @@ int rhProgramMain(int argc, char *argv[])
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
-		gp->free_geometry(rh, rh->solver.geometry);
-
-		gp->free_grid(rh);
-		freeRun(rh);
+		rhFreeProgramState(rh, gp);
 		freeTables();
-		free(rh->solver.geometry);
-		free(rh->atmos.grid);
-		rh->solver.geometry = NULL;
-		rh->atmos.grid      = NULL;
 		return status;
 	}
 }

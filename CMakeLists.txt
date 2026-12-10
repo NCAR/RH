@@ -304,7 +304,7 @@ add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c)
 target_include_directories(rh_program_atmos PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
 target_link_libraries(rh_program_atmos PUBLIC rh_io)
 
-add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c)
+add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
 target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_fpetraps)
 
@@ -396,6 +396,9 @@ endfunction()
 
 # The one program, build/rh (the target is rh_main: rh is the library)
 rh_program(rh_main rh CLI GEOMETRY MAIN ${RH_SRC}/program/rh.c)
+# The test driver of the ray state (Q-80 a, tests/e2e/ray_state.py): rh with rays
+# from the state of the run after it
+rh_program(rh_raystatetest raystatetest CLI NOINSTALL GEOMETRY MAIN ${RH_SRC}/program/raystatetest.c)
 # The two test drivers (twosolves, stoptest), in build/rhf1d
 add_subdirectory(src/geometry/plane1d rhf1d)
 if(RH_BUILD_TOOLS)
@@ -508,6 +511,8 @@ if(Python3_Interpreter_FOUND)
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_imu ray_imu --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(ray_state ray_state
+      --rh $<TARGET_FILE:rh_main> --raystate $<TARGET_FILE:rh_raystatetest>)
   rh_add_e2e(run_stats run_stats --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(signals signals --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(output_writers output_writers
