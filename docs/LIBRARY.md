@@ -812,6 +812,14 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
   every configuration with the results of `modernize` (S1) and the other
   requirements pass. If `modernize` has stopped moving by then, `chrysalis`
   simply becomes the main line.
+  *Revised 2026-12-10 (user):* an intermediate merge at the end of phase 5,
+  once Q-80 is in: `modernize` is first merged into `chrysalis` (a sync
+  pull request), then `chrysalis` into `modernize` through a pull request
+  that lists every `fixed-on-chrysalis` issue as "Closes #N"; its change
+  notes then reach the changelog with the next log sync. The library work
+  of phase 6 continues on `chrysalis` (it will still change the code
+  invasively), with the syncing above in both directions; the end remains
+  as described.
 - This document stays on `modernize`, where the design is reviewed; changes
   to it are docs pull requests there.
 
@@ -1167,6 +1175,10 @@ After phase 5 (decided 2026-12-07): rays as the last step of a run,
 with ray mode a restart followed by the same step (Q-80); it removes the
 coupling of a ray run to the `background.dat` record index and to a re-run
 of `SortLambda`. It needs the stores and restarts of Q-75 to Q-77.
+Then (decided 2026-12-10): the intermediate merge of `chrysalis` into
+`modernize` (§6.1), phase 6, and plan step 8 (N-78) after phase 6. Since
+Q-80 an in-run ray has the main run's Imu and quadrature in memory, so N-78
+can start from in-run rays.
 
 After phase 6, separately: N-67 and N-68 on the shared driver, response
 functions, synthesis on other wavelength grids, then plan steps 5 and 6.
