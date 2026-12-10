@@ -66,6 +66,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 {
 	bool_t    analyze, equilibria_only;
 	int       niter, nact;
+	rh_status status;
 	double    deltaJ;
 	Atom     *atom;
 	Molecule *molecule;
@@ -87,6 +88,16 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		   opens none of these files (Q-74 a). Every mode, also ray; after the checks of the
 		   input (gcheck) -- */
 
+	/* --- Ray mode with [[output.rays]]: the state stays the one of the input,
+		   every direction runs in a state of its own (Q-80 b) -- ------ */
+
+	if (mode == RUN_MODE_RAY && rh->options.outputRays.count > 0) {
+		rh_status status = rhRunRayList(rh, gp);
+
+		rhFinishStats(rh);
+		return status;
+	}
+
 	RH_TRY(rhReadData(rh));
 	RH_TRY(rhAttachStores(rh)); /* the file store of the background, if it is the file (Q-75 b) */
 
@@ -107,6 +118,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
 	RH_TRY(SortLambda(rh));
+	if (mode == RUN_MODE_RUN) RH_TRY(rhCheckRayNames(rh, gp)); /* [[output.rays]], before the work (Q-80 b) */
 
 	RH_TRY(rhReadBoundary(rh, gp, ctx));
 
@@ -170,8 +182,14 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 
 	stageTimer(rh, 1, STAGE_POLL, "Write output");
 	printWork(rh);
+
+	/* --- The rays of output.rays, each in a state of its own built from
+		   this one (Q-80 b). The statistics of the run include them, and
+		   are written when a ray fails, too -- ------------------------ */
+
+	status = (mode == RUN_MODE_RUN) ? rhRunOutputRays(rh, gp) : RH_OK;
 	rhFinishStats(rh);
-	return RH_OK;
+	return status;
 }
 
 /* --- The reader context lives as long as the run: the atmosphere file

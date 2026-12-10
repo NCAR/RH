@@ -89,7 +89,10 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 	rh_status         status = RH_OK;
 	long              Ndata  = (long) rh->model.spectrum.Nspect * Ncolumn;
 
-	gp->ray_file_name(ray, rayName, sizeof(rayName));
+	if (ray->name[0] != '\0')
+		snprintf(rayName, sizeof(rayName), "%s", ray->name); /* [[output.rays]] (Q-80 b) */
+	else
+		gp->ray_file_name(ray, rayName, sizeof(rayName));
 	RH_TRY(rhOutputPath(rh, who, rayName, rayFileName, sizeof(rayFileName)));
 	if ((fp_out = fopen(rayFileName, "w")) == NULL)
 		return Fail(rh, RH_E_DATA, who, "Unable to open output file %s", rayFileName);
@@ -285,7 +288,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	/* --- Write emergent spectrum to output file --     -------------- */
 
 	RH_TRY(writeRay(rh, gp, who));
-	if (!fromState) rhFinishStats(rh); /* a ray of a state is timed in the stats of its main run (Q-80 b) */
+	if (src == NULL) rhFinishStats(rh); /* a ray of [[output.rays]] is timed in the stats of its main state (Q-80 b) */
 	return RH_OK;
 }
 

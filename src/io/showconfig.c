@@ -74,8 +74,8 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 
 		/* --- Ray mode only; the direction is in the input (set) -- --- */
 
-		if (rh->commandline.mode != RUN_MODE_RAY) {
-			s->present = FALSE;
+		if (rh->commandline.mode != RUN_MODE_RAY || rh->options.outputRays.count > 0) {
+			s->present = FALSE; /* (the directions are in [[output.rays]]) */
 		} else if (!strcmp(kd->key, "ray.muz")) {
 			tomlFmtFloat(s->text, sizeof(s->text), ray->muz);
 			s->marker = M_SET;
@@ -279,6 +279,7 @@ rh_status printConfig(RHState *rh, FILE *out)
 			}
 		}
 	}
+	tomlPrintRays(out, &rh->options.outputRays, rh->model.topology);
 	fprintf(out, "\n[species]\n");
 	legacyRadrateFiles(rh); /* a keyword file's restart reads radrate.<ID>.out of every active atom */
 	tomlPrintSpecies(out, "atoms", &rh->options.atoms, NULL);

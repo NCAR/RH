@@ -202,6 +202,46 @@ void tomlTableOfKey(const char *key, char *table, size_t size)
 }
 /* ------- end ---------------------------- applies ----------------- */
 
+/* ------- begin -------------------------- tomlPrintRays ----------- */
+
+/* [[output.rays]] (Q-80 b): one table per ray, the direction as the
+   geometry has it, then what the entry says -- --------------------- */
+
+void tomlPrintRays(FILE *out, const RayList *list, enum Topology topology)
+{
+	int  n, i;
+	char text[MAX_LINE_SIZE];
+
+	for (n = 0; n < list->count; n++) {
+		const RayOptions *r = &list->entry[n];
+
+		fprintf(out, "\n[[output.rays]]\n");
+		if (topology != ONE_D_PLANE) {
+			tomlFmtFloat(text, sizeof(text), r->mux);
+			fprintf(out, "mux = %s\n", text);
+		}
+		if (topology == THREE_D_PLANE) {
+			tomlFmtFloat(text, sizeof(text), r->muy);
+			fprintf(out, "muy = %s\n", text);
+		}
+		if (topology != THREE_D_PLANE) {
+			tomlFmtFloat(text, sizeof(text), r->muz);
+			fprintf(out, "muz = %s\n", text);
+		}
+		if (r->wavelengthsInFile) {
+			fprintf(out, "wavelengths = [");
+			for (i = 0; i < r->Nspect; i++) fprintf(out, "%s%d", (i) ? ", " : "", r->wave_index[i]);
+			fprintf(out, "]\n");
+		}
+		if (r->asciiInFile) fprintf(out, "ascii_table = %s\n", (r->ascii_table) ? "true" : "false");
+		if (r->name[0] != '\0') {
+			tomlFmtString(text, sizeof(text), r->name);
+			fprintf(out, "name = %s\n", text);
+		}
+	}
+}
+/* ------- end ---------------------------- tomlPrintRays ----------- */
+
 /* ------- begin -------------------------- tomlPrintSpecies ------------ */
 
 void tomlPrintSpecies(FILE *out, const char *name, const SpeciesList *list,

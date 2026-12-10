@@ -81,7 +81,7 @@ static RHPopsRestart *copyPopsRestart(const RHPopsRestart *r)
 	   state), and the populations that a passive entry read from its file
 	   (the entry owns what it read, the atoms borrow it) -- ---------- */
 
-static void copySpeciesList(SpeciesList *to, const SpeciesList *from)
+static void copySpeciesList(SpeciesList *to, const SpeciesList *from, bool_t fromState)
 {
 	int n;
 
@@ -96,7 +96,7 @@ static void copySpeciesList(SpeciesList *to, const SpeciesList *from)
 		t->populations_file = copyString(f->populations_file);
 		t->radrate_file     = copyString(f->radrate_file);
 		t->restart          = NULL; /* rhRestartPops makes it */
-		if (f->active) {
+		if (fromState && f->active) {
 			t->initial = OLD_POPULATIONS;
 			if (t->populations_file == NULL) t->populations_file = copyString(POPS_FROM_STATE);
 		}
@@ -157,11 +157,12 @@ static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
 	return RH_OK;
 }
 
-static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptions *dir)
+static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptions *dir, enum RestartKind kind)
 {
-	const char routineName[] = "rhRayStateFrom";
-	Options   *o             = &ray->options;
-	int        n;
+	const char   routineName[] = "rhRayStateFrom";
+	Options     *o             = &ray->options;
+	const bool_t fromState     = (kind == RESTART_STATE);
+	int          n;
 
 	RH_TRY(copyKeywordTargets(ray, mstate));
 
@@ -172,8 +173,10 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 	for (n = 0; n < o->Nkeyword; n++)
 		o->keyword[n].pointer = (char *) ray + ((const char *) mstate->options.keyword[n].pointer - (const char *) mstate);
 
-	copySpeciesList(&o->atoms, &mstate->options.atoms);
-	copySpeciesList(&o->molecules, &mstate->options.molecules);
+	o->outputRays.entry = NULL; /* the rays of the main run are not those of a ray (Q-80 b) */
+	o->outputRays.count = 0;
+	copySpeciesList(&o->atoms, &mstate->options.atoms, fromState);
+	copySpeciesList(&o->molecules, &mstate->options.molecules, fromState);
 	o->kurucz.file = o->kurucz.line = NULL;
 	if (mstate->options.kurucz.count > 0 && mstate->options.kurucz.file == NULL)
 		return Fail(ray, RH_E_STATE, routineName, "The main run has %d Kurucz line lists but no file names",
@@ -204,9 +207,16 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 	o->ray.read = TRUE;
 
 	/* --- What a ray from a state is: not what the file of the main run
-		   says of restarts, stores and outputs -- ------------------- */
+		   says of restarts, stores and outputs. A ray of files (ray mode
+		   with [[output.rays]]) is what the configuration says -- --- */
 
 	InputData *in = &ray->model.input;
+
+	o->outputStats = FALSE; /* the main state writes the statistics */
+	if (!fromState) {
+		in->grid_set = in->grid_moving = in->grid_polarized = FALSE;
+		return RH_OK;
+	}
 
 	in->startJ           = OLD_J;
 	in->solve_ne         = NONE; /* n_e is the main run's (rhRestartAtmosphere) */
@@ -224,7 +234,8 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 
 /* ------- begin -------------------------- rhRayStateFrom.c -------- */
 
-rh_status rhRayStateFrom(RHState *ray, const RHState *mstate, const GeometryProgram *gp, const RayOptions *dir)
+static rh_status rayStateWith(RHState *ray, const RHState *mstate, const GeometryProgram *gp, const RayOptions *dir,
+							  enum RestartKind kind)
 {
 	const char             routineName[] = "rhRayStateFrom";
 	const GeometryProgram *selected;
@@ -243,7 +254,17 @@ rh_status rhRayStateFrom(RHState *ray, const RHState *mstate, const GeometryProg
 		return Fail(ray, RH_E_NOMEM, routineName, "No memory for the grid and the geometry");
 	gp->link_geometry(ray);
 
-	return copyOptions(ray, mstate, dir);
+	return copyOptions(ray, mstate, dir, kind);
+}
+
+rh_status rhRayStateFrom(RHState *ray, const RHState *mstate, const GeometryProgram *gp, const RayOptions *dir)
+{
+	return rayStateWith(ray, mstate, gp, dir, RESTART_STATE);
+}
+
+rh_status rhRayStateFromFiles(RHState *ray, const RHState *mstate, const GeometryProgram *gp, const RayOptions *dir)
+{
+	return rayStateWith(ray, mstate, gp, dir, RESTART_FILES);
 }
 /* ------- end ---------------------------- rhRayStateFrom.c -------- */
 
@@ -256,6 +277,24 @@ rh_status rhRunRayFrom(RHState *ray, const RHState *mstate, const GeometryProgra
 	rh_status     status;
 
 	RH_TRY(rhCheckOutputDir(ray)); /* before the work, as run mode */
+	atmosReaderInit(&ctx);
+	status = rhReadData(ray);
+	if (status == RH_OK) status = rhAttachStores(ray);
+	if (status == RH_OK) status = runRayBody(ray, gp, &ctx, &src);
+	atmosReaderClose(&ctx);
+	return status;
+}
+
+/* --- The same from the files of an earlier run (ray mode with [[output.rays]]),
+	   in a state built by rhRayStateFromFiles -- ------------------- */
+
+rh_status rhRunRayFiles(RHState *ray, const GeometryProgram *gp)
+{
+	AtmosReader   ctx;
+	RestartSource src = {RESTART_FILES, NULL};
+	rh_status     status;
+
+	RH_TRY(rhCheckOutputDir(ray));
 	atmosReaderInit(&ctx);
 	status = rhReadData(ray);
 	if (status == RH_OK) status = rhAttachStores(ray);

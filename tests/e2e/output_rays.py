@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""End-to-end test of [[output.rays]] (Q-80 b): the rays of a run, each in a state of its own built from the
+state of the run, written after the run's own outputs.
+
+usage: output_rays.py --rh PATH [--src DIR] [--work DIR] [-v] [--measure]
+
+The main run is the TOML run of the 1-D toy case (FALC_82, Ca II active, 5 rays; converged to 1e-7), static,
+chemistry.solve_ne = "once", one thread, the stores in memory, with output.j_file (ray_state.py, Q-80 a has the
+same). A separate ray run of that main run (run.mode = "ray" in a copy of its directory, restart.j_file and the
+populations and rates of Ca II from its files, its own output.dir, the memory store of the background) is what
+the in-run ray must reproduce byte for byte (D4 of the design of Q-80):
+
+ 1. the rays of the run (1-D: three directions, the first with a name and the ASCII table; 2-D: two): each file
+    is that of the separate ray run of its direction (so each equals the file of a single-direction run);
+ 2. the run's own files are those of the same run without [[output.rays]], byte for byte, but for stats.toml
+    and the log; stats.toml of the run with rays has the stage "Ray";
+ 3. a ray at one of the main run's own quadrature directions, given to full double precision, reproduces
+    the main's emergent intensity at that mu (the largest relative difference is printed; tolerance 1e-6);
+ 4. a stop file present at the start: the run stops after one iteration, the rays are skipped with a warning;
+ 5. a TOML run with the memory stores and no J file leaves no J.dat, Imu.dat, background.dat or radrate files
+    and has its rays;
+ 6. ray mode with [[output.rays]] (two directions) equals two ray runs with [ray];
+ 7. the errors: at read time (both [ray] and [[output.rays]], prd.angle_dependence = "full", a bad name, a bad
+    direction, gcheck mode, unknown and misplaced keys) and before the run's work (the same resulting file
+    twice, a name that is an output derived from a species) each with its message and no iteration run;
+ 8. a ray that fails (a wavelength index outside the grid): the run's outputs are complete, the ray's error is
+    reported, stats.toml is written and the status is 70, the next rays are not run.
+
+With --measure, one more measurement (not a check): a 1-D main with chemistry.solve_ne = "iteration" and its
+in-run ray against a separate ray run (B-112, D4 of the design): the largest relative difference.
+
+Python 3 standard library only. Exit status 0 = pass.
+"""
+import filecmp
+import os
+import struct
+import sys
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rhtest import output, tomlcases
+from rhtest.check import Checker
+from rhtest.cli import argv, parse, prog
+from rhtest.run import EXIT_FATAL, RAN, copy_dir, execute
+from rhtest.workdir import WorkDir
+
+measure = "--measure" in sys.argv
+sys.argv = [x for x in sys.argv if x != "--measure"]
+a = parse(required=("rhf1d",), verbose=True)  # --rh
+work = WorkDir(a.src, a.work)
+ck = Checker(a.verbose)
+
+DIRS = {"1d_nofield": ["0.5", "0.8", "0.3"], "2d": ["-0.5:0.7", "0.3:0.9"]}
+
+
+def edits(*pairs):
+    def apply(text):
+        for old, new in pairs:
+            assert text.count(old) == 1, old
+            text = text.replace(old, new, 1)
+        return text
+    return apply
+
+
+def main_edits(case, extra_edits=()):
+    e = [('[storage.background]\nstore = "file"\nfile = "background.dat"', '[storage.background]\nstore = "memory"'),
+         ('[storage.prd_weights]\nstore = "file"', '[storage.prd_weights]\nstore = "memory"'),
+         ('[storage.imu]\nstore = "file"', '[storage.imu]\nstore = "memory"'),
+         ("[data]", '[chemistry]\nsolve_ne = "once"\n\n[data]')]
+    if case == "1d_nofield":
+        e.append(("[solver]\nn_max_iter = 3\niter_limit = 1.0e-2", "[solver]\nn_max_iter = 200\niter_limit = 1.0e-7"))
+    return edits(*e, *extra_edits)
+
+
+def entry(case, mu, name=None, ascii_=False, waves=None):
+    """One [[output.rays]] table for the direction mu (1-D: muz; 2-D: "mux:muz")."""
+    if case == "1d_nofield":
+        t = f"[[output.rays]]\nmuz = {mu}\n"
+    else:
+        mux, muz = mu.split(":")
+        t = f"[[output.rays]]\nmux = {mux}\nmuz = {muz}\n"
+    if name is not None:
+        t += f'name = "{name}"\n'
+    if ascii_:
+        t += "ascii_table = true\n"
+    if waves is not None:
+        t += f"wavelengths = {waves}\n"
+    return t
+
+
+def with_rays(text, tables):
+    return text.rstrip("\n") + "\n\n" + "\n".join(tables)
+
+
+def ray_ref_edits(case, mu, outdir, ascii_=False, store=None):
+    """The TOML of the main run as a ray run of the direction mu from the files of the main run."""
+    if case == "1d_nofield":
+        ray = f"muz = {mu}"
+    else:
+        mux, muz = mu.split(":")
+        ray = f"mux = {mux}\nmuz = {muz}"
+    if ascii_:
+        ray += "\nascii_table = true"
+    e = [("[run]\n", '[run]\nmode = "ray"\n'),
+         ("[output]\n", f'[restart]\nj_file = "J.dat"\n\n[ray]\n{ray}\n\n[output]\ndir = "{outdir}"\n')]
+    return edits(*e)
+
+
+def old_pops(text):
+    """The active atom starts from the populations and rates of the main run."""
+    old = '{ file = "../../Atoms/CaII.atom", active = true, initial = "zero_radiation" }'
+    assert text.count(old) == 1, text
+    return text.replace(old, '{ file = "../../Atoms/CaII.atom", active = true, initial = "old_populations", '
+                             'populations_file = "pops.CA.out", radrate_file = "radrate.CA.out" }')
+
+
+def ref_run(case, main, rh, tag, mu, ascii_=False):
+    """The separate ray run of the direction mu from the files of main: its output directory."""
+    rd = copy_dir(work, f"ref_{tag}_{mu.replace(':', '_')}", main)
+    os.makedirs(os.path.join(rd, "rayfile"))
+    text = open(os.path.join(rd, "run.toml")).read()
+    text = old_pops(ray_ref_edits(case, mu, "rayfile", ascii_)(text))
+    with open(os.path.join(rd, "run.toml"), "w") as f:
+        f.write(text)
+    rr = execute(rh, rd, ["run.toml"])
+    ck.check(rr.ran, f"{tag}: the separate ray run of mu = {mu} ran", f"(status {rr.returncode})\n{rr.tail(15)}")
+    return os.path.join(rd, "rayfile")
+
+
+def ray_intensity(path, n):
+    """The n intensities of a 1-D ray file: muz, I[n], the int Nspect, big-endian XDR."""
+    raw = output.read_bytes(path)
+    assert len(raw) >= 8 + 8 * n + 4, (path, len(raw), n)
+    return output.doubles(raw, 8, n)
+
+
+def spectra(d):
+    return sorted(f for f in os.listdir(d) if f.startswith("spectrum_"))
+
+
+def same(d1, f1, d2, f2):
+    return os.path.exists(os.path.join(d1, f1)) and os.path.exists(os.path.join(d2, f2)) and filecmp.cmp(
+        os.path.join(d1, f1), os.path.join(d2, f2), shallow=False)
+
+
+def new_run(tag, case, edit_list, rh, files=(), copy_from=None, args=("run.toml",)):
+    d = tomlcases.setup(work, tag, case, "toml", edits=edit_list)
+    for f in files:
+        open(os.path.join(d, f), "w").close()
+    return d, execute(rh, d, list(args))
+
+
+def failed_run(tag, case, edit_list, rh, text, label, no_run=True):
+    """A run that must fail with status 70 and a message that has `text` (a string or a list of them)."""
+    d, r = new_run(tag, case, edit_list, rh)
+    texts = [text] if isinstance(text, str) else text
+    ck.check(r.returncode == EXIT_FATAL and all(t in r.stdout for t in texts), label,
+             f"(status {r.returncode}; wanted {texts})\n{r.tail(12)}")
+    if no_run:
+        ck.check(not os.path.exists(os.path.join(d, "spectrum.out")) and not os.path.exists(os.path.join(d, "J.dat")),
+                 f"{label}: nothing was computed")
+    return d
+
+
+def ray_names(d):
+    return [f for f in os.listdir(d) if f.startswith("spectrum_")]
+
+
+plain_status = {}  # the status of the run without rays, per case
+
+
+def check_case(case):
+    geom = tomlcases.geometry(case)
+    g = {"plane_1d": "1d", "plane_2d": "2d"}[geom]
+    rh = prog(a.rh, g)
+    dirs = DIRS[case]
+    ascii_ = (case == "1d_nofield")
+    names = {dirs[0]: "mu05"} if case == "1d_nofield" else {}
+
+    # --- the main run without rays: the reference of the files of the run and of the separate ray runs
+    plain, r = new_run(f"{case}_plain", case, [main_edits(case)], rh)
+    ck.check(r.ran, f"{case}: the main run ran", f"(status {r.returncode})\n{r.tail(15)}")
+    if not r.ran:
+        return
+    plain_status[case] = r.returncode
+    ref = {mu: ref_run(case, plain, rh, case, mu, ascii_=(ascii_ and mu in names)) for mu in dirs}
+
+    # --- the run with the rays
+    tables = [entry(case, mu, name=names.get(mu), ascii_=(ascii_ and mu in names)) for mu in dirs]
+    d, r = new_run(f"{case}_rays", case, [main_edits(case), lambda t: with_rays(t, tables)], rh)
+    ck.check(r.returncode in RAN and "Ray 1 of" in r.stdout, f"{case}: the run with {len(dirs)} rays ran",
+             f"(status {r.returncode})\n{r.tail(15)}")
+    ck.check(r.returncode == plain_status[case], f"{case}: its status is that of the run without rays")
+    for mu in dirs:
+        rname = spectra(ref[mu])[0]
+        got = names.get(mu, rname)
+        ck.check(same(d, got, ref[mu], rname),
+                 f"{case}: mu = {mu}: the ray of the run ({got}) is the separate ray run's {rname}, byte for byte")
+        if ascii_ and mu in names:
+            ck.check(same(d, names[mu] + ".asc", ref[mu], rname + ".asc"),
+                     f"{case}: mu = {mu}: the ASCII table of the named ray is <name>.asc, and the separate run's")
+    # the run's own files: those of the plain run
+    own = sorted(f for f in os.listdir(plain) if f not in ("out.log", "stats.toml", "run.toml") and os.path.isfile(os.path.join(plain, f)))
+    got = sorted(f for f in os.listdir(d) if f not in ("out.log", "stats.toml", "run.toml") and os.path.isfile(os.path.join(d, f))
+                 and not f.startswith("spectrum_") and f not in [n + ".asc" for n in names.values()] + list(names.values()))
+    ck.check(got == own, f"{case}: the files of the run with rays are those of the run without, and the rays", f"{got}\n{own}")
+    for f in own:
+        ck.check(same(d, f, plain, f), f"{case}: {f} is that of the run without rays")
+    st = open(os.path.join(d, "stats.toml")).read()
+    ck.check('"Ray"' in st or "Ray" in st, f"{case}: stats.toml of the run with rays has the stage Ray")
+    return plain, rh
+
+
+def measure_gauss(plain, rh, case):
+    """Test 3: a ray at one of the main run's quadrature directions, given to full double precision."""
+    raw = output.read_bytes(os.path.join(plain, "geometry.out"))
+    top, nrays, ndep = struct.unpack(">3i", raw[:12])
+    mu = list(struct.unpack(f">{nrays}d", raw[12:12 + 8 * nrays]))
+    lam, I = output.read_spectrum(os.path.join(plain, "spectrum.out"), nrays)
+    # the direction in the middle: its ray in the run with a ray at that mu
+    k = nrays // 2
+    d, r = new_run("gauss", case, [main_edits(case), lambda t: with_rays(t, [entry(case, repr(mu[k]), waves="[]")])], rh)
+    ck.check(r.returncode in RAN, "gauss: the run with a ray at a quadrature direction ran",
+             f"(status {r.returncode})\n{r.tail(15)}")
+    f = spectra(d)
+    ck.check(len(f) == 1, "gauss: one ray file", str(f))
+    if len(f) != 1:
+        return
+    ray = ray_intensity(os.path.join(d, f[0]), len(lam))
+    rel = max(abs(ray[i] - I[i][k]) / abs(I[i][k]) for i in range(len(lam)))
+    ck.report(rel <= 1e-6, f"gauss: mu[{k}] = {mu[k]!r}: the ray of the run against the emergent intensity of the main:"
+                           f" largest relative difference {rel:.3e} (tolerance 1e-6)")
+
+
+def stop_case(rh):
+    d, r = new_run("stop", "1d_nofield", [main_edits("1d_nofield"),
+                                           lambda t: with_rays(t, [entry("1d_nofield", m) for m in DIRS["1d_nofield"]])],
+                   rh, files=("STOP_RH",))
+    ck.check(r.returncode in RAN, "stop: a run with the stop file present ended with a status of a stop",
+             f"(status {r.returncode})\n{r.tail(15)}")
+    ck.check("Stopping iterations because file STOP_RH is present" in r.stdout and r.stdout.count("Iteration") <= 3,
+             "stop: the run stopped after one iteration", r.tail(20))
+    ck.check("not running the 3 remaining rays" in r.stdout and not spectra(d),
+             "stop: the rays are skipped with a warning and none is written", r.tail(20))
+    ck.check(os.path.exists(os.path.join(d, "spectrum.out")) and os.path.exists(os.path.join(d, "stats.toml")),
+             "stop: the outputs of the run and stats.toml are written")
+
+
+def lean_case(rh):
+    lean = [edits(("brs = true\n", ""), ("metals = true\n", ""), ("molecules = true\n", ""),
+                  ("radrate = true\n", ""), ("collrate = true\n", ""), ("damping = true\n", ""),
+                  ('j_file = "J.dat"\n', ""))]
+    case = "1d_nofield"
+    p, r0 = new_run("lean_plain", case, [main_edits(case)] + lean, rh)
+    d, r = new_run("lean", case, [main_edits(case)] + lean + [lambda t: with_rays(t, [entry(case, m) for m in DIRS[case][:2]])], rh)
+    ck.check(r0.ran and r.returncode in RAN and len(spectra(d)) == 2, "lean: a memory-store run without a J file has its two rays",
+             f"(status {r.returncode})\n{r.tail(15)}")
+    left = [f for f in os.listdir(d) if f in ("J.dat", "J20.out", "Imu.dat", "background.dat", "brs.out", "Jgas.dat")
+            or f.startswith("PRD_")]
+    ck.check(not left, "lean: no J.dat, Imu.dat, background.dat or PRD weights file is left", str(left))
+    # (the radrate and populations files of an active atom with PRD lines are written by the run itself)
+    more = sorted(set(os.listdir(d)) - set(os.listdir(p)))
+    ck.check(more == ["spectrum_0.50", "spectrum_0.80"], "lean: the rays add their two files and no other", str(more))
+    ck.check(os.path.exists(os.path.join(d, "spectrum.out")), "lean: spectrum.out is there")
+
+
+def ray_mode_case(plain, rh, case):
+    dirs = DIRS[case]
+    tag = f"raymode_{case}"
+    rd = copy_dir(work, tag, plain)
+    os.makedirs(os.path.join(rd, "rayfile"))
+    text = open(os.path.join(rd, "run.toml")).read()
+    e = [("[run]\n", '[run]\nmode = "ray"\n'), ("[output]\n", '[restart]\nj_file = "J.dat"\n\n[output]\ndir = "rayfile"\n')]
+    text = old_pops(edits(*e)(text))
+    text = with_rays(text, [entry(case, mu, name=("m" + str(i) if case == "1d_nofield" and i == 1 else None))
+                            for i, mu in enumerate(dirs)])
+    with open(os.path.join(rd, "run.toml"), "w") as f:
+        f.write(text)
+    r = execute(rh, rd, ["run.toml"])
+    ck.check(r.ran, f"{case}: ray mode with [[output.rays]] ran", f"(status {r.returncode})\n{r.tail(15)}")
+    for i, mu in enumerate(dirs):
+        refd = ref_run(case, plain, rh, f"{case}m", mu)
+        rname = spectra(refd)[0]
+        got = "m1" if (case == "1d_nofield" and i == 1) else rname
+        ck.check(same(os.path.join(rd, "rayfile"), got, refd, rname),
+                 f"{case}: ray mode, [[output.rays]] mu = {mu}: the file is that of the [ray] run, byte for byte")
+
+
+def error_cases(rh):
+    case = "1d_nofield"
+    R = lambda *m: (lambda t: with_rays(t, [entry(case, x) if isinstance(x, str) else x[0] for x in m]))
+    one = lambda t: with_rays(t, [entry(case, "0.5")])
+
+    # --- read time
+    failed_run("e_both", case, [edits(("[run]\n", '[run]\nmode = "ray"\n'),
+                                      ("[output]\n", '[restart]\nj_file = "J.dat"\n\n[ray]\nmuz = 0.5\n\n[output]\n')), one], rh,
+               "[ray] and [[output.rays]] are both given", "error: [ray] with [[output.rays]]")
+    failed_run("e_full", case, [edits(('angle_dependence = "averaged"', 'angle_dependence = "full"')), one], rh,
+               ["prd.angle_dependence = \"full\"", "N-78"], "error: [[output.rays]] with prd.angle_dependence = full")
+    for tag, nm, text in (("empty", "", "is an empty string"), ("long", "x" * 64, "longer than 63"),
+                          ("slash", "a/b", "has a '/'"), ("fixed", "spectrum.out", "is the name of an output of the run"),
+                          ("jfile", "J.dat", "is the name of an output of the run")):
+        failed_run(f"e_name_{tag}", case, [lambda t, nm=nm: with_rays(t, [entry(case, "0.5", name=nm)])], rh,
+                   text, f"error: name {tag}")
+    failed_run("e_dupname", case, [lambda t: with_rays(t, [entry(case, "0.5", name="x"), entry(case, "0.8", name="x")])], rh,
+               "is the name of output.rays[1] as well", "error: two rays named alike")
+    failed_run("e_range", case, [lambda t: with_rays(t, [entry(case, "1.5")])], rh,
+               "output.rays[1].muz = 1.5 does not lie in the interval (0, 1]", "error: muz out of range")
+    failed_run("e_nomu", case, [lambda t: with_rays(t, ["[[output.rays]]\nname = \"a\"\n"])], rh,
+               "output.rays[1].muz is required in plane_1d", "error: no muz")
+    failed_run("e_mux", case, [lambda t: with_rays(t, ["[[output.rays]]\nmuz = 0.5\nmux = 0.1\n"])], rh,
+               "output.rays[1].mux is for plane_2d and plane_3d only", "error: mux in plane_1d")
+    failed_run("e_key", case, [lambda t: with_rays(t, ["[[output.rays]]\nmuz = 0.5\nfoo = 1\n"])], rh,
+               "unknown key \"foo\" in output.rays[1]", "error: unknown key")
+    failed_run("e_gcheck", case, [edits(("[run]\n", '[run]\nmode = "gcheck"\n')), one], rh,
+               "[[output.rays]] is for run.mode = \"run\" and \"ray\"", "error: [[output.rays]] in gcheck mode")
+    failed_run("e_2d", "2d", [lambda t: with_rays(t, ["[[output.rays]]\nmux = 0.9\nmuz = 0.9\n"])], prog(a.rh, "2d"),
+               "inconsistent: mux^2 + muz^2", "error: 2-D mux^2 + muz^2 above 1")
+
+    # --- before the work
+    failed_run("e_same", case, [main_edits(case), R("0.5", "0.5")], rh,
+               "output.rays[1] and output.rays[2] write the same file, \"spectrum_0.50\"",
+               "error: two rays of the same direction")
+    failed_run("e_samename", case, [main_edits(case), lambda t: with_rays(t, [entry(case, "0.5"), entry(case, "0.8", name="spectrum_0.50")])],
+               rh, "write the same file, \"spectrum_0.50\"", "error: a name that is the default name of another ray")
+    failed_run("e_asc", case, [main_edits(case), lambda t: with_rays(t, [entry(case, "0.5", ascii_=True), entry(case, "0.8", name="spectrum_0.50.asc")])],
+               rh, "write the same file, \"spectrum_0.50.asc\"", "error: a name that is the ASCII table of another ray")
+    for tag, nm in (("atom", "atom.CA.out"), ("pops", "pops.CA.out"), ("radrate", "radrate.CA.out")):
+        failed_run(f"e_{tag}", case, [main_edits(case), lambda t, nm=nm: with_rays(t, [entry(case, "0.5", name=nm)])], rh,
+                   f"the file \"{nm}\" is the name of an output of the run", f"error: name {nm} derived from a species")
+
+
+def failing_ray(rh):
+    case = "1d_nofield"
+    d, r = new_run("failray", case, [main_edits(case), lambda t: with_rays(t, [entry(case, "0.5"), entry(case, "0.8", waves="[100000]"),
+                                                                          entry(case, "0.3")])], rh)
+    ck.check(r.returncode == EXIT_FATAL and "output.rays[2]" in r.stdout and "Illegal value of wave_index" in r.stdout,
+             "failing ray: the status is 70 and the message names the ray and its error",
+             f"(status {r.returncode})\n{r.tail(12)}")
+    ck.check(os.path.exists(os.path.join(d, "spectrum.out")) and os.path.exists(os.path.join(d, "J.dat")) and
+             os.path.exists(os.path.join(d, "stats.toml")), "failing ray: the outputs of the run and stats.toml are written")
+    ck.check(spectra(d) == ["spectrum_0.50"], "failing ray: the ray before it is written, the ones after are not", str(spectra(d)))
+
+
+def measure_iteration(rh):
+    """B-112: a main with solve_ne = iteration, its in-run ray against a separate ray run (file store)."""
+    case = "1d_nofield"
+    ed = [edits(('[storage.prd_weights]\nstore = "file"', '[storage.prd_weights]\nstore = "memory"'),
+                ('[storage.imu]\nstore = "file"', '[storage.imu]\nstore = "memory"'),
+                ("[data]", '[chemistry]\nsolve_ne = "iteration"\n\n[data]'),
+                ("[solver]\nn_max_iter = 3\niter_limit = 1.0e-2", "[solver]\nn_max_iter = 200\niter_limit = 1.0e-7")),
+          lambda t: with_rays(t, [entry(case, "0.5")])]
+    d, r = new_run("meas_iter", case, ed, rh)
+    print(f"measure: main solve_ne = iteration with a ray: status {r.returncode}")
+    rd = copy_dir(work, "meas_iter_ref", d)
+    os.makedirs(os.path.join(rd, "rayfile"))
+    text = open(os.path.join(rd, "run.toml")).read()
+    text = text[:text.index("[[output.rays]]")]
+    e = [("[run]\n", '[run]\nmode = "ray"\n'),
+         ("[output]\n", '[restart]\nj_file = "J.dat"\n\n[ray]\nmuz = 0.5\n\n[output]\ndir = "rayfile"\n'),
+         ('solve_ne = "iteration"', 'solve_ne = "none"')]
+    text = old_pops(edits(*e)(text))
+    with open(os.path.join(rd, "run.toml"), "w") as f:
+        f.write(text)
+    rr = execute(rh, rd, ["run.toml"])
+    print(f"measure: separate ray run: status {rr.returncode}")
+    if not (r.ran and rr.ran):
+        print(rr.tail(15))
+        return
+    n = len(output.read_spectrum(os.path.join(d, "spectrum.out"), 5)[0])
+    x = ray_intensity(os.path.join(d, "spectrum_0.50"), n)
+    y = ray_intensity(os.path.join(rd, "rayfile", "spectrum_0.50"), n)
+    rel = max(abs(u - v) / abs(u) for u, v in zip(x, y))
+    print(f"measure: solve_ne = iteration: largest relative difference of the in-run ray and the separate ray run: {rel:.3e}")
+
+
+res = {}
+for case_ in ("1d_nofield", "2d"):
+    out_ = check_case(case_)
+    if out_:
+        res[case_] = out_
+if "1d_nofield" in res:
+    plain, rh1 = res["1d_nofield"]
+    measure_gauss(plain, rh1, "1d_nofield")
+    ray_mode_case(plain, rh1, "1d_nofield")
+if "2d" in res:
+    plain2, rh2 = res["2d"]
+    ray_mode_case(plain2, rh2, "2d")
+stop_case(prog(a.rh, "1d"))
+lean_case(prog(a.rh, "1d"))
+error_cases(prog(a.rh, "1d"))
+failing_ray(prog(a.rh, "1d"))
+if measure:
+    measure_iteration(prog(a.rh, "1d"))
+ck.finish("output_rays", work)

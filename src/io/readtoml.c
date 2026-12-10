@@ -100,9 +100,12 @@ typedef struct {
 	const toml_datum_t **val;         /* per key of tomlKeys: where it is in the document */
 	char (*str)[MAX_VALUE_LENGTH];    /* its value as the legacy setter wants it */
 	bool_t             *tablePresent; /* per table of tomlTables */
-	const toml_datum_t *atomsAt, *moleculesAt;
+	const toml_datum_t *atomsAt, *moleculesAt, *raysAt;
 	SpeciesTmp         *atoms, *molecules;
 	int                 Natoms, Nmolecules;
+	RayOptions         *rays; /* [[output.rays]], checked (readOutputRays) */
+	int                 Nrays;
+	const toml_datum_t *raysFirst; /* where the first entry is */
 
 	char  *errors; /* the problems found, one per line */
 	size_t errorsLen;
@@ -383,6 +386,10 @@ static void walk(Doc *D, const toml_datum_t *tab, const char *path)
 			D->moleculesAt = d;
 			continue;
 		}
+		if (!strcmp(full, "output.rays")) {
+			D->raysAt = d;
+			continue;
+		}
 		if (tomlTable(full) != NULL) {
 			if (d->type != TOML_TABLE) {
 				problem(D, d, "\"%s\" is a table, not %s", full, typeName(d));
@@ -634,6 +641,239 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 	return arr->u.arr.size;
 }
 /* ------- end ---------------------------- readSpecies ------------- */
+
+/* ------- begin -------------------------- readOutputRays ---------- */
+
+static bool_t rayTablePresent(const Doc *D)
+{
+	int t;
+
+	for (t = 0; t < tomlNtables; t++)
+		if (!strcmp(tomlTables[t].name, "ray")) return D->tablePresent[t];
+	return FALSE;
+}
+
+static const char *const rayEntryKeys[] = {"mux", "muy", "muz", "wavelengths", "ascii_table", "name", NULL};
+
+/* [[output.rays]] (Q-80 b): an array of tables, one direction each, with
+   the keys of [ray] (the direction per geometry, wavelengths, ascii_table
+   in 1-D) and name. The rules of the direction are those of ray.input
+   (rayCosineFaults); the file names are checked against each other and the
+   outputs of the run (rayNameProblem). Run mode and ray mode only; not with
+   [ray]; in run mode not with prd.angle_dependence = "full" (the ray of a
+   state has no Imu, N-78) -- ------------------------------------- */
+
+static void rayEntryProblem(Doc *D, const toml_datum_t *at, int n, const char *key, const char *fmt, ...)
+	__attribute__((format(printf, 5, 6)));
+
+static void rayEntryProblem(Doc *D, const toml_datum_t *at, int n, const char *key, const char *fmt, ...)
+{
+	char    text[MAX_LINE_SIZE];
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(text, sizeof(text), fmt, ap);
+	va_end(ap);
+	problem(D, at, "output.rays[%d].%s %s", n + 1, key, text);
+}
+
+static void readOutputRays(Doc *D)
+{
+	const toml_datum_t *arr  = D->raysAt;
+	const int           mode = D->rh->commandline.mode;
+	const char *const   what = "output.rays";
+	char                keys[MAX_LINE_SIZE];
+	const char         *configured[8];
+	int                 n, i, m;
+
+	if (arr == NULL) return;
+	if (arr->type != TOML_ARRAY) {
+		problem(D, arr, "%s must be an array of tables, not %s", what, typeName(arr));
+		return;
+	}
+	if (arr->u.arr.size == 0) {
+		problem(D, arr, "%s is an empty array: omit it for no rays", what);
+		return;
+	}
+	if (mode == RUN_MODE_GCHECK) {
+		problem(D, arr, "[[output.rays]] is for run.mode = \"run\" and \"ray\" (this run's mode is \"gcheck\")");
+		return;
+	}
+	if (rayTablePresent(D))
+		problem(D, arr, "[ray] and [[output.rays]] are both given: [ray] is the one direction of a ray run, [[output.rays]]"
+						" the directions of a run (or several of a ray run): give one of them");
+	{
+		const toml_datum_t *dPrd = get(D, "prd.angle_dependence");
+
+		if (mode == RUN_MODE_RUN && dPrd != NULL && !strcmp(dPrd->u.s, "full"))
+			problem(D, arr,
+					"[[output.rays]] with prd.angle_dependence = \"full\" in run mode: a ray of the state of the run needs"
+					" the angle-dependent intensities of the run, which are not taken from the state yet (N-78)");
+	}
+
+	D->Nrays     = arr->u.arr.size;
+	D->rays      = (RayOptions *) callocOrAbort(D->Nrays, sizeof(RayOptions));
+	D->raysFirst = &arr->u.arr.elem[0];
+
+	{
+		/* --- The outputs the configuration names -- ----------------- */
+
+		static const char *const keyNames[] = {"output.atmos_file", "output.geometry_file", "output.spectrum_file",
+											   "output.opacity_file", "output.j_file", "output.jgas_file"};
+		int                      c          = 0;
+
+		for (m = 0; m < 6; m++)
+			if (get(D, keyNames[m]) != NULL) configured[c++] = get(D, keyNames[m])->u.s;
+		configured[c] = NULL;
+	}
+
+	for (n = 0; n < D->Nrays; n++) {
+		const toml_datum_t *e    = &arr->u.arr.elem[n];
+		RayOptions         *r    = &D->rays[n];
+		const toml_datum_t *dMux = NULL, *dMuy = NULL, *dMuz = NULL, *dWaves = NULL, *dAscii = NULL, *dName = NULL;
+
+		if (e->type != TOML_TABLE) {
+			problem(D, e, "%s[%d] must be a table such as { muz = 0.5 }, not %s", what, n + 1, typeName(e));
+			continue;
+		}
+		for (i = 0; i < e->u.tab.size; i++) {
+			const char         *name = e->u.tab.key[i];
+			const toml_datum_t *v    = &e->u.tab.value[i];
+
+			if (!strcmp(name, "mux"))
+				dMux = v;
+			else if (!strcmp(name, "muy"))
+				dMuy = v;
+			else if (!strcmp(name, "muz"))
+				dMuz = v;
+			else if (!strcmp(name, "wavelengths"))
+				dWaves = v;
+			else if (!strcmp(name, "ascii_table"))
+				dAscii = v;
+			else if (!strcmp(name, "name"))
+				dName = v;
+			else {
+				listStrings(keys, sizeof(keys), rayEntryKeys);
+				problem(D, v, "unknown key \"%s\" in %s[%d]; the keys of an entry are %s", name, what, n + 1, keys);
+			}
+		}
+
+		/* --- The direction: the keys of the geometry, as ray.* -- ---- */
+
+		{
+			struct {
+				const char         *key;
+				const toml_datum_t *d;
+				unsigned            geom;
+				double             *to;
+			} dir[]   = {{"mux", dMux, G2 | G3, &r->mux}, {"muy", dMuy, G3, &r->muy}, {"muz", dMuz, G1 | G2, &r->muz}};
+			bool_t ok = TRUE;
+
+			for (m = 0; m < 3; m++) {
+				if (dir[m].d == NULL) {
+					if (D->geom & dir[m].geom) {
+						rayEntryProblem(D, e, n, dir[m].key, "is required in %s", geomName(D->geom));
+						ok = FALSE;
+					}
+					continue;
+				}
+				if (!(dir[m].geom & D->geom)) {
+					rayEntryProblem(D, dir[m].d, n, dir[m].key, "is for %s only (this program is for %s)",
+									geomName(dir[m].geom), geomName(D->geom));
+					ok = FALSE;
+				} else if (dir[m].d->type != TOML_INT64 && dir[m].d->type != TOML_FP64) {
+					rayEntryProblem(D, dir[m].d, n, dir[m].key, "must be a number, not %s", typeName(dir[m].d));
+					ok = FALSE;
+				} else if (!isfinite(number(dir[m].d))) {
+					rayEntryProblem(D, dir[m].d, n, dir[m].key, "must be a finite number");
+					ok = FALSE;
+				} else
+					*dir[m].to = number(dir[m].d);
+			}
+			if (ok) {
+				double   sumsq;
+				unsigned faults = rayCosineFaults(D->rh->model.topology, r, &sumsq);
+
+				if (faults & RAY_FAULT_MUX)
+					rayEntryProblem(D, dMux, n, "mux", "= %g does not lie in the interval (-1, 1)", r->mux);
+				if (faults & RAY_FAULT_MUY)
+					rayEntryProblem(D, dMuy, n, "muy", "= %g does not lie in the interval (-1, 1)", r->muy);
+				if (faults & RAY_FAULT_MUZ)
+					rayEntryProblem(D, dMuz, n, "muz", "= %g does not lie in the interval (0, 1]", r->muz);
+				if (faults & RAY_FAULT_SUMSQ) {
+					if (D->geom == G2)
+						problem(D, dMux,
+								"output.rays[%d]: mux = %.12g and muz = %.12g are inconsistent: mux^2 + muz^2 = %.12g exceeds 1",
+								n + 1, r->mux, r->muz, sumsq);
+					else
+						problem(D, dMux,
+								"output.rays[%d]: mux = %.12g and muy = %.12g leave no upward component: mux^2 + muy^2 ="
+								" %.12g is not below 1",
+								n + 1, r->mux, r->muy, sumsq);
+				}
+				if (!faults) rayDeriveCosines(D->rh->model.topology, r);
+			}
+		}
+
+		/* --- The wavelengths, ascii_table and the name -- ----------- */
+
+		if (dWaves != NULL) {
+			if (dWaves->type != TOML_ARRAY)
+				rayEntryProblem(D, dWaves, n, "wavelengths", "must be an array of integers, not %s", typeName(dWaves));
+			else {
+				bool_t ok = TRUE;
+
+				for (i = 0; i < dWaves->u.arr.size; i++) {
+					const toml_datum_t *w = &dWaves->u.arr.elem[i];
+
+					if (w->type != TOML_INT64 || w->u.int64 < INT_MIN || w->u.int64 > INT_MAX) {
+						rayEntryProblem(D, w, n, "wavelengths", "must be an array of integers (as ray.wavelengths)");
+						ok = FALSE;
+						break;
+					}
+				}
+				if (ok) {
+					r->wavelengthsInFile = TRUE;
+					r->Nspect            = dWaves->u.arr.size;
+					if (r->Nspect > 0) {
+						r->wave_index = (int *) mallocOrAbort(r->Nspect * sizeof(int));
+						for (i = 0; i < r->Nspect; i++) r->wave_index[i] = intOf(&dWaves->u.arr.elem[i]);
+					}
+				}
+			}
+		}
+		if (dAscii != NULL) {
+			if (!(D->geom & G1))
+				rayEntryProblem(D, dAscii, n, "ascii_table", "is for %s only (this program is for %s)", geomName(G1),
+								geomName(D->geom));
+			else if (dAscii->type != TOML_BOOLEAN)
+				rayEntryProblem(D, dAscii, n, "ascii_table", "must be a boolean (true or false), not %s", typeName(dAscii));
+			else {
+				r->asciiInFile = TRUE;
+				r->ascii_table = dAscii->u.boolean;
+			}
+		}
+		if (dName != NULL) {
+			if (dName->type != TOML_STRING)
+				rayEntryProblem(D, dName, n, "name", "must be a string, not %s", typeName(dName));
+			else {
+				const char *bad = rayNameProblem(dName->u.s, configured);
+
+				if (bad != NULL)
+					rayEntryProblem(D, dName, n, "name", "= \"%s\" %s", dName->u.s, bad);
+				else {
+					snprintf(r->name, sizeof(r->name), "%s", dName->u.s);
+					for (m = 0; m < n; m++)
+						if (!strcmp(D->rays[m].name, r->name))
+							rayEntryProblem(D, dName, n, "name", "= \"%s\" is the name of output.rays[%d] as well",
+											r->name, m + 1);
+				}
+			}
+		}
+		r->read = TRUE;
+	}
+}
+/* ------- end ---------------------------- readOutputRays ---------- */
 
 /* ------- begin -------------------------- checkAngles ------------- */
 
@@ -900,15 +1140,6 @@ static void checkRunTable(Doc *D)
    ray.wavelengths are checked against the wavelength grid when it is
    made (ray.c) -- ---------------------------------------------- */
 
-static bool_t rayTablePresent(const Doc *D)
-{
-	int t;
-
-	for (t = 0; t < tomlNtables; t++)
-		if (!strcmp(tomlTables[t].name, "ray")) return D->tablePresent[t];
-	return FALSE;
-}
-
 static void checkRay(Doc *D)
 {
 	const toml_datum_t *first = NULL, *mux = get(D, "ray.mux"), *muy = get(D, "ray.muy"),
@@ -926,33 +1157,47 @@ static void checkRay(Doc *D)
 		return;
 	}
 
+	if (D->raysAt != NULL) {
+		/* --- The directions are in [[output.rays]] (readOutputRays) -- */
+
+		if (get(D, "restart.j_file") == NULL)
+			problem(D, NULL, "run.mode = \"ray\" needs restart.j_file: ray mode starts from the J of an earlier run"
+							 " (solveray set STARTING_J = OLD_J itself)");
+		return;
+	}
 	if (D->geom & (G1 | G2) && muz == NULL)
 		problem(D, NULL, "ray.muz is required in ray mode in %s", geomName(D->geom));
 	if (D->geom & (G2 | G3) && mux == NULL)
 		problem(D, NULL, "ray.mux is required in ray mode in %s", geomName(D->geom));
 	if (D->geom & G3 && muy == NULL) problem(D, NULL, "ray.muy is required in ray mode in plane_3d");
 
-	if (muz != NULL && (D->geom & (G1 | G2)) && !(number(muz) > 0.0 && number(muz) <= 1.0))
-		problem(D, muz, "ray.muz = %g does not lie in the interval (0, 1]", number(muz));
-	if (mux != NULL && (D->geom & (G2 | G3)) && !(number(mux) > -1.0 && number(mux) < 1.0))
-		problem(D, mux, "ray.mux = %g does not lie in the interval (-1, 1)", number(mux));
-	if (muy != NULL && (D->geom & G3) && !(number(muy) > -1.0 && number(muy) < 1.0))
-		problem(D, muy, "ray.muy = %g does not lie in the interval (-1, 1)", number(muy));
-	if (D->geom == G2 && mux != NULL && muz != NULL) {
-		double sumsq = SQ(number(mux)) + SQ(number(muz));
+	/* --- The ranges: the rules of ray.input (rayCosineFaults) -- ---- */
 
-		if (sumsq > 1.0 + MU_SUMSQ_TOL)
-			problem(D, mux, "ray.mux = %.12g and ray.muz = %.12g are inconsistent: mux^2 + muz^2 = %.12g exceeds 1",
-					number(mux), number(muz), sumsq);
-	}
-	if (D->geom == G3 && mux != NULL && muy != NULL) {
-		double sumsq = SQ(number(mux)) + SQ(number(muy));
+	if ((muz != NULL || !(D->geom & (G1 | G2))) && (mux != NULL || !(D->geom & (G2 | G3))) &&
+		(muy != NULL || !(D->geom & G3))) {
+		RayOptions ray;
+		double     sumsq;
+		unsigned   faults;
 
-		if (sumsq >= 1.0)
-			problem(D, mux,
-					"ray.mux = %.12g and ray.muy = %.12g leave no upward component: mux^2 + muy^2 = %.12g is not"
-					" below 1",
-					number(mux), number(muy), sumsq);
+		memset(&ray, 0, sizeof(ray));
+		if (muz != NULL) ray.muz = number(muz);
+		if (mux != NULL) ray.mux = number(mux);
+		if (muy != NULL) ray.muy = number(muy);
+		faults = rayCosineFaults(D->rh->model.topology, &ray, &sumsq);
+		if (faults & RAY_FAULT_MUZ) problem(D, muz, "ray.muz = %g does not lie in the interval (0, 1]", ray.muz);
+		if (faults & RAY_FAULT_MUX) problem(D, mux, "ray.mux = %g does not lie in the interval (-1, 1)", ray.mux);
+		if (faults & RAY_FAULT_MUY) problem(D, muy, "ray.muy = %g does not lie in the interval (-1, 1)", ray.muy);
+		if (faults & RAY_FAULT_SUMSQ) {
+			if (D->geom == G2)
+				problem(D, mux,
+						"ray.mux = %.12g and ray.muz = %.12g are inconsistent: mux^2 + muz^2 = %.12g exceeds 1",
+						ray.mux, ray.muz, sumsq);
+			else
+				problem(D, mux,
+						"ray.mux = %.12g and ray.muy = %.12g leave no upward component: mux^2 + muy^2 = %.12g is not"
+						" below 1",
+						ray.mux, ray.muy, sumsq);
+		}
 	}
 	if (get(D, "restart.j_file") == NULL)
 		problem(D, NULL, "run.mode = \"ray\" needs restart.j_file: ray mode starts from the J of an earlier run"
@@ -1389,7 +1634,7 @@ static rh_status apply(Doc *D)
 
 	/* --- The ray of ray mode -- ------------------------------------- */
 
-	if (rh->commandline.mode == RUN_MODE_RAY) {
+	if (rh->commandline.mode == RUN_MODE_RAY && D->raysAt == NULL) {
 		RayOptions *ray = &rh->options.ray;
 
 		if ((d = get(D, "ray.muz")) != NULL) ray->muz = number(d);
@@ -1410,6 +1655,12 @@ static rh_status apply(Doc *D)
 		ray->ascii_table = isTrue(D, "ray.ascii_table");
 		ray->read        = TRUE;
 	}
+
+	/* --- [[output.rays]]: the options own the entries from here -- --- */
+
+	rh->options.outputRays.entry = D->rays;
+	rh->options.outputRays.count = D->Nrays;
+	D->rays                      = NULL;
 
 	/* --- The lists --                                    -------------- */
 
@@ -1503,6 +1754,7 @@ static rh_status readDocument(RHState *rh, const char *file, toml_result_t res)
 	}
 	D.Natoms     = readSpecies(&D, D.atomsAt, TRUE, &D.atoms);
 	D.Nmolecules = readSpecies(&D, D.moleculesAt, FALSE, &D.molecules);
+	readOutputRays(&D);
 	if (D.Nerrors > 0) {
 		status = failWith(&D, "invalid configuration");
 		goto done;
@@ -1526,6 +1778,10 @@ done:
 	free(D.errors);
 	free(D.atoms);
 	free(D.molecules);
+	if (D.rays != NULL) {
+		for (k = 0; k < D.Nrays; k++) free(D.rays[k].wave_index); /* (the options own them once apply ran) */
+		free(D.rays);
+	}
 	free(D.val);
 	free(D.str);
 	free(D.tablePresent);

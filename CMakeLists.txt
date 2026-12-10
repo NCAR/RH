@@ -304,7 +304,7 @@ add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c)
 target_include_directories(rh_program_atmos PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
 target_link_libraries(rh_program_atmos PUBLIC rh_io)
 
-add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c)
+add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c ${RH_SRC}/program/outputrays.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
 target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_fpetraps)
 
@@ -513,6 +513,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(ray_imu ray_imu --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_state ray_state
       --rh $<TARGET_FILE:rh_main> --raystate $<TARGET_FILE:rh_raystatetest>)
+  rh_add_e2e(output_rays output_rays --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(run_stats run_stats --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(signals signals --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(output_writers output_writers
