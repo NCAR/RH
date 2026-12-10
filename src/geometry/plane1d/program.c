@@ -7,6 +7,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -24,6 +25,25 @@ static rh_status rescaleColumnMass_1D(RHState *rh)
 {
 	rh->solver.geometry->grid->scale = COLUMN_MASS;
 	return convertScales(rh, rh->solver.geometry);
+}
+
+/* --- The depth scale of a hydrostatic main run, for the ray state of that
+	   run (Q-80 a): its column mass, as rescaleColumnMass_1D leaves the
+	   main's, and the scale COLUMN_MASS, from which convertScales makes the
+	   others -- ----------------------------------------------------- */
+
+static rh_status adoptDepthScale_1D(RHState *to, const RHState *from)
+{
+	const Grid *gfrom = from->atmos.grid;
+	Grid       *gto   = to->atmos.grid;
+
+	if (gfrom->Ndep != gto->Ndep || gfrom->cmass == NULL || gto->cmass == NULL)
+		return Fail(to, RH_E_STATE, "adoptDepthScale",
+					"The depth scale of the main run (%d points) does not fit that of the ray state (%d points)",
+					gfrom->Ndep, gto->Ndep);
+	memcpy(gto->cmass, gfrom->cmass, (size_t) gto->Ndep * sizeof(double));
+	gto->scale = COLUMN_MASS;
+	return RH_OK;
 }
 
 /* --- Ray mode: one column, the file is named by muz, which heads it
@@ -59,6 +79,7 @@ const GeometryProgram geometryProgram1D = {.name                = "1-D plane-par
 										   .assign_boundary     = assignBoundary_1D,
 										   .convert_scales      = convertScales,
 										   .rescale_column_mass = rescaleColumnMass_1D,
+										   .adopt_depth_scale   = adoptDepthScale_1D,
 										   .free_geometry       = freeGeometry_1D,
 										   .free_grid           = freeGrid_1D,
 										   .ray_reads_boundary  = TRUE,

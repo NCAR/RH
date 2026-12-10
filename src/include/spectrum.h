@@ -73,6 +73,11 @@ typedef struct {
 										  as J and J20 (Q-77 b) */
 	bool_t imu_restored;               /* the program filled the Imu store from the file of an
 										  earlier run (rhReadRestart, imuRestartFills); initSolution does not reset it */
+	bool_t J_lent;                     /* J, J20 and their restart pointers belong to another state (Q-80 a: the ray
+										  state is lent the J and J20 of the main run): initSolution adopts them as
+										  before, but nothing here frees them. Set by the program with J_restart,
+										  for a state that owns no J of its own; read through releaseJ and
+										  releaseJRestart (freerun.c) */
 	int  NJgasFixed;                   /* number of rows of Jgas_fixed (N-27) */
 	int *PRDrow;                       /* N-27: -1 wavelength without PRD line, else the row of Jgas_fixed
 										  of a PRD wavelength a wavelength without PRD line can reach,
@@ -94,6 +99,12 @@ void                   addtoGamma(RHState *rh, int nspect, double wmu, double *P
 void                   addtoRates(RHState *rh, int nspect, int mu, bool_t to_obs, double wmu,
 								  double *I, bool_t redistribute);
 RH_NODISCARD rh_status initScatter(RHState *rh);
+
+/* --- J, J20 and the restart copies: freed, unless the state was lent
+	   them (radiation.J_lent, Q-80 a), which are then only let go (freerun.c) -- */
+
+void releaseJ(RHState *rh);
+void releaseJRestart(RHState *rh);
 
 void StokesK(RHState *rh, int nspect, int k, double chi_I, double K[4][4]);
 void addtoCoupling(RHState *rh, int nspect);

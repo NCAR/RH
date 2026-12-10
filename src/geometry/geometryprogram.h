@@ -70,6 +70,13 @@ typedef struct GeometryProgram {
 	   NULL in 2-D and 3-D */
 	RH_NODISCARD rh_status (*rescale_column_mass)(RHState *rh);
 
+	/* the depth scale a hydrostatic main run left (Q-80 a): a ray state of that run takes
+	   it from the main state, `from`, instead of making its own from the atmosphere file
+	   (1-D: the column mass, and the scale set to COLUMN_MASS, as rescale_column_mass
+	   leaves them); called by the ray state after its atmosphere is read, only when
+	   from is hydrostatic. NULL in 2-D and 3-D, which have no hydrostatic equilibrium */
+	RH_NODISCARD rh_status (*adopt_depth_scale)(RHState *to, const RHState *from);
+
 	/* freeGeometry, then freeGrid, then freeRun; both NULL-safe */
 	void (*free_geometry)(RHState *rh, struct Geometry *geometry);
 	void (*free_grid)(RHState *rh);

@@ -58,6 +58,37 @@ static void freeMatrixNull(RHState *rh, double ***m)
 
 /* ------- end ---------------------------- freeMatrixNull.c -------- */
 
+/* ------- begin -------------------------- releaseJ.c -------------- */
+
+/* --- J and J20, and the matrices a restart attached for initSolution to
+	   adopt (J_restart, J20_restart): freed, unless the state was lent them
+	   (radiation.J_lent: the ray state of a run, Q-80 a). A lent matrix is
+	   the lender's, with its row pointers: let go of, not freed. A state
+	   owns either all of them or none -- ---------------------------- */
+
+void releaseJ(RHState *rh)
+{
+	if (rh->solver.radiation.J_lent) {
+		rh->solver.radiation.J   = NULL;
+		rh->solver.radiation.J20 = NULL;
+		return;
+	}
+	freeMatrixNull(rh, &rh->solver.radiation.J);
+	freeMatrixNull(rh, &rh->solver.radiation.J20);
+}
+
+void releaseJRestart(RHState *rh)
+{
+	if (rh->solver.radiation.J_lent) {
+		rh->solver.radiation.J_restart   = NULL;
+		rh->solver.radiation.J20_restart = NULL;
+		return;
+	}
+	freeMatrixNull(rh, &rh->solver.radiation.J_restart);
+	freeMatrixNull(rh, &rh->solver.radiation.J20_restart);
+}
+/* ------- end ---------------------------- releaseJ.c -------------- */
+
 /* ------- begin -------------------------- freeSolverLayout.c ------ */
 
 static void freeSolverLayout(RHState *rh)
@@ -147,13 +178,11 @@ void freeSolver(RHState *rh)
 {
 	/* --- Radiation field and its files --          -------------- */
 
-	freeMatrixNull(rh, &rh->solver.radiation.J);
-	freeMatrixNull(rh, &rh->solver.radiation.J20);
+	releaseJ(rh);
 	freeMatrixNull(rh, &rh->solver.radiation.Jgas);
 	freeMatrixNull(rh, &rh->solver.radiation.Jgas_fixed);
 	freeMatrixNull(rh, &rh->solver.radiation.Jgas_restart);
-	freeMatrixNull(rh, &rh->solver.radiation.J_restart);
-	freeMatrixNull(rh, &rh->solver.radiation.J20_restart);
+	releaseJRestart(rh);
 	freeMatrixNull(rh, &rh->solver.radiation.I);
 	freeMatrixNull(rh, &rh->solver.radiation.Ilast);
 	free(rh->solver.radiation.PRDindex); /* initSolution, initJgasRows */
