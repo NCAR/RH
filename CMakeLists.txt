@@ -440,12 +440,14 @@ set_tests_properties(librh_no_files PROPERTIES LABELS unit)
 # The geometry archives are core too for phase 5 (Q-74 c): the same check on each,
 # with its allow-list. POSITIVE is a symbol every geometry archive uses (nm cannot
 # see builtins; abort is not called by the geometries themselves). rh_geometry_select
-# (select.c) holds no file call and is not checked.
+# (select.c) holds no file call and is not checked. MIN_SYMBOLS is only a floor
+# that shows nm read the archive: since Q-78 b (writers moved out) macOS nm lists
+# 46 to 48 symbols for the 1-D and 2-D archives (Linux about 200).
 foreach(g 1d 2d 3d)
   add_test(NAME geom${g}_no_files
            COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh_geom${g}>
                    -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/geom${g}_file_allowlist.txt
-                   -DSTRICT_STALE=${RH_STRICT_STALE} -DPOSITIVE=Fail -DMIN_SYMBOLS=50
+                   -DSTRICT_STALE=${RH_STRICT_STALE} -DPOSITIVE=Fail -DMIN_SYMBOLS=20
                    -P ${PROJECT_SOURCE_DIR}/tests/check_no_files.cmake)
   set_tests_properties(geom${g}_no_files PROPERTIES LABELS unit)
 endforeach()
