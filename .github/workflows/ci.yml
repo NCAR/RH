@@ -128,9 +128,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-26.04, cc: gcc, sanitize: "address,undefined" }
-          - { os: macos-26, cc: clang }
+        # The macOS regression job runs on pushes only (after a merge): its
+        # runners are too scarce for pull requests (Q-81). The macOS build job
+        # (build, -Werror, ctest) still runs on every pull request.
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-26.04","cc":"gcc","sanitize":"address,undefined"}]' || '[{"os":"ubuntu-26.04","cc":"gcc","sanitize":"address,undefined"},{"os":"macos-26","cc":"clang"}]') }}
     permissions:
       contents: read
       pull-requests: read   # labels of the merged pull request on push
