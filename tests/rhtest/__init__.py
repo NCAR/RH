@@ -17,4 +17,5 @@ Modules:
     check     pass/fail bookkeeping, comparisons, same_file
     compare   comparison of two spectrum.out files (run_tests.py)
     tree      locating the programs and data of a build (run_tests.py)
+    baseline  saving and reusing the baseline's runs (run_tests.py --reuse-baseline, Q-82)
 """

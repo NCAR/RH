@@ -91,6 +91,30 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
   --only PATTERN   only run cases whose name contains PATTERN
   --skip PATTERN   skip cases whose name contains PATTERN
   --work DIR      scratch directory (default tests/work)
+  --reuse-baseline DIR
+                   take the baseline's runs from DIR instead of making them (Q-82):
+                   DIR is the --work directory of an earlier run of the same mode
+                   and shard. Every run of the baseline build is saved, always,
+                   under WORK/baseline-calls/<run directory>/<k>/ (the files of the
+                   run directory after the call, and the exit status; k counts the
+                   calls in the directory: a ray case calls the baseline twice,
+                   the main run and the ray run), and with this option a call is
+                   restored from DIR/baseline-calls when it is saved there, was
+                   made by the same baseline program (sha256) and the run
+                   directory had the same contents before it (name, size and
+                   hash of every file). Once a call of a directory runs, the later
+                   calls of that directory run too, and a call that did not
+                   complete is never restored. 2d/mem always runs (it measures the
+                   baseline's memory). The summary says how many runs were reused
+                   (baseline: N reused, M run) and a case record "[base reused]".
+                   THE CALLER MUST GUARANTEE that nothing else the baseline reads
+                   has changed since DIR was made: the baseline build, and the
+                   inputs that come through ../../Atoms, ../../Atmos, ../../Molecules
+                   and the example files (this program cannot see them: rh-verify
+                   compares a fingerprint of them). Only for a CMake baseline
+                   (not --baseline-program=old), not DIR = --work. The atmosphere
+                   files the harness generates have a fixed modification time, which
+                   goes into the atmosphere ID in the outputs
 
 What is checked, per case (1-D, 2-D and 3-D geometries, with and without
 Stokes, CRD only, two active atoms, ...):
@@ -132,7 +156,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from rhtest import cli, compare, keywords, output, run, tree, workdir      # noqa: E402
+from rhtest import baseline, cli, compare, keywords, output, run, tree, workdir      # noqa: E402
 
 HELP = __doc__.split("\n\n(Python 3.8")[0] + "\n"
 USAGE = "\n".join(HELP.split("\n")[:5]) + "\n"
@@ -152,11 +176,12 @@ def parse_args(argv):
     """The options, in order, as the old loop read them."""
     o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False, via_toml=False, store="file",
              allow_missing="", tol="", threads="3 8", baseline_program="auto", candidate_program="auto",
-             memtol="1.05", only="", skip="", work=os.path.join(HERE, "work"))
+             memtol="1.05", only="", skip="", work=os.path.join(HERE, "work"), reuse_baseline="")
     with_value = {"--baseline": "baseline", "--candidate": "candidate", "--asan": "asan",
                   "--tol": "tol", "--threads": "threads", "--memtol": "memtol",
                   "--only": "only", "--store": "store", "--skip": "skip", "--work": "work", "--allow-missing": "allow_missing",
-                  "--baseline-program": "baseline_program", "--candidate-program": "candidate_program"}
+                  "--baseline-program": "baseline_program", "--candidate-program": "candidate_program",
+                  "--reuse-baseline": "reuse_baseline"}
     # --option=value as well as --option value
     argv = [x for a in argv for x in (a.split("=", 1) if a.split("=", 1)[0] in with_value and "=" in a else [a])]
     i = 0
@@ -194,6 +219,9 @@ def parse_args(argv):
     for k in ("baseline_program", "candidate_program"):
         if o[k] not in tree.PROGRAM_KINDS:
             fail("--%s needs one of %s, not '%s'" % (k.replace("_", "-"), ", ".join(tree.PROGRAM_KINDS), o[k]))
+    if o["reuse_baseline"] and o["baseline_program"] == "old":
+        fail("--reuse-baseline: not with --baseline-program=old (the reuse is for CMake builds of the "
+             "baseline only)")
     for t in o["threads"].split():
         if not (t.isdigit() and int(t) > 0):
             fail("--threads needs positive integers, not '%s'" % t)
@@ -286,6 +314,11 @@ class Suite:
         self.failed = []
         self.rundir = ""            # the run directory the last prepare() made
         self.casedirs = []          # the run directories the current case made
+        self.reuse = ""             # --reuse-baseline: the earlier work directory (main() checks it)
+        self.calls = {}             # run directory name -> the number of baseline calls made in it
+        self.fresh = set()          # run directory names where a baseline call ran: the later ones run too
+        self.reused_dirs = set()    # the run directories restored from the earlier work directory
+        self.nreused = self.nran = 0
 
     # -- reporting ------------------------------------------------------
     def record(self, status, name, detail, dirs=()):
@@ -298,6 +331,8 @@ class Suite:
             self.failed.append(name)
         else:
             self.nskip += 1
+        if any(d in self.reused_dirs for d in dirs):
+            detail += " [base reused]"
         print("[%s] %-34s %s" % (status, name, detail))
         # Keep the logs of the runs behind a failure (the run directories
         # are reused by later cases), so that intermittent failures can be
@@ -328,6 +363,11 @@ class Suite:
         the modifications mods (KEY=VALUE or @H6_ACTIVE) set."""
         d = self.rundir = run.fresh_dir(self.wd, "%s_%s_%s_n%s" % (label, geom, name, n))
         self.casedirs.append(d)
+        base_name = os.path.basename(d)         # a new run directory: no calls yet, nothing saved
+        self.calls.pop(base_name, None)
+        self.fresh.discard(base_name)
+        self.reused_dirs.discard(d)
+        baseline.clear(self.work, base_name)
         t = run.template(self.cand_src, GEOMDIR[geom])
         for f in sorted(os.listdir(t)):
             if not f.startswith(".") and os.path.isfile(os.path.join(t, f)):
@@ -371,10 +411,48 @@ class Suite:
             return tree.ray_program(bin_dir, geom, self.kind[bin_dir])
         return tree.program(bin_dir, geom, self.kind[bin_dir])
 
-    def execute(self, bin_dir, geom, ray=False):
+    def execute(self, bin_dir, geom, ray=False, saved=True):
         """Run the program of the tree in the last run directory (ray: ray mode,
         which runs after a main run); the exit
-        status of the program (128 + signal). Sanitizers exit with 99 when
+        status of the program (128 + signal). A run of the baseline is saved
+        (rhtest.baseline), and restored from the --reuse-baseline directory when
+        that has it (saved=False: not saved, not restored: 2d/mem)."""
+        if not (saved and bin_dir == self.base_bin and self.base_bin != self.cand_bin):
+            return self.run_program(bin_dir, geom, ray)
+        d = self.rundir
+        name = os.path.basename(d)
+        k = self.calls.get(name, 0)
+        self.calls[name] = k + 1
+        prog = self.call_key(bin_dir, geom, ray)
+        before = baseline.dir_digest(d)
+        found = None
+        if self.reuse and name not in self.fresh:
+            found = baseline.find(self.reuse, name, k, prog, before, run.completed)
+        if found:
+            rc, src = found
+            baseline.restore(d, src)
+            self.nreused += 1
+            self.reused_dirs.add(d)
+            baseline.save(self.work, name, k, d, rc, prog, before, from_dir=src)
+            return rc
+        self.fresh.add(name)
+        self.nran += 1
+        rc = self.run_program(bin_dir, geom, ray)
+        baseline.save(self.work, name, k, d, rc, prog, before)
+        return rc
+
+    def call_key(self, bin_dir, geom, ray=False):
+        """What identifies the program call of the baseline: the sha256 of the program and its
+        whole argument vector (the prefix of the program: --geometry=..., --mode=ray; paths
+        under the run directory or the work directory made relative, so that the same call
+        in another verify gives the same key)."""
+        prog = self.program(bin_dir, geom, ray)
+        args = [str(a).replace(self.rundir, ".").replace(os.path.abspath(self.work), "<work>")
+                for a in getattr(prog, "prefix", ())]
+        return baseline.file_digest(os.path.abspath(prog)) + " " + " ".join(args)
+
+    def run_program(self, bin_dir, geom, ray=False):
+        """execute() without the saving: run the program. Sanitizers exit with 99 when
         they report an error (their default, 1, would look like "not
         converged")."""
         env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0:exitcode=99",
@@ -605,6 +683,8 @@ class Suite:
             r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "make_tiled_2d_atmos.py"),
                                 os.path.join(self.cand_src, "Atmos", "FALC_03x82.atmos"), tiled,
                                 "96"], stdout=log, stderr=subprocess.STDOUT)
+        if r.returncode == 0:
+            run.fix_mtime(tiled)
         if r.returncode != 0:
             with open(os.path.join(tdir, "log.log")) as log:
                 sys.stdout.write("".join("       " + l for l in log.readlines()[-20:]))
@@ -614,7 +694,8 @@ class Suite:
                 "NG_PERIOD=3", "PRD_ITER_LIMIT=1.0E-2"]
         self.prepare("2d", "mem", "base", "1", mods)
         B = self.rundir
-        rc = self.execute(self.base_bin, "2d")
+        rc = self.execute(self.base_bin, "2d", saved=False)     # measures the baseline's memory: always runs
+        self.nran += 1
         if not run.completed(rc):
             self.record("SKIP", "2d/mem", "baseline failed (rc=%d)" % rc)
             return
@@ -897,11 +978,12 @@ class Suite:
         atmos = os.path.join(G, m.group(1))
         tail = os.path.join(self.work, "tail_%s.atmos" % geom)
         self.make_tail_atmos(atmos, tail, geom, Nspect)
+        run.fix_mtime(tail)
         dirs = {}
         for label, bin_dir, fatal in (("base", self.base_bin, False), ("cand", self.cand_bin, True)):
             d = dirs[label] = self.prepare(geom, "tail", label, "1", mods + ["ATMOS_FILE=tail.atmos"])
             # the modification time is in the atmosphere ID (atmos.out, brs.out, pops.*.out)
-            shutil.copy2(tail, os.path.join(d, "tail.atmos"))
+            shutil.copy2(tail, os.path.join(d, "tail.atmos"))       # (the fixed time of tail)
             rc = self.execute(bin_dir, geom)
             why = self.problem()
             if not run.completed(rc) or why:
@@ -937,6 +1019,7 @@ class Suite:
                 return
             with open(os.path.join(d, "nonh.atmos"), "w", errors="surrogateescape") as f:
                 f.write(text[:cut])
+            run.fix_mtime(os.path.join(d, "nonh.atmos"))
             rc = self.execute(bin_dir, "1d")
             why = self.problem()
             if not run.completed(rc) or why:
@@ -1131,6 +1214,13 @@ class Suite:
                      self.cand_bin: tree.program_kind(self.cand_bin, o["candidate_program"])}
         if asan:
             self.kind[self.asan_bin] = tree.program_kind(self.asan_bin, o["candidate_program"])
+        if o["reuse_baseline"]:
+            self.reuse = absdir(o["reuse_baseline"], "--reuse-baseline")
+            if os.path.realpath(self.reuse) == os.path.realpath(o["work"]):
+                fail("--reuse-baseline %s is the --work directory: it must be an earlier one" % self.reuse)
+            if not os.path.isfile(os.path.join(self.base_bin, "CMakeCache.txt")):
+                fail("--reuse-baseline: the baseline %s is not a CMake build (upstream RH, built with its "
+                     "makefiles?): the reuse is for CMake builds only" % base)
         self.cand_src = tree.tree_src(cand)
         self.wd = workdir.WorkDir(self.cand_src, o["work"], relink=True, announce=False)
         self.work = self.wd.path
@@ -1141,6 +1231,7 @@ class Suite:
             for g, atm in (("2d", "FALC_03x82.atmos"), ("3d", "FALC_04x04x82.atmos")):
                 run.make_field(os.path.dirname(HERE), g, os.path.join(self.cand_src, "Atmos", atm),
                                os.path.join(self.work, "field_%s.B" % g))
+                run.fix_mtime(os.path.join(self.work, "field_%s.B" % g))
         except (OSError, subprocess.CalledProcessError):
             print("make_field.py failed: the 2d/3d fieldfree cases will fail")
 
@@ -1166,6 +1257,10 @@ class Suite:
                   "the thread-count comparisons (N > 1) are as for --exact, spectrum only"
                   % (", ".join(self.EXCLUDE_ALL),
                      "; may be one-sided: " + ", ".join(self.allow_missing) if self.allow_missing else ""))
+        if self.reuse:
+            print("reuse    : baseline runs from %s where it has them (%s; the caller guarantees that the "
+                  "baseline and its inputs are unchanged)" % (self.reuse, "no saved calls there" if not
+                  os.path.isdir(os.path.join(self.reuse, baseline.SAVED)) else "saved calls found"))
         print()
 
         # An OSError of a case (a directory that cannot be made, a program that
@@ -1195,6 +1290,7 @@ class Suite:
             self.guarded("1d/kurucz_blank", self.run_kurucz_blank_case)
 
         print()
+        print("baseline: %d reused, %d run" % (self.nreused, self.nran))
         print("passed %d, failed %d, skipped %d" % (self.npass, self.nfail, self.nskip))
         if self.nfail:
             for f in self.failed:
