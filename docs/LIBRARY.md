@@ -614,6 +614,11 @@ size is accepted silently (B-113). Readers break on every such change
   geometry, the background index), the file flavour of the stores (§3.7)
   and checkpoints (§3.8). HDF5 is the candidate (§8, item 6); the choice,
   and whether XDR stays as an export, is part of the phase-6 decision.
+  *Decided 2026-12-10 (user):* HDF5 for the self-describing output files and
+  the checkpoints (§3.8, §3.11). The build finds HDF5 through the environment
+  (the sundogs have no system HDF5; the micromamba environment has it); the
+  build details (how it is found, whether it is optional, the minimum
+  version, XDR as an export) are to settle in phase 6.
 - **Self-describing:** each file names its format and schema version and
   the writer (RH version, commit), and carries the dimensions and layout a
   reader needs, so no file is read through another.
@@ -639,7 +644,9 @@ size is accepted silently (B-113). Readers break on every such change
   result within the regression tolerance. Measured 2026-12-10 (1-D and 2-D
   examples, three runs each at 1 and 8 threads): at a fixed thread count the
   results (`spectrum.out`, `J.dat`, populations) are bit-identical from run
-  to run, since the per-thread sums go to slots fixed by the wavelength
+  to run (hybrid PRD, `PRD_ANGLE_APPROX`, with velocities is the exception: at
+  4 and 8 threads its populations differ from run to run by up to 8e-14,
+  B-125), since the per-thread sums go to slots fixed by the wavelength
   index (`nspect % Nthreads`), not by which worker ran; they differ between
   thread counts (the 1e-9 level the harness allows), and the file store's
   `background.dat` differs from run to run in its bytes (same size; the
@@ -648,7 +655,8 @@ size is accepted silently (B-113). Readers break on every such change
   index, not by bytes. The harness checks the claim: two runs with equal
   provenance must compare equal, which also catches non-determinism (an
   uninitialised read, a race), within the tolerance: bit-identity at a
-  fixed thread count is what today's code happens to give (PRD,
+  fixed thread count is what today's code happens to give in the cases
+  measured (not for hybrid PRD with velocities at more than one thread, B-125;
   hydrostatic and 3-D cases not measured), not a requirement. A future
   dynamic schedule or worker pool may add in any order (user, 2026-12-10);
   bit-identical runs then need one thread.
