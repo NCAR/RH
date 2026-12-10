@@ -423,7 +423,7 @@ class Suite:
         name = os.path.basename(d)
         k = self.calls.get(name, 0)
         self.calls[name] = k + 1
-        prog = baseline.file_digest(os.path.abspath(self.program(bin_dir, geom, ray)))
+        prog = self.call_key(bin_dir, geom, ray)
         before = baseline.dir_digest(d)
         found = None
         if self.reuse and name not in self.fresh:
@@ -440,6 +440,16 @@ class Suite:
         rc = self.run_program(bin_dir, geom, ray)
         baseline.save(self.work, name, k, d, rc, prog, before)
         return rc
+
+    def call_key(self, bin_dir, geom, ray=False):
+        """What identifies the program call of the baseline: the sha256 of the program and its
+        whole argument vector (the prefix of the program: --geometry=..., --mode=ray; paths
+        under the run directory or the work directory made relative, so that the same call
+        in another verify gives the same key)."""
+        prog = self.program(bin_dir, geom, ray)
+        args = [str(a).replace(self.rundir, ".").replace(os.path.abspath(self.work), "<work>")
+                for a in getattr(prog, "prefix", ())]
+        return baseline.file_digest(os.path.abspath(prog)) + " " + " ".join(args)
 
     def run_program(self, bin_dir, geom, ray=False):
         """execute() without the saving: run the program. Sanitizers exit with 99 when

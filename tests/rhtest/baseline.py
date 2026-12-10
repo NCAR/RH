@@ -19,6 +19,7 @@ fingerprint of the data and inputs.
 import hashlib
 import os
 import shutil
+import sys
 
 SAVED = "baseline-calls"
 FIELDS = ("rc", "program", "before")
@@ -65,19 +66,27 @@ def _link_or_copy(src, dst, **kw):
 def save(work, name, k, d, rc, program, before, from_dir=None):
     """Store the call: copy d (or, for a restored call, hard-link the files of
     from_dir, the saved copy it was restored from) to <work>/baseline-calls/
-    <name>/<k>/dir and then write rc."""
+    <name>/<k>/dir and then write rc. Best effort: on an OSError the partial
+    copy is removed, one warning is printed, and False is returned."""
     base = os.path.join(work, SAVED, name, str(k))
-    if os.path.lexists(base):
-        shutil.rmtree(base)
-    os.makedirs(base)
-    if from_dir:
-        shutil.copytree(from_dir, os.path.join(base, "dir"), symlinks=True, copy_function=_link_or_copy)
-    else:
-        shutil.copytree(d, os.path.join(base, "dir"), symlinks=True)
-    tmp = os.path.join(base, "rc.tmp")
-    with open(tmp, "w") as f:
-        f.write("rc=%d\nprogram=%s\nbefore=%s\n" % (rc, program, before))
-    os.rename(tmp, os.path.join(base, "rc"))
+    try:
+        if os.path.lexists(base):
+            shutil.rmtree(base)
+        os.makedirs(base)
+        if from_dir:
+            shutil.copytree(from_dir, os.path.join(base, "dir"), symlinks=True, copy_function=_link_or_copy)
+        else:
+            shutil.copytree(d, os.path.join(base, "dir"), symlinks=True)
+        tmp = os.path.join(base, "rc.tmp")
+        with open(tmp, "w") as f:
+            f.write("rc=%d\nprogram=%s\nbefore=%s\n" % (rc, program, before))
+        os.rename(tmp, os.path.join(base, "rc"))
+    except (OSError, shutil.Error) as e:
+        shutil.rmtree(base, ignore_errors=True)
+        print("warning: the baseline run %s/%d was not saved (%s); it cannot be reused" % (name, k, e),
+              file=sys.stderr)
+        return False
+    return True
 
 
 def clear(work, name):

@@ -470,6 +470,57 @@ class SavedBaselineCalls(unittest.TestCase):
         self.assertTrue(os.path.samefile(a, b))
         self.assertIsNotNone(baseline.find(other, "n", 0, "P", before, lambda rc: True))
 
+    def test_save_is_best_effort(self):
+        before = baseline.dir_digest(self.d)
+        blocker = os.path.join(self.work, baseline.SAVED, "x")      # a file where the directory goes
+        os.makedirs(os.path.dirname(blocker))
+        open(blocker, "w").close()
+        self.assertFalse(baseline.save(self.work, "x", 0, self.d, 0, "P", before))
+        self.assertTrue(os.path.isfile(blocker))
+        # a failure part-way: the partial directory is removed
+        orig = baseline.shutil.copytree
+        def boom(*a, **kw):
+            raise OSError("disk full")
+        baseline.shutil.copytree = boom
+        try:
+            self.assertFalse(baseline.save(self.work, "y", 0, self.d, 0, "P", before))
+        finally:
+            baseline.shutil.copytree = orig
+        self.assertFalse(os.path.lexists(os.path.join(self.work, baseline.SAVED, "y", "0")))
+        self.assertIsNone(baseline.find(self.work, "y", 0, "P", before, lambda rc: True))
+
+
+class BaselineCallKey(unittest.TestCase):
+    """run_tests.Suite.call_key (Q-82): the program and its whole argument vector."""
+
+    def test_arguments_are_in_the_key(self):
+        sys.path.insert(0, os.path.join(TESTS))
+        import run_tests
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        prog = os.path.join(tmp.name, "rh")
+        with open(prog, "w") as f:
+            f.write("x")
+        suite = run_tests.Suite.__new__(run_tests.Suite)
+        suite.work, suite.rundir = os.path.join(tmp.name, "w"), os.path.join(tmp.name, "w", "r1")
+
+        class P(str):
+            prefix = ()
+
+        def key(*prefix, rundir=None):
+            p = P(prog)
+            p.prefix = prefix
+            suite.program = lambda *a, **k: p
+            suite.rundir = rundir or suite.rundir
+            return suite.call_key("b", "1d")
+
+        k = key("--geometry=1d")
+        self.assertEqual(k, key("--geometry=1d"))
+        self.assertNotEqual(k, key("--geometry=2d"))
+        self.assertNotEqual(key("--mode=ray"), key())
+        # a path under the run directory is the same call in another work directory
+        self.assertEqual(key("-i", suite.rundir + "/x"), key("-i", suite.rundir + "/x", rundir=suite.rundir))
+
 
 if __name__ == "__main__":
     unittest.main()
