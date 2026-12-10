@@ -45,8 +45,9 @@
 
 static __thread double      *jgas_buf;
 static __thread char        *jgas_used;
-static __thread int          jgas_bufrows;
-static __thread PRDhBracket *jgas_br; /* brackets of one ray, PRDH_LIMIT_MEM */
+static __thread int          jgas_bufrows;  /* capacity: rows ... */
+static __thread int          jgas_bufspace; /* ... of this many depth points (B-124) */
+static __thread PRDhBracket *jgas_br;       /* brackets of one ray, PRDH_LIMIT_MEM */
 static __thread int          jgas_brN;
 
 void freeJgasLocks(RHState *rh)
@@ -81,11 +82,12 @@ void freeJgasBuffer(void)
 	free(jgas_buf);
 	free(jgas_used);
 	free(jgas_br);
-	jgas_buf     = NULL;
-	jgas_used    = NULL;
-	jgas_br      = NULL;
-	jgas_bufrows = 0;
-	jgas_brN     = 0;
+	jgas_buf      = NULL;
+	jgas_used     = NULL;
+	jgas_br       = NULL;
+	jgas_bufrows  = 0;
+	jgas_bufspace = 0;
+	jgas_brN      = 0;
 }
 
 /* --- A PRD sub-iteration re-solves only the wavelengths with a PRD
@@ -341,20 +343,29 @@ rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, do
 		return RH_OK;
 	}
 
-	if (Nrow > jgas_bufrows) {
+	/* --- The buffer holds Nrow rows of Nspace doubles: it is regrown when
+		   either grows, keeping the larger of each. A thread that outlives
+		   a solve (one thread) keeps it for a larger atmosphere (B-124) -- */
+
+	if (Nrow > jgas_bufrows || Nspace > jgas_bufspace) {
+		int rows  = MAX(Nrow, jgas_bufrows);
+		int space = MAX(Nspace, jgas_bufspace);
+
 		free(jgas_buf);
 		free(jgas_used);
-		jgas_buf  = (double *) malloc((size_t) Nrow * Nspace * sizeof(double));
-		jgas_used = (char *) malloc(Nrow);
+		jgas_buf  = (double *) malloc((size_t) rows * space * sizeof(double));
+		jgas_used = (char *) malloc(rows);
 		if (jgas_buf == NULL || jgas_used == NULL) {
 			free(jgas_buf);
 			free(jgas_used);
-			jgas_buf     = NULL;
-			jgas_used    = NULL;
-			jgas_bufrows = 0;
+			jgas_buf      = NULL;
+			jgas_used     = NULL;
+			jgas_bufrows  = 0;
+			jgas_bufspace = 0;
 			return Fail(rh, RH_E_NOMEM, "addJgasRay", "Out of memory");
 		}
-		jgas_bufrows = Nrow;
+		jgas_bufrows  = rows;
+		jgas_bufspace = space;
 	}
 	memset(jgas_used, 0, Nrow);
 
