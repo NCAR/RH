@@ -39,6 +39,7 @@
 #include "error.h"
 #include "check.h"
 #include "kernels_reference.h"
+#include "e2_reference.h"
 #include "state.h"
 
 /* --- E1 and E2 of x > 0 (the status is checked) -- -------------- */
@@ -107,6 +108,23 @@ static void test_expint(void)
 			   "E2: rel. %.2e (x < 1), %.2e (1 .. 10), %.2e (>= 10)\n",
 			   max_abs_small, max_rel_large, max_rel_e1, max_rel_e2_small,
 			   max_rel_e2_mid, max_rel_e2_large);
+
+	/* --- E2 from the continued fraction over the whole range, 1 <= x <=
+		   700 (e2_reference.h, mpmath at 50 digits): relative error to
+		   1e-14 (the values near 700 are subnormal-adjacent, 1e-307,
+		   still normal numbers) -- ---------------------------------- */
+
+	{
+		double worst = 0.0;
+
+		for (int k = 0; k < E2_REF_N; k++) {
+			double x = e2_ref[k][0], want = e2_ref[k][1], got = expint2(x);
+
+			worst = MAX(worst, fabs(got - want) / want);
+		}
+		CHECK(worst < 1e-14, "E2, 1 <= x <= 700: max relative error %.3g", worst);
+		if (table) printf("E2, 1 <= x <= 700: max relative error %.2e\n", worst);
+	}
 
 	/* --- Zero only where exp(-x)/x underflows (x ~ 740; subnormal from
 		   x ~ 708), and for x = inf (fixedrate.c with T = 0); before N-22

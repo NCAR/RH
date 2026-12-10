@@ -28,6 +28,7 @@
 #include "rh.h"
 #include "check.h"
 #include "kernels_reference.h"
+#include "gaussleg_reference.h"
 
 static bool_t table;
 
@@ -100,6 +101,42 @@ static void test_gaussleg_rules(void)
 
 /* --- x^(2n) is not integrated exactly: on [-1, 1] the remainder
 	   2^(2n+1) (n!)^4 / ((2n+1) ((2n)!)^2) is what is missing --- */
+
+/* --- Nodes and weights against the zeros of P_n found in high precision
+	   (gaussleg_reference.h, from make_gaussleg_e2_reference.py): n = 2
+	   to 16, 20, 24, 32, 48, 64 and 100, on [-1, 1]. Nodes to 4e-16
+	   absolute (measured 1.1e-16) and weights to 2.5e-14 relative for
+	   n <= 16 (measured 1.1e-14, at n = 15); the weight bound grows with n (the
+	   weight formula amplifies the rounding of a node, see above;
+	   measured 1.2e-13 at n = 100) -- ------------------------------------------------ */
+
+static void test_gaussleg_reference(void)
+{
+	const double *ref = gl_ref_data;
+
+	for (int s = 0; s < GL_REF_NN; s++) {
+		int    n = gl_ref_n[s], half = n / 2;
+		double x[128], w[128], worst_x = 0.0, worst_w = 0.0;
+		double node_bound = 4e-16, weight_bound = (n <= 16) ? 2.5e-14 : 2.5e-15 * n;
+
+		GaussLeg(-1.0, 1.0, x, w, n);
+		for (int k = 0; k < half; k++) {
+			double t = ref[k], wt = ref[half + k];
+
+			/* --- x ascending: the k-th largest node is x[n - 1 - k] -- */
+
+			worst_x = MAX(worst_x, fabs(x[n - 1 - k] - t));
+			worst_x = MAX(worst_x, fabs(x[k] + t));
+			worst_w = MAX(worst_w, fabs(w[n - 1 - k] - wt) / wt);
+			worst_w = MAX(worst_w, fabs(w[k] - wt) / wt);
+		}
+		if (n % 2) CHECK(fabs(x[half]) < 1e-16, "n = %d: middle node %.3g", n, x[half]);
+		CHECK(worst_x < node_bound, "n = %d: nodes, worst error %.3g", n, worst_x);
+		CHECK(worst_w < weight_bound, "n = %d: weights, worst relative error %.3g", n, worst_w);
+		if (table) printf("GaussLeg n = %3d vs mpmath: nodes %.2e, weights %.2e (relative)\n", n, worst_x, worst_w);
+		ref += 2 * half;
+	}
+}
 
 static void test_gaussleg_remainder(void)
 {
@@ -271,6 +308,7 @@ int main(int argc, char *argv[])
 	table = (argc > 1 && strcmp(argv[1], "--table") == 0);
 
 	test_gaussleg_rules();
+	test_gaussleg_reference();
 	test_gaussleg_remainder();
 	test_gaussleg_closed();
 	test_gaussleg_other();

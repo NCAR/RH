@@ -153,7 +153,7 @@ bool_t getBarklemcross(RHState *rh, const Barklemstruct *bs, RLK_Line *rlk)
 	crossmean    = SQ(RBOHR) * pow(meanvelocity / 1.0E4, -rlk->alpha);
 
 	rlk->cross *= 2.0 * pow(4.0 / PI, rlk->alpha / 2.0) *
-				  exp(gammln((4.0 - rlk->alpha) / 2.0)) * meanvelocity * crossmean;
+				  tgamma((4.0 - rlk->alpha) / 2.0) * meanvelocity * crossmean;
 
 	rlk->vdwaals = BARKLEM;
 	return TRUE;
@@ -246,7 +246,7 @@ rh_status getBarklemactivecross(RHState *rh, AtomicLine *line, bool_t *found)
 	crossmean    = SQ(RBOHR) * pow(meanvelocity / 1.0E4, -line->cvdWaals[1]);
 
 	line->cvdWaals[0] *= 2.0 * pow(4.0 / PI, line->cvdWaals[1] / 2.0) *
-						 exp(gammln((4.0 - line->cvdWaals[1]) / 2.0)) * meanvelocity * crossmean;
+						 tgamma((4.0 - line->cvdWaals[1]) / 2.0) * meanvelocity * crossmean;
 
 	/* --- Use UNSOLD for the contribution of Helium atoms -- ---------- */
 
@@ -272,7 +272,7 @@ bool_t getBarklemExplicit(RHState *rh, AtomicLine *line)
 	crossmean    = SQ(RBOHR) * pow(meanvelocity / 1.0E4, -line->cvdWaals[1]);
 
 	line->cvdWaals[0] *= 2.0 * pow(4.0 / PI, line->cvdWaals[1] / 2.0) *
-						 exp(gammln((4.0 - line->cvdWaals[1]) / 2.0)) * meanvelocity * crossmean;
+						 tgamma((4.0 - line->cvdWaals[1]) / 2.0) * meanvelocity * crossmean;
 
 	/* --- Use UNSOLD for the contribution of Helium atoms -- ---------- */
 

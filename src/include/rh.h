@@ -251,7 +251,6 @@ RH_NODISCARD rh_status E2(RHState *rh, double x, double *e2);
 
 void   GaussLeg(double x1, double x2, double *x, double *w, int n);
 double Voigt(double a, double v, double *F);
-double gammln(double xx);
 
 void w2(double dtau, double *w);
 void w3(double dtau, double *w);
