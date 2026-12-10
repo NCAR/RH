@@ -22,7 +22,22 @@ status cells) and deletes them. Code pull requests do not edit
 MODERNIZATION.md at all: the row is logged beforehand (docs pull request),
 the code pull request adds the fragment and closes the issue, and after
 merging a docs pull request runs --sync-md. --check writes nothing and exits
-1 when a sync is due (fragments to fold or status cells that GitHub changes).
+1 when a sync is due (fragments to fold, status cells that GitHub changes,
+or At a glance counts that differ).
+
+A fragment does not mark an ID fixed while its issue is open on GitHub: the
+fragment then fixes a part of a multi-part item, or the issue has not been
+closed yet; the row stays open and a warning names it.
+
+At a glance: the sentence "N issues are logged; N are fixed and N closed
+without a fix. Of the N open, N are on the wishlist." is recounted from the
+issue tables of section 3 (3.1 to 3.8; 3.9 repeats IDs), the wishlist being
+the open IDs whose plan step in make_issues.py is Wishlist; so is "N of the
+problems found also exist upstream (§3.9), and N of them are fixed here",
+from the IDs of 3.9 and their status. A status cell
+other than open, fixed or wontfix ("superseded by B-64") counts as the state
+of its issue. --sync-md also sets the date of "*Status on YYYY-MM-DD.*" when
+it changes anything. The rest of At a glance is prose, updated by hand.
 
 Status from GitHub: every log ID is an issue on dwijn/RH titled "[ID] ...",
 and the issue state is the authority for the status column. Unless
@@ -30,11 +45,20 @@ and the issue state is the authority for the status column. Unless
 is set to fixed (closed as completed), wontfix (closed as not planned) or
 open (open issue; an "in progress" cell is kept). A cell that becomes fixed
 names the merged pull requests that closed the issue, "fixed (#455)"; a cell
-already fixed, with or without numbers, is kept. In the table of bugs also
+already fixed, with or without numbers, is kept. GitHub links an issue to the
+pull request that closed it only for pull requests into the default branch;
+for the library track's branch (chrysalis, docs/LIBRARY.md §6.1), whose
+issues are closed by hand, the numbers come from the merged pull requests
+into that branch that say "Closes #N". A problem that modernize still
+has stays open when chrysalis fixes it (decided 2026-11-29, LIBRARY.md
+§6.1): its issue is open with the label fixed-on-chrysalis, and its cell
+becomes "open (fixed on chrysalis: #n)", with the merged chrysalis pull
+requests that say "Fixed on chrysalis: #N"; it counts as open. In the table of bugs also
 present upstream (a "Fixed here" column), an empty cell ("—") of a closed
 issue gets links to those pull requests. Cells that change are listed.
 Without a working `gh` the cells are left as they are.
 """
+import datetime
 import json
 import subprocess
 import glob
@@ -71,15 +95,22 @@ def read_fragments():
     return sorted(out, key=lambda x: x[1].get("date", ""), reverse=True)
 
 
-def apply_fragments(text, frags):
-    """Changelog entries for the fragments, and their IDs marked fixed."""
+def apply_fragments(text, frags, states=None):
+    """Changelog entries for the fragments, and their IDs marked fixed. An ID
+    whose issue is still open on GitHub stays open: the fragment fixes a part
+    of it (a multi-part item), or the issue has yet to be closed."""
     entries = []
-    for _, m, body in frags:
+    for path, m, body in frags:
         ids = ", ".join(i for i in m["ids"] if i)
         heading = f"### {m.get('date', '')} — {m.get('title', ids)}" + (f" ({ids})" if ids else "")
         if heading not in text:
             entries.append(f"{heading}\n\n{body}\n")
         for i in m["ids"]:
+            if states and states.get(i, (None,))[0] == "open":
+                print(f"warning: {os.path.basename(path)} names {i}, whose issue is open: "
+                      f"its row stays open (a part of a multi-part item, or close the issue "
+                      f"and sync again)", file=sys.stderr)
+                continue
             text = re.sub(rf"^(\| \[?{re.escape(i)}(?![0-9])\]?[^\n]*\| )open( \|)$",
                           r"\1fixed\2", text, flags=re.M)
     if entries:
@@ -88,17 +119,36 @@ def apply_fragments(text, frags):
     return text
 
 
+# The integration branch of the library track (docs/LIBRARY.md §6.1)
+SIDE_BRANCH = "chrysalis"
+SIDE_LABEL = "fixed-on-chrysalis"
+SIDE_ONLY = re.compile(r"(?i)\bfixed on chrysalis:\s*(#\d+(?:[^#;\n]*?(?:,|and)\s*#\d+)*)")
+
+
 def github_states(repo="dwijn/RH"):
-    """{ID: (status, [merged PR numbers that closed it])} from the issue
-    states, or None if gh is unavailable."""
+    """{ID: (status, [merged PR numbers])} from the issue states, or None if
+    gh is unavailable. status is fixed (with the PRs that closed it),
+    wontfix, open, or open-chrysalis (open, labelled fixed-on-chrysalis,
+    with the chrysalis PRs that say "Fixed on chrysalis: #N")."""
     def gh_json(*a):
         return json.loads(subprocess.run(["gh", *a, "-R", repo, "--limit", "1000"],
                                          capture_output=True, text=True, check=True).stdout)
     try:
         issues = gh_json("issue", "list", "--state", "all", "--json",
-                         "title,state,stateReason,closedByPullRequestsReferences")
+                         "number,title,state,stateReason,labels,closedByPullRequestsReferences")
         merged = {p["number"] for p in gh_json("pr", "list", "--state", "merged",
                                                 "--json", "number")}
+        # Pull requests merged into the library track's branch: GitHub does
+        # not close or link issues for them, so read their "Closes #N"
+        side, side_only = {}, {}
+        for p in gh_json("pr", "list", "--state", "merged", "--base", SIDE_BRANCH,
+                         "--json", "number,body"):
+            for n in re.findall(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)",
+                                p.get("body") or ""):
+                side.setdefault(int(n), set()).add(p["number"])
+            for mm in SIDE_ONLY.finditer(p.get("body") or ""):
+                for n in re.findall(r"#(\d+)", mm.group(1)):
+                    side_only.setdefault(int(n), set()).add(p["number"])
     except (OSError, subprocess.CalledProcessError) as e:
         print(f"warning: no issue states from GitHub ({e}); status cells unchanged",
               file=sys.stderr)
@@ -109,13 +159,18 @@ def github_states(repo="dwijn/RH"):
         if not m:
             continue
         if i["state"] == "OPEN":
-            states[m.group(1)] = ("open", [])
+            if SIDE_LABEL in [l["name"] for l in i.get("labels") or []]:
+                states[m.group(1)] = ("open-chrysalis", sorted(side_only.get(i.get("number"), ())))
+            else:
+                states[m.group(1)] = ("open", [])
         elif i.get("stateReason") == "NOT_PLANNED":
             states[m.group(1)] = ("wontfix", [])
         else:
             prs = sorted(p["number"] for p in i.get("closedByPullRequestsReferences") or []
                          if p["number"] in merged
                          and p.get("repository", {}).get("name", "RH") == repo.split("/")[1])
+            if not prs:
+                prs = sorted(side.get(i.get("number"), ()))
             states[m.group(1)] = ("fixed", prs)
     return states
 
@@ -132,8 +187,16 @@ def apply_github(text, states):
         id_, old = m.group(2), m.group(4)
         new, prs = states.get(id_, (None, []))
         kind = old.split(" (")[0]
+        if new == "open-chrysalis":
+            new = "open (fixed on chrysalis" + (": " + ", ".join(f"#{n}" for n in prs)
+                                                if prs else "") + ")"
+            if new == old:
+                return m.group(0)
+            print(f"status {id_}: {old} -> {new}", file=sys.stderr)
+            return f"{m.group(1)}{m.group(3)}{new} |"
         bare_fixed = new == kind == "fixed" and old == "fixed" and prs
-        if new is None or (new == kind and not bare_fixed) or \
+        if new is None or (new == kind and old == kind and not bare_fixed) or \
+           (new == "fixed" == kind and not bare_fixed) or \
            (new == "open" and kind == "in progress"):
             return m.group(0)
         if new == "fixed" and prs:
@@ -141,7 +204,8 @@ def apply_github(text, states):
         print(f"status {id_}: {old} -> {new}", file=sys.stderr)
         return f"{m.group(1)}{m.group(3)}{new} |"
     text = re.sub(r"^(\| \[?([A-Z]+-[0-9]+)\]?)([^\n]*\| )"
-                  r"(open|fixed(?: \([^)|\n]*\))?|wontfix|in progress) \|$", fix, text,
+                  r"(open(?: \(fixed on chrysalis[^)|\n]*\))?|fixed(?: \([^)|\n]*\))?|wontfix|in progress) \|$",
+                  fix, text,
                   flags=re.M)
 
     lines, col = text.split("\n"), None
@@ -168,21 +232,136 @@ def apply_github(text, states):
     return "\n".join(lines)
 
 
+def wishlist_ids():
+    """The IDs whose plan step is the wishlist, from make_issues.py (the
+    authority for the plan step of every ID), or None."""
+    try:
+        sys.path.insert(0, here)
+        sys.dont_write_bytecode = True  # no docs/__pycache__
+        import make_issues
+        return {i for i, s in make_issues.STEP.items() if s == "Wishlist"}
+    except Exception as e:  # noqa: BLE001 - any failure leaves the counts alone
+        print(f"warning: no plan steps from make_issues.py ({e})", file=sys.stderr)
+        return None
+
+
+def tally(text, states):
+    """Counts for "At a glance" from the issue tables of section 3 (3.1 to
+    3.8; 3.9 repeats IDs): {logged, fixed, wontfix, open, wishlist,
+    upstream, upstream_fixed}, or None when a status cannot be classified.
+    A status cell is fixed ("fixed", "fixed (#n)"), wontfix, or open ("open",
+    "open — ...", "in progress"); any other cell ("superseded by B-64") takes
+    the state of its issue. upstream counts the IDs of 3.9, upstream_fixed
+    those of them that are fixed (by the same classification); both None
+    when 3.9 names an ID that 3.1 to 3.8 do not."""
+    m = re.search(r"^## 3\. Issues$(.*?)^### 3\.9 ", text, flags=re.M | re.S)
+    wish = wishlist_ids()
+    if not m or wish is None:
+        print("warning: At a glance counts not computed (section 3 or plan steps not found)",
+              file=sys.stderr)
+        return None
+    kind, unknown = {}, []
+    for line in m.group(1).split("\n"):
+        if not line.startswith("| "):
+            continue
+        c = cells(line)
+        mm = re.match(r"\[?([A-Z]+-[0-9]+)\]?", c[1].strip())
+        if not mm or mm.group(1) in kind:
+            continue
+        id_, s = mm.group(1), c[-2].strip()
+        if s.startswith("fixed"):
+            k = "fixed"
+        elif s == "wontfix":
+            k = "wontfix"
+        elif s.startswith("open") or s == "in progress":
+            k = "open"
+        else:
+            k = (states or {}).get(id_, (None,))[0]
+            if k is None:
+                unknown.append(f"{id_} ({s})")
+        kind[id_] = k
+    if unknown:
+        print("warning: At a glance counts not computed: status unknown for " +
+              ", ".join(unknown), file=sys.stderr)
+        return None
+    n = {k: sum(1 for v in kind.values() if v == k) for k in ("fixed", "wontfix", "open")}
+    n["logged"] = len(kind)
+    n["wishlist"] = sum(1 for i, v in kind.items() if v == "open" and i in wish)
+    up = []
+    m9 = re.search(r"^### 3\.9 .*?(?=^## |\Z)", text, flags=re.M | re.S)
+    for line in (m9.group(0) if m9 else "").split("\n"):
+        if line.startswith("| "):
+            mm = re.match(r"\[?([A-Z]+-[0-9]+)\]?", cells(line)[1].strip())
+            if mm and mm.group(1) not in up:
+                up.append(mm.group(1))
+    missing = [i for i in up if i not in kind]
+    if missing or not up:
+        print("warning: upstream counts not computed: " +
+              ("3.9 not found" if not up else "not in 3.1 to 3.8: " + ", ".join(missing)),
+              file=sys.stderr)
+        n["upstream"] = n["upstream_fixed"] = None
+    else:
+        n["upstream"] = len(up)
+        n["upstream_fixed"] = sum(1 for i in up if kind[i] == "fixed")
+    return n
+
+
+GLANCE = re.compile(r"(\d+)( issues are logged;\s+)(\d+)( are fixed and\s+)(\d+)"
+                    r"(\s+closed without a fix\.\s+Of the\s+)(\d+)( open,\s+)(\d+)"
+                    r"( are on the wishlist\.)")
+GLANCE_KEYS = ("logged", "fixed", "wontfix", "open", "wishlist")
+UPSTREAM = re.compile(r"(\d+)( of the problems found also exist upstream \(§3\.9\), and\s+)"
+                      r"(\d+)( of them\s+are fixed here\.)")
+UPSTREAM_KEYS = ("upstream", "upstream_fixed")
+
+
+def apply_counts(text, n):
+    """Write the counts into the two "At a glance" sentences that have them;
+    list what changed."""
+    if n is None:
+        return text
+    for regex, keys, what in ((GLANCE, GLANCE_KEYS, "the issue counts"),
+                              (UPSTREAM, UPSTREAM_KEYS, "the upstream counts")):
+        m = regex.search(text)
+        if n[keys[0]] is None:
+            continue
+        if not m:
+            print(f"warning: the At a glance sentence with {what} was not found",
+                  file=sys.stderr)
+            continue
+        g = list(m.groups())
+        for k, i in zip(keys, range(0, 2 * len(keys), 2)):
+            if int(g[i]) != n[k]:
+                print(f"at a glance {k}: {g[i]} -> {n[k]}", file=sys.stderr)
+            g[i] = str(n[k])
+        text = text[:m.start()] + "".join(g) + text[m.end():]
+    return text
+
+
 frags = read_fragments()
 text = orig = open(src).read()
+states = None
 if use_github:
     states = github_states()
     if states is not None:
         text = apply_github(text, states)
 github_changed = text != orig
-text = apply_fragments(text, frags)
+text = apply_fragments(text, frags, states)
+before_counts = text
+text = apply_counts(text, tally(text, states))
+counts_changed = text != before_counts
 if check:
     due = [f"{len(frags)} fragment(s) to fold"] if frags else []
     if github_changed:
         due.append("cells to update from GitHub (listed above)")
+    if counts_changed:
+        due.append("At a glance counts (listed above)")
     print("log sync due: " + "; ".join(due) if due else "log in sync")
     sys.exit(1 if due else 0)
 if sync_md:
+    if text != orig:
+        text = re.sub(r"\*Status on \d{4}-\d{2}-\d{2}\.\*",
+                      f"*Status on {datetime.date.today().isoformat()}.*", text, count=1)
     open(src, "w").write(text)
     for f, _, _ in frags:
         os.remove(f)
@@ -207,6 +386,8 @@ def chipify(m):
 body = re.sub(r"<td>(high|medium|low|open|fixed|wontfix|in progress)</td>", chipify, body)
 body = re.sub(r"<td>fixed (\([^<]*\))</td>",
               lambda m: f'<td><span class="chip st-fixed">fixed</span> {m.group(1)}</td>', body)
+body = re.sub(r"<td>open (\(fixed on chrysalis[^<]*\))</td>",
+              lambda m: f'<td><span class="chip st-open">open</span> {m.group(1)}</td>', body)
 body = re.sub(r"<td>(open — [^<]*)</td>",
               lambda m: f'<td><span class="chip st-open">open</span> {m.group(1)[7:]}</td>', body)
 

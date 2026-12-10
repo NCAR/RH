@@ -436,6 +436,7 @@ bool_t                 determinate(RHState *rh, char *label, double g, int *n, d
 								   double *J);
 double                 effectiveLande(RHState *rh, AtomicLine *line);
 bool_t                 zeemanPolarizable(RHState *rh, Atom *atom, int i, int j, double g_Lande_eff);
+bool_t                 zeemanJAllowed(double Jl, double Ju);
 double                 Lande(double S, int L, double J);
 void                   StokesProfile(AtomicLine *line);
 RH_NODISCARD rh_status Zeeman(RHState *rh, AtomicLine *line);
