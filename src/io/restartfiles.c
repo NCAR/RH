@@ -70,8 +70,8 @@ static rh_status readJRestart(RHState *rh)
 	bool_t      writesJ;
 	rh_status   status = RH_OK;
 
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J_restart);
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J20_restart);
+	releaseJRestart(rh);                 /* what a lent J (Q-80 a) only lets go of */
+	rh->solver.radiation.J_lent = FALSE; /* the matrices attached below are this state's own */
 	if (rh->model.input.startJ != OLD_J) return RH_OK;
 	if (rh->model.input.JRestartFile[0] == '\0')
 		return Fail(rh, RH_E_INPUT, routineName,

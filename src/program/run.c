@@ -264,8 +264,8 @@ static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode)
 
 void rhFreeProgramState(RHState *rh, const GeometryProgram *gp)
 {
-	gp->free_geometry(rh, rh->solver.geometry);
-	gp->free_grid(rh);
+	if (rh->solver.geometry != NULL) gp->free_geometry(rh, rh->solver.geometry);
+	if (rh->atmos.grid != NULL) gp->free_grid(rh);
 	freeRun(rh);
 	free(rh->solver.geometry);
 	free(rh->atmos.grid);

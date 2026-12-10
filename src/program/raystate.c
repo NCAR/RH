@@ -38,6 +38,7 @@
 #include "tables.h"
 #include "geometryprogram.h"
 #include "atmosread.h"
+#include "outputpath.h"
 
 /* The text of the populations file the entries of a ray state name:
    they are read from the main state, and a message that names the file
@@ -94,7 +95,7 @@ static void copySpeciesList(SpeciesList *to, const SpeciesList *from)
 		t->file             = copyString(f->file);
 		t->populations_file = copyString(f->populations_file);
 		t->radrate_file     = copyString(f->radrate_file);
-		t->restart          = (f->active) ? NULL : copyPopsRestart(f->restart);
+		t->restart          = NULL; /* rhRestartPops makes it */
 		if (f->active) {
 			t->initial = OLD_POPULATIONS;
 			if (t->populations_file == NULL) t->populations_file = copyString(POPS_FROM_STATE);
@@ -174,6 +175,9 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 	copySpeciesList(&o->atoms, &mstate->options.atoms);
 	copySpeciesList(&o->molecules, &mstate->options.molecules);
 	o->kurucz.file = o->kurucz.line = NULL;
+	if (mstate->options.kurucz.count > 0 && mstate->options.kurucz.file == NULL)
+		return Fail(ray, RH_E_STATE, routineName, "The main run has %d Kurucz line lists but no file names",
+					mstate->options.kurucz.count);
 	if (mstate->options.kurucz.count > 0) {
 		o->kurucz.file = (char **) callocOrAbort(mstate->options.kurucz.count, sizeof(char *));
 		if (mstate->options.kurucz.line != NULL) o->kurucz.line = (char **) callocOrAbort(mstate->options.kurucz.count, sizeof(char *));
@@ -187,6 +191,10 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 
 	o->ray            = *dir;
 	o->ray.wave_index = NULL;
+	RH_TRY(rayCheckCosines(ray, routineName, &o->ray)); /* the checks of ray.input, and the derived cosine */
+	if (dir->Nspect < 0)
+		return Fail(ray, RH_E_INPUT, routineName, "The number of wavelengths of the ray is %d: it cannot be negative",
+					dir->Nspect);
 	if (dir->Nspect > 0) {
 		if (dir->wave_index == NULL)
 			return Fail(ray, RH_E_INPUT, routineName, "The ray has %d wavelengths but no indices", dir->Nspect);
@@ -247,6 +255,7 @@ rh_status rhRunRayFrom(RHState *ray, const RHState *mstate, const GeometryProgra
 	RestartSource src = {RESTART_STATE, mstate};
 	rh_status     status;
 
+	RH_TRY(rhCheckOutputDir(ray)); /* before the work, as run mode */
 	atmosReaderInit(&ctx);
 	status = rhReadData(ray);
 	if (status == RH_OK) status = rhAttachStores(ray);
@@ -264,7 +273,7 @@ void rhRayStateFree(RHState *ray, const GeometryProgram *gp)
 		freeRun(ray); /* no geometry was selected: nothing of it was made */
 		return;
 	}
-	rhFreeProgramState(ray, gp);
+	rhFreeProgramState(ray, gp); /* what a failed rhRayStateFrom did not make is NULL, and left alone */
 }
 /* ------- end ---------------------------- rhRayStateFree.c -------- */
 
@@ -280,6 +289,10 @@ rh_status rhRestartAtmosphere(RHState *ray, const RHState *from, const GeometryP
 		return Fail(ray, RH_E_STATE, routineName,
 					"The atmosphere of the main run (%d points) does not fit that of the ray state (%d points)",
 					from->atmos.Nspace, ray->atmos.Nspace);
+	if (strcmp(ray->atmos.ID, from->atmos.ID) != 0)
+		return Fail(ray, RH_E_INPUT, routineName,
+					"The atmosphere of the ray state (ID \"%s\") is not that of the main run (ID \"%s\")",
+					ray->atmos.ID, from->atmos.ID);
 	memcpy(ray->atmos.ne, from->atmos.ne, Nspace * sizeof(double));
 	memcpy(ray->atmos.nHtot, from->atmos.nHtot, Nspace * sizeof(double));
 	if (from->model.hydrostatic && gp->adopt_depth_scale != NULL) RH_TRY(gp->adopt_depth_scale(ray, from));

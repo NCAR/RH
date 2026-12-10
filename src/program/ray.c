@@ -285,7 +285,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	/* --- Write emergent spectrum to output file --     -------------- */
 
 	RH_TRY(writeRay(rh, gp, who));
-	rhFinishStats(rh);
+	if (!fromState) rhFinishStats(rh); /* a ray of a state is timed in the stats of its main run (Q-80 b) */
 	return RH_OK;
 }
 

@@ -20,6 +20,21 @@
 						   one after the other, then freed (the main state and
 						   all the ray states alive at once)
 
+	   RH_RAYSTATE_BREAK   j | pops | rates: the negative control of the
+						   test: the main state is changed by one percent in
+						   its J, the populations of its ACTIVE atoms or
+						   their rates (of the lines) after the writers and
+						   before the rays, which must then differ from the
+						   rays of the files the main run wrote. Not in the
+						   program
+
+	   RH_RAYSTATE_EXPECT  fail: rhRayStateFrom or rhRunRayFrom is expected
+						   to fail (a direction that is not one, an output
+						   directory that does not exist): the driver prints
+						   "raystate: failed: <message>", frees the state and
+						   goes on, so that the free path of a state that
+						   failed is what the test runs
+
 	   Before the first ray and after the last the driver prints, to
 	   stderr as the log does, "raystate: J checksum <hex>" of the J of the
 	   main state: the rays borrow it and must leave it as it was. The
@@ -60,6 +75,41 @@ static uint64_t checksumJ(const RHState *rh)
 	return h;
 }
 
+/* --- The negative controls (RH_RAYSTATE_BREAK): what a ray state takes
+	   from the main state, changed in it by one percent -- ----------- */
+
+static void breakState(RHState *rh, const char *what)
+{
+	size_t Nspace = (size_t) rh->atmos.Nspace, k;
+	int    la, n, kr;
+
+	if (!strcmp(what, "j")) {
+		for (la = 0; la < rh->model.spectrum.Nspect; la++)
+			for (k = 0; k < Nspace; k++) rh->solver.radiation.J[la][k] *= 1.01;
+	} else if (!strcmp(what, "pops")) {
+		for (n = 0; n < rh->model.Natom; n++) {
+			Atom *atom = &rh->model.atoms[n];
+
+			if (!atom->active) continue;
+			for (k = 0; k < (size_t) atom->Nlevel * Nspace; k++) atomState(rh, atom)->n[0][k] *= 1.01;
+		}
+	} else if (!strcmp(what, "rates")) {
+		for (n = 0; n < rh->model.Natom; n++) {
+			Atom *atom = &rh->model.atoms[n];
+
+			if (!atom->active) continue;
+			for (kr = 0; kr < atom->Nline; kr++)
+				for (k = 0; k < Nspace; k++) {
+					lineState(rh, &atom->line[kr])->Rij[k] *= 1.01;
+					lineState(rh, &atom->line[kr])->Rji[k] *= 1.01;
+				}
+		}
+	} else {
+		fprintf(stderr, "raystate: RH_RAYSTATE_BREAK = %s is not j, pops or rates\n", what);
+		exit(RH_EXIT_USAGE);
+	}
+}
+
 static int parseDirections(enum Topology topology, const char *text, RayOptions *dir)
 {
 	char  *copy = strdup(text), *save = NULL, *item;
@@ -90,10 +140,11 @@ static int parseDirections(enum Topology topology, const char *text, RayOptions 
 
 static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 {
-	const char *dirs    = getenv("RH_RAYSTATE_DIRS");
-	const char *outdir  = getenv("RH_RAYSTATE_OUTDIR");
-	const char *order   = getenv("RH_RAYSTATE_ORDER");
-	bool_t      overlap = (order != NULL && !strcmp(order, "overlap"));
+	const char *dirs       = getenv("RH_RAYSTATE_DIRS");
+	const char *outdir     = getenv("RH_RAYSTATE_OUTDIR");
+	const char *order      = getenv("RH_RAYSTATE_ORDER");
+	bool_t      overlap    = (order != NULL && !strcmp(order, "overlap"));
+	bool_t      expectFail = (getenv("RH_RAYSTATE_EXPECT") != NULL);
 	RayOptions  dir[MAX_RAYS];
 	RHState    *ray[MAX_RAYS];
 	int         n, Nray;
@@ -101,6 +152,7 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 
 	(void) arg;
 	if (dirs == NULL) return RH_OK;
+	if (getenv("RH_RAYSTATE_BREAK") != NULL) breakState(main, getenv("RH_RAYSTATE_BREAK"));
 	Nray = parseDirections(gp->topology, dirs, dir);
 	fprintf(stderr, "raystate: J checksum %016llx\n", (unsigned long long) checksumJ(main));
 
@@ -109,11 +161,16 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 		ray[n] = (RHState *) calloc(1, sizeof(RHState));
 		if (ray[n] == NULL) Error(main, ERROR_LEVEL_2, "raystatetest", "No memory for a ray state");
 		status = rhRayStateFrom(ray[n], main, gp, &dir[n]);
-		if (status != RH_OK) ExitOnError(ray[n], status);
-		if (outdir != NULL) snprintf(ray[n]->model.input.outputDir, sizeof(ray[n]->model.input.outputDir), "%s", outdir);
-		if (!overlap) {
-			status = rhRunRayFrom(ray[n], main, gp);
-			if (status != RH_OK) ExitOnError(ray[n], status);
+		if (status != RH_OK && !expectFail) ExitOnError(ray[n], status);
+		if (status == RH_OK && outdir != NULL)
+			snprintf(ray[n]->model.input.outputDir, sizeof(ray[n]->model.input.outputDir), "%s", outdir);
+		if (status != RH_OK || !overlap) {
+			if (status == RH_OK) status = rhRunRayFrom(ray[n], main, gp);
+			if (status != RH_OK) {
+				if (!expectFail) ExitOnError(ray[n], status);
+				fprintf(stderr, "raystate: failed: %s\n", ray[n]->error.message);
+				ClearError(ray[n]);
+			}
 			rhRayStateFree(ray[n], gp);
 			free(ray[n]);
 			ray[n] = NULL;
@@ -121,10 +178,12 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 	}
 	if (overlap) {
 		for (n = 0; n < Nray; n++) {
+			if (ray[n] == NULL) continue;
 			status = rhRunRayFrom(ray[n], main, gp);
 			if (status != RH_OK) ExitOnError(ray[n], status);
 		}
 		for (n = 0; n < Nray; n++) {
+			if (ray[n] == NULL) continue;
 			rhRayStateFree(ray[n], gp);
 			free(ray[n]);
 		}

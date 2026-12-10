@@ -68,6 +68,56 @@ void rayDeriveCosines(enum Topology topology, RayOptions *ray)
 }
 /* ------- end ---------------------------- rayDeriveCosines.c ------ */
 
+/* ------- begin -------------------------- rayCheckCosines.c ------- */
+
+/* --- The checks of the direction read from ray.input (the TOML reader
+	   has its own, with the position in the file), then the cosines
+	   derived. The inputs: 1-D muz, 2-D mux and muz, 3-D mux and muy -- */
+
+rh_status rayCheckCosines(RHState *rh, const char *who, RayOptions *ray)
+{
+	double sumsq;
+
+	switch (rh->model.topology) {
+	case TWO_D_PLANE:
+		if (ray->mux <= -1.0 || ray->mux >= 1.0) {
+			return Fail(rh, RH_E_INPUT, who, "Value of mux = %f does not lie in interval <-1.0, 1.0>\n", ray->mux);
+		}
+		if (ray->muz <= 0.0 || ray->muz > 1.0) {
+			return Fail(rh, RH_E_INPUT, who, "Value of muz = %f does not lie in interval <0.0, 1.0]\n", ray->muz);
+		}
+		sumsq = SQ(ray->mux) + SQ(ray->muz);
+		if (sumsq > 1.0 + MU_SUMSQ_TOL) {
+			return Fail(rh, RH_E_INPUT, who,
+						"mux = %.12g and muz = %.12g are inconsistent: mux^2 + muz^2 = %.12g exceeds 1\n", ray->mux,
+						ray->muz, sumsq);
+		}
+		break;
+	case THREE_D_PLANE:
+		if (ray->mux <= -1.0 || ray->mux >= 1.0) {
+			return Fail(rh, RH_E_INPUT, who, "Value of mux = %f does not lie in interval <-1.0, 1.0>\n", ray->mux);
+		}
+		if (ray->muy <= -1.0 || ray->muy >= 1.0) {
+			return Fail(rh, RH_E_INPUT, who, "Value of muy = %f does not lie in interval <-1.0, 1.0>\n", ray->muy);
+		}
+		sumsq = SQ(ray->mux) + SQ(ray->muy);
+		if (sumsq >= 1.0) {
+			return Fail(rh, RH_E_INPUT, who,
+						"mux = %.12g and muy = %.12g leave no upward component: mux^2 + muy^2 = %.12g is not below 1\n",
+						ray->mux, ray->muy, sumsq);
+		}
+		break;
+	default:
+		if (ray->muz <= 0.0 || ray->muz > 1.0) {
+			return Fail(rh, RH_E_INPUT, who, "Value of muz = %f does not lie in interval <0.0, 1.0]\n", ray->muz);
+		}
+		break;
+	}
+	rayDeriveCosines(rh->model.topology, ray);
+	return RH_OK;
+}
+/* ------- end ---------------------------- rayCheckCosines.c ------- */
+
 /* ------- begin -------------------------- readRayInput.c ---------- */
 
 rh_status readRayInput(RHState *rh)
@@ -77,7 +127,6 @@ rh_status readRayInput(RHState *rh)
 	char        inputLine[MAX_LINE_SIZE];
 	FILE       *fp;
 	int         Nread, Nspect;
-	double      sumsq;
 	rh_status   status;
 
 	free(ray->wave_index);
@@ -92,52 +141,16 @@ rh_status readRayInput(RHState *rh)
 	switch (rh->model.topology) {
 	case TWO_D_PLANE:
 		Nread = sscanf(inputLine, "%lf %lf", &ray->mux, &ray->muz);
-		RH_TRY_GOTO(status, failed, checkNread(rh, Nread, 2, who, 1));
-		if (ray->mux <= -1.0 || ray->mux >= 1.0) {
-			status = Fail(rh, RH_E_INPUT, who, "Value of mux = %f does not lie in interval <-1.0, 1.0>\n", ray->mux);
-			goto failed;
-		}
-		if (ray->muz <= 0.0 || ray->muz > 1.0) {
-			status = Fail(rh, RH_E_INPUT, who, "Value of muz = %f does not lie in interval <0.0, 1.0]\n", ray->muz);
-			goto failed;
-		}
-		sumsq = SQ(ray->mux) + SQ(ray->muz);
-		if (sumsq > 1.0 + MU_SUMSQ_TOL) {
-			status = Fail(rh, RH_E_INPUT, who,
-						  "mux = %.12g and muz = %.12g are inconsistent: mux^2 + muz^2 = %.12g exceeds 1\n", ray->mux,
-						  ray->muz, sumsq);
-			goto failed;
-		}
 		break;
 	case THREE_D_PLANE:
 		Nread = sscanf(inputLine, "%lf %lf", &ray->mux, &ray->muy);
-		RH_TRY_GOTO(status, failed, checkNread(rh, Nread, 2, who, 1));
-		if (ray->mux <= -1.0 || ray->mux >= 1.0) {
-			status = Fail(rh, RH_E_INPUT, who, "Value of mux = %f does not lie in interval <-1.0, 1.0>\n", ray->mux);
-			goto failed;
-		}
-		if (ray->muy <= -1.0 || ray->muy >= 1.0) {
-			status = Fail(rh, RH_E_INPUT, who, "Value of muy = %f does not lie in interval <-1.0, 1.0>\n", ray->muy);
-			goto failed;
-		}
-		sumsq = SQ(ray->mux) + SQ(ray->muy);
-		if (sumsq >= 1.0) {
-			status = Fail(rh, RH_E_INPUT, who,
-						  "mux = %.12g and muy = %.12g leave no upward component: mux^2 + muy^2 = %.12g is not below 1\n",
-						  ray->mux, ray->muy, sumsq);
-			goto failed;
-		}
 		break;
 	default:
 		Nread = sscanf(inputLine, "%lf", &ray->muz);
-		RH_TRY_GOTO(status, failed, checkNread(rh, Nread, 1, who, 1));
-		if (ray->muz <= 0.0 || ray->muz > 1.0) {
-			status = Fail(rh, RH_E_INPUT, who, "Value of muz = %f does not lie in interval <0.0, 1.0]\n", ray->muz);
-			goto failed;
-		}
 		break;
 	}
-	rayDeriveCosines(rh->model.topology, ray);
+	RH_TRY_GOTO(status, failed, checkNread(rh, Nread, (rh->model.topology == ONE_D_PLANE) ? 1 : 2, who, 1));
+	RH_TRY_GOTO(status, failed, rayCheckCosines(rh, who, ray));
 
 	/* --- The wavelengths for which chi and S are also written -- ---- */
 

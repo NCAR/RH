@@ -447,6 +447,7 @@ void dataLegacyDefaults(RHState *rh);
 
 RH_NODISCARD rh_status readRayInput(RHState *rh);
 void                   rayDeriveCosines(enum Topology topology, RayOptions *ray);
+rh_status              rayCheckCosines(RHState *rh, const char *who, RayOptions *ray);
 
 /* --- run.geometry and run.mode of a TOML file (Q-73 b), which the one
 	   program needs before it can make the state; the file is read in
