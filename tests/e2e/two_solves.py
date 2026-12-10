@@ -80,7 +80,7 @@ A mode passes when, for each run:
   (Q-68): the driver frees everything at the end and clears its states,
   so that whatever the free path misses is reported;
 - the files it wrote are those of the reference and identical to them byte
-  for byte (all but out.log and time.out, which holds timings), both ways:
+  for byte (all but out.log and stats.toml, which the driver does not write), both ways:
   a file the reference writes and the run does not, or the other way
   round, fails. In the mode solve the files Background writes and the PRD
   weight files (PRD_*.dat) belong to the atmosphere, which is kept, and
@@ -158,7 +158,7 @@ REFUSALS = (("moving", "has velocities, but the model was built for a static atm
 # the same atmosphere, nor are the PRD weight files (PRD_*.dat)
 BACKGROUND_FILES = ("background.dat", "brs.out", "metals.out", "molecules.out")
 MEMORY_ABSENT = ("background.dat", "brs.out")
-NOT_OUTPUT = ("out.log", "time.out")
+NOT_OUTPUT = ("out.log", "stats.toml")   # rh writes the statistics, the driver none (Q-79)
 OTHER_ATMOS, OTHER_NDEP = "FALA_80", 80
 MOVING_ATMOS = "FALC_82_moving.atmos"
 FIELD = "FALC_82_500G_45.B"
@@ -290,7 +290,7 @@ class Reference:
         if problem:
             sys.exit(f"rh in {self.dir}: {problem}")
         self.status = r.returncode
-        self.log = r.stdout.split("\n")
+        self.log = [l for l in r.stdout.split("\n") if not l.startswith("    Time: wall ")]   # the driver has no timers
         if self.log and self.log[-1] == "":
             self.log.pop()
         self.files = sorted(f for f in os.listdir(self.dir)

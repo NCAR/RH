@@ -304,7 +304,7 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 	Molecule  *molecule;
 	Element  **nuclei;
 
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	/* --- Constant for Saha equation Hminus --          -------------- */
 
@@ -552,7 +552,7 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 		}
 	}
 
-	getCPU(rh, 3, TIME_POLL, "Chemical equilibrium");
+	stageTimer(rh, 3, STAGE_POLL, "Chemical equilibrium");
 
 	/* --- Clean up, also after a failure --             -------------- */
 

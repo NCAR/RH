@@ -76,7 +76,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 	AtomicContinuum *continuum;
 	FixedTransition *fixed;
 
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	C = 2 * PI * (Q_ELECTRON / EPSILON_0) * (Q_ELECTRON / M_ELECTRON) / CLIGHT;
 
@@ -426,7 +426,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 	sprintf(labelStr, "Read %s %2s",
 			(atom->active) ? "Active" : "Atom", atom->ID);
-	getCPU(rh, 3, TIME_POLL, labelStr);
+	stageTimer(rh, 3, STAGE_POLL, labelStr);
 	return RH_OK;
 
 failed:
@@ -952,7 +952,7 @@ rh_status readAtomicModels(RHState *rh)
 	Atom               *atom;
 	rh_status           result = RH_OK;
 
-	getCPU(rh, 2, TIME_START, NULL);
+	stageTimer(rh, 2, STAGE_START, NULL);
 
 	/* --- The atomic models to be read: the list of the options, which
 		   the front end filled (readSpeciesLists, Q-72) -- ----------- */
@@ -1122,7 +1122,7 @@ rh_status readAtomicModels(RHState *rh)
 		   atmosphere over the atmospheric Hydrogen model -- ---------- */
 
 	if (rh->atmos.generation > 0) distribute_nH(rh);
-	getCPU(rh, 2, TIME_POLL, "Read atomic input");
+	stageTimer(rh, 2, STAGE_POLL, "Read atomic input");
 	return RH_OK;
 
 failed:

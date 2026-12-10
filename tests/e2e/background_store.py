@@ -47,7 +47,7 @@ FILE_STORE = '[storage.background]\nstore = "file"\nfile = "background.dat"\n'
 PRD_STORE = '[storage.prd_weights]\nstore = "file"\n'
 IMU_STORE = '[storage.imu]\nstore = "file"\n'
 NOT_WRITTEN = ("background.dat", "brs.out", "PRD_*.dat", "Imu.dat")
-EXCLUDE = ("log.log", "out.log", "time.out", "stats.toml", "run.toml")
+EXCLUDE = ("log.log", "out.log", "stats.toml", "run.toml")
 
 
 def variants(*edits):

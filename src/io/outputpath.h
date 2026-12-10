@@ -22,6 +22,10 @@
 
 #define OUTPUT_PATH_LENGTH (2 * MAX_VALUE_LENGTH + 2)
 
+/* --- The statistics of a run (statsio.h) -- ------------------------ */
+
+#define STATS_DOT_OUT "stats.toml"
+
 /* The path of the output name: name if there is no directory (empty, "."
    or "./") or name is absolute, else dir/name, in path[size]. RH_E_DATA (who is the routine
    named in the message) when it does not fit. */
@@ -29,7 +33,8 @@ RH_NODISCARD rh_status rhOutputPath(RHState *rh, const char *who, const char *na
 
 /* The program checks output.dir before it computes anything: it exists, is
    a directory and can be written to (RH_E_INPUT, the text names dir). No
-   directory: nothing to check. */
+   directory: the working directory can be written to (the text says
+   output directory "."; B-119). */
 RH_NODISCARD rh_status rhCheckOutputDir(RHState *rh);
 
 /* The J20.out that goes with the J file jpath (written or read): in the

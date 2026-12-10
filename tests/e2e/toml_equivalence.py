@@ -11,7 +11,7 @@ populations of its first run (restart.j_file with initial = "old_populations");
 the 1-D case with two Kurucz line lists (background.kurucz.line_lists against
 the list file of the keyword front end). Every file the legacy run wrote (spectrum,
 J, background, atmosphere, geometry, opacity, rates, damping, populations)
-must exist in the TOML run and be identical. time.out (timings)
+must exist in the TOML run and be identical. stats.toml (timings)
 is not compared. The text on the console may differ (the legacy run warns
 about overridden defaults); the TOML run must not print a warning or an
 error from the options.
@@ -34,7 +34,7 @@ work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 PROGRAM = {"1d": a.rhf1d, "2d": a.rhsc2d}
 INPUTS = {"keyword.input", "atoms.input", "molecules.input", "run.toml", "out.log",
-          "ray.input", "FALC_82_500G_45.B", "time.out", "kurucz.input"}
+          "ray.input", "FALC_82_500G_45.B", "stats.toml", "kurucz.input"}
 
 def compare(label, case, variant_of=None, copy_from=None, copy_names=()):
     """Run the case with both front ends (variant_of(front) gives the variant)

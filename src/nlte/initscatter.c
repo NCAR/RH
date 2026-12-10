@@ -71,7 +71,7 @@ rh_status initScatter(RHState *rh)
 			niter++;
 		}
 	}
-	getCPU(rh, 2, TIME_POLL, "Initial solution");
+	stageTimer(rh, 2, STAGE_POLL, "Initial solution");
 	return RH_OK;
 }
 /* ------- end ---------------------------- initScatter.c ----------- */

@@ -375,7 +375,7 @@ rh_status adjustStokesMode(RHState *rh)
 		rh->solver.radiation.stokesFull = TRUE;
 
 	if (oldMode == FIELD_FREE) {
-		getCPU(rh, 2, TIME_START, NULL);
+		stageTimer(rh, 2, STAGE_START, NULL);
 
 		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 			atom = rh->model.activeatoms[nact];
@@ -398,7 +398,7 @@ rh_status adjustStokesMode(RHState *rh)
 				}
 			}
 		}
-		getCPU(rh, 2, TIME_POLL, "adjustStokesMode");
+		stageTimer(rh, 2, STAGE_POLL, "adjustStokesMode");
 	}
 	return RH_OK;
 }

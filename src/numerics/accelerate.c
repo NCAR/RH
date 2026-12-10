@@ -94,7 +94,7 @@ rh_status Accelerate(RHState *rh, struct Ng *Ngs, double *solution, bool_t *acce
 
 	if ((Norder > 0) && (Ngs->count >= Ngs->Ndelay) &&
 		!((Ngs->count - Ngs->Ndelay) % Ngs->Nperiod)) {
-		getCPU(rh, 4, TIME_START, NULL);
+		stageTimer(rh, 4, STAGE_START, NULL);
 
 		Delta  = matrix_double(rh, Norder + 1, Ngs->N);
 		weight = (double *) mallocOrAbort(Ngs->N * sizeof(double));
@@ -173,7 +173,7 @@ rh_status Accelerate(RHState *rh, struct Ng *Ngs, double *solution, bool_t *acce
 		free(weight);
 		freeMatrix(rh, (void **) Delta);
 
-		getCPU(rh, 4, TIME_POLL, "Accelerate");
+		stageTimer(rh, 4, STAGE_POLL, "Accelerate");
 		*accelerated = (Ngs->rejected == 0);
 	} else {
 		Ngs->rejected = 0;

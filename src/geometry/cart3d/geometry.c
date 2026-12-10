@@ -102,7 +102,7 @@ rh_status fillMesh_3D(RHState *rh, Geometry *geometry)
 
 	const Rays *rays = geometry->rays;
 
-	getCPU(rh, 2, TIME_START, NULL);
+	stageTimer(rh, 2, STAGE_START, NULL);
 
 	if (grid->x_boundary != PERIODIC ||
 		grid->y_boundary != PERIODIC) {
@@ -148,7 +148,7 @@ rh_status fillMesh_3D(RHState *rh, Geometry *geometry)
 		Message(rh, "\n-Used %d Long Characteristics\n\n",
 				geometry->Nlongchar);
 	}
-	getCPU(rh, 2, TIME_POLL, "Geometry");
+	stageTimer(rh, 2, STAGE_POLL, "Geometry");
 	return RH_OK;
 }
 /* ------- end ---------------------------- fillMesh.c -------------- */

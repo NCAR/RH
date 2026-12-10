@@ -1378,6 +1378,8 @@ static rh_status apply(Doc *D)
 	rh->options.outputMoleculesInFile = (get(D, "output.molecules") != NULL);
 	rh->options.outputBRSInFile       = (get(D, "output.brs") != NULL);
 	rh->options.jgasFileInFile        = (get(D, "output.jgas_file") != NULL);
+	rh->options.outputStats           = isTrue(D, "output.stats");
+	rh->options.statsInFile           = (get(D, "output.stats") != NULL);
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
 	RH_TRY(applyData(D));

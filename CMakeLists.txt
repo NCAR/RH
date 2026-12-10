@@ -163,7 +163,7 @@ check_include_file(execinfo.h RH_HAVE_EXECINFO_H)
 # API) from the internal ones is a later phase of the library track.
 
 set(RH_SRC ${PROJECT_SOURCE_DIR}/src)
-set(rh_runtime alloc error fpehandler getcpu matrix memstore blockstore imustore parallel stop store work)
+set(rh_runtime alloc error fpehandler stagetimer matrix memstore blockstore imustore parallel stop store work)
 set(rh_numerics accelerate anderson cubeconvol expint gammafunc gaussleg gth
   hunt linear ludcmp maxchange mpe newton order pchip w3)
 set(rh_physics background barklem broad chemequil cocollisions collision
@@ -215,7 +215,7 @@ add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/writecoll_xdr.c ${RH_SRC}/io/writedamp_xdr.c
             ${RH_SRC}/io/writeinput_xdr.c ${RH_SRC}/io/writemetal_xdr.c
             ${RH_SRC}/io/writemolec_xdr.c ${RH_SRC}/io/writeopac_xdr.c
-            ${RH_SRC}/io/writespect_xdr.c ${RH_SRC}/io/writej.c
+            ${RH_SRC}/io/writespect_xdr.c ${RH_SRC}/io/writej.c ${RH_SRC}/io/writestats.c
             ${RH_SRC}/io/writepops_xdr.c ${RH_SRC}/io/writeradrate_xdr.c
             ${RH_SRC}/io/writeanalysis.c)
 target_link_libraries(rh_io PUBLIC rh)
@@ -498,6 +498,7 @@ if(Python3_Interpreter_FOUND)
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_imu ray_imu --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(run_stats run_stats --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(output_writers output_writers
       --rh $<TARGET_FILE:rh_main> --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   # The 3-D runs take about 50 s each; under a sanitizer the test keeps the

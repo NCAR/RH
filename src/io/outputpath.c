@@ -48,7 +48,14 @@ rh_status rhCheckOutputDir(RHState *rh)
 	const char *dir = rh->model.input.outputDir;
 	struct stat st;
 
-	if (dir[0] == '\0') return RH_OK;
+	/* --- No directory: the working directory, which a run that cannot
+		   write in it would find out in its first output file, or crash
+		   (B-119) -- ---------------------------------------------- */
+
+	if (dir[0] == '\0') {
+		if (access(".", W_OK | X_OK) != 0) return Fail(rh, RH_E_INPUT, routineName, "output directory \".\" is not writable");
+		return RH_OK;
+	}
 	if (stat(dir, &st) != 0) return Fail(rh, RH_E_INPUT, routineName, "output.dir \"%s\" does not exist", dir);
 	if (!S_ISDIR(st.st_mode)) return Fail(rh, RH_E_INPUT, routineName, "output.dir \"%s\" is not a directory", dir);
 	if (access(dir, W_OK | X_OK) != 0) return Fail(rh, RH_E_INPUT, routineName, "output.dir \"%s\" is not writable", dir);

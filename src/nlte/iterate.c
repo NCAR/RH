@@ -73,7 +73,7 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 	Message(rh, " -- SOLVER = %s%s\n", solverName(rh->model.input.solver),
 			rh->model.input.solver_default ? " (the default)" : "");
 
-	getCPU(rh, 1, TIME_START, NULL);
+	stageTimer(rh, 1, STAGE_START, NULL);
 	workPhase(rh, WORK_ITERATE);
 	t_start = wallClock();
 
@@ -95,7 +95,7 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 
 	workAdd(rh, WORK_ITERATION, wallClock() - t_start);
 	workPhase(rh, WORK_FINAL);
-	getCPU(rh, 1, TIME_POLL, "Iteration Total");
+	stageTimer(rh, 1, STAGE_POLL, "Iteration Total");
 	return RH_OK;
 }
 /* ------- end ---------------------------- Iterate.c --------------- */
@@ -107,7 +107,6 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 	const char   routineName[] = "Iterate";
 	register int niter, nact;
 
-	char   label[MAX_MESSAGE_LENGTH];
 	bool_t eval_operator, analyze, equilibria_only,
 		converged = FALSE, stopped = FALSE, more;
 	int       Ngorder;
@@ -146,7 +145,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			break;
 		}
 
-		getCPU(rh, 2, TIME_START, NULL);
+		stageTimer(rh, 2, STAGE_START, NULL);
 
 		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 			initGammaAtom(rh, rh->model.activeatoms[nact], niter);
@@ -202,8 +201,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			RH_TRY_GOTO(status, cleanup, Redistribute(rh, rh->model.input.PRD_NmaxIter, PRDiterlimit));
 		}
 
-		snprintf(label, sizeof(label), "Total Iteration %3d", niter);
-		getCPU(rh, 2, TIME_POLL, label);
+		stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
 
 		/* --- With collisional relaxation the collision rates are scaled
 			   up until iteration CR_Nstep, so populations close to LTE
@@ -363,7 +361,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 
 	RH_ASSERT(rh, !Failed(rh), "solveSpectrum", "called with an error recorded");
 
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	/* --- First zero the radiative rates --             -------------- */
 
@@ -508,8 +506,8 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 		}
 	}
 
-	getCPU(rh, 3, TIME_POLL,
-		   (eval_operator) ? "Spectrum & Operator" : "Solve Spectrum");
+	stageTimer(rh, 3, STAGE_POLL,
+			   (eval_operator) ? "Spectrum & Operator" : "Solve Spectrum");
 
 	if (dJmax_out != NULL) *dJmax_out = dJmax;
 	return RH_OK;

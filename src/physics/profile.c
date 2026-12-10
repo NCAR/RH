@@ -260,7 +260,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 	ProfileJob job;
 	rh_status  result = RH_OK;
 
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	/* --- Initialize the ratio of PRD to CRD profiles to 1.0, and
 		   allocate memory for the elastic collisions in Qelast. This
@@ -363,7 +363,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 		snprintf(label, sizeof(label), "Stokes prof %7.1f", line->lambda0);
 	else
 		snprintf(label, sizeof(label), "Profile %7.1f", line->lambda0);
-	getCPU(rh, 3, TIME_POLL, label);
+	stageTimer(rh, 3, STAGE_POLL, label);
 
 	/* --- Clean up, also after a failure (v_los only in a moving
 		   atmosphere, vB and sv only with full Stokes; NULL
@@ -389,7 +389,7 @@ void MolecularProfile(RHState *rh, MolecularLine *mrt)
 	float    *phi_down, *phi_up;
 	Molecule *molecule = mrt->molecule;
 
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	molLineState(rh, mrt)->wphi = (double *) callocOrAbort(rh->atmos.Nspace, sizeof(double));
 	adamp                       = (double *) callocOrAbort(rh->atmos.Nspace, sizeof(double));
@@ -472,7 +472,7 @@ void MolecularProfile(RHState *rh, MolecularLine *mrt)
 	free(sv);
 
 	snprintf(label, sizeof(label), "Profile %7.1f", mrt->lambda0);
-	getCPU(rh, 3, TIME_POLL, label);
+	stageTimer(rh, 3, STAGE_POLL, label);
 }
 /* ------- end ---------------------------- MolecularProfile.c ------ */
 
@@ -490,7 +490,7 @@ rh_status getProfiles(RHState *rh)
 	/* --- Calculate profiles for Non-LTE after all necessary ingredients
 		   like Hydrogen poulation fro broadening are available -- ---- */
 
-	getCPU(rh, 2, TIME_START, NULL);
+	stageTimer(rh, 2, STAGE_START, NULL);
 
 	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
 		atom = rh->model.activeatoms[nact];
@@ -508,7 +508,7 @@ rh_status getProfiles(RHState *rh)
 		}
 	}
 
-	getCPU(rh, 2, TIME_POLL, "Profiles");
+	stageTimer(rh, 2, STAGE_POLL, "Profiles");
 	return RH_OK;
 }
 /* ------- end ---------------------------- getProfiles.c ----------- */

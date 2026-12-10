@@ -90,7 +90,7 @@ rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye)
 						atom->ID, k, rh->atmos.ne[k]);
 		}
 	}
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	/* --- Depth-independent constants --               --------------- */
 
@@ -141,7 +141,7 @@ rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye)
 	free(dE);
 
 	sprintf(labelStr, "LTEpops %2s", atom->ID);
-	getCPU(rh, 3, TIME_POLL, labelStr);
+	stageTimer(rh, 3, STAGE_POLL, labelStr);
 	return RH_OK;
 }
 /* ------- end ---------------------------- LTEpops.c --------------- */
@@ -163,7 +163,7 @@ rh_status LTEpops_elem(RHState *rh, Element *element)
 						element->ID, k, rh->atmos.ne[k]);
 		}
 	}
-	getCPU(rh, 4, TIME_START, NULL);
+	stageTimer(rh, 4, STAGE_START, NULL);
 
 	C1 = (HPLANCK / (2.0 * PI * M_ELECTRON)) * (HPLANCK / KBOLTZMANN);
 
@@ -232,6 +232,8 @@ void LTEmolecule(RHState *rh, Molecule *molecule)
 	/* --- Its only caller, readMolecule, tests this -- ------------- */
 
 	RH_ASSERT(rh, molecule->active, "LTEmolecule", "Molecule must be active: %s\n", molecule->ID);
+	stageTimer(rh, 4, STAGE_START, NULL); /* its own start: the poll below was the element's (Q-79) */
+
 	/* --- Fill energy matrix --                         -------------- */
 
 	E = matrix_double(rh, molecule->Nv, molecule->NJ);
@@ -261,7 +263,7 @@ void LTEmolecule(RHState *rh, Molecule *molecule)
 	freeMatrix(rh, (void **) E);
 
 	sprintf(labelStr, "LTEpops %3s", molecule->ID);
-	getCPU(rh, 4, TIME_POLL, labelStr);
+	stageTimer(rh, 4, STAGE_POLL, labelStr);
 }
 /* ------- end ---------------------------- LTEmolecule.c ----------- */
 

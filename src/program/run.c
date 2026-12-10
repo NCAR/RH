@@ -38,6 +38,26 @@
 #include "geomwriters.h"
 #include "outputpath.h"
 #include "atmosread.h"
+#include "statsio.h"
+
+/* ------- begin -------------------------- rhFinishStats.c -------- */
+
+void rhFinishStats(RHState *rh)
+{
+	char path[OUTPUT_PATH_LENGTH];
+
+	rhPrintTime(rh);
+	if (!rh->options.outputStats) return;
+	if (rhOutputPath(rh, "rhFinishStats", STATS_DOT_OUT, path, sizeof(path)) != RH_OK) {
+		/* --- A run's statistics are not worth its status: a warning -- */
+
+		Warning(rh, "rhFinishStats", "Not writing %s: its path is too long", STATS_DOT_OUT);
+		ClearError(rh);
+		return;
+	}
+	rhWriteStats(rh, path);
+}
+/* ------- end ---------------------------- rhFinishStats.c -------- */
 
 /* ------- begin -------------------------- rhRunProgram.c ---------- */
 
@@ -57,8 +77,9 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 			  " SOLVER = FIXED_POINT\n in keyword.input, with the"
 			  " keyword settings it requires");
 	}
-	/* --- output.dir is checked before anything is read or computed
-		   (gcheck writes no output) -- ------------------------------ */
+	/* --- The directory of the outputs, the working directory if none
+		   is named, is checked before anything is read or computed
+		   (gcheck writes no output; B-119) -- ---------------------- */
 
 	if (mode != RUN_MODE_GCHECK) RH_TRY(rhCheckOutputDir(rh));
 
@@ -75,7 +96,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 
 	rh->solver.radiation.updateJ = TRUE;
 
-	getCPU(rh, 1, TIME_START, NULL);
+	stageTimer(rh, 1, STAGE_START, NULL);
 	RH_TRY(gp->init_rays(rh));
 	RH_TRY(readAbundance(rh));
 	RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
@@ -98,7 +119,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(rhReadRadrateRestart(rh));
 	RH_TRY(initScatter(rh));
 
-	getCPU(rh, 1, TIME_POLL, "Total initialize");
+	stageTimer(rh, 1, STAGE_POLL, "Total initialize");
 
 	if (mode == RUN_MODE_GCHECK) return gcheckRun(rh, opt);
 
@@ -121,7 +142,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	/* --- Write output files --                         -------------- */
 
 	if (rh->model.hydrostatic && gp->rescale_column_mass) RH_TRY(gp->rescale_column_mass(rh));
-	getCPU(rh, 1, TIME_START, NULL);
+	stageTimer(rh, 1, STAGE_START, NULL);
 
 	RH_TRY(writeInput(rh));
 	RH_TRY(writeAtmos(rh));
@@ -147,9 +168,9 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 
 	RH_TRY(writeOpacity(rh));
 
-	getCPU(rh, 1, TIME_POLL, "Write output");
+	stageTimer(rh, 1, STAGE_POLL, "Write output");
 	printWork(rh);
-	printTotalCPU(rh);
+	rhFinishStats(rh);
 	return RH_OK;
 }
 
@@ -242,6 +263,7 @@ int rhProgramMain(int argc, char *argv[])
 	enum Topology          topology = ONE_D_PLANE; /* settled below */
 	enum RunMode           mode     = RUN_MODE_RUN;
 	const char            *logfileName;
+	const double           startWall = wallClock();
 
 	/* --- The command line, then the geometry and the mode, then the
 		   state --                                      -------------- */
@@ -257,6 +279,7 @@ int rhProgramMain(int argc, char *argv[])
 		rh->commandline         = cl;
 		rh->commandline.mode    = mode;
 		rh->commandline.program = argv[0];
+		rh->stats.startWall     = startWall;
 	}
 	ExitOnError(rh, rhSelectGeometry(rh, &gp));
 
@@ -270,7 +293,7 @@ int rhProgramMain(int argc, char *argv[])
 	gp->link_geometry(rh);
 
 	ExitOnError(rh, openProgram(rh, logfileName));
-	getCPU(rh, 0, TIME_START, NULL);
+	stageTimer(rh, 0, STAGE_START, NULL);
 	SetFPEtraps(rh);
 
 	/* --- Read input data and initialize --             -------------- */

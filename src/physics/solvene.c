@@ -77,7 +77,7 @@ static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
 	double *fjk, *dfjk, error, ne_old, akj, sum, PhiH, C1, Uk,
 		dne = 0.0, *np, PhiHmin, dnemax = 0.0;
 
-	getCPU(rh, 3, TIME_START, NULL);
+	stageTimer(rh, 3, STAGE_START, NULL);
 
 	C1 = (HPLANCK / (2.0 * PI * M_ELECTRON)) * (HPLANCK / KBOLTZMANN);
 
@@ -158,7 +158,7 @@ static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
 	free(fjk);
 	free(dfjk);
 
-	getCPU(rh, 3, TIME_POLL, "Electron density");
+	stageTimer(rh, 3, STAGE_POLL, "Electron density");
 
 	return dnemax;
 }

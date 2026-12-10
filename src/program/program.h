@@ -107,6 +107,11 @@ struct GeometryProgram;
 
 int rhProgramMain(int argc, char *argv[]);
 
+/* The end of a run or a ray (Q-79): the Time line and, if the run asks
+   for it (rh->options.outputStats), stats.toml in the output directory.
+   Not called after an error. */
+void rhFinishStats(RHState *rh);
+
 RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *gp,
 									enum RunMode mode, const struct GCheckOptions *opt);
 

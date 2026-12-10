@@ -336,6 +336,10 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 		if (rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) emit(C, table, name, "\"Jgas.dat\"");
 	} else if (!strcmp(kd->key, "output.dir")) {
 		/* --- A keyword-file run writes in the working directory -- --- */
+	} else if (!strcmp(kd->key, "output.stats")) {
+		/* --- and always writes stats.toml (Q-79) -- ------------------- */
+
+		emit(C, table, name, "true");
 	} else if (!strcmp(kd->key, "output.radrate")) {
 		convertRate(C, table, name, "RADRATE_OUTPUT", "radrate.out", "radrate.<ID>.out");
 	} else if (!strcmp(kd->key, "output.collrate")) {
@@ -637,7 +641,7 @@ rh_status convertConfig(RHState *rh, FILE *out)
 			const char *keyword, *why;
 		} dropped[] = {{"COOLING_OUTPUT", "the file was never written"},
 					   {"LIMIT_MEMORY", "J and the profiles stay in memory"},
-					   {"PRINT_CPU", "statistics are always on"}};
+					   {"PRINT_CPU", "run statistics go to stats.toml"}};
 		size_t n;
 
 		for (n = 0; n < sizeof(dropped) / sizeof(dropped[0]); n++) {

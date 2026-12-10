@@ -46,8 +46,8 @@
 	   In the modes solve, atmos and other the model is kept: the second
 	   run does not read the atoms and molecules again or sort the
 	   wavelengths (readAtomicModels, readMolecularModels, SortLambda),
-	   on purpose. The driver leaves out rhf1d's timers (getCPU,
-	   printTotalCPU), which change no compared file; it sets the
+	   on purpose. The driver leaves out rhf1d's timers (stageTimer,
+	   run statistics), which change no compared file; it sets the
 	   floating-point traps after setOptions in each run, as rhf1d does.
 
 	   After run N (1, 2) every file in the working directory that the
