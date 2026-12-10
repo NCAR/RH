@@ -3,15 +3,31 @@
 	   Version:       rh2.0
 	   Author:        Han Uitenbroek (huitenbroek@nso.edu)
 	   Last modified: Wed Apr 19 15:23:29 2000 --
+	   Rewritten:     Dec 2026 (Q-84)
+
+	   Written without reference to Numerical Recipes code (Q-84).
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Matrix inversion based on LU decomposition, from Press, Flannery,
-	   Teukolsky and Vetterling, in Numerical Recipes.
+/* --- Solution of linear equations A x = b by LU decomposition with
+	   partial (row) pivoting: Gaussian elimination, P A = L U, with L
+	   unit lower triangular and U upper triangular, as in Golub and Van
+	   Loan, Matrix Computations (Sect. 3.2, "Gaussian elimination with
+	   partial pivoting"), here in the row-oriented order.
 
- Note: The routines here are modified so that they adhere to the more
-	   natural mapping of A_ij = A[i][j], which is the transposed
-	   of the convention used by Press et al. --       -------------- */
+	   Matrices are stored as A[i][j] = A_ij (row i, column j).
+
+	   LUdecomp overwrites A with L below the diagonal (without its unit
+	   diagonal) and U on and above it. index[k] is the row that was
+	   interchanged with row k at step k, k = 0 .. N-1 (index[k] >= k);
+	   LUbacksubst applies these interchanges to the right-hand side in
+	   the same order. *d is +1 or -1, the parity of the interchanges, so
+	   that det A = *d * prod_i A[i][i].
+
+	   A matrix that is singular to working precision is not detected: a
+	   step fails only when the whole column below the diagonal is zero
+	   (an exactly singular matrix), which is reported as RH_E_NUMERIC.
+	   --                                              -------------- */
 
 #include <stdlib.h>
 #include <math.h>
@@ -27,127 +43,103 @@
 
 rh_status SolveLinearEq(RHState *rh, int N, double **A, double *b, bool_t improve)
 {
-	register int i, j;
+	/* --- Solve A x = b in place (A becomes its LU decomposition, b the
+		   solution). If improve == TRUE one step of iterative refinement
+		   is done: the residual r = b - A x is computed with the original
+		   A and b, A dx = r is solved with the same decomposition, and
+		   x + dx replaces x (Golub and Van Loan, Sect. 3.5, "iterative
+		   improvement") -- -------------------------------------- */
 
 	int      *index;
-	double    d, **A_copy = NULL, *b_copy = NULL, *residual = NULL;
+	double    d, **A_orig = NULL, *b_orig = NULL, *residual = NULL;
 	rh_status status;
-
-	/* --- If improve == TRUE improve the solution of the set of
-		   linear equations by evaluating the residual and correcting
-	   the initial solution.
-
-	  See: Press, Flannery, Teukolsky and Vetterling, Numerical Recipes,
-		   The art of scientific computing 1986, p. 41
-			--                                           -------------- */
 
 	index = (int *) mallocOrAbort(N * sizeof(int));
 
-	/* --- Copy matrix and source vector --              -------------- */
-
 	if (improve) {
 		residual = (double *) mallocOrAbort(N * sizeof(double));
-		b_copy   = (double *) mallocOrAbort(N * sizeof(double));
-		A_copy   = matrix_double(rh, N, N);
+		b_orig   = (double *) mallocOrAbort(N * sizeof(double));
+		A_orig   = matrix_double(rh, N, N);
 
-		for (i = 0; i < N; i++) {
-			b_copy[i] = b[i];
-			for (j = 0; j < N; j++) A_copy[i][j] = A[i][j];
+		for (int i = 0; i < N; i++) {
+			b_orig[i] = b[i];
+			for (int j = 0; j < N; j++) A_orig[i][j] = A[i][j];
 		}
 	}
-	/* --- Initial solution --                           ------------- */
 
-	if ((status = LUdecomp(rh, N, A, index, &d)) != RH_OK) {
+	status = LUdecomp(rh, N, A, index, &d);
+	if (status == RH_OK) {
+		LUbacksubst(N, A, index, b);
+
 		if (improve) {
-			free(residual);
-			free(b_copy);
-			freeMatrix(rh, (void **) A_copy);
+			for (int i = 0; i < N; i++) {
+				double r = b_orig[i];
+
+				for (int j = 0; j < N; j++) r -= A_orig[i][j] * b[j];
+				residual[i] = r;
+			}
+			LUbacksubst(N, A, index, residual);
+			for (int i = 0; i < N; i++) b[i] += residual[i];
 		}
-		free(index);
-		return status;
 	}
-	LUbacksubst(N, A, index, b);
 
 	if (improve) {
-		for (i = 0; i < N; i++) {
-			residual[i] = b_copy[i];
-			for (j = 0; j < N; j++) residual[i] -= A_copy[i][j] * b[j];
-		}
-		LUbacksubst(N, A, index, residual);
-
-		/* --- Correct the initial solution --             ------------- */
-
-		for (i = 0; i < N; i++) b[i] += residual[i];
-
 		free(residual);
-		free(b_copy);
-		freeMatrix(rh, (void **) A_copy);
+		free(b_orig);
+		freeMatrix(rh, (void **) A_orig);
 	}
 	free(index);
-	return RH_OK;
+	return status;
 }
 
 /* ------- end ---------------------------- SolveLinearEq.c --------- */
 
 /* ------- begin -------------------------- LUdecomp.c -------------- */
 
-#define TINY 1.0e-20;
-
 rh_status LUdecomp(RHState *rh, int N, double **A, int *index, double *d)
 {
-	register int i, j, k;
-
-	int    imax = 0;
-	double big, dum, sum, temp, *vv;
-
-	vv = (double *) mallocOrAbort(N * sizeof(double));
 	*d = 1.0;
 
-	for (i = 0; i < N; i++) {
-		big = 0.0;
-		for (j = 0; j < N; j++)
-			if ((temp = fabs(A[i][j])) > big) big = temp;
-		if (big == 0.0) {
-			free(vv);
-			return Fail(rh, RH_E_NUMERIC, "LUdecomp", "Singular matrix");
-		}
-		vv[i] = 1.0 / big;
-	}
+	for (int k = 0; k < N; k++) {
 
-	for (j = 0; j < N; j++) {
-		for (i = 0; i < j; i++) {
-			sum = A[i][j];
-			for (k = 0; k < i; k++) sum -= A[i][k] * A[k][j];
-			A[i][j] = sum;
-		}
-		big = 0.0;
-		for (i = j; i < N; i++) {
-			sum = A[i][j];
-			for (k = 0; k < j; k++)
-				sum -= A[i][k] * A[k][j];
-			A[i][j] = sum;
-			if ((dum = vv[i] * fabs(sum)) >= big) {
-				big  = dum;
-				imax = i;
+		/* --- Pivot: the row at or below k with the largest |A[i][k]| -- */
+
+		int    p     = k;
+		double pivot = fabs(A[k][k]);
+
+		for (int i = k + 1; i < N; i++) {
+			if (fabs(A[i][k]) > pivot) {
+				pivot = fabs(A[i][k]);
+				p     = i;
 			}
 		}
-		if (j != imax) {
-			for (k = 0; k < N; k++) {
-				dum        = A[imax][k];
-				A[imax][k] = A[j][k];
-				A[j][k]    = dum;
+		if (pivot == 0.0) return Fail(rh, RH_E_NUMERIC, "LUdecomp", "Singular matrix");
+
+		index[k] = p;
+		if (p != k) {
+
+			/* --- Whole rows, the multipliers of the earlier steps
+				   included; the rows stay where they are in memory, since
+				   callers own the matrix storage -- ---------------------- */
+
+			for (int j = 0; j < N; j++) {
+				double t = A[p][j];
+
+				A[p][j] = A[k][j];
+				A[k][j] = t;
 			}
-			*d       = -(*d);
-			vv[imax] = vv[j];
+			*d = -(*d);
 		}
-		index[j] = imax;
-		if (A[j][j] == 0.0) A[j][j] = TINY;
-		if (j != N) {
-			dum = 1.0 / A[j][j];
-			for (i = j + 1; i < N; i++) A[i][j] *= dum;
+
+		/* --- Multipliers, and the update of the trailing block -- ---- */
+
+		for (int i = k + 1; i < N; i++) {
+			double l = A[i][k] / A[k][k];
+
+			A[i][k] = l;
+			for (int j = k + 1; j < N; j++) A[i][j] -= l * A[k][j];
 		}
 	}
-	free(vv);
 	return RH_OK;
 }
 
@@ -157,25 +149,31 @@ rh_status LUdecomp(RHState *rh, int N, double **A, int *index, double *d)
 
 void LUbacksubst(int N, double **A, int *index, double *b)
 {
-	register int i, j;
+	/* --- Solve A x = b with the decomposition of LUdecomp: b is
+		   permuted, then L y = P b is solved forward (unit diagonal)
+		   and U x = y backward -- ------------------------------- */
 
-	int    ii = -1, ip;
-	double sum;
+	for (int k = 0; k < N; k++) {
+		int p = index[k];
 
-	for (i = 0; i < N; i++) {
-		ip    = index[i];
-		sum   = b[ip];
-		b[ip] = b[i];
-		if (ii >= 0) {
-			for (j = ii; j < i; j++) sum -= A[i][j] * b[j];
-		} else if (sum)
-			ii = i;
-		b[i] = sum;
+		if (p != k) {
+			double t = b[k];
+
+			b[k] = b[p];
+			b[p] = t;
+		}
 	}
-	for (i = N - 1; i >= 0; i--) {
-		sum = b[i];
-		for (j = i + 1; j < N; j++) sum -= A[i][j] * b[j];
-		b[i] = sum / A[i][i];
+	for (int i = 1; i < N; i++) {
+		double s = b[i];
+
+		for (int j = 0; j < i; j++) s -= A[i][j] * b[j];
+		b[i] = s;
+	}
+	for (int i = N - 1; i >= 0; i--) {
+		double s = b[i];
+
+		for (int j = i + 1; j < N; j++) s -= A[i][j] * b[j];
+		b[i] = s / A[i][i];
 	}
 }
 /* ------- end ---------------------------- LUbacksubst.c ----------- */

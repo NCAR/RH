@@ -161,8 +161,7 @@ check found B-20 (NaN at $a=v=0$ in a former algorithm).
 \section{Numerical kernels}
 
 \subsection{Linear systems (\code{test\_linalg})}
-\code{ludcmp.c} (LU decomposition with implicit scaling and partial
-pivoting) is tested on
+\code{ludcmp.c} (LU decomposition with partial pivoting) is tested on
 \begin{itemize}
 \item $A\,x = b$ with random, diagonally dominant $A$ ($N=1\ldots60$)
   and $b = Ax_\text{known}$: well conditioned, so $x$ must be accurate
@@ -176,7 +175,13 @@ pivoting) is tested on
   order $\kappa\,\epsilon$, with or without iterative refinement
   (\code{improve});
 \item the inverse from \code{LUbacksubst} on the columns of the unit
-  matrix: $AA^{-1}=1$.
+  matrix: $AA^{-1}=1$;
+\item general random matrices ($N=1\ldots80$, entries in $[-1,1]$,
+  rows scaled over twelve decades or not): the row-wise relative
+  residual is a few times $N\epsilon$ (backward stability), and
+  $PA=LU$ is reproduced from the output of \code{LUdecomp};
+\item singular matrices, a zero row and proportional rows (zero pivot
+  after the elimination): reported as \code{RH\_E\_NUMERIC}.
 \end{itemize}
 
 \subsection{Interpolation (\code{test\_interp})}
