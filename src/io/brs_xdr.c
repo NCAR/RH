@@ -30,7 +30,7 @@
 
 /* ------- begin -------------------------- writeBRS.c -------------- */
 
-rh_status writeBRS(RHState *rh)
+rh_status writeBRSTo(RHState *rh, const char *path)
 {
 	const char routineName[] = "writeBRS";
 
@@ -39,18 +39,26 @@ rh_status writeBRS(RHState *rh)
 	bool_t    ok;
 	rh_status status;
 
-	if ((fp_out = fopen(BRS_DOT_OUT, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", BRS_DOT_OUT);
+	if ((fp_out = fopen(path, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
 	status = xdr_BRS(rh, &xdrs, &ok);
 	if (status == RH_OK && !ok) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", BRS_DOT_OUT);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", path);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
 	return status;
+}
+
+rh_status writeBRS(RHState *rh)
+{
+	/* --- The index of the file store, in the working directory, where
+		   the store reads it on reuse -- ---------------------------- */
+
+	return writeBRSTo(rh, BRS_DOT_OUT);
 }
 /* ------- end ---------------------------- writeBRS.c -------------- */
 

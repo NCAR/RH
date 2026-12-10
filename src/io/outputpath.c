@@ -1,0 +1,92 @@
+/* ------- file: -------------------------- outputpath.c ------------
+
+	   The path of an output (outputpath.h, rh_io, Q-78 c).
+
+	   --------------------------                      ----------RH-- */
+
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "rh.h"
+#include "constant.h"
+#include "error.h"
+#include "inputs.h"
+#include "state.h"
+#include "outputpath.h"
+
+/* ------- begin -------------------------- rhOutputPath.c --------- */
+
+rh_status rhOutputPath(RHState *rh, const char *who, const char *name, char *path, size_t size)
+{
+	const char *dir = rh->model.input.outputDir;
+	int         n;
+
+	/* --- No directory, or the working directory itself ("." and "./"):
+		   the name as it is, so that the names of a TOML run with
+		   dir = "." are those of the keyword file twin, and a path is
+		   compared with the restart file's by its text -- ---------- */
+
+	if (dir[0] == '\0' || !strcmp(dir, ".") || !strcmp(dir, "./") || name[0] == '/')
+		n = snprintf(path, size, "%s", name);
+	else
+		n = snprintf(path, size, "%s%s%s", dir, (dir[strlen(dir) - 1] == '/') ? "" : "/", name);
+	if (n < 0 || (size_t) n >= size)
+		return Fail(rh, RH_E_DATA, who, "The path of the output file %s in %s is longer than %d characters", name, dir,
+					(int) size - 1);
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhOutputPath.c --------- */
+
+/* ------- begin -------------------------- rhCheckOutputDir.c ------ */
+
+rh_status rhCheckOutputDir(RHState *rh)
+{
+	const char routineName[] = "rhCheckOutputDir";
+
+	const char *dir = rh->model.input.outputDir;
+	struct stat st;
+
+	if (dir[0] == '\0') return RH_OK;
+	if (stat(dir, &st) != 0) return Fail(rh, RH_E_INPUT, routineName, "output.dir \"%s\" does not exist", dir);
+	if (!S_ISDIR(st.st_mode)) return Fail(rh, RH_E_INPUT, routineName, "output.dir \"%s\" is not a directory", dir);
+	if (access(dir, W_OK | X_OK) != 0) return Fail(rh, RH_E_INPUT, routineName, "output.dir \"%s\" is not writable", dir);
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhCheckOutputDir.c ------ */
+
+/* ------- begin -------------------------- rhJ20Path.c ------------ */
+
+rh_status rhJ20Path(RHState *rh, const char *who, const char *jpath, char *path, size_t size)
+{
+	const char *slash;
+	int         n;
+
+	if (!rh->options.toml || (slash = strrchr(jpath, '/')) == NULL)
+		n = snprintf(path, size, "%s", J20_DOT_OUT);
+	else
+		n = snprintf(path, size, "%.*s%s", (int) (slash - jpath + 1), jpath, J20_DOT_OUT);
+	if (n < 0 || (size_t) n >= size)
+		return Fail(rh, RH_E_DATA, who, "The path of %s next to %s is longer than %d characters", J20_DOT_OUT, jpath,
+					(int) size - 1);
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhJ20Path.c ------------ */
+
+/* ------- begin -------------------------- legacyOutputNames.c ---- */
+
+void legacyOutputNames(RHState *rh)
+{
+	/* --- What the keyword file front end writes: in the working
+		   directory, the analysis files in every run, Jgas.dat for the
+		   hybrid PRD (J_FILE is required). A TOML configuration says it
+		   in [output] -- ------------------------------------------- */
+
+	rh->model.input.outputDir[0] = '\0';
+	snprintf(rh->model.input.JgasFile, sizeof(rh->model.input.JgasFile), "%s", "Jgas.dat");
+	rh->model.input.outputMetals    = TRUE;
+	rh->model.input.outputMolecules = TRUE;
+	rh->model.input.outputBRS       = TRUE;
+}
+/* ------- end ---------------------------- legacyOutputNames.c ---- */

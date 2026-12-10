@@ -121,6 +121,7 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "state.h"
 #include "atmosio.h"
 #include "geomwriters.h"
+#include "outputpath.h"
 #include "atmosread.h"
 
 /* --- Two instances, for the mode fresh --          -------------- */
@@ -443,6 +444,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 		rh->model.input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
 		rh->model.input.prd_store        = PRD_STORE_MEMORY;
 		rh->model.input.imu_store        = IMU_STORE_MEMORY;
+		rh->model.input.outputBRS        = FALSE; /* no index copy either (the TOML default, Q-78 c) */
 	}
 
 	ExitOnError(rh, rhReadData(rh));
@@ -469,12 +471,17 @@ static void removeJ(RHState *rh)
 		   writeJ (B-97, #700), so run 1's files would hide a
 		   shorter or partial J of run 2 -- ------------------------ */
 
-	if (remove(rh->model.input.JFile) != 0 && errno != ENOENT) {
-		fprintf(stderr, "twosolves: cannot remove %s: %s\n", rh->model.input.JFile, strerror(errno));
+	char pathJ[OUTPUT_PATH_LENGTH], pathJ20[OUTPUT_PATH_LENGTH], pathJgas[OUTPUT_PATH_LENGTH];
+
+	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->model.input.JFile, pathJ, sizeof(pathJ)));
+	ExitOnError(rh, rhJ20Path(rh, "removeJ", pathJ, pathJ20, sizeof(pathJ20)));
+	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->model.input.JgasFile, pathJgas, sizeof(pathJgas)));
+	if (rh->model.input.JFile[0] != '\0' && remove(pathJ) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJ, strerror(errno));
 		exit(EXIT_FAILURE);
 	}
-	if (remove(J20_DOT_OUT) != 0 && errno != ENOENT) {
-		fprintf(stderr, "twosolves: cannot remove %s: %s\n", J20_DOT_OUT, strerror(errno));
+	if (remove(pathJ20) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJ20, strerror(errno));
 		exit(EXIT_FAILURE);
 	}
 
@@ -483,8 +490,8 @@ static void removeJ(RHState *rh)
 		   (restartJgas, Q-67), and Imu.dat (PRD_ANGLE_DEP), opened
 		   without O_TRUNC as well (B-99, #712) -- --------------- */
 
-	if (remove("Jgas.dat") != 0 && errno != ENOENT) {
-		fprintf(stderr, "twosolves: cannot remove Jgas.dat: %s\n", strerror(errno));
+	if (rh->model.input.JgasFile[0] != '\0' && remove(pathJgas) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJgas, strerror(errno));
 		exit(EXIT_FAILURE);
 	}
 	if (remove(IMU_FILENAME) != 0 && errno != ENOENT) {

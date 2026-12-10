@@ -32,6 +32,7 @@
 #include "species.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* ------- begin -------------------------- readJRestart.c ---------- */
 
@@ -65,6 +66,8 @@ static rh_status readJRestart(RHState *rh)
 
 	int         fd_J = -1, fd_J20 = -1, oflag_J, oflag_J20;
 	const char *permission_J, *permission_J20;
+	char        pathJ[OUTPUT_PATH_LENGTH], pathJ20[OUTPUT_PATH_LENGTH], writtenJ20[OUTPUT_PATH_LENGTH];
+	bool_t      writesJ;
 	rh_status   status = RH_OK;
 
 	freeMatrixClear(rh, (void ***) &rh->solver.radiation.J_restart);
@@ -77,23 +80,35 @@ static rh_status readJRestart(RHState *rh)
 	/* --- The permission initSolution opened the files with: read and
 		   write for a run that rewrites them, so that a file that
 		   could not be written fails at the start. A J file that the run
-		   does not write (restart.j_file is not output.j_file) is only
-		   read; J20.out is read and written under its fixed name -- --- */
+		   does not write (restart.j_file is not the path output.j_file
+		   goes to, in output.dir) is only read; J20.out is read next to
+		   the restart J file (rhJ20Path), and that one is opened for
+		   writing only when it is the J20.out the run writes (next to
+		   the output J file), as for J -- ----------------------------- */
 
-	permission_J20 = rh->solver.radiation.updateJ ? "r+" : "r";
-	oflag_J20      = rh->solver.radiation.updateJ ? O_RDWR : O_RDONLY;
-	if (rh->solver.radiation.updateJ && !strcmp(rh->model.input.JRestartFile, rh->model.input.JFile)) {
+	RH_TRY(rhJ20Path(rh, routineName, rh->model.input.JRestartFile, pathJ20, sizeof(pathJ20)));
+	RH_TRY(rhOutputPath(rh, routineName, rh->model.input.JFile, pathJ, sizeof(pathJ)));
+	RH_TRY(rhJ20Path(rh, routineName, pathJ, writtenJ20, sizeof(writtenJ20)));
+	writesJ = rh->solver.radiation.updateJ && rh->model.input.JFile[0] != '\0';
+	if (writesJ && !strcmp(rh->model.input.JRestartFile, pathJ)) {
 		permission_J = "r+";
 		oflag_J      = O_RDWR;
 	} else {
 		permission_J = "r";
 		oflag_J      = O_RDONLY;
 	}
+	if (writesJ && !strcmp(pathJ20, writtenJ20)) {
+		permission_J20 = "r+";
+		oflag_J20      = O_RDWR;
+	} else {
+		permission_J20 = "r";
+		oflag_J20      = O_RDONLY;
+	}
 	if ((fd_J = open(rh->model.input.JRestartFile, oflag_J)) == -1)
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s",
 					rh->model.input.JRestartFile, permission_J);
-	if (rh->model.input.backgr_pol && (fd_J20 = open(J20_DOT_OUT, oflag_J20)) == -1) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s", J20_DOT_OUT,
+	if (rh->model.input.backgr_pol && (fd_J20 = open(pathJ20, oflag_J20)) == -1) {
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s", pathJ20,
 					  permission_J20);
 		goto done;
 	}

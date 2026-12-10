@@ -18,6 +18,7 @@
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -32,6 +33,7 @@ rh_status writeCollisionRate(RHState *rh, Atom *atom)
 	const char routineName[] = "writeCollisionRate";
 
 	char  ratesfile[16];
+	char  path[OUTPUT_PATH_LENGTH];
 	FILE *fp_rate;
 	XDR   xdrs;
 
@@ -40,13 +42,14 @@ rh_status writeCollisionRate(RHState *rh, Atom *atom)
 	if (!strcmp(rh->model.input.collrateFile, "none")) return RH_OK;
 
 	sprintf(ratesfile, (atom->ID[1] == ' ') ? "collrate.%.1s.out" : "collrate.%.2s.out", atom->ID);
-	if ((fp_rate = fopen(ratesfile, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", ratesfile);
+	RH_TRY(rhOutputPath(rh, routineName, ratesfile, path, sizeof(path)));
+	if ((fp_rate = fopen(path, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 	}
 	xdrstdio_create(&xdrs, fp_rate, XDR_ENCODE);
 
 	if (!xdr_collrate(rh, &xdrs, atom)) {
-		Warning(rh, routineName, "Unable to write to output file %s", ratesfile);
+		Warning(rh, routineName, "Unable to write to output file %s", path);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_rate);

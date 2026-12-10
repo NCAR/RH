@@ -147,7 +147,7 @@ void tomlDescribeSimple(const RHState *rh, const RHState *dflt, const KeyDef *kd
 	case K_STRING: {
 		const char *v = (const char *) kw->pointer;
 
-		if ((kd->flags & KF_ABSENT_NONE) && !strcmp(v, "none")) {
+		if (((kd->flags & KF_ABSENT_NONE) && !strcmp(v, "none")) || ((kd->flags & KF_ABSENT_EMPTY) && v[0] == '\0')) {
 			s->present = FALSE;
 			return;
 		}

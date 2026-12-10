@@ -76,7 +76,7 @@ double                 chemLastChangeReset(RHState *rh);
 
 /* --- The analysis files of the background (Q-78 a): metals.out and
 	   molecules.out, which Background(analyze = TRUE) used to write
-	   itself. The program sets this (rhAttachAnalysisWriter, rh_io): write
+	   itself, and (c) the copy of the index of its records, brs.out. The program sets this (rhAttachAnalysisWriter, rh_io): write
 	   is called by the core at the end of the background loop, after the
 	   index of the store was saved, and writes the files whose flag is
 	   set; a state whose program set none (a library client) writes no
@@ -84,7 +84,7 @@ double                 chemLastChangeReset(RHState *rh);
 
 typedef struct {
 	rh_status (*write)(struct RHState *rh);
-	bool_t metals, molecules;
+	bool_t brs, metals, molecules;
 } RHAnalysisWriter;
 
 RH_NODISCARD rh_status rhAttachAnalysisWriter(struct RHState *rh);

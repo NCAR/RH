@@ -19,6 +19,7 @@
 #include "error.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* ------- begin -------------------------- xdr_populations.c ------- */
 
@@ -64,15 +65,17 @@ static rh_status popsFile(RHState *rh, const char *routineName, const char *name
 	XDR       xdrs;
 	bool_t    ok;
 	rh_status status;
+	char      path[OUTPUT_PATH_LENGTH];
 
-	if ((fp = fopen(name, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", name);
+	RH_TRY(rhOutputPath(rh, routineName, name, path, sizeof(path)));
+	if ((fp = fopen(path, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 	}
 	xdrstdio_create(&xdrs, fp, XDR_ENCODE);
 
 	status = xdrPopulationsEncode(&xdrs, rh->atmos.ID, Nlevel, rh->atmos.Nspace, n, nstar, &ok);
 	if (status == RH_OK && !ok) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", name);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", path);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp);

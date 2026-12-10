@@ -74,7 +74,10 @@ def compare(label, base, cand, not_written=NOT_WRITTEN):
              f"{label}: the memory run writes no {' and no '.join(not_written)}")
 
 
-MEMORY = (FILE_STORE, ""), (PRD_STORE, ""), (IMU_STORE, "")
+# brs = true of the twin asks, since Q-78 c, for the copy of the index also with the memory
+# store (output_writers tests that); these runs are of the stores, so it is taken out
+NO_BRS = ("brs = true\n", "")
+MEMORY = (FILE_STORE, ""), (PRD_STORE, ""), (IMU_STORE, ""), NO_BRS
 THREADS = [("threads = 1", "threads = 3")]
 ITERATION = [("[wavelengths]", '[chemistry]\nsolve_ne = "iteration"\n\n[wavelengths]')]
 
@@ -88,7 +91,7 @@ ck.check(re.search(r"PRD weights of CA 3-0 kept in memory: [0-9.]+ MB", r.stdout
          "N=1: the log reports the memory store of each PRD line, once", r.stdout[-300:])
 ck.check(len(re.findall(r"PRD weights of CA 3-0 kept in memory", r.stdout)) == 1,
          "N=1: the size of a line's weights is printed once, not at every call")
-bgonly, r = run("memory_background_only", MEMORY[0])
+bgonly, r = run("memory_background_only", MEMORY[0], NO_BRS)
 compare("background only", file1, bgonly, ("background.dat", "brs.out"))
 prdonly, r = run("memory_prd_only", MEMORY[1])
 compare("PRD weights only", file1, prdonly, ("PRD_*.dat",))

@@ -319,6 +319,23 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 											" PRD_ANGLE_DEP = PRD_ANGLE_APPROX, the converted configuration does not;\n"
 											" name it in restart.jgas_file to restart from it");
 		}
+	} else if (!strcmp(kd->key, "output.metals") || !strcmp(kd->key, "output.molecules") ||
+			   !strcmp(kd->key, "output.brs")) {
+		/* --- A keyword-file run writes metals.out, molecules.out and
+			   brs.out in every run (brs.out: the file store's index, which
+			   is the copy asked for here when there is no directory), so
+			   the converted run asks for them (Q-78 c) -- ------------- */
+
+		emit(C, table, name, "true");
+	} else if (!strcmp(kd->key, "output.jgas_file")) {
+		/* --- Jgas.dat is written for the hybrid PRD approximation (the
+			   writer's other conditions, active PRD lines and J, are
+			   the same in both runs); J.dat is written by the keyword
+			   file run always: output.j_file is its J_FILE -- -------- */
+
+		if (rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) emit(C, table, name, "\"Jgas.dat\"");
+	} else if (!strcmp(kd->key, "output.dir")) {
+		/* --- A keyword-file run writes in the working directory -- --- */
 	} else if (!strcmp(kd->key, "output.radrate")) {
 		convertRate(C, table, name, "RADRATE_OUTPUT", "radrate.out", "radrate.<ID>.out");
 	} else if (!strcmp(kd->key, "output.collrate")) {

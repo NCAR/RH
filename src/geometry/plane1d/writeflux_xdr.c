@@ -17,6 +17,7 @@
 #include "error.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -27,6 +28,7 @@
 rh_status writeFlux_1D(RHState *rh, char *flux_output)
 {
 	const char   routineName[] = "writeFlux";
+	char         path[OUTPUT_PATH_LENGTH];
 	register int mu, nspect;
 
 	double *flux, *wmuz;
@@ -36,8 +38,9 @@ rh_status writeFlux_1D(RHState *rh, char *flux_output)
 	/* --- Write the radiative flux in the z-direction. A failed write
 		   goes unreported, as before --                -------------- */
 
-	if ((fp_flux = fopen(flux_output, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open outputfile %s", flux_output);
+	RH_TRY(rhOutputPath(rh, routineName, flux_output, path, sizeof(path)));
+	if ((fp_flux = fopen(path, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open outputfile %s", path);
 	}
 	xdrstdio_create(&xdrs, fp_flux, XDR_ENCODE);
 

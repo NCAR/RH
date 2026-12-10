@@ -22,6 +22,7 @@
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -32,6 +33,7 @@
 rh_status writeSpectrum(RHState *rh)
 {
 	const char routineName[] = "writeSpectrum";
+	char       path[OUTPUT_PATH_LENGTH];
 
 	bool_t    result = TRUE;
 	int       Nintensity;
@@ -42,9 +44,10 @@ rh_status writeSpectrum(RHState *rh)
 
 	if (!strcmp(rh->model.input.spectrum_output, "none")) return RH_OK;
 
-	if ((fp_spectrum = fopen(rh->model.input.spectrum_output, "w")) == NULL) {
+	RH_TRY(rhOutputPath(rh, routineName, rh->model.input.spectrum_output, path, sizeof(path)));
+	if ((fp_spectrum = fopen(path, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
-					rh->model.input.spectrum_output);
+					path);
 	}
 	xdrstdio_create(&xdrs, fp_spectrum, XDR_ENCODE);
 
@@ -91,7 +94,7 @@ rh_status writeSpectrum(RHState *rh)
 
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write proper amount to output file %s",
-					  rh->model.input.spectrum_output);
+					  path);
 		xdr_destroy(&xdrs);
 		fclose(fp_spectrum);
 		return status;

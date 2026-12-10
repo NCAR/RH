@@ -29,6 +29,7 @@
 #include "inputs.h"
 #include "xdr.h"
 #include "state.h"
+#include "outputpath.h"
 
 #define ASRS_DOT_OUT "asrs.out"
 
@@ -51,12 +52,13 @@ rh_status writeOpacity(RHState *rh)
 	ActiveSet     *as;
 	ActiveBuffers *ab;
 	rh_status      status;
+	char           path[OUTPUT_PATH_LENGTH];
 
 	if (!strcmp(rh->model.input.opac_output, "none")) return RH_OK;
 
-	if ((fp_out = fopen(rh->model.input.opac_output, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
-					rh->model.input.opac_output);
+	RH_TRY(rhOutputPath(rh, routineName, rh->model.input.opac_output, path, sizeof(path)));
+	if ((fp_out = fopen(path, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
@@ -122,7 +124,7 @@ rh_status writeOpacity(RHState *rh)
 	}
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write opacities to file %s",
-					  rh->model.input.opac_output);
+					  path);
 		xdr_destroy(&xdrs);
 		fclose(fp_out);
 		free(as_rn);
@@ -131,8 +133,12 @@ rh_status writeOpacity(RHState *rh)
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
 
-	if ((fp_out = fopen(ASRS_DOT_OUT, "w")) == NULL) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", ASRS_DOT_OUT);
+	if ((status = rhOutputPath(rh, routineName, ASRS_DOT_OUT, path, sizeof(path))) != RH_OK) {
+		free(as_rn);
+		return status;
+	}
+	if ((fp_out = fopen(path, "w")) == NULL) {
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 		free(as_rn);
 		return status;
 	}
@@ -144,7 +150,7 @@ rh_status writeOpacity(RHState *rh)
 	status = RH_OK;
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write record numbers to file %s",
-					  ASRS_DOT_OUT);
+					  path);
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
