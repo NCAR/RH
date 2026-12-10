@@ -232,6 +232,9 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 	if (!strcmp(kd->key, "run.geometry")) {
 		tomlFmtString(text, sizeof(text), geomKeyword(rh));
 		emit(C, table, name, text);
+	} else if (!strcmp(kd->key, "run.stop_file")) {
+		/* a keyword file run polls STOP_RH; a TOML file asks for it */
+		emit(C, table, name, "\"STOP_RH\"");
 	} else if (!strcmp(kd->key, "run.mode")) {
 		/* the default is not written */
 		if (rh->commandline.mode == RUN_MODE_GCHECK) emit(C, table, name, "\"gcheck\"");

@@ -426,9 +426,10 @@ rh_status openProgram(RHState *rh, const char *logfileName)
 	} else
 		rh->commandline.logfile = stderr;
 
-	/* --- A run stops between iterations on the file STOP_RH -- --- */
+	/* --- A run stops between iterations on a signal or the stop file
+		   (rh->options.stopFile, read at each poll) -- ------------- */
 
-	installStopFile(rh);
+	installStop(rh);
 
 	return RH_OK;
 }

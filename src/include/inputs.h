@@ -222,6 +222,13 @@ typedef struct {
 	bool_t outputStats, statsInFile;
 	bool_t printCPU;
 
+	/* --- The stop file (Q-79 b, run.stop_file): the run stops at the
+		   next iteration boundary when a file of this name (relative
+		   to the working directory) exists; empty: none. A keyword file
+		   run has STOP_RH -- ------------------------------------------ */
+
+	char stopFile[MAX_VALUE_LENGTH];
+
 	/* --- The ray of ray mode (Q-73 c), read with the input by either
 		   front end (ray.input or [ray]); read is FALSE in the other
 		   modes -- ------------------------------------------------ */
@@ -326,7 +333,7 @@ typedef struct {
 
 	int isum, Ngdelay, Ngorder, Ngperiod, NmaxIter,
 		PRD_NmaxIter, PRD_Ngdelay, PRD_Ngorder, PRD_Ngperiod,
-		NmaxScatter, Nthreads, CR_Nstep;
+		NmaxScatter, CR_Nstep;
 	double iterLimit, PRDiterLimit, PRD_damping, metallicity, CR_factor;
 
 	/* --- Background scattering per wavelength (N-51, bgscatter.c) -- */
@@ -351,8 +358,6 @@ typedef struct {
 		   (atmosGridFlags), before the model is read -- ------------ */
 
 	bool_t grid_set, grid_moving, grid_polarized;
-
-	pthread_attr_t thread_attr;
 } InputData;
 
 /* --- Associated function prototypes --               -------------- */

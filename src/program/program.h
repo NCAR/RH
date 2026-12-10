@@ -11,6 +11,8 @@
 #ifndef __PROGRAM_H__
 #define __PROGRAM_H__
 
+#include <signal.h>
+
 #include "rh.h"
 #include "error.h"
 #include "inputs.h"
@@ -61,7 +63,7 @@ void ExitOnError(RHState *rh, rh_status status);
 	   openProgram(rh, logfileName) are the two halves of setOptions,
 	   which rhProgramMain calls apart, with the state made in between.
 	   setOptions also installs the programs' stop
-	   request, the file STOP_RH (stopfile.c, Q-52). --  ------------ */
+	   request: a signal or the stop file (stop.c, Q-52, Q-79 b). --  ---- */
 
 struct GCheckOptions;
 
@@ -126,11 +128,30 @@ RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *g
 RH_NODISCARD rh_status runRayBody(RHState *rh, const struct GeometryProgram *gp, AtmosReader *ctx);
 RH_NODISCARD rh_status rhRunRay(RHState *rh, const struct GeometryProgram *gp);
 
-/* --- stopfile.c: a run stops at the end of an iteration when the file
-	   STOP_RH is present (the poll of SetStopPoll, src/runtime/stop.c;
-	   only between iterations) --                    -------------- */
+/* --- stop.c, signals.c (Q-52, Q-79 b): a run stops at the end of an
+	   iteration when a signal has been received (SIGINT, SIGTERM or
+	   SIGUSR1) or the stop file named by rh->options.stopFile (run.stop_file,
+	   STOP_RH for a keyword file; empty: none) is present. The poll of
+	   SetStopPoll (src/runtime/stop.c; only between iterations) names the
+	   cause in rh->stop.reason. installStop installs the poll; installSignals
+	   the handlers (rh, in run mode), which record the signal in rhStopSignal
+	   and put back the default action, so that a second one kills the run.
+	   A signal that arrives after the last iteration boundary (the final
+	   solution, the output) is not acted on: the run ends with its own
+	   status -- -------------------------------------------------- */
 
-void installStopFile(RHState *rh);
+extern volatile sig_atomic_t rhStopSignal;
+
+void installStop(RHState *rh);
+void installSignals(void);
+
+/* --- fpehandler.c: floating-point exception traps (FE_INVALID,
+	   FE_DIVBYZERO, FE_OVERFLOW) and a handler for the SIGFPE they raise
+	   that prints a backtrace; called by the programs, which own the
+	   process's signals and floating-point environment (Q-79 b). Where the
+	   C library cannot enable traps it says so -- ------------------- */
+
+void SetFPEtraps(RHState *rh);
 
 #endif /* !__PROGRAM_H__ */
 

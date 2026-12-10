@@ -253,7 +253,7 @@ void optionsInit(RHState *rh)
 
 		{"PRINT_CPU", "0", FALSE, KEYWORD_OPTIONAL, &rh->options.printCPU,
 		 setboolValue},
-		{"N_THREADS", "0", FALSE, KEYWORD_OPTIONAL, &rh->model.input.Nthreads,
+		{"N_THREADS", "0", FALSE, KEYWORD_OPTIONAL, &rh->run.Nthreads,
 		 setThreadValue},
 
 		{"LIMIT_MEMORY", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->model.input.limit_memory,

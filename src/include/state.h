@@ -135,7 +135,16 @@ typedef struct {
 	RHAnalysisWriter analysis;
 } RHSolver;
 
+/* --- How the run is carried out (Q-79 b), not what it computes: the
+	   number of threads (N_THREADS, [run] threads). RH_STATE_INIT makes it 1,
+	   so a state that no reader set up is a serial one -- ---------- */
+
+typedef struct {
+	int Nthreads;
+} RHRun;
+
 typedef struct RHState {
+	RHRun    run;
 	RHModel  model;
 	RHAtmos  atmos;
 	RHSolver solver;
@@ -237,7 +246,8 @@ static inline enum StokesMode stokesMode(const RHState *rh)
 	   the addresses of its grid and geometry (NULL in the tools), and
 	   the initial values of the modules. --           -------------- */
 
-#define RH_STATE_INIT(topo, gridp, geom) {.model.topology   = (topo),               \
+#define RH_STATE_INIT(topo, gridp, geom) {.run.Nthreads     = 1,                    \
+										  .model.topology   = (topo),               \
 										  .atmos.grid       = (gridp),              \
 										  .solver.geometry  = (geom),               \
 										  .solver.outer     = SOLVER_STATE_INIT,    \

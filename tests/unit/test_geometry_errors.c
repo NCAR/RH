@@ -279,7 +279,7 @@ static void testScales(void)
 	char             zeros[16 * 2 * sizeof(double)];
 	int              nopen = openFds(), fd;
 
-	rh->model.input.Nthreads          = 1;
+	rh->run.Nthreads                  = 1;
 	rh->model.spectrum.Nspect         = 1;
 	rh->model.spectrum.lambda         = lambda;
 	rh->model.spectrum.as             = as;

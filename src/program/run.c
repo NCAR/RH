@@ -306,6 +306,12 @@ int rhProgramMain(int argc, char *argv[])
 		exit(EXIT_SUCCESS);
 	}
 
+	/* --- A run stops at the end of the next iteration on SIGINT, SIGTERM
+		   or SIGUSR1 (ray mode and gcheck have no iterations: their signals
+		   keep the default action) -- ------------------------------- */
+
+	if (mode == RUN_MODE_RUN) installSignals();
+
 	ExitOnError(rh, rhRunProgram(rh, gp, mode, &opt));
 
 	{

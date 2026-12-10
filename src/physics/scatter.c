@@ -449,14 +449,14 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 
 		if (job.initialize)
 			RH_TRY_GOTO(result, cleanup,
-						parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdBlockSizes, &job));
+						parallelFor(rh, rh->atmos.Nspace, rh->run.Nthreads, prdBlockSizes, &job));
 		job.sub = kxrd;
 		lineState(rh, PRDline)->prd_store->ops->set_sizes(lineState(rh, PRDline)->prd_store, kxrd, job.blocksize);
 
 		/* --- Loop over all spatial locations --          -------------- */
 
 		RH_TRY_GOTO(result, cleanup,
-					parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdIntegrate, &job));
+					parallelFor(rh, rh->atmos.Nspace, rh->run.Nthreads, prdIntegrate, &job));
 	}
 	if (job.initialize)
 		lineState(rh, PRDline)->prd_store->ops->finish(rh, lineState(rh, PRDline)->prd_store);
@@ -760,10 +760,10 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 
 	if (job.initialize)
 		RH_TRY_GOTO(result, cleanup,
-					parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdAngleBlockSizes, &job));
+					parallelFor(rh, rh->atmos.Nspace, rh->run.Nthreads, prdAngleBlockSizes, &job));
 	lineState(rh, PRDline)->prd_store->ops->set_sizes(lineState(rh, PRDline)->prd_store, 0, job.blocksize);
 	RH_TRY_GOTO(result, cleanup,
-				parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, prdAngleIntegrate, &job));
+				parallelFor(rh, rh->atmos.Nspace, rh->run.Nthreads, prdAngleIntegrate, &job));
 	if (job.initialize)
 		lineState(rh, PRDline)->prd_store->ops->finish(rh, lineState(rh, PRDline)->prd_store);
 

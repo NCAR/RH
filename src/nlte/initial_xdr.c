@@ -62,19 +62,19 @@ void threadSlots(RHState *rh)
 
 	for (n = 0; n < rh->model.Nactiveatom; n++) {
 		atom = rh->model.activeatoms[n];
-		if (atomState(rh, atom)->Nrhth == rh->model.input.Nthreads) continue;
+		if (atomState(rh, atom)->Nrhth == rh->run.Nthreads) continue;
 		freeThreadBuffers(rh, atomState(rh, atom)->rhth, atomState(rh, atom)->Nrhth, atom->Nlevel);
 		free(atomState(rh, atom)->rhth);
-		atomState(rh, atom)->rhth  = (rhthread *) callocOrAbort(rh->model.input.Nthreads, sizeof(rhthread));
-		atomState(rh, atom)->Nrhth = rh->model.input.Nthreads;
+		atomState(rh, atom)->rhth  = (rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
+		atomState(rh, atom)->Nrhth = rh->run.Nthreads;
 	}
 	for (n = 0; n < rh->model.Nactivemol; n++) {
 		molecule = rh->model.activemols[n];
-		if (moleculeState(rh, molecule)->Nrhth == rh->model.input.Nthreads) continue;
+		if (moleculeState(rh, molecule)->Nrhth == rh->run.Nthreads) continue;
 		freeThreadBuffers(rh, moleculeState(rh, molecule)->rhth, moleculeState(rh, molecule)->Nrhth, 0);
 		free(moleculeState(rh, molecule)->rhth);
-		moleculeState(rh, molecule)->rhth  = (rhthread *) callocOrAbort(rh->model.input.Nthreads, sizeof(rhthread));
-		moleculeState(rh, molecule)->Nrhth = rh->model.input.Nthreads;
+		moleculeState(rh, molecule)->rhth  = (rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
+		moleculeState(rh, molecule)->Nrhth = rh->run.Nthreads;
 	}
 }
 /* ------- end ---------------------------- threadSlots.c ----------- */

@@ -167,7 +167,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 
 	as = &rh->model.spectrum.as[nspect];
 	ab = &rh->solver.opacity.buf[nspect];
-	nt = nspect % rh->model.input.Nthreads;
+	nt = nspect % rh->run.Nthreads;
 
 	/* --- If polarized transition is present and we solve for polarized
 		   radiation we need to fill all four Stokes components -- ---- */
@@ -504,7 +504,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 	AsPool        *pool;
 
 	as = &rh->model.spectrum.as[nspect];
-	nt = nspect % rh->model.input.Nthreads;
+	nt = nspect % rh->run.Nthreads;
 
 	pthread_mutex_lock(&rh->solver.opacity.as_pool_lock);
 	if (rh->solver.opacity.as_pool != NULL && rh->solver.opacity.as_pool_generation != rh->atmos.generation)
@@ -512,8 +512,8 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 								first call on a new atmosphere, so no slot
 								is in use */
 	if (rh->solver.opacity.as_pool == NULL) {
-		rh->solver.opacity.as_pool            = (AsPool *) callocOrAbort(rh->model.input.Nthreads, sizeof(AsPool));
-		rh->solver.opacity.as_pool_size       = rh->model.input.Nthreads;
+		rh->solver.opacity.as_pool            = (AsPool *) callocOrAbort(rh->run.Nthreads, sizeof(AsPool));
+		rh->solver.opacity.as_pool_size       = rh->run.Nthreads;
 		rh->solver.opacity.as_pool_generation = rh->atmos.generation;
 	}
 	if (rh->solver.opacity.buf == NULL) { /* freeOpacityPool frees it with the pool */
@@ -612,7 +612,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 				   it protected. With a single thread there is no copy: the
 				   shared Gamma is accumulated into directly. --  -------- */
 
-			if (rh->model.input.Nthreads > 1 && atomState(rh, atom)->rhth[nt].Gamma == NULL)
+			if (rh->run.Nthreads > 1 && atomState(rh, atom)->rhth[nt].Gamma == NULL)
 				atomState(rh, atom)->rhth[nt].Gamma = matrix_double(rh, SQ(atom->Nlevel), rh->atmos.Nspace);
 
 			/* --- Vij/gij/wla are sized by the number of this atom's
@@ -659,7 +659,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 				moleculeState(rh, molecule)->rhth[nt].eta =
 					(double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
 
-			if (rh->model.input.Nthreads > 1 && moleculeState(rh, molecule)->rhth[nt].Gamma == NULL)
+			if (rh->run.Nthreads > 1 && moleculeState(rh, molecule)->rhth[nt].Gamma == NULL)
 				moleculeState(rh, molecule)->rhth[nt].Gamma =
 					matrix_double(rh, SQ(molecule->Nv), rh->atmos.Nspace);
 

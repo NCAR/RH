@@ -353,7 +353,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 	job.polarized = polarized;
 
 	RH_TRY_GOTO(result, cleanup,
-				parallelFor(rh, rh->atmos.Nspace, rh->model.input.Nthreads, profileWorker, &job));
+				parallelFor(rh, rh->atmos.Nspace, rh->run.Nthreads, profileWorker, &job));
 
 	/* --- Store the inverse of the profile normalization -- ---------- */
 

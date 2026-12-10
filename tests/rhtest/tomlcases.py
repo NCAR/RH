@@ -96,6 +96,7 @@ TOML_1D = """
 [run]
 geometry = "plane_1d"
 threads = 1
+stop_file = "STOP_RH"
 
 [atmosphere]
 file = "../../Atmos/FALC_82.atmos"
@@ -196,6 +197,7 @@ TOML_2D = """
 [run]
 geometry = "plane_2d"
 threads = 1
+stop_file = "STOP_RH"
 
 [atmosphere]
 file = "../../Atmos/FALC_03x82.atmos"

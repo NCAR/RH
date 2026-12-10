@@ -163,7 +163,7 @@ check_include_file(execinfo.h RH_HAVE_EXECINFO_H)
 # API) from the internal ones is a later phase of the library track.
 
 set(RH_SRC ${PROJECT_SOURCE_DIR}/src)
-set(rh_runtime alloc error fpehandler stagetimer matrix memstore blockstore imustore parallel stop store work)
+set(rh_runtime alloc error stagetimer matrix memstore blockstore imustore parallel stop store work)
 set(rh_numerics accelerate anderson cubeconvol expint gammafunc gaussleg gth
   hunt linear ludcmp maxchange mpe newton order pchip w3)
 set(rh_physics background barklem broad chemequil cocollisions collision
@@ -294,7 +294,7 @@ target_link_libraries(rh_io_geometry PUBLIC rh_io_geom1d rh_io_geom2d rh_io_geom
 # rh_program_main (Q-73 b): the main of rh (src/program/run.c: rhProgramMain,
 # rhRunProgram, ray.c). Program layer, so outside librh.a; it calls the geometries and
 # the file side, which it links, and the program side of src/program
-# (fatal.c, options.c, stopfile.c), which every program that links it has
+# (fatal.c, options.c, stop.c, signals.c), which every program that links it has
 # (rh_program with CLI).
 # rh_program_atmos (Q-74 c): the program's reading of the atmosphere and the
 # boundary radiation (src/program/atmosread.c: rh_io parses, the geometry's
@@ -306,19 +306,27 @@ target_link_libraries(rh_program_atmos PUBLIC rh_io)
 
 add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
-target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos)
+target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_fpetraps)
 
 # tomlc17 (third_party/tomlc17, unmodified, MIT): the TOML parser of
 # readtoml.c, built without the warning flags of RH and linked by rh_io only.
 add_library(tomlc17 STATIC third_party/tomlc17/tomlc17.c)
 target_include_directories(tomlc17 PUBLIC third_party/tomlc17)
 target_link_libraries(rh_io PRIVATE tomlc17)
+
+# rh_fpetraps (Q-79 b): the floating-point traps and their SIGFPE handler
+# (src/program/fpehandler.c), which the core does not have: the programs
+# (rh and the test drivers) call SetFPEtraps, so every program with a command
+# line links this library (rh_program CLI)
+add_library(rh_fpetraps STATIC ${RH_SRC}/program/fpehandler.c)
+target_include_directories(rh_fpetraps PRIVATE ${RH_SRC}/program)
+target_link_libraries(rh_fpetraps PUBLIC rh)
 if(RH_HAVE_FEENABLEEXCEPT)
-  set_property(SOURCE ${RH_SRC}/runtime/fpehandler.c APPEND PROPERTY
+  set_property(SOURCE ${RH_SRC}/program/fpehandler.c APPEND PROPERTY
                COMPILE_DEFINITIONS HAVE_FEENABLEEXCEPT)
 endif()
 if(RH_HAVE_EXECINFO_H)
-  set_property(SOURCE ${RH_SRC}/runtime/fpehandler.c APPEND PROPERTY
+  set_property(SOURCE ${RH_SRC}/program/fpehandler.c APPEND PROPERTY
                COMPILE_DEFINITIONS HAVE_EXECINFO_H)
 endif()
 
@@ -333,7 +341,8 @@ endif()
 # rh_program_atmos (and so rh_io), for a driver that reads an atmosphere. Every program and
 # tool gets the program side of src/program (Q-60): fatal.c, the end of a run on an error, which librh.a does not contain;
 # with CLI also RH's command line (options.c, GNU options, Q-61) and the stop
-# request STOP_RH (stopfile.c, Q-52).
+# request (stop.c, Q-52: the file STOP_RH, Q-79 b: signals, signals.c) and the floating-point traps
+# (rh_fpetraps).
 #
 # --version prints the version of RH and the `git describe` of the source
 # tree, written to rh_version.h in the build tree at every build (the target
@@ -354,11 +363,12 @@ function(rh_program target name)
   set(program_sources ${RH_SRC}/program/fatal.c)
   if(P_CLI)
     list(APPEND program_sources ${RH_SRC}/program/options.c
-         ${RH_SRC}/program/stopfile.c)
+         ${RH_SRC}/program/stop.c ${RH_SRC}/program/signals.c)
   endif()
   add_executable(${target} ${P_UNPARSED_ARGUMENTS} ${program_sources})
   if(P_CLI)
     add_dependencies(${target} rh_version)
+    target_link_libraries(${target} PRIVATE rh_fpetraps)
   endif()
   set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
   target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
@@ -499,6 +509,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_imu ray_imu --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(run_stats run_stats --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(signals signals --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(output_writers output_writers
       --rh $<TARGET_FILE:rh_main> --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   # The 3-D runs take about 50 s each; under a sanitizer the test keeps the

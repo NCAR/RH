@@ -67,9 +67,14 @@
 	   the poll function (two calls); the programs' poll returns at once
 	   there.
 
-	   No poll installed: no stop. The programs install the check of the
-	   file STOP_RH, at boundaries only (src/program/stopfile.c).
+	   No poll installed: no stop. The programs install a poll that
+	   asks for a stop on a signal (SIGINT, SIGTERM, SIGUSR1) or the
+	   stop file, at boundaries only (src/program/stop.c, Q-79); it
+	   names the cause in rh->stop.reason, which the messages of a
+	   stopped solver say.
 	   --                                              -------------- */
+
+#include <stdio.h>
 
 #include "rh.h"
 #include "error.h"
@@ -94,6 +99,24 @@ bool_t StopAtBoundary(RHState *rh)
 	return rh->stop.poll(rh->stop.data, RH_STOP_BOUNDARY) != RH_RUN;
 }
 /* ------- end ---------------------------- StopAtBoundary.c -------- */
+
+/* ------- begin -------------------------- StopReasonText.c ------- */
+
+const char *StopReasonText(RHState *rh)
+{
+	/* --- " (reason)" for the message "Stopped on request%s", or "" -- */
+
+	if (rh->stop.reason != NULL)
+		/* --- A name too long for the buffer is cut, not the closing
+			   parenthesis: " (" + name + ")" + NUL -- -------------- */
+
+		snprintf(rh->stop.reasonText, sizeof(rh->stop.reasonText), " (%.*s)",
+				 (int) sizeof(rh->stop.reasonText) - 4, rh->stop.reason);
+	else
+		rh->stop.reasonText[0] = '\0';
+	return rh->stop.reasonText;
+}
+/* ------- end ---------------------------- StopReasonText.c ------- */
 
 /* ------- begin -------------------------- StopPoll.c -------------- */
 

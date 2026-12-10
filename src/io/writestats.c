@@ -104,7 +104,7 @@ void rhWriteStats(RHState *rh, const char *path)
 	fprintf(fp, "cpu = %.6f     # CPU time of the process, summed over the threads\n", t.cpu);
 	fprintf(fp, "user = %.6f\n", t.user);
 	fprintf(fp, "system = %.6f\n", t.system);
-	fprintf(fp, "threads = %d\n", rh->model.input.Nthreads);
+	fprintf(fp, "threads = %d\n", rh->run.Nthreads);
 
 	fprintf(fp, "\n[work]  # the counters of printWork; phase: initial, iterate, final; kind: operator, plain, PRD\n");
 	writeGrid(fp, "sweeps", "[phase][kind]", w->sweeps);

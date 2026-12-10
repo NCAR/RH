@@ -203,12 +203,12 @@ static void check_all_finite_nonneg(const char *what)
 
 static void setup(void)
 {
-	rh->commandline.logfile  = fopen("/dev/null", "w");
-	rh->model.input.Nthreads = 1;
-	rh->atmos.Nspace         = NT;
-	rh->atmos.T              = (double *) calloc(NT, sizeof(double));
-	rh->atmos.ne             = (double *) calloc(NT, sizeof(double));
-	rh->model.elements       = (Element *) calloc(30, sizeof(Element));
+	rh->commandline.logfile = fopen("/dev/null", "w");
+	rh->run.Nthreads        = 1;
+	rh->atmos.Nspace        = NT;
+	rh->atmos.T             = (double *) calloc(NT, sizeof(double));
+	rh->atmos.ne            = (double *) calloc(NT, sizeof(double));
+	rh->model.elements      = (Element *) calloc(30, sizeof(Element));
 	for (int n = 0; n < 28; n++) strcpy(rh->model.elements[n].ID, elementID[n]);
 	for (int n = 0; n < 30; n++) rh->model.elements[n].index = n; /* records of globals.c (Q-66) */
 
