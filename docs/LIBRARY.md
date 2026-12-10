@@ -600,14 +600,21 @@ size is accepted silently (B-113). Readers break on every such change
     version (libm functions differ between versions and are chosen per CPU
     at load time) and the CPU model.
 
-  The guarantee is stated with its limit: equal provenance gives
-  bit-identical files at one thread on the same platform; with more threads
-  the summation order of some reductions varies from run to run (records of
-  `background.dat` and `brs.out` in another order, spectra at the 1e-9
-  level, as the regression harness allows today), so equal provenance then
-  means equal within that tolerance. The harness checks the claim: two runs
-  with equal provenance must compare equal (bitwise at one thread), which
-  also catches non-determinism (an uninitialised read, a race).
+  The guarantee is stated with its limit: equal provenance means an equal
+  result within the regression tolerance. Measured 2026-12-10 (1-D and 2-D
+  examples, three runs each at 1 and 8 threads): at a fixed thread count the
+  results (`spectrum.out`, `J.dat`, populations) are bit-identical from run
+  to run, since the per-thread sums go to slots fixed by the wavelength
+  index (`nspect % Nthreads`), not by which worker ran; they differ between
+  thread counts (the 1e-9 level the harness allows), and the file store's
+  `background.dat` differs from run to run in its bytes (same size; the
+  records are written in the order the workers finish). So the thread
+  count is part of the provenance, and a store file is compared through its
+  index, not by bytes. The harness checks the claim: two runs with equal
+  provenance must compare equal, which also catches non-determinism (an
+  uninitialised read, a race). Not yet measured: PRD, hydrostatic and 3-D
+  cases; a future dynamic schedule or worker pool must keep the reductions
+  in a fixed order to keep this.
   The same comparison decides when the regression harness may reuse a base
   run instead of repeating it (Q-82: a rule on changed paths until then):
   the base program reads and hashes its inputs only, and a match with the
