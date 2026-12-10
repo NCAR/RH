@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -36,6 +37,7 @@
 #include "program.h"
 #include "state.h"
 #include "geometryprogram.h"
+#include "outputpath.h"
 
 #define RAY_FILE_SIZE (RAY_NAME_SIZE + 8) /* a name and ".asc" */
 
@@ -94,6 +96,99 @@ static bool_t isSpeciesOutput(const RHState *rh, const char *file)
 	return FALSE;
 }
 
+/* --- Every file the configuration names, input or output, against the
+	   file of a ray (resolved: the ray goes to output.dir, the outputs
+	   too, the inputs and the stores are relative to the working
+	   directory). The same file is the same path, or the same inode. Where
+	   it is in the state: restart.*, storage.*.file, the stop file, the
+	   log, the input data, the lists of species and Kurucz files, the
+	   configuration itself, and the outputs -- ------------------- */
+
+static bool_t samePath(const char *a, const char *b)
+{
+	struct stat sa, sb;
+
+	while (a[0] == '.' && a[1] == '/') a += 2;
+	while (b[0] == '.' && b[1] == '/') b += 2;
+	if (!strcmp(a, b)) return TRUE;
+	return stat(a, &sa) == 0 && stat(b, &sb) == 0 && sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
+}
+
+typedef struct {
+	RHState    *rh;
+	const char *rayPath, *rayFile;
+	int         ray;
+	rh_status   status;
+} NameCheck;
+
+static void against(NameCheck *C, const char *what, const char *name, bool_t isOutput)
+{
+	char path[OUTPUT_PATH_LENGTH];
+
+	if (C->status != RH_OK || name == NULL || name[0] == '\0' || !strcmp(name, "none")) return;
+	if (isOutput) {
+		if (rhOutputPath(C->rh, "rhCheckRayNames", name, path, sizeof(path)) != RH_OK) {
+			ClearError(C->rh);
+			return;
+		}
+		name = path;
+	}
+	if (samePath(C->rayPath, name))
+		C->status = Fail(C->rh, RH_E_INPUT, "rhCheckRayNames",
+						 "output.rays[%d]: the file \"%s\" (%s) is %s of the configuration (%s): a ray would overwrite it",
+						 C->ray + 1, C->rayFile, C->rayPath, what, name);
+}
+
+static rh_status checkNamedFiles(RHState *rh, const char *rayFile, int ray)
+{
+	const InputData *in = &rh->model.input;
+	char             rayPath[OUTPUT_PATH_LENGTH];
+	NameCheck        C = {rh, rayPath, rayFile, ray, RH_OK};
+	int              n;
+
+	RH_TRY(rhOutputPath(rh, "rhCheckRayNames", rayFile, rayPath, sizeof(rayPath)));
+	against(&C, "an input file", rh->commandline.keyword_input, FALSE);
+	against(&C, "the log file", rh->commandline.logName, FALSE);
+	against(&C, "the stop file", rh->options.stopFile, FALSE);
+	against(&C, "an input file", in->atmos_input, FALSE);
+	against(&C, "an input file", in->abund_input, FALSE);
+	against(&C, "an input file", in->wavetable_input, FALSE);
+	against(&C, "an input file", in->Stokes_input, FALSE);
+	against(&C, "an input file", in->KuruczData, FALSE);
+	against(&C, "an input file", in->pfData, FALSE);
+	against(&C, "an input file", in->fudgeData, FALSE);
+	against(&C, "an input file", in->Itop, FALSE);
+	against(&C, "an input file", in->HminusBfData, FALSE);
+	against(&C, "an input file", in->GauntFfData, FALSE);
+	against(&C, "an input file", in->nonIceFile, FALSE);
+	for (n = 0; n < 3; n++) against(&C, "an input file", in->BarklemData[n], FALSE);
+	against(&C, "a restart file", in->JRestartFile, FALSE);
+	against(&C, "a restart file", in->ImuRestartFile, FALSE);
+	against(&C, "a restart file", in->JgasRestartFile, FALSE);
+	against(&C, "a store file", in->background_File, FALSE);
+	against(&C, "a store file", in->background_ray_File, FALSE);
+	against(&C, "an output file", in->atmos_output, TRUE);
+	against(&C, "an output file", in->spectrum_output, TRUE);
+	against(&C, "an output file", in->geometry_output, TRUE);
+	against(&C, "an output file", in->opac_output, TRUE);
+	against(&C, "an output file", in->JFile, TRUE);
+	against(&C, "an output file", in->JgasFile, TRUE);
+	for (n = 0; n < rh->options.atoms.count; n++) {
+		const SpeciesEntry *e = &rh->options.atoms.entry[n];
+
+		against(&C, "an atom file", e->file, FALSE);
+		against(&C, "a populations file", e->populations_file, FALSE);
+		against(&C, "a radiative rates file", e->radrate_file, FALSE);
+	}
+	for (n = 0; n < rh->options.molecules.count; n++) {
+		against(&C, "a molecule file", rh->options.molecules.entry[n].file, FALSE);
+		against(&C, "a populations file", rh->options.molecules.entry[n].populations_file, FALSE);
+	}
+	for (n = 0; n < rh->options.kurucz.count && rh->options.kurucz.file != NULL; n++)
+		against(&C, "a Kurucz line list", rh->options.kurucz.file[n], FALSE);
+	return C.status;
+}
+
 rh_status rhCheckRayNames(RHState *rh, const GeometryProgram *gp)
 {
 	const char       routineName[] = "rhCheckRayNames";
@@ -119,6 +214,7 @@ rh_status rhCheckRayNames(RHState *rh, const GeometryProgram *gp)
 			if (bad == NULL && isSpeciesOutput(rh, file[i])) bad = "is the name of an output of the run";
 			if (bad != NULL)
 				return Fail(rh, RH_E_INPUT, routineName, "output.rays[%d]: the file \"%s\" %s", n + 1, file[i], bad);
+			RH_TRY(checkNamedFiles(rh, file[i], n));
 			for (m = 0; m < n; m++) {
 				Nother = rayFiles(gp, &list->entry[m], other);
 				for (j = 0; j < Nother; j++)
@@ -141,12 +237,16 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 	const RayList *list = &main->options.outputRays;
 	RHState       *ray;
 	rh_status      status;
+	bool_t         stopped;
 	int            n;
 
 	for (n = 0; n < list->count; n++) {
-		if (StopAtBoundary(main)) {
-			Warning(main, "rhRunOutputRays", "Stopped on request: not running the %d remaining rays of output.rays",
-					list->count - n);
+		main->stop.quiet = TRUE; /* the warning below says it */
+		stopped          = StopAtBoundary(main);
+		main->stop.quiet = FALSE;
+		if (stopped) {
+			Warning(main, "rhRunOutputRays", "Stopped on request (%s): not running the %d remaining rays of output.rays",
+					(main->stop.reason != NULL) ? main->stop.reason : "stop request", list->count - n);
 			return RH_OK;
 		}
 		ray = (RHState *) calloc(1, sizeof(RHState));

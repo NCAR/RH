@@ -33,6 +33,7 @@ Python 3 standard library only. Exit status 0 = pass.
 """
 import filecmp
 import os
+import re
 import struct
 import sys
 
@@ -207,7 +208,10 @@ def check_case(case):
     for f in own:
         ck.check(same(d, f, plain, f), f"{case}: {f} is that of the run without rays")
     st = open(os.path.join(d, "stats.toml")).read()
-    ck.check('"Ray"' in st or "Ray" in st, f"{case}: stats.toml of the run with rays has the stage Ray")
+    m = re.search(r'label = "Ray"\nlevel = \d+\ncount = (\d+)', st)
+    ck.check(m is not None and int(m.group(1)) == len(dirs),
+             f"{case}: stats.toml of the run with rays has the stage Ray, counted once per ray ({len(dirs)})",
+             str(m and m.group(0)))
     return plain, rh
 
 
@@ -218,7 +222,7 @@ def measure_gauss(plain, rh, case):
     mu = list(struct.unpack(f">{nrays}d", raw[12:12 + 8 * nrays]))
     lam, I = output.read_spectrum(os.path.join(plain, "spectrum.out"), nrays)
     # the direction in the middle: its ray in the run with a ray at that mu
-    k = nrays // 2
+    k = 1  # a node off the centre (the middle one is exactly 0.5)
     d, r = new_run("gauss", case, [main_edits(case), lambda t: with_rays(t, [entry(case, repr(mu[k]), waves="[]")])], rh)
     ck.check(r.returncode in RAN, "gauss: the run with a ray at a quadrature direction ran",
              f"(status {r.returncode})\n{r.tail(15)}")
@@ -240,7 +244,8 @@ def stop_case(rh):
              f"(status {r.returncode})\n{r.tail(15)}")
     ck.check("Stopping iterations because file STOP_RH is present" in r.stdout and r.stdout.count("Iteration") <= 3,
              "stop: the run stopped after one iteration", r.tail(20))
-    ck.check("not running the 3 remaining rays" in r.stdout and not spectra(d),
+    ck.check("not running the 3 remaining rays" in r.stdout and not spectra(d) and
+             r.stdout.count("Stopping iterations because file STOP_RH is present") == 1,
              "stop: the rays are skipped with a warning and none is written", r.tail(20))
     ck.check(os.path.exists(os.path.join(d, "spectrum.out")) and os.path.exists(os.path.join(d, "stats.toml")),
              "stop: the outputs of the run and stats.toml are written")
@@ -330,6 +335,77 @@ def error_cases(rh):
                    f"the file \"{nm}\" is the name of an output of the run", f"error: name {nm} derived from a species")
 
 
+def bytes_of(d, f):
+    with open(os.path.join(d, f), "rb") as fh:
+        return fh.read()
+
+
+def overwrite_cases(rh, plain):
+    """A ray named like a file the configuration names (input, restart, store, atmosphere): refused, the file is
+    not touched; the same direction names that collide by rounding."""
+    case = "1d_nofield"
+    # ray mode, restart.j_file = J.dat, the ray named J.dat, output in the working directory
+    rd = copy_dir(work, "ow_raymode", plain)
+    text = open(os.path.join(rd, "run.toml")).read()
+    assert text.count('j_file = "J.dat"\n') == 1
+    text = text.replace('j_file = "J.dat"\n', "")  # (output.j_file of the main would refuse it at read time)
+    e = [("[run]\n", '[run]\nmode = "ray"\n'), ("[output]\n", '[restart]\nj_file = "J.dat"\n\n[output]\n')]
+    text = with_rays(old_pops(edits(*e)(text)), [entry(case, "0.5"), entry(case, "0.8", name="J.dat")])
+    with open(os.path.join(rd, "run.toml"), "w") as f:
+        f.write(text)
+    before = bytes_of(rd, "J.dat")
+    r = execute(rh, rd, ["run.toml"])
+    ck.check(r.returncode == EXIT_FATAL and "a restart file" in r.stdout and "output.rays[2]" in r.stdout,
+             "overwrite: ray mode, a ray named like restart.j_file is refused", f"(status {r.returncode})\n{r.tail(8)}")
+    ck.check(bytes_of(rd, "J.dat") == before and not os.path.exists(os.path.join(rd, "spectrum_0.50")),
+             "overwrite: J.dat is untouched and no ray ran")
+    # run mode: the file store of the background
+    d, r = new_run("ow_store", case, [edits(("[solver]\nn_max_iter = 3", "[solver]\nn_max_iter = 3"),
+                                             ('file = "background.dat"', 'file = "bg.dat"')),
+                                       lambda t: with_rays(t, [entry(case, "0.5", name="bg.dat")])], rh)
+    ck.check(r.returncode == EXIT_FATAL and "a store file" in r.stdout and not os.path.exists(os.path.join(d, "bg.dat")),
+             "overwrite: run mode, a ray named like storage.background.file is refused before the run", f"(status {r.returncode})\n{r.tail(8)}")
+    # the atmosphere file, in the working directory
+    d = tomlcases.setup(work, "ow_atmos", case, "toml", edits=[edits(('file = "../../Atmos/FALC_82.atmos"', 'file = "atm.atmos"')),
+                                                               lambda t: with_rays(t, [entry(case, "0.5", name="atm.atmos")])])
+    import shutil
+    shutil.copy(os.path.join(a.src, "Atmos", "FALC_82.atmos"), os.path.join(d, "atm.atmos"))
+    before = bytes_of(d, "atm.atmos")
+    r = execute(rh, d, ["run.toml"])
+    ck.check(r.returncode == EXIT_FATAL and "an input file" in r.stdout and bytes_of(d, "atm.atmos") == before,
+             "overwrite: a ray named like the atmosphere file is refused, the file is untouched", f"(status {r.returncode})\n{r.tail(8)}")
+    # two directions with the same default name
+    failed_run("e_round", case, [main_edits(case), lambda t: with_rays(t, [entry(case, "0.501"), entry(case, "0.504")])], rh,
+               "write the same file, \"spectrum_0.50\"", "error: two directions whose default names round to the same")
+
+
+def ray_mode_failures(rh, plain):
+    case = "1d_nofield"
+    rd = copy_dir(work, "rm_fail", plain)
+    os.makedirs(os.path.join(rd, "rayfile"))
+    text = open(os.path.join(rd, "run.toml")).read()
+    e = [("[run]\n", '[run]\nmode = "ray"\n'), ("[output]\n", '[restart]\nj_file = "J.dat"\n\n[output]\ndir = "rayfile"\n')]
+    text = with_rays(old_pops(edits(*e)(text)), [entry(case, "0.5"), entry(case, "0.8", waves="[100000]"), entry(case, "0.3")])
+    with open(os.path.join(rd, "run.toml"), "w") as f:
+        f.write(text)
+    r = execute(rh, rd, ["run.toml"])
+    ck.check(r.returncode == EXIT_FATAL and "output.rays[2]" in r.stdout and "Illegal value of wave_index" in r.stdout,
+             "ray mode failing ray: status 70 and the message names the ray", f"(status {r.returncode})\n{r.tail(8)}")
+    ck.check(spectra(os.path.join(rd, "rayfile")) == ["spectrum_0.50"] and os.path.exists(os.path.join(rd, "stats.toml")) ==
+             os.path.exists(os.path.join(rd, "stats.toml")),
+             "ray mode failing ray: the first ray is written, the second and third are not",
+             str(spectra(os.path.join(rd, "rayfile"))))
+    # a bad direction: read time, no file
+    text = open(os.path.join(rd, "run.toml")).read().replace("muz = 0.3", "muz = 1.3")
+    os.makedirs(os.path.join(rd, "rayfile2"), exist_ok=True)
+    text = text.replace('dir = "rayfile"', 'dir = "rayfile2"')
+    with open(os.path.join(rd, "run.toml"), "w") as f:
+        f.write(text)
+    r = execute(rh, rd, ["run.toml"])
+    ck.check(r.returncode == EXIT_FATAL and "output.rays[3].muz = 1.3" in r.stdout and not spectra(os.path.join(rd, "rayfile2")),
+             "ray mode bad direction: refused at read time, no ray written", f"(status {r.returncode})\n{r.tail(8)}")
+
+
 def failing_ray(rh):
     case = "1d_nofield"
     d, r = new_run("failray", case, [main_edits(case), lambda t: with_rays(t, [entry(case, "0.5"), entry(case, "0.8", waves="[100000]"),
@@ -386,6 +462,9 @@ if "1d_nofield" in res:
 if "2d" in res:
     plain2, rh2 = res["2d"]
     ray_mode_case(plain2, rh2, "2d")
+if "1d_nofield" in res:
+    overwrite_cases(prog(a.rh, "1d"), res["1d_nofield"][0])
+    ray_mode_failures(prog(a.rh, "1d"), res["1d_nofield"][0])
 stop_case(prog(a.rh, "1d"))
 lean_case(prog(a.rh, "1d"))
 error_cases(prog(a.rh, "1d"))

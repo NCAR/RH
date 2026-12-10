@@ -96,7 +96,8 @@ typedef struct {
 							  is there, and the core says if it is not (set by readInput for a keyword
 							  file; TOML reads restart.jgas_file only when named, Q-77 c; a library
 							  solve does not, Q-67) */
-	FILE *logfile;
+	FILE       *logfile;
+	const char *logName; /* -l/--logfile=FILE as given (argv), NULL: none */
 } CommandLine;
 
 typedef struct {
