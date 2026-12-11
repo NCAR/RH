@@ -536,7 +536,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 			}
 		}
 	} else if (atom->popsinFile && atom->initial_solution == OLD_POPULATIONS) {
-		atom->NLTEpops = TRUE;
+		atomState(rh, atom)->NLTEpops = TRUE;
 
 		/* --- Allocate memory for Non-LTE populations -- ------------- */
 
@@ -549,7 +549,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 			Message(rh, " --- Read input file: %s with NLTE populations for atom %s\n",
 					atom->popsinFile, atom->ID);
 	} else {
-		atom->NLTEpops = FALSE;
+		atomState(rh, atom)->NLTEpops = FALSE;
 
 		/* --- Save some memory by aliasing n to nstar if passive -- -- */
 
@@ -706,7 +706,6 @@ void initAtom(Atom *atom)
 	atom->radrate_restart  = NULL;
 	atom->initial_solution = UNKNOWN;
 	atom->active           = FALSE;
-	atom->NLTEpops         = FALSE;
 	atom->Nfixed = atom->Ncont = atom->Nline = atom->Nlevel = 0;
 	atom->Nprd                                              = 0;
 	atom->stage                                             = NULL;

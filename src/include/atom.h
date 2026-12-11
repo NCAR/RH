@@ -162,7 +162,7 @@ struct Atom {
 	double              *radrate_restart; /* the rates of an earlier run (radrate.XX.out), read by the program
 											 (rhReadRadrateRestart), copied and freed by initScatter (Q-77 b): per line,
 											 then per continuum, Rij and Rji, each Nspace doubles */
-	bool_t        active, NLTEpops;
+	bool_t        active;
 	enum solution initial_solution;
 	int           Nlevel, Nline, Ncont, Nfixed, Nprd, *stage, periodic_table,
 		activeindex, Ncoll, index;
@@ -223,6 +223,8 @@ typedef struct TransitionState {
 
 typedef struct AtomState {
 	bool_t           popsInit;
+	bool_t           NLTEpops; /* the populations of this solver are NLTE (the atom's own, read, or
+								  the hydrogen of the background); getfjk reads it */
 	int              atmos_generation;
 	struct RateReports *rateReports; /* the collision records already warned about (collision.c) */
 	double         **n, **nstar, *ntotal, *vbroad, **C, **Gamma;
