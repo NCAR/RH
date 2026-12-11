@@ -764,7 +764,7 @@ void initAtomicContinuum(AtomicContinuum *continuum)
 	continuum->alpha0                            = 0.0;
 	continuum->alpha                             = NULL;
 	continuum->atom                              = NULL;
-	continuum->bftable.x                         = NULL;
+	memset(&continuum->bftable, 0, sizeof(continuum->bftable)); /* made by metalPrepare for passive metals */
 }
 /* ------- end ---------------------------- initAtomicContinuum.c --- */
 

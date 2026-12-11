@@ -1034,12 +1034,17 @@ rh_status Background(RHState *rh, bool_t analyze, bool_t equilibria_only)
 rh_status buildBackgroundLines(RHState *rh)
 {
 	/* --- The lines of the background that belong to the model (Q-85
-		   a3), built once after the wavelength grid: the Kurucz lines
-		   and the Zeeman multiplets of the polarizable lines of the
-		   passive molecules (they need the spectrum range). The
-		   background itself only reads them -- ------------------- */
+		   a3), built once after the wavelength grid: the Kurucz lines,
+		   the interpolation tables of the tabulated bound-free
+		   cross-sections of the passive atoms (metalPrepare: made in
+		   the first Background() before, a write into the model's
+		   continua that the survey had missed) and the Zeeman
+		   multiplets of the polarizable lines of the passive molecules
+		   (they need the spectrum range). The background itself only
+		   reads them -- ------------------------------------------ */
 
 	RH_TRY(readKurucz(rh));
+	RH_TRY(metalPrepare(rh));
 	return molecularZeeman(rh);
 }
 /* ------- end ---------------------------- buildBackgroundLines.c - */
@@ -1056,7 +1061,6 @@ rh_status backgroundPrepare(RHState *rh)
 		   molecules are in place. --                  -------------- */
 
 	RH_TRY(hydrogenPrepare(rh));
-	RH_TRY(metalPrepare(rh));
 
 	/* --- Rayleigh scattering by H and He needs their ground level in
 		   the neutral stage --                          -------------- */
