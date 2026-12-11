@@ -731,9 +731,18 @@ done:
 	{
 		int status = ExitStatus(rh);
 
-		freeAll(state_a); /* in mode shared the model lives on in state_c, which frees it */
-		freeAll(state_b);
-		freeAll(state_c);
+		if (getenv("RH_TWO_SOLVES_FREE") != NULL && !strcmp(getenv("RH_TWO_SOLVES_FREE"), "reverse")) {
+			/* the other order (Q-85 a4): the second state is freed first, and the state
+			   that built the model holds the last reference to it, its options and its tables */
+
+			freeAll(state_c);
+			freeAll(state_b);
+			freeAll(state_a);
+		} else {
+			freeAll(state_a); /* in mode shared the model lives on in state_c, which frees it */
+			freeAll(state_b);
+			freeAll(state_c);
+		}
 		rhStateDestroy(state_a);
 		rhStateDestroy(state_b);
 		rhStateDestroy(state_c);

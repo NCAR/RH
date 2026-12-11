@@ -16,6 +16,7 @@
 #include "state.h"
 #include "spectrum.h"
 #include "background.h"
+#include "statistics.h"
 
 /* ------- begin -------------------------- atmosGridFlags.c -------- */
 
@@ -196,6 +197,20 @@ rh_status solverSetup(RHState *rh)
 			ast->Nrhth = rh->run.Nthreads;
 		}
 	}
+	for (m = 0; m < rh->model->Nmolecule; m++) {
+		const Molecule *molecule = &rh->model->molecules[m];
+		MoleculeState  *mst      = moleculeState(rh, molecule);
+
+		/* --- The records of its lines, in the sorted order (Q-66), and
+			   for an active molecule the per-thread slots -- -------- */
+
+		if (mst->line == NULL && molecule->Nrt > 0)
+			mst->line = (MolLineState *) callocOrAbort(molecule->Nrt, sizeof(MolLineState));
+		if (molecule->active && mst->rhth == NULL) {
+			mst->rhth  = (rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
+			mst->Nrhth = rh->run.Nthreads;
+		}
+	}
 	return RH_OK;
 }
 /* ------- end ---------------------------- solverSetup.c ----------- */
@@ -219,6 +234,7 @@ rh_status atmosArrays(RHState *rh)
 		return Fail(rh, RH_E_STATE, "atmosArrays", "The solver has no records of the species of the model: call solverSetup first");
 	if (rh->atmos->generation == 0)
 		return Fail(rh, RH_E_STATE, "atmosArrays", "No atmosphere has been read");
+	stageTimer(rh, 3, STAGE_START, NULL);
 	rh->solver->radiation.stokesFull = FALSE;
 	for (n = 0; n < rh->model->Natom; n++)
 		RH_TRY(atomAtmosArrays(rh, &rh->model->atoms[n], TRUE));
@@ -228,6 +244,7 @@ rh_status atmosArrays(RHState *rh)
 		moleculeAtmosArrays(rh, &rh->model->molecules[n], TRUE);
 	molecularAtmosArrays(rh);
 
+	stageTimer(rh, 3, STAGE_POLL, "Atmosphere arrays");
 	return RH_OK;
 }
 /* ------- end ---------------------------- atmosArrays.c ----------- */

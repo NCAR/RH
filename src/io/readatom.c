@@ -52,8 +52,9 @@
 /* ------- begin -------------------------- buildAtom.c ------------- */
 
 /* --- Precondition (Q-66): an ACTIVE atom must have its solver record,
-	   atom->index valid in rh->solver->species (readAtomicModels sets it), since
-	   buildAtom allocates the per-thread accumulators there. The atom
+	   atom->index valid in rh->solver->species (readAtomicModels sets it).
+	   The model build writes no solver record (Q-85 a4: solverSetup makes
+	   them, with the per-thread accumulators). The atom
 	   is made from what the program parsed (pa, rh_io): the parsed arrays
 	   are adopted, and what is adopted is NULL in pa afterwards -- ----- */
 

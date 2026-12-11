@@ -155,11 +155,6 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 
 	if (molecule->Nrt > 0) {
 		qsort(molecule->mrt, molecule->Nrt, sizeof(MolecularLine), mrt_ascend);
-
-		/* --- The records of its lines, in the sorted order (Q-66) - */
-
-		moleculeState(rh, molecule)->line =
-			(MolLineState *) callocOrAbort(molecule->Nrt, sizeof(MolLineState));
 	}
 
 	if (active) {
@@ -268,11 +263,6 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 				lambda += dlambda;
 			}
 		}
-		/* --- Allocate space for thread dependent quantities -- -------- */
-
-		moleculeState(rh, molecule)->rhth =
-			(rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
-		moleculeState(rh, molecule)->Nrhth = rh->run.Nthreads;
 	}
 
 	sprintf(labelStr, "Read %s %3s",
