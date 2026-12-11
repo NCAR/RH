@@ -339,12 +339,17 @@ void     rhStateDestroy(RHState *rh);
 	   state's). rhStateUseTables makes a state that has not read its
 	   tables (and has no model built yet) use those of another: it
 	   drops its own and retains the other's, for the state and its model.
+   rhStateOwnOptions gives a state a copy of its options that nobody else
+   holds (the model keeps the options it was built with): a state that
+   changes its options (another atmosphere file for the next solve) does
+   it on its copy, never on shared options.
 	   None of the counts is atomic -- --------------------------------- */
 
 RHState *rhStateCreateOn(RHModel *model);
 RHModel *modelRetain(RHModel *model);
 void     modelRelease(RHState *rh);
 void     rhStateUseTables(RHState *rh, RHTables *tables);
+void     rhStateOwnOptions(RHState *rh);
 
 /* --- The free path of a run (model/freerun.c, Q-68): the solver,
 	   the atmosphere and the model in that order (a model outlives

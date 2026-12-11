@@ -120,6 +120,26 @@ void modelRelease(RHState *rh)
 }
 /* ------- end ---------------------------- modelRetain.c ----------- */
 
+/* ------- begin -------------------------- rhStateOwnOptions.c ----- */
+
+void rhStateOwnOptions(RHState *rh)
+{
+	Options *own;
+
+	/* --- A state that wants to change its options (the next column of
+		   an inversion reads another atmosphere file) has a copy of
+		   its own: the model keeps the options it was built with, and
+		   so does every other state that shares them -- ------------ */
+
+	if (rh->options->refs == 1) return; /* the state's alone */
+	own       = (Options *) callocOrAbort(1, sizeof(Options));
+	own->refs = 1;
+	optionsCopy(own, rh->options);
+	optionsRelease(rh->options);
+	rh->options = own;
+}
+/* ------- end ---------------------------- rhStateOwnOptions.c ----- */
+
 /* ------- begin -------------------------- rhStateUseTables.c ----- */
 
 void rhStateUseTables(RHState *rh, RHTables *tables)

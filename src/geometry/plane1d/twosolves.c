@@ -704,6 +704,7 @@ int main(int argc, char *argv[])
 		ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
 	} else {
 		if (!strcmp(mode, "other")) {
+			rhStateOwnOptions(rh); /* the options are the model's too: the state edits a copy of its own (Q-85 a4) */
 			setFile(rh->options->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
 			setFile(rh->options->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
 		}
