@@ -69,7 +69,7 @@ rh_status restorePopulations(RHState *rh, Atom *atom)
 		   electron density, SetLTEQuantities: nstar of the file was
 		   never read, B-60) --                           -------------- */
 
-	return restoreFromPops(rh, "restorePopulations", "atom", atom->ID, atom->popsinFile, atom->pops_restart,
+	return restoreFromPops(rh, "restorePopulations", "atom", atom->ID, atom->popsinFile, atomState(rh, atom)->pops_restart,
 						   atom->Nlevel, atomState(rh, atom)->n[0]);
 }
 /* ------- end ---------------------------- restorePopulations.c ---- */
@@ -81,7 +81,7 @@ rh_status restoreMolPops(RHState *rh, struct Molecule *molecule)
 	/* --- Molecular (vibration) populations of an earlier run: the
 		   true populations only, as for atoms -- ---------------------- */
 
-	return restoreFromPops(rh, "restoreMolPops", "molecule", molecule->ID, molecule->popsFile, molecule->pops_restart,
+	return restoreFromPops(rh, "restoreMolPops", "molecule", molecule->ID, molecule->popsFile, moleculeState(rh, molecule)->pops_restart,
 						   molecule->Nv, moleculeState(rh, molecule)->nv[0]);
 }
 /* ------- end ---------------------------- restoreMolPops.c -------- */

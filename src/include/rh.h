@@ -29,9 +29,9 @@
 typedef struct RHState RHState;
 
 /* --- The populations of an earlier run (the file of OLD_POPULATIONS),
-	   read by the program (rhReadPopsRestart, rh_io) and attached to the
-	   entry of the species list; the core copies them where it read the
-	   file before (Q-77). Header as in the file; n is Nlevel x Nspace
+	   read by the program (rhReadPopsRestart, rh_io) into the solver's
+	   record of the atom or molecule (Q-85 a3); the core copies them
+	   where it read the file before (Q-77). Header as in the file; n is Nlevel x Nspace
 	   doubles, contiguous. Freed by freePopsRestart --  ------------ */
 
 typedef struct RHPopsRestart {

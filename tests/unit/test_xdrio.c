@@ -130,7 +130,7 @@ static void testPopulations(void)
 			  !strcmp(restart->atmosID, "test atmosphere"),
 		  "%s", "the header of the populations file");
 	CHECK(restart != NULL && restart->n[1 * NSPACE + 2] == 2.0 + 0.2, "%s", "the n block of the file");
-	atom.pops_restart             = restart;
+	atomState(rh, &atom)->pops_restart             = restart;
 	atomState(rh, &atom)->n[1][2] = 0.0;
 	CHECK_OK(restorePopulations(rh, &atom));
 	CHECK(atomState(rh, &atom)->n[1][2] == 2.0 + 0.2, "populations read back as %g", atomState(rh, &atom)->n[1][2]);
@@ -152,7 +152,7 @@ static void testPopulations(void)
 
 	/* --- A restart the program did not attach: the client's omission --- */
 
-	atom.pops_restart = NULL;
+	atomState(rh, &atom)->pops_restart = NULL;
 	expectError(restorePopulations(rh, &atom), RH_E_STATE, "restorePopulations",
 				"rhReadPopsRestart", nopen, "populations not attached");
 	freePopsRestart(restart);

@@ -258,22 +258,17 @@ static const Keyword *findKeyword(const char *name)
 
 /* --- optionsCopy (Q-85): a source that owns everything a copy must
 	   copy; the copy is deep (every pointer differs, the contents are
-	   equal), with OPTIONS_COPY_NO_RESTART it has no restart, patching
-	   it leaves the source alone, and freeing both is clean (ASan) -- */
-
-#define NREST_LEVEL 2
-#define NREST_SPACE 3
+	   equal), patching it leaves the source alone, and freeing both is clean (ASan) -- */
 
 static void fillSpecies(SpeciesList *l, const char *base, int Nentry)
 {
-	int n, k;
+	int n;
 
 	l->count = Nentry;
 	l->entry = (SpeciesEntry *) calloc((size_t) Nentry, sizeof(SpeciesEntry));
 	for (n = 0; n < Nentry; n++) {
-		char           buf[64];
-		SpeciesEntry  *e = &l->entry[n];
-		RHPopsRestart *r;
+		char          buf[64];
+		SpeciesEntry *e = &l->entry[n];
 
 		snprintf(buf, sizeof(buf), "%s%d.atom", base, n);
 		e->file = strdup(buf);
@@ -283,13 +278,6 @@ static void fillSpecies(SpeciesList *l, const char *base, int Nentry)
 		e->radrate_file = strdup(buf);
 		e->active       = (n == 0);
 		e->initial      = OLD_POPULATIONS;
-		r               = (RHPopsRestart *) calloc(1, sizeof(RHPopsRestart));
-		r->atmosID      = strdup("atmos");
-		r->Nlevel       = NREST_LEVEL;
-		r->Nspace       = NREST_SPACE;
-		r->n            = (double *) malloc(NREST_LEVEL * NREST_SPACE * sizeof(double));
-		for (k = 0; k < NREST_LEVEL * NREST_SPACE; k++) r->n[k] = 10.0 * n + k + 0.5;
-		e->restart = r;
 	}
 }
 
@@ -312,7 +300,7 @@ static bool_t sameText(const char *a, const char *b)
 	return a != NULL && b != NULL && a != b && !strcmp(a, b);
 }
 
-static bool_t sameSpecies(const SpeciesList *c, const SpeciesList *s, bool_t restart)
+static bool_t sameSpecies(const SpeciesList *c, const SpeciesList *s)
 {
 	int n;
 
@@ -323,16 +311,6 @@ static bool_t sameSpecies(const SpeciesList *c, const SpeciesList *s, bool_t res
 		if (!sameText(ce->file, se->file) || !sameText(ce->populations_file, se->populations_file) ||
 			!sameText(ce->radrate_file, se->radrate_file) || ce->active != se->active || ce->initial != se->initial)
 			return FALSE;
-		if (!restart) {
-			if (ce->restart != NULL) return FALSE;
-		} else {
-			const RHPopsRestart *cr = ce->restart, *sr = se->restart;
-
-			if (cr == NULL || cr == sr || !sameText(cr->atmosID, sr->atmosID) || cr->Nlevel != sr->Nlevel ||
-				cr->Nspace != sr->Nspace || cr->n == sr->n ||
-				memcmp(cr->n, sr->n, (size_t) sr->Nlevel * sr->Nspace * sizeof(double)))
-				return FALSE;
-		}
 	}
 	return TRUE;
 }
@@ -412,12 +390,12 @@ static void testOptionsCopy(void)
 
 	/* --- The deep copy -- ------------------------------------------- */
 
-	optionsCopy(copy, src, 0);
+	optionsCopy(copy, src);
 	CHECK(copy->finished && copy->Nkeyword == src->Nkeyword && copy->input.iterLimit == src->input.iterLimit &&
 			  copy->outputRays.entry[1].muz == src->outputRays.entry[1].muz,
 		  "optionsCopy: the values are not those of the source");
-	CHECK(sameSpecies(&copy->atoms, &src->atoms, TRUE), "optionsCopy: the atoms are not a deep copy");
-	CHECK(sameSpecies(&copy->molecules, &src->molecules, TRUE), "optionsCopy: the molecules are not a deep copy");
+	CHECK(sameSpecies(&copy->atoms, &src->atoms), "optionsCopy: the atoms are not a deep copy");
+	CHECK(sameSpecies(&copy->molecules, &src->molecules), "optionsCopy: the molecules are not a deep copy");
 	CHECK(sameKurucz(copy, src), "optionsCopy: the Kurucz list is not a deep copy");
 	CHECK(sameRays(copy, src), "optionsCopy: the rays are not a deep copy");
 
@@ -438,7 +416,6 @@ static void testOptionsCopy(void)
 
 	free(copy->atoms.entry[1].file);
 	copy->atoms.entry[1].file          = strdup("patched.atom");
-	copy->atoms.entry[0].restart->n[0] = -1.0;
 	copy->ray.wave_index[1]            = 99;
 	free(copy->outputRays.entry[0].wave_index);
 	copy->outputRays.entry[0].wave_index = makeIndices(1, 77);
@@ -446,7 +423,7 @@ static void testOptionsCopy(void)
 	free(copy->kurucz.file[1]);
 	copy->kurucz.file[1] = strdup("patched.kur");
 	copy->input.iterLimit += 1.0;
-	CHECK(!strcmp(src->atoms.entry[1].file, "A1.atom") && src->atoms.entry[0].restart->n[0] == 0.5 &&
+	CHECK(!strcmp(src->atoms.entry[1].file, "A1.atom")&&
 			  src->ray.wave_index[1] == 6 && src->outputRays.entry[0].Nspect == 2 &&
 			  src->outputRays.entry[0].wave_index[0] == 0 && !strcmp(src->kurucz.file[1], "lines2.kur") &&
 			  src->input.iterLimit == rh->options->input.iterLimit,
@@ -455,19 +432,10 @@ static void testOptionsCopy(void)
 	free(copy);
 	copy = (Options *) calloc(1, sizeof(Options));
 
-	/* --- Without the restarts: the rest is still deep -- ------------ */
-
-	optionsCopy(copy, src, OPTIONS_COPY_NO_RESTART);
-	CHECK(sameSpecies(&copy->atoms, &src->atoms, FALSE) && sameSpecies(&copy->molecules, &src->molecules, FALSE) &&
-			  sameKurucz(copy, src) && sameRays(copy, src),
-		  "optionsCopy with OPTIONS_COPY_NO_RESTART: no restart, or the rest is not a deep copy");
-	CHECK(src->atoms.entry[0].restart != NULL && src->molecules.entry[1].restart != NULL,
-		  "optionsCopy with OPTIONS_COPY_NO_RESTART took the restarts of the source");
-
 	/* --- A copy into an object that holds a list: that is freed first (LeakSanitizer) -- */
 
-	optionsCopy(copy, src, 0);
-	CHECK(sameSpecies(&copy->atoms, &src->atoms, TRUE), "optionsCopy into a filled object: not a deep copy");
+	optionsCopy(copy, src);
+	CHECK(sameSpecies(&copy->atoms, &src->atoms), "optionsCopy into a filled object: not a deep copy");
 
 	/* --- Freeing the copy, then the source, is clean (the san build's unit tests check it) -- */
 

@@ -121,6 +121,14 @@ static void freeSpeciesRecords(RHState *rh)
 	/* --- The solver records of the atoms, molecules and elements
 		   (Q-66) with everything they hold for an atmosphere --  ---- */
 
+	for (n = 0; n < rh->solver->species.Natom; n++) { /* made before the model, by rhReadPopsRestart */
+		freePopsRestart(rh->solver->species.atoms[n].pops_restart);
+		rh->solver->species.atoms[n].pops_restart = NULL;
+	}
+	for (n = 0; n < rh->solver->species.Nmolecule; n++) {
+		freePopsRestart(rh->solver->species.molecules[n].pops_restart);
+		rh->solver->species.molecules[n].pops_restart = NULL;
+	}
 	if (rh->solver->species.atoms != NULL) {
 		for (n = 0; n < rh->model->Natom; n++) {
 			Atom      *atom = &rh->model->atoms[n];

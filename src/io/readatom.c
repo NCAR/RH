@@ -702,7 +702,6 @@ void initAtom(Atom *atom)
 	atom->label            = NULL;
 	atom->popsinFile       = NULL;
 	atom->popsoutFile      = NULL;
-	atom->pops_restart     = NULL;
 	atom->initial_solution = UNKNOWN;
 	atom->active           = FALSE;
 	atom->Nfixed = atom->Ncont = atom->Nline = atom->Nlevel = 0;
@@ -802,7 +801,6 @@ void freeAtom(RHState *rh, Atom *atom)
 	atom->g = atom->E = NULL;
 	atom->stage       = NULL;
 	atom->popsinFile = atom->popsoutFile = NULL;
-	atom->pops_restart                   = NULL;
 
 	if (atom->label != NULL)
 		for (i = 0; i < atom->Nlevel; i++) free(atom->label[i]);
@@ -970,9 +968,23 @@ rh_status readAtomicModels(RHState *rh)
 
 	/* --- Their solver records (Q-66), zeroed: no depth arrays yet - */
 
-	free(rh->solver->species.atoms);
-	rh->solver->species.atoms = (AtomState *) callocOrAbort(rh->model->Natom, sizeof(AtomState));
-	rh->solver->species.Natom = rh->model->Natom;
+	{
+		/* --- ... except the populations of an earlier run, which the
+			   program read into the records before (rhReadPopsRestart) -- */
+
+		AtomState *old  = rh->solver->species.atoms;
+		int        Nold = rh->solver->species.Natom;
+
+		rh->solver->species.atoms = (AtomState *) callocOrAbort(rh->model->Natom, sizeof(AtomState));
+		rh->solver->species.Natom = rh->model->Natom;
+		for (n = 0; n < Nold; n++) {
+			if (n < rh->model->Natom)
+				rh->solver->species.atoms[n].pops_restart = old[n].pops_restart;
+			else
+				freePopsRestart(old[n].pops_restart);
+		}
+		free(old);
+	}
 
 	/* --- Read atomic data for the various model atoms -- ------------ */
 
@@ -1090,7 +1102,6 @@ rh_status readAtomicModels(RHState *rh)
 			atom->popsinFile =
 				(char *) mallocOrAbort((strlen(entry->populations_file) + 1) * sizeof(char));
 			strcpy(atom->popsinFile, entry->populations_file);
-			atom->pops_restart = entry->restart;
 		}
 		RH_TRY_GOTO(result, failed, buildAtom(rh, atom, pa));
 		freeParsedAtom(rh, pa); /* built: what it parsed is the atom's now */

@@ -26,10 +26,7 @@
 	   on others, checks and unit conversions
    optionsShow: the table to stderr (--show-keywords)
    optionsCopy: dst is a deep copy of src (the table, the lists, the strings the
-	   entries own, the rays); dst is empty or an object optionsFree can free.
-	   flags: OPTIONS_COPY_NO_RESTART leaves out the populations of an earlier
-	   run that the species entries hold (restart is NULL in the copy: they are
-	   Nlevel x Nspace doubles each, and a ray state drops them at once)
+	   entries own, the rays); dst is empty or an object optionsFree can free
    keywordTarget: the address of the target of a keyword in an options object
    optionsApply: the derived values (Q-85, part 2) from the finished options
    optionsFree: the lists of the options (species and Kurucz line lists,
@@ -43,8 +40,7 @@ RH_NODISCARD rh_status optionsSetQuiet(RHState *rh, const char *keyword, const c
 RH_NODISCARD rh_status optionsSetSynthesised(RHState *rh, const char *keyword, const char *value);
 const Keyword         *optionsFind(const RHState *rh, const char *keyword);
 RH_NODISCARD rh_status optionsFinish(RHState *rh);
-#define OPTIONS_COPY_NO_RESTART 0x1
-void optionsCopy(Options *dst, const Options *src, int flags);
+void                   optionsCopy(Options *dst, const Options *src);
 void optionsShow(const RHState *rh);
 
 /* The address of the target of a keyword (and of its value) in an options object */

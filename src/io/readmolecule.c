@@ -294,7 +294,6 @@ failed:
 void initMolecule(Molecule *molecule)
 {
 	molecule->popsFile     = NULL;
-	molecule->pops_restart = NULL;
 	molecule->active       = FALSE;
 	molecule->fit          = KURUCZ_70;
 	molecule->pt_index = molecule->pt_count = 0;
@@ -488,7 +487,6 @@ void freeMolecule(RHState *rh, Molecule *molecule)
 		free(molecule->configs);
 		free(molecule->popsFile);
 		molecule->configs = molecule->popsFile = NULL;
-		molecule->pops_restart                 = NULL;
 		if (records) {
 			if (moleculeState(rh, molecule)->nv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nv); /* made per atmosphere */
 			if (moleculeState(rh, molecule)->nvstar != NULL) freeMatrixNULL(moleculeState(rh, molecule)->nvstar);
@@ -651,9 +649,23 @@ rh_status readMolecularModels(RHState *rh)
 
 	/* --- Their solver records (Q-66), zeroed --        -------------- */
 
-	free(rh->solver->species.molecules);
-	rh->solver->species.molecules = (MoleculeState *) callocOrAbort(rh->model->Nmolecule, sizeof(MoleculeState));
-	rh->solver->species.Nmolecule = rh->model->Nmolecule;
+	{
+		/* --- ... except the populations of an earlier run, which the
+			   program read into the records before (rhReadPopsRestart) -- */
+
+		MoleculeState *old  = rh->solver->species.molecules;
+		int            Nold = rh->solver->species.Nmolecule;
+
+		rh->solver->species.molecules = (MoleculeState *) callocOrAbort(rh->model->Nmolecule, sizeof(MoleculeState));
+		rh->solver->species.Nmolecule = rh->model->Nmolecule;
+		for (n = 0; n < Nold; n++) {
+			if (n < rh->model->Nmolecule)
+				rh->solver->species.molecules[n].pops_restart = old[n].pops_restart;
+			else
+				freePopsRestart(old[n].pops_restart);
+		}
+		free(old);
+	}
 
 	rh->model->H2 = NULL;
 	rh->model->OH = NULL;
@@ -736,7 +748,6 @@ rh_status readMolecularModels(RHState *rh)
 			molecule->popsFile =
 				(char *) mallocOrAbort((strlen(entry->populations_file) + 1) * sizeof(char));
 			strcpy(molecule->popsFile, entry->populations_file);
-			molecule->pops_restart = entry->restart;
 		} else if (entry->initial == LTE_POPULATIONS) {
 			molecule->initial_solution = LTE_POPULATIONS;
 		}
