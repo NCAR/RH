@@ -96,7 +96,7 @@ Each requirement is a test the design and the finished library must pass.
 | C4 | **Repeatable.** Create, solve, destroy, any number of times in one process, with no leaks and no state carried over (valgrind and ASan clean). |
 | C5 | **Errors return.** Every failure comes back to the caller as a status code and a message; non-convergence is a result, not an error. Warnings go to a callback. |
 | C6 | **One library for all geometries.** The geometry is chosen at run time. One per-wavelength transfer driver serves all geometries; geometry-specific code is limited to grids, rays, boundary conditions and ray solvers. |
-| C7 | **Deterministic.** The map G stays bit-reproducible at a fixed thread count (as now). Goal: the same results for any thread count. |
+| C7 | **Deterministic.** The map G stays bit-reproducible at a fixed thread count (as now). Deterministic at equal provenance (§3.11); the thread count is part of the provenance. Not a goal: the same bits for any thread count (*revised 2026-12-10, user*). |
 | C8 | **Memory trade-offs stay open.** Nothing in the design forces per-thread copies of large arrays or storage of quantities that can be recomputed; plan steps 5 and 6 plug in here. |
 | C9 | **C17 with a stable C API.** Opaque handles, a version number, no dependencies beyond libm and POSIX threads in the core (XDR only in the I/O library). |
 | C10 | **Testable in pieces.** Every module can be unit-tested without globals. |
@@ -326,13 +326,9 @@ operations:
 - Each worker has a workspace allocated once at `set_atmos` (opacity,
   source function, intensity, operator buffers), so the hot loops do not
   allocate (M-8).
-- **Proposed: deterministic reductions.** Γ and the rates are accumulated
-  per block of wavelengths and merged in block order. With a fixed block
-  count the result is the same for any number of threads (C7 goal) and the
-  scheduling can be dynamic (P-4). Memory is one accumulator per block in
-  flight, the same as today's per-thread copies (M-3). **Open:** the cost of
-  the merges for large atoms; measure in phase 6 before making it the
-  default.
+- **Dropped: block-ordered reductions** (*revised 2026-12-10, user*). No
+  summation order is more correct than another, so Γ and the rates may be
+  added in any order (§3.11), and scheduling can be dynamic (P-4).
 - **Inversions:** one solver per client thread with a single-threaded env.
   The model is shared read-only, so columns never contend.
 - No nested parallelism: a solver's tasks do not start tasks. No
@@ -1155,7 +1151,7 @@ flowchart TB
    bindings; an inversion-style test driver (many columns, one solver per
    thread, shared model) that exercises C3, C4 and I1 to I5; checkpoint and
    restart in `rh` (§3.8, tested by bit-identical continuation);
-   block-ordered reductions (`changes-results`); self-describing,
+   self-describing,
    versioned output files with provenance, and `rhanalyze` on them (§3.11).
 
 Why this order:
@@ -1190,8 +1186,9 @@ can start from in-run rays.
 *Agreed 2026-12-10 (user):* phase 6 = Q-85 (a) separate objects and a
 read-only model, Q-86 (b) `set_atmos`, Q-87 (c) the public API, Q-88 (d) the
 env thread pool, Q-89 (g) the inversion-style driver and Q-90 (f) Python, with
-Q-91 (re-entrant string functions) before (g); then Q-92 (e), Q-93 (h) and
-Q-94 (i) as their own rows, Q-94 free to start in parallel. Python via
+Q-91 (re-entrant string functions) before (g); then Q-93 (h) and
+Q-94 (i) as their own rows, Q-94 free to start in parallel. Q-92 (block-ordered
+reductions) dropped (user, 2026-12-10, §3.11). Python via
 ctypes; `synthesize` at any mu as the slow ray-state version; out-of-memory
 still aborts in phase 6 (converting the allocation sites is open).
 
@@ -1239,8 +1236,7 @@ on review (user, 2026-11-24).
 
 1. *Settled 2026-11-24:* `rhsphere` does not join the shared transfer
    driver cleanly and is retired (Q-43, §3.4).
-2. Block-ordered reductions (§3.5): default, option, or dropped, after
-   measuring the merge cost for large atoms.
+2. *Settled 2026-12-10:* block-ordered reductions (§3.5) dropped (§3.11).
 3. Synthesis on wavelengths outside the model's grid (§3.3): when, and with
    which opacities.
 4. Cython or cffi for the Python binding.
