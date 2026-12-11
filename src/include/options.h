@@ -2,8 +2,8 @@
 
 	   The keyword schema as an options object (Q-71, phase 5 of the
 	   library track): the functions of src/model/options.c on
-	   rh->options (the type Options is in inputs.h, as part of
-	   RHState). They read no file; readInput (src/io/readkeywords.c,
+	   rh->options (the type Options is in inputs.h; RHState holds a
+	   pointer to it, Q-85). They read no file; readInput (src/io/readkeywords.c,
 	   the library rh_io) reads the keyword file and calls them.
 
 	   --------------------------                      ----------RH-- */

@@ -15,16 +15,26 @@
 	   first parameter, RHState *rh, as in rh->atmos->T (Q-49). There is
 	   no global: the library cannot reach a state it was not given.
 
-	 - The parts are pointers (Q-85, part 1): RHState holds the
-	   model, the atmosphere, the solver and the tables as pointers
-	   to blocks of their own, rh->options->input, rh->atmos->T,
-	   rh->solver->radiation, rh->tables->..., made by rhStateCreate
-	   and freed by rhStateDestroy. Each state still owns its four
-	   parts: sharing a model or the tables between states comes
-	   later in phase 6. The run (rh->run), the error, the stop hook,
-	   the statistics, the command line and the options are members
-	   of the state itself. A state is never copied by value: a copy
-	   would share the parts and free them twice.
+	 - The parts are pointers (Q-85, parts 1 and 2): RHState holds the
+	   options, the model, the atmosphere, the solver and the tables as
+	   pointers to blocks of their own, rh->options->input, rh->model->H,
+	   rh->atmos->T, rh->solver->radiation, rh->tables->..., made by
+	   rhStateCreate and freed by rhStateDestroy. Each state still owns
+	   its parts: sharing the options, the model or the tables between
+	   states comes later in phase 6. The run (rh->run), the error, the
+	   stop hook, the statistics and the command line are members of the
+	   state itself. A state is never copied by value: a copy would
+	   share the parts and free them twice.
+
+	 - The options (Q-85, part 2): rh->options is the one copy of what
+	   the run was asked to do: the keyword table, the lists of the
+	   species and Kurucz files and rh->options->input, the values of the
+	   keywords. Nothing copies them into the model; every reader reads
+	   them. The few fields that the model, the atmosphere and the run
+	   keep of them (rays.Nrays and angleSet, hydrostatic, vmicro_char,
+	   vmacro_tresh, lambda_ref, spectrum.vacuum_to_air, atmos->H_LTE,
+	   B_char, run.Nthreads) are derived values, set by one function,
+	   optionsApply (model/options.c), from the finished options.
 
 	 - The type of the geometry differs per geometry (geometry.h in
 	   src/geometry/<geometry>), so the library holds a pointer to it
@@ -44,7 +54,7 @@
 
 	 - The model (Q-68, part 2): rh->model holds what is built once
 	   from the options and the model files, whatever the atmosphere:
-	   the options (input) and the topology, the species and Kurucz
+	   the topology, the species and Kurucz
 	   lines, the wavelength grid and its active sets, and the rays.
 	   The rays are made once by initRays of the geometry, which a
 	   program calls after readInput; the geometry points to them

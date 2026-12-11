@@ -311,11 +311,13 @@ typedef struct {
 	int      Nthreads; /* N_THREADS, at least 1 */
 } InputData;
 
-/* --- The keyword schema of an instance (Q-71, rh->options): the
-	   table made by optionsInit (model/options.c), with the
-	   keyword file's value strings once optionsSet recorded them.
-	   Owns the three lists, which optionsFree (and optionsInit)
-	   free -- ----------------------------------------------------- */
+/* --- The options of an instance (Q-71, rh->options; Q-85, part 2: a
+	   block of its own, with the input): the table made by optionsInit
+	   (model/options.c), with the keyword file's value strings once
+	   optionsSet recorded them, and the values the keywords set (input).
+	   The table holds offsets into the object (keywordTarget,
+	   options.h), so that optionsCopy can copy it. Owns the three
+	   lists, which optionsFree (and optionsInit) free -- ---------- */
 
 #define RH_N_OPTIONS 96
 

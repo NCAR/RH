@@ -7,7 +7,7 @@
 	   --------------------------                      ----------RH-- */
 
 /* --- The keyword schema as an options object (Q-71, phase 5 of the
-	   library track): rh->options holds the table of keywords with
+	   library track): rh->options (a block of its own, Q-85) holds the table of keywords with
 	   their defaults, types, setters and the variables they set.
 	   optionsInit fills it, optionsSet records one keyword = value
 	   pair, optionsFinish checks and converts the values and the
