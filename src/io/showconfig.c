@@ -208,7 +208,7 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 
 rh_status printConfig(RHState *rh, FILE *out)
 {
-	RHState *dflt                   = (RHState *) callocOrAbort(1, sizeof(RHState));
+	RHState *dflt                   = rhStateCreate(rh->model.topology, NULL, NULL);
 	char     current[MAX_LINE_SIZE] = "";
 	int      k, method = tomlMethodMask(rh);
 	unsigned geom = tomlGeomMask(rh);
@@ -216,7 +216,6 @@ rh_status printConfig(RHState *rh, FILE *out)
 	/* --- The defaults of this geometry, to tell them from derived
 		   values -- ------------------------------------------------- */
 
-	dflt->model.topology = rh->model.topology;
 	optionsInit(dflt);
 	dataLegacyDefaults(dflt);
 
@@ -285,8 +284,7 @@ rh_status printConfig(RHState *rh, FILE *out)
 	tomlPrintSpecies(out, "atoms", &rh->options.atoms, NULL);
 	tomlPrintSpecies(out, "molecules", &rh->options.molecules, NULL);
 
-	optionsFree(dflt);
-	free(dflt);
+	rhStateDestroy(dflt);
 	fflush(out);
 	return RH_OK;
 }

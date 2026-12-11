@@ -240,8 +240,8 @@ static rh_status rayStateWith(RHState *ray, const RHState *mstate, const Geometr
 	const char             routineName[] = "rhRayStateFrom";
 	const GeometryProgram *selected;
 
-	*ray                         = (RHState) RH_STATE_INIT(mstate->model.topology, NULL, NULL);
-	ray->commandline             = mstate->commandline; /* by value; the log file is shared */
+	ray->model.topology          = mstate->model.topology; /* ray is a fresh state (rhStateCreate) */
+	ray->commandline             = mstate->commandline;    /* by value; the log file is shared */
 	ray->commandline.mode        = RUN_MODE_RAY;
 	ray->commandline.restartJgas = FALSE;
 	ray->stats.startWall         = wallClock();

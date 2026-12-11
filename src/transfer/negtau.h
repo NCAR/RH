@@ -100,7 +100,6 @@ typedef struct {
 
 #define NEGTAU_STATE_INIT {.detected = {FALSE, -1, -1, -1, -1, -1, -1, 0.0}, \
 						   .invalid  = FALSE,                                \
-						   .lock     = PTHREAD_MUTEX_INITIALIZER,            \
 						   .trial    = FALSE}
 
 #endif /* !NEGTAU_H */

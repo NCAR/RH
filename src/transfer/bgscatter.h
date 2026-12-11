@@ -61,8 +61,6 @@ typedef struct {
 									BACKGROUND_N_MAX_ITER, Q-67) */
 } BgScatterState;
 
-#define BGSCATTER_STATE_INIT {.lock = PTHREAD_MUTEX_INITIALIZER}
-
 /* --- Iterate before the main sweep (N-51): bgScatterPending says
 	   whether wavelength nspect is to be iterated first; then
 	   bgScatterBefore gives the source J* of the main sweep (from Jdag,

@@ -249,8 +249,7 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 					(main->stop.reason != NULL) ? main->stop.reason : "stop request", list->count - n);
 			return RH_OK;
 		}
-		ray = (RHState *) calloc(1, sizeof(RHState));
-		if (ray == NULL) return Fail(main, RH_E_NOMEM, "rhRunOutputRays", "No memory for the state of ray %d", n + 1);
+		ray = rhStateCreate(main->model.topology, NULL, NULL);
 
 		stageTimer(main, 1, STAGE_START, NULL);
 		Message(main, "\nRay %d of %d\n", n + 1, list->count);
@@ -268,11 +267,11 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 						  "output.rays[%d]: %s", n + 1, (ray->error.message != NULL) ? ray->error.message : "(no message)");
 			ClearError(ray);
 			rhRayStateFree(ray, gp);
-			free(ray);
+			rhStateDestroy(ray);
 			return status;
 		}
 		rhRayStateFree(ray, gp);
-		free(ray);
+		rhStateDestroy(ray);
 		stageTimer(main, 1, STAGE_POLL, "Ray");
 	}
 	return RH_OK;

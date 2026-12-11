@@ -300,8 +300,7 @@ int rhProgramMain(int argc, char *argv[])
 int rhProgramMainWith(int argc, char                                                              *argv[],
 					  rh_status (*after)(RHState *rh, const GeometryProgram *gp, void *arg), void *arg)
 {
-	static RHState         rh_state;
-	RHState *const         rh = &rh_state;
+	RHState               *rh = rhStateCreate(ONE_D_PLANE, NULL, NULL); /* the topology is settled below */
 	const GeometryProgram *gp;
 	GCheckOptions          opt;
 	enum Topology          topology = ONE_D_PLANE; /* settled below */
@@ -319,7 +318,8 @@ int rhProgramMainWith(int argc, char                                            
 	{
 		CommandLine cl = rh->commandline;
 
-		*rh                     = (RHState) RH_STATE_INIT(topology, NULL, NULL);
+		rhStateDestroy(rh); /* what the command line made is the command line only */
+		rh                      = rhStateCreate(topology, NULL, NULL);
 		rh->commandline         = cl;
 		rh->commandline.mode    = mode;
 		rh->commandline.program = argv[0];
@@ -367,6 +367,7 @@ int rhProgramMainWith(int argc, char                                            
 		/* --- Everything freed, as a client of the library would (Q-68) */
 
 		rhFreeProgramState(rh, gp);
+		rhStateDestroy(rh);
 		freeTables();
 		return status;
 	}

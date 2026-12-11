@@ -128,10 +128,9 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 
 static Grid                   grid_a, grid_b;
 static Geometry               geometry_a, geometry_b;
-static RHState                state_a = RH_STATE_INIT(ONE_D_PLANE, &grid_a, &geometry_a);
-static RHState                state_b = RH_STATE_INIT(ONE_D_PLANE, &grid_b, &geometry_b);
-static const GeometryProgram *gp;     /* of the topology of rh (rhSelectGeometry) */
-static AtmosReader            reader; /* the atmosphere file between the atmosphere and the boundary (Q-74 c) */
+static RHState               *state_a, *state_b; /* rhStateCreate, in main */
+static const GeometryProgram *gp;                /* of the topology of rh (rhSelectGeometry) */
+static AtmosReader            reader;            /* the atmosphere file between the atmosphere and the boundary (Q-74 c) */
 
 /* --- The files of the working directory before a run -- ---------- */
 
@@ -545,7 +544,7 @@ static void setFile(char *field, const char *variable)
 int main(int argc, char *argv[])
 {
 	const char *mode = getenv("RH_TWO_SOLVES");
-	RHState    *rh   = &state_a;
+	RHState    *rh;
 
 	if (mode == NULL || (strcmp(mode, "fresh") && strcmp(mode, "solve") &&
 						 strcmp(mode, "atmos") && strcmp(mode, "other") &&
@@ -558,10 +557,13 @@ int main(int argc, char *argv[])
 	fd0_at_start = (fcntl(0, F_GETFD) != -1);
 	fprintf(stderr, "twosolves: descriptor 0 %s at the start\n", fd0_at_start ? "open" : "closed");
 	reportHeapAt("before run 1");
-	ExitOnError(&state_a, rhSelectGeometry(&state_a, &gp));
-	ExitOnError(&state_b, rhSelectGeometry(&state_b, &gp));
-	gp->link_geometry(&state_a);
-	gp->link_geometry(&state_b);
+	state_a = rhStateCreate(ONE_D_PLANE, &grid_a, &geometry_a);
+	state_b = rhStateCreate(ONE_D_PLANE, &grid_b, &geometry_b);
+	rh      = state_a;
+	ExitOnError(state_a, rhSelectGeometry(state_a, &gp));
+	ExitOnError(state_b, rhSelectGeometry(state_b, &gp));
+	gp->link_geometry(state_a);
+	gp->link_geometry(state_b);
 	atmosReaderInit(&reader);
 
 	/* --- Run 1: rhf1d --                               -------------- */
@@ -575,8 +577,8 @@ int main(int argc, char *argv[])
 	removeJ(rh);
 	snapshot();
 	if (!strcmp(mode, "fresh")) {
-		freeAll(&state_a); /* the second instance starts from the same heap */
-		rh = &state_b;
+		freeAll(state_a); /* the second instance starts from the same heap */
+		rh = state_b;
 		wholeRun(rh, argc, argv, 2);
 	} else if (!strcmp(mode, "solve")) {
 		solveAndWrite(rh, 2);
@@ -603,12 +605,12 @@ int main(int argc, char *argv[])
 	{
 		int status = ExitStatus(rh);
 
-		freeAll(&state_a);
-		freeAll(&state_b);
+		freeAll(state_a);
+		freeAll(state_b);
+		rhStateDestroy(state_a);
+		rhStateDestroy(state_b);
 		freeTables();
 		reportHeapAt("after free");
-		memset(&state_a, 0, sizeof(state_a));
-		memset(&state_b, 0, sizeof(state_b));
 		memset(&geometry_a, 0, sizeof(geometry_a));
 		memset(&geometry_b, 0, sizeof(geometry_b));
 		memset(&grid_a, 0, sizeof(grid_a));

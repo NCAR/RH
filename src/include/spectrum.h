@@ -145,7 +145,6 @@ typedef struct {
 	pthread_mutex_t as_pool_lock;
 } OpacityState;
 
-#define OPACITY_STATE_INIT {.as_pool_lock = PTHREAD_MUTEX_INITIALIZER}
 void                   initSpectrum(void);
 RH_NODISCARD rh_status Opacity(RHState *rh, int nspect, int mu, bool_t top_to_bottom, bool_t activate);
 void                   Planck(int Nspace, double *T, double lambda0, double *Bnu);

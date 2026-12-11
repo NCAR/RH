@@ -62,8 +62,7 @@ typedef struct {
 
 static Grid                   grid_data;
 static Geometry               geometry_data;
-static RHState                rh_state = RH_STATE_INIT(ONE_D_PLANE, &grid_data, &geometry_data);
-static RHState *const         rh       = &rh_state;
+static RHState               *rh;     /* rhStateCreate, in main */
 static const GeometryProgram *gp;     /* of the topology of rh (rhSelectGeometry) */
 static AtmosReader            reader; /* the atmosphere file between the atmosphere and the boundary (Q-74 c) */
 
@@ -117,6 +116,7 @@ int main(int argc, char *argv[])
 		return RH_EXIT_USAGE;
 	}
 
+	rh = rhStateCreate(ONE_D_PLANE, &grid_data, &geometry_data);
 	ExitOnError(rh, rhSelectGeometry(rh, &gp));
 	gp->link_geometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
@@ -172,7 +172,7 @@ int main(int argc, char *argv[])
 	gp->free_geometry(rh, rh->solver.geometry);
 
 	gp->free_grid(rh);
-	freeRun(rh);
+	rhStateDestroy(rh);
 	freeTables();
 	return 0;
 }

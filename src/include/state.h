@@ -9,8 +9,8 @@
 #define __STATE_H__
 
 /* --- What the programs used to define as separate globals. Each
-	   program (and tests/unit/globals.c) defines the one instance
-	   with RH_STATE_INIT and a pointer rh to it, and passes rh to the
+	   program (and tests/unit/globals.c) makes the one instance
+	   with rhStateCreate and a pointer rh to it, and passes rh to the
 	   library: the functions that use the state take it as their
 	   first parameter, RHState *rh, as in rh->atmos.T (Q-49). There is
 	   no global: the library cannot reach a state it was not given.
@@ -136,7 +136,7 @@ typedef struct {
 } RHSolver;
 
 /* --- How the run is carried out (Q-79 b), not what it computes: the
-	   number of threads (N_THREADS, [run] threads). RH_STATE_INIT makes it 1,
+	   number of threads (N_THREADS, [run] threads). rhStateCreate makes it 1,
 	   so a state that no reader set up is a serial one -- ---------- */
 
 typedef struct {
@@ -242,18 +242,18 @@ static inline enum StokesMode stokesMode(const RHState *rh)
 	return (rh->solver.radiation.stokesFull) ? FULL_STOKES : rh->model.input.StokesMode;
 }
 
-/* --- Static initializer of the instance: the topology of the program,
-	   the addresses of its grid and geometry (NULL in the tools), and
-	   the initial values of the modules. --           -------------- */
+/* --- The making of a state (Q-85): rhStateCreate allocates the state
+	   and its parts and gives every field its initial value: the
+	   topology of the program, the addresses of its grid and geometry
+	   (NULL in the tools), one thread, and the initial values of the
+	   modules (<MODULE>_STATE_INIT, and the mutexes, which are made
+	   by pthread_mutex_init). The library aborts on out-of-memory.
+	   rhStateDestroy is the free path of a run (freeRun, below), then
+	   the mutexes and the blocks; it is NULL-safe. The geometry and
+	   the grid are the program's: it frees them before freeRun --  */
 
-#define RH_STATE_INIT(topo, gridp, geom) {.run.Nthreads     = 1,                    \
-										  .model.topology   = (topo),               \
-										  .atmos.grid       = (gridp),              \
-										  .solver.geometry  = (geom),               \
-										  .solver.outer     = SOLVER_STATE_INIT,    \
-										  .solver.bgscatter = BGSCATTER_STATE_INIT, \
-										  .solver.negtau    = NEGTAU_STATE_INIT,    \
-										  .solver.opacity   = OPACITY_STATE_INIT}
+RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry);
+void     rhStateDestroy(RHState *rh);
 
 /* --- The free path of a run (model/freerun.c, Q-68): the solver,
 	   the atmosphere and the model in that order (a model outlives

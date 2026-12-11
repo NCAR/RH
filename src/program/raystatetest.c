@@ -158,8 +158,7 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 
 	for (n = 0; n < Nray; n++) ray[n] = NULL;
 	for (n = 0; n < Nray; n++) {
-		ray[n] = (RHState *) calloc(1, sizeof(RHState));
-		if (ray[n] == NULL) Error(main, ERROR_LEVEL_2, "raystatetest", "No memory for a ray state");
+		ray[n] = rhStateCreate(main->model.topology, NULL, NULL);
 		status = rhRayStateFrom(ray[n], main, gp, &dir[n]);
 		if (status != RH_OK && !expectFail) ExitOnError(ray[n], status);
 		if (status == RH_OK && outdir != NULL)
@@ -172,7 +171,7 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 				ClearError(ray[n]);
 			}
 			rhRayStateFree(ray[n], gp);
-			free(ray[n]);
+			rhStateDestroy(ray[n]);
 			ray[n] = NULL;
 		}
 	}
@@ -185,7 +184,7 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 		for (n = 0; n < Nray; n++) {
 			if (ray[n] == NULL) continue;
 			rhRayStateFree(ray[n], gp);
-			free(ray[n]);
+			rhStateDestroy(ray[n]);
 		}
 	}
 	fprintf(stderr, "raystate: J checksum %016llx\n", (unsigned long long) checksumJ(main));

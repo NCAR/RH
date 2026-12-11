@@ -553,11 +553,10 @@ static rh_status convertSpecies(Conv *C, bool_t isAtom, const char *name, const 
 
 static rh_status checkDocument(RHState *rh, const char *text, size_t length)
 {
-	RHState  *probe = (RHState *) callocOrAbort(1, sizeof(RHState));
+	RHState  *probe = rhStateCreate(rh->model.topology, NULL, NULL);
 	FILE     *null  = fopen("/dev/null", "w");
 	rh_status status;
 
-	probe->model.topology      = rh->model.topology;
 	probe->commandline.mode    = rh->commandline.mode;
 	probe->commandline.logfile = null;
 	status                     = readConfigTomlText(probe, "the converted document", text, length);
@@ -567,8 +566,7 @@ static rh_status checkDocument(RHState *rh, const char *text, size_t length)
 					  " rejects what it gives:\n%s",
 					  probe->error.message ? probe->error.message : "(no message)");
 	ClearError(probe);
-	optionsFree(probe);
-	free(probe);
+	rhStateDestroy(probe);
 	if (null) fclose(null);
 	return status;
 }
@@ -629,8 +627,7 @@ rh_status convertConfig(RHState *rh, FILE *out)
 
 	/* --- The defaults of this geometry, for the values -- ----------- */
 
-	dflt                 = (RHState *) callocOrAbort(1, sizeof(RHState));
-	dflt->model.topology = rh->model.topology;
+	dflt = rhStateCreate(rh->model.topology, NULL, NULL);
 	optionsInit(dflt);
 	dataLegacyDefaults(dflt);
 
@@ -681,8 +678,7 @@ rh_status convertConfig(RHState *rh, FILE *out)
 	}
 	free(C.docBuf);
 	free(C.notesBuf);
-	optionsFree(dflt);
-	free(dflt);
+	rhStateDestroy(dflt);
 	return status;
 }
 /* ------- end ---------------------------- convertConfig.c --------- */
