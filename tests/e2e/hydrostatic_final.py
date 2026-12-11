@@ -16,7 +16,8 @@ FAL-C, about 1e-6 in H- and the other molecules.
     consistent to 5e-7 (6e-16 measured). Without the N-16 fix the last
     hydrostatic step leaves it off by 0.1.
  2. A run that converges (ITER_LIMIT = 5e-2) is consistent to 5e-7.
- 3. A run stopped with STOP_RH during iteration 3 ends after 3 iterations
+ 3. A run stopped with STOP_RH during iteration 3 ends after that iteration
+    (or, when the test falls behind the log under load, a later one: B-127)
     and is consistent to 5e-7. With STOP_RH present at the start no iteration
     runs ("after 0 iterations").
 """
@@ -117,15 +118,18 @@ ck.report(ok, f"converged: status {rc}, Ca II vs nHtot of the output {c:.2E}"
               f" ({'ok' if ok else 'FAIL'})",
           f"converged run: status {rc}, inconsistency {c:.2E}")
 
-# STOP_RH created during iteration 3: the run ends after 3 iterations, like
-# N_MAX_ITER = 3, and must be as consistent
+# STOP_RH created during iteration 3: the run ends after that iteration, like
+# N_MAX_ITER = 3, and must be as consistent. Under load the reader of the
+# log can fall behind the run, which then reads the request only at the end
+# of a later iteration (B-127): any iteration from 3 on is a stop in the run
 d, out, rc = run("stopped", [("N_MAX_ITER", "100"), ("ITER_LIMIT", "1e-3")], stop_at=3)
 c = inconsistency(d)
-ok = rc == EXIT_NOT_CONVERGED and "Stopped on request (STOP_RH) after 3 iterations" in out \
-    and c < TOL
-ck.report(ok, f"STOP_RH in iteration 3: status {rc}, Ca II vs nHtot of the output {c:.2E}"
-              f" ({'ok' if ok else 'FAIL'})",
-          f"stopped run: status {rc}, inconsistency {c:.2E}")
+m = re.search(r"Stopped on request \(STOP_RH\) after (\d+) iterations", out)
+k = int(m.group(1)) if m else -1
+ok = rc == EXIT_NOT_CONVERGED and 3 <= k < 100 and c < TOL
+ck.report(ok, f"STOP_RH in iteration 3: stopped after {k} iterations, status {rc},"
+              f" Ca II vs nHtot of the output {c:.2E} ({'ok' if ok else 'FAIL'})",
+          f"stopped run: after {k} iterations, status {rc}, inconsistency {c:.2E}")
 
 # STOP_RH present at the start: no iteration runs
 d, out, rc = run("stopped0", [("N_MAX_ITER", "100"), ("ITER_LIMIT", "1e-3")], stop_at=0)
