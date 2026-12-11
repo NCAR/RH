@@ -133,7 +133,8 @@ typedef struct {
 } BackgroundState;
 
 typedef struct {
-	bool_t rlk_read; /* the Kurucz lines have been read (Q-64, Q-68, Q-85 a3) */
+	bool_t rlk_read;    /* the Kurucz lines have been read (Q-64, Q-68, Q-85 a3) */
+	bool_t lines_built; /* buildBackgroundLines has run: Background() needs it (Q-85 a3) */
 } KuruczState;
 
 /* --- rh->solver->hydrogen (hydrogen.c): per depth point, the fractional

@@ -726,6 +726,17 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		   at every wavelength, from the current ne, LTE populations and
 		   chemical equilibrium, into background.dat --  -------------- */
 
+	/* --- The lines of the background belong to the model build
+		   (buildBackgroundLines, after SortLambda): a client that did
+		   not call it would have no Kurucz lines and no cross-section
+		   tables, and fail in a worker thread. Checked before any
+		   thread starts -- ---------------------------------------- */
+
+	if (!rh->model->kurucz.lines_built)
+		return Fail(rh, RH_E_STATE, routineName,
+					"The lines of the background were not built: the model build makes them"
+					" (call buildBackgroundLines after SortLambda, before Background)");
+
 	if ((st = backgroundEnsureStore(rh)) == NULL) return backgroundNoStore(rh, routineName);
 	closeBackgroundFile(rh);
 	stageTimer(rh, 3, STAGE_START, NULL);
@@ -788,15 +799,6 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 
 	He = (rh->model->elements[1].model) ? rh->model->elements[1].model : NULL;
 
-	/* --- The Kurucz lines are read by the model build
-		   (buildBackgroundLines): a program that did not call it
-		   would silently have none -- ----------------------------- */
-
-	if (rh->options->kurucz.named && !rh->model->kurucz.rlk_read) {
-		result = Fail(rh, RH_E_STATE, routineName, "The Kurucz lines were not read: the model build reads"
-												   " them (buildBackgroundLines, after SortLambda)");
-		goto failed;
-	}
 	/* --- Allocate memory for the boolean array that stores whether
 		   a wavelength overlaps with a Bound-Bound transition in the
 		   background, or whether it is polarized --     -------------- */
@@ -1050,7 +1052,9 @@ rh_status buildBackgroundLines(RHState *rh)
 
 	RH_TRY(readKurucz(rh));
 	RH_TRY(metalPrepare(rh));
-	return molecularZeeman(rh);
+	RH_TRY(molecularZeeman(rh));
+	rh->model->kurucz.lines_built = TRUE;
+	return RH_OK;
 }
 /* ------- end ---------------------------- buildBackgroundLines.c - */
 
