@@ -119,6 +119,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(readMolecularModels(rh));
 	RH_TRY(SortLambda(rh));
 	RH_TRY(buildBackgroundLines(rh));
+	rhReadOnlyReport(rh, "built");
 	if (mode == RUN_MODE_RUN) RH_TRY(rhCheckRayNames(rh, gp)); /* [[output.rays]], before the work (Q-80 b) */
 
 	RH_TRY(rhReadBoundary(rh, gp, ctx));
@@ -183,6 +184,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 
 	stageTimer(rh, 1, STAGE_POLL, "Write output");
 	printWork(rh);
+	rhReadOnlyReport(rh, "solved");
 
 	/* --- The rays of output.rays, each in a state of its own built from
 		   this one (Q-80 b). The statistics of the run include them, and

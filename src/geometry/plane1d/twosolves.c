@@ -425,6 +425,7 @@ static void solveAndWrite(RHState *rh, int run)
 		ExitOnError(rh, writeOpacity(rh));
 	}
 	printWork(rh);
+	rhReadOnlyReport(rh, "solved");
 }
 /* ------- end ---------------------------- solveAndWrite.c --------- */
 
@@ -457,6 +458,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 	ExitOnError(rh, buildBackgroundLines(rh));
+	rhReadOnlyReport(rh, "built");
 	prepareAtmosphere(rh);
 	solveAndWrite(rh, run);
 	atmosReaderClose(&reader);

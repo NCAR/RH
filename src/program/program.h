@@ -123,6 +123,12 @@ int rhProgramMainWith(int argc, char                                            
    Not called after an error. */
 void rhFinishStats(RHState *rh);
 
+/* --- The read-only check (Q-85 a3, readonlyreport.c): with the
+	   environment variable RH_READONLY_CHECK set, prints the checksums
+	   of the options and of the model (state.h) to stderr -- ------- */
+
+void rhReadOnlyReport(RHState *rh, const char *when);
+
 RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *gp,
 									enum RunMode mode, const struct GCheckOptions *opt);
 

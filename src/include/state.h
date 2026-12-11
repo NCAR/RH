@@ -76,6 +76,8 @@
 	   command line are the program's and stay at the top of RHState.
 	   --                                              -------------- */
 
+#include <stdint.h>
+
 #include "rh.h"
 #include "atom.h"
 #include "atmos.h"
@@ -319,6 +321,13 @@ void freeSolver(RHState *rh);
 void freeAtmosphere(RHState *rh);
 void freeModel(RHState *rh);
 void freeRun(RHState *rh);
+
+/* --- Checksums of the options and of the model (model/readonlysum.c,
+	   Q-85 a3): equal before and after a solve, since nothing writes
+	   them then (program.h: rhReadOnlyReport prints them) -- --------- */
+
+uint64_t rhOptionsChecksum(const RHState *rh);
+uint64_t rhModelChecksum(const RHState *rh);
 void freeTables(void); /* what is left per process: the Jgas buffer of the calling thread */
 
 #endif /* !__STATE_H__ */
