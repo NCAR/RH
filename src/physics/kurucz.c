@@ -229,6 +229,22 @@ rh_status readKuruczLines(RHState *rh)
 			if (status != RH_OK) goto failed;
 			rlk->polarizable = (rh->model.input.grid_polarized && determined);
 
+			/* --- Same rule as zeemanPolarizable() for the atomic
+				   lines: no Zeeman components with a strength for
+				   J = 0 -> 0 or |dJ| > 1 (B-108). The line is then
+				   unpolarized. --                       -------------- */
+
+			if (rlk->polarizable &&
+				!zeemanJAllowed(rlk->level_i.J, rlk->level_j.J)) {
+				rlk->polarizable = FALSE;
+				Warning(rh, routineName,
+						"Kurucz line of element %d, stage %d, at %.4f nm "
+						"(J = %.1f -> %.1f) has no Zeeman components: "
+						"treated as unpolarized\n",
+						rlk->pt_index, rlk->stage, rlk->lambda0,
+						rlk->level_i.J, rlk->level_j.J);
+			}
+
 			/* --- Line broadening --                      -------------- */
 
 			Grad     = rec->Grad;
@@ -279,6 +295,23 @@ rh_status readKuruczLines(RHState *rh)
 
 			if (!useBarklem) {
 				getUnsoldcross(rh, rlk);
+
+				/* --- B-107: a given sigma.alpha (field >= 20) is used
+				   only by the Barklem branch, and Unsoeld sets no
+				   broadening (vdwaals = KURUCZ) above its range: the
+				   line has no van der Waals broadening, GvdWaals = 0
+				   (initRLK). --- */
+
+				if (rlk->vdwaals == KURUCZ && GvdWaals >= 20.0) {
+					Warning(rh, routineName,
+							"Kurucz line %s stage %d (0 = neutral) %.4f nm (vacuum):"
+							" van der Waals broadening is zero (sigma.alpha"
+							" given, but no Barklem or Unsoeld cross section"
+							" applies: level above the ionization limit or"
+							" stage out of range)\n",
+							rh->model.elements[rlk->pt_index - 1].ID,
+							rlk->stage, rlk->lambda0);
+				}
 			}
 			/* --- Radiative broadening --                 -------------- */
 
@@ -835,7 +868,8 @@ rh_status RLKZeeman(RHState *rh, RLK_Line *rlk)
 {
 	register int n;
 
-	double Jl, Ju, Mu, Ml, norm[3], gLu, gLl, g_eff;
+	const char routineName[] = "RLKZeeman";
+	double     Jl, Ju, Mu, Ml, norm[3], gLu, gLl, g_eff;
 
 	ZeemanMultiplet *zm;
 
@@ -901,8 +935,18 @@ rh_status RLKZeeman(RHState *rh, RLK_Line *rlk)
 			}
 		}
 	}
-	for (n = 0; n < zm->Ncomponent; n++)
+
+	/* --- Invariant: readKuruczLines sets up only lines with components
+		   of non-zero strength as polarizable (B-108) -- ------------ */
+
+	RH_ASSERT(rh, norm[2] > 0.0, routineName,
+			  "No Zeeman strength for q = +1 (J = %.1f -> %.1f)", Jl, Ju);
+	for (n = 0; n < zm->Ncomponent; n++) {
+		RH_ASSERT(rh, norm[zm->q[n] + 1] > 0.0, routineName,
+				  "No Zeeman strength for q = %d (J = %.1f -> %.1f)",
+				  zm->q[n], Jl, Ju);
 		zm->strength[n] /= norm[zm->q[n] + 1];
+	}
 
 	g_eff /= norm[2];
 	zm->g_eff = g_eff;
@@ -1091,10 +1135,11 @@ void initRLK(RLK_Line *rlk)
 {
 	rlk->polarizable = FALSE;
 	rlk->zm          = NULL;
-	rlk->level_i.l   = 0; // JdlCR: init to zero
-	rlk->level_j.l   = 0; // JdlCR: init to zero
-	rlk->cross       = 0; // JdlCR: init to zero
-	rlk->alpha       = 0; // JdlCR: init to zero
+	rlk->level_i.l   = 0;   // JdlCR: init to zero
+	rlk->level_j.l   = 0;   // JdlCR: init to zero
+	rlk->cross       = 0;   // JdlCR: init to zero
+	rlk->alpha       = 0;   // JdlCR: init to zero
+	rlk->GvdWaals    = 0.0; // B-107: read by RLKProfile for vdwaals = KURUCZ
 }
 /* ------- end ---------------------------- initRLK.c --------------- */
 

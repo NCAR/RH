@@ -5,7 +5,8 @@ that a stand-alone program, inversion codes and Python bindings all use. It
 records the requirements, the target design, how the current code maps onto
 it, and a migration plan that keeps every step verifiable.
 
-- **Status:** proposal, 2026-11-23, for review. Written against `modernize`
+- **Status:** accepted 2026-11-24 (#569); revised 2026-11-24 with the
+  decisions below, the revision for review. Written against `modernize`
   at `9885adb` (end of plan step 4). Statements about the current code come
   from a survey of that commit, spot-checked against the source; the
   evidence (survey notes, profile) is in
@@ -24,11 +25,29 @@ it, and a migration plan that keeps every step verifiable.
   response functions. The target design comes first; it may break with the
   current structure where there is a good reason, and the migration reuses
   what fits.
+- **Decided (user, 2026-11-24):** the work happens on the integration
+  branch `chrysalis` while `modernize` carries on with other work (§6.1).
+  The sources move into directories as soon as that is feasible, not at the
+  end (phase 0, §6.2). One `rh` program selects its geometry with a
+  configuration parameter. The run configuration moves to a structured
+  format (F-5). Runs are self-contained: no hard-coded data paths.
+  `solve1d`, `solve2d`, `formal2d` and `formal3d` are retired; full backward
+  compatibility is not a goal. The stand-alone program gets checkpointing
+  (§3.8). Timing and stopping (`PRINT_CPU`, `STOP_RH`) are redone (§3.9).
+  What is specific to solar conditions moves out of the library into
+  run-time input where that is cheap (§3.10).
+- **Decided (user, 2026-11-24, on review):** the breaking changes of §7 as
+  proposed. Run-time configuration is preferred wherever it is possible,
+  including the checkpoint level (§3.8) and the profiling probes (§3.9).
+  TOML for the configuration. Validity limits of built-in data are reported
+  only when a run exceeds them (§3.10). A5 of §3.10 is logged as N-69, to be
+  fixed on `modernize`.
 
 Contents: §1 the clients and what they need, §2 requirements, §3 the
-design (objects, geometry, threads, errors, memory, derivatives), §4 the API
-in outline, §5 how today's code maps onto it, §6 the migration plan, §7
-breaking changes to decide, §8 open questions.
+design (objects, geometry, threads, errors, memory, derivatives,
+checkpoints, timing, solar assumptions), §4 the API in outline, §5 how
+today's code maps onto it, §6 the branch, the layout and the migration plan,
+§7 breaking changes, §8 open questions.
 
 ---
 
@@ -36,7 +55,7 @@ breaking changes to decide, §8 open questions.
 
 | Client | Typical use | What it needs from RH |
 |---|---|---|
-| **Stand-alone program** (`rh`, today `rhf1d`, `rhsc2d`, `rhsc3d`, `rhsphere`) | One atmosphere per run, any geometry, input and output files in RH's formats | Every current configuration, with the results of the current programs; file formats handled outside the core |
+| **Stand-alone program** (`rh`; formerly `rhf1d`, `rhsc2d`, `rhsc3d`, `rhsphere`) | One atmosphere per run, the geometry chosen in the configuration; long 2-D and 3-D runs on HPC systems that preempt or time-limit jobs | Every current configuration, with the results of the current programs; a structured configuration; self-contained run directories; checkpoint and restart; file formats handled outside the core |
 | **Inversion codes** (STIC-like) | Thousands to millions of 1-D (1.5-D) syntheses per process, same atoms and wavelength grid, a different atmosphere each time; many columns at once on threads; response functions | Set up the atoms and the wavelength grid once; per column: new atmosphere, warm start, solve, emergent spectrum at the observed angles; a failing column returns an error and the process carries on |
 | **Python bindings** | Interactive work and scripts: build or load an atmosphere, solve, inspect populations and J, change a keyword, solve again | Arrays in, arrays out; exceptions instead of exits; warnings into Python's logging; interrupt with Ctrl-C; no files left behind |
 
@@ -81,14 +100,20 @@ Each requirement is a test the design and the finished library must pass.
 | C8 | **Memory trade-offs stay open.** Nothing in the design forces per-thread copies of large arrays or storage of quantities that can be recomputed; plan steps 5 and 6 plug in here. |
 | C9 | **C17 with a stable C API.** Opaque handles, a version number, no dependencies beyond libm and POSIX threads in the core (XDR only in the I/O library). |
 | C10 | **Testable in pieces.** Every module can be unit-tested without globals. |
+| C11 | **Prompt stop.** A stop request ends a solve within seconds (one block of wavelengths) and leaves the solver at its last completed iterate, from which it can continue or be checkpointed. |
+| C12 | **Timing built in.** Every solve reports wall-clock and CPU time per stage and its work counts; finer profiling is a compile-time option. |
+| C13 | **No built-in solar assumptions.** Properties of the star (abundances and the others of §3.10) come from run-time input; a run that uses built-in data outside its validity range says so. |
 
 **Stand-alone**
 
 | ID | Requirement |
 |---|---|
-| S1 | Runs every current configuration (1-D, 2-D, 3-D, spherical, all keywords that survive §7) with the results of the current programs, checked with `run_tests.py --exact` at every migration step that should not change results. |
-| S2 | Writes RH's output files (XDR) through the I/O library, so `rhanalyze` keeps working. |
+| S1 | Runs every current configuration (1-D, 2-D, 3-D, all keywords that survive §7; spherical symmetry is retired, Q-43) with the results of the current programs, checked with `run_tests.py --exact` at every migration step that should not change results. |
+| S2 | Writes its output through the I/O library: RH's XDR files for now, so `rhanalyze` keeps working (a structured output format is open, §8). |
 | S3 | Runs too large for memory remain possible through a file-backed store that the program, not the core, provides. |
+| S4 | **Self-contained runs.** Every input file is named in the configuration, relative to the run directory or absolute; no hard-coded paths such as `../../Atoms`. |
+| S5 | **Structured configuration** (F-5): one file with sections, the geometry selected by a parameter, with a converter from `keyword.input` and its companion files. |
+| S6 | **Checkpoint and restart.** On SIGTERM, SIGINT or SIGUSR1, and periodically, the program writes a checkpoint and exits cleanly within the grace period of the batch system (10 minutes on NCAR's `preempt` queue); a restart from it continues the run (§3.8). |
 
 **Inversions**
 
@@ -123,12 +148,12 @@ flowchart TB
     INV["inversion code"]
     PY["Python package"]
   end
-  IO["librh_io: keyword files, atom / molecule / line-list readers,\natmosphere readers, XDR writers"]
+  IO["librh_io: configuration (TOML), atom / molecule / line-list readers,\natmosphere readers, XDR writers, checkpoints"]
   API["rh.h: public C API (opaque handles, status codes)"]
   subgraph Core["librh (no files, no globals)"]
     MOD["model builder:\natoms, molecules, wavelength grid, active sets"]
     SOL["solver: per-atmosphere setup, map G, outer solvers, synthesis"]
-    TRN["transfer driver + geometry ops\n(plane 1-D, Cartesian 2-D, 3-D, sphere)"]
+    TRN["transfer driver + geometry ops\n(plane 1-D, Cartesian 2-D, 3-D)"]
     PHY["physics: opacity, profiles, background, chemistry, collisions, PRD"]
     NUM["numerics: formal-solution kernels, Voigt, GTH, Anderson, GMRES"]
     RT["runtime: thread pool, errors, log, stop, stats"]
@@ -153,8 +178,17 @@ flowchart TB
   sees a file name.
 - **Proposed.** Keyword parsing is split: the keyword *schema* (names,
   types, defaults, the cross-checks of `readInput`) stays in the core as an
-  options object that accepts `set("ITER_LIMIT", "1e-4")`; reading the
-  keyword *file* moves to the I/O library. One schema, three front ends.
+  options object that accepts `set("iteration.limit", "1e-4")`; reading
+  the configuration *file* moves to the I/O library. One schema, three front
+  ends.
+- **Decided: TOML for the configuration** (F-5): tables and arrays of
+  tables give the solver blocks and the per-atom options their structure
+  (`[solver.anderson]`, `[[atoms]] file = ... active = true`), so most of
+  today's keyword conflicts cannot be written at all; no indentation rules;
+  a small MIT-licensed C parser can be vendored into `librh_io`. A converter
+  turns `keyword.input`, `atoms.input`, `molecules.input` and `ray.input`
+  into one file. The geometry is a parameter there
+  (`geometry = "1d-plane"`).
 
 ### 3.2 Objects and lifetimes
 
@@ -180,7 +214,7 @@ flowchart LR
   E["rh_env\n(threads, log, stop)"] --> S1
 ```
 
-- **Proposed: the wavelength grid belongs to the model.** Two model flags,
+- **Proposed, agreed 2026-11-30 (Q-65): the wavelength grid belongs to the model.** Two model flags,
   *moving* (asymmetric line grids) and *polarized* (Zeeman points for
   polarizable lines), replace today's dependence on `atmos.moving` and
   `atmos.Stokes`. The stand-alone program sets them from the atmosphere
@@ -211,7 +245,7 @@ flowchart LR
    stencils, long characteristics); n_e if asked; LTE populations; collision
    and fixed rates from the model's collision data; chemical equilibrium;
    background opacity at every wavelength (threaded); depth scales that need
-   τ at λ_ref (1-D, sphere); line profiles (threaded). Option
+   τ at λ_ref (1-D); line profiles (threaded). Option
    `RH_KEEP_STATE` keeps the current populations and J, for warm starts and
    response functions.
 2. **`init`**: LTE, zero radiation, populations or departure coefficients
@@ -221,7 +255,7 @@ flowchart LR
    `solver.c` does today, but on the solver's own state.
 4. **`synthesize`**: the final formal solution with populations fixed,
    iterating the background scattering as stage H does today, at the rays
-   the request names (the model's rays, or any μ as `solveray` does), with
+   the request names (the model's rays, or any μ as ray mode of `rh` does), with
    or without Stokes. **Open:** synthesis on wavelengths outside the model's
    grid (the observed grid of an inversion) needs active opacity from
    populations at new wavelengths; it is possible but not part of the first
@@ -239,16 +273,17 @@ operations:
 | Operation | What the geometry provides | Today |
 |---|---|---|
 | `setup` | rays and weights, stencils, long characteristics, depth scales, from `rh_atmos` and the angle-set options | `MULTIatmos`/`readAtmos` + `fillMesh` + `getAngleQuad(r)` + `getRays` + `convertScales` |
-| `rays` | number of rays; direction cosines; integration weights, per point where they vary (sphere) | `geometry.mux/muy/muz/wmu`, sphere `Ray` |
-| `vlos` | line-of-sight velocity of each point for each ray | the callback `vproject` |
+| `rays` | number of rays; direction cosines; integration weights | `geometry.mux/muy/muz/wmu`, sphere `Ray` |
+| `vlos` | line-of-sight velocity of each point for each ray (entry `vproject`, Q-73 part 1) | the callback `vproject` |
 | `bproject` | cos γ, cos 2χ, sin 2χ of the field for each ray | `Bproject` |
 | `solve` | one ray, one direction: I and the diagonal operator Ψ (and the tridiagonal operator where the method has it) from χ and S, with linear or Bézier interpolation | `Piecewise_*`, `ShortChar`, `Feautrier` |
 | `solve_stokes` | the same for I, Q, U, V, returning Ψ for I as well | `Piece_Stokes_Bezier3_*` |
 | `check_tau` | the negative-optical-depth check with the geometry's columns and quadrature | `negTauColumns` arguments |
 | `emergent` | which points are the surface for a ray, and the emergent values there | `I[0]`, top row, top plane |
 | `boundary` | incoming intensities at the boundaries for a wavelength | `getBoundary`, `Itop`, `Ibottom` |
-| `rii` | the angle-dependent PRD redistribution function for two rays | `RII` |
-| capabilities | angle-dependent opacity, Stokes, Eddington (2-D), tridiagonal operator, positive operator | scattered checks (`checkEddington`, `bgScatterSupported`, `bgScatterLinearFallback`) |
+| `rii` | the angle-dependent PRD redistribution function for two rays (an entry since Q-73 part 1) | `RII` |
+| `hydrostatic` | the hydrostatic equilibrium iteration of a model atmosphere: 1-D iterates, 2-D and 3-D reject the request (Q-73 part 1, #754) | `Hydrostatic` |
+| capabilities | angle-dependent opacity, Stokes, tridiagonal operator, positive operator | scattered checks (`bgScatterSupported`, `bgScatterLinearFallback`) |
 
 - Polarized and unpolarized transfer differ only in the `solve` operation
   used, so the plumbing of the background-scattering iteration (N-51) comes
@@ -256,11 +291,27 @@ operations:
   numerics: a positive operator in 2-D and 3-D (linear stencils, or a
   fallback per wavelength as in 1-D), and memory and cost in 3-D. N-67
   remains the question of an operator for the Stokes solver.
-- **Open:** whether `rhsphere` fits the shared driver. Its rays are impact
-  parameter rays with a μ and a weight that vary along the ray, and it
-  accumulates Γ and the rates itself. With per-point weights in the driver it
-  fits on paper; decide after a prototype in phase 1.
-- `Hydrostatic` is not a geometry operation: it changes the atmosphere. It
+- **Decided (2026-11-24): `rhsphere` is retired** (Q-43). The rule was: it
+  joins the shared driver if it fits cleanly, otherwise it is retired. Its rays are impact parameter
+  rays with a μ and a weight that vary along the ray, and it accumulates Γ
+  and the rates itself, under locks. With per-point weights in the driver it
+  fits on paper; a prototype after the driver for 1-D, 2-D and 3-D (Q-42)
+  decides. It treats static, unpolarized atmospheres with angle-averaged PRD
+  only, which limits its use. The evaluation after Q-42 found six paths the
+  driver would need for it alone (per-point weights and lengths in J, Γ and
+  the rates, one Feautrier solve per ray, the emergent intensity from the
+  solver, a τ check over all rays, its own background-scattering sweep,
+  refusing the angle-dependent cases), so it does not fit cleanly. A
+  spherical geometry can come back later as a table of operations once the
+  state is explicit (phase 2 onward).
+- **Decided (2026-11-24): the 2-D Eddington approximation is retired**
+  (Q-41, §7). It solves each column alone as a 1-D two-stream problem,
+  which a loop over columns does with any angle set. In 1-D `SET_EDDINGTON`
+  stays: there it is only an angle set (one ray at μ = 1/√3, weight 1), and
+  with rays from the configuration it can become a preset (Q-44).
+- *As built (Q-73 part 1, #754):* `hydrostatic` is an entry of `GeometryOps`,
+  with `rii` and `vproject`: the table of each geometry has one, and those of
+  2-D and 3-D only reject the request. It still changes the atmosphere, and
   stays a 1-D step that only the NG solver allows (§7).
 - The indirect call per ray costs nothing measurable: each call does
   O(Nspace) work.
@@ -285,13 +336,16 @@ operations:
 - **Inversions:** one solver per client thread with a single-threaded env.
   The model is shared read-only, so columns never contend.
 - No nested parallelism: a solver's tasks do not start tasks. No
-  `pthread_setconcurrency`, no thread attributes in the options.
+  `pthread_setconcurrency`, no thread attributes in the options. *Done
+  2026-12-10 (Q-79 b, #827): the count is `rh->run.Nthreads`, the threads
+  have the default attributes, and the thread warnings of keyword file runs
+  are gone.*
 
 ### 3.6 Errors, warnings, stopping
 
 ```mermaid
 flowchart LR
-  W["worker: rh_fail(ctx, code, msg)"] --> P["pool: first error wins,\nremaining work skipped"]
+  W["worker: Fail(rh, code, msg)"] --> P["pool: first error wins,\nremaining work skipped"]
   P --> D["driver returns status"]
   D --> G["G returns status;\nRH_E_TRIAL: outer solver rejects the point"]
   G --> A["API returns status + rh_error"]
@@ -299,9 +353,11 @@ flowchart LR
 ```
 
 - **Proposed:** every function that can fail returns an `rh_status`, and
-  `rh_fail` records the code, the routine and the message in the error
+  `Fail` records the code, the routine and the message in the error
   record of the current solver (the first error wins; callers may add
   context on the way up). Functions that cannot fail stay as they are.
+  *Agreed 2026-11-26 (phase 3):* a function that can fail and computes a
+  value returns the status, and the value through an out-parameter.
 - In worker threads the error goes into the worker's slot; the pool stops
   handing out work; the caller gets the error of the lowest-numbered failed
   task, so the report is deterministic.
@@ -311,13 +367,39 @@ flowchart LR
 - Non-convergence is reported in `rh_solve_info` (converged, iterations,
   residual, error estimate); the stand-alone program maps it to exit-status
   bit 1 as now.
-- Warnings and messages go through `rh_log(ctx, level, ...)` to the env's
-  callback (serialized by the env). `messageStr` disappears.
+- Messages and warnings go through `Message(rh, format, ...)` and
+  `Warning(rh, routine, format, ...)`, macros over one function,
+  `Log(rh, level, routine, format, ...)`. It formats the message (Q-48)
+  and writes it, from phase 6 to the env's callback (serialized by the
+  env). `Error(rh, level, routine, format, ...)` is for fatal errors
+  only: it prints the message and exits, until the errors return
+  (Q-51). *Agreed 2026-11-26 (Q-49):* a call that reports no error is
+  not named `Error`. `messageStr` is gone (Q-48).
+- *Agreed 2026-11-26:* internal and public functions differ. Only the
+  API of §4 has `rh_` names; it checks its arguments, never exits or
+  aborts, copies the recorded error into the caller's `rh_error`, and is
+  all the library exports (`-fvisibility=hidden`). The internal
+  functions (`Error`, `Fail`, and all others) take `rh` first and may
+  trust what the boundary has checked; only the status codes are
+  shared. A broken invariant inside is a bug, not a status:
+  `RH_ASSERT` prints the message and aborts, also in Release builds.
+  *Agreed 2026-11-27 (after the Q-51 classification):* options and
+  data that clients pass in memory are validated at the API, as the
+  readers validate files now, so inside the library an impossible value
+  is a bug. A fatal site becomes `RH_ASSERT` only where the
+  classification is confident that only a bug reaches it; where it is
+  not, the site returns a status. Dead code found on the way is deleted,
+  not asserted.
 - Allocation failure is `RH_E_NOMEM`, not an exit.
-- Floating-point traps and `STOP_RH` move to the stand-alone program: the
-  program may set traps around its calls (CI relies on them); stopping is a
-  callback the solver polls once per iteration, which the program implements
-  with the `STOP_RH` file and Python with Ctrl-C.
+- Floating-point traps move to the stand-alone program, which may set
+  them around its calls (CI relies on them). *Done 2026-12-10 (Q-79 b,
+  #827): `fpehandler.c` is in `src/program/` (the library `rh_fpetraps`,
+  linked by `rh` and the test drivers).*
+- Stopping is a callback that the transfer driver polls between blocks of
+  wavelengths (C11). On a stop the outer solver drops the G evaluation in
+  flight and returns `RH_E_STOPPED`, with the solver at its last completed
+  iterate. The program sets the flag from a signal handler (§3.8), Python
+  from Ctrl-C.
 
 ### 3.7 Memory, storage, response functions
 
@@ -334,6 +416,22 @@ Candidates: background opacity, line profiles, PRD weights, hybrid-PRD
 tables, Jgas, the angle-dependent intensities of `PRD_ANGLE_DEP`. This is
 where plan steps 5 and 6 (M-1, M-4, M-7) plug in without touching the API.
 
+*As built (phase 5, Q-75 and Q-76):* three store interfaces in
+`src/include/store.h`, each with a memory flavour in the core and a file
+flavour in `rh_io` that the program hands to the state through factories
+(`rhAttachStores`; the core never calls `rh_io`): `RHStore` for the
+background, by record number (`backgroundIO` keeps the conversion of
+values, so the formal solution reads the same numbers whichever store);
+`RHBlockStore` for the PRD weights, by location through a cursor per
+worker (the record store did not fit their blocks of varying size);
+`RHImuStore` for the rows of the angle-dependent intensities. Of the
+policies of the table only `memory` (the default of the TOML front end)
+and `file` (legacy and converted runs, byte-identical files) exist;
+`RECOMPUTE` and `CLIENT` are not built. The line profiles and J are always
+in memory (`LIMIT_MEMORY` is dropped); `Jgas.dat` is read and written by
+the program and is not a store. The keys are `storage.background.store`,
+`storage.prd_weights.store` and `storage.imu.store` (`docs/CONFIG.md`).
+
 **Response functions (room, not implemented now).** The design keeps the
 pieces they need explicit:
 
@@ -347,6 +445,227 @@ pieces they need explicit:
    already does) and a GMRES solve with any right-hand side, which give
    dx/dp = (I − ∂G/∂x)⁻¹ ∂G/∂p at the converged state (implicit function
    theorem), and from it the full NLTE response.
+
+### 3.8 Checkpoint and restart (stand-alone program)
+
+**Why.** Large 2-D and 3-D runs take hours to days, and HPC systems end jobs
+early: walltime limits, node failures, preemption. On NCAR's Derecho the
+`preempt` queue sends SIGTERM, waits 10 minutes, then sends SIGKILL; a job
+can ask to be requeued with `#PBS -r y`
+(<https://ncar-hpc-docs.readthedocs.io/en/latest/pbs/preemption/>). One
+iteration of a 3-D run can take longer than the grace period (the 3-D perf
+case of the log, §2.3: about 44 minutes per iteration), so waiting for the
+iteration to end is not enough.
+
+**How (proposed).**
+
+1. The program installs handlers for SIGTERM, SIGINT and SIGUSR1 that only
+   set an atomic flag (async-signal-safe). The library installs nothing
+   (C1).
+2. The solver's stop callback reads the flag. The transfer driver polls it
+   between blocks of wavelengths, so the reaction time is one block, not
+   one iteration (C11). The outer solver drops the G evaluation in flight
+   and returns `RH_E_STOPPED`; its last completed iterate is intact, since
+   the Anderson driver already keeps the full state vectors (x, G(x), the
+   last accepted point) apart from RH's working arrays.
+3. The program writes the checkpoint to a temporary file and renames it
+   over the previous one only when it is complete and flushed, so a SIGKILL
+   during the write leaves the previous checkpoint usable. It then exits
+   with a status that means "stopped, restartable" (proposed: 75,
+   `EX_TEMPFAIL`), which a job script can use to requeue.
+4. Periodic checkpoints as well, every N iterations or T minutes
+   (configuration), so that a kill without warning loses at most that much.
+5. A restart (`rh --restart <checkpoint>`) builds model and solver from the
+   same configuration, recomputes the derived data (background, profiles),
+   checks the checkpoint's identity record, restores the state and continues
+   with the remaining iteration budget.
+
+**Contents.**
+
+| Part | Content | Size |
+|---|---|---|
+| identity | code version and commit, hashes of configuration, model (atoms, grid) and atmosphere | bytes |
+| state | the state-vector blocks: populations, ρ, n_e, J (and J20) | J dominates in multi-D: Nspect × Nspace doubles (420 GB in the 256² × 200 estimate of M-5) |
+| solver | outer-solver counters and history (Anderson pairs), error-estimate state | (m + 1) pairs of the packed state |
+
+Two levels. **Exact**: everything; the continued run is bit-identical to an
+uninterrupted one at the same thread count, which is also the test of the
+feature. **Compact**: populations, ρ and n_e; at restart one sweep with the
+populations fixed recomputes J and the history starts afresh, which costs a
+few iterations and reaches the same solution. Writing 420 GB within 10
+minutes needs 0.7 GB/s, so large multi-D runs will want compact checkpoints
+on a stop request. The level is a run-time setting, like the rest
+(`[checkpoint] level = "exact"` or `"compact"`, for the periodic and the
+on-stop checkpoints separately; interval and file name likewise).
+
+The library serializes and restores through client callbacks
+(`rh_solver_save`, `rh_solver_restore`), so it still writes no files (C2);
+`librh_io` puts the bytes in a file. Today's restarts (`OLD_POPULATIONS`,
+`STARTING_J = OLD_J`) become special cases of an initial state read from
+files.
+
+### 3.9 Timing and profiling
+
+**Today.** `PRINT_CPU` writes `time.out` from `clock()`, which is CPU time
+summed over threads, so it never shows a parallel speedup (P-9); `time.out`
+is created in every run, also without `PRINT_CPU`. The work counters of
+`work.c` count formal solutions per stage. `STOP_RH` is a file polled once
+per iteration.
+
+**Measured** (sundog2, Xeon E5-2697 v2, glibc vDSO):
+`clock_gettime(CLOCK_MONOTONIC)` costs 19 ns per call; the CPU-time clocks
+(`CLOCK_PROCESS_CPUTIME_ID`, `CLOCK_THREAD_CPUTIME_ID`, `clock()`) cost
+about 0.5 µs, a system call each. A wall-clock timer around every
+wavelength of a sweep costs 2 × 286 × 19 ns ≈ 11 µs per 49 s sweep of the
+profile case, 2 × 10⁻⁷ of it.
+
+**Proposed.**
+
+- Always on, no keyword: wall-clock (monotonic) and CPU time per stage
+  (each setup step, each G evaluation, sweeps, PRD, synthesis, output) and
+  the work counters, collected in the solver's statistics and returned in
+  `rh_solve_info`. The program prints a summary at the end and stores it
+  with the results; `time.out` goes.
+- Finer probes (per wavelength and per thread, load balance, time spent in
+  merges) switched at run time (`[profile] probes = true`). They sit at the
+  level of wavelengths and threads, not in inner loops, so the switch costs
+  a branch per probe. A compile-time option `RH_PROFILE` (on by default) can
+  remove them altogether should a measurement ever show a cost.
+- Routine-level profiles come from external tools (perf, VTune, gprof),
+  with no code in RH.
+- `STOP_RH` goes; signals (Ctrl-C, `kill -TERM`, the batch system) stop a
+  run with a checkpoint (§3.8).
+
+*As built (Q-79, 2026-12-10, #826, #827):* the stage timer
+(`stageTimer`, `src/runtime/stagetimer.c`) is in memory and aggregates one
+entry per (level, label) in first-seen order, cumulative over the run, with
+the count of polls and the summed wall and CPU time, so labels carry no
+iteration counter and the record does not grow after the first pass. The
+program writes it as `stats.toml` (`rhWriteStats`, `rh_io`) with the work
+counters, at the end of run mode and ray mode: always for a keyword file
+run, for a TOML run when `[output] stats = true`. `time.out`, `PRINT_CPU`
+(a no-op that warns when TRUE) and `getCPU` are gone, and `librh.a` opens
+no file. The finer probes (`[profile] probes`) are not built. The stop file
+is `[run] stop_file`, off by default (a keyword file run polls `STOP_RH`);
+in run mode SIGINT, SIGTERM and SIGUSR1 stop the run at the end of the next
+iteration, with no checkpoint (phase 6), and a second signal kills it.
+
+### 3.10 Solar-specific assumptions
+
+Asked for by the user on 2026-11-24: whatever is specific to solar
+conditions moves out of the library into run-time input, where that is
+cheap. A survey of `9885adb` (spot-checked) found no solar constants in the
+code: no R☉, no log g = 4.44, no T_eff; gravity and radius come from the
+atmosphere file and abundances from the abundance file. What is solar, or
+solar-type, is the following.
+
+**Cheap to make run-time input (proposed).**
+
+| # | What | Where | Proposal |
+|---|---|---|---|
+| A1 | The 1-D reader floors the gas pressure at 1.908 × the electron pressure when it derives n_H from column mass; the number is close to Pg/Pe of fully ionized H and He at solar He/H [inferred] | `rhf1d/multiatmos.c:56,230` | compute it from the abundances |
+| A2 | `METALLICITY` scales every element except H, so helium too | `abundance.c:175` | helium as its own parameter, not scaled with the metals (changes results for runs that set `METALLICITY`) |
+| A3 | No per-element override: changing one element needs a new abundance file | `abundance.c` | abundances become model data: a base table plus per-element overrides in the configuration (`[abundances] Fe = 7.30`) |
+| A4 | The logarithmic scale is recognized from an H entry of exactly 12.00 | `abundance.c:123` | an explicit scale in the configuration |
+| A5 | Helium as a collision partner does not follow its own ionization: van der Waals broadening scales the He perturbers with the neutral hydrogen density (A_He · n_HI), and the CO collision rates take all helium as neutral | `broad.c:100-146`, `kurucz.c:791,1139`, `cocollisions.c:96-101` | the neutral He density; logged as N-69, a fix on `modernize` |
+| A6 | The default abundance file is solar (Grevesse & Anders 1991, Asplund 2005 C and O) | `Atoms/abundance.input` | data only: offer alternatives |
+
+**Validity limits of built-in data (reported, not configurable).** Kurucz
+partition functions cover 1 000–100 000 K and at most stage VI, and are held
+at the ends without a warning; molecular equilibrium fits cover
+1 000–9 000 K (CO to 12 000 K, H₂O to 6 000 K) and are extrapolated with a
+warning (N-53); OH and CH bound-free cover 2 000–9 000 K and 2.1–15 eV;
+H₂⁻ free-free θ = 0.5–3.6, H₂⁺ 2 500–12 000 K, H⁻ free-free held below
+1 400 K; H₂ Rayleigh scattering stops below 121.6 nm; the linear Stark
+broadening of hydrogen is approximate for hot stars; helium bound-free and
+free-free opacity need a He model atom, and He⁻ free-free does not exist
+(F-8). **Decided:** a run says so only when it uses data outside its range
+(C13), with the number of points, as the N-53 warnings already do; the
+partition functions, held at the ends without a warning today, get one.
+
+**Structural, not in this track.** The composition is assumed
+hydrogen-dominated: abundances are relative to H and n_H is the density
+variable; H must be the first atom and H₂ the first molecule; helium is
+found by its position in the element table; the van der Waals perturbers
+are H and He only; 1-D hydrostatic equilibrium counts electrons only from
+metals with model atoms.
+
+**When.** *Decided 2026-11-30:* all of them are work on `modernize`, not
+on the library track, which stays a conversion of the code with results
+unchanged: A1 is N-70, A2 N-71, A3 F-13, A4 F-14, A5 N-69. Phase 4 only
+moves the abundances into the model part. The partition-function warning
+goes on `modernize` too.
+
+### 3.11 Output files: self-describing and versioned
+
+**Why** (user, 2026-12-08). The outputs are XDR streams whose layout is
+implicit: a reader must know the run's dimensions from other files
+(`rhanalyze` sizes the `brs.out` table from `atmos.out` and `geometry.out`),
+and a file says nothing about what it was computed from. Each fix of that
+so far has been local and has changed a format: the format ints of
+`brs.out` (M-1), its layout record (B-111). A reused or restarted file
+that was computed on another wavelength grid or atmosphere of the same
+size is accepted silently (B-113). Readers break on every such change
+(the IDL readers are deprecated; `rhanalyze` needs work anyway).
+
+**How (proposed, decided in phase 6).**
+- **One container format** for every file `rh` writes or reads back:
+  outputs (spectrum, J, populations, rates, opacities, atmosphere and
+  geometry, the background index), the file flavour of the stores (§3.7)
+  and checkpoints (§3.8). HDF5 is the candidate (§8, item 6); the choice,
+  and whether XDR stays as an export, is part of the phase-6 decision.
+- **Self-describing:** each file names its format and schema version and
+  the writer (RH version, commit), and carries the dimensions and layout a
+  reader needs, so no file is read through another.
+- **Provenance:** each file records what it was computed from: a hash of
+  the configuration, the wavelength grid, the atmosphere arrays and the
+  atomic and molecular models it depends on. A reuse or restart compares
+  them and refuses a mismatch with a message naming what differs (B-113 in
+  general, and the checks of B-111 as a special case). *Added 2026-12-10
+  (user):* the aim is that the provenance covers everything the result
+  depends on, so that equal provenance means an equal result. It therefore
+  also records:
+  - the **build**: compiler and version, flags and build type, set at
+    configure time (the commit does not fix the bits: gcc and icx, or two
+    optimisation levels, differ in the last places);
+  - the **run settings** outside the configuration: the thread count and
+    the scheduling of the parallel loops, and any environment variable the
+    code reads;
+  - the **platform** where it changes results: the C library and its
+    version (libm functions differ between versions and are chosen per CPU
+    at load time) and the CPU model.
+
+  The guarantee is stated with its limit: equal provenance means an equal
+  result within the regression tolerance. Measured 2026-12-10 (1-D and 2-D
+  examples, three runs each at 1 and 8 threads): at a fixed thread count the
+  results (`spectrum.out`, `J.dat`, populations) are bit-identical from run
+  to run, since the per-thread sums go to slots fixed by the wavelength
+  index (`nspect % Nthreads`), not by which worker ran; they differ between
+  thread counts (the 1e-9 level the harness allows), and the file store's
+  `background.dat` differs from run to run in its bytes (same size; the
+  records are written in the order the workers finish). So the thread
+  count is part of the provenance, and a store file is compared through its
+  index, not by bytes. The harness checks the claim: two runs with equal
+  provenance must compare equal, which also catches non-determinism (an
+  uninitialised read, a race), within the tolerance: bit-identity at a
+  fixed thread count is what today's code happens to give (PRD,
+  hydrostatic and 3-D cases not measured), not a requirement. A future
+  dynamic schedule or worker pool may add in any order (user, 2026-12-10);
+  bit-identical runs then need one thread.
+  The same comparison decides when the regression harness may reuse a base
+  run instead of repeating it (Q-82: a rule on changed paths until then):
+  the base program reads and hashes its inputs only, and a match with the
+  stored provenance allows the reuse.
+- **Versioned schema:** readers refuse an unknown major version and accept
+  additions; a change of a file is a schema change, documented in one place
+  (a `docs/` page listing every file, its fields and units).
+- **Readers:** `rhanalyze` is reworked against the schema; the IDL readers
+  are retired, not ported. The regression harness compares values through
+  the reader (exactly, or at a tolerance), not bytes, once the formats
+  change.
+- **Byte identity:** phase 5 keeps today's XDR files byte for byte; the
+  switch is one breaking change in phase 6 (§7), checked by reading the new
+  files and comparing the values with the old ones on every regression case.
 
 ---
 
@@ -396,6 +715,12 @@ rh_status rh_solver_get_state(rh_solver *s, rh_array *x);
 rh_status rh_solver_apply_G(rh_solver *s, const double *x, double *gx,
                             rh_error *err);
 
+/* Checkpoints: bytes through client callbacks, no files */
+rh_status rh_solver_save(const rh_solver *s, rh_checkpoint_level level,
+                         rh_write_fn write, void *user, rh_error *err);
+rh_status rh_solver_restore(rh_solver *s, rh_read_fn read, void *user,
+                            rh_error *err);
+
 void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
 ```
 
@@ -424,7 +749,7 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
 | `spectrum`: λ, active sets | `rh_model` |
 | `spectrum`: J, J20, Jgas, I, Stokes, file descriptors | solver |
 | `geometry` | the solver's geometry object, built by the geometry's `setup` |
-| `stats`, work counters, CPU timers | solver statistics, returned in `rh_solve_info`; the program writes `time.out` |
+| `stats`, work counters, CPU timers | solver statistics, returned in `rh_solve_info`; the program writes `stats.toml` (Q-79) |
 | `messageStr` | error records and stack buffers |
 | `topology` | the geometry operations table |
 | statics: tables loaded once (Gaunt, H⁻, OH/CH, Wigner, PRD trig tables) | `rh_tables` or constant data, with thread-safe initialization |
@@ -450,106 +775,484 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
 
 ---
 
-## 6. Migration plan
+## 6. Branch, layout and migration plan
 
-**Proposed.** Six phases. Each pull request keeps results unchanged
+### 6.1 Working on the branch `chrysalis`
+
+**Decided (user, 2026-11-24)**, with the workflow **proposed**:
+
+- All library-track pull requests target `chrysalis`, created on
+  2026-11-24 from `modernize` at `d61cf08`. `modernize` carries on with
+  fixes and features.
+- **Syncing.** `modernize` is merged into `chrysalis` through a pull
+  request (branch `sync/modernize-<date>`) whenever it has something the
+  library work needs, and at least every few weeks, so that the final merge
+  stays manageable. It is reviewed and merged like any code pull request.
+- **CI.** Pull requests are already checked against their own base,
+  whatever it is (Q-23). Pushes are checked only on `modernize`; the first
+  `chrysalis` pull request adds `chrysalis` to the push trigger.
+- **Issues and the log.** Each phase gets its log row on `modernize`, as
+  usual (a docs PR, then `make_issues.py`). GitHub closes an issue by
+  keyword only when the pull request merges into the default branch, so the
+  issue of a `chrysalis` pull request is closed by hand with a comment that
+  names the pull request; `make_log_page.py` learns to fill in
+  "fixed (#n)" from merged `chrysalis` pull requests that say "Closes #N"
+  (a docs-tooling change when the first one merges).
+  *Decided 2026-11-29:* this holds for the rows of the library work itself.
+  A problem that `modernize` still has (a bug, or an older row such as
+  Q-4 or Q-7) is not closed when `chrysalis` fixes it: the pull request
+  says "Fixed on chrysalis: #N" (no closing keyword), the issue gets the
+  label `fixed-on-chrysalis` and stays open, its status cell reads "open
+  (fixed on chrysalis: #n)", and it counts as open. The pull request that
+  merges `chrysalis` into `modernize` lists every issue with that label as
+  "Closes #N"; a fix backported to `modernize` closes its issue as usual.
+- **Change notes** (`docs/changes/<ID>.md`) collect on `chrysalis` and
+  reach the changelog when `chrysalis` merges back.
+- **The end.** `chrysalis` merges into `modernize` once the library runs
+  every configuration with the results of `modernize` (S1) and the other
+  requirements pass. If `modernize` has stopped moving by then, `chrysalis`
+  simply becomes the main line.
+  *Revised 2026-12-10 (user):* an intermediate merge at the end of phase 5,
+  once Q-80 is in: `modernize` is first merged into `chrysalis` (a sync
+  pull request), then `chrysalis` into `modernize` through a pull request
+  that lists every `fixed-on-chrysalis` issue as "Closes #N"; its change
+  notes then reach the changelog with the next log sync. The library work
+  of phase 6 continues on `chrysalis` (it will still change the code
+  invasively), with the syncing above in both directions; the end remains
+  as described.
+- This document stays on `modernize`, where the design is reviewed; changes
+  to it are docs pull requests there.
+
+### 6.2 Phase 0: source layout
+
+*Done 2026-11-24 (#577–#579).*
+
+**Proposed.** The first thing on `chrysalis`, before any code changes: a
+pure move (`git mv`, CMake paths, the paths in the unit tests), checked by
+`--exact`. Every later phase then works in the final layout. Merges from
+`modernize` follow the renames (git's rename detection); conflicts are
+expected mainly in `CMakeLists.txt`. Before the move, a separate pull
+request retires `solve1d`, `solve2d`, `formal2d` and `formal3d`.
+
+```
+src/
+  include/     shared internal headers: rh.h, atom.h, atmos.h, spectrum.h,
+               inputs.h, constant.h, error.h, statistics.h, background.h, xdr.h
+  runtime/     errors, threads, timers and work counters, matrix allocation,
+               FP traps and the stop request (until they move to the program)
+  numerics/    Anderson, Newton–GMRES, MPE, Ng, GTH, LU, interpolation,
+               special functions, quadrature, sorting
+  physics/     background opacity sources, chemistry, n_e, LTE, collisions,
+               fixed rates, profiles, Voigt, Zeeman, broadening, PRD integrals
+  transfer/    opacity per wavelength, Bézier and Stokes kernels, the
+               negative-τ detector, background scattering; the driver of phase 1
+  nlte/        iteration, the map G and the outer solvers, rate equations and
+               Γ accumulation, initial solution, the G checks
+  model/       wavelength grid and active sets (the model builder of phase 4)
+  io/          configuration and atom/molecule readers, B field, scratch-file
+               I/O, XDR writers
+  geometry/
+    plane1d/   today's rhf1d/ (the main programs went to `src/program/` in Q-73)
+    cart2d/    rhsc2d/
+    cart3d/    rhsc3d/
+    sphere/    rhsphere/ (retired in phase 1, Q-43)
+tools/, tests/, docs/, python/, idl/   unchanged
+Atoms/, Molecules/, Atmos/             unchanged until runs are self-contained
+```
+
+As built (#579, 2026-11-24): the example runs moved from `<program>/run/` to
+`examples/<program>/`, and the programs still build into `build/<program>/`.
+
+| Directory | Files today (92 `.c` in the root) |
+|---|---|
+| `runtime/` (7) | error, parallel, getcpu, work, matrix, fpehandler, stopreq; parallel.h |
+| `numerics/` (16) | anderson, newton, mpe, accelerate, maxchange, gth, ludcmp, linear, pchip, hunt, cubeconvol, expint, gammafunc, gaussleg, order, w3; anderson.h, newton.h, mpe.h, accelerate.h, simd.h |
+| `physics/` (29) | background, hydrogen, metal, kurucz, rayleigh, thomson, ohchbf, chemequil, solvene, nemetals, ltepops, collision, cocollisions, fixedrate, profile, voigt, zeeman, molzeeman, paschen, broad, barklem, planck, wigner, giigen, scatter, prdfold, prdh, prdrho, vacuumtoair; prdfold.h, prdh.h, atomweights.h |
+| `transfer/` (6) | opacity, bezier_aux, stokesgrid, stokesopac, negtau, bgscatter; bezier.h, stokesgrid.h, negtau.h, bgscatter.h |
+| `nlte/` (8) | iterate, solver, statequil, fillgamma, initial_xdr, initscatter, redistribute, gchecks; solver.h |
+| `model/` (3) | sortlambda, getlambda, duplicate |
+| `io/` (23) | readinput, readvalue, parse, options, getline, abundance, readatom, readmolecule, readb_xdr, readj, pops_xdr, radrate_xdr, brs_xdr, backgropac_xdr, writeatmos_xdr, writeatom_xdr, writecoll_xdr, writedamp_xdr, writeinput_xdr, writemetal_xdr, writemolec_xdr, writeopac_xdr, writespect_xdr |
+
+Files that mix concerns go where most of their code belongs and are split in
+later phases: `readatom.c` reads atom files and builds model data (split in
+phase 4), `initial_xdr.c` sets up the initial solution and reads old
+populations and J (split in phase 5), `background.c` is the per-atmosphere
+background stage and frees model data (phase 4). `librh.a` stays one
+library until phase 5 separates `librh_io`.
+
+### 6.3 Phases
+
+**Proposed.** Seven phases. Each pull request keeps results unchanged
 (`run_tests.py --exact` against its base, full `ctest`, icx) unless it says
 otherwise and carries `changes-results`.
 
 ```mermaid
 flowchart TB
-  P1["1 One transfer driver\n(Q-5; unblocks N-68)"] --> P2["2 Gather state\nglobals + statics into one struct"]
-  P2 --> P3["3 Pass it explicitly, return status\n(Q-4, Q-7, Q-16, T-1..3, B-41)"]
+  P0["0 Source layout\n(retire solve1d & co. first)"] --> P1["1 One transfer driver\n(Q-5; unblocks N-68)"]
+  P1 --> P2["2 Gather state\nglobals + statics into one struct"]
+  P2 --> P3["3 Pass it explicitly, return status, stop path\n(Q-4, Q-7, T-1, B-14, B-41)"]
   P3 --> P4["4 Split lifetimes, free everything\n(Q-8, B-71)"]
-  P4 --> P5["5 No files in the core\nmemory stores, librh_io"]
-  P5 --> P6["6 API, thread pool, one rh program,\nPython, inversion test driver"]
+  P4 --> P5["5 The stand-alone program and its files\nlibrh_io, TOML, one rh, self-contained runs, timing"]
+  P5 --> P6["6 API and clients\nthread pool, Python, inversion driver, checkpoints"]
 ```
 
+0. **Source layout** (§6.2), after retiring `solve1d`, `solve2d`,
+   `formal2d` and `formal3d`.
 1. **One transfer driver.** Move the per-wavelength driver into the
    library; each program installs its geometry operations. Globals stay for
    now. Settles the riskiest interface first, removes two of the three
-   copies of the driver (about 600 lines), and opens the way for N-68. Decide whether `rhsphere` joins (§3.4).
+   copies of the driver (about 600 lines), and opens the way for N-68.
+   In three steps: retire the 2-D Eddington branch (Q-41); one driver for
+   1-D, 2-D and 3-D, with `rhsphere` behind an override (Q-42); then
+   `rhsphere` is retired (Q-43, §3.4: it does not join cleanly).
+   *Done 2026-11-25 (#584, #585, #588).*
 2. **Gather state.** Put the eight globals and the per-run statics into one
    struct with one global instance; references are rewritten mechanically
    (`atmos.T` becomes `rh->atmos.T` with `rh` the global instance). Nothing
    else changes, so `--exact` checks the rewrite.
-3. **Pass it explicitly and return status.** Module by module, leaves
-   first: the struct pointer becomes the first parameter, and functions that
-   can fail return `rh_status` instead of calling `Error(ERROR_LEVEL_*)`.
-   Both touch the same signatures, so they go together; at the end the global
-   instance is gone, no code path exits, and the FP traps and `STOP_RH` live
-   in the programs. Most of the ~600 fatal call sites are input checks in
-   `readinput.c`, `readatom.c` and `readmolecule.c`, where returning is
-   natural.
+   *Agreed 2026-11-25 (survey: `claude/RH/evidence/lib-phase2-survey`):*
+   the struct is `RHState` (`src/include/state.h`), reached through
+   `RHState *const rh`; each program defines the instance with a static
+   initializer, and `geometry` is a pointer, since its type differs per
+   geometry. Two pull requests: the seven globals, rewritten by a script
+   (Q-45), then the 36 per-run statics by hand, one part of the struct per
+   module (Q-46). `messageStr` waits for phase 3, the 27 tables loaded once
+   for phase 4, the 13 scratch buffers for phase 3 and the 5 file handles
+   for phase 5.
+   *Done 2026-11-25 (#594, #595). As built: the module parts' types were
+   declared by hand and the uses of the statics rewritten by a script, as
+   for the globals; the opacity buffer pool moved with them (37 variables).*
+3. **Pass it explicitly, return status, stop path.** Module by module,
+   leaves first: the struct pointer becomes the first parameter, and
+   functions that can fail return `rh_status` instead of calling
+   `Error(ERROR_LEVEL_*)`. Both touch the same signatures, so they go
+   together. At the end the global instance is gone and no code path exits;
+   the stop callback is polled between wavelength blocks (C11). Most of the
+   ~600 fatal call sites are input checks in `readinput.c`, `readatom.c` and
+   `readmolecule.c`, where returning is natural.
+   *Agreed 2026-11-26 (survey and proposal: `claude/RH/evidence/lib-phase3-survey`):*
+   446 functions need `rh` and 275 can fail, at 390 fatal sites. Five
+   steps, each with results unchanged: messages with format arguments,
+   `messageStr` removed (Q-48); `rh` the first parameter of the 446
+   functions in one generated sweep, and the global removed (Q-49); the
+   statics left (Q-50); errors that return, by hand, module by module
+   from the leaves, with a macro that exits as today in callers not yet
+   converted (Q-51, and a row per later module group); the stop path
+   (Q-52). So the parameter and the status returns are no longer done
+   together (below). A function that can fail and computes a value
+   returns it through an out-parameter. The fatal sites are classified
+   first, and broken invariants become `RH_ASSERT` instead of statuses
+   (§3.6). Internal functions keep internal names; `rh_` is for the API
+   of phase 6. `ERROR_LEVEL_1` stays fatal; Q-16 follows phase 3.
+   *Q-48 and Q-49 done 2026-11-26 (#605, #609). As built: 451 functions
+   take `rh` (364 of the library, 87 of the geometry code); the programs,
+   tools and unit tests are clients and keep their own instance. The
+   level of `Error` stays until Q-51, as a marker of the sites written
+   to continue (Q-16).*
+   *Q-50 done 2026-11-27 (#622). Q-51 done 2026-11-27 (#623, #624): the
+   389 fatal sites classified (59 input, 217 data, 14 numeric, 5 trial,
+   13 out of memory, 77 invariants for `RH_ASSERT`, 4 that belong to the
+   programs), the mechanism, and the runtime and numerics converted. As
+   built: the bridge for callers not yet converted is a function,
+   `ExitOnError`, not a macro; every function that returns a status is
+   `RH_NODISCARD`. The call graph of the functions that can fail has a
+   cycle (geometry, io, nlte, physics, transfer), so the order of the
+   later modules is free. Allocation failures (decided 2026-11-27, Q-53):
+   `RH_E_NOMEM` everywhere comes with phase 4; until then the large setup
+   arrays return it as their modules convert, and the other allocations
+   abort with a message.*
+   *Q-53 done 2026-11-27 (#637): 492 allocation calls through checked
+   helpers that abort with the routine, the size and the expression.*
+   *Q-54 done 2026-11-27 (#642): the 85 fatal sites of the physics, 4
+   gone with dead code (`Paschen` and `tqli`, `MolLande_eff`, a check in
+   `Stark` that could not fail), 26 `RH_ASSERT` and 61 returning a
+   status. As built: four checks moved to where the data enters (the
+   factorial range to `w3js`/`w6js`, dJ to the Zeeman setup, the H and He
+   ground levels to `RayleighCheck`), with an assertion left in the leaf;
+   `RH_TRY_GOTO` and a cleanup label where a function holds several
+   resources; the large PRD arrays through `allocMatrixDouble` and
+   `allocMatrixInt`, which return `RH_E_NOMEM`.*
+   *Q-55 to Q-60 done 2026-11-28/29 (#648, #655, #660, #663, #669, #680):
+   the other 293 fatal sites (transfer, nlte and model; the io
+   configuration, readers and XDR files; the geometry code; the programs):
+   11 gone with dead code, 44 `RH_ASSERT`, 233 returning a status, and the
+   program behaviour (`-help`, `-showkeywords`, the gcheck options, the
+   fatal message itself) moved to the programs. `librh.a` calls no `exit`;
+   a ctest test checks it with `nm`, with `abort` as a positive control.
+   As built: the code that exits lives in `src/program/` and is compiled
+   into each program, not a library of its own (one `rh` program is
+   coming in phase 5); the threaded formal solution and the geometry
+   operations return a status (a worker records it, `solveSpectrum`
+   returns it); a failure of G in a trial still ends the solve, and
+   `RH_E_TRIAL` outside a trial is fatal, so a solver that later rejects
+   points on a status must do so only inside a trial. The bugs found on
+   the way are B-87 to B-96. Q-61 (#683), not in the plan: GNU-style
+   options through `getopt_long`, usage errors exit with 64.*
+   *Q-52 done 2026-11-29 (#686): the stop hook. As built: the poll is told
+   where it is called (an iteration boundary, between G evaluations, in a
+   sweep) and answers run, stop at the boundary, or stop now; only a stop
+   now ends a sweep, and only in the solver's own iterations (not the PRD
+   sub-iterations of NG, the final formal solutions, `initScatter` or
+   gcheck, nor NG with `HYDROSTATIC`). A stop is recorded like an error
+   (`RH_E_STOPPED`; an error replaces it, it never replaces an error); the
+   solver steps back to its last completed iterate; what a stop leaves
+   mid-sweep (the background with `SOLVE_NE = ITERATION`, rates, Jgas, the
+   background-scattering state) is documented in `rh.h`. The programs'
+   `STOP_RH` check lives in `src/program/` and answers only at
+   boundaries, so the programs behave as before.*
+   *Phase 3 done 2026-11-29.*
 4. **Split lifetimes and free everything.** Model, atmosphere and solver
    become separate objects (§3.2): atom data without `Nspace` arrays,
    collision data parsed into memory, `Background()` no longer frees model
    data, grid flags from the options, a complete free path (fixing B-71 on
-   the way). New test: two solves in one process give the same results as
-   two processes, and valgrind/ASan are clean.
-5. **No files in the core.** Background opacity, PRD weights, Jgas and the
-   angle-dependent intensities in memory with the storage policies of §3.7;
-   readers and writers move into `librh_io`, which the programs use. Output
-   files stay byte-identical.
-6. **API and clients.** The public `rh.h`; the env thread pool; one `rh`
-   program with run-time geometry (`rhf1d` and the others as aliases);
-   Python bindings; an inversion-style test driver (many columns, one solver
-   per thread, shared model) that exercises C3, C4 and I1 to I5;
-   thread-count-independent reductions (`changes-results`).
+   the way). The solar-specific values of §3.10 become model input here. New
+   test: two solves in one process give the same results as two processes,
+   and valgrind/ASan are clean.
+   Known to break that test (survey of phase 2): counters never reset
+   between runs (G evaluations; `ne_iter` in `computeBackground`, so a
+   second run would not solve n_e from scratch; the PRD damping note; the
+   exit flags), the opacity pool sized once from the thread count, the
+   background-scattering arrays sized once from the number of wavelengths,
+   and the solver's arrays, which are never freed. Found in phase 3: a
+   second `Iterate` on the same instance writes freed memory, because each
+   solver frees `atom->Gamma` (and the Ng structures) without setting the
+   pointers to NULL (review of Q-52); and a failed reader leaves
+   half-built atoms, molecules and tables on `rh` (Q-55 to Q-59 list them
+   in their notes).
+   *Agreed 2026-11-30 (survey and proposal:
+   `claude/RH/evidence/lib-phase4-survey`):* seven steps, each with results
+   unchanged, in this order: the two-solves test first, so that every later
+   step is checked by it (Q-62); collision data parsed into memory once
+   (Q-63); `Background` no longer frees or re-reads model data, the Kurucz
+   lines read once and kept (Q-64); the model independent of the
+   atmosphere, with the grid flags as options (Q-65); the per-atmosphere
+   arrays out of the atom structs into per-atom solver records (Q-66); a
+   solve starts from scratch, warm start only on request (Q-67); the
+   internal parts `RHModel`, `RHAtmos` and `RHSolver` with their free paths
+   (Q-68). The `rh_` names stay for the API of phase 6. A model outlives its
+   solvers by a documented rule (§8, item 5). The survey also found three
+   things this list did not have: `rho_prd` carried from one solve to the
+   next, `Jgas.dat` read from the working directory, and the Kurucz lines
+   read on every `Background`.
+   *Phase 4 done 2026-12-03: Q-62 (#703), Q-63 (#704), Q-64 (#707), Q-65
+   (#708), Q-66 (#709–#711), Q-67 (#715), Q-68 (#716–#719). As built:
+   `RHState` is `{ RHModel model; RHAtmos atmos; RHSolver solver; }` plus
+   the error record, the stop hook, the statistics and the command line,
+   which belong to none of the three (phases 5 and 6 place them). The
+   rays are the model's, built once from the options (`initRays`); each
+   geometry splits into the atmosphere's `Grid` and the solver's
+   `Geometry`; the opacity buffers of the active sets are the solver's.
+   No `RHTables`: the static tables stay process-wide, made once (their
+   reference counting is phase 6). The split is of the layout, not of the
+   program flow (decided 2026-12-02): the stand-alone programs still read
+   the atmosphere before they build the model, so the model builders make
+   the solver's records for that first atmosphere, and the atmosphere is
+   still written in place (n_e, n_Htot, the 1-D depth scales); copying
+   the atmosphere into the solver and rebuilding a solver for another
+   atmosphere is the `set_atmos` of phase 6. Until then `freeSolver` must
+   be followed by `freeModel`. The solar-specific values of §3.10 went to
+   `modernize` instead (decided 2026-11-30). Checked: a second solve
+   holds exactly the first one's heap under ASan, LeakSanitizer is clean
+   in every program, and the split costs 0.04-0.05 % in instructions
+   (`claude/RH/evidence/lib-q68-objects-free`).*
+5. **The stand-alone program and its files.** `librh_io` separates from the
+   core; background opacity, PRD weights, Jgas and the angle-dependent
+   intensities live in memory with the storage policies of §3.7. One `rh`
+   program with the geometry from the configuration; the TOML configuration
+   with its converter (F-5); every path from the configuration (S4); the
+   statistics of §3.9 replace `time.out` and `PRINT_CPU`. Results unchanged;
+   the output files stay byte-identical.
+   *Agreed 2026-12-02 (survey, proposal and builder check:
+   `claude/RH/evidence/lib-phase5-survey`):* ten steps, about twenty pull
+   requests, each with results unchanged: a test that compares every file
+   a run writes (1 thread) and an `nm` test that the core uses no file
+   I/O, with an allow-list that only shrinks (Q-70); the keyword schema as
+   an options object in the core, `librh_io` begun with the `keyword.input`
+   reader (Q-71); TOML (`tomlc17`), the key mapping first as a docs PR, and
+   `rh --convert` (Q-72); one `rh` program, the geometry operations a
+   table chosen at run time, modes run, ray and gcheck (Q-73); the data
+   readers out of the core, every path from the configuration (Q-74); the
+   store interface and the background (Q-75); PRD weights, Imu and Jgas,
+   `LIMIT_MEMORY` dropped (Q-76); restarts read by the program (Q-77); the
+   writers in `librh_io`, analysis files on request (Q-78); statistics,
+   signals and the thread count (Q-79). In phase 5 `librh_io` fills the
+   internal structs; the descriptor structs come with the API of phase 6.
+   A file moves to `librh_io` only when the core no longer uses it. The
+   legacy `keyword.input` front end converts in memory and keeps today's
+   behaviour and files exactly, quirks included; the new defaults apply to
+   TOML runs. The background file keeps today's record order
+   (byte-identical at 1 thread); the in-memory stores are indexed directly.
+   Bugs found by the survey: B-101 to B-106, Q-69 (the keyword reader's
+   overflow was already B-89 and B-95).
+   *Q-73 done 2026-12-07 (#754, #765, #768, #769).* As built: four pull
+   requests (a: the geometry tables chosen at run time; b: one `rh`,
+   `rhRunProgram`, modes run and gcheck; c1: ray mode in `rh`, the
+   `[ray]` table, `solveray` as a wrapper; c2: the harness and the tests
+   run `rh`, the old programs go). `chartflow` and `backgrcontr` were
+   removed, not ported (as decided). In `[ray]` the cosines come first
+   (`mux`, `muy`, `muz`), the order of `ray.input`. Ray mode has three
+   regression cases in `run_tests.py` (`1d/ray_field`, `1d/ray_ascii`,
+   `2d/ray_negmux`; 3-D stays out for its cost), and the 3-D ray run keeps
+   the missing boundary read (B-102). Malformed `ray.input` files that the
+   old programs accepted or looped on are errors now.
+   *Q-74 done 2026-12-08 (#773, #774, #775, #780).* As built: the files
+   are parsed by `rh_io` and the core builds from what was parsed. (a) the
+   six physics tables into `rh->tables`, then the abundance file, the wave
+   table, the fudge file and the Kurucz lists into `rh->model.files`; (b)
+   the atom and molecule files and the NON_ICE file into plain structures
+   (`species.h`); (c) the atmosphere, the magnetic field and the boundary
+   radiation, read by the program (`atmosread.c`) with the stream of a 2-D
+   or 3-D file kept open in a reader context, and the geometries build
+   `rh->atmos` and the grid through two new entries of `GeometryProgram`
+   (`build_atmos`, `assign_boundary`). A file that cannot be opened is
+   recorded as absent and the core fails where it first needs it (rule R);
+   a file that opens and does not parse is an error at read time. Every
+   path comes from the configuration (`[data] dir`), and the geometry
+   archives have their own file-I/O guards. B-95 (#784) and B-106 (#785)
+   are separate pull requests.
+   *Q-75 done 2026-12-08 (#787, #788, #789).* As built: the store
+   interface and the file store behind it (B-110 fixed on `chrysalis`),
+   the memory store with `storage.background.store` (the default for TOML),
+   and the file store with `readBRS` and `writeBRS` moved to `rh_io`.
+   B-111 (#790) is its own pull request.
+   *Q-76 done 2026-12-09 (#794, #795, #796, #797).* As built: (a)
+   `LIMIT_MEMORY` is dropped, J and the line profiles are always in memory
+   (B-100, B-103 fixed on `chrysalis`); (b) the PRD weights go through a
+   block store by location, memory or one file per line (the record store
+   of Q-75 did not fit); (c) the Imu through its own store; (d) `Jgas.dat`
+   read and written by the program (`rh_io`).
+   *Q-77 done 2026-12-09 (#798, #799, #800).* As built: (a) the populations
+   of an earlier run are read by the program and hang on the species list
+   entry, and the rule "`STARTING_J = OLD_J` starts every active atom from
+   `OLD_POPULATIONS`" moved to the legacy front end; (b) J, J20, Imu and
+   the radiative rates are read by the program (`rhReadRestart`,
+   `rhReadRadrateRestart`), J and J20 adopted without a copy, the Imu also
+   into a memory store; (c) the `[restart]` table and `radrate_file` name
+   the files, so the restart files need not be the ones the run writes.
+   *Q-78 done 2026-12-10 (#816, #817, #818).* As built: (a) the XDR
+   writers move to `rh_io`, and `Background(analyze)` reaches `metals.out`
+   and `molecules.out` through a callback the program attaches
+   (`rhAttachAnalysisWriter`); (b) the geometry writers leave the geometry
+   libraries for `rh_io_geom1d/2d/3d`, chosen by `rh_io_geometry`; (c)
+   outputs on request and in a directory (`[output] dir`, `metals`,
+   `molecules`, `brs`, `jgas_file`, an optional `j_file`).
+   *Q-79 done 2026-12-10 (#826, #827).* As built, in two parts instead of
+   three: (a) the stage timer in memory, aggregated per label, and
+   `stats.toml` written by the program on request for TOML runs (always for
+   keyword files), `time.out` and `PRINT_CPU` gone (B-119 fixed on
+   `chrysalis`); (b) signals, the stop file, the thread count and the
+   floating-point traps leave the core, the program owning them. After
+   Q-78 and Q-79 the core opens no file: the allow-list of
+   `librh_no_files` is empty.
+6. **API and clients.** The public `rh.h`; the env thread pool; Python
+   bindings; an inversion-style test driver (many columns, one solver per
+   thread, shared model) that exercises C3, C4 and I1 to I5; checkpoint and
+   restart in `rh` (§3.8, tested by bit-identical continuation);
+   block-ordered reductions (`changes-results`); self-describing,
+   versioned output files with provenance, and `rhanalyze` on them (§3.11).
 
 Why this order:
 
+- The layout costs least before anything else is in flight on the branch.
 - The geometry interface is the part most likely to need a second try, and
-  it is self-contained; doing it first shrinks the code every later phase
+  it is self-contained; doing it early shrinks the code every later phase
   touches.
 - Gathering before threading separates a mechanical rename from the
   signature changes, and each is checked by `--exact` on its own.
 - Error returns and the explicit context change the same function
   signatures; doing them together touches each function once. (The order
   agreed on 2026-11-11 put Q-7 first; on its own it would need a place for
-  error state and would touch every signature twice.)
+  error state and would touch every signature twice.) *Revised
+  2026-11-26:* the parameter comes first, in one generated sweep, and the
+  returns by hand after it. A generated first touch costs little, and a
+  parameter added module by module would sit beside the global of the
+  same name, which a missed function would silently use.
 - Lifetimes can only be split once the state is explicit; files can only
   leave the core once each array has an owner; the API comes last because
   it exposes all of it.
+
+After phase 5 (decided 2026-12-07): rays as the last step of a run,
+with ray mode a restart followed by the same step (Q-80); it removes the
+coupling of a ray run to the `background.dat` record index and to a re-run
+of `SortLambda`. It needs the stores and restarts of Q-75 to Q-77.
+Then (decided 2026-12-10): the intermediate merge of `chrysalis` into
+`modernize` (§6.1), phase 6, and plan step 8 (N-78) after phase 6. Since
+Q-80 an in-run ray has the main run's Imu and quadrature in memory, so N-78
+can start from in-run rays.
 
 After phase 6, separately: N-67 and N-68 on the shared driver, response
 functions, synthesis on other wavelength grids, then plan steps 5 and 6.
 
 New log items: each phase gets a log row (and issue) before its first pull
-request, as usual; Q-4, Q-5, Q-7, Q-8, Q-9, Q-16, T-1, T-2, T-3, B-14, B-41
-and B-71 close along the way.
+request, as usual; Q-4, Q-5, Q-7, Q-8, Q-9, Q-16, T-1, T-2, T-3, B-14, B-41,
+B-71 and F-5 close along the way.
 
 ---
 
-## 7. Breaking changes to decide
+## 7. Breaking changes
 
-Each is proposed with its reason; each is decided on its own.
+Full backward compatibility is not a goal; the proposals below were agreed
+on review (user, 2026-11-24).
 
-| Item | Proposal | Reason |
+| Item | Decision | Reason |
 |---|---|---|
-| Program names | one `rh` program that takes the geometry from the atmosphere; `rhf1d`, `rhsc2d`, `rhsc3d`, `rhsphere` stay as aliases for a release | one library, one program |
-| `LIMIT_MEMORY` (NG only) | drop | replaced by the storage policies |
-| `OLD_BACKGROUND`, `BACKGROUND_FILE` | drop from the core; the program may offer saving and loading the background | the background lives in memory |
-| `STARTING_J = OLD_J`, `J_FILE` | keep in the program, which reads J and passes it to `init` | restart is a client feature |
-| `STOP_RH`, `PRINT_CPU` / `time.out` | keep in the program (stop callback, statistics) | process-level behaviour |
-| `brs.out`, `metals.out`, `molecules.out` written in every run | write only when asked | analysis output, not results |
-| `../../Atoms/...` default paths | a data-directory setting in the program, same defaults | runs need not sit two levels below the repository |
-| `solve1d`, `solve2d`, `formal2d`, `formal3d` | retire, after checking for users | own `Iterate`, binary stdin protocols |
-| `HYDROSTATIC` (1-D, NG only) | keep as a 1-D step of the NG solver | changes the atmosphere; a G block is a later question |
-| `N_THREADS` | becomes an env setting; the program maps the keyword | threads are a runtime property |
+| Program names | **Decided:** one `rh` program; the geometry is a configuration parameter | one library, one program |
+| `keyword.input`, `atoms.input`, `molecules.input`, `ray.input` | **Decided:** one structured configuration file in TOML (F-5), with a converter | structure the flat files cannot show; most keyword conflicts become impossible to write |
+| Hard-coded paths (`../../Atoms/...`) | **Decided:** none; every input named in the configuration, relative to the run directory or absolute | self-contained runs |
+| `solve1d`, `solve2d`, `formal2d`, `formal3d` | **Decided:** retire (before phase 0) | own `Iterate`, binary stdin protocols |
+| `LIMIT_MEMORY` | **Decided:** drop | replaced by storage policies; NG only today |
+| `OLD_BACKGROUND`, `BACKGROUND_FILE` | **Decided:** drop from the core; the program may offer saving and loading the background | the background lives in memory |
+| `STARTING_J = OLD_J`, `J_FILE`, `OLD_POPULATIONS` | **Decided:** restarts in the program, which reads the files and passes the state to `init`; checkpoints generalize them | restart is a client feature |
+| `STOP_RH` | **Decided:** replaced by signals, which stop with a checkpoint (§3.8) | process-level behaviour |
+| `PRINT_CPU`, `time.out` | **Decided:** always-on stage statistics, finer probes switched at run time (§3.9) | the current timer is CPU time summed over threads |
+| `METALLICITY` | **Decided:** no longer scales helium; helium is its own parameter (§3.10, A2) | a solar mixture assumed |
+| `brs.out`, `metals.out`, `molecules.out` | **Decided:** written only when asked | analysis output, written in every run today |
+| 2-D `ANGLE_SET = SET_EDDINGTON` | **Decided:** retire (before phase 1, Q-41); 1-D keeps it | each column solved alone as 1-D two-stream, which a loop over columns gives |
+| `rhsphere` | **Decided:** retire (phase 1, Q-43); it does not fit the shared driver cleanly | static, unpolarized, angle-averaged PRD only; six special paths in the driver |
+| `HYDROSTATIC` | **Decided:** a 1-D step of the NG solver | changes the atmosphere; a block in G is a later question |
+| `N_THREADS` | **Decided:** an env setting; the configuration sets it for `rh` | threads are a runtime property |
+| `J.dat` | **Decided 2026-12-02:** written only when asked (TOML runs) | 420 GB at 256² × 200; restarts name it explicitly |
+| `chartflow`, `backgrcontr` | **Decided 2026-12-02:** retire (phase 5) | no tests; `chartflow` 2-D only |
+| XDR output files and their readers | **Agreed in direction 2026-12-08 (format decided in phase 6):** one self-describing, versioned container format with provenance for every file (§3.11); `rhanalyze` reworked, IDL readers retired | layouts implicit, readers coupled to other files, no check of what a reused or restarted file was computed from (B-111, B-113) |
+| `keyword.input` and its companion files | **Decided 2026-12-02:** read by `rh` through phase 5 (converted in memory); retired in phase 6. *Decided 2026-12-07:* phase 6 keeps a small, self-contained conversion program next to `rh`, in the tree and built by CI (see below the table) | one configuration format |
+
+**The conversion program (phase 6, decided 2026-12-07).** When `rh` drops the legacy front end, the code that reads it moves into a separate program (working name `rh-convert`) instead of being deleted: the keyword reader and the legacy setters (`readkeywords.c`, `readvalue.c`), the list readers (`readlists.c`), the converter (`convert.c`, Q-72 c) and the legacy half of `optionsFinish` (the keyword table, its cross-checks and derived defaults, which decide the `set` flags and how quirks such as `NOT_TRUE` are read). So the core keeps no legacy code. The program links `rh_io` for the TOML writer and reader, and reads its output back before printing it (the self-check of Q-72 c), so a converter that has fallen behind the schema fails instead of writing a wrong file; each schema change after phase 6 updates it. It stays in the tree and in CI because the regression cases can then keep their `keyword.input` files: the harness converts them on the fly (`run_tests.py --via-toml`, Q-72 c), so the test inputs need not be rewritten, and every case also tests the converter.
 
 ---
 
 ## 8. Open questions
 
-1. Does `rhsphere` join the shared transfer driver (§3.4)? Decided after a
-   prototype in phase 1.
-2. Thread-count-independent reductions (§3.5): default, option, or
-   dropped, after measuring the merge cost for large atoms.
+1. *Settled 2026-11-24:* `rhsphere` does not join the shared transfer
+   driver cleanly and is retired (Q-43, §3.4).
+2. Block-ordered reductions (§3.5): default, option, or dropped, after
+   measuring the merge cost for large atoms.
 3. Synthesis on wavelengths outside the model's grid (§3.3): when, and with
    which opacities.
-4. Binding technology for Python (Cython or cffi).
-5. Whether reference counting of tables and models is worth it, or the
-   documented rule "a model outlives its solvers" is enough.
-6. The source layout (`src/core`, `src/geometry/*`, `src/io`, `src/cli`,
-   `include/rh.h`): during phase 6, or earlier.
+4. Cython or cffi for the Python binding.
+5. *Settled 2026-11-30:* the documented rule that a model outlives its
+   solvers, from phase 4; reference counting of tables and models, if
+   wanted, with the API of phase 6.
+6. *Settled 2026-12-02:* XDR through phase 5 (byte-identical files, read
+   by `rhanalyze` and the IDL procedures); an HDF5 writer and the
+   checkpoint format are decided in phase 6. *Widened 2026-12-08:* the phase-6
+   decision covers every file (outputs, store files, checkpoints) and
+   makes them self-describing, versioned and recorded with their
+   provenance (§3.11).
+7. *Settled 2026-12-02:* `tomlc17` (C. K. Tan, MIT) vendored into
+   `librh_io`; the converter is in C (`rh --convert`), sharing the
+   `keyword.input` reader. Built as Q-72 c (#762); in phase 6 it becomes
+   the conversion program of §7.
+8. *Settled 2026-12-02:* `Atoms/`, `Molecules/` and `Atmos/` stay where they
+   are in the repository; the configuration names a data directory
+   (`[data] dir`) for the physics tables, each table also by its own key,
+   installed to `share/rh/`; atom, molecule and atmosphere files are named
+   in the configuration.
+9. *Settled 2026-12-02:* an optional stop file (`[run] stop_file`), off
+   by default, checked at the same boundaries as the signals; legacy runs
+   keep `STOP_RH`.
+10. A failed re-read of an atmosphere leaves the previous atmosphere in
+    place (Q-74 c, #780), but in 2-D and 3-D not its boundary radiation: the
+    new parse has replaced the open file, so a later boundary read is an
+    error. A client that goes on after a failed read reads the atmosphere
+    again. Revisit in phase 6 if clients need to recover; a failed re-read
+    is close to fatal anyway (user, 2026-12-08).
