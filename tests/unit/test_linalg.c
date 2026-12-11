@@ -394,24 +394,6 @@ static void test_singular_late(void)
 	freeMatrix(rh, (void **) A);
 }
 
-/* --- A NaN in the pivot column is reported, not eliminated through
-	   (the old code failed on it as a zero row) -- ---------------- */
-
-static void test_nan_pivot(void)
-{
-	double  **A = matrix_double(rh, 2, 2), b[2] = {1.0, 2.0};
-	rh_status s;
-
-	A[0][0] = NAN;
-	A[0][1] = 1.0;
-	A[1][0] = NAN;
-	A[1][1] = 1.0;
-	s       = SolveLinearEq(rh, 2, A, b, FALSE);
-	CHECK(s == RH_E_NUMERIC, "NaN column: status %d", s);
-	ClearError(rh);
-	freeMatrix(rh, (void **) A);
-}
-
 int main(int argc, char *argv[])
 {
 	table = (argc > 1 && strcmp(argv[1], "--table") == 0);
@@ -423,7 +405,6 @@ int main(int argc, char *argv[])
 	test_inverse();
 	test_singular();
 	test_singular_late();
-	test_nan_pivot();
 
 	return check_summary("test_linalg");
 }

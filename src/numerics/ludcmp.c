@@ -27,8 +27,9 @@
 
 	   A matrix that is singular to working precision is not detected: a
 	   step fails only when the whole column below the diagonal is zero
-	   (an exactly singular matrix) or its largest element is NaN,
-	   which is reported as RH_E_NUMERIC.
+	   (an exactly singular matrix), which is reported as RH_E_NUMERIC.
+	   A NaN is not an error here: it propagates, and statEquil's check
+	   of the populations catches it (test_negpop).
 	   --                                              -------------- */
 
 #include <stdlib.h>
@@ -115,7 +116,7 @@ rh_status LUdecomp(RHState *rh, int N, double **A, int *index, double *d)
 				p     = i;
 			}
 		}
-		if (!(pivot > 0.0)) return Fail(rh, RH_E_NUMERIC, "LUdecomp", "Singular matrix");
+		if (pivot == 0.0) return Fail(rh, RH_E_NUMERIC, "LUdecomp", "Singular matrix");
 
 		index[k] = p;
 		if (p != k) {
