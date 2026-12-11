@@ -623,7 +623,7 @@ rh_status readMolecularModels(RHState *rh)
 	/* --- The molecular models to be read: the list of the options,
 		   which the front end filled (readSpeciesLists, Q-72) -- ----- */
 
-	rh->model->Nmolecule = rh->options.molecules.count;
+	rh->model->Nmolecule = rh->options->molecules.count;
 
 	/* --- H2 is required: the background opacities (H2- free-free,
 		   Rayleigh scattering by H2), H2 collisions and hydrostatic
@@ -663,7 +663,7 @@ rh_status readMolecularModels(RHState *rh)
 
 	for (n = 0; n < rh->model->Nmolecule; n++) {
 
-		entry = &rh->options.molecules.entry[n];
+		entry = &rh->options->molecules.entry[n];
 		pm    = &ps->molecule[n];
 
 		if (pm->file.path == NULL) {

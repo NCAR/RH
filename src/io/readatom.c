@@ -957,7 +957,7 @@ rh_status readAtomicModels(RHState *rh)
 	/* --- The atomic models to be read: the list of the options, which
 		   the front end filled (readSpeciesLists, Q-72) -- ----------- */
 
-	rh->model->Natom = rh->options.atoms.count;
+	rh->model->Natom = rh->options->atoms.count;
 
 	/* --- The files of the lists were parsed by the program (rhReadData,
 		   Q-74 b): without them the call is in the wrong state -- ---- */
@@ -979,7 +979,7 @@ rh_status readAtomicModels(RHState *rh)
 
 	for (n = 0; n < rh->model->Natom; n++) {
 
-		entry = &rh->options.atoms.entry[n];
+		entry = &rh->options->atoms.entry[n];
 		pa    = &ps->atom[n];
 
 		if (pa->file.path == NULL) {

@@ -609,7 +609,7 @@ static void testOutputPath(void)
 {
 	char path[OUTPUT_PATH_LENGTH], small[8];
 	char dir[MAX_VALUE_LENGTH];
-	int  toml = rh->options.toml;
+	int  toml = rh->options->toml;
 
 	strcpy(dir, rh->model->input.outputDir);
 	rh->model->input.outputDir[0] = '\0';
@@ -631,15 +631,15 @@ static void testOutputPath(void)
 		  "rhOutputPath leaves an absolute name");
 	expectError(rhOutputPath(rh, "t", "spectrum.out", small, sizeof(small)), RH_E_DATA, "t", "longer than 7",
 				openFds(), "rhOutputPath: a path that does not fit");
-	rh->options.toml = TRUE;
+	rh->options->toml = TRUE;
 	CHECK(rhJ20Path(rh, "t", "out/sub/J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "out/sub/J20.out"), "%s",
 		  "rhJ20Path next to the J file of a TOML run");
 	CHECK(rhJ20Path(rh, "t", "J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J20.out"), "%s",
 		  "rhJ20Path with no directory");
-	rh->options.toml = FALSE;
+	rh->options->toml = FALSE;
 	CHECK(rhJ20Path(rh, "t", "out/J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J20.out"), "%s",
 		  "rhJ20Path of a keyword file: the working directory, as before");
-	rh->options.toml = toml;
+	rh->options->toml = toml;
 	strcpy(rh->model->input.outputDir, dir);
 }
 

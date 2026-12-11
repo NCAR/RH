@@ -473,7 +473,7 @@ RH_NODISCARD rh_status readConfigToml(RHState *rh);
 void dataLegacyDefaults(RHState *rh);
 
 /* --- Ray mode (Q-73 c), readray.c: ray.input of the keyword front end
-	   into rh->options.ray (the program's name in the messages, as
+	   into rh->options->ray (the program's name in the messages, as
 	   solveray had it), and the third direction cosine from the two
 	   that are given, for either front end: 1-D from muz, 2-D muy
 	   from mux and muz (a sum of squares up to MU_SUMSQ_TOL above 1 is

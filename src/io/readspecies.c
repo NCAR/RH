@@ -1303,17 +1303,17 @@ rh_status rhReadSpecies(RHState *rh)
 
 	freeParsedSpecies(rh);
 
-	ps->Natom = rh->options.atoms.count;
+	ps->Natom = rh->options->atoms.count;
 	if (ps->Natom > 0) ps->atom = (ParsedAtom *) callocOrAbort(ps->Natom, sizeof(ParsedAtom));
 	for (n = 0; n < ps->Natom; n++) {
-		entry = &rh->options.atoms.entry[n];
+		entry = &rh->options->atoms.entry[n];
 		RH_TRY(parseAtomFile(rh, entry->file, entry->active, &ps->atom[n]));
 	}
 
-	ps->Nmolecule = rh->options.molecules.count;
+	ps->Nmolecule = rh->options->molecules.count;
 	if (ps->Nmolecule > 0) ps->molecule = (ParsedMolecule *) callocOrAbort(ps->Nmolecule, sizeof(ParsedMolecule));
 	for (n = 0; n < ps->Nmolecule; n++) {
-		entry = &rh->options.molecules.entry[n];
+		entry = &rh->options->molecules.entry[n];
 		RH_TRY(parseMoleculeFile(rh, entry->file, &ps->molecule[n]));
 	}
 

@@ -149,7 +149,7 @@ static rh_status checkNamedFiles(RHState *rh, const char *rayFile, int ray)
 	RH_TRY(rhOutputPath(rh, "rhCheckRayNames", rayFile, rayPath, sizeof(rayPath)));
 	against(&C, "an input file", rh->commandline.keyword_input, FALSE);
 	against(&C, "the log file", rh->commandline.logName, FALSE);
-	against(&C, "the stop file", rh->options.stopFile, FALSE);
+	against(&C, "the stop file", rh->options->stopFile, FALSE);
 	against(&C, "an input file", in->atmos_input, FALSE);
 	against(&C, "an input file", in->abund_input, FALSE);
 	against(&C, "an input file", in->wavetable_input, FALSE);
@@ -173,26 +173,26 @@ static rh_status checkNamedFiles(RHState *rh, const char *rayFile, int ray)
 	against(&C, "an output file", in->opac_output, TRUE);
 	against(&C, "an output file", in->JFile, TRUE);
 	against(&C, "an output file", in->JgasFile, TRUE);
-	for (n = 0; n < rh->options.atoms.count; n++) {
-		const SpeciesEntry *e = &rh->options.atoms.entry[n];
+	for (n = 0; n < rh->options->atoms.count; n++) {
+		const SpeciesEntry *e = &rh->options->atoms.entry[n];
 
 		against(&C, "an atom file", e->file, FALSE);
 		against(&C, "a populations file", e->populations_file, FALSE);
 		against(&C, "a radiative rates file", e->radrate_file, FALSE);
 	}
-	for (n = 0; n < rh->options.molecules.count; n++) {
-		against(&C, "a molecule file", rh->options.molecules.entry[n].file, FALSE);
-		against(&C, "a populations file", rh->options.molecules.entry[n].populations_file, FALSE);
+	for (n = 0; n < rh->options->molecules.count; n++) {
+		against(&C, "a molecule file", rh->options->molecules.entry[n].file, FALSE);
+		against(&C, "a populations file", rh->options->molecules.entry[n].populations_file, FALSE);
 	}
-	for (n = 0; n < rh->options.kurucz.count && rh->options.kurucz.file != NULL; n++)
-		against(&C, "a Kurucz line list", rh->options.kurucz.file[n], FALSE);
+	for (n = 0; n < rh->options->kurucz.count && rh->options->kurucz.file != NULL; n++)
+		against(&C, "a Kurucz line list", rh->options->kurucz.file[n], FALSE);
 	return C.status;
 }
 
 rh_status rhCheckRayNames(RHState *rh, const GeometryProgram *gp)
 {
 	const char       routineName[] = "rhCheckRayNames";
-	const RayList   *list          = &rh->options.outputRays;
+	const RayList   *list          = &rh->options->outputRays;
 	const InputData *in            = &rh->model->input;
 	const char      *configured[7];
 	char             file[2][RAY_FILE_SIZE], other[2][RAY_FILE_SIZE];
@@ -234,7 +234,7 @@ rh_status rhCheckRayNames(RHState *rh, const GeometryProgram *gp)
 
 static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromState)
 {
-	const RayList *list = &main->options.outputRays;
+	const RayList *list = &main->options->outputRays;
 	RHState       *ray;
 	rh_status      status;
 	bool_t         stopped;

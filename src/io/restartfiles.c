@@ -293,9 +293,9 @@ void legacyRadrateFiles(RHState *rh)
 
 	int n;
 
-	if (rh->options.toml || rh->model->input.startJ != OLD_J) return;
-	for (n = 0; n < rh->options.atoms.count; n++) {
-		SpeciesEntry *e = &rh->options.atoms.entry[n];
+	if (rh->options->toml || rh->model->input.startJ != OLD_J) return;
+	for (n = 0; n < rh->options->atoms.count; n++) {
+		SpeciesEntry *e = &rh->options->atoms.entry[n];
 
 		if (e->active && e->radrate_file == NULL) e->radrate_file = legacyRadrateFile(rh, e->file);
 	}
@@ -382,8 +382,8 @@ rh_status rhReadRadrateRestart(RHState *rh)
 			   with PRD lines must name it; another atom's rates are read
 			   if named only (the core restores none for it, Q-77 c) -- */
 
-		file = (n < rh->options.atoms.count) ? rh->options.atoms.entry[n].radrate_file : NULL;
-		if (file == NULL && !rh->options.toml) {
+		file = (n < rh->options->atoms.count) ? rh->options->atoms.entry[n].radrate_file : NULL;
+		if (file == NULL && !rh->options->toml) {
 			sprintf(ratesfile, (atom->ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", atom->ID);
 			file = ratesfile;
 		}

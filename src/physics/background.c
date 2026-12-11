@@ -972,7 +972,7 @@ static void freePassiveDepthArrays(RHState *rh)
 	for (n = 1; n < rh->model->Nmolecule; n++)
 		if (!rh->model->molecules[n].active && &rh->model->molecules[n] != rh->model->H2)
 			freeMoleculeDepthArrays(rh, &rh->model->molecules[n]);
-	if (rh->options.kurucz.named) {
+	if (rh->options->kurucz.named) {
 		for (n = 0; n < rh->model->Nelem; n++) {
 			if (elementState(rh, &rh->model->elements[n])->n) freeMatrix(rh, (void **) elementState(rh, &rh->model->elements[n])->n);
 			elementState(rh, &rh->model->elements[n])->n = NULL;

@@ -119,7 +119,7 @@ int rhProgramMainWith(int argc, char                                            
 					  rh_status (*after)(RHState *rh, const struct GeometryProgram *gp, void *arg), void *arg);
 
 /* The end of a run or a ray (Q-79): the Time line and, if the run asks
-   for it (rh->options.outputStats), stats.toml in the output directory.
+   for it (rh->options->outputStats), stats.toml in the output directory.
    Not called after an error. */
 void rhFinishStats(RHState *rh);
 
@@ -218,7 +218,7 @@ void rhFreeProgramState(RHState *rh, const struct GeometryProgram *gp);
 
 /* --- stop.c, signals.c (Q-52, Q-79 b): a run stops at the end of an
 	   iteration when a signal has been received (SIGINT, SIGTERM or
-	   SIGUSR1) or the stop file named by rh->options.stopFile (run.stop_file,
+	   SIGUSR1) or the stop file named by rh->options->stopFile (run.stop_file,
 	   STOP_RH for a keyword file; empty: none) is present. The poll of
 	   SetStopPoll (src/runtime/stop.c; only between iterations) names the
 	   cause in rh->stop.reason. installStop installs the poll; installSignals

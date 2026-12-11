@@ -99,11 +99,11 @@ enum marker tomlMarkerOf(const RHState *rh, const char *legacy)
 {
 	int n;
 
-	for (n = 0; n < rh->options.Nkeyword; n++)
-		if (!strcmp(rh->options.keyword[n].keyword, legacy))
-			return (!rh->options.keyword[n].set)  ? M_DEFAULT
-				   : (rh->options.synthesised[n]) ? M_DERIVED
-												  : M_SET;
+	for (n = 0; n < rh->options->Nkeyword; n++)
+		if (!strcmp(rh->options->keyword[n].keyword, legacy))
+			return (!rh->options->keyword[n].set)  ? M_DEFAULT
+				   : (rh->options->synthesised[n]) ? M_DERIVED
+												   : M_SET;
 	return M_DEFAULT;
 }
 

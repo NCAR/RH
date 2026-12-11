@@ -57,24 +57,24 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 					  : (rh->model->topology == THREE_D_PLANE) ? "plane_3d"
 															   : "plane_1d");
 		/* set in the file or by --geometry, else the program's own */
-		s->marker = (rh->options.runGeometryInFile || rh->commandline.geometryGiven) ? M_SET : M_DERIVED;
+		s->marker = (rh->options->runGeometryInFile || rh->commandline.geometryGiven) ? M_SET : M_DERIVED;
 	} else if (!strcmp(kd->key, "run.stop_file")) {
 		/* --- No stop file by default; a keyword file run polls STOP_RH -- */
 
-		tomlFmtString(s->text, sizeof(s->text), (rh->options.toml) ? rh->options.stopFile : "STOP_RH");
-		if (rh->options.toml && rh->options.stopFile[0] == '\0') s->present = FALSE;
-		s->marker = (rh->options.toml) ? M_SET : M_DERIVED;
+		tomlFmtString(s->text, sizeof(s->text), (rh->options->toml) ? rh->options->stopFile : "STOP_RH");
+		if (rh->options->toml && rh->options->stopFile[0] == '\0') s->present = FALSE;
+		s->marker = (rh->options->toml) ? M_SET : M_DERIVED;
 	} else if (!strcmp(kd->key, "run.mode")) {
 		tomlFmtString(s->text, sizeof(s->text),
 					  (rh->commandline.mode == RUN_MODE_GCHECK) ? "gcheck" : (rh->commandline.mode == RUN_MODE_RAY) ? "ray"
 																													: "run");
-		s->marker = (rh->options.runModeInFile || rh->commandline.modeGiven) ? M_SET : M_DERIVED;
+		s->marker = (rh->options->runModeInFile || rh->commandline.modeGiven) ? M_SET : M_DERIVED;
 	} else if (!strncmp(kd->key, "ray.", 4)) {
-		const RayOptions *ray = &rh->options.ray;
+		const RayOptions *ray = &rh->options->ray;
 
 		/* --- Ray mode only; the direction is in the input (set) -- --- */
 
-		if (rh->commandline.mode != RUN_MODE_RAY || rh->options.outputRays.count > 0) {
+		if (rh->commandline.mode != RUN_MODE_RAY || rh->options->outputRays.count > 0) {
 			s->present = FALSE; /* (the directions are in [[output.rays]]) */
 		} else if (!strcmp(kd->key, "ray.muz")) {
 			tomlFmtFloat(s->text, sizeof(s->text), ray->muz);
@@ -87,11 +87,11 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 			s->marker = M_SET;
 		} else if (!strcmp(kd->key, "ray.wavelengths")) {
 			s->isWaves = TRUE;
-			s->marker  = (!rh->options.toml || ray->wavelengthsInFile) ? M_SET : M_DEFAULT;
+			s->marker  = (!rh->options->toml || ray->wavelengthsInFile) ? M_SET : M_DEFAULT;
 		} else { /* ray.ascii_table */
 			tomlFmtBool(s->text, sizeof(s->text), ray->ascii_table);
-			s->marker = (rh->options.toml) ? ((ray->asciiInFile) ? M_SET : M_DEFAULT)
-										   : ((ray->ascii_table) ? M_DERIVED : M_DEFAULT);
+			s->marker = (rh->options->toml) ? ((ray->asciiInFile) ? M_SET : M_DEFAULT)
+											: ((ray->ascii_table) ? M_DERIVED : M_DEFAULT);
 		}
 	} else if (!strcmp(kd->key, "angles.set")) {
 		tomlFmtString(s->text, sizeof(s->text), tomlAngleName(as));
@@ -121,30 +121,30 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		if (s->marker == M_DEFAULT && !in->xdr_endian) s->marker = M_DERIVED;
 	} else if (!strcmp(kd->key, "storage.background.store")) {
 		tomlFmtString(s->text, sizeof(s->text), (in->background_store == BG_STORE_MEMORY) ? "memory" : "file");
-		s->marker = (rh->options.toml) ? ((rh->options.backgroundStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
+		s->marker = (rh->options->toml) ? ((rh->options->backgroundStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
 	} else if (!strcmp(kd->key, "storage.prd_weights.store")) {
 		tomlFmtString(s->text, sizeof(s->text), (in->prd_store == PRD_STORE_MEMORY) ? "memory" : "file");
-		s->marker = (rh->options.toml) ? ((rh->options.prdStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
+		s->marker = (rh->options->toml) ? ((rh->options->prdStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
 	} else if (!strcmp(kd->key, "storage.imu.store")) {
 		tomlFmtString(s->text, sizeof(s->text), (in->imu_store == IMU_STORE_MEMORY) ? "memory" : "file");
-		s->marker = (rh->options.toml) ? ((rh->options.imuStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
+		s->marker = (rh->options->toml) ? ((rh->options->imuStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
 	} else if (!strcmp(kd->key, "restart.j_file")) {
 		if (in->startJ != OLD_J) s->present = FALSE;
-		tomlFmtString(s->text, sizeof(s->text), (rh->options.toml) ? in->JRestartFile : in->JFile);
+		tomlFmtString(s->text, sizeof(s->text), (rh->options->toml) ? in->JRestartFile : in->JFile);
 		s->marker = tomlMarkerOf(rh, "STARTING_J");
 	} else if (!strcmp(kd->key, "restart.imu_file")) {
 		/* --- A keyword file always restarts from Imu.dat; a TOML file
 			   says its own -- ---------------------------------------- */
 
-		if (in->startJ != OLD_J || (rh->options.toml && in->ImuRestartFile[0] == '\0') ||
-			(!rh->options.toml && (in->PRD_angle_dep != PRD_ANGLE_DEP)))
+		if (in->startJ != OLD_J || (rh->options->toml && in->ImuRestartFile[0] == '\0') ||
+			(!rh->options->toml && (in->PRD_angle_dep != PRD_ANGLE_DEP)))
 			s->present = FALSE;
-		tomlFmtString(s->text, sizeof(s->text), (rh->options.toml) ? in->ImuRestartFile : IMU_FILENAME);
-		s->marker = (rh->options.toml) ? M_SET : tomlMarkerOf(rh, "STARTING_J");
+		tomlFmtString(s->text, sizeof(s->text), (rh->options->toml) ? in->ImuRestartFile : IMU_FILENAME);
+		s->marker = (rh->options->toml) ? M_SET : tomlMarkerOf(rh, "STARTING_J");
 	} else if (!strcmp(kd->key, "restart.jgas_file")) {
 		/* --- Never for a keyword file (it probes for Jgas.dat, B-104) -- */
 
-		if (!rh->options.toml || in->JgasRestartFile[0] == '\0') s->present = FALSE;
+		if (!rh->options->toml || in->JgasRestartFile[0] == '\0') s->present = FALSE;
 		tomlFmtString(s->text, sizeof(s->text), in->JgasRestartFile);
 		s->marker = M_SET;
 	} else if (!strcmp(kd->key, "output.dir")) {
@@ -152,7 +152,7 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 			   directory, which a keyword-file run always has) -- ------- */
 
 		tomlFmtString(s->text, sizeof(s->text), (in->outputDir[0] != '\0') ? in->outputDir : ".");
-		s->marker = (rh->options.outputDirInFile) ? M_SET : M_DEFAULT;
+		s->marker = (rh->options->outputDirInFile) ? M_SET : M_DEFAULT;
 	} else if (!strcmp(kd->key, "output.metals") || !strcmp(kd->key, "output.molecules") ||
 			   !strcmp(kd->key, "output.brs")) {
 		/* --- A keyword-file run writes the three analysis files (derived:
@@ -161,17 +161,17 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		bool_t on    = !strcmp(kd->key, "output.metals")      ? in->outputMetals
 					   : !strcmp(kd->key, "output.molecules") ? in->outputMolecules
 															  : in->outputBRS;
-		bool_t named = !strcmp(kd->key, "output.metals")      ? rh->options.outputMetalsInFile
-					   : !strcmp(kd->key, "output.molecules") ? rh->options.outputMoleculesInFile
-															  : rh->options.outputBRSInFile;
+		bool_t named = !strcmp(kd->key, "output.metals")      ? rh->options->outputMetalsInFile
+					   : !strcmp(kd->key, "output.molecules") ? rh->options->outputMoleculesInFile
+															  : rh->options->outputBRSInFile;
 
-		if (!rh->options.toml) on = TRUE;
+		if (!rh->options->toml) on = TRUE;
 		tomlFmtBool(s->text, sizeof(s->text), on);
-		s->marker = (rh->options.toml) ? ((named) ? M_SET : M_DEFAULT) : M_DERIVED;
+		s->marker = (rh->options->toml) ? ((named) ? M_SET : M_DEFAULT) : M_DERIVED;
 	} else if (!strcmp(kd->key, "output.jgas_file")) {
 		/* --- Keyword file: Jgas.dat for the hybrid PRD approximation; TOML: only when named -- */
 
-		if (rh->options.toml) {
+		if (rh->options->toml) {
 			if (in->JgasFile[0] == '\0') s->present = FALSE;
 			tomlFmtString(s->text, sizeof(s->text), in->JgasFile);
 			s->marker = M_SET;
@@ -183,8 +183,8 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 	} else if (!strcmp(kd->key, "output.stats")) {
 		/* --- stats.toml: a keyword file run always writes it; TOML on request -- */
 
-		tomlFmtBool(s->text, sizeof(s->text), rh->options.outputStats || !rh->options.toml);
-		s->marker = (rh->options.toml) ? ((rh->options.statsInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
+		tomlFmtBool(s->text, sizeof(s->text), rh->options->outputStats || !rh->options->toml);
+		s->marker = (rh->options->toml) ? ((rh->options->statsInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
 	} else if (!strcmp(kd->key, "output.radrate")) {
 		tomlFmtBool(s->text, sizeof(s->text), strcmp(in->radrateFile, "none") != 0);
 		s->marker = tomlMarkerOf(rh, "RADRATE_OUTPUT");
@@ -198,7 +198,7 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		/* --- Any length: printed straight from the list by tomlPrintList -- */
 
 		s->isList = TRUE;
-		s->marker = (rh->options.kurucz.count > 0 || tomlMarkerOf(rh, "KURUCZ_DATA") == M_SET) ? M_SET : M_DEFAULT;
+		s->marker = (rh->options->kurucz.count > 0 || tomlMarkerOf(rh, "KURUCZ_DATA") == M_SET) ? M_SET : M_DEFAULT;
 	} else {
 		s->present = FALSE;
 	}
@@ -259,11 +259,11 @@ rh_status printConfig(RHState *rh, FILE *out)
 			const char *name = kd->key + strlen(table) + 1;
 
 			if (s.isList) {
-				tomlPrintList(out, name, &rh->options.kurucz, s.marker);
+				tomlPrintList(out, name, &rh->options->kurucz, s.marker);
 				continue;
 			}
 			if (s.isWaves) {
-				const RayOptions *ray = &rh->options.ray;
+				const RayOptions *ray = &rh->options->ray;
 				int               i;
 
 				fprintf(out, "%s%s = [", (s.marker == M_SET) ? "" : "# ", name);
@@ -278,11 +278,11 @@ rh_status printConfig(RHState *rh, FILE *out)
 			}
 		}
 	}
-	tomlPrintRays(out, &rh->options.outputRays, rh->model->topology);
+	tomlPrintRays(out, &rh->options->outputRays, rh->model->topology);
 	fprintf(out, "\n[species]\n");
 	legacyRadrateFiles(rh); /* a keyword file's restart reads radrate.<ID>.out of every active atom */
-	tomlPrintSpecies(out, "atoms", &rh->options.atoms, NULL);
-	tomlPrintSpecies(out, "molecules", &rh->options.molecules, NULL);
+	tomlPrintSpecies(out, "atoms", &rh->options->atoms, NULL);
+	tomlPrintSpecies(out, "molecules", &rh->options->molecules, NULL);
 
 	rhStateDestroy(dflt);
 	fflush(out);

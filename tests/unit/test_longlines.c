@@ -351,7 +351,7 @@ static void testReaders(void)
 	expectLong(readSpeciesLists(rh), "getLine", path, 2, nopen, "Kurucz list, a line of 600 characters");
 	remove(path);
 	strcpy(rh->model->input.KuruczData, "none");
-	optionsFree(&rh->options);
+	optionsFree(rh->options);
 
 	/* --- ray.input (in the working directory) -- ------------------- */
 
@@ -470,7 +470,7 @@ int main(void)
 
 	testGetLine();
 	testReaders();
-	optionsFree(&rh->options);
+	optionsFree(rh->options);
 
 	return check_summary("test_longlines");
 }

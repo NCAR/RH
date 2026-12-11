@@ -120,7 +120,7 @@ rh_status readKuruczLines(RHState *rh)
 	/* --- Without a list file (KURUCZ_DATA = none) there are no lines;
 		   the list of the options names the line-list files (Q-72) -- */
 
-	if (!rh->options.kurucz.named) return RH_OK;
+	if (!rh->options->kurucz.named) return RH_OK;
 
 	/* --- The tables for Barklem collisional broadening, read by the
 		   program: a named list needs all three (also an empty one,
@@ -135,8 +135,8 @@ rh_status readKuruczLines(RHState *rh)
 
 	/* --- Go through each of the linelist files of the list -- ------- */
 
-	for (nlist = 0; nlist < rh->options.kurucz.count; nlist++) {
-		filename = rh->options.kurucz.file[nlist];
+	for (nlist = 0; nlist < rh->options->kurucz.count; nlist++) {
+		filename = rh->options->kurucz.file[nlist];
 
 		/* --- The records of this file, as the program read them
 			   (rhReadData). Named and not there: this is where the
@@ -351,8 +351,8 @@ rh_status readKuruczLines(RHState *rh)
 			   that fills the list itself may leave line NULL -- -- */
 
 		Message(rh, "Read %d Kurucz lines from file %s\n", Nline,
-				(rh->options.kurucz.line != NULL && rh->options.kurucz.line[nlist] != NULL)
-					? rh->options.kurucz.line[nlist]
+				(rh->options->kurucz.line != NULL && rh->options->kurucz.line[nlist] != NULL)
+					? rh->options->kurucz.line[nlist]
 					: filename);
 		rh->model->Nrlk += Nline;
 	}

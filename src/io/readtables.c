@@ -534,13 +534,13 @@ rh_status rhReadData(RHState *rh)
 	/* --- Which paths a TOML run made from data.dir, for the message of
 		   a table that is not there -- ---------------------------- */
 
-	if (rh->options.toml) {
-		const Keyword *kw0 = rh->options.keyword;
+	if (rh->options->toml) {
+		const Keyword *kw0 = rh->options->keyword;
 
-		t->pf.file.derived        = rh->options.synthesised[optionsFind(rh, "KURUCZ_PF_DATA") - kw0];
-		t->hminus_bf.file.derived = rh->options.synthesised[optionsFind(rh, "HMINUS_BF_DATA") - kw0];
-		t->gaunt_ff.file.derived  = rh->options.synthesised[optionsFind(rh, "GAUNT_FF_DATA") - kw0];
-		for (n = 0; n < 3; n++) t->barklem[n].file.derived = !rh->options.data.barklemInFile[n];
+		t->pf.file.derived        = rh->options->synthesised[optionsFind(rh, "KURUCZ_PF_DATA") - kw0];
+		t->hminus_bf.file.derived = rh->options->synthesised[optionsFind(rh, "HMINUS_BF_DATA") - kw0];
+		t->gaunt_ff.file.derived  = rh->options->synthesised[optionsFind(rh, "GAUNT_FF_DATA") - kw0];
+		for (n = 0; n < 3; n++) t->barklem[n].file.derived = !rh->options->data.barklemInFile[n];
 	}
 
 	/* --- The other files of the model (modelfiles.h) -- ----------- */

@@ -63,9 +63,9 @@ static rh_status finishInput(RHState *rh, bool_t legacy)
 		/* --- PRINT_CPU wrote the CPU times to time.out: they go to
 			   stats.toml, which a keyword file run always writes (Q-79) -- */
 
-		rh->options.outputStats = TRUE;
-		snprintf(rh->options.stopFile, sizeof(rh->options.stopFile), "%s", "STOP_RH");
-		if (optionsFind(rh, "PRINT_CPU")->set && rh->options.printCPU)
+		rh->options->outputStats = TRUE;
+		snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "%s", "STOP_RH");
+		if (optionsFind(rh, "PRINT_CPU")->set && rh->options->printCPU)
 			Warning(rh, "readInput", "PRINT_CPU is no longer used: run statistics go to stats.toml");
 	}
 	return RH_OK;

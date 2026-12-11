@@ -6,7 +6,7 @@
 	   direction, assuming the populations and the angle-averaged
 	   radiation field of the earlier run (STARTING_J = OLD_J, which
 	   readInput makes of ray mode), and writes the emergent spectrum
-	   for that ray. The ray comes from the input, rh->options.ray:
+	   for that ray. The ray comes from the input, rh->options->ray:
 	   ray.input (1-D: muz; 2-D: mux muz; 3-D: mux muy; then a count
 	   and the wavelength indices) or the [ray] table of a TOML file.
 	   Written are spectrum_<mu...> (the direction, then I, and with
@@ -58,7 +58,7 @@
 
 static rh_status checkWavelengths(RHState *rh, const char *who)
 {
-	const RayOptions *ray = &rh->options.ray;
+	const RayOptions *ray = &rh->options->ray;
 	int               n;
 
 	for (n = 0; n < ray->Nspect; n++)
@@ -78,7 +78,7 @@ static rh_status checkWavelengths(RHState *rh, const char *who)
 
 static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *who)
 {
-	const RayOptions *ray = &rh->options.ray;
+	const RayOptions *ray = &rh->options->ray;
 	char              rayName[64], rayFileName[OUTPUT_PATH_LENGTH];
 	double            header[2], *S = NULL, *chi = NULL, *J = NULL;
 	bool_t            result, to_obs, initialize, crosscoupling;
@@ -187,7 +187,7 @@ done:
 rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, const RestartSource *src)
 {
 	const char       *who = (rh->commandline.program) ? rh->commandline.program : "rhRunRay";
-	const RayOptions *ray = &rh->options.ray;
+	const RayOptions *ray = &rh->options->ray;
 	bool_t            analyze, equilibria_only;
 	const bool_t      fromState = (src != NULL && src->kind == RESTART_STATE);
 

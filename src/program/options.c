@@ -428,7 +428,7 @@ rh_status openProgram(RHState *rh, const char *logfileName)
 		rh->commandline.logfile = stderr;
 
 	/* --- A run stops between iterations on a signal or the stop file
-		   (rh->options.stopFile, read at each poll) -- ------------- */
+		   (rh->options->stopFile, read at each poll) -- ------------- */
 
 	installStop(rh);
 

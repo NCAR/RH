@@ -236,9 +236,9 @@ void freeRun(RHState *rh)
 	freeSolver(rh);
 	freeAtmosphere(rh);
 	freeModel(rh);
-	freeTablesData(rh);        /* the physics tables (Q-74), the state's own */
-	optionsFree(&rh->options); /* the lists of the options (Q-72) */
-	ClearError(rh);            /* the error is the program's, not a part's */
+	freeTablesData(rh);       /* the physics tables (Q-74), the state's own */
+	optionsFree(rh->options); /* the lists of the options (Q-72) */
+	ClearError(rh);           /* the error is the program's, not a part's */
 
 	/* --- The stage times (stagetimer.c) -- --------------------------- */
 

@@ -745,11 +745,11 @@ static void testReadLists(void)
 	writeFile(list, "# a\n4\n\nH.atom INACTIVE ZERO_RADIATION\nC.atom PASSIVE LTE_POPULATIONS pops.C.out\n"
 					"O.atom PASSIVE whatever\nN.atom ACTIVE OLD_POPULATIONS pops.N.out extra\n");
 	CHECK_OK(lists(list, zeroList));
-	CHECK(rh->options.atoms.count == 4 && rh->options.molecules.count == 0 &&
-			  !rh->options.kurucz.named,
-		  "lists: %d atoms, %d molecules", rh->options.atoms.count, rh->options.molecules.count);
-	if (rh->options.atoms.count == 4) {
-		const SpeciesEntry *e = rh->options.atoms.entry;
+	CHECK(rh->options->atoms.count == 4 && rh->options->molecules.count == 0 &&
+			  !rh->options->kurucz.named,
+		  "lists: %d atoms, %d molecules", rh->options->atoms.count, rh->options->molecules.count);
+	if (rh->options->atoms.count == 4) {
+		const SpeciesEntry *e = rh->options->atoms.entry;
 
 		CHECK(!strcmp(e[0].file, "H.atom") && e[0].active && e[0].initial == ZERO_RADIATION &&
 				  e[0].populations_file == NULL,
@@ -768,13 +768,13 @@ static void testReadLists(void)
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, "-2\n");
 	CHECK_OK(lists(zeroList, list));
-	CHECK(rh->options.molecules.count == -2 && rh->options.molecules.entry == NULL,
-		  "lists: molecule count %d", rh->options.molecules.count);
+	CHECK(rh->options->molecules.count == -2 && rh->options->molecules.entry == NULL,
+		  "lists: molecule count %d", rh->options->molecules.count);
 	remove(list);
 	strcpy(list, "test_readers_XXXXXX");
 	writeFile(list, "1\nH2.molecule PASSIVE ZERO_RADIATION\n");
 	CHECK_OK(lists(zeroList, list));
-	CHECK(rh->options.molecules.entry[0].initial == UNKNOWN,
+	CHECK(rh->options->molecules.entry[0].initial == UNKNOWN,
 		  "lists: ZERO_RADIATION is not an initial solution of a molecule");
 	remove(list);
 
@@ -787,19 +787,19 @@ static void testReadLists(void)
 	strcpy(rh->model->input.molecules_input, zeroList);
 	strcpy(rh->model->input.KuruczData, kurucz);
 	CHECK_OK(readSpeciesLists(rh));
-	CHECK(rh->options.kurucz.named && rh->options.kurucz.count == 2 &&
-			  !strcmp(rh->options.kurucz.file[0], "one.dat") &&
-			  !strcmp(rh->options.kurucz.file[1], "three.dat"),
-		  "lists: Kurucz list: %d files", rh->options.kurucz.count);
-	CHECK(rh->options.kurucz.count == 2 && !strcmp(rh->options.kurucz.line[0], "  one.dat\n") &&
-			  !strcmp(rh->options.kurucz.line[1], "\tthree.dat  \n"),
+	CHECK(rh->options->kurucz.named && rh->options->kurucz.count == 2 &&
+			  !strcmp(rh->options->kurucz.file[0], "one.dat") &&
+			  !strcmp(rh->options->kurucz.file[1], "three.dat"),
+		  "lists: Kurucz list: %d files", rh->options->kurucz.count);
+	CHECK(rh->options->kurucz.count == 2 && !strcmp(rh->options->kurucz.line[0], "  one.dat\n") &&
+			  !strcmp(rh->options->kurucz.line[1], "\tthree.dat  \n"),
 		  "lists: Kurucz list: the raw lines are kept");
 	remove(kurucz);
 	strcpy(kurucz, "test_readers_XXXXXX");
 	writeFile(kurucz, "# nothing\n");
 	strcpy(rh->model->input.KuruczData, kurucz);
 	CHECK_OK(readSpeciesLists(rh));
-	CHECK(rh->options.kurucz.named && rh->options.kurucz.count == 0,
+	CHECK(rh->options->kurucz.named && rh->options->kurucz.count == 0,
 		  "lists: a comment-only Kurucz list is still named");
 	remove(kurucz);
 	strcpy(rh->model->input.KuruczData, MISSING);
@@ -807,8 +807,8 @@ static void testReadLists(void)
 				"Unable to open input file " MISSING, nopen, "Kurucz list missing");
 	strcpy(rh->model->input.KuruczData, "none");
 	CHECK_OK(readSpeciesLists(rh));
-	CHECK(!rh->options.kurucz.named, "lists: KURUCZ_DATA = none is not named");
-	optionsFree(&rh->options);
+	CHECK(!rh->options->kurucz.named, "lists: KURUCZ_DATA = none is not named");
+	optionsFree(rh->options);
 }
 
 static void testReadAbundance(void)
@@ -1034,7 +1034,7 @@ int main(void)
 	testReadAbundance();
 	testBarklem();
 	testFudgeAndKurucz();
-	optionsFree(&rh->options);
+	optionsFree(rh->options);
 	remove(zeroList);
 
 	return check_summary("test_readers");

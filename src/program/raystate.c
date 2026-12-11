@@ -119,7 +119,7 @@ typedef struct {
 	size_t      size;
 } Block;
 
-#define NBLOCKS 5
+#define NBLOCKS 6
 
 static void addBlock(Block *b, int n, const void *from, void *to, size_t size)
 {
@@ -134,7 +134,8 @@ static void stateBlocks(Block b[NBLOCKS], const RHState *mstate, RHState *ray)
 	addBlock(b, 1, mstate->atmos, ray->atmos, sizeof(RHAtmos));
 	addBlock(b, 2, mstate->solver, ray->solver, sizeof(RHSolver));
 	addBlock(b, 3, mstate->tables, ray->tables, sizeof(RHTables));
-	addBlock(b, 4, mstate, ray, sizeof(RHState));
+	addBlock(b, 4, mstate->options, ray->options, sizeof(Options));
+	addBlock(b, 5, mstate, ray, sizeof(RHState));
 }
 
 static char *retarget(const Block b[NBLOCKS], const void *pointer)
@@ -169,19 +170,19 @@ static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
 		   derived from the options (the rays, H_LTE, the threads...) are
 		   made by optionsApply when the ray state is complete -- ----- */
 
-	ray->options.printCPU = mstate->options.printCPU;
+	ray->options->printCPU = mstate->options->printCPU;
 
-	for (n = 0; n < mstate->options.Nkeyword; n++) {
-		const char *p = (const char *) mstate->options.keyword[n].pointer;
+	for (n = 0; n < mstate->options->Nkeyword; n++) {
+		const char *p = (const char *) mstate->options->keyword[n].pointer;
 
 		if (retarget(blocks, p) == NULL)
 			return Fail(ray, RH_E_INTERNAL, routineName, "The target of keyword %s is not in the state",
-						mstate->options.keyword[n].keyword);
+						mstate->options->keyword[n].keyword);
 		if (p >= inputFrom && p < inputFrom + sizeof(InputData)) continue;
-		if (p == (const char *) &mstate->options.printCPU) continue;
+		if (p == (const char *) &mstate->options->printCPU) continue;
 		return Fail(ray, RH_E_INTERNAL, routineName,
 					"Keyword %s has a target that a ray state does not copy: add it to copyKeywordTargets (raystate.c)",
-					mstate->options.keyword[n].keyword);
+					mstate->options->keyword[n].keyword);
 	}
 	return RH_OK;
 }
@@ -189,7 +190,7 @@ static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
 static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptions *dir, enum RestartKind kind)
 {
 	const char   routineName[] = "rhRayStateFrom";
-	Options     *o             = &ray->options;
+	Options     *o             = ray->options;
 	const bool_t fromState     = (kind == RESTART_STATE);
 	Block        blocks[NBLOCKS];
 	int          n;
@@ -199,10 +200,10 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 	/* --- The table of keywords: the values of main, the targets of the
 		   ray state -- ----------------------------------------------- */
 
-	*o = mstate->options;
+	*o = *mstate->options;
 	stateBlocks(blocks, mstate, ray);
 	for (n = 0; n < o->Nkeyword; n++) {
-		o->keyword[n].pointer = retarget(blocks, mstate->options.keyword[n].pointer);
+		o->keyword[n].pointer = retarget(blocks, mstate->options->keyword[n].pointer);
 		if (o->keyword[n].pointer == NULL)
 			return Fail(ray, RH_E_INTERNAL, routineName, "The target of keyword %s is not in the state",
 						o->keyword[n].keyword);
@@ -210,18 +211,18 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 
 	o->outputRays.entry = NULL; /* the rays of the main run are not those of a ray (Q-80 b) */
 	o->outputRays.count = 0;
-	copySpeciesList(&o->atoms, &mstate->options.atoms, fromState);
-	copySpeciesList(&o->molecules, &mstate->options.molecules, fromState);
+	copySpeciesList(&o->atoms, &mstate->options->atoms, fromState);
+	copySpeciesList(&o->molecules, &mstate->options->molecules, fromState);
 	o->kurucz.file = o->kurucz.line = NULL;
-	if (mstate->options.kurucz.count > 0 && mstate->options.kurucz.file == NULL)
+	if (mstate->options->kurucz.count > 0 && mstate->options->kurucz.file == NULL)
 		return Fail(ray, RH_E_STATE, routineName, "The main run has %d Kurucz line lists but no file names",
-					mstate->options.kurucz.count);
-	if (mstate->options.kurucz.count > 0) {
-		o->kurucz.file = (char **) callocOrAbort(mstate->options.kurucz.count, sizeof(char *));
-		if (mstate->options.kurucz.line != NULL) o->kurucz.line = (char **) callocOrAbort(mstate->options.kurucz.count, sizeof(char *));
-		for (n = 0; n < mstate->options.kurucz.count; n++) {
-			o->kurucz.file[n] = copyString(mstate->options.kurucz.file[n]);
-			if (o->kurucz.line != NULL) o->kurucz.line[n] = copyString(mstate->options.kurucz.line[n]);
+					mstate->options->kurucz.count);
+	if (mstate->options->kurucz.count > 0) {
+		o->kurucz.file = (char **) callocOrAbort(mstate->options->kurucz.count, sizeof(char *));
+		if (mstate->options->kurucz.line != NULL) o->kurucz.line = (char **) callocOrAbort(mstate->options->kurucz.count, sizeof(char *));
+		for (n = 0; n < mstate->options->kurucz.count; n++) {
+			o->kurucz.file[n] = copyString(mstate->options->kurucz.file[n]);
+			if (o->kurucz.line != NULL) o->kurucz.line[n] = copyString(mstate->options->kurucz.line[n]);
 		}
 	}
 
@@ -400,8 +401,8 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 	SpeciesEntry *entry;
 	RHState      *mstate = (RHState *) from; /* read only: the accessors take a non-const state */
 
-	for (n = 0; n < ray->options.atoms.count; n++) {
-		entry = &ray->options.atoms.entry[n];
+	for (n = 0; n < ray->options->atoms.count; n++) {
+		entry = &ray->options->atoms.entry[n];
 		freePopsRestart(entry->restart);
 		entry->restart = NULL;
 		if (entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
@@ -413,10 +414,10 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 				return Fail(ray, RH_E_STATE, routineName, "Atom %d of the ray state is ACTIVE, but not in the main run", n);
 			entry->restart = popsOf(from, atomState(mstate, atom)->n[0], atom->Nlevel);
 		} else
-			entry->restart = copyPopsRestart(mstate->options.atoms.entry[n].restart);
+			entry->restart = copyPopsRestart(mstate->options->atoms.entry[n].restart);
 	}
-	for (n = 0; n < ray->options.molecules.count; n++) {
-		entry = &ray->options.molecules.entry[n];
+	for (n = 0; n < ray->options->molecules.count; n++) {
+		entry = &ray->options->molecules.entry[n];
 		freePopsRestart(entry->restart);
 		entry->restart = NULL;
 		if (!entry->active || entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;

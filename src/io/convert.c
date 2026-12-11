@@ -240,7 +240,7 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 		if (rh->commandline.mode == RUN_MODE_GCHECK) emit(C, table, name, "\"gcheck\"");
 		if (rh->commandline.mode == RUN_MODE_RAY) emit(C, table, name, "\"ray\"");
 	} else if (!strncmp(kd->key, "ray.", 4)) {
-		const RayOptions *ray = &rh->options.ray;
+		const RayOptions *ray = &rh->options->ray;
 
 		/* --- ray.input, in ray mode; the third cosine is not written -- */
 
@@ -350,9 +350,9 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 	} else if (!strcmp(kd->key, "output.damping")) {
 		convertRate(C, table, name, "DAMPING_OUTPUT", "damping.out", "damping.<ID>.out");
 	} else if (!strcmp(kd->key, "background.kurucz.line_lists")) {
-		if (rh->options.kurucz.named && rh->options.kurucz.count > 0) {
+		if (rh->options->kurucz.named && rh->options->kurucz.count > 0) {
 			openTable(C, table);
-			tomlPrintList(C->doc, name, &rh->options.kurucz, M_SET);
+			tomlPrintList(C->doc, name, &rh->options->kurucz, M_SET);
 		}
 	}
 }
@@ -465,7 +465,7 @@ static void convertKeys(Conv *C, const RHState *dflt)
 
 static rh_status convertSpecies(Conv *C, bool_t isAtom, const char *name, const char *listFile)
 {
-	const SpeciesList *in = isAtom ? &C->rh->options.atoms : &C->rh->options.molecules;
+	const SpeciesList *in = isAtom ? &C->rh->options->atoms : &C->rh->options->molecules;
 	SpeciesList        out;
 	char             **comment = NULL;
 	rh_status          status  = RH_OK;
@@ -583,10 +583,10 @@ static void header(Conv *C)
 	n = snprintf(buf, sizeof(buf), "# RH configuration for %s, converted by --convert from %s,\n# %s, %s",
 				 geomKeyword(rh), rh->commandline.keyword_input, rh->model->input.atoms_input,
 				 rh->model->input.molecules_input);
-	if (rh->options.kurucz.named && n < (int) sizeof(buf))
+	if (rh->options->kurucz.named && n < (int) sizeof(buf))
 		n += snprintf(buf + n, sizeof(buf) - (size_t) n, ", %s", rh->model->input.KuruczData);
 	if (n < (int) sizeof(buf)) n += snprintf(buf + n, sizeof(buf) - (size_t) n, ".\n");
-	if (rh->options.kurucz.named && rh->options.kurucz.count < 1 && n < (int) sizeof(buf))
+	if (rh->options->kurucz.named && rh->options->kurucz.count < 1 && n < (int) sizeof(buf))
 		snprintf(buf + n, sizeof(buf) - (size_t) n, "# %s names no line lists.\n", rh->model->input.KuruczData);
 	{
 		/* --- The newline between the two lines is the only one kept -- */

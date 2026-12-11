@@ -225,15 +225,15 @@ static void testLists(void)
 	fclose(fp);
 	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", kw);
 	CHECK_OK(readInput(rh));
-	CHECK(rh->options.atoms.count == 1 && !strcmp(rh->options.atoms.entry[0].file, "H.atom") &&
-			  !rh->options.atoms.entry[0].active && rh->options.molecules.count == 0,
-		  "readInput: atoms.input not in the options (%d atoms)", rh->options.atoms.count);
+	CHECK(rh->options->atoms.count == 1 && !strcmp(rh->options->atoms.entry[0].file, "H.atom") &&
+			  !rh->options->atoms.entry[0].active && rh->options->molecules.count == 0,
+		  "readInput: atoms.input not in the options (%d atoms)", rh->options->atoms.count);
 	rh->commandline.showkeywords = TRUE;
 	CHECK_OK(readInput(rh));
 	rh->commandline.showkeywords = FALSE;
-	CHECK(rh->options.atoms.count == 0 && rh->options.atoms.entry == NULL,
+	CHECK(rh->options->atoms.count == 0 && rh->options->atoms.entry == NULL,
 		  "--show-keywords read the list files");
-	optionsFree(&rh->options);
+	optionsFree(rh->options);
 	remove(list);
 	remove(kw);
 	ClearError(rh);
@@ -247,8 +247,8 @@ static const Keyword *findKeyword(const char *name)
 {
 	int n;
 
-	for (n = 0; n < rh->options.Nkeyword; n++)
-		if (!strcmp(rh->options.keyword[n].keyword, name)) return &rh->options.keyword[n];
+	for (n = 0; n < rh->options->Nkeyword; n++)
+		if (!strcmp(rh->options->keyword[n].keyword, name)) return &rh->options->keyword[n];
 	return NULL;
 }
 
@@ -389,7 +389,7 @@ int main(void)
 	testOptionsObject();
 	testLists();
 	testShowKeywords();
-	optionsFree(&rh->options);
+	optionsFree(rh->options);
 	remove(ZERO_LIST);
 
 	return check_summary("test_config");

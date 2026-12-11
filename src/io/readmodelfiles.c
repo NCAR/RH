@@ -381,12 +381,12 @@ rh_status rhReadModelFiles(RHState *rh)
 	RH_TRY(readWaveTable(rh, named(in->wavetable_input), &f->wave));
 	RH_TRY(readFudgeTable(rh, named(in->fudgeData), &f->fudge));
 
-	if (rh->options.kurucz.named && rh->options.kurucz.count > 0) {
+	if (rh->options->kurucz.named && rh->options->kurucz.count > 0) {
 		memset(inputLine, 0, sizeof(inputLine));
-		f->kurucz.file = (KuruczFile *) callocOrAbort(rh->options.kurucz.count, sizeof(KuruczFile));
-		for (n = 0; n < rh->options.kurucz.count; n++) {
+		f->kurucz.file = (KuruczFile *) callocOrAbort(rh->options->kurucz.count, sizeof(KuruczFile));
+		for (n = 0; n < rh->options->kurucz.count; n++) {
 			f->kurucz.Nfile = n + 1; /* what freeModelFiles frees after a failure */
-			RH_TRY(readKuruczFile(rh, rh->options.kurucz.file[n], inputLine, &f->kurucz.file[n]));
+			RH_TRY(readKuruczFile(rh, rh->options->kurucz.file[n], inputLine, &f->kurucz.file[n]));
 		}
 	}
 	return RH_OK;

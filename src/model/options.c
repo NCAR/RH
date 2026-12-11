@@ -251,7 +251,7 @@ void optionsInit(RHState *rh)
 		{"INTERPOLATE_3D", "BICUBIC_3D", FALSE, KEYWORD_DEFAULT,
 		 &rh->model->input.interpolate_3D, setInterpolate_3D},
 
-		{"PRINT_CPU", "0", FALSE, KEYWORD_OPTIONAL, &rh->options.printCPU,
+		{"PRINT_CPU", "0", FALSE, KEYWORD_OPTIONAL, &rh->options->printCPU,
 		 setboolValue},
 		{"N_THREADS", "0", FALSE, KEYWORD_OPTIONAL, &rh->model->input.Nthreads,
 		 setThreadValue},
@@ -264,10 +264,10 @@ void optionsInit(RHState *rh)
 	_Static_assert(sizeof(theKeywords) / sizeof(theKeywords[0]) <= RH_N_OPTIONS,
 				   "RH_N_OPTIONS (inputs.h) is too small for the keyword table");
 
-	optionsFree(&rh->options); /* the lists of an earlier read */
-	memset(&rh->options, 0, sizeof(rh->options));
-	memcpy(rh->options.keyword, theKeywords, sizeof(theKeywords));
-	rh->options.Nkeyword = (int) (sizeof(theKeywords) / sizeof(theKeywords[0]));
+	optionsFree(rh->options); /* the lists of an earlier read */
+	memset(rh->options, 0, sizeof(*rh->options));
+	memcpy(rh->options->keyword, theKeywords, sizeof(theKeywords));
+	rh->options->Nkeyword = (int) (sizeof(theKeywords) / sizeof(theKeywords[0]));
 
 	/* --- The default solver is ANDERSON in every geometry (S-10,
 		   S-11). In 2-D and 3-D it extrapolates only the populations
@@ -331,8 +331,8 @@ static rh_status setOption(RHState *rh, const char *keyword, const char *value, 
 						   bool_t synthesised)
 {
 	const char routineName[] = "readValues";
-	Keyword   *theKeywords   = rh->options.keyword;
-	int        Nkeyword      = rh->options.Nkeyword;
+	Keyword   *theKeywords   = rh->options->keyword;
+	int        Nkeyword      = rh->options->Nkeyword;
 	int        n;
 
 	for (n = 0; n < Nkeyword; n++) {
@@ -347,8 +347,8 @@ static rh_status setOption(RHState *rh, const char *keyword, const char *value, 
 						theKeywords[n].value, theKeywords[n].keyword, value);
 			}
 			strcpy(theKeywords[n].value, value);
-			theKeywords[n].set         = TRUE;
-			rh->options.synthesised[n] = synthesised;
+			theKeywords[n].set          = TRUE;
+			rh->options->synthesised[n] = synthesised;
 			return RH_OK;
 		}
 	}
@@ -376,8 +376,8 @@ const Keyword *optionsFind(const RHState *rh, const char *keyword)
 {
 	int n;
 
-	for (n = 0; n < rh->options.Nkeyword; n++)
-		if (!strcmp(keyword, rh->options.keyword[n].keyword)) return &rh->options.keyword[n];
+	for (n = 0; n < rh->options->Nkeyword; n++)
+		if (!strcmp(keyword, rh->options->keyword[n].keyword)) return &rh->options->keyword[n];
 	return NULL;
 }
 /* ------- end ---------------------------- optionsSet -------------- */
@@ -393,14 +393,14 @@ rh_status optionsFinish(RHState *rh)
 	const char routineName[] = "readInput";
 	char       errorStr[MAX_MESSAGE_LENGTH];
 
-	Keyword         *theKeywords = rh->options.keyword;
-	int              Nkeyword    = rh->options.Nkeyword;
+	Keyword         *theKeywords = rh->options->keyword;
+	int              Nkeyword    = rh->options->Nkeyword;
 	int              Nconflict, n, p;
 	char             sname[MAX_KEYWORD_LENGTH + 16];
 	const char      *prefix;
 	enum solver_type owner;
 
-	RH_ASSERT(rh, !rh->options.finished, routineName,
+	RH_ASSERT(rh, !rh->options->finished, routineName,
 			  "optionsFinish runs once per options object: a second run would parse every target again"
 			  " and undo the edits made since");
 
@@ -468,7 +468,7 @@ rh_status optionsFinish(RHState *rh)
 			default:
 				break;
 			}
-		} else if (!rh->options.toml) {
+		} else if (!rh->options->toml) {
 			/* --- (The TOML reader has no angles.set that this fits) -- */
 			Warning(rh, routineName,
 					"Ignoring value of keyword ANGLE_SET in 1-D plane geometry");
@@ -546,7 +546,7 @@ rh_status optionsFinish(RHState *rh)
 		case ONE_D_PLANE:
 		case TWO_D_PLANE:
 		case THREE_D_PLANE:
-			if (rh->model->input.B_char == 0.0 && !rh->options.toml) {
+			if (rh->model->input.B_char == 0.0 && !rh->options->toml) {
 				Warning(rh, routineName,
 						"Parameter atmos.B_char not set or set to zero\n"
 						" Wavelength grids of line profiles do not take account "
@@ -872,7 +872,7 @@ rh_status optionsFinish(RHState *rh)
 	rh->model->input.vmicro_char *= KM_TO_M;
 	rh->model->input.vmacro_tresh *= KM_TO_M;
 
-	rh->options.finished = TRUE;
+	rh->options->finished = TRUE;
 	return RH_OK;
 }
 /* ------- end ---------------------------- optionsFinish ----------- */
@@ -895,7 +895,7 @@ void optionsApply(RHState *rh)
 {
 	const InputData *in = &rh->model->input;
 
-	RH_ASSERT(rh, rh->options.finished, "optionsApply", "the options are not finished (optionsFinish)");
+	RH_ASSERT(rh, rh->options->finished, "optionsApply", "the options are not finished (optionsFinish)");
 	rh->model->rays.Nrays             = in->Nrays;
 	rh->model->rays.angleSet          = in->angleSet;
 	rh->model->hydrostatic            = in->hydrostatic;
@@ -917,8 +917,8 @@ void optionsApply(RHState *rh)
 
 void optionsShow(const RHState *rh)
 {
-	const Keyword *theKeywords = rh->options.keyword;
-	int            Nkeyword    = rh->options.Nkeyword;
+	const Keyword *theKeywords = rh->options->keyword;
+	int            Nkeyword    = rh->options->Nkeyword;
 	int            n;
 
 	char        typeStr[MAX_VALUE_LENGTH];
@@ -956,8 +956,8 @@ void optionsShow(const RHState *rh)
 
 static bool_t keywordSet(const RHState *rh, const char *name)
 {
-	const Keyword *theKeywords = rh->options.keyword;
-	int            Nkeyword    = rh->options.Nkeyword;
+	const Keyword *theKeywords = rh->options->keyword;
+	int            Nkeyword    = rh->options->Nkeyword;
 	int            n;
 
 	for (n = 0; n < Nkeyword; n++) {
@@ -975,8 +975,8 @@ static bool_t keywordSet(const RHState *rh, const char *name)
 
 static void setKeywordValue(RHState *rh, const char *name, const char *value)
 {
-	Keyword *theKeywords = rh->options.keyword;
-	int      Nkeyword    = rh->options.Nkeyword;
+	Keyword *theKeywords = rh->options->keyword;
+	int      Nkeyword    = rh->options->Nkeyword;
 	int      n;
 
 	for (n = 0; n < Nkeyword; n++) {

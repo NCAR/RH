@@ -186,7 +186,7 @@ typedef struct RHState {
 	StopHook     stop;  /* runtime/stop.c */
 	ProgramStats stats;
 	CommandLine  commandline;
-	Options      options; /* the keyword schema (model/options.c, Q-71) */
+	Options     *options; /* the keyword schema (model/options.c, Q-71) */
 
 	/* --- The operations of the geometry (geometryops.h, Q-73): what the
 		   core calls where it depends on the geometry. Set by
