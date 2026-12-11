@@ -447,7 +447,8 @@ RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 	   or molecule (pops_restart; the options keep the file names only,
 	   Q-85 a3); the programs call it after the atmosphere is read, before
 	   readAtomicModels. rhReadPopsRestart makes the solver's records of the
-	   species if the model build has not (rhMakeSpeciesRecords).
+	   species of the lists (rhMakeSpeciesRecords), which solverSetup keeps
+	   when it makes the records of the model (Q-85 a4).
 	   rhRereadPopsRestart reads the files of the ACTIVE ones again before
 	   a second solve in the process (the first rewrote them). popsRestartForce is the legacy front end's rule: with
 	   STARTING_J = OLD_J an ACTIVE atom starts from OLD_POPULATIONS. The
