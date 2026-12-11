@@ -19,7 +19,7 @@ import mpmath
 
 mpmath.mp.dps = 50
 
-GL_N = list(range(2, 17)) + [20, 24, 32, 48, 64, 100]
+GL_N = list(range(1, 33)) + [48, 64, 100]
 E2_N = 281
 
 

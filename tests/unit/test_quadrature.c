@@ -103,8 +103,8 @@ static void test_gaussleg_rules(void)
 	   2^(2n+1) (n!)^4 / ((2n+1) ((2n)!)^2) is what is missing --- */
 
 /* --- Nodes and weights against the zeros of P_n found in high precision
-	   (gaussleg_reference.h, from make_gaussleg_e2_reference.py): n = 2
-	   to 16, 20, 24, 32, 48, 64 and 100, on [-1, 1]. Nodes to 4e-16
+	   (gaussleg_reference.h, from make_gaussleg_e2_reference.py): n = 1
+	   to 32, 48, 64 and 100, on [-1, 1]. Nodes to 4e-16
 	   absolute (measured 1.1e-16) and weights to 2.5e-14 relative for
 	   n <= 16 (measured 1.1e-14, at n = 15); the weight bound grows with n (the
 	   weight formula amplifies the rounding of a node, see above;

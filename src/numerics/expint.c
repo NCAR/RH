@@ -5,8 +5,9 @@
 	   Last modified: Wed Dec  8 16:02:51 1999 --
 	   E2 rewritten:  Dec 2026 (Q-84)
 
-	   The continued fraction of E2 is written without reference to
-	   Numerical Recipes code (Q-84).
+	   The continued fraction of E2 is written from Abramowitz and
+	   Stegun 5.1.22 and Lentz (1976), Thompson and Barnett (1986); not
+	   derived from Numerical Recipes code (Q-84).
 
 	   --------------------------                      ----------RH-- */
 

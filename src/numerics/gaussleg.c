@@ -5,7 +5,9 @@
 	   Last modified: Thu Nov  2 10:24:25 2000 --
 	   Rewritten:     Dec 2026 (Q-84)
 
-	   Written without reference to Numerical Recipes code (Q-84).
+	   Written from the sources cited below (Hildebrand; Abramowitz
+	   and Stegun, Sect. 25.4; Szego); not derived from Numerical
+	   Recipes code (Q-84).
 
 	   --------------------------                      ----------RH-- */
 
@@ -23,8 +25,8 @@
 	   each by Newton's method on P_n from the classical asymptotic
 	   location of the zeros (Szego, Orthogonal Polynomials, Ch. 6),
 	   t_k ~ cos(pi (k - 1/4) / (n + 1/2)), k = 1 .. n/2 (rounded up).
-	   The unit test compares all n up to 100 with zeros computed in
-	   high precision, so that Newton has found the intended zero. The interval is
+	   The unit test compares n = 1 to 32, 48, 64 and 100 with zeros
+	   computed in high precision, so that Newton has found the intended zero. The interval is
 	   then mapped on [x1, x2]; for x2 < x1 the weights are negative
 	   (the sign of the integral) and the nodes decrease.
 
