@@ -55,7 +55,10 @@ jobs:
   # status cells of the log conflicted with each other and with docs pull
   # requests rewriting the same rows. Docs-only pull requests skip CI, so
   # this job sees code pull requests only; on the merge ref, HEAD^1 is the
-  # base.
+  # base. A sync pull request (branch sync/modernize-*, LIBRARY.md §6.1)
+  # brings modernize's log into chrysalis: there the log must be exactly a
+  # version that modernize had, i.e. changed by no one but a docs pull
+  # request.
   log:
     name: log untouched by code pull requests
     if: github.event_name == 'pull_request'
@@ -65,7 +68,22 @@ jobs:
         with:
           fetch-depth: 2
       - name: docs/MODERNIZATION.md unchanged
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
+          if [[ $HEAD_REF == sync/modernize-* && $BASE_REF == chrysalis ]]; then
+            git fetch --no-tags --quiet --depth=500 origin modernize
+            blob=$(git rev-parse HEAD:docs/MODERNIZATION.md)
+            for c in $(git rev-list FETCH_HEAD -- docs/MODERNIZATION.md); do
+              if [ "$(git rev-parse "$c:docs/MODERNIZATION.md" 2>/dev/null)" = "$blob" ]; then
+                echo "sync pull request: docs/MODERNIZATION.md is modernize's at ${c:0:9}"
+                exit 0
+              fi
+            done
+            echo "::error file=docs/MODERNIZATION.md::A sync pull request carries the log exactly as modernize had it; this version is not one of modernize's (last 500 commits)"
+            exit 1
+          fi
           if git diff --name-only HEAD^1 HEAD | grep -qx docs/MODERNIZATION.md; then
             echo "::error file=docs/MODERNIZATION.md::A code pull request does not edit the log: add docs/changes/<ID>.md, close the issue, and leave the status to the log sync (docs/make_log_page.py --sync-md) after the merge"
             exit 1
