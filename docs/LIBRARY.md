@@ -822,7 +822,8 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
   notes then reach the changelog with the next log sync. The library work
   of phase 6 continues on `chrysalis` (it will still change the code
   invasively), with the syncing above in both directions; the end remains
-  as described.
+  as described. *Done 2026-12-11:* sync #847, merge-back #869 (22
+  `fixed-on-chrysalis` issues closed).
 - This document stays on `modernize`, where the design is reviewed; changes
   to it are docs pull requests there.
 
@@ -1180,7 +1181,8 @@ coupling of a ray run to the `background.dat` record index and to a re-run
 of `SortLambda`. It needs the stores and restarts of Q-75 to Q-77.
 *Done 2026-12-10 (#837, #840).* As built: `[[output.rays]]` (also in ray mode); a fresh ray state per direction, fed from the main state in memory (design C), with the converged n_e; full angle-dependent PRD is refused with rays in run mode until N-78; each ray recomputes the background.
 Then (decided 2026-12-10): the intermediate merge of `chrysalis` into
-`modernize` (§6.1), phase 6, and plan step 8 (N-78) after phase 6. Since
+`modernize` (§6.1; *done 2026-12-11, #869*), phase 6, and plan step 8
+(N-78) after phase 6. Since
 Q-80 an in-run ray has the main run's Imu and quadrature in memory, so N-78
 can start from in-run rays.
 
