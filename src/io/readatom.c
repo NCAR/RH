@@ -719,7 +719,6 @@ void initAtom(Atom *atom)
 	atom->Ncoll       = 0;
 	atom->coll        = NULL;
 	atom->index       = -1; /* set by readAtomicModels (Q-66) */
-	atom->rateReports = NULL;
 }
 /* ------- end ---------------------------- initAtom.c -------------- */
 
@@ -860,7 +859,7 @@ void freeAtom(RHState *rh, Atom *atom)
 
 	free(atom->ft);
 	atom->ft = NULL;
-	freeRateReports(atom);
+	if (rh->solver->species.atoms != NULL) freeRateReports(atomState(rh, atom));
 }
 /* ------- end ---------------------------- freeAtom.c -------------- */
 

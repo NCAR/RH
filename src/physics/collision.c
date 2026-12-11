@@ -503,31 +503,32 @@ static void rateCheckInit(RateCheck *rc)
 	rc->Tout[0] = rc->Tout[1] = 0.0;
 }
 
-/* --- The records already reported for an atom, kept in the atom
-	   (CollisionRate evaluates the records again whenever the electron
-	   density changes, and warns once per record, atom and run).
-	   Freed with the atom, or by freeRateReports to start again -- -- */
+/* --- The records already reported for an atom, kept in the solver's
+	   record of the atom (Q-85 a3; CollisionRate evaluates the records
+	   again whenever the electron density changes, and warns once per
+	   record, atom and solver). Freed with the solver, or by
+	   freeRateReports to start again -- --------------------------- */
 
 struct RateReports {
 	int    N, Nalloc;
 	char **key;
 };
 
-void freeRateReports(Atom *atom)
+void freeRateReports(AtomState *ast)
 {
-	struct RateReports *rr = atom->rateReports;
+	struct RateReports *rr = ast->rateReports;
 	int                 n;
 
 	if (rr == NULL) return;
 	for (n = 0; n < rr->N; n++) free(rr->key[n]);
 	free(rr->key);
 	free(rr);
-	atom->rateReports = NULL;
+	ast->rateReports = NULL;
 }
 
 /* --- TRUE the first time that a record is reported for the atom -- */
 
-static bool_t firstReport(Atom *atom, const char *keyword, int i1, int i2,
+static bool_t firstReport(AtomState *ast, const char *keyword, int i1, int i2,
 						  const char *what)
 {
 	struct RateReports *rr;
@@ -535,9 +536,9 @@ static bool_t firstReport(Atom *atom, const char *keyword, int i1, int i2,
 	int                 n;
 
 	snprintf(key, sizeof(key), "%.20s %d %d %.20s", keyword, i1, i2, what);
-	if (atom->rateReports == NULL)
-		atom->rateReports = (struct RateReports *) callocOrAbort(1, sizeof(struct RateReports));
-	rr = atom->rateReports;
+	if (ast->rateReports == NULL)
+		ast->rateReports = (struct RateReports *) callocOrAbort(1, sizeof(struct RateReports));
+	rr = ast->rateReports;
 	for (n = 0; n < rr->N; n++)
 		if (!strcmp(rr->key[n], key)) return FALSE;
 	if (rr->N == rr->Nalloc) {
@@ -628,7 +629,7 @@ static void rateCheckReport(RHState *rh, const RateCheck *rc, Atom *atom,
 {
 	char msg[MAX_MESSAGE_LENGTH];
 
-	if (rc->Nneg > 0 && firstReport(atom, keyword, i1, i2, "negative")) {
+	if (rc->Nneg > 0 && firstReport(atomState(rh, atom), keyword, i1, i2, "negative")) {
 		snprintf(msg, sizeof(msg),
 				 "Atom %s: collision record %.20s %d %d gives a negative"
 				 " contribution to the collision rate C at %ld of %ld locations"
@@ -638,7 +639,7 @@ static void rateCheckReport(RHState *rh, const RateCheck *rc, Atom *atom,
 				 rc->Tneg);
 		Warning(rh, "CollisionRate", "%s", msg);
 	}
-	if (rc->Nout > 0 && firstReport(atom, keyword, i1, i2, "range")) {
+	if (rc->Nout > 0 && firstReport(atomState(rh, atom), keyword, i1, i2, "range")) {
 		snprintf(msg, sizeof(msg),
 				 "Atom %s: collision record %.20s %d %d is only defined for"
 				 " T = %g to %g K; its rate is zero at %ld of %ld locations"
@@ -716,7 +717,7 @@ static void tableRangeReport(RHState *rh, const TableRange *tr, Atom *atom, int 
 	char        msg[MAX_MESSAGE_LENGTH];
 	const char *rule;
 
-	if (tr->Nout == 0 || !firstReport(atom, tableKeyword[type], 0, 0, "table range"))
+	if (tr->Nout == 0 || !firstReport(atomState(rh, atom), tableKeyword[type], 0, 0, "table range"))
 		return;
 	if (type == 1)
 		rule = "the end value of C is held, so the effective collision"

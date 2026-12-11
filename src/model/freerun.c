@@ -134,6 +134,7 @@ static void freeSpeciesRecords(RHState *rh)
 			if (ast->Ng_n != NULL) NgFree(rh, ast->Ng_n);
 			free(ast->line);
 			free(ast->continuum);
+			freeRateReports(ast);
 			memset(ast, 0, sizeof(AtomState));
 		}
 		free(rh->solver->species.atoms);

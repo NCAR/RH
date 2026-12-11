@@ -171,7 +171,6 @@ struct Atom {
 	AtomicContinuum    *continuum;
 	FixedTransition    *ft;
 	CollisionRecord    *coll;
-	struct RateReports *rateReports;
 };
 
 typedef struct {
@@ -225,6 +224,7 @@ typedef struct TransitionState {
 typedef struct AtomState {
 	bool_t           popsInit;
 	int              atmos_generation;
+	struct RateReports *rateReports; /* the collision records already warned about (collision.c) */
 	double         **n, **nstar, *ntotal, *vbroad, **C, **Gamma;
 	struct Ng       *Ng_n;
 	rhthread        *rhth;             /* per-thread accumulators */
@@ -323,7 +323,7 @@ RH_NODISCARD rh_status summers(RHState *rh, int i, int j, double nne, Atom *atom
 void                   Damping(RHState *rh, AtomicLine *line, double *adamp);
 RH_NODISCARD rh_status FixedRate(RHState *rh, Atom *atom);
 void                   freeAtom(RHState *rh, Atom *atom);
-void                   freeRateReports(Atom *atom);
+void                   freeRateReports(AtomState *ast);
 void                   freeAtomicLine(RHState *rh, AtomicLine *line);
 void                   freeAtomicContinuum(RHState *rh, AtomicContinuum *continuum);
 void                   getfjk(RHState *rh, Element *element, double ne, int k, double *fjk, double *dfjk);

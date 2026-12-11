@@ -271,7 +271,7 @@ int main(int argc, char **argv)
 	/* --- SHULL82 with B = -3 (negative from T1 / ln 3 = 1.05e5 K up);
 		   the dielectronic term dominates there: A_rad = 0 -- ----- */
 
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	snprintf(rec, sizeof(rec), "SHULL82 0 3 0 1e5 0 0.5 1e-10 -3 1e4 1e5\n");
 	{
 		int nzero = 0;
@@ -300,7 +300,7 @@ int main(int argc, char **argv)
 
 		/* --- A new run (the atom's reports are freed): reported again -- */
 
-		freeRateReports(&atom);
+		freeRateReports(atomState(rh, &atom));
 		run_logged(rec);
 		CHECK(count("negative contribution") == 1, "message of a new run: %s", logText);
 	}
@@ -308,7 +308,7 @@ int main(int argc, char **argv)
 	/* --- BADNELL with a negative coefficient: sum of c_i exp(-E_i/T)
 		   negative at low T where the second term dominates -- ----- */
 
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	run_logged("BADNELL 0 3 2\n0 1e4\n1e-8 -1e-6\n");
 	CHECK(count("negative contribution") == 1 && strstr(logText, "BADNELL 0 3"), "BADNELL: %s", logText);
 	for (int k = 0; k < NT; k++) {
@@ -331,7 +331,7 @@ int main(int argc, char **argv)
 		   f zero to one rounding, it is now the asymptotic series, B-64)
 		   -- -------------------------------------------------------- */
 
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	run_logged("AR85-CDI 0 3 1\n 11.3 -1.0 0.0 0.0 0.0\n");
 	CHECK(count("negative contribution") == 1 && strstr(logText, "AR85-CDI 0 3"), "AR85-CDI: %s", logText);
 	for (int k = 0; k < NT; k++) {
@@ -379,7 +379,7 @@ int main(int argc, char **argv)
 		   / x^m, which does not cancel; it was -1 there (B-64, rate
 		   zero after the clip) -- ---------------------------------- */
 
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	run_logged("AR85-CDI 0 3 1\n 11.3 0.0 1.0 0.0 0.0\n");
 	CHECK(count("negative contribution") == 0, "AR85-CDI bracket: %s", logText);
 	for (int k = 0, nchecked = 0; k < NT; k++) {
@@ -404,7 +404,7 @@ int main(int argc, char **argv)
 	/* --- AR85-CHH, fit range 2e3 to 2e5, c < -exp(-d t4) for
 		   t4 > 0.1 (d = 5 -> c = -3: 1 - 3 exp(5 t4) < 0 always) -- */
 
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	run_logged("AR85-CHH 0 3 2e3 2e5 1.0 0.5 -3.0 5.0\n");
 	CHECK(count("negative contribution") == 1 && strstr(logText, "AR85-CHH 0 3"), "AR85-CHH negative: %s", logText);
 	CHECK(count("only defined for") == 1, "AR85-CHH range: %s", logText);
@@ -413,7 +413,7 @@ int main(int argc, char **argv)
 	/* --- AR85-CHH positive: unchanged, zero outside the range, with a
 		   message for the range only -- ------------------------- */
 
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	run_logged("AR85-CHH 0 3 2e3 2e5 1.0 0.5 0.1 -1.0\n");
 	CHECK(count("negative contribution") == 0 && count("only defined for") == 1, "AR85-CHH positive: %s", logText);
 	for (int k = 0; k < NT; k++) {
@@ -441,7 +441,7 @@ int main(int argc, char **argv)
 
 		CHECK_CLOSE(atomState(rh, &atom)->C[3 * NLEVEL + 0][k], want, 1e-12, 0.0, "AR85-CHP at T = %g", T);
 	}
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 
 	/* --- A hydrogen model of two levels (n[5] would be beyond the array) -- */
 
@@ -456,13 +456,13 @@ int main(int argc, char **argv)
 
 		CHECK_CLOSE(atomState(rh, &atom)->C[3 * NLEVEL + 0][k], want, 1e-12, 0.0, "AR85-CHP, 2 levels, at T = %g", T);
 	}
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 
 	/* --- T1 > T2: nothing is evaluated, the range message says so -- */
 
 	run_logged("AR85-CHP 0 3 5e5 5e3 2.0 0.3 0.2 0.1\n");
 	CHECK(count("only defined for") == 1 && strstr(logText, "zero at 61 of 61"), "AR85-CHP T1 > T2: %s", logText);
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 
 	/* --- Read-time stops, and what is valid -- ------------------- */
 
@@ -490,7 +490,7 @@ int main(int argc, char **argv)
 	CHECK(status_of("SUMMERS 0.5\n") == RH_OK, "SUMMERS 0.5");
 	CHECK(status_of("AR85-CHH 0 3 5e3 5e5 2.0 0.3 inf 0.1\n") == RH_E_DATA, "AR85-CHH infinite");
 	CHECK(status_of("AR85-CHH 0 3 5e3 5e5 2.0 0.3 0.2 0.1\n") == RH_OK, "AR85-CHH valid record is not fatal");
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 
 	/* --- SHULL82 with T_col = 0 and A > 0: no collisional term, as before -- */
 
