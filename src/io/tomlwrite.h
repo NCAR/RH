@@ -62,6 +62,7 @@ void tomlPrintSpecies(FILE *out, const char *name, const SpeciesList *list,
 /* --- line_lists = [ "a", "b" ], one name to a line, each line commented
 	   unless marker is M_SET -- ------------------------------------- */
 
+void tomlPrintRays(FILE *out, const RayList *list, enum Topology topology);
 void tomlPrintList(FILE *out, const char *name, const KuruczList *kl, enum marker marker);
 
 #endif /* !__TOMLWRITE_H__ */

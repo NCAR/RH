@@ -70,53 +70,97 @@ void rayDeriveCosines(enum Topology topology, RayOptions *ray)
 
 /* ------- begin -------------------------- rayCheckCosines.c ------- */
 
-/* --- The checks of the direction read from ray.input (the TOML reader
-	   has its own, with the position in the file), then the cosines
-	   derived. The inputs: 1-D muz, 2-D mux and muz, 3-D mux and muy -- */
+/* --- The rules of a direction, once (Q-80 b): which of the two inputs of
+	   the geometry are out of range and whether their sum of squares is
+	   out. A bit mask of RAY_FAULT_*; *sumsq is the sum of squares that
+	   was tested (0 in 1-D). The inputs: 1-D muz, 2-D mux and muz, 3-D mux
+	   and muy. The checks of ray.input (rayCheckCosines, below), of [ray]
+	   and of [[output.rays]] (readtoml.c) word the faults themselves, with
+	   what they know of the file -- ------------------------------- */
+
+unsigned rayCosineFaults(enum Topology topology, const RayOptions *ray, double *sumsq)
+{
+	unsigned faults = 0;
+
+	*sumsq = 0.0;
+	switch (topology) {
+	case TWO_D_PLANE:
+		if (ray->mux <= -1.0 || ray->mux >= 1.0) faults |= RAY_FAULT_MUX;
+		if (ray->muz <= 0.0 || ray->muz > 1.0) faults |= RAY_FAULT_MUZ;
+		*sumsq = SQ(ray->mux) + SQ(ray->muz);
+		if (*sumsq > 1.0 + MU_SUMSQ_TOL) faults |= RAY_FAULT_SUMSQ;
+		break;
+	case THREE_D_PLANE:
+		if (ray->mux <= -1.0 || ray->mux >= 1.0) faults |= RAY_FAULT_MUX;
+		if (ray->muy <= -1.0 || ray->muy >= 1.0) faults |= RAY_FAULT_MUY;
+		*sumsq = SQ(ray->mux) + SQ(ray->muy);
+		if (*sumsq >= 1.0) faults |= RAY_FAULT_SUMSQ;
+		break;
+	default:
+		if (ray->muz <= 0.0 || ray->muz > 1.0) faults |= RAY_FAULT_MUZ;
+		break;
+	}
+	return faults;
+}
+
+/* --- The checks of the direction read from ray.input and of a ray state
+	   (the TOML reader words them with the position in the file), then the
+	   cosines derived -- ----------------------------------------- */
 
 rh_status rayCheckCosines(RHState *rh, const char *who, RayOptions *ray)
 {
-	double sumsq;
+	double   sumsq;
+	unsigned faults = rayCosineFaults(rh->model.topology, ray, &sumsq);
 
-	switch (rh->model.topology) {
-	case TWO_D_PLANE:
-		if (ray->mux <= -1.0 || ray->mux >= 1.0) {
-			return Fail(rh, RH_E_INPUT, who, "Value of mux = %f does not lie in interval <-1.0, 1.0>\n", ray->mux);
-		}
-		if (ray->muz <= 0.0 || ray->muz > 1.0) {
-			return Fail(rh, RH_E_INPUT, who, "Value of muz = %f does not lie in interval <0.0, 1.0]\n", ray->muz);
-		}
-		sumsq = SQ(ray->mux) + SQ(ray->muz);
-		if (sumsq > 1.0 + MU_SUMSQ_TOL) {
+	if (faults & RAY_FAULT_MUX)
+		return Fail(rh, RH_E_INPUT, who, "Value of mux = %f does not lie in interval <-1.0, 1.0>\n", ray->mux);
+	if (faults & RAY_FAULT_MUY)
+		return Fail(rh, RH_E_INPUT, who, "Value of muy = %f does not lie in interval <-1.0, 1.0>\n", ray->muy);
+	if (faults & RAY_FAULT_MUZ)
+		return Fail(rh, RH_E_INPUT, who, "Value of muz = %f does not lie in interval <0.0, 1.0]\n", ray->muz);
+	if (faults & RAY_FAULT_SUMSQ) {
+		if (rh->model.topology == TWO_D_PLANE)
 			return Fail(rh, RH_E_INPUT, who,
 						"mux = %.12g and muz = %.12g are inconsistent: mux^2 + muz^2 = %.12g exceeds 1\n", ray->mux,
 						ray->muz, sumsq);
-		}
-		break;
-	case THREE_D_PLANE:
-		if (ray->mux <= -1.0 || ray->mux >= 1.0) {
-			return Fail(rh, RH_E_INPUT, who, "Value of mux = %f does not lie in interval <-1.0, 1.0>\n", ray->mux);
-		}
-		if (ray->muy <= -1.0 || ray->muy >= 1.0) {
-			return Fail(rh, RH_E_INPUT, who, "Value of muy = %f does not lie in interval <-1.0, 1.0>\n", ray->muy);
-		}
-		sumsq = SQ(ray->mux) + SQ(ray->muy);
-		if (sumsq >= 1.0) {
-			return Fail(rh, RH_E_INPUT, who,
-						"mux = %.12g and muy = %.12g leave no upward component: mux^2 + muy^2 = %.12g is not below 1\n",
-						ray->mux, ray->muy, sumsq);
-		}
-		break;
-	default:
-		if (ray->muz <= 0.0 || ray->muz > 1.0) {
-			return Fail(rh, RH_E_INPUT, who, "Value of muz = %f does not lie in interval <0.0, 1.0]\n", ray->muz);
-		}
-		break;
+		return Fail(rh, RH_E_INPUT, who,
+					"mux = %.12g and muy = %.12g leave no upward component: mux^2 + muy^2 = %.12g is not below 1\n",
+					ray->mux, ray->muy, sumsq);
 	}
 	rayDeriveCosines(rh->model.topology, ray);
 	return RH_OK;
 }
 /* ------- end ---------------------------- rayCheckCosines.c ------- */
+
+/* ------- begin -------------------------- rayNames.c ------------- */
+
+/* --- The file names of [[output.rays]] (Q-80 b). A name is at most
+	   RAY_NAME_SIZE - 1 characters, has no path separator (the file goes
+	   to output.dir) and is not the name of an output of the run: the
+	   fixed ones and those the configuration names (configured: a NULL-
+	   terminated list). The names derived from the species (atom.<ID>.out
+	   and the like) are checked by the program, which has the species
+	   -- ----------------------------------------------------------- */
+
+static const char *const fixedOutputs[] = {"atmos.out", "geometry.out", "spectrum.out", "input.out",
+										   "flux.out", "J20.out", "stats.toml", "brs.out",
+										   "metals.out", MOLECULAR_CONCENTRATION_FILE, "background.dat", "Imu.dat",
+										   "asrs.out", "Jgas.dat", NULL};
+
+const char *rayNameProblem(const char *name, const char *const *configured)
+{
+	int n;
+
+	if (name[0] == '\0') return "is an empty string: omit the key for the name of the direction";
+	if (strlen(name) >= RAY_NAME_SIZE) return "is longer than 63 characters";
+	if (strchr(name, '/') != NULL) return "has a '/': the file goes to output.dir, give a name without a path";
+	for (n = 0; fixedOutputs[n] != NULL; n++)
+		if (!strcmp(name, fixedOutputs[n])) return "is the name of an output of the run";
+	for (n = 0; configured != NULL && configured[n] != NULL; n++)
+		if (!strcmp(name, configured[n])) return "is the name of an output of the run";
+	return NULL;
+}
+/* ------- end ---------------------------- rayNames.c ------------- */
 
 /* ------- begin -------------------------- readRayInput.c ---------- */
 

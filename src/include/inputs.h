@@ -96,7 +96,8 @@ typedef struct {
 							  is there, and the core says if it is not (set by readInput for a keyword
 							  file; TOML reads restart.jgas_file only when named, Q-77 c; a library
 							  solve does not, Q-67) */
-	FILE *logfile;
+	FILE       *logfile;
+	const char *logName; /* -l/--logfile=FILE as given (argv), NULL: none */
 } CommandLine;
 
 typedef struct {
@@ -153,7 +154,8 @@ typedef struct {
 	   wave_index is owned (optionsFree). asciiInFile and
 	   wavelengthsInFile: the TOML file has the key (--show-config) -- */
 
-#define MU_SUMSQ_TOL 1.0E-9 /* 2-D: mux^2 + muz^2 may exceed 1 by this (B-34) */
+#define RAY_NAME_SIZE 64     /* the name of a ray file: at most 63 characters */
+#define MU_SUMSQ_TOL  1.0E-9 /* 2-D: mux^2 + muz^2 may exceed 1 by this (B-34) */
 
 typedef struct {
 	bool_t read;
@@ -162,7 +164,17 @@ typedef struct {
 	int   *wave_index;
 	bool_t ascii_table;
 	bool_t asciiInFile, wavelengthsInFile;
+	char   name[RAY_NAME_SIZE]; /* [[output.rays]]: the file name (Q-80 b); empty: the name of the direction */
 } RayOptions;
+
+/* --- The rays of a run (Q-80 b, [[output.rays]]): one entry per
+	   direction, in the order of the file. Each entry owns its
+	   wave_index (optionsFree) -- ---------------------------------- */
+
+typedef struct {
+	int         count;
+	RayOptions *entry;
+} RayList;
 
 /* --- The keyword schema of an instance (Q-71, rh->options): the
 	   table made by optionsInit (model/options.c), with the
@@ -234,6 +246,12 @@ typedef struct {
 		   modes -- ------------------------------------------------ */
 
 	RayOptions ray;
+
+	/* --- The rays after a run (Q-80 b): [[output.rays]] of a TOML file,
+		   one ray state each (run mode), or one ray run each (ray mode);
+		   count 0 if there is none -- ------------------------------- */
+
+	RayList outputRays;
 } Options;
 
 typedef struct {
@@ -448,6 +466,21 @@ void dataLegacyDefaults(RHState *rh);
 RH_NODISCARD rh_status readRayInput(RHState *rh);
 void                   rayDeriveCosines(enum Topology topology, RayOptions *ray);
 rh_status              rayCheckCosines(RHState *rh, const char *who, RayOptions *ray);
+
+/* The faults of a direction (rayCosineFaults, readray.c), a bit mask */
+
+#define RAY_FAULT_MUX   1u
+#define RAY_FAULT_MUY   2u
+#define RAY_FAULT_MUZ   4u
+#define RAY_FAULT_SUMSQ 8u
+
+unsigned rayCosineFaults(enum Topology topology, const RayOptions *ray, double *sumsq);
+
+/* What is wrong with the file name of a ray of [[output.rays]] (NULL if
+   nothing): the text goes after "name = ...". configured: the names of
+   the outputs the configuration gives (NULL-terminated, may be NULL) */
+
+const char *rayNameProblem(const char *name, const char *const *configured);
 
 /* --- run.geometry and run.mode of a TOML file (Q-73 b), which the one
 	   program needs before it can make the state; the file is read in

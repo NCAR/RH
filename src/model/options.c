@@ -315,6 +315,10 @@ void optionsFree(RHState *rh)
 	free(rh->options.ray.wave_index);
 	rh->options.ray.wave_index = NULL;
 	rh->options.ray.Nspect     = 0;
+	for (n = 0; n < rh->options.outputRays.count; n++) free(rh->options.outputRays.entry[n].wave_index);
+	free(rh->options.outputRays.entry);
+	rh->options.outputRays.entry = NULL;
+	rh->options.outputRays.count = 0;
 }
 /* ------- end ---------------------------- optionsFree ------------- */
 

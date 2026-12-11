@@ -418,6 +418,7 @@ rh_status openProgram(RHState *rh, const char *logfileName)
 	/* --- Until the log file is open, messages go to stderr (Log falls
 		   back to it while rh->commandline.logfile is NULL) -- ------- */
 
+	rh->commandline.logName = (logfileName != NULL && logfileName[0] != '\0') ? logfileName : NULL;
 	if (logfileName != NULL && logfileName[0] != '\0') {
 		if ((fp = fopen(logfileName, "w")) == NULL)
 			return Fail(rh, RH_E_DATA, routineName, "Unable to open log file %s", logfileName);

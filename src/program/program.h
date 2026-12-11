@@ -182,6 +182,14 @@ RH_NODISCARD rh_status rhRayStateFrom(RHState *ray, const RHState *main, const s
 RH_NODISCARD rh_status rhRunRayFrom(RHState *ray, const RHState *main, const struct GeometryProgram *gp);
 void                   rhRayStateFree(RHState *ray, const struct GeometryProgram *gp);
 
+/* Ray mode with [[output.rays]] (Q-80 b): the state of a direction from the
+   state main as parsed (the configuration of the ray run, one direction per
+   ray state), whose files it reads (RESTART_FILES). Free it with rhRayStateFree */
+
+RH_NODISCARD rh_status rhRayStateFromFiles(RHState *ray, const RHState *main, const struct GeometryProgram *gp,
+										   const RayOptions *dir);
+RH_NODISCARD rh_status rhRunRayFiles(RHState *ray, const struct GeometryProgram *gp);
+
 /* The fills of a RESTART_STATE ray (runRayBody calls them where the
    files are read otherwise) */
 
@@ -189,6 +197,17 @@ RH_NODISCARD rh_status rhRestartAtmosphere(RHState *ray, const RHState *from, co
 RH_NODISCARD rh_status rhRestartPops(RHState *ray, const RHState *from);
 RH_NODISCARD rh_status rhRestartJ(RHState *ray, const RHState *from);
 RH_NODISCARD rh_status rhRestartRates(RHState *ray, const RHState *from);
+
+/* --- outputrays.c (Q-80 b): [[output.rays]] of a run. rhCheckRayNames (after
+	   the models are read, before the run's work) checks the file names of
+	   the rays against each other and the outputs of the run. rhRunOutputRays
+	   (after the run's outputs) runs the rays of the state rh, one ray state
+	   at a time: on a stop request it skips the rest with a warning (RH_OK), on
+	   a failing ray it records that ray's error in rh and returns it -- ------ */
+
+RH_NODISCARD rh_status rhCheckRayNames(RHState *rh, const struct GeometryProgram *gp);
+RH_NODISCARD rh_status rhRunOutputRays(RHState *rh, const struct GeometryProgram *gp);
+RH_NODISCARD rh_status rhRunRayList(RHState *rh, const struct GeometryProgram *gp); /* ray mode: from files */
 
 /* The free path of rhProgramMain (geometry, grid, the run), for a state
    made like its own: not the per-process tables (freeTables), which the

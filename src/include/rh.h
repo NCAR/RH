@@ -96,6 +96,7 @@ typedef struct {
 		   NULL: not named -- ---------------------------------------- */
 
 	const char *reason;
+	bool_t      quiet;          /* the poll gives no warning of its own (the program asks between rays) */
 	char        reasonText[96]; /* StopReasonText: " (reason)" */
 } StopHook;
 
