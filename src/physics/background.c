@@ -700,7 +700,7 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 		RHStore *st = backgroundEnsureStore(rh);
 
 		if (st == NULL) return backgroundNoStore(rh, routineName);
-		return st->ops->attach_reuse(rh, st, rh->options->input.background_File, routineName, FALSE);
+		return st->ops->attach_reuse(rh, st, rh->solver->background_File, routineName, FALSE);
 	}
 
 	return backgroundOpacities(rh, analyze);
@@ -849,7 +849,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		long long Nrecmax  = 12 * Nentries;
 
 		RH_TRY_GOTO(result, failed,
-					st->ops->begin_write(rh, st, rh->options->input.background_File,
+					st->ops->begin_write(rh, st, rh->solver->background_File,
 										 (int) MIN(Nrecmax, (long long) INT_MAX)));
 	}
 

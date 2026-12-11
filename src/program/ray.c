@@ -205,11 +205,11 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 
 	if (fromState) RH_TRY(rhRestartAtmosphere(rh, src->from, gp));
 
-	if ((rh->atmos->Stokes && rh->options->input.StokesMode == FIELD_FREE) || rh->options->input.backgr_pol) {
+	if ((rh->atmos->Stokes && rh->solver->StokesMode == FIELD_FREE) || rh->options->input.backgr_pol) {
 
 		/* --- Want formal solution to be polarized in these cases -- --- */
 
-		rh->options->input.StokesMode = FULL_STOKES;
+		rh->solver->StokesMode = FULL_STOKES;
 	}
 
 	/* --- Redefine geometry for just this one ray (the direction
@@ -251,7 +251,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 					" main run holds another set of directions). Set OLD_BACKGROUND = FALSE");
 	if (rh->atmos->moving || rh->atmos->Stokes || rh->options->input.background_store == BG_STORE_MEMORY) {
 		if (rh->options->input.background_store == BG_STORE_FILE)
-			strcpy(rh->options->input.background_File, rh->options->input.background_ray_File);
+			strcpy(rh->solver->background_File, rh->options->input.background_ray_File);
 		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = FALSE));
 	} else {
 		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = TRUE));
@@ -262,7 +262,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 			RHStore *st = backgroundEnsureStore(rh);
 
 			if (st == NULL) return backgroundNoStore(rh, who);
-			RH_TRY(st->ops->attach_reuse(rh, st, rh->options->input.background_File, who, TRUE));
+			RH_TRY(st->ops->attach_reuse(rh, st, rh->solver->background_File, who, TRUE));
 		}
 	}
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver->geometry));

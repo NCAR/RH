@@ -140,6 +140,16 @@ typedef struct {
 	struct Geometry *geometry;
 	Radiation        radiation;
 
+	/* --- What a solve may change of what the options say (Q-85 a3: the
+		   options are read-only during a solve). Set from the options by
+		   optionsApply; ray mode edits them (program/ray.c): the Stokes
+		   mode the solve uses (FULL_STOKES in ray mode when the atmosphere
+		   is polarized or the background is: stokesMode() below) and the
+		   file of the background -- -------------------------------- */
+
+	enum StokesMode StokesMode;
+	char            background_File[MAX_VALUE_LENGTH];
+
 	double  *nHmin; /* the H- density, made by the background */
 	int      nHmin_generation;
 	double **cos_gamma, **cos_2chi, **sin_2chi; /* the field's angles, per ray */
@@ -265,13 +275,14 @@ static inline ElementState *elementState(RHState *rh, const Element *element)
 	return &rh->solver->species.elements[element->index];
 }
 
-/* --- The Stokes mode the solve uses: the configured STOKES_MODE, or
+/* --- The Stokes mode the solve uses: the configured STOKES_MODE (the
+	   solver's copy of it, optionsApply, which ray mode may raise), or
 	   FULL_STOKES after adjustStokesMode switched to it for the final
 	   formal solution. The configuration is not written (Q-67) -- -- */
 
 static inline enum StokesMode stokesMode(const RHState *rh)
 {
-	return (rh->solver->radiation.stokesFull) ? FULL_STOKES : rh->options->input.StokesMode;
+	return (rh->solver->radiation.stokesFull) ? FULL_STOKES : rh->solver->StokesMode;
 }
 
 /* --- The making of a state (Q-85): rhStateCreate allocates the state

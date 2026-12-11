@@ -958,7 +958,9 @@ rh_status optionsFinish(RHState *rh)
 /* --- The values derived from the options (Q-85, part 2): the model,
 	   the atmosphere and the run keep their fields (the readers read
 	   them), the options are the one source. This is the only writer of
-	   the ten, from a finished options object; readInput calls it after
+	   the ten, and of the solver's StokesMode and background_File (the
+	   two that ray mode edits, Q-85 a3), from a finished options
+	   object; readInput calls it after
 	   optionsFinish, and a ray state after it copied and patched its
 	   own options. The code that runs before it (the checks of
 	   optionsFinish, --show-config, --convert) reads the options. Later
@@ -982,6 +984,11 @@ void optionsApply(RHState *rh)
 	rh->atmos->H_LTE                  = in->H_LTE;
 	rh->atmos->B_char                 = in->B_char;
 	rh->run.Nthreads                  = in->Nthreads;
+
+	/* --- The solver's copies of what ray mode edits (Q-85 a3) -- ---- */
+
+	rh->solver->StokesMode = in->StokesMode;
+	strcpy(rh->solver->background_File, in->background_File);
 }
 /* ------- end ---------------------------- optionsApply ------------ */
 

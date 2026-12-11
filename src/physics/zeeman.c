@@ -441,7 +441,7 @@ rh_status restoreStokesMode(RHState *rh)
 
 	if (!rh->solver->radiation.stokesFull) return RH_OK;
 	rh->solver->radiation.stokesFull = FALSE; /* Profile() in the configured mode */
-	if (rh->options->input.StokesMode != FIELD_FREE) return RH_OK;
+	if (rh->solver->StokesMode != FIELD_FREE) return RH_OK;
 
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];

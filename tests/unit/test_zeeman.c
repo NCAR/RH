@@ -324,7 +324,7 @@ static void setup_atmosphere(void)
 	}
 	Bproject_1D(rh);
 
-	rh->options->input.StokesMode      = FULL_STOKES;
+	rh->solver->StokesMode             = FULL_STOKES;
 	rh->options->input.magneto_optical = TRUE;
 	rh->options->input.limit_memory    = FALSE;
 	rh->run.Nthreads                   = 1;
