@@ -178,90 +178,6 @@ typedef struct {
 	RayOptions *entry;
 } RayList;
 
-/* --- The keyword schema of an instance (Q-71, rh->options): the
-	   table made by optionsInit (model/options.c), with the
-	   keyword file's value strings once optionsSet recorded them.
-	   Owns the three lists, which optionsFree (and optionsInit)
-	   free -- ----------------------------------------------------- */
-
-#define RH_N_OPTIONS 96
-
-/* --- [data] of the TOML front end (Q-74 a): the directory of the
-	   physics tables, and which of the Barklem paths the file names
-	   (the other paths are made from the directory). The legacy front
-	   end has the directory of its defaults (datapaths.c).
-	   The paths of the tables are in InputData -- ----------------- */
-
-typedef struct {
-	char   dir[MAX_VALUE_LENGTH];
-	bool_t dirInFile, barklemInFile[3];
-} DataOptions;
-
-typedef struct {
-	Keyword     keyword[RH_N_OPTIONS];
-	int         Nkeyword;
-	SpeciesList atoms, molecules;
-	KuruczList  kurucz;
-
-	/* --- Which front end filled the table (Q-72 b2): the TOML reader
-		   (readConfigToml) has made every check of optionsFinish
-		   itself, with messages in TOML terms, so optionsFinish keeps
-		   quiet for it; and which keywords it set for the legacy code
-		   that requires them without the file naming them
-		   (synthesised, shown as derived by --show-config) -- ------- */
-
-	bool_t toml;
-	bool_t synthesised[RH_N_OPTIONS];
-
-	/* --- optionsFinish has run on this object (it runs once: a second
-		   run would parse every target from its string again and undo
-		   the edits made since; optionsInit clears the flag) -- ----- */
-
-	bool_t finished;
-
-	/* --- data.dir and what follows from it (Q-74 a) -- ------------- */
-
-	DataOptions data;
-
-	/* --- run.geometry and run.mode are in the TOML file (--show-config
-		   shows them as set) -- ------------------------------------ */
-
-	bool_t runGeometryInFile, runModeInFile;
-
-	/* --- storage.background.store is in the TOML file (--show-config) -- */
-
-	bool_t backgroundStoreInFile, prdStoreInFile, imuStoreInFile;
-	bool_t outputDirInFile, outputMetalsInFile, outputMoleculesInFile, outputBRSInFile, jgasFileInFile; /* --show-config (Q-78 c) */
-
-	/* --- What the program does besides the computation (Q-79), filled
-		   by the front end: outputStats, the run writes stats.toml
-		   (output.stats; always for a keyword file); printCPU, the
-		   legacy PRINT_CPU, which does nothing but warn (a TRUE value
-		   in the file) --  ------------------------------------------- */
-
-	bool_t outputStats, statsInFile;
-	bool_t printCPU;
-
-	/* --- The stop file (Q-79 b, run.stop_file): the run stops at the
-		   next iteration boundary when a file of this name (relative
-		   to the working directory) exists; empty: none. A keyword file
-		   run has STOP_RH -- ------------------------------------------ */
-
-	char stopFile[MAX_VALUE_LENGTH];
-
-	/* --- The ray of ray mode (Q-73 c), read with the input by either
-		   front end (ray.input or [ray]); read is FALSE in the other
-		   modes -- ------------------------------------------------ */
-
-	RayOptions ray;
-
-	/* --- The rays after a run (Q-80 b): [[output.rays]] of a TOML file,
-		   one ray state each (run mode), or one ray run each (ray mode);
-		   count 0 if there is none -- ------------------------------- */
-
-	RayList outputRays;
-} Options;
-
 typedef struct {
 	char atmos_input[MAX_VALUE_LENGTH],
 		abund_input[MAX_VALUE_LENGTH],
@@ -394,6 +310,90 @@ typedef struct {
 	bool_t   vacuum_to_air;
 	int      Nthreads; /* N_THREADS, at least 1 */
 } InputData;
+
+/* --- The keyword schema of an instance (Q-71, rh->options): the
+	   table made by optionsInit (model/options.c), with the
+	   keyword file's value strings once optionsSet recorded them.
+	   Owns the three lists, which optionsFree (and optionsInit)
+	   free -- ----------------------------------------------------- */
+
+#define RH_N_OPTIONS 96
+
+/* --- [data] of the TOML front end (Q-74 a): the directory of the
+	   physics tables, and which of the Barklem paths the file names
+	   (the other paths are made from the directory). The legacy front
+	   end has the directory of its defaults (datapaths.c).
+	   The paths of the tables are in InputData -- ----------------- */
+
+typedef struct {
+	char   dir[MAX_VALUE_LENGTH];
+	bool_t dirInFile, barklemInFile[3];
+} DataOptions;
+
+typedef struct {
+	Keyword     keyword[RH_N_OPTIONS];
+	int         Nkeyword;
+	SpeciesList atoms, molecules;
+	KuruczList  kurucz;
+
+	/* --- Which front end filled the table (Q-72 b2): the TOML reader
+		   (readConfigToml) has made every check of optionsFinish
+		   itself, with messages in TOML terms, so optionsFinish keeps
+		   quiet for it; and which keywords it set for the legacy code
+		   that requires them without the file naming them
+		   (synthesised, shown as derived by --show-config) -- ------- */
+
+	bool_t toml;
+	bool_t synthesised[RH_N_OPTIONS];
+
+	/* --- optionsFinish has run on this object (it runs once: a second
+		   run would parse every target from its string again and undo
+		   the edits made since; optionsInit clears the flag) -- ----- */
+
+	bool_t finished;
+
+	/* --- data.dir and what follows from it (Q-74 a) -- ------------- */
+
+	DataOptions data;
+
+	/* --- run.geometry and run.mode are in the TOML file (--show-config
+		   shows them as set) -- ------------------------------------ */
+
+	bool_t runGeometryInFile, runModeInFile;
+
+	/* --- storage.background.store is in the TOML file (--show-config) -- */
+
+	bool_t backgroundStoreInFile, prdStoreInFile, imuStoreInFile;
+	bool_t outputDirInFile, outputMetalsInFile, outputMoleculesInFile, outputBRSInFile, jgasFileInFile; /* --show-config (Q-78 c) */
+
+	/* --- What the program does besides the computation (Q-79), filled
+		   by the front end: outputStats, the run writes stats.toml
+		   (output.stats; always for a keyword file); printCPU, the
+		   legacy PRINT_CPU, which does nothing but warn (a TRUE value
+		   in the file) --  ------------------------------------------- */
+
+	bool_t outputStats, statsInFile;
+	bool_t printCPU;
+
+	/* --- The stop file (Q-79 b, run.stop_file): the run stops at the
+		   next iteration boundary when a file of this name (relative
+		   to the working directory) exists; empty: none. A keyword file
+		   run has STOP_RH -- ------------------------------------------ */
+
+	char stopFile[MAX_VALUE_LENGTH];
+
+	/* --- The ray of ray mode (Q-73 c), read with the input by either
+		   front end (ray.input or [ray]); read is FALSE in the other
+		   modes -- ------------------------------------------------ */
+
+	RayOptions ray;
+
+	/* --- The rays after a run (Q-80 b): [[output.rays]] of a TOML file,
+		   one ray state each (run mode), or one ray run each (ray mode);
+		   count 0 if there is none -- ------------------------------- */
+
+	RayList outputRays;
+} Options;
 
 /* --- Associated function prototypes --               -------------- */
 
