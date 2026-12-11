@@ -444,6 +444,7 @@ bool_t                 zeemanJAllowed(double Jl, double Ju);
 double                 Lande(double S, int L, double J);
 void                   StokesProfile(AtomicLine *line);
 RH_NODISCARD rh_status Zeeman(RHState *rh, AtomicLine *line);
+RH_NODISCARD rh_status atomZeeman(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status MolZeeman(RHState *rh, MolecularLine *mrt);
 int                    getOrbital(RHState *rh, char orbit);
 double                 ZeemanStrength(RHState *rh, double Ju, double Mu, double Jl, double Ml);
