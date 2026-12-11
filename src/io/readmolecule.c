@@ -647,25 +647,8 @@ rh_status readMolecularModels(RHState *rh)
 	rh->model->molecules =
 		(Molecule *) callocOrAbort(rh->model->Nmolecule, sizeof(Molecule));
 
-	/* --- Their solver records (Q-66), zeroed --        -------------- */
-
-	{
-		/* --- ... except the populations of an earlier run, which the
-			   program read into the records before (rhReadPopsRestart) -- */
-
-		MoleculeState *old  = rh->solver->species.molecules;
-		int            Nold = rh->solver->species.Nmolecule;
-
-		rh->solver->species.molecules = (MoleculeState *) callocOrAbort(rh->model->Nmolecule, sizeof(MoleculeState));
-		rh->solver->species.Nmolecule = rh->model->Nmolecule;
-		for (n = 0; n < Nold; n++) {
-			if (n < rh->model->Nmolecule)
-				rh->solver->species.molecules[n].pops_restart = old[n].pops_restart;
-			else
-				freePopsRestart(old[n].pops_restart);
-		}
-		free(old);
-	}
+	/* --- The solver's records of the molecules (Q-66) are made by
+		   solverSetup, not here (Q-85 a4) -- ------------------------ */
 
 	rh->model->H2 = NULL;
 	rh->model->OH = NULL;
@@ -721,10 +704,6 @@ rh_status readMolecularModels(RHState *rh)
 		RH_TRY_GOTO(result, failed,
 					buildMolecule(rh, molecule, pm, entry->active));
 		freeParsedMolecule(pm); /* built: what it parsed is the molecule's now */
-
-		/* --- Its arrays for the atmosphere, when one has been read -- */
-
-		if (rh->atmos->generation > 0) moleculeAtmosArrays(rh, molecule, TRUE);
 
 		/* --- Create an alias to the hydrogen molecule  structure -- ----- */
 
@@ -798,8 +777,6 @@ rh_status readMolecularModels(RHState *rh)
 			element->mol_index = (int *)
 				reallocOrAbort(element->mol_index, element->Nmolecule * sizeof(int));
 	}
-	if (rh->atmos->generation > 0) molecularAtmosArrays(rh);
-
 	stageTimer(rh, 2, STAGE_POLL, "Read molecular input");
 	return RH_OK;
 

@@ -137,6 +137,8 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 	ExitOnError(rh, buildBackgroundLines(rh));
+	ExitOnError(rh, solverSetup(rh)); /* the model is built: the state's records and the arrays of its atmosphere (Q-85 a4) */
+	ExitOnError(rh, atmosArrays(rh));
 	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
 	ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
 	ExitOnError(rh, gp->convert_scales(rh, rh->solver->geometry));

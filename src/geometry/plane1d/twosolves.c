@@ -459,6 +459,8 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	ExitOnError(rh, SortLambda(rh));
 	ExitOnError(rh, buildBackgroundLines(rh));
 	rhReadOnlyReport(rh, "built");
+	ExitOnError(rh, solverSetup(rh)); /* the state's records and the arrays of its atmosphere (Q-85 a4) */
+	ExitOnError(rh, atmosArrays(rh));
 	prepareAtmosphere(rh);
 	solveAndWrite(rh, run);
 	atmosReaderClose(&reader);

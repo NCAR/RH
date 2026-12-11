@@ -88,11 +88,8 @@ rh_status readAbundance(RHState *rh)
 	rh->model->Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
 	rh->model->elements = (Element *) mallocOrAbort(rh->model->Nelem * sizeof(Element));
 
-	/* --- Their solver records (Q-66), zeroed --        -------------- */
+	/* --- (Their solver records, Q-66, are made by solverSetup, Q-85 a4) */
 
-	free(rh->solver->species.elements);
-	rh->solver->species.elements = (ElementState *) callocOrAbort(rh->model->Nelem, sizeof(ElementState));
-	rh->solver->species.Nelem    = rh->model->Nelem;
 	for (n = 0; n < rh->model->Nelem; n++) {
 		element        = &rh->model->elements[n];
 		element->index = n;

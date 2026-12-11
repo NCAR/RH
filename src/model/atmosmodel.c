@@ -77,6 +77,17 @@ rh_status atmosGridFlags(RHState *rh)
 
 /* ------- begin -------------------------- atmosArraysCurrent.c ---- */
 
+/* --- Whether the solver has its records of the species of the model
+	   (solverSetup, Q-85 a4) -- ---------------------------------- */
+
+static bool_t recordsMade(const RHState *rh)
+{
+	return rh->solver->species.atoms != NULL && rh->solver->species.Natom == rh->model->Natom &&
+		   rh->solver->species.molecules != NULL && rh->solver->species.Nmolecule == rh->model->Nmolecule &&
+		   rh->solver->species.elements != NULL && rh->solver->species.Nelem == rh->model->Nelem &&
+		   (rh->model->Natom == 0 || rh->solver->species.atoms[0].line != NULL);
+}
+
 rh_status atmosArraysCurrent(RHState *rh)
 {
 	const char   routineName[] = "Background";
@@ -86,12 +97,15 @@ rh_status atmosArraysCurrent(RHState *rh)
 		   make itself were made for the current atmosphere: hydrogen,
 		   the active atoms and molecules, H2 and the H^- densities
 		   (Background() makes those of the passive species it frees,
-		   Q-64). They are made by readAtomicModels and
-		   readMolecularModels for the atmosphere read before the model,
-		   and by atmosArrays for a later one -- ------------------- */
+		   Q-64). They are made by atmosArrays, after solverSetup made
+		   the records (Q-85 a4) -- ----------------------------------- */
 
 	const char *what = NULL;
 
+	if (!recordsMade(rh))
+		return Fail(rh, RH_E_STATE, routineName,
+					"The solver has no records of the species of the model: call solverSetup and atmosArrays"
+					" after the model is built and an atmosphere is read");
 	if (rh->atmos->generation == 0)
 		what = "the atmosphere (none has been read)";
 	else if (rh->model->Natom > 0 && atomState(rh, &rh->model->atoms[0])->atmos_generation != rh->atmos->generation)
@@ -118,19 +132,93 @@ rh_status atmosArraysCurrent(RHState *rh)
 }
 /* ------- end ---------------------------- atmosArraysCurrent.c ---- */
 
+/* ------- begin -------------------------- solverSetup.c ----------- */
+
+rh_status solverSetup(RHState *rh)
+{
+	register int n, m;
+
+	/* --- The solver's records of the species of the model (Q-66), made
+		   for a state from the model's counts (Q-85 a4; the model build
+		   made them before): one per atom, molecule and element, zeroed,
+		   and for each atom the records of its lines and continua and,
+		   for an active one, the per-thread slots (the number of threads
+		   of this state). What the program read into the records of the
+		   lists before (the populations of an earlier run,
+		   rhReadPopsRestart) is kept. Records that exist with the
+		   model's counts are kept as they are, so a second call changes
+		   nothing. The depth arrays are not made here (atmosArrays) -- */
+
+	if (rh->solver->species.atoms == NULL || rh->solver->species.Natom != rh->model->Natom) {
+		AtomState *old  = rh->solver->species.atoms;
+		int        Nold = rh->solver->species.Natom;
+
+		rh->solver->species.atoms = (AtomState *) callocOrAbort(rh->model->Natom > 0 ? rh->model->Natom : 1, sizeof(AtomState));
+		rh->solver->species.Natom = rh->model->Natom;
+		for (n = 0; n < Nold; n++) {
+			if (n < rh->model->Natom)
+				rh->solver->species.atoms[n].pops_restart = old[n].pops_restart;
+			else
+				freePopsRestart(old[n].pops_restart);
+		}
+		free(old);
+	}
+	if (rh->solver->species.molecules == NULL || rh->solver->species.Nmolecule != rh->model->Nmolecule) {
+		MoleculeState *old  = rh->solver->species.molecules;
+		int            Nold = rh->solver->species.Nmolecule;
+
+		rh->solver->species.molecules =
+			(MoleculeState *) callocOrAbort(rh->model->Nmolecule > 0 ? rh->model->Nmolecule : 1, sizeof(MoleculeState));
+		rh->solver->species.Nmolecule = rh->model->Nmolecule;
+		for (m = 0; m < Nold; m++) {
+			if (m < rh->model->Nmolecule)
+				rh->solver->species.molecules[m].pops_restart = old[m].pops_restart;
+			else
+				freePopsRestart(old[m].pops_restart);
+		}
+		free(old);
+	}
+	if (rh->solver->species.elements == NULL || rh->solver->species.Nelem != rh->model->Nelem) {
+		free(rh->solver->species.elements);
+		rh->solver->species.elements = (ElementState *) callocOrAbort(rh->model->Nelem > 0 ? rh->model->Nelem : 1, sizeof(ElementState));
+		rh->solver->species.Nelem    = rh->model->Nelem;
+	}
+	for (n = 0; n < rh->model->Natom; n++) {
+		const Atom *atom = &rh->model->atoms[n];
+		AtomState  *ast  = atomState(rh, atom);
+
+		if (ast->line == NULL)
+			ast->line = (TransitionState *) callocOrAbort(atom->Nline > 0 ? atom->Nline : 1, sizeof(TransitionState));
+		if (ast->continuum == NULL)
+			ast->continuum = (TransitionState *) callocOrAbort(atom->Ncont > 0 ? atom->Ncont : 1, sizeof(TransitionState));
+		if (atom->active && ast->rhth == NULL) {
+			ast->rhth  = (rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
+			ast->Nrhth = rh->run.Nthreads;
+		}
+	}
+	return RH_OK;
+}
+/* ------- end ---------------------------- solverSetup.c ----------- */
+
 /* ------- begin -------------------------- atmosArrays.c ----------- */
 
 rh_status atmosArrays(RHState *rh)
 {
 	register int n;
 
-	/* --- The arrays of the model's atoms and molecules for an
-		   atmosphere read after the model was built: what
-		   readAtomicModels and readMolecularModels make for the first
-		   atmosphere, in the same order, with the same messages. The
-		   switch to full Stokes of a final solution on the previous
-		   atmosphere goes with its profiles (Q-67) -- ---------- */
+	/* --- The arrays of the model's atoms and molecules for the
+		   atmosphere the state has read, after the model is built and
+		   solverSetup made the records (Q-85 a4; readAtomicModels and
+		   readMolecularModels made them for the first atmosphere
+		   before): the atoms, the hydrogen populations distributed over
+		   hydrogen, the molecules, the H- densities. The switch to full
+		   Stokes of a final solution on the previous atmosphere goes
+		   with its profiles (Q-67) -- ------------------------------ */
 
+	if (!recordsMade(rh))
+		return Fail(rh, RH_E_STATE, "atmosArrays", "The solver has no records of the species of the model: call solverSetup first");
+	if (rh->atmos->generation == 0)
+		return Fail(rh, RH_E_STATE, "atmosArrays", "No atmosphere has been read");
 	rh->solver->radiation.stokesFull = FALSE;
 	for (n = 0; n < rh->model->Natom; n++)
 		RH_TRY(atomAtmosArrays(rh, &rh->model->atoms[n], TRUE));

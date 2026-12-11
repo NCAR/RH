@@ -120,6 +120,8 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(SortLambda(rh));
 	RH_TRY(buildBackgroundLines(rh));
 	rhReadOnlyReport(rh, "built");
+	RH_TRY(solverSetup(rh)); /* the model is built (and checked, above): the state's records and the arrays of its atmosphere (Q-85 a4) */
+	RH_TRY(atmosArrays(rh));
 	if (mode == RUN_MODE_RUN) RH_TRY(rhCheckRayNames(rh, gp)); /* [[output.rays]], before the work (Q-80 b) */
 
 	RH_TRY(rhReadBoundary(rh, gp, ctx));
