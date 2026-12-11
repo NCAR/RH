@@ -16,7 +16,8 @@ struct Ng {
 	double **previous, **A, *b, *theStorage;
 	/* --- Values the last extrapolation made non-positive or
 		   non-finite; it was rejected if > 0 (N-33) --  ------------ */
-	long rejected;
+	long   rejected;
+	bool_t singular_warned; /* the warning for a singular Gram matrix was given */
 };
 
 /* --- Associated function prototypes --               -------------- */
