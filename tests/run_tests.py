@@ -1192,6 +1192,11 @@ class Suite:
             ("1d", "prdangledep", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "NRAYS=3",
                                    "PRD_ANGLE_DEP=PRD_ANGLE_DEP"]),
             ("1d", "xrd", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "XRD=TRUE", "@CAII_XRD"]),
+            # Q-95: SolveLinearEq (LU, partial pivoting) from the hydrostatic equilibrium (HYDROSTATIC,
+            # which needs SOLVER = NG and active hydrogen) and from the Ng acceleration of the Ca II populations
+            # (NG_ORDER = 2: the first Ng step is at the 4th iteration)
+            ("1d", "hydrostatic", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "@H6_ACTIVE",
+                                   "SOLVER=NG", "HYDROSTATIC=TRUE", "NG_ORDER=2", "NG_DELAY=0", "NG_PERIOD=1"]),
         ]
 
     def main(self):

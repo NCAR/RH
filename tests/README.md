@@ -135,6 +135,7 @@ the suite's own memory would be a floor under every measurement.
 | `1d/nostokes`, `fieldfree`, `fullstokes` | all Stokes modes (FIELD_FREE iterates in 1 record then solves in 4) |
 | `1d/crd` | no PRD lines |
 | `1d/twoactive` | two active atoms |
+| `1d/hydrostatic` | `HYDROSTATIC = TRUE` (needs `SOLVER = NG` and active hydrogen: `@H6_ACTIVE`) with Ng, `NG_ORDER = 2`: reaches `SolveLinearEq` (LU) from the hydrostatic equilibrium (534 calls) and from the Ng step of the 4th iteration (4 calls) (Q-95). About 1.7 s |
 | `2d/small`, `3d/small`, `sph/small` | the other geometries, from the shipped examples |
 | `2d/fieldfree`, `3d/fieldfree` | the polarized 2-D and 3-D formal solvers, with the long characteristics, on the `small` atmospheres with a field that varies across the columns (written by `make_field.py` into the work directory): field-free iterations, then polarized final solutions (`N_MAX_SCATTER`) |
 | `2d/lcbezier` | `2d/fieldfree` with Bézier long characteristics (`S_INTERPOLATION_LONGCHAR = S_BEZIER3`), unpolarized in the iterations and polarized in the final solutions |
