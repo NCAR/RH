@@ -162,9 +162,14 @@ static void sumAtom(Sum *h, const Atom *atom)
 
 		mixString(h, r->keyword);
 		mixArray(h, r->coeff, r->Nitem, sizeof(double));
-		mixArray(h, r->T, r->Ncoef, sizeof(double));
-		if (r->rows != NULL)
-			for (k = 0; k < r->Nrow; k++) mixArray(h, r->rows[k], r->Ncoef, sizeof(double));
+		mixArray(h, r->T, r->Nitem, sizeof(double)); /* the grid of a table type: as long as its values */
+		if (r->rows != NULL) {
+			/* BADNELL rows are Ncoef wide, AR85-CDI rows 5 (its Ncoef is 0) */
+
+			int width = (r->keyword != NULL && !strcmp(r->keyword, "AR85-CDI")) ? 5 : r->Ncoef;
+
+			for (k = 0; k < r->Nrow; k++) mixArray(h, r->rows[k], width, sizeof(double));
+		}
 		sumPchip(h, &r->table);
 	}
 }
@@ -216,6 +221,115 @@ static void sumActiveSet(Sum *h, const RHModel *m, const ActiveSet *as)
 	}
 }
 
+/* --- What the model owns of the files the program read: the parsed
+	   tables (abundances, wavelength table, opacity fudge), the Kurucz
+	   raw records if still there, the parsed atoms and molecules not yet
+	   freed (a built one is freed, so these are the ones not built) and
+	   the bytes of the NON_ICE file -- ------------------------------ */
+
+static void sumFiles(Sum *h, const ModelFiles *f)
+{
+	int n, k;
+
+	MIXV(h, f->abund.N);
+	mixArray(h, f->abund.entry, f->abund.N, sizeof(AbundEntry));
+	MIXV(h, f->wave.N);
+	mixArray(h, f->wave.lambda, f->wave.N, sizeof(double));
+	MIXV(h, f->fudge.N);
+	mixArray(h, f->fudge.lambda, f->fudge.N, sizeof(double));
+	if (f->fudge.fudge != NULL)
+		for (n = 0; n < 3; n++) mixArray(h, f->fudge.fudge[n], f->fudge.N, sizeof(double));
+
+	MIXV(h, f->kurucz.Nfile);
+	mixArray(h, f->kurucz.file, f->kurucz.Nfile, sizeof(KuruczFile));
+	for (n = 0; f->kurucz.file != NULL && n < f->kurucz.Nfile; n++) {
+		mixString(h, f->kurucz.file[n].path);
+		mixArray(h, f->kurucz.file[n].record, f->kurucz.file[n].N, sizeof(KuruczRecord));
+	}
+
+	MIXV(h, f->species.Natom);
+	MIXV(h, f->species.Nmolecule);
+	mixArray(h, f->species.atom, (f->species.Natom > 0) ? f->species.Natom : 0, sizeof(ParsedAtom));
+	for (n = 0; f->species.atom != NULL && n < f->species.Natom; n++) {
+		const ParsedAtom *pa = &f->species.atom[n];
+
+		mixString(h, pa->file.path);
+		mixArray(h, pa->E, pa->Nlevel, sizeof(double));
+		mixArray(h, pa->g, pa->Nlevel, sizeof(double));
+		mixArray(h, pa->stage, pa->Nlevel, sizeof(int));
+		mixArray(h, pa->label, pa->Nlevel, sizeof(char *));
+		for (k = 0; pa->label != NULL && k < pa->Nlevel; k++) mixString(h, pa->label[k]);
+		mixArray(h, pa->line, pa->Nline, sizeof(ParsedLine));
+		for (k = 0; pa->line != NULL && k < pa->Nline; k++) {
+			mixArray(h, pa->line[k].c_shift, pa->line[k].Ncomponent, sizeof(double));
+			mixArray(h, pa->line[k].c_fraction, pa->line[k].Ncomponent, sizeof(double));
+		}
+		mixArray(h, pa->cont, pa->Ncont, sizeof(ParsedContinuum));
+		for (k = 0; pa->cont != NULL && k < pa->Ncont; k++) {
+			mixArray(h, pa->cont[k].lambda, pa->cont[k].Nlambda, sizeof(double));
+			mixArray(h, pa->cont[k].alpha, pa->cont[k].Nlambda, sizeof(double));
+		}
+		mixArray(h, pa->fixed, pa->Nfixed, sizeof(ParsedFixed));
+		mixArray(h, pa->coll.rec, pa->coll.N, sizeof(ParsedCollRecord));
+		for (k = 0; pa->coll.rec != NULL && k < pa->coll.N; k++) {
+			const ParsedCollRecord *pr = &pa->coll.rec[k];
+			int                     m;
+
+			mixArray(h, pr->coeff, pr->Nitem, sizeof(double));
+			mixArray(h, pr->T, pr->Nitem, sizeof(double));
+			if (pr->rows != NULL) {
+				int width = !strcmp(pr->keyword, "AR85-CDI") ? 5 : pr->Ncoef;
+
+				for (m = 0; m < pr->Nrow; m++) mixArray(h, pr->rows[m], width, sizeof(double));
+			}
+		}
+	}
+	mixArray(h, f->species.molecule, (f->species.Nmolecule > 0) ? f->species.Nmolecule : 0, sizeof(ParsedMolecule));
+	for (n = 0; f->species.molecule != NULL && n < f->species.Nmolecule; n++) {
+		const ParsedMolecule *pm = &f->species.molecule[n];
+
+		mixString(h, pm->file.path);
+		mixArray(h, pm->list, pm->Nlist, sizeof(ParsedMolLines));
+		for (k = 0; pm->list != NULL && k < pm->Nlist; k++)
+			mixArray(h, pm->list[k].mrt, pm->list[k].N, sizeof(MolecularLine));
+	}
+	mix(h, f->species.nonIceFile.bytes, f->species.nonIceFile.size);
+}
+
+/* --- The physics tables (rh->tables, tables.h): const physics data
+	   that a solve only reads -- ----------------------------------- */
+
+static void sumTables(Sum *h, const RHTables *t)
+{
+	int n;
+
+	for (n = 0; n < 3; n++) {
+		const Barklemstruct *bs = &t->barklem[n].bs;
+
+		MIXV(h, bs->N1);
+		MIXV(h, bs->N2);
+		mixArray(h, bs->neff1, bs->N1, sizeof(double));
+		mixArray(h, bs->neff2, bs->N2, sizeof(double));
+		mixArray(h, bs->cross != NULL ? bs->cross[0] : NULL, (long) bs->N1 * bs->N2, sizeof(double));
+		mixArray(h, bs->alpha != NULL ? bs->alpha[0] : NULL, (long) bs->N1 * bs->N2, sizeof(double));
+	}
+	MIXV(h, t->hminus_bf.N);
+	mixArray(h, t->hminus_bf.lambda, t->hminus_bf.N, sizeof(double));
+	mixArray(h, t->hminus_bf.sigma, t->hminus_bf.N, sizeof(double));
+	MIXV(h, t->gaunt_ff.Ng);
+	MIXV(h, t->gaunt_ff.Nu);
+	mixArray(h, t->gaunt_ff.lng, (long) t->gaunt_ff.Ng * t->gaunt_ff.Nu, sizeof(double));
+	MIXV(h, t->pf.Npf);
+	MIXV(h, t->pf.Nelem);
+	mixArray(h, t->pf.Tpf, t->pf.Npf, sizeof(double));
+	mixArray(h, t->pf.Nstage, t->pf.Nelem, sizeof(int));
+	for (n = 0; t->pf.Nstage != NULL && n < t->pf.Nelem; n++) {
+		if (t->pf.pf != NULL && t->pf.pf[n] != NULL)
+			mixArray(h, t->pf.pf[n][0], (long) t->pf.Nstage[n] * t->pf.Npf, sizeof(double));
+		if (t->pf.ionpot != NULL) mixArray(h, t->pf.ionpot[n], t->pf.Nstage[n], sizeof(double));
+	}
+}
+
 uint64_t rhModelChecksum(const RHState *rh)
 {
 	const RHModel *m = rh->model;
@@ -223,10 +337,11 @@ uint64_t rhModelChecksum(const RHState *rh)
 	int            n;
 
 	/* --- The struct whole: the counts, the flags, the pointers, the
-		   files the program read (their bytes are not walked) -- ---- */
+		   files the program read (walked in sumFiles) -- ------------ */
 
 	mix(&h, m, sizeof(RHModel));
-	mix(&h, rh->model->files.species.nonIceFile.bytes, rh->model->files.species.nonIceFile.size);
+	sumFiles(&h, &m->files);
+	if (rh->tables != NULL) sumTables(&h, rh->tables);
 
 	/* --- The rays and the wavelength grid with its active sets -- --- */
 
