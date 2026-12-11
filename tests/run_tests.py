@@ -245,10 +245,11 @@ def perturb_molecules_out(path, out):
     """Write to out a copy of the NON_ICE file path (molecules.out, XDR:
     Nmolecule; per molecule the counted ID, Nv, NJ, Ediss, Tmin, Tmax, n[Nspace]
     and, when Nv and NJ are positive, E[Nv][NJ]; then nHmin[Nspace]) with
-    every value the program applies changed: n x 0.5, nHmin x 2, Ediss x 0.9,
-    Tmin + 7, Tmax - 11. Nv and NJ are kept (they set the layout). A wrong
-    application of any of them by the program then fails the comparison with
-    the baseline. Nspace is not in the file: it is the one for which the
+    every value the program applies changed: n x 0.5, nHmin x 2. Nv, NJ,
+    Ediss, Tmin and Tmax are kept: they belong to the model, and since Q-85
+    a3 the program refuses a file that differs in them (readonly.py tests
+    that). A wrong application of n or nHmin by the program then fails the
+    comparison with the baseline. Nspace is not in the file: it is the one for which the
     layout consumes exactly the bytes of the file."""
     raw = open(path, "rb").read()
 
@@ -294,6 +295,8 @@ def perturb_molecules_out(path, out):
     change = {"n": lambda x: 0.5 * x, "nHmin": lambda x: 2.0 * x, "Ediss": lambda x: 0.9 * x,
               "Tmin": lambda x: x + 7.0, "Tmax": lambda x: x - 11.0}
     for off, kind in edits:
+        if kind in ("Ediss", "Tmin", "Tmax"):
+            continue        # the program refuses a file that disagrees on them (Q-85 a3)
         new[off:off + 8] = struct.pack(">d", change[kind](struct.unpack(">d", raw[off:off + 8])[0]))
     with open(out, "wb") as f:
         f.write(bytes(new))
