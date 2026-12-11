@@ -149,7 +149,7 @@ static rh_status prdEnsureStore(RHState *rh, AtomicLine *PRDline, const char *ro
 
 	*initialize = FALSE;
 	if (ls->prd_store == NULL) {
-		if (rh->model->input.prd_store == PRD_STORE_MEMORY)
+		if (rh->options->input.prd_store == PRD_STORE_MEMORY)
 			ls->prd_store = memoryBlockStoreCreate();
 		else if (rh->solver->factories.prd_weights != NULL)
 			ls->prd_store = rh->solver->factories.prd_weights();
@@ -288,7 +288,7 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 			   and absorption grid in Doppler units --     -------------- */
 
 		for (la = 0; la < XRDline->Nlambda; la++)
-			J_k[la] = (rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX)
+			J_k[la] = (rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX)
 						  ? rh->solver->radiation.Jgas[XRDline->Nblue + la][k]
 						  : rh->solver->radiation.J[XRDline->Nblue + la][k];
 		prdAbsGrid(rh, atom, XRDline, k, q_abs);
@@ -388,14 +388,14 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 
 	/* --- Set XRD line array --                         -------------- */
 
-	if (rh->model->input.XRD)
+	if (rh->options->input.XRD)
 		Nsubordinate = 1 + PRDline->Nxrd;
 	else
 		Nsubordinate = 1;
 
 	XRD    = (AtomicLine **) mallocOrAbort(Nsubordinate * sizeof(AtomicLine *));
 	XRD[0] = PRDline;
-	if (rh->model->input.XRD) {
+	if (rh->options->input.XRD) {
 		for (kxrd = 0; kxrd < PRDline->Nxrd; kxrd++)
 			XRD[kxrd + 1] = PRDline->xrd[kxrd];
 	}

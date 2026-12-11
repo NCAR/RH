@@ -333,6 +333,7 @@ typedef struct {
 typedef struct {
 	Keyword     keyword[RH_N_OPTIONS];
 	int         Nkeyword;
+	InputData   input; /* the values of the keywords (Q-85, part 2) */
 	SpeciesList atoms, molecules;
 	KuruczList  kurucz;
 

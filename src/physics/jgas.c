@@ -251,13 +251,13 @@ long prdhIndex(RHState *rh, int nspect, int mu, int to_obs, int k)
 
 static inline long jgasFirst(RHState *rh, long lamuk0, int k)
 {
-	if (rh->model->input.prdh_limit_mem) return jgas_br[k].r[0];
+	if (rh->options->input.prdh_limit_mem) return jgas_br[k].r[0];
 	return (lamuk0 + k == 0) ? 0 : rh->solver->radiation.nc[lamuk0 + k - 1];
 }
 
 static inline long jgasLast(RHState *rh, long lamuk0, int k)
 {
-	if (rh->model->input.prdh_limit_mem) return jgas_br[k].r[2];
+	if (rh->options->input.prdh_limit_mem) return jgas_br[k].r[2];
 	return rh->solver->radiation.nc[lamuk0 + k];
 }
 
@@ -266,7 +266,7 @@ static inline void jgasPoint(RHState *rh, int k, long n, int *idx, double *w)
 	/* --- n runs from jgasFirst to jgasLast: a grid index with
 		   PRDH_LIMIT_MEM, a position in the table otherwise -- ---- */
 
-	if (rh->model->input.prdh_limit_mem) {
+	if (rh->options->input.prdh_limit_mem) {
 		*idx = (int) n;
 		*w   = prdhWeight(rh, &jgas_br[k], n);
 	} else {
@@ -286,7 +286,7 @@ rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, do
 	double   *buf, *jrow, w;
 	rh_status status;
 
-	if (rh->model->input.prdh_limit_mem) {
+	if (rh->options->input.prdh_limit_mem) {
 		if (jgas_brN < Nspace) {
 			free(jgas_br);
 			jgas_br = (PRDhBracket *) malloc(Nspace * sizeof(PRDhBracket));

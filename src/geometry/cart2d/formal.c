@@ -64,13 +64,13 @@ static rh_status solve_2D(RHState *rh, int nspect, int mu, bool_t to_obs, double
 
 	(void) Tri;
 	(void) lin;
-	if (rh->model->input.S_interpolation == S_LINEAR) {
+	if (rh->options->input.S_interpolation == S_LINEAR) {
 		return Piecewise_Linear_2D(rh, rh->solver->geometry, nspect, mu, to_obs, chi, S, I, Psi);
-	} else if (rh->model->input.S_interpolation == S_BEZIER3) {
+	} else if (rh->options->input.S_interpolation == S_BEZIER3) {
 		return Piecewise_Bezier3_2D(rh, rh->solver->geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
-				  rh->model->input.S_interpolation);
+				  rh->options->input.S_interpolation);
 	}
 	return RH_OK;
 }
@@ -83,11 +83,11 @@ static rh_status solveStokes_2D(RHState *rh, int nspect, int mu, bool_t to_obs, 
 {
 	const char routineName[] = "solveStokes_2D";
 
-	if (rh->model->input.S_interpolation_stokes == DELO_BEZIER3) {
+	if (rh->options->input.S_interpolation_stokes == DELO_BEZIER3) {
 		return Piece_Stokes_Bezier3_2D(rh, rh->solver->geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
-				  rh->model->input.S_interpolation_stokes);
+				  rh->options->input.S_interpolation_stokes);
 	}
 	return RH_OK;
 }

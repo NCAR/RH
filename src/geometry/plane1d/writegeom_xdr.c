@@ -37,9 +37,9 @@ rh_status writeGeometry_1D(RHState *rh, Geometry *geometry)
 	FILE  *fp_out;
 	XDR    xdrs;
 
-	if (!strcmp(rh->model->input.geometry_output, "none")) return RH_OK;
+	if (!strcmp(rh->options->input.geometry_output, "none")) return RH_OK;
 
-	RH_TRY(rhOutputPath(rh, routineName, rh->model->input.geometry_output, path, sizeof(path)));
+	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.geometry_output, path, sizeof(path)));
 	if ((fp_out = fopen(path, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
 					path);

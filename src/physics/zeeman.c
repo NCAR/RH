@@ -382,7 +382,7 @@ rh_status adjustStokesMode(RHState *rh)
 	if ((rh->model->Nactiveatom == 0 || rh->atmos->Stokes == FALSE ||
 		 stokesMode(rh) == NO_STOKES ||
 		 stokesMode(rh) == FULL_STOKES) &&
-		!rh->model->input.backgr_pol)
+		!rh->options->input.backgr_pol)
 		return RH_OK;
 	else
 		rh->solver->radiation.stokesFull = TRUE;
@@ -441,7 +441,7 @@ rh_status restoreStokesMode(RHState *rh)
 
 	if (!rh->solver->radiation.stokesFull) return RH_OK;
 	rh->solver->radiation.stokesFull = FALSE; /* Profile() in the configured mode */
-	if (rh->model->input.StokesMode != FIELD_FREE) return RH_OK;
+	if (rh->options->input.StokesMode != FIELD_FREE) return RH_OK;
 
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];

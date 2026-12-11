@@ -49,9 +49,9 @@ void initGammaAtom(RHState *rh, Atom *atom, int niter)
 	}
 	/* --- Apply Collisional Relaxation (CR) factor --   -------------- */
 
-	if (rh->model->input.CR_Nstep > 0 && niter <= rh->model->input.CR_Nstep) {
-		CR_factor = pow(rh->model->input.CR_factor,
-						(1.0 - (double) rh->model->input.CR_Nstep / niter));
+	if (rh->options->input.CR_Nstep > 0 && niter <= rh->options->input.CR_Nstep) {
+		CR_factor = pow(rh->options->input.CR_factor,
+						(1.0 - (double) rh->options->input.CR_Nstep / niter));
 
 		for (ij = 0; ij < SQ(atom->Nlevel); ij++) {
 			for (k = 0; k < rh->atmos->Nspace; k++)

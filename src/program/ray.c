@@ -163,7 +163,7 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 
 	/* --- If magnetic fields are present or background is polarized -- */
 
-	if (rh->atmos->Stokes || rh->model->input.backgr_pol) {
+	if (rh->atmos->Stokes || rh->options->input.backgr_pol) {
 		result = xdr_vector(&xdrs, (char *) rh->solver->radiation.Stokes_Q[0], Ndata, sizeof(double),
 							(xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) rh->solver->radiation.Stokes_U[0], Ndata, sizeof(double),
@@ -205,11 +205,11 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 
 	if (fromState) RH_TRY(rhRestartAtmosphere(rh, src->from, gp));
 
-	if ((rh->atmos->Stokes && rh->model->input.StokesMode == FIELD_FREE) || rh->model->input.backgr_pol) {
+	if ((rh->atmos->Stokes && rh->options->input.StokesMode == FIELD_FREE) || rh->options->input.backgr_pol) {
 
 		/* --- Want formal solution to be polarized in these cases -- --- */
 
-		rh->model->input.StokesMode = FULL_STOKES;
+		rh->options->input.StokesMode = FULL_STOKES;
 	}
 
 	/* --- Redefine geometry for just this one ray (the direction
@@ -243,15 +243,15 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 		   the main run, so it computes the background as well (Q-75 a2:
 		   what the TOML front end does) -- --------------------------- */
 
-	if ((rh->atmos->moving || rh->atmos->Stokes) && rh->model->input.old_background)
+	if ((rh->atmos->moving || rh->atmos->Stokes) && rh->options->input.old_background)
 		return Fail(rh, RH_E_INPUT, who,
 					"OLD_BACKGROUND = TRUE (storage.background.reuse) cannot be used in ray mode with a"
 					" moving or polarized atmosphere: the background of the ray is angle dependent,"
 					" the ray run computes and writes it itself and keeps no brs.out for it (the brs.out of the"
 					" main run holds another set of directions). Set OLD_BACKGROUND = FALSE");
-	if (rh->atmos->moving || rh->atmos->Stokes || rh->model->input.background_store == BG_STORE_MEMORY) {
-		if (rh->model->input.background_store == BG_STORE_FILE)
-			strcpy(rh->model->input.background_File, rh->model->input.background_ray_File);
+	if (rh->atmos->moving || rh->atmos->Stokes || rh->options->input.background_store == BG_STORE_MEMORY) {
+		if (rh->options->input.background_store == BG_STORE_FILE)
+			strcpy(rh->options->input.background_File, rh->options->input.background_ray_File);
 		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = FALSE));
 	} else {
 		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = TRUE));
@@ -262,7 +262,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 			RHStore *st = backgroundEnsureStore(rh);
 
 			if (st == NULL) return backgroundNoStore(rh, who);
-			RH_TRY(st->ops->attach_reuse(rh, st, rh->model->input.background_File, who, TRUE));
+			RH_TRY(st->ops->attach_reuse(rh, st, rh->options->input.background_File, who, TRUE));
 		}
 	}
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver->geometry));

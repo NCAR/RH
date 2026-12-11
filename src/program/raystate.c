@@ -158,13 +158,13 @@ static char *retarget(const Block b[NBLOCKS], const void *pointer)
 static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
 {
 	const char  routineName[] = "rhRayStateFrom";
-	const char *inputFrom     = (const char *) &mstate->model->input;
+	const char *inputFrom     = (const char *) &mstate->options->input;
 	Block       blocks[NBLOCKS];
 	int         n;
 
 	stateBlocks(blocks, mstate, ray);
 
-	ray->model->input = mstate->model->input;
+	ray->options->input = mstate->options->input;
 
 	/* --- The target of the keyword outside model.input. The values
 		   derived from the options (the rays, H_LTE, the threads...) are
@@ -246,7 +246,7 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 		   says of restarts, stores and outputs. A ray of files (ray mode
 		   with [[output.rays]]) is what the configuration says -- --- */
 
-	InputData *in = &ray->model->input;
+	InputData *in = &ray->options->input;
 
 	o->outputStats = FALSE; /* the main state writes the statistics */
 	if (!fromState) return RH_OK;
@@ -448,7 +448,7 @@ rh_status rhRestartJ(RHState *ray, const RHState *from)
 	const Radiation *f             = &from->solver->radiation;
 	size_t           Nvalues       = (size_t) ray->model->spectrum.Nspect * (size_t) ray->atmos->Nspace;
 
-	if (ray->model->NPRDactive > 0 && ray->model->input.PRD_angle_dep == PRD_ANGLE_DEP)
+	if (ray->model->NPRDactive > 0 && ray->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
 		return Fail(ray, RH_E_INPUT, routineName,
 					"A ray from the state of a main run with prd.angle_dependence = \"full\" and active PRD lines needs its"
 					" angle-dependent intensities, which are not taken from the state yet (N-78)");
@@ -457,16 +457,16 @@ rh_status rhRestartJ(RHState *ray, const RHState *from)
 					"The wavelength grid (%d) or the atmosphere (%d points) of the main run is not that of the ray state"
 					" (%d, %d)",
 					from->model->spectrum.Nspect, from->atmos->Nspace, ray->model->spectrum.Nspect, ray->atmos->Nspace);
-	if (f->J == NULL || (ray->model->input.backgr_pol && f->J20 == NULL))
+	if (f->J == NULL || (ray->options->input.backgr_pol && f->J20 == NULL))
 		return Fail(ray, RH_E_STATE, routineName, "The main run has no mean intensity (J, J20) to lend");
 
 	releaseJRestart(ray);
 	r->J_lent      = TRUE;
 	r->J_restart   = f->J;
-	r->J20_restart = (ray->model->input.backgr_pol) ? f->J20 : NULL;
+	r->J20_restart = (ray->options->input.backgr_pol) ? f->J20 : NULL;
 
 	freeMatrixClear(ray, (void ***) &r->Jgas_restart);
-	if (ray->model->NPRDactive > 0 && ray->model->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
+	if (ray->model->NPRDactive > 0 && ray->options->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 		if (f->Jgas == NULL) return Fail(ray, RH_E_STATE, routineName, "The main run has no Jgas to copy");
 		RH_TRY(allocMatrixDouble(ray, ray->model->spectrum.Nspect, ray->atmos->Nspace, &r->Jgas_restart));
 		memcpy(&r->Jgas_restart[0][0], &f->Jgas[0][0], Nvalues * sizeof(double));

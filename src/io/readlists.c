@@ -51,9 +51,9 @@ rh_status readSpeciesLists(RHState *rh)
 
 	optionsFree(rh->options); /* what an earlier read left */
 
-	RH_TRY(readSpeciesList(rh, "readAtomicModels", rh->model->input.atoms_input, TRUE,
+	RH_TRY(readSpeciesList(rh, "readAtomicModels", rh->options->input.atoms_input, TRUE,
 						   &rh->options->atoms));
-	RH_TRY(readSpeciesList(rh, "readMolecularModels", rh->model->input.molecules_input, FALSE,
+	RH_TRY(readSpeciesList(rh, "readMolecularModels", rh->options->input.molecules_input, FALSE,
 						   &rh->options->molecules));
 	return readKuruczList(rh);
 }
@@ -130,15 +130,15 @@ static rh_status readKuruczList(RHState *rh)
 	int         size = 0, length;
 	FILE       *fp;
 
-	kurucz->named = (strcmp(rh->model->input.KuruczData, "none") != 0);
+	kurucz->named = (strcmp(rh->options->input.KuruczData, "none") != 0);
 	if (!kurucz->named) return RH_OK;
 
-	if ((fp = fopen(rh->model->input.KuruczData, "r")) == NULL) {
+	if ((fp = fopen(rh->options->input.KuruczData, "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s",
-					rh->model->input.KuruczData);
+					rh->options->input.KuruczData);
 	}
 	for (;;) {
-		rh_status status = getLineOrEOF(rh, fp, rh->model->input.KuruczData, COMMENT_CHAR, listName, &length);
+		rh_status status = getLineOrEOF(rh, fp, rh->options->input.KuruczData, COMMENT_CHAR, listName, &length);
 
 		if (status != RH_OK) {
 			fclose(fp);

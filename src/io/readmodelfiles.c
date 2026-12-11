@@ -370,7 +370,7 @@ rh_status rhReadModelFiles(RHState *rh)
 		   an earlier call is freed first. The line lists are read in
 		   the order of the list file -- ----------------------------- */
 
-	const InputData *in = &rh->model->input;
+	const InputData *in = &rh->options->input;
 	ModelFiles      *f  = &rh->model->files;
 	char             inputLine[KURUCZ_RECORD_LENGTH + 1];
 	int              n;

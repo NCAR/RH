@@ -52,10 +52,10 @@ const char *dataLegacyDir(void)
 
 char *dataPathField(RHState *rh, const DataPath *p)
 {
-	if (p->barklem >= 0) return rh->model->input.BarklemData[p->barklem];
-	if (!strcmp(p->keyword, "KURUCZ_PF_DATA")) return rh->model->input.pfData;
-	if (!strcmp(p->keyword, "HMINUS_BF_DATA")) return rh->model->input.HminusBfData;
-	return rh->model->input.GauntFfData;
+	if (p->barklem >= 0) return rh->options->input.BarklemData[p->barklem];
+	if (!strcmp(p->keyword, "KURUCZ_PF_DATA")) return rh->options->input.pfData;
+	if (!strcmp(p->keyword, "HMINUS_BF_DATA")) return rh->options->input.HminusBfData;
+	return rh->options->input.GauntFfData;
 }
 
 const char *dataPathValue(const RHState *rh, const DataPath *p)
@@ -88,7 +88,7 @@ void dataLegacyDefaults(RHState *rh)
 	/* --- NON_ICE reads the file a run writes, in the working directory
 		   (B-105: the legacy front end has no keyword for the name) -- */
 
-	snprintf(rh->model->input.nonIceFile, sizeof(rh->model->input.nonIceFile), "%s", MOLECULAR_CONCENTRATION_FILE);
+	snprintf(rh->options->input.nonIceFile, sizeof(rh->options->input.nonIceFile), "%s", MOLECULAR_CONCENTRATION_FILE);
 	for (n = 0; n < DATA_NPATHS; n++) {
 		const DataPath *p = &dataPaths[n];
 		char           *path;

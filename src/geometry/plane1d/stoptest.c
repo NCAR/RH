@@ -148,7 +148,7 @@ int main(int argc, char *argv[])
 	/* --- This driver's poll in place of STOP_RH --  -------------- */
 
 	SetStopPoll(rh, testPoll, &test);
-	status = Iterate(rh, rh->model->input.NmaxIter, rh->model->input.iterLimit);
+	status = Iterate(rh, rh->options->input.NmaxIter, rh->options->input.iterLimit);
 	printf("stoptest: Iterate returned %s; polls: boundary %ld, between G %ld,"
 		   " in sweep %ld; Nspect %d\n",
 		   (status == RH_OK) ? "RH_OK" : (status == RH_E_STOPPED) ? "RH_E_STOPPED"

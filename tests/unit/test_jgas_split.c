@@ -136,8 +136,8 @@ int main(void)
 	}
 	CHECK(nprd > 20 && nprd < NWAVE - 20, "%d wavelengths with a PRD line", nprd);
 
-	rh->solver->radiation.Jgas      = matrix_double(rh, NWAVE, NSPACE);
-	rh->model->input.prdh_limit_mem = FALSE;
+	rh->solver->radiation.Jgas        = matrix_double(rh, NWAVE, NSPACE);
+	rh->options->input.prdh_limit_mem = FALSE;
 	CHECK(initPRDhTables(rh) == RH_OK, "initPRDhTables failed: %s", rh->error.message);
 	CHECK_OK(initJgasRows(rh, isPRD));
 	{

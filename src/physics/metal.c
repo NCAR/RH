@@ -244,7 +244,7 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 			chi[k] = 0.0;
 			eta[k] = 0.0;
 		}
-		if (rh->model->input.magneto_optical)
+		if (rh->options->input.magneto_optical)
 			for (k = 0; k < 3 * rh->atmos->Nspace; k++) chip[k] = 0.0;
 	}
 	/* --- Reset the used tags in the linelist --        -------------- */

@@ -50,8 +50,8 @@ int main(void)
 	rh->atmos->Nspace         = NSPACE;
 	rh->atmos->T              = T;
 	rh->atmos->ne             = ne;
-	strcpy(rh->model->input.GauntFfData, RH_SOURCE_DIR "/Atoms/gauntff.dat");
-	strcpy(rh->model->input.HminusBfData, RH_SOURCE_DIR "/Atoms/Hminus_bf.ecsv");
+	strcpy(rh->options->input.GauntFfData, RH_SOURCE_DIR "/Atoms/gauntff.dat");
+	strcpy(rh->options->input.HminusBfData, RH_SOURCE_DIR "/Atoms/Hminus_bf.ecsv");
 	CHECK(log != NULL, "%s", "tmpfile");
 	rh->commandline.logfile = log;
 	CHECK(rhReadData(rh) == RH_OK, "rhReadData failed: %s", rh->error.message);

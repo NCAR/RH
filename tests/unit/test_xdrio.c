@@ -212,7 +212,7 @@ static void testJgasFile(void)
 	Radiation  *rad  = &rh->solver->radiation;
 	int         nspect, k, nopen = openFds();
 	struct stat sb;
-	char       *save = strdup(rh->model->input.spectrum_output);
+	char       *save = strdup(rh->options->input.spectrum_output);
 
 	rh->model->spectrum.Nspect = NSPECT;
 	rh->atmos->Nspace          = NSPACE;
@@ -221,26 +221,26 @@ static void testJgasFile(void)
 	rad->Jgas = Jgas;
 
 	/* each condition of the write alone keeps the file from being made */
-	strcpy(rh->model->input.spectrum_output, "spectrum.out");
-	strcpy(rh->model->input.JgasFile, "Jgas.dat");
-	rad->updateJ                   = TRUE;
-	rh->model->NPRDactive          = 1;
-	rh->model->input.PRD_angle_dep = PRD_ANGLE_APPROX;
-	rad->updateJ                   = FALSE;
+	strcpy(rh->options->input.spectrum_output, "spectrum.out");
+	strcpy(rh->options->input.JgasFile, "Jgas.dat");
+	rad->updateJ                     = TRUE;
+	rh->model->NPRDactive            = 1;
+	rh->options->input.PRD_angle_dep = PRD_ANGLE_APPROX;
+	rad->updateJ                     = FALSE;
 	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite without updateJ");
 	rad->updateJ          = TRUE;
 	rh->model->NPRDactive = 0;
 	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite without PRD lines");
-	rh->model->NPRDactive          = 1;
-	rh->model->input.PRD_angle_dep = PRD_ANGLE_DEP;
+	rh->model->NPRDactive            = 1;
+	rh->options->input.PRD_angle_dep = PRD_ANGLE_DEP;
 	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite with angle dependence full");
-	rh->model->input.PRD_angle_dep = PRD_ANGLE_APPROX;
-	strcpy(rh->model->input.spectrum_output, "none");
+	rh->options->input.PRD_angle_dep = PRD_ANGLE_APPROX;
+	strcpy(rh->options->input.spectrum_output, "none");
 	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite with no spectrum output");
-	strcpy(rh->model->input.spectrum_output, "spectrum.out");
-	rh->model->input.JgasFile[0] = '\0'; /* output.jgas_file absent (Q-78 c) */
+	strcpy(rh->options->input.spectrum_output, "spectrum.out");
+	rh->options->input.JgasFile[0] = '\0'; /* output.jgas_file absent (Q-78 c) */
 	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite with no Jgas file named");
-	strcpy(rh->model->input.JgasFile, "Jgas.dat");
+	strcpy(rh->options->input.JgasFile, "Jgas.dat");
 
 	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) == 0 &&
 			  sb.st_size == (off_t) (NSPECT * NSPACE * sizeof(double)),
@@ -248,11 +248,11 @@ static void testJgasFile(void)
 	CHECK(openFds() == nopen, "%s", "jgasWrite leaves a file open");
 
 	/* the restart: not asked for, not the approximation, no file, then the file */
-	rad->Jgas                           = NULL;
-	rh->commandline.restartJgas         = FALSE;
-	rh->model->input.JgasRestartFile[0] = '\0';
+	rad->Jgas                             = NULL;
+	rh->commandline.restartJgas           = FALSE;
+	rh->options->input.JgasRestartFile[0] = '\0';
 	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart == NULL, "%s", "jgasReadRestart not asked for (no name)");
-	strcpy(rh->model->input.JgasRestartFile, "Jgas.dat");
+	strcpy(rh->options->input.JgasRestartFile, "Jgas.dat");
 	rh->commandline.restartJgas = TRUE;
 	rh->model->NPRDactive       = 0;
 	CHECK(jgasReadRestart(rh) == RH_OK && rad->Jgas_restart == NULL, "%s", "jgasReadRestart without PRD lines");
@@ -284,7 +284,7 @@ static void testJgasFile(void)
 	rad->updateJ                = FALSE;
 	rh->commandline.restartJgas = FALSE;
 	rh->model->NPRDactive       = 0;
-	strcpy(rh->model->input.spectrum_output, save);
+	strcpy(rh->options->input.spectrum_output, save);
 	free(save);
 	freeMatrix(rh, (void **) Jgas);
 }
@@ -307,25 +307,25 @@ static void testRestartFiles(void)
 	int             saveNPRD = rh->model->NPRDactive;
 
 	for (k = 0; k < NSPECT * NSPACE; k++) values[k] = 0.5 + k;
-	rh->model->NPRDactive            = 0; /* no Jgas, no Imu */
-	rh->model->input.startJ          = OLD_J;
-	rh->model->input.JRestartFile[0] = '\0';
-	rad->updateJ                     = TRUE;
+	rh->model->NPRDactive              = 0; /* no Jgas, no Imu */
+	rh->options->input.startJ          = OLD_J;
+	rh->options->input.JRestartFile[0] = '\0';
+	rad->updateJ                       = TRUE;
 	expectError(rhReadRestart(rh), RH_E_INPUT, "rhReadRestart", "needs the J file of the earlier run (restart.j_file)",
 				nopen, "a restart without a J file name");
-	strcpy(rh->model->input.JFile, "J.test");
-	strcpy(rh->model->input.JRestartFile, "J.test");
+	strcpy(rh->options->input.JFile, "J.test");
+	strcpy(rh->options->input.JRestartFile, "J.test");
 
 	expectError(rhReadRestart(rh), RH_E_DATA, "rhReadRestart", "Unable to open input file J.test with permission r+", nopen,
 				"J.dat missing");
 
 	/* the file written is not the one read (Q-77 c): the restart file is only read */
-	strcpy(rh->model->input.JFile, "J.other");
+	strcpy(rh->options->input.JFile, "J.other");
 	CHECK(rhReadRestart(rh) == RH_E_DATA && strstr(rh->error.message, "input file J.test with permission r") != NULL &&
 			  strstr(rh->error.message, "r+") == NULL,
 		  "%s", "J.dat missing, another file written: permission r");
 	ClearError(rh);
-	strcpy(rh->model->input.JFile, "J.test");
+	strcpy(rh->options->input.JFile, "J.test");
 	rad->updateJ = FALSE;
 	CHECK(rhReadRestart(rh) == RH_E_DATA && strstr(rh->error.message, "permission r") != NULL &&
 			  strstr(rh->error.message, "r+") == NULL,
@@ -347,15 +347,15 @@ static void testRestartFiles(void)
 	/* --- The Imu of an earlier run needs its name when PRD lines are active
 		   and the angle dependence is full (a TOML restart without imu_file) --- */
 
-	rh->model->NPRDactive              = 1;
-	rh->model->input.PRD_angle_dep     = PRD_ANGLE_DEP;
-	rh->model->input.ImuRestartFile[0] = '\0';
+	rh->model->NPRDactive                = 1;
+	rh->options->input.PRD_angle_dep     = PRD_ANGLE_DEP;
+	rh->options->input.ImuRestartFile[0] = '\0';
 	expectError(rhReadRestart(rh), RH_E_INPUT, "rhReadRestart", "(restart.imu_file)", nopen, "no name for the Imu");
-	rh->model->NPRDactive          = 0;
-	rh->model->input.PRD_angle_dep = PRD_ANGLE_AVER;
+	rh->model->NPRDactive            = 0;
+	rh->options->input.PRD_angle_dep = PRD_ANGLE_AVER;
 	freeMatrixClear(rh, (void ***) &rad->J_restart);
 
-	rh->model->input.backgr_pol = TRUE;
+	rh->options->input.backgr_pol = TRUE;
 	expectError(rhReadRestart(rh), RH_E_DATA, "rhReadRestart", "Unable to open input file J20.out with permission r+", nopen,
 				"J20.out missing");
 	writeBytes("J20.out", values, sizeof(values));
@@ -363,7 +363,7 @@ static void testRestartFiles(void)
 	CHECK(rad->J20_restart != NULL && rad->J20_restart[2][1] == values[2 * NSPACE + 1], "%s", "J20_restart values");
 	freeMatrixClear(rh, (void ***) &rad->J_restart);
 	freeMatrixClear(rh, (void ***) &rad->J20_restart);
-	rh->model->input.backgr_pol = FALSE;
+	rh->options->input.backgr_pol = FALSE;
 	remove("J.test");
 	remove("J20.out");
 
@@ -394,17 +394,17 @@ static void testRestartFiles(void)
 	rh->model->atoms      = &atom;
 	rh->model->Natom      = 1;
 	rh->model->NPRDactive = 1;
-	strcpy(rh->model->input.radrateFile, "none");
+	strcpy(rh->options->input.radrateFile, "none");
 	atom.Nprd = 0;
 	CHECK(!radrateRestartNeeded(rh, &atom), "%s", "no rates without RADRATE_OUTPUT and PRD lines");
 	atom.Nprd = 1;
 	CHECK(radrateRestartNeeded(rh, &atom), "%s", "rates with PRD lines");
 	atom.Nprd = 0;
-	strcpy(rh->model->input.radrateFile, "radrate.out");
+	strcpy(rh->options->input.radrateFile, "radrate.out");
 	CHECK(radrateRestartNeeded(rh, &atom), "%s", "rates with RADRATE_OUTPUT");
-	rh->model->input.startJ = NEW_J;
+	rh->options->input.startJ = NEW_J;
 	CHECK(!radrateRestartNeeded(rh, &atom), "%s", "no rates without a restart");
-	rh->model->input.startJ = OLD_J;
+	rh->options->input.startJ = OLD_J;
 
 	expectError(rhReadRadrateRestart(rh), RH_E_DATA, "readRadRate", "Unable to open input file radrate.H.out", nopen,
 				"radiative rates missing");
@@ -453,7 +453,7 @@ static void testRestartFiles(void)
 	rh->model->atoms                                             = NULL;
 	rh->model->Natom                                             = 0;
 	rh->model->NPRDactive                                        = saveNPRD;
-	rh->model->input.startJ                                      = NEW_J;
+	rh->options->input.startJ                                    = NEW_J;
 	(void) nspect;
 }
 
@@ -489,16 +489,16 @@ static void testImuRestart(void)
 		as[nspect].Nactiveatomrt = &Nrt[nspect];
 		as[nspect].art           = &arts[nspect];
 	}
-	rh->model->spectrum.as         = as;
-	rh->model->Nactiveatom         = 1;
-	rh->model->rays.Nrays          = NRAYS;
-	rh->model->NPRDactive          = 1;
-	rh->model->input.PRD_angle_dep = PRD_ANGLE_DEP;
-	rh->model->input.imu_store     = IMU_STORE_MEMORY;
-	rh->model->input.startJ        = OLD_J;
-	strcpy(rh->model->input.JFile, "J.test");
-	strcpy(rh->model->input.JRestartFile, "J.test");
-	strcpy(rh->model->input.ImuRestartFile, IMU_FILENAME);
+	rh->model->spectrum.as           = as;
+	rh->model->Nactiveatom           = 1;
+	rh->model->rays.Nrays            = NRAYS;
+	rh->model->NPRDactive            = 1;
+	rh->options->input.PRD_angle_dep = PRD_ANGLE_DEP;
+	rh->options->input.imu_store     = IMU_STORE_MEMORY;
+	rh->options->input.startJ        = OLD_J;
+	strcpy(rh->options->input.JFile, "J.test");
+	strcpy(rh->options->input.JRestartFile, "J.test");
+	strcpy(rh->options->input.ImuRestartFile, IMU_FILENAME);
 	rad->updateJ = FALSE;
 	CHECK(imuRowCount(rh) == NROWS, "%s", "imuRowCount of the test spectrum");
 
@@ -538,10 +538,10 @@ static void testImuRestart(void)
 		   it was; the same names, and ray mode, leave the file to the store -- */
 
 	imuStoreDestroy(&rad->imu_store);
-	rh->model->input.imu_store = IMU_STORE_FILE;
-	rh->solver->factories.imu  = fileImuStoreCreate;
-	rad->updateJ               = TRUE;
-	strcpy(rh->model->input.ImuRestartFile, "Imu.old");
+	rh->options->input.imu_store = IMU_STORE_FILE;
+	rh->solver->factories.imu    = fileImuStoreCreate;
+	rad->updateJ                 = TRUE;
+	strcpy(rh->options->input.ImuRestartFile, "Imu.old");
 	writeBytes("Imu.old", rows, sizeof(rows));
 	CHECK(imuRestartFills(rh), "%s", "the file store of a restart under another name is filled by the program");
 	CHECK_OK(rhReadRestart(rh));
@@ -559,9 +559,9 @@ static void testImuRestart(void)
 		if (fp != NULL) fclose(fp);
 		CHECK(n == sizeof(rows) && !memcmp(back, rows, sizeof(rows)), "%s", "the restart file is as it was");
 	}
-	strcpy(rh->model->input.ImuRestartFile, IMU_FILENAME);
+	strcpy(rh->options->input.ImuRestartFile, IMU_FILENAME);
 	CHECK(!imuRestartFills(rh), "%s", "the file store of a restart under its own name opens the file itself");
-	strcpy(rh->model->input.ImuRestartFile, "Imu.old");
+	strcpy(rh->options->input.ImuRestartFile, "Imu.old");
 	rad->updateJ = FALSE;
 	CHECK(!imuRestartFills(rh), "%s", "ray mode reads the restart file in place");
 	rad->updateJ              = TRUE;
@@ -571,15 +571,15 @@ static void testImuRestart(void)
 
 	imuStoreDestroy(&rad->imu_store);
 	CHECK(openFds() == nopen, "%s", "rhReadRestart into a file store left a file open once the store is closed");
-	rh->model->input.imu_store = IMU_STORE_MEMORY;
+	rh->options->input.imu_store = IMU_STORE_MEMORY;
 	freeMatrixClear(rh, (void ***) &rad->J_restart);
 	remove("J.test");
-	rh->model->spectrum.as         = save_as;
-	rh->model->Nactiveatom         = save_Nactive;
-	rh->model->rays.Nrays          = save_Nrays;
-	rh->model->NPRDactive          = 0;
-	rh->model->input.PRD_angle_dep = PRD_ANGLE_AVER;
-	rh->model->input.startJ        = NEW_J;
+	rh->model->spectrum.as           = save_as;
+	rh->model->Nactiveatom           = save_Nactive;
+	rh->model->rays.Nrays            = save_Nrays;
+	rh->model->NPRDactive            = 0;
+	rh->options->input.PRD_angle_dep = PRD_ANGLE_AVER;
+	rh->options->input.startJ        = NEW_J;
 }
 
 static void testJ(void)
@@ -611,20 +611,20 @@ static void testOutputPath(void)
 	char dir[MAX_VALUE_LENGTH];
 	int  toml = rh->options->toml;
 
-	strcpy(dir, rh->model->input.outputDir);
-	rh->model->input.outputDir[0] = '\0';
+	strcpy(dir, rh->options->input.outputDir);
+	rh->options->input.outputDir[0] = '\0';
 	CHECK(rhOutputPath(rh, "t", "spectrum.out", path, sizeof(path)) == RH_OK && !strcmp(path, "spectrum.out"), "%s",
 		  "rhOutputPath without a directory");
-	strcpy(rh->model->input.outputDir, ".");
+	strcpy(rh->options->input.outputDir, ".");
 	CHECK(rhOutputPath(rh, "t", "J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J.dat"), "%s",
 		  "rhOutputPath with dir = \".\": the name as it is");
-	strcpy(rh->model->input.outputDir, "./");
+	strcpy(rh->options->input.outputDir, "./");
 	CHECK(rhOutputPath(rh, "t", "J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J.dat"), "%s",
 		  "rhOutputPath with dir = \"./\": the name as it is");
-	strcpy(rh->model->input.outputDir, "out");
+	strcpy(rh->options->input.outputDir, "out");
 	CHECK(rhOutputPath(rh, "t", "spectrum.out", path, sizeof(path)) == RH_OK && !strcmp(path, "out/spectrum.out"), "%s",
 		  "rhOutputPath with a directory");
-	strcpy(rh->model->input.outputDir, "out/");
+	strcpy(rh->options->input.outputDir, "out/");
 	CHECK(rhOutputPath(rh, "t", "J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "out/J.dat"), "%s",
 		  "rhOutputPath with a trailing slash");
 	CHECK(rhOutputPath(rh, "t", "/abs/J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "/abs/J.dat"), "%s",
@@ -640,7 +640,7 @@ static void testOutputPath(void)
 	CHECK(rhJ20Path(rh, "t", "out/J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J20.out"), "%s",
 		  "rhJ20Path of a keyword file: the working directory, as before");
 	rh->options->toml = toml;
-	strcpy(rh->model->input.outputDir, dir);
+	strcpy(rh->options->input.outputDir, dir);
 }
 
 /* --- The same-file skip of the analysis copy of the index (Q-78 c): the
@@ -654,9 +654,9 @@ static void testIndexCopySkip(void)
 	char                 dir[MAX_VALUE_LENGTH];
 	struct stat          st;
 	int                  k, nopen = openFds();
-	enum BackgroundStore store  = rh->model->input.background_store;
-	bool_t               brs    = rh->model->input.outputBRS;
-	bool_t               metals = rh->model->input.outputMetals, molecules = rh->model->input.outputMolecules;
+	enum BackgroundStore store  = rh->options->input.background_store;
+	bool_t               brs    = rh->options->input.outputBRS;
+	bool_t               metals = rh->options->input.outputMetals, molecules = rh->options->input.outputMolecules;
 
 	writeBytes("brs.out", "x", 1);
 	chmod("brs.out", 0444);
@@ -665,26 +665,26 @@ static void testIndexCopySkip(void)
 		unlink("brs.out");
 		return;
 	}
-	strcpy(dir, rh->model->input.outputDir);
-	rh->model->input.background_store = BG_STORE_FILE;
-	rh->model->input.outputBRS        = TRUE;
-	rh->model->input.outputMetals     = FALSE;
-	rh->model->input.outputMolecules  = FALSE;
+	strcpy(dir, rh->options->input.outputDir);
+	rh->options->input.background_store = BG_STORE_FILE;
+	rh->options->input.outputBRS        = TRUE;
+	rh->options->input.outputMetals     = FALSE;
+	rh->options->input.outputMolecules  = FALSE;
 	CHECK_OK(rhAttachAnalysisWriter(rh));
 	for (k = 0; k < 3; k++) {
-		strcpy(rh->model->input.outputDir, dirs[k]);
+		strcpy(rh->options->input.outputDir, dirs[k]);
 		CHECK(rh->solver->analysis.write(rh) == RH_OK, "the index copy is the store's brs.out (dir \"%s\"): not written again",
 			  dirs[k]);
 		if (Failed(rh)) ClearError(rh);
 	}
 	CHECK(stat("brs.out", &st) == 0 && st.st_size == 1, "%s", "brs.out as the store left it");
 	CHECK(openFds() == nopen, "%s", "the index copy skip leaves no file open");
-	strcpy(rh->model->input.outputDir, dir);
-	rh->model->input.background_store = store;
-	rh->model->input.outputBRS        = brs;
-	rh->model->input.outputMetals     = metals;
-	rh->model->input.outputMolecules  = molecules;
-	rh->solver->analysis.write        = NULL;
+	strcpy(rh->options->input.outputDir, dir);
+	rh->options->input.background_store = store;
+	rh->options->input.outputBRS        = brs;
+	rh->options->input.outputMetals     = metals;
+	rh->options->input.outputMolecules  = molecules;
+	rh->solver->analysis.write          = NULL;
 	chmod("brs.out", 0644);
 	unlink("brs.out");
 }
@@ -696,16 +696,16 @@ static void testCheckOutputDir(void)
 	char dir[MAX_VALUE_LENGTH];
 	int  nopen = openFds();
 
-	strcpy(dir, rh->model->input.outputDir);
-	rh->model->input.outputDir[0] = '\0';
+	strcpy(dir, rh->options->input.outputDir);
+	rh->options->input.outputDir[0] = '\0';
 	CHECK(rhCheckOutputDir(rh) == RH_OK, "%s", "no output.dir: nothing to check");
-	strcpy(rh->model->input.outputDir, ".");
+	strcpy(rh->options->input.outputDir, ".");
 	CHECK(rhCheckOutputDir(rh) == RH_OK, "%s", "output.dir = \".\"");
-	strcpy(rh->model->input.outputDir, "nodir");
+	strcpy(rh->options->input.outputDir, "nodir");
 	expectError(rhCheckOutputDir(rh), RH_E_INPUT, "rhCheckOutputDir", "output.dir \"nodir\" does not exist", nopen,
 				"a missing output.dir");
 	writeBytes("afile", "x", 1);
-	strcpy(rh->model->input.outputDir, "afile");
+	strcpy(rh->options->input.outputDir, "afile");
 	expectError(rhCheckOutputDir(rh), RH_E_INPUT, "rhCheckOutputDir", "output.dir \"afile\" is not a directory", nopen,
 				"an output.dir that is a file");
 	unlink("afile");
@@ -713,20 +713,20 @@ static void testCheckOutputDir(void)
 	if (access("rodir", W_OK) == 0) {
 		printf("  (rodir stays writable for this user: the not-writable case is not tested)\n");
 	} else {
-		strcpy(rh->model->input.outputDir, "rodir");
+		strcpy(rh->options->input.outputDir, "rodir");
 		expectError(rhCheckOutputDir(rh), RH_E_INPUT, "rhCheckOutputDir", "output.dir \"rodir\" is not writable", nopen,
 					"a read-only output.dir");
 
 		/* --- No output.dir: the working directory is the one (B-119) -- */
 
-		rh->model->input.outputDir[0] = '\0';
+		rh->options->input.outputDir[0] = '\0';
 		CHECK(chdir("rodir") == 0, "%s", "chdir to the read-only directory");
 		expectError(rhCheckOutputDir(rh), RH_E_INPUT, "rhCheckOutputDir", "output directory \".\" is not writable", nopen,
 					"a read-only working directory");
 		CHECK(chdir("..") == 0, "%s", "chdir back");
 	}
 	rmdir("rodir");
-	strcpy(rh->model->input.outputDir, dir);
+	strcpy(rh->options->input.outputDir, dir);
 }
 
 static void testReadB(void)
@@ -737,18 +737,18 @@ static void testReadB(void)
 	FILE     *fp;
 	XDR       xdrs;
 
-	strcpy(rh->model->input.Stokes_input, "none");
+	strcpy(rh->options->input.Stokes_input, "none");
 	CHECK(readB(rh, NSPACE, &field) == RH_OK && !field.present && field.B == NULL, "%s",
 		  "readB of \"none\"");
 
-	strcpy(rh->model->input.Stokes_input, MISSING);
+	strcpy(rh->options->input.Stokes_input, MISSING);
 	expectError(readB(rh, NSPACE, &field), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
 				nopen, "magnetic field missing");
 	CHECK(!field.present && field.B == NULL, "%s", "a field that did not open is present");
 
 	writeBytes("empty.B", "", 0);
-	strcpy(rh->model->input.Stokes_input, "empty.B");
-	rh->model->input.xdr_endian = FALSE;
+	strcpy(rh->options->input.Stokes_input, "empty.B");
+	rh->options->input.xdr_endian = FALSE;
 	expectError(readB(rh, NSPACE, &field), RH_E_DATA, "readB",
 				"Unable to read from input file empty.B", nopen, "magnetic field empty");
 	CHECK(!field.present && field.B == NULL && field.gamma_B == NULL && field.chi_B == NULL, "%s",
@@ -759,7 +759,7 @@ static void testReadB(void)
 
 	for (k = 0; k < 3 * NSPACE; k++) values[k] = 0.125 * (k + 1);
 	writeBytes("native.B", (const char *) values, sizeof(values));
-	strcpy(rh->model->input.Stokes_input, "native.B");
+	strcpy(rh->options->input.Stokes_input, "native.B");
 	CHECK(readB(rh, NSPACE, &field) == RH_OK && field.present, "%s", "native field not read");
 	CHECK(field.B[0] == values[0] && field.gamma_B[NSPACE - 1] == values[2 * NSPACE - 1] &&
 			  field.chi_B[1] == values[2 * NSPACE + 1],
@@ -774,8 +774,8 @@ static void testReadB(void)
 		xdr_destroy(&xdrs);
 		fclose(fp);
 	}
-	strcpy(rh->model->input.Stokes_input, "xdr.B");
-	rh->model->input.xdr_endian = TRUE;
+	strcpy(rh->options->input.Stokes_input, "xdr.B");
+	rh->options->input.xdr_endian = TRUE;
 	CHECK(readB(rh, NSPACE, &field) == RH_OK && field.present, "%s", "XDR field not read");
 	CHECK(field.B[2] == values[2] && field.gamma_B[0] == values[NSPACE] &&
 			  field.chi_B[NSPACE - 1] == values[3 * NSPACE - 1],
@@ -794,20 +794,20 @@ static void testOthers(void)
 	initAtom(&atom);
 	atom.index = 1; /* its own solver record (Q-66) */
 	strcpy(atom.ID, "H ");
-	strcpy(rh->model->input.radrateFile, "radrate.out");
+	strcpy(rh->options->input.radrateFile, "radrate.out");
 
 	expectError(readBRS(rh, "readBRS", "background.dat", FALSE), RH_E_DATA, "readBRS", "Unable to open input file brs.out", nopen,
 				"brs.out missing");
 	expectError(writeMolecules(rh, MISSING), RH_E_DATA, "writeMolecules",
 				"Unable to open output file " MISSING, nopen, "molecules not written");
 
-	strcpy(rh->model->input.atmos_output, MISSING);
+	strcpy(rh->options->input.atmos_output, MISSING);
 	expectError(writeAtmos(rh), RH_E_DATA, "writeAtmos",
 				"Unable to open output file " MISSING, nopen, "atmosphere not written");
-	strcpy(rh->model->input.spectrum_output, MISSING);
+	strcpy(rh->options->input.spectrum_output, MISSING);
 	expectError(writeSpectrum(rh), RH_E_DATA, "writeSpectrum",
 				"Unable to open output file " MISSING, nopen, "spectrum not written");
-	strcpy(rh->model->input.opac_output, MISSING);
+	strcpy(rh->options->input.opac_output, MISSING);
 	expectError(writeOpacity(rh), RH_E_DATA, "writeOpacity",
 				"Unable to open output file " MISSING, nopen, "opacities not written");
 }

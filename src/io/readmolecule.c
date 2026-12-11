@@ -632,7 +632,7 @@ rh_status readMolecularModels(RHState *rh)
 	if (rh->model->Nmolecule < 1) {
 		result = Fail(rh, RH_E_INPUT, routineName, "Number of molecules in %.200s is %d: the list must contain"
 												   " at least H2, as the first molecule",
-					  rh->model->input.molecules_input, rh->model->Nmolecule);
+					  rh->options->input.molecules_input, rh->model->Nmolecule);
 		goto failed;
 	}
 
@@ -691,7 +691,7 @@ rh_status readMolecularModels(RHState *rh)
 
 		if (n == 0 && strcmp(moleculeID, "H2") != 0) {
 			result = Fail(rh, RH_E_INPUT, routineName, "The first molecule in %.200s must be H2, not %s (%.200s)",
-						  rh->model->input.molecules_input, moleculeID, entry->file);
+						  rh->options->input.molecules_input, moleculeID, entry->file);
 			goto failed;
 		}
 		/* --- Check for duplicate molecule IDs --         -------------- */
@@ -758,7 +758,7 @@ rh_status readMolecularModels(RHState *rh)
 	if (rh->model->H2 != &rh->model->molecules[0]) {
 		result = Fail(rh, RH_E_INPUT, routineName, "%.200s: the first molecule must be the only model with ID"
 												   " H2 (found %s)",
-					  rh->model->input.molecules_input,
+					  rh->options->input.molecules_input,
 					  (rh->model->H2 == NULL) ? "none" : "another one later in the list");
 		goto failed;
 	}

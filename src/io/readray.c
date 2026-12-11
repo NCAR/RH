@@ -233,7 +233,7 @@ rh_status readRayInput(RHState *rh)
 	/* --- The 1-D program writes a table of the spectrum when the
 		   field is not read as XDR (it had no other switch) -- ----- */
 
-	ray->ascii_table = (rh->model->topology == ONE_D_PLANE && !rh->model->input.xdr_endian);
+	ray->ascii_table = (rh->model->topology == ONE_D_PLANE && !rh->options->input.xdr_endian);
 	return RH_OK;
 
 failed:

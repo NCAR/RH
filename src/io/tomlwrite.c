@@ -174,7 +174,7 @@ void tomlDescribeSimple(const RHState *rh, const RHState *dflt, const KeyDef *kd
 
 int tomlMethodMask(const RHState *rh)
 {
-	switch (rh->model->input.solver) {
+	switch (rh->options->input.solver) {
 	case SOLVER_NG: return MET_NG;
 	case SOLVER_FIXED_POINT: return MET_FIXED;
 	case SOLVER_NEWTON_KRYLOV: return MET_NEWTON;

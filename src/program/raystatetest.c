@@ -162,7 +162,7 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 		status = rhRayStateFrom(ray[n], main, gp, &dir[n]);
 		if (status != RH_OK && !expectFail) ExitOnError(ray[n], status);
 		if (status == RH_OK && outdir != NULL)
-			snprintf(ray[n]->model->input.outputDir, sizeof(ray[n]->model->input.outputDir), "%s", outdir);
+			snprintf(ray[n]->options->input.outputDir, sizeof(ray[n]->options->input.outputDir), "%s", outdir);
 		if (status != RH_OK || !overlap) {
 			if (status == RH_OK) status = rhRunRayFrom(ray[n], main, gp);
 			if (status != RH_OK) {

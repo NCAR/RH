@@ -44,8 +44,8 @@
 
 static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 {
-	const InputData *in   = &rh->model->input;
-	const AngleSet  *as   = &rh->model->input.angleSet;
+	const InputData *in   = &rh->options->input;
+	const AngleSet  *as   = &rh->options->input.angleSet;
 	bool_t           oneD = (rh->model->topology == ONE_D_PLANE);
 
 	s->present = TRUE;
@@ -98,7 +98,7 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		s->marker = tomlMarkerOf(rh, "ANGLE_SET");
 	} else if (!strcmp(kd->key, "angles.n_rays")) {
 		if (!oneD || as->set == SET_VERTICAL || as->set == SET_EDDINGTON) s->present = FALSE;
-		tomlFmtInt(s->text, sizeof(s->text), rh->model->input.Nrays);
+		tomlFmtInt(s->text, sizeof(s->text), rh->options->input.Nrays);
 		s->marker = tomlMarkerOf(rh, "NRAYS");
 	} else if (!strcmp(kd->key, "angles.n_inclination")) {
 		if (as->set != SET_GL) s->present = FALSE;
@@ -234,7 +234,7 @@ rh_status printConfig(RHState *rh, FILE *out)
 
 		/* --- The keys of the file store: not with the memory store -- */
 
-		if (rh->model->input.background_store == BG_STORE_MEMORY &&
+		if (rh->options->input.background_store == BG_STORE_MEMORY &&
 			(!strcmp(kd->key, "storage.background.file") || !strcmp(kd->key, "storage.background.reuse") ||
 			 !strcmp(kd->key, "ray.background_file")))
 			continue;

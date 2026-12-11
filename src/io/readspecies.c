@@ -1249,7 +1249,7 @@ rh_status parseNonIce(RHState *rh)
 	ParsedSpecies *ps = &rh->model->files.species;
 
 	freeNonIce(&ps->nonIce);
-	if (!rh->model->input.NonICE || !ps->nonIceFile.file.present) return RH_OK;
+	if (!rh->options->input.NonICE || !ps->nonIceFile.file.present) return RH_OK;
 	return parseNonIceBytes(rh, ps->nonIceFile.bytes, ps->nonIceFile.size, ps->nonIceFile.file.path,
 							rh->atmos->Nspace, &ps->nonIce);
 }
@@ -1262,7 +1262,7 @@ static rh_status readNonIceFile(RHState *rh, NonIceFile *nf)
 	/* --- The bytes of the file; not named, or one that cannot be
 		   opened, is recorded as absent -- ------------------------- */
 
-	const char *path = rh->model->input.nonIceFile;
+	const char *path = rh->options->input.nonIceFile;
 	FILE       *fp;
 	size_t      Nalloc = 0, nread;
 
@@ -1317,7 +1317,7 @@ rh_status rhReadSpecies(RHState *rh)
 		RH_TRY(parseMoleculeFile(rh, entry->file, &ps->molecule[n]));
 	}
 
-	if (rh->model->input.NonICE) RH_TRY(readNonIceFile(rh, &ps->nonIceFile));
+	if (rh->options->input.NonICE) RH_TRY(readNonIceFile(rh, &ps->nonIceFile));
 	return RH_OK;
 }
 /* ------- end ---------------------------- rhReadSpecies.c --------- */

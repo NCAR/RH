@@ -512,7 +512,7 @@ rh_status rhReadData(RHState *rh)
 		   absent: the core fails where it first needs it. The model
 		   files (modelfiles.h) are read last -- ------------------- */
 
-	const InputData *in = &rh->model->input;
+	const InputData *in = &rh->options->input;
 	RHTables        *t  = rh->tables;
 	char             msg[MAX_MESSAGE_LENGTH];
 	int              n;

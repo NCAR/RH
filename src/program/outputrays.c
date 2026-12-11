@@ -141,7 +141,7 @@ static void against(NameCheck *C, const char *what, const char *name, bool_t isO
 
 static rh_status checkNamedFiles(RHState *rh, const char *rayFile, int ray)
 {
-	const InputData *in = &rh->model->input;
+	const InputData *in = &rh->options->input;
 	char             rayPath[OUTPUT_PATH_LENGTH];
 	NameCheck        C = {rh, rayPath, rayFile, ray, RH_OK};
 	int              n;
@@ -193,7 +193,7 @@ rh_status rhCheckRayNames(RHState *rh, const GeometryProgram *gp)
 {
 	const char       routineName[] = "rhCheckRayNames";
 	const RayList   *list          = &rh->options->outputRays;
-	const InputData *in            = &rh->model->input;
+	const InputData *in            = &rh->options->input;
 	const char      *configured[7];
 	char             file[2][RAY_FILE_SIZE], other[2][RAY_FILE_SIZE];
 	int              n, m, i, j, Nfile, Nother, c = 0;

@@ -72,8 +72,8 @@ static rh_status readJRestart(RHState *rh)
 
 	releaseJRestart(rh);                  /* what a lent J (Q-80 a) only lets go of */
 	rh->solver->radiation.J_lent = FALSE; /* the matrices attached below are this state's own */
-	if (rh->model->input.startJ != OLD_J) return RH_OK;
-	if (rh->model->input.JRestartFile[0] == '\0')
+	if (rh->options->input.startJ != OLD_J) return RH_OK;
+	if (rh->options->input.JRestartFile[0] == '\0')
 		return Fail(rh, RH_E_INPUT, routineName,
 					"A restart (STARTING_J = OLD_J) needs the J file of the earlier run (restart.j_file)");
 
@@ -86,11 +86,11 @@ static rh_status readJRestart(RHState *rh)
 		   writing only when it is the J20.out the run writes (next to
 		   the output J file), as for J -- ----------------------------- */
 
-	RH_TRY(rhJ20Path(rh, routineName, rh->model->input.JRestartFile, pathJ20, sizeof(pathJ20)));
-	RH_TRY(rhOutputPath(rh, routineName, rh->model->input.JFile, pathJ, sizeof(pathJ)));
+	RH_TRY(rhJ20Path(rh, routineName, rh->options->input.JRestartFile, pathJ20, sizeof(pathJ20)));
+	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.JFile, pathJ, sizeof(pathJ)));
 	RH_TRY(rhJ20Path(rh, routineName, pathJ, writtenJ20, sizeof(writtenJ20)));
-	writesJ = rh->solver->radiation.updateJ && rh->model->input.JFile[0] != '\0';
-	if (writesJ && !strcmp(rh->model->input.JRestartFile, pathJ)) {
+	writesJ = rh->solver->radiation.updateJ && rh->options->input.JFile[0] != '\0';
+	if (writesJ && !strcmp(rh->options->input.JRestartFile, pathJ)) {
 		permission_J = "r+";
 		oflag_J      = O_RDWR;
 	} else {
@@ -104,10 +104,10 @@ static rh_status readJRestart(RHState *rh)
 		permission_J20 = "r";
 		oflag_J20      = O_RDONLY;
 	}
-	if ((fd_J = open(rh->model->input.JRestartFile, oflag_J)) == -1)
+	if ((fd_J = open(rh->options->input.JRestartFile, oflag_J)) == -1)
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s",
-					rh->model->input.JRestartFile, permission_J);
-	if (rh->model->input.backgr_pol && (fd_J20 = open(pathJ20, oflag_J20)) == -1) {
+					rh->options->input.JRestartFile, permission_J);
+	if (rh->options->input.backgr_pol && (fd_J20 = open(pathJ20, oflag_J20)) == -1) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s", pathJ20,
 					  permission_J20);
 		goto done;
@@ -115,7 +115,7 @@ static rh_status readJRestart(RHState *rh)
 	RH_TRY_GOTO(status, done,
 				allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J_restart));
 	RH_TRY_GOTO(status, done, readRecords(rh, fd_J, rh->solver->radiation.J_restart));
-	if (rh->model->input.backgr_pol) {
+	if (rh->options->input.backgr_pol) {
 		RH_TRY_GOTO(status, done,
 					allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J20_restart));
 		RH_TRY_GOTO(status, done, readRecords(rh, fd_J20, rh->solver->radiation.J20_restart));
@@ -151,18 +151,18 @@ static rh_status checkImuRays(RHState *rh)
 	long long   set   = (long long) Nrows * (long long) rh->atmos->Nspace * (long long) sizeof(double);
 
 	if (rh->commandline.mode != RUN_MODE_RAY || Nrows == 0) return RH_OK;
-	if (stat(rh->model->input.ImuRestartFile, &st) != 0) return RH_OK;
+	if (stat(rh->options->input.ImuRestartFile, &st) != 0) return RH_OK;
 	if ((long long) st.st_size % set != 0 || st.st_size == 0)
 		return Fail(rh, RH_E_DATA, routineName,
 					"Error reading file: %s has %lld bytes, not a whole number of the %lld bytes that the Imu of one ray"
 					" of this run takes (%ld rows of %zu bytes; ray mode, B-114)",
-					rh->model->input.ImuRestartFile, (long long) st.st_size, set, Nrows,
+					rh->options->input.ImuRestartFile, (long long) st.st_size, set, Nrows,
 					(size_t) rh->atmos->Nspace * sizeof(double));
 	if ((long long) st.st_size / set > 1)
 		return Fail(rh, RH_E_INPUT, routineName,
 					"Ray mode with full angle-dependent PRD cannot use the Imu of a main run with %lld rays (%s); use a"
 					" main run with one ray or prd.angle_dependence = \"averaged\"/\"approximate\" (B-114)",
-					(long long) st.st_size / set, rh->model->input.ImuRestartFile);
+					(long long) st.st_size / set, rh->options->input.ImuRestartFile);
 	return RH_OK;
 }
 /* ------- end ---------------------------- checkImuRays.c --------- */
@@ -194,16 +194,16 @@ static rh_status readImuRestart(RHState *rh)
 	rh_status   status = RH_OK;
 
 	rh->solver->radiation.imu_restored = FALSE;
-	if (rh->model->input.startJ != OLD_J || rh->model->NPRDactive <= 0 || rh->model->input.PRD_angle_dep != PRD_ANGLE_DEP)
+	if (rh->options->input.startJ != OLD_J || rh->model->NPRDactive <= 0 || rh->options->input.PRD_angle_dep != PRD_ANGLE_DEP)
 		return RH_OK;
-	if (rh->model->input.ImuRestartFile[0] == '\0')
+	if (rh->options->input.ImuRestartFile[0] == '\0')
 		return Fail(rh, RH_E_INPUT, routineName,
 					"A restart with prd.angle_dependence = \"full\" and active PRD lines needs the angle-dependent"
 					" intensities of the earlier run (restart.imu_file)");
 	RH_TRY(checkImuRays(rh));
 	if (!imuRestartFills(rh)) return RH_OK; /* the file store opens it (initSolution) */
 
-	memory = (rh->model->input.imu_store == IMU_STORE_MEMORY);
+	memory = (rh->options->input.imu_store == IMU_STORE_MEMORY);
 	if (rh->solver->radiation.imu_store == NULL) {
 		if (memory)
 			rh->solver->radiation.imu_store = memoryImuStoreCreate();
@@ -219,18 +219,18 @@ static rh_status readImuRestart(RHState *rh)
 	ist->ops->reset(ist);
 	Nrows = imuRowCount(rh);
 
-	if ((fd = open(rh->model->input.ImuRestartFile, O_RDONLY)) == -1)
+	if ((fd = open(rh->options->input.ImuRestartFile, O_RDONLY)) == -1)
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission r",
-					rh->model->input.ImuRestartFile);
+					rh->options->input.ImuRestartFile);
 	if (fstat(fd, &st) != 0) {
 		status = Fail(rh, RH_E_DATA, routineName, "Error reading file: cannot get the size of %s (%s)",
-					  rh->model->input.ImuRestartFile, strerror(errno));
+					  rh->options->input.ImuRestartFile, strerror(errno));
 		goto done;
 	}
 	if ((long long) st.st_size != (long long) Nrows * (long long) recordsize) {
 		status = Fail(rh, RH_E_DATA, routineName,
 					  "Error reading file: %s has %lld bytes, the %s store holds %ld rows of %zu bytes (%lld bytes)%s",
-					  rh->model->input.ImuRestartFile, (long long) st.st_size, ist->ops->name, Nrows, recordsize,
+					  rh->options->input.ImuRestartFile, (long long) st.st_size, ist->ops->name, Nrows, recordsize,
 					  (long long) Nrows * (long long) recordsize,
 					  (rh->commandline.mode == RUN_MODE_RAY) ? " (ray mode: the main run had more rays; B-114)" : "");
 		goto done;
@@ -293,7 +293,7 @@ void legacyRadrateFiles(RHState *rh)
 
 	int n;
 
-	if (rh->options->toml || rh->model->input.startJ != OLD_J) return;
+	if (rh->options->toml || rh->options->input.startJ != OLD_J) return;
 	for (n = 0; n < rh->options->atoms.count; n++) {
 		SpeciesEntry *e = &rh->options->atoms.entry[n];
 
@@ -311,9 +311,9 @@ void legacyRestartNames(RHState *rh)
 		   of the working directory, which it probes for (B-104). A TOML
 		   configuration names them in [restart] -- ----------------- */
 
-	snprintf(rh->model->input.JRestartFile, sizeof(rh->model->input.JRestartFile), "%s", rh->model->input.JFile);
-	snprintf(rh->model->input.ImuRestartFile, sizeof(rh->model->input.ImuRestartFile), "%s", IMU_FILENAME);
-	snprintf(rh->model->input.JgasRestartFile, sizeof(rh->model->input.JgasRestartFile), "%s", "Jgas.dat");
+	snprintf(rh->options->input.JRestartFile, sizeof(rh->options->input.JRestartFile), "%s", rh->options->input.JFile);
+	snprintf(rh->options->input.ImuRestartFile, sizeof(rh->options->input.ImuRestartFile), "%s", IMU_FILENAME);
+	snprintf(rh->options->input.JgasRestartFile, sizeof(rh->options->input.JgasRestartFile), "%s", "Jgas.dat");
 	rh->commandline.restartJgas = TRUE;
 }
 /* ------- end ---------------------------- legacyRestartNames.c --- */

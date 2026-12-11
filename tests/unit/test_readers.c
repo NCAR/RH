@@ -123,9 +123,9 @@ static char zeroList[] = "test_readers_XXXXXX";
 
 static rh_status lists(const char *atoms, const char *molecules)
 {
-	strcpy(rh->model->input.atoms_input, atoms);
-	strcpy(rh->model->input.molecules_input, molecules);
-	strcpy(rh->model->input.KuruczData, "none");
+	strcpy(rh->options->input.atoms_input, atoms);
+	strcpy(rh->options->input.molecules_input, molecules);
+	strcpy(rh->options->input.KuruczData, "none");
 	return readSpeciesLists(rh);
 }
 
@@ -379,10 +379,10 @@ static void testReadAtomicModels(void)
 	writeFile(list, text);
 	CHECK_OK(lists(list, zeroList));
 	CHECK_OK(rhReadSpecies(rh));
-	rh->model->input.startJ = OLD_J;
+	rh->options->input.startJ = OLD_J;
 	expectError(readAtomicModels(rh), RH_E_INPUT, "readAtomicModels",
 				"a restart (STARTING_J = OLD_J) starts it", nopen, "restart, active atom not from old populations");
-	rh->model->input.startJ = NEW_J;
+	rh->options->input.startJ = NEW_J;
 	free(rh->model->atoms);
 	rh->model->atoms = NULL;
 	freeModelFiles(rh);
@@ -613,8 +613,8 @@ static void testNonIce(void)
 	writeFile(file, "");
 	CHECK_OK(writeMolecules(rh, file));
 
-	rh->model->input.NonICE = TRUE;
-	snprintf(rh->model->input.nonIceFile, sizeof(rh->model->input.nonIceFile), "%s", file);
+	rh->options->input.NonICE = TRUE;
+	snprintf(rh->options->input.nonIceFile, sizeof(rh->options->input.nonIceFile), "%s", file);
 	CHECK_OK(rhReadSpecies(rh));
 	CHECK(rh->model->files.species.nonIceFile.file.present && rh->model->files.species.nonIceFile.size > 0, "%s",
 		  "NON_ICE file: the bytes are read");
@@ -681,23 +681,23 @@ static void testNonIce(void)
 	/* --- Absent (rule R): recorded at read time, an error where the
 		   background needs it, with the text of the old reader; not named -- */
 
-	strcpy(rh->model->input.nonIceFile, MISSING);
+	strcpy(rh->options->input.nonIceFile, MISSING);
 	CHECK_OK(rhReadSpecies(rh));
 	CHECK(!rh->model->files.species.nonIceFile.file.present && rh->model->files.species.nonIceFile.file.err == ENOENT, "%s",
 		  "NON_ICE file missing: recorded as absent, errno ENOENT");
 	CHECK_OK(parseNonIce(rh));
 	expectError(applyNonIce(rh), RH_E_DATA, "applyNonIce", "Unable to open intput file " MISSING, nopen,
 				"NON_ICE file missing");
-	rh->model->input.nonIceFile[0] = '\0';
+	rh->options->input.nonIceFile[0] = '\0';
 	CHECK_OK(rhReadSpecies(rh));
 	expectError(applyNonIce(rh), RH_E_STATE, "applyNonIce", "none is named", nopen, "NON_ICE file not named");
 
 	freeModelFiles(rh);
-	rh->model->input.NonICE = FALSE;
-	rh->model->Nmolecule    = 0;
-	rh->model->molecules    = NULL;
-	rh->atmos->Nspace       = 0;
-	rh->solver->nHmin       = nHminSaved;
+	rh->options->input.NonICE = FALSE;
+	rh->model->Nmolecule      = 0;
+	rh->model->molecules      = NULL;
+	rh->atmos->Nspace         = 0;
+	rh->solver->nHmin         = nHminSaved;
 	free(rh->solver->species.molecules);
 	rh->solver->species.molecules = NULL;
 	rh->solver->species.Nmolecule = 0;
@@ -783,9 +783,9 @@ static void testReadLists(void)
 		   not open is an error --                      -------------- */
 
 	writeFile(kurucz, "# line lists\n\n  one.dat\n#two.dat\n\tthree.dat  \n");
-	strcpy(rh->model->input.atoms_input, zeroList);
-	strcpy(rh->model->input.molecules_input, zeroList);
-	strcpy(rh->model->input.KuruczData, kurucz);
+	strcpy(rh->options->input.atoms_input, zeroList);
+	strcpy(rh->options->input.molecules_input, zeroList);
+	strcpy(rh->options->input.KuruczData, kurucz);
 	CHECK_OK(readSpeciesLists(rh));
 	CHECK(rh->options->kurucz.named && rh->options->kurucz.count == 2 &&
 			  !strcmp(rh->options->kurucz.file[0], "one.dat") &&
@@ -797,15 +797,15 @@ static void testReadLists(void)
 	remove(kurucz);
 	strcpy(kurucz, "test_readers_XXXXXX");
 	writeFile(kurucz, "# nothing\n");
-	strcpy(rh->model->input.KuruczData, kurucz);
+	strcpy(rh->options->input.KuruczData, kurucz);
 	CHECK_OK(readSpeciesLists(rh));
 	CHECK(rh->options->kurucz.named && rh->options->kurucz.count == 0,
 		  "lists: a comment-only Kurucz list is still named");
 	remove(kurucz);
-	strcpy(rh->model->input.KuruczData, MISSING);
+	strcpy(rh->options->input.KuruczData, MISSING);
 	expectError(readSpeciesLists(rh), RH_E_DATA, "readKuruczLines",
 				"Unable to open input file " MISSING, nopen, "Kurucz list missing");
-	strcpy(rh->model->input.KuruczData, "none");
+	strcpy(rh->options->input.KuruczData, "none");
 	CHECK_OK(readSpeciesLists(rh));
 	CHECK(!rh->options->kurucz.named, "lists: KURUCZ_DATA = none is not named");
 	optionsFree(rh->options);
@@ -820,7 +820,7 @@ static void testReadAbundance(void)
 		   a2): one that cannot be opened is recorded as absent, and
 		   readAbundance fails where it needs it -- ---------------- */
 
-	strcpy(rh->model->input.abund_input, MISSING);
+	strcpy(rh->options->input.abund_input, MISSING);
 	CHECK_OK(rhReadModelFiles(rh));
 	CHECK(!rh->model->files.abund.file.present && rh->model->files.abund.file.err == ENOENT, "%s",
 		  "abundance file missing: recorded as absent, errno ENOENT");
@@ -830,7 +830,7 @@ static void testReadAbundance(void)
 	rh->model->elements = NULL;
 	rh->model->Nelem    = 0;
 
-	rh->model->input.abund_input[0] = '\0';
+	rh->options->input.abund_input[0] = '\0';
 	CHECK_OK(rhReadModelFiles(rh));
 	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"No abundance file named (abundances.file)", nopen, "abundance file not named");
@@ -841,7 +841,7 @@ static void testReadAbundance(void)
 	/* --- A line without two items is an error at read time -- ----- */
 
 	writeFile(abund, "H 12.00\nHE\n");
-	strcpy(rh->model->input.abund_input, abund);
+	strcpy(rh->options->input.abund_input, abund);
 	expectError(rhReadModelFiles(rh), RH_E_DATA, "readAbundTable",
 				"Unable to read input file", nopen, "abundance line with one item");
 	CHECK(!rh->model->files.abund.file.present && rh->model->files.abund.N == 0, "%s",
@@ -850,12 +850,12 @@ static void testReadAbundance(void)
 
 	strcpy(abund, "test_readers_XXXXXX");
 	writeFile(abund, "H 12.00\n");
-	strcpy(rh->model->input.abund_input, abund);
+	strcpy(rh->options->input.abund_input, abund);
 	/* --- rhReadData records a partition function file that cannot be
 		   opened as absent (rule R of Q-74); readAbundance fails where it
 		   needs it, with the message of the old reader -- --------- */
 
-	strcpy(rh->model->input.pfData, MISSING);
+	strcpy(rh->options->input.pfData, MISSING);
 	CHECK_OK(rhReadData(rh));
 	CHECK(!rh->tables->pf.file.present && rh->tables->pf.file.err == ENOENT, "%s",
 		  "pf file missing: recorded as absent, errno ENOENT");
@@ -868,7 +868,7 @@ static void testReadAbundance(void)
 
 	/* --- Not named: the failure names the table and the key -- --- */
 
-	rh->model->input.pfData[0] = '\0';
+	rh->options->input.pfData[0] = '\0';
 	CHECK_OK(rhReadData(rh));
 	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"No Kurucz partition function table named (data.kurucz_pf)", nopen,
@@ -885,7 +885,7 @@ static void testReadAbundance(void)
 		char pf[] = "test_readers_XXXXXX";
 
 		writeFile(pf, "not a partition function table, too short");
-		strcpy(rh->model->input.pfData, pf);
+		strcpy(rh->options->input.pfData, pf);
 		expectError(rhReadData(rh), RH_E_DATA, "readPartitionTable",
 					"Unable to read partition function data from test_readers_", nopen,
 					"partition-function file malformed");
@@ -896,7 +896,7 @@ static void testReadAbundance(void)
 	/* --- The real table parses; the copies readAbundance makes are
 		   its own, scaled; the table stays as read -- ------------ */
 
-	strcpy(rh->model->input.pfData, RH_SOURCE_DIR "/Atoms/pf_Kurucz.input");
+	strcpy(rh->options->input.pfData, RH_SOURCE_DIR "/Atoms/pf_Kurucz.input");
 	CHECK_OK(rhReadData(rh));
 	CHECK(rh->tables->pf.file.present && rh->tables->pf.Npf == 201 && rh->tables->pf.Nelem == 99,
 		  "pf table: present %d, Npf %d, Nelem %d", rh->tables->pf.file.present, rh->tables->pf.Npf,
@@ -906,7 +906,7 @@ static void testReadAbundance(void)
 
 		strcpy(abund, "test_readers_XXXXXX");
 		writeFile(abund, "# comment\nH 12.00\nhe 10.93\n\nHE 11.00\nXX 1.0\n");
-		strcpy(rh->model->input.abund_input, abund);
+		strcpy(rh->options->input.abund_input, abund);
 		CHECK_OK(rhReadModelFiles(rh));
 		CHECK(rh->model->files.abund.file.present && rh->model->files.abund.N == 4 &&
 				  !strcmp(rh->model->files.abund.entry[0].ID, "H ") &&

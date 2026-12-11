@@ -1584,11 +1584,11 @@ static rh_status apply(Doc *D)
 		   name, the analysis files and Jgas.dat on request, J when
 		   output.j_file names it (J_FILE is required by the keyword file) -- */
 
-	snprintf(rh->model->input.outputDir, sizeof(rh->model->input.outputDir), "%s", stringOf(D, "output.dir", ""));
-	snprintf(rh->model->input.JgasFile, sizeof(rh->model->input.JgasFile), "%s", stringOf(D, "output.jgas_file", ""));
-	rh->model->input.outputMetals    = isTrue(D, "output.metals");
-	rh->model->input.outputMolecules = isTrue(D, "output.molecules");
-	rh->model->input.outputBRS       = isTrue(D, "output.brs");
+	snprintf(rh->options->input.outputDir, sizeof(rh->options->input.outputDir), "%s", stringOf(D, "output.dir", ""));
+	snprintf(rh->options->input.JgasFile, sizeof(rh->options->input.JgasFile), "%s", stringOf(D, "output.jgas_file", ""));
+	rh->options->input.outputMetals    = isTrue(D, "output.metals");
+	rh->options->input.outputMolecules = isTrue(D, "output.molecules");
+	rh->options->input.outputBRS       = isTrue(D, "output.brs");
 	if (get(D, "output.j_file") == NULL) RH_TRY(setSynth(D, "J_FILE", ""));
 
 	/* --- What legacy requires and TOML does not -- ------------------- */
@@ -1605,17 +1605,17 @@ static rh_status apply(Doc *D)
 		   asked for (Jgas: B-104, a TOML run reads no file that merely
 		   is in the directory) -- ---------------------------------- */
 
-	snprintf(rh->model->input.JRestartFile, sizeof(rh->model->input.JRestartFile), "%s", stringOf(D, "restart.j_file", ""));
-	snprintf(rh->model->input.ImuRestartFile, sizeof(rh->model->input.ImuRestartFile), "%s", stringOf(D, "restart.imu_file", ""));
-	snprintf(rh->model->input.JgasRestartFile, sizeof(rh->model->input.JgasRestartFile), "%s", stringOf(D, "restart.jgas_file", ""));
+	snprintf(rh->options->input.JRestartFile, sizeof(rh->options->input.JRestartFile), "%s", stringOf(D, "restart.j_file", ""));
+	snprintf(rh->options->input.ImuRestartFile, sizeof(rh->options->input.ImuRestartFile), "%s", stringOf(D, "restart.imu_file", ""));
+	snprintf(rh->options->input.JgasRestartFile, sizeof(rh->options->input.JgasRestartFile), "%s", stringOf(D, "restart.jgas_file", ""));
 	if (get(D, "storage.background.file") == NULL) RH_TRY(setSynth(D, "BACKGROUND_FILE", "background.dat"));
-	rh->model->input.background_store =
+	rh->options->input.background_store =
 		(!strcmp(stringOf(D, "storage.background.store", "memory"), "file")) ? BG_STORE_FILE : BG_STORE_MEMORY;
 	rh->options->backgroundStoreInFile = (get(D, "storage.background.store") != NULL);
-	rh->model->input.prd_store =
+	rh->options->input.prd_store =
 		(!strcmp(stringOf(D, "storage.prd_weights.store", "memory"), "file")) ? PRD_STORE_FILE : PRD_STORE_MEMORY;
 	rh->options->prdStoreInFile = (get(D, "storage.prd_weights.store") != NULL);
-	rh->model->input.imu_store =
+	rh->options->input.imu_store =
 		(!strcmp(stringOf(D, "storage.imu.store", "memory"), "file")) ? IMU_STORE_FILE : IMU_STORE_MEMORY;
 	rh->options->imuStoreInFile        = (get(D, "storage.imu.store") != NULL);
 	rh->options->outputDirInFile       = (get(D, "output.dir") != NULL);
@@ -1630,7 +1630,7 @@ static rh_status apply(Doc *D)
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
 	RH_TRY(applyData(D));
 	if ((d = get(D, "chemistry.non_ice_file")) != NULL)
-		snprintf(rh->model->input.nonIceFile, sizeof(rh->model->input.nonIceFile), "%s", valueOf(D, "chemistry.non_ice_file"));
+		snprintf(rh->options->input.nonIceFile, sizeof(rh->options->input.nonIceFile), "%s", valueOf(D, "chemistry.non_ice_file"));
 
 	/* --- The ray of ray mode -- ------------------------------------- */
 

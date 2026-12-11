@@ -50,22 +50,22 @@ rh_status writeInput(RHState *rh)
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
-	PRD_angle_dep = (rh->model->input.PRD_angle_dep && rh->model->NPRDactive > 0);
-	XRD           = (rh->model->input.XRD && rh->model->NPRDactive > 0);
+	PRD_angle_dep = (rh->options->input.PRD_angle_dep && rh->model->NPRDactive > 0);
+	XRD           = (rh->options->input.XRD && rh->model->NPRDactive > 0);
 
 	/* --- Write various input parameters to file --     -------------- */
 
-	result &= xdr_bool(&xdrs, &rh->model->input.magneto_optical);
+	result &= xdr_bool(&xdrs, &rh->options->input.magneto_optical);
 	result &= xdr_bool(&xdrs, &PRD_angle_dep);
 	result &= xdr_bool(&xdrs, &XRD);
 
-	result &= xdr_enum(&xdrs, (enum_t *) &rh->model->input.startJ);
+	result &= xdr_enum(&xdrs, (enum_t *) &rh->options->input.startJ);
 	StokesMode = stokesMode(rh); /* as used by the final formal solution */
 	result &= xdr_enum(&xdrs, (enum_t *) &StokesMode);
 
-	result &= xdr_double(&xdrs, &rh->model->input.metallicity);
+	result &= xdr_double(&xdrs, &rh->options->input.metallicity);
 
-	result &= xdr_bool(&xdrs, &rh->model->input.backgr_pol);
+	result &= xdr_bool(&xdrs, &rh->options->input.backgr_pol);
 
 	/* --- Write Endianness of compute architecture so that J can be
 		   read properly in the analysis --              -------------- */

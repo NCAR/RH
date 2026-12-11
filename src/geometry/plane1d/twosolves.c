@@ -388,13 +388,13 @@ static void solveAndWrite(RHState *rh, int run)
 	ExitOnError(rh, initSolution(rh));
 	ExitOnError(rh, rhReadRadrateRestart(rh));
 	ExitOnError(rh, initScatter(rh));
-	ExitOnError(rh, Iterate(rh, rh->model->input.NmaxIter, rh->model->input.iterLimit));
+	ExitOnError(rh, Iterate(rh, rh->options->input.NmaxIter, rh->options->input.iterLimit));
 	ExitOnError(rh, adjustStokesMode(rh));
 
 	niter = 0;
-	while (niter < rh->model->input.NmaxScatter) {
+	while (niter < rh->options->input.NmaxScatter) {
 		ExitOnError(rh, solveSpectrum(rh, FALSE, FALSE, &deltaJ));
-		if (!rh->model->input.backgr_pol && deltaJ <= rh->model->input.iterLimit) break;
+		if (!rh->options->input.backgr_pol && deltaJ <= rh->options->input.iterLimit) break;
 		niter++;
 	}
 	if (rh->model->hydrostatic) {
@@ -440,10 +440,10 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
 	rh->solver->radiation.updateJ = TRUE;
 	if (getenv("RH_TWO_SOLVES_STORE") != NULL && !strcmp(getenv("RH_TWO_SOLVES_STORE"), "memory")) {
-		rh->model->input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
-		rh->model->input.prd_store        = PRD_STORE_MEMORY;
-		rh->model->input.imu_store        = IMU_STORE_MEMORY;
-		rh->model->input.outputBRS        = FALSE; /* no index copy either (the TOML default, Q-78 c) */
+		rh->options->input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
+		rh->options->input.prd_store        = PRD_STORE_MEMORY;
+		rh->options->input.imu_store        = IMU_STORE_MEMORY;
+		rh->options->input.outputBRS        = FALSE; /* no index copy either (the TOML default, Q-78 c) */
 	}
 
 	ExitOnError(rh, rhReadData(rh));
@@ -472,10 +472,10 @@ static void removeJ(RHState *rh)
 
 	char pathJ[OUTPUT_PATH_LENGTH], pathJ20[OUTPUT_PATH_LENGTH], pathJgas[OUTPUT_PATH_LENGTH];
 
-	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->model->input.JFile, pathJ, sizeof(pathJ)));
+	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->options->input.JFile, pathJ, sizeof(pathJ)));
 	ExitOnError(rh, rhJ20Path(rh, "removeJ", pathJ, pathJ20, sizeof(pathJ20)));
-	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->model->input.JgasFile, pathJgas, sizeof(pathJgas)));
-	if (rh->model->input.JFile[0] != '\0' && remove(pathJ) != 0 && errno != ENOENT) {
+	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->options->input.JgasFile, pathJgas, sizeof(pathJgas)));
+	if (rh->options->input.JFile[0] != '\0' && remove(pathJ) != 0 && errno != ENOENT) {
 		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJ, strerror(errno));
 		exit(EXIT_FAILURE);
 	}
@@ -489,7 +489,7 @@ static void removeJ(RHState *rh)
 		   (restartJgas, Q-67), and Imu.dat (PRD_ANGLE_DEP), opened
 		   without O_TRUNC as well (B-99, #712) -- --------------- */
 
-	if (rh->model->input.JgasFile[0] != '\0' && remove(pathJgas) != 0 && errno != ENOENT) {
+	if (rh->options->input.JgasFile[0] != '\0' && remove(pathJgas) != 0 && errno != ENOENT) {
 		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJgas, strerror(errno));
 		exit(EXIT_FAILURE);
 	}
@@ -588,8 +588,8 @@ int main(int argc, char *argv[])
 		ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
 	} else {
 		if (!strcmp(mode, "other")) {
-			setFile(rh->model->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
-			setFile(rh->model->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
+			setFile(rh->options->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
+			setFile(rh->options->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
 		}
 		readAtmosphere(rh);
 		ExitOnError(rh, atmosArrays(rh));

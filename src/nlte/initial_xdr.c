@@ -148,7 +148,7 @@ static rh_status freshSolve(RHState *rh)
 			if (!line->PRD) continue;
 			ls = lineState(rh, line);
 			if (ls->rho_prd != NULL) {
-				Nlamu = (rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP)
+				Nlamu = (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
 							? 2 * rh->model->rays.Nrays * line->Nlambda
 							: line->Nlambda;
 				for (la = 0; la < Nlamu; la++)
@@ -175,9 +175,9 @@ bool_t imuRestartFills(RHState *rh)
 		   from (that file stays untouched), and not in ray mode, which
 		   writes no Imu and reads the restart file in place -- ------- */
 
-	if (rh->model->input.startJ != OLD_J) return FALSE;
-	if (rh->model->input.imu_store == IMU_STORE_MEMORY) return TRUE;
-	return rh->solver->radiation.updateJ && strcmp(rh->model->input.ImuRestartFile, IMU_FILENAME) != 0;
+	if (rh->options->input.startJ != OLD_J) return FALSE;
+	if (rh->options->input.imu_store == IMU_STORE_MEMORY) return TRUE;
+	return rh->solver->radiation.updateJ && strcmp(rh->options->input.ImuRestartFile, IMU_FILENAME) != 0;
 }
 /* ------- end ---------------------------- imuRestartFills.c ------- */
 
@@ -224,28 +224,28 @@ rh_status initSolution(RHState *rh)
 		   from the files of the earlier run (rhReadRestart, Q-77 b):
 		   adopted, not copied -- ------------------------------------- */
 
-	if (rh->model->input.startJ == OLD_J) {
-		if (rh->solver->radiation.J_restart == NULL || (rh->model->input.backgr_pol && rh->solver->radiation.J20_restart == NULL))
+	if (rh->options->input.startJ == OLD_J) {
+		if (rh->solver->radiation.J_restart == NULL || (rh->options->input.backgr_pol && rh->solver->radiation.J20_restart == NULL))
 			return Fail(rh, RH_E_STATE, routineName,
 						"The mean intensity of an earlier run (STARTING_J = OLD_J) was not read: the program reads"
 						" it before initSolution (rhReadRestart)");
 		rh->solver->radiation.J         = rh->solver->radiation.J_restart;
 		rh->solver->radiation.J_restart = NULL;
-		if (rh->model->input.backgr_pol) {
+		if (rh->options->input.backgr_pol) {
 			rh->solver->radiation.J20         = rh->solver->radiation.J20_restart;
 			rh->solver->radiation.J20_restart = NULL;
 		}
 	} else {
 		rh->solver->radiation.J_lent = FALSE; /* a J of its own */
 		RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J));
-		if (rh->model->input.backgr_pol)
+		if (rh->options->input.backgr_pol)
 			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J20));
 	}
 
 	/* --- For the PRD angle approximation we need to store J in
 		   the gas frame --                              -------------- */
 
-	if (rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX &&
+	if (rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX &&
 		rh->model->NPRDactive > 0) {
 
 		RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.Jgas));
@@ -271,7 +271,7 @@ rh_status initSolution(RHState *rh)
 	switch (rh->model->topology) {
 	case ONE_D_PLANE:
 		RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->model->rays.Nrays, &rh->solver->radiation.I));
-		if (rh->atmos->Stokes || rh->model->input.backgr_pol) {
+		if (rh->atmos->Stokes || rh->options->input.backgr_pol) {
 			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->model->rays.Nrays, &rh->solver->radiation.Stokes_Q));
 			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->model->rays.Nrays, &rh->solver->radiation.Stokes_U));
 			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->model->rays.Nrays, &rh->solver->radiation.Stokes_V));
@@ -280,7 +280,7 @@ rh_status initSolution(RHState *rh)
 	case TWO_D_PLANE:
 		Nsr = rh->model->spectrum.Nspect * rh->model->rays.Nrays;
 		RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos->N[0], &rh->solver->radiation.I));
-		if (rh->atmos->Stokes || rh->model->input.backgr_pol) {
+		if (rh->atmos->Stokes || rh->options->input.backgr_pol) {
 			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos->N[0], &rh->solver->radiation.Stokes_Q));
 			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos->N[0], &rh->solver->radiation.Stokes_U));
 			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos->N[0], &rh->solver->radiation.Stokes_V));
@@ -290,7 +290,7 @@ rh_status initSolution(RHState *rh)
 		Nsr    = rh->model->spectrum.Nspect * rh->model->rays.Nrays;
 		Nplane = rh->atmos->N[0] * rh->atmos->N[1];
 		RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver->radiation.I));
-		if (rh->atmos->Stokes || rh->model->input.backgr_pol) {
+		if (rh->atmos->Stokes || rh->options->input.backgr_pol) {
 			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver->radiation.Stokes_Q));
 			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver->radiation.Stokes_U));
 			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver->radiation.Stokes_V));
@@ -302,7 +302,7 @@ rh_status initSolution(RHState *rh)
 	/* --- Look for Jgas and read, otherwise use spectrum.J --- ------- */
 
 	if (rh->model->NPRDactive > 0 &&
-		rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
+		rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 
 		if (rh->solver->radiation.Jgas_restart != NULL) {
 
@@ -331,7 +331,7 @@ rh_status initSolution(RHState *rh)
 		   angle-dependent PRD --                        -------------- */
 
 	if (rh->model->NPRDactive > 0 &&
-		rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP) {
+		rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP) {
 
 		RHImuStore *ist;
 		const char *imuFile;
@@ -345,7 +345,7 @@ rh_status initSolution(RHState *rh)
 			   file of the earlier run (rhReadRestart, Q-77 b) -- ------ */
 
 		if (rh->solver->radiation.imu_store == NULL) {
-			if (rh->model->input.imu_store == IMU_STORE_MEMORY)
+			if (rh->options->input.imu_store == IMU_STORE_MEMORY)
 				rh->solver->radiation.imu_store = memoryImuStoreCreate();
 			else if (rh->solver->factories.imu != NULL)
 				rh->solver->radiation.imu_store = rh->solver->factories.imu();
@@ -367,7 +367,7 @@ rh_status initSolution(RHState *rh)
 			rh->solver->radiation.imu_restored = FALSE;
 		} else {
 			ist->ops->reset(ist);
-			if (rh->model->input.startJ == OLD_J) {
+			if (rh->options->input.startJ == OLD_J) {
 				if (rh->solver->radiation.updateJ) {
 					strcpy(permission, "r+");
 					mode = IMU_OPEN_UPDATE;
@@ -382,7 +382,7 @@ rh_status initSolution(RHState *rh)
 			/* --- The rows: 2 Nrays per PRD wavelength. A restart opens the
 				   file of the earlier run (restart.imu_file), a new run its own -- */
 
-			imuFile = (mode == IMU_OPEN_NEW) ? IMU_FILENAME : rh->model->input.ImuRestartFile;
+			imuFile = (mode == IMU_OPEN_NEW) ? IMU_FILENAME : rh->options->input.ImuRestartFile;
 			if (imuFile[0] == '\0') {
 				status = Fail(rh, RH_E_STATE, routineName,
 							  "The Imu of an earlier run (STARTING_J = OLD_J) has no file name: the front end sets it"
@@ -409,7 +409,7 @@ rh_status initSolution(RHState *rh)
 			}
 		}
 	}
-	if (rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX && rh->model->NPRDactive > 0) {
+	if (rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX && rh->model->NPRDactive > 0) {
 
 		/* --- Which wavelengths the PRD sub-iterations re-solve, and the
 			   rows of Jgas_fixed (N-27) --                  -------------- */
@@ -490,7 +490,7 @@ rh_status initSolution(RHState *rh)
 			/* --- Solve statistical equilibrium equations --  ------------ */
 
 			RH_TRY_GOTO(status, failed,
-						statEquil(rh, atom, (rh->model->input.isum == -1) ? 0 : rh->model->input.isum));
+						statEquil(rh, atom, (rh->options->input.isum == -1) ? 0 : rh->options->input.isum));
 			break;
 
 		case OLD_POPULATIONS:

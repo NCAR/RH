@@ -598,7 +598,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 	fourPI = 4.0 * PI;
 	hc_4PI = hc / fourPI;
 
-	if (rh->model->input.rlkscatter) {
+	if (rh->options->input.rlkscatter) {
 		C = 2 * PI * (Q_ELECTRON / EPSILON_0) *
 			(Q_ELECTRON / M_ELECTRON) / CLIGHT;
 		C2_atom = 2.15E-6;
@@ -632,7 +632,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 			eta_U = eta + 2 * rh->atmos->Nspace;
 			eta_V = eta + 3 * rh->atmos->Nspace;
 
-			if (rh->model->input.magneto_optical) {
+			if (rh->options->input.magneto_optical) {
 				chip_Q = chip;
 				chip_U = chip + rh->atmos->Nspace;
 				chip_V = chip + 2 * rh->atmos->Nspace;
@@ -646,7 +646,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 			chi[k] = 0.0;
 			eta[k] = 0.0;
 		}
-		if (rh->model->input.rlkscatter) {
+		if (rh->options->input.rlkscatter) {
 			for (k = 0; k < rh->atmos->Nspace; k++) scatt[k] = 0.0;
 		}
 	}
@@ -689,7 +689,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 							rlk->hyperfine_frac * rlk->level_i.g;
 				twohnu3_c2 = rlk->Aji / rlk->Bji;
 
-				if (rh->model->input.rlkscatter) {
+				if (rh->options->input.rlkscatter) {
 					if (rlk->stage == 0) {
 						x  = 0.68;
 						C3 = C / (C2_atom * SQ(rlk->lambda0 * NM_TO_M));
@@ -725,7 +725,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 						chi_l = Bijhc_4PI * (ni_gi - nj_gj);
 						eta_l = Bijhc_4PI * twohnu3_c2 * nj_gj;
 
-						if (rh->model->input.rlkscatter) {
+						if (rh->options->input.rlkscatter) {
 							epsilon = 1.0 / (1.0 + C3 * pow(rh->atmos->T[k], 1.5) /
 													   (rh->atmos->ne[k] *
 														pow(KBOLTZMANN * rh->atmos->T[k] / dE, 1 + x)));
@@ -747,7 +747,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 							eta_U[k] += eta_l * phi_U;
 							eta_V[k] += eta_l * phi_V;
 
-							if (rh->model->input.magneto_optical) {
+							if (rh->options->input.magneto_optical) {
 								chip_Q[k] += chi_l * psi_Q;
 								chip_U[k] += chi_l * psi_U;
 								chip_V[k] += chi_l * psi_V;
@@ -847,7 +847,7 @@ double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
 		*phi_U = phi_delta * sin2_gamma * rh->solver->sin_2chi[mu][k] * sv;
 		*phi_V = sign * 0.5 * (phi_sp - phi_sm) * rh->solver->cos_gamma[mu][k] * sv;
 
-		if (rh->model->input.magneto_optical) {
+		if (rh->options->input.magneto_optical) {
 			psi_sigma = psi_sp + psi_sm;
 			psi_delta = 0.5 * psi_pi - 0.25 * psi_sigma;
 
@@ -1000,7 +1000,7 @@ rh_status RLKdet_level(RHState *rh, char *label, RLK_level *level, bool_t *deter
 
 	   --                                                -------------- */
 
-	if (!rh->model->input.RLK_explicit) {
+	if (!rh->options->input.RLK_explicit) {
 
 		words = getWords(label, " ", &count);
 		if (words[0]) {

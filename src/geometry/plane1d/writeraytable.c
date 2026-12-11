@@ -39,7 +39,7 @@ rh_status writeRayTable_1D(RHState *rh, const RayOptions *ray)
 		return Fail(rh, RH_E_DATA, who, "Unable to open output file %s", path);
 	fprintf(fp_out_asc, "%d\n", rh->model->spectrum.Nspect);
 
-	if (rh->atmos->Stokes || rh->model->input.backgr_pol) {
+	if (rh->atmos->Stokes || rh->options->input.backgr_pol) {
 		for (la = 0; la < rh->model->spectrum.Nspect; la++) {
 			fprintf(fp_out_asc, "%15.6lg %12.5lg %12.5lg %12.5lg %12.5lg\n", rh->model->spectrum.lambda[la],
 					rh->solver->radiation.I[0][la], rh->solver->radiation.Stokes_Q[0][la],

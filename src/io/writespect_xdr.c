@@ -42,9 +42,9 @@ rh_status writeSpectrum(RHState *rh)
 	XDR       xdrs;
 	rh_status status;
 
-	if (!strcmp(rh->model->input.spectrum_output, "none")) return RH_OK;
+	if (!strcmp(rh->options->input.spectrum_output, "none")) return RH_OK;
 
-	RH_TRY(rhOutputPath(rh, routineName, rh->model->input.spectrum_output, path, sizeof(path)));
+	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.spectrum_output, path, sizeof(path)));
 	if ((fp_spectrum = fopen(path, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s",
 					path);
@@ -83,7 +83,7 @@ rh_status writeSpectrum(RHState *rh)
 	result &= xdr_bool(&xdrs, &rh->model->spectrum.vacuum_to_air);
 	result &= xdr_double(&xdrs, &vacuum_to_air_limit);
 
-	if (rh->atmos->Stokes || rh->model->input.backgr_pol) {
+	if (rh->atmos->Stokes || rh->options->input.backgr_pol) {
 		result &= xdr_vector(&xdrs, (char *) rh->solver->radiation.Stokes_Q[0], Nintensity,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) rh->solver->radiation.Stokes_U[0], Nintensity,
@@ -118,7 +118,7 @@ void freeSpectrum(RHState *rh)
 
 	free(rh->model->spectrum.lambda);
 
-	if (rh->model->NPRDactive > 0 && rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP)
+	if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
 		free(rh->solver->radiation.PRDindex);
 
 	free(rh->solver->radiation.PRDrow);
@@ -126,12 +126,12 @@ void freeSpectrum(RHState *rh)
 	freeMatrix(rh, (void **) rh->solver->radiation.I);
 	freeMatrix(rh, (void **) rh->solver->radiation.J);
 
-	if (rh->atmos->Stokes || rh->model->input.backgr_pol) {
+	if (rh->atmos->Stokes || rh->options->input.backgr_pol) {
 		freeMatrix(rh, (void **) rh->solver->radiation.Stokes_Q);
 		freeMatrix(rh, (void **) rh->solver->radiation.Stokes_U);
 		freeMatrix(rh, (void **) rh->solver->radiation.Stokes_V);
 	}
-	if (rh->model->input.backgr_pol) freeMatrix(rh, (void **) rh->solver->radiation.J20);
+	if (rh->options->input.backgr_pol) freeMatrix(rh, (void **) rh->solver->radiation.J20);
 
 	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
 		as = &rh->model->spectrum.as[nspect];

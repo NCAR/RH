@@ -43,7 +43,7 @@ static rh_status writeIndexCopy(RHState *rh)
 		   with the same bytes -- ------------------------------------ */
 
 	RH_TRY(rhOutputPath(rh, "writeBRS", "brs.out", path, sizeof(path)));
-	if (rh->model->input.background_store == BG_STORE_FILE && sameFile(path, "brs.out")) return RH_OK;
+	if (rh->options->input.background_store == BG_STORE_FILE && sameFile(path, "brs.out")) return RH_OK;
 	return writeBRSTo(rh, path);
 }
 
@@ -70,9 +70,9 @@ rh_status rhAttachAnalysisWriter(RHState *rh)
 		   .brs) -- ------------------------------------------------- */
 
 	rh->solver->analysis.write     = writeAnalysis;
-	rh->solver->analysis.brs       = rh->model->input.outputBRS;
-	rh->solver->analysis.metals    = rh->model->input.outputMetals;
-	rh->solver->analysis.molecules = rh->model->input.outputMolecules;
+	rh->solver->analysis.brs       = rh->options->input.outputBRS;
+	rh->solver->analysis.metals    = rh->options->input.outputMetals;
+	rh->solver->analysis.molecules = rh->options->input.outputMolecules;
 	return RH_OK;
 }
 /* ------- end ---------------------------- writeAnalysis.c -------- */

@@ -40,9 +40,9 @@ rh_status writeAtmos(RHState *rh)
 	XDR       xdrs;
 	rh_status status = RH_OK;
 
-	if (!strcmp(rh->model->input.atmos_output, "none")) return RH_OK;
+	if (!strcmp(rh->options->input.atmos_output, "none")) return RH_OK;
 
-	RH_TRY(rhOutputPath(rh, routineName, rh->model->input.atmos_output, path, sizeof(path)));
+	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.atmos_output, path, sizeof(path)));
 	if ((fp_out = fopen(path, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 	}
@@ -122,7 +122,7 @@ void freeAtmos(RHState *rh)
 	for (n = 0; n < rh->model->Natom; n++) {
 		if (rh->model->atoms[n].active ||
 			rh->model->hydrostatic ||
-			rh->model->input.solve_ne == ITERATION)
+			rh->options->input.solve_ne == ITERATION)
 			freeAtom(rh, &rh->model->atoms[n]);
 	}
 	free(rh->model->activeatoms);
@@ -130,7 +130,7 @@ void freeAtmos(RHState *rh)
 	for (n = 0; n < rh->model->Nmolecule; n++) {
 		if (rh->model->molecules[n].active ||
 			rh->model->hydrostatic ||
-			rh->model->input.solve_ne == ITERATION)
+			rh->options->input.solve_ne == ITERATION)
 			freeMolecule(rh, &rh->model->molecules[n]);
 	}
 	free(rh->model->activemols);

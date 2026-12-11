@@ -17,7 +17,7 @@
 
 	 - The parts are pointers (Q-85, part 1): RHState holds the
 	   model, the atmosphere, the solver and the tables as pointers
-	   to blocks of their own, rh->model->input, rh->atmos->T,
+	   to blocks of their own, rh->options->input, rh->atmos->T,
 	   rh->solver->radiation, rh->tables->..., made by rhStateCreate
 	   and freed by rhStateDestroy. Each state still owns its four
 	   parts: sharing a model or the tables between states comes
@@ -91,7 +91,6 @@ struct GeometryOps;
 
 typedef struct {
 	enum Topology topology; /* the rays depend on it */
-	InputData     input;
 	Rays          rays;     /* initRays of the geometry */
 	Spectrum      spectrum; /* Nspect, lambda, as, vacuum_to_air */
 	KuruczState   kurucz;   /* the Kurucz tables and lines */
@@ -262,7 +261,7 @@ static inline ElementState *elementState(RHState *rh, const Element *element)
 
 static inline enum StokesMode stokesMode(const RHState *rh)
 {
-	return (rh->solver->radiation.stokesFull) ? FULL_STOKES : rh->model->input.StokesMode;
+	return (rh->solver->radiation.stokesFull) ? FULL_STOKES : rh->options->input.StokesMode;
 }
 
 /* --- The making of a state (Q-85): rhStateCreate allocates the state

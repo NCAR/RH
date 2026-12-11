@@ -120,7 +120,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 						phi_Q = lst->phi_Q[lamu];
 						phi_U = lst->phi_U[lamu];
 						phi_V = lst->phi_V[lamu];
-						if (rh->model->input.magneto_optical) {
+						if (rh->options->input.magneto_optical) {
 							psi_Q = lst->psi_Q[lamu];
 							psi_U = lst->psi_U[lamu];
 							psi_V = lst->psi_V[lamu];
@@ -175,7 +175,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 								pV += sign * line->c_fraction[n] *
 									  0.5 * (phi_sp - phi_sm) * rh->solver->cos_gamma[mu][k] * sv[k];
 
-								if (rh->model->input.magneto_optical) {
+								if (rh->options->input.magneto_optical) {
 									psi_sigma = (psi_sp + psi_sm) * line->c_fraction[n];
 									psi_delta = 0.5 * psi_pi * line->c_fraction[n] -
 												0.25 * psi_sigma;
@@ -191,7 +191,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 							phi_Q[k] = (float) pQ;
 							phi_U[k] = (float) pU;
 							phi_V[k] = (float) pV;
-							if (rh->model->input.magneto_optical) {
+							if (rh->options->input.magneto_optical) {
 								psi_Q[k] = (float) sQ;
 								psi_U[k] = (float) sU;
 								psi_V[k] = (float) sV;
@@ -271,7 +271,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 		   reinitialized. --                             -------------- */
 
 	if (line->PRD && lineState(rh, line)->rho_prd == NULL) {
-		if (rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP)
+		if (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
 			Nlamu = 2 * rh->model->rays.Nrays * line->Nlambda;
 		else
 			Nlamu = line->Nlambda;
@@ -310,7 +310,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 			lineState(rh, line)->phi_U = matrix_float(rh, Nlamu, rh->atmos->Nspace);
 			lineState(rh, line)->phi_V = matrix_float(rh, Nlamu, rh->atmos->Nspace);
 
-			if (rh->model->input.magneto_optical) {
+			if (rh->options->input.magneto_optical) {
 				lineState(rh, line)->psi_Q = matrix_float(rh, Nlamu, rh->atmos->Nspace);
 				lineState(rh, line)->psi_U = matrix_float(rh, Nlamu, rh->atmos->Nspace);
 				lineState(rh, line)->psi_V = matrix_float(rh, Nlamu, rh->atmos->Nspace);

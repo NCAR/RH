@@ -184,7 +184,7 @@ static void check_jgas(void)
 
 	rh->solver->radiation.Jgas = matrix_double(rh, N, Nspace);
 	CHECK_OK(initJgasLocks(rh));
-	rh->model->input.prdh_limit_mem = FALSE;
+	rh->options->input.prdh_limit_mem = FALSE;
 	CHECK(initPRDhTables(rh) == RH_OK, "initPRDhTables failed: %s", rh->error.message);
 
 	Jtab = matrix_double(rh, N, Nspace);
@@ -193,7 +193,7 @@ static void check_jgas(void)
 	I    = (double *) malloc(Nspace * sizeof(double));
 
 	for (rest = 0; rest < 2; rest++) {
-		rh->model->input.prdh_limit_mem = rest; /* first the table, then on the fly */
+		rh->options->input.prdh_limit_mem = rest; /* first the table, then on the fly */
 		memset(rh->solver->radiation.Jgas[0], 0, (size_t) N * Nspace * sizeof(double));
 		srand(7);
 		for (la = 0; la < N; la++) {
