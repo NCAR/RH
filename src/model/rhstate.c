@@ -44,10 +44,10 @@ RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry)
 
 	/* --- Mutexes are made, not copied from an initializer -- ----- */
 
-	if (pthread_mutex_init(&rh->solver->bgscatter.lock, NULL) != 0 ||
-		pthread_mutex_init(&rh->solver->negtau.lock, NULL) != 0 ||
-		pthread_mutex_init(&rh->solver->opacity.as_pool_lock, NULL) != 0)
-		outOfMemory("rhStateCreate", "pthread_mutex_init failed");
+	int failed = pthread_mutex_init(&rh->solver->bgscatter.lock, NULL) != 0 ||
+				 pthread_mutex_init(&rh->solver->negtau.lock, NULL) != 0 ||
+				 pthread_mutex_init(&rh->solver->opacity.as_pool_lock, NULL) != 0;
+	RH_ASSERT(rh, !failed, "rhStateCreate", "pthread_mutex_init failed");
 	return rh;
 }
 /* ------- end ---------------------------- rhStateCreate.c --------- */
