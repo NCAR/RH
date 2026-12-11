@@ -114,7 +114,9 @@ A mode passes when, for each run:
 - in a build with AddressSanitizer, the heap (Q-68): in use after run 2
   exactly as after run 1 in the modes that solve the same atmosphere
   again (fresh, solve, atmos, iterate, approx, threads; other and grow, with
-  another atmosphere, report it), and after the free at most HEAP_RESIDUE
+  another atmosphere, report it; in fresh and freshmem less the blocks of the
+  first state's options, tables and model, which its last references freed
+  when the driver freed it, a number the driver prints: Q-85 a4), and after the free at most HEAP_RESIDUE
   bytes above the heap before run 1 (56 bytes stay at 1 thread, one
   object of the dynamic loader; 760 at 2 threads, the rest libc's own for
   the thread it keeps, which LeakSanitizer finds reachable). Its allocator counts the bytes the program holds,
@@ -222,6 +224,7 @@ HEAP = re.compile(r"^twosolves: run (\d): heap in use (\d+) bytes$")
 DESC = re.compile(r"^twosolves: run (\d): descriptor 0 (open|closed), background file on descriptor (-?\d+)$")
 DESC0 = re.compile(r"^twosolves: descriptor 0 (open|closed) at the start$")
 HEAP_ANY = re.compile(r"^twosolves: run (\d): heap in use ")
+FREED = re.compile(r"^twosolves: freed with the first state: (\d+) bytes ")
 HEAP_AT = re.compile(r"^twosolves: heap (before run 1|after free): (\d+) bytes \((\w+)\)$")
 TROUBLE = re.compile(r"FATAL|TERMINATING_ERROR|Sanitizer|runtime error")
 
@@ -573,8 +576,12 @@ for mode in modes:
                   f" {heap_at['after free']}"
                   f" ({heap_at['after free'] - heap_at['before run 1']:+d})"
                   + ("" if exact else "; not checked: glibc's count"))
-        if exact and mode in SAME_HEAP and heap[2] != heap[1]:
-            notes.append(f"heap grew by {heap[2] - heap[1]} bytes from run 1 to run 2")
+        # a first state freed before the second runs (fresh) gave up the blocks of its options, its
+        # tables and its model with its last references (Q-85 a4): the driver says how many bytes
+        freed = sum(int(m.group(1)) for m in map(FREED.match, lines) if m)
+        if exact and mode in SAME_HEAP and heap[2] != heap[1] - freed:
+            notes.append(f"heap grew by {heap[2] - heap[1] + freed} bytes from run 1 to run 2"
+                         + (f" (less the {freed} bytes of the blocks the first state freed)" if freed else ""))
         if exact and heap_at["after free"] - heap_at["before run 1"] > HEAP_RESIDUE:
             notes.append(f"heap after the free {heap_at['after free'] - heap_at['before run 1']}"
                          f" bytes above that before run 1 (at most {HEAP_RESIDUE})")

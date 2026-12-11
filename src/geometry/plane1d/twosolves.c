@@ -691,6 +691,14 @@ int main(int argc, char *argv[])
 	snapshot();
 	if (!strcmp(mode, "fresh")) {
 		freeAll(state_a); /* the second instance starts from the same heap */
+
+		/* --- freeRun dropped the state's references, and the last of each of
+			   its options, tables and model freed their blocks (Q-85 a4): the
+			   heap of run 2 is that of run 1 less these, which two_solves.py
+			   takes into account -- ------------------------------------- */
+
+		fprintf(stderr, "twosolves: freed with the first state: %lu bytes of its options, tables and model blocks\n",
+				(unsigned long) (sizeof(Options) + sizeof(RHTables) + sizeof(RHModel)));
 		rh = state_b;
 		wholeRun(rh, argc, argv, 2);
 	} else if (!strcmp(mode, "shared")) {
