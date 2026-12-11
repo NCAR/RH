@@ -1043,6 +1043,11 @@ rh_status buildBackgroundLines(RHState *rh)
 		   (they need the spectrum range). The background itself only
 		   reads them -- ------------------------------------------ */
 
+	/* --- A reused background (old_background) needs none of it: the
+		   files are not read, as when Background() made them -- ----- */
+
+	if (rh->options->input.old_background) return RH_OK;
+
 	RH_TRY(readKurucz(rh));
 	RH_TRY(metalPrepare(rh));
 	return molecularZeeman(rh);
