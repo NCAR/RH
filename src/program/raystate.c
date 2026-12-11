@@ -77,11 +77,11 @@ static RHPopsRestart *copyPopsRestart(const RHPopsRestart *r)
 	return c;
 }
 
-/* --- The list of a ray state's own options (a copy of the main state's):
-	   for an ACTIVE entry what a restart needs (OLD_POPULATIONS from the
-	   state), and the populations that the main state's entry read from its
-	   file dropped (rhRestartPops makes them: the entry owns what it
-	   reads, the atoms borrow it) -- ---------------------------------- */
+/* --- The list of a ray state's own options (a copy of the main state's,
+	   made without the populations that the main entries read from their
+	   files: rhRestartPops makes them, the entry owns what it reads, the
+	   atoms borrow it): for an ACTIVE entry what a restart needs
+	   (OLD_POPULATIONS from the state) -- ---------------------------- */
 
 static void patchSpeciesList(SpeciesList *list, bool_t fromState)
 {
@@ -90,8 +90,7 @@ static void patchSpeciesList(SpeciesList *list, bool_t fromState)
 	for (n = 0; n < list->count; n++) {
 		SpeciesEntry *t = &list->entry[n];
 
-		freePopsRestart(t->restart);
-		t->restart = NULL; /* rhRestartPops makes it */
+		RH_ASSERT(NULL, t->restart == NULL, "rhRayStateFrom", "a copy without restarts holds one"); /* rhRestartPops makes it */
 		if (fromState && t->active) {
 			t->initial = OLD_POPULATIONS;
 			if (t->populations_file == NULL) t->populations_file = copyString(POPS_FROM_STATE);
@@ -116,7 +115,7 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 	if (mstate->options->kurucz.count > 0 && mstate->options->kurucz.file == NULL)
 		return Fail(ray, RH_E_STATE, routineName, "The main run has %d Kurucz line lists but no file names",
 					mstate->options->kurucz.count);
-	optionsCopy(o, mstate->options);
+	optionsCopy(o, mstate->options, OPTIONS_COPY_NO_RESTART); /* the populations the main entries read are not copied: rhRestartPops makes them */
 
 	/* --- The rays of the main run are not those of a ray (Q-80 b); the
 		   ray of the main run is replaced below -- -------------------- */

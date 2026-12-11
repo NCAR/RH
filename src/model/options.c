@@ -369,7 +369,7 @@ static RHPopsRestart *copyRestart(const RHPopsRestart *r)
 	return c;
 }
 
-static void copySpecies(SpeciesList *to, const SpeciesList *from)
+static void copySpecies(SpeciesList *to, const SpeciesList *from, int flags)
 {
 	int n;
 
@@ -383,19 +383,19 @@ static void copySpecies(SpeciesList *to, const SpeciesList *from)
 		t->file             = copyText(f->file);
 		t->populations_file = copyText(f->populations_file);
 		t->radrate_file     = copyText(f->radrate_file);
-		t->restart          = copyRestart(f->restart);
+		t->restart          = (flags & OPTIONS_COPY_NO_RESTART) ? NULL : copyRestart(f->restart);
 	}
 }
 
-void optionsCopy(Options *dst, const Options *src)
+void optionsCopy(Options *dst, const Options *src, int flags)
 {
 	int n;
 
 	RH_ASSERT(NULL, dst != src, "optionsCopy", "an options object is copied to itself");
 	optionsFree(dst);
 	*dst = *src;
-	copySpecies(&dst->atoms, &src->atoms);
-	copySpecies(&dst->molecules, &src->molecules);
+	copySpecies(&dst->atoms, &src->atoms, flags);
+	copySpecies(&dst->molecules, &src->molecules, flags);
 	dst->kurucz.file = dst->kurucz.line = NULL;
 	if (src->kurucz.count > 0) {
 		if (src->kurucz.file != NULL) dst->kurucz.file = (char **) callocOrAbort((size_t) src->kurucz.count, sizeof(char *));
