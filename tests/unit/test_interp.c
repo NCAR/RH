@@ -57,6 +57,19 @@ static int expected_index(int n, const double *a, double v, bool_t ascend)
 	return i;
 }
 
+/* --- A uniform deviate in [0, 1) from a linear congruential generator
+	   (Knuth's MMIX constants, top 53 bits), so that the test is the same
+	   everywhere -- ----------------------------------------------------- */
+
+static double rand_unit(unsigned long long *state)
+{
+	unsigned long long s = *state;
+
+	s      = s * 6364136223846793005ULL + 1442695040888963407ULL;
+	*state = s;
+	return (double) (s >> 11) / 9007199254740992.0;
+}
+
 static void check_bracketing(int n, const double *a)
 {
 	bool_t ascend = (n > 1 && a[n - 1] > a[0]);
@@ -92,6 +105,57 @@ static void check_bracketing(int n, const double *a)
 
 			CHECK(ilow == want, "Hunt: n = %d, value %.17g, guess %d: got %d, want %d",
 				  n, values[iv], guess, ilow, want);
+		}
+	}
+}
+
+/* --- Random monotonic tables with repeated nodes, ascending and
+	   descending, against the brute-force index; values at and between
+	   nodes, outside, and every starting guess -- -------------------- */
+
+static void test_hunt_random(void)
+{
+	unsigned long long state = 12345ULL;
+
+	for (int trial = 0; trial < 300; trial++) {
+		double a[40] = {0.0}; /* gcc 15 -O3 cannot see that a[0..n-1] is set before use */
+		int    n     = 1 + (int) (rand_unit(&state) * 39.0);
+		double x     = rand_unit(&state);
+
+		for (int k = 0; k < n; k++) {
+
+			/* --- A third of the steps are zero: runs of equal nodes -- */
+
+			if (rand_unit(&state) > 0.33) x += 0.1 + rand_unit(&state);
+			a[k] = x;
+		}
+		if (trial % 2) {
+			for (int k = 0; k < n / 2; k++) {
+				double t     = a[k];
+				a[k]         = a[n - 1 - k];
+				a[n - 1 - k] = t;
+			}
+		}
+		{
+			bool_t ascend = (n > 1 && a[n - 1] > a[0]);
+
+			for (int iv = 0; iv < 3 * n + 4; iv++) {
+				double v    = (iv < n)       ? a[iv]
+							  : (iv < 2 * n) ? a[iv - n] + 0.05
+											 : a[0] + (rand_unit(&state) * 1.4 - 0.2) * (a[n - 1] - a[0] + 1.0);
+				int    want = expected_index(n, a, v, ascend), ilow;
+
+				Locate(n, a, v, &ilow);
+				CHECK(ilow == want, "random Locate: trial %d, n = %d, value %.17g: got %d, want %d",
+					  trial, n, v, ilow, want);
+				for (int guess = -1; guess <= n + 1; guess++) {
+					ilow = guess;
+					Hunt(n, a, v, &ilow);
+					CHECK(ilow == want,
+						  "random Hunt: trial %d, n = %d, value %.17g, guess %d: got %d, want %d",
+						  trial, n, v, guess, ilow, want);
+				}
+			}
 		}
 	}
 }
@@ -635,6 +699,7 @@ int main(int argc, char *argv[])
 	table = (argc > 1 && strcmp(argv[1], "--table") == 0);
 
 	test_hunt_locate();
+	test_hunt_random();
 	test_linear();
 	test_unity_tau();
 	test_cc_kernel();
