@@ -31,7 +31,7 @@ rh_status writeFlux_2D(RHState *rh, char *fileName)
 	char         path[OUTPUT_PATH_LENGTH];
 	register int k, mu, nspect;
 
-	int     Nrays = rh->model.rays.Nrays, Nx = rh->solver.geometry->grid->Nx;
+	int     Nrays = rh->model->rays.Nrays, Nx = rh->solver->geometry->grid->Nx;
 	double *flux, *wmuz;
 	FILE   *fp_flux;
 	XDR     xdrs;
@@ -48,13 +48,13 @@ rh_status writeFlux_2D(RHState *rh, char *fileName)
 	flux = (double *) mallocOrAbort(Nx * sizeof(double));
 	wmuz = (double *) mallocOrAbort(Nrays * sizeof(double));
 	for (mu = 0; mu < Nrays; mu++)
-		wmuz[mu] = rh->model.rays.muz[mu] * rh->model.rays.wmu[mu];
+		wmuz[mu] = rh->model->rays.muz[mu] * rh->model->rays.wmu[mu];
 
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
+	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
 		for (k = 0; k < Nx; k++) flux[k] = 0.0;
-		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
+		for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 			for (k = 0; k < Nx; k++)
-				flux[k] += rh->solver.radiation.I[nspect * Nrays + mu][k] * wmuz[mu];
+				flux[k] += rh->solver->radiation.I[nspect * Nrays + mu][k] * wmuz[mu];
 		}
 		for (k = 0; k < Nx; k++) flux[k] *= 2.0 * PI;
 		xdr_vector(&xdrs, (char *) flux, Nx,

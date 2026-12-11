@@ -5,7 +5,7 @@
 	   per geometry (writeGeometry_1D, writeFlux_2D, ... in
 	   rh_io_geom1d, 2d, 3d, with the geometry.h of each: the types of
 	   the geometries clash); these three choose the geometry from
-	   rh->model.topology, as rhSelectGeometry does for the program. The
+	   rh->model->topology, as rhSelectGeometry does for the program. The
 	   core and the geometry libraries write no file.
 
 	   --------------------------                      ----------RH-- */
@@ -16,7 +16,7 @@
 #include "rh.h"
 #include "inputs.h"
 
-/* geometry.out: the geometry of rh->solver.geometry */
+/* geometry.out: the geometry of rh->solver->geometry */
 RH_NODISCARD rh_status rhWriteGeometry(RHState *rh);
 
 /* flux.out: the radiative flux in the z-direction, to the file fileName */

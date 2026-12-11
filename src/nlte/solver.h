@@ -22,7 +22,7 @@ RH_NODISCARD rh_status G_eval(RHState *rh, const double *x_in, double *x_out, bo
 long                   G_count(RHState *rh);
 
 /* --- The state of the solver between calls, its part of RHState
-	   (rh->solver.outer, Q-46, Q-68) --                          -------------- */
+	   (rh->solver->outer, Q-46, Q-68) --                          -------------- */
 
 /* --- One block of the state vector: a contiguous array of RH -- --- */
 

@@ -486,16 +486,16 @@ int main(int argc, char *argv[])
 			Mesh       *ms[NREFINE];
 			const char *iname = i ? "bicubic" : "linear";
 
-			rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
+			rh->model->input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
 			for (int r = 0; r < NREFINE; r++) ms[r] = mesh_new(mesh_N[r], chi_value[c]);
 
 			for (int a = 0; a < 2; a++) {
 				Errors  e[2][NREFINE];
 				double *Is[2][NREFINE];
 
-				rh->model.input.S_interpolation = sc[a];
+				rh->model->input.S_interpolation = sc[a];
 				for (int b = 0; b < 2; b++) {
-					rh->model.input.S_interpolation_longchar = sc[b];
+					rh->model->input.S_interpolation_longchar = sc[b];
 					for (int r = 0; r < NREFINE; r++) {
 						Is[b][r] = malloc(2 * NRAYS * (size_t) (ms[r]->Nz * ms[r]->N * ms[r]->N) *
 										  sizeof(double));

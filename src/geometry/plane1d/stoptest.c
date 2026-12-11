@@ -62,8 +62,7 @@ typedef struct {
 
 static Grid                   grid_data;
 static Geometry               geometry_data;
-static RHState                rh_state = RH_STATE_INIT(ONE_D_PLANE, &grid_data, &geometry_data);
-static RHState *const         rh       = &rh_state;
+static RHState               *rh;     /* rhStateCreate, in main */
 static const GeometryProgram *gp;     /* of the topology of rh (rhSelectGeometry) */
 static AtmosReader            reader; /* the atmosphere file between the atmosphere and the boundary (Q-74 c) */
 
@@ -117,12 +116,13 @@ int main(int argc, char *argv[])
 		return RH_EXIT_USAGE;
 	}
 
+	rh = rhStateCreate(ONE_D_PLANE, &grid_data, &geometry_data);
 	ExitOnError(rh, rhSelectGeometry(rh, &gp));
 	gp->link_geometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	SetFPEtraps(rh);
 	ExitOnError(rh, readInput(rh));
-	rh->solver.radiation.updateJ = TRUE;
+	rh->solver->radiation.updateJ = TRUE;
 
 	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, rhAttachStores(rh));
@@ -131,14 +131,14 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readAbundance(rh));
 	atmosReaderInit(&reader);
 	ExitOnError(rh, rhReadAtmosphere(rh, gp, &reader)); /* parsed, built, NON_ICE decoded (Q-74 b, c) */
-	if (rh->atmos.Stokes) gp->Bproject(rh);
+	if (rh->atmos->Stokes) gp->Bproject(rh);
 	ExitOnError(rh, rhReadPopsRestart(rh));
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
 	ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
-	ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
+	ExitOnError(rh, gp->convert_scales(rh, rh->solver->geometry));
 	ExitOnError(rh, getProfiles(rh));
 	ExitOnError(rh, rhReadRestart(rh));
 	ExitOnError(rh, initSolution(rh));
@@ -148,12 +148,12 @@ int main(int argc, char *argv[])
 	/* --- This driver's poll in place of STOP_RH --  -------------- */
 
 	SetStopPoll(rh, testPoll, &test);
-	status = Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit);
+	status = Iterate(rh, rh->model->input.NmaxIter, rh->model->input.iterLimit);
 	printf("stoptest: Iterate returned %s; polls: boundary %ld, between G %ld,"
 		   " in sweep %ld; Nspect %d\n",
 		   (status == RH_OK) ? "RH_OK" : (status == RH_E_STOPPED) ? "RH_E_STOPPED"
 																  : "another status",
-		   test.Nboundary, test.Ng, test.Nsweep, rh->model.spectrum.Nspect);
+		   test.Nboundary, test.Ng, test.Nsweep, rh->model->spectrum.Nspect);
 	if (status == RH_E_STOPPED) {
 		printf("stoptest: recorded by %s: %s\n", rh->error.routine, rh->error.message);
 		ClearError(rh);
@@ -161,18 +161,18 @@ int main(int argc, char *argv[])
 		ExitOnError(rh, status);
 	fflush(stdout);
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++)
-		ExitOnError(rh, writePopulations(rh, rh->model.activeatoms[nact]));
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++)
+		ExitOnError(rh, writePopulations(rh, rh->model->activeatoms[nact]));
 	ExitOnError(rh, writeSpectrum(rh));
 	ExitOnError(rh, writeJ(rh));
 	ExitOnError(rh, jgasWrite(rh));
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
 	atmosReaderClose(&reader);
-	gp->free_geometry(rh, rh->solver.geometry);
+	gp->free_geometry(rh, rh->solver->geometry);
 
 	gp->free_grid(rh);
-	freeRun(rh);
+	rhStateDestroy(rh);
 	freeTables();
 	return 0;
 }

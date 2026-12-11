@@ -80,9 +80,9 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 		const char *elementID = pm->element[n];
 
 		match = FALSE;
-		for (m = 0; m < rh->model.Nelem; m++) {
-			if (strstr(elementID, rh->model.elements[m].ID)) {
-				if (rh->model.elements[m].abundance_set) {
+		for (m = 0; m < rh->model->Nelem; m++) {
+			if (strstr(elementID, rh->model->elements[m].ID)) {
+				if (rh->model->elements[m].abundance_set) {
 					molecule->pt_index[n] = m;
 					match                 = TRUE;
 				}
@@ -116,7 +116,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 	molecule->weight = 0.0;
 	for (n = 0; n < molecule->Nelement; n++)
 		molecule->weight += molecule->pt_count[n] *
-							rh->model.elements[molecule->pt_index[n]].weight;
+							rh->model->elements[molecule->pt_index[n]].weight;
 
 	/* --- The population numbers, broadening velocities and partition
 		   function are made per atmosphere (moleculeAtmosArrays) -- -- */
@@ -145,7 +145,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 		for (kr = molecule->Nrt; kr < molecule->Nrt + list->N; kr++) {
 			mrt           = molecule->mrt + kr;
 			mrt->molecule = molecule;
-			if (!rh->model.input.grid_polarized) mrt->polarizable = FALSE;
+			if (!rh->model->input.grid_polarized) mrt->polarizable = FALSE;
 		}
 		molecule->Nrt += list->N;
 		Message(rh, " --- read %d %s lines for molecule %2s\n\n",
@@ -257,7 +257,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 	if (molecule->active) {
 		for (kr = 0; kr < molecule->Nrt; kr++) {
 			mrt          = &molecule->mrt[kr];
-			dlambda_wing = mrt->qwing * rh->model.vmicro_char / CLIGHT;
+			dlambda_wing = mrt->qwing * rh->model->vmicro_char / CLIGHT;
 			dlambda      = 2.0 * dlambda_wing * mrt->lambda0 / (mrt->Nlambda - 1);
 
 			mrt->lambda = (double *) mallocOrAbort(mrt->Nlambda * sizeof(double));
@@ -322,12 +322,12 @@ void moleculeDepthArrays(RHState *rh, Molecule *molecule)
 		   current atmosphere (readMolecule; Background() again for a
 		   passive molecule, Q-64) --                     -------------- */
 
-	moleculeState(rh, molecule)->n      = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	moleculeState(rh, molecule)->vbroad = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	moleculeState(rh, molecule)->n      = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	moleculeState(rh, molecule)->vbroad = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
 	vtherm = 2.0 * KBOLTZMANN / (AMU * molecule->weight);
-	for (k = 0; k < rh->atmos.Nspace; k++)
-		moleculeState(rh, molecule)->vbroad[k] = sqrt(vtherm * rh->atmos.T[k] + SQ(rh->atmos.vturb[k]));
+	for (k = 0; k < rh->atmos->Nspace; k++)
+		moleculeState(rh, molecule)->vbroad[k] = sqrt(vtherm * rh->atmos->T[k] + SQ(rh->atmos->vturb[k]));
 }
 /* ------- end ---------------------------- moleculeDepthArrays.c --- */
 
@@ -342,8 +342,8 @@ void passiveMoleculePf(RHState *rh, Molecule *molecule)
 		/* --- Otherwise, the total partition function is interpolated
 		   from a polynomial in T --                 -------------- */
 
-		for (k = 0; k < rh->atmos.Nspace; k++)
-			moleculeState(rh, molecule)->pf[k] = partfunction(rh, molecule, rh->atmos.T[k]);
+		for (k = 0; k < rh->atmos->Nspace; k++)
+			moleculeState(rh, molecule)->pf[k] = partfunction(rh, molecule, rh->atmos->T[k]);
 	}
 }
 /* ------- end ---------------------------- passiveMoleculePf.c ----- */
@@ -365,19 +365,19 @@ void moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce)
 		   molecule's fits (N-53), with readMolecule's routine name as
 		   before --                                     -------------- */
 
-	if (moleculeState(rh, molecule)->atmos_generation == rh->atmos.generation) return;
+	if (moleculeState(rh, molecule)->atmos_generation == rh->atmos->generation) return;
 
 	freeMoleculeDepthArrays(rh, molecule);
-	moleculeState(rh, molecule)->pf = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	moleculeState(rh, molecule)->pf = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 	moleculeDepthArrays(rh, molecule);
 
 	if (molecule->active) {
 		moleculeState(rh, molecule)->nv     = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-															rh->atmos.Nspace);
+															rh->atmos->Nspace);
 		moleculeState(rh, molecule)->nvstar = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-															rh->atmos.Nspace);
+															rh->atmos->Nspace);
 		moleculeState(rh, molecule)->pfv    = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-															rh->atmos.Nspace);
+															rh->atmos->Nspace);
 
 		/* --- Vibrational partition functions of the molecule and each
 			   of its vibrational states --               -------------- */
@@ -393,24 +393,24 @@ void moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce)
 
 	if (announce) {
 		int    Nout = 0;
-		double Tlo = rh->atmos.T[0], Thi = rh->atmos.T[0];
+		double Tlo = rh->atmos->T[0], Thi = rh->atmos->T[0];
 
-		for (k = 0; k < rh->atmos.Nspace; k++) {
-			if (rh->atmos.T[k] < molecule->Tmin || rh->atmos.T[k] > molecule->Tmax)
+		for (k = 0; k < rh->atmos->Nspace; k++) {
+			if (rh->atmos->T[k] < molecule->Tmin || rh->atmos->T[k] > molecule->Tmax)
 				Nout++;
-			Tlo = MIN(Tlo, rh->atmos.T[k]);
-			Thi = MAX(Thi, rh->atmos.T[k]);
+			Tlo = MIN(Tlo, rh->atmos->T[k]);
+			Thi = MAX(Thi, rh->atmos->T[k]);
 		}
 		if (Nout > 0) {
 			Warning(rh, routineName, "Molecule %s: %d of %d depth points have T outside the fit "
 									 "range [%.0f, %.0f] K (atmosphere T = %.0f - %.0f K).\n"
 									 " Partition function held at the edge value, equilibrium "
 									 "constant extrapolated linearly in 5040/T.",
-					molecule->ID, Nout, rh->atmos.Nspace, molecule->Tmin,
+					molecule->ID, Nout, rh->atmos->Nspace, molecule->Tmin,
 					molecule->Tmax, Tlo, Thi);
 		}
 	}
-	moleculeState(rh, molecule)->atmos_generation = rh->atmos.generation;
+	moleculeState(rh, molecule)->atmos_generation = rh->atmos->generation;
 }
 /* ------- end ---------------------------- moleculeAtmosArrays.c --- */
 
@@ -448,13 +448,13 @@ void molecularAtmosArrays(RHState *rh)
 		   temperature range of the OH and CH bound-free tables (N-53),
 		   and the H^- number densities --                -------------- */
 
-	if (rh->solver.nHmin_generation == rh->atmos.generation) return;
+	if (rh->solver->nHmin_generation == rh->atmos->generation) return;
 
 	OHCH_bf_check(rh);
 
-	free(rh->solver.nHmin);
-	rh->solver.nHmin            = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	rh->solver.nHmin_generation = rh->atmos.generation;
+	free(rh->solver->nHmin);
+	rh->solver->nHmin            = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	rh->solver->nHmin_generation = rh->atmos->generation;
 }
 /* ------- end ---------------------------- molecularAtmosArrays.c -- */
 
@@ -467,7 +467,7 @@ void freeMolecule(RHState *rh, Molecule *molecule)
 	free(molecule->pt_index);
 	free(molecule->pt_count);
 
-	bool_t records = (rh->solver.species.molecules != NULL);
+	bool_t records = (rh->solver->species.molecules != NULL);
 
 	if (molecule->Npf > 0) free(molecule->pf_coef);
 	if (molecule->Neqc > 0) free(molecule->eqc_coef);
@@ -555,7 +555,7 @@ void freeMolLine(RHState *rh, MolecularLine *mrt)
 			   wphi never; both belong to the line's solver record and
 			   are freed there while it exists (Q-68) -- -------------- */
 
-		if (rh->solver.species.molecules != NULL && moleculeState(rh, molecule)->line != NULL) {
+		if (rh->solver->species.molecules != NULL && moleculeState(rh, molecule)->line != NULL) {
 			MolLineState *ls = molLineState(rh, mrt);
 
 			if (ls->phi != NULL) freeMatrix(rh, (void **) ls->phi);
@@ -612,7 +612,7 @@ rh_status readMolecularModels(RHState *rh)
 
 	char                moleculeID[MOLECULE_ID_WIDTH + 1];
 	const SpeciesEntry *entry;
-	ParsedSpecies      *ps = &rh->model.files.species;
+	ParsedSpecies      *ps = &rh->model->files.species;
 	ParsedMolecule     *pm;
 	Molecule           *molecule;
 	Element            *element;
@@ -623,45 +623,45 @@ rh_status readMolecularModels(RHState *rh)
 	/* --- The molecular models to be read: the list of the options,
 		   which the front end filled (readSpeciesLists, Q-72) -- ----- */
 
-	rh->model.Nmolecule = rh->options.molecules.count;
+	rh->model->Nmolecule = rh->options.molecules.count;
 
 	/* --- H2 is required: the background opacities (H2- free-free,
 		   Rayleigh scattering by H2), H2 collisions and hydrostatic
 		   equilibrium use atmos.H2 (B-62) --          -------------- */
 
-	if (rh->model.Nmolecule < 1) {
+	if (rh->model->Nmolecule < 1) {
 		result = Fail(rh, RH_E_INPUT, routineName, "Number of molecules in %.200s is %d: the list must contain"
 												   " at least H2, as the first molecule",
-					  rh->model.input.molecules_input, rh->model.Nmolecule);
+					  rh->model->input.molecules_input, rh->model->Nmolecule);
 		goto failed;
 	}
 
 	/* --- The files of the lists were parsed by the program (rhReadData,
 		   Q-74 b): without them the call is in the wrong state -- ---- */
 
-	if (ps->Nmolecule != rh->model.Nmolecule) {
+	if (ps->Nmolecule != rh->model->Nmolecule) {
 		result = Fail(rh, RH_E_STATE, routineName, "The molecule files of the list were not read: call"
 												   " rhReadData after the options are final, before the model"
 												   " is built (%d molecules in the list, %d read)",
-					  rh->model.Nmolecule, ps->Nmolecule);
+					  rh->model->Nmolecule, ps->Nmolecule);
 		goto failed;
 	}
-	rh->model.molecules =
-		(Molecule *) callocOrAbort(rh->model.Nmolecule, sizeof(Molecule));
+	rh->model->molecules =
+		(Molecule *) callocOrAbort(rh->model->Nmolecule, sizeof(Molecule));
 
 	/* --- Their solver records (Q-66), zeroed --        -------------- */
 
-	free(rh->solver.species.molecules);
-	rh->solver.species.molecules = (MoleculeState *) callocOrAbort(rh->model.Nmolecule, sizeof(MoleculeState));
-	rh->solver.species.Nmolecule = rh->model.Nmolecule;
+	free(rh->solver->species.molecules);
+	rh->solver->species.molecules = (MoleculeState *) callocOrAbort(rh->model->Nmolecule, sizeof(MoleculeState));
+	rh->solver->species.Nmolecule = rh->model->Nmolecule;
 
-	rh->model.H2 = NULL;
-	rh->model.OH = NULL;
-	rh->model.CH = NULL;
+	rh->model->H2 = NULL;
+	rh->model->OH = NULL;
+	rh->model->CH = NULL;
 
 	/* --- Read molecular data for the various molecules -- ----------- */
 
-	for (n = 0; n < rh->model.Nmolecule; n++) {
+	for (n = 0; n < rh->model->Nmolecule; n++) {
 
 		entry = &rh->options.molecules.entry[n];
 		pm    = &ps->molecule[n];
@@ -691,20 +691,20 @@ rh_status readMolecularModels(RHState *rh)
 
 		if (n == 0 && strcmp(moleculeID, "H2") != 0) {
 			result = Fail(rh, RH_E_INPUT, routineName, "The first molecule in %.200s must be H2, not %s (%.200s)",
-						  rh->model.input.molecules_input, moleculeID, entry->file);
+						  rh->model->input.molecules_input, moleculeID, entry->file);
 			goto failed;
 		}
 		/* --- Check for duplicate molecule IDs --         -------------- */
 
 		for (m = 0; m < n; m++) {
-			if (strcmp(moleculeID, rh->model.molecules[m].ID) == 0) {
+			if (strcmp(moleculeID, rh->model->molecules[m].ID) == 0) {
 				result = Fail(rh, RH_E_INPUT, routineName, "Duplicate model for molecule %s\n",
 							  moleculeID);
 				goto failed;
 			}
 		}
 
-		molecule        = &rh->model.molecules[n];
+		molecule        = &rh->model->molecules[n];
 		molecule->index = n;
 		RH_TRY_GOTO(result, failed,
 					buildMolecule(rh, molecule, pm, entry->active));
@@ -712,17 +712,17 @@ rh_status readMolecularModels(RHState *rh)
 
 		/* --- Its arrays for the atmosphere, when one has been read -- */
 
-		if (rh->atmos.generation > 0) moleculeAtmosArrays(rh, molecule, TRUE);
+		if (rh->atmos->generation > 0) moleculeAtmosArrays(rh, molecule, TRUE);
 
 		/* --- Create an alias to the hydrogen molecule  structure -- ----- */
 
-		if (strcmp(molecule->ID, "H2") == 0) rh->model.H2 = molecule;
+		if (strcmp(molecule->ID, "H2") == 0) rh->model->H2 = molecule;
 
 		/* --- Store pointers to OH and CH molecules, if appropriate,
 			   for use in bf opacity calculation (see ohchbf.c) -- ------ */
 
-		if (strcmp(molecule->ID, "OH") == 0) rh->model.OH = molecule;
-		if (strcmp(molecule->ID, "CH") == 0) rh->model.CH = molecule;
+		if (strcmp(molecule->ID, "OH") == 0) rh->model->OH = molecule;
+		if (strcmp(molecule->ID, "CH") == 0) rh->model->CH = molecule;
 
 		/* --- Set flag for initial soltion --             -------------- */
 
@@ -755,24 +755,24 @@ rh_status readMolecularModels(RHState *rh)
 		   check above and the duplicate check use the upper
 		   case (B-62) --                              -------------- */
 
-	if (rh->model.H2 != &rh->model.molecules[0]) {
+	if (rh->model->H2 != &rh->model->molecules[0]) {
 		result = Fail(rh, RH_E_INPUT, routineName, "%.200s: the first molecule must be the only model with ID"
 												   " H2 (found %s)",
-					  rh->model.input.molecules_input,
-					  (rh->model.H2 == NULL) ? "none" : "another one later in the list");
+					  rh->model->input.molecules_input,
+					  (rh->model->H2 == NULL) ? "none" : "another one later in the list");
 		goto failed;
 	}
 
 	/* --- Figure out for each element in which molecule it may be
 		   bound and store the indices of those molecules -- ---------- */
 
-	for (n = 0; n < rh->model.Nelem; n++) {
-		element            = &rh->model.elements[n];
+	for (n = 0; n < rh->model->Nelem; n++) {
+		element            = &rh->model->elements[n];
 		element->Nmolecule = 0;
-		element->mol_index = (int *) mallocOrAbort(rh->model.Nmolecule * sizeof(int));
+		element->mol_index = (int *) mallocOrAbort(rh->model->Nmolecule * sizeof(int));
 
-		for (m = 0; m < rh->model.Nmolecule; m++) {
-			molecule = &rh->model.molecules[m];
+		for (m = 0; m < rh->model->Nmolecule; m++) {
+			molecule = &rh->model->molecules[m];
 			for (i = 0; i < molecule->Nelement; i++) {
 				if (molecule->pt_index[i] == n) {
 					element->mol_index[element->Nmolecule++] = m;
@@ -787,7 +787,7 @@ rh_status readMolecularModels(RHState *rh)
 			element->mol_index = (int *)
 				reallocOrAbort(element->mol_index, element->Nmolecule * sizeof(int));
 	}
-	if (rh->atmos.generation > 0) molecularAtmosArrays(rh);
+	if (rh->atmos->generation > 0) molecularAtmosArrays(rh);
 
 	stageTimer(rh, 2, STAGE_POLL, "Read molecular input");
 	return RH_OK;
@@ -835,7 +835,7 @@ rh_status applyNonIce(RHState *rh)
 		   checked (it was not before) -- ----------------------------- */
 
 	const char           routineName[] = "applyNonIce";
-	const ParsedSpecies *ps            = &rh->model.files.species;
+	const ParsedSpecies *ps            = &rh->model->files.species;
 	const NonIce        *ni            = &ps->nonIce;
 	register int         n;
 
@@ -854,26 +854,26 @@ rh_status applyNonIce(RHState *rh)
 		return Fail(rh, RH_E_STATE, routineName, "The file %s was not decoded for the atmosphere: call parseNonIce"
 												 " after the atmosphere is read",
 					ps->nonIceFile.file.path);
-	if (ni->Nspace != rh->atmos.Nspace)
+	if (ni->Nspace != rh->atmos->Nspace)
 		return Fail(rh, RH_E_DATA, routineName, "The file %s was decoded for an atmosphere of %d points, the"
 												" atmosphere has %d: call parseNonIce after each atmosphere is read",
-					ps->nonIceFile.file.path, ni->Nspace, rh->atmos.Nspace);
-	if (ni->Nmolecule != rh->model.Nmolecule)
+					ps->nonIceFile.file.path, ni->Nspace, rh->atmos->Nspace);
+	if (ni->Nmolecule != rh->model->Nmolecule)
 		return Fail(rh, RH_E_DATA, routineName, "The file %s holds %d molecules, the model has %d: it is the"
 												" file of a run with another list of molecules",
-					ps->nonIceFile.file.path, ni->Nmolecule, rh->model.Nmolecule);
+					ps->nonIceFile.file.path, ni->Nmolecule, rh->model->Nmolecule);
 
-	for (n = 0; n < rh->model.Nmolecule; n++) {
-		molecule = &rh->model.molecules[n];
+	for (n = 0; n < rh->model->Nmolecule; n++) {
+		molecule = &rh->model->molecules[n];
 
 		molecule->Nv    = ni->mol[n].Nv;
 		molecule->NJ    = ni->mol[n].NJ;
 		molecule->Ediss = ni->mol[n].Ediss;
 		molecule->Tmin  = ni->mol[n].Tmin;
 		molecule->Tmax  = ni->mol[n].Tmax;
-		memcpy(moleculeState(rh, molecule)->n, ni->mol[n].n, rh->atmos.Nspace * sizeof(double));
+		memcpy(moleculeState(rh, molecule)->n, ni->mol[n].n, rh->atmos->Nspace * sizeof(double));
 	}
-	memcpy(rh->solver.nHmin, ni->nHmin, rh->atmos.Nspace * sizeof(double));
+	memcpy(rh->solver->nHmin, ni->nHmin, rh->atmos->Nspace * sizeof(double));
 	return RH_OK;
 }
 /* ------- end ---------------------------- applyNonIce.c ----------- */

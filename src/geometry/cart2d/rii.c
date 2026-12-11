@@ -54,9 +54,9 @@ double RII_2D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, i
 	/* --- cos_theta is the cosine of the acute angle between incoming
 		   and outgoing photons. --                      -------------- */
 
-	cos_theta = rh->model.rays.mux[mu1] * rh->model.rays.mux[mu2] +
-				rh->model.rays.muy[mu1] * rh->model.rays.muy[mu2] +
-				rh->model.rays.muz[mu1] * rh->model.rays.muz[mu2];
+	cos_theta = rh->model->rays.mux[mu1] * rh->model->rays.mux[mu2] +
+				rh->model->rays.muy[mu1] * rh->model->rays.muy[mu2] +
+				rh->model->rays.muz[mu1] * rh->model->rays.muz[mu2];
 	if (cos_theta < 0.0) cos_theta = -cos_theta;
 
 	sin_theta  = sqrt(1.0 - SQ(cos_theta));

@@ -131,7 +131,7 @@
 
 int bgScatterActive(RHState *rh)
 {
-	return rh->model.input.bg_NmaxIter > 0 && !rh->solver.bgscatter.unsupported;
+	return rh->model->input.bg_NmaxIter > 0 && !rh->solver->bgscatter.unsupported;
 }
 /* ------- end ---------------------------- bgScatterActive.c ------- */
 
@@ -147,39 +147,39 @@ void bgScatterSetup(RHState *rh)
 		   background scattering keeps the lambda iteration, with a
 		   warning if BACKGROUND_N_MAX_ITER was set -- -------------- */
 
-	if (rh->model.input.bg_NmaxIter == 0) return;
-	rh->solver.bgscatter.unsupported = FALSE;
+	if (rh->model->input.bg_NmaxIter == 0) return;
+	rh->solver->bgscatter.unsupported = FALSE;
 	if ((why = rh->ops->bg_supported(rh)) != NULL) {
-		if (rh->model.input.bg_NmaxIter_set) {
+		if (rh->model->input.bg_NmaxIter_set) {
 			Warning(rh, routineName, "BACKGROUND_N_MAX_ITER = %d is ignored: %s.\n"
 									 " The background scattering is lambda iterated.",
-					rh->model.input.bg_NmaxIter, why);
+					rh->model->input.bg_NmaxIter, why);
 		}
-		rh->solver.bgscatter.unsupported = TRUE;
+		rh->solver->bgscatter.unsupported = TRUE;
 		return;
 	}
 	Message(rh, " Background scattering iterated at each wavelength (N-51):"
 				" BACKGROUND_OPERATOR = %s,\n  BACKGROUND_ANDERSON_DEPTH = %d,"
 				" BACKGROUND_ITER_LIMIT = %.2E, BACKGROUND_N_MAX_ITER = %d\n",
-			(rh->model.input.bg_operator == BG_OPERATOR_TRIDIAGONAL) ? "TRIDIAGONAL"
-																	 : "DIAGONAL",
-			rh->model.input.bg_depth, rh->model.input.bg_iterLimit, rh->model.input.bg_NmaxIter);
+			(rh->model->input.bg_operator == BG_OPERATOR_TRIDIAGONAL) ? "TRIDIAGONAL"
+																	  : "DIAGONAL",
+			rh->model->input.bg_depth, rh->model->input.bg_iterLimit, rh->model->input.bg_NmaxIter);
 
 	/* --- The first sweep iterates every wavelength first -- ------ */
 
-	if (rh->solver.bgscatter.pending == NULL) {
-		rh->solver.bgscatter.pending = (unsigned char *) mallocOrAbort(rh->model.spectrum.Nspect);
-		memset(rh->solver.bgscatter.pending, 1, rh->model.spectrum.Nspect);
-		rh->solver.bgscatter.kappa = (float *) callocOrAbort(rh->model.spectrum.Nspect, sizeof(float));
+	if (rh->solver->bgscatter.pending == NULL) {
+		rh->solver->bgscatter.pending = (unsigned char *) mallocOrAbort(rh->model->spectrum.Nspect);
+		memset(rh->solver->bgscatter.pending, 1, rh->model->spectrum.Nspect);
+		rh->solver->bgscatter.kappa = (float *) callocOrAbort(rh->model->spectrum.Nspect, sizeof(float));
 	}
 
-	if (rh->ops->bg_linear_fallback(rh) && rh->solver.bgscatter.linear == NULL) {
-		rh->solver.bgscatter.linear = (unsigned char *) callocOrAbort(rh->model.spectrum.Nspect, 1);
+	if (rh->ops->bg_linear_fallback(rh) && rh->solver->bgscatter.linear == NULL) {
+		rh->solver->bgscatter.linear = (unsigned char *) callocOrAbort(rh->model->spectrum.Nspect, 1);
 		Message(rh, "  with S_INTERPOLATION = S_BEZIER3: wavelengths whose albedo"
 					" exceeds BACKGROUND_LINEAR_ALBEDO = %.2f\n  below vertical"
 					" optical depth BACKGROUND_LINEAR_TAU = %.2f use S_LINEAR"
 					" (N-52)\n",
-				rh->model.input.bg_linearAlbedo, rh->model.input.bg_linearTau);
+				rh->model->input.bg_linearAlbedo, rh->model->input.bg_linearTau);
 	}
 }
 /* ------- end ---------------------------- bgScatterSetup.c -------- */
@@ -253,7 +253,7 @@ static void precondStep(RHState *rh, int N, const double *u, const double *Jfs,
 		   tridiagonal system is singular, the Jacobi step. A point that
 		   would get J < 0 takes the lambda value Jfs -- ---------- */
 
-	if (rh->model.input.bg_operator == BG_OPERATOR_TRIDIAGONAL) {
+	if (rh->model->input.bg_operator == BG_OPERATOR_TRIDIAGONAL) {
 		for (k = 0; k < N; k++) {
 			lo[k] = (k > 0) ? -A[3 * k] : 0.0;
 			d[k]  = 1.0 - A[3 * k + 1];
@@ -449,7 +449,7 @@ rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const do
 {
 	register int k;
 
-	int m = rh->model.input.bg_depth, niter = 0, converged = FALSE,
+	int m = rh->model->input.bg_depth, niter = 0, converged = FALSE,
 		Npairs = 0, inew = 0, fresh = FALSE;
 	long    start[2] = {0, Nspace};
 	double *u, *g, *un, *Jn, *An, *w, *gamma, *work, *hu, *hf, r,
@@ -479,7 +479,7 @@ rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const do
 	/* --- Nothing to iterate where the error estimated from the step,
 		   with the last kappa, is below the limit -- -------------- */
 
-	if (errFactor(*kap, amax) * r <= rh->model.input.bg_iterLimit) {
+	if (errFactor(*kap, amax) * r <= rh->model->input.bg_iterLimit) {
 		memcpy(J, g, Nspace * sizeof(double));
 		free(u);
 		*Niter = 0;
@@ -513,17 +513,17 @@ rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const do
 			   and the span of so few differences misses the slowest
 			   mode -- --                                -------------- */
 
-		if (r <= rh->model.input.bg_iterLimit) {
+		if (r <= rh->model->input.bg_iterLimit) {
 			kn    = fmax(secantKappa(Nspace, Npairs, inew, hu, hf, w,
 									 hf + KAPPA_PAIRS * Nspace),
 						 *kap);
 			fresh = TRUE;
-			if (errFactor(kn, amax) * r <= rh->model.input.bg_iterLimit) {
+			if (errFactor(kn, amax) * r <= rh->model->input.bg_iterLimit) {
 				converged = TRUE;
 				break;
 			}
 		}
-		if (niter >= rh->model.input.bg_NmaxIter) break;
+		if (niter >= rh->model->input.bg_NmaxIter) break;
 
 		/* --- The next point: Anderson, or the Jacobi step. An
 			   extrapolated J that is not positive takes g -- ----- */
@@ -552,15 +552,15 @@ rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const do
 	if (kn > 0.0) *kap = kn;
 	memcpy(J, g, Nspace * sizeof(double));
 
-	pthread_mutex_lock(&rh->solver.bgscatter.lock);
-	rh->solver.bgscatter.stats.Niterated++;
-	rh->solver.bgscatter.stats.Nsweeps += niter;
+	pthread_mutex_lock(&rh->solver->bgscatter.lock);
+	rh->solver->bgscatter.stats.Niterated++;
+	rh->solver->bgscatter.stats.Nsweeps += niter;
 	if (!converged) {
-		rh->solver.bgscatter.stats.Nunconverged++;
+		rh->solver->bgscatter.stats.Nunconverged++;
 		r *= errFactor(kn, amax);
-		if (r > rh->solver.bgscatter.stats.rmax) rh->solver.bgscatter.stats.rmax = r;
+		if (r > rh->solver->bgscatter.stats.rmax) rh->solver->bgscatter.stats.rmax = r;
 	}
-	pthread_mutex_unlock(&rh->solver.bgscatter.lock);
+	pthread_mutex_unlock(&rh->solver->bgscatter.lock);
 
 	andersonFree(a);
 	free(gamma);
@@ -582,7 +582,7 @@ failed:
 
 bool_t bgScatterPending(RHState *rh, int nspect)
 {
-	return rh->solver.bgscatter.pending != NULL && rh->solver.bgscatter.pending[nspect];
+	return rh->solver->bgscatter.pending != NULL && rh->solver->bgscatter.pending[nspect];
 }
 /* ------- end ---------------------------- bgScatterPending.c ------ */
 
@@ -595,7 +595,7 @@ rh_status bgScatterBefore(RHState *rh, int nspect, int Nspace, const double *Jda
 
 	int       niter;
 	rh_status status;
-	double   *Jfs, *A, *albedo, kap = rh->solver.bgscatter.kappa[nspect];
+	double   *Jfs, *A, *albedo, kap = rh->solver->bgscatter.kappa[nspect];
 
 	/* --- One formal solution from Jdag, the iteration from there to
 		   J*, the source of the main sweep. A wavelength the scattering
@@ -610,8 +610,8 @@ rh_status bgScatterBefore(RHState *rh, int nspect, int Nspace, const double *Jda
 	RH_TRY_GOTO(status, failed, sweep(rh, ctx, Jdag, Jfs, A, albedo));
 	RH_TRY_GOTO(status, failed,
 				bgScatterIterate(rh, Nspace, Jdag, Jfs, A, albedo, Jstar, &kap, sweep, ctx, &niter));
-	rh->solver.bgscatter.kappa[nspect] = (float) kap;
-	if (niter == 0) rh->solver.bgscatter.pending[nspect] = 0;
+	rh->solver->bgscatter.kappa[nspect] = (float) kap;
+	if (niter == 0) rh->solver->bgscatter.pending[nspect] = 0;
 
 	/* --- Opacities negative enough to overflow are caught by the main
 		   sweep (N-40); keep the source finite until then -- ------- */
@@ -622,9 +622,9 @@ rh_status bgScatterBefore(RHState *rh, int nspect, int Nspace, const double *Jda
 			break;
 		}
 	}
-	pthread_mutex_lock(&rh->solver.bgscatter.lock);
-	rh->solver.bgscatter.stats.Nsweeps++;
-	pthread_mutex_unlock(&rh->solver.bgscatter.lock);
+	pthread_mutex_lock(&rh->solver->bgscatter.lock);
+	rh->solver->bgscatter.stats.Nsweeps++;
+	pthread_mutex_unlock(&rh->solver->bgscatter.lock);
 	free(Jfs);
 	return RH_OK;
 
@@ -641,13 +641,13 @@ void bgScatterAfter(RHState *rh, int nspect, int Nspace, const double *u,
 {
 	double *g;
 
-	if (rh->solver.bgscatter.pending == NULL) return;
+	if (rh->solver->bgscatter.pending == NULL) return;
 	g = (double *) mallocOrAbort(5 * Nspace * sizeof(double)); /* g, work */
 	precondStep(rh, Nspace, u, Jfs, A, g, g + Nspace);
-	if (errFactor(rh->solver.bgscatter.kappa[nspect], maxAlbedo(Nspace, albedo)) *
+	if (errFactor(rh->solver->bgscatter.kappa[nspect], maxAlbedo(Nspace, albedo)) *
 			relChange(Nspace, u, g) >
-		rh->model.input.bg_iterLimit)
-		rh->solver.bgscatter.pending[nspect] = 1;
+		rh->model->input.bg_iterLimit)
+		rh->solver->bgscatter.pending[nspect] = 1;
 	free(g);
 }
 /* ------- end ---------------------------- bgScatterAfter.c -------- */
@@ -656,11 +656,11 @@ void bgScatterAfter(RHState *rh, int nspect, int Nspace, const double *u,
 
 void bgScatterStats(RHState *rh, BgScatterStats *s, int reset)
 {
-	pthread_mutex_lock(&rh->solver.bgscatter.lock);
-	*s         = rh->solver.bgscatter.stats;
-	s->Nlinear = rh->solver.bgscatter.Nlinear;
-	if (reset) memset(&rh->solver.bgscatter.stats, 0, sizeof(rh->solver.bgscatter.stats));
-	pthread_mutex_unlock(&rh->solver.bgscatter.lock);
+	pthread_mutex_lock(&rh->solver->bgscatter.lock);
+	*s         = rh->solver->bgscatter.stats;
+	s->Nlinear = rh->solver->bgscatter.Nlinear;
+	if (reset) memset(&rh->solver->bgscatter.stats, 0, sizeof(rh->solver->bgscatter.stats));
+	pthread_mutex_unlock(&rh->solver->bgscatter.lock);
 }
 /* ------- end ---------------------------- bgScatterStats.c -------- */
 
@@ -673,20 +673,20 @@ bool_t bgScatterLinear(RHState *rh, int nspect, double albedo)
 	/* --- A wavelength is solved by one thread at a time, so its flag
 		   needs no lock; the counts do -- --            -------------- */
 
-	if (rh->solver.bgscatter.linear == NULL) return FALSE;
-	if (albedo < 0.0) return rh->solver.bgscatter.linear[nspect];
-	lin = (albedo > rh->model.input.bg_linearAlbedo);
-	if (lin != rh->solver.bgscatter.linear[nspect]) {
-		pthread_mutex_lock(&rh->solver.bgscatter.lock);
+	if (rh->solver->bgscatter.linear == NULL) return FALSE;
+	if (albedo < 0.0) return rh->solver->bgscatter.linear[nspect];
+	lin = (albedo > rh->model->input.bg_linearAlbedo);
+	if (lin != rh->solver->bgscatter.linear[nspect]) {
+		pthread_mutex_lock(&rh->solver->bgscatter.lock);
 		if (lin) {
-			rh->solver.bgscatter.Nlinear++;
-			rh->solver.bgscatter.stats.Nto++;
+			rh->solver->bgscatter.Nlinear++;
+			rh->solver->bgscatter.stats.Nto++;
 		} else {
-			rh->solver.bgscatter.Nlinear--;
-			rh->solver.bgscatter.stats.Nback++;
+			rh->solver->bgscatter.Nlinear--;
+			rh->solver->bgscatter.stats.Nback++;
 		}
-		pthread_mutex_unlock(&rh->solver.bgscatter.lock);
-		rh->solver.bgscatter.linear[nspect] = lin;
+		pthread_mutex_unlock(&rh->solver->bgscatter.lock);
+		rh->solver->bgscatter.linear[nspect] = lin;
 	}
 	return lin;
 }

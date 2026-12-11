@@ -26,19 +26,19 @@
 
 /* --- Function prototypes --                          -------------- */
 
-int  countTokens(char *line, char *separator);
-void strupcase(char *string);
-void writeModelAtom(Atom *atom, FILE *fpOut);
+static int topbaseTokens(char *line, char *separator);
+void       strupcase(char *string);
+void       writeModelAtom(Atom *atom, FILE *fpOut);
 
 /* --- Global variables --                             -------------- */
 
-static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
-RHState *const rh       = &rh_state;
+RHState *rh; /* rhStateCreate, first in main */
 
 /* ------- begin -------------------------- readTopBase.c ----------- */
 
 int main(int argc, char *argv[])
 {
+	rh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
 	register int i, j, la;
 
 	char input[MAX_LINE_SIZE], parity[2], config1[10], config2[10],
@@ -155,7 +155,7 @@ int main(int argc, char *argv[])
 
 	for (i = 0; i < atom.Nlevel - 1; i++) {
 		ExitOnError(rh, getLine(rh, fp_energy, argv[1], "=", input));
-		ntoken = countTokens(input, " ");
+		ntoken = topbaseTokens(input, " ");
 		switch (ntoken) {
 		case 10:
 			sscanf(input, "%d %d %d %d %d %s %lf %lf %lf %lf",
@@ -389,9 +389,9 @@ void strupcase(char *string)
 }
 /* ------- end ---------------------------- strupcase.c ------------- */
 
-/* ------- begin -------------------------- countTokens.c ----------- */
+/* ------- begin -------------------------- topbaseTokens.c ----------- */
 
-int countTokens(char *line, char *separator)
+static int topbaseTokens(char *line, char *separator)
 {
 	char *tmpStr;
 	int   count = 1;
@@ -404,4 +404,4 @@ int countTokens(char *line, char *separator)
 	free(tmpStr);
 	return count;
 }
-/* ------- end ---------------------------- countTokens.c ----------- */
+/* ------- end ---------------------------- topbaseTokens.c ----------- */

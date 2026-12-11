@@ -219,7 +219,7 @@ void atomnm(RHState *rh, int anr, char *cseq)
 	/* --- Returns element ID --                         -------------- */
 
 	if (anr < 28) {
-		strcpy(cseq, rh->model.elements[anr].ID);
+		strcpy(cseq, rh->model->elements[anr].ID);
 	} else {
 		strcpy(cseq, "  ");
 	}
@@ -268,7 +268,7 @@ rh_status ar85cea(RHState *rh, int i, int j, int k, struct Atom *atom, double *r
 
 	/* --- Temperature in eV --                          -------------- */
 
-	bkt = KBOLTZMANN * rh->atmos.T[k] / EV;
+	bkt = KBOLTZMANN * rh->atmos->T[k] / EV;
 
 	/* --- Lithium sequence --                           -------------- */
 
@@ -472,7 +472,7 @@ int atomnr(RHState *rh, char *ID)
 
 	int i = 0;
 
-	while (strcmp(rh->model.elements[i].ID, ID)) i++;
+	while (strcmp(rh->model->elements[i].ID, ID)) i++;
 
 	return i;
 }
@@ -682,14 +682,14 @@ static void tableRangeCount(RHState *rh, TableRange *tr, const double *T, int N,
 
 	tr->Nrec++;
 	for (k = 0; k < Nspace; k++) {
-		if (rh->atmos.T[k] < T[0]) {
+		if (rh->atmos->T[k] < T[0]) {
 			nlo++;
-			Tlo = MIN(Tlo, rh->atmos.T[k]);
-			Thi = MAX(Thi, rh->atmos.T[k]);
-		} else if (rh->atmos.T[k] > T[N - 1]) {
+			Tlo = MIN(Tlo, rh->atmos->T[k]);
+			Thi = MAX(Thi, rh->atmos->T[k]);
+		} else if (rh->atmos->T[k] > T[N - 1]) {
 			nhi++;
-			Tlo = MIN(Tlo, rh->atmos.T[k]);
-			Thi = MAX(Thi, rh->atmos.T[k]);
+			Tlo = MIN(Tlo, rh->atmos->T[k]);
+			Thi = MAX(Thi, rh->atmos->T[k]);
 		}
 	}
 	if (nlo + nhi == 0) return;
@@ -930,7 +930,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 	char        labelStr[MAX_LINE_SIZE];
 	const char *keyword;
 	int         i1, i2, i, j, ij, ji, n, Nlevel = atom->Nlevel, Nitem, Ncoef, Nrow;
-	long        Nspace = rh->atmos.Nspace;
+	long        Nspace = rh->atmos->Nspace;
 	double      dE, C0, *T, *coeff, *C, Cdown, Cup, gij, *np, xj, fac, fxj, sumscl;
 	RateCheck   rc;
 	TableRange  tabrange[NTABLE_TYPES];
@@ -988,7 +988,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			   (N-32). --                                -------------- */
 
 		if (tableType(keyword) >= 0) {
-			pchipTableEval(&cr->table, Nspace, rh->atmos.T, C);
+			pchipTableEval(&cr->table, Nspace, rh->atmos->T, C);
 			tableRangeCount(rh, &tabrange[tableType(keyword)], T, Nitem, Nspace);
 		}
 
@@ -997,8 +997,8 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			/* --- Collisional excitation of ions --         -------------- */
 
 			for (k = 0; k < Nspace; k++) {
-				Cdown = C0 * rh->atmos.ne[k] * C[k] /
-						(atom->g[j] * sqrt(rh->atmos.T[k]));
+				Cdown = C0 * rh->atmos->ne[k] * C[k] /
+						(atom->g[j] * sqrt(rh->atmos->T[k]));
 				atomState(rh, atom)->C[ij][k] += Cdown;
 				atomState(rh, atom)->C[ji][k] += Cdown * atomState(rh, atom)->nstar[j][k] / atomState(rh, atom)->nstar[i][k];
 			}
@@ -1008,7 +1008,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 			gij = atom->g[i] / atom->g[j];
 			for (k = 0; k < Nspace; k++) {
-				Cdown = C[k] * rh->atmos.ne[k] * gij * sqrt(rh->atmos.T[k]);
+				Cdown = C[k] * rh->atmos->ne[k] * gij * sqrt(rh->atmos->T[k]);
 				atomState(rh, atom)->C[ij][k] += Cdown;
 				atomState(rh, atom)->C[ji][k] += Cdown * atomState(rh, atom)->nstar[j][k] / atomState(rh, atom)->nstar[i][k];
 			}
@@ -1018,8 +1018,8 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 			dE = atom->E[j] - atom->E[i];
 			for (k = 0; k < Nspace; k++) {
-				Cup = C[k] * rh->atmos.ne[k] *
-					  exp(-dE / (KBOLTZMANN * rh->atmos.T[k])) * sqrt(rh->atmos.T[k]);
+				Cup = C[k] * rh->atmos->ne[k] *
+					  exp(-dE / (KBOLTZMANN * rh->atmos->T[k])) * sqrt(rh->atmos->T[k]);
 				atomState(rh, atom)->C[ji][k] += Cup;
 				atomState(rh, atom)->C[ij][k] += Cup * atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k];
 			}
@@ -1027,7 +1027,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 			/* --- Collisions with protons --                -------------- */
 
-			np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
+			np = atomState(rh, rh->model->H)->n[rh->model->H->Nlevel - 1];
 			for (k = 0; k < Nspace; k++) {
 				Cdown = np[k] * C[k];
 				atomState(rh, atom)->C[ij][k] += Cdown;
@@ -1038,7 +1038,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			/* --- Collisions with neutral hydrogen --       -------------- */
 
 			for (k = 0; k < Nspace; k++) {
-				Cup = atomState(rh, rh->model.H)->n[0][k] * C[k];
+				Cup = atomState(rh, rh->model->H)->n[0][k] * C[k];
 				atomState(rh, atom)->C[ji][k] += Cup;
 				atomState(rh, atom)->C[ij][k] += Cup * atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k];
 			}
@@ -1047,13 +1047,13 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			/* --- Charge exchange with neutral hydrogen --  -------------- */
 
 			for (k = 0; k < Nspace; k++)
-				atomState(rh, atom)->C[ij][k] += atomState(rh, rh->model.H)->n[0][k] * C[k];
+				atomState(rh, atom)->C[ij][k] += atomState(rh, rh->model->H)->n[0][k] * C[k];
 
 		} else if (!strcmp(keyword, "CH+")) {
 
 			/* --- Charge exchange with protons --           -------------- */
 
-			np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
+			np = atomState(rh, rh->model->H)->n[rh->model->H->Nlevel - 1];
 			for (k = 0; k < Nspace; k++)
 				atomState(rh, atom)->C[ji][k] += np[k] * C[k];
 
@@ -1071,9 +1071,9 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			rateCheckInit(&rc);
 			for (k = 0; k < Nspace; k++) {
 
-				RH_TRY_GOTO(result, cleanup, summers(rh, i, j, rh->atmos.ne[k], atom, &nefac));
+				RH_TRY_GOTO(result, cleanup, summers(rh, i, j, rh->atmos->ne[k], atom, &nefac));
 				summrs = sumscl * nefac + (1.0 - sumscl);
-				tg     = rh->atmos.T[k];
+				tg     = rh->atmos->T[k];
 
 				cdn = aradsh * pow(tg / 1.E4, -xradsh) +
 					  summrs * adish / tg / sqrt(tg) * exp(-t0sh / tg) *
@@ -1089,8 +1089,8 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 				/* --- Convert coefficient from cm^3 s^-1 to m^3 s^-1 -- ---- */
 
-				cdn *= rh->atmos.ne[k] * CUBE(CM_TO_M);
-				cup *= rh->atmos.ne[k] * CUBE(CM_TO_M);
+				cdn *= rh->atmos->ne[k] * CUBE(CM_TO_M);
+				cup *= rh->atmos->ne[k] * CUBE(CM_TO_M);
 
 				/* --- The sum can be negative: the dielectronic term is,
 					   for B < -1, at high T (N-34) -- ------------------ */
@@ -1118,9 +1118,9 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 			rateCheckInit(&rc);
 			for (k = 0; k < Nspace; k++) {
-				RH_TRY_GOTO(result, cleanup, summers(rh, i, j, rh->atmos.ne[k], atom, &nefac));
+				RH_TRY_GOTO(result, cleanup, summers(rh, i, j, rh->atmos->ne[k], atom, &nefac));
 				summrs = sumscl * nefac + (1.0 - sumscl);
-				tg     = rh->atmos.T[k];
+				tg     = rh->atmos->T[k];
 
 				cdn = 0.0;
 				for (ii = 0; ii < Ncoef; ii++) {
@@ -1130,7 +1130,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 				/* --- Convert coefficient from cm^3 s^-1 to m^3 s^-1 -- ---- */
 
-				cdn *= rh->atmos.ne[k] * summrs * CUBE(CM_TO_M);
+				cdn *= rh->atmos->ne[k] * summrs * CUBE(CM_TO_M);
 				RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cdn, &rc, atom, keyword, i1, i2, tg));
 				cup = cdn * atomState(rh, atom)->nstar[j][k] / atomState(rh, atom)->nstar[i][k];
 
@@ -1150,7 +1150,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			rateCheckInit(&rc);
 			for (k = 0; k < Nspace; k++) {
 				cup = 0.0;
-				tg  = rh->atmos.T[k];
+				tg  = rh->atmos->T[k];
 
 				for (m = 0; m < Nrow; m++) {
 
@@ -1168,7 +1168,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 					fac = 6.69E-7 / pow(cdi[m][0], 1.5);
 					cup += fac * fxj * CUBE(CM_TO_M);
 				}
-				cup *= rh->atmos.ne[k];
+				cup *= rh->atmos->ne[k];
 				RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, tg));
 				cdn = cup * atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k];
 
@@ -1184,8 +1184,8 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			rateCheckInit(&rc);
 			for (k = 0; k < Nspace; k++) {
 				RH_TRY_GOTO(result, cleanup, ar85cea(rh, i, j, k, atom, &fac));
-				cup = coeff[0] * fac * rh->atmos.ne[k];
-				RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, rh->atmos.T[k]));
+				cup = coeff[0] * fac * rh->atmos->ne[k];
+				RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, rh->atmos->T[k]));
 				atomState(rh, atom)->C[ji][k] += cup;
 			}
 			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
@@ -1207,19 +1207,19 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 				   more than six levels and beyond the array for fewer
 				   (N-34) -- ------------------------------------ */
 
-			np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
+			np = atomState(rh, rh->model->H)->n[rh->model->H->Nlevel - 1];
 			rateCheckInit(&rc);
 			for (k = 0; k < Nspace; k++) {
-				if (rh->atmos.T[k] >= ar85t1 && rh->atmos.T[k] <= ar85t2) {
+				if (rh->atmos->T[k] >= ar85t1 && rh->atmos->T[k] <= ar85t2) {
 
-					t4  = rh->atmos.T[k] / 1.0E4;
+					t4  = rh->atmos->T[k] / 1.0E4;
 					cup = ar85a * 1e-9 * pow(t4, ar85b) * exp(-ar85c * t4) *
-						  exp(-ar85d * EV / KBOLTZMANN / rh->atmos.T[k]) * np[k] *
+						  exp(-ar85d * EV / KBOLTZMANN / rh->atmos->T[k]) * np[k] *
 						  CUBE(CM_TO_M);
-					RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, rh->atmos.T[k]));
+					RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, rh->atmos->T[k]));
 					atomState(rh, atom)->C[ji][k] += cup;
 				} else {
-					rateCheckOutside(&rc, rh->atmos.T[k]);
+					rateCheckOutside(&rc, rh->atmos->T[k]);
 				}
 			}
 			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, ar85t1, ar85t2);
@@ -1236,17 +1236,17 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 			rateCheckInit(&rc);
 			for (k = 0; k < Nspace; k++) {
-				if (rh->atmos.T[k] >= ar85t1 && rh->atmos.T[k] <= ar85t2) {
+				if (rh->atmos->T[k] >= ar85t1 && rh->atmos->T[k] <= ar85t2) {
 
-					t4  = rh->atmos.T[k] / 1.0E4;
+					t4  = rh->atmos->T[k] / 1.0E4;
 					cdn = ar85a * 1E-9 * pow(t4, ar85b) *
 						  (1.0 + ar85c * exp(ar85d * t4)) *
-						  atomState(rh, rh->model.H)->n[0][k] * CUBE(CM_TO_M);
-					RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cdn, &rc, atom, keyword, i1, i2, rh->atmos.T[k]));
+						  atomState(rh, rh->model->H)->n[0][k] * CUBE(CM_TO_M);
+					RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cdn, &rc, atom, keyword, i1, i2, rh->atmos->T[k]));
 
 					atomState(rh, atom)->C[ij][k] += cdn;
 				} else {
-					rateCheckOutside(&rc, rh->atmos.T[k]);
+					rateCheckOutside(&rc, rh->atmos->T[k]);
 				}
 			}
 			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, ar85t1, ar85t2);
@@ -1263,19 +1263,19 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 			rateCheckInit(&rc);
 			for (k = 0; k < Nspace; k++) {
-				dekt  = de * EV / (KBOLTZMANN * rh->atmos.T[k]);
+				dekt  = de * EV / (KBOLTZMANN * rh->atmos->T[k]);
 				dekt  = MIN(500, dekt);
 				dekti = 1.0 / dekt;
 				wlog  = log(1.0 + dekti);
 				wb    = pow(wlog, betab / (1.0 + dekti));
 				RH_TRY_GOTO(result, cleanup, E1(rh, dekt, &e1));
 				cup = 2.1715E-8 * cbar * pow(13.6 / de, 1.5) * sqrt(dekt) *
-					  e1 * wb * rh->atmos.ne[k] * CUBE(CM_TO_M);
+					  e1 * wb * rh->atmos->ne[k] * CUBE(CM_TO_M);
 
 				/* --- Add fudge factor --                     -------------- */
 
 				cup *= coeff[0];
-				RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, rh->atmos.T[k]));
+				RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, rh->atmos->T[k]));
 				cdn = cup * atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k];
 
 				atomState(rh, atom)->C[ji][k] += cup;

@@ -112,7 +112,7 @@ rh_status readKuruczLines(RHState *rh)
 		Ei, Ej, gf, lambda_air;
 	RLK_Line            *rlk;
 	const Barklemstruct *bs_SP, *bs_PD, *bs_DF;
-	const KuruczRaw     *raw = &rh->model.files.kurucz;
+	const KuruczRaw     *raw = &rh->model->files.kurucz;
 	const KuruczFile    *kfile;
 	const KuruczRecord  *rec;
 	rh_status            status;
@@ -149,13 +149,13 @@ rh_status readKuruczLines(RHState *rh)
 		}
 		Nline = kfile->N;
 
-		if (rh->model.Nrlk == 0) rh->model.rlk_lines = NULL;
-		rh->model.rlk_lines = (RLK_Line *)
-			reallocOrAbort(rh->model.rlk_lines, (Nline + rh->model.Nrlk) * sizeof(RLK_Line));
+		if (rh->model->Nrlk == 0) rh->model->rlk_lines = NULL;
+		rh->model->rlk_lines = (RLK_Line *)
+			reallocOrAbort(rh->model->rlk_lines, (Nline + rh->model->Nrlk) * sizeof(RLK_Line));
 
 		/* --- The lines of the file --                    -------------- */
 
-		rlk = rh->model.rlk_lines + rh->model.Nrlk;
+		rlk = rh->model->rlk_lines + rh->model->Nrlk;
 		for (nrec = 0; nrec < Nline; nrec++) {
 			rec = &kfile->record[nrec];
 
@@ -227,7 +227,7 @@ rh_status readKuruczLines(RHState *rh)
 			if (status == RH_OK && determined)
 				status = RLKdet_level(rh, labelj, &rlk->level_j, &determined);
 			if (status != RH_OK) goto failed;
-			rlk->polarizable = (rh->model.input.grid_polarized && determined);
+			rlk->polarizable = (rh->model->input.grid_polarized && determined);
 
 			/* --- Same rule as zeemanPolarizable() for the atomic
 				   lines: no Zeeman components with a strength for
@@ -309,7 +309,7 @@ rh_status readKuruczLines(RHState *rh)
 							" given, but no Barklem or Unsoeld cross section"
 							" applies: level above the ionization limit or"
 							" stage out of range)\n",
-							rh->model.elements[rlk->pt_index - 1].ID,
+							rh->model->elements[rlk->pt_index - 1].ID,
 							rlk->stage, rlk->lambda0);
 				}
 			}
@@ -354,7 +354,7 @@ rh_status readKuruczLines(RHState *rh)
 				(rh->options.kurucz.line != NULL && rh->options.kurucz.line[nlist] != NULL)
 					? rh->options.kurucz.line[nlist]
 					: filename);
-		rh->model.Nrlk += Nline;
+		rh->model->Nrlk += Nline;
 	}
 
 	/* --- The lines are built: the records are not needed again (the
@@ -459,7 +459,7 @@ rh_status rlk_prepare(RHState *rh)
 	register int k, n;
 
 	bool_t    hunt, unsold = FALSE;
-	int       Nelem = rh->model.Nelem;
+	int       Nelem = rh->model->Nelem;
 	double    vtherm;
 	Element  *element;
 	RLK_Line *rlk;
@@ -471,54 +471,54 @@ rh_status rlk_prepare(RHState *rh)
 		   are only allocated for the (element, stage) combinations
 		   that occur in the line list. --              -------------- */
 
-	rh->model.kurucz.rlk_tab.lnU    = (double ***) callocOrAbort(Nelem, sizeof(double **));
-	rh->model.kurucz.rlk_tab.vbroad = (double **) callocOrAbort(Nelem, sizeof(double *));
-	rh->model.kurucz.rlk_tab.T03    = NULL;
+	rh->model->kurucz.rlk_tab.lnU    = (double ***) callocOrAbort(Nelem, sizeof(double **));
+	rh->model->kurucz.rlk_tab.vbroad = (double **) callocOrAbort(Nelem, sizeof(double *));
+	rh->model->kurucz.rlk_tab.T03    = NULL;
 
-	for (n = 0; n < rh->model.Nrlk; n++) {
-		rlk     = &rh->model.rlk_lines[n];
-		element = &rh->model.elements[rlk->pt_index - 1];
+	for (n = 0; n < rh->model->Nrlk; n++) {
+		rlk     = &rh->model->rlk_lines[n];
+		element = &rh->model->elements[rlk->pt_index - 1];
 
 		/* --- Same condition as in rlk_opacity --       -------------- */
 
 		if (!((rlk->stage < element->Nstage - 1) && element->abundance_set))
 			continue;
 
-		if (elementState(rh, element)->n == NULL || elementState(rh, element)->n_generation != rh->atmos.generation) {
+		if (elementState(rh, element)->n == NULL || elementState(rh, element)->n_generation != rh->atmos->generation) {
 
 			/* --- Made per atmosphere (Q-65): again for a later one -- */
 
 			if (elementState(rh, element)->n != NULL) freeMatrix(rh, (void **) elementState(rh, element)->n);
-			elementState(rh, element)->n            = matrix_double(rh, element->Nstage, rh->atmos.Nspace);
-			elementState(rh, element)->n_generation = rh->atmos.generation;
+			elementState(rh, element)->n            = matrix_double(rh, element->Nstage, rh->atmos->Nspace);
+			elementState(rh, element)->n_generation = rh->atmos->generation;
 			RH_TRY(LTEpops_elem(rh, element));
 		}
 		if (rlk->polarizable && rlk->zm == NULL) RH_TRY(RLKZeeman(rh, rlk));
 
-		if (rh->model.kurucz.rlk_tab.lnU[rlk->pt_index - 1] == NULL)
-			rh->model.kurucz.rlk_tab.lnU[rlk->pt_index - 1] =
+		if (rh->model->kurucz.rlk_tab.lnU[rlk->pt_index - 1] == NULL)
+			rh->model->kurucz.rlk_tab.lnU[rlk->pt_index - 1] =
 				(double **) callocOrAbort(element->Nstage, sizeof(double *));
 
-		if (rh->model.kurucz.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage] == NULL) {
-			double *pf = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-			Linear(rh->model.Npf, rh->model.Tpf, element->pf[rlk->stage],
-				   rh->atmos.Nspace, rh->atmos.T, pf, hunt = TRUE);
-			rh->model.kurucz.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage] = pf;
+		if (rh->model->kurucz.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage] == NULL) {
+			double *pf = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+			Linear(rh->model->Npf, rh->model->Tpf, element->pf[rlk->stage],
+				   rh->atmos->Nspace, rh->atmos->T, pf, hunt = TRUE);
+			rh->model->kurucz.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage] = pf;
 		}
-		if (rh->model.kurucz.rlk_tab.vbroad[rlk->pt_index - 1] == NULL) {
-			double *vb = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+		if (rh->model->kurucz.rlk_tab.vbroad[rlk->pt_index - 1] == NULL) {
+			double *vb = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
 			vtherm = 2.0 * KBOLTZMANN / (AMU * element->weight);
-			for (k = 0; k < rh->atmos.Nspace; k++)
-				vb[k] = sqrt(vtherm * rh->atmos.T[k] + SQ(rh->atmos.vturb[k]));
-			rh->model.kurucz.rlk_tab.vbroad[rlk->pt_index - 1] = vb;
+			for (k = 0; k < rh->atmos->Nspace; k++)
+				vb[k] = sqrt(vtherm * rh->atmos->T[k] + SQ(rh->atmos->vturb[k]));
+			rh->model->kurucz.rlk_tab.vbroad[rlk->pt_index - 1] = vb;
 		}
 		if (rlk->Grad && rlk->vdwaals == UNSOLD) unsold = TRUE;
 	}
 	if (unsold) {
-		rh->model.kurucz.rlk_tab.T03 = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-		for (k = 0; k < rh->atmos.Nspace; k++)
-			rh->model.kurucz.rlk_tab.T03[k] = pow(rh->atmos.T[k], 0.3);
+		rh->model->kurucz.rlk_tab.T03 = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		for (k = 0; k < rh->atmos->Nspace; k++)
+			rh->model->kurucz.rlk_tab.T03[k] = pow(rh->atmos->T[k], 0.3);
 	}
 	return RH_OK;
 }
@@ -534,25 +534,25 @@ void rlk_cleanup(RHState *rh)
 		   given entries for stages below the highest one, so the
 		   Nstage of each element bounds the scan. --  -------------- */
 
-	if (rh->model.kurucz.rlk_tab.lnU != NULL) {
-		for (n = 0; n < rh->model.Nelem; n++) {
-			if (rh->model.kurucz.rlk_tab.lnU[n] != NULL) {
-				for (i = 0; i < rh->model.elements[n].Nstage; i++)
-					free(rh->model.kurucz.rlk_tab.lnU[n][i]);
-				free(rh->model.kurucz.rlk_tab.lnU[n]);
+	if (rh->model->kurucz.rlk_tab.lnU != NULL) {
+		for (n = 0; n < rh->model->Nelem; n++) {
+			if (rh->model->kurucz.rlk_tab.lnU[n] != NULL) {
+				for (i = 0; i < rh->model->elements[n].Nstage; i++)
+					free(rh->model->kurucz.rlk_tab.lnU[n][i]);
+				free(rh->model->kurucz.rlk_tab.lnU[n]);
 			}
 		}
-		free(rh->model.kurucz.rlk_tab.lnU);
+		free(rh->model->kurucz.rlk_tab.lnU);
 	}
-	if (rh->model.kurucz.rlk_tab.vbroad != NULL) {
-		for (n = 0; n < rh->model.Nelem; n++) free(rh->model.kurucz.rlk_tab.vbroad[n]);
-		free(rh->model.kurucz.rlk_tab.vbroad);
+	if (rh->model->kurucz.rlk_tab.vbroad != NULL) {
+		for (n = 0; n < rh->model->Nelem; n++) free(rh->model->kurucz.rlk_tab.vbroad[n]);
+		free(rh->model->kurucz.rlk_tab.vbroad);
 	}
-	free(rh->model.kurucz.rlk_tab.T03);
+	free(rh->model->kurucz.rlk_tab.T03);
 
-	rh->model.kurucz.rlk_tab.lnU    = NULL;
-	rh->model.kurucz.rlk_tab.vbroad = NULL;
-	rh->model.kurucz.rlk_tab.T03    = NULL;
+	rh->model->kurucz.rlk_tab.lnU    = NULL;
+	rh->model->kurucz.rlk_tab.vbroad = NULL;
+	rh->model->kurucz.rlk_tab.T03    = NULL;
 }
 /* ------- end ---------------------------- rlk_cleanup.c ---------- */
 
@@ -588,9 +588,9 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 
 	/* --- If wavelength outside our list return without calculation -- */
 
-	dlamb_char = lambda * Q_WING * (rh->model.vmicro_char / CLIGHT);
-	if (lambda < rh->model.rlk_lines[0].lambda0 - dlamb_char ||
-		lambda > rh->model.rlk_lines[rh->model.Nrlk - 1].lambda0 + dlamb_char) {
+	dlamb_char = lambda * Q_WING * (rh->model->vmicro_char / CLIGHT);
+	if (lambda < rh->model->rlk_lines[0].lambda0 - dlamb_char ||
+		lambda > rh->model->rlk_lines[rh->model->Nrlk - 1].lambda0 + dlamb_char) {
 		return backgrflags;
 	}
 
@@ -598,7 +598,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 	fourPI = 4.0 * PI;
 	hc_4PI = hc / fourPI;
 
-	if (rh->model.input.rlkscatter) {
+	if (rh->model->input.rlkscatter) {
 		C = 2 * PI * (Q_ELECTRON / EPSILON_0) *
 			(Q_ELECTRON / M_ELECTRON) / CLIGHT;
 		C2_atom = 2.15E-6;
@@ -608,54 +608,54 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 	/* --- locate wavelength lambda in table of lines -- -------------- */
 
 	Nwhite = 0;
-	rlk_locate(rh->model.Nrlk, rh->model.rlk_lines, lambda, &Nwhite);
+	rlk_locate(rh->model->Nrlk, rh->model->rlk_lines, lambda, &Nwhite);
 	Nblue = Nwhite;
-	while (rh->model.rlk_lines[Nblue].lambda0 + dlamb_char > lambda &&
+	while (rh->model->rlk_lines[Nblue].lambda0 + dlamb_char > lambda &&
 		   Nblue > 0) Nblue--;
 	Nred = Nwhite;
-	while (rh->model.rlk_lines[Nred].lambda0 - dlamb_char < lambda &&
-		   Nred < rh->model.Nrlk - 1) Nred++;
+	while (rh->model->rlk_lines[Nred].lambda0 - dlamb_char < lambda &&
+		   Nred < rh->model->Nrlk - 1) Nred++;
 
 	/* --- Initialize the contribution for this wavelength and angle -- */
 
 	if (Nred >= Nblue) {
-		if (rh->atmos.Stokes) {
+		if (rh->atmos->Stokes) {
 			NrecStokes = 4;
 
 			/* --- Use pointers to sub-arrays for Q, U, and V -- ---------- */
 
-			chi_Q = chi + rh->atmos.Nspace;
-			chi_U = chi + 2 * rh->atmos.Nspace;
-			chi_V = chi + 3 * rh->atmos.Nspace;
+			chi_Q = chi + rh->atmos->Nspace;
+			chi_U = chi + 2 * rh->atmos->Nspace;
+			chi_V = chi + 3 * rh->atmos->Nspace;
 
-			eta_Q = eta + rh->atmos.Nspace;
-			eta_U = eta + 2 * rh->atmos.Nspace;
-			eta_V = eta + 3 * rh->atmos.Nspace;
+			eta_Q = eta + rh->atmos->Nspace;
+			eta_U = eta + 2 * rh->atmos->Nspace;
+			eta_V = eta + 3 * rh->atmos->Nspace;
 
-			if (rh->model.input.magneto_optical) {
+			if (rh->model->input.magneto_optical) {
 				chip_Q = chip;
-				chip_U = chip + rh->atmos.Nspace;
-				chip_V = chip + 2 * rh->atmos.Nspace;
+				chip_U = chip + rh->atmos->Nspace;
+				chip_V = chip + 2 * rh->atmos->Nspace;
 
-				for (k = 0; k < 3 * rh->atmos.Nspace; k++) chip[k] = 0.0;
+				for (k = 0; k < 3 * rh->atmos->Nspace; k++) chip[k] = 0.0;
 			}
 		} else
 			NrecStokes = 1;
 
-		for (k = 0; k < NrecStokes * rh->atmos.Nspace; k++) {
+		for (k = 0; k < NrecStokes * rh->atmos->Nspace; k++) {
 			chi[k] = 0.0;
 			eta[k] = 0.0;
 		}
-		if (rh->model.input.rlkscatter) {
-			for (k = 0; k < rh->atmos.Nspace; k++) scatt[k] = 0.0;
+		if (rh->model->input.rlkscatter) {
+			for (k = 0; k < rh->atmos->Nspace; k++) scatt[k] = 0.0;
 		}
 	}
 	/* --- Add opacities from lines at this wavelength -- ------------- */
 
 	for (n = Nblue; n <= Nred; n++) {
-		rlk = &rh->model.rlk_lines[n];
+		rlk = &rh->model->rlk_lines[n];
 		if (fabs(rlk->lambda0 - lambda) <= dlamb_char) {
-			element = &rh->model.elements[rlk->pt_index - 1];
+			element = &rh->model->elements[rlk->pt_index - 1];
 
 			/* --- Check whether partition function is present for this
 			   stage, and if abundance is set --         -------------- */
@@ -670,7 +670,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 					for (kr = 0; kr < metal->Nline; kr++) {
 						line       = metal->line + kr;
 						dlamb_wing = line->lambda0 * line->qwing *
-									 (rh->model.vmicro_char / CLIGHT);
+									 (rh->model->vmicro_char / CLIGHT);
 						if (fabs(lambda - line->lambda0) <= dlamb_wing &&
 							metal->stage[line->i] == rlk->stage) {
 							contributes = FALSE;
@@ -689,7 +689,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 							rlk->hyperfine_frac * rlk->level_i.g;
 				twohnu3_c2 = rlk->Aji / rlk->Bji;
 
-				if (rh->model.input.rlkscatter) {
+				if (rh->model->input.rlkscatter) {
 					if (rlk->stage == 0) {
 						x  = 0.68;
 						C3 = C / (C2_atom * SQ(rlk->lambda0 * NM_TO_M));
@@ -709,15 +709,15 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 
 				/* --- Tables set up in rlk_prepare --   -------------- */
 
-				pf = rh->model.kurucz.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage];
+				pf = rh->model->kurucz.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage];
 
-				for (k = 0; k < rh->atmos.Nspace; k++) {
+				for (k = 0; k < rh->atmos->Nspace; k++) {
 					phi = RLKProfile(rh, rlk, k, mu, to_obs, lambda,
 									 &phi_Q, &phi_U, &phi_V,
 									 &psi_Q, &psi_U, &psi_V);
 
 					if (phi) {
-						kT    = 1.0 / (KBOLTZMANN * rh->atmos.T[k]);
+						kT    = 1.0 / (KBOLTZMANN * rh->atmos->T[k]);
 						ni_gi = elementState(rh, element)->n[rlk->stage][k] *
 								exp(-rlk->level_i.E * kT - pf[k]);
 						nj_gj = ni_gi * exp(-hc_la * kT);
@@ -725,10 +725,10 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 						chi_l = Bijhc_4PI * (ni_gi - nj_gj);
 						eta_l = Bijhc_4PI * twohnu3_c2 * nj_gj;
 
-						if (rh->model.input.rlkscatter) {
-							epsilon = 1.0 / (1.0 + C3 * pow(rh->atmos.T[k], 1.5) /
-													   (rh->atmos.ne[k] *
-														pow(KBOLTZMANN * rh->atmos.T[k] / dE, 1 + x)));
+						if (rh->model->input.rlkscatter) {
+							epsilon = 1.0 / (1.0 + C3 * pow(rh->atmos->T[k], 1.5) /
+													   (rh->atmos->ne[k] *
+														pow(KBOLTZMANN * rh->atmos->T[k] / dE, 1 + x)));
 
 							scatt[k] += (1.0 - epsilon) * chi_l * phi;
 							chi_l *= epsilon;
@@ -747,7 +747,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 							eta_U[k] += eta_l * phi_U;
 							eta_V[k] += eta_l * phi_V;
 
-							if (rh->model.input.magneto_optical) {
+							if (rh->model->input.magneto_optical) {
 								chip_Q[k] += chi_l * psi_Q;
 								chip_U[k] += chi_l * psi_U;
 								chip_V[k] += chi_l * psi_V;
@@ -779,10 +779,10 @@ double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
 	/* --- Returns the normalized profile for a Kurucz line
 		   and calculates the Stokes profile components if necessary -- */
 
-	vbroad = rh->model.kurucz.rlk_tab.vbroad[rlk->pt_index - 1][k];
+	vbroad = rh->model->kurucz.rlk_tab.vbroad[rlk->pt_index - 1][k];
 
 	v = (lambda / rlk->lambda0 - 1.0) * CLIGHT / vbroad;
-	if (rh->atmos.moving) {
+	if (rh->atmos->moving) {
 		if (to_obs)
 			v += rh->ops->vproject(rh, k, mu) / vbroad;
 		else
@@ -793,20 +793,20 @@ double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
 	if (rlk->Grad) {
 		switch (rlk->vdwaals) {
 		case UNSOLD:
-			GvdW = rlk->cross * rh->model.kurucz.rlk_tab.T03[k];
+			GvdW = rlk->cross * rh->model->kurucz.rlk_tab.T03[k];
 			break;
 
 		case BARKLEM:
-			GvdW = rlk->cross * pow(rh->atmos.T[k], (1.0 - rlk->alpha) / 2.0);
+			GvdW = rlk->cross * pow(rh->atmos->T[k], (1.0 - rlk->alpha) / 2.0);
 			break;
 
 		default:
 			GvdW = rlk->GvdWaals;
 			break;
 		}
-		np    = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
-		adamp = (rlk->Grad + rlk->GStark * rh->atmos.ne[k] +
-				 GvdW * (rh->atmos.nHtot[k] - np[k])) *
+		np    = atomState(rh, rh->model->H)->n[rh->model->H->Nlevel - 1];
+		adamp = (rlk->Grad + rlk->GStark * rh->atmos->ne[k] +
+				 GvdW * (rh->atmos->nHtot[k] - np[k])) *
 				(rlk->lambda0 * NM_TO_M) / (4.0 * PI * vbroad);
 	} else {
 		phi = (fabs(v) <= MAX_GAUSS_DOPPLER) ? exp(-v * v) : 0.0;
@@ -814,8 +814,8 @@ double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
 	}
 
 	if (rlk->polarizable) {
-		sin2_gamma = 1.0 - SQ(rh->solver.cos_gamma[mu][k]);
-		vB         = (LARMOR * rlk->lambda0) * rh->atmos.B[k] / vbroad;
+		sin2_gamma = 1.0 - SQ(rh->solver->cos_gamma[mu][k]);
+		vB         = (LARMOR * rlk->lambda0) * rh->atmos->B[k] / vbroad;
 		sign       = (to_obs) ? 1.0 : -1.0;
 
 		phi_sm = phi_pi = phi_sp = 0.0;
@@ -843,17 +843,17 @@ double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
 
 		phi = (phi_delta * sin2_gamma + 0.5 * phi_sigma) * sv;
 
-		*phi_Q = sign * phi_delta * sin2_gamma * rh->solver.cos_2chi[mu][k] * sv;
-		*phi_U = phi_delta * sin2_gamma * rh->solver.sin_2chi[mu][k] * sv;
-		*phi_V = sign * 0.5 * (phi_sp - phi_sm) * rh->solver.cos_gamma[mu][k] * sv;
+		*phi_Q = sign * phi_delta * sin2_gamma * rh->solver->cos_2chi[mu][k] * sv;
+		*phi_U = phi_delta * sin2_gamma * rh->solver->sin_2chi[mu][k] * sv;
+		*phi_V = sign * 0.5 * (phi_sp - phi_sm) * rh->solver->cos_gamma[mu][k] * sv;
 
-		if (rh->model.input.magneto_optical) {
+		if (rh->model->input.magneto_optical) {
 			psi_sigma = psi_sp + psi_sm;
 			psi_delta = 0.5 * psi_pi - 0.25 * psi_sigma;
 
-			*psi_Q = sign * psi_delta * sin2_gamma * rh->solver.cos_2chi[mu][k] * sv;
-			*psi_U = psi_delta * sin2_gamma * rh->solver.sin_2chi[mu][k] * sv;
-			*psi_V = sign * 0.5 * (psi_sp - psi_sm) * rh->solver.cos_gamma[mu][k] * sv;
+			*psi_Q = sign * psi_delta * sin2_gamma * rh->solver->cos_2chi[mu][k] * sv;
+			*psi_U = psi_delta * sin2_gamma * rh->solver->sin_2chi[mu][k] * sv;
+			*psi_V = sign * 0.5 * (psi_sp - psi_sm) * rh->solver->cos_gamma[mu][k] * sv;
 		}
 	} else
 		phi = Voigt(adamp, v, NULL) * sv;
@@ -1000,7 +1000,7 @@ rh_status RLKdet_level(RHState *rh, char *label, RLK_level *level, bool_t *deter
 
 	   --                                                -------------- */
 
-	if (!rh->model.input.RLK_explicit) {
+	if (!rh->model->input.RLK_explicit) {
 
 		words = getWords(label, " ", &count);
 		if (words[0]) {
@@ -1152,8 +1152,8 @@ void getUnsoldcross(RHState *rh, RLK_Line *rlk)
 	double   Z, deltaR, vrel35_H, vrel35_He, C625;
 	Element *element, *He;
 
-	element = &rh->model.elements[rlk->pt_index - 1];
-	He      = &rh->model.elements[1];
+	element = &rh->model->elements[rlk->pt_index - 1];
+	He      = &rh->model->elements[1];
 
 	if (rlk->stage > element->Nstage - 1) {
 		rlk->vdwaals = KURUCZ;
@@ -1170,7 +1170,7 @@ void getUnsoldcross(RHState *rh, RLK_Line *rlk)
 	}
 
 	vrel35_H  = pow(8.0 * KBOLTZMANN / (PI * AMU * element->weight) *
-						(1.0 + element->weight / rh->model.H->weight),
+						(1.0 + element->weight / rh->model->H->weight),
 					0.3);
 	vrel35_He = pow(8.0 * KBOLTZMANN / (PI * AMU * element->weight) *
 						(1.0 + element->weight / He->weight),

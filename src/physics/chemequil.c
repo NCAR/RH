@@ -113,9 +113,9 @@
 
 double chemLastChangeReset(RHState *rh)
 {
-	double d = rh->solver.chemequil.chemLastChange;
+	double d = rh->solver->chemequil.chemLastChange;
 
-	rh->solver.chemequil.chemLastChange = 0.0;
+	rh->solver->chemequil.chemLastChange = 0.0;
 	return d;
 }
 
@@ -317,10 +317,10 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 	/* --- Collect pointers to elements that can be bound in molecules. */
 
 	Nnuclei = 0;
-	nuclei  = (Element **) mallocOrAbort(rh->model.Nelem * sizeof(Element *));
-	for (i = 0; i < rh->model.Nelem; i++) {
-		if (rh->model.elements[i].Nmolecule > 0) {
-			nuclei[Nnuclei++] = &rh->model.elements[i];
+	nuclei  = (Element **) mallocOrAbort(rh->model->Nelem * sizeof(Element *));
+	for (i = 0; i < rh->model->Nelem; i++) {
+		if (rh->model->elements[i].Nmolecule > 0) {
+			nuclei[Nnuclei++] = &rh->model->elements[i];
 		}
 	}
 	nuclei = (Element **) reallocOrAbort(nuclei, Nnuclei * sizeof(Element *));
@@ -356,13 +356,13 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 	/* --- Quantity nucl_index[i][j] stores the index (in array nuclei)
 		   of the jth element bound in molecule i --     -------------- */
 
-	nucl_index = (int **) mallocOrAbort(rh->model.Nmolecule * sizeof(int *));
-	for (i = 0; i < rh->model.Nmolecule; i++) {
-		molecule      = &rh->model.molecules[i];
+	nucl_index = (int **) mallocOrAbort(rh->model->Nmolecule * sizeof(int *));
+	for (i = 0; i < rh->model->Nmolecule; i++) {
+		molecule      = &rh->model->molecules[i];
 		nucl_index[i] = (int *) mallocOrAbort(molecule->Nelement * sizeof(int));
 		for (j = 0; j < molecule->Nelement; j++) {
 			for (nu = 0; nu < Nnuclei; nu++) {
-				if (nuclei[nu] == &rh->model.elements[molecule->pt_index[j]]) {
+				if (nuclei[nu] == &rh->model->elements[molecule->pt_index[j]]) {
 					nucl_index[i][j] = nu;
 					break;
 				}
@@ -371,7 +371,7 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 	}
 	/* --- Number of equations --                        -------------- */
 
-	Nequation = Nnuclei + rh->model.Nmolecule;
+	Nequation = Nnuclei + rh->model->Nmolecule;
 
 	/* --- Allocate temporary storage space.
 		   Quantities for the Newton Raphson --          -------------- */
@@ -384,7 +384,7 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 		   the molecules, with their stoichiometry (N-61) -- -------- */
 
 	cs.Nn  = Nnuclei;
-	cs.Ns  = Nnuclei + 1 + rh->model.Nmolecule;
+	cs.Ns  = Nnuclei + 1 + rh->model->Nmolecule;
 	cs.nu  = matrix_double(rh, cs.Ns, Nnuclei);
 	cs.H   = matrix_double(rh, Nnuclei, Nnuclei);
 	cs.lnc = (double *) mallocOrAbort(cs.Ns * sizeof(double));
@@ -397,8 +397,8 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 		for (i = 0; i < Nnuclei; i++) cs.nu[s][i] = 0.0;
 	for (i = 0; i < Nnuclei; i++) cs.nu[i][i] = 1.0;
 	cs.nu[Nnuclei][0] = 1.0; /* H- */
-	for (i = 0; i < rh->model.Nmolecule; i++) {
-		molecule = &rh->model.molecules[i];
+	for (i = 0; i < rh->model->Nmolecule; i++) {
+		molecule = &rh->model->molecules[i];
 		for (j = 0; j < molecule->Nelement; j++)
 			cs.nu[Nnuclei + 1 + i][nucl_index[i][j]] += molecule->pt_count[j];
 	}
@@ -406,12 +406,12 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 	/* --- Equilibrium constant for each molecule, and neutral
 		   fraction for each nucleus --                  -------------- */
 
-	Phi = (double *) mallocOrAbort(rh->model.Nmolecule * sizeof(double));
+	Phi = (double *) mallocOrAbort(rh->model->Nmolecule * sizeof(double));
 	fn0 = (double *) mallocOrAbort(Nnuclei * sizeof(double));
 
 	/* --- Go through spatial grid and solve (local) equations -- ----- */
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 
 		/* --- Collect for each atom the population fraction of
 			   the neutral stage --                        -------------- */
@@ -421,9 +421,9 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 
 				/* --- If no atomic model is present for this nucleus -- ---- */
 
-				getfjk(rh, nuclei[i], rh->atmos.ne[k], k, fjk, dfjk);
+				getfjk(rh, nuclei[i], rh->atmos->ne[k], k, fjk, dfjk);
 				fn0[i] = fjk[0];
-				a[i]   = nuclei[i]->abund * rh->atmos.nHtot[k];
+				a[i]   = nuclei[i]->abund * rh->atmos->nHtot[k];
 			} else {
 
 				/* --- Atomic model has been read for this nucleus -- ------- */
@@ -455,17 +455,17 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 					pop = atomState(rh, atom)->nstar;
 				}
 				fn0[i] /= sum;
-				a[i] = atom->abundance * rh->atmos.nHtot[k];
+				a[i] = atom->abundance * rh->atmos->nHtot[k];
 			}
 		}
-		PhiHmin = 0.25 * pow(CI / rh->atmos.T[k], 1.5) *
-				  exp(E_ION_HMIN / (KBOLTZMANN * rh->atmos.T[k]));
-		fHmin = rh->atmos.ne[k] * fn0[0] * PhiHmin;
+		PhiHmin = 0.25 * pow(CI / rh->atmos->T[k], 1.5) *
+				  exp(E_ION_HMIN / (KBOLTZMANN * rh->atmos->T[k]));
+		fHmin = rh->atmos->ne[k] * fn0[0] * PhiHmin;
 
 		/* --- Equilibrium constant for each molecule at this location -- */
 
-		for (i = 0; i < rh->model.Nmolecule; i++)
-			Phi[i] = equilconstant(rh, &rh->model.molecules[i], rh->atmos.T[k]);
+		for (i = 0; i < rh->model->Nmolecule; i++)
+			Phi[i] = equilconstant(rh, &rh->model->molecules[i], rh->atmos->T[k]);
 
 		/* --- ln c of every species at this location: 0 for a free
 			   nucleus, H- from the neutral hydrogen density, a molecule
@@ -474,11 +474,11 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 
 		for (i = 0; i < Nnuclei; i++) cs.lnc[i] = 0.0;
 		cs.lnc[Nnuclei] = (fHmin > 0.0) ? log(fHmin) : -HUGE_VAL;
-		for (i = 0; i < rh->model.Nmolecule; i++) {
-			molecule = &rh->model.molecules[i];
+		for (i = 0; i < rh->model->Nmolecule; i++) {
+			molecule = &rh->model->molecules[i];
 			lnc      = (Phi[i] > 0.0) ? log(Phi[i]) : -HUGE_VAL;
 			if (molecule->charge != 0 && lnc != -HUGE_VAL)
-				lnc = (rh->atmos.ne[k] > 0.0) ? lnc - molecule->charge * log(rh->atmos.ne[k]) : -HUGE_VAL;
+				lnc = (rh->atmos->ne[k] > 0.0) ? lnc - molecule->charge * log(rh->atmos->ne[k]) : -HUGE_VAL;
 			for (j = 0; j < molecule->Nelement && lnc != -HUGE_VAL; j++) {
 				nu  = nucl_index[i][j];
 				lnc = (fn0[nu] > 0.0) ? lnc + molecule->pt_count[j] * log(fn0[nu])
@@ -496,7 +496,7 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 					 "\n  Chemical equilibrium did not converge in %d Newton"
 					 " steps at location %d: T = %.1f K, nHtot = %.4E m^-3,"
 					 " ne = %.4E m^-3, relative residual %.3E",
-					 NmaxIter, k, rh->atmos.T[k], rh->atmos.nHtot[k], rh->atmos.ne[k], res);
+					 NmaxIter, k, rh->atmos->T[k], rh->atmos->nHtot[k], rh->atmos->ne[k], res);
 			if (negTauInTrial(rh)) {
 				negTauInvalid(rh, msg + 3);
 			} else {
@@ -505,8 +505,8 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 			}
 		}
 		for (i = 0; i < Nnuclei; i++) n[i] = cs.n[i];
-		for (i = 0; i < rh->model.Nmolecule; i++) n[Nnuclei + i] = cs.n[Nnuclei + 1 + i];
-		if (ofState) rh->solver.chemequil.chemLastChange = MAX(rh->solver.chemequil.chemLastChange, step);
+		for (i = 0; i < rh->model->Nmolecule; i++) n[Nnuclei + i] = cs.n[Nnuclei + 1 + i];
+		if (ofState) rh->solver->chemequil.chemLastChange = MAX(rh->solver->chemequil.chemLastChange, step);
 
 		/* --- Store population numbers nuclei --          -------------- */
 
@@ -525,12 +525,12 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 		/* --- Store Hmin density, from neutral hydrogen as in the
 			   conservation equation above (B-40) --       -------------- */
 
-		rh->solver.nHmin[k] = fHmin * n[0];
+		rh->solver->nHmin[k] = fHmin * n[0];
 
 		/* --- Store molecular densities --                -------------- */
 
-		for (i = 0; i < rh->model.Nmolecule; i++)
-			moleculeState(rh, &rh->model.molecules[i])->n[k] = n[Nnuclei + i];
+		for (i = 0; i < rh->model->Nmolecule; i++)
+			moleculeState(rh, &rh->model->molecules[i])->n[k] = n[Nnuclei + i];
 	}
 
 	/* --- Check whether active atom, if present, is in list of nuclei.
@@ -544,7 +544,7 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 					 atom->ID, (nuclei[nu]->Nmolecule > 1) ? "s" : "");
 			for (i = 0; i < nuclei[nu]->Nmolecule; i++) {
 				sprintf(tmpStr, "%s%s",
-						rh->model.molecules[nuclei[nu]->mol_index[i]].ID,
+						rh->model->molecules[nuclei[nu]->mol_index[i]].ID,
 						(i == nuclei[nu]->Nmolecule - 1) ? "\n\n" : ", ");
 				snprintf(msg + strlen(msg), sizeof(msg) - strlen(msg), "%s", tmpStr);
 			}
@@ -572,7 +572,7 @@ cleanup:
 	free(cs.sc);
 
 	free(nuclei);
-	for (i = 0; i < rh->model.Nmolecule; i++) free(nucl_index[i]);
+	for (i = 0; i < rh->model->Nmolecule; i++) free(nucl_index[i]);
 	free(nucl_index);
 
 	if (Nmaxstage) {

@@ -82,8 +82,8 @@ rh_status metalPrepare(RHState *rh)
 		   threads. The tables live in, and are freed with, the
 		   continuum. --                               -------------- */
 
-	for (m = 1; m < rh->model.Natom; m++) {
-		metal = rh->model.atoms + m;
+	for (m = 1; m < rh->model->Natom; m++) {
+		metal = rh->model->atoms + m;
 		if (!metal->active) {
 			for (kr = 0; kr < metal->Ncont; kr++) {
 				continuum = metal->continuum + kr;
@@ -113,7 +113,7 @@ bool_t Metal_bf(RHState *rh, double lambda, int Nmetal, struct Atom *metals,
 
 	twohc = (2.0 * HPLANCK * CLIGHT) / CUBE(NM_TO_M);
 	hc_k  = (HPLANCK * CLIGHT) / (KBOLTZMANN * NM_TO_M);
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 		chi[k] = 0.0;
 		eta[k] = 0.0;
 	}
@@ -145,9 +145,9 @@ bool_t Metal_bf(RHState *rh, double lambda, int Nmetal, struct Atom *metals,
 					   not for each transition seperately -- ------------ */
 
 					if (expla == NULL) {
-						expla = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-						for (k = 0; k < rh->atmos.Nspace; k++)
-							expla[k] = exp(-hc_kla / rh->atmos.T[k]);
+						expla = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+						for (k = 0; k < rh->atmos->Nspace; k++)
+							expla[k] = exp(-hc_kla / rh->atmos->T[k]);
 					}
 
 					if (continuum->hydrogenic) {
@@ -164,7 +164,7 @@ bool_t Metal_bf(RHState *rh, double lambda, int Nmetal, struct Atom *metals,
 						pchipTableEval(&continuum->bftable, 1, &lambda, &alpha_la);
 					}
 
-					for (k = 0; k < rh->atmos.Nspace; k++) {
+					for (k = 0; k < rh->atmos->Nspace; k++) {
 						gijk = ast->nstar[i][k] / ast->nstar[j][k] * expla[k];
 						chi[k] += alpha_la * (1.0 - expla[k]) * n[i][k];
 						eta[k] += twohnu3_c2 * gijk * alpha_la * n[j][k];
@@ -235,17 +235,17 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 	fourPI = 4.0 * PI;
 	hc_4PI = hc / fourPI;
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 		chi[k] = 0.0;
 		eta[k] = 0.0;
 	}
-	if (rh->atmos.Stokes) {
-		for (k = rh->atmos.Nspace; k < 4 * rh->atmos.Nspace; k++) {
+	if (rh->atmos->Stokes) {
+		for (k = rh->atmos->Nspace; k < 4 * rh->atmos->Nspace; k++) {
 			chi[k] = 0.0;
 			eta[k] = 0.0;
 		}
-		if (rh->model.input.magneto_optical)
-			for (k = 0; k < 3 * rh->atmos.Nspace; k++) chip[k] = 0.0;
+		if (rh->model->input.magneto_optical)
+			for (k = 0; k < 3 * rh->atmos->Nspace; k++) chip[k] = 0.0;
 	}
 	/* --- Reset the used tags in the linelist --        -------------- */
 
@@ -256,8 +256,8 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 		   transition for which the current wavelength falls within the
 		   limits of the line. --                        -------------- */
 
-	for (m = 0; m < rh->model.Natom; m++) {
-		atom           = rh->model.atoms + m;
+	for (m = 0; m < rh->model->Natom; m++) {
+		atom           = rh->model->atoms + m;
 		AtomState *ast = atomState(rh, atom); /* looked up once (Q-66) */
 		if (!atom->active) {
 
@@ -270,11 +270,11 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 				i       = line->i;
 				j       = line->j;
 				dlambda = line->lambda0 *
-						  line->qwing * (rh->model.vmicro_char / CLIGHT);
+						  line->qwing * (rh->model->vmicro_char / CLIGHT);
 
 				if (fabs(lambda - line->lambda0) <= dlambda) {
-					backgrflags.hasline                               = TRUE;
-					rh->solver.background.backgrflags[nspect].hasline = TRUE;
+					backgrflags.hasline                                = TRUE;
+					rh->solver->background.backgrflags[nspect].hasline = TRUE;
 
 					/* --- Add line to list if not yet present -- ----------- */
 
@@ -308,7 +308,7 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 
 						if (line->Voigt) {
 							linelist[entry]->adamp =
-								(double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+								(double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 							Damping(rh, line, linelist[entry]->adamp);
 						} else
 							linelist[entry]->adamp = NULL;
@@ -321,10 +321,10 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 					/* --- Evaluate absorption and emission coefficients -- - */
 
 					for (nc = 0; nc < line->Ncomponent; nc++) {
-						for (k = 0; k < rh->atmos.Nspace; k++) {
+						for (k = 0; k < rh->atmos->Nspace; k++) {
 							v = (lambda - line->lambda0 - line->c_shift[nc]) *
 								CLIGHT / (line->lambda0 * ast->vbroad[k]);
-							if (rh->atmos.moving) {
+							if (rh->atmos->moving) {
 								if (to_obs)
 									v += rh->ops->vproject(rh, k, mu) / ast->vbroad[k];
 								else

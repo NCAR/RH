@@ -49,9 +49,8 @@ void   writeModelAtom(Atom *atom, FILE *fpOut);
 
 /* --- Global variables --                             -------------- */
 
-double         E_Rydberg;
-static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
-RHState *const rh       = &rh_state;
+double   E_Rydberg;
+RHState *rh; /* rhStateCreate, first in main */
 
 /* --- E1 and E2 that end the program on a domain error -- --------- */
 
@@ -75,6 +74,7 @@ static double e2(double x)
 
 int main(int argc, char *argv[])
 {
+	rh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
 	register int i;
 
 	char labels[N_MAX_LEVEL][ATOM_LABEL_WIDTH + 1] =

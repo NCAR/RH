@@ -80,10 +80,10 @@ static const char *const brsLayoutName[BRS_LAYOUT_NINTS] = {"version", "Nrays", 
 static void brsLayoutOfRun(const RHState *rh, int v[BRS_LAYOUT_NINTS])
 {
 	v[0] = BRS_LAYOUT_VERSION;
-	v[1] = rh->model.rays.Nrays;
-	v[2] = rh->atmos.moving ? 1 : 0;
-	v[3] = rh->atmos.Stokes ? 1 : 0;
-	v[4] = rh->model.input.magneto_optical ? 1 : 0;
+	v[1] = rh->model->rays.Nrays;
+	v[2] = rh->atmos->moving ? 1 : 0;
+	v[3] = rh->atmos->Stokes ? 1 : 0;
+	v[4] = rh->model->input.magneto_optical ? 1 : 0;
 }
 
 /* --- brs.out must carry the layout record, and it must agree with
@@ -114,7 +114,7 @@ static rh_status brsCheckLayout(RHState *rh, FILE *fp, const char *who, const ch
 	pos = (long) xdr_getpos(&xdrs);
 	xdr_destroy(&xdrs);
 	fseek(fp, 0, SEEK_SET);
-	if (!ok || Nspace != rh->atmos.Nspace || Nsp != rh->model.spectrum.Nspect) return RH_OK;
+	if (!ok || Nspace != rh->atmos->Nspace || Nsp != rh->model->spectrum.Nspect) return RH_OK;
 
 	/* --- After the header: two flag vectors of Nspect XDR bools (4
 		   bytes), the table, two format ints, the layout record -- --- */
@@ -228,49 +228,49 @@ rh_status xdr_BRS(RHState *rh, XDR *xdrs, bool_t *ok)
 	char     *atmosID;
 	bool_t    result = TRUE, *hasline, *ispolarized;
 	int       Nspace, Nsp, Nrecno;
-	RHStore  *st = rh->solver.background.store; /* the format of the records */
+	RHStore  *st = rh->solver->background.store; /* the format of the records */
 	rh_status status;
 
 	*ok = FALSE;
 	if (st == NULL) return Fail(rh, RH_E_INTERNAL, routineName, "The background has no store");
 
 	hasline =
-		(bool_t *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(bool_t));
+		(bool_t *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(bool_t));
 	ispolarized =
-		(bool_t *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(bool_t));
+		(bool_t *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(bool_t));
 
-	if (rh->atmos.moving || rh->atmos.Stokes)
-		Nrecno = 2 * rh->model.spectrum.Nspect * rh->model.rays.Nrays;
+	if (rh->atmos->moving || rh->atmos->Stokes)
+		Nrecno = 2 * rh->model->spectrum.Nspect * rh->model->rays.Nrays;
 	else
-		Nrecno = rh->model.spectrum.Nspect;
+		Nrecno = rh->model->spectrum.Nspect;
 
 	if (xdrs->x_op == XDR_ENCODE) {
-		atmosID = rh->atmos.ID;
+		atmosID = rh->atmos->ID;
 		result &= xdr_counted_string(xdrs, &atmosID);
-		result &= xdr_int(xdrs, &rh->atmos.Nspace);
-		result &= xdr_int(xdrs, &rh->model.spectrum.Nspect);
+		result &= xdr_int(xdrs, &rh->atmos->Nspace);
+		result &= xdr_int(xdrs, &rh->model->spectrum.Nspect);
 
 		/* --- Flags for presence of background line --    -------------- */
 
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			hasline[nspect] = rh->solver.background.backgrflags[nspect].hasline;
-		result &= xdr_vector(xdrs, (char *) hasline, rh->model.spectrum.Nspect,
+		for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
+			hasline[nspect] = rh->solver->background.backgrflags[nspect].hasline;
+		result &= xdr_vector(xdrs, (char *) hasline, rh->model->spectrum.Nspect,
 							 sizeof(bool_t), (xdrproc_t) rh_xdr_bool);
 
 		/* --- Flags for presence of polarized background -- ------------ */
 
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			ispolarized[nspect] = rh->solver.background.backgrflags[nspect].ispolarized;
-		result &= xdr_vector(xdrs, (char *) ispolarized, rh->model.spectrum.Nspect,
+		for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
+			ispolarized[nspect] = rh->solver->background.backgrflags[nspect].ispolarized;
+		result &= xdr_vector(xdrs, (char *) ispolarized, rh->model->spectrum.Nspect,
 							 sizeof(bool_t), (xdrproc_t) rh_xdr_bool);
 	} else {
-		free(rh->solver.background.backgrflags);
-		free(rh->solver.background.backgrrecno);
-		rh->solver.background.backgrflags = (flags *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(flags));
-		rh->solver.background.backgrrecno = (int *) mallocOrAbort(Nrecno * sizeof(int));
+		free(rh->solver->background.backgrflags);
+		free(rh->solver->background.backgrrecno);
+		rh->solver->background.backgrflags = (flags *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(flags));
+		rh->solver->background.backgrrecno = (int *) mallocOrAbort(Nrecno * sizeof(int));
 
 		result &= xdr_counted_string(xdrs, &atmosID);
-		if (!strstr(atmosID, rh->atmos.ID)) {
+		if (!strstr(atmosID, rh->atmos->ID)) {
 			Warning(rh, routineName, "Input was derived from different atmosphere (%s) than current",
 					atmosID);
 		}
@@ -278,27 +278,27 @@ rh_status xdr_BRS(RHState *rh, XDR *xdrs, bool_t *ok)
 
 		result &= xdr_int(xdrs, &Nspace);
 		result &= xdr_int(xdrs, &Nsp);
-		if (Nspace != rh->atmos.Nspace || Nsp != rh->model.spectrum.Nspect) {
+		if (Nspace != rh->atmos->Nspace || Nsp != rh->model->spectrum.Nspect) {
 			free(hasline);
 			free(ispolarized);
 			return RH_OK;
 		}
 		/* --- Flags for presence of background line --    -------------- */
 
-		result &= xdr_vector(xdrs, (char *) hasline, rh->model.spectrum.Nspect,
+		result &= xdr_vector(xdrs, (char *) hasline, rh->model->spectrum.Nspect,
 							 sizeof(bool_t), (xdrproc_t) rh_xdr_bool);
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			rh->solver.background.backgrflags[nspect].hasline = hasline[nspect];
+		for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
+			rh->solver->background.backgrflags[nspect].hasline = hasline[nspect];
 
 		/* --- Flags for presence of polarized background -- ------------ */
 
-		result &= xdr_vector(xdrs, (char *) ispolarized, rh->model.spectrum.Nspect,
+		result &= xdr_vector(xdrs, (char *) ispolarized, rh->model->spectrum.Nspect,
 							 sizeof(bool_t), (xdrproc_t) rh_xdr_bool);
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			rh->solver.background.backgrflags[nspect].ispolarized = ispolarized[nspect];
+		for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
+			rh->solver->background.backgrflags[nspect].ispolarized = ispolarized[nspect];
 	}
 
-	result &= xdr_vector(xdrs, (char *) rh->solver.background.backgrrecno, Nrecno,
+	result &= xdr_vector(xdrs, (char *) rh->solver->background.backgrrecno, Nrecno,
 						 sizeof(int), (xdrproc_t) rh_xdr_int);
 
 	/* --- Bytes per value in the background file (4 since M-1) and

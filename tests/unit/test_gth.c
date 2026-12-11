@@ -280,7 +280,7 @@ static void test_statequil(void)
 	atomState(rh, &atom)->C      = matrix_double(rh, N * N, Nspace);
 	atomState(rh, &atom)->n      = matrix_double(rh, N, Nspace);
 	atomState(rh, &atom)->ntotal = malloc(Nspace * sizeof(double));
-	rh->atmos.Nspace             = Nspace;
+	rh->atmos->Nspace            = Nspace;
 
 	for (int i = 0; i < N; i++)
 		for (int j = 0; j < i; j++) c[i][j] = c[j][i] = 1.0 + uniform();

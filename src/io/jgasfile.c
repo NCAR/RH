@@ -32,7 +32,7 @@ rh_status readJgas(RHState *rh, const char *file, double **Jgas)
 	size_t    recordsize;
 	FILE     *fp;
 
-	recordsize = (size_t) rh->atmos.Nspace * rh->model.spectrum.Nspect;
+	recordsize = (size_t) rh->atmos->Nspace * rh->model->spectrum.Nspect;
 	if ((fp = fopen(file, "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Cannot open %s for reading (%s)", file,
 					strerror(errno));
@@ -60,8 +60,8 @@ rh_status writeJgas(RHState *rh, double **Jgas)
 	FILE     *fp;
 	char      path[OUTPUT_PATH_LENGTH];
 
-	recordsize = (size_t) rh->atmos.Nspace * rh->model.spectrum.Nspect;
-	RH_TRY(rhOutputPath(rh, routineName, rh->model.input.JgasFile, path, sizeof(path)));
+	recordsize = (size_t) rh->atmos->Nspace * rh->model->spectrum.Nspect;
+	RH_TRY(rhOutputPath(rh, routineName, rh->model->input.JgasFile, path, sizeof(path)));
 	if ((fp = fopen(path, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Cannot open %s for writing (%s)", path, strerror(errno));
 	}
@@ -83,7 +83,7 @@ rh_status jgasReadRestart(RHState *rh)
 	FILE     *fp;
 	rh_status status;
 
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
+	freeMatrixClear(rh, (void ***) &rh->solver->radiation.Jgas_restart);
 
 	/* --- Only where initSolution would use it: the hybrid PRD
 		   approximation with active PRD lines and a file asked for
@@ -92,16 +92,16 @@ rh_status jgasReadRestart(RHState *rh)
 		   there; TOML names it in restart.jgas_file and a file that is
 		   not there is an error, B-104, Q-77 c) -- ------------------- */
 
-	if (rh->model.NPRDactive <= 0 || rh->model.input.PRD_angle_dep != PRD_ANGLE_APPROX ||
-		rh->model.input.JgasRestartFile[0] == '\0')
+	if (rh->model->NPRDactive <= 0 || rh->model->input.PRD_angle_dep != PRD_ANGLE_APPROX ||
+		rh->model->input.JgasRestartFile[0] == '\0')
 		return RH_OK;
 	if (rh->commandline.restartJgas) {
-		if ((fp = fopen(rh->model.input.JgasRestartFile, "r")) == NULL) return RH_OK;
+		if ((fp = fopen(rh->model->input.JgasRestartFile, "r")) == NULL) return RH_OK;
 		fclose(fp);
 	}
-	RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.Jgas_restart));
-	status = readJgas(rh, rh->model.input.JgasRestartFile, rh->solver.radiation.Jgas_restart);
-	if (status != RH_OK) freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
+	RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.Jgas_restart));
+	status = readJgas(rh, rh->model->input.JgasRestartFile, rh->solver->radiation.Jgas_restart);
+	if (status != RH_OK) freeMatrixClear(rh, (void ***) &rh->solver->radiation.Jgas_restart);
 	return status;
 }
 /* ------- end ---------------------------- jgasReadRestart.c ------ */
@@ -113,9 +113,9 @@ rh_status jgasWrite(RHState *rh)
 	/* --- What writeSpectrum wrote before the move: with the mean
 		   intensity, for the hybrid PRD approximation -- ------------- */
 
-	if (!rh->solver.radiation.updateJ || rh->model.input.JgasFile[0] == '\0' || rh->model.NPRDactive <= 0 || rh->model.input.PRD_angle_dep != PRD_ANGLE_APPROX ||
-		!strcmp(rh->model.input.spectrum_output, "none"))
+	if (!rh->solver->radiation.updateJ || rh->model->input.JgasFile[0] == '\0' || rh->model->NPRDactive <= 0 || rh->model->input.PRD_angle_dep != PRD_ANGLE_APPROX ||
+		!strcmp(rh->model->input.spectrum_output, "none"))
 		return RH_OK;
-	return writeJgas(rh, rh->solver.radiation.Jgas);
+	return writeJgas(rh, rh->solver->radiation.Jgas);
 }
 /* ------- end ---------------------------- jgasWrite.c ------------- */

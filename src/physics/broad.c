@@ -62,9 +62,9 @@ void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
 
 	int    i, j, ic, Z;
 	double vrel35_H, vrel35_He       = 0.0, fourPIeps0, deltaR, cross, gammaCorrH,
-					 gammaCorrHe, *T = rh->atmos.T, C625 = 0.0;
+					 gammaCorrHe, *T = rh->atmos->T, C625 = 0.0;
 	Atom    *atom = line->atom;
-	Element *He   = &rh->model.elements[1];
+	Element *He   = &rh->model->elements[1];
 
 	j = line->j;
 	i = line->i;
@@ -93,12 +93,12 @@ void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
 			   velocity distributions --                   -------------- */
 
 		vrel35_H = pow(8.0 * KBOLTZMANN / (PI * AMU * atom->weight) *
-						   (1.0 + atom->weight / rh->model.H->weight),
+						   (1.0 + atom->weight / rh->model->H->weight),
 					   0.3);
 
 		cross = 8.08 * (line->cvdWaals[0] * vrel35_H + line->cvdWaals[2] * He->abund * vrel35_He) * C625;
 
-		for (k = 0; k < rh->atmos.Nspace; k++)
+		for (k = 0; k < rh->atmos->Nspace; k++)
 			GvdW[k] = cross * pow(T[k], 0.3);
 
 		break;
@@ -109,11 +109,11 @@ void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
 					 = 1.0E-9 * cvdW[1]  (Helium broadening) -- --------- */
 
 		gammaCorrH = 1.0E-8 * CUBE(CM_TO_M) *
-					 pow(1.0 + rh->model.H->weight / atom->weight, line->cvdWaals[1]);
+					 pow(1.0 + rh->model->H->weight / atom->weight, line->cvdWaals[1]);
 		gammaCorrHe = 1.0E-9 * CUBE(CM_TO_M) *
 					  pow(1.0 + He->weight / atom->weight, line->cvdWaals[3]);
 
-		for (k = 0; k < rh->atmos.Nspace; k++)
+		for (k = 0; k < rh->atmos->Nspace; k++)
 			GvdW[k] = gammaCorrH * line->cvdWaals[0] *
 						  pow(T[k], line->cvdWaals[1]) +
 					  gammaCorrHe * line->cvdWaals[2] *
@@ -127,9 +127,9 @@ void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
 
 		cross = 8.08 * line->cvdWaals[2] * He->abund * vrel35_He * C625;
 
-		for (k = 0; k < rh->atmos.Nspace; k++)
+		for (k = 0; k < rh->atmos->Nspace; k++)
 			GvdW[k] = line->cvdWaals[0] *
-						  pow(rh->atmos.T[k], (1.0 - line->cvdWaals[1]) / 2.0) +
+						  pow(rh->atmos->T[k], (1.0 - line->cvdWaals[1]) / 2.0) +
 					  cross * pow(T[k], 0.3);
 
 		break;
@@ -142,7 +142,7 @@ void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
 	}
 	/* --- Multiply with the Hydrogen ground level population -- ------ */
 
-	for (k = 0; k < rh->atmos.Nspace; k++) GvdW[k] *= atomState(rh, rh->model.H)->n[0][k];
+	for (k = 0; k < rh->atmos->Nspace; k++) GvdW[k] *= atomState(rh, rh->model->H)->n[0][k];
 }
 /* ------- end ---------------------------- VanderWaals.c ----------- */
 
@@ -181,8 +181,8 @@ void Stark(RHState *rh, AtomicLine *line, double *GStark)
 
 	if (line->cStark < 0.0) {
 		cStark = fabs(line->cStark);
-		for (k = 0; k < rh->atmos.Nspace; k++)
-			GStark[k] = cStark * rh->atmos.ne[k];
+		for (k = 0; k < rh->atmos->Nspace; k++)
+			GStark[k] = cStark * rh->atmos->ne[k];
 	} else {
 		/* --- Constants for relative velocity. We assume that nion = ne
 			   (see Gray), and that the average atomic weight of ionic
@@ -215,9 +215,9 @@ void Stark(RHState *rh, AtomicLine *line, double *GStark)
 				  SQ(neff_l * (5.0 * SQ(neff_l) + 1.0)));
 			cStark23 = 11.37 * pow(line->cStark * C4, 0.66666667);
 		}
-		for (k = 0; k < rh->atmos.Nspace; k++) {
-			vrel      = pow(C * rh->atmos.T[k], 0.16666667) * Cm;
-			GStark[k] = cStark23 * vrel * rh->atmos.ne[k];
+		for (k = 0; k < rh->atmos->Nspace; k++) {
+			vrel      = pow(C * rh->atmos->T[k], 0.16666667) * Cm;
+			GStark[k] = cStark23 * vrel * rh->atmos->ne[k];
 		}
 	}
 }
@@ -268,8 +268,8 @@ void StarkLinear(RHState *rh, AtomicLine *line, double *GStark)
 		a1 = 1.0;
 
 	C = a1 * 0.6 * (SQ(n_upper) - SQ(n_lower)) * SQ(CM_TO_M);
-	for (k = 0; k < rh->atmos.Nspace; k++)
-		GStark[k] = C * pow(rh->atmos.ne[k], 0.66666667);
+	for (k = 0; k < rh->atmos->Nspace; k++)
+		GStark[k] = C * pow(rh->atmos->ne[k], 0.66666667);
 }
 /* ------- end ---------------------------- StarkLinear.c ----------- */
 
@@ -285,33 +285,33 @@ void Damping(RHState *rh, AtomicLine *line, double *adamp)
 	cDop = (NM_TO_M * line->lambda0) / (4.0 * PI);
 
 	atom   = line->atom;
-	Qelast = (double *) callocOrAbort(rh->atmos.Nspace, sizeof(double));
+	Qelast = (double *) callocOrAbort(rh->atmos->Nspace, sizeof(double));
 
 	/* --- Add van der Waals broadening --             -------------- */
 
 	if ((line->cvdWaals[0] > 0.0) || (line->cvdWaals[2] > 0.0)) {
 		VanderWaals(rh, line, adamp);
-		for (k = 0; k < rh->atmos.Nspace; k++) Qelast[k] += adamp[k];
+		for (k = 0; k < rh->atmos->Nspace; k++) Qelast[k] += adamp[k];
 	}
 	/* --- Add Quadratic Stark broadening --           -------------- */
 
 	if (line->cStark != 0.0) {
 		Stark(rh, line, adamp);
-		for (k = 0; k < rh->atmos.Nspace; k++) Qelast[k] += adamp[k];
+		for (k = 0; k < rh->atmos->Nspace; k++) Qelast[k] += adamp[k];
 	}
 	/* --- Add Linear Stark broadening for hydrogen only -- --------- */
 
 	if (strstr(atom->ID, "H ")) {
 		StarkLinear(rh, line, adamp);
-		for (k = 0; k < rh->atmos.Nspace; k++) Qelast[k] += adamp[k];
+		for (k = 0; k < rh->atmos->Nspace; k++) Qelast[k] += adamp[k];
 	}
 	/* --- Store the total rate of elastic collisions in case of PRD  */
 
 	if (line->PRD && lineState(rh, line)->Qelast != NULL) {
-		for (k = 0; k < rh->atmos.Nspace; k++)
+		for (k = 0; k < rh->atmos->Nspace; k++)
 			lineState(rh, line)->Qelast[k] = Qelast[k];
 	}
-	for (k = 0; k < rh->atmos.Nspace; k++)
+	for (k = 0; k < rh->atmos->Nspace; k++)
 		adamp[k] = (line->Grad + Qelast[k]) * cDop / atomState(rh, atom)->vbroad[k];
 
 	free(Qelast);
@@ -332,7 +332,7 @@ void MolecularDamping(RHState *rh, MolecularLine *mrt, double *adamp)
 
 	/* --- For now only natural broadening due to the line itself. -- - */
 
-	for (k = 0; k < rh->atmos.Nspace; k++)
+	for (k = 0; k < rh->atmos->Nspace; k++)
 		adamp[k] = mrt->Aji * cDop / moleculeState(rh, molecule)->vbroad[k];
 }
 /* ------- end ---------------------------- MolecularDamping.c ------ */

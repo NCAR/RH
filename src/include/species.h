@@ -7,7 +7,7 @@
 	   model is built (rhReadData); the builders in the core
 	   (readatom.c, readmolecule.c, collision.c, background.c) make the
 	   model from them where the model was built before, and open no
-	   file. The parsed data are the model's (rh->model.files): each
+	   file. The parsed data are the model's (rh->model->files): each
 	   atom and molecule is freed as soon as it is built, the rest by
 	   freeModel.
 
@@ -174,7 +174,7 @@ RH_NODISCARD rh_status applyNonIce(RHState *rh);
 
 /* --- rh_io side (src/io/readspecies.c): rhReadSpecies reads the atom
 	   and molecule files of the lists of the options and the bytes of
-	   the NON_ICE file into rh->model.files.species (rhReadData calls
+	   the NON_ICE file into rh->model->files.species (rhReadData calls
 	   it after the model files); parseNonIce decodes the bytes for the
 	   atmosphere just read and is called by the program after every
 	   atmosphere read. The parsers of the single files are exported

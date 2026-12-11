@@ -23,8 +23,7 @@
 
 static Grid     grid_data;
 static Geometry geometry_data;
-static RHState  rh_state = RH_STATE_INIT(RH_TOPOLOGY, &grid_data, &geometry_data);
-RHState *const  rh       = &rh_state;
+RHState        *rh; /* rhStateCreate, in the constructor below */
 
 /* --- Solver records for the atoms and elements a test makes by hand
 	   (Q-66): a test that reads its models gets records of the right
@@ -41,15 +40,16 @@ __attribute__((constructor)) static void testSpeciesRecords(void)
 	/* the geometry's pointers to the atmosphere's grid and the model's
 	   rays, as linkGeometry sets them (the tests do not link the
 	   geometry's anglequad.c) */
+	rh                 = rhStateCreate(RH_TOPOLOGY, &grid_data, &geometry_data);
 	geometry_data.grid = &grid_data;
-	geometry_data.rays = &rh_state.model.rays;
+	geometry_data.rays = &rh->model->rays;
 
-	if (rhSelectGeometry(&rh_state, NULL) != RH_OK) abort();
+	if (rhSelectGeometry(rh, NULL) != RH_OK) abort();
 
-	rh_state.solver.species.atoms     = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));
-	rh_state.solver.species.elements  = (ElementState *) calloc(TEST_NELEM, sizeof(ElementState));
-	rh_state.solver.species.molecules = (MoleculeState *) calloc(TEST_NMOL, sizeof(MoleculeState));
-	rh_state.solver.species.Natom     = TEST_NATOM;
-	rh_state.solver.species.Nelem     = TEST_NELEM;
-	rh_state.solver.species.Nmolecule = TEST_NMOL;
+	rh->solver->species.atoms     = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));
+	rh->solver->species.elements  = (ElementState *) calloc(TEST_NELEM, sizeof(ElementState));
+	rh->solver->species.molecules = (MoleculeState *) calloc(TEST_NMOL, sizeof(MoleculeState));
+	rh->solver->species.Natom     = TEST_NATOM;
+	rh->solver->species.Nelem     = TEST_NELEM;
+	rh->solver->species.Nmolecule = TEST_NMOL;
 }

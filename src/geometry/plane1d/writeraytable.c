@@ -37,18 +37,18 @@ rh_status writeRayTable_1D(RHState *rh, const RayOptions *ray)
 	RH_TRY(rhOutputPath(rh, who, ascFilename, path, sizeof(path)));
 	if ((fp_out_asc = fopen(path, "w")) == NULL)
 		return Fail(rh, RH_E_DATA, who, "Unable to open output file %s", path);
-	fprintf(fp_out_asc, "%d\n", rh->model.spectrum.Nspect);
+	fprintf(fp_out_asc, "%d\n", rh->model->spectrum.Nspect);
 
-	if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
-		for (la = 0; la < rh->model.spectrum.Nspect; la++) {
-			fprintf(fp_out_asc, "%15.6lg %12.5lg %12.5lg %12.5lg %12.5lg\n", rh->model.spectrum.lambda[la],
-					rh->solver.radiation.I[0][la], rh->solver.radiation.Stokes_Q[0][la],
-					rh->solver.radiation.Stokes_U[0][la], rh->solver.radiation.Stokes_V[0][la]);
+	if (rh->atmos->Stokes || rh->model->input.backgr_pol) {
+		for (la = 0; la < rh->model->spectrum.Nspect; la++) {
+			fprintf(fp_out_asc, "%15.6lg %12.5lg %12.5lg %12.5lg %12.5lg\n", rh->model->spectrum.lambda[la],
+					rh->solver->radiation.I[0][la], rh->solver->radiation.Stokes_Q[0][la],
+					rh->solver->radiation.Stokes_U[0][la], rh->solver->radiation.Stokes_V[0][la]);
 		}
 	} else {
-		for (la = 0; la < rh->model.spectrum.Nspect; la++) {
-			fprintf(fp_out_asc, "%15.6lg %12.5lg %12.5lg %12.5lg %12.5lg\n", rh->model.spectrum.lambda[la],
-					rh->solver.radiation.I[0][la], 0.0, 0.0, 0.0);
+		for (la = 0; la < rh->model->spectrum.Nspect; la++) {
+			fprintf(fp_out_asc, "%15.6lg %12.5lg %12.5lg %12.5lg %12.5lg\n", rh->model->spectrum.lambda[la],
+					rh->solver->radiation.I[0][la], 0.0, 0.0, 0.0);
 		}
 	}
 	fclose(fp_out_asc);

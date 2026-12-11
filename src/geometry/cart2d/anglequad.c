@@ -55,7 +55,7 @@
 rh_status initRays_2D(RHState *rh)
 {
 	const char   routineName[] = "initRays";
-	Rays        *rays          = &rh->model.rays;
+	Rays        *rays          = &rh->model->rays;
 	register int mu, n, m;
 
 	double wnorm, *wmu, *xmu, alpha, singamma, sumsq;
@@ -275,9 +275,9 @@ rh_status initRays_2D(RHState *rh)
 
 void linkGeometry_2D(RHState *rh)
 {
-	if (rh->solver.geometry != NULL) {
-		rh->solver.geometry->grid = rh->atmos.grid;
-		rh->solver.geometry->rays = &rh->model.rays;
+	if (rh->solver->geometry != NULL) {
+		rh->solver->geometry->grid = rh->atmos->grid;
+		rh->solver->geometry->rays = &rh->model->rays;
 	}
 }
 /* ------- end ---------------------------- linkGeometry.c ---------- */

@@ -9,11 +9,22 @@
 #define __STATE_H__
 
 /* --- What the programs used to define as separate globals. Each
-	   program (and tests/unit/globals.c) defines the one instance
-	   with RH_STATE_INIT and a pointer rh to it, and passes rh to the
+	   program (and tests/unit/globals.c) makes the one instance
+	   with rhStateCreate and a pointer rh to it, and passes rh to the
 	   library: the functions that use the state take it as their
-	   first parameter, RHState *rh, as in rh->atmos.T (Q-49). There is
+	   first parameter, RHState *rh, as in rh->atmos->T (Q-49). There is
 	   no global: the library cannot reach a state it was not given.
+
+	 - The parts are pointers (Q-85, part 1): RHState holds the
+	   model, the atmosphere, the solver and the tables as pointers
+	   to blocks of their own, rh->model->input, rh->atmos->T,
+	   rh->solver->radiation, rh->tables->..., made by rhStateCreate
+	   and freed by rhStateDestroy. Each state still owns its four
+	   parts: sharing a model or the tables between states comes
+	   later in phase 6. The run (rh->run), the error, the stop hook,
+	   the statistics, the command line and the options are members
+	   of the state itself. A state is never copied by value: a copy
+	   would share the parts and free them twice.
 
 	 - The type of the geometry differs per geometry (geometry.h in
 	   src/geometry/<geometry>), so the library holds a pointer to it
@@ -21,9 +32,10 @@
 
 	   And what the modules kept in static variables for the length of
 	   a run (Q-46): one part per module, of a type declared in the
-	   module's header, in the solver: rh->solver.outer, rh->solver.opacity
-	   and so on. Their initial values are
-	   in the module's <MODULE>_STATE_INIT; the others start at zero.
+	   module's header, in the solver: rh->solver->outer, rh->solver->opacity
+	   and so on. Their initial values are in the module's
+	   <MODULE>_STATE_INIT (set by rhStateCreate, which also makes the
+	   mutexes); the others start at zero.
 	   The physics tables are the state's own since Q-74 (rh->tables).
 	   Still static: the file handles and the thread-local Jgas
 	   buffers of readj.c (phase 5).
@@ -41,7 +53,7 @@
 	   lists them).
 
 	 - The atmosphere (Q-68, part 3): rh->atmos holds what is read for
-	   a column, and rh->atmos.grid its grid (velocities, boundary
+	   a column, and rh->atmos->grid its grid (velocities, boundary
 	   radiation, in 1-D the depth scales). n_e, n_Htot and the 1-D
 	   depth scales are still written in place (docs/changes/
 	   Q-68-3.md).
@@ -136,7 +148,7 @@ typedef struct {
 } RHSolver;
 
 /* --- How the run is carried out (Q-79 b), not what it computes: the
-	   number of threads (N_THREADS, [run] threads). RH_STATE_INIT makes it 1,
+	   number of threads (N_THREADS, [run] threads). rhStateCreate makes it 1,
 	   so a state that no reader set up is a serial one -- ---------- */
 
 typedef struct {
@@ -144,17 +156,18 @@ typedef struct {
 } RHRun;
 
 typedef struct RHState {
-	RHRun    run;
-	RHModel  model;
-	RHAtmos  atmos;
-	RHSolver solver;
+	RHRun     run;
+	RHModel  *model;
+	RHAtmos  *atmos;
+	RHSolver *solver;
 
 	/* --- The physics tables (Q-74 a, tables.h): read by the program
-		   before the model is built, freed with the state (freeRun).
+		   before the model is built, freed with the state (freeRun, then
+	   the block by rhStateDestroy).
 		   Phase 6 makes them the shared, reference-counted rh_tables
 		   of LIBRARY 3.1 -- ---------------------------------------- */
 
-	RHTables tables;
+	RHTables *tables;
 
 	/* --- Not one of the three parts: the program's environment
 		   (Q-68 leaves them here) --                  -------------- */
@@ -179,11 +192,11 @@ typedef struct RHState {
 static inline AtomState *atomState(RHState *rh, const Atom *atom)
 {
 #ifndef NDEBUG
-	RH_ASSERT(rh, atom->index >= 0 && atom->index < rh->solver.species.Natom, "atomState",
+	RH_ASSERT(rh, atom->index >= 0 && atom->index < rh->solver->species.Natom, "atomState",
 			  "atom %s has no solver record (index %d of %d)", atom->ID, atom->index,
-			  rh->solver.species.Natom);
+			  rh->solver->species.Natom);
 #endif
-	return &rh->solver.species.atoms[atom->index];
+	return &rh->solver->species.atoms[atom->index];
 }
 
 static inline TransitionState *lineState(RHState *rh, const AtomicLine *line)
@@ -207,11 +220,11 @@ static inline TransitionState *continuumState(RHState *rh, const AtomicContinuum
 static inline MoleculeState *moleculeState(RHState *rh, const Molecule *molecule)
 {
 #ifndef NDEBUG
-	RH_ASSERT(rh, molecule->index >= 0 && molecule->index < rh->solver.species.Nmolecule,
+	RH_ASSERT(rh, molecule->index >= 0 && molecule->index < rh->solver->species.Nmolecule,
 			  "moleculeState", "molecule %s has no solver record (index %d of %d)",
-			  molecule->ID, molecule->index, rh->solver.species.Nmolecule);
+			  molecule->ID, molecule->index, rh->solver->species.Nmolecule);
 #endif
-	return &rh->solver.species.molecules[molecule->index];
+	return &rh->solver->species.molecules[molecule->index];
 }
 
 static inline MolLineState *molLineState(RHState *rh, const MolecularLine *mrt)
@@ -226,11 +239,11 @@ static inline MolLineState *molLineState(RHState *rh, const MolecularLine *mrt)
 static inline ElementState *elementState(RHState *rh, const Element *element)
 {
 #ifndef NDEBUG
-	RH_ASSERT(rh, element->index >= 0 && element->index < rh->solver.species.Nelem, "elementState",
+	RH_ASSERT(rh, element->index >= 0 && element->index < rh->solver->species.Nelem, "elementState",
 			  "element %s has no solver record (index %d of %d)", element->ID,
-			  element->index, rh->solver.species.Nelem);
+			  element->index, rh->solver->species.Nelem);
 #endif
-	return &rh->solver.species.elements[element->index];
+	return &rh->solver->species.elements[element->index];
 }
 
 /* --- The Stokes mode the solve uses: the configured STOKES_MODE, or
@@ -239,21 +252,21 @@ static inline ElementState *elementState(RHState *rh, const Element *element)
 
 static inline enum StokesMode stokesMode(const RHState *rh)
 {
-	return (rh->solver.radiation.stokesFull) ? FULL_STOKES : rh->model.input.StokesMode;
+	return (rh->solver->radiation.stokesFull) ? FULL_STOKES : rh->model->input.StokesMode;
 }
 
-/* --- Static initializer of the instance: the topology of the program,
-	   the addresses of its grid and geometry (NULL in the tools), and
-	   the initial values of the modules. --           -------------- */
+/* --- The making of a state (Q-85): rhStateCreate allocates the state
+	   and its parts and gives every field its initial value: the
+	   topology of the program, the addresses of its grid and geometry
+	   (NULL in the tools), one thread, and the initial values of the
+	   modules (<MODULE>_STATE_INIT, and the mutexes, which are made
+	   by pthread_mutex_init). The library aborts on out-of-memory.
+	   rhStateDestroy is the free path of a run (freeRun, below), then
+	   the mutexes and the blocks; it is NULL-safe. The geometry and
+	   the grid are the program's: it frees them before freeRun --  */
 
-#define RH_STATE_INIT(topo, gridp, geom) {.run.Nthreads     = 1,                    \
-										  .model.topology   = (topo),               \
-										  .atmos.grid       = (gridp),              \
-										  .solver.geometry  = (geom),               \
-										  .solver.outer     = SOLVER_STATE_INIT,    \
-										  .solver.bgscatter = BGSCATTER_STATE_INIT, \
-										  .solver.negtau    = NEGTAU_STATE_INIT,    \
-										  .solver.opacity   = OPACITY_STATE_INIT}
+RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry);
+void     rhStateDestroy(RHState *rh);
 
 /* --- The free path of a run (model/freerun.c, Q-68): the solver,
 	   the atmosphere and the model in that order (a model outlives

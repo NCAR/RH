@@ -50,14 +50,14 @@ rh_status writeMetals(RHState *rh, char *fileName, bool_t *written)
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
-	xdr_atom(rh, &xdrs, rh->model.H);
+	xdr_atom(rh, &xdrs, rh->model->H);
 
 	/* --- Only write active atoms, write Hydrogen seperately -- ------ */
 
-	Nmetal = rh->model.Natom - 1 - rh->model.Nactiveatom;
+	Nmetal = rh->model->Natom - 1 - rh->model->Nactiveatom;
 	result &= xdr_int(&xdrs, &Nmetal);
-	for (n = 1; n < rh->model.Natom; n++) {
-		atom = &rh->model.atoms[n];
+	for (n = 1; n < rh->model->Natom; n++) {
+		atom = &rh->model->atoms[n];
 		if (!atom->active)
 			result &= xdr_atom(rh, &xdrs, atom);
 	}

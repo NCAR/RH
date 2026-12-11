@@ -65,11 +65,11 @@ static uint64_t checksumJ(const RHState *rh)
 
 	uint64_t             h = 14695981039346656037ULL;
 	const unsigned char *b;
-	size_t               n, size = (size_t) rh->atmos.Nspace * sizeof(double);
+	size_t               n, size = (size_t) rh->atmos->Nspace * sizeof(double);
 	int                  la;
 
-	for (la = 0; la < rh->model.spectrum.Nspect; la++) {
-		b = (const unsigned char *) rh->solver.radiation.J[la];
+	for (la = 0; la < rh->model->spectrum.Nspect; la++) {
+		b = (const unsigned char *) rh->solver->radiation.J[la];
 		for (n = 0; n < size; n++) h = (h ^ b[n]) * 1099511628211ULL;
 	}
 	return h;
@@ -80,22 +80,22 @@ static uint64_t checksumJ(const RHState *rh)
 
 static void breakState(RHState *rh, const char *what)
 {
-	size_t Nspace = (size_t) rh->atmos.Nspace, k;
+	size_t Nspace = (size_t) rh->atmos->Nspace, k;
 	int    la, n, kr;
 
 	if (!strcmp(what, "j")) {
-		for (la = 0; la < rh->model.spectrum.Nspect; la++)
-			for (k = 0; k < Nspace; k++) rh->solver.radiation.J[la][k] *= 1.01;
+		for (la = 0; la < rh->model->spectrum.Nspect; la++)
+			for (k = 0; k < Nspace; k++) rh->solver->radiation.J[la][k] *= 1.01;
 	} else if (!strcmp(what, "pops")) {
-		for (n = 0; n < rh->model.Natom; n++) {
-			Atom *atom = &rh->model.atoms[n];
+		for (n = 0; n < rh->model->Natom; n++) {
+			Atom *atom = &rh->model->atoms[n];
 
 			if (!atom->active) continue;
 			for (k = 0; k < (size_t) atom->Nlevel * Nspace; k++) atomState(rh, atom)->n[0][k] *= 1.01;
 		}
 	} else if (!strcmp(what, "rates")) {
-		for (n = 0; n < rh->model.Natom; n++) {
-			Atom *atom = &rh->model.atoms[n];
+		for (n = 0; n < rh->model->Natom; n++) {
+			Atom *atom = &rh->model->atoms[n];
 
 			if (!atom->active) continue;
 			for (kr = 0; kr < atom->Nline; kr++)
@@ -158,12 +158,11 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 
 	for (n = 0; n < Nray; n++) ray[n] = NULL;
 	for (n = 0; n < Nray; n++) {
-		ray[n] = (RHState *) calloc(1, sizeof(RHState));
-		if (ray[n] == NULL) Error(main, ERROR_LEVEL_2, "raystatetest", "No memory for a ray state");
+		ray[n] = rhStateCreate(main->model->topology, NULL, NULL);
 		status = rhRayStateFrom(ray[n], main, gp, &dir[n]);
 		if (status != RH_OK && !expectFail) ExitOnError(ray[n], status);
 		if (status == RH_OK && outdir != NULL)
-			snprintf(ray[n]->model.input.outputDir, sizeof(ray[n]->model.input.outputDir), "%s", outdir);
+			snprintf(ray[n]->model->input.outputDir, sizeof(ray[n]->model->input.outputDir), "%s", outdir);
 		if (status != RH_OK || !overlap) {
 			if (status == RH_OK) status = rhRunRayFrom(ray[n], main, gp);
 			if (status != RH_OK) {
@@ -172,7 +171,7 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 				ClearError(ray[n]);
 			}
 			rhRayStateFree(ray[n], gp);
-			free(ray[n]);
+			rhStateDestroy(ray[n]);
 			ray[n] = NULL;
 		}
 	}
@@ -185,7 +184,7 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 		for (n = 0; n < Nray; n++) {
 			if (ray[n] == NULL) continue;
 			rhRayStateFree(ray[n], gp);
-			free(ray[n]);
+			rhStateDestroy(ray[n]);
 		}
 	}
 	fprintf(stderr, "raystate: J checksum %016llx\n", (unsigned long long) checksumJ(main));

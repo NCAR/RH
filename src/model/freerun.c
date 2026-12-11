@@ -68,24 +68,24 @@ static void freeMatrixNull(RHState *rh, double ***m)
 
 void releaseJ(RHState *rh)
 {
-	if (rh->solver.radiation.J_lent) {
-		rh->solver.radiation.J   = NULL;
-		rh->solver.radiation.J20 = NULL;
+	if (rh->solver->radiation.J_lent) {
+		rh->solver->radiation.J   = NULL;
+		rh->solver->radiation.J20 = NULL;
 		return;
 	}
-	freeMatrixNull(rh, &rh->solver.radiation.J);
-	freeMatrixNull(rh, &rh->solver.radiation.J20);
+	freeMatrixNull(rh, &rh->solver->radiation.J);
+	freeMatrixNull(rh, &rh->solver->radiation.J20);
 }
 
 void releaseJRestart(RHState *rh)
 {
-	if (rh->solver.radiation.J_lent) {
-		rh->solver.radiation.J_restart   = NULL;
-		rh->solver.radiation.J20_restart = NULL;
+	if (rh->solver->radiation.J_lent) {
+		rh->solver->radiation.J_restart   = NULL;
+		rh->solver->radiation.J20_restart = NULL;
 		return;
 	}
-	freeMatrixNull(rh, &rh->solver.radiation.J_restart);
-	freeMatrixNull(rh, &rh->solver.radiation.J20_restart);
+	freeMatrixNull(rh, &rh->solver->radiation.J_restart);
+	freeMatrixNull(rh, &rh->solver->radiation.J20_restart);
 }
 /* ------- end ---------------------------- releaseJ.c -------------- */
 
@@ -96,19 +96,19 @@ static void freeSolverLayout(RHState *rh)
 	/* --- The layout of x and u (stateInit, setupVariables), kept from
 		   one solve to the next and freed with the solver (Q-68) -- */
 
-	free(rh->solver.outer.blocks);
-	free(rh->solver.outer.blockStart);
-	free(rh->solver.outer.packBlock);
-	free(rh->solver.outer.carryBlock);
-	free(rh->solver.outer.packStart);
-	free(rh->solver.outer.varScale);
-	rh->solver.outer.blocks     = NULL;
-	rh->solver.outer.blockStart = NULL;
-	rh->solver.outer.packBlock  = NULL;
-	rh->solver.outer.carryBlock = NULL;
-	rh->solver.outer.packStart  = NULL;
-	rh->solver.outer.varScale   = NULL;
-	rh->solver.outer.Nblocks = rh->solver.outer.Npack = rh->solver.outer.Ncarry = 0;
+	free(rh->solver->outer.blocks);
+	free(rh->solver->outer.blockStart);
+	free(rh->solver->outer.packBlock);
+	free(rh->solver->outer.carryBlock);
+	free(rh->solver->outer.packStart);
+	free(rh->solver->outer.varScale);
+	rh->solver->outer.blocks     = NULL;
+	rh->solver->outer.blockStart = NULL;
+	rh->solver->outer.packBlock  = NULL;
+	rh->solver->outer.carryBlock = NULL;
+	rh->solver->outer.packStart  = NULL;
+	rh->solver->outer.varScale   = NULL;
+	rh->solver->outer.Nblocks = rh->solver->outer.Npack = rh->solver->outer.Ncarry = 0;
 }
 /* ------- end ---------------------------- freeSolverLayout.c ------ */
 
@@ -121,9 +121,9 @@ static void freeSpeciesRecords(RHState *rh)
 	/* --- The solver records of the atoms, molecules and elements
 		   (Q-66) with everything they hold for an atmosphere --  ---- */
 
-	if (rh->solver.species.atoms != NULL) {
-		for (n = 0; n < rh->model.Natom; n++) {
-			Atom      *atom = &rh->model.atoms[n];
+	if (rh->solver->species.atoms != NULL) {
+		for (n = 0; n < rh->model->Natom; n++) {
+			Atom      *atom = &rh->model->atoms[n];
 			AtomState *ast  = atomState(rh, atom);
 
 			freeAtomAtmosArrays(rh, atom);
@@ -136,12 +136,12 @@ static void freeSpeciesRecords(RHState *rh)
 			free(ast->continuum);
 			memset(ast, 0, sizeof(AtomState));
 		}
-		free(rh->solver.species.atoms);
-		rh->solver.species.atoms = NULL;
+		free(rh->solver->species.atoms);
+		rh->solver->species.atoms = NULL;
 	}
-	if (rh->solver.species.molecules != NULL) {
-		for (n = 0; n < rh->model.Nmolecule; n++) {
-			Molecule      *molecule = &rh->model.molecules[n];
+	if (rh->solver->species.molecules != NULL) {
+		for (n = 0; n < rh->model->Nmolecule; n++) {
+			Molecule      *molecule = &rh->model->molecules[n];
 			MoleculeState *mst      = moleculeState(rh, molecule);
 
 			freeMoleculeDepthArrays(rh, molecule);
@@ -159,16 +159,16 @@ static void freeSpeciesRecords(RHState *rh)
 			free(mst->line);
 			memset(mst, 0, sizeof(MoleculeState));
 		}
-		free(rh->solver.species.molecules);
-		rh->solver.species.molecules = NULL;
+		free(rh->solver->species.molecules);
+		rh->solver->species.molecules = NULL;
 	}
-	if (rh->solver.species.elements != NULL) {
-		for (n = 0; n < rh->model.Nelem; n++)
-			freeMatrixNull(rh, &elementState(rh, &rh->model.elements[n])->n);
-		free(rh->solver.species.elements);
-		rh->solver.species.elements = NULL;
+	if (rh->solver->species.elements != NULL) {
+		for (n = 0; n < rh->model->Nelem; n++)
+			freeMatrixNull(rh, &elementState(rh, &rh->model->elements[n])->n);
+		free(rh->solver->species.elements);
+		rh->solver->species.elements = NULL;
 	}
-	rh->solver.species.Natom = rh->solver.species.Nmolecule = rh->solver.species.Nelem = 0;
+	rh->solver->species.Natom = rh->solver->species.Nmolecule = rh->solver->species.Nelem = 0;
 }
 /* ------- end ---------------------------- freeSpeciesRecords.c ---- */
 
@@ -179,49 +179,49 @@ void freeSolver(RHState *rh)
 	/* --- Radiation field and its files --          -------------- */
 
 	releaseJ(rh);
-	freeMatrixNull(rh, &rh->solver.radiation.Jgas);
-	freeMatrixNull(rh, &rh->solver.radiation.Jgas_fixed);
-	freeMatrixNull(rh, &rh->solver.radiation.Jgas_restart);
+	freeMatrixNull(rh, &rh->solver->radiation.Jgas);
+	freeMatrixNull(rh, &rh->solver->radiation.Jgas_fixed);
+	freeMatrixNull(rh, &rh->solver->radiation.Jgas_restart);
 	releaseJRestart(rh);
-	freeMatrixNull(rh, &rh->solver.radiation.I);
-	freeMatrixNull(rh, &rh->solver.radiation.Ilast);
-	free(rh->solver.radiation.PRDindex); /* initSolution, initJgasRows */
-	free(rh->solver.radiation.PRDrow);
-	rh->solver.radiation.PRDindex = NULL;
-	rh->solver.radiation.PRDrow   = NULL;
-	freeMatrixNull(rh, &rh->solver.radiation.Stokes_Q);
-	freeMatrixNull(rh, &rh->solver.radiation.Stokes_U);
-	freeMatrixNull(rh, &rh->solver.radiation.Stokes_V);
-	freeMatrixNull(rh, &rh->solver.radiation.v_los);
+	freeMatrixNull(rh, &rh->solver->radiation.I);
+	freeMatrixNull(rh, &rh->solver->radiation.Ilast);
+	free(rh->solver->radiation.PRDindex); /* initSolution, initJgasRows */
+	free(rh->solver->radiation.PRDrow);
+	rh->solver->radiation.PRDindex = NULL;
+	rh->solver->radiation.PRDrow   = NULL;
+	freeMatrixNull(rh, &rh->solver->radiation.Stokes_Q);
+	freeMatrixNull(rh, &rh->solver->radiation.Stokes_U);
+	freeMatrixNull(rh, &rh->solver->radiation.Stokes_V);
+	freeMatrixNull(rh, &rh->solver->radiation.v_los);
 	freePRDhTables(rh); /* before the records it reaches through */
 	freeJgasLocks(rh);
-	imuStoreDestroy(&rh->solver.radiation.imu_store);
+	imuStoreDestroy(&rh->solver->radiation.imu_store);
 
 	/* --- The background of this atmosphere --      -------------- */
 
-	free(rh->solver.background.backgrflags);
-	free(rh->solver.background.backgrrecno);
-	rh->solver.background.backgrflags = NULL;
-	rh->solver.background.backgrrecno = NULL;
-	storeDestroy(&rh->solver.background.store);
-	free(rh->solver.nHmin);
-	rh->solver.nHmin = NULL;
-	freeMatrixNull(rh, &rh->solver.cos_gamma);
-	freeMatrixNull(rh, &rh->solver.cos_2chi);
-	freeMatrixNull(rh, &rh->solver.sin_2chi);
+	free(rh->solver->background.backgrflags);
+	free(rh->solver->background.backgrrecno);
+	rh->solver->background.backgrflags = NULL;
+	rh->solver->background.backgrrecno = NULL;
+	storeDestroy(&rh->solver->background.store);
+	free(rh->solver->nHmin);
+	rh->solver->nHmin = NULL;
+	freeMatrixNull(rh, &rh->solver->cos_gamma);
+	freeMatrixNull(rh, &rh->solver->cos_2chi);
+	freeMatrixNull(rh, &rh->solver->sin_2chi);
 	hydrogenCleanup(rh);
 
 	/* --- The per-atom records, the work arrays, the error -- ----- */
 
 	freeSpeciesRecords(rh);
 	freeOpacityPool(rh);
-	free(rh->solver.bgscatter.pending);
-	free(rh->solver.bgscatter.linear);
-	free(rh->solver.bgscatter.kappa);
-	rh->solver.bgscatter.pending = NULL;
-	rh->solver.bgscatter.linear  = NULL;
-	rh->solver.bgscatter.kappa   = NULL;
-	rh->solver.bgscatter.Nlinear = 0;
+	free(rh->solver->bgscatter.pending);
+	free(rh->solver->bgscatter.linear);
+	free(rh->solver->bgscatter.kappa);
+	rh->solver->bgscatter.pending = NULL;
+	rh->solver->bgscatter.linear  = NULL;
+	rh->solver->bgscatter.kappa   = NULL;
+	rh->solver->bgscatter.Nlinear = 0;
 	freeSolverLayout(rh);
 }
 /* ------- end ---------------------------- freeSolver.c ------------ */

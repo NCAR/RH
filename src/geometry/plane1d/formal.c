@@ -45,13 +45,13 @@ static rh_status Piecewise_1D(RHState *rh, int nspect, int mu, bool_t to_obs, do
 
 	/* --- Tri: NULL, or the row of the operator of the ray (N-51) -- */
 
-	if (lin || rh->model.input.S_interpolation == S_LINEAR) {
+	if (lin || rh->model->input.S_interpolation == S_LINEAR) {
 		Piecewise_Linear_1D_tri(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri);
-	} else if (rh->model.input.S_interpolation == S_BEZIER3) {
+	} else if (rh->model->input.S_interpolation == S_BEZIER3) {
 		Piecewise_Bezier3_1D_tri(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
-				  rh->model.input.S_interpolation);
+				  rh->model->input.S_interpolation);
 	}
 	return RH_OK;
 }
@@ -66,7 +66,7 @@ static const char *bgSupported(RHState *rh)
 		   S_BEZIER3 the iterated wavelengths are solved with the linear
 		   solver, unless BACKGROUND_LINEAR_ALBEDO >= 1 turns that off - */
 
-	if (rh->model.input.S_interpolation != S_LINEAR && rh->model.input.bg_linearAlbedo >= 1.0)
+	if (rh->model->input.S_interpolation != S_LINEAR && rh->model->input.bg_linearAlbedo >= 1.0)
 		return "with S_INTERPOLATION = S_BEZIER3 it needs"
 			   " BACKGROUND_LINEAR_ALBEDO < 1 (the operator of S_BEZIER3 is"
 			   " not positive, N-52)";
@@ -78,7 +78,7 @@ static const char *bgSupported(RHState *rh)
 
 static bool_t bgLinearFallback(RHState *rh)
 {
-	return rh->model.input.S_interpolation != S_LINEAR;
+	return rh->model->input.S_interpolation != S_LINEAR;
 }
 /* ------- end ---------------------------- bgLinearFallback.c ------ */
 
@@ -87,20 +87,20 @@ static bool_t bgLinearFallback(RHState *rh)
 static double maxAlbedo(RHState *rh, const ActiveBuffers *ab)
 {
 	register int k;
-	const Grid  *grid = rh->atmos.grid;
+	const Grid  *grid = rh->atmos->grid;
 	double       a = 0.0, tau = 0.0, c, cprev = 0.0;
 
 	/* --- Largest background scattering albedo sca_c / chi below the
 		   vertical optical depth BACKGROUND_LINEAR_TAU (N-52): above it
 		   the photons escape and the lambda iteration converges -- -- */
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 		c = ab->chi[k] + ab->chi_c[k];
 		if (k > 0)
 			tau += 0.5 * (c + cprev) *
 				   fabs(grid->height[k] - grid->height[k - 1]);
 		cprev = c;
-		if (tau >= rh->model.input.bg_linearTau && c > 0.0 && ab->sca_c[k] / c > a)
+		if (tau >= rh->model->input.bg_linearTau && c > 0.0 && ab->sca_c[k] / c > a)
 			a = ab->sca_c[k] / c;
 	}
 	return a;
@@ -138,11 +138,11 @@ static rh_status solveStokes_1D(RHState *rh, int nspect, int mu, bool_t to_obs, 
 {
 	const char routineName[] = "solveStokes_1D";
 
-	if (rh->model.input.S_interpolation_stokes == DELO_BEZIER3) {
+	if (rh->model->input.S_interpolation_stokes == DELO_BEZIER3) {
 		Piece_Stokes_Bezier3_1D(rh, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
-				  rh->model.input.S_interpolation_stokes);
+				  rh->model->input.S_interpolation_stokes);
 	}
 	return RH_OK;
 }
@@ -153,8 +153,8 @@ static rh_status solveStokes_1D(RHState *rh, int nspect, int mu, bool_t to_obs, 
 static bool_t checkTau_1D(RHState *rh, int nspect, int mu, int to_obs, const double *chi,
 						  enum negtau_quadrature quad)
 {
-	return negTauColumns(rh, nspect, mu, to_obs, rh->atmos.Nspace, 1, chi,
-						 rh->atmos.grid->height, rh->model.rays.muz[mu], quad);
+	return negTauColumns(rh, nspect, mu, to_obs, rh->atmos->Nspace, 1, chi,
+						 rh->atmos->grid->height, rh->model->rays.muz[mu], quad);
 }
 /* ------- end ---------------------------- checkTau_1D.c ----------- */
 
@@ -162,22 +162,22 @@ static bool_t checkTau_1D(RHState *rh, int nspect, int mu, int to_obs, const dou
 
 static void emergent_1D(RHState *rh, int nspect, int mu, const double *I, double **Ipol)
 {
-	rh->solver.radiation.I[nspect][mu] = I[0];
+	rh->solver->radiation.I[nspect][mu] = I[0];
 	if (Ipol) {
-		rh->solver.radiation.Stokes_Q[nspect][mu] = Ipol[1][0];
-		rh->solver.radiation.Stokes_U[nspect][mu] = Ipol[2][0];
-		rh->solver.radiation.Stokes_V[nspect][mu] = Ipol[3][0];
+		rh->solver->radiation.Stokes_Q[nspect][mu] = Ipol[1][0];
+		rh->solver->radiation.Stokes_U[nspect][mu] = Ipol[2][0];
+		rh->solver->radiation.Stokes_V[nspect][mu] = Ipol[3][0];
 	}
 }
 /* ------- end ---------------------------- emergent_1D.c ----------- */
 
 static double muz_1D(RHState *rh, int mu)
 {
-	return rh->model.rays.muz[mu];
+	return rh->model->rays.muz[mu];
 }
 static double wmu_1D(RHState *rh, int mu)
 {
-	return rh->model.rays.wmu[mu];
+	return rh->model->rays.wmu[mu];
 }
 
 /* --- The operations of the 1-D geometry for the driver -- -------- */

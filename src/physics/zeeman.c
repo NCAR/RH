@@ -379,19 +379,19 @@ rh_status adjustStokesMode(RHState *rh)
 		   solved in case of input.StokesMode == FIELD_FREE --
 														-------------- */
 
-	if ((rh->model.Nactiveatom == 0 || rh->atmos.Stokes == FALSE ||
+	if ((rh->model->Nactiveatom == 0 || rh->atmos->Stokes == FALSE ||
 		 stokesMode(rh) == NO_STOKES ||
 		 stokesMode(rh) == FULL_STOKES) &&
-		!rh->model.input.backgr_pol)
+		!rh->model->input.backgr_pol)
 		return RH_OK;
 	else
-		rh->solver.radiation.stokesFull = TRUE;
+		rh->solver->radiation.stokesFull = TRUE;
 
 	if (oldMode == FIELD_FREE) {
 		stageTimer(rh, 2, STAGE_START, NULL);
 
-		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-			atom = rh->model.activeatoms[nact];
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+			atom = rh->model->activeatoms[nact];
 
 			/* --- Recalculate the profiles of polarized lines in this case */
 
@@ -439,12 +439,12 @@ rh_status restoreStokesMode(RHState *rh)
 		   polarizable lines it recomputed in full Stokes computed
 		   again in it --                                -------------- */
 
-	if (!rh->solver.radiation.stokesFull) return RH_OK;
-	rh->solver.radiation.stokesFull = FALSE; /* Profile() in the configured mode */
-	if (rh->model.input.StokesMode != FIELD_FREE) return RH_OK;
+	if (!rh->solver->radiation.stokesFull) return RH_OK;
+	rh->solver->radiation.stokesFull = FALSE; /* Profile() in the configured mode */
+	if (rh->model->input.StokesMode != FIELD_FREE) return RH_OK;
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line = &atom->line[kr];
 			if (!line->polarizable) continue;
@@ -459,7 +459,7 @@ rh_status restoreStokesMode(RHState *rh)
 			free(ls->wphi);
 			ls->wphi = NULL;
 			if ((status = Profile(rh, line)) != RH_OK) {
-				rh->solver.radiation.stokesFull = TRUE; /* a retry recomputes them */
+				rh->solver->radiation.stokesFull = TRUE; /* a retry recomputes them */
 				return status;
 			}
 		}

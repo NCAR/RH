@@ -41,7 +41,7 @@ rh_status writeDamping(RHState *rh, Atom *atom)
 
 	/* --- Write broadening velocity and damping parameter -- --------- */
 
-	if (!strcmp(rh->model.input.dampingFile, "none")) return RH_OK;
+	if (!strcmp(rh->model->input.dampingFile, "none")) return RH_OK;
 
 	sprintf(dampfile, (atom->ID[1] == ' ') ? "damping.%.1s.out" : "damping.%.2s.out", atom->ID);
 	RH_TRY(rhOutputPath(rh, routineName, dampfile, path, sizeof(path)));
@@ -68,22 +68,22 @@ bool_t xdr_damping(RHState *rh, XDR *xdrs, Atom *atom)
 	bool_t  result = TRUE;
 	double *adamp;
 
-	result += xdr_vector(xdrs, (char *) atomState(rh, atom)->vbroad, rh->atmos.Nspace,
+	result += xdr_vector(xdrs, (char *) atomState(rh, atom)->vbroad, rh->atmos->Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 	/* --- We only export the damping parameters and don't do anything
 		   on import since we do not store adamp in any structure -- -- */
 
 	if (xdrs->x_op == XDR_ENCODE) {
-		adamp = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+		adamp = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
 		for (kr = 0; kr < atom->Nline; kr++) {
 			if (atom->line[kr].Voigt)
 				Damping(rh, &atom->line[kr], adamp);
 			else
-				for (k = 0; k < rh->atmos.Nspace; k++) adamp[k] = 0.0;
+				for (k = 0; k < rh->atmos->Nspace; k++) adamp[k] = 0.0;
 
-			result += xdr_vector(xdrs, (char *) adamp, rh->atmos.Nspace,
+			result += xdr_vector(xdrs, (char *) adamp, rh->atmos->Nspace,
 								 sizeof(double), (xdrproc_t) rh_xdr_double);
 		}
 		free(adamp);

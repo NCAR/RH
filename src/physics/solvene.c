@@ -85,22 +85,22 @@ static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
 		   have to allocate and free memory all the time -- ----------- */
 
 	Nmaxstage = 0;
-	for (n = 0; n < rh->model.Nelem; n++)
-		Nmaxstage = MAX(Nmaxstage, rh->model.elements[n].Nstage);
+	for (n = 0; n < rh->model->Nelem; n++)
+		Nmaxstage = MAX(Nmaxstage, rh->model->elements[n].Nstage);
 	fjk  = (double *) mallocOrAbort(Nmaxstage * sizeof(double));
 	dfjk = (double *) mallocOrAbort(Nmaxstage * sizeof(double));
 
-	np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	np = atomState(rh, rh->model->H)->n[rh->model->H->Nlevel - 1];
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 		if (fromscratch) {
 
 			/* --- Get the initial solution from ionization of H only -- -- */
 
-			if (rh->atmos.H_LTE) {
-				Uk   = getKuruczpf(rh, &rh->model.elements[0], 0, k);
-				PhiH = 0.5 * pow(C1 / rh->atmos.T[k], 1.5) *
-					   exp(Uk + rh->model.elements[0].ionpot[0] / (KBOLTZMANN * rh->atmos.T[k]));
-				ne_old = (sqrt(1.0 + 4.0 * rh->atmos.nHtot[k] * PhiH) - 1.0) / (2.0 * PhiH);
+			if (rh->atmos->H_LTE) {
+				Uk   = getKuruczpf(rh, &rh->model->elements[0], 0, k);
+				PhiH = 0.5 * pow(C1 / rh->atmos->T[k], 1.5) *
+					   exp(Uk + rh->model->elements[0].ionpot[0] / (KBOLTZMANN * rh->atmos->T[k]));
+				ne_old = (sqrt(1.0 + 4.0 * rh->atmos->nHtot[k] * PhiH) - 1.0) / (2.0 * PhiH);
 			} else
 				ne_old = np[k];
 
@@ -115,30 +115,30 @@ static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
 
 		niter = 0;
 		while (niter < ((Nfixed > 0) ? Nfixed : N_MAX_ELECTRON_ITERATIONS)) {
-			error = ne_old / rh->atmos.nHtot[k];
+			error = ne_old / rh->atmos->nHtot[k];
 			sum   = 0.0;
 
-			for (n = 0; n < rh->model.Nelem; n++) {
-				getfjk(rh, &rh->model.elements[n], ne_old, k, fjk, dfjk);
+			for (n = 0; n < rh->model->Nelem; n++) {
+				getfjk(rh, &rh->model->elements[n], ne_old, k, fjk, dfjk);
 
 				/* --- Contribution from Hminus --             -------------- */
 
 				if (n == 0) {
-					PhiHmin = 0.25 * pow(C1 / rh->atmos.T[k], 1.5) *
-							  exp(E_ION_HMIN / (KBOLTZMANN * rh->atmos.T[k]));
+					PhiHmin = 0.25 * pow(C1 / rh->atmos->T[k], 1.5) *
+							  exp(E_ION_HMIN / (KBOLTZMANN * rh->atmos->T[k]));
 					error += ne_old * fjk[0] * PhiHmin;
 					sum -= (fjk[0] + ne_old * dfjk[0]) * PhiHmin;
 				}
 
-				for (j = 1; j < rh->model.elements[n].Nstage; j++) {
-					akj = rh->model.elements[n].abund * j;
+				for (j = 1; j < rh->model->elements[n].Nstage; j++) {
+					akj = rh->model->elements[n].abund * j;
 					error -= akj * fjk[j];
 					sum += akj * dfjk[j];
 				}
 			}
 
 			ne[k] = ne_old -
-					rh->atmos.nHtot[k] * error / (1.0 - rh->atmos.nHtot[k] * sum);
+					rh->atmos->nHtot[k] * error / (1.0 - rh->atmos->nHtot[k] * sum);
 			dne    = fabs((ne[k] - ne_old) / ne_old);
 			ne_old = ne[k];
 
@@ -151,7 +151,7 @@ static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
 			Warning(rh, routineName, "Electron density iteration not converged:\n"
 									 " spatial location: %d, temperature: %6.1f [K], \n"
 									 " density: %9.3E [m^-3],\n dnemax: %9.3E\n",
-					k, rh->atmos.T[k], rh->atmos.nHtot[k], dne);
+					k, rh->atmos->T[k], rh->atmos->nHtot[k], dne);
 		}
 	}
 
@@ -202,7 +202,7 @@ void getfjk(RHState *rh, Element *element, double ne, int k, double *fjk, double
 
 		C1 = (HPLANCK / (2.0 * PI * M_ELECTRON)) * (HPLANCK / KBOLTZMANN);
 
-		CT_ne   = 2.0 * pow(C1 / rh->atmos.T[k], -1.5) / ne;
+		CT_ne   = 2.0 * pow(C1 / rh->atmos->T[k], -1.5) / ne;
 		sum1    = 1.0;
 		sum2    = 0.0;
 		fjk[0]  = 1.0;
@@ -213,7 +213,7 @@ void getfjk(RHState *rh, Element *element, double ne, int k, double *fjk, double
 			Ukp1 = getKuruczpf(rh, element, j, k);
 
 			fjk[j] = fjk[j - 1] * CT_ne *
-					 exp(Ukp1 - Uk - element->ionpot[j - 1] / (KBOLTZMANN * rh->atmos.T[k]));
+					 exp(Ukp1 - Uk - element->ionpot[j - 1] / (KBOLTZMANN * rh->atmos->T[k]));
 			dfjk[j] = -j * fjk[j] / ne;
 			sum1 += fjk[j];
 			sum2 += dfjk[j];
@@ -235,8 +235,8 @@ double getKuruczpf(RHState *rh, Element *element, int stage, int k)
 	bool_t hunt = TRUE;
 	double Uk;
 
-	Linear(rh->model.Npf, rh->model.Tpf, element->pf[stage],
-		   1, &rh->atmos.T[k], &Uk, hunt);
+	Linear(rh->model->Npf, rh->model->Tpf, element->pf[stage],
+		   1, &rh->atmos->T[k], &Uk, hunt);
 
 	return Uk;
 }

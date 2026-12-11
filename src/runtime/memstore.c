@@ -90,7 +90,7 @@ static rh_status memBeginWrite(RHState *rh, RHStore *st, const char *path, int N
 		memset(m->nrec + m->Nrecmax, 0, (size_t) (Nrecmax - m->Nrecmax) * sizeof(int));
 		m->Nrecmax = Nrecmax;
 	}
-	st->Nspace = rh->atmos.Nspace;
+	st->Nspace = rh->atmos->Nspace;
 	return RH_OK;
 }
 

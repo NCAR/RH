@@ -80,8 +80,8 @@ static void StokesK_2D_convex(RHState *rh, StokesGrid *sg, Stencil *st, enum dir
 	  See: Rees, Murphy, & Durrant, 1989, ApJ 339, 1093-1106.
 
 		   --                                            -------------- */
-	as = &rh->model.spectrum.as[nspect];
-	ab = &rh->solver.opacity.buf[nspect];
+	as = &rh->model->spectrum.as[nspect];
+	ab = &rh->solver->opacity.buf[nspect];
 
 	for (j = 0; j < 4; j++)
 		for (i = 0; i < 4; i++) K[j][i] = 0.0;
@@ -89,17 +89,17 @@ static void StokesK_2D_convex(RHState *rh, StokesGrid *sg, Stencil *st, enum dir
 	/* --- First the contribution from the active set -- -------------- */
 
 	if (containsPolarized(rh, as)) {
-		K[0][1] = Interp_2D(ab->chi + rh->atmos.Nspace,
+		K[0][1] = Interp_2D(ab->chi + rh->atmos->Nspace,
 							st, direction);
-		K[0][2] = Interp_2D(ab->chi + 2 * rh->atmos.Nspace,
+		K[0][2] = Interp_2D(ab->chi + 2 * rh->atmos->Nspace,
 							st, direction);
-		K[0][3] = Interp_2D(ab->chi + 3 * rh->atmos.Nspace,
+		K[0][3] = Interp_2D(ab->chi + 3 * rh->atmos->Nspace,
 							st, direction);
 
-		if (rh->model.input.magneto_optical) {
-			K[1][2] = Interp_2D(ab->chip + 2 * rh->atmos.Nspace,
+		if (rh->model->input.magneto_optical) {
+			K[1][2] = Interp_2D(ab->chip + 2 * rh->atmos->Nspace,
 								st, direction);
-			K[1][3] = Interp_2D(ab->chip + rh->atmos.Nspace,
+			K[1][3] = Interp_2D(ab->chip + rh->atmos->Nspace,
 								st, direction);
 			K[2][3] = Interp_2D(ab->chip,
 								st, direction);
@@ -107,18 +107,18 @@ static void StokesK_2D_convex(RHState *rh, StokesGrid *sg, Stencil *st, enum dir
 	}
 	/* --- Add possible contribution from the background -- ----------- */
 
-	if (rh->solver.background.backgrflags[nspect].ispolarized) {
-		K[0][1] += Interp_2D(ab->chi_c + rh->atmos.Nspace,
+	if (rh->solver->background.backgrflags[nspect].ispolarized) {
+		K[0][1] += Interp_2D(ab->chi_c + rh->atmos->Nspace,
 							 st, direction);
-		K[0][2] += Interp_2D(ab->chi_c + 2 * rh->atmos.Nspace,
+		K[0][2] += Interp_2D(ab->chi_c + 2 * rh->atmos->Nspace,
 							 st, direction);
-		K[0][3] += Interp_2D(ab->chi_c + 3 * rh->atmos.Nspace,
+		K[0][3] += Interp_2D(ab->chi_c + 3 * rh->atmos->Nspace,
 							 st, direction);
 
-		if (rh->model.input.magneto_optical) {
-			K[1][2] += Interp_2D(ab->chip_c + 2 * rh->atmos.Nspace,
+		if (rh->model->input.magneto_optical) {
+			K[1][2] += Interp_2D(ab->chip_c + 2 * rh->atmos->Nspace,
 								 st, direction);
-			K[1][3] += Interp_2D(ab->chip_c + rh->atmos.Nspace,
+			K[1][3] += Interp_2D(ab->chip_c + rh->atmos->Nspace,
 								 st, direction);
 			K[2][3] += Interp_2D(ab->chip_c,
 								 st, direction);
@@ -134,7 +134,7 @@ static void StokesK_2D_convex(RHState *rh, StokesGrid *sg, Stencil *st, enum dir
 	}
 	/* --- Anti-symmetric magneto-optical elements --    -------------- */
 
-	if (rh->model.input.magneto_optical) {
+	if (rh->model->input.magneto_optical) {
 		K[1][3] *= -1.0;
 		K[2][1] *= -1.0;
 		K[3][2] *= -1.0;

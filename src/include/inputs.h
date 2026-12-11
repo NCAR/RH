@@ -78,7 +78,7 @@ typedef struct {
 	/* --- The geometry and the mode of the program (Q-73 b, c). rh takes
 		   them from --geometry and --mode or from run.geometry and
 		   run.mode of a TOML file and settles them before readInput
-		   (rh->model.topology, mode), so the reader does not check
+		   (rh->model->topology, mode), so the reader does not check
 		   run.geometry and run.mode against anything. geometryGiven and
 		   modeGiven: they were given on the command line (--show-config
 		   shows them as set).

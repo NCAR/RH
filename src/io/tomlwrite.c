@@ -174,7 +174,7 @@ void tomlDescribeSimple(const RHState *rh, const RHState *dflt, const KeyDef *kd
 
 int tomlMethodMask(const RHState *rh)
 {
-	switch (rh->model.input.solver) {
+	switch (rh->model->input.solver) {
 	case SOLVER_NG: return MET_NG;
 	case SOLVER_FIXED_POINT: return MET_FIXED;
 	case SOLVER_NEWTON_KRYLOV: return MET_NEWTON;
@@ -184,7 +184,7 @@ int tomlMethodMask(const RHState *rh)
 
 unsigned tomlGeomMask(const RHState *rh)
 {
-	switch (rh->model.topology) {
+	switch (rh->model->topology) {
 	case TWO_D_PLANE: return G2;
 	case THREE_D_PLANE: return G3;
 	default: return G1;

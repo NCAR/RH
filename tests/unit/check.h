@@ -26,7 +26,7 @@
 	   library (Q-49) --                               -------------- */
 
 typedef struct RHState RHState;
-extern RHState *const  rh;
+extern RHState        *rh;
 
 static int check_count, check_failed;
 

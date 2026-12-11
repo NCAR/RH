@@ -100,7 +100,7 @@ rh_status fillMesh_2D(RHState *rh, Geometry *geometry)
 	} else
 		geometry->longchar = NULL;
 
-	order = (rh->model.input.interpolate_2D == LINEAR_2D) ? SC_LINEAR : SC_BEZIER;
+	order = (rh->model->input.interpolate_2D == LINEAR_2D) ? SC_LINEAR : SC_BEZIER;
 
 	/* --- For each direction ray go through the x-z grid and store the
 		   stencil of interpolation indices and coefficients in the

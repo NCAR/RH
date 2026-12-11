@@ -92,9 +92,9 @@ RH_NODISCARD rh_status rhAttachAnalysisWriter(struct RHState *rh);
 /* --- The state of the background opacities between calls, their
 	   parts of the solver, rh->solver (Q-46, Q-68) --  -------------- */
 
-/* --- rh->solver.background (background.c): the ne solves so far (with
+/* --- rh->solver->background (background.c): the ne solves so far (with
 	   SOLVE_NE = ITERATION the first starts from scratch). Whether the
-	   Kurucz lines have been read is rh->model.kurucz.rlk_read -- - */
+	   Kurucz lines have been read is rh->model->kurucz.rlk_read -- - */
 
 typedef struct {
 	int ne_iter;
@@ -117,7 +117,7 @@ typedef struct {
 	RHStore *store;
 } BackgroundState;
 
-/* --- rh->model.kurucz (kurucz.c): per-point tables that depend only on
+/* --- rh->model->kurucz (kurucz.c): per-point tables that depend only on
 	   the atmosphere, the element or the ionization stage, and not on
 	   wavelength. They are filled by rlk_prepare, are read-only
 	   afterwards, and are released by rlk_cleanup -- -------------- */
@@ -133,7 +133,7 @@ typedef struct {
 	bool_t     rlk_read; /* the Kurucz lines have been read (Q-64, Q-68) */
 } KuruczState;
 
-/* --- rh->solver.hydrogen (hydrogen.c): per depth point, the fractional
+/* --- rh->solver->hydrogen (hydrogen.c): per depth point, the fractional
 	   index into the theta table of H2- free-free and into the
 	   temperature table of H2+ free-free, made by hydrogenPrepare from
 	   atmos.T; and whether the note that a table ends has been
@@ -147,7 +147,7 @@ typedef struct {
 	bool_t      hminus_join_checked; /* the H- join warning is given once per state (not cleared) */
 } HydrogenState;
 
-/* --- rh->solver.chemequil (chemequil.c): the largest change of a log
+/* --- rh->solver->chemequil (chemequil.c): the largest change of a log
 	   density in the last Newton step of the chemical equilibrium of
 	   state, since chemLastChangeReset --             -------------- */
 

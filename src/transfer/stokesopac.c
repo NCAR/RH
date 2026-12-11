@@ -37,31 +37,31 @@ void StokesK(RHState *rh, int nspect, int k, double chi_I, double K[4][4])
 	  See: Rees, Murphy, & Durrant, 1989, ApJ 339, 1093-1106.
 
 		   --                                            -------------- */
-	as = &rh->model.spectrum.as[nspect];
-	ab = &rh->solver.opacity.buf[nspect];
+	as = &rh->model->spectrum.as[nspect];
+	ab = &rh->solver->opacity.buf[nspect];
 
 	for (j = 0; j < 4; j++)
 		for (i = 0; i < 4; i++) K[j][i] = 0.0;
 
 	if (containsPolarized(rh, as)) {
-		K[0][1] = ab->chi[rh->atmos.Nspace + k];
-		K[0][2] = ab->chi[2 * rh->atmos.Nspace + k];
-		K[0][3] = ab->chi[3 * rh->atmos.Nspace + k];
+		K[0][1] = ab->chi[rh->atmos->Nspace + k];
+		K[0][2] = ab->chi[2 * rh->atmos->Nspace + k];
+		K[0][3] = ab->chi[3 * rh->atmos->Nspace + k];
 
-		if (rh->model.input.magneto_optical) {
-			K[1][2] = ab->chip[2 * rh->atmos.Nspace + k];
-			K[1][3] = ab->chip[rh->atmos.Nspace + k];
+		if (rh->model->input.magneto_optical) {
+			K[1][2] = ab->chip[2 * rh->atmos->Nspace + k];
+			K[1][3] = ab->chip[rh->atmos->Nspace + k];
 			K[2][3] = ab->chip[k];
 		}
 	}
-	if (rh->solver.background.backgrflags[nspect].ispolarized) {
-		K[0][1] += ab->chi_c[rh->atmos.Nspace + k];
-		K[0][2] += ab->chi_c[2 * rh->atmos.Nspace + k];
-		K[0][3] += ab->chi_c[3 * rh->atmos.Nspace + k];
+	if (rh->solver->background.backgrflags[nspect].ispolarized) {
+		K[0][1] += ab->chi_c[rh->atmos->Nspace + k];
+		K[0][2] += ab->chi_c[2 * rh->atmos->Nspace + k];
+		K[0][3] += ab->chi_c[3 * rh->atmos->Nspace + k];
 
-		if (rh->model.input.magneto_optical) {
-			K[1][2] += ab->chip_c[2 * rh->atmos.Nspace + k];
-			K[1][3] += ab->chip_c[rh->atmos.Nspace + k];
+		if (rh->model->input.magneto_optical) {
+			K[1][2] += ab->chip_c[2 * rh->atmos->Nspace + k];
+			K[1][3] += ab->chip_c[rh->atmos->Nspace + k];
 			K[2][3] += ab->chip_c[k];
 		}
 	}
@@ -75,7 +75,7 @@ void StokesK(RHState *rh, int nspect, int k, double chi_I, double K[4][4])
 	}
 	/* --- Anti-symmetric magneto-optical elements --    -------------- */
 
-	if (rh->model.input.magneto_optical) {
+	if (rh->model->input.magneto_optical) {
 		K[1][3] *= -1.0;
 		K[2][1] *= -1.0;
 		K[3][2] *= -1.0;

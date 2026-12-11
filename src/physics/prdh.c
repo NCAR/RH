@@ -35,7 +35,7 @@ double prdhShift(RHState *rh, int mu, int to_obs, int k)
 
 	double sign = (to_obs) ? 1.0 : -1.0;
 
-	return 1.0 + rh->solver.radiation.v_los[mu][k] * sign / CLIGHT;
+	return 1.0 + rh->solver->radiation.v_los[mu][k] * sign / CLIGHT;
 }
 /* ------- end ---------------------------- prdhShift.c ------------- */
 
@@ -85,8 +85,8 @@ void prdhBracket(RHState *rh, int nspect, double fac, PRDhBracket *b)
 		   point below (or above) with weight 1. Such an interval is
 		   empty, so its weight is never evaluated --     -------------- */
 
-	const double *lambda = rh->model.spectrum.lambda;
-	long          N      = rh->model.spectrum.Nspect;
+	const double *lambda = rh->model->spectrum.lambda;
+	long          N      = rh->model->spectrum.Nspect;
 
 	b->prv = lambda[MAX(nspect - 1, 0)] * fac;
 	b->gas = lambda[nspect] * fac;
@@ -112,7 +112,7 @@ double prdhWeight(RHState *rh, const PRDhBracket *b, long idx)
 		   interpolation between the shifted neighbours, 1 beyond the
 		   ends of the grid --                            -------------- */
 
-	const double *lambda = rh->model.spectrum.lambda;
+	const double *lambda = rh->model->spectrum.lambda;
 
 	if (idx < b->r[1])
 		return (b->lo_end) ? 1.0 : (lambda[idx] - b->prv) / (b->gas - b->prv);
@@ -155,10 +155,10 @@ void freePRDhTables(RHState *rh)
 
 	/* --- The tables initPRDhTables makes; NULL-safe (Q-68) -- ---- */
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		Atom *atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		Atom *atom = rh->model->activeatoms[nact];
 
-		if (rh->solver.species.atoms == NULL || atomState(rh, atom)->line == NULL) continue;
+		if (rh->solver->species.atoms == NULL || atomState(rh, atom)->line == NULL) continue;
 		for (kr = 0; kr < atom->Nline; kr++) {
 			TransitionState *ls = lineState(rh, &atom->line[kr]);
 
@@ -167,12 +167,12 @@ void freePRDhTables(RHState *rh)
 			freeMatrixClear(rh, (void ***) &ls->id1);
 		}
 	}
-	free(rh->solver.radiation.nc);
-	free(rh->solver.radiation.iprdh);
-	free(rh->solver.radiation.cprdh);
-	rh->solver.radiation.nc    = NULL;
-	rh->solver.radiation.iprdh = NULL;
-	rh->solver.radiation.cprdh = NULL;
+	free(rh->solver->radiation.nc);
+	free(rh->solver->radiation.iprdh);
+	free(rh->solver->radiation.cprdh);
+	rh->solver->radiation.nc    = NULL;
+	rh->solver->radiation.iprdh = NULL;
+	rh->solver->radiation.cprdh = NULL;
 }
 
 rh_status initPRDhTables(RHState *rh)
@@ -192,27 +192,27 @@ rh_status initPRDhTables(RHState *rh)
 	AtomicLine *line;
 	PRDhBracket b;
 
-	if (rh->model.input.prdh_limit_mem) return RH_OK;
+	if (rh->model->input.prdh_limit_mem) return RH_OK;
 	freePRDhTables(rh); /* an earlier solve's (Q-68) */
 
 	/* --- Interpolation of rho --                       -------------- */
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line = &atom->line[kr];
 			if (!line->PRD) continue;
 
-			Nlamu = 2 * rh->model.rays.Nrays * line->Nlambda;
-			RH_TRY(allocMatrixDouble(rh, Nlamu, rh->atmos.Nspace, &lineState(rh, line)->frac));
-			RH_TRY(allocMatrixInt(rh, Nlamu, rh->atmos.Nspace, &lineState(rh, line)->id0));
-			RH_TRY(allocMatrixInt(rh, Nlamu, rh->atmos.Nspace, &lineState(rh, line)->id1));
+			Nlamu = 2 * rh->model->rays.Nrays * line->Nlambda;
+			RH_TRY(allocMatrixDouble(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->frac));
+			RH_TRY(allocMatrixInt(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->id0));
+			RH_TRY(allocMatrixInt(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->id1));
 
 			for (la = 0; la < line->Nlambda; la++) {
-				for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
+				for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 					for (to_obs = 0; to_obs <= 1; to_obs++) {
-						lamu = 2 * (rh->model.rays.Nrays * la + mu) + to_obs;
-						for (k = 0; k < rh->atmos.Nspace; k++)
+						lamu = 2 * (rh->model->rays.Nrays * la + mu) + to_obs;
+						for (k = 0; k < rh->atmos->Nspace; k++)
 							prdhRhoWeights(line, line->lambda[la] * prdhShift(rh, mu, to_obs, k),
 										   &lineState(rh, line)->id0[lamu][k], &lineState(rh, line)->id1[lamu][k],
 										   &lineState(rh, line)->frac[lamu][k]);
@@ -226,41 +226,41 @@ rh_status initPRDhTables(RHState *rh)
 		   (wavelength, ray, direction, location) contributes to, as a
 		   running sum in spectrum.nc, then the points and weights -- */
 
-	Nlamuk                  = 2L * rh->model.rays.Nrays * rh->model.spectrum.Nspect * rh->atmos.Nspace;
-	rh->solver.radiation.nc = (long *) malloc(Nlamuk * sizeof(long));
-	if (rh->solver.radiation.nc == NULL) {
+	Nlamuk                   = 2L * rh->model->rays.Nrays * rh->model->spectrum.Nspect * rh->atmos->Nspace;
+	rh->solver->radiation.nc = (long *) malloc(Nlamuk * sizeof(long));
+	if (rh->solver->radiation.nc == NULL) {
 		return Fail(rh, RH_E_NOMEM, routineName, "Unable to allocate the hybrid PRD interpolation table (%ld points)", Nlamuk);
 	}
 	Ncoef = 0;
-	for (la = 0; la < rh->model.spectrum.Nspect; la++) {
-		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
+	for (la = 0; la < rh->model->spectrum.Nspect; la++) {
+		for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 			for (to_obs = 0; to_obs <= 1; to_obs++) {
-				for (k = 0; k < rh->atmos.Nspace; k++) {
+				for (k = 0; k < rh->atmos->Nspace; k++) {
 					prdhBracket(rh, la, prdhShift(rh, mu, to_obs, k), &b);
 					Ncoef += b.r[2] - b.r[0];
-					rh->solver.radiation.nc[prdhIndex(rh, la, mu, to_obs, k)] = Ncoef;
+					rh->solver->radiation.nc[prdhIndex(rh, la, mu, to_obs, k)] = Ncoef;
 				}
 			}
 		}
 	}
-	rh->solver.radiation.iprdh = (int *) malloc(MAX(Ncoef, 1) * sizeof(int));
-	rh->solver.radiation.cprdh = (double *) malloc(MAX(Ncoef, 1) * sizeof(double));
-	if (rh->solver.radiation.iprdh == NULL || rh->solver.radiation.cprdh == NULL) {
+	rh->solver->radiation.iprdh = (int *) malloc(MAX(Ncoef, 1) * sizeof(int));
+	rh->solver->radiation.cprdh = (double *) malloc(MAX(Ncoef, 1) * sizeof(double));
+	if (rh->solver->radiation.iprdh == NULL || rh->solver->radiation.cprdh == NULL) {
 		return Fail(rh, RH_E_NOMEM, routineName, "Unable to allocate the hybrid PRD interpolation table"
 												 " (%ld points, %ld coefficients)",
 					Nlamuk, Ncoef);
 	}
-	for (la = 0; la < rh->model.spectrum.Nspect; la++) {
-		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
+	for (la = 0; la < rh->model->spectrum.Nspect; la++) {
+		for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 			for (to_obs = 0; to_obs <= 1; to_obs++) {
-				for (k = 0; k < rh->atmos.Nspace; k++) {
+				for (k = 0; k < rh->atmos->Nspace; k++) {
 					fac   = prdhShift(rh, mu, to_obs, k);
 					lamuk = prdhIndex(rh, la, mu, to_obs, k);
-					lc    = (lamuk == 0) ? 0 : rh->solver.radiation.nc[lamuk - 1];
+					lc    = (lamuk == 0) ? 0 : rh->solver->radiation.nc[lamuk - 1];
 					prdhBracket(rh, la, fac, &b);
 					for (idx = b.r[0]; idx < b.r[2]; idx++, lc++) {
-						rh->solver.radiation.iprdh[lc] = (int) idx;
-						rh->solver.radiation.cprdh[lc] = prdhWeight(rh, &b, idx);
+						rh->solver->radiation.iprdh[lc] = (int) idx;
+						rh->solver->radiation.cprdh[lc] = prdhWeight(rh, &b, idx);
 					}
 				}
 			}

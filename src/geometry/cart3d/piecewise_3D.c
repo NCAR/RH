@@ -58,9 +58,9 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 
 			for (m = 0; m < grid->Ny; m++) {
 				for (l = 0; l < grid->Nx; l++) {
-					T_uw = Interpolate_3D(rh, rh->atmos.T, geometry, st_uw, l, m);
-					Planck(1, &T_uw, rh->model.spectrum.lambda[nspect], &Bnu_uw);
-					Planck(1, &rh->atmos.T[local], rh->model.spectrum.lambda[nspect], &Bnu);
+					T_uw = Interpolate_3D(rh, rh->atmos->T, geometry, st_uw, l, m);
+					Planck(1, &T_uw, rh->model->spectrum.lambda[nspect], &Bnu_uw);
+					Planck(1, &rh->atmos->T[local], rh->model->spectrum.lambda[nspect], &Bnu);
 
 					chi_uw  = Interpolate_3D(rh, chi, geometry, st_uw, l, m);
 					dtau_uw = 0.5 * (chi_uw + chi[local]) * st_uw->ds;
@@ -97,7 +97,7 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 			break;
 
 		case THERMALIZED:
-			Planck(Nplane, rh->atmos.T, rh->model.spectrum.lambda[nspect], I);
+			Planck(Nplane, rh->atmos->T, rh->model->spectrum.lambda[nspect], I);
 			break;
 
 		case REFLECTIVE:
@@ -154,15 +154,15 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 					else
 						I_uw = Interpolate_3D(rh, I, geometry, st_uw, l, m);
 
-					if (rh->model.input.S_interpolation == S_LINEAR) {
+					if (rh->model->input.S_interpolation == S_LINEAR) {
 						Piecewise_Linear_3D(rh, geometry, st_uw, st_dw,
 											k, kend, l, m, I_uw, chi, S, I, Psi);
-					} else if (rh->model.input.S_interpolation == S_BEZIER3) {
+					} else if (rh->model->input.S_interpolation == S_BEZIER3) {
 						Piecewise_Bezier3_3D(rh, geometry, st_uw, st_dw,
 											 k, kend, l, m, I_uw, chi, S, I, Psi);
 					} else {
 						RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
-								  rh->model.input.S_interpolation);
+								  rh->model->input.S_interpolation);
 					}
 				}
 			}
@@ -178,15 +178,15 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 					else
 						I_uw = Interpolate_3D(rh, I, geometry, st_uw, l, m);
 
-					if (rh->model.input.S_interpolation == S_LINEAR) {
+					if (rh->model->input.S_interpolation == S_LINEAR) {
 						Piecewise_Linear_3D(rh, geometry, st_uw, st_dw,
 											k, kend, l, m, I_uw, chi, S, I, Psi);
-					} else if (rh->model.input.S_interpolation == S_BEZIER3) {
+					} else if (rh->model->input.S_interpolation == S_BEZIER3) {
 						Piecewise_Bezier3_3D(rh, geometry, st_uw, st_dw,
 											 k, kend, l, m, I_uw, chi, S, I, Psi);
 					} else {
 						RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
-								  rh->model.input.S_interpolation);
+								  rh->model->input.S_interpolation);
 					}
 				}
 			}

@@ -56,26 +56,26 @@ static void setup(void)
 {
 	int nspect, k, rec = 0;
 
-	rh->atmos.Nspace     = NSPACE;
-	rh->model.rays.Nrays = 1;
-	rh->atmos.moving = rh->atmos.Stokes = FALSE;
-	strcpy(rh->atmos.ID, "test_background");
-	rh->model.spectrum.Nspect       = NSPECT;
-	rh->model.input.magneto_optical = TRUE;
-	rh->model.input.StokesMode      = FULL_STOKES;
+	rh->atmos->Nspace     = NSPACE;
+	rh->model->rays.Nrays = 1;
+	rh->atmos->moving = rh->atmos->Stokes = FALSE;
+	strcpy(rh->atmos->ID, "test_background");
+	rh->model->spectrum.Nspect       = NSPECT;
+	rh->model->input.magneto_optical = TRUE;
+	rh->model->input.StokesMode      = FULL_STOKES;
 
-	rh->solver.background.backgrflags                = calloc(NSPECT, sizeof(flags));
-	rh->solver.background.backgrrecno                = calloc(NSPECT, sizeof(int));
-	rh->model.spectrum.as                            = calloc(NSPECT, sizeof(ActiveSet));
-	rh->solver.opacity.buf                           = calloc(NSPECT, sizeof(ActiveBuffers));
-	rh->solver.background.backgrflags[1].ispolarized = TRUE;
+	rh->solver->background.backgrflags                = calloc(NSPECT, sizeof(flags));
+	rh->solver->background.backgrrecno                = calloc(NSPECT, sizeof(int));
+	rh->model->spectrum.as                            = calloc(NSPECT, sizeof(ActiveSet));
+	rh->solver->opacity.buf                           = calloc(NSPECT, sizeof(ActiveBuffers));
+	rh->solver->background.backgrflags[1].ispolarized = TRUE;
 	for (nspect = 0; nspect < NSPECT; nspect++) {
-		rh->solver.background.backgrrecno[nspect] = rec;
+		rh->solver->background.backgrrecno[nspect] = rec;
 		rec += backgroundRecords(rh, nspect);
-		rh->solver.opacity.buf[nspect].chi_c  = calloc(4 * NSPACE, sizeof(double));
-		rh->solver.opacity.buf[nspect].eta_c  = calloc(4 * NSPACE, sizeof(double));
-		rh->solver.opacity.buf[nspect].sca_c  = calloc(NSPACE, sizeof(double));
-		rh->solver.opacity.buf[nspect].chip_c = calloc(3 * NSPACE, sizeof(double));
+		rh->solver->opacity.buf[nspect].chi_c  = calloc(4 * NSPACE, sizeof(double));
+		rh->solver->opacity.buf[nspect].eta_c  = calloc(4 * NSPACE, sizeof(double));
+		rh->solver->opacity.buf[nspect].sca_c  = calloc(NSPACE, sizeof(double));
+		rh->solver->opacity.buf[nspect].chip_c = calloc(3 * NSPACE, sizeof(double));
 		for (k = 0; k < 4 * NSPACE; k++) {
 			chi[nspect][k] = value(k, nspect, 1.0e-20, 1.0e5, k >= NSPACE);
 			eta[nspect][k] = value(k, nspect + 7, 1.0e-60, 1.0e2, k >= NSPACE);
@@ -97,10 +97,10 @@ static void use_file(const char *name, int bytes, int etaexp)
 {
 	RHStore *store;
 
-	storeDestroy(&rh->solver.background.store);
+	storeDestroy(&rh->solver->background.store);
 	store = fileStoreFromFd(rh, open_file(name));
 	store->ops->set_format(store, bytes, etaexp);
-	rh->solver.background.store = store;
+	rh->solver->background.store = store;
 }
 
 /* --- The memory store, in the format given, empty -- ------------- */
@@ -109,11 +109,11 @@ static void use_memory_table(int bytes, int etaexp, int Nrecmax)
 {
 	RHStore *store;
 
-	storeDestroy(&rh->solver.background.store);
+	storeDestroy(&rh->solver->background.store);
 	store = memoryStoreCreate();
 	store->ops->set_format(store, bytes, etaexp);
 	CHECK_OK(store->ops->begin_write(rh, store, "", Nrecmax));
-	rh->solver.background.store = store;
+	rh->solver->background.store = store;
 }
 
 static void use_memory(int bytes, int etaexp)
@@ -135,16 +135,16 @@ static void write_all(void)
 
 static double expect(double v, int exp2)
 {
-	if (rh->solver.background.store->bytes == sizeof(double)) return v;
+	if (rh->solver->background.store->bytes == sizeof(double)) return v;
 	return (double) (float) ldexp(v, exp2) / ldexp(1.0, exp2);
 }
 
 static void check_read_back(const char *what)
 {
-	int nspect, k, Nrec, e = rh->solver.background.store->etaexp;
+	int nspect, k, Nrec, e = rh->solver->background.store->etaexp;
 
 	for (nspect = 0; nspect < NSPECT; nspect++) {
-		ActiveBuffers *ab = &rh->solver.opacity.buf[nspect];
+		ActiveBuffers *ab = &rh->solver->opacity.buf[nspect];
 
 		memset(ab->chi_c, 0, 4 * NSPACE * sizeof(double));
 		memset(ab->eta_c, 0, 4 * NSPACE * sizeof(double));
@@ -152,7 +152,7 @@ static void check_read_back(const char *what)
 		memset(ab->chip_c, 0, 3 * NSPACE * sizeof(double));
 		CHECK_OK(readBackground(rh, nspect, 0, FALSE));
 
-		Nrec = rh->solver.background.backgrflags[nspect].ispolarized ? 4 : 1;
+		Nrec = rh->solver->background.backgrflags[nspect].ispolarized ? 4 : 1;
 		for (k = 0; k < Nrec * NSPACE; k++) {
 			CHECK(ab->chi_c[k] == expect(chi[nspect][k], 0),
 				  "%s: chi_c[%d] of wavelength %d: %.9g, want %.9g", what, k, nspect,
@@ -189,10 +189,10 @@ static void free_brs(void)
 {
 	/* --- readBRS allocates these anew --          -------------- */
 
-	free(rh->solver.background.backgrflags);
-	free(rh->solver.background.backgrrecno);
-	rh->solver.background.backgrflags = NULL;
-	rh->solver.background.backgrrecno = NULL;
+	free(rh->solver->background.backgrflags);
+	free(rh->solver->background.backgrrecno);
+	rh->solver->background.backgrflags = NULL;
+	rh->solver->background.backgrrecno = NULL;
 }
 
 /* The last 28 bytes of a brs.out (the two format ints and the layout
@@ -281,7 +281,7 @@ int main(void)
 	use_file("background.dat", sizeof(float), BACKGR_ETA_EXP);
 	write_all();
 	check_read_back("float file");
-	fstat(fileStoreFd(rh->solver.background.store), &st);
+	fstat(fileStoreFd(rh->solver->background.store), &st);
 	CHECK(st.st_size == (off_t) Nrec * NSPACE * 4, "float file has %lld bytes, want %d",
 		  (long long) st.st_size, Nrec * NSPACE * 4);
 
@@ -292,12 +292,12 @@ int main(void)
 		int below = 0, zero = 0;
 
 		for (nspect = 0; nspect < NSPECT; nspect++) {
-			int Nread = (rh->solver.background.backgrflags[nspect].ispolarized ? 4 : 1) * NSPACE;
+			int Nread = (rh->solver->background.backgrflags[nspect].ispolarized ? 4 : 1) * NSPACE;
 
 			for (int k = 0; k < Nread; k++)
 				if (fabs(eta[nspect][k]) < FLT_MIN) {
 					below++;
-					if (rh->solver.opacity.buf[nspect].eta_c[k] == 0.0) zero++;
+					if (rh->solver->opacity.buf[nspect].eta_c[k] == 0.0) zero++;
 				}
 		}
 		CHECK(below >= 5 && zero == 0, "%d emissivities below FLT_MIN, %d read back as 0",
@@ -309,7 +309,7 @@ int main(void)
 	use_file("background_double.dat", sizeof(double), 0);
 	write_all();
 	check_read_back("double file");
-	fstat(fileStoreFd(rh->solver.background.store), &st);
+	fstat(fileStoreFd(rh->solver->background.store), &st);
 	CHECK(st.st_size == (off_t) Nrec * NSPACE * 8, "double file has %lld bytes",
 		  (long long) st.st_size);
 
@@ -360,14 +360,14 @@ int main(void)
 	/* --- brs.out: the format ints round trip --        -------------- */
 
 	CHECK_OK(writeBRS(rh));
-	rh->solver.background.store->bytes = rh->solver.background.store->etaexp = -1;
+	rh->solver->background.store->bytes = rh->solver->background.store->etaexp = -1;
 	free_brs();
 	CHECK_OK(readBRS(rh, "readBRS", "background.dat", FALSE));
-	CHECK(rh->solver.background.store->bytes == sizeof(float) && rh->solver.background.store->etaexp == BACKGR_ETA_EXP,
-		  "brs.out read back as %d bytes, scale 2^%d", rh->solver.background.store->bytes,
-		  rh->solver.background.store->etaexp);
-	CHECK(rh->solver.background.backgrrecno[1] == backgroundRecords(rh, 0), "record of wavelength 1: %d",
-		  rh->solver.background.backgrrecno[1]);
+	CHECK(rh->solver->background.store->bytes == sizeof(float) && rh->solver->background.store->etaexp == BACKGR_ETA_EXP,
+		  "brs.out read back as %d bytes, scale 2^%d", rh->solver->background.store->bytes,
+		  rh->solver->background.store->etaexp);
+	CHECK(rh->solver->background.backgrrecno[1] == backgroundRecords(rh, 0), "record of wavelength 1: %d",
+		  rh->solver->background.backgrrecno[1]);
 
 	/* --- brs.out of before the layout record, with or without the
 		   format ints: refused, naming what to do -- -------------------- */
@@ -394,8 +394,8 @@ int main(void)
 
 	/* --- An unknown format returns RH_E_DATA --       -------------- */
 
-	rh->solver.background.store->bytes  = 5;
-	rh->solver.background.store->etaexp = 0;
+	rh->solver->background.store->bytes  = 5;
+	rh->solver->background.store->etaexp = 0;
 	CHECK_OK(writeBRS(rh));
 	CHECK(read_bad_brs() == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
 		  "%s", "brs.out with 5 bytes per value was accepted");
@@ -406,45 +406,45 @@ int main(void)
 	/* --- A brs.out of another layout (B-111): each property of the
 		   record that differs from the run is named -- ---------------- */
 
-	rh->solver.background.store->bytes  = sizeof(float);
-	rh->solver.background.store->etaexp = BACKGR_ETA_EXP;
+	rh->solver->background.store->bytes  = sizeof(float);
+	rh->solver->background.store->etaexp = BACKGR_ETA_EXP;
 	CHECK_OK(writeBRS(rh));
-	size             = brs_size();
-	rh->atmos.moving = TRUE;
+	size              = brs_size();
+	rh->atmos->moving = TRUE;
 	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "moving: brs.out holds 0, this run has 1") &&
 			  !strstr(rh->error.message, "Stokes") && !strstr(rh->error.message, "Nrays"),
 		  "moving: %s", rh->error.message ? rh->error.message : "(none)");
 	ClearError(rh);
-	rh->atmos.Stokes = TRUE;
+	rh->atmos->Stokes = TRUE;
 	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "moving: ") &&
 			  strstr(rh->error.message, "Stokes (polarized atmosphere): brs.out holds 0"),
 		  "moving and Stokes: %s", rh->error.message ? rh->error.message : "(none)");
 	ClearError(rh);
-	rh->atmos.moving = rh->atmos.Stokes = FALSE;
+	rh->atmos->moving = rh->atmos->Stokes = FALSE;
 
 	/* --- backgr_pol does not change background.dat: a reuse that
 		   toggles it is accepted (B-111, 2nd review) -- ------------- */
 
-	rh->model.input.backgr_pol = TRUE;
+	rh->model->input.backgr_pol = TRUE;
 	CHECK_OK(read_bad_brs());
-	rh->model.input.backgr_pol = FALSE;
+	rh->model->input.backgr_pol = FALSE;
 
 	/* --- magneto_optical shapes only the blocks of polarized
 		   wavelengths: a static, unpolarized pair accepts a mismatch,
 		   a polarized run names it -- -------------------------------- */
 
-	rh->model.input.magneto_optical = !rh->model.input.magneto_optical;
+	rh->model->input.magneto_optical = !rh->model->input.magneto_optical;
 	CHECK_OK(read_bad_brs());
-	rh->atmos.Stokes = TRUE;
+	rh->atmos->Stokes = TRUE;
 	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "magneto_optical: brs.out holds") &&
 			  strstr(rh->error.message, "Stokes (polarized atmosphere): brs.out holds 0"),
 		  "polarized, magneto_optical: %s", rh->error.message ? rh->error.message : "(none)");
 	ClearError(rh);
-	rh->atmos.Stokes                = FALSE;
-	rh->model.input.magneto_optical = !rh->model.input.magneto_optical;
-	rh->model.rays.Nrays            = 3; /* a static run: the table does not depend on Nrays */
+	rh->atmos->Stokes                = FALSE;
+	rh->model->input.magneto_optical = !rh->model->input.magneto_optical;
+	rh->model->rays.Nrays            = 3; /* a static run: the table does not depend on Nrays */
 	CHECK_OK(read_bad_brs());
-	rh->model.rays.Nrays = 1;
+	rh->model->rays.Nrays = 1;
 
 	/* --- A table of another length than the record says: the file is
 		   inconsistent -- ------------------------------------------- */
@@ -474,17 +474,17 @@ int main(void)
 		  "message %s", rh->error.message ? rh->error.message : "(none)");
 	ClearError(rh);
 
-	storeDestroy(&rh->solver.background.store);
+	storeDestroy(&rh->solver->background.store);
 	free_brs();
 	for (nspect = 0; nspect < NSPECT; nspect++) {
-		free(rh->solver.opacity.buf[nspect].chi_c);
-		free(rh->solver.opacity.buf[nspect].eta_c);
-		free(rh->solver.opacity.buf[nspect].sca_c);
-		free(rh->solver.opacity.buf[nspect].chip_c);
+		free(rh->solver->opacity.buf[nspect].chi_c);
+		free(rh->solver->opacity.buf[nspect].eta_c);
+		free(rh->solver->opacity.buf[nspect].sca_c);
+		free(rh->solver->opacity.buf[nspect].chip_c);
 	}
-	free(rh->model.spectrum.as);
-	free(rh->solver.opacity.buf);
-	rh->solver.opacity.buf = NULL;
+	free(rh->model->spectrum.as);
+	free(rh->solver->opacity.buf);
+	rh->solver->opacity.buf = NULL;
 	unlink("background.dat");
 	unlink("background_double.dat");
 	unlink("brs.out");

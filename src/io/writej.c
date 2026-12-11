@@ -76,7 +76,7 @@ static rh_status writeJlambda(RHState *rh, int fd, int nspect, double *J)
 	size_t recordsize;
 	off_t  offset;
 
-	recordsize = rh->atmos.Nspace * sizeof(double);
+	recordsize = rh->atmos->Nspace * sizeof(double);
 	offset     = recordsize * nspect;
 
 	result &= (pwrite_rh(fd, J, recordsize, offset) == recordsize);
@@ -99,7 +99,7 @@ static rh_status writeJ20lambda(RHState *rh, int fd, int nspect, double *J20)
 	size_t recordsize;
 	off_t  offset;
 
-	recordsize = rh->atmos.Nspace * sizeof(double);
+	recordsize = rh->atmos->Nspace * sizeof(double);
 	offset     = recordsize * nspect;
 
 	result &= (pwrite_rh(fd, J20, recordsize, offset) == recordsize);
@@ -126,35 +126,35 @@ rh_status writeJ(RHState *rh)
 	/* --- Written with the spectrum: a run that writes no spectrum
 		   writes no J either (SPECTRUM_OUTPUT = none) -- ------------- */
 
-	if (!strcmp(rh->model.input.spectrum_output, "none")) return RH_OK;
+	if (!strcmp(rh->model->input.spectrum_output, "none")) return RH_OK;
 
 	/* --- A TOML run asks for J with output.j_file -- ---------------- */
 
-	if (rh->model.input.JFile[0] == '\0') return RH_OK;
+	if (rh->model->input.JFile[0] == '\0') return RH_OK;
 
 	/* --- Write angle-averaged mean intensity to file -- ------------- */
 
-	if (rh->solver.radiation.updateJ) {
-		RH_TRY(rhOutputPath(rh, routineName, rh->model.input.JFile, path, sizeof(path)));
+	if (rh->solver->radiation.updateJ) {
+		RH_TRY(rhOutputPath(rh, routineName, rh->model->input.JFile, path, sizeof(path)));
 		if ((fd = open(path, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
 			return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 		}
 		status = RH_OK;
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect && status == RH_OK; nspect++)
-			status = writeJlambda(rh, fd, nspect, rh->solver.radiation.J[nspect]);
+		for (nspect = 0; nspect < rh->model->spectrum.Nspect && status == RH_OK; nspect++)
+			status = writeJlambda(rh, fd, nspect, rh->solver->radiation.J[nspect]);
 
 		close(fd);
 		if (status != RH_OK) return status;
 
 		/* --- Write the anisotropy J^2_0 in the z-direction -- --------- */
 
-		if (rh->model.input.backgr_pol) {
+		if (rh->model->input.backgr_pol) {
 			RH_TRY(rhJ20Path(rh, routineName, path, pathJ20, sizeof(pathJ20)));
 			if ((fd = open(pathJ20, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
 				return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", pathJ20);
 			}
-			for (nspect = 0; nspect < rh->model.spectrum.Nspect && status == RH_OK; nspect++)
-				status = writeJ20lambda(rh, fd, nspect, rh->solver.radiation.J20[nspect]);
+			for (nspect = 0; nspect < rh->model->spectrum.Nspect && status == RH_OK; nspect++)
+				status = writeJ20lambda(rh, fd, nspect, rh->solver->radiation.J20[nspect]);
 
 			close(fd);
 			if (status != RH_OK) return status;

@@ -35,7 +35,7 @@ typedef struct {
 
 /* --- The opacity and emissivity buffers of a wavelength's active set
 	   (Q-68, part 4): from the pool by alloc_as, one per wavelength in
-	   rh->solver.opacity.buf, indexed like Spectrum.as. They are the
+	   rh->solver->opacity.buf, indexed like Spectrum.as. They are the
 	   solver's scratch; the ActiveSet is the model's -- ----------- */
 
 typedef struct {
@@ -43,7 +43,7 @@ typedef struct {
 } ActiveBuffers;
 
 /* --- The wavelength grid and the active sets: the model's part of
-	   what was Spectrum (rh->model.spectrum, Q-68). The radiation
+	   what was Spectrum (rh->model->spectrum, Q-68). The radiation
 	   field and the rest are Radiation, below -- ---------------- */
 
 typedef struct {
@@ -54,7 +54,7 @@ typedef struct {
 } Spectrum;
 
 /* --- The radiation field and the other fields of Spectrum that are
-	   not the wavelength grid (Q-68): the solver's, rh->solver.radiation.
+	   not the wavelength grid (Q-68): the solver's, rh->solver->radiation.
 	   Spectrum keeps the model's fields: Nspect, lambda, as,
 	   vacuum_to_air -- --------------------------------------------- */
 
@@ -129,7 +129,7 @@ void free_as(RHState *rh, int nspect, bool_t crosscoupling);
 void freeOpacityPool(RHState *rh);
 
 /* --- The opacity buffers of alloc_as, pooled per thread slot (see
-	   opacity.c), its part of the solver (rh->solver.opacity, Q-46) -- ------ */
+	   opacity.c), its part of the solver (rh->solver->opacity, Q-46) -- ------ */
 
 typedef struct {
 	double *chi_c, *eta_c, *sca_c, *chip_c, *chi, *eta, *chip;
@@ -145,7 +145,6 @@ typedef struct {
 	pthread_mutex_t as_pool_lock;
 } OpacityState;
 
-#define OPACITY_STATE_INIT {.as_pool_lock = PTHREAD_MUTEX_INITIALIZER}
 void                   initSpectrum(void);
 RH_NODISCARD rh_status Opacity(RHState *rh, int nspect, int mu, bool_t top_to_bottom, bool_t activate);
 void                   Planck(int Nspace, double *T, double lambda0, double *Bnu);

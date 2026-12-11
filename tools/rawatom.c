@@ -27,7 +27,7 @@
 
 /* --- Global variables --                             -------------- */
 
-extern RHState *const rh; /* the tool's, in its main file */
+extern RHState *rh; /* the tool's, in its main file */
 
 /* ------- begin -------------------------- rawAtom.c --------------- */
 

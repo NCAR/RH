@@ -75,8 +75,8 @@ static bool_t isSpeciesOutput(const RHState *rh, const char *file)
 	char name[MAX_LINE_SIZE];
 	int  n;
 
-	for (n = 0; n < rh->model.Natom; n++) {
-		const Atom              *atom = &rh->model.atoms[n];
+	for (n = 0; n < rh->model->Natom; n++) {
+		const Atom              *atom = &rh->model->atoms[n];
 		int                      k;
 		static const char *const pattern[5][2] = {{"atom.%.1s.out", "atom.%.2s.out"},
 												  {"pops.%.1s.out", "pops.%.2s.out"},
@@ -89,8 +89,8 @@ static bool_t isSpeciesOutput(const RHState *rh, const char *file)
 			if (!strcmp(file, name)) return TRUE;
 		}
 	}
-	for (n = 0; n < rh->model.Nmolecule; n++) {
-		snprintf(name, sizeof(name), "pops_mol.%s.out", rh->model.molecules[n].ID);
+	for (n = 0; n < rh->model->Nmolecule; n++) {
+		snprintf(name, sizeof(name), "pops_mol.%s.out", rh->model->molecules[n].ID);
 		if (!strcmp(file, name)) return TRUE;
 	}
 	return FALSE;
@@ -141,7 +141,7 @@ static void against(NameCheck *C, const char *what, const char *name, bool_t isO
 
 static rh_status checkNamedFiles(RHState *rh, const char *rayFile, int ray)
 {
-	const InputData *in = &rh->model.input;
+	const InputData *in = &rh->model->input;
 	char             rayPath[OUTPUT_PATH_LENGTH];
 	NameCheck        C = {rh, rayPath, rayFile, ray, RH_OK};
 	int              n;
@@ -193,7 +193,7 @@ rh_status rhCheckRayNames(RHState *rh, const GeometryProgram *gp)
 {
 	const char       routineName[] = "rhCheckRayNames";
 	const RayList   *list          = &rh->options.outputRays;
-	const InputData *in            = &rh->model.input;
+	const InputData *in            = &rh->model->input;
 	const char      *configured[7];
 	char             file[2][RAY_FILE_SIZE], other[2][RAY_FILE_SIZE];
 	int              n, m, i, j, Nfile, Nother, c = 0;
@@ -249,8 +249,7 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 					(main->stop.reason != NULL) ? main->stop.reason : "stop request", list->count - n);
 			return RH_OK;
 		}
-		ray = (RHState *) calloc(1, sizeof(RHState));
-		if (ray == NULL) return Fail(main, RH_E_NOMEM, "rhRunOutputRays", "No memory for the state of ray %d", n + 1);
+		ray = rhStateCreate(main->model->topology, NULL, NULL);
 
 		stageTimer(main, 1, STAGE_START, NULL);
 		Message(main, "\nRay %d of %d\n", n + 1, list->count);
@@ -268,11 +267,11 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 						  "output.rays[%d]: %s", n + 1, (ray->error.message != NULL) ? ray->error.message : "(no message)");
 			ClearError(ray);
 			rhRayStateFree(ray, gp);
-			free(ray);
+			rhStateDestroy(ray);
 			return status;
 		}
 		rhRayStateFree(ray, gp);
-		free(ray);
+		rhStateDestroy(ray);
 		stageTimer(main, 1, STAGE_POLL, "Ray");
 	}
 	return RH_OK;

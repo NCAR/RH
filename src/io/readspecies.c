@@ -4,7 +4,7 @@
 	   library rh_io): the model atom files with their collision
 	   sections, the molecule files with their line lists, and the
 	   molecular concentrations of a previous run, parsed before the
-	   model is built into rh->model.files.species (species.h). The
+	   model is built into rh->model->files.species (species.h). The
 	   formats and the parsing code are those of the readers that were
 	   in the core (readatom.c, readmolecule.c, collision.c,
 	   writemolec_xdr.c); the builders of the core make the model from
@@ -1246,12 +1246,12 @@ rh_status parseNonIce(RHState *rh)
 		   decoded again from the same bytes. One that is absent is
 		   the core's error, where the background needs it -- ------ */
 
-	ParsedSpecies *ps = &rh->model.files.species;
+	ParsedSpecies *ps = &rh->model->files.species;
 
 	freeNonIce(&ps->nonIce);
-	if (!rh->model.input.NonICE || !ps->nonIceFile.file.present) return RH_OK;
+	if (!rh->model->input.NonICE || !ps->nonIceFile.file.present) return RH_OK;
 	return parseNonIceBytes(rh, ps->nonIceFile.bytes, ps->nonIceFile.size, ps->nonIceFile.file.path,
-							rh->atmos.Nspace, &ps->nonIce);
+							rh->atmos->Nspace, &ps->nonIce);
 }
 /* ------- end ---------------------------- parseNonIce.c ----------- */
 
@@ -1262,7 +1262,7 @@ static rh_status readNonIceFile(RHState *rh, NonIceFile *nf)
 	/* --- The bytes of the file; not named, or one that cannot be
 		   opened, is recorded as absent -- ------------------------- */
 
-	const char *path = rh->model.input.nonIceFile;
+	const char *path = rh->model->input.nonIceFile;
 	FILE       *fp;
 	size_t      Nalloc = 0, nread;
 
@@ -1297,7 +1297,7 @@ rh_status rhReadSpecies(RHState *rh)
 		   earlier call read is freed first. The collision sections of
 		   the active atoms are parsed with them -- ----------------- */
 
-	ParsedSpecies      *ps = &rh->model.files.species;
+	ParsedSpecies      *ps = &rh->model->files.species;
 	const SpeciesEntry *entry;
 	int                 n;
 
@@ -1317,7 +1317,7 @@ rh_status rhReadSpecies(RHState *rh)
 		RH_TRY(parseMoleculeFile(rh, entry->file, &ps->molecule[n]));
 	}
 
-	if (rh->model.input.NonICE) RH_TRY(readNonIceFile(rh, &ps->nonIceFile));
+	if (rh->model->input.NonICE) RH_TRY(readNonIceFile(rh, &ps->nonIceFile));
 	return RH_OK;
 }
 /* ------- end ---------------------------- rhReadSpecies.c --------- */

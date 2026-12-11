@@ -461,12 +461,12 @@ static double **stokes_S[NREFINE][NMESH], **stokes_I[NREFINE][NMESH];
 static void stokes_set(Slab *slab, double **Sv, const double s[NPOLY], double kscale)
 {
 	int            Nspace = NX * slab->Nz;
-	ActiveBuffers *ab     = &rh->solver.opacity.buf[0];
+	ActiveBuffers *ab     = &rh->solver->opacity.buf[0];
 	Mat            K;
 
-	rh->atmos.Nspace = Nspace;
-	ab->chi_c        = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
-	ab->chip_c       = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
+	rh->atmos->Nspace = Nspace;
+	ab->chi_c         = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
+	ab->chip_c        = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
 	full_K(K_ELEMENTS, kscale, K);
 	set_source(slab, s);
 	for (int n = 0; n < Nspace; n++) {
@@ -535,15 +535,15 @@ static void stokes_solve(Slab *slab, double **Sv, double **I, const double s[NPO
 
 static void check_stokes(bool_t verbose)
 {
-	const enum S_interpol lc_saved   = rh->model.input.S_interpolation_longchar;
+	const enum S_interpol lc_saved   = rh->model->input.S_interpolation_longchar;
 	const double          lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
 
-	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
-	rh->solver.opacity.buf                           = calloc(1, sizeof(ActiveBuffers));
-	rh->solver.opacity.Nbuf                          = 1;
-	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
-	rh->solver.background.backgrflags[0].ispolarized = TRUE;
-	rh->model.input.magneto_optical                  = TRUE;
+	rh->model->spectrum.as                            = calloc(1, sizeof(ActiveSet));
+	rh->solver->opacity.buf                           = calloc(1, sizeof(ActiveBuffers));
+	rh->solver->opacity.Nbuf                          = 1;
+	rh->solver->background.backgrflags                = calloc(1, sizeof(flags));
+	rh->solver->background.backgrflags[0].ispolarized = TRUE;
+	rh->model->input.magneto_optical                  = TRUE;
 
 	for (int r = 0; r < NREFINE; r++)
 		for (int m = 0; m < NMESH; m++) {
@@ -562,7 +562,7 @@ static void check_stokes(bool_t verbose)
 		for (int lc = 0; lc < 2; lc++) {
 			const char *lcname = lc ? "BEZIER3" : "LINEAR";
 
-			rh->model.input.S_interpolation_longchar = lc ? S_BEZIER3 : S_LINEAR;
+			rh->model->input.S_interpolation_longchar = lc ? S_BEZIER3 : S_LINEAR;
 			double unpol = 0.0, quv = 0.0, lin_err = 0.0, lin_em = 0.0;
 
 			/* --- K' = 0: the unpolarized solution, Q = U = V = 0 -- --- */
@@ -597,7 +597,7 @@ static void check_stokes(bool_t verbose)
 		}
 	}
 
-	rh->model.input.S_interpolation_longchar = lc_saved;
+	rh->model->input.S_interpolation_longchar = lc_saved;
 
 	/* --- Cubic S on "layers": emergent Stokes vector converges -- */
 
@@ -705,11 +705,11 @@ static void check_linear_interp(bool_t verbose)
 {
 	const double lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
 
-	rh->model.input.interpolate_2D = LINEAR_2D;
-	Slab  *slab                    = slab_new(161, mesh_dx[1], FALSE);
-	Errors up                      = ray_errors(Piecewise_Bezier3_2D, slab, lin, TRUE),
-		   cubic                   = ray_errors(Piecewise_Bezier3_2D, slab, cub, TRUE);
-	rh->model.input.interpolate_2D = BEZIER_2D;
+	rh->model->input.interpolate_2D = LINEAR_2D;
+	Slab  *slab                     = slab_new(161, mesh_dx[1], FALSE);
+	Errors up                       = ray_errors(Piecewise_Bezier3_2D, slab, lin, TRUE),
+		   cubic                    = ray_errors(Piecewise_Bezier3_2D, slab, cub, TRUE);
+	rh->model->input.interpolate_2D = BEZIER_2D;
 
 	if (verbose)
 		printf("LINEAR_2D columns Nz 161: linear S up %.2e; cubic S emergent %.2e\n",
@@ -872,7 +872,7 @@ static const double CONE_I[NX] = {27.0, 1.0, 30.0, 200.0, 200.0, 27.0},
 
 static void check_cone(bool_t verbose)
 {
-	ActiveBuffers *ab = &rh->solver.opacity.buf[0];
+	ActiveBuffers *ab = &rh->solver->opacity.buf[0];
 
 	for (int mesh = 0; mesh < NMESH; mesh++) {
 		Slab    *slab   = slabs[1][mesh];
@@ -880,9 +880,9 @@ static void check_cone(bool_t verbose)
 		double **Sv = stokes_S[1][mesh], **I = stokes_I[1][mesh], worst = 0.0, Imin = HUGE_VAL;
 		double  *chi = malloc(Nspace * sizeof(double));
 
-		rh->atmos.Nspace = Nspace;
-		ab->chi_c        = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
-		ab->chip_c       = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
+		rh->atmos->Nspace = Nspace;
+		ab->chi_c         = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
+		ab->chip_c        = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
 		for (int n = 0; n < Nspace; n++) {
 			int l = n % NX;
 
@@ -924,9 +924,9 @@ int main(int argc, char *argv[])
 
 	/* --- fillMesh_2D reports the number of long characteristics -- */
 
-	rh->commandline.logfile        = stdout;
-	rh->commandline.quiet          = !verbose;
-	rh->model.input.interpolate_2D = BEZIER_2D;
+	rh->commandline.logfile         = stdout;
+	rh->commandline.quiet           = !verbose;
+	rh->model->input.interpolate_2D = BEZIER_2D;
 
 	for (int r = 0; r < NREFINE; r++)
 		for (int m = 0; m < NMESH; m++)
@@ -941,11 +941,11 @@ int main(int argc, char *argv[])
 	check_stokes(verbose);
 	check_cone(verbose);
 
-	free(rh->solver.opacity.buf[0].chi_c);
-	free(rh->solver.opacity.buf[0].chip_c);
-	free(rh->solver.opacity.buf);
-	rh->solver.opacity.buf  = NULL;
-	rh->solver.opacity.Nbuf = 0;
+	free(rh->solver->opacity.buf[0].chi_c);
+	free(rh->solver->opacity.buf[0].chip_c);
+	free(rh->solver->opacity.buf);
+	rh->solver->opacity.buf  = NULL;
+	rh->solver->opacity.Nbuf = 0;
 
 	return check_summary("test_formal_2d");
 }

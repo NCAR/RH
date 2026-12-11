@@ -164,9 +164,9 @@ static void testReadValues(void)
 	fclose(fp);
 	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
 	CHECK_OK(readInput(rh));
-	CHECK(rh->model.rays.Nrays == 3 && rh->model.input.solver == SOLVER_ANDERSON,
-		  "readInput: NRAYS = %d, SOLVER = %d", rh->model.rays.Nrays,
-		  (int) rh->model.input.solver);
+	CHECK(rh->model->rays.Nrays == 3 && rh->model->input.solver == SOLVER_ANDERSON,
+		  "readInput: NRAYS = %d, SOLVER = %d", rh->model->rays.Nrays,
+		  (int) rh->model->input.solver);
 	remove(path);
 
 	/* --- optionsSet: an unknown keyword is a warning, a value that does
@@ -301,9 +301,9 @@ static void testOptionsObject(void)
 	/* --- The pointers are into this rh --                 ---------- */
 
 	k = findKeyword("ITER_LIMIT");
-	CHECK(k != NULL && k->pointer == &rh->model.input.iterLimit, "ITER_LIMIT does not point into rh");
+	CHECK(k != NULL && k->pointer == &rh->model->input.iterLimit, "ITER_LIMIT does not point into rh");
 	k = findKeyword("ATMOS_FILE");
-	CHECK(k != NULL && k->pointer == rh->model.input.atmos_input,
+	CHECK(k != NULL && k->pointer == rh->model->input.atmos_input,
 		  "ATMOS_FILE does not point into rh");
 	k = findKeyword("PRINT_CPU");
 	CHECK(k != NULL, "PRINT_CPU is not a keyword (it stays, as a no-op that warns, Q-79)");
@@ -354,15 +354,16 @@ static void testShowKeywords(void)
 	ClearError(rh);
 }
 
-/* --- A state that no reader set up runs serially: RH_STATE_INIT has one
+/* --- A state that no reader set up runs serially: rhStateCreate gives one
 	   thread, not zero (Q-79 b: nspect % Nthreads in fillgamma.c and
 	   opacity.c divided by zero) -- ------------------------------------ */
 
 static void testFreshThreads(void)
 {
-	static RHState fresh = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
+	RHState *fresh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
 
-	CHECK(fresh.run.Nthreads == 1, "RH_STATE_INIT: Nthreads is %d", fresh.run.Nthreads);
+	CHECK(fresh->run.Nthreads == 1, "rhStateCreate: Nthreads is %d", fresh->run.Nthreads);
+	rhStateDestroy(fresh);
 	CHECK(rh->run.Nthreads >= 0, "the test state has a thread count");
 }
 

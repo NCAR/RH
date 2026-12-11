@@ -52,21 +52,21 @@ static rh_status bgSweep(RHState *rh, void *ctx, const double *u, double *J, dou
 	register int k, mu;
 
 	BgCtx               *c  = (BgCtx *) ctx;
-	const ActiveBuffers *ab = &rh->solver.opacity.buf[c->nspect];
+	const ActiveBuffers *ab = &rh->solver->opacity.buf[c->nspect];
 	bool_t               to_obs, initialize;
-	int                  Nspace = rh->atmos.Nspace;
+	int                  Nspace = rh->atmos->Nspace;
 	double               wmu;
 
 	for (k = 0; k < Nspace; k++) J[k] = 0.0;
 	for (k = 0; k < 3 * Nspace; k++) A[k] = 0.0;
 	if (albedo)
 		for (k = 0; k < Nspace; k++) albedo[k] = 0.0;
-	for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
+	for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 		wmu = 0.5 * rh->ops->wmu(rh, mu);
 		for (to_obs = 0; to_obs <= 1; to_obs++) {
 			if (c->angle_dep) {
 				initialize = (mu == 0 && to_obs == 0);
-				if (initialize || rh->solver.background.backgrflags[c->nspect].hasline)
+				if (initialize || rh->solver->background.backgrflags[c->nspect].hasline)
 					RH_TRY(readBackground(rh, c->nspect, mu, to_obs));
 				if (initialize || c->boundbound)
 					RH_TRY(Opacity(rh, c->nspect, mu, to_obs, initialize));
@@ -125,7 +125,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	bool_t initialize, boundbound, polarized_as, polarized_c,
 		PRD_angle_dep, to_obs, solveStokes, angle_dep;
-	int                    Nspace = rh->atmos.Nspace, Nrays = rh->model.rays.Nrays, muslant;
+	int                    Nspace = rh->atmos->Nspace, Nrays = rh->model->rays.Nrays, muslant;
 	enum negtau_quadrature quad, quad_ray;
 	double                *I, *chi, *S, **Ipol = NULL, **Spol = NULL, *Psi, *Jdag, wmu,
 						 dJmax = 0.0, dJ, *J20dag = NULL, musq, threemu1 = 0.0, threemu2 = 0.0,
@@ -144,9 +144,9 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	/* --- Retrieve active set as of transitions at wavelength nspect - */
 
-	as = &rh->model.spectrum.as[nspect];
+	as = &rh->model->spectrum.as[nspect];
 	alloc_as(rh, nspect, eval_operator);
-	ab = &rh->solver.opacity.buf[nspect];
+	ab = &rh->solver->opacity.buf[nspect];
 
 	/* --- Check whether current active set includes a bound-bound
 		   and/or polarized transition and/or angle-dependent PRD
@@ -161,8 +161,8 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 	/* --- Check for line with angle-dependent PRD in set -- ---------- */
 
 	PRD_angle_dep = (containsPRDline(rh, as) &&
-					 (rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP ||
-					  rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX));
+					 (rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP ||
+					  rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX));
 
 	/* --- Check for polarized bound-bound transition in active set - - */
 
@@ -170,35 +170,35 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	/* --- Check for polarized bound-bound transition in background - - */
 
-	polarized_c = rh->solver.background.backgrflags[nspect].ispolarized;
+	polarized_c = rh->solver->background.backgrflags[nspect].ispolarized;
 
 	/* --- Determine if we solve for I, or for I, Q, U, V -- ---------- */
 
 	solveStokes = (stokesMode(rh) == FULL_STOKES &&
-				   (polarized_as || polarized_c || rh->model.input.backgr_pol));
+				   (polarized_as || polarized_c || rh->model->input.backgr_pol));
 
 	/* --- The negative-opacity detector integrates chi as the formal
 		   solver will (B-68): Bezier for S_BEZIER3 and for the
 		   polarized solver (DELO_BEZIER3), trapezoid for S_LINEAR -- */
 
-	quad     = (rh->model.input.S_interpolation == S_BEZIER3) ? rh->ops->negtau_bezier
-															  : NEGTAU_LINEAR;
+	quad     = (rh->model->input.S_interpolation == S_BEZIER3) ? rh->ops->negtau_bezier
+															   : NEGTAU_LINEAR;
 	quad_ray = (solveStokes) ? rh->ops->negtau_bezier : quad;
 
 	/* --- Determine if we have to do angle-dependent opacity and
 		   emissivity --                                 -------------- */
 
-	angle_dep = (polarized_as || polarized_c || PRD_angle_dep || rh->model.input.backgr_pol ||
-				 (rh->atmos.moving &&
-				  (boundbound || rh->solver.background.backgrflags[nspect].hasline)));
+	angle_dep = (polarized_as || polarized_c || PRD_angle_dep || rh->model->input.backgr_pol ||
+				 (rh->atmos->moving &&
+				  (boundbound || rh->solver->background.backgrflags[nspect].hasline)));
 
 	/* --- Iterate the background scattering at this wavelength after
 		   the main sweep (N-51): needs the diagonal operator; not with
 		   Stokes or background polarization (J20), which keep the
 		   lambda iteration -- --                       -------------- */
 
-	bg = (rh->solver.radiation.updateJ && bgScatterActive(rh) && !solveStokes &&
-		  !rh->model.input.backgr_pol);
+	bg = (rh->solver->radiation.updateJ && bgScatterActive(rh) && !solveStokes &&
+		  !rh->model->input.backgr_pol);
 
 	/* --- Allocate temporary space --                   -------------- */
 
@@ -226,9 +226,9 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 	/* --- Store current mean intensity, initialize new one to zero - - */
 
 	Jdag = (double *) mallocOrAbort(Nspace * sizeof(double));
-	J    = rh->solver.radiation.J[nspect];
+	J    = rh->solver->radiation.J[nspect];
 	for (k = 0; k < Nspace; k++) Jdag[k] = J[k];
-	if (rh->solver.radiation.updateJ)
+	if (rh->solver->radiation.updateJ)
 		for (k = 0; k < Nspace; k++) J[k] = 0.0;
 
 	/* --- The background scattering source: from Jdag, or, where the
@@ -267,12 +267,12 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 	/* --- Store current anisotropy, initialize new one to zero ---- -- */
 
-	if (rh->model.input.backgr_pol) {
+	if (rh->model->input.backgr_pol) {
 		J20dag = (double *) mallocOrAbort(Nspace * sizeof(double));
-		J20    = rh->solver.radiation.J20[nspect];
+		J20    = rh->solver->radiation.J20[nspect];
 		for (k = 0; k < Nspace; k++)
 			J20dag[k] = J20[k];
-		if (rh->solver.radiation.updateJ)
+		if (rh->solver->radiation.updateJ)
 			for (k = 0; k < Nspace; k++) J20[k] = 0.0;
 	}
 	/* --- Case of angle-dependent opacity and source function -- ----- */
@@ -280,7 +280,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 	if (angle_dep) {
 		for (mu = 0; mu < Nrays; mu++) {
 			wmu = 0.5 * rh->ops->wmu(rh, mu);
-			if (rh->model.input.backgr_pol) {
+			if (rh->model->input.backgr_pol) {
 				musq     = SQ(rh->ops->muz(rh, mu));
 				threemu1 = TWOSQRTTWO * (3.0 * musq - 1.0);
 				threemu2 = (3.0 * TWOSQRTTWO) * (musq - 1.0);
@@ -288,7 +288,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 			for (to_obs = 0; to_obs <= 1; to_obs++) {
 				initialize = (mu == 0 && to_obs == 0);
 
-				if (initialize || rh->solver.background.backgrflags[nspect].hasline)
+				if (initialize || rh->solver->background.backgrflags[nspect].hasline)
 					RH_TRY_GOTO(status, cleanup, readBackground(rh, nspect, mu, to_obs));
 
 				if (initialize || boundbound)
@@ -302,7 +302,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 				}
 				if (rh->ops->check_tau(rh, nspect, mu, to_obs, chi, quad_ray))
 					goto cleanup;
-				if (rh->model.input.backgr_pol) {
+				if (rh->model->input.backgr_pol) {
 					for (k = 0; k < Nspace; k++) {
 						S[k] += threemu1 * ab->sca_c[k] * J20dag[k];
 					}
@@ -324,7 +324,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 					}
 					/* --- Add emissivity due to background scattering -- ----- */
 
-					if (rh->model.input.backgr_pol) {
+					if (rh->model->input.backgr_pol) {
 						for (k = 0; k < Nspace; k++) {
 							Spol[1][k] += threemu2 * ab->sca_c[k] * J20dag[k];
 						}
@@ -356,7 +356,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 						albedo[k] += wmu * ab->sca_c[k] / chi[k];
 				}
 
-				if (rh->solver.radiation.updateJ) {
+				if (rh->solver->radiation.updateJ) {
 
 					/* --- Accumulate mean intensity and rates -- ----------- */
 
@@ -366,7 +366,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 					/* --- Accumulate anisotropy --            -------------- */
 
-					if (rh->model.input.backgr_pol) {
+					if (rh->model->input.backgr_pol) {
 						if (solveStokes) {
 							for (k = 0; k < Nspace; k++) {
 								J20[k] += (threemu1 * Ipol[0][k] +
@@ -382,14 +382,14 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 
 					/* --- Accumulate gas-frame mean intensity --   ----------- */
 
-					if (rh->model.NPRDactive > 0 &&
-						rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) {
+					if (rh->model->NPRDactive > 0 &&
+						rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 
 						RH_TRY_GOTO(status, cleanup, addJgasRay(rh, nspect, mu, to_obs, wmu, I));
 					}
 
 					if (containsPRDline(rh, as) &&
-						rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP)
+						rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP)
 						RH_TRY_GOTO(status, cleanup, writeImu(rh, nspect, mu, to_obs, I));
 				}
 			}
@@ -436,15 +436,15 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 						albedo[k] += wmu * ab->sca_c[k] / chi[k];
 				}
 
-				if (rh->solver.radiation.updateJ) {
+				if (rh->solver->radiation.updateJ) {
 					for (k = 0; k < Nspace; k++) J[k] += wmu * I[k];
 					addtoRates(rh, nspect, mu, to_obs, wmu, I, redistribute);
 
 					/* --- Accumulate gas-frame mean intensity, which is the
 						   same as J in the angle-independent case -- ----- */
 
-					if (rh->model.NPRDactive > 0 &&
-						rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) {
+					if (rh->model->NPRDactive > 0 &&
+						rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 						RH_TRY_GOTO(status, cleanup, addJgasRow(rh, nspect, wmu, I));
 					}
 				}
@@ -455,7 +455,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 	/* --- Write new J for current position in the spectrum -- -------- */
 
 	dJmax = 0.0;
-	if (rh->solver.radiation.updateJ) {
+	if (rh->solver->radiation.updateJ) {
 		for (k = 0; k < Nspace; k++) {
 			/* --- J can be zero where every emissivity along the rays has
 			   underflowed (far in the EUV): count it as no change -- */
@@ -492,7 +492,7 @@ cleanup:
 
 	free(Jdag);
 	free(Jstar);
-	if (rh->model.input.backgr_pol) free(J20dag);
+	if (rh->model->input.backgr_pol) free(J20dag);
 
 	if (status == RH_OK) *dJmax_out = dJmax;
 	return status;

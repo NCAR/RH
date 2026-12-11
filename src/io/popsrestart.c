@@ -158,7 +158,7 @@ void popsRestartForce(RHState *rh)
 
 	int n;
 
-	if (rh->model.input.startJ != OLD_J) return;
+	if (rh->model->input.startJ != OLD_J) return;
 	for (n = 0; n < rh->options.atoms.count; n++)
 		if (rh->options.atoms.entry[n].active && rh->options.atoms.entry[n].initial != UNKNOWN)
 			rh->options.atoms.entry[n].initial = OLD_POPULATIONS;

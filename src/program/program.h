@@ -162,8 +162,9 @@ RH_NODISCARD rh_status rhRunRay(RHState *rh, const struct GeometryProgram *gp);
 
 /* --- raystate.c (Q-80 a): the ray run as a state of its own, built from
 	   the state of a main run in this process, which it leaves as it was.
-	   rhRayStateFrom makes the state *ray (the caller's memory, zeroed or
-	   not: it is overwritten) for the direction dir: the options of main
+	   rhRayStateFrom makes the state *ray (a fresh one, from rhStateCreate;
+	   free it with rhRayStateFree and then rhStateDestroy) for the
+	   direction dir: the options of main
 	   (the lists copied: the two states share no pointer but the log
 	   file), mode ray, and what a ray run from the state needs (the
 	   populations and the J of main, n_e: solve_ne NONE; the stores in

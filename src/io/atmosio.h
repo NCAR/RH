@@ -125,10 +125,10 @@ void atmosReaderClose(AtmosReader *ctx); /* idempotent */
 /* --- rh_io: the parsers. The atmosphere parsers close an older
 	   context first and leave the new one open (2-D, 3-D); every
 	   failure is an RH_E_DATA error with the message of the reader of
-	   old. readB parses the file named by rh->model.input.Stokes_input
+	   old. readB parses the file named by rh->model->input.Stokes_input
 	   for Nspace points (field->present is FALSE for "none"); the
 	   boundary parsers take Nspect, and Nrays for 1-D, from the
-	   caller and the name of the file from rh->model.input (Itop for
+	   caller and the name of the file from rh->model->input (Itop for
 	   1-D, atmos_input for the messages of 2-D and 3-D) -- ------------ */
 
 RH_NODISCARD rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d);

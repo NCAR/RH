@@ -93,7 +93,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 
 	(void) nt;
 
-	if (rh->atmos.moving || job->polarized) {
+	if (rh->atmos->moving || job->polarized) {
 
 		/* --- Angle-dependent case, with a ray (mu) and direction
 			   (to_obs) dependent profile --               -------------- */
@@ -107,11 +107,11 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 						CLIGHT / (vbroad[k] * line->lambda0);
 				}
 			}
-			for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
-				wlamu = getwlambda_line(line, la) * 0.5 * rh->model.rays.wmu[mu];
+			for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
+				wlamu = getwlambda_line(line, la) * 0.5 * rh->model->rays.wmu[mu];
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					sign = (to_obs) ? 1.0 : -1.0;
-					lamu = 2 * (rh->model.rays.Nrays * la + mu) + to_obs;
+					lamu = 2 * (rh->model->rays.Nrays * la + mu) + to_obs;
 
 					/* --- Assign pointers to the proper phi and psi arrays -- */
 
@@ -120,7 +120,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 						phi_Q = lst->phi_Q[lamu];
 						phi_U = lst->phi_U[lamu];
 						phi_V = lst->phi_V[lamu];
-						if (rh->model.input.magneto_optical) {
+						if (rh->model->input.magneto_optical) {
 							psi_Q = lst->psi_Q[lamu];
 							psi_U = lst->psi_U[lamu];
 							psi_V = lst->psi_V[lamu];
@@ -128,7 +128,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 					}
 					if (job->polarized) {
 						for (k = kbeg; k < kend; k++) {
-							sin2_gamma = 1.0 - SQ(rh->solver.cos_gamma[mu][k]);
+							sin2_gamma = 1.0 - SQ(rh->solver->cos_gamma[mu][k]);
 
 							/* --- For the sign conventions to the phi and psi
 						   contributions depending on the direction along the ray
@@ -142,7 +142,7 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 							p = pQ = pU = pV = sQ = sU = sV = 0.0;
 							for (n = 0; n < line->Ncomponent; n++) {
 								vk = v[(k - kbeg) * line->Ncomponent + n];
-								if (rh->atmos.moving) vk += sign * v_los[mu][k];
+								if (rh->atmos->moving) vk += sign * v_los[mu][k];
 								phi_sm = phi_pi = phi_sp = 0.0;
 								psi_sm = psi_pi = psi_sp = 0.0;
 
@@ -170,28 +170,28 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 
 								p += (phi_delta * sin2_gamma + 0.5 * phi_sigma) * sv[k];
 								pQ += sign *
-									  phi_delta * sin2_gamma * rh->solver.cos_2chi[mu][k] * sv[k];
-								pU += phi_delta * sin2_gamma * rh->solver.sin_2chi[mu][k] * sv[k];
+									  phi_delta * sin2_gamma * rh->solver->cos_2chi[mu][k] * sv[k];
+								pU += phi_delta * sin2_gamma * rh->solver->sin_2chi[mu][k] * sv[k];
 								pV += sign * line->c_fraction[n] *
-									  0.5 * (phi_sp - phi_sm) * rh->solver.cos_gamma[mu][k] * sv[k];
+									  0.5 * (phi_sp - phi_sm) * rh->solver->cos_gamma[mu][k] * sv[k];
 
-								if (rh->model.input.magneto_optical) {
+								if (rh->model->input.magneto_optical) {
 									psi_sigma = (psi_sp + psi_sm) * line->c_fraction[n];
 									psi_delta = 0.5 * psi_pi * line->c_fraction[n] -
 												0.25 * psi_sigma;
 
 									sQ += sign *
-										  psi_delta * sin2_gamma * rh->solver.cos_2chi[mu][k] * sv[k];
-									sU += psi_delta * sin2_gamma * rh->solver.sin_2chi[mu][k] * sv[k];
+										  psi_delta * sin2_gamma * rh->solver->cos_2chi[mu][k] * sv[k];
+									sU += psi_delta * sin2_gamma * rh->solver->sin_2chi[mu][k] * sv[k];
 									sV += sign * line->c_fraction[n] *
-										  0.5 * (psi_sp - psi_sm) * rh->solver.cos_gamma[mu][k] * sv[k];
+										  0.5 * (psi_sp - psi_sm) * rh->solver->cos_gamma[mu][k] * sv[k];
 								}
 							}
 							phi[k]   = (float) p;
 							phi_Q[k] = (float) pQ;
 							phi_U[k] = (float) pU;
 							phi_V[k] = (float) pV;
-							if (rh->model.input.magneto_optical) {
+							if (rh->model->input.magneto_optical) {
 								psi_Q[k] = (float) sQ;
 								psi_U[k] = (float) sU;
 								psi_V[k] = (float) sV;
@@ -271,24 +271,24 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 		   reinitialized. --                             -------------- */
 
 	if (line->PRD && lineState(rh, line)->rho_prd == NULL) {
-		if (rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP)
-			Nlamu = 2 * rh->model.rays.Nrays * line->Nlambda;
+		if (rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP)
+			Nlamu = 2 * rh->model->rays.Nrays * line->Nlambda;
 		else
 			Nlamu = line->Nlambda;
 
-		RH_TRY(allocMatrixDouble(rh, Nlamu, rh->atmos.Nspace, &lineState(rh, line)->rho_prd));
+		RH_TRY(allocMatrixDouble(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->rho_prd));
 		for (la = 0; la < Nlamu; la++) {
-			for (k = 0; k < rh->atmos.Nspace; k++)
+			for (k = 0; k < rh->atmos->Nspace; k++)
 				lineState(rh, line)->rho_prd[la][k] = 1.0;
 		}
-		lineState(rh, line)->Qelast = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+		lineState(rh, line)->Qelast = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 	}
 
 	vbroad = atomState(rh, atom)->vbroad;
-	adamp  = (double *) callocOrAbort(rh->atmos.Nspace, sizeof(double));
+	adamp  = (double *) callocOrAbort(rh->atmos->Nspace, sizeof(double));
 	if (line->Voigt) Damping(rh, line, adamp);
 
-	lineState(rh, line)->wphi = (double *) callocOrAbort(rh->atmos.Nspace, sizeof(double));
+	lineState(rh, line)->wphi = (double *) callocOrAbort(rh->atmos->Nspace, sizeof(double));
 
 	if (line->polarizable && (stokesMode(rh) > FIELD_FREE)) {
 		Larmor = (Q_ELECTRON / (4.0 * PI * M_ELECTRON)) * (line->lambda0 * NM_TO_M);
@@ -300,35 +300,35 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 
 	/* --- Initialize permanent storage for line profiles -- ---------- */
 
-	if (rh->atmos.moving ||
+	if (rh->atmos->moving ||
 		(line->polarizable && (stokesMode(rh) == FULL_STOKES))) {
-		Nlamu                    = 2 * rh->model.rays.Nrays * line->Nlambda;
-		lineState(rh, line)->phi = matrix_float(rh, Nlamu, rh->atmos.Nspace);
+		Nlamu                    = 2 * rh->model->rays.Nrays * line->Nlambda;
+		lineState(rh, line)->phi = matrix_float(rh, Nlamu, rh->atmos->Nspace);
 
 		if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
-			lineState(rh, line)->phi_Q = matrix_float(rh, Nlamu, rh->atmos.Nspace);
-			lineState(rh, line)->phi_U = matrix_float(rh, Nlamu, rh->atmos.Nspace);
-			lineState(rh, line)->phi_V = matrix_float(rh, Nlamu, rh->atmos.Nspace);
+			lineState(rh, line)->phi_Q = matrix_float(rh, Nlamu, rh->atmos->Nspace);
+			lineState(rh, line)->phi_U = matrix_float(rh, Nlamu, rh->atmos->Nspace);
+			lineState(rh, line)->phi_V = matrix_float(rh, Nlamu, rh->atmos->Nspace);
 
-			if (rh->model.input.magneto_optical) {
-				lineState(rh, line)->psi_Q = matrix_float(rh, Nlamu, rh->atmos.Nspace);
-				lineState(rh, line)->psi_U = matrix_float(rh, Nlamu, rh->atmos.Nspace);
-				lineState(rh, line)->psi_V = matrix_float(rh, Nlamu, rh->atmos.Nspace);
+			if (rh->model->input.magneto_optical) {
+				lineState(rh, line)->psi_Q = matrix_float(rh, Nlamu, rh->atmos->Nspace);
+				lineState(rh, line)->psi_U = matrix_float(rh, Nlamu, rh->atmos->Nspace);
+				lineState(rh, line)->psi_V = matrix_float(rh, Nlamu, rh->atmos->Nspace);
 			}
 		}
 	} else
-		lineState(rh, line)->phi = matrix_float(rh, line->Nlambda, rh->atmos.Nspace);
+		lineState(rh, line)->phi = matrix_float(rh, line->Nlambda, rh->atmos->Nspace);
 
 	if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
 
 		/* --- Temporary storage for inner loop variables, vB is the
 			   Zeeman splitting due to the local magnetic field -- ------ */
 
-		vB = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-		sv = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+		vB = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		sv = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
-		for (k = 0; k < rh->atmos.Nspace; k++) {
-			vB[k] = Larmor * rh->atmos.B[k] / vbroad[k];
+		for (k = 0; k < rh->atmos->Nspace; k++) {
+			vB[k] = Larmor * rh->atmos->B[k] / vbroad[k];
 			sv[k] = 1.0 / (SQRTPI * vbroad[k]);
 		}
 	}
@@ -336,10 +336,10 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 	/* --- Calculate the absorption profile and store for each line.
 		   The loop over grid points is split between the threads. -- --- */
 
-	if (rh->atmos.moving) {
-		v_los = matrix_double(rh, rh->model.rays.Nrays, rh->atmos.Nspace);
-		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+	if (rh->atmos->moving) {
+		v_los = matrix_double(rh, rh->model->rays.Nrays, rh->atmos->Nspace);
+		for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				v_los[mu][k] = rh->ops->vproject(rh, k, mu) / vbroad[k];
 			}
 		}
@@ -347,17 +347,17 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 	job.line      = line;
 	job.adamp     = adamp;
 	job.vbroad    = vbroad;
-	job.v_los     = (rh->atmos.moving) ? v_los : NULL;
+	job.v_los     = (rh->atmos->moving) ? v_los : NULL;
 	job.vB        = (polarized) ? vB : NULL;
 	job.sv        = (polarized) ? sv : NULL;
 	job.polarized = polarized;
 
 	RH_TRY_GOTO(result, cleanup,
-				parallelFor(rh, rh->atmos.Nspace, rh->run.Nthreads, profileWorker, &job));
+				parallelFor(rh, rh->atmos->Nspace, rh->run.Nthreads, profileWorker, &job));
 
 	/* --- Store the inverse of the profile normalization -- ---------- */
 
-	for (k = 0; k < rh->atmos.Nspace; k++) lineState(rh, line)->wphi[k] = 1.0 / lineState(rh, line)->wphi[k];
+	for (k = 0; k < rh->atmos->Nspace; k++) lineState(rh, line)->wphi[k] = 1.0 / lineState(rh, line)->wphi[k];
 
 	if (line->polarizable && (stokesMode(rh) == FULL_STOKES))
 		snprintf(label, sizeof(label), "Stokes prof %7.1f", line->lambda0);
@@ -391,50 +391,50 @@ void MolecularProfile(RHState *rh, MolecularLine *mrt)
 
 	stageTimer(rh, 3, STAGE_START, NULL);
 
-	molLineState(rh, mrt)->wphi = (double *) callocOrAbort(rh->atmos.Nspace, sizeof(double));
-	adamp                       = (double *) callocOrAbort(rh->atmos.Nspace, sizeof(double));
+	molLineState(rh, mrt)->wphi = (double *) callocOrAbort(rh->atmos->Nspace, sizeof(double));
+	adamp                       = (double *) callocOrAbort(rh->atmos->Nspace, sizeof(double));
 	if (mrt->Voigt) MolecularDamping(rh, mrt, adamp);
 
-	if (rh->atmos.moving) {
-		v = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	if (rh->atmos->moving) {
+		v = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
 		/* --- Store line-of-sight velocity in Doppler units to avoid
 			   having to recompute it for every wavelength -- ----------- */
 
-		v_los = matrix_double(rh, rh->model.rays.Nrays, rh->atmos.Nspace);
-		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
-			for (k = 0; k < rh->atmos.Nspace; k++)
+		v_los = matrix_double(rh, rh->model->rays.Nrays, rh->atmos->Nspace);
+		for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
+			for (k = 0; k < rh->atmos->Nspace; k++)
 				v_los[mu][k] = rh->ops->vproject(rh, k, mu) / moleculeState(rh, molecule)->vbroad[k];
 		}
 		/* --- Initialize permanent storage for line profiles -- -------- */
 
-		molLineState(rh, mrt)->phi = matrix_float(rh, 2 * rh->model.rays.Nrays * mrt->Nlambda, rh->atmos.Nspace);
+		molLineState(rh, mrt)->phi = matrix_float(rh, 2 * rh->model->rays.Nrays * mrt->Nlambda, rh->atmos->Nspace);
 	} else
-		molLineState(rh, mrt)->phi = matrix_float(rh, mrt->Nlambda, rh->atmos.Nspace);
+		molLineState(rh, mrt)->phi = matrix_float(rh, mrt->Nlambda, rh->atmos->Nspace);
 
 	/* --- Temporary storage for Doppler width scaling -- ------------- */
 
-	sv = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	for (k = 0; k < rh->atmos.Nspace; k++)
+	sv = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	for (k = 0; k < rh->atmos->Nspace; k++)
 		sv[k] = 1.0 / (SQRTPI * moleculeState(rh, molecule)->vbroad[k]);
 
 	/* --- Calculate the absorption profile and store for each line - - */
 
-	if (rh->atmos.moving) {
+	if (rh->atmos->moving) {
 		for (la = 0; la < mrt->Nlambda; la++) {
-			for (k = 0; k < rh->atmos.Nspace; k++)
+			for (k = 0; k < rh->atmos->Nspace; k++)
 				v[k] = (mrt->lambda[la] - mrt->lambda0) * CLIGHT /
 					   (moleculeState(rh, molecule)->vbroad[k] * mrt->lambda0);
 
-			for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
-				wlamu = getwlambda_mrt(mrt, la) * 0.5 * rh->model.rays.wmu[mu];
+			for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
+				wlamu = getwlambda_mrt(mrt, la) * 0.5 * rh->model->rays.wmu[mu];
 
 				/* --- First the downward, then the upward direction -- ----- */
 
-				phi_down = molLineState(rh, mrt)->phi[2 * (rh->model.rays.Nrays * la + mu)];
-				phi_up   = molLineState(rh, mrt)->phi[2 * (rh->model.rays.Nrays * la + mu) + 1];
+				phi_down = molLineState(rh, mrt)->phi[2 * (rh->model->rays.Nrays * la + mu)];
+				phi_up   = molLineState(rh, mrt)->phi[2 * (rh->model->rays.Nrays * la + mu) + 1];
 
-				for (k = 0; k < rh->atmos.Nspace; k++) {
+				for (k = 0; k < rh->atmos->Nspace; k++) {
 					phi_down[k] = (float) (Voigt(adamp[k], v[k] - v_los[mu][k],
 												 NULL) *
 										   sv[k]);
@@ -452,7 +452,7 @@ void MolecularProfile(RHState *rh, MolecularLine *mrt)
 		for (la = 0; la < mrt->Nlambda; la++) {
 			wlambda = getwlambda_mrt(mrt, la);
 
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				vk = (mrt->lambda[la] - mrt->lambda0) * CLIGHT /
 					 (mrt->lambda0 * moleculeState(rh, molecule)->vbroad[k]);
 				molLineState(rh, mrt)->phi[la][k] = (float) (Voigt(adamp[k], vk, NULL) * sv[k]);
@@ -460,11 +460,11 @@ void MolecularProfile(RHState *rh, MolecularLine *mrt)
 			}
 		}
 	}
-	for (k = 0; k < rh->atmos.Nspace; k++) molLineState(rh, mrt)->wphi[k] = 1.0 / molLineState(rh, mrt)->wphi[k];
+	for (k = 0; k < rh->atmos->Nspace; k++) molLineState(rh, mrt)->wphi[k] = 1.0 / molLineState(rh, mrt)->wphi[k];
 
 	/* --- Clean up --                                     ------------ */
 
-	if (rh->atmos.moving) {
+	if (rh->atmos->moving) {
 		free(v);
 		freeMatrix(rh, (void **) v_los);
 	}
@@ -492,16 +492,16 @@ rh_status getProfiles(RHState *rh)
 
 	stageTimer(rh, 2, STAGE_START, NULL);
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line = &atom->line[kr];
 			RH_TRY(Profile(rh, line));
 		}
 	}
 
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		molecule = rh->model.activemols[nact];
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		molecule = rh->model->activemols[nact];
 		for (kr = 0; kr < molecule->Nrt; kr++) {
 			mrt = &molecule->mrt[kr];
 			MolecularProfile(rh, mrt);

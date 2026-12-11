@@ -4,7 +4,7 @@
 	   the atmosphere (Q-74 a, layer 2, library rh_io): the abundance
 	   file, the wavelength table, the opacity fudge file and the
 	   Kurucz line lists, parsed before the model is built into
-	   rh->model.files (modelfiles.h). The formats and the parsing code
+	   rh->model->files (modelfiles.h). The formats and the parsing code
 	   are those of the readers that were in the core (abundance.c,
 	   sortlambda.c, background.c, kurucz.c); the core now does what it
 	   did with the values.
@@ -370,8 +370,8 @@ rh_status rhReadModelFiles(RHState *rh)
 		   an earlier call is freed first. The line lists are read in
 		   the order of the list file -- ----------------------------- */
 
-	const InputData *in = &rh->model.input;
-	ModelFiles      *f  = &rh->model.files;
+	const InputData *in = &rh->model->input;
+	ModelFiles      *f  = &rh->model->files;
 	char             inputLine[KURUCZ_RECORD_LENGTH + 1];
 	int              n;
 

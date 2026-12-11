@@ -47,7 +47,7 @@
 rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 {
 	const char   routineName[] = "MULTIatmos";
-	Grid        *grid          = rh->atmos.grid;
+	Grid        *grid          = rh->atmos->grid;
 	Atmos1DData *d             = &ad->u.d1;
 	register int k, n;
 
@@ -64,7 +64,7 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 		   earlier one are never taken for it, also when reading it
 		   fails or it is refused (Q-65) --              -------------- */
 
-	rh->atmos.generation++;
+	rh->atmos->generation++;
 
 	/* --- What an atmosphere read before holds is freed first: its
 		   input and the geometry built for it, which this reader makes
@@ -74,13 +74,13 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 	freeGrid_1D(rh);
 
 	Message(rh, "\n -- reading input file: %s\n\n",
-			rh->model.input.atmos_input);
+			rh->model->input.atmos_input);
 
-	rh->atmos.NHydr = N_HYDROGEN_MULTI;
+	rh->atmos->NHydr = N_HYDROGEN_MULTI;
 
 	/* --- Boundary condition at TOP of atmosphere --      ------------ */
 
-	if (strcmp(rh->model.input.Itop, "none"))
+	if (strcmp(rh->model->input.Itop, "none"))
 		grid->vboundary[TOP] = IRRADIATED;
 	else
 		grid->vboundary[TOP] = ZERO;
@@ -94,31 +94,31 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 	ctx->plan.top    = (grid->vboundary[TOP] == IRRADIATED);
 	ctx->plan.bottom = FALSE;
 
-	memcpy(rh->atmos.ID, d->ID, sizeof(rh->atmos.ID));
+	memcpy(rh->atmos->ID, d->ID, sizeof(rh->atmos->ID));
 	grid->Ndep = d->Ndep;
 
 	/* --- Keep duplicates of some of the geometrical quantities in
 		   Atmos structure --                            -------------- */
 
-	rh->atmos.Ndim   = 1;
-	rh->atmos.N      = (int *) mallocOrAbort(rh->atmos.Ndim * sizeof(int));
-	rh->atmos.Nspace = Ndep = grid->Ndep;
-	rh->atmos.N[0]          = Ndep;
+	rh->atmos->Ndim   = 1;
+	rh->atmos->N      = (int *) mallocOrAbort(rh->atmos->Ndim * sizeof(int));
+	rh->atmos->Nspace = Ndep = grid->Ndep;
+	rh->atmos->N[0]          = Ndep;
 
-	rh->atmos.gravity = POW10(d->gravity) * CM_TO_M;
+	rh->atmos->gravity = POW10(d->gravity) * CM_TO_M;
 
 	/* --- Allocate space for arrays that define structure, and adopt
 		   the columns of the parse -- ------------------------------ */
 
-	grid->tau_ref   = (double *) mallocOrAbort(Ndep * sizeof(double));
-	grid->cmass     = (double *) mallocOrAbort(Ndep * sizeof(double));
-	grid->height    = (double *) mallocOrAbort(Ndep * sizeof(double));
-	rh->atmos.T     = d->T;
-	rh->atmos.ne    = d->ne;
-	rh->atmos.vturb = d->vturb;
-	grid->vel       = d->vel;
-	rh->atmos.nH    = d->nH;
-	dscale          = d->dscale;
+	grid->tau_ref    = (double *) mallocOrAbort(Ndep * sizeof(double));
+	grid->cmass      = (double *) mallocOrAbort(Ndep * sizeof(double));
+	grid->height     = (double *) mallocOrAbort(Ndep * sizeof(double));
+	rh->atmos->T     = d->T;
+	rh->atmos->ne    = d->ne;
+	rh->atmos->vturb = d->vturb;
+	grid->vel        = d->vel;
+	rh->atmos->nH    = d->nH;
+	dscale           = d->dscale;
 	d->T = d->ne = d->vturb = d->vel = d->dscale = NULL;
 	d->nH                                        = NULL;
 
@@ -139,29 +139,29 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 	default:
 		free(dscale);
 		return Fail(rh, RH_E_DATA, routineName, "Unknown depth scale string in file %s: %s",
-					rh->model.input.atmos_input, d->scaleStr);
+					rh->model->input.atmos_input, d->scaleStr);
 	}
 	free(dscale);
 
 	for (k = 0; k < Ndep; k++) {
 		grid->vel[k] *= KM_TO_M;
-		rh->atmos.vturb[k] *= KM_TO_M;
-		rh->atmos.ne[k] /= CUBE(CM_TO_M);
+		rh->atmos->vturb[k] *= KM_TO_M;
+		rh->atmos->ne[k] /= CUBE(CM_TO_M);
 	}
-	rh->atmos.moving = FALSE;
+	rh->atmos->moving = FALSE;
 	for (k = 0; k < Ndep; k++) {
-		if (fabs(grid->vel[k]) > rh->model.vmacro_tresh) {
-			rh->atmos.moving = TRUE;
+		if (fabs(grid->vel[k]) > rh->model->vmacro_tresh) {
+			rh->atmos->moving = TRUE;
 			break;
 		}
 	}
 	/* --- The magnetic field, parsed after the atmosphere -- --------- */
 
-	rh->atmos.Stokes = ad->field.present;
+	rh->atmos->Stokes = ad->field.present;
 	if (ad->field.present) {
-		rh->atmos.B       = ad->field.B;
-		rh->atmos.gamma_B = ad->field.gamma_B;
-		rh->atmos.chi_B   = ad->field.chi_B;
+		rh->atmos->B       = ad->field.B;
+		rh->atmos->gamma_B = ad->field.gamma_B;
+		rh->atmos->chi_B   = ad->field.chi_B;
 		ad->field.B = ad->field.gamma_B = ad->field.chi_B = NULL;
 	}
 
@@ -175,35 +175,35 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 		if (grid->scale != COLUMN_MASS) {
 			return Fail(rh, RH_E_DATA, routineName, "Height scale should be COLUMNMASS when nH not supplied: "
 													"File %s",
-						rh->model.input.atmos_input);
+						rh->model->input.atmos_input);
 		}
-		rh->atmos.nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
+		rh->atmos->nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
 
-		rh->atmos.H_LTE = TRUE;
-		meanweight      = rh->model.avgMolWght * AMU;
+		rh->atmos->H_LTE = TRUE;
+		meanweight       = rh->model->avgMolWght * AMU;
 		for (k = 0; k < Ndep; k++) {
-			turbpress     = 0.5 * meanweight * SQ(rh->atmos.vturb[k]);
-			turbelecpress = 0.5 * M_ELECTRON * SQ(rh->atmos.vturb[k]);
+			turbpress     = 0.5 * meanweight * SQ(rh->atmos->vturb[k]);
+			turbelecpress = 0.5 * M_ELECTRON * SQ(rh->atmos->vturb[k]);
 
 			/* --- Edits to prevent negative pressures --    -------------- */
 
-			gas_pressure  = rh->atmos.gravity * grid->cmass[k];            /* BRC */
-			elec_pressure = rh->atmos.ne[k] * KBOLTZMANN * rh->atmos.T[k]; /* BRC */
+			gas_pressure  = rh->atmos->gravity * grid->cmass[k];             /* BRC */
+			elec_pressure = rh->atmos->ne[k] * KBOLTZMANN * rh->atmos->T[k]; /* BRC */
 			if (gas_pressure < threshold_ion * elec_pressure) {
 				gas_pressure = threshold_ion * elec_pressure; /* BRC */
 			}
 			nbaryon = (gas_pressure -
-					   rh->atmos.ne[k] * (KBOLTZMANN * rh->atmos.T[k] + turbelecpress)); /* BRC */
+					   rh->atmos->ne[k] * (KBOLTZMANN * rh->atmos->T[k] + turbelecpress)); /* BRC */
 
-			rh->atmos.nHtot[k] = nbaryon /
-								 (rh->model.totalAbund * (KBOLTZMANN * rh->atmos.T[k] + turbpress));
+			rh->atmos->nHtot[k] = nbaryon /
+								  (rh->model->totalAbund * (KBOLTZMANN * rh->atmos->T[k] + turbpress));
 		}
 	} else {
-		rh->atmos.nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
-		for (n = 0; n < rh->atmos.NHydr; n++) {
+		rh->atmos->nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
+		for (n = 0; n < rh->atmos->NHydr; n++) {
 			for (k = 0; k < Ndep; k++) {
-				rh->atmos.nH[n][k] /= CUBE(CM_TO_M);
-				rh->atmos.nHtot[k] += rh->atmos.nH[n][k];
+				rh->atmos->nH[n][k] /= CUBE(CM_TO_M);
+				rh->atmos->nHtot[k] += rh->atmos->nH[n][k];
 			}
 		}
 	}
@@ -231,14 +231,14 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 
 	rho = (double *) mallocOrAbort(Ndep * sizeof(double));
 	for (k = 0; k < Ndep; k++)
-		rho[k] = (AMU * rh->model.wght_per_H) * rh->atmos.nHtot[k];
+		rho[k] = (AMU * rh->model->wght_per_H) * rh->atmos->nHtot[k];
 
 	/* --- Get opacity of reference wavelength --          ------------ */
 
-	Locate(rh->model.spectrum.Nspect, rh->model.spectrum.lambda, rh->model.lambda_ref, &ref_index);
+	Locate(rh->model->spectrum.Nspect, rh->model->spectrum.lambda, rh->model->lambda_ref, &ref_index);
 
 	alloc_as(rh, ref_index, FALSE);
-	ab     = &rh->solver.opacity.buf[ref_index];
+	ab     = &rh->solver->opacity.buf[ref_index];
 	status = readBackground(rh, ref_index, 0, 0);
 	if (status != RH_OK) {
 		free_as(rh, ref_index, FALSE);
@@ -270,8 +270,8 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 		}
 		break;
 	case GEOMETRIC:
-		cmass[0] = (rh->atmos.nHtot[0] * rh->model.totalAbund + rh->atmos.ne[0]) *
-				   (KBOLTZMANN * rh->atmos.T[0] / rh->atmos.gravity);
+		cmass[0] = (rh->atmos->nHtot[0] * rh->model->totalAbund + rh->atmos->ne[0]) *
+				   (KBOLTZMANN * rh->atmos->T[0] / rh->atmos->gravity);
 		tau_ref[0] = 0.5 * ab->chi_c[0] * (height[0] - height[1]);
 		if (tau_ref[0] > 1.0) tau_ref[0] = 0.0;
 		for (k = 1; k < Ndep; k++) {
@@ -285,7 +285,7 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 	free_as(rh, ref_index, FALSE);
 
 	if ((geometry->grid->scale == COLUMN_MASS) || (geometry->grid->scale == TAU500)) {
-		status = zeroPointAtUnityTau(rh, "convertScales", rh->atmos.ID, Ndep, tau_ref,
+		status = zeroPointAtUnityTau(rh, "convertScales", rh->atmos->ID, Ndep, tau_ref,
 									 height, &h_zero);
 		if (status != RH_OK) {
 			free(rho);
@@ -308,7 +308,7 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 rh_status assignBoundary_1D(RHState *rh, BoundaryData *bd)
 {
 	const char routineName[] = "getBoundary";
-	Grid      *grid          = rh->atmos.grid;
+	Grid      *grid          = rh->atmos->grid;
 
 	switch (grid->vboundary[TOP]) {
 	case ZERO: break;
@@ -328,7 +328,7 @@ rh_status assignBoundary_1D(RHState *rh, BoundaryData *bd)
 	case ZERO: break;
 	case THERMALIZED: break;
 	case IRRADIATED:
-		grid->Ibottom = matrix_double(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays);
+		grid->Ibottom = matrix_double(rh, rh->model->spectrum.Nspect, rh->model->rays.Nrays);
 
 		/* --- Infalling intensities at BOTTOM should be read here -- --- */
 
@@ -370,7 +370,7 @@ void freeGeometry_1D(RHState *rh, Geometry *geometry)
 
 void freeGrid_1D(RHState *rh)
 {
-	Grid *grid = rh->atmos.grid;
+	Grid *grid = rh->atmos->grid;
 
 	if (grid == NULL) return;
 	freeVector(&grid->height);

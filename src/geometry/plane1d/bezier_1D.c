@@ -37,7 +37,7 @@ void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs,
 							 double *chi, double **S, double **I,
 							 double *Psi)
 {
-	const Grid *grid = rh->atmos.grid;
+	const Grid *grid = rh->atmos->grid;
 	/* --- Cubic DELO-Bezier solver for polarized light
 		   Coded by J. de la Cruz Rodriguez (ISP-SU 2017)
 
@@ -58,7 +58,7 @@ void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs,
 	double  dsup, dsdn;
 	double  Ku[4][4], K0[4][4], Kd[4][4], dKu[4][4], dK0[4][4];
 	double  Su[4], S0[4], Sd[4], dSu[4], dS0[4];
-	double  imu = 1.0 / rh->model.rays.muz[mu];
+	double  imu = 1.0 / rh->model->rays.muz[mu];
 	double *z   = grid->height;
 
 	if (to_obs) {
@@ -81,7 +81,7 @@ void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs,
 			for (n = 0; n < 4; n++) I_upw[n] = 0.0;
 			break;
 		case THERMALIZED:
-			Planck(2, &rh->atmos.T[Ndep - 2], rh->model.spectrum.lambda[nspect], Bnu);
+			Planck(2, &rh->atmos->T[Ndep - 2], rh->model->spectrum.lambda[nspect], Bnu);
 			I_upw[0] = Bnu[1] - (Bnu[0] - Bnu[1]) / dtau_uw;
 			for (n = 1; n < 4; n++) I_upw[n] = 0.0;
 			break;
@@ -264,7 +264,7 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 							  double *chi, double *S, double *I, double *Psi,
 							  double *Tri)
 {
-	const Grid *grid = rh->atmos.grid;
+	const Grid *grid = rh->atmos->grid;
 
 	/* --- Cubic Bezier solver for unpolarized light
 		   Coded by J. de la Cruz Rodriguez (ISP-SU 2017)
@@ -295,7 +295,7 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 
 	double cSc[3] = {0.0, 0.0, 0.0}, cSup[3], T0 = 0.0, Tp = 0.0;
 
-	zmu = 1.0 / rh->model.rays.muz[mu];
+	zmu = 1.0 / rh->model->rays.muz[mu];
 
 	/* --- Distinguish between rays going from BOTTOM to TOP
 		   (to_obs == TRUE), and vice versa --           -------------- */
@@ -321,7 +321,7 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_upw = 0.0;
 			break;
 		case THERMALIZED:
-			Planck(2, &rh->atmos.T[Ndep - 2], rh->model.spectrum.lambda[nspect], Bnu);
+			Planck(2, &rh->atmos->T[Ndep - 2], rh->model->spectrum.lambda[nspect], Bnu);
 			I_upw = Bnu[1] - (Bnu[0] - Bnu[1]) / dtau_uw;
 			break;
 		case IRRADIATED:
@@ -337,7 +337,7 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_upw = 0.0;
 			break;
 		case THERMALIZED:
-			Planck(2, &rh->atmos.T[0], rh->model.spectrum.lambda[nspect], Bnu);
+			Planck(2, &rh->atmos->T[0], rh->model->spectrum.lambda[nspect], Bnu);
 			I_upw = Bnu[0] - (Bnu[1] - Bnu[0]) / dtau_uw;
 			break;
 		case IRRADIATED:

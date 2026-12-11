@@ -85,7 +85,7 @@ static void writeGrid(FILE *fp, const char *name, const char *comment, const lon
 
 void rhWriteStats(RHState *rh, const char *path)
 {
-	const WorkCounters *w = &rh->solver.work;
+	const WorkCounters *w = &rh->solver->work;
 	FILE               *fp;
 	RunTimes            t;
 	char                text[STAGE_LABEL_LENGTH * 6 + 8];

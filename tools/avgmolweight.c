@@ -25,13 +25,13 @@
 
 /* --- Global variables --                             -------------- */
 
-static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
-RHState *const rh       = &rh_state;
+RHState *rh; /* rhStateCreate, first in main */
 
 /* ------- begin -------------------------- avgmolweight.c ---------- */
 
 int main(int argc, char *argv[])
 {
+	rh                      = rhStateCreate(ONE_D_PLANE, NULL, NULL);
 	rh->commandline.quiet   = FALSE;
 	rh->commandline.logfile = stderr;
 
@@ -39,16 +39,16 @@ int main(int argc, char *argv[])
 		fprintf(stderr, "Usage: %s abund_file Kurucz_pf_file\n", argv[0]);
 		exit(0);
 	}
-	strcpy(rh->model.input.abund_input, argv[1]);
-	strcpy(rh->model.input.KuruczData, "none");
-	strcpy(rh->model.input.pfData, argv[2]);
+	strcpy(rh->model->input.abund_input, argv[1]);
+	strcpy(rh->model->input.KuruczData, "none");
+	strcpy(rh->model->input.pfData, argv[2]);
 	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, readAbundance(rh));
 	fprintf(stderr, "\n  The average weight per Hydrogen atom for \n"
 					"  abundance file %s is %6.4f",
-			argv[1], rh->model.wght_per_H);
+			argv[1], rh->model->wght_per_H);
 	fprintf(stderr, "\n  The average molecular weight for \n"
 					"  abundance file %s is %6.4f\n\n",
-			argv[1], rh->model.avgMolWght);
+			argv[1], rh->model->avgMolWght);
 }
 /* ------- end ---------------------------- avgmolweight.c ---------- */
