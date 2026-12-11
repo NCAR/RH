@@ -41,7 +41,7 @@ rh_status writeRadRate(RHState *rh, Atom *atom)
 
 	/* --- Write radiatve rates for transitions treated in detail.-- -- */
 
-	if (!strcmp(rh->model.input.radrateFile, "none") &&
+	if (!strcmp(rh->model->input.radrateFile, "none") &&
 		atom->Nprd == 0) return RH_OK;
 
 	sprintf(ratesfile, (atom->ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", atom->ID);
@@ -75,16 +75,16 @@ static bool_t xdr_radrate(RHState *rh, XDR *xdrs, Atom *atom)
 
 	for (kr = 0; kr < atom->Nline; kr++) {
 		line = &atom->line[kr];
-		result &= xdr_vector(xdrs, (char *) lineState(rh, line)->Rij, rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) lineState(rh, line)->Rij, rh->atmos->Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(xdrs, (char *) lineState(rh, line)->Rji, rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) lineState(rh, line)->Rji, rh->atmos->Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 	for (kr = 0; kr < atom->Ncont; kr++) {
 		continuum = &atom->continuum[kr];
-		result &= xdr_vector(xdrs, (char *) continuumState(rh, continuum)->Rij, rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) continuumState(rh, continuum)->Rij, rh->atmos->Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(xdrs, (char *) continuumState(rh, continuum)->Rji, rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) continuumState(rh, continuum)->Rji, rh->atmos->Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 	return result;

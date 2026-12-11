@@ -302,7 +302,7 @@ static void reportHeapAt(const char *when)
 static void freeAll(RHState *rh)
 {
 	atmosReaderClose(&reader);
-	gp->free_geometry(rh, rh->solver.geometry);
+	gp->free_geometry(rh, rh->solver->geometry);
 	gp->free_grid(rh);
 	freeRun(rh);
 }
@@ -313,7 +313,7 @@ static void freeAll(RHState *rh)
 static void readAtmosphere(RHState *rh)
 {
 	ExitOnError(rh, rhReadAtmosphere(rh, gp, &reader)); /* parsed, built, NON_ICE decoded (Q-74 b, c) */
-	if (rh->atmos.Stokes) gp->Bproject(rh);
+	if (rh->atmos->Stokes) gp->Bproject(rh);
 }
 /* ------- end ---------------------------- readAtmosphere.c -------- */
 
@@ -327,7 +327,7 @@ static void prepareAtmosphere(RHState *rh)
 
 	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
 	ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
-	ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
+	ExitOnError(rh, gp->convert_scales(rh, rh->solver->geometry));
 	ExitOnError(rh, getProfiles(rh));
 }
 /* ------- end ---------------------------- prepareAtmosphere.c ----- */
@@ -343,11 +343,11 @@ static void omitRestart(RHState *rh)
 
 	if (what == NULL) return;
 	if (!strcmp(what, "J"))
-		freeMatrixClear(rh, (void ***) &rh->solver.radiation.J_restart);
+		freeMatrixClear(rh, (void ***) &rh->solver->radiation.J_restart);
 	else if (!strcmp(what, "J20"))
-		freeMatrixClear(rh, (void ***) &rh->solver.radiation.J20_restart);
+		freeMatrixClear(rh, (void ***) &rh->solver->radiation.J20_restart);
 	else if (!strcmp(what, "Imu"))
-		rh->solver.radiation.imu_restored = FALSE;
+		rh->solver->radiation.imu_restored = FALSE;
 	else {
 		fprintf(stderr, "twosolves: RH_TWO_SOLVES_OMIT must be J, J20 or Imu\n");
 		exit(RH_EXIT_USAGE);
@@ -388,18 +388,18 @@ static void solveAndWrite(RHState *rh, int run)
 	ExitOnError(rh, initSolution(rh));
 	ExitOnError(rh, rhReadRadrateRestart(rh));
 	ExitOnError(rh, initScatter(rh));
-	ExitOnError(rh, Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit));
+	ExitOnError(rh, Iterate(rh, rh->model->input.NmaxIter, rh->model->input.iterLimit));
 	ExitOnError(rh, adjustStokesMode(rh));
 
 	niter = 0;
-	while (niter < rh->model.input.NmaxScatter) {
+	while (niter < rh->model->input.NmaxScatter) {
 		ExitOnError(rh, solveSpectrum(rh, FALSE, FALSE, &deltaJ));
-		if (!rh->model.input.backgr_pol && deltaJ <= rh->model.input.iterLimit) break;
+		if (!rh->model->input.backgr_pol && deltaJ <= rh->model->input.iterLimit) break;
 		niter++;
 	}
-	if (rh->model.hydrostatic) {
-		rh->solver.geometry->grid->scale = COLUMN_MASS;
-		ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
+	if (rh->model->hydrostatic) {
+		rh->solver->geometry->grid->scale = COLUMN_MASS;
+		ExitOnError(rh, gp->convert_scales(rh, rh->solver->geometry));
 	}
 	if (writersWanted()) {
 		ExitOnError(rh, writeInput(rh));
@@ -410,16 +410,16 @@ static void solveAndWrite(RHState *rh, int run)
 		ExitOnError(rh, jgasWrite(rh));
 		ExitOnError(rh, rhWriteFlux(rh, FLUX_DOT_OUT));
 
-		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-			atom = rh->model.activeatoms[nact];
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+			atom = rh->model->activeatoms[nact];
 			ExitOnError(rh, writeAtom(rh, atom));
 			ExitOnError(rh, writePopulations(rh, atom));
 			ExitOnError(rh, writeRadRate(rh, atom));
 			ExitOnError(rh, writeCollisionRate(rh, atom));
 			ExitOnError(rh, writeDamping(rh, atom));
 		}
-		for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-			molecule = rh->model.activemols[nact];
+		for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+			molecule = rh->model->activemols[nact];
 			ExitOnError(rh, writeMolPops(rh, molecule));
 		}
 		ExitOnError(rh, writeOpacity(rh));
@@ -438,12 +438,12 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	SetFPEtraps(rh);
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
-	rh->solver.radiation.updateJ = TRUE;
+	rh->solver->radiation.updateJ = TRUE;
 	if (getenv("RH_TWO_SOLVES_STORE") != NULL && !strcmp(getenv("RH_TWO_SOLVES_STORE"), "memory")) {
-		rh->model.input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
-		rh->model.input.prd_store        = PRD_STORE_MEMORY;
-		rh->model.input.imu_store        = IMU_STORE_MEMORY;
-		rh->model.input.outputBRS        = FALSE; /* no index copy either (the TOML default, Q-78 c) */
+		rh->model->input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
+		rh->model->input.prd_store        = PRD_STORE_MEMORY;
+		rh->model->input.imu_store        = IMU_STORE_MEMORY;
+		rh->model->input.outputBRS        = FALSE; /* no index copy either (the TOML default, Q-78 c) */
 	}
 
 	ExitOnError(rh, rhReadData(rh));
@@ -472,10 +472,10 @@ static void removeJ(RHState *rh)
 
 	char pathJ[OUTPUT_PATH_LENGTH], pathJ20[OUTPUT_PATH_LENGTH], pathJgas[OUTPUT_PATH_LENGTH];
 
-	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->model.input.JFile, pathJ, sizeof(pathJ)));
+	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->model->input.JFile, pathJ, sizeof(pathJ)));
 	ExitOnError(rh, rhJ20Path(rh, "removeJ", pathJ, pathJ20, sizeof(pathJ20)));
-	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->model.input.JgasFile, pathJgas, sizeof(pathJgas)));
-	if (rh->model.input.JFile[0] != '\0' && remove(pathJ) != 0 && errno != ENOENT) {
+	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->model->input.JgasFile, pathJgas, sizeof(pathJgas)));
+	if (rh->model->input.JFile[0] != '\0' && remove(pathJ) != 0 && errno != ENOENT) {
 		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJ, strerror(errno));
 		exit(EXIT_FAILURE);
 	}
@@ -489,7 +489,7 @@ static void removeJ(RHState *rh)
 		   (restartJgas, Q-67), and Imu.dat (PRD_ANGLE_DEP), opened
 		   without O_TRUNC as well (B-99, #712) -- --------------- */
 
-	if (rh->model.input.JgasFile[0] != '\0' && remove(pathJgas) != 0 && errno != ENOENT) {
+	if (rh->model->input.JgasFile[0] != '\0' && remove(pathJgas) != 0 && errno != ENOENT) {
 		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJgas, strerror(errno));
 		exit(EXIT_FAILURE);
 	}
@@ -506,8 +506,8 @@ static bool_t fd0_at_start = FALSE;
 
 static void endRun(RHState *rh, int run)
 {
-	int fd = (rh->solver.background.store != NULL && !strcmp(rh->solver.background.store->ops->name, "file"))
-				 ? fileStoreFd(rh->solver.background.store)
+	int fd = (rh->solver->background.store != NULL && !strcmp(rh->solver->background.store->ops->name, "file"))
+				 ? fileStoreFd(rh->solver->background.store)
 				 : -1;
 
 	keepOutput(run);
@@ -588,8 +588,8 @@ int main(int argc, char *argv[])
 		ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
 	} else {
 		if (!strcmp(mode, "other")) {
-			setFile(rh->model.input.atmos_input, "RH_TWO_SOLVES_ATMOS");
-			setFile(rh->model.input.Stokes_input, "RH_TWO_SOLVES_STOKES");
+			setFile(rh->model->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
+			setFile(rh->model->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
 		}
 		readAtmosphere(rh);
 		ExitOnError(rh, atmosArrays(rh));

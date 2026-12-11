@@ -32,9 +32,9 @@ int main(void)
 	bool_t    determined;
 	char      ok[] = "s6D)4d f7D", lower[] = "4d f7d", empty[] = "";
 
-	rh->commandline.logfile      = stderr;
-	rh->commandline.quiet        = TRUE;
-	rh->model.input.RLK_explicit = FALSE;
+	rh->commandline.logfile       = stderr;
+	rh->commandline.quiet         = TRUE;
+	rh->model->input.RLK_explicit = FALSE;
 
 	memset(&level, 0, sizeof(level));
 	CHECK(RLKdet_level(rh, ok, &level, &determined) == RH_OK && determined,

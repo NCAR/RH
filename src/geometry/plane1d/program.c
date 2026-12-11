@@ -23,8 +23,8 @@
 
 static rh_status rescaleColumnMass_1D(RHState *rh)
 {
-	rh->solver.geometry->grid->scale = COLUMN_MASS;
-	return convertScales(rh, rh->solver.geometry);
+	rh->solver->geometry->grid->scale = COLUMN_MASS;
+	return convertScales(rh, rh->solver->geometry);
 }
 
 /* --- The depth scale of a hydrostatic main run, for the ray state of that
@@ -34,8 +34,8 @@ static rh_status rescaleColumnMass_1D(RHState *rh)
 
 static rh_status adoptDepthScale_1D(RHState *to, const RHState *from)
 {
-	const Grid *gfrom = from->atmos.grid;
-	Grid       *gto   = to->atmos.grid;
+	const Grid *gfrom = from->atmos->grid;
+	Grid       *gto   = to->atmos->grid;
 
 	if (gfrom->Ndep != gto->Ndep || gfrom->cmass == NULL || gto->cmass == NULL)
 		return Fail(to, RH_E_STATE, "adoptDepthScale",

@@ -44,18 +44,18 @@
 
 static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 {
-	const InputData *in   = &rh->model.input;
-	const AngleSet  *as   = &rh->model.rays.angleSet;
-	bool_t           oneD = (rh->model.topology == ONE_D_PLANE);
+	const InputData *in   = &rh->model->input;
+	const AngleSet  *as   = &rh->model->rays.angleSet;
+	bool_t           oneD = (rh->model->topology == ONE_D_PLANE);
 
 	s->present = TRUE;
 	s->marker  = M_DEFAULT;
 
 	if (!strcmp(kd->key, "run.geometry")) {
 		tomlFmtString(s->text, sizeof(s->text),
-					  (rh->model.topology == TWO_D_PLANE)     ? "plane_2d"
-					  : (rh->model.topology == THREE_D_PLANE) ? "plane_3d"
-															  : "plane_1d");
+					  (rh->model->topology == TWO_D_PLANE)     ? "plane_2d"
+					  : (rh->model->topology == THREE_D_PLANE) ? "plane_3d"
+															   : "plane_1d");
 		/* set in the file or by --geometry, else the program's own */
 		s->marker = (rh->options.runGeometryInFile || rh->commandline.geometryGiven) ? M_SET : M_DERIVED;
 	} else if (!strcmp(kd->key, "run.stop_file")) {
@@ -98,7 +98,7 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		s->marker = tomlMarkerOf(rh, "ANGLE_SET");
 	} else if (!strcmp(kd->key, "angles.n_rays")) {
 		if (!oneD || as->set == SET_VERTICAL || as->set == SET_EDDINGTON) s->present = FALSE;
-		tomlFmtInt(s->text, sizeof(s->text), rh->model.rays.Nrays);
+		tomlFmtInt(s->text, sizeof(s->text), rh->model->rays.Nrays);
 		s->marker = tomlMarkerOf(rh, "NRAYS");
 	} else if (!strcmp(kd->key, "angles.n_inclination")) {
 		if (as->set != SET_GL) s->present = FALSE;
@@ -208,7 +208,7 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 
 rh_status printConfig(RHState *rh, FILE *out)
 {
-	RHState *dflt                   = rhStateCreate(rh->model.topology, NULL, NULL);
+	RHState *dflt                   = rhStateCreate(rh->model->topology, NULL, NULL);
 	char     current[MAX_LINE_SIZE] = "";
 	int      k, method = tomlMethodMask(rh);
 	unsigned geom = tomlGeomMask(rh);
@@ -234,7 +234,7 @@ rh_status printConfig(RHState *rh, FILE *out)
 
 		/* --- The keys of the file store: not with the memory store -- */
 
-		if (rh->model.input.background_store == BG_STORE_MEMORY &&
+		if (rh->model->input.background_store == BG_STORE_MEMORY &&
 			(!strcmp(kd->key, "storage.background.file") || !strcmp(kd->key, "storage.background.reuse") ||
 			 !strcmp(kd->key, "ray.background_file")))
 			continue;
@@ -278,7 +278,7 @@ rh_status printConfig(RHState *rh, FILE *out)
 			}
 		}
 	}
-	tomlPrintRays(out, &rh->options.outputRays, rh->model.topology);
+	tomlPrintRays(out, &rh->options.outputRays, rh->model->topology);
 	fprintf(out, "\n[species]\n");
 	legacyRadrateFiles(rh); /* a keyword file's restart reads radrate.<ID>.out of every active atom */
 	tomlPrintSpecies(out, "atoms", &rh->options.atoms, NULL);

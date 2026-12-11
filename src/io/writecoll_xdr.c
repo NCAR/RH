@@ -39,7 +39,7 @@ rh_status writeCollisionRate(RHState *rh, Atom *atom)
 
 	/* --- Write collision rates --                      -------------- */
 
-	if (!strcmp(rh->model.input.collrateFile, "none")) return RH_OK;
+	if (!strcmp(rh->model->input.collrateFile, "none")) return RH_OK;
 
 	sprintf(ratesfile, (atom->ID[1] == ' ') ? "collrate.%.1s.out" : "collrate.%.2s.out", atom->ID);
 	RH_TRY(rhOutputPath(rh, routineName, ratesfile, path, sizeof(path)));
@@ -66,7 +66,7 @@ bool_t xdr_collrate(RHState *rh, XDR *xdrs, Atom *atom)
 	bool_t result = TRUE;
 
 	for (ij = 0; ij < SQ(atom->Nlevel); ij++) {
-		result &= xdr_vector(xdrs, (char *) atomState(rh, atom)->C[ij], rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) atomState(rh, atom)->C[ij], rh->atmos->Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 	return result;

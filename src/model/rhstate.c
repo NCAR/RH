@@ -29,19 +29,24 @@ RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry)
 {
 	RHState *rh = (RHState *) callocOrAbort(1, sizeof(RHState));
 
-	rh->run.Nthreads    = 1; /* a state no reader set up is a serial one (Q-79 b) */
-	rh->model.topology  = topology;
-	rh->atmos.grid      = (struct Grid *) grid;
-	rh->solver.geometry = (struct Geometry *) geometry;
+	rh->model  = (RHModel *) callocOrAbort(1, sizeof(RHModel));
+	rh->atmos  = (RHAtmos *) callocOrAbort(1, sizeof(RHAtmos));
+	rh->solver = (RHSolver *) callocOrAbort(1, sizeof(RHSolver));
+	rh->tables = (RHTables *) callocOrAbort(1, sizeof(RHTables));
 
-	rh->solver.outer  = (SolverState) SOLVER_STATE_INIT; /* the others start at zero */
-	rh->solver.negtau = (NegTauState) NEGTAU_STATE_INIT;
+	rh->run.Nthreads     = 1; /* a state no reader set up is a serial one (Q-79 b) */
+	rh->model->topology  = topology;
+	rh->atmos->grid      = (struct Grid *) grid;
+	rh->solver->geometry = (struct Geometry *) geometry;
+
+	rh->solver->outer  = (SolverState) SOLVER_STATE_INIT; /* the others start at zero */
+	rh->solver->negtau = (NegTauState) NEGTAU_STATE_INIT;
 
 	/* --- Mutexes are made, not copied from an initializer -- ----- */
 
-	if (pthread_mutex_init(&rh->solver.bgscatter.lock, NULL) != 0 ||
-		pthread_mutex_init(&rh->solver.negtau.lock, NULL) != 0 ||
-		pthread_mutex_init(&rh->solver.opacity.as_pool_lock, NULL) != 0)
+	if (pthread_mutex_init(&rh->solver->bgscatter.lock, NULL) != 0 ||
+		pthread_mutex_init(&rh->solver->negtau.lock, NULL) != 0 ||
+		pthread_mutex_init(&rh->solver->opacity.as_pool_lock, NULL) != 0)
 		outOfMemory("rhStateCreate", "pthread_mutex_init failed");
 	return rh;
 }
@@ -53,9 +58,13 @@ void rhStateDestroy(RHState *rh)
 {
 	if (rh == NULL) return;
 	freeRun(rh); /* everything the run made; NULL-safe and repeatable */
-	pthread_mutex_destroy(&rh->solver.bgscatter.lock);
-	pthread_mutex_destroy(&rh->solver.negtau.lock);
-	pthread_mutex_destroy(&rh->solver.opacity.as_pool_lock);
+	pthread_mutex_destroy(&rh->solver->bgscatter.lock);
+	pthread_mutex_destroy(&rh->solver->negtau.lock);
+	pthread_mutex_destroy(&rh->solver->opacity.as_pool_lock);
+	free(rh->model);
+	free(rh->atmos);
+	free(rh->solver);
+	free(rh->tables);
 	free(rh);
 }
 /* ------- end ---------------------------- rhStateDestroy.c -------- */

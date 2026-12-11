@@ -73,7 +73,7 @@ static rh_status popsFile(RHState *rh, const char *routineName, const char *name
 	}
 	xdrstdio_create(&xdrs, fp, XDR_ENCODE);
 
-	status = xdrPopulationsEncode(&xdrs, rh->atmos.ID, Nlevel, rh->atmos.Nspace, n, nstar, &ok);
+	status = xdrPopulationsEncode(&xdrs, rh->atmos->ID, Nlevel, rh->atmos->Nspace, n, nstar, &ok);
 	if (status == RH_OK && !ok) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", path);
 	}

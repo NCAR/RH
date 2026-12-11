@@ -42,14 +42,14 @@ __attribute__((constructor)) static void testSpeciesRecords(void)
 	   geometry's anglequad.c) */
 	rh                 = rhStateCreate(RH_TOPOLOGY, &grid_data, &geometry_data);
 	geometry_data.grid = &grid_data;
-	geometry_data.rays = &rh->model.rays;
+	geometry_data.rays = &rh->model->rays;
 
 	if (rhSelectGeometry(rh, NULL) != RH_OK) abort();
 
-	rh->solver.species.atoms     = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));
-	rh->solver.species.elements  = (ElementState *) calloc(TEST_NELEM, sizeof(ElementState));
-	rh->solver.species.molecules = (MoleculeState *) calloc(TEST_NMOL, sizeof(MoleculeState));
-	rh->solver.species.Natom     = TEST_NATOM;
-	rh->solver.species.Nelem     = TEST_NELEM;
-	rh->solver.species.Nmolecule = TEST_NMOL;
+	rh->solver->species.atoms     = (AtomState *) calloc(TEST_NATOM, sizeof(AtomState));
+	rh->solver->species.elements  = (ElementState *) calloc(TEST_NELEM, sizeof(ElementState));
+	rh->solver->species.molecules = (MoleculeState *) calloc(TEST_NMOL, sizeof(MoleculeState));
+	rh->solver->species.Natom     = TEST_NATOM;
+	rh->solver->species.Nelem     = TEST_NELEM;
+	rh->solver->species.Nmolecule = TEST_NMOL;
 }

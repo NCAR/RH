@@ -40,7 +40,7 @@ rh_status tableAbsent(RHState *rh, const char *routineName, const TableFile *fil
 
 void freeTablesData(RHState *rh)
 {
-	RHTables *t = &rh->tables;
+	RHTables *t = rh->tables;
 	int       n;
 
 	for (n = 0; n < 3; n++) {

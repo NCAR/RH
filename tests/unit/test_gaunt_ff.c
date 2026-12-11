@@ -78,7 +78,7 @@ static void refuse(const char *what, const char *text)
 	char file[64];
 
 	snprintf(file, sizeof(file), "gff_%s.dat", what);
-	CHECK(Gaunt_ff_readTable(write_file(file, text), &rh->tables.gaunt_ff, errmsg,
+	CHECK(Gaunt_ff_readTable(write_file(file, text), &rh->tables->gaunt_ff, errmsg,
 							 sizeof(errmsg)) == -1,
 		  "%s: table accepted", what);
 	CHECK(strlen(errmsg) > 0, "%s: no message", what);
@@ -127,7 +127,7 @@ int main(void)
 
 	/* --- The table of the distribution, at its nodes -- --------- */
 
-	CHECK(Gaunt_ff_readTable(RH_SOURCE_DIR "/Atoms/gauntff.dat", &rh->tables.gaunt_ff, errmsg,
+	CHECK(Gaunt_ff_readTable(RH_SOURCE_DIR "/Atoms/gauntff.dat", &rh->tables->gaunt_ff, errmsg,
 							 sizeof(errmsg)) == 0,
 		  "reading Atoms/gauntff.dat: %s", errmsg);
 
@@ -179,7 +179,7 @@ int main(void)
 	/* --- Synthetic table: bicubic in ln g is exact -- ------------ */
 
 	syn_table(text, sizeof(text));
-	CHECK(Gaunt_ff_readTable(write_file("gff_syn.dat", text), &rh->tables.gaunt_ff, errmsg,
+	CHECK(Gaunt_ff_readTable(write_file("gff_syn.dat", text), &rh->tables->gaunt_ff, errmsg,
 							 sizeof(errmsg)) == 0,
 		  "synthetic table: %s", errmsg);
 	remove("gff_syn.dat");
@@ -201,11 +201,11 @@ int main(void)
 	refuse("short", "20140210\n 4 4\n 0\n 0\n 0.2\n 1 1 1 1\n 1 1 1 1\n");
 	refuse("word", "20140210\n 4 4\n 0\n 0\n 0.2\n 1 1 x 1\n");
 	refuse("header", "20140210\n 4 4\n 0\n");
-	CHECK(Gaunt_ff_readTable("no_such_gauntff.dat", &rh->tables.gaunt_ff, errmsg, sizeof(errmsg)) == 1,
+	CHECK(Gaunt_ff_readTable("no_such_gauntff.dat", &rh->tables->gaunt_ff, errmsg, sizeof(errmsg)) == 1,
 		  "%s", "a missing file is not recorded as absent");
 	CHECK(strstr(errmsg, "Unable to open free-free Gaunt factor table no_such_gauntff.dat") != NULL,
 		  "message of a missing file: %s", errmsg);
-	CHECK(!rh->tables.gaunt_ff.file.present && rh->tables.gaunt_ff.file.err == ENOENT, "%s",
+	CHECK(!rh->tables->gaunt_ff.file.present && rh->tables->gaunt_ff.file.err == ENOENT, "%s",
 		  "absent: no table, errno ENOENT");
 	CHECK_CLOSE(log(at(0.3, -0.7, 1)), syn_lng(0.3, -0.7), 1.0E-12, 1.0E-12,
 				"%s", "synthetic table still in use after the refusals");

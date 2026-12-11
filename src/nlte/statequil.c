@@ -167,7 +167,7 @@ static void reportFallback(RHState *rh, const char *ID, const SEFallback *fb,
 	}
 	Message(rh, " %s: rate equations solved with LU at %d of %d"
 				" locations (first: %s)\n",
-			ID, fb->Nlu, rh->atmos.Nspace, why);
+			ID, fb->Nlu, rh->atmos->Nspace, why);
 }
 /* ------- end ---------------------------- reportFallback.c -------- */
 
@@ -233,7 +233,7 @@ rh_status statEquil(RHState *rh, Atom *atom, int isum)
 	R   = matrix_double(rh, Nlevel, Nlevel);
 	A   = matrix_double(rh, Nlevel, Nlevel);
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 		for (i = 0; i < Nlevel; i++) n_k[i] = atomState(rh, atom)->n[i][k];
 
 		RH_TRY_GOTO(status, cleanup,
@@ -241,13 +241,13 @@ rh_status statEquil(RHState *rh, Atom *atom, int isum)
 							   &fb));
 		for (i = 0; i < Nlevel; i++) atomState(rh, atom)->n[i][k] = n_k[i];
 	}
-	workRates(rh, rh->atmos.Nspace, fb.Nlu);
+	workRates(rh, rh->atmos->Nspace, fb.Nlu);
 	if (fb.Nlu) reportFallback(rh, atom->ID, &fb, atomState(rh, atom)->C, Nlevel);
 	if (fb.Nbad) {
 		char level[ATOM_LABEL_WIDTH + 8];
 
 		sprintf(level, " (%s)", atom->label[fb.ibad]);
-		status = badPopulations(rh, atom->ID, level, rh->atmos.Nspace, &fb);
+		status = badPopulations(rh, atom->ID, level, rh->atmos->Nspace, &fb);
 	}
 
 cleanup:
@@ -279,7 +279,7 @@ rh_status statEquilMolecule(RHState *rh, struct Molecule *molecule, int isum)
 	R   = matrix_double(rh, Nlevel, Nlevel);
 	A   = matrix_double(rh, Nlevel, Nlevel);
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 		if (moleculeState(rh, molecule)->n[k] > 0.0) {
 			for (vi = 0; vi < Nlevel; vi++) n_k[vi] = moleculeState(rh, molecule)->nv[vi][k];
 
@@ -321,10 +321,10 @@ rh_status updatePopulations(RHState *rh, int niter, double *dpopsmax_out)
 
 	/* --- Update active atoms --                        -------------- */
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 
-		RH_TRY(statEquil(rh, atom, rh->model.input.isum));
+		RH_TRY(statEquil(rh, atom, rh->model->input.isum));
 		RH_TRY(Accelerate(rh, atomState(rh, atom)->Ng_n, atomState(rh, atom)->n[0], &accel));
 
 		snprintf(label, sizeof(label), " %s,", atom->ID);
@@ -335,8 +335,8 @@ rh_status updatePopulations(RHState *rh, int niter, double *dpopsmax_out)
 	}
 	/* --- Update active molecules --                    -------------- */
 
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		molecule = rh->model.activemols[nact];
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		molecule = rh->model->activemols[nact];
 
 		RH_TRY(statEquilMolecule(rh, molecule, 0));
 		RH_TRY(Accelerate(rh, moleculeState(rh, molecule)->Ng_nv, moleculeState(rh, molecule)->nv[0], &accel));

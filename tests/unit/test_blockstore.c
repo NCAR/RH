@@ -213,7 +213,7 @@ int main(void)
 		perror("test_blockstore: temporary directory");
 		return 1;
 	}
-	rh->atmos.Nspace = NSPACE;
+	rh->atmos->Nspace = NSPACE;
 
 	a = fileBlockStoreCreate();
 	exercise(a, "PRD_TEST_1-0.dat", TRUE);
@@ -250,15 +250,15 @@ int main(void)
 
 	/* --- The program gives the state the factory of the file flavour -- */
 
-	CHECK(rh->solver.factories.prd_weights == NULL, "%s", "a state has a factory before the program makes it");
+	CHECK(rh->solver->factories.prd_weights == NULL, "%s", "a state has a factory before the program makes it");
 	CHECK_OK(rhAttachStores(rh));
-	CHECK(rh->solver.factories.prd_weights != NULL, "%s", "rhAttachStores gave no factory");
-	if (rh->solver.factories.prd_weights != NULL) {
-		a = rh->solver.factories.prd_weights();
+	CHECK(rh->solver->factories.prd_weights != NULL, "%s", "rhAttachStores gave no factory");
+	if (rh->solver->factories.prd_weights != NULL) {
+		a = rh->solver->factories.prd_weights();
 		CHECK(!strcmp(a->ops->name, "file"), "%s", "the factory makes another flavour");
 		blockStoreDestroy(&a);
 	}
-	storeDestroy(&rh->solver.background.store);
+	storeDestroy(&rh->solver->background.store);
 
 	unlink("PRD_TEST_1-0.dat");
 	unlink("PRD_TEST_b.dat");

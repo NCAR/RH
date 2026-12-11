@@ -44,15 +44,15 @@
 
 static long imuRecord(RHState *rh, int nspect, int mu, bool_t to_obs)
 {
-	return 2L * ((long) rh->solver.radiation.PRDindex[nspect] * rh->model.rays.Nrays + mu) + (to_obs ? 1 : 0);
+	return 2L * ((long) rh->solver->radiation.PRDindex[nspect] * rh->model->rays.Nrays + mu) + (to_obs ? 1 : 0);
 }
 
 rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 {
 	const char routineName[] = "readImu";
 
-	RHImuStore *st         = rh->solver.radiation.imu_store;
-	size_t      recordsize = rh->atmos.Nspace * sizeof(double);
+	RHImuStore *st         = rh->solver->radiation.imu_store;
+	size_t      recordsize = rh->atmos->Nspace * sizeof(double);
 	long        recno      = imuRecord(rh, nspect, mu, to_obs);
 
 	if (st == NULL) return Fail(rh, RH_E_INTERNAL, routineName, "There is no Imu store");
@@ -70,8 +70,8 @@ rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 {
 	const char routineName[] = "writeImu";
 
-	RHImuStore *st         = rh->solver.radiation.imu_store;
-	size_t      recordsize = rh->atmos.Nspace * sizeof(double);
+	RHImuStore *st         = rh->solver->radiation.imu_store;
+	size_t      recordsize = rh->atmos->Nspace * sizeof(double);
 	long        recno      = imuRecord(rh, nspect, mu, to_obs);
 
 	if (st == NULL) return Fail(rh, RH_E_INTERNAL, routineName, "There is no Imu store");
@@ -90,7 +90,7 @@ static rh_status backgroundStore(RHState *rh, const char *who, RHStore **st)
 	/* --- The store of the background (store.h); none yet is an error
 		   of the caller --                              -------------- */
 
-	*st = rh->solver.background.store;
+	*st = rh->solver->background.store;
 	if (*st == NULL) return Fail(rh, RH_E_INTERNAL, who, "The background has no store");
 	return RH_OK;
 }
@@ -102,7 +102,7 @@ static rh_status backgroundBuffer(RHState *rh, float **buffer)
 		   Stokes opacity or emissivity) -- ------------------------- */
 
 	if (*buffer == NULL) {
-		*buffer = (float *) malloc(4 * (size_t) rh->atmos.Nspace * sizeof(float));
+		*buffer = (float *) malloc(4 * (size_t) rh->atmos->Nspace * sizeof(float));
 		if (*buffer == NULL)
 			return Fail(rh, RH_E_NOMEM, "backgroundBuffer", "Out of memory");
 	}
@@ -114,7 +114,7 @@ static rh_status backgroundIO(RHState *rh, RHStore *st, double *values, int Nrec
 {
 	const char routineName[] = "backgroundIO";
 
-	size_t Nvalues = (size_t) Nrec * rh->atmos.Nspace, n;
+	size_t Nvalues = (size_t) Nrec * rh->atmos->Nspace, n;
 	double scale   = 1.0, v;
 	float *buf;
 
@@ -140,10 +140,10 @@ static rh_status backgroundIO(RHState *rh, RHStore *st, double *values, int Nrec
 	/* --- The records are sized by the store's Nspace and the buffer by
 		   atmos.Nspace: they must agree -- ------------------------- */
 
-	if (st->Nspace != rh->atmos.Nspace)
+	if (st->Nspace != rh->atmos->Nspace)
 		return Fail(rh, RH_E_STATE, routineName,
 					"The store has records of %d values, the atmosphere has %d points", st->Nspace,
-					rh->atmos.Nspace);
+					rh->atmos->Nspace);
 
 	if (emissivity && st->etaexp != 0) scale = ldexp(1.0, st->etaexp);
 
@@ -222,19 +222,19 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 		   different threads at the same time. Therefore, we use absolute
 		   offsets here and in writeBackground. --       -------------- */
 
-	ab = &rh->solver.opacity.buf[nspect];
+	ab = &rh->solver->opacity.buf[nspect];
 
-	if (rh->atmos.moving || rh->atmos.Stokes)
-		recordno = rh->solver.background.backgrrecno[2 * (nspect * rh->model.rays.Nrays + mu) + to_obs];
+	if (rh->atmos->moving || rh->atmos->Stokes)
+		recordno = rh->solver->background.backgrrecno[2 * (nspect * rh->model->rays.Nrays + mu) + to_obs];
 	else
-		recordno = rh->solver.background.backgrrecno[nspect];
+		recordno = rh->solver->background.backgrrecno[nspect];
 
 	/* --- Read emissivity and opacity for Q, U, and V only if we are
 		   solving explicitly for all four Stokes quantities, but always
 		   skip the proper amount of records --           ------------- */
 
 	NrecStokes = 1;
-	if (rh->solver.background.backgrflags[nspect].ispolarized) {
+	if (rh->solver->background.backgrflags[nspect].ispolarized) {
 		NskipStokes = 4;
 		if (stokesMode(rh) == FULL_STOKES) NrecStokes = 4;
 	} else
@@ -249,7 +249,7 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 
 	/* --- Read off-diagonal elements propagation matrix K -- --------- */
 
-	if (rh->solver.background.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical) {
+	if (rh->solver->background.backgrflags[nspect].ispolarized && rh->model->input.magneto_optical) {
 		if (stokesMode(rh) == FULL_STOKES) {
 			RH_TRY_GOTO(status, failed,
 						backgroundIO(rh, st, ab->chip_c, 3, recordno, FALSE, FALSE, &buffer, &done));
@@ -295,10 +295,10 @@ int backgroundRecords(RHState *rh, int nspect)
 		   defines the layout; writeBackground and the reservation of
 		   record numbers in Background() both use it. --  ------------ */
 
-	NrecStokes = (rh->solver.background.backgrflags[nspect].ispolarized) ? 4 : 1;
+	NrecStokes = (rh->solver->background.backgrflags[nspect].ispolarized) ? 4 : 1;
 
 	Nrec = NrecStokes;
-	if (rh->solver.background.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical)
+	if (rh->solver->background.backgrflags[nspect].ispolarized && rh->model->input.magneto_optical)
 		Nrec += 3;
 	Nrec += NrecStokes;
 	Nrec += 1;
@@ -327,12 +327,12 @@ rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 		   opacity. Gives *Nwritten, the number of records written,
 		   each of atmos.Nspace values (see backgroundIO) -- --------- */
 
-	if (rh->atmos.moving || rh->atmos.Stokes)
-		recordno = rh->solver.background.backgrrecno[2 * (nspect * rh->model.rays.Nrays + mu) + to_obs];
+	if (rh->atmos->moving || rh->atmos->Stokes)
+		recordno = rh->solver->background.backgrrecno[2 * (nspect * rh->model->rays.Nrays + mu) + to_obs];
 	else
-		recordno = rh->solver.background.backgrrecno[nspect];
+		recordno = rh->solver->background.backgrrecno[nspect];
 
-	if (rh->solver.background.backgrflags[nspect].ispolarized)
+	if (rh->solver->background.backgrflags[nspect].ispolarized)
 		NrecStokes = 4;
 	else
 		NrecStokes = 1;
@@ -348,7 +348,7 @@ rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 
 	/* --- Write off-diagonal elements of propagation matrix K -- ----- */
 
-	if (rh->solver.background.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical) {
+	if (rh->solver->background.backgrflags[nspect].ispolarized && rh->model->input.magneto_optical) {
 		RH_TRY_GOTO(status, failed,
 					backgroundIO(rh, st, chip_c, 3, recordno + Nwrite, TRUE, FALSE, &buffer, &done));
 		result &= done;

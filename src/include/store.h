@@ -14,7 +14,7 @@
 	   The operations are function pointers: the program supplies the
 	   store that writes a file (the CLIENT policy of LIBRARY 3.7), the
 	   core supplies the one that keeps the records in memory. A store
-	   belongs to a state (rh->solver.background.store), never to a
+	   belongs to a state (rh->solver->background.store), never to a
 	   file-level static; the state frees it.
 
 	   The lifecycle, as the core calls it (Background() in background.c):
@@ -254,7 +254,7 @@ RHImuStore *fileImuStoreCreate(void);
 void        imuStoreDestroy(RHImuStore **st);
 
 /* --- What the program gives the core to make its file stores with
-	   (rhAttachStores, rh->solver.factories); NULL: the program has
+	   (rhAttachStores, rh->solver->factories); NULL: the program has
 	   none, and a state that asks for a file store fails -- ------- */
 
 typedef struct {

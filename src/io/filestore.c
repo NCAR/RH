@@ -84,7 +84,7 @@ static size_t pwrite_rh(int fd, const void *buffer, size_t count, off_t offset)
 /* --- The file store of the background (Q-75 a1): the records in a
 	   file of bytes-per-value values, record r at offset
 	   r x Nspace x bytes (today's background.dat), and the index beside
-	   it (brs.out, brs_xdr.c). The state owns it (rh->solver.background
+	   it (brs.out, brs_xdr.c). The state owns it (rh->solver->background
 	   .store): its descriptor and its mapping are fields of the store,
 	   not of the process (B-110).
 
@@ -166,7 +166,7 @@ static rh_status fileBeginWrite(RHState *rh, RHStore *st, const char *path, int 
 
 	(void) Nrecmax;
 	fileReset(st);
-	st->Nspace = rh->atmos.Nspace;
+	st->Nspace = rh->atmos->Nspace;
 	if ((f->fd = open(path, O_RDWR | O_CREAT | O_TRUNC, PERMISSIONS)) == -1)
 		return Fail(rh, RH_E_DATA, "Background", "Unable to open output file %s", path);
 	return RH_OK;
@@ -190,7 +190,7 @@ static rh_status fileAttachReuse(RHState *rh, RHStore *st, const char *path, con
 	rh_status  status;
 
 	fileReset(st);
-	st->Nspace = rh->atmos.Nspace;
+	st->Nspace = rh->atmos->Nspace;
 	if ((f->fd = open(path, O_RDONLY, 0)) == -1)
 		return Fail(rh, RH_E_DATA, who, "Unable to open input file %s", path);
 	if ((status = readBRS(rh, who, path, for_ray)) != RH_OK) {
@@ -257,7 +257,7 @@ RHStore *fileStoreFromFd(RHState *rh, int fd)
 	RHStore *st = fileStoreCreate();
 
 	fileOf(st)->fd = fd;
-	st->Nspace     = rh->atmos.Nspace;
+	st->Nspace     = rh->atmos->Nspace;
 	return st;
 }
 
@@ -272,10 +272,10 @@ rh_status rhAttachStores(RHState *rh)
 		   a state that keeps the background in a file; the memory store
 		   is the core's (backgroundEnsureStore) -- ----------------- */
 
-	if (rh->model.input.background_store == BG_STORE_FILE && rh->solver.background.store == NULL)
-		rh->solver.background.store = fileStoreCreate();
-	rh->solver.factories.prd_weights = fileBlockStoreCreate; /* Q-76 b: made when a line asks for it */
-	rh->solver.factories.imu         = fileImuStoreCreate;   /* Q-76 c: the same for the Imu */
+	if (rh->model->input.background_store == BG_STORE_FILE && rh->solver->background.store == NULL)
+		rh->solver->background.store = fileStoreCreate();
+	rh->solver->factories.prd_weights = fileBlockStoreCreate; /* Q-76 b: made when a line asks for it */
+	rh->solver->factories.imu         = fileImuStoreCreate;   /* Q-76 c: the same for the Imu */
 	return RH_OK;
 }
 /* ------- end ---------------------------- fileStore.c ----------- */

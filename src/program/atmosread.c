@@ -87,7 +87,7 @@ rh_status rhReadAtmosphere(RHState *rh, const GeometryProgram *gp, AtmosReader *
 rh_status rhReadBoundary(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx)
 {
 	BoundaryData bd;
-	int          Nspect = rh->model.spectrum.Nspect;
+	int          Nspect = rh->model->spectrum.Nspect;
 	rh_status    status;
 
 	memset(&bd, 0, sizeof(bd));
@@ -96,8 +96,8 @@ rh_status rhReadBoundary(RHState *rh, const GeometryProgram *gp, AtmosReader *ct
 		status = RH_OK;
 		if (ctx->plan.top) {
 			Message(rh, "\n -- reading irradiance input file: %s\n\n",
-					rh->model.input.Itop);
-			status = parseBoundary1D(rh, Nspect, rh->model.rays.Nrays, &bd);
+					rh->model->input.Itop);
+			status = parseBoundary1D(rh, Nspect, rh->model->rays.Nrays, &bd);
 		}
 		break;
 	case TWO_D_PLANE:

@@ -110,7 +110,7 @@ unsigned rayCosineFaults(enum Topology topology, const RayOptions *ray, double *
 rh_status rayCheckCosines(RHState *rh, const char *who, RayOptions *ray)
 {
 	double   sumsq;
-	unsigned faults = rayCosineFaults(rh->model.topology, ray, &sumsq);
+	unsigned faults = rayCosineFaults(rh->model->topology, ray, &sumsq);
 
 	if (faults & RAY_FAULT_MUX)
 		return Fail(rh, RH_E_INPUT, who, "Value of mux = %f does not lie in interval <-1.0, 1.0>\n", ray->mux);
@@ -119,7 +119,7 @@ rh_status rayCheckCosines(RHState *rh, const char *who, RayOptions *ray)
 	if (faults & RAY_FAULT_MUZ)
 		return Fail(rh, RH_E_INPUT, who, "Value of muz = %f does not lie in interval <0.0, 1.0]\n", ray->muz);
 	if (faults & RAY_FAULT_SUMSQ) {
-		if (rh->model.topology == TWO_D_PLANE)
+		if (rh->model->topology == TWO_D_PLANE)
 			return Fail(rh, RH_E_INPUT, who,
 						"mux = %.12g and muz = %.12g are inconsistent: mux^2 + muz^2 = %.12g exceeds 1\n", ray->mux,
 						ray->muz, sumsq);
@@ -127,7 +127,7 @@ rh_status rayCheckCosines(RHState *rh, const char *who, RayOptions *ray)
 					"mux = %.12g and muy = %.12g leave no upward component: mux^2 + muy^2 = %.12g is not below 1\n",
 					ray->mux, ray->muy, sumsq);
 	}
-	rayDeriveCosines(rh->model.topology, ray);
+	rayDeriveCosines(rh->model->topology, ray);
 	return RH_OK;
 }
 /* ------- end ---------------------------- rayCheckCosines.c ------- */
@@ -182,7 +182,7 @@ rh_status readRayInput(RHState *rh)
 	/* --- The direction cosines -- ----------------------------------- */
 
 	RH_TRY_GOTO(status, failed, getLine(rh, fp, RAY_INPUT_FILE, COMMENT_CHAR, inputLine));
-	switch (rh->model.topology) {
+	switch (rh->model->topology) {
 	case TWO_D_PLANE:
 		Nread = sscanf(inputLine, "%lf %lf", &ray->mux, &ray->muz);
 		break;
@@ -193,7 +193,7 @@ rh_status readRayInput(RHState *rh)
 		Nread = sscanf(inputLine, "%lf", &ray->muz);
 		break;
 	}
-	RH_TRY_GOTO(status, failed, checkNread(rh, Nread, (rh->model.topology == ONE_D_PLANE) ? 1 : 2, who, 1));
+	RH_TRY_GOTO(status, failed, checkNread(rh, Nread, (rh->model->topology == ONE_D_PLANE) ? 1 : 2, who, 1));
 	RH_TRY_GOTO(status, failed, rayCheckCosines(rh, who, ray));
 
 	/* --- The wavelengths for which chi and S are also written -- ---- */
@@ -233,7 +233,7 @@ rh_status readRayInput(RHState *rh)
 	/* --- The 1-D program writes a table of the spectrum when the
 		   field is not read as XDR (it had no other switch) -- ----- */
 
-	ray->ascii_table = (rh->model.topology == ONE_D_PLANE && !rh->model.input.xdr_endian);
+	ray->ascii_table = (rh->model->topology == ONE_D_PLANE && !rh->model->input.xdr_endian);
 	return RH_OK;
 
 failed:

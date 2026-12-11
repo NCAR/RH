@@ -23,7 +23,7 @@
 
 static int rayColumns_3D(RHState *rh)
 {
-	return rh->solver.geometry->grid->Nplane;
+	return rh->solver->geometry->grid->Nplane;
 }
 
 static void rayFileName_3D(const RayOptions *ray, char *name, size_t size)

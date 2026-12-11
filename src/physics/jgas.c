@@ -54,23 +54,23 @@ void freeJgasLocks(RHState *rh)
 {
 	int nspect;
 
-	if (rh->solver.radiation.Jgas_lock == NULL) return;
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-		pthread_mutex_destroy(&rh->solver.radiation.Jgas_lock[nspect]);
-	free(rh->solver.radiation.Jgas_lock);
-	rh->solver.radiation.Jgas_lock = NULL;
+	if (rh->solver->radiation.Jgas_lock == NULL) return;
+	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
+		pthread_mutex_destroy(&rh->solver->radiation.Jgas_lock[nspect]);
+	free(rh->solver->radiation.Jgas_lock);
+	rh->solver->radiation.Jgas_lock = NULL;
 }
 
 rh_status initJgasLocks(RHState *rh)
 {
 	int nspect;
 
-	rh->solver.radiation.Jgas_lock =
-		(pthread_mutex_t *) malloc(rh->model.spectrum.Nspect * sizeof(pthread_mutex_t));
-	if (rh->solver.radiation.Jgas_lock == NULL)
+	rh->solver->radiation.Jgas_lock =
+		(pthread_mutex_t *) malloc(rh->model->spectrum.Nspect * sizeof(pthread_mutex_t));
+	if (rh->solver->radiation.Jgas_lock == NULL)
 		return Fail(rh, RH_E_NOMEM, "initJgasLocks", "Out of memory");
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-		pthread_mutex_init(&rh->solver.radiation.Jgas_lock[nspect], NULL);
+	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
+		pthread_mutex_init(&rh->solver->radiation.Jgas_lock[nspect], NULL);
 	return RH_OK;
 }
 
@@ -118,45 +118,45 @@ rh_status initJgasRows(RHState *rh, const char *isPRD)
 		   smallest shift to the one at the largest holds all of them.
 		   v_los is fixed in a run. --                   -------------- */
 
-	free(rh->solver.radiation.PRDrow);
-	if (rh->solver.radiation.Jgas_fixed != NULL) freeMatrix(rh, (void **) rh->solver.radiation.Jgas_fixed);
-	rh->solver.radiation.Jgas_fixed = NULL;
-	rh->solver.radiation.NJgasFixed = 0;
-	rh->solver.radiation.PRDrow     = (int *) malloc(rh->model.spectrum.Nspect * sizeof(int));
-	if (rh->solver.radiation.PRDrow == NULL) return Fail(rh, RH_E_NOMEM, "initJgasRows", "Out of memory");
-	for (mu = 0; mu < rh->model.rays.Nrays; mu++)
-		for (k = 0; k < rh->atmos.Nspace; k++)
-			vmax = MAX(vmax, fabs(rh->solver.radiation.v_los[mu][k]));
+	free(rh->solver->radiation.PRDrow);
+	if (rh->solver->radiation.Jgas_fixed != NULL) freeMatrix(rh, (void **) rh->solver->radiation.Jgas_fixed);
+	rh->solver->radiation.Jgas_fixed = NULL;
+	rh->solver->radiation.NJgasFixed = 0;
+	rh->solver->radiation.PRDrow     = (int *) malloc(rh->model->spectrum.Nspect * sizeof(int));
+	if (rh->solver->radiation.PRDrow == NULL) return Fail(rh, RH_E_NOMEM, "initJgasRows", "Out of memory");
+	for (mu = 0; mu < rh->model->rays.Nrays; mu++)
+		for (k = 0; k < rh->atmos->Nspace; k++)
+			vmax = MAX(vmax, fabs(rh->solver->radiation.v_los[mu][k]));
 	moving   = (vmax != 0.0);
 	shift_lo = 1.0 - vmax / CLIGHT;
 	shift_hi = 1.0 + vmax / CLIGHT;
 
-	reach = (char *) calloc(rh->model.spectrum.Nspect, 1);
+	reach = (char *) calloc(rh->model->spectrum.Nspect, 1);
 	if (reach == NULL) return Fail(rh, RH_E_NOMEM, "initJgasRows", "Out of memory");
 	if (moving) {
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
+		for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
 			if (isPRD[nspect]) continue;
 			prdhBracket(rh, nspect, shift_lo, &lo);
 			prdhBracket(rh, nspect, shift_hi, &hi);
 			for (n = lo.r[0]; n < hi.r[2]; n++) reach[n] = TRUE;
 		}
 	}
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
+	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
 		if (!isPRD[nspect])
-			rh->solver.radiation.PRDrow[nspect] = -1;
+			rh->solver->radiation.PRDrow[nspect] = -1;
 		else
-			rh->solver.radiation.PRDrow[nspect] = reach[nspect] ? Nrows++ : -2;
+			rh->solver->radiation.PRDrow[nspect] = reach[nspect] ? Nrows++ : -2;
 	}
 	free(reach);
-	if (Nrows > 0) rh->solver.radiation.Jgas_fixed = matrix_double(rh, Nrows, rh->atmos.Nspace);
-	rh->solver.radiation.NJgasFixed = Nrows;
+	if (Nrows > 0) rh->solver->radiation.Jgas_fixed = matrix_double(rh, Nrows, rh->atmos->Nspace);
+	rh->solver->radiation.NJgasFixed = Nrows;
 	return RH_OK;
 }
 
 static rh_status jgasRow(RHState *rh, int src, int row, double **jrow)
 {
-	if (rh->solver.radiation.Jgas_fixed != NULL && rh->solver.radiation.PRDrow[src] == -1 && rh->solver.radiation.PRDrow[row] != -1) {
-		if (rh->solver.radiation.PRDrow[row] == -2) {
+	if (rh->solver->radiation.Jgas_fixed != NULL && rh->solver->radiation.PRDrow[src] == -1 && rh->solver->radiation.PRDrow[row] != -1) {
+		if (rh->solver->radiation.PRDrow[row] == -2) {
 
 			/* --- Called by worker threads, never with a lock held.
 				   Only a floating-point edge in the shift could reach
@@ -165,35 +165,35 @@ static rh_status jgasRow(RHState *rh, int src, int row, double **jrow)
 			return Fail(rh, RH_E_NUMERIC, "jgasRow",
 						"Wavelength %d (%g nm) without PRD line gives to wavelength %d (%g nm) "
 						"with PRD line, which the reach computed at the start excludes",
-						src, rh->model.spectrum.lambda[src], row, rh->model.spectrum.lambda[row]);
+						src, rh->model->spectrum.lambda[src], row, rh->model->spectrum.lambda[row]);
 		}
-		*jrow = rh->solver.radiation.Jgas_fixed[rh->solver.radiation.PRDrow[row]];
+		*jrow = rh->solver->radiation.Jgas_fixed[rh->solver->radiation.PRDrow[row]];
 		return RH_OK;
 	}
-	*jrow = rh->solver.radiation.Jgas[row];
+	*jrow = rh->solver->radiation.Jgas[row];
 	return RH_OK;
 }
 
 void beginJgas(RHState *rh, bool_t redistribute)
 {
 	int    nspect;
-	size_t n = (size_t) rh->model.spectrum.Nspect * rh->atmos.Nspace;
+	size_t n = (size_t) rh->model->spectrum.Nspect * rh->atmos->Nspace;
 
 	/* --- Before a formal solution of all wavelengths (redistribute ==
 		   FALSE) Jgas and Jgas_fixed start at zero; before one of the PRD
 		   wavelengths only, the rows of Jgas of the PRD wavelengths that
 		   have one in Jgas_fixed start from it --       -------------- */
 
-	memset(rh->solver.radiation.Jgas[0], 0, n * sizeof(double));
-	if (rh->solver.radiation.Jgas_fixed == NULL) return;
+	memset(rh->solver->radiation.Jgas[0], 0, n * sizeof(double));
+	if (rh->solver->radiation.Jgas_fixed == NULL) return;
 	if (!redistribute) {
-		memset(rh->solver.radiation.Jgas_fixed[0], 0, (size_t) rh->solver.radiation.NJgasFixed * rh->atmos.Nspace * sizeof(double));
+		memset(rh->solver->radiation.Jgas_fixed[0], 0, (size_t) rh->solver->radiation.NJgasFixed * rh->atmos->Nspace * sizeof(double));
 		return;
 	}
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-		if (rh->solver.radiation.PRDrow[nspect] >= 0)
-			memcpy(rh->solver.radiation.Jgas[nspect], rh->solver.radiation.Jgas_fixed[rh->solver.radiation.PRDrow[nspect]],
-				   rh->atmos.Nspace * sizeof(double));
+	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
+		if (rh->solver->radiation.PRDrow[nspect] >= 0)
+			memcpy(rh->solver->radiation.Jgas[nspect], rh->solver->radiation.Jgas_fixed[rh->solver->radiation.PRDrow[nspect]],
+				   rh->atmos->Nspace * sizeof(double));
 }
 
 void endJgas(RHState *rh, bool_t redistribute)
@@ -203,19 +203,19 @@ void endJgas(RHState *rh, bool_t redistribute)
 	/* --- After a full solution add the part of the wavelengths without
 		   PRD line to the rows of the PRD wavelengths --  -------------- */
 
-	if (rh->solver.radiation.Jgas_fixed == NULL || redistribute) return;
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
-		if (rh->solver.radiation.PRDrow[nspect] < 0) continue;
-		for (k = 0; k < rh->atmos.Nspace; k++)
-			rh->solver.radiation.Jgas[nspect][k] += rh->solver.radiation.Jgas_fixed[rh->solver.radiation.PRDrow[nspect]][k];
+	if (rh->solver->radiation.Jgas_fixed == NULL || redistribute) return;
+	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
+		if (rh->solver->radiation.PRDrow[nspect] < 0) continue;
+		for (k = 0; k < rh->atmos->Nspace; k++)
+			rh->solver->radiation.Jgas[nspect][k] += rh->solver->radiation.Jgas_fixed[rh->solver->radiation.PRDrow[nspect]][k];
 	}
 }
 
 static void addJgas(RHState *rh, double *row, int nspect, int k, double value)
 {
-	pthread_mutex_lock(&rh->solver.radiation.Jgas_lock[nspect]);
+	pthread_mutex_lock(&rh->solver->radiation.Jgas_lock[nspect]);
 	row[k] += value;
-	pthread_mutex_unlock(&rh->solver.radiation.Jgas_lock[nspect]);
+	pthread_mutex_unlock(&rh->solver->radiation.Jgas_lock[nspect]);
 }
 
 rh_status addJgasRow(RHState *rh, int nspect, double wmu, double *I)
@@ -224,9 +224,9 @@ rh_status addJgasRow(RHState *rh, int nspect, double wmu, double *I)
 	double *row;
 
 	RH_TRY(jgasRow(rh, nspect, nspect, &row));
-	pthread_mutex_lock(&rh->solver.radiation.Jgas_lock[nspect]);
-	for (k = 0; k < rh->atmos.Nspace; k++) row[k] += wmu * I[k];
-	pthread_mutex_unlock(&rh->solver.radiation.Jgas_lock[nspect]);
+	pthread_mutex_lock(&rh->solver->radiation.Jgas_lock[nspect]);
+	for (k = 0; k < rh->atmos->Nspace; k++) row[k] += wmu * I[k];
+	pthread_mutex_unlock(&rh->solver->radiation.Jgas_lock[nspect]);
 	return RH_OK;
 }
 /* ------- end ---------------------------- addJgas.c --------------- */
@@ -239,7 +239,7 @@ long prdhIndex(RHState *rh, int nspect, int mu, int to_obs, int k)
 		   PRD table spectrum.nc, in long arithmetic: the table has
 		   2 Nrays Nspect Nspace entries (B-32) --         -------------- */
 
-	return (((long) nspect * rh->model.rays.Nrays + mu) * 2 + to_obs) * rh->atmos.Nspace + k;
+	return (((long) nspect * rh->model->rays.Nrays + mu) * 2 + to_obs) * rh->atmos->Nspace + k;
 }
 /* ------- end ---------------------------- prdhIndex.c ------------- */
 
@@ -251,14 +251,14 @@ long prdhIndex(RHState *rh, int nspect, int mu, int to_obs, int k)
 
 static inline long jgasFirst(RHState *rh, long lamuk0, int k)
 {
-	if (rh->model.input.prdh_limit_mem) return jgas_br[k].r[0];
-	return (lamuk0 + k == 0) ? 0 : rh->solver.radiation.nc[lamuk0 + k - 1];
+	if (rh->model->input.prdh_limit_mem) return jgas_br[k].r[0];
+	return (lamuk0 + k == 0) ? 0 : rh->solver->radiation.nc[lamuk0 + k - 1];
 }
 
 static inline long jgasLast(RHState *rh, long lamuk0, int k)
 {
-	if (rh->model.input.prdh_limit_mem) return jgas_br[k].r[2];
-	return rh->solver.radiation.nc[lamuk0 + k];
+	if (rh->model->input.prdh_limit_mem) return jgas_br[k].r[2];
+	return rh->solver->radiation.nc[lamuk0 + k];
 }
 
 static inline void jgasPoint(RHState *rh, int k, long n, int *idx, double *w)
@@ -266,12 +266,12 @@ static inline void jgasPoint(RHState *rh, int k, long n, int *idx, double *w)
 	/* --- n runs from jgasFirst to jgasLast: a grid index with
 		   PRDH_LIMIT_MEM, a position in the table otherwise -- ---- */
 
-	if (rh->model.input.prdh_limit_mem) {
+	if (rh->model->input.prdh_limit_mem) {
 		*idx = (int) n;
 		*w   = prdhWeight(rh, &jgas_br[k], n);
 	} else {
-		*idx = rh->solver.radiation.iprdh[n];
-		*w   = rh->solver.radiation.cprdh[n];
+		*idx = rh->solver->radiation.iprdh[n];
+		*w   = rh->solver->radiation.cprdh[n];
 	}
 }
 
@@ -281,12 +281,12 @@ rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, do
 		   With and without PRDH_LIMIT_MEM the same points get the same
 		   weights, added in the same order --           -------------- */
 
-	int       Nspace = rh->atmos.Nspace, k, row, imin, imax, Nrow, idx;
+	int       Nspace = rh->atmos->Nspace, k, row, imin, imax, Nrow, idx;
 	long int  lamuk0 = 0, n, n0, n1;
 	double   *buf, *jrow, w;
 	rh_status status;
 
-	if (rh->model.input.prdh_limit_mem) {
+	if (rh->model->input.prdh_limit_mem) {
 		if (jgas_brN < Nspace) {
 			free(jgas_br);
 			jgas_br = (PRDhBracket *) malloc(Nspace * sizeof(PRDhBracket));
@@ -389,9 +389,9 @@ rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, do
 		buf = jgas_buf + (size_t) row * Nspace;
 
 		RH_TRY(jgasRow(rh, nspect, imin + row, &jrow));
-		pthread_mutex_lock(&rh->solver.radiation.Jgas_lock[imin + row]);
+		pthread_mutex_lock(&rh->solver->radiation.Jgas_lock[imin + row]);
 		for (k = 0; k < Nspace; k++) jrow[k] += buf[k];
-		pthread_mutex_unlock(&rh->solver.radiation.Jgas_lock[imin + row]);
+		pthread_mutex_unlock(&rh->solver->radiation.Jgas_lock[imin + row]);
 	}
 	return RH_OK;
 }

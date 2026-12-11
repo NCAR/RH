@@ -164,9 +164,9 @@ static void testReadValues(void)
 	fclose(fp);
 	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
 	CHECK_OK(readInput(rh));
-	CHECK(rh->model.rays.Nrays == 3 && rh->model.input.solver == SOLVER_ANDERSON,
-		  "readInput: NRAYS = %d, SOLVER = %d", rh->model.rays.Nrays,
-		  (int) rh->model.input.solver);
+	CHECK(rh->model->rays.Nrays == 3 && rh->model->input.solver == SOLVER_ANDERSON,
+		  "readInput: NRAYS = %d, SOLVER = %d", rh->model->rays.Nrays,
+		  (int) rh->model->input.solver);
 	remove(path);
 
 	/* --- optionsSet: an unknown keyword is a warning, a value that does
@@ -301,9 +301,9 @@ static void testOptionsObject(void)
 	/* --- The pointers are into this rh --                 ---------- */
 
 	k = findKeyword("ITER_LIMIT");
-	CHECK(k != NULL && k->pointer == &rh->model.input.iterLimit, "ITER_LIMIT does not point into rh");
+	CHECK(k != NULL && k->pointer == &rh->model->input.iterLimit, "ITER_LIMIT does not point into rh");
 	k = findKeyword("ATMOS_FILE");
-	CHECK(k != NULL && k->pointer == rh->model.input.atmos_input,
+	CHECK(k != NULL && k->pointer == rh->model->input.atmos_input,
 		  "ATMOS_FILE does not point into rh");
 	k = findKeyword("PRINT_CPU");
 	CHECK(k != NULL, "PRINT_CPU is not a keyword (it stays, as a no-op that warns, Q-79)");

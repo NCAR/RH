@@ -222,8 +222,8 @@ int main(void)
 {
 	double lambda[8] = {100, 200, 300, 400, 500, 600, 700, 800};
 
-	rh->model.spectrum.lambda = lambda;
-	rh->model.spectrum.Nspect = 8;
+	rh->model->spectrum.lambda = lambda;
+	rh->model->spectrum.Nspect = 8;
 
 	check_runs();
 	check_threshold();

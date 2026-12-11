@@ -107,10 +107,10 @@ static void check_all(const char *tag, bool_t angle)
 	char   name[80], where[80];
 	bool_t ok;
 
-	rh->model.input.PRD_angle_dep = (angle) ? PRD_ANGLE_DEP : PRD_ANGLE_AVER;
-	Nrow                          = (angle) ? 2L * NRAYS * NLAMBDA : NLAMBDA;
-	rho                           = matrix_double(rh, Nrow, NSPACE);
-	lineState(rh, &line)->rho_prd = rho;
+	rh->model->input.PRD_angle_dep = (angle) ? PRD_ANGLE_DEP : PRD_ANGLE_AVER;
+	Nrow                           = (angle) ? 2L * NRAYS * NLAMBDA : NLAMBDA;
+	rho                            = matrix_double(rh, Nrow, NSPACE);
+	lineState(rh, &line)->rho_prd  = rho;
 
 	CHECK(PRDRhoSize(rh, &line) == Nrow * NSPACE, "%s: PRDRhoSize %ld, rows %ld", tag,
 		  PRDRhoSize(rh, &line), Nrow);
@@ -148,8 +148,8 @@ static void check_all(const char *tag, bool_t angle)
 int main(void)
 {
 	rh->commandline.logfile = fopen("/dev/null", "w");
-	rh->atmos.Nspace        = NSPACE;
-	rh->model.rays.Nrays    = NRAYS;
+	rh->atmos->Nspace       = NSPACE;
+	rh->model->rays.Nrays   = NRAYS;
 	memset(&atom, 0, sizeof(atom));
 	memset(&line, 0, sizeof(line));
 	strcpy(atom.ID, "XX");

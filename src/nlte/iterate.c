@@ -51,7 +51,7 @@ static bool_t    moreIterations(RHState *rh, int niter, int NmaxIter);
 
 static bool_t moreIterations(RHState *rh, int niter, int NmaxIter)
 {
-	return (niter <= NmaxIter || (rh->model.input.CR_Nstep > 0 && niter <= rh->model.input.CR_Nstep));
+	return (niter <= NmaxIter || (rh->model->input.CR_Nstep > 0 && niter <= rh->model->input.CR_Nstep));
 }
 
 rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
@@ -70,14 +70,14 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 		workPhase(rh, WORK_FINAL);
 		return RH_OK;
 	}
-	Message(rh, " -- SOLVER = %s%s\n", solverName(rh->model.input.solver),
-			rh->model.input.solver_default ? " (the default)" : "");
+	Message(rh, " -- SOLVER = %s%s\n", solverName(rh->model->input.solver),
+			rh->model->input.solver_default ? " (the default)" : "");
 
 	stageTimer(rh, 1, STAGE_START, NULL);
 	workPhase(rh, WORK_ITERATE);
 	t_start = wallClock();
 
-	switch (rh->model.input.solver) {
+	switch (rh->model->input.solver) {
 	case SOLVER_FIXED_POINT:
 		status = iterateFixedPoint(rh, NmaxIter, iterLimit);
 		break;
@@ -118,17 +118,17 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 	/* --- Initialize structures for Ng acceleration of population
 		   convergence --                                  ------------ */
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom                      = rh->model.activeatoms[nact];
-		atomState(rh, atom)->Ng_n = NgInit(rh, atom->Nlevel * rh->atmos.Nspace, rh->model.input.Ngdelay,
-										   rh->model.input.Ngorder, rh->model.input.Ngperiod, atomState(rh, atom)->n[0]);
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom                      = rh->model->activeatoms[nact];
+		atomState(rh, atom)->Ng_n = NgInit(rh, atom->Nlevel * rh->atmos->Nspace, rh->model->input.Ngdelay,
+										   rh->model->input.Ngorder, rh->model->input.Ngperiod, atomState(rh, atom)->n[0]);
 	}
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		molecule = rh->model.activemols[nact];
-		Ngorder  = (rh->model.input.accelerate_mols) ? rh->model.input.Ngorder : 0;
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		molecule = rh->model->activemols[nact];
+		Ngorder  = (rh->model->input.accelerate_mols) ? rh->model->input.Ngorder : 0;
 
-		moleculeState(rh, molecule)->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos.Nspace, rh->model.input.Ngdelay,
-													Ngorder, rh->model.input.Ngperiod, moleculeState(rh, molecule)->nv[0]);
+		moleculeState(rh, molecule)->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos->Nspace, rh->model->input.Ngdelay,
+													Ngorder, rh->model->input.Ngperiod, moleculeState(rh, molecule)->nv[0]);
 	}
 
 	/* --- Start of the main iteration loop --             ------------ */
@@ -147,13 +147,13 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 
 		stageTimer(rh, 2, STAGE_START, NULL);
 
-		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-			initGammaAtom(rh, rh->model.activeatoms[nact], niter);
-			zeroGammaThreads(rh, rh->model.activeatoms[nact]);
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+			initGammaAtom(rh, rh->model->activeatoms[nact], niter);
+			zeroGammaThreads(rh, rh->model->activeatoms[nact]);
 		}
-		for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-			initGammaMolecule(rh, rh->model.activemols[nact]);
-			zeroGammaThreadsMolecule(rh, rh->model.activemols[nact]);
+		for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+			initGammaMolecule(rh, rh->model->activemols[nact]);
+			zeroGammaThreadsMolecule(rh, rh->model->activemols[nact]);
 		}
 
 		/* --- Formal solution for all wavelengths --      -------------- */
@@ -169,7 +169,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			   skips on purpose (N-16), so a stop now waits for the
 			   next boundary --                              -------- */
 
-		rh->stop.armed = !rh->model.hydrostatic;
+		rh->stop.armed = !rh->model->hydrostatic;
 		status         = solveSpectrum(rh, eval_operator = TRUE, FALSE, NULL);
 		rh->stop.armed = FALSE;
 		if (status != RH_OK) goto cleanup;
@@ -179,26 +179,26 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			   which already carries this iteration's collisional seed
 			   from initGammaAtom/initGammaMolecule above --  ---------- */
 
-		for (nact = 0; nact < rh->model.Nactiveatom; nact++)
-			mergeGammaThreads(rh, rh->model.activeatoms[nact]);
-		for (nact = 0; nact < rh->model.Nactivemol; nact++)
-			mergeGammaThreadsMolecule(rh, rh->model.activemols[nact]);
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++)
+			mergeGammaThreads(rh, rh->model->activeatoms[nact]);
+		for (nact = 0; nact < rh->model->Nactivemol; nact++)
+			mergeGammaThreadsMolecule(rh, rh->model->activemols[nact]);
 
 		/* --- Solve statistical equilibrium equations --  -------------- */
 
 		Message(rh, "\n -- Iteration %3d\n", niter);
 		RH_TRY_GOTO(status, cleanup, updatePopulations(rh, niter, &dpopsmax));
 
-		if (rh->model.NPRDactive > 0) {
+		if (rh->model->NPRDactive > 0) {
 
 			/* --- Redistribute intensity in PRD lines if necessary -- ---- */
 
-			if (rh->model.input.PRDiterLimit < 0.0)
-				PRDiterlimit = MAX(dpopsmax, -rh->model.input.PRDiterLimit);
+			if (rh->model->input.PRDiterLimit < 0.0)
+				PRDiterlimit = MAX(dpopsmax, -rh->model->input.PRDiterLimit);
 			else
-				PRDiterlimit = rh->model.input.PRDiterLimit;
+				PRDiterlimit = rh->model->input.PRDiterLimit;
 
-			RH_TRY_GOTO(status, cleanup, Redistribute(rh, rh->model.input.PRD_NmaxIter, PRDiterlimit));
+			RH_TRY_GOTO(status, cleanup, Redistribute(rh, rh->model->input.PRD_NmaxIter, PRDiterlimit));
 		}
 
 		stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
@@ -211,19 +211,19 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			   so that it only extrapolates from iterations of the actual
 			   problem --                                   ------------ */
 
-		if (niter < rh->model.input.CR_Nstep) {
-			for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-				atom = rh->model.activeatoms[nact];
+		if (niter < rh->model->input.CR_Nstep) {
+			for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+				atom = rh->model->activeatoms[nact];
 				NgFreeClear(rh, &atomState(rh, atom)->Ng_n);
-				atomState(rh, atom)->Ng_n = NgInit(rh, atom->Nlevel * rh->atmos.Nspace, rh->model.input.Ngdelay,
-												   rh->model.input.Ngorder, rh->model.input.Ngperiod, atomState(rh, atom)->n[0]);
+				atomState(rh, atom)->Ng_n = NgInit(rh, atom->Nlevel * rh->atmos->Nspace, rh->model->input.Ngdelay,
+												   rh->model->input.Ngorder, rh->model->input.Ngperiod, atomState(rh, atom)->n[0]);
 			}
-			for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-				molecule = rh->model.activemols[nact];
-				Ngorder  = (rh->model.input.accelerate_mols) ? rh->model.input.Ngorder : 0;
+			for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+				molecule = rh->model->activemols[nact];
+				Ngorder  = (rh->model->input.accelerate_mols) ? rh->model->input.Ngorder : 0;
 				NgFreeClear(rh, &moleculeState(rh, molecule)->Ng_nv);
-				moleculeState(rh, molecule)->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos.Nspace, rh->model.input.Ngdelay,
-															Ngorder, rh->model.input.Ngperiod, moleculeState(rh, molecule)->nv[0]);
+				moleculeState(rh, molecule)->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos->Nspace, rh->model->input.Ngdelay,
+															Ngorder, rh->model->input.Ngperiod, moleculeState(rh, molecule)->nv[0]);
 			}
 		} else if (dpopsmax < iterLimit) {
 			converged = TRUE;
@@ -240,12 +240,12 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			more    = FALSE;
 		}
 
-		if (rh->model.input.solve_ne == ITERATION)
+		if (rh->model->input.solve_ne == ITERATION)
 			RH_TRY_GOTO(status, cleanup,
 						Background(rh, analyze = TRUE, equilibria_only = FALSE));
 
-		if (rh->model.hydrostatic) {
-			if (!rh->model.atoms[0].active) {
+		if (rh->model->hydrostatic) {
+			if (!rh->model->atoms[0].active) {
 				status = Fail(rh, RH_E_INPUT, routineName, "Can only perform hydrostatic equilibrium"
 														   " for hydrogen active");
 				goto cleanup;
@@ -285,13 +285,13 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 	}
 
 cleanup:
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 		freeMatrixClear(rh, (void ***) &atomState(rh, atom)->Gamma);
 		NgFreeClear(rh, &atomState(rh, atom)->Ng_n);
 	}
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		molecule = rh->model.activemols[nact];
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		molecule = rh->model->activemols[nact];
 		freeMatrixClear(rh, (void ***) &moleculeState(rh, molecule)->Gamma);
 		NgFreeClear(rh, &moleculeState(rh, molecule)->Ng_nv);
 	}
@@ -373,19 +373,19 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 
 	if (redistribute) {
 		Nsolved = 0;
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			if (containsPRDline(rh, &rh->model.spectrum.as[nspect])) Nsolved++;
+		for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
+			if (containsPRDline(rh, &rh->model->spectrum.as[nspect])) Nsolved++;
 	} else
-		Nsolved = rh->model.spectrum.Nspect;
+		Nsolved = rh->model->spectrum.Nspect;
 	workSweep(rh, eval_operator, redistribute, Nsolved);
 
 	/* --- Zero out J in gas parcel's frame. The PRD sub-iterations
 		   re-solve only the wavelengths with a PRD line and keep the
 		   contributions of the other wavelengths (N-27) -- ---------- */
 
-	if (rh->solver.radiation.updateJ &&
-		rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX &&
-		rh->model.NPRDactive > 0) {
+	if (rh->solver->radiation.updateJ &&
+		rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX &&
+		rh->model->NPRDactive > 0) {
 		beginJgas(rh, redistribute);
 	}
 
@@ -449,11 +449,11 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 
 		/* --- Else call the solution for wavelengths sequentially -- --- */
 
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
+		for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
 			if (negTauFound(rh)) break; /* the sweep is void (N-40) */
 			RH_TRY(StopPoll(rh, RH_STOP_IN_SWEEP, "solveSpectrum"));
 			if (!redistribute ||
-				(redistribute && containsPRDline(rh, &rh->model.spectrum.as[nspect]))) {
+				(redistribute && containsPRDline(rh, &rh->model->spectrum.as[nspect]))) {
 				RH_TRY(Formal(rh, nspect, eval_operator, redistribute, &dJ));
 				if (dJ > dJmax) {
 					dJmax      = dJ;
@@ -470,9 +470,9 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 
 	mergeRates(rh, redistribute);
 
-	if (rh->solver.radiation.updateJ &&
-		rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX &&
-		rh->model.NPRDactive > 0)
+	if (rh->solver->radiation.updateJ &&
+		rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX &&
+		rh->model->NPRDactive > 0)
 		endJgas(rh, redistribute);
 
 	/* --- A wavelength whose total opacity was negative enough to
@@ -535,14 +535,14 @@ void *Formal_pthread(void *argument)
 	ti->lambda_max = -1;
 	ti->status     = RH_OK;
 
-	for (nspect = ti->nt; nspect < rh->model.spectrum.Nspect; nspect += ti->Nthreads) {
+	for (nspect = ti->nt; nspect < rh->model->spectrum.Nspect; nspect += ti->Nthreads) {
 		if (negTauFound(rh) || Failed(rh)) break; /* the sweep is void (N-40) */
 		if (ti->nt == 0) {
 			ti->status = StopPoll(rh, RH_STOP_IN_SWEEP, "solveSpectrum");
 			if (ti->status != RH_OK) break;
 		}
 		if (!ti->redistribute ||
-			(ti->redistribute && containsPRDline(rh, &rh->model.spectrum.as[nspect]))) {
+			(ti->redistribute && containsPRDline(rh, &rh->model->spectrum.as[nspect]))) {
 			ti->status = Formal(rh, nspect, ti->eval_operator, ti->redistribute, &dJ);
 			if (ti->status != RH_OK) break;
 			if (dJ > ti->dJmax) {

@@ -123,9 +123,9 @@ static char zeroList[] = "test_readers_XXXXXX";
 
 static rh_status lists(const char *atoms, const char *molecules)
 {
-	strcpy(rh->model.input.atoms_input, atoms);
-	strcpy(rh->model.input.molecules_input, molecules);
-	strcpy(rh->model.input.KuruczData, "none");
+	strcpy(rh->model->input.atoms_input, atoms);
+	strcpy(rh->model->input.molecules_input, molecules);
+	strcpy(rh->model->input.KuruczData, "none");
 	return readSpeciesLists(rh);
 }
 
@@ -251,8 +251,8 @@ static void testBuildAtom(void)
 
 	/* --- An element that is not in the table (none is) -- ---------- */
 
-	rh->model.Nelem    = 0;
-	rh->model.elements = NULL;
+	rh->model->Nelem    = 0;
+	rh->model->elements = NULL;
 	writeFile(noElement, ATOM_HEAD("XX"));
 	CHECK_OK(parseAtomFile(rh, noElement, FALSE, &pa));
 	initAtom(&atom);
@@ -264,14 +264,14 @@ static void testBuildAtom(void)
 	/* --- Hydrogen with its abundance: an active atom of two levels with
 		   a collision section --------------------------------------- */
 
-	hydrogen           = hydrogenElement();
-	rh->model.Nelem    = 1;
-	rh->model.elements = &hydrogen;
-	rh->atmos.Nspace   = 1;
-	rh->atmos.T        = T;
-	rh->atmos.vturb    = vturb;
-	rh->atmos.nHtot    = nHtot;
-	rh->run.Nthreads   = 1;
+	hydrogen            = hydrogenElement();
+	rh->model->Nelem    = 1;
+	rh->model->elements = &hydrogen;
+	rh->atmos->Nspace   = 1;
+	rh->atmos->T        = T;
+	rh->atmos->vturb    = vturb;
+	rh->atmos->nHtot    = nHtot;
+	rh->run.Nthreads    = 1;
 
 	snprintf(text, sizeof(text), "%sTEMP 2 5000. 10000.\nCE 1 0 1e-16 2e-16\nEND\n", ATOM_HEAD("H"));
 	writeFile(good, text);
@@ -310,11 +310,11 @@ static void testBuildAtom(void)
 	freeAtom(rh, &atom);
 	freeAtomRest(&atom);
 
-	rh->model.Nelem    = 0;
-	rh->model.elements = NULL;
-	rh->atmos.Nspace   = 0;
-	rh->atmos.T = rh->atmos.vturb = rh->atmos.nHtot = NULL;
-	rh->run.Nthreads                                = Nthreads;
+	rh->model->Nelem    = 0;
+	rh->model->elements = NULL;
+	rh->atmos->Nspace   = 0;
+	rh->atmos->T = rh->atmos->vturb = rh->atmos->nHtot = NULL;
+	rh->run.Nthreads                                   = Nthreads;
 	remove(noElement);
 	remove(good);
 	remove(nan);
@@ -342,16 +342,16 @@ static void testReadAtomicModels(void)
 	CHECK_OK(lists(list, zeroList));
 	expectError(readAtomicModels(rh), RH_E_STATE, "readAtomicModels",
 				"were not read: call rhReadData", nopen, "atoms: rhReadSpecies not called");
-	free(rh->model.atoms);
-	rh->model.atoms = NULL;
+	free(rh->model->atoms);
+	rh->model->atoms = NULL;
 	CHECK_OK(rhReadSpecies(rh));
-	CHECK(rh->model.files.species.Natom == 1 && !rh->model.files.species.atom[0].file.present &&
-			  rh->model.files.species.atom[0].file.err == ENOENT,
+	CHECK(rh->model->files.species.Natom == 1 && !rh->model->files.species.atom[0].file.present &&
+			  rh->model->files.species.atom[0].file.err == ENOENT,
 		  "%s", "atoms.input, model missing: recorded as absent");
 	expectError(readAtomicModels(rh), RH_E_DATA, "readAtomicModels",
 				"Unable to open inputfile " MISSING, nopen, "atoms.input, model missing");
-	free(rh->model.atoms);
-	rh->model.atoms = NULL;
+	free(rh->model->atoms);
+	rh->model->atoms = NULL;
 	remove(list);
 
 	/* --- A model atom file without its ID line: the parser's error
@@ -379,12 +379,12 @@ static void testReadAtomicModels(void)
 	writeFile(list, text);
 	CHECK_OK(lists(list, zeroList));
 	CHECK_OK(rhReadSpecies(rh));
-	rh->model.input.startJ = OLD_J;
+	rh->model->input.startJ = OLD_J;
 	expectError(readAtomicModels(rh), RH_E_INPUT, "readAtomicModels",
 				"a restart (STARTING_J = OLD_J) starts it", nopen, "restart, active atom not from old populations");
-	rh->model.input.startJ = NEW_J;
-	free(rh->model.atoms);
-	rh->model.atoms = NULL;
+	rh->model->input.startJ = NEW_J;
+	free(rh->model->atoms);
+	rh->model->atoms = NULL;
 	freeModelFiles(rh);
 	remove(list);
 	remove(calcium);
@@ -399,8 +399,8 @@ static void testReadAtomicModels(void)
 	CHECK_OK(rhReadSpecies(rh));
 	expectError(readAtomicModels(rh), RH_E_INPUT, "readAtomicModels",
 				"First atomic model is not hydrogen: CA", nopen, "atoms.input, CA first");
-	free(rh->model.atoms);
-	rh->model.atoms = NULL;
+	free(rh->model->atoms);
+	rh->model->atoms = NULL;
 	freeModelFiles(rh);
 	remove(list);
 	remove(calcium);
@@ -492,13 +492,13 @@ static void testReadMolecularModels(void)
 	CHECK_OK(lists(zeroList, list));
 	expectError(readMolecularModels(rh), RH_E_STATE, "readMolecularModels",
 				"were not read: call rhReadData", nopen, "molecules: rhReadSpecies not called");
-	free(rh->model.molecules);
-	rh->model.molecules = NULL;
+	free(rh->model->molecules);
+	rh->model->molecules = NULL;
 	CHECK_OK(rhReadSpecies(rh));
 	expectError(readMolecularModels(rh), RH_E_DATA, "readMolecularModels",
 				"Unable to open inputfile " MISSING, nopen, "molecules.input, model missing");
-	free(rh->model.molecules);
-	rh->model.molecules = NULL;
+	free(rh->model->molecules);
+	rh->model->molecules = NULL;
 	remove(list);
 
 	/* --- The first molecule is not H2 (a complete file) -- ---------- */
@@ -511,8 +511,8 @@ static void testReadMolecularModels(void)
 	CHECK_OK(rhReadSpecies(rh));
 	expectError(readMolecularModels(rh), RH_E_INPUT, "readMolecularModels",
 				"must be H2, not CO", nopen, "molecules.input, CO first");
-	free(rh->model.molecules);
-	rh->model.molecules = NULL;
+	free(rh->model->molecules);
+	rh->model->molecules = NULL;
 	freeModelFiles(rh);
 	remove(list);
 
@@ -536,8 +536,8 @@ static void testReadMolecularModels(void)
 		writeFile(list, text);
 		CHECK_OK(lists(zeroList, list));
 		CHECK_OK(rhReadSpecies(rh));
-		rh->model.Nelem    = (k == 0) ? 0 : 1;
-		rh->model.elements = (k == 0) ? NULL : &hydrogen;
+		rh->model->Nelem    = (k == 0) ? 0 : 1;
+		rh->model->elements = (k == 0) ? NULL : &hydrogen;
 		if (k == 0) {
 			expectError(readMolecularModels(rh), RH_E_DATA, "buildMolecule",
 						"Could not find element H  of molecule H2", nopen, "H2, element not in the table");
@@ -549,26 +549,26 @@ static void testReadMolecularModels(void)
 
 			CHECK(readMolecularModels(rh) == RH_OK, "H2 with its line list: %s",
 				  rh->error.message ? rh->error.message : "");
-			m = &rh->model.molecules[0];
+			m = &rh->model->molecules[0];
 			CHECK(m->Nrt == 1 && m->mrt[0].molecule == m && !m->mrt[0].polarizable && m->weight == 2 * 1.008 &&
-					  rh->model.H2 == m && m->initial_solution == LTE_POPULATIONS && m->pt_index[0] == 0 &&
-					  rh->model.molecules[0].Nelement == 1 && hydrogen.Nmolecule == 1 &&
-					  rh->model.files.species.molecule[0].file.path == NULL,
+					  rh->model->H2 == m && m->initial_solution == LTE_POPULATIONS && m->pt_index[0] == 0 &&
+					  rh->model->molecules[0].Nelement == 1 && hydrogen.Nmolecule == 1 &&
+					  rh->model->files.species.molecule[0].file.path == NULL,
 				  "%s", "H2 built from the parsed molecule: lines, weight, aliases, the parse freed");
 			free(hydrogen.mol_index);
 			hydrogen.mol_index = NULL;
 		}
-		freeMolecule(rh, &rh->model.molecules[0]);
-		free(rh->model.molecules);
-		rh->model.molecules = NULL;
+		freeMolecule(rh, &rh->model->molecules[0]);
+		free(rh->model->molecules);
+		rh->model->molecules = NULL;
 		freeModelFiles(rh);
 		remove(list);
 		remove(h2);
 	}
 	remove(lines);
 	remove(co);
-	rh->model.Nelem    = 0;
-	rh->model.elements = NULL;
+	rh->model->Nelem    = 0;
+	rh->model->elements = NULL;
 }
 
 /* --- NON_ICE (B-105, Q-74 b): the program reads the bytes of the
@@ -585,19 +585,19 @@ static void testNonIce(void)
 	static double   n[NI_NMOL][NI_NSPACE], nHmin[NI_NSPACE];
 	char            file[]     = "test_readers_XXXXXX";
 	int             nopen      = openFds(), m, k;
-	double         *nHminSaved = rh->solver.nHmin;
-	const NonIce   *ni         = &rh->model.files.species.nonIce;
+	double         *nHminSaved = rh->solver->nHmin;
+	const NonIce   *ni         = &rh->model->files.species.nonIce;
 	FILE           *fp;
 
 	/* --- A model of two molecules, written by writeMolecules -- ------ */
 
-	free(rh->solver.species.molecules); /* readMolecularModels made records for its own list */
-	rh->solver.species.molecules = (MoleculeState *) calloc(NI_NMOL, sizeof(MoleculeState));
-	rh->solver.species.Nmolecule = NI_NMOL;
-	rh->model.Nmolecule          = NI_NMOL;
-	rh->model.molecules          = mol;
-	rh->atmos.Nspace             = NI_NSPACE;
-	rh->solver.nHmin             = nHmin;
+	free(rh->solver->species.molecules); /* readMolecularModels made records for its own list */
+	rh->solver->species.molecules = (MoleculeState *) calloc(NI_NMOL, sizeof(MoleculeState));
+	rh->solver->species.Nmolecule = NI_NMOL;
+	rh->model->Nmolecule          = NI_NMOL;
+	rh->model->molecules          = mol;
+	rh->atmos->Nspace             = NI_NSPACE;
+	rh->solver->nHmin             = nHmin;
 	for (m = 0; m < NI_NMOL; m++) {
 		snprintf(mol[m].ID, sizeof(mol[m].ID), "%s", (m == 0) ? "H2" : "CO");
 		mol[m].index                  = m;
@@ -613,10 +613,10 @@ static void testNonIce(void)
 	writeFile(file, "");
 	CHECK_OK(writeMolecules(rh, file));
 
-	rh->model.input.NonICE = TRUE;
-	snprintf(rh->model.input.nonIceFile, sizeof(rh->model.input.nonIceFile), "%s", file);
+	rh->model->input.NonICE = TRUE;
+	snprintf(rh->model->input.nonIceFile, sizeof(rh->model->input.nonIceFile), "%s", file);
 	CHECK_OK(rhReadSpecies(rh));
-	CHECK(rh->model.files.species.nonIceFile.file.present && rh->model.files.species.nonIceFile.size > 0, "%s",
+	CHECK(rh->model->files.species.nonIceFile.file.present && rh->model->files.species.nonIceFile.size > 0, "%s",
 		  "NON_ICE file: the bytes are read");
 	CHECK(!ni->parsed, "%s", "NON_ICE file: not decoded before the atmosphere");
 
@@ -651,14 +651,14 @@ static void testNonIce(void)
 
 	/* --- The file is for this atmosphere and this set of molecules -- */
 
-	rh->atmos.Nspace = NI_NSPACE + 1;
+	rh->atmos->Nspace = NI_NSPACE + 1;
 	expectError(applyNonIce(rh), RH_E_DATA, "applyNonIce", "decoded for an atmosphere of 3 points", nopen,
 				"NON_ICE, another atmosphere");
-	rh->atmos.Nspace    = NI_NSPACE;
-	rh->model.Nmolecule = 1;
+	rh->atmos->Nspace    = NI_NSPACE;
+	rh->model->Nmolecule = 1;
 	expectError(applyNonIce(rh), RH_E_DATA, "applyNonIce", "holds 2 molecules, the model has 1", nopen,
 				"NON_ICE, another set of molecules");
-	rh->model.Nmolecule = NI_NMOL;
+	rh->model->Nmolecule = NI_NMOL;
 
 	/* --- Bytes after the last array are ignored; a file that ends
 		   early is an error of the decoder, not of the application -- */
@@ -672,7 +672,7 @@ static void testNonIce(void)
 	CHECK_OK(rhReadSpecies(rh));
 	CHECK_OK(parseNonIce(rh));
 	CHECK(ni->parsed && ni->nHmin[2] == 3.0e5 + 1.0, "%s", "NON_ICE file with trailing bytes");
-	CHECK(truncate(file, (off_t) rh->model.files.species.nonIceFile.size - 16 - 8) == 0, "%s", "truncate");
+	CHECK(truncate(file, (off_t) rh->model->files.species.nonIceFile.size - 16 - 8) == 0, "%s", "truncate");
 	CHECK_OK(rhReadSpecies(rh));
 	expectError(parseNonIce(rh), RH_E_DATA, "readMolecules", "Unable to read from input file test_readers_", nopen,
 				"NON_ICE file too short");
@@ -681,26 +681,26 @@ static void testNonIce(void)
 	/* --- Absent (rule R): recorded at read time, an error where the
 		   background needs it, with the text of the old reader; not named -- */
 
-	strcpy(rh->model.input.nonIceFile, MISSING);
+	strcpy(rh->model->input.nonIceFile, MISSING);
 	CHECK_OK(rhReadSpecies(rh));
-	CHECK(!rh->model.files.species.nonIceFile.file.present && rh->model.files.species.nonIceFile.file.err == ENOENT, "%s",
+	CHECK(!rh->model->files.species.nonIceFile.file.present && rh->model->files.species.nonIceFile.file.err == ENOENT, "%s",
 		  "NON_ICE file missing: recorded as absent, errno ENOENT");
 	CHECK_OK(parseNonIce(rh));
 	expectError(applyNonIce(rh), RH_E_DATA, "applyNonIce", "Unable to open intput file " MISSING, nopen,
 				"NON_ICE file missing");
-	rh->model.input.nonIceFile[0] = '\0';
+	rh->model->input.nonIceFile[0] = '\0';
 	CHECK_OK(rhReadSpecies(rh));
 	expectError(applyNonIce(rh), RH_E_STATE, "applyNonIce", "none is named", nopen, "NON_ICE file not named");
 
 	freeModelFiles(rh);
-	rh->model.input.NonICE = FALSE;
-	rh->model.Nmolecule    = 0;
-	rh->model.molecules    = NULL;
-	rh->atmos.Nspace       = 0;
-	rh->solver.nHmin       = nHminSaved;
-	free(rh->solver.species.molecules);
-	rh->solver.species.molecules = NULL;
-	rh->solver.species.Nmolecule = 0;
+	rh->model->input.NonICE = FALSE;
+	rh->model->Nmolecule    = 0;
+	rh->model->molecules    = NULL;
+	rh->atmos->Nspace       = 0;
+	rh->solver->nHmin       = nHminSaved;
+	free(rh->solver->species.molecules);
+	rh->solver->species.molecules = NULL;
+	rh->solver->species.Nmolecule = 0;
 	remove(file);
 }
 
@@ -783,9 +783,9 @@ static void testReadLists(void)
 		   not open is an error --                      -------------- */
 
 	writeFile(kurucz, "# line lists\n\n  one.dat\n#two.dat\n\tthree.dat  \n");
-	strcpy(rh->model.input.atoms_input, zeroList);
-	strcpy(rh->model.input.molecules_input, zeroList);
-	strcpy(rh->model.input.KuruczData, kurucz);
+	strcpy(rh->model->input.atoms_input, zeroList);
+	strcpy(rh->model->input.molecules_input, zeroList);
+	strcpy(rh->model->input.KuruczData, kurucz);
 	CHECK_OK(readSpeciesLists(rh));
 	CHECK(rh->options.kurucz.named && rh->options.kurucz.count == 2 &&
 			  !strcmp(rh->options.kurucz.file[0], "one.dat") &&
@@ -797,15 +797,15 @@ static void testReadLists(void)
 	remove(kurucz);
 	strcpy(kurucz, "test_readers_XXXXXX");
 	writeFile(kurucz, "# nothing\n");
-	strcpy(rh->model.input.KuruczData, kurucz);
+	strcpy(rh->model->input.KuruczData, kurucz);
 	CHECK_OK(readSpeciesLists(rh));
 	CHECK(rh->options.kurucz.named && rh->options.kurucz.count == 0,
 		  "lists: a comment-only Kurucz list is still named");
 	remove(kurucz);
-	strcpy(rh->model.input.KuruczData, MISSING);
+	strcpy(rh->model->input.KuruczData, MISSING);
 	expectError(readSpeciesLists(rh), RH_E_DATA, "readKuruczLines",
 				"Unable to open input file " MISSING, nopen, "Kurucz list missing");
-	strcpy(rh->model.input.KuruczData, "none");
+	strcpy(rh->model->input.KuruczData, "none");
 	CHECK_OK(readSpeciesLists(rh));
 	CHECK(!rh->options.kurucz.named, "lists: KURUCZ_DATA = none is not named");
 	optionsFree(rh);
@@ -820,62 +820,62 @@ static void testReadAbundance(void)
 		   a2): one that cannot be opened is recorded as absent, and
 		   readAbundance fails where it needs it -- ---------------- */
 
-	strcpy(rh->model.input.abund_input, MISSING);
+	strcpy(rh->model->input.abund_input, MISSING);
 	CHECK_OK(rhReadModelFiles(rh));
-	CHECK(!rh->model.files.abund.file.present && rh->model.files.abund.file.err == ENOENT, "%s",
+	CHECK(!rh->model->files.abund.file.present && rh->model->files.abund.file.err == ENOENT, "%s",
 		  "abundance file missing: recorded as absent, errno ENOENT");
 	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"Unable to open input file " MISSING, nopen, "abundance file missing");
-	free(rh->model.elements);
-	rh->model.elements = NULL;
-	rh->model.Nelem    = 0;
+	free(rh->model->elements);
+	rh->model->elements = NULL;
+	rh->model->Nelem    = 0;
 
-	rh->model.input.abund_input[0] = '\0';
+	rh->model->input.abund_input[0] = '\0';
 	CHECK_OK(rhReadModelFiles(rh));
 	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"No abundance file named (abundances.file)", nopen, "abundance file not named");
-	free(rh->model.elements);
-	rh->model.elements = NULL;
-	rh->model.Nelem    = 0;
+	free(rh->model->elements);
+	rh->model->elements = NULL;
+	rh->model->Nelem    = 0;
 
 	/* --- A line without two items is an error at read time -- ----- */
 
 	writeFile(abund, "H 12.00\nHE\n");
-	strcpy(rh->model.input.abund_input, abund);
+	strcpy(rh->model->input.abund_input, abund);
 	expectError(rhReadModelFiles(rh), RH_E_DATA, "readAbundTable",
 				"Unable to read input file", nopen, "abundance line with one item");
-	CHECK(!rh->model.files.abund.file.present && rh->model.files.abund.N == 0, "%s",
+	CHECK(!rh->model->files.abund.file.present && rh->model->files.abund.N == 0, "%s",
 		  "malformed abundance file: not present");
 	remove(abund);
 
 	strcpy(abund, "test_readers_XXXXXX");
 	writeFile(abund, "H 12.00\n");
-	strcpy(rh->model.input.abund_input, abund);
+	strcpy(rh->model->input.abund_input, abund);
 	/* --- rhReadData records a partition function file that cannot be
 		   opened as absent (rule R of Q-74); readAbundance fails where it
 		   needs it, with the message of the old reader -- --------- */
 
-	strcpy(rh->model.input.pfData, MISSING);
+	strcpy(rh->model->input.pfData, MISSING);
 	CHECK_OK(rhReadData(rh));
-	CHECK(!rh->tables.pf.file.present && rh->tables.pf.file.err == ENOENT, "%s",
+	CHECK(!rh->tables->pf.file.present && rh->tables->pf.file.err == ENOENT, "%s",
 		  "pf file missing: recorded as absent, errno ENOENT");
 	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"Unable to open input file " MISSING " for partition function data", nopen,
 				"partition-function file missing");
-	free(rh->model.elements);
-	rh->model.elements = NULL;
-	rh->model.Nelem    = 0;
+	free(rh->model->elements);
+	rh->model->elements = NULL;
+	rh->model->Nelem    = 0;
 
 	/* --- Not named: the failure names the table and the key -- --- */
 
-	rh->model.input.pfData[0] = '\0';
+	rh->model->input.pfData[0] = '\0';
 	CHECK_OK(rhReadData(rh));
 	expectError(readAbundance(rh), RH_E_DATA, "readAbundance",
 				"No Kurucz partition function table named (data.kurucz_pf)", nopen,
 				"partition-function file not named");
-	free(rh->model.elements);
-	rh->model.elements = NULL;
-	rh->model.Nelem    = 0;
+	free(rh->model->elements);
+	rh->model->elements = NULL;
+	rh->model->Nelem    = 0;
 	remove(abund);
 
 	/* --- A file that opens and does not parse is an error at read
@@ -885,39 +885,39 @@ static void testReadAbundance(void)
 		char pf[] = "test_readers_XXXXXX";
 
 		writeFile(pf, "not a partition function table, too short");
-		strcpy(rh->model.input.pfData, pf);
+		strcpy(rh->model->input.pfData, pf);
 		expectError(rhReadData(rh), RH_E_DATA, "readPartitionTable",
 					"Unable to read partition function data from test_readers_", nopen,
 					"partition-function file malformed");
-		CHECK(!rh->tables.pf.file.present, "%s", "malformed pf file: not present");
+		CHECK(!rh->tables->pf.file.present, "%s", "malformed pf file: not present");
 		remove(pf);
 	}
 
 	/* --- The real table parses; the copies readAbundance makes are
 		   its own, scaled; the table stays as read -- ------------ */
 
-	strcpy(rh->model.input.pfData, RH_SOURCE_DIR "/Atoms/pf_Kurucz.input");
+	strcpy(rh->model->input.pfData, RH_SOURCE_DIR "/Atoms/pf_Kurucz.input");
 	CHECK_OK(rhReadData(rh));
-	CHECK(rh->tables.pf.file.present && rh->tables.pf.Npf == 201 && rh->tables.pf.Nelem == 99,
-		  "pf table: present %d, Npf %d, Nelem %d", rh->tables.pf.file.present, rh->tables.pf.Npf,
-		  rh->tables.pf.Nelem);
+	CHECK(rh->tables->pf.file.present && rh->tables->pf.Npf == 201 && rh->tables->pf.Nelem == 99,
+		  "pf table: present %d, Npf %d, Nelem %d", rh->tables->pf.file.present, rh->tables->pf.Npf,
+		  rh->tables->pf.Nelem);
 	{
-		double pf00 = rh->tables.pf.pf[0][0][0];
+		double pf00 = rh->tables->pf.pf[0][0][0];
 
 		strcpy(abund, "test_readers_XXXXXX");
 		writeFile(abund, "# comment\nH 12.00\nhe 10.93\n\nHE 11.00\nXX 1.0\n");
-		strcpy(rh->model.input.abund_input, abund);
+		strcpy(rh->model->input.abund_input, abund);
 		CHECK_OK(rhReadModelFiles(rh));
-		CHECK(rh->model.files.abund.file.present && rh->model.files.abund.N == 4 &&
-				  !strcmp(rh->model.files.abund.entry[0].ID, "H ") &&
-				  !strcmp(rh->model.files.abund.entry[1].ID, "HE") &&
-				  rh->model.files.abund.entry[2].value == 11.0,
+		CHECK(rh->model->files.abund.file.present && rh->model->files.abund.N == 4 &&
+				  !strcmp(rh->model->files.abund.entry[0].ID, "H ") &&
+				  !strcmp(rh->model->files.abund.entry[1].ID, "HE") &&
+				  rh->model->files.abund.entry[2].value == 11.0,
 			  "%s", "abundance entries: file order, upper case, padded");
 		CHECK_OK(readAbundance(rh));
-		CHECK(fabs(rh->model.elements[1].abund - 0.1) < 1e-15, "%s",
+		CHECK(fabs(rh->model->elements[1].abund - 0.1) < 1e-15, "%s",
 			  "the last entry for an element wins, on the DEX scale");
-		CHECK(rh->tables.pf.pf[0][0][0] == pf00, "%s", "the partition table is not scaled");
-		CHECK(rh->model.elements[0].pf[0][0] == log(pf00), "%s", "the copy is the log of the table");
+		CHECK(rh->tables->pf.pf[0][0][0] == pf00, "%s", "the partition table is not scaled");
+		CHECK(rh->model->elements[0].pf[0][0] == log(pf00), "%s", "the copy is the log of the table");
 		remove(abund);
 	}
 	freeModel(rh);
@@ -943,9 +943,9 @@ static void testBarklem(void)
 	CHECK(t.file.present && t.bs.N1 == BARKLEM_SP_NS && t.bs.N2 == BARKLEM_SP_NP, "%s",
 		  "Barklem s-p table read");
 	CHECK(t.bs.neff1[1] - t.bs.neff1[0] > 0.0999 && t.bs.cross[0][0] > 0.0, "%s", "Barklem s-p grid and values");
-	rh->tables.barklem[SP] = t;
+	rh->tables->barklem[SP] = t;
 	CHECK_OK(getBarklemTable(rh, SP, "test", &bs));
-	CHECK(bs == &rh->tables.barklem[SP].bs, "%s", "getBarklemTable gives the table");
+	CHECK(bs == &rh->tables->barklem[SP].bs, "%s", "getBarklemTable gives the table");
 
 	writeFile(bad, "h1\nh2\nh3\n1.0 2.0\n");
 	expectError(readBarklemTable(rh, PD, bad, &t), RH_E_DATA, "readBarklemTable",
@@ -955,10 +955,10 @@ static void testBarklem(void)
 
 	/* --- Absent where needed: named (the old text) and not named -- */
 
-	snprintf(rh->tables.barklem[PD].file.path, sizeof(rh->tables.barklem[PD].file.path), "%s", MISSING);
+	snprintf(rh->tables->barklem[PD].file.path, sizeof(rh->tables->barklem[PD].file.path), "%s", MISSING);
 	expectError(getBarklemTable(rh, PD, "test", &bs), RH_E_DATA, "test",
 				"Unable to open input file " MISSING, nopen, "Barklem table named, absent");
-	rh->tables.barklem[DF].file.path[0] = '\0';
+	rh->tables->barklem[DF].file.path[0] = '\0';
 	expectError(getBarklemTable(rh, DF, "test", &bs), RH_E_DATA, "test",
 				"No Barklem d-f table named (data.barklem_df)", nopen, "Barklem table not named");
 	freeTablesData(rh);

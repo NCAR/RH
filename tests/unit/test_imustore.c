@@ -209,15 +209,15 @@ int main(void)
 	imuStoreDestroy(&a);
 	imuStoreDestroy(&b);
 
-	CHECK(rh->solver.factories.imu == NULL, "%s", "a state has a factory before the program makes it");
+	CHECK(rh->solver->factories.imu == NULL, "%s", "a state has a factory before the program makes it");
 	CHECK_OK(rhAttachStores(rh));
-	CHECK(rh->solver.factories.imu != NULL, "%s", "rhAttachStores gave no factory");
-	if (rh->solver.factories.imu != NULL) {
-		a = rh->solver.factories.imu();
+	CHECK(rh->solver->factories.imu != NULL, "%s", "rhAttachStores gave no factory");
+	if (rh->solver->factories.imu != NULL) {
+		a = rh->solver->factories.imu();
 		CHECK(!strcmp(a->ops->name, "file"), "%s", "the factory makes another flavour");
 		imuStoreDestroy(&a);
 	}
-	storeDestroy(&rh->solver.background.store);
+	storeDestroy(&rh->solver->background.store);
 
 	unlink("Imu_test.dat");
 	unlink("Imu_test_b.dat");

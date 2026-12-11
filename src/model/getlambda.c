@@ -62,8 +62,8 @@ rh_status getLambda(RHState *rh, AtomicLine *line)
 
 		   --                                            -------------- */
 
-	if ((rh->model.input.grid_polarized && line->polarizable) ||
-		rh->model.input.grid_moving ||
+	if ((rh->model->input.grid_polarized && line->polarizable) ||
+		rh->model->input.grid_moving ||
 		line->Ncomponent > 1) {
 		line->symmetric = FALSE;
 	}
@@ -105,7 +105,7 @@ rh_status getLambda(RHState *rh, AtomicLine *line)
 			   First, get characteristic Zeeman splitting -- ------------ */
 
 		qB_char = g_Lande_eff * (Q_ELECTRON / (4.0 * PI * M_ELECTRON)) *
-				  (line->lambda0 * NM_TO_M) * rh->atmos.B_char / rh->model.vmicro_char;
+				  (line->lambda0 * NM_TO_M) * rh->atmos->B_char / rh->model->vmicro_char;
 
 		if (qB_char / 2.0 >= line->qcore) {
 			Warning(rh, routineName, "Characteristic Zeeman splitting qB_char (= %f) >= 2.0*qcore for "
@@ -126,7 +126,7 @@ rh_status getLambda(RHState *rh, AtomicLine *line)
 	}
 	/* --- Store absolute wavelength rather than differences -- ----- */
 
-	q_to_lambda = line->lambda0 * (rh->model.vmicro_char / CLIGHT);
+	q_to_lambda = line->lambda0 * (rh->model->vmicro_char / CLIGHT);
 
 	if (line->symmetric) {
 		line->Nlambda = Nlambda;
@@ -189,8 +189,8 @@ static bool_t blueHalfOverlap(RHState *rh, const AtomicLine *line, const double 
 	for (la = 0; la < Nextra; la++)
 		if (inBlueHalf(extra[la], lo, hi)) return TRUE;
 
-	for (n = 0; n < rh->model.Natom; n++) {
-		Atom *atom = &rh->model.atoms[n];
+	for (n = 0; n < rh->model->Natom; n++) {
+		Atom *atom = &rh->model->atoms[n];
 
 		if (!atom->active) continue;
 		for (kr = 0; kr < atom->Ncont; kr++) {
@@ -212,8 +212,8 @@ static bool_t blueHalfOverlap(RHState *rh, const AtomicLine *line, const double 
 				if (inBlueHalf(other->lambda[la], lo, hi)) return TRUE;
 		}
 	}
-	for (n = 0; n < rh->model.Nmolecule; n++) {
-		Molecule *molecule = &rh->model.molecules[n];
+	for (n = 0; n < rh->model->Nmolecule; n++) {
+		Molecule *molecule = &rh->model->molecules[n];
 
 		if (!molecule->active) continue;
 		for (kr = 0; kr < molecule->Nrt; kr++) {
@@ -234,8 +234,8 @@ rh_status asymmetricBlends(RHState *rh, const double *extra, int Nextra, int *Nc
 	*Nchanged = 0;
 	do {
 		changed = FALSE;
-		for (n = 0; n < rh->model.Natom; n++) {
-			Atom *atom = &rh->model.atoms[n];
+		for (n = 0; n < rh->model->Natom; n++) {
+			Atom *atom = &rh->model->atoms[n];
 
 			if (!atom->active) continue;
 			for (kr = 0; kr < atom->Nline; kr++) {
@@ -426,13 +426,13 @@ int mirrorQuadrature(RHState *rh)
 	SymmetricLine *A;
 	QuadTransition T;
 
-	for (n = 0; n < rh->model.Nactiveatom; n++) Nmax += rh->model.activeatoms[n]->Nline;
-	for (n = 0; n < rh->model.Nactivemol; n++) Nmax += rh->model.activemols[n]->Nrt;
+	for (n = 0; n < rh->model->Nactiveatom; n++) Nmax += rh->model->activeatoms[n]->Nline;
+	for (n = 0; n < rh->model->Nactivemol; n++) Nmax += rh->model->activemols[n]->Nrt;
 	if (Nmax == 0) return 0;
 
 	A = (SymmetricLine *) mallocOrAbort(Nmax * sizeof(SymmetricLine));
-	for (n = 0; n < rh->model.Nactiveatom; n++) {
-		Atom *atom = rh->model.activeatoms[n];
+	for (n = 0; n < rh->model->Nactiveatom; n++) {
+		Atom *atom = rh->model->activeatoms[n];
 
 		for (kr = 0; kr < atom->Nline; kr++) {
 			AtomicLine *line = &atom->line[kr];
@@ -443,8 +443,8 @@ int mirrorQuadrature(RHState *rh)
 			NA++;
 		}
 	}
-	for (n = 0; n < rh->model.Nactivemol; n++) {
-		Molecule *molecule = rh->model.activemols[n];
+	for (n = 0; n < rh->model->Nactivemol; n++) {
+		Molecule *molecule = rh->model->activemols[n];
 
 		for (kr = 0; kr < molecule->Nrt; kr++) {
 			MolecularLine *mrt = &molecule->mrt[kr];
@@ -457,8 +457,8 @@ int mirrorQuadrature(RHState *rh)
 	}
 
 	if (NA > 0) {
-		for (n = 0; n < rh->model.Nactiveatom; n++) {
-			Atom *atom = rh->model.activeatoms[n];
+		for (n = 0; n < rh->model->Nactiveatom; n++) {
+			Atom *atom = rh->model->activeatoms[n];
 
 			for (kr = 0; kr < atom->Nline; kr++) {
 				AtomicLine *line = &atom->line[kr];
@@ -479,8 +479,8 @@ int mirrorQuadrature(RHState *rh)
 				NT += (Ngap > 0);
 			}
 		}
-		for (n = 0; n < rh->model.Nactivemol; n++) {
-			Molecule *molecule = rh->model.activemols[n];
+		for (n = 0; n < rh->model->Nactivemol; n++) {
+			Molecule *molecule = rh->model->activemols[n];
 
 			for (kr = 0; kr < molecule->Nrt; kr++) {
 				MolecularLine *mrt = &molecule->mrt[kr];

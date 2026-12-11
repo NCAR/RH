@@ -49,10 +49,10 @@ int main(void)
 	moleculeState(rh, &CH)->n = nCH;
 	CHECK(moleculeState(rh, &OH)->n == n && moleculeState(rh, &CH)->n == nCH,
 		  "OH and CH have records of their own");
-	rh->model.OH     = &OH;
-	rh->model.CH     = &CH;
-	rh->atmos.Nspace = NT;
-	rh->atmos.T      = (double *) T;
+	rh->model->OH     = &OH;
+	rh->model->CH     = &CH;
+	rh->atmos->Nspace = NT;
+	rh->atmos->T      = (double *) T;
 
 	for (m = 0; m < 2; m++) {
 		bool_t (*bf)(RHState *, double, double *, double *) = m ? CH_bf_opac : OH_bf_opac;

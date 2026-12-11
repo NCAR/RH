@@ -20,7 +20,7 @@
 
 rh_status rhOutputPath(RHState *rh, const char *who, const char *name, char *path, size_t size)
 {
-	const char *dir = rh->model.input.outputDir;
+	const char *dir = rh->model->input.outputDir;
 	int         n;
 
 	/* --- No directory, or the working directory itself ("." and "./"):
@@ -45,7 +45,7 @@ rh_status rhCheckOutputDir(RHState *rh)
 {
 	const char routineName[] = "rhCheckOutputDir";
 
-	const char *dir = rh->model.input.outputDir;
+	const char *dir = rh->model->input.outputDir;
 	struct stat st;
 
 	/* --- No directory: the working directory, which a run that cannot
@@ -90,10 +90,10 @@ void legacyOutputNames(RHState *rh)
 		   hybrid PRD (J_FILE is required). A TOML configuration says it
 		   in [output] -- ------------------------------------------- */
 
-	rh->model.input.outputDir[0] = '\0';
-	snprintf(rh->model.input.JgasFile, sizeof(rh->model.input.JgasFile), "%s", "Jgas.dat");
-	rh->model.input.outputMetals    = TRUE;
-	rh->model.input.outputMolecules = TRUE;
-	rh->model.input.outputBRS       = TRUE;
+	rh->model->input.outputDir[0] = '\0';
+	snprintf(rh->model->input.JgasFile, sizeof(rh->model->input.JgasFile), "%s", "Jgas.dat");
+	rh->model->input.outputMetals    = TRUE;
+	rh->model->input.outputMolecules = TRUE;
+	rh->model->input.outputBRS       = TRUE;
 }
 /* ------- end ---------------------------- legacyOutputNames.c ---- */

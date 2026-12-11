@@ -12,7 +12,7 @@
 	   program (and tests/unit/globals.c) makes the one instance
 	   with rhStateCreate and a pointer rh to it, and passes rh to the
 	   library: the functions that use the state take it as their
-	   first parameter, RHState *rh, as in rh->atmos.T (Q-49). There is
+	   first parameter, RHState *rh, as in rh->atmos->T (Q-49). There is
 	   no global: the library cannot reach a state it was not given.
 
 	 - The type of the geometry differs per geometry (geometry.h in
@@ -21,7 +21,7 @@
 
 	   And what the modules kept in static variables for the length of
 	   a run (Q-46): one part per module, of a type declared in the
-	   module's header, in the solver: rh->solver.outer, rh->solver.opacity
+	   module's header, in the solver: rh->solver->outer, rh->solver->opacity
 	   and so on. Their initial values are
 	   in the module's <MODULE>_STATE_INIT; the others start at zero.
 	   The physics tables are the state's own since Q-74 (rh->tables).
@@ -41,7 +41,7 @@
 	   lists them).
 
 	 - The atmosphere (Q-68, part 3): rh->atmos holds what is read for
-	   a column, and rh->atmos.grid its grid (velocities, boundary
+	   a column, and rh->atmos->grid its grid (velocities, boundary
 	   radiation, in 1-D the depth scales). n_e, n_Htot and the 1-D
 	   depth scales are still written in place (docs/changes/
 	   Q-68-3.md).
@@ -144,17 +144,17 @@ typedef struct {
 } RHRun;
 
 typedef struct RHState {
-	RHRun    run;
-	RHModel  model;
-	RHAtmos  atmos;
-	RHSolver solver;
+	RHRun     run;
+	RHModel  *model;
+	RHAtmos  *atmos;
+	RHSolver *solver;
 
 	/* --- The physics tables (Q-74 a, tables.h): read by the program
 		   before the model is built, freed with the state (freeRun).
 		   Phase 6 makes them the shared, reference-counted rh_tables
 		   of LIBRARY 3.1 -- ---------------------------------------- */
 
-	RHTables tables;
+	RHTables *tables;
 
 	/* --- Not one of the three parts: the program's environment
 		   (Q-68 leaves them here) --                  -------------- */
@@ -179,11 +179,11 @@ typedef struct RHState {
 static inline AtomState *atomState(RHState *rh, const Atom *atom)
 {
 #ifndef NDEBUG
-	RH_ASSERT(rh, atom->index >= 0 && atom->index < rh->solver.species.Natom, "atomState",
+	RH_ASSERT(rh, atom->index >= 0 && atom->index < rh->solver->species.Natom, "atomState",
 			  "atom %s has no solver record (index %d of %d)", atom->ID, atom->index,
-			  rh->solver.species.Natom);
+			  rh->solver->species.Natom);
 #endif
-	return &rh->solver.species.atoms[atom->index];
+	return &rh->solver->species.atoms[atom->index];
 }
 
 static inline TransitionState *lineState(RHState *rh, const AtomicLine *line)
@@ -207,11 +207,11 @@ static inline TransitionState *continuumState(RHState *rh, const AtomicContinuum
 static inline MoleculeState *moleculeState(RHState *rh, const Molecule *molecule)
 {
 #ifndef NDEBUG
-	RH_ASSERT(rh, molecule->index >= 0 && molecule->index < rh->solver.species.Nmolecule,
+	RH_ASSERT(rh, molecule->index >= 0 && molecule->index < rh->solver->species.Nmolecule,
 			  "moleculeState", "molecule %s has no solver record (index %d of %d)",
-			  molecule->ID, molecule->index, rh->solver.species.Nmolecule);
+			  molecule->ID, molecule->index, rh->solver->species.Nmolecule);
 #endif
-	return &rh->solver.species.molecules[molecule->index];
+	return &rh->solver->species.molecules[molecule->index];
 }
 
 static inline MolLineState *molLineState(RHState *rh, const MolecularLine *mrt)
@@ -226,11 +226,11 @@ static inline MolLineState *molLineState(RHState *rh, const MolecularLine *mrt)
 static inline ElementState *elementState(RHState *rh, const Element *element)
 {
 #ifndef NDEBUG
-	RH_ASSERT(rh, element->index >= 0 && element->index < rh->solver.species.Nelem, "elementState",
+	RH_ASSERT(rh, element->index >= 0 && element->index < rh->solver->species.Nelem, "elementState",
 			  "element %s has no solver record (index %d of %d)", element->ID,
-			  element->index, rh->solver.species.Nelem);
+			  element->index, rh->solver->species.Nelem);
 #endif
-	return &rh->solver.species.elements[element->index];
+	return &rh->solver->species.elements[element->index];
 }
 
 /* --- The Stokes mode the solve uses: the configured STOKES_MODE, or
@@ -239,7 +239,7 @@ static inline ElementState *elementState(RHState *rh, const Element *element)
 
 static inline enum StokesMode stokesMode(const RHState *rh)
 {
-	return (rh->solver.radiation.stokesFull) ? FULL_STOKES : rh->model.input.StokesMode;
+	return (rh->solver->radiation.stokesFull) ? FULL_STOKES : rh->model->input.StokesMode;
 }
 
 /* --- The making of a state (Q-85): rhStateCreate allocates the state

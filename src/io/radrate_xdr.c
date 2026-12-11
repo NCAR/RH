@@ -37,8 +37,8 @@ bool_t radrateRestartNeeded(RHState *rh, const Atom *atom)
 		   without RADRATE_OUTPUT only of an atom that has PRD lines, as
 		   the file is written (writeRadRate) -- ------------------- */
 
-	return rh->model.NPRDactive > 0 && rh->model.input.startJ == OLD_J && atom->active &&
-		   !(!strcmp(rh->model.input.radrateFile, "none") && atom->Nprd == 0);
+	return rh->model->NPRDactive > 0 && rh->model->input.startJ == OLD_J && atom->active &&
+		   !(!strcmp(rh->model->input.radrateFile, "none") && atom->Nprd == 0);
 }
 
 rh_status restoreRadRate(RHState *rh, Atom *atom)
@@ -46,7 +46,7 @@ rh_status restoreRadRate(RHState *rh, Atom *atom)
 	const char routineName[] = "restoreRadRate";
 
 	register int  kr;
-	size_t        Nspace = (size_t) rh->atmos.Nspace;
+	size_t        Nspace = (size_t) rh->atmos->Nspace;
 	const double *from   = atom->radrate_restart;
 
 	if (from == NULL && atom->Nprd == 0) return RH_OK; /* a TOML restart names the rates of atoms with PRD lines only */

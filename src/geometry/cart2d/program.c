@@ -22,7 +22,7 @@
 
 static int rayColumns_2D(RHState *rh)
 {
-	return rh->atmos.N[0];
+	return rh->atmos->N[0];
 }
 
 static void rayFileName_2D(const RayOptions *ray, char *name, size_t size)

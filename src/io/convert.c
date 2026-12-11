@@ -142,7 +142,7 @@ static bool_t isSet(const Conv *C, const char *legacy)
 
 static const char *solverKeyword(const RHState *rh)
 {
-	switch (rh->model.input.solver) {
+	switch (rh->model->input.solver) {
 	case SOLVER_NG: return "NG";
 	case SOLVER_FIXED_POINT: return "FIXED_POINT";
 	case SOLVER_NEWTON_KRYLOV: return "NEWTON_KRYLOV";
@@ -152,14 +152,14 @@ static const char *solverKeyword(const RHState *rh)
 
 static const char *geomKeyword(const RHState *rh)
 {
-	return (rh->model.topology == TWO_D_PLANE)     ? "plane_2d"
-		   : (rh->model.topology == THREE_D_PLANE) ? "plane_3d"
-												   : "plane_1d";
+	return (rh->model->topology == TWO_D_PLANE)     ? "plane_2d"
+		   : (rh->model->topology == THREE_D_PLANE) ? "plane_3d"
+													: "plane_1d";
 }
 
 static bool_t hasField(const Conv *C)
 {
-	return strcmp(C->rh->model.input.Stokes_input, "none") != 0;
+	return strcmp(C->rh->model->input.Stokes_input, "none") != 0;
 }
 /* ------- end ---------------------------- helpers ----------------- */
 
@@ -171,8 +171,8 @@ static bool_t hasField(const Conv *C)
 static void convertAngles(Conv *C, const KeyDef *kd, const char *table, const char *name)
 {
 	const RHState  *rh     = C->rh;
-	const AngleSet *as     = &rh->model.rays.angleSet;
-	bool_t          oneD   = (rh->model.topology == ONE_D_PLANE);
+	const AngleSet *as     = &rh->model->rays.angleSet;
+	bool_t          oneD   = (rh->model->topology == ONE_D_PLANE);
 	bool_t          oneRay = (as->set == SET_VERTICAL || as->set == SET_EDDINGTON);
 	char            text[MAX_LINE_SIZE];
 
@@ -196,7 +196,7 @@ static void convertAngles(Conv *C, const KeyDef *kd, const char *table, const ch
 		}
 	} else if (!strcmp(kd->key, "angles.n_rays")) {
 		if (oneD && !oneRay) {
-			tomlFmtInt(text, sizeof(text), rh->model.rays.Nrays);
+			tomlFmtInt(text, sizeof(text), rh->model->rays.Nrays);
 			emit(C, table, name, text);
 		} else if (isSet(C, "NRAYS")) {
 			if (oneD)
@@ -268,9 +268,9 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 
 		const TableDef *td = tomlTable(table);
 
-		if (!rh->model.input.NonICE || !isSet(C, "NON_ICE")) return;
+		if (!rh->model->input.NonICE || !isSet(C, "NON_ICE")) return;
 		if (td && td->methods && !(td->methods & C->method)) return;
-		tomlFmtString(text, sizeof(text), rh->model.input.nonIceFile);
+		tomlFmtString(text, sizeof(text), rh->model->input.nonIceFile);
 		emit(C, table, name, text);
 	} else if (!strcmp(kd->key, "storage.background.store")) {
 		/* --- The legacy front end has the file store only: written for
@@ -289,21 +289,21 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 	} else if (!strcmp(kd->key, "polarization.field_format")) {
 		if (!isSet(C, "XDR_ENDIAN")) return;
 		if (hasField(C)) {
-			tomlFmtString(text, sizeof(text), rh->model.input.xdr_endian ? "xdr" : "native");
+			tomlFmtString(text, sizeof(text), rh->model->input.xdr_endian ? "xdr" : "native");
 			emit(C, table, name, text);
 		} else {
 			note(C, "XDR_ENDIAN = %s: not written (no magnetic field file is read)", kw(C, "XDR_ENDIAN")->value);
 		}
 	} else if (!strcmp(kd->key, "restart.j_file")) {
-		if (rh->model.input.startJ == OLD_J) {
-			tomlFmtString(text, sizeof(text), rh->model.input.JFile);
+		if (rh->model->input.startJ == OLD_J) {
+			tomlFmtString(text, sizeof(text), rh->model->input.JFile);
 			emit(C, table, name, text);
 		}
 	} else if (!strcmp(kd->key, "restart.imu_file")) {
 		/* --- The angle-dependent intensities of the earlier run: the
 			   legacy program always reads Imu.dat for them -- --------- */
 
-		if (rh->model.input.startJ == OLD_J && rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP) {
+		if (rh->model->input.startJ == OLD_J && rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP) {
 			tomlFmtString(text, sizeof(text), IMU_FILENAME);
 			emit(C, table, name, text);
 		}
@@ -312,7 +312,7 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 			   happens to be in the working directory (B-104), a TOML run
 			   only from a file it names. Said, when it would matter -- */
 
-		FILE *fp = (rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) ? fopen("Jgas.dat", "r") : NULL;
+		FILE *fp = (rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX) ? fopen("Jgas.dat", "r") : NULL;
 
 		if (fp != NULL) {
 			fclose(fp);
@@ -336,7 +336,7 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 			   the same in both runs); J.dat is written by the keyword
 			   file run always: output.j_file is its J_FILE -- -------- */
 
-		if (rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) emit(C, table, name, "\"Jgas.dat\"");
+		if (rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX) emit(C, table, name, "\"Jgas.dat\"");
 	} else if (!strcmp(kd->key, "output.dir")) {
 		/* --- A keyword-file run writes in the working directory -- --- */
 	} else if (!strcmp(kd->key, "output.stats")) {
@@ -489,7 +489,7 @@ static rh_status convertSpecies(Conv *C, bool_t isAtom, const char *name, const 
 			break;
 		}
 		text[0] = '\0';
-		if (isAtom && e->active && C->rh->model.input.startJ == OLD_J) {
+		if (isAtom && e->active && C->rh->model->input.startJ == OLD_J) {
 			if (e->populations_file == NULL) {
 				status = Fail(C->rh, RH_E_INPUT, "convertConfig",
 							  "%s: entry %d (%s) is ACTIVE and STARTING_J = OLD_J starts it from old populations,"
@@ -553,7 +553,7 @@ static rh_status convertSpecies(Conv *C, bool_t isAtom, const char *name, const 
 
 static rh_status checkDocument(RHState *rh, const char *text, size_t length)
 {
-	RHState  *probe = rhStateCreate(rh->model.topology, NULL, NULL);
+	RHState  *probe = rhStateCreate(rh->model->topology, NULL, NULL);
 	FILE     *null  = fopen("/dev/null", "w");
 	rh_status status;
 
@@ -581,13 +581,13 @@ static void header(Conv *C)
 	int            n;
 
 	n = snprintf(buf, sizeof(buf), "# RH configuration for %s, converted by --convert from %s,\n# %s, %s",
-				 geomKeyword(rh), rh->commandline.keyword_input, rh->model.input.atoms_input,
-				 rh->model.input.molecules_input);
+				 geomKeyword(rh), rh->commandline.keyword_input, rh->model->input.atoms_input,
+				 rh->model->input.molecules_input);
 	if (rh->options.kurucz.named && n < (int) sizeof(buf))
-		n += snprintf(buf + n, sizeof(buf) - (size_t) n, ", %s", rh->model.input.KuruczData);
+		n += snprintf(buf + n, sizeof(buf) - (size_t) n, ", %s", rh->model->input.KuruczData);
 	if (n < (int) sizeof(buf)) n += snprintf(buf + n, sizeof(buf) - (size_t) n, ".\n");
 	if (rh->options.kurucz.named && rh->options.kurucz.count < 1 && n < (int) sizeof(buf))
-		snprintf(buf + n, sizeof(buf) - (size_t) n, "# %s names no line lists.\n", rh->model.input.KuruczData);
+		snprintf(buf + n, sizeof(buf) - (size_t) n, "# %s names no line lists.\n", rh->model->input.KuruczData);
 	{
 		/* --- The newline between the two lines is the only one kept -- */
 		const char *s;
@@ -627,7 +627,7 @@ rh_status convertConfig(RHState *rh, FILE *out)
 
 	/* --- The defaults of this geometry, for the values -- ----------- */
 
-	dflt = rhStateCreate(rh->model.topology, NULL, NULL);
+	dflt = rhStateCreate(rh->model->topology, NULL, NULL);
 	optionsInit(dflt);
 	dataLegacyDefaults(dflt);
 
@@ -649,7 +649,7 @@ rh_status convertConfig(RHState *rh, FILE *out)
 
 			if (k->set && strcmp(k->value, "none")) note(&C, "%s = %s: dropped (%s)", k->keyword, k->value, dropped[n].why);
 		}
-		if (rh->model.input.limit_memory && isSet(&C, "LIMIT_MEMORY"))
+		if (rh->model->input.limit_memory && isSet(&C, "LIMIT_MEMORY"))
 			Warning(rh, "convertConfig",
 					"LIMIT_MEMORY = %s is dropped: a TOML run keeps J in memory, which changes the memory"
 					" footprint (notably in 3-D)",
@@ -658,8 +658,8 @@ rh_status convertConfig(RHState *rh, FILE *out)
 		C.notes = NULL;
 		if (C.notesSize > 0) fprintf(C.doc, "\n%s", C.notesBuf);
 		fprintf(C.doc, "\n");
-		C.status = convertSpecies(&C, TRUE, "atoms", rh->model.input.atoms_input);
-		if (C.status == RH_OK) C.status = convertSpecies(&C, FALSE, "molecules", rh->model.input.molecules_input);
+		C.status = convertSpecies(&C, TRUE, "atoms", rh->model->input.atoms_input);
+		if (C.status == RH_OK) C.status = convertSpecies(&C, FALSE, "molecules", rh->model->input.molecules_input);
 	}
 	if (C.notes) fclose(C.notes);
 	fclose(C.doc);

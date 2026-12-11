@@ -26,20 +26,20 @@ RH_NODISCARD rh_status writeRayTable_1D(RHState *rh, const RayOptions *ray);
 
 static rh_status noGeometry(RHState *rh, const char *who)
 {
-	return Fail(rh, RH_E_INPUT, who, "No geometry for topology %d", (int) rh->model.topology);
+	return Fail(rh, RH_E_INPUT, who, "No geometry for topology %d", (int) rh->model->topology);
 }
 
 /* ------- begin -------------------------- rhWriteGeometry.c ------ */
 
 rh_status rhWriteGeometry(RHState *rh)
 {
-	switch (rh->model.topology) {
+	switch (rh->model->topology) {
 	case ONE_D_PLANE:
-		return writeGeometry_1D(rh, rh->solver.geometry);
+		return writeGeometry_1D(rh, rh->solver->geometry);
 	case TWO_D_PLANE:
-		return writeGeometry_2D(rh, rh->solver.geometry);
+		return writeGeometry_2D(rh, rh->solver->geometry);
 	case THREE_D_PLANE:
-		return writeGeometry_3D(rh, rh->solver.geometry);
+		return writeGeometry_3D(rh, rh->solver->geometry);
 	default:
 		return noGeometry(rh, "rhWriteGeometry");
 	}
@@ -50,7 +50,7 @@ rh_status rhWriteGeometry(RHState *rh)
 
 rh_status rhWriteFlux(RHState *rh, char *fileName)
 {
-	switch (rh->model.topology) {
+	switch (rh->model->topology) {
 	case ONE_D_PLANE:
 		return writeFlux_1D(rh, fileName);
 	case TWO_D_PLANE:
@@ -69,7 +69,7 @@ rh_status rhWriteRayTable(RHState *rh, const RayOptions *ray)
 {
 	/* --- Only the 1-D ray mode has a table -- ----------------------- */
 
-	if (rh->model.topology != ONE_D_PLANE) return RH_OK;
+	if (rh->model->topology != ONE_D_PLANE) return RH_OK;
 	return writeRayTable_1D(rh, ray);
 }
 /* ------- end ---------------------------- rhWriteRayTable.c ------ */

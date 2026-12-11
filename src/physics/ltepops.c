@@ -62,7 +62,7 @@ rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye)
 	register int k, i, m;
 
 	char   labelStr[MAX_LINE_SIZE];
-	int    Z, *dZ, *nDebeye, Nspace = rh->atmos.Nspace;
+	int    Z, *dZ, *nDebeye, Nspace = rh->atmos->Nspace;
 	double lcNe_T, dE_kT, dEion = 0.0, c1, c2 = 0.0, *lgi0, *dE;
 
 	/* --- Computes LTE populations of a given atom.
@@ -83,11 +83,11 @@ rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye)
 		 --                                              -------------- */
 
 	for (k = 0; k < Nspace; k++) {
-		if (rh->atmos.ne[k] <= 0.0) {
+		if (rh->atmos->ne[k] <= 0.0) {
 			return Fail(rh, negTauInTrial(rh) ? RH_E_TRIAL : RH_E_DATA, "LTEpops",
 						"Electron density must be positive for LTE populations "
 						"(atom %s, ne[%d] = %g)\n",
-						atom->ID, k, rh->atmos.ne[k]);
+						atom->ID, k, rh->atmos->ne[k]);
 		}
 	}
 	stageTimer(rh, 3, STAGE_START, NULL);
@@ -120,14 +120,14 @@ rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye)
 	/* --- Solve Saha-Boltzmann equilibrium equations --  ------------- */
 
 	for (k = 0; k < Nspace; k++) {
-		if (Debeye) dEion = c2 * sqrt(rh->atmos.ne[k] / rh->atmos.T[k]);
-		lcNe_T = log(0.5 * rh->atmos.ne[k]) + 1.5 * log(c1 / rh->atmos.T[k]);
+		if (Debeye) dEion = c2 * sqrt(rh->atmos->ne[k] / rh->atmos->T[k]);
+		lcNe_T = log(0.5 * rh->atmos->ne[k]) + 1.5 * log(c1 / rh->atmos->T[k]);
 
 		/* --- The logarithm of nstar[i] / nstar[0] --  -------------- */
 
 		atomState(rh, atom)->nstar[0][k] = 0.0;
 		for (i = 1; i < atom->Nlevel; i++) {
-			dE_kT = (dE[i] - nDebeye[i] * dEion) / (KBOLTZMANN * rh->atmos.T[k]);
+			dE_kT = (dE[i] - nDebeye[i] * dEion) / (KBOLTZMANN * rh->atmos->T[k]);
 
 			atomState(rh, atom)->nstar[i][k] = lgi0[i] - dE_kT;
 			if (dZ[i] != 0) atomState(rh, atom)->nstar[i][k] -= dZ[i] * lcNe_T;
@@ -155,39 +155,39 @@ rh_status LTEpops_elem(RHState *rh, Element *element)
 	bool_t  hunt;
 	double *Uk, *Ukp1, C1, *lCT_ne, ln2 = log(2.0);
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
-		if (rh->atmos.ne[k] <= 0.0) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
+		if (rh->atmos->ne[k] <= 0.0) {
 			return Fail(rh, negTauInTrial(rh) ? RH_E_TRIAL : RH_E_DATA, "LTEpops_elem",
 						"Electron density must be positive for LTE populations "
 						"(element %s, ne[%d] = %g)\n",
-						element->ID, k, rh->atmos.ne[k]);
+						element->ID, k, rh->atmos->ne[k]);
 		}
 	}
 	stageTimer(rh, 4, STAGE_START, NULL);
 
 	C1 = (HPLANCK / (2.0 * PI * M_ELECTRON)) * (HPLANCK / KBOLTZMANN);
 
-	lCT_ne = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	Uk     = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	Ukp1   = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	lCT_ne = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	Uk     = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	Ukp1   = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 		/* --- ln(CT_ne) of the Saha equation; n[i] holds ln(n_i/n_0) -- */
 
-		lCT_ne[k]                          = ln2 - 1.5 * log(C1 / rh->atmos.T[k]) - log(rh->atmos.ne[k]);
+		lCT_ne[k]                          = ln2 - 1.5 * log(C1 / rh->atmos->T[k]) - log(rh->atmos->ne[k]);
 		elementState(rh, element)->n[0][k] = 0.0;
 	}
 
-	Linear(rh->model.Npf, rh->model.Tpf, element->pf[0],
-		   rh->atmos.Nspace, rh->atmos.T, Uk, hunt = TRUE);
+	Linear(rh->model->Npf, rh->model->Tpf, element->pf[0],
+		   rh->atmos->Nspace, rh->atmos->T, Uk, hunt = TRUE);
 
 	for (i = 1; i < element->Nstage; i++) {
-		Linear(rh->model.Npf, rh->model.Tpf, element->pf[i],
-			   rh->atmos.Nspace, rh->atmos.T, Ukp1, hunt = TRUE);
+		Linear(rh->model->Npf, rh->model->Tpf, element->pf[i],
+			   rh->atmos->Nspace, rh->atmos->T, Ukp1, hunt = TRUE);
 
-		for (k = 0; k < rh->atmos.Nspace; k++) {
+		for (k = 0; k < rh->atmos->Nspace; k++) {
 			elementState(rh, element)->n[i][k] = elementState(rh, element)->n[i - 1][k] + lCT_ne[k] + Ukp1[k] - Uk[k] -
-												 element->ionpot[i - 1] / (KBOLTZMANN * rh->atmos.T[k]);
+												 element->ionpot[i - 1] / (KBOLTZMANN * rh->atmos->T[k]);
 		}
 		SWAPPOINTER(Uk, Ukp1);
 	}
@@ -197,9 +197,9 @@ rh_status LTEpops_elem(RHState *rh, Element *element)
 		   underflow or overflow: the dominant stages are exact, the
 		   minor ones underflow only on their own -- -------------- */
 
-	for (k = 0; k < rh->atmos.Nspace; k++)
+	for (k = 0; k < rh->atmos->Nspace; k++)
 		lognormalize(elementState(rh, element)->n, element->Nstage, k,
-					 element->abund * rh->atmos.nHtot[k], FALSE);
+					 element->abund * rh->atmos->nHtot[k], FALSE);
 
 	free(lCT_ne);
 	free(Uk);
@@ -244,19 +244,19 @@ void LTEmolecule(RHState *rh, Molecule *molecule)
 		E[mrt->vj][(int) (mrt->gj - 1) / 2] = mrt->Ej;
 	}
 
-	for (k = 0; k < rh->atmos.Nspace; k++)
+	for (k = 0; k < rh->atmos->Nspace; k++)
 		moleculeState(rh, molecule)->pf[k] = 0.0;
 
 	for (v = 0; v < molecule->Nv; v++) {
 		for (J = 0; J < molecule->NJ; J++) {
 			gJ = 2 * J + 1;
-			for (k = 0; k < rh->atmos.Nspace; k++)
+			for (k = 0; k < rh->atmos->Nspace; k++)
 				moleculeState(rh, molecule)->pfv[v][k] +=
-					gJ * exp(-E[v][J] / (KBOLTZMANN * rh->atmos.T[k]));
+					gJ * exp(-E[v][J] / (KBOLTZMANN * rh->atmos->T[k]));
 		}
 		/*  --- Also store the total partition function here -- --------- */
 
-		for (k = 0; k < rh->atmos.Nspace; k++)
+		for (k = 0; k < rh->atmos->Nspace; k++)
 			moleculeState(rh, molecule)->pf[k] += moleculeState(rh, molecule)->pfv[v][k];
 	}
 
@@ -276,8 +276,8 @@ rh_status SetLTEQuantities(RHState *rh)
 	bool_t Debeye = TRUE;
 	Atom  *atom;
 
-	for (n = 0; n < rh->model.Natom; n++) {
-		atom = &rh->model.atoms[n];
+	for (n = 0; n < rh->model->Natom; n++) {
+		atom = &rh->model->atoms[n];
 
 		/* --- Get LTE populations for each atom --        -------------- */
 

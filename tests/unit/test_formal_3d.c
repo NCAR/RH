@@ -222,8 +222,8 @@ static void check_method(const Method *m, bool_t verbose)
 {
 	const double lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
 
-	rh->model.input.S_interpolation = m->S_interpolation;
-	rh->model.input.interpolate_3D  = m->interpolate_3D;
+	rh->model->input.S_interpolation = m->S_interpolation;
+	rh->model->input.interpolate_3D  = m->interpolate_3D;
 
 	for (int mesh = 0; mesh < NMESH; mesh++) {
 		Slab      **sl = &slabs[m->interpolate_3D][0][0];
@@ -272,12 +272,12 @@ static double **stokes_S[NINTERP][NMESH], **stokes_I[NINTERP][NMESH];
 static void stokes_set(Slab *slab, double **Sv, const double s[NPOLY], double kscale)
 {
 	int            Nspace = NX * NY * slab->Nz;
-	ActiveBuffers *ab     = &rh->solver.opacity.buf[0];
+	ActiveBuffers *ab     = &rh->solver->opacity.buf[0];
 	Mat            K;
 
-	rh->atmos.Nspace = Nspace;
-	ab->chi_c        = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
-	ab->chip_c       = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
+	rh->atmos->Nspace = Nspace;
+	ab->chi_c         = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
+	ab->chip_c        = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
 	full_K(K_ELEMENTS, kscale, K);
 	set_source(slab, s);
 	for (int n = 0; n < Nspace; n++) {
@@ -309,21 +309,21 @@ static void set_boundary(Slab *slab, const double s[NPOLY], int mu)
 
 static void check_stokes(bool_t verbose)
 {
-	const enum S_interpol lc_saved   = rh->model.input.S_interpolation_longchar;
+	const enum S_interpol lc_saved   = rh->model->input.S_interpolation_longchar;
 	const double          lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
 	int                   Nplane = NX * NY;
 
-	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
-	rh->solver.opacity.buf                           = calloc(1, sizeof(ActiveBuffers));
-	rh->solver.opacity.Nbuf                          = 1;
-	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
-	rh->solver.background.backgrflags[0].ispolarized = TRUE;
-	rh->model.input.magneto_optical                  = TRUE;
-	rh->model.input.S_interpolation                  = S_BEZIER3;
-	rh->model.input.S_interpolation_stokes           = DELO_BEZIER3;
+	rh->model->spectrum.as                            = calloc(1, sizeof(ActiveSet));
+	rh->solver->opacity.buf                           = calloc(1, sizeof(ActiveBuffers));
+	rh->solver->opacity.Nbuf                          = 1;
+	rh->solver->background.backgrflags                = calloc(1, sizeof(flags));
+	rh->solver->background.backgrflags[0].ispolarized = TRUE;
+	rh->model->input.magneto_optical                  = TRUE;
+	rh->model->input.S_interpolation                  = S_BEZIER3;
+	rh->model->input.S_interpolation_stokes           = DELO_BEZIER3;
 
 	for (int i = 0; i < NINTERP; i++) {
-		rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
+		rh->model->input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
 		for (int mesh = 0; mesh < NMESH; mesh++) {
 			Slab    *slab   = slabs[i][1][mesh];
 			int      Nspace = Nplane * slab->Nz;
@@ -336,7 +336,7 @@ static void check_stokes(bool_t verbose)
 			for (int lc = 0; lc < 2; lc++) {
 				const char *lcname = lc ? "BEZIER3" : "LINEAR";
 
-				rh->model.input.S_interpolation_longchar = lc ? S_BEZIER3 : S_LINEAR;
+				rh->model->input.S_interpolation_longchar = lc ? S_BEZIER3 : S_LINEAR;
 				double unpol = 0.0, quv = 0.0, lin_err = 0.0;
 				Mat    K;
 
@@ -380,7 +380,7 @@ static void check_stokes(bool_t verbose)
 			}
 		}
 	}
-	rh->model.input.S_interpolation_longchar = lc_saved;
+	rh->model->input.S_interpolation_longchar = lc_saved;
 }
 
 /* --- Positions of the long-characteristic points (B-52, B-53): x, y and z
@@ -434,7 +434,7 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 	const int N = 128, Nz = 17, Nplane = N * N, Nspace = Nplane * Nz, k = 8,
 			  l = 64, m = 64;
 	const double  dx = 1.0 / 64, dtau = 0.25;
-	enum order_3D saved = rh->model.input.interpolate_3D;
+	enum order_3D saved = rh->model->input.interpolate_3D;
 	double       *xyz[3];
 	int           Noblique = 0;
 
@@ -446,9 +446,9 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 		Geometry   *geo = pos_mesh[set][i] = calloc(1, sizeof(Geometry));
 		const char *iname                  = (i == 0) ? "linear" : "bicubic";
 
-		geo->rays                      = calloc(1, sizeof(Rays)); /* kept with the mesh */
-		geo->grid                      = calloc(1, sizeof(Grid)); /* kept with the mesh */
-		rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
+		geo->rays                       = calloc(1, sizeof(Rays)); /* kept with the mesh */
+		geo->grid                       = calloc(1, sizeof(Grid)); /* kept with the mesh */
+		rh->model->input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
 		geo->grid->x_boundary = geo->grid->y_boundary = PERIODIC;
 		geo->grid->Nx = geo->grid->Ny = N;
 		geo->grid->Nz                 = Nz;
@@ -549,7 +549,7 @@ static void check_longchar_positions_rays(bool_t verbose, int set,
 		}
 	}
 	for (int c = 0; c < 3; c++) free(xyz[c]);
-	rh->model.input.interpolate_3D = saved;
+	rh->model->input.interpolate_3D = saved;
 }
 
 /* --- The Stokes cone (B-63), as in test_formal_2d: per column in x
@@ -564,11 +564,11 @@ static const double CONE_I[NX] = {27.0, 1.0, 30.0, 200.0}, CONE_Q[NX] = {-26.9, 
 
 static void check_cone(bool_t verbose)
 {
-	ActiveBuffers *ab     = &rh->solver.opacity.buf[0];
+	ActiveBuffers *ab     = &rh->solver->opacity.buf[0];
 	int            Nplane = NX * NY;
 
 	for (int i = 0; i < NINTERP; i++) {
-		rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
+		rh->model->input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
 		for (int mesh = 0; mesh < NMESH; mesh++) {
 			Slab    *slab   = slabs[i][1][mesh];
 			int      Nspace = Nplane * slab->Nz;
@@ -576,9 +576,9 @@ static void check_cone(bool_t verbose)
 				   Imin = HUGE_VAL;
 			double *chi = malloc(Nspace * sizeof(double));
 
-			rh->atmos.Nspace = Nspace;
-			ab->chi_c        = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
-			ab->chip_c       = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
+			rh->atmos->Nspace = Nspace;
+			ab->chi_c         = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
+			ab->chip_c        = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
 			for (int n = 0; n < Nspace; n++) {
 				int l = n % NX;
 
@@ -627,15 +627,15 @@ static void check_psi_bound(bool_t verbose)
 {
 	int Nplane = NX * NY;
 
-	rh->model.input.S_interpolation = S_BEZIER3;
+	rh->model->input.S_interpolation = S_BEZIER3;
 	for (int i = 0; i < NINTERP; i++) {
-		rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
+		rh->model->input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
 		for (int m = 0; m < NMESH; m++) {
 			Slab  *slab   = slabs[i][0][m];
 			int    Nspace = Nplane * slab->Nz;
 			double worst = -1.0, *Psi = malloc(Nspace * sizeof(double));
 
-			rh->atmos.Nspace = Nspace;
+			rh->atmos->Nspace = Nspace;
 			for (int profile = 0; profile < 3; profile++) {
 				unsigned int seed  = 24680u + profile;
 				double       scale = (profile == 1) ? 1.0e6 : 1.0;
@@ -688,7 +688,7 @@ int main(int argc, char *argv[])
 	rh->commandline.quiet   = !verbose;
 
 	for (int i = 0; i < NINTERP; i++) {
-		rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
+		rh->model->input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
 		for (int r = 0; r < NREFINE; r++)
 			for (int m = 0; m < NMESH; m++)
 				slabs[i][r][m] = slab_new(40 * (1 << r) + 1, mesh_dx[m]);
@@ -700,11 +700,11 @@ int main(int argc, char *argv[])
 	check_longchar_positions(verbose);
 	check_psi_bound(verbose);
 
-	free(rh->solver.opacity.buf[0].chi_c);
-	free(rh->solver.opacity.buf[0].chip_c);
-	free(rh->solver.opacity.buf);
-	rh->solver.opacity.buf  = NULL;
-	rh->solver.opacity.Nbuf = 0;
+	free(rh->solver->opacity.buf[0].chi_c);
+	free(rh->solver->opacity.buf[0].chip_c);
+	free(rh->solver->opacity.buf);
+	rh->solver->opacity.buf  = NULL;
+	rh->solver->opacity.Nbuf = 0;
 
 	return check_summary("test_formal_3d");
 }

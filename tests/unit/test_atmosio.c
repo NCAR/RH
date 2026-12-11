@@ -108,14 +108,14 @@ static void test1D(void)
 	int         nopen = openFds();
 
 	atmosReaderInit(&ctx);
-	strcpy(rh->model.input.atmos_input, MISSING);
+	strcpy(rh->model->input.atmos_input, MISSING);
 	expectError(parseAtmos1D(rh, &ctx, &d), RH_E_DATA, "MULTIatmos",
 				"Unable to open inputfile " MISSING, nopen, "atmosphere missing");
 
 	/* --- Ends before the number of depth points; a header line that
 		   holds nothing readable -- ---------------------------------- */
 
-	strcpy(rh->model.input.atmos_input, ATMOS);
+	strcpy(rh->model->input.atmos_input, ATMOS);
 	writeText(ATMOS, "TEST\nMass scale\n4.44\n");
 	expectError(parseAtmos1D(rh, &ctx, &d), RH_E_DATA, "getLine", "Reached end of input file", nopen,
 				"atmosphere ends early");
@@ -169,12 +169,12 @@ static void test1D(void)
 	{
 		BoundaryData bd;
 
-		strcpy(rh->model.input.Itop, MISSING);
+		strcpy(rh->model->input.Itop, MISSING);
 		expectError(parseBoundary1D(rh, 3, 2, &bd), RH_E_DATA, "getBoundary",
 					"Unable to open inputfile " MISSING, nopen, "irradiation missing");
 		CHECK(bd.Itop == NULL, "%s", "a missing irradiation allocated");
 
-		strcpy(rh->model.input.Itop, "Itop.test");
+		strcpy(rh->model->input.Itop, "Itop.test");
 		writeXdrValues("Itop.test", AF_ITOP, 6);
 		CHECK_OK(parseBoundary1D(rh, 3, 2, &bd));
 		checkRows(bd.Itop, AF_ITOP, 3, 2, "1-D Itop");
@@ -189,7 +189,7 @@ static void test1D(void)
 		expectError(parseBoundary1D(rh, 3, 2, &bd), RH_E_DATA, "getBoundary",
 					"Unable to read irradiation data at TOP of atmosphere", nopen,
 					"irradiation empty");
-		strcpy(rh->model.input.Itop, "none");
+		strcpy(rh->model->input.Itop, "none");
 		unlink("Itop.test");
 	}
 }
@@ -205,13 +205,13 @@ static void test2D(void)
 	int          nopen = openFds(), Nspace = AF_NX * AF_NZ;
 
 	atmosReaderInit(&ctx);
-	strcpy(rh->model.input.atmos_input, MISSING);
+	strcpy(rh->model->input.atmos_input, MISSING);
 	expectError(parseAtmos2D(rh, &ctx, &d), RH_E_DATA, "readAtmos", "Unable to open inputfile " MISSING,
 				nopen, "atmosphere missing");
 
 	/* --- Cut after each stage: the stream destroyed, the file closed --- */
 
-	strcpy(rh->model.input.atmos_input, ATMOS);
+	strcpy(rh->model->input.atmos_input, ATMOS);
 	writeAtmos2D(ATMOS, AF_PERIODIC, AF_ZERO, AF_ZERO, AF_GRID, 0);
 	expectError(parseAtmos2D(rh, &ctx, &d), RH_E_DATA, "readAtmos", "Unable to read NHydr from file " ATMOS,
 				nopen, "atmosphere ends after the grid size");
@@ -328,11 +328,11 @@ static void test3D(void)
 	int          nopen = openFds(), Nspace = AF_NX * AF_NY * AF_NZ, Nplane = AF_NX * AF_NY;
 
 	atmosReaderInit(&ctx);
-	strcpy(rh->model.input.atmos_input, MISSING);
+	strcpy(rh->model->input.atmos_input, MISSING);
 	expectError(parseAtmos3D(rh, &ctx, &d), RH_E_DATA, "readAtmos", "Unable to open inputfile " MISSING,
 				nopen, "atmosphere missing");
 
-	strcpy(rh->model.input.atmos_input, ATMOS);
+	strcpy(rh->model->input.atmos_input, ATMOS);
 	writeAtmos3D(ATMOS, AF_ZERO, AF_ZERO, AF_GRID, 0);
 	expectError(parseAtmos3D(rh, &ctx, &d), RH_E_DATA, "readAtmos",
 				"Unable to read grid size and NHydr from file " ATMOS, nopen, "atmosphere ends after the grid size");
@@ -402,9 +402,9 @@ int main(void)
 
 	rh->commandline.logfile = stderr;
 	rh->commandline.quiet   = TRUE;
-	rh->atmos.H_LTE         = FALSE;
-	strcpy(rh->model.input.Stokes_input, "none");
-	strcpy(rh->model.input.Itop, "none");
+	rh->atmos->H_LTE        = FALSE;
+	strcpy(rh->model->input.Stokes_input, "none");
+	strcpy(rh->model->input.Itop, "none");
 
 	if (!mkdtemp(dir) || chdir(dir)) {
 		perror("test_atmosio: directory");

@@ -45,7 +45,7 @@ RH_NODISCARD rh_status bgScatterIterate(RHState *rh, int Nspace, const double *J
 void                   bgScatterStats(RHState *rh, BgScatterStats *s, int reset);
 
 /* --- The state of the background scattering between calls, its part
-	   of the solver (rh->solver.bgscatter, Q-46). The per-wavelength arrays are
+	   of the solver (rh->solver->bgscatter, Q-46). The per-wavelength arrays are
 	   made by bgScatterSetup; one thread works on a wavelength at a
 	   time, so only the counters need the mutex -- -------------- */
 

@@ -71,7 +71,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	Atom     *atom;
 	Molecule *molecule;
 
-	if (mode == RUN_MODE_GCHECK && !rh->options.toml && rh->model.input.solver != SOLVER_FIXED_POINT) {
+	if (mode == RUN_MODE_GCHECK && !rh->options.toml && rh->model->input.solver != SOLVER_FIXED_POINT) {
 		/* (a TOML file has been checked in its own terms by the reader) */
 		Error(rh, ERROR_LEVEL_2, "gcheck",
 			  "gcheck checks the map G of SOLVER = FIXED_POINT: set"
@@ -105,14 +105,14 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 
 	RH_TRY(rhAttachAnalysisWriter(rh)); /* metals.out and molecules.out of Background (Q-78 a) */
 
-	rh->solver.radiation.updateJ = TRUE;
+	rh->solver->radiation.updateJ = TRUE;
 
 	stageTimer(rh, 1, STAGE_START, NULL);
 	RH_TRY(gp->init_rays(rh));
 	RH_TRY(readAbundance(rh));
 	RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
-	if (rh->atmos.Stokes) gp->Bproject(rh);
-	if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver.geometry));
+	if (rh->atmos->Stokes) gp->Bproject(rh);
+	if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver->geometry));
 
 	RH_TRY(rhReadPopsRestart(rh)); /* the files of OLD_POPULATIONS, read here, not by the core (Q-77) */
 	RH_TRY(readAtomicModels(rh));
@@ -123,7 +123,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(rhReadBoundary(rh, gp, ctx));
 
 	RH_TRY(Background(rh, analyze = (mode == RUN_MODE_RUN), equilibria_only = FALSE));
-	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver.geometry));
+	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver->geometry));
 
 	RH_TRY(getProfiles(rh));
 	RH_TRY(rhReadRestart(rh)); /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
@@ -137,23 +137,23 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 
 	/* --- Solve radiative transfer for active ingredients -- --------- */
 
-	RH_TRY(Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit));
+	RH_TRY(Iterate(rh, rh->model->input.NmaxIter, rh->model->input.iterLimit));
 
 	/* --- If appropriate final solution(s) should be polarized -- ---- */
 
 	RH_TRY(adjustStokesMode(rh));
 
 	niter = 0;
-	while (niter < rh->model.input.NmaxScatter) {
+	while (niter < rh->model->input.NmaxScatter) {
 		RH_TRY(solveSpectrum(rh, FALSE, FALSE, &deltaJ));
-		if (!rh->model.input.backgr_pol && deltaJ <= rh->model.input.iterLimit) break;
+		if (!rh->model->input.backgr_pol && deltaJ <= rh->model->input.iterLimit) break;
 
 		niter++;
 	}
 
 	/* --- Write output files --                         -------------- */
 
-	if (rh->model.hydrostatic && gp->rescale_column_mass) RH_TRY(gp->rescale_column_mass(rh));
+	if (rh->model->hydrostatic && gp->rescale_column_mass) RH_TRY(gp->rescale_column_mass(rh));
 	stageTimer(rh, 1, STAGE_START, NULL);
 
 	RH_TRY(writeInput(rh));
@@ -164,8 +164,8 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(jgasWrite(rh));
 	RH_TRY(rhWriteFlux(rh, FLUX_DOT_OUT));
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 
 		RH_TRY(writeAtom(rh, atom));
 		RH_TRY(writePopulations(rh, atom));
@@ -173,8 +173,8 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		RH_TRY(writeCollisionRate(rh, atom));
 		RH_TRY(writeDamping(rh, atom));
 	}
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		molecule = rh->model.activemols[nact];
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		molecule = rh->model->activemols[nact];
 		RH_TRY(writeMolPops(rh, molecule));
 	}
 
@@ -282,13 +282,13 @@ static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode)
 
 void rhFreeProgramState(RHState *rh, const GeometryProgram *gp)
 {
-	if (rh->solver.geometry != NULL) gp->free_geometry(rh, rh->solver.geometry);
-	if (rh->atmos.grid != NULL) gp->free_grid(rh);
+	if (rh->solver->geometry != NULL) gp->free_geometry(rh, rh->solver->geometry);
+	if (rh->atmos->grid != NULL) gp->free_grid(rh);
 	freeRun(rh);
-	free(rh->solver.geometry);
-	free(rh->atmos.grid);
-	rh->solver.geometry = NULL;
-	rh->atmos.grid      = NULL;
+	free(rh->solver->geometry);
+	free(rh->atmos->grid);
+	rh->solver->geometry = NULL;
+	rh->atmos->grid      = NULL;
 }
 /* ------- end ---------------------------- rhFreeProgramState.c --- */
 
@@ -330,9 +330,9 @@ int rhProgramMainWith(int argc, char                                            
 	/* --- The Grid and the Geometry of the geometry, zeroed as the
 		   statics were --                               -------------- */
 
-	rh->atmos.grid      = (struct Grid *) calloc(1, gp->grid_size);
-	rh->solver.geometry = (struct Geometry *) calloc(1, gp->geometry_size);
-	if (rh->atmos.grid == NULL || rh->solver.geometry == NULL)
+	rh->atmos->grid      = (struct Grid *) calloc(1, gp->grid_size);
+	rh->solver->geometry = (struct Geometry *) calloc(1, gp->geometry_size);
+	if (rh->atmos->grid == NULL || rh->solver->geometry == NULL)
 		Error(rh, ERROR_LEVEL_2, "rhProgramMain", "No memory for the grid and the geometry");
 	gp->link_geometry(rh);
 
@@ -345,8 +345,8 @@ int rhProgramMainWith(int argc, char                                            
 	ExitOnError(rh, readInput(rh));
 	if (rh->commandline.showkeywords) {
 		/* the keyword table, the configuration or the conversion is printed */
-		free(rh->solver.geometry);
-		free(rh->atmos.grid);
+		free(rh->solver->geometry);
+		free(rh->atmos->grid);
 		exit(EXIT_SUCCESS);
 	}
 

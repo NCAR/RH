@@ -129,10 +129,10 @@ static void addBlock(Block *b, int n, const void *from, void *to, size_t size)
 
 static void stateBlocks(Block b[NBLOCKS], const RHState *mstate, RHState *ray)
 {
-	addBlock(b, 0, &mstate->model, &ray->model, sizeof(RHModel));
-	addBlock(b, 1, &mstate->atmos, &ray->atmos, sizeof(RHAtmos));
-	addBlock(b, 2, &mstate->solver, &ray->solver, sizeof(RHSolver));
-	addBlock(b, 3, &mstate->tables, &ray->tables, sizeof(RHTables));
+	addBlock(b, 0, mstate->model, ray->model, sizeof(RHModel));
+	addBlock(b, 1, mstate->atmos, ray->atmos, sizeof(RHAtmos));
+	addBlock(b, 2, mstate->solver, ray->solver, sizeof(RHSolver));
+	addBlock(b, 3, mstate->tables, ray->tables, sizeof(RHTables));
 	addBlock(b, 4, mstate, ray, sizeof(RHState));
 }
 
@@ -156,27 +156,27 @@ static char *retarget(const Block b[NBLOCKS], const void *pointer)
 static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
 {
 	const char  routineName[] = "rhRayStateFrom";
-	const char *inputFrom     = (const char *) &mstate->model.input;
+	const char *inputFrom     = (const char *) &mstate->model->input;
 	Block       blocks[NBLOCKS];
 	int         n;
 
 	stateBlocks(blocks, mstate, ray);
 
-	ray->model.input = mstate->model.input;
-	ray->run         = mstate->run;
+	ray->model->input = mstate->model->input;
+	ray->run          = mstate->run;
 
 	/* --- The targets of keywords outside model.input -- ------------- */
 
-	ray->model.rays.Nrays             = mstate->model.rays.Nrays;
-	ray->model.rays.angleSet          = mstate->model.rays.angleSet;
-	ray->model.hydrostatic            = mstate->model.hydrostatic;
-	ray->model.vmicro_char            = mstate->model.vmicro_char;
-	ray->model.vmacro_tresh           = mstate->model.vmacro_tresh;
-	ray->model.lambda_ref             = mstate->model.lambda_ref;
-	ray->model.spectrum.vacuum_to_air = mstate->model.spectrum.vacuum_to_air;
-	ray->atmos.H_LTE                  = mstate->atmos.H_LTE;
-	ray->atmos.B_char                 = mstate->atmos.B_char;
-	ray->options.printCPU             = mstate->options.printCPU;
+	ray->model->rays.Nrays             = mstate->model->rays.Nrays;
+	ray->model->rays.angleSet          = mstate->model->rays.angleSet;
+	ray->model->hydrostatic            = mstate->model->hydrostatic;
+	ray->model->vmicro_char            = mstate->model->vmicro_char;
+	ray->model->vmacro_tresh           = mstate->model->vmacro_tresh;
+	ray->model->lambda_ref             = mstate->model->lambda_ref;
+	ray->model->spectrum.vacuum_to_air = mstate->model->spectrum.vacuum_to_air;
+	ray->atmos->H_LTE                  = mstate->atmos->H_LTE;
+	ray->atmos->B_char                 = mstate->atmos->B_char;
+	ray->options.printCPU              = mstate->options.printCPU;
 
 	for (n = 0; n < mstate->options.Nkeyword; n++) {
 		const char *p = (const char *) mstate->options.keyword[n].pointer;
@@ -185,11 +185,11 @@ static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
 			return Fail(ray, RH_E_INTERNAL, routineName, "The target of keyword %s is not in the state",
 						mstate->options.keyword[n].keyword);
 		if (p >= inputFrom && p < inputFrom + sizeof(InputData)) continue;
-		if (p == (const char *) &mstate->model.rays.Nrays || p == (const char *) &mstate->model.rays.angleSet ||
-			p == (const char *) &mstate->model.hydrostatic || p == (const char *) &mstate->model.vmicro_char ||
-			p == (const char *) &mstate->model.vmacro_tresh || p == (const char *) &mstate->model.lambda_ref ||
-			p == (const char *) &mstate->model.spectrum.vacuum_to_air || p == (const char *) &mstate->atmos.H_LTE ||
-			p == (const char *) &mstate->atmos.B_char || p == (const char *) &mstate->options.printCPU ||
+		if (p == (const char *) &mstate->model->rays.Nrays || p == (const char *) &mstate->model->rays.angleSet ||
+			p == (const char *) &mstate->model->hydrostatic || p == (const char *) &mstate->model->vmicro_char ||
+			p == (const char *) &mstate->model->vmacro_tresh || p == (const char *) &mstate->model->lambda_ref ||
+			p == (const char *) &mstate->model->spectrum.vacuum_to_air || p == (const char *) &mstate->atmos->H_LTE ||
+			p == (const char *) &mstate->atmos->B_char || p == (const char *) &mstate->options.printCPU ||
 			p == (const char *) &mstate->run.Nthreads)
 			continue;
 		return Fail(ray, RH_E_INTERNAL, routineName,
@@ -258,7 +258,7 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 		   says of restarts, stores and outputs. A ray of files (ray mode
 		   with [[output.rays]]) is what the configuration says -- --- */
 
-	InputData *in = &ray->model.input;
+	InputData *in = &ray->model->input;
 
 	o->outputStats = FALSE; /* the main state writes the statistics */
 	if (!fromState) {
@@ -288,17 +288,17 @@ static rh_status rayStateWith(RHState *ray, const RHState *mstate, const Geometr
 	const char             routineName[] = "rhRayStateFrom";
 	const GeometryProgram *selected;
 
-	ray->model.topology          = mstate->model.topology; /* ray is a fresh state (rhStateCreate) */
-	ray->commandline             = mstate->commandline;    /* by value; the log file is shared */
+	ray->model->topology         = mstate->model->topology; /* ray is a fresh state (rhStateCreate) */
+	ray->commandline             = mstate->commandline;     /* by value; the log file is shared */
 	ray->commandline.mode        = RUN_MODE_RAY;
 	ray->commandline.restartJgas = FALSE;
 	ray->stats.startWall         = wallClock();
 	RH_TRY(rhSelectGeometry(ray, &selected));
 	if (selected != gp) return Fail(ray, RH_E_INPUT, routineName, "The geometry program is not that of the main run");
 
-	ray->atmos.grid      = (struct Grid *) calloc(1, gp->grid_size);
-	ray->solver.geometry = (struct Geometry *) calloc(1, gp->geometry_size);
-	if (ray->atmos.grid == NULL || ray->solver.geometry == NULL)
+	ray->atmos->grid      = (struct Grid *) calloc(1, gp->grid_size);
+	ray->solver->geometry = (struct Geometry *) calloc(1, gp->geometry_size);
+	if (ray->atmos->grid == NULL || ray->solver->geometry == NULL)
 		return Fail(ray, RH_E_NOMEM, routineName, "No memory for the grid and the geometry");
 	gp->link_geometry(ray);
 
@@ -369,20 +369,20 @@ void rhRayStateFree(RHState *ray, const GeometryProgram *gp)
 rh_status rhRestartAtmosphere(RHState *ray, const RHState *from, const GeometryProgram *gp)
 {
 	const char routineName[] = "rhRestartAtmosphere";
-	size_t     Nspace        = (size_t) ray->atmos.Nspace;
+	size_t     Nspace        = (size_t) ray->atmos->Nspace;
 
-	if (from->atmos.Nspace != ray->atmos.Nspace || from->atmos.ne == NULL || from->atmos.nHtot == NULL ||
-		ray->atmos.ne == NULL || ray->atmos.nHtot == NULL)
+	if (from->atmos->Nspace != ray->atmos->Nspace || from->atmos->ne == NULL || from->atmos->nHtot == NULL ||
+		ray->atmos->ne == NULL || ray->atmos->nHtot == NULL)
 		return Fail(ray, RH_E_STATE, routineName,
 					"The atmosphere of the main run (%d points) does not fit that of the ray state (%d points)",
-					from->atmos.Nspace, ray->atmos.Nspace);
-	if (strcmp(ray->atmos.ID, from->atmos.ID) != 0)
+					from->atmos->Nspace, ray->atmos->Nspace);
+	if (strcmp(ray->atmos->ID, from->atmos->ID) != 0)
 		return Fail(ray, RH_E_INPUT, routineName,
 					"The atmosphere of the ray state (ID \"%s\") is not that of the main run (ID \"%s\")",
-					ray->atmos.ID, from->atmos.ID);
-	memcpy(ray->atmos.ne, from->atmos.ne, Nspace * sizeof(double));
-	memcpy(ray->atmos.nHtot, from->atmos.nHtot, Nspace * sizeof(double));
-	if (from->model.hydrostatic && gp->adopt_depth_scale != NULL) RH_TRY(gp->adopt_depth_scale(ray, from));
+					ray->atmos->ID, from->atmos->ID);
+	memcpy(ray->atmos->ne, from->atmos->ne, Nspace * sizeof(double));
+	memcpy(ray->atmos->nHtot, from->atmos->nHtot, Nspace * sizeof(double));
+	if (from->model->hydrostatic && gp->adopt_depth_scale != NULL) RH_TRY(gp->adopt_depth_scale(ray, from));
 	return RH_OK;
 }
 /* ------- end ---------------------------- rhRestartAtmosphere.c --- */
@@ -398,11 +398,11 @@ rh_status rhRestartAtmosphere(RHState *ray, const RHState *from, const GeometryP
 static RHPopsRestart *popsOf(const RHState *from, const double *n, int Nlevel)
 {
 	RHPopsRestart *r    = (RHPopsRestart *) callocOrAbort(1, sizeof(RHPopsRestart));
-	size_t         Npop = (size_t) Nlevel * (size_t) from->atmos.Nspace;
+	size_t         Npop = (size_t) Nlevel * (size_t) from->atmos->Nspace;
 
-	r->atmosID = copyString(from->atmos.ID);
+	r->atmosID = copyString(from->atmos->ID);
 	r->Nlevel  = Nlevel;
-	r->Nspace  = from->atmos.Nspace;
+	r->Nspace  = from->atmos->Nspace;
 	r->n       = (double *) mallocOrAbort(Npop * sizeof(double));
 	memcpy(r->n, n, Npop * sizeof(double));
 	return r;
@@ -422,7 +422,7 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 		if (entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
 		if (!entry->active && n == 0) continue;
 		if (entry->active) {
-			const Atom *atom = (n < mstate->model.Natom) ? &mstate->model.atoms[n] : NULL;
+			const Atom *atom = (n < mstate->model->Natom) ? &mstate->model->atoms[n] : NULL;
 
 			if (atom == NULL || !atom->active || atomState(mstate, atom)->n == NULL)
 				return Fail(ray, RH_E_STATE, routineName, "Atom %d of the ray state is ACTIVE, but not in the main run", n);
@@ -436,7 +436,7 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 		entry->restart = NULL;
 		if (!entry->active || entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
 		{
-			const Molecule *molecule = (n < mstate->model.Nmolecule) ? &mstate->model.molecules[n] : NULL;
+			const Molecule *molecule = (n < mstate->model->Nmolecule) ? &mstate->model->molecules[n] : NULL;
 
 			if (molecule == NULL || !molecule->active || moleculeState(mstate, molecule)->nv == NULL)
 				return Fail(ray, RH_E_STATE, routineName, "Molecule %d of the ray state is ACTIVE, but not in the main run", n);
@@ -458,31 +458,31 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 rh_status rhRestartJ(RHState *ray, const RHState *from)
 {
 	const char       routineName[] = "rhRestartJ";
-	Radiation       *r             = &ray->solver.radiation;
-	const Radiation *f             = &from->solver.radiation;
-	size_t           Nvalues       = (size_t) ray->model.spectrum.Nspect * (size_t) ray->atmos.Nspace;
+	Radiation       *r             = &ray->solver->radiation;
+	const Radiation *f             = &from->solver->radiation;
+	size_t           Nvalues       = (size_t) ray->model->spectrum.Nspect * (size_t) ray->atmos->Nspace;
 
-	if (ray->model.NPRDactive > 0 && ray->model.input.PRD_angle_dep == PRD_ANGLE_DEP)
+	if (ray->model->NPRDactive > 0 && ray->model->input.PRD_angle_dep == PRD_ANGLE_DEP)
 		return Fail(ray, RH_E_INPUT, routineName,
 					"A ray from the state of a main run with prd.angle_dependence = \"full\" and active PRD lines needs its"
 					" angle-dependent intensities, which are not taken from the state yet (N-78)");
-	if (from->model.spectrum.Nspect != ray->model.spectrum.Nspect || from->atmos.Nspace != ray->atmos.Nspace)
+	if (from->model->spectrum.Nspect != ray->model->spectrum.Nspect || from->atmos->Nspace != ray->atmos->Nspace)
 		return Fail(ray, RH_E_STATE, routineName,
 					"The wavelength grid (%d) or the atmosphere (%d points) of the main run is not that of the ray state"
 					" (%d, %d)",
-					from->model.spectrum.Nspect, from->atmos.Nspace, ray->model.spectrum.Nspect, ray->atmos.Nspace);
-	if (f->J == NULL || (ray->model.input.backgr_pol && f->J20 == NULL))
+					from->model->spectrum.Nspect, from->atmos->Nspace, ray->model->spectrum.Nspect, ray->atmos->Nspace);
+	if (f->J == NULL || (ray->model->input.backgr_pol && f->J20 == NULL))
 		return Fail(ray, RH_E_STATE, routineName, "The main run has no mean intensity (J, J20) to lend");
 
 	releaseJRestart(ray);
 	r->J_lent      = TRUE;
 	r->J_restart   = f->J;
-	r->J20_restart = (ray->model.input.backgr_pol) ? f->J20 : NULL;
+	r->J20_restart = (ray->model->input.backgr_pol) ? f->J20 : NULL;
 
 	freeMatrixClear(ray, (void ***) &r->Jgas_restart);
-	if (ray->model.NPRDactive > 0 && ray->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) {
+	if (ray->model->NPRDactive > 0 && ray->model->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 		if (f->Jgas == NULL) return Fail(ray, RH_E_STATE, routineName, "The main run has no Jgas to copy");
-		RH_TRY(allocMatrixDouble(ray, ray->model.spectrum.Nspect, ray->atmos.Nspace, &r->Jgas_restart));
+		RH_TRY(allocMatrixDouble(ray, ray->model->spectrum.Nspect, ray->atmos->Nspace, &r->Jgas_restart));
 		memcpy(&r->Jgas_restart[0][0], &f->Jgas[0][0], Nvalues * sizeof(double));
 	}
 	return RH_OK;
@@ -502,21 +502,21 @@ rh_status rhRestartRates(RHState *ray, const RHState *from)
 	const char routineName[] = "rhRestartRates";
 	RHState   *mstate        = (RHState *) from; /* read only */
 	Atom      *atom;
-	size_t     Nspace = (size_t) ray->atmos.Nspace, Nvalues;
+	size_t     Nspace = (size_t) ray->atmos->Nspace, Nvalues;
 	int        n, kr;
 	double    *to;
 
-	for (n = 0; n < ray->model.Natom; n++) {
-		atom = &ray->model.atoms[n];
+	for (n = 0; n < ray->model->Natom; n++) {
+		atom = &ray->model->atoms[n];
 		free(atom->radrate_restart);
 		atom->radrate_restart = NULL;
 		if (!radrateRestartNeeded(ray, atom) || atom->Nprd == 0) continue;
 
 		{
-			const Atom *fa = (n < mstate->model.Natom) ? &mstate->model.atoms[n] : NULL;
+			const Atom *fa = (n < mstate->model->Natom) ? &mstate->model->atoms[n] : NULL;
 
 			if (fa == NULL || !fa->active || fa->Nline != atom->Nline || fa->Ncont != atom->Ncont ||
-				from->atmos.Nspace != ray->atmos.Nspace)
+				from->atmos->Nspace != ray->atmos->Nspace)
 				return Fail(ray, RH_E_STATE, routineName, "The rates of atom %s of the main run do not fit the ray state",
 							atom->ID);
 			Nvalues               = 2 * ((size_t) atom->Nline + (size_t) atom->Ncont) * Nspace;

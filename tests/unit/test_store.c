@@ -178,7 +178,7 @@ int main(void)
 		perror("test_store: temporary directory");
 		return 1;
 	}
-	rh->atmos.Nspace = NSPACE;
+	rh->atmos->Nspace = NSPACE;
 
 	a = fileStoreCreate();
 	CHECK(fileStoreFd(a) == -1, "a new file store has descriptor %d", fileStoreFd(a));
@@ -217,19 +217,19 @@ int main(void)
 	/* --- The program makes the file store for a file state (rhAttachStores),
 		   and none for the memory state, which the core makes -- ----- */
 
-	rh->model.input.background_store = BG_STORE_MEMORY;
+	rh->model->input.background_store = BG_STORE_MEMORY;
 	CHECK_OK(rhAttachStores(rh));
-	CHECK(rh->solver.background.store == NULL, "%s", "rhAttachStores made a store for the memory state");
-	rh->model.input.background_store = BG_STORE_FILE;
+	CHECK(rh->solver->background.store == NULL, "%s", "rhAttachStores made a store for the memory state");
+	rh->model->input.background_store = BG_STORE_FILE;
 	CHECK_OK(rhAttachStores(rh));
-	CHECK(rh->solver.background.store != NULL && !strcmp(rh->solver.background.store->ops->name, "file") &&
-			  fileStoreFd(rh->solver.background.store) == -1,
+	CHECK(rh->solver->background.store != NULL && !strcmp(rh->solver->background.store->ops->name, "file") &&
+			  fileStoreFd(rh->solver->background.store) == -1,
 		  "%s", "rhAttachStores did not make a file store");
-	storeDestroy(&rh->solver.background.store);
+	storeDestroy(&rh->solver->background.store);
 
 	/* --- A state without a store --                    ------------ */
 
-	rh->solver.background.store = NULL;
+	rh->solver->background.store = NULL;
 	CHECK(readBackground(rh, 0, 0, FALSE) == RH_E_INTERNAL && Failed(rh) && rh->error.code == RH_E_INTERNAL,
 		  "%s", "readBackground without a store did not fail with RH_E_INTERNAL");
 	ClearError(rh);

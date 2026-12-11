@@ -107,7 +107,7 @@ bool_t xdr_atom(RHState *rh, XDR *xdrs, struct Atom *atom)
 		result &= xdr_int(xdrs, &line->Nlambda);
 		result &= xdr_int(xdrs, &line->Nblue);
 
-		if (rh->model.spectrum.vacuum_to_air) {
+		if (rh->model->spectrum.vacuum_to_air) {
 			vacuum_to_air(1, &line->lambda0, &lambda_air);
 			result &= xdr_double(xdrs, &lambda_air);
 		} else
@@ -133,7 +133,7 @@ bool_t xdr_atom(RHState *rh, XDR *xdrs, struct Atom *atom)
 		result &= xdr_int(xdrs, &continuum->Nlambda);
 		result &= xdr_int(xdrs, &continuum->Nblue);
 
-		if (rh->model.spectrum.vacuum_to_air) {
+		if (rh->model->spectrum.vacuum_to_air) {
 			vacuum_to_air(1, &continuum->lambda0, &lambda_air);
 			result &= xdr_double(xdrs, &lambda_air);
 		} else
@@ -172,7 +172,7 @@ bool_t xdr_atom(RHState *rh, XDR *xdrs, struct Atom *atom)
 		result &= xdr_int(xdrs, &ft->i);
 		result &= xdr_int(xdrs, &ft->j);
 
-		if (rh->model.spectrum.vacuum_to_air) {
+		if (rh->model->spectrum.vacuum_to_air) {
 			vacuum_to_air(1, &ft->lambda0, &lambda_air);
 			result &= xdr_double(xdrs, &lambda_air);
 		} else
@@ -196,16 +196,16 @@ bool_t xdr_adamp(RHState *rh, XDR *xdrs, Atom *atom)
 	double     *adamp;
 	AtomicLine *line;
 
-	adamp = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	adamp = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
 	for (kr = 0; kr < atom->Nline; kr++) {
 		line = atom->line + kr;
 		if (line->Voigt)
 			Damping(rh, line, adamp);
 		else
-			for (k = 0; k < rh->atmos.Nspace; k++) adamp[k] = 0.0;
+			for (k = 0; k < rh->atmos->Nspace; k++) adamp[k] = 0.0;
 
-		result &= xdr_vector(xdrs, (char *) adamp, rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) adamp, rh->atmos->Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 	free(adamp);

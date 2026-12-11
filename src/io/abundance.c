@@ -81,20 +81,20 @@ rh_status readAbundance(RHState *rh)
 	bool_t                DEX = FALSE;
 	double                totalAbund, avgWeight, metallicity;
 	Element              *element;
-	const PartitionTable *pft = &rh->tables.pf;
-	const AbundTable     *abt = &rh->model.files.abund;
+	const PartitionTable *pft = &rh->tables->pf;
+	const AbundTable     *abt = &rh->model->files.abund;
 	const AbundEntry     *entry;
 
-	rh->model.Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
-	rh->model.elements = (Element *) mallocOrAbort(rh->model.Nelem * sizeof(Element));
+	rh->model->Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
+	rh->model->elements = (Element *) mallocOrAbort(rh->model->Nelem * sizeof(Element));
 
 	/* --- Their solver records (Q-66), zeroed --        -------------- */
 
-	free(rh->solver.species.elements);
-	rh->solver.species.elements = (ElementState *) callocOrAbort(rh->model.Nelem, sizeof(ElementState));
-	rh->solver.species.Nelem    = rh->model.Nelem;
-	for (n = 0; n < rh->model.Nelem; n++) {
-		element        = &rh->model.elements[n];
+	free(rh->solver->species.elements);
+	rh->solver->species.elements = (ElementState *) callocOrAbort(rh->model->Nelem, sizeof(ElementState));
+	rh->solver->species.Nelem    = rh->model->Nelem;
+	for (n = 0; n < rh->model->Nelem; n++) {
+		element        = &rh->model->elements[n];
 		element->index = n;
 		strcpy(element->ID, atomweight[n].ID);
 		element->abundance_set = FALSE;
@@ -119,11 +119,11 @@ rh_status readAbundance(RHState *rh)
 		entry = &abt->entry[i];
 
 		match = NULL;
-		for (n = 0; n < rh->model.Nelem; n++) {
-			if ((match = strstr(rh->model.elements[n].ID, entry->ID))) {
-				rh->model.elements[n].abund = entry->value;
+		for (n = 0; n < rh->model->Nelem; n++) {
+			if ((match = strstr(rh->model->elements[n].ID, entry->ID))) {
+				rh->model->elements[n].abund = entry->value;
 				if (strstr(entry->ID, "H ") && (entry->value == 12.0)) DEX = TRUE;
-				rh->model.elements[n].abundance_set = TRUE;
+				rh->model->elements[n].abundance_set = TRUE;
 				break;
 			}
 		}
@@ -134,8 +134,8 @@ rh_status readAbundance(RHState *rh)
 
 	/* --- Multiply with metallicity factor if different from 1.0 -- -- */
 
-	metallicity = POW10(rh->model.input.metallicity);
-	if (rh->model.input.metallicity != 0.0) {
+	metallicity = POW10(rh->model->input.metallicity);
+	if (rh->model->input.metallicity != 0.0) {
 		Message(rh, "\nMultiplying metal abundances by metallicity of %5.3f\n\n",
 				metallicity);
 	}
@@ -147,17 +147,17 @@ rh_status readAbundance(RHState *rh)
 	if (!pft->file.present)
 		return tableAbsent(rh, routineName, &pft->file, "Kurucz partition function table",
 						   "data.kurucz_pf", "Unable to open input file", " for partition function data");
-	RH_ASSERT(rh, pft->Nelem == rh->model.Nelem, routineName,
+	RH_ASSERT(rh, pft->Nelem == rh->model->Nelem, routineName,
 			  "the partition function table has %d elements, the periodic table %d", pft->Nelem,
-			  rh->model.Nelem);
+			  rh->model->Nelem);
 
-	rh->model.Npf = pft->Npf;
-	rh->model.Tpf = (double *) mallocOrAbort(rh->model.Npf * sizeof(double));
-	memcpy(rh->model.Tpf, pft->Tpf, rh->model.Npf * sizeof(double));
+	rh->model->Npf = pft->Npf;
+	rh->model->Tpf = (double *) mallocOrAbort(rh->model->Npf * sizeof(double));
+	memcpy(rh->model->Tpf, pft->Tpf, rh->model->Npf * sizeof(double));
 
 	totalAbund = avgWeight = 0.0;
-	for (n = 0; n < rh->model.Nelem; n++) {
-		element = rh->model.elements + n;
+	for (n = 0; n < rh->model->Nelem; n++) {
+		element = rh->model->elements + n;
 
 		if (!element->abundance_set) {
 			Warning(rh, routineName, "Found no abundance for element %s",
@@ -180,9 +180,9 @@ rh_status readAbundance(RHState *rh)
 			   prevent complications in the PF input file processing -- */
 
 		element->Nstage = pft->Nstage[n];
-		element->pf     = matrix_double(rh, element->Nstage, rh->model.Npf);
+		element->pf     = matrix_double(rh, element->Nstage, rh->model->Npf);
 		element->ionpot = (double *) mallocOrAbort(element->Nstage * sizeof(double));
-		memcpy(element->pf[0], pft->pf[n][0], (size_t) element->Nstage * rh->model.Npf * sizeof(double));
+		memcpy(element->pf[0], pft->pf[n][0], (size_t) element->Nstage * rh->model->Npf * sizeof(double));
 		memcpy(element->ionpot, pft->ionpot[n], element->Nstage * sizeof(double));
 
 		/* --- Store the logarithmic values of the partition functions
@@ -193,14 +193,14 @@ rh_status readAbundance(RHState *rh)
 		if (element->abundance_set) {
 			for (i = 0; i < element->Nstage; i++) {
 				element->ionpot[i] *= (HPLANCK * CLIGHT) / CM_TO_M;
-				for (k = 0; k < rh->model.Npf; k++)
+				for (k = 0; k < rh->model->Npf; k++)
 					element->pf[i][k] = log(element->pf[i][k]);
 			}
 		}
 	}
-	rh->model.totalAbund = totalAbund;
-	rh->model.wght_per_H = avgWeight;
-	rh->model.avgMolWght = avgWeight / totalAbund;
+	rh->model->totalAbund = totalAbund;
+	rh->model->wght_per_H = avgWeight;
+	rh->model->avgMolWght = avgWeight / totalAbund;
 
 	return RH_OK;
 }

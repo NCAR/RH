@@ -75,7 +75,7 @@ void StokesGrid_init(RHState *rh, StokesGrid *sg, int nspect, int Nspace, double
 		   I must hold the boundary values; the rest is updated as the
 		   sweep goes (StokesGrid_update_I) -- -------------------------- */
 
-	ActiveSet *as = &rh->model.spectrum.as[nspect];
+	ActiveSet *as = &rh->model->spectrum.as[nspect];
 	double     K[4][4], w[3];
 
 	sg->nspect = nspect;
@@ -84,8 +84,8 @@ void StokesGrid_init(RHState *rh, StokesGrid *sg, int nspect, int Nspace, double
 	sg->S      = S;
 	sg->I      = I;
 
-	sg->polarizedK      = containsPolarized(rh, as) || rh->solver.background.backgrflags[nspect].ispolarized;
-	sg->magneto_optical = sg->polarizedK && rh->model.input.magneto_optical;
+	sg->polarizedK      = containsPolarized(rh, as) || rh->solver->background.backgrflags[nspect].ispolarized;
+	sg->magneto_optical = sg->polarizedK && rh->model->input.magneto_optical;
 
 	sg->buffer = (double *) mallocOrAbort(12 * (size_t) Nspace * sizeof(double));
 	for (int n = 0; n < 3; n++) {

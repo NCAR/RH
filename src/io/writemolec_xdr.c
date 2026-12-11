@@ -45,7 +45,7 @@ rh_status writeMolecules(RHState *rh, char *fileName)
 	}
 	xdrstdio_create(&xdrs, fp_molecules, XDR_ENCODE);
 
-	if (!xdr_molecules(rh, &xdrs, rh->model.molecules)) {
+	if (!xdr_molecules(rh, &xdrs, rh->model->molecules)) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write to output file %s", path);
 	}
 	xdr_destroy(&xdrs);
@@ -66,9 +66,9 @@ bool_t xdr_molecules(RHState *rh, XDR *xdrs, Molecule *molecules)
 	Molecule      *molecule;
 	MolecularLine *mrt;
 
-	result &= xdr_int(xdrs, &rh->model.Nmolecule);
+	result &= xdr_int(xdrs, &rh->model->Nmolecule);
 
-	for (n = 0; n < rh->model.Nmolecule; n++) {
+	for (n = 0; n < rh->model->Nmolecule; n++) {
 		molecule = &molecules[n];
 
 		molecID = molecule->ID;
@@ -80,7 +80,7 @@ bool_t xdr_molecules(RHState *rh, XDR *xdrs, Molecule *molecules)
 		result &= xdr_double(xdrs, &molecule->Tmin);
 		result &= xdr_double(xdrs, &molecule->Tmax);
 
-		result &= xdr_vector(xdrs, (char *) moleculeState(rh, molecule)->n, rh->atmos.Nspace,
+		result &= xdr_vector(xdrs, (char *) moleculeState(rh, molecule)->n, rh->atmos->Nspace,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 		if (molecule->Nv > 0 && molecule->NJ > 0) {
@@ -99,7 +99,7 @@ bool_t xdr_molecules(RHState *rh, XDR *xdrs, Molecule *molecules)
 			freeMatrix(rh, (void **) E);
 		}
 	}
-	result &= xdr_vector(xdrs, (char *) rh->solver.nHmin, rh->atmos.Nspace,
+	result &= xdr_vector(xdrs, (char *) rh->solver->nHmin, rh->atmos->Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 
 	return result;

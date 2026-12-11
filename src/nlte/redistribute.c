@@ -45,12 +45,12 @@
 
 double PRDDamp(RHState *rh, AtomicLine *line, const double *old, long N)
 {
-	const double w   = rh->model.input.PRD_damping;
+	const double w   = rh->model->input.PRD_damping;
 	double      *rho = lineState(rh, line)->rho_prd[0], dmax = 0.0;
 
-	if (!rh->solver.redistribute.dampingNoted) {
+	if (!rh->solver->redistribute.dampingNoted) {
 		Message(rh, " PRD sub-iterations: PRD_DAMPING = %g\n", w);
-		rh->solver.redistribute.dampingNoted = TRUE;
+		rh->solver->redistribute.dampingNoted = TRUE;
 	}
 	if (old == NULL) return 0.0;
 	for (long k = 0; k < N; k++) {
@@ -79,8 +79,8 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 	AtomicLine *line;
 	rh_status   result = RH_OK;
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 
 		/* --- Initialize structures for Ng acceleration PRD iteration -- */
 
@@ -95,8 +95,8 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 				}
 				Nlamu = (int) NlamuL;
 
-				lineState(rh, line)->Ng_prd = NgInit(rh, Nlamu, rh->model.input.PRD_Ngdelay,
-													 rh->model.input.PRD_Ngorder, rh->model.input.PRD_Ngperiod,
+				lineState(rh, line)->Ng_prd = NgInit(rh, Nlamu, rh->model->input.PRD_Ngdelay,
+													 rh->model->input.PRD_Ngorder, rh->model->input.PRD_Ngperiod,
 													 lineState(rh, line)->rho_prd[0]);
 			}
 		}
@@ -108,18 +108,18 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 	while (niter <= NmaxIter) {
 
 		drhomaxa = 0.0;
-		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-			atom = rh->model.activeatoms[nact];
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+			atom = rh->model->activeatoms[nact];
 
 			drhomax = 0.0;
 			for (kr = 0; kr < atom->Nline; kr++) {
 				line = &atom->line[kr];
 				if (line->PRD) {
-					if (rh->model.input.PRD_damping != 1.0) {
+					if (rh->model->input.PRD_damping != 1.0) {
 						old = (double *) reallocOrAbort(old, (size_t) lineState(rh, line)->Ng_prd->N * sizeof(double));
 						memcpy(old, lineState(rh, line)->rho_prd[0], (size_t) lineState(rh, line)->Ng_prd->N * sizeof(double));
 					}
-					if (rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP)
+					if (rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP)
 						RH_TRY_GOTO(result, cleanup, PRDAngleScatter(rh, line));
 					else
 						RH_TRY_GOTO(result, cleanup, PRDScatter(rh, line));
@@ -144,7 +144,7 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 					snprintf(label, sizeof(label),
 							 "  PRD: iter #%d, atom %s, line %d,",
 							 lineState(rh, line)->Ng_prd->count - 1, atom->ID, kr);
-					if (rh->model.input.PRD_damping == 1.0)
+					if (rh->model->input.PRD_damping == 1.0)
 						drho = MaxChange(rh, lineState(rh, line)->Ng_prd, label, quiet = FALSE);
 					else {
 						/* --- After an accepted Ng step, its jump counts

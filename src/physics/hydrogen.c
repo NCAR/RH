@@ -65,7 +65,7 @@ void distribute_nH(RHState *rh)
 	register int k, i;
 
 	char    config[ATOM_LABEL_SIZE + 1], *ptr; /* a label is at most ATOM_LABEL_WIDTH characters (B-95: four) */
-	int    *quantumNo, Nspace = rh->atmos.Nspace, iq;
+	int    *quantumNo, Nspace = rh->atmos->Nspace, iq;
 	double *g_total, g_i;
 
 	/* --- Redistribute the hydrogen levels for use in the background
@@ -89,51 +89,51 @@ void distribute_nH(RHState *rh)
 	/* --- The atmosphere's hydrogen populations are distributed once
 		   per atmosphere read, and then freed (Q-65) -- ------------ */
 
-	if (rh->atmos.nH == NULL) return;
+	if (rh->atmos->nH == NULL) return;
 
-	if (rh->atmos.H_LTE) {
-		rh->model.H->NLTEpops = FALSE;
+	if (rh->atmos->H_LTE) {
+		rh->model->H->NLTEpops = FALSE;
 		Message(rh, "\nUsing LTE hydrogen populations for background opacities\n\n");
 
 		/* --- To save memory space let atmos.H->n point to LTE populations
 			   atmos.H->nstar --                           -------------- */
 
-		if (!rh->model.H->active) atomState(rh, rh->model.H)->n = atomState(rh, rh->model.H)->nstar;
+		if (!rh->model->H->active) atomState(rh, rh->model->H)->n = atomState(rh, rh->model->H)->nstar;
 
 	} else {
-		rh->model.H->NLTEpops = TRUE;
-		if (!rh->model.H->active)
-			atomState(rh, rh->model.H)->n = matrix_double(rh, rh->model.H->Nlevel, rh->atmos.Nspace);
+		rh->model->H->NLTEpops = TRUE;
+		if (!rh->model->H->active)
+			atomState(rh, rh->model->H)->n = matrix_double(rh, rh->model->H->Nlevel, rh->atmos->Nspace);
 
 		/* --- Find principal quantum number from label --   ------------ */
 
-		quantumNo = (int *) mallocOrAbort((rh->model.H->Nlevel - 1) * sizeof(int));
-		g_total   = (double *) callocOrAbort(rh->atmos.NHydr - 1, sizeof(double));
+		quantumNo = (int *) mallocOrAbort((rh->model->H->Nlevel - 1) * sizeof(int));
+		g_total   = (double *) callocOrAbort(rh->atmos->NHydr - 1, sizeof(double));
 
-		for (i = 0; i < rh->model.H->Nlevel - 1; i++) {
+		for (i = 0; i < rh->model->H->Nlevel - 1; i++) {
 			config[0] = '\0';
-			sscanf(rh->model.H->label[i], "H I " SCAN_TOKEN(ATOM_LABEL_SIZE), config);
+			sscanf(rh->model->H->label[i], "H I " SCAN_TOKEN(ATOM_LABEL_SIZE), config);
 			ptr = config;
 			while (isdigit(*ptr)) ptr++;
 			*ptr = ' ';
 			sscanf(config, "%d", &quantumNo[i]);
 
-			if (quantumNo[i] < rh->atmos.NHydr)
-				g_total[quantumNo[i] - 1] += rh->model.H->g[i];
+			if (quantumNo[i] < rh->atmos->NHydr)
+				g_total[quantumNo[i] - 1] += rh->model->H->g[i];
 		}
 		/* --- Now redistribute atmosphere's Hydrogen populations over
 			   the levels of atom H --                     -------------- */
 
-		for (i = 0; i < rh->model.H->Nlevel - 1; i++) {
-			if (quantumNo[i] < rh->atmos.NHydr) {
+		for (i = 0; i < rh->model->H->Nlevel - 1; i++) {
+			if (quantumNo[i] < rh->atmos->NHydr) {
 				iq  = quantumNo[i] - 1;
-				g_i = rh->model.H->g[i] / g_total[iq];
+				g_i = rh->model->H->g[i] / g_total[iq];
 				for (k = 0; k < Nspace; k++)
-					atomState(rh, rh->model.H)->n[i][k] = g_i * rh->atmos.nH[iq][k];
+					atomState(rh, rh->model->H)->n[i][k] = g_i * rh->atmos->nH[iq][k];
 			} else {
 				Warning(rh, routineName, "Too many hydrogen levels (level n = %d)\n"
 										 " Background opacity additional levels set to zero%s",
-						quantumNo[i], (i == rh->model.H->Nlevel - 2) ? "\n\n" : "");
+						quantumNo[i], (i == rh->model->H->Nlevel - 2) ? "\n\n" : "");
 			}
 		}
 		free(quantumNo);
@@ -142,12 +142,12 @@ void distribute_nH(RHState *rh)
 		/* --- The protons come last --                    -------------- */
 
 		for (k = 0; k < Nspace; k++)
-			atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1][k] = rh->atmos.nH[rh->atmos.NHydr - 1][k];
+			atomState(rh, rh->model->H)->n[rh->model->H->Nlevel - 1][k] = rh->atmos->nH[rh->atmos->NHydr - 1][k];
 	}
 	/* --- Free memory for atmospheric populations --    -------------- */
 
-	freeMatrix(rh, (void **) rh->atmos.nH);
-	rh->atmos.nH = NULL; /* distributed: once per atmosphere read (Q-65) */
+	freeMatrix(rh, (void **) rh->atmos->nH);
+	rh->atmos->nH = NULL; /* distributed: once per atmosphere read (Q-65) */
 }
 /* ------- end ---------------------------- distribute_nH.c --------- */
 
@@ -168,21 +168,21 @@ bool_t Hydrogen_bf(RHState *rh, double lambda, double *chi, double *eta)
 	AtomicContinuum *continuum;
 
 	opaque = FALSE;
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 		chi[k] = 0.0;
 		eta[k] = 0.0;
 	}
-	if (rh->model.H->active) return opaque;
+	if (rh->model->H->active) return opaque;
 
 	twohc  = (2.0 * HPLANCK * CLIGHT) / CUBE(NM_TO_M);
 	hc_k   = (HPLANCK * CLIGHT) / (KBOLTZMANN * NM_TO_M);
 	sigma0 = 32.0 / (3.0 * sqrt(3.0)) * SQ(Q_ELECTRON) / (4.0 * PI * EPSILON_0) /
 			 (M_ELECTRON * CLIGHT) * HPLANCK / (2.0 * E_RYDBERG);
 
-	npstar = atomState(rh, rh->model.H)->nstar[rh->model.H->Nlevel - 1];
+	npstar = atomState(rh, rh->model->H)->nstar[rh->model->H->Nlevel - 1];
 
-	for (kr = 0; kr < rh->model.H->Ncont; kr++) {
-		continuum  = rh->model.H->continuum + kr;
+	for (kr = 0; kr < rh->model->H->Ncont; kr++) {
+		continuum  = rh->model->H->continuum + kr;
 		lambdaEdge = continuum->lambda0;
 		i          = continuum->i;
 
@@ -192,18 +192,18 @@ bool_t Hydrogen_bf(RHState *rh, double lambda, double *chi, double *eta)
 			/* --- Find the principal quantum number of level i -- -------- */
 
 			n_eff = sqrt(E_RYDBERG /
-						 (rh->model.H->E[continuum->j] - rh->model.H->E[continuum->i]));
+						 (rh->model->H->E[continuum->j] - rh->model->H->E[continuum->i]));
 
-			g_bf       = Gaunt_bf(lambda, n_eff, rh->model.H->stage[i] + 1);
+			g_bf       = Gaunt_bf(lambda, n_eff, rh->model->H->stage[i] + 1);
 			sigma      = sigma0 * n_eff * g_bf * CUBE(lambda / lambdaEdge);
 			hc_kla     = hc_k / lambda;
 			twohnu3_c2 = twohc / CUBE(lambda);
 
-			np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
-			for (k = 0; k < rh->atmos.Nspace; k++) {
-				expla = exp(-hc_kla / rh->atmos.T[k]);
-				gijk  = atomState(rh, rh->model.H)->nstar[i][k] / npstar[k] * expla;
-				chi[k] += sigma * (1.0 - expla) * atomState(rh, rh->model.H)->n[i][k];
+			np = atomState(rh, rh->model->H)->n[rh->model->H->Nlevel - 1];
+			for (k = 0; k < rh->atmos->Nspace; k++) {
+				expla = exp(-hc_kla / rh->atmos->T[k]);
+				gijk  = atomState(rh, rh->model->H)->nstar[i][k] / npstar[k] * expla;
+				chi[k] += sigma * (1.0 - expla) * atomState(rh, rh->model->H)->n[i][k];
 				eta[k] += twohnu3_c2 * gijk * sigma * np[k];
 			}
 		}
@@ -223,7 +223,7 @@ rh_status Hydrogen_ff(RHState *rh, double lambda, double *chi)
 
 	register int k;
 
-	int    Nspace = rh->atmos.Nspace;
+	int    Nspace = rh->atmos->Nspace;
 	double hc_kla, C0, sigma, g_ff, stim, nu3, *np;
 
 	C0    = SQ(Q_ELECTRON) / (4.0 * PI * EPSILON_0) / sqrt(M_ELECTRON);
@@ -232,11 +232,11 @@ rh_status Hydrogen_ff(RHState *rh, double lambda, double *chi)
 	nu3    = CUBE((lambda * NM_TO_M) / CLIGHT);
 	hc_kla = (HPLANCK * CLIGHT) / (KBOLTZMANN * NM_TO_M * lambda);
 
-	np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
+	np = atomState(rh, rh->model->H)->n[rh->model->H->Nlevel - 1];
 	for (k = 0; k < Nspace; k++) {
-		stim = 1.0 - exp(-hc_kla / rh->atmos.T[k]);
-		RH_TRY(Gaunt_ff(rh, lambda, 1, rh->atmos.T[k], &g_ff));
-		chi[k] = sigma / sqrt(rh->atmos.T[k]) * nu3 * rh->atmos.ne[k] *
+		stim = 1.0 - exp(-hc_kla / rh->atmos->T[k]);
+		RH_TRY(Gaunt_ff(rh, lambda, 1, rh->atmos->T[k], &g_ff));
+		chi[k] = sigma / sqrt(rh->atmos->T[k]) * nu3 * rh->atmos->ne[k] *
 				 np[k] * stim * g_ff;
 	}
 	return RH_OK;
@@ -323,7 +323,7 @@ rh_status Gaunt_ff(RHState *rh, double lambda, int charge, double T, double *gff
 		   program, checked by hydrogenPrepare). -- ------------- */
 
 	const char          routineName[] = "Gaunt_ff";
-	const GauntFfTable *g             = &rh->tables.gaunt_ff;
+	const GauntFfTable *g             = &rh->tables->gaunt_ff;
 	int                 i0, j0, i, j;
 	double              x, y, wg[4], wu[4], sum = 0.0;
 
@@ -466,22 +466,22 @@ bool_t Hminus_bf(RHState *rh, double lambda, double *chi, double *eta)
 	const char   routineName[] = "Hminus_bf";
 	register int k;
 
-	int    Nspace = rh->atmos.Nspace;
+	int    Nspace = rh->atmos->Nspace;
 	double hc_kla, stimEmis, twohnu3_c2, alpha_bf;
 
 	if (lambda <= 0.0 || lambda >= HMBF_LAMBDA0) return FALSE;
 
-	RH_ASSERT(rh, rh->tables.hminus_bf.lambda != NULL, routineName,
+	RH_ASSERT(rh, rh->tables->hminus_bf.lambda != NULL, routineName,
 			  "H-minus bound-free table not read (call hydrogenPrepare first)");
-	alpha_bf = Hminus_bf_sigma(&rh->tables.hminus_bf, lambda);
+	alpha_bf = Hminus_bf_sigma(&rh->tables->hminus_bf, lambda);
 
 	hc_kla     = (HPLANCK * CLIGHT) / (KBOLTZMANN * NM_TO_M * lambda);
 	twohnu3_c2 = (2.0 * HPLANCK * CLIGHT) / CUBE(NM_TO_M * lambda);
 
 	for (k = 0; k < Nspace; k++) {
-		stimEmis = exp(-hc_kla / rh->atmos.T[k]);
-		chi[k]   = rh->solver.nHmin[k] * (1.0 - stimEmis) * alpha_bf;
-		eta[k]   = rh->solver.nHmin[k] * twohnu3_c2 * stimEmis * alpha_bf;
+		stimEmis = exp(-hc_kla / rh->atmos->T[k]);
+		chi[k]   = rh->solver->nHmin[k] * (1.0 - stimEmis) * alpha_bf;
+		eta[k]   = rh->solver->nHmin[k] * twohnu3_c2 * stimEmis * alpha_bf;
 	}
 
 	return TRUE;
@@ -616,14 +616,14 @@ bool_t Hminus_ff(RHState *rh, double lambda, double *chi)
 	double C_lambda[NJOHN], scale, pe;
 
 	if (lambda <= 0.0) {
-		for (k = 0; k < rh->atmos.Nspace; k++) chi[k] = 0.0;
+		for (k = 0; k < rh->atmos->Nspace; k++) chi[k] = 0.0;
 		return TRUE;
 	}
 	scale = Hmff_coeffs(lambda, C_lambda) * 1.0E-32;
-	for (k = 0; k < rh->atmos.Nspace; k++) {
-		pe     = rh->atmos.ne[k] * KBOLTZMANN * rh->atmos.T[k];
-		chi[k] = atomState(rh, rh->model.H)->n[0][k] * pe * scale *
-				 Hmff_sum(C_lambda, THETA0 / rh->atmos.T[k]);
+	for (k = 0; k < rh->atmos->Nspace; k++) {
+		pe     = rh->atmos->ne[k] * KBOLTZMANN * rh->atmos->T[k];
+		chi[k] = atomState(rh, rh->model->H)->n[0][k] * pe * scale *
+				 Hmff_sum(C_lambda, THETA0 / rh->atmos->T[k]);
 	}
 	return TRUE;
 }
@@ -644,18 +644,18 @@ static void H2minus_ff_prepare(RHState *rh)
 	int    index = 0;
 	double theta;
 
-	atomic_flag_clear(&rh->solver.hydrogen.H2mff_beyond_told);
-	rh->solver.hydrogen.H2mff_theta_index = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	for (k = 0; k < rh->atmos.Nspace; k++) {
-		theta = THETA0 / rh->atmos.T[k];
+	atomic_flag_clear(&rh->solver->hydrogen.H2mff_beyond_told);
+	rh->solver->hydrogen.H2mff_theta_index = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	for (k = 0; k < rh->atmos->Nspace; k++) {
+		theta = THETA0 / rh->atmos->T[k];
 		if (theta <= thetaFF_H2m[0])
-			rh->solver.hydrogen.H2mff_theta_index[k] = 0;
+			rh->solver->hydrogen.H2mff_theta_index[k] = 0;
 		else if (theta >= thetaFF_H2m[NTHETA_H2 - 1])
-			rh->solver.hydrogen.H2mff_theta_index[k] = NTHETA_H2 - 1;
+			rh->solver->hydrogen.H2mff_theta_index[k] = NTHETA_H2 - 1;
 		else {
 			Hunt(NTHETA_H2, thetaFF_H2m, theta, &index);
-			rh->solver.hydrogen.H2mff_theta_index[k] = index + (theta - thetaFF_H2m[index]) /
-																   (thetaFF_H2m[index + 1] - thetaFF_H2m[index]);
+			rh->solver->hydrogen.H2mff_theta_index[k] = index + (theta - thetaFF_H2m[index]) /
+																	(thetaFF_H2m[index + 1] - thetaFF_H2m[index]);
 		}
 	}
 }
@@ -748,16 +748,16 @@ bool_t H2minus_ff(RHState *rh, double lambda, double *chi)
 		7.16e+01, 9.23e+01, 1.01e+02, 1.08e+02, 1.18e+02,
 		1.26e+02, 1.38e+02, 1.47e+02};
 
-	int    Nspace = rh->atmos.Nspace, index = 0;
+	int    Nspace = rh->atmos->Nspace, index = 0;
 	double pe, lambda_index, kappa, *nH2, scale = 1.0;
 
-	RH_ASSERT(rh, rh->solver.hydrogen.H2mff_theta_index != NULL, routineName,
+	RH_ASSERT(rh, rh->solver->hydrogen.H2mff_theta_index != NULL, routineName,
 			  "Index table not set up (call hydrogenPrepare first)");
 
 	if (lambda >= lambdaFF[NFF_H2 - 1]) {
 		lambda_index = NFF_H2 - 1;
 		scale        = SQ(lambda / lambdaFF[NFF_H2 - 1]);
-		if (lambda > lambdaFF[NFF_H2 - 1] && !atomic_flag_test_and_set(&rh->solver.hydrogen.H2mff_beyond_told)) {
+		if (lambda > lambdaFF[NFF_H2 - 1] && !atomic_flag_test_and_set(&rh->solver->hydrogen.H2mff_beyond_told)) {
 			Warning(rh, routineName, "H2- free-free table ends at %.1f nm: kappa extended as lambda^2 "
 									 "beyond it (first at %.1f nm; message once per run)",
 					lambdaFF[NFF_H2 - 1], lambda);
@@ -768,12 +768,12 @@ bool_t H2minus_ff(RHState *rh, double lambda, double *chi)
 								   (lambdaFF[index + 1] - lambdaFF[index]);
 	}
 
-	nH2 = moleculeState(rh, rh->model.H2)->n;
+	nH2 = moleculeState(rh, rh->model->H2)->n;
 	for (k = 0; k < Nspace; k++) {
 		if (nH2[k] > 0.0) {
-			pe     = rh->atmos.ne[k] * KBOLTZMANN * rh->atmos.T[k];
+			pe     = rh->atmos->ne[k] * KBOLTZMANN * rh->atmos->T[k];
 			kappa  = bilinear(NTHETA_H2, NFF_H2, kappaFF,
-							  rh->solver.hydrogen.H2mff_theta_index[k], lambda_index);
+							  rh->solver->hydrogen.H2mff_theta_index[k], lambda_index);
 			chi[k] = (nH2[k] * 1.0E-29) * pe * (scale * kappa);
 		} else
 			chi[k] = 0.0;
@@ -798,18 +798,18 @@ static void H2plus_ff_prepare(RHState *rh)
 	int    index = 0;
 	double T;
 
-	atomic_flag_clear(&rh->solver.hydrogen.H2pff_beyond_told);
-	rh->solver.hydrogen.H2pff_temp_index = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	for (k = 0; k < rh->atmos.Nspace; k++) {
-		T = rh->atmos.T[k];
+	atomic_flag_clear(&rh->solver->hydrogen.H2pff_beyond_told);
+	rh->solver->hydrogen.H2pff_temp_index = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	for (k = 0; k < rh->atmos->Nspace; k++) {
+		T = rh->atmos->T[k];
 		if (T <= tempFF_H2p[0])
-			rh->solver.hydrogen.H2pff_temp_index[k] = 0;
+			rh->solver->hydrogen.H2pff_temp_index[k] = 0;
 		else if (T >= tempFF_H2p[NTEMP_H2P - 1])
-			rh->solver.hydrogen.H2pff_temp_index[k] = NTEMP_H2P - 1;
+			rh->solver->hydrogen.H2pff_temp_index[k] = NTEMP_H2P - 1;
 		else {
 			Hunt(NTEMP_H2P, tempFF_H2p, T, &index);
-			rh->solver.hydrogen.H2pff_temp_index[k] = index + (T - tempFF_H2p[index]) /
-																  (tempFF_H2p[index + 1] - tempFF_H2p[index]);
+			rh->solver->hydrogen.H2pff_temp_index[k] = index + (T - tempFF_H2p[index]) /
+																   (tempFF_H2p[index + 1] - tempFF_H2p[index]);
 		}
 	}
 }
@@ -876,15 +876,15 @@ bool_t H2plus_ff(RHState *rh, double lambda, double *chi)
 		/* --- lambda =  10000.0 [nm] --                   -------------- */
 		1.39, 1.18, 1.02, 0.90, 0.73, 0.60, 0.52, 0.46, 0.37, 0.31};
 
-	int    Nspace = rh->atmos.Nspace, index = 0;
+	int    Nspace = rh->atmos->Nspace, index = 0;
 	double lambda_index, kappa, *np;
 
-	RH_ASSERT(rh, rh->solver.hydrogen.H2pff_temp_index != NULL, routineName,
+	RH_ASSERT(rh, rh->solver->hydrogen.H2pff_temp_index != NULL, routineName,
 			  "Index table not set up (call hydrogenPrepare first)");
 
 	if (lambda >= lambdaFF[NFF_H2P - 1]) {
 		lambda_index = NFF_H2P - 1;
-		if (lambda > lambdaFF[NFF_H2P - 1] && !atomic_flag_test_and_set(&rh->solver.hydrogen.H2pff_beyond_told)) {
+		if (lambda > lambdaFF[NFF_H2P - 1] && !atomic_flag_test_and_set(&rh->solver->hydrogen.H2pff_beyond_told)) {
 			Warning(rh, routineName, "H2+ free-free table ends at %.1f nm: last column held beyond it "
 									 "(first at %.1f nm; message once per run)",
 					lambdaFF[NFF_H2P - 1], lambda);
@@ -895,11 +895,11 @@ bool_t H2plus_ff(RHState *rh, double lambda, double *chi)
 								   (lambdaFF[index + 1] - lambdaFF[index]);
 	}
 
-	np = atomState(rh, rh->model.H)->n[rh->model.H->Nlevel - 1];
+	np = atomState(rh, rh->model->H)->n[rh->model->H->Nlevel - 1];
 	for (k = 0; k < Nspace; k++) {
 		kappa  = bilinear(NTEMP_H2P, NFF_H2P, kappaFF,
-						  rh->solver.hydrogen.H2pff_temp_index[k], lambda_index);
-		chi[k] = (atomState(rh, rh->model.H)->n[0][k] * 1.0E-29) * (np[k] * 1.0E-20) * kappa;
+						  rh->solver->hydrogen.H2pff_temp_index[k], lambda_index);
+		chi[k] = (atomState(rh, rh->model->H)->n[0][k] * 1.0E-29) * (np[k] * 1.0E-20) * kappa;
 	}
 
 	return TRUE;
@@ -946,7 +946,7 @@ bool_t Rayleigh_H2(RHState *rh, double lambda, double *scatt)
 	bool_t hunt;
 	double lambda2, sigma_RH2, *nH2, ln_lambda[N_RAYLEIGH_H2], ln_sigma[N_RAYLEIGH_H2], ln_l;
 
-	nH2 = moleculeState(rh, rh->model.H2)->n;
+	nH2 = moleculeState(rh, rh->model->H2)->n;
 
 	if (lambda >= RAYLEIGH_H2_LIMIT) {
 		if (lambda <= lambdaRH2[N_RAYLEIGH_H2 - 1]) {
@@ -963,7 +963,7 @@ bool_t Rayleigh_H2(RHState *rh, double lambda, double *scatt)
 		}
 		sigma_RH2 *= MEGABARN_TO_M2;
 
-		for (k = 0; k < rh->atmos.Nspace; k++)
+		for (k = 0; k < rh->atmos->Nspace; k++)
 			scatt[k] = sigma_RH2 * nH2[k];
 
 		return TRUE;
@@ -1012,8 +1012,8 @@ rh_status hydrogenPrepare(RHState *rh)
 		   atmos.T, which should not change until hydrogenCleanup. - - */
 
 	const char           routineName[] = "hydrogenPrepare";
-	const GauntFfTable  *gff           = &rh->tables.gaunt_ff;
-	const HminusBfTable *hm            = &rh->tables.hminus_bf;
+	const GauntFfTable  *gff           = &rh->tables->gaunt_ff;
+	const HminusBfTable *hm            = &rh->tables->hminus_bf;
 	double               short_ratio, long_ratio;
 
 	hydrogenCleanup(rh);
@@ -1028,8 +1028,8 @@ rh_status hydrogenPrepare(RHState *rh)
 	if (!hm->file.present)
 		return tableAbsent(rh, routineName, &hm->file, "H-minus bound-free table", "data.hminus_bf",
 						   "Unable to open H-minus bound-free table", "");
-	if (!rh->solver.hydrogen.hminus_join_checked) {
-		rh->solver.hydrogen.hminus_join_checked = TRUE;
+	if (!rh->solver->hydrogen.hminus_join_checked) {
+		rh->solver->hydrogen.hminus_join_checked = TRUE;
 		Hminus_bf_joins(hm, &short_ratio, &long_ratio);
 		if (fabs(short_ratio - 1.0) > HMBF_JOIN_WARN ||
 			fabs(long_ratio - 1.0) > HMBF_JOIN_WARN) {
@@ -1053,8 +1053,8 @@ void hydrogenCleanup(RHState *rh)
 		   table, which does not depend on the atmosphere, is kept.
 		   --                                            -------------- */
 
-	free(rh->solver.hydrogen.H2mff_theta_index);
-	free(rh->solver.hydrogen.H2pff_temp_index);
-	rh->solver.hydrogen.H2mff_theta_index = rh->solver.hydrogen.H2pff_temp_index = NULL;
+	free(rh->solver->hydrogen.H2mff_theta_index);
+	free(rh->solver->hydrogen.H2pff_temp_index);
+	rh->solver->hydrogen.H2mff_theta_index = rh->solver->hydrogen.H2pff_temp_index = NULL;
 }
 /* ------- end ---------------------------- hydrogenCleanup.c ------- */

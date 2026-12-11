@@ -4,7 +4,7 @@
 	   molecules.out, and the copy of the index of the background
 	   (brs.out) (rh_io, Q-78 a). Background(analyze = TRUE) used to
 	   write them itself; now it calls the writer the program set in
-	   rh->solver.analysis (background.h), at the same place: once per
+	   rh->solver->analysis (background.h), at the same place: once per
 	   background, so again at every call of the electron-density
 	   iteration. The writers (writeMetals, writeMolecules) are in
 	   rh_io too.
@@ -43,7 +43,7 @@ static rh_status writeIndexCopy(RHState *rh)
 		   with the same bytes -- ------------------------------------ */
 
 	RH_TRY(rhOutputPath(rh, "writeBRS", "brs.out", path, sizeof(path)));
-	if (rh->model.input.background_store == BG_STORE_FILE && sameFile(path, "brs.out")) return RH_OK;
+	if (rh->model->input.background_store == BG_STORE_FILE && sameFile(path, "brs.out")) return RH_OK;
 	return writeBRSTo(rh, path);
 }
 
@@ -54,12 +54,12 @@ static rh_status writeAnalysis(RHState *rh)
 	/* --- In the order of the files of before: brs.out (the store's, at
 		   save_index, then this copy), metals.out, molecules.out -- --- */
 
-	if (rh->solver.analysis.brs) RH_TRY(writeIndexCopy(rh));
+	if (rh->solver->analysis.brs) RH_TRY(writeIndexCopy(rh));
 
 	/* --- Whether metals.out was written is not checked (B-85) -- --- */
 
-	if (rh->solver.analysis.metals) RH_TRY(writeMetals(rh, "metals.out", &written));
-	if (rh->solver.analysis.molecules) RH_TRY(writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
+	if (rh->solver->analysis.metals) RH_TRY(writeMetals(rh, "metals.out", &written));
+	if (rh->solver->analysis.molecules) RH_TRY(writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
 	return RH_OK;
 }
 
@@ -69,10 +69,10 @@ rh_status rhAttachAnalysisWriter(RHState *rh)
 		   TOML run for the ones it names (output.metals, .molecules,
 		   .brs) -- ------------------------------------------------- */
 
-	rh->solver.analysis.write     = writeAnalysis;
-	rh->solver.analysis.brs       = rh->model.input.outputBRS;
-	rh->solver.analysis.metals    = rh->model.input.outputMetals;
-	rh->solver.analysis.molecules = rh->model.input.outputMolecules;
+	rh->solver->analysis.write     = writeAnalysis;
+	rh->solver->analysis.brs       = rh->model->input.outputBRS;
+	rh->solver->analysis.metals    = rh->model->input.outputMetals;
+	rh->solver->analysis.molecules = rh->model->input.outputMolecules;
 	return RH_OK;
 }
 /* ------- end ---------------------------- writeAnalysis.c -------- */
