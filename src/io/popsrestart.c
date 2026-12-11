@@ -97,16 +97,16 @@ rh_status rhReadPopsRestart(RHState *rh)
 	int           n;
 	SpeciesEntry *entry;
 
-	for (n = 0; n < rh->options.atoms.count; n++) {
-		entry = &rh->options.atoms.entry[n];
+	for (n = 0; n < rh->options->atoms.count; n++) {
+		entry = &rh->options->atoms.entry[n];
 		freePopsRestart(entry->restart);
 		entry->restart = NULL;
 		if (entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
 		if (!entry->active && n == 0) continue;
 		RH_TRY(readPopsFile(rh, "readPopulations", entry->populations_file, &entry->restart));
 	}
-	for (n = 0; n < rh->options.molecules.count; n++) {
-		entry = &rh->options.molecules.entry[n];
+	for (n = 0; n < rh->options->molecules.count; n++) {
+		entry = &rh->options->molecules.entry[n];
 		freePopsRestart(entry->restart);
 		entry->restart = NULL;
 		if (!entry->active || entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
@@ -131,14 +131,14 @@ rh_status rhRereadPopsRestart(RHState *rh)
 	SpeciesEntry  *entry;
 	RHPopsRestart *fresh;
 
-	for (n = 0; n < rh->options.atoms.count; n++) {
-		entry = &rh->options.atoms.entry[n];
+	for (n = 0; n < rh->options->atoms.count; n++) {
+		entry = &rh->options->atoms.entry[n];
 		if (!entry->active || entry->restart == NULL) continue;
 		RH_TRY(readPopsFile(rh, "readPopulations", entry->populations_file, &fresh));
 		swapPopsRestart(entry->restart, fresh);
 	}
-	for (n = 0; n < rh->options.molecules.count; n++) {
-		entry = &rh->options.molecules.entry[n];
+	for (n = 0; n < rh->options->molecules.count; n++) {
+		entry = &rh->options->molecules.entry[n];
 		if (!entry->active || entry->restart == NULL) continue;
 		RH_TRY(readPopsFile(rh, "readMolPops", entry->populations_file, &fresh));
 		swapPopsRestart(entry->restart, fresh);
@@ -158,9 +158,9 @@ void popsRestartForce(RHState *rh)
 
 	int n;
 
-	if (rh->model->input.startJ != OLD_J) return;
-	for (n = 0; n < rh->options.atoms.count; n++)
-		if (rh->options.atoms.entry[n].active && rh->options.atoms.entry[n].initial != UNKNOWN)
-			rh->options.atoms.entry[n].initial = OLD_POPULATIONS;
+	if (rh->options->input.startJ != OLD_J) return;
+	for (n = 0; n < rh->options->atoms.count; n++)
+		if (rh->options->atoms.entry[n].active && rh->options->atoms.entry[n].initial != UNKNOWN)
+			rh->options->atoms.entry[n].initial = OLD_POPULATIONS;
 }
 /* ------- end ---------------------------- popsRestartForce.c ------ */

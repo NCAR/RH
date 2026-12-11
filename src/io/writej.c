@@ -126,16 +126,16 @@ rh_status writeJ(RHState *rh)
 	/* --- Written with the spectrum: a run that writes no spectrum
 		   writes no J either (SPECTRUM_OUTPUT = none) -- ------------- */
 
-	if (!strcmp(rh->model->input.spectrum_output, "none")) return RH_OK;
+	if (!strcmp(rh->options->input.spectrum_output, "none")) return RH_OK;
 
 	/* --- A TOML run asks for J with output.j_file -- ---------------- */
 
-	if (rh->model->input.JFile[0] == '\0') return RH_OK;
+	if (rh->options->input.JFile[0] == '\0') return RH_OK;
 
 	/* --- Write angle-averaged mean intensity to file -- ------------- */
 
 	if (rh->solver->radiation.updateJ) {
-		RH_TRY(rhOutputPath(rh, routineName, rh->model->input.JFile, path, sizeof(path)));
+		RH_TRY(rhOutputPath(rh, routineName, rh->options->input.JFile, path, sizeof(path)));
 		if ((fd = open(path, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
 			return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 		}
@@ -148,7 +148,7 @@ rh_status writeJ(RHState *rh)
 
 		/* --- Write the anisotropy J^2_0 in the z-direction -- --------- */
 
-		if (rh->model->input.backgr_pol) {
+		if (rh->options->input.backgr_pol) {
 			RH_TRY(rhJ20Path(rh, routineName, path, pathJ20, sizeof(pathJ20)));
 			if ((fd = open(pathJ20, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
 				return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", pathJ20);

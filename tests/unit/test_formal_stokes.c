@@ -520,7 +520,7 @@ int main(int argc, char *argv[])
 	rh->solver->opacity.Nbuf                          = 1;
 	rh->solver->background.backgrflags                = calloc(1, sizeof(flags));
 	rh->solver->background.backgrflags[0].ispolarized = TRUE;
-	rh->model->input.magneto_optical                  = TRUE;
+	rh->options->input.magneto_optical                = TRUE;
 
 	check_unpolarized(verbose);
 	check_linear(verbose);

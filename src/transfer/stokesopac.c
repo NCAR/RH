@@ -48,7 +48,7 @@ void StokesK(RHState *rh, int nspect, int k, double chi_I, double K[4][4])
 		K[0][2] = ab->chi[2 * rh->atmos->Nspace + k];
 		K[0][3] = ab->chi[3 * rh->atmos->Nspace + k];
 
-		if (rh->model->input.magneto_optical) {
+		if (rh->options->input.magneto_optical) {
 			K[1][2] = ab->chip[2 * rh->atmos->Nspace + k];
 			K[1][3] = ab->chip[rh->atmos->Nspace + k];
 			K[2][3] = ab->chip[k];
@@ -59,7 +59,7 @@ void StokesK(RHState *rh, int nspect, int k, double chi_I, double K[4][4])
 		K[0][2] += ab->chi_c[2 * rh->atmos->Nspace + k];
 		K[0][3] += ab->chi_c[3 * rh->atmos->Nspace + k];
 
-		if (rh->model->input.magneto_optical) {
+		if (rh->options->input.magneto_optical) {
 			K[1][2] += ab->chip_c[2 * rh->atmos->Nspace + k];
 			K[1][3] += ab->chip_c[rh->atmos->Nspace + k];
 			K[2][3] += ab->chip_c[k];
@@ -75,7 +75,7 @@ void StokesK(RHState *rh, int nspect, int k, double chi_I, double K[4][4])
 	}
 	/* --- Anti-symmetric magneto-optical elements --    -------------- */
 
-	if (rh->model->input.magneto_optical) {
+	if (rh->options->input.magneto_optical) {
 		K[1][3] *= -1.0;
 		K[2][1] *= -1.0;
 		K[3][2] *= -1.0;

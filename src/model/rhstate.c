@@ -29,10 +29,11 @@ RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry)
 {
 	RHState *rh = (RHState *) callocOrAbort(1, sizeof(RHState));
 
-	rh->model  = (RHModel *) callocOrAbort(1, sizeof(RHModel));
-	rh->atmos  = (RHAtmos *) callocOrAbort(1, sizeof(RHAtmos));
-	rh->solver = (RHSolver *) callocOrAbort(1, sizeof(RHSolver));
-	rh->tables = (RHTables *) callocOrAbort(1, sizeof(RHTables));
+	rh->model   = (RHModel *) callocOrAbort(1, sizeof(RHModel));
+	rh->atmos   = (RHAtmos *) callocOrAbort(1, sizeof(RHAtmos));
+	rh->solver  = (RHSolver *) callocOrAbort(1, sizeof(RHSolver));
+	rh->tables  = (RHTables *) callocOrAbort(1, sizeof(RHTables));
+	rh->options = (Options *) callocOrAbort(1, sizeof(Options));
 
 	rh->run.Nthreads     = 1; /* a state no reader set up is a serial one (Q-79 b) */
 	rh->model->topology  = topology;
@@ -65,6 +66,7 @@ void rhStateDestroy(RHState *rh)
 	free(rh->atmos);
 	free(rh->solver);
 	free(rh->tables);
+	free(rh->options);
 	free(rh);
 }
 /* ------- end ---------------------------- rhStateDestroy.c -------- */

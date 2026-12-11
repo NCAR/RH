@@ -54,16 +54,16 @@ rh_status writeOpacity(RHState *rh)
 	rh_status      status;
 	char           path[OUTPUT_PATH_LENGTH];
 
-	if (!strcmp(rh->model->input.opac_output, "none")) return RH_OK;
+	if (!strcmp(rh->options->input.opac_output, "none")) return RH_OK;
 
-	RH_TRY(rhOutputPath(rh, routineName, rh->model->input.opac_output, path, sizeof(path)));
+	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.opac_output, path, sizeof(path)));
 	if ((fp_out = fopen(path, "w")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
 	}
 	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
 	if (rh->atmos->moving || rh->atmos->Stokes ||
-		(rh->model->NPRDactive > 0 && rh->model->input.PRD_angle_dep))
+		(rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep))
 		Nrecord = rh->model->rays.Nrays * rh->model->spectrum.Nspect;
 	else
 		Nrecord = rh->model->spectrum.Nspect;
@@ -83,7 +83,7 @@ rh_status writeOpacity(RHState *rh)
 				   source functions are needed --            -------------- */
 
 			boundbound    = containsBoundBound(rh, as);
-			PRD_angle_dep = (containsPRDline(rh, as) && rh->model->input.PRD_angle_dep);
+			PRD_angle_dep = (containsPRDline(rh, as) && rh->options->input.PRD_angle_dep);
 			polarized     = containsPolarized(rh, as);
 
 			/* --- Case of angle-dependent opacity and source function -- - */
@@ -105,7 +105,7 @@ rh_status writeOpacity(RHState *rh)
 				result &= xdr_vector(&xdrs, (char *) ab->eta, Nspace,
 									 sizeof(double), (xdrproc_t) rh_xdr_double);
 				if (rh->atmos->moving || rh->atmos->Stokes ||
-					(rh->model->NPRDactive > 0 && rh->model->input.PRD_angle_dep)) {
+					(rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep)) {
 					record++;
 					for (mu = 0; mu < rh->model->rays.Nrays; mu++)
 						as_rn[nspect * rh->model->rays.Nrays + mu] = record;
@@ -115,7 +115,7 @@ rh_status writeOpacity(RHState *rh)
 			free_as(rh, nspect, crosscoupling = FALSE);
 		} else {
 			if (rh->atmos->moving || rh->atmos->Stokes ||
-				(rh->model->NPRDactive > 0 && rh->model->input.PRD_angle_dep))
+				(rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep))
 				for (mu = 0; mu < rh->model->rays.Nrays; mu++)
 					as_rn[nspect * rh->model->rays.Nrays + mu] = -1;
 			else

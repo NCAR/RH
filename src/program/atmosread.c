@@ -96,7 +96,7 @@ rh_status rhReadBoundary(RHState *rh, const GeometryProgram *gp, AtmosReader *ct
 		status = RH_OK;
 		if (ctx->plan.top) {
 			Message(rh, "\n -- reading irradiance input file: %s\n\n",
-					rh->model->input.Itop);
+					rh->options->input.Itop);
 			status = parseBoundary1D(rh, Nspect, rh->model->rays.Nrays, &bd);
 		}
 		break;

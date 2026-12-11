@@ -3,7 +3,7 @@
 	   The input of ray mode (Q-73 c, library rh_io): ray.input of the
 	   keyword front end, which solveray read after the atmosphere
 	   and which is now read with the rest of the input, into
-	   rh->options.ray (inputs.h). The TOML front end fills the same
+	   rh->options->ray (inputs.h). The TOML front end fills the same
 	   structure from [ray] (readtoml.c). Per geometry the file has,
 	   as it had for the three solveray programs,
 
@@ -167,7 +167,7 @@ const char *rayNameProblem(const char *name, const char *const *configured)
 rh_status readRayInput(RHState *rh)
 {
 	const char *who = (rh->commandline.program) ? rh->commandline.program : "readRayInput";
-	RayOptions *ray = &rh->options.ray;
+	RayOptions *ray = &rh->options->ray;
 	char        inputLine[MAX_LINE_SIZE];
 	FILE       *fp;
 	int         Nread, Nspect;
@@ -233,7 +233,7 @@ rh_status readRayInput(RHState *rh)
 	/* --- The 1-D program writes a table of the spectrum when the
 		   field is not read as XDR (it had no other switch) -- ----- */
 
-	ray->ascii_table = (rh->model->topology == ONE_D_PLANE && !rh->model->input.xdr_endian);
+	ray->ascii_table = (rh->model->topology == ONE_D_PLANE && !rh->options->input.xdr_endian);
 	return RH_OK;
 
 failed:

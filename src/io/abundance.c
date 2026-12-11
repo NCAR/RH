@@ -134,8 +134,8 @@ rh_status readAbundance(RHState *rh)
 
 	/* --- Multiply with metallicity factor if different from 1.0 -- -- */
 
-	metallicity = POW10(rh->model->input.metallicity);
-	if (rh->model->input.metallicity != 0.0) {
+	metallicity = POW10(rh->options->input.metallicity);
+	if (rh->options->input.metallicity != 0.0) {
 		Message(rh, "\nMultiplying metal abundances by metallicity of %5.3f\n\n",
 				metallicity);
 	}

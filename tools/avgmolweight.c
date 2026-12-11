@@ -39,9 +39,9 @@ int main(int argc, char *argv[])
 		fprintf(stderr, "Usage: %s abund_file Kurucz_pf_file\n", argv[0]);
 		exit(0);
 	}
-	strcpy(rh->model->input.abund_input, argv[1]);
-	strcpy(rh->model->input.KuruczData, "none");
-	strcpy(rh->model->input.pfData, argv[2]);
+	strcpy(rh->options->input.abund_input, argv[1]);
+	strcpy(rh->options->input.KuruczData, "none");
+	strcpy(rh->options->input.pfData, argv[2]);
 	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, readAbundance(rh));
 	fprintf(stderr, "\n  The average weight per Hydrogen atom for \n"

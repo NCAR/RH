@@ -415,7 +415,7 @@ static void testFiles(void)
 	strcpy(path, "test_scanwidths_XXXXXX");
 	snprintf(text, sizeof(text), "%s\nMass\n4.44\n1\n-4.0 9000.0 1.0e10 0.0 1.0\n", s199);
 	writeFile(path, text);
-	snprintf(rh->model->input.atmos_input, sizeof(rh->model->input.atmos_input), "%s", path);
+	snprintf(rh->options->input.atmos_input, sizeof(rh->options->input.atmos_input), "%s", path);
 	CHECK_OK(parseAtmos1D(rh, &ctx, &d));
 	CHECK(!strcmp(d.ID, s199), "%s", "atmosphere ID of 199 characters");
 	free1D(&d);
@@ -423,20 +423,20 @@ static void testFiles(void)
 	strcpy(path, "test_scanwidths_XXXXXX");
 	snprintf(text, sizeof(text), "%s\nMass\n4.44\n1\n-4.0 9000.0 1.0e10 0.0 1.0\n", s200);
 	writeFile(path, text);
-	snprintf(rh->model->input.atmos_input, sizeof(rh->model->input.atmos_input), "%s", path);
+	snprintf(rh->options->input.atmos_input, sizeof(rh->options->input.atmos_input), "%s", path);
 	expectTooLong(parseAtmos1D(rh, &ctx, &d), "MULTIatmos", path, "atmosphere ID", 199, nopen, "atmosphere ID of 200");
 	remove(path);
 	strcpy(path, "test_scanwidths_XXXXXX");
 	snprintf(text, sizeof(text), "TEST\n%s\n4.44\n1\n-4.0 9000.0 1.0e10 0.0 1.0\n", k21);
 	writeFile(path, text);
-	snprintf(rh->model->input.atmos_input, sizeof(rh->model->input.atmos_input), "%s", path);
+	snprintf(rh->options->input.atmos_input, sizeof(rh->options->input.atmos_input), "%s", path);
 	expectTooLong(parseAtmos1D(rh, &ctx, &d), "MULTIatmos", path, "depth scale type", 20, nopen,
 				  "depth scale type of 21");
 	remove(path);
 	strcpy(path, "test_scanwidths_XXXXXX");
 	snprintf(text, sizeof(text), "TEST\n%s\n4.44\n1\n-4.0 9000.0 1.0e10 0.0 1.0\n", k20);
 	writeFile(path, text);
-	snprintf(rh->model->input.atmos_input, sizeof(rh->model->input.atmos_input), "%s", path);
+	snprintf(rh->options->input.atmos_input, sizeof(rh->options->input.atmos_input), "%s", path);
 	CHECK_OK(parseAtmos1D(rh, &ctx, &d));
 	CHECK(!strcmp(d.scaleStr, k20), "%s", "depth scale type of 20 characters");
 	free1D(&d);
@@ -526,7 +526,7 @@ static void testFarOver(void)
 				free(u.k.path);
 				break;
 			case K_ATMOS:
-				snprintf(rh->model->input.atmos_input, sizeof(rh->model->input.atmos_input), "%s", path);
+				snprintf(rh->options->input.atmos_input, sizeof(rh->options->input.atmos_input), "%s", path);
 				st = parseAtmos1D(rh, &ctx, &u.d);
 				break;
 			}
@@ -548,13 +548,13 @@ static void testLists(void)
 	snprintf(text, 2048, "1\n%s ACTIVE LTE_POPULATIONS\n", name);
 	writeFile(list, text);
 	writeFile(zero, "0\n");
-	strcpy(rh->model->input.atoms_input, list);
-	strcpy(rh->model->input.molecules_input, zero);
-	strcpy(rh->model->input.KuruczData, "none");
+	strcpy(rh->options->input.atoms_input, list);
+	strcpy(rh->options->input.molecules_input, zero);
+	strcpy(rh->options->input.KuruczData, "none");
 	CHECK_OK(readSpeciesLists(rh));
-	CHECK(rh->options.atoms.count == 1 && !strcmp(rh->options.atoms.entry[0].file, name),
+	CHECK(rh->options->atoms.count == 1 && !strcmp(rh->options->atoms.entry[0].file, name),
 		  "%s", "a file name of 480 characters in the list of atoms");
-	optionsFree(rh);
+	optionsFree(rh->options);
 	remove(list);
 	remove(zero);
 	CHECK(openFds() == nopen, "%s", "a file was left open");
@@ -603,7 +603,7 @@ static void testLabels(void)
 		static const char *const words[]    = {"A", "3", "[2P]", "7D"};
 		int                      k;
 
-		rh->model->input.RLK_explicit = FALSE;
+		rh->options->input.RLK_explicit = FALSE;
 		for (k = 0; k < 4; k++) {
 			strcpy(label, words[k]);
 			memset(&level, 0, sizeof(level));
@@ -725,7 +725,7 @@ int main(void)
 	testLists();
 	testLabels();
 	testShipped();
-	optionsFree(rh);
+	optionsFree(rh->options);
 
 	return check_summary("test_scanwidths");
 }

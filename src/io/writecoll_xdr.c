@@ -39,7 +39,7 @@ rh_status writeCollisionRate(RHState *rh, Atom *atom)
 
 	/* --- Write collision rates --                      -------------- */
 
-	if (!strcmp(rh->model->input.collrateFile, "none")) return RH_OK;
+	if (!strcmp(rh->options->input.collrateFile, "none")) return RH_OK;
 
 	sprintf(ratesfile, (atom->ID[1] == ' ') ? "collrate.%.1s.out" : "collrate.%.2s.out", atom->ID);
 	RH_TRY(rhOutputPath(rh, routineName, ratesfile, path, sizeof(path)));

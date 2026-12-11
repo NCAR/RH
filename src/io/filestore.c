@@ -272,7 +272,7 @@ rh_status rhAttachStores(RHState *rh)
 		   a state that keeps the background in a file; the memory store
 		   is the core's (backgroundEnsureStore) -- ----------------- */
 
-	if (rh->model->input.background_store == BG_STORE_FILE && rh->solver->background.store == NULL)
+	if (rh->options->input.background_store == BG_STORE_FILE && rh->solver->background.store == NULL)
 		rh->solver->background.store = fileStoreCreate();
 	rh->solver->factories.prd_weights = fileBlockStoreCreate; /* Q-76 b: made when a line asks for it */
 	rh->solver->factories.imu         = fileImuStoreCreate;   /* Q-76 c: the same for the Imu */

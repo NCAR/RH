@@ -324,7 +324,7 @@ rh_status updatePopulations(RHState *rh, int niter, double *dpopsmax_out)
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];
 
-		RH_TRY(statEquil(rh, atom, rh->model->input.isum));
+		RH_TRY(statEquil(rh, atom, rh->options->input.isum));
 		RH_TRY(Accelerate(rh, atomState(rh, atom)->Ng_n, atomState(rh, atom)->n[0], &accel));
 
 		snprintf(label, sizeof(label), " %s,", atom->ID);

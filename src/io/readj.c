@@ -249,7 +249,7 @@ rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
 
 	/* --- Read off-diagonal elements propagation matrix K -- --------- */
 
-	if (rh->solver->background.backgrflags[nspect].ispolarized && rh->model->input.magneto_optical) {
+	if (rh->solver->background.backgrflags[nspect].ispolarized && rh->options->input.magneto_optical) {
 		if (stokesMode(rh) == FULL_STOKES) {
 			RH_TRY_GOTO(status, failed,
 						backgroundIO(rh, st, ab->chip_c, 3, recordno, FALSE, FALSE, &buffer, &done));
@@ -298,7 +298,7 @@ int backgroundRecords(RHState *rh, int nspect)
 	NrecStokes = (rh->solver->background.backgrflags[nspect].ispolarized) ? 4 : 1;
 
 	Nrec = NrecStokes;
-	if (rh->solver->background.backgrflags[nspect].ispolarized && rh->model->input.magneto_optical)
+	if (rh->solver->background.backgrflags[nspect].ispolarized && rh->options->input.magneto_optical)
 		Nrec += 3;
 	Nrec += NrecStokes;
 	Nrec += 1;
@@ -348,7 +348,7 @@ rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 
 	/* --- Write off-diagonal elements of propagation matrix K -- ----- */
 
-	if (rh->solver->background.backgrflags[nspect].ispolarized && rh->model->input.magneto_optical) {
+	if (rh->solver->background.backgrflags[nspect].ispolarized && rh->options->input.magneto_optical) {
 		RH_TRY_GOTO(status, failed,
 					backgroundIO(rh, st, chip_c, 3, recordno + Nwrite, TRUE, FALSE, &buffer, &done));
 		result &= done;

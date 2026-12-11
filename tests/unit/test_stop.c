@@ -10,7 +10,7 @@
 	   -- StopPoll asks only while armed, stops only on RH_STOP_NOW, and
 		  then returns RH_E_STOPPED recorded with the routine and a
 		  message that says where;
-	   -- the stop file (rh->options.stopFile) stops at a boundary when it
+	   -- the stop file (rh->options->stopFile) stops at a boundary when it
 		  is present and never in a sweep or between evaluations of G
 		  (where it is not even looked for); none named: no file is looked
 		  for; the poll says why in rh->stop.reason, and StopReasonText
@@ -107,7 +107,7 @@ int main(void)
 	CHECK(getcwd(here, sizeof(here)) != NULL, "getcwd");
 	CHECK(mkdtemp(dir) != NULL && chdir(dir) == 0, "a directory for STOP_RH");
 	installStop(rh);
-	snprintf(rh->options.stopFile, sizeof(rh->options.stopFile), "STOP_RH");
+	snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "STOP_RH");
 	CHECK(!StopAtBoundary(rh), "no STOP_RH: no stop at a boundary");
 	fp = fopen("STOP_RH", "w");
 	CHECK(fp != NULL, "create STOP_RH");
@@ -117,11 +117,11 @@ int main(void)
 	CHECK(rh->stop.reason != NULL && !strcmp(rh->stop.reason, "STOP_RH") &&
 			  !strcmp(StopReasonText(rh), " (STOP_RH)"),
 		  "STOP_RH: the reason is STOP_RH, the text %s", StopReasonText(rh));
-	rh->options.stopFile[0] = '\0';
+	rh->options->stopFile[0] = '\0';
 	CHECK(!StopAtBoundary(rh), "no stop file named: STOP_RH is not looked for");
-	snprintf(rh->options.stopFile, sizeof(rh->options.stopFile), "other_stop");
+	snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "other_stop");
 	CHECK(!StopAtBoundary(rh), "another name: STOP_RH is not looked for");
-	snprintf(rh->options.stopFile, sizeof(rh->options.stopFile), "STOP_RH");
+	snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "STOP_RH");
 	rh->stop.reason = NULL;
 	CHECK(!strcmp(StopReasonText(rh), ""), "no reason: the text is empty");
 

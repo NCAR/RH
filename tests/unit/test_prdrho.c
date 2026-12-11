@@ -107,10 +107,10 @@ static void check_all(const char *tag, bool_t angle)
 	char   name[80], where[80];
 	bool_t ok;
 
-	rh->model->input.PRD_angle_dep = (angle) ? PRD_ANGLE_DEP : PRD_ANGLE_AVER;
-	Nrow                           = (angle) ? 2L * NRAYS * NLAMBDA : NLAMBDA;
-	rho                            = matrix_double(rh, Nrow, NSPACE);
-	lineState(rh, &line)->rho_prd  = rho;
+	rh->options->input.PRD_angle_dep = (angle) ? PRD_ANGLE_DEP : PRD_ANGLE_AVER;
+	Nrow                             = (angle) ? 2L * NRAYS * NLAMBDA : NLAMBDA;
+	rho                              = matrix_double(rh, Nrow, NSPACE);
+	lineState(rh, &line)->rho_prd    = rho;
 
 	CHECK(PRDRhoSize(rh, &line) == Nrow * NSPACE, "%s: PRDRhoSize %ld, rows %ld", tag,
 		  PRDRhoSize(rh, &line), Nrow);

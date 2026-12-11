@@ -45,13 +45,13 @@ static rh_status Piecewise_1D(RHState *rh, int nspect, int mu, bool_t to_obs, do
 
 	/* --- Tri: NULL, or the row of the operator of the ray (N-51) -- */
 
-	if (lin || rh->model->input.S_interpolation == S_LINEAR) {
+	if (lin || rh->options->input.S_interpolation == S_LINEAR) {
 		Piecewise_Linear_1D_tri(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri);
-	} else if (rh->model->input.S_interpolation == S_BEZIER3) {
+	} else if (rh->options->input.S_interpolation == S_BEZIER3) {
 		Piecewise_Bezier3_1D_tri(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
-				  rh->model->input.S_interpolation);
+				  rh->options->input.S_interpolation);
 	}
 	return RH_OK;
 }
@@ -66,7 +66,7 @@ static const char *bgSupported(RHState *rh)
 		   S_BEZIER3 the iterated wavelengths are solved with the linear
 		   solver, unless BACKGROUND_LINEAR_ALBEDO >= 1 turns that off - */
 
-	if (rh->model->input.S_interpolation != S_LINEAR && rh->model->input.bg_linearAlbedo >= 1.0)
+	if (rh->options->input.S_interpolation != S_LINEAR && rh->options->input.bg_linearAlbedo >= 1.0)
 		return "with S_INTERPOLATION = S_BEZIER3 it needs"
 			   " BACKGROUND_LINEAR_ALBEDO < 1 (the operator of S_BEZIER3 is"
 			   " not positive, N-52)";
@@ -78,7 +78,7 @@ static const char *bgSupported(RHState *rh)
 
 static bool_t bgLinearFallback(RHState *rh)
 {
-	return rh->model->input.S_interpolation != S_LINEAR;
+	return rh->options->input.S_interpolation != S_LINEAR;
 }
 /* ------- end ---------------------------- bgLinearFallback.c ------ */
 
@@ -100,7 +100,7 @@ static double maxAlbedo(RHState *rh, const ActiveBuffers *ab)
 			tau += 0.5 * (c + cprev) *
 				   fabs(grid->height[k] - grid->height[k - 1]);
 		cprev = c;
-		if (tau >= rh->model->input.bg_linearTau && c > 0.0 && ab->sca_c[k] / c > a)
+		if (tau >= rh->options->input.bg_linearTau && c > 0.0 && ab->sca_c[k] / c > a)
 			a = ab->sca_c[k] / c;
 	}
 	return a;
@@ -138,11 +138,11 @@ static rh_status solveStokes_1D(RHState *rh, int nspect, int mu, bool_t to_obs, 
 {
 	const char routineName[] = "solveStokes_1D";
 
-	if (rh->model->input.S_interpolation_stokes == DELO_BEZIER3) {
+	if (rh->options->input.S_interpolation_stokes == DELO_BEZIER3) {
 		Piece_Stokes_Bezier3_1D(rh, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
-				  rh->model->input.S_interpolation_stokes);
+				  rh->options->input.S_interpolation_stokes);
 	}
 	return RH_OK;
 }

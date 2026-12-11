@@ -182,7 +182,7 @@ static BackgroundScratch *backgroundScratchCreate(RHState *rh)
 	sc->eta   = (double *) mallocOrAbort(NrecStokes * rh->atmos->Nspace * sizeof(double));
 	sc->scatt = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
-	if (rh->atmos->Stokes && rh->model->input.magneto_optical) {
+	if (rh->atmos->Stokes && rh->options->input.magneto_optical) {
 		sc->chip   = (double *) mallocOrAbort(3 * rh->atmos->Nspace * sizeof(double));
 		sc->chip_c = (double *) mallocOrAbort(3 * rh->atmos->Nspace * sizeof(double));
 	} else {
@@ -223,7 +223,7 @@ static void backgroundScratchFree(RHState *rh, BackgroundScratch *sc)
 		free(sc->eta_ai);
 		free(sc->sca_ai);
 	}
-	if (rh->atmos->Stokes && rh->model->input.magneto_optical) {
+	if (rh->atmos->Stokes && rh->options->input.magneto_optical) {
 		free(sc->chip);
 		free(sc->chip_c);
 	}
@@ -437,13 +437,13 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 							chi_c[k] = 0.0;
 							eta_c[k] = 0.0;
 						}
-						if (rh->model->input.magneto_optical)
+						if (rh->options->input.magneto_optical)
 							for (k = 0; k < 3 * rh->atmos->Nspace; k++) chip_c[k] = 0.0;
 					}
 					/* --- Add opacity from passive atomic lines (including
 						   hydrogen) --                          -------------- */
 
-					if (rh->model->input.allow_passive_bb) {
+					if (rh->options->input.allow_passive_bb) {
 						if (passive_bb(rh, sc->passivecache, wavelength, nspect, mu, to_obs, chi, eta,
 									   chip, &backgrflags) != RH_OK)
 							return;
@@ -452,7 +452,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 							if (backgrflags.ispolarized) {
 								NrecStokes                                             = 4;
 								rh->solver->background.backgrflags[nspect].ispolarized = TRUE;
-								if (rh->model->input.magneto_optical) {
+								if (rh->options->input.magneto_optical) {
 									for (k = 0; k < 3 * rh->atmos->Nspace; k++)
 										chip_c[k] += chip[k];
 								}
@@ -475,7 +475,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 							if (backgrflags.ispolarized) {
 								NrecStokes                                             = 4;
 								rh->solver->background.backgrflags[nspect].ispolarized = TRUE;
-								if (rh->model->input.magneto_optical) {
+								if (rh->options->input.magneto_optical) {
 									for (k = 0; k < 3 * rh->atmos->Nspace; k++)
 										chip_c[k] += chip[k];
 								}
@@ -486,7 +486,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 								chi_c[k] += chi[k];
 								eta_c[k] += eta[k];
 							}
-							if (rh->model->input.rlkscatter) {
+							if (rh->options->input.rlkscatter) {
 								for (k = 0; k < rh->atmos->Nspace; k++) {
 									sca_c[k] += scatt[k];
 									chi_c[k] += scatt[k];
@@ -504,7 +504,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 						if (backgrflags.ispolarized) {
 							NrecStokes                                             = 4;
 							rh->solver->background.backgrflags[nspect].ispolarized = TRUE;
-							if (rh->model->input.magneto_optical) {
+							if (rh->options->input.magneto_optical) {
 								for (k = 0; k < 3 * rh->atmos->Nspace; k++)
 									chip_c[k] += chip[k];
 							}
@@ -547,7 +547,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 			/* --- Angle-independent case. First, add opacity from passive
 			   atomic lines (including hydrogen) --      -------------- */
 
-			if (rh->model->input.allow_passive_bb) {
+			if (rh->options->input.allow_passive_bb) {
 				if (passive_bb(rh, sc->passivecache, wavelength, nspect, 0, TRUE, chi, eta, NULL,
 							   &backgrflags) != RH_OK)
 					return;
@@ -570,7 +570,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 						chi_c[k] += chi[k];
 						eta_c[k] += eta[k];
 					}
-					if (rh->model->input.rlkscatter) {
+					if (rh->options->input.rlkscatter) {
 						for (k = 0; k < rh->atmos->Nspace; k++) {
 							sca_c[k] += scatt[k];
 							chi_c[k] += scatt[k];
@@ -627,7 +627,7 @@ static void closeBackgroundFile(RHState *rh)
 
 RHStore *backgroundEnsureStore(RHState *rh)
 {
-	if (rh->solver->background.store == NULL && rh->model->input.background_store == BG_STORE_MEMORY)
+	if (rh->solver->background.store == NULL && rh->options->input.background_store == BG_STORE_MEMORY)
 		rh->solver->background.store = memoryStoreCreate();
 	return rh->solver->background.store;
 }
@@ -662,13 +662,13 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 		if (!rh->model->molecules[n].active)
 			moleculeAtmosArrays(rh, &rh->model->molecules[n], FALSE);
 
-	if (rh->model->input.solve_ne == ONCE || rh->model->input.solve_ne == ITERATION) {
+	if (rh->options->input.solve_ne == ONCE || rh->options->input.solve_ne == ITERATION) {
 		if (rh->solver->background.ne_generation != rh->atmos->generation) {
 			rh->solver->background.ne_generation = rh->atmos->generation;
 			rh->solver->background.ne_iter       = 0; /* a new atmosphere (Q-67) */
 		}
-		fromscratch = (rh->model->input.solve_ne == ONCE ||
-					   (rh->model->input.solve_ne == ITERATION && rh->solver->background.ne_iter == 0))
+		fromscratch = (rh->options->input.solve_ne == ONCE ||
+					   (rh->options->input.solve_ne == ITERATION && rh->solver->background.ne_iter == 0))
 						  ? TRUE
 						  : FALSE;
 		Solve_ne(rh, rh->atmos->ne, fromscratch);
@@ -676,7 +676,7 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 	}
 	RH_TRY(SetLTEQuantities(rh));
 
-	if (rh->model->input.NonICE)
+	if (rh->options->input.NonICE)
 		RH_TRY(applyNonIce(rh));
 	else
 		RH_TRY(ChemicalEquilibrium(rh, N_MAX_CHEM_ITER, CHEM_ITER_LIMIT));
@@ -696,11 +696,11 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 
 	closeBackgroundFile(rh);
 
-	if (rh->model->input.old_background) {
+	if (rh->options->input.old_background) {
 		RHStore *st = backgroundEnsureStore(rh);
 
 		if (st == NULL) return backgroundNoStore(rh, routineName);
-		return st->ops->attach_reuse(rh, st, rh->model->input.background_File, routineName, FALSE);
+		return st->ops->attach_reuse(rh, st, rh->options->input.background_File, routineName, FALSE);
 	}
 
 	return backgroundOpacities(rh, analyze);
@@ -835,7 +835,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		   the float rounding is noise when Background() runs inside
 		   the iteration) --                              -------------- */
 
-	if (rh->model->input.background_double)
+	if (rh->options->input.background_double)
 		st->ops->set_format(st, sizeof(double), 0);
 	else
 		st->ops->set_format(st, sizeof(float), BACKGR_ETA_EXP);
@@ -849,7 +849,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		long long Nrecmax  = 12 * Nentries;
 
 		RH_TRY_GOTO(result, failed,
-					st->ops->begin_write(rh, st, rh->model->input.background_File,
+					st->ops->begin_write(rh, st, rh->options->input.background_File,
 										 (int) MIN(Nrecmax, (long long) INT_MAX)));
 	}
 
@@ -965,14 +965,14 @@ static void freePassiveDepthArrays(RHState *rh)
 		   whole species were before Q-64; computeBackground makes them
 		   again --                                      -------------- */
 
-	if (rh->model->hydrostatic || rh->model->input.solve_ne >= ITERATION) return;
+	if (rh->model->hydrostatic || rh->options->input.solve_ne >= ITERATION) return;
 
 	for (n = 1; n < rh->model->Natom; n++)
 		if (!rh->model->atoms[n].active) freeAtomDepthArrays(rh, &rh->model->atoms[n]);
 	for (n = 1; n < rh->model->Nmolecule; n++)
 		if (!rh->model->molecules[n].active && &rh->model->molecules[n] != rh->model->H2)
 			freeMoleculeDepthArrays(rh, &rh->model->molecules[n]);
-	if (rh->options.kurucz.named) {
+	if (rh->options->kurucz.named) {
 		for (n = 0; n < rh->model->Nelem; n++) {
 			if (elementState(rh, &rh->model->elements[n])->n) freeMatrix(rh, (void **) elementState(rh, &rh->model->elements[n])->n);
 			elementState(rh, &rh->model->elements[n])->n = NULL;

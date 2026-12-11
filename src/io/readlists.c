@@ -2,7 +2,7 @@
 
 	   The list files of the legacy front end (Q-72 b1, library rh_io):
 	   atoms.input, molecules.input and the Kurucz list file are read
-	   into the lists of the options (rh->options.atoms, .molecules,
+	   into the lists of the options (rh->options->atoms, .molecules,
 	   .kurucz, the types are in inputs.h), and the core builds the
 	   model from those (readAtomicModels, readMolecularModels,
 	   readKuruczLines). The model files and line-list files named in
@@ -46,15 +46,15 @@ static rh_status readKuruczList(RHState *rh);
 
 rh_status readSpeciesLists(RHState *rh)
 {
-	/* --- The lists the keywords name, into rh->options. Called after
+	/* --- The lists the keywords name, into rh->options-> Called after
 		   optionsFinish, which sets ATOMS_FILE and the others -- --- */
 
-	optionsFree(rh); /* what an earlier read left */
+	optionsFree(rh->options); /* what an earlier read left */
 
-	RH_TRY(readSpeciesList(rh, "readAtomicModels", rh->model->input.atoms_input, TRUE,
-						   &rh->options.atoms));
-	RH_TRY(readSpeciesList(rh, "readMolecularModels", rh->model->input.molecules_input, FALSE,
-						   &rh->options.molecules));
+	RH_TRY(readSpeciesList(rh, "readAtomicModels", rh->options->input.atoms_input, TRUE,
+						   &rh->options->atoms));
+	RH_TRY(readSpeciesList(rh, "readMolecularModels", rh->options->input.molecules_input, FALSE,
+						   &rh->options->molecules));
 	return readKuruczList(rh);
 }
 /* ------- end ---------------------------- readSpeciesLists.c ------ */
@@ -125,20 +125,20 @@ failed:
 static rh_status readKuruczList(RHState *rh)
 {
 	const char  routineName[] = "readKuruczLines";
-	KuruczList *kurucz        = &rh->options.kurucz;
+	KuruczList *kurucz        = &rh->options->kurucz;
 	char        listName[MAX_LINE_SIZE], filename[MAX_LINE_SIZE + 1];
 	int         size = 0, length;
 	FILE       *fp;
 
-	kurucz->named = (strcmp(rh->model->input.KuruczData, "none") != 0);
+	kurucz->named = (strcmp(rh->options->input.KuruczData, "none") != 0);
 	if (!kurucz->named) return RH_OK;
 
-	if ((fp = fopen(rh->model->input.KuruczData, "r")) == NULL) {
+	if ((fp = fopen(rh->options->input.KuruczData, "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s",
-					rh->model->input.KuruczData);
+					rh->options->input.KuruczData);
 	}
 	for (;;) {
-		rh_status status = getLineOrEOF(rh, fp, rh->model->input.KuruczData, COMMENT_CHAR, listName, &length);
+		rh_status status = getLineOrEOF(rh, fp, rh->options->input.KuruczData, COMMENT_CHAR, listName, &length);
 
 		if (status != RH_OK) {
 			fclose(fp);

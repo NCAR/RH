@@ -192,7 +192,7 @@ rh_status initPRDhTables(RHState *rh)
 	AtomicLine *line;
 	PRDhBracket b;
 
-	if (rh->model->input.prdh_limit_mem) return RH_OK;
+	if (rh->options->input.prdh_limit_mem) return RH_OK;
 	freePRDhTables(rh); /* an earlier solve's (Q-68) */
 
 	/* --- Interpolation of rho --                       -------------- */

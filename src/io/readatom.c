@@ -133,9 +133,9 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 	/* --- Check validity of input.isum for active atom -- ------------ */
 
-	if (atom->active && (rh->model->input.isum < -1 || rh->model->input.isum >= Nlevel)) {
+	if (atom->active && (rh->options->input.isum < -1 || rh->options->input.isum >= Nlevel)) {
 		result = Fail(rh, RH_E_INPUT, routineName, "Invalid value for ISUM = %d, Nlevel = %d",
-					  rh->model->input.isum, Nlevel);
+					  rh->options->input.isum, Nlevel);
 		goto failed;
 	}
 
@@ -181,7 +181,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 		/* --- Parse the shape string --                   -------------- */
 
-		if (strstr(pline->shape, "PRD") && rh->model->input.PRD_NmaxIter > 0) {
+		if (strstr(pline->shape, "PRD") && rh->options->input.PRD_NmaxIter > 0) {
 			atom->Nprd++;
 			line->PRD = TRUE;
 		}
@@ -253,7 +253,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 			/* --- The radiative rates are made per atmosphere
 				   (atomAtmosArrays, Q-65) --       -------------- */
 
-			if (rh->model->input.grid_polarized) {
+			if (rh->model->grid_polarized) {
 				if (zeemanPolarizable(rh, atom, i, j, line->g_Lande_eff)) {
 
 					line->polarizable = TRUE;
@@ -359,14 +359,14 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 		sprintf(atom->popsoutFile, (atom->ID[1] == ' ') ? "pops.%.1s.out" : "pops.%.2s.out", atom->ID);
 
 		if (atom->Nprd > 0) {
-			if (rh->model->input.grid_moving && rh->model->input.PRD_angle_dep == PRD_ANGLE_AVER) {
+			if (rh->model->grid_moving && rh->options->input.PRD_angle_dep == PRD_ANGLE_AVER) {
 				Warning(rh, routineName, "Using angle-averaged PRD in moving atmosphere for "
 										 "atom %2s\n",
 						atom->ID);
 			}
-			if (!rh->model->input.grid_moving &&
-				(rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP ||
-				 rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX)) {
+			if (!rh->model->grid_moving &&
+				(rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP ||
+				 rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX)) {
 				Warning(rh, routineName, "Using angle-dependent PRD in static atmosphere for "
 										 "atom %2s\n",
 						atom->ID);
@@ -374,7 +374,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 			/* --- Create the array to store cross redistribution lines - - */
 
-			if (rh->model->input.XRD) {
+			if (rh->options->input.XRD) {
 				for (kr = 0; kr < Nline; kr++) {
 					line      = &atom->line[kr];
 					line->xrd = (AtomicLine **) mallocOrAbort(Nline * sizeof(AtomicLine *));
@@ -890,7 +890,7 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 
 		if (records) freeLineAtmosState(rh, lineState(rh, line));
 		free(line->wquad);
-		if (line->PRD && rh->model->input.XRD) free(line->xrd);
+		if (line->PRD && rh->options->input.XRD) free(line->xrd);
 		line->wquad = NULL;
 		line->xrd   = NULL;
 	}
@@ -957,7 +957,7 @@ rh_status readAtomicModels(RHState *rh)
 	/* --- The atomic models to be read: the list of the options, which
 		   the front end filled (readSpeciesLists, Q-72) -- ----------- */
 
-	rh->model->Natom = rh->options.atoms.count;
+	rh->model->Natom = rh->options->atoms.count;
 
 	/* --- The files of the lists were parsed by the program (rhReadData,
 		   Q-74 b): without them the call is in the wrong state -- ---- */
@@ -979,7 +979,7 @@ rh_status readAtomicModels(RHState *rh)
 
 	for (n = 0; n < rh->model->Natom; n++) {
 
-		entry = &rh->options.atoms.entry[n];
+		entry = &rh->options->atoms.entry[n];
 		pa    = &ps->atom[n];
 
 		if (pa->file.path == NULL) {
@@ -1072,7 +1072,7 @@ rh_status readAtomicModels(RHState *rh)
 			   its old populations. The legacy front end makes it so
 			   (popsRestartForce), the TOML one demands it (Q-77) --- */
 
-		if (atom->active && rh->model->input.startJ == OLD_J && atom->initial_solution != OLD_POPULATIONS) {
+		if (atom->active && rh->options->input.startJ == OLD_J && atom->initial_solution != OLD_POPULATIONS) {
 			result = Fail(rh, RH_E_INPUT, routineName, "ACTIVE atom %s: a restart (STARTING_J = OLD_J) starts it from its"
 													   " old populations, but its initial solution is not"
 													   " OLD_POPULATIONS (with a populations file)",
@@ -1107,7 +1107,7 @@ rh_status readAtomicModels(RHState *rh)
 		   atmosphere read before it, they stay as the client set them,
 		   and the first atmosphere is checked against them (Q-65) -- */
 
-	rh->model->input.grid_set = TRUE;
+	rh->model->grid_set = TRUE;
 
 	/* --- Create an alias to the hydrogen atom structure -- ---------- */
 

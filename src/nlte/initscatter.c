@@ -35,7 +35,7 @@ rh_status initScatter(RHState *rh)
 	/* --- Fill the radiative rates from previous solution if
 		   PRD lines are present --                      -------------- */
 
-	if (rh->model->NPRDactive > 0 && rh->model->input.startJ == OLD_J) {
+	if (rh->model->NPRDactive > 0 && rh->options->input.startJ == OLD_J) {
 		for (n = 0; n < rh->model->Natom; n++) {
 			atom = &rh->model->atoms[n];
 			if (atom->active) {
@@ -43,7 +43,7 @@ rh_status initScatter(RHState *rh)
 				for (kr = 0; kr < atom->Nline; kr++) {
 					line = atom->line + kr;
 					if (line->PRD) {
-						if (rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP)
+						if (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
 							RH_TRY(PRDAngleScatter(rh, line));
 						else
 							RH_TRY(PRDScatter(rh, line));
@@ -65,9 +65,9 @@ rh_status initScatter(RHState *rh)
 				routineName);
 
 		niter = 0;
-		while (rh->model->input.NmaxIter && niter < rh->model->input.NmaxScatter) {
+		while (rh->options->input.NmaxIter && niter < rh->options->input.NmaxScatter) {
 			RH_TRY(solveSpectrum(rh, FALSE, FALSE, &dJmax));
-			if (dJmax < rh->model->input.iterLimit) break;
+			if (dJmax < rh->options->input.iterLimit) break;
 			niter++;
 		}
 	}

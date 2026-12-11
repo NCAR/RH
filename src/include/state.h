@@ -15,16 +15,26 @@
 	   first parameter, RHState *rh, as in rh->atmos->T (Q-49). There is
 	   no global: the library cannot reach a state it was not given.
 
-	 - The parts are pointers (Q-85, part 1): RHState holds the
-	   model, the atmosphere, the solver and the tables as pointers
-	   to blocks of their own, rh->model->input, rh->atmos->T,
-	   rh->solver->radiation, rh->tables->..., made by rhStateCreate
-	   and freed by rhStateDestroy. Each state still owns its four
-	   parts: sharing a model or the tables between states comes
-	   later in phase 6. The run (rh->run), the error, the stop hook,
-	   the statistics, the command line and the options are members
-	   of the state itself. A state is never copied by value: a copy
-	   would share the parts and free them twice.
+	 - The parts are pointers (Q-85, parts 1 and 2): RHState holds the
+	   options, the model, the atmosphere, the solver and the tables as
+	   pointers to blocks of their own, rh->options->input, rh->model->H,
+	   rh->atmos->T, rh->solver->radiation, rh->tables->..., made by
+	   rhStateCreate and freed by rhStateDestroy. Each state still owns
+	   its parts: sharing the options, the model or the tables between
+	   states comes later in phase 6. The run (rh->run), the error, the
+	   stop hook, the statistics and the command line are members of the
+	   state itself. A state is never copied by value: a copy would
+	   share the parts and free them twice.
+
+	 - The options (Q-85, part 2): rh->options is the one copy of what
+	   the run was asked to do: the keyword table, the lists of the
+	   species and Kurucz files and rh->options->input, the values of the
+	   keywords. Nothing copies them into the model; every reader reads
+	   them. The few fields that the model, the atmosphere and the run
+	   keep of them (rays.Nrays and angleSet, hydrostatic, vmicro_char,
+	   vmacro_tresh, lambda_ref, spectrum.vacuum_to_air, atmos->H_LTE,
+	   B_char, run.Nthreads) are derived values, set by one function,
+	   optionsApply (model/options.c), from the finished options.
 
 	 - The type of the geometry differs per geometry (geometry.h in
 	   src/geometry/<geometry>), so the library holds a pointer to it
@@ -44,7 +54,7 @@
 
 	 - The model (Q-68, part 2): rh->model holds what is built once
 	   from the options and the model files, whatever the atmosphere:
-	   the options (input) and the topology, the species and Kurucz
+	   the topology, the species and Kurucz
 	   lines, the wavelength grid and its active sets, and the rays.
 	   The rays are made once by initRays of the geometry, which a
 	   program calls after readInput; the geometry points to them
@@ -91,7 +101,6 @@ struct GeometryOps;
 
 typedef struct {
 	enum Topology topology; /* the rays depend on it */
-	InputData     input;
 	Rays          rays;     /* initRays of the geometry */
 	Spectrum      spectrum; /* Nspect, lambda, as, vacuum_to_air */
 	KuruczState   kurucz;   /* the Kurucz tables and lines */
@@ -108,6 +117,16 @@ typedef struct {
 	int       Nrlk;
 	double    totalAbund, avgMolWght, wght_per_H, vmicro_char, vmacro_tresh, lambda_ref;
 	bool_t    hydrostatic;
+
+	/* --- The grid flags of the model (Q-65, LIBRARY.md 3.2; Q-85 b:
+		   a model's, no longer an option's): whether the wavelength grid
+		   allows for velocities (asymmetric line profiles) and for a
+		   magnetic field (polarizable lines, the Zeeman points of their
+		   grids). Not keywords: the caller of the model build sets them,
+		   the program from the first atmosphere it reads
+		   (atmosGridFlags), before the model is read -- ------------- */
+
+	bool_t grid_set, grid_moving, grid_polarized;
 } RHModel;
 
 /* --- The solver (Q-68, part 4): everything derived from the model and
@@ -176,7 +195,7 @@ typedef struct RHState {
 	StopHook     stop;  /* runtime/stop.c */
 	ProgramStats stats;
 	CommandLine  commandline;
-	Options      options; /* the keyword schema (model/options.c, Q-71) */
+	Options     *options; /* the keyword schema (model/options.c, Q-71) */
 
 	/* --- The operations of the geometry (geometryops.h, Q-73): what the
 		   core calls where it depends on the geometry. Set by
@@ -252,7 +271,7 @@ static inline ElementState *elementState(RHState *rh, const Element *element)
 
 static inline enum StokesMode stokesMode(const RHState *rh)
 {
-	return (rh->solver->radiation.stokesFull) ? FULL_STOKES : rh->model->input.StokesMode;
+	return (rh->solver->radiation.stokesFull) ? FULL_STOKES : rh->options->input.StokesMode;
 }
 
 /* --- The making of a state (Q-85): rhStateCreate allocates the state

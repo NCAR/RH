@@ -59,10 +59,10 @@ static rh_stop_request stopPoll(void *data, rh_stop_point where)
 			Warning(rh, "StopRequested", "Stopping iterations because %s was received", rh->stop.reason);
 		return RH_STOP_AT_BOUNDARY;
 	}
-	if (rh->options.stopFile[0] != '\0' && access(rh->options.stopFile, F_OK) == 0) {
-		rh->stop.reason = rh->options.stopFile;
+	if (rh->options->stopFile[0] != '\0' && access(rh->options->stopFile, F_OK) == 0) {
+		rh->stop.reason = rh->options->stopFile;
 		if (!rh->stop.quiet)
-			Warning(rh, "StopRequested", "Stopping iterations because file %s is present", rh->options.stopFile);
+			Warning(rh, "StopRequested", "Stopping iterations because file %s is present", rh->options->stopFile);
 		return RH_STOP_AT_BOUNDARY;
 	}
 	return RH_RUN;

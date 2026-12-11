@@ -137,7 +137,7 @@ static void testWriters(void)
 {
 	int nopen = openFds();
 
-	strcpy(rh->model->input.geometry_output, MISSING);
+	strcpy(rh->options->input.geometry_output, MISSING);
 	expectError(GEO(writeGeometry)(rh, rh->solver->geometry), RH_E_DATA, "writeGeometry",
 				"Unable to open output file " MISSING, nopen, "geometry not written");
 	expectError(GEO(writeFlux)(rh, MISSING), RH_E_DATA, "writeFlux",
@@ -179,14 +179,14 @@ static void fresh(void)
 	geo[Nused].grid = rh->atmos->grid = &grid[Nused];
 	rh->solver->geometry              = &geo[Nused];
 	atmosReaderInit(&ctx);
-	rh->model->input.grid_set = FALSE; /* each atmosphere is the first of a model */
+	rh->model->grid_set = FALSE; /* each atmosphere is the first of a model */
 }
 
 static void testMULTI(void)
 {
 	int nopen = openFds(), k, n;
 
-	strcpy(rh->model->input.atmos_input, MISSING);
+	strcpy(rh->options->input.atmos_input, MISSING);
 	fresh();
 	expectError(rhReadAtmosphere(rh, GP, &ctx), RH_E_DATA, "MULTIatmos",
 				"Unable to open inputfile " MISSING, nopen, "atmosphere missing");
@@ -194,7 +194,7 @@ static void testMULTI(void)
 	/* --- Ends before the number of depth points -- ---------------- */
 
 	writeText(ATMOS, "TEST\nMass scale\n4.44\n");
-	strcpy(rh->model->input.atmos_input, ATMOS);
+	strcpy(rh->options->input.atmos_input, ATMOS);
 	fresh();
 	expectError(rhReadAtmosphere(rh, GP, &ctx), RH_E_DATA, "getLine",
 				"Reached end of input file", nopen, "atmosphere ends early");
@@ -220,7 +220,7 @@ static void testMULTI(void)
 	rh->model->rays.Nrays        = 1;
 	rh->model->rays.angleSet.set = SET_VERTICAL;
 	CHECK_OK(GEO(initRays)(rh));
-	strcpy(rh->model->input.Stokes_input, MISSING);
+	strcpy(rh->options->input.Stokes_input, MISSING);
 	expectError(rhReadAtmosphere(rh, GP, &ctx), RH_E_DATA, "readB",
 				"Unable to open inputfile " MISSING, nopen, "magnetic field missing");
 
@@ -228,8 +228,8 @@ static void testMULTI(void)
 		   was parsed (the units, nHtot as the sum of the populations) --- */
 
 	writeField("field.test", AF_NDEP);
-	strcpy(rh->model->input.Stokes_input, "field.test");
-	rh->model->input.xdr_endian = TRUE;
+	strcpy(rh->options->input.Stokes_input, "field.test");
+	rh->options->input.xdr_endian = TRUE;
 	fresh();
 	CHECK_OK(rhReadAtmosphere(rh, GP, &ctx));
 	CHECK(openFds() == nopen, "%s", "the files of a good 1-D read are not closed");
@@ -256,7 +256,7 @@ static void testMULTI(void)
 		CHECK(rh->atmos->nHtot[k] == nHtot, "nHtot at k = %d", k);
 	}
 	CHECK(rh->atmos->moving, "%s", "a velocity of 250 m/s is not moving");
-	strcpy(rh->model->input.Stokes_input, "none");
+	strcpy(rh->options->input.Stokes_input, "none");
 	unlink("field.test");
 
 	fresh(); /* what the last read made is in atm[] now */
@@ -325,12 +325,12 @@ static void testBoundary(void)
 	rh->model->rays.Nrays      = 2;
 	rh->model->spectrum.Nspect = 3;
 	writeAtmos1D(ATMOS, "Mass", 1);
-	strcpy(rh->model->input.atmos_input, ATMOS);
+	strcpy(rh->options->input.atmos_input, ATMOS);
 
 	/* --- The irradiation that does not open, is empty, is too short
 		   for the wavelengths, and a good one -- ------------------- */
 
-	strcpy(rh->model->input.Itop, MISSING);
+	strcpy(rh->options->input.Itop, MISSING);
 	fresh();
 	CHECK_OK(rhReadAtmosphere(rh, GP, &ctx));
 	CHECK(ctx.plan.top && !ctx.plan.bottom, "%s", "the plan of an irradiated top");
@@ -339,7 +339,7 @@ static void testBoundary(void)
 	CHECK(grid[Nused].Itop == NULL, "%s", "a missing irradiation made the matrix");
 
 	writeText("Itop.test", "");
-	strcpy(rh->model->input.Itop, "Itop.test");
+	strcpy(rh->options->input.Itop, "Itop.test");
 	fresh();
 	CHECK_OK(rhReadAtmosphere(rh, GP, &ctx));
 	expectError(rhReadBoundary(rh, GP, &ctx), RH_E_DATA, "getBoundary",
@@ -364,7 +364,7 @@ static void testBoundary(void)
 
 	/* --- No irradiation: nothing is read -- ----------------------- */
 
-	strcpy(rh->model->input.Itop, "none");
+	strcpy(rh->options->input.Itop, "none");
 	fresh();
 	CHECK_OK(rhReadAtmosphere(rh, GP, &ctx));
 	CHECK(!ctx.plan.top, "%s", "the plan of a ZERO top");
@@ -392,8 +392,8 @@ static void testFailedReread(void)
 	rh->model->spectrum.Nspect = 3;
 	writeAtmos1D(ATMOS, "Mass", 1);
 	writeXdrValues("Itop.test", AF_ITOP, 6);
-	strcpy(rh->model->input.atmos_input, ATMOS);
-	strcpy(rh->model->input.Itop, "Itop.test");
+	strcpy(rh->options->input.atmos_input, ATMOS);
+	strcpy(rh->options->input.Itop, "Itop.test");
 	fresh();
 	CHECK_OK(rhReadAtmosphere(rh, GP, &ctx));
 	CHECK(ctx.plan.top, "%s", "the plan of an irradiated top");
@@ -402,7 +402,7 @@ static void testFailedReread(void)
 	plan       = ctx.plan;
 
 	writeText("bad.test", "TEST\nMass scale\n4.44\n");
-	strcpy(rh->model->input.atmos_input, "bad.test");
+	strcpy(rh->options->input.atmos_input, "bad.test");
 	expectError(rhReadAtmosphere(rh, GP, &ctx), RH_E_DATA, "getLine",
 				"Reached end of input file", nopen, "re-read of a bad atmosphere");
 	CHECK(rh->atmos->T == T && rh->atmos->generation == generation, "%s",
@@ -478,7 +478,7 @@ static void fresh(void)
 	geo[Nused].grid = rh->atmos->grid = &grid[Nused];
 	rh->solver->geometry              = &geo[Nused];
 	atmosReaderInit(&ctx);
-	rh->model->input.grid_set = FALSE; /* each atmosphere is the first of a model */
+	rh->model->grid_set = FALSE; /* each atmosphere is the first of a model */
 }
 
 /* --- The grid of the atmosphere read last -- --------------------- */
@@ -489,7 +489,7 @@ static void testAtmos(void)
 {
 	int nopen = openFds();
 
-	strcpy(rh->model->input.atmos_input, MISSING);
+	strcpy(rh->options->input.atmos_input, MISSING);
 	fresh();
 	expectError(rhReadAtmosphere(rh, GP, &ctx), RH_E_DATA, "readAtmos",
 				"Unable to open inputfile " MISSING, nopen, "atmosphere missing");
@@ -497,7 +497,7 @@ static void testAtmos(void)
 	/* --- Ends after the grid size: the stream is destroyed and the
 		   file closed --                                 -------------- */
 
-	strcpy(rh->model->input.atmos_input, ATMOS);
+	strcpy(rh->options->input.atmos_input, ATMOS);
 	writeAtmosFile(ATMOS, AF_PERIODIC, AF_ZERO, AF_THERMALIZED, AF_GRID, 0);
 	fresh();
 #if defined(GEOM_2D)
@@ -537,10 +537,10 @@ static void testAtmos(void)
 		   the atmosphere, fails and the atmosphere file is closed -- -- */
 
 	fresh();
-	strcpy(rh->model->input.Stokes_input, MISSING);
+	strcpy(rh->options->input.Stokes_input, MISSING);
 	expectError(rhReadAtmosphere(rh, GP, &ctx), RH_E_DATA, "readB", "Unable to open inputfile " MISSING,
 				nopen, "magnetic field missing");
-	strcpy(rh->model->input.Stokes_input, "none");
+	strcpy(rh->options->input.Stokes_input, "none");
 
 	/* --- A complete atmosphere: the file stays open in the context
 		   for the boundary radiation, which is not in it, so that
@@ -590,7 +590,7 @@ static void testTail(void)
 {
 	int k, n, nopen = openFds(), Nspect = 2, Nspace = NSPACE_G;
 
-	strcpy(rh->model->input.atmos_input, ATMOS);
+	strcpy(rh->options->input.atmos_input, ATMOS);
 	rh->model->spectrum.Nspect = Nspect;
 
 	/* --- Irradiated top and bottom (2-D: FIXED horizontal boundaries
@@ -711,7 +711,7 @@ static void testFailedReread(void)
 	int          generation;
 	BoundaryPlan plan;
 
-	strcpy(rh->model->input.atmos_input, ATMOS);
+	strcpy(rh->options->input.atmos_input, ATMOS);
 	rh->model->spectrum.Nspect = Nspect;
 	writeAtmosFile(ATMOS, AF_FIXED, AF_IRRADIATED, AF_IRRADIATED, AF_ALL, Nspect);
 	fresh();
@@ -722,7 +722,7 @@ static void testFailedReread(void)
 	plan       = ctx.plan;
 
 	writeAtmosFile("bad.test", AF_PERIODIC, AF_ZERO, AF_THERMALIZED, AF_GRID, 0);
-	strcpy(rh->model->input.atmos_input, "bad.test");
+	strcpy(rh->options->input.atmos_input, "bad.test");
 	expectError(rhReadAtmosphere(rh, GP, &ctx), RH_E_DATA, "readAtmos",
 #if defined(GEOM_2D)
 				"Unable to read NHydr from file bad.test",
@@ -734,7 +734,7 @@ static void testFailedReread(void)
 		  "a failed parse changed the atmosphere");
 	CHECK(!memcmp(&ctx.plan, &plan, sizeof(plan)) && ctx.plan.top && ctx.plan.bottom, "%s",
 		  "a failed parse changed the boundary plan");
-	strcpy(rh->model->input.atmos_input, ATMOS);
+	strcpy(rh->options->input.atmos_input, ATMOS);
 	expectError(rhReadBoundary(rh, GP, &ctx), RH_E_STATE, "getBoundary", "is not open", nopen,
 				"boundary read after a failed re-read");
 	CHECK(GRID.Itop == NULL && GRID.Ibottom == NULL, "%s", "a boundary read without a file made matrices");
@@ -792,10 +792,10 @@ int main(void)
 
 	rh->commandline.logfile = stderr;
 	rh->commandline.quiet   = TRUE;
-	strcpy(rh->model->input.abund_input, RH_SOURCE_DIR "/Atoms/abundance.input");
-	strcpy(rh->model->input.pfData, RH_SOURCE_DIR "/Atoms/pf_Kurucz.input");
-	strcpy(rh->model->input.Stokes_input, "none");
-	strcpy(rh->model->input.Itop, "none");
+	strcpy(rh->options->input.abund_input, RH_SOURCE_DIR "/Atoms/abundance.input");
+	strcpy(rh->options->input.pfData, RH_SOURCE_DIR "/Atoms/pf_Kurucz.input");
+	strcpy(rh->options->input.Stokes_input, "none");
+	strcpy(rh->options->input.Itop, "none");
 	rh->atmos->H_LTE = FALSE;
 
 	if (!mkdtemp(dir) || chdir(dir)) {

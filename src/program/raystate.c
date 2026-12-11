@@ -39,6 +39,7 @@
 #include "geometryprogram.h"
 #include "atmosread.h"
 #include "outputpath.h"
+#include "options.h"
 
 /* The text of the populations file the entries of a ray state name:
    they are read from the main state, and a message that names the file
@@ -76,27 +77,21 @@ static RHPopsRestart *copyPopsRestart(const RHPopsRestart *r)
 	return c;
 }
 
-/* --- The list of the main state, with its own copies of the strings, for
-	   an ACTIVE entry what a restart needs (OLD_POPULATIONS from the
-	   state), and the populations that a passive entry read from its file
-	   (the entry owns what it read, the atoms borrow it) -- ---------- */
+/* --- The list of a ray state's own options (a copy of the main state's,
+	   made without the populations that the main entries read from their
+	   files: rhRestartPops makes them, the entry owns what it reads, the
+	   atoms borrow it): for an ACTIVE entry what a restart needs
+	   (OLD_POPULATIONS from the state) -- ---------------------------- */
 
-static void copySpeciesList(SpeciesList *to, const SpeciesList *from, bool_t fromState)
+static void patchSpeciesList(SpeciesList *list, bool_t fromState)
 {
 	int n;
 
-	to->count = from->count;
-	to->entry = (from->count > 0) ? (SpeciesEntry *) callocOrAbort(from->count, sizeof(SpeciesEntry)) : NULL;
-	for (n = 0; n < from->count; n++) {
-		const SpeciesEntry *f = &from->entry[n];
-		SpeciesEntry       *t = &to->entry[n];
+	for (n = 0; n < list->count; n++) {
+		SpeciesEntry *t = &list->entry[n];
 
-		*t                  = *f;
-		t->file             = copyString(f->file);
-		t->populations_file = copyString(f->populations_file);
-		t->radrate_file     = copyString(f->radrate_file);
-		t->restart          = NULL; /* rhRestartPops makes it */
-		if (fromState && f->active) {
+		RH_ASSERT(NULL, t->restart == NULL, "rhRayStateFrom", "a copy without restarts holds one"); /* rhRestartPops makes it */
+		if (fromState && t->active) {
 			t->initial = OLD_POPULATIONS;
 			if (t->populations_file == NULL) t->populations_file = copyString(POPS_FROM_STATE);
 		}
@@ -106,140 +101,35 @@ static void copySpeciesList(SpeciesList *to, const SpeciesList *from, bool_t fro
 
 /* ------- begin -------------------------- copyOptions.c ----------- */
 
-/* --- The memory a keyword can point into: the blocks of a state (the
-	   state itself, and its model, atmosphere, solver and tables, which
-	   are blocks of their own since Q-85). A target is moved to the same
-	   offset in the same block of the ray state. The state comes last:
-	   the parts are looked for first -- ------------------------------ */
-
-typedef struct {
-	const char *from;
-	char       *to;
-	size_t      size;
-} Block;
-
-#define NBLOCKS 5
-
-static void addBlock(Block *b, int n, const void *from, void *to, size_t size)
-{
-	b[n].from = (const char *) from;
-	b[n].to   = (char *) to;
-	b[n].size = size;
-}
-
-static void stateBlocks(Block b[NBLOCKS], const RHState *mstate, RHState *ray)
-{
-	addBlock(b, 0, mstate->model, ray->model, sizeof(RHModel));
-	addBlock(b, 1, mstate->atmos, ray->atmos, sizeof(RHAtmos));
-	addBlock(b, 2, mstate->solver, ray->solver, sizeof(RHSolver));
-	addBlock(b, 3, mstate->tables, ray->tables, sizeof(RHTables));
-	addBlock(b, 4, mstate, ray, sizeof(RHState));
-}
-
-static char *retarget(const Block b[NBLOCKS], const void *pointer)
-{
-	const char *p = (const char *) pointer;
-	int         n;
-
-	for (n = 0; n < NBLOCKS; n++)
-		if (p >= b[n].from && p < b[n].from + b[n].size) return b[n].to + (p - b[n].from);
-	return NULL;
-}
-
-/* --- The options of the ray state: those of main, then the patches. The
-	   keyword table points into the state that owns it: its targets are
-	   shifted to the ray state, and the values of the targets are copied: the
-	   whole of model.input and the few that are not in it (all listed, and
-	   a keyword with another target is an error, so that a new one is
-	   not forgotten) -- ---------------------------------------------- */
-
-static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
-{
-	const char  routineName[] = "rhRayStateFrom";
-	const char *inputFrom     = (const char *) &mstate->model->input;
-	Block       blocks[NBLOCKS];
-	int         n;
-
-	stateBlocks(blocks, mstate, ray);
-
-	ray->model->input = mstate->model->input;
-	ray->run          = mstate->run;
-
-	/* --- The targets of keywords outside model.input -- ------------- */
-
-	ray->model->rays.Nrays             = mstate->model->rays.Nrays;
-	ray->model->rays.angleSet          = mstate->model->rays.angleSet;
-	ray->model->hydrostatic            = mstate->model->hydrostatic;
-	ray->model->vmicro_char            = mstate->model->vmicro_char;
-	ray->model->vmacro_tresh           = mstate->model->vmacro_tresh;
-	ray->model->lambda_ref             = mstate->model->lambda_ref;
-	ray->model->spectrum.vacuum_to_air = mstate->model->spectrum.vacuum_to_air;
-	ray->atmos->H_LTE                  = mstate->atmos->H_LTE;
-	ray->atmos->B_char                 = mstate->atmos->B_char;
-	ray->options.printCPU              = mstate->options.printCPU;
-
-	for (n = 0; n < mstate->options.Nkeyword; n++) {
-		const char *p = (const char *) mstate->options.keyword[n].pointer;
-
-		if (retarget(blocks, p) == NULL)
-			return Fail(ray, RH_E_INTERNAL, routineName, "The target of keyword %s is not in the state",
-						mstate->options.keyword[n].keyword);
-		if (p >= inputFrom && p < inputFrom + sizeof(InputData)) continue;
-		if (p == (const char *) &mstate->model->rays.Nrays || p == (const char *) &mstate->model->rays.angleSet ||
-			p == (const char *) &mstate->model->hydrostatic || p == (const char *) &mstate->model->vmicro_char ||
-			p == (const char *) &mstate->model->vmacro_tresh || p == (const char *) &mstate->model->lambda_ref ||
-			p == (const char *) &mstate->model->spectrum.vacuum_to_air || p == (const char *) &mstate->atmos->H_LTE ||
-			p == (const char *) &mstate->atmos->B_char || p == (const char *) &mstate->options.printCPU ||
-			p == (const char *) &mstate->run.Nthreads)
-			continue;
-		return Fail(ray, RH_E_INTERNAL, routineName,
-					"Keyword %s has a target that a ray state does not copy: add it to copyKeywordTargets (raystate.c)",
-					mstate->options.keyword[n].keyword);
-	}
-	return RH_OK;
-}
+/* --- The options of the ray state: a copy of those of main (optionsCopy:
+	   the table holds offsets, the lists and strings are copied), then
+	   the patches -- -------------------------------------------------- */
 
 static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptions *dir, enum RestartKind kind)
 {
 	const char   routineName[] = "rhRayStateFrom";
-	Options     *o             = &ray->options;
+	Options     *o             = ray->options;
 	const bool_t fromState     = (kind == RESTART_STATE);
-	Block        blocks[NBLOCKS];
 	int          n;
 
-	RH_TRY(copyKeywordTargets(ray, mstate));
-
-	/* --- The table of keywords: the values of main, the targets of the
-		   ray state -- ----------------------------------------------- */
-
-	*o = mstate->options;
-	stateBlocks(blocks, mstate, ray);
-	for (n = 0; n < o->Nkeyword; n++) {
-		o->keyword[n].pointer = retarget(blocks, mstate->options.keyword[n].pointer);
-		if (o->keyword[n].pointer == NULL)
-			return Fail(ray, RH_E_INTERNAL, routineName, "The target of keyword %s is not in the state",
-						o->keyword[n].keyword);
-	}
-
-	o->outputRays.entry = NULL; /* the rays of the main run are not those of a ray (Q-80 b) */
-	o->outputRays.count = 0;
-	copySpeciesList(&o->atoms, &mstate->options.atoms, fromState);
-	copySpeciesList(&o->molecules, &mstate->options.molecules, fromState);
-	o->kurucz.file = o->kurucz.line = NULL;
-	if (mstate->options.kurucz.count > 0 && mstate->options.kurucz.file == NULL)
+	if (mstate->options->kurucz.count > 0 && mstate->options->kurucz.file == NULL)
 		return Fail(ray, RH_E_STATE, routineName, "The main run has %d Kurucz line lists but no file names",
-					mstate->options.kurucz.count);
-	if (mstate->options.kurucz.count > 0) {
-		o->kurucz.file = (char **) callocOrAbort(mstate->options.kurucz.count, sizeof(char *));
-		if (mstate->options.kurucz.line != NULL) o->kurucz.line = (char **) callocOrAbort(mstate->options.kurucz.count, sizeof(char *));
-		for (n = 0; n < mstate->options.kurucz.count; n++) {
-			o->kurucz.file[n] = copyString(mstate->options.kurucz.file[n]);
-			if (o->kurucz.line != NULL) o->kurucz.line[n] = copyString(mstate->options.kurucz.line[n]);
-		}
-	}
+					mstate->options->kurucz.count);
+	optionsCopy(o, mstate->options, OPTIONS_COPY_NO_RESTART); /* the populations the main entries read are not copied: rhRestartPops makes them */
+
+	/* --- The rays of the main run are not those of a ray (Q-80 b); the
+		   ray of the main run is replaced below -- -------------------- */
+
+	for (n = 0; n < o->outputRays.count; n++) free(o->outputRays.entry[n].wave_index);
+	free(o->outputRays.entry);
+	o->outputRays.entry = NULL;
+	o->outputRays.count = 0;
+	patchSpeciesList(&o->atoms, fromState);
+	patchSpeciesList(&o->molecules, fromState);
 
 	/* --- The ray: the direction and the wavelengths of dir -- ------- */
 
+	free(o->ray.wave_index);
 	o->ray            = *dir;
 	o->ray.wave_index = NULL;
 	RH_TRY(rayCheckCosines(ray, routineName, &o->ray)); /* the checks of ray.input, and the derived cosine */
@@ -258,13 +148,10 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 		   says of restarts, stores and outputs. A ray of files (ray mode
 		   with [[output.rays]]) is what the configuration says -- --- */
 
-	InputData *in = &ray->model->input;
+	InputData *in = &ray->options->input;
 
 	o->outputStats = FALSE; /* the main state writes the statistics */
-	if (!fromState) {
-		in->grid_set = in->grid_moving = in->grid_polarized = FALSE;
-		return RH_OK;
-	}
+	if (!fromState) return RH_OK;
 
 	in->startJ           = OLD_J;
 	in->solve_ne         = NONE; /* n_e is the main run's (rhRestartAtmosphere) */
@@ -274,8 +161,7 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 	in->imu_store        = IMU_STORE_MEMORY;
 	in->JFile[0] = in->JRestartFile[0] = in->ImuRestartFile[0] = in->JgasRestartFile[0] = in->JgasFile[0] = '\0';
 	in->outputBRS = in->outputMetals = in->outputMolecules = FALSE;
-	in->grid_set = in->grid_moving = in->grid_polarized = FALSE; /* the first atmosphere sets them, as in a new state */
-	o->outputStats                                      = FALSE;
+	o->outputStats                                         = FALSE;
 	return RH_OK;
 }
 /* ------- end ---------------------------- copyOptions.c ----------- */
@@ -302,7 +188,9 @@ static rh_status rayStateWith(RHState *ray, const RHState *mstate, const Geometr
 		return Fail(ray, RH_E_NOMEM, routineName, "No memory for the grid and the geometry");
 	gp->link_geometry(ray);
 
-	return copyOptions(ray, mstate, dir, kind);
+	RH_TRY(copyOptions(ray, mstate, dir, kind));
+	optionsApply(ray); /* the values derived from the options (the rays, H_LTE, the threads...) */
+	return RH_OK;
 }
 
 rh_status rhRayStateFrom(RHState *ray, const RHState *mstate, const GeometryProgram *gp, const RayOptions *dir)
@@ -415,8 +303,8 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 	SpeciesEntry *entry;
 	RHState      *mstate = (RHState *) from; /* read only: the accessors take a non-const state */
 
-	for (n = 0; n < ray->options.atoms.count; n++) {
-		entry = &ray->options.atoms.entry[n];
+	for (n = 0; n < ray->options->atoms.count; n++) {
+		entry = &ray->options->atoms.entry[n];
 		freePopsRestart(entry->restart);
 		entry->restart = NULL;
 		if (entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
@@ -428,10 +316,10 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 				return Fail(ray, RH_E_STATE, routineName, "Atom %d of the ray state is ACTIVE, but not in the main run", n);
 			entry->restart = popsOf(from, atomState(mstate, atom)->n[0], atom->Nlevel);
 		} else
-			entry->restart = copyPopsRestart(mstate->options.atoms.entry[n].restart);
+			entry->restart = copyPopsRestart(mstate->options->atoms.entry[n].restart);
 	}
-	for (n = 0; n < ray->options.molecules.count; n++) {
-		entry = &ray->options.molecules.entry[n];
+	for (n = 0; n < ray->options->molecules.count; n++) {
+		entry = &ray->options->molecules.entry[n];
 		freePopsRestart(entry->restart);
 		entry->restart = NULL;
 		if (!entry->active || entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
@@ -462,7 +350,7 @@ rh_status rhRestartJ(RHState *ray, const RHState *from)
 	const Radiation *f             = &from->solver->radiation;
 	size_t           Nvalues       = (size_t) ray->model->spectrum.Nspect * (size_t) ray->atmos->Nspace;
 
-	if (ray->model->NPRDactive > 0 && ray->model->input.PRD_angle_dep == PRD_ANGLE_DEP)
+	if (ray->model->NPRDactive > 0 && ray->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
 		return Fail(ray, RH_E_INPUT, routineName,
 					"A ray from the state of a main run with prd.angle_dependence = \"full\" and active PRD lines needs its"
 					" angle-dependent intensities, which are not taken from the state yet (N-78)");
@@ -471,16 +359,16 @@ rh_status rhRestartJ(RHState *ray, const RHState *from)
 					"The wavelength grid (%d) or the atmosphere (%d points) of the main run is not that of the ray state"
 					" (%d, %d)",
 					from->model->spectrum.Nspect, from->atmos->Nspace, ray->model->spectrum.Nspect, ray->atmos->Nspace);
-	if (f->J == NULL || (ray->model->input.backgr_pol && f->J20 == NULL))
+	if (f->J == NULL || (ray->options->input.backgr_pol && f->J20 == NULL))
 		return Fail(ray, RH_E_STATE, routineName, "The main run has no mean intensity (J, J20) to lend");
 
 	releaseJRestart(ray);
 	r->J_lent      = TRUE;
 	r->J_restart   = f->J;
-	r->J20_restart = (ray->model->input.backgr_pol) ? f->J20 : NULL;
+	r->J20_restart = (ray->options->input.backgr_pol) ? f->J20 : NULL;
 
 	freeMatrixClear(ray, (void ***) &r->Jgas_restart);
-	if (ray->model->NPRDactive > 0 && ray->model->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
+	if (ray->model->NPRDactive > 0 && ray->options->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 		if (f->Jgas == NULL) return Fail(ray, RH_E_STATE, routineName, "The main run has no Jgas to copy");
 		RH_TRY(allocMatrixDouble(ray, ray->model->spectrum.Nspect, ray->atmos->Nspace, &r->Jgas_restart));
 		memcpy(&r->Jgas_restart[0][0], &f->Jgas[0][0], Nvalues * sizeof(double));

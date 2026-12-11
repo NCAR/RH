@@ -60,9 +60,9 @@ static void setup(void)
 	rh->model->rays.Nrays = 1;
 	rh->atmos->moving = rh->atmos->Stokes = FALSE;
 	strcpy(rh->atmos->ID, "test_background");
-	rh->model->spectrum.Nspect       = NSPECT;
-	rh->model->input.magneto_optical = TRUE;
-	rh->model->input.StokesMode      = FULL_STOKES;
+	rh->model->spectrum.Nspect         = NSPECT;
+	rh->options->input.magneto_optical = TRUE;
+	rh->options->input.StokesMode      = FULL_STOKES;
 
 	rh->solver->background.backgrflags                = calloc(NSPECT, sizeof(flags));
 	rh->solver->background.backgrrecno                = calloc(NSPECT, sizeof(int));
@@ -425,24 +425,24 @@ int main(void)
 	/* --- backgr_pol does not change background.dat: a reuse that
 		   toggles it is accepted (B-111, 2nd review) -- ------------- */
 
-	rh->model->input.backgr_pol = TRUE;
+	rh->options->input.backgr_pol = TRUE;
 	CHECK_OK(read_bad_brs());
-	rh->model->input.backgr_pol = FALSE;
+	rh->options->input.backgr_pol = FALSE;
 
 	/* --- magneto_optical shapes only the blocks of polarized
 		   wavelengths: a static, unpolarized pair accepts a mismatch,
 		   a polarized run names it -- -------------------------------- */
 
-	rh->model->input.magneto_optical = !rh->model->input.magneto_optical;
+	rh->options->input.magneto_optical = !rh->options->input.magneto_optical;
 	CHECK_OK(read_bad_brs());
 	rh->atmos->Stokes = TRUE;
 	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "magneto_optical: brs.out holds") &&
 			  strstr(rh->error.message, "Stokes (polarized atmosphere): brs.out holds 0"),
 		  "polarized, magneto_optical: %s", rh->error.message ? rh->error.message : "(none)");
 	ClearError(rh);
-	rh->atmos->Stokes                = FALSE;
-	rh->model->input.magneto_optical = !rh->model->input.magneto_optical;
-	rh->model->rays.Nrays            = 3; /* a static run: the table does not depend on Nrays */
+	rh->atmos->Stokes                  = FALSE;
+	rh->options->input.magneto_optical = !rh->options->input.magneto_optical;
+	rh->model->rays.Nrays              = 3; /* a static run: the table does not depend on Nrays */
 	CHECK_OK(read_bad_brs());
 	rh->model->rays.Nrays = 1;
 

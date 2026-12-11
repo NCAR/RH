@@ -1249,7 +1249,7 @@ rh_status parseNonIce(RHState *rh)
 	ParsedSpecies *ps = &rh->model->files.species;
 
 	freeNonIce(&ps->nonIce);
-	if (!rh->model->input.NonICE || !ps->nonIceFile.file.present) return RH_OK;
+	if (!rh->options->input.NonICE || !ps->nonIceFile.file.present) return RH_OK;
 	return parseNonIceBytes(rh, ps->nonIceFile.bytes, ps->nonIceFile.size, ps->nonIceFile.file.path,
 							rh->atmos->Nspace, &ps->nonIce);
 }
@@ -1262,7 +1262,7 @@ static rh_status readNonIceFile(RHState *rh, NonIceFile *nf)
 	/* --- The bytes of the file; not named, or one that cannot be
 		   opened, is recorded as absent -- ------------------------- */
 
-	const char *path = rh->model->input.nonIceFile;
+	const char *path = rh->options->input.nonIceFile;
 	FILE       *fp;
 	size_t      Nalloc = 0, nread;
 
@@ -1303,21 +1303,21 @@ rh_status rhReadSpecies(RHState *rh)
 
 	freeParsedSpecies(rh);
 
-	ps->Natom = rh->options.atoms.count;
+	ps->Natom = rh->options->atoms.count;
 	if (ps->Natom > 0) ps->atom = (ParsedAtom *) callocOrAbort(ps->Natom, sizeof(ParsedAtom));
 	for (n = 0; n < ps->Natom; n++) {
-		entry = &rh->options.atoms.entry[n];
+		entry = &rh->options->atoms.entry[n];
 		RH_TRY(parseAtomFile(rh, entry->file, entry->active, &ps->atom[n]));
 	}
 
-	ps->Nmolecule = rh->options.molecules.count;
+	ps->Nmolecule = rh->options->molecules.count;
 	if (ps->Nmolecule > 0) ps->molecule = (ParsedMolecule *) callocOrAbort(ps->Nmolecule, sizeof(ParsedMolecule));
 	for (n = 0; n < ps->Nmolecule; n++) {
-		entry = &rh->options.molecules.entry[n];
+		entry = &rh->options->molecules.entry[n];
 		RH_TRY(parseMoleculeFile(rh, entry->file, &ps->molecule[n]));
 	}
 
-	if (rh->model->input.NonICE) RH_TRY(readNonIceFile(rh, &ps->nonIceFile));
+	if (rh->options->input.NonICE) RH_TRY(readNonIceFile(rh, &ps->nonIceFile));
 	return RH_OK;
 }
 /* ------- end ---------------------------- rhReadSpecies.c --------- */

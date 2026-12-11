@@ -145,7 +145,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 		for (kr = molecule->Nrt; kr < molecule->Nrt + list->N; kr++) {
 			mrt           = molecule->mrt + kr;
 			mrt->molecule = molecule;
-			if (!rh->model->input.grid_polarized) mrt->polarizable = FALSE;
+			if (!rh->model->grid_polarized) mrt->polarizable = FALSE;
 		}
 		molecule->Nrt += list->N;
 		Message(rh, " --- read %d %s lines for molecule %2s\n\n",
@@ -623,7 +623,7 @@ rh_status readMolecularModels(RHState *rh)
 	/* --- The molecular models to be read: the list of the options,
 		   which the front end filled (readSpeciesLists, Q-72) -- ----- */
 
-	rh->model->Nmolecule = rh->options.molecules.count;
+	rh->model->Nmolecule = rh->options->molecules.count;
 
 	/* --- H2 is required: the background opacities (H2- free-free,
 		   Rayleigh scattering by H2), H2 collisions and hydrostatic
@@ -632,7 +632,7 @@ rh_status readMolecularModels(RHState *rh)
 	if (rh->model->Nmolecule < 1) {
 		result = Fail(rh, RH_E_INPUT, routineName, "Number of molecules in %.200s is %d: the list must contain"
 												   " at least H2, as the first molecule",
-					  rh->model->input.molecules_input, rh->model->Nmolecule);
+					  rh->options->input.molecules_input, rh->model->Nmolecule);
 		goto failed;
 	}
 
@@ -663,7 +663,7 @@ rh_status readMolecularModels(RHState *rh)
 
 	for (n = 0; n < rh->model->Nmolecule; n++) {
 
-		entry = &rh->options.molecules.entry[n];
+		entry = &rh->options->molecules.entry[n];
 		pm    = &ps->molecule[n];
 
 		if (pm->file.path == NULL) {
@@ -691,7 +691,7 @@ rh_status readMolecularModels(RHState *rh)
 
 		if (n == 0 && strcmp(moleculeID, "H2") != 0) {
 			result = Fail(rh, RH_E_INPUT, routineName, "The first molecule in %.200s must be H2, not %s (%.200s)",
-						  rh->model->input.molecules_input, moleculeID, entry->file);
+						  rh->options->input.molecules_input, moleculeID, entry->file);
 			goto failed;
 		}
 		/* --- Check for duplicate molecule IDs --         -------------- */
@@ -758,7 +758,7 @@ rh_status readMolecularModels(RHState *rh)
 	if (rh->model->H2 != &rh->model->molecules[0]) {
 		result = Fail(rh, RH_E_INPUT, routineName, "%.200s: the first molecule must be the only model with ID"
 												   " H2 (found %s)",
-					  rh->model->input.molecules_input,
+					  rh->options->input.molecules_input,
 					  (rh->model->H2 == NULL) ? "none" : "another one later in the list");
 		goto failed;
 	}

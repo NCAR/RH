@@ -205,7 +205,7 @@ rh_status gcheckRun(RHState *rh, const GCheckOptions *opt)
 				" before the end; PRD sub-iterations per G: %d;"
 				" threads: %d\n",
 			opt->Nsteps, opt->lag,
-			(rh->model->NPRDactive > 0) ? rh->model->input.PRD_NmaxIter : 0, rh->run.Nthreads);
+			(rh->model->NPRDactive > 0) ? rh->options->input.PRD_NmaxIter : 0, rh->run.Nthreads);
 
 	/* --- Iterate plain G to x_a, keep x_b --          -------------- */
 

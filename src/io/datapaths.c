@@ -52,10 +52,10 @@ const char *dataLegacyDir(void)
 
 char *dataPathField(RHState *rh, const DataPath *p)
 {
-	if (p->barklem >= 0) return rh->model->input.BarklemData[p->barklem];
-	if (!strcmp(p->keyword, "KURUCZ_PF_DATA")) return rh->model->input.pfData;
-	if (!strcmp(p->keyword, "HMINUS_BF_DATA")) return rh->model->input.HminusBfData;
-	return rh->model->input.GauntFfData;
+	if (p->barklem >= 0) return rh->options->input.BarklemData[p->barklem];
+	if (!strcmp(p->keyword, "KURUCZ_PF_DATA")) return rh->options->input.pfData;
+	if (!strcmp(p->keyword, "HMINUS_BF_DATA")) return rh->options->input.HminusBfData;
+	return rh->options->input.GauntFfData;
 }
 
 const char *dataPathValue(const RHState *rh, const DataPath *p)
@@ -83,12 +83,12 @@ void dataLegacyDefaults(RHState *rh)
 
 	int n;
 
-	snprintf(rh->options.data.dir, sizeof(rh->options.data.dir), "%s", LEGACY_DATA_DIR);
+	snprintf(rh->options->data.dir, sizeof(rh->options->data.dir), "%s", LEGACY_DATA_DIR);
 
 	/* --- NON_ICE reads the file a run writes, in the working directory
 		   (B-105: the legacy front end has no keyword for the name) -- */
 
-	snprintf(rh->model->input.nonIceFile, sizeof(rh->model->input.nonIceFile), "%s", MOLECULAR_CONCENTRATION_FILE);
+	snprintf(rh->options->input.nonIceFile, sizeof(rh->options->input.nonIceFile), "%s", MOLECULAR_CONCENTRATION_FILE);
 	for (n = 0; n < DATA_NPATHS; n++) {
 		const DataPath *p = &dataPaths[n];
 		char           *path;
@@ -108,8 +108,8 @@ void dataDescribe(const RHState *rh, const KeyDef *kd, Shown *s)
 
 	s->present = TRUE;
 	if (!strcmp(kd->key, "data.dir")) {
-		tomlFmtString(s->text, sizeof(s->text), rh->options.data.dir);
-		s->marker = (rh->options.toml && rh->options.data.dirInFile) ? M_SET : M_DEFAULT;
+		tomlFmtString(s->text, sizeof(s->text), rh->options->data.dir);
+		s->marker = (rh->options->toml && rh->options->data.dirInFile) ? M_SET : M_DEFAULT;
 		return;
 	}
 	for (n = 0; n < DATA_NPATHS; n++) {
@@ -119,8 +119,8 @@ void dataDescribe(const RHState *rh, const KeyDef *kd, Shown *s)
 		tomlFmtString(s->text, sizeof(s->text), dataPathValue(rh, p));
 		if (p->keyword != NULL) /* set: the keyword, or the key; derived: made from data.dir; else default */
 			s->marker = tomlMarkerOf(rh, p->keyword);
-		else if (rh->options.toml)
-			s->marker = (rh->options.data.barklemInFile[p->barklem]) ? M_SET : M_DERIVED;
+		else if (rh->options->toml)
+			s->marker = (rh->options->data.barklemInFile[p->barklem]) ? M_SET : M_DERIVED;
 		else
 			s->marker = M_DEFAULT;
 		return;

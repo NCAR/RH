@@ -85,7 +85,7 @@ void StokesGrid_init(RHState *rh, StokesGrid *sg, int nspect, int Nspace, double
 	sg->I      = I;
 
 	sg->polarizedK      = containsPolarized(rh, as) || rh->solver->background.backgrflags[nspect].ispolarized;
-	sg->magneto_optical = sg->polarizedK && rh->model->input.magneto_optical;
+	sg->magneto_optical = sg->polarizedK && rh->options->input.magneto_optical;
 
 	sg->buffer = (double *) mallocOrAbort(12 * (size_t) Nspace * sizeof(double));
 	for (int n = 0; n < 3; n++) {

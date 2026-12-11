@@ -171,12 +171,12 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 					else
 						Interpolate_Stokes_3D(rh, &sg, STOKES_INTENSITY, geometry,
 											  st_uw, l, m, I_uw);
-					if (rh->model->input.S_interpolation_stokes == DELO_BEZIER3) {
+					if (rh->options->input.S_interpolation_stokes == DELO_BEZIER3) {
 						Piece_Stokes_Bezier3_3D(rh, geometry, st_uw, st_dw, &sg,
 												k, kend, l, m, I_uw, Psi);
 					} else {
 						RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
-								  rh->model->input.S_interpolation_stokes);
+								  rh->options->input.S_interpolation_stokes);
 					}
 				}
 			}
@@ -192,12 +192,12 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 					else
 						Interpolate_Stokes_3D(rh, &sg, STOKES_INTENSITY, geometry,
 											  st_uw, l, m, I_uw);
-					if (rh->model->input.S_interpolation_stokes == DELO_BEZIER3) {
+					if (rh->options->input.S_interpolation_stokes == DELO_BEZIER3) {
 						Piece_Stokes_Bezier3_3D(rh, geometry, st_uw, st_dw, &sg,
 												k, kend, l, m, I_uw, Psi);
 					} else {
 						RH_ASSERT(rh, FALSE, routineName, "Unknown polarization solver: %d",
-								  rh->model->input.S_interpolation_stokes);
+								  rh->options->input.S_interpolation_stokes);
 					}
 				}
 			}
@@ -221,7 +221,7 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 
 static inline bool_t convex_weights(RHState *rh, Stencil *st)
 {
-	return st->plane != XY || rh->model->input.interpolate_3D == LINEAR_3D;
+	return st->plane != XY || rh->options->input.interpolate_3D == LINEAR_3D;
 }
 
 static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, Stencil *st,
@@ -261,7 +261,7 @@ static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, S
 		K[0][3] = Interpolate_3D(rh, ab->chi + 3 * rh->atmos->Nspace,
 								 geometry, st, l, m);
 
-		if (rh->model->input.magneto_optical) {
+		if (rh->options->input.magneto_optical) {
 			K[1][2] = Interpolate_3D(rh, ab->chip + 2 * rh->atmos->Nspace,
 									 geometry, st, l, m);
 			K[1][3] = Interpolate_3D(rh, ab->chip + rh->atmos->Nspace,
@@ -280,7 +280,7 @@ static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, S
 		K[0][3] += Interpolate_3D(rh, ab->chi_c + 3 * rh->atmos->Nspace,
 								  geometry, st, l, m);
 
-		if (rh->model->input.magneto_optical) {
+		if (rh->options->input.magneto_optical) {
 			K[1][2] += Interpolate_3D(rh, ab->chip_c + 2 * rh->atmos->Nspace,
 									  geometry, st, l, m);
 			K[1][3] += Interpolate_3D(rh, ab->chip_c + rh->atmos->Nspace,
@@ -299,7 +299,7 @@ static void StokesK_3D_convex(RHState *rh, StokesGrid *sg, Geometry *geometry, S
 	}
 	/* --- Anti-symmetric magneto-optical elements --    -------------- */
 
-	if (rh->model->input.magneto_optical) {
+	if (rh->options->input.magneto_optical) {
 		K[1][3] *= -1.0;
 		K[2][1] *= -1.0;
 		K[3][2] *= -1.0;

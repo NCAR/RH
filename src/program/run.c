@@ -47,7 +47,7 @@ void rhFinishStats(RHState *rh)
 	char path[OUTPUT_PATH_LENGTH];
 
 	rhPrintTime(rh);
-	if (!rh->options.outputStats) return;
+	if (!rh->options->outputStats) return;
 	if (rhOutputPath(rh, "rhFinishStats", STATS_DOT_OUT, path, sizeof(path)) != RH_OK) {
 		/* --- A run's statistics are not worth its status: a warning -- */
 
@@ -71,7 +71,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	Atom     *atom;
 	Molecule *molecule;
 
-	if (mode == RUN_MODE_GCHECK && !rh->options.toml && rh->model->input.solver != SOLVER_FIXED_POINT) {
+	if (mode == RUN_MODE_GCHECK && !rh->options->toml && rh->options->input.solver != SOLVER_FIXED_POINT) {
 		/* (a TOML file has been checked in its own terms by the reader) */
 		Error(rh, ERROR_LEVEL_2, "gcheck",
 			  "gcheck checks the map G of SOLVER = FIXED_POINT: set"
@@ -91,7 +91,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	/* --- Ray mode with [[output.rays]]: the state stays the one of the input,
 		   every direction runs in a state of its own (Q-80 b) -- ------ */
 
-	if (mode == RUN_MODE_RAY && rh->options.outputRays.count > 0) {
+	if (mode == RUN_MODE_RAY && rh->options->outputRays.count > 0) {
 		rh_status status = rhRunRayList(rh, gp);
 
 		rhFinishStats(rh);
@@ -137,16 +137,16 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 
 	/* --- Solve radiative transfer for active ingredients -- --------- */
 
-	RH_TRY(Iterate(rh, rh->model->input.NmaxIter, rh->model->input.iterLimit));
+	RH_TRY(Iterate(rh, rh->options->input.NmaxIter, rh->options->input.iterLimit));
 
 	/* --- If appropriate final solution(s) should be polarized -- ---- */
 
 	RH_TRY(adjustStokesMode(rh));
 
 	niter = 0;
-	while (niter < rh->model->input.NmaxScatter) {
+	while (niter < rh->options->input.NmaxScatter) {
 		RH_TRY(solveSpectrum(rh, FALSE, FALSE, &deltaJ));
-		if (!rh->model->input.backgr_pol && deltaJ <= rh->model->input.iterLimit) break;
+		if (!rh->options->input.backgr_pol && deltaJ <= rh->options->input.iterLimit) break;
 
 		niter++;
 	}

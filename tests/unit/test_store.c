@@ -217,10 +217,10 @@ int main(void)
 	/* --- The program makes the file store for a file state (rhAttachStores),
 		   and none for the memory state, which the core makes -- ----- */
 
-	rh->model->input.background_store = BG_STORE_MEMORY;
+	rh->options->input.background_store = BG_STORE_MEMORY;
 	CHECK_OK(rhAttachStores(rh));
 	CHECK(rh->solver->background.store == NULL, "%s", "rhAttachStores made a store for the memory state");
-	rh->model->input.background_store = BG_STORE_FILE;
+	rh->options->input.background_store = BG_STORE_FILE;
 	CHECK_OK(rhAttachStores(rh));
 	CHECK(rh->solver->background.store != NULL && !strcmp(rh->solver->background.store->ops->name, "file") &&
 			  fileStoreFd(rh->solver->background.store) == -1,

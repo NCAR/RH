@@ -324,10 +324,10 @@ static void setup_atmosphere(void)
 	}
 	Bproject_1D(rh);
 
-	rh->model->input.StokesMode      = FULL_STOKES;
-	rh->model->input.magneto_optical = TRUE;
-	rh->model->input.limit_memory    = FALSE;
-	rh->run.Nthreads                 = 1;
+	rh->options->input.StokesMode      = FULL_STOKES;
+	rh->options->input.magneto_optical = TRUE;
+	rh->options->input.limit_memory    = FALSE;
+	rh->run.Nthreads                   = 1;
 }
 
 /* --- Expected profiles. For propagation direction n with the

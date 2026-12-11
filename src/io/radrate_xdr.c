@@ -37,8 +37,8 @@ bool_t radrateRestartNeeded(RHState *rh, const Atom *atom)
 		   without RADRATE_OUTPUT only of an atom that has PRD lines, as
 		   the file is written (writeRadRate) -- ------------------- */
 
-	return rh->model->NPRDactive > 0 && rh->model->input.startJ == OLD_J && atom->active &&
-		   !(!strcmp(rh->model->input.radrateFile, "none") && atom->Nprd == 0);
+	return rh->model->NPRDactive > 0 && rh->options->input.startJ == OLD_J && atom->active &&
+		   !(!strcmp(rh->options->input.radrateFile, "none") && atom->Nprd == 0);
 }
 
 rh_status restoreRadRate(RHState *rh, Atom *atom)

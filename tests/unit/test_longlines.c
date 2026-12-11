@@ -328,30 +328,30 @@ static void testReaders(void)
 	strcpy(path, "test_longlines_XXXXXX");
 	snprintf(text, 8000, "1\n%s ACTIVE LTE_POPULATIONS\n", x600);
 	writeFile(path, text);
-	strcpy(rh->model->input.atoms_input, path);
-	strcpy(rh->model->input.molecules_input, zero);
-	strcpy(rh->model->input.KuruczData, "none");
+	strcpy(rh->options->input.atoms_input, path);
+	strcpy(rh->options->input.molecules_input, zero);
+	strcpy(rh->options->input.KuruczData, "none");
 	expectLong(readSpeciesLists(rh), "getLine", path, 2, nopen, "atoms.input, a line of 600 characters");
 	remove(path);
 
 	strcpy(path, "test_longlines_XXXXXX");
 	snprintf(text, 8000, "1\n%s PASSIVE LTE_POPULATIONS\n", x600);
 	writeFile(path, text);
-	strcpy(rh->model->input.atoms_input, zero);
-	strcpy(rh->model->input.molecules_input, path);
+	strcpy(rh->options->input.atoms_input, zero);
+	strcpy(rh->options->input.molecules_input, path);
 	expectLong(readSpeciesLists(rh), "getLine", path, 2, nopen, "molecules.input, a line of 600 characters");
 	remove(path);
 
 	strcpy(path, "test_longlines_XXXXXX");
 	snprintf(text, 8000, "a.kur\n%s\n", x600);
 	writeFile(path, text);
-	strcpy(rh->model->input.atoms_input, zero);
-	strcpy(rh->model->input.molecules_input, zero);
-	strcpy(rh->model->input.KuruczData, path);
+	strcpy(rh->options->input.atoms_input, zero);
+	strcpy(rh->options->input.molecules_input, zero);
+	strcpy(rh->options->input.KuruczData, path);
 	expectLong(readSpeciesLists(rh), "getLine", path, 2, nopen, "Kurucz list, a line of 600 characters");
 	remove(path);
-	strcpy(rh->model->input.KuruczData, "none");
-	optionsFree(rh);
+	strcpy(rh->options->input.KuruczData, "none");
+	optionsFree(rh->options);
 
 	/* --- ray.input (in the working directory) -- ------------------- */
 
@@ -452,7 +452,7 @@ static void testReaders(void)
 		strcpy(path, "test_longlines_XXXXXX");
 		snprintf(text, 8000, "TEST\nMass\n4.44\n2\n-4.0 9000.0 1.0e10 0.0 1.0\n%s\n", x600);
 		writeFile(path, text);
-		snprintf(rh->model->input.atmos_input, sizeof(rh->model->input.atmos_input), "%s", path);
+		snprintf(rh->options->input.atmos_input, sizeof(rh->options->input.atmos_input), "%s", path);
 		expectLong(parseAtmos1D(rh, &ctx, &d), "getLine", path, 6, nopen, "1-D atmosphere, a long depth line");
 		remove(path);
 		atmosReaderClose(&ctx);
@@ -470,7 +470,7 @@ int main(void)
 
 	testGetLine();
 	testReaders();
-	optionsFree(rh);
+	optionsFree(rh->options);
 
 	return check_summary("test_longlines");
 }

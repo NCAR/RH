@@ -83,7 +83,7 @@ static void brsLayoutOfRun(const RHState *rh, int v[BRS_LAYOUT_NINTS])
 	v[1] = rh->model->rays.Nrays;
 	v[2] = rh->atmos->moving ? 1 : 0;
 	v[3] = rh->atmos->Stokes ? 1 : 0;
-	v[4] = rh->model->input.magneto_optical ? 1 : 0;
+	v[4] = rh->options->input.magneto_optical ? 1 : 0;
 }
 
 /* --- brs.out must carry the layout record, and it must agree with

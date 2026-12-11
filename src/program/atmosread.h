@@ -18,7 +18,7 @@
 
 struct GeometryProgram;
 
-/* --- The atmosphere: the file named by rh->model->input.atmos_input
+/* --- The atmosphere: the file named by rh->options->input.atmos_input
 	   (and the magnetic field of STOKES_INPUT) parsed, rh->atmos and the
 	   grid built from it, and the NON_ICE file decoded for it
 	   (parseNonIce). An older atmosphere stays until the build; a

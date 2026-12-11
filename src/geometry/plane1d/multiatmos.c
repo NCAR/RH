@@ -74,13 +74,13 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 	freeGrid_1D(rh);
 
 	Message(rh, "\n -- reading input file: %s\n\n",
-			rh->model->input.atmos_input);
+			rh->options->input.atmos_input);
 
 	rh->atmos->NHydr = N_HYDROGEN_MULTI;
 
 	/* --- Boundary condition at TOP of atmosphere --      ------------ */
 
-	if (strcmp(rh->model->input.Itop, "none"))
+	if (strcmp(rh->options->input.Itop, "none"))
 		grid->vboundary[TOP] = IRRADIATED;
 	else
 		grid->vboundary[TOP] = ZERO;
@@ -139,7 +139,7 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 	default:
 		free(dscale);
 		return Fail(rh, RH_E_DATA, routineName, "Unknown depth scale string in file %s: %s",
-					rh->model->input.atmos_input, d->scaleStr);
+					rh->options->input.atmos_input, d->scaleStr);
 	}
 	free(dscale);
 
@@ -175,7 +175,7 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 		if (grid->scale != COLUMN_MASS) {
 			return Fail(rh, RH_E_DATA, routineName, "Height scale should be COLUMNMASS when nH not supplied: "
 													"File %s",
-						rh->model->input.atmos_input);
+						rh->options->input.atmos_input);
 		}
 		rh->atmos->nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
 

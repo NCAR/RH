@@ -179,7 +179,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 		chi_U = ab->chi + 2 * rh->atmos->Nspace;
 		chi_V = ab->chi + 3 * rh->atmos->Nspace;
 
-		if (rh->model->input.magneto_optical) {
+		if (rh->options->input.magneto_optical) {
 			for (k = 0; k < 3 * rh->atmos->Nspace; k++) ab->chip[k] = 0.0;
 
 			chip_Q = ab->chip;
@@ -236,7 +236,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 						phi_U = lineState(rh, line)->phi_U[lamu];
 						phi_V = lineState(rh, line)->phi_V[lamu];
 
-						if (rh->model->input.magneto_optical) {
+						if (rh->options->input.magneto_optical) {
 							psi_Q = lineState(rh, line)->psi_Q[lamu];
 							psi_U = lineState(rh, line)->psi_U[lamu];
 							psi_V = lineState(rh, line)->psi_V[lamu];
@@ -255,7 +255,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 				/* --- PRD correction to emission profile --   -------------- */
 
 				if (line->PRD) {
-					switch (rh->model->input.PRD_angle_dep) {
+					switch (rh->options->input.PRD_angle_dep) {
 					case PRD_ANGLE_AVER:
 						for (k = 0; k < rh->atmos->Nspace; k++)
 							ast->rhth[nt].gij[n][k] *= lineState(rh, line)->rho_prd[la][k];
@@ -278,7 +278,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 
 						lamu = 2 * (rh->model->rays.Nrays * la + mu) + to_obs;
 						for (k = 0; k < rh->atmos->Nspace; k++) {
-							if (rh->model->input.prdh_limit_mem)
+							if (rh->options->input.prdh_limit_mem)
 								prdhRhoWeights(line, line->lambda[la] * prdhShift(rh, mu, to_obs, k),
 											   &id0, &id1, &frac);
 							else {
@@ -351,7 +351,7 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 					eta_U = ast->rhth[nt].eta + 2 * rh->atmos->Nspace;
 					eta_V = ast->rhth[nt].eta + 3 * rh->atmos->Nspace;
 
-					if (rh->model->input.magneto_optical)
+					if (rh->options->input.magneto_optical)
 						addStokesOpacity(rh->atmos->Nspace, Bijxhc_4PI, twohnu3_c2,
 										 ast->rhth[nt].gij[n], n_i, n_j, phi_Q, phi_U, phi_V,
 										 psi_Q, psi_U, psi_V, chi_Q, chi_U, chi_V, chip_Q,
@@ -537,7 +537,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 		stokesMode(rh) == FULL_STOKES) {
 		NrecStokes = 4;
 
-		if (rh->model->input.magneto_optical) {
+		if (rh->options->input.magneto_optical) {
 			if (pool->chip_c == NULL)
 				pool->chip_c = (double *) mallocOrAbort(3 * rh->atmos->Nspace * sizeof(double));
 			ab->chip_c = pool->chip_c;
@@ -564,7 +564,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 	if (stokesMode(rh) == FULL_STOKES && containsPolarized(rh, as)) {
 		NrecStokes_as = 4;
 
-		if (rh->model->input.magneto_optical) {
+		if (rh->options->input.magneto_optical) {
 			if (pool->chip == NULL)
 				pool->chip = (double *) mallocOrAbort(3 * rh->atmos->Nspace * sizeof(double));
 			ab->chip = pool->chip;
@@ -935,7 +935,7 @@ rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu, bool_
 		eta_U = eta + 2 * rh->atmos->Nspace;
 		eta_V = eta + 3 * rh->atmos->Nspace;
 
-		if (rh->model->input.magneto_optical) {
+		if (rh->options->input.magneto_optical) {
 			chip_Q = chip;
 			chip_U = chip + rh->atmos->Nspace;
 			chip_V = chip + 2 * rh->atmos->Nspace;
@@ -1008,7 +1008,7 @@ rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu, bool_
 									eta_U[k] += eta_l * phi_U;
 									eta_V[k] += eta_l * phi_V;
 
-									if (rh->model->input.magneto_optical) {
+									if (rh->options->input.magneto_optical) {
 										chip_Q[k] += chi_l * psi_Q;
 										chip_U[k] += chi_l * psi_U;
 										chip_V[k] += chi_l * psi_V;
@@ -1087,7 +1087,7 @@ double MolProfile(RHState *rh, MolecularLine *mrt, int k, int mu, bool_t to_obs,
 		*phi_U = phi_delta * sin2_gamma * rh->solver->sin_2chi[mu][k] * sv;
 		*phi_V = sign * 0.5 * (phi_sp - phi_sm) * rh->solver->cos_gamma[mu][k] * sv;
 
-		if (rh->model->input.magneto_optical) {
+		if (rh->options->input.magneto_optical) {
 			psi_sigma = psi_sp + psi_sm;
 			psi_delta = 0.5 * psi_pi - 0.25 * psi_sigma;
 

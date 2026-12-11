@@ -83,7 +83,7 @@ static void check_errors(void)
 		  "getLambda with qcore = 0: not RH_E_DATA");
 	ClearError(rh);
 
-	snprintf(rh->model->input.wavetable_input, sizeof(rh->model->input.wavetable_input), "%s",
+	snprintf(rh->options->input.wavetable_input, sizeof(rh->options->input.wavetable_input), "%s",
 			 "/nonexistent/wavetable");
 	/* --- The program reads the table (Q-74): one that cannot be
 		   opened is absent, and SortLambda fails where it needs it -- */
@@ -105,7 +105,7 @@ static void check_errors(void)
 	CHECK(xdr_int(&xdrs, &Nwave) && xdr_double(&xdrs, &lambda), "cannot write %s", path);
 	xdr_destroy(&xdrs);
 	fclose(fp);
-	snprintf(rh->model->input.wavetable_input, sizeof(rh->model->input.wavetable_input), "%s", path);
+	snprintf(rh->options->input.wavetable_input, sizeof(rh->options->input.wavetable_input), "%s", path);
 	CHECK(rhReadModelFiles(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA &&
 			  !rh->model->files.wave.file.present,
 		  "truncated wavelength table: not RH_E_DATA at read time");
