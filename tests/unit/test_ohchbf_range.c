@@ -29,8 +29,7 @@
 #include "constant.h"
 #include "background.h"
 #include "check.h"
-
-extern Atmosphere atmos;
+#include "state.h"
 
 #define NT 8
 
@@ -39,27 +38,30 @@ int main(void)
 	static const double T[NT] = {500.0, 1000.0, 1500.0, 2000.0 - 1.0E-6, 2000.0,
 								 9000.0, 9000.0 + 1.0E-6, 20000.0};
 	Molecule            OH, CH;
-	double              chi[NT], eta[NT], n[NT], kap[NT], lambda;
+	double              chi[NT], eta[NT], n[NT], nCH[NT], kap[NT], lambda;
 	int                 k, m;
 
 	memset(&OH, 0, sizeof(OH));
 	memset(&CH, 0, sizeof(CH));
-	for (k = 0; k < NT; k++) n[k] = 1.0E15;
-	OH.n         = n;
-	CH.n         = n;
-	atmos.OH     = &OH;
-	atmos.CH     = &CH;
-	atmos.Nspace = NT;
-	atmos.T      = (double *) T;
+	CH.index = 1; /* a record of its own (Q-66) */
+	for (k = 0; k < NT; k++) n[k] = nCH[k] = 1.0E15;
+	moleculeState(rh, &OH)->n = n;
+	moleculeState(rh, &CH)->n = nCH;
+	CHECK(moleculeState(rh, &OH)->n == n && moleculeState(rh, &CH)->n == nCH,
+		  "OH and CH have records of their own");
+	rh->model.OH     = &OH;
+	rh->model.CH     = &CH;
+	rh->atmos.Nspace = NT;
+	rh->atmos.T      = (double *) T;
 
 	for (m = 0; m < 2; m++) {
-		bool_t (*bf)(double, double *, double *) = m ? CH_bf_opac : OH_bf_opac;
-		const char *name                         = m ? "CH" : "OH";
+		bool_t (*bf)(RHState *, double, double *, double *) = m ? CH_bf_opac : OH_bf_opac;
+		const char *name                                    = m ? "CH" : "OH";
 
 		for (lambda = 120.0; lambda < 560.0; lambda += 37.0) {
 			double hnu = HPLANCK * CLIGHT / (lambda * NM_TO_M);
 
-			if (!bf(lambda, chi, eta)) continue;
+			if (!bf(rh, lambda, chi, eta)) continue;
 			for (k = 0; k < NT; k++) {
 				double stim = exp(-hnu / (KBOLTZMANN * T[k]));
 				kap[k]      = chi[k] / (n[k] * (1.0 - stim));
@@ -84,8 +86,8 @@ int main(void)
 		}
 		/* --- Outside the energy range: no opacity, returns FALSE -- */
 
-		CHECK(!bf(m ? 20000.0 : 700.0, chi, eta), "%s: lambda below/above the energy range", name);
-		CHECK(!bf(60.0, chi, eta), "%s: lambda 60 nm is above 15 eV", name);
+		CHECK(!bf(rh, m ? 20000.0 : 700.0, chi, eta), "%s: lambda below/above the energy range", name);
+		CHECK(!bf(rh, 60.0, chi, eta), "%s: lambda 60 nm is above 15 eV", name);
 	}
 	return check_summary("test_ohchbf_range");
 }

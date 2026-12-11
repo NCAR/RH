@@ -31,7 +31,9 @@
 #include "atom.h"
 #include "constant.h"
 #include "error.h"
+#include "program.h"
 #include "inputs.h"
+#include "state.h"
 
 #define F_QUADRUPOLE 0.1
 /*#define  NTEMP         7 */
@@ -64,8 +66,8 @@ double square(double x)
 int    *n, *l;
 double *n_eff, E_Rydberg, f, deltaE, R0, x0, ERkT, PIa0square;
 
-CommandLine commandline;
-char        messageStr[MAX_LINE_SIZE];
+static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
+RHState *const rh       = &rh_state;
 
 /* ------- begin -------------------------- impact.c ---------------- */
 
@@ -80,13 +82,12 @@ int main(int argc, char *argv[])
 	FILE  *fp_out;
 	Atom   atom;
 
-	commandline.quiet   = FALSE;
-	commandline.logfile = stderr;
+	rh->commandline.quiet   = FALSE;
+	rh->commandline.logfile = stderr;
 
 	if (argc >= 3) {
 		if ((fp_out = fopen(argv[2], "w")) == NULL) {
-			sprintf(messageStr, "Unable to open output file %s", argv[1]);
-			Error(ERROR_LEVEL_2, argv[0], messageStr);
+			Error(rh, ERROR_LEVEL_2, argv[0], "Unable to open output file %s", argv[1]);
 		}
 	} else if (argc == 2)
 		fp_out = stdout;
@@ -131,9 +132,8 @@ void quantumNumbers(Atom *atom)
 		if (ptr > multiplet)
 			*(ptr + 1) = '\0';
 		else {
-			sprintf(messageStr, "Unable to determine whether level is even or odd %s",
-					atom->label[i]);
-			Error(ERROR_LEVEL_2, "quantumNumbers", messageStr);
+			Error(rh, ERROR_LEVEL_2, "quantumNumbers", "Unable to determine whether level is even or odd %s",
+				  atom->label[i]);
 		}
 
 		words = getWords(multiplet, " ", &count);
@@ -155,9 +155,8 @@ void quantumNumbers(Atom *atom)
 		while ((atom->stage[ic] < atom->stage[i] + 1) && (ic < atom->Nlevel))
 			ic++;
 		if (atom->stage[ic] == atom->stage[i]) {
-			sprintf(messageStr, "Found no overlying continuum for level %s",
-					atom->label[i]);
-			Error(ERROR_LEVEL_2, "quantumNumbers", messageStr);
+			Error(rh, ERROR_LEVEL_2, "quantumNumbers", "Found no overlying continuum for level %s",
+				  atom->label[i]);
 		} else {
 			Z        = (double) (atom->stage[i] + 1);
 			n_eff[i] = Z * sqrt(E_Rydberg / (atom->E[ic] - atom->E[i]));

@@ -18,6 +18,11 @@
 		  of its red half unchanged, bit for bit, and the mirror image
 		  on the blue side;
 	   -- a second call changes nothing.
+
+	   The error paths of the wavelength grid (Q-55), in the process:
+	   getLambda with qcore <= 0, and SortLambda with a wavelength
+	   table that cannot be opened, is truncated or has a negative
+	   count, return RH_E_DATA and record it.
 	   --                                              -------------- */
 
 #include <math.h>
@@ -28,10 +33,11 @@
 #include "atom.h"
 #include "atmos.h"
 #include "inputs.h"
+#include "error.h"
+#include "xdr.h"
 #include "check.h"
-
-extern Atmosphere  atmos;
-extern CommandLine commandline;
+#include "state.h"
+#include "modelfiles.h"
 
 #define NLINE   7
 #define NHALF   21
@@ -52,7 +58,77 @@ static void initLine(AtomicLine *line, double l0, int j, int i)
 	line->c_shift    = (double *) calloc(1, sizeof(double));
 	line->j          = j;
 	line->i          = i;
-	getLambda(line);
+	CHECK(getLambda(rh, line) == RH_OK, "getLambda of line %d -> %d failed", j, i);
+}
+
+/* --- The error paths (Q-55) --                     -------------- */
+
+static void check_errors(void)
+{
+	AtomicLine bad;
+	char       path[] = "test_blends_waveXXXXXX";
+	int        fd, Nwave = 3;
+	double     lambda = 500.0;
+	FILE      *fp;
+	XDR        xdrs;
+
+	memset(&bad, 0, sizeof(bad));
+	bad.qcore      = 0.0;
+	bad.qwing      = 600.0;
+	bad.Nlambda    = NHALF;
+	bad.symmetric  = TRUE;
+	bad.Ncomponent = 1;
+	CHECK(getLambda(rh, &bad) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA &&
+			  bad.lambda == NULL,
+		  "getLambda with qcore = 0: not RH_E_DATA");
+	ClearError(rh);
+
+	snprintf(rh->model.input.wavetable_input, sizeof(rh->model.input.wavetable_input), "%s",
+			 "/nonexistent/wavetable");
+	/* --- The program reads the table (Q-74): one that cannot be
+		   opened is absent, and SortLambda fails where it needs it -- */
+
+	CHECK(rhReadModelFiles(rh) == RH_OK && !rh->model.files.wave.file.present &&
+			  rh->model.files.wave.file.err != 0,
+		  "missing wavelength table: not recorded as absent");
+	CHECK(SortLambda(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
+		  "SortLambda, missing wavelength table: not RH_E_DATA");
+	ClearError(rh);
+
+	/* --- Three wavelengths announced, one written --  ------------ */
+
+	fd = mkstemp(path);
+	fp = (fd >= 0) ? fdopen(fd, "w") : NULL;
+	CHECK(fp != NULL, "cannot write %s", path);
+	if (fp == NULL) return;
+	xdrstdio_create(&xdrs, fp, XDR_ENCODE);
+	CHECK(xdr_int(&xdrs, &Nwave) && xdr_double(&xdrs, &lambda), "cannot write %s", path);
+	xdr_destroy(&xdrs);
+	fclose(fp);
+	snprintf(rh->model.input.wavetable_input, sizeof(rh->model.input.wavetable_input), "%s", path);
+	CHECK(rhReadModelFiles(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA &&
+			  !rh->model.files.wave.file.present,
+		  "truncated wavelength table: not RH_E_DATA at read time");
+	ClearError(rh);
+
+	/* --- A negative count --                         ------------ */
+
+	fp    = fopen(path, "w");
+	Nwave = -1;
+	CHECK(fp != NULL, "cannot write %s", path);
+	if (fp == NULL) {
+		remove(path);
+		return;
+	}
+	xdrstdio_create(&xdrs, fp, XDR_ENCODE);
+	CHECK(xdr_int(&xdrs, &Nwave), "cannot write %s", path);
+	xdr_destroy(&xdrs);
+	fclose(fp);
+	CHECK(rhReadModelFiles(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA &&
+			  !rh->model.files.wave.file.present,
+		  "negative count in the wavelength table: not RH_E_DATA at read time");
+	ClearError(rh);
+	remove(path);
 }
 
 int main(void)
@@ -63,11 +139,11 @@ int main(void)
 	double          red[NLINE][NHALF], extra[2] = {899.0, 1000.0};
 	int             kr, la, Nchanged;
 
-	commandline.logfile = stderr;
-	commandline.quiet   = TRUE;
-	atmos.moving        = FALSE;
-	atmos.Stokes        = FALSE;
-	atmos.vmicro_char   = 3.0E3; /* q_to_lambda = 1e-5 lambda0: 3 nm at 500 */
+	rh->commandline.logfile = stderr;
+	rh->commandline.quiet   = TRUE;
+	rh->atmos.moving        = FALSE;
+	rh->atmos.Stokes        = FALSE;
+	rh->model.vmicro_char   = 3.0E3; /* q_to_lambda = 1e-5 lambda0: 3 nm at 500 */
 
 	for (kr = 0; kr < NLINE; kr++) {
 		initLine(&lines[kr], lambda0[kr], kr + 1, 0);
@@ -100,11 +176,11 @@ int main(void)
 	atoms[1].Nline  = 1;
 	atoms[1].line   = &passive;
 
-	atmos.Natom     = 2;
-	atmos.atoms     = atoms;
-	atmos.Nmolecule = 0;
+	rh->model.Natom     = 2;
+	rh->model.atoms     = atoms;
+	rh->model.Nmolecule = 0;
 
-	Nchanged = asymmetricBlends(extra, 2);
+	CHECK(asymmetricBlends(rh, extra, 2, &Nchanged) == RH_OK, "asymmetricBlends failed");
 	CHECK(Nchanged == 4, "%d lines made asymmetric, want 4", Nchanged);
 
 	for (kr = 0; kr < NLINE; kr++) {
@@ -128,7 +204,8 @@ int main(void)
 						"line %g: blue point %d not the mirror of the red one", lambda0[kr], la);
 	}
 
-	CHECK(asymmetricBlends(extra, 2) == 0, "a second call changes lines");
+	CHECK(asymmetricBlends(rh, extra, 2, &Nchanged) == RH_OK && Nchanged == 0,
+		  "a second call changes lines");
 
 	for (kr = 0; kr < NLINE; kr++) {
 		free(lines[kr].lambda);
@@ -137,6 +214,8 @@ int main(void)
 	free(passive.lambda);
 	free(passive.c_shift);
 	free(cont.lambda);
+
+	check_errors();
 
 	return check_summary("test_blends");
 }

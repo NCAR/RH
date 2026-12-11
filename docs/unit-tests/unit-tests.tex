@@ -161,8 +161,7 @@ check found B-20 (NaN at $a=v=0$ in a former algorithm).
 \section{Numerical kernels}
 
 \subsection{Linear systems (\code{test\_linalg})}
-\code{ludcmp.c} (LU decomposition with implicit scaling and partial
-pivoting) is tested on
+\code{ludcmp.c} (LU decomposition with partial pivoting) is tested on
 \begin{itemize}
 \item $A\,x = b$ with random, diagonally dominant $A$ ($N=1\ldots60$)
   and $b = Ax_\text{known}$: well conditioned, so $x$ must be accurate
@@ -176,7 +175,13 @@ pivoting) is tested on
   order $\kappa\,\epsilon$, with or without iterative refinement
   (\code{improve});
 \item the inverse from \code{LUbacksubst} on the columns of the unit
-  matrix: $AA^{-1}=1$.
+  matrix: $AA^{-1}=1$;
+\item general random matrices ($N=1\ldots80$, entries in $[-1,1]$,
+  rows scaled over twelve decades or not): the row-wise relative
+  residual is a few times $N\epsilon$ (backward stability), and
+  $PA=LU$ is reproduced from the output of \code{LUdecomp};
+\item singular matrices, a zero row and proportional rows (zero pivot
+  after the elimination): reported as \code{RH\_E\_NUMERIC}.
 \end{itemize}
 
 \subsection{Interpolation (\code{test\_interp})}
@@ -542,33 +547,6 @@ carries a centred derivative to the upwind point, is fourth order. On
 $\approx1.5$ in 3-D at these resolutions. Columns of the uniform slab agree to $8\times10^{-3}$
 on ``columns'' (2-D, the two layers nearest the bottom) and exactly on
 ``layers''.
-
-%======================================================================
-\section{Spherical symmetry}
-\code{test\_formal\_sphere} solves a shell of thickness $H=1$ around a
-core of radius $R=1$ with constant opacity $\chi=10$ and constant source
-function $S = B_\nu(T)$. Along a ray with impact parameter $p$ the path
-coordinate is $s = \sqrt{r^2-p^2}$, with $s_0$ at the outer radius.
-\begin{itemize}
-\item Shell rays ($p>R$) pass the tangent point $s=0$:
-  \begin{equation}
-  I^-(s) = S\bigl(1-\e^{-\chi(s_0-s)}\bigr),\qquad
-  I^+(s) = S\bigl(1-\e^{-\chi(s_0+s)}\bigr),
-  \end{equation}
-  emergent $S(1-\e^{-2\chi s_0})$.
-\item Core rays ($p<R$) end on a thermalized core, $I^+ = B = S$ there,
-  and with $S=B$ everywhere $I^+(s) = S$; $I^-$ as above.
-\end{itemize}
-Feautrier returns $P=\tfrac12(I^++I^-)$ and the emergent $I^+$. The
-grid along a ray is where it crosses the radial shells; near the tangent
-point $s\approx\sqrt{2p\,(r-p)}$, so the sampling is coarse there and the
-measured orders, 1.4--1.6 for standard Feautrier and 1.2--1.5 for
-Feautrier--Hermite, stay below the formal 2 and 4. Rays whose tangent
-point lies above radial optical depth $0.1$ (grazing rays near the top)
-are not refined by refining the radial grid: their tangent points move
-toward the surface and the outermost always has three points. Their
-errors (up to $7\times10^{-3}$) do not converge and are bounded
-separately.
 
 %======================================================================
 \section{Polarized formal solution}
@@ -993,8 +971,7 @@ eq.~\eqref{eq:Ft} adds
   \Gamma_{ul} \mathrel{+}= \chi_t\Psi^*\bar U_l
   \label{eq:pertrans}
 \end{equation}
-(\code{addPreconditionedRates} in \code{fillgamma.c}, also used by the
-spherical solver). Emission from other levels stays in
+(\code{addPreconditionedRates} in \code{fillgamma.c}). Emission from other levels stays in
 $I_{\text{eff},t}$, lagged by one iteration. Because what $\Gamma$ puts
 back is exactly what $I_{\text{eff},t}$ took out, the fixed point is
 exact. $\Gamma$ has entries only between the levels of a transition,
@@ -1072,9 +1049,9 @@ Mg\,\textsc{i}+\textsc{ii} (76 levels) & $3.4\times10^{-2}$ & $3.4\times10^{-2}$
 \end{table}
 
 %======================================================================
-\section{End to end: rhf1d with a fictional atom}\label{sec:e2e}
+\section{End to end: rh in 1-D with a fictional atom}\label{sec:e2e}
 \code{tests/e2e/stokes\_1d.py} (\code{ctest -L e2e}) runs the whole of
-\code{rhf1d}: reading the atom and the field, \code{Bproject},
+\code{rh --geometry=plane\_1d}: reading the atom and the field, \code{Bproject},
 \code{Zeeman}, the profiles, the opacities and the polarized solver. The
 atom \code{TI\_fict.atom} has two lines from a $^2S_{1/2}$ ground level,
 analogues of the sodium D lines at made-up energies (588.24 and

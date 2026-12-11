@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the H2 requirement of molecules.input (B-62).
 
-usage: molecules_input.py --rhf1d PATH [--src DIR] [--work DIR] [-v]
+usage: molecules_input.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 RH uses atmos.H2, the molecule with ID H2, in the background opacities
 (H2- free-free, Rayleigh scattering by H2), the H2 collisions and
@@ -33,7 +33,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest.check import Checker
 from rhtest.cli import parse
-from rhtest.run import EXIT_FATAL, execute, prepare
+from rhtest.run import EXIT_FATAL, execute, prepare, template
 from rhtest.workdir import WorkDir
 
 a = parse(required=("rhf1d",), verbose=True)
@@ -46,8 +46,8 @@ ATOMS = [("../../Atoms/H_6.atom", "PASSIVE", "LTE_POPULATIONS")]
 
 
 def shipped_list():
-    """The molecule lines of the shipped rhf1d/run/molecules.input."""
-    with open(os.path.join(a.src, "rhf1d", "run", "molecules.input")) as f:
+    """The molecule lines of the shipped examples/rhf1d/molecules.input."""
+    with open(os.path.join(template(a.src, "rhf1d"), "molecules.input")) as f:
         return [l for l in f.read().splitlines() if ".molecule" in l and not l.lstrip().startswith("#")]
 
 

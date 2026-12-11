@@ -1,6 +1,6 @@
 /* ------- file: -------------------------- test_jgas_split.c --------
 
-	   Jgas in the PRD sub-iterations of hybrid PRD (readj.c, N-27).
+	   Jgas in the PRD sub-iterations of hybrid PRD (jgas.c, N-27).
 
 	   A sub-iteration re-solves only the wavelengths with a PRD line,
 	   but Jgas at those wavelengths also holds contributions of
@@ -35,10 +35,7 @@
 #include "inputs.h"
 #include "prdh.h"
 #include "check.h"
-
-extern Atmosphere atmos;
-extern Spectrum   spectrum;
-extern InputData  input;
+#include "state.h"
 
 #define NRAYS  2
 #define NSPACE 7
@@ -73,7 +70,7 @@ static void sweep(bool_t only_prd, int gen)
 			wmu = 0.5 * (mu + 1.0) / 3.0;
 			for (to_obs = 0; to_obs <= 1; to_obs++) {
 				for (k = 0; k < NSPACE; k++) I[k] = Ival(la, mu, to_obs, k, gen);
-				addJgasRay(la, mu, to_obs, wmu, I);
+				CHECK_OK(addJgasRay(rh, la, mu, to_obs, wmu, I));
 			}
 		}
 	}
@@ -81,16 +78,16 @@ static void sweep(bool_t only_prd, int gen)
 
 static void full(int gen)
 {
-	beginJgas(FALSE);
+	beginJgas(rh, FALSE);
 	sweep(FALSE, gen);
-	endJgas(FALSE);
+	endJgas(rh, FALSE);
 }
 
 static void subiter(int gen)
 {
-	beginJgas(TRUE);
+	beginJgas(rh, TRUE);
 	sweep(TRUE, gen);
-	endJgas(TRUE);
+	endJgas(rh, TRUE);
 }
 
 static double maxrel_prd(double **A, double **B)
@@ -113,21 +110,21 @@ int main(void)
 	size_t n = (size_t) NWAVE * NSPACE * sizeof(double);
 
 	srand(3);
-	spectrum.Nspect = NWAVE;
-	spectrum.lambda = (double *) malloc(NWAVE * sizeof(double));
+	rh->model.spectrum.Nspect = NWAVE;
+	rh->model.spectrum.lambda = (double *) malloc(NWAVE * sizeof(double));
 	for (la = 0; la < NWAVE; la++) {
 		double u = urand();
 
 		l += (u < 0.6) ? 1e-4 * (0.5 + urand()) : (u < 0.95) ? 2e-3 * urand() + 1e-6
 															 : 0.05;
-		spectrum.lambda[la] = l;
+		rh->model.spectrum.lambda[la] = l;
 	}
-	atmos.Nrays       = NRAYS;
-	atmos.Nspace      = NSPACE;
-	atmos.Nactiveatom = 0;
-	spectrum.v_los    = matrix_double(NRAYS, NSPACE);
+	rh->model.rays.Nrays       = NRAYS;
+	rh->atmos.Nspace           = NSPACE;
+	rh->model.Nactiveatom      = 0;
+	rh->solver.radiation.v_los = matrix_double(rh, NRAYS, NSPACE);
 	for (mu = 0; mu < NRAYS; mu++)
-		for (k = 0; k < NSPACE; k++) spectrum.v_los[mu][k] = 2.0e4 * (2.0 * urand() - 1.0);
+		for (k = 0; k < NSPACE; k++) rh->solver.radiation.v_los[mu][k] = 2.0e4 * (2.0 * urand() - 1.0);
 
 	/* --- Every third wavelength has a PRD line, in two groups, and
 		   a block of 70 in a row, whose inner part no wavelength without
@@ -139,36 +136,36 @@ int main(void)
 	}
 	CHECK(nprd > 20 && nprd < NWAVE - 20, "%d wavelengths with a PRD line", nprd);
 
-	spectrum.Jgas        = matrix_double(NWAVE, NSPACE);
-	input.prdh_limit_mem = FALSE;
-	initPRDhTables();
-	initJgasRows(isPRD);
+	rh->solver.radiation.Jgas      = matrix_double(rh, NWAVE, NSPACE);
+	rh->model.input.prdh_limit_mem = FALSE;
+	CHECK(initPRDhTables(rh) == RH_OK, "initPRDhTables failed: %s", rh->error.message);
+	CHECK_OK(initJgasRows(rh, isPRD));
 	{
 		int nrow = 0, nnone = 0;
 
 		for (la = 0; la < NWAVE; la++) {
-			CHECK((spectrum.PRDrow[la] == -1) == !isPRD[la], "row of wavelength %d", la);
-			nrow += spectrum.PRDrow[la] >= 0;
-			nnone += spectrum.PRDrow[la] == -2;
+			CHECK((rh->solver.radiation.PRDrow[la] == -1) == !isPRD[la], "row of wavelength %d", la);
+			nrow += rh->solver.radiation.PRDrow[la] >= 0;
+			nnone += rh->solver.radiation.PRDrow[la] == -2;
 		}
-		CHECK(spectrum.Jgas_fixed != NULL && nrow > 20 && nnone > 10,
+		CHECK(rh->solver.radiation.Jgas_fixed != NULL && nrow > 20 && nnone > 10,
 			  "%d PRD wavelengths with a row of Jgas_fixed, %d without", nrow, nnone);
 	}
-	initJgasLocks();
-	ref = matrix_double(NWAVE, NSPACE);
+	CHECK_OK(initJgasLocks(rh));
+	ref = matrix_double(rh, NWAVE, NSPACE);
 
 	/* --- 1 and 3: sub-iterations with changing intensities -- ------ */
 
 	full(0);
 	for (gen = 1; gen <= 3; gen++) {
 		subiter(gen);
-		memcpy(ref[0], spectrum.Jgas[0], n);
+		memcpy(ref[0], rh->solver.radiation.Jgas[0], n);
 
 		/* --- The full solution of the same intensities, from a
 			   clean slate; then back to the sub-iteration's state -- */
 
 		full(gen);
-		err = maxrel_prd(ref, spectrum.Jgas);
+		err = maxrel_prd(ref, rh->solver.radiation.Jgas);
 		CHECK(err <= 1e-13, "generation %d: sub-iteration Jgas differs from the full solution by %.2e",
 			  gen, err);
 	}
@@ -178,35 +175,35 @@ int main(void)
 
 	full(0);
 	{
-		double **save = spectrum.Jgas_fixed;
+		double **save = rh->solver.radiation.Jgas_fixed;
 
-		spectrum.Jgas_fixed = NULL;
-		memset(spectrum.Jgas[0], 0, n);
+		rh->solver.radiation.Jgas_fixed = NULL;
+		memset(rh->solver.radiation.Jgas[0], 0, n);
 		sweep(TRUE, 1);
-		spectrum.Jgas_fixed = save;
+		rh->solver.radiation.Jgas_fixed = save;
 	}
-	memcpy(ref[0], spectrum.Jgas[0], n);
+	memcpy(ref[0], rh->solver.radiation.Jgas[0], n);
 	full(1);
-	naive = maxrel_prd(ref, spectrum.Jgas);
+	naive = maxrel_prd(ref, rh->solver.radiation.Jgas);
 	CHECK(naive > 1e-3, "zeroing Jgas differs from the full solution by only %.2e", naive);
 
 	/* --- 4: without Jgas_fixed everything is in Jgas --------------- */
 
 	{
-		double **save = spectrum.Jgas_fixed;
+		double **save = rh->solver.radiation.Jgas_fixed;
 
 		full(2);
-		memcpy(ref[0], spectrum.Jgas[0], n);
-		spectrum.Jgas_fixed = NULL;
-		beginJgas(FALSE);
+		memcpy(ref[0], rh->solver.radiation.Jgas[0], n);
+		rh->solver.radiation.Jgas_fixed = NULL;
+		beginJgas(rh, FALSE);
 		sweep(FALSE, 2);
-		endJgas(FALSE);
-		spectrum.Jgas_fixed = save;
-		err                 = maxrel_prd(ref, spectrum.Jgas);
+		endJgas(rh, FALSE);
+		rh->solver.radiation.Jgas_fixed = save;
+		err                             = maxrel_prd(ref, rh->solver.radiation.Jgas);
 		CHECK(err <= 1e-13, "without Jgas_fixed Jgas differs by %.2e", err);
 	}
 
 	freeJgasBuffer();
-	freeMatrix((void **) ref);
+	freeMatrix(rh, (void **) ref);
 	return check_summary("test_jgas_split");
 }

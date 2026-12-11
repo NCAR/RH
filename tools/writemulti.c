@@ -15,7 +15,7 @@
 #include "rh.h"
 #include "atom.h"
 #include "atmos.h"
-#include "rhf1d/geometry.h"
+#include "geometry.h" /* src/geometry/plane1d */
 #include "error.h"
 #include "constant.h"
 #include "xdr.h"
@@ -28,7 +28,7 @@
 
 /* ------- begin -------------------------- writeMULTIatmos.c ------- */
 
-void writeMULTIatmos(Geometry *geometry, Atmosphere *atmos,
+void writeMULTIatmos(Grid *grid, RHAtmos *atmos,
 					 char *modelName)
 {
 	register int k;
@@ -47,7 +47,7 @@ void writeMULTIatmos(Geometry *geometry, Atmosphere *atmos,
 	} else
 		fp_MULTI = stdout;
 
-	switch (geometry->scale) {
+	switch (grid->scale) {
 	case COLUMN_MASS:
 		fprintf(fp_MULTI, "  Mass scale\n");
 		break;
@@ -61,36 +61,36 @@ void writeMULTIatmos(Geometry *geometry, Atmosphere *atmos,
 	fprintf(fp_MULTI, "%s\n%s log g [cm s^-2]\n %7.4f\n",
 			COMMENT_CHAR, COMMENT_CHAR, log10(atmos->gravity));
 	fprintf(fp_MULTI, "%s\n%s Ndep\n %3d\n",
-			COMMENT_CHAR, COMMENT_CHAR, geometry->Ndep);
+			COMMENT_CHAR, COMMENT_CHAR, grid->Ndep);
 
-	switch (geometry->scale) {
+	switch (grid->scale) {
 	case COLUMN_MASS:
 		fprintf(fp_MULTI, "%slg column Mass     Temperature        Ne         V"
 						  "              Vturb\n",
 				COMMENT_CHAR);
-		heightscale = geometry->cmass;
+		heightscale = grid->cmass;
 		break;
 	case TAU500:
 		fprintf(fp_MULTI, "%slog tau 500        Temperature        Ne         V"
 						  "              Vturb\n",
 				COMMENT_CHAR);
-		heightscale = geometry->tau_ref;
+		heightscale = grid->tau_ref;
 		break;
 	case GEOMETRIC:
 		fprintf(fp_MULTI, "%sheight [km]        Temperature        Ne         V"
 						  "              Vturb\n",
 				COMMENT_CHAR);
-		heightscale = geometry->height;
+		heightscale = grid->height;
 	}
 
-	for (k = 0; k < geometry->Ndep; k++) {
-		if (geometry->scale == GEOMETRIC)
+	for (k = 0; k < grid->Ndep; k++) {
+		if (grid->scale == GEOMETRIC)
 			height = heightscale[k] / KM_TO_M;
 		else
 			height = log10(heightscale[k]);
 		fprintf(fp_MULTI, "%17.8E %14.6E %14.6E %14.6E %14.6E\n",
 				height, atmos->T[k], atmos->ne[k],
-				geometry->vel[k] / KM_TO_M, atmos->vturb[k] / KM_TO_M);
+				grid->vel[k] / KM_TO_M, atmos->vturb[k] / KM_TO_M);
 	}
 	fprintf(fp_MULTI, "%s\n%s Hydrogen populations\n", COMMENT_CHAR, COMMENT_CHAR);
 	if (atmos->H_LTE) {
@@ -101,7 +101,7 @@ void writeMULTIatmos(Geometry *geometry, Atmosphere *atmos,
 		fprintf(fp_MULTI, "%s     nh(1)       nh(2)       nh(3)"
 						  "       nh(4)       nh(5)       np\n",
 				COMMENT_CHAR);
-		for (k = 0; k < geometry->Ndep; k++) {
+		for (k = 0; k < grid->Ndep; k++) {
 			fprintf(fp_MULTI, " %11.4E %11.4E %11.4E %11.4E %11.4E %11.4E\n",
 					atmos->nH[0][k], atmos->nH[1][k], atmos->nH[2][k],
 					atmos->nH[3][k], atmos->nH[4][k], np[k]);

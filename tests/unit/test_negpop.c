@@ -7,18 +7,21 @@
 	   population n_1 = -N a / (|a| ... ) < 0 (GTH needs non-negative
 	   rates). The test checks
 
-	   -- outside a trial evaluation of G, statEquil stops the run
-		  (ERROR_LEVEL_2, in a child process);
+	   -- outside a trial evaluation of G, statEquil fails with
+		  RH_E_TRIAL and records the error (Q-55);
 	   -- inside one (negTauTrial(TRUE)) it returns, and negTauFound is
 		  TRUE with a message that names atom, level and location and
 		  says that negative populations come from negative
 		  preconditioned rates, until negTauReset;
 	   -- the same for a non-finite rate (a NaN, from LU a NaN);
 	   -- a negative rate with non-negative LU populations, and plain
-		  non-negative rates, give no stop and no invalidation.
+		  non-negative rates, give no failure and no invalidation;
+	   -- negTauInvalid outside a trial is an assertion (SIGABRT, in a
+		  child process).
 	   --                                              -------------- */
 
 #include <math.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
@@ -31,13 +34,10 @@
 #include "error.h"
 #include "check.h"
 #include "negtau.h"
+#include "state.h"
 
-extern Atmosphere  atmos;
-extern InputData   input;
-extern CommandLine commandline;
-
-/* --- LeakSanitizer would report the buffers that Error() leaves in
-	   the child that it ends, and change its exit status -- -------- */
+/* --- LeakSanitizer would report the buffers that the assertion
+	   leaves in the child that it ends -- ------------------------ */
 
 static int in_child = 0;
 
@@ -58,28 +58,23 @@ static Atom atom;
 static void set_rates(double a, double b)
 {
 	for (int k = 0; k < NSPACE; k++) {
-		atom.Gamma[1 * N + 0][k] = (k == 1) ? a : 1.0; /* 0 -> 1 */
-		atom.Gamma[0 * N + 1][k] = (k == 1) ? b : 1.0; /* 1 -> 0 */
-		atom.n[0][k]             = 0.5;
-		atom.n[1][k]             = 0.5;
-		atom.ntotal[k]           = 1.0;
+		atomState(rh, &atom)->Gamma[1 * N + 0][k] = (k == 1) ? a : 1.0; /* 0 -> 1 */
+		atomState(rh, &atom)->Gamma[0 * N + 1][k] = (k == 1) ? b : 1.0; /* 1 -> 0 */
+		atomState(rh, &atom)->n[0][k]             = 0.5;
+		atomState(rh, &atom)->n[1][k]             = 0.5;
+		atomState(rh, &atom)->ntotal[k]           = 1.0;
 	}
 }
 
 static void run_invalid_outside(void)
 {
-	negTauInvalid("x");
+	negTauInvalid(rh, "x");
 }
 
-static void run_stop(void)
-{
-	statEquil(&atom, -1);
-}
+/* --- Run f in a child with its output discarded; TRUE if it
+	   aborted (RH_ASSERT) --                          -------------- */
 
-/* --- Run f in a child with its output discarded; TRUE if it ended
-	   with RH's fatal exit status --                   -------------- */
-
-static int is_fatal(void (*f)(void))
+static int aborts(void (*f)(void))
 {
 	pid_t pid;
 	int   status;
@@ -89,12 +84,12 @@ static int is_fatal(void (*f)(void))
 	if ((pid = fork()) == 0) {
 		in_child = 1;
 		if (!freopen("/dev/null", "w", stdout) || !freopen("/dev/null", "w", stderr)) _exit(1);
-		commandline.logfile = stderr;
+		rh->commandline.logfile = stderr;
 		f();
 		_exit(0);
 	}
-	if (pid < 0 || waitpid(pid, &status, 0) != pid) return -1; /* fork failed: not "not fatal" */
-	return WIFEXITED(status) && WEXITSTATUS(status) == RH_EXIT_FATAL;
+	if (pid < 0 || waitpid(pid, &status, 0) != pid) return -1; /* fork failed: not "no abort" */
+	return WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT;
 }
 
 static void check_case(const char *name, double a, double b, bool_t bad,
@@ -104,44 +99,48 @@ static void check_case(const char *name, double a, double b, bool_t bad,
 
 	set_rates(a, b);
 	{
-		int fatal = is_fatal(run_stop);
-		CHECK(fatal == bad, "%s: outside a trial, stops: %d (-1: fork failed), expected %d",
-			  name, fatal, bad);
+		rh_status status = statEquil(rh, &atom, -1);
+
+		CHECK(status == (bad ? RH_E_TRIAL : RH_OK), "%s: outside a trial, status %d, expected %d",
+			  name, status, bad ? RH_E_TRIAL : RH_OK);
+		CHECK(Failed(rh) == bad && (!bad || rh->error.code == RH_E_TRIAL),
+			  "%s: outside a trial, the error is not recorded as it should", name);
+		ClearError(rh);
 	}
 
 	set_rates(a, b);
-	negTauReset();
-	negTauTrial(TRUE);
-	statEquil(&atom, -1);
-	negTauTrial(FALSE);
-	CHECK(negTauFound() == bad, "%s: in a trial, invalid: %d, expected %d", name,
-		  negTauFound(), bad);
+	negTauReset(rh);
+	negTauTrial(rh, TRUE);
+	CHECK(statEquil(rh, &atom, -1) == RH_OK, "%s: in a trial, statEquil failed", name);
+	negTauTrial(rh, FALSE);
+	CHECK(negTauFound(rh) == bad, "%s: in a trial, invalid: %d, expected %d", name,
+		  negTauFound(rh), bad);
 	if (bad) {
-		negTauMessage(msg, sizeof(msg));
+		negTauMessage(rh, msg, sizeof(msg));
 		CHECK(strstr(msg, "XX") && strstr(msg, level) &&
 				  strstr(msg, "location 1") &&
 				  strstr(msg, "of 3 locations solved") && strstr(msg, tail),
 			  "%s: message: %s", name, msg);
-		negTauReset();
-		CHECK(!negTauFound(), "%s: still invalid after negTauReset", name);
+		negTauReset(rh);
+		CHECK(!negTauFound(rh), "%s: still invalid after negTauReset", name);
 	}
 }
 
 int main(void)
 {
-	commandline.logfile = fopen("/dev/null", "w");
-	input.Nthreads      = 1;
-	atmos.Nspace        = NSPACE;
+	rh->commandline.logfile = fopen("/dev/null", "w");
+	rh->run.Nthreads        = 1;
+	rh->atmos.Nspace        = NSPACE;
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "XX");
-	atom.Nlevel   = N;
-	atom.label    = (char **) malloc(N * sizeof(char *));
-	atom.label[0] = strdup("first");
-	atom.label[1] = strdup("second");
-	atom.Gamma    = matrix_double(N * N, NSPACE);
-	atom.C        = matrix_double(N * N, NSPACE);
-	atom.n        = matrix_double(N, NSPACE);
-	atom.ntotal   = (double *) malloc(NSPACE * sizeof(double));
+	atom.Nlevel                  = N;
+	atom.label                   = (char **) malloc(N * sizeof(char *));
+	atom.label[0]                = strdup("first");
+	atom.label[1]                = strdup("second");
+	atomState(rh, &atom)->Gamma  = matrix_double(rh, N * N, NSPACE);
+	atomState(rh, &atom)->C      = matrix_double(rh, N * N, NSPACE);
+	atomState(rh, &atom)->n      = matrix_double(rh, N, NSPACE);
+	atomState(rh, &atom)->ntotal = (double *) malloc(NSPACE * sizeof(double));
 
 	/* --- n_1 = a / (a + b) N: -1 for a = -0.5, b = 1 -- ------------ */
 
@@ -150,16 +149,16 @@ int main(void)
 
 	/* --- Plain non-negative rates: GTH, nothing to report -- ------ */
 
-	CHECK(is_fatal(run_invalid_outside) == 1,
-		  "negTauInvalid outside a trial does not stop (or fork failed)");
+	CHECK(aborts(run_invalid_outside) == 1,
+		  "negTauInvalid outside a trial does not abort (or fork failed)");
 	check_case("non-negative rates", 0.5, 1.0, FALSE, "", "");
 
 	free(atom.label[0]);
 	free(atom.label[1]);
 	free(atom.label);
-	freeMatrix((void **) atom.Gamma);
-	freeMatrix((void **) atom.C);
-	freeMatrix((void **) atom.n);
-	free(atom.ntotal);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->Gamma);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->C);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->n);
+	free(atomState(rh, &atom)->ntotal);
 	return check_summary("test_negpop");
 }

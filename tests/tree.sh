@@ -4,9 +4,10 @@
 #     data (Atoms/, example runs, ...) in its source directory;
 #   * a source tree with a CMake build in build/;
 #   * a source tree built in place with the old makefiles (rhf1d/rhf1d,
-#     ...), e.g. upstream RH as the baseline.
+#     ...), e.g. upstream RH as the baseline. rh is in the build directory
+#     (Q-73 c); the old layout stays for upstream (build_upstream.sh).
 
-tree_bin() {   # DIR -> directory holding rhf1d/rhf1d etc.
+tree_bin() {   # DIR -> directory holding rh (or rhf1d/rhf1d etc.)
   if [ -f "$1/CMakeCache.txt" ]; then echo "$1"
   elif [ -f "$1/build/CMakeCache.txt" ]; then echo "$1/build"
   else echo "$1"; fi

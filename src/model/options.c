@@ -1,0 +1,952 @@
+/* ------- file: -------------------------- options.c ---------------
+
+	   Version:       rh2.0, 1-D plane-parallel
+	   Author:        Han Uitenbroek (huitenbroek@nso.edu)
+	   Last modified: Mon Sep 22 16:09:49 2025 --
+
+	   --------------------------                      ----------RH-- */
+
+/* --- The keyword schema as an options object (Q-71, phase 5 of the
+	   library track): rh->options holds the table of keywords with
+	   their defaults, types, setters and the variables they set.
+	   optionsInit fills it, optionsSet records one keyword = value
+	   pair, optionsFinish checks and converts the values and the
+	   keywords against each other. The file is read by readInput
+	   (src/io/readkeywords.c, rh_io), which calls them -- ------- */
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "rh.h"
+#include "atom.h"
+#include "atmos.h"
+#include "spectrum.h"
+#include "constant.h"
+#include "statistics.h"
+#include "inputs.h"
+#include "anderson.h"
+#include "error.h"
+#include "state.h"
+#include "options.h"
+
+/* --- BACKGROUND_ITER_LIMIT by default, times min(ITER_LIMIT,
+	   ERROR_LIMIT) (N-65) --                         -------------- */
+
+#define BG_LIMIT_FACTOR 0.1
+
+/* --- ANGLE_SET = SET_EDDINGTON (one ray at muz = 1/sqrt(3)) exists in
+	   1-D plane geometry only; the columnwise solver of 2-D was retired
+	   (Q-41) --                                        -------------- */
+
+#define EDDINGTON_1D_ONLY                                                \
+	"ANGLE_SET = SET_EDDINGTON is available in 1-D plane geometry only"  \
+	" (Q-41):\n use another angle set, or run the columns one by one in" \
+	" 1-D"
+
+/* --- Global variables --                             -------------- */
+
+/* --- Function prototypes --                          -------------- */
+
+static bool_t keywordSet(const RHState *rh, const char *name);
+static void   setKeywordValue(RHState *rh, const char *name, const char *value);
+
+/* ------- begin -------------------------- optionsInit ------------- */
+
+/* --- The table of keywords, in the order in which they are checked
+	   and set; the pointers are into this rh. All unset -- ------- */
+
+void optionsInit(RHState *rh)
+{
+	Keyword theKeywords[] = {
+		{"ATMOS_FILE", "", FALSE, KEYWORD_REQUIRED, rh->model.input.atmos_input,
+		 setcharValue},
+		{"ABUND_FILE", "", FALSE, KEYWORD_REQUIRED, rh->model.input.abund_input,
+		 setcharValue},
+
+		{"NRAYS", "0", FALSE, KEYWORD_OPTIONAL, &rh->model.rays.Nrays, setintValue},
+		{"ANGLE_SET", "NO_SET", FALSE, KEYWORD_OPTIONAL, &rh->model.rays.angleSet,
+		 setAngleSet},
+
+		{"ATMOS_ITOP", "none", FALSE, KEYWORD_OPTIONAL, rh->model.input.Itop, setcharValue},
+
+		{"WAVETABLE", "none", FALSE, KEYWORD_OPTIONAL, rh->model.input.wavetable_input,
+		 setcharValue},
+		{"ATOMS_FILE", "", FALSE, KEYWORD_REQUIRED, rh->model.input.atoms_input,
+		 setcharValue},
+		{"MOLECULES_FILE", "", FALSE, KEYWORD_REQUIRED, rh->model.input.molecules_input,
+		 setcharValue},
+		{"NON_ICE", "FALSE", FALSE, KEYWORD_OPTIONAL, &rh->model.input.NonICE,
+		 setboolValue},
+
+		{"N_MAX_SCATTER", "5", FALSE, KEYWORD_OPTIONAL, &rh->model.input.NmaxScatter,
+		 setintValue},
+		/* --- Background scattering per wavelength (N-51) -- -- */
+		{"BACKGROUND_N_MAX_ITER", "50", FALSE, KEYWORD_DEFAULT, &rh->model.input.bg_NmaxIter,
+		 setintValue},
+		{"BACKGROUND_ITER_LIMIT", "0.0", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.bg_iterLimit, setdoubleValue},
+		{"BACKGROUND_ANDERSON_DEPTH", "3", FALSE, KEYWORD_DEFAULT, &rh->model.input.bg_depth,
+		 setintValue},
+		{"BACKGROUND_OPERATOR", "TRIDIAGONAL", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.bg_operator, setBgOperator},
+		{"BACKGROUND_LINEAR_ALBEDO", "0.9", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.bg_linearAlbedo, setdoubleValue},
+		{"BACKGROUND_LINEAR_TAU", "1.0", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.bg_linearTau, setdoubleValue},
+
+		{"I_SUM", "0", FALSE, KEYWORD_REQUIRED, &rh->model.input.isum, setintValue},
+		{"N_MAX_ITER", "", FALSE, KEYWORD_REQUIRED, &rh->model.input.NmaxIter,
+		 setintValue},
+		/* --- At least one of the two, see below (N-3) -- ---------- */
+		{"ITER_LIMIT", "0.0", FALSE, KEYWORD_OPTIONAL, &rh->model.input.iterLimit,
+		 setdoubleValue},
+		{"ERROR_LIMIT", "0.0", FALSE, KEYWORD_OPTIONAL, &rh->model.input.errorLimit,
+		 setdoubleValue},
+		{"NG_DELAY", "0", FALSE, KEYWORD_OPTIONAL, &rh->model.input.Ngdelay, setintValue},
+		{"NG_ORDER", "0", FALSE, KEYWORD_OPTIONAL, &rh->model.input.Ngorder, setintValue},
+		{"NG_PERIOD", "1", FALSE, KEYWORD_OPTIONAL, &rh->model.input.Ngperiod,
+		 setintValue},
+		{"NG_MOLECULES", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->model.input.accelerate_mols,
+		 setboolValue},
+		{"COLL_RELAX_NSTEP", "0", FALSE, KEYWORD_OPTIONAL, &rh->model.input.CR_Nstep,
+		 setintValue},
+		{"COLL_RELAX_FACTOR", "1.0", FALSE, KEYWORD_OPTIONAL, &rh->model.input.CR_factor,
+		 setdoubleValue},
+
+		{"PRD_N_MAX_ITER", "3", FALSE, KEYWORD_OPTIONAL, &rh->model.input.PRD_NmaxIter,
+		 setintValue},
+		{"PRD_ITER_LIMIT", "1.0E-2", FALSE, KEYWORD_OPTIONAL, &rh->model.input.PRDiterLimit,
+		 setdoubleValue},
+		{"PRD_DAMPING", "0.7", FALSE, KEYWORD_OPTIONAL, &rh->model.input.PRD_damping,
+		 setdoubleValue},
+		{"PRD_NG_DELAY", "0", FALSE, KEYWORD_OPTIONAL, &rh->model.input.PRD_Ngdelay,
+		 setintValue},
+		{"PRD_NG_ORDER", "0", FALSE, KEYWORD_OPTIONAL, &rh->model.input.PRD_Ngorder,
+		 setintValue},
+		{"PRD_NG_PERIOD", "1", FALSE, KEYWORD_OPTIONAL, &rh->model.input.PRD_Ngperiod,
+		 setintValue},
+		{"PRD_ANGLE_DEP", "FALSE", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.PRD_angle_dep, setPRDangle},
+		{"PRDH_LIMIT_MEM", "FALSE", FALSE, KEYWORD_OPTIONAL, &rh->model.input.prdh_limit_mem,
+		 setboolValue},
+		{"XRD", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->model.input.XRD, setboolValue},
+
+		{"J_FILE", "", FALSE, KEYWORD_REQUIRED, rh->model.input.JFile, setcharValue},
+		{"BACKGROUND_FILE", "", FALSE, KEYWORD_REQUIRED, rh->model.input.background_File,
+		 setcharValue},
+		{"BACKGROUND_RAY_FILE", "background.ray", FALSE,
+		 KEYWORD_OPTIONAL, rh->model.input.background_ray_File,
+		 setcharValue},
+		{"OLD_BACKGROUND", "FALSE", FALSE, KEYWORD_OPTIONAL,
+		 &rh->model.input.old_background, setboolValue},
+		{"BACKGROUND_DOUBLE", "FALSE", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.background_double, setboolValue},
+		{"STARTING_J", "", FALSE, KEYWORD_REQUIRED, &rh->model.input.startJ,
+		 setstartValue},
+		{"HYDROGEN_LTE", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->atmos.H_LTE,
+		 setboolValue},
+		{"HYDROSTATIC", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->model.hydrostatic,
+		 setboolValue},
+		{"KURUCZ_DATA", "none", FALSE, KEYWORD_OPTIONAL, &rh->model.input.KuruczData,
+		 setcharValue},
+		{"RLK_SCATTER", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->model.input.rlkscatter,
+		 setboolValue},
+		/* --- The paths of the physics tables have no default in the
+			   core (Q-74 a): "" is not named, and the front ends apply
+			   their own (dataLegacyDefaults, the TOML reader's data.dir)
+			   --                                     -------------- */
+		{"KURUCZ_PF_DATA", "", FALSE,
+		 KEYWORD_REQUIRED, &rh->model.input.pfData, setcharValue},
+		{"HMINUS_BF_DATA", "", FALSE,
+		 KEYWORD_DEFAULT, rh->model.input.HminusBfData, setcharValue},
+		{"GAUNT_FF_DATA", "", FALSE, KEYWORD_DEFAULT,
+		 rh->model.input.GauntFfData, setcharValue},
+		{"SOLVE_NE", "NONE", FALSE, KEYWORD_DEFAULT, &rh->model.input.solve_ne,
+		 setnesolution},
+		/* --- ANDERSON in every geometry (S-10, S-11) -- -- */
+		{"SOLVER", "ANDERSON", FALSE, KEYWORD_DEFAULT, &rh->model.input.solver, setsolver},
+		{"ANDERSON_DEPTH", "10", FALSE, KEYWORD_DEFAULT, &rh->model.input.Anderson_depth,
+		 setintValue},
+		{"ANDERSON_DELAY", "2", FALSE, KEYWORD_DEFAULT, &rh->model.input.Anderson_delay,
+		 setintValue},
+		{"ANDERSON_COND_MAX", "1.0E+08", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.Anderson_cond_max, setdoubleValue},
+		{"ANDERSON_SAFEGUARD", "1.0", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.Anderson_safeguard, setdoubleValue},
+		{"ANDERSON_SAFEGUARD_WINDOW", "10", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.Anderson_safeguard_window, setintValue},
+		{"ANDERSON_VARIABLES", "LOG", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.Anderson_variables, setSolverVariables},
+		{"ANDERSON_COEFFICIENTS", "GLOBAL", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.Anderson_coefficients, setAndersonCoefficients},
+		/* --- POPULATIONS_RHO in 2-D and 3-D, set below (S-11) -- */
+		{"ANDERSON_EXTRAPOLATE", "ALL", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.Anderson_extrapolate, setAndersonExtrapolate},
+		{"NEWTON_NOISE", "1.0E-10", FALSE, KEYWORD_DEFAULT, &rh->model.input.Newton_noise,
+		 setdoubleValue},
+		{"NEWTON_KRYLOV_MAX", "20", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.Newton_krylov_max, setintValue},
+		{"NEWTON_ETA_MAX", "0.9", FALSE, KEYWORD_DEFAULT, &rh->model.input.Newton_eta_max,
+		 setdoubleValue},
+		{"NEWTON_VARIABLES", "LOG", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.Newton_variables, setSolverVariables},
+		{"OPACITY_FUDGE", "none", FALSE, KEYWORD_OPTIONAL, &rh->model.input.fudgeData,
+		 setcharValue},
+		{"METALLICITY", "0.0", FALSE, KEYWORD_DEFAULT, &rh->model.input.metallicity,
+		 setdoubleValue},
+
+		{"ATMOS_OUTPUT", "atmos.out", FALSE, KEYWORD_DEFAULT, rh->model.input.atmos_output,
+		 setcharValue},
+		{"GEOMETRY_OUTPUT", "geometry.out", FALSE, KEYWORD_OPTIONAL,
+		 rh->model.input.geometry_output, setcharValue},
+		{"SPECTRUM_OUTPUT", "spectrum.out", FALSE, KEYWORD_DEFAULT,
+		 rh->model.input.spectrum_output, setcharValue},
+		{"OPACITY_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->model.input.opac_output,
+		 setcharValue},
+		{"RADRATE_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->model.input.radrateFile,
+		 setcharValue},
+		{"COLLRATE_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->model.input.collrateFile,
+		 setcharValue},
+		{"DAMPING_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->model.input.dampingFile,
+		 setcharValue},
+		{"COOLING_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->model.input.coolingFile,
+		 setcharValue},
+
+		{"VMICRO_CHAR", "", FALSE, KEYWORD_REQUIRED, &rh->model.vmicro_char,
+		 setdoubleValue},
+		{"VMACRO_TRESH", "0.0", FALSE, KEYWORD_OPTIONAL, &rh->model.vmacro_tresh,
+		 setdoubleValue},
+		{"LAMBDA_REF", "500.0", FALSE, KEYWORD_DEFAULT, &rh->model.lambda_ref,
+		 setdoubleValue},
+		{"VACUUM_TO_AIR", "0", FALSE, KEYWORD_OPTIONAL, &rh->model.spectrum.vacuum_to_air,
+		 setboolValue},
+
+		/* --- Magnetic field related inputs go here --     ------------- */
+
+		{"STOKES_INPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->model.input.Stokes_input,
+		 setcharValue},
+		{"B_STRENGTH_CHAR", "0.0", FALSE, KEYWORD_DEFAULT, &rh->atmos.B_char,
+		 setdoubleValue},
+		{"STOKES_MODE", "NO_STOKES", FALSE, KEYWORD_OPTIONAL,
+		 &rh->model.input.StokesMode, setStokesMode},
+		{"MAGNETO_OPTICAL", "TRUE", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.magneto_optical, setboolValue},
+		{"BACKGROUND_POLARIZATION", "FALSE", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.backgr_pol, setboolValue},
+		{"RLK_EXPLICIT", "FALSE", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.RLK_explicit, setboolValue},
+
+		{"XDR_ENDIAN", "TRUE", FALSE, KEYWORD_OPTIONAL,
+		 &rh->model.input.xdr_endian, setboolValue},
+
+		{"S_INTERPOLATION", "S_BEZIER3", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.S_interpolation, set_S_Interpolation},
+		{"S_INTERPOLATION_STOKES", "DELO_BEZIER3", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.S_interpolation_stokes, set_S_interpolation_stokes},
+		{"S_INTERPOLATION_LONGCHAR", "S_LINEAR", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.S_interpolation_longchar, set_S_interpolation_longchar},
+
+		{"INTERPOLATE_2D", "BEZIER_2D", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.interpolate_2D, setInterpolate_2D},
+		{"INTERPOLATE_3D", "BICUBIC_3D", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.interpolate_3D, setInterpolate_3D},
+
+		{"PRINT_CPU", "0", FALSE, KEYWORD_OPTIONAL, &rh->options.printCPU,
+		 setboolValue},
+		{"N_THREADS", "0", FALSE, KEYWORD_OPTIONAL, &rh->run.Nthreads,
+		 setThreadValue},
+
+		{"LIMIT_MEMORY", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->model.input.limit_memory,
+		 setboolValue},
+		{"ALLOW_PASSIVE_BB", "TRUE", FALSE, KEYWORD_DEFAULT,
+		 &rh->model.input.allow_passive_bb, setboolValue}};
+
+	_Static_assert(sizeof(theKeywords) / sizeof(theKeywords[0]) <= RH_N_OPTIONS,
+				   "RH_N_OPTIONS (inputs.h) is too small for the keyword table");
+
+	optionsFree(rh); /* the lists of an earlier read */
+	memset(&rh->options, 0, sizeof(rh->options));
+	memcpy(rh->options.keyword, theKeywords, sizeof(theKeywords));
+	rh->options.Nkeyword = (int) (sizeof(theKeywords) / sizeof(theKeywords[0]));
+
+	/* --- The default solver is ANDERSON in every geometry (S-10,
+		   S-11). In 2-D and 3-D it extrapolates only the populations
+		   and the PRD rho, and carries J from G: a history of the whole
+		   state does not fit in memory there (S-11, item 6) -- ----- */
+
+	if (rh->model.topology != ONE_D_PLANE)
+		setKeywordValue(rh, "ANDERSON_EXTRAPOLATE", "POPULATIONS_RHO");
+}
+/* ------- end ---------------------------- optionsInit ------------- */
+
+/* ------- begin -------------------------- optionsFree ------------- */
+
+static void freeSpeciesList(SpeciesList *list)
+{
+	int n;
+
+	for (n = 0; n < list->count; n++) {
+		free(list->entry[n].file);
+		free(list->entry[n].populations_file);
+		free(list->entry[n].radrate_file);
+		freePopsRestart(list->entry[n].restart);
+	}
+	free(list->entry);
+	list->entry = NULL;
+	list->count = 0;
+}
+
+void optionsFree(RHState *rh)
+{
+	int n;
+
+	freeSpeciesList(&rh->options.atoms);
+	freeSpeciesList(&rh->options.molecules);
+	for (n = 0; n < rh->options.kurucz.count; n++) {
+		free(rh->options.kurucz.file[n]);
+		if (rh->options.kurucz.line != NULL) free(rh->options.kurucz.line[n]);
+	}
+	free(rh->options.kurucz.file);
+	free(rh->options.kurucz.line);
+	rh->options.kurucz.file  = NULL;
+	rh->options.kurucz.line  = NULL;
+	rh->options.kurucz.count = 0;
+	rh->options.kurucz.named = FALSE;
+	free(rh->options.ray.wave_index);
+	rh->options.ray.wave_index = NULL;
+	rh->options.ray.Nspect     = 0;
+	for (n = 0; n < rh->options.outputRays.count; n++) free(rh->options.outputRays.entry[n].wave_index);
+	free(rh->options.outputRays.entry);
+	rh->options.outputRays.entry = NULL;
+	rh->options.outputRays.count = 0;
+}
+/* ------- end ---------------------------- optionsFree ------------- */
+
+/* ------- begin -------------------------- optionsSet -------------- */
+
+/* --- One keyword = value pair of the keyword file: the value string
+	   is recorded, the setters run in optionsFinish -- ----------- */
+
+static rh_status setOption(RHState *rh, const char *keyword, const char *value, bool_t warn,
+						   bool_t synthesised)
+{
+	const char routineName[] = "readValues";
+	Keyword   *theKeywords   = rh->options.keyword;
+	int        Nkeyword      = rh->options.Nkeyword;
+	int        n;
+
+	for (n = 0; n < Nkeyword; n++) {
+		if (!strcmp(keyword, theKeywords[n].keyword)) {
+			if (strlen(value) >= MAX_VALUE_LENGTH) {
+				return Fail(rh, RH_E_INPUT, "optionsSet",
+							"Value of keyword %s is longer than %d characters",
+							keyword, MAX_VALUE_LENGTH - 1);
+			}
+			if (warn && theKeywords[n].type == KEYWORD_DEFAULT) {
+				Warning(rh, routineName, "Overriding default value %s for keyword %s with %s",
+						theKeywords[n].value, theKeywords[n].keyword, value);
+			}
+			strcpy(theKeywords[n].value, value);
+			theKeywords[n].set         = TRUE;
+			rh->options.synthesised[n] = synthesised;
+			return RH_OK;
+		}
+	}
+	Warning(rh, routineName, "Did not recognize keyword %s with value %s",
+			keyword, value);
+	return RH_OK;
+}
+
+rh_status optionsSet(RHState *rh, const char *keyword, const char *value)
+{
+	return setOption(rh, keyword, value, TRUE, FALSE);
+}
+
+rh_status optionsSetQuiet(RHState *rh, const char *keyword, const char *value)
+{
+	return setOption(rh, keyword, value, FALSE, FALSE);
+}
+
+rh_status optionsSetSynthesised(RHState *rh, const char *keyword, const char *value)
+{
+	return setOption(rh, keyword, value, FALSE, TRUE);
+}
+
+const Keyword *optionsFind(const RHState *rh, const char *keyword)
+{
+	int n;
+
+	for (n = 0; n < rh->options.Nkeyword; n++)
+		if (!strcmp(keyword, rh->options.keyword[n].keyword)) return &rh->options.keyword[n];
+	return NULL;
+}
+/* ------- end ---------------------------- optionsSet -------------- */
+
+/* ------- begin -------------------------- optionsFinish ----------- */
+
+/* --- After the last pair: the required keywords, the setters, the
+	   defaults that depend on others and the checks of the keywords
+	   against each other -- ------------------------------------- */
+
+rh_status optionsFinish(RHState *rh)
+{
+	const char routineName[] = "readInput";
+	char       errorStr[MAX_MESSAGE_LENGTH];
+
+	Keyword         *theKeywords = rh->options.keyword;
+	int              Nkeyword    = rh->options.Nkeyword;
+	int              Nconflict, n, p;
+	char             sname[MAX_KEYWORD_LENGTH + 16];
+	const char      *prefix;
+	enum solver_type owner;
+
+	/* --- Go through all possible keywords and set their values -- --- */
+
+	for (n = 0; n < Nkeyword; n++) {
+		if ((!theKeywords[n].set) &&
+			(theKeywords[n].type == KEYWORD_REQUIRED)) {
+			return Fail(rh, RH_E_INPUT, "readValues", "Missing input value for required keyword %s",
+						theKeywords[n].keyword);
+		}
+		RH_TRY((*theKeywords[n].setValue)(rh, theKeywords[n].value, theKeywords[n].pointer));
+	}
+
+	/* --- LIMIT_MEMORY is gone (Q-76 a): J and the line profiles are
+		   always kept in memory. The field stays, set and unused -- -- */
+
+	if (rh->model.input.limit_memory)
+		Warning(rh, routineName, "LIMIT_MEMORY is ignored: J and the line profiles are kept in memory");
+
+	/* --- Perform some sanity checks --                 -------------- */
+
+	switch (rh->model.topology) {
+	case ONE_D_PLANE:
+		if (rh->model.rays.Nrays == 0)
+			return Fail(rh, RH_E_INPUT, routineName,
+						"Must set keyword NRAYS in 1-D plane parallel geometry");
+
+		if (rh->model.rays.angleSet.set == SET_VERTICAL ||
+			rh->model.rays.angleSet.set == SET_GAUSS_LOBATTO ||
+			rh->model.rays.angleSet.set == SET_EDDINGTON) {
+			switch (rh->model.rays.angleSet.set) {
+			case SET_VERTICAL:
+
+				if (rh->model.rays.Nrays != 1) {
+					Warning(rh, routineName,
+							"Ignoring value of NRAYS in 1-D plane geometry when"
+							" SET_VERTICAL is specified\n. Setting NRAYS = 1");
+				}
+				rh->model.rays.Nrays = 1;
+				break;
+
+			case SET_GAUSS_LOBATTO:
+
+				if (rh->model.rays.Nrays != NRO_GLOB_4 && rh->model.rays.Nrays != NRO_GLOB_6) {
+					sprintf(errorStr, "NRAYS must be %d or %d for SET_GAUSS_LOBATTO",
+							NRO_GLOB_4, NRO_GLOB_6);
+					return Fail(rh, RH_E_INPUT, routineName, "%s", errorStr);
+				}
+				break;
+
+			case SET_EDDINGTON:
+
+				/* --- One ray at muz = 1/sqrt(3) --         -------------- */
+
+				if (rh->model.rays.Nrays != 0 && rh->model.rays.Nrays != 1) {
+					Warning(rh, routineName,
+							"Ignoring value of NRAYS in 1-D plane geometry when"
+							" SET_EDDINGTON is specified.\n Setting NRAYS = 1 and"
+							" muz = 1/sqrt(3)");
+				}
+				rh->model.rays.Nrays = 1;
+				break;
+
+			default:
+				break;
+			}
+		} else if (!rh->options.toml) {
+			/* --- (The TOML reader has no angles.set that this fits) -- */
+			Warning(rh, routineName,
+					"Ignoring value of keyword ANGLE_SET in 1-D plane geometry");
+		}
+		break;
+
+	case TWO_D_PLANE:
+		if (rh->model.rays.angleSet.set == SET_EDDINGTON)
+			return Fail(rh, RH_E_INPUT, routineName, EDDINGTON_1D_ONLY);
+		break;
+
+	case THREE_D_PLANE:
+		if (rh->model.rays.angleSet.set == NO_SET)
+			return Fail(rh, RH_E_INPUT, routineName,
+						"Must set keyword ANGLE_SET in multi-D plane geometry");
+		if (rh->model.rays.angleSet.set == SET_EDDINGTON)
+			return Fail(rh, RH_E_INPUT, routineName, EDDINGTON_1D_ONLY);
+		if (rh->model.rays.Nrays > 0)
+			Warning(rh, routineName,
+					"Ignoring value of keyword NRAYS in multi-D plane geometry");
+		break;
+
+	default: /* SPHERICAL_SYMMETRIC: retired (Q-43), no program sets it */
+		break;
+	}
+
+	/* --- Ng orders and delays are counts (B-45: with order + 2 <= 0
+		   the history allocation is corrupted or, at -2, Accelerate
+		   divides by zero; a negative delay means nothing), and Ng
+		   acceleration is applied every N_PERIOD iterations, so the
+		   period must be at least 1 --                  -------------- */
+
+	if (rh->model.input.Ngorder < 0 || rh->model.input.Ngdelay < 0)
+		return Fail(rh, RH_E_INPUT, routineName,
+					"Values of NG_ORDER and NG_DELAY should be at least 0");
+	if (rh->model.input.PRD_Ngorder < 0 || rh->model.input.PRD_Ngdelay < 0)
+		return Fail(rh, RH_E_INPUT, routineName,
+					"Values of PRD_NG_ORDER and PRD_NG_DELAY should be at least 0");
+	if (rh->model.input.Ngorder > 0 && rh->model.input.Ngperiod < 1)
+		return Fail(rh, RH_E_INPUT, routineName,
+					"Value of NG_PERIOD should be at least 1 when NG_ORDER > 0");
+	if (rh->model.input.PRD_Ngorder > 0 && rh->model.input.PRD_Ngperiod < 1)
+		return Fail(rh, RH_E_INPUT, routineName,
+					"Value of PRD_NG_PERIOD should be at least 1 when PRD_NG_ORDER > 0");
+
+	/* --- The PRD sub-iterations update rho by the fraction
+		   PRD_DAMPING of the change (N-38); 0 would freeze rho -- ---- */
+
+	if (!(rh->model.input.PRD_damping > 0.0 && rh->model.input.PRD_damping <= 1.0)) {
+		return Fail(rh, RH_E_INPUT, routineName, "Value of PRD_DAMPING should be in (0, 1], not %g",
+					rh->model.input.PRD_damping);
+	}
+
+	/* --- Lambda_ref should be positive since it is used for the conversion
+		   of depth scales in routine convertScales --    ------------- */
+
+	switch (rh->model.topology) {
+	case ONE_D_PLANE:
+		if (rh->model.lambda_ref <= 0.0)
+			return Fail(rh, RH_E_INPUT, routineName,
+						"Value of LAMBDA_REF should be larger than 0.0");
+		break;
+	default:
+		if (rh->model.lambda_ref < 0.0)
+			return Fail(rh, RH_E_INPUT, routineName,
+						"Value of LAMBDA_REF should be larger than or equal 0.0");
+		break;
+	}
+
+	if (strcmp(rh->model.input.Stokes_input, "none")) {
+
+		/* --- Magnetic field is specified --              -------------- */
+
+		switch (rh->model.topology) {
+		case ONE_D_PLANE:
+		case TWO_D_PLANE:
+		case THREE_D_PLANE:
+			if (rh->atmos.B_char == 0.0 && !rh->options.toml) {
+				Warning(rh, routineName,
+						"Parameter atmos.B_char not set or set to zero\n"
+						" Wavelength grids of line profiles do not take account "
+						" of Zeeman splitting");
+			}
+			if (rh->model.input.StokesMode == NO_STOKES) {
+				return Fail(rh, RH_E_INPUT, routineName, "%s",
+							"Keyword STOKES_MODE == NO_STOKES.\n"
+							" Set to FIELD_FREE or FULL_STOKES\n"
+							" when doing polarization calculations");
+			}
+			break;
+		default:
+			break;
+		}
+	} else {
+
+		/* --- No magnetic field input specified --        -------------- */
+
+		if (rh->atmos.B_char != 0.0) {
+			Warning(rh, routineName,
+					"Ignoring value of keyword B_STRENGTH_CHAR when no "
+					"magnetic field is read");
+		}
+		if ((rh->model.input.StokesMode == FIELD_FREE ||
+			 rh->model.input.StokesMode == FULL_STOKES) &&
+			rh->model.input.backgr_pol == FALSE) {
+			return Fail(rh, RH_E_INPUT, routineName,
+						"Should not run STOKES_MODE == FIELD_FREE or FULL_STOKES\n "
+						"when no magnetic field is read and "
+						"BACKGROUND_POLARIZATION == FALSE");
+		}
+	}
+	/* --- Hydrostatic equilibrium only in 1-D plane parallel -- ------ */
+
+	switch (rh->model.topology) {
+	case ONE_D_PLANE:
+		break;
+	default:
+		if (rh->model.hydrostatic)
+			return Fail(rh, RH_E_INPUT, routineName,
+						"Can only perform hydrostatic equilibrium calculation"
+						" in 1-D Cartesian geometry");
+		break;
+	}
+
+	/* --- ANDERSON_* keywords are read by SOLVER = ANDERSON only,
+		   NEWTON_* by SOLVER = NEWTON_KRYLOV only; set with another
+		   solver they would be ignored silently -- ---------------- */
+
+	/* --- The messages say when the solver is the default, so that a
+		   keyword file written for the old default (NG) explains
+		   itself (S-10) -- -------------------------------------- */
+
+	rh->model.input.solver_default = !keywordSet(rh, "SOLVER");
+	rh->model.input.Anderson_extrapolate_default =
+		!keywordSet(rh, "ANDERSON_EXTRAPOLATE");
+	sprintf(sname, "%s%s", solverName(rh->model.input.solver),
+			rh->model.input.solver_default ? " (the default)" : "");
+	for (p = 0; p < 2; p++) {
+		prefix = (p == 0) ? "ANDERSON_" : "NEWTON_";
+		owner  = (p == 0) ? SOLVER_ANDERSON : SOLVER_NEWTON_KRYLOV;
+		if (rh->model.input.solver == owner) continue;
+		Nconflict = 0;
+		for (n = 0; n < Nkeyword; n++) {
+			if (!strncmp(theKeywords[n].keyword, prefix, strlen(prefix)) &&
+				theKeywords[n].set) {
+				Warning(rh, routineName, "%s is set, but SOLVER = %s does not use it. Set"
+										 " SOLVER = %s\n or remove the keyword.",
+						theKeywords[n].keyword, sname, solverName(owner));
+				Nconflict++;
+			}
+		}
+		if (Nconflict) {
+			return Fail(rh, RH_E_INPUT, routineName, "%s* keywords without SOLVER = %s; see the"
+													 " warnings above.",
+						prefix, solverName(owner));
+		}
+	}
+
+	/* --- ITER_LIMIT and ERROR_LIMIT (N-3, docs/SOLVER.md). ITER_LIMIT
+		   tests the residual of the populations, ERROR_LIMIT the
+		   estimated error of the state (ANDERSON and NEWTON_KRYLOV
+		   only); with both set, both must pass. Every solver needs
+		   ITER_LIMIT, except that ANDERSON and NEWTON_KRYLOV take
+		   ERROR_LIMIT alone, and then ITER_LIMIT (also the limit of the
+		   background-scattering iterations) takes its value -- ----- */
+
+	rh->model.input.iterLimit_set = keywordSet(rh, "ITER_LIMIT");
+	if (keywordSet(rh, "ERROR_LIMIT")) {
+		if (rh->model.input.solver != SOLVER_ANDERSON &&
+			rh->model.input.solver != SOLVER_NEWTON_KRYLOV) {
+			return Fail(rh, RH_E_INPUT, routineName, "ERROR_LIMIT is set, but SOLVER = %s has no error"
+													 " estimate. Set SOLVER =\n ANDERSON or NEWTON_KRYLOV, or"
+													 " remove the keyword and use ITER_LIMIT.",
+						sname);
+		}
+		if (!(rh->model.input.errorLimit > 0.0)) {
+			return Fail(rh, RH_E_INPUT, routineName, "ERROR_LIMIT = %g: must be positive.",
+						rh->model.input.errorLimit);
+		}
+	} else
+		rh->model.input.errorLimit = 0.0;
+	if (!rh->model.input.iterLimit_set) {
+		if (rh->model.input.errorLimit > 0.0) {
+			char value[32];
+
+			rh->model.input.iterLimit = rh->model.input.errorLimit;
+			snprintf(value, sizeof(value), "%.6E", rh->model.input.errorLimit);
+			setKeywordValue(rh, "ITER_LIMIT", value);
+		} else if (rh->model.input.solver == SOLVER_ANDERSON ||
+				   rh->model.input.solver == SOLVER_NEWTON_KRYLOV) {
+			return Fail(rh, RH_E_INPUT, routineName, "SOLVER = %s: set ITER_LIMIT (the residual of the"
+													 " populations),\n ERROR_LIMIT (their estimated error, and"
+													 " that of rho, ne and J), or both.",
+						sname);
+		} else {
+			return Fail(rh, RH_E_INPUT, routineName, "Missing input value for required keyword ITER_LIMIT"
+													 " (SOLVER = %s)",
+						sname);
+		}
+	}
+
+	/* --- Background scattering at each wavelength (N-51, bgscatter.c):
+		   BACKGROUND_ITER_LIMIT defaults to BG_LIMIT_FACTOR times the
+		   tighter of ITER_LIMIT and ERROR_LIMIT, so that the J it leaves
+		   is well inside what the solver tests; ERROR_LIMIT alone used
+		   to set it, which loosened it when ERROR_LIMIT was added
+		   (N-65). With NEWTON_KRYLOV at most NEWTON_NOISE: the finite
+		   differences of Newton assume G that smooth, and an inner
+		   iteration that stops on a limit makes G noisy at that level
+		   (N-65, N-66) -- --                             -------------- */
+
+	rh->model.input.bg_NmaxIter_set =
+		keywordSet(rh, "BACKGROUND_N_MAX_ITER");
+	if (!keywordSet(rh, "BACKGROUND_ITER_LIMIT")) {
+		char   value[32];
+		double target = rh->model.input.iterLimit;
+
+		if (rh->model.input.errorLimit > 0.0 && !(target > 0.0 && target <= rh->model.input.errorLimit))
+			target = rh->model.input.errorLimit;
+		rh->model.input.bg_iterLimit = BG_LIMIT_FACTOR * target;
+		if (rh->model.input.solver == SOLVER_NEWTON_KRYLOV &&
+			rh->model.input.Newton_noise < rh->model.input.bg_iterLimit)
+			rh->model.input.bg_iterLimit = rh->model.input.Newton_noise;
+		snprintf(value, sizeof(value), "%.6E", rh->model.input.bg_iterLimit);
+		setKeywordValue(rh, "BACKGROUND_ITER_LIMIT", value);
+	}
+	if (rh->model.input.bg_NmaxIter < 0 || rh->model.input.bg_depth < 0 || rh->model.input.bg_depth > 50 ||
+		(rh->model.input.bg_NmaxIter > 0 && !(rh->model.input.bg_iterLimit > 0.0)) ||
+		!(rh->model.input.bg_linearAlbedo >= 0.0) || !(rh->model.input.bg_linearTau >= 0.0)) {
+		return Fail(rh, RH_E_INPUT, routineName, "BACKGROUND_N_MAX_ITER = %d (>= 0, 0 = lambda iteration),"
+												 " BACKGROUND_ANDERSON_DEPTH = %d\n (0 .. 50),"
+												 " BACKGROUND_ITER_LIMIT = %g (> 0),\n"
+												 " BACKGROUND_LINEAR_ALBEDO = %g (>= 0, >= 1 = never),"
+												 " BACKGROUND_LINEAR_TAU = %g (>= 0): a value is out of range.",
+					rh->model.input.bg_NmaxIter, rh->model.input.bg_depth, rh->model.input.bg_iterLimit,
+					rh->model.input.bg_linearAlbedo, rh->model.input.bg_linearTau);
+	}
+
+	/* --- SOLVER = FIXED_POINT, ANDERSON and NEWTON_KRYLOV iterate the
+		   map G of docs/SOLVER.md (S-2, S-3, S-4): one MALI step as a
+		   function of an explicit state, with a fixed number of PRD
+		   sub-iterations and no acceleration inside. Every keyword that
+		   is set is checked against the solver, whatever the atoms
+		   (SOLVER.md, Anderson as the default solver, item 2): a setting
+		   the solver would not honour stops the run here, before any
+		   work is done. A default is never a conflict. -- ------------- */
+
+	/* --- PRD_DAMPING defaults to 0.7, but to 1.0 (no damping) with
+		   SOLVER = NG, which damping slows by 1-29 % and whose results
+		   stay as they were (N-38) --                     -------------- */
+
+	if (rh->model.input.solver == SOLVER_NG &&
+		!keywordSet(rh, "PRD_DAMPING")) {
+		rh->model.input.PRD_damping = 1.0;
+		setKeywordValue(rh, "PRD_DAMPING", "1.0");
+	}
+
+	if (rh->model.input.solver != SOLVER_NG) {
+		/* --- Keywords without an "off" value: an error when set.
+			   FIXED_POINT keeps Ng for the "Ng on G" control. (An
+			   "off" value states what the solver does and is
+			   accepted: NG_ORDER, PRD_NG_ORDER, PRD_ITER_LIMIT and
+			   COLL_RELAX_NSTEP 0, COLL_RELAX_FACTOR 1.) -- -- */
+		static const struct {
+			const char *name;
+			bool_t      ng;
+		} noOff[] = {{"NG_DELAY", TRUE},
+					 {"NG_PERIOD", TRUE},
+					 {"PRD_NG_DELAY", FALSE},
+					 {"PRD_NG_PERIOD", FALSE}};
+
+		Nconflict = 0;
+		for (n = 0; n < (int) (sizeof(noOff) / sizeof(noOff[0])); n++) {
+			if (noOff[n].ng && rh->model.input.solver == SOLVER_FIXED_POINT) continue;
+			if (keywordSet(rh, noOff[n].name)) {
+				Warning(rh, routineName, "%s is set, but SOLVER = %s does not use it. Set"
+										 " SOLVER = NG\n or remove the keyword.",
+						noOff[n].name, sname);
+				Nconflict++;
+			}
+		}
+		if ((rh->model.input.solver == SOLVER_ANDERSON ||
+			 rh->model.input.solver == SOLVER_NEWTON_KRYLOV) &&
+			rh->model.input.Ngorder != 0) {
+			Warning(rh, routineName, "SOLVER = %s: NG_ORDER = %d would extrapolate the"
+									 " populations a second\n time after the solver's step."
+									 " Set SOLVER = NG, or remove the keyword or set it\n to 0.",
+					sname, rh->model.input.Ngorder);
+			Nconflict++;
+		}
+		if (rh->model.input.solver == SOLVER_ANDERSON &&
+			(rh->model.input.Anderson_depth < 0 || rh->model.input.Anderson_depth > 50 ||
+			 rh->model.input.Anderson_delay < 0 || !(rh->model.input.Anderson_cond_max > 1.0) ||
+			 !(rh->model.input.Anderson_safeguard >= 0.0) ||
+			 rh->model.input.Anderson_safeguard_window < 1 ||
+			 rh->model.input.Anderson_safeguard_window > ANDERSON_WINDOW_MAX)) {
+			Warning(rh, routineName, "SOLVER = ANDERSON: ANDERSON_DEPTH = %d (0 .. 50),"
+									 " ANDERSON_DELAY = %d (>= 0),\n ANDERSON_COND_MAX = %g"
+									 " (> 1), ANDERSON_SAFEGUARD = %g (>= 0, 0 = off),\n"
+									 " ANDERSON_SAFEGUARD_WINDOW = %d (1 .. %d):"
+									 " a value is out of range.",
+					rh->model.input.Anderson_depth, rh->model.input.Anderson_delay,
+					rh->model.input.Anderson_cond_max, rh->model.input.Anderson_safeguard,
+					rh->model.input.Anderson_safeguard_window, ANDERSON_WINDOW_MAX);
+			Nconflict++;
+		}
+		if (rh->model.input.solver == SOLVER_NEWTON_KRYLOV &&
+			(!(rh->model.input.Newton_noise > 0.0 && rh->model.input.Newton_noise < 1.0) ||
+			 rh->model.input.Newton_krylov_max < 1 || rh->model.input.Newton_krylov_max > 200 ||
+			 !(rh->model.input.Newton_eta_max > 0.0 && rh->model.input.Newton_eta_max < 1.0))) {
+			Warning(rh, routineName, "SOLVER = NEWTON_KRYLOV: NEWTON_NOISE = %g (0 .. 1),"
+									 " NEWTON_KRYLOV_MAX = %d (1 .. 200),\n NEWTON_ETA_MAX"
+									 " = %g (0 .. 1): a value is out of range.",
+					rh->model.input.Newton_noise, rh->model.input.Newton_krylov_max,
+					rh->model.input.Newton_eta_max);
+			Nconflict++;
+		}
+		/* --- The default 1.0E-2 is the NG solver's; unset, the map
+			   does PRD_N_MAX_ITER sub-iterations -- -------------- */
+		if (!keywordSet(rh, "PRD_ITER_LIMIT")) {
+			rh->model.input.PRDiterLimit = 0.0;
+			setKeywordValue(rh, "PRD_ITER_LIMIT", "0.0");
+		} else if (rh->model.input.PRDiterLimit != 0.0) {
+			Warning(rh, routineName, "SOLVER = %s: PRD_ITER_LIMIT = %g lets the PRD"
+									 " sub-iterations stop early,\n which makes the map"
+									 " discontinuous. Set SOLVER = NG, or remove the keyword\n or"
+									 " set it to 0 (G then does PRD_N_MAX_ITER sub-iterations).",
+					sname, rh->model.input.PRDiterLimit);
+			Nconflict++;
+		}
+		if (rh->model.input.PRD_Ngorder != 0) {
+			Warning(rh, routineName, "SOLVER = %s: PRD_NG_ORDER = %d, but there is no"
+									 " acceleration inside\n the map. Set SOLVER = NG, or remove"
+									 " the keyword or set it to 0.",
+					sname, rh->model.input.PRD_Ngorder);
+			Nconflict++;
+		}
+		if (keywordSet(rh, "COLL_RELAX_FACTOR") &&
+			rh->model.input.CR_factor != 1.0) {
+			Warning(rh, routineName, "SOLVER = %s: COLL_RELAX_FACTOR = %g, but the map has no"
+									 " collisional\n relaxation. Set SOLVER = NG, or remove the"
+									 " keyword or set it to 1.",
+					sname, rh->model.input.CR_factor);
+			Nconflict++;
+		}
+		if (rh->model.input.CR_Nstep != 0) {
+			Warning(rh, routineName, "SOLVER = %s: COLL_RELAX_NSTEP = %d makes the map"
+									 " depend on the\n iteration number. Set SOLVER = NG, or"
+									 " remove the keyword or set it to 0.",
+					sname, rh->model.input.CR_Nstep);
+			Nconflict++;
+		}
+		if (rh->model.hydrostatic) {
+			Warning(rh, routineName, "SOLVER = %s: HYDROSTATIC = TRUE changes the"
+									 " atmosphere between\n iterations. Set SOLVER = NG or"
+									 " HYDROSTATIC = FALSE.",
+					sname);
+			Nconflict++;
+		}
+		if (rh->model.input.solve_ne == ITERATION && rh->model.input.old_background) {
+			Warning(rh, routineName, "SOLVER = %s with SOLVE_NE = ITERATION recomputes the"
+									 " background\n from the state. Set SOLVER = NG or"
+									 " OLD_BACKGROUND = FALSE.",
+					sname);
+			Nconflict++;
+		}
+		if (rh->model.input.solve_ne == ITERATION && rh->model.input.NonICE) {
+			Warning(rh, routineName, "SOLVER = %s with SOLVE_NE = ITERATION computes the"
+									 " chemical\n equilibrium from the state. Set SOLVER = NG or"
+									 " NON_ICE = FALSE.",
+					sname);
+			Nconflict++;
+		}
+		/* --- With ne in the state the background is stored in double
+			   (docs/SOLVER.md §9 Q11, decided 2026-11-08): the float
+			   file makes G a step function of ne, which limits
+			   finite-difference Jacobian products to ~3e-3. -- -- */
+		if (rh->model.input.solve_ne == ITERATION) {
+			if (keywordSet(rh, "BACKGROUND_DOUBLE") &&
+				!rh->model.input.background_double) {
+				Warning(rh, routineName, "SOLVER = %s with SOLVE_NE = ITERATION has ne in"
+										 " the state, and\n the background must then be stored"
+										 " in double. Set BACKGROUND_DOUBLE = TRUE\n or leave it"
+										 " out.",
+						sname);
+				Nconflict++;
+			}
+			rh->model.input.background_double = TRUE;
+		}
+		if (Nconflict) {
+			return Fail(rh, RH_E_INPUT, routineName, "SOLVER = %s: %d keyword setting%s conflict with"
+													 " it; see the\n warning%s above. docs/SOLVER.md describes"
+													 " the solvers and their keywords.",
+						sname, Nconflict, (Nconflict > 1) ? "s" : "",
+						(Nconflict > 1) ? "s" : "");
+		}
+	}
+
+	/* --- Convert to MKSA units where necessary --       ------------- */
+
+	rh->model.vmicro_char *= KM_TO_M;
+	rh->model.vmacro_tresh *= KM_TO_M;
+
+	return RH_OK;
+}
+/* ------- end ---------------------------- optionsFinish ----------- */
+
+/* ------- begin -------------------------- optionsShow ------------- */
+
+/* --- The keyword table (the value strings as read) for --show-keywords
+	   (-s) to stderr; readInput calls it after optionsFinish, and the
+	   program ends after readInput (Q-60; it used to end there) -- - */
+
+void optionsShow(const RHState *rh)
+{
+	const Keyword *theKeywords = rh->options.keyword;
+	int            Nkeyword    = rh->options.Nkeyword;
+	int            n;
+
+	char        typeStr[MAX_VALUE_LENGTH];
+	const char *value;
+	int         length;
+
+	fprintf(stderr, "\n  %-20s = %-30.30s %-18.18s %s\n\n",
+			"KEYWORD", "VALUE", "(KEYWORD_TYPE)", "SET");
+
+	for (n = 0; n < Nkeyword; n++) {
+		switch (theKeywords[n].type) {
+		case KEYWORD_REQUIRED: strcpy(typeStr, "(KEYWORD_REQUIRED)"); break;
+		case KEYWORD_DEFAULT: strcpy(typeStr, "(KEYWORD_DEFAULT)"); break;
+		case KEYWORD_OPTIONAL: strcpy(typeStr, "(KEYWORD_OPTIONAL)"); break;
+		}
+		/* --- Display end rather than begin of keyword value if string is
+			   too long --                                 -------------- */
+
+		if ((length = strlen(theKeywords[n].value)) > 30)
+			value = theKeywords[n].value + (length - 30);
+		else
+			value = theKeywords[n].value;
+
+		fprintf(stderr, "  %-20s = %-30.30s %-18.18s  %s\n",
+				theKeywords[n].keyword, value, typeStr,
+				(theKeywords[n].set) ? "X" : "");
+	}
+}
+/* ------- end ---------------------------- optionsShow ------------- */
+
+/* ------- begin -------------------------- keywordSet -------------- */
+
+/* --- Whether the keyword was given in the keyword input file (its
+	   default is never a conflict) -- --------------------------- */
+
+static bool_t keywordSet(const RHState *rh, const char *name)
+{
+	const Keyword *theKeywords = rh->options.keyword;
+	int            Nkeyword    = rh->options.Nkeyword;
+	int            n;
+
+	for (n = 0; n < Nkeyword; n++) {
+		if (!strcmp(theKeywords[n].keyword, name)) return theKeywords[n].set;
+	}
+	return FALSE;
+}
+/* ------- end ---------------------------- keywordSet -------------- */
+
+/* ------- begin -------------------------- setKeywordValue --------- */
+
+/* --- Change the value string of a keyword before or after reading:
+	   a default that depends on the program, or the value in use for
+	   --show-keywords -- ----------------------------------------- */
+
+static void setKeywordValue(RHState *rh, const char *name, const char *value)
+{
+	Keyword *theKeywords = rh->options.keyword;
+	int      Nkeyword    = rh->options.Nkeyword;
+	int      n;
+
+	for (n = 0; n < Nkeyword; n++) {
+		if (!strcmp(theKeywords[n].keyword, name)) {
+			strcpy(theKeywords[n].value, value);
+			return;
+		}
+	}
+}
+/* ------- end ---------------------------- setKeywordValue --------- */

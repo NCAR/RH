@@ -41,8 +41,7 @@
 #include "atmos.h"
 #include "statistics.h"
 #include "check.h"
-
-extern Atmosphere atmos;
+#include "state.h"
 
 static bool_t table;
 
@@ -84,7 +83,7 @@ static double rel_error(int N, const double *n, const double *p, double ntotal)
 
 static void solve_lu(int N, double **R, int root, double ntotal, double *n)
 {
-	double **A = matrix_double(N, N);
+	double **A = matrix_double(rh, N, N);
 
 	for (int i = 0; i < N; i++) {
 		double diag = 0.0;
@@ -98,8 +97,8 @@ static void solve_lu(int N, double **R, int root, double ntotal, double *n)
 	}
 	n[root] = ntotal;
 	for (int j = 0; j < N; j++) A[root][j] = 1.0;
-	SolveLinearEq(N, A, n, TRUE);
-	freeMatrix((void **) A);
+	CHECK_OK(SolveLinearEq(rh, N, A, n, TRUE));
+	freeMatrix(rh, (void **) A);
 }
 
 static int argmax(int N, const double *p)
@@ -122,7 +121,7 @@ static void test_random(void)
 
 	for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++) {
 		int      N = sizes[s], ib, jb;
-		double **c = matrix_double(N, N), **R = matrix_double(N, N);
+		double **c = matrix_double(rh, N, N), **R = matrix_double(rh, N, N);
 		double  *p = malloc(N * sizeof(double)), *n = malloc(N * sizeof(double));
 
 		for (int i = 0; i < N; i++) {
@@ -139,8 +138,8 @@ static void test_random(void)
 		CHECK(e <= 4.0e-15, "random N = %d: relative error %.2e", N, e);
 		if (table) printf("  random       N = %2d   GTH %.2e\n", N, e);
 
-		freeMatrix((void **) c);
-		freeMatrix((void **) R);
+		freeMatrix(rh, (void **) c);
+		freeMatrix(rh, (void **) R);
 		free(p);
 		free(n);
 	}
@@ -155,7 +154,7 @@ static void test_groups(void)
 {
 	const int N = 30; /* ten groups of three */
 	int       ib, jb, root;
-	double  **c = matrix_double(N, N), **R = matrix_double(N, N);
+	double  **c = matrix_double(rh, N, N), **R = matrix_double(rh, N, N);
 	double   *p = malloc(N * sizeof(double)), *n = malloc(N * sizeof(double));
 	double    e_gth, e_lu;
 
@@ -183,8 +182,8 @@ static void test_groups(void)
 	CHECK(e_gth <= 4.0e-15, "groups: relative error %.2e", e_gth);
 	if (table) printf("  groups       N = %2d   GTH %.2e   LU %.2e\n", N, e_gth, e_lu);
 
-	freeMatrix((void **) c);
-	freeMatrix((void **) R);
+	freeMatrix(rh, (void **) c);
+	freeMatrix(rh, (void **) R);
 	free(p);
 	free(n);
 }
@@ -198,7 +197,7 @@ static void test_range(void)
 {
 	const int N = 30;
 	int       ib, jb;
-	double  **c = matrix_double(N, N), **R = matrix_double(N, N);
+	double  **c = matrix_double(rh, N, N), **R = matrix_double(rh, N, N);
 	double   *p = malloc(N * sizeof(double)), *n = malloc(N * sizeof(double));
 
 	for (int root = 0; root < N; root += N - 1) {
@@ -216,8 +215,8 @@ static void test_range(void)
 		CHECK(e <= 2.0e-14, "range, root %d: relative error %.2e", root, e);
 		if (table) printf("  range 1e-250 root = %2d   GTH %.2e\n", root, e);
 	}
-	freeMatrix((void **) c);
-	freeMatrix((void **) R);
+	freeMatrix(rh, (void **) c);
+	freeMatrix(rh, (void **) R);
 	free(p);
 	free(n);
 }
@@ -228,7 +227,7 @@ static void test_status(void)
 {
 	const int N = 6;
 	int       ib, jb;
-	double  **R = matrix_double(N, N), n[6], n0[6];
+	double  **R = matrix_double(rh, N, N), n[6], n0[6];
 
 	for (int i = 0; i < N; i++) n0[i] = n[i] = i + 1.0;
 
@@ -259,7 +258,7 @@ static void test_status(void)
 	st = SolveGTH(1, R, 0, 3.0, n, &ib, &jb);
 	CHECK(st == GTH_OK && n[0] == 3.0, "N = 1: status %d, n = %g", st, n[0]);
 
-	freeMatrix((void **) R);
+	freeMatrix(rh, (void **) R);
 }
 
 /* --- statEquil with a negative collisional rate -- ---------------- */
@@ -271,40 +270,40 @@ static void test_statequil(void)
 {
 	const int N = 5, Nspace = 2;
 	Atom      atom;
-	double  **c = matrix_double(N, N), **R = matrix_double(N, N);
+	double  **c = matrix_double(rh, N, N), **R = matrix_double(rh, N, N);
 	double    p[5] = {1.0, 0.3, 0.05, 2e-3, 1e-6};
 
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "XX");
-	atom.Nlevel  = N;
-	atom.Gamma   = matrix_double(N * N, Nspace);
-	atom.C       = matrix_double(N * N, Nspace);
-	atom.n       = matrix_double(N, Nspace);
-	atom.ntotal  = malloc(Nspace * sizeof(double));
-	atmos.Nspace = Nspace;
+	atom.Nlevel                  = N;
+	atomState(rh, &atom)->Gamma  = matrix_double(rh, N * N, Nspace);
+	atomState(rh, &atom)->C      = matrix_double(rh, N * N, Nspace);
+	atomState(rh, &atom)->n      = matrix_double(rh, N, Nspace);
+	atomState(rh, &atom)->ntotal = malloc(Nspace * sizeof(double));
+	rh->atmos.Nspace             = Nspace;
 
 	for (int i = 0; i < N; i++)
 		for (int j = 0; j < i; j++) c[i][j] = c[j][i] = 1.0 + uniform();
 	detailed_balance(N, c, p, R);
 
 	for (int k = 0; k < Nspace; k++) {
-		atom.ntotal[k] = 1.0;
+		atomState(rh, &atom)->ntotal[k] = 1.0;
 		for (int i = 0; i < N; i++) {
-			atom.n[i][k] = p[i];
+			atomState(rh, &atom)->n[i][k] = p[i];
 			for (int j = 0; j < N; j++) {
-				atom.Gamma[j * N + i][k] = (i == j) ? 0.0 : R[i][j];
-				atom.C[j * N + i][k]     = 0.0;
+				atomState(rh, &atom)->Gamma[j * N + i][k] = (i == j) ? 0.0 : R[i][j];
+				atomState(rh, &atom)->C[j * N + i][k]     = 0.0;
 			}
 		}
 	}
 	/* --- At k = 1 the collisional rate 1 -> 3 is negative -- ------ */
 
-	atom.C[3 * N + 1][1] = -0.1;
-	atom.Gamma[3 * N + 1][1] += -0.1;
+	atomState(rh, &atom)->C[3 * N + 1][1] = -0.1;
+	atomState(rh, &atom)->Gamma[3 * N + 1][1] += -0.1;
 
-	statEquil(&atom, -1);
+	CHECK(statEquil(rh, &atom, -1) == RH_OK, "statEquil failed");
 
-	CHECK_CLOSE(atom.n[0][0], p[0] / (p[0] + p[1] + p[2] + p[3] + p[4]),
+	CHECK_CLOSE(atomState(rh, &atom)->n[0][0], p[0] / (p[0] + p[1] + p[2] + p[3] + p[4]),
 				1.0e-14, 0.0, "statEquil GTH, n[0] at k = %d", 0);
 	for (int k = 0; k < Nspace; k++) {
 		double sum = 0.0, res = 0.0, scale = 0.0;
@@ -312,11 +311,11 @@ static void test_statequil(void)
 		for (int i = 0; i < N; i++) {
 			double in = 0.0, out = 0.0;
 
-			sum += atom.n[i][k];
+			sum += atomState(rh, &atom)->n[i][k];
 			for (int j = 0; j < N; j++) {
 				if (j == i) continue;
-				in += atom.n[j][k] * atom.Gamma[i * N + j][k];
-				out += atom.n[i][k] * atom.Gamma[j * N + i][k];
+				in += atomState(rh, &atom)->n[j][k] * atomState(rh, &atom)->Gamma[i * N + j][k];
+				out += atomState(rh, &atom)->n[i][k] * atomState(rh, &atom)->Gamma[j * N + i][k];
 			}
 			res   = MAX(res, fabs(in - out));
 			scale = MAX(scale, MAX(fabs(in), fabs(out)));
@@ -328,12 +327,12 @@ static void test_statequil(void)
 			printf("  statEquil    k = %d   residual %.2e (%s)\n", k, res / scale,
 				   (k == 0) ? "GTH" : "LU");
 	}
-	freeMatrix((void **) c);
-	freeMatrix((void **) R);
-	freeMatrix((void **) atom.Gamma);
-	freeMatrix((void **) atom.C);
-	freeMatrix((void **) atom.n);
-	free(atom.ntotal);
+	freeMatrix(rh, (void **) c);
+	freeMatrix(rh, (void **) R);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->Gamma);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->C);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->n);
+	free(atomState(rh, &atom)->ntotal);
 }
 
 int main(int argc, char *argv[])

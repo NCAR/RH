@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """End-to-end test of hybrid PRD (PRD_ANGLE_APPROX), B-31.
 
-usage: prd_hybrid.py --rhf1d PATH [--rhsc2d PATH] [--rhsc3d PATH] [--src DIR] [--work DIR] [-v]
+usage: prd_hybrid.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 In a static atmosphere the gas frame is the observer's frame, so the
 gas-frame mean intensity Jgas of the hybrid approximation equals J, and
 hybrid PRD gives the same answer as angle-averaged PRD. Ca II with PRD,
-rhf1d on FAL-C with one ray and with three rays, (with --rhsc2d) rhsc2d on
+rh (plane_1d) on FAL-C with one ray and with three rays, rh (plane_2d) on
 three FAL-C columns with one ray and with six, three iterations each, and
-(with --rhsc3d) rhsc3d on 4x4 FAL-C columns with six rays, one iteration
+rh (plane_3d) on 4x4 FAL-C columns with six rays, one iteration
 (the identity holds after any number of iterations, and 3-D is slow):
 
  1. Hybrid run: Jgas = J at every wavelength and depth.
@@ -23,7 +23,7 @@ J with every formal solution at the wavelengths without PRD line opacity
 and stayed zero at those of the PRD lines; in 2-D and 3-D it was 2 J at
 the wavelengths without PRD line opacity.
 
-Moving atmosphere (P-17): rhf1d on FAL-C with an outflow of 10 km/s above
+Moving atmosphere (P-17): rh (plane_1d) on FAL-C with an outflow of 10 km/s above
 the lower chromosphere (tests/atmos/FALC_v10.atmos, 29 depths at rest),
 three rays, hybrid PRD with the interpolation tables and with
 PRDH_LIMIT_MEM = TRUE, which computes the same weights when needed:

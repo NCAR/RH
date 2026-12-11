@@ -1,0 +1,11 @@
+# Allow-list of the geometry archive rh_geom1d for tests/check_no_files.cmake
+# (ctest geom1d_no_files, Q-74 c): the file-I/O references of its members, one
+# line
+#     <archive member> <symbol>
+# sorted, as tests/librh_file_allowlist.txt: it may only shrink, a pair found
+# and not listed fails the test, a listed pair not found is stale. The geometry
+# archives are core for phase 5 (formal solvers, grids); the atmosphere and
+# boundary readers left them in Q-74 c (the parsers are in rh_io) and the
+# output writers (geometry.out, flux.out, the ASCII ray table) in Q-78 b (rh_io_geom1d): the list
+# is empty. Regenerate with
+#   cmake -DNM=nm -DLIB=<build>/librh_geom1d.a -DALLOWLIST=x -DPOSITIVE=Fail -DREGENERATE=<file> -P tests/check_no_files.cmake

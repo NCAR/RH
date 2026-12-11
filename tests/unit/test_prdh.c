@@ -32,10 +32,7 @@
 #include "inputs.h"
 #include "prdh.h"
 #include "check.h"
-
-extern Atmosphere atmos;
-extern Spectrum   spectrum;
-extern InputData  input;
+#include "state.h"
 
 static double urand(void)
 {
@@ -50,15 +47,15 @@ static void makeGrid(int N)
 	int    n;
 	double l = 250.0;
 
-	spectrum.Nspect = N;
-	spectrum.lambda = (double *) realloc(spectrum.lambda, N * sizeof(double));
+	rh->model.spectrum.Nspect = N;
+	rh->model.spectrum.lambda = (double *) realloc(rh->model.spectrum.lambda, N * sizeof(double));
 	for (n = 0; n < N; n++) {
 		double u = urand(), step;
 
 		step = (u < 0.6) ? 1e-4 * (0.5 + urand()) : (u < 0.95) ? 2e-3 * urand() + 1e-6
 															   : 0.05;
 		l += step;
-		spectrum.lambda[n] = l;
+		rh->model.spectrum.lambda[n] = l;
 	}
 }
 
@@ -72,7 +69,7 @@ static void check_brackets(void)
 		makeGrid(N);
 		fac = (t == 0) ? 1.0 : 1.0 + ((t % 2) ? 1 : -1) * 3e-4 * urand() * (t % 5 + 1);
 		for (la = 0; la < N; la++) {
-			prdhBracket(la, fac, &b);
+			prdhBracket(rh, la, fac, &b);
 
 			/* --- Membership: a point is in the first range exactly
 				   when the scan of the old code over the whole grid
@@ -81,7 +78,7 @@ static void check_brackets(void)
 				   index, N-42), and likewise for the second -- ----- */
 
 			for (idx = 0; idx < N; idx++) {
-				const double *lambda = spectrum.lambda;
+				const double *lambda = rh->model.spectrum.lambda;
 				double        prv = b.prv, gas = b.gas, nxt = b.nxt;
 				int           in1  = (la != 0) ? (lambda[idx] > prv && lambda[idx] <= gas)
 											   : (lambda[idx] <= gas);
@@ -111,9 +108,9 @@ static void check_partition(void)
 		fac = (t == 0) ? 1.0 : 1.0 + ((t % 2) ? 1 : -1) * 1e-3 * urand() * t;
 		memset(W, 0, N * sizeof(double));
 		for (la = 0; la < N; la++) {
-			prdhBracket(la, fac, &b);
+			prdhBracket(rh, la, fac, &b);
 			for (idx = b.r[0]; idx < b.r[2]; idx++) {
-				double w = prdhWeight(&b, idx);
+				double w = prdhWeight(rh, &b, idx);
 
 				W[idx] += w;
 				if (fac == 1.0)
@@ -143,19 +140,19 @@ static void check_collapse(void)
 
 	W = (double *) malloc(N * sizeof(double));
 	makeGrid(N);
-	spectrum.lambda[n0 + 1] = nextafter(spectrum.lambda[n0], 1e300);
-	CHECK(spectrum.lambda[n0 + 1] < spectrum.lambda[n0 + 2], "grid not sorted");
+	rh->model.spectrum.lambda[n0 + 1] = nextafter(rh->model.spectrum.lambda[n0], 1e300);
+	CHECK(rh->model.spectrum.lambda[n0 + 1] < rh->model.spectrum.lambda[n0 + 2], "grid not sorted");
 
 	for (t = 1; t <= 10000 && !found; t++) {
 		fac   = 1.0 - 1e-7 * t;
-		found = (spectrum.lambda[n0] * fac == spectrum.lambda[n0 + 1] * fac);
+		found = (rh->model.spectrum.lambda[n0] * fac == rh->model.spectrum.lambda[n0 + 1] * fac);
 	}
 	CHECK(found, "no shift maps the pair to one wavelength");
 
 	memset(W, 0, N * sizeof(double));
 	for (la = 0; la < N; la++) {
-		prdhBracket(la, fac, &b);
-		for (idx = b.r[0]; idx < b.r[2]; idx++) W[idx] += prdhWeight(&b, idx);
+		prdhBracket(rh, la, fac, &b);
+		for (idx = b.r[0]; idx < b.r[2]; idx++) W[idx] += prdhWeight(rh, &b, idx);
 
 		/* --- The collapsed interval is empty from both sides -- --- */
 
@@ -177,40 +174,40 @@ static void check_jgas(void)
 	double  **Jtab, **Jmem, **J, *I, wmu, maxrel = 0.0;
 
 	makeGrid(N);
-	atmos.Nrays       = Nrays;
-	atmos.Nspace      = Nspace;
-	atmos.Nactiveatom = 0;
-	spectrum.v_los    = matrix_double(Nrays, Nspace);
+	rh->model.rays.Nrays       = Nrays;
+	rh->atmos.Nspace           = Nspace;
+	rh->model.Nactiveatom      = 0;
+	rh->solver.radiation.v_los = matrix_double(rh, Nrays, Nspace);
 	for (mu = 0; mu < Nrays; mu++)
 		for (k = 0; k < Nspace; k++)
-			spectrum.v_los[mu][k] = (k % 3 == 0) ? 0.0 : 2.0e4 * (2.0 * urand() - 1.0); /* m/s */
+			rh->solver.radiation.v_los[mu][k] = (k % 3 == 0) ? 0.0 : 2.0e4 * (2.0 * urand() - 1.0); /* m/s */
 
-	spectrum.Jgas = matrix_double(N, Nspace);
-	initJgasLocks();
-	input.prdh_limit_mem = FALSE;
-	initPRDhTables();
+	rh->solver.radiation.Jgas = matrix_double(rh, N, Nspace);
+	CHECK_OK(initJgasLocks(rh));
+	rh->model.input.prdh_limit_mem = FALSE;
+	CHECK(initPRDhTables(rh) == RH_OK, "initPRDhTables failed: %s", rh->error.message);
 
-	Jtab = matrix_double(N, Nspace);
-	Jmem = matrix_double(N, Nspace);
-	J    = matrix_double(N, Nspace);
+	Jtab = matrix_double(rh, N, Nspace);
+	Jmem = matrix_double(rh, N, Nspace);
+	J    = matrix_double(rh, N, Nspace);
 	I    = (double *) malloc(Nspace * sizeof(double));
 
 	for (rest = 0; rest < 2; rest++) {
-		input.prdh_limit_mem = rest; /* first the table, then on the fly */
-		memset(spectrum.Jgas[0], 0, (size_t) N * Nspace * sizeof(double));
+		rh->model.input.prdh_limit_mem = rest; /* first the table, then on the fly */
+		memset(rh->solver.radiation.Jgas[0], 0, (size_t) N * Nspace * sizeof(double));
 		srand(7);
 		for (la = 0; la < N; la++) {
 			for (mu = 0; mu < Nrays; mu++) {
 				wmu = 0.5 * (mu + 1.0) / 6.0;
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					for (k = 0; k < Nspace; k++) I[k] = 1.0 + urand();
-					addJgasRay(la, mu, to_obs, wmu, I);
+					CHECK_OK(addJgasRay(rh, la, mu, to_obs, wmu, I));
 					if (rest == 0)
 						for (k = 0; k < Nspace; k++) J[la][k] += wmu * I[k];
 				}
 			}
 		}
-		memcpy((rest ? Jmem : Jtab)[0], spectrum.Jgas[0], (size_t) N * Nspace * sizeof(double));
+		memcpy((rest ? Jmem : Jtab)[0], rh->solver.radiation.Jgas[0], (size_t) N * Nspace * sizeof(double));
 	}
 	freeJgasBuffer();
 
@@ -223,9 +220,9 @@ static void check_jgas(void)
 		  Jtab[0][0] / J[0][0], Jtab[N - 1][0] / J[N - 1][0]);
 
 	free(I);
-	freeMatrix((void **) J);
-	freeMatrix((void **) Jmem);
-	freeMatrix((void **) Jtab);
+	freeMatrix(rh, (void **) J);
+	freeMatrix(rh, (void **) Jmem);
+	freeMatrix(rh, (void **) Jtab);
 }
 
 static void check_rho(void)

@@ -1,0 +1,36 @@
+/* ------- begin -------------------------- Accelerate.h ------------
+
+	   Version:       rh2.0
+	   Author:        Han Uitenbroek (huitenbroek@nso.edu)
+	   Last modified: Tue Dec 28 14:02:56 1999 --
+
+	   --------------------------                      ----------RH-- */
+
+#ifndef __ACCELERATE_H__
+#define __ACCELERATE_H__
+
+/* --- Defines structure and prototypes for Ng acceleration -- ------ */
+
+struct Ng {
+	int      N, Ndelay, Norder, Nperiod, count;
+	double **previous, **A, *b, *theStorage;
+	/* --- Values the last extrapolation made non-positive or
+		   non-finite; it was rejected if > 0 (N-33) --  ------------ */
+	long   rejected;
+	bool_t singular_warned; /* the warning for a singular Gram matrix was given */
+};
+
+/* --- Associated function prototypes --               -------------- */
+
+RH_NODISCARD rh_status Accelerate(RHState *rh, struct Ng *Ngs, double *solution,
+								  bool_t *accelerated);
+void                   NgFree(RHState *rh, struct Ng *Ngs);
+void                   NgFreeClear(RHState *rh, struct Ng **Ngs); /* NULL-safe, leaves NULL */
+struct Ng             *NgInit(RHState *rh, int N, int Ndelay, int Norder, int Nperiod,
+							  double *solution);
+double                 MaxChange(RHState *rh, struct Ng *Ngs, char *text, bool_t quiet);
+const char            *NgStatus(const struct Ng *Ngs, bool_t accel, char *buf, size_t size);
+
+#endif /* !__ACCELERATE_H__ */
+
+/* ------- end ---------------------------- Accelerate.h ------------ */

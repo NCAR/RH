@@ -25,7 +25,8 @@ name: CI
 # runs everything.
 on:
   push:
-    branches: [modernize]
+    # modernize, and the library track's integration branch (Q-39)
+    branches: [modernize, chrysalis]
     paths-ignore: ['docs/**', '**/*.md', 'LICENSE', '.git-blame-ignore-revs', 'tests/run_stress.py', 'tests/analyze_run.py', 'tests/compare_spectra.py', 'tests/make_perturbed_atmos.py', 'tests/make_bifrost_atmos.py', 'tests/se_residual.py', 'tests/make_references.sh', 'tests/atmos/**', 'Atoms/**', 'Atmos/**', 'Molecules/**']
   pull_request:
     # Any base branch: a pull request stacked on another one (based on its
@@ -54,7 +55,10 @@ jobs:
   # status cells of the log conflicted with each other and with docs pull
   # requests rewriting the same rows. Docs-only pull requests skip CI, so
   # this job sees code pull requests only; on the merge ref, HEAD^1 is the
-  # base.
+  # base. A sync pull request (branch sync/modernize-*, LIBRARY.md §6.1)
+  # brings modernize's log into chrysalis: there the log must be exactly a
+  # version that modernize had, i.e. changed by no one but a docs pull
+  # request.
   log:
     name: log untouched by code pull requests
     if: github.event_name == 'pull_request'
@@ -64,7 +68,22 @@ jobs:
         with:
           fetch-depth: 2
       - name: docs/MODERNIZATION.md unchanged
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
+          if [[ $HEAD_REF == sync/modernize-* && $BASE_REF == chrysalis ]]; then
+            git fetch --no-tags --quiet --depth=500 origin modernize
+            blob=$(git rev-parse HEAD:docs/MODERNIZATION.md)
+            for c in $(git rev-list FETCH_HEAD -- docs/MODERNIZATION.md); do
+              if [ "$(git rev-parse "$c:docs/MODERNIZATION.md" 2>/dev/null)" = "$blob" ]; then
+                echo "sync pull request: docs/MODERNIZATION.md is modernize's at ${c:0:9}"
+                exit 0
+              fi
+            done
+            echo "::error file=docs/MODERNIZATION.md::A sync pull request carries the log exactly as modernize had it; this version is not one of modernize's (last 500 commits)"
+            exit 1
+          fi
           if git diff --name-only HEAD^1 HEAD | grep -qx docs/MODERNIZATION.md; then
             echo "::error file=docs/MODERNIZATION.md::A code pull request does not edit the log: add docs/changes/<ID>.md, close the issue, and leave the status to the log sync (docs/make_log_page.py --sync-md) after the merge"
             exit 1
@@ -138,11 +157,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
-      # The label "changes-results" on the pull request. A push to modernize
-      # carries no labels, so there it is looked up on the pull request that
-      # the pushed commit merged ("Merge pull request #N" in its message, else
-      # the pull request GitHub associates with the commit); without the
-      # lookup every merge of an intended change of results failed (Q-26).
+      # The label "changes-results" on the pull request. A push (to modernize
+      # or chrysalis) carries no labels, so there it is looked up on the pull
+      # request that the pushed commit merged ("Merge pull request #N" in its
+      # message, else the pull request GitHub associates with the commit);
+      # without the lookup every merge of an intended change of results
+      # failed (Q-26).
       - name: Label changes-results
         env:
           GH_TOKEN: ${{ github.token }}
@@ -223,6 +243,12 @@ jobs:
       - name: Unit tests with sanitizers
         if: matrix.sanitize
         run: ctest --test-dir build-san -L unit --output-on-failure
+      # Two solves in one process with LeakSanitizer on and the heap counted
+      # by ASan's allocator, exactly: no leak, no growth from one solve to
+      # the next, nothing left after the free (Q-68)
+      - name: Two solves with sanitizers
+        if: matrix.sanitize
+        run: ctest --test-dir build-san -R '^e2e_two_solves$' --output-on-failure
       - name: Regression suite against the base commit
         id: regress
         run: |

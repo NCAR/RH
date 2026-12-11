@@ -41,6 +41,7 @@ set(RH_SANITIZE "" CACHE STRING
 include(CheckCCompilerFlag)
 include(CheckIncludeFile)
 include(CheckSymbolExists)
+include(GNUInstallDirs)
 
 # --- Compiler settings shared by every target ----------------------------
 
@@ -155,70 +156,265 @@ unset(CMAKE_REQUIRED_LIBRARIES)
 check_include_file(execinfo.h RH_HAVE_EXECINFO_H)
 
 # --- The library -----------------------------------------------------------
+# Sources by directory, src/<dir>/<name>.c (layout: docs/LIBRARY.md §6.2,
+# Q-40). The shared headers are in src/include, the others next to their
+# sources. Every directory is on the public include path, as the repository
+# root was before the move; separating the public headers (rh.h of the
+# API) from the internal ones is a later phase of the library track.
 
-add_library(rh STATIC
-  abundance.c accelerate.c anderson.c background.c bgscatter.c backgropac_xdr.c barklem.c
-  bezier_aux.c broad.c brs_xdr.c chemequil.c cocollisions.c collision.c
-  cubeconvol.c duplicate.c error.c expint.c fillgamma.c
-  fixedrate.c fpehandler.c gammafunc.c gaussleg.c getcpu.c getlambda.c
-  getline.c giigen.c gth.c hunt.c hydrogen.c
-  initial_xdr.c initscatter.c iterate.c kurucz.c linear.c ltepops.c
-  ludcmp.c matrix.c maxchange.c metal.c molzeeman.c mpe.c negtau.c nemetals.c newton.c ohchbf.c
-  opacity.c options.c order.c parallel.c parse.c paschen.c pchip.c planck.c
-  pops_xdr.c profile.c radrate_xdr.c rayleigh.c readatom.c readb_xdr.c
-  prdfold.c prdh.c prdrho.c readinput.c readj.c readmolecule.c readvalue.c redistribute.c scatter.c
-  solvene.c solver.c gchecks.c sortlambda.c statequil.c stokesgrid.c stokesopac.c stopreq.c
-  thomson.c vacuumtoair.c voigt.c w3.c wigner.c work.c writeatmos_xdr.c
-  writeatom_xdr.c writecoll_xdr.c writedamp_xdr.c writeinput_xdr.c
-  writemetal_xdr.c writemolec_xdr.c writeopac_xdr.c writespect_xdr.c
-  zeeman.c)
-target_include_directories(rh PUBLIC ${PROJECT_SOURCE_DIR})
+set(RH_SRC ${PROJECT_SOURCE_DIR}/src)
+set(rh_runtime alloc error stagetimer matrix memstore blockstore imustore parallel stop store work)
+set(rh_numerics accelerate anderson cubeconvol expint gaussleg gth
+  hunt linear ludcmp maxchange mpe newton order pchip w3)
+set(rh_physics background barklem broad chemequil cocollisions collision
+  fixedrate giigen hydrogen jgas kurucz ltepops metal molzeeman nemetals ohchbf
+  planck prdfold prdh prdrho profile rayleigh scatter solvene thomson
+  vacuumtoair voigt wigner zeeman)
+set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
+set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
+  solver statequil)
+set(rh_model atmosmodel freerun getlambda options sortlambda tables modelfiles)
+set(rh_io_srcs abundance getline pops_xdr
+  radrate_xdr readatom readj readmolecule readvalue xdrutil)
+
+set(rh_sources)
+foreach(dir runtime numerics physics transfer nlte model)
+  foreach(name ${rh_${dir}})
+    list(APPEND rh_sources ${RH_SRC}/${dir}/${name}.c)
+  endforeach()
+endforeach()
+foreach(name ${rh_io_srcs})
+  list(APPEND rh_sources ${RH_SRC}/io/${name}.c)
+endforeach()
+add_library(rh STATIC ${rh_sources})
+foreach(dir include runtime numerics physics transfer nlte model io)
+  target_include_directories(rh PUBLIC ${RH_SRC}/${dir})
+endforeach()
 target_link_libraries(rh PUBLIC rh_options rh_xdr Threads::Threads)
 if(RH_MATH_LIBRARY)
   target_link_libraries(rh PUBLIC ${RH_MATH_LIBRARY})
 endif()
+
+# rh_io (Q-71, phase 5): the file side of the library, which librh.a is to
+# have none of. It calls the core; the core never calls it. For now the
+# keyword file (readInput over the options object of model/options.c), the
+# list files it names (readlists.c, Q-72), the TOML configuration
+# (readtoml.c), --show-config (showconfig.c) and --convert (convert.c, Q-72 c);
+# every program links it. (The I/O sources of the core, rh_io_srcs, move here in
+# the next steps; the XDR writers moved in Q-78 a.)
+add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
+            ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c
+            ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c
+            ${RH_SRC}/io/readtables.c ${RH_SRC}/io/readmodelfiles.c ${RH_SRC}/io/datapaths.c
+            ${RH_SRC}/io/readspecies.c ${RH_SRC}/io/atmosio.c ${RH_SRC}/io/readlines.c
+            ${RH_SRC}/io/filestore.c ${RH_SRC}/io/prdfilestore.c ${RH_SRC}/io/imufilestore.c
+            ${RH_SRC}/io/jgasfile.c ${RH_SRC}/io/popsrestart.c
+            ${RH_SRC}/io/restartfiles.c
+            ${RH_SRC}/io/brs_xdr.c ${RH_SRC}/io/outputpath.c
+            ${RH_SRC}/io/writeatmos_xdr.c ${RH_SRC}/io/writeatom_xdr.c
+            ${RH_SRC}/io/writecoll_xdr.c ${RH_SRC}/io/writedamp_xdr.c
+            ${RH_SRC}/io/writeinput_xdr.c ${RH_SRC}/io/writemetal_xdr.c
+            ${RH_SRC}/io/writemolec_xdr.c ${RH_SRC}/io/writeopac_xdr.c
+            ${RH_SRC}/io/writespect_xdr.c ${RH_SRC}/io/writej.c ${RH_SRC}/io/writestats.c
+            ${RH_SRC}/io/writepops_xdr.c ${RH_SRC}/io/writeradrate_xdr.c
+            ${RH_SRC}/io/writeanalysis.c)
+target_link_libraries(rh_io PUBLIC rh)
+
+# The physics tables (Q-74 a): the files of Atoms/ that the core needs are
+# installed in share/rh, the default of [data] dir (a TOML run without
+# data.dir reads them there). The path is compiled in, from the prefix at
+# configure time; only the rh_io of the data paths (datapaths.c) uses it.
+target_compile_definitions(rh_io PRIVATE
+  "RH_DATA_DIR=\"${CMAKE_INSTALL_FULL_DATADIR}/rh\"")
+install(FILES Atoms/pf_Kurucz.input Atoms/Hminus_bf.ecsv Atoms/gauntff.dat
+              Atoms/Barklem_spdata.dat Atoms/Barklem_pddata.dat
+              Atoms/Barklem_dfdata.dat
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/rh)
+
+# rh_geometry (Q-73, phase 5): the three geometries (src/geometry/plane1d,
+# cart2d, cart3d), with what the programs call of them (program.c of each
+# geometry, select.c: geometryprogram.h). One static library per geometry
+# (rh_geom1d, rh_geom2d, rh_geom3d), so that no archive has two members of
+# the same name (formal.c.o of each geometry), which `ar x` and Apple's
+# libtool do not handle; rh_geometry_select (select.c) uses all three; and
+# rh_geometry, an INTERFACE target, links them: what programs and tests
+# link. Their names
+# are per geometry (initRays_1D, initRays_2D, ...), so that they link into
+# one binary; the core reaches them only through rh->ops (geometryops.h),
+# which rhSelectGeometry sets from the topology, and so librh.a has no
+# reference to this library. The programs, tools and tests that use a
+# geometry link it; each program keeps its own main file.
+set(rh_geometry_plane1d anglequad bezier_1D feautrier formal hydrostat multiatmos
+  piecewise_1D program project riiplane)
+set(rh_geometry_cart2d anglequad bezier_2D formal geometry piecestokes_2D
+  piecewise_2D program project readatmos_xdr rii solvelong)
+set(rh_geometry_cart3d anglequad bezier_3D formal geometry piecestokes_3D
+  piecewise_3D program project readatmos_xdr rii solvelong)
+foreach(pair plane1d:rh_geom1d cart2d:rh_geom2d cart3d:rh_geom3d)
+  string(REPLACE ":" ";" pair ${pair})
+  list(GET pair 0 dir)
+  list(GET pair 1 lib)
+  set(sources)
+  foreach(name ${rh_geometry_${dir}})
+    list(APPEND sources ${RH_SRC}/geometry/${dir}/${name}.c)
+  endforeach()
+  add_library(${lib} STATIC ${sources})
+  target_include_directories(${lib} PUBLIC ${RH_SRC}/geometry PRIVATE ${RH_SRC}/program)
+  target_link_libraries(${lib} PUBLIC rh)
+endforeach()
+add_library(rh_geometry_select STATIC ${RH_SRC}/geometry/select.c)
+target_link_libraries(rh_geometry_select PUBLIC rh_geom1d rh_geom2d rh_geom3d)
+add_library(rh_geometry INTERFACE)
+target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
+
+# rh_io_geometry (Q-78 b): the output files of the geometries (geometry.out,
+# flux.out, the ASCII table of the 1-D ray mode), which the geometry libraries
+# above no longer write. One library per geometry (rh_io_geom1d, ...: the
+# writers use the geometry.h of their geometry, whose types clash, and their
+# names are per geometry), and rh_io_geometry (src/io/geomwriters.c), which
+# chooses by topology as select.c does and is what programs link, with
+# rh_io. They call the core; neither the core nor the geometries call them.
+set(rh_io_geom_plane1d writegeom_xdr writeflux_xdr writeraytable)
+set(rh_io_geom_cart2d writegeom_xdr writeflux_xdr)
+set(rh_io_geom_cart3d writegeom_xdr writeflux_xdr)
+foreach(pair plane1d:rh_io_geom1d cart2d:rh_io_geom2d cart3d:rh_io_geom3d)
+  string(REPLACE ":" ";" pair ${pair})
+  list(GET pair 0 dir)
+  list(GET pair 1 lib)
+  set(sources)
+  foreach(name ${rh_io_geom_${dir}})
+    list(APPEND sources ${RH_SRC}/geometry/${dir}/${name}.c)
+  endforeach()
+  add_library(${lib} STATIC ${sources})
+  target_link_libraries(${lib} PUBLIC rh_io)
+endforeach()
+add_library(rh_io_geometry STATIC ${RH_SRC}/io/geomwriters.c)
+target_link_libraries(rh_io_geometry PUBLIC rh_io_geom1d rh_io_geom2d rh_io_geom3d)
+
+# rh_program_main (Q-73 b): the main of rh (src/program/run.c: rhProgramMain,
+# rhRunProgram, ray.c). Program layer, so outside librh.a; it calls the geometries and
+# the file side, which it links, and the program side of src/program
+# (fatal.c, options.c, stop.c, signals.c), which every program that links it has
+# (rh_program with CLI).
+# rh_program_atmos (Q-74 c): the program's reading of the atmosphere and the
+# boundary radiation (src/program/atmosread.c: rh_io parses, the geometry's
+# build_atmos and assign_boundary build). Linked by rh_program_main and by the
+# test drivers that read an atmosphere (twosolves, stoptest).
+add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c)
+target_include_directories(rh_program_atmos PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
+target_link_libraries(rh_program_atmos PUBLIC rh_io)
+
+add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c ${RH_SRC}/program/outputrays.c)
+target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
+target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_fpetraps)
+
+# tomlc17 (third_party/tomlc17, unmodified, MIT): the TOML parser of
+# readtoml.c, built without the warning flags of RH and linked by rh_io only.
+add_library(tomlc17 STATIC third_party/tomlc17/tomlc17.c)
+target_include_directories(tomlc17 PUBLIC third_party/tomlc17)
+target_link_libraries(rh_io PRIVATE tomlc17)
+
+# rh_fpetraps (Q-79 b): the floating-point traps and their SIGFPE handler
+# (src/program/fpehandler.c), which the core does not have: the programs
+# (rh and the test drivers) call SetFPEtraps, so every program with a command
+# line links this library (rh_program CLI)
+add_library(rh_fpetraps STATIC ${RH_SRC}/program/fpehandler.c)
+target_include_directories(rh_fpetraps PRIVATE ${RH_SRC}/program)
+target_link_libraries(rh_fpetraps PUBLIC rh)
 if(RH_HAVE_FEENABLEEXCEPT)
-  set_property(SOURCE fpehandler.c APPEND PROPERTY COMPILE_DEFINITIONS
-               HAVE_FEENABLEEXCEPT)
+  set_property(SOURCE ${RH_SRC}/program/fpehandler.c APPEND PROPERTY
+               COMPILE_DEFINITIONS HAVE_FEENABLEEXCEPT)
 endif()
 if(RH_HAVE_EXECINFO_H)
-  set_property(SOURCE fpehandler.c APPEND PROPERTY COMPILE_DEFINITIONS
-               HAVE_EXECINFO_H)
+  set_property(SOURCE ${RH_SRC}/program/fpehandler.c APPEND PROPERTY
+               COMPILE_DEFINITIONS HAVE_EXECINFO_H)
 endif()
 
 # --- Programs --------------------------------------------------------------
 
-# rh_program(TARGET NAME SOURCES...): an executable called NAME in the
-# build directory of the current geometry (build/rhf1d/solveray, ...). It
-# is installed as INSTALL_NAME (default NAME), since several geometries
-# have programs of the same name.
+# rh_program(TARGET NAME [CLI] [NOINSTALL] [GEOMETRY] [MAIN] [ATMOS] SOURCES...): an executable
+# called NAME in the build directory of the current directory (rh: build/rh).
+# It is installed as INSTALL_NAME (default NAME); a test driver (NOINSTALL)
+# is not. GEOMETRY links rh_geometry (Q-73): the programs of the
+# geometries and the drivers that use one, not the tools. MAIN (Q-73 b) links
+# rh_program_main, the one main (it needs CLI and GEOMETRY). ATMOS links
+# rh_program_atmos (and so rh_io), for a driver that reads an atmosphere. Every program and
+# tool gets the program side of src/program (Q-60): fatal.c, the end of a run on an error, which librh.a does not contain;
+# with CLI also RH's command line (options.c, GNU options, Q-61) and the stop
+# request (stop.c, Q-52: the file STOP_RH, Q-79 b: signals, signals.c) and the floating-point traps
+# (rh_fpetraps).
+#
+# --version prints the version of RH and the `git describe` of the source
+# tree, written to rh_version.h in the build tree at every build (the target
+# rh_version, src/program/rh_version.cmake); the header changes only when
+# the version does, so an unchanged one rebuilds nothing.
+set(RH_GENERATED_DIR ${PROJECT_BINARY_DIR}/generated)
+find_package(Git QUIET)
+add_custom_target(rh_version ALL
+  COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
+          -DTEMPLATE=${RH_SRC}/program/rh_version.h.in
+          -DOUT=${RH_GENERATED_DIR}/rh_version.h -DVERSION=${PROJECT_VERSION}
+          -DGIT=${GIT_EXECUTABLE} -P ${RH_SRC}/program/rh_version.cmake
+  BYPRODUCTS ${RH_GENERATED_DIR}/rh_version.h
+  VERBATIM)
+
 function(rh_program target name)
-  cmake_parse_arguments(P "" "INSTALL_NAME" "" ${ARGN})
-  add_executable(${target} ${P_UNPARSED_ARGUMENTS})
+  cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY;MAIN;ATMOS" "INSTALL_NAME" "" ${ARGN})
+  set(program_sources ${RH_SRC}/program/fatal.c)
+  if(P_CLI)
+    list(APPEND program_sources ${RH_SRC}/program/options.c
+         ${RH_SRC}/program/stop.c ${RH_SRC}/program/signals.c)
+  endif()
+  add_executable(${target} ${P_UNPARSED_ARGUMENTS} ${program_sources})
+  if(P_CLI)
+    add_dependencies(${target} rh_version)
+  endif()
+  # MAIN brings rh_fpetraps, rh_geometry and rh_io_geometry with it (rh_io, too,
+  # below): a second mention of a static library makes Apple's ld warn
+  if(P_CLI AND NOT P_MAIN)
+    target_link_libraries(${target} PRIVATE rh_fpetraps)
+  endif()
   set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
-  target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-  target_link_libraries(${target} PRIVATE rh)
+  target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                             ${RH_SRC}/program ${RH_GENERATED_DIR})
+  if(NOT P_MAIN AND NOT P_ATMOS)
+    target_link_libraries(${target} PRIVATE rh_io)
+  endif()
+  if(P_ATMOS)
+    target_link_libraries(${target} PRIVATE rh_program_atmos)
+  endif()
+  if(P_GEOMETRY AND NOT P_MAIN)
+    target_link_libraries(${target} PRIVATE rh_geometry rh_io_geometry)
+  endif()
+  if(P_MAIN)
+    target_link_libraries(${target} PRIVATE rh_program_main)
+  endif()
   if(NOT P_INSTALL_NAME)
     set(P_INSTALL_NAME ${name})
   endif()
-  install(PROGRAMS $<TARGET_FILE:${target}> TYPE BIN RENAME ${P_INSTALL_NAME})
+  if(NOT P_NOINSTALL)
+    install(PROGRAMS $<TARGET_FILE:${target}> TYPE BIN RENAME ${P_INSTALL_NAME})
+  endif()
 endfunction()
 
-add_subdirectory(rhf1d)
-add_subdirectory(rhsc2d)
-add_subdirectory(rhsc3d)
-add_subdirectory(rhsphere)
+# The one program, build/rh (the target is rh_main: rh is the library)
+rh_program(rh_main rh CLI GEOMETRY MAIN ${RH_SRC}/program/rh.c)
+# The test driver of the ray state (Q-80 a, tests/e2e/ray_state.py): rh with rays
+# from the state of the run after it
+rh_program(rh_raystatetest raystatetest CLI NOINSTALL GEOMETRY MAIN ${RH_SRC}/program/raystatetest.c)
+# The two test drivers (twosolves, stoptest), in build/rhf1d
+add_subdirectory(src/geometry/plane1d rhf1d)
 if(RH_BUILD_TOOLS)
   add_subdirectory(tools)
 endif()
 
 # --- Smoke tests -----------------------------------------------------------
-# Each program, run where it finds no input, must fail cleanly with RH's
+# The program, run where it finds no input, must fail cleanly with RH's
 # own error message rather than crash. The physics regression suite is
 # tests/run_tests.py.
 
 enable_testing()
-foreach(prog rhf1d rhsc2d rhsc3d rhsphere)
+foreach(prog rh_main)
   add_test(NAME start_${prog} COMMAND ${prog}
            WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
   set_tests_properties(start_${prog} PROPERTIES
@@ -229,6 +425,48 @@ endforeach()
 # --- Unit tests --------------------------------------------------------------
 
 add_subdirectory(tests/unit)
+
+# librh.a ends no process (Q-60, Q-7): no undefined reference to exit and its
+# relatives, nor to the program side (src/program). abort is allowed
+# (RH_ASSERT, the checked allocators), and must be visible to nm, which is the
+# check's positive control.
+add_test(NAME librh_no_exit
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh>
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_no_exit.cmake)
+set_tests_properties(librh_no_exit PROPERTIES LABELS unit)
+
+# librh.a touches no file (Q-70, phase 5): no undefined reference to the
+# file-I/O functions (fopen, open, mmap, pread/pwrite, xdrstdio_create, ...,
+# with their glibc variants) except the (object, symbol) pairs of the
+# allow-list, which may only shrink. Same nm requirements as librh_no_exit.
+# A stale allow-list pair fails on Linux with GCC (where the list was made), and
+# is only reported elsewhere.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+  set(RH_STRICT_STALE ON)
+else()
+  set(RH_STRICT_STALE OFF)
+endif()
+add_test(NAME librh_no_files
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh>
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/librh_file_allowlist.txt
+                 -DSTRICT_STALE=${RH_STRICT_STALE}
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_no_files.cmake)
+set_tests_properties(librh_no_files PROPERTIES LABELS unit)
+
+# The geometry archives are core too for phase 5 (Q-74 c): the same check on each,
+# with its allow-list. POSITIVE is a symbol every geometry archive uses (nm cannot
+# see builtins; abort is not called by the geometries themselves). rh_geometry_select
+# (select.c) holds no file call and is not checked. MIN_SYMBOLS is only a floor
+# that shows nm read the archive: since Q-78 b (writers moved out) macOS nm lists
+# 46 to 48 symbols for the 1-D and 2-D archives (Linux about 200).
+foreach(g 1d 2d 3d)
+  add_test(NAME geom${g}_no_files
+           COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh_geom${g}>
+                   -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/geom${g}_file_allowlist.txt
+                   -DSTRICT_STALE=${RH_STRICT_STALE} -DPOSITIVE=Fail -DMIN_SYMBOLS=20
+                   -P ${PROJECT_SOURCE_DIR}/tests/check_no_files.cmake)
+  set_tests_properties(geom${g}_no_files PROPERTIES LABELS unit)
+endforeach()
 
 # --- End-to-end tests ---------------------------------------------------------
 # Whole runs of the programs on problems with exact properties (label
@@ -248,50 +486,65 @@ if(Python3_Interpreter_FOUND)
       LABELS e2e TIMEOUT 900
       ENVIRONMENT TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
   endfunction()
-  rh_add_e2e(stokes_1d stokes_1d
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(prd_hybrid prd_hybrid
-      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
-      --rhsc3d $<TARGET_FILE:rhsc3d>)
-  rh_add_e2e(solver_g solver_g
-      --rhf1d $<TARGET_FILE:rhf1d> --gcheck1d $<TARGET_FILE:rhf1d_gcheck>
-      --gcheck2d $<TARGET_FILE:rhsc2d_gcheck>)
-  rh_add_e2e(solver_anderson solver_anderson
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(convergence_report convergence_report
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(solver_default solver_default
-      --rhf1d $<TARGET_FILE:rhf1d> --rhsphere $<TARGET_FILE:rhsphere>
-      --rhsc2d $<TARGET_FILE:rhsc2d> --rhsc3d $<TARGET_FILE:rhsc3d>)
-  rh_add_e2e(solveray_cosines solveray_cosines
-      --rhsc2d $<TARGET_FILE:rhsc2d>
-      --solveray2d $<TARGET_FILE:rhsc2d_solveray>
-      --solveray3d $<TARGET_FILE:rhsc3d_solveray>)
-  rh_add_e2e(solver_newton solver_newton
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(solver_ng_restart solver_ng_restart
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(hydrostatic_final hydrostatic_final
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(pops_file pops_file
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(passive_atoms passive_atoms
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(kurucz_zeeman kurucz_zeeman
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(molecules_input molecules_input
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(active_molecules active_molecules
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(opacity_fudge opacity_fudge
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(kurucz_vdw kurucz_vdw
-      --rhf1d $<TARGET_FILE:rhf1d>)
-  rh_add_e2e(eddington_2d eddington_2d
-      --rhf1d $<TARGET_FILE:rhf1d> --rhsc2d $<TARGET_FILE:rhsc2d>
-      --solveray2d $<TARGET_FILE:rhsc2d_solveray>
-      --chartflow2d $<TARGET_FILE:rhsc2d_chartflow>
-      --rhsc3d $<TARGET_FILE:rhsc3d>)
+  rh_add_e2e(stokes_1d stokes_1d --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(prd_hybrid prd_hybrid --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_g solver_g --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_anderson solver_anderson --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(convergence_report convergence_report --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_default solver_default --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solveray_cosines solveray_cosines --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_newton solver_newton --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_ng_restart solver_ng_restart --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(hydrostatic_final hydrostatic_final --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(pops_file pops_file --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(background_reuse background_reuse --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(background_layout background_layout --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(background_store background_store --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(passive_atoms passive_atoms --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(kurucz_zeeman kurucz_zeeman --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(molecules_input molecules_input --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(active_molecules active_molecules --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(formal_failure formal_failure --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(cli_options cli_options --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(solver_failure_2d solver_failure_2d --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(stop_path stop_path
+      --stoptest $<TARGET_FILE:rhf1d_stoptest>)
+  rh_add_e2e(two_solves two_solves
+      --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(jgas_buffer jgas_buffer --twosolves $<TARGET_FILE:rhf1d_twosolves>)
+  rh_add_e2e(restart_files restart_files
+      --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(kurucz_vdw kurucz_vdw --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(ray_imu ray_imu --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(ray_state ray_state
+      --rh $<TARGET_FILE:rh_main> --raystate $<TARGET_FILE:rh_raystatetest>)
+  rh_add_e2e(output_rays output_rays --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(run_stats run_stats --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(signals signals --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(output_writers output_writers
+      --rh $<TARGET_FILE:rh_main> --twosolves $<TARGET_FILE:rhf1d_twosolves>)
+  # The 3-D runs take about 50 s each; under a sanitizer the test keeps the
+  # 3-D case at the level of the configuration (--config-only-3d)
+  set(rh_program_args)
+  if(RH_SANITIZE)
+    set(rh_program_args --config-only-3d)
+  endif()
+  rh_add_e2e(rh_program rh_program
+      --rh $<TARGET_FILE:rh_main> ${rh_program_args})
+  rh_add_e2e(help_text help_text --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(toml_equivalence toml_equivalence --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(show_config show_config --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(convert convert --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(toml_errors toml_errors --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(data_tables data_tables --rh $<TARGET_FILE:rh_main>
+             --build-dir ${PROJECT_BINARY_DIR})
+  rh_add_e2e(eddington eddington --rh $<TARGET_FILE:rh_main>)
+
+  if(RH_BUILD_TOOLS)
+    rh_add_e2e(waveinfo waveinfo
+        --waveinfo $<TARGET_FILE:waveinfo>)
+  endif()
 
   # The readers and comparisons of tests/rhtest, on synthetic files
   add_test(NAME unit_rhtest

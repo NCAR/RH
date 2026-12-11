@@ -10,18 +10,35 @@ from . import keywords
 
 # Exit statuses of the RH programs (error.h): 0, RH_EXIT_NOT_CONVERGED = 1
 # (the run ended but not converged, expected when a test stops after a few
-# iterations), RH_EXIT_FATAL = 70 (a fatal error, after its message), above
-# 128 a signal. run_tests.py accepts every flag combination 0-63; the e2e
-# tests have only these two and say so.
+# iterations), RH_EXIT_USAGE = 64 (a usage error of the command line, Q-61),
+# RH_EXIT_FATAL = 70 (a fatal error, after its message), above 128 a signal.
+# run_tests.py accepts every flag combination 0-63; the e2e tests of runs
+# expect 0 or 1 (RAN), those of failures 70, cli_options also 64.
 EXIT_OK = 0
 EXIT_NOT_CONVERGED = 1
+EXIT_USAGE = 64
 EXIT_FATAL = 70
 RAN = (EXIT_OK, EXIT_NOT_CONVERGED)     # the run went to its end
 
 
 def template(src, geom):
-    """The shipped example of a geometry, e.g. template(src, "rhf1d")."""
-    return os.path.join(src, geom, "run")
+    """The shipped example of a geometry, e.g. template(src, "rhf1d"):
+    examples/rhf1d since the source layout of Q-40, rhf1d/run in older
+    trees (a baseline or reference tree of run_stress.py)."""
+    d = os.path.join(src, "examples", geom)
+    old = os.path.join(src, geom, "run")
+    return old if not os.path.isdir(d) and os.path.isdir(old) else d
+
+
+# The modification time of the atmosphere file goes into the atmosphere ID that
+# the programs write (atmos.out, brs.out, pops.*.out): the atmosphere files that
+# the harness generates get this one, so that runs of different times agree.
+FIXED_MTIME = 1000000000        # 2001-09-09
+
+
+def fix_mtime(path):
+    """Set the access and modification time of path to FIXED_MTIME."""
+    os.utime(path, (FIXED_MTIME, FIXED_MTIME))
 
 
 def _remove(d):
@@ -113,12 +130,14 @@ def _result(program, d, returncode, out, log, timed_out):
 
 
 def execute(program, d, args=(), timeout=600, log="out.log"):
-    """Run program in the directory d, its output (stdout and stderr merged)
+    """Run program in the directory d (a cli.Prog: with its --geometry and
+    --mode arguments in front of args), its output (stdout and stderr merged)
     in d/<log> (not written with log=None). A timeout (seconds, None for
     none) ends the test."""
+    prefix = getattr(program, "prefix", ())
     program = os.path.abspath(program)
     try:
-        r = subprocess.run([program, *args], cwd=d, stdout=subprocess.PIPE,
+        r = subprocess.run([program, *prefix, *args], cwd=d, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return _result(program, d, None, "", log, True)
@@ -131,8 +150,9 @@ def execute_streaming(program, d, args=(), timeout=600, log="out.log", on_line=N
     given point of the run. The timeout (seconds, None for none) kills the
     program; whatever ends the loop (an exception in on_line included), the
     timer is cancelled and the program does not outlive the call."""
+    prefix = getattr(program, "prefix", ())
     program = os.path.abspath(program)
-    proc = subprocess.Popen([program, *args], cwd=d, stdout=subprocess.PIPE,
+    proc = subprocess.Popen([program, *prefix, *args], cwd=d, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
     timed_out = threading.Event()
 
@@ -192,7 +212,7 @@ def have_time():
     return os.access(TIME, os.X_OK)
 
 
-def execute_to_log(program, d, log="log.log", env=None, time_file="time.txt"):
+def execute_to_log(program, d, log="log.log", env=None, time_file="time.txt", args=()):
     """Run program in the directory d with stdout and stderr in d/<log>, as
     `cd d && /usr/bin/time -v -o time.txt program > log 2>&1`, and return the
     exit status as a shell reports it (128 + signal). The peak memory and the
@@ -202,9 +222,11 @@ def execute_to_log(program, d, log="log.log", env=None, time_file="time.txt"):
     its parent at the fork, and in a vfork child at the parent's high-water
     mark, so a Python process that has read a spectrum would put a floor of
     tens of MB under every measurement. env: the environment (default: this
-    one)."""
+    one). args: the command line arguments."""
+    prefix = getattr(program, "prefix", ())
     program = os.path.abspath(program)
     cmd = [TIME, TIME_FLAG, "-o", time_file, program] if time_file and have_time() else [program]
+    cmd = cmd + list(prefix) + list(args)
     with open(os.path.join(d, log), "wb") as f:
         return shell_status(subprocess.call(cmd, cwd=d, stdout=f, stderr=subprocess.STDOUT,
                                             env=env))

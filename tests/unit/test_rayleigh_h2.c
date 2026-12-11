@@ -24,8 +24,7 @@
 #include "background.h"
 #include "constant.h"
 #include "check.h"
-
-extern Atmosphere atmos;
+#include "state.h"
 
 #define NT 21
 
@@ -43,7 +42,7 @@ static double sigma_at(double lambda)
 {
 	double s = -1.0;
 
-	CHECK(Rayleigh_H2(lambda, &s), "Rayleigh_H2 FALSE at %g nm", lambda);
+	CHECK(Rayleigh_H2(rh, lambda, &s), "Rayleigh_H2 FALSE at %g nm", lambda);
 	return s / MEGABARN_TO_M2; /* n(H2) = 1 */
 }
 
@@ -53,9 +52,9 @@ int main(void)
 	double   nH2 = 1.0, prev = HUGE_VAL, worst_lin = 0.0, s;
 	int      ok_mono = 1;
 
-	H2.n         = &nH2;
-	atmos.H2     = &H2;
-	atmos.Nspace = 1;
+	moleculeState(rh, &H2)->n = &nH2;
+	rh->model.H2              = &H2;
+	rh->atmos.Nspace          = 1;
 
 	for (int i = 0; i < NT; i++)
 		CHECK_CLOSE(sigma_at(lam[i]), sig[i], 1.0e-12, 0.0, "node %g nm", lam[i]);
@@ -81,7 +80,7 @@ int main(void)
 		  above / sig[NT - 1]);
 
 	s = -1.0;
-	CHECK(!Rayleigh_H2(121.0, &s) && s == -1.0, "below 121.57 nm");
+	CHECK(!Rayleigh_H2(rh, 121.0, &s) && s == -1.0, "below 121.57 nm");
 
 	return check_summary("test_rayleigh_h2");
 }

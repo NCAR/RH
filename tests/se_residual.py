@@ -31,7 +31,7 @@ After convergence they should be of the order of ITER_LIMIT or less: the
 iteration may take any path, but its end point must satisfy the plain rate
 equations with the radiation field the populations produce (B-6).
 
-What the rates are: those of the final sweep after Iterate() (rhf1d.c and
+What the rates are: those of the final sweep after Iterate() (rhRunProgram, src/program/run.c, and
 friends), a formal solution with the populations fixed and no operator,
 with the background-scattering J iterated up to N_MAX_SCATTER times (to
 ITER_LIMIT) and the PRD rho carried over from the last iteration (not

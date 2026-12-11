@@ -1,0 +1,619 @@
+/* ------- file: -------------------------- twosolves.c -------------
+
+	   Test driver of two solves in one process (Q-62, phase 4 of the
+	   library track, docs/LIBRARY.md 6.3; tests/e2e/two_solves.py).
+	   Not installed.
+
+	   --------------------------                      ----------RH-- */
+
+/* --- The rhf1d sequence (rhf1d.c: the same calls in the same order,
+	   the same output files) run twice in one process. The mode is
+	   given by the environment variable RH_TWO_SOLVES:
+
+	   fresh  two RHState instances: the whole sequence in each
+	   solve  one instance: the whole sequence, then the solve again on
+			  the same atmosphere (initSolution, initScatter, Iterate and
+			  the final formal solution and output)
+	   atmos  one instance: the whole sequence, then the atmosphere read
+			  again and everything that depends on it (MULTIatmos ..
+			  getProfiles), then the solve and the output
+	   other  as atmos, with another atmosphere: RH_TWO_SOLVES_ATMOS
+			  names its file and RH_TWO_SOLVES_STOKES its magnetic field
+			  (or "none"), which replace ATMOS_FILE and STOKES_INPUT of
+			  the keyword file for the second run (an inversion's next
+			  column)
+	   background  one instance: the whole sequence, then Background()
+			  once more on the same atmosphere and nothing else; its
+			  files (background.dat, brs.out, metals.out, molecules.out)
+			  are compared with rhf1d's. Before Q-64 the second
+			  Background() used the passive atoms the first had freed;
+			  since Q-64 all but molecules.out are identical, which differs
+			  at rounding level (hydrogen's populations from the atmosphere
+			  are scaled in place by the first chemical equilibrium; Q-65,
+			  Q-67)
+
+	   The environment variable RH_TWO_SOLVES_STORE=memory gives each
+	   state the memory store of the background (Q-75 a2) and of the PRD
+	   weights (Q-76 b) and of Imu (Q-76 c) instead of the file store: the keyword front end
+	   has no way to ask for it.
+
+	   The environment variable RH_TWO_SOLVES_OMIT (J, J20 or Imu) makes the
+	   driver a client that attaches less than initSolution needs for a
+	   restart: after rhReadRestart it drops the J, the J20 (BACKGROUND_
+	   POLARIZATION) or the filled mark of the Imu in memory, and
+	   initSolution must stop with RH_E_STATE (tests/e2e/restart_files.py).
+
+	   In the modes solve, atmos and other the model is kept: the second
+	   run does not read the atoms and molecules again or sort the
+	   wavelengths (readAtomicModels, readMolecularModels, SortLambda),
+	   on purpose. The driver leaves out rhf1d's timers (stageTimer,
+	   run statistics), which change no compared file; it sets the
+	   floating-point traps after setOptions in each run, as rhf1d does.
+
+	   After run N (1, 2) every file in the working directory that the
+	   run created or changed (size, modification or status-change time,
+	   inode) is copied to runN/; the files stay where they are, so the
+	   second run sees what the first left behind, as a client working
+	   in one directory would. One exception: before run 2 the driver
+	   removes the J file and J20, because writeJ opens them
+	   without truncating, so a shorter or partial J of run 2 would keep
+	   run 1's tail and still compare equal (B-97, #700).
+
+	   The driver's lines go to stderr, as RH's log does, so they keep
+	   their place in the log: "twosolves: run N: solve" before the
+	   solve, and after the run's output and its work statistics
+	   (printWork) "twosolves: run N: end, status S" with the run's exit
+	   status (ExitStatus) and "twosolves: run N: heap in use B bytes":
+	   in a build with AddressSanitizer the bytes its allocator counts as
+	   held by the program, exact; elsewhere glibc's mallinfo2 or
+	   mallinfo, which counts chunks, not the bytes asked for, and
+	   differs by up to a few kB between two runs that hold the same
+	   bytes by ASan's count; "unknown" without either. Before run 1 it
+	   reports "twosolves: heap before run 1: B bytes (C)", C the counter
+	   (asan, glibc), and at the end, after freeing everything (freeRun,
+	   freeGeometry, freeGrid, freeTables, Q-68), "twosolves: heap after free: B
+	   bytes (C)"; then it clears both
+	   states, so that LeakSanitizer reports whatever the free path
+	   missed. In mode fresh the first instance is freed before the
+	   second runs, so that the second starts from the same heap. The command
+	   line is that of rhf1d. Exit status: that of the second run, 70
+	   through ExitOnError on an error, 64 on a usage error of the
+	   command line or of RH_TWO_SOLVES.
+	   --                                              -------------- */
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define TWOSOLVES_ASAN 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+#define TWOSOLVES_ASAN 1
+#endif
+#if defined(TWOSOLVES_ASAN)
+size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_interface.h> */
+#define HEAP_COUNTER "asan"
+#elif defined(__GLIBC__)
+#include <malloc.h>
+#define HEAP_COUNTER "glibc"
+#else
+#define HEAP_COUNTER "none"
+#endif
+
+#include "rh.h"
+#include "atom.h"
+#include "atmos.h"
+#include "geometry.h"
+#include "geometryprogram.h"
+#include "spectrum.h"
+#include "background.h"
+#include "statistics.h"
+#include "error.h"
+#include "program.h"
+#include "inputs.h"
+#include "xdr.h"
+#include "state.h"
+#include "atmosio.h"
+#include "geomwriters.h"
+#include "outputpath.h"
+#include "atmosread.h"
+
+/* --- Two instances, for the mode fresh --          -------------- */
+
+static Grid                   grid_a, grid_b;
+static Geometry               geometry_a, geometry_b;
+static RHState                state_a = RH_STATE_INIT(ONE_D_PLANE, &grid_a, &geometry_a);
+static RHState                state_b = RH_STATE_INIT(ONE_D_PLANE, &grid_b, &geometry_b);
+static const GeometryProgram *gp;     /* of the topology of rh (rhSelectGeometry) */
+static AtmosReader            reader; /* the atmosphere file between the atmosphere and the boundary (Q-74 c) */
+
+/* --- The files of the working directory before a run -- ---------- */
+
+#define TS_MAX_FILES 512
+
+typedef struct {
+	char      name[256];
+	off_t     size;
+	ino_t     ino;
+	long long mtime_ns, ctime_ns;
+} FileStamp;
+
+static FileStamp before[TS_MAX_FILES];
+static int       Nbefore;
+
+/* ------- begin -------------------------- stampOf.c --------------- */
+
+static void stampOf(const char *name, const struct stat *st, FileStamp *fs)
+{
+	snprintf(fs->name, sizeof(fs->name), "%s", name);
+	fs->size = st->st_size;
+	fs->ino  = st->st_ino;
+#if defined(__APPLE__)
+	fs->mtime_ns = st->st_mtimespec.tv_sec * 1000000000LL + st->st_mtimespec.tv_nsec;
+	fs->ctime_ns = st->st_ctimespec.tv_sec * 1000000000LL + st->st_ctimespec.tv_nsec;
+#else
+	fs->mtime_ns = st->st_mtim.tv_sec * 1000000000LL + st->st_mtim.tv_nsec;
+	fs->ctime_ns = st->st_ctim.tv_sec * 1000000000LL + st->st_ctim.tv_nsec;
+#endif
+}
+/* ------- end ---------------------------- stampOf.c --------------- */
+
+/* ------- begin -------------------------- snapshot.c -------------- */
+
+static void snapshot(void)
+{
+	DIR           *dir = opendir(".");
+	struct dirent *e;
+	struct stat    st;
+
+	Nbefore = 0;
+	if (dir == NULL) {
+		perror("twosolves: opendir");
+		exit(EXIT_FAILURE);
+	}
+	while ((e = readdir(dir)) != NULL) {
+		if (stat(e->d_name, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+		if (Nbefore == TS_MAX_FILES) {
+			fprintf(stderr, "twosolves: more than %d files in the directory\n", TS_MAX_FILES);
+			exit(EXIT_FAILURE);
+		}
+		stampOf(e->d_name, &st, &before[Nbefore++]);
+	}
+	closedir(dir);
+}
+/* ------- end ---------------------------- snapshot.c -------------- */
+
+/* ------- begin -------------------------- copyFile.c -------------- */
+
+static void copyFile(const char *from, const char *to)
+{
+	FILE  *in = fopen(from, "rb"), *out = fopen(to, "wb");
+	char   buffer[65536];
+	size_t n;
+
+	if (in == NULL || out == NULL) {
+		fprintf(stderr, "twosolves: cannot copy %s to %s: %s\n", from, to, strerror(errno));
+		exit(EXIT_FAILURE);
+	}
+	while ((n = fread(buffer, 1, sizeof(buffer), in)) > 0) {
+		if (fwrite(buffer, 1, n, out) != n) {
+			fprintf(stderr, "twosolves: write error on %s\n", to);
+			exit(EXIT_FAILURE);
+		}
+	}
+	if (ferror(in) || fclose(out) != 0) {
+		fprintf(stderr, "twosolves: cannot copy %s to %s\n", from, to);
+		exit(EXIT_FAILURE);
+	}
+	fclose(in);
+}
+/* ------- end ---------------------------- copyFile.c -------------- */
+
+/* ------- begin -------------------------- keepOutput.c ------------ */
+
+static void keepOutput(int run)
+{
+	/* --- Copy the files the run created or changed to run<run>/ -- */
+
+	char           dirname[16], to[512];
+	DIR           *dir;
+	struct dirent *e;
+	struct stat    st;
+	FileStamp      now;
+	int            n, changed, Ncopied = 0;
+
+	snprintf(dirname, sizeof(dirname), "run%d", run);
+	if (mkdir(dirname, 0755) != 0 && errno != EEXIST) {
+		perror("twosolves: mkdir");
+		exit(EXIT_FAILURE);
+	}
+	if ((dir = opendir(".")) == NULL) {
+		perror("twosolves: opendir");
+		exit(EXIT_FAILURE);
+	}
+	while ((e = readdir(dir)) != NULL) {
+		if (stat(e->d_name, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+		stampOf(e->d_name, &st, &now);
+		changed = TRUE;
+		for (n = 0; n < Nbefore; n++) {
+			if (!strcmp(before[n].name, now.name)) {
+				changed = before[n].size != now.size || before[n].ino != now.ino ||
+						  before[n].mtime_ns != now.mtime_ns ||
+						  before[n].ctime_ns != now.ctime_ns;
+				break;
+			}
+		}
+		if (!changed) continue;
+		snprintf(to, sizeof(to), "%s/%s", dirname, e->d_name);
+		copyFile(e->d_name, to);
+		Ncopied++;
+	}
+	closedir(dir);
+	fprintf(stderr, "twosolves: run %d: %d files written, copied to %s/\n", run, Ncopied,
+			dirname);
+}
+/* ------- end ---------------------------- keepOutput.c ------------ */
+
+/* ------- begin -------------------------- reportHeap.c ------------ */
+
+static long heapInUse(void)
+{
+	/* --- Under ASan its allocator counts the bytes the program holds
+		   (mallinfo reads 0 there); otherwise glibc's, which also
+		   holds libc's own per-thread caches --         -------------- */
+
+#if defined(TWOSOLVES_ASAN)
+	return (long) __sanitizer_get_current_allocated_bytes();
+#elif defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+	struct mallinfo2 mi = mallinfo2();
+
+	return (long) (mi.uordblks + mi.hblkhd);
+#elif defined(__GLIBC__)
+	struct mallinfo mi = mallinfo();
+
+	return (long) ((size_t) (unsigned int) mi.uordblks + (size_t) (unsigned int) mi.hblkhd);
+#else
+	return -1;
+#endif
+}
+
+static void reportHeap(int run)
+{
+	long heap = heapInUse();
+
+	if (heap < 0)
+		fprintf(stderr, "twosolves: run %d: heap in use unknown\n", run);
+	else
+		fprintf(stderr, "twosolves: run %d: heap in use %ld bytes\n", run, heap);
+}
+
+static void reportHeapAt(const char *when)
+{
+	long heap = heapInUse();
+
+	if (heap >= 0) fprintf(stderr, "twosolves: heap %s: %ld bytes (%s)\n", when, heap, HEAP_COUNTER);
+}
+
+static void freeAll(RHState *rh)
+{
+	atmosReaderClose(&reader);
+	gp->free_geometry(rh, rh->solver.geometry);
+	gp->free_grid(rh);
+	freeRun(rh);
+}
+/* ------- end ---------------------------- reportHeap.c ------------ */
+
+/* ------- begin -------------------------- readAtmosphere.c -------- */
+
+static void readAtmosphere(RHState *rh)
+{
+	ExitOnError(rh, rhReadAtmosphere(rh, gp, &reader)); /* parsed, built, NON_ICE decoded (Q-74 b, c) */
+	if (rh->atmos.Stokes) gp->Bproject(rh);
+}
+/* ------- end ---------------------------- readAtmosphere.c -------- */
+
+/* ------- begin -------------------------- prepareAtmosphere.c ----- */
+
+static void prepareAtmosphere(RHState *rh)
+{
+	/* --- What rhf1d does after the models and the wavelengths -- --- */
+
+	bool_t analyze, equilibria_only;
+
+	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
+	ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
+	ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
+	ExitOnError(rh, getProfiles(rh));
+}
+/* ------- end ---------------------------- prepareAtmosphere.c ----- */
+
+/* ------- begin -------------------------- omitRestart.c ----------- */
+
+static void omitRestart(RHState *rh)
+{
+	/* --- A client that forgot to attach what a restart needs (Q-77 b
+		   review): what rhReadRestart attached is dropped -- -------- */
+
+	const char *what = getenv("RH_TWO_SOLVES_OMIT");
+
+	if (what == NULL) return;
+	if (!strcmp(what, "J"))
+		freeMatrixClear(rh, (void ***) &rh->solver.radiation.J_restart);
+	else if (!strcmp(what, "J20"))
+		freeMatrixClear(rh, (void ***) &rh->solver.radiation.J20_restart);
+	else if (!strcmp(what, "Imu"))
+		rh->solver.radiation.imu_restored = FALSE;
+	else {
+		fprintf(stderr, "twosolves: RH_TWO_SOLVES_OMIT must be J, J20 or Imu\n");
+		exit(RH_EXIT_USAGE);
+	}
+}
+/* ------- end ---------------------------- omitRestart.c ----------- */
+
+/* ------- begin -------------------------- writersWanted.c -------- */
+
+static bool_t writersWanted(void)
+{
+	/* --- RH_TWO_SOLVES_WRITERS=none: a library client that attaches no
+		   writer and writes no file itself (Q-78 a, tests/e2e/
+		   output_writers.py) -- --------------------------------- */
+
+	const char *what = getenv("RH_TWO_SOLVES_WRITERS");
+
+	return what == NULL || strcmp(what, "none") != 0;
+}
+/* ------- end ---------------------------- writersWanted.c -------- */
+
+/* ------- begin -------------------------- solveAndWrite.c --------- */
+
+static void solveAndWrite(RHState *rh, int run)
+{
+	/* --- rhf1d from initSolution to the end: the solve, the final
+		   formal solution(s) and every output file, in rhf1d's order -- */
+
+	int       niter, nact;
+	double    deltaJ;
+	Atom     *atom;
+	Molecule *molecule;
+
+	fprintf(stderr, "twosolves: run %d: solve\n", run);
+	if (run > 1) ExitOnError(rh, rhRereadPopsRestart(rh)); /* run 1 rewrote the files of the ACTIVE atoms */
+	ExitOnError(rh, rhReadRestart(rh));
+	omitRestart(rh);
+	ExitOnError(rh, initSolution(rh));
+	ExitOnError(rh, rhReadRadrateRestart(rh));
+	ExitOnError(rh, initScatter(rh));
+	ExitOnError(rh, Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit));
+	ExitOnError(rh, adjustStokesMode(rh));
+
+	niter = 0;
+	while (niter < rh->model.input.NmaxScatter) {
+		ExitOnError(rh, solveSpectrum(rh, FALSE, FALSE, &deltaJ));
+		if (!rh->model.input.backgr_pol && deltaJ <= rh->model.input.iterLimit) break;
+		niter++;
+	}
+	if (rh->model.hydrostatic) {
+		rh->solver.geometry->grid->scale = COLUMN_MASS;
+		ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
+	}
+	if (writersWanted()) {
+		ExitOnError(rh, writeInput(rh));
+		ExitOnError(rh, writeAtmos(rh));
+		ExitOnError(rh, rhWriteGeometry(rh));
+		ExitOnError(rh, writeSpectrum(rh));
+		ExitOnError(rh, writeJ(rh));
+		ExitOnError(rh, jgasWrite(rh));
+		ExitOnError(rh, rhWriteFlux(rh, FLUX_DOT_OUT));
+
+		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
+			atom = rh->model.activeatoms[nact];
+			ExitOnError(rh, writeAtom(rh, atom));
+			ExitOnError(rh, writePopulations(rh, atom));
+			ExitOnError(rh, writeRadRate(rh, atom));
+			ExitOnError(rh, writeCollisionRate(rh, atom));
+			ExitOnError(rh, writeDamping(rh, atom));
+		}
+		for (nact = 0; nact < rh->model.Nactivemol; nact++) {
+			molecule = rh->model.activemols[nact];
+			ExitOnError(rh, writeMolPops(rh, molecule));
+		}
+		ExitOnError(rh, writeOpacity(rh));
+	}
+	printWork(rh);
+}
+/* ------- end ---------------------------- solveAndWrite.c --------- */
+
+/* ------- begin -------------------------- wholeRun.c -------------- */
+
+static void wholeRun(RHState *rh, int argc, char *argv[], int run)
+{
+	/* --- The rhf1d sequence from the command line to the output -- - */
+
+	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
+	SetFPEtraps(rh);
+	ExitOnError(rh, readInput(rh));
+	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
+	rh->solver.radiation.updateJ = TRUE;
+	if (getenv("RH_TWO_SOLVES_STORE") != NULL && !strcmp(getenv("RH_TWO_SOLVES_STORE"), "memory")) {
+		rh->model.input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
+		rh->model.input.prd_store        = PRD_STORE_MEMORY;
+		rh->model.input.imu_store        = IMU_STORE_MEMORY;
+		rh->model.input.outputBRS        = FALSE; /* no index copy either (the TOML default, Q-78 c) */
+	}
+
+	ExitOnError(rh, rhReadData(rh));
+	ExitOnError(rh, rhAttachStores(rh));
+	if (writersWanted()) ExitOnError(rh, rhAttachAnalysisWriter(rh));
+	ExitOnError(rh, gp->init_rays(rh));
+	ExitOnError(rh, readAbundance(rh));
+	readAtmosphere(rh);
+	ExitOnError(rh, rhReadPopsRestart(rh));
+	ExitOnError(rh, readAtomicModels(rh));
+	ExitOnError(rh, readMolecularModels(rh));
+	ExitOnError(rh, SortLambda(rh));
+	prepareAtmosphere(rh);
+	solveAndWrite(rh, run);
+	atmosReaderClose(&reader);
+}
+/* ------- end ---------------------------- wholeRun.c -------------- */
+
+/* ------- begin -------------------------- removeJ.c --------------- */
+
+static void removeJ(RHState *rh)
+{
+	/* --- Before run 2: J and J20 are opened without O_TRUNC by
+		   writeJ (B-97, #700), so run 1's files would hide a
+		   shorter or partial J of run 2 -- ------------------------ */
+
+	char pathJ[OUTPUT_PATH_LENGTH], pathJ20[OUTPUT_PATH_LENGTH], pathJgas[OUTPUT_PATH_LENGTH];
+
+	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->model.input.JFile, pathJ, sizeof(pathJ)));
+	ExitOnError(rh, rhJ20Path(rh, "removeJ", pathJ, pathJ20, sizeof(pathJ20)));
+	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->model.input.JgasFile, pathJgas, sizeof(pathJgas)));
+	if (rh->model.input.JFile[0] != '\0' && remove(pathJ) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJ, strerror(errno));
+		exit(EXIT_FAILURE);
+	}
+	if (remove(pathJ20) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJ20, strerror(errno));
+		exit(EXIT_FAILURE);
+	}
+
+	/* --- And the Jgas.dat run 1 wrote (PRD_ANGLE_APPROX), which run
+		   2 would read as rhf1d does in a directory that has one
+		   (restartJgas, Q-67), and Imu.dat (PRD_ANGLE_DEP), opened
+		   without O_TRUNC as well (B-99, #712) -- --------------- */
+
+	if (rh->model.input.JgasFile[0] != '\0' && remove(pathJgas) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJgas, strerror(errno));
+		exit(EXIT_FAILURE);
+	}
+	if (remove(IMU_FILENAME) != 0 && errno != ENOENT) {
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", IMU_FILENAME, strerror(errno));
+		exit(EXIT_FAILURE);
+	}
+}
+/* ------- end ---------------------------- removeJ.c --------------- */
+
+/* ------- begin -------------------------- endRun.c ---------------- */
+
+static bool_t fd0_at_start = FALSE;
+
+static void endRun(RHState *rh, int run)
+{
+	int fd = (rh->solver.background.store != NULL && !strcmp(rh->solver.background.store->ops->name, "file"))
+				 ? fileStoreFd(rh->solver.background.store)
+				 : -1;
+
+	keepOutput(run);
+
+	/* --- The descriptors of the process stay its own (B-110, Q-75): the
+		   background file of this state is on a descriptor above 2, and
+		   standard input, if it was open at the start, still is. A state
+		   that closed another one's descriptor 0 shows here -- ------ */
+
+	fprintf(stderr, "twosolves: run %d: descriptor 0 %s, background file on descriptor %d\n", run,
+			(fcntl(0, F_GETFD) != -1) ? "open" : "closed", fd);
+	fprintf(stderr, "twosolves: run %d: end, status %d\n", run, ExitStatus(rh));
+	reportHeap(run);
+}
+/* ------- end ---------------------------- endRun.c ---------------- */
+
+/* ------- begin -------------------------- setFile.c --------------- */
+
+static void setFile(char *field, const char *variable)
+{
+	const char *value = getenv(variable);
+
+	if (value == NULL || strlen(value) >= MAX_VALUE_LENGTH) {
+		fprintf(stderr, "twosolves: mode other needs %s (a file name shorter than %d)\n",
+				variable, MAX_VALUE_LENGTH);
+		exit(RH_EXIT_USAGE);
+	}
+	strcpy(field, value);
+}
+/* ------- end ---------------------------- setFile.c --------------- */
+
+/* ------- begin -------------------------- twosolves.c ------------- */
+
+int main(int argc, char *argv[])
+{
+	const char *mode = getenv("RH_TWO_SOLVES");
+	RHState    *rh   = &state_a;
+
+	if (mode == NULL || (strcmp(mode, "fresh") && strcmp(mode, "solve") &&
+						 strcmp(mode, "atmos") && strcmp(mode, "other") &&
+						 strcmp(mode, "background"))) {
+		fprintf(stderr, "twosolves: RH_TWO_SOLVES must be fresh, solve, atmos, other or"
+						" background\n");
+		return RH_EXIT_USAGE;
+	}
+	fprintf(stderr, "twosolves: mode %s\n", mode);
+	fd0_at_start = (fcntl(0, F_GETFD) != -1);
+	fprintf(stderr, "twosolves: descriptor 0 %s at the start\n", fd0_at_start ? "open" : "closed");
+	reportHeapAt("before run 1");
+	ExitOnError(&state_a, rhSelectGeometry(&state_a, &gp));
+	ExitOnError(&state_b, rhSelectGeometry(&state_b, &gp));
+	gp->link_geometry(&state_a);
+	gp->link_geometry(&state_b);
+	atmosReaderInit(&reader);
+
+	/* --- Run 1: rhf1d --                               -------------- */
+
+	snapshot();
+	wholeRun(rh, argc, argv, 1);
+	endRun(rh, 1);
+
+	/* --- Run 2 --                                      -------------- */
+
+	removeJ(rh);
+	snapshot();
+	if (!strcmp(mode, "fresh")) {
+		freeAll(&state_a); /* the second instance starts from the same heap */
+		rh = &state_b;
+		wholeRun(rh, argc, argv, 2);
+	} else if (!strcmp(mode, "solve")) {
+		solveAndWrite(rh, 2);
+	} else if (!strcmp(mode, "background")) {
+		bool_t analyze, equilibria_only;
+
+		ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
+	} else {
+		if (!strcmp(mode, "other")) {
+			setFile(rh->model.input.atmos_input, "RH_TWO_SOLVES_ATMOS");
+			setFile(rh->model.input.Stokes_input, "RH_TWO_SOLVES_STOKES");
+		}
+		readAtmosphere(rh);
+		ExitOnError(rh, atmosArrays(rh));
+		prepareAtmosphere(rh);
+		solveAndWrite(rh, 2);
+	}
+	endRun(rh, 2);
+
+	/* --- Everything freed, as a client would at the end (Q-68), and
+		   the states cleared, so that LeakSanitizer sees what the free
+		   path missed --                                -------------- */
+
+	{
+		int status = ExitStatus(rh);
+
+		freeAll(&state_a);
+		freeAll(&state_b);
+		freeTables();
+		reportHeapAt("after free");
+		memset(&state_a, 0, sizeof(state_a));
+		memset(&state_b, 0, sizeof(state_b));
+		memset(&geometry_a, 0, sizeof(geometry_a));
+		memset(&geometry_b, 0, sizeof(geometry_b));
+		memset(&grid_a, 0, sizeof(grid_a));
+		memset(&grid_b, 0, sizeof(grid_b));
+		return status;
+	}
+}
+/* ------- end ---------------------------- twosolves.c ------------- */

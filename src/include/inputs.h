@@ -1,0 +1,535 @@
+/* ------- file: -------------------------- inputs.h ----------------
+
+	   Version:       rh2.0
+	   Author:        Han Uitenbroek (huitenbroek@nso.edu)
+	   Last modified: Tue Feb 20 09:34:35 2024 --
+
+	   --------------------------                      ----------RH-- */
+
+#ifndef __INPUTS_H__
+#define __INPUTS_H__
+
+/* --- Include file for command line options and keyword input
+	   parameters. --                                  -------------- */
+
+#define MAX_KEYWORD_LENGTH 32
+#define MAX_VALUE_LENGTH   160
+
+enum keywordtype { KEYWORD_REQUIRED,
+				   KEYWORD_DEFAULT,
+				   KEYWORD_OPTIONAL };
+
+enum S_interpol { S_LINEAR,
+				  S_BEZIER3 };
+enum S_interpol_stokes { DELO_BEZIER3 };
+
+enum order_2D { LINEAR_2D,
+				BEZIER_2D };
+enum order_3D { LINEAR_3D,
+				BICUBIC_3D };
+enum ne_solution { NONE,
+				   ONCE,
+				   ITERATION };
+/* --- Where the background records are kept (Q-75): the file store of
+	   the legacy front end (the zero value, so that every state that
+	   does not choose is a file state), or the memory store, which
+	   the TOML front end makes the default -- ---------------------- */
+
+enum BackgroundStore { BG_STORE_FILE,
+					   BG_STORE_MEMORY };
+
+/* --- The same for the PRD weights (Q-76 b): the file per line of the
+	   legacy front end, or the memory of the TOML default -- ------- */
+
+enum PrdStore { PRD_STORE_FILE,
+				PRD_STORE_MEMORY };
+
+/* --- And for the specific intensities of angle-dependent PRD (Q-76 c) -- */
+
+enum ImuStore { IMU_STORE_FILE,
+				IMU_STORE_MEMORY };
+
+enum solver_type { SOLVER_NG,
+				   SOLVER_FIXED_POINT,
+				   SOLVER_ANDERSON,
+				   SOLVER_NEWTON_KRYLOV };
+enum solver_variables { VARIABLES_LOG,
+						VARIABLES_RELATIVE };
+enum bg_operator { BG_OPERATOR_DIAGONAL,
+				   BG_OPERATOR_TRIDIAGONAL }; /* N-51 */
+enum anderson_coefficients { ANDERSON_GLOBAL,
+							 ANDERSON_PER_BLOCK };
+enum anderson_extrapolate { EXTRAPOLATE_ALL,
+							EXTRAPOLATE_POPULATIONS,
+							EXTRAPOLATE_POPULATIONS_RHO };
+
+/* --- What a run does (Q-73): the mode of the program (run.mode of a TOML
+	   configuration, --mode of rh): run, gcheck, or ray (one ray of a
+	   converged model, Q-73 c) -- -------------------------------- */
+
+enum RunMode { RUN_MODE_RUN,
+			   RUN_MODE_GCHECK,
+			   RUN_MODE_RAY };
+
+typedef struct {
+	char   keyword_input[MAX_VALUE_LENGTH];
+	bool_t quiet, showkeywords, showconfig, convert;
+
+	/* --- The geometry and the mode of the program (Q-73 b, c). rh takes
+		   them from --geometry and --mode or from run.geometry and
+		   run.mode of a TOML file and settles them before readInput
+		   (rh->model.topology, mode), so the reader does not check
+		   run.geometry and run.mode against anything. geometryGiven and
+		   modeGiven: they were given on the command line (--show-config
+		   shows them as set).
+		   gcheckOption: the first gcheck option on the command line,
+		   NULL if none -- ---------------------------------------------- */
+
+	enum RunMode  mode;
+	enum Topology geometry; /* --geometry, valid when geometryGiven */
+	bool_t        geometryGiven, modeGiven;
+	const char   *gcheckOption;
+	const char   *program; /* argv[0]: the routine name of the messages that
+							  named the program (ray mode, Q-73 c); NULL in a
+							  client of the library */
+	bool_t restartJgas;    /* the legacy front end: Jgas.dat of the working directory is read if it
+							  is there, and the core says if it is not (set by readInput for a keyword
+							  file; TOML reads restart.jgas_file only when named, Q-77 c; a library
+							  solve does not, Q-67) */
+	FILE       *logfile;
+	const char *logName; /* -l/--logfile=FILE as given (argv), NULL: none */
+} CommandLine;
+
+typedef struct {
+	char             keyword[MAX_KEYWORD_LENGTH], value[MAX_VALUE_LENGTH];
+	bool_t           set;
+	enum keywordtype type;
+	void            *pointer;
+	rh_status (*setValue)(RHState *rh, char *value, void *pointer);
+} Keyword;
+
+/* --- The lists of the options (Q-72 b1): one entry per atom or
+	   molecule of the model, as atoms.input and molecules.input
+	   name them, and the Kurucz line-list files. The front end fills
+	   them (the legacy one in readSpeciesLists, src/io/readlists.c);
+	   the core builds the model from them. initial is UNKNOWN for a
+	   field that names no initial solution (the core reports it with
+	   the atom ID); populations_file is NULL when the list line has
+	   no fourth field -- ------------------------------------------ */
+
+typedef struct {
+	char         *file;
+	bool_t        active;
+	enum solution initial;
+	char         *populations_file;
+	char         *radrate_file; /* atoms: the radiative rates of an earlier run (restart.j_file), NULL: none
+								   named (the legacy front end derives radrate.XX.out from the atom ID) */
+	RHPopsRestart *restart;     /* what the program read from populations_file
+								   (rhReadPopsRestart); owned by the entry, which
+								   the atom or molecule borrows it from (Q-77) */
+} SpeciesEntry;
+
+typedef struct {
+	int           count; /* the count line of the list file: can be < 1 */
+	SpeciesEntry *entry; /* max(count, 0) entries */
+} SpeciesList;
+
+typedef struct {
+	bool_t named; /* a list file was named (legacy: KURUCZ_DATA is not "none") */
+	int    count;
+	char **file; /* the line-list files */
+	char **line; /* the line of the list file each name was read from, as read
+					(the log prints it: leading blanks, comment, newline) */
+} KuruczList;
+
+/* --- The one ray of ray mode (Q-73 c): the direction cosines, the
+	   wavelength indices for which chi and S are also written, and
+	   whether the 1-D program writes the ASCII table. The input of
+	   the ray (ray.input of the keyword front end, [ray] of a TOML
+	   file) is read into it with the rest of the input and checked
+	   there (the ranges of the cosines; the indices against the
+	   wavelength grid when it exists, ray.c). mux, muy and muz are
+	   all set: the two that the input gives, and the third, which
+	   follows from them (1-D: mux from muz; 2-D: muy; 3-D: muz).
+	   wave_index is owned (optionsFree). asciiInFile and
+	   wavelengthsInFile: the TOML file has the key (--show-config) -- */
+
+#define RAY_NAME_SIZE 64     /* the name of a ray file: at most 63 characters */
+#define MU_SUMSQ_TOL  1.0E-9 /* 2-D: mux^2 + muz^2 may exceed 1 by this (B-34) */
+
+typedef struct {
+	bool_t read;
+	double mux, muy, muz;
+	int    Nspect;
+	int   *wave_index;
+	bool_t ascii_table;
+	bool_t asciiInFile, wavelengthsInFile;
+	char   name[RAY_NAME_SIZE]; /* [[output.rays]]: the file name (Q-80 b); empty: the name of the direction */
+} RayOptions;
+
+/* --- The rays of a run (Q-80 b, [[output.rays]]): one entry per
+	   direction, in the order of the file. Each entry owns its
+	   wave_index (optionsFree) -- ---------------------------------- */
+
+typedef struct {
+	int         count;
+	RayOptions *entry;
+} RayList;
+
+/* --- The keyword schema of an instance (Q-71, rh->options): the
+	   table made by optionsInit (model/options.c), with the
+	   keyword file's value strings once optionsSet recorded them.
+	   Owns the three lists, which optionsFree (and optionsInit)
+	   free -- ----------------------------------------------------- */
+
+#define RH_N_OPTIONS 96
+
+/* --- [data] of the TOML front end (Q-74 a): the directory of the
+	   physics tables, and which of the Barklem paths the file names
+	   (the other paths are made from the directory). The legacy front
+	   end has the directory of its defaults (datapaths.c).
+	   The paths of the tables are in InputData -- ----------------- */
+
+typedef struct {
+	char   dir[MAX_VALUE_LENGTH];
+	bool_t dirInFile, barklemInFile[3];
+} DataOptions;
+
+typedef struct {
+	Keyword     keyword[RH_N_OPTIONS];
+	int         Nkeyword;
+	SpeciesList atoms, molecules;
+	KuruczList  kurucz;
+
+	/* --- Which front end filled the table (Q-72 b2): the TOML reader
+		   (readConfigToml) has made every check of optionsFinish
+		   itself, with messages in TOML terms, so optionsFinish keeps
+		   quiet for it; and which keywords it set for the legacy code
+		   that requires them without the file naming them
+		   (synthesised, shown as derived by --show-config) -- ------- */
+
+	bool_t toml;
+	bool_t synthesised[RH_N_OPTIONS];
+
+	/* --- data.dir and what follows from it (Q-74 a) -- ------------- */
+
+	DataOptions data;
+
+	/* --- run.geometry and run.mode are in the TOML file (--show-config
+		   shows them as set) -- ------------------------------------ */
+
+	bool_t runGeometryInFile, runModeInFile;
+
+	/* --- storage.background.store is in the TOML file (--show-config) -- */
+
+	bool_t backgroundStoreInFile, prdStoreInFile, imuStoreInFile;
+	bool_t outputDirInFile, outputMetalsInFile, outputMoleculesInFile, outputBRSInFile, jgasFileInFile; /* --show-config (Q-78 c) */
+
+	/* --- What the program does besides the computation (Q-79), filled
+		   by the front end: outputStats, the run writes stats.toml
+		   (output.stats; always for a keyword file); printCPU, the
+		   legacy PRINT_CPU, which does nothing but warn (a TRUE value
+		   in the file) --  ------------------------------------------- */
+
+	bool_t outputStats, statsInFile;
+	bool_t printCPU;
+
+	/* --- The stop file (Q-79 b, run.stop_file): the run stops at the
+		   next iteration boundary when a file of this name (relative
+		   to the working directory) exists; empty: none. A keyword file
+		   run has STOP_RH -- ------------------------------------------ */
+
+	char stopFile[MAX_VALUE_LENGTH];
+
+	/* --- The ray of ray mode (Q-73 c), read with the input by either
+		   front end (ray.input or [ray]); read is FALSE in the other
+		   modes -- ------------------------------------------------ */
+
+	RayOptions ray;
+
+	/* --- The rays after a run (Q-80 b): [[output.rays]] of a TOML file,
+		   one ray state each (run mode), or one ray run each (ray mode);
+		   count 0 if there is none -- ------------------------------- */
+
+	RayList outputRays;
+} Options;
+
+typedef struct {
+	char atmos_input[MAX_VALUE_LENGTH],
+		abund_input[MAX_VALUE_LENGTH],
+		wavetable_input[MAX_VALUE_LENGTH],
+		atoms_input[MAX_VALUE_LENGTH],
+		molecules_input[MAX_VALUE_LENGTH],
+		Stokes_input[MAX_VALUE_LENGTH],
+		KuruczData[MAX_VALUE_LENGTH],
+		pfData[MAX_VALUE_LENGTH],
+		fudgeData[MAX_VALUE_LENGTH],
+		atmos_output[MAX_VALUE_LENGTH],
+		spectrum_output[MAX_VALUE_LENGTH],
+		geometry_output[MAX_VALUE_LENGTH],
+		opac_output[MAX_VALUE_LENGTH],
+		JFile[MAX_VALUE_LENGTH],
+		JRestartFile[MAX_VALUE_LENGTH],    /* the J file of an earlier run, read with STARTING_J = OLD_J:
+											  JFile for the legacy front end, restart.j_file for TOML (Q-77 c) */
+		ImuRestartFile[MAX_VALUE_LENGTH],  /* its Imu (angle-dependent PRD): Imu.dat for the legacy front end,
+											  restart.imu_file, empty if not named */
+		JgasRestartFile[MAX_VALUE_LENGTH], /* its Jgas (hybrid PRD): Jgas.dat for the legacy front end (which
+											  probes for it, restartJgas), restart.jgas_file, empty: none */
+		background_File[MAX_VALUE_LENGTH],
+		background_ray_File[MAX_VALUE_LENGTH],
+		H_atom[MAX_VALUE_LENGTH],
+		H2_molecule[MAX_VALUE_LENGTH],
+		radrateFile[MAX_VALUE_LENGTH],
+		collrateFile[MAX_VALUE_LENGTH],
+		dampingFile[MAX_VALUE_LENGTH],
+		coolingFile[MAX_VALUE_LENGTH],
+		Itop[MAX_VALUE_LENGTH],
+		HminusBfData[MAX_VALUE_LENGTH],
+		GauntFfData[MAX_VALUE_LENGTH];
+
+	/* --- The paths of the physics tables (Q-74 a). The core's defaults
+		   are empty ("not named"): each front end applies its own
+		   (rh_io, datapaths.c). The three Barklem tables (data.barklem_sp,
+		   _pd and _df, by enum Barklemtype) have no legacy keyword --- */
+
+	char BarklemData[3][MAX_VALUE_LENGTH];
+
+	/* --- The molecular concentrations NON_ICE reads (Q-74 b, B-105):
+		   the legacy front end names molecules.out, the file a run writes
+		   (MOLECULAR_CONCENTRATION_FILE); a TOML run names it
+		   (chemistry.non_ice_file). Empty: none named -- ------------- */
+
+	char nonIceFile[MAX_VALUE_LENGTH];
+
+	/* --- Where and which outputs a run writes (Q-78 c). outputDir
+		   ([output] dir): in front of the name of every output file
+		   (outputpath.h); empty: the working directory, as the keyword
+		   file front end has it. JFile (output.j_file) empty: J is not
+		   written. JgasFile: the name of the Jgas of the hybrid PRD,
+		   Jgas.dat for the keyword file front end, empty: not written.
+		   The analysis files, metals.out, molecules.out and the copy of
+		   the background index (brs.out) in outputDir, are written for
+		   the keyword file front end and on request in a TOML run; an
+		   input made by neither (a library client) asks for none -- --- */
+
+	char   outputDir[MAX_VALUE_LENGTH];
+	char   JgasFile[MAX_VALUE_LENGTH];
+	bool_t outputMetals, outputMolecules, outputBRS;
+
+	bool_t magneto_optical, XRD,
+		backgr_pol, limit_memory, allow_passive_bb, NonICE,
+		rlkscatter, xdr_endian, old_background, accelerate_mols,
+		background_double,
+		RLK_explicit, prdh_limit_mem;
+	enum BackgroundStore background_store;
+	enum PrdStore        prd_store;
+	enum ImuStore        imu_store;
+	enum solution        startJ;
+
+	enum StokesMode        StokesMode;
+	enum S_interpol        S_interpolation;
+	enum S_interpol        S_interpolation_longchar; /* N-39 */
+	enum S_interpol_stokes S_interpolation_stokes;
+	enum PRDangle          PRD_angle_dep;
+	enum order_2D          interpolate_2D;
+	enum order_3D          interpolate_3D;
+	enum ne_solution       solve_ne;
+	enum solver_type       solver;
+	bool_t                 solver_default;               /* SOLVER not set in the file */
+	bool_t                 Anderson_extrapolate_default; /* ANDERSON_EXTRAPOLATE not set */
+
+	enum solver_variables      Anderson_variables;
+	enum anderson_coefficients Anderson_coefficients;
+	enum anderson_extrapolate  Anderson_extrapolate;
+	int                        Anderson_depth, Anderson_delay;
+	int                        Anderson_safeguard_window;
+	double                     Anderson_cond_max, Anderson_safeguard;
+
+	enum solver_variables Newton_variables;
+	int                   Newton_krylov_max;
+	double                Newton_noise, Newton_eta_max;
+
+	int isum, Ngdelay, Ngorder, Ngperiod, NmaxIter,
+		PRD_NmaxIter, PRD_Ngdelay, PRD_Ngorder, PRD_Ngperiod,
+		NmaxScatter, CR_Nstep;
+	double iterLimit, PRDiterLimit, PRD_damping, metallicity, CR_factor;
+
+	/* --- Background scattering per wavelength (N-51, bgscatter.c) -- */
+	int              bg_NmaxIter, bg_depth;
+	double           bg_iterLimit;
+	enum bg_operator bg_operator;
+	bool_t           bg_NmaxIter_set;               /* BACKGROUND_N_MAX_ITER in the file */
+	double           bg_linearAlbedo, bg_linearTau; /* N-52 */
+
+	/* --- ERROR_LIMIT (N-3): the estimated error at which ANDERSON and
+		   NEWTON_KRYLOV stop, 0 = not set. Without ITER_LIMIT,
+		   iterLimit takes its value -- ------------------------------ */
+
+	double errorLimit;
+	bool_t iterLimit_set; /* ITER_LIMIT set in the file */
+
+	/* --- The grid flags of the model (Q-65, LIBRARY.md 3.2): whether
+		   the wavelength grid allows for velocities (asymmetric line
+		   profiles) and for a magnetic field (polarizable lines, the
+		   Zeeman points of their grids). Options of the model, not
+		   keywords: the first atmosphere an instance reads sets them
+		   (atmosGridFlags), before the model is read -- ------------ */
+
+	bool_t grid_set, grid_moving, grid_polarized;
+} InputData;
+
+/* --- Associated function prototypes --               -------------- */
+
+/* --- Lines of the input files (getline.c): file is the name of the
+	   file for the messages. A line has at most MAX_LINE_SIZE - 1
+	   characters: a longer comment line is skipped, any other is an
+	   error (B-106). getLineOrEOF gives the length of the line in
+	   *length, or EOF at the end of the file (*length may be NULL);
+	   getLine takes the end of the file for an error -- ---------- */
+
+RH_NODISCARD rh_status getLineOrEOF(RHState *rh, FILE *inputFile, const char *file,
+									const char *commentChar, char *line, int *length);
+RH_NODISCARD rh_status getLine(RHState *rh, FILE *inputFile, const char *file,
+							   const char *commentChar, char *line);
+
+/* --- The text fields of the readers that fit a fixed buffer (B-95).
+	   SCAN_TOKEN(size) is the sscanf conversion "%<size>s". In the
+	   data readers a token is read with SCAN_FIELD into a scratch
+	   buffer of FIELD_SCRATCH_SIZE characters, as long as a line (a
+	   line is at most MAX_LINE_SIZE - 1 characters, B-106), so that
+	   the whole token is always read, however long, and copyToken
+	   checks it against the field and copies it, or fails with the
+	   file, the field and the limit -- --------------------------- */
+
+#define SCAN_TOKEN_STR_(w) #w
+#define SCAN_TOKEN_STR(w)  SCAN_TOKEN_STR_(w)
+#define SCAN_TOKEN(size)   "%" SCAN_TOKEN_STR(size) "s"
+
+#define FIELD_SCRATCH_SIZE MAX_LINE_SIZE
+#define SCAN_FIELD         SCAN_TOKEN(511)
+_Static_assert(MAX_LINE_SIZE == 512, "SCAN_FIELD is %511s: the width of a line buffer less one");
+
+RH_NODISCARD rh_status copyToken(RHState *rh, const char *routineName, const char *file,
+								 const char *field, char *dest, size_t size, const char *token);
+RH_NODISCARD rh_status readInput(RHState *rh);
+RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
+
+/* --- The populations of an earlier run (Q-77 a), popsrestart.c:
+	   rhReadPopsRestart reads the file of every atom and molecule of the
+	   lists that starts from OLD_POPULATIONS (a passive molecule and
+	   passive hydrogen never read it) into entry->restart; the programs
+	   call it after the atmosphere is read, before readAtomicModels.
+	   rhRereadPopsRestart reads the files of the ACTIVE ones again, in
+	   place, before a second solve in the process (the first rewrote
+	   them). popsRestartForce is the legacy front end's rule: with
+	   STARTING_J = OLD_J an ACTIVE atom starts from OLD_POPULATIONS. The
+	   decoder reads the file of xdr_populations (core: writePopulations,
+	   writeMolPops) --  ------------------------------------------- */
+
+RH_NODISCARD rh_status rhReadPopsRestart(RHState *rh);
+RH_NODISCARD rh_status rhRereadPopsRestart(RHState *rh); /* ACTIVE entries again, in place: before a second solve */
+void                   popsRestartForce(RHState *rh);
+RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const char *file,
+									RHPopsRestart **restart);
+
+/* --- The other files of an earlier run (Q-77 b), restartfiles.c:
+	   rhReadRestart (Jgas, J and J20 into radiation.*_restart, the
+	   Imu into a memory store) just before initSolution,
+	   rhReadRadrateRestart (atom->radrate_restart of the active atoms
+	   that radrateRestartNeeded names) between initSolution and
+	   initScatter. readRadrateFile is the decoder of the file
+	   writeRadRate writes; preadFull (filestore.c) reads count bytes
+	   at offset, in pieces, retrying: count, or 0 with errno set -- --- */
+
+void                   legacyRestartNames(RHState *rh);
+void                   legacyOutputNames(RHState *rh); /* rh_io, outputpath.c (Q-78 c) */
+char                  *legacyRadrateFile(RHState *rh, const char *atomFile);
+void                   legacyRadrateFiles(RHState *rh);
+RH_NODISCARD rh_status rhReadRestart(RHState *rh);
+RH_NODISCARD rh_status rhReadRadrateRestart(RHState *rh);
+RH_NODISCARD rh_status readRadrateFile(RHState *rh, const char *file, size_t Nvalues, double **rates);
+size_t                 preadFull(int fd, void *buffer, size_t count, off_t offset);
+RH_NODISCARD rh_status readConfigToml(RHState *rh);
+
+/* the legacy front end's defaults of the table paths (rh_io, datapaths.c), applied
+   after optionsInit; phase 6 retires them with the legacy front end */
+void dataLegacyDefaults(RHState *rh);
+
+/* --- Ray mode (Q-73 c), readray.c: ray.input of the keyword front end
+	   into rh->options.ray (the program's name in the messages, as
+	   solveray had it), and the third direction cosine from the two
+	   that are given, for either front end: 1-D from muz, 2-D muy
+	   from mux and muz (a sum of squares up to MU_SUMSQ_TOL above 1 is
+	   clamped), 3-D muz from mux and muy. The ranges are checked by
+	   the readers, each with its own messages -- ------------------ */
+
+RH_NODISCARD rh_status readRayInput(RHState *rh);
+void                   rayDeriveCosines(enum Topology topology, RayOptions *ray);
+rh_status              rayCheckCosines(RHState *rh, const char *who, RayOptions *ray);
+
+/* The faults of a direction (rayCosineFaults, readray.c), a bit mask */
+
+#define RAY_FAULT_MUX   1u
+#define RAY_FAULT_MUY   2u
+#define RAY_FAULT_MUZ   4u
+#define RAY_FAULT_SUMSQ 8u
+
+unsigned rayCosineFaults(enum Topology topology, const RayOptions *ray, double *sumsq);
+
+/* What is wrong with the file name of a ray of [[output.rays]] (NULL if
+   nothing): the text goes after "name = ...". configured: the names of
+   the outputs the configuration gives (NULL-terminated, may be NULL) */
+
+const char *rayNameProblem(const char *name, const char *const *configured);
+
+/* --- run.geometry and run.mode of a TOML file (Q-73 b), which the one
+	   program needs before it can make the state; the file is read in
+	   full by readConfigToml later. A key that is not in the file has
+	   its has-flag FALSE -- ---------------------------------------- */
+
+typedef struct {
+	bool_t        hasGeometry, hasMode;
+	enum Topology geometry;
+	enum RunMode  mode;
+} RunTable;
+
+/* a file whose name ends in .toml is a TOML configuration (readInput) */
+bool_t isTomlName(const char *name);
+
+RH_NODISCARD rh_status readRunTable(RHState *rh, const char *file, RunTable *run);
+RH_NODISCARD rh_status readConfigTomlText(RHState *rh, const char *name, const char *text,
+										  size_t length);
+RH_NODISCARD rh_status printConfig(RHState *rh, FILE *out);
+RH_NODISCARD rh_status convertConfig(RHState *rh, FILE *out);
+
+RH_NODISCARD rh_status setAngleSet(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setcharValue(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setboolValue(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setintValue(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setdoubleValue(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setstartValue(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setnesolution(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setsolver(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setStokesMode(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setPRDangle(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setThreadValue(RHState *rh, char *value, void *pointer);
+
+RH_NODISCARD rh_status setSolverVariables(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setAndersonCoefficients(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setBgOperator(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setAndersonExtrapolate(RHState *rh, char *value, void *pointer);
+const char            *solverName(enum solver_type solver);
+
+RH_NODISCARD rh_status setInterpolate_2D(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status setInterpolate_3D(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status set_S_Interpolation(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status set_S_interpolation_longchar(RHState *rh, char *value, void *pointer);
+RH_NODISCARD rh_status set_S_interpolation_stokes(RHState *rh, char *value, void *pointer);
+
+void UpperCase(char *string);
+
+RH_NODISCARD rh_status writeInput(RHState *rh);
+
+#endif /* !__INPUTS_H__ */
+
+/* ------- end ---------------------------- inputs.h ---------------- */

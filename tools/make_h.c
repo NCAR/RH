@@ -18,7 +18,9 @@
 #include "atom.h"
 #include "constant.h"
 #include "error.h"
+#include "program.h"
 #include "inputs.h"
+#include "state.h"
 
 #define COMMENT_CHAR "#"
 
@@ -34,8 +36,6 @@
 
 /* --- Function prototypes --                          -------------- */
 
-double E1(double x);
-double E2(double x);
 double f(double x);
 double g0(int n);
 double g1(int n);
@@ -49,9 +49,27 @@ void   writeModelAtom(Atom *atom, FILE *fpOut);
 
 /* --- Global variables --                             -------------- */
 
-double      E_Rydberg;
-CommandLine commandline;
-char        messageStr[MAX_LINE_SIZE];
+double         E_Rydberg;
+static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
+RHState *const rh       = &rh_state;
+
+/* --- E1 and E2 that end the program on a domain error -- --------- */
+
+static double e1(double x)
+{
+	double e;
+
+	ExitOnError(rh, E1(rh, x, &e));
+	return e;
+}
+
+static double e2(double x)
+{
+	double e;
+
+	ExitOnError(rh, E2(rh, x, &e));
+	return e;
+}
 
 /* ------- begin -------------------------- make_H.c ---------------- */
 
@@ -90,8 +108,8 @@ int main(int argc, char *argv[])
 						  2.0E+5, 3.0E+5, 5.0E+5, 7.0E+5, 1.0E+6};
 	Atom   H;
 
-	commandline.quiet   = FALSE;
-	commandline.logfile = stderr;
+	rh->commandline.quiet   = FALSE;
+	rh->commandline.logfile = stderr;
 
 	if (argc < 2) {
 		fprintf(stderr, "Usage: %s Nlevel\n", argv[0]);
@@ -118,7 +136,7 @@ int main(int argc, char *argv[])
 	H.g     = (double *) malloc(H.Nlevel * sizeof(double));
 	H.E     = (double *) malloc(H.Nlevel * sizeof(double));
 	H.stage = (int *) malloc(H.Nlevel * sizeof(int));
-	H.label = (char **) matrix_char(H.Nlevel, ATOM_LABEL_WIDTH + 1);
+	H.label = (char **) matrix_char(rh, H.Nlevel, ATOM_LABEL_WIDTH + 1);
 
 	H.line      = (AtomicLine *) malloc(H.Nline * sizeof(AtomicLine));
 	H.continuum = (AtomicContinuum *) malloc(H.Ncont * sizeof(AtomicContinuum));
@@ -274,7 +292,7 @@ void Johnson_CI(int Ntemp, double *temp, int Nlevel)
 			y    = E_Rydberg / (n * n * KBOLTZMANN * temp[k]);
 			z    = rn + y;
 
-			CI = 2.0 * PIa0sq * SQ(n) * kT_m * SQ(y) * (Gn * (E1(y) / y - E1(z) / z) + (Bn - Gn * log(2.0 * SQ(n))) * (f(y) - f(z)));
+			CI = 2.0 * PIa0sq * SQ(n) * kT_m * SQ(y) * (Gn * (e1(y) / y - e1(z) / z) + (Bn - Gn * log(2.0 * SQ(n))) * (f(y) - f(z)));
 			CI *= exp(y) / sqrt(temp[k]);
 
 			fprintf(stdout, "%9.3e%2s", CI,
@@ -340,8 +358,8 @@ void Johnson_CE(int Ntemp, double *temp, int Nlevel)
 				z    = rnnp + y;
 
 				CE = 2 * PIa0sq * SQ(n) / x * kT_m * SQ(y) *
-					 (Annp * (E1(y) * (1.0 / y + 0.5) - E1(z) * (1.0 / z + 0.5)) +
-					  (Bnnp - Annp * log(2.0 * SQ(n) / x)) * (E2(y) / y - E2(z) / z));
+					 (Annp * (e1(y) * (1.0 / y + 0.5) - e1(z) * (1.0 / z + 0.5)) +
+					  (Bnnp - Annp * log(2.0 * SQ(n) / x)) * (e2(y) / y - e2(z) / z));
 				CE *= exp(y) / sqrt(temp[k]);
 
 				fprintf(stdout, "%9.3e%2s", CE,
@@ -356,7 +374,7 @@ void Johnson_CE(int Ntemp, double *temp, int Nlevel)
 
 double f(double x)
 {
-	return exp(-x) / x - 2 * E1(x) + E2(x);
+	return exp(-x) / x - 2 * e1(x) + e2(x);
 }
 /* ------- end ---------------------------- f.c --------------------- */
 

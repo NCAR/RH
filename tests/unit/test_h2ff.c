@@ -21,10 +21,7 @@
 #include "constant.h"
 #include "inputs.h"
 #include "check.h"
-
-extern Atmosphere  atmos;
-extern InputData   input;
-extern CommandLine commandline;
+#include "state.h"
 
 #ifndef RH_SOURCE_DIR
 #error "RH_SOURCE_DIR must be defined"
@@ -45,26 +42,27 @@ int main(void)
 	char            line[512];
 	FILE           *log = tmpfile();
 
-	H.n          = n;
-	H.Nlevel     = 2;
-	H2.n         = nm[0];
-	atmos.H      = &H;
-	atmos.H2     = &H2;
-	atmos.Nspace = NSPACE;
-	atmos.T      = T;
-	atmos.ne     = ne;
-	strcpy(input.GauntFfData, RH_SOURCE_DIR "/Atoms/gauntff.dat");
-	strcpy(input.HminusBfData, RH_SOURCE_DIR "/Atoms/Hminus_bf.ecsv");
+	atomState(rh, &H)->n      = n;
+	H.Nlevel                  = 2;
+	moleculeState(rh, &H2)->n = nm[0];
+	rh->model.H               = &H;
+	rh->model.H2              = &H2;
+	rh->atmos.Nspace          = NSPACE;
+	rh->atmos.T               = T;
+	rh->atmos.ne              = ne;
+	strcpy(rh->model.input.GauntFfData, RH_SOURCE_DIR "/Atoms/gauntff.dat");
+	strcpy(rh->model.input.HminusBfData, RH_SOURCE_DIR "/Atoms/Hminus_bf.ecsv");
 	CHECK(log != NULL, "%s", "tmpfile");
-	commandline.logfile = log;
-	hydrogenPrepare();
+	rh->commandline.logfile = log;
+	CHECK(rhReadData(rh) == RH_OK, "rhReadData failed: %s", rh->error.message);
+	CHECK(hydrogenPrepare(rh) == RH_OK, "hydrogenPrepare failed: %s", rh->error.message);
 
 	/* --- Table nodes (theta = 0.5 for depth 0, T = 2500 K for depth 1) --- */
 
-	CHECK(H2minus_ff(15188.3, chi0), "%s", "H2minus_ff at the last node");
+	CHECK(H2minus_ff(rh, 15188.3, chi0), "%s", "H2minus_ff at the last node");
 	want = nH2[0] * 1.0E-29 * ne[0] * KBOLTZMANN * T[0] * 71.6;
 	CHECK_CLOSE(chi0[0], want, 1.0E-12, 0.0, "%s", "H2- node, theta = 0.5");
-	CHECK(H2plus_ff(10000.0, chi), "%s", "H2plus_ff at the last node");
+	CHECK(H2plus_ff(rh, 10000.0, chi), "%s", "H2plus_ff at the last node");
 	want = nH[1] * 1.0E-29 * np[1] * 1.0E-20 * 1.39;
 	CHECK_CLOSE(chi[1], want, 1.0E-12, 0.0, "%s", "H2+ node, T = 2500 K");
 
@@ -72,15 +70,15 @@ int main(void)
 
 	for (i = 0; i < 3; i++) {
 		lam = lambdas[i];
-		CHECK(H2minus_ff(lam, chi), "H2minus_ff returns FALSE at %.0f nm", lam);
+		CHECK(H2minus_ff(rh, lam, chi), "H2minus_ff returns FALSE at %.0f nm", lam);
 		for (k = 0; k < NSPACE; k++) {
 			CHECK(chi[k] > 0.0 && isfinite(chi[k]), "H2- %g at %.0f nm", chi[k],
 				  lam);
 			CHECK_CLOSE(chi[k], chi0[k] * SQ(lam / 15188.3), 1.0E-12, 0.0,
 						"H2- lambda^2 at %.0f nm, depth %d", lam, k);
 		}
-		CHECK(H2plus_ff(lam, chi), "H2plus_ff returns FALSE at %.0f nm", lam);
-		CHECK(H2plus_ff(10000.0, chip0), "%s", "H2plus_ff at the last node");
+		CHECK(H2plus_ff(rh, lam, chi), "H2plus_ff returns FALSE at %.0f nm", lam);
+		CHECK(H2plus_ff(rh, 10000.0, chip0), "%s", "H2plus_ff at the last node");
 		for (k = 0; k < NSPACE; k++) {
 			CHECK(chi[k] > 0.0 && isfinite(chi[k]), "H2+ %g at %.0f nm", chi[k],
 				  lam);
@@ -91,12 +89,12 @@ int main(void)
 
 	/* --- Continuous at the last node --              -------------- */
 
-	H2minus_ff(15188.3 * (1.0 - 1.0E-9), chi);
-	H2minus_ff(15188.3, chi0);
+	H2minus_ff(rh, 15188.3 * (1.0 - 1.0E-9), chi);
+	H2minus_ff(rh, 15188.3, chi0);
 	for (k = 0; k < NSPACE; k++)
 		CHECK_CLOSE(chi[k], chi0[k], 1.0E-7, 0.0, "H2- join, depth %d", k);
-	H2plus_ff(10000.0 * (1.0 - 1.0E-9), chi);
-	H2plus_ff(10000.0, chi0);
+	H2plus_ff(rh, 10000.0 * (1.0 - 1.0E-9), chi);
+	H2plus_ff(rh, 10000.0, chi0);
 	for (k = 0; k < NSPACE; k++)
 		CHECK_CLOSE(chi[k], chi0[k], 1.0E-7, 0.0, "H2+ join, depth %d", k);
 
@@ -111,7 +109,8 @@ int main(void)
 	CHECK(nmp == 1, "H2plus_ff messages: %d", nmp);
 	fclose(log);
 
-	hydrogenCleanup();
+	hydrogenCleanup(rh);
+	freeTablesData(rh);
 	return check_summary("test_h2ff");
 }
 /* ------- end ---------------------------- test_h2ff.c ------------- */

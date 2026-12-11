@@ -1,0 +1,10 @@
+# Allow-list of tests/check_no_files.cmake (ctest librh_no_files, Q-70): the
+# file-I/O references (undefined symbols after normalisation, see the script
+# for the set and the variants) that librh.a still has, one line
+#     <archive member> <symbol>
+# sorted. It may only shrink: phase 5 of the library track moves every file
+# operation out of librh.a, and this list is empty when that is done. A pair
+# that is found and not listed fails the test; a listed pair that is not found
+# is reported as stale and is to be removed. Regenerate with
+#   cmake -DNM=nm -DLIB=<build>/librh.a -DALLOWLIST=x -DREGENERATE=<file> -P tests/check_no_files.cmake
+# (check the diff: a regeneration must only remove lines).

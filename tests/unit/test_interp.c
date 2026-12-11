@@ -34,6 +34,9 @@
 #include <string.h>
 
 #include "rh.h"
+#include "error.h"
+#include "inputs.h"
+#include "state.h"
 #include "check.h"
 #include "kernels_reference.h"
 
@@ -52,6 +55,19 @@ static int expected_index(int n, const double *a, double v, bool_t ascend)
 	for (int k = 0; k < n; k++)
 		if (ascend ? (a[k] <= v) : (a[k] >= v)) i = k;
 	return i;
+}
+
+/* --- A uniform deviate in [0, 1) from a linear congruential generator
+	   (Knuth's MMIX constants, top 53 bits), so that the test is the same
+	   everywhere -- ----------------------------------------------------- */
+
+static double rand_unit(unsigned long long *state)
+{
+	unsigned long long s = *state;
+
+	s      = s * 6364136223846793005ULL + 1442695040888963407ULL;
+	*state = s;
+	return (double) (s >> 11) / 9007199254740992.0;
 }
 
 static void check_bracketing(int n, const double *a)
@@ -89,6 +105,57 @@ static void check_bracketing(int n, const double *a)
 
 			CHECK(ilow == want, "Hunt: n = %d, value %.17g, guess %d: got %d, want %d",
 				  n, values[iv], guess, ilow, want);
+		}
+	}
+}
+
+/* --- Random monotonic tables with repeated nodes, ascending and
+	   descending, against the brute-force index; values at and between
+	   nodes, outside, and every starting guess -- -------------------- */
+
+static void test_hunt_random(void)
+{
+	unsigned long long state = 12345ULL;
+
+	for (int trial = 0; trial < 300; trial++) {
+		double a[40] = {0.0}; /* gcc 15 -O3 cannot see that a[0..n-1] is set before use */
+		int    n     = 1 + (int) (rand_unit(&state) * 39.0);
+		double x     = rand_unit(&state);
+
+		for (int k = 0; k < n; k++) {
+
+			/* --- A third of the steps are zero: runs of equal nodes -- */
+
+			if (rand_unit(&state) > 0.33) x += 0.1 + rand_unit(&state);
+			a[k] = x;
+		}
+		if (trial % 2) {
+			for (int k = 0; k < n / 2; k++) {
+				double t     = a[k];
+				a[k]         = a[n - 1 - k];
+				a[n - 1 - k] = t;
+			}
+		}
+		{
+			bool_t ascend = (n > 1 && a[n - 1] > a[0]);
+
+			for (int iv = 0; iv < 3 * n + 4; iv++) {
+				double v    = (iv < n)       ? a[iv]
+							  : (iv < 2 * n) ? a[iv - n] + 0.05
+											 : a[0] + (rand_unit(&state) * 1.4 - 0.2) * (a[n - 1] - a[0] + 1.0);
+				int    want = expected_index(n, a, v, ascend), ilow;
+
+				Locate(n, a, v, &ilow);
+				CHECK(ilow == want, "random Locate: trial %d, n = %d, value %.17g: got %d, want %d",
+					  trial, n, v, ilow, want);
+				for (int guess = -1; guess <= n + 1; guess++) {
+					ilow = guess;
+					Hunt(n, a, v, &ilow);
+					CHECK(ilow == want,
+						  "random Hunt: trial %d, n = %d, value %.17g, guess %d: got %d, want %d",
+						  trial, n, v, guess, ilow, want);
+				}
+			}
 		}
 	}
 }
@@ -228,6 +295,25 @@ static void test_unity_tau(void)
 
 		st = heightAtUnityTau(4, t0, z0, &z1);
 		CHECK(st == TAU_UNITY_OK && fabs(z1 - 4.0) < 1e-13, "zero at top: status %d, z1 = %g", st, z1);
+	}
+
+	/* zeroPointAtUnityTau: the same height, or an error of the data
+	   (Q-51) */
+
+	{
+		double ta[3] = {0.1, 1.0, 4.0}, tn[3] = {0.1, 4.0, 2.0}, tb[3] = {2.0, 3.0, 4.0},
+			   zz[3] = {2, 1, 0}, z0 = -1.0;
+
+		CHECK(zeroPointAtUnityTau(rh, "test", "A", 3, ta, zz, &z0) == RH_OK && z0 == 1.0,
+			  "zero point: %g", z0);
+		CHECK(zeroPointAtUnityTau(rh, "test", "A", 3, tn, zz, &z0) == RH_E_DATA &&
+				  strstr(rh->error.message, "not strictly increasing") != NULL,
+			  "not increasing: %s", rh->error.message ? rh->error.message : "NULL");
+		ClearError(rh);
+		CHECK(zeroPointAtUnityTau(rh, "test", "A", 3, tb, zz, &z0) == RH_E_DATA &&
+				  strstr(rh->error.message, "lies outside the atmosphere") != NULL,
+			  "not bracketed: %s", rh->error.message ? rh->error.message : "NULL");
+		ClearError(rh);
 	}
 
 	/* not bracketed: 1 below or above the table, and between a zero and
@@ -387,13 +473,13 @@ static void test_pchip_reference(void)
 	PchipTable pt;
 	double     ye[6];
 
-	pchipTableInit(&pt, 7, x, y, PCHIP_LINEAR);
+	CHECK_OK(pchipTableInit(rh, &pt, 7, x, y, PCHIP_LINEAR));
 	pchipTableEval(&pt, 6, xe, ye);
 	for (int n = 0; n < 6; n++)
 		CHECK_CLOSE(ye[n], ref_lin[n], 1e-14, 0.0, "pchip vs SciPy at x = %g", xe[n]);
 	pchipTableFree(&pt);
 
-	pchipTableInit(&pt, 7, x, y, PCHIP_LOGLOG);
+	CHECK_OK(pchipTableInit(rh, &pt, 7, x, y, PCHIP_LOGLOG));
 	pchipTableEval(&pt, 6, xe, ye);
 	for (int n = 0; n < 6; n++)
 		CHECK_CLOSE(ye[n], ref_log[n], 1e-14, 0.0, "log-log pchip vs SciPy at x = %g",
@@ -415,7 +501,7 @@ static void test_pchip_exact(void)
 	}
 	for (int n = 0; n < 200; n++) xe[n] = x[0] + (x[8] - x[0]) * n / 199.0;
 
-	pchipTableInit(&pt, 9, x, y, PCHIP_LOGLOG);
+	CHECK_OK(pchipTableInit(rh, &pt, 9, x, y, PCHIP_LOGLOG));
 	pchipTableEval(&pt, 9, x, ye);
 	for (int k = 0; k < 9; k++)
 		CHECK_CLOSE(ye[k], y[k], 5e-15, 0.0, "log-log node %d", k); /* exp(log y) */
@@ -427,7 +513,7 @@ static void test_pchip_exact(void)
 	pchipTableFree(&pt);
 
 	err = 0.0;
-	pchipTableInit(&pt, 9, x, yl, PCHIP_LINEAR);
+	CHECK_OK(pchipTableInit(rh, &pt, 9, x, yl, PCHIP_LINEAR));
 	pchipTableEval(&pt, 200, xe, ye);
 	for (int n = 0; n < 200; n++) err = MAX(err, fabs(ye[n] - (1.5 - 0.25 * xe[n] / 1000.0)));
 	CHECK(err < 1e-14, "linear data: max error %.2e", err);
@@ -465,7 +551,7 @@ static void test_pchip_bounded(void)
 			y[k] = pow(10.0, 4.0 * pchip_uniform() - 2.0);
 			if (pchip_uniform() < 0.15) y[k] *= 1.0e4; /* spikes */
 		}
-		pchipTableInit(&pt, N, x, y, scale);
+		CHECK_OK(pchipTableInit(rh, &pt, N, x, y, scale));
 		for (int k = 0; k < N - 1; k++) {
 			double lo = MIN(y[k], y[k + 1]), hi = MAX(y[k], y[k + 1]);
 
@@ -479,7 +565,7 @@ static void test_pchip_bounded(void)
 
 		memcpy(y2, y, sizeof(y));
 		y2[10] *= 50.0;
-		pchipTableInit(&pt2, N, x, y2, scale);
+		CHECK_OK(pchipTableInit(rh, &pt2, N, x, y2, scale));
 		for (int n = 0; n < M; n++) {
 			xe[n] = x[0] + (x[N - 1] - x[0]) * n / (M - 1.0);
 		}
@@ -510,7 +596,7 @@ static void test_pchip_zero_end(void)
 		x[k] = 100.0 + 20.0 * k;
 		y[k] = (k == 0) ? 0.0 : 1.0e-21 * pow(x[k] / 120.0, -3.0);
 	}
-	pchipTableInit(&pt, 7, x, y, PCHIP_LOGLOG);
+	CHECK_OK(pchipTableInit(rh, &pt, 7, x, y, PCHIP_LOGLOG));
 	for (int n = 0; n < 301; n++) xe[n] = 100.0 + 0.4 * n;
 	pchipTableEval(&pt, 301, xe, ye);
 	for (int n = 0; n < 301; n++) {
@@ -538,7 +624,7 @@ static void test_pchip_special(void)
 	int        nneg = 0, ndiff = 0;
 	PchipTable pt, ptd;
 
-	pchipTableInit(&pt, 6, x, y, PCHIP_LOGLOG);
+	CHECK_OK(pchipTableInit(rh, &pt, 6, x, y, PCHIP_LOGLOG));
 	CHECK(pt.logy && pt.ylin != NULL, "a table with zeros keeps log y (logy = %d)", pt.logy);
 	for (int n = 0; n < 51; n++) xe[n] = 10.0 + n;
 	pchipTableEval(&pt, 51, xe, ye);
@@ -558,7 +644,7 @@ static void test_pchip_special(void)
 		xd[k] = x[5 - k];
 		yd[k] = y[5 - k];
 	}
-	pchipTableInit(&ptd, 6, xd, yd, PCHIP_LOGLOG);
+	CHECK_OK(pchipTableInit(rh, &ptd, 6, xd, yd, PCHIP_LOGLOG));
 	pchipTableEval(&ptd, 51, xe, yed);
 	for (int n = 0; n < 51; n++)
 		if (ye[n] != yed[n]) ndiff++;
@@ -571,7 +657,7 @@ static void test_pchip_special(void)
 	pchipTableFree(&pt);
 	pchipTableFree(&ptd);
 
-	pchipTableInit(&pt, 1, x, y, PCHIP_LOGLOG);
+	CHECK_OK(pchipTableInit(rh, &pt, 1, x, y, PCHIP_LOGLOG));
 	pchipTableEval(&pt, 1, &x[3], &v);
 	CHECK(v == 4.0, "one point: %g", v);
 	pchipTableFree(&pt);
@@ -579,10 +665,33 @@ static void test_pchip_special(void)
 	/* --- Two points in log-log: the power law through them -- ----- */
 
 	v = 2.0;
-	pchipTableInit(&pt, 2, x2, y2, PCHIP_LOGLOG);
+	CHECK_OK(pchipTableInit(rh, &pt, 2, x2, y2, PCHIP_LOGLOG));
 	pchipTableEval(&pt, 1, &v, &v);
 	CHECK_CLOSE(v, 8.0, 1e-15, 0.0, "two points, log-log (y = 2 x^2): %g", v);
 	pchipTableFree(&pt);
+
+	/* --- Tables from bad data: a status, an empty table, and the
+		   process goes on (Q-51) --                       -------------- */
+
+	{
+		const double xm[3] = {1.0, 3.0, 2.0}, xz[3] = {0.0, 1.0, 2.0}, yy[3] = {1.0, 2.0, 3.0};
+		struct {
+			const char   *what;
+			int           N, scale;
+			const double *x;
+		} bad[] = {{"no points", 0, PCHIP_LINEAR, xm},
+				   {"not monotonic", 3, PCHIP_LINEAR, xm},
+				   {"log x of 0", 3, PCHIP_LOGX, xz}};
+
+		for (size_t b = 0; b < sizeof(bad) / sizeof(bad[0]); b++) {
+			rh_status s = pchipTableInit(rh, &pt, bad[b].N, bad[b].x, yy, bad[b].scale);
+
+			CHECK(s == RH_E_DATA && Failed(rh) && pt.x == NULL && pt.N == 0,
+				  "%s: status %d, table %p", bad[b].what, s, (void *) pt.x);
+			ClearError(rh);
+			pchipTableFree(&pt);
+		}
+	}
 }
 
 int main(int argc, char *argv[])
@@ -590,6 +699,7 @@ int main(int argc, char *argv[])
 	table = (argc > 1 && strcmp(argv[1], "--table") == 0);
 
 	test_hunt_locate();
+	test_hunt_random();
 	test_linear();
 	test_unity_tau();
 	test_cc_kernel();

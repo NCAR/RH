@@ -1,6 +1,6 @@
 PRO make2dslab, IRRAD=irrad
 
-  ;; Write a 2-D slab for rhsc2d
+  ;; Write a 2-D slab for rh --geometry=plane_2d
 
   FIXED = 0L  &  PERIODIC = 1L
   IRRADIATED =  0L  &  ZERO = 1L  &  THERMALIZED = 2L
@@ -47,7 +47,7 @@ PRO make2dslab, IRRAD=irrad
 ;; --- Read the radiation field from a 1-D model
 
     spawn, 'pwd', /NOSHELL, current_dir
-    data_dir = '~/src/rh/rhf1d/run/'
+    data_dir = '~/src/rh/examples/rhf1d/'
     cd, data_dir
 
 @files.common

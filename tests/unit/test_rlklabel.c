@@ -24,28 +24,28 @@
 #include "atmos.h"
 #include "inputs.h"
 #include "check.h"
-
-extern InputData   input;
-extern CommandLine commandline;
-
-bool_t RLKdet_level(char *label, RLK_level *level);
+#include "state.h"
 
 int main(void)
 {
 	RLK_level level;
+	bool_t    determined;
 	char      ok[] = "s6D)4d f7D", lower[] = "4d f7d", empty[] = "";
 
-	commandline.logfile = stderr;
-	commandline.quiet   = TRUE;
-	input.RLK_explicit  = FALSE;
+	rh->commandline.logfile      = stderr;
+	rh->commandline.quiet        = TRUE;
+	rh->model.input.RLK_explicit = FALSE;
 
 	memset(&level, 0, sizeof(level));
-	CHECK(RLKdet_level(ok, &level), "\"s6D)4d f7D\" not parsed");
+	CHECK(RLKdet_level(rh, ok, &level, &determined) == RH_OK && determined,
+		  "\"s6D)4d f7D\" not parsed");
 	CHECK(level.S == 3.0 && level.L == 2 && level.l == 2 && level.cpl == LS_COUPLING,
 		  "\"s6D)4d f7D\": S = %g, L = %d, l = %d, want 3, 2, 2", level.S, level.L, level.l);
 
-	CHECK(!RLKdet_level(lower, &level), "\"4d f7d\" parsed");
-	CHECK(!RLKdet_level(empty, &level), "empty label parsed");
+	CHECK(RLKdet_level(rh, lower, &level, &determined) == RH_OK && !determined,
+		  "\"4d f7d\" parsed");
+	CHECK(RLKdet_level(rh, empty, &level, &determined) == RH_OK && !determined,
+		  "empty label parsed");
 
 	{
 		char abc[] = "a b c", a[] = "a", **words;

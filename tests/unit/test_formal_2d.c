@@ -19,7 +19,7 @@
 	   the linear solver against the response to a unit S; Psi of the
 	   Bezier3 solver never above the weight of S in I (B-66).
 
-	   The stencils of fillMesh, short and long characteristics, on an
+	   The stencils of fillMesh_2D, short and long characteristics, on an
 	   uneven mesh: exact for linear fields, and for quadratic ones
 	   where all four points are present.
 
@@ -54,11 +54,7 @@
 
 #define CONE_BOUND (1.0 + 1.0e-12)
 #include "stokes_exact.h"
-
-extern CommandLine commandline;
-extern Atmosphere  atmos;
-extern Spectrum    spectrum;
-extern InputData   input;
+#include "state.h"
 
 /* --- Rays: (muz, mux), both signs of mux and a vertical one -- ---- */
 
@@ -68,8 +64,8 @@ static const double ray_mux[NRAYS] = {0.6, -0.6, 0.7, -0.3, 0.0};
 
 #define NX 6
 
-typedef void (*Solver2D)(Geometry *, int, int, bool_t, double *, double *,
-						 double *, double *);
+typedef rh_status (*Solver2D)(RHState *, Geometry *, int, int, bool_t, double *,
+							  double *, double *, double *);
 
 /* --- A periodic slab of Nz layers, logarithmic in optical depth
 	   from 1e-4 to 1e2, unit opacity (height = -tau), columns DX
@@ -77,6 +73,8 @@ typedef void (*Solver2D)(Geometry *, int, int, bool_t, double *, double *,
 
 typedef struct {
 	Geometry geo;
+	Rays     rays;
+	Grid     grid;
 	int      Nz;
 	double  *tau, *chi, *S, *I, *Psi, *S1;
 } Slab;
@@ -87,6 +85,8 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 	Geometry *geo    = &slab->geo;
 	int       Nspace = NX * Nz;
 
+	geo->rays = &slab->rays;
+	geo->grid = &slab->grid;
 	slab->Nz  = Nz;
 	slab->tau = malloc(Nz * sizeof(double));
 	slab->chi = malloc(Nspace * sizeof(double));
@@ -95,76 +95,76 @@ static Slab *slab_new(int Nz, double DX, bool_t uneven)
 	slab->I   = malloc(Nspace * sizeof(double));
 	slab->Psi = malloc(Nspace * sizeof(double));
 
-	geo->hboundary      = PERIODIC;
-	geo->bvalue[TOP]    = ZERO;
-	geo->bvalue[BOTTOM] = IRRADIATED;
-	geo->Nx             = NX;
-	geo->Nz             = Nz;
-	geo->Nrays          = NRAYS;
+	geo->grid->hboundary      = PERIODIC;
+	geo->grid->bvalue[TOP]    = ZERO;
+	geo->grid->bvalue[BOTTOM] = IRRADIATED;
+	geo->grid->Nx             = NX;
+	geo->grid->Nz             = Nz;
+	geo->rays->Nrays          = NRAYS;
 
-	geo->x  = malloc(NX * sizeof(double));
-	geo->dx = malloc(NX * sizeof(double));
+	geo->grid->x  = malloc(NX * sizeof(double));
+	geo->grid->dx = malloc(NX * sizeof(double));
 	for (int l = 0; l < NX; l++) {
-		geo->dx[l] = uneven ? DX * ((l % 2) ? 1.4 : 0.6) : DX;
-		geo->x[l]  = (l == 0) ? 0.0 : geo->x[l - 1] + geo->dx[l - 1];
+		geo->grid->dx[l] = uneven ? DX * ((l % 2) ? 1.4 : 0.6) : DX;
+		geo->grid->x[l]  = (l == 0) ? 0.0 : geo->grid->x[l - 1] + geo->grid->dx[l - 1];
 	}
-	geo->z  = malloc(Nz * sizeof(double));
-	geo->dz = malloc(Nz * sizeof(double));
+	geo->grid->z  = malloc(Nz * sizeof(double));
+	geo->grid->dz = malloc(Nz * sizeof(double));
 	for (int k = 0; k < Nz; k++) {
-		slab->tau[k] = 1.0e-4 * pow(1.0e6, (double) k / (Nz - 1));
-		geo->z[k]    = -slab->tau[k];
+		slab->tau[k]    = 1.0e-4 * pow(1.0e6, (double) k / (Nz - 1));
+		geo->grid->z[k] = -slab->tau[k];
 	}
-	for (int k = 0; k < Nz - 1; k++) geo->dz[k] = geo->z[k] - geo->z[k + 1];
-	geo->dz[Nz - 1] = 0.0;
+	for (int k = 0; k < Nz - 1; k++) geo->grid->dz[k] = geo->grid->z[k] - geo->grid->z[k + 1];
+	geo->grid->dz[Nz - 1] = 0.0;
 	for (int n = 0; n < Nspace; n++) slab->chi[n] = 1.0;
 
-	geo->mux = malloc(NRAYS * sizeof(double));
-	geo->muy = malloc(NRAYS * sizeof(double));
-	geo->muz = malloc(NRAYS * sizeof(double));
-	geo->wmu = malloc(NRAYS * sizeof(double));
+	geo->rays->mux = malloc(NRAYS * sizeof(double));
+	geo->rays->muy = malloc(NRAYS * sizeof(double));
+	geo->rays->muz = malloc(NRAYS * sizeof(double));
+	geo->rays->wmu = malloc(NRAYS * sizeof(double));
 	for (int mu = 0; mu < NRAYS; mu++) {
-		geo->mux[mu] = ray_mux[mu];
-		geo->muz[mu] = ray_muz[mu];
-		geo->muy[mu] = sqrt(MAX(0.0, 1.0 - SQ(ray_mux[mu]) - SQ(ray_muz[mu])));
-		geo->wmu[mu] = 1.0 / NRAYS;
+		geo->rays->mux[mu] = ray_mux[mu];
+		geo->rays->muz[mu] = ray_muz[mu];
+		geo->rays->muy[mu] = sqrt(MAX(0.0, 1.0 - SQ(ray_mux[mu]) - SQ(ray_muz[mu])));
+		geo->rays->wmu[mu] = 1.0 / NRAYS;
 	}
-	geo->Itop    = matrix_double(1, NX);
-	geo->Ibottom = matrix_double(1, NX);
+	geo->grid->Itop    = matrix_double(rh, 1, NX);
+	geo->grid->Ibottom = matrix_double(rh, 1, NX);
 
-	fillMesh(geo);
+	CHECK_OK(fillMesh_2D(rh, geo));
 	return slab;
 }
 
-/* --- Free what fillMesh allocated and the arrays of the mesh (RH
+/* --- Free what fillMesh_2D allocated and the arrays of the mesh (RH
 	   itself keeps its mesh to the end of the run). Long
 	   characteristics: DOWN sweep from layer 1, UP sweep to layer
 	   Nz - 2, with stencils where Nlc > 0 --         -------------- */
 
 static void mesh_free(Geometry *geo)
 {
-	for (int mu = 0; mu < geo->Nrays; mu++) {
+	for (int mu = 0; mu < geo->rays->Nrays; mu++) {
 		free(geo->stencil[mu]);
 		if (geo->longchar == NULL) continue;
-		for (int k = 1; k < geo->Nz; k++)
-			if (geo->longchar[mu][DOWN * geo->Nz + k].Nlc > 0)
-				free(geo->longchar[mu][DOWN * geo->Nz + k].stencil);
-		for (int k = 0; k < geo->Nz - 1; k++)
-			if (geo->longchar[mu][UP * geo->Nz + k].Nlc > 0)
-				free(geo->longchar[mu][UP * geo->Nz + k].stencil);
+		for (int k = 1; k < geo->grid->Nz; k++)
+			if (geo->longchar[mu][DOWN * geo->grid->Nz + k].Nlc > 0)
+				free(geo->longchar[mu][DOWN * geo->grid->Nz + k].stencil);
+		for (int k = 0; k < geo->grid->Nz - 1; k++)
+			if (geo->longchar[mu][UP * geo->grid->Nz + k].Nlc > 0)
+				free(geo->longchar[mu][UP * geo->grid->Nz + k].stencil);
 		free(geo->longchar[mu]);
 	}
 	free(geo->stencil);
 	free(geo->longchar);
-	if (geo->Itop != NULL) freeMatrix((void **) geo->Itop);
-	if (geo->Ibottom != NULL) freeMatrix((void **) geo->Ibottom);
-	free(geo->x);
-	free(geo->dx);
-	free(geo->z);
-	free(geo->dz);
-	free(geo->mux);
-	free(geo->muy);
-	free(geo->muz);
-	free(geo->wmu);
+	if (geo->grid->Itop != NULL) freeMatrix(rh, (void **) geo->grid->Itop);
+	if (geo->grid->Ibottom != NULL) freeMatrix(rh, (void **) geo->grid->Ibottom);
+	free(geo->grid->x);
+	free(geo->grid->dx);
+	free(geo->grid->z);
+	free(geo->grid->dz);
+	free(geo->rays->mux);
+	free(geo->rays->muy);
+	free(geo->rays->muz);
+	free(geo->rays->wmu);
 }
 
 static void slab_free(Slab *slab)
@@ -197,10 +197,10 @@ static void solve(Solver2D solver, Slab *slab, const double s[NPOLY], int mu,
 	double Ib = I_exact(s, slab->tau[slab->Nz - 1], 0.0, ray_muz[mu], TRUE);
 
 	for (int l = 0; l < NX; l++) {
-		slab->geo.Itop[0][l]    = 0.0;
-		slab->geo.Ibottom[0][l] = Ib;
+		slab->geo.grid->Itop[0][l]    = 0.0;
+		slab->geo.grid->Ibottom[0][l] = Ib;
 	}
-	solver(&slab->geo, 0, mu, to_obs, slab->chi, slab->S, slab->I, Psi);
+	CHECK_OK(solver(rh, &slab->geo, 0, mu, to_obs, slab->chi, slab->S, slab->I, Psi));
 }
 
 /* --- Errors relative to the exact solution: emergent I+ (top
@@ -370,15 +370,15 @@ static double psi_error(Slab *slab)
 		for (int to_obs = 0; to_obs <= 1; to_obs++) {
 			for (int n = 0; n < Nspace; n++) slab->S[n] = 1.0 + slab->tau[n / NX];
 			for (int l = 0; l < NX; l++)
-				slab->geo.Itop[0][l] = slab->geo.Ibottom[0][l] = 0.0;
-			Piecewise_Linear_2D(&slab->geo, 0, mu, to_obs, slab->chi, slab->S,
-								slab->I, slab->Psi);
+				slab->geo.grid->Itop[0][l] = slab->geo.grid->Ibottom[0][l] = 0.0;
+			CHECK_OK(Piecewise_Linear_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi, slab->S,
+										 slab->I, slab->Psi));
 
 			for (int n = 0; n < Nspace; n += 7) {
 				memset(slab->S1, 0, Nspace * sizeof(double));
 				slab->S1[n] = 1.0;
-				Piecewise_Linear_2D(&slab->geo, 0, mu, to_obs, slab->chi,
-									slab->S1, slab->I, NULL);
+				CHECK_OK(Piecewise_Linear_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi,
+											 slab->S1, slab->I, NULL));
 				if (slab->Psi[n] == 0.0 && slab->I[n] == 0.0) continue;
 				err = MAX(err, fabs(slab->Psi[n] - slab->I[n]) /
 								   MAX(fabs(slab->I[n]), 1.0e-300));
@@ -434,9 +434,9 @@ static void check_psi_bound(bool_t verbose)
 			for (int mu = 0; mu < NRAYS; mu++)
 				for (int to_obs = 0; to_obs <= 1; to_obs++) {
 					for (int l = 0; l < NX; l++)
-						slab->geo.Itop[0][l] = slab->geo.Ibottom[0][l] = 0.0;
-					Piecewise_Bezier3_2D(&slab->geo, 0, mu, to_obs, slab->chi,
-										 slab->S, slab->I, slab->Psi);
+						slab->geo.grid->Itop[0][l] = slab->geo.grid->Ibottom[0][l] = 0.0;
+					CHECK_OK(Piecewise_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi,
+												  slab->S, slab->I, slab->Psi));
 					for (int n = 0; n < Nspace; n++) {
 						if (slab->I[n] <= 0.0) continue;
 						worst = MAX(worst, (slab->Psi[n] * slab->S[n] - slab->I[n]) /
@@ -460,23 +460,23 @@ static double **stokes_S[NREFINE][NMESH], **stokes_I[NREFINE][NMESH];
 
 static void stokes_set(Slab *slab, double **Sv, const double s[NPOLY], double kscale)
 {
-	int        Nspace = NX * slab->Nz;
-	ActiveSet *as     = &spectrum.as[0];
-	Mat        K;
+	int            Nspace = NX * slab->Nz;
+	ActiveBuffers *ab     = &rh->solver.opacity.buf[0];
+	Mat            K;
 
-	atmos.Nspace = Nspace;
-	as->chi_c    = realloc(as->chi_c, 4 * Nspace * sizeof(double));
-	as->chip_c   = realloc(as->chip_c, 3 * Nspace * sizeof(double));
+	rh->atmos.Nspace = Nspace;
+	ab->chi_c        = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
+	ab->chip_c       = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
 	full_K(K_ELEMENTS, kscale, K);
 	set_source(slab, s);
 	for (int n = 0; n < Nspace; n++) {
-		as->chi_c[n]               = 1.0;
-		as->chi_c[Nspace + n]      = K[0][1];
-		as->chi_c[2 * Nspace + n]  = K[0][2];
-		as->chi_c[3 * Nspace + n]  = K[0][3];
-		as->chip_c[n]              = K[2][3]; /* rho_Q */
-		as->chip_c[Nspace + n]     = K[3][1]; /* rho_U */
-		as->chip_c[2 * Nspace + n] = K[1][2]; /* rho_V */
+		ab->chi_c[n]               = 1.0;
+		ab->chi_c[Nspace + n]      = K[0][1];
+		ab->chi_c[2 * Nspace + n]  = K[0][2];
+		ab->chi_c[3 * Nspace + n]  = K[0][3];
+		ab->chip_c[n]              = K[2][3]; /* rho_Q */
+		ab->chip_c[Nspace + n]     = K[3][1]; /* rho_U */
+		ab->chip_c[2 * Nspace + n] = K[1][2]; /* rho_V */
 		for (int i = 0; i < 4; i++) Sv[i][n] = K[i][0] * slab->S[n];
 	}
 }
@@ -513,10 +513,10 @@ static void stokes_solve(Slab *slab, double **Sv, double **I, const double s[NPO
 	double Ib = I_exact(s, slab->tau[slab->Nz - 1], 0.0, ray_muz[mu], TRUE);
 
 	for (int l = 0; l < NX; l++) {
-		slab->geo.Itop[0][l]    = 0.0;
-		slab->geo.Ibottom[0][l] = Ib;
+		slab->geo.grid->Itop[0][l]    = 0.0;
+		slab->geo.grid->Ibottom[0][l] = Ib;
 	}
-	Piece_Stokes_Bezier3_2D(&slab->geo, 0, mu, to_obs, slab->chi, Sv, I, NULL);
+	CHECK_OK(Piece_Stokes_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, slab->chi, Sv, I, NULL));
 }
 
 /* --- Measured (gcc, x86-64): K' = 0 equal to the unpolarized solver
@@ -535,18 +535,20 @@ static void stokes_solve(Slab *slab, double **Sv, double **I, const double s[NPO
 
 static void check_stokes(bool_t verbose)
 {
-	const enum S_interpol lc_saved   = input.S_interpolation_longchar;
+	const enum S_interpol lc_saved   = rh->model.input.S_interpolation_longchar;
 	const double          lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
 
-	spectrum.as                      = calloc(1, sizeof(ActiveSet));
-	atmos.backgrflags                = calloc(1, sizeof(flags));
-	atmos.backgrflags[0].ispolarized = TRUE;
-	input.magneto_optical            = TRUE;
+	rh->model.spectrum.as                            = calloc(1, sizeof(ActiveSet));
+	rh->solver.opacity.buf                           = calloc(1, sizeof(ActiveBuffers));
+	rh->solver.opacity.Nbuf                          = 1;
+	rh->solver.background.backgrflags                = calloc(1, sizeof(flags));
+	rh->solver.background.backgrflags[0].ispolarized = TRUE;
+	rh->model.input.magneto_optical                  = TRUE;
 
 	for (int r = 0; r < NREFINE; r++)
 		for (int m = 0; m < NMESH; m++) {
-			stokes_S[r][m] = matrix_double(4, NX * slabs[r][m]->Nz);
-			stokes_I[r][m] = matrix_double(4, NX * slabs[r][m]->Nz);
+			stokes_S[r][m] = matrix_double(rh, 4, NX * slabs[r][m]->Nz);
+			stokes_I[r][m] = matrix_double(rh, 4, NX * slabs[r][m]->Nz);
 		}
 
 	for (int mesh = 0; mesh < NMESH; mesh++) {
@@ -560,7 +562,7 @@ static void check_stokes(bool_t verbose)
 		for (int lc = 0; lc < 2; lc++) {
 			const char *lcname = lc ? "BEZIER3" : "LINEAR";
 
-			input.S_interpolation_longchar = lc ? S_BEZIER3 : S_LINEAR;
+			rh->model.input.S_interpolation_longchar = lc ? S_BEZIER3 : S_LINEAR;
 			double unpol = 0.0, quv = 0.0, lin_err = 0.0, lin_em = 0.0;
 
 			/* --- K' = 0: the unpolarized solution, Q = U = V = 0 -- --- */
@@ -595,7 +597,7 @@ static void check_stokes(bool_t verbose)
 		}
 	}
 
-	input.S_interpolation_longchar = lc_saved;
+	rh->model.input.S_interpolation_longchar = lc_saved;
 
 	/* --- Cubic S on "layers": emergent Stokes vector converges -- */
 
@@ -703,11 +705,11 @@ static void check_linear_interp(bool_t verbose)
 {
 	const double lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
 
-	input.interpolate_2D = LINEAR_2D;
-	Slab  *slab          = slab_new(161, mesh_dx[1], FALSE);
-	Errors up            = ray_errors(Piecewise_Bezier3_2D, slab, lin, TRUE),
-		   cubic         = ray_errors(Piecewise_Bezier3_2D, slab, cub, TRUE);
-	input.interpolate_2D = BEZIER_2D;
+	rh->model.input.interpolate_2D = LINEAR_2D;
+	Slab  *slab                    = slab_new(161, mesh_dx[1], FALSE);
+	Errors up                      = ray_errors(Piecewise_Bezier3_2D, slab, lin, TRUE),
+		   cubic                   = ray_errors(Piecewise_Bezier3_2D, slab, cub, TRUE);
+	rh->model.input.interpolate_2D = BEZIER_2D;
 
 	if (verbose)
 		printf("LINEAR_2D columns Nz 161: linear S up %.2e; cubic S emergent %.2e\n",
@@ -719,7 +721,7 @@ static void check_linear_interp(bool_t verbose)
 	slab_free(slab);
 }
 
-/* --- The stencils of fillMesh on a periodic mesh with uneven
+/* --- The stencils of fillMesh_2D on a periodic mesh with uneven
 	   spacing in x and z, rays of either sign of mux and both shallow
 	   and steep (long characteristics): every short- and long-
 	   characteristic stencil reproduces a field linear in x and z at
@@ -739,43 +741,47 @@ static void check_stencils(bool_t verbose)
 	const double mux[Nrays] = {0.6, -0.6, 0.95, -0.95, 0.2, -0.2},
 				 muz[Nrays] = {0.5, 0.5, 0.15, 0.15, 0.9, 0.9};
 	Geometry geo            = {0};
+	Rays     rays           = {0};
+	Grid     grid           = {0};
 	double   X[Nx * Nz], Z[Nx * Nz], L[Nx * Nz], Qx[Nx * Nz], Qz[Nx * Nz];
 	double   err_lin = 0.0, err_quad = 0.0, err_long = 0.0;
 	int      n_lin = 0, n_quad = 0, n_long = 0;
 
-	geo.hboundary = PERIODIC;
-	geo.Nx        = Nx;
-	geo.Nz        = Nz;
-	geo.Nrays     = Nrays;
-	geo.x         = malloc(Nx * sizeof(double));
-	geo.dx        = malloc(Nx * sizeof(double));
-	geo.z         = malloc(Nz * sizeof(double));
-	geo.dz        = malloc(Nz * sizeof(double));
-	geo.mux       = malloc(Nrays * sizeof(double));
-	geo.muy       = malloc(Nrays * sizeof(double));
-	geo.muz       = malloc(Nrays * sizeof(double));
-	geo.wmu       = malloc(Nrays * sizeof(double));
+	geo.rays            = &rays;
+	geo.grid            = &grid;
+	geo.grid->hboundary = PERIODIC;
+	geo.grid->Nx        = Nx;
+	geo.grid->Nz        = Nz;
+	geo.rays->Nrays     = Nrays;
+	geo.grid->x         = malloc(Nx * sizeof(double));
+	geo.grid->dx        = malloc(Nx * sizeof(double));
+	geo.grid->z         = malloc(Nz * sizeof(double));
+	geo.grid->dz        = malloc(Nz * sizeof(double));
+	geo.rays->mux       = malloc(Nrays * sizeof(double));
+	geo.rays->muy       = malloc(Nrays * sizeof(double));
+	geo.rays->muz       = malloc(Nrays * sizeof(double));
+	geo.rays->wmu       = malloc(Nrays * sizeof(double));
 	for (int l = 0; l < Nx; l++) {
-		geo.dx[l] = (l % 3 == 0) ? 0.7 : ((l % 3 == 1) ? 1.0 : 1.3);
-		geo.x[l]  = (l == 0) ? 10.0 : geo.x[l - 1] + geo.dx[l - 1];
+		geo.grid->dx[l] = (l % 3 == 0) ? 0.7 : ((l % 3 == 1) ? 1.0 : 1.3);
+		geo.grid->x[l]  = (l == 0) ? 10.0 : geo.grid->x[l - 1] + geo.grid->dx[l - 1];
 	}
 	for (int k = 0; k < Nz; k++)
-		geo.z[k] = (k == 0) ? -10.0 : geo.z[k - 1] - ((k % 2) ? 0.4 : 0.9);
-	for (int k = 0; k < Nz - 1; k++) geo.dz[k] = geo.z[k] - geo.z[k + 1];
-	geo.dz[Nz - 1] = 0.0;
+		geo.grid->z[k] = (k == 0) ? -10.0 : geo.grid->z[k - 1] - ((k % 2) ? 0.4 : 0.9);
+	for (int k = 0; k < Nz - 1; k++) geo.grid->dz[k] = geo.grid->z[k] - geo.grid->z[k + 1];
+	geo.grid->dz[Nz - 1] = 0.0;
 	for (int mu = 0; mu < Nrays; mu++) {
-		geo.mux[mu] = mux[mu];
-		geo.muz[mu] = muz[mu];
-		geo.muy[mu] = sqrt(MAX(0.0, 1.0 - SQ(mux[mu]) - SQ(muz[mu])));
-		geo.wmu[mu] = 1.0 / Nrays;
+		geo.rays->mux[mu] = mux[mu];
+		geo.rays->muz[mu] = muz[mu];
+		geo.rays->muy[mu] = sqrt(MAX(0.0, 1.0 - SQ(mux[mu]) - SQ(muz[mu])));
+		geo.rays->wmu[mu] = 1.0 / Nrays;
 	}
-	fillMesh(&geo);
+	CHECK_OK(fillMesh_2D(rh, &geo));
 
 	for (int k = 0; k < Nz; k++)
 		for (int l = 0; l < Nx; l++) {
 			int n = k * Nx + l;
-			X[n]  = geo.x[l];
-			Z[n]  = geo.z[k];
+			X[n]  = geo.grid->x[l];
+			Z[n]  = geo.grid->z[k];
 			L[n]  = 3.0 + 2.0 * X[n] - 5.0 * Z[n];
 			Qx[n] = SQ(X[n]);
 			Qz[n] = SQ(Z[n]);
@@ -866,7 +872,7 @@ static const double CONE_I[NX] = {27.0, 1.0, 30.0, 200.0, 200.0, 27.0},
 
 static void check_cone(bool_t verbose)
 {
-	ActiveSet *as = &spectrum.as[0];
+	ActiveBuffers *ab = &rh->solver.opacity.buf[0];
 
 	for (int mesh = 0; mesh < NMESH; mesh++) {
 		Slab    *slab   = slabs[1][mesh];
@@ -874,18 +880,18 @@ static void check_cone(bool_t verbose)
 		double **Sv = stokes_S[1][mesh], **I = stokes_I[1][mesh], worst = 0.0, Imin = HUGE_VAL;
 		double  *chi = malloc(Nspace * sizeof(double));
 
-		atmos.Nspace = Nspace;
-		as->chi_c    = realloc(as->chi_c, 4 * Nspace * sizeof(double));
-		as->chip_c   = realloc(as->chip_c, 3 * Nspace * sizeof(double));
+		rh->atmos.Nspace = Nspace;
+		ab->chi_c        = realloc(ab->chi_c, 4 * Nspace * sizeof(double));
+		ab->chip_c       = realloc(ab->chip_c, 3 * Nspace * sizeof(double));
 		for (int n = 0; n < Nspace; n++) {
 			int l = n % NX;
 
 			chi[n]                    = CONE_I[l];
-			as->chi_c[n]              = CONE_I[l];
-			as->chi_c[Nspace + n]     = CONE_Q[l];
-			as->chi_c[2 * Nspace + n] = 0.0;
-			as->chi_c[3 * Nspace + n] = 0.0;
-			for (int i = 0; i < 3; i++) as->chip_c[i * Nspace + n] = 0.0;
+			ab->chi_c[n]              = CONE_I[l];
+			ab->chi_c[Nspace + n]     = CONE_Q[l];
+			ab->chi_c[2 * Nspace + n] = 0.0;
+			ab->chi_c[3 * Nspace + n] = 0.0;
+			for (int i = 0; i < 3; i++) ab->chip_c[i * Nspace + n] = 0.0;
 			Sv[0][n] = CONE_I[l] / 30.0;
 			Sv[1][n] = CONE_Q[l] / 30.0;
 			Sv[2][n] = Sv[3][n] = 0.0;
@@ -893,10 +899,10 @@ static void check_cone(bool_t verbose)
 		for (int mu = 0; mu < NRAYS; mu++)
 			for (int to_obs = 0; to_obs <= 1; to_obs++) {
 				for (int l = 0; l < NX; l++) {
-					slab->geo.Itop[0][l]    = 0.0;
-					slab->geo.Ibottom[0][l] = 1.0;
+					slab->geo.grid->Itop[0][l]    = 0.0;
+					slab->geo.grid->Ibottom[0][l] = 1.0;
 				}
-				Piece_Stokes_Bezier3_2D(&slab->geo, 0, mu, to_obs, chi, Sv, I, NULL);
+				CHECK_OK(Piece_Stokes_Bezier3_2D(rh, &slab->geo, 0, mu, to_obs, chi, Sv, I, NULL));
 				for (int n = 0; n < Nspace; n++) {
 					double p = sqrt(SQ(I[1][n]) + SQ(I[2][n]) + SQ(I[3][n]));
 
@@ -916,11 +922,11 @@ int main(int argc, char *argv[])
 {
 	bool_t verbose = (argc > 1 && strcmp(argv[1], "-v") == 0);
 
-	/* --- fillMesh reports the number of long characteristics -- */
+	/* --- fillMesh_2D reports the number of long characteristics -- */
 
-	commandline.logfile  = stdout;
-	commandline.quiet    = !verbose;
-	input.interpolate_2D = BEZIER_2D;
+	rh->commandline.logfile        = stdout;
+	rh->commandline.quiet          = !verbose;
+	rh->model.input.interpolate_2D = BEZIER_2D;
 
 	for (int r = 0; r < NREFINE; r++)
 		for (int m = 0; m < NMESH; m++)
@@ -934,6 +940,12 @@ int main(int argc, char *argv[])
 	check_linear_interp(verbose);
 	check_stokes(verbose);
 	check_cone(verbose);
+
+	free(rh->solver.opacity.buf[0].chi_c);
+	free(rh->solver.opacity.buf[0].chip_c);
+	free(rh->solver.opacity.buf);
+	rh->solver.opacity.buf  = NULL;
+	rh->solver.opacity.Nbuf = 0;
 
 	return check_summary("test_formal_2d");
 }

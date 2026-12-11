@@ -1,0 +1,549 @@
+#!/usr/bin/env python3
+"""End-to-end test of two solves in one process (Q-62; phase 4 of the
+library track, docs/LIBRARY.md 6.3).
+
+usage: two_solves.py --twosolves PATH --rh PATH [--modes M[,M...]|all]
+                     [--src DIR] [--work DIR]
+
+twosolves (src/geometry/plane1d/twosolves.c) runs the rh (plane_1d) sequence twice
+in one process; RH_TWO_SOLVES chooses what the second run reuses:
+
+  fresh  a second RHState instance, the whole sequence again
+  solve  the same instance and atmosphere: the solve again (initSolution,
+         initScatter, Iterate, the final formal solution, the output)
+  atmos  the same instance, the atmosphere read again and all that depends
+         on it (MULTIatmos .. getProfiles), then the solve
+  other  as atmos with another atmosphere (an inversion's next column)
+  background  the same instance and atmosphere: Background() once more and
+         nothing else; its files are compared with rh (plane_1d)'s (Q-64: no
+         longer a use after free). molecules.out differs at rounding
+         level (1e-15): Background() is not idempotent, because the
+         chemical equilibrium scales hydrogen's populations in place,
+         also between the Background() calls of SOLVE_NE = ITERATION,
+         where restoring them would change results at rounding level;
+         not in ctest (Q-67)
+  freshmem  as fresh, with the memory stores of the background and of the PRD
+         weights in each state (RH_TWO_SOLVES_STORE=memory, Q-75 a2, Q-76 b:
+         a second solve, a fresh state, the free; no leak, the heap as after
+         run 1): every file of rh's but background.dat, brs.out and PRD_*.dat
+         identical (none is written), the log says "kept in memory" once per
+         state (the background, and each PRD line), the log
+         is not compared (it has the size line), no file descriptor
+  grow   as other, but from FALA_80 (80 depth points) to FAL-C (82): a
+         larger second atmosphere, for the buffers sized by the first
+         (Q-67 review: the opacity pool and the per-thread buffers)
+  iterate  as atmos with SOLVE_NE = ITERATION (n_e and the background
+         iterated; the log compared, chemLastChange included)
+  approx  as atmos with PRD_ANGLE_APPROX (Jgas; the driver removes the
+         Jgas.dat of run 1, which rh (plane_1d) would read)
+  threads  as atmos with N_THREADS = 2 (Q-68 review): the per-thread
+         buffers freed; checked for leaks and the heap only, since the
+         files at 2 threads differ from the 1-thread reference in the
+         last bits (summation order) and background.dat in record order
+  refuse  as other with an atmosphere the model was not built for (Q-65,
+         LIBRARY.md 3.2), twice: FAL-C with a velocity at one depth, for a
+         model built for the static FAL-C ("has velocities, but the model
+         was built for a static atmosphere"), and FAL-C without a field
+         (STOKES_INPUT none), for a model built with the example's field
+         ("has no magnetic field, but the model was built with one"). Run
+         1 as for the other modes; run 2 must stop with the refusal
+         (RH_E_DATA, exit status 70)
+  restart  as solve, with Ca II ACTIVE and OLD_POPULATIONS from pops.CA.out
+         (Q-77 a): run 1 rewrites that file, so run 2 starts from what run 1
+         wrote, as when rh is run twice in one directory. The references are
+         rh run twice that way (the second in a directory holding the file the
+         first wrote); the program reads the file again before the second
+         solve
+
+It copies the files each run writes to run1/ and run2/, and marks the
+log: "run N: solve" before the solve, "run N: end, status S" after the
+run's output and work statistics, then the heap in use. The case is the
+1-D example (examples/rhf1d: FAL-C; Ca II active with PRD lines and eleven
+passive atoms; the molecules; a 500 G field with FIELD_FREE and the final
+formal solution in full Stokes) with a Kurucz line list of its own (the
+example's kurucz.input lists none: Atoms/Kurucz/gf06302_1564.kur, the four
+lines around 630 nm, so that the line list Background reads is exercised),
+one thread, so that every file is deterministic, and PRINT_CPU = FALSE. The
+reference is rh (plane_1d) in a directory of its own with the same input (runs/ref;
+for other runs/ref_other: FALA_80, the other 1-D FAL model of the same
+composition, with the example's constant field on its 80 depth points;
+ATMOS_FILE and STOKES_INPUT replaced, everything else the same). The other
+atmosphere has the grid flags of the first (static, with a field); a column
+that differs in them belongs to Q-65's test, where setting an atmosphere
+the model was not built for must be refused.
+
+A mode passes when, for each run:
+- the run ended ("run N: end") and nothing in the log reports a problem
+  (rhtest.run.log_problem: TERMINATING_ERROR, a sanitizer report, a NaN);
+  the sanitizers exit with 99 and UBSan stops at its first error, so that
+  neither passes for a status 1 ("not converged"); LeakSanitizer is on
+  (Q-68): the driver frees everything at the end and clears its states,
+  so that whatever the free path misses is reported;
+- the files it wrote are those of the reference and identical to them byte
+  for byte (all but out.log and stats.toml, which the driver does not write), both ways:
+  a file the reference writes and the run does not, or the other way
+  round, fails. In the mode solve the files Background writes and the PRD
+  weight files (PRD_*.dat) belong to the atmosphere, which is kept, and
+  are not written again; they are compared when the run writes them;
+- its log matches the reference's, timings masked and the driver's own
+  lines left out: run 1 from the start, run 2 of fresh as a whole, and for
+  every mode the part from the solve on, against the reference's log from
+  the line where the solve of run 1 begins;
+- its exit status equals rh (plane_1d)'s;
+- in a build with AddressSanitizer, the heap (Q-68): in use after run 2
+  exactly as after run 1 in the modes that solve the same atmosphere
+  again (fresh, solve, atmos, iterate, approx, threads; other and grow, with
+  another atmosphere, report it), and after the free at most HEAP_RESIDUE
+  bytes above the heap before run 1 (56 bytes stay at 1 thread, one
+  object of the dynamic loader; 760 at 2 threads, the rest libc's own for
+  the thread it keeps, which LeakSanitizer finds reachable). Its allocator counts the bytes the program holds,
+  exactly. Elsewhere the heap is reported, not checked: glibc's mallinfo
+  counts chunks, not the bytes asked for, and with glibc 2.28 differs
+  from run 1 to run 2 by -7776 to +80 bytes where ASan counts none. Its
+  per-thread cache, whose chunks mallinfo counts as in use, is switched
+  off (GLIBC_TUNABLES glibc.malloc.tcache_count=0): with it the numbers
+  move by several kB more, and 72 kB instead of 1744 bytes stay after
+  the free.
+Before run 2 the driver removes the J files, which
+writeSpectrum opens without truncating (B-97, #700): a short or partial J
+of run 2 would otherwise keep run 1's tail and compare equal.
+
+On chrysalis 887f3bf only fresh passes. solve differs: two states are kept
+from the first solve, rho_prd and the switch of adjustStokesMode to
+FULL_STOKES (StokesMode and the polarized profiles), and the work and exit
+counters are not reset. atmos and other stopped in the second Background,
+which found the passive atoms the first one freed (Q-64 keeps them), then
+in chemicalEquilibrium, because the atmosphere reader read the abundances
+into a new element table (Q-65: the abundances are model data, read once).
+Since Q-65 atmos runs to the end and differs as solve does; other stops in
+PRDScatter on the PRD weights of the first atmosphere. Since Q-67 a solve
+starts from scratch (freshSolve) and an atmosphere read again drops the
+line state of the previous one: solve, atmos and other pass. The review of
+Q-67 added grow, iterate and approx; ctest runs every mode but
+background, which runs with --modes.
+"""
+
+import os
+import re
+import shutil
+import struct
+import sys
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rhtest.check import Checker, same_file
+from rhtest.cli import parse
+from rhtest.run import RAN, execute, log_problem, prepare
+from rhtest.workdir import WorkDir
+
+MODES = ("fresh", "freshmem", "solve", "restart", "atmos", "other", "grow", "iterate", "approx",
+         "threads", "background", "refuse")
+# Variants: the driver's mode, the keywords of the run directory and of its
+# references, and the references of run 1 and run 2
+VARIANTS = {
+    "restart": ("solve", "rst1", "rst2"),
+    "freshmem": ("fresh", "ref", "ref"),
+    "grow": ("other", "low", "ref"),
+    "iterate": ("atmos", "iterate", "iterate"),
+    "approx": ("atmos", "approx", "approx"),
+    "threads": ("atmos", "threads", "ref"),
+}
+THREADS = [("N_THREADS", "2")]
+ITERATE = [("SOLVE_NE", "ITERATION")]
+APPROX = [("PRD_ANGLE_DEP", "PRD_ANGLE_APPROX")]
+REFUSALS = (("moving", "has velocities, but the model was built for a static atmosphere"),
+            ("nofield", "has no magnetic field, but the model was built with one"))
+# What Background writes (BACKGROUND_FILE and its record file, the analysis
+# output of the metals and the molecules), not written again by a solve on
+# the same atmosphere, nor are the PRD weight files (PRD_*.dat)
+BACKGROUND_FILES = ("background.dat", "brs.out", "metals.out", "molecules.out")
+MEMORY_ABSENT = ("background.dat", "brs.out")
+NOT_OUTPUT = ("out.log", "stats.toml")   # rh writes the statistics, the driver none (Q-79)
+OTHER_ATMOS, OTHER_NDEP = "FALA_80", 80
+MOVING_ATMOS = "FALC_82_moving.atmos"
+FIELD = "FALC_82_500G_45.B"
+OTHER_FIELD = "FALA_80_500G_45.B"
+KURUCZ = "../../Atoms/Kurucz/gf06302_1564.kur"
+
+# Sanitizer builds: exit with 99 when they report (their default, 1, is
+# "not converged" for RH), UBSan stops at its first error. Leaks are
+# checked (Q-68): the driver frees everything and clears its states
+# before it returns, so LeakSanitizer reports what the free path missed.
+os.environ["ASAN_OPTIONS"] = "detect_leaks=1:exitcode=99:halt_on_error=1"
+os.environ["UBSAN_OPTIONS"] = "exitcode=99:halt_on_error=1:print_stacktrace=1"
+# The heap: glibc's per-thread cache off, so that mallinfo counts only
+# what the program holds (see the docstring)
+os.environ["GLIBC_TUNABLES"] = ":".join(
+    x for x in (os.environ.get("GLIBC_TUNABLES"), "glibc.malloc.tcache_count=0") if x)
+SAME_HEAP = ("fresh", "freshmem", "solve", "restart", "atmos", "iterate", "approx", "threads")
+HEAP_RESIDUE = 4096
+
+argv = sys.argv[1:]
+modes = [m for m in MODES if m != "background"]
+if "--modes" in argv:
+    i = argv.index("--modes")
+    value = argv[i + 1] if i + 1 < len(argv) else ""
+    modes = list(MODES) if value == "all" else value.split(",")
+    del argv[i:i + 2]
+    if not modes or any(m not in MODES for m in modes):
+        sys.exit(f"--modes: a comma-separated list of {', '.join(MODES)}, or all")
+a = parse(required=("twosolves", "rhf1d"), argv=argv)
+work = WorkDir(a.src, a.work)
+ck = Checker()
+
+KEYWORDS = [("N_THREADS", "1"), ("PRINT_CPU", "FALSE"), ("KURUCZ_DATA", "kurucz.input")]
+COPY = ("atoms.input", "molecules.input", "ray.input", FIELD)
+TIMING = re.compile(r"\d+\.\d+ s\b")
+SOLVE = re.compile(r"^twosolves: run (\d): solve$")
+WRITTEN = re.compile(r"^twosolves: run (\d): \d+ files written")
+END = re.compile(r"^twosolves: run (\d): end, status (-?\d+)$")
+HEAP = re.compile(r"^twosolves: run (\d): heap in use (\d+) bytes$")
+DESC = re.compile(r"^twosolves: run (\d): descriptor 0 (open|closed), background file on descriptor (-?\d+)$")
+DESC0 = re.compile(r"^twosolves: descriptor 0 (open|closed) at the start$")
+HEAP_ANY = re.compile(r"^twosolves: run (\d): heap in use ")
+HEAP_AT = re.compile(r"^twosolves: heap (before run 1|after free): (\d+) bytes \((\w+)\)$")
+TROUBLE = re.compile(r"FATAL|TERMINATING_ERROR|Sanitizer|runtime error")
+
+
+def run_dir(name, extra=()):
+    keys = {k for k, _ in extra}
+    d = prepare(work, name, "rhf1d", [p for p in KEYWORDS if p[0] not in keys] + list(extra),
+                copy=COPY)
+    with open(os.path.join(d, "kurucz.input"), "w") as f:
+        f.write(f"  {KURUCZ}\n")
+    return d
+
+
+POPS = "pops.CA.out"
+CA_LINE = re.compile(r"^(\s*\S*CaII\.atom\s+ACTIVE\s+)ZERO_RADIATION(\s+)" + re.escape(POPS), re.M)
+
+
+def old_populations(d, pops_from):
+    """Ca II ACTIVE starts from OLD_POPULATIONS (pops.CA.out, a copy of the
+    file in pops_from) in the run directory d."""
+    path = os.path.join(d, "atoms.input")
+    with open(path) as f:
+        text = f.read()
+    text, n = CA_LINE.subn(r"\1OLD_POPULATIONS\2" + POPS, text)
+    if n != 1:
+        sys.exit(f"{path}: the Ca II line was not found exactly once")
+    with open(path, "w") as f:
+        f.write(text)
+    shutil.copy(os.path.join(pops_from, POPS), os.path.join(d, POPS))
+
+
+def other_field(d):
+    """The example's field (constant B, inclination and azimuth on the 82
+    depth points of FAL-C, XDR doubles) on the 80 points of FALA_80."""
+    with open(os.path.join(d, FIELD), "rb") as f:
+        data = f.read()
+    n = len(data) // 24
+    blocks = [struct.unpack(f">{n}d", data[8 * n * k:8 * n * (k + 1)]) for k in range(3)]
+    if any(len(set(b)) != 1 for b in blocks):
+        sys.exit(f"{FIELD} is not constant: cannot carry it to {OTHER_ATMOS}")
+    with open(os.path.join(d, OTHER_FIELD), "wb") as f:
+        for b in blocks:
+            f.write(struct.pack(f">{OTHER_NDEP}d", *([b[0]] * OTHER_NDEP)))
+
+
+def moving_atmos(d):
+    """FAL-C with 1 km/s at its deepest point: an atmosphere with
+    velocities, for the refusal case."""
+    src = os.path.join(a.src, "Atmos", "FALC_82.atmos")
+    with open(src) as f:
+        lines = f.read().split("\n")
+    rows = [i for i, l in enumerate(lines)
+            if not l.startswith("*") and len(l.split()) == 5]
+    if len(rows) != 82:
+        sys.exit(f"{src}: expected 82 depth rows, found {len(rows)}")
+    c = lines[rows[-1]].split()
+    c[3] = "1.000000E+00"
+    lines[rows[-1]] = "  " + "   ".join(c)
+    with open(os.path.join(d, MOVING_ATMOS), "w") as f:
+        f.write("\n".join(lines))
+
+
+def masked(lines):
+    return [TIMING.sub("# s", line) for line in lines]
+
+
+def excerpt(lines, n=8):
+    """From the first line that reports trouble, else the last n lines."""
+    for i, line in enumerate(lines):
+        if TROUBLE.search(line):
+            return lines[i:i + n]
+    return lines[-n:]
+
+
+class Reference:
+    """rh in a directory of its own: its status, log and output files."""
+
+    def __init__(self, name, extra=(), field=False, pops_from=None):
+        self.dir = run_dir(name, extra)
+        if field:
+            other_field(self.dir)
+        before = set(os.listdir(self.dir))
+        if pops_from is not None:
+            old_populations(self.dir, pops_from)  # the file counts as written: the run rewrites it
+        r = execute(a.rhf1d, self.dir).require(ok=RAN)
+        problem = log_problem(os.path.join(self.dir, "out.log"))
+        if problem:
+            sys.exit(f"rh in {self.dir}: {problem}")
+        self.status = r.returncode
+        self.log = [l for l in r.stdout.split("\n") if not l.startswith("    Time: wall ")]   # the driver has no timers
+        if self.log and self.log[-1] == "":
+            self.log.pop()
+        self.files = sorted(f for f in os.listdir(self.dir)
+                            if os.path.isfile(os.path.join(self.dir, f)) and f not in before
+                            and f not in NOT_OUTPUT)
+
+
+def compare_files(ref, d, sub, optional=()):
+    """The files of ref against d/sub, both ways; optional files of the
+    reference are compared only when d/sub has them. Problems as text."""
+    there = set(os.listdir(os.path.join(d, sub))) - set(NOT_OUTPUT)
+    want = [f for f in ref.files if f not in optional or f in there]
+    missing = [f for f in want if f not in there]
+    extra = sorted(there - set(ref.files))
+    differ = [f for f in want
+              if f not in missing and not same_file(ref.dir, os.path.join(d, sub), f)]
+    out = []
+    if missing:
+        out.append(f"missing {', '.join(missing)}")
+    if extra:
+        out.append(f"not written by rh: {', '.join(extra)}")
+    if differ:
+        out.append(f"DIFFER {', '.join(differ)}")
+    return out
+
+
+def segments(lines):
+    """The log of each run (from the end of the previous run, or the start
+    of the log after the mode line, to the files-written line) and its solve
+    part (after the solve marker), by run number; the driver's own lines
+    left out."""
+    whole, solve, mark, start = {}, {}, {}, 1
+    own = re.compile(r"^twosolves: ")
+    for i, line in enumerate(lines):
+        m = SOLVE.match(line)
+        if m:
+            mark[int(m.group(1))] = i
+        m = WRITTEN.match(line)
+        if m:
+            n = int(m.group(1))
+            whole[n] = [x for x in lines[start:i] if not own.match(x)]
+            if n in mark:
+                solve[n] = [x for x in lines[mark[n] + 1:i] if not own.match(x)]
+        if HEAP_ANY.match(line):
+            start = i + 1
+    return whole, solve
+
+
+def solve_anchor(ref, first):
+    """The first line of run 1's solve that the reference's log has (a
+    warning can come before it, at another place in the reference's log),
+    so that both are compared from the same line; None if there is none."""
+    for line in first or []:
+        if line in ref.log and ref.log.count(line) == 1:
+            return line
+    return None
+
+
+def compare_log(ref, part, anchor=None):
+    """part of a run's log against the reference's log: all of it, or (with
+    anchor, the first line of run 1's solve) from the first line equal to
+    anchor on. The first difference as text, or ""."""
+    if part is None:
+        return "not found"
+    want = ref.log
+    if anchor is not None:
+        if anchor not in ref.log:
+            return f"rh's log has no line {anchor.strip()!r}"
+        want = ref.log[ref.log.index(anchor):]
+        if anchor not in part:
+            return f"no line {anchor.strip()!r} in this run's solve"
+        part = part[part.index(anchor):]
+    for k, (x, y) in enumerate(zip(masked(part), masked(want))):
+        if x != y:
+            return f"line {k + 1} of {len(part)}: {x.strip()!r} where rh has {y.strip()!r}"
+    if len(part) != len(want):
+        return f"{len(part)} lines, rh's {len(want)}"
+    return ""
+
+
+OTHER_KEYWORDS = [("ATMOS_FILE", f"../../Atmos/{OTHER_ATMOS}.atmos"), ("STOKES_INPUT", OTHER_FIELD)]
+refs = {"ref": Reference("ref")}
+if "other" in modes or "grow" in modes:
+    refs["other"] = Reference("ref_other", OTHER_KEYWORDS, field=True)
+refs["low"] = refs.get("other")
+refs["threads"] = refs["ref"]  # not compared: leaks and heap only
+if "restart" in modes:
+    # rh twice in one directory each: the second reads what the first wrote
+    refs["rst1"] = Reference("ref_rst1", pops_from=refs["ref"].dir)
+    refs["rst2"] = Reference("ref_rst2", pops_from=refs["rst1"].dir)
+if "iterate" in modes:
+    refs["iterate"] = Reference("ref_iterate", ITERATE)
+if "approx" in modes:
+    refs["approx"] = Reference("ref_approx", APPROX)
+
+for mode in modes:
+    driver, first, second = VARIANTS.get(mode, (mode, "ref", "other" if mode == "other" else "ref"))
+    extra = {"low": OTHER_KEYWORDS, "iterate": ITERATE, "approx": APPROX,
+             "threads": THREADS}.get(first, [])
+    d = run_dir(mode, extra)
+    if mode == "restart":
+        old_populations(d, refs["ref"].dir)
+    if mode == "refuse":
+        # run 2 reads an atmosphere the model was not built for: refused,
+        # exit 70; once for each direction of the check
+        moving_atmos(d)
+        os.environ["RH_TWO_SOLVES"] = "other"
+        notes = []
+        for case, message in REFUSALS:
+            if case == "moving":
+                os.environ["RH_TWO_SOLVES_ATMOS"] = MOVING_ATMOS
+                os.environ["RH_TWO_SOLVES_STOKES"] = FIELD
+            else:
+                os.environ["RH_TWO_SOLVES_ATMOS"] = "../../Atmos/FALC_82.atmos"
+                os.environ["RH_TWO_SOLVES_STOKES"] = "none"
+            r = execute(a.twosolves, d)
+            lines = r.stdout.split("\n")
+            ended = {int(m.group(1)): int(m.group(2)) for m in map(END.match, lines) if m}
+            if 1 not in ended:
+                notes.append(f"{case}: run 1 did not end:\n      " + "\n      ".join(excerpt(lines)))
+            else:
+                files = compare_files(refs["ref"], d, "run1")
+                if files:
+                    notes.append(f"{case}: run 1 files: " + "; ".join(files))
+            if 2 in ended:
+                notes.append(f"{case}: run 2 ended: the atmosphere was not refused")
+            if r.returncode != 70:
+                notes.append(f"{case}: twosolves ended with status {r.returncode}, not 70")
+            if not any(message in line for line in lines):
+                notes.append(f"{case}: no refusal message:\n      " + "\n      ".join(excerpt(lines)))
+        ok = not notes
+        ck.report(ok, "refuse: " + ("run 1 identical to rh, run 2 refused (exit 70) for"
+                                    " velocities and for a missing field"
+                                    if ok else "\n    " + "\n    ".join(notes)), mode)
+        continue
+    os.environ["RH_TWO_SOLVES"] = driver
+    os.environ.pop("RH_TWO_SOLVES_STORE", None)
+    if mode == "freshmem":
+        os.environ["RH_TWO_SOLVES_STORE"] = "memory"
+    if mode == "other":
+        other_field(d)
+        os.environ["RH_TWO_SOLVES_ATMOS"] = f"../../Atmos/{OTHER_ATMOS}.atmos"
+        os.environ["RH_TWO_SOLVES_STOKES"] = OTHER_FIELD
+    elif mode == "grow":
+        other_field(d)
+        os.environ["RH_TWO_SOLVES_ATMOS"] = "../../Atmos/FALC_82.atmos"
+        os.environ["RH_TWO_SOLVES_STOKES"] = FIELD
+    r = execute(a.twosolves, d)
+    lines = r.stdout.split("\n")
+    ended = {int(m.group(1)): int(m.group(2)) for m in map(END.match, lines) if m}
+    heap = {int(m.group(1)): int(m.group(2)) for m in map(HEAP.match, lines) if m}
+    heap_at = {m.group(1): int(m.group(2)) for m in map(HEAP_AT.match, lines) if m}
+    desc = {int(m.group(1)): (m.group(2), int(m.group(3))) for m in map(DESC.match, lines) if m}
+    start0 = [m.group(1) for m in map(DESC0.match, lines) if m]
+    exact = any(m.group(3) == "asan" for m in map(HEAP_AT.match, lines) if m)
+    whole, solve = segments(lines)
+    notes = []
+    for run in (1, 2):
+        ref = refs[second] if run == 2 else refs[first]
+        if run not in ended:
+            status = (f"signal {-r.returncode}" if r.returncode is not None and r.returncode < 0
+                      else f"status {r.returncode}")
+            notes.append(f"run {run} did not end (twosolves {status}):\n      "
+                         + "\n      ".join(excerpt(lines)))
+            break
+        if mode == "threads":
+            # Leaks and heap only: at 2 threads the files are not those
+            # of the 1-thread reference byte for byte (summation order)
+            continue
+        if mode == "background" and run == 2:
+            # Only Background() ran: its files, which must all be there
+            there = set(os.listdir(os.path.join(d, "run2")))
+            files = [f"missing {f}" for f in BACKGROUND_FILES if f in ref.files and f not in there]
+            files += [f"not a file of Background: {f}" for f in sorted(there - set(BACKGROUND_FILES))]
+            files += [f"DIFFER {f}" for f in BACKGROUND_FILES
+                      if f in there and not same_file(ref.dir, os.path.join(d, "run2"), f)]
+            if files:
+                notes.append("run 2 files: " + "; ".join(files))
+            if ended[run] != ref.status:
+                notes.append(f"run {run} exit status {ended[run]}, rh {ref.status}")
+            continue
+        optional = [f for f in ref.files if f in BACKGROUND_FILES or f.startswith("PRD_")] \
+            if mode in ("solve", "restart") and run == 2 else ()
+        if mode == "freshmem":
+            # the memory stores write neither background.dat, brs.out nor the PRD weight files:
+            # absent, not just optional
+            optional = [f for f in ref.files if f in MEMORY_ABSENT or f.startswith("PRD_")]
+            written = [f for f in os.listdir(os.path.join(d, f"run{run}"))
+                       if f in MEMORY_ABSENT or f.startswith("PRD_")]
+            if written:
+                notes.append(f"run {run} wrote {', '.join(written)} with the memory store")
+        files = compare_files(ref, d, f"run{run}", optional)
+        if files:
+            notes.append(f"run {run} files: " + "; ".join(files))
+        if mode == "freshmem":
+            continue  # no log comparison: the memory store's size line
+        if run == 1 or mode == "fresh":
+            diff = compare_log(ref, whole.get(run))
+            if diff:
+                notes.append(f"run {run} log: {diff}")
+        anchor = solve_anchor(ref, solve.get(1))
+        diff = compare_log(ref, solve.get(run), anchor) if anchor is not None \
+            else "no line of run 1's solve found in rhf1d's log"
+        if diff:
+            notes.append(f"run {run} log from the solve on: {diff}")
+        if ended[run] != ref.status:
+            notes.append(f"run {run} exit status {ended[run]}, rh {ref.status}")
+    # B-110 (Q-75): a state's background file is its own: it is on a descriptor
+    # above 2, and standard input, open at the start, is still open after each run
+    for run, (fd0, fdb) in sorted(desc.items()):
+        if start0 == ["open"] and fd0 != "open":
+            notes.append(f"run {run}: descriptor 0 (standard input) was closed")
+        if mode == "freshmem":
+            if fdb != -1:
+                notes.append(f"run {run}: the memory store has a file on descriptor {fdb}")
+        elif fdb <= 2 and start0 == ["open"]:  # with standard input closed, 0 is a free number
+            notes.append(f"run {run}: the background file is on descriptor {fdb}")
+    if len(desc) != len(ended):
+        notes.append(f"descriptor lines for runs {sorted(desc)}, runs ended {sorted(ended)}")
+    if len(ended) == 2 and r.returncode != ended[2]:
+        # The driver returns the second run's status after freeing the
+        # kept model data: an abort there must not pass (Q-64 review)
+        notes.append(f"twosolves ended with status {r.returncode} after run 2 reported {ended[2]}")
+    if mode == "freshmem":
+        kept = sum("Background opacities kept in memory" in line for line in lines)
+        if kept != 2:
+            notes.append(f"'kept in memory' in the log {kept} times, not once per state")
+        prd = sum(bool(re.search(r"PRD weights of \S+ \d+-\d+ kept in memory", line)) for line in lines)
+        if prd != 4:
+            notes.append(f"'PRD weights of ... kept in memory' in the log {prd} times, not once per line and state")
+    problem = log_problem(os.path.join(d, "out.log"))
+    if problem and len(ended) == 2:
+        notes.append(f"log: {problem}")
+    if len(heap) == 2 and len(heap_at) == 2:
+        growth = (f"heap in use before run 1 {heap_at['before run 1']} bytes, after run 1"
+                  f" {heap[1]}, after run 2 {heap[2]} ({heap[2] - heap[1]:+d}), after the free"
+                  f" {heap_at['after free']}"
+                  f" ({heap_at['after free'] - heap_at['before run 1']:+d})"
+                  + ("" if exact else "; not checked: glibc's count"))
+        if exact and mode in SAME_HEAP and heap[2] != heap[1]:
+            notes.append(f"heap grew by {heap[2] - heap[1]} bytes from run 1 to run 2")
+        if exact and heap_at["after free"] - heap_at["before run 1"] > HEAP_RESIDUE:
+            notes.append(f"heap after the free {heap_at['after free'] - heap_at['before run 1']}"
+                         f" bytes above that before run 1 (at most {HEAP_RESIDUE})")
+    else:
+        growth = "heap in use not reported (no glibc, no ASan)"
+    ok = not notes
+    same = ("run 1 identical to rh, run 2's Background files identical to rh's"
+            if mode == "background" else
+            "both runs ended at 2 threads (leaks and heap only)" if mode == "threads" else
+            "both runs identical to rh (files, log, exit status)")
+    ck.report(ok, f"{mode}: " + (same
+                                 if ok else "\n    " + "\n    ".join(notes))
+              + f"\n    {growth}", mode)
+
+ck.finish("two_solves", work)

@@ -31,18 +31,15 @@
 #include "check.h"
 #include "slab_exact.h"
 #include "bezier_reference.h"
+#include "state.h"
 
-extern Geometry   geometry;
-extern Atmosphere atmos;
-extern Spectrum   spectrum;
+/* --- The solvers under test (src/geometry/plane1d/) -- ---------- */
 
-/* --- The solvers under test (rhf1d/) --              -------------- */
-
-void   Piecewise_Linear_1D(int nspect, int mu, bool_t to_obs, double *chi,
+void   Piecewise_Linear_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
 						   double *S, double *I, double *Psi);
-void   Piecewise_Bezier3_1D(int nspect, int mu, bool_t to_obs, double *chi,
+void   Piecewise_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
 							double *S, double *I, double *Psi);
-double Feautrier(int nspect, int mu, double *chi, double *S,
+double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 				 enum FeautrierOrder F_order, double *P, double *Psi);
 
 #define NMU 3
@@ -73,16 +70,16 @@ static void slab_init(Slab *slab, int Ndep, bool_t exp_chi)
 	slab->P    = malloc(Ndep * sizeof(double));
 	slab->dI   = malloc(Ndep * sizeof(double));
 
-	geometry.Ndep   = Ndep;
-	geometry.height = realloc(geometry.height, Ndep * sizeof(double));
+	rh->solver.geometry->grid->Ndep   = Ndep;
+	rh->solver.geometry->grid->height = realloc(rh->solver.geometry->grid->height, Ndep * sizeof(double));
 	for (int k = 0; k < Ndep; k++) {
 		slab->tau[k] = tau_min * pow(tau_max / tau_min, (double) k / (Ndep - 1));
 		if (exp_chi) {
-			slab->chi[k]       = slab->tau[k];
-			geometry.height[k] = -log(slab->tau[k]);
+			slab->chi[k]                         = slab->tau[k];
+			rh->solver.geometry->grid->height[k] = -log(slab->tau[k]);
 		} else {
-			slab->chi[k]       = 1.0;
-			geometry.height[k] = -slab->tau[k];
+			slab->chi[k]                         = 1.0;
+			rh->solver.geometry->grid->height[k] = -slab->tau[k];
 		}
 	}
 }
@@ -105,8 +102,8 @@ static void set_source(Slab *slab, const double s[NPOLY])
 		slab->S[k] = s[0] + t * (s[1] + t * (s[2] + t * s[3]));
 	}
 	for (int mu = 0; mu < NMU; mu++) {
-		geometry.Itop[0][mu] = 0.0;
-		geometry.Ibottom[0][mu] =
+		rh->solver.geometry->grid->Itop[0][mu] = 0.0;
+		rh->solver.geometry->grid->Ibottom[0][mu] =
 			I_exact(s, slab->tau[slab->Ndep - 1], 0.0, mus[mu], TRUE);
 	}
 }
@@ -141,13 +138,13 @@ static void accumulate(Errors *e, const double *got, const double *want,
 	}
 }
 
-typedef void (*ShortChar)(int, int, bool_t, double *, double *, double *,
-						  double *);
+typedef void (*ShortChar)(RHState *, int, int, bool_t, double *, double *,
+						  double *, double *);
 
 static void sc_errors(Errors *e, ShortChar solver, Slab *slab,
 					  const double s[NPOLY], int mu, bool_t to_obs)
 {
-	solver(0, mu, to_obs, slab->chi, slab->S, slab->I, NULL);
+	solver(rh, 0, mu, to_obs, slab->chi, slab->S, slab->I, NULL);
 	for (int k = 0; k < slab->Ndep; k++)
 		slab->dI[k] = I_exact(s, slab->tau[k], slab->tau[0], mus[mu], to_obs);
 	accumulate(e, slab->I, slab->dI, slab->Ndep);
@@ -159,7 +156,7 @@ static void sc_errors(Errors *e, ShortChar solver, Slab *slab,
 static void feautrier_errors(Errors *e, Slab *slab, const double s[NPOLY],
 							 int mu, enum FeautrierOrder order)
 {
-	double Iplus = Feautrier(0, mu, slab->chi, slab->S, order, slab->P, NULL);
+	double Iplus = Feautrier(rh, 0, mu, slab->chi, slab->S, order, slab->P, NULL);
 
 	for (int k = 0; k < slab->Ndep; k++)
 		slab->dI[k] = 0.5 * (I_exact(s, slab->tau[k], 0.0, mus[mu], TRUE) +
@@ -314,9 +311,9 @@ static double psi_error(const Method *m, Slab *slab, int mu, bool_t to_obs)
 	double *S1 = malloc(slab->Ndep * sizeof(double));
 
 	if (m->solver)
-		m->solver(0, mu, to_obs, slab->chi, slab->S, slab->I, Psi);
+		m->solver(rh, 0, mu, to_obs, slab->chi, slab->S, slab->I, Psi);
 	else
-		Feautrier(0, mu, slab->chi, slab->S, m->order, slab->P, Psi);
+		Feautrier(rh, 0, mu, slab->chi, slab->S, m->order, slab->P, Psi);
 
 	for (int k = 0; k < slab->Ndep; k++) {
 		double dIdS;
@@ -324,27 +321,27 @@ static double psi_error(const Method *m, Slab *slab, int mu, bool_t to_obs)
 		if (m->solver == Piecewise_Bezier3_1D) {
 			double dS = 1.0e-6 * slab->S[k], I0;
 
-			m->solver(0, mu, to_obs, slab->chi, slab->S, slab->I, NULL);
+			m->solver(rh, 0, mu, to_obs, slab->chi, slab->S, slab->I, NULL);
 			I0 = slab->I[k];
 			slab->S[k] += dS;
-			m->solver(0, mu, to_obs, slab->chi, slab->S, slab->I, NULL);
+			m->solver(rh, 0, mu, to_obs, slab->chi, slab->S, slab->I, NULL);
 			slab->S[k] -= dS;
 			dIdS = (slab->I[k] - I0) / dS;
 		} else {
-			double Itop = geometry.Itop[0][mu], Ibottom = geometry.Ibottom[0][mu];
+			double Itop = rh->solver.geometry->grid->Itop[0][mu], Ibottom = rh->solver.geometry->grid->Ibottom[0][mu];
 
 			for (int l = 0; l < slab->Ndep; l++)
 				S1[l] = (l == k) ? 1.0 : 0.0;
-			geometry.Itop[0][mu] = geometry.Ibottom[0][mu] = 0.0;
+			rh->solver.geometry->grid->Itop[0][mu] = rh->solver.geometry->grid->Ibottom[0][mu] = 0.0;
 			if (m->solver) {
-				m->solver(0, mu, to_obs, slab->chi, S1, slab->I, NULL);
+				m->solver(rh, 0, mu, to_obs, slab->chi, S1, slab->I, NULL);
 				dIdS = slab->I[k];
 			} else {
-				Feautrier(0, mu, slab->chi, S1, m->order, slab->P, NULL);
+				Feautrier(rh, 0, mu, slab->chi, S1, m->order, slab->P, NULL);
 				dIdS = slab->P[k];
 			}
-			geometry.Itop[0][mu]    = Itop;
-			geometry.Ibottom[0][mu] = Ibottom;
+			rh->solver.geometry->grid->Itop[0][mu]    = Itop;
+			rh->solver.geometry->grid->Ibottom[0][mu] = Ibottom;
 		}
 		/* --- No contribution from the upwind boundary point -- --- */
 
@@ -390,10 +387,10 @@ static double psi_excess(Slab *slab)
 {
 	double worst = -1.0;
 
-	geometry.vboundary[BOTTOM] = ZERO;
+	rh->solver.geometry->grid->vboundary[BOTTOM] = ZERO;
 	for (int mu = 0; mu < NMU; mu++) {
 		for (int to_obs = 0; to_obs <= 1; to_obs++) {
-			Piecewise_Bezier3_1D(0, mu, to_obs, slab->chi, slab->S, slab->I,
+			Piecewise_Bezier3_1D(rh, 0, mu, to_obs, slab->chi, slab->S, slab->I,
 								 slab->Psi);
 			for (int k = 0; k < slab->Ndep; k++) {
 				if (slab->I[k] <= 0.0) continue;
@@ -402,7 +399,7 @@ static double psi_excess(Slab *slab)
 			}
 		}
 	}
-	geometry.vboundary[BOTTOM] = IRRADIATED;
+	rh->solver.geometry->grid->vboundary[BOTTOM] = IRRADIATED;
 	return worst;
 }
 
@@ -486,12 +483,12 @@ int main(int argc, char *argv[])
 {
 	bool_t verbose = (argc > 1 && strcmp(argv[1], "-v") == 0);
 
-	geometry.Nrays             = NMU;
-	geometry.muz               = mus;
-	geometry.Itop              = matrix_double(1, NMU);
-	geometry.Ibottom           = matrix_double(1, NMU);
-	geometry.vboundary[TOP]    = ZERO;
-	geometry.vboundary[BOTTOM] = IRRADIATED;
+	rh->solver.geometry->rays->Nrays             = NMU;
+	rh->solver.geometry->rays->muz               = mus;
+	rh->solver.geometry->grid->Itop              = matrix_double(rh, 1, NMU);
+	rh->solver.geometry->grid->Ibottom           = matrix_double(rh, 1, NMU);
+	rh->solver.geometry->grid->vboundary[TOP]    = ZERO;
+	rh->solver.geometry->grid->vboundary[BOTTOM] = IRRADIATED;
 
 	check_bezier_weights(1.0e-11, verbose); /* 8.5e-13 at dt = 0.32 */
 
