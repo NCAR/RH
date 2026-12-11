@@ -1187,6 +1187,14 @@ Then (decided 2026-12-10): the intermediate merge of `chrysalis` into
 Q-80 an in-run ray has the main run's Imu and quadrature in memory, so N-78
 can start from in-run rays.
 
+*Agreed 2026-12-10 (user):* phase 6 = Q-85 (a) separate objects and a
+read-only model, Q-86 (b) `set_atmos`, Q-87 (c) the public API, Q-88 (d) the
+env thread pool, Q-89 (g) the inversion-style driver and Q-90 (f) Python, with
+Q-91 (re-entrant string functions) before (g); then Q-92 (e), Q-93 (h) and
+Q-94 (i) as their own rows, Q-94 free to start in parallel. Python via
+ctypes; `synthesize` at any mu as the slow ray-state version; out-of-memory
+still aborts in phase 6 (converting the allocation sites is open).
+
 After phase 6, separately: N-67 and N-68 on the shared driver, response
 functions, synthesis on other wavelength grids, then plan steps 5 and 6.
 
