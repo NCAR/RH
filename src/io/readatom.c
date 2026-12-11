@@ -703,7 +703,6 @@ void initAtom(Atom *atom)
 	atom->popsinFile       = NULL;
 	atom->popsoutFile      = NULL;
 	atom->pops_restart     = NULL;
-	atom->radrate_restart  = NULL;
 	atom->initial_solution = UNKNOWN;
 	atom->active           = FALSE;
 	atom->Nfixed = atom->Ncont = atom->Nline = atom->Nlevel = 0;
@@ -804,8 +803,6 @@ void freeAtom(RHState *rh, Atom *atom)
 	atom->stage       = NULL;
 	atom->popsinFile = atom->popsoutFile = NULL;
 	atom->pops_restart                   = NULL;
-	free(atom->radrate_restart);
-	atom->radrate_restart = NULL;
 
 	if (atom->label != NULL)
 		for (i = 0; i < atom->Nlevel; i++) free(atom->label[i]);
@@ -816,6 +813,10 @@ void freeAtom(RHState *rh, Atom *atom)
 		   the records exist: after freeSolver (Q-68) they are gone and
 		   it has been freed there --                     -------------- */
 
+	if (rh->solver->species.atoms != NULL) {
+		free(atomState(rh, atom)->radrate_restart);
+		atomState(rh, atom)->radrate_restart = NULL;
+	}
 	if (rh->solver->species.atoms == NULL) {
 		freeCollisionData(rh, atom);
 	} else if (atom->active) {

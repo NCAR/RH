@@ -141,7 +141,7 @@ RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *g
 	   them: the populations of the ACTIVE species (the entries of the
 	   species lists, before the models are built), J, J20 and Jgas
 	   (radiation.*_restart, before initSolution), the radiative rates
-	   (atom->radrate_restart, between initSolution and initScatter); the
+	   (radrate_restart of the atom's solver record, between initSolution and initScatter); the
 	   Imu is not filled from a state (angle-dependent PRD, N-78). The
 	   static background is recomputed in both, into the memory store.
 	   A state source also gives the ray its n_e and n_Htot (and the depth

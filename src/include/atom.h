@@ -159,9 +159,6 @@ typedef struct CollisionRecord {
 struct Atom {
 	char                 ID[ATOM_ID_WIDTH + 1], **label, *popsinFile, *popsoutFile;
 	const RHPopsRestart *pops_restart;    /* of popsinFile, borrowed from the list entry (Q-77) */
-	double              *radrate_restart; /* the rates of an earlier run (radrate.XX.out), read by the program
-											 (rhReadRadrateRestart), copied and freed by initScatter (Q-77 b): per line,
-											 then per continuum, Rij and Rji, each Nspace doubles */
 	bool_t        active;
 	enum solution initial_solution;
 	int           Nlevel, Nline, Ncont, Nfixed, Nprd, *stage, periodic_table,
@@ -223,6 +220,9 @@ typedef struct TransitionState {
 
 typedef struct AtomState {
 	bool_t           popsInit;
+	double          *radrate_restart; /* the rates of an earlier run (radrate.XX.out), read by the program
+										 (rhReadRadrateRestart), copied and freed by initScatter (Q-77 b): per line,
+										 then per continuum, Rij and Rji, each Nspace doubles */
 	bool_t           NLTEpops; /* the populations of this solver are NLTE (the atom's own, read, or
 								  the hydrogen of the background); getfjk reads it */
 	int              atmos_generation;

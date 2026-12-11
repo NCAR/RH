@@ -455,7 +455,7 @@ RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const 
 /* --- The other files of an earlier run (Q-77 b), restartfiles.c:
 	   rhReadRestart (Jgas, J and J20 into radiation.*_restart, the
 	   Imu into a memory store) just before initSolution,
-	   rhReadRadrateRestart (atom->radrate_restart of the active atoms
+	   rhReadRadrateRestart (radrate_restart of the active atoms' solver records
 	   that radrateRestartNeeded names) between initSolution and
 	   initScatter. readRadrateFile is the decoder of the file
 	   writeRadRate writes; preadFull (filestore.c) reads count bytes

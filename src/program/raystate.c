@@ -396,8 +396,8 @@ rh_status rhRestartRates(RHState *ray, const RHState *from)
 
 	for (n = 0; n < ray->model->Natom; n++) {
 		atom = &ray->model->atoms[n];
-		free(atom->radrate_restart);
-		atom->radrate_restart = NULL;
+		free(atomState(ray, atom)->radrate_restart);
+		atomState(ray, atom)->radrate_restart = NULL;
 		if (!radrateRestartNeeded(ray, atom) || atom->Nprd == 0) continue;
 
 		{
@@ -409,7 +409,7 @@ rh_status rhRestartRates(RHState *ray, const RHState *from)
 							atom->ID);
 			Nvalues               = 2 * ((size_t) atom->Nline + (size_t) atom->Ncont) * Nspace;
 			to                    = (double *) mallocOrAbort(Nvalues * sizeof(double));
-			atom->radrate_restart = to;
+			atomState(ray, atom)->radrate_restart = to;
 			for (kr = 0; kr < fa->Nline; kr++) {
 				memcpy(to, lineState(mstate, &fa->line[kr])->Rij, Nspace * sizeof(double));
 				to += Nspace;

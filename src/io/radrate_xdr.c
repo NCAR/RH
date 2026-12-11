@@ -27,7 +27,7 @@
 
 /* --- The rates of an earlier run (Q-77 b): the program reads the file
 	   (rhReadRadrateRestart, rh_io, io/restartfiles.c) into
-	   atom->radrate_restart, laid out as xdr_radrate writes them; the
+	   the solver's record of the atom (radrate_restart), laid out as xdr_radrate writes them; the
 	   core says for which atoms (radrateRestartNeeded) and copies the
 	   rates where it read the file before (initScatter) -- --------- */
 
@@ -47,7 +47,7 @@ rh_status restoreRadRate(RHState *rh, Atom *atom)
 
 	register int  kr;
 	size_t        Nspace = (size_t) rh->atmos->Nspace;
-	const double *from   = atom->radrate_restart;
+	const double *from   = atomState(rh, atom)->radrate_restart;
 
 	if (from == NULL && atom->Nprd == 0) return RH_OK; /* a TOML restart names the rates of atoms with PRD lines only */
 	if (from == NULL)
@@ -67,8 +67,8 @@ rh_status restoreRadRate(RHState *rh, Atom *atom)
 		memcpy(continuumState(rh, &atom->continuum[kr])->Rji, from, Nspace * sizeof(double));
 		from += Nspace;
 	}
-	free(atom->radrate_restart);
-	atom->radrate_restart = NULL;
+	free(atomState(rh, atom)->radrate_restart);
+	atomState(rh, atom)->radrate_restart = NULL;
 	return RH_OK;
 }
 /* ------- end ---------------------------- radrateRestart.c ------- */

@@ -373,8 +373,8 @@ rh_status rhReadRadrateRestart(RHState *rh)
 
 	for (n = 0; n < rh->model->Natom; n++) {
 		atom = &rh->model->atoms[n];
-		free(atom->radrate_restart);
-		atom->radrate_restart = NULL;
+		free(atomState(rh, atom)->radrate_restart);
+		atomState(rh, atom)->radrate_restart = NULL;
 		if (!radrateRestartNeeded(rh, atom)) continue;
 
 		/* --- The file the atom's entry names (radrate_file); the legacy
@@ -395,7 +395,7 @@ rh_status rhReadRadrateRestart(RHState *rh)
 						atom->ID);
 		}
 		Nvalues = 2 * ((size_t) atom->Nline + (size_t) atom->Ncont) * (size_t) rh->atmos->Nspace;
-		RH_TRY(readRadrateFile(rh, file, Nvalues, &atom->radrate_restart));
+		RH_TRY(readRadrateFile(rh, file, Nvalues, &atomState(rh, atom)->radrate_restart));
 	}
 	return RH_OK;
 }
