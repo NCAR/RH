@@ -231,7 +231,16 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
 	RH_TRY(SortLambda(rh));
-	RH_TRY(buildBackgroundLines(rh));
+
+	/* --- A static, unpolarized atmosphere with the file store reads
+		   the background of the main run and computes none (the
+		   equilibria below): it needs no Kurucz lines and no tables,
+		   and a Kurucz file that is not there must not stop it (as
+		   before Q-85 a3: the first Background() read them) -- ------ */
+
+	equilibria_only = !(rh->atmos->moving || rh->atmos->Stokes ||
+						rh->options->input.background_store == BG_STORE_MEMORY);
+	if (!equilibria_only) RH_TRY(buildBackgroundLines(rh));
 	rhReadOnlyReport(rh, "built");
 	RH_TRY(checkWavelengths(rh, who));
 
@@ -251,12 +260,12 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 					" moving or polarized atmosphere: the background of the ray is angle dependent,"
 					" the ray run computes and writes it itself and keeps no brs.out for it (the brs.out of the"
 					" main run holds another set of directions). Set OLD_BACKGROUND = FALSE");
-	if (rh->atmos->moving || rh->atmos->Stokes || rh->options->input.background_store == BG_STORE_MEMORY) {
+	if (!equilibria_only) {
 		if (rh->options->input.background_store == BG_STORE_FILE)
 			strcpy(rh->solver->background_File, rh->options->input.background_ray_File);
-		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = FALSE));
+		RH_TRY(Background(rh, analyze = FALSE, equilibria_only));
 	} else {
-		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = TRUE));
+		RH_TRY(Background(rh, analyze = FALSE, equilibria_only));
 
 		/* --- The main run's background, through its store -- ---------- */
 
