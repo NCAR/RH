@@ -102,6 +102,19 @@ struct GeometryOps;
 	   (part 4) --                                    -------------- */
 
 typedef struct {
+	/* --- Shared and reference counted (Q-85 a4): the model is built
+		   once and read by any number of states, each holding one
+		   reference (rhStateCreate makes the first, rhStateCreateOn
+		   takes another); the last modelRelease frees it. The model
+		   holds one reference on its options and one on its tables:
+		   it borrows their lists and tables, so they outlive it. The
+		   counts are plain integers, not thread-safe: states of one
+		   model do not run in threads of their own until Q-88/Q-89 --- */
+
+	int       refs;
+	Options  *options;
+	RHTables *tables;
+
 	enum Topology topology; /* the rays depend on it */
 	Rays          rays;     /* initRays of the geometry */
 	Spectrum      spectrum; /* Nspect, lambda, as, vacuum_to_air */
@@ -195,10 +208,9 @@ typedef struct RHState {
 	RHSolver *solver;
 
 	/* --- The physics tables (Q-74 a, tables.h): read by the program
-		   before the model is built, freed with the state (freeRun, then
-	   the block by rhStateDestroy).
-		   Phase 6 makes them the shared, reference-counted rh_tables
-		   of LIBRARY 3.1 -- ---------------------------------------- */
+		   before the model is built. Shared and reference counted (Q-85
+		   a4): the state holds one reference, as does every model built
+		   with them (rh->model->tables); freeRun drops it -- ------- */
 
 	RHTables *tables;
 
@@ -209,7 +221,7 @@ typedef struct RHState {
 	StopHook     stop;  /* runtime/stop.c */
 	ProgramStats stats;
 	CommandLine  commandline;
-	Options     *options; /* the keyword schema (model/options.c, Q-71) */
+	Options     *options; /* the keyword schema (model/options.c, Q-71); shared and reference counted (Q-85 a4) */
 
 	/* --- The operations of the geometry (geometryops.h, Q-73): what the
 		   core calls where it depends on the geometry. Set by
@@ -302,6 +314,38 @@ static inline enum StokesMode stokesMode(const RHState *rh)
 RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry);
 void     rhStateDestroy(RHState *rh);
 
+/* --- Sharing (Q-85 a4). The options, the tables and the model are
+	   shared by reference count: a state holds one reference on each
+	   (rhStateCreate makes them with one), the model holds one on its
+	   options and one on its tables.
+	   rhStateCreateOn makes a state on a model that already exists, built
+	   by another state: it takes a reference on the model and, through
+	   it, on its options and tables, and makes its own atmosphere and
+	   solver (the caller sets its grid and geometry pointers, as for a
+	   state of rhStateCreate(topology, NULL, NULL), and calls
+	   optionsApplyState). Its own derived values are those of the
+	   options; the model is read-only (Q-85 a3), so the states of one
+	   model need no coordination, but they must not edit the options or
+	   the tables they share (no readInput, no rhReadTables, no change of
+	   rh->options->input) unless the state has copies of its own
+	   (optionsCopy into an options block the state alone holds, which
+	   cannot be the model's: the model's options are what it was built
+	   with).
+	   modelRetain adds a reference and returns the model. modelRelease
+	   drops the reference rh holds on rh->model and sets rh->model to
+	   NULL; the last reference frees the model (freeModel) and drops
+	   its references on the options and the tables. freeRun calls it
+	   after freeSolver and freeAtmosphere (a state's records are the
+	   state's). rhStateUseTables makes a state that has not read its
+	   tables (and has no model built yet) use those of another: it
+	   drops its own and retains the other's, for the state and its model.
+	   None of the counts is atomic -- --------------------------------- */
+
+RHState *rhStateCreateOn(RHModel *model);
+RHModel *modelRetain(RHModel *model);
+void     modelRelease(RHState *rh);
+void     rhStateUseTables(RHState *rh, RHTables *tables);
+
 /* --- The free path of a run (model/freerun.c, Q-68): the solver,
 	   the atmosphere and the model in that order (a model outlives
 	   its solvers), then the physics tables (rh->tables, Q-74). The
@@ -321,6 +365,13 @@ void freeSolver(RHState *rh);
 void freeAtmosphere(RHState *rh);
 void freeModel(RHState *rh);
 void freeRun(RHState *rh);
+
+/* freeRun: freeSolver, freeAtmosphere, then drops the state's references
+   on the model (the last holder frees it, freeModel), the tables and the
+   options (the last holder frees them, optionsRelease, tablesRelease); the
+   state holds none afterwards (rh->model, rh->tables and rh->options are
+   NULL) and a second call finds nothing to free. rhStateDestroy then
+   frees the state's own blocks */
 
 /* --- Checksums of the options and of the model (model/readonlysum.c,
 	   Q-85 a3): equal before and after a solve, since nothing writes

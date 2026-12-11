@@ -78,7 +78,9 @@ uint64_t rhOptionsChecksum(const RHState *rh)
 	Sum            h = SUM_START;
 	int            n;
 
-	mix(&h, o, sizeof(Options));
+	/* --- Not the reference count, which another state changes -- -- */
+
+	mix(&h, (const char *) o + sizeof(o->refs), sizeof(Options) - sizeof(o->refs));
 	sumSpecies(&h, &o->atoms);
 	sumSpecies(&h, &o->molecules);
 	mixArray(&h, o->kurucz.file, o->kurucz.count, sizeof(char *));
@@ -339,7 +341,7 @@ uint64_t rhModelChecksum(const RHState *rh)
 	/* --- The struct whole: the counts, the flags, the pointers, the
 		   files the program read (walked in sumFiles) -- ------------ */
 
-	mix(&h, m, sizeof(RHModel));
+	mix(&h, (const char *) m + sizeof(m->refs), sizeof(RHModel) - sizeof(m->refs)); /* not the reference count */
 	sumFiles(&h, &m->files);
 	if (rh->tables != NULL) sumTables(&h, rh->tables);
 

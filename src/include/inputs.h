@@ -330,6 +330,15 @@ typedef struct {
 } DataOptions;
 
 typedef struct {
+	/* --- Reference count (Q-85 a4): the state and the model built from
+		   the options each hold one; optionsRetain, optionsRelease
+		   (options.h). Not thread-safe: plain increments, until the
+		   states of one model run in threads of their own (Q-88/Q-89).
+		   Not part of the checksum, and kept by optionsInit and
+		   optionsCopy -- -------------------------------------------- */
+
+	int refs;
+
 	Keyword     keyword[RH_N_OPTIONS];
 	int         Nkeyword;
 	InputData   input; /* the values of the keywords (Q-85, part 2) */

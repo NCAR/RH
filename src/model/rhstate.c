@@ -19,24 +19,24 @@
 #include "spectrum.h"
 #include "inputs.h"
 #include "state.h"
+#include "options.h"
 #include "../nlte/solver.h"
 #include "../transfer/negtau.h"
 #include "../transfer/bgscatter.h"
 
 /* ------- begin -------------------------- rhStateCreate.c --------- */
 
-RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry)
+/* --- The part of a state that is its own: the atmosphere, the solver
+	   with its mutexes, the initial values of the modules -- ------- */
+
+static RHState *newState(void *grid, void *geometry)
 {
 	RHState *rh = (RHState *) callocOrAbort(1, sizeof(RHState));
 
-	rh->model   = (RHModel *) callocOrAbort(1, sizeof(RHModel));
-	rh->atmos   = (RHAtmos *) callocOrAbort(1, sizeof(RHAtmos));
-	rh->solver  = (RHSolver *) callocOrAbort(1, sizeof(RHSolver));
-	rh->tables  = (RHTables *) callocOrAbort(1, sizeof(RHTables));
-	rh->options = (Options *) callocOrAbort(1, sizeof(Options));
+	rh->atmos  = (RHAtmos *) callocOrAbort(1, sizeof(RHAtmos));
+	rh->solver = (RHSolver *) callocOrAbort(1, sizeof(RHSolver));
 
 	rh->run.Nthreads     = 1; /* a state no reader set up is a serial one (Q-79 b) */
-	rh->model->topology  = topology;
 	rh->atmos->grid      = (struct Grid *) grid;
 	rh->solver->geometry = (struct Geometry *) geometry;
 
@@ -51,22 +51,103 @@ RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry)
 	RH_ASSERT(rh, !failed, "rhStateCreate", "pthread_mutex_init failed");
 	return rh;
 }
+
+RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry)
+{
+	RHState *rh = newState(grid, geometry);
+
+	/* --- The options, the tables and the model, each with the state's
+		   reference; the model holds one on the options and one on the
+		   tables (Q-85 a4) -- ----------------------------------------- */
+
+	rh->options = (Options *) callocOrAbort(1, sizeof(Options));
+	rh->tables  = (RHTables *) callocOrAbort(1, sizeof(RHTables));
+	rh->model   = (RHModel *) callocOrAbort(1, sizeof(RHModel));
+
+	rh->options->refs   = 1;
+	rh->tables->refs    = 1;
+	rh->model->refs     = 1;
+	rh->model->options  = optionsRetain(rh->options);
+	rh->model->tables   = tablesRetain(rh->tables);
+	rh->model->topology = topology;
+	return rh;
+}
 /* ------- end ---------------------------- rhStateCreate.c --------- */
+
+/* ------- begin -------------------------- rhStateCreateOn.c ------- */
+
+RHState *rhStateCreateOn(RHModel *model)
+{
+	RHState *rh;
+
+	RH_ASSERT(NULL, model != NULL && model->options != NULL && model->tables != NULL, "rhStateCreateOn",
+			  "no model, or one that was not made by a state");
+	rh          = newState(NULL, NULL);
+	rh->model   = modelRetain(model);
+	rh->options = optionsRetain(model->options);
+	rh->tables  = tablesRetain(model->tables);
+	return rh;
+}
+/* ------- end ---------------------------- rhStateCreateOn.c ------- */
+
+/* ------- begin -------------------------- modelRetain.c ----------- */
+
+RHModel *modelRetain(RHModel *model)
+{
+	if (model != NULL) model->refs++;
+	return model;
+}
+
+void modelRelease(RHState *rh)
+{
+	RHModel *m = rh->model;
+
+	if (m == NULL) return;
+	rh->model = NULL;
+	RH_ASSERT(rh, m->refs > 0, "modelRelease", "the model is released more often than retained");
+	if (--m->refs > 0) return;
+
+	/* --- The last holder frees it, through its own state (freeModel
+		   reads rh->model and the state's options) and lets go of
+		   what the model borrowed -- ------------------------------- */
+
+	rh->model = m;
+	freeModel(rh);
+	rh->model = NULL;
+	optionsRelease(m->options);
+	tablesRelease(rh, m->tables);
+	free(m);
+}
+/* ------- end ---------------------------- modelRetain.c ----------- */
+
+/* ------- begin -------------------------- rhStateUseTables.c ----- */
+
+void rhStateUseTables(RHState *rh, RHTables *tables)
+{
+	/* --- Before the model is built: the state's own (empty) tables,
+		   and the model's reference on them, give way to another's -- */
+
+	RH_ASSERT(rh, rh->model != NULL && rh->model->tables == rh->tables, "rhStateUseTables",
+			  "the state's tables are not its own");
+	tablesRetain(tables);
+	tablesRelease(rh, rh->tables);
+	tablesRelease(rh, rh->model->tables);
+	rh->tables        = tables;
+	rh->model->tables = tablesRetain(tables);
+}
+/* ------- end ---------------------------- rhStateUseTables.c ----- */
 
 /* ------- begin -------------------------- rhStateDestroy.c -------- */
 
 void rhStateDestroy(RHState *rh)
 {
 	if (rh == NULL) return;
-	freeRun(rh); /* everything the run made; NULL-safe and repeatable */
+	freeRun(rh); /* everything the run made, and the state's references on the model, the tables and the options; repeatable */
 	pthread_mutex_destroy(&rh->solver->bgscatter.lock);
 	pthread_mutex_destroy(&rh->solver->negtau.lock);
 	pthread_mutex_destroy(&rh->solver->opacity.as_pool_lock);
-	free(rh->model);
 	free(rh->atmos);
 	free(rh->solver);
-	free(rh->tables);
-	free(rh->options);
 	free(rh);
 }
 /* ------- end ---------------------------- rhStateDestroy.c -------- */

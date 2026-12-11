@@ -17,6 +17,10 @@
 					 and the rays
 		 tables      RHTables: the physics tables the program read (Q-74)
 
+	   The model, the tables and the options are shared and reference
+	   counted (Q-85 a4): freeRun drops the state's references, and the
+	   last holder of each frees it.
+
 	   Here freeSolver and freeRun; freeAtmosphere, freeModel and
 	   freeTables are in atmosmodel.c, so that a program without a
 	   solver (a client that does not solve) links without it. The geometry belongs to
@@ -246,12 +250,16 @@ void freeRun(RHState *rh)
 	/* --- Everything of a run but the geometry, in the
 		   order the ownership requires: solver, atmosphere, model -- */
 
-	freeSolver(rh);
-	freeAtmosphere(rh);
-	freeModel(rh);
-	freeTablesData(rh);       /* the physics tables (Q-74), the state's own */
-	optionsFree(rh->options); /* the lists of the options (Q-72) */
-	ClearError(rh);           /* the error is the program's, not a part's */
+	if (rh->model != NULL) { /* a second call finds the state without its references */
+		freeSolver(rh);
+		freeAtmosphere(rh);
+		modelRelease(rh); /* the last holder frees the model (Q-85 a4) */
+	}
+	tablesRelease(rh, rh->tables); /* the physics tables (Q-74): shared, the last holder frees them */
+	rh->tables = NULL;
+	optionsRelease(rh->options); /* the lists of the options (Q-72): shared, the last holder frees them */
+	rh->options = NULL;
+	ClearError(rh); /* the error is the program's, not a part's */
 
 	/* --- The stage times (stagetimer.c) -- --------------------------- */
 
