@@ -27,19 +27,19 @@ computations committed as data together with the script that made them
 | Test | What it covers |
 |---|---|
 | `test_voigt` | `Voigt()`: H and the Faraday-Voigt function F against the Faddeeva function from mpmath (`make_voigt_reference.py`), relative error where H matters and error relative to line center; exact symmetry in v; finite values; continuity where the two approximations meet. `--table` prints the errors per damping parameter, `--bench` the time per call |
-| `test_linalg` | `SolveLinearEq`, `LUdecomp`, `LUbacksubst`: random diagonally dominant systems (N up to 60), a pivoting case with exact integer answer and determinant, badly scaled rows, the Hilbert matrix scaled to integers (cond 1.5e10, with and without `improve`), the inverse |
+| `test_linalg` | `SolveLinearEq`, `LUdecomp`, `LUbacksubst`: random diagonally dominant systems (N up to 60), general random matrices with and without badly scaled rows (row-wise residual and P A = L U, N up to 80), a pivoting case with exact integer answer and determinant, badly scaled rows, the Hilbert matrix scaled to integers (cond 1.5e10, with and without `improve`), the inverse, a zero row and proportional rows (singular, reported) |
 | `test_coupling` | `addPreconditionedRates`: the radiative rates with per-transition preconditioning (B-6) for random active sets, including a shared lower level, a ladder and continua into an ion line. At the old populations the net rate into every level equals the plain rates with I (the fixed point is exact); at other populations the rates are the derived linear ones; no rates between levels without a transition; per-point angle weights |
 | `test_negpop` | the backstop of `statEquil` for the LU fallback (N-8): negative or non-finite LU populations stop the run outside a trial evaluation (child process, ERROR_LEVEL_2) and invalidate the trial inside one (`negTauInvalid`, message with atom, level, location), non-negative rates do neither |
 | `test_prdrho` | `PRDRhoCheck` (N-4): rho of a PRD line after a sub-iteration, with and without angle dependence: all positive passes; a zero, a negative value, a NaN and an infinity each stop the run outside a trial evaluation (child process, exit status 70) and invalidate the trial inside one, with a message naming atom, line, wavelength index (ray and direction), location, and the negative line emissivity; rho is not clipped; two bad values are counted |
-| `test_interp` | `Hunt`/`Locate` (every starting guess, ascending and descending tables, values at, between and beyond the nodes), `Linear`, `cc_kernel`/`cubeconvol` (kernel identities, exact for biquadratics including boundary cells, order 3) |
-| `test_quadrature` | `GaussLeg` (exact for x^k, k <= 2n-1, n up to 100; remainder term for x^2n; closed forms; node and weight properties), `w2`/`w3`/`U3` against incomplete-gamma references from mpmath across the series/exact/large-dtau switches |
-| `test_functions` | `E1`/`E2` vs mpmath, `Planck` vs mpmath, Wien and Rayleigh-Jeans limits and the Stefan-Boltzmann integral, `w3js`/`w6js` vs closed forms, orthogonality, symmetries and sum rules. Reference tables for `test_interp`, `test_quadrature` and `test_functions` come from `make_kernels_reference.py` |
+| `test_interp` | `Hunt`/`Locate` (every starting guess, ascending and descending tables, values at, between and beyond the nodes; random tables with repeated nodes against a brute-force search), `Linear`, `cc_kernel`/`cubeconvol` (kernel identities, exact for biquadratics including boundary cells, order 3) |
+| `test_quadrature` | `GaussLeg` (exact for x^k, k <= 2n-1, n up to 100; nodes and weights vs zeros of P_n in 50 digits; remainder term for x^2n; closed forms; node and weight properties), `w2`/`w3`/`U3` against incomplete-gamma references from mpmath across the series/exact/large-dtau switches |
+| `test_bessel` | `Bessel_I0/I1/K0/K1` (`tools/bessel.c`, Abramowitz & Stegun 9.8.1-9.8.8) vs mpmath on both sides of each switch, parity of I0 and I1; reference table from `make_bessel_reference.py` |
+| `test_functions` | `E1`/`E2` vs mpmath (E2 also for 1 <= x <= 700), `Planck` vs mpmath, Wien and Rayleigh-Jeans limits and the Stefan-Boltzmann integral, `w3js`/`w6js` vs closed forms, orthogonality, symmetries and sum rules. Reference tables for `test_interp`, `test_quadrature` and `test_functions` come from `make_kernels_reference.py` |
 | `test_formal_1d` | 1-D formal solvers (linear and cubic Bezier short characteristics, Feautrier and Feautrier–Hermite) on slabs with a polynomial source function, where I± is known analytically: exactness for linear S, order of convergence under grid refinement with constant and exponentially varying opacity, the diagonal operator Psi against dI/dS, and the Bezier integration weights against mpmath (`make_bezier_reference.py`). `-v` prints the measured errors |
 | `test_formal_2d` | 2-D linear and Bezier short characteristics on a horizontally uniform periodic slab, against the 1-D analytic solution along each ray (`slab_exact.h`): a mesh where all upwind points lie on layers (must match 1-D) and one where deep layers are crossed at column lines (long characteristics); exactness of I+ for linear S, convergence order, agreement between columns, Psi |
 | `test_formal_3d` | the same for the 3-D solvers (`ShortChar`, linear and Bezier, bilinear and bicubic horizontal interpolation) |
 | `test_formal_stokes` | the polarized 1-D DELO-Bezier solver with a constant (and a depth-dependent) propagation matrix and an unpolarized polynomial source function, against the matrix form of the analytic solution (`stokes_exact.h`): equal to the unpolarized Bezier solver when K' = 0, exactness of I+ for linear S, fourth order for the emergent Stokes vector. `test_formal_2d` and `test_formal_3d` check the 2-D and 3-D polarized solvers the same way on their slabs |
 | `test_zeeman` | Zeeman splitting and polarized profiles of fictional lines (normal triplet, explicit g_eff, the anomalous patterns of Na D1 and D2, 5P2-5D2, 5P1-5D0, a g = 0 null line, a rejected J = 0-0 line): components, shifts and strengths against 3j symbols, g_eff, and phi_I,Q,U,V and psi_Q,U,V for several fields, two rays and both directions against the propagation matrix derived from the normal modes (RH writes V with the opposite sign to IAU). A Milne-Eddington slab built from RH's profiles and solved with the polarized solver against the Unno-Rachkovsky solution, and the weak-field relation for V |
-| `test_formal_sphere` | spherical Feautrier along the rays of `getRays()` in a shell of constant opacity and S = B(T), against the closed-form intensities on shell rays (reflection at the tangent point) and core rays (thermalized core): convergence of P and the emergent intensity; grazing rays near the top bounded separately |
 
 The other tests also take `--table` to print the measured errors. Error bounds in the tests are about twice what is measured, so that other
 compilers and FMA contraction (Apple silicon) pass, while a real change in
@@ -49,7 +49,7 @@ accuracy fails.
 
 ```
 ctest --test-dir build -L e2e --output-on-failure
-tests/e2e/stokes_1d.py --rhf1d build/rhf1d/rhf1d --work DIR -v   # keep the runs, print the errors
+tests/e2e/stokes_1d.py --rh build/rh --work DIR -v   # keep the runs, print the errors
 ```
 
 The scripts share a standard-library-only package, `tests/rhtest/` (no numpy:
@@ -58,25 +58,26 @@ the CI build jobs have none), which a script finds with a two-line
 
 | Module | What it holds |
 |---|---|
-| `cli.py` | `parse()`: `--PROGRAM` paths, `--src` (default: this source tree), `--work`, `-v` |
+| `cli.py` | `parse()`: `--PROGRAM` paths (the one program `--rh`; the names `rhf1d`, `rhsc2d`, `rhsc3d`, `gcheck1d`..., `solveray1d`... of a script are `rh` with `--geometry=` and `--mode=` in front, a `Prog`, which `execute()` and `argv()` honour: the names kept from before Q-73 c2), `--src` (default: this source tree), `--work`, `-v` |
 | `workdir.py` | `WorkDir`: the work directory with the Atoms/Atmos/Molecules links; `--work` is kept, a temporary directory under `$TMPDIR` is removed when the test passes and kept and named on a failure, `sys.exit` or an uncaught exception (`relink=True` replaces existing links, `announce=False` stops the message: `run_tests.py`) |
 | `keywords.py` | `setkw()` (value `None` comments the key out), `unsetkw()` (every setting commented out, the line kept), `apply()`, `edit_file()`, `atoms_input()`, the `H6_CAII` atom set, `has_stokes_input()` |
-| `run.py` | `prepare()` a run directory from `<geom>/run`, `copy_dir()` (a failed removal of an old directory raises), `execute()` with a timeout and `out.log`, `execute_streaming()` (line by line, with a callback, e.g. to create `STOP_RH`), `make_field()`, `Result.require()` (exit status and error text; 1 = not converged is expected after a few iterations), `RAN`, `EXIT_*`; for the regression suite `execute_to_log()` (output straight to a log, run under `/usr/bin/time -v -o time.txt` as the shell did, status as a shell reports it: 128 + signal), `peak_rss_mb()` (from `time.txt`), `completed()` (0-63), `log_problem()` (the reason a log shows a failed run: fatal error, sanitizer report, NaN) |
-| `output.py` | readers (arrays of doubles come back as `array('d')` in native order, which numpy wraps with `np.frombuffer` without a copy) of `pops.*.out` (`read_pops_array(path, lte=True)`: the LTE populations), `atmos.out`, the first molecule of `molecules.out`, `J.dat`, `spectrum.out` (polarized or not; `read_spectrum_file` finds the layout) and the solveray output; `xdr_counted_string` (the binary formats live here) |
+| `run.py` | `prepare()` a run directory from `examples/<dir>` (the shipped example of a geometry: `rhf1d`, `rhsc2d`, `rhsc3d`, names of directories now), `copy_dir()` (a failed removal of an old directory raises), `execute()` with a timeout and `out.log`, `execute_streaming()` (line by line, with a callback, e.g. to create `STOP_RH`), `make_field()`, `Result.require()` (exit status and error text; 1 = not converged is expected after a few iterations), `RAN`, `EXIT_*`; for the regression suite `execute_to_log()` (output straight to a log, run under `/usr/bin/time -v -o time.txt` as the shell did, status as a shell reports it: 128 + signal), `peak_rss_mb()` (from `time.txt`), `completed()` (0-63), `log_problem()` (the reason a log shows a failed run: fatal error, sanitizer report, NaN) |
+| `output.py` | readers (arrays of doubles come back as `array('d')` in native order, which numpy wraps with `np.frombuffer` without a copy) of `pops.*.out` (`read_pops_array(path, lte=True)`: the LTE populations), `atmos.out`, the first molecule of `molecules.out`, `J.dat`, `spectrum.out` (polarized or not; `read_spectrum_file` finds the layout) and the ray-mode output; `xdr_counted_string` (the binary formats live here) |
 | `compare.py` | `compare_spectra()`: two `spectrum.out` files compared per wavelength relative to the peak, or byte-identical, without numpy; `compare_spectra.py` is a command line over it |
-| `tree.py` | `tree_bin()`, `tree_src()`, `tree_sanitized()`, `missing_programs()`: where the programs and data of a build are (a CMake build directory, a source tree with `build/`, or one built in place with the old makefiles); `tree.sh` is the same for the shell script that still sources it (`make_references.sh`) |
+| `tree.py` | `tree_bin()`, `tree_src()`, `tree_sanitized()`, `program_kind()`, `program()`, `missing_programs()`: where the programs and data of a build are (a CMake build directory, a source tree with `build/`, or one built in place with the old makefiles) and which programs it has: `rh`, or the old `rhf1d/rhf1d`, ... (`auto`: `rh` if there is one); `tree.sh` is the same for the shell script that still sources it (`make_references.sh`) |
 | `check.py` | `Checker` (record, summary, exit status), `maxabs`, `maxdiff`, `maxrel`, `same_file` |
 
-`tests/unit/test_rhtest.py` (ctest `unit_rhtest`, label `unit`) checks the readers (pops with the LTE block, `spectrum.out` of both layouts and the Q-21 size trap, solveray output), `compare_spectra()`, the command line of `compare_spectra.py` and the helpers of `run_tests.py` on synthetic files written with `struct`.
+`tests/unit/test_rhtest.py` (ctest `unit_rhtest`, label `unit`) checks the readers (pops with the LTE block, `spectrum.out` of both layouts and the Q-21 size trap, ray-mode output), `compare_spectra()`, the command line of `compare_spectra.py` and the helpers of `run_tests.py` on synthetic files written with `struct`.
 
 A new e2e script: `cli.parse`, `WorkDir`, `Checker`, then `prepare` and
 `execute(...).require()` for each run, and `ck.finish(name, work)` last.
 
 | Test | What it covers |
 |---|---|
-| `stokes_1d.py` | `rhf1d` with a fictional atom (`TI_fict.atom`: two lines with anomalous Zeeman patterns, g_eff 4/3 and 7/6) in LTE, one formal solution with J = 0 in the background scattering, so every run solves the same linear problem: no field gives Q = U = V = 0; parity (mirror in the plane of the rays) gives (I, Q, -U, -V) to 1e-12, with and without magneto-optical effects; without them B -> -B gives (I, Q, U, -V); turning the field azimuth for a vertical ray turns (Q, U), up to a discretization error from the polarized solver's componentwise limiter that must vanish at third order; the weak-field V against the derivative of I with respect to a uniform velocity (no wavelength derivative), which must converge at fourth order on a grey atmosphere. Python 3 standard library only, about 10 s |
-| `prd_hybrid.py` | Ca II PRD, three iterations: `rhf1d` on FAL-C with one and three rays, `rhsc2d` on three FAL-C columns with one and six rays. In a static atmosphere the gas-frame mean intensity of hybrid PRD (`PRD_ANGLE_APPROX`) must equal J, and hybrid J must equal angle-averaged J, to 1e-12 and 1e-9 (B-31: with one ray Jgas was never reset; in 2-D and 3-D it was 2 J at wavelengths without PRD lines). About 20 s |
-| `solveray_cosines.py` | `solveray` of `rhsc2d` and `rhsc3d` after a short FAL-C run with a field: the third direction cosine comes from the other two (B-34). 2-D: a pair with mux^2 + muz^2 = 1 + 6e-11 (mux written to 10 decimals) gives finite I, Q, U, V, equal to the ray with mux rounded down to 2e-4 of the peak (muy = 0 against 5e-6); mux = muz = 0.9 is an error that names the sum. 3-D (no main run: the checks stop before its results are read): sums of squares above 1 and equal to 1 (muz = 0) are errors. Before the fix the 2-D polarized output was all NaN and 3-D crashed. Python 3 standard library only, about 3 s |
+| `stokes_1d.py` | `rh` (plane_1d) with a fictional atom (`TI_fict.atom`: two lines with anomalous Zeeman patterns, g_eff 4/3 and 7/6) in LTE, one formal solution with J = 0 in the background scattering, so every run solves the same linear problem: no field gives Q = U = V = 0; parity (mirror in the plane of the rays) gives (I, Q, -U, -V) to 1e-12, with and without magneto-optical effects; without them B -> -B gives (I, Q, U, -V); turning the field azimuth for a vertical ray turns (Q, U), up to a discretization error from the polarized solver's componentwise limiter that must vanish at third order; the weak-field V against the derivative of I with respect to a uniform velocity (no wavelength derivative), which must converge at fourth order on a grey atmosphere. Python 3 standard library only, about 10 s |
+| `rh_program.py` | The one program `rh` (Q-73): run mode in 1-D, 2-D and 3-D (the smallest atmosphere) on the keyword file and on the TOML twin, which write every file byte for byte alike; gcheck mode in 1-D and 2-D likewise; `--show-config` and `--convert`; the usage and input errors; and ray mode (Q-73 c) after a main run, in 1-D with a field (the background is recomputed for the ray), 1-D without one (the ASCII table; no wavelengths), 2-D and 3-D: `rh --mode=ray` on `ray.input` and on the `[ray]` twin that `--convert` writes write every file byte for byte alike; the errors of `ray.input` and of `[ray]`. That `rh` gives what the old programs gave was shown once, by `run_tests.py --exact-all --baseline-program=old` against the build of Q-73 c1. `--config-only-3d` (the sanitizer builds) leaves out the 3-D runs. About 2.5 min with the 3-D runs, 1 min without |
+| `prd_hybrid.py` | Ca II PRD, three iterations: plane_1d on FAL-C with one and three rays, plane_2d on three FAL-C columns with one and six rays. In a static atmosphere the gas-frame mean intensity of hybrid PRD (`PRD_ANGLE_APPROX`) must equal J, and hybrid J must equal angle-averaged J, to 1e-12 and 1e-9 (B-31: with one ray Jgas was never reset; in 2-D and 3-D it was 2 J at wavelengths without PRD lines). About 20 s |
+| `solveray_cosines.py` | ray mode (`--mode=ray`) in plane_2d and plane_3d after a short FAL-C run with a field: the third direction cosine comes from the other two (B-34). 2-D: a pair with mux^2 + muz^2 = 1 + 6e-11 (mux written to 10 decimals) gives finite I, Q, U, V, equal to the ray with mux rounded down to 2e-4 of the peak (muy = 0 against 5e-6); mux = muz = 0.9 is an error that names the sum. 3-D (no main run: the checks stop before its results are read): sums of squares above 1 and equal to 1 (muz = 0) are errors. Before the fix the 2-D polarized output was all NaN and 3-D crashed. Python 3 standard library only, about 3 s |
 
 Derivations: `docs/unit-tests`, section "End to end".
 
@@ -115,8 +116,12 @@ tests/build_upstream.sh upstream
 
 A build is given as a source tree with a CMake build in `build/`, as a CMake
 build directory, or as a source tree built in place with the old makefiles
-(upstream RH, the usual baseline). `rhf1d`, `rhsc2d`, `rhsc3d` and
-`rhsphere` must be built. Run `tests/run_tests.py --help` for the options.
+(upstream RH, the usual baseline). `rh` must be built (or, for an older base or
+upstream, `rhf1d`, `rhsc2d` and `rhsc3d`): `--baseline-program` and
+`--candidate-program` (`auto`, `old`, `rh`) choose per side, `auto` taking `rh`
+if the build has it, so the comparison with the base of a pull request and with
+upstream work across the switch. A build that has both (Q-73 c1) is compared
+with `--baseline-program=old` (the candidate runs `rh`). Run `tests/run_tests.py --help` for the options.
 
 `run_tests.py` needs Python 3.8 or newer (CI has 3.12) and uses only the standard
 library, with the `rhtest` package like the end-to-end tests. Programs run with their output in
@@ -136,6 +141,7 @@ the suite's own memory would be a floor under every measurement.
 | `2d/fullstokes` | `2d/fieldfree` with the polarized formal solution inside the iteration (`STOKES_MODE = FULL_STOKES`); diverged before B-55 |
 | `2d/mem` | peak memory on a tiled grid of 96 columns (buffers must not scale with Nspect) |
 | `1d/kurucz_blank` | Kurucz list with a leading blank line (currently crashes upstream) |
+| `1d/ray_field`, `1d/ray_ascii`, `2d/ray_negmux` | ray mode (Q-73 c): after a main run, ray mode of each side in the same directory (`rh --mode=ray`; the `solveray` program of a base with the old programs); the ray file, the ASCII table (`XDR_ENDIAN = FALSE`), the files the ray run changes and the main `spectrum.out` after it, against the baseline (`--exact-all`: every file; `--via-toml`: the candidate converts in ray mode). About 20 s; 3-D is not run |
 
 Each case checks the candidate at 1 thread against the baseline, the candidate
 at other thread counts (3 and 8 by default) against its own 1-thread result,
@@ -143,9 +149,33 @@ and (with `--asan`) that AddressSanitizer is clean at 1 thread and the
 largest count (3-D at the largest count only: the code that runs only with
 one thread is shared by all geometries). Outputs are compared per wavelength, relative
 to the peak. The defaults are based on the noise of unmodified code against
-itself (about 1e-11 in 1-D/3-D/spherical, 2e-9 in the ill-conditioned 2-D
+itself (about 1e-11 in 1-D and 3-D, 2e-9 in the ill-conditioned 2-D
 example), since floating-point sums depend on thread count. Use `--exact`
 for changes that must not alter a single bit (memory management).
+`--exact-all` (Q-70, phase 5 of the library track) also compares **every
+regular file** of the 1-thread run directories with the baseline's, byte for
+byte, so that a change of any output file shows: the cases and `2d/mem`, not the
+files the harness writes (`log.log`, `time.txt`) nor `time.out` and `stats.toml` (excluded at the top of the run directory only).
+The comparison fails when a run directory is missing or empty, or lacks `spectrum.out`; symlinks are
+counted, not followed, and differ when on one side only or with other targets.
+A file on one side only fails unless named in `--allow-missing NAME[,NAME...]`
+(glob patterns). The comparisons at more threads are those of `--exact` (the
+order of the records of `background.dat` and `brs.out`, and the spectra at the
+1e-9 level, change from run to run there). The baseline must be a CMake build
+of `modernize` or `chrysalis`: with an upstream baseline (built with its
+makefiles) the option stops, since the set of files differs. The report has one
+line per case (files compared, identical, differing, missing) and, under a
+failure, each differing file with its size on both sides and the first
+differing offset.
+
+`--via-toml` (Q-72 c) makes the candidate side run each case from the TOML
+document its own converter writes: the candidate program is run with
+`--convert` in the run directory (`converted.toml`, with the messages in
+`convert.log`), then with `-i converted.toml`; the baseline runs
+`keyword.input`. With `--exact-all` that is "each regression case from
+converted TOML, byte-identical to the same case from `keyword.input`"; both
+files are excluded from the comparison, and a conversion that fails fails the
+case. It takes as long as the suite and is not part of CI.
 
 The log, `keyword.input` and timing of the runs behind every failure (both
 sides of a comparison, in subdirectories named like the run directories; for

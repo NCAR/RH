@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the opacity fudge table check (B-65).
 
-usage: opacity_fudge.py --rhf1d PATH [--src DIR] [--work DIR] [-v]
+usage: opacity_fudge.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 OPACITY_FUDGE names a table of wavelength and three values, each a factor
 minus 1 for the H-minus, scattering and metal background opacities,

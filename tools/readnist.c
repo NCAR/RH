@@ -6,6 +6,8 @@
 #include "constant.h"
 #include "inputs.h"
 #include "error.h"
+#include "program.h"
+#include "state.h"
 
 #define MAX_REC_LENGTH 142
 #define COMMENT_CHAR   "#"
@@ -16,8 +18,8 @@ struct NIST_Level {
 	float E, g, g_Landee;
 };
 
-CommandLine commandline;
-char        messageStr[MAX_LINE_SIZE];
+static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
+RHState *const rh       = &rh_state;
 
 int main(int argc, char *argv[])
 {
@@ -31,8 +33,8 @@ int main(int argc, char *argv[])
 	FILE              *fp_NIST;
 	struct NIST_Level *levels, *nl;
 
-	commandline.quiet   = FALSE;
-	commandline.logfile = stderr;
+	rh->commandline.quiet   = FALSE;
+	rh->commandline.logfile = stderr;
 
 	if (argc < 2) {
 		fprintf(stderr, "Usage: %s inFile E0\n", argv[0]);
@@ -41,8 +43,7 @@ int main(int argc, char *argv[])
 	/* --- Open the data file for model atom --          -------------- */
 
 	if ((fp_NIST = fopen(argv[1], "r")) == NULL) {
-		sprintf(messageStr, "Unable to open input file %s", argv[1]);
-		Error(ERROR_LEVEL_2, argv[0], messageStr);
+		Error(rh, ERROR_LEVEL_2, argv[0], "Unable to open input file %s", argv[1]);
 	}
 	E0 = atof(argv[2]);
 

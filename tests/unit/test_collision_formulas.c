@@ -1,7 +1,7 @@
 /* ------- file: ------------------- test_collision_formulas.c -------
 
-	   Collision rates given by formulas (N-34): CollisionRate with
-	   synthetic atom files.
+	   Collision rates given by formulas (N-34): readCollisionData and
+	   CollisionRate with synthetic atom files.
 
 	   -- the formula records of Atoms/C_I+II_9.atom (SHULL82, BADNELL,
 		  AR85-CDI, AR85-CEA, SUMMERS) give finite, non-negative rates at
@@ -12,7 +12,9 @@
 		  with one message per record and run, and the rates elsewhere
 		  are unchanged;
 	   -- coefficients that cannot be right (not finite, negative
-		  energy, T1 > T2, ...) stop the run when read;
+		  energy, T1 > T2, ...) make readCollisionData fail with
+		  RH_E_DATA, and it frees what it holds (Q-63: the records are
+		  read once, before any rate is computed);
 	   -- AR85-CHP takes the proton density from the last level of the
 		  hydrogen model, whatever its number of levels (it was level 5,
 		  a bound level of H_20 and beyond the array for fewer levels);
@@ -21,6 +23,13 @@
 		  range;
 	   -- the messages are once per record, atom and run (freeRateReports
 		  starts a new run);
+	   -- SUMMERS applies to the records after it, each with the factor
+		  in force when it was read (Q-63: kept per record): SHULL82
+		  after SUMMERS 0.3 and BADNELL after SUMMERS 0.7, read
+		  together, give what each gives read alone after its own
+		  SUMMERS line, and the factor changes the rates;
+	   -- BURGESS against its formula, and a CH table inside its range:
+		  C[ji] = n_H,1 C(T) and C[ij] = C[ji] nstar_i / nstar_j;
 	   -- fone = e^x E1(x) and the bracket 1 + x - x (2 + x) fone of
 		  AR85-CDI, which cancels to 2/x^2, agree with mpmath on both
 		  sides of the switch to the asymptotic series at x = 50, and an
@@ -31,8 +40,6 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -41,21 +48,8 @@
 #include "inputs.h"
 #include "error.h"
 #include "check.h"
-
-double summers(int i, int j, double nne, struct Atom *atom);
-double fone(double x);
-
-extern Atmosphere  atmos;
-extern InputData   input;
-extern CommandLine commandline;
-
-static int in_child = 0;
-
-int __lsan_is_turned_off(void);
-int __lsan_is_turned_off(void)
-{
-	return in_child;
-}
+#include "state.h"
+#include "collision_file.h"
 
 /* --- Proton density that AR85-CHP uses: the last level of the hydrogen model --- */
 #define CHP_PROTONS 9e10
@@ -110,20 +104,26 @@ static const char *c_records =
 	"AR85-CEA   4   8  1.00e+00\n"
 	"END\n";
 
-/* --- Run CollisionRate on a file with the records; the log goes to
-	   logPath (empty file when no message) -- ------------------- */
+/* --- Read the records of a file and run CollisionRate on them; the
+	   log goes to logPath (empty file when no message) -- --------- */
 
-static void run(const char *records)
+static rh_status run(const char *records)
 {
-	char   buf[4096];
-	FILE  *fp;
-	size_t n;
+	char      buf[4096];
+	FILE     *fp;
+	size_t    n;
+	rh_status status;
 
 	n = (size_t) snprintf(buf, sizeof(buf), "%sEND\n", records);
 	CHECK(n < sizeof(buf), "records too long");
-	fp = fmemopen(buf, n, "r");
-	CollisionRate(&atom, fp);
+	fp     = fmemopen(buf, n, "r");
+	status = readCollisionData(rh, &atom, fp);
 	fclose(fp);
+	if (status == RH_OK) {
+		status = CollisionRate(rh, &atom);
+		freeCollisionData(rh, &atom);
+	}
+	return status;
 }
 
 static char logText[8192];
@@ -133,11 +133,11 @@ static void run_logged(const char *records)
 	char  *buf  = NULL;
 	size_t size = 0;
 	FILE  *log  = open_memstream(&buf, &size);
-	FILE  *old  = commandline.logfile;
+	FILE  *old  = rh->commandline.logfile;
 
-	commandline.logfile = log;
-	run(records);
-	commandline.logfile = old;
+	rh->commandline.logfile = log;
+	CHECK(run(records) == RH_OK, "CollisionRate failed: %s", rh->error.message);
+	rh->commandline.logfile = old;
 	fclose(log);
 	snprintf(logText, sizeof(logText), "%s", buf);
 	free(buf);
@@ -155,30 +155,24 @@ static int count(const char *needle)
 	return n;
 }
 
-static int is_fatal(const char *records)
-{
-	pid_t pid;
-	int   status;
+/* --- The status of reading and evaluating records; the error is
+	   cleared --                                       -------------- */
 
-	fflush(stdout);
-	fflush(stderr);
-	if ((pid = fork()) == 0) {
-		in_child = 1;
-		if (!freopen("/dev/null", "w", stdout) || !freopen("/dev/null", "w", stderr)) _exit(1);
-		commandline.logfile = stderr;
-		run(records);
-		_exit(0);
-	}
-	if (pid < 0 || waitpid(pid, &status, 0) != pid) return -1;
-	return WIFEXITED(status) && WEXITSTATUS(status) == RH_EXIT_FATAL;
+static rh_status status_of(const char *records)
+{
+	rh_status status = run(records);
+
+	CHECK(status == rh->error.code, "status %d, recorded %d", status, rh->error.code);
+	ClearError(rh);
+	return status;
 }
 
 static void set_temperatures(double Tlo, double Thi, int n)
 {
-	atmos.Nspace = n;
+	rh->atmos.Nspace = n;
 	for (int k = 0; k < n; k++) {
-		atmos.T[k]  = (n > 1) ? Tlo * pow(Thi / Tlo, (double) k / (n - 1)) : Tlo;
-		atmos.ne[k] = 1e18;
+		rh->atmos.T[k]  = (n > 1) ? Tlo * pow(Thi / Tlo, (double) k / (n - 1)) : Tlo;
+		rh->atmos.ne[k] = 1e18;
 	}
 }
 
@@ -189,13 +183,13 @@ static void check_all_finite_nonneg(const char *what)
 	for (int ij = 0; ij < NLEVEL * NLEVEL; ij++) {
 		double mn = 1e300, mx = 0.0;
 
-		for (int k = 0; k < atmos.Nspace; k++) {
-			double c = atom.C[ij][k];
+		for (int k = 0; k < rh->atmos.Nspace; k++) {
+			double c = atomState(rh, &atom)->C[ij][k];
 
 			if (!isfinite(c) || c < 0.0) {
 				if (bad++ < 5)
 					fprintf(stderr, "%s: C[%d][%d] at T = %g: %g\n", what, ij / NLEVEL,
-							ij % NLEVEL, atmos.T[k], c);
+							ij % NLEVEL, rh->atmos.T[k], c);
 			}
 			if (c < mn) mn = c;
 			if (c > mx) mx = c;
@@ -209,25 +203,26 @@ static void check_all_finite_nonneg(const char *what)
 
 static void setup(void)
 {
-	commandline.logfile = fopen("/dev/null", "w");
-	input.Nthreads      = 1;
-	atmos.Nspace        = NT;
-	atmos.T             = (double *) calloc(NT, sizeof(double));
-	atmos.ne            = (double *) calloc(NT, sizeof(double));
-	atmos.elements      = (Element *) calloc(30, sizeof(Element));
-	for (int n = 0; n < 28; n++) strcpy(atmos.elements[n].ID, elementID[n]);
+	rh->commandline.logfile = fopen("/dev/null", "w");
+	rh->run.Nthreads        = 1;
+	rh->atmos.Nspace        = NT;
+	rh->atmos.T             = (double *) calloc(NT, sizeof(double));
+	rh->atmos.ne            = (double *) calloc(NT, sizeof(double));
+	rh->model.elements      = (Element *) calloc(30, sizeof(Element));
+	for (int n = 0; n < 28; n++) strcpy(rh->model.elements[n].ID, elementID[n]);
+	for (int n = 0; n < 30; n++) rh->model.elements[n].index = n; /* records of globals.c (Q-66) */
 
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "C");
-	atom.Nlevel = NLEVEL;
-	atom.g      = (double *) malloc(NLEVEL * sizeof(double));
-	atom.E      = (double *) calloc(NLEVEL, sizeof(double));
-	atom.stage  = (int *) malloc(NLEVEL * sizeof(int));
-	atom.nstar  = matrix_double(NLEVEL, NT);
+	atom.Nlevel                 = NLEVEL;
+	atom.g                      = (double *) malloc(NLEVEL * sizeof(double));
+	atom.E                      = (double *) calloc(NLEVEL, sizeof(double));
+	atom.stage                  = (int *) malloc(NLEVEL * sizeof(int));
+	atomState(rh, &atom)->nstar = matrix_double(rh, NLEVEL, NT);
 	for (int i = 0; i < NLEVEL; i++) {
 		atom.g[i]     = g_lev[i];
 		atom.stage[i] = stage_lev[i];
-		for (int k = 0; k < NT; k++) atom.nstar[i][k] = g_lev[i];
+		for (int k = 0; k < NT; k++) atomState(rh, &atom)->nstar[i][k] = g_lev[i];
 	}
 
 	/* --- Hydrogen of 8 levels, so that level 5 is not the continuum;
@@ -235,13 +230,14 @@ static void setup(void)
 		   continuum (level 7) is 3e10 -- ------------------------- */
 
 	memset(&hydrogen, 0, sizeof(hydrogen));
-	hydrogen.Nlevel = 8;
-	hydrogen.n      = matrix_double(8, NT);
+	hydrogen.index              = 1; /* its own solver record (Q-66) */
+	hydrogen.Nlevel             = 8;
+	atomState(rh, &hydrogen)->n = matrix_double(rh, 8, NT);
 	for (int i = 0; i < 8; i++)
 		for (int k = 0; k < NT; k++)
-			hydrogen.n[i][k] = (i == 7) ? 3e10 : (i == 5) ? 2e10
-														  : 1e10 + i;
-	atmos.H = &hydrogen;
+			atomState(rh, &hydrogen)->n[i][k] = (i == 7) ? 3e10 : (i == 5) ? 2e10
+																		   : 1e10 + i;
+	rh->model.H = &hydrogen;
 }
 
 /* --- Hydrogen of Nlevel levels: level 5 (if there is one) has n5, the
@@ -249,13 +245,13 @@ static void setup(void)
 
 static void change_hydrogen(int Nlevel, double n5, double nlast)
 {
-	freeMatrix((void **) hydrogen.n);
-	hydrogen.Nlevel = Nlevel;
-	hydrogen.n      = matrix_double(Nlevel, NT);
+	freeMatrix(rh, (void **) atomState(rh, &hydrogen)->n);
+	hydrogen.Nlevel             = Nlevel;
+	atomState(rh, &hydrogen)->n = matrix_double(rh, Nlevel, NT);
 	for (int i = 0; i < Nlevel; i++)
 		for (int k = 0; k < NT; k++)
-			hydrogen.n[i][k] = (i == Nlevel - 1) ? nlast : (i == 5) ? n5
-																	: 1e10 + i;
+			atomState(rh, &hydrogen)->n[i][k] = (i == Nlevel - 1) ? nlast : (i == 5) ? n5
+																					 : 1e10 + i;
 }
 
 int main(int argc, char **argv)
@@ -285,12 +281,14 @@ int main(int argc, char **argv)
 		CHECK(count("negative contribution") == 1, "SHULL82 B = -3: messages: %d\n%s", count("negative contribution"), logText);
 		CHECK(strstr(logText, "SHULL82 0 3") != NULL && strstr(logText, "s^-1"), "SHULL82 message names the record and the unit");
 		for (int k = 0; k < NT; k++) {
-			double T      = atmos.T[k];
-			double sm     = summers(0, 3, atmos.ne[k], &atom);
+			double T  = rh->atmos.T[k];
+			double sm = 0.0;
+
+			CHECK(summers(rh, 0, 3, rh->atmos.ne[k], &atom, &sm) == RH_OK, "summers at T = %g", T);
 			double expect = sm * 1e-10 / T / sqrt(T) * exp(-1e4 / T) * (1.0 - 3.0 * exp(-1e5 / T));
-			expect        = (expect < 0.0) ? 0.0 : expect * atmos.ne[k] * 1e-6; /* cm3 -> m3 */
-			CHECK(atom.C[0 * NLEVEL + 3][k] >= 0.0, "SHULL82: C[0][3] at T = %g: %g", T, atom.C[0 * NLEVEL + 3][k]);
-			CHECK_CLOSE(atom.C[0 * NLEVEL + 3][k], expect, 1e-9, 0.0, "SHULL82 at T = %g", T);
+			expect        = (expect < 0.0) ? 0.0 : expect * rh->atmos.ne[k] * 1e-6; /* cm3 -> m3 */
+			CHECK(atomState(rh, &atom)->C[0 * NLEVEL + 3][k] >= 0.0, "SHULL82: C[0][3] at T = %g: %g", T, atomState(rh, &atom)->C[0 * NLEVEL + 3][k]);
+			CHECK_CLOSE(atomState(rh, &atom)->C[0 * NLEVEL + 3][k], expect, 1e-9, 0.0, "SHULL82 at T = %g", T);
 			nzero += (expect == 0.0);
 		}
 		CHECK(nzero > 5 && nzero < NT, "SHULL82: %d locations clipped", nzero);
@@ -314,7 +312,7 @@ int main(int argc, char **argv)
 	run_logged("BADNELL 0 3 2\n0 1e4\n1e-8 -1e-6\n");
 	CHECK(count("negative contribution") == 1 && strstr(logText, "BADNELL 0 3"), "BADNELL: %s", logText);
 	for (int k = 0; k < NT; k++) {
-		double T    = atmos.T[k];
+		double T    = rh->atmos.T[k];
 		double s    = (1e-8 - 1e-6 * exp(-1e4 / T)) * pow(T, -1.5);
 		double want = (s < 0.0) ? 0.0 : s;
 
@@ -322,9 +320,9 @@ int main(int argc, char **argv)
 			   ne and the Summers factor (SUMMERS 1: density dependent), so
 			   check the sign and the zero only -- ------------------ */
 
-		CHECK(atom.C[0 * NLEVEL + 3][k] >= 0.0, "BADNELL at T = %g", T);
-		CHECK((want == 0.0) == (atom.C[0 * NLEVEL + 3][k] == 0.0), "BADNELL zero at T = %g: %g", T,
-			  atom.C[0 * NLEVEL + 3][k]);
+		CHECK(atomState(rh, &atom)->C[0 * NLEVEL + 3][k] >= 0.0, "BADNELL at T = %g", T);
+		CHECK((want == 0.0) == (atomState(rh, &atom)->C[0 * NLEVEL + 3][k] == 0.0), "BADNELL zero at T = %g: %g", T,
+			  atomState(rh, &atom)->C[0 * NLEVEL + 3][k]);
 	}
 
 	/* --- AR85-CDI with a single shell with a < 0: f = a + (-x a) fone(x)
@@ -337,10 +335,10 @@ int main(int argc, char **argv)
 	run_logged("AR85-CDI 0 3 1\n 11.3 -1.0 0.0 0.0 0.0\n");
 	CHECK(count("negative contribution") == 1 && strstr(logText, "AR85-CDI 0 3"), "AR85-CDI: %s", logText);
 	for (int k = 0; k < NT; k++) {
-		double x = 11.3 * EV / (KBOLTZMANN * atmos.T[k]), up = atom.C[3 * NLEVEL + 0][k],
-			   dn = atom.C[0 * NLEVEL + 3][k];
+		double x = 11.3 * EV / (KBOLTZMANN * rh->atmos.T[k]), up = atomState(rh, &atom)->C[3 * NLEVEL + 0][k],
+			   dn = atomState(rh, &atom)->C[0 * NLEVEL + 3][k];
 
-		CHECK(up == 0.0 && dn == 0.0, "AR85-CDI clipped at T = %g (x = %g)", atmos.T[k], x);
+		CHECK(up == 0.0 && dn == 0.0, "AR85-CDI clipped at T = %g (x = %g)", rh->atmos.T[k], x);
 	}
 
 	/* --- fone and the AR85-CDI bracket 1 + x - x (2 + x) fone, which
@@ -364,7 +362,10 @@ int main(int argc, char **argv)
 			{1e5, 9.99990000199994e-6, 1.99988000719952e-10}};
 
 		for (size_t n = 0; n < sizeof(ref) / sizeof(ref[0]); n++) {
-			double x = ref[n][0], f = fone(x), br = 1.0 + x - x * (2.0 + x) * f;
+			double x = ref[n][0], f = 0.0;
+
+			CHECK(fone(rh, x, &f) == RH_OK, "fone(%g)", x);
+			double br = 1.0 + x - x * (2.0 + x) * f;
 
 			CHECK_CLOSE(f, ref[n][1], (x <= 50.0) ? 2e-8 : 1e-15, 0.0, "fone(%g)", x);
 			if (x <= 1000.0)
@@ -382,9 +383,9 @@ int main(int argc, char **argv)
 	run_logged("AR85-CDI 0 3 1\n 11.3 0.0 1.0 0.0 0.0\n");
 	CHECK(count("negative contribution") == 0, "AR85-CDI bracket: %s", logText);
 	for (int k = 0, nchecked = 0; k < NT; k++) {
-		double x = 11.3 * EV / (KBOLTZMANN * atmos.T[k]), up = atom.C[3 * NLEVEL + 0][k];
+		double x = 11.3 * EV / (KBOLTZMANN * rh->atmos.T[k]), up = atomState(rh, &atom)->C[3 * NLEVEL + 0][k];
 
-		CHECK(up > 0.0 && isfinite(up), "AR85-CDI bracket at T = %g (x = %g): %g", atmos.T[k], x, up);
+		CHECK(up > 0.0 && isfinite(up), "AR85-CDI bracket at T = %g (x = %g): %g", rh->atmos.T[k], x, up);
 		if (x > 50.0) {
 			double br = 0.0, fact = 1.0;
 
@@ -392,9 +393,9 @@ int main(int argc, char **argv)
 				fact *= m;
 				br += ((m % 2) ? -1.0 : 1.0) * fact * (m - 1) / pow(x, m);
 			}
-			double want = atmos.ne[k] * 6.69E-7 / pow(11.3, 1.5) * exp(-x) * sqrt(x) * br * CUBE(CM_TO_M);
+			double want = rh->atmos.ne[k] * 6.69E-7 / pow(11.3, 1.5) * exp(-x) * sqrt(x) * br * CUBE(CM_TO_M);
 
-			CHECK_CLOSE(up, want, 1e-9, 0.0, "AR85-CDI bracket rate at T = %g (x = %g)", atmos.T[k], x);
+			CHECK_CLOSE(up, want, 1e-9, 0.0, "AR85-CDI bracket rate at T = %g (x = %g)", rh->atmos.T[k], x);
 			nchecked++;
 		}
 		if (k == NT - 1) CHECK(nchecked == 9, "AR85-CDI bracket: %d temperatures above x = 50", nchecked);
@@ -407,7 +408,7 @@ int main(int argc, char **argv)
 	run_logged("AR85-CHH 0 3 2e3 2e5 1.0 0.5 -3.0 5.0\n");
 	CHECK(count("negative contribution") == 1 && strstr(logText, "AR85-CHH 0 3"), "AR85-CHH negative: %s", logText);
 	CHECK(count("only defined for") == 1, "AR85-CHH range: %s", logText);
-	for (int k = 0; k < NT; k++) CHECK(atom.C[0 * NLEVEL + 3][k] == 0.0, "AR85-CHH at T = %g", atmos.T[k]);
+	for (int k = 0; k < NT; k++) CHECK(atomState(rh, &atom)->C[0 * NLEVEL + 3][k] == 0.0, "AR85-CHH at T = %g", rh->atmos.T[k]);
 
 	/* --- AR85-CHH positive: unchanged, zero outside the range, with a
 		   message for the range only -- ------------------------- */
@@ -416,12 +417,12 @@ int main(int argc, char **argv)
 	run_logged("AR85-CHH 0 3 2e3 2e5 1.0 0.5 0.1 -1.0\n");
 	CHECK(count("negative contribution") == 0 && count("only defined for") == 1, "AR85-CHH positive: %s", logText);
 	for (int k = 0; k < NT; k++) {
-		double T = atmos.T[k], t4 = T / 1e4;
+		double T = rh->atmos.T[k], t4 = T / 1e4;
 		double want = (T >= 2e3 && T <= 2e5)
-						  ? 1.0 * 1e-9 * pow(t4, 0.5) * (1.0 + 0.1 * exp(-t4)) * hydrogen.n[0][k] * 1e-6
+						  ? 1.0 * 1e-9 * pow(t4, 0.5) * (1.0 + 0.1 * exp(-t4)) * atomState(rh, &hydrogen)->n[0][k] * 1e-6
 						  : 0.0;
 
-		CHECK_CLOSE(atom.C[0 * NLEVEL + 3][k], want, 1e-12, 0.0, "AR85-CHH at T = %g", T);
+		CHECK_CLOSE(atomState(rh, &atom)->C[0 * NLEVEL + 3][k], want, 1e-12, 0.0, "AR85-CHH at T = %g", T);
 	}
 
 	/* --- AR85-CHP: the proton density (last level of the hydrogen model; with 8 levels here, n[5] is a bound level) times the formula, zero
@@ -432,13 +433,13 @@ int main(int argc, char **argv)
 	run_logged("AR85-CHP 0 3 5e3 5e5 2.0 0.3 0.2 0.1\n");
 	CHECK(count("negative contribution") == 0 && count("only defined for") == 1, "AR85-CHP: %s", logText);
 	for (int k = 0; k < NT; k++) {
-		double T = atmos.T[k], t4 = T / 1e4;
+		double T = rh->atmos.T[k], t4 = T / 1e4;
 		double want = (T >= 5e3 && T <= 5e5)
 						  ? 2.0 * 1e-9 * pow(t4, 0.3) * exp(-0.2 * t4) * exp(-0.1 * EV / KBOLTZMANN / T) *
 								CHP_PROTONS * 1e-6
 						  : 0.0;
 
-		CHECK_CLOSE(atom.C[3 * NLEVEL + 0][k], want, 1e-12, 0.0, "AR85-CHP at T = %g", T);
+		CHECK_CLOSE(atomState(rh, &atom)->C[3 * NLEVEL + 0][k], want, 1e-12, 0.0, "AR85-CHP at T = %g", T);
 	}
 	freeRateReports(&atom);
 
@@ -447,13 +448,13 @@ int main(int argc, char **argv)
 	change_hydrogen(2, 4e10, CHP_PROTONS);
 	run_logged("AR85-CHP 0 3 5e3 5e5 2.0 0.3 0.2 0.1\n");
 	for (int k = 0; k < NT; k++) {
-		double T = atmos.T[k], t4 = T / 1e4;
+		double T = rh->atmos.T[k], t4 = T / 1e4;
 		double want = (T >= 5e3 && T <= 5e5)
 						  ? 2.0 * 1e-9 * pow(t4, 0.3) * exp(-0.2 * t4) * exp(-0.1 * EV / KBOLTZMANN / T) *
 								CHP_PROTONS * 1e-6
 						  : 0.0;
 
-		CHECK_CLOSE(atom.C[3 * NLEVEL + 0][k], want, 1e-12, 0.0, "AR85-CHP, 2 levels, at T = %g", T);
+		CHECK_CLOSE(atomState(rh, &atom)->C[3 * NLEVEL + 0][k], want, 1e-12, 0.0, "AR85-CHP, 2 levels, at T = %g", T);
 	}
 	freeRateReports(&atom);
 
@@ -465,46 +466,128 @@ int main(int argc, char **argv)
 
 	/* --- Read-time stops, and what is valid -- ------------------- */
 
-	CHECK(is_fatal("SHULL82 0 3 0 1e5 1e-13 0.5 1e-10 -3 1e4 1e5\n") == 0, "SHULL82 B = -3 is not a read-time error");
-	CHECK(is_fatal("SHULL82 0 3 0 1e5 1e-13 0.5 1e-10 nan 1e4 1e5\n") == 1, "SHULL82 NaN");
-	CHECK(is_fatal("SHULL82 0 3 -1e-9 1e5 1e-13 0.5 1e-10 0 1e4 1e5\n") == 1, "SHULL82 negative A");
-	CHECK(is_fatal("SHULL82 0 3 0 1e5 -1e-13 0.5 1e-10 0 1e4 1e5\n") == 0, "SHULL82 negative arad is left to the sum");
-	CHECK(is_fatal("SHULL82 0 3 0 0 1e-13 0.5 1e-10 0 -1e4 1e5\n") == 1, "SHULL82 negative T0 with adi");
-	CHECK(is_fatal("SHULL82 0 3 0 0 1e-13 0.5 0 0 -1e4 -1e5\n") == 0, "SHULL82 negative T0, T1 without adi");
-	CHECK(is_fatal("SHULL82 0 3 0 0 1e-13 0.5 1e-10 0 1e4 -1e5\n") == 0, "SHULL82 negative T1 with B = 0");
-	CHECK(is_fatal("BADNELL 0 3 2\n0 -1e4\n1e-8 1e-6\n") == 1, "BADNELL negative energy");
-	CHECK(is_fatal("BADNELL 0 3 2\n0 -1e4\n1e-8 0\n") == 0, "BADNELL negative energy, zero coefficient");
-	CHECK(is_fatal("BADNELL 0 3 2\n0 1e4\n1e-8 inf\n") == 1, "BADNELL infinite coefficient");
-	CHECK(is_fatal("BADNELL 0 3 0\n") == 1, "BADNELL no coefficients");
-	CHECK(is_fatal("BADNELL 0 3 -2\n") == 1, "BADNELL negative number of coefficients");
-	CHECK(is_fatal("AR85-CDI 0 3 1\n 0.0 1 1 1 1\n") == 1, "AR85-CDI zero shell energy");
-	CHECK(is_fatal("AR85-CDI 0 3 1\n 0.0 0 0 0 0\n") == 0, "AR85-CDI zero row");
-	CHECK(is_fatal("AR85-CDI 0 3 1\n 11.3 1 1 nan 1\n") == 1, "AR85-CDI NaN");
-	CHECK(is_fatal("AR85-CDI 0 3 0\n") == 1, "AR85-CDI no shells");
-	CHECK(is_fatal("AR85-CEA 0 3 -0.5\n") == 0, "AR85-CEA negative factor with a zero rate");
-	CHECK(is_fatal("AR85-CEA 0 3 nan\n") == 1, "AR85-CEA NaN");
-	CHECK(is_fatal("BURGESS 0 3 nan\n") == 1, "BURGESS NaN");
-	CHECK(is_fatal("SUMMERS 1.5\n") == 1, "SUMMERS above 1");
-	CHECK(is_fatal("SUMMERS -0.1\n") == 1, "SUMMERS below 0");
-	CHECK(is_fatal("SUMMERS 0.5\n") == 0, "SUMMERS 0.5");
-	CHECK(is_fatal("AR85-CHH 0 3 5e3 5e5 2.0 0.3 inf 0.1\n") == 1, "AR85-CHH infinite");
-	CHECK(is_fatal("AR85-CHH 0 3 5e3 5e5 2.0 0.3 0.2 0.1\n") == 0, "AR85-CHH valid record is not fatal");
+	CHECK(status_of("SHULL82 0 3 0 1e5 1e-13 0.5 1e-10 -3 1e4 1e5\n") == RH_OK, "SHULL82 B = -3 is not a read-time error");
+	CHECK(status_of("SHULL82 0 3 0 1e5 1e-13 0.5 1e-10 nan 1e4 1e5\n") == RH_E_DATA, "SHULL82 NaN");
+	CHECK(status_of("SHULL82 0 3 -1e-9 1e5 1e-13 0.5 1e-10 0 1e4 1e5\n") == RH_E_DATA, "SHULL82 negative A");
+	CHECK(status_of("SHULL82 0 3 0 1e5 -1e-13 0.5 1e-10 0 1e4 1e5\n") == RH_OK, "SHULL82 negative arad is left to the sum");
+	CHECK(status_of("SHULL82 0 3 0 0 1e-13 0.5 1e-10 0 -1e4 1e5\n") == RH_E_DATA, "SHULL82 negative T0 with adi");
+	CHECK(status_of("SHULL82 0 3 0 0 1e-13 0.5 0 0 -1e4 -1e5\n") == RH_OK, "SHULL82 negative T0, T1 without adi");
+	CHECK(status_of("SHULL82 0 3 0 0 1e-13 0.5 1e-10 0 1e4 -1e5\n") == RH_OK, "SHULL82 negative T1 with B = 0");
+	CHECK(status_of("BADNELL 0 3 2\n0 -1e4\n1e-8 1e-6\n") == RH_E_DATA, "BADNELL negative energy");
+	CHECK(status_of("BADNELL 0 3 2\n0 -1e4\n1e-8 0\n") == RH_OK, "BADNELL negative energy, zero coefficient");
+	CHECK(status_of("BADNELL 0 3 2\n0 1e4\n1e-8 inf\n") == RH_E_DATA, "BADNELL infinite coefficient");
+	CHECK(status_of("BADNELL 0 3 0\n") == RH_E_DATA, "BADNELL no coefficients");
+	CHECK(status_of("BADNELL 0 3 -2\n") == RH_E_DATA, "BADNELL negative number of coefficients");
+	CHECK(status_of("AR85-CDI 0 3 1\n 0.0 1 1 1 1\n") == RH_E_DATA, "AR85-CDI zero shell energy");
+	CHECK(status_of("AR85-CDI 0 3 1\n 0.0 0 0 0 0\n") == RH_OK, "AR85-CDI zero row");
+	CHECK(status_of("AR85-CDI 0 3 1\n 11.3 1 1 nan 1\n") == RH_E_DATA, "AR85-CDI NaN");
+	CHECK(status_of("AR85-CDI 0 3 0\n") == RH_E_DATA, "AR85-CDI no shells");
+	CHECK(status_of("AR85-CEA 0 3 -0.5\n") == RH_OK, "AR85-CEA negative factor with a zero rate");
+	CHECK(status_of("AR85-CEA 0 3 nan\n") == RH_E_DATA, "AR85-CEA NaN");
+	CHECK(status_of("BURGESS 0 3 nan\n") == RH_E_DATA, "BURGESS NaN");
+	CHECK(status_of("SUMMERS 1.5\n") == RH_E_DATA, "SUMMERS above 1");
+	CHECK(status_of("SUMMERS -0.1\n") == RH_E_DATA, "SUMMERS below 0");
+	CHECK(status_of("SUMMERS 0.5\n") == RH_OK, "SUMMERS 0.5");
+	CHECK(status_of("AR85-CHH 0 3 5e3 5e5 2.0 0.3 inf 0.1\n") == RH_E_DATA, "AR85-CHH infinite");
+	CHECK(status_of("AR85-CHH 0 3 5e3 5e5 2.0 0.3 0.2 0.1\n") == RH_OK, "AR85-CHH valid record is not fatal");
+	freeRateReports(&atom);
 
 	/* --- SHULL82 with T_col = 0 and A > 0: no collisional term, as before -- */
 
 	run_logged("SHULL82 0 3 1e-9 0 0 0.5 0 0 1e4 1e5\n");
 	for (int k = 0; k < NT; k++)
-		CHECK(atom.C[3 * NLEVEL + 0][k] == 0.0 && atom.C[0 * NLEVEL + 3][k] == 0.0, "SHULL82 T_col = 0 at T = %g", atmos.T[k]);
+		CHECK(atomState(rh, &atom)->C[3 * NLEVEL + 0][k] == 0.0 && atomState(rh, &atom)->C[0 * NLEVEL + 3][k] == 0.0, "SHULL82 T_col = 0 at T = %g", rh->atmos.T[k]);
 	CHECK(strlen(logText) == 0, "SHULL82 T_col = 0: %s", logText);
 
-	freeMatrix((void **) hydrogen.n);
-	freeMatrix((void **) atom.nstar);
-	freeMatrix((void **) atom.C);
+	/* --- SUMMERS: the factor in force when each record was read -- */
+
+	{
+		static const char shull[] = "SHULL82 0 3 0.00e+00 1.31e+05 4.70e-13 6.24e-01 1.00e-03 4.42e-02 1.57e+05 3.74e+05\n";
+		static const char badn[]  = "BADNELL 0 4 2\n1.0e+04 1.2e+05\n1.0e-06 8.0e-04\n";
+		double            s_ij[NT], s_ji[NT], b_ij[NT], b_ji[NT];
+		int               differS = 0, differB = 0;
+
+		set_temperatures(1e3, 1e6, NT);
+		snprintf(rec, sizeof(rec), "SUMMERS 0.3\n%s", shull);
+		run_logged(rec);
+		for (int k = 0; k < NT; k++) {
+			s_ij[k] = atomState(rh, &atom)->C[0 * NLEVEL + 3][k];
+			s_ji[k] = atomState(rh, &atom)->C[3 * NLEVEL + 0][k];
+		}
+		snprintf(rec, sizeof(rec), "SUMMERS 1.0\n%s", shull);
+		run_logged(rec);
+		for (int k = 0; k < NT; k++) differS += (atomState(rh, &atom)->C[0 * NLEVEL + 3][k] != s_ij[k]);
+
+		snprintf(rec, sizeof(rec), "SUMMERS 0.7\n%s", badn);
+		run_logged(rec);
+		for (int k = 0; k < NT; k++) {
+			b_ij[k] = atomState(rh, &atom)->C[0 * NLEVEL + 4][k];
+			b_ji[k] = atomState(rh, &atom)->C[4 * NLEVEL + 0][k];
+		}
+		snprintf(rec, sizeof(rec), "SUMMERS 1.0\n%s", badn);
+		run_logged(rec);
+		for (int k = 0; k < NT; k++) differB += (atomState(rh, &atom)->C[0 * NLEVEL + 4][k] != b_ij[k]);
+		CHECK(differS > 0 && differB > 0, "SUMMERS 0.3 and 0.7 give the rates of SUMMERS 1.0 (%d, %d locations differ)",
+			  differS, differB);
+
+		snprintf(rec, sizeof(rec), "SUMMERS 0.3\n%sSUMMERS 0.7\n%s", shull, badn);
+		run_logged(rec);
+		for (int k = 0; k < NT; k++) {
+			CHECK(atomState(rh, &atom)->C[0 * NLEVEL + 3][k] == s_ij[k] && atomState(rh, &atom)->C[3 * NLEVEL + 0][k] == s_ji[k],
+				  "SHULL82 after SUMMERS 0.3, read with BADNELL after SUMMERS 0.7, at T = %g", rh->atmos.T[k]);
+			CHECK(atomState(rh, &atom)->C[0 * NLEVEL + 4][k] == b_ij[k] && atomState(rh, &atom)->C[4 * NLEVEL + 0][k] == b_ji[k],
+				  "BADNELL after SUMMERS 0.7, read after SHULL82 after SUMMERS 0.3, at T = %g", rh->atmos.T[k]);
+		}
+	}
+
+	/* --- BURGESS against its formula (Burgess & Chidichimo 1982), with
+		   an ionization energy of 11.26 eV and a fudge factor of 1.5 -- */
+
+	{
+		double de, betab, e1;
+
+		set_temperatures(1e3, 1e6, NT);
+		atom.E[3] = 11.26 * EV;
+		run_logged("BURGESS 0 3 1.5\n");
+		de    = (atom.E[3] - atom.E[0]) / EV;
+		betab = 0.25 * (sqrt((100.0 * atom.stage[0] + 91.0) / (4.0 * atom.stage[0] + 3.0)) - 5.0);
+		for (int k = 0; k < NT; k++) {
+			double T = rh->atmos.T[k], dekt = MIN(500, de * EV / (KBOLTZMANN * T)), cup;
+
+			CHECK(E1(rh, dekt, &e1) == RH_OK, "E1(%g)", dekt);
+			cup = 1.5 * 2.1715e-8 * 2.3 * pow(13.6 / de, 1.5) * sqrt(dekt) * e1 *
+				  pow(log(1.0 + 1.0 / dekt), betab / (1.0 + 1.0 / dekt)) * rh->atmos.ne[k] * 1e-6;
+			CHECK_CLOSE(atomState(rh, &atom)->C[3 * NLEVEL + 0][k], cup, 1e-12, 0.0, "BURGESS up at T = %g", T);
+			CHECK_CLOSE(atomState(rh, &atom)->C[0 * NLEVEL + 3][k], cup * atomState(rh, &atom)->nstar[0][k] / atomState(rh, &atom)->nstar[3][k], 1e-12, 0.0,
+						"BURGESS down at T = %g", T);
+		}
+		CHECK(strlen(logText) == 0, "BURGESS: %s", logText);
+		atom.E[3] = 0.0;
+	}
+
+	/* --- CH inside its table range: a straight line in log-log, which
+		   the interpolation reproduces -- ------------------------- */
+
+	set_temperatures(1e3, 1e6, NT);
+	run_logged("TEMP 2 1.0e3 1.0e6\nCH 0 3 1.0e-15 1.0e-13\n");
+	for (int k = 0; k < NT; k++) {
+		double T = rh->atmos.T[k], c = 1e-15 * pow(T / 1e3, log(1e-13 / 1e-15) / log(1e6 / 1e3)),
+			   up = atomState(rh, &hydrogen)->n[0][k] * c;
+
+		CHECK_CLOSE(atomState(rh, &atom)->C[3 * NLEVEL + 0][k], up, 1e-12, 0.0, "CH up at T = %g", T);
+		CHECK_CLOSE(atomState(rh, &atom)->C[0 * NLEVEL + 3][k], up * atomState(rh, &atom)->nstar[0][k] / atomState(rh, &atom)->nstar[3][k], 1e-12, 0.0,
+					"CH down at T = %g", T);
+	}
+	CHECK(strlen(logText) == 0, "CH in range: %s", logText);
+
+	freeMatrix(rh, (void **) atomState(rh, &hydrogen)->n);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->nstar);
+	freeMatrix(rh, (void **) atomState(rh, &atom)->C);
 	free(atom.g);
 	free(atom.E);
 	free(atom.stage);
-	free(atmos.T);
-	free(atmos.ne);
-	free(atmos.elements);
+	free(rh->atmos.T);
+	free(rh->atmos.ne);
+	free(rh->model.elements);
 	return check_summary("test_collision_formulas");
 }

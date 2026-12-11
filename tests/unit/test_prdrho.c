@@ -7,10 +7,10 @@
 	   For rho on a grid of wavelengths (and, with PRD_ANGLE_DEP, rays
 	   and directions) and locations, the test checks
 
-	   -- all rho positive and finite: TRUE, no stop, nothing recorded;
+	   -- all rho positive and finite: valid, RH_OK, nothing recorded;
 	   -- a zero, a negative value, a NaN and an infinity each: outside
-		  a trial evaluation of G the run stops (ERROR_LEVEL_2, in a
-		  child process); inside one the check returns FALSE,
+		  a trial evaluation of G PRDRhoCheck fails with RH_E_NUMERIC;
+		  inside one it returns RH_OK with valid FALSE,
 		  negTauFound is TRUE until negTauReset and the message names
 		  atom, line, wavelength index (and ray and direction),
 		  location and value, and says that a non-positive rho gives a
@@ -23,8 +23,6 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -33,21 +31,7 @@
 #include "error.h"
 #include "check.h"
 #include "negtau.h"
-
-extern Atmosphere  atmos;
-extern InputData   input;
-extern CommandLine commandline;
-
-/* --- LeakSanitizer would report the buffers that Error() leaves in
-	   the child that it ends, and change its exit status -- -------- */
-
-static int in_child = 0;
-
-int __lsan_is_turned_off(void);
-int __lsan_is_turned_off(void)
-{
-	return in_child;
-}
+#include "state.h"
 
 #define NLAMBDA 4
 #define NRAYS   2
@@ -63,30 +47,17 @@ static void reset_rho(void)
 	for (long n = 0; n < Nrow * NSPACE; n++) rho[0][n] = 1.0 + 0.1 * n;
 }
 
-static void run_stop(void)
+/* --- PRDRhoCheck outside a trial: its status and valid; the error
+	   is cleared --                                    -------------- */
+
+static rh_status outside_trial(bool_t *valid)
 {
-	PRDRhoCheck(&atom, 0);
-}
+	rh_status status = PRDRhoCheck(rh, &atom, 0, valid);
 
-/* --- Run f in a child with its output discarded; 1 if it ended with
-	   RH's fatal exit status, 0 if not, -1 if fork or waitpid failed -- */
-
-static int is_fatal(void (*f)(void))
-{
-	pid_t pid;
-	int   status;
-
-	fflush(stdout);
-	fflush(stderr);
-	if ((pid = fork()) == 0) {
-		in_child = 1;
-		if (!freopen("/dev/null", "w", stdout) || !freopen("/dev/null", "w", stderr)) _exit(1);
-		commandline.logfile = stderr;
-		f();
-		_exit(0);
-	}
-	if (pid < 0 || waitpid(pid, &status, 0) != pid) return -1;
-	return WIFEXITED(status) && WEXITSTATUS(status) == RH_EXIT_FATAL;
+	CHECK(status == RH_OK || (Failed(rh) && rh->error.code == status), "status %d not recorded",
+		  status);
+	ClearError(rh);
+	return status;
 }
 
 /* --- Put value at row, location k (and a second one at the end if
@@ -104,15 +75,16 @@ static void check_case(const char *name, long row, int k, double value, bool_t s
 	if (second) rho[Nrow - 1][NSPACE - 1] = -1.0;
 	saved = rho[row][k];
 
-	CHECK(is_fatal(run_stop) == 1, "%s: outside a trial the run does not stop (or fork failed)", name);
+	CHECK(outside_trial(&ok) == RH_E_NUMERIC && !ok, "%s: outside a trial PRDRhoCheck does not fail",
+		  name);
 
-	negTauReset();
-	negTauTrial(TRUE);
-	ok = PRDRhoCheck(&atom, 0);
-	negTauTrial(FALSE);
-	CHECK(!ok && negTauFound(), "%s: in a trial: ok %d, invalid %d", name, ok,
-		  negTauFound());
-	negTauMessage(msg, sizeof(msg));
+	negTauReset(rh);
+	negTauTrial(rh, TRUE);
+	CHECK(PRDRhoCheck(rh, &atom, 0, &ok) == RH_OK, "%s: in a trial: status", name);
+	negTauTrial(rh, FALSE);
+	CHECK(!ok && negTauFound(rh), "%s: in a trial: ok %d, invalid %d", name, ok,
+		  negTauFound(rh));
+	negTauMessage(rh, msg, sizeof(msg));
 	CHECK(strstr(msg, "atom XX") && strstr(msg, "PRD line 0") && strstr(msg, where) &&
 			  strstr(msg, "negative line emissivity"),
 		  "%s: message: %s", name, msg);
@@ -126,27 +98,29 @@ static void check_case(const char *name, long row, int k, double value, bool_t s
 		CHECK(strstr(msg, "(2 of "), "%s: count of bad values: %s", name, msg);
 	CHECK(rho[row][k] == saved || (isnan(saved) && isnan(rho[row][k])),
 		  "%s: rho changed", name);
-	negTauReset();
-	CHECK(!negTauFound(), "%s: still invalid after negTauReset", name);
+	negTauReset(rh);
+	CHECK(!negTauFound(rh), "%s: still invalid after negTauReset", name);
 }
 
 static void check_all(const char *tag, bool_t angle)
 {
-	char name[80], where[80];
+	char   name[80], where[80];
+	bool_t ok;
 
-	input.PRD_angle_dep = (angle) ? PRD_ANGLE_DEP : PRD_ANGLE_AVER;
-	Nrow                = (angle) ? 2L * NRAYS * NLAMBDA : NLAMBDA;
-	rho                 = matrix_double(Nrow, NSPACE);
-	line.rho_prd        = rho;
+	rh->model.input.PRD_angle_dep = (angle) ? PRD_ANGLE_DEP : PRD_ANGLE_AVER;
+	Nrow                          = (angle) ? 2L * NRAYS * NLAMBDA : NLAMBDA;
+	rho                           = matrix_double(rh, Nrow, NSPACE);
+	lineState(rh, &line)->rho_prd = rho;
 
-	CHECK(PRDRhoSize(&line) == Nrow * NSPACE, "%s: PRDRhoSize %ld, rows %ld", tag,
-		  PRDRhoSize(&line), Nrow);
+	CHECK(PRDRhoSize(rh, &line) == Nrow * NSPACE, "%s: PRDRhoSize %ld, rows %ld", tag,
+		  PRDRhoSize(rh, &line), Nrow);
 	reset_rho();
-	negTauReset();
-	negTauTrial(TRUE);
-	CHECK(PRDRhoCheck(&atom, 0) && !negTauFound(), "%s: positive rho rejected", tag);
-	negTauTrial(FALSE);
-	CHECK(is_fatal(run_stop) == 0, "%s: positive rho stops the run (or fork failed)", tag);
+	negTauReset(rh);
+	negTauTrial(rh, TRUE);
+	CHECK(PRDRhoCheck(rh, &atom, 0, &ok) == RH_OK && ok && !negTauFound(rh),
+		  "%s: positive rho rejected", tag);
+	negTauTrial(rh, FALSE);
+	CHECK(outside_trial(&ok) == RH_OK && ok, "%s: positive rho fails outside a trial", tag);
 
 	/* --- With angle dependence row = 2 * (NRAYS * la + mu) + to_obs -- */
 
@@ -168,24 +142,27 @@ static void check_all(const char *tag, bool_t angle)
 		sprintf(name, "%s two bad values", tag);
 		check_case(name, row, 1, -0.3, TRUE, where);
 	}
-	freeMatrix((void **) rho);
+	freeMatrix(rh, (void **) rho);
 }
 
 int main(void)
 {
-	commandline.logfile = fopen("/dev/null", "w");
-	atmos.Nspace        = NSPACE;
-	atmos.Nrays         = NRAYS;
+	rh->commandline.logfile = fopen("/dev/null", "w");
+	rh->atmos.Nspace        = NSPACE;
+	rh->model.rays.Nrays    = NRAYS;
 	memset(&atom, 0, sizeof(atom));
 	memset(&line, 0, sizeof(line));
 	strcpy(atom.ID, "XX");
-	atom.Nline   = 1;
-	atom.line    = &line;
-	line.i       = 0;
-	line.j       = 1;
-	line.PRD     = TRUE;
-	line.Nlambda = NLAMBDA;
-	line.lambda  = (double *) malloc(NLAMBDA * sizeof(double));
+	atom.Nline = 1;
+	atom.line  = &line;
+	line.atom  = &atom;
+	free(atomState(rh, &atom)->line);
+	atomState(rh, &atom)->line = (TransitionState *) calloc(1, sizeof(TransitionState)); /* Q-66 */
+	line.i                     = 0;
+	line.j                     = 1;
+	line.PRD                   = TRUE;
+	line.Nlambda               = NLAMBDA;
+	line.lambda                = (double *) malloc(NLAMBDA * sizeof(double));
 	for (int la = 0; la < NLAMBDA; la++) line.lambda[la] = 500.0 + 0.01 * la;
 
 	check_all("angle independent", FALSE);

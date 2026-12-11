@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""End-to-end test of the direction cosines of solveray, B-34.
+"""End-to-end test of the direction cosines of ray mode, B-34.
 
-usage: solveray_cosines.py --rhsc2d P --solveray2d P --solveray3d P
-                           [--src DIR] [--work DIR] [-v]
+usage: solveray_cosines.py --rh PATH [--src DIR] [--work DIR] [-v]
 
-solveray reads two cosines from ray.input and derives the third from
+ray mode reads two cosines from ray.input and derives the third from
 mux^2 + muy^2 + muz^2 = 1. A sum of squares just over 1 (an input rounded
 up, or FMA contraction) made the root a NaN and the run completed:
 polarized 2-D results were NaN (muy only enters Bproject), in 3-D muz was
 NaN (a crash here). 2-D runs a short FAL-C case with a magnetic field
-(make_field.py), then solveray for:
+(make_field.py), then rh --mode=ray for:
 
  2-D: mux = 0.8541662602, muz = 0.52, whose squares sum to 1 + 6e-11 in
       double precision: finite I, Q, U, V, and equal to the run with
@@ -19,7 +18,7 @@ NaN (a crash here). 2-D runs a short FAL-C case with a magnetic field
  3-D: mux = 0.8660254038, muy = 0.5 (sum 1 + 3e-11) and mux = 0.6,
       muy = 0.8 (muz = 0) are errors, since muz must be positive (the
       stencil distances divide by it). These stop before the results of a
-      main run are read, so they run in a copy of rhsc3d/run (a 3-D main
+      main run are read, so they run in a copy of examples/rhsc3d (a 3-D main
       run would take ~40 s).
 
 Python 3 standard library only. Exit status 0 = pass.
@@ -37,7 +36,7 @@ from rhtest.run import copy_dir, execute, make_field, template
 from rhtest.workdir import WorkDir
 
 a = parse(required=("rhsc2d", "solveray2d", "solveray3d"), verbose=True,
-          src_help="RH source tree (Atoms/, Atmos/, Molecules/, rhsc*/run/)")
+          src_help="RH source tree (Atoms/, Atmos/, Molecules/, examples/)")
 src = a.src
 work = WorkDir(src, a.work)
 ck = Checker(a.verbose)

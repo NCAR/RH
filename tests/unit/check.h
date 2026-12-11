@@ -22,6 +22,12 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+/* --- The state of the unit tests (globals.c), which they pass to the
+	   library (Q-49) --                               -------------- */
+
+typedef struct RHState RHState;
+extern RHState *const  rh;
+
 static int check_count, check_failed;
 
 /* --- Print at most this many failures; the count includes all -- */
@@ -46,6 +52,10 @@ static inline void check_fail(const char *file, int line, const char *what,
 		check_count++;                                                   \
 		if (!(cond)) check_fail(__FILE__, __LINE__, #cond, __VA_ARGS__); \
 	} while (0)
+
+/* --- A call that returns an rh_status must return RH_OK (Q-51) -- */
+
+#define CHECK_OK(call) CHECK((call) == RH_OK, "%s failed", #call)
 
 static inline int check_close(double got, double want, double rtol, double atol)
 {

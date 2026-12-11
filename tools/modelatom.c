@@ -16,6 +16,7 @@
 #include "atom.h"
 #include "constant.h"
 #include "error.h"
+#include "program.h"
 #include "inputs.h"
 
 #define COMMENT_CHAR       "#"
@@ -25,7 +26,7 @@
 
 /* --- Global variables --                             -------------- */
 
-extern char messageStr[MAX_LINE_SIZE];
+extern RHState *const rh; /* the tool's, in its main file */
 
 /* ------- begin -------------------------- writeModelAtom.c -------- */
 
@@ -158,12 +159,11 @@ void writeModelAtom(Atom *atom, FILE *fp_out)
 
 /* ------- begin -------------------------- writeCollisions.c ------- */
 
-void writeCollisions(FILE *atomFile, Atom *atom, FILE *fp_out)
+void writeCollisions(FILE *atomFile, const char *atomFileName, Atom *atom, FILE *fp_out)
 {
 	register int n;
 
 	char    collisionRoutine[20], keyword[20], input[MAX_LINE_SIZE];
-	bool_t  exit_on_EOF;
 	int     nread, Ntemp, i1, i2, i, j;
 	double *temp = NULL;
 
@@ -173,11 +173,10 @@ void writeCollisions(FILE *atomFile, Atom *atom, FILE *fp_out)
 		   to new format. Currently only OHM, CI, CE, and CP entries are
 		   supported --                                 --------------- */
 
-	getLine(atomFile, MULTI_COMMENT_CHAR, input, exit_on_EOF = TRUE);
+	ExitOnError(rh, getLine(rh, atomFile, atomFileName, MULTI_COMMENT_CHAR, input));
 	nread = sscanf(input, "%s", collisionRoutine);
 	if (nread != 1) {
-		sprintf(messageStr, "Malformed input line:\n %.200s", input);
-		Error(ERROR_LEVEL_2, "writeCollisions", messageStr);
+		Error(rh, ERROR_LEVEL_2, "writeCollisions", "Malformed input line:\n %.200s", input);
 	}
 	if ((strcmp(collisionRoutine, "GENCOL") != 0)) {
 		fprintf(stderr, "\n Error: can only treat collisional data from\n ");
@@ -186,16 +185,18 @@ void writeCollisions(FILE *atomFile, Atom *atom, FILE *fp_out)
 	}
 	fprintf(fp_out, "\n# Collisional data\n");
 
-	while ((getLine(atomFile, MULTI_COMMENT_CHAR, input,
-					exit_on_EOF = FALSE) != EOF)) {
+	for (;;) {
+		int length;
+
+		ExitOnError(rh, getLineOrEOF(rh, atomFile, atomFileName, MULTI_COMMENT_CHAR, input, &length));
+		if (length == EOF) break;
 		nread = sscanf(input, "%s", keyword);
 		if (nread != 1) {
-			sprintf(messageStr, "Malformed input line:\n %.200s", input);
-			Error(ERROR_LEVEL_2, "writeCollisions", messageStr);
+			Error(rh, ERROR_LEVEL_2, "writeCollisions", "Malformed input line:\n %.200s", input);
 		}
 
 		if (strcmp(keyword, "TEMP") == 0) {
-			getLine(atomFile, MULTI_COMMENT_CHAR, input, exit_on_EOF = TRUE);
+			ExitOnError(rh, getLine(rh, atomFile, atomFileName, MULTI_COMMENT_CHAR, input));
 			sscanf(strtok(input, " "), "%d", &Ntemp);
 			temp = (double *) realloc(temp, Ntemp * sizeof(double));
 
@@ -207,7 +208,7 @@ void writeCollisions(FILE *atomFile, Atom *atom, FILE *fp_out)
 			fprintf(fp_out, "\n\n");
 
 		} else if (strcmp(keyword, "OHM") == 0) {
-			getLine(atomFile, MULTI_COMMENT_CHAR, input, exit_on_EOF = TRUE);
+			ExitOnError(rh, getLine(rh, atomFile, atomFileName, MULTI_COMMENT_CHAR, input));
 			sscanf(strtok(input, " "), "%d", &i1);
 			sscanf(strtok(NULL, " "), "%d", &i2);
 
@@ -221,7 +222,7 @@ void writeCollisions(FILE *atomFile, Atom *atom, FILE *fp_out)
 			fprintf(fp_out, "\n");
 
 		} else if (strcmp(keyword, "CE") == 0) {
-			getLine(atomFile, MULTI_COMMENT_CHAR, input, exit_on_EOF = TRUE);
+			ExitOnError(rh, getLine(rh, atomFile, atomFileName, MULTI_COMMENT_CHAR, input));
 			sscanf(strtok(input, " "), "%d", &i1);
 			sscanf(strtok(NULL, " "), "%d", &i2);
 
@@ -235,7 +236,7 @@ void writeCollisions(FILE *atomFile, Atom *atom, FILE *fp_out)
 			fprintf(fp_out, "\n");
 
 		} else if (strcmp(keyword, "CI") == 0) {
-			getLine(atomFile, MULTI_COMMENT_CHAR, input, exit_on_EOF = TRUE);
+			ExitOnError(rh, getLine(rh, atomFile, atomFileName, MULTI_COMMENT_CHAR, input));
 			sscanf(strtok(input, " "), "%d", &i1);
 			sscanf(strtok(NULL, " "), "%d", &i2);
 
@@ -249,7 +250,7 @@ void writeCollisions(FILE *atomFile, Atom *atom, FILE *fp_out)
 			fprintf(fp_out, "\n");
 
 		} else if (strcmp(keyword, "CP") == 0) {
-			getLine(atomFile, MULTI_COMMENT_CHAR, input, exit_on_EOF = TRUE);
+			ExitOnError(rh, getLine(rh, atomFile, atomFileName, MULTI_COMMENT_CHAR, input));
 			sscanf(strtok(input, " "), "%d", &i1);
 			sscanf(strtok(NULL, " "), "%d", &i2);
 
@@ -263,7 +264,7 @@ void writeCollisions(FILE *atomFile, Atom *atom, FILE *fp_out)
 			fprintf(fp_out, "\n");
 
 		} else if (strcmp(keyword, "CH0") == 0) {
-			getLine(atomFile, MULTI_COMMENT_CHAR, input, exit_on_EOF = TRUE);
+			ExitOnError(rh, getLine(rh, atomFile, atomFileName, MULTI_COMMENT_CHAR, input));
 			sscanf(strtok(input, " "), "%d", &i1);
 			sscanf(strtok(NULL, " "), "%d", &i2);
 
@@ -277,7 +278,7 @@ void writeCollisions(FILE *atomFile, Atom *atom, FILE *fp_out)
 			fprintf(fp_out, "\n");
 
 		} else if (strcmp(keyword, "CH+") == 0) {
-			getLine(atomFile, MULTI_COMMENT_CHAR, input, exit_on_EOF = TRUE);
+			ExitOnError(rh, getLine(rh, atomFile, atomFileName, MULTI_COMMENT_CHAR, input));
 			sscanf(strtok(input, " "), "%d", &i1);
 			sscanf(strtok(NULL, " "), "%d", &i2);
 
@@ -294,8 +295,7 @@ void writeCollisions(FILE *atomFile, Atom *atom, FILE *fp_out)
 			fprintf(fp_out, "\n END");
 			break;
 		} else {
-			sprintf(messageStr, "Unknown keyword: %s", keyword);
-			Error(ERROR_LEVEL_2, "writeCollisions", messageStr);
+			Error(rh, ERROR_LEVEL_2, "writeCollisions", "Unknown keyword: %s", keyword);
 		}
 	}
 }

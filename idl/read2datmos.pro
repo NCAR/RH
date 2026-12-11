@@ -5,7 +5,7 @@ FUNCTION read2datmos, fileName, BFILE=Bfile
 ;
 ; PURPOSE:
 ;	This routine reads 2-dimensional model atmospheres in RHSC2D format.
-;       (see rhsc2d/readatmos.c for format definition).
+;       (see src/geometry/cart2d/readatmos_xdr.c for format definition).
 ;
 ; CATEGORY:
 ;	Data reduction

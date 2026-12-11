@@ -1,0 +1,293 @@
+/* ------- file: -------------------------- showconfig.c ------------
+
+	   --show-config (Q-72 b2, library rh_io): the effective
+	   configuration as TOML, after the keywords or the TOML file
+	   have been read and checked, whichever front end read them
+	   (readInput calls printConfig). It is for reading, not for
+	   reading again: the tables are in the order of docs/CONFIG.md
+	   section 3, and each key that applies to the geometry and the
+	   solver method of the run is a line
+		   key = value                  set in the input
+		   # key = value  # default     not set, the default
+		   # key = value  # derived     not set, a value that follows
+										from other keys (optionsFinish),
+										or a keyword the TOML reader
+										synthesised
+	   Keys that are absent (optional files that are not named) and
+	   the keys of later steps are not printed. With the leading "# "
+	   of the commented lines removed the output is a TOML document.
+	   The values are those of the target fields after optionsFinish
+	   (the pointers of the keyword table), the enumerations turned
+	   back to their TOML strings. "Set" means named in the input:
+	   present in the keyword file (legacy) or in the document
+	   (TOML), where a switch that has no keyword of its own
+	   (output.radrate = false, polarization.field_format = "xdr",
+	   an explicit "gauss_legendre") shows as the default.
+
+	   --------------------------                      ----------RH-- */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rh.h"
+#include "atmos.h"
+#include "inputs.h"
+#include "error.h"
+#include "state.h"
+#include "options.h"
+#include "tomlkeys.h"
+#include "tomlwrite.h"
+#include "datapaths.h"
+
+/* ------- begin -------------------------- describe ---------------- */
+
+static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
+{
+	const InputData *in   = &rh->model.input;
+	const AngleSet  *as   = &rh->model.rays.angleSet;
+	bool_t           oneD = (rh->model.topology == ONE_D_PLANE);
+
+	s->present = TRUE;
+	s->marker  = M_DEFAULT;
+
+	if (!strcmp(kd->key, "run.geometry")) {
+		tomlFmtString(s->text, sizeof(s->text),
+					  (rh->model.topology == TWO_D_PLANE)     ? "plane_2d"
+					  : (rh->model.topology == THREE_D_PLANE) ? "plane_3d"
+															  : "plane_1d");
+		/* set in the file or by --geometry, else the program's own */
+		s->marker = (rh->options.runGeometryInFile || rh->commandline.geometryGiven) ? M_SET : M_DERIVED;
+	} else if (!strcmp(kd->key, "run.stop_file")) {
+		/* --- No stop file by default; a keyword file run polls STOP_RH -- */
+
+		tomlFmtString(s->text, sizeof(s->text), (rh->options.toml) ? rh->options.stopFile : "STOP_RH");
+		if (rh->options.toml && rh->options.stopFile[0] == '\0') s->present = FALSE;
+		s->marker = (rh->options.toml) ? M_SET : M_DERIVED;
+	} else if (!strcmp(kd->key, "run.mode")) {
+		tomlFmtString(s->text, sizeof(s->text),
+					  (rh->commandline.mode == RUN_MODE_GCHECK) ? "gcheck" : (rh->commandline.mode == RUN_MODE_RAY) ? "ray"
+																													: "run");
+		s->marker = (rh->options.runModeInFile || rh->commandline.modeGiven) ? M_SET : M_DERIVED;
+	} else if (!strncmp(kd->key, "ray.", 4)) {
+		const RayOptions *ray = &rh->options.ray;
+
+		/* --- Ray mode only; the direction is in the input (set) -- --- */
+
+		if (rh->commandline.mode != RUN_MODE_RAY || rh->options.outputRays.count > 0) {
+			s->present = FALSE; /* (the directions are in [[output.rays]]) */
+		} else if (!strcmp(kd->key, "ray.muz")) {
+			tomlFmtFloat(s->text, sizeof(s->text), ray->muz);
+			s->marker = M_SET;
+		} else if (!strcmp(kd->key, "ray.mux")) {
+			tomlFmtFloat(s->text, sizeof(s->text), ray->mux);
+			s->marker = M_SET;
+		} else if (!strcmp(kd->key, "ray.muy")) {
+			tomlFmtFloat(s->text, sizeof(s->text), ray->muy);
+			s->marker = M_SET;
+		} else if (!strcmp(kd->key, "ray.wavelengths")) {
+			s->isWaves = TRUE;
+			s->marker  = (!rh->options.toml || ray->wavelengthsInFile) ? M_SET : M_DEFAULT;
+		} else { /* ray.ascii_table */
+			tomlFmtBool(s->text, sizeof(s->text), ray->ascii_table);
+			s->marker = (rh->options.toml) ? ((ray->asciiInFile) ? M_SET : M_DEFAULT)
+										   : ((ray->ascii_table) ? M_DERIVED : M_DEFAULT);
+		}
+	} else if (!strcmp(kd->key, "angles.set")) {
+		tomlFmtString(s->text, sizeof(s->text), tomlAngleName(as));
+		s->marker = tomlMarkerOf(rh, "ANGLE_SET");
+	} else if (!strcmp(kd->key, "angles.n_rays")) {
+		if (!oneD || as->set == SET_VERTICAL || as->set == SET_EDDINGTON) s->present = FALSE;
+		tomlFmtInt(s->text, sizeof(s->text), rh->model.rays.Nrays);
+		s->marker = tomlMarkerOf(rh, "NRAYS");
+	} else if (!strcmp(kd->key, "angles.n_inclination")) {
+		if (as->set != SET_GL) s->present = FALSE;
+		tomlFmtInt(s->text, sizeof(s->text), as->Ninclination);
+		s->marker = tomlMarkerOf(rh, "ANGLE_SET");
+	} else if (!strcmp(kd->key, "angles.n_azimuth")) {
+		if (as->set != SET_GL) s->present = FALSE;
+		tomlFmtInt(s->text, sizeof(s->text), as->Nazimuth);
+		s->marker = tomlMarkerOf(rh, "ANGLE_SET");
+	} else if (!strcmp(kd->key, "chemistry.non_ice_file")) {
+		/* --- Only with NON_ICE; named in the input (a legacy run reads
+			   molecules.out, which is what a converted file names) -- */
+
+		if (!in->NonICE) s->present = FALSE;
+		tomlFmtString(s->text, sizeof(s->text), in->nonIceFile);
+		s->marker = M_SET;
+	} else if (!strcmp(kd->key, "polarization.field_format")) {
+		tomlFmtString(s->text, sizeof(s->text), in->xdr_endian ? "xdr" : "native");
+		s->marker = tomlMarkerOf(rh, "XDR_ENDIAN");
+		if (s->marker == M_DEFAULT && !in->xdr_endian) s->marker = M_DERIVED;
+	} else if (!strcmp(kd->key, "storage.background.store")) {
+		tomlFmtString(s->text, sizeof(s->text), (in->background_store == BG_STORE_MEMORY) ? "memory" : "file");
+		s->marker = (rh->options.toml) ? ((rh->options.backgroundStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
+	} else if (!strcmp(kd->key, "storage.prd_weights.store")) {
+		tomlFmtString(s->text, sizeof(s->text), (in->prd_store == PRD_STORE_MEMORY) ? "memory" : "file");
+		s->marker = (rh->options.toml) ? ((rh->options.prdStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
+	} else if (!strcmp(kd->key, "storage.imu.store")) {
+		tomlFmtString(s->text, sizeof(s->text), (in->imu_store == IMU_STORE_MEMORY) ? "memory" : "file");
+		s->marker = (rh->options.toml) ? ((rh->options.imuStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
+	} else if (!strcmp(kd->key, "restart.j_file")) {
+		if (in->startJ != OLD_J) s->present = FALSE;
+		tomlFmtString(s->text, sizeof(s->text), (rh->options.toml) ? in->JRestartFile : in->JFile);
+		s->marker = tomlMarkerOf(rh, "STARTING_J");
+	} else if (!strcmp(kd->key, "restart.imu_file")) {
+		/* --- A keyword file always restarts from Imu.dat; a TOML file
+			   says its own -- ---------------------------------------- */
+
+		if (in->startJ != OLD_J || (rh->options.toml && in->ImuRestartFile[0] == '\0') ||
+			(!rh->options.toml && (in->PRD_angle_dep != PRD_ANGLE_DEP)))
+			s->present = FALSE;
+		tomlFmtString(s->text, sizeof(s->text), (rh->options.toml) ? in->ImuRestartFile : IMU_FILENAME);
+		s->marker = (rh->options.toml) ? M_SET : tomlMarkerOf(rh, "STARTING_J");
+	} else if (!strcmp(kd->key, "restart.jgas_file")) {
+		/* --- Never for a keyword file (it probes for Jgas.dat, B-104) -- */
+
+		if (!rh->options.toml || in->JgasRestartFile[0] == '\0') s->present = FALSE;
+		tomlFmtString(s->text, sizeof(s->text), in->JgasRestartFile);
+		s->marker = M_SET;
+	} else if (!strcmp(kd->key, "output.dir")) {
+		/* --- The directory of the outputs, default "." (the working
+			   directory, which a keyword-file run always has) -- ------- */
+
+		tomlFmtString(s->text, sizeof(s->text), (in->outputDir[0] != '\0') ? in->outputDir : ".");
+		s->marker = (rh->options.outputDirInFile) ? M_SET : M_DEFAULT;
+	} else if (!strcmp(kd->key, "output.metals") || !strcmp(kd->key, "output.molecules") ||
+			   !strcmp(kd->key, "output.brs")) {
+		/* --- A keyword-file run writes the three analysis files (derived:
+			   what the converter writes); a TOML run on request, default false -- */
+
+		bool_t on    = !strcmp(kd->key, "output.metals")      ? in->outputMetals
+					   : !strcmp(kd->key, "output.molecules") ? in->outputMolecules
+															  : in->outputBRS;
+		bool_t named = !strcmp(kd->key, "output.metals")      ? rh->options.outputMetalsInFile
+					   : !strcmp(kd->key, "output.molecules") ? rh->options.outputMoleculesInFile
+															  : rh->options.outputBRSInFile;
+
+		if (!rh->options.toml) on = TRUE;
+		tomlFmtBool(s->text, sizeof(s->text), on);
+		s->marker = (rh->options.toml) ? ((named) ? M_SET : M_DEFAULT) : M_DERIVED;
+	} else if (!strcmp(kd->key, "output.jgas_file")) {
+		/* --- Keyword file: Jgas.dat for the hybrid PRD approximation; TOML: only when named -- */
+
+		if (rh->options.toml) {
+			if (in->JgasFile[0] == '\0') s->present = FALSE;
+			tomlFmtString(s->text, sizeof(s->text), in->JgasFile);
+			s->marker = M_SET;
+		} else {
+			if (in->PRD_angle_dep != PRD_ANGLE_APPROX) s->present = FALSE;
+			tomlFmtString(s->text, sizeof(s->text), "Jgas.dat");
+			s->marker = M_DERIVED;
+		}
+	} else if (!strcmp(kd->key, "output.stats")) {
+		/* --- stats.toml: a keyword file run always writes it; TOML on request -- */
+
+		tomlFmtBool(s->text, sizeof(s->text), rh->options.outputStats || !rh->options.toml);
+		s->marker = (rh->options.toml) ? ((rh->options.statsInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
+	} else if (!strcmp(kd->key, "output.radrate")) {
+		tomlFmtBool(s->text, sizeof(s->text), strcmp(in->radrateFile, "none") != 0);
+		s->marker = tomlMarkerOf(rh, "RADRATE_OUTPUT");
+	} else if (!strcmp(kd->key, "output.collrate")) {
+		tomlFmtBool(s->text, sizeof(s->text), strcmp(in->collrateFile, "none") != 0);
+		s->marker = tomlMarkerOf(rh, "COLLRATE_OUTPUT");
+	} else if (!strcmp(kd->key, "output.damping")) {
+		tomlFmtBool(s->text, sizeof(s->text), strcmp(in->dampingFile, "none") != 0);
+		s->marker = tomlMarkerOf(rh, "DAMPING_OUTPUT");
+	} else if (!strcmp(kd->key, "background.kurucz.line_lists")) {
+		/* --- Any length: printed straight from the list by tomlPrintList -- */
+
+		s->isList = TRUE;
+		s->marker = (rh->options.kurucz.count > 0 || tomlMarkerOf(rh, "KURUCZ_DATA") == M_SET) ? M_SET : M_DEFAULT;
+	} else {
+		s->present = FALSE;
+	}
+}
+/* ------- end ---------------------------- describe ---------------- */
+/* ------- begin -------------------------- printConfig.c ----------- */
+
+rh_status printConfig(RHState *rh, FILE *out)
+{
+	RHState *dflt                   = (RHState *) callocOrAbort(1, sizeof(RHState));
+	char     current[MAX_LINE_SIZE] = "";
+	int      k, method = tomlMethodMask(rh);
+	unsigned geom = tomlGeomMask(rh);
+
+	/* --- The defaults of this geometry, to tell them from derived
+		   values -- ------------------------------------------------- */
+
+	dflt->model.topology = rh->model.topology;
+	optionsInit(dflt);
+	dataLegacyDefaults(dflt);
+
+	for (k = 0; k < tomlNkeys; k++) {
+		const KeyDef   *kd = &tomlKeys[k];
+		char            table[MAX_LINE_SIZE];
+		const TableDef *td;
+		Shown           s;
+
+		if (kd->geom && !(kd->geom & geom)) continue;
+		tomlTableOfKey(kd->key, table, sizeof(table));
+		if ((td = tomlTable(table)) != NULL && td->methods && !(td->methods & method)) continue;
+
+		memset(&s, 0, sizeof(s));
+		if (!strncmp(kd->key, "ray.", 4) && rh->commandline.mode != RUN_MODE_RAY) continue;
+
+		/* --- The keys of the file store: not with the memory store -- */
+
+		if (rh->model.input.background_store == BG_STORE_MEMORY &&
+			(!strcmp(kd->key, "storage.background.file") || !strcmp(kd->key, "storage.background.reuse") ||
+			 !strcmp(kd->key, "ray.background_file")))
+			continue;
+		if (!strncmp(kd->key, "data.", 5))
+			dataDescribe(rh, kd, &s);
+		else if (kd->legacy != NULL)
+			tomlDescribeSimple(rh, dflt, kd, &s);
+		else
+			describeSpecial(rh, kd, &s);
+		if (!s.present) continue;
+
+		/* --- ERROR_LIMIT not set: no error limit -- ------------------- */
+
+		if (!strcmp(kd->key, "solver.error_limit") && !optionsFind(rh, "ERROR_LIMIT")->set) continue;
+
+		if (strcmp(current, table)) {
+			if (current[0] || k > 0) fprintf(out, "\n");
+			fprintf(out, "[%s]\n", table);
+			snprintf(current, sizeof(current), "%s", table);
+		}
+		{
+			const char *name = kd->key + strlen(table) + 1;
+
+			if (s.isList) {
+				tomlPrintList(out, name, &rh->options.kurucz, s.marker);
+				continue;
+			}
+			if (s.isWaves) {
+				const RayOptions *ray = &rh->options.ray;
+				int               i;
+
+				fprintf(out, "%s%s = [", (s.marker == M_SET) ? "" : "# ", name);
+				for (i = 0; i < ray->Nspect; i++) fprintf(out, "%s%d", (i) ? ", " : "", ray->wave_index[i]);
+				fprintf(out, "]%s\n", (s.marker == M_SET) ? "" : "  # default");
+				continue;
+			}
+			switch (s.marker) {
+			case M_SET: fprintf(out, "%s = %s\n", name, s.text); break;
+			case M_DEFAULT: fprintf(out, "# %s = %s  # default\n", name, s.text); break;
+			default: fprintf(out, "# %s = %s  # derived\n", name, s.text); break;
+			}
+		}
+	}
+	tomlPrintRays(out, &rh->options.outputRays, rh->model.topology);
+	fprintf(out, "\n[species]\n");
+	legacyRadrateFiles(rh); /* a keyword file's restart reads radrate.<ID>.out of every active atom */
+	tomlPrintSpecies(out, "atoms", &rh->options.atoms, NULL);
+	tomlPrintSpecies(out, "molecules", &rh->options.molecules, NULL);
+
+	optionsFree(dflt);
+	free(dflt);
+	fflush(out);
+	return RH_OK;
+}
+/* ------- end ---------------------------- printConfig.c ----------- */

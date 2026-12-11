@@ -11,7 +11,7 @@
 #                  git commit is recorded; for a tree without .git (e.g. a
 #                  git archive export) give it with --commit
 #   --out OUT      where the references go (OUT/work holds the full runs)
-#   --only, --jobs, --bifrost   passed to run_stress.py (--set is conv)
+#   --only, --jobs, --bifrost, --program   passed to run_stress.py (--set is conv)
 #   --kw           extra keyword settings after the recipe (e.g. collisional
 #                  relaxation for a case that needs it)
 #
@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --tree)   TREE=$2; shift 2;;
     --out)    OUT=$2; shift 2;;
-    --only|--jobs|--bifrost) PASS+=("$1" "$2"); shift 2;;
+    --only|--jobs|--bifrost|--program) PASS+=("$1" "$2"); shift 2;;
     --kw)     KW=$2; shift 2;;
     --commit) COMMIT=$2; shift 2;;
     -h|--help) sed -n '2,25p' "$0"; exit 0;;

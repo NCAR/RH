@@ -185,8 +185,8 @@ molecular densities from `MOLECULAR_CONCENTRATION_FILE`. It runs:
 
 | Situation | When | Neutral fraction of an active atom |
 |---|---|---|
-| Setup of `rhf1d`, `rhsc2d`, `rhsc3d`, `rhsphere`, the `gcheck_*` programs | once, before `initSolution()` | LTE (`nstar`): the populations are not set yet |
-| `solveray` (equilibria only when static, the full background when moving or Stokes), `chartflow` (equilibria only), `backgrcontr` (via `backgrOpac()`) | once, before any populations are read | LTE (`nstar`) |
+| Setup of `rh` (run and gcheck modes in the three geometries; formerly `rhf1d`, `rhsc2d`, `rhsc3d`, `rhsphere`, the `gcheck_*` programs) | once, before `initSolution()` | LTE (`nstar`): the populations are not set yet |
+| `rh --mode=ray` (formerly `solveray`; equilibria only when static, the full background when moving or Stokes; `chartflow` and `backgrcontr` were retired in Q-73 c) | once, before any populations are read | LTE (`nstar`) |
 | `SOLVE_NE = NONE` or `ONCE` | at setup only | LTE, for the whole run |
 | `SOLVE_NE = ITERATION`, `SOLVER = NG` | also after every iteration (`iterate.c`), with the full background | the current populations |
 | `SOLVE_NE = ITERATION`, `FIXED_POINT`, `ANDERSON`, `NEWTON_KRYLOV` | at the start of every G evaluation (trial points and finite-difference probes included), and once for the final state (`BackgroundOfState()`) | the populations of the state x |
@@ -872,8 +872,8 @@ pass first.
   sub-iterations in 18 of 31 iterations, 2 in 2 and 1 in 11.
   (`PRD_N_MAX_ITER` < 1 treats every line in CRD, and G then has no PRD
   sub-iterations; B-46.)
-- Determinism: at a fixed thread count G is bit-reproducible in `rhf1d`,
-  `rhsc2d` and `rhsc3d` (per-thread Γ and rate copies merged in thread
+- Determinism: at a fixed thread count G is bit-reproducible in `rh`
+  (all three geometries; per-thread Γ and rate copies merged in thread
   order, static split of the wavelengths). Two exceptions sum under locks
   in arrival order: hybrid PRD (`PRD_ANGLE_APPROX`) in moving atmospheres
   (`Jgas`; 1.7×10⁻¹¹ after 6 iterations) and `rhsphere` (Γ and rates;
@@ -971,7 +971,7 @@ acceptance items of S-2 and S-2b pass.
   exit or PRD Ng, collisional relaxation,
   hydrostatic equilibrium, `LIMIT_MEMORY`, and with ne in the state
   `OLD_BACKGROUND` or `NON_ICE`.
-- Checks: programs `gcheck_1d`, `gcheck_2d`, `gcheck_3d` (`gchecks.c`):
+- Checks: `rh --mode=gcheck`, formerly the programs `gcheck_1d`, `gcheck_2d`, `gcheck_3d` (`gchecks.c`):
   twice, history (G(x_a), G(x_b), G(x_a)), ECnoise per block of x, FD
   products D(ε) per block, directions restricted to blocks with
   `--perturb` (decided 2026-11-07). ctest `e2e_solver_g` runs the twice and

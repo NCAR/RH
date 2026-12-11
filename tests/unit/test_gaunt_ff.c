@@ -22,15 +22,30 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 
 #include "rh.h"
 #include "atom.h"
 #include "constant.h"
 #include "background.h"
+#include "error.h"
 #include "check.h"
+#include "state.h"
+#include "tables.h"
 
 /* ------- begin -------------------------- at.c -------------------- */
+
+/* --- Gaunt_ff with its status checked --         -------------- */
+
+static double gaunt(double lambda, int Z, double T)
+{
+	double    g = 0.0;
+	rh_status s = Gaunt_ff(rh, lambda, Z, T, &g);
+
+	CHECK(s == RH_OK, "Gaunt_ff(%g nm, Z = %d, %g K): status %d", lambda, Z, T, s);
+	return g;
+}
 
 static double at(double lg2, double lu, int Z)
 {
@@ -39,7 +54,7 @@ static double at(double lg2, double lu, int Z)
 	double T      = SQ(Z) * E_RYDBERG / (KBOLTZMANN * pow(10.0, lg2));
 	double lambda = HPLANCK * CLIGHT / (pow(10.0, lu) * KBOLTZMANN * T) / NM_TO_M;
 
-	return Gaunt_ff(lambda, Z, T);
+	return gaunt(lambda, Z, T);
 }
 /* ------- end ---------------------------- at.c -------------------- */
 
@@ -63,7 +78,7 @@ static void refuse(const char *what, const char *text)
 	char file[64];
 
 	snprintf(file, sizeof(file), "gff_%s.dat", what);
-	CHECK(Gaunt_ff_readTable(write_file(file, text), errmsg,
+	CHECK(Gaunt_ff_readTable(write_file(file, text), &rh->tables.gaunt_ff, errmsg,
 							 sizeof(errmsg)) == -1,
 		  "%s: table accepted", what);
 	CHECK(strlen(errmsg) > 0, "%s: no message", what);
@@ -112,7 +127,7 @@ int main(void)
 
 	/* --- The table of the distribution, at its nodes -- --------- */
 
-	CHECK(Gaunt_ff_readTable(RH_SOURCE_DIR "/Atoms/gauntff.dat", errmsg,
+	CHECK(Gaunt_ff_readTable(RH_SOURCE_DIR "/Atoms/gauntff.dat", &rh->tables.gaunt_ff, errmsg,
 							 sizeof(errmsg)) == 0,
 		  "reading Atoms/gauntff.dat: %s", errmsg);
 
@@ -142,17 +157,29 @@ int main(void)
 
 	/* --- The mm (the expansion RH used gave 1 there) -- ---------- */
 
-	CHECK_CLOSE(Gaunt_ff(1.0E6, 1, 3000.0), 2.177, 2.0E-3, 0.0, "%s",
+	CHECK_CLOSE(gaunt(1.0E6, 1, 3000.0), 2.177, 2.0E-3, 0.0, "%s",
 				"1 mm, 3000 K");
-	CHECK_CLOSE(Gaunt_ff(1.0E6, 1, 1.0E4), 2.958, 2.0E-3, 0.0, "%s",
+	CHECK_CLOSE(gaunt(1.0E6, 1, 1.0E4), 2.958, 2.0E-3, 0.0, "%s",
 				"1 mm, 10^4 K");
-	CHECK_CLOSE(Gaunt_ff(3.0E6, 1, 1.0E4), 3.497, 2.0E-3, 0.0, "%s",
+	CHECK_CLOSE(gaunt(3.0E6, 1, 1.0E4), 3.497, 2.0E-3, 0.0, "%s",
 				"3 mm, 10^4 K");
+
+	/* --- Outside the table (log u = 14, the table ends at 13):
+		   RH_E_NUMERIC, recorded -- ---------------------------- */
+	{
+		double g = 0.0, T = 1.0E4,
+			   lambda = HPLANCK * CLIGHT / (1.0E14 * KBOLTZMANN * T) / NM_TO_M;
+
+		CHECK(Gaunt_ff(rh, lambda, 1, T, &g) == RH_E_NUMERIC && Failed(rh) &&
+				  rh->error.code == RH_E_NUMERIC,
+			  "%s", "log u = 14: not RH_E_NUMERIC");
+		ClearError(rh);
+	}
 
 	/* --- Synthetic table: bicubic in ln g is exact -- ------------ */
 
 	syn_table(text, sizeof(text));
-	CHECK(Gaunt_ff_readTable(write_file("gff_syn.dat", text), errmsg,
+	CHECK(Gaunt_ff_readTable(write_file("gff_syn.dat", text), &rh->tables.gaunt_ff, errmsg,
 							 sizeof(errmsg)) == 0,
 		  "synthetic table: %s", errmsg);
 	remove("gff_syn.dat");
@@ -174,11 +201,15 @@ int main(void)
 	refuse("short", "20140210\n 4 4\n 0\n 0\n 0.2\n 1 1 1 1\n 1 1 1 1\n");
 	refuse("word", "20140210\n 4 4\n 0\n 0\n 0.2\n 1 1 x 1\n");
 	refuse("header", "20140210\n 4 4\n 0\n");
-	CHECK(Gaunt_ff_readTable("no_such_gauntff.dat", errmsg, sizeof(errmsg)) == -1,
-		  "%s", "missing file accepted");
+	CHECK(Gaunt_ff_readTable("no_such_gauntff.dat", &rh->tables.gaunt_ff, errmsg, sizeof(errmsg)) == 1,
+		  "%s", "a missing file is not recorded as absent");
+	CHECK(strstr(errmsg, "Unable to open free-free Gaunt factor table no_such_gauntff.dat") != NULL,
+		  "message of a missing file: %s", errmsg);
+	CHECK(!rh->tables.gaunt_ff.file.present && rh->tables.gaunt_ff.file.err == ENOENT, "%s",
+		  "absent: no table, errno ENOENT");
 	CHECK_CLOSE(log(at(0.3, -0.7, 1)), syn_lng(0.3, -0.7), 1.0E-12, 1.0E-12,
 				"%s", "synthetic table still in use after the refusals");
 
-	Gaunt_ff_freeTable();
+	freeTablesData(rh);
 	return check_summary("test_gaunt_ff");
 }

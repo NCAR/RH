@@ -49,9 +49,7 @@
 #include "check.h"
 #include "bezier.h"
 #include "slab_exact.h"
-
-extern InputData   input;
-extern CommandLine commandline;
+#include "state.h"
 
 #define NRAYS 5
 static const double ray_mu[NRAYS][3] = {{0.6, 0.3, 0.7416198487095663},
@@ -72,6 +70,8 @@ static const double chi_value[NCHI] = {1.0, 30.0};
 
 typedef struct {
 	Geometry geo;
+	Rays     rays;
+	Grid     grid;
 	int      N, Nz;
 	double   dx, chi0, *tau, *chi, *S, *I;
 } Mesh;
@@ -84,29 +84,31 @@ static Mesh *mesh_new(int N, double chi0)
 	int       Nz = (int) lround(DEPTH / (Q * dx)) + 1, Nplane = N * N,
 		Nspace = Nplane * Nz;
 
-	ms->N    = N;
-	ms->Nz   = Nz;
-	ms->dx   = dx;
-	ms->chi0 = chi0;
-	ms->tau  = malloc(Nz * sizeof(double));
-	ms->chi  = malloc(Nspace * sizeof(double));
-	ms->S    = malloc(Nspace * sizeof(double));
-	ms->I    = malloc(Nspace * sizeof(double));
+	geo->rays = &ms->rays;
+	geo->grid = &ms->grid;
+	ms->N     = N;
+	ms->Nz    = Nz;
+	ms->dx    = dx;
+	ms->chi0  = chi0;
+	ms->tau   = malloc(Nz * sizeof(double));
+	ms->chi   = malloc(Nspace * sizeof(double));
+	ms->S     = malloc(Nspace * sizeof(double));
+	ms->I     = malloc(Nspace * sizeof(double));
 
-	geo->x_boundary = geo->y_boundary = PERIODIC;
-	geo->z_boundary_value[TOP]        = ZERO;
-	geo->z_boundary_value[BOTTOM]     = IRRADIATED;
-	geo->Nx                           = N;
-	geo->Ny                           = N;
-	geo->Nz                           = Nz;
-	geo->Nplane                       = Nplane;
-	geo->Nrays                        = NRAYS;
-	geo->dx = geo->dy = dx;
+	geo->grid->x_boundary = geo->grid->y_boundary = PERIODIC;
+	geo->grid->z_boundary_value[TOP]              = ZERO;
+	geo->grid->z_boundary_value[BOTTOM]           = IRRADIATED;
+	geo->grid->Nx                                 = N;
+	geo->grid->Ny                                 = N;
+	geo->grid->Nz                                 = Nz;
+	geo->grid->Nplane                             = Nplane;
+	geo->rays->Nrays                              = NRAYS;
+	geo->grid->dx = geo->grid->dy = dx;
 
-	geo->z = malloc(Nz * sizeof(double));
+	geo->grid->z = malloc(Nz * sizeof(double));
 	for (int k = 0; k < Nz; k++) {
-		geo->z[k]  = -k * Q * dx;
-		ms->tau[k] = -chi0 * geo->z[k];
+		geo->grid->z[k] = -k * Q * dx;
+		ms->tau[k]      = -chi0 * geo->grid->z[k];
 	}
 	for (int k = 0; k < Nz; k++)
 		for (int m = 0; m < N; m++)
@@ -117,26 +119,26 @@ static Mesh *mesh_new(int N, double chi0)
 						   AMP * sin(2.0 * M_PI * (l + m) * dx);
 			}
 
-	geo->mux = malloc(NRAYS * sizeof(double));
-	geo->muy = malloc(NRAYS * sizeof(double));
-	geo->muz = malloc(NRAYS * sizeof(double));
-	geo->wmu = malloc(NRAYS * sizeof(double));
+	geo->rays->mux = malloc(NRAYS * sizeof(double));
+	geo->rays->muy = malloc(NRAYS * sizeof(double));
+	geo->rays->muz = malloc(NRAYS * sizeof(double));
+	geo->rays->wmu = malloc(NRAYS * sizeof(double));
 	for (int mu = 0; mu < NRAYS; mu++) {
-		geo->mux[mu] = ray_mu[mu][0];
-		geo->muy[mu] = ray_mu[mu][1];
-		geo->muz[mu] = ray_mu[mu][2];
-		geo->wmu[mu] = 1.0 / NRAYS;
+		geo->rays->mux[mu] = ray_mu[mu][0];
+		geo->rays->muy[mu] = ray_mu[mu][1];
+		geo->rays->muz[mu] = ray_mu[mu][2];
+		geo->rays->wmu[mu] = 1.0 / NRAYS;
 	}
-	geo->Itop    = matrix_double(1, Nplane);
-	geo->Ibottom = matrix_double(1, Nplane);
+	geo->grid->Itop    = matrix_double(rh, 1, Nplane);
+	geo->grid->Ibottom = matrix_double(rh, 1, Nplane);
 
-	fillMesh(geo);
+	CHECK_OK(fillMesh_3D(rh, geo));
 	return ms;
 }
 
 static void mesh_free(Mesh *ms)
 {
-	/* --- fillMesh sets the stencil_uw of layers 1 .. Nz - 1 and the
+	/* --- fillMesh_3D sets the stencil_uw of layers 1 .. Nz - 1 and the
 		   stencil_dw of layers 0 .. Nz - 2; the others are not
 		   initialized (code review) --                  -------------- */
 
@@ -158,13 +160,13 @@ static void mesh_free(Mesh *ms)
 	}
 	free(geo->stencil_uw);
 	free(geo->stencil_dw);
-	freeMatrix((void **) geo->Itop);
-	freeMatrix((void **) geo->Ibottom);
-	free(geo->z);
-	free(geo->mux);
-	free(geo->muy);
-	free(geo->muz);
-	free(geo->wmu);
+	freeMatrix(rh, (void **) geo->grid->Itop);
+	freeMatrix(rh, (void **) geo->grid->Ibottom);
+	free(geo->grid->z);
+	free(geo->rays->mux);
+	free(geo->rays->muy);
+	free(geo->rays->muz);
+	free(geo->rays->wmu);
 	free(ms->tau);
 	free(ms->chi);
 	free(ms->S);
@@ -207,11 +209,11 @@ static Errors mesh_errors(Mesh *ms, double *Isave)
 			for (int n = 0; n < Nplane; n++) {
 				double phi = 2.0 * M_PI * (n % N + n / N) * ms->dx;
 
-				ms->geo.Itop[0][n]    = 0.0;
-				ms->geo.Ibottom[0][n] = I_exact(s_lin, ms->tau[Nz - 1], 0.0, muz, TRUE) +
-										I_horizontal(phi, kappa, INFINITY);
+				ms->geo.grid->Itop[0][n]    = 0.0;
+				ms->geo.grid->Ibottom[0][n] = I_exact(s_lin, ms->tau[Nz - 1], 0.0, muz, TRUE) +
+											  I_horizontal(phi, kappa, INFINITY);
 			}
-			ShortChar(&ms->geo, 0, mu, to_obs, ms->chi, ms->S, ms->I, NULL);
+			ShortChar(rh, &ms->geo, 0, mu, to_obs, ms->chi, ms->S, ms->I, NULL);
 			if (Isave)
 				memcpy(Isave + (2 * mu + to_obs) * (size_t) (Nz * Nplane), ms->I,
 					   Nz * Nplane * sizeof(double));
@@ -476,24 +478,24 @@ int main(int argc, char *argv[])
 	const enum S_interpol sc[2]    = {S_LINEAR, S_BEZIER3};
 	const char           *sname[2] = {"LINEAR", "BEZIER3"};
 
-	commandline.logfile = stdout;
-	commandline.quiet   = TRUE;
+	rh->commandline.logfile = stdout;
+	rh->commandline.quiet   = TRUE;
 
 	for (int c = 0; c < NCHI; c++)
 		for (int i = 0; i < 2; i++) {
 			Mesh       *ms[NREFINE];
 			const char *iname = i ? "bicubic" : "linear";
 
-			input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
+			rh->model.input.interpolate_3D = (i == 0) ? LINEAR_3D : BICUBIC_3D;
 			for (int r = 0; r < NREFINE; r++) ms[r] = mesh_new(mesh_N[r], chi_value[c]);
 
 			for (int a = 0; a < 2; a++) {
 				Errors  e[2][NREFINE];
 				double *Is[2][NREFINE];
 
-				input.S_interpolation = sc[a];
+				rh->model.input.S_interpolation = sc[a];
 				for (int b = 0; b < 2; b++) {
-					input.S_interpolation_longchar = sc[b];
+					rh->model.input.S_interpolation_longchar = sc[b];
 					for (int r = 0; r < NREFINE; r++) {
 						Is[b][r] = malloc(2 * NRAYS * (size_t) (ms[r]->Nz * ms[r]->N * ms[r]->N) *
 										  sizeof(double));

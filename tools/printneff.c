@@ -14,7 +14,9 @@
 #include "atom.h"
 #include "constant.h"
 #include "error.h"
+#include "program.h"
 #include "inputs.h"
+#include "state.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -22,8 +24,8 @@ void rawAtom(Atom *atom, char *atomFileName);
 
 /* --- Global variables --                             -------------- */
 
-CommandLine commandline;
-char        messageStr[MAX_LINE_SIZE];
+static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
+RHState *const rh       = &rh_state;
 
 /* ------- begin -------------------------- printneff.c ------------- */
 
@@ -37,8 +39,8 @@ int main(int argc, char *argv[])
 	Atom  atom;
 	FILE *fpOut;
 
-	commandline.quiet   = FALSE;
-	commandline.logfile = stderr;
+	rh->commandline.quiet   = FALSE;
+	rh->commandline.logfile = stderr;
 
 	if (argc >= 3)
 		fpOut = fopen(argv[2], "w");
@@ -61,7 +63,7 @@ int main(int argc, char *argv[])
 			 ((atom.stage[ic] < atom.stage[i] + 1) && (ic < atom.Nlevel)); ic++);
 		if (atom.stage[ic] == atom.stage[i]) {
 			sprintf(errorMsg, "Found no overlying continuum for level %d", i);
-			Error(ERROR_LEVEL_2, argv[0], errorMsg);
+			Error(rh, ERROR_LEVEL_2, argv[0], "%s", errorMsg);
 		} else {
 			Z     = (float) (atom.stage[i] + 1);
 			n_eff = Z * sqrt(E_Rydberg / (atom.E[ic] - atom.E[i]));

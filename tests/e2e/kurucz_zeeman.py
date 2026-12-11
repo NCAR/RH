@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of Kurucz background lines without Zeeman components (B-108).
 
-usage: kurucz_zeeman.py --rhf1d PATH [--src DIR] [--work DIR] [-v]
+usage: kurucz_zeeman.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 A line of a Kurucz line list whose labels parse is polarizable. For
 J = 0 -> 0 it has one Zeeman component of strength 0, and RLKZeeman divided

@@ -1,0 +1,393 @@
+/* ------- file: -------------------------- readj.c -----------------
+
+	   Version:       rh2.0
+	   Author:        Han Uitenbroek (huitenbroek@nso.edu)
+	   Last modified: Tue Feb 20 17:12:25 2024 --
+
+	   --------------------------                      ----------RH-- */
+
+/* --- Routines for the angle-dependent intensity and the file store of
+	   the background opacities and emissivities (Q-75: the background
+	   goes through the store interface of store.h, whose file
+	   implementation is in rh_io, io/filestore.c). The Jgas maths is
+	   in physics/jgas.c, the file Jgas.dat in rh_io (io/jgasfile.c, Q-76 d). --                           -------------- */
+
+#include <errno.h>
+#include <fcntl.h>
+#include <float.h>
+#include <limits.h>
+#include <math.h>
+#include <string.h>
+#include <unistd.h>
+#include <stdlib.h>
+
+#include "rh.h"
+#include "atom.h"
+#include "atmos.h"
+#include "spectrum.h"
+#include "background.h"
+#include "constant.h"
+#include "inputs.h"
+#include "error.h"
+#include "prdh.h"
+#include "state.h"
+
+/* --- Function prototypes --                          -------------- */
+
+/* --- Global variables --                             -------------- */
+
+/* ------- begin -------------------------- readImu.c --------------- */
+
+/* --- The record of (nspect, mu, to_obs) in the Imu store (store.h): the
+	   file offset of the text of the error is what the file code of before
+	   the store gave -- ------------------------------------------- */
+
+static long imuRecord(RHState *rh, int nspect, int mu, bool_t to_obs)
+{
+	return 2L * ((long) rh->solver.radiation.PRDindex[nspect] * rh->model.rays.Nrays + mu) + (to_obs ? 1 : 0);
+}
+
+rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
+{
+	const char routineName[] = "readImu";
+
+	RHImuStore *st         = rh->solver.radiation.imu_store;
+	size_t      recordsize = rh->atmos.Nspace * sizeof(double);
+	long        recno      = imuRecord(rh, nspect, mu, to_obs);
+
+	if (st == NULL) return Fail(rh, RH_E_INTERNAL, routineName, "There is no Imu store");
+	if (!st->ops->get(st, recno, I)) {
+		return Fail(rh, RH_E_DATA, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
+					(long long) recno * (long long) recordsize, recordsize, strerror(errno));
+	}
+	return RH_OK;
+}
+/* ------- end ---------------------------- readImu.c --------------- */
+
+/* ------- begin -------------------------- writeImu.c -------------- */
+
+rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
+{
+	const char routineName[] = "writeImu";
+
+	RHImuStore *st         = rh->solver.radiation.imu_store;
+	size_t      recordsize = rh->atmos.Nspace * sizeof(double);
+	long        recno      = imuRecord(rh, nspect, mu, to_obs);
+
+	if (st == NULL) return Fail(rh, RH_E_INTERNAL, routineName, "There is no Imu store");
+	if (!st->ops->put(st, recno, I)) {
+		return Fail(rh, RH_E_DATA, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
+					(long long) recno * (long long) recordsize, recordsize, strerror(errno));
+	}
+	return RH_OK;
+}
+/* ------- end ---------------------------- writeImu.c -------------- */
+
+/* ------- begin -------------------------- backgroundIO.c ---------- */
+
+static rh_status backgroundStore(RHState *rh, const char *who, RHStore **st)
+{
+	/* --- The store of the background (store.h); none yet is an error
+		   of the caller --                              -------------- */
+
+	*st = rh->solver.background.store;
+	if (*st == NULL) return Fail(rh, RH_E_INTERNAL, who, "The background has no store");
+	return RH_OK;
+}
+
+static rh_status backgroundBuffer(RHState *rh, float **buffer)
+{
+	/* --- Conversion buffer for backgroundIO, made when a transfer
+		   needs one: the largest part of a block is 4 records (the
+		   Stokes opacity or emissivity) -- ------------------------- */
+
+	if (*buffer == NULL) {
+		*buffer = (float *) malloc(4 * (size_t) rh->atmos.Nspace * sizeof(float));
+		if (*buffer == NULL)
+			return Fail(rh, RH_E_NOMEM, "backgroundBuffer", "Out of memory");
+	}
+	return RH_OK;
+}
+
+static rh_status backgroundIO(RHState *rh, RHStore *st, double *values, int Nrec, int recordno,
+							  bool_t write_it, bool_t emissivity, float **buffer, bool_t *ok)
+{
+	const char routineName[] = "backgroundIO";
+
+	size_t Nvalues = (size_t) Nrec * rh->atmos.Nspace, n;
+	double scale   = 1.0, v;
+	float *buf;
+
+	/* --- Transfer Nrec records (of atmos.Nspace values each) starting
+		   at record recordno of the store. Values are double in memory
+		   and st->bytes wide in the store: float since M-1, so that the
+		   file is half the size, double in files written by older
+		   versions (read with OLD_BACKGROUND). The rounding to float
+		   changes the background opacities by at most 6e-8 relative.
+
+		   Emissivities in SI units go far below the smallest float
+		   (1.2e-38) at short wavelengths and low temperatures (1e-50 in
+		   FAL-C below 100 nm), and a zero emissivity can make J vanish.
+		   They are stored multiplied by 2^st->etaexp (exact, a power of
+		   two), which maps 1e-68 to the smallest float and leaves room
+		   up to 2.7e8 before overflow. A value beyond the range of
+		   float is an error rather than an infinity in the store.
+		   *buffer holds at least Nrec records, made when needed
+		   (backgroundBuffer). Whether the transfer succeeded goes to
+		   *ok; a failure of another kind is the status.
+		   --                                            -------------- */
+
+	/* --- The records are sized by the store's Nspace and the buffer by
+		   atmos.Nspace: they must agree -- ------------------------- */
+
+	if (st->Nspace != rh->atmos.Nspace)
+		return Fail(rh, RH_E_STATE, routineName,
+					"The store has records of %d values, the atmosphere has %d points", st->Nspace,
+					rh->atmos.Nspace);
+
+	if (emissivity && st->etaexp != 0) scale = ldexp(1.0, st->etaexp);
+
+	/* --- Read from the store's memory when it has the records there:
+		   the same conversion as below, without the copy into buffer -- */
+
+	if (!write_it && st->ops->map != NULL) {
+		const void *p = st->ops->map(st, recordno, Nrec);
+
+		if (p != NULL) {
+			if (st->bytes == sizeof(double) && scale == 1.0) {
+				memcpy(values, p, Nvalues * sizeof(double));
+				*ok = TRUE;
+				return RH_OK;
+			} else if (st->bytes == sizeof(float)) {
+				const float *src = (const float *) p;
+
+				for (n = 0; n < Nvalues; n++) values[n] = src[n] / scale;
+				*ok = TRUE;
+				return RH_OK;
+			}
+		}
+	}
+
+	if (st->bytes == sizeof(double) && scale == 1.0) {
+		if (write_it)
+			*ok = st->ops->put(st, recordno, values, Nrec);
+		else
+			*ok = st->ops->get(st, recordno, values, Nrec);
+		return RH_OK;
+	}
+	RH_ASSERT(rh, st->bytes == sizeof(float), routineName,
+			  "Unknown format of the background file: %d bytes"
+			  " per value, emissivity scale 2^%d",
+			  st->bytes, st->etaexp);
+	RH_TRY(backgroundBuffer(rh, buffer));
+	buf = *buffer;
+	if (write_it) {
+		for (n = 0; n < Nvalues; n++) {
+			v = values[n] * scale;
+			if (fabs(v) > FLT_MAX && isfinite(v)) {
+				return Fail(rh, RH_E_NUMERIC, routineName, "Background %s %.3e out of the range of"
+														   " the (single-precision) background file",
+							(emissivity) ? "emissivity" : "opacity", values[n]);
+			}
+			buf[n] = (float) v;
+		}
+		*ok = st->ops->put(st, recordno, buf, Nrec);
+	} else {
+		*ok = st->ops->get(st, recordno, buf, Nrec);
+		if (*ok)
+			for (n = 0; n < Nvalues; n++) values[n] = buf[n] / scale;
+	}
+	return RH_OK;
+}
+/* ------- end ---------------------------- backgroundIO.c ---------- */
+
+/* ------- begin -------------------------- readBackground.c -------- */
+
+rh_status readBackground(RHState *rh, int nspect, int mu, bool_t to_obs)
+{
+	const char routineName[] = "readBackground";
+
+	int            recordno, NrecStokes, NskipStokes;
+	bool_t         result = TRUE, done;
+	float         *buffer = NULL;
+	ActiveBuffers *ab;
+	RHStore       *st;
+	rh_status      status;
+
+	RH_TRY(backgroundStore(rh, routineName, &st));
+
+	/* --- Read background opacity, emissivity and scattering opacity
+		   into ActiveSet structure as. This cannot be done sequentially
+		   with relative offsets because the file may be read by
+		   different threads at the same time. Therefore, we use absolute
+		   offsets here and in writeBackground. --       -------------- */
+
+	ab = &rh->solver.opacity.buf[nspect];
+
+	if (rh->atmos.moving || rh->atmos.Stokes)
+		recordno = rh->solver.background.backgrrecno[2 * (nspect * rh->model.rays.Nrays + mu) + to_obs];
+	else
+		recordno = rh->solver.background.backgrrecno[nspect];
+
+	/* --- Read emissivity and opacity for Q, U, and V only if we are
+		   solving explicitly for all four Stokes quantities, but always
+		   skip the proper amount of records --           ------------- */
+
+	NrecStokes = 1;
+	if (rh->solver.background.backgrflags[nspect].ispolarized) {
+		NskipStokes = 4;
+		if (stokesMode(rh) == FULL_STOKES) NrecStokes = 4;
+	} else
+		NskipStokes = 1;
+
+	/* --- Read background opacity --                    -------------- */
+
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, st, ab->chi_c, NrecStokes, recordno, FALSE, FALSE, &buffer, &done));
+	result &= done;
+	recordno += NskipStokes;
+
+	/* --- Read off-diagonal elements propagation matrix K -- --------- */
+
+	if (rh->solver.background.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical) {
+		if (stokesMode(rh) == FULL_STOKES) {
+			RH_TRY_GOTO(status, failed,
+						backgroundIO(rh, st, ab->chip_c, 3, recordno, FALSE, FALSE, &buffer, &done));
+			result &= done;
+		}
+		recordno += 3;
+	}
+	/* --- Read background emissivity --                 -------------- */
+
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, st, ab->eta_c, NrecStokes, recordno, FALSE, TRUE, &buffer, &done));
+	result &= done;
+	recordno += NskipStokes;
+
+	/* --- Read background scattering opacity --         -------------- */
+
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, st, ab->sca_c, 1, recordno, FALSE, FALSE, &buffer, &done));
+	result &= done;
+	free(buffer);
+
+	/* --- Fail if reading is unsuccessful --            -------------- */
+
+	if (!result) return Fail(rh, RH_E_DATA, routineName, "Error reading file");
+	return RH_OK;
+
+failed:
+	free(buffer);
+	return status;
+}
+/* ------- end ---------------------------- readBackground.c -------- */
+
+/* ------- begin -------------------------- backgroundRecords.c ----- */
+
+int backgroundRecords(RHState *rh, int nspect)
+{
+	int NrecStokes, Nrec;
+
+	/* --- Number of records (of atmos.Nspace values) that a block
+		   of background data for wavelength nspect occupies: opacity,
+		   possibly the off-diagonal elements of the propagation matrix,
+		   emissivity, and scattering opacity. This is the one place that
+		   defines the layout; writeBackground and the reservation of
+		   record numbers in Background() both use it. --  ------------ */
+
+	NrecStokes = (rh->solver.background.backgrflags[nspect].ispolarized) ? 4 : 1;
+
+	Nrec = NrecStokes;
+	if (rh->solver.background.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical)
+		Nrec += 3;
+	Nrec += NrecStokes;
+	Nrec += 1;
+
+	return Nrec;
+}
+/* ------- end ---------------------------- backgroundRecords.c ----- */
+
+/* ------- begin -------------------------- writeBackground.c ------- */
+
+rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
+						  double *chi_c, double *eta_c, double *sca_c,
+						  double *chip_c, int *Nwritten)
+{
+	const char routineName[] = "writeBackground";
+
+	int       recordno, Nwrite, NrecStokes;
+	bool_t    result = TRUE, done = TRUE;
+	float    *buffer = NULL;
+	RHStore  *st;
+	rh_status status;
+
+	RH_TRY(backgroundStore(rh, routineName, &st));
+
+	/* --- Writes background opacity, emissivity, and scattering
+		   opacity. Gives *Nwritten, the number of records written,
+		   each of atmos.Nspace values (see backgroundIO) -- --------- */
+
+	if (rh->atmos.moving || rh->atmos.Stokes)
+		recordno = rh->solver.background.backgrrecno[2 * (nspect * rh->model.rays.Nrays + mu) + to_obs];
+	else
+		recordno = rh->solver.background.backgrrecno[nspect];
+
+	if (rh->solver.background.backgrflags[nspect].ispolarized)
+		NrecStokes = 4;
+	else
+		NrecStokes = 1;
+
+	Nwrite = 0;
+
+	/* --- Write background opacity --                   -------------- */
+
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, st, chi_c, NrecStokes, recordno + Nwrite, TRUE, FALSE, &buffer, &done));
+	result &= done;
+	Nwrite += NrecStokes;
+
+	/* --- Write off-diagonal elements of propagation matrix K -- ----- */
+
+	if (rh->solver.background.backgrflags[nspect].ispolarized && rh->model.input.magneto_optical) {
+		RH_TRY_GOTO(status, failed,
+					backgroundIO(rh, st, chip_c, 3, recordno + Nwrite, TRUE, FALSE, &buffer, &done));
+		result &= done;
+		Nwrite += 3;
+	}
+	/* --- Write background emissivity --                -------------- */
+
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, st, eta_c, NrecStokes, recordno + Nwrite, TRUE, TRUE, &buffer, &done));
+	result &= done;
+	Nwrite += NrecStokes;
+
+	/* --- Write background scattering opacity --        -------------- */
+
+	RH_TRY_GOTO(status, failed,
+				backgroundIO(rh, st, sca_c, 1, recordno + Nwrite, TRUE, FALSE, &buffer, &done));
+	result &= done;
+	Nwrite += 1;
+	free(buffer);
+
+	if (!result) {
+		if (!strcmp(st->ops->name, "memory"))
+			return Fail(rh, RH_E_DATA, routineName,
+						"Background store full: records %d to %d could not be kept in memory (the table"
+						" bound, a record put twice, or out of memory)",
+						recordno, recordno + Nwrite - 1);
+		return Fail(rh, RH_E_DATA, routineName, "Error writing file");
+	}
+
+	RH_ASSERT(rh, Nwrite == backgroundRecords(rh, nspect), routineName,
+			  "Number of records written differs from backgroundRecords");
+
+	/* --- Give the number of written records --         -------------- */
+
+	*Nwritten = Nwrite;
+	return RH_OK;
+
+failed:
+	free(buffer);
+	return status;
+}
+/* ------- end ---------------------------- writeBackground.c ------- */

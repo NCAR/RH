@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end test of the van der Waals broadening of Kurucz lines (B-107).
 
-usage: kurucz_vdw.py --rhf1d PATH [--src DIR] [--work DIR] [-v]
+usage: kurucz_vdw.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 A line of a Kurucz list whose Gamma_vdW field is >= 20 gives a Barklem
 cross section as sigma.alpha. Only the Barklem branch of readKuruczLines

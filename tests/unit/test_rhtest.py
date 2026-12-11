@@ -15,7 +15,7 @@ import unittest
 
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TESTS)
-from rhtest import compare, keywords, output, run   # noqa: E402
+from rhtest import baseline, cli, compare, keywords, output, run, tree   # noqa: E402
 
 
 def be(values):
@@ -167,6 +167,163 @@ class Compare(Files):
             self.assertEqual((r.returncode, r.stdout), (status, msg + "\n"), args)
 
 
+class CompareRay(Files):
+    """compare_ray_files() and compare_tables(): the files of ray mode."""
+
+    NH, NSPECT, NCOL, NSPACE = 2, 3, 2, 5
+    NDATA = NSPECT * NCOL
+
+    def ray(self, name, stokes=False, scale=1.0, bump=None, indices=(10, 100)):
+        # header, I, count; per wavelength index, chi, S; Q, U, V
+        out = be([-0.5, 0.5]) + be([scale * (1.0 + k) for k in range(self.NDATA)])
+        out += struct.pack(">i", len(indices))
+        for la in indices:
+            out += struct.pack(">i", la) + be([scale * (2.0 + k) for k in range(self.NSPACE)]) + \
+                be([scale * (3.0 + k) for k in range(self.NSPACE)])
+        if stokes:
+            q = [0.01 * (1 + k) for k in range(self.NDATA)]
+            if bump:
+                q[bump[0]] += bump[1]
+            out += be(q) + be(q) + be(q)
+        return self.write(name, out)
+
+    def cmp(self, a, b, stokes=False, **kw):
+        return compare.compare_ray_files(a, b, self.NH, self.NSPECT, stokes, **kw)
+
+    def test_identical_and_layouts(self):
+        for stokes in (False, True):
+            for idx in ((10, 100), ()):
+                a, b = self.ray("a", stokes, indices=idx), self.ray("b", stokes, indices=idx)
+                self.assertEqual(self.cmp(a, b, stokes, exact=True), (0, "byte-identical"))
+                self.assertEqual(self.cmp(a, b, stokes)[0], 0)
+
+    def test_difference_is_found_in_every_part(self):
+        a = self.ray("a", True)
+        self.assertEqual(self.cmp(a, self.ray("b", True, scale=1.0 + 1e-3), True)[0], 1)    # I, chi, S
+        self.assertEqual(self.cmp(a, self.ray("b", True, scale=1.0 + 1e-3), True, tol=1e-2)[0], 0)
+        self.assertEqual(self.cmp(a, self.ray("b", True, bump=(2, 1e-3)), True)[0], 1)    # Q, U, V
+        self.assertEqual(self.cmp(a, self.ray("b", True, bump=(2, 1e-3)), True, exact=True)[0], 1)
+        self.assertEqual(self.cmp(a, self.ray("b", True, indices=(10, 101)), True)[0], 1)  # which wavelengths
+
+    def test_header_and_size(self):
+        a = self.ray("a")
+        raw = bytearray(output.read_bytes(a))
+        raw[0] ^= 0x01                                     # a different mux in the last bit
+        b = self.write("b", bytes(raw))
+        self.assertEqual(self.cmp(a, b, tol=1.0)[0], 1)    # the header is exact at any tolerance
+        self.assertEqual(self.cmp(a, self.ray("c", indices=(10,)))[0], 1)
+        self.assertEqual(self.cmp(self.write("d", b"\0" * 10), self.write("e", b"\1" * 10))[0], 2)
+
+    def test_tables(self):
+        a = self.write("a.asc", b"2\n 400 1.0 0 0 0\n 401 2.0 0 0 0\n")
+        b = self.write("b.asc", b"2\n 400 1.0 0 0 0\n 401 2.00001 0 0 0\n")
+        self.assertEqual(compare.compare_tables(a, a, exact=True)[0], 0)
+        self.assertEqual(compare.compare_tables(a, b, exact=True)[0], 1)
+        self.assertEqual(compare.compare_tables(a, b, tol=1e-4)[0], 0)
+        self.assertEqual(compare.compare_tables(a, b, tol=1e-7)[0], 1)
+        c = self.write("c.asc", b"1\n 400 1.0 0 0 0\n")
+        self.assertEqual(compare.compare_tables(a, c)[0], 1)
+
+
+class CompareDirs(Files):
+    """compare_dirs (run_tests.py --exact-all)"""
+
+    def tree(self, name, files):
+        d = os.path.join(self.tmp.name, name)
+        for rel, data in files.items():
+            p = os.path.join(d, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "wb") as f:
+                f.write(data)
+        return d
+
+    def test_identical_and_excluded(self):
+        a = self.tree("a", {"x.out": b"abc", "log.log": b"1", "sub/y.dat": b"zz"})
+        b = self.tree("b", {"x.out": b"abc", "log.log": b"2", "sub/y.dat": b"zz"})
+        ok, text, lines = compare.compare_dirs(a, b, exclude=["log.log"], required=())
+        self.assertTrue(ok, text)
+        self.assertEqual(text, "2 files compared, 2 identical, 0 differing, 0 missing, "
+                               "0 symlinks skipped")
+        self.assertEqual(lines, [])
+        ok, text, lines = compare.compare_dirs(a, b, required=())
+        self.assertFalse(ok)
+        self.assertIn("differs: log.log", lines[0])
+
+    def test_one_byte_and_sizes(self):
+        a = self.tree("a", {"x.out": b"abcdef"})
+        b = self.tree("b", {"x.out": b"abcXef"})
+        ok, text, lines = compare.compare_dirs(a, b, required=())
+        self.assertFalse(ok)
+        self.assertIn("first difference at offset 3", lines[0])
+        c = self.tree("c", {"x.out": b"abcdefg"})
+        ok, text, lines = compare.compare_dirs(a, c, required=())
+        self.assertFalse(ok)
+        self.assertIn("baseline 6 bytes, candidate 7 bytes, first difference at offset 6", lines[0])
+
+    def test_missing_and_allowed(self):
+        a = self.tree("a", {"x.out": b"1", "stats.dat": b"s"})
+        b = self.tree("b", {"x.out": b"1"})
+        ok, text, lines = compare.compare_dirs(a, b, required=())
+        self.assertFalse(ok)
+        self.assertIn("missing: stats.dat (only in baseline", lines[0])
+        ok, text, lines = compare.compare_dirs(a, b, allow_missing=["stats.*"], required=())
+        self.assertTrue(ok, text)
+        self.assertIn("1 one-sided, allowed", text)
+
+
+    def test_exclusion_anchored_at_root(self):
+        a = self.tree("a", {"log.log": b"1", "sub/log.log": b"1"})
+        b = self.tree("b", {"log.log": b"2", "sub/log.log": b"2"})
+        ok, text, lines = compare.compare_dirs(a, b, exclude=["log.log"], required=())
+        self.assertFalse(ok)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("differs: " + os.path.join("sub", "log.log"), lines[0])
+
+    def test_nothing_compared_fails(self):
+        a = self.tree("a", {"spectrum.out": b"1"})
+        ok, text, lines = compare.compare_dirs(a, os.path.join(self.tmp.name, "nope"))
+        self.assertFalse(ok)
+        self.assertIn("does not exist", lines[0])
+        empty = self.tree("e", {})
+        os.makedirs(empty, exist_ok=True)
+        ok, text, lines = compare.compare_dirs(empty, empty)
+        self.assertFalse(ok)
+        self.assertTrue(any("no files in the baseline" in l for l in lines))
+        only_log = self.tree("l", {"log.log": b"x"})
+        ok, text, lines = compare.compare_dirs(only_log, only_log, exclude=["log.log"])
+        self.assertFalse(ok)
+        self.assertTrue(any("no files in the candidate" in l for l in lines))
+
+    def test_required_spectrum(self):
+        a = self.tree("a", {"x.out": b"1"})
+        b = self.tree("b", {"x.out": b"1", "spectrum.out": b"2"})
+        ok, text, lines = compare.compare_dirs(a, a)
+        self.assertFalse(ok)
+        self.assertIn("required file spectrum.out", lines[0])
+        ok, text, lines = compare.compare_dirs(a, b)
+        self.assertFalse(ok)
+        self.assertTrue(any("baseline: no, candidate: yes" in l for l in lines))
+        ok, text, lines = compare.compare_dirs(b, b)
+        self.assertTrue(ok, lines)
+
+    def test_symlinks(self):
+        a = self.tree("a", {"spectrum.out": b"1"})
+        b = self.tree("b", {"spectrum.out": b"1"})
+        os.symlink("../x", os.path.join(a, "Atoms"))
+        os.symlink("../x", os.path.join(b, "Atoms"))
+        ok, text, lines = compare.compare_dirs(a, b)
+        self.assertTrue(ok, lines)
+        self.assertIn("1 symlinks skipped", text)
+        os.symlink("../y", os.path.join(a, "Atmos"))
+        ok, text, lines = compare.compare_dirs(a, b)
+        self.assertFalse(ok)
+        self.assertIn("symlink differs: Atmos", lines[0])
+        os.symlink("../z", os.path.join(b, "Atmos"))
+        ok, text, lines = compare.compare_dirs(a, b)
+        self.assertFalse(ok)
+        self.assertIn("baseline -> ../y, candidate -> ../z", lines[0])
+
+
 class Helpers(Files):
     def test_has_stokes_input(self):
         for text, expect in (("  STOKES_INPUT = field.B\n", True), ("STOKES_INPUT = none\n", False),
@@ -197,6 +354,172 @@ class Helpers(Files):
             with open(os.path.join(d, "time.txt"), "w") as f:
                 f.write("\tExit status: 0\n")
             self.assertIsNone(run.peak_rss_mb(d))
+
+
+class Programs(Files):
+    """Which programs a tree has (tree.py) and rh with a geometry and a mode (cli.py), Q-73 c2."""
+
+    def make(self, *names):
+        for n in names:
+            p = os.path.join(self.tmp.name, n)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w") as f:
+                f.write("#!/bin/sh\n")
+            os.chmod(p, 0o755)
+        return self.tmp.name
+
+    def test_resolution(self):
+        old = self.make("rhf1d/rhf1d", "rhsc2d/rhsc2d", "rhsc3d/rhsc3d")
+        self.assertEqual(tree.program_kind(old), "old")
+        self.assertEqual(tree.missing_programs(old), [])
+        self.assertEqual(tree.program(old, "2d"), os.path.join(old, "rhsc2d", "rhsc2d"))
+        self.assertEqual(tree.missing_programs(old, "rh"), [os.path.join(old, "rh")])
+        both = self.make("rh")
+        self.assertEqual(tree.program_kind(both), "rh")                   # auto: rh if there is one
+        self.assertEqual(tree.program_kind(both, "old"), "old")           # a build of c1 has both
+        p = tree.program(both, "3d", mode="ray")
+        self.assertEqual((str(p), p.prefix), (os.path.join(both, "rh"), ("--geometry=plane_3d", "--mode=ray")))
+        self.assertEqual(tree.program(both, "1d", "old"), os.path.join(both, "rhf1d", "rhf1d"))
+        with self.assertRaises(ValueError):
+            tree.program_kind(both, "new")
+        r = tree.ray_program(both, "2d")                                   # ray mode: rh with --mode=ray
+        self.assertEqual((str(r), r.prefix), (os.path.join(both, "rh"), ("--geometry=plane_2d", "--mode=ray")))
+        self.assertEqual(tree.ray_program(both, "1d", "old"), os.path.join(both, "rhf1d", "solveray"))
+
+    def test_directory_named_rh_is_no_program(self):
+        d = self.make("rh/other")        # (the library has no directory of this name, but a tree might)
+        self.assertFalse(tree.has_rh(d))
+
+    def test_cli_names(self):
+        a = cli.parse(required=("rhf1d", "solveray2d"), optional=("gcheck1d",),
+                      argv=["--rh", "x/rh", "--src", "."])
+        self.assertEqual(os.path.basename(a.rh), "rh")
+        self.assertEqual(cli.argv(a.rhf1d, "-i", "k"), [a.rh, "--geometry=plane_1d", "-i", "k"])
+        self.assertEqual(cli.argv(a.solveray2d), [a.rh, "--geometry=plane_2d", "--mode=ray"])
+        self.assertEqual(cli.argv(a.gcheck1d, "--steps", "3")[1:3], ["--geometry=plane_1d", "--mode=gcheck"])
+        self.assertEqual(cli.argv("/bin/true"), ["/bin/true"])
+
+    def test_execute_honours_the_prefix(self):
+        d = self.make("echo.sh")
+        with open(os.path.join(d, "echo.sh"), "w") as f:
+            f.write("#!/bin/sh\necho \"$@\"\n")
+        r = run.execute(cli.Prog(os.path.join(d, "echo.sh"), "2d", "gcheck"), d, args=("x",), log=None)
+        self.assertEqual(r.stdout.strip(), "--geometry=plane_2d --mode=gcheck x")
+
+
+class SavedBaselineCalls(unittest.TestCase):
+    """rhtest.baseline (Q-82): saving a call, finding it again only when the program and the
+    contents of the directory before the call are the same, restoring."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work, self.d = os.path.join(tmp.name, "work"), os.path.join(tmp.name, "run")
+        os.makedirs(self.work)
+        os.makedirs(os.path.join(self.d, "sub"))
+        for n, t in (("a.txt", "in"), ("sub/b.txt", "deep")):
+            with open(os.path.join(self.d, n), "w") as f:
+                f.write(t)
+        os.symlink("a.txt", os.path.join(self.d, "link"))
+
+    def test_digest_follows_contents_not_times(self):
+        before = baseline.dir_digest(self.d)
+        os.utime(os.path.join(self.d, "a.txt"), (1, 1))
+        self.assertEqual(baseline.dir_digest(self.d), before)
+        with open(os.path.join(self.d, "sub", "b.txt"), "a") as f:
+            f.write("x")
+        self.assertNotEqual(baseline.dir_digest(self.d), before)
+
+    def test_save_find_restore(self):
+        before = baseline.dir_digest(self.d)
+        with open(os.path.join(self.d, "out"), "w") as f:       # what the call writes
+            f.write("result")
+        baseline.save(self.work, "base_x", 0, self.d, 1, "P", before)
+        ok = lambda rc: 0 <= rc <= 63
+        found = baseline.find(self.work, "base_x", 0, "P", before, ok)
+        self.assertEqual(found[0], 1)
+        self.assertIsNone(baseline.find(self.work, "base_x", 1, "P", before, ok))        # no such call
+        self.assertIsNone(baseline.find(self.work, "base_x", 0, "Q", before, ok))        # another program
+        self.assertIsNone(baseline.find(self.work, "base_x", 0, "P", "0" * 64, ok))      # other inputs
+        # a directory that differs now is made to be the saved one again, links included
+        with open(os.path.join(self.d, "out"), "w") as f:
+            f.write("changed")
+        os.remove(os.path.join(self.d, "a.txt"))
+        baseline.restore(self.d, found[1])
+        with open(os.path.join(self.d, "out")) as f:
+            self.assertEqual(f.read(), "result")
+        self.assertEqual(os.readlink(os.path.join(self.d, "link")), "a.txt")
+        self.assertTrue(os.path.isfile(os.path.join(self.d, "a.txt")))
+
+    def test_failed_and_partial_calls_are_not_restored(self):
+        before = baseline.dir_digest(self.d)
+        baseline.save(self.work, "f", 0, self.d, 70, "P", before)                         # a fatal error
+        self.assertIsNone(baseline.find(self.work, "f", 0, "P", before, lambda rc: 0 <= rc <= 63))
+        baseline.save(self.work, "p", 0, self.d, 0, "P", before)
+        os.remove(os.path.join(self.work, baseline.SAVED, "p", "0", "rc"))                # no rc: partial
+        self.assertIsNone(baseline.find(self.work, "p", 0, "P", before, lambda rc: True))
+
+    def test_resave_of_a_restored_call_links_the_files(self):
+        before = baseline.dir_digest(self.d)
+        baseline.save(self.work, "n", 0, self.d, 0, "P", before)
+        src = os.path.join(self.work, baseline.SAVED, "n", "0", "dir")
+        other = os.path.join(os.path.dirname(self.work), "work2")
+        os.makedirs(other)
+        baseline.save(other, "n", 0, self.d, 0, "P", before, from_dir=src)
+        a, b = os.path.join(src, "a.txt"), os.path.join(other, baseline.SAVED, "n", "0", "dir", "a.txt")
+        self.assertTrue(os.path.samefile(a, b))
+        self.assertIsNotNone(baseline.find(other, "n", 0, "P", before, lambda rc: True))
+
+    def test_save_is_best_effort(self):
+        before = baseline.dir_digest(self.d)
+        blocker = os.path.join(self.work, baseline.SAVED, "x")      # a file where the directory goes
+        os.makedirs(os.path.dirname(blocker))
+        open(blocker, "w").close()
+        self.assertFalse(baseline.save(self.work, "x", 0, self.d, 0, "P", before))
+        self.assertTrue(os.path.isfile(blocker))
+        # a failure part-way: the partial directory is removed
+        orig = baseline.shutil.copytree
+        def boom(*a, **kw):
+            raise OSError("disk full")
+        baseline.shutil.copytree = boom
+        try:
+            self.assertFalse(baseline.save(self.work, "y", 0, self.d, 0, "P", before))
+        finally:
+            baseline.shutil.copytree = orig
+        self.assertFalse(os.path.lexists(os.path.join(self.work, baseline.SAVED, "y", "0")))
+        self.assertIsNone(baseline.find(self.work, "y", 0, "P", before, lambda rc: True))
+
+
+class BaselineCallKey(unittest.TestCase):
+    """run_tests.Suite.call_key (Q-82): the program and its whole argument vector."""
+
+    def test_arguments_are_in_the_key(self):
+        sys.path.insert(0, os.path.join(TESTS))
+        import run_tests
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        prog = os.path.join(tmp.name, "rh")
+        with open(prog, "w") as f:
+            f.write("x")
+        suite = run_tests.Suite.__new__(run_tests.Suite)
+        suite.work, suite.rundir = os.path.join(tmp.name, "w"), os.path.join(tmp.name, "w", "r1")
+
+        class P(str):
+            prefix = ()
+
+        def key(*prefix, rundir=None):
+            p = P(prog)
+            p.prefix = prefix
+            suite.program = lambda *a, **k: p
+            suite.rundir = rundir or suite.rundir
+            return suite.call_key("b", "1d")
+
+        k = key("--geometry=1d")
+        self.assertEqual(k, key("--geometry=1d"))
+        self.assertNotEqual(k, key("--geometry=2d"))
+        self.assertNotEqual(key("--mode=ray"), key())
+        # a path under the run directory is the same call in another work directory
+        self.assertEqual(key("-i", suite.rundir + "/x"), key("-i", suite.rundir + "/x", rundir=suite.rundir))
 
 
 if __name__ == "__main__":
