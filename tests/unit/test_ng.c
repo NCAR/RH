@@ -26,6 +26,7 @@
 #include "rh.h"
 #include "accelerate.h"
 #include "check.h"
+#include "error.h"
 
 #define N 2
 
@@ -133,6 +134,24 @@ int main(void)
 		CHECK_OK(Accelerate(rh, Ngs, x, &accel));
 		CHECK(!accel && strcmp(NgStatus(Ngs, accel, buf, sizeof(buf)), "\n") == 0,
 			  "status before the delay \"%s\"", NgStatus(Ngs, accel, buf, sizeof(buf)));
+		NgFree(rh, Ngs);
+	}
+	/* --- A collinear history (equal steps): the Gram matrix is exactly
+		   singular, so the step is skipped with no error and the
+		   solution is left as it is (Q-84) -- ---------------------- */
+	{
+		const double x0[N] = {1.0, 10.0};
+
+		for (k = 0; k < N; k++) x[k] = x0[k];
+		Ngs = NgInit(rh, N, 0, 1, 1, x);
+		for (k = 0; k < N; k++) x[k] = x0[k] + 1.0;
+		CHECK_OK(Accelerate(rh, Ngs, x, &accel));
+		for (k = 0; k < N; k++) x[k] = x0[k] + 2.0;
+		CHECK_OK(Accelerate(rh, Ngs, x, &accel));
+		CHECK(!accel && Ngs->rejected == 0 && !Failed(rh), "collinear: accel %d, rejected %ld",
+			  accel, Ngs->rejected);
+		for (k = 0; k < N; k++) CHECK(x[k] == x0[k] + 2.0, "collinear: x[%d] = %g changed", k, x[k]);
+		CHECK(Ngs->singular_warned, "collinear: warning given");
 		NgFree(rh, Ngs);
 	}
 	return check_summary("test_ng");

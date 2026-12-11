@@ -5,7 +5,8 @@
 	   Last modified: Wed Apr 19 15:23:29 2000 --
 	   Rewritten:     Dec 2026 (Q-84)
 
-	   Written without reference to Numerical Recipes code (Q-84).
+	   Written from Golub and Van Loan, cited below; not derived from
+	   Numerical Recipes code (Q-84).
 
 	   --------------------------                      ----------RH-- */
 
@@ -26,7 +27,8 @@
 
 	   A matrix that is singular to working precision is not detected: a
 	   step fails only when the whole column below the diagonal is zero
-	   (an exactly singular matrix), which is reported as RH_E_NUMERIC.
+	   (an exactly singular matrix) or its largest element is NaN,
+	   which is reported as RH_E_NUMERIC.
 	   --                                              -------------- */
 
 #include <stdlib.h>
@@ -113,7 +115,7 @@ rh_status LUdecomp(RHState *rh, int N, double **A, int *index, double *d)
 				p     = i;
 			}
 		}
-		if (pivot == 0.0) return Fail(rh, RH_E_NUMERIC, "LUdecomp", "Singular matrix");
+		if (!(pivot > 0.0)) return Fail(rh, RH_E_NUMERIC, "LUdecomp", "Singular matrix");
 
 		index[k] = p;
 		if (p != k) {

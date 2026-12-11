@@ -50,10 +50,11 @@ struct Ng *NgInit(RHState *rh, int N, int Ndelay, int Norder, int Nperiod,
 
 	Ngs = (struct Ng *) mallocOrAbort(sizeof(struct Ng));
 
-	Ngs->N       = N;
-	Ngs->Norder  = Norder;
-	Ngs->Nperiod = Nperiod;
-	Ngs->Ndelay  = MAX(Ndelay, Norder + 2);
+	Ngs->N               = N;
+	Ngs->Norder          = Norder;
+	Ngs->Nperiod         = Nperiod;
+	Ngs->singular_warned = FALSE;
+	Ngs->Ndelay          = MAX(Ndelay, Norder + 2);
 
 	if (Norder > 0) {
 		Ngs->A = matrix_double(rh, Norder, Norder);
@@ -131,6 +132,23 @@ rh_status Accelerate(RHState *rh, struct Ng *Ngs, double *solution, bool_t *acce
 			free(weight);
 			freeMatrix(rh, (void **) Delta);
 			*accelerated = FALSE;
+			if (status == RH_E_NUMERIC) {
+
+				/* --- An exactly singular Gram matrix (collinear history):
+					   no extrapolation is defined. Skip the acceleration
+					   at this iteration and go on with the plain step -- */
+
+				ClearError(rh);
+				if (!Ngs->singular_warned) {
+					Warning(rh, "Accelerate",
+							"Ng acceleration skipped: singular matrix (collinear history);"
+							" plain step kept (further occurrences not reported)");
+					Ngs->singular_warned = TRUE;
+				}
+				Ngs->rejected = 0;
+				stageTimer(rh, 4, STAGE_POLL, "Accelerate");
+				return RH_OK;
+			}
 			return status;
 		}
 
