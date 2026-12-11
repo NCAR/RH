@@ -108,6 +108,16 @@ typedef struct {
 	int       Nrlk;
 	double    totalAbund, avgMolWght, wght_per_H, vmicro_char, vmacro_tresh, lambda_ref;
 	bool_t    hydrostatic;
+
+	/* --- The grid flags of the model (Q-65, LIBRARY.md 3.2; Q-85 b:
+		   a model's, no longer an option's): whether the wavelength grid
+		   allows for velocities (asymmetric line profiles) and for a
+		   magnetic field (polarizable lines, the Zeeman points of their
+		   grids). Not keywords: the caller of the model build sets them,
+		   the program from the first atmosphere it reads
+		   (atmosGridFlags), before the model is read -- ------------- */
+
+	bool_t grid_set, grid_moving, grid_polarized;
 } RHModel;
 
 /* --- The solver (Q-68, part 4): everything derived from the model and

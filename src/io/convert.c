@@ -171,7 +171,7 @@ static bool_t hasField(const Conv *C)
 static void convertAngles(Conv *C, const KeyDef *kd, const char *table, const char *name)
 {
 	const RHState  *rh     = C->rh;
-	const AngleSet *as     = &rh->model->rays.angleSet;
+	const AngleSet *as     = &rh->model->input.angleSet;
 	bool_t          oneD   = (rh->model->topology == ONE_D_PLANE);
 	bool_t          oneRay = (as->set == SET_VERTICAL || as->set == SET_EDDINGTON);
 	char            text[MAX_LINE_SIZE];
@@ -196,7 +196,7 @@ static void convertAngles(Conv *C, const KeyDef *kd, const char *table, const ch
 		}
 	} else if (!strcmp(kd->key, "angles.n_rays")) {
 		if (oneD && !oneRay) {
-			tomlFmtInt(text, sizeof(text), rh->model->rays.Nrays);
+			tomlFmtInt(text, sizeof(text), rh->model->input.Nrays);
 			emit(C, table, name, text);
 		} else if (isSet(C, "NRAYS")) {
 			if (oneD)

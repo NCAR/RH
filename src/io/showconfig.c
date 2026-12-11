@@ -45,7 +45,7 @@
 static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 {
 	const InputData *in   = &rh->model->input;
-	const AngleSet  *as   = &rh->model->rays.angleSet;
+	const AngleSet  *as   = &rh->model->input.angleSet;
 	bool_t           oneD = (rh->model->topology == ONE_D_PLANE);
 
 	s->present = TRUE;
@@ -98,7 +98,7 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		s->marker = tomlMarkerOf(rh, "ANGLE_SET");
 	} else if (!strcmp(kd->key, "angles.n_rays")) {
 		if (!oneD || as->set == SET_VERTICAL || as->set == SET_EDDINGTON) s->present = FALSE;
-		tomlFmtInt(s->text, sizeof(s->text), rh->model->rays.Nrays);
+		tomlFmtInt(s->text, sizeof(s->text), rh->model->input.Nrays);
 		s->marker = tomlMarkerOf(rh, "NRAYS");
 	} else if (!strcmp(kd->key, "angles.n_inclination")) {
 		if (as->set != SET_GL) s->present = FALSE;

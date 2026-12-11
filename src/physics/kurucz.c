@@ -227,7 +227,7 @@ rh_status readKuruczLines(RHState *rh)
 			if (status == RH_OK && determined)
 				status = RLKdet_level(rh, labelj, &rlk->level_j, &determined);
 			if (status != RH_OK) goto failed;
-			rlk->polarizable = (rh->model->input.grid_polarized && determined);
+			rlk->polarizable = (rh->model->grid_polarized && determined);
 
 			/* --- Same rule as zeemanPolarizable() for the atomic
 				   lines: no Zeeman components with a strength for

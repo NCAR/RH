@@ -145,7 +145,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 		for (kr = molecule->Nrt; kr < molecule->Nrt + list->N; kr++) {
 			mrt           = molecule->mrt + kr;
 			mrt->molecule = molecule;
-			if (!rh->model->input.grid_polarized) mrt->polarizable = FALSE;
+			if (!rh->model->grid_polarized) mrt->polarizable = FALSE;
 		}
 		molecule->Nrt += list->N;
 		Message(rh, " --- read %d %s lines for molecule %2s\n\n",

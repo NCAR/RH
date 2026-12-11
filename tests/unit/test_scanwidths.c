@@ -554,7 +554,7 @@ static void testLists(void)
 	CHECK_OK(readSpeciesLists(rh));
 	CHECK(rh->options.atoms.count == 1 && !strcmp(rh->options.atoms.entry[0].file, name),
 		  "%s", "a file name of 480 characters in the list of atoms");
-	optionsFree(rh);
+	optionsFree(&rh->options);
 	remove(list);
 	remove(zero);
 	CHECK(openFds() == nopen, "%s", "a file was left open");
@@ -725,7 +725,7 @@ int main(void)
 	testLists();
 	testLabels();
 	testShipped();
-	optionsFree(rh);
+	optionsFree(&rh->options);
 
 	return check_summary("test_scanwidths");
 }

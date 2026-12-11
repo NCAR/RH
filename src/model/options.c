@@ -63,8 +63,8 @@ void optionsInit(RHState *rh)
 		{"ABUND_FILE", "", FALSE, KEYWORD_REQUIRED, rh->model->input.abund_input,
 		 setcharValue},
 
-		{"NRAYS", "0", FALSE, KEYWORD_OPTIONAL, &rh->model->rays.Nrays, setintValue},
-		{"ANGLE_SET", "NO_SET", FALSE, KEYWORD_OPTIONAL, &rh->model->rays.angleSet,
+		{"NRAYS", "0", FALSE, KEYWORD_OPTIONAL, &rh->model->input.Nrays, setintValue},
+		{"ANGLE_SET", "NO_SET", FALSE, KEYWORD_OPTIONAL, &rh->model->input.angleSet,
 		 setAngleSet},
 
 		{"ATMOS_ITOP", "none", FALSE, KEYWORD_OPTIONAL, rh->model->input.Itop, setcharValue},
@@ -143,9 +143,9 @@ void optionsInit(RHState *rh)
 		 &rh->model->input.background_double, setboolValue},
 		{"STARTING_J", "", FALSE, KEYWORD_REQUIRED, &rh->model->input.startJ,
 		 setstartValue},
-		{"HYDROGEN_LTE", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->atmos->H_LTE,
+		{"HYDROGEN_LTE", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->model->input.H_LTE,
 		 setboolValue},
-		{"HYDROSTATIC", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->model->hydrostatic,
+		{"HYDROSTATIC", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->model->input.hydrostatic,
 		 setboolValue},
 		{"KURUCZ_DATA", "none", FALSE, KEYWORD_OPTIONAL, &rh->model->input.KuruczData,
 		 setcharValue},
@@ -212,20 +212,20 @@ void optionsInit(RHState *rh)
 		{"COOLING_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->model->input.coolingFile,
 		 setcharValue},
 
-		{"VMICRO_CHAR", "", FALSE, KEYWORD_REQUIRED, &rh->model->vmicro_char,
+		{"VMICRO_CHAR", "", FALSE, KEYWORD_REQUIRED, &rh->model->input.vmicro_char,
 		 setdoubleValue},
-		{"VMACRO_TRESH", "0.0", FALSE, KEYWORD_OPTIONAL, &rh->model->vmacro_tresh,
+		{"VMACRO_TRESH", "0.0", FALSE, KEYWORD_OPTIONAL, &rh->model->input.vmacro_tresh,
 		 setdoubleValue},
-		{"LAMBDA_REF", "500.0", FALSE, KEYWORD_DEFAULT, &rh->model->lambda_ref,
+		{"LAMBDA_REF", "500.0", FALSE, KEYWORD_DEFAULT, &rh->model->input.lambda_ref,
 		 setdoubleValue},
-		{"VACUUM_TO_AIR", "0", FALSE, KEYWORD_OPTIONAL, &rh->model->spectrum.vacuum_to_air,
+		{"VACUUM_TO_AIR", "0", FALSE, KEYWORD_OPTIONAL, &rh->model->input.vacuum_to_air,
 		 setboolValue},
 
 		/* --- Magnetic field related inputs go here --     ------------- */
 
 		{"STOKES_INPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->model->input.Stokes_input,
 		 setcharValue},
-		{"B_STRENGTH_CHAR", "0.0", FALSE, KEYWORD_DEFAULT, &rh->atmos->B_char,
+		{"B_STRENGTH_CHAR", "0.0", FALSE, KEYWORD_DEFAULT, &rh->model->input.B_char,
 		 setdoubleValue},
 		{"STOKES_MODE", "NO_STOKES", FALSE, KEYWORD_OPTIONAL,
 		 &rh->model->input.StokesMode, setStokesMode},
@@ -253,7 +253,7 @@ void optionsInit(RHState *rh)
 
 		{"PRINT_CPU", "0", FALSE, KEYWORD_OPTIONAL, &rh->options.printCPU,
 		 setboolValue},
-		{"N_THREADS", "0", FALSE, KEYWORD_OPTIONAL, &rh->run.Nthreads,
+		{"N_THREADS", "0", FALSE, KEYWORD_OPTIONAL, &rh->model->input.Nthreads,
 		 setThreadValue},
 
 		{"LIMIT_MEMORY", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->model->input.limit_memory,
@@ -264,7 +264,7 @@ void optionsInit(RHState *rh)
 	_Static_assert(sizeof(theKeywords) / sizeof(theKeywords[0]) <= RH_N_OPTIONS,
 				   "RH_N_OPTIONS (inputs.h) is too small for the keyword table");
 
-	optionsFree(rh); /* the lists of an earlier read */
+	optionsFree(&rh->options); /* the lists of an earlier read */
 	memset(&rh->options, 0, sizeof(rh->options));
 	memcpy(rh->options.keyword, theKeywords, sizeof(theKeywords));
 	rh->options.Nkeyword = (int) (sizeof(theKeywords) / sizeof(theKeywords[0]));
@@ -296,29 +296,29 @@ static void freeSpeciesList(SpeciesList *list)
 	list->count = 0;
 }
 
-void optionsFree(RHState *rh)
+void optionsFree(Options *o)
 {
 	int n;
 
-	freeSpeciesList(&rh->options.atoms);
-	freeSpeciesList(&rh->options.molecules);
-	for (n = 0; n < rh->options.kurucz.count; n++) {
-		free(rh->options.kurucz.file[n]);
-		if (rh->options.kurucz.line != NULL) free(rh->options.kurucz.line[n]);
+	freeSpeciesList(&o->atoms);
+	freeSpeciesList(&o->molecules);
+	for (n = 0; n < o->kurucz.count; n++) {
+		free(o->kurucz.file[n]);
+		if (o->kurucz.line != NULL) free(o->kurucz.line[n]);
 	}
-	free(rh->options.kurucz.file);
-	free(rh->options.kurucz.line);
-	rh->options.kurucz.file  = NULL;
-	rh->options.kurucz.line  = NULL;
-	rh->options.kurucz.count = 0;
-	rh->options.kurucz.named = FALSE;
-	free(rh->options.ray.wave_index);
-	rh->options.ray.wave_index = NULL;
-	rh->options.ray.Nspect     = 0;
-	for (n = 0; n < rh->options.outputRays.count; n++) free(rh->options.outputRays.entry[n].wave_index);
-	free(rh->options.outputRays.entry);
-	rh->options.outputRays.entry = NULL;
-	rh->options.outputRays.count = 0;
+	free(o->kurucz.file);
+	free(o->kurucz.line);
+	o->kurucz.file  = NULL;
+	o->kurucz.line  = NULL;
+	o->kurucz.count = 0;
+	o->kurucz.named = FALSE;
+	free(o->ray.wave_index);
+	o->ray.wave_index = NULL;
+	o->ray.Nspect     = 0;
+	for (n = 0; n < o->outputRays.count; n++) free(o->outputRays.entry[n].wave_index);
+	free(o->outputRays.entry);
+	o->outputRays.entry = NULL;
+	o->outputRays.count = 0;
 }
 /* ------- end ---------------------------- optionsFree ------------- */
 
@@ -400,6 +400,10 @@ rh_status optionsFinish(RHState *rh)
 	const char      *prefix;
 	enum solver_type owner;
 
+	RH_ASSERT(rh, !rh->options.finished, routineName,
+			  "optionsFinish runs once per options object: a second run would parse every target again"
+			  " and undo the edits made since");
+
 	/* --- Go through all possible keywords and set their values -- --- */
 
 	for (n = 0; n < Nkeyword; n++) {
@@ -421,27 +425,27 @@ rh_status optionsFinish(RHState *rh)
 
 	switch (rh->model->topology) {
 	case ONE_D_PLANE:
-		if (rh->model->rays.Nrays == 0)
+		if (rh->model->input.Nrays == 0)
 			return Fail(rh, RH_E_INPUT, routineName,
 						"Must set keyword NRAYS in 1-D plane parallel geometry");
 
-		if (rh->model->rays.angleSet.set == SET_VERTICAL ||
-			rh->model->rays.angleSet.set == SET_GAUSS_LOBATTO ||
-			rh->model->rays.angleSet.set == SET_EDDINGTON) {
-			switch (rh->model->rays.angleSet.set) {
+		if (rh->model->input.angleSet.set == SET_VERTICAL ||
+			rh->model->input.angleSet.set == SET_GAUSS_LOBATTO ||
+			rh->model->input.angleSet.set == SET_EDDINGTON) {
+			switch (rh->model->input.angleSet.set) {
 			case SET_VERTICAL:
 
-				if (rh->model->rays.Nrays != 1) {
+				if (rh->model->input.Nrays != 1) {
 					Warning(rh, routineName,
 							"Ignoring value of NRAYS in 1-D plane geometry when"
 							" SET_VERTICAL is specified\n. Setting NRAYS = 1");
 				}
-				rh->model->rays.Nrays = 1;
+				rh->model->input.Nrays = 1;
 				break;
 
 			case SET_GAUSS_LOBATTO:
 
-				if (rh->model->rays.Nrays != NRO_GLOB_4 && rh->model->rays.Nrays != NRO_GLOB_6) {
+				if (rh->model->input.Nrays != NRO_GLOB_4 && rh->model->input.Nrays != NRO_GLOB_6) {
 					sprintf(errorStr, "NRAYS must be %d or %d for SET_GAUSS_LOBATTO",
 							NRO_GLOB_4, NRO_GLOB_6);
 					return Fail(rh, RH_E_INPUT, routineName, "%s", errorStr);
@@ -452,13 +456,13 @@ rh_status optionsFinish(RHState *rh)
 
 				/* --- One ray at muz = 1/sqrt(3) --         -------------- */
 
-				if (rh->model->rays.Nrays != 0 && rh->model->rays.Nrays != 1) {
+				if (rh->model->input.Nrays != 0 && rh->model->input.Nrays != 1) {
 					Warning(rh, routineName,
 							"Ignoring value of NRAYS in 1-D plane geometry when"
 							" SET_EDDINGTON is specified.\n Setting NRAYS = 1 and"
 							" muz = 1/sqrt(3)");
 				}
-				rh->model->rays.Nrays = 1;
+				rh->model->input.Nrays = 1;
 				break;
 
 			default:
@@ -472,17 +476,17 @@ rh_status optionsFinish(RHState *rh)
 		break;
 
 	case TWO_D_PLANE:
-		if (rh->model->rays.angleSet.set == SET_EDDINGTON)
+		if (rh->model->input.angleSet.set == SET_EDDINGTON)
 			return Fail(rh, RH_E_INPUT, routineName, EDDINGTON_1D_ONLY);
 		break;
 
 	case THREE_D_PLANE:
-		if (rh->model->rays.angleSet.set == NO_SET)
+		if (rh->model->input.angleSet.set == NO_SET)
 			return Fail(rh, RH_E_INPUT, routineName,
 						"Must set keyword ANGLE_SET in multi-D plane geometry");
-		if (rh->model->rays.angleSet.set == SET_EDDINGTON)
+		if (rh->model->input.angleSet.set == SET_EDDINGTON)
 			return Fail(rh, RH_E_INPUT, routineName, EDDINGTON_1D_ONLY);
-		if (rh->model->rays.Nrays > 0)
+		if (rh->model->input.Nrays > 0)
 			Warning(rh, routineName,
 					"Ignoring value of keyword NRAYS in multi-D plane geometry");
 		break;
@@ -523,12 +527,12 @@ rh_status optionsFinish(RHState *rh)
 
 	switch (rh->model->topology) {
 	case ONE_D_PLANE:
-		if (rh->model->lambda_ref <= 0.0)
+		if (rh->model->input.lambda_ref <= 0.0)
 			return Fail(rh, RH_E_INPUT, routineName,
 						"Value of LAMBDA_REF should be larger than 0.0");
 		break;
 	default:
-		if (rh->model->lambda_ref < 0.0)
+		if (rh->model->input.lambda_ref < 0.0)
 			return Fail(rh, RH_E_INPUT, routineName,
 						"Value of LAMBDA_REF should be larger than or equal 0.0");
 		break;
@@ -542,7 +546,7 @@ rh_status optionsFinish(RHState *rh)
 		case ONE_D_PLANE:
 		case TWO_D_PLANE:
 		case THREE_D_PLANE:
-			if (rh->atmos->B_char == 0.0 && !rh->options.toml) {
+			if (rh->model->input.B_char == 0.0 && !rh->options.toml) {
 				Warning(rh, routineName,
 						"Parameter atmos.B_char not set or set to zero\n"
 						" Wavelength grids of line profiles do not take account "
@@ -562,7 +566,7 @@ rh_status optionsFinish(RHState *rh)
 
 		/* --- No magnetic field input specified --        -------------- */
 
-		if (rh->atmos->B_char != 0.0) {
+		if (rh->model->input.B_char != 0.0) {
 			Warning(rh, routineName,
 					"Ignoring value of keyword B_STRENGTH_CHAR when no "
 					"magnetic field is read");
@@ -582,7 +586,7 @@ rh_status optionsFinish(RHState *rh)
 	case ONE_D_PLANE:
 		break;
 	default:
-		if (rh->model->hydrostatic)
+		if (rh->model->input.hydrostatic)
 			return Fail(rh, RH_E_INPUT, routineName,
 						"Can only perform hydrostatic equilibrium calculation"
 						" in 1-D Cartesian geometry");
@@ -817,7 +821,7 @@ rh_status optionsFinish(RHState *rh)
 					sname, rh->model->input.CR_Nstep);
 			Nconflict++;
 		}
-		if (rh->model->hydrostatic) {
+		if (rh->model->input.hydrostatic) {
 			Warning(rh, routineName, "SOLVER = %s: HYDROSTATIC = TRUE changes the"
 									 " atmosphere between\n iterations. Set SOLVER = NG or"
 									 " HYDROSTATIC = FALSE.",
@@ -865,12 +869,45 @@ rh_status optionsFinish(RHState *rh)
 
 	/* --- Convert to MKSA units where necessary --       ------------- */
 
-	rh->model->vmicro_char *= KM_TO_M;
-	rh->model->vmacro_tresh *= KM_TO_M;
+	rh->model->input.vmicro_char *= KM_TO_M;
+	rh->model->input.vmacro_tresh *= KM_TO_M;
 
+	rh->options.finished = TRUE;
 	return RH_OK;
 }
 /* ------- end ---------------------------- optionsFinish ----------- */
+
+/* ------- begin -------------------------- optionsApply ------------ */
+
+/* --- The values derived from the options (Q-85, part 2): the model,
+	   the atmosphere and the run keep their fields (the readers read
+	   them), the options are the one source. This is the only writer of
+	   the ten, from a finished options object; readInput calls it after
+	   optionsFinish, and a ray state after it copied and patched its
+	   own options. The code that runs before it (the checks of
+	   optionsFinish, --show-config, --convert) reads the options. Later
+	   edits of a derived field (initRays of a multi-D geometry computes
+	   the number of rays, an atmosphere without n_H makes the hydrogen
+	   LTE) stay what they are: it runs once. A client that makes its
+	   state without readInput sets the derived fields itself -- ---- */
+
+void optionsApply(RHState *rh)
+{
+	const InputData *in = &rh->model->input;
+
+	RH_ASSERT(rh, rh->options.finished, "optionsApply", "the options are not finished (optionsFinish)");
+	rh->model->rays.Nrays             = in->Nrays;
+	rh->model->rays.angleSet          = in->angleSet;
+	rh->model->hydrostatic            = in->hydrostatic;
+	rh->model->vmicro_char            = in->vmicro_char;
+	rh->model->vmacro_tresh           = in->vmacro_tresh;
+	rh->model->lambda_ref             = in->lambda_ref;
+	rh->model->spectrum.vacuum_to_air = in->vacuum_to_air;
+	rh->atmos->H_LTE                  = in->H_LTE;
+	rh->atmos->B_char                 = in->B_char;
+	rh->run.Nthreads                  = in->Nthreads;
+}
+/* ------- end ---------------------------- optionsApply ------------ */
 
 /* ------- begin -------------------------- optionsShow ------------- */
 

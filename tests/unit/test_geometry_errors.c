@@ -179,7 +179,7 @@ static void fresh(void)
 	geo[Nused].grid = rh->atmos->grid = &grid[Nused];
 	rh->solver->geometry              = &geo[Nused];
 	atmosReaderInit(&ctx);
-	rh->model->input.grid_set = FALSE; /* each atmosphere is the first of a model */
+	rh->model->grid_set = FALSE; /* each atmosphere is the first of a model */
 }
 
 static void testMULTI(void)
@@ -478,7 +478,7 @@ static void fresh(void)
 	geo[Nused].grid = rh->atmos->grid = &grid[Nused];
 	rh->solver->geometry              = &geo[Nused];
 	atmosReaderInit(&ctx);
-	rh->model->input.grid_set = FALSE; /* each atmosphere is the first of a model */
+	rh->model->grid_set = FALSE; /* each atmosphere is the first of a model */
 }
 
 /* --- The grid of the atmosphere read last -- --------------------- */

@@ -48,24 +48,24 @@ rh_status atmosGridFlags(RHState *rh)
 		   (RH_E_DATA, as for any data file inconsistent with other
 		   data) --                                      -------------- */
 
-	if (!rh->model->input.grid_set) {
-		rh->model->input.grid_moving    = rh->atmos->moving;
-		rh->model->input.grid_polarized = rh->atmos->Stokes;
-		rh->model->input.grid_set       = TRUE;
+	if (!rh->model->grid_set) {
+		rh->model->grid_moving    = rh->atmos->moving;
+		rh->model->grid_polarized = rh->atmos->Stokes;
+		rh->model->grid_set       = TRUE;
 	} else {
-		if (rh->atmos->moving && !rh->model->input.grid_moving)
+		if (rh->atmos->moving && !rh->model->grid_moving)
 			return Fail(rh, RH_E_DATA, routineName,
 						"Atmosphere %s has velocities, but the model was built for a"
 						" static atmosphere:\n its wavelength grid has no room for"
 						" Doppler shifts",
 						rh->atmos->ID);
-		if (rh->atmos->Stokes && !rh->model->input.grid_polarized)
+		if (rh->atmos->Stokes && !rh->model->grid_polarized)
 			return Fail(rh, RH_E_DATA, routineName,
 						"Atmosphere %s has a magnetic field, but the model was built"
 						" without one:\n it has no polarizable lines and no Zeeman"
 						" points in its wavelength grid",
 						rh->atmos->ID);
-		if (!rh->atmos->Stokes && rh->model->input.grid_polarized)
+		if (!rh->atmos->Stokes && rh->model->grid_polarized)
 			return Fail(rh, RH_E_DATA, routineName,
 						"Atmosphere %s has no magnetic field, but the model was built"
 						" with one:\n its polarizable lines need the field",

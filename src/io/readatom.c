@@ -253,7 +253,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 			/* --- The radiative rates are made per atmosphere
 				   (atomAtmosArrays, Q-65) --       -------------- */
 
-			if (rh->model->input.grid_polarized) {
+			if (rh->model->grid_polarized) {
 				if (zeemanPolarizable(rh, atom, i, j, line->g_Lande_eff)) {
 
 					line->polarizable = TRUE;
@@ -359,12 +359,12 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 		sprintf(atom->popsoutFile, (atom->ID[1] == ' ') ? "pops.%.1s.out" : "pops.%.2s.out", atom->ID);
 
 		if (atom->Nprd > 0) {
-			if (rh->model->input.grid_moving && rh->model->input.PRD_angle_dep == PRD_ANGLE_AVER) {
+			if (rh->model->grid_moving && rh->model->input.PRD_angle_dep == PRD_ANGLE_AVER) {
 				Warning(rh, routineName, "Using angle-averaged PRD in moving atmosphere for "
 										 "atom %2s\n",
 						atom->ID);
 			}
-			if (!rh->model->input.grid_moving &&
+			if (!rh->model->grid_moving &&
 				(rh->model->input.PRD_angle_dep == PRD_ANGLE_DEP ||
 				 rh->model->input.PRD_angle_dep == PRD_ANGLE_APPROX)) {
 				Warning(rh, routineName, "Using angle-dependent PRD in static atmosphere for "
@@ -1107,7 +1107,7 @@ rh_status readAtomicModels(RHState *rh)
 		   atmosphere read before it, they stay as the client set them,
 		   and the first atmosphere is checked against them (Q-65) -- */
 
-	rh->model->input.grid_set = TRUE;
+	rh->model->grid_set = TRUE;
 
 	/* --- Create an alias to the hydrogen atom structure -- ---------- */
 

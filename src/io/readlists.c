@@ -49,7 +49,7 @@ rh_status readSpeciesLists(RHState *rh)
 	/* --- The lists the keywords name, into rh->options. Called after
 		   optionsFinish, which sets ATOMS_FILE and the others -- --- */
 
-	optionsFree(rh); /* what an earlier read left */
+	optionsFree(&rh->options); /* what an earlier read left */
 
 	RH_TRY(readSpeciesList(rh, "readAtomicModels", rh->model->input.atoms_input, TRUE,
 						   &rh->options.atoms));

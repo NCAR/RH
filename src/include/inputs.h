@@ -12,6 +12,8 @@
 /* --- Include file for command line options and keyword input
 	   parameters. --                                  -------------- */
 
+#include "atmos.h"
+
 #define MAX_KEYWORD_LENGTH 32
 #define MAX_VALUE_LENGTH   160
 
@@ -211,6 +213,12 @@ typedef struct {
 	bool_t toml;
 	bool_t synthesised[RH_N_OPTIONS];
 
+	/* --- optionsFinish has run on this object (it runs once: a second
+		   run would parse every target from its string again and undo
+		   the edits made since; optionsInit clears the flag) -- ----- */
+
+	bool_t finished;
+
 	/* --- data.dir and what follows from it (Q-74 a) -- ------------- */
 
 	DataOptions data;
@@ -368,14 +376,23 @@ typedef struct {
 	double errorLimit;
 	bool_t iterLimit_set; /* ITER_LIMIT set in the file */
 
-	/* --- The grid flags of the model (Q-65, LIBRARY.md 3.2): whether
-		   the wavelength grid allows for velocities (asymmetric line
-		   profiles) and for a magnetic field (polarizable lines, the
-		   Zeeman points of their grids). Options of the model, not
-		   keywords: the first atmosphere an instance reads sets them
-		   (atmosGridFlags), before the model is read -- ------------ */
+	/* --- The keywords whose targets were outside InputData (Q-85, part 2):
+		   they are values of the options like the rest. The model,
+		   the atmosphere and the run have these as derived values
+		   (rh->model->rays, rh->model->hydrostatic, vmicro_char,
+		   vmacro_tresh, lambda_ref, spectrum.vacuum_to_air,
+		   rh->atmos->H_LTE, B_char, rh->run.Nthreads), which
+		   optionsApply sets from the options; and vmicro_char and
+		   vmacro_tresh are in m/s here (optionsFinish converts them) -- */
 
-	bool_t grid_set, grid_moving, grid_polarized;
+	int      Nrays;    /* NRAYS */
+	AngleSet angleSet; /* ANGLE_SET */
+	bool_t   H_LTE;    /* HYDROGEN_LTE */
+	bool_t   hydrostatic;
+	double   B_char; /* B_STRENGTH_CHAR */
+	double   vmicro_char, vmacro_tresh, lambda_ref;
+	bool_t   vacuum_to_air;
+	int      Nthreads; /* N_THREADS, at least 1 */
 } InputData;
 
 /* --- Associated function prototypes --               -------------- */

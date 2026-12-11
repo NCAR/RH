@@ -233,7 +233,7 @@ static void testLists(void)
 	rh->commandline.showkeywords = FALSE;
 	CHECK(rh->options.atoms.count == 0 && rh->options.atoms.entry == NULL,
 		  "--show-keywords read the list files");
-	optionsFree(rh);
+	optionsFree(&rh->options);
 	remove(list);
 	remove(kw);
 	ClearError(rh);
@@ -389,7 +389,7 @@ int main(void)
 	testOptionsObject();
 	testLists();
 	testShowKeywords();
-	optionsFree(rh);
+	optionsFree(&rh->options);
 	remove(ZERO_LIST);
 
 	return check_summary("test_config");

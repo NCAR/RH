@@ -808,7 +808,7 @@ static void testReadLists(void)
 	strcpy(rh->model->input.KuruczData, "none");
 	CHECK_OK(readSpeciesLists(rh));
 	CHECK(!rh->options.kurucz.named, "lists: KURUCZ_DATA = none is not named");
-	optionsFree(rh);
+	optionsFree(&rh->options);
 }
 
 static void testReadAbundance(void)
@@ -1034,7 +1034,7 @@ int main(void)
 	testReadAbundance();
 	testBarklem();
 	testFudgeAndKurucz();
-	optionsFree(rh);
+	optionsFree(&rh->options);
 	remove(zeroList);
 
 	return check_summary("test_readers");

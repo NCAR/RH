@@ -62,8 +62,8 @@ rh_status getLambda(RHState *rh, AtomicLine *line)
 
 		   --                                            -------------- */
 
-	if ((rh->model->input.grid_polarized && line->polarizable) ||
-		rh->model->input.grid_moving ||
+	if ((rh->model->grid_polarized && line->polarizable) ||
+		rh->model->grid_moving ||
 		line->Ncomponent > 1) {
 		line->symmetric = FALSE;
 	}

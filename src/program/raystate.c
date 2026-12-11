@@ -39,6 +39,7 @@
 #include "geometryprogram.h"
 #include "atmosread.h"
 #include "outputpath.h"
+#include "options.h"
 
 /* The text of the populations file the entries of a ray state name:
    they are read from the main state, and a message that names the file
@@ -163,20 +164,12 @@ static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
 	stateBlocks(blocks, mstate, ray);
 
 	ray->model->input = mstate->model->input;
-	ray->run          = mstate->run;
 
-	/* --- The targets of keywords outside model.input -- ------------- */
+	/* --- The target of the keyword outside model.input. The values
+		   derived from the options (the rays, H_LTE, the threads...) are
+		   made by optionsApply when the ray state is complete -- ----- */
 
-	ray->model->rays.Nrays             = mstate->model->rays.Nrays;
-	ray->model->rays.angleSet          = mstate->model->rays.angleSet;
-	ray->model->hydrostatic            = mstate->model->hydrostatic;
-	ray->model->vmicro_char            = mstate->model->vmicro_char;
-	ray->model->vmacro_tresh           = mstate->model->vmacro_tresh;
-	ray->model->lambda_ref             = mstate->model->lambda_ref;
-	ray->model->spectrum.vacuum_to_air = mstate->model->spectrum.vacuum_to_air;
-	ray->atmos->H_LTE                  = mstate->atmos->H_LTE;
-	ray->atmos->B_char                 = mstate->atmos->B_char;
-	ray->options.printCPU              = mstate->options.printCPU;
+	ray->options.printCPU = mstate->options.printCPU;
 
 	for (n = 0; n < mstate->options.Nkeyword; n++) {
 		const char *p = (const char *) mstate->options.keyword[n].pointer;
@@ -185,13 +178,7 @@ static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
 			return Fail(ray, RH_E_INTERNAL, routineName, "The target of keyword %s is not in the state",
 						mstate->options.keyword[n].keyword);
 		if (p >= inputFrom && p < inputFrom + sizeof(InputData)) continue;
-		if (p == (const char *) &mstate->model->rays.Nrays || p == (const char *) &mstate->model->rays.angleSet ||
-			p == (const char *) &mstate->model->hydrostatic || p == (const char *) &mstate->model->vmicro_char ||
-			p == (const char *) &mstate->model->vmacro_tresh || p == (const char *) &mstate->model->lambda_ref ||
-			p == (const char *) &mstate->model->spectrum.vacuum_to_air || p == (const char *) &mstate->atmos->H_LTE ||
-			p == (const char *) &mstate->atmos->B_char || p == (const char *) &mstate->options.printCPU ||
-			p == (const char *) &mstate->run.Nthreads)
-			continue;
+		if (p == (const char *) &mstate->options.printCPU) continue;
 		return Fail(ray, RH_E_INTERNAL, routineName,
 					"Keyword %s has a target that a ray state does not copy: add it to copyKeywordTargets (raystate.c)",
 					mstate->options.keyword[n].keyword);
@@ -261,10 +248,7 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 	InputData *in = &ray->model->input;
 
 	o->outputStats = FALSE; /* the main state writes the statistics */
-	if (!fromState) {
-		in->grid_set = in->grid_moving = in->grid_polarized = FALSE;
-		return RH_OK;
-	}
+	if (!fromState) return RH_OK;
 
 	in->startJ           = OLD_J;
 	in->solve_ne         = NONE; /* n_e is the main run's (rhRestartAtmosphere) */
@@ -274,8 +258,7 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 	in->imu_store        = IMU_STORE_MEMORY;
 	in->JFile[0] = in->JRestartFile[0] = in->ImuRestartFile[0] = in->JgasRestartFile[0] = in->JgasFile[0] = '\0';
 	in->outputBRS = in->outputMetals = in->outputMolecules = FALSE;
-	in->grid_set = in->grid_moving = in->grid_polarized = FALSE; /* the first atmosphere sets them, as in a new state */
-	o->outputStats                                      = FALSE;
+	o->outputStats                                         = FALSE;
 	return RH_OK;
 }
 /* ------- end ---------------------------- copyOptions.c ----------- */
@@ -302,7 +285,9 @@ static rh_status rayStateWith(RHState *ray, const RHState *mstate, const Geometr
 		return Fail(ray, RH_E_NOMEM, routineName, "No memory for the grid and the geometry");
 	gp->link_geometry(ray);
 
-	return copyOptions(ray, mstate, dir, kind);
+	RH_TRY(copyOptions(ray, mstate, dir, kind));
+	optionsApply(ray); /* the values derived from the options (the rays, H_LTE, the threads...) */
+	return RH_OK;
 }
 
 rh_status rhRayStateFrom(RHState *ray, const RHState *mstate, const GeometryProgram *gp, const RayOptions *dir)

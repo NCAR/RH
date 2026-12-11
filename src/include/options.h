@@ -25,11 +25,13 @@
    optionsFinish: required keywords, the setters, defaults that depend
 	   on others, checks and unit conversions
    optionsShow: the table to stderr (--show-keywords)
+   optionsApply: the derived values (Q-85, part 2) from the finished options
    optionsFree: the lists of the options (species and Kurucz line lists,
 	   Q-72); optionsInit frees what an earlier read left, freeRun the
 	   last ones */
 void                   optionsInit(RHState *rh);
-void                   optionsFree(RHState *rh);
+void                   optionsFree(Options *o);
+void                   optionsApply(RHState *rh);
 RH_NODISCARD rh_status optionsSet(RHState *rh, const char *keyword, const char *value);
 RH_NODISCARD rh_status optionsSetQuiet(RHState *rh, const char *keyword, const char *value);
 RH_NODISCARD rh_status optionsSetSynthesised(RHState *rh, const char *keyword, const char *value);
