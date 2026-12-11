@@ -127,8 +127,10 @@ typedef struct {
 } ParsedMolecule;
 
 /* --- The NON_ICE file (molecules.out, B-105): the bytes the program
-	   read (absent if it cannot be opened), and what parseNonIce
-	   decoded from them for an atmosphere of Nspace points: per
+	   read (absent if it cannot be opened, in the model's files), and
+	   what parseNonIce decoded from them for an atmosphere of Nspace
+	   points (rh->solver->nonIce, Q-85 a3: the solver's, per
+	   atmosphere; applyNonIce reads it): per
 	   molecule Nv, NJ, Ediss, Tmin, Tmax and the populations n, and
 	   nHmin. The identifiers and energy tables of the file are
 	   dropped, as they always were -- ------------------------------- */
@@ -156,7 +158,6 @@ typedef struct {
 	ParsedAtom     *atom;
 	ParsedMolecule *molecule;
 	NonIceFile      nonIceFile;
-	NonIce          nonIce;
 } ParsedSpecies;
 
 /* --- Core side (model/modelfiles.c, readatom.c, readmolecule.c,

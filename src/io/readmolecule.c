@@ -838,16 +838,20 @@ int countTokens(char *line, char *separator)
 rh_status applyNonIce(RHState *rh)
 {
 	/* --- NON_ICE (B-105): the molecular data of the file of a previous
-		   run (the program parsed it for this atmosphere, parseNonIce)
-		   replace those of the model, and the chemical equilibrium is
-		   bypassed: the number of molecules, per molecule Nv, NJ, Ediss,
-		   Tmin and Tmax, its populations, and nHmin. The file is
+		   run (the program parsed it for this atmosphere, parseNonIce,
+		   into the solver) give the populations of the molecules and
+		   nHmin, and the chemical equilibrium is bypassed. The file is
 		   for this atmosphere and this set of molecules, which is
-		   checked (it was not before) -- ----------------------------- */
+		   checked (it was not before). The model is not written
+		   (Q-85 a3): per molecule Nv, NJ, Ediss, Tmin and Tmax of the
+		   file (what writeMolecules wrote from the model's molecules)
+		   must equal the model's, exactly, and a file that differs is
+		   refused, with the molecule and the field. It used to
+		   overwrite them -- ---------------------------------------- */
 
 	const char           routineName[] = "applyNonIce";
 	const ParsedSpecies *ps            = &rh->model->files.species;
-	const NonIce        *ni            = &ps->nonIce;
+	const NonIce        *ni            = &rh->solver->nonIce;
 	register int         n;
 
 	Molecule *molecule;
@@ -877,11 +881,34 @@ rh_status applyNonIce(RHState *rh)
 	for (n = 0; n < rh->model->Nmolecule; n++) {
 		molecule = &rh->model->molecules[n];
 
-		molecule->Nv    = ni->mol[n].Nv;
-		molecule->NJ    = ni->mol[n].NJ;
-		molecule->Ediss = ni->mol[n].Ediss;
-		molecule->Tmin  = ni->mol[n].Tmin;
-		molecule->Tmax  = ni->mol[n].Tmax;
+		if (ni->mol[n].Nv != molecule->Nv || ni->mol[n].NJ != molecule->NJ)
+			return Fail(rh, RH_E_DATA, routineName,
+						"The file %s is not the molecular data of this model: molecule %s has %s = %d in the file,"
+						" %d in the model",
+						ps->nonIceFile.file.path, molecule->ID, (ni->mol[n].Nv != molecule->Nv) ? "Nv" : "NJ",
+						(ni->mol[n].Nv != molecule->Nv) ? ni->mol[n].Nv : ni->mol[n].NJ,
+						(ni->mol[n].Nv != molecule->Nv) ? molecule->Nv : molecule->NJ);
+		if (ni->mol[n].Ediss != molecule->Ediss || ni->mol[n].Tmin != molecule->Tmin ||
+			ni->mol[n].Tmax != molecule->Tmax) {
+			const char *field = (ni->mol[n].Ediss != molecule->Ediss) ? "Ediss"
+								: (ni->mol[n].Tmin != molecule->Tmin) ? "Tmin"
+																	  : "Tmax";
+			double      from  = (ni->mol[n].Ediss != molecule->Ediss) ? ni->mol[n].Ediss
+								: (ni->mol[n].Tmin != molecule->Tmin) ? ni->mol[n].Tmin
+																	  : ni->mol[n].Tmax;
+			double      to    = (ni->mol[n].Ediss != molecule->Ediss) ? molecule->Ediss
+								: (ni->mol[n].Tmin != molecule->Tmin) ? molecule->Tmin
+																	  : molecule->Tmax;
+
+			return Fail(rh, RH_E_DATA, routineName,
+						"The file %s is not the molecular data of this model: molecule %s has %s = %.17g in the"
+						" file, %.17g in the model",
+						ps->nonIceFile.file.path, molecule->ID, field, from, to);
+		}
+	}
+	for (n = 0; n < rh->model->Nmolecule; n++) {
+		molecule = &rh->model->molecules[n];
+
 		memcpy(moleculeState(rh, molecule)->n, ni->mol[n].n, rh->atmos->Nspace * sizeof(double));
 	}
 	memcpy(rh->solver->nHmin, ni->nHmin, rh->atmos->Nspace * sizeof(double));

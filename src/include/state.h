@@ -150,6 +150,8 @@ typedef struct {
 	enum StokesMode StokesMode;
 	char            background_File[MAX_VALUE_LENGTH];
 
+	NonIce nonIce; /* the NON_ICE file decoded for this atmosphere (parseNonIce, species.h) */
+
 	double  *nHmin; /* the H- density, made by the background */
 	int      nHmin_generation;
 	double **cos_gamma, **cos_2chi, **sin_2chi; /* the field's angles, per ray */
