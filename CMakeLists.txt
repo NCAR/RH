@@ -510,6 +510,7 @@ if(Python3_Interpreter_FOUND)
       --stoptest $<TARGET_FILE:rhf1d_stoptest>)
   rh_add_e2e(two_solves two_solves
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(jgas_buffer jgas_buffer --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
