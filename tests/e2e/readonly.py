@@ -124,6 +124,47 @@ r = run(d3, "kurucz")
 compare(r, "3 kurucz")
 ck.check("Read 2 Kurucz lines" in r.stdout, "3 kurucz: the lines are read", r.tail(3))
 
+# --- 3b: the multiplets of the passive molecules ---------------------------
+# No molecular line list of the shipped data reaches the molecular Zeeman build: the shipped
+# molecules.input lists none that is not commented out, and the lists CH_X-A.asc and the like have
+# no Hund's case columns (what follows the isotope in them is not that; CH_X-A_12.asc has no more
+# than 71 characters a line). So this case writes its own: a CH molecule file (the shipped
+# CH.molecule with a line list of its own) and a list of two lines in the KURUCZ_NEW format of
+# CH_X-A.asc (the first 71 characters of its lines 5 and 6) with the Zeeman columns "Hund Lambda S"
+# of the lower and the upper level (case b, Pi and Delta, S = 1/2) after them. J = 3.5 -> 4.5: a
+# KURUCZ_NEW line gets no sub-branch number, so a case b line with J - S - 1 = 0 divides by zero in
+# MolLande_b (a latent fault of the reader, not of this change). The wavelength table (vacuum,
+# 302.64 to 302.70 nm) is on the lines, which are at 302.670 and 302.677 nm in vacuum (302.574 and
+# 302.581 in air), so the profile is evaluated there and a multiplet made lazily would be seen. The
+# multiplets are made by the model build (molecularZeeman, in buildBackgroundLines).
+
+CH_LINES = ("  302.5739 -7.645  3.5   266.800  4.5 -33306.951 106X00E2   A04E2   12 B P 0.5 B D 0.5\n"
+            "  302.5808 -7.645  3.5   267.550  4.5 -33306.951 106X00F2   A04F2   12 B P 0.5 B D 0.5\n")
+
+
+def molzeeman_files(d):
+    with open(os.path.join(a.src, "Molecules", "CH.molecule")) as f:
+        text = f.read()
+    old = "## ../../Molecules/CH/CH_X-A_12.asc"
+    assert text.count(old) == 1
+    with open(os.path.join(d, "CH_zee.molecule"), "w") as f:
+        f.write(text.replace(old, "  CH_zee.asc"))
+    with open(os.path.join(d, "CH_zee.asc"), "w") as f:
+        f.write(" 2 MOLECULAR_ELECTRONIC   KURUCZ_NEW\n  21    3.25\n" + CH_LINES)
+    with open(os.path.join(d, "molecules.input"), "w") as f:
+        f.write("2\n  ../../Molecules/H2.molecule  PASSIVE  LTE_POPULATIONS\n"
+                "  CH_zee.molecule  PASSIVE  LTE_POPULATIONS\n")
+    with open(os.path.join(d, "wave.tab"), "wb") as f:
+        f.write(struct.pack(">i7d", 7, *[302.64 + 0.01 * i for i in range(7)]))
+
+
+d3b = case("molzeeman", [("STOKES_MODE", "FULL_STOKES"), ("WAVETABLE", "wave.tab"), ("VACUUM_TO_AIR", "FALSE")],
+           [H_PASSIVE, CA_ACTIVE], prepare=molzeeman_files)
+r = run(d3b, "molzeeman")
+compare(r, "3b molzeeman")
+ck.check(re.search(r" -- CH line at +[0-9.]+ nm has +\d+ Zeeman components", r.stdout) is not None,
+         "3b molzeeman: the passive molecule has lines with Zeeman components (the path)", r.tail(5))
+
 # --- 4, 5: collisions that warn, hydrogen --------------------------------
 
 
@@ -214,6 +255,23 @@ with open(os.path.join(d8, "ray.input"), "w") as f:
     f.write("0.6\n0\n")
 r = execute(a.solveray1d, d8, timeout=900)
 compare(r, "8 ray")
+
+# A static, unpolarized atmosphere with the file store: ray mode reads the background of the main
+# run and computes none, so it needs no Kurucz lines (it never read them): a KURUCZ_DATA that names
+# a list that names a line list that is not there must not stop it. The main run does read them, and stops.
+
+d8b = copy_dir(work, "ray_static", d5)
+with open(os.path.join(d8b, "ray.input"), "w") as f:
+    f.write("0.6\n0\n")
+with open(os.path.join(d8b, "kurucz.input"), "w") as f:
+    f.write("no_such_line_list.kur\n")
+r = execute(a.solveray1d, d8b, timeout=900)
+compare(r, "8b ray, static")
+ck.check("Kurucz" not in r.stdout and os.path.exists(os.path.join(d8b, "spectrum_0.60")),
+         "8b ray, static: the missing Kurucz file is not read, the ray is written", r.tail(4))
+r = run(d8b, "ray_static_main")
+ck.check(r.returncode == 70 and "Unable to open input file no_such_line_list.kur" in r.stdout,
+         "8b ray, static: the main run with that list stops (the control: it reads the lines)", r.tail(4))
 
 d9 = copy_dir(work, "raystate", d2)
 env = dict(os.environ, RH_RAYSTATE_DIRS="0.5,0.8", RH_RAYSTATE_OUTDIR=d9, RH_RAYSTATE_ORDER="seq")
