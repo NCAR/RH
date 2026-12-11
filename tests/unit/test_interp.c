@@ -118,9 +118,9 @@ static void test_hunt_random(void)
 	unsigned long long state = 12345ULL;
 
 	for (int trial = 0; trial < 300; trial++) {
-		double a[40];
-		int    n = 1 + (int) (rand_unit(&state) * 39.0);
-		double x = rand_unit(&state);
+		double a[40] = {0.0}; /* gcc 15 -O3 cannot see that a[0..n-1] is set before use */
+		int    n     = 1 + (int) (rand_unit(&state) * 39.0);
+		double x     = rand_unit(&state);
 
 		for (int k = 0; k < n; k++) {
 
