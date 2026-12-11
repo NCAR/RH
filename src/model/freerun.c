@@ -28,10 +28,12 @@
 	   freed by the geometry's freeGeometry, before freeRun: it counts
 	   the stencils by the model's rays. The struct layout follows the
 	   parts (RHState: model, atmos, solver): each function frees the
-	   fields of its part. The model builders still make the solver's
-	   per-atom records (docs/changes/Q-68-4.md), so freeSolver must
-	   be followed by freeModel. Each is NULL-safe and leaves NULL
-	   behind, so it may be called once more.
+	   fields of its part. The solver's per-atom records are made by
+	   solverSetup (Q-85 a4; the model build made them before,
+	   docs/changes/Q-68-4.md) and freed by freeSolver, which comes
+	   before freeModel: the records are walked with the model's atoms.
+	   Each is NULL-safe and leaves NULL behind, so it may be called
+	   once more.
 	   --                                              -------------- */
 
 #include <stdio.h>

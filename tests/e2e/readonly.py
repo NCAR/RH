@@ -27,8 +27,10 @@ sums must be equal (the case's own evidence that the place was reached is a line
  9. raystate    the same main run with ray states (rhRayStateFrom, rhRunRayFrom): the main and each
                 of the ray states, in the order of the output (built, solved, built, solved ...)
 10. twosolves   the restart case of 7 and the Stokes case of 1, each solved twice on the same model
-                (the driver, RH_TWO_SOLVES=solve: rhRereadPopsRestart before the second solve): the
-                sums after the build and after each of the two solves are all the same
+                (the driver, RH_TWO_SOLVES=solve: rhRereadPopsRestart before the second solve), and
+                (Q-85 a4) by a second state made on the model of the first (RH_TWO_SOLVES=shared:
+                rhStateCreateOn; the model, the options and the tables are shared): the sums after the
+                build and after each of the two solves are all the same
 
 Negative controls: the tests are run on builds with one write put back, see docs/changes/Q-85-3.md.
 
@@ -292,16 +294,18 @@ compare(R, "9 raystate", N=3)
 
 # --- 10: two solves on one model -------------------------------------------
 
-for name, src_dir in (("oldpops", d7), ("stokes", d1)):
-    d10 = copy_dir(work, "twosolves_" + name, src_dir)
-    p = subprocess.run([a.twosolves], cwd=d10, env=dict(os.environ, RH_TWO_SOLVES="solve"), stdout=subprocess.PIPE,
-                       stderr=subprocess.STDOUT, text=True, timeout=1200)
-    s = SUMS.findall(p.stdout)
-    ck.check(p.returncode in RAN, f"10 twosolves {name}: runs", f"(status {p.returncode})\n{p.stdout[-600:]}")
-    ck.check([x[0] for x in s] == ["built", "solved", "solved"], f"10 twosolves {name}: the sums after the build and"
-             " after each solve", f"({s})")
-    if len(s) == 3:
-        ck.check(len({x[1] for x in s}) == 1, f"10 twosolves {name}: the options are the same after both solves")
-        ck.check(len({x[2] for x in s}) == 1, f"10 twosolves {name}: the model is the same after both solves")
+for mode in ("solve", "shared"):
+    for name, src_dir in (("oldpops", d7), ("stokes", d1)):
+        label = f"10 twosolves {name}" + ("" if mode == "solve" else " (shared model)")
+        d10 = copy_dir(work, f"twosolves_{name}" + ("" if mode == "solve" else "_shared"), src_dir)
+        p = subprocess.run([a.twosolves], cwd=d10, env=dict(os.environ, RH_TWO_SOLVES=mode), stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True, timeout=1200)
+        s = SUMS.findall(p.stdout)
+        ck.check(p.returncode in RAN, f"{label}: runs", f"(status {p.returncode})\n{p.stdout[-600:]}")
+        ck.check([x[0] for x in s] == ["built", "solved", "solved"], f"{label}: the sums after the build and"
+                 " after each solve", f"({s})")
+        if len(s) == 3:
+            ck.check(len({x[1] for x in s}) == 1, f"{label}: the options are the same after both solves")
+            ck.check(len({x[2] for x in s}) == 1, f"{label}: the model is the same after both solves")
 
 ck.finish("readonly", work)

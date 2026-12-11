@@ -14,6 +14,27 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
   atmos  the same instance, the atmosphere read again and all that depends
          on it (MULTIatmos .. getProfiles), then the solve
   other  as atmos with another atmosphere (an inversion's next column)
+  shared  two states on one model (Q-85 a4): run 1 as for the other modes; for
+         run 2 a second state is made on the model of the first (rhStateCreateOn:
+         it shares the model, the options and the tables), reads the same
+         atmosphere, makes its solver's records (solverSetup) and the arrays of
+         its atmosphere and solves it: no readInput, no rhReadTables, no model
+         build. Both runs must be those of rh (plane_1d) (files byte for byte,
+         the solve part of the log, the exit status: a model that the second
+         state shares and that the first one solved on is the same model), the
+         checksums of the model and of the options before and after both solves
+         are equal (readonly.py), and the heap after the free is that before run
+         1 (the first state is freed before the second: the model, options and
+         tables are freed by the last reference, LeakSanitizer)
+  lines  one run of the sequence without buildBackgroundLines (Q-85 a4, the test
+         that part 3 left out): Background() must stop with RH_E_STATE and a message that
+         names buildBackgroundLines (not fail in a worker thread, as the
+         first Background() of a client that skipped the lines would
+         without the check at the top of backgroundOpacities); after
+         buildBackgroundLines, Background() succeeds; the driver ends with status 0.
+         No files are compared. Negative control: without the check the first
+         Background() fails an assertion of Metal_bf in a worker thread (status
+         not 70, no message) and the mode fails
   background  the same instance and atmosphere: Background() once more and
          nothing else; its files are compared with rh (plane_1d)'s (Q-64: no
          longer a use after free). molecules.out differs at rounding
@@ -136,7 +157,7 @@ from rhtest.cli import parse
 from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
-MODES = ("fresh", "freshmem", "solve", "restart", "atmos", "other", "grow", "iterate", "approx",
+MODES = ("fresh", "freshmem", "shared", "lines", "solve", "restart", "atmos", "other", "grow", "iterate", "approx",
          "threads", "background", "refuse")
 # Variants: the driver's mode, the keywords of the run directory and of its
 # references, and the references of run 1 and run 2
@@ -391,6 +412,28 @@ for mode in modes:
     extra = {"low": OTHER_KEYWORDS, "iterate": ITERATE, "approx": APPROX,
              "threads": THREADS}.get(first, [])
     d = run_dir(mode, extra)
+    if mode == "lines":
+        os.environ["RH_TWO_SOLVES"] = "lines"
+        r = execute(a.twosolves, d)
+        lines = r.stdout.split("\n")
+        before = [l for l in lines if l.startswith("twosolves: lines: Background() before buildBackgroundLines")]
+        after = [l for l in lines if l.startswith("twosolves: lines: Background() after buildBackgroundLines")]
+        notes = []
+        if len(before) != 1 or ": RH_E_STATE: " not in before[0] or "buildBackgroundLines" not in before[0].split(": RH_E_STATE: ", 1)[-1]:
+            notes.append("the first Background() did not return RH_E_STATE naming buildBackgroundLines:\n      "
+                         + "\n      ".join(before or excerpt(lines)))
+        if len(after) != 1 or not after[0].endswith(": RH_OK"):
+            notes.append("Background() after buildBackgroundLines did not succeed:\n      "
+                         + "\n      ".join(after or excerpt(lines)))
+        if r.returncode != 0:
+            notes.append(f"twosolves ended with status {r.returncode}")
+        problem = log_problem(os.path.join(d, "out.log"))
+        if problem:
+            notes.append(f"log: {problem}")
+        ok = not notes
+        ck.report(ok, "lines: " + ("Background() without the lines of the background: RH_E_STATE naming"
+                                   " buildBackgroundLines; with them: RH_OK" if ok else "\n    " + "\n    ".join(notes)), mode)
+        continue
     if mode == "restart":
         old_populations(d, refs["ref"].dir)
     if mode == "refuse":

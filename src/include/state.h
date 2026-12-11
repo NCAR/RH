@@ -353,12 +353,12 @@ void     rhStateUseTables(RHState *rh, RHTables *tables);
 	   freeGrid of each geometry, in that order) -- */
 
 /* freeSolver frees what RHSolver owns, freeAtmosphere what RHAtmos
-   owns, freeModel what RHModel owns. The model builders still make
-   the per-atom, per-molecule and per-element solver records (Q-66)
-   and the arrays of the atoms for the atmosphere (the model's atoms
-   refer to them), and freeSolver frees them: it must be followed by
-   freeModel, not by another solve on the same model (the phase-6
-   set_atmos will make them). freeModel frees the rays
+   owns, freeModel what RHModel owns. The per-atom, per-molecule and
+   per-element solver records (Q-66) and the arrays of the atoms for the
+   atmosphere (the model's atoms refer to them) are the state's:
+   solverSetup and atmosArrays make them (Q-85 a4), freeSolver frees
+   them, with the model's atoms in place: freeSolver comes before
+   freeModel (freeRun, modelRelease). freeModel frees the rays
    (initRays), which freeGeometry counts the stencils by: a program
    calls freeGeometry and freeGrid before freeRun */
 void freeSolver(RHState *rh);
