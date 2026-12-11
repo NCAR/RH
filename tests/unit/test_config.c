@@ -415,15 +415,15 @@ static void testOptionsCopy(void)
 	/* --- Patching the copy leaves the source alone -- --------------- */
 
 	free(copy->atoms.entry[1].file);
-	copy->atoms.entry[1].file          = strdup("patched.atom");
-	copy->ray.wave_index[1]            = 99;
+	copy->atoms.entry[1].file = strdup("patched.atom");
+	copy->ray.wave_index[1]   = 99;
 	free(copy->outputRays.entry[0].wave_index);
 	copy->outputRays.entry[0].wave_index = makeIndices(1, 77);
 	copy->outputRays.entry[0].Nspect     = 1;
 	free(copy->kurucz.file[1]);
 	copy->kurucz.file[1] = strdup("patched.kur");
 	copy->input.iterLimit += 1.0;
-	CHECK(!strcmp(src->atoms.entry[1].file, "A1.atom")&&
+	CHECK(!strcmp(src->atoms.entry[1].file, "A1.atom") &&
 			  src->ray.wave_index[1] == 6 && src->outputRays.entry[0].Nspect == 2 &&
 			  src->outputRays.entry[0].wave_index[0] == 0 && !strcmp(src->kurucz.file[1], "lines2.kur") &&
 			  src->input.iterLimit == rh->options->input.iterLimit,

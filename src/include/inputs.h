@@ -446,7 +446,7 @@ RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 	   writeMolPops) --  ------------------------------------------- */
 
 RH_NODISCARD rh_status rhReadPopsRestart(RHState *rh);
-RH_NODISCARD rh_status rhRereadPopsRestart(RHState *rh); /* ACTIVE entries again: before a second solve */
+RH_NODISCARD rh_status rhRereadPopsRestart(RHState *rh);  /* ACTIVE entries again: before a second solve */
 void                   rhMakeSpeciesRecords(RHState *rh); /* the solver's records of the lists' species, if there are none */
 void                   popsRestartForce(RHState *rh);
 RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const char *file,

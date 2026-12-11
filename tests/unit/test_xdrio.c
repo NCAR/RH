@@ -130,8 +130,8 @@ static void testPopulations(void)
 			  !strcmp(restart->atmosID, "test atmosphere"),
 		  "%s", "the header of the populations file");
 	CHECK(restart != NULL && restart->n[1 * NSPACE + 2] == 2.0 + 0.2, "%s", "the n block of the file");
-	atomState(rh, &atom)->pops_restart             = restart;
-	atomState(rh, &atom)->n[1][2] = 0.0;
+	atomState(rh, &atom)->pops_restart = restart;
+	atomState(rh, &atom)->n[1][2]      = 0.0;
 	CHECK_OK(restorePopulations(rh, &atom));
 	CHECK(atomState(rh, &atom)->n[1][2] == 2.0 + 0.2, "populations read back as %g", atomState(rh, &atom)->n[1][2]);
 	CHECK(openFds() == nopen, "%s", "the round trip left a file open");

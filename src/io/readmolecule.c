@@ -293,9 +293,9 @@ failed:
 
 void initMolecule(Molecule *molecule)
 {
-	molecule->popsFile     = NULL;
-	molecule->active       = FALSE;
-	molecule->fit          = KURUCZ_70;
+	molecule->popsFile = NULL;
+	molecule->active   = FALSE;
+	molecule->fit      = KURUCZ_70;
 	molecule->pt_index = molecule->pt_count = 0;
 	molecule->Nelement = molecule->Nnuclei = 0;
 	molecule->Npf = molecule->Neqc = molecule->Nrt = 0;

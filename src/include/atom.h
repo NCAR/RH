@@ -157,16 +157,16 @@ typedef struct CollisionRecord {
 } CollisionRecord;
 
 struct Atom {
-	char                 ID[ATOM_ID_WIDTH + 1], **label, *popsinFile, *popsoutFile;
+	char          ID[ATOM_ID_WIDTH + 1], **label, *popsinFile, *popsoutFile;
 	bool_t        active;
 	enum solution initial_solution;
 	int           Nlevel, Nline, Ncont, Nfixed, Nprd, *stage, periodic_table,
 		activeindex, Ncoll, index;
-	double              abundance, weight, *g, *E;
-	AtomicLine         *line;
-	AtomicContinuum    *continuum;
-	FixedTransition    *ft;
-	CollisionRecord    *coll;
+	double           abundance, weight, *g, *E;
+	AtomicLine      *line;
+	AtomicContinuum *continuum;
+	FixedTransition *ft;
+	CollisionRecord *coll;
 };
 
 typedef struct {
@@ -218,22 +218,22 @@ typedef struct TransitionState {
 } TransitionState;
 
 typedef struct AtomState {
-	bool_t           popsInit;
-	double          *radrate_restart; /* the rates of an earlier run (radrate.XX.out), read by the program
-										 (rhReadRadrateRestart), copied and freed by initScatter (Q-77 b): per line,
-										 then per continuum, Rij and Rji, each Nspace doubles */
-	RHPopsRestart   *pops_restart; /* the populations of an earlier run (OLD_POPULATIONS), read by the
-									  program (rhReadPopsRestart) before the model is built, the solver's
-									  record is made by it; owned here, freed with the record (Q-85 a3) */
-	bool_t           NLTEpops; /* the populations of this solver are NLTE (the atom's own, read, or
-								  the hydrogen of the background); getfjk reads it */
-	int              atmos_generation;
+	bool_t  popsInit;
+	double *radrate_restart;     /* the rates of an earlier run (radrate.XX.out), read by the program
+									(rhReadRadrateRestart), copied and freed by initScatter (Q-77 b): per line,
+									then per continuum, Rij and Rji, each Nspace doubles */
+	RHPopsRestart *pops_restart; /* the populations of an earlier run (OLD_POPULATIONS), read by the
+									program (rhReadPopsRestart) before the model is built, the solver's
+									record is made by it; owned here, freed with the record (Q-85 a3) */
+	bool_t NLTEpops;             /* the populations of this solver are NLTE (the atom's own, read, or
+									the hydrogen of the background); getfjk reads it */
+	int                 atmos_generation;
 	struct RateReports *rateReports; /* the collision records already warned about (collision.c) */
-	double         **n, **nstar, *ntotal, *vbroad, **C, **Gamma;
-	struct Ng       *Ng_n;
-	rhthread        *rhth;             /* per-thread accumulators */
-	int              Nrhth;            /* their slots (Q-67) */
-	TransitionState *line, *continuum; /* Nline and Ncont, per line */
+	double            **n, **nstar, *ntotal, *vbroad, **C, **Gamma;
+	struct Ng          *Ng_n;
+	rhthread           *rhth;             /* per-thread accumulators */
+	int                 Nrhth;            /* their slots (Q-67) */
+	TransitionState    *line, *continuum; /* Nline and Ncont, per line */
 } AtomState;
 
 /* --- A molecule (part 3): its depth arrays, populations, rates and
@@ -245,13 +245,13 @@ typedef struct MolLineState {
 } MolLineState;
 
 typedef struct MoleculeState {
-	int           atmos_generation;
+	int            atmos_generation;
 	RHPopsRestart *pops_restart; /* as AtomState.pops_restart */
-	double       *vbroad, *pf, **pfv, *n, **nv, **nvstar, *C_ul, **Gamma;
-	struct Ng    *Ng_nv;
-	rhthread     *rhth;
-	int           Nrhth; /* slots of rhth (Q-67) */
-	MolLineState *line;  /* Nrt, per line */
+	double        *vbroad, *pf, **pfv, *n, **nv, **nvstar, *C_ul, **Gamma;
+	struct Ng     *Ng_nv;
+	rhthread      *rhth;
+	int            Nrhth; /* slots of rhth (Q-67) */
+	MolLineState  *line;  /* Nrt, per line */
 } MoleculeState;
 
 typedef struct ElementState {
@@ -267,11 +267,11 @@ typedef struct SpeciesState {
 } SpeciesState;
 
 struct Molecule {
-	char                 ID[MOLECULE_ID_WIDTH + 1], *popsFile, *configs;
-	bool_t               active;
-	enum fit_type        fit;
-	enum solution        initial_solution;
-	int                 *pt_index, *pt_count, Nelement, Nnuclei, Npf, Neqc, Nrt,
+	char          ID[MOLECULE_ID_WIDTH + 1], *popsFile, *configs;
+	bool_t        active;
+	enum fit_type fit;
+	enum solution initial_solution;
+	int          *pt_index, *pt_count, Nelement, Nnuclei, Npf, Neqc, Nrt,
 		charge, Nconfig, Nv, NJ, activeindex, index;
 	double         Ediss, Tmin, Tmax, weight, *pf_coef, *eqc_coef;
 	MolecularLine *mrt;

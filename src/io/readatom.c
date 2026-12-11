@@ -1104,7 +1104,7 @@ rh_status readAtomicModels(RHState *rh)
 			strcpy(atom->popsinFile, entry->populations_file);
 		}
 		RH_TRY_GOTO(result, failed, buildAtom(rh, atom, pa));
-		freeParsedAtom(rh, pa); /* built: what it parsed is the atom's now */
+		freeParsedAtom(rh, pa);                            /* built: what it parsed is the atom's now */
 		RH_TRY_GOTO(result, failed, atomZeeman(rh, atom)); /* the multiplets of the polarizable lines (Q-85 a3) */
 
 		/* --- Its arrays for the atmosphere, when one has been read

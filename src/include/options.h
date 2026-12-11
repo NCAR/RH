@@ -41,7 +41,7 @@ RH_NODISCARD rh_status optionsSetSynthesised(RHState *rh, const char *keyword, c
 const Keyword         *optionsFind(const RHState *rh, const char *keyword);
 RH_NODISCARD rh_status optionsFinish(RHState *rh);
 void                   optionsCopy(Options *dst, const Options *src);
-void optionsShow(const RHState *rh);
+void                   optionsShow(const RHState *rh);
 
 /* The address of the target of a keyword (and of its value) in an options object */
 

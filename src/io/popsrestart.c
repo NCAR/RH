@@ -103,9 +103,9 @@ rh_status rhReadPopsRestart(RHState *rh)
 		   is replaced. The data goes into the solver's record of the
 		   atom or molecule (the entry's index is the species' index) -- */
 
-	int           n;
-	SpeciesEntry *entry;
-	AtomState    *ast;
+	int            n;
+	SpeciesEntry  *entry;
+	AtomState     *ast;
 	MoleculeState *mst;
 
 	rhMakeSpeciesRecords(rh);

@@ -328,7 +328,7 @@ void freeRun(RHState *rh);
 
 uint64_t rhOptionsChecksum(const RHState *rh);
 uint64_t rhModelChecksum(const RHState *rh);
-void freeTables(void); /* what is left per process: the Jgas buffer of the calling thread */
+void     freeTables(void); /* what is left per process: the Jgas buffer of the calling thread */
 
 #endif /* !__STATE_H__ */
 

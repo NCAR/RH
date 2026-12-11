@@ -406,8 +406,8 @@ rh_status rhRestartRates(RHState *ray, const RHState *from)
 				from->atmos->Nspace != ray->atmos->Nspace)
 				return Fail(ray, RH_E_STATE, routineName, "The rates of atom %s of the main run do not fit the ray state",
 							atom->ID);
-			Nvalues               = 2 * ((size_t) atom->Nline + (size_t) atom->Ncont) * Nspace;
-			to                    = (double *) mallocOrAbort(Nvalues * sizeof(double));
+			Nvalues                               = 2 * ((size_t) atom->Nline + (size_t) atom->Ncont) * Nspace;
+			to                                    = (double *) mallocOrAbort(Nvalues * sizeof(double));
 			atomState(ray, atom)->radrate_restart = to;
 			for (kr = 0; kr < fa->Nline; kr++) {
 				memcpy(to, lineState(mstate, &fa->line[kr])->Rij, Nspace * sizeof(double));
