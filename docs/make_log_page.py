@@ -39,7 +39,7 @@ other than open, fixed or wontfix ("superseded by B-64") counts as the state
 of its issue. --sync-md also sets the date of "*Status on YYYY-MM-DD.*" when
 it changes anything. The rest of At a glance is prose, updated by hand.
 
-Status from GitHub: every log ID is an issue on dwijn/RH titled "[ID] ...",
+Status from GitHub: every log ID is an issue on NCAR/RH titled "[ID] ...",
 and the issue state is the authority for the status column. Unless
 --no-github is given, the states are fetched with `gh` and each status cell
 is set to fixed (closed as completed), wontfix (closed as not planned) or
@@ -125,7 +125,7 @@ SIDE_LABEL = "fixed-on-chrysalis"
 SIDE_ONLY = re.compile(r"(?i)\bfixed on chrysalis:\s*(#\d+(?:[^#;\n]*?(?:,|and)\s*#\d+)*)")
 
 
-def github_states(repo="dwijn/RH"):
+def github_states(repo="NCAR/RH"):
     """{ID: (status, [merged PR numbers])} from the issue states, or None if
     gh is unavailable. status is fixed (with the PRs that closed it),
     wontfix, open, or open-chrysalis (open, labelled fixed-on-chrysalis,
@@ -224,7 +224,7 @@ def apply_github(text, states):
         new, prs = states.get(m.group(1), (None, []))
         if new != "fixed" or not prs:
             continue
-        c[col] = " " + ", ".join(f"[#{p}](https://github.com/dwijn/RH/pull/{p})"
+        c[col] = " " + ", ".join(f"[#{p}](https://github.com/NCAR/RH/pull/{p})"
                                  for p in prs) + " "
         print(f"fixed here {m.group(1)}: — -> " + ", ".join(f"#{p}" for p in prs),
               file=sys.stderr)

@@ -28,8 +28,8 @@ import subprocess
 import sys
 import time
 
-REPO = "dwijn/RH"
-OWNER = "dwijn"
+REPO = "NCAR/RH"
+OWNER = "dwijn"  # the Project board is the user's; the repository moved to NCAR (2026-12-11)
 PROJECT = "RH modernization"
 LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "MODERNIZATION.md")
 LOG_URL = f"https://github.com/{REPO}/blob/modernize/docs/MODERNIZATION.md"
