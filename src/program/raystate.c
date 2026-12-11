@@ -77,27 +77,22 @@ static RHPopsRestart *copyPopsRestart(const RHPopsRestart *r)
 	return c;
 }
 
-/* --- The list of the main state, with its own copies of the strings, for
-	   an ACTIVE entry what a restart needs (OLD_POPULATIONS from the
-	   state), and the populations that a passive entry read from its file
-	   (the entry owns what it read, the atoms borrow it) -- ---------- */
+/* --- The list of a ray state's own options (a copy of the main state's):
+	   for an ACTIVE entry what a restart needs (OLD_POPULATIONS from the
+	   state), and the populations that the main state's entry read from its
+	   file dropped (rhRestartPops makes them: the entry owns what it
+	   reads, the atoms borrow it) -- ---------------------------------- */
 
-static void copySpeciesList(SpeciesList *to, const SpeciesList *from, bool_t fromState)
+static void patchSpeciesList(SpeciesList *list, bool_t fromState)
 {
 	int n;
 
-	to->count = from->count;
-	to->entry = (from->count > 0) ? (SpeciesEntry *) callocOrAbort(from->count, sizeof(SpeciesEntry)) : NULL;
-	for (n = 0; n < from->count; n++) {
-		const SpeciesEntry *f = &from->entry[n];
-		SpeciesEntry       *t = &to->entry[n];
+	for (n = 0; n < list->count; n++) {
+		SpeciesEntry *t = &list->entry[n];
 
-		*t                  = *f;
-		t->file             = copyString(f->file);
-		t->populations_file = copyString(f->populations_file);
-		t->radrate_file     = copyString(f->radrate_file);
-		t->restart          = NULL; /* rhRestartPops makes it */
-		if (fromState && f->active) {
+		freePopsRestart(t->restart);
+		t->restart = NULL; /* rhRestartPops makes it */
+		if (fromState && t->active) {
 			t->initial = OLD_POPULATIONS;
 			if (t->populations_file == NULL) t->populations_file = copyString(POPS_FROM_STATE);
 		}
@@ -107,127 +102,35 @@ static void copySpeciesList(SpeciesList *to, const SpeciesList *from, bool_t fro
 
 /* ------- begin -------------------------- copyOptions.c ----------- */
 
-/* --- The memory a keyword can point into: the blocks of a state (the
-	   state itself, and its model, atmosphere, solver and tables, which
-	   are blocks of their own since Q-85). A target is moved to the same
-	   offset in the same block of the ray state. The state comes last:
-	   the parts are looked for first -- ------------------------------ */
-
-typedef struct {
-	const char *from;
-	char       *to;
-	size_t      size;
-} Block;
-
-#define NBLOCKS 6
-
-static void addBlock(Block *b, int n, const void *from, void *to, size_t size)
-{
-	b[n].from = (const char *) from;
-	b[n].to   = (char *) to;
-	b[n].size = size;
-}
-
-static void stateBlocks(Block b[NBLOCKS], const RHState *mstate, RHState *ray)
-{
-	addBlock(b, 0, mstate->model, ray->model, sizeof(RHModel));
-	addBlock(b, 1, mstate->atmos, ray->atmos, sizeof(RHAtmos));
-	addBlock(b, 2, mstate->solver, ray->solver, sizeof(RHSolver));
-	addBlock(b, 3, mstate->tables, ray->tables, sizeof(RHTables));
-	addBlock(b, 4, mstate->options, ray->options, sizeof(Options));
-	addBlock(b, 5, mstate, ray, sizeof(RHState));
-}
-
-static char *retarget(const Block b[NBLOCKS], const void *pointer)
-{
-	const char *p = (const char *) pointer;
-	int         n;
-
-	for (n = 0; n < NBLOCKS; n++)
-		if (p >= b[n].from && p < b[n].from + b[n].size) return b[n].to + (p - b[n].from);
-	return NULL;
-}
-
-/* --- The options of the ray state: those of main, then the patches. The
-	   keyword table points into the state that owns it: its targets are
-	   shifted to the ray state, and the values of the targets are copied: the
-	   whole of model.input and the few that are not in it (all listed, and
-	   a keyword with another target is an error, so that a new one is
-	   not forgotten) -- ---------------------------------------------- */
-
-static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
-{
-	const char  routineName[] = "rhRayStateFrom";
-	const char *inputFrom     = (const char *) &mstate->options->input;
-	Block       blocks[NBLOCKS];
-	int         n;
-
-	stateBlocks(blocks, mstate, ray);
-
-	ray->options->input = mstate->options->input;
-
-	/* --- The target of the keyword outside model.input. The values
-		   derived from the options (the rays, H_LTE, the threads...) are
-		   made by optionsApply when the ray state is complete -- ----- */
-
-	ray->options->printCPU = mstate->options->printCPU;
-
-	for (n = 0; n < mstate->options->Nkeyword; n++) {
-		const char *p = (const char *) mstate->options->keyword[n].pointer;
-
-		if (retarget(blocks, p) == NULL)
-			return Fail(ray, RH_E_INTERNAL, routineName, "The target of keyword %s is not in the state",
-						mstate->options->keyword[n].keyword);
-		if (p >= inputFrom && p < inputFrom + sizeof(InputData)) continue;
-		if (p == (const char *) &mstate->options->printCPU) continue;
-		return Fail(ray, RH_E_INTERNAL, routineName,
-					"Keyword %s has a target that a ray state does not copy: add it to copyKeywordTargets (raystate.c)",
-					mstate->options->keyword[n].keyword);
-	}
-	return RH_OK;
-}
+/* --- The options of the ray state: a copy of those of main (optionsCopy:
+	   the table holds offsets, the lists and strings are copied), then
+	   the patches -- -------------------------------------------------- */
 
 static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptions *dir, enum RestartKind kind)
 {
 	const char   routineName[] = "rhRayStateFrom";
 	Options     *o             = ray->options;
 	const bool_t fromState     = (kind == RESTART_STATE);
-	Block        blocks[NBLOCKS];
 	int          n;
 
-	RH_TRY(copyKeywordTargets(ray, mstate));
-
-	/* --- The table of keywords: the values of main, the targets of the
-		   ray state -- ----------------------------------------------- */
-
-	*o = *mstate->options;
-	stateBlocks(blocks, mstate, ray);
-	for (n = 0; n < o->Nkeyword; n++) {
-		o->keyword[n].pointer = retarget(blocks, mstate->options->keyword[n].pointer);
-		if (o->keyword[n].pointer == NULL)
-			return Fail(ray, RH_E_INTERNAL, routineName, "The target of keyword %s is not in the state",
-						o->keyword[n].keyword);
-	}
-
-	o->outputRays.entry = NULL; /* the rays of the main run are not those of a ray (Q-80 b) */
-	o->outputRays.count = 0;
-	copySpeciesList(&o->atoms, &mstate->options->atoms, fromState);
-	copySpeciesList(&o->molecules, &mstate->options->molecules, fromState);
-	o->kurucz.file = o->kurucz.line = NULL;
 	if (mstate->options->kurucz.count > 0 && mstate->options->kurucz.file == NULL)
 		return Fail(ray, RH_E_STATE, routineName, "The main run has %d Kurucz line lists but no file names",
 					mstate->options->kurucz.count);
-	if (mstate->options->kurucz.count > 0) {
-		o->kurucz.file = (char **) callocOrAbort(mstate->options->kurucz.count, sizeof(char *));
-		if (mstate->options->kurucz.line != NULL) o->kurucz.line = (char **) callocOrAbort(mstate->options->kurucz.count, sizeof(char *));
-		for (n = 0; n < mstate->options->kurucz.count; n++) {
-			o->kurucz.file[n] = copyString(mstate->options->kurucz.file[n]);
-			if (o->kurucz.line != NULL) o->kurucz.line[n] = copyString(mstate->options->kurucz.line[n]);
-		}
-	}
+	optionsCopy(o, mstate->options);
+
+	/* --- The rays of the main run are not those of a ray (Q-80 b); the
+		   ray of the main run is replaced below -- -------------------- */
+
+	for (n = 0; n < o->outputRays.count; n++) free(o->outputRays.entry[n].wave_index);
+	free(o->outputRays.entry);
+	o->outputRays.entry = NULL;
+	o->outputRays.count = 0;
+	patchSpeciesList(&o->atoms, fromState);
+	patchSpeciesList(&o->molecules, fromState);
 
 	/* --- The ray: the direction and the wavelengths of dir -- ------- */
 
+	free(o->ray.wave_index);
 	o->ray            = *dir;
 	o->ray.wave_index = NULL;
 	RH_TRY(rayCheckCosines(ray, routineName, &o->ray)); /* the checks of ray.input, and the derived cosine */

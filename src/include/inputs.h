@@ -106,7 +106,7 @@ typedef struct {
 	char             keyword[MAX_KEYWORD_LENGTH], value[MAX_VALUE_LENGTH];
 	bool_t           set;
 	enum keywordtype type;
-	void            *pointer;
+	size_t           offset; /* of the target in Options (offsetof): the table holds no address, so that Options is relocatable */
 	rh_status (*setValue)(RHState *rh, char *value, void *pointer);
 } Keyword;
 

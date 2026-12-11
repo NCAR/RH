@@ -25,6 +25,9 @@
    optionsFinish: required keywords, the setters, defaults that depend
 	   on others, checks and unit conversions
    optionsShow: the table to stderr (--show-keywords)
+   optionsCopy: dst is a deep copy of src (the table, the lists, the strings the
+	   entries own, the rays); dst is empty or an object optionsFree can free
+   keywordTarget: the address of the target of a keyword in an options object
    optionsApply: the derived values (Q-85, part 2) from the finished options
    optionsFree: the lists of the options (species and Kurucz line lists,
 	   Q-72); optionsInit frees what an earlier read left, freeRun the
@@ -37,7 +40,20 @@ RH_NODISCARD rh_status optionsSetQuiet(RHState *rh, const char *keyword, const c
 RH_NODISCARD rh_status optionsSetSynthesised(RHState *rh, const char *keyword, const char *value);
 const Keyword         *optionsFind(const RHState *rh, const char *keyword);
 RH_NODISCARD rh_status optionsFinish(RHState *rh);
+void                   optionsCopy(Options *dst, const Options *src);
 void                   optionsShow(const RHState *rh);
+
+/* The address of the target of a keyword (and of its value) in an options object */
+
+static inline void *keywordTarget(Options *o, const Keyword *kw)
+{
+	return (char *) o + kw->offset;
+}
+
+static inline const void *keywordTargetConst(const Options *o, const Keyword *kw)
+{
+	return (const char *) o + kw->offset;
+}
 
 #endif /* !__OPTIONS_H__ */
 

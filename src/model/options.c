@@ -14,6 +14,7 @@
 	   keywords against each other. The file is read by readInput
 	   (src/io/readkeywords.c, rh_io), which calls them -- ------- */
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -58,208 +59,208 @@ static void   setKeywordValue(RHState *rh, const char *name, const char *value);
 void optionsInit(RHState *rh)
 {
 	Keyword theKeywords[] = {
-		{"ATMOS_FILE", "", FALSE, KEYWORD_REQUIRED, rh->options->input.atmos_input,
+		{"ATMOS_FILE", "", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.atmos_input),
 		 setcharValue},
-		{"ABUND_FILE", "", FALSE, KEYWORD_REQUIRED, rh->options->input.abund_input,
+		{"ABUND_FILE", "", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.abund_input),
 		 setcharValue},
 
-		{"NRAYS", "0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.Nrays, setintValue},
-		{"ANGLE_SET", "NO_SET", FALSE, KEYWORD_OPTIONAL, &rh->options->input.angleSet,
+		{"NRAYS", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.Nrays), setintValue},
+		{"ANGLE_SET", "NO_SET", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.angleSet),
 		 setAngleSet},
 
-		{"ATMOS_ITOP", "none", FALSE, KEYWORD_OPTIONAL, rh->options->input.Itop, setcharValue},
+		{"ATMOS_ITOP", "none", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.Itop), setcharValue},
 
-		{"WAVETABLE", "none", FALSE, KEYWORD_OPTIONAL, rh->options->input.wavetable_input,
+		{"WAVETABLE", "none", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.wavetable_input),
 		 setcharValue},
-		{"ATOMS_FILE", "", FALSE, KEYWORD_REQUIRED, rh->options->input.atoms_input,
+		{"ATOMS_FILE", "", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.atoms_input),
 		 setcharValue},
-		{"MOLECULES_FILE", "", FALSE, KEYWORD_REQUIRED, rh->options->input.molecules_input,
+		{"MOLECULES_FILE", "", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.molecules_input),
 		 setcharValue},
-		{"NON_ICE", "FALSE", FALSE, KEYWORD_OPTIONAL, &rh->options->input.NonICE,
+		{"NON_ICE", "FALSE", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.NonICE),
 		 setboolValue},
 
-		{"N_MAX_SCATTER", "5", FALSE, KEYWORD_OPTIONAL, &rh->options->input.NmaxScatter,
+		{"N_MAX_SCATTER", "5", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.NmaxScatter),
 		 setintValue},
 		/* --- Background scattering per wavelength (N-51) -- -- */
-		{"BACKGROUND_N_MAX_ITER", "50", FALSE, KEYWORD_DEFAULT, &rh->options->input.bg_NmaxIter,
+		{"BACKGROUND_N_MAX_ITER", "50", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.bg_NmaxIter),
 		 setintValue},
 		{"BACKGROUND_ITER_LIMIT", "0.0", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.bg_iterLimit, setdoubleValue},
-		{"BACKGROUND_ANDERSON_DEPTH", "3", FALSE, KEYWORD_DEFAULT, &rh->options->input.bg_depth,
+		 offsetof(Options, input.bg_iterLimit), setdoubleValue},
+		{"BACKGROUND_ANDERSON_DEPTH", "3", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.bg_depth),
 		 setintValue},
 		{"BACKGROUND_OPERATOR", "TRIDIAGONAL", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.bg_operator, setBgOperator},
+		 offsetof(Options, input.bg_operator), setBgOperator},
 		{"BACKGROUND_LINEAR_ALBEDO", "0.9", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.bg_linearAlbedo, setdoubleValue},
+		 offsetof(Options, input.bg_linearAlbedo), setdoubleValue},
 		{"BACKGROUND_LINEAR_TAU", "1.0", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.bg_linearTau, setdoubleValue},
+		 offsetof(Options, input.bg_linearTau), setdoubleValue},
 
-		{"I_SUM", "0", FALSE, KEYWORD_REQUIRED, &rh->options->input.isum, setintValue},
-		{"N_MAX_ITER", "", FALSE, KEYWORD_REQUIRED, &rh->options->input.NmaxIter,
+		{"I_SUM", "0", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.isum), setintValue},
+		{"N_MAX_ITER", "", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.NmaxIter),
 		 setintValue},
 		/* --- At least one of the two, see below (N-3) -- ---------- */
-		{"ITER_LIMIT", "0.0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.iterLimit,
+		{"ITER_LIMIT", "0.0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.iterLimit),
 		 setdoubleValue},
-		{"ERROR_LIMIT", "0.0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.errorLimit,
+		{"ERROR_LIMIT", "0.0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.errorLimit),
 		 setdoubleValue},
-		{"NG_DELAY", "0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.Ngdelay, setintValue},
-		{"NG_ORDER", "0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.Ngorder, setintValue},
-		{"NG_PERIOD", "1", FALSE, KEYWORD_OPTIONAL, &rh->options->input.Ngperiod,
+		{"NG_DELAY", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.Ngdelay), setintValue},
+		{"NG_ORDER", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.Ngorder), setintValue},
+		{"NG_PERIOD", "1", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.Ngperiod),
 		 setintValue},
-		{"NG_MOLECULES", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->options->input.accelerate_mols,
+		{"NG_MOLECULES", "FALSE", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.accelerate_mols),
 		 setboolValue},
-		{"COLL_RELAX_NSTEP", "0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.CR_Nstep,
+		{"COLL_RELAX_NSTEP", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.CR_Nstep),
 		 setintValue},
-		{"COLL_RELAX_FACTOR", "1.0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.CR_factor,
+		{"COLL_RELAX_FACTOR", "1.0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.CR_factor),
 		 setdoubleValue},
 
-		{"PRD_N_MAX_ITER", "3", FALSE, KEYWORD_OPTIONAL, &rh->options->input.PRD_NmaxIter,
+		{"PRD_N_MAX_ITER", "3", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_NmaxIter),
 		 setintValue},
-		{"PRD_ITER_LIMIT", "1.0E-2", FALSE, KEYWORD_OPTIONAL, &rh->options->input.PRDiterLimit,
+		{"PRD_ITER_LIMIT", "1.0E-2", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRDiterLimit),
 		 setdoubleValue},
-		{"PRD_DAMPING", "0.7", FALSE, KEYWORD_OPTIONAL, &rh->options->input.PRD_damping,
+		{"PRD_DAMPING", "0.7", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_damping),
 		 setdoubleValue},
-		{"PRD_NG_DELAY", "0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.PRD_Ngdelay,
+		{"PRD_NG_DELAY", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_Ngdelay),
 		 setintValue},
-		{"PRD_NG_ORDER", "0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.PRD_Ngorder,
+		{"PRD_NG_ORDER", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_Ngorder),
 		 setintValue},
-		{"PRD_NG_PERIOD", "1", FALSE, KEYWORD_OPTIONAL, &rh->options->input.PRD_Ngperiod,
+		{"PRD_NG_PERIOD", "1", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_Ngperiod),
 		 setintValue},
 		{"PRD_ANGLE_DEP", "FALSE", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.PRD_angle_dep, setPRDangle},
-		{"PRDH_LIMIT_MEM", "FALSE", FALSE, KEYWORD_OPTIONAL, &rh->options->input.prdh_limit_mem,
+		 offsetof(Options, input.PRD_angle_dep), setPRDangle},
+		{"PRDH_LIMIT_MEM", "FALSE", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.prdh_limit_mem),
 		 setboolValue},
-		{"XRD", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->options->input.XRD, setboolValue},
+		{"XRD", "FALSE", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.XRD), setboolValue},
 
-		{"J_FILE", "", FALSE, KEYWORD_REQUIRED, rh->options->input.JFile, setcharValue},
-		{"BACKGROUND_FILE", "", FALSE, KEYWORD_REQUIRED, rh->options->input.background_File,
+		{"J_FILE", "", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.JFile), setcharValue},
+		{"BACKGROUND_FILE", "", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.background_File),
 		 setcharValue},
 		{"BACKGROUND_RAY_FILE", "background.ray", FALSE,
-		 KEYWORD_OPTIONAL, rh->options->input.background_ray_File,
+		 KEYWORD_OPTIONAL, offsetof(Options, input.background_ray_File),
 		 setcharValue},
 		{"OLD_BACKGROUND", "FALSE", FALSE, KEYWORD_OPTIONAL,
-		 &rh->options->input.old_background, setboolValue},
+		 offsetof(Options, input.old_background), setboolValue},
 		{"BACKGROUND_DOUBLE", "FALSE", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.background_double, setboolValue},
-		{"STARTING_J", "", FALSE, KEYWORD_REQUIRED, &rh->options->input.startJ,
+		 offsetof(Options, input.background_double), setboolValue},
+		{"STARTING_J", "", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.startJ),
 		 setstartValue},
-		{"HYDROGEN_LTE", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->options->input.H_LTE,
+		{"HYDROGEN_LTE", "FALSE", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.H_LTE),
 		 setboolValue},
-		{"HYDROSTATIC", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->options->input.hydrostatic,
+		{"HYDROSTATIC", "FALSE", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.hydrostatic),
 		 setboolValue},
-		{"KURUCZ_DATA", "none", FALSE, KEYWORD_OPTIONAL, &rh->options->input.KuruczData,
+		{"KURUCZ_DATA", "none", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.KuruczData),
 		 setcharValue},
-		{"RLK_SCATTER", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->options->input.rlkscatter,
+		{"RLK_SCATTER", "FALSE", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.rlkscatter),
 		 setboolValue},
 		/* --- The paths of the physics tables have no default in the
 			   core (Q-74 a): "" is not named, and the front ends apply
 			   their own (dataLegacyDefaults, the TOML reader's data.dir)
 			   --                                     -------------- */
 		{"KURUCZ_PF_DATA", "", FALSE,
-		 KEYWORD_REQUIRED, &rh->options->input.pfData, setcharValue},
+		 KEYWORD_REQUIRED, offsetof(Options, input.pfData), setcharValue},
 		{"HMINUS_BF_DATA", "", FALSE,
-		 KEYWORD_DEFAULT, rh->options->input.HminusBfData, setcharValue},
+		 KEYWORD_DEFAULT, offsetof(Options, input.HminusBfData), setcharValue},
 		{"GAUNT_FF_DATA", "", FALSE, KEYWORD_DEFAULT,
-		 rh->options->input.GauntFfData, setcharValue},
-		{"SOLVE_NE", "NONE", FALSE, KEYWORD_DEFAULT, &rh->options->input.solve_ne,
+		 offsetof(Options, input.GauntFfData), setcharValue},
+		{"SOLVE_NE", "NONE", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.solve_ne),
 		 setnesolution},
 		/* --- ANDERSON in every geometry (S-10, S-11) -- -- */
-		{"SOLVER", "ANDERSON", FALSE, KEYWORD_DEFAULT, &rh->options->input.solver, setsolver},
-		{"ANDERSON_DEPTH", "10", FALSE, KEYWORD_DEFAULT, &rh->options->input.Anderson_depth,
+		{"SOLVER", "ANDERSON", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.solver), setsolver},
+		{"ANDERSON_DEPTH", "10", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.Anderson_depth),
 		 setintValue},
-		{"ANDERSON_DELAY", "2", FALSE, KEYWORD_DEFAULT, &rh->options->input.Anderson_delay,
+		{"ANDERSON_DELAY", "2", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.Anderson_delay),
 		 setintValue},
 		{"ANDERSON_COND_MAX", "1.0E+08", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.Anderson_cond_max, setdoubleValue},
+		 offsetof(Options, input.Anderson_cond_max), setdoubleValue},
 		{"ANDERSON_SAFEGUARD", "1.0", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.Anderson_safeguard, setdoubleValue},
+		 offsetof(Options, input.Anderson_safeguard), setdoubleValue},
 		{"ANDERSON_SAFEGUARD_WINDOW", "10", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.Anderson_safeguard_window, setintValue},
+		 offsetof(Options, input.Anderson_safeguard_window), setintValue},
 		{"ANDERSON_VARIABLES", "LOG", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.Anderson_variables, setSolverVariables},
+		 offsetof(Options, input.Anderson_variables), setSolverVariables},
 		{"ANDERSON_COEFFICIENTS", "GLOBAL", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.Anderson_coefficients, setAndersonCoefficients},
+		 offsetof(Options, input.Anderson_coefficients), setAndersonCoefficients},
 		/* --- POPULATIONS_RHO in 2-D and 3-D, set below (S-11) -- */
 		{"ANDERSON_EXTRAPOLATE", "ALL", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.Anderson_extrapolate, setAndersonExtrapolate},
-		{"NEWTON_NOISE", "1.0E-10", FALSE, KEYWORD_DEFAULT, &rh->options->input.Newton_noise,
+		 offsetof(Options, input.Anderson_extrapolate), setAndersonExtrapolate},
+		{"NEWTON_NOISE", "1.0E-10", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.Newton_noise),
 		 setdoubleValue},
 		{"NEWTON_KRYLOV_MAX", "20", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.Newton_krylov_max, setintValue},
-		{"NEWTON_ETA_MAX", "0.9", FALSE, KEYWORD_DEFAULT, &rh->options->input.Newton_eta_max,
+		 offsetof(Options, input.Newton_krylov_max), setintValue},
+		{"NEWTON_ETA_MAX", "0.9", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.Newton_eta_max),
 		 setdoubleValue},
 		{"NEWTON_VARIABLES", "LOG", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.Newton_variables, setSolverVariables},
-		{"OPACITY_FUDGE", "none", FALSE, KEYWORD_OPTIONAL, &rh->options->input.fudgeData,
+		 offsetof(Options, input.Newton_variables), setSolverVariables},
+		{"OPACITY_FUDGE", "none", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.fudgeData),
 		 setcharValue},
-		{"METALLICITY", "0.0", FALSE, KEYWORD_DEFAULT, &rh->options->input.metallicity,
+		{"METALLICITY", "0.0", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.metallicity),
 		 setdoubleValue},
 
-		{"ATMOS_OUTPUT", "atmos.out", FALSE, KEYWORD_DEFAULT, rh->options->input.atmos_output,
+		{"ATMOS_OUTPUT", "atmos.out", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.atmos_output),
 		 setcharValue},
 		{"GEOMETRY_OUTPUT", "geometry.out", FALSE, KEYWORD_OPTIONAL,
-		 rh->options->input.geometry_output, setcharValue},
+		 offsetof(Options, input.geometry_output), setcharValue},
 		{"SPECTRUM_OUTPUT", "spectrum.out", FALSE, KEYWORD_DEFAULT,
-		 rh->options->input.spectrum_output, setcharValue},
-		{"OPACITY_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->options->input.opac_output,
+		 offsetof(Options, input.spectrum_output), setcharValue},
+		{"OPACITY_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.opac_output),
 		 setcharValue},
-		{"RADRATE_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->options->input.radrateFile,
+		{"RADRATE_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.radrateFile),
 		 setcharValue},
-		{"COLLRATE_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->options->input.collrateFile,
+		{"COLLRATE_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.collrateFile),
 		 setcharValue},
-		{"DAMPING_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->options->input.dampingFile,
+		{"DAMPING_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.dampingFile),
 		 setcharValue},
-		{"COOLING_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->options->input.coolingFile,
+		{"COOLING_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.coolingFile),
 		 setcharValue},
 
-		{"VMICRO_CHAR", "", FALSE, KEYWORD_REQUIRED, &rh->options->input.vmicro_char,
+		{"VMICRO_CHAR", "", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.vmicro_char),
 		 setdoubleValue},
-		{"VMACRO_TRESH", "0.0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.vmacro_tresh,
+		{"VMACRO_TRESH", "0.0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.vmacro_tresh),
 		 setdoubleValue},
-		{"LAMBDA_REF", "500.0", FALSE, KEYWORD_DEFAULT, &rh->options->input.lambda_ref,
+		{"LAMBDA_REF", "500.0", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.lambda_ref),
 		 setdoubleValue},
-		{"VACUUM_TO_AIR", "0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.vacuum_to_air,
+		{"VACUUM_TO_AIR", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.vacuum_to_air),
 		 setboolValue},
 
 		/* --- Magnetic field related inputs go here --     ------------- */
 
-		{"STOKES_INPUT", "none", FALSE, KEYWORD_OPTIONAL, rh->options->input.Stokes_input,
+		{"STOKES_INPUT", "none", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.Stokes_input),
 		 setcharValue},
-		{"B_STRENGTH_CHAR", "0.0", FALSE, KEYWORD_DEFAULT, &rh->options->input.B_char,
+		{"B_STRENGTH_CHAR", "0.0", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.B_char),
 		 setdoubleValue},
 		{"STOKES_MODE", "NO_STOKES", FALSE, KEYWORD_OPTIONAL,
-		 &rh->options->input.StokesMode, setStokesMode},
+		 offsetof(Options, input.StokesMode), setStokesMode},
 		{"MAGNETO_OPTICAL", "TRUE", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.magneto_optical, setboolValue},
+		 offsetof(Options, input.magneto_optical), setboolValue},
 		{"BACKGROUND_POLARIZATION", "FALSE", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.backgr_pol, setboolValue},
+		 offsetof(Options, input.backgr_pol), setboolValue},
 		{"RLK_EXPLICIT", "FALSE", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.RLK_explicit, setboolValue},
+		 offsetof(Options, input.RLK_explicit), setboolValue},
 
 		{"XDR_ENDIAN", "TRUE", FALSE, KEYWORD_OPTIONAL,
-		 &rh->options->input.xdr_endian, setboolValue},
+		 offsetof(Options, input.xdr_endian), setboolValue},
 
 		{"S_INTERPOLATION", "S_BEZIER3", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.S_interpolation, set_S_Interpolation},
+		 offsetof(Options, input.S_interpolation), set_S_Interpolation},
 		{"S_INTERPOLATION_STOKES", "DELO_BEZIER3", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.S_interpolation_stokes, set_S_interpolation_stokes},
+		 offsetof(Options, input.S_interpolation_stokes), set_S_interpolation_stokes},
 		{"S_INTERPOLATION_LONGCHAR", "S_LINEAR", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.S_interpolation_longchar, set_S_interpolation_longchar},
+		 offsetof(Options, input.S_interpolation_longchar), set_S_interpolation_longchar},
 
 		{"INTERPOLATE_2D", "BEZIER_2D", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.interpolate_2D, setInterpolate_2D},
+		 offsetof(Options, input.interpolate_2D), setInterpolate_2D},
 		{"INTERPOLATE_3D", "BICUBIC_3D", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.interpolate_3D, setInterpolate_3D},
+		 offsetof(Options, input.interpolate_3D), setInterpolate_3D},
 
-		{"PRINT_CPU", "0", FALSE, KEYWORD_OPTIONAL, &rh->options->printCPU,
+		{"PRINT_CPU", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, printCPU),
 		 setboolValue},
-		{"N_THREADS", "0", FALSE, KEYWORD_OPTIONAL, &rh->options->input.Nthreads,
+		{"N_THREADS", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.Nthreads),
 		 setThreadValue},
 
-		{"LIMIT_MEMORY", "FALSE", FALSE, KEYWORD_DEFAULT, &rh->options->input.limit_memory,
+		{"LIMIT_MEMORY", "FALSE", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.limit_memory),
 		 setboolValue},
 		{"ALLOW_PASSIVE_BB", "TRUE", FALSE, KEYWORD_DEFAULT,
-		 &rh->options->input.allow_passive_bb, setboolValue}};
+		 offsetof(Options, input.allow_passive_bb), setboolValue}};
 
 	_Static_assert(sizeof(theKeywords) / sizeof(theKeywords[0]) <= RH_N_OPTIONS,
 				   "RH_N_OPTIONS (inputs.h) is too small for the keyword table");
@@ -321,6 +322,100 @@ void optionsFree(Options *o)
 	o->outputRays.count = 0;
 }
 /* ------- end ---------------------------- optionsFree ------------- */
+
+/* ------- begin -------------------------- optionsCopy ------------- */
+
+/* --- A deep copy (Q-85, part 2): the table holds offsets, so the
+	   struct copy of dst is valid as it is; what src owns through
+	   pointers is copied: the entries of the species lists (the strings
+	   and the populations of an earlier run), the Kurucz list, the
+	   wavelength indices of the ray and of the rays of the output -- */
+
+static char *copyText(const char *s)
+{
+	char *c;
+
+	if (s == NULL) return NULL;
+	c = (char *) mallocOrAbort(strlen(s) + 1);
+	strcpy(c, s);
+	return c;
+}
+
+static int *copyIndices(const int *w, int N)
+{
+	int *c;
+
+	if (w == NULL || N <= 0) return NULL;
+	c = (int *) mallocOrAbort((size_t) N * sizeof(int));
+	memcpy(c, w, (size_t) N * sizeof(int));
+	return c;
+}
+
+static RHPopsRestart *copyRestart(const RHPopsRestart *r)
+{
+	RHPopsRestart *c;
+
+	if (r == NULL) return NULL;
+	c          = (RHPopsRestart *) callocOrAbort(1, sizeof(RHPopsRestart));
+	c->atmosID = copyText(r->atmosID);
+	c->Nlevel  = r->Nlevel;
+	c->Nspace  = r->Nspace;
+	if (r->n != NULL) {
+		size_t Npop = (size_t) r->Nlevel * (size_t) r->Nspace;
+
+		c->n = (double *) mallocOrAbort(Npop * sizeof(double));
+		memcpy(c->n, r->n, Npop * sizeof(double));
+	}
+	return c;
+}
+
+static void copySpecies(SpeciesList *to, const SpeciesList *from)
+{
+	int n;
+
+	to->entry = (from->count > 0) ? (SpeciesEntry *) callocOrAbort((size_t) from->count, sizeof(SpeciesEntry)) : NULL;
+	to->count = (from->count > 0) ? from->count : 0;
+	for (n = 0; n < to->count; n++) {
+		const SpeciesEntry *f = &from->entry[n];
+		SpeciesEntry       *t = &to->entry[n];
+
+		*t                  = *f;
+		t->file             = copyText(f->file);
+		t->populations_file = copyText(f->populations_file);
+		t->radrate_file     = copyText(f->radrate_file);
+		t->restart          = copyRestart(f->restart);
+	}
+}
+
+void optionsCopy(Options *dst, const Options *src)
+{
+	int n;
+
+	RH_ASSERT(NULL, dst != src, "optionsCopy", "an options object is copied to itself");
+	optionsFree(dst);
+	*dst = *src;
+	copySpecies(&dst->atoms, &src->atoms);
+	copySpecies(&dst->molecules, &src->molecules);
+	dst->kurucz.file = dst->kurucz.line = NULL;
+	if (src->kurucz.count > 0) {
+		if (src->kurucz.file != NULL) dst->kurucz.file = (char **) callocOrAbort((size_t) src->kurucz.count, sizeof(char *));
+		if (src->kurucz.line != NULL) dst->kurucz.line = (char **) callocOrAbort((size_t) src->kurucz.count, sizeof(char *));
+		for (n = 0; n < src->kurucz.count; n++) {
+			if (dst->kurucz.file != NULL) dst->kurucz.file[n] = copyText(src->kurucz.file[n]);
+			if (dst->kurucz.line != NULL) dst->kurucz.line[n] = copyText(src->kurucz.line[n]);
+		}
+	} else
+		dst->kurucz.count = 0;
+	dst->ray.wave_index   = copyIndices(src->ray.wave_index, src->ray.Nspect);
+	dst->outputRays.entry = (src->outputRays.count > 0)
+								? (RayOptions *) callocOrAbort((size_t) src->outputRays.count, sizeof(RayOptions))
+								: NULL;
+	for (n = 0; n < src->outputRays.count; n++) {
+		dst->outputRays.entry[n]            = src->outputRays.entry[n];
+		dst->outputRays.entry[n].wave_index = copyIndices(src->outputRays.entry[n].wave_index, src->outputRays.entry[n].Nspect);
+	}
+}
+/* ------- end ---------------------------- optionsCopy ------------- */
 
 /* ------- begin -------------------------- optionsSet -------------- */
 
@@ -412,7 +507,8 @@ rh_status optionsFinish(RHState *rh)
 			return Fail(rh, RH_E_INPUT, "readValues", "Missing input value for required keyword %s",
 						theKeywords[n].keyword);
 		}
-		RH_TRY((*theKeywords[n].setValue)(rh, theKeywords[n].value, theKeywords[n].pointer));
+		RH_TRY((*theKeywords[n].setValue)(rh, theKeywords[n].value,
+										  keywordTarget(rh->options, &theKeywords[n])));
 	}
 
 	/* --- LIMIT_MEMORY is gone (Q-76 a): J and the line profiles are

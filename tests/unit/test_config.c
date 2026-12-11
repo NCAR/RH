@@ -21,6 +21,7 @@
 		  readInput (and the file is closed).
 	   --                                              -------------- */
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -298,15 +299,46 @@ static void testOptionsObject(void)
 		  "readInput: N_MAX_SCATTER of the first file is left in the second");
 	remove(path);
 
-	/* --- The pointers are into this rh --                 ---------- */
+	/* --- The targets are offsets into the options -- ---------------- */
 
 	k = findKeyword("ITER_LIMIT");
-	CHECK(k != NULL && k->pointer == &rh->options->input.iterLimit, "ITER_LIMIT does not point into rh");
+	CHECK(k != NULL && k->offset == offsetof(Options, input.iterLimit) &&
+			  keywordTarget(rh->options, k) == &rh->options->input.iterLimit,
+		  "ITER_LIMIT does not point into the options");
 	k = findKeyword("ATMOS_FILE");
-	CHECK(k != NULL && k->pointer == rh->options->input.atmos_input,
-		  "ATMOS_FILE does not point into rh");
+	CHECK(k != NULL && k->offset == offsetof(Options, input.atmos_input) &&
+			  keywordTarget(rh->options, k) == rh->options->input.atmos_input,
+		  "ATMOS_FILE does not point into the options");
+	k = findKeyword("N_THREADS");
+	CHECK(k != NULL && keywordTarget(rh->options, k) == &rh->options->input.Nthreads,
+		  "N_THREADS does not point into the options");
 	k = findKeyword("PRINT_CPU");
 	CHECK(k != NULL, "PRINT_CPU is not a keyword (it stays, as a no-op that warns, Q-79)");
+
+	/* --- optionsCopy is a deep copy that is valid where it lies (Q-85) --- */
+
+	{
+		Options *copy = (Options *) calloc(1, sizeof(Options));
+		int      n;
+
+		rh->options->atoms.count         = 1;
+		rh->options->atoms.entry         = (SpeciesEntry *) calloc(1, sizeof(SpeciesEntry));
+		rh->options->atoms.entry[0].file = strdup("H.atom");
+		optionsCopy(copy, rh->options);
+		CHECK(copy->finished && copy->Nkeyword == rh->options->Nkeyword &&
+				  copy->input.iterLimit == rh->options->input.iterLimit,
+			  "optionsCopy: the values are not those of the source");
+		CHECK(copy->atoms.count == 1 && copy->atoms.entry != rh->options->atoms.entry &&
+				  copy->atoms.entry[0].file != rh->options->atoms.entry[0].file &&
+				  !strcmp(copy->atoms.entry[0].file, "H.atom"),
+			  "optionsCopy: the species list is not a deep copy");
+		for (n = 0; n < copy->Nkeyword; n++)
+			CHECK(keywordTarget(copy, &copy->keyword[n]) != keywordTarget(rh->options, &rh->options->keyword[n]),
+				  "optionsCopy: the target of %s is the source's", copy->keyword[n].keyword);
+		optionsFree(copy);
+		free(copy);
+		optionsFree(rh->options);
+	}
 	ClearError(rh);
 }
 
