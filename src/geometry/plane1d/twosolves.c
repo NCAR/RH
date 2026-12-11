@@ -456,6 +456,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
+	ExitOnError(rh, buildBackgroundLines(rh));
 	prepareAtmosphere(rh);
 	solveAndWrite(rh, run);
 	atmosReaderClose(&reader);

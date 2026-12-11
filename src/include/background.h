@@ -94,7 +94,20 @@ RH_NODISCARD rh_status rhAttachAnalysisWriter(struct RHState *rh);
 
 /* --- rh->solver->background (background.c): the ne solves so far (with
 	   SOLVE_NE = ITERATION the first starts from scratch). Whether the
-	   Kurucz lines have been read is rh->model->kurucz.rlk_read -- - */
+	   Kurucz lines have been read is rh->model->kurucz.rlk_read: the
+	   model build reads them (buildBackgroundLines), no Background() does -- */
+
+/* --- rh->solver->background.rlk_tab (kurucz.c; Q-85 a3: the solver's, they
+	   are per atmosphere): per-point tables that depend only on
+	   the atmosphere, the element or the ionization stage, and not on
+	   wavelength. They are filled by rlk_prepare, are read-only
+	   afterwards, and are released by rlk_cleanup -- -------------- */
+
+typedef struct {
+	double ***lnU;    /* [element][stage][k], only for (element, stage) used */
+	double  **vbroad; /* [element][k], only for elements used                */
+	double   *T03;    /* [k], pow(T, 0.3), only if Unsold lines are present  */
+} RLK_Tables;
 
 typedef struct {
 	int ne_iter;
@@ -115,22 +128,12 @@ typedef struct {
 	flags   *backgrflags;
 	int     *backgrrecno;
 	RHStore *store;
+
+	RLK_Tables rlk_tab; /* of the Kurucz lines, made and freed by every Background() */
 } BackgroundState;
 
-/* --- rh->model->kurucz (kurucz.c): per-point tables that depend only on
-	   the atmosphere, the element or the ionization stage, and not on
-	   wavelength. They are filled by rlk_prepare, are read-only
-	   afterwards, and are released by rlk_cleanup -- -------------- */
-
 typedef struct {
-	double ***lnU;    /* [element][stage][k], only for (element, stage) used */
-	double  **vbroad; /* [element][k], only for elements used                */
-	double   *T03;    /* [k], pow(T, 0.3), only if Unsold lines are present  */
-} RLK_Tables;
-
-typedef struct {
-	RLK_Tables rlk_tab;
-	bool_t     rlk_read; /* the Kurucz lines have been read (Q-64, Q-68) */
+	bool_t rlk_read; /* the Kurucz lines have been read (Q-64, Q-68, Q-85 a3) */
 } KuruczState;
 
 /* --- rh->solver->hydrogen (hydrogen.c): per depth point, the fractional
@@ -172,6 +175,8 @@ RH_NODISCARD rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t t
 									   double *chip_c, int *Nwritten);
 
 RH_NODISCARD rh_status readKuruczLines(RHState *rh);
+RH_NODISCARD rh_status readKurucz(RHState *rh);
+RH_NODISCARD rh_status buildBackgroundLines(RHState *rh);
 int                    rlk_ascend(const void *v1, const void *v2);
 void                   rlk_locate(int N, RLK_Line *lines, double lambda, int *low);
 RH_NODISCARD rh_status rlk_prepare(RHState *rh);

@@ -370,6 +370,42 @@ failed:
 }
 /* ------- end ---------------------------- readKuruczLines.c ------- */
 
+/* ------- begin -------------------------- readKurucz.c ------------- */
+
+rh_status readKurucz(RHState *rh)
+{
+	register int n;
+
+	RLK_Line *rlk;
+	Element  *element;
+
+	/* --- The Kurucz lines of the model (Q-85 a3: a step of the model
+		   build, after the abundances and the grid flags, no longer the
+		   first Background()): read from the files, sorted by wavelength,
+		   and the Zeeman multiplets of the polarizable lines that
+		   rlk_opacity uses (the lines of an element and stage with
+		   abundance and a stage above them), made once, with what they
+		   depend on: the levels. Once per model -- ---------------- */
+
+	if (rh->model->kurucz.rlk_read) return RH_OK;
+	rh->model->Nrlk = 0;
+	RH_TRY(readKuruczLines(rh));
+	if (rh->model->Nrlk > 0) qsort(rh->model->rlk_lines, rh->model->Nrlk, sizeof(RLK_Line), rlk_ascend);
+
+	for (n = 0; n < rh->model->Nrlk; n++) {
+		rlk     = &rh->model->rlk_lines[n];
+		element = &rh->model->elements[rlk->pt_index - 1];
+
+		/* --- Same condition as in rlk_opacity --       -------------- */
+
+		if (!((rlk->stage < element->Nstage - 1) && element->abundance_set)) continue;
+		if (rlk->polarizable && rlk->zm == NULL) RH_TRY(RLKZeeman(rh, rlk));
+	}
+	rh->model->kurucz.rlk_read = TRUE;
+	return RH_OK;
+}
+/* ------- end ---------------------------- readKurucz.c ------------- */
+
 /* ------- begin -------------------------- rlk_ascend.c ------------ */
 
 int rlk_ascend(const void *v1, const void *v2)
@@ -471,9 +507,9 @@ rh_status rlk_prepare(RHState *rh)
 		   are only allocated for the (element, stage) combinations
 		   that occur in the line list. --              -------------- */
 
-	rh->model->kurucz.rlk_tab.lnU    = (double ***) callocOrAbort(Nelem, sizeof(double **));
-	rh->model->kurucz.rlk_tab.vbroad = (double **) callocOrAbort(Nelem, sizeof(double *));
-	rh->model->kurucz.rlk_tab.T03    = NULL;
+	rh->solver->background.rlk_tab.lnU    = (double ***) callocOrAbort(Nelem, sizeof(double **));
+	rh->solver->background.rlk_tab.vbroad = (double **) callocOrAbort(Nelem, sizeof(double *));
+	rh->solver->background.rlk_tab.T03    = NULL;
 
 	for (n = 0; n < rh->model->Nrlk; n++) {
 		rlk     = &rh->model->rlk_lines[n];
@@ -493,32 +529,30 @@ rh_status rlk_prepare(RHState *rh)
 			elementState(rh, element)->n_generation = rh->atmos->generation;
 			RH_TRY(LTEpops_elem(rh, element));
 		}
-		if (rlk->polarizable && rlk->zm == NULL) RH_TRY(RLKZeeman(rh, rlk));
-
-		if (rh->model->kurucz.rlk_tab.lnU[rlk->pt_index - 1] == NULL)
-			rh->model->kurucz.rlk_tab.lnU[rlk->pt_index - 1] =
+		if (rh->solver->background.rlk_tab.lnU[rlk->pt_index - 1] == NULL)
+			rh->solver->background.rlk_tab.lnU[rlk->pt_index - 1] =
 				(double **) callocOrAbort(element->Nstage, sizeof(double *));
 
-		if (rh->model->kurucz.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage] == NULL) {
+		if (rh->solver->background.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage] == NULL) {
 			double *pf = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 			Linear(rh->model->Npf, rh->model->Tpf, element->pf[rlk->stage],
 				   rh->atmos->Nspace, rh->atmos->T, pf, hunt = TRUE);
-			rh->model->kurucz.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage] = pf;
+			rh->solver->background.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage] = pf;
 		}
-		if (rh->model->kurucz.rlk_tab.vbroad[rlk->pt_index - 1] == NULL) {
+		if (rh->solver->background.rlk_tab.vbroad[rlk->pt_index - 1] == NULL) {
 			double *vb = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
 			vtherm = 2.0 * KBOLTZMANN / (AMU * element->weight);
 			for (k = 0; k < rh->atmos->Nspace; k++)
 				vb[k] = sqrt(vtherm * rh->atmos->T[k] + SQ(rh->atmos->vturb[k]));
-			rh->model->kurucz.rlk_tab.vbroad[rlk->pt_index - 1] = vb;
+			rh->solver->background.rlk_tab.vbroad[rlk->pt_index - 1] = vb;
 		}
 		if (rlk->Grad && rlk->vdwaals == UNSOLD) unsold = TRUE;
 	}
 	if (unsold) {
-		rh->model->kurucz.rlk_tab.T03 = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		rh->solver->background.rlk_tab.T03 = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 		for (k = 0; k < rh->atmos->Nspace; k++)
-			rh->model->kurucz.rlk_tab.T03[k] = pow(rh->atmos->T[k], 0.3);
+			rh->solver->background.rlk_tab.T03[k] = pow(rh->atmos->T[k], 0.3);
 	}
 	return RH_OK;
 }
@@ -534,25 +568,25 @@ void rlk_cleanup(RHState *rh)
 		   given entries for stages below the highest one, so the
 		   Nstage of each element bounds the scan. --  -------------- */
 
-	if (rh->model->kurucz.rlk_tab.lnU != NULL) {
+	if (rh->solver->background.rlk_tab.lnU != NULL) {
 		for (n = 0; n < rh->model->Nelem; n++) {
-			if (rh->model->kurucz.rlk_tab.lnU[n] != NULL) {
+			if (rh->solver->background.rlk_tab.lnU[n] != NULL) {
 				for (i = 0; i < rh->model->elements[n].Nstage; i++)
-					free(rh->model->kurucz.rlk_tab.lnU[n][i]);
-				free(rh->model->kurucz.rlk_tab.lnU[n]);
+					free(rh->solver->background.rlk_tab.lnU[n][i]);
+				free(rh->solver->background.rlk_tab.lnU[n]);
 			}
 		}
-		free(rh->model->kurucz.rlk_tab.lnU);
+		free(rh->solver->background.rlk_tab.lnU);
 	}
-	if (rh->model->kurucz.rlk_tab.vbroad != NULL) {
-		for (n = 0; n < rh->model->Nelem; n++) free(rh->model->kurucz.rlk_tab.vbroad[n]);
-		free(rh->model->kurucz.rlk_tab.vbroad);
+	if (rh->solver->background.rlk_tab.vbroad != NULL) {
+		for (n = 0; n < rh->model->Nelem; n++) free(rh->solver->background.rlk_tab.vbroad[n]);
+		free(rh->solver->background.rlk_tab.vbroad);
 	}
-	free(rh->model->kurucz.rlk_tab.T03);
+	free(rh->solver->background.rlk_tab.T03);
 
-	rh->model->kurucz.rlk_tab.lnU    = NULL;
-	rh->model->kurucz.rlk_tab.vbroad = NULL;
-	rh->model->kurucz.rlk_tab.T03    = NULL;
+	rh->solver->background.rlk_tab.lnU    = NULL;
+	rh->solver->background.rlk_tab.vbroad = NULL;
+	rh->solver->background.rlk_tab.T03    = NULL;
 }
 /* ------- end ---------------------------- rlk_cleanup.c ---------- */
 
@@ -709,7 +743,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 
 				/* --- Tables set up in rlk_prepare --   -------------- */
 
-				pf = rh->model->kurucz.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage];
+				pf = rh->solver->background.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage];
 
 				for (k = 0; k < rh->atmos->Nspace; k++) {
 					phi = RLKProfile(rh, rlk, k, mu, to_obs, lambda,
@@ -779,7 +813,7 @@ double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
 	/* --- Returns the normalized profile for a Kurucz line
 		   and calculates the Stokes profile components if necessary -- */
 
-	vbroad = rh->model->kurucz.rlk_tab.vbroad[rlk->pt_index - 1][k];
+	vbroad = rh->solver->background.rlk_tab.vbroad[rlk->pt_index - 1][k];
 
 	v = (lambda / rlk->lambda0 - 1.0) * CLIGHT / vbroad;
 	if (rh->atmos->moving) {
@@ -793,7 +827,7 @@ double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
 	if (rlk->Grad) {
 		switch (rlk->vdwaals) {
 		case UNSOLD:
-			GvdW = rlk->cross * rh->model->kurucz.rlk_tab.T03[k];
+			GvdW = rlk->cross * rh->solver->background.rlk_tab.T03[k];
 			break;
 
 		case BARKLEM:

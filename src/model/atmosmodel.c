@@ -253,7 +253,6 @@ void freeModel(RHState *rh)
 	rh->model->rlk_lines       = NULL;
 	rh->model->Nrlk            = 0;
 	rh->model->kurucz.rlk_read = FALSE;
-	rlk_cleanup(rh); /* the per-point tables of the Kurucz lines */
 
 	if (rh->model->elements != NULL) {
 		for (n = 0; n < rh->model->Nelem; n++) {

@@ -136,6 +136,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
+	ExitOnError(rh, buildBackgroundLines(rh));
 	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
 	ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
 	ExitOnError(rh, gp->convert_scales(rh, rh->solver->geometry));

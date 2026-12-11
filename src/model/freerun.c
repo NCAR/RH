@@ -186,6 +186,8 @@ static void freeSpeciesRecords(RHState *rh)
 
 void freeSolver(RHState *rh)
 {
+	rlk_cleanup(rh); /* the per-point tables of the Kurucz lines, if a failed Background() left them */
+
 	/* --- Radiation field and its files --          -------------- */
 
 	releaseJ(rh);

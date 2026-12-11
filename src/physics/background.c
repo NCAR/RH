@@ -788,17 +788,14 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 
 	He = (rh->model->elements[1].model) ? rh->model->elements[1].model : NULL;
 
-	/* --- Read background files from Kurucz data file. The list does
-		   not depend on the atmosphere: when Background() is called
-		   again it is kept from the first call (B-39) -- -------------- */
+	/* --- The Kurucz lines are read by the model build
+		   (buildBackgroundLines): a program that did not call it
+		   would silently have none -- ----------------------------- */
 
-	if (!rh->model->kurucz.rlk_read) {
-		rh->model->Nrlk = 0;
-		RH_TRY_GOTO(result, failed, readKuruczLines(rh));
-		if (rh->model->Nrlk > 0) {
-			qsort(rh->model->rlk_lines, rh->model->Nrlk, sizeof(RLK_Line), rlk_ascend);
-		}
-		rh->model->kurucz.rlk_read = TRUE;
+	if (rh->options->kurucz.named && !rh->model->kurucz.rlk_read) {
+		result = Fail(rh, RH_E_STATE, routineName, "The Kurucz lines were not read: the model build reads"
+												   " them (buildBackgroundLines, after SortLambda)");
+		goto failed;
 	}
 	/* --- Allocate memory for the boolean array that stores whether
 		   a wavelength overlaps with a Bound-Bound transition in the
@@ -1032,6 +1029,21 @@ rh_status Background(RHState *rh, bool_t analyze, bool_t equilibria_only)
 }
 /* ------- end ---------------------------- Background.c ------------ */
 
+/* ------- begin -------------------------- buildBackgroundLines.c - */
+
+rh_status buildBackgroundLines(RHState *rh)
+{
+	/* --- The lines of the background that belong to the model (Q-85
+		   a3), built once after the wavelength grid: the Kurucz lines
+		   and the Zeeman multiplets of the polarizable lines of the
+		   passive molecules (they need the spectrum range). The
+		   background itself only reads them -- ------------------- */
+
+	RH_TRY(readKurucz(rh));
+	return molecularZeeman(rh);
+}
+/* ------- end ---------------------------- buildBackgroundLines.c - */
+
 /* ------- begin -------------------------- backgroundPrepare.c ----- */
 
 rh_status backgroundPrepare(RHState *rh)
@@ -1045,7 +1057,6 @@ rh_status backgroundPrepare(RHState *rh)
 
 	RH_TRY(hydrogenPrepare(rh));
 	RH_TRY(metalPrepare(rh));
-	RH_TRY(molecularPrepare(rh));
 
 	/* --- Rayleigh scattering by H and He needs their ground level in
 		   the neutral stage --                          -------------- */

@@ -231,6 +231,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
 	RH_TRY(SortLambda(rh));
+	RH_TRY(buildBackgroundLines(rh));
 	RH_TRY(checkWavelengths(rh, who));
 
 	if (gp->ray_reads_boundary) RH_TRY(rhReadBoundary(rh, gp, ctx));
