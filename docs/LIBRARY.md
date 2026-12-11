@@ -615,6 +615,45 @@ size is accepted silently (B-113). Readers break on every such change
   (the sundogs have no system HDF5; the micromamba environment has it); the
   build details (how it is found, whether it is optional, the minimum
   version, XDR as an export) are to settle in phase 6.
+  *Decided 2026-12-11 (user), for the Q-94 proposal:*
+  - HDF5 is a **required** dependency of `rh_io` (not of the core library).
+    TOML runs write HDF5 only; keyword-file runs keep today's XDR files
+    until keyword files are retired, and XDR goes with them. No build
+    without HDF5, so no third output mode.
+  - The files are **netCDF-4 compatible**: written with the HDF5 C API to
+    the netCDF-4 data model (named dimensions as dimension scales, a
+    `units` attribute on every array), and a test opens every file through
+    a netCDF reader (h5netcdf/xarray). The writer sets
+    `track_times = false` and fixed library-version bounds: measured
+    2026-12-11 (h5py 3.16, HDF5 2.2), the same data written twice gives
+    different bytes with the default timestamps and identical bytes
+    without.
+  - **Three files** by reader: a *result* file (spectrum, flux, rays, the
+    grids needed to use them, provenance), a *state* file (populations,
+    J, rates, PRD ρ, n_e, the LTE populations of passive atoms and
+    molecules: what a restart or reuse reads, with the provenance hashes
+    it compares), and an opt-in *diagnostics* file (opacities, background,
+    collision rates, damping, atom echoes). Arrays may take a leading
+    `column` dimension, chunked by column, for the many-column driver
+    (Q-89).
+  - **Scratch files are not HDF5.** The file flavour of the stores (§3.7:
+    background, PRD weights, intensities) is a cache that worker threads
+    write concurrently and nobody reads after the run: raw records
+    addressed by number (`pwrite`/`pread` at computed offsets, no lock),
+    with a header (magic, format version, byte order, record size and
+    count, the provenance hash of what the records were computed from),
+    records aligned (4 KiB or the file system block), offsets fixed by
+    the record's key instead of the order the workers finish wherever the
+    record counts are known in advance (then the bytes are deterministic
+    and the `brs.out` index goes), and a configurable directory (default
+    `$TMPDIR` if set, else the output directory; on a supercomputer,
+    node-local storage). Measured 2026-12-11 on the NFS scratch: 256
+    records of 1 MiB written at fixed offsets by 1 or 8 threads give the
+    bytes of an in-order write; throughput 250-400 MiB/s either way
+    (bandwidth-bound). MPI-IO, parallel HDF5, ADIOS2 and SIONlib solve
+    many processes writing one shared file on a parallel file system,
+    not threads of one process: not needed unless RH gets an MPI
+    decomposition (then one scratch file per rank).
 - **Self-describing:** each file names its format and schema version and
   the writer (RH version, commit), and carries the dimensions and layout a
   reader needs, so no file is read through another.
