@@ -1178,6 +1178,7 @@ After phase 5 (decided 2026-12-07): rays as the last step of a run,
 with ray mode a restart followed by the same step (Q-80); it removes the
 coupling of a ray run to the `background.dat` record index and to a re-run
 of `SortLambda`. It needs the stores and restarts of Q-75 to Q-77.
+*Done 2026-12-10 (#837, #840).* As built: `[[output.rays]]` (also in ray mode); a fresh ray state per direction, fed from the main state in memory (design C), with the converged n_e; full angle-dependent PRD is refused with rays in run mode until N-78; each ray recomputes the background.
 Then (decided 2026-12-10): the intermediate merge of `chrysalis` into
 `modernize` (§6.1), phase 6, and plan step 8 (N-78) after phase 6. Since
 Q-80 an in-run ray has the main run's Imu and quadrature in memory, so N-78
@@ -1185,8 +1186,9 @@ can start from in-run rays.
 
 *Agreed 2026-12-10 (user):* phase 6 = Q-85 (a) separate objects and a
 read-only model, Q-86 (b) `set_atmos`, Q-87 (c) the public API, Q-88 (d) the
-env thread pool, Q-89 (g) the inversion-style driver and Q-90 (f) Python, with
-Q-91 (re-entrant string functions) before (g); then Q-93 (h) and
+env thread pool, Q-89 (g) the inversion-style driver and Q-90 (f) Python, in the order
+Q-85, Q-86, Q-87, Q-91, Q-88, Q-89, Q-90 (user, 2026-12-11), with
+Q-91 (re-entrant string functions) after Q-87, before Q-88 (user, 2026-12-11); then Q-93 (h) and
 Q-94 (i) as their own rows, Q-94 free to start in parallel. Q-92 (block-ordered
 reductions) dropped (user, 2026-12-10, §3.11). Python via
 ctypes; `synthesize` at any mu as the slow ray-state version; out-of-memory
