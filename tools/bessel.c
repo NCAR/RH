@@ -5,7 +5,8 @@
 	   Last modified: Oct 8, 1996
 	   Rewritten:     Dec 2026 (Q-84)
 
-	   Written without reference to Numerical Recipes code (Q-84).
+	   Written from Abramowitz and Stegun, Sect. 9.8, cited below;
+	   not derived from Numerical Recipes code (Q-84).
 
 	   --------------------------                      ----------RH-- */
 

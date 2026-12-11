@@ -5,7 +5,8 @@
 	   Last modified: Tue Feb 16 14:40:59 1999 --
 	   Rewritten:     Dec 2026 (Q-84)
 
-	   Written without reference to Numerical Recipes code (Q-84).
+	   Written from the contract stated below and Bentley and Yao
+	   (1976); not derived from Numerical Recipes code (Q-84).
 
 	   --------------------------                      ----------RH-- */
 
