@@ -106,6 +106,46 @@ static void copySpeciesList(SpeciesList *to, const SpeciesList *from, bool_t fro
 
 /* ------- begin -------------------------- copyOptions.c ----------- */
 
+/* --- The memory a keyword can point into: the blocks of a state (the
+	   state itself, and its model, atmosphere, solver and tables, which
+	   are blocks of their own since Q-85). A target is moved to the same
+	   offset in the same block of the ray state. The state comes last:
+	   the parts are looked for first -- ------------------------------ */
+
+typedef struct {
+	const char *from;
+	char       *to;
+	size_t      size;
+} Block;
+
+#define NBLOCKS 5
+
+static void addBlock(Block *b, int n, const void *from, void *to, size_t size)
+{
+	b[n].from = (const char *) from;
+	b[n].to   = (char *) to;
+	b[n].size = size;
+}
+
+static void stateBlocks(Block b[NBLOCKS], const RHState *mstate, RHState *ray)
+{
+	addBlock(b, 0, &mstate->model, &ray->model, sizeof(RHModel));
+	addBlock(b, 1, &mstate->atmos, &ray->atmos, sizeof(RHAtmos));
+	addBlock(b, 2, &mstate->solver, &ray->solver, sizeof(RHSolver));
+	addBlock(b, 3, &mstate->tables, &ray->tables, sizeof(RHTables));
+	addBlock(b, 4, mstate, ray, sizeof(RHState));
+}
+
+static char *retarget(const Block b[NBLOCKS], const void *pointer)
+{
+	const char *p = (const char *) pointer;
+	int         n;
+
+	for (n = 0; n < NBLOCKS; n++)
+		if (p >= b[n].from && p < b[n].from + b[n].size) return b[n].to + (p - b[n].from);
+	return NULL;
+}
+
 /* --- The options of the ray state: those of main, then the patches. The
 	   keyword table points into the state that owns it: its targets are
 	   shifted to the ray state, and the values of the targets are copied: the
@@ -116,9 +156,11 @@ static void copySpeciesList(SpeciesList *to, const SpeciesList *from, bool_t fro
 static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
 {
 	const char  routineName[] = "rhRayStateFrom";
-	const char *base          = (const char *) mstate;
 	const char *inputFrom     = (const char *) &mstate->model.input;
+	Block       blocks[NBLOCKS];
 	int         n;
+
+	stateBlocks(blocks, mstate, ray);
 
 	ray->model.input = mstate->model.input;
 	ray->run         = mstate->run;
@@ -139,7 +181,7 @@ static rh_status copyKeywordTargets(RHState *ray, const RHState *mstate)
 	for (n = 0; n < mstate->options.Nkeyword; n++) {
 		const char *p = (const char *) mstate->options.keyword[n].pointer;
 
-		if (p < base || p >= base + sizeof(RHState))
+		if (retarget(blocks, p) == NULL)
 			return Fail(ray, RH_E_INTERNAL, routineName, "The target of keyword %s is not in the state",
 						mstate->options.keyword[n].keyword);
 		if (p >= inputFrom && p < inputFrom + sizeof(InputData)) continue;
@@ -162,6 +204,7 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 	const char   routineName[] = "rhRayStateFrom";
 	Options     *o             = &ray->options;
 	const bool_t fromState     = (kind == RESTART_STATE);
+	Block        blocks[NBLOCKS];
 	int          n;
 
 	RH_TRY(copyKeywordTargets(ray, mstate));
@@ -170,8 +213,13 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 		   ray state -- ----------------------------------------------- */
 
 	*o = mstate->options;
-	for (n = 0; n < o->Nkeyword; n++)
-		o->keyword[n].pointer = (char *) ray + ((const char *) mstate->options.keyword[n].pointer - (const char *) mstate);
+	stateBlocks(blocks, mstate, ray);
+	for (n = 0; n < o->Nkeyword; n++) {
+		o->keyword[n].pointer = retarget(blocks, mstate->options.keyword[n].pointer);
+		if (o->keyword[n].pointer == NULL)
+			return Fail(ray, RH_E_INTERNAL, routineName, "The target of keyword %s is not in the state",
+						o->keyword[n].keyword);
+	}
 
 	o->outputRays.entry = NULL; /* the rays of the main run are not those of a ray (Q-80 b) */
 	o->outputRays.count = 0;
