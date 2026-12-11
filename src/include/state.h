@@ -15,6 +15,17 @@
 	   first parameter, RHState *rh, as in rh->atmos->T (Q-49). There is
 	   no global: the library cannot reach a state it was not given.
 
+	 - The parts are pointers (Q-85, part 1): RHState holds the
+	   model, the atmosphere, the solver and the tables as pointers
+	   to blocks of their own, rh->model->input, rh->atmos->T,
+	   rh->solver->radiation, rh->tables->..., made by rhStateCreate
+	   and freed by rhStateDestroy. Each state still owns its four
+	   parts: sharing a model or the tables between states comes
+	   later in phase 6. The run (rh->run), the error, the stop hook,
+	   the statistics, the command line and the options are members
+	   of the state itself. A state is never copied by value: a copy
+	   would share the parts and free them twice.
+
 	 - The type of the geometry differs per geometry (geometry.h in
 	   src/geometry/<geometry>), so the library holds a pointer to it
 	   and never looks inside.
@@ -22,8 +33,9 @@
 	   And what the modules kept in static variables for the length of
 	   a run (Q-46): one part per module, of a type declared in the
 	   module's header, in the solver: rh->solver->outer, rh->solver->opacity
-	   and so on. Their initial values are
-	   in the module's <MODULE>_STATE_INIT; the others start at zero.
+	   and so on. Their initial values are in the module's
+	   <MODULE>_STATE_INIT (set by rhStateCreate, which also makes the
+	   mutexes); the others start at zero.
 	   The physics tables are the state's own since Q-74 (rh->tables).
 	   Still static: the file handles and the thread-local Jgas
 	   buffers of readj.c (phase 5).
@@ -150,7 +162,8 @@ typedef struct RHState {
 	RHSolver *solver;
 
 	/* --- The physics tables (Q-74 a, tables.h): read by the program
-		   before the model is built, freed with the state (freeRun).
+		   before the model is built, freed with the state (freeRun, then
+	   the block by rhStateDestroy).
 		   Phase 6 makes them the shared, reference-counted rh_tables
 		   of LIBRARY 3.1 -- ---------------------------------------- */
 
