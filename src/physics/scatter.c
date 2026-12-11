@@ -307,9 +307,9 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 			if (job->initialize) {
 
 				/* --- Redistribution weights on the fine grid, with
-					   the integration weights of Press et al., Numerical
-					   Recipes, p. 107, eq. 4.1.12, folded with the
-					   interpolation coefficients and normalized -- --- */
+					   the integration weights of prdQuadWeight (see
+					   prdfold.c), folded with the interpolation
+					   coefficients and normalized -- ----------------- */
 
 				gw = (double *) reallocOrAbort(gw, Np * sizeof(double));
 				qp = (double *) reallocOrAbort(qp, Np * sizeof(double));
