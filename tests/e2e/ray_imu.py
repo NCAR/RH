@@ -47,10 +47,17 @@ def spectra(d):
     return sorted(f for f in os.listdir(d) if f.startswith("spectrum_"))
 
 
-def main_run(name, rays):
+def main_run(name, rays, toml=False):
+    """The main run on a keyword file, or (toml) on its TOML twin: its scratch files then have headers (Q-98)."""
     d = tomlcases.setup(work, name, "1d_nofield", "legacy")
     edit_file(os.path.join(d, "keyword.input"), [("NRAYS", rays), ("PRD_ANGLE_DEP", "PRD_ANGLE_DEP")])
-    r = execute(a.rhf1d, d, ["keyword.input"])
+    if toml:
+        c = subprocess.run(argv(a.rhf1d, "--convert", "keyword.input"), cwd=d,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=120)
+        assert c.returncode == 0, c.stdout
+        with open(os.path.join(d, "main.toml"), "w") as f:
+            f.write(c.stdout)
+    r = execute(a.rhf1d, d, ["main.toml" if toml else "keyword.input"])
     ck.check(r.ran, f"main run with {rays} ray(s) ran", f"(status {r.returncode})\n{r.tail(15)}")
     ck.check(os.path.exists(os.path.join(d, "Imu.dat")), f"main run with {rays} ray(s) wrote Imu.dat")
     return d
@@ -97,11 +104,12 @@ WHAT = "cannot use the Imu of a main run with 3 rays"
 
 # --- 1. three rays: the error, for the file store (keyword file, TOML) and the memory store (TOML)
 main3 = main_run("main3", 3)
+main3t = main_run("main3t", 3, toml=True)
 legacy = ray_dir("ray3_legacy", main3)
 fails("3 rays, keyword file (Imu in a file): status 70 and the error of B-114",
       execute(a.solveray1d, legacy, ["keyword.input"]), legacy, WHAT)
 for label, memory in (("file", False), ("memory", True)):
-    d = ray_dir(f"ray3_toml_{label}", main3)
+    d = ray_dir(f"ray3_toml_{label}", main3t)
     toml_twin(d, memory)
     fails(f"3 rays, TOML, the Imu in a {label} store: status 70 and the error of B-114",
           execute(a.rhf1d, d, ["run.toml"]), d, WHAT)
@@ -110,18 +118,32 @@ ck.check("B-114" in r.stdout and "Imu.dat" in r.stdout, "the error names B-114 a
 
 # --- 2. a file that is not a whole number of Imu sets
 for label, memory in (("file", False), ("memory", True)):
-    d = ray_dir(f"ray_short_{label}", main3)
+    d = ray_dir(f"ray_short_{label}", main3t)
     path = os.path.join(d, "Imu.dat")
     os.truncate(path, os.path.getsize(path) - 82 * 8)   # FALC_82: one row short
     toml_twin(d, memory)
     fails(f"an Imu.dat one row short, {label} store: status 70 and the size check",
           execute(a.rhf1d, d, ["run.toml"]), d, "not a whole number of the")
 
+# --- 2b. a TOML run refuses an Imu.dat without a header (a keyword run's file), Q-98
+for label, memory in (("file", False), ("memory", True)):
+    d = ray_dir(f"ray_headerless_{label}", main3t)
+    path = os.path.join(d, "Imu.dat")
+    with open(path, "rb") as f:
+        raw = f.read()
+    assert raw[:9] == b"RHSCRATCH", "the TOML main run writes a header"
+    with open(path, "wb") as f:
+        f.write(raw[4096:])
+    toml_twin(d, memory)
+    fails(f"a headerless Imu.dat, {label} store: status 70 and a message about the header",
+          execute(a.rhf1d, d, ["run.toml"]), d, "no header")
+
 # --- 3. one ray: runs, the same spectrum in a file and in memory (and that of the base)
 main1 = main_run("main1", 1)
+main1t = main_run("main1t", 1, toml=True)
 results = {}
 for label, memory in (("file", False), ("memory", True)):
-    d = ray_dir(f"ray1_{label}", main1)
+    d = ray_dir(f"ray1_{label}", main1t)
     toml_twin(d, memory)
     r = execute(a.rhf1d, d, ["run.toml"])
     ck.check(r.ran and len(spectra(d)) == 1, f"1 ray, the Imu in a {label} store: ray mode runs",
