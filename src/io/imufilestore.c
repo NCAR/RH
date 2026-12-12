@@ -32,7 +32,8 @@ typedef struct {
 	int    fd;
 	size_t recordsize;
 	long   Nrows;
-	off_t  base; /* where the rows start: 0, or the size of the header of a TOML run's file (Q-98) */
+	off_t  base;    /* where the rows start: 0, or the size of the header of a TOML run's file (Q-98) */
+	bool_t created; /* a TOML run made this file: its header says 0 rows until the store lets go of it (Q-98) */
 } FileImu;
 
 static FileImu *fileOf(const RHImuStore *st)
@@ -61,6 +62,14 @@ static void fileRelease(RHImuStore *st)
 {
 	FileImu *f = fileOf(st);
 
+	/* --- The rows are written in place, every iteration, and the store has
+		   no later point at which it knows they are all there; the file is
+		   complete when the store lets go of it (the run ended, or the next
+		   solve reopens it). A run that stopped before leaves the count 0,
+		   which the restart reader refuses -- ------------------------ */
+
+	if (f->fd >= 0 && f->created) (void) scratchHeaderSetCount(f->fd, (uint64_t) f->Nrows);
+	f->created = FALSE;
 	if (f->fd >= 0) close(f->fd);
 	f->fd   = -1;
 	f->base = 0;
@@ -87,7 +96,10 @@ rh_status rhImuFileBase(RHState *rh, const char *who, const char *path, int fd, 
 		status = Fail(rh, RH_E_DATA, who,
 					  "%s has rows of %llu bytes (%u points), this run has rows of %zu bytes (%d points)", path,
 					  (unsigned long long) h.recsize, h.Nspace, (size_t) Nspace * sizeof(double), Nspace);
-	else if (Nrows >= 0 && h.reccount != 0 && h.reccount != (uint64_t) Nrows)
+	else if (h.reccount == 0)
+		status = Fail(rh, RH_E_DATA, who,
+					  "%s has a record count of 0 in its header: the run that wrote it did not finish it. Do not use it", path);
+	else if (Nrows >= 0 && h.reccount != (uint64_t) Nrows)
 		status = Fail(rh, RH_E_DATA, who, "%s holds %llu rows, this run needs %ld", path, (unsigned long long) h.reccount,
 					  Nrows);
 	*base = (off_t) h.headersize;
@@ -103,6 +115,7 @@ static bool_t fileOpen(RHState *rh, RHImuStore *st, const char *path, int mode, 
 	FileImu *f     = fileOf(st);
 	int      oflag = (mode == IMU_OPEN_NEW) ? (O_RDWR | O_CREAT) : (mode == IMU_OPEN_UPDATE) ? O_RDWR
 																							 : O_RDONLY;
+	bool_t   toml  = rh->options->toml;
 	char     full[OUTPUT_PATH_LENGTH];
 
 	fileRelease(st);
@@ -110,40 +123,33 @@ static bool_t fileOpen(RHState *rh, RHImuStore *st, const char *path, int mode, 
 	/* --- A TOML run: a new file is in storage.dir. The rows follow the
 		   header; a file of an earlier run must have one (rhImuFileBase:
 		   the error is made there, the caller's is not recorded after
-		   it). A file that is there already under the name of a new
-		   file must be a headed Imu file too, or empty -- ------- */
+		   it). A new file is made and truncated, whatever is at the
+		   path (nothing is reused there), like the PRD and background
+		   files -- ------------------------------------------------ */
 
-	if (rh->options->toml && mode == IMU_OPEN_NEW) {
+	if (toml && mode == IMU_OPEN_NEW) {
 		if (rhStoragePath(rh, routineName, path, full, sizeof full) != RH_OK) return FALSE;
 		path = full;
+		oflag |= O_TRUNC;
 	}
 	if ((f->fd = open(path, oflag, PERMISSIONS)) == -1) return FALSE;
 	f->recordsize = (size_t) Nspace * sizeof(double);
 	f->Nrows      = Nrows;
-	if (rh->options->toml) {
-		struct stat sb;
-
+	if (toml) {
 		if (mode == IMU_OPEN_NEW) {
 			ScratchHeader h;
 
-			if (fstat(f->fd, &sb) == 0 && sb.st_size > 0) {
-				ScratchHeader old;
-
-				if (scratchHeaderRead(rh, routineName, f->fd, path, &old) != RH_OK) {
-					fileRelease(st);
-					return FALSE;
-				}
-				scratchHeaderFree(&old);
-			}
 			scratchHeaderInit(&h, SCRATCH_IMU, sizeof(double), 0);
 			h.Nspace   = (uint32_t) Nspace;
 			h.recsize  = f->recordsize;
-			h.reccount = (uint64_t) Nrows;
+			h.reccount = 0; /* the count is written when the store lets go of the file */
 			if (scratchHeaderWrite(rh, routineName, f->fd, path, &h) != RH_OK) {
 				fileRelease(st);
 				return FALSE;
 			}
-			f->base = (off_t) h.headersize;
+			f->base    = (off_t) h.headersize;
+			f->created = TRUE;
+			scratchHeaderFree(&h);
 		} else if (rhImuFileBase(rh, routineName, path, f->fd, Nrows, Nspace, &f->base) != RH_OK) {
 			fileRelease(st);
 			return FALSE;

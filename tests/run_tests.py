@@ -1164,7 +1164,9 @@ class Suite:
                         # the memory store writes no Imu.dat: a restart needs the file of a first run
                         # with the file store (Q-77 b); the baseline's, from before its restart
                         imu_copied = os.path.join(d, "Imu.dat")
-                        shutil.copy(imu_first, imu_copied)
+                        # (a TOML restart needs the header of its own files, Q-98)
+                        scratch.add_imu_header(imu_first, imu_copied,
+                                               scratch.read_brs(os.path.join(dirs["base"], "brs.out"))["Nspace"])
                     if "@CO_RESTART" in extra:
                         self.co_restart(d)
                 rc = self.execute(bin_dir, geom)

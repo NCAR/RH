@@ -21,6 +21,7 @@ background in a file store:
 Python 3 standard library only. Exit status 0 = pass.
 """
 import os
+import struct
 import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -61,6 +62,13 @@ def raw(d, f="background.dat"):
         return x.read()
 
 
+def run_case2(name, case, threads):
+    d = tomlcases.setup(work, name, case, "toml", variant=edit(("threads = 1", "threads = %d" % threads)))
+    r = execute(a.rhf1d, d, args=("-i", "run.toml"), timeout=600)
+    ck.check(r.returncode in RAN, f"{name}: completes", f"(status {r.returncode})\n{r.tail(15)}")
+    return d
+
+
 # --- 1. one thread and four: the same bytes
 d1, r1 = run_case("t1")
 d4, _ = run_case("t4", ("threads = 1", "threads = 4"))
@@ -84,6 +92,21 @@ ck.check(rk.returncode in RAN, "the keyword twin completes", f"(status {rk.retur
 for f in ("background.dat", "PRD_CA_3-0.dat", "PRD_CA_4-0.dat"):
     ok, why = scratch.same_content(os.path.join(d1, f), os.path.join(k, f))
     ck.check(ok, f"{f}: the records are those of the keyword run", why)
+
+# the same, by the keyword run's own index (brs.out) at 4 threads: its blocks are in the order the workers finished
+k4 = tomlcases.setup(work, "kw4", "1d", "legacy")
+with open(os.path.join(k4, "keyword.input")) as f:
+    text = f.read()
+assert text.count("N_THREADS = 1") == 1
+with open(os.path.join(k4, "keyword.input"), "w") as f:
+    f.write(text.replace("N_THREADS = 1", "N_THREADS = 4"))
+rk4 = execute(a.rhf1d, k4, args=("keyword.input",), timeout=600)
+ck.check(rk4.returncode in RAN, "the keyword twin at 4 threads completes", f"(status {rk4.returncode})\n{rk4.tail(15)}")
+ok, why = scratch.same_by_index(os.path.join(d1, "background.dat"), os.path.join(k4, "background.dat"))
+ck.check(ok, "background.dat: every record by the offsets of scratch.py is the record the keyword run's index (4 threads) "
+         "gives for it", why)
+ok, why = scratch.identical(os.path.join(d4, "background.dat"), os.path.join(k4, "background.dat"))
+ck.check(ok, "the harness comparison (scratch.identical) pairs a headed file with the keyword twin by its index", why)
 
 # --- 3. reuse
 REUSE = ('file = "background.dat"\n', 'file = "background.dat"\nreuse = true\n')
@@ -172,5 +195,58 @@ r = execute(a.rhf1d, nd, args=("-i", "run.toml"), timeout=120)
 ck.check(r.returncode == EXIT_FATAL and 'storage.dir "nodir" does not exist' in squash(r.stdout) and
          not os.path.exists(os.path.join(nd, "background.dat")), "storage.dir that does not exist stops the run before anything is computed",
          f"(status {r.returncode})\n{r.tail(8)}")
+
+# an absolute name of a scratch file is used as it is, whatever storage.dir says
+ab = tomlcases.setup(work, "storage_abs", "1d", "toml", variant=edit(
+    ("[storage.background]\nstore = \"file\"\nfile = \"background.dat\"\n", "[storage]\ndir = \"scr\"\n\n[storage.background]\nstore = \"file\"\nfile = \"ABS/background.dat\"\n")))
+os.mkdir(os.path.join(ab, "scr"))
+os.mkdir(os.path.join(ab, "elsewhere"))
+with open(os.path.join(ab, "run.toml")) as f:
+    text = f.read()
+with open(os.path.join(ab, "run.toml"), "w") as f:
+    f.write(text.replace("ABS", os.path.join(ab, "elsewhere")))
+r = execute(a.rhf1d, ab, args=("-i", "run.toml"), timeout=600)
+ck.check(r.returncode in RAN and os.path.exists(os.path.join(ab, "elsewhere", "background.dat")) and
+         not os.path.exists(os.path.join(ab, "scr", "background.dat")) and
+         os.path.exists(os.path.join(ab, "scr", "PRD_CA_3-0.dat")),
+         "an absolute storage.background.file is used as given, the PRD files are in storage.dir",
+         f"(status {r.returncode})\n{r.tail(8)}")
+
+# --- 5. the Imu: a new file is made whatever lies at the path (nothing is reused there)
+# --- 5. the same bytes at any number of threads on a static unpolarized atmosphere, and with molecular lines
+nf = [run_case2("nf1", "1d_nofield", 1), run_case2("nf4", "1d_nofield", 4)]
+for f in ("background.dat", "PRD_CA_3-0.dat"):
+    ck.check(raw(nf[0], f) == raw(nf[1], f), f"static, unpolarized: {f} of 1 thread and of 4 threads are the same")
+LINES = ("  302.5739 -7.645  3.5   266.800  4.5 -33306.951 106X00E2   A04E2   12 B P 0.5 B D 0.5\n"
+         "  302.5808 -7.645  3.5   267.550  4.5 -33306.951 106X00F2   A04F2   12 B P 0.5 B D 0.5\n")
+
+
+def molecular(name, threads):
+    d = tomlcases.setup(work, name, "1d_nofield", "toml", variant=edit(
+        ("[wavelengths]\n", '[wavelengths]\ntable_file = "wave.tab"\n'), ("threads = 1", "threads = %d" % threads)))
+    with open(os.path.join(d, "run.toml")) as f:
+        text = f.read()
+    assert text.count("../../Molecules/CH.molecule") == 1      # (the species are added after the variant is applied)
+    with open(os.path.join(d, "run.toml"), "w") as f:
+        f.write(text.replace("../../Molecules/CH.molecule", "CH_zee.molecule"))
+    with open(os.path.join(work.src, "Molecules", "CH.molecule")) as f:
+        text = f.read()
+    old = "## ../../Molecules/CH/CH_X-A_12.asc"
+    assert text.count(old) == 1
+    with open(os.path.join(d, "CH_zee.molecule"), "w") as f:
+        f.write(text.replace(old, "  CH_zee.asc"))
+    with open(os.path.join(d, "CH_zee.asc"), "w") as f:
+        f.write(" 2 MOLECULAR_ELECTRONIC   KURUCZ_NEW\n  21    3.25\n" + LINES)
+    with open(os.path.join(d, "wave.tab"), "wb") as f:
+        f.write(struct.pack(">i7d", 7, *[302.64 + 0.01 * i for i in range(7)]))
+    r = execute(a.rhf1d, d, args=("-i", "run.toml"), timeout=600)
+    ck.check(r.returncode in RAN, f"{name}: molecular lines, completes", f"(status {r.returncode})\n{r.tail(15)}")
+    return d
+
+
+m1, m4 = molecular("mol1", 1), molecular("mol4", 4)
+hm = scratch.read_header(os.path.join(m1, "background.dat"))
+ck.check(hm is not None and any(hm["hasline"]), "the molecular line is in a wavelength of the table (hasline set)")
+ck.check(raw(m1) == raw(m4), "molecular lines: background.dat of 1 thread and of 4 threads are the same")
 
 ck.finish("scratch_headed", work)

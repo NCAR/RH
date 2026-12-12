@@ -6,6 +6,7 @@
 	   --------------------------                      ----------RH-- */
 
 #include <errno.h>
+#include <limits.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -174,6 +175,8 @@ rh_status scratchHeaderRead(RHState *rh, const char *who, int fd, const char *pa
 	memcpy(h->options, fixed + 176, SCRATCH_HASH);
 	memcpy(h->key, fixed + 208, SCRATCH_HASH);
 
+	if (h->Nspect > (uint32_t) (1 << 28))
+		return Fail(rh, RH_E_DATA, who, "The header of %s is damaged: %u wavelengths", path, h->Nspect);
 	want = scratchHeaderSize((int) h->Nspect);
 	if (h->headersize != want || fstat(fd, &st) != 0 || (size_t) st.st_size < want)
 		return Fail(rh, RH_E_DATA, who, "The header of %s is damaged: header size %u for %u wavelengths, file of %lld bytes",
@@ -223,21 +226,81 @@ bool_t scratchHashFile(const char *path, uint8_t out[SCRATCH_HASH], bool_t *unha
 	return TRUE;
 }
 
-static void hashNamedFile(SHA256_CTX *c, const char *path)
+/* --- sha256_update of the vendored file counts its length in a 32-bit
+	   WORD and does not end for 4 GiB or more: feed it at most 1 GiB at
+	   a time -- --------------------------------------------------- */
+
+static void feed(SHA256_CTX *c, const void *data, size_t n)
+{
+	const BYTE *p = (const BYTE *) data;
+
+	while (n > 0) {
+		size_t chunk = (n < ((size_t) 1 << 30)) ? n : ((size_t) 1 << 30);
+
+		sha256_update(c, p, chunk);
+		p += chunk;
+		n -= chunk;
+	}
+}
+
+void scratchHashCacheFree(ScratchHashCache *cache)
+{
+	int n;
+
+	for (n = 0; n < cache->N; n++) free(cache->path[n]);
+	free(cache->path);
+	free(cache->digest);
+	free(cache->tag);
+	memset(cache, 0, sizeof(*cache));
+}
+
+/* --- The hash of a named input file, once per cache: 'f' its bytes,
+	   'u' its path and size (above the limit), 'a' cannot be opened;
+	   'n' no name (not cached) -- --------------------------------- */
+
+static char fileDigest(ScratchHashCache *cache, const char *path, uint8_t d[SCRATCH_HASH])
+{
+	bool_t unhashed;
+	char   tag;
+	int    n;
+
+	if (path == NULL || path[0] == '\0') return 'n';
+	if (cache != NULL)
+		for (n = 0; n < cache->N; n++)
+			if (strcmp(cache->path[n], path) == 0) {
+				memcpy(d, cache->digest[n], SCRATCH_HASH);
+				return cache->tag[n];
+			}
+	if (!scratchHashFile(path, d, &unhashed))
+		tag = 'a';
+	else
+		tag = unhashed ? 'u' : 'f';
+	if (cache != NULL) {
+		if (cache->N == cache->Nalloc) {
+			cache->Nalloc = cache->Nalloc ? 2 * cache->Nalloc : 16;
+			cache->path   = (char **) reallocOrAbort(cache->path, (size_t) cache->Nalloc * sizeof(char *));
+			cache->digest = (uint8_t(*)[32]) reallocOrAbort(cache->digest, (size_t) cache->Nalloc * 32);
+			cache->tag    = (char *) reallocOrAbort(cache->tag, (size_t) cache->Nalloc);
+		}
+		cache->path[cache->N] = (char *) mallocOrAbort(strlen(path) + 1);
+		strcpy(cache->path[cache->N], path);
+		memcpy(cache->digest[cache->N], d, SCRATCH_HASH);
+		cache->tag[cache->N++] = tag;
+	}
+	return tag;
+}
+
+static void hashNamedFile(SHA256_CTX *c, ScratchHashCache *cache, ScratchHeader *h, const char *path)
 {
 	uint8_t d[SCRATCH_HASH];
-	bool_t  unhashed;
-	char    tag = 'f';
+	char    tag = fileDigest(cache, path, d);
 
 	/* --- A file that is not named or cannot be opened leaves a tag,
-		   not a hash: the background fails where it needs the file -- */
+		   not a hash: the background fails where it needs the file. The
+		   first one that is named and cannot be read is kept for the
+		   message of a reuse -- ------------------------------------ */
 
-	if (path == NULL || path[0] == '\0')
-		tag = 'n';
-	else if (!scratchHashFile(path, d, &unhashed))
-		tag = 'a';
-	else if (unhashed)
-		tag = 'u';
+	if (tag == 'a' && h->unreadable[0] == '\0') snprintf(h->unreadable, sizeof h->unreadable, "%s", path);
 	sha256_update(c, (const BYTE *) &tag, 1);
 	if (tag == 'f' || tag == 'u') sha256_update(c, d, SCRATCH_HASH);
 }
@@ -247,7 +310,7 @@ static void hashNamedFile(SHA256_CTX *c, const char *path)
 
 static void hashDoubles(SHA256_CTX *c, const double *v, size_t n)
 {
-	if (v != NULL) sha256_update(c, (const BYTE *) v, n * sizeof(double));
+	if (v != NULL) feed(c, v, n * sizeof(double));
 }
 
 static void hashText(SHA256_CTX *c, const char *name, double value)
@@ -258,7 +321,21 @@ static void hashText(SHA256_CTX *c, const char *name, double value)
 	sha256_update(c, (const BYTE *) text, (size_t) n);
 }
 
-rh_status scratchBackgroundProvenance(RHState *rh, const char *who, ScratchHeader *h)
+/* --- What the key stands for. The atmosphere as read, the field, the
+	   directions of the rays when polarized and the velocities along
+	   them when moving; the wavelength grid; the bytes of every file the
+	   background reads (abundances, fudge, Kurucz lists, atoms, molecules
+	   and their line lists, the NON_ICE file, the tables) and whether
+	   each atom and molecule is active or passive (the species selection
+	   of a TOML run is not in the files); the options that change the
+	   records. NOT in the key: the hydrogen populations when H_LTE is
+	   off (they change with the solution, and the background of a run
+	   that iterates them is recomputed; a reuse takes the file as it is),
+	   the grid coordinates (not read by the background), the weights of
+	   the rays, the value size and the layout ints (compared on their
+	   own) -- ----------------------------------------------------- */
+
+rh_status scratchBackgroundProvenance(RHState *rh, const char *who, ScratchHeader *h, ScratchHashCache *cache)
 {
 	SHA256_CTX        c;
 	const RHAtmos    *a  = rh->atmos;
@@ -267,6 +344,7 @@ rh_status scratchBackgroundProvenance(RHState *rh, const char *who, ScratchHeade
 	int               k, mu, n, m;
 
 	(void) who;
+	h->unreadable[0]   = '\0';
 	h->Nrays           = rh->model->rays.Nrays;
 	h->moving          = rh->atmos->moving ? 1 : 0;
 	h->Stokes          = rh->atmos->Stokes ? 1 : 0;
@@ -284,6 +362,14 @@ rh_status scratchBackgroundProvenance(RHState *rh, const char *who, ScratchHeade
 		hashDoubles(&c, a->B, a->Nspace);
 		hashDoubles(&c, a->gamma_B, a->Nspace);
 		hashDoubles(&c, a->chi_B, a->Nspace);
+	}
+	if (a->Stokes) { /* the Zeeman terms depend on the direction of the ray */
+		const Rays *r = &rh->model->rays;
+
+		sha256_update(&c, (const BYTE *) &r->Nrays, sizeof r->Nrays);
+		hashDoubles(&c, r->mux, (size_t) r->Nrays);
+		hashDoubles(&c, r->muy, (size_t) r->Nrays);
+		hashDoubles(&c, r->muz, (size_t) r->Nrays);
 	}
 	if (a->moving && rh->ops != NULL && rh->ops->vproject != NULL) {
 		for (mu = 0; mu < rh->model->rays.Nrays; mu++)
@@ -314,25 +400,33 @@ rh_status scratchBackgroundProvenance(RHState *rh, const char *who, ScratchHeade
 		   functions, the Barklem tables) and the NON_ICE file -- ---- */
 
 	sha256_init(&c);
-	hashNamedFile(&c, mf->abund.file.path);
-	hashNamedFile(&c, mf->fudge.file.path);
-	for (n = 0; n < mf->kurucz.Nfile; n++) hashNamedFile(&c, mf->kurucz.file[n].path);
+	hashNamedFile(&c, cache, h, mf->abund.file.path);
+	hashNamedFile(&c, cache, h, mf->fudge.file.path);
+	for (n = 0; n < mf->kurucz.Nfile; n++) hashNamedFile(&c, cache, h, mf->kurucz.file[n].path);
 	if (mf->species.Natom > 0 && mf->species.atom != NULL)
-		for (n = 0; n < mf->species.Natom; n++) hashNamedFile(&c, mf->species.atom[n].file.path);
+		for (n = 0; n < mf->species.Natom; n++) {
+			char act = mf->species.atom[n].active ? 'A' : 'P';
+
+			sha256_update(&c, (const BYTE *) &act, 1);
+			hashNamedFile(&c, cache, h, mf->species.atom[n].file.path);
+		}
 	if (mf->species.Nmolecule > 0 && mf->species.molecule != NULL)
 		for (n = 0; n < mf->species.Nmolecule; n++) {
 			const ParsedMolecule *pm = &mf->species.molecule[n];
 
-			hashNamedFile(&c, pm->file.path);
-			for (m = 0; m < pm->Nlist; m++) hashNamedFile(&c, pm->list[m].file.path);
+			char act = pm->mol.active ? 'A' : 'P';
+
+			sha256_update(&c, (const BYTE *) &act, 1);
+			hashNamedFile(&c, cache, h, pm->file.path);
+			for (m = 0; m < pm->Nlist; m++) hashNamedFile(&c, cache, h, pm->list[m].file.path);
 		}
 	if (op->input.NonICE && mf->species.nonIceFile.bytes != NULL)
-		sha256_update(&c, mf->species.nonIceFile.bytes, mf->species.nonIceFile.size);
+		feed(&c, mf->species.nonIceFile.bytes, mf->species.nonIceFile.size);
 	if (rh->tables != NULL) {
-		for (n = 0; n < 3; n++) hashNamedFile(&c, rh->tables->barklem[n].file.path);
-		hashNamedFile(&c, rh->tables->hminus_bf.file.path);
-		hashNamedFile(&c, rh->tables->gaunt_ff.file.path);
-		hashNamedFile(&c, rh->tables->pf.file.path);
+		for (n = 0; n < 3; n++) hashNamedFile(&c, cache, h, rh->tables->barklem[n].file.path);
+		hashNamedFile(&c, cache, h, rh->tables->hminus_bf.file.path);
+		hashNamedFile(&c, cache, h, rh->tables->gaunt_ff.file.path);
+		hashNamedFile(&c, cache, h, rh->tables->pf.file.path);
 	}
 	sha256_final(&c, h->model);
 
@@ -389,6 +483,10 @@ rh_status scratchBackgroundCheck(RHState *rh, const char *who, const char *path,
 					path);
 	if (f->valuesize != 4 && f->valuesize != 8)
 		return Fail(rh, RH_E_DATA, who, "%s has %u bytes per value in its header (4 or 8 are known)", path, f->valuesize);
+	if (f->recsize != (uint64_t) f->Nspace * f->valuesize)
+		return Fail(rh, RH_E_DATA, who,
+					"The header of %s is damaged: records of %llu bytes for %u points of %u bytes", path,
+					(unsigned long long) f->recsize, f->Nspace, f->valuesize);
 
 	diff[0] = '\0';
 	if (f->Nspace != r->Nspace) {
@@ -418,6 +516,11 @@ rh_status scratchBackgroundCheck(RHState *rh, const char *who, const char *path,
 	}
 	if (memcmp(f->grid, r->grid, SCRATCH_HASH) != 0) addDiff(diff, sizeof diff, "the wavelength grid");
 	if (memcmp(f->atmosphere, r->atmosphere, SCRATCH_HASH) != 0) addDiff(diff, sizeof diff, "the atmosphere");
+	if (memcmp(f->model, r->model, SCRATCH_HASH) != 0 && r->unreadable[0] != '\0')
+		return Fail(rh, RH_E_DATA, who,
+					"cannot read %s, which went into the key of the background file %s: the file is missing or unreadable"
+					" here, so the background file cannot be checked against it. Do not reuse it (or restore the file)",
+					r->unreadable, path);
 	if (memcmp(f->model, r->model, SCRATCH_HASH) != 0)
 		addDiff(diff, sizeof diff, "the atom, molecule, abundance, Kurucz or table files");
 	if (memcmp(f->options, r->options, SCRATCH_HASH) != 0) addDiff(diff, sizeof diff, "options that change the background");

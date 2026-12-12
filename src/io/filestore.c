@@ -110,11 +110,12 @@ typedef struct {
 		   the byte offset of block b in the file. A record number is
 		   found in its block by bisection -- ---------------------- */
 
-	ScratchHeader hdr;
-	int           Nblock;
-	int          *first, *nrec;
-	off_t        *off;
-	off_t         end; /* the size of the file, the end of the last block */
+	ScratchHeader    hdr;
+	ScratchHashCache hashes; /* of the input files, for the life of the store (the files do not change) */
+	int              Nblock;
+	int             *first, *nrec;
+	off_t           *off;
+	off_t            end; /* the size of the file, the end of the last block */
 } FileStore;
 
 static FileStore *fileOf(const RHStore *st)
@@ -190,7 +191,7 @@ static off_t headedOffset(const RHStore *st, int recno, int nrec)
 		else
 			hi = mid - 1;
 	}
-	if (f->Nblock == 0 || recno < f->first[lo] || recno + nrec > f->first[lo] + f->nrec[lo]) return -1;
+	if (f->Nblock == 0 || recno < f->first[lo] || (long long) recno + nrec > (long long) f->first[lo] + f->nrec[lo]) return -1;
 	return f->off[lo] + (off_t) (recno - f->first[lo]) * st->Nspace * st->bytes;
 }
 
@@ -224,6 +225,7 @@ static void blocksFromLayout(const RHStore *st, FileStore *f, const RHBackground
 static void fileClose(RHStore *st)
 {
 	fileReset(st);
+	scratchHashCacheFree(&fileOf(st)->hashes);
 	free(st->impl);
 	st->impl = NULL;
 }
@@ -267,7 +269,7 @@ static rh_status fileBeginWrite(RHState *rh, RHStore *st, const char *path, int 
 	f->hdr.reccount = 0;
 	for (int n = 0; n < st->layout->Nspect; n++)
 		f->hdr.fl[n] = (uint8_t) ((st->layout->fl[n].hasline ? 1 : 0) | (st->layout->fl[n].ispolarized ? 2 : 0));
-	if ((status = scratchBackgroundProvenance(rh, routineName, &f->hdr)) != RH_OK) {
+	if ((status = scratchBackgroundProvenance(rh, routineName, &f->hdr, &f->hashes)) != RH_OK) {
 		fileReset(st);
 		return status;
 	}
@@ -285,7 +287,7 @@ static rh_status fileFinish(RHState *rh, RHStore *st)
 {
 	FileStore *f = fileOf(st);
 
-	if (st->headed && f->hdr.fl != NULL) {
+	if (st->headed && f->fd >= 0) {
 		rh_status status;
 
 		f->hdr.reccount = st->layout != NULL ? (uint64_t) st->layout->Nrec : 0;
@@ -318,7 +320,7 @@ static rh_status attachHeaded(RHState *rh, RHStore *st, const char *path, const 
 
 	if ((status = scratchHeaderRead(rh, who, f->fd, path, &f->hdr)) != RH_OK) return status;
 	scratchHeaderInit(&run, SCRATCH_BACKGROUND, 4, Nspect);
-	if ((status = scratchBackgroundProvenance(rh, who, &run)) == RH_OK)
+	if ((status = scratchBackgroundProvenance(rh, who, &run, &f->hashes)) == RH_OK)
 		status = scratchBackgroundCheck(rh, who, path, &f->hdr, &run, for_ray);
 	scratchHeaderFree(&run);
 	if (status != RH_OK) return status;

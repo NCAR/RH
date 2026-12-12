@@ -69,8 +69,21 @@ typedef struct {
 	int32_t  etaexp, Nrays, moving, Stokes, magneto_optical;
 	uint64_t recsize, reccount;
 	uint8_t  atmosphere[SCRATCH_HASH], grid[SCRATCH_HASH], model[SCRATCH_HASH], options[SCRATCH_HASH], key[SCRATCH_HASH];
-	uint8_t *fl; /* [Nspect] (owned) */
+	uint8_t *fl;              /* [Nspect] (owned) */
+	char     unreadable[512]; /* not in the file: the first named input file the provenance could not read, or "" */
 } ScratchHeader;
+
+/* --- The hashes of the input files, made once for a state: the store
+	   keeps one and gives it to every provenance it makes -- ------ */
+
+typedef struct {
+	int    N, Nalloc;
+	char **path;
+	uint8_t (*digest)[32];
+	char *tag;
+} ScratchHashCache;
+
+void scratchHashCacheFree(ScratchHashCache *cache);
 
 size_t scratchHeaderSize(int Nspect);
 void   scratchHeaderInit(ScratchHeader *h, int kind, int valuesize, int Nspect);
@@ -88,7 +101,7 @@ RH_NODISCARD rh_status scratchHeaderRead(RHState *rh, const char *who, int fd, c
 /* --- The provenance of the background of this run: the layout ints,
 	   the four hashes and the key, into h (the flags are the caller's) -- */
 
-RH_NODISCARD rh_status scratchBackgroundProvenance(RHState *rh, const char *who, ScratchHeader *h);
+RH_NODISCARD rh_status scratchBackgroundProvenance(RHState *rh, const char *who, ScratchHeader *h, ScratchHashCache *cache);
 
 /* --- Whether the file of header file fits a run of header run, else the
 	   status, with a message that names what differs. what: "the

@@ -4,13 +4,15 @@ sha256, a SHA-256 in C (used by the provenance keys of the scratch files, Q-98)
              sha256.c and sha256.h; the author puts them in the public domain
              ("This code is presented as is without any guarantees"; the README of
              the project says the code is public domain). No licence file.
-  note       typed in from the published algorithm (FIPS 180-2) and the structure of
-             that code, not downloaded: there is no network on the machine this was
-             made on. The names (SHA256_CTX, sha256_init/update/final, BYTE, WORD)
-             are those of the original. It is checked against the FIPS 180-2
-             vectors ("abc", the empty message, the 448-bit message, one million
-             "a") by tests/unit/test_sha256.c. Compare it with the upstream files
-             before trusting it for more than that.
+  changes    compared with upstream master (B-Con/crypto-algorithms, checked by the
+             reviewer): identical except `#include <string.h>` for `<memory.h>` and
+             `static` on sha256_transform. The names (SHA256_CTX, sha256_init/update/
+             final, BYTE, WORD) are those of the original.
+  limit      sha256_update counts its length in a 32-bit WORD: a call with 4 GiB or
+             more does not end. RH feeds it in chunks of at most 1 GiB (scratchfile.c,
+             feed); the file is not edited further.
+  test       tests/unit/test_sha256.c: the FIPS 180-2 vectors ("abc", the empty
+             message, the 448-bit message, one million "a") and piecewise feeding.
 
 Not formatted by clang-format (.clang-format here disables it) and built without
 the warning flags of the rest of RH.

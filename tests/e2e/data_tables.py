@@ -115,7 +115,7 @@ with open(os.path.join(d, "run.toml"), "w") as f:
 status, out = run(d)
 # (Q-98: the headed background file records which files it was made from, so a table that is not there
 # now cannot be checked against it: the reuse is refused, naming the files, and does not read the table)
-ck.check(status == EXIT_FATAL and "Unable to open" not in out and "atom, molecule, abundance, Kurucz or table files" in out,
+ck.check(status == EXIT_FATAL and "Unable to open" not in out and "cannot read " in out and "which went into the key of the background file" in out,
          "reuse of the background: a missing H-minus and Gaunt table is not the table of the run before (refused)",
          f"(status {status}) {out[-300:]}")
 
@@ -229,7 +229,7 @@ with_text(d, [REUSE, FUDGE_MISSING,
               rep("[data]", '[background.kurucz]\nline_lists = ["missing.kur"]\n\n[data]')])
 status, out = run(d)
 ck.check(status == EXIT_FATAL and "Unable to open" not in out and "Fudging" not in out
-         and "atom, molecule, abundance, Kurucz or table files" in out,
+         and "cannot read " in out and "which went into the key of the background file" in out,
          "reuse of the background: a missing fudge file and Kurucz list are not those of the run before (refused)",
          f"(status {status}) {out[-300:]}")
 # ... but a fudge file that does not parse is an error at read time even then (F10)

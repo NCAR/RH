@@ -603,6 +603,44 @@ class ScratchFiles(Files):
         with self.assertRaisesRegex(ValueError, "header size"):
             scratch.read_header(self.write("hs.dat", bytes(raw)))
 
+    def brs(self, name, table, nspect=3, layout=(1, 2, 0, 1, 0)):
+        ints = [0, 5]
+        raw = struct.pack(">ii", *ints) + b"atmos\0\0\0" + struct.pack(">ii", self.NSPACE, nspect)
+        raw += struct.pack(">%di" % (2 * nspect), *([0, 0] * nspect))
+        raw += struct.pack(">%di" % len(table), *table) + struct.pack(">ii", 4, 100) + struct.pack(">5i", *layout)
+        return self.write(name, raw)
+
+    def test_index_table_and_pairing_by_index(self):
+        path, records = self.background("background.dat")
+        h = scratch.read_header(path)
+        table = scratch.recno_table(h)
+        self.assertEqual(table, [0, 0, 0, 0, 3, 12, 21, 30, 39, 39, 39, 39])
+        brs = self.brs("brs.out", table)
+        self.assertEqual(scratch.read_brs(brs)["table"], table)
+        # a keyword run whose workers finished in another order: blocks permuted, its index says where they are
+        rb = self.NSPACE * 4
+        order = [(39, 3), (3, 9), (21, 9), (0, 3), (12, 9), (30, 9)]    # (first, nrec) in file order
+        newpos, data = {}, b""
+        for first, nrec in order:
+            newpos[first] = len(data) // rb
+            data += records[first * rb:(first + nrec) * rb]
+        d2 = os.path.join(self.tmp.name, "kw")
+        os.mkdir(d2)
+        with open(os.path.join(d2, "background.dat"), "wb") as f:
+            f.write(data)
+        with open(os.path.join(d2, "brs.out"), "wb") as f:
+            f.write(open(self.brs("brs2.out", [newpos[r] for r in table]), "rb").read())
+        self.assertFalse(scratch.same_content(path, os.path.join(d2, "background.dat"))[0])   # not by order
+        self.assertTrue(scratch.same_by_index(path, os.path.join(d2, "background.dat"))[0])
+        self.assertTrue(scratch.identical(path, os.path.join(d2, "background.dat"))[0])
+        bad = bytearray(data)
+        bad[5] ^= 1
+        with open(os.path.join(d2, "background.dat"), "wb") as f:
+            f.write(bad)
+        ok, why = scratch.same_by_index(path, os.path.join(d2, "background.dat"))
+        self.assertFalse(ok)
+        self.assertIn("wavelength 2", why)      # the first block of the file is that of wavelength 2
+
     def test_imu_and_names(self):
         rows = struct.pack("<6d", *range(6))
         raw = self.header(3, 8, self.NSPACE * 8, 3, 0)
@@ -615,6 +653,17 @@ class ScratchFiles(Files):
             self.assertTrue(scratch.is_scratch_name(name), name)
         for name in ("brs.out", "spectrum.out", "J.dat"):
             self.assertFalse(scratch.is_scratch_name(name), name)
+
+    def test_add_imu_header(self):
+        rows = struct.pack("<6d", *range(6))
+        plain = self.write("Imu.plain", rows)
+        dst = os.path.join(self.tmp.name, "Imu.dat")
+        scratch.add_imu_header(plain, dst, 2)
+        h = scratch.read_header(dst)
+        self.assertEqual((h["kind"], h["reccount"], h["recsize"], h["Nspace"]), ("imu", 3, 16, 2))
+        self.assertEqual(scratch.logical_bytes(dst), rows)
+        with self.assertRaises(ValueError):
+            scratch.add_imu_header(plain, dst, 4)
 
     def test_compare_dirs_by_logical_content(self):
         path, records = self.background("bg.dat")

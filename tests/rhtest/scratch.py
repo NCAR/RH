@@ -227,12 +227,119 @@ def is_scratch_name(name):
     return any(fnmatch.fnmatchcase(base, p) for p in SCRATCH_NAMES)
 
 
+def recno_table(h):
+    """The record number of every (wavelength, ray, direction) as the core's backgroundLayout gives it, in the order of
+    brs.out's table: index 2 (n Nrays + mu) + to_obs for a moving or polarized atmosphere, n else. An entry that has no
+    block of its own points to the next block of its wavelength."""
+    angular = bool(h["moving"] or h["Stokes"])
+    table, rec = [], 0
+    for n in range(h["Nspect"]):
+        nrec = records_per_block(h, h["ispolarized"][n])
+        if not angular:
+            table.append(rec)
+            rec += nrec
+            continue
+        pending = []
+        for mu in range(h["Nrays"]):
+            for to_obs in (0, 1):
+                if (mu == h["Nrays"] - 1 and to_obs) or (h["hasline"][n] and (h["moving"] or h["ispolarized"][n])):
+                    table.extend([rec] * (len(pending) + 1))
+                    pending = []
+                    rec += nrec
+                else:
+                    pending.append(None)
+    return table
+
+
+def read_brs(path):
+    """The index of a keyword run's background file, brs.out (XDR, big-endian ints): {"Nspace", "Nspect", "flags"
+    (hasline, ispolarized per wavelength), "table" (record numbers), "bytes", "etaexp", "layout" ([version, Nrays,
+    moving, Stokes, magneto_optical])}. The table has Nspect entries, or 2 Nspect Nrays for a moving or polarized
+    atmosphere, which follows from the size."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    ints = []
+    pos = 0
+
+    def get():
+        nonlocal pos
+        v = struct.unpack(">i", raw[pos:pos + 4])[0]
+        pos += 4
+        return v
+
+    get()                                   # the IDL string quirk
+    n = get()
+    pos += (n + 3) // 4 * 4                 # the atmosphere ID
+    out = {"Nspace": get(), "Nspect": get()}
+    flags = [get() for _ in range(2 * out["Nspect"])]
+    out["flags"] = list(zip(flags[0::2], flags[1::2]))
+    rest = (len(raw) - pos) // 4
+    ntab = rest - 7
+    if ntab < out["Nspect"]:
+        raise ValueError("%s: no layout record, or damaged" % path)
+    out["table"] = [get() for _ in range(ntab)]
+    out["bytes"], out["etaexp"] = get(), get()
+    out["layout"] = [get() for _ in range(5)]
+    return out
+
+
+def same_by_index(headed, keyword, brs=None):
+    """(ok, text): the records of a headed background file against those of a keyword run's headerless file, paired by
+    the keyword run's own index (brs.out, next to it): the record of every (wavelength, ray, direction) of the
+    headed file, by the offsets of this module, against the record the keyword file's table gives for it. Right at any
+    number of threads of the keyword run, where the order of its blocks is not that of the wavelengths."""
+    h = read_header(headed)
+    b = read_brs(brs or os.path.join(os.path.dirname(keyword), "brs.out"))
+    mine = recno_table(h)
+    if len(mine) != len(b["table"]):
+        return False, "the index has %d entries, the headed file's layout %d" % (len(b["table"]), len(mine))
+    if h["valuesize"] != b["bytes"] or h["etaexp"] != b["etaexp"]:
+        return False, "value size or etaexp differ"
+    angular = bool(h["moving"] or h["Stokes"])
+    firsts, offs = [first for first, _ in blocks(h)], offsets(h)
+    recsize = h["recsize"]
+    nmu = 2 * h["Nrays"]
+    with open(headed, "rb") as fh, open(keyword, "rb") as fk:
+        for i, (rm, rk) in enumerate(zip(mine, b["table"])):
+            n = i // nmu if angular else i
+            nrec = records_per_block(h, h["ispolarized"][n])
+            k = max(j for j, first in enumerate(firsts) if first <= rm)
+            fh.seek(offs[k] + (rm - firsts[k]) * recsize)
+            fk.seek(rk * recsize)
+            if fh.read(nrec * recsize) != fk.read(nrec * recsize):
+                return False, "the records of index %d (wavelength %d) differ" % (i, n)
+    return True, "%d entries of the index" % len(mine)
+
+
 def identical(a, b):
     """(ok, text) for the files a and b of a keyword run and of its TOML twin: the bytes, or, for a scratch file
     of which either has a header (Q-98), the logical content (the records, not the header and the padding)."""
     if is_scratch_name(a) and (read_header(a) is not None or read_header(b) is not None):
+        for headed, plain in ((a, b), (b, a)):
+            h = read_header(headed)
+            if (h is not None and h["kind"] == "background" and read_header(plain) is None
+                    and os.path.basename(plain) == "background.dat"      # (background.ray of a ray run: brs.out is the main run's)
+                    and os.path.exists(os.path.join(os.path.dirname(plain), "brs.out"))):
+                return same_by_index(headed, plain)     # the keyword run's index says where the records are
         return same_content(a, b)
     with open(a, "rb") as x, open(b, "rb") as y:
         ok = x.read() == y.read()
     return ok, "bytes" if ok else "bytes differ"
+
+
+def add_imu_header(src, dst, nspace):
+    """dst: the Imu file src of a keyword run (rows of nspace doubles, no header) with the header of a TOML run's file,
+    for a TOML restart from the file of a keyword run (the harness's store-memory mode)."""
+    with open(src, "rb") as f:
+        rows = f.read()
+    recsize = nspace * 8
+    if len(rows) % recsize:
+        raise ValueError("%s: %d bytes are not a whole number of rows of %d values" % (src, len(rows), nspace))
+    raw = bytearray(header_size(0))
+    raw[:len(MAGIC)] = MAGIC
+    struct.pack_into("<IIIIiI", raw, 16, 1, 3, BOM, 8, 0, header_size(0))
+    struct.pack_into("<QQ", raw, 40, recsize, len(rows) // recsize)
+    struct.pack_into("<iiiiII", raw, 56, 0, 0, 0, 0, 0, nspace)
+    with open(dst, "wb") as f:
+        f.write(bytes(raw) + rows)
 

@@ -265,7 +265,7 @@ static void fileFinish(RHState *rh, RHBlockStore *st)
 		   finished (a failure to write it is not a failure of the run:
 		   the file is not read again) -- ------------------------- */
 
-	if (f->headed && f->fd >= 0) {
+	if (f->headed && f->fd >= 0 && f->end > f->base) { /* no sizes set: no weights, no count */
 		f->hdr.reccount = (uint64_t) ((f->end - f->base) / (off_t) sizeof(prdw_t));
 		(void) scratchHeaderSetCount(f->fd, f->hdr.reccount);
 	}
