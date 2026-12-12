@@ -659,7 +659,10 @@ size is accepted silently (B-113). Readers break on every such change
 - **Versioned schema:** readers refuse an unknown major version and accept
   additions; a change of a file is a schema change, documented in one place
   (a `docs/` page listing every file, its fields and units).
-- **Readers:** `rhanalyze` is reworked against the schema; the IDL readers
+- **Readers:** `rhanalyze` is reworked against the schema (Q-101:
+  `rhanalyze.rhout` reads the HDF5 files into the objects it builds from the
+  XDR files, `format='auto'` choosing by the presence of `result.h5`; the XDR
+  readers stay while keyword runs exist, see `docs/OUTPUT.md`); the IDL readers
   are retired, not ported. The regression harness compares values through
   the reader (exactly, or at a tolerance), not bytes, once the formats
   change.
