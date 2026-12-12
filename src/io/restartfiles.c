@@ -83,7 +83,7 @@ static rh_status readJRestart(RHState *rh)
 	}
 	if (rh->options->input.JRestartFile[0] == '\0')
 		return Fail(rh, RH_E_INPUT, routineName,
-					"A restart (STARTING_J = OLD_J) needs the J file of the earlier run (JFile)");
+					"A restart (STARTING_J = OLD_J) needs the J file of the earlier run (restart.j_file)");
 
 	/* --- The permission initSolution opened the files with: read and
 		   write for a run that rewrites them, so that a file that
