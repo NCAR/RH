@@ -77,6 +77,13 @@ def check_file(path):
                     kw = dict(group=g) if g else {}
                     with xr.open_dataset(path, engine=engine, **kw) as x:
                         x.load()
+                        if not g:
+                            # a dimension with values is a coordinate of the root dataset
+                            for dim in x.dims:
+                                if dim in x.variables and dim not in x.coords:
+                                    problems.append("xarray (%s): %s: the dimension %s has values but is not a coordinate" % (engine, path, dim))
+                            if not any(d in x.coords for d in x.dims):
+                                problems.append("xarray (%s): %s: no coordinate at the root" % (engine, path))
             except Exception as e:                                  # noqa: BLE001
                 problems.append("xarray (%s) cannot read %s: %s: %s" % (engine, path, type(e).__name__, e))
     return problems, readers

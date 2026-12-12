@@ -26,6 +26,9 @@ RH_NODISCARD rh_status writeFlux_3D(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeRayTable_1D(RHState *rh, const RayOptions *ray);
 
 /* result.h5 (Q-99): the parts of the geometry (h5result.c of each) */
+void h5Coordinates_1D(RHState *rh, struct Geometry *geometry, H5Out *out);
+void h5Coordinates_2D(RHState *rh, struct Geometry *geometry, H5Out *out);
+void h5Coordinates_3D(RHState *rh, struct Geometry *geometry, H5Out *out);
 void h5ResultGeometry_1D(RHState *rh, struct Geometry *geometry, H5Out *out);
 void h5ResultGeometry_2D(RHState *rh, struct Geometry *geometry, H5Out *out);
 void h5ResultGeometry_3D(RHState *rh, struct Geometry *geometry, H5Out *out);
@@ -73,6 +76,23 @@ rh_status rhWriteFlux(RHState *rh, char *fileName)
 /* ------- end ---------------------------- rhWriteFlux.c ---------- */
 
 /* ------- begin -------------------------- rhResultH5.c ---------- */
+
+void rhCoordinatesH5(RHState *rh, H5Out *out)
+{
+	switch (rh->model->topology) {
+	case ONE_D_PLANE:
+		h5Coordinates_1D(rh, rh->solver->geometry, out);
+		break;
+	case TWO_D_PLANE:
+		h5Coordinates_2D(rh, rh->solver->geometry, out);
+		break;
+	case THREE_D_PLANE:
+		h5Coordinates_3D(rh, rh->solver->geometry, out);
+		break;
+	default:
+		break;
+	}
+}
 
 void rhResultGeometryH5(RHState *rh, H5Out *out)
 {

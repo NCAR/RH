@@ -31,6 +31,7 @@ typedef struct {
 	char  *name;
 	size_t n;
 	hid_t  id; /* the scale, open until the file is closed */
+	bool_t has_values;
 } Dim;
 
 struct H5Out {
@@ -95,7 +96,7 @@ static void attrString(H5Out *out, hid_t loc, const char *object, const char *na
 rh_status h5outOpen(RHState *rh, const char *who, const char *path, const char *kind, const char *geometry, H5Out **result)
 {
 	H5Out *out;
-	hid_t  fapl;
+	hid_t  fapl, fcpl;
 	size_t len = strlen(path);
 
 	/* --- The error stack of HDF5 is not printed: the failure is
@@ -112,8 +113,11 @@ rh_status h5outOpen(RHState *rh, const char *who, const char *path, const char *
 	fapl = H5Pcreate(H5P_FILE_ACCESS);
 	if (fapl >= 0) {
 		if (H5Pset_libver_bounds(fapl, H5F_LIBVER_V110, H5F_LIBVER_V110) < 0) fail(out, "H5Pset_libver_bounds", path);
-		/* (no times in the file: there are none in the superblock, and the objects below get none) */
-		out->file = H5Fcreate(out->tmp, H5F_ACC_TRUNC, H5P_DEFAULT, fapl);
+		/* (no times in the file: none in the superblock, and the file creation list turns them
+			off for the root group; the lists below do it for the other objects) */
+		fcpl = H5Pcreate(H5P_FILE_CREATE);
+		if (fcpl >= 0 && H5Pset_obj_track_times(fcpl, 0) >= 0) out->file = H5Fcreate(out->tmp, H5F_ACC_TRUNC, fcpl, fapl);
+		if (fcpl >= 0) H5Pclose(fcpl);
 		H5Pclose(fapl);
 	}
 	out->dcpl = H5Pcreate(H5P_DATASET_CREATE);
@@ -137,142 +141,6 @@ rh_status h5outOpen(RHState *rh, const char *who, const char *path, const char *
 	return RH_OK;
 }
 /* ------- end ---------------------------- h5outOpen -------------- */
-
-/* ------- begin -------------------------- rootTimes -------------- */
-
-/* --- The group and dataset creation lists turn the times off for every
-	   object the writer creates, but not for the root group, which HDF5
-	   makes with the default list: its object header holds four
-	   time stamps (access, modification, change, birth), so the same
-	   data written a second later is other bytes. After the file is closed
-	   they are set to 0 in place, and the checksum of that header chunk
-	   (lookup3, as H5_checksum_metadata) is made again. The header is
-	   read as the format has it (superblock version 2 or 3 with 8-byte
-	   addresses, object header version 2) and left as it is unless its
-	   stored checksum is what this function computes of it, so that a
-	   layout it does not know is not damaged -- ---------------------- */
-
-#define ROT(x, k) (((x) << (k)) | ((x) >> (32 - (k))))
-
-static uint32_t lookup3(const unsigned char *k, size_t length)
-{
-	uint32_t a, b, c;
-
-	a = b = c = 0xdeadbeefu + (uint32_t) length;
-	while (length > 12) {
-		a += k[0] + ((uint32_t) k[1] << 8) + ((uint32_t) k[2] << 16) + ((uint32_t) k[3] << 24);
-		b += k[4] + ((uint32_t) k[5] << 8) + ((uint32_t) k[6] << 16) + ((uint32_t) k[7] << 24);
-		c += k[8] + ((uint32_t) k[9] << 8) + ((uint32_t) k[10] << 16) + ((uint32_t) k[11] << 24);
-		a -= c;
-		a ^= ROT(c, 4);
-		c += b;
-		b -= a;
-		b ^= ROT(a, 6);
-		a += c;
-		c -= b;
-		c ^= ROT(b, 8);
-		b += a;
-		a -= c;
-		a ^= ROT(c, 16);
-		c += b;
-		b -= a;
-		b ^= ROT(a, 19);
-		a += c;
-		c -= b;
-		c ^= ROT(b, 4);
-		b += a;
-		length -= 12;
-		k += 12;
-	}
-	switch (length) {
-	case 12: c += (uint32_t) k[11] << 24; /* fall through */
-	case 11: c += (uint32_t) k[10] << 16; /* fall through */
-	case 10: c += (uint32_t) k[9] << 8;   /* fall through */
-	case 9: c += k[8];                    /* fall through */
-	case 8: b += (uint32_t) k[7] << 24;   /* fall through */
-	case 7: b += (uint32_t) k[6] << 16;   /* fall through */
-	case 6: b += (uint32_t) k[5] << 8;    /* fall through */
-	case 5: b += k[4];                    /* fall through */
-	case 4: a += (uint32_t) k[3] << 24;   /* fall through */
-	case 3: a += (uint32_t) k[2] << 16;   /* fall through */
-	case 2: a += (uint32_t) k[1] << 8;    /* fall through */
-	case 1: a += k[0]; break;
-	case 0: return c;
-	}
-	c ^= b;
-	c -= ROT(b, 14);
-	a ^= c;
-	a -= ROT(c, 11);
-	b ^= a;
-	b -= ROT(a, 25);
-	c ^= b;
-	c -= ROT(b, 16);
-	a ^= c;
-	a -= ROT(c, 4);
-	b ^= a;
-	b -= ROT(a, 14);
-	c ^= b;
-	c -= ROT(b, 24);
-	return c;
-}
-
-static uint64_t le(const unsigned char *p, int n)
-{
-	uint64_t v = 0;
-	int      k;
-
-	for (k = n - 1; k >= 0; k--) v = (v << 8) | p[k];
-	return v;
-}
-
-/* TRUE when the times are 0 in the file now (also when they were stored never) */
-static bool_t zeroRootTimes(const char *path)
-{
-	FILE         *fp = fopen(path, "r+b");
-	unsigned char sb[48], hdr[8], *chunk = NULL;
-	uint64_t      root, size, prefix;
-	bool_t        done = FALSE;
-	int           flags;
-
-	if (fp == NULL) return FALSE;
-	if (fread(sb, 1, sizeof sb, fp) != sizeof sb || memcmp(sb, "\211HDF\r\n\032\n", 8) != 0 || (sb[8] != 2 && sb[8] != 3) || sb[9] != 8 || sb[10] != 8)
-		goto out;
-	root = le(sb + 36, 8);
-	if (fseek(fp, (long) root, SEEK_SET) != 0 || fread(hdr, 1, 8, fp) != 8 || memcmp(hdr, "OHDR", 4) != 0 || hdr[4] != 2) goto out;
-	flags = hdr[5];
-	if (!(flags & 0x20)) {
-		done = TRUE; /* no times stored */
-		goto out;
-	}
-	prefix = 6 + 16 + ((flags & 0x10) ? 4 : 0) + (1u << (flags & 3));
-	if (fseek(fp, (long) root, SEEK_SET) != 0) goto out;
-	{
-		unsigned char first[40];
-		int           nsize = 1 << (flags & 3);
-
-		if (prefix > sizeof first || fread(first, 1, prefix, fp) != prefix) goto out;
-		size = le(first + prefix - nsize, nsize);
-	}
-	if (size > ((uint64_t) 1 << 24)) goto out;
-	chunk = (unsigned char *) mallocOrAbort(prefix + size + 4);
-	if (fseek(fp, (long) root, SEEK_SET) != 0 || fread(chunk, 1, prefix + size + 4, fp) != prefix + size + 4) goto out;
-	if (lookup3(chunk, prefix + size) != (uint32_t) le(chunk + prefix + size, 4)) goto out; /* not the layout this knows */
-	memset(chunk + 6, 0, 16);
-	{
-		uint32_t sum = lookup3(chunk, prefix + size);
-
-		chunk[prefix + size]     = (unsigned char) (sum & 0xff);
-		chunk[prefix + size + 1] = (unsigned char) ((sum >> 8) & 0xff);
-		chunk[prefix + size + 2] = (unsigned char) ((sum >> 16) & 0xff);
-		chunk[prefix + size + 3] = (unsigned char) ((sum >> 24) & 0xff);
-	}
-	if (fseek(fp, (long) root, SEEK_SET) == 0 && fwrite(chunk, 1, prefix + size + 4, fp) == prefix + size + 4) done = TRUE;
-out:
-	free(chunk);
-	if (fclose(fp) != 0) done = FALSE;
-	return done;
-}
-/* ------- end ---------------------------- rootTimes -------------- */
 
 /* ------- begin -------------------------- h5outFinish ------------ */
 
@@ -317,9 +185,6 @@ rh_status h5outFinish(RHState *rh, const char *who, H5Out *out)
 	closeDims(out);
 	if (H5Fclose(out->file) < 0) fail(out, "H5Fclose", out->path);
 	out->file = -1;
-	/* (a layout that zeroRootTimes does not know is left as HDF5 wrote it: the file is
-		good, only not reproducible to the byte; tests/e2e/hdf5_files.py checks that it is) */
-	if (!h5outFailed(out)) (void) zeroRootTimes(out->tmp);
 	if (h5outFailed(out)) {
 		status = Fail(rh, RH_E_DATA, who, "Unable to write the HDF5 file %s: %s", out->path, out->err);
 		remove(out->tmp);
@@ -334,7 +199,7 @@ rh_status h5outFinish(RHState *rh, const char *who, H5Out *out)
 
 /* ------- begin -------------------------- h5outDim --------------- */
 
-void h5outDim(H5Out *out, const char *name, size_t n)
+static void newDim(H5Out *out, const char *name, size_t n, const double *values, const char *units, const char *long_name)
 {
 	char    path[160], text[160];
 	hid_t   space, type, dcpl, ds;
@@ -344,6 +209,7 @@ void h5outDim(H5Out *out, const char *name, size_t n)
 	if (h5outFailed(out) || n == 0) return;
 	for (k = 0; k < out->Ndim; k++)
 		if (strcmp(out->dim[k].name, name) == 0) {
+			if (values != NULL && out->dim[k].id >= 0 && !out->dim[k].has_values) fail(out, "dimension declared without values before", name);
 			if (out->dim[k].n != n) {
 				char what[200];
 
@@ -366,18 +232,28 @@ void h5outDim(H5Out *out, const char *name, size_t n)
 		   written (never), the NAME attribute that says what it is -- --- */
 
 	snprintf(path, sizeof path, "/%s", name);
-	snprintf(text, sizeof text, "%s%10zu", H5OUT_NAME_TEXT, n);
+	/* (a scale with values is a netCDF coordinate variable: its NAME is the name of the dimension) */
+	if (values != NULL)
+		snprintf(text, sizeof text, "%s", name);
+	else
+		snprintf(text, sizeof text, "%s%10zu", H5OUT_NAME_TEXT, n);
 	space = H5Screate_simple(1, &len, NULL);
-	type  = H5Tcopy(H5T_IEEE_F32BE);
+	type  = H5Tcopy(values != NULL ? H5T_IEEE_F64LE : H5T_IEEE_F32BE);
 	dcpl  = H5Pcreate(H5P_DATASET_CREATE);
 	if (space < 0 || type < 0 || dcpl < 0 || H5Pset_obj_track_times(dcpl, 0) < 0 || H5Pset_fill_time(dcpl, H5D_FILL_TIME_NEVER) < 0 ||
-		H5Pset_alloc_time(dcpl, H5D_ALLOC_TIME_LATE) < 0) {
+		(values == NULL && H5Pset_alloc_time(dcpl, H5D_ALLOC_TIME_LATE) < 0)) {
 		fail(out, "creating the dimension", name);
 	} else if ((ds = H5Dcreate2(out->file, path, type, space, H5P_DEFAULT, dcpl, H5P_DEFAULT)) < 0) {
 		fail(out, "H5Dcreate2", path);
 	} else {
-		out->dim[k].id = ds;
+		out->dim[k].id         = ds;
+		out->dim[k].has_values = (values != NULL);
+		if (values != NULL && H5Dwrite(ds, H5T_NATIVE_DOUBLE, H5S_ALL, H5S_ALL, H5P_DEFAULT, values) < 0) fail(out, "H5Dwrite", path);
 		CHECKED(out, "H5DSset_scale", path, H5DSset_scale(ds, text));
+		if (values != NULL) {
+			if (units != NULL) attrString(out, ds, path, "units", units);
+			if (long_name != NULL) attrString(out, ds, path, "long_name", long_name);
+		}
 		/* (the number netCDF numbers its dimensions by) */
 		{
 			hid_t aspace = H5Screate(H5S_SCALAR), attr;
@@ -394,6 +270,20 @@ void h5outDim(H5Out *out, const char *name, size_t n)
 	if (space >= 0) H5Sclose(space);
 	if (type >= 0) H5Tclose(type);
 	if (dcpl >= 0) H5Pclose(dcpl);
+}
+
+void h5outDim(H5Out *out, const char *name, size_t n)
+{
+	newDim(out, name, n, NULL, NULL, NULL);
+}
+
+void h5outCoord(H5Out *out, const char *name, size_t n, const double *values, const char *units, const char *long_name)
+{
+	if (values == NULL) {
+		fail(out, "a coordinate without values", name);
+		return;
+	}
+	newDim(out, name, n, values, units, long_name);
 }
 /* ------- end ---------------------------- h5outDim --------------- */
 

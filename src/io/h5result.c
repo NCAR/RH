@@ -34,6 +34,22 @@ static const char *geometryName(enum Topology t)
 																  : "plane_1d";
 }
 
+/* ------- begin -------------------------- h5Lambda ------------- */
+
+void h5Lambda(RHState *rh, H5Out *out)
+{
+	const Spectrum *sp = &rh->model->spectrum;
+
+	h5outCoord(out, "lambda", (size_t) sp->Nspect, sp->lambda, "nm", "wavelength in vacuum");
+}
+
+const char *h5SpaceDims(RHState *rh)
+{
+	return (rh->model->topology == TWO_D_PLANE) ? "z,x" : (rh->model->topology == THREE_D_PLANE) ? "z,y,x"
+																								 : "depth";
+}
+/* ------- end ---------------------------- h5Lambda ------------- */
+
 /* ------- begin -------------------------- resultSpectrum --------- */
 
 static void resultSpectrum(RHState *rh, H5Out *out)
@@ -45,13 +61,12 @@ static void resultSpectrum(RHState *rh, H5Out *out)
 	/* --- The wavelengths in vacuum; in air as well when the option is
 		   on (the XDR file holds only those) -- --------------------- */
 
-	h5outDim(out, "lambda", (size_t) sp->Nspect);
-	h5outF64(out, "grid/lambda", "lambda", sp->lambda, "nm", "wavelength in vacuum");
+	h5Lambda(rh, out);
 	if (sp->vacuum_to_air) {
 		double *air = (double *) mallocOrAbort((size_t) sp->Nspect * sizeof(double));
 
 		vacuum_to_air(sp->Nspect, sp->lambda, air);
-		h5outF64(out, "grid/lambda_air", "lambda", air, "nm", "wavelength in air");
+		h5outF64(out, "lambda_air", "lambda", air, "nm", "wavelength in air");
 		free(air);
 	}
 
@@ -170,7 +185,9 @@ rh_status rhWriteResultH5(RHState *rh)
 	RH_TRY(rhOutputPath(rh, routineName, RESULT_DOT_H5, path, sizeof(path)));
 	RH_TRY(h5outOpen(rh, routineName, path, "result", geometryName(rh->model->topology), &out));
 
-	rhResultGeometryH5(rh, out); /* the dimensions ray and space, /rays, the coordinates and velocities */
+	h5Lambda(rh, out);
+	rhCoordinatesH5(rh, out);
+	rhResultGeometryH5(rh, out); /* the dimension ray, /rays, the velocities */
 	resultSpectrum(rh, out);
 	rhResultFluxH5(rh, out);
 	resultAtmosphere(rh, out);

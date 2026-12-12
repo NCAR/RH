@@ -21,6 +21,16 @@
 #include "state.h"
 #include "h5out.h"
 
+/* ------- begin -------------------------- h5Coordinates_1D ------ */
+
+/* the depth scale: the height of the grid points (a coordinate of every file) */
+void h5Coordinates_1D(RHState *rh, Geometry *geometry, H5Out *out)
+{
+	(void) rh;
+	h5outCoord(out, "depth", (size_t) geometry->grid->Ndep, geometry->grid->height, "m", "height");
+}
+/* ------- end ---------------------------- h5Coordinates_1D ------ */
+
 /* ------- begin -------------------------- h5ResultGeometry_1D ---- */
 
 void h5ResultGeometry_1D(RHState *rh, Geometry *geometry, H5Out *out)
@@ -29,12 +39,10 @@ void h5ResultGeometry_1D(RHState *rh, Geometry *geometry, H5Out *out)
 
 	(void) rh;
 	h5outDim(out, "ray", (size_t) geometry->rays->Nrays);
-	h5outDim(out, "depth", (size_t) grid->Ndep);
 
 	h5outF64(out, "rays/mu_z", "ray", geometry->rays->muz, "1", "direction cosine along z (towards the observer)");
 	h5outF64(out, "rays/wmu", "ray", geometry->rays->wmu, "1", "angle quadrature weight");
 
-	h5outF64(out, "atmosphere/height", "depth", grid->height, "m", "height");
 	h5outF64(out, "atmosphere/cmass", "depth", grid->cmass, "kg m^-2", "column mass");
 	h5outF64(out, "atmosphere/tau_ref", "depth", grid->tau_ref, "1", "optical depth at the reference wavelength");
 	h5outF64(out, "atmosphere/v_z", "depth", grid->vel, "m s^-1", "velocity along z");

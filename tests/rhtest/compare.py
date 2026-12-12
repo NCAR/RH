@@ -363,10 +363,10 @@ def _compare_values(base, cand, names_a, names_b, cross, matches, allow_missing,
         # muy there), x in 3-D (synthesized), the vacuum wavelengths when the XDR file holds air wavelengths
         if "result/rays/mu_x" in qx and "result/rays/mu_z" in qh and "result/rays/mu_z" not in qx:
             extra.append("result/rays/mu_z")
-        if "result/atmosphere@dy" in qx and "result/atmosphere/x" in qh and "result/atmosphere/x" not in qx:
-            extra.append("result/atmosphere/x")      # 3-D: the HDF5 file synthesizes x = i * dx
-        if "result/grid/lambda_air" in qx and "result/grid/lambda" in qh and "result/grid/lambda" not in qx:
-            extra.append("result/grid/lambda")
+        if "result/atmosphere@dy" in qx and "result/x" in qh and "result/x" not in qx:
+            extra.append("result/x")      # 3-D: the HDF5 file synthesizes x = i * dx
+        if "result/lambda_air" in qx and "result/lambda" in qh and "result/lambda" not in qx:
+            extra.append("result/lambda")
     else:
         covered = ua & ub
         qa = {k: q for k, q in qa.items() if q.source in covered}

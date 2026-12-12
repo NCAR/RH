@@ -23,37 +23,45 @@
 #include "state.h"
 #include "h5out.h"
 
-/* ------- begin -------------------------- h5ResultGeometry_3D ---- */
+/* ------- begin -------------------------- h5Coordinates_3D ------ */
 
-void h5ResultGeometry_3D(RHState *rh, Geometry *geometry, H5Out *out)
+/* the coordinates x, y (synthesized from dx and dy) and z (of every file that holds a quantity in space) */
+void h5Coordinates_3D(RHState *rh, Geometry *geometry, H5Out *out)
 {
 	const Grid *grid = geometry->grid;
 	double     *x, *y;
 	int         k;
 
+	(void) rh;
+	x = (double *) mallocOrAbort((size_t) grid->Nx * sizeof(double));
+	y = (double *) mallocOrAbort((size_t) grid->Ny * sizeof(double));
+	for (k = 0; k < grid->Nx; k++) x[k] = k * grid->dx;
+	for (k = 0; k < grid->Ny; k++) y[k] = k * grid->dy;
+	h5outCoord(out, "x", (size_t) grid->Nx, x, "m", "x coordinate");
+	h5outAttrString(out, "x", "synthesized", "from dx");
+	h5outCoord(out, "y", (size_t) grid->Ny, y, "m", "y coordinate");
+	h5outAttrString(out, "y", "synthesized", "from dy");
+	free(x);
+	free(y);
+	h5outCoord(out, "z", (size_t) grid->Nz, grid->z, "m", "z coordinate (height)");
+}
+/* ------- end ---------------------------- h5Coordinates_3D ------ */
+
+/* ------- begin -------------------------- h5ResultGeometry_3D ---- */
+
+void h5ResultGeometry_3D(RHState *rh, Geometry *geometry, H5Out *out)
+{
+	const Grid *grid = geometry->grid;
+
 	h5outDim(out, "ray", (size_t) geometry->rays->Nrays);
-	h5outDim(out, "x", (size_t) grid->Nx);
-	h5outDim(out, "y", (size_t) grid->Ny);
-	h5outDim(out, "z", (size_t) grid->Nz);
+	h5outAttrF64(out, "atmosphere", "dx", grid->dx);
+	h5outAttrF64(out, "atmosphere", "dy", grid->dy);
 
 	h5outF64(out, "rays/mu_x", "ray", geometry->rays->mux, "1", "direction cosine along x");
 	h5outF64(out, "rays/mu_y", "ray", geometry->rays->muy, "1", "direction cosine along y");
 	h5outF64(out, "rays/mu_z", "ray", rh->model->rays.muz, "1", "direction cosine along z (towards the observer)");
 	h5outF64(out, "rays/wmu", "ray", geometry->rays->wmu, "1", "angle quadrature weight");
 
-	h5outAttrF64(out, "atmosphere", "dx", grid->dx);
-	h5outAttrF64(out, "atmosphere", "dy", grid->dy);
-	x = (double *) mallocOrAbort((size_t) grid->Nx * sizeof(double));
-	y = (double *) mallocOrAbort((size_t) grid->Ny * sizeof(double));
-	for (k = 0; k < grid->Nx; k++) x[k] = k * grid->dx;
-	for (k = 0; k < grid->Ny; k++) y[k] = k * grid->dy;
-	h5outF64(out, "atmosphere/x", "x", x, "m", "x coordinate");
-	h5outAttrString(out, "atmosphere/x", "synthesized", "from dx");
-	h5outF64(out, "atmosphere/y", "y", y, "m", "y coordinate");
-	h5outAttrString(out, "atmosphere/y", "synthesized", "from dy");
-	free(x);
-	free(y);
-	h5outF64(out, "atmosphere/z", "z", grid->z, "m", "z coordinate (height)");
 	h5outF64(out, "atmosphere/v_x", "z,y,x", grid->vx, "m s^-1", "velocity along x");
 	h5outF64(out, "atmosphere/v_y", "z,y,x", grid->vy, "m s^-1", "velocity along y");
 	h5outF64(out, "atmosphere/v_z", "z,y,x", grid->vz, "m s^-1", "velocity along z");

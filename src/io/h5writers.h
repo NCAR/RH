@@ -37,6 +37,16 @@ void h5WriteProvenance(RHState *rh, H5Out *out);
    dimensions ray and the space, /rays, the coordinates and velocities
    of /atmosphere; and /spectrum/flux. */
 void rhResultGeometryH5(RHState *rh, H5Out *out);
+
+/* The coordinates every file with a quantity in space declares first: the
+   dimension scales of the space (depth; x, z; x, y, z) with their values
+   (rhCoordinatesH5, by topology) and the wavelengths in vacuum (lambda,
+   h5Lambda). */
+void rhCoordinatesH5(RHState *rh, H5Out *out);
+void h5Lambda(RHState *rh, H5Out *out);
+
+/* The names of the dimensions of the space, "depth", "z,x" or "z,y,x" (static string) */
+const char *h5SpaceDims(RHState *rh);
 void rhResultFluxH5(RHState *rh, H5Out *out);
 
 #endif /* !__H5WRITERS_H__ */

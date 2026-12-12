@@ -167,7 +167,8 @@ def _geometry(run):
         run.space, run.cols = (ndep,), ()
         run.add("result/rays/mu_z", r.doubles(nrays), name)
         run.add("result/rays/wmu", r.doubles(nrays), name)
-        for k in ("height", "cmass", "tau_ref"):
+        run.add("result/depth", r.doubles(ndep), name)
+        for k in ("cmass", "tau_ref"):
             run.add("result/atmosphere/" + k, r.doubles(ndep), name)
         run.add("result/atmosphere/v_z", r.doubles(ndep), name)
     elif run.kind == "2d":
@@ -176,8 +177,8 @@ def _geometry(run):
         run.space, run.cols = (nz, nx), (nx,)
         for k in ("mu_x", "mu_y", "wmu"):
             run.add("result/rays/" + k, r.doubles(nrays), name)
-        run.add("result/atmosphere/x", r.doubles(nx), name)
-        run.add("result/atmosphere/z", r.doubles(nz), name)
+        run.add("result/x", r.doubles(nx), name)
+        run.add("result/z", r.doubles(nz), name)
         for k in ("v_x", "v_z"):
             run.add("result/atmosphere/" + k, run.shaped(r.doubles(nx * nz)), name)
     else:
@@ -188,7 +189,7 @@ def _geometry(run):
             run.add("result/rays/" + k, r.doubles(nrays), name)
         run.add("result/atmosphere@dx", np.float64(r.double()), name)
         run.add("result/atmosphere@dy", np.float64(r.double()), name)
-        run.add("result/atmosphere/z", r.doubles(nz), name)
+        run.add("result/z", r.doubles(nz), name)
         for k in ("v_x", "v_y", "v_z"):
             run.add("result/atmosphere/" + k, run.shaped(r.doubles(nx * ny * nz)), name)
     r.done()
@@ -261,7 +262,7 @@ def _spectrum(run):
     run.air = bool(flag)
     run.add("xdr/spectrum@vacuum_to_air", np.int8(flag), name)
     run.add("xdr/spectrum@vacuum_to_air_limit", np.float64(limit), name)
-    run.add("result/grid/lambda_air" if flag else "result/grid/lambda", lam, name)
+    run.add("result/lambda_air" if flag else "result/lambda", lam, name)
     run.add("result/spectrum/I", I, name)
     if r.off < len(r.b):
         for k in "QUV":
@@ -579,8 +580,9 @@ def _h5_dataset(ds, source):
 def read_h5_run(dirpath, files=None):
     """({key: Quantity}, names of the files read) of the HDF5 files of a TOML run (result.h5,
     state.h5, diagnostics.h5; h5py), by the keys of the schema: the HDF5 path with the file
-    in front, an attribute of the root or a group as group@name. The dimension scales are not
-    quantities (the dimension names are the Quantity's dims). Not read, because the comparison
+    in front, an attribute of the root or a group as group@name. A dimension scale without values is not a
+    quantity (the dimension names are the Quantity's dims); one with values (a coordinate
+    variable: lambda, depth, x, y, z) is, at the root, with its own name as dimension. Not read, because the comparison
     ignores them: /provenance, and the attribute rh_version of the root. Attributes of
     datasets other than units and long_name are not quantities either."""
     import h5py
@@ -622,10 +624,14 @@ def read_h5_run(dirpath, files=None):
                         continue
                     if isinstance(obj, h5py.Group):
                         walk(obj, path)
-                    elif obj.attrs.get("CLASS", b"") in (b"DIMENSION_SCALE", "DIMENSION_SCALE"):
-                        continue
+                    elif (obj.attrs.get("CLASS", b"") in (b"DIMENSION_SCALE", "DIMENSION_SCALE")
+                          and _h5_text(obj.attrs.get("NAME", "")) != k):
+                        continue                    # a scale without values (NAME says what it is)
                     else:
-                        data, dims = _h5_dataset(obj, name)
+                        if obj.attrs.get("CLASS", b"") in (b"DIMENSION_SCALE", "DIMENSION_SCALE"):
+                            data, dims = np.asarray(obj[()]), (k,)      # a coordinate variable: its own dimension
+                        else:
+                            data, dims = _h5_dataset(obj, name)
                         if data.size == 0:
                             continue
                         out["%s/%s" % (stem, path)] = Quantity(

@@ -20,16 +20,18 @@ not current. Edit the schema, regenerate, paste.
   rates), `diagnostics.h5` (opt-in), `rays.h5` (ray mode and `[[output.rays]]`). The tables list the first three (and the XDR-only fields); the
   ray files are in their own section.
 - **Files and reproducibility.** A file is written as `<name>.tmp` and renamed when complete. It has no time stamps:
-  objects are created without times and the four time stamps of the root group's object header (which HDF5
-  always stores) are set to 0 after the file is closed, with the header checksum made again (`h5out.c`; only when
-  the checksum it reads is the one it computes, else the file is left as HDF5 wrote it); the format bounds are fixed
-  (V110). Two runs of the same case on the same machine and HDF5 write the same bytes, at any thread count that
-  gives the same numbers; `/provenance` records the thread count and the platform, so it differs between machines.
-- **Dimensions, as netCDF has them.** Each dimension is a dataset at the root without values (`/lambda`, `/ray`,
-  `/depth`, `/x`, `/y`, `/z`, `/element`, `/level_H`, `/strlen_<n>`), a dimension scale with the netCDF `NAME` text, attached
-  to the datasets that use it. The coordinates (`/grid/lambda`, `/atmosphere/z`, ...) are ordinary datasets that
-  use the dimension of their name; they are not the scale itself (the paths of the schema put them in groups).
-  `mu_z`, which the XDR files of 2-D and 3-D do not hold, is written in every geometry.
+  the file creation list and the object lists turn the times off (`H5Pset_obj_track_times`, the root group's
+  included), and the format bounds are fixed (V110). Two runs of the same case on the same machine and HDF5 write
+  the same bytes, at any thread count that gives the same numbers; `/provenance` records the thread count and the
+  platform, so it differs between machines.
+- **Dimensions, as netCDF has them.** Each dimension is a dimension scale at the root, attached to the datasets that
+  use it. A dimension with natural values is the coordinate variable of that name, a scale that holds the values
+  (netCDF-4 and xarray show it as a coordinate): `/lambda` (wavelength in vacuum, nm), and the space coordinates
+  `/depth` (1-D, the height, m), `/x`, `/z` (2-D) and `/x`, `/y`, `/z` (3-D; `x` and `y` synthesized as
+  `i * dx` and `j * dy`). Every file with a quantity in space or in wavelength has the coordinates of its
+  dimensions. A dimension without natural values (`/ray`, `/element`, `/level_<ID>`, `/line_<ID>`, `/strlen_<n>`,
+  ...) is a scale without values, with the netCDF `NAME` text. `mu_x`, `mu_y` and `mu_z` are written in 2-D and 3-D
+  (the XDR files hold `mux`, `muy` there; `mu_z` follows from them), and `mu_z` in 1-D.
 - **Dimensions** are in the order of the arrays in memory, outermost first, and are named; every dimension is a scale at
   the file root (netCDF-4 compatible). `<space>` is `depth` (1-D), `z, x` (2-D), `z, y, x` (3-D); `<columns>` is
   nothing (1-D), `x` (2-D), `y, x` (3-D). `Nspace` and `Nplane` index as `k * Nplane + j * Nx + i`, so `x` varies
@@ -96,18 +98,18 @@ compared* (expected) when the other side is HDF5:
 | `result@rh_schema` | (scalar) | str | - | schema version, major.minor | always | - | HDF5 only |
 | `result@rh_version` | (scalar) | str | - | RH_GIT_DESCRIBE of the build that wrote the file | always | - | HDF5 only |
 | `result@geometry` | (scalar) | str | - | geometry: plane_1d, plane_2d, plane_3d | always | (`geometry.out` topology, as a number) | HDF5 only |
-| `result/grid/lambda` | lambda | f8 | nm | wavelength in vacuum | always | `spectrum.out`: lambda, if vacuum_to_air = 0 (the file holds air wavelengths otherwise) | both |
-| `result/grid/lambda_air` | lambda | f8 | nm | wavelength in air | `vacuum_to_air` | `spectrum.out`: lambda, if vacuum_to_air = 1 | both |
+| `result/lambda` | lambda | f8 | nm | wavelength in vacuum | always | `spectrum.out`: lambda, if vacuum_to_air = 0 (the file holds air wavelengths otherwise) | both |
+| `result/lambda_air` | lambda | f8 | nm | wavelength in air | `vacuum_to_air` | `spectrum.out`: lambda, if vacuum_to_air = 1 | both |
 | `result/rays/mu_x` | ray | f8 | 1 | direction cosine along x | 2-D, 3-D | `geometry.out`: mux | both |
 | `result/rays/mu_y` | ray | f8 | 1 | direction cosine along y | 2-D, 3-D | `geometry.out`: muy | both |
 | `result/rays/mu_z` | ray | f8 | 1 | direction cosine along z (towards the observer) | always | 1-D: `geometry.out`: muz; 2-D, 3-D: not in the file (follows from mux, muy) | both |
 | `result/rays/wmu` | ray | f8 | 1 | angle quadrature weight | always | `geometry.out`: wmu | both |
-| `result/atmosphere/height` | depth | f8 | m | height | 1-D | `geometry.out`: height | both |
+| `result/depth` | depth | f8 | m | height | 1-D | `geometry.out`: height | both |
 | `result/atmosphere/cmass` | depth | f8 | kg m^-2 | column mass | 1-D | `geometry.out`: cmass | both |
 | `result/atmosphere/tau_ref` | depth | f8 | 1 | optical depth at the reference wavelength | 1-D | `geometry.out`: tau_ref | both |
-| `result/atmosphere/x` | x | f8 | m | x coordinate | 2-D (as read), 3-D (synthesized, i * dx) | 2-D: `geometry.out`: x; 3-D: not in the file | both |
-| `result/atmosphere/y` | y | f8 | m | y coordinate | 3-D (synthesized, j * dy) | not in the file | HDF5 only |
-| `result/atmosphere/z` | z | f8 | m | z coordinate (height) | 2-D, 3-D | `geometry.out`: z | both |
+| `result/x` | x | f8 | m | x coordinate | 2-D (as read), 3-D (synthesized, i * dx) | 2-D: `geometry.out`: x; 3-D: not in the file | both |
+| `result/y` | y | f8 | m | y coordinate | 3-D (synthesized, j * dy) | not in the file | HDF5 only |
+| `result/z` | z | f8 | m | z coordinate (height) | 2-D, 3-D | `geometry.out`: z | both |
 | `result/atmosphere@dx` | (scalar) | f8 | m | grid spacing in x | 3-D | `geometry.out`: dx | both |
 | `result/atmosphere@dy` | (scalar) | f8 | m | grid spacing in y | 3-D | `geometry.out`: dy | both |
 | `result/atmosphere/v_x` | <space> | f8 | m s^-1 | velocity along x | 2-D, 3-D | `geometry.out`: vx | both |

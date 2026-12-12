@@ -6,9 +6,9 @@
 
 		 - every dimension is a scale at the root of the file, a dataset
 		   without values with the netCDF attribute NAME (h5outDim); the
-		   datasets that use it have it attached. The coordinates
-		   (/grid/lambda, /atmosphere/z, ...) are datasets like the
-		   others, attached to the dimension of their name;
+		   datasets that use it have it attached. A dimension with
+		   natural values (lambda, x, y, z, depth) is the coordinate
+		   variable of that name at the root (h5outCoord);
 		 - every dataset has the attributes units and long_name;
 		 - a string array is a char array with the extra dimension
 		   strlen_<n> (n the width);
@@ -56,6 +56,12 @@ bool_t h5outFailed(const H5Out *out);
 /* A dimension of length n (n > 0), a scale at the root; declared once
    (the same name again must have the same length). */
 void h5outDim(H5Out *out, const char *name, size_t n);
+
+/* A dimension of length n that has natural values (a wavelength, a
+   coordinate): a scale at the root with the name of the dimension that
+   holds the values (a netCDF coordinate variable, f8; xarray makes it a
+   coordinate). Declared once, before anything uses the dimension. */
+void h5outCoord(H5Out *out, const char *name, size_t n, const double *values, const char *units, const char *long_name);
 
 /* A group (and the groups above it), path without a leading slash. */
 void h5outGroup(H5Out *out, const char *path);

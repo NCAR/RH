@@ -21,23 +21,33 @@
 #include "state.h"
 #include "h5out.h"
 
+/* ------- begin -------------------------- h5Coordinates_2D ------ */
+
+/* the coordinates x and z (of every file that holds a quantity in space) */
+void h5Coordinates_2D(RHState *rh, Geometry *geometry, H5Out *out)
+{
+	const Grid *grid = geometry->grid;
+
+	(void) rh;
+	h5outCoord(out, "x", (size_t) grid->Nx, grid->x, "m", "x coordinate");
+	h5outCoord(out, "z", (size_t) grid->Nz, grid->z, "m", "z coordinate (height)");
+}
+/* ------- end ---------------------------- h5Coordinates_2D ------ */
+
 /* ------- begin -------------------------- h5ResultGeometry_2D ---- */
 
 void h5ResultGeometry_2D(RHState *rh, Geometry *geometry, H5Out *out)
 {
 	const Grid *grid = geometry->grid;
 
+	(void) grid;
 	h5outDim(out, "ray", (size_t) geometry->rays->Nrays);
-	h5outDim(out, "x", (size_t) grid->Nx);
-	h5outDim(out, "z", (size_t) grid->Nz);
 
 	h5outF64(out, "rays/mu_x", "ray", geometry->rays->mux, "1", "direction cosine along x");
 	h5outF64(out, "rays/mu_y", "ray", geometry->rays->muy, "1", "direction cosine along y");
 	h5outF64(out, "rays/mu_z", "ray", rh->model->rays.muz, "1", "direction cosine along z (towards the observer)");
 	h5outF64(out, "rays/wmu", "ray", geometry->rays->wmu, "1", "angle quadrature weight");
 
-	h5outF64(out, "atmosphere/x", "x", grid->x, "m", "x coordinate");
-	h5outF64(out, "atmosphere/z", "z", grid->z, "m", "z coordinate (height)");
 	h5outF64(out, "atmosphere/v_x", "z,x", grid->vx, "m s^-1", "velocity along x");
 	h5outF64(out, "atmosphere/v_z", "z,x", grid->vz, "m s^-1", "velocity along z");
 }
