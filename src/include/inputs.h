@@ -238,6 +238,15 @@ typedef struct {
 	char   JgasFile[MAX_VALUE_LENGTH];
 	bool_t outputMetals, outputMolecules, outputBRS;
 
+	/* --- The HDF5 files of a TOML run (Q-99; docs/OUTPUT.md), names in
+		   outputDir: output.result_file, state_file, diagnostics_file,
+		   rays_file (defaults result.h5, state.h5, diagnostics.h5,
+		   rays.h5). Empty: the file is not written ("none" in the
+		   configuration, and every run that has no [output] table of
+		   its own: keyword files, library clients) -- ---------------- */
+
+	char resultFile[MAX_VALUE_LENGTH], stateFile[MAX_VALUE_LENGTH], diagnosticsFile[MAX_VALUE_LENGTH], raysFile[MAX_VALUE_LENGTH];
+
 	bool_t magneto_optical, XRD,
 		backgr_pol, limit_memory, allow_passive_bb, NonICE,
 		rlkscatter, xdr_endian, old_background, accelerate_mols,
