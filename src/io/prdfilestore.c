@@ -31,15 +31,20 @@
 #include "error.h"
 #include "store.h"
 #include "state.h"
+#include "scratchfile.h"
+#include "outputpath.h"
 
 #define PRD_IO_WINDOW (2 * 1024 * 1024)
 
 typedef struct {
-	int    fd;
-	char   name[MAX_LINE_SIZE]; /* file name, for messages */
-	long  *size;                /* [Nsub * Nspace] number of weights in each location's block */
-	off_t *kstart;              /* [Nsub * Nspace] byte offset of each location's block        */
-	off_t  end;                 /* the end of the last subordinate line set */
+	int           fd;
+	char          name[MAX_LINE_SIZE]; /* file name, for messages */
+	long         *size;                /* [Nsub * Nspace] number of weights in each location's block */
+	off_t        *kstart;              /* [Nsub * Nspace] byte offset of each location's block        */
+	off_t         end;                 /* the end of the last subordinate line set */
+	off_t         base;                /* where the blocks start: 0, or the size of the header of a TOML run's file (Q-98) */
+	bool_t        headed;
+	ScratchHeader hdr;
 } FileBlocks;
 
 typedef struct {
@@ -92,18 +97,42 @@ static void fileRelease(RHBlockStore *st)
 	f->size   = NULL;
 	f->kstart = NULL;
 	f->end    = 0;
+	f->base   = 0;
+	f->headed = FALSE;
+	scratchHeaderFree(&f->hdr);
 }
 
 static rh_status fileBegin(RHState *rh, RHBlockStore *st, const char *who, const char *file, const char *label,
 						   int Nsub, int Nspace)
 {
 	FileBlocks *f = fileOf(st);
+	char        full[OUTPUT_PATH_LENGTH];
 
 	(void) label;
 	fileRelease(st);
+
+	/* --- A TOML run: in storage.dir, with a header (Q-98) -- ------- */
+
+	f->headed = rh->options->toml;
+	if (f->headed) {
+		RH_TRY(rhStoragePath(rh, who, file, full, sizeof full));
+		file = full;
+	}
 	snprintf(f->name, sizeof(f->name), "%s", file);
 	if ((f->fd = open(file, O_RDWR | O_CREAT | O_TRUNC, 0666)) < 0)
 		return Fail(rh, RH_E_DATA, who, "Unable to open temporary file %s", file);
+	if (f->headed) {
+		rh_status status;
+
+		scratchHeaderInit(&f->hdr, SCRATCH_PRD_WEIGHTS, sizeof(prdw_t), 0);
+		f->hdr.Nspace   = (uint32_t) Nspace;
+		f->hdr.reccount = 0;
+		f->base         = (off_t) f->hdr.headersize;
+		if ((status = scratchHeaderWrite(rh, who, f->fd, file, &f->hdr)) != RH_OK) {
+			fileRelease(st);
+			return status;
+		}
+	}
 	st->Nsub   = Nsub;
 	st->Nspace = Nspace;
 	f->size    = (long *) calloc((size_t) Nsub * Nspace, sizeof(long));
@@ -123,7 +152,7 @@ static void fileSetSizes(RHBlockStore *st, int sub, const long *size)
 	FileBlocks *f       = fileOf(st);
 	long       *mysize  = f->size + (size_t) sub * st->Nspace;
 	off_t      *mystart = f->kstart + (size_t) sub * st->Nspace;
-	off_t       offset  = (sub == 0) ? 0 : f->end;
+	off_t       offset  = (sub == 0) ? f->base : f->end;
 
 	memcpy(mysize, size, (size_t) st->Nspace * sizeof(long));
 	for (int k = 0; k < st->Nspace; k++) {
@@ -228,8 +257,18 @@ static rh_status fileCloseRange(RHState *rh, RHBlockRange **r, const char *who, 
 
 static void fileFinish(RHState *rh, RHBlockStore *st)
 {
+	FileBlocks *f = fileOf(st);
+
 	(void) rh;
-	(void) st;
+
+	/* --- A headed file gets the number of its weights: the file is
+		   finished (a failure to write it is not a failure of the run:
+		   the file is not read again) -- ------------------------- */
+
+	if (f->headed && f->fd >= 0) {
+		f->hdr.reccount = (uint64_t) ((f->end - f->base) / (off_t) sizeof(prdw_t));
+		(void) scratchHeaderSetCount(f->fd, f->hdr.reccount);
+	}
 }
 
 static void fileReset(RHBlockStore *st)

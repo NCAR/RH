@@ -87,6 +87,13 @@ typedef struct {
 		   again for a later one --                       -------------- */
 
 	int generation;
+
+	/* --- SHA-256 of the atmosphere as it was read (Q-98: the ID, the
+		   sizes and T, ne, vturb, nHtot and nH, before any solve for ne
+		   or hydrostatic update), made by atmosGridFlags; part of the
+		   key of the scratch files -- ----------------------------- */
+
+	unsigned char asread_sha256[32];
 } RHAtmos;
 
 /* --- Associated function prototypes --               -------------- */

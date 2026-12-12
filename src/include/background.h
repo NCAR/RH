@@ -171,6 +171,21 @@ RHStore               *backgroundEnsureStore(RHState *rh);
 rh_status              backgroundNoStore(RHState *rh, const char *who);
 RH_NODISCARD rh_status readBackground(RHState *rh, int nspect, int mu, bool_t top_to_bottom);
 int                    backgroundRecords(RHState *rh, int nspect);
+int                    backgroundRecordsOf(const RHState *rh, flags f);
+
+/* --- The layout of the blocks of a headed store (Q-98): from the flags
+	   of the Nspect wavelengths (fl), fills recno (the table of the
+	   state, backgrrecno: 2 Nspect Nrays entries if the atmosphere is
+	   moving or polarized, Nspect otherwise) with the record number each
+	   entry starts at, as a sequential run numbers them (the blocks in
+	   the order of wavelength, ray and direction; an entry that is not
+	   written points to the next block of its wavelength), and gives the
+	   blocks in lay (free with backgroundLayoutFree). Used by the core
+	   to make the layout of a run and by the file store to rebuild it
+	   from the flags of a header -- ---------------------------- */
+
+RH_NODISCARD rh_status backgroundLayout(RHState *rh, const flags *fl, int *recno, RHBackgroundLayout *lay);
+void                   backgroundLayoutFree(RHBackgroundLayout *lay);
 RH_NODISCARD rh_status backgroundFlagsPrepass(RHState *rh, flags *out);
 RH_NODISCARD rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 									   double *chi_c, double *eta_c, double *sca_c,

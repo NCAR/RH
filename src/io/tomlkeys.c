@@ -175,6 +175,8 @@ const KeyDef tomlKeys[] = {
 	/* [solver.ng.collisional_relaxation] */
 	{"solver.ng.collisional_relaxation.n_step", K_INT, "COLL_RELAX_NSTEP", NULL, 0, 0},
 	{"solver.ng.collisional_relaxation.factor", K_FLOAT, "COLL_RELAX_FACTOR", NULL, 0, 0},
+	/* [storage]: the directory of the scratch files (Q-98) */
+	{"storage.dir", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [storage.background] */
 	{"storage.background.store", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"storage.background.file", K_STRING, "BACKGROUND_FILE", NULL, 0, 0},

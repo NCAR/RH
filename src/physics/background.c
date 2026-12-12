@@ -131,6 +131,80 @@
 
 /* --- Global variables --                             -------------- */
 
+/* ------- begin -------------------------- backgroundLayout.c ------ */
+
+void backgroundLayoutFree(RHBackgroundLayout *lay)
+{
+	free(lay->first);
+	free(lay->nrec);
+	memset(lay, 0, sizeof(*lay));
+}
+
+rh_status backgroundLayout(RHState *rh, const flags *fl, int *recno, RHBackgroundLayout *lay)
+{
+	const char routineName[] = "backgroundLayout";
+
+	int       Nspect  = rh->model->spectrum.Nspect;
+	int       Nrays   = rh->model->rays.Nrays;
+	bool_t    angular = rh->atmos->moving || rh->atmos->Stokes;
+	long long rec     = 0;
+	int       Nmax, nspect, mu, to_obs, n, Npending, *pending;
+
+	/* --- Number the blocks as the sequential loop of backgroundRange
+		   does (and the one-worker layout of the file before Q-98): in
+		   a moving or polarized atmosphere a wavelength with a line
+		   writes a block for each ray and direction, one without writes
+		   one, with the last entry, and the entries before it point to
+		   it. In a static unpolarized one every wavelength has a block --- */
+
+	Nmax = angular ? 2 * Nspect * Nrays : Nspect;
+	memset(lay, 0, sizeof(*lay));
+	lay->first  = (int *) callocOrAbort((size_t) Nmax + 1, sizeof(int));
+	lay->nrec   = (int *) callocOrAbort((size_t) Nmax + 1, sizeof(int));
+	lay->Nspect = Nspect;
+	lay->fl     = fl;
+	pending     = (int *) mallocOrAbort((size_t) (2 * Nrays + 1) * sizeof(int));
+
+	for (nspect = 0; nspect < Nspect; nspect++) {
+		int Nrec = backgroundRecordsOf(rh, fl[nspect]);
+
+		if (!angular) {
+			recno[nspect]            = (int) rec;
+			lay->first[lay->Nblock]  = (int) rec;
+			lay->nrec[lay->Nblock++] = Nrec;
+			rec += Nrec;
+			if (rec > INT_MAX) goto toolong;
+			continue;
+		}
+		Npending = 0;
+		for (mu = 0; mu < Nrays; mu++) {
+			for (to_obs = 0; to_obs <= 1; to_obs++) {
+				int index = 2 * (nspect * Nrays + mu) + to_obs;
+
+				if ((mu == Nrays - 1 && to_obs) || (fl[nspect].hasline && (rh->atmos->moving || fl[nspect].ispolarized))) {
+					for (n = 0; n < Npending; n++) recno[pending[n]] = (int) rec;
+					Npending                 = 0;
+					recno[index]             = (int) rec;
+					lay->first[lay->Nblock]  = (int) rec;
+					lay->nrec[lay->Nblock++] = Nrec;
+					rec += Nrec;
+					if (rec > INT_MAX) goto toolong;
+				} else
+					pending[Npending++] = index;
+			}
+		}
+	}
+	free(pending);
+	lay->Nrec = rec;
+	return RH_OK;
+
+toolong:
+	free(pending);
+	backgroundLayoutFree(lay);
+	return Fail(rh, RH_E_INPUT, routineName, "Record number of background data exceeds INT_MAX");
+}
+/* ------- end ---------------------------- backgroundLayout.c ------ */
+
 /* ------- begin -------------------------- backgroundRange.c ------- */
 
 /* --- Per-worker scratch space of the main loop in Background(). The
@@ -161,6 +235,7 @@ typedef struct {
 	Atom               *He;
 	atomic_llong        backgrrecno;
 	const flags        *prepass; /* flags of every wavelength (Q-98 A) */
+	bool_t              headed;  /* the record numbers are the layout's, in backgrrecno before the workers start (Q-98 B) */
 } BackgroundJob;
 
 static BackgroundScratch *backgroundScratchCreate(RHState *rh)
@@ -587,11 +662,13 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 							   as they did when the counter ran in
 							   wavelength order -- --------------------- */
 
-						if (reserveRecords(rh, job, nspect, &recno) != RH_OK) return;
-						for (n = 0; n < sc->Npending; n++)
-							rh->solver->background.backgrrecno[sc->pending[n]] = recno;
-						sc->Npending                              = 0;
-						rh->solver->background.backgrrecno[index] = recno;
+						if (!job->headed) {
+							if (reserveRecords(rh, job, nspect, &recno) != RH_OK) return;
+							for (n = 0; n < sc->Npending; n++)
+								rh->solver->background.backgrrecno[sc->pending[n]] = recno;
+							sc->Npending                              = 0;
+							rh->solver->background.backgrrecno[index] = recno;
+						}
 						if (writeBackground(rh, nspect, mu, to_obs, chi_c, eta_c, sca_c, chip_c,
 											&Nwrite) != RH_OK)
 							return;
@@ -650,8 +727,10 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 			}
 			/* --- Store results --                          -------------- */
 
-			if (reserveRecords(rh, job, nspect, &recno) != RH_OK) return;
-			rh->solver->background.backgrrecno[nspect] = recno;
+			if (!job->headed) {
+				if (reserveRecords(rh, job, nspect, &recno) != RH_OK) return;
+				rh->solver->background.backgrrecno[nspect] = recno;
+			}
 			if (writeBackground(rh, nspect, 0, 0, chi_c, eta_c, sca_c, NULL, &Nwrite) != RH_OK)
 				return;
 			RH_ASSERT(rh, Nwrite == backgroundRecords(rh, nspect), routineName,
@@ -778,15 +857,16 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	const char   routineName[] = "Background";
 	register int nspect, n;
 
-	bool_t            do_fudge;
-	int               Nfudge = 0, Nworker = 0, chunk;
-	double           *thomson = NULL, *lambda_fudge = NULL, **fudge = NULL;
-	Atom             *He;
-	const FudgeTable *ft = &rh->model->files.fudge;
-	BackgroundJob     job;
-	rh_status         result = RH_OK;
-	RHStore          *st;
-	flags            *prepass = NULL;
+	bool_t             do_fudge;
+	int                Nfudge = 0, Nworker = 0, chunk;
+	double            *thomson = NULL, *lambda_fudge = NULL, **fudge = NULL;
+	Atom              *He;
+	const FudgeTable  *ft = &rh->model->files.fudge;
+	BackgroundJob      job;
+	rh_status          result = RH_OK;
+	RHStore           *st;
+	flags             *prepass = NULL;
+	RHBackgroundLayout lay     = {0};
 
 	/* --- The opacities, emissivities and scattering of the background
 		   at every wavelength, from the current ne, LTE populations and
@@ -890,6 +970,20 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	} else
 		rh->solver->background.backgrrecno = (int *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(int));
 
+	/* --- The flags of every wavelength, before any background is
+		   computed (Q-98): backgroundRange checks that the computation
+		   finds the same. For a headed store they give the layout of
+		   the records, which the store needs to begin the file -- --- */
+
+	prepass = (flags *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(flags));
+	RH_TRY_GOTO(result, failed, backgroundFlagsPrepass(rh, prepass));
+	job.prepass = prepass;
+	job.headed  = st->headed;
+	if (st->headed) {
+		RH_TRY_GOTO(result, failed, backgroundLayout(rh, prepass, rh->solver->background.backgrrecno, &lay));
+		st->layout = &lay;
+	}
+
 	/* --- Open output file for background opacity, emissivity,
 		   scattering. The values are stored as float (M-1); truncate,
 		   so that a file left by an earlier run (possibly in double)
@@ -943,14 +1037,6 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	if (chunk > 32) chunk = 32;
 	if (chunk < 1) chunk = 1;
 
-	/* --- The flags of every wavelength, before any background is
-		   computed (Q-98 stage A); backgroundRange checks that the
-		   computation finds the same --                  -------------- */
-
-	prepass = (flags *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(flags));
-	RH_TRY_GOTO(result, failed, backgroundFlagsPrepass(rh, prepass));
-	job.prepass = prepass;
-
 	job.scratch      = (BackgroundScratch **) mallocOrAbort(Nworker * sizeof(BackgroundScratch *));
 	job.do_fudge     = do_fudge;
 	job.Nfudge       = Nfudge;
@@ -1003,7 +1089,10 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	/* --- The formal solutions read the records from the store's
 		   memory where it has them (the file through a mapping, P-18) */
 
-	if ((result = st->ops->finish(rh, st)) != RH_OK) {
+	result     = st->ops->finish(rh, st);
+	st->layout = NULL;
+	backgroundLayoutFree(&lay);
+	if (result != RH_OK) {
 		closeBackgroundFile(rh);
 		return result;
 	}
@@ -1022,6 +1111,8 @@ failed:
 	}
 	free(thomson);
 	free(prepass);
+	st->layout = NULL;
+	backgroundLayoutFree(&lay);
 	closeBackgroundFile(rh);
 	return result;
 }

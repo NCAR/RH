@@ -337,7 +337,7 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 			   file run always: output.j_file is its J_FILE -- -------- */
 
 		if (rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX) emit(C, table, name, "\"Jgas.dat\"");
-	} else if (!strcmp(kd->key, "output.dir")) {
+	} else if (!strcmp(kd->key, "output.dir") || !strcmp(kd->key, "storage.dir")) {
 		/* --- A keyword-file run writes in the working directory -- --- */
 	} else if (!strcmp(kd->key, "output.stats")) {
 		/* --- and always writes stats.toml (Q-79) -- ------------------- */

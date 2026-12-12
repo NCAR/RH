@@ -16,17 +16,23 @@
 #include <fcntl.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 #include "rh.h"
 #include "alloc.h"
 #include "error.h"
 #include "store.h"
 #include "state.h"
+#include "inputs.h"
+#include "scratchfile.h"
+#include "outputpath.h"
+#include "imufilestore.h"
 
 typedef struct {
 	int    fd;
 	size_t recordsize;
 	long   Nrows;
+	off_t  base; /* where the rows start: 0, or the size of the header of a TOML run's file (Q-98) */
 } FileImu;
 
 static FileImu *fileOf(const RHImuStore *st)
@@ -56,20 +62,93 @@ static void fileRelease(RHImuStore *st)
 	FileImu *f = fileOf(st);
 
 	if (f->fd >= 0) close(f->fd);
-	f->fd = -1;
+	f->fd   = -1;
+	f->base = 0;
 }
+
+/* ------- begin -------------------------- rhImuFileBase.c --------- */
+
+rh_status rhImuFileBase(RHState *rh, const char *who, const char *path, int fd, long Nrows, int Nspace, off_t *base)
+{
+	ScratchHeader h;
+	rh_status     status;
+
+	/* --- The Imu file of a keyword file run has no header and its rows
+		   start at 0. A TOML run reads and writes headed files only: a
+		   file without a header is refused, with a message that says
+		   where it comes from (Q-98) -- ---------------------------- */
+
+	*base = 0;
+	if (!rh->options->toml) return RH_OK;
+	if ((status = scratchHeaderRead(rh, who, fd, path, &h)) != RH_OK) return status;
+	if (h.kind != SCRATCH_IMU)
+		status = Fail(rh, RH_E_DATA, who, "%s is a scratch file of kind %u, not an Imu file", path, h.kind);
+	else if (h.Nspace != (uint32_t) Nspace || h.recsize != (uint64_t) Nspace * sizeof(double))
+		status = Fail(rh, RH_E_DATA, who,
+					  "%s has rows of %llu bytes (%u points), this run has rows of %zu bytes (%d points)", path,
+					  (unsigned long long) h.recsize, h.Nspace, (size_t) Nspace * sizeof(double), Nspace);
+	else if (Nrows >= 0 && h.reccount != 0 && h.reccount != (uint64_t) Nrows)
+		status = Fail(rh, RH_E_DATA, who, "%s holds %llu rows, this run needs %ld", path, (unsigned long long) h.reccount,
+					  Nrows);
+	*base = (off_t) h.headersize;
+	scratchHeaderFree(&h);
+	return status;
+}
+/* ------- end ---------------------------- rhImuFileBase.c --------- */
 
 static bool_t fileOpen(RHState *rh, RHImuStore *st, const char *path, int mode, long Nrows, int Nspace)
 {
+	const char routineName[] = "Imu";
+
 	FileImu *f     = fileOf(st);
 	int      oflag = (mode == IMU_OPEN_NEW) ? (O_RDWR | O_CREAT) : (mode == IMU_OPEN_UPDATE) ? O_RDWR
 																							 : O_RDONLY;
+	char     full[OUTPUT_PATH_LENGTH];
 
-	(void) rh;
 	fileRelease(st);
+
+	/* --- A TOML run: a new file is in storage.dir. The rows follow the
+		   header; a file of an earlier run must have one (rhImuFileBase:
+		   the error is made there, the caller's is not recorded after
+		   it). A file that is there already under the name of a new
+		   file must be a headed Imu file too, or empty -- ------- */
+
+	if (rh->options->toml && mode == IMU_OPEN_NEW) {
+		if (rhStoragePath(rh, routineName, path, full, sizeof full) != RH_OK) return FALSE;
+		path = full;
+	}
 	if ((f->fd = open(path, oflag, PERMISSIONS)) == -1) return FALSE;
 	f->recordsize = (size_t) Nspace * sizeof(double);
 	f->Nrows      = Nrows;
+	if (rh->options->toml) {
+		struct stat sb;
+
+		if (mode == IMU_OPEN_NEW) {
+			ScratchHeader h;
+
+			if (fstat(f->fd, &sb) == 0 && sb.st_size > 0) {
+				ScratchHeader old;
+
+				if (scratchHeaderRead(rh, routineName, f->fd, path, &old) != RH_OK) {
+					fileRelease(st);
+					return FALSE;
+				}
+				scratchHeaderFree(&old);
+			}
+			scratchHeaderInit(&h, SCRATCH_IMU, sizeof(double), 0);
+			h.Nspace   = (uint32_t) Nspace;
+			h.recsize  = f->recordsize;
+			h.reccount = (uint64_t) Nrows;
+			if (scratchHeaderWrite(rh, routineName, f->fd, path, &h) != RH_OK) {
+				fileRelease(st);
+				return FALSE;
+			}
+			f->base = (off_t) h.headersize;
+		} else if (rhImuFileBase(rh, routineName, path, f->fd, Nrows, Nspace, &f->base) != RH_OK) {
+			fileRelease(st);
+			return FALSE;
+		}
+	}
 	return TRUE;
 }
 
@@ -77,14 +156,14 @@ static bool_t filePut(RHImuStore *st, long recno, const double *src)
 {
 	FileImu *f = fileOf(st);
 
-	return recordIO(f->fd, (char *) src, f->recordsize, (off_t) recno * f->recordsize, TRUE);
+	return recordIO(f->fd, (char *) src, f->recordsize, f->base + (off_t) recno * f->recordsize, TRUE);
 }
 
 static bool_t fileGet(RHImuStore *st, long recno, double *dst)
 {
 	FileImu *f = fileOf(st);
 
-	return recordIO(f->fd, (char *) dst, f->recordsize, (off_t) recno * f->recordsize, FALSE);
+	return recordIO(f->fd, (char *) dst, f->recordsize, f->base + (off_t) recno * f->recordsize, FALSE);
 }
 
 static void fileReset(RHImuStore *st)
