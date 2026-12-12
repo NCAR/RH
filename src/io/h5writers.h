@@ -47,7 +47,69 @@ void h5Lambda(RHState *rh, H5Out *out);
 
 /* The names of the dimensions of the space, "depth", "z,x" or "z,y,x" (static string) */
 const char *h5SpaceDims(RHState *rh);
-void rhResultFluxH5(RHState *rh, H5Out *out);
+void        rhResultFluxH5(RHState *rh, H5Out *out);
+
+/* --- state.h5 and diagnostics.h5 (h5state.c, h5diag.c) -------------- */
+
+/* state.h5: the active atoms (structure, populations, rates), the
+   molecules, J, J20 and Jgas, ne, and /provenance; names and switches of
+   rh->options->input. */
+RH_NODISCARD rh_status rhWriteStateH5(RHState *rh);
+
+/* Called by the analysis hook (writeanalysis.c) when the run writes
+   state.h5: keeps the densities of the molecules and of H- as molecules.out
+   has them, for state.h5 (the background frees those of the passive
+   molecules). Freed with the solver. */
+void h5SnapshotMolecules(RHState *rh);
+
+/* The densities kept by the snapshot, or the fallback when there is none (h5snapshot.c) */
+const double *h5SnapshotDensity(const RHState *rh, int k, const double *fallback);
+const double *h5SnapshotNHmin(const RHState *rh, const double *fallback);
+
+/* diagnostics.h5: the opacity records, the collision rates, the damping
+   of the active atoms, the passive atoms, the background records; what
+   the switches of [output] ask for (opacity, collrate, damping, metals,
+   background). Not written when none is on. */
+RH_NODISCARD rh_status rhWriteDiagnosticsH5(RHState *rh);
+
+/* The name of the geometry as the root attribute has it ("plane_1d", ...) */
+const char *h5GeometryName(RHState *rh);
+
+/* An ID without the blanks around it */
+void h5Trim(const char *ID, char *out, size_t size);
+
+/* The structure of an atom (the content of atom.<ID>.out and metals.out)
+   in the group (no leading slash): abundance, weight, active, the levels,
+   lines, continua and fixed transitions, with their dimensions
+   level_<ID>, line_<ID>, continuum_<ID>, fixed_<ID>,
+   continuum_point_<ID>, continuum_table_<ID>. */
+void h5WriteAtomStructure(RHState *rh, H5Out *out, const char *group, const char *ID, const struct Atom *atom);
+
+/* The records of chi and eta of the active transitions that opacity.out
+   holds (writeopac_xdr.c): record[Nrecord] is the number of the record
+   of each wavelength (-1: none) and, when perRay, of each ray; chi and
+   eta are Nrec records of Nspace values. */
+typedef struct {
+	int     Nrecord, Nrec;
+	bool_t  perRay;
+	int    *record;
+	double *chi, *eta;
+} OpacityRecords;
+
+RH_NODISCARD rh_status rhOpacityRecords(RHState *rh, OpacityRecords *r);
+void                   rhOpacityRecordsFree(OpacityRecords *r);
+
+/* --- rays.h5 (h5rays.c): the rays of ray mode and [[output.rays]], one
+	   group each. Begin before the first ray (makes rays.h5.tmp), a ray
+	   adds its group (rhRaysH5Add, from writeRay), End publishes the
+	   file (ok) or removes it. All do nothing when the run writes no
+	   rays.h5 (input.raysFile empty) -- --------------------------- */
+
+struct GeometryProgram;
+RH_NODISCARD rh_status rhRaysH5Begin(RHState *main);
+RH_NODISCARD rh_status rhRaysH5Add(RHState *ray, const struct GeometryProgram *gp, const char *name, int Nwave, const int *wave_index, const double *chi,
+								   const double *S);
+RH_NODISCARD rh_status rhRaysH5End(RHState *main, bool_t ok);
 
 #endif /* !__H5WRITERS_H__ */
 

@@ -240,12 +240,35 @@ ROWS = [
      "`output.damping`", "`damping.<ID>.out`: vbroad", "both"),
     ("diagnostics/atoms/<ID>/adamp", "line_<ID>, <space>", "f8", "1", "damping parameter", "`output.damping`",
      "`damping.<ID>.out`: adamp", "both"),
-    ("diagnostics/background/chi_c", "lambda, <space>", "f8", "m^-1", "background opacity", "`output.background`",
-     "`background.dat` (scratch, Q-98)", "both"),
-    ("diagnostics/background/eta_c", "lambda, <space>", "f8", "W m^-3 Hz^-1 sr^-1", "background emissivity",
-     "`output.background`", "`background.dat` (scratch, Q-98)", "both"),
-    ("diagnostics/background/sca_c", "lambda, <space>", "f8", "m^-1", "background scattering",
-     "`output.background`", "`background.dat` (scratch, Q-98)", "both"),
+    ("diagnostics/background/chi_c", "lambda, <space>", "f8", "m^-1", "background opacity (Stokes I part), "
+     "of the record of the wavelength; a moving or polarized atmosphere has `lambda, ray, to_obs, <space>`",
+     "`output.background`", "`background.dat` (scratch, Q-98)", "h5"),
+    ("diagnostics/background/eta_c", "lambda, <space>", "f8", "W m^-3 Hz^-1 sr^-1", "background emissivity "
+     "(Stokes I part); dimensions as `chi_c`", "`output.background`", "`background.dat` (scratch, Q-98)", "h5"),
+    ("diagnostics/background/sca_c", "lambda, <space>", "f8", "m^-1", "background scattering; dimensions as "
+     "`chi_c`", "`output.background`", "`background.dat` (scratch, Q-98)", "h5"),
+    ("diagnostics/background/hasline", "lambda", "i4", "1", "the wavelength has a background line (0, 1)",
+     "`output.background`", "`brs.out`: hasline", "h5"),
+    ("diagnostics/background/ispolarized", "lambda", "i4", "1", "the background of the wavelength is "
+     "polarized (0, 1)", "`output.background`", "`brs.out`: ispolarized", "h5"),
+    # --- rays.h5: <ID> is the name of the ray (the XDR file's name) ------------------
+    ("rays/<ID>@mux", "", "f8", "1", "direction cosine along x", "always", "ray file name: mux", "h5"),
+    ("rays/<ID>@muy", "", "f8", "1", "direction cosine along y", "always", "ray file name: muy", "h5"),
+    ("rays/<ID>@muz", "", "f8", "1", "direction cosine along z", "always", "ray file name: muz", "h5"),
+    ("rays/<ID>/I", "lambda, <columns>", "f8", "W m^-2 Hz^-1 sr^-1", "emergent intensity along the ray",
+     "always", "ray file: I", "h5"),
+    ("rays/<ID>/Q", "lambda, <columns>", "f8", "W m^-2 Hz^-1 sr^-1", "Stokes Q", "magnetic or `backgr_pol`",
+     "ray file: Q", "h5"),
+    ("rays/<ID>/U", "lambda, <columns>", "f8", "W m^-2 Hz^-1 sr^-1", "Stokes U", "magnetic or `backgr_pol`",
+     "ray file: U", "h5"),
+    ("rays/<ID>/V", "lambda, <columns>", "f8", "W m^-2 Hz^-1 sr^-1", "Stokes V", "magnetic or `backgr_pol`",
+     "ray file: V", "h5"),
+    ("rays/<ID>/wave_index", "wave_<ID>", "i4", "1", "index of the wavelength (0-based) that `chi` and `S` are "
+     "written for", "a list of wavelengths", "ray file: wave_index", "h5"),
+    ("rays/<ID>/chi", "wave_<ID>, <space>", "f8", "m^-1", "opacity: active and background",
+     "a list of wavelengths", "ray file: chi", "h5"),
+    ("rays/<ID>/S", "wave_<ID>, <space>", "f8", "W m^-2 Hz^-1 sr^-1", "source function (scalar: Nspace values, "
+     "also with polarization)", "a list of wavelengths", "ray file: S", "h5"),
 ]
 
 # The structure of an atom, as the atom file and metals.out write it: the same
@@ -258,6 +281,19 @@ for _r in list(ROWS):
                     + (_r[3], _r[4], "`output.metals`",
                        _r[6].replace("`atom.<ID>.out`", "`metals.out`"), _r[7]))
 
+
+# the root attributes of the other files (the same as the result file's)
+for _f in ("state", "diagnostics", "rays"):
+    ROWS.append(("%s@rh_file" % _f, "", "str", "", "kind of file: %s" % _f, "always", "", "h5"))
+    ROWS.append(("%s@rh_schema" % _f, "", "str", "", "schema version, major.minor", "always", "", "h5"))
+    ROWS.append(("%s@rh_version" % _f, "", "str", "", "RH_GIT_DESCRIBE of the build that wrote the file",
+                 "always", "", "h5"))
+    ROWS.append(("%s@geometry" % _f, "", "str", "", "geometry: plane_1d, plane_2d, plane_3d", "always", "", "h5"))
+
+# other dimension lists that a row may have (a moving or polarized atmosphere has records per ray and direction)
+ALT_DIMS = {"diagnostics/background/chi_c": ("lambda, ray, to_obs, <space>",),
+            "diagnostics/background/eta_c": ("lambda, ray, to_obs, <space>",),
+            "diagnostics/background/sca_c": ("lambda, ray, to_obs, <space>",)}
 
 # rows whose trailing dimensions a run may lack (a static run has no ray dimension in the record table)
 OPTIONAL_TRAILING = {"diagnostics/opacity/record"}
@@ -329,7 +365,7 @@ def markdown(file):
 
 
 if __name__ == "__main__":
-    for f in ("result", "state", "diagnostics", "xdr"):
+    for f in ("result", "state", "diagnostics", "rays", "xdr"):
         print("<!-- schema:%s:begin -->" % f)
         print(markdown(f))
         print("<!-- schema:%s:end -->" % f)

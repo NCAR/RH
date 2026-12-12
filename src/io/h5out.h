@@ -46,6 +46,18 @@ RH_NODISCARD rh_status h5outOpen(RHState *rh, const char *who, const char *path,
    failure (RH_E_DATA, naming the file and the call). Frees out. */
 RH_NODISCARD rh_status h5outFinish(RHState *rh, const char *who, H5Out *out);
 
+/* The file written in several steps (the rays of rays.h5): h5outOpen as
+   usual, h5outClose instead of h5outFinish (closes, keeps <path>.tmp),
+   h5outAppend to open <path>.tmp again and add to it (the dimensions of
+   the file that are declared again are the ones in it, their lengths
+   must agree), h5outFinish of such a file closes it as h5outClose does
+   (and removes it if a call has failed), and at the end h5outPublish
+   renames <path>.tmp to <path> or h5outRemoveTmp removes it. */
+RH_NODISCARD rh_status h5outClose(RHState *rh, const char *who, H5Out *out);
+RH_NODISCARD rh_status h5outAppend(RHState *rh, const char *who, const char *path, H5Out **out);
+RH_NODISCARD rh_status h5outPublish(RHState *rh, const char *who, const char *path);
+void                   h5outRemoveTmp(const char *path);
+
 /* Close and remove the file, whatever its state (a writer that fails for
    a reason of its own). Frees out. */
 void h5outDiscard(H5Out *out);
@@ -53,8 +65,9 @@ void h5outDiscard(H5Out *out);
 /* Whether a call has failed so far. */
 bool_t h5outFailed(const H5Out *out);
 
-/* A dimension of length n (n > 0), a scale at the root; declared once
-   (the same name again must have the same length). */
+/* A dimension of length n, a scale at the root; declared once (the same
+   name again must have the same length). A dimension of length 0 is known
+   but has no scale: the datasets that use it are not written. */
 void h5outDim(H5Out *out, const char *name, size_t n);
 
 /* A dimension of length n that has natural values (a wavelength, a

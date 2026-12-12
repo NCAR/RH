@@ -172,12 +172,6 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(jgasWrite(rh));
 	RH_TRY(rhWriteFlux(rh, FLUX_DOT_OUT));
 
-	/* --- A TOML run writes result.h5 as well (Q-99; the XDR files stay
-		   until its restarts read state.h5, Q-100). A keyword file run
-		   writes none -- ------------------------------------------- */
-
-	if (rh->options->toml) RH_TRY(rhWriteResultH5(rh));
-
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];
 
@@ -192,7 +186,17 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		RH_TRY(writeMolPops(rh, molecule));
 	}
 
-	RH_TRY(writeOpacity(rh));
+	/* --- A TOML run writes the HDF5 files as well (Q-99; the XDR files
+		   stay until its restarts read state.h5, Q-100), from the final
+		   state: the metals and molecules too, once, not by the hook of
+		   the background. A keyword file run, which names none, writes
+		   no HDF5 -- ----------------------------------------------- */
+
+	if (rh->options->input.resultFile[0] != '\0') RH_TRY(rhWriteResultH5(rh));
+	if (rh->options->input.stateFile[0] != '\0') RH_TRY(rhWriteStateH5(rh));
+
+	RH_TRY(writeOpacity(rh)); /* (it recomputes parts of the state: the HDF5 files of the state are written before it) */
+	RH_TRY(rhWriteDiagnosticsH5(rh));
 
 	stageTimer(rh, 1, STAGE_POLL, "Write output");
 	printWork(rh);

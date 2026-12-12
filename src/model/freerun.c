@@ -192,6 +192,8 @@ static void freeSpeciesRecords(RHState *rh)
 
 void freeSolver(RHState *rh)
 {
+	if (rh->solver->analysis.snapshot != NULL && rh->solver->analysis.snapshot_free != NULL) rh->solver->analysis.snapshot_free(rh->solver->analysis.snapshot);
+	rh->solver->analysis.snapshot = NULL;
 	freeNonIce(&rh->solver->nonIce);
 	rlk_cleanup(rh); /* the per-point tables of the Kurucz lines, if a failed Background() left them */
 

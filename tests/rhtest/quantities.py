@@ -544,7 +544,7 @@ def read_run(dirpath):
     return read_run_files(dirpath)[0]
 
 
-H5_FILES = ("result", "state", "diagnostics")   # rays.h5 has no rows in the schema yet (Q-99 stage 2)
+H5_FILES = ("result", "state", "diagnostics", "rays")
 H5_SKIP_ATTRS = {"CLASS", "NAME", "DIMENSION_LIST", "REFERENCE_LIST", "DIMENSION_LABELS",
                  "units", "long_name", "_Netcdf4Dimid", "_Netcdf4Coordinates"}
 H5_NOT_COMPARED_ROOT = {"rh_version"}   # differs between builds by design, as /provenance does
@@ -627,6 +627,8 @@ def read_h5_run(dirpath, files=None):
                     elif (obj.attrs.get("CLASS", b"") in (b"DIMENSION_SCALE", "DIMENSION_SCALE")
                           and _h5_text(obj.attrs.get("NAME", "")) != k):
                         continue                    # a scale without values (NAME says what it is)
+                    elif obj.attrs.get("CLASS", b"") in (b"DIMENSION_SCALE", "DIMENSION_SCALE") and stem != "result":
+                        continue                    # the coordinates of the other files are those of result.h5
                     else:
                         if obj.attrs.get("CLASS", b"") in (b"DIMENSION_SCALE", "DIMENSION_SCALE"):
                             data, dims = np.asarray(obj[()]), (k,)      # a coordinate variable: its own dimension
@@ -654,7 +656,8 @@ def check_schema(qs):
             continue
         geom = geometry or "1d"
         want = schema.expand_dims(row[1], geom, ident)
-        ok = q.dims == want or (key in schema.OPTIONAL_TRAILING and q.dims == want[:len(q.dims)] and q.dims)
+        alts = [schema.expand_dims(a, geom, ident) for a in schema.ALT_DIMS.get(row[0], ())]
+        ok = q.dims == want or q.dims in alts or (key in schema.OPTIONAL_TRAILING and q.dims == want[:len(q.dims)] and q.dims)
         if not ok:
             bad.append("%s: dimensions %s, the schema says %s" % (key, q.dims, want))
         want_dt = {"f8": np.dtype(np.float64), "i4": np.dtype(np.int32), "b": np.dtype(np.int8)}.get(row[2])

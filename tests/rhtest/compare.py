@@ -367,6 +367,9 @@ def _compare_values(base, cand, names_a, names_b, cross, matches, allow_missing,
             extra.append("result/x")      # 3-D: the HDF5 file synthesizes x = i * dx
         if "result/lambda_air" in qx and "result/lambda" in qh and "result/lambda" not in qx:
             extra.append("result/lambda")
+        for k in qh:                                  # the atoms' vacuum wavelengths, likewise
+            if k.endswith("_lambda0") and k + "_air" in qx and k not in qx:
+                extra.append(k)
     else:
         covered = ua & ub
         qa = {k: q for k, q in qa.items() if q.source in covered}

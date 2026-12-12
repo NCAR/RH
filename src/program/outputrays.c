@@ -38,6 +38,7 @@
 #include "state.h"
 #include "geometryprogram.h"
 #include "outputpath.h"
+#include "h5writers.h"
 
 #define RAY_FILE_SIZE (RAY_NAME_SIZE + 8) /* a name and ".asc" */
 
@@ -240,6 +241,8 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 	bool_t         stopped;
 	int            n;
 
+	if (list->count == 0) return RH_OK;
+	RH_TRY(rhRaysH5Begin(main)); /* rays.h5, to which every ray adds its group (Q-99) */
 	for (n = 0; n < list->count; n++) {
 		main->stop.quiet = TRUE; /* the warning below says it */
 		stopped          = StopAtBoundary(main);
@@ -247,7 +250,7 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 		if (stopped) {
 			Warning(main, "rhRunOutputRays", "Stopped on request (%s): not running the %d remaining rays of output.rays",
 					(main->stop.reason != NULL) ? main->stop.reason : "stop request", list->count - n);
-			return RH_OK;
+			return rhRaysH5End(main, TRUE);
 		}
 		ray = rhStateCreate(main->model->topology, NULL, NULL);
 
@@ -268,13 +271,18 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 			ClearError(ray);
 			rhRayStateFree(ray, gp);
 			rhStateDestroy(ray);
+			{
+				rh_status ignored = rhRaysH5End(main, FALSE); /* (removes the file: nothing that can fail) */
+
+				(void) ignored;
+			}
 			return status;
 		}
 		rhRayStateFree(ray, gp);
 		rhStateDestroy(ray);
 		stageTimer(main, 1, STAGE_POLL, "Ray");
 	}
-	return RH_OK;
+	return rhRaysH5End(main, TRUE);
 }
 rh_status rhRunOutputRays(RHState *main, const GeometryProgram *gp)
 {

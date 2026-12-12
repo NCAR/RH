@@ -35,13 +35,15 @@ typedef struct {
 } Dim;
 
 struct H5Out {
-	hid_t file;
-	char *path, *tmp;
-	char  err[640]; /* the first failure, "" if none */
-	Dim  *dim;
-	int   Ndim, Ndimalloc;
-	hid_t dcpl; /* of the datasets with a whole write: no fill, no times */
-	hid_t gcpl;
+	bool_t append; /* opened by h5outAppend: closed, not renamed */
+	int    idbase; /* the scales that were in the file when it was opened for appending */
+	hid_t  file;
+	char  *path, *tmp;
+	char   err[640]; /* the first failure, "" if none */
+	Dim   *dim;
+	int    Ndim, Ndimalloc;
+	hid_t  dcpl; /* of the datasets with a whole write: no fill, no times */
+	hid_t  gcpl;
 };
 
 /* ------- begin -------------------------- failure ---------------- */
@@ -178,7 +180,7 @@ void h5outDiscard(H5Out *out)
 	freeOut(out);
 }
 
-rh_status h5outFinish(RHState *rh, const char *who, H5Out *out)
+static rh_status finish(RHState *rh, const char *who, H5Out *out, bool_t publish)
 {
 	rh_status status = RH_OK;
 
@@ -188,13 +190,95 @@ rh_status h5outFinish(RHState *rh, const char *who, H5Out *out)
 	if (h5outFailed(out)) {
 		status = Fail(rh, RH_E_DATA, who, "Unable to write the HDF5 file %s: %s", out->path, out->err);
 		remove(out->tmp);
-	} else if (rename(out->tmp, out->path) != 0) {
+	} else if (publish && rename(out->tmp, out->path) != 0) {
 		status = Fail(rh, RH_E_DATA, who, "Unable to rename %s to %s", out->tmp, out->path);
 		remove(out->tmp);
 	}
 	freeOut(out);
 	return status;
 }
+
+rh_status h5outFinish(RHState *rh, const char *who, H5Out *out)
+{
+	return finish(rh, who, out, !out->append);
+}
+
+rh_status h5outClose(RHState *rh, const char *who, H5Out *out)
+{
+	return finish(rh, who, out, FALSE);
+}
+
+rh_status h5outPublish(RHState *rh, const char *who, const char *path)
+{
+	char tmp[1024];
+
+	snprintf(tmp, sizeof tmp, "%s.tmp", path);
+	if (rename(tmp, path) != 0) {
+		remove(tmp);
+		return Fail(rh, RH_E_DATA, who, "Unable to rename %s to %s", tmp, path);
+	}
+	return RH_OK;
+}
+
+void h5outRemoveTmp(const char *path)
+{
+	char tmp[1024];
+
+	snprintf(tmp, sizeof tmp, "%s.tmp", path);
+	remove(tmp);
+}
+
+/* ------- begin -------------------------- h5outAppend ------------ */
+
+static herr_t countScale(hid_t g, const char *name, const H5L_info2_t *info, void *op)
+{
+	hid_t ds = H5Dopen2(g, name, H5P_DEFAULT);
+
+	(void) info;
+	if (ds >= 0) {
+		if (H5DSis_scale(ds) > 0) (*(int *) op)++;
+		H5Dclose(ds);
+	}
+	return 0;
+}
+
+rh_status h5outAppend(RHState *rh, const char *who, const char *path, H5Out **result)
+{
+	H5Out  *out;
+	hid_t   fapl;
+	hsize_t idx   = 0;
+	size_t  len   = strlen(path);
+	int     count = 0;
+
+	H5Eset_auto2(H5E_DEFAULT, NULL, NULL);
+	out         = (H5Out *) callocOrAbort(1, sizeof(H5Out));
+	out->file   = -1;
+	out->append = TRUE;
+	out->path   = copyString(path);
+	out->tmp    = (char *) mallocOrAbort(len + 5);
+	snprintf(out->tmp, len + 5, "%s.tmp", path);
+	fapl = H5Pcreate(H5P_FILE_ACCESS);
+	if (fapl >= 0) {
+		if (H5Pset_libver_bounds(fapl, H5F_LIBVER_V110, H5F_LIBVER_V110) >= 0) out->file = H5Fopen(out->tmp, H5F_ACC_RDWR, fapl);
+		H5Pclose(fapl);
+	}
+	out->dcpl = H5Pcreate(H5P_DATASET_CREATE);
+	out->gcpl = H5Pcreate(H5P_GROUP_CREATE);
+	if (out->file < 0 || out->dcpl < 0 || out->gcpl < 0 || H5Pset_obj_track_times(out->dcpl, 0) < 0 ||
+		H5Pset_fill_time(out->dcpl, H5D_FILL_TIME_NEVER) < 0 || H5Pset_obj_track_times(out->gcpl, 0) < 0) {
+		Fail(rh, RH_E_DATA, who, "Unable to open the HDF5 file %s for appending", out->tmp);
+		if (out->file >= 0) H5Fclose(out->file);
+		out->file   = -1;
+		out->append = FALSE; /* (the caller's discard removes nothing it did not make: see h5outDiscard) */
+		freeOut(out);
+		return RH_E_DATA;
+	}
+	if (H5Literate2(out->file, H5_INDEX_NAME, H5_ITER_INC, &idx, countScale, &count) < 0) fail(out, "H5Literate2", path);
+	out->idbase = count;
+	*result     = out;
+	return RH_OK;
+}
+/* ------- end ---------------------------- h5outAppend ------------ */
 /* ------- end ---------------------------- h5outFinish ------------ */
 
 /* ------- begin -------------------------- h5outDim --------------- */
@@ -206,7 +290,7 @@ static void newDim(H5Out *out, const char *name, size_t n, const double *values,
 	hsize_t len = (hsize_t) n;
 	int     k;
 
-	if (h5outFailed(out) || n == 0) return;
+	if (h5outFailed(out)) return;
 	for (k = 0; k < out->Ndim; k++)
 		if (strcmp(out->dim[k].name, name) == 0) {
 			if (values != NULL && out->dim[k].id >= 0 && !out->dim[k].has_values) fail(out, "dimension declared without values before", name);
@@ -222,10 +306,28 @@ static void newDim(H5Out *out, const char *name, size_t n, const double *values,
 		out->Ndimalloc = out->Ndimalloc ? 2 * out->Ndimalloc : 32;
 		out->dim       = (Dim *) reallocOrAbort(out->dim, (size_t) out->Ndimalloc * sizeof(Dim));
 	}
-	out->dim[out->Ndim].name = copyString(name);
-	out->dim[out->Ndim].n    = n;
-	out->dim[out->Ndim].id   = -1;
-	k                        = out->Ndim++;
+	snprintf(path, sizeof path, "/%s", name);
+	if (out->append && n > 0 && H5Lexists(out->file, path, H5P_DEFAULT) > 0) {
+		/* (a file that is added to: the scale of an earlier call is there) */
+		hid_t   old = H5Dopen2(out->file, path, H5P_DEFAULT), sp = (old >= 0) ? H5Dget_space(old) : -1;
+		hsize_t have = 0;
+
+		if (sp < 0 || H5Sget_simple_extent_dims(sp, &have, NULL) < 0 || have != (hsize_t) n) fail(out, "the dimension of the file has another length", name);
+		if (sp >= 0) H5Sclose(sp);
+		out->dim[out->Ndim].name       = copyString(name);
+		out->dim[out->Ndim].n          = n;
+		out->dim[out->Ndim].id         = old;
+		out->dim[out->Ndim].has_values = (values != NULL);
+		out->Ndim++;
+		if (old < 0) fail(out, "H5Dopen2", name);
+		return;
+	}
+	out->dim[out->Ndim].name       = copyString(name);
+	out->dim[out->Ndim].n          = n;
+	out->dim[out->Ndim].id         = -1;
+	out->dim[out->Ndim].has_values = FALSE;
+	k                              = out->Ndim++;
+	if (n == 0) return; /* (known, so that a dataset of it can say it is empty; no scale, nothing is attached) */
 
 	/* --- A scale without values, as netCDF makes the dimension that has no
 		   coordinate variable: the datatype netCDF uses, no storage until
@@ -257,7 +359,7 @@ static void newDim(H5Out *out, const char *name, size_t n, const double *values,
 		/* (the number netCDF numbers its dimensions by) */
 		{
 			hid_t aspace = H5Screate(H5S_SCALAR), attr;
-			int   id     = k;
+			int   id     = k + out->idbase;
 
 			if (aspace >= 0 && (attr = H5Acreate2(ds, "_Netcdf4Dimid", H5T_STD_I32LE, aspace, H5P_DEFAULT, H5P_DEFAULT)) >= 0) {
 				if (H5Awrite(attr, H5T_NATIVE_INT, &id) < 0) fail(out, "H5Awrite", "_Netcdf4Dimid");

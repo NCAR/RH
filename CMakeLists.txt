@@ -236,7 +236,7 @@ add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/writespect_xdr.c ${RH_SRC}/io/writej.c ${RH_SRC}/io/writestats.c
             ${RH_SRC}/io/writepops_xdr.c ${RH_SRC}/io/writeradrate_xdr.c
             ${RH_SRC}/io/writeanalysis.c
-            ${RH_SRC}/io/h5out.c ${RH_SRC}/io/h5provenance.c ${RH_SRC}/io/h5result.c)
+            ${RH_SRC}/io/h5out.c ${RH_SRC}/io/h5provenance.c ${RH_SRC}/io/h5result.c ${RH_SRC}/io/h5snapshot.c ${RH_SRC}/io/h5state.c ${RH_SRC}/io/h5diag.c ${RH_SRC}/io/h5rays.c)
 target_link_libraries(rh_io PUBLIC rh)
 target_link_libraries(rh_io PRIVATE rh_hdf5)
 

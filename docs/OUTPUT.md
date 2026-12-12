@@ -202,6 +202,10 @@ compared* (expected) when the other side is HDF5:
 | `state/radiation/J20` | lambda, <space> | f8 | W m^-2 Hz^-1 sr^-1 | radiation anisotropy tensor component J20 | `output.j` and `backgr_pol` | `J20.out` | both |
 | `state/radiation/Jgas` | lambda, <space> | f8 | W m^-2 Hz^-1 sr^-1 | mean intensity of the gas (hybrid PRD) | when the Jgas file would be written | `Jgas.dat` | both |
 | `state/atmosphere/ne` | <space> | f8 | m^-3 | electron density (data only, no restart) | always | `atmos.out`: ne | both |
+| `state@rh_file` | (scalar) | str | - | kind of file: state | always | - | HDF5 only |
+| `state@rh_schema` | (scalar) | str | - | schema version, major.minor | always | - | HDF5 only |
+| `state@rh_version` | (scalar) | str | - | RH_GIT_DESCRIBE of the build that wrote the file | always | - | HDF5 only |
+| `state@geometry` | (scalar) | str | - | geometry: plane_1d, plane_2d, plane_3d | always | - | HDF5 only |
 <!-- schema:state:end -->
 
 ## diagnostics.h5
@@ -220,9 +224,11 @@ them, in order, from `atoms.input` and the first line of each atom file).
 | `diagnostics/atoms/<ID>/C` | level_<ID>, level_<ID>_j, <space> | f8 | s^-1 | collision rate i to j | `output.collrate` | `collrate.<ID>.out` | both |
 | `diagnostics/atoms/<ID>/vbroad` | <space> | f8 | m s^-1 | Doppler width velocity | `output.damping` | `damping.<ID>.out`: vbroad | both |
 | `diagnostics/atoms/<ID>/adamp` | line_<ID>, <space> | f8 | 1 | damping parameter | `output.damping` | `damping.<ID>.out`: adamp | both |
-| `diagnostics/background/chi_c` | lambda, <space> | f8 | m^-1 | background opacity | `output.background` | `background.dat` (scratch, Q-98) | both |
-| `diagnostics/background/eta_c` | lambda, <space> | f8 | W m^-3 Hz^-1 sr^-1 | background emissivity | `output.background` | `background.dat` (scratch, Q-98) | both |
-| `diagnostics/background/sca_c` | lambda, <space> | f8 | m^-1 | background scattering | `output.background` | `background.dat` (scratch, Q-98) | both |
+| `diagnostics/background/chi_c` | lambda, <space> | f8 | m^-1 | background opacity (Stokes I part), of the record of the wavelength; a moving or polarized atmosphere has `lambda, ray, to_obs, <space>` | `output.background` | `background.dat` (scratch, Q-98) | HDF5 only |
+| `diagnostics/background/eta_c` | lambda, <space> | f8 | W m^-3 Hz^-1 sr^-1 | background emissivity (Stokes I part); dimensions as `chi_c` | `output.background` | `background.dat` (scratch, Q-98) | HDF5 only |
+| `diagnostics/background/sca_c` | lambda, <space> | f8 | m^-1 | background scattering; dimensions as `chi_c` | `output.background` | `background.dat` (scratch, Q-98) | HDF5 only |
+| `diagnostics/background/hasline` | lambda | i4 | 1 | the wavelength has a background line (0, 1) | `output.background` | `brs.out`: hasline | HDF5 only |
+| `diagnostics/background/ispolarized` | lambda | i4 | 1 | the background of the wavelength is polarized (0, 1) | `output.background` | `brs.out`: ispolarized | HDF5 only |
 | `diagnostics/passive_atoms/<ID>@abundance` | (scalar) | f8 | 1 | abundance of the element | `output.metals` | `metals.out`: abundance | both |
 | `diagnostics/passive_atoms/<ID>@weight` | (scalar) | f8 | u | atomic weight | `output.metals` | `metals.out`: weight | both |
 | `diagnostics/passive_atoms/<ID>@active` | (scalar) | b | - | the atom is active | `output.metals` | `metals.out`: active | both |
@@ -258,6 +264,10 @@ them, in order, from `atoms.input` and the first line of each atom file).
 | `diagnostics/passive_atoms/<ID>/fixed_lambda0_air` | fixed_<ID> | f8 | nm | wavelength in air (the XDR file's) | `output.metals` | `metals.out`: fixed lambda0, if vacuum_to_air = 1 | XDR only |
 | `diagnostics/passive_atoms/<ID>/fixed_strength` | fixed_<ID> | f8 | 1 | strength | `output.metals` | `metals.out`: fixed strength | both |
 | `diagnostics/passive_atoms/<ID>/fixed_Trad` | fixed_<ID> | f8 | K | radiation temperature | `output.metals` | `metals.out`: fixed Trad | both |
+| `diagnostics@rh_file` | (scalar) | str | - | kind of file: diagnostics | always | - | HDF5 only |
+| `diagnostics@rh_schema` | (scalar) | str | - | schema version, major.minor | always | - | HDF5 only |
+| `diagnostics@rh_version` | (scalar) | str | - | RH_GIT_DESCRIBE of the build that wrote the file | always | - | HDF5 only |
+| `diagnostics@geometry` | (scalar) | str | - | geometry: plane_1d, plane_2d, plane_3d | always | - | HDF5 only |
 <!-- schema:diagnostics:end -->
 
 ## rays.h5 (not read by the harness in Q-97)

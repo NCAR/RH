@@ -28,8 +28,10 @@
 
 #define RADIANCE "W m^-2 Hz^-1 sr^-1"
 
-static const char *geometryName(enum Topology t)
+const char *h5GeometryName(RHState *rh)
 {
+	enum Topology t = rh->model->topology;
+
 	return (t == TWO_D_PLANE) ? "plane_2d" : (t == THREE_D_PLANE) ? "plane_3d"
 																  : "plane_1d";
 }
@@ -182,8 +184,8 @@ rh_status rhWriteResultH5(RHState *rh)
 	char       path[OUTPUT_PATH_LENGTH];
 	H5Out     *out = NULL;
 
-	RH_TRY(rhOutputPath(rh, routineName, RESULT_DOT_H5, path, sizeof(path)));
-	RH_TRY(h5outOpen(rh, routineName, path, "result", geometryName(rh->model->topology), &out));
+	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.resultFile, path, sizeof(path)));
+	RH_TRY(h5outOpen(rh, routineName, path, "result", h5GeometryName(rh), &out));
 
 	h5Lambda(rh, out);
 	rhCoordinatesH5(rh, out);

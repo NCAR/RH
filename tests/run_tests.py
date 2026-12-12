@@ -842,6 +842,10 @@ class Suite:
             side[label] = (d, {f for f in after if f not in before},
                            {f for f in before if after.get(f) != before[f]})
         (B, new_b, chg_b), (C, new_c, chg_c) = side["base"], side["cand"]
+        # the HDF5 files of a TOML candidate (rays.h5: the ray's group) have no counterpart in the baseline's
+        # run; e2e/output_rays.py compares rays.h5 with the XDR ray file by value
+        new_c = {f for f in new_c if not f.endswith(".h5")}
+        chg_c = {f for f in chg_c if not f.endswith(".h5")}
         ray_exact = self.exact
         if self.memory:
             # the candidate has no background.dat and brs.out, which the baseline's ray run may

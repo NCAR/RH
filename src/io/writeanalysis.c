@@ -20,6 +20,7 @@
 #include "xdr.h"
 #include "state.h"
 #include "outputpath.h"
+#include "h5writers.h"
 
 /* ------- begin -------------------------- writeAnalysis.c -------- */
 
@@ -60,6 +61,7 @@ static rh_status writeAnalysis(RHState *rh)
 
 	if (rh->solver->analysis.metals) RH_TRY(writeMetals(rh, "metals.out", &written));
 	if (rh->solver->analysis.molecules) RH_TRY(writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
+	if (rh->options->input.stateFile[0] != '\0') h5SnapshotMolecules(rh); /* state.h5 has the same densities (Q-99) */
 	return RH_OK;
 }
 
