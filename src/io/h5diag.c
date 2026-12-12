@@ -109,36 +109,37 @@ static rh_status diagAtoms(RHState *rh, H5Out *out, const char *space)
 		snprintf(dline, sizeof dline, "line_%s", ID);
 
 		if (strcmp(in->collrateFile, "none") != 0 && as->C != NULL) {
-			double *C = (double *) mallocOrAbort((size_t) (Nlevel > 0 ? Nlevel * Nlevel : 1) * Nspace * sizeof(double));
+			H5OutStream *sC;
 
-			for (ij = 0; ij < Nlevel * Nlevel; ij++) memcpy(C + (size_t) ij * Nspace, as->C[ij], Nspace * sizeof(double));
 			h5outDim(out, dl, (size_t) Nlevel);
 			h5outDim(out, dlj, (size_t) Nlevel);
 			snprintf(dims, sizeof dims, "%s,%s,%s", dl, dlj, space);
 			snprintf(path, sizeof path, "%s/C", group);
-			h5outF64(out, path, dims, C, "s^-1", "collision rate i to j");
-			free(C);
+			sC = h5outF64Stream(out, path, dims, 2, "s^-1", "collision rate i to j");
+			for (ij = 0; ij < Nlevel * Nlevel; ij++) h5outStreamWrite(sC, (size_t) ij, as->C[ij]);
+			h5outStreamClose(sC);
 		}
 		if (strcmp(in->dampingFile, "none") != 0) {
-			double *adamp = (double *) mallocOrAbort((size_t) (atom->Nline > 0 ? atom->Nline : 1) * Nspace * sizeof(double));
+			H5OutStream *sA;
+			double      *a = (double *) mallocOrAbort(Nspace * sizeof(double));
 
 			/* --- As xdr_damping: the damping parameter of the Voigt lines, 0 for the others -- */
 
-			for (kr = 0; kr < atom->Nline; kr++) {
-				double *a = adamp + (size_t) kr * Nspace;
-
-				if (atom->line[kr].Voigt)
-					Damping(rh, &atom->line[kr], a);
-				else
-					memset(a, 0, Nspace * sizeof(double));
-			}
 			snprintf(path, sizeof path, "%s/vbroad", group);
 			h5outF64(out, path, space, as->vbroad, "m s^-1", "Doppler width velocity");
 			h5outDim(out, dline, (size_t) atom->Nline);
 			snprintf(dims, sizeof dims, "%s,%s", dline, space);
 			snprintf(path, sizeof path, "%s/adamp", group);
-			h5outF64(out, path, dims, adamp, "1", "damping parameter");
-			free(adamp);
+			sA = h5outF64Stream(out, path, dims, 1, "1", "damping parameter");
+			for (kr = 0; kr < atom->Nline; kr++) {
+				if (atom->line[kr].Voigt)
+					Damping(rh, &atom->line[kr], a);
+				else
+					memset(a, 0, Nspace * sizeof(double));
+				h5outStreamWrite(sA, (size_t) kr, a);
+			}
+			h5outStreamClose(sA);
+			free(a);
 		}
 	}
 	return RH_OK;

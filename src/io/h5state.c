@@ -293,27 +293,27 @@ static void stateAtoms(RHState *rh, H5Out *out, const char *space)
 		h5outF64(out, path, dims, as->nstar != NULL ? as->nstar[0] : NULL, "m^-3", "LTE population");
 
 		if (strcmp(in->radrateFile, "none") != 0 || atom->Nprd > 0) {
-			size_t  Nspace = (size_t) rh->atmos->Nspace;
-			double *Rij    = (double *) mallocOrAbort((size_t) (Ntr > 0 ? Ntr : 1) * Nspace * sizeof(double));
-			double *Rji    = (double *) mallocOrAbort((size_t) (Ntr > 0 ? Ntr : 1) * Nspace * sizeof(double));
+			/* --- written a transition at a time from the rows, no copy -- */
 
-			for (kr = 0; kr < atom->Nline; kr++) {
-				memcpy(Rij + (size_t) kr * Nspace, lineState(rh, &atom->line[kr])->Rij, Nspace * sizeof(double));
-				memcpy(Rji + (size_t) kr * Nspace, lineState(rh, &atom->line[kr])->Rji, Nspace * sizeof(double));
-			}
-			for (kr = 0; kr < atom->Ncont; kr++) {
-				memcpy(Rij + (size_t) (atom->Nline + kr) * Nspace, continuumState(rh, &atom->continuum[kr])->Rij, Nspace * sizeof(double));
-				memcpy(Rji + (size_t) (atom->Nline + kr) * Nspace, continuumState(rh, &atom->continuum[kr])->Rji, Nspace * sizeof(double));
-			}
+			H5OutStream *sRij, *sRji;
+
 			snprintf(dt, sizeof dt, "transition_%s", ID);
 			h5outDim(out, dt, (size_t) Ntr);
 			snprintf(dims, sizeof dims, "%s,%s", dt, space);
 			snprintf(path, sizeof path, "%s/Rij", group);
-			h5outF64(out, path, dims, Rij, "s^-1", "radiative rate i to j; lines, then continua");
+			sRij = h5outF64Stream(out, path, dims, 1, "s^-1", "radiative rate i to j; lines, then continua");
 			snprintf(path, sizeof path, "%s/Rji", group);
-			h5outF64(out, path, dims, Rji, "s^-1", "radiative rate j to i; lines, then continua");
-			free(Rij);
-			free(Rji);
+			sRji = h5outF64Stream(out, path, dims, 1, "s^-1", "radiative rate j to i; lines, then continua");
+			for (kr = 0; kr < atom->Nline; kr++) {
+				h5outStreamWrite(sRij, (size_t) kr, lineState(rh, &atom->line[kr])->Rij);
+				h5outStreamWrite(sRji, (size_t) kr, lineState(rh, &atom->line[kr])->Rji);
+			}
+			for (kr = 0; kr < atom->Ncont; kr++) {
+				h5outStreamWrite(sRij, (size_t) (atom->Nline + kr), continuumState(rh, &atom->continuum[kr])->Rij);
+				h5outStreamWrite(sRji, (size_t) (atom->Nline + kr), continuumState(rh, &atom->continuum[kr])->Rji);
+			}
+			h5outStreamClose(sRij);
+			h5outStreamClose(sRji);
 		}
 	}
 }

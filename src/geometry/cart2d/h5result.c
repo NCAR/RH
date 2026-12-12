@@ -10,6 +10,7 @@
 	   --------------------------                      ----------RH-- */
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -57,9 +58,10 @@ void h5ResultGeometry_2D(RHState *rh, Geometry *geometry, H5Out *out)
 
 void h5ResultFlux_2D(RHState *rh, H5Out *out)
 {
-	int     Nrays = rh->model->rays.Nrays, Nx = rh->solver->geometry->grid->Nx, Nspect = rh->model->spectrum.Nspect;
-	int     k, mu, nspect;
-	double *flux, *wmuz;
+	int          Nrays = rh->model->rays.Nrays, Nx = rh->solver->geometry->grid->Nx, Nspect = rh->model->spectrum.Nspect;
+	int          k, mu, nspect;
+	double      *flux, *wmuz;
+	H5OutStream *stream;
 
 	/* --- As writeFlux_2D, the same sums in the same order -- --------- */
 
@@ -67,17 +69,20 @@ void h5ResultFlux_2D(RHState *rh, H5Out *out)
 	for (mu = 0; mu < Nrays; mu++)
 		wmuz[mu] = rh->model->rays.muz[mu] * rh->model->rays.wmu[mu];
 
-	flux = (double *) callocOrAbort((size_t) Nspect * (size_t) Nx, sizeof(double));
-	for (nspect = 0; nspect < Nspect; nspect++) {
-		double *f = flux + (size_t) nspect * Nx;
+	/* --- a wavelength at a time into the dataset, no array of all of them -- */
 
+	flux   = (double *) mallocOrAbort((size_t) Nx * sizeof(double));
+	stream = h5outF64Stream(out, "spectrum/flux", "lambda,x", 1, "W m^-2 Hz^-1", "flux, 2 pi sum_mu I mu wmu");
+	for (nspect = 0; nspect < Nspect; nspect++) {
+		memset(flux, 0, (size_t) Nx * sizeof(double));
 		for (mu = 0; mu < Nrays; mu++) {
 			for (k = 0; k < Nx; k++)
-				f[k] += rh->solver->radiation.I[nspect * Nrays + mu][k] * wmuz[mu];
+				flux[k] += rh->solver->radiation.I[nspect * Nrays + mu][k] * wmuz[mu];
 		}
-		for (k = 0; k < Nx; k++) f[k] *= 2.0 * PI;
+		for (k = 0; k < Nx; k++) flux[k] *= 2.0 * PI;
+		h5outStreamWrite(stream, (size_t) nspect, flux);
 	}
-	h5outF64(out, "spectrum/flux", "lambda,x", flux, "W m^-2 Hz^-1", "flux, 2 pi sum_mu I mu wmu");
+	h5outStreamClose(stream);
 	free(wmuz);
 	free(flux);
 }
