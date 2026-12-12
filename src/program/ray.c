@@ -242,6 +242,8 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 						rh->options->input.background_store == BG_STORE_MEMORY);
 	if (!equilibria_only) RH_TRY(buildBackgroundLines(rh));
 	rhReadOnlyReport(rh, "built");
+	RH_TRY(solverSetup(rh)); /* the state's records and the arrays of its atmosphere (Q-85 a4) */
+	RH_TRY(atmosArrays(rh));
 	RH_TRY(checkWavelengths(rh, who));
 
 	if (gp->ray_reads_boundary) RH_TRY(rhReadBoundary(rh, gp, ctx));

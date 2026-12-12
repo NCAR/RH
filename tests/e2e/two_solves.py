@@ -14,6 +14,36 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
   atmos  the same instance, the atmosphere read again and all that depends
          on it (MULTIatmos .. getProfiles), then the solve
   other  as atmos with another atmosphere (an inversion's next column)
+  shared  two states on one model (Q-85 a4): run 1 as for the other modes; for
+         run 2 a second state is made on the model of the first (rhStateCreateOn:
+         it shares the model, the options and the tables), reads the same
+         atmosphere, makes its solver's records (solverSetup) and the arrays of
+         its atmosphere and solves it: no readInput, no rhReadTables, no model
+         build. Both runs must be those of rh (plane_1d) (files byte for byte,
+         the solve part of the log, the exit status: a model that the second
+         state shares and that the first one solved on is the same model), the
+         checksums of the model and of the options before and after both solves
+         are equal (readonly.py), and the heap after the free is that before run
+         1 (the first state is freed before the second: the model, options and
+         tables are freed by the last reference, LeakSanitizer)
+  sharedmol  mode shared with an ACTIVE CO (its small line list, one iteration):
+         the molecule has lines and per-thread slots, which the second state's own
+         solver records must have (a model build that left them in the first
+         state's records gave the second a NULL line array). Compared with rh
+         as shared is. Negative control: the records made by the model build
+         again, solverSetup without them: the mode crashes
+  sharedrev  sharedmol with the other order of the free: the second state is
+         freed first and the state that built the model holds the last references
+         (RH_TWO_SOLVES_FREE=reverse); heap and LeakSanitizer as for shared
+  lines  one run of the sequence without buildBackgroundLines (Q-85 a4, the test
+         that part 3 left out): Background() must stop with RH_E_STATE and a message that
+         names buildBackgroundLines (not fail in a worker thread, as the
+         first Background() of a client that skipped the lines would
+         without the check at the top of backgroundOpacities); after
+         buildBackgroundLines, Background() succeeds; the driver ends with status 0.
+         No files are compared. Negative control: without the check the first
+         Background() fails an assertion of Metal_bf in a worker thread (status
+         not 70, no message) and the mode fails
   background  the same instance and atmosphere: Background() once more and
          nothing else; its files are compared with rh (plane_1d)'s (Q-64: no
          longer a use after free). molecules.out differs at rounding
@@ -93,7 +123,9 @@ A mode passes when, for each run:
 - in a build with AddressSanitizer, the heap (Q-68): in use after run 2
   exactly as after run 1 in the modes that solve the same atmosphere
   again (fresh, solve, atmos, iterate, approx, threads; other and grow, with
-  another atmosphere, report it), and after the free at most HEAP_RESIDUE
+  another atmosphere, report it; in fresh and freshmem less the blocks of the
+  first state's options, tables and model, which its last references freed
+  when the driver freed it, a number the driver prints: Q-85 a4), and after the free at most HEAP_RESIDUE
   bytes above the heap before run 1 (56 bytes stay at 1 thread, one
   object of the dynamic loader; 760 at 2 threads, the rest libc's own for
   the thread it keeps, which LeakSanitizer finds reachable). Its allocator counts the bytes the program holds,
@@ -136,19 +168,23 @@ from rhtest.cli import parse
 from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
-MODES = ("fresh", "freshmem", "solve", "restart", "atmos", "other", "grow", "iterate", "approx",
+MODES = ("fresh", "freshmem", "shared", "sharedmol", "sharedrev", "lines", "solve", "restart", "atmos", "other", "grow", "iterate", "approx",
          "threads", "background", "refuse")
 # Variants: the driver's mode, the keywords of the run directory and of its
 # references, and the references of run 1 and run 2
 VARIANTS = {
     "restart": ("solve", "rst1", "rst2"),
     "freshmem": ("fresh", "ref", "ref"),
+    "sharedmol": ("shared", "mol", "mol"),
+    "sharedrev": ("shared", "mol", "mol"),
     "grow": ("other", "low", "ref"),
     "iterate": ("atmos", "iterate", "iterate"),
     "approx": ("atmos", "approx", "approx"),
     "threads": ("atmos", "threads", "ref"),
 }
 THREADS = [("N_THREADS", "2")]
+MOLECULE = [("N_MAX_ITER", "1")]   # with an ACTIVE CO (below): the first iteration is enough
+CO_LINES = "../../Molecules/CO/vmax=3_Jmax=49_dv=1_26"
 ITERATE = [("SOLVE_NE", "ITERATION")]
 APPROX = [("PRD_ANGLE_DEP", "PRD_ANGLE_APPROX")]
 REFUSALS = (("moving", "has velocities, but the model was built for a static atmosphere"),
@@ -201,14 +237,37 @@ HEAP = re.compile(r"^twosolves: run (\d): heap in use (\d+) bytes$")
 DESC = re.compile(r"^twosolves: run (\d): descriptor 0 (open|closed), background file on descriptor (-?\d+)$")
 DESC0 = re.compile(r"^twosolves: descriptor 0 (open|closed) at the start$")
 HEAP_ANY = re.compile(r"^twosolves: run (\d): heap in use ")
+FREED = re.compile(r"^twosolves: freed with the first state: (\d+) bytes ")
 HEAP_AT = re.compile(r"^twosolves: heap (before run 1|after free): (\d+) bytes \((\w+)\)$")
 TROUBLE = re.compile(r"FATAL|TERMINATING_ERROR|Sanitizer|runtime error")
 
 
-def run_dir(name, extra=()):
+def active_co(d):
+    """CO ACTIVE in molecules.input of the run directory d: its small line
+    list (v <= 3, J <= 49, as active_molecules.py), so that the molecule has
+    lines (records of its lines, per-thread slots) in the solver's state."""
+    with open(os.path.join(a.src, "Molecules", "CO_NLTE.molecule")) as f:
+        co = [l for l in f.read().splitlines() if "Molecules/CO/" not in l]
+    co.append("  " + CO_LINES)
+    with open(os.path.join(d, "co_small.molecule"), "w") as f:
+        f.write("\n".join(co) + "\n")
+    path = os.path.join(d, "molecules.input")
+    with open(path) as f:
+        lines = f.read().splitlines()
+    out = ["  co_small.molecule   ACTIVE   LTE_POPULATIONS" if "/CO.molecule" in l and not l.lstrip().startswith("#")
+           else l for l in lines]
+    if out == lines:
+        sys.exit(f"{path}: no CO.molecule line to make active")
+    with open(path, "w") as f:
+        f.write("\n".join(out) + "\n")
+
+
+def run_dir(name, extra=(), molecule=False):
     keys = {k for k, _ in extra}
     d = prepare(work, name, "rhf1d", [p for p in KEYWORDS if p[0] not in keys] + list(extra),
                 copy=COPY)
+    if molecule:
+        active_co(d)
     with open(os.path.join(d, "kurucz.input"), "w") as f:
         f.write(f"  {KURUCZ}\n")
     return d
@@ -278,8 +337,8 @@ def excerpt(lines, n=8):
 class Reference:
     """rh in a directory of its own: its status, log and output files."""
 
-    def __init__(self, name, extra=(), field=False, pops_from=None):
-        self.dir = run_dir(name, extra)
+    def __init__(self, name, extra=(), field=False, pops_from=None, molecule=False):
+        self.dir = run_dir(name, extra, molecule)
         if field:
             other_field(self.dir)
         before = set(os.listdir(self.dir))
@@ -386,11 +445,36 @@ if "iterate" in modes:
 if "approx" in modes:
     refs["approx"] = Reference("ref_approx", APPROX)
 
+if "sharedmol" in modes or "sharedrev" in modes:
+    refs["mol"] = Reference("ref_mol", MOLECULE, molecule=True)
+
 for mode in modes:
     driver, first, second = VARIANTS.get(mode, (mode, "ref", "other" if mode == "other" else "ref"))
-    extra = {"low": OTHER_KEYWORDS, "iterate": ITERATE, "approx": APPROX,
+    extra = {"mol": MOLECULE, "low": OTHER_KEYWORDS, "iterate": ITERATE, "approx": APPROX,
              "threads": THREADS}.get(first, [])
-    d = run_dir(mode, extra)
+    d = run_dir(mode, extra, molecule=first == "mol")
+    if mode == "lines":
+        os.environ["RH_TWO_SOLVES"] = "lines"
+        r = execute(a.twosolves, d)
+        lines = r.stdout.split("\n")
+        before = [l for l in lines if l.startswith("twosolves: lines: Background() before buildBackgroundLines")]
+        after = [l for l in lines if l.startswith("twosolves: lines: Background() after buildBackgroundLines")]
+        notes = []
+        if len(before) != 1 or ": RH_E_STATE: " not in before[0] or "buildBackgroundLines" not in before[0].split(": RH_E_STATE: ", 1)[-1]:
+            notes.append("the first Background() did not return RH_E_STATE naming buildBackgroundLines:\n      "
+                         + "\n      ".join(before or excerpt(lines)))
+        if len(after) != 1 or not after[0].endswith(": RH_OK"):
+            notes.append("Background() after buildBackgroundLines did not succeed:\n      "
+                         + "\n      ".join(after or excerpt(lines)))
+        if r.returncode != 0:
+            notes.append(f"twosolves ended with status {r.returncode}")
+        problem = log_problem(os.path.join(d, "out.log"))
+        if problem:
+            notes.append(f"log: {problem}")
+        ok = not notes
+        ck.report(ok, "lines: " + ("Background() without the lines of the background: RH_E_STATE naming"
+                                   " buildBackgroundLines; with them: RH_OK" if ok else "\n    " + "\n    ".join(notes)), mode)
+        continue
     if mode == "restart":
         old_populations(d, refs["ref"].dir)
     if mode == "refuse":
@@ -428,6 +512,9 @@ for mode in modes:
         continue
     os.environ["RH_TWO_SOLVES"] = driver
     os.environ.pop("RH_TWO_SOLVES_STORE", None)
+    os.environ.pop("RH_TWO_SOLVES_FREE", None)
+    if mode == "sharedrev":
+        os.environ["RH_TWO_SOLVES_FREE"] = "reverse"
     if mode == "freshmem":
         os.environ["RH_TWO_SOLVES_STORE"] = "memory"
     if mode == "other":
@@ -530,8 +617,12 @@ for mode in modes:
                   f" {heap_at['after free']}"
                   f" ({heap_at['after free'] - heap_at['before run 1']:+d})"
                   + ("" if exact else "; not checked: glibc's count"))
-        if exact and mode in SAME_HEAP and heap[2] != heap[1]:
-            notes.append(f"heap grew by {heap[2] - heap[1]} bytes from run 1 to run 2")
+        # a first state freed before the second runs (fresh) gave up the blocks of its options, its
+        # tables and its model with its last references (Q-85 a4): the driver says how many bytes
+        freed = sum(int(m.group(1)) for m in map(FREED.match, lines) if m)
+        if exact and mode in SAME_HEAP and heap[2] != heap[1] - freed:
+            notes.append(f"heap grew by {heap[2] - heap[1] + freed} bytes from run 1 to run 2"
+                         + (f" (less the {freed} bytes of the blocks the first state freed)" if freed else ""))
         if exact and heap_at["after free"] - heap_at["before run 1"] > HEAP_RESIDUE:
             notes.append(f"heap after the free {heap_at['after free'] - heap_at['before run 1']}"
                          f" bytes above that before run 1 (at most {HEAP_RESIDUE})")

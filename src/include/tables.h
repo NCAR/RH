@@ -101,6 +101,15 @@ typedef struct {
 } PartitionTable;
 
 typedef struct {
+	/* --- Reference count (Q-85 a4): every state that uses the tables
+		   and every model built with them holds one (tablesRetain,
+		   tablesRelease). Not thread-safe until the states of one model
+		   run in threads of their own (Q-88/Q-89). freeTablesData keeps
+		   it -- ----------------------------------------------------- */
+
+	int    refs;
+	bool_t read; /* rhReadTables has filled them: another state may share them */
+
 	BarklemTable   barklem[3]; /* indexed by enum Barklemtype: SP, PD, DF */
 	HminusBfTable  hminus_bf;
 	GauntFfTable   gaunt_ff;
@@ -110,17 +119,29 @@ typedef struct {
 /* --- Core side (model/tables.c): the failure of a table that is
 	   absent where it is needed (not named, or it could not be
 	   opened: prefix, the path and suffix are the text of the
-	   reader of old), and freeing the tables -- ---------------- */
+	   reader of old), and freeing the tables. The tables are shared
+	   and reference counted (Q-85 a4): tablesRetain adds a reference
+	   and returns the tables, tablesRelease drops one (NULL-safe) and
+	   the last frees the data and the block (rh is for the assertion
+	   of the matrix free only). freeTablesData frees the data of the
+	   state's tables and keeps the object -- ---------------- */
 
 RH_NODISCARD rh_status tableAbsent(RHState *rh, const char *routineName, const TableFile *file,
 								   const char *what, const char *key, const char *unableText,
 								   const char *unableSuffix);
 void                   freeTablesData(RHState *rh);
+RHTables              *tablesRetain(RHTables *tables);
+void                   tablesRelease(RHState *rh, RHTables *tables);
 
-/* --- rh_io side (src/io/readtables.c): rhReadData reads the tables
+/* --- rh_io side (src/io/readtables.c): rhReadTables reads the tables
 	   the configuration names into rh->tables (the tables of an earlier
-	   read are freed first) and is called by the program once the
-	   options are final, before anything uses the data. The parsers
+	   read are freed first; RH_E_STATE if another state or model shares
+	   them) and sets rh->tables->read. rhReadData (Q-85 a4: a wrapper)
+	   is rhReadTables, rhReadModelFiles (modelfiles.h: the abundance,
+	   wavelength, fudge and Kurucz files) and rhReadSpecies (species.h:
+	   atoms, molecules, NON_ICE), called by the program once the options
+	   are final, before anything uses the data. A state that shares the
+	   tables of another (rhStateUseTables) calls the last two only. The parsers
 	   (also for the unit tests) leave a file that cannot be opened as
 	   absent: the Gaunt and H-minus parsers return 0 (table filled), 1
 	   (cannot be opened, errno in table->file.err, the old reader's
@@ -128,6 +149,7 @@ void                   freeTablesData(RHState *rh);
 	   the others return a status, RH_OK also for a file that cannot be
 	   opened -- --------------------------------------------------- */
 
+RH_NODISCARD rh_status rhReadTables(RHState *rh);
 RH_NODISCARD rh_status rhReadData(RHState *rh);
 RH_NODISCARD rh_status readBarklemTable(RHState *rh, enum Barklemtype type, const char *filename,
 										BarklemTable *table);

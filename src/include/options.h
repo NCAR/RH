@@ -29,12 +29,22 @@
 	   entries own, the rays); dst is empty or an object optionsFree can free
    keywordTarget: the address of the target of a keyword in an options object
    optionsApply: the derived values (Q-85, part 2) from the finished options
+   optionsApplyState: those of them that belong to the state (a state made
+	   on an existing model sets only these, Q-85 a4)
    optionsFree: the lists of the options (species and Kurucz line lists,
-	   Q-72); optionsInit frees what an earlier read left, freeRun the
-	   last ones */
+	   Q-72); optionsInit frees what an earlier read left
+   optionsRetain, optionsRelease (Q-85 a4): the options are shared by the
+	   states of a model and by the model, and reference counted: Retain
+	   adds a reference and returns the object, Release drops one
+	   (NULL-safe) and the last frees the lists (optionsFree) and the
+	   block. The counts are plain integers, not thread-safe until the
+	   states of one model run in threads of their own (Q-88/Q-89) */
 void                   optionsInit(RHState *rh);
 void                   optionsFree(Options *o);
+Options               *optionsRetain(Options *o);
+void                   optionsRelease(Options *o);
 void                   optionsApply(RHState *rh);
+void                   optionsApplyState(RHState *rh);
 RH_NODISCARD rh_status optionsSet(RHState *rh, const char *keyword, const char *value);
 RH_NODISCARD rh_status optionsSetQuiet(RHState *rh, const char *keyword, const char *value);
 RH_NODISCARD rh_status optionsSetSynthesised(RHState *rh, const char *keyword, const char *value);

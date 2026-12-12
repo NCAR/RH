@@ -330,6 +330,15 @@ typedef struct {
 } DataOptions;
 
 typedef struct {
+	/* --- Reference count (Q-85 a4): the state and the model built from
+		   the options each hold one; optionsRetain, optionsRelease
+		   (options.h). Not thread-safe: plain increments, until the
+		   states of one model run in threads of their own (Q-88/Q-89).
+		   Not part of the checksum, and kept by optionsInit and
+		   optionsCopy -- -------------------------------------------- */
+
+	int refs;
+
 	Keyword     keyword[RH_N_OPTIONS];
 	int         Nkeyword;
 	InputData   input; /* the values of the keywords (Q-85, part 2) */
@@ -438,7 +447,8 @@ RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 	   or molecule (pops_restart; the options keep the file names only,
 	   Q-85 a3); the programs call it after the atmosphere is read, before
 	   readAtomicModels. rhReadPopsRestart makes the solver's records of the
-	   species if the model build has not (rhMakeSpeciesRecords).
+	   species of the lists (rhMakeSpeciesRecords), which solverSetup keeps
+	   when it makes the records of the model (Q-85 a4).
 	   rhRereadPopsRestart reads the files of the ACTIVE ones again before
 	   a second solve in the process (the first rewrote them). popsRestartForce is the legacy front end's rule: with
 	   STARTING_J = OLD_J an ACTIVE atom starts from OLD_POPULATIONS. The

@@ -188,6 +188,13 @@ static rh_status rayStateWith(RHState *ray, const RHState *mstate, const Geometr
 
 	RH_TRY(copyOptions(ray, mstate, dir, kind));
 	optionsApply(ray); /* the values derived from the options (the rays, H_LTE, the threads...) */
+
+	/* --- The tables are read once: the ray state takes a reference on
+		   those of the main state, when it has read them (Q-85 a4). Its
+		   options are its own copy and its model its own, since its
+		   rays differ -- ---------------------------------------------- */
+
+	if (mstate->tables != NULL && mstate->tables->read) rhStateUseTables(ray, mstate->tables);
 	return RH_OK;
 }
 
@@ -204,6 +211,17 @@ rh_status rhRayStateFromFiles(RHState *ray, const RHState *mstate, const Geometr
 
 /* ------- begin -------------------------- rhRunRayFrom.c ---------- */
 
+/* --- What a ray state reads before it is built: the model files and the
+	   species, and the tables unless it shares those of the main state
+	   (rayStateWith); rhReadData for a state that reads them itself -- */
+
+static rh_status readRayData(RHState *ray)
+{
+	if (!ray->tables->read) RH_TRY(rhReadTables(ray));
+	RH_TRY(rhReadModelFiles(ray));
+	return rhReadSpecies(ray);
+}
+
 rh_status rhRunRayFrom(RHState *ray, const RHState *mstate, const GeometryProgram *gp)
 {
 	AtmosReader   ctx;
@@ -212,7 +230,7 @@ rh_status rhRunRayFrom(RHState *ray, const RHState *mstate, const GeometryProgra
 
 	RH_TRY(rhCheckOutputDir(ray)); /* before the work, as run mode */
 	atmosReaderInit(&ctx);
-	status = rhReadData(ray);
+	status = readRayData(ray);
 	if (status == RH_OK) status = rhAttachStores(ray);
 	if (status == RH_OK) status = runRayBody(ray, gp, &ctx, &src);
 	atmosReaderClose(&ctx);
@@ -230,7 +248,7 @@ rh_status rhRunRayFiles(RHState *ray, const GeometryProgram *gp)
 
 	RH_TRY(rhCheckOutputDir(ray));
 	atmosReaderInit(&ctx);
-	status = rhReadData(ray);
+	status = readRayData(ray);
 	if (status == RH_OK) status = rhAttachStores(ray);
 	if (status == RH_OK) status = runRayBody(ray, gp, &ctx, &src);
 	atmosReaderClose(&ctx);

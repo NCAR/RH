@@ -52,8 +52,9 @@
 /* ------- begin -------------------------- buildAtom.c ------------- */
 
 /* --- Precondition (Q-66): an ACTIVE atom must have its solver record,
-	   atom->index valid in rh->solver->species (readAtomicModels sets it), since
-	   buildAtom allocates the per-thread accumulators there. The atom
+	   atom->index valid in rh->solver->species (readAtomicModels sets it).
+	   The model build writes no solver record (Q-85 a4: solverSetup makes
+	   them, with the per-thread accumulators). The atom
 	   is made from what the program parsed (pa, rh_io): the parsed arrays
 	   are adopted, and what is adopted is NULL in pa afterwards -- ----- */
 
@@ -144,8 +145,6 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 	atom->Nprd = 0;
 	atom->line = (AtomicLine *) mallocOrAbort(Nline * sizeof(AtomicLine));
 	for (kr = 0; kr < Nline; kr++) initAtomicLine(atom->line + kr);
-	free(atomState(rh, atom)->line); /* the records of its lines (Q-66) */
-	atomState(rh, atom)->line = (TransitionState *) callocOrAbort(Nline > 0 ? Nline : 1, sizeof(TransitionState));
 
 	for (kr = 0; kr < Nline; kr++) {
 		line  = atom->line + kr;
@@ -270,9 +269,6 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 	atom->continuum =
 		(AtomicContinuum *) mallocOrAbort(Ncont * sizeof(AtomicContinuum));
 	for (kr = 0; kr < Ncont; kr++) initAtomicContinuum(atom->continuum + kr);
-	free(atomState(rh, atom)->continuum); /* the records of its continua (Q-66) */
-	atomState(rh, atom)->continuum =
-		(TransitionState *) callocOrAbort(Ncont > 0 ? Ncont : 1, sizeof(TransitionState));
 	for (kr = 0; kr < Ncont; kr++) {
 		continuum = atom->continuum + kr;
 		pcont     = pa->cont + kr;
@@ -409,11 +405,6 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 			   atmosphere, atomAtmosArrays) --              -------------- */
 
 		for (kr = 0; kr < Nline; kr++) RH_TRY_GOTO(result, failed, getLambda(rh, atom->line + kr));
-
-		/* --- Allocate space for thread dependent quantities -- -------- */
-
-		atomState(rh, atom)->rhth  = (rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
-		atomState(rh, atom)->Nrhth = rh->run.Nthreads;
 
 		/* --- The collisional data (MULTI's GENCOL format) were parsed
 			   with the atom's file; the records are made here, once (Q-63);
@@ -966,25 +957,8 @@ rh_status readAtomicModels(RHState *rh)
 					rh->model->Natom, ps->Natom);
 	rh->model->atoms = (Atom *) callocOrAbort(rh->model->Natom > 0 ? rh->model->Natom : 1, sizeof(Atom));
 
-	/* --- Their solver records (Q-66), zeroed: no depth arrays yet - */
-
-	{
-		/* --- ... except the populations of an earlier run, which the
-			   program read into the records before (rhReadPopsRestart) -- */
-
-		AtomState *old  = rh->solver->species.atoms;
-		int        Nold = rh->solver->species.Natom;
-
-		rh->solver->species.atoms = (AtomState *) callocOrAbort(rh->model->Natom, sizeof(AtomState));
-		rh->solver->species.Natom = rh->model->Natom;
-		for (n = 0; n < Nold; n++) {
-			if (n < rh->model->Natom)
-				rh->solver->species.atoms[n].pops_restart = old[n].pops_restart;
-			else
-				freePopsRestart(old[n].pops_restart);
-		}
-		free(old);
-	}
+	/* --- The solver's records of the atoms (Q-66) are not made here:
+		   they belong to a state, solverSetup makes them (Q-85 a4) -- */
 
 	/* --- Read atomic data for the various model atoms -- ------------ */
 
@@ -1106,12 +1080,6 @@ rh_status readAtomicModels(RHState *rh)
 		RH_TRY_GOTO(result, failed, buildAtom(rh, atom, pa));
 		freeParsedAtom(rh, pa);                            /* built: what it parsed is the atom's now */
 		RH_TRY_GOTO(result, failed, atomZeeman(rh, atom)); /* the multiplets of the polarizable lines (Q-85 a3) */
-
-		/* --- Its arrays for the atmosphere, when one has been read
-			   (the programs read it first, for the grid flags) -- --- */
-
-		if (rh->atmos->generation > 0)
-			RH_TRY_GOTO(result, failed, atomAtmosArrays(rh, atom, TRUE));
 	}
 
 	/* --- The model is built: its grid flags are fixed. Without an
@@ -1129,10 +1097,6 @@ rh_status readAtomicModels(RHState *rh)
 	for (n = 0; n < rh->model->Natom; n++)
 		rh->model->elements[rh->model->atoms[n].periodic_table].model = &rh->model->atoms[n];
 
-	/* --- Redistribute the hydrogen populations read in with the
-		   atmosphere over the atmospheric Hydrogen model -- ---------- */
-
-	if (rh->atmos->generation > 0) distribute_nH(rh);
 	stageTimer(rh, 2, STAGE_POLL, "Read atomic input");
 	return RH_OK;
 

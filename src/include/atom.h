@@ -371,6 +371,17 @@ void                   freeMoleculeDepthArrays(RHState *rh, Molecule *molecule);
 void                   molecularAtmosArrays(RHState *rh);
 void                   distribute_nH(RHState *rh);
 RH_NODISCARD rh_status atmosArrays(RHState *rh);
+
+/* --- What a state needs of the built model before it gets an atmosphere
+	   (Q-85 a4): solverSetup makes its solver's records from the model's
+	   counts (atoms with the records of their lines and continua and the
+	   per-thread slots, molecules, elements), atmosArrays then the arrays
+	   for its atmosphere. Both after the model is built (readAtomicModels,
+	   readMolecularModels, SortLambda, buildBackgroundLines) and the
+	   atmosphere is read, in that order; the model is not written by
+	   either -- */
+
+RH_NODISCARD rh_status solverSetup(RHState *rh);
 RH_NODISCARD rh_status SortLambda(RHState *rh);
 void                   Stark(RHState *rh, AtomicLine *line, double *GStark);
 void                   StarkLinear(RHState *rh, AtomicLine *line, double *GStark);

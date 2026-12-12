@@ -22,6 +22,24 @@
 			  (or "none"), which replace ATMOS_FILE and STOKES_INPUT of
 			  the keyword file for the second run (an inversion's next
 			  column)
+	   shared one model, two states (Q-85 a4): the whole sequence in the
+			  first state; then a second state is made on its model
+			  (rhStateCreateOn: it shares the model, the options and the
+			  tables), reads the same atmosphere, makes its own records
+			  and solves it again (the sequence of mode fresh without the
+			  model build: no readInput, no rhReadTables, no
+			  readAtomicModels, SortLambda, buildBackgroundLines). At the end the
+			  first state is freed before the second: the model, the
+			  options and the tables are freed by the last reference. The
+			  outputs of both runs are those of rhf1d, and the checksums
+			  of the options and of the model (RH_READONLY_CHECK) after
+			  the build and after each solve are equal
+	   lines  one instance, one run (Q-85 a4): the sequence without
+			  buildBackgroundLines; the first Background() must stop with
+			  RH_E_STATE and a message that names buildBackgroundLines;
+			  after buildBackgroundLines, Background() must succeed. The
+			  driver prints both results; no files are compared
+			  (tests/e2e/two_solves.py)
 	   background  one instance: the whole sequence, then Background()
 			  once more on the same atmosphere and nothing else; its
 			  files (background.dat, brs.out, metals.out, molecules.out)
@@ -123,12 +141,15 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "geomwriters.h"
 #include "outputpath.h"
 #include "atmosread.h"
+#include "options.h"
 
 /* --- Two instances, for the mode fresh --          -------------- */
 
 static Grid                   grid_a, grid_b;
-static Geometry               geometry_a, geometry_b;
+static Grid                   grid_c;
+static Geometry               geometry_a, geometry_b, geometry_c;
 static RHState               *state_a, *state_b; /* rhStateCreate, in main */
+static RHState               *state_c;           /* mode shared: rhStateCreateOn the model of state_a */
 static const GeometryProgram *gp;                /* of the topology of rh (rhSelectGeometry) */
 static AtmosReader            reader;            /* the atmosphere file between the atmosphere and the boundary (Q-74 c) */
 
@@ -301,6 +322,7 @@ static void reportHeapAt(const char *when)
 
 static void freeAll(RHState *rh)
 {
+	if (rh == NULL) return;
 	atmosReaderClose(&reader);
 	gp->free_geometry(rh, rh->solver->geometry);
 	gp->free_grid(rh);
@@ -459,11 +481,94 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	ExitOnError(rh, SortLambda(rh));
 	ExitOnError(rh, buildBackgroundLines(rh));
 	rhReadOnlyReport(rh, "built");
+	ExitOnError(rh, solverSetup(rh)); /* the state's records and the arrays of its atmosphere (Q-85 a4) */
+	ExitOnError(rh, atmosArrays(rh));
 	prepareAtmosphere(rh);
 	solveAndWrite(rh, run);
 	atmosReaderClose(&reader);
 }
 /* ------- end ---------------------------- wholeRun.c -------------- */
+
+/* ------- begin -------------------------- linesRun.c --------------- */
+
+static void linesRun(RHState *rh, int argc, char *argv[])
+{
+	/* --- The rhf1d sequence up to the first Background(), without
+		   buildBackgroundLines (mode lines): the model is built but for
+		   the lines of the background, and Background() says so
+		   instead of failing in a worker thread -- ------------------ */
+
+	bool_t    analyze, equilibria_only;
+	rh_status status;
+
+	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
+	SetFPEtraps(rh);
+	ExitOnError(rh, readInput(rh));
+	rh->solver->radiation.updateJ = TRUE;
+	ExitOnError(rh, rhReadData(rh));
+	ExitOnError(rh, rhAttachStores(rh));
+	ExitOnError(rh, rhAttachAnalysisWriter(rh));
+	ExitOnError(rh, gp->init_rays(rh));
+	ExitOnError(rh, readAbundance(rh));
+	readAtmosphere(rh);
+	ExitOnError(rh, rhReadPopsRestart(rh));
+	ExitOnError(rh, readAtomicModels(rh));
+	ExitOnError(rh, readMolecularModels(rh));
+	ExitOnError(rh, SortLambda(rh));
+	ExitOnError(rh, solverSetup(rh));
+	ExitOnError(rh, atmosArrays(rh));
+	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
+
+	status = Background(rh, analyze = TRUE, equilibria_only = FALSE);
+	fprintf(stderr, "twosolves: lines: Background() before buildBackgroundLines: %s: %s\n",
+			(status == RH_OK) ? "RH_OK" : (rh->error.code == RH_E_STATE) ? "RH_E_STATE"
+																		 : "another error",
+			(status == RH_OK) ? "" : rh->error.message);
+	if (status != RH_OK) ClearError(rh);
+
+	ExitOnError(rh, buildBackgroundLines(rh));
+	status = Background(rh, analyze = TRUE, equilibria_only = FALSE);
+	fprintf(stderr, "twosolves: lines: Background() after buildBackgroundLines: %s\n", (status == RH_OK) ? "RH_OK" : "failed");
+	ExitOnError(rh, status);
+	atmosReaderClose(&reader);
+}
+/* ------- end ---------------------------- linesRun.c --------------- */
+
+/* ------- begin -------------------------- sharedRun.c -------------- */
+
+static void sharedRun(RHState *rh, int run)
+{
+	/* --- A second state on the model of the first (mode shared): its
+		   own atmosphere and solver, the options, the tables and the
+		   model the first state's. What it does of the rhf1d sequence is
+		   what depends on its atmosphere: the model is built and
+		   read-only. The command line is the first state's, by value
+		   (the log file is shared), the state's own values derived
+		   from the options are set (optionsApplyState) -- ------------- */
+
+	state_c                   = rhStateCreateOn(rh->model);
+	state_c->atmos->grid      = &grid_c;
+	state_c->solver->geometry = &geometry_c;
+	ExitOnError(state_c, rhSelectGeometry(state_c, &gp));
+	gp->link_geometry(state_c);
+	state_c->commandline = rh->commandline;
+	optionsApplyState(state_c);
+	SetFPEtraps(state_c);
+	state_c->solver->radiation.updateJ = TRUE;
+	rh                                 = state_c;
+
+	ExitOnError(rh, rhAttachStores(rh));
+	if (writersWanted()) ExitOnError(rh, rhAttachAnalysisWriter(rh));
+	ExitOnError(rh, gp->init_rays(rh)); /* the rays are the model's: made, returns at once */
+	readAtmosphere(rh);
+	ExitOnError(rh, rhReadPopsRestart(rh)); /* the file of OLD_POPULATIONS, as it is now (as mode fresh) */
+	ExitOnError(rh, solverSetup(rh));
+	ExitOnError(rh, atmosArrays(rh));
+	prepareAtmosphere(rh);
+	solveAndWrite(rh, run);
+	atmosReaderClose(&reader);
+}
+/* ------- end ---------------------------- sharedRun.c -------------- */
 
 /* ------- begin -------------------------- removeJ.c --------------- */
 
@@ -551,8 +656,8 @@ int main(int argc, char *argv[])
 
 	if (mode == NULL || (strcmp(mode, "fresh") && strcmp(mode, "solve") &&
 						 strcmp(mode, "atmos") && strcmp(mode, "other") &&
-						 strcmp(mode, "background"))) {
-		fprintf(stderr, "twosolves: RH_TWO_SOLVES must be fresh, solve, atmos, other or"
+						 strcmp(mode, "shared") && strcmp(mode, "lines") && strcmp(mode, "background"))) {
+		fprintf(stderr, "twosolves: RH_TWO_SOLVES must be fresh, solve, atmos, other, shared, lines or"
 						" background\n");
 		return RH_EXIT_USAGE;
 	}
@@ -569,6 +674,11 @@ int main(int argc, char *argv[])
 	gp->link_geometry(state_b);
 	atmosReaderInit(&reader);
 
+	if (!strcmp(mode, "lines")) { /* one run, no files compared */
+		linesRun(rh, argc, argv);
+		goto done;
+	}
+
 	/* --- Run 1: rhf1d --                               -------------- */
 
 	snapshot();
@@ -581,8 +691,19 @@ int main(int argc, char *argv[])
 	snapshot();
 	if (!strcmp(mode, "fresh")) {
 		freeAll(state_a); /* the second instance starts from the same heap */
+
+		/* --- freeRun dropped the state's references, and the last of each of
+			   its options, tables and model freed their blocks (Q-85 a4): the
+			   heap of run 2 is that of run 1 less these, which two_solves.py
+			   takes into account -- ------------------------------------- */
+
+		fprintf(stderr, "twosolves: freed with the first state: %lu bytes of its options, tables and model blocks\n",
+				(unsigned long) (sizeof(Options) + sizeof(RHTables) + sizeof(RHModel)));
 		rh = state_b;
 		wholeRun(rh, argc, argv, 2);
+	} else if (!strcmp(mode, "shared")) {
+		sharedRun(rh, 2);
+		rh = state_c;
 	} else if (!strcmp(mode, "solve")) {
 		solveAndWrite(rh, 2);
 	} else if (!strcmp(mode, "background")) {
@@ -591,6 +712,7 @@ int main(int argc, char *argv[])
 		ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
 	} else {
 		if (!strcmp(mode, "other")) {
+			rhStateOwnOptions(rh); /* the options are the model's too: the state edits a copy of its own (Q-85 a4) */
 			setFile(rh->options->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
 			setFile(rh->options->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
 		}
@@ -601,6 +723,7 @@ int main(int argc, char *argv[])
 	}
 	endRun(rh, 2);
 
+done:
 	/* --- Everything freed, as a client would at the end (Q-68), and
 		   the states cleared, so that LeakSanitizer sees what the free
 		   path missed --                                -------------- */
@@ -608,16 +731,29 @@ int main(int argc, char *argv[])
 	{
 		int status = ExitStatus(rh);
 
-		freeAll(state_a);
-		freeAll(state_b);
+		if (getenv("RH_TWO_SOLVES_FREE") != NULL && !strcmp(getenv("RH_TWO_SOLVES_FREE"), "reverse")) {
+			/* the other order (Q-85 a4): the second state is freed first, and the state
+			   that built the model holds the last reference to it, its options and its tables */
+
+			freeAll(state_c);
+			freeAll(state_b);
+			freeAll(state_a);
+		} else {
+			freeAll(state_a); /* in mode shared the model lives on in state_c, which frees it */
+			freeAll(state_b);
+			freeAll(state_c);
+		}
 		rhStateDestroy(state_a);
 		rhStateDestroy(state_b);
+		rhStateDestroy(state_c);
 		freeTables();
 		reportHeapAt("after free");
 		memset(&geometry_a, 0, sizeof(geometry_a));
 		memset(&geometry_b, 0, sizeof(geometry_b));
+		memset(&geometry_c, 0, sizeof(geometry_c));
 		memset(&grid_a, 0, sizeof(grid_a));
 		memset(&grid_b, 0, sizeof(grid_b));
+		memset(&grid_c, 0, sizeof(grid_c));
 		return status;
 	}
 }

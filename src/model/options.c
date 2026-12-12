@@ -266,7 +266,12 @@ void optionsInit(RHState *rh)
 				   "RH_N_OPTIONS (inputs.h) is too small for the keyword table");
 
 	optionsFree(rh->options); /* the lists of an earlier read */
-	memset(rh->options, 0, sizeof(*rh->options));
+	{
+		int refs = rh->options->refs; /* the references are not the table's */
+
+		memset(rh->options, 0, sizeof(*rh->options));
+		rh->options->refs = refs;
+	}
 	memcpy(rh->options->keyword, theKeywords, sizeof(theKeywords));
 	rh->options->Nkeyword = (int) (sizeof(theKeywords) / sizeof(theKeywords[0]));
 
@@ -322,6 +327,24 @@ void optionsFree(Options *o)
 }
 /* ------- end ---------------------------- optionsFree ------------- */
 
+/* ------- begin -------------------------- optionsRetain ----------- */
+
+Options *optionsRetain(Options *o)
+{
+	if (o != NULL) o->refs++;
+	return o;
+}
+
+void optionsRelease(Options *o)
+{
+	if (o == NULL) return;
+	RH_ASSERT(NULL, o->refs > 0, "optionsRelease", "an options object is released more often than retained");
+	if (--o->refs > 0) return;
+	optionsFree(o);
+	free(o);
+}
+/* ------- end ---------------------------- optionsRetain ----------- */
+
 /* ------- begin -------------------------- optionsCopy ------------- */
 
 /* --- A deep copy (Q-85, part 2): the table holds offsets, so the
@@ -373,7 +396,12 @@ void optionsCopy(Options *dst, const Options *src)
 
 	RH_ASSERT(NULL, dst != src, "optionsCopy", "an options object is copied to itself");
 	optionsFree(dst);
-	*dst = *src;
+	{
+		int refs = dst->refs; /* the references are those of dst */
+
+		*dst      = *src;
+		dst->refs = refs;
+	}
 	copySpecies(&dst->atoms, &src->atoms);
 	copySpecies(&dst->molecules, &src->molecules);
 	dst->kurucz.file = dst->kurucz.line = NULL;
@@ -981,11 +1009,23 @@ void optionsApply(RHState *rh)
 	rh->model->vmacro_tresh           = in->vmacro_tresh;
 	rh->model->lambda_ref             = in->lambda_ref;
 	rh->model->spectrum.vacuum_to_air = in->vacuum_to_air;
-	rh->atmos->H_LTE                  = in->H_LTE;
-	rh->atmos->B_char                 = in->B_char;
-	rh->run.Nthreads                  = in->Nthreads;
+	optionsApplyState(rh);
+}
 
-	/* --- The solver's copies of what ray mode edits (Q-85 a3) -- ---- */
+/* --- The state's own derived values, which a state made on an existing
+	   model (rhStateCreateOn, Q-85 a4) sets without touching the
+	   model's: the hydrogen LTE flag and the characteristic field of
+	   its atmosphere, its number of threads, and the solver's copies of
+	   what ray mode edits (Q-85 a3) -- ------------------------------ */
+
+void optionsApplyState(RHState *rh)
+{
+	const InputData *in = &rh->options->input;
+
+	RH_ASSERT(rh, rh->options->finished, "optionsApplyState", "the options are not finished (optionsFinish)");
+	rh->atmos->H_LTE  = in->H_LTE;
+	rh->atmos->B_char = in->B_char;
+	rh->run.Nthreads  = in->Nthreads;
 
 	rh->solver->StokesMode = in->StokesMode;
 	strcpy(rh->solver->background_File, in->background_File);

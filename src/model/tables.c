@@ -38,10 +38,9 @@ rh_status tableAbsent(RHState *rh, const char *routineName, const TableFile *fil
 
 /* ------- begin -------------------------- freeTablesData.c -------- */
 
-void freeTablesData(RHState *rh)
+static void freeTablesContent(RHState *rh, RHTables *t)
 {
-	RHTables *t = rh->tables;
-	int       n;
+	int n, refs = t->refs; /* the references are not the data */
 
 	for (n = 0; n < 3; n++) {
 		Barklemstruct *bs = &t->barklem[n].bs;
@@ -65,6 +64,27 @@ void freeTablesData(RHState *rh)
 	free(t->pf.Nstage);
 	free(t->pf.Tpf);
 	memset(t, 0, sizeof(*t));
+	t->refs = refs;
+}
+
+void freeTablesData(RHState *rh)
+{
+	freeTablesContent(rh, rh->tables);
+}
+
+RHTables *tablesRetain(RHTables *tables)
+{
+	if (tables != NULL) tables->refs++;
+	return tables;
+}
+
+void tablesRelease(RHState *rh, RHTables *tables)
+{
+	if (tables == NULL) return;
+	RH_ASSERT(rh, tables->refs > 0, "tablesRelease", "the tables are released more often than retained");
+	if (--tables->refs > 0) return;
+	freeTablesContent(rh, tables);
+	free(tables);
 }
 /* ------- end ---------------------------- freeTablesData.c -------- */
 

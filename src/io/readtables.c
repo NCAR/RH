@@ -504,19 +504,24 @@ static rh_status failedTable(RHState *rh, int status, const char *message)
 	return (status < 0) ? Fail(rh, RH_E_DATA, "rhReadData", "%s", message) : RH_OK;
 }
 
-rh_status rhReadData(RHState *rh)
+rh_status rhReadTables(RHState *rh)
 {
 	/* --- Every physics table the configuration names, read before the
 		   model is built into rh->tables; the tables of an earlier read
 		   are freed first. A table that cannot be opened is recorded as
-		   absent: the core fails where it first needs it. The model
-		   files (modelfiles.h) are read last -- ------------------- */
+		   absent: the core fails where it first needs it. The tables
+		   are shared by reference count (Q-85 a4): tables that another
+		   state or model uses are not read again over its head --- */
 
 	const InputData *in = &rh->options->input;
 	RHTables        *t  = rh->tables;
 	char             msg[MAX_MESSAGE_LENGTH];
 	int              n;
 
+	if (t->refs > 1 + (rh->model != NULL && rh->model->tables == t))
+		return Fail(rh, RH_E_STATE, "rhReadTables",
+					"The tables are shared with another state or model and are not read again: they are read once,"
+					" by the state that made them");
 	freeTablesData(rh);
 
 	RH_TRY(readPartitionTable(rh, in->pfData, &t->pf));
@@ -542,13 +547,19 @@ rh_status rhReadData(RHState *rh)
 		t->gaunt_ff.file.derived  = rh->options->synthesised[optionsFind(rh, "GAUNT_FF_DATA") - kw0];
 		for (n = 0; n < 3; n++) t->barklem[n].file.derived = !rh->options->data.barklemInFile[n];
 	}
+	t->read = TRUE;
+	return RH_OK;
+}
 
-	/* --- The other files of the model (modelfiles.h) -- ----------- */
+rh_status rhReadData(RHState *rh)
+{
+	/* --- Everything the program reads before the model is built: the
+		   tables (rhReadTables), the other files of the model (modelfiles.h,
+		   rhReadModelFiles), then the atoms, the molecules and the
+		   NON_ICE file (species.h, rhReadSpecies) -- ------------------- */
 
+	RH_TRY(rhReadTables(rh));
 	RH_TRY(rhReadModelFiles(rh));
-
-	/* --- The atoms, the molecules and the NON_ICE file (species.h) -- */
-
 	return rhReadSpecies(rh);
 }
 /* ------- end ---------------------------- rhReadData.c ----------- */
