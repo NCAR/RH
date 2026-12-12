@@ -6,6 +6,7 @@ import numpy as np
 
 import rhanalyze.rhgeometry
 from rhanalyze.rhtools import read_farray, read_string, write_farray
+from rhanalyze import rhh5
 
 
 class element:
@@ -17,6 +18,15 @@ class element:
         self.ID     = read_string(up)
         self.weight = float(up.unpack_double())
         self.abund  = float(up.unpack_double())
+
+    @classmethod
+    def from_values(cls, ID, weight, abund):
+        """An element from its values (the HDF5 path)."""
+        self = cls.__new__(cls)
+        self.ID     = ID
+        self.weight = float(weight)
+        self.abund  = float(abund)
+        return self
 
 
 class molecule:
@@ -59,6 +69,27 @@ class molecule:
             self.read_populations(geometry, filename=popsfile)
         
         
+    @classmethod
+    def from_hdf5(cls, group, rhdir='.'):
+        """A molecule from its group state/molecules/<ID> of state.h5 (an open h5py group). EvJ [Nv, NJ] and
+        nv, nvstar (of an active molecule, space first) as the XDR readers give them."""
+        self = cls.__new__(cls)
+        self.rhdir = rhdir
+        self.ID    = rhh5.text(group.attrs["id"])
+        self.Nv    = rhh5.attr_int(group, "Nv")
+        self.NJ    = rhh5.attr_int(group, "NJ")
+        self.Ediss = rhh5.attr_float(group, "Ediss")
+        self.Tmin  = rhh5.attr_float(group, "Tmin")
+        self.Tmax  = rhh5.attr_float(group, "Tmax")
+        self.n     = rhh5.rev(group["n"])
+
+        if self.Nv > 0 and self.NJ > 0:
+            self.EvJ = np.ascontiguousarray(group["E"][()])  # [v, J] in the file as well
+            if "nv" in group:
+                self.nv     = rhh5.rev(group["nv"])
+                self.nvstar = rhh5.rev(group["nvstar"])
+        return self
+
     def read_populations(self, geometry, filename="./pops_mol.CO.out"):
         
         match geometry.type:
@@ -163,6 +194,46 @@ class atmos:
                 
         up.done()
 
+
+    @classmethod
+    def from_hdf5(cls, geometry, rf, sf=None, filename='result.h5', molfile='state.h5'):
+        """The atmosphere from result.h5 (rf) and, for the molecules, state.h5 (sf, or None: then no
+        Nmolecule, molecules and Hminus); open h5py files. stokes is True when the file has the magnetic
+        field. The molecules are in the order of their IDs (the files do not hold the order of the run)."""
+        self = cls.__new__(cls)
+        self.filename = filename
+        self.molfile  = molfile
+        self.rhdir    = os.path.split(filename)[0]
+        atm = rf["atmosphere"]
+
+        hydrogen = atm["hydrogen_populations"]
+        self.NHydr  = int(hydrogen.shape[0])
+        self.Nelem  = int(atm["element_id"].shape[0])
+        self.moving = rhh5.attr_int(atm, "moving")
+
+        self.T      = rhh5.rev(atm["T"])
+        self.n_elec = rhh5.rev(atm["ne"])
+        self.vturb  = rhh5.rev(atm["vturb"])
+        self.nH     = rhh5.rev(hydrogen)
+        self.ID     = rhh5.text(atm.attrs["id"])
+
+        self.elements = []
+        for ID, weight, abund in zip(rhh5.strings(atm["element_id"]), atm["weight"][()], atm["abundance"][()]):
+            self.elements.append(element.from_values(ID, weight, abund))
+
+        self.stokes = "B" in atm
+        if self.stokes:
+            self.B       = rhh5.rev(atm["B"])
+            self.gamma_B = rhh5.rev(atm["gamma_B"])
+            self.chi_B   = rhh5.rev(atm["chi_B"])
+
+        if sf is not None:
+            mols = sf["molecules"]
+            self.molecules = [molecule.from_hdf5(mols[k], self.rhdir)
+                              for k in sorted(mols) if hasattr(mols[k], "keys")]
+            self.Nmolecule = len(self.molecules)
+            self.Hminus    = rhh5.rev(mols["nHmin"])
+        return self
 
     def read_molecules(self, geometry):
 

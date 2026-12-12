@@ -599,6 +599,18 @@ def vacuum_to_air(lambda_vac):
     lambda_air = lambda_vac / n
     return lambda_air
 
+def rh_vacuum_to_air(lambda_vac, limit=200.0):
+    """The conversion of the C code of RH (vacuum_to_air in src/physics/vacuumtoair.c, with the limit
+    VACUUM_TO_AIR_LIMIT = 200 nm): wavelengths (nm) at and above the limit become air wavelengths, the others
+    stay. Not the formula of vacuum_to_air() above; the XDR files of a vacuum_to_air = TRUE run hold the
+    values of this one (wavelengths of the spectrum, and lambda0 of the transitions of the atoms)."""
+    lam = np.asarray(lambda_vac, dtype=float)
+    sqwave = 1.0 / (lam * lam)
+    reduction = 1.0 + 2.735182E-4 + (1.314182 + 2.76249E+4 * sqwave) * sqwave
+    air = np.where(lam >= limit, lam / reduction, lam)
+    return float(air) if air.ndim == 0 else air
+
+
 def air_to_vacuum(lambda_air):
 
     #-# Source:
