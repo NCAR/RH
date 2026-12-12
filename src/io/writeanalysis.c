@@ -38,7 +38,7 @@ static rh_status writeIndexCopy(RHState *rh)
 	/* --- The analysis copy of the index of the background records, in
 		   output.dir. The file store has written its own, brs.out of the
 		   working directory, where it reads it on reuse (store-owned,
-		   whatever output.brs says); when that is the file asked for
+		   whatever output.background says); when that is the file asked for
 		   (no directory) it is not written twice. The memory store has
 		   no index file: this writes the one the file store would,
 		   with the same bytes -- ------------------------------------ */

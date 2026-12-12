@@ -1135,7 +1135,7 @@ flowchart TB
    (`rhAttachAnalysisWriter`); (b) the geometry writers leave the geometry
    libraries for `rh_io_geom1d/2d/3d`, chosen by `rh_io_geometry`; (c)
    outputs on request and in a directory (`[output] dir`, `metals`,
-   `molecules`, `brs`, `jgas_file`, an optional `j_file`).
+   `molecules`, `brs`, `jgas_file`, an optional `j_file`; Q-99 turned them into the booleans `j`, `jgas`, `opacity`, `background` and dropped `molecules`, see CONFIG.md `[output]`).
    *Q-79 done 2026-12-10 (#826, #827).* As built, in two parts instead of
    three: (a) the stage timer in memory, aggregated per label, and
    `stats.toml` written by the program on request for TOML runs (always for
@@ -1206,7 +1206,7 @@ on review (user, 2026-11-24).
 | `STOP_RH` | **Decided:** replaced by signals, which stop with a checkpoint (§3.8) | process-level behaviour |
 | `PRINT_CPU`, `time.out` | **Decided:** always-on stage statistics, finer probes switched at run time (§3.9) | the current timer is CPU time summed over threads |
 | `METALLICITY` | **Decided:** no longer scales helium; helium is its own parameter (§3.10, A2) | a solar mixture assumed |
-| `brs.out`, `metals.out`, `molecules.out` | **Decided:** written only when asked | analysis output, written in every run today |
+| `brs.out`, `metals.out`, `molecules.out` | **Decided:** `brs.out` and `metals.out` written only when asked (`output.background`, `output.metals`); `molecules.out` always (Q-99) | analysis output, written in every run today |
 | 2-D `ANGLE_SET = SET_EDDINGTON` | **Decided:** retire (before phase 1, Q-41); 1-D keeps it | each column solved alone as 1-D two-stream, which a loop over columns gives |
 | `rhsphere` | **Decided:** retire (phase 1, Q-43); it does not fit the shared driver cleanly | static, unpolarized, angle-averaged PRD only; six special paths in the driver |
 | `HYDROSTATIC` | **Decided:** a 1-D step of the NG solver | changes the atmosphere; a block in G is a later question |

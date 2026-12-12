@@ -128,7 +128,7 @@ rh_status writeJ(RHState *rh)
 
 	if (!strcmp(rh->options->input.spectrum_output, "none")) return RH_OK;
 
-	/* --- A TOML run asks for J with output.j_file -- ---------------- */
+	/* --- A TOML run asks for J with output.j -- ---------------- */
 
 	if (rh->options->input.JFile[0] == '\0') return RH_OK;
 

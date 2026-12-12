@@ -10,7 +10,7 @@ RH_RAYSTATE_DIRS, written to RH_RAYSTATE_OUTDIR, one after the other (RH_RAYSTAT
 all built before the first is run (overlap).
 
 The main run is a TOML run of the 1-D toy case (FALC_82, Ca II active, 5 rays; converged to 1e-7),
-static, chemistry.solve_ne = "once", one thread, the stores in memory, with output.j_file. A
+static, chemistry.solve_ne = "once", one thread, the stores in memory, with output.j. A
 separate ray run of the same main run (run.mode = "ray" in a copy of its directory, restart.j_file
 and the populations and rates of Ca II from its files, its own output.dir, the memory store of the
 background) is what the ray state must reproduce, byte for byte (D4 of the design of Q-80):
@@ -86,7 +86,7 @@ def main_edits(case, hybrid, flavor=None):
         e.append(("[solver]\nn_max_iter = 3\niter_limit = 1.0e-2", "[solver]\nn_max_iter = 200\niter_limit = 1.0e-7"))
     if hybrid:
         e.append(('angle_dependence = "averaged"', 'angle_dependence = "approximate"'))
-        e.append(('j_file = "J.dat"', 'j_file = "J.dat"\njgas_file = "Jgas.dat"'))
+        e.append(("\nj = true\n", "\nj = true\njgas = true\n"))
     if flavor == "pol":
         e.append(POL)
     if flavor == "threads2":

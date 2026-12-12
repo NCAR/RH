@@ -5,7 +5,7 @@ state of the run, written after the run's own outputs.
 usage: output_rays.py --rh PATH [--src DIR] [--work DIR] [-v] [--measure]
 
 The main run is the TOML run of the 1-D toy case (FALC_82, Ca II active, 5 rays; converged to 1e-7), static,
-chemistry.solve_ne = "once", one thread, the stores in memory, with output.j_file (ray_state.py, Q-80 a has the
+chemistry.solve_ne = "once", one thread, the stores in memory, with output.j (ray_state.py, Q-80 a has the
 same). A separate ray run of that main run (run.mode = "ray" in a copy of its directory, restart.j_file and the
 populations and rates of Ca II from its files, its own output.dir, the memory store of the background) is what
 the in-run ray must reproduce byte for byte (D4 of the design of Q-80):
@@ -264,9 +264,9 @@ def stop_case(rh):
 
 
 def lean_case(rh):
-    lean = [edits(("brs = true\n", ""), ("metals = true\n", ""), ("molecules = true\n", ""),
+    lean = [edits(("background = true\n", ""), ("metals = true\n", ""),
                   ("radrate = true\n", ""), ("collrate = true\n", ""), ("damping = true\n", ""),
-                  ('j_file = "J.dat"\n', ""))]
+                  ("j = true\n", ""))]
     case = "1d_nofield"
     p, r0 = new_run("lean_plain", case, [main_edits(case)] + lean, rh)
     d, r = new_run("lean", case, [main_edits(case)] + lean + [lambda t: with_rays(t, [entry(case, m) for m in DIRS[case][:2]])], rh)
@@ -316,9 +316,17 @@ def error_cases(rh):
                ["prd.angle_dependence = \"full\"", "N-78"], "error: [[output.rays]] with prd.angle_dependence = full")
     for tag, nm, text in (("empty", "", "is an empty string"), ("long", "x" * 64, "longer than 63"),
                           ("slash", "a/b", "has a '/'"), ("fixed", "spectrum.out", "is the name of an output of the run"),
-                          ("jfile", "J.dat", "is the name of an output of the run")):
+                          ("jfile", "J.dat", "is the name of an output of the run"),
+                          ("state", "state.h5", "is the name of an output of the run"),
+                          ("result", "result.h5", "is the name of an output of the run"),
+                          ("diagnostics", "diagnostics.h5", "is the name of an output of the run"),
+                          ("rays", "rays.h5", "is the name of an output of the run"),
+                          ("flux", "flux.out", "is the name of an output of the run")):
         failed_run(f"e_name_{tag}", case, [lambda t, nm=nm: with_rays(t, [entry(case, "0.5", name=nm)])], rh,
                    text, f"error: name {tag}")
+    failed_run("e_name_renamed_h5", case, [edits(("[output]\n", '[output]\nstate_file = "mystate.h5"\n')),
+                                           lambda t: with_rays(t, [entry(case, "0.5", name="mystate.h5")])], rh,
+               "is the name of an output of the run", "error: name of a renamed state file")
     failed_run("e_dupname", case, [lambda t: with_rays(t, [entry(case, "0.5", name="x"), entry(case, "0.8", name="x")])], rh,
                "is the name of output.rays[1] as well", "error: two rays named alike")
     failed_run("e_range", case, [lambda t: with_rays(t, [entry(case, "1.5")])], rh,
@@ -359,8 +367,8 @@ def overwrite_cases(rh, plain):
     # ray mode, restart.j_file = J.dat, the ray named J.dat, output in the working directory
     rd = copy_dir(work, "ow_raymode", plain)
     text = open(os.path.join(rd, "run.toml")).read()
-    assert text.count('j_file = "J.dat"\n') == 1
-    text = text.replace('j_file = "J.dat"\n', "")  # (output.j_file of the main would refuse it at read time)
+    assert text.count("j = true\n") == 1
+    text = text.replace("j = true\n", "")  # (output.j of the main would refuse it at read time)
     e = [("[run]\n", '[run]\nmode = "ray"\n'), ("[output]\n", '[restart]\nj_file = "J.dat"\n\n[output]\n')]
     text = with_rays(old_pops(edits(*e)(text)), [entry(case, "0.5"), entry(case, "0.8", name="J.dat")])
     with open(os.path.join(rd, "run.toml"), "w") as f:

@@ -74,9 +74,9 @@ def compare(label, base, cand, not_written=NOT_WRITTEN):
              f"{label}: the memory run writes no {' and no '.join(not_written)}")
 
 
-# brs = true of the twin asks, since Q-78 c, for the copy of the index also with the memory
+# background = true of the twin asks, since Q-78 c, for the copy of the index also with the memory
 # store (output_writers tests that); these runs are of the stores, so it is taken out
-NO_BRS = ("brs = true\n", "")
+NO_BRS = ("background = true\n", "")
 MEMORY = (FILE_STORE, ""), (PRD_STORE, ""), (IMU_STORE, ""), NO_BRS
 THREADS = [("threads = 1", "threads = 3")]
 ITERATION = [("[wavelengths]", '[chemistry]\nsolve_ne = "iteration"\n\n[wavelengths]')]

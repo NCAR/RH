@@ -67,7 +67,7 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    first deletes from the converted TOML the lines that select the
                    file store (`store`, `file` and `reuse` of [storage.background],
                    a `background_file` of [ray], `store` of [storage.prd_weights])
-                   and the `brs` of [output] (Q-78 c);
+                   and the `background` of [output] (Q-78 c);
                    a line that is not there is an error of the harness. The only value besides the default,
                    `file`. Implies --via-toml. Runs the 1-D and 2-D cases, the
                    ray cases, non_ice, lte_nh, boundary_tail (2-D), 2d/mem and
@@ -524,7 +524,7 @@ class Suite:
         (`store` and `file` must be there; the converter writes `reuse` only
         for some cases), a `background_file` of [ray] (optional), the `store`
         of [storage.prd_weights] and of [storage.imu] (both must be there) and
-        the `brs = true` of [output] (Q-78 c: with no file store it asks for the
+        the `background = true` of [output] (Q-78 c: with no file store it asks for the
         copy of the index, which the memory run is to write none of; optional).
         An AssertionError when a required line is not there."""
         with open(path, newline="") as f:
@@ -539,7 +539,7 @@ class Suite:
             if (table == "storage.background" and key in ("store", "file", "reuse")) or \
                     (table == "storage.prd_weights" and key == "store") or \
                     (table == "storage.imu" and key == "store") or \
-                    (table == "output" and key == "brs") or \
+                    (table == "output" and key == "background") or \
                     (table == "ray" and key == "background_file"):
                 found.add((table, key))
                 continue

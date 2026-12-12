@@ -41,7 +41,7 @@
 		  the file store, and ray mode with the memory store and
 		  chemistry.solve_ne = "iteration" is refused); behaviour the
 		  later steps change stays legacy behaviour: restart.j_file
-		  is read and output.j_file written (Q-77 c), which is optional
+		  is read and J.dat written with output.j (Q-77 c), which is optional
 		  (Q-78 c); PRD weights and Imu are in files, STOP_RH is polled;
 	   -- chemistry.non_ice = true needs chemistry.non_ice_file (the
 		  molecules.out of a previous run, B-105; Q-74 b), and the file
@@ -349,12 +349,35 @@ static void allowedIn(const char *path, char *out, size_t size)
 
 /* ------- begin -------------------------- walk -------------------- */
 
+/* The keys of [output] that Q-99 replaced */
+
+static const char *removedOutput(const char *full)
+{
+	static const char *const removed[][2] = {
+		{"output.atmos_file", "atmos.out is always written, under that name"},
+		{"output.geometry_file", "geometry.out is always written, under that name"},
+		{"output.spectrum_file", "spectrum.out is always written, under that name"},
+		{"output.opacity_file", "output.opacity = true writes opacity.out"},
+		{"output.j_file", "output.j = true writes J.dat (the directory is output.dir)"},
+		{"output.jgas_file", "output.jgas = true writes Jgas.dat (the directory is output.dir)"},
+		{"output.brs", "output.background = true writes brs.out"},
+		{"output.molecules", "molecules.out is always written"}};
+	size_t n;
+
+	for (n = 0; n < sizeof(removed) / sizeof(removed[0]); n++)
+		if (!strcmp(full, removed[n][0])) return removed[n][1];
+	return NULL;
+}
+
 static void unknown(Doc *D, const toml_datum_t *d, const char *path, const char *full)
 {
-	char allowed[2 * MAX_LINE_SIZE];
+	char        allowed[2 * MAX_LINE_SIZE];
+	const char *gone = removedOutput(full);
 
 	allowedIn(path, allowed, sizeof(allowed));
-	if (isLater(full))
+	if (gone != NULL)
+		problem(D, d, "key \"%s\" has been removed: %s; %s", full, gone, allowed);
+	else if (isLater(full))
 		problem(D, d, "unknown %s \"%s\": it belongs to %s of the library track, which has not"
 					  " landed (docs/CONFIG.md); %s",
 				(d->type == TOML_TABLE) ? "table" : "key", full, laterStep(full), allowed);
@@ -716,14 +739,21 @@ static void readOutputRays(Doc *D)
 	D->raysFirst = &arr->u.arr.elem[0];
 
 	{
-		/* --- The outputs the configuration names -- ----------------- */
+		/* --- The outputs the configuration names: the HDF5 files, and
+			   J.dat, Jgas.dat and opacity.out when asked for (the XDR files
+			   that are always written are in the fixed list of
+			   rayNameProblem) -- ------------------------------------- */
 
-		static const char *const keyNames[] = {"output.atmos_file", "output.geometry_file", "output.spectrum_file",
-											   "output.opacity_file", "output.j_file", "output.jgas_file"};
-		int                      c          = 0;
+		static const char *const h5key[4]  = {"output.result_file", "output.state_file", "output.diagnostics_file",
+											  "output.rays_file"};
+		static const char *const h5dflt[4] = {"result.h5", "state.h5", "diagnostics.h5", "rays.h5"};
+		int                      c         = 0;
 
-		for (m = 0; m < 6; m++)
-			if (get(D, keyNames[m]) != NULL) configured[c++] = get(D, keyNames[m])->u.s;
+		for (m = 0; m < 4; m++)
+			if (strcmp(stringOf(D, h5key[m], h5dflt[m]), "none") != 0) configured[c++] = stringOf(D, h5key[m], h5dflt[m]);
+		if (isTrue(D, "output.j")) configured[c++] = "J.dat";
+		if (isTrue(D, "output.jgas")) configured[c++] = "Jgas.dat";
+		if (isTrue(D, "output.opacity")) configured[c++] = "opacity.out";
 		configured[c] = NULL;
 	}
 
@@ -1416,6 +1446,29 @@ static void checkRest(Doc *D)
 	if ((d = get(D, "restart.jgas_file")) != NULL && d->u.s[0] == '\0')
 		problem(D, d, "restart.jgas_file is an empty string: give a path");
 
+	/* --- The HDF5 files of [output] (Q-99): a name in output.dir or "none",
+		   not the same file twice -- ------------------------------- */
+
+	{
+		static const char *const h5key[4]  = {"output.result_file", "output.state_file", "output.diagnostics_file",
+											  "output.rays_file"};
+		static const char *const h5dflt[4] = {"result.h5", "state.h5", "diagnostics.h5", "rays.h5"};
+		int                      a, b;
+
+		for (a = 0; a < 4; a++) {
+			if ((d = get(D, h5key[a])) != NULL && strchr(d->u.s, '/') != NULL)
+				problem(D, d, "%s = \"%s\" has a '/': the file goes to output.dir, give a name without a path",
+						h5key[a], d->u.s);
+			for (b = 0; b < a; b++) {
+				const char *na = stringOf(D, h5key[a], h5dflt[a]), *nb = stringOf(D, h5key[b], h5dflt[b]);
+
+				if (strcmp(na, "none") && !strcmp(na, nb))
+					problem(D, (get(D, h5key[a]) != NULL) ? get(D, h5key[a]) : get(D, h5key[b]),
+							"%s and %s are both \"%s\": the files must differ", h5key[b], h5key[a], na);
+			}
+		}
+	}
+
 	/* --- [data]: a path made from data.dir must fit the structures --- */
 
 	{
@@ -1576,23 +1629,39 @@ static rh_status apply(Doc *D)
 
 	if (isTrue(D, "output.radrate")) RH_TRY(setOpt(D, "RADRATE_OUTPUT", "radrate.out"));
 	if (isTrue(D, "output.collrate")) RH_TRY(setOpt(D, "COLLRATE_OUTPUT", "collrate.out"));
+	if (isTrue(D, "output.opacity")) RH_TRY(setOpt(D, "OPACITY_OUTPUT", "opacity.out"));
 	if (isTrue(D, "output.damping")) RH_TRY(setOpt(D, "DAMPING_OUTPUT", "damping.out"));
 	if (get(D, "polarization.field_format") != NULL)
 		RH_TRY(setOpt(D, "XDR_ENDIAN", valueOf(D, "polarization.field_format")));
 
-	/* --- The outputs of Q-78 c: the directory in front of every output
-		   name, the analysis files and Jgas.dat on request, J when
-		   output.j_file names it (J_FILE is required by the keyword file) -- */
+	/* --- The outputs (Q-78 c, Q-99): the directory in front of every
+		   output name, the files that are on request (J.dat, Jgas.dat,
+		   opacity.out, the analysis files) and the HDF5 files, named or
+		   "none" (empty). J_FILE is required by the keyword file: J.dat or
+		   the empty string. atmos.out, geometry.out, spectrum.out and
+		   molecules.out are always written, under the legacy defaults -- */
 
 	snprintf(rh->options->input.outputDir, sizeof(rh->options->input.outputDir), "%s", stringOf(D, "output.dir", ""));
-	snprintf(rh->options->input.JgasFile, sizeof(rh->options->input.JgasFile), "%s", stringOf(D, "output.jgas_file", ""));
+	snprintf(rh->options->input.JgasFile, sizeof(rh->options->input.JgasFile), "%s",
+			 isTrue(D, "output.jgas") ? "Jgas.dat" : "");
+	RH_TRY(setSynth(D, "J_FILE", isTrue(D, "output.j") ? "J.dat" : ""));
+	for (k = 0; k < 4; k++) {
+		static const char *const key[4]   = {"output.result_file", "output.state_file", "output.diagnostics_file",
+											 "output.rays_file"};
+		static const char *const dflt[4]  = {"result.h5", "state.h5", "diagnostics.h5", "rays.h5"};
+		char *const              field[4] = {rh->options->input.resultFile, rh->options->input.stateFile,
+											 rh->options->input.diagnosticsFile, rh->options->input.raysFile};
+		const char              *name     = stringOf(D, key[k], dflt[k]);
+
+		snprintf(field[k], MAX_VALUE_LENGTH, "%s", strcmp(name, "none") ? name : "");
+		rh->options->h5NameInFile[k] = (get(D, key[k]) != NULL);
+	}
 	snprintf(rh->options->input.storageDir, sizeof(rh->options->input.storageDir), "%s",
 			 stringOf(D, "storage.dir", stringOf(D, "output.dir", "")));
 	rh->options->storageDirInFile      = (get(D, "storage.dir") != NULL);
 	rh->options->input.outputMetals    = isTrue(D, "output.metals");
-	rh->options->input.outputMolecules = isTrue(D, "output.molecules");
-	rh->options->input.outputBRS       = isTrue(D, "output.brs");
-	if (get(D, "output.j_file") == NULL) RH_TRY(setSynth(D, "J_FILE", ""));
+	rh->options->input.outputMolecules = TRUE;
+	rh->options->input.outputBRS       = isTrue(D, "output.background");
 
 	/* --- What legacy requires and TOML does not -- ------------------- */
 
@@ -1603,7 +1672,7 @@ static rh_status apply(Doc *D)
 		RH_TRY(setSynth(D, "STARTING_J", "NEW_J"));
 
 	/* --- The files of an earlier run (Q-77 c): J is read from
-		   restart.j_file and written to output.j_file, J20 is J20.out
+		   restart.j_file and written to J.dat (output.j), J20 is J20.out
 		   for both. The Imu and Jgas of the earlier run are named or not
 		   asked for (Jgas: B-104, a TOML run reads no file that merely
 		   is in the directory) -- ---------------------------------- */
@@ -1620,13 +1689,13 @@ static rh_status apply(Doc *D)
 	rh->options->prdStoreInFile = (get(D, "storage.prd_weights.store") != NULL);
 	rh->options->input.imu_store =
 		(!strcmp(stringOf(D, "storage.imu.store", "memory"), "file")) ? IMU_STORE_FILE : IMU_STORE_MEMORY;
-	rh->options->imuStoreInFile        = (get(D, "storage.imu.store") != NULL);
-	rh->options->outputDirInFile       = (get(D, "output.dir") != NULL);
-	rh->options->outputMetalsInFile    = (get(D, "output.metals") != NULL);
-	rh->options->outputMoleculesInFile = (get(D, "output.molecules") != NULL);
-	rh->options->outputBRSInFile       = (get(D, "output.brs") != NULL);
-	rh->options->jgasFileInFile        = (get(D, "output.jgas_file") != NULL);
-	rh->options->outputStats           = isTrue(D, "output.stats");
+	rh->options->imuStoreInFile     = (get(D, "storage.imu.store") != NULL);
+	rh->options->outputDirInFile    = (get(D, "output.dir") != NULL);
+	rh->options->outputMetalsInFile = (get(D, "output.metals") != NULL);
+	rh->options->outputBRSInFile    = (get(D, "output.background") != NULL);
+	rh->options->jgasInFile         = (get(D, "output.jgas") != NULL);
+	rh->options->jInFile            = (get(D, "output.j") != NULL);
+	rh->options->outputStats        = isTrue(D, "output.stats");
 	snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "%s", stringOf(D, "run.stop_file", ""));
 	rh->options->statsInFile = (get(D, "output.stats") != NULL);
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
