@@ -10,6 +10,8 @@
 						empty when the source tree is not itself a git
 						checkout (a tarball, or one unpacked inside another
 						repository)
+	   RH_BUILD_COMPILER, RH_BUILD_TYPE, RH_BUILD_FLAGS  the compiler (id and
+						version), the build type and the C flags, as configured
 
 	   --------------------------                      ----------RH-- */
 
@@ -18,5 +20,10 @@
 
 #define RH_VERSION      "@VERSION@"
 #define RH_GIT_DESCRIBE "@DESCRIBE@"
+
+/* the build (Q-99): what the provenance of the output files records */
+#define RH_BUILD_COMPILER "@COMPILER@"
+#define RH_BUILD_TYPE     "@BUILD_TYPE@"
+#define RH_BUILD_FLAGS    "@FLAGS@"
 
 #endif /* !__RH_VERSION_H__ */

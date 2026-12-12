@@ -34,7 +34,7 @@ work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 PROGRAM = {"1d": a.rhf1d, "2d": a.rhsc2d}
 INPUTS = {"keyword.input", "atoms.input", "molecules.input", "run.toml", "out.log",
-          "ray.input", "FALC_82_500G_45.B", "stats.toml", "kurucz.input"}
+          "ray.input", "FALC_82_500G_45.B", "stats.toml", "kurucz.input", "result.h5"}
 
 def compare(label, case, variant_of=None, copy_from=None, copy_names=()):
     """Run the case with both front ends (variant_of(front) gives the variant)

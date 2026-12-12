@@ -118,6 +118,21 @@ class Result:
         return self
 
 
+def check_h5(d):
+    """With RH_H5_CHECK set in the environment (ctest sets it for the e2e tests, Q-99): the HDF5 files
+    that a run left in d are opened with the netCDF readers that are installed (rhtest.h5check); a
+    problem ends the test. Nothing happens without the variable or the modules."""
+    if not os.environ.get("RH_H5_CHECK"):
+        return
+    for name in ("result.h5", "state.h5", "diagnostics.h5", "rays.h5"):
+        path = os.path.join(d, name)
+        if os.path.isfile(path):
+            from . import h5check
+            problems, _ = h5check.check_file(path)
+            if problems:
+                sys.exit("%s of the run in %s is not readable as netCDF:\n  %s" % (name, d, "\n  ".join(problems[:6])))
+
+
 def _result(program, d, returncode, out, log, timed_out):
     """The common end of execute() and execute_streaming(): a timeout ends
     the test, the output goes to d/<log> (not written with log=None)."""
@@ -126,6 +141,7 @@ def _result(program, d, returncode, out, log, timed_out):
     if log:
         with open(os.path.join(d, log), "w") as f:
             f.write(out)
+    check_h5(d)
     return Result(program, d, returncode, out)
 
 
@@ -228,8 +244,9 @@ def execute_to_log(program, d, log="log.log", env=None, time_file="time.txt", ar
     cmd = [TIME, TIME_FLAG, "-o", time_file, program] if time_file and have_time() else [program]
     cmd = cmd + list(prefix) + list(args)
     with open(os.path.join(d, log), "wb") as f:
-        return shell_status(subprocess.call(cmd, cwd=d, stdout=f, stderr=subprocess.STDOUT,
-                                            env=env))
+        status = shell_status(subprocess.call(cmd, cwd=d, stdout=f, stderr=subprocess.STDOUT, env=env))
+    check_h5(d)
+    return status
 
 
 def peak_rss_mb(d, time_file="time.txt"):

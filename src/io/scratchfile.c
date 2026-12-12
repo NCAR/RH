@@ -290,6 +290,11 @@ static char fileDigest(ScratchHashCache *cache, const char *path, uint8_t d[SCRA
 	return tag;
 }
 
+char scratchInputDigest(ScratchHashCache *cache, const char *path, uint8_t d[SCRATCH_HASH])
+{
+	return fileDigest(cache, path, d);
+}
+
 static void hashNamedFile(SHA256_CTX *c, ScratchHashCache *cache, ScratchHeader *h, const char *path)
 {
 	uint8_t d[SCRATCH_HASH];

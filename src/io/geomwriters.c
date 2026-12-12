@@ -13,6 +13,7 @@
 #include "error.h"
 #include "state.h"
 #include "geomwriters.h"
+#include "h5writers.h"
 
 struct Geometry;
 
@@ -23,6 +24,14 @@ RH_NODISCARD rh_status writeFlux_1D(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeFlux_2D(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeFlux_3D(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeRayTable_1D(RHState *rh, const RayOptions *ray);
+
+/* result.h5 (Q-99): the parts of the geometry (h5result.c of each) */
+void h5ResultGeometry_1D(RHState *rh, struct Geometry *geometry, H5Out *out);
+void h5ResultGeometry_2D(RHState *rh, struct Geometry *geometry, H5Out *out);
+void h5ResultGeometry_3D(RHState *rh, struct Geometry *geometry, H5Out *out);
+void h5ResultFlux_1D(RHState *rh, H5Out *out);
+void h5ResultFlux_2D(RHState *rh, H5Out *out);
+void h5ResultFlux_3D(RHState *rh, H5Out *out);
 
 static rh_status noGeometry(RHState *rh, const char *who)
 {
@@ -62,6 +71,43 @@ rh_status rhWriteFlux(RHState *rh, char *fileName)
 	}
 }
 /* ------- end ---------------------------- rhWriteFlux.c ---------- */
+
+/* ------- begin -------------------------- rhResultH5.c ---------- */
+
+void rhResultGeometryH5(RHState *rh, H5Out *out)
+{
+	switch (rh->model->topology) {
+	case ONE_D_PLANE:
+		h5ResultGeometry_1D(rh, rh->solver->geometry, out);
+		break;
+	case TWO_D_PLANE:
+		h5ResultGeometry_2D(rh, rh->solver->geometry, out);
+		break;
+	case THREE_D_PLANE:
+		h5ResultGeometry_3D(rh, rh->solver->geometry, out);
+		break;
+	default:
+		break; /* (rhWriteResultH5 is not called for another topology: the sphere has no writer) */
+	}
+}
+
+void rhResultFluxH5(RHState *rh, H5Out *out)
+{
+	switch (rh->model->topology) {
+	case ONE_D_PLANE:
+		h5ResultFlux_1D(rh, out);
+		break;
+	case TWO_D_PLANE:
+		h5ResultFlux_2D(rh, out);
+		break;
+	case THREE_D_PLANE:
+		h5ResultFlux_3D(rh, out);
+		break;
+	default:
+		break;
+	}
+}
+/* ------- end ---------------------------- rhResultH5.c ---------- */
 
 /* ------- begin -------------------------- rhWriteRayTable.c ------ */
 

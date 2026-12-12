@@ -36,6 +36,7 @@
 #include "geometryprogram.h"
 #include "atmosio.h"
 #include "geomwriters.h"
+#include "h5writers.h"
 #include "outputpath.h"
 #include "atmosread.h"
 #include "statsio.h"
@@ -170,6 +171,12 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(writeJ(rh));
 	RH_TRY(jgasWrite(rh));
 	RH_TRY(rhWriteFlux(rh, FLUX_DOT_OUT));
+
+	/* --- A TOML run writes result.h5 as well (Q-99; the XDR files stay
+		   until its restarts read state.h5, Q-100). A keyword file run
+		   writes none -- ------------------------------------------- */
+
+	if (rh->options->toml) RH_TRY(rhWriteResultH5(rh));
 
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];

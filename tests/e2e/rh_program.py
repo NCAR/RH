@@ -61,7 +61,7 @@ work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 GEOMETRY = {"1d": "plane_1d", "2d": "plane_2d", "3d": "plane_3d"}
 INPUTS = tomlcases.INPUT_FILES
-NOT_COMPARED = {"log.log", "time.txt", "stats.toml"}
+NOT_COMPARED = {"log.log", "time.txt", "stats.toml", "result.h5"}   # (result.h5: the TOML run only, Q-99)
 USAGE = 64
 
 

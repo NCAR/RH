@@ -6,7 +6,7 @@ read_run(dirpath) -> {key: Quantity}: the key is the HDF5 path of the schema
 Quantity has an ndarray in the schema's dimension order, its dimension names,
 units and long name, and the file it came from. Today (Q-97) it reads the XDR
 files of a keyword run; the HDF5 files of a TOML run come with the writers
-(read_h5_run, a hook).
+(read_h5_run).
 
 Needs numpy (the other modules of rhtest do not): rhtest.compare and
 run_tests.py import this module only for a comparison by value."""
@@ -495,7 +495,7 @@ def read_run_files(dirpath, files=None):
                  and not os.path.islink(os.path.join(dirpath, f))]
     files = sorted(files)
     if any(f.endswith(".h5") for f in files):
-        return read_h5_run(dirpath)
+        return read_h5_run(dirpath, files)
     run = _Run(dirpath, files)
     if run.has("geometry.out"):
         _geometry(run)
@@ -543,12 +543,97 @@ def read_run(dirpath):
     return read_run_files(dirpath)[0]
 
 
-def read_h5_run(dirpath):
-    """Hook for the HDF5 files of a TOML run (result.h5, state.h5, diagnostics.h5, rays.h5: h5py;
-    /provenance and the root attributes of the writer are not quantities of the comparison but
-    are read as one-sided keys). Step 3 (the writers) fills it in; the keys, the dimension names
-    and the types are those of rhtest.schema."""
-    raise NotImplementedError("reading HDF5 run files is not implemented yet (Q-99, the writers)")
+H5_FILES = ("result", "state", "diagnostics")   # rays.h5 has no rows in the schema yet (Q-99 stage 2)
+H5_SKIP_ATTRS = {"CLASS", "NAME", "DIMENSION_LIST", "REFERENCE_LIST", "DIMENSION_LABELS",
+                 "units", "long_name", "_Netcdf4Dimid", "_Netcdf4Coordinates"}
+H5_NOT_COMPARED_ROOT = {"rh_version"}   # differs between builds by design, as /provenance does
+
+
+def _h5_text(v):
+    """A str from what h5py gives for a string attribute or a char array."""
+    if isinstance(v, bytes):
+        return v.decode("ascii").rstrip("\0")
+    return str(v)
+
+
+def _h5_dataset(ds, source):
+    """(ndarray, dims) of an HDF5 dataset of the schema: a char array with a strlen_<n> last
+    dimension is an array of str without it."""
+    names = []
+    for i in range(ds.ndim):
+        if len(ds.dims[i]) < 1:
+            raise ValueError("%s: %s has no dimension scale attached to axis %d" % (source, ds.name, i))
+        names.append(ds.dims[i][0].name.rsplit("/", 1)[-1])
+    data = ds[()]
+    if ds.dtype.kind == "S":
+        # fixed-length char arrays: join along the last axis, cut at the first zero byte
+        if not names or not names[-1].startswith("strlen_"):
+            raise ValueError("%s: string dataset %s has no strlen_<n> dimension" % (source, ds.name))
+        width = data.shape[-1]
+        flat = np.ascontiguousarray(data).reshape(-1, width)
+        out = np.array(["".join(chr(c) for c in row.view(np.uint8)).split("\0", 1)[0] for row in flat])
+        return out.reshape(data.shape[:-1]), tuple(names[:-1])
+    return np.asarray(data), tuple(names)
+
+
+def read_h5_run(dirpath, files=None):
+    """({key: Quantity}, names of the files read) of the HDF5 files of a TOML run (result.h5,
+    state.h5, diagnostics.h5; h5py), by the keys of the schema: the HDF5 path with the file
+    in front, an attribute of the root or a group as group@name. The dimension scales are not
+    quantities (the dimension names are the Quantity's dims). Not read, because the comparison
+    ignores them: /provenance, and the attribute rh_version of the root. Attributes of
+    datasets other than units and long_name are not quantities either."""
+    import h5py
+    if files is None:
+        files = [f for f in os.listdir(dirpath) if os.path.isfile(os.path.join(dirpath, f))]
+    out, used = {}, set()
+    for stem in H5_FILES:
+        name = stem + ".h5"
+        if name not in files:
+            continue
+        used.add(name)
+        with h5py.File(os.path.join(dirpath, name), "r") as f:
+            if _h5_text(f.attrs.get("rh_file", "")) != stem:
+                raise ValueError("%s: rh_file is %r, not %r" % (name, _h5_text(f.attrs.get("rh_file", "")), stem))
+            major = _h5_text(f.attrs.get("rh_schema", "")).split(".")[0]
+            if major != "1":
+                raise ValueError("%s: rh_schema %r: this reader knows major version 1" % (
+                    name, _h5_text(f.attrs.get("rh_schema", ""))))
+
+            def attrs(group, gpath):
+                for k in group.attrs:
+                    if k in H5_SKIP_ATTRS or (gpath == "" and k in H5_NOT_COMPARED_ROOT):
+                        continue
+                    v = group.attrs[k]
+                    if isinstance(v, (bytes, str)):
+                        data = np.array(_h5_text(v))
+                    else:
+                        data = np.asarray(v)
+                        data = data.reshape(()) if data.size == 1 and data.ndim > 0 else data
+                    key = "%s%s@%s" % (stem, "/" + gpath if gpath else "", k)
+                    out[key] = Quantity(data, (), "", "", name)
+
+            def walk(group, gpath):
+                attrs(group, gpath)
+                for k in sorted(group):
+                    obj = group[k]
+                    path = (gpath + "/" + k) if gpath else k
+                    if gpath == "" and k == "provenance":
+                        continue
+                    if isinstance(obj, h5py.Group):
+                        walk(obj, path)
+                    elif obj.attrs.get("CLASS", b"") in (b"DIMENSION_SCALE", "DIMENSION_SCALE"):
+                        continue
+                    else:
+                        data, dims = _h5_dataset(obj, name)
+                        if data.size == 0:
+                            continue
+                        out["%s/%s" % (stem, path)] = Quantity(
+                            data, dims, _h5_text(obj.attrs.get("units", "")),
+                            _h5_text(obj.attrs.get("long_name", "")), name)
+
+            walk(f, "")
+    return out, used
 
 
 def check_schema(qs):

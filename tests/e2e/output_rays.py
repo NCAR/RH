@@ -206,6 +206,18 @@ def check_case(case):
                  and not f.startswith("spectrum_") and f not in [n + ".asc" for n in names.values()] + list(names.values()))
     ck.check(got == own, f"{case}: the files of the run with rays are those of the run without, and the rays", f"{got}\n{own}")
     for f in own:
+        if f == "result.h5":
+            # (/provenance holds the configuration, which has the rays in it: the values are compared)
+            try:
+                from rhtest import quantities
+                from rhtest.compare import compare_quantities
+                qa, qb = quantities.read_h5_run(plain)[0], quantities.read_h5_run(d)[0]
+                res = compare_quantities(qa, qb, exact=True)
+                ck.check(not res.differences and not res.missing and res.compared > 0,
+                         f"{case}: result.h5 has the values of the run without rays", str(res.differences[:3] + res.missing[:3]))
+            except ImportError:
+                print(f"{case}: result.h5 not compared (numpy or h5py is not installed)")
+            continue
         ck.check(same(d, f, plain, f), f"{case}: {f} is that of the run without rays")
     st = open(os.path.join(d, "stats.toml")).read()
     m = re.search(r'label = "Ray"\nlevel = \d+\ncount = (\d+)', st)

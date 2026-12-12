@@ -7,7 +7,8 @@
 # recompiles and relinks nothing.
 #
 # cmake -DSRC=<source dir> -DTEMPLATE=<rh_version.h.in> -DOUT=<header>
-#       -DVERSION=<project version> [-DGIT=<git executable>] -P rh_version.cmake
+#       -DVERSION=<project version> [-DGIT=<git executable>] [-DCOMPILER=<id version>]
+#       [-DBUILD_TYPE=<type>] [-DFLAGS=<flags>] -P rh_version.cmake
 
 set(DESCRIBE "")
 if(GIT)
@@ -27,6 +28,13 @@ if(GIT)
     endif()
   endif()
 endif()
+
+# the build, for the provenance of the output files (Q-99): as C string
+# contents, so backslashes and quotes are escaped
+foreach(var COMPILER BUILD_TYPE FLAGS)
+  string(REPLACE "\\" "\\\\" ${var} "${${var}}")
+  string(REPLACE "\"" "\\\"" ${var} "${${var}}")
+endforeach()
 
 configure_file(${TEMPLATE} ${OUT}.tmp @ONLY)
 execute_process(COMMAND ${CMAKE_COMMAND} -E copy_if_different ${OUT}.tmp ${OUT})

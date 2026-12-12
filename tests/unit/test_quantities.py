@@ -208,12 +208,36 @@ class Reader(unittest.TestCase):
         self.assertNotIn("radrate.CA.out", used)       # needs the atom file for its shape
         self.assertNotIn("state/atoms/CA/n", qs)
 
-    def test_hdf5_hook(self):
+    def test_hdf5_reader(self):
+        # a result.h5 as the writer makes it, in miniature: dimension scales at the root, datasets attached to
+        # them with units, a char array with its strlen dimension, a group attribute; /provenance and
+        # rh_version are not quantities
+        try:
+            import h5py
+        except ImportError:
+            self.skipTest("h5py is not installed")
         d = os.path.join(self.tmp.name, "h5")
         os.mkdir(d)
-        open(os.path.join(d, "result.h5"), "wb").close()
-        with self.assertRaises(NotImplementedError):
-            quantities.read_run(d)
+        with h5py.File(os.path.join(d, "result.h5"), "w") as f:
+            f.attrs["rh_file"], f.attrs["rh_schema"], f.attrs["rh_version"] = "result", "1.0", "x"
+            for name, n in (("lambda", 3), ("element", 2), ("strlen_2", 2)):
+                f.create_dataset(name, shape=(n,), dtype="f4").make_scale(name)
+            lam = f.create_dataset("grid/lambda", data=np.array([1.0, 2.0, 3.0]))
+            lam.dims[0].attach_scale(f["lambda"])
+            lam.attrs["units"], lam.attrs["long_name"] = "nm", "wavelength in vacuum"
+            ids = f.create_dataset("atmosphere/element_id", data=np.array([[b"H", b" "], [b"H", b"e"]], dtype="S1"))
+            ids.dims[0].attach_scale(f["element"])
+            ids.dims[1].attach_scale(f["strlen_2"])
+            f["atmosphere"].attrs["moving"] = np.int8(1)
+            f.create_group("provenance").attrs["config_toml"] = "x"
+        qs, used = quantities.read_run_files(d)
+        self.assertEqual(used, {"result.h5"})
+        self.assertEqual(qs["result/grid/lambda"].dims, ("lambda",))
+        self.assertEqual(qs["result/grid/lambda"].units, "nm")
+        self.assertEqual(list(qs["result/atmosphere/element_id"].data), ["H ", "He"])
+        self.assertEqual(qs["result/atmosphere/element_id"].dims, ("element",))
+        self.assertEqual(int(qs["result/atmosphere@moving"].data), 1)
+        self.assertFalse([k for k in qs if "provenance" in k or "rh_version" in k])
 
 
 class Comparison(unittest.TestCase):
@@ -451,10 +475,10 @@ class Comparison(unittest.TestCase):
         open(os.path.join(h5, "result.h5"), "wb").close()
         qs, _ = quantities.read_run_files(self.a)
 
-        def fake(d):
+        def fake(d, files=None):
             q = dict(qs)
             q["result@rh_file"] = quantities.Quantity(np.array("result"), ())
-            return q, {"result.h5"}
+            return q, {"result.h5", "state.h5", "diagnostics.h5"}
         quantities.read_h5_run = fake
         ok, text, lines = compare.compare_dirs(self.a, h5, required=(), allow_missing=("*.atom", "atoms.input"))
         self.assertTrue(ok, lines)

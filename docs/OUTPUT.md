@@ -1,11 +1,10 @@
 # Output files: the schema of the HDF5 files and the XDR files they replace
 
-**Status: draft (Q-97); the writers of Q-99 are the reference.** This file is written before the writers
+**Status: result.h5 is written (Q-99 stage 1: `src/io/h5result.c`, `src/geometry/*/h5result.c`); state.h5, diagnostics.h5 and rays.h5 are drafts until their writers (Q-99 stage 2) land. The writers are the reference.** This file is written before the writers
 (Q-94 step 1) so that the test harness can compare a run directory with another by value whatever the format
 (`tests/rhtest/quantities.py`). Step 3 (Q-99) completes it: it is the one place where the datasets are documented.
 The design is `claude/RH/evidence/q94/proposal.md` (sections 1, 2, 9, 10); the facts about the XDR files are the survey
-of the same folder. A keyword-file run keeps writing the XDR files exactly as before; a TOML run will write
-the HDF5 files only (the invariant of every step of Q-94).
+of the same folder. A keyword-file run keeps writing the XDR files exactly as before. A TOML run writes result.h5 (name fixed, in `output.dir`) in addition to the XDR files until Q-100 switches its restarts to state.h5.
 
 The tables below are generated from `tests/rhtest/schema.py` (`python3 -m rhtest.schema`, run in `tests/`), the single
 source of the names, dimensions and units that the reader uses; `tests/unit/test_quantities.py` fails if this file is
@@ -20,6 +19,17 @@ not current. Edit the schema, regenerate, paste.
   `result.h5` (what the run computed that an analysis wants), `state.h5` (what a restart reads, and the populations and
   rates), `diagnostics.h5` (opt-in), `rays.h5` (ray mode and `[[output.rays]]`). The tables list the first three (and the XDR-only fields); the
   ray files are in their own section.
+- **Files and reproducibility.** A file is written as `<name>.tmp` and renamed when complete. It has no time stamps:
+  objects are created without times and the four time stamps of the root group's object header (which HDF5
+  always stores) are set to 0 after the file is closed, with the header checksum made again (`h5out.c`; only when
+  the checksum it reads is the one it computes, else the file is left as HDF5 wrote it); the format bounds are fixed
+  (V110). Two runs of the same case on the same machine and HDF5 write the same bytes, at any thread count that
+  gives the same numbers; `/provenance` records the thread count and the platform, so it differs between machines.
+- **Dimensions, as netCDF has them.** Each dimension is a dataset at the root without values (`/lambda`, `/ray`,
+  `/depth`, `/x`, `/y`, `/z`, `/element`, `/level_H`, `/strlen_<n>`), a dimension scale with the netCDF `NAME` text, attached
+  to the datasets that use it. The coordinates (`/grid/lambda`, `/atmosphere/z`, ...) are ordinary datasets that
+  use the dimension of their name; they are not the scale itself (the paths of the schema put them in groups).
+  `mu_z`, which the XDR files of 2-D and 3-D do not hold, is written in every geometry.
 - **Dimensions** are in the order of the arrays in memory, outermost first, and are named; every dimension is a scale at
   the file root (netCDF-4 compatible). `<space>` is `depth` (1-D), `z, x` (2-D), `z, y, x` (3-D); `<columns>` is
   nothing (1-D), `x` (2-D), `y, x` (3-D). `Nspace` and `Nplane` index as `k * Nplane + j * Nx + i`, so `x` varies

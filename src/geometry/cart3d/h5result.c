@@ -1,0 +1,91 @@
+/* ------- file: -------------------------- h5result.c ----------------
+
+	   Version:       rh2.0, 3-D Cartesian (rh_io_geom3d, Q-99)
+
+	   The geometry's part of result.h5 (docs/OUTPUT.md): the rays, the
+	   coordinates and velocities of the grid, and the flux in the
+	   z-direction per column. The values of geometry.out and flux.out,
+	   to the bit. The grid has regular x and y: geometry.out has dx and
+	   dy only, and the coordinates written here are i * dx and j * dy
+	   (marked as synthesized).
+
+	   --------------------------                      ----------RH-- */
+
+#include <stdlib.h>
+
+#include "rh.h"
+#include "atom.h"
+#include "atmos.h"
+#include "geometry.h"
+#include "spectrum.h"
+#include "constant.h"
+#include "error.h"
+#include "state.h"
+#include "h5out.h"
+
+/* ------- begin -------------------------- h5ResultGeometry_3D ---- */
+
+void h5ResultGeometry_3D(RHState *rh, Geometry *geometry, H5Out *out)
+{
+	const Grid *grid = geometry->grid;
+	double     *x, *y;
+	int         k;
+
+	h5outDim(out, "ray", (size_t) geometry->rays->Nrays);
+	h5outDim(out, "x", (size_t) grid->Nx);
+	h5outDim(out, "y", (size_t) grid->Ny);
+	h5outDim(out, "z", (size_t) grid->Nz);
+
+	h5outF64(out, "rays/mu_x", "ray", geometry->rays->mux, "1", "direction cosine along x");
+	h5outF64(out, "rays/mu_y", "ray", geometry->rays->muy, "1", "direction cosine along y");
+	h5outF64(out, "rays/mu_z", "ray", rh->model->rays.muz, "1", "direction cosine along z (towards the observer)");
+	h5outF64(out, "rays/wmu", "ray", geometry->rays->wmu, "1", "angle quadrature weight");
+
+	h5outAttrF64(out, "atmosphere", "dx", grid->dx);
+	h5outAttrF64(out, "atmosphere", "dy", grid->dy);
+	x = (double *) mallocOrAbort((size_t) grid->Nx * sizeof(double));
+	y = (double *) mallocOrAbort((size_t) grid->Ny * sizeof(double));
+	for (k = 0; k < grid->Nx; k++) x[k] = k * grid->dx;
+	for (k = 0; k < grid->Ny; k++) y[k] = k * grid->dy;
+	h5outF64(out, "atmosphere/x", "x", x, "m", "x coordinate");
+	h5outAttrString(out, "atmosphere/x", "synthesized", "from dx");
+	h5outF64(out, "atmosphere/y", "y", y, "m", "y coordinate");
+	h5outAttrString(out, "atmosphere/y", "synthesized", "from dy");
+	free(x);
+	free(y);
+	h5outF64(out, "atmosphere/z", "z", grid->z, "m", "z coordinate (height)");
+	h5outF64(out, "atmosphere/v_x", "z,y,x", grid->vx, "m s^-1", "velocity along x");
+	h5outF64(out, "atmosphere/v_y", "z,y,x", grid->vy, "m s^-1", "velocity along y");
+	h5outF64(out, "atmosphere/v_z", "z,y,x", grid->vz, "m s^-1", "velocity along z");
+}
+/* ------- end ---------------------------- h5ResultGeometry_3D ---- */
+
+/* ------- begin -------------------------- h5ResultFlux_3D -------- */
+
+void h5ResultFlux_3D(RHState *rh, H5Out *out)
+{
+	int     Nrays = rh->model->rays.Nrays, Nplane = rh->solver->geometry->grid->Nplane, Nspect = rh->model->spectrum.Nspect;
+	int     k, mu, nspect;
+	double *flux, *wmuz;
+
+	/* --- As writeFlux_3D, the same sums in the same order -- --------- */
+
+	wmuz = (double *) mallocOrAbort((size_t) Nrays * sizeof(double));
+	for (mu = 0; mu < Nrays; mu++)
+		wmuz[mu] = rh->model->rays.muz[mu] * rh->model->rays.wmu[mu];
+
+	flux = (double *) callocOrAbort((size_t) Nspect * (size_t) Nplane, sizeof(double));
+	for (nspect = 0; nspect < Nspect; nspect++) {
+		double *f = flux + (size_t) nspect * Nplane;
+
+		for (mu = 0; mu < Nrays; mu++) {
+			for (k = 0; k < Nplane; k++)
+				f[k] += rh->solver->radiation.I[nspect * Nrays + mu][k] * wmuz[mu];
+		}
+		for (k = 0; k < Nplane; k++) f[k] *= 2.0 * PI;
+	}
+	h5outF64(out, "spectrum/flux", "lambda,y,x", flux, "W m^-2 Hz^-1", "flux, 2 pi sum_mu I mu wmu");
+	free(wmuz);
+	free(flux);
+}
+/* ------- end ---------------------------- h5ResultFlux_3D -------- */

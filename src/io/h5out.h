@@ -1,0 +1,85 @@
+/* ------- file: -------------------------- h5out.h ------------------
+
+	   The HDF5 output files of a TOML run (rh_io, Q-99): a small layer
+	   over the HDF5 C API and its dimension scales (H5DS), with the
+	   conventions of docs/OUTPUT.md. The files are netCDF-4 compatible:
+
+		 - every dimension is a scale at the root of the file, a dataset
+		   without values with the netCDF attribute NAME (h5outDim); the
+		   datasets that use it have it attached. The coordinates
+		   (/grid/lambda, /atmosphere/z, ...) are datasets like the
+		   others, attached to the dimension of their name;
+		 - every dataset has the attributes units and long_name;
+		 - a string array is a char array with the extra dimension
+		   strlen_<n> (n the width);
+		 - a dataset of length 0 is not written;
+		 - nothing in the file depends on when it was written: no time
+		   stamps (object times are off), the format bounds are fixed
+		   (V110), so equal data gives equal bytes with one HDF5 version.
+
+	   The file is written as <path>.tmp and renamed to <path> by
+	   h5outFinish; a failed write leaves no file. Failure is sticky: the
+	   first failing HDF5 call is remembered with the object it was for,
+	   the calls after it do nothing, and h5outFinish returns it as one
+	   status. All calls are made on the thread of the writer.
+
+	   Only calls whose signature is the same in HDF5 1.14 and 2.x are
+	   used (docs/LIBRARY.md, Q-99).
+
+	   --------------------------                      ----------RH-- */
+
+#ifndef __H5OUT_H__
+#define __H5OUT_H__
+
+#include <stddef.h>
+
+#include "rh.h"
+
+typedef struct H5Out H5Out;
+
+/* Open path.tmp for writing and write the root attributes: rh_file = kind
+   ("result"), rh_schema, rh_version and geometry ("plane_1d", ...). */
+RH_NODISCARD rh_status h5outOpen(RHState *rh, const char *who, const char *path, const char *kind, const char *geometry, H5Out **out);
+
+/* Close the file and rename it to path, or, when a call has failed since
+   h5outOpen (or the close or the rename does), remove it and return the
+   failure (RH_E_DATA, naming the file and the call). Frees out. */
+RH_NODISCARD rh_status h5outFinish(RHState *rh, const char *who, H5Out *out);
+
+/* Close and remove the file, whatever its state (a writer that fails for
+   a reason of its own). Frees out. */
+void h5outDiscard(H5Out *out);
+
+/* Whether a call has failed so far. */
+bool_t h5outFailed(const H5Out *out);
+
+/* A dimension of length n (n > 0), a scale at the root; declared once
+   (the same name again must have the same length). */
+void h5outDim(H5Out *out, const char *name, size_t n);
+
+/* A group (and the groups above it), path without a leading slash. */
+void h5outGroup(H5Out *out, const char *path);
+
+/* A dataset at path (groups made as needed). dims: the names of the
+   dimensions, outermost first, separated by commas ("" for a scalar:
+   an attribute is better); each has been declared by h5outDim, and the
+   product of their lengths is the number of values. data is in C order.
+   Nothing is written for a length of 0 or a NULL pointer. */
+void h5outF64(H5Out *out, const char *path, const char *dims, const double *data, const char *units, const char *long_name);
+void h5outI32(H5Out *out, const char *path, const char *dims, const int *data, const char *units, const char *long_name);
+
+/* A string array: dims are the dimensions of the array, the width is
+   the longest string and the dimension strlen_<width> is declared here;
+   shorter strings are filled with zero bytes. n is the number of strings
+   (the product of the dims). */
+void h5outStrings(H5Out *out, const char *path, const char *dims, const char *const *str, size_t n, const char *long_name);
+
+/* An attribute of the object at path ("" is the root; a group or a dataset). */
+void h5outAttrString(H5Out *out, const char *path, const char *name, const char *value);
+void h5outAttrF64(H5Out *out, const char *path, const char *name, double value);
+void h5outAttrI32(H5Out *out, const char *path, const char *name, int value);
+void h5outAttrBool(H5Out *out, const char *path, const char *name, bool_t value); /* int8, 0 or 1 */
+
+#endif /* !__H5OUT_H__ */
+
+/* ------- end ---------------------------- h5out.h ------------------ */
