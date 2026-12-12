@@ -22,13 +22,13 @@ are written by a writer the program attaches (rhAttachAnalysisWriter).
 Q-78 c: outputs on request, in [output] dir (the TOML twin of the 1-D case, run by rh):
  - dir = "out": every output file lands in out/ with the bytes of the run without a
    directory, inputs are read from the working directory, and the store scratch files
-   (background.dat, brs.out of the file store, PRD_*.dat) stay where they were;
+   (background.dat, PRD_*.dat) go to dir as well (storage.dir, which defaults to it, Q-98);
  - a dir that does not exist, is a file or cannot be written stops the run before anything
    is read or computed (status 70) with a text that names it (output.dir "nodir" does not
    exist / is not a directory / is not writable), and makes no directory;
  - output.j_file absent: no J.dat (and the run does not need it);
  - metals, molecules and brs on and off: metals.out, molecules.out and the copy of the index
-   brs.out in dir only when asked, the file store's own brs.out regardless; with the memory
+   brs.out in dir only when asked (the headed file store has none of its own); with the memory
    store brs = true writes the index the file store writes, byte for byte;
  - ray mode (restart.j_file, no output.j_file) runs and writes its spectrum in dir.
 
@@ -133,8 +133,8 @@ ck.check(OUTPUTS <= inside, "c: dir = \"out\": the output files are in out/", "m
 here = (OUTPUTS - {"brs.out"}) & outside
 ck.check(not here, "c: dir = \"out\": none of them in the working directory (brs.out is the file store's)",
          "found: " + ", ".join(sorted(here)))
-ck.check({"background.dat", "brs.out"} <= outside and "time.out" not in outside,
-         "c: dir = \"out\": the store files stay in the working directory, and there is no time.out")
+ck.check("background.dat" in inside and "background.dat" not in outside and "time.out" not in outside,
+         "c: dir = \"out\": the store files go to dir too (storage.dir defaults to it, Q-98), and there is no time.out")
 same = [f for f in sorted(OUTPUTS) if os.path.exists(os.path.join(ref, f)) and os.path.exists(os.path.join(d, "out", f)) and
         open(os.path.join(ref, f), "rb").read() != open(os.path.join(d, "out", f), "rb").read()]
 ck.check(not same, "c: dir = \"out\": the files are those of the run without a directory", "differ: " + ", ".join(same))
@@ -179,8 +179,8 @@ mem = [rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', ""
 
 # the analysis files off, on
 d, r = toml_run("c_off", [rep("metals = true\nmolecules = true\nbrs = true\n", "")])
-ck.check(r.ran and not ({"metals.out", "molecules.out"} & listing(d)) and "brs.out" in listing(d),
-         "c: metals and molecules off: not written; the file store keeps its own brs.out",
+ck.check(r.ran and not ({"metals.out", "molecules.out"} & listing(d)) and "brs.out" not in listing(d),
+         "c: metals and molecules off: not written; the headed file store has no brs.out of its own (Q-98)",
          f"(status {r.returncode}) {sorted(listing(d))}")
 d, r = toml_run("c_mem_off", mem + [rep("metals = true\nmolecules = true\nbrs = true\n", "")])
 ck.check(r.ran and not ({"metals.out", "molecules.out", "brs.out", "background.dat"} & listing(d)),

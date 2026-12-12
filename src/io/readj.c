@@ -284,7 +284,7 @@ failed:
 
 /* ------- begin -------------------------- backgroundRecords.c ----- */
 
-int backgroundRecords(RHState *rh, int nspect)
+int backgroundRecordsOf(const RHState *rh, flags f)
 {
 	int NrecStokes, Nrec;
 
@@ -295,15 +295,19 @@ int backgroundRecords(RHState *rh, int nspect)
 		   defines the layout; writeBackground and the reservation of
 		   record numbers in Background() both use it. --  ------------ */
 
-	NrecStokes = (rh->solver->background.backgrflags[nspect].ispolarized) ? 4 : 1;
+	NrecStokes = (f.ispolarized) ? 4 : 1;
 
 	Nrec = NrecStokes;
-	if (rh->solver->background.backgrflags[nspect].ispolarized && rh->options->input.magneto_optical)
-		Nrec += 3;
+	if (f.ispolarized && rh->options->input.magneto_optical) Nrec += 3;
 	Nrec += NrecStokes;
 	Nrec += 1;
 
 	return Nrec;
+}
+
+int backgroundRecords(RHState *rh, int nspect)
+{
+	return backgroundRecordsOf(rh, rh->solver->background.backgrflags[nspect]);
 }
 /* ------- end ---------------------------- backgroundRecords.c ----- */
 

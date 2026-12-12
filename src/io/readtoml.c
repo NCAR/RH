@@ -1586,6 +1586,9 @@ static rh_status apply(Doc *D)
 
 	snprintf(rh->options->input.outputDir, sizeof(rh->options->input.outputDir), "%s", stringOf(D, "output.dir", ""));
 	snprintf(rh->options->input.JgasFile, sizeof(rh->options->input.JgasFile), "%s", stringOf(D, "output.jgas_file", ""));
+	snprintf(rh->options->input.storageDir, sizeof(rh->options->input.storageDir), "%s",
+			 stringOf(D, "storage.dir", stringOf(D, "output.dir", "")));
+	rh->options->storageDirInFile      = (get(D, "storage.dir") != NULL);
 	rh->options->input.outputMetals    = isTrue(D, "output.metals");
 	rh->options->input.outputMolecules = isTrue(D, "output.molecules");
 	rh->options->input.outputBRS       = isTrue(D, "output.brs");

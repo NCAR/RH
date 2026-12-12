@@ -5,7 +5,7 @@ import math
 import os
 import struct
 
-from . import output
+from . import output, scratch
 
 
 def _differing_bytes(a, b):
@@ -453,6 +453,15 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
                     rel, only, os.path.getsize(fb.get(rel) or fc[rel])))
             continue
         sb, sc = os.path.getsize(fb[rel]), os.path.getsize(fc[rel])
+        if scratch.is_scratch_name(rel) and (scratch.read_header(fb[rel]) is not None
+                                             or scratch.read_header(fc[rel]) is not None):
+            ok, text = scratch.same_content(fb[rel], fc[rel])      # a headed file (Q-98): the records are compared
+            if ok:
+                same += 1
+            else:
+                diff += 1
+                lines.append("differs: %s (headed scratch file, %s)" % (rel, text))
+            continue
         offset = -1
         with open(fb[rel], "rb") as x, open(fc[rel], "rb") as y:
             pos, step = 0, 1 << 20

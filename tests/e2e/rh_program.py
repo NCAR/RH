@@ -44,7 +44,7 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import tomlcases
+from rhtest import scratch, tomlcases
 from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.run import EXIT_FATAL, RAN, copy_dir, execute
@@ -80,11 +80,13 @@ def same_files(label, d1, d2):
     ck.check(f1 == f2, f"{label}: the same files", f"({f1} vs {f2})")
     for f in f1:
         if f in f2:
-            ck.check(read(d1, f) == read(d2, f), f"{label}: {f} identical")
+            ok, why = scratch.identical(os.path.join(d1, f), os.path.join(d2, f))
+            ck.check(ok, f"{label}: {f} identical", why)
 
 
 # --- 1. run mode
 MAIN = {}   # the directories of the main runs, which ray mode (5) starts from
+MAINT = {}  # the same on the TOML twin: its scratch files have headers (Q-98), which a TOML ray run needs
 for geom in ("1d", "2d", "3d"):
     case = "3d_run" if geom == "3d" else geom
     if geom == "3d" and a.config_only_3d:
@@ -100,6 +102,7 @@ for geom in ("1d", "2d", "3d"):
     ck.check(r.returncode == r_old.returncode, f"{geom}: rh on the TOML twin, the same status",
              f"({r.returncode} vs {r_old.returncode})\n{r.tail(15)}")
     same_files(f"{geom} rh run.toml", legacy, toml)
+    MAINT[geom] = toml
 
 # --- 2. gcheck mode
 G_LEGACY = "\nSOLVER = FIXED_POINT\nNG_ORDER = 0\nPRD_NG_ORDER = 0\nPRD_ITER_LIMIT = 0\n"
@@ -148,7 +151,8 @@ for geom, threads in (("1d", "1"), ("2d", "1")):
     ck.check(gcheck_lines(r) == lines_old, f"{geom} gcheck: rh on the TOML twin, the same gcheck lines",
              f"\n{gcheck_lines(r)}\nvs\n{lines_old}")
     # what gcheck writes (the background file, the PRD weights)
-    ck.check(written(d) == written(old) and all(read(d, f) == read(old, f) for f in written(d)),
+    ck.check(written(d) == written(old) and
+             all(scratch.identical(os.path.join(d, f), os.path.join(old, f))[0] for f in written(d)),
              f"{geom} gcheck: rh on the TOML twin writes the same files", f"({written(d)} vs {written(old)})")
 
 # --- 3. the configuration
@@ -262,14 +266,15 @@ RAY_KEYWORDS = {"1d_ascii": "XDR_ENDIAN = FALSE\n", "1d_zero": "BACKGROUND_RAY_F
 RAY_GEOM = {"1d": "1d", "1d_ascii": "1d", "1d_zero": "1d", "2d": "2d", "3d": "3d"}
 
 
-def ray_dir(name, main, text, extra=""):
+def ray_dir(name, main, text, extra="", keyword=True):
     """A copy of the directory of a main run, ready for ray mode: the active Ca II atom names its
     populations file (ray mode starts from the populations and the J of the main run), and ray.input"""
     d = copy_dir(work, name, main)
-    atoms = read(d, "atoms.input").decode()
-    assert atoms.count("ZERO_RADIATION\n") == 1
-    with open(os.path.join(d, "atoms.input"), "w") as f:
-        f.write(atoms.replace("ZERO_RADIATION\n", "ZERO_RADIATION  pops.CA.out\n"))
+    if keyword:     # (the TOML twin names the populations in run.toml)
+        atoms = read(d, "atoms.input").decode()
+        assert atoms.count("ZERO_RADIATION\n") == 1
+        with open(os.path.join(d, "atoms.input"), "w") as f:
+            f.write(atoms.replace("ZERO_RADIATION\n", "ZERO_RADIATION  pops.CA.out\n"))
     with open(os.path.join(d, "ray.input"), "w") as f:
         f.write(text)
     if extra:
@@ -305,6 +310,10 @@ nofield = tomlcases.setup(work, "1d_nofield_main", "1d_nofield", "legacy")
 r = execute(a.rhf1d, nofield, args=("keyword.input",), timeout=900)
 ck.check(r.returncode in RAN, "1d without field: the main run completes", f"(status {r.returncode})\n{r.tail(15)}")
 MAIN["1d_ascii"] = MAIN["1d_zero"] = nofield
+nofield_t = tomlcases.setup(work, "1d_nofield_main_toml", "1d_nofield", "toml")
+r = execute(a.rh, nofield_t, args=("run.toml",), timeout=900)
+ck.check(r.returncode in RAN, "1d without field: the main run on the TOML twin completes", f"(status {r.returncode})\n{r.tail(15)}")
+MAINT["1d_ascii"] = MAINT["1d_zero"] = nofield_t
 
 for case, main in MAIN.items():
     geom = RAY_GEOM.get(case, case)
@@ -328,7 +337,7 @@ for case, main in MAIN.items():
     ck.check(("ascii_table = true" in text) == (case == "1d_ascii"), f"{label}: ray.ascii_table from XDR_ENDIAN")
     ck.check(("mybackground.ray" in text) == (case == "1d_zero"),
              f"{label}: ray.background_file only when BACKGROUND_RAY_FILE is set")
-    toml = ray_dir(f"{case}_ray_toml", main, RAY_INPUT[case], RAY_KEYWORDS.get(case, ""))
+    toml = ray_dir(f"{case}_ray_toml", MAINT[case], RAY_INPUT[case], keyword=False)
     os.remove(os.path.join(toml, "ray.input"))
     with open(os.path.join(toml, "run.toml"), "w") as f:
         f.write(text)

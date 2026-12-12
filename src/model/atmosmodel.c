@@ -7,7 +7,9 @@
 	   --------------------------                      ----------RH-- */
 
 #include <stdlib.h>
+#include <string.h>
 
+#include "sha256.h"
 #include "rh.h"
 #include "atom.h"
 #include "atmos.h"
@@ -18,11 +20,48 @@
 #include "background.h"
 #include "statistics.h"
 
+/* ------- begin -------------------------- atmosAsReadHash.c ----- */
+
+static void hashDoubles(SHA256_CTX *c, const double *v, size_t n)
+{
+	if (v != NULL) sha256_update(c, (const BYTE *) v, n * sizeof(double));
+}
+
+static void atmosAsReadHash(RHState *rh)
+{
+	SHA256_CTX c;
+	RHAtmos   *a = rh->atmos;
+	int        n;
+
+	/* --- What the atmosphere readers made of the file, before the
+		   background solves for ne or the hydrostatic equilibrium
+		   change any of it: a run that restarts from its own output
+		   and a ray run get the same hash (the key of the scratch
+		   files, Q-98) --                              ---------------- */
+
+	sha256_init(&c);
+	sha256_update(&c, (const BYTE *) a->ID, strnlen(a->ID, ATMOS_ID_WIDTH));
+	sha256_update(&c, (const BYTE *) &a->Ndim, sizeof(a->Ndim));
+	sha256_update(&c, (const BYTE *) &a->Nspace, sizeof(a->Nspace));
+	sha256_update(&c, (const BYTE *) &a->NHydr, sizeof(a->NHydr));
+	if (a->N != NULL) sha256_update(&c, (const BYTE *) a->N, (size_t) a->Ndim * sizeof(int));
+	hashDoubles(&c, a->T, a->Nspace);
+	hashDoubles(&c, a->ne, a->Nspace);
+	hashDoubles(&c, a->vturb, a->Nspace);
+	hashDoubles(&c, a->nHtot, a->Nspace);
+	if (a->nH != NULL)
+		for (n = 0; n < a->NHydr; n++) hashDoubles(&c, a->nH[n], a->Nspace);
+	sha256_final(&c, a->asread_sha256);
+}
+/* ------- end ---------------------------- atmosAsReadHash.c ----- */
+
 /* ------- begin -------------------------- atmosGridFlags.c -------- */
 
 rh_status atmosGridFlags(RHState *rh)
 {
 	const char routineName[] = "atmosGridFlags";
+
+	atmosAsReadHash(rh);
 
 	/* --- Called by the atmosphere readers when an atmosphere has been
 		   read (they count it in atmos->generation when they start, so

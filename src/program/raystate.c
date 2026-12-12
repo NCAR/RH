@@ -229,6 +229,7 @@ rh_status rhRunRayFrom(RHState *ray, const RHState *mstate, const GeometryProgra
 	rh_status     status;
 
 	RH_TRY(rhCheckOutputDir(ray)); /* before the work, as run mode */
+	RH_TRY(rhCheckStorageDir(ray));
 	atmosReaderInit(&ctx);
 	status = readRayData(ray);
 	if (status == RH_OK) status = rhAttachStores(ray);
@@ -247,6 +248,7 @@ rh_status rhRunRayFiles(RHState *ray, const GeometryProgram *gp)
 	rh_status     status;
 
 	RH_TRY(rhCheckOutputDir(ray));
+	RH_TRY(rhCheckStorageDir(ray));
 	atmosReaderInit(&ctx);
 	status = readRayData(ray);
 	if (status == RH_OK) status = rhAttachStores(ray);

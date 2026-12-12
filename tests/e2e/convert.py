@@ -35,7 +35,7 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import tomlcases
+from rhtest import scratch, tomlcases
 from rhtest.check import Checker
 from rhtest import cli
 from rhtest.cli import parse
@@ -118,8 +118,8 @@ def compare(label, case, variant=None, copy_from=None, copy_names=()):
     ck.check(f1 == f2, f"{label}: the same files", f"({f1} vs {f2})")
     for f in f1:
         if f in f2:
-            with open(os.path.join(d1, f), "rb") as x, open(os.path.join(d2, f), "rb") as y:
-                ck.check(x.read() == y.read(), f"{label}: {f} identical")
+            ok, why = scratch.identical(os.path.join(d1, f), os.path.join(d2, f))
+            ck.check(ok, f"{label}: {f} identical", why)
     bad = [l for l in r2.stdout.splitlines()
            if ("WARNING" in l or "ERROR" in l) and
            any(x in l for x in ("readValues", "readConfigToml", "optionsSet", "optionsFinish", "setThreadValue"))]

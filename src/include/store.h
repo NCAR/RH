@@ -24,7 +24,9 @@
 						   from the index of the file on reuse
 		 begin_write       start a new set of records: the store is empty
 						   afterwards (file: open, truncate). Nrecmax is the
-						   largest number of records the core will address
+						   largest number of records the core will address.
+						   A headed store has st->layout (Q-98) and writes its
+						   header
 		 put               store nrec records from record number recno
 		 finish            all records are put; they are read from now on
 						   (file: map the file)
@@ -59,8 +61,30 @@
 #define __STORE_H__
 
 #include "rh.h"
+#include "atmos.h" /* flags */
 
 typedef struct RHStore RHStore;
+
+/* --- The layout of the blocks of the background records (Q-98), for a
+	   store of the headed flavour (below): known before any record is
+	   computed, from the flags of the wavelengths (the pre-pass,
+	   backgroundFlagsPrepass), so that a record's place in the file does
+	   not depend on the order in which the workers finish. A block is
+	   what one writeBackground puts: the records of a wavelength (and
+	   ray and direction) that lie together. first[b] is the record
+	   number of its first record, nrec[b] their number; the blocks are
+	   in the order of the record numbers, which have no gaps (the file
+	   has: a block of 64 KiB or more starts on a 4 KiB boundary). fl is
+	   the flags of the Nspect wavelengths. Made by backgroundLayout
+	   (background.c); a store that keeps it copies it -- ---------- */
+
+typedef struct RHBackgroundLayout {
+	int          Nblock;
+	int         *first, *nrec;
+	long long    Nrec; /* the records of all blocks */
+	int          Nspect;
+	const flags *fl;
+} RHBackgroundLayout;
 
 typedef struct RHStoreOps {
 	const char *name; /* "file", "memory" */
@@ -83,6 +107,18 @@ struct RHStore {
 	int               etaexp; /* the emissivities are stored times 2^etaexp (background.h) */
 	int               Nspace; /* values per record, atmos.Nspace when the records were begun */
 	void             *impl;   /* the implementation's own data                              */
+
+	/* --- The flavour of a file store (Q-98): legacy, the file of a
+		   keyword-file run (records from byte 0, in the order the workers
+		   finish, the index in brs.out), or headed, that of a TOML run (a
+		   header with the provenance and the flags of the wavelengths, the
+		   records at offsets from the layout, no brs.out). rhAttachStores
+		   sets it (headed = the run is a TOML one); the core makes the
+		   layout (set before begin_write) only for a headed store, and
+		   a headed file store needs it. The memory store is legacy -- --- */
+
+	bool_t                    headed;
+	const RHBackgroundLayout *layout;
 };
 
 /* --- The file store (rh_io, io/filestore.c): the program makes it

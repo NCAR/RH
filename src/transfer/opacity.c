@@ -891,6 +891,64 @@ rh_status molecularZeeman(RHState *rh)
 
 /* ------- begin -------------------------- MolecularOpacity.c ------ */
 
+/* --- The window tests of MolecularOpacity, shared with MolecularFlags
+	   (Q-98): the one of the molecule (first and last line) and the one
+	   of a line. --                                    -------------- */
+
+static bool_t molInWindow(const RHState *rh, const Molecule *molecule, double lambda)
+{
+	double dlamb_char0 = lambda * molecule->mrt[0].qwing * (rh->model->vmicro_char / CLIGHT);
+	double dlamb_charN = lambda * molecule->mrt[molecule->Nrt - 1].qwing *
+						 (rh->model->vmicro_char / CLIGHT);
+
+	return lambda >= molecule->mrt[0].lambda0 - dlamb_char0 &&
+		   lambda <= molecule->mrt[molecule->Nrt - 1].lambda0 + dlamb_charN;
+}
+
+static bool_t molLineInWindow(const RHState *rh, const MolecularLine *mrt, double lambda)
+{
+	double dlamb_char0 = lambda * mrt->qwing * (rh->model->vmicro_char / CLIGHT);
+
+	return fabs(mrt->lambda0 - lambda) <= dlamb_char0;
+}
+
+/* --- Flag-only version of MolecularOpacity. A polarizable line without
+	   a Zeeman multiplet is the failure MolecularOpacity reports; here
+	   it is reported the same way. --                  -------------- */
+
+rh_status MolecularFlags(RHState *rh, double lambda, flags *result)
+{
+	const char routineName[] = "MolecularFlags";
+	int        n, kr;
+	flags      backgrflags;
+
+	backgrflags.hasline     = FALSE;
+	backgrflags.ispolarized = FALSE;
+
+	for (n = 0; n < rh->model->Nmolecule; n++) {
+		const Molecule *molecule = &rh->model->molecules[n];
+
+		if (molecule->Nrt > 0 && !molecule->active && molInWindow(rh, molecule, lambda)) {
+			for (kr = 0; kr < molecule->Nrt; kr++) {
+				const MolecularLine *mrt = &molecule->mrt[kr];
+
+				if (molLineInWindow(rh, mrt, lambda)) {
+					backgrflags.hasline = TRUE;
+					if (mrt->polarizable) {
+						backgrflags.ispolarized = TRUE;
+						if (mrt->zm == NULL) {
+							return Fail(rh, RH_E_STATE, routineName, "Zeeman multiplet not set up "
+																	 "(call buildBackgroundLines first)");
+						}
+					}
+				}
+			}
+		}
+	}
+	*result = backgrflags;
+	return RH_OK;
+}
+
 rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 						   double *chi, double *eta, double *chip, flags *result)
 {
@@ -905,7 +963,7 @@ rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu, bool_
 		   background workers: a failure is recorded and returned -- */
 
 	int    NrecStokes;
-	double dlamb_char0, dlamb_charN, kT, hc_la, hc, fourPI, hc_4PI,
+	double kT, hc_la, hc, fourPI, hc_4PI,
 		Bijhc_4PI, ni_gi, nj_gj, twohnu3_c2, phi, phi_Q, phi_U, phi_V,
 		psi_Q, psi_U, psi_V, chi_l, *chi_Q = NULL, *chi_U = NULL, *chi_V = NULL,
 									eta_l, *eta_Q = NULL, *eta_U = NULL, *eta_V = NULL,
@@ -959,19 +1017,12 @@ rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu, bool_
 		molecule = &rh->model->molecules[n];
 
 		if ((molecule->Nrt > 0 && !molecule->active)) {
-			dlamb_char0 = lambda * molecule->mrt[0].qwing *
-						  (rh->model->vmicro_char / CLIGHT);
-			dlamb_charN = lambda * molecule->mrt[molecule->Nrt - 1].qwing *
-						  (rh->model->vmicro_char / CLIGHT);
-
-			if (lambda >= molecule->mrt[0].lambda0 - dlamb_char0 &&
-				lambda <= molecule->mrt[molecule->Nrt - 1].lambda0 + dlamb_charN) {
+			if (molInWindow(rh, molecule, lambda)) {
 
 				for (kr = 0; kr < molecule->Nrt; kr++) {
-					mrt         = &molecule->mrt[kr];
-					dlamb_char0 = lambda * mrt->qwing * (rh->model->vmicro_char / CLIGHT);
+					mrt = &molecule->mrt[kr];
 
-					if (fabs(mrt->lambda0 - lambda) <= dlamb_char0) {
+					if (molLineInWindow(rh, mrt, lambda)) {
 						hc_la      = (HPLANCK * CLIGHT) / (mrt->lambda0 * NM_TO_M);
 						Bijhc_4PI  = hc_4PI * mrt->Bij * mrt->isotope_frac * mrt->gi;
 						twohnu3_c2 = mrt->Aji / mrt->Bji;

@@ -35,6 +35,8 @@
 #include "species.h"
 #include "options.h"
 #include "xdr.h"
+#include "sha256.h"
+#include "scratchfile.h"
 
 #define COMMENT_CHAR "#"
 #define MSHELL       5
@@ -1315,6 +1317,26 @@ rh_status rhReadSpecies(RHState *rh)
 	for (n = 0; n < ps->Nmolecule; n++) {
 		entry = &rh->options->molecules.entry[n];
 		RH_TRY(parseMoleculeFile(rh, entry->file, &ps->molecule[n]));
+	}
+
+	/* --- The bytes of the molecule line lists, for the key of a scratch
+		   file: what the molecules parsed is freed when they are built -- */
+
+	{
+		SHA256_CTX c;
+		int        m;
+
+		sha256_init(&c);
+		for (n = 0; n < ps->Nmolecule; n++)
+			for (m = 0; m < ps->molecule[n].Nlist; m++) {
+				unsigned char d[32];
+				bool_t        unhashed;
+				char          tag = scratchHashFile(ps->molecule[n].list[m].file.path, d, &unhashed) ? 'f' : 'a';
+
+				sha256_update(&c, (const BYTE *) &tag, 1);
+				if (tag == 'f') sha256_update(&c, d, sizeof d);
+			}
+		sha256_final(&c, ps->lists_sha256);
 	}
 
 	if (rh->options->input.NonICE) RH_TRY(readNonIceFile(rh, &ps->nonIceFile));

@@ -97,3 +97,45 @@ void legacyOutputNames(RHState *rh)
 	rh->options->input.outputBRS       = TRUE;
 }
 /* ------- end ---------------------------- legacyOutputNames.c ---- */
+
+/* ------- begin -------------------------- rhStoragePath.c -------- */
+
+rh_status rhStoragePath(RHState *rh, const char *who, const char *name, char *path, size_t size)
+{
+	const char *dir = rh->options->input.storageDir;
+	int         n;
+
+	if (dir[0] == '\0' || !strcmp(dir, ".") || !strcmp(dir, "./") || name[0] == '/')
+		n = snprintf(path, size, "%s", name);
+	else
+		n = snprintf(path, size, "%s%s%s", dir, (dir[strlen(dir) - 1] == '/') ? "" : "/", name);
+	if (n < 0 || (size_t) n >= size)
+		return Fail(rh, RH_E_DATA, who, "The path of the scratch file %s in %s is longer than %d characters", name, dir,
+					(int) size - 1);
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhStoragePath.c -------- */
+
+/* ------- begin -------------------------- rhCheckStorageDir.c ---- */
+
+rh_status rhCheckStorageDir(RHState *rh)
+{
+	const char routineName[] = "rhCheckStorageDir";
+
+	const char *dir = rh->options->input.storageDir;
+	struct stat st;
+
+	/* --- Only a run with a file store has scratch files; no directory
+		   or the working directory is what the run could not write to
+		   anyway -- ------------------------------------------------ */
+
+	if (rh->options->input.background_store != BG_STORE_FILE && rh->options->input.prd_store != PRD_STORE_FILE &&
+		rh->options->input.imu_store != IMU_STORE_FILE)
+		return RH_OK;
+	if (dir[0] == '\0' || !strcmp(dir, ".") || !strcmp(dir, "./")) return RH_OK;
+	if (stat(dir, &st) != 0) return Fail(rh, RH_E_INPUT, routineName, "storage.dir \"%s\" does not exist", dir);
+	if (!S_ISDIR(st.st_mode)) return Fail(rh, RH_E_INPUT, routineName, "storage.dir \"%s\" is not a directory", dir);
+	if (access(dir, W_OK | X_OK) != 0) return Fail(rh, RH_E_INPUT, routineName, "storage.dir \"%s\" is not writable", dir);
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhCheckStorageDir.c ---- */

@@ -234,6 +234,7 @@ typedef struct {
 		   input made by neither (a library client) asks for none -- --- */
 
 	char   outputDir[MAX_VALUE_LENGTH];
+	char   storageDir[MAX_VALUE_LENGTH]; /* [storage] dir: in front of the scratch files of the stores (Q-98); empty for the keyword file front end */
 	char   JgasFile[MAX_VALUE_LENGTH];
 	bool_t outputMetals, outputMolecules, outputBRS;
 
@@ -373,7 +374,7 @@ typedef struct {
 	/* --- storage.background.store is in the TOML file (--show-config) -- */
 
 	bool_t backgroundStoreInFile, prdStoreInFile, imuStoreInFile;
-	bool_t outputDirInFile, outputMetalsInFile, outputMoleculesInFile, outputBRSInFile, jgasFileInFile; /* --show-config (Q-78 c) */
+	bool_t storageDirInFile, outputDirInFile, outputMetalsInFile, outputMoleculesInFile, outputBRSInFile, jgasFileInFile; /* --show-config (Q-78 c) */
 
 	/* --- What the program does besides the computation (Q-79), filled
 		   by the front end: outputStats, the run writes stats.toml

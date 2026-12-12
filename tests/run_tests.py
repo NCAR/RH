@@ -165,7 +165,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from rhtest import baseline, cli, compare, keywords, output, run, tree, workdir      # noqa: E402
+from rhtest import baseline, cli, compare, keywords, output, run, scratch, tree, workdir      # noqa: E402
 
 HELP = __doc__.split("\n\n(Python 3.8")[0] + "\n"
 USAGE = "\n".join(HELP.split("\n")[:5]) + "\n"
@@ -870,6 +870,8 @@ class Suite:
                 status, text = compare.compare_ray_files(a, b, nh, nspect, stokes, tol=tol, exact=ray_exact)
             else:
                 same = self.snapshot(B)[f] == self.snapshot(C)[f]       # any other new file: its bytes
+                if not same and scratch.is_scratch_name(f):             # a scratch file with a header (Q-98): its records
+                    same = scratch.identical(a, b)[0]
                 status, text = (0, "identical") if same else (1, "differs")
             lines.append("%s: %s" % (f, text))
             if status != 0:
@@ -1162,7 +1164,9 @@ class Suite:
                         # the memory store writes no Imu.dat: a restart needs the file of a first run
                         # with the file store (Q-77 b); the baseline's, from before its restart
                         imu_copied = os.path.join(d, "Imu.dat")
-                        shutil.copy(imu_first, imu_copied)
+                        # (a TOML restart needs the header of its own files, Q-98)
+                        scratch.add_imu_header(imu_first, imu_copied,
+                                               scratch.read_brs(os.path.join(dirs["base"], "brs.out"))["Nspace"])
                     if "@CO_RESTART" in extra:
                         self.co_restart(d)
                 rc = self.execute(bin_dir, geom)
