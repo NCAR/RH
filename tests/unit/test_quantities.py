@@ -272,6 +272,17 @@ class Comparison(unittest.TestCase):
         ok, text, lines = compare.compare_dirs(self.a, self.b, by_value=True, allow_missing=("flux.out",))
         self.assertTrue(ok, lines)
 
+    def test_file_one_side_cannot_shape(self):
+        # without atom.CA.out the reader of side b cannot shape the files that need it: those are
+        # compared as bytes (equal here), and the missing file is reported as a file, not as a
+        # crowd of quantities
+        os.remove(os.path.join(self.b, "atom.CA.out"))
+        ok, text, lines = compare.compare_dirs(self.a, self.b, by_value=True)
+        self.assertFalse(ok)
+        self.assertEqual([l for l in lines if l.startswith("missing: ")], [l for l in lines if "atom.CA.out" in l])
+        self.assertFalse(any("quantity" in l for l in lines), lines)
+        self.assertEqual(len(lines), 1, lines)
+
     def test_cross_format(self):
         # the "HDF5 side" is a stub that yields the XDR quantities of directory a as the HDF5 reader
         # would: vacuum wavelengths (HDF5 only), no XDR-only keys

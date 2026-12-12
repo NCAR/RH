@@ -297,12 +297,12 @@ def _compare_values(base, cand, fb, fc, cross, matches, allow_missing, lines):
     except (ImportError, ValueError, NotImplementedError, OSError, struct.error) as e:
         lines.append("comparison by value: %s: %s" % (type(e).__name__, e))
         return set(), 0, 0, 0, ""
-    covered = (ua | ub)
+    covered = (ua | ub) if cross else (ua & ub)
     if not cross:
-        # a file on one side only is the file-level comparison's (missing), not a quantity's
-        gone = {r for r in covered if (r in fb) != (r in fc)}
-        qa = {k: q for k, q in qa.items() if q.source not in gone}
-        qb = {k: q for k, q in qb.items() if q.source not in gone}
+        # a file that only one side's reader could shape (or that only one side has) is not
+        # compared by value: it stays with the byte comparison, which also reports it missing
+        qa = {k: q for k, q in qa.items() if q.source in covered}
+        qb = {k: q for k, q in qb.items() if q.source in covered}
     res = compare_quantities(qa, qb, exact=True,
                              expected_one_sided=schema.one_sided_patterns() if cross else ())
     bad = set()
@@ -317,7 +317,7 @@ def _compare_values(base, cand, fb, fc, cross, matches, allow_missing, lines):
             continue
         bad.add(src)
         lines.append("missing quantity: " + m)
-    files = covered if cross else {r for r in covered if r in fb and r in fc}
+    files = covered
     note = "%d files by value: %d quantities, %d not compared" % (len(files), res.compared, len(res.not_compared))
     return covered, len(files) - len(bad & files), len(bad & files), res.compared, note
 
@@ -391,7 +391,7 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
         same += vsame
         diff += vdiff
     for rel in sorted(set(fb) | set(fc)):
-        if rel in covered and (cross or (rel in fb and rel in fc)):
+        if rel in covered:
             continue        # compared by value
         if rel not in fb or rel not in fc:
             only = "baseline" if rel not in fc else "candidate"
