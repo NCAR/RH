@@ -484,7 +484,9 @@ ray_fails("1d: a wavelength beyond the grid", "1d", swap("wavelengths = []", "wa
           "Illegal value of wave_index[n]: 99999")
 ray_fails("1d: a negative wavelength", "1d", swap("wavelengths = []", "wavelengths = [-1]"), EXIT_FATAL,
           "Illegal value of wave_index[n]:   -1")
-ray_fails("1d: without restart.state_file", "1d", swap('[restart]\nstate_file = "state.h5"\nj = true\n\n', ""), EXIT_FATAL,
+ray_fails("1d: without restart.state_file", "1d",
+          lambda t: swap(', initial = "old_populations"', "")(swap('[restart]\nstate_file = "state.h5"\nj = true\n\n', "")(t)),
+          EXIT_FATAL,
           'run.mode = "ray" needs restart.state_file and restart.j = true')
 dd = ray_toml("1d", swap('mode = "ray"\n', ""))
 r = execute(a.rh, dd, args=("run.toml",), timeout=60)

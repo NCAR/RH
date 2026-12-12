@@ -322,6 +322,13 @@ def perturb_molecules_out(path, out):
         f.write(bytes(new))
 
 
+def result_h5_nspect(path):
+    """The number of wavelengths of a TOML run's result.h5"""
+    import h5py
+    with h5py.File(path) as h:
+        return int(h["lambda"].shape[0])
+
+
 class Suite:
     def __init__(self, o):
         self.o = o
@@ -604,14 +611,15 @@ class Suite:
     EXCLUDE_ALL = ("log.log", "time.txt", "time.out", "stats.toml", "converted.toml", "convert.log",
                    "converted_ray.toml", "convert_ray.log")
 
-    def compare_all(self, cid, a, b):
+    def compare_all(self, cid, a, b, missing_candidate=()):
         """--exact-all: every file of the run directories a (baseline) and b
         (candidate), byte for byte; one line per case, the problems under it."""
         if not self.exact_all:
             return
         ok, text, lines = compare.compare_dirs(
             a, b, exclude=self.EXCLUDE_ALL, allow_missing=self.allow_missing,
-            allow_missing_candidate=self.BACKGROUND_FILES if self.memory else (), by_value=self.by_value)
+            allow_missing_candidate=(tuple(self.BACKGROUND_FILES) if self.memory else ()) + tuple(missing_candidate),
+            by_value=self.by_value)
         self.record("PASS" if ok else "FAIL", "%s all files vs baseline" % cid, text, [a, b])
         for l in lines:
             print("       " + l)
@@ -877,17 +885,29 @@ class Suite:
             ray_exact = False
 
         tol = float(self.tol or ("1e-9" if self.memory or geom != "2d" else "1e-7"))
+        # a TOML candidate (Q-100) writes no XDR files: its ray intensities are in rays.h5, compared by value
+        h5cand = not os.path.exists(os.path.join(C, "spectrum.out"))
         raw, lam, arrays, nspect = output.read_spectrum_file(
-            os.path.join(C, "spectrum.out"),
-            True if keywords.has_stokes_input(os.path.join(C, "keyword.input")) else None)
+            os.path.join(B if h5cand else C, "spectrum.out"),
+            True if keywords.has_stokes_input(os.path.join(B if h5cand else C, "keyword.input")) else None)
+        if h5cand:
+            xb = sorted(f for f in new_b if f.startswith("spectrum_") and not f.endswith(".asc"))
+            new_b = {f for f in new_b if f not in xb}
+            chg_b = {f for f in chg_b if f.endswith(".h5")}
         nh, stokes = (1 if geom == "1d" else 2), "Q" in arrays
         problems, lines = [], []
         if new_b != new_c:
             problems.append("files written: baseline %s, candidate %s" % (sorted(new_b), sorted(new_c)))
         rays = sorted(f for f in new_b & new_c if f.startswith("spectrum_"))
-        if not any(not f.endswith(".asc") for f in rays):
+        if h5cand:
+            status, text = compare.compare_ray_h5([os.path.join(B, f) for f in xb], os.path.join(C, "rays.h5"),
+                                                  tol=tol, exact=ray_exact)
+            lines.append("rays.h5: %s" % text)
+            if status != 0:
+                problems.append("rays.h5: %s" % text)
+        elif not any(not f.endswith(".asc") for f in rays):
             problems.append("no ray file spectrum_* written")
-        if name == "ray_ascii" and not any(f.endswith(".asc") for f in rays):
+        if name == "ray_ascii" and not h5cand and not any(f.endswith(".asc") for f in rays):
             problems.append("no ASCII table written")
         for f in sorted(new_b & new_c):
             a, b = os.path.join(B, f), os.path.join(C, f)
@@ -916,7 +936,7 @@ class Suite:
         self.record("FAIL" if problems else "PASS", "%s main run after ray vs baseline" % cid,
                     "; ".join(problems) if problems else "%s (the ray run changed %s)" % (
                         text, ", ".join(sorted(chg_c)) or "no file"), [B, C])
-        self.compare_all(cid, B, C)
+        self.compare_all(cid, B, C, missing_candidate=xb if h5cand else ())
 
     def run_non_ice_case(self):
         """NON_ICE = TRUE with SOLVE_NE = ITERATION (Q-74 b): the molecular
@@ -1034,11 +1054,15 @@ class Suite:
         rc = self.execute(self.cand_bin, geom)
         why = self.problem()
         spec = os.path.join(G, "spectrum.out")
-        if not run.completed(rc) or why or not os.path.isfile(spec):
+        # (a TOML run, --via-toml and --store memory, writes result.h5 and no spectrum.out: Q-100)
+        if not run.completed(rc) or why or not (os.path.isfile(spec) or os.path.isfile(os.path.join(G, "result.h5"))):
             self.record("FAIL", "%s generating run" % cid, "rc=%d %s" % (rc, why or "no spectrum.out"), [G])
             return
-        with open(spec, "rb") as f:
-            Nspect = struct.unpack(">i", f.read(4))[0]
+        if os.path.isfile(spec):
+            with open(spec, "rb") as f:
+                Nspect = struct.unpack(">i", f.read(4))[0]
+        else:
+            Nspect = result_h5_nspect(os.path.join(G, "result.h5"))
         with open(os.path.join(G, "keyword.input"), errors="replace") as f:
             m = re.search(r"^[ \t]*ATMOS_FILE[ \t]*=[ \t]*(\S+)", f.read(), re.M)
         if m is None:
@@ -1240,7 +1264,9 @@ class Suite:
             ok, text = self.compare(dirs["base"], dirs["cand"], geom, exact=self.exact)
             self.record("PASS" if ok else "FAIL", "%s %s vs baseline" % (cid, what), text,
                         [dirs["base"], dirs["cand"]])
-            self.compare_all("%s %s" % (cid, what), dirs["base"], dirs["cand"])
+            # (a TOML restart reads state.h5: it has no pops_mol_in.CO.out, which the baseline's copy made)
+            self.compare_all("%s %s" % (cid, what), dirs["base"], dirs["cand"],
+                             missing_candidate=("pops_mol_in.CO.out",) if self.via_toml else ())
 
     def guarded(self, name, case, *args):
         """Run a case; an OSError fails it and keeps the runs it made."""

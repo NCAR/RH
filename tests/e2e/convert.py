@@ -168,7 +168,8 @@ ck.check("# INTERPOLATE_2D = BEZIER_2D: not written" in doc and not re.search(r"
 
 # NON_ICE = TRUE converts: the file the legacy front end reads is named (Q-74 b)
 d = tomlcases.setup(work, "non_ice_legacy", "1d", "legacy", variant=dict(legacy=lambda t: t + "NON_ICE = TRUE\n"))
-doc = convert("1d_non_ice", "1d", d)
+# (--show-config of the keyword file shows the molecules.out it reads, the document the state.h5 that a TOML run reads: Q-100)
+doc = convert("1d_non_ice", "1d", d, ignore=('non_ice_file = "molecules.out"', 'non_ice_file = "state.h5"'))
 ck.check("non_ice = true" in doc and 'non_ice_file = "state.h5"' in doc,
          "1d_non_ice: NON_ICE = TRUE is non_ice = true with non_ice_file = state.h5 (the /molecules of a state file, Q-100)")
 
