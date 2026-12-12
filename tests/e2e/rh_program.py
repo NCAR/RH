@@ -358,7 +358,7 @@ for case, main in MAIN.items():
              f"{label}: --show-config: the same [ray] and restart.j_file for the keyword file and its twin",
              f"\n{ray_table(c1.stdout)}\nvs\n{ray_table(c2.stdout)}")
     ck.check('\nmode = "ray"\n' in c1.stdout and 'mode = "ray"' in c2.stdout and
-             '# j_file = "J.dat"  # derived' in execute(a.rh, old, args=(g, "--show-config", "--mode=ray", "keyword.input"),
+             '# j = true  # derived' in execute(a.rh, old, args=(g, "--show-config", "--mode=ray", "keyword.input"),
                                                           timeout=120, log=None).stdout,
              f"{label}: --show-config: run.mode is ray, and restart.j_file derived for the keyword file")
 

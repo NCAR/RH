@@ -81,8 +81,8 @@ static rh_status readJRestart(RHState *rh)
 	/* --- The permission initSolution opened the files with: read and
 		   write for a run that rewrites them, so that a file that
 		   could not be written fails at the start. A J file that the run
-		   does not write (restart.j_file is not the path output.j_file
-		   goes to, in output.dir) is only read; J20.out is read next to
+		   does not write (restart.j_file is not the path J.dat of
+		   output.j goes to, in output.dir) is only read; J20.out is read next to
 		   the restart J file (rhJ20Path), and that one is opened for
 		   writing only when it is the J20.out the run writes (next to
 		   the output J file), as for J -- ----------------------------- */

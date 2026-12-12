@@ -238,7 +238,7 @@ static void testJgasFile(void)
 	strcpy(rh->options->input.spectrum_output, "none");
 	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite with no spectrum output");
 	strcpy(rh->options->input.spectrum_output, "spectrum.out");
-	rh->options->input.JgasFile[0] = '\0'; /* output.jgas_file absent (Q-78 c) */
+	rh->options->input.JgasFile[0] = '\0'; /* output.jgas off (Q-78 c) */
 	CHECK(jgasWrite(rh) == RH_OK && stat("Jgas.dat", &sb) != 0, "%s", "jgasWrite with no Jgas file named");
 	strcpy(rh->options->input.JgasFile, "Jgas.dat");
 

@@ -225,7 +225,7 @@ typedef struct {
 	/* --- Where and which outputs a run writes (Q-78 c). outputDir
 		   ([output] dir): in front of the name of every output file
 		   (outputpath.h); empty: the working directory, as the keyword
-		   file front end has it. JFile (output.j_file) empty: J is not
+		   file front end has it. JFile (J.dat with output.j) empty: J is not
 		   written. JgasFile: the name of the Jgas of the hybrid PRD,
 		   Jgas.dat for the keyword file front end, empty: not written.
 		   The analysis files, metals.out, molecules.out and the copy of
@@ -383,7 +383,8 @@ typedef struct {
 	/* --- storage.background.store is in the TOML file (--show-config) -- */
 
 	bool_t backgroundStoreInFile, prdStoreInFile, imuStoreInFile;
-	bool_t storageDirInFile, outputDirInFile, outputMetalsInFile, outputMoleculesInFile, outputBRSInFile, jgasFileInFile; /* --show-config (Q-78 c) */
+	bool_t storageDirInFile, outputDirInFile, outputMetalsInFile, outputBRSInFile, jgasInFile, jInFile; /* --show-config (Q-78 c) */
+	bool_t h5NameInFile[4];                                                                             /* result, state, diagnostics, rays file named in the document (Q-99) */
 
 	/* --- What the program does besides the computation (Q-79), filled
 		   by the front end: outputStats, the run writes stats.toml

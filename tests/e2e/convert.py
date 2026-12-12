@@ -61,10 +61,14 @@ def prog(program, d, *args):
                           text=True, timeout=300)
 
 
+H5KEY = re.compile(r"^(# )?(result|state|diagnostics|rays)_file = ")
+
+
 def values(text):
-    """The lines of a configuration without the marker, comments as keys."""
+    """The lines of a configuration without the marker, comments as keys; without the HDF5
+    files of [output] (Q-99), which a keyword file run has not."""
     return [MARK.sub("", l).lstrip("# ").rstrip() if l.startswith("#") else l.rstrip()
-            for l in text.splitlines()]
+            for l in text.splitlines() if not H5KEY.match(l)]
 
 
 def convert(label, case, d, ignore=()):
@@ -129,7 +133,12 @@ def compare(label, case, variant=None, copy_from=None, copy_names=()):
 
 # --- 1 to 3: the cases that run
 d, r, doc = compare("1d", "1d")
-ck.check("[restart]" not in doc and 'j_file = "J.dat"' in doc, "1d: J_FILE is output.j_file, no [restart]")
+ck.check("[restart]" not in doc and re.search(r"^j = true$", doc, re.M) is not None and "j_file" not in doc,
+         "1d: J_FILE is output.j = true, no [restart]")
+out = doc[doc.index("[output]"):doc.index("[species]")]
+ck.check(all(re.search(rf"^{k} = true$", out, re.M) for k in ("j", "opacity", "metals", "background", "stats")) and
+         not re.search(r"^(molecules|brs|result_file|state_file|diagnostics_file|rays_file|atmos_file|opacity_file) =", out, re.M),
+         "1d: [output] has the booleans, no molecules or brs, no names of files", out)
 first = d
 d, r, doc = compare("2d", "2d")
 ck.check('set = "gl"' in doc and "n_inclination = 3" in doc and "n_azimuth = 2" in doc,

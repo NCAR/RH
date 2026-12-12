@@ -191,18 +191,18 @@ const KeyDef tomlKeys[] = {
 	{"restart.jgas_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [output] */
 	{"output.dir", K_STRING, NULL, NULL, 0, KF_SPECIAL},
-	{"output.atmos_file", K_STRING, "ATMOS_OUTPUT", NULL, 0, 0},
-	{"output.geometry_file", K_STRING, "GEOMETRY_OUTPUT", NULL, 0, 0},
-	{"output.spectrum_file", K_STRING, "SPECTRUM_OUTPUT", NULL, 0, 0},
-	{"output.opacity_file", K_STRING, "OPACITY_OUTPUT", NULL, 0, KF_ABSENT_NONE},
+	{"output.result_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.state_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.diagnostics_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.rays_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.j", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
+	{"output.jgas", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
+	{"output.opacity", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.radrate", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.collrate", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.damping", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.metals", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
-	{"output.molecules", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
-	{"output.brs", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
-	{"output.j_file", K_STRING, "J_FILE", NULL, 0, KF_ABSENT_EMPTY},
-	{"output.jgas_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.background", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.stats", K_BOOL, NULL, NULL, 0, KF_SPECIAL}};
 
 const int tomlNkeys = (int) (sizeof(tomlKeys) / sizeof(tomlKeys[0]));

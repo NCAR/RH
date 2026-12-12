@@ -173,6 +173,10 @@ static rh_status checkNamedFiles(RHState *rh, const char *rayFile, int ray)
 	against(&C, "an output file", in->opac_output, TRUE);
 	against(&C, "an output file", in->JFile, TRUE);
 	against(&C, "an output file", in->JgasFile, TRUE);
+	against(&C, "an output file", in->resultFile, TRUE);
+	against(&C, "an output file", in->stateFile, TRUE);
+	against(&C, "an output file", in->diagnosticsFile, TRUE);
+	against(&C, "an output file", in->raysFile, TRUE);
 	for (n = 0; n < rh->options->atoms.count; n++) {
 		const SpeciesEntry *e = &rh->options->atoms.entry[n];
 
@@ -194,7 +198,7 @@ rh_status rhCheckRayNames(RHState *rh, const GeometryProgram *gp)
 	const char       routineName[] = "rhCheckRayNames";
 	const RayList   *list          = &rh->options->outputRays;
 	const InputData *in            = &rh->options->input;
-	const char      *configured[7];
+	const char      *configured[11];
 	char             file[2][RAY_FILE_SIZE], other[2][RAY_FILE_SIZE];
 	int              n, m, i, j, Nfile, Nother, c = 0;
 
@@ -204,6 +208,10 @@ rh_status rhCheckRayNames(RHState *rh, const GeometryProgram *gp)
 	if (strcmp(in->opac_output, "none") != 0) configured[c++] = in->opac_output;
 	if (in->JFile[0] != '\0') configured[c++] = in->JFile;
 	if (in->JgasFile[0] != '\0') configured[c++] = in->JgasFile;
+	if (in->resultFile[0] != '\0') configured[c++] = in->resultFile;
+	if (in->stateFile[0] != '\0') configured[c++] = in->stateFile;
+	if (in->diagnosticsFile[0] != '\0') configured[c++] = in->diagnosticsFile;
+	if (in->raysFile[0] != '\0') configured[c++] = in->raysFile;
 	configured[c] = NULL;
 
 	for (n = 0; n < list->count; n++) {
