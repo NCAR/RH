@@ -186,6 +186,89 @@ def compare_tables(a, b, tol=1e-8, exact=False):
     return (0 if worst <= tol else 1), "%s (tol %.0e): %.1e" % ("match" if worst <= tol else "MISMATCH", tol, worst)
 
 
+class QuantityComparison:
+    """The result of compare_quantities: ok; compared (number of keys compared); differences
+    (one line per quantity that differs: its key, how many values, the first index by dimension
+    name); not_compared (keys on one side only that the schema expects there); missing (keys on
+    one side only that it does not: a failure)."""
+
+    def __init__(self):
+        self.compared = 0
+        self.differences, self.not_compared, self.missing = [], [], []
+
+    @property
+    def ok(self):
+        return not (self.differences or self.missing)
+
+
+def _first_difference(x, y, np):
+    """(number of differing values, index tuple of the first) of equal-shape arrays x, y; NaN
+    equals NaN, and a value of the wrong kind differs."""
+    if x.dtype.kind in "fc":
+        same = (x == y) | (np.isnan(x) & np.isnan(y))
+    else:
+        same = x == y
+    bad = ~np.asarray(same)
+    return int(bad.sum()), tuple(int(i) for i in np.argwhere(bad)[0])
+
+
+def compare_quantities(a, b, exact=True, expected_one_sided=()):
+    """Compare two dicts of rhtest.quantities.Quantity by value. The keys on both sides are
+    compared by dimension names (equal tuples), shape and values: exact=True demands
+    np.array_equal (NaN in the same places, exact equality of every value), a float exact is a
+    relative tolerance (largest absolute difference <= tol * largest |value| of the quantity).
+    Keys on one side only go to the not_compared list when they match one of the fnmatch
+    patterns expected_one_sided (the schema says that side only has them), else to missing,
+    which fails. Returns a QuantityComparison."""
+    import numpy as np
+    res = QuantityComparison()
+    for key in sorted(set(a) | set(b)):
+        if key not in a or key not in b:
+            side = "baseline" if key in a else "candidate"
+            if any(fnmatch.fnmatchcase(key, p) for p in expected_one_sided):
+                res.not_compared.append(key)
+            else:
+                res.missing.append("%s (only in the %s)" % (key, side))
+            continue
+        qa, qb = a[key], b[key]
+        res.compared += 1
+        if qa.dims != qb.dims:
+            res.differences.append("%s: dimensions differ: %s vs %s" % (key, qa.dims, qb.dims))
+            continue
+        x, y = np.asarray(qa.data), np.asarray(qb.data)
+        if x.shape != y.shape:
+            res.differences.append("%s: shape differs: %s vs %s" % (key, x.shape, y.shape))
+            continue
+        if x.dtype.kind in "fc" and not (exact is True) and x.dtype.kind == y.dtype.kind:
+            nan_a, nan_b = np.isnan(x), np.isnan(y)
+            if (nan_a != nan_b).any():
+                n, idx = _first_difference(nan_a, nan_b, np)
+                res.differences.append("%s: NaN in different places (%d values, first at %s)" % (
+                    key, n, _index_text(qa.dims, idx)))
+                continue
+            ok = ~nan_a
+            d = np.abs(x[ok] - y[ok])
+            peak = np.abs(x[ok]).max() if d.size else 0.0
+            if d.size and d.max() > float(exact) * peak:
+                where = np.argwhere(np.abs(np.where(nan_a, 0.0, x - y)) == d.max())[0]
+                res.differences.append("%s: largest difference %.3e (tolerance %.1e of the peak %.3e) at %s" % (
+                    key, d.max(), float(exact), peak, _index_text(qa.dims, tuple(int(i) for i in where))))
+            continue
+        if x.dtype.kind in "fc" and x.dtype.kind != y.dtype.kind:
+            res.differences.append("%s: types differ: %s vs %s" % (key, x.dtype, y.dtype))
+            continue
+        if not np.array_equal(x, y, equal_nan=x.dtype.kind in "fc"):
+            n, idx = _first_difference(x, y, np)
+            res.differences.append("%s: %d of %d values differ, first at %s: %r vs %r" % (
+                key, n, x.size, _index_text(qa.dims, idx), x[idx].item() if x.ndim else x.item(),
+                y[idx].item() if y.ndim else y.item()))
+    return res
+
+
+def _index_text(dims, idx):
+    return "[%s]" % ", ".join("%s=%d" % (d, i) for d, i in zip(dims, idx)) if idx else "(scalar)"
+
+
 def _scan(d):
     """({relative path: absolute path} of the regular files below d,
     {relative path: link target} of its symlinks, to files and to directories
@@ -203,8 +286,44 @@ def _scan(d):
     return files, links
 
 
+def _compare_values(base, cand, fb, fc, cross, matches, allow_missing, lines):
+    """The value comparison of the files of two run directories that rhtest.quantities reads
+    (compare_dirs by_value). Appends the problems to lines. Returns (files read, files without
+    a difference, files with one, quantities compared, a note for the summary)."""
+    try:
+        from . import quantities, schema
+        qa, ua = quantities.read_run_files(base)
+        qb, ub = quantities.read_run_files(cand)
+    except (ImportError, ValueError, NotImplementedError, OSError, struct.error) as e:
+        lines.append("comparison by value: %s: %s" % (type(e).__name__, e))
+        return set(), 0, 0, 0, ""
+    covered = (ua | ub)
+    if not cross:
+        # a file on one side only is the file-level comparison's (missing), not a quantity's
+        gone = {r for r in covered if (r in fb) != (r in fc)}
+        qa = {k: q for k, q in qa.items() if q.source not in gone}
+        qb = {k: q for k, q in qb.items() if q.source not in gone}
+    res = compare_quantities(qa, qb, exact=True,
+                             expected_one_sided=schema.one_sided_patterns() if cross else ())
+    bad = set()
+    for d in res.differences:
+        key = d.split(":")[0]
+        bad.add((qa.get(key) or qb[key]).source)
+        lines.append("differs by value: " + d)
+    for m in res.missing:
+        key = m.split(" ")[0]
+        src = (qa.get(key) or qb[key]).source
+        if matches(src, allow_missing):
+            continue
+        bad.add(src)
+        lines.append("missing quantity: " + m)
+    files = covered if cross else {r for r in covered if r in fb and r in fc}
+    note = "%d files by value: %d quantities, %d not compared" % (len(files), res.compared, len(res.not_compared))
+    return covered, len(files) - len(bad & files), len(bad & files), res.compared, note
+
+
 def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.out",),
-                 allow_missing_candidate=()):
+                 allow_missing_candidate=(), by_value=False):
     """Compare every regular file below the run directories base and cand byte
     for byte (run_tests.py --exact-all). exclude: file names (or glob patterns)
     of the run directory's top level, not looked at; the pattern is matched
@@ -222,9 +341,20 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
     counted, and a symlink on one side only, or with another target on the
     two sides, is a difference.
 
+    by_value (Q-97): the files that rhtest.quantities reads (the XDR and raw
+    outputs of a run: spectrum.out ... pops.XX.out, J.dat) are compared by
+    value, as quantities of the schema (compare_quantities, exact), not as
+    bytes; the other files (scratch files, text) as bytes. It is also what
+    happens when either directory has *.h5 files (HDF5 files, /provenance
+    ignored), and with files of the two formats (a keyword run's against a
+    TOML run's) the quantities that the schema says only one side has are
+    listed, not failed, and the files that only one side has are not missing.
+    Needs numpy.
+
     Returns (ok, summary, lines): summary "N files compared, N identical, N
     differing, N missing, N symlinks"; lines one entry per problem (name,
-    size each side, first differing offset)."""
+    size each side, first differing offset; for a quantity its key, the
+    number of values that differ and the first index by dimension name)."""
     def matches(rel, patterns):
         return any(fnmatch.fnmatchcase(rel, p) or fnmatch.fnmatchcase(os.path.basename(rel), p)
                    for p in patterns)
@@ -252,7 +382,17 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
                          "(baseline: %s, candidate: %s)" % (
                              r, "yes" if r in fb else "no", "yes" if r in fc else "no"))
     same = diff = missing = tolerated = 0
+    covered, nvalue, note = set(), 0, ""
+    h5b, h5c = any(k.endswith(".h5") for k in fb), any(k.endswith(".h5") for k in fc)
+    cross = h5b != h5c
+    if by_value or h5b or h5c:
+        covered, vsame, vdiff, nvalue, note = _compare_values(base, cand, fb, fc, cross, matches,
+                                                              allow_missing, lines)
+        same += vsame
+        diff += vdiff
     for rel in sorted(set(fb) | set(fc)):
+        if rel in covered and (cross or (rel in fb and rel in fc)):
+            continue        # compared by value
         if rel not in fb or rel not in fc:
             only = "baseline" if rel not in fc else "candidate"
             if matches(rel, allow_missing) or (only == "baseline" and matches(rel, allow_missing_candidate)):
@@ -295,6 +435,8 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
                 rel, lb.get(rel, "(none)"), lc.get(rel, "(none)")))
     summary = "%d files compared, %d identical, %d differing, %d missing, %d symlinks skipped" % (
         same + diff, same, diff, missing, nlink + ldiff)
+    if note:
+        summary += " (" + note + ")"
     if tolerated:
         summary += " (+%d one-sided, allowed)" % tolerated
     return not lines, summary, lines
