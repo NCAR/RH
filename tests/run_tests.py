@@ -178,6 +178,7 @@ def fail(message):
     sys.exit(1)
 
 
+H5_ALLOWANCE_MB = 6   # (see the peak memory check)
 MEMTOL_STORE = 1.15   # 2d/mem with the memory store: the factor on (baseline + background file)
 
 
@@ -763,6 +764,13 @@ class Suite:
             limit = (bm + bg) * factor
             note += ("; memory store: B = %.1f MB (the baseline's background.dat and PRD_*.dat) added to the baseline,"
                      " limit x%s" % (bg, factor))
+        # The HDF5 library costs a fixed amount of RSS when it first runs: H5open alone is about 4.3 MB
+        # (a standalone C test, Q-99), most of it code and tables, not data. A candidate that writes
+        # HDF5 files (a TOML run) against a baseline that writes none (a keyword run) gets 6 MB on
+        # top of the limit; the term disappears once both sides write HDF5.
+        if glob.glob(os.path.join(C, "*.h5")) and not glob.glob(os.path.join(B, "*.h5")):
+            limit += H5_ALLOWANCE_MB
+            note += "; HDF5 library allowance +%d MB" % H5_ALLOWANCE_MB
         text = "candidate %d MB vs baseline %d MB (%s)" % (cm, bm, note)
         self.record("PASS" if cm <= limit else "FAIL", "2d/mem peak memory", text, [B, C])
         self.check_memory("2d/mem", C, B)
