@@ -32,7 +32,7 @@
 #include "h5writers.h"
 #include <stdio.h>
 
-static int  handled;
+static int    handled;
 static herr_t myHandler(hid_t stack, void *data)
 {
 	(void) stack;
@@ -82,7 +82,7 @@ static void handlerIsKept(void)
 	CHECK(exists("test_h5out_a.h5.tmp"), "the file is kept as .tmp");
 	remove("test_h5out_a.h5.tmp");
 
-	out = NULL;
+	out    = NULL;
 	status = h5outOpen(rh, "test", "test_h5out_nodir/x.h5", "test", "plane_1d", &out);
 	CHECK(status != RH_OK, "open in a directory that is not there fails");
 	ClearError(rh);
@@ -103,7 +103,7 @@ static void handlerIsKept(void)
 
 static void dimensionIds(void)
 {
-	H5Out    *out = NULL;
+	H5Out    *out  = NULL;
 	double    v[2] = {1.0, 2.0};
 	rh_status status;
 	hid_t     f;
@@ -219,7 +219,7 @@ static void streamed(void)
 	}
 	h5outStreamClose(s);
 	CHECK(h5outClose(rh, "test", out) == RH_OK, "close");
-	f = H5Fopen("test_h5out_e.h5.tmp", H5F_ACC_RDONLY, H5P_DEFAULT);
+	f  = H5Fopen("test_h5out_e.h5.tmp", H5F_ACC_RDONLY, H5P_DEFAULT);
 	ds = (f >= 0) ? H5Dopen2(f, "g/data", H5P_DEFAULT) : -1;
 	CHECK(ds >= 0, "the dataset is there");
 	if (ds >= 0) {
