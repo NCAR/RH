@@ -202,6 +202,41 @@ void passiveBBCacheFree(PassiveBBCache *cache)
 	free(cache);
 }
 
+/* --- The window test of passive_bb, shared with passive_bb_flags -- */
+
+static bool_t passiveLineInWindow(const RHState *rh, const AtomicLine *line, double lambda)
+{
+	double dlambda = line->lambda0 * line->qwing * (rh->model->vmicro_char / CLIGHT);
+
+	return fabs(lambda - line->lambda0) <= dlambda;
+}
+
+/* --- Flag-only version of passive_bb: touches no shared state and
+	   does not look at the line cache. passive_bb never sets
+	   ispolarized. --                                 -------------- */
+
+flags passive_bb_flags(RHState *rh, double lambda)
+{
+	flags backgrflags;
+	int   m, kr;
+
+	backgrflags.hasline     = FALSE;
+	backgrflags.ispolarized = FALSE;
+
+	for (m = 0; m < rh->model->Natom; m++) {
+		const Atom *atom = rh->model->atoms + m;
+
+		if (atom->active) continue;
+		for (kr = 0; kr < atom->Nline; kr++) {
+			if (passiveLineInWindow(rh, atom->line + kr, lambda)) {
+				backgrflags.hasline = TRUE;
+				return backgrflags;
+			}
+		}
+	}
+	return backgrflags;
+}
+
 rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspect, int mu,
 					 bool_t to_obs, double *chi, double *eta, double *chip, flags *result)
 {
@@ -213,7 +248,7 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 
 	bool_t add_to_list;
 	int    i, j, entry;
-	double dlambda, phi, v, twohnu3_c2, hc, fourPI, hc_4PI,
+	double phi, v, twohnu3_c2, hc, fourPI, hc_4PI,
 		gij, Vij, **n;
 	Atom       *atom;
 	AtomicLine *line;
@@ -266,13 +301,11 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 			n = (ast->n != ast->nstar) ? ast->n : ast->nstar;
 
 			for (kr = 0; kr < atom->Nline; kr++) {
-				line    = atom->line + kr;
-				i       = line->i;
-				j       = line->j;
-				dlambda = line->lambda0 *
-						  line->qwing * (rh->model->vmicro_char / CLIGHT);
+				line = atom->line + kr;
+				i    = line->i;
+				j    = line->j;
 
-				if (fabs(lambda - line->lambda0) <= dlambda) {
+				if (passiveLineInWindow(rh, line, lambda)) {
 					backgrflags.hasline                                = TRUE;
 					rh->solver->background.backgrflags[nspect].hasline = TRUE;
 

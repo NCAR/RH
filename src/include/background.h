@@ -171,6 +171,7 @@ RHStore               *backgroundEnsureStore(RHState *rh);
 rh_status              backgroundNoStore(RHState *rh, const char *who);
 RH_NODISCARD rh_status readBackground(RHState *rh, int nspect, int mu, bool_t top_to_bottom);
 int                    backgroundRecords(RHState *rh, int nspect);
+RH_NODISCARD rh_status backgroundFlagsPrepass(RHState *rh, flags *out);
 RH_NODISCARD rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 									   double *chi_c, double *eta_c, double *sca_c,
 									   double *chip_c, int *Nwritten);

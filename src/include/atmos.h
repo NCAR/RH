@@ -114,6 +114,15 @@ RH_NODISCARD rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lam
 flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 				  double *chi, double *eta, double *scatt, double *chip);
 
+/* --- Flag-only entry points (Q-98): the flags the corresponding
+	   opacity routine would return at this wavelength, without any
+	   profile work. They share the window tests with the routines
+	   (hasline and ispolarized depend on the wavelength only). -- ---- */
+
+flags                  rlk_flags(RHState *rh, double lambda);
+flags                  passive_bb_flags(RHState *rh, double lambda);
+RH_NODISCARD rh_status MolecularFlags(RHState *rh, double lambda, flags *result);
+
 RH_NODISCARD rh_status molecularZeeman(RHState *rh);
 
 RH_NODISCARD rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu,

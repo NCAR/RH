@@ -160,6 +160,7 @@ typedef struct {
 	double             *lambda_fudge, **fudge, *thomson;
 	Atom               *He;
 	atomic_llong        backgrrecno;
+	const flags        *prepass; /* flags of every wavelength (Q-98 A) */
 } BackgroundJob;
 
 static BackgroundScratch *backgroundScratchCreate(RHState *rh)
@@ -253,6 +254,63 @@ static rh_status reserveRecords(RHState *rh, BackgroundJob *job, int nspect, int
 	*first = (int) recno;
 	return RH_OK;
 }
+
+/* ------- begin -------------------------- backgroundFlagsPrepass.c  */
+
+/* --- The flags hasline and ispolarized of every wavelength, before
+	   the background is computed (Q-98). Both depend on the wavelength
+	   alone, never on the direction: the window tests of passive_bb,
+	   rlk_opacity and MolecularOpacity are unshifted and set the flags
+	   before any profile work (evidence/bg-latch). The flag-only entry
+	   points (passive_bb_flags, rlk_flags, MolecularFlags) share those
+	   tests with the routines, and the flags are combined here as in
+	   backgroundRange: in the static unpolarized case ispolarized is
+	   never set (no Stokes, not moving). With these the number of
+	   records of every wavelength, and so every record offset, is known
+	   in advance (a prefix sum over the blocks). --   -------------- */
+
+static void flagsRange(RHState *rh, int begin, int end, int nt, void *arg)
+{
+	flags *out = (flags *) arg;
+	int    nspect;
+	bool_t angular = rh->atmos->moving || rh->atmos->Stokes;
+
+	(void) nt;
+	for (nspect = begin; nspect < end; nspect++) {
+		double wavelength = rh->model->spectrum.lambda[nspect];
+		flags  f, c;
+
+		f.hasline     = FALSE;
+		f.ispolarized = FALSE;
+
+		if (rh->options->input.allow_passive_bb) {
+			c = passive_bb_flags(rh, wavelength);
+			if (c.hasline) f.hasline = TRUE;
+			if (c.hasline && angular && c.ispolarized) f.ispolarized = TRUE;
+		}
+		if (rh->model->Nrlk > 0) {
+			c = rlk_flags(rh, wavelength);
+			if (c.hasline) f.hasline = TRUE;
+			if (c.hasline && angular && c.ispolarized) f.ispolarized = TRUE;
+		}
+		if (MolecularFlags(rh, wavelength, &c) != RH_OK) return;
+		if (c.hasline) f.hasline = TRUE;
+		if (c.hasline && angular && c.ispolarized) f.ispolarized = TRUE;
+
+		out[nspect] = f;
+	}
+}
+
+rh_status backgroundFlagsPrepass(RHState *rh, flags *out)
+{
+	int Nworker = (rh->run.Nthreads > 1) ? rh->run.Nthreads : 1;
+	int chunk   = rh->model->spectrum.Nspect / (8 * Nworker);
+
+	if (chunk > 32) chunk = 32;
+	if (chunk < 1) chunk = 1;
+	return parallelForDynamic(rh, rh->model->spectrum.Nspect, chunk, Nworker, flagsRange, out);
+}
+/* ------- end ---------------------------- backgroundFlagsPrepass.c  */
 
 static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 {
@@ -599,6 +657,13 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 			RH_ASSERT(rh, Nwrite == backgroundRecords(rh, nspect), routineName,
 					  "Reserved and written number of records differ");
 		}
+		/* --- The flags found by the computation are the ones of the
+			   pre-pass (Q-98): the record offsets rest on them -- ---- */
+
+		RH_ASSERT(rh,
+				  rh->solver->background.backgrflags[nspect].hasline == job->prepass[nspect].hasline &&
+					  rh->solver->background.backgrflags[nspect].ispolarized == job->prepass[nspect].ispolarized,
+				  routineName, "Flags of wavelength %d differ between the pre-pass and the computation", nspect);
 	}
 }
 /* ------- end ---------------------------- backgroundRange.c ------- */
@@ -721,6 +786,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	BackgroundJob     job;
 	rh_status         result = RH_OK;
 	RHStore          *st;
+	flags            *prepass = NULL;
 
 	/* --- The opacities, emissivities and scattering of the background
 		   at every wavelength, from the current ne, LTE populations and
@@ -877,6 +943,14 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	if (chunk > 32) chunk = 32;
 	if (chunk < 1) chunk = 1;
 
+	/* --- The flags of every wavelength, before any background is
+		   computed (Q-98 stage A); backgroundRange checks that the
+		   computation finds the same --                  -------------- */
+
+	prepass = (flags *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(flags));
+	RH_TRY_GOTO(result, failed, backgroundFlagsPrepass(rh, prepass));
+	job.prepass = prepass;
+
 	job.scratch      = (BackgroundScratch **) mallocOrAbort(Nworker * sizeof(BackgroundScratch *));
 	job.do_fudge     = do_fudge;
 	job.Nfudge       = Nfudge;
@@ -924,6 +998,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	for (n = 0; n < Nworker; n++) backgroundScratchFree(rh, job.scratch[n]);
 	free(job.scratch);
 	free(thomson);
+	free(prepass);
 
 	/* --- The formal solutions read the records from the store's
 		   memory where it has them (the file through a mapping, P-18) */
@@ -946,6 +1021,7 @@ failed:
 		free(job.scratch);
 	}
 	free(thomson);
+	free(prepass);
 	closeBackgroundFile(rh);
 	return result;
 }
