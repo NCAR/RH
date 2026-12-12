@@ -1293,7 +1293,7 @@ steps; S-5 decides with numbers whether the envelope of Zhang,
 O'Donoghue & Boyd (2020) replaces it (Safeguards, above; after S-5 this
 is S-12).
 
-Delay scan (2026-11-09; the map G of the references, 1 thread, each run to
+Delay scan (2026-11-09; `ANDERSON_DEPTH` 5, the default then; the map G of the references, 1 thread, each run to
 `ITER_LIMIT` 10⁻⁷, the evaluation at which it would have stopped for each
 looser limit read from its change history). G evaluations for
 `ANDERSON_DELAY` = 2 / 5 / 10:
