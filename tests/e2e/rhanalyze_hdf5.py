@@ -52,7 +52,7 @@ sys.dont_write_bytecode = True
 
 import rhanalyze  # noqa: E402
 
-PROGRAM = {"1d": a.rhf1d, "1d_nofield": a.rhf1d, "1d_co": a.rhf1d, "2d": a.rhsc2d, "3d_run": a.rhsc3d}
+PROGRAM = {"1d": a.rhf1d, "1d_nofield": a.rhf1d, "1d_co": a.rhf1d, "1d_fixed": a.rhf1d, "1d_h6": a.rhf1d, "2d": a.rhsc2d, "3d_run": a.rhsc3d}
 RAY_PROGRAM = {"1d": a.solveray1d, "1d_nofield": a.solveray1d, "1d_co": a.solveray1d, "2d": a.solveray2d}
 # the rays of the cases: (direction as ray.input has it, the indices of the wavelengths of chi and S)
 RAYS = {"1d_nofield": [("0.5", [10, 100]), ("0.8", [10, 100, 200])],
@@ -173,12 +173,17 @@ def compare_runs(label, x, h):
     # atoms: the active atoms, matched by ID (both lists are in the order of the IDs; the XDR one by file name)
     c.keyed(f"{label}.atoms", x.atoms, h.atoms, lambda o: o.atomID)
     c.value(f"{label}.Natom", x.Natom, h.Natom)
-    for o in h.atoms:
-        # (D9) fixed: filled on the HDF5 side, as the transitions that the XDR side has in transition after
-        # the lines and the continua
-        c.value(f"{label}.atoms[{o.atomID}].fixed", o.transition[o.Nline + o.Ncont:], o.fixed)
+    for xa in x.atoms:
+        # (D9) fixed: the XDR reader leaves atoms.fixed empty and has the fixed transitions in transition after the
+        # lines and the continua; the HDF5 reader's fixed list is compared with those of the XDR side
+        ha = [o for o in h.atoms if o.atomID == xa.atomID][0]
+        c.value(f"{label}.atoms[{xa.atomID}].fixed", xa.transition[xa.Nline + xa.Ncont:], ha.fixed)
+        c.value(f"{label}.atoms[{xa.atomID}].fixed (the XDR fixed list is empty, D9)", [], xa.fixed)
+    c.value(f"{label}.molecule order", [m.ID for m in x.atmos.molecules], [m.ID for m in h.atmos.molecules])
+    common = [os.path.basename(r.filename) for r in x.rays]
+    c.value(f"{label}.ray order of those the XDR glob finds", common, [o.name for o in h.rays if o.name in common])
 
-    # rays: those the XDR glob finds (D9: spectrum_?.??* misses the 1-D mu05 name and negative mu, as
+    # rays: those the XDR glob finds (D9: spectrum_?.??* misses the names with a negative mu, as
     # spectrum_-0.50_0.50), matched by file name; the HDF5 side holds all of them
     c.keyed(f"{label}.rays", x.rays, [o for o in h.rays if o.name in {os.path.basename(r.filename) for r in x.rays}],
             lambda o: getattr(o, "name", None) or os.path.basename(o.filename))
@@ -248,17 +253,34 @@ def co_active_edit(d):
         f.write(text.replace(old, "co_small.molecule  ACTIVE  LTE_POPULATIONS"))
 
 
-def case_pair(case, label, rays=False, co=False):
-    """The keyword run and its TOML twin; their directories"""
+def edit_atoms(d, edits):
+    """edits (old, new) of atoms.input of the run directory d"""
+    path = os.path.join(d, "atoms.input")
+    with open(path) as f:
+        text = f.read()
+    for old, new in edits:
+        assert text.count(old) == 1, f"{old!r} not in atoms.input"
+        text = text.replace(old, new)
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def case_pair(case, label, rays=False, co=False, atoms_edits=()):
+    """The keyword run and its TOML twin; their directories. With co (an active CO) or atoms_edits (changes of
+    atoms.input) the base is the 1-D case without a field, and the TOML twin is the conversion of the keyword file
+    (`rh --convert`)"""
     t0 = time.time()
-    if co:
-        # the keyword run with an active CO; the TOML twin is its conversion (`rh --convert`)
-        dk = tomlcases.setup(work, f"{label}_kw", "1d_nofield", "legacy")
-        co_active_edit(dk)
+    if co or atoms_edits:
+        def keyword_dir(name):
+            d = tomlcases.setup(work, f"{label}_{name}", "1d_nofield", "legacy")
+            if co:
+                co_active_edit(d)
+            edit_atoms(d, atoms_edits)
+            return d
+        dk = keyword_dir("kw")
         r = execute(PROGRAM[case], dk, args=("-i", "keyword.input"), timeout=900)
         ck.check(r.returncode in RAN, f"{label}: the keyword run completes", f"(status {r.returncode})\n{r.tail(15)}")
-        dt = tomlcases.setup(work, f"{label}_toml", "1d_nofield", "legacy")  # (the files of the same run)
-        co_active_edit(dt)
+        dt = keyword_dir("toml")  # (the files of the same run)
         with open(os.path.join(dt, "converted.toml"), "wb") as out, open(os.path.join(dt, "convert.log"), "wb") as err:
             rc = subprocess.call(argv(PROGRAM[case], "--convert"), cwd=dt, stdout=out, stderr=err)
         ck.check(rc == 0, f"{label}: rh --convert of the keyword file", f"(status {rc})")
@@ -319,8 +341,9 @@ def wavelengths_for_opacity(x):
     nowave = [w for w in range(x.spectrum.Nspect) if (rec[w * Nrays] if per_ray else rec[w]) == -1]
     chosen = [picks[0], picks[len(picks) // 2], picks[-1]] + nowave[:1] + [x.spectrum.Nspect - 1]
     pairs = []
+    cycle = sorted({0, min(1, Nrays - 1), Nrays // 2, Nrays - 1})      # first, second, a middle and the last ray
     for k, w in enumerate(chosen):
-        pairs.append((w, min(k % 2, Nrays - 1)))
+        pairs.append((w, cycle[k % len(cycle)]))
     return pairs
 
 
@@ -337,12 +360,13 @@ def check_case(label, dk, dt, case, expect_rays=None, expect_active=("CA",)):
     ck.check(sorted(o.atomID for o in h.atoms) == sorted(expect_active), f"{label}: the active atoms are {expect_active}",
              str([o.atomID for o in h.atoms]))
     ck.check(hasattr(h, "passive_atoms") and "H" in [o.atomID for o in h.passive_atoms]
-             and all(o.active == 0 for o in h.passive_atoms), f"{label}: passive_atoms has hydrogen and the passive atoms")
+             and all(o.active == (o.atomID in expect_active) for o in h.passive_atoms),
+             f"{label}: passive_atoms has hydrogen and the other atoms, with their active flags (hydrogen is always there)")
     ck.check(h.provenance["root"]["rh_file"] == "result" and "config_toml" in h.provenance["provenance"],
              f"{label}: provenance has the root attributes and the configuration")
     if expect_rays is not None:
         names = sorted(o.name for o in h.rays)
-        ck.check(names == sorted(expect_rays), f"{label}: the HDF5 object has the rays {expect_rays} (the XDR glob finds {[os.path.basename(o.filename) for o in x.rays]})", str(names))
+        ck.check(names == expect_rays, f"{label}: the HDF5 object has the rays {expect_rays}, in the order of the run (the XDR glob finds {[os.path.basename(o.filename) for o in x.rays]})", str(names))
     # the wavelengths: air with vacuum_to_air, and the vacuum ones too
     ck.check(h.spectrum.vacuum_to_air == x.spectrum.vacuum_to_air
              and (np.any(h.spectrum.waves_vacuum > h.spectrum.waves) if h.spectrum.vacuum_to_air
@@ -378,6 +402,15 @@ for mu, _ in RAYS["2d"]:
 dk, dt = case_pair("2d", "2d", rays=True)
 x, h = check_case("2d", dk, dt, "2d", expect_rays=names2d)
 # (D9) the XDR glob spectrum_?.??* misses spectrum_-0.50_0.50: it finds one of the two rays of the 2-D case
+# the order of the run comes from the configuration: with the entries reversed the rays come reversed
+with rhanalyze.rhh5.open_h5(os.path.join(dt, "rays.h5")) as yf, rhanalyze.rhh5.open_h5(os.path.join(dt, "result.h5")) as rf:
+    groups = {k: yf[k] for k in yf if hasattr(yf[k], "keys") and "I" in yf[k]}
+    cfg = rhanalyze.rhh5.run_config(rf)
+    ck.check(cfg is not None and rhanalyze.rhh5.order_rays(groups, cfg) == names2d,
+             "2d: rhh5.order_rays follows [[output.rays]] of the configuration (tomllib)", str(cfg is None))
+    cfg["output"]["rays"] = cfg["output"]["rays"][::-1]
+    ck.check(rhanalyze.rhh5.order_rays(groups, cfg) == names2d[::-1], "2d: with the entries reversed the rays are reversed")
+    ck.check(rhanalyze.rhh5.order_rays(groups, None) == sorted(names2d), "2d: without a configuration the rays are sorted by name")
 ck.check(len(x.rays) == 1 and h.Nray == 2, "2d: the XDR glob finds one of the two rays (D9), the HDF5 reader both",
          f"{len(x.rays)} and {h.Nray}")
 
@@ -386,6 +419,17 @@ x, h = check_case("1d_co", dk, dt, "1d_co")
 active = [m for m in h.atmos.molecules if m.Nv > 0]
 ck.check([m.ID for m in active] == ["CO"] and hasattr(active[0], "nv") and hasattr(active[0], "EvJ"),
          "1d_co: the active molecule CO has EvJ, nv and nvstar")
+
+dk, dt = case_pair("1d_fixed", "1d_fixed", atoms_edits=[("CaII.atom  ACTIVE  ZERO_RADIATION", "CaII_fixed.atom  ACTIVE  ZERO_RADIATION")])
+x, h = check_case("1d_fixed", dk, dt, "1d_fixed")
+ck.check(x.atoms[0].Nfixed > 0 and h.atoms[0].Nfixed == x.atoms[0].Nfixed and len(h.atoms[0].fixed) == h.atoms[0].Nfixed,
+         "1d_fixed: the active atom has fixed transitions")
+
+# H_6 active: hydrogenic continua, and an active atom that is not Ca II (two active atoms, ordered as their file names)
+dk, dt = case_pair("1d_h6", "1d_h6", atoms_edits=[("H_6.atom  PASSIVE  LTE_POPULATIONS", "H_6.atom  ACTIVE  ZERO_RADIATION")])
+x, h = check_case("1d_h6", dk, dt, "1d_h6", expect_active=("CA", "H"))
+ck.check(any(t.shape == "HYDROGENIC" for o in h.atoms if o.atomID == "H" for t in o.transition),
+         "1d_h6: the active hydrogen has hydrogenic continua")
 
 if with_3d:
     dk, dt = case_pair("3d_run", "3d")
@@ -405,6 +449,20 @@ for what, fn in (("format='hdf5' on a keyword run", lambda: rhanalyze.rhout(dk, 
     except (FileNotFoundError, ValueError) as e:
         ck.check(True, f"{what} is an error ({type(e).__name__})")
 
+# opacity.read of runs whose files lack what it reads (h5py-edited copies): errors that name the file and the key
+for what, fname, group, key in (("the active-set opacity", "diagnostics.h5", "opacity", "output.opacity"),
+                                ("J", "state.h5", "radiation", "output.j")):
+    d = fresh_dir(work, "no_" + group, create=False)
+    shutil.copytree(dt, d)
+    with h5py.File(os.path.join(d, fname), "r+") as f:
+        del f[group]
+    o = rhanalyze.rhout(d)
+    try:
+        o.opacity.read(0, 0)
+        ck.check(False, f"opacity.read without {what} is an error", "no error")
+    except FileNotFoundError as e:
+        ck.check(fname in str(e) and key in str(e), f"opacity.read without {what} is a FileNotFoundError that names {fname} and {key}", str(e))
+
 # the names of the files: a result file that is not there, "none" for the optional ones, the files of another name
 ndir = fresh_dir(work, "names", create=False)
 shutil.copytree(dt, ndir)
@@ -423,7 +481,12 @@ try:
 except FileNotFoundError:
     ck.check(True, "a result_file that is not there is an error (FileNotFoundError)")
 o = rhanalyze.rhout(ndir, result_file="res.h5", diagnostics_file="none", rays_file="none")
-ck.check(not hasattr(o.opacity, "backgrflags") and not hasattr(o, "passive_atoms") and o.Nray == 0 and len(o.atoms) == 1,
+try:
+    rhanalyze.rhout(work.join("runs", "empty_dir_none"), result_file="none")
+    ck.check(False, "format='auto' with result_file='none' and no XDR files is an error", "no error")
+except FileNotFoundError as e:
+    ck.check("input.out" in str(e) and "none" in str(e), "format='auto' with result_file='none' and no XDR files says what it looked for", str(e))
+ck.check(not hasattr(o.opacity, "backgrflags") and not hasattr(o, "passive_atoms") and o.Nray == 0 and len(o.atoms) == len(h.atoms),
          "without diagnostics.h5 and rays.h5: no backgrflags, no passive_atoms, no rays; the atoms are there")
 try:
     o.opacity.read(0, 0)

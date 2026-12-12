@@ -343,7 +343,7 @@ ray file by value.
 `rhanalyze.rhout(rhdir='.', format='auto')` (`python/rhanalyze`, Python 3.10 or later, numpy; h5py for the HDF5 files)
 reads a run into the objects `inputs`, `geometry`, `atmos`, `spectrum`, `rays`, `atoms` and `opacity`. `format` is
 `'hdf5'` (the files above), `'xdr'` (the XDR files of a keyword-file run) or `'auto'`: HDF5 when `<rhdir>/result.h5`
-exists, XDR otherwise; `out.format` says which was read. The HDF5 objects have the attributes, shapes and axis order of
+exists, XDR otherwise; `out.format` says which was read. With `result.h5` present `auto` reads HDF5 and needs h5py: it does not fall back to XDR, so a directory that has both (a Q-99-era run) is read as HDF5, and `format='xdr'` reads its XDR files. The HDF5 objects have the attributes, shapes and axis order of
 the XDR objects: an array has the axes of its dataset in reverse order (`I` is `[Nrays, Nspect]` in 1-D, `[Nx, Nrays,
 Nspect]` in 2-D; `nH` is `[Ndep, NHydr]`), `spectrum.waves` and the `lambda0` of the atoms are air wavelengths when the run
 had `vacuum_to_air` (as the XDR files), and `rhout(...).opacity.read(waveno, rayno)` takes one record from
@@ -353,7 +353,7 @@ files other than the defaults: `result_file=`, `state_file=`, `diagnostics_file=
 `provenance`, `passive_atoms`, `spectrum.waves_vacuum`, `spectrum.J20` and `Jgas`, and the 3-D `geometry.x` and `y`; only
 the XDR objects have `big_endian`, `AngleSet` and the record tables of `opacity` (`bg_recno`, `as_recno`, ...). The
 docstring of the package lists them all. `tests/e2e/rhanalyze_hdf5.py` reads a keyword run and its TOML twin and compares
-every attribute exactly.
+every attribute exactly (but `lambda0` of the atoms' transitions, air wavelengths that the reader converts: `rtol` 1e-13, observed bit-identical). The molecules and the rays are in the order of the run (from the configuration in `/provenance`, Python 3.11 or later), else sorted by name.
 
 ## Decisions made in Q-99
 

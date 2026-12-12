@@ -68,7 +68,7 @@ class opacity:
         if diag is None or not os.path.isfile(diag):
             raise FileNotFoundError("diagnostics.h5 not found in {0}: the opacity records need a run with "
                                     "output.background (and output.opacity for the active "
-                                    "transitions)".format(self.rhdir))
+                                    "transitions, output.j for J)".format(self.rhdir))
 
         if waveno >= self.spectrum.Nspect:
             print("waveno {0} >= "
@@ -95,17 +95,19 @@ class opacity:
 
             # --- Active set: the record of the wavelength (and ray) of the table, -1 for none ---
 
-            if "opacity" in f:
-                op = f["opacity"]
-                record = op["record"]
-                index = (waveno, rayno) if record.ndim == 2 else (waveno,)
-                rec = int(record[index])
-                if rec != -1:
-                    self.chi_as = space(op["chi"][rec])
-                    self.eta_as = space(op["eta"][rec])
-                else:
-                    self.chi_as = np.zeros(shape, dtype='float')
-                    self.eta_as = np.zeros(shape, dtype='float')
+            if "opacity" not in f:
+                raise FileNotFoundError("{0}: no opacity records of the active transitions (group opacity): "
+                                        "run with output.opacity".format(diag))
+            op = f["opacity"]
+            record = op["record"]
+            index = (waveno, rayno) if record.ndim == 2 else (waveno,)
+            rec = int(record[index])
+            if rec != -1:
+                self.chi_as = space(op["chi"][rec])
+                self.eta_as = space(op["eta"][rec])
+            else:
+                self.chi_as = np.zeros(shape, dtype='float')
+                self.eta_as = np.zeros(shape, dtype='float')
 
             # --- Background: [lambda, ray, to_obs, space] when it depends on the direction; the XDR
             #     path reads the record of the upward ray (to_obs = 1) ---
@@ -119,10 +121,12 @@ class opacity:
 
         # --- J of state.h5 ---
 
-        if self.state_file is not None and os.path.isfile(self.state_file):
-            with rhh5.open_h5(self.state_file) as f:
-                if "radiation" in f and "J" in f["radiation"]:
-                    self.J = space(f["radiation/J"][waveno])
+        if self.state_file is None or not os.path.isfile(self.state_file):
+            raise FileNotFoundError("state.h5 not found in {0}: J is read from it (output.j)".format(self.rhdir))
+        with rhh5.open_h5(self.state_file) as f:
+            if "radiation" not in f or "J" not in f["radiation"]:
+                raise FileNotFoundError("{0}: no radiation/J: run with output.j".format(self.state_file))
+            self.J = space(f["radiation/J"][waveno])
 
     def read_BRS(self):
 

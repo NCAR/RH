@@ -6,14 +6,18 @@ Main class definition for rhanalyze
 reads the output of a run of RH into the objects inputs, geometry, atmos, spectrum, rays, atoms and opacity.
 format is 'hdf5' (result.h5 and the other HDF5 files of a TOML run, docs/OUTPUT.md; needs h5py), 'xdr' (the XDR
 files of a keyword-file run), or 'auto': hdf5 when <rhdir>/result.h5 exists, xdr otherwise. out.format says which
-was read. The objects have the same attributes, shapes and axis order whichever the format, with these
+was read. With 'auto' and result.h5 present the HDF5 path is taken and needs h5py: there is no fallback to XDR when
+h5py is missing, and a directory with both (a Q-99-era run) is read as HDF5; pass format='xdr' to read its XDR files. The
+objects have the same attributes, shapes and axis order whichever the format, with these
 exceptions.
 
 Names of the files (HDF5): result_file, state_file, diagnostics_file and rays_file (relative to rhdir; "none":
 no file) override result.h5, state.h5, diagnostics.h5 and rays.h5, as the keys of [output] do. A file that a
 run did not write (state.h5 is in every TOML run; diagnostics.h5 and rays.h5 are opt-in) leaves its attributes
-absent: no atoms, molecules and Hminus without state.h5; no backgrflags and no opacity.read() without
-diagnostics.h5; no rays without rays.h5.
+absent: no atoms, molecules and Hminus without state.h5; no backgrflags without diagnostics.h5; no rays without
+rays.h5. opacity.read() raises FileNotFoundError, naming the file and the key that writes what is missing, without
+diagnostics.h5 (output.background), without its group opacity (output.opacity) and without state.h5 or its radiation/J
+(output.j), as the XDR path does for a missing file.
 
 Only with format 'hdf5':
     out.provenance            dict: 'root' the root attributes of result.h5, 'provenance' the group
@@ -28,8 +32,10 @@ Only with format 'hdf5':
     atoms[i].fixed            filled (the XDR reader leaves it empty; the fixed transitions are also, as for
                               XDR, in atoms[i].transition after the lines and continua)
 Not set with 'hdf5' (XDR only): inputs.big_endian, geometry.AngleSet, opacity.bg_recno, bg_bytes, bg_etaexp,
-bg_layout and as_recno. The molecules, passive atoms and rays are in the order of their names (the files
-do not hold the order of the run). opacity.read() gives chi_as, eta_as, chi_c, eta_c, scatt and J shaped in
+bg_layout and as_recno. The files do not hold the order of the molecules and rays of the run, but /provenance
+holds the configuration: the molecules are in the order of [species] molecules (matched to the IDs by the stem of the
+file name, see rhh5.order_molecules) and the rays in that of [[output.rays]] (Python 3.11 or later, for tomllib), else
+in the order of their names; the passive atoms are in the order of their names. opacity.read() gives chi_as, eta_as, chi_c, eta_c, scatt and J shaped in
 space like the other arrays ([Nx, Nz], [Nx, Ny, Nz]); the XDR path leaves them flat.
 """
 import os
@@ -64,9 +70,15 @@ class rhout:
 
         result = rhh5.file_path(rhdir, result_file if result_file is not None else "result.h5")
         if format == 'auto':
-            format = 'hdf5' if result is not None and os.path.exists(result) else 'xdr'
-            if format == 'xdr' and given:
+            if result is not None and os.path.exists(result):
+                format = 'hdf5'
+            elif result is not None and given:
                 raise FileNotFoundError("rhout: no result file {0}".format(result))
+            else:
+                format = 'xdr'
+                if not os.path.exists(os.path.join(rhdir, "input.out")):
+                    raise FileNotFoundError("rhout: format 'auto' found no result file ({0}) and no XDR file {1}".format(
+                        result if result is not None else "result_file is 'none'", os.path.join(rhdir, "input.out")))
 
         self.format = format
         if format == 'hdf5':
@@ -138,15 +150,16 @@ class rhout:
 
             self.inputs   = rhinputs.inputs.from_hdf5(rf, filename=result)
             self.geometry = rhgeometry.geometry.from_hdf5(rf, filename=result)
+            config = rhh5.run_config(rf)
             self.atmos    = rhatmos.atmos.from_hdf5(self.geometry, rf, sf, filename=result,
-                                                    molfile=state or result)
+                                                    molfile=state or result, config=config)
             self.spectrum = rhspectrum.spectrum.from_hdf5(rf, sf, filename=result)
 
             self.rays = []
             if yf is not None:
-                for name in sorted(yf):
-                    if hasattr(yf[name], "keys") and "I" in yf[name]:
-                        self.rays.append(rhspectrum.rays.from_hdf5(self.geometry, yf[name], filename=rays))
+                groups = {name: yf[name] for name in yf if hasattr(yf[name], "keys") and "I" in yf[name]}
+                for name in rhh5.order_rays(groups, config):
+                    self.rays.append(rhspectrum.rays.from_hdf5(self.geometry, groups[name], filename=rays))
             self.Nray = len(self.rays)
 
             vacuum_to_air = bool(self.spectrum.vacuum_to_air)

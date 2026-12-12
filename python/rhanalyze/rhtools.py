@@ -605,9 +605,11 @@ def rh_vacuum_to_air(lambda_vac, limit=200.0):
     stay. Not the formula of vacuum_to_air() above; the XDR files of a vacuum_to_air = TRUE run hold the
     values of this one (wavelengths of the spectrum, and lambda0 of the transitions of the atoms)."""
     lam = np.asarray(lambda_vac, dtype=float)
-    sqwave = 1.0 / (lam * lam)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        sqwave = 1.0 / (lam * lam)
     reduction = 1.0 + 2.735182E-4 + (1.314182 + 2.76249E+4 * sqwave) * sqwave
-    air = np.where(lam >= limit, lam / reduction, lam)
+    with np.errstate(invalid='ignore', divide='ignore'):   # (the branch not taken may divide by zero)
+        air = np.where(lam >= limit, lam / reduction, lam)
     return float(air) if air.ndim == 0 else air
 
 

@@ -196,10 +196,11 @@ class atmos:
 
 
     @classmethod
-    def from_hdf5(cls, geometry, rf, sf=None, filename='result.h5', molfile='state.h5'):
+    def from_hdf5(cls, geometry, rf, sf=None, filename='result.h5', molfile='state.h5', config=None):
         """The atmosphere from result.h5 (rf) and, for the molecules, state.h5 (sf, or None: then no
         Nmolecule, molecules and Hminus); open h5py files. stokes is True when the file has the magnetic
-        field. The molecules are in the order of their IDs (the files do not hold the order of the run)."""
+        field. The molecules are in the order of [species] molecules of the configuration in /provenance (config, a
+        dict) as far as rhh5.order_molecules can match it, else in the order of their IDs."""
         self = cls.__new__(cls)
         self.filename = filename
         self.molfile  = molfile
@@ -229,8 +230,8 @@ class atmos:
 
         if sf is not None:
             mols = sf["molecules"]
-            self.molecules = [molecule.from_hdf5(mols[k], self.rhdir)
-                              for k in sorted(mols) if hasattr(mols[k], "keys")]
+            ids = [k for k in mols if hasattr(mols[k], "keys")]
+            self.molecules = [molecule.from_hdf5(mols[k], self.rhdir) for k in rhh5.order_molecules(ids, config)]
             self.Nmolecule = len(self.molecules)
             self.Hminus    = rhh5.rev(mols["nHmin"])
         return self

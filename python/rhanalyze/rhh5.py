@@ -27,8 +27,9 @@ def import_h5py():
 
 
 def open_h5(path):
-    """path opened for reading."""
-    return import_h5py().File(path, "r")
+    """path opened for reading. Without file locking (locking=False): this is a read-only analysis reader, and
+    locking fails on NFS and while a run is still writing the file."""
+    return import_h5py().File(path, "r", locking=False)
 
 
 def text(x):
@@ -114,3 +115,63 @@ def file_path(rhdir, name):
     if name is None or name == "none":
         return None
     return os.path.join(rhdir, name)
+
+
+def run_config(rf):
+    """The configuration of the run, from /provenance@config_toml of result.h5 (rf), as a dict; None when it is
+    missing or does not parse, or when tomllib (Python 3.11) is not there."""
+    try:
+        import tomllib
+        return tomllib.loads(text(rf["provenance"].attrs["config_toml"]))
+    except Exception:
+        return None
+
+
+def order_molecules(ids, config):
+    """The molecule IDs in the order of [species] molecules of the configuration, which is the order of
+    molecules.out. An entry names a file, not an ID: it is matched by the stem of the file name (H2+.molecule is
+    H2+, case ignored); at most one entry left over (an active molecule has a file of its own name, like
+    co_small.molecule) is matched with at most one ID left over. Anything else (no configuration, entries
+    that do not match, none or several left over): the IDs sorted by name."""
+    ids = list(ids)
+    try:
+        stems = [os.path.splitext(os.path.basename(m["file"]))[0] for m in config["species"]["molecules"]]
+    except Exception:
+        return sorted(ids)
+    if len(stems) != len(ids):
+        return sorted(ids)
+    upper = {i.upper(): i for i in ids}
+    order = [upper.get(st.upper()) for st in stems]
+    unmatched = [k for k, o in enumerate(order) if o is None]
+    left = [i for i in ids if i not in order]
+    if len(set(o for o in order if o)) != len(ids) - len(unmatched):
+        return sorted(ids)
+    if len(unmatched) == 1 and len(left) == 1:
+        order[unmatched[0]] = left[0]
+    elif unmatched:
+        return sorted(ids)
+    return order
+
+
+def order_rays(groups, config):
+    """The ray groups (open h5py groups of rays.h5, as {name: group}) in the order of the [[output.rays]] entries
+    of the configuration: by the name of the entry, else by its direction (mux, muy, muz as given, compared with the
+    attributes of the group). Anything that does not match one to one (ray mode with [ray], no configuration):
+    sorted by name."""
+    names = sorted(groups)
+    try:
+        entries = config["output"]["rays"]
+    except Exception:
+        return names
+    if len(entries) != len(names):
+        return names
+    order = []
+    for e in entries:
+        hit = [n for n in names if n not in order and (
+            (("name" in e) and n == e["name"].replace("/", "_")) or
+            (("name" not in e) and all(k in e and abs(float(e[k]) - float(groups[n].attrs[k])) <= 1e-12
+                                      for k in ("mux", "muy", "muz") if k in e) and any(k in e for k in ("mux", "muy", "muz"))))]
+        if len(hit) != 1:
+            return names
+        order.append(hit[0])
+    return order
