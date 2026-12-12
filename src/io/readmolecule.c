@@ -714,6 +714,7 @@ rh_status readMolecularModels(RHState *rh)
 							  moleculeID);
 				goto failed;
 			}
+			free(molecule->popsFile); /* the default name buildMolecule made of an active molecule */
 			molecule->popsFile =
 				(char *) mallocOrAbort((strlen(entry->populations_file) + 1) * sizeof(char));
 			strcpy(molecule->popsFile, entry->populations_file);
