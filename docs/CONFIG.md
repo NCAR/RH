@@ -7,7 +7,7 @@ Sources: `LIBRARY.md` §3.1, §3.7 to §3.9, §6.3 item 5, §7, §8; the phase 5
 `origin/chrysalis`; log rows F-5, Q-44, Q-69, F-13, F-14, Q-72. `mapping.tsv` (`claude/RH/evidence/lib-q72-config`) is generated from the `optionsInit` table by
 `make_config.py`, which also checks that every legacy keyword appears exactly once.
 
-**As built (Q-72 b, c; Q-73 to Q-79).** The reader checks every rule of section 5. The keys of the steps of the library track exist: `run.*` and `[ray]` (Q-73), `data.dir` and the Barklem tables, `chemistry.non_ice_file` (Q-74), `storage.background.store` (Q-75), `storage.prd_weights.store` and `storage.imu.store` (Q-76), `restart.*` and `radrate_file` (Q-77), `output.dir`, `.metals`, `.molecules`, `.brs`, `.jgas_file` (Q-78), `run.stop_file` and `output.stats` (Q-79); `--convert` writes them. What remains of the interim rules:
+**As built (Q-72 b, c; Q-73 to Q-79).** The reader checks every rule of section 5. The keys of the steps of the library track exist: `run.*` and `[ray]` (Q-73), `data.dir` and the Barklem tables, `chemistry.non_ice_file` (Q-74), `storage.background.store` (Q-75), `storage.dir` (Q-98), `storage.prd_weights.store` and `storage.imu.store` (Q-76), `restart.*` and `radrate_file` (Q-77), `output.dir`, `.metals`, `.molecules`, `.brs`, `.jgas_file` (Q-78), `run.stop_file` and `output.stats` (Q-79); `--convert` writes them. What remains of the interim rules:
 
 - `abundances.scale`, `abundances.override` (F-14, F-13) and the table `[profile]` are unknown, and the error names the step (`step F-14`, `step F-13`, `a later step`).
 - `storage.background.file`, `reuse` and `ray.background_file` need `storage.background.store = "file"` (Q-75); `output.j_file` is optional (Q-78); `restart.j_file` need not equal `output.j_file` (Q-77 c); `chemistry.non_ice = true` needs `chemistry.non_ice_file` (Q-74 b).
@@ -73,6 +73,7 @@ Sub-tables that are valid for one solver only are the structural form of the leg
 | `[solver.ng]` | 4 | 4 |  |
 | `[solver.ng.prd]` | 4 | 4 |  |
 | `[solver.ng.collisional_relaxation]` | 2 | 2 |  |
+| `[storage]` | 1 | 1 | Q-98 |
 | `[storage.background]` | 4 | 3 | Q-75 |
 | `[storage.prd_weights]` | 1 | 0 | Q-76 |
 | `[storage.imu]` | 1 | 0 | Q-76 |
@@ -83,7 +84,7 @@ Sub-tables that are valid for one solver only are the structural form of the leg
 | `species.atoms` | 5 | 0 (file columns) | Q-77 |
 | `species.molecules` | 4 | 0 (file columns) |  |
 
-Total: 116 keys in 27 tables, plus 9 in the two arrays of inline tables of `[species]`.
+Total: 117 keys in 28 tables, plus 9 in the two arrays of inline tables of `[species]`.
 
 ### `[run]`
 
@@ -317,6 +318,14 @@ Only with `solver.method = "ng"` (legacy: `COLL_RELAX_*` with a G solver conflic
 | `n_step` | integer | `0` | >= 0 | `COLL_RELAX_NSTEP` |  |
 | `factor` | float | `1.0` | any | `COLL_RELAX_FACTOR` |  |
 
+### `[storage]`
+
+Where the scratch files of the file stores go, and what they are (Q-98).
+
+| TOML key | type | default | allowed | legacy keyword | notes |
+|---|---|---|---|---|---|
+| `dir` | string | `output.dir` | path | (new) | Q-98. The directory in front of the names of the scratch files of the file stores: `storage.background.file` (and `background.ray` in ray mode), `PRD_<ID>_<j>-<i>.dat` and `Imu.dat`. An absolute name is left alone. Not in front of the files a run reads (`restart.*`). A `dir` is not made; with a file store it is checked before anything is read or computed (every mode but gcheck) like `output.dir`: `storage.dir "x" does not exist` / `is not a directory` / `is not writable` (status 70). A keyword file run has no such key: its scratch files are in the working directory, headerless and byte for byte as before. **The scratch files of a TOML run have a header** (`src/io/scratchfile.h`, read by `tests/rhtest/scratch.py`): a 4 KiB page or more with a magic, the layout and the flags of the wavelengths with lines, for the background file four hashes (atmosphere with its field and velocities, wavelength grid, the atom, molecule, abundance, Kurucz and table files, and the options that change the background) and their combination; the record count is written last, so a file of a run that did not finish is refused. The records of a block start on a page when the block is 64 KiB or more, and the offsets follow from the flags, so the file is the same at any number of threads. The index `brs.out` is not written beside it (the flags are in the header). A TOML run refuses a scratch file without a header, as a keyword run's, and the reuse of a background file made from other data (the message says which of the four differs). |
+
 ### `[storage.background]`
 
 Storage of the background opacity (LIBRARY §3.7). `file` and `reuse` map keywords that exist; `store` and `double_precision` carry the policy. `file` is optional (default `background.dat` with the file store).
@@ -324,7 +333,7 @@ Storage of the background opacity (LIBRARY §3.7). `file` and `reuse` map keywor
 | TOML key | type | default | allowed | legacy keyword | notes |
 |---|---|---|---|---|---|
 | `store` | string | `"memory"` | `"memory"`, `"file"` | (new) (policy) | Q-75. TOML runs keep the background in memory, with its size printed (survey Q-A); `"file"` selects the file store of today. The legacy front end always uses the file store, and `--convert` writes `store = "file"` for every conversion, before `file`. The memory store prints its size once after the first fill (`-Background opacities kept in memory: 0.3 MB`); with it no `background.dat` and no `brs.out` are written. `file`, `reuse` (also `reuse = false`) and `ray.background_file` without `store = "file"` are errors ("needs storage.background.store = \"file\"": the memory store has no file). |
-| `file` | string | `"background.dat"` with `store = "file"` | path | `BACKGROUND_FILE` | Name of the file store (the index `brs.out` is written beside it, at `save_index`, whatever `output.brs` says; the file store writes it in every run-mode run). Required in legacy. Only with `store = "file"`. |
+| `file` | string | `"background.dat"` with `store = "file"` | path | `BACKGROUND_FILE` | Name of the file store (a keyword file run writes the index `brs.out` beside it, at `save_index`, whatever `output.brs` says; a TOML run's file has a header instead (Q-98, see `[storage]`) and `brs.out` is written only with `output.brs`). Required in legacy. Only with `store = "file"`. |
 | `reuse` | boolean | `false` | `true`, `false` | `OLD_BACKGROUND` | Open the file read-only and skip the background opacities (needs the file store; in memory there is nothing to reuse). Conflicts with `solve_ne = "iteration"` and a G solver (check kept). |
 | `double_precision` | boolean | `false`; `true` with `chemistry.solve_ne = "iteration"` and a G solver | `true`, `false` | `BACKGROUND_DOUBLE` | Store the background in double. `false` set with `solve_ne = "iteration"` and a G solver is an error (check kept). |
 
@@ -360,7 +369,7 @@ What is written. Names are relative to `dir`. Files that have no keyword keep th
 
 | TOML key | type | default | allowed | legacy keyword | notes |
 |---|---|---|---|---|---|
-| `dir` | string | `"."` | path | (new) | Q-78 (c). The directory in front of every output name the run writes: the names of this table and the fixed ones (`input.out`, `flux.out`, `asrs.out`, `atom.XX.out`, `pops.XX.out`, `radrate/collrate/damping.XX.out`, `metals.out`, `molecules.out`, `J20.out`, `Jgas.dat`, `stats.toml`, the ray spectrum `spectrum_<mu>` and its `.asc` table, the copy of `brs.out`). Not in front of inputs, of the restart files (`restart.*`), nor of the scratch files of the stores (`storage.*.file`, `PRD_*.dat`, `Imu.dat`, and the `brs.out` the file store writes next to its background). An absolute name is left alone. A `dir` is not made; it is checked before anything is read or computed (every mode but gcheck): it must exist, be a directory and be writable, else status 70 (`output.dir "nodir" does not exist` / `is not a directory` / `is not writable`). `.` and `./` are the working directory. `time.out` is gone (Q-79). |
+| `dir` | string | `"."` | path | (new) | Q-78 (c). The directory in front of every output name the run writes: the names of this table and the fixed ones (`input.out`, `flux.out`, `asrs.out`, `atom.XX.out`, `pops.XX.out`, `radrate/collrate/damping.XX.out`, `metals.out`, `molecules.out`, `J20.out`, `Jgas.dat`, `stats.toml`, the ray spectrum `spectrum_<mu>` and its `.asc` table, the copy of `brs.out`). Not in front of inputs, nor of the restart files (`restart.*`); the scratch files of the stores (`storage.*.file`, `PRD_*.dat`, `Imu.dat`) are in front of `storage.dir`, which is `output.dir` unless it is set (Q-98). An absolute name is left alone. A `dir` is not made; it is checked before anything is read or computed (every mode but gcheck): it must exist, be a directory and be writable, else status 70 (`output.dir "nodir" does not exist` / `is not a directory` / `is not writable`). `.` and `./` are the working directory. `time.out` is gone (Q-79). |
 | `atmos_file` | string | `"atmos.out"` | name | `ATMOS_OUTPUT` |  |
 | `geometry_file` | string | `"geometry.out"` | name | `GEOMETRY_OUTPUT` |  |
 | `spectrum_file` | string | `"spectrum.out"` | name | `SPECTRUM_OUTPUT` |  |
