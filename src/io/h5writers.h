@@ -47,6 +47,11 @@ RH_NODISCARD rh_status rhWriteResultH5(RHState *rh, H5Pending *pending);
    run writes the same bytes. */
 void h5WriteProvenance(RHState *rh, H5Out *out);
 
+/* The hash of the wavelength grid (in vacuum) that /provenance/grid_sha256 has, and the hex text of a hash
+   (64 characters and the terminator): what a restart compares (Q-100) */
+void h5GridSha256(RHState *rh, unsigned char d[32]);
+void h5HashHex(const unsigned char d[32], char text[65]);
+
 /* The geometry's part of result.h5 (geomwriters.c, by topology): the
    dimensions ray and the space, /rays, the coordinates and velocities
    of /atmosphere; and /spectrum/flux. */

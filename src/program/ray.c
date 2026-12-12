@@ -84,8 +84,9 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 	double            header[2], *S = NULL, *chi = NULL, *J = NULL, *chiAll = NULL, *SAll = NULL;
 	bool_t            result, to_obs, initialize, crosscoupling;
 	int               n, k, Nheader, Nspect = ray->Nspect, Ncolumn = gp->ray_columns(rh);
-	FILE             *fp_out;
+	FILE             *fp_out = NULL;
 	XDR               xdrs;
+	const bool_t      xdrOut = !rh->options->toml; /* a TOML run writes rays.h5, no XDR ray file (Q-100) */
 	ActiveBuffers    *ab;
 	rh_status         status = RH_OK;
 	long              Ndata  = (long) rh->model->spectrum.Nspect * Ncolumn;
@@ -95,18 +96,20 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 	else
 		gp->ray_file_name(ray, rayName, sizeof(rayName));
 	RH_TRY(rhOutputPath(rh, who, rayName, rayFileName, sizeof(rayFileName)));
-	if ((fp_out = fopen(rayFileName, "w")) == NULL)
-		return Fail(rh, RH_E_DATA, who, "Unable to open output file %s", rayFileName);
-	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
+	if (xdrOut) {
+		if ((fp_out = fopen(rayFileName, "w")) == NULL)
+			return Fail(rh, RH_E_DATA, who, "Unable to open output file %s", rayFileName);
+		xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
 
-	Nheader = gp->ray_header(ray, header);
-	result  = TRUE;
-	for (n = 0; n < Nheader; n++) result &= xdr_double(&xdrs, &header[n]);
-	result &= xdr_vector(&xdrs, (char *) rh->solver->radiation.I[0], Ndata, sizeof(double),
-						 (xdrproc_t) rh_xdr_double);
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, who, "Unable to write spectrum to file %s", rayFileName);
-		goto done;
+		Nheader = gp->ray_header(ray, header);
+		result  = TRUE;
+		for (n = 0; n < Nheader; n++) result &= xdr_double(&xdrs, &header[n]);
+		result &= xdr_vector(&xdrs, (char *) rh->solver->radiation.I[0], Ndata, sizeof(double),
+							 (xdrproc_t) rh_xdr_double);
+		if (!result) {
+			status = Fail(rh, RH_E_DATA, who, "Unable to write spectrum to file %s", rayFileName);
+			goto done;
+		}
 	}
 
 	/* --- The ASCII table for special applications (1-D) -- ---------- */
@@ -129,10 +132,12 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 			SAll   = (double *) mallocOrAbort((size_t) Nspect * rh->atmos->Nspace * sizeof(double));
 		}
 	}
-	result = xdr_int(&xdrs, &Nspect);
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, who, "Unable to write number of wavelengths to file %s", rayFileName);
-		goto done;
+	if (xdrOut) {
+		result = xdr_int(&xdrs, &Nspect);
+		if (!result) {
+			status = Fail(rh, RH_E_DATA, who, "Unable to write number of wavelengths to file %s", rayFileName);
+			goto done;
+		}
 	}
 
 	/* --- Go through the list of wavelengths --         -------------- */
@@ -159,12 +164,14 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 			memcpy(chiAll + (size_t) n * rh->atmos->Nspace, chi, rh->atmos->Nspace * sizeof(double));
 			memcpy(SAll + (size_t) n * rh->atmos->Nspace, S, rh->atmos->Nspace * sizeof(double));
 		}
-		result = xdr_int(&xdrs, &la);
-		result &= xdr_vector(&xdrs, (char *) chi, rh->atmos->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) S, rh->atmos->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
-		if (!result) {
-			status = Fail(rh, RH_E_DATA, who, "Unable to write chi and S to file %s", rayFileName);
-			goto done;
+		if (xdrOut) {
+			result = xdr_int(&xdrs, &la);
+			result &= xdr_vector(&xdrs, (char *) chi, rh->atmos->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
+			result &= xdr_vector(&xdrs, (char *) S, rh->atmos->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
+			if (!result) {
+				status = Fail(rh, RH_E_DATA, who, "Unable to write chi and S to file %s", rayFileName);
+				goto done;
+			}
 		}
 
 		free_as(rh, la, crosscoupling = FALSE);
@@ -172,7 +179,7 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 
 	/* --- If magnetic fields are present or background is polarized -- */
 
-	if (rh->atmos->Stokes || rh->options->input.backgr_pol) {
+	if (xdrOut && (rh->atmos->Stokes || rh->options->input.backgr_pol)) {
 		result = xdr_vector(&xdrs, (char *) rh->solver->radiation.Stokes_Q[0], Ndata, sizeof(double),
 							(xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) rh->solver->radiation.Stokes_U[0], Ndata, sizeof(double),
@@ -184,8 +191,10 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 	if (status == RH_OK) status = rhRaysH5Add(rh, rayName, Nspect, ray->wave_index, chiAll, SAll);
 
 done:
-	xdr_destroy(&xdrs);
-	fclose(fp_out);
+	if (xdrOut) {
+		xdr_destroy(&xdrs);
+		fclose(fp_out);
+	}
 	free(S);
 	free(chi);
 	free(chiAll);
@@ -243,6 +252,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 		RH_TRY(rhReadPopsRestart(rh));
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
+	if (!fromState) RH_TRY(rhReadStatePopsRestart(rh)); /* a TOML run: the populations from state.h5 (Q-100) */
 	RH_TRY(SortLambda(rh));
 
 	/* --- A static, unpolarized atmosphere with the file store reads

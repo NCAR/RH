@@ -12,7 +12,8 @@
 
 	   RH_RAYSTATE_DIRS    1-D: muz,muz,... ; 2-D: mux:muz,... ; 3-D:
 						   mux:muy,... (the other cosine follows)
-	   RH_RAYSTATE_OUTDIR  the directory the spectra are written to (the
+	   RH_RAYSTATE_OUTDIR  the directory the spectra are written to: spectrum_<mu> for a keyword run, rays_<n>.h5
+						   (n: the index of the direction) for a TOML run (the
 						   output directory of the ray states; the working
 						   directory if not set)
 	   RH_RAYSTATE_ORDER   seq (default): each state is built, run and freed
@@ -56,6 +57,8 @@
 #include "program.h"
 #include "state.h"
 #include "geometryprogram.h"
+#include "h5writers.h"
+#include "outputpath.h"
 
 #define MAX_RAYS 32
 
@@ -138,6 +141,23 @@ static int parseDirections(enum Topology topology, const char *text, RayOptions 
 	return n;
 }
 
+/* --- A TOML run writes no XDR ray file (Q-100) and a library client's ray state
+	   writes no rays.h5 of its own: the driver makes one per ray, rays_<n>.h5 in the output directory of the
+	   ray state, so that the rays of one run do not overwrite each other -- ------ */
+
+static rh_status runRay(RHState *ray, const RHState *main, const GeometryProgram *gp, int n)
+{
+	rh_status status, ended;
+
+	if (!ray->options->toml) return rhRunRayFrom(ray, main, gp);
+	RH_TRY(rhCheckOutputDir(ray));
+	snprintf(ray->options->input.raysFile, sizeof(ray->options->input.raysFile), "rays_%d.h5", n);
+	RH_TRY(rhRaysH5Begin(ray));
+	status = rhRunRayFrom(ray, main, gp);
+	ended  = rhRaysH5End(ray, status == RH_OK);
+	return (status != RH_OK) ? status : ended;
+}
+
 static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 {
 	const char *dirs       = getenv("RH_RAYSTATE_DIRS");
@@ -164,7 +184,7 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 		if (status == RH_OK && outdir != NULL)
 			snprintf(ray[n]->options->input.outputDir, sizeof(ray[n]->options->input.outputDir), "%s", outdir);
 		if (status != RH_OK || !overlap) {
-			if (status == RH_OK) status = rhRunRayFrom(ray[n], main, gp);
+			if (status == RH_OK) status = runRay(ray[n], main, gp, n);
 			if (status != RH_OK) {
 				if (!expectFail) ExitOnError(ray[n], status);
 				fprintf(stderr, "raystate: failed: %s\n", ray[n]->error.message);
@@ -178,7 +198,7 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 	if (overlap) {
 		for (n = 0; n < Nray; n++) {
 			if (ray[n] == NULL) continue;
-			status = rhRunRayFrom(ray[n], main, gp);
+			status = runRay(ray[n], main, gp, n);
 			if (status != RH_OK) ExitOnError(ray[n], status);
 		}
 		for (n = 0; n < Nray; n++) {

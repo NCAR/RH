@@ -186,9 +186,10 @@ const KeyDef tomlKeys[] = {
 	{"storage.prd_weights.store", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"storage.imu.store", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [restart] */
-	{"restart.j_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"restart.state_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"restart.j", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
+	{"restart.jgas", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"restart.imu_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
-	{"restart.jgas_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [output] */
 	{"output.dir", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"output.result_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},

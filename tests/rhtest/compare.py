@@ -346,10 +346,9 @@ def _compare_values(base, cand, names_a, names_b, cross, matches, allow_missing,
     extra = []
     if cross:
         # the XDR side is the keyword run's, the other the TOML run's HDF5 files (Q-99). A TOML run
-        # writes its XDR files too until Q-100 (restarts read them): those that both directories
-        # have stay with the byte comparison, as in a comparison within the format. The quantities
-        # of a file that the HDF5 side does not have (state.h5 and diagnostics.h5 come with their
-        # writers) are not compared by value: their XDR files are byte-compared, being on both sides
+        # writes no XDR files (Q-100): the keyword run's XDR files are compared by value with the
+        # quantities of the HDF5 files. The quantities of a file that the HDF5 side does not have
+        # (state.h5 and diagnostics.h5 come with their writers) are not compared by value
         h5_is_b = any(n.endswith(".h5") for n in names_b)
         qx, ux, qh, uh = (qa, ua, qb, ub) if h5_is_b else (qb, ub, qa, ua)
         other = set(names_b if h5_is_b else names_a)      # the HDF5 side's files
@@ -452,15 +451,18 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
     for what, f in (("baseline", fb), ("candidate", fc)):
         if not f:
             lines.append("no files in the %s run directory (after the exclusions)" % what)
+    h5b, h5c = any(k.endswith(".h5") for k in fb), any(k.endswith(".h5") for k in fc)
+    cross = h5b != h5c
     for r in required:
+        # across formats the HDF5 side holds the spectrum in result.h5 (a TOML run writes no XDR file, Q-100)
+        if cross and r == "spectrum.out" and (r in fb or r in fc) and ("result.h5" in fb or "result.h5" in fc):
+            continue
         if r not in fb or r not in fc:
             lines.append("required file %s is not among the files compared on both sides "
                          "(baseline: %s, candidate: %s)" % (
                              r, "yes" if r in fb else "no", "yes" if r in fc else "no"))
     same = diff = missing = tolerated = 0
     covered, nvalue, note = set(), 0, ""
-    h5b, h5c = any(k.endswith(".h5") for k in fb), any(k.endswith(".h5") for k in fc)
-    cross = h5b != h5c
     if by_value or h5b or h5c:
         covered, vsame, vdiff, nvalue, note = _compare_values(
             base, cand, [k for k in fb if "/" not in k], [k for k in fc if "/" not in k], cross, matches,

@@ -27,8 +27,9 @@ the smallest atmosphere that exists, FALC_04x04x82), a few iterations each:
  5. ray mode (Q-73 c) after a main run, in 1-D (with a field, so that the background
     is recomputed for the ray; and without, with the ASCII table and the list of
     wavelengths or none), 2-D and 3-D: `rh --mode=ray` on the keyword file (ray.input)
-    and on the TOML twin that --convert writes ([ray]) write the same files byte for
-    byte, with the same status; --convert and --show-config of ray mode; the errors of
+    and on the TOML twin that --convert writes ([ray]) write the same quantities (the XDR ray
+    file of the keyword run against the group of rays.h5 of the TOML run, Q-100), with the
+    same status; --convert and --show-config of ray mode; the errors of
     ray.input and of [ray].
 
 --config-only-3d (the sanitizer builds of ctest pass it) leaves out the 3-D runs, which
@@ -38,6 +39,7 @@ Python 3 standard library only. Exit status 0 = pass.
 """
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -45,6 +47,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest import scratch, tomlcases
+from rhtest.compare import compare_dirs
 from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.run import EXIT_FATAL, RAN, copy_dir, execute
@@ -75,14 +78,47 @@ def read(d, f):
         return x.read()
 
 
-def same_files(label, d1, d2):
-    f1, f2 = written(d1), written(d2)
+H5 = ("result.h5", "state.h5", "diagnostics.h5", "rays.h5")
+
+
+def same_files(label, d1, d2, rays=False):
+    """What the keyword run d1 wrote (the XDR files) and what the TOML run d2 wrote (the HDF5 files,
+    no XDR file: Q-100): the same quantities (compare_dirs by value). rays: the XDR ray files
+    of d1 (spectrum_*) are in rays.h5 of d2: the intensities are compared apart"""
+    f1 = written(d1)
     ck.check(len(f1) >= 6, f"{label}: the run writes files", f"({f1})")
-    ck.check(f1 == f2, f"{label}: the same files", f"({f1} vs {f2})")
-    for f in f1:
-        if f in f2:
-            ok, why = scratch.identical(os.path.join(d1, f), os.path.join(d2, f))
-            ck.check(ok, f"{label}: {f} identical", why)
+    xdr = [f for f in written(d2) if f.endswith((".out", "J.dat", "Imu.dat")) and f != "brs.out"]
+    ck.check(not xdr, f"{label}: the TOML run writes no XDR output file", f"({xdr})")
+    ok, summary, lines = compare_dirs(d1, d2, exclude=sorted(INPUTS | {"log.log", "time.txt", "stats.toml"}),
+                                      by_value=True, allow_missing=("spectrum_*",) if rays else ())
+    ck.check(ok, f"{label}: the same quantities ({summary})", "\n" + "\n".join(lines[:10]))
+    if rays:
+        for f in sorted(f for f in os.listdir(d1) if f.startswith("spectrum_") and not f.endswith(".asc")):
+            if os.path.exists(os.path.join(d2, f)):
+                continue                  # (an XDR file in the TOML run: the check above)
+            ck.check(ray_same(d1, f, d2), f"{label}: the intensities of {f} are in rays.h5, value for value")
+
+
+def ray_same(d1, f, d2):
+    """The ray file f (XDR: the direction, then I) of d1 and the group of that name (or the only one) of
+    the rays.h5 of d2: the same intensities"""
+    import h5py
+    import numpy as np
+    path = os.path.join(d2, "rays.h5")
+    if not os.path.exists(path):
+        return False
+    with h5py.File(path) as h:
+        groups = [k for k, v in h.items() if isinstance(v, h5py.Group) and "I" in v]
+        if len(groups) != 1:
+            return False
+        I = h[groups[0]]["I"][()].reshape(-1)
+    raw = read(d1, f)
+    for nhead in (1, 2):             # the direction: muz (1-D), mux and muz or muy (2-D, 3-D)
+        if len(raw) >= 8 * (nhead + I.size):
+            x = np.frombuffer(raw[8 * nhead: 8 * (nhead + I.size)], dtype=">f8")
+            if np.array_equal(x, I):
+                return True
+    return False
 
 
 # --- 1. run mode
@@ -234,7 +270,7 @@ fails("mode conflict", a.rh, tm, ("--mode=gcheck", "run.toml"), EXIT_FATAL, "--m
 fails("mode conflict, the other way", a.rh, tg, ("--mode=run", "run.toml"), EXIT_FATAL, "--mode=run", 'run.mode = "gcheck"')
 fails("[run] is not a table", a.rh, tt, ("run.toml",), EXIT_FATAL, '"run" is a table, not an integer')
 fails("ray mode in the file, without [ray]", a.rh, tray, ("run.toml",), EXIT_FATAL, "ray.muz is required in ray mode",
-      "run.mode = \"ray\" needs restart.j_file")
+      "run.mode = \"ray\" needs restart.state_file")
 fails("ray mode on the command line, without ray.input", a.rh, d, ("--geometry=plane_1d", "--mode=ray", "keyword.input"),
       EXIT_FATAL, "Unable to open inputfile ray.input")
 fails("mode conflict with ray in the file", a.rh, tray, ("--mode=gcheck", "run.toml"), EXIT_FATAL, "--mode=gcheck",
@@ -292,7 +328,7 @@ def convert_text(d, *args):
 
 
 def ray_files(d):
-    return [f for f in os.listdir(d) if f.startswith("spectrum_")]
+    return [f for f in os.listdir(d) if f.startswith("spectrum_") or f == "rays.h5"]
 
 
 def ray_table(text):
@@ -333,7 +369,7 @@ for case, main in MAIN.items():
     status, text = convert_text(old, g, "--mode=ray")
     ck.check(status == 0 and 'mode = "ray"' in text and "[ray]" in text and
              "[restart]" in text and "old_populations" in text,
-             f"{label}: --convert writes [ray], run.mode, restart.j_file and the atoms' old populations",
+             f"{label}: --convert writes [ray], run.mode, restart.state_file and the atoms' old populations",
              f"(status {status})\n{text[-400:]}")
     ck.check(("ascii_table = true" in text) == (case == "1d_ascii"), f"{label}: ray.ascii_table from XDR_ENDIAN")
     ck.check(("mybackground.ray" in text) == (case == "1d_zero"),
@@ -345,7 +381,7 @@ for case, main in MAIN.items():
     r = execute(a.rh, toml, args=("run.toml",), timeout=900)
     ck.check(r.returncode == r_old.returncode, f"{label}: rh on the TOML twin, the same status",
              f"({r.returncode} vs {r_old.returncode})\n{r.tail(15)}")
-    same_files(f"{label} rh run.toml", old, toml)
+    same_files(f"{label} rh run.toml", old, toml, rays=True)
     ck.check([l for l in r.stdout.splitlines() if l.startswith("Processing")] ==
              [l for l in r_old.stdout.splitlines() if l.startswith("Processing")],
              f"{label}: the same wavelengths are processed")
@@ -355,13 +391,13 @@ for case, main in MAIN.items():
     c2 = execute(a.rh, toml, args=("--show-config", "run.toml"), timeout=120, log=None)
     ck.check(c1.returncode == 0 and c2.returncode == 0 and len(ray_table(c1.stdout)) >= 2 and
              ray_table(c1.stdout) == ray_table(c2.stdout) and
-             all(("restart" in t.stdout and 'j_file = "J.dat"' in t.stdout) for t in (c1, c2)),
-             f"{label}: --show-config: the same [ray] and restart.j_file for the keyword file and its twin",
+             all(("restart" in t.stdout and 'state_file = "state.h5"' in t.stdout) for t in (c1, c2)),
+             f"{label}: --show-config: the same [ray] and restart.state_file for the keyword file and its twin",
              f"\n{ray_table(c1.stdout)}\nvs\n{ray_table(c2.stdout)}")
     ck.check('\nmode = "ray"\n' in c1.stdout and 'mode = "ray"' in c2.stdout and
              '# j = true  # derived' in execute(a.rh, old, args=(g, "--show-config", "--mode=ray", "keyword.input"),
                                                           timeout=120, log=None).stdout,
-             f"{label}: --show-config: run.mode is ray, and restart.j_file derived for the keyword file")
+             f"{label}: --show-config: run.mode is ray, and restart.j derived for the keyword file")
 
 
 # the configuration of ray mode in 3-D, which the sanitizer builds do not run: --convert and
@@ -400,6 +436,10 @@ def ray_toml(name, edit):
     """A directory with the TOML file of ray mode for geometry name (1d, 2d, 3d): the converted one, edited"""
     Ntoml[0] += 1
     dd = ray_dir(f"ray_toml_{name}_{Ntoml[0]}", BASE[name], RAY_INPUT["1d_zero" if name == "1d" else name])
+    # ray mode reads the state.h5 of a main run: that of the TOML main run of the geometry (1-D: without the field)
+    main = nofield_t if name == "1d" else MAINT.get(name)
+    if main is not None:
+        shutil.copy(os.path.join(main, "state.h5"), dd)
     with open(os.path.join(dd, "run.toml"), "w") as f:
         f.write(edit(conv[name]))
     return dd
@@ -444,9 +484,8 @@ ray_fails("1d: a wavelength beyond the grid", "1d", swap("wavelengths = []", "wa
           "Illegal value of wave_index[n]: 99999")
 ray_fails("1d: a negative wavelength", "1d", swap("wavelengths = []", "wavelengths = [-1]"), EXIT_FATAL,
           "Illegal value of wave_index[n]:   -1")
-ray_fails("1d: without restart.j_file", "1d",
-          lambda t: re.sub(r', radrate_file = "[^"]*"', "", swap('[restart]\nj_file = "J.dat"\n\n', "")(t)), EXIT_FATAL,
-         'run.mode = "ray" needs restart.j_file')
+ray_fails("1d: without restart.state_file", "1d", swap('[restart]\nstate_file = "state.h5"\nj = true\n\n', ""), EXIT_FATAL,
+          'run.mode = "ray" needs restart.state_file and restart.j = true')
 dd = ray_toml("1d", swap('mode = "ray"\n', ""))
 r = execute(a.rh, dd, args=("run.toml",), timeout=60)
 ck.check(r.returncode == EXIT_FATAL and "[ray] is for run.mode = \"ray\"" in r.stdout, "ray: [ray] in run mode is an error",

@@ -258,7 +258,7 @@ void tomlPrintSpecies(FILE *out, const char *name, const SpeciesList *list,
 	for (n = 0; n < list->count; n++) {
 		const SpeciesEntry *e = &list->entry[n];
 		char                q[MAX_LINE_SIZE], text[3 * MAX_LINE_SIZE];
-		bool_t              plain = (!e->active && e->initial == LTE_POPULATIONS && e->populations_file == NULL);
+		bool_t              plain = (!e->active && e->initial == LTE_POPULATIONS);
 
 		tomlFmtString(q, sizeof(q), e->file);
 		snprintf(text, sizeof(text), "{ file = %s", q);
@@ -267,16 +267,6 @@ void tomlPrintSpecies(FILE *out, const char *name, const SpeciesList *list,
 			strcat(text, (e->initial == ZERO_RADIATION)    ? ", initial = \"zero_radiation\""
 						 : (e->initial == OLD_POPULATIONS) ? ", initial = \"old_populations\""
 														   : ", initial = \"unknown\"");
-		if (e->populations_file) {
-			tomlFmtString(q, sizeof(q), e->populations_file);
-			strcat(text, ", populations_file = ");
-			strcat(text, q);
-		}
-		if (e->radrate_file) {
-			tomlFmtString(q, sizeof(q), e->radrate_file);
-			strcat(text, ", radrate_file = ");
-			strcat(text, q);
-		}
 		strcat(text, " }");
 
 		/* --- An entry with a comment is on a line of its own, the

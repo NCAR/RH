@@ -932,15 +932,30 @@ class Suite:
         rc = self.execute(self.cand_bin, "1d")
         why = self.problem()
         mol = os.path.join(G, "molecules.out")
+        if self.via_toml:
+            # the generating run is the candidate's TOML run: it writes state.h5 and no molecules.out;
+            # the XDR file for the keyword runs comes from a keyword run of the baseline
+            if run.completed(rc) and not why:
+                G2 = self.prepare("1d", "non_ice_gen", "base", "1", mods)
+                rc = self.execute(self.base_bin, "1d")
+                why = self.problem()
+                mol = os.path.join(G2, "molecules.out")
         if not run.completed(rc) or why or not os.path.isfile(mol):
             self.record("FAIL", "1d/non_ice generating run", "rc=%d %s" % (rc, why or "no molecules.out"), [G])
             return
         pert = os.path.join(G, "molecules.perturbed")
         perturb_molecules_out(mol, pert)
+        pert_h5 = None
+        if self.via_toml:
+            # the TOML candidate reads the concentrations from state.h5 (Q-100)
+            pert_h5 = os.path.join(G, "state.perturbed.h5")
+            perturb_state_h5(os.path.join(G, "state.h5"), pert_h5)
         dirs = {}
         for label, bin_dir, fatal in (("base", self.base_bin, False), ("cand", self.cand_bin, True)):
             d = dirs[label] = self.prepare("1d", "non_ice", label, "1", mods + ["NON_ICE=TRUE"])
             shutil.copy(pert, os.path.join(d, "molecules.out"))
+            if pert_h5 and label == "cand":
+                shutil.copy(pert_h5, os.path.join(d, "state.h5"))
             rc = self.execute(bin_dir, "1d")
             why = self.problem()
             if not run.completed(rc) or why:
@@ -955,6 +970,8 @@ class Suite:
         if self.asan_bin:
             self.prepare("1d", "non_ice", "asan", "1", mods + ["NON_ICE=TRUE"])
             shutil.copy(pert, os.path.join(self.rundir, "molecules.out"))
+            if pert_h5:
+                shutil.copy(pert_h5, os.path.join(self.rundir, "state.h5"))
             rc = self.execute(self.asan_bin, "1d")
             why = self.problem()
             if run.completed(rc) and not why:
@@ -1100,7 +1117,7 @@ class Suite:
             what = "second run" if rerun else "first run"
             # the TOML twin names the file of the first run for the second (Q-77 c): its configuration
             # does not look for a Jgas.dat that merely is in the directory
-            self.toml_extra = '\n[restart]\njgas_file = "Jgas.dat"\n' if rerun else ""
+            self.toml_extra = '\n[restart]\nstate_file = "state.h5"\njgas = true\n' if rerun else ""
             for label, bin_dir in (("base", self.base_bin), ("cand", self.cand_bin)):
                 self.rundir = dirs[label]
                 rc = self.execute(bin_dir, "1d")
@@ -1112,12 +1129,18 @@ class Suite:
                     return
                 with open(os.path.join(dirs[label], "log.log"), errors="replace") as f:
                     log = f.read()
-                has_file = os.path.isfile(os.path.join(dirs[label], "Jgas.dat"))
+                if self.via_toml and label == "cand":
+                    # a TOML run keeps Jgas in the state file (Q-100)
+                    import h5py
+                    with h5py.File(os.path.join(dirs[label], "state.h5")) as h:
+                        has_file = "radiation/Jgas" in h
+                else:
+                    has_file = os.path.isfile(os.path.join(dirs[label], "Jgas.dat"))
                 problems = []
                 if ("Read spectrum.Jgas from file" in log) != rerun:
                     problems.append('log %s "Read spectrum.Jgas from file"' % ("lacks" if rerun else "has"))
                 if not has_file:
-                    problems.append("no Jgas.dat written")
+                    problems.append("no Jgas written")
                 if problems:
                     self.record("FAIL", "%s %s %s" % (cid, label, what), "; ".join(problems), [dirs[label]])
                     return
@@ -1161,10 +1184,12 @@ class Suite:
                                  "co_small.molecule   ACTIVE    LTE_POPULATIONS"))
 
     @staticmethod
-    def co_restart(d):
+    def co_restart(d, copy=True):
         """The restart starts the active CO from the populations of the first run. The run rewrites
-        the file it reads from (the molecule has one name for both), so it reads a copy"""
-        shutil.copy(os.path.join(d, "pops_mol.CO.out"), os.path.join(d, "pops_mol_in.CO.out"))
+        the file it reads from (the molecule has one name for both), so it reads a copy. A TOML run
+        (copy=False) reads them from state.h5, which it may rewrite itself (Q-100)"""
+        if copy:
+            shutil.copy(os.path.join(d, "pops_mol.CO.out"), os.path.join(d, "pops_mol_in.CO.out"))
         path = os.path.join(d, "molecules.input")
         with open(path) as f:
             text = f.read()
@@ -1184,6 +1209,7 @@ class Suite:
             what = "restart" if restart else "first run"
             for label, bin_dir in (("base", self.base_bin), ("cand", self.cand_bin)):
                 d = self.rundir = dirs[label]
+                toml_run = self.via_toml and label == "cand"
                 imu_copied = None
                 if restart:
                     keywords.edit_file(os.path.join(d, "keyword.input"), [("STARTING_J", "OLD_J")])
@@ -1195,11 +1221,11 @@ class Suite:
                         scratch.add_imu_header(imu_first, imu_copied,
                                                scratch.read_brs(os.path.join(dirs["base"], "brs.out"))["Nspace"])
                     if "@CO_RESTART" in extra:
-                        self.co_restart(d)
+                        self.co_restart(d, copy=not toml_run)
                 rc = self.execute(bin_dir, geom)
                 if imu_copied:
                     os.remove(imu_copied)
-                if restart and "@CO_RESTART" in extra and run.completed(rc):
+                if restart and "@CO_RESTART" in extra and run.completed(rc) and not toml_run:
                     # the restart wrote its populations to the file it read (the name of the molecule's
                     # line in molecules.input): the standard name holds the first run's until it is copied
                     shutil.copy(os.path.join(d, "pops_mol_in.CO.out"), os.path.join(d, "pops_mol.CO.out"))
@@ -1361,6 +1387,20 @@ class Suite:
                 print("FAILED: " + f)
             sys.exit(1)
 
+
+
+def perturb_state_h5(path, out):
+    """Write to out a copy of the state file path (state.h5) with every value the program applies
+    from /molecules changed as perturb_molecules_out does it for molecules.out: n x 0.5 and nHmin x 2
+    (Q-100: a TOML run reads the NON_ICE concentrations from the state file)."""
+    import h5py
+    shutil.copy(path, out)
+    with h5py.File(out, "r+") as f:
+        for name, g in f["molecules"].items():
+            if name == "nHmin":
+                g[...] = 2.0 * g[...]
+            else:
+                g["n"][...] = 0.5 * g["n"][...]
 
 def main(argv):
     sys.stdout.reconfigure(line_buffering=True)

@@ -74,6 +74,13 @@ static rh_status readJRestart(RHState *rh)
 	releaseJRestart(rh);                  /* what a lent J (Q-80 a) only lets go of */
 	rh->solver->radiation.J_lent = FALSE; /* the matrices attached below are this state's own */
 	if (rh->options->input.startJ != OLD_J) return RH_OK;
+	if (rh->options->toml) {
+		/* --- A TOML run reads J (and J20) from the state.h5 of restart.state_file (Q-100) -- */
+
+		if (rh->options->input.stateRestartFile[0] == '\0')
+			return Fail(rh, RH_E_INPUT, routineName, "A restart (restart.j = true) needs the state file of the earlier run (restart.state_file)");
+		return rhReadStateJ(rh);
+	}
 	if (rh->options->input.JRestartFile[0] == '\0')
 		return Fail(rh, RH_E_INPUT, routineName,
 					"A restart (STARTING_J = OLD_J) needs the J file of the earlier run (restart.j_file)");
@@ -389,6 +396,7 @@ rh_status rhReadRadrateRestart(RHState *rh)
 	int         n;
 	size_t      Nvalues;
 
+	if (rh->options->toml && rh->options->input.stateRestartFile[0] != '\0') return rhReadStateRates(rh); /* state.h5 (Q-100) */
 	for (n = 0; n < rh->model->Natom; n++) {
 		atom = &rh->model->atoms[n];
 		free(atomState(rh, atom)->radrate_restart);

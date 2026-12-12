@@ -95,6 +95,7 @@ rh_status jgasReadRestart(RHState *rh)
 	if (rh->model->NPRDactive <= 0 || rh->options->input.PRD_angle_dep != PRD_ANGLE_APPROX ||
 		rh->options->input.JgasRestartFile[0] == '\0')
 		return RH_OK;
+	if (rh->options->toml) return rhReadStateJgas(rh); /* the state.h5 of restart.state_file (Q-100) */
 	if (rh->commandline.restartJgas) {
 		if ((fp = fopen(rh->options->input.JgasRestartFile, "r")) == NULL) return RH_OK;
 		fclose(fp);

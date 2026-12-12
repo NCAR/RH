@@ -315,15 +315,34 @@ static void runInfo(RHState *rh, Prov *P)
 }
 /* ------- end ---------------------------- build, platform, run --- */
 
+/* ------- begin -------------------------- h5GridSha256 ---------- */
+
+/* the hash of the wavelength grid, in vacuum, as grid_sha256 of the files has it; a restart compares it (Q-100) */
+
+void h5GridSha256(RHState *rh, uint8_t d[SCRATCH_HASH])
+{
+	SHA256_CTX c;
+	int        Nspect = rh->model->spectrum.Nspect;
+
+	sha256_init(&c);
+	sha256_update(&c, (const BYTE *) &Nspect, sizeof Nspect);
+	if (Nspect > 0) sha256_update(&c, (const BYTE *) rh->model->spectrum.lambda, (size_t) Nspect * sizeof(double));
+	sha256_final(&c, d);
+}
+
+void h5HashHex(const uint8_t d[SCRATCH_HASH], char text[2 * SCRATCH_HASH + 1])
+{
+	hex(d, text);
+}
+/* ------- end ---------------------------- h5GridSha256 ---------- */
+
 /* ------- begin -------------------------- h5WriteProvenance ------ */
 
 static Prov *provenance(RHState *rh)
 {
-	Prov      *P = (Prov *) callocOrAbort(1, sizeof(Prov));
-	SHA256_CTX c;
-	uint8_t    d[SCRATCH_HASH];
-	char       digest[2 * SCRATCH_HASH + 1];
-	int        Nspect = rh->model->spectrum.Nspect;
+	Prov   *P = (Prov *) callocOrAbort(1, sizeof(Prov));
+	uint8_t d[SCRATCH_HASH];
+	char    digest[2 * SCRATCH_HASH + 1];
 
 	provGroup(P, "provenance");
 	configText(rh, P);
@@ -335,10 +354,7 @@ static Prov *provenance(RHState *rh)
 
 	hex(rh->atmos->asread_sha256, digest);
 	provStr(P, "provenance", "atmosphere_sha256", digest);
-	sha256_init(&c);
-	sha256_update(&c, (const BYTE *) &Nspect, sizeof Nspect);
-	if (Nspect > 0) sha256_update(&c, (const BYTE *) rh->model->spectrum.lambda, (size_t) Nspect * sizeof(double));
-	sha256_final(&c, d);
+	h5GridSha256(rh, d);
 	hex(d, digest);
 	provStr(P, "provenance", "grid_sha256", digest);
 

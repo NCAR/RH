@@ -190,12 +190,17 @@ typedef struct {
 		geometry_output[MAX_VALUE_LENGTH],
 		opac_output[MAX_VALUE_LENGTH],
 		JFile[MAX_VALUE_LENGTH],
-		JRestartFile[MAX_VALUE_LENGTH],    /* the J file of an earlier run, read with STARTING_J = OLD_J:
-											  JFile for the legacy front end, restart.j_file for TOML (Q-77 c) */
-		ImuRestartFile[MAX_VALUE_LENGTH],  /* its Imu (angle-dependent PRD): Imu.dat for the legacy front end,
-											  restart.imu_file, empty if not named */
-		JgasRestartFile[MAX_VALUE_LENGTH], /* its Jgas (hybrid PRD): Jgas.dat for the legacy front end (which
-											  probes for it, restartJgas), restart.jgas_file, empty: none */
+		JRestartFile[MAX_VALUE_LENGTH],     /* the J file of an earlier run, read with STARTING_J = OLD_J:
+											   JFile for the legacy front end, restart.j_file for TOML (Q-77 c) */
+		ImuRestartFile[MAX_VALUE_LENGTH],   /* its Imu (angle-dependent PRD): Imu.dat for the legacy front end,
+											   restart.imu_file, empty if not named */
+		JgasRestartFile[MAX_VALUE_LENGTH],  /* its Jgas (hybrid PRD): Jgas.dat for the legacy front end (which
+											   probes for it, restartJgas); for TOML (Q-100) the state file with
+											   restart.jgas, empty: none */
+		stateRestartFile[MAX_VALUE_LENGTH], /* TOML (Q-100): the state.h5 of an earlier run (restart.state_file) that the
+											  populations, J, Jgas and the rates are read from; JRestartFile and
+											  JgasRestartFile are this file when restart.j and restart.jgas are set;
+											  empty: none (and always for a keyword file) */
 		background_File[MAX_VALUE_LENGTH],
 		background_ray_File[MAX_VALUE_LENGTH],
 		H_atom[MAX_VALUE_LENGTH],
@@ -471,6 +476,17 @@ RH_NODISCARD rh_status rhReadPopsRestart(RHState *rh);
 RH_NODISCARD rh_status rhRereadPopsRestart(RHState *rh);  /* ACTIVE entries again: before a second solve */
 void                   rhMakeSpeciesRecords(RHState *rh); /* the solver's records of the lists' species, if there are none */
 void                   popsRestartForce(RHState *rh);
+
+/* --- A TOML run reads all of it from the state.h5 of restart.state_file (Q-100, staterestart.c):
+	   rhReadPopsRestart does nothing for it, and rhReadStatePopsRestart, which the programs call after the model
+	   is built (the levels of the atoms are checked against the file's), puts the populations into the same records.
+	   rhReadStateJ, rhReadStateJgas and rhReadStateRates are what rhReadRestart, jgasReadRestart and
+	   rhReadRadrateRestart call for a TOML run. All do nothing for a keyword file (rhReadStatePopsRestart) --- */
+
+RH_NODISCARD rh_status rhReadStatePopsRestart(RHState *rh);
+RH_NODISCARD rh_status rhReadStateJ(RHState *rh);
+RH_NODISCARD rh_status rhReadStateJgas(RHState *rh);
+RH_NODISCARD rh_status rhReadStateRates(RHState *rh);
 RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const char *file,
 									RHPopsRestart **restart);
 

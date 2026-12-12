@@ -1252,6 +1252,7 @@ rh_status parseNonIce(RHState *rh)
 
 	freeNonIce(&rh->solver->nonIce);
 	if (!rh->options->input.NonICE || !ps->nonIceFile.file.present) return RH_OK;
+	RH_TRY(rhCheckNonIceState(rh, &ps->nonIceFile)); /* the file of a TOML run: the points and the atmosphere (Q-100) */
 	return parseNonIceBytes(rh, ps->nonIceFile.bytes, ps->nonIceFile.size, ps->nonIceFile.file.path,
 							rh->atmos->Nspace, &rh->solver->nonIce);
 }
@@ -1272,6 +1273,14 @@ static rh_status readNonIceFile(RHState *rh, NonIceFile *nf)
 	if (path[0] == '\0') return RH_OK;
 	if ((fp = fopen(path, "rb")) == NULL) {
 		nf->file.err = errno;
+		return RH_OK;
+	}
+	if (rh->options->toml) {
+		/* --- The state.h5 of an earlier run: its /molecules, made into the bytes of molecules.out (Q-100) -- */
+
+		fclose(fp);
+		RH_TRY(rhReadNonIceState(rh, nf));
+		nf->file.present = TRUE;
 		return RH_OK;
 	}
 	for (;;) {

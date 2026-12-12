@@ -59,9 +59,9 @@ static rh_status writeAnalysis(RHState *rh)
 
 	/* --- Whether metals.out was written is not checked (B-85) -- --- */
 
-	if (rh->solver->analysis.metals) RH_TRY(writeMetals(rh, "metals.out", &written));
-	if (rh->solver->analysis.molecules) RH_TRY(writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
-	if (rh->options->input.stateFile[0] != '\0') h5SnapshotMolecules(rh); /* state.h5 has the same densities (Q-99) */
+	if (rh->solver->analysis.metals && !rh->options->toml) RH_TRY(writeMetals(rh, "metals.out", &written));
+	if (rh->solver->analysis.molecules && !rh->options->toml) RH_TRY(writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE)); /* (a TOML run's are in its HDF5 files, Q-100) */
+	if (rh->options->input.stateFile[0] != '\0') h5SnapshotMolecules(rh);                                               /* state.h5 has the same densities (Q-99) */
 	return RH_OK;
 }
 
