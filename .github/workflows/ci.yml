@@ -113,12 +113,19 @@ jobs:
           - { os: macos-26, cc: clang }       # Apple silicon
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7   # numpy for unit_quantities (Q-97)
+        with:
+          python-version: "3.12"
       - name: Dependencies (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libtirpc-dev ninja-build
+        run: |
+          sudo apt-get update && sudo apt-get install -y libtirpc-dev ninja-build
+          pip install numpy
       - name: Dependencies (macOS)
         if: runner.os == 'macOS'
-        run: brew install ninja
+        run: |
+          brew install ninja
+          pip install numpy
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_C_COMPILER=${{ matrix.cc }} -DRH_WARNINGS=ON -DRH_WERROR=ON
       - name: Build

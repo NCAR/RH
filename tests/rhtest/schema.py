@@ -1,0 +1,335 @@
+"""The schema of the HDF5 output files of a run (docs/OUTPUT.md, a draft of Q-97:
+the writers of Q-99 are the reference), as data: one row per dataset or
+attribute, with the file and field of a keyword run (XDR) it corresponds to.
+rhtest.quantities names and shapes what it reads by these rows;
+`python3 -m rhtest.schema` prints the tables that docs/OUTPUT.md contains
+between its markers, and the unit test checks that the file is current.
+
+Keys are HDF5 paths relative to the root of the files, prefixed by the file:
+`result/spectrum/I`, `state/atoms/CA/n`. An attribute is `group@name`:
+`result/run@xrd`. `<ID>` stands for an atom or molecule ID, trimmed.
+
+Dimensions are in memory order, outermost first. `<space>` is `depth` (1-D),
+`z, x` (2-D) or `z, y, x` (3-D); `<columns>` is nothing (1-D), `x` (2-D) or
+`y, x` (3-D) (Nspace and Nplane index as k * Nplane + j * Nx + i).
+
+side: "both" = a keyword run (XDR) and a TOML run (HDF5) have it; "xdr" =
+only the keyword run's file; "h5" = only the HDF5 file (the reader of the
+other side never yields the key; a comparison across formats lists it as not
+compared, it does not fail)."""
+import re
+
+# (key, dims, dtype, units, long_name, when written, XDR file: field, side)
+# dtype: f8 double, i4 int, b bool (int8 0/1), str string
+ROWS = [
+    # --- result.h5 -------------------------------------------------------------
+    ("result@rh_file", "", "str", "", "kind of file: result", "always", "", "h5"),
+    ("result@rh_schema", "", "str", "", "schema version, major.minor", "always", "", "h5"),
+    ("result@rh_version", "", "str", "", "RH_GIT_DESCRIBE of the build that wrote the file", "always", "", "h5"),
+    ("result@geometry", "", "str", "", "geometry: plane_1d, plane_2d, plane_3d", "always",
+     "(`geometry.out` topology, as a number)", "h5"),
+    ("result/grid/lambda", "lambda", "f8", "nm", "wavelength in vacuum", "always",
+     "`spectrum.out`: lambda, if vacuum_to_air = 0 (the file holds air wavelengths otherwise)", "both"),
+    ("result/grid/lambda_air", "lambda", "f8", "nm", "wavelength in air", "`vacuum_to_air`",
+     "`spectrum.out`: lambda, if vacuum_to_air = 1", "both"),
+    ("result/rays/mu_x", "ray", "f8", "1", "direction cosine along x", "2-D, 3-D",
+     "`geometry.out`: mux", "both"),
+    ("result/rays/mu_y", "ray", "f8", "1", "direction cosine along y", "2-D, 3-D",
+     "`geometry.out`: muy", "both"),
+    ("result/rays/mu_z", "ray", "f8", "1", "direction cosine along z (towards the observer)", "always",
+     "1-D: `geometry.out`: muz; 2-D, 3-D: not in the file (follows from mux, muy)", "both"),
+    ("result/rays/wmu", "ray", "f8", "1", "angle quadrature weight", "always", "`geometry.out`: wmu", "both"),
+    ("result/atmosphere/height", "depth", "f8", "m", "height", "1-D", "`geometry.out`: height", "both"),
+    ("result/atmosphere/cmass", "depth", "f8", "kg m^-2", "column mass", "1-D", "`geometry.out`: cmass", "both"),
+    ("result/atmosphere/tau_ref", "depth", "f8", "1", "optical depth at the reference wavelength", "1-D",
+     "`geometry.out`: tau_ref", "both"),
+    ("result/atmosphere/x", "x", "f8", "m", "x coordinate", "2-D (as read), 3-D (synthesized, i * dx)",
+     "2-D: `geometry.out`: x; 3-D: not in the file", "both"),
+    ("result/atmosphere/y", "y", "f8", "m", "y coordinate", "3-D (synthesized, j * dy)",
+     "not in the file", "h5"),
+    ("result/atmosphere/z", "z", "f8", "m", "z coordinate (height)", "2-D, 3-D", "`geometry.out`: z", "both"),
+    ("result/atmosphere@dx", "", "f8", "m", "grid spacing in x", "3-D", "`geometry.out`: dx", "both"),
+    ("result/atmosphere@dy", "", "f8", "m", "grid spacing in y", "3-D", "`geometry.out`: dy", "both"),
+    ("result/atmosphere/v_x", "<space>", "f8", "m s^-1", "velocity along x", "2-D, 3-D",
+     "`geometry.out`: vx", "both"),
+    ("result/atmosphere/v_y", "<space>", "f8", "m s^-1", "velocity along y", "3-D", "`geometry.out`: vy", "both"),
+    ("result/atmosphere/v_z", "<space>", "f8", "m s^-1", "velocity along z", "always",
+     "`geometry.out`: 1-D vel, 2-D, 3-D vz", "both"),
+    ("result/atmosphere@moving", "", "b", "", "the atmosphere has velocities that matter (moving)", "always",
+     "`atmos.out`: moving", "both"),
+    ("result/atmosphere@id", "", "str", "", "identification string of the atmosphere (as written, not "
+     "trimmed)", "always", "`atmos.out`: atmosphere ID", "both"),
+    ("result/atmosphere/T", "<space>", "f8", "K", "temperature", "always", "`atmos.out`: T", "both"),
+    ("result/atmosphere/ne", "<space>", "f8", "m^-3", "electron density (final)", "always",
+     "`atmos.out`: ne", "both"),
+    ("result/atmosphere/vturb", "<space>", "f8", "m s^-1", "microturbulent velocity", "always",
+     "`atmos.out`: vturb", "both"),
+    ("result/atmosphere/hydrogen_populations", "level_H, <space>", "f8", "m^-3", "populations of the "
+     "hydrogen atom model", "always", "`atmos.out`: H populations", "both"),
+    ("result/atmosphere/B", "<space>", "f8", "T", "magnetic field strength", "magnetic",
+     "`atmos.out`: B", "both"),
+    ("result/atmosphere/gamma_B", "<space>", "f8", "rad", "inclination of the field", "magnetic",
+     "`atmos.out`: gamma_B", "both"),
+    ("result/atmosphere/chi_B", "<space>", "f8", "rad", "azimuth of the field", "magnetic",
+     "`atmos.out`: chi_B", "both"),
+    ("result/atmosphere/element_id", "element", "str", "", "element ID, as written (padded, not trimmed)", "always",
+     "`atmos.out`: element ID", "both"),
+    ("result/atmosphere/weight", "element", "f8", "u", "atomic weight", "always",
+     "`atmos.out`: element weight", "both"),
+    ("result/atmosphere/abundance", "element", "f8", "1", "abundance relative to hydrogen, linear", "always",
+     "`atmos.out`: element abundance", "both"),
+    ("result/spectrum/I", "lambda, ray, <columns>", "f8", "W m^-2 Hz^-1 sr^-1", "emergent intensity",
+     "always", "`spectrum.out`: I", "both"),
+    ("result/spectrum/Q", "lambda, ray, <columns>", "f8", "W m^-2 Hz^-1 sr^-1", "Stokes Q",
+     "magnetic or `backgr_pol`", "`spectrum.out`: Q", "both"),
+    ("result/spectrum/U", "lambda, ray, <columns>", "f8", "W m^-2 Hz^-1 sr^-1", "Stokes U",
+     "magnetic or `backgr_pol`", "`spectrum.out`: U", "both"),
+    ("result/spectrum/V", "lambda, ray, <columns>", "f8", "W m^-2 Hz^-1 sr^-1", "Stokes V",
+     "magnetic or `backgr_pol`", "`spectrum.out`: V", "both"),
+    ("result/spectrum/flux", "lambda, <columns>", "f8", "W m^-2 Hz^-1", "flux, 2 pi sum_mu I mu wmu",
+     "always", "`flux.out`", "both"),
+    ("result/run@stokes_mode", "", "str", "", "Stokes mode of the final formal solution: no_stokes, "
+     "field_free, full_stokes", "always", "`input.out`: StokesMode (enum)", "both"),
+    ("result/run@prd_angle_dependence", "", "b", "", "angle-dependent PRD in use", "always",
+     "`input.out`: PRD_angle_dep", "both"),
+    ("result/run@xrd", "", "b", "", "cross redistribution in use", "always", "`input.out`: XRD", "both"),
+    ("result/run@start_j", "", "str", "", "starting solution: lte_populations, zero_radiation, "
+     "old_populations, new_j, old_j", "always", "`input.out`: startJ (enum)", "both"),
+    ("result/run@metallicity", "", "f8", "1", "metallicity", "always", "`input.out`: metallicity", "both"),
+    ("result/run@magneto_optical", "", "b", "", "magneto-optical effects", "always",
+     "`input.out`: magneto_optical", "both"),
+    ("result/run@background_polarization", "", "b", "", "polarized background", "always",
+     "`input.out`: backgr_pol", "both"),
+    # --- state.h5 --------------------------------------------------------------
+    ("state/atoms/<ID>@abundance", "", "f8", "1", "abundance of the element", "active atom",
+     "`atom.<ID>.out`: abundance", "both"),
+    ("state/atoms/<ID>@weight", "", "f8", "u", "atomic weight", "active atom", "`atom.<ID>.out`: weight", "both"),
+    ("state/atoms/<ID>@active", "", "b", "", "the atom is active", "active atom", "`atom.<ID>.out`: active", "both"),
+    ("state/atoms/<ID>@atmosphere_id", "", "str", "", "identification string of the atmosphere the "
+     "populations are for (as written)", "active atom", "`pops.<ID>.out`: atmosphere ID", "both"),
+    ("state/atoms/<ID>/label", "level_<ID>", "str", "", "level label (as written, not trimmed)", "active atom",
+     "`atom.<ID>.out`: labels", "both"),
+    ("state/atoms/<ID>/g", "level_<ID>", "f8", "1", "statistical weight", "active atom", "`atom.<ID>.out`: g", "both"),
+    ("state/atoms/<ID>/E", "level_<ID>", "f8", "J", "level energy", "active atom", "`atom.<ID>.out`: E", "both"),
+    ("state/atoms/<ID>/stage", "level_<ID>", "i4", "1", "ionization stage", "active atom",
+     "`atom.<ID>.out`: stage", "both"),
+    ("state/atoms/<ID>/line_type", "line_<ID>", "i4", "1", "type of the transition (enum type: 0 line)",
+     "active atom", "`atom.<ID>.out`: line type", "both"),
+    ("state/atoms/<ID>/line_nlambda", "line_<ID>", "i4", "1", "number of wavelengths of the line profile",
+     "active atom", "`atom.<ID>.out`: line Nlambda", "both"),
+    ("state/atoms/<ID>/line_nblue", "line_<ID>", "i4", "1", "number of the blue-side wavelengths",
+     "active atom", "`atom.<ID>.out`: line Nblue", "both"),
+    ("state/atoms/<ID>/line_i", "line_<ID>", "i4", "1", "lower level of the line (0-based)", "active atom",
+     "`atom.<ID>.out`: line i", "both"),
+    ("state/atoms/<ID>/line_j", "line_<ID>", "i4", "1", "upper level of the line (0-based)", "active atom",
+     "`atom.<ID>.out`: line j", "both"),
+    ("state/atoms/<ID>/line_lambda0", "line_<ID>", "f8", "nm", "line wavelength in vacuum", "active atom",
+     "`atom.<ID>.out`: line lambda0, if vacuum_to_air = 0", "both"),
+    ("state/atoms/<ID>/line_lambda0_air", "line_<ID>", "f8", "nm", "line wavelength in air (the XDR file's)",
+     "never (keyword run only)", "`atom.<ID>.out`: line lambda0, if vacuum_to_air = 1", "xdr"),
+    ("state/atoms/<ID>/line_shape", "line_<ID>", "i4", "1", "0 Gaussian, 1 Voigt, 2 PRD", "active atom",
+     "`atom.<ID>.out`: line shape", "both"),
+    ("state/atoms/<ID>/line_Aji", "line_<ID>", "f8", "s^-1", "Einstein A coefficient", "active atom",
+     "`atom.<ID>.out`: line Aji", "both"),
+    ("state/atoms/<ID>/continuum_type", "continuum_<ID>", "i4", "1", "type of the transition (enum type: 1 "
+     "continuum)", "active atom", "`atom.<ID>.out`: continuum type", "both"),
+    ("state/atoms/<ID>/continuum_nlambda", "continuum_<ID>", "i4", "1", "number of wavelengths of the "
+     "continuum; splits `continuum_lambda` and `continuum_alpha` (a hydrogenic continuum has one wavelength in "
+     "`continuum_lambda` and none in `continuum_alpha`)", "active atom", "`atom.<ID>.out`: continuum Nlambda",
+     "both"),
+    ("state/atoms/<ID>/continuum_nblue", "continuum_<ID>", "i4", "1", "number of the blue-side wavelengths",
+     "active atom", "`atom.<ID>.out`: continuum Nblue", "both"),
+    ("state/atoms/<ID>/continuum_i", "continuum_<ID>", "i4", "1", "lower level of the continuum (0-based)",
+     "active atom", "`atom.<ID>.out`: continuum i", "both"),
+    ("state/atoms/<ID>/continuum_j", "continuum_<ID>", "i4", "1", "upper level of the continuum (0-based)",
+     "active atom", "`atom.<ID>.out`: continuum j", "both"),
+    ("state/atoms/<ID>/continuum_lambda0", "continuum_<ID>", "f8", "nm", "edge wavelength in vacuum",
+     "active atom", "`atom.<ID>.out`: continuum lambda0, if vacuum_to_air = 0", "both"),
+    ("state/atoms/<ID>/continuum_lambda0_air", "continuum_<ID>", "f8", "nm", "edge wavelength in air (the XDR "
+     "file's)", "never (keyword run only)", "`atom.<ID>.out`: continuum lambda0, if vacuum_to_air = 1", "xdr"),
+    ("state/atoms/<ID>/continuum_shape", "continuum_<ID>", "i4", "1", "3 hydrogenic, 4 tabulated", "active atom",
+     "`atom.<ID>.out`: continuum shape", "both"),
+    ("state/atoms/<ID>/continuum_alpha0", "continuum_<ID>", "f8", "m^2", "cross section at the edge",
+     "active atom", "`atom.<ID>.out`: continuum alpha0", "both"),
+    ("state/atoms/<ID>/continuum_lambda", "continuum_point_<ID>", "f8", "nm", "wavelength table of the "
+     "continua, concatenated (a hydrogenic continuum contributes one value)", "active atom",
+     "`atom.<ID>.out`: continuum wavelength tables", "both"),
+    ("state/atoms/<ID>/continuum_alpha", "continuum_table_<ID>", "f8", "m^2", "cross section table of the "
+     "tabulated continua, concatenated", "active atom, if any continuum is tabulated",
+     "`atom.<ID>.out`: continuum cross section tables", "both"),
+    ("state/atoms/<ID>/fixed_type", "fixed_<ID>", "i4", "1", "type of the fixed transition (enum ftype)",
+     "active atom with fixed transitions", "`atom.<ID>.out`: fixed type", "both"),
+    ("state/atoms/<ID>/fixed_option", "fixed_<ID>", "i4", "1", "radiation temperature option (enum)",
+     "active atom with fixed transitions", "`atom.<ID>.out`: fixed option", "both"),
+    ("state/atoms/<ID>/fixed_i", "fixed_<ID>", "i4", "1", "lower level (0-based)",
+     "active atom with fixed transitions", "`atom.<ID>.out`: fixed i", "both"),
+    ("state/atoms/<ID>/fixed_j", "fixed_<ID>", "i4", "1", "upper level (0-based)",
+     "active atom with fixed transitions", "`atom.<ID>.out`: fixed j", "both"),
+    ("state/atoms/<ID>/fixed_lambda0", "fixed_<ID>", "f8", "nm", "wavelength in vacuum",
+     "active atom with fixed transitions", "`atom.<ID>.out`: fixed lambda0, if vacuum_to_air = 0", "both"),
+    ("state/atoms/<ID>/fixed_lambda0_air", "fixed_<ID>", "f8", "nm", "wavelength in air (the XDR file's)",
+     "never (keyword run only)", "`atom.<ID>.out`: fixed lambda0, if vacuum_to_air = 1", "xdr"),
+    ("state/atoms/<ID>/fixed_strength", "fixed_<ID>", "f8", "1", "strength", "active atom with fixed "
+     "transitions", "`atom.<ID>.out`: fixed strength", "both"),
+    ("state/atoms/<ID>/fixed_Trad", "fixed_<ID>", "f8", "K", "radiation temperature",
+     "active atom with fixed transitions", "`atom.<ID>.out`: fixed Trad", "both"),
+    ("state/atoms/<ID>/n", "level_<ID>, <space>", "f8", "m^-3", "NLTE population", "active atom",
+     "`pops.<ID>.out`: n", "both"),
+    ("state/atoms/<ID>/nstar", "level_<ID>, <space>", "f8", "m^-3", "LTE population", "active atom",
+     "`pops.<ID>.out`: nstar", "both"),
+    ("state/atoms/<ID>/Rij", "transition_<ID>, <space>", "f8", "s^-1", "radiative rate i to j; lines, then "
+     "continua", "`output.radrate`, or the atom has PRD lines", "`radrate.<ID>.out`: Rij", "both"),
+    ("state/atoms/<ID>/Rji", "transition_<ID>, <space>", "f8", "s^-1", "radiative rate j to i; lines, then "
+     "continua", "`output.radrate`, or the atom has PRD lines", "`radrate.<ID>.out`: Rji", "both"),
+    ("state/molecules/<ID>@id", "", "str", "", "molecule ID (as written, not trimmed)", "always",
+     "`molecules.out`: ID", "both"),
+    ("state/molecules/<ID>@atmosphere_id", "", "str", "", "identification string of the atmosphere the "
+     "vibrational populations are for", "active molecule", "`pops_mol.<ID>.out`: atmosphere ID", "both"),
+    ("state/molecules/<ID>@Nv", "", "i4", "1", "number of vibrational levels", "always",
+     "`molecules.out`: Nv", "both"),
+    ("state/molecules/<ID>@NJ", "", "i4", "1", "number of rotational levels", "always",
+     "`molecules.out`: NJ", "both"),
+    ("state/molecules/<ID>@Ediss", "", "f8", "J", "dissociation energy", "always", "`molecules.out`: Ediss", "both"),
+    ("state/molecules/<ID>@Tmin", "", "f8", "K", "lower limit of the temperature range", "always",
+     "`molecules.out`: Tmin", "both"),
+    ("state/molecules/<ID>@Tmax", "", "f8", "K", "upper limit of the temperature range", "always",
+     "`molecules.out`: Tmax", "both"),
+    ("state/molecules/<ID>/n", "<space>", "f8", "m^-3", "number density", "always", "`molecules.out`: n", "both"),
+    ("state/molecules/<ID>/E", "v_<ID>, J_<ID>", "f8", "J", "energy of the (v, J) level", "Nv, NJ > 0",
+     "`molecules.out`: E", "both"),
+    ("state/molecules/<ID>/nv", "v_<ID>, <space>", "f8", "m^-3", "NLTE population of vibrational level",
+     "active molecule", "`pops_mol.<ID>.out`: n", "both"),
+    ("state/molecules/<ID>/nvstar", "v_<ID>, <space>", "f8", "m^-3", "LTE population of vibrational level",
+     "active molecule", "`pops_mol.<ID>.out`: nstar", "both"),
+    ("state/molecules/nHmin", "<space>", "f8", "m^-3", "H- number density", "always",
+     "`molecules.out`: nHmin", "both"),
+    ("state/radiation/J", "lambda, <space>", "f8", "W m^-2 Hz^-1 sr^-1", "mean intensity", "`output.j`",
+     "`J.dat`", "both"),
+    ("state/radiation/J20", "lambda, <space>", "f8", "W m^-2 Hz^-1 sr^-1", "radiation anisotropy tensor "
+     "component J20", "`output.j` and `backgr_pol`", "`J20.out`", "both"),
+    ("state/radiation/Jgas", "lambda, <space>", "f8", "W m^-2 Hz^-1 sr^-1", "mean intensity of the gas "
+     "(hybrid PRD)", "when the Jgas file would be written", "`Jgas.dat`", "both"),
+    ("state/atmosphere/ne", "<space>", "f8", "m^-3", "electron density (data only, no restart)", "always",
+     "`atmos.out`: ne", "both"),
+    # --- XDR only: fields of the keyword run's files with no HDF5 counterpart ---------
+    ("xdr/geometry@topology", "", "i4", "1", "enum Topology of the geometry", "(keyword run)",
+     "`geometry.out`: topology", "xdr"),
+    ("xdr/geometry@angle_set", "", "i4", "1", "enum of the angle set", "(keyword run, 2-D, 3-D)",
+     "`geometry.out`: angleSet", "xdr"),
+    ("xdr/input@big_endian", "", "b", "", "byte order of the host, for J.dat", "(keyword run)",
+     "`input.out`: big_endian", "xdr"),
+    ("xdr/spectrum@vacuum_to_air", "", "b", "", "the file holds air wavelengths", "(keyword run)",
+     "`spectrum.out`: vacuum_to_air", "xdr"),
+    ("xdr/spectrum@vacuum_to_air_limit", "", "f8", "nm", "VACUUM_TO_AIR_LIMIT", "(keyword run)",
+     "`spectrum.out`: the double after vacuum_to_air", "xdr"),
+    ("xdr/atmos@stokes", "", "b", "", "the Stokes record follows (written only for a magnetic atmosphere)",
+     "(keyword run)", "`atmos.out`: Stokes", "xdr"),
+    ("xdr/metals@nmetal", "", "i4", "1", "Nmetal as written (Natom - 1 - Nactiveatom: one too few for the "
+     "atoms that follow when hydrogen is active)", "(keyword run)", "`metals.out`: Nmetal", "xdr"),
+    # --- diagnostics.h5 --------------------------------------------------------
+    ("diagnostics/opacity/record", "lambda, ray", "i4", "1", "record of chi and eta of the wavelength (and "
+     "ray) in the arrays; -1 = none. A static run has no ray dimension", "`output.opacity`",
+     "`asrs.out`", "both"),
+    ("diagnostics/opacity/chi", "active_record, <space>", "f8", "m^-1", "opacity of the active transitions",
+     "`output.opacity`", "`opacity.out`: chi", "both"),
+    ("diagnostics/opacity/eta", "active_record, <space>", "f8", "W m^-3 Hz^-1 sr^-1", "emissivity of the "
+     "active transitions", "`output.opacity`", "`opacity.out`: eta", "both"),
+    ("diagnostics/atoms/<ID>/C", "level_<ID>, level_<ID>_j, <space>", "f8", "s^-1", "collision rate i to j",
+     "`output.collrate`", "`collrate.<ID>.out`", "both"),
+    ("diagnostics/atoms/<ID>/vbroad", "<space>", "f8", "m s^-1", "Doppler width velocity",
+     "`output.damping`", "`damping.<ID>.out`: vbroad", "both"),
+    ("diagnostics/atoms/<ID>/adamp", "line_<ID>, <space>", "f8", "1", "damping parameter", "`output.damping`",
+     "`damping.<ID>.out`: adamp", "both"),
+    ("diagnostics/background/chi_c", "lambda, <space>", "f8", "m^-1", "background opacity", "`output.background`",
+     "`background.dat` (scratch, Q-98)", "both"),
+    ("diagnostics/background/eta_c", "lambda, <space>", "f8", "W m^-3 Hz^-1 sr^-1", "background emissivity",
+     "`output.background`", "`background.dat` (scratch, Q-98)", "both"),
+    ("diagnostics/background/sca_c", "lambda, <space>", "f8", "m^-1", "background scattering",
+     "`output.background`", "`background.dat` (scratch, Q-98)", "both"),
+]
+
+# The structure of an atom, as the atom file and metals.out write it: the same
+# rows as state/atoms/<ID>/<structure>, for the passive atoms of the diagnostics
+PASSIVE_STRUCTURE = re.compile(r"^state/atoms/<ID>(@(abundance|weight|active)|/(label|g|E|stage|line_.*|continuum_.*|"
+                               r"fixed_.*))$")
+for _r in list(ROWS):
+    if PASSIVE_STRUCTURE.match(_r[0]):
+        ROWS.append(("diagnostics/passive_atoms/" + _r[0][len("state/atoms/"):],) + _r[1:3]
+                    + (_r[3], _r[4], "`output.metals`",
+                       _r[6].replace("`atom.<ID>.out`", "`metals.out`"), _r[7]))
+
+
+# rows whose trailing dimensions a run may lack (a static run has no ray dimension in the record table)
+OPTIONAL_TRAILING = {"diagnostics/opacity/record"}
+
+
+def _regex(key):
+    return re.compile("^" + re.escape(key).replace(re.escape("<ID>"), "([^/@]+)") + "$")
+
+
+_BY_KEY = [(_regex(r[0]), r) for r in ROWS]
+
+
+def lookup(key):
+    """(row, ID or None) of the schema row that describes key, or (None, None)."""
+    for rx, row in _BY_KEY:
+        m = rx.match(key)
+        if m:
+            return row, (m.group(1) if m.groups() else None)
+    return None, None
+
+
+def geometry_of(dims):
+    """'1d', '2d' or '3d' from the dimension names (of one quantity or of all of a run), None if
+    they do not tell."""
+    if "depth" in dims:
+        return "1d"
+    if "y" in dims:
+        return "3d"
+    if "z" in dims:
+        return "2d"
+    return None
+
+
+def expand_dims(spec, geometry, ident=None):
+    """The dimension names (tuple) of a row's dims for a geometry ('1d', '2d', '3d')."""
+    out = []
+    for d in [t.strip() for t in spec.split(",") if t.strip()]:
+        if d == "<space>":
+            out += {"1d": ["depth"], "2d": ["z", "x"], "3d": ["z", "y", "x"]}[geometry]
+        elif d == "<columns>":
+            out += {"1d": [], "2d": ["x"], "3d": ["y", "x"]}[geometry]
+        else:
+            out.append(d.replace("<ID>", ident or ""))
+    return tuple(out)
+
+
+def one_sided_patterns():
+    """fnmatch patterns of the keys that a comparison across formats expects on one side only."""
+    pats = []
+    for r in ROWS:
+        if r[7] != "both":
+            pats.append(r[0].replace("<ID>", "*"))
+    pats.append("*/provenance*")
+    return pats
+
+
+def markdown(file):
+    """The table of the rows of one file ('result', 'state', 'diagnostics', or 'xdr' for the XDR-only
+    fields) for docs/OUTPUT.md."""
+    lines = ["| key | dimensions | type | units | long name | written | XDR file and field | side |",
+             "|---|---|---|---|---|---|---|---|"]
+    for key, dims, dtype, units, long_name, when, xdr, side in ROWS:
+        if key.split("/")[0].split("@")[0] != file:
+            continue
+        lines.append("| `%s` | %s | %s | %s | %s | %s | %s | %s |" % (
+            key, dims or "(scalar)", dtype, units or "-", long_name, when, xdr or "-",
+            {"both": "both", "xdr": "XDR only", "h5": "HDF5 only"}[side]))
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    for f in ("result", "state", "diagnostics", "xdr"):
+        print("<!-- schema:%s:begin -->" % f)
+        print(markdown(f))
+        print("<!-- schema:%s:end -->" % f)
