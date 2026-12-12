@@ -96,8 +96,8 @@ typedef struct {
 							  client of the library */
 	bool_t restartJgas;    /* the legacy front end: Jgas.dat of the working directory is read if it
 							  is there, and the core says if it is not (set by readInput for a keyword
-							  file; TOML reads restart.jgas_file only when named, Q-77 c; a library
-							  solve does not, Q-67) */
+							  file; TOML reads the Jgas of restart.state_file when restart.jgas is set,
+							  Q-100; a library solve does not, Q-67) */
 	FILE       *logfile;
 	const char *logName; /* -l/--logfile=FILE as given (argv), NULL: none */
 } CommandLine;
@@ -124,8 +124,8 @@ typedef struct {
 	bool_t        active;
 	enum solution initial;
 	char         *populations_file;
-	char         *radrate_file; /* atoms: the radiative rates of an earlier run (restart.j_file), NULL: none
-								   named (the legacy front end derives radrate.XX.out from the atom ID) */
+	char         *radrate_file; /* atoms: the radiative rates of an earlier run (always NULL for TOML: they come
+								   from restart.state_file), NULL: none named (the legacy front end derives radrate.XX.out from the atom ID) */
 } SpeciesEntry;
 
 typedef struct {
@@ -191,7 +191,8 @@ typedef struct {
 		opac_output[MAX_VALUE_LENGTH],
 		JFile[MAX_VALUE_LENGTH],
 		JRestartFile[MAX_VALUE_LENGTH],     /* the J file of an earlier run, read with STARTING_J = OLD_J:
-											   JFile for the legacy front end, restart.j_file for TOML (Q-77 c) */
+											   JFile for the legacy front end; unused for TOML, which reads J from
+											   restart.state_file (Q-100) */
 		ImuRestartFile[MAX_VALUE_LENGTH],   /* its Imu (angle-dependent PRD): Imu.dat for the legacy front end,
 											   restart.imu_file, empty if not named */
 		JgasRestartFile[MAX_VALUE_LENGTH],  /* its Jgas (hybrid PRD): Jgas.dat for the legacy front end (which

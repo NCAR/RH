@@ -19,7 +19,10 @@ file. The 1-D toy case (FALC_82, Ca II active, no field), a few iterations:
  5. NON_ICE reads the molecular concentrations from the /molecules of a state file (concentrations
     that were perturbed give another result than the ones the run wrote itself), and refuses a state
     file that lacks them;
- 6. the removed keys (restart.j_file, ..., species populations_file and radrate_file) are refused by
+ 6. more checks: populations whose dimensions are the run's in another order (2-D, same number of points),
+    a molecule with another E, and a restart with output.radrate = true from a state of a run with
+    output.radrate = false (no rates for an atom without PRD lines: it runs);
+ 7. the removed keys (restart.j_file, ..., species populations_file and radrate_file) are refused by
     toml_errors.py; here: a restart needs the file its keys name.
 
 The edited state files are named bad.h5, not state.h5 (the h5py copy of a group is not
@@ -45,7 +48,7 @@ from rhtest.cli import parse
 from rhtest.run import EXIT_FATAL, RAN, execute
 from rhtest.workdir import WorkDir
 
-a = parse(required=("rhf1d",), verbose=True)
+a = parse(required=("rhf1d",), optional=("rhsc2d",), verbose=True)
 work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 
@@ -154,8 +157,8 @@ refused("a state file that is not there is refused", d, r, "nostate.h5")
 # --- 4. populations of another atmosphere: a warning
 d, r = bad_state("warn_atmos", lambda f: f["provenance"].attrs.__setitem__("atmosphere_sha256", "f" * 64), j=False)
 out = squash(r.stdout)
-ck.check(r.ran and "populations of atom CA of bad.h5 are for another atmosphere" in out.replace("  ", " ") or
-         ("bad.h5 are for another atmosphere" in out and "they only seed this run" in out),
+ck.check(r.ran and ("populations of atom CA of bad.h5 are for another atmosphere" in out or
+                    ("bad.h5 are for another atmosphere" in out and "they only seed this run" in out)),
          "populations of another atmosphere: a warning naming the file", f"(status {r.returncode})\n{r.tail(10)}")
 ck.check(r.ran and "f" * 64 in out, "the warning names the atmosphere hash of the file", out[-500:])
 ck.check(r.ran, "populations of another atmosphere: the run goes on", f"(status {r.returncode})")
@@ -197,6 +200,104 @@ ck.check(r2.returncode == EXIT_FATAL and "molecule" in squash(r2.stdout), "NON_I
 d3, r3 = non_ice("ni_atmos", lambda f: f["provenance"].attrs.__setitem__("atmosphere_sha256", "f" * 64))
 ck.check(r3.returncode in RAN and "another atmosphere" in squash(r3.stdout),
          "NON_ICE: the concentrations of another atmosphere: a warning", f"(status {r3.returncode})\n{r3.tail(8)}")
+
+# --- 6. more refusals and acceptances (review of Q-100)
+# (a) populations with the dimensions of the run's in another order: a 2-D state of (Nz, Nx) = (82, 3) read by a
+#     (Nx, Nz) = (3, 82) run has the same number of points; only the full shape tells
+RESTART2D = dict(tomlcases.restart("toml"), atoms=[a_ if a_[0] != "CaII" else ("CaII", "ACTIVE", "OLD_POPULATIONS", "pops.CA.out")
+                                                    for a_ in tomlcases.ATOMS_2D])
+first2d = tomlcases.setup(work, "first2d", "2d", "toml")
+r = execute(a.rhsc2d, first2d, ["-i", "run.toml"])
+ck.check(r.returncode in RAN, "2-D first run ran", f"(status {r.returncode})\n{r.tail(10)}")
+
+
+def restart2d(name, edit=None):
+    d = tomlcases.setup(work, name, "2d", "toml", variant=RESTART2D, edits=[
+        rep('state_file = "state.h5"', 'state_file = "bad.h5"'), rep('state_file = "bad.h5"\nj = true\n', 'state_file = "bad.h5"\n')])
+    shutil.copy(os.path.join(first2d, "state.h5"), os.path.join(d, "bad.h5"))
+    if edit:
+        with h5py.File(os.path.join(d, "bad.h5"), "r+") as f:
+            edit(f)
+    return d, execute(a.rhsc2d, d, ["-i", "run.toml"])
+
+
+d, r = restart2d("shape_ok")
+ck.check(r.returncode in RAN, "2-D: populations from a state file of the same run restart", f"(status {r.returncode})\n{r.tail(8)}")
+
+
+def transpose(f):
+    n = f["atoms/CA/n"][()]
+    assert n.ndim == 3 and n.shape[1] != n.shape[2], n.shape
+    del f["atoms/CA/n"]
+    f.create_dataset("atoms/CA/n", data=np.ascontiguousarray(n.swapaxes(1, 2)))
+
+
+d, r = restart2d("shape_transposed", transpose)
+nz, nx = h5py.File(os.path.join(first2d, "state.h5"))["atoms/CA/n"].shape[1:]
+refused("populations of a transposed shape (same product) are refused", d, r, "Cannot restart from bad.h5", "the dimensions differ",
+        f"{nx} x {nz}", f"{nz} x {nx}")
+
+# (b) a molecule whose E differs (CO active, from its populations)
+CO_ACTIVE = rep('{ file = "../../Molecules/CO.molecule" }',
+                '{ file = "co_small.molecule", active = true, initial = "old_populations" }')
+CO_FIRST = rep('{ file = "../../Molecules/CO.molecule" }', '{ file = "co_small.molecule", active = true }')
+with open(os.path.join(a.src, "Molecules", "CO_NLTE.molecule")) as f:
+    co = [ln for ln in f.read().splitlines() if "Molecules/CO/" not in ln]
+co.append("  ../../Molecules/CO/vmax=3_Jmax=49_dv=1_26")
+CO_FILE = "\n".join(co) + "\n"
+
+
+def with_co(d):
+    with open(os.path.join(d, "co_small.molecule"), "w") as f:
+        f.write(CO_FILE)
+
+
+mfirst = tomlcases.setup(work, "mol_first", "1d_nofield", "toml", edits=[CO_FIRST])
+with_co(mfirst)
+r = run(mfirst)
+ck.check(r.returncode in RAN, "molecule: the first run (CO active) ran", f"(status {r.returncode})\n{r.tail(8)}")
+
+
+def mol_restart(name, edit=None):
+    d = tomlcases.setup(work, name, "1d_nofield", "toml", variant=RESTART, edits=[
+        rep('state_file = "state.h5"', 'state_file = "bad.h5"'), rep('state_file = "bad.h5"\nj = true\n', 'state_file = "bad.h5"\n'), CO_ACTIVE])
+    with_co(d)
+    shutil.copy(os.path.join(mfirst, "state.h5"), os.path.join(d, "bad.h5"))
+    if edit:
+        with h5py.File(os.path.join(d, "bad.h5"), "r+") as f:
+            edit(f)
+    return d, run(d)
+
+
+d, r = mol_restart("mol_ok")
+ck.check(r.returncode in RAN, "molecule: populations of the same molecule restart", f"(status {r.returncode})\n{r.tail(8)}")
+
+
+def mol_E(f):
+    E = f["molecules/CO/E"]
+    E[1, 1] = E[1, 1] * 1.5 + 1.0e-20
+
+
+d, r = mol_restart("mol_bad_E", mol_E)
+refused("a molecule with another E is refused", d, r, "Cannot restart from bad.h5", "level structure of molecule CO differs", "E = ")
+
+# (c) the earlier run had output.radrate = false: no rates for an atom without PRD lines, and the restart
+#     (output.radrate = true) runs; Ca II CRD has no PRD lines
+CRD = [(x[0].replace("CaII", "CaII_CRD"),) + x[1:] if x[0] == "CaII" else x for x in tomlcases.ATOMS_1D]
+nr_first = tomlcases.setup(work, "norate_first", "1d_nofield", "toml", variant=dict(atoms=CRD), edits=[rep("radrate = true", "radrate = false")])
+r = run(nr_first)
+ck.check(r.returncode in RAN, "no rates: the first run (output.radrate = false, Ca II without PRD) ran", f"(status {r.returncode})\n{r.tail(8)}")
+with h5py.File(os.path.join(nr_first, "state.h5")) as f:
+    ck.check("Rij" not in f["atoms/CA"], "no rates: the first run's state has no rates of the atom")
+CRD_RESTART = dict(RESTART, atoms=[x if x[0] != "CaII" else ("CaII_CRD", "ACTIVE", "OLD_POPULATIONS", "pops.CA.out") for x in tomlcases.ATOMS_1D])
+d = tomlcases.setup(work, "norate_restart", "1d_nofield", "toml", variant=CRD_RESTART)
+shutil.copy(os.path.join(nr_first, "state.h5"), os.path.join(d, "state.h5"))
+r = run(d)
+ck.check(r.returncode in RAN, "no rates: a restart with output.radrate = true runs for an atom without PRD lines",
+         f"(status {r.returncode})\n{r.tail(8)}")
+
+# (d) J20 and Jgas share checkGrid and checkAtmosphere with J (3), whose refusals are tested above; their own
+#     datasets need background_polarization and hybrid PRD, which this case does not have.
 
 # --- ray mode: J of another atmosphere is refused too
 ray = tomlcases.setup(work, "ray_atmos", "1d_nofield", "toml", variant=RESTART, edits=[

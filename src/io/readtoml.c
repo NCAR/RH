@@ -44,7 +44,7 @@
 		  is read, and J goes to state.h5 with output.j (Q-100), which is optional
 		  (Q-78 c); PRD weights and Imu are in files, STOP_RH is polled;
 	   -- chemistry.non_ice = true needs chemistry.non_ice_file (the
-		  molecules.out of a previous run, B-105; Q-74 b), and the file
+		  state.h5 of a previous run, its /molecules, B-105; Q-74 b, Q-100), and the file
 		  is an error without it;
 	   -- a key that maps a legacy keyword takes the default of
 		  optionsInit when absent, except solver.i_sum, which is -1,

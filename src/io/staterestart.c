@@ -145,25 +145,55 @@ static rh_status checkGrid(RHState *rh, const char *who, H5In *in, const char *q
 				h5inPath(in), quantity, (fileHashText[0] != '\0') ? fileHashText : "(none)", runHashText);
 }
 
-/* the dataset path has the shape [lead, space...]: lead values (lead < 0: any, the rest counts) of Nspace points each */
+/* the space dimensions of the run as the state file lays them out (h5SpaceDims: depth; z,x; z,y,x), that is the
+   atmosphere's N[] reversed. Returns their number */
+static int runSpaceDims(RHState *rh, size_t dims[8])
+{
+	int k, nd = rh->atmos->Ndim;
+
+	if (nd < 1 || nd > 3 || rh->atmos->N == NULL) {
+		dims[0] = (size_t) rh->atmos->Nspace;
+		return 1;
+	}
+	for (k = 0; k < nd; k++) dims[k] = (size_t) rh->atmos->N[nd - 1 - k];
+	return nd;
+}
+
+static void shapeText(char *text, size_t size, long lead, const size_t *dims, int n)
+{
+	int    k;
+	size_t len = 0;
+
+	text[0] = '\0';
+	if (lead >= 0) len = (size_t) snprintf(text, size, "%ld", lead);
+	for (k = 0; k < n && len < size; k++) len += (size_t) snprintf(text + len, size - len, "%s%zu", (len > 0) ? " x " : "", dims[k]);
+}
+
+/* the dataset path has the shape [lead, space...]: lead values (lead < 0: any, the rest counts) and then the space
+   dimensions of the run (not only their product: a (Nz, Nx) = (50, 100) state is not a (100, 50) run's) */
 static rh_status checkShape(RHState *rh, const char *who, H5In *in, const char *path, const char *quantity, long lead,
 							long *leadFound)
 {
-	int    rank = 0, k;
-	size_t dims[8], rest = 1;
+	int    rank = 0, k, nspace, ok = 1;
+	size_t dims[8], want[8];
+	char   haveText[96], wantText[96];
 
 	if (!h5inDims(in, path, &rank, dims))
 		return Fail(rh, RH_E_DATA, who, "Cannot restart from %s: it has no %s (/%s)", h5inPath(in), quantity, path);
 	if (rank < 2)
 		return Fail(rh, RH_E_DATA, who, "Cannot restart from %s: its %s (/%s) has the dimensions of another layout (rank %d)", h5inPath(in),
 					quantity, path, rank);
-	for (k = 1; k < rank; k++) rest *= dims[k];
+	nspace = runSpaceDims(rh, want);
 	if (leadFound != NULL) *leadFound = (long) dims[0];
-	if ((lead >= 0 && dims[0] != (size_t) lead) || rest != (size_t) rh->atmos->Nspace)
-		return Fail(rh, RH_E_DATA, who,
-					"Cannot restart from %s: its %s (/%s) has the dimensions %zu x %zu, this run needs %ld x %d (the dimensions differ)",
-					h5inPath(in), quantity, path, dims[0], rest, (lead >= 0) ? lead : (long) dims[0], rh->atmos->Nspace);
-	return RH_OK;
+	if (lead >= 0 && dims[0] != (size_t) lead) ok = 0;
+	if (rank - 1 != nspace) ok = 0;
+	for (k = 0; ok && k < nspace; k++)
+		if (dims[1 + k] != want[k]) ok = 0;
+	if (ok) return RH_OK;
+	shapeText(haveText, sizeof haveText, -1, dims, rank);
+	shapeText(wantText, sizeof wantText, (lead >= 0) ? lead : (long) dims[0], want, nspace);
+	return Fail(rh, RH_E_DATA, who, "Cannot restart from %s: its %s (/%s) has the dimensions %s, this run needs %s (the dimensions differ)",
+				h5inPath(in), quantity, path, haveText, wantText);
 }
 
 static void freeStrings(char **s, int n)
@@ -224,6 +254,55 @@ static rh_status checkLevels(RHState *rh, const char *who, H5In *in, const char 
 	free(g);
 	free(stage);
 	if (label != NULL) freeStrings(label, atom->Nlevel);
+	return status;
+}
+
+/* the level structure of the molecule in the group of the file, as stateMolecules writes it: Nv, NJ, the dissociation
+   energy and the energies E[v][J] of the (v, J) levels */
+static rh_status checkMolLevels(RHState *rh, const char *who, H5In *in, const char *group, const Molecule *mol, const char *quantity)
+{
+	char      path[192];
+	int       rank = 0, k, NJ = -1, Nv = -1;
+	size_t    dims[8];
+	double    Ediss, *E = NULL, *want = NULL;
+	rh_status status = RH_OK;
+
+	if (!h5inAttrI32(in, group, "Nv", &Nv) || Nv != mol->Nv)
+		return Fail(rh, RH_E_DATA, who,
+					"Cannot restart from %s: the vibrational structure of molecule %s differs: Nv = %d in the file (%s), %d in the model",
+					h5inPath(in), mol->ID, Nv, quantity, mol->Nv);
+	if (!h5inAttrI32(in, group, "NJ", &NJ) || NJ != mol->NJ)
+		return Fail(rh, RH_E_DATA, who,
+					"Cannot restart from %s: the rotational structure of molecule %s differs: NJ = %d in the file (%s), %d in the model",
+					h5inPath(in), mol->ID, NJ, quantity, mol->NJ);
+	if (h5inAttrF64(in, group, "Ediss", &Ediss) && Ediss != mol->Ediss)
+		return Fail(rh, RH_E_DATA, who,
+					"Cannot restart from %s: the dissociation energy of molecule %s differs: Ediss = %.17g in the file (%s), %.17g in the model",
+					h5inPath(in), mol->ID, Ediss, quantity, mol->Ediss);
+	if (mol->Nv <= 0 || mol->NJ <= 0) return RH_OK;
+	snprintf(path, sizeof path, "%s/E", group);
+	if (!h5inDims(in, path, &rank, dims) || rank != 2)
+		return Fail(rh, RH_E_DATA, who, "Cannot restart from %s: its %s has no level structure (/%s)", h5inPath(in), quantity, path);
+	if (dims[0] != (size_t) mol->Nv || dims[1] != (size_t) mol->NJ)
+		return Fail(rh, RH_E_DATA, who,
+					"Cannot restart from %s: the level structure of molecule %s differs: E is %zu x %zu (v x J) in the file (%s), %d x %d in the model",
+					h5inPath(in), mol->ID, dims[0], dims[1], quantity, mol->Nv, mol->NJ);
+	RH_TRY(h5inReadF64(rh, who, in, path, (size_t) mol->Nv * (size_t) mol->NJ, &E));
+	want = (double *) callocOrAbort((size_t) mol->Nv * (size_t) mol->NJ, sizeof(double));
+	for (k = 0; k < mol->Nrt; k++) {
+		const MolecularLine *mrt = mol->mrt + k;
+
+		want[(size_t) mrt->vi * (size_t) mol->NJ + (size_t) ((int) (mrt->gi - 1) / 2)] = mrt->Ei;
+		want[(size_t) mrt->vj * (size_t) mol->NJ + (size_t) ((int) (mrt->gj - 1) / 2)] = mrt->Ej;
+	}
+	for (k = 0; k < mol->Nv * mol->NJ && status == RH_OK; k++)
+		if (E[k] != want[k])
+			status = Fail(rh, RH_E_DATA, who,
+						  "Cannot restart from %s: the level structure of molecule %s differs: level (v = %d, J = %d) has E = %.17g in the file (%s),"
+						  " %.17g in the model",
+						  h5inPath(in), mol->ID, k / mol->NJ, k % mol->NJ, E[k], quantity, want[k]);
+	free(E);
+	free(want);
 	return status;
 }
 
@@ -365,7 +444,6 @@ rh_status rhReadStatePopsRestart(RHState *rh)
 		const Molecule     *mol;
 		char                group[96], path[128], quantity[64];
 		double             *data;
-		int                 Nv;
 
 		if (n >= rh->solver->species.Nmolecule || n >= rh->model->Nmolecule) break;
 		if (!entry->active || entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
@@ -382,12 +460,7 @@ rh_status rhReadStatePopsRestart(RHState *rh)
 						  quantity, path, mol->ID);
 			break;
 		}
-		if (!h5inAttrI32(in, group, "Nv", &Nv) || Nv != mol->Nv) {
-			status = Fail(rh, RH_E_DATA, routineName,
-						  "Cannot restart from %s: the vibrational structure of molecule %s differs: Nv = %d in the file (%s), %d in the model",
-						  h5inPath(in), mol->ID, Nv, quantity, mol->Nv);
-			break;
-		}
+		if ((status = checkMolLevels(rh, routineName, in, group, mol, quantity)) != RH_OK) break;
 		if ((status = checkShape(rh, routineName, in, path, quantity, mol->Nv, NULL)) != RH_OK) break;
 		if ((status = checkAtmosphere(rh, routineName, in, "the populations", FALSE, &warned)) != RH_OK) break;
 		if ((status = h5inReadF64(rh, routineName, in, path, (size_t) mol->Nv * (size_t) rh->atmos->Nspace, &data)) != RH_OK) break;
@@ -514,8 +587,11 @@ rh_status rhReadStateRates(RHState *rh)
 		snprintf(quantity, sizeof quantity, "radiative rates of atom %s", atom->ID);
 		snprintf(path, sizeof path, "%s/Rij", group);
 		if (!h5inHas(in, path)) {
+			/* (output.radrate = false in the run that wrote it: the rates are written for atoms with PRD lines only; an atom
+			   without them restarts without rates, as it did with no radrate file) */
+			if (atom->Nprd == 0) continue;
 			status = Fail(rh, RH_E_DATA, routineName,
-						  "Cannot restart from %s: it has no %s (/%s): the run that wrote it had atom %s inactive, or output.radrate = false and no PRD lines in it",
+						  "Cannot restart from %s: it has no %s (/%s) for atom %s, which has PRD lines: the run that wrote it had the atom inactive",
 						  h5inPath(in), quantity, path, atom->ID);
 			break;
 		}
