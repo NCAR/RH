@@ -540,6 +540,9 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(data_tables data_tables --rh $<TARGET_FILE:rh_main>
              --build-dir ${PROJECT_BINARY_DIR})
   rh_add_e2e(eddington eddington --rh $<TARGET_FILE:rh_main>)
+  # The quantity reader and the comparison by value against the files of real runs (Q-97); needs numpy
+  rh_add_e2e(quantities quantities --rh $<TARGET_FILE:rh_main>)
+  set_tests_properties(e2e_quantities PROPERTIES SKIP_RETURN_CODE 77)
 
   if(RH_BUILD_TOOLS)
     rh_add_e2e(waveinfo waveinfo
