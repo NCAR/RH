@@ -21,6 +21,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -163,6 +164,15 @@ static void keepsLongerFile(RHImuStore *st, const char *path)
 	unlink(path);
 }
 
+static bool_t readCount(const char *path, uint64_t *count)
+{
+	int    fd = open(path, O_RDONLY);
+	bool_t ok = (fd >= 0) && pread(fd, count, sizeof *count, 48) == (ssize_t) sizeof *count;
+
+	if (fd >= 0) close(fd);
+	return ok;
+}
+
 int main(void)
 {
 	char        dir[4096];
@@ -208,6 +218,30 @@ int main(void)
 	CHECK(readAll(b), "%s", "reset of an unopened store closed a descriptor");
 	imuStoreDestroy(&a);
 	imuStoreDestroy(&b);
+
+	/* a TOML run's file (Q-98): the header says 0 rows until every row has been written once, and the
+	   count when the store lets go of the file; a row written twice counts once */
+	{
+		uint64_t    count;
+		double      row[NSPACE];
+		RHImuStore *c = fileImuStoreCreate();
+
+		for (int k = 0; k < NSPACE; k++) row[k] = 1.0 + k;
+		rh->options->toml = TRUE;
+		CHECK(c->ops->open(rh, c, "Imu_toml.dat", IMU_OPEN_NEW, NROWS, NSPACE), "%s", "toml: open new");
+		for (long r = 0; r < NROWS - 1; r++) CHECK(c->ops->put(c, r, row), "%s", "toml: put");
+		for (long r = 0; r < NROWS - 1; r++) CHECK(c->ops->put(c, r, row), "%s", "toml: put again");
+		c->ops->reset(c);
+		CHECK(readCount("Imu_toml.dat", &count) && count == 0, "%s", "toml: one row missing, the count stays 0");
+		CHECK(c->ops->open(rh, c, "Imu_toml.dat", IMU_OPEN_NEW, NROWS, NSPACE), "%s", "toml: open new again");
+		for (long r = 0; r < NROWS; r++) CHECK(c->ops->put(c, r, row), "%s", "toml: put all");
+		CHECK(c->ops->put(c, 0, row), "%s", "toml: put a row twice");
+		c->ops->reset(c);
+		CHECK(readCount("Imu_toml.dat", &count) && count == NROWS, "%s", "toml: every row written, the count is the rows");
+		imuStoreDestroy(&c);
+		rh->options->toml = FALSE;
+		unlink("Imu_toml.dat");
+	}
 
 	CHECK(rh->solver->factories.imu == NULL, "%s", "a state has a factory before the program makes it");
 	CHECK_OK(rhAttachStores(rh));

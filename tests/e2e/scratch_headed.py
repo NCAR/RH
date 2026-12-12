@@ -112,8 +112,8 @@ ck.check(ok, "the harness comparison (scratch.identical) pairs a headed file wit
 REUSE = ('file = "background.dat"\n', 'file = "background.dat"\nreuse = true\n')
 
 
-def reuse(name, *pairs, mutate=None):
-    d = copy_dir(work, name, d1)
+def reuse(name, *pairs, mutate=None, src=None):
+    d = copy_dir(work, name, src or d1)
     for f in os.listdir(d):
         if f.startswith("spectrum") or f in ("J.dat", "stats.toml"):
             os.remove(os.path.join(d, f))
@@ -157,6 +157,17 @@ d, r = reuse("reuse_atmos", ('"../../Atmos/FALC_82.atmos"', '"other.atmos"'), mu
 refused("changed atmosphere", d, r, "differs in the atmosphere")
 d, r = reuse("reuse_option", ("[data]", "[background]\nallow_passive_bb = false\n\n[data]"))
 refused("changed option", d, r, "options that change the background")
+
+
+# the terms of the key: an atom that is passive now was active in the run before; another set of rays with the same Nrays
+d, r = reuse("reuse_passive", ('{ file = "../../Atoms/CaII.atom", active = true, initial = "zero_radiation" }',
+                               '{ file = "../../Atoms/CaII.atom" }'))
+refused("an atom active before, passive now", d, r, "atom, molecule, abundance, Kurucz or table files")
+d3g, _ = run_case("rays_gl3", ("n_rays = 5", "n_rays = 3"))
+h3 = scratch.read_header(os.path.join(d3g, "background.dat"))
+ck.check(h3 is not None and h3["Nrays"] == 3 and h3["Stokes"], "the run with 3 Gauss-Legendre rays is polarized with Nrays 3")
+d, r = reuse("reuse_rays", ("[angles]\nn_rays = 3", '[angles]\nset = "gauss_lobatto"\nn_rays = 3'), src=d3g)
+refused("another set of rays with the same Nrays (polarized)", d, r, "differs in the atmosphere")
 
 
 def count_zero(d):

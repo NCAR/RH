@@ -341,7 +341,7 @@ rh_status scratchBackgroundProvenance(RHState *rh, const char *who, ScratchHeade
 	const RHAtmos    *a  = rh->atmos;
 	const Options    *op = rh->options;
 	const ModelFiles *mf = &rh->model->files;
-	int               k, mu, n, m;
+	int               k, mu, n;
 
 	(void) who;
 	h->unreadable[0]   = '\0';
@@ -403,23 +403,20 @@ rh_status scratchBackgroundProvenance(RHState *rh, const char *who, ScratchHeade
 	hashNamedFile(&c, cache, h, mf->abund.file.path);
 	hashNamedFile(&c, cache, h, mf->fudge.file.path);
 	for (n = 0; n < mf->kurucz.Nfile; n++) hashNamedFile(&c, cache, h, mf->kurucz.file[n].path);
-	if (mf->species.Natom > 0 && mf->species.atom != NULL)
-		for (n = 0; n < mf->species.Natom; n++) {
-			char act = mf->species.atom[n].active ? 'A' : 'P';
+	/* (the lists of the options: what the files parsed is freed when the species are built) */
+	for (n = 0; n < op->atoms.count; n++) {
+		char act = op->atoms.entry[n].active ? 'A' : 'P';
 
-			sha256_update(&c, (const BYTE *) &act, 1);
-			hashNamedFile(&c, cache, h, mf->species.atom[n].file.path);
-		}
-	if (mf->species.Nmolecule > 0 && mf->species.molecule != NULL)
-		for (n = 0; n < mf->species.Nmolecule; n++) {
-			const ParsedMolecule *pm = &mf->species.molecule[n];
+		sha256_update(&c, (const BYTE *) &act, 1);
+		hashNamedFile(&c, cache, h, op->atoms.entry[n].file);
+	}
+	for (n = 0; n < op->molecules.count; n++) {
+		char act = op->molecules.entry[n].active ? 'A' : 'P';
 
-			char act = pm->mol.active ? 'A' : 'P';
-
-			sha256_update(&c, (const BYTE *) &act, 1);
-			hashNamedFile(&c, cache, h, pm->file.path);
-			for (m = 0; m < pm->Nlist; m++) hashNamedFile(&c, cache, h, pm->list[m].file.path);
-		}
+		sha256_update(&c, (const BYTE *) &act, 1);
+		hashNamedFile(&c, cache, h, op->molecules.entry[n].file);
+	}
+	sha256_update(&c, mf->species.lists_sha256, sizeof mf->species.lists_sha256);
 	if (op->input.NonICE && mf->species.nonIceFile.bytes != NULL)
 		feed(&c, mf->species.nonIceFile.bytes, mf->species.nonIceFile.size);
 	if (rh->tables != NULL) {

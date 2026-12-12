@@ -29,11 +29,13 @@
 #include "imufilestore.h"
 
 typedef struct {
-	int    fd;
-	size_t recordsize;
-	long   Nrows;
-	off_t  base;    /* where the rows start: 0, or the size of the header of a TOML run's file (Q-98) */
-	bool_t created; /* a TOML run made this file: its header says 0 rows until the store lets go of it (Q-98) */
+	int            fd;
+	size_t         recordsize;
+	long           Nrows;
+	off_t          base;    /* where the rows start: 0, or the size of the header of a TOML run's file (Q-98) */
+	unsigned char *seen;    /* [Nrows bits] the rows written since the file was created (a TOML run's) */
+	long           nseen;   /* how many distinct rows are set in seen */
+	bool_t         created; /* a TOML run made this file: its header says 0 rows until the store lets go of it (Q-98) */
 } FileImu;
 
 static FileImu *fileOf(const RHImuStore *st)
@@ -62,14 +64,19 @@ static void fileRelease(RHImuStore *st)
 {
 	FileImu *f = fileOf(st);
 
-	/* --- The rows are written in place, every iteration, and the store has
-		   no later point at which it knows they are all there; the file is
-		   complete when the store lets go of it (the run ended, or the next
-		   solve reopens it). A run that stopped before leaves the count 0,
-		   which the restart reader refuses -- ------------------------ */
+	/* --- The rows are written in place, every iteration. The file is
+		   complete once every row has been written at least once; the
+		   count goes into the header when the store lets go of it (the run
+		   ended, or the next solve reopens it), and only then. A run that
+		   stopped in its first pass leaves 0, which the restart reader
+		   refuses; one that stopped later leaves a file of rows of
+		   different iterations -- ------------------------------------ */
 
-	if (f->fd >= 0 && f->created) (void) scratchHeaderSetCount(f->fd, (uint64_t) f->Nrows);
+	if (f->fd >= 0 && f->created && f->nseen == f->Nrows) (void) scratchHeaderSetCount(f->fd, (uint64_t) f->Nrows);
 	f->created = FALSE;
+	free(f->seen);
+	f->seen  = NULL;
+	f->nseen = 0;
 	if (f->fd >= 0) close(f->fd);
 	f->fd   = -1;
 	f->base = 0;
@@ -149,6 +156,7 @@ static bool_t fileOpen(RHState *rh, RHImuStore *st, const char *path, int mode, 
 			}
 			f->base    = (off_t) h.headersize;
 			f->created = TRUE;
+			f->seen    = (unsigned char *) callocOrAbort((size_t) (Nrows / 8 + 1), 1);
 			scratchHeaderFree(&h);
 		} else if (rhImuFileBase(rh, routineName, path, f->fd, Nrows, Nspace, &f->base) != RH_OK) {
 			fileRelease(st);
@@ -162,7 +170,13 @@ static bool_t filePut(RHImuStore *st, long recno, const double *src)
 {
 	FileImu *f = fileOf(st);
 
-	return recordIO(f->fd, (char *) src, f->recordsize, f->base + (off_t) recno * f->recordsize, TRUE);
+	if (!recordIO(f->fd, (char *) src, f->recordsize, f->base + (off_t) recno * f->recordsize, TRUE)) return FALSE;
+	if (f->seen != NULL && recno >= 0 && recno < f->Nrows) { /* (the workers write rows concurrently) */
+		unsigned char bit = (unsigned char) (1u << (recno % 8));
+
+		if (!(__atomic_fetch_or(&f->seen[recno / 8], bit, __ATOMIC_RELAXED) & bit)) __atomic_fetch_add(&f->nseen, 1, __ATOMIC_RELAXED);
+	}
+	return TRUE;
 }
 
 static bool_t fileGet(RHImuStore *st, long recno, double *dst)

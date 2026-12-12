@@ -158,6 +158,8 @@ typedef struct {
 	ParsedAtom     *atom;
 	ParsedMolecule *molecule;
 	NonIceFile      nonIceFile;
+	unsigned char   lists_sha256[32]; /* SHA-256 over the bytes of the molecule line lists, made when they were parsed: the
+										 parsed lists are freed when the molecules are built (Q-98, the key of the background file) */
 } ParsedSpecies;
 
 /* --- Core side (model/modelfiles.c, readatom.c, readmolecule.c,
