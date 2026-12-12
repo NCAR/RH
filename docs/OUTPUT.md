@@ -18,7 +18,7 @@ not current. Edit the schema, regenerate, paste.
   IDs of the XDR file names: `CA`, `H`).
 - **Four files**, names from `[output]` (`result_file`, `state_file`, `diagnostics_file`, `rays_file`; `"none"` skips):
   `result.h5` (what the run computed that an analysis wants), `state.h5` (what a restart reads, and the populations and
-  rates), `diagnostics.h5` (opt-in), `rays.h5` (ray mode and `[[output.rays]]`). The tables list the first three; the
+  rates), `diagnostics.h5` (opt-in), `rays.h5` (ray mode and `[[output.rays]]`). The tables list the first three (and the XDR-only fields); the
   ray files are in their own section.
 - **Dimensions** are in the order of the arrays in memory, outermost first, and are named; every dimension is a scale at
   the file root (netCDF-4 compatible). `<space>` is `depth` (1-D), `z, x` (2-D), `z, y, x` (3-D); `<columns>` is
@@ -37,18 +37,36 @@ not current. Edit the schema, regenerate, paste.
 
 ## What the XDR files hold that the HDF5 files do not
 
-| XDR file: field | why it has no counterpart |
+Nothing the XDR reader parses is dropped: every field is a quantity. The fields with a conceptual HDF5 counterpart
+have rows in the tables above (`result/atmosphere@moving`, `@id`, `state/atoms/<ID>@active`, `@atmosphere_id`,
+`line_type`, `line_nlambda`, `line_nblue`, `continuum_type`, `continuum_nlambda`, `continuum_nblue`,
+`state/molecules/<ID>@id`, `@atmosphere_id`, the air wavelengths as `*_air`). The fields that exist only because of
+the XDR format are quantities under the prefix `xdr/`, compared when both sides are XDR and listed as *not
+compared* (expected) when the other side is HDF5:
+
+<!-- schema:xdr:begin -->
+| key | dimensions | type | units | long name | written | XDR file and field | side |
+|---|---|---|---|---|---|---|---|
+| `xdr/geometry@topology` | (scalar) | i4 | 1 | enum Topology of the geometry | (keyword run) | `geometry.out`: topology | XDR only |
+| `xdr/geometry@angle_set` | (scalar) | i4 | 1 | enum of the angle set | (keyword run, 2-D, 3-D) | `geometry.out`: angleSet | XDR only |
+| `xdr/input@big_endian` | (scalar) | b | - | byte order of the host, for J.dat | (keyword run) | `input.out`: big_endian | XDR only |
+| `xdr/spectrum@vacuum_to_air` | (scalar) | b | - | the file holds air wavelengths | (keyword run) | `spectrum.out`: vacuum_to_air | XDR only |
+| `xdr/spectrum@vacuum_to_air_limit` | (scalar) | f8 | nm | VACUUM_TO_AIR_LIMIT | (keyword run) | `spectrum.out`: the double after vacuum_to_air | XDR only |
+| `xdr/atmos@stokes` | (scalar) | b | - | the Stokes record follows (written only for a magnetic atmosphere) | (keyword run) | `atmos.out`: Stokes | XDR only |
+| `xdr/metals@nmetal` | (scalar) | i4 | 1 | Nmetal as written (Natom - 1 - Nactiveatom: one too few for the atoms that follow when hydrogen is active) | (keyword run) | `metals.out`: Nmetal | XDR only |
+<!-- schema:xdr:end -->
+
+| XDR field | note |
 |---|---|
-| `input.out`: `big_endian` | the host byte order, "so J can be read"; HDF5 files have a defined byte order |
+| `input.out`: `big_endian` | the host byte order, "so J can be read"; HDF5 files have a defined byte order. It changes how `J.dat` is read, so a change of it also shows as a difference of `J` |
 | `geometry.out`: `topology`, 2-D and 3-D `angleSet` | the HDF5 root attribute `geometry` says the geometry; the angle set is an input choice (the angles are written) |
-| `spectrum.out`: `vacuum_to_air` (bool) and `VACUUM_TO_AIR_LIMIT` (200.0) | HDF5 has `lambda` (vacuum) and, when the option is on, `lambda_air`; the record only told the XDR reader which one the file holds |
+| `spectrum.out`: `vacuum_to_air` and `VACUUM_TO_AIR_LIMIT` (200.0) | HDF5 has `lambda` (vacuum) and, when the option is on, `lambda_air`; the record only told the XDR reader which one the file holds |
 | `spectrum.out`, `atom.<ID>.out`: wavelengths in air when `vacuum_to_air` | HDF5 `line_lambda0` is always vacuum; the air values are the keys `*_air`, `XDR only`, and `lambda_air` is compared |
-| `atmos.out`: `moving` (bool), the atmosphere ID string; `pops.<ID>.out`, `pops_mol.<ID>.out`: the atmosphere ID | the atmosphere ID is built from the file's name and modification time; HDF5 has `/provenance/atmosphere_sha256` |
-| `atmos.out`: the `Stokes` bool before B | the presence of `B` says it |
-| `atom.<ID>.out`: `active` (bool), `Nfixed`, `Nlambda` and `Nblue` of lines and continua, the transition type enum | the group's existence says active; counts are dimension sizes; `Nlambda`, `Nblue` are solver-grid internals |
-| `metals.out`: `Nmetal` | written as `Natom - 1 - Nactiveatom`, **one too few for the atoms that follow when hydrogen is active** (hydrogen is written first and then every non-active atom from index 1); the reader ignores it and reads to the end of the file |
+| `atmos.out`: the `Stokes` bool before B | written only for a magnetic atmosphere (nothing follows otherwise) |
+| `metals.out`: `Nmetal` | written as `Natom - 1 - Nactiveatom`, **one too few for the atoms that follow when hydrogen is active** (hydrogen is written first and then every non-active atom from index 1); the reader ignores it for the layout, reads to the end of the file, and keeps the written value as `xdr/metals@nmetal` |
 | `brs.out`, `background.dat`, `PRD_*.dat`, `Imu.dat` | scratch files of the stores: byte-compared in Q-97; Q-98 (step 2) gives them a reader. `background.dat` is the source of the `diagnostics/background` rows |
 | `stats.toml`, the ASCII ray table | text files; not outputs of the schema |
+| string fields (labels, element and molecule IDs, atmosphere IDs) | compared as written, with their padding (`"H "`), not trimmed; the keys use the trimmed ID. Whether the HDF5 files trim them is Q-99's to decide |
 
 ## What the HDF5 files hold that the XDR files do not
 
@@ -85,6 +103,8 @@ not current. Edit the schema, regenerate, paste.
 | `result/atmosphere/v_x` | <space> | f8 | m s^-1 | velocity along x | 2-D, 3-D | `geometry.out`: vx | both |
 | `result/atmosphere/v_y` | <space> | f8 | m s^-1 | velocity along y | 3-D | `geometry.out`: vy | both |
 | `result/atmosphere/v_z` | <space> | f8 | m s^-1 | velocity along z | always | `geometry.out`: 1-D vel, 2-D, 3-D vz | both |
+| `result/atmosphere@moving` | (scalar) | b | - | the atmosphere has velocities that matter (moving) | always | `atmos.out`: moving | both |
+| `result/atmosphere@id` | (scalar) | str | - | identification string of the atmosphere (as written, not trimmed) | always | `atmos.out`: atmosphere ID | both |
 | `result/atmosphere/T` | <space> | f8 | K | temperature | always | `atmos.out`: T | both |
 | `result/atmosphere/ne` | <space> | f8 | m^-3 | electron density (final) | always | `atmos.out`: ne | both |
 | `result/atmosphere/vturb` | <space> | f8 | m s^-1 | microturbulent velocity | always | `atmos.out`: vturb | both |
@@ -92,7 +112,7 @@ not current. Edit the schema, regenerate, paste.
 | `result/atmosphere/B` | <space> | f8 | T | magnetic field strength | magnetic | `atmos.out`: B | both |
 | `result/atmosphere/gamma_B` | <space> | f8 | rad | inclination of the field | magnetic | `atmos.out`: gamma_B | both |
 | `result/atmosphere/chi_B` | <space> | f8 | rad | azimuth of the field | magnetic | `atmos.out`: chi_B | both |
-| `result/atmosphere/element_id` | element | str | - | element ID, trimmed | always | `atmos.out`: element ID | both |
+| `result/atmosphere/element_id` | element | str | - | element ID, as written (padded, not trimmed) | always | `atmos.out`: element ID | both |
 | `result/atmosphere/weight` | element | f8 | u | atomic weight | always | `atmos.out`: element weight | both |
 | `result/atmosphere/abundance` | element | f8 | 1 | abundance relative to hydrogen, linear | always | `atmos.out`: element abundance | both |
 | `result/spectrum/I` | lambda, ray, <columns> | f8 | W m^-2 Hz^-1 sr^-1 | emergent intensity | always | `spectrum.out`: I | both |
@@ -116,16 +136,24 @@ not current. Edit the schema, regenerate, paste.
 |---|---|---|---|---|---|---|---|
 | `state/atoms/<ID>@abundance` | (scalar) | f8 | 1 | abundance of the element | active atom | `atom.<ID>.out`: abundance | both |
 | `state/atoms/<ID>@weight` | (scalar) | f8 | u | atomic weight | active atom | `atom.<ID>.out`: weight | both |
-| `state/atoms/<ID>/label` | level_<ID> | str | - | level label | active atom | `atom.<ID>.out`: labels | both |
+| `state/atoms/<ID>@active` | (scalar) | b | - | the atom is active | active atom | `atom.<ID>.out`: active | both |
+| `state/atoms/<ID>@atmosphere_id` | (scalar) | str | - | identification string of the atmosphere the populations are for (as written) | active atom | `pops.<ID>.out`: atmosphere ID | both |
+| `state/atoms/<ID>/label` | level_<ID> | str | - | level label (as written, not trimmed) | active atom | `atom.<ID>.out`: labels | both |
 | `state/atoms/<ID>/g` | level_<ID> | f8 | 1 | statistical weight | active atom | `atom.<ID>.out`: g | both |
 | `state/atoms/<ID>/E` | level_<ID> | f8 | J | level energy | active atom | `atom.<ID>.out`: E | both |
 | `state/atoms/<ID>/stage` | level_<ID> | i4 | 1 | ionization stage | active atom | `atom.<ID>.out`: stage | both |
+| `state/atoms/<ID>/line_type` | line_<ID> | i4 | 1 | type of the transition (enum type: 0 line) | active atom | `atom.<ID>.out`: line type | both |
+| `state/atoms/<ID>/line_nlambda` | line_<ID> | i4 | 1 | number of wavelengths of the line profile | active atom | `atom.<ID>.out`: line Nlambda | both |
+| `state/atoms/<ID>/line_nblue` | line_<ID> | i4 | 1 | number of the blue-side wavelengths | active atom | `atom.<ID>.out`: line Nblue | both |
 | `state/atoms/<ID>/line_i` | line_<ID> | i4 | 1 | lower level of the line (0-based) | active atom | `atom.<ID>.out`: line i | both |
 | `state/atoms/<ID>/line_j` | line_<ID> | i4 | 1 | upper level of the line (0-based) | active atom | `atom.<ID>.out`: line j | both |
 | `state/atoms/<ID>/line_lambda0` | line_<ID> | f8 | nm | line wavelength in vacuum | active atom | `atom.<ID>.out`: line lambda0, if vacuum_to_air = 0 | both |
 | `state/atoms/<ID>/line_lambda0_air` | line_<ID> | f8 | nm | line wavelength in air (the XDR file's) | never (keyword run only) | `atom.<ID>.out`: line lambda0, if vacuum_to_air = 1 | XDR only |
 | `state/atoms/<ID>/line_shape` | line_<ID> | i4 | 1 | 0 Gaussian, 1 Voigt, 2 PRD | active atom | `atom.<ID>.out`: line shape | both |
 | `state/atoms/<ID>/line_Aji` | line_<ID> | f8 | s^-1 | Einstein A coefficient | active atom | `atom.<ID>.out`: line Aji | both |
+| `state/atoms/<ID>/continuum_type` | continuum_<ID> | i4 | 1 | type of the transition (enum type: 1 continuum) | active atom | `atom.<ID>.out`: continuum type | both |
+| `state/atoms/<ID>/continuum_nlambda` | continuum_<ID> | i4 | 1 | number of wavelengths of the continuum; splits `continuum_lambda` and `continuum_alpha` (a hydrogenic continuum has one wavelength in `continuum_lambda` and none in `continuum_alpha`) | active atom | `atom.<ID>.out`: continuum Nlambda | both |
+| `state/atoms/<ID>/continuum_nblue` | continuum_<ID> | i4 | 1 | number of the blue-side wavelengths | active atom | `atom.<ID>.out`: continuum Nblue | both |
 | `state/atoms/<ID>/continuum_i` | continuum_<ID> | i4 | 1 | lower level of the continuum (0-based) | active atom | `atom.<ID>.out`: continuum i | both |
 | `state/atoms/<ID>/continuum_j` | continuum_<ID> | i4 | 1 | upper level of the continuum (0-based) | active atom | `atom.<ID>.out`: continuum j | both |
 | `state/atoms/<ID>/continuum_lambda0` | continuum_<ID> | f8 | nm | edge wavelength in vacuum | active atom | `atom.<ID>.out`: continuum lambda0, if vacuum_to_air = 0 | both |
@@ -146,6 +174,8 @@ not current. Edit the schema, regenerate, paste.
 | `state/atoms/<ID>/nstar` | level_<ID>, <space> | f8 | m^-3 | LTE population | active atom | `pops.<ID>.out`: nstar | both |
 | `state/atoms/<ID>/Rij` | transition_<ID>, <space> | f8 | s^-1 | radiative rate i to j; lines, then continua | `output.radrate`, or the atom has PRD lines | `radrate.<ID>.out`: Rij | both |
 | `state/atoms/<ID>/Rji` | transition_<ID>, <space> | f8 | s^-1 | radiative rate j to i; lines, then continua | `output.radrate`, or the atom has PRD lines | `radrate.<ID>.out`: Rji | both |
+| `state/molecules/<ID>@id` | (scalar) | str | - | molecule ID (as written, not trimmed) | always | `molecules.out`: ID | both |
+| `state/molecules/<ID>@atmosphere_id` | (scalar) | str | - | identification string of the atmosphere the vibrational populations are for | active molecule | `pops_mol.<ID>.out`: atmosphere ID | both |
 | `state/molecules/<ID>@Nv` | (scalar) | i4 | 1 | number of vibrational levels | always | `molecules.out`: Nv | both |
 | `state/molecules/<ID>@NJ` | (scalar) | i4 | 1 | number of rotational levels | always | `molecules.out`: NJ | both |
 | `state/molecules/<ID>@Ediss` | (scalar) | f8 | J | dissociation energy | always | `molecules.out`: Ediss | both |
@@ -183,16 +213,23 @@ them, in order, from `atoms.input` and the first line of each atom file).
 | `diagnostics/background/sca_c` | lambda, <space> | f8 | m^-1 | background scattering | `output.background` | `background.dat` (scratch, Q-98) | both |
 | `diagnostics/passive_atoms/<ID>@abundance` | (scalar) | f8 | 1 | abundance of the element | `output.metals` | `metals.out`: abundance | both |
 | `diagnostics/passive_atoms/<ID>@weight` | (scalar) | f8 | u | atomic weight | `output.metals` | `metals.out`: weight | both |
-| `diagnostics/passive_atoms/<ID>/label` | level_<ID> | str | - | level label | `output.metals` | `metals.out`: labels | both |
+| `diagnostics/passive_atoms/<ID>@active` | (scalar) | b | - | the atom is active | `output.metals` | `metals.out`: active | both |
+| `diagnostics/passive_atoms/<ID>/label` | level_<ID> | str | - | level label (as written, not trimmed) | `output.metals` | `metals.out`: labels | both |
 | `diagnostics/passive_atoms/<ID>/g` | level_<ID> | f8 | 1 | statistical weight | `output.metals` | `metals.out`: g | both |
 | `diagnostics/passive_atoms/<ID>/E` | level_<ID> | f8 | J | level energy | `output.metals` | `metals.out`: E | both |
 | `diagnostics/passive_atoms/<ID>/stage` | level_<ID> | i4 | 1 | ionization stage | `output.metals` | `metals.out`: stage | both |
+| `diagnostics/passive_atoms/<ID>/line_type` | line_<ID> | i4 | 1 | type of the transition (enum type: 0 line) | `output.metals` | `metals.out`: line type | both |
+| `diagnostics/passive_atoms/<ID>/line_nlambda` | line_<ID> | i4 | 1 | number of wavelengths of the line profile | `output.metals` | `metals.out`: line Nlambda | both |
+| `diagnostics/passive_atoms/<ID>/line_nblue` | line_<ID> | i4 | 1 | number of the blue-side wavelengths | `output.metals` | `metals.out`: line Nblue | both |
 | `diagnostics/passive_atoms/<ID>/line_i` | line_<ID> | i4 | 1 | lower level of the line (0-based) | `output.metals` | `metals.out`: line i | both |
 | `diagnostics/passive_atoms/<ID>/line_j` | line_<ID> | i4 | 1 | upper level of the line (0-based) | `output.metals` | `metals.out`: line j | both |
 | `diagnostics/passive_atoms/<ID>/line_lambda0` | line_<ID> | f8 | nm | line wavelength in vacuum | `output.metals` | `metals.out`: line lambda0, if vacuum_to_air = 0 | both |
 | `diagnostics/passive_atoms/<ID>/line_lambda0_air` | line_<ID> | f8 | nm | line wavelength in air (the XDR file's) | `output.metals` | `metals.out`: line lambda0, if vacuum_to_air = 1 | XDR only |
 | `diagnostics/passive_atoms/<ID>/line_shape` | line_<ID> | i4 | 1 | 0 Gaussian, 1 Voigt, 2 PRD | `output.metals` | `metals.out`: line shape | both |
 | `diagnostics/passive_atoms/<ID>/line_Aji` | line_<ID> | f8 | s^-1 | Einstein A coefficient | `output.metals` | `metals.out`: line Aji | both |
+| `diagnostics/passive_atoms/<ID>/continuum_type` | continuum_<ID> | i4 | 1 | type of the transition (enum type: 1 continuum) | `output.metals` | `metals.out`: continuum type | both |
+| `diagnostics/passive_atoms/<ID>/continuum_nlambda` | continuum_<ID> | i4 | 1 | number of wavelengths of the continuum; splits `continuum_lambda` and `continuum_alpha` (a hydrogenic continuum has one wavelength in `continuum_lambda` and none in `continuum_alpha`) | `output.metals` | `metals.out`: continuum Nlambda | both |
+| `diagnostics/passive_atoms/<ID>/continuum_nblue` | continuum_<ID> | i4 | 1 | number of the blue-side wavelengths | `output.metals` | `metals.out`: continuum Nblue | both |
 | `diagnostics/passive_atoms/<ID>/continuum_i` | continuum_<ID> | i4 | 1 | lower level of the continuum (0-based) | `output.metals` | `metals.out`: continuum i | both |
 | `diagnostics/passive_atoms/<ID>/continuum_j` | continuum_<ID> | i4 | 1 | upper level of the continuum (0-based) | `output.metals` | `metals.out`: continuum j | both |
 | `diagnostics/passive_atoms/<ID>/continuum_lambda0` | continuum_<ID> | f8 | nm | edge wavelength in vacuum | `output.metals` | `metals.out`: continuum lambda0, if vacuum_to_air = 0 | both |
@@ -236,11 +273,11 @@ The int `Nspect` (selected wavelengths) of the ray file is a dimension size.
    the fixed-transition ones. Q-99 may choose otherwise; change the schema and the reader together.
 2. **2-D and 3-D direction cosines.** The design says "2-D `mu_x`, `mu_z`", but the XDR files write `mux`, `muy` (and
    `muz` is derived). The draft writes all three in 2-D and 3-D; `mu_y` is in both formats, `mu_z` only in HDF5.
-3. **Ragged continuum tables** (`continuum_lambda`, `continuum_alpha`): concatenated 1-D arrays with their own
-   dimensions (a hydrogenic continuum contributes one wavelength and no cross section table), without an index of the
-   per-continuum offsets (they follow from `Nlambda`, which the files do not hold). A better layout is Q-99's to choose.
+3. **Ragged continuum tables** (`continuum_lambda`, `continuum_alpha`): concatenated 1-D arrays; `continuum_nlambda`
+   (a row now) splits them: a hydrogenic continuum contributes one wavelength and no cross section. Q-99 may choose
+   offsets or a padded layout instead.
 4. **`fixed_*` transitions and `line_i`, `line_j` base** (0-based as in the XDR file) are in the draft; the proposal does
-   not list them. `Nlambda`, `Nblue` are dropped.
+   not list them. `Nlambda`, `Nblue` are rows (`line_nlambda`, `line_nblue`, `continuum_*`).
 5. **`record` of the opacity** has `to_obs` in the proposal (`[lambda(, ray, to_obs)]`), the XDR `asrs.out` has none
    (only the `to_obs = TRUE` record is written). The draft has `[lambda]` (static) or `[lambda, ray]`; the reader tells
    them apart by the size, which is ambiguous for `Nrays = 1`.

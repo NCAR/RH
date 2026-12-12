@@ -98,8 +98,9 @@ class _Run:
     of the dimensions (checked for consistency across files), the facts that
     shape the files that follow (geometry, endianness, air wavelengths)."""
 
-    def __init__(self, d):
+    def __init__(self, d, names):
         self.d = d
+        self.names = set(names)     # the files of the directory that may be read (regular, not excluded)
         self.q = {}
         self.used = set()
         self.sizes = {}
@@ -112,7 +113,7 @@ class _Run:
         self.big_endian = None
 
     def has(self, name):
-        return os.path.isfile(os.path.join(self.d, name))
+        return name in self.names
 
     def read(self, name):
         self.used.add(name)
@@ -158,6 +159,7 @@ def _geometry(run):
     if topo not in TOPOLOGY_GEOMETRY:
         raise ValueError("%s: topology %d (expected 0, 1 or 3)" % (name, topo))
     run.kind = TOPOLOGY_GEOMETRY[topo]
+    run.add("xdr/geometry@topology", np.int32(topo), name)
     nrays = r.int()
     run.nrays = nrays
     if run.kind == "1d":
@@ -170,7 +172,7 @@ def _geometry(run):
         run.add("result/atmosphere/v_z", r.doubles(ndep), name)
     elif run.kind == "2d":
         nx, nz = r.int(), r.int()
-        r.int()                                   # angleSet: no HDF5 counterpart
+        run.add("xdr/geometry@angle_set", np.int32(r.int()), name)
         run.space, run.cols = (nz, nx), (nx,)
         for k in ("mu_x", "mu_y", "wmu"):
             run.add("result/rays/" + k, r.doubles(nrays), name)
@@ -180,7 +182,7 @@ def _geometry(run):
             run.add("result/atmosphere/" + k, run.shaped(r.doubles(nx * nz)), name)
     else:
         nx, ny, nz = r.int(), r.int(), r.int()
-        r.int()                                   # angleSet
+        run.add("xdr/geometry@angle_set", np.int32(r.int()), name)
         run.space, run.cols = (nz, ny, nx), (ny, nx)
         for k in ("mu_x", "mu_y", "wmu"):
             run.add("result/rays/" + k, r.doubles(nrays), name)
@@ -201,6 +203,7 @@ def _input(run):
     metallicity, bpol, big = r.double(), r.int(), r.int()
     r.done()
     run.big_endian = bool(big)
+    run.add("xdr/input@big_endian", np.int8(big), name)
     if not 0 <= stokes < len(STOKES_MODES):
         raise ValueError("%s: StokesMode %d" % (name, stokes))
     if start_j not in START_J:
@@ -217,16 +220,17 @@ def _input(run):
 def _atmos(run):
     name = "atmos.out"
     r = _Reader(run.read(name), name)
-    nlev, nelem, _moving = r.int(), r.int(), r.int()
+    nlev, nelem, moving = r.int(), r.int(), r.int()
+    run.add("result/atmosphere@moving", np.int8(moving), name)
     n = run.nspace
     for k in ("T", "ne", "vturb"):
         run.add("result/atmosphere/" + k, run.shaped(r.doubles(n)), name)
     run.add("state/atmosphere/ne", run.q["result/atmosphere/ne"].data, name)
     run.add("result/atmosphere/hydrogen_populations", run.shaped(r.doubles(nlev * n), (nlev,)), name)
-    r.string()                                    # the atmosphere ID: no HDF5 counterpart
+    run.add("result/atmosphere@id", np.array(r.string()), name)
     ids, w, ab = [], [], []
     for _ in range(nelem):
-        ids.append(r.string().strip())
+        ids.append(r.string())
         w.append(r.double())
         ab.append(r.double())
     run.add("result/atmosphere/element_id", np.array(ids), name)
@@ -234,6 +238,7 @@ def _atmos(run):
     run.add("result/atmosphere/abundance", np.array(ab), name)
     if r.off < len(r.b):
         stokes = r.int()
+        run.add("xdr/atmos@stokes", np.int8(stokes), name)
         if stokes:
             for k in ("B", "gamma_B", "chi_B"):
                 run.add("result/atmosphere/" + k, run.shaped(r.doubles(n)), name)
@@ -254,6 +259,8 @@ def _spectrum(run):
         raise ValueError("%s: the record after I (vacuum_to_air %d, limit %g) is not the expected "
                          "one: Nspect or the geometry do not fit the file" % (name, flag, limit))
     run.air = bool(flag)
+    run.add("xdr/spectrum@vacuum_to_air", np.int8(flag), name)
+    run.add("xdr/spectrum@vacuum_to_air_limit", np.float64(limit), name)
     run.add("result/grid/lambda_air" if flag else "result/grid/lambda", lam, name)
     run.add("result/spectrum/I", I, name)
     if r.off < len(r.b):
@@ -300,22 +307,22 @@ FIXED_DT = np.dtype([("type", ">i4"), ("option", ">i4"), ("i", ">i4"), ("j", ">i
 def _atom(run, r, prefix, ident, source):
     """xdr_atom: the structure of one atom, from the reader r, under prefix
     ('state/atoms/CA')."""
-    r.int()                                       # active: the group's existence says it
+    run.add(prefix + "@active", np.int8(r.int()), source)
     nlevel, nline, ncont, nfixed = (r.int() for _ in range(4))
     run.add(prefix + "@abundance", np.float64(r.double()), source)
     run.add(prefix + "@weight", np.float64(r.double()), source)
-    run.add(prefix + "/label", np.array([r.string().strip() for _ in range(nlevel)]), source)
+    run.add(prefix + "/label", np.array([r.string() for _ in range(nlevel)]), source)
     run.add(prefix + "/g", r.doubles(nlevel), source)
     run.add(prefix + "/E", r.doubles(nlevel), source)
     run.add(prefix + "/stage", r.ints(nlevel), source)
     air = "_air" if run.air else ""
     lines = r.records(LINE_DT, nline)
     conts = r.records(LINE_DT, ncont)
-    for k in ("i", "j", "shape"):
+    for k in ("type", "i", "j", "nlambda", "nblue", "shape"):
         run.add("%s/line_%s" % (prefix, k), lines[k].astype(np.int32), source)
     run.add("%s/line_lambda0%s" % (prefix, air), lines["lambda0"].astype(np.float64), source)
     run.add(prefix + "/line_Aji", lines["x"].astype(np.float64), source)
-    for k in ("i", "j", "shape"):
+    for k in ("type", "i", "j", "nlambda", "nblue", "shape"):
         run.add("%s/continuum_%s" % (prefix, k), conts[k].astype(np.int32), source)
     run.add("%s/continuum_lambda0%s" % (prefix, air), conts["lambda0"].astype(np.float64), source)
     run.add(prefix + "/continuum_alpha0", conts["x"].astype(np.float64), source)
@@ -346,9 +353,9 @@ def _atom_file(run, name, ident):
     return shape
 
 
-def _pops_file(run, name, keys, dim_ident, nlevel_expected=None):
+def _pops_file(run, name, keys, idkey, nlevel_expected=None):
     r = _Reader(run.read(name), name)
-    r.string()                                    # the atmosphere ID
+    run.add(idkey, np.array(r.string()), name)
     nlevel, nspace = r.int(), r.int()
     if nspace != run.nspace:
         raise ValueError("%s: Nspace %d, the geometry has %d" % (name, nspace, run.nspace))
@@ -384,7 +391,8 @@ def _metals(run):
     r = _Reader(run.read(name), name)
     passive = [i for i, act in ids[1:] if not act]
     _atom(run, r, "diagnostics/passive_atoms/" + ids[0][0], ids[0][0], name)
-    r.int()      # Nmetal: Natom - 1 - Nactiveatom, one too few for the passive atoms written when H is active
+    # Nmetal: Natom - 1 - Nactiveatom, one too few for the passive atoms written when H is active
+    run.add("xdr/metals@nmetal", np.int32(r.int()), name)
     for ident in passive:
         _atom(run, r, "diagnostics/passive_atoms/" + ident, ident, name)
     r.done()
@@ -397,10 +405,12 @@ def _molecules(run):
     nmol = r.int()
     n = run.nspace
     for _ in range(nmol):
-        ident = r.string().strip()
+        raw_id = r.string()
+        ident = raw_id.strip()
         nv, nj = r.int(), r.int()
         ediss, tmin, tmax = r.double(), r.double(), r.double()
         p = "state/molecules/" + ident
+        run.add(p + "@id", np.array(raw_id), name)
         run.add(p + "@Nv", np.int32(nv), name)
         run.add(p + "@NJ", np.int32(nj), name)
         run.add(p + "@Ediss", np.float64(ediss), name)
@@ -461,14 +471,32 @@ def _per_atom(run, ident, atom_shape, kind):
         run.add("diagnostics/atoms/%s/adamp" % ident, a[n:].reshape((nline,) + tuple(run.space)), name)
 
 
-def read_run_files(dirpath):
-    """({key: Quantity}, names of the files read) of the run directory dirpath. A file that
+# the names of the files that read_run_files reads (when it can shape them)
+READ_PATTERNS = [r"^(geometry|input|atmos|spectrum|flux|molecules|metals|asrs|opacity)\.out$",
+                 r"^(J\.dat|J20\.out|Jgas\.dat)$", r"^atom\.(.+)\.out$", r"^pops(_mol)?\.(.+)\.out$",
+                 r"^(radrate|collrate|damping)\.(.+)\.out$"]
+
+
+def is_readable_name(name):
+    """Whether read_run_files would read a file of this name if it could shape it."""
+    return any(re.match(p, name) for p in READ_PATTERNS)
+
+
+def read_run_files(dirpath, files=None):
+    """({key: Quantity}, names of the files read) of the run directory dirpath. files: the names
+    (top level) it may read; the default is the regular files there, the caller that has a
+    scan of the directory and exclusions passes those, so that nothing excluded or not a regular
+    file is opened. A file that
     cannot be shaped because the file it needs is missing (the geometry, the atom file) is
     not read and not in the names: the caller compares it as bytes. A file that is there
     and does not parse is an error (ValueError, with the file and what does not fit)."""
-    if any(f.endswith(".h5") for f in os.listdir(dirpath)):
+    if files is None:
+        files = [f for f in os.listdir(dirpath) if os.path.isfile(os.path.join(dirpath, f))
+                 and not os.path.islink(os.path.join(dirpath, f))]
+    files = sorted(files)
+    if any(f.endswith(".h5") for f in files):
         return read_h5_run(dirpath)
-    run = _Run(dirpath)
+    run = _Run(dirpath, files)
     if run.has("geometry.out"):
         _geometry(run)
     else:
@@ -485,20 +513,21 @@ def read_run_files(dirpath):
         if run.has(name):
             _jfile(run, name, key)
     shapes = {}
-    for f in sorted(os.listdir(dirpath)):
+    for f in files:
         m = re.match(r"^atom\.(.+)\.out$", f)
         if m:
             shapes[m.group(1).upper()] = _atom_file(run, f, m.group(1).upper())
-    for f in sorted(os.listdir(dirpath)):
+    for f in files:
         m = re.match(r"^pops\.(.+)\.out$", f)
         if m and m.group(1).upper() in shapes:
             ident = m.group(1).upper()
-            _pops_file(run, f, ["state/atoms/%s/n" % ident, "state/atoms/%s/nstar" % ident], ident,
-                       shapes[ident][0])
+            _pops_file(run, f, ["state/atoms/%s/n" % ident, "state/atoms/%s/nstar" % ident],
+                       "state/atoms/%s@atmosphere_id" % ident, shapes[ident][0])
         m = re.match(r"^pops_mol\.(.+)\.out$", f)
         if m:
             ident = m.group(1).strip()
-            _pops_file(run, f, ["state/molecules/%s/nv" % ident, "state/molecules/%s/nvstar" % ident], ident)
+            _pops_file(run, f, ["state/molecules/%s/nv" % ident, "state/molecules/%s/nvstar" % ident],
+                       "state/molecules/%s@atmosphere_id" % ident)
         m = re.match(r"^(radrate|collrate|damping)\.(.+)\.out$", f)
         if m and m.group(2).upper() in shapes:
             _per_atom(run, m.group(2).upper(), shapes[m.group(2).upper()], m.group(1))
@@ -537,8 +566,8 @@ def check_schema(qs):
         ok = q.dims == want or (key in schema.OPTIONAL_TRAILING and q.dims == want[:len(q.dims)] and q.dims)
         if not ok:
             bad.append("%s: dimensions %s, the schema says %s" % (key, q.dims, want))
-        kind = {"f8": "f", "i4": "i", "b": "i", "str": "U"}[row[2]]
-        if q.data.dtype.kind != kind:
+        want_dt = {"f8": np.dtype(np.float64), "i4": np.dtype(np.int32), "b": np.dtype(np.int8)}.get(row[2])
+        if (want_dt is not None and q.data.dtype != want_dt) or (want_dt is None and q.data.dtype.kind != "U"):
             bad.append("%s: dtype %s, the schema says %s" % (key, q.data.dtype, row[2]))
         if q.data.ndim != len(q.dims):
             bad.append("%s: %d array dimensions, %d names" % (key, q.data.ndim, len(q.dims)))
