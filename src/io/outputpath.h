@@ -6,8 +6,8 @@
 	   stay as the core stores them; the writers make the path when
 	   they open the file. Not for the inputs, the files of an earlier
 	   run (restart.*) nor the scratch files of the stores
-	   (storage.*.file, PRD_*.dat, Imu.dat, brs.out of the file store),
-	   which are relative to the working directory.
+	   (storage.*.file, PRD_*.dat, Imu.dat), which are in storage.dir
+	   (Q-98; the working directory for the keyword file front end).
 
 	   --------------------------                      ----------RH-- */
 
@@ -36,6 +36,15 @@ RH_NODISCARD rh_status rhOutputPath(RHState *rh, const char *who, const char *na
    directory: the working directory can be written to (the text says
    output directory "."; B-119). */
 RH_NODISCARD rh_status rhCheckOutputDir(RHState *rh);
+
+/* The path of a scratch file of a store (Q-98): name in storage.dir
+   (input.storageDir; default output.dir), as rhOutputPath does it for an
+   output. The file stores make it when they open the file. */
+RH_NODISCARD rh_status rhStoragePath(RHState *rh, const char *who, const char *name, char *path, size_t size);
+
+/* The program checks storage.dir when a store is a file one: as
+   rhCheckOutputDir (the text says storage.dir). */
+RH_NODISCARD rh_status rhCheckStorageDir(RHState *rh);
 
 /* The J20.out that goes with the J file jpath (written or read): in the
    directory of jpath for a TOML run, "J20.out" of the working directory

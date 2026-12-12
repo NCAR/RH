@@ -592,25 +592,107 @@ void rlk_cleanup(RHState *rh)
 
 /* ------- begin -------------------------- rlk_opacity.c ----------- */
 
+/* --- The window tests of rlk_opacity and rlk_flags (Q-98 stage A).
+	   They are shared so that the flag-only pre-pass cannot drift from
+	   the computation. Both depend on the wavelength alone. -- ------ */
+
+/* --- Locate the lines Nblue..Nred that can reach lambda. Returns FALSE
+	   if lambda is outside the line list (dlamb_char is returned
+	   either way). --                                 -------------- */
+
+static bool_t rlk_window(RHState *rh, double lambda, double *dlamb_char, int *Nblue, int *Nred)
+{
+	int Nwhite = 0;
+
+	*dlamb_char = lambda * Q_WING * (rh->model->vmicro_char / CLIGHT);
+	if (lambda < rh->model->rlk_lines[0].lambda0 - *dlamb_char ||
+		lambda > rh->model->rlk_lines[rh->model->Nrlk - 1].lambda0 + *dlamb_char) {
+		return FALSE;
+	}
+	rlk_locate(rh->model->Nrlk, rh->model->rlk_lines, lambda, &Nwhite);
+	*Nblue = Nwhite;
+	while (rh->model->rlk_lines[*Nblue].lambda0 + *dlamb_char > lambda &&
+		   *Nblue > 0) (*Nblue)--;
+	*Nred = Nwhite;
+	while (rh->model->rlk_lines[*Nred].lambda0 - *dlamb_char < lambda &&
+		   *Nred < rh->model->Nrlk - 1) (*Nred)++;
+	return TRUE;
+}
+
+/* --- Does this line (already inside the window) contribute? -- ---- */
+
+static bool_t rlk_contributes(RHState *rh, const RLK_Line *rlk, double lambda)
+{
+	double      dlamb_wing;
+	Element    *element = &rh->model->elements[rlk->pt_index - 1];
+	Atom       *metal;
+	AtomicLine *line;
+	int         kr;
+
+	/* --- Check whether partition function is present for this stage,
+		   and if abundance is set --                  -------------- */
+
+	if (!((rlk->stage < element->Nstage - 1) && element->abundance_set)) return FALSE;
+
+	if ((metal = element->model) != NULL) {
+
+		/* --- If an explicit atomic model is present check that we do
+			   not already account for this line in this way -- ----- */
+
+		for (kr = 0; kr < metal->Nline; kr++) {
+			line       = metal->line + kr;
+			dlamb_wing = line->lambda0 * line->qwing *
+						 (rh->model->vmicro_char / CLIGHT);
+			if (fabs(lambda - line->lambda0) <= dlamb_wing &&
+				metal->stage[line->i] == rlk->stage) {
+				return FALSE;
+			}
+		}
+	}
+	return TRUE;
+}
+
+/* --- Flag-only version of rlk_opacity: the flags it would return at
+	   this wavelength, with no profile work. --         -------------- */
+
+flags rlk_flags(RHState *rh, double lambda)
+{
+	flags  backgrflags;
+	double dlamb_char;
+	int    n, Nblue = 0, Nred = 0;
+
+	backgrflags.hasline     = FALSE;
+	backgrflags.ispolarized = FALSE;
+
+	if (!rlk_window(rh, lambda, &dlamb_char, &Nblue, &Nred)) return backgrflags;
+
+	for (n = Nblue; n <= Nred; n++) {
+		const RLK_Line *rlk = &rh->model->rlk_lines[n];
+		if (fabs(rlk->lambda0 - lambda) <= dlamb_char && rlk_contributes(rh, rlk, lambda)) {
+			backgrflags.hasline = TRUE;
+			if (rlk->polarizable) backgrflags.ispolarized = TRUE;
+		}
+	}
+	return backgrflags;
+}
+
 flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 				  double *chi, double *eta, double *scatt, double *chip)
 {
-	register int k, n, kr;
+	register int k, n;
 
-	bool_t contributes;
-	int    Nwhite, Nblue, Nred, NrecStokes;
-	double dlamb_wing, *pf, dlamb_char, hc_la, ni_gi, nj_gj, kT,
+	bool_t  contributes;
+	int     Nblue = 0, Nred = 0, NrecStokes;
+	double *pf, dlamb_char, hc_la, ni_gi, nj_gj, kT,
 		Bijhc_4PI, twohnu3_c2, hc, fourPI, hc_4PI,
 		*eta_Q = NULL, *eta_U = NULL, *eta_V = NULL, eta_l,
 		*chi_Q = NULL, *chi_U = NULL, *chi_V = NULL, chi_l,
 		*chip_Q = NULL, *chip_U = NULL, *chip_V = NULL,
 		phi, phi_Q, phi_U, phi_V, psi_Q, psi_U, psi_V,
 		epsilon, C, C2_atom, C2_ion, C3 = 0.0, dE = 0.0, x = 0.0;
-	Atom       *metal;
-	AtomicLine *line;
-	Element    *element;
-	RLK_Line   *rlk;
-	flags       backgrflags;
+	Element  *element;
+	RLK_Line *rlk;
+	flags     backgrflags;
 
 	(void) nspect;
 
@@ -622,11 +704,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 
 	/* --- If wavelength outside our list return without calculation -- */
 
-	dlamb_char = lambda * Q_WING * (rh->model->vmicro_char / CLIGHT);
-	if (lambda < rh->model->rlk_lines[0].lambda0 - dlamb_char ||
-		lambda > rh->model->rlk_lines[rh->model->Nrlk - 1].lambda0 + dlamb_char) {
-		return backgrflags;
-	}
+	if (!rlk_window(rh, lambda, &dlamb_char, &Nblue, &Nred)) return backgrflags;
 
 	hc     = HPLANCK * CLIGHT;
 	fourPI = 4.0 * PI;
@@ -639,16 +717,8 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 		C2_ion  = 3.96E-6;
 	}
 
-	/* --- locate wavelength lambda in table of lines -- -------------- */
-
-	Nwhite = 0;
-	rlk_locate(rh->model->Nrlk, rh->model->rlk_lines, lambda, &Nwhite);
-	Nblue = Nwhite;
-	while (rh->model->rlk_lines[Nblue].lambda0 + dlamb_char > lambda &&
-		   Nblue > 0) Nblue--;
-	Nred = Nwhite;
-	while (rh->model->rlk_lines[Nred].lambda0 - dlamb_char < lambda &&
-		   Nred < rh->model->Nrlk - 1) Nred++;
+	/* --- (Nblue, Nred: the lines that can reach lambda, from
+		   rlk_window above) --                         -------------- */
 
 	/* --- Initialize the contribution for this wavelength and angle -- */
 
@@ -689,31 +759,8 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 	for (n = Nblue; n <= Nred; n++) {
 		rlk = &rh->model->rlk_lines[n];
 		if (fabs(rlk->lambda0 - lambda) <= dlamb_char) {
-			element = &rh->model->elements[rlk->pt_index - 1];
-
-			/* --- Check whether partition function is present for this
-			   stage, and if abundance is set --         -------------- */
-
-			if ((rlk->stage < element->Nstage - 1) && element->abundance_set) {
-				contributes = TRUE;
-				if ((metal = element->model) != NULL) {
-
-					/* --- If an explicit atomic model is present check that we
-					   do not already account for this line in this way - - */
-
-					for (kr = 0; kr < metal->Nline; kr++) {
-						line       = metal->line + kr;
-						dlamb_wing = line->lambda0 * line->qwing *
-									 (rh->model->vmicro_char / CLIGHT);
-						if (fabs(lambda - line->lambda0) <= dlamb_wing &&
-							metal->stage[line->i] == rlk->stage) {
-							contributes = FALSE;
-							break;
-						}
-					}
-				}
-			} else
-				contributes = FALSE;
+			element     = &rh->model->elements[rlk->pt_index - 1];
+			contributes = rlk_contributes(rh, rlk, lambda);
 
 			/* --- Get opacity from line --                  -------------- */
 

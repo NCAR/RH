@@ -147,6 +147,11 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		if (!rh->options->toml || in->JgasRestartFile[0] == '\0') s->present = FALSE;
 		tomlFmtString(s->text, sizeof(s->text), in->JgasRestartFile);
 		s->marker = M_SET;
+	} else if (!strcmp(kd->key, "storage.dir")) {
+		/* --- The directory of the scratch files, default output.dir -- */
+
+		tomlFmtString(s->text, sizeof(s->text), (in->storageDir[0] != '\0') ? in->storageDir : ".");
+		s->marker = (rh->options->storageDirInFile) ? M_SET : M_DEFAULT;
 	} else if (!strcmp(kd->key, "output.dir")) {
 		/* --- The directory of the outputs, default "." (the working
 			   directory, which a keyword-file run always has) -- ------- */

@@ -191,6 +191,13 @@ foreach(dir include runtime numerics physics transfer nlte model io)
   target_include_directories(rh PUBLIC ${RH_SRC}/${dir})
 endforeach()
 target_link_libraries(rh PUBLIC rh_options rh_xdr Threads::Threads)
+
+# sha256 (third_party/sha256, public domain): the keys of the scratch files
+# (Q-98); the core hashes the atmosphere it reads, rh_io the model files.
+# Built without the warning flags of RH.
+add_library(sha256 STATIC third_party/sha256/sha256.c)
+target_include_directories(sha256 PUBLIC third_party/sha256)
+target_link_libraries(rh PUBLIC sha256)
 if(RH_MATH_LIBRARY)
   target_link_libraries(rh PUBLIC ${RH_MATH_LIBRARY})
 endif()
@@ -207,7 +214,7 @@ add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c
             ${RH_SRC}/io/readtables.c ${RH_SRC}/io/readmodelfiles.c ${RH_SRC}/io/datapaths.c
             ${RH_SRC}/io/readspecies.c ${RH_SRC}/io/atmosio.c ${RH_SRC}/io/readlines.c
-            ${RH_SRC}/io/filestore.c ${RH_SRC}/io/prdfilestore.c ${RH_SRC}/io/imufilestore.c
+            ${RH_SRC}/io/filestore.c ${RH_SRC}/io/scratchfile.c ${RH_SRC}/io/prdfilestore.c ${RH_SRC}/io/imufilestore.c
             ${RH_SRC}/io/jgasfile.c ${RH_SRC}/io/popsrestart.c
             ${RH_SRC}/io/restartfiles.c
             ${RH_SRC}/io/brs_xdr.c ${RH_SRC}/io/outputpath.c
@@ -500,6 +507,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(background_reuse background_reuse --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(background_layout background_layout --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(background_store background_store --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(scratch_headed scratch_headed --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(passive_atoms passive_atoms --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(kurucz_zeeman kurucz_zeeman --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(molecules_input molecules_input --rh $<TARGET_FILE:rh_main>)

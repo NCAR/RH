@@ -33,6 +33,7 @@
 #include "xdr.h"
 #include "state.h"
 #include "outputpath.h"
+#include "imufilestore.h"
 
 /* ------- begin -------------------------- readJRestart.c ---------- */
 
@@ -152,6 +153,20 @@ static rh_status checkImuRays(RHState *rh)
 
 	if (rh->commandline.mode != RUN_MODE_RAY || Nrows == 0) return RH_OK;
 	if (stat(rh->options->input.ImuRestartFile, &st) != 0) return RH_OK;
+	{
+		/* --- The rows of a TOML run's file follow its header (Q-98) -- */
+
+		off_t     base = 0;
+		int       fd   = open(rh->options->input.ImuRestartFile, O_RDONLY);
+		rh_status status;
+
+		if (fd >= 0) {
+			status = rhImuFileBase(rh, routineName, rh->options->input.ImuRestartFile, fd, -1, rh->atmos->Nspace, &base);
+			close(fd);
+			if (status != RH_OK) return status;
+		}
+		st.st_size -= base;
+	}
 	if ((long long) st.st_size % set != 0 || st.st_size == 0)
 		return Fail(rh, RH_E_DATA, routineName,
 					"Error reading file: %s has %lld bytes, not a whole number of the %lld bytes that the Imu of one ray"
@@ -191,6 +206,7 @@ static rh_status readImuRestart(RHState *rh)
 	size_t      recordsize = (size_t) rh->atmos->Nspace * sizeof(double);
 	double     *buffer;
 	int         fd;
+	off_t       base   = 0;
 	rh_status   status = RH_OK;
 
 	rh->solver->radiation.imu_restored = FALSE;
@@ -227,6 +243,8 @@ static rh_status readImuRestart(RHState *rh)
 					  rh->options->input.ImuRestartFile, strerror(errno));
 		goto done;
 	}
+	RH_TRY_GOTO(status, done, rhImuFileBase(rh, routineName, rh->options->input.ImuRestartFile, fd, -1, rh->atmos->Nspace, &base));
+	st.st_size -= base;
 	if ((long long) st.st_size != (long long) Nrows * (long long) recordsize) {
 		status = Fail(rh, RH_E_DATA, routineName,
 					  "Error reading file: %s has %lld bytes, the %s store holds %ld rows of %zu bytes (%lld bytes)%s",
@@ -243,7 +261,7 @@ static rh_status readImuRestart(RHState *rh)
 	}
 	buffer = (double *) mallocOrAbort(recordsize);
 	for (row = 0; row < Nrows; row++) {
-		if (preadFull(fd, buffer, recordsize, (off_t) ((size_t) row * recordsize)) != recordsize) {
+		if (preadFull(fd, buffer, recordsize, base + (off_t) ((size_t) row * recordsize)) != recordsize) {
 			status = Fail(rh, RH_E_DATA, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
 						  (long long) row * (long long) recordsize, recordsize, strerror(errno));
 			break;

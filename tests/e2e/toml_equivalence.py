@@ -23,7 +23,7 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import tomlcases
+from rhtest import scratch, tomlcases
 from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.run import RAN, execute
@@ -57,9 +57,8 @@ def compare(label, case, variant_of=None, copy_from=None, copy_names=()):
     ck.check(legacy == toml, f"{label}: the same files", f"({legacy} vs {toml})")
     for f in legacy:
         if f in toml:
-            with open(os.path.join(dirs["legacy"], f), "rb") as x, \
-                    open(os.path.join(dirs["toml"], f), "rb") as y:
-                ck.check(x.read() == y.read(), f"{label}: {f} identical")
+            ok, why = scratch.identical(os.path.join(dirs["legacy"], f), os.path.join(dirs["toml"], f))
+            ck.check(ok, f"{label}: {f} identical", why)
     out = results["toml"].stdout
     bad = [l for l in out.splitlines()
            if ("WARNING" in l or "ERROR" in l) and
