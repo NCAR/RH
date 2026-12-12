@@ -258,7 +258,7 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 		if (stopped) {
 			Warning(main, "rhRunOutputRays", "Stopped on request (%s): not running the %d remaining rays of output.rays",
 					(main->stop.reason != NULL) ? main->stop.reason : "stop request", list->count - n);
-			return rhRaysH5End(main, TRUE);
+			return rhRaysH5End(main, FALSE); /* an incomplete rays.h5 is not left behind */
 		}
 		ray = rhStateCreate(main->model->topology, NULL, NULL);
 

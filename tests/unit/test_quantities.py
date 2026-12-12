@@ -505,7 +505,7 @@ class Schema(unittest.TestCase):
         path = os.path.join(os.path.dirname(TESTS), "docs", "OUTPUT.md")
         with open(path) as f:
             text = f.read()
-        for f in ("result", "state", "diagnostics", "xdr"):
+        for f in ("result", "state", "diagnostics", "rays", "xdr"):
             begin, end = "<!-- schema:%s:begin -->\n" % f, "\n<!-- schema:%s:end -->" % f
             self.assertIn(begin, text)
             body = text.split(begin, 1)[1].split(end, 1)[0]

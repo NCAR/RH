@@ -47,7 +47,8 @@ FILE_STORE = '[storage.background]\nstore = "file"\nfile = "background.dat"\n'
 PRD_STORE = '[storage.prd_weights]\nstore = "file"\n'
 IMU_STORE = '[storage.imu]\nstore = "file"\n'
 NOT_WRITTEN = ("background.dat", "brs.out", "PRD_*.dat", "Imu.dat")
-EXCLUDE = ("log.log", "out.log", "stats.toml", "run.toml")
+# diagnostics.h5: holds the background opacities of background = true, which the memory twin does not write
+EXCLUDE = ("log.log", "out.log", "stats.toml", "run.toml", "diagnostics.h5")
 
 
 def variants(*edits):

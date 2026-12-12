@@ -13,7 +13,11 @@ DOI: [10.1086/321659](http://dx.doi.org/10.1086/321659)).
 RH needs a C11 compiler, CMake 3.20 or newer, POSIX threads and an XDR
 library. On Linux, XDR comes from libtirpc: install `libtirpc-devel`
 (RHEL, Fedora, SUSE) or `libtirpc-dev` (Debian, Ubuntu). On macOS it is part
-of the system.
+of the system. The HDF5 output files of TOML runs (docs/OUTPUT.md) need
+the HDF5 C library 1.14 or newer with its high-level part (`libhdf5-dev`
+on Debian and Ubuntu, `hdf5` with Homebrew, `hdf5-devel` on RHEL and Fedora). An HDF5 in a
+conda or micromamba environment is found by naming the environment's prefix:
+`cmake -B build -DCMAKE_PREFIX_PATH=<prefix of the environment>`.
 
 ```
 cmake -B build

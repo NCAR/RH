@@ -202,29 +202,54 @@ def check_case(case):
                      f"{case}: mu = {mu}: the ASCII table of the named ray is <name>.asc, and the separate run's")
     # the run's own files: those of the plain run
     own = sorted(f for f in os.listdir(plain) if f not in ("out.log", "stats.toml", "run.toml") and os.path.isfile(os.path.join(plain, f)))
-    got = sorted(f for f in os.listdir(d) if f not in ("out.log", "stats.toml", "run.toml") and os.path.isfile(os.path.join(d, f))
+    got = sorted(f for f in os.listdir(d) if f not in ("out.log", "stats.toml", "run.toml", "rays.h5") and os.path.isfile(os.path.join(d, f))
                  and not f.startswith("spectrum_") and f not in [n + ".asc" for n in names.values()] + list(names.values()))
     ck.check(got == own, f"{case}: the files of the run with rays are those of the run without, and the rays", f"{got}\n{own}")
     for f in own:
-        if f == "result.h5":
+        if f.endswith(".h5"):
             # (/provenance holds the configuration, which has the rays in it: the values are compared)
             try:
                 from rhtest import quantities
                 from rhtest.compare import compare_quantities
-                qa, qb = quantities.read_h5_run(plain)[0], quantities.read_h5_run(d)[0]
+                qa, qb = quantities.read_h5_run(plain, [f])[0], quantities.read_h5_run(d, [f])[0]
                 res = compare_quantities(qa, qb, exact=True)
                 ck.check(not res.differences and not res.missing and res.compared > 0,
-                         f"{case}: result.h5 has the values of the run without rays", str(res.differences[:3] + res.missing[:3]))
+                         f"{case}: {f} has the values of the run without rays", str(res.differences[:3] + res.missing[:3]))
             except ImportError:
                 print(f"{case}: result.h5 not compared (numpy or h5py is not installed)")
             continue
         ck.check(same(d, f, plain, f), f"{case}: {f} is that of the run without rays")
+    check_rays_h5(case, d, dirs, names, ref)
     st = open(os.path.join(d, "stats.toml")).read()
     m = re.search(r'label = "Ray"\nlevel = \d+\ncount = (\d+)', st)
     ck.check(m is not None and int(m.group(1)) == len(dirs),
              f"{case}: stats.toml of the run with rays has the stage Ray, counted once per ray ({len(dirs)})",
              str(m and m.group(0)))
     return plain, rh
+
+
+def check_rays_h5(case, d, dirs, names, ref):
+    """rays.h5 has one group per ray, and its I (1-D) is that of the XDR ray file, to the bit."""
+    try:
+        import h5py
+        import numpy as np
+    except ImportError:
+        print(f"{case}: rays.h5 not compared (numpy or h5py is not installed)")
+        return
+    path = os.path.join(d, "rays.h5")
+    ck.check(os.path.isfile(path), f"{case}: rays.h5 is written", "")
+    if not os.path.isfile(path):
+        return
+    with h5py.File(path, "r") as f:
+        for mu in dirs:
+            rname = spectra(ref[mu])[0]
+            group = names.get(mu, rname)
+            ck.check(group in f, f"{case}: mu = {mu}: rays.h5 has the group {group}", str(sorted(f)))
+            if group not in f or case != "1d":
+                continue
+            I = f[group]["I"][()]
+            xdr = np.array(ray_intensity(os.path.join(d, group), I.size))
+            ck.check(np.array_equal(I.reshape(-1), xdr), f"{case}: mu = {mu}: I of the group is that of the ray file, to the bit")
 
 
 def measure_gauss(plain, rh, case):
@@ -276,7 +301,7 @@ def lean_case(rh):
             or f.startswith("PRD_")]
     ck.check(not left, "lean: no J.dat, Imu.dat, background.dat or PRD weights file is left", str(left))
     # (the radrate and populations files of an active atom with PRD lines are written by the run itself)
-    more = sorted(set(os.listdir(d)) - set(os.listdir(p)))
+    more = sorted(set(os.listdir(d)) - set(os.listdir(p)) - {"rays.h5"})   # (rays.h5: Q-99)
     ck.check(more == ["spectrum_0.50", "spectrum_0.80"], "lean: the rays add their two files and no other", str(more))
     ck.check(os.path.exists(os.path.join(d, "spectrum.out")), "lean: spectrum.out is there")
 
