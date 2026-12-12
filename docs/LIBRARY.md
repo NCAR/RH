@@ -654,6 +654,18 @@ size is accepted silently (B-113). Readers break on every such change
     many processes writing one shared file on a parallel file system,
     not threads of one process: not needed unless RH gets an MPI
     decomposition (then one scratch file per rank).
+  *Settled 2026-12-11 (user, after the builder check of the Q-94 proposal,
+  `claude/RH/evidence/q94/`):* restarts of TOML runs read one state file
+  (`restart.state_file`); J, J20, Jgas and background reuse refuse a
+  different wavelength grid or atmosphere, populations and rates need equal
+  dimensions and levels and only warn when the atmosphere differs (seeding
+  from a similar atmosphere is legitimate). Ray outputs (ray mode and
+  `[[output.rays]]`) go to a fourth file, `rays.h5`, so `result.h5` is
+  complete before any ray runs. No converter of old XDR outputs for now.
+  Scratch files are not deleted after a run (ray mode and restarts read
+  them) and `storage.dir` defaults to `output.dir`. Steps: Q-97 (harness
+  compares values), Q-98 (scratch files), Q-99 and Q-100 (HDF5 writers and
+  restart readers, merged together), Q-101 (`rhanalyze`).
 - **Self-describing:** each file names its format and schema version and
   the writer (RH version, commit), and carries the dimensions and layout a
   reader needs, so no file is read through another.
