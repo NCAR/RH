@@ -49,8 +49,6 @@
 	   opacity depends on it. The XDR writer (writeOpacity) and the
 	   HDF5 writer (rhOpacityRecords) share this -- ----------------- */
 
-typedef bool_t (*OpacitySink)(void *ctx, const double *chi, const double *eta);
-
 static bool_t angleRecords(RHState *rh)
 {
 	return rh->atmos->moving || rh->atmos->Stokes || (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep);
@@ -61,7 +59,8 @@ static int opacityNrecord(RHState *rh)
 	return angleRecords(rh) ? rh->model->rays.Nrays * rh->model->spectrum.Nspect : rh->model->spectrum.Nspect;
 }
 
-static rh_status opacityPass(RHState *rh, OpacitySink sink, void *ctx, int *as_rn, bool_t *result)
+/* sink NULL: only count (Nrec, the number of records), nothing is computed */
+static rh_status opacityPass(RHState *rh, OpacitySink sink, void *ctx, int *as_rn, bool_t *result, int *Nrec)
 {
 	register int nspect, mu;
 
@@ -78,7 +77,7 @@ static rh_status opacityPass(RHState *rh, OpacitySink sink, void *ctx, int *as_r
 		if (containsActive(rh, as)) {
 			bool_t boundbound, PRD_angle_dep, polarized;
 
-			alloc_as(rh, nspect, crosscoupling = FALSE);
+			if (sink != NULL) alloc_as(rh, nspect, crosscoupling = FALSE);
 			ab = &rh->solver->opacity.buf[nspect];
 
 			/* --- Check whether current active set includes a bound-bound
@@ -95,13 +94,17 @@ static rh_status opacityPass(RHState *rh, OpacitySink sink, void *ctx, int *as_r
 			if (polarized || PRD_angle_dep || (rh->atmos->moving && boundbound)) {
 				for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 					initialize = (mu == 0);
-					RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, mu, to_obs = TRUE, initialize));
-					*result &= sink(ctx, ab->chi, ab->eta);
+					if (sink != NULL) {
+						RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, mu, to_obs = TRUE, initialize));
+						*result &= sink(ctx, ab->chi, ab->eta);
+					}
 					as_rn[nspect * rh->model->rays.Nrays + mu] = ++record;
 				}
 			} else {
-				RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, 0, to_obs = TRUE, initialize = TRUE));
-				*result &= sink(ctx, ab->chi, ab->eta);
+				if (sink != NULL) {
+					RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, 0, to_obs = TRUE, initialize = TRUE));
+					*result &= sink(ctx, ab->chi, ab->eta);
+				}
 				if (angleRecords(rh)) {
 					record++;
 					for (mu = 0; mu < rh->model->rays.Nrays; mu++)
@@ -109,7 +112,7 @@ static rh_status opacityPass(RHState *rh, OpacitySink sink, void *ctx, int *as_r
 				} else
 					as_rn[nspect] = ++record;
 			}
-			free_as(rh, nspect, crosscoupling = FALSE);
+			if (sink != NULL) free_as(rh, nspect, crosscoupling = FALSE);
 		} else {
 			if (angleRecords(rh))
 				for (mu = 0; mu < rh->model->rays.Nrays; mu++)
@@ -118,6 +121,7 @@ static rh_status opacityPass(RHState *rh, OpacitySink sink, void *ctx, int *as_r
 				as_rn[nspect] = -1;
 		}
 	}
+	if (Nrec != NULL) *Nrec = record + 1;
 	return RH_OK;
 
 	/* --- Opacity failed: free what this call holds -- -------------- */
@@ -170,7 +174,7 @@ rh_status writeOpacity(RHState *rh)
 
 	sink.xdrs   = &xdrs;
 	sink.Nspace = Nspace;
-	status      = opacityPass(rh, xdrSink, &sink, as_rn, &result);
+	status      = opacityPass(rh, xdrSink, &sink, as_rn, &result, NULL);
 	if (status != RH_OK) {
 		xdr_destroy(&xdrs);
 		fclose(fp_out);
@@ -213,52 +217,37 @@ rh_status writeOpacity(RHState *rh)
 }
 /* ------- end ---------------------------- writeOpacity.c ---------- */
 
-/* ------- begin -------------------------- rhOpacityRecords.c ----- */
+/* ------- begin -------------------------- rhOpacityStream.c ----- */
 
-typedef struct {
-	OpacityRecords *r;
-	size_t          Nspace, alloc;
-} RecordSink;
+/* --- The HDF5 writer asks for the number of records first (it makes the
+	   datasets of their full size) and then has them one by one, as
+	   writeOpacity writes them: nothing is kept -- ----------------- */
 
-static bool_t recordSink(void *ctx, const double *chi, const double *eta)
+bool_t rhOpacityPerRay(RHState *rh)
 {
-	RecordSink     *k = (RecordSink *) ctx;
-	OpacityRecords *r = k->r;
-
-	if ((size_t) r->Nrec == k->alloc) {
-		k->alloc = k->alloc ? 2 * k->alloc : 16;
-		r->chi   = (double *) reallocOrAbort(r->chi, k->alloc * k->Nspace * sizeof(double));
-		r->eta   = (double *) reallocOrAbort(r->eta, k->alloc * k->Nspace * sizeof(double));
-	}
-	memcpy(r->chi + (size_t) r->Nrec * k->Nspace, chi, k->Nspace * sizeof(double));
-	memcpy(r->eta + (size_t) r->Nrec * k->Nspace, eta, k->Nspace * sizeof(double));
-	r->Nrec++;
-	return TRUE;
+	return angleRecords(rh);
 }
 
-rh_status rhOpacityRecords(RHState *rh, OpacityRecords *r)
+rh_status rhOpacityCount(RHState *rh, int *Nrecord, int *Nrec)
 {
-	RecordSink sink;
-	bool_t     result = TRUE;
-	rh_status  status;
+	bool_t    result = TRUE;
+	rh_status status;
+	int      *as_rn;
 
-	memset(r, 0, sizeof *r);
-	r->perRay   = angleRecords(rh);
-	r->Nrecord  = opacityNrecord(rh);
-	r->record   = (int *) mallocOrAbort((size_t) (r->Nrecord > 0 ? r->Nrecord : 1) * sizeof(int));
-	sink.r      = r;
-	sink.Nspace = (size_t) rh->atmos->Nspace;
-	sink.alloc  = 0;
-	status      = opacityPass(rh, recordSink, &sink, r->record, &result);
-	if (status != RH_OK) rhOpacityRecordsFree(r);
+	*Nrecord = opacityNrecord(rh);
+	as_rn    = (int *) mallocOrAbort((size_t) (*Nrecord > 0 ? *Nrecord : 1) * sizeof(int));
+	status   = opacityPass(rh, NULL, NULL, as_rn, &result, Nrec);
+	free(as_rn);
 	return status;
 }
 
-void rhOpacityRecordsFree(OpacityRecords *r)
+/* record[Nrecord] gets the record number of every wavelength (and ray) */
+rh_status rhOpacityStream(RHState *rh, OpacitySink sink, void *ctx, int *record)
 {
-	free(r->record);
-	free(r->chi);
-	free(r->eta);
-	memset(r, 0, sizeof *r);
+	bool_t result = TRUE;
+
+	RH_TRY(opacityPass(rh, sink, ctx, record, &result, NULL));
+	if (!result) return Fail(rh, RH_E_DATA, "rhOpacityStream", "Unable to write the opacities");
+	return RH_OK;
 }
-/* ------- end ---------------------------- rhOpacityRecords.c ----- */
+/* ------- end ---------------------------- rhOpacityStream.c ----- */

@@ -87,6 +87,18 @@ void h5outGroup(H5Out *out, const char *path);
 void h5outF64(H5Out *out, const char *path, const char *dims, const double *data, const char *units, const char *long_name);
 void h5outI32(H5Out *out, const char *path, const char *dims, const int *data, const char *units, const char *long_name);
 
+/* A dataset of f8 that is written record by record: made here at its
+   full size, a record being the values of the last dimensions (dims) that
+   follow the first nlead; written by h5outStreamWrite (the number of
+   the record counts over the leading dimensions in C order, so that
+   an index over them all is the record's) and completed by
+   h5outStreamClose. Nothing is held in memory. NULL when nothing is to be
+   written (a dimension of length 0, a failure): the other two accept it. */
+typedef struct H5OutStream H5OutStream;
+H5OutStream               *h5outF64Stream(H5Out *out, const char *path, const char *dims, int nlead, const char *units, const char *long_name);
+void                       h5outStreamWrite(H5OutStream *s, size_t record, const double *data);
+void                       h5outStreamClose(H5OutStream *s);
+
 /* A string array: dims are the dimensions of the array, the width is
    the longest string and the dimension strlen_<width> is declared here;
    shorter strings are filled with zero bytes. n is the number of strings

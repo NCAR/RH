@@ -330,7 +330,7 @@ class Suite:
         self.via_toml = o["via_toml"]
         self.memory = o["store"] == "memory"
         self.toml_extra = ""      # appended to the converted TOML of --via-toml (the jgas_rerun case)
-        self.no_h5 = False   # the converted TOML of the peak memory run takes diagnostics_file = "none" (Q-99)
+        self.no_diagnostics = False   # the converted TOML of the peak memory run takes diagnostics_file = "none" (Q-99)
         self.allow_missing = [p for p in o["allow_missing"].split(",") if p]
         self.tol = o["tol"]
         self.threads = o["threads"].split()
@@ -503,16 +503,16 @@ class Suite:
             # B-104 and Q-77 c: a TOML run reads it only when it is named)
             with open(os.path.join(self.rundir, toml), "a") as f:
                 f.write(self.toml_extra)
-        if self.no_h5:
-            # the peak memory of a run is measured without the HDF5 files, which are extra to what the baseline
-            # does: diagnostics.h5 holds the opacity records in memory while it is written (about the size of
-            # opacity.out, 36 MB here), result.h5 and state.h5 cost 5 to 7 MB (Q-99)
+        if self.no_diagnostics:
+            # the peak memory of a run is measured in the default configuration: result.h5 and state.h5 on,
+            # diagnostics.h5 (opt-in, not in a default TOML run; the converter turns it on with the keywords
+            # that write opacity.out and the like) off (Q-99)
             path = os.path.join(self.rundir, toml)
             with open(path, newline="") as f:
                 text = f.read()
             assert text.count("\n[output]\n") == 1
             with open(path, "w", newline="") as f:
-                f.write(text.replace("\n[output]\n", '\n[output]\nresult_file = "none"\nstate_file = "none"\ndiagnostics_file = "none"\n'))
+                f.write(text.replace("\n[output]\n", '\n[output]\ndiagnostics_file = "none"\n'))
         if self.memory:
             try:
                 self.memory_toml(os.path.join(self.rundir, toml))
@@ -736,11 +736,11 @@ class Suite:
         bm_raw = self.rss_mb()
         self.prepare("2d", "mem", "cand", "1", mods)
         C = self.rundir
-        self.no_h5 = True
+        self.no_diagnostics = True
         try:
             rc = self.execute(self.cand_bin, "2d")
         finally:
-            self.no_h5 = False
+            self.no_diagnostics = False
         why = self.problem()
         if not run.completed(rc) or why:
             self.record("FAIL", "2d/mem candidate", "rc=%d %s" % (rc, why), [C])

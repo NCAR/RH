@@ -86,18 +86,19 @@ void h5Trim(const char *ID, char *out, size_t size);
 void h5WriteAtomStructure(RHState *rh, H5Out *out, const char *group, const char *ID, const struct Atom *atom);
 
 /* The records of chi and eta of the active transitions that opacity.out
-   holds (writeopac_xdr.c): record[Nrecord] is the number of the record
-   of each wavelength (-1: none) and, when perRay, of each ray; chi and
-   eta are Nrec records of Nspace values. */
-typedef struct {
-	int     Nrecord, Nrec;
-	bool_t  perRay;
-	int    *record;
-	double *chi, *eta;
-} OpacityRecords;
+   holds (writeopac_xdr.c). rhOpacityCount: the number of records Nrec and
+   the length Nrecord of the table of their numbers, with nothing computed.
+   rhOpacityStream calls sink with each record (chi and eta, Nspace
+   values each) in the order of the file, as writeOpacity writes it, and
+   fills record[Nrecord] with the number of the record of each wavelength
+   (-1: none) and, when the opacity depends on the ray, of each ray;
+   sink returns whether it worked. */
+typedef bool_t (*OpacitySink)(void *ctx, const double *chi, const double *eta);
 
-RH_NODISCARD rh_status rhOpacityRecords(RHState *rh, OpacityRecords *r);
-void                   rhOpacityRecordsFree(OpacityRecords *r);
+RH_NODISCARD rh_status rhOpacityCount(RHState *rh, int *Nrecord, int *Nrec);
+RH_NODISCARD rh_status rhOpacityStream(RHState *rh, OpacitySink sink, void *ctx, int *record);
+/* whether the record numbers depend on the ray (as asrs.out) */
+bool_t rhOpacityPerRay(RHState *rh);
 
 /* --- rays.h5 (h5rays.c): the rays of ray mode and [[output.rays]], one
 	   group each. Begin before the first ray (makes rays.h5.tmp), a ray

@@ -37,24 +37,54 @@
 
 /* ------- begin -------------------------- diagOpacity ------------ */
 
+typedef struct {
+	H5Out       *out;
+	H5OutStream *chi, *eta;
+	size_t       n, Nrec;
+} OpacityH5;
+
+static bool_t opacityH5Sink(void *ctx, const double *chi, const double *eta)
+{
+	OpacityH5 *k = (OpacityH5 *) ctx;
+
+	if (k->n >= k->Nrec) return FALSE;
+	h5outStreamWrite(k->chi, k->n, chi);
+	h5outStreamWrite(k->eta, k->n, eta);
+	k->n++;
+	return !h5outFailed(k->out);
+}
+
+/* the records are written as they are computed, into datasets made at their full size */
 static rh_status diagOpacity(RHState *rh, H5Out *out, const char *space)
 {
-	OpacityRecords r;
-	char           dims[96];
+	OpacityH5 k;
+	char      dims[96];
+	int       Nrecord, Nrec, *record;
+	bool_t    perRay = rhOpacityPerRay(rh);
+	rh_status status;
 
-	RH_TRY(rhOpacityRecords(rh, &r));
-	if (r.perRay) {
-		h5outDim(out, "ray", (size_t) rh->model->rays.Nrays);
-		h5outI32(out, "opacity/record", "lambda,ray", r.record, "1", "record of chi and eta of the wavelength and ray in the arrays; -1 = none");
-	} else {
-		h5outI32(out, "opacity/record", "lambda", r.record, "1", "record of chi and eta of the wavelength in the arrays; -1 = none");
-	}
-	h5outDim(out, "active_record", (size_t) r.Nrec);
+	RH_TRY(rhOpacityCount(rh, &Nrecord, &Nrec));
+	if (perRay) h5outDim(out, "ray", (size_t) rh->model->rays.Nrays);
+	h5outDim(out, "active_record", (size_t) Nrec);
 	snprintf(dims, sizeof dims, "active_record,%s", space);
-	h5outF64(out, "opacity/chi", dims, r.chi, "m^-1", "opacity of the active transitions");
-	h5outF64(out, "opacity/eta", dims, r.eta, "W m^-3 Hz^-1 sr^-1", "emissivity of the active transitions");
-	rhOpacityRecordsFree(&r);
-	return RH_OK;
+	k.out  = out;
+	k.n    = 0;
+	k.Nrec = (size_t) Nrec;
+	k.chi  = h5outF64Stream(out, "opacity/chi", dims, 1, "m^-1", "opacity of the active transitions");
+	k.eta  = h5outF64Stream(out, "opacity/eta", dims, 1, "W m^-3 Hz^-1 sr^-1", "emissivity of the active transitions");
+	record = (int *) mallocOrAbort((size_t) (Nrecord > 0 ? Nrecord : 1) * sizeof(int));
+	status = rhOpacityStream(rh, opacityH5Sink, &k, record);
+	h5outStreamClose(k.chi);
+	h5outStreamClose(k.eta);
+	if (status == RH_OK && k.n != k.Nrec) status = Fail(rh, RH_E_DATA, "rhWriteDiagnosticsH5", "The opacity records are %zu, not the %d counted", k.n, Nrec);
+	if (status == RH_OK) {
+		if (perRay)
+			h5outI32(out, "opacity/record", "lambda,ray", record, "1", "record of chi and eta of the wavelength and ray in the arrays; -1 = none");
+		else
+			h5outI32(out, "opacity/record", "lambda", record, "1", "record of chi and eta of the wavelength in the arrays; -1 = none");
+	}
+	free(record);
+	return status;
 }
 /* ------- end ---------------------------- diagOpacity ------------ */
 
@@ -143,18 +173,26 @@ static void diagPassive(RHState *rh, H5Out *out)
 static rh_status diagBackground(RHState *rh, H5Out *out, const char *space)
 {
 	const int    Nspect = rh->model->spectrum.Nspect, Nrays = rh->model->rays.Nrays;
-	const bool_t angle  = rh->atmos->moving || rh->atmos->Stokes;
-	const size_t Nspace = (size_t) rh->atmos->Nspace;
-	const size_t per    = angle ? (size_t) 2 * (size_t) Nrays : 1; /* records of a wavelength: ray, to_obs */
-	double      *chi, *eta, *sca;
+	const bool_t angle = rh->atmos->moving || rh->atmos->Stokes;
+	const size_t per   = angle ? (size_t) 2 * (size_t) Nrays : 1; /* records of a wavelength: ray, to_obs */
+	H5OutStream *chi, *eta, *sca;
 	int         *hasline, *ispol;
 	char         dims[160];
 	int          nspect, mu, to_obs;
 	rh_status    status = RH_OK;
 
-	chi     = (double *) mallocOrAbort((size_t) Nspect * per * Nspace * sizeof(double));
-	eta     = (double *) mallocOrAbort((size_t) Nspect * per * Nspace * sizeof(double));
-	sca     = (double *) mallocOrAbort((size_t) Nspect * per * Nspace * sizeof(double));
+	if (angle) {
+		h5outDim(out, "ray", (size_t) Nrays);
+		h5outDim(out, "to_obs", 2);
+		snprintf(dims, sizeof dims, "lambda,ray,to_obs,%s", space);
+	} else {
+		snprintf(dims, sizeof dims, "lambda,%s", space);
+	}
+	/* --- one record at a time, into datasets of their full size -- --- */
+
+	chi     = h5outF64Stream(out, "background/chi_c", dims, angle ? 3 : 1, "m^-1", "background opacity (Stokes I part)");
+	eta     = h5outF64Stream(out, "background/eta_c", dims, angle ? 3 : 1, "W m^-3 Hz^-1 sr^-1", "background emissivity (Stokes I part)");
+	sca     = h5outF64Stream(out, "background/sca_c", dims, angle ? 3 : 1, "m^-1", "background scattering");
 	hasline = (int *) mallocOrAbort((size_t) (Nspect > 0 ? Nspect : 1) * sizeof(int));
 	ispol   = (int *) mallocOrAbort((size_t) (Nspect > 0 ? Nspect : 1) * sizeof(int));
 
@@ -167,34 +205,24 @@ static rh_status diagBackground(RHState *rh, H5Out *out, const char *space)
 		for (mu = 0; mu < (angle ? Nrays : 1) && status == RH_OK; mu++) {
 			for (to_obs = 0; to_obs < (angle ? 2 : 1) && status == RH_OK; to_obs++) {
 				const ActiveBuffers *ab  = &rh->solver->opacity.buf[nspect];
-				size_t               rec = ((size_t) nspect * per + (size_t) (angle ? 2 * mu + to_obs : 0)) * Nspace;
+				size_t               rec = (size_t) nspect * per + (size_t) (angle ? 2 * mu + to_obs : 0);
 
 				status = readBackground(rh, nspect, mu, to_obs ? TRUE : FALSE);
 				if (status != RH_OK) break;
-				memcpy(chi + rec, ab->chi_c, Nspace * sizeof(double));
-				memcpy(eta + rec, ab->eta_c, Nspace * sizeof(double));
-				memcpy(sca + rec, ab->sca_c, Nspace * sizeof(double));
+				h5outStreamWrite(chi, rec, ab->chi_c);
+				h5outStreamWrite(eta, rec, ab->eta_c);
+				h5outStreamWrite(sca, rec, ab->sca_c);
 			}
 		}
 		free_as(rh, nspect, crosscoupling = FALSE);
 	}
+	h5outStreamClose(chi);
+	h5outStreamClose(eta);
+	h5outStreamClose(sca);
 	if (status == RH_OK) {
-		if (angle) {
-			h5outDim(out, "ray", (size_t) Nrays);
-			h5outDim(out, "to_obs", 2);
-			snprintf(dims, sizeof dims, "lambda,ray,to_obs,%s", space);
-		} else {
-			snprintf(dims, sizeof dims, "lambda,%s", space);
-		}
-		h5outF64(out, "background/chi_c", dims, chi, "m^-1", "background opacity (Stokes I part)");
-		h5outF64(out, "background/eta_c", dims, eta, "W m^-3 Hz^-1 sr^-1", "background emissivity (Stokes I part)");
-		h5outF64(out, "background/sca_c", dims, sca, "m^-1", "background scattering");
 		h5outI32(out, "background/hasline", "lambda", hasline, "1", "the wavelength has a background line (0, 1)");
 		h5outI32(out, "background/ispolarized", "lambda", ispol, "1", "the background of the wavelength is polarized (0, 1)");
 	}
-	free(chi);
-	free(eta);
-	free(sca);
 	free(hasline);
 	free(ispol);
 	return status;

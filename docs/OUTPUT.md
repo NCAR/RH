@@ -334,7 +334,6 @@ ray file by value.
     at least one of `opacity`, `collrate`, `damping`, `metals`, `background` is on; `rays_file` when there are rays.
 12. **`geometry` root attribute** (`plane_1d`, ...) has the XDR `topology` as its counterpart; it is not compared
     (`xdr/geometry@topology` is `XDR only`).
-13. **Memory**: `diagnostics.h5` holds the opacity records (`opacity.out`, chi and eta) in memory while it is written,
-    so a run with `opacity` on has a peak of about the size of that file more (36 MB on the 96-column 2-D memory-store
-    test, which peaks at 105 MB without it); `result.h5` and `state.h5` cost 4 to 7 MB. The peak memory test of
-    `run_tests.py` is measured with the three files off.
+13. **Memory**: `diagnostics.h5` is written as the records are computed (the datasets have their full size from the
+    start, a record is written with a hyperslab, as `writeOpacity` writes `opacity.out`), so it holds no more than one
+    record in memory. The count of records comes first, from the same pass with nothing computed.

@@ -544,6 +544,107 @@ void h5outF64(H5Out *out, const char *path, const char *dims, const double *data
 	dataset(out, path, dims, H5T_IEEE_F64LE, H5T_NATIVE_DOUBLE, data, countOf(out, dims), units, long_name, FALSE, 0);
 }
 
+/* ------- begin -------------------------- h5outStream ----------- */
+
+struct H5OutStream {
+	H5Out  *out;
+	hid_t   ds, mspace;
+	int     nd, nlead;
+	hsize_t len[H5OUT_MAX_DIMS];
+	char   *path;
+};
+
+H5OutStream *h5outF64Stream(H5Out *out, const char *path, const char *dims, int nlead, const char *units, const char *long_name)
+{
+	int          idx[H5OUT_MAX_DIMS], nd, k;
+	hsize_t      len[H5OUT_MAX_DIMS];
+	size_t       total;
+	hid_t        space;
+	H5OutStream *s;
+	const char  *slash = strrchr(path, '/');
+
+	if (h5outFailed(out)) return NULL;
+	if ((nd = findDims(out, path, dims, idx, len, &total)) < 0) return NULL;
+	if (nd == 0 || total == 0 || nlead < 1 || nlead >= nd) return NULL;
+	if (slash != NULL) {
+		char   group[512];
+		size_t n = (size_t) (slash - path);
+
+		if (n >= sizeof group) {
+			fail(out, "the path is too long", path);
+			return NULL;
+		}
+		memcpy(group, path, n);
+		group[n] = '\0';
+		h5outGroup(out, group);
+		if (h5outFailed(out)) return NULL;
+	}
+	s         = (H5OutStream *) callocOrAbort(1, sizeof *s);
+	s->out    = out;
+	s->nd     = nd;
+	s->nlead  = nlead;
+	s->path   = copyString(path);
+	s->ds     = -1;
+	s->mspace = -1;
+	memcpy(s->len, len, sizeof len);
+	if ((space = H5Screate_simple(nd, len, NULL)) < 0) {
+		fail(out, "H5Screate_simple", path);
+	} else {
+		if ((s->ds = H5Dcreate2(out->file, path, H5T_IEEE_F64LE, space, H5P_DEFAULT, out->dcpl, H5P_DEFAULT)) < 0) {
+			fail(out, "H5Dcreate2", path);
+		} else {
+			for (k = 0; k < nd && !h5outFailed(out); k++)
+				if (H5DSattach_scale(s->ds, out->dim[idx[k]].id, (unsigned) k) < 0) fail(out, "H5DSattach_scale", path);
+			addTextAttrs(out, s->ds, path, units, long_name);
+			if ((s->mspace = H5Screate_simple(nd - nlead, len + nlead, NULL)) < 0) fail(out, "H5Screate_simple", path);
+		}
+		H5Sclose(space);
+	}
+	if (h5outFailed(out)) {
+		h5outStreamClose(s);
+		return NULL;
+	}
+	return s;
+}
+
+void h5outStreamWrite(H5OutStream *s, size_t record, const double *data)
+{
+	hsize_t start[H5OUT_MAX_DIMS] = {0}, count[H5OUT_MAX_DIMS];
+	hid_t   fspace;
+	int     k;
+
+	if (s == NULL || h5outFailed(s->out)) return;
+	for (k = s->nlead - 1; k >= 0; k--) {
+		start[k] = (hsize_t) (record % s->len[k]);
+		record /= s->len[k];
+		count[k] = 1;
+	}
+	for (k = s->nlead; k < s->nd; k++) count[k] = s->len[k];
+	if (record != 0) {
+		fail(s->out, "writing a record beyond the dataset", s->path);
+		return;
+	}
+	if ((fspace = H5Dget_space(s->ds)) < 0) {
+		fail(s->out, "H5Dget_space", s->path);
+		return;
+	}
+	if (H5Sselect_hyperslab(fspace, H5S_SELECT_SET, start, NULL, count, NULL) < 0)
+		fail(s->out, "H5Sselect_hyperslab", s->path);
+	else if (H5Dwrite(s->ds, H5T_NATIVE_DOUBLE, s->mspace, fspace, H5P_DEFAULT, data) < 0)
+		fail(s->out, "H5Dwrite", s->path);
+	H5Sclose(fspace);
+}
+
+void h5outStreamClose(H5OutStream *s)
+{
+	if (s == NULL) return;
+	if (s->mspace >= 0) H5Sclose(s->mspace);
+	if (s->ds >= 0 && H5Dclose(s->ds) < 0) fail(s->out, "H5Dclose", s->path);
+	free(s->path);
+	free(s);
+}
+/* ------- end ---------------------------- h5outStream ----------- */
+
 void h5outI32(H5Out *out, const char *path, const char *dims, const int *data, const char *units, const char *long_name)
 {
 	if (h5outFailed(out)) return;
