@@ -126,9 +126,6 @@ typedef struct {
 	char         *populations_file;
 	char         *radrate_file; /* atoms: the radiative rates of an earlier run (restart.j_file), NULL: none
 								   named (the legacy front end derives radrate.XX.out from the atom ID) */
-	RHPopsRestart *restart;     /* what the program read from populations_file
-								   (rhReadPopsRestart); owned by the entry, which
-								   the atom or molecule borrows it from (Q-77) */
 } SpeciesEntry;
 
 typedef struct {
@@ -437,17 +434,20 @@ RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 /* --- The populations of an earlier run (Q-77 a), popsrestart.c:
 	   rhReadPopsRestart reads the file of every atom and molecule of the
 	   lists that starts from OLD_POPULATIONS (a passive molecule and
-	   passive hydrogen never read it) into entry->restart; the programs
-	   call it after the atmosphere is read, before readAtomicModels.
-	   rhRereadPopsRestart reads the files of the ACTIVE ones again, in
-	   place, before a second solve in the process (the first rewrote
-	   them). popsRestartForce is the legacy front end's rule: with
+	   passive hydrogen never read it) into the solver's record of the atom
+	   or molecule (pops_restart; the options keep the file names only,
+	   Q-85 a3); the programs call it after the atmosphere is read, before
+	   readAtomicModels. rhReadPopsRestart makes the solver's records of the
+	   species if the model build has not (rhMakeSpeciesRecords).
+	   rhRereadPopsRestart reads the files of the ACTIVE ones again before
+	   a second solve in the process (the first rewrote them). popsRestartForce is the legacy front end's rule: with
 	   STARTING_J = OLD_J an ACTIVE atom starts from OLD_POPULATIONS. The
 	   decoder reads the file of xdr_populations (core: writePopulations,
 	   writeMolPops) --  ------------------------------------------- */
 
 RH_NODISCARD rh_status rhReadPopsRestart(RHState *rh);
-RH_NODISCARD rh_status rhRereadPopsRestart(RHState *rh); /* ACTIVE entries again, in place: before a second solve */
+RH_NODISCARD rh_status rhRereadPopsRestart(RHState *rh);  /* ACTIVE entries again: before a second solve */
+void                   rhMakeSpeciesRecords(RHState *rh); /* the solver's records of the lists' species, if there are none */
 void                   popsRestartForce(RHState *rh);
 RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const char *file,
 									RHPopsRestart **restart);
@@ -455,7 +455,7 @@ RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const 
 /* --- The other files of an earlier run (Q-77 b), restartfiles.c:
 	   rhReadRestart (Jgas, J and J20 into radiation.*_restart, the
 	   Imu into a memory store) just before initSolution,
-	   rhReadRadrateRestart (atom->radrate_restart of the active atoms
+	   rhReadRadrateRestart (radrate_restart of the active atoms' solver records
 	   that radrateRestartNeeded names) between initSolution and
 	   initScatter. readRadrateFile is the decoder of the file
 	   writeRadRate writes; preadFull (filestore.c) reads count bytes

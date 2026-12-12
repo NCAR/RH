@@ -178,7 +178,7 @@ void getfjk(RHState *rh, Element *element, double ne, int k, double *fjk, double
 
 		   CMO correction in evaluation of fjk --         ------------- */
 
-	if (element->model && element->model->NLTEpops) {
+	if (element->model && atomState(rh, element->model)->NLTEpops) {
 
 		/* --- If element has NLTE populations then use these -- -------- */
 

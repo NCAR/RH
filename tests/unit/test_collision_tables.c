@@ -134,7 +134,7 @@ int main(void)
 	}
 	strcat(rec, "\n");
 
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	run_logged(rec);
 	for (k = 0; k < NT; k++) {
 		T = rh->atmos->T[k];
@@ -172,13 +172,13 @@ int main(void)
 
 	run_logged(rec);
 	CHECK(strlen(logText) == 0, "second call repeats: %s", logText);
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	run_logged(rec);
 	CHECK(count("CE tables") == 1, "new run: %s", logText);
 
 	/* --- Tables that cover the atmosphere: no message -- -------- */
 
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	run_logged("TEMP 3 500 3e3 3e5\nCE 0 2 1e-14 2e-15 1e-16\n");
 	CHECK(strlen(logText) == 0, "covering table: message %s", logText);
 
@@ -190,7 +190,7 @@ int main(void)
 		int         ij, ji;
 
 		for (n = 0; n < 5; n++) {
-			freeRateReports(&atom);
+			freeRateReports(atomState(rh, &atom));
 			snprintf(rec, sizeof(rec), "TEMP 4 5e3 1e4 2e4 4e4\n%s 0 1 1e-20 2e-20 3e-20 4e-20\n",
 					 kw[n]);
 			run_logged(rec);

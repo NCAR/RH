@@ -1248,10 +1248,10 @@ rh_status parseNonIce(RHState *rh)
 
 	ParsedSpecies *ps = &rh->model->files.species;
 
-	freeNonIce(&ps->nonIce);
+	freeNonIce(&rh->solver->nonIce);
 	if (!rh->options->input.NonICE || !ps->nonIceFile.file.present) return RH_OK;
 	return parseNonIceBytes(rh, ps->nonIceFile.bytes, ps->nonIceFile.size, ps->nonIceFile.file.path,
-							rh->atmos->Nspace, &ps->nonIce);
+							rh->atmos->Nspace, &rh->solver->nonIce);
 }
 /* ------- end ---------------------------- parseNonIce.c ----------- */
 

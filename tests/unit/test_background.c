@@ -62,7 +62,7 @@ static void setup(void)
 	strcpy(rh->atmos->ID, "test_background");
 	rh->model->spectrum.Nspect         = NSPECT;
 	rh->options->input.magneto_optical = TRUE;
-	rh->options->input.StokesMode      = FULL_STOKES;
+	rh->solver->StokesMode             = FULL_STOKES;
 
 	rh->solver->background.backgrflags                = calloc(NSPECT, sizeof(flags));
 	rh->solver->background.backgrrecno                = calloc(NSPECT, sizeof(int));

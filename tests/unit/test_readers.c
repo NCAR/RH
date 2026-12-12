@@ -586,7 +586,7 @@ static void testNonIce(void)
 	char            file[]     = "test_readers_XXXXXX";
 	int             nopen      = openFds(), m, k;
 	double         *nHminSaved = rh->solver->nHmin;
-	const NonIce   *ni         = &rh->model->files.species.nonIce;
+	const NonIce   *ni         = &rh->solver->nonIce;
 	FILE           *fp;
 
 	/* --- A model of two molecules, written by writeMolecules -- ------ */
@@ -635,19 +635,51 @@ static void testNonIce(void)
 			  ni->nHmin[2] == 3.0e5 + 1.0,
 		  "%s", "NON_ICE file decoded: the values of the file");
 
-	/* --- Applied: the model's values are those of the file; what
-		   the model had is overwritten -- ----------------------------- */
+	/* --- Applied: the populations and nHmin are those of the file; the
+		   model's molecule data are not written (Q-85 a3), they are
+		   what the file was written from -- ----------------------------- */
 
-	for (m = 0; m < NI_NMOL; m++) {
-		mol[m].Nv = mol[m].NJ = 0;
-		mol[m].Ediss = mol[m].Tmin = mol[m].Tmax = 0.0;
+	for (m = 0; m < NI_NMOL; m++)
 		for (k = 0; k < NI_NSPACE; k++) n[m][k] = 0.0;
-	}
 	for (k = 0; k < NI_NSPACE; k++) nHmin[k] = 0.0;
 	CHECK_OK(applyNonIce(rh));
 	CHECK(mol[0].Nv == 2 && mol[0].NJ == 3 && mol[1].Nv == 3 && mol[1].Ediss == 9.0 && mol[0].Tmax == 9000.0 &&
 			  n[0][1] == 1.0e10 + 0.125 && n[1][2] == 2.0e10 + 0.25 && nHmin[2] == 3.0e5 + 1.0,
 		  "%s", "NON_ICE applied: the values of the file, round trip of writeMolecules");
+
+	/* --- A file written from other molecule data is refused, and the
+		   model is not changed: each of the five constants, the field
+		   and the molecule named, the file too -- ---------------------- */
+
+	{
+		const char *what[5]  = {"Nv", "NJ", "Ediss", "Tmin", "Tmax"};
+		double      keep[3]  = {mol[1].Ediss, mol[1].Tmin, mol[1].Tmax};
+		int         keepi[2] = {mol[1].Nv, mol[1].NJ};
+		char        text[64];
+
+		for (k = 0; k < 5; k++) {
+			mol[1].Nv    = keepi[0];
+			mol[1].NJ    = keepi[1];
+			mol[1].Ediss = keep[0];
+			mol[1].Tmin  = keep[1];
+			mol[1].Tmax  = keep[2];
+			if (k == 0) mol[1].Nv += 1;
+			if (k == 1) mol[1].NJ += 1;
+			if (k == 2) mol[1].Ediss *= 1.0000000000000002; /* one ulp */
+			if (k == 3) mol[1].Tmin += 1.0;
+			if (k == 4) mol[1].Tmax -= 1.0;
+			snprintf(text, sizeof(text), "molecule CO has %s = ", what[k]);
+			expectError(applyNonIce(rh), RH_E_DATA, "applyNonIce", text, nopen, "NON_ICE, other molecule data");
+			expectError(applyNonIce(rh), RH_E_DATA, "applyNonIce", file, nopen, "NON_ICE, the file is named");
+			CHECK(mol[0].Nv == 2 && mol[0].Ediss == 4.5, "%s", "NON_ICE refused: the first molecule is not touched");
+		}
+		mol[1].Nv    = keepi[0];
+		mol[1].NJ    = keepi[1];
+		mol[1].Ediss = keep[0];
+		mol[1].Tmin  = keep[1];
+		mol[1].Tmax  = keep[2];
+		CHECK_OK(applyNonIce(rh));
+	}
 
 	/* --- The file is for this atmosphere and this set of molecules -- */
 

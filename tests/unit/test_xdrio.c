@@ -130,8 +130,8 @@ static void testPopulations(void)
 			  !strcmp(restart->atmosID, "test atmosphere"),
 		  "%s", "the header of the populations file");
 	CHECK(restart != NULL && restart->n[1 * NSPACE + 2] == 2.0 + 0.2, "%s", "the n block of the file");
-	atom.pops_restart             = restart;
-	atomState(rh, &atom)->n[1][2] = 0.0;
+	atomState(rh, &atom)->pops_restart = restart;
+	atomState(rh, &atom)->n[1][2]      = 0.0;
 	CHECK_OK(restorePopulations(rh, &atom));
 	CHECK(atomState(rh, &atom)->n[1][2] == 2.0 + 0.2, "populations read back as %g", atomState(rh, &atom)->n[1][2]);
 	CHECK(openFds() == nopen, "%s", "the round trip left a file open");
@@ -152,7 +152,7 @@ static void testPopulations(void)
 
 	/* --- A restart the program did not attach: the client's omission --- */
 
-	atom.pops_restart = NULL;
+	atomState(rh, &atom)->pops_restart = NULL;
 	expectError(restorePopulations(rh, &atom), RH_E_STATE, "restorePopulations",
 				"rhReadPopsRestart", nopen, "populations not attached");
 	freePopsRestart(restart);
@@ -415,13 +415,13 @@ static void testRestartFiles(void)
 	atom.Nprd = 0;
 	CHECK_OK(writeRadRate(rh, &atom));
 	CHECK_OK(rhReadRadrateRestart(rh));
-	CHECK(atom.radrate_restart != NULL && atom.radrate_restart[0] == 1.0 && atom.radrate_restart[NSPACE + 2] == 2.2 &&
-			  atom.radrate_restart[3 * NSPACE + 1] == 12.1,
+	CHECK(atomState(rh, &atom)->radrate_restart != NULL && atomState(rh, &atom)->radrate_restart[0] == 1.0 && atomState(rh, &atom)->radrate_restart[NSPACE + 2] == 2.2 &&
+			  atomState(rh, &atom)->radrate_restart[3 * NSPACE + 1] == 12.1,
 		  "%s", "radrate_restart values: the layout of xdr_radrate");
 	for (k = 0; k < NSPACE; k++) atomState(rh, &atom)->line->Rij[k] = atomState(rh, &atom)->continuum->Rji[k] = 0.0;
 	CHECK_OK(restoreRadRate(rh, &atom));
 	CHECK(atomState(rh, &atom)->line->Rij[1] == 1.1 && atomState(rh, &atom)->continuum->Rji[2] == 12.2 &&
-			  atom.radrate_restart == NULL,
+			  atomState(rh, &atom)->radrate_restart == NULL,
 		  "%s", "restoreRadRate copies and frees");
 
 	/* --- a file that is cut -- --------------------------------- */
@@ -438,7 +438,7 @@ static void testRestartFiles(void)
 		CHECK(got == 4 * NSPACE * 8, "%s", "the rates file is there, 4 records of 8-byte doubles");
 		writeBytes("radrate.H.out", bytes, 60);
 		expectError(rhReadRadrateRestart(rh), RH_E_DATA, "readRadRate", "Unable to read from input file radrate.H.out", nopen, "rates cut");
-		CHECK(atom.radrate_restart == NULL, "%s", "a failed read keeps no rates");
+		CHECK(atomState(rh, &atom)->radrate_restart == NULL, "%s", "a failed read keeps no rates");
 	}
 	remove("radrate.H.out");
 	for (k = 0; k < 2; k++) {

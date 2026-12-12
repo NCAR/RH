@@ -293,7 +293,13 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 	if (line->polarizable && (stokesMode(rh) > FIELD_FREE)) {
 		Larmor = (Q_ELECTRON / (4.0 * PI * M_ELECTRON)) * (line->lambda0 * NM_TO_M);
 
-		RH_TRY_GOTO(result, cleanup, Zeeman(rh, line));
+		if (line->zm == NULL) {
+			result = Fail(rh, RH_E_STATE, "Profile",
+						  "Atom %s, line %d -> %d: no Zeeman multiplet; the model build makes it (atomZeeman,"
+						  " in the Stokes mode of the solver at that time)",
+						  atom->ID, line->j, line->i);
+			goto cleanup;
+		}
 		Message(rh, " -- Atom %2s, line %3d -> %3d has %2d Zeeman components\n",
 				atom->ID, line->j, line->i, line->zm->Ncomponent);
 	}

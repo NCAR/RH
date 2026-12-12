@@ -205,11 +205,11 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 
 	if (fromState) RH_TRY(rhRestartAtmosphere(rh, src->from, gp));
 
-	if ((rh->atmos->Stokes && rh->options->input.StokesMode == FIELD_FREE) || rh->options->input.backgr_pol) {
+	if ((rh->atmos->Stokes && rh->solver->StokesMode == FIELD_FREE) || rh->options->input.backgr_pol) {
 
 		/* --- Want formal solution to be polarized in these cases -- --- */
 
-		rh->options->input.StokesMode = FULL_STOKES;
+		rh->solver->StokesMode = FULL_STOKES;
 	}
 
 	/* --- Redefine geometry for just this one ray (the direction
@@ -231,6 +231,17 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
 	RH_TRY(SortLambda(rh));
+
+	/* --- A static, unpolarized atmosphere with the file store reads
+		   the background of the main run and computes none (the
+		   equilibria below): it needs no Kurucz lines and no tables,
+		   and a Kurucz file that is not there must not stop it (as
+		   before Q-85 a3: the first Background() read them) -- ------ */
+
+	equilibria_only = !(rh->atmos->moving || rh->atmos->Stokes ||
+						rh->options->input.background_store == BG_STORE_MEMORY);
+	if (!equilibria_only) RH_TRY(buildBackgroundLines(rh));
+	rhReadOnlyReport(rh, "built");
 	RH_TRY(checkWavelengths(rh, who));
 
 	if (gp->ray_reads_boundary) RH_TRY(rhReadBoundary(rh, gp, ctx));
@@ -249,12 +260,12 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 					" moving or polarized atmosphere: the background of the ray is angle dependent,"
 					" the ray run computes and writes it itself and keeps no brs.out for it (the brs.out of the"
 					" main run holds another set of directions). Set OLD_BACKGROUND = FALSE");
-	if (rh->atmos->moving || rh->atmos->Stokes || rh->options->input.background_store == BG_STORE_MEMORY) {
+	if (!equilibria_only) {
 		if (rh->options->input.background_store == BG_STORE_FILE)
-			strcpy(rh->options->input.background_File, rh->options->input.background_ray_File);
-		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = FALSE));
+			strcpy(rh->solver->background_File, rh->options->input.background_ray_File);
+		RH_TRY(Background(rh, analyze = FALSE, equilibria_only));
 	} else {
-		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = TRUE));
+		RH_TRY(Background(rh, analyze = FALSE, equilibria_only));
 
 		/* --- The main run's background, through its store -- ---------- */
 
@@ -262,7 +273,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 			RHStore *st = backgroundEnsureStore(rh);
 
 			if (st == NULL) return backgroundNoStore(rh, who);
-			RH_TRY(st->ops->attach_reuse(rh, st, rh->options->input.background_File, who, TRUE));
+			RH_TRY(st->ops->attach_reuse(rh, st, rh->solver->background_File, who, TRUE));
 		}
 	}
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver->geometry));
@@ -288,6 +299,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	/* --- Write emergent spectrum to output file --     -------------- */
 
 	RH_TRY(writeRay(rh, gp, who));
+	rhReadOnlyReport(rh, "solved");
 	if (src == NULL) rhFinishStats(rh); /* a ray of [[output.rays]] is timed in the stats of its main state (Q-80 b) */
 	return RH_OK;
 }

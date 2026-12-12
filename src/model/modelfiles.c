@@ -134,7 +134,6 @@ void freeParsedSpecies(RHState *rh)
 	}
 	free(ps->nonIceFile.file.path);
 	free(ps->nonIceFile.bytes);
-	freeNonIce(&ps->nonIce);
 	memset(ps, 0, sizeof(*ps));
 }
 /* ------- end ---------------------------- freeParsedSpecies.c ----- */

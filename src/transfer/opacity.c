@@ -842,9 +842,9 @@ void mrt_locate(int N, MolecularLine *lines, double lambda, int *low)
 }
 /* ------- end ---------------------------- mrt_locate.c ------------ */
 
-/* ------- begin -------------------------- molecularPrepare.c ----- */
+/* ------- begin -------------------------- molecularZeeman.c ----- */
 
-rh_status molecularPrepare(RHState *rh)
+rh_status molecularZeeman(RHState *rh)
 {
 	register int n, kr, la;
 
@@ -858,9 +858,12 @@ rh_status molecularPrepare(RHState *rh)
 		   of passive molecules that can fall within the wing of any
 		   wavelength of the spectrum. The criterion is a superset of
 		   the one in MolecularOpacity (it uses the range of the
-		   spectrum, not the individual wavelengths). -- -------------- */
+		   spectrum, not the individual wavelengths). Made with the
+		   model, once (Q-85 a3: after SortLambda, by
+		   buildBackgroundLines; the model's grid flag says what the
+		   atmosphere's field did before) -- ----------------------- */
 
-	if (!rh->atmos->Stokes || rh->model->spectrum.Nspect < 1) return RH_OK;
+	if (!rh->model->grid_polarized || rh->model->spectrum.Nspect < 1) return RH_OK;
 
 	lamin = lamax = rh->model->spectrum.lambda[0];
 	for (la = 1; la < rh->model->spectrum.Nspect; la++) {
@@ -884,7 +887,7 @@ rh_status molecularPrepare(RHState *rh)
 	}
 	return RH_OK;
 }
-/* ------- end ---------------------------- molecularPrepare.c ----- */
+/* ------- end ---------------------------- molecularZeeman.c ----- */
 
 /* ------- begin -------------------------- MolecularOpacity.c ------ */
 
@@ -978,7 +981,7 @@ rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu, bool_
 							backgrflags.ispolarized = TRUE;
 							if (mrt->zm == NULL) {
 								return Fail(rh, RH_E_STATE, routineName, "Zeeman multiplet not set up "
-																		 "(call molecularPrepare first)");
+																		 "(call buildBackgroundLines first)");
 							}
 						}
 

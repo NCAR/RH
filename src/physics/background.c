@@ -700,7 +700,7 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 		RHStore *st = backgroundEnsureStore(rh);
 
 		if (st == NULL) return backgroundNoStore(rh, routineName);
-		return st->ops->attach_reuse(rh, st, rh->options->input.background_File, routineName, FALSE);
+		return st->ops->attach_reuse(rh, st, rh->solver->background_File, routineName, FALSE);
 	}
 
 	return backgroundOpacities(rh, analyze);
@@ -725,6 +725,17 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	/* --- The opacities, emissivities and scattering of the background
 		   at every wavelength, from the current ne, LTE populations and
 		   chemical equilibrium, into background.dat --  -------------- */
+
+	/* --- The lines of the background belong to the model build
+		   (buildBackgroundLines, after SortLambda): a client that did
+		   not call it would have no Kurucz lines and no cross-section
+		   tables, and fail in a worker thread. Checked before any
+		   thread starts -- ---------------------------------------- */
+
+	if (!rh->model->kurucz.lines_built)
+		return Fail(rh, RH_E_STATE, routineName,
+					"The lines of the background were not built: the model build makes them"
+					" (call buildBackgroundLines after SortLambda, before Background)");
 
 	if ((st = backgroundEnsureStore(rh)) == NULL) return backgroundNoStore(rh, routineName);
 	closeBackgroundFile(rh);
@@ -788,18 +799,6 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 
 	He = (rh->model->elements[1].model) ? rh->model->elements[1].model : NULL;
 
-	/* --- Read background files from Kurucz data file. The list does
-		   not depend on the atmosphere: when Background() is called
-		   again it is kept from the first call (B-39) -- -------------- */
-
-	if (!rh->model->kurucz.rlk_read) {
-		rh->model->Nrlk = 0;
-		RH_TRY_GOTO(result, failed, readKuruczLines(rh));
-		if (rh->model->Nrlk > 0) {
-			qsort(rh->model->rlk_lines, rh->model->Nrlk, sizeof(RLK_Line), rlk_ascend);
-		}
-		rh->model->kurucz.rlk_read = TRUE;
-	}
 	/* --- Allocate memory for the boolean array that stores whether
 		   a wavelength overlaps with a Bound-Bound transition in the
 		   background, or whether it is polarized --     -------------- */
@@ -849,7 +848,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		long long Nrecmax  = 12 * Nentries;
 
 		RH_TRY_GOTO(result, failed,
-					st->ops->begin_write(rh, st, rh->options->input.background_File,
+					st->ops->begin_write(rh, st, rh->solver->background_File,
 										 (int) MIN(Nrecmax, (long long) INT_MAX)));
 	}
 
@@ -1032,6 +1031,33 @@ rh_status Background(RHState *rh, bool_t analyze, bool_t equilibria_only)
 }
 /* ------- end ---------------------------- Background.c ------------ */
 
+/* ------- begin -------------------------- buildBackgroundLines.c - */
+
+rh_status buildBackgroundLines(RHState *rh)
+{
+	/* --- The lines of the background that belong to the model (Q-85
+		   a3), built once after the wavelength grid: the Kurucz lines,
+		   the interpolation tables of the tabulated bound-free
+		   cross-sections of the passive atoms (metalPrepare: made in
+		   the first Background() before, a write into the model's
+		   continua that the survey had missed) and the Zeeman
+		   multiplets of the polarizable lines of the passive molecules
+		   (they need the spectrum range). The background itself only
+		   reads them -- ------------------------------------------ */
+
+	/* --- A reused background (old_background) needs none of it: the
+		   files are not read, as when Background() made them -- ----- */
+
+	if (rh->options->input.old_background) return RH_OK;
+
+	RH_TRY(readKurucz(rh));
+	RH_TRY(metalPrepare(rh));
+	RH_TRY(molecularZeeman(rh));
+	rh->model->kurucz.lines_built = TRUE;
+	return RH_OK;
+}
+/* ------- end ---------------------------- buildBackgroundLines.c - */
+
 /* ------- begin -------------------------- backgroundPrepare.c ----- */
 
 rh_status backgroundPrepare(RHState *rh)
@@ -1044,8 +1070,6 @@ rh_status backgroundPrepare(RHState *rh)
 		   molecules are in place. --                  -------------- */
 
 	RH_TRY(hydrogenPrepare(rh));
-	RH_TRY(metalPrepare(rh));
-	RH_TRY(molecularPrepare(rh));
 
 	/* --- Rayleigh scattering by H and He needs their ground level in
 		   the neutral stage --                          -------------- */

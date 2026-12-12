@@ -3,7 +3,7 @@
 	   The populations of an earlier run (rh_io, Q-77 a): the file of
 	   OLD_POPULATIONS, which the core wrote (writePopulations,
 	   writeMolPops; src/io/pops_xdr.c) and no longer reads. The
-	   program reads it into the entry of the species list
+	   program reads it into the solver's record of the atom or molecule
 	   (rhReadPopsRestart), the core checks it against the model and
 	   copies it (restorePopulations, restoreMolPops).
 
@@ -69,20 +69,28 @@ rh_status readPopsFile(RHState *rh, const char *routineName, const char *file, R
 }
 /* ------- end ---------------------------- readPopsFile.c ---------- */
 
-/* ------- begin -------------------------- swapPopsRestart.c ------- */
+/* ------- begin -------------------------- rhMakeSpeciesRecords.c - */
 
-static void swapPopsRestart(RHPopsRestart *old, RHPopsRestart *fresh)
+void rhMakeSpeciesRecords(RHState *rh)
 {
-	/* --- The contents of fresh into old (which keeps its address) and
-		   the old contents freed --  ------------------------------- */
+	/* --- The solver's records of the species of the lists, zeroed, if
+		   there are none yet: the populations of an earlier run are read
+		   before the model is built (the file names are the options',
+		   the data is the solver's, Q-85 a3), and the build of the atoms
+		   and molecules (readAtomicModels, readMolecularModels) keeps
+		   what is in them -- ---------------------------------------- */
 
-	RHPopsRestart tmp = *old;
-
-	*old   = *fresh;
-	*fresh = tmp;
-	freePopsRestart(fresh);
+	if (rh->solver->species.atoms == NULL && rh->options->atoms.count > 0) {
+		rh->solver->species.atoms = (AtomState *) callocOrAbort((size_t) rh->options->atoms.count, sizeof(AtomState));
+		rh->solver->species.Natom = rh->options->atoms.count;
+	}
+	if (rh->solver->species.molecules == NULL && rh->options->molecules.count > 0) {
+		rh->solver->species.molecules =
+			(MoleculeState *) callocOrAbort((size_t) rh->options->molecules.count, sizeof(MoleculeState));
+		rh->solver->species.Nmolecule = rh->options->molecules.count;
+	}
 }
-/* ------- end ---------------------------- swapPopsRestart.c ------- */
+/* ------- end ---------------------------- rhMakeSpeciesRecords.c - */
 
 /* ------- begin -------------------------- rhReadPopsRestart.c ----- */
 
@@ -92,25 +100,31 @@ rh_status rhReadPopsRestart(RHState *rh)
 		   (the core fails on one without): ACTIVE atoms, passive atoms
 		   but not the hydrogen the core refuses, ACTIVE molecules (a
 		   passive molecule never read its file). An earlier call's data
-		   is replaced -- ------------------------------------------- */
+		   is replaced. The data goes into the solver's record of the
+		   atom or molecule (the entry's index is the species' index) -- */
 
-	int           n;
-	SpeciesEntry *entry;
+	int            n;
+	SpeciesEntry  *entry;
+	AtomState     *ast;
+	MoleculeState *mst;
 
-	for (n = 0; n < rh->options->atoms.count; n++) {
+	rhMakeSpeciesRecords(rh);
+	for (n = 0; n < rh->options->atoms.count && n < rh->solver->species.Natom; n++) {
 		entry = &rh->options->atoms.entry[n];
-		freePopsRestart(entry->restart);
-		entry->restart = NULL;
+		ast   = &rh->solver->species.atoms[n];
+		freePopsRestart(ast->pops_restart);
+		ast->pops_restart = NULL;
 		if (entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
 		if (!entry->active && n == 0) continue;
-		RH_TRY(readPopsFile(rh, "readPopulations", entry->populations_file, &entry->restart));
+		RH_TRY(readPopsFile(rh, "readPopulations", entry->populations_file, &ast->pops_restart));
 	}
-	for (n = 0; n < rh->options->molecules.count; n++) {
+	for (n = 0; n < rh->options->molecules.count && n < rh->solver->species.Nmolecule; n++) {
 		entry = &rh->options->molecules.entry[n];
-		freePopsRestart(entry->restart);
-		entry->restart = NULL;
+		mst   = &rh->solver->species.molecules[n];
+		freePopsRestart(mst->pops_restart);
+		mst->pops_restart = NULL;
 		if (!entry->active || entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
-		RH_TRY(readPopsFile(rh, "readMolPops", entry->populations_file, &entry->restart));
+		RH_TRY(readPopsFile(rh, "readMolPops", entry->populations_file, &mst->pops_restart));
 	}
 	return RH_OK;
 }
@@ -123,25 +137,26 @@ rh_status rhRereadPopsRestart(RHState *rh)
 	/* --- A second solve in the process (the run before rewrote the
 		   files of its ACTIVE atoms and molecules, as the core did not
 		   keep them: it read them again) starts from what the file holds
-		   now. The data is replaced where it hangs, so that the borrowed
-		   pointers of the atoms and molecules stay valid; passive
-		   entries keep what they have (their files are not written) -- */
+		   now; passive entries keep what they have (their files are not
+		   written) -- ---------------------------------------------- */
 
 	int            n;
 	SpeciesEntry  *entry;
 	RHPopsRestart *fresh;
 
-	for (n = 0; n < rh->options->atoms.count; n++) {
+	for (n = 0; n < rh->options->atoms.count && n < rh->solver->species.Natom; n++) {
 		entry = &rh->options->atoms.entry[n];
-		if (!entry->active || entry->restart == NULL) continue;
+		if (!entry->active || rh->solver->species.atoms[n].pops_restart == NULL) continue;
 		RH_TRY(readPopsFile(rh, "readPopulations", entry->populations_file, &fresh));
-		swapPopsRestart(entry->restart, fresh);
+		freePopsRestart(rh->solver->species.atoms[n].pops_restart);
+		rh->solver->species.atoms[n].pops_restart = fresh;
 	}
-	for (n = 0; n < rh->options->molecules.count; n++) {
+	for (n = 0; n < rh->options->molecules.count && n < rh->solver->species.Nmolecule; n++) {
 		entry = &rh->options->molecules.entry[n];
-		if (!entry->active || entry->restart == NULL) continue;
+		if (!entry->active || rh->solver->species.molecules[n].pops_restart == NULL) continue;
 		RH_TRY(readPopsFile(rh, "readMolPops", entry->populations_file, &fresh));
-		swapPopsRestart(entry->restart, fresh);
+		freePopsRestart(rh->solver->species.molecules[n].pops_restart);
+		rh->solver->species.molecules[n].pops_restart = fresh;
 	}
 	return RH_OK;
 }

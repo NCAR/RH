@@ -290,7 +290,6 @@ static void freeSpeciesList(SpeciesList *list)
 		free(list->entry[n].file);
 		free(list->entry[n].populations_file);
 		free(list->entry[n].radrate_file);
-		freePopsRestart(list->entry[n].restart);
 	}
 	free(list->entry);
 	list->entry = NULL;
@@ -351,25 +350,7 @@ static int *copyIndices(const int *w, int N)
 	return c;
 }
 
-static RHPopsRestart *copyRestart(const RHPopsRestart *r)
-{
-	RHPopsRestart *c;
-
-	if (r == NULL) return NULL;
-	c          = (RHPopsRestart *) callocOrAbort(1, sizeof(RHPopsRestart));
-	c->atmosID = copyText(r->atmosID);
-	c->Nlevel  = r->Nlevel;
-	c->Nspace  = r->Nspace;
-	if (r->n != NULL) {
-		size_t Npop = (size_t) r->Nlevel * (size_t) r->Nspace;
-
-		c->n = (double *) mallocOrAbort(Npop * sizeof(double));
-		memcpy(c->n, r->n, Npop * sizeof(double));
-	}
-	return c;
-}
-
-static void copySpecies(SpeciesList *to, const SpeciesList *from, int flags)
+static void copySpecies(SpeciesList *to, const SpeciesList *from)
 {
 	int n;
 
@@ -383,19 +364,18 @@ static void copySpecies(SpeciesList *to, const SpeciesList *from, int flags)
 		t->file             = copyText(f->file);
 		t->populations_file = copyText(f->populations_file);
 		t->radrate_file     = copyText(f->radrate_file);
-		t->restart          = (flags & OPTIONS_COPY_NO_RESTART) ? NULL : copyRestart(f->restart);
 	}
 }
 
-void optionsCopy(Options *dst, const Options *src, int flags)
+void optionsCopy(Options *dst, const Options *src)
 {
 	int n;
 
 	RH_ASSERT(NULL, dst != src, "optionsCopy", "an options object is copied to itself");
 	optionsFree(dst);
 	*dst = *src;
-	copySpecies(&dst->atoms, &src->atoms, flags);
-	copySpecies(&dst->molecules, &src->molecules, flags);
+	copySpecies(&dst->atoms, &src->atoms);
+	copySpecies(&dst->molecules, &src->molecules);
 	dst->kurucz.file = dst->kurucz.line = NULL;
 	if (src->kurucz.count > 0) {
 		if (src->kurucz.file != NULL) dst->kurucz.file = (char **) callocOrAbort((size_t) src->kurucz.count, sizeof(char *));
@@ -978,7 +958,9 @@ rh_status optionsFinish(RHState *rh)
 /* --- The values derived from the options (Q-85, part 2): the model,
 	   the atmosphere and the run keep their fields (the readers read
 	   them), the options are the one source. This is the only writer of
-	   the ten, from a finished options object; readInput calls it after
+	   the ten, and of the solver's StokesMode and background_File (the
+	   two that ray mode edits, Q-85 a3), from a finished options
+	   object; readInput calls it after
 	   optionsFinish, and a ray state after it copied and patched its
 	   own options. The code that runs before it (the checks of
 	   optionsFinish, --show-config, --convert) reads the options. Later
@@ -1002,6 +984,11 @@ void optionsApply(RHState *rh)
 	rh->atmos->H_LTE                  = in->H_LTE;
 	rh->atmos->B_char                 = in->B_char;
 	rh->run.Nthreads                  = in->Nthreads;
+
+	/* --- The solver's copies of what ray mode edits (Q-85 a3) -- ---- */
+
+	rh->solver->StokesMode = in->StokesMode;
+	strcpy(rh->solver->background_File, in->background_File);
 }
 /* ------- end ---------------------------- optionsApply ------------ */
 

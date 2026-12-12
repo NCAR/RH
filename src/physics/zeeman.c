@@ -365,6 +365,28 @@ double zm_gamma(double J, double S, double L)
 
 /* ------- end ---------------------------- zm_gamma.c -------------- */
 
+/* ------- begin -------------------------- atomZeeman.c ------------ */
+
+rh_status atomZeeman(RHState *rh, Atom *atom)
+{
+	register int kr;
+
+	/* --- The Zeeman multiplets of the polarizable lines of an ACTIVE
+		   atom, made once with the model (Q-85 a3; they depend on the
+		   labels and J of the levels only): for every line that Profile
+		   would make one for in this run, that is in any Stokes mode
+		   but NO_STOKES: in FIELD_FREE adjustStokesMode switches to
+		   FULL_STOKES (the line is polarizable, so the atmosphere has a
+		   field) and recomputes the profile. Profile and adjustStokesMode
+		   only read them -- --------------------------------------- */
+
+	if (!atom->active || stokesMode(rh) == NO_STOKES) return RH_OK;
+	for (kr = 0; kr < atom->Nline; kr++)
+		if (atom->line[kr].polarizable && atom->line[kr].zm == NULL) RH_TRY(Zeeman(rh, &atom->line[kr]));
+	return RH_OK;
+}
+/* ------- end ---------------------------- atomZeeman.c ------------ */
+
 /* ------- begin -------------------------- adjustStokesMode.c ------ */
 
 rh_status adjustStokesMode(RHState *rh)
@@ -441,7 +463,7 @@ rh_status restoreStokesMode(RHState *rh)
 
 	if (!rh->solver->radiation.stokesFull) return RH_OK;
 	rh->solver->radiation.stokesFull = FALSE; /* Profile() in the configured mode */
-	if (rh->options->input.StokesMode != FIELD_FREE) return RH_OK;
+	if (rh->solver->StokesMode != FIELD_FREE) return RH_OK;
 
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];

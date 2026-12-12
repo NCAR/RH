@@ -121,6 +121,14 @@ static void freeSpeciesRecords(RHState *rh)
 	/* --- The solver records of the atoms, molecules and elements
 		   (Q-66) with everything they hold for an atmosphere --  ---- */
 
+	for (n = 0; n < rh->solver->species.Natom; n++) { /* made before the model, by rhReadPopsRestart */
+		freePopsRestart(rh->solver->species.atoms[n].pops_restart);
+		rh->solver->species.atoms[n].pops_restart = NULL;
+	}
+	for (n = 0; n < rh->solver->species.Nmolecule; n++) {
+		freePopsRestart(rh->solver->species.molecules[n].pops_restart);
+		rh->solver->species.molecules[n].pops_restart = NULL;
+	}
 	if (rh->solver->species.atoms != NULL) {
 		for (n = 0; n < rh->model->Natom; n++) {
 			Atom      *atom = &rh->model->atoms[n];
@@ -134,6 +142,8 @@ static void freeSpeciesRecords(RHState *rh)
 			if (ast->Ng_n != NULL) NgFree(rh, ast->Ng_n);
 			free(ast->line);
 			free(ast->continuum);
+			free(ast->radrate_restart);
+			freeRateReports(ast);
 			memset(ast, 0, sizeof(AtomState));
 		}
 		free(rh->solver->species.atoms);
@@ -176,6 +186,9 @@ static void freeSpeciesRecords(RHState *rh)
 
 void freeSolver(RHState *rh)
 {
+	freeNonIce(&rh->solver->nonIce);
+	rlk_cleanup(rh); /* the per-point tables of the Kurucz lines, if a failed Background() left them */
+
 	/* --- Radiation field and its files --          -------------- */
 
 	releaseJ(rh);

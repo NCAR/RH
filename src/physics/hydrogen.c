@@ -92,7 +92,7 @@ void distribute_nH(RHState *rh)
 	if (rh->atmos->nH == NULL) return;
 
 	if (rh->atmos->H_LTE) {
-		rh->model->H->NLTEpops = FALSE;
+		atomState(rh, rh->model->H)->NLTEpops = FALSE;
 		Message(rh, "\nUsing LTE hydrogen populations for background opacities\n\n");
 
 		/* --- To save memory space let atmos.H->n point to LTE populations
@@ -101,7 +101,7 @@ void distribute_nH(RHState *rh)
 		if (!rh->model->H->active) atomState(rh, rh->model->H)->n = atomState(rh, rh->model->H)->nstar;
 
 	} else {
-		rh->model->H->NLTEpops = TRUE;
+		atomState(rh, rh->model->H)->NLTEpops = TRUE;
 		if (!rh->model->H->active)
 			atomState(rh, rh->model->H)->n = matrix_double(rh, rh->model->H->Nlevel, rh->atmos->Nspace);
 

@@ -250,10 +250,10 @@ void freeModel(RHState *rh)
 		for (n = 0; n < rh->model->Nrlk; n++) freeZeeman(rh->model->rlk_lines[n].zm);
 		free(rh->model->rlk_lines);
 	}
-	rh->model->rlk_lines       = NULL;
-	rh->model->Nrlk            = 0;
-	rh->model->kurucz.rlk_read = FALSE;
-	rlk_cleanup(rh); /* the per-point tables of the Kurucz lines */
+	rh->model->rlk_lines          = NULL;
+	rh->model->Nrlk               = 0;
+	rh->model->kurucz.rlk_read    = FALSE;
+	rh->model->kurucz.lines_built = FALSE;
 
 	if (rh->model->elements != NULL) {
 		for (n = 0; n < rh->model->Nelem; n++) {

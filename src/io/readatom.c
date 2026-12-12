@@ -536,7 +536,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 			}
 		}
 	} else if (atom->popsinFile && atom->initial_solution == OLD_POPULATIONS) {
-		atom->NLTEpops = TRUE;
+		atomState(rh, atom)->NLTEpops = TRUE;
 
 		/* --- Allocate memory for Non-LTE populations -- ------------- */
 
@@ -549,7 +549,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 			Message(rh, " --- Read input file: %s with NLTE populations for atom %s\n",
 					atom->popsinFile, atom->ID);
 	} else {
-		atom->NLTEpops = FALSE;
+		atomState(rh, atom)->NLTEpops = FALSE;
 
 		/* --- Save some memory by aliasing n to nstar if passive -- -- */
 
@@ -702,11 +702,8 @@ void initAtom(Atom *atom)
 	atom->label            = NULL;
 	atom->popsinFile       = NULL;
 	atom->popsoutFile      = NULL;
-	atom->pops_restart     = NULL;
-	atom->radrate_restart  = NULL;
 	atom->initial_solution = UNKNOWN;
 	atom->active           = FALSE;
-	atom->NLTEpops         = FALSE;
 	atom->Nfixed = atom->Ncont = atom->Nline = atom->Nlevel = 0;
 	atom->Nprd                                              = 0;
 	atom->stage                                             = NULL;
@@ -719,7 +716,6 @@ void initAtom(Atom *atom)
 	atom->Ncoll       = 0;
 	atom->coll        = NULL;
 	atom->index       = -1; /* set by readAtomicModels (Q-66) */
-	atom->rateReports = NULL;
 }
 /* ------- end ---------------------------- initAtom.c -------------- */
 
@@ -768,7 +764,7 @@ void initAtomicContinuum(AtomicContinuum *continuum)
 	continuum->alpha0                            = 0.0;
 	continuum->alpha                             = NULL;
 	continuum->atom                              = NULL;
-	continuum->bftable.x                         = NULL;
+	memset(&continuum->bftable, 0, sizeof(continuum->bftable)); /* made by metalPrepare for passive metals */
 }
 /* ------- end ---------------------------- initAtomicContinuum.c --- */
 
@@ -805,9 +801,6 @@ void freeAtom(RHState *rh, Atom *atom)
 	atom->g = atom->E = NULL;
 	atom->stage       = NULL;
 	atom->popsinFile = atom->popsoutFile = NULL;
-	atom->pops_restart                   = NULL;
-	free(atom->radrate_restart);
-	atom->radrate_restart = NULL;
 
 	if (atom->label != NULL)
 		for (i = 0; i < atom->Nlevel; i++) free(atom->label[i]);
@@ -818,6 +811,10 @@ void freeAtom(RHState *rh, Atom *atom)
 		   the records exist: after freeSolver (Q-68) they are gone and
 		   it has been freed there --                     -------------- */
 
+	if (rh->solver->species.atoms != NULL) {
+		free(atomState(rh, atom)->radrate_restart);
+		atomState(rh, atom)->radrate_restart = NULL;
+	}
 	if (rh->solver->species.atoms == NULL) {
 		freeCollisionData(rh, atom);
 	} else if (atom->active) {
@@ -860,7 +857,7 @@ void freeAtom(RHState *rh, Atom *atom)
 
 	free(atom->ft);
 	atom->ft = NULL;
-	freeRateReports(atom);
+	if (rh->solver->species.atoms != NULL) freeRateReports(atomState(rh, atom));
 }
 /* ------- end ---------------------------- freeAtom.c -------------- */
 
@@ -971,9 +968,23 @@ rh_status readAtomicModels(RHState *rh)
 
 	/* --- Their solver records (Q-66), zeroed: no depth arrays yet - */
 
-	free(rh->solver->species.atoms);
-	rh->solver->species.atoms = (AtomState *) callocOrAbort(rh->model->Natom, sizeof(AtomState));
-	rh->solver->species.Natom = rh->model->Natom;
+	{
+		/* --- ... except the populations of an earlier run, which the
+			   program read into the records before (rhReadPopsRestart) -- */
+
+		AtomState *old  = rh->solver->species.atoms;
+		int        Nold = rh->solver->species.Natom;
+
+		rh->solver->species.atoms = (AtomState *) callocOrAbort(rh->model->Natom, sizeof(AtomState));
+		rh->solver->species.Natom = rh->model->Natom;
+		for (n = 0; n < Nold; n++) {
+			if (n < rh->model->Natom)
+				rh->solver->species.atoms[n].pops_restart = old[n].pops_restart;
+			else
+				freePopsRestart(old[n].pops_restart);
+		}
+		free(old);
+	}
 
 	/* --- Read atomic data for the various model atoms -- ------------ */
 
@@ -1091,10 +1102,10 @@ rh_status readAtomicModels(RHState *rh)
 			atom->popsinFile =
 				(char *) mallocOrAbort((strlen(entry->populations_file) + 1) * sizeof(char));
 			strcpy(atom->popsinFile, entry->populations_file);
-			atom->pops_restart = entry->restart;
 		}
 		RH_TRY_GOTO(result, failed, buildAtom(rh, atom, pa));
-		freeParsedAtom(rh, pa); /* built: what it parsed is the atom's now */
+		freeParsedAtom(rh, pa);                            /* built: what it parsed is the atom's now */
+		RH_TRY_GOTO(result, failed, atomZeeman(rh, atom)); /* the multiplets of the polarizable lines (Q-85 a3) */
 
 		/* --- Its arrays for the atmosphere, when one has been read
 			   (the programs read it first, for the grid flags) -- --- */

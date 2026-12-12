@@ -324,7 +324,7 @@ static void setup_atmosphere(void)
 	}
 	Bproject_1D(rh);
 
-	rh->options->input.StokesMode      = FULL_STOKES;
+	rh->solver->StokesMode             = FULL_STOKES;
 	rh->options->input.magneto_optical = TRUE;
 	rh->options->input.limit_memory    = FALSE;
 	rh->run.Nthreads                   = 1;
@@ -427,6 +427,7 @@ static void check_profiles(const Config *c, bool_t verbose)
 
 	make_line(c);
 	expected_pattern(c, &p);
+	CHECK(Zeeman(rh, &line) == RH_OK, "%s: Zeeman failed: %s", c->name, rh->error.message); /* the model build makes it (Q-85 a3) */
 	CHECK(Profile(rh, &line) == RH_OK, "%s: Profile failed: %s", c->name, rh->error.message);
 
 	for (int la = 0; la < NLAMBDA; la++)
@@ -555,6 +556,7 @@ static void check_milne_eddington(const MECase *mc, bool_t verbose)
 	rh->atmos->Nspace = NPOINT;
 	make_line(c);
 	expected_pattern(c, &p);
+	CHECK(Zeeman(rh, &line) == RH_OK, "%s: Zeeman failed: %s", c->name, rh->error.message); /* the model build makes it (Q-85 a3) */
 	CHECK(Profile(rh, &line) == RH_OK, "%s: Profile failed: %s", c->name, rh->error.message);
 	for (int la = 0; la < NLAMBDA; la++) {
 		int lamu          = 2 * (NRAYS * la + mu) + 1;

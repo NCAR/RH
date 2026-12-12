@@ -160,7 +160,7 @@ bool_t Metal_bf(RHState *rh, double lambda, int Nmetal, struct Atom *metals,
 								   Gaunt_bf(lambda, n_eff, Z) / gbf_0;
 					} else {
 						RH_ASSERT(rh, continuum->bftable.x != NULL, routineName,
-								  "Cross-section table not set up (call metalPrepare first)");
+								  "Cross-section table not set up (the model build makes it, buildBackgroundLines)");
 						pchipTableEval(&continuum->bftable, 1, &lambda, &alpha_la);
 					}
 

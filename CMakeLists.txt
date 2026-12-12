@@ -173,7 +173,7 @@ set(rh_physics background barklem broad chemequil cocollisions collision
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
 set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
-set(rh_model atmosmodel freerun getlambda options rhstate sortlambda tables modelfiles)
+set(rh_model atmosmodel freerun getlambda options readonlysum rhstate sortlambda tables modelfiles)
 set(rh_io_srcs abundance getline pops_xdr
   radrate_xdr readatom readj readmolecule readvalue xdrutil)
 
@@ -300,7 +300,7 @@ target_link_libraries(rh_io_geometry PUBLIC rh_io_geom1d rh_io_geom2d rh_io_geom
 # boundary radiation (src/program/atmosread.c: rh_io parses, the geometry's
 # build_atmos and assign_boundary build). Linked by rh_program_main and by the
 # test drivers that read an atmosphere (twosolves, stoptest).
-add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c)
+add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c ${RH_SRC}/program/readonlyreport.c)
 target_include_directories(rh_program_atmos PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
 target_link_libraries(rh_program_atmos PUBLIC rh_io)
 
@@ -519,6 +519,9 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(ray_imu ray_imu --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_state ray_state
       --rh $<TARGET_FILE:rh_main> --raystate $<TARGET_FILE:rh_raystatetest>)
+  rh_add_e2e(readonly readonly
+      --rh $<TARGET_FILE:rh_main> --raystate $<TARGET_FILE:rh_raystatetest>
+      --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   rh_add_e2e(output_rays output_rays --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(run_stats run_stats --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(signals signals --rh $<TARGET_FILE:rh_main>)
