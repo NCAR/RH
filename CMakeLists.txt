@@ -550,6 +550,13 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME unit_rhtest
            COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/unit/test_rhtest.py)
   set_tests_properties(unit_rhtest PROPERTIES LABELS unit TIMEOUT 120)
+
+  # The quantity reader, the schema of docs/OUTPUT.md and the comparison by value (Q-97); needs
+  # numpy and is skipped (exit status 77) without it
+  add_test(NAME unit_quantities
+           COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/unit/test_quantities.py)
+  set_tests_properties(unit_quantities PROPERTIES LABELS unit TIMEOUT 120 SKIP_RETURN_CODE 77
+    ENVIRONMENT TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
 endif()
 
 message(STATUS "RH ${PROJECT_VERSION}: build type ${CMAKE_BUILD_TYPE}, "

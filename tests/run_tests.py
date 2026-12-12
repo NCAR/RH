@@ -45,6 +45,15 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    or chrysalis. Reports per case: files compared,
                    identical, differing (sizes, first differing offset),
                    missing
+  --by-value       (Q-97) with --exact-all: compare by value, as quantities of the
+                   output schema (docs/OUTPUT.md, rhtest.quantities), every file
+                   that rhtest.quantities reads, instead of byte for byte; the
+                   other files (scratch files, text) stay byte-compared. Without
+                   it, files of the same format are compared as bytes, and by
+                   value a directory with *.h5 files (HDF5: /provenance ignored)
+                   and the pairs of different formats (a keyword run's XDR files
+                   against a TOML run's HDF5 files). On an unchanged build both
+                   modes must agree: the self-test of the reader. Needs numpy
   --via-toml       the candidate side converts each case's keyword.input with its own
                    converter (`PROGRAM --convert`, Q-72 c) and runs the case with
                    `-i converted.toml`; the baseline side runs the keyword file.
@@ -174,7 +183,7 @@ MEMTOL_STORE = 1.15   # 2d/mem with the memory store: the factor on (baseline + 
 
 def parse_args(argv):
     """The options, in order, as the old loop read them."""
-    o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False, via_toml=False, store="file",
+    o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False, via_toml=False, by_value=False, store="file",
              allow_missing="", tol="", threads="3 8", baseline_program="auto", candidate_program="auto",
              memtol="1.05", only="", skip="", work=os.path.join(HERE, "work"), reuse_baseline="")
     with_value = {"--baseline": "baseline", "--candidate": "candidate", "--asan": "asan",
@@ -199,6 +208,9 @@ def parse_args(argv):
         elif a == "--via-toml":
             o["via_toml"] = True
             i += 1
+        elif a == "--by-value":
+            o["by_value"] = True
+            i += 1
         elif a == "--exact-all":
             o["exact"] = o["exact_all"] = True
             i += 1
@@ -212,6 +224,13 @@ def parse_args(argv):
         sys.exit(1)
     if o["allow_missing"] and not o["exact_all"]:
         fail("--allow-missing needs --exact-all")
+    if o["by_value"]:
+        if not o["exact_all"]:
+            fail("--by-value needs --exact-all")
+        try:
+            import numpy      # noqa: F401
+        except ImportError:
+            fail("--by-value needs numpy (rhtest.quantities)")
     if o["store"] not in ("file", "memory"):
         fail("--store needs file or memory, not '%s'" % o["store"])
     if o["store"] == "memory":
@@ -304,6 +323,7 @@ class Suite:
         self.o = o
         self.exact = o["exact"]
         self.exact_all = o["exact_all"]
+        self.by_value = o["by_value"]
         self.via_toml = o["via_toml"]
         self.memory = o["store"] == "memory"
         self.toml_extra = ""      # appended to the converted TOML of --via-toml (the jgas_rerun case)
@@ -576,7 +596,7 @@ class Suite:
             return
         ok, text, lines = compare.compare_dirs(
             a, b, exclude=self.EXCLUDE_ALL, allow_missing=self.allow_missing,
-            allow_missing_candidate=self.BACKGROUND_FILES if self.memory else ())
+            allow_missing_candidate=self.BACKGROUND_FILES if self.memory else (), by_value=self.by_value)
         self.record("PASS" if ok else "FAIL", "%s all files vs baseline" % cid, text, [a, b])
         for l in lines:
             print("       " + l)
@@ -1254,7 +1274,8 @@ class Suite:
         print("mode     : %s, threads: %s" % (
             ("candidate from converted TOML (--via-toml%s), " % (", memory store" if self.memory else "")
              if self.via_toml else "") +
-            ("byte-identical, all files" if self.exact_all else
+            ("byte-identical, all files" + (", by value where rhtest.quantities reads them" if self.by_value else "")
+             if self.exact_all else
             "byte-identical" if self.exact else "tolerance " + (self.tol or "per geometry")),
             o["threads"]))
         if self.exact_all:
