@@ -94,6 +94,12 @@ typedef struct {
 
 	void *snapshot;
 	void (*snapshot_free)(void *snapshot);
+
+	/* --- What the HDF5 files record of the run (/provenance), computed
+		   at the first file and used for all of them (Q-99) -- ------- */
+
+	void *provenance;
+	void (*provenance_free)(void *provenance);
 } RHAnalysisWriter;
 
 RH_NODISCARD rh_status rhAttachAnalysisWriter(struct RHState *rh);

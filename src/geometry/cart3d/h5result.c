@@ -38,10 +38,9 @@ void h5Coordinates_3D(RHState *rh, Geometry *geometry, H5Out *out)
 	y = (double *) mallocOrAbort((size_t) grid->Ny * sizeof(double));
 	for (k = 0; k < grid->Nx; k++) x[k] = k * grid->dx;
 	for (k = 0; k < grid->Ny; k++) y[k] = k * grid->dy;
-	h5outCoord(out, "x", (size_t) grid->Nx, x, "m", "x coordinate");
-	h5outAttrString(out, "x", "synthesized", "from dx");
-	h5outCoord(out, "y", (size_t) grid->Ny, y, "m", "y coordinate");
-	h5outAttrString(out, "y", "synthesized", "from dy");
+	/* (the attribute once: a file that is added to declares its coordinates again) */
+	if (h5outCoord(out, "x", (size_t) grid->Nx, x, "m", "x coordinate")) h5outAttrString(out, "x", "synthesized", "from dx");
+	if (h5outCoord(out, "y", (size_t) grid->Ny, y, "m", "y coordinate")) h5outAttrString(out, "y", "synthesized", "from dy");
 	free(x);
 	free(y);
 	h5outCoord(out, "z", (size_t) grid->Nz, grid->z, "m", "z coordinate (height)");

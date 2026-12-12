@@ -887,7 +887,7 @@ static void readOutputRays(Doc *D)
 			if (dName->type != TOML_STRING)
 				rayEntryProblem(D, dName, n, "name", "must be a string, not %s", typeName(dName));
 			else {
-				const char *bad = rayNameProblem(dName->u.s, configured);
+				const char *bad = rayNameProblem(dName->u.s, configured, strcmp(stringOf(D, "output.rays_file", "rays.h5"), "none") != 0);
 
 				if (bad != NULL)
 					rayEntryProblem(D, dName, n, "name", "= \"%s\" %s", dName->u.s, bad);

@@ -213,6 +213,9 @@ RH_NODISCARD rh_status rhRestartRates(RHState *ray, const RHState *from);
 	   a failing ray it records that ray's error in rh and returns it -- ------ */
 
 RH_NODISCARD rh_status rhCheckRayNames(RHState *rh, const struct GeometryProgram *gp);
+/* The names of the HDF5 files against the other files of the run (the XDR outputs, J, Jgas, the
+   statistics, the files of the species, the scratch files), before the run's work */
+RH_NODISCARD rh_status rhCheckH5Names(RHState *rh);
 RH_NODISCARD rh_status rhRunOutputRays(RHState *rh, const struct GeometryProgram *gp);
 RH_NODISCARD rh_status rhRunRayList(RHState *rh, const struct GeometryProgram *gp); /* ray mode: from files */
 

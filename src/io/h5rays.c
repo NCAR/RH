@@ -24,7 +24,6 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -57,29 +56,30 @@ rh_status rhRaysH5Begin(RHState *main)
 
 	if (!raysPath(main, routineName, path, sizeof path, &status)) return RH_OK;
 	RH_TRY(status);
+	/* (h5outOpen truncates a .tmp that an earlier run left) */
 	RH_TRY(h5outOpen(main, routineName, path, "rays", h5GeometryName(main), &out));
 	h5WriteProvenance(main, out);
-	return h5outClose(main, routineName, out);
+	RH_TRY(h5outClose(main, routineName, out));
+	main->options->raysH5Open = TRUE; /* the rays of this program add their groups: a ray run that is not (a library client's) writes none */
+	return RH_OK;
 }
 /* ------- end ---------------------------- rhRaysH5Begin ---------- */
 
 /* ------- begin -------------------------- rhRaysH5Add ------------ */
 
-rh_status rhRaysH5Add(RHState *ray, const struct GeometryProgram *gp, const char *name, int Nwave, const int *wave_index, const double *chi,
+rh_status rhRaysH5Add(RHState *ray, const char *name, int Nwave, const int *wave_index, const double *chi,
 					  const double *S)
 {
 	const char  routineName[] = "rhRaysH5Add";
-	char        path[OUTPUT_PATH_LENGTH], tmp[OUTPUT_PATH_LENGTH + 8], group[160], p[260], dims[420], dwave[200];
+	char        path[OUTPUT_PATH_LENGTH], group[160], p[260], dims[420], dwave[200];
 	rh_status   status = RH_OK;
 	H5Out      *out    = NULL;
 	const char *space = h5SpaceDims(ray), *cols = "";
 	size_t      n;
 
-	(void) gp;
+	if (!ray->options->raysH5Open) return RH_OK; /* (no Begin: a ray run that is not the program's) */
 	if (!raysPath(ray, routineName, path, sizeof path, &status)) return RH_OK;
 	RH_TRY(status);
-	snprintf(tmp, sizeof tmp, "%s.tmp", path);
-	if (access(tmp, F_OK) != 0) return RH_OK; /* (no Begin: a ray run that is not the program's) */
 	RH_TRY(h5outAppend(ray, routineName, path, &out));
 
 	snprintf(group, sizeof group, "%s", name);
@@ -118,7 +118,7 @@ rh_status rhRaysH5Add(RHState *ray, const struct GeometryProgram *gp, const char
 	h5outF64(out, p, dims, chi, "m^-1", "opacity: active and background");
 	snprintf(p, sizeof p, "%s/S", group);
 	h5outF64(out, p, dims, S, RADIANCE, "source function (scalar)");
-	return h5outFinish(ray, routineName, out);
+	return h5outClose(ray, routineName, out);
 }
 /* ------- end ---------------------------- rhRaysH5Add ------------ */
 
@@ -127,13 +127,13 @@ rh_status rhRaysH5Add(RHState *ray, const struct GeometryProgram *gp, const char
 rh_status rhRaysH5End(RHState *main, bool_t ok)
 {
 	const char routineName[] = "rhRaysH5End";
-	char       path[OUTPUT_PATH_LENGTH], tmp[OUTPUT_PATH_LENGTH + 8];
+	char       path[OUTPUT_PATH_LENGTH];
 	rh_status  status = RH_OK;
 
+	if (!main->options->raysH5Open) return RH_OK;
+	main->options->raysH5Open = FALSE;
 	if (!raysPath(main, routineName, path, sizeof path, &status)) return RH_OK;
 	RH_TRY(status);
-	snprintf(tmp, sizeof tmp, "%s.tmp", path);
-	if (access(tmp, F_OK) != 0) return RH_OK;
 	if (!ok) {
 		h5outRemoveTmp(path);
 		return RH_OK;

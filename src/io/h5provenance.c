@@ -51,6 +51,70 @@
 #include "sha256.h"
 #include "h5out.h"
 #include "h5writers.h"
+#include "alloc.h"
+
+/* ------- begin -------------------------- Prov ------------------- */
+
+/* --- What the files record is computed once per run (the hashes of the
+	   input files, the text of the configuration) and kept as a list of
+	   attributes, written to each file in the same order: kept with the
+	   solver (rh->solver->analysis.provenance), freed with it -- ----- */
+
+typedef struct {
+	char *group, *name, *text; /* text NULL: an integer */
+	int   value;
+} ProvItem;
+
+typedef struct Prov {
+	ProvItem *item;
+	int       N, Nalloc;
+} Prov;
+
+static ProvItem *provAdd(Prov *P, const char *group, const char *name)
+{
+	ProvItem *it;
+
+	if (P->N == P->Nalloc) {
+		P->Nalloc = P->Nalloc ? 2 * P->Nalloc : 64;
+		P->item   = (ProvItem *) reallocOrAbort(P->item, (size_t) P->Nalloc * sizeof(ProvItem));
+	}
+	it        = &P->item[P->N++];
+	it->group = strdup(group);
+	it->name  = (name != NULL) ? strdup(name) : NULL; /* NULL: the group only */
+	it->text  = NULL;
+	it->value = 0;
+	return it;
+}
+
+static void provGroup(Prov *P, const char *group)
+{
+	provAdd(P, group, NULL);
+}
+
+static void provStr(Prov *P, const char *group, const char *name, const char *text)
+{
+	provAdd(P, group, name)->text = strdup(text);
+}
+
+static void provInt(Prov *P, const char *group, const char *name, int value)
+{
+	provAdd(P, group, name)->value = value;
+}
+
+static void provFree(void *p)
+{
+	Prov *P = (Prov *) p;
+	int   n;
+
+	for (n = 0; n < P->N; n++) {
+		free(P->item[n].group);
+		free(P->item[n].name);
+		free(P->item[n].text);
+	}
+	free(P->item);
+	free(P);
+}
+/* ------- end ---------------------------- Prov ------------------- */
 
 /* ------- begin -------------------------- hex -------------------- */
 
@@ -69,13 +133,17 @@ static void hex(const uint8_t *d, char text[2 * SCRATCH_HASH + 1])
 
 /* ------- begin -------------------------- inputs ----------------- */
 
-static void inputFile(H5Out *out, ScratchHashCache *cache, const char *role, const char *path)
+static void inputFile(Prov *P, ScratchHashCache *cache, const char *role, const char *path)
 {
 	uint8_t d[SCRATCH_HASH];
 	char    text[2 * SCRATCH_HASH + 16], name[128];
 	char    tag;
 
 	if (path == NULL || path[0] == '\0') return;
+	if (strcmp(path, "none") == 0) { /* the sentinel of an input the run does not use */
+		provStr(P, "provenance/input", role, "not used");
+		return;
+	}
 	tag = scratchInputDigest(cache, path, d);
 	if (tag == 'n') return;
 	if (tag == 'a') {
@@ -84,12 +152,12 @@ static void inputFile(H5Out *out, ScratchHashCache *cache, const char *role, con
 		hex(d, text + (tag == 'u' ? 9 : 0));
 		if (tag == 'u') memcpy(text, "unhashed:", 9);
 	}
-	h5outAttrString(out, "provenance/input", role, text);
+	provStr(P, "provenance/input", role, text);
 	snprintf(name, sizeof name, "%s_path", role);
-	h5outAttrString(out, "provenance/input", name, path);
+	provStr(P, "provenance/input", name, path);
 }
 
-static void inputFiles(RHState *rh, H5Out *out)
+static void inputFiles(RHState *rh, Prov *P)
 {
 	ScratchHashCache cache;
 	const InputData *in = &rh->options->input;
@@ -99,30 +167,30 @@ static void inputFiles(RHState *rh, H5Out *out)
 	int              n;
 
 	memset(&cache, 0, sizeof cache);
-	h5outGroup(out, "provenance/input");
-	inputFile(out, &cache, "atmosphere", in->atmos_input);
-	inputFile(out, &cache, "abundances", in->abund_input);
-	inputFile(out, &cache, "wavelength_table", in->wavetable_input);
-	inputFile(out, &cache, "opacity_fudge", in->fudgeData);
+	provGroup(P, "provenance/input");
+	inputFile(P, &cache, "atmosphere", in->atmos_input);
+	inputFile(P, &cache, "abundances", in->abund_input);
+	inputFile(P, &cache, "wavelength_table", in->wavetable_input);
+	inputFile(P, &cache, "opacity_fudge", in->fudgeData);
 	for (n = 0; n < op->kurucz.count; n++) {
 		snprintf(role, sizeof role, "kurucz_%d", n);
-		inputFile(out, &cache, role, op->kurucz.file[n]);
+		inputFile(P, &cache, role, op->kurucz.file[n]);
 	}
 	for (n = 0; n < op->atoms.count; n++) {
 		snprintf(role, sizeof role, "atom_%d", n);
-		inputFile(out, &cache, role, op->atoms.entry[n].file);
+		inputFile(P, &cache, role, op->atoms.entry[n].file);
 	}
 	for (n = 0; n < op->molecules.count; n++) {
 		snprintf(role, sizeof role, "molecule_%d", n);
-		inputFile(out, &cache, role, op->molecules.entry[n].file);
+		inputFile(P, &cache, role, op->molecules.entry[n].file);
 	}
 	if (t != NULL) {
 		static const char *const barklem[3] = {"barklem_sp", "barklem_pd", "barklem_df"};
 
-		for (n = 0; n < 3; n++) inputFile(out, &cache, barklem[n], t->barklem[n].file.path);
-		inputFile(out, &cache, "hminus_bf", t->hminus_bf.file.path);
-		inputFile(out, &cache, "gaunt_ff", t->gaunt_ff.file.path);
-		inputFile(out, &cache, "partition_functions", t->pf.file.path);
+		for (n = 0; n < 3; n++) inputFile(P, &cache, barklem[n], t->barklem[n].file.path);
+		inputFile(P, &cache, "hminus_bf", t->hminus_bf.file.path);
+		inputFile(P, &cache, "gaunt_ff", t->gaunt_ff.file.path);
+		inputFile(P, &cache, "partition_functions", t->pf.file.path);
 	}
 	scratchHashCacheFree(&cache);
 }
@@ -132,7 +200,7 @@ static void inputFiles(RHState *rh, H5Out *out)
 
 /* the configuration as --show-config prints it, and its hash */
 
-static void configText(RHState *rh, H5Out *out)
+static void configText(RHState *rh, Prov *P)
 {
 	char      *text = NULL;
 	size_t     size = 0;
@@ -142,7 +210,7 @@ static void configText(RHState *rh, H5Out *out)
 	char       digest[2 * SCRATCH_HASH + 1];
 
 	if (fp == NULL) {
-		h5outAttrString(out, "provenance", "config_toml", "(unavailable)");
+		provStr(P, "provenance", "config_toml", "(unavailable)");
 		return;
 	}
 	if (printConfig(rh, fp) != RH_OK) {
@@ -151,33 +219,33 @@ static void configText(RHState *rh, H5Out *out)
 	}
 	fclose(fp);
 	if (text == NULL) text = strdup("");
-	h5outAttrString(out, "provenance", "config_toml", text);
+	provStr(P, "provenance", "config_toml", text);
 	sha256_init(&c);
 	sha256_update(&c, (const BYTE *) text, size);
 	sha256_final(&c, d);
 	hex(d, digest);
-	h5outAttrString(out, "provenance", "config_sha256", digest);
+	provStr(P, "provenance", "config_sha256", digest);
 	free(text);
 }
 /* ------- end ---------------------------- config ----------------- */
 
 /* ------- begin -------------------------- build, platform, run --- */
 
-static void buildInfo(H5Out *out)
+static void buildInfo(Prov *P)
 {
 	unsigned major, minor, release;
 	char     text[64];
 
-	h5outGroup(out, "provenance/build");
-	h5outAttrString(out, "provenance/build", "rh_version", RH_VERSION);
-	h5outAttrString(out, "provenance/build", "git_describe", RH_GIT_DESCRIBE);
-	h5outAttrString(out, "provenance/build", "compiler", RH_BUILD_COMPILER);
-	h5outAttrString(out, "provenance/build", "build_type", RH_BUILD_TYPE);
-	h5outAttrString(out, "provenance/build", "flags", RH_BUILD_FLAGS);
-	h5outAttrString(out, "provenance/build", "hdf5_header", H5_VERS_STR);
+	provGroup(P, "provenance/build");
+	provStr(P, "provenance/build", "rh_version", RH_VERSION);
+	provStr(P, "provenance/build", "git_describe", RH_GIT_DESCRIBE);
+	provStr(P, "provenance/build", "compiler", RH_BUILD_COMPILER);
+	provStr(P, "provenance/build", "build_type", RH_BUILD_TYPE);
+	provStr(P, "provenance/build", "flags", RH_BUILD_FLAGS);
+	provStr(P, "provenance/build", "hdf5_header", H5_VERS_STR);
 	if (H5get_libversion(&major, &minor, &release) >= 0) {
 		snprintf(text, sizeof text, "%u.%u.%u", major, minor, release);
-		h5outAttrString(out, "provenance/build", "hdf5_library", text);
+		provStr(P, "provenance/build", "hdf5_library", text);
 	}
 }
 
@@ -216,48 +284,49 @@ static void cpuModel(char *text, size_t size)
 #endif
 }
 
-static void platformInfo(H5Out *out)
+static void platformInfo(Prov *P)
 {
 	struct utsname u;
 	char           cpu[256];
 
-	h5outGroup(out, "provenance/platform");
+	provGroup(P, "provenance/platform");
 #ifdef __GLIBC__
-	h5outAttrString(out, "provenance/platform", "c_library", "glibc");
-	h5outAttrString(out, "provenance/platform", "c_library_version", gnu_get_libc_version());
+	provStr(P, "provenance/platform", "c_library", "glibc");
+	provStr(P, "provenance/platform", "c_library_version", gnu_get_libc_version());
 #else
-	h5outAttrString(out, "provenance/platform", "c_library", "unknown");
+	provStr(P, "provenance/platform", "c_library", "unknown");
 #endif
 	cpuModel(cpu, sizeof cpu);
-	h5outAttrString(out, "provenance/platform", "cpu_model", cpu);
+	provStr(P, "provenance/platform", "cpu_model", cpu);
 	if (uname(&u) == 0) { /* (not the node name: nothing about the machine but its kind) */
-		h5outAttrString(out, "provenance/platform", "os_name", u.sysname);
-		h5outAttrString(out, "provenance/platform", "os_release", u.release);
-		h5outAttrString(out, "provenance/platform", "machine", u.machine);
+		provStr(P, "provenance/platform", "os_name", u.sysname);
+		provStr(P, "provenance/platform", "os_release", u.release);
+		provStr(P, "provenance/platform", "machine", u.machine);
 	}
 }
 
-static void runInfo(RHState *rh, H5Out *out)
+static void runInfo(RHState *rh, Prov *P)
 {
 	const char *env = getenv("RH_READONLY_CHECK");
 
-	h5outGroup(out, "provenance/run");
-	h5outAttrI32(out, "provenance/run", "threads", rh->run.Nthreads);
-	h5outAttrString(out, "provenance/run", "RH_READONLY_CHECK", (env != NULL) ? env : "(unset)");
+	provGroup(P, "provenance/run");
+	provInt(P, "provenance/run", "threads", rh->run.Nthreads);
+	provStr(P, "provenance/run", "RH_READONLY_CHECK", (env != NULL) ? env : "(unset)");
 }
 /* ------- end ---------------------------- build, platform, run --- */
 
 /* ------- begin -------------------------- h5WriteProvenance ------ */
 
-void h5WriteProvenance(RHState *rh, H5Out *out)
+static Prov *provenance(RHState *rh)
 {
+	Prov      *P = (Prov *) callocOrAbort(1, sizeof(Prov));
 	SHA256_CTX c;
 	uint8_t    d[SCRATCH_HASH];
 	char       digest[2 * SCRATCH_HASH + 1];
 	int        Nspect = rh->model->spectrum.Nspect;
 
-	h5outGroup(out, "provenance");
-	configText(rh, out);
+	provGroup(P, "provenance");
+	configText(rh, P);
 
 	/* --- The atmosphere as the run read it (before any update of n_e
 		   or of the hydrostatic structure, so a run that starts from
@@ -265,17 +334,41 @@ void h5WriteProvenance(RHState *rh, H5Out *out)
 		   in vacuum, as the background file's key has it -- -------- */
 
 	hex(rh->atmos->asread_sha256, digest);
-	h5outAttrString(out, "provenance", "atmosphere_sha256", digest);
+	provStr(P, "provenance", "atmosphere_sha256", digest);
 	sha256_init(&c);
 	sha256_update(&c, (const BYTE *) &Nspect, sizeof Nspect);
 	if (Nspect > 0) sha256_update(&c, (const BYTE *) rh->model->spectrum.lambda, (size_t) Nspect * sizeof(double));
 	sha256_final(&c, d);
 	hex(d, digest);
-	h5outAttrString(out, "provenance", "grid_sha256", digest);
+	provStr(P, "provenance", "grid_sha256", digest);
 
-	inputFiles(rh, out);
-	buildInfo(out);
-	platformInfo(out);
-	runInfo(rh, out);
+	inputFiles(rh, P);
+	buildInfo(P);
+	platformInfo(P);
+	runInfo(rh, P);
+	return P;
+}
+
+void h5WriteProvenance(RHState *rh, H5Out *out)
+{
+	RHAnalysisWriter *a = &rh->solver->analysis;
+	const Prov       *P;
+	int               n;
+
+	if (a->provenance == NULL) {
+		a->provenance      = provenance(rh);
+		a->provenance_free = provFree;
+	}
+	P = (const Prov *) a->provenance;
+	for (n = 0; n < P->N; n++) {
+		const ProvItem *it = &P->item[n];
+
+		h5outGroup(out, it->group);
+		if (it->name == NULL) continue;
+		if (it->text != NULL)
+			h5outAttrString(out, it->group, it->name, it->text);
+		else
+			h5outAttrI32(out, it->group, it->name, it->value);
+	}
 }
 /* ------- end ---------------------------- h5WriteProvenance ------ */

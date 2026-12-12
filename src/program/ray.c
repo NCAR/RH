@@ -181,7 +181,7 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 							 (xdrproc_t) rh_xdr_double);
 		if (!result) status = Fail(rh, RH_E_DATA, who, "Unable to write Stokes spectra to file %s", rayFileName);
 	}
-	if (status == RH_OK) status = rhRaysH5Add(rh, gp, rayName, Nspect, ray->wave_index, chiAll, SAll);
+	if (status == RH_OK) status = rhRaysH5Add(rh, rayName, Nspect, ray->wave_index, chiAll, SAll);
 
 done:
 	xdr_destroy(&xdrs);

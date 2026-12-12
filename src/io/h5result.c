@@ -178,7 +178,7 @@ static void resultRun(RHState *rh, H5Out *out)
 
 /* ------- begin -------------------------- rhWriteResultH5 -------- */
 
-rh_status rhWriteResultH5(RHState *rh)
+rh_status rhWriteResultH5(RHState *rh, H5Pending *pending)
 {
 	const char routineName[] = "rhWriteResultH5";
 	char       path[OUTPUT_PATH_LENGTH];
@@ -195,6 +195,34 @@ rh_status rhWriteResultH5(RHState *rh)
 	resultAtmosphere(rh, out);
 	resultRun(rh, out);
 	h5WriteProvenance(rh, out);
-	return h5outFinish(rh, routineName, out);
+	RH_TRY(h5outClose(rh, routineName, out));
+	h5PendingAdd(pending, path);
+	return RH_OK;
 }
 /* ------- end ---------------------------- rhWriteResultH5 -------- */
+
+/* ------- begin -------------------------- H5Pending -------------- */
+
+void h5PendingAdd(H5Pending *p, const char *path)
+{
+	if (p->N < (int) (sizeof p->path / sizeof p->path[0])) snprintf(p->path[p->N++], sizeof p->path[0], "%s", path);
+}
+
+void rhDiscardH5(H5Pending *p)
+{
+	int n;
+
+	for (n = 0; n < p->N; n++) h5outRemoveTmp(p->path[n]);
+	p->N = 0;
+}
+
+rh_status rhPublishH5(RHState *rh, H5Pending *p)
+{
+	int       n;
+	rh_status status = RH_OK;
+
+	for (n = 0; n < p->N && status == RH_OK; n++) status = h5outPublish(rh, "rhPublishH5", p->path[n]);
+	rhDiscardH5(p); /* (what is left of the set when a rename failed) */
+	return status;
+}
+/* ------- end ---------------------------- H5Pending -------------- */

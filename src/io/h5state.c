@@ -19,10 +19,13 @@
 		 /atmosphere        ne
 		 /provenance
 
-	   The molecules are written from the final state here (not by the
-	   analysis hook of the background, D5 of Q-99). Every array is
-	   written from the memory of the run as it is: the same values as
-	   the XDR files, in the same order.
+	   The number densities of the molecules and of H^- (n, nHmin) are
+	   those of molecules.out: the analysis hook of the background keeps a
+	   copy (h5snapshot.c, called from writeanalysis.c) because the
+	   background frees the densities of the passive molecules when it is
+	   done. Everything else (E, nv, nvstar, the atoms, J) is written from
+	   the final state, from the memory of the run as it is: the same values
+	   as the XDR files, in the same order.
 
 	   --------------------------                      ----------RH-- */
 
@@ -394,7 +397,7 @@ static void stateRadiation(RHState *rh, H5Out *out, const char *space)
 
 /* ------- begin -------------------------- rhWriteStateH5 -------- */
 
-rh_status rhWriteStateH5(RHState *rh)
+rh_status rhWriteStateH5(RHState *rh, H5Pending *pending)
 {
 	const char  routineName[] = "rhWriteStateH5";
 	char        path[OUTPUT_PATH_LENGTH];
@@ -412,6 +415,8 @@ rh_status rhWriteStateH5(RHState *rh)
 	stateRadiation(rh, out, space);
 	h5outF64(out, "atmosphere/ne", space, rh->atmos->ne, "m^-3", "electron density (data only, no restart)");
 	h5WriteProvenance(rh, out);
-	return h5outFinish(rh, routineName, out);
+	RH_TRY(h5outClose(rh, routineName, out));
+	h5PendingAdd(pending, path);
+	return RH_OK;
 }
 /* ------- end ---------------------------- rhWriteStateH5 -------- */

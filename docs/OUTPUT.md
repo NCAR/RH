@@ -19,11 +19,20 @@ not current. Edit the schema, regenerate, paste.
   `result.h5` (what the run computed that an analysis wants), `state.h5` (what a restart reads, and the populations and
   rates), `diagnostics.h5` (opt-in), `rays.h5` (ray mode and `[[output.rays]]`). The tables list the first three (and the XDR-only fields); the
   ray files are in their own section.
-- **Files and reproducibility.** A file is written as `<name>.tmp` and renamed when complete. It has no time stamps:
-  the file creation list and the object lists turn the times off (`H5Pset_obj_track_times`, the root group's
-  included), and the format bounds are fixed (V110). Two runs of the same case on the same machine and HDF5 write
-  the same bytes, at any thread count that gives the same numbers; `/provenance` records the thread count and the
-  platform, so it differs between machines.
+- **Files and reproducibility.** A file is written as `<name>.tmp`. `result.h5`, `state.h5` and `diagnostics.h5`
+  are renamed together, when all three are complete and the XDR outputs have been written; if any step fails, every
+  `.tmp` is removed and none of the three is published. A file of an earlier run whose key is now `"none"` is not
+  touched: it stays as it was (and may no longer match the run), so a directory that is reused should be cleared.
+  `rays.h5` is built in steps (`rays.h5.tmp`) and renamed when the last ray has added its group. The files have no
+  time stamps: the file creation list and the object lists turn the times off (`H5Pset_obj_track_times`, the root
+  group's included), and the format bounds are fixed (V110). Two runs of the same configuration on the same machine
+  and HDF5 write the same bytes. `/provenance` records the thread count and the platform, so the bytes differ between
+  thread counts and between machines; the data (every dataset outside `/provenance`) are those of the numbers the
+  run gives, which agree between thread counts to about 1e-12 (relative), as the XDR files do (`e2e_hdf5_writers`
+  compares 1 and 4 threads at 1e-9).
+- **What `/provenance` reveals.** It records the configuration text, and the paths of the input files and the
+  compiler flags of the build, as given in the configuration (they are the user's own): a file that is shared
+  publicly may reveal directory names. An input that the configuration sets to `"none"` is recorded as `not used`.
 - **Dimensions, as netCDF has them.** Each dimension is a dimension scale at the root, attached to the datasets that
   use it. A dimension with natural values is the coordinate variable of that name, a scale that holds the values
   (netCDF-4 and xarray show it as a coordinate): `/lambda` (wavelength in vacuum, nm), and the space coordinates

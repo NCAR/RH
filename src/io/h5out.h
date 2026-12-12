@@ -18,10 +18,13 @@
 		   (V110), so equal data gives equal bytes with one HDF5 version.
 
 	   The file is written as <path>.tmp and renamed to <path> by
-	   h5outFinish; a failed write leaves no file. Failure is sticky: the
+	   h5outPublish, when the writer (or the set of files it belongs to)
+	   is complete; a failed write leaves no file. Failure is sticky: the
 	   first failing HDF5 call is remembered with the object it was for,
-	   the calls after it do nothing, and h5outFinish returns it as one
-	   status. All calls are made on the thread of the writer.
+	   the calls after it do nothing, and h5outClose (or h5outAbort)
+	   returns it as one status. All calls are made on the thread of the
+	   writer. The error printing of HDF5 is off between the open and the
+	   close, and the handler the program had is put back.
 
 	   Only calls whose signature is the same in HDF5 1.14 and 2.x are
 	   used (docs/LIBRARY.md, Q-99).
@@ -41,22 +44,25 @@ typedef struct H5Out H5Out;
    ("result"), rh_schema, rh_version and geometry ("plane_1d", ...). */
 RH_NODISCARD rh_status h5outOpen(RHState *rh, const char *who, const char *path, const char *kind, const char *geometry, H5Out **out);
 
-/* Close the file and rename it to path, or, when a call has failed since
-   h5outOpen (or the close or the rename does), remove it and return the
-   failure (RH_E_DATA, naming the file and the call). Frees out. */
-RH_NODISCARD rh_status h5outFinish(RHState *rh, const char *who, H5Out *out);
-
-/* The file written in several steps (the rays of rays.h5): h5outOpen as
-   usual, h5outClose instead of h5outFinish (closes, keeps <path>.tmp),
-   h5outAppend to open <path>.tmp again and add to it (the dimensions of
-   the file that are declared again are the ones in it, their lengths
-   must agree), h5outFinish of such a file closes it as h5outClose does
-   (and removes it if a call has failed), and at the end h5outPublish
-   renames <path>.tmp to <path> or h5outRemoveTmp removes it. */
+/* Close the file and keep it as <path>.tmp, or, when a call has failed since
+   h5outOpen (or the close does), remove it and return the failure (RH_E_DATA,
+   naming the file and the call). Frees out. */
 RH_NODISCARD rh_status h5outClose(RHState *rh, const char *who, H5Out *out);
+
+/* A file written in several steps (the rays of rays.h5): h5outOpen as
+   usual and h5outClose, h5outAppend to open <path>.tmp again and add to it
+   (the dimensions of the file that are declared again are the ones in it,
+   their lengths must agree; h5outClose again), and at the end h5outPublish
+   renames <path>.tmp to <path> (the message has the reason) or
+   h5outRemoveTmp removes it. */
 RH_NODISCARD rh_status h5outAppend(RHState *rh, const char *who, const char *path, H5Out **out);
 RH_NODISCARD rh_status h5outPublish(RHState *rh, const char *who, const char *path);
 void                   h5outRemoveTmp(const char *path);
+
+/* A writer that fails for a reason of its own (status): the file is removed
+   and out freed. When an HDF5 call has failed the returned status is that
+   failure (the call and the object), which is where it started. */
+RH_NODISCARD rh_status h5outAbort(RHState *rh, const char *who, H5Out *out, rh_status status);
 
 /* Close and remove the file, whatever its state (a writer that fails for
    a reason of its own). Frees out. */
@@ -74,7 +80,9 @@ void h5outDim(H5Out *out, const char *name, size_t n);
    coordinate): a scale at the root with the name of the dimension that
    holds the values (a netCDF coordinate variable, f8; xarray makes it a
    coordinate). Declared once, before anything uses the dimension. */
-void h5outCoord(H5Out *out, const char *name, size_t n, const double *values, const char *units, const char *long_name);
+/* Returns whether the scale was made now (not declared before): what is to be
+   attached to it once is attached when it is. */
+bool_t h5outCoord(H5Out *out, const char *name, size_t n, const double *values, const char *units, const char *long_name);
 
 /* A group (and the groups above it), path without a leading slash. */
 void h5outGroup(H5Out *out, const char *path);

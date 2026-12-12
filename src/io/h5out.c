@@ -9,6 +9,7 @@
 
 	   --------------------------                      ----------RH-- */
 
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,15 +36,18 @@ typedef struct {
 } Dim;
 
 struct H5Out {
-	bool_t append; /* opened by h5outAppend: closed, not renamed */
-	int    idbase; /* the scales that were in the file when it was opened for appending */
-	hid_t  file;
-	char  *path, *tmp;
-	char   err[640]; /* the first failure, "" if none */
-	Dim   *dim;
-	int    Ndim, Ndimalloc;
-	hid_t  dcpl; /* of the datasets with a whole write: no fill, no times */
-	hid_t  gcpl;
+	bool_t      append; /* opened by h5outAppend */
+	int         nextid; /* the _Netcdf4Dimid of the next scale: the scales in the file so far */
+	bool_t      quiet;  /* the error printing of HDF5 is off, to be restored */
+	H5E_auto2_t prev_func;
+	void       *prev_data;
+	hid_t       file;
+	char       *path, *tmp;
+	char        err[640]; /* the first failure, "" if none */
+	Dim        *dim;
+	int         Ndim, Ndimalloc;
+	hid_t       dcpl; /* of the datasets with a whole write: no fill, no times */
+	hid_t       gcpl;
 };
 
 /* ------- begin -------------------------- failure ---------------- */
@@ -66,6 +70,25 @@ bool_t h5outFailed(const H5Out *out)
 /* ------- end ---------------------------- failure ---------------- */
 
 /* ------- begin -------------------------- h5outOpen -------------- */
+
+/* --- The error stack of HDF5 is not printed while we write (the failure
+	   is reported with the file in the message of the status): the handler
+	   of a program that uses the library is saved and put back when the
+	   file is closed or discarded -- --------------------------------- */
+
+static void quietOn(H5Out *out)
+{
+	if (H5Eget_auto2(H5E_DEFAULT, &out->prev_func, &out->prev_data) >= 0) {
+		H5Eset_auto2(H5E_DEFAULT, NULL, NULL);
+		out->quiet = TRUE;
+	}
+}
+
+static void quietOff(H5Out *out)
+{
+	if (out->quiet) H5Eset_auto2(H5E_DEFAULT, out->prev_func, out->prev_data);
+	out->quiet = FALSE;
+}
 
 static char *copyString(const char *s)
 {
@@ -101,13 +124,9 @@ rh_status h5outOpen(RHState *rh, const char *who, const char *path, const char *
 	hid_t  fapl, fcpl;
 	size_t len = strlen(path);
 
-	/* --- The error stack of HDF5 is not printed: the failure is
-		   reported with the file in the message of the status -- --- */
-
-	H5Eset_auto2(H5E_DEFAULT, NULL, NULL);
-
 	out       = (H5Out *) callocOrAbort(1, sizeof(H5Out));
 	out->file = -1;
+	quietOn(out); /* (the failure is reported with the file in the message of the status) */
 	out->path = copyString(path);
 	out->tmp  = (char *) mallocOrAbort(len + 5);
 	snprintf(out->tmp, len + 5, "%s.tmp", path);
@@ -144,7 +163,7 @@ rh_status h5outOpen(RHState *rh, const char *who, const char *path, const char *
 }
 /* ------- end ---------------------------- h5outOpen -------------- */
 
-/* ------- begin -------------------------- h5outFinish ------------ */
+/* ------- begin -------------------------- h5outClose ------------- */
 
 static void freeOut(H5Out *out)
 {
@@ -157,6 +176,7 @@ static void freeOut(H5Out *out)
 	free(out->dim);
 	if (out->dcpl >= 0) H5Pclose(out->dcpl);
 	if (out->gcpl >= 0) H5Pclose(out->gcpl);
+	quietOff(out);
 	free(out->path);
 	free(out->tmp);
 	free(out);
@@ -180,7 +200,13 @@ void h5outDiscard(H5Out *out)
 	freeOut(out);
 }
 
-static rh_status finish(RHState *rh, const char *who, H5Out *out, bool_t publish)
+/* the failure of the file as a status: the first HDF5 call that failed, with its object */
+static rh_status failedStatus(RHState *rh, const char *who, const H5Out *out)
+{
+	return Fail(rh, RH_E_DATA, who, "Unable to write the HDF5 file %s: %s", out->path, out->err);
+}
+
+rh_status h5outClose(RHState *rh, const char *who, H5Out *out)
 {
 	rh_status status = RH_OK;
 
@@ -188,24 +214,20 @@ static rh_status finish(RHState *rh, const char *who, H5Out *out, bool_t publish
 	if (H5Fclose(out->file) < 0) fail(out, "H5Fclose", out->path);
 	out->file = -1;
 	if (h5outFailed(out)) {
-		status = Fail(rh, RH_E_DATA, who, "Unable to write the HDF5 file %s: %s", out->path, out->err);
-		remove(out->tmp);
-	} else if (publish && rename(out->tmp, out->path) != 0) {
-		status = Fail(rh, RH_E_DATA, who, "Unable to rename %s to %s", out->tmp, out->path);
+		status = failedStatus(rh, who, out);
 		remove(out->tmp);
 	}
 	freeOut(out);
 	return status;
 }
 
-rh_status h5outFinish(RHState *rh, const char *who, H5Out *out)
+/* a writer that fails for a reason of its own (status): the file is removed; when a call of
+   HDF5 has failed the status says which, as that is where it started */
+rh_status h5outAbort(RHState *rh, const char *who, H5Out *out, rh_status status)
 {
-	return finish(rh, who, out, !out->append);
-}
-
-rh_status h5outClose(RHState *rh, const char *who, H5Out *out)
-{
-	return finish(rh, who, out, FALSE);
+	if (h5outFailed(out)) status = failedStatus(rh, who, out);
+	h5outDiscard(out);
+	return status;
 }
 
 rh_status h5outPublish(RHState *rh, const char *who, const char *path)
@@ -214,8 +236,10 @@ rh_status h5outPublish(RHState *rh, const char *who, const char *path)
 
 	snprintf(tmp, sizeof tmp, "%s.tmp", path);
 	if (rename(tmp, path) != 0) {
+		int err = errno;
+
 		remove(tmp);
-		return Fail(rh, RH_E_DATA, who, "Unable to rename %s to %s", tmp, path);
+		return Fail(rh, RH_E_DATA, who, "Unable to rename %s to %s: %s", tmp, path, strerror(err));
 	}
 	return RH_OK;
 }
@@ -250,9 +274,9 @@ rh_status h5outAppend(RHState *rh, const char *who, const char *path, H5Out **re
 	size_t  len   = strlen(path);
 	int     count = 0;
 
-	H5Eset_auto2(H5E_DEFAULT, NULL, NULL);
-	out         = (H5Out *) callocOrAbort(1, sizeof(H5Out));
-	out->file   = -1;
+	out       = (H5Out *) callocOrAbort(1, sizeof(H5Out));
+	out->file = -1;
+	quietOn(out);
 	out->append = TRUE;
 	out->path   = copyString(path);
 	out->tmp    = (char *) mallocOrAbort(len + 5);
@@ -274,23 +298,24 @@ rh_status h5outAppend(RHState *rh, const char *who, const char *path, H5Out **re
 		return RH_E_DATA;
 	}
 	if (H5Literate2(out->file, H5_INDEX_NAME, H5_ITER_INC, &idx, countScale, &count) < 0) fail(out, "H5Literate2", path);
-	out->idbase = count;
+	out->nextid = count;
 	*result     = out;
 	return RH_OK;
 }
 /* ------- end ---------------------------- h5outAppend ------------ */
-/* ------- end ---------------------------- h5outFinish ------------ */
+/* ------- end ---------------------------- h5outClose ------------- */
 
 /* ------- begin -------------------------- h5outDim --------------- */
 
-static void newDim(H5Out *out, const char *name, size_t n, const double *values, const char *units, const char *long_name)
+/* whether a scale was made (not a dimension that was declared before, or is of length 0) */
+static bool_t newDim(H5Out *out, const char *name, size_t n, const double *values, const char *units, const char *long_name)
 {
 	char    path[160], text[160];
 	hid_t   space, type, dcpl, ds;
 	hsize_t len = (hsize_t) n;
 	int     k;
 
-	if (h5outFailed(out)) return;
+	if (h5outFailed(out)) return FALSE;
 	for (k = 0; k < out->Ndim; k++)
 		if (strcmp(out->dim[k].name, name) == 0) {
 			if (values != NULL && out->dim[k].id >= 0 && !out->dim[k].has_values) fail(out, "dimension declared without values before", name);
@@ -300,7 +325,7 @@ static void newDim(H5Out *out, const char *name, size_t n, const double *values,
 				snprintf(what, sizeof what, "dimension %s: lengths %zu and %zu", name, out->dim[k].n, n);
 				fail(out, "declaring", what);
 			}
-			return;
+			return FALSE;
 		}
 	if (out->Ndim == out->Ndimalloc) {
 		out->Ndimalloc = out->Ndimalloc ? 2 * out->Ndimalloc : 32;
@@ -320,14 +345,14 @@ static void newDim(H5Out *out, const char *name, size_t n, const double *values,
 		out->dim[out->Ndim].has_values = (values != NULL);
 		out->Ndim++;
 		if (old < 0) fail(out, "H5Dopen2", name);
-		return;
+		return FALSE;
 	}
 	out->dim[out->Ndim].name       = copyString(name);
 	out->dim[out->Ndim].n          = n;
 	out->dim[out->Ndim].id         = -1;
 	out->dim[out->Ndim].has_values = FALSE;
 	k                              = out->Ndim++;
-	if (n == 0) return; /* (known, so that a dataset of it can say it is empty; no scale, nothing is attached) */
+	if (n == 0) return FALSE; /* (known, so that a dataset of it can say it is empty; no scale, nothing is attached) */
 
 	/* --- A scale without values, as netCDF makes the dimension that has no
 		   coordinate variable: the datatype netCDF uses, no storage until
@@ -359,7 +384,7 @@ static void newDim(H5Out *out, const char *name, size_t n, const double *values,
 		/* (the number netCDF numbers its dimensions by) */
 		{
 			hid_t aspace = H5Screate(H5S_SCALAR), attr;
-			int   id     = k + out->idbase;
+			int   id     = out->nextid++;
 
 			if (aspace >= 0 && (attr = H5Acreate2(ds, "_Netcdf4Dimid", H5T_STD_I32LE, aspace, H5P_DEFAULT, H5P_DEFAULT)) >= 0) {
 				if (H5Awrite(attr, H5T_NATIVE_INT, &id) < 0) fail(out, "H5Awrite", "_Netcdf4Dimid");
@@ -372,6 +397,7 @@ static void newDim(H5Out *out, const char *name, size_t n, const double *values,
 	if (space >= 0) H5Sclose(space);
 	if (type >= 0) H5Tclose(type);
 	if (dcpl >= 0) H5Pclose(dcpl);
+	return !h5outFailed(out);
 }
 
 void h5outDim(H5Out *out, const char *name, size_t n)
@@ -379,19 +405,21 @@ void h5outDim(H5Out *out, const char *name, size_t n)
 	newDim(out, name, n, NULL, NULL, NULL);
 }
 
-void h5outCoord(H5Out *out, const char *name, size_t n, const double *values, const char *units, const char *long_name)
+bool_t h5outCoord(H5Out *out, const char *name, size_t n, const double *values, const char *units, const char *long_name)
 {
 	if (values == NULL) {
 		fail(out, "a coordinate without values", name);
-		return;
+		return FALSE;
 	}
-	newDim(out, name, n, values, units, long_name);
+	return newDim(out, name, n, values, units, long_name);
 }
 /* ------- end ---------------------------- h5outDim --------------- */
 
 /* ------- begin -------------------------- h5outGroup ------------- */
 
-void h5outGroup(H5Out *out, const char *path)
+/* strict: an object of the name that is not a group is a failure (a dataset's parent); not strict:
+   whatever object is there will do (an attribute is put on it) */
+static void groupMake(H5Out *out, const char *path, bool_t strict)
 {
 	char   part[512];
 	size_t n;
@@ -419,9 +447,19 @@ void h5outGroup(H5Out *out, const char *path)
 					return;
 				}
 				H5Gclose(g);
+			} else if (strict) {
+				if ((g = H5Gopen2(out->file, part, H5P_DEFAULT)) < 0) {
+					fail(out, "the name is that of an object that is not a group:", part);
+					return;
+				}
+				H5Gclose(g);
 			}
 		}
 	}
+}
+void h5outGroup(H5Out *out, const char *path)
+{
+	groupMake(out, path, TRUE);
 }
 /* ------- end ---------------------------- h5outGroup ------------- */
 
@@ -680,7 +718,7 @@ static void attrNumber(H5Out *out, const char *path, const char *name, hid_t fty
 	hid_t space, attr;
 
 	if (h5outFailed(out)) return;
-	if (path[0] != '\0') h5outGroup(out, path); /* (a group that has no dataset yet) */
+	if (path[0] != '\0') groupMake(out, path, FALSE); /* (a group that has no dataset yet) */
 	if (h5outFailed(out)) return;
 	if ((space = H5Screate(H5S_SCALAR)) < 0) {
 		fail(out, "H5Screate", path);
@@ -701,7 +739,7 @@ void h5outAttrString(H5Out *out, const char *path, const char *name, const char 
 	size_t size = strlen(value) + 1;
 
 	if (h5outFailed(out)) return;
-	if (path[0] != '\0') h5outGroup(out, path);
+	if (path[0] != '\0') groupMake(out, path, FALSE);
 	if (h5outFailed(out)) return;
 	type  = H5Tcopy(H5T_C_S1);
 	space = H5Screate(H5S_SCALAR);

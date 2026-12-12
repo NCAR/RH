@@ -579,6 +579,8 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(quantities quantities --rh $<TARGET_FILE:rh_main>)
   # result.h5 of a TOML run (Q-99): opened by netCDF4, h5netcdf and xarray, equal bytes from equal runs (skipped without them)
   rh_add_e2e(hdf5_files hdf5_files --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(hdf5_writers hdf5_writers --rh $<TARGET_FILE:rh_main>)
+  set_tests_properties(e2e_hdf5_writers PROPERTIES SKIP_RETURN_CODE 77)
   set_tests_properties(e2e_hdf5_files PROPERTIES SKIP_RETURN_CODE 77)
   set_tests_properties(e2e_quantities PROPERTIES SKIP_RETURN_CODE 77)
 

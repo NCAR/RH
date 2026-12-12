@@ -87,5 +87,5 @@ d2 = run("1d_rays_again", "1d", rays=True)
 ck.check(same_bytes(path, os.path.join(d2, "rays.h5")), "1d_rays: two runs give the same rays.h5, byte for byte", "")
 
 d = run("1d_keyword", "1d", front="legacy")
-ck.check(not [f for f in os.listdir(d) if f.endswith(".h5")], "a keyword file run writes no HDF5 file", "")
+ck.check(not [f for f in os.listdir(d) if f.endswith((".h5", ".h5.tmp"))], "a keyword file run writes no HDF5 file (nor a .h5.tmp)", "")
 ck.finish("hdf5_files", work)

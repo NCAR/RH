@@ -384,6 +384,7 @@ typedef struct {
 
 	bool_t backgroundStoreInFile, prdStoreInFile, imuStoreInFile;
 	bool_t storageDirInFile, outputDirInFile, outputMetalsInFile, outputBRSInFile, jgasInFile, jInFile; /* --show-config (Q-78 c) */
+	bool_t raysH5Open;                                                                                  /* rays.h5.tmp has been begun by this program (rhRaysH5Begin) and the rays add to it (Q-99) */
 	bool_t h5NameInFile[4];                                                                             /* result, state, diagnostics, rays file named in the document (Q-99) */
 
 	/* --- What the program does besides the computation (Q-79), filled
@@ -521,7 +522,7 @@ unsigned rayCosineFaults(enum Topology topology, const RayOptions *ray, double *
    nothing): the text goes after "name = ...". configured: the names of
    the outputs the configuration gives (NULL-terminated, may be NULL) */
 
-const char *rayNameProblem(const char *name, const char *const *configured);
+const char *rayNameProblem(const char *name, const char *const *configured, bool_t h5rays);
 
 /* --- run.geometry and run.mode of a TOML file (Q-73 b), which the one
 	   program needs before it can make the state; the file is read in

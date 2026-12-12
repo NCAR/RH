@@ -147,13 +147,29 @@ static const char *const fixedOutputs[] = {"atmos.out", "geometry.out", "spectru
 										   "metals.out", MOLECULAR_CONCENTRATION_FILE, "background.dat", "Imu.dat",
 										   "asrs.out", "Jgas.dat", NULL};
 
-const char *rayNameProblem(const char *name, const char *const *configured)
+/* --- The names at the root of rays.h5 (the coordinates, the dimensions, the
+	   provenance): a ray of that name could not have its group there.
+	   h5rays says the run writes rays.h5 -- ----------------------- */
+
+static bool_t isRaysH5Root(const char *name)
+{
+	static const char *const root[] = {"lambda", "lambda_air", "depth", "x", "y", "z", "ray", "element", "to_obs", "provenance", NULL};
+	int                      n;
+
+	for (n = 0; root[n] != NULL; n++)
+		if (!strcmp(name, root[n])) return TRUE;
+	return !strncmp(name, "wave_", 5) || !strncmp(name, "strlen_", 7);
+}
+
+const char *rayNameProblem(const char *name, const char *const *configured, bool_t h5rays)
 {
 	int n;
 
 	if (name[0] == '\0') return "is an empty string: omit the key for the name of the direction";
 	if (strlen(name) >= RAY_NAME_SIZE) return "is longer than 63 characters";
 	if (strchr(name, '/') != NULL) return "has a '/': the file goes to output.dir, give a name without a path";
+	if (h5rays && isRaysH5Root(name))
+		return "is a name at the root of rays.h5 (lambda, depth, x, y, z, ray, element, to_obs, provenance, wave_*, strlen_*): the group of the ray could not have it";
 	for (n = 0; fixedOutputs[n] != NULL; n++)
 		if (!strcmp(name, fixedOutputs[n])) return "is the name of an output of the run";
 	for (n = 0; configured != NULL && configured[n] != NULL; n++)

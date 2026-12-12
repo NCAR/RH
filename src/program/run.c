@@ -60,17 +60,64 @@ void rhFinishStats(RHState *rh)
 }
 /* ------- end ---------------------------- rhFinishStats.c -------- */
 
+/* ------- begin -------------------------- writeOutputs.c --------- */
+
+/* --- The output files of a run: the XDR files, and for a TOML run the HDF5
+	   files too (Q-99; the XDR files stay until its restarts read state.h5,
+	   Q-100), written to .tmp and listed in h5 -- ------------------- */
+
+static rh_status writeOutputs(RHState *rh, H5Pending *h5)
+{
+	int       nact;
+	Atom     *atom;
+	Molecule *molecule;
+
+	RH_TRY(writeInput(rh));
+	RH_TRY(writeAtmos(rh));
+	RH_TRY(rhWriteGeometry(rh));
+	RH_TRY(writeSpectrum(rh));
+	RH_TRY(writeJ(rh));
+	RH_TRY(jgasWrite(rh));
+	RH_TRY(rhWriteFlux(rh, FLUX_DOT_OUT));
+
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
+
+		RH_TRY(writeAtom(rh, atom));
+		RH_TRY(writePopulations(rh, atom));
+		RH_TRY(writeRadRate(rh, atom));
+		RH_TRY(writeCollisionRate(rh, atom));
+		RH_TRY(writeDamping(rh, atom));
+	}
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		molecule = rh->model->activemols[nact];
+		RH_TRY(writeMolPops(rh, molecule));
+	}
+
+	/* --- A TOML run writes the HDF5 files as well (Q-99; the XDR files
+		   stay until its restarts read state.h5, Q-100), from the final
+		   state: the metals and molecules too, once, not by the hook of
+		   the background. A keyword file run, which names none, writes
+		   no HDF5 -- ----------------------------------------------- */
+
+	if (rh->options->input.resultFile[0] != '\0') RH_TRY(rhWriteResultH5(rh, h5));
+	if (rh->options->input.stateFile[0] != '\0') RH_TRY(rhWriteStateH5(rh, h5));
+
+	RH_TRY(writeOpacity(rh)); /* (it recomputes parts of the state: the HDF5 files of the state are written before it) */
+	RH_TRY(rhWriteDiagnosticsH5(rh, h5));
+	return RH_OK;
+}
+/* ------- end ---------------------------- writeOutputs.c --------- */
+
 /* ------- begin -------------------------- rhRunProgram.c ---------- */
 
 static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum RunMode mode,
 								const GCheckOptions *opt, AtmosReader *ctx)
 {
 	bool_t    analyze, equilibria_only;
-	int       niter, nact;
+	int       niter;
 	rh_status status;
 	double    deltaJ;
-	Atom     *atom;
-	Molecule *molecule;
 
 	if (mode == RUN_MODE_GCHECK && !rh->options->toml && rh->options->input.solver != SOLVER_FIXED_POINT) {
 		/* (a TOML file has been checked in its own terms by the reader) */
@@ -126,6 +173,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	rhReadOnlyReport(rh, "built");
 	RH_TRY(solverSetup(rh)); /* the model is built (and checked, above): the state's records and the arrays of its atmosphere (Q-85 a4) */
 	RH_TRY(atmosArrays(rh));
+	if (mode == RUN_MODE_RUN) RH_TRY(rhCheckH5Names(rh));      /* the HDF5 files against the other files (Q-99) */
 	if (mode == RUN_MODE_RUN) RH_TRY(rhCheckRayNames(rh, gp)); /* [[output.rays]], before the work (Q-80 b) */
 
 	RH_TRY(rhReadBoundary(rh, gp, ctx));
@@ -164,39 +212,20 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	if (rh->model->hydrostatic && gp->rescale_column_mass) RH_TRY(gp->rescale_column_mass(rh));
 	stageTimer(rh, 1, STAGE_START, NULL);
 
-	RH_TRY(writeInput(rh));
-	RH_TRY(writeAtmos(rh));
-	RH_TRY(rhWriteGeometry(rh));
-	RH_TRY(writeSpectrum(rh));
-	RH_TRY(writeJ(rh));
-	RH_TRY(jgasWrite(rh));
-	RH_TRY(rhWriteFlux(rh, FLUX_DOT_OUT));
+	{
+		/* --- The HDF5 files are renamed together when every output is
+			   written; a failure leaves none of them (their .tmp are removed) -- */
 
-	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
-		atom = rh->model->activeatoms[nact];
+		H5Pending h5set;
 
-		RH_TRY(writeAtom(rh, atom));
-		RH_TRY(writePopulations(rh, atom));
-		RH_TRY(writeRadRate(rh, atom));
-		RH_TRY(writeCollisionRate(rh, atom));
-		RH_TRY(writeDamping(rh, atom));
+		memset(&h5set, 0, sizeof h5set);
+		status = writeOutputs(rh, &h5set);
+		if (status == RH_OK)
+			status = rhPublishH5(rh, &h5set);
+		else
+			rhDiscardH5(&h5set);
+		RH_TRY(status);
 	}
-	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
-		molecule = rh->model->activemols[nact];
-		RH_TRY(writeMolPops(rh, molecule));
-	}
-
-	/* --- A TOML run writes the HDF5 files as well (Q-99; the XDR files
-		   stay until its restarts read state.h5, Q-100), from the final
-		   state: the metals and molecules too, once, not by the hook of
-		   the background. A keyword file run, which names none, writes
-		   no HDF5 -- ----------------------------------------------- */
-
-	if (rh->options->input.resultFile[0] != '\0') RH_TRY(rhWriteResultH5(rh));
-	if (rh->options->input.stateFile[0] != '\0') RH_TRY(rhWriteStateH5(rh));
-
-	RH_TRY(writeOpacity(rh)); /* (it recomputes parts of the state: the HDF5 files of the state are written before it) */
-	RH_TRY(rhWriteDiagnosticsH5(rh));
 
 	stageTimer(rh, 1, STAGE_POLL, "Write output");
 	printWork(rh);

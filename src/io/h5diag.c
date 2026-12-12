@@ -232,7 +232,7 @@ static rh_status diagBackground(RHState *rh, H5Out *out, const char *space)
 
 /* ------- begin -------------------------- rhWriteDiagnosticsH5 --- */
 
-rh_status rhWriteDiagnosticsH5(RHState *rh)
+rh_status rhWriteDiagnosticsH5(RHState *rh, H5Pending *pending)
 {
 	const char       routineName[] = "rhWriteDiagnosticsH5";
 	const InputData *in            = &rh->options->input;
@@ -253,20 +253,13 @@ rh_status rhWriteDiagnosticsH5(RHState *rh)
 	space = h5SpaceDims(rh);
 	h5Lambda(rh, out);
 	rhCoordinatesH5(rh, out);
-	if (opacity && (status = diagOpacity(rh, out, space)) != RH_OK) {
-		h5outDiscard(out);
-		return status;
-	}
-	if ((status = diagAtoms(rh, out, space)) != RH_OK) {
-		h5outDiscard(out);
-		return status;
-	}
+	if (opacity && (status = diagOpacity(rh, out, space)) != RH_OK) return h5outAbort(rh, routineName, out, status);
+	if ((status = diagAtoms(rh, out, space)) != RH_OK) return h5outAbort(rh, routineName, out, status);
 	if (in->outputMetals) diagPassive(rh, out);
-	if (in->outputBRS && (status = diagBackground(rh, out, space)) != RH_OK) {
-		h5outDiscard(out);
-		return status;
-	}
+	if (in->outputBRS && (status = diagBackground(rh, out, space)) != RH_OK) return h5outAbort(rh, routineName, out, status);
 	h5WriteProvenance(rh, out);
-	return h5outFinish(rh, routineName, out);
+	RH_TRY(h5outClose(rh, routineName, out));
+	h5PendingAdd(pending, path);
+	return RH_OK;
 }
 /* ------- end ---------------------------- rhWriteDiagnosticsH5 --- */
