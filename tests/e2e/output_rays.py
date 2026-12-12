@@ -352,8 +352,10 @@ def error_cases(rh):
     failed_run("e_name_renamed_h5", case, [edits(("[output]\n", '[output]\nstate_file = "mystate.h5"\n')),
                                            lambda t: with_rays(t, [entry(case, "0.5", name="mystate.h5")])], rh,
                "is the name of an output of the run", "error: name of a renamed state file")
-    failed_run("e_dupname", case, [lambda t: with_rays(t, [entry(case, "0.5", name="x"), entry(case, "0.8", name="x")])], rh,
+    failed_run("e_dupname", case, [lambda t: with_rays(t, [entry(case, "0.5", name="twin"), entry(case, "0.8", name="twin")])], rh,
                "is the name of output.rays[1] as well", "error: two rays named alike")
+    failed_run("e_name_h5root", case, [lambda t: with_rays(t, [entry(case, "0.5", name="lambda")])], rh,
+               "is a name at the root of rays.h5", "error: a ray named like a name at the root of rays.h5")
     failed_run("e_range", case, [lambda t: with_rays(t, [entry(case, "1.5")])], rh,
                "output.rays[1].muz = 1.5 does not lie in the interval (0, 1]", "error: muz out of range")
     failed_run("e_nomu", case, [lambda t: with_rays(t, ["[[output.rays]]\nname = \"a\"\n"])], rh,
