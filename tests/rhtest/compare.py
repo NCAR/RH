@@ -17,6 +17,28 @@ def _differing_bytes(a, b):
     return n
 
 
+def _read_spectrum(path, stokes=None):
+    """output.read_spectrum_file(path), or, when path (a spectrum.out) is not there and its directory has a
+    result.h5 (a TOML run, Q-100), the spectrum of that file in the same form: (None, lambda, arrays, Nspect)
+    with the wavelengths in air as the XDR file has them when the run asked for them, I and, with a polarized
+    run, Q, U and V flat with the wavelength as the slowest index."""
+    h5 = os.path.join(os.path.dirname(path), "result.h5")
+    if os.path.exists(path) or not os.path.exists(h5):
+        return output.read_spectrum_file(path, stokes)
+    import array
+
+    import h5py
+    with h5py.File(h5, "r") as f:
+        lam = f["lambda_air"][()] if "lambda_air" in f else f["lambda"][()]
+        arrays = {}
+        for name in "IQUV":
+            if "spectrum/" + name in f:
+                arrays[name] = array.array("d", f["spectrum/" + name][()].reshape(-1).tolist())
+    if "I" not in arrays:
+        raise ValueError(f"{h5}: no spectrum/I")
+    return None, array.array("d", lam.tolist()), arrays, len(lam)
+
+
 def compare_spectra(a, b, tol=1e-8, exact=False, stokes=None):
     """(status, message) of the comparison of the spectrum.out files a and b
     (status 0 = match, 1 = mismatch, 2 = unreadable or incompatible files),
@@ -29,12 +51,22 @@ def compare_spectra(a, b, tol=1e-8, exact=False, stokes=None):
     largest difference must be <= tol. stokes=True or False states the
     layout and fails if the file has the other one, None finds it."""
     try:
-        raw_a, lam_a, arr_a, ns = output.read_spectrum_file(a, stokes)
-        raw_b, lam_b, arr_b, ns_b = output.read_spectrum_file(b, stokes)
-    except (OSError, ValueError, struct.error) as e:
+        raw_a, lam_a, arr_a, ns = _read_spectrum(a, stokes)
+        raw_b, lam_b, arr_b, ns_b = _read_spectrum(b, stokes)
+    except (OSError, ValueError, struct.error, ImportError) as e:
         return 2, f"UNREADABLE: {e}"
+    if raw_a is None or raw_b is None:
+        # a spectrum of result.h5 (a TOML run writes no spectrum.out, Q-100), or one against an XDR file: no
+        # bytes to compare, the wavelengths and the arrays are
+        if ns != ns_b or list(lam_a) != list(lam_b):
+            return 1, f"WAVELENGTH GRID DIFFERS: Nspect {ns} vs {ns_b}"
+        if exact:
+            same = all(len(arr_a[k]) == len(arr_b.get(k, ())) and list(arr_a[k]) == list(arr_b[k]) for k in arr_a) \
+                and set(arr_a) == set(arr_b)
+            return (0, "identical values") if same else (1, "VALUES DIFFER")
+        raw_a = raw_b = b""       # the tolerance comparison below does not use them
 
-    if ns != ns_b or lam_a != lam_b:
+    if ns != ns_b or list(lam_a) != list(lam_b):
         return 1, f"WAVELENGTH GRID DIFFERS: Nspect {ns} vs {ns_b}"
     if len(raw_a) != len(raw_b):
         return 1, f"SIZE DIFFERS: {len(raw_a)} vs {len(raw_b)} bytes"
@@ -346,10 +378,9 @@ def _compare_values(base, cand, names_a, names_b, cross, matches, allow_missing,
     extra = []
     if cross:
         # the XDR side is the keyword run's, the other the TOML run's HDF5 files (Q-99). A TOML run
-        # writes its XDR files too until Q-100 (restarts read them): those that both directories
-        # have stay with the byte comparison, as in a comparison within the format. The quantities
-        # of a file that the HDF5 side does not have (state.h5 and diagnostics.h5 come with their
-        # writers) are not compared by value: their XDR files are byte-compared, being on both sides
+        # writes no XDR files (Q-100): the keyword run's XDR files are compared by value with the
+        # quantities of the HDF5 files. The quantities of a file that the HDF5 side does not have
+        # (state.h5 and diagnostics.h5 come with their writers) are not compared by value
         h5_is_b = any(n.endswith(".h5") for n in names_b)
         qx, ux, qh, uh = (qa, ua, qb, ub) if h5_is_b else (qb, ub, qa, ua)
         other = set(names_b if h5_is_b else names_a)      # the HDF5 side's files
@@ -452,15 +483,18 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
     for what, f in (("baseline", fb), ("candidate", fc)):
         if not f:
             lines.append("no files in the %s run directory (after the exclusions)" % what)
+    h5b, h5c = any(k.endswith(".h5") for k in fb), any(k.endswith(".h5") for k in fc)
+    cross = h5b != h5c
     for r in required:
+        # across formats the HDF5 side holds the spectrum in result.h5 (a TOML run writes no XDR file, Q-100)
+        if cross and r == "spectrum.out" and (r in fb or r in fc) and ("result.h5" in fb or "result.h5" in fc):
+            continue
         if r not in fb or r not in fc:
             lines.append("required file %s is not among the files compared on both sides "
                          "(baseline: %s, candidate: %s)" % (
                              r, "yes" if r in fb else "no", "yes" if r in fc else "no"))
     same = diff = missing = tolerated = 0
     covered, nvalue, note = set(), 0, ""
-    h5b, h5c = any(k.endswith(".h5") for k in fb), any(k.endswith(".h5") for k in fc)
-    cross = h5b != h5c
     if by_value or h5b or h5c:
         covered, vsame, vdiff, nvalue, note = _compare_values(
             base, cand, [k for k in fb if "/" not in k], [k for k in fc if "/" not in k], cross, matches,
@@ -526,3 +560,37 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
     if tolerated:
         summary += " (+%d one-sided, allowed)" % tolerated
     return not lines, summary, lines
+
+
+def compare_ray_h5(xdr_files, h5path, tol=1e-9, exact=False):
+    """(status, message): every XDR ray file (direction doubles, then I) of xdr_files has a group of the
+    rays.h5 at h5path whose I agrees (exact: equal; else within tol of its peak). Q-100: a TOML run
+    writes its ray intensities there."""
+    import h5py
+    import numpy as np
+    if not os.path.exists(h5path):
+        return 2, "no rays.h5"
+    with h5py.File(h5path) as h:
+        groups = {k: h[k]["I"][()].reshape(-1) for k, v in h.items() if isinstance(v, h5py.Group) and "I" in v}
+    if len(groups) != len(xdr_files):
+        return 1, "%d rays in rays.h5, %d ray files" % (len(groups), len(xdr_files))
+    worst = 0.0
+    for f in xdr_files:
+        raw = np.fromfile(f, dtype=">f8")
+        best = None
+        for g, I in groups.items():
+            for nhead in (1, 2):
+                if raw.size < nhead + I.size:
+                    continue
+                x = raw[nhead:nhead + I.size]
+                if exact:
+                    r = 0.0 if np.array_equal(x, I) else 1.0
+                else:
+                    peak = float(np.abs(x).max()) or 1.0
+                    r = float(np.abs(x - I).max()) / peak
+                if best is None or r < best:
+                    best = r
+        if best is None or best > (0.0 if exact else tol):
+            return 1, "%s: no matching group in rays.h5 (best %s)" % (os.path.basename(f), best)
+        worst = max(worst, best)
+    return 0, "match rays.h5 (%.1e)" % worst

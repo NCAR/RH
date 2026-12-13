@@ -19,10 +19,11 @@
 		  before [species];
 	   -- ATOMS_FILE, MOLECULES_FILE and KURUCZ_DATA are the lists
 		  that readSpeciesLists read; STARTING_J = OLD_J becomes
-		  restart.j_file with every active atom starting from its
-		  populations file, as the core enforces it;
+		  restart.state_file and restart.j = true with every active
+		  atom starting from its old populations, as the core enforces
+		  it (Q-100);
 	   -- in ray mode (Q-73 c) ray.input is read with the input and
-		  written as [ray], with run.mode = "ray", restart.j_file (the
+		  written as [ray], with run.mode = "ray", restart.state_file (the
 		  mode makes STARTING_J = OLD_J) and the atoms that start from
 		  their populations; the 1-D ASCII table of XDR_ENDIAN = FALSE
 		  is ray.ascii_table;
@@ -270,8 +271,11 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 
 		if (!rh->options->input.NonICE || !isSet(C, "NON_ICE")) return;
 		if (td && td->methods && !(td->methods & C->method)) return;
-		tomlFmtString(text, sizeof(text), rh->options->input.nonIceFile);
-		emit(C, table, name, text);
+		if (strcmp(rh->options->input.nonIceFile, "state.h5") != 0)
+			note(C, "NON_ICE: %s is the molecules.out of an XDR run; the TOML run reads the concentrations from the "
+					"/molecules of a state file, state.h5 here (Q-100)",
+				 rh->options->input.nonIceFile);
+		emit(C, table, name, "\"state.h5\"");
 	} else if (!strcmp(kd->key, "storage.background.store")) {
 		/* --- The legacy front end has the file store only: written for
 			   every conversion, before the file (Q-75 a2) -- ---------- */
@@ -294,11 +298,23 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 		} else {
 			note(C, "XDR_ENDIAN = %s: not written (no magnetic field file is read)", kw(C, "XDR_ENDIAN")->value);
 		}
-	} else if (!strcmp(kd->key, "restart.j_file")) {
-		if (rh->options->input.startJ == OLD_J) {
-			tomlFmtString(text, sizeof(text), rh->options->input.JFile);
-			emit(C, table, name, text);
-		}
+	} else if (!strcmp(kd->key, "restart.state_file")) {
+		/* --- A TOML run restarts from the state.h5 of the earlier run (Q-100): the file of a TOML run of the
+			   same configuration stands for the XDR files a keyword run restarts from -- --------------- */
+
+		bool_t any = (rh->options->input.startJ == OLD_J);
+		int    n;
+
+		for (n = 0; n < rh->options->atoms.count; n++) any = any || rh->options->atoms.entry[n].initial == OLD_POPULATIONS;
+		for (n = 0; n < rh->options->molecules.count; n++) any = any || rh->options->molecules.entry[n].initial == OLD_POPULATIONS;
+		if (!any) return;
+		emit(C, table, name, "\"state.h5\"");
+		note(C, "restart.state_file = \"state.h5\" stands for the XDR files the keyword run restarts from (the J file %s and J20.out, the"
+				" populations and radiative rates files of the atoms and molecules): a TOML run reads them from the state.h5 written by a"
+				" TOML run of the earlier configuration; the XDR files cannot be read",
+			 rh->options->input.JFile);
+	} else if (!strcmp(kd->key, "restart.j")) {
+		if (rh->options->input.startJ == OLD_J) emit(C, table, name, "true");
 	} else if (!strcmp(kd->key, "restart.imu_file")) {
 		/* --- The angle-dependent intensities of the earlier run: the
 			   legacy program always reads Imu.dat for them -- --------- */
@@ -307,7 +323,7 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 			tomlFmtString(text, sizeof(text), IMU_FILENAME);
 			emit(C, table, name, text);
 		}
-	} else if (!strcmp(kd->key, "restart.jgas_file")) {
+	} else if (!strcmp(kd->key, "restart.jgas")) {
 		/* --- Not written: a legacy run restarts Jgas from a Jgas.dat that
 			   happens to be in the working directory (B-104), a TOML run
 			   only from a file it names. Said, when it would matter -- */
@@ -317,10 +333,10 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 		if (fp != NULL) {
 			fclose(fp);
 			note(C, "Jgas.dat is in the working directory: a keyword-file run restarts Jgas from it with"
-					" PRD_ANGLE_DEP = PRD_ANGLE_APPROX; this configuration does not (restart.jgas_file, not written)");
+					" PRD_ANGLE_DEP = PRD_ANGLE_APPROX; this configuration does not (restart.jgas, not written)");
 			Warning(C->rh, "convertConfig", "Jgas.dat is in the working directory: a keyword-file run reads it for\n"
 											" PRD_ANGLE_DEP = PRD_ANGLE_APPROX, the converted configuration does not;\n"
-											" name it in restart.jgas_file to restart from it");
+											" set restart.state_file and restart.jgas = true to restart from the state.h5 of the earlier run");
 		}
 	} else if (!strcmp(kd->key, "output.metals") || !strcmp(kd->key, "output.background")) {
 		/* --- A keyword-file run writes metals.out and brs.out in every
@@ -342,14 +358,14 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 		if (kw(C, "J_FILE")->value[0] == '\0') return;
 		emit(C, table, name, "true");
 		if (strcmp(kw(C, "J_FILE")->value, "J.dat") != 0)
-			note(C, "J_FILE = %s: the name is not kept (output.j writes J.dat)", kw(C, "J_FILE")->value);
+			note(C, "J_FILE = %s: the name is not kept (output.j writes the J of state.h5)", kw(C, "J_FILE")->value);
 	} else if (!strcmp(kd->key, "output.opacity")) {
 		const Keyword *k = kw(C, "OPACITY_OUTPUT");
 
 		if (!k->set || !strcmp(k->value, "none")) return;
 		emit(C, table, name, "true");
 		if (strcmp(k->value, "opacity.out") != 0)
-			note(C, "OPACITY_OUTPUT = %s: the name is not kept (output.opacity writes opacity.out)", k->value);
+			note(C, "OPACITY_OUTPUT = %s: the name is not kept (output.opacity writes the opacity of diagnostics.h5)", k->value);
 	} else if (!strncmp(kd->key, "output.", 7) && strstr(kd->key, "_file") != NULL) {
 		/* --- The HDF5 files are not in a keyword-file run: the defaults
 			   of the converted run apply. The XDR files have fixed names
@@ -532,15 +548,9 @@ static rh_status convertSpecies(Conv *C, bool_t isAtom, const char *name, const 
 				snprintf(text, sizeof(text), "STARTING_J = OLD_J: this active atom starts from %s",
 						 e->populations_file);
 			e->initial = OLD_POPULATIONS;
-
-			/* --- A restart reads the rates of every active atom (with PRD
-				   lines): the file radrate.<ID>.out the legacy program reads -- */
-
-			e->radrate_file = legacyRadrateFile(C->rh, e->file);
-			if (e->radrate_file == NULL)
-				snprintf(text + strlen(text), sizeof(text) - strlen(text), "%sthe atom ID of %s is not known: radrate_file not written",
-						 text[0] ? "; " : "", e->file);
 		}
+		if (e->initial == OLD_POPULATIONS && e->populations_file != NULL && text[0] == '\0')
+			snprintf(text, sizeof(text), "the populations of %s (and the rates of an active atom) come from restart.state_file", e->populations_file);
 		if (e->initial != OLD_POPULATIONS && e->populations_file != NULL) {
 			snprintf(text, sizeof(text), "%s also names %s (an output name; ignored)", listFile,
 					 e->populations_file);
@@ -568,8 +578,6 @@ static rh_status convertSpecies(Conv *C, bool_t isAtom, const char *name, const 
 	}
 	for (n = 0; n < in->count; n++) free(comment ? comment[n] : NULL);
 	free(comment);
-	for (n = 0; n < in->count && out.entry != NULL; n++)
-		if (out.entry[n].radrate_file != in->entry[n].radrate_file) free(out.entry[n].radrate_file);
 	free(out.entry);
 	return status;
 }

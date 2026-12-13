@@ -102,7 +102,7 @@ for key, name, more in CLASHES:
     d, r = run(label, "1d", (output('%s = "%s"' % (key, name), *more),), expect=(EXIT_FATAL,))
     ck.check("output.%s" % key in r.stdout and '"%s"' % name in r.stdout and "overwrite each other" in r.stdout,
              f"{label}: the message names the key and the file", r.tail(6))
-    ck.check(not os.path.exists(os.path.join(d, "spectrum.out")) and not tmp_files(d),
+    ck.check(not os.path.exists(os.path.join(d, "result.h5")) and not tmp_files(d),
              f"{label}: refused before any work, nothing written", str(sorted(os.listdir(d))))
 
 # --- 2. the names of the rays
@@ -110,8 +110,9 @@ for name in ("depth", "lambda", "x", "z", "ray", "element", "provenance", "lambd
     d, r = run("rayname_" + name, "1d", (rays('muz = 0.5\nname = "%s"' % name),), expect=(EXIT_FATAL,))
     ck.check("root of rays.h5" in r.stdout, f"ray name {name}: refused, naming rays.h5", r.tail(5))
 d, r = run("rayname_none", "1d", (output('rays_file = "none"'), rays('muz = 0.5\nname = "depth"')))
-ck.check(os.path.isfile(os.path.join(d, "depth")) and not os.path.exists(os.path.join(d, "rays.h5")),
-         "a ray named depth is fine when rays.h5 is not written", str(sorted(os.listdir(d))))
+ck.check(not os.path.exists(os.path.join(d, "depth")) and not os.path.exists(os.path.join(d, "rays.h5")),
+         "a ray named depth is fine when rays.h5 is not written (and there is no XDR ray file in a TOML run, Q-100)",
+         str(sorted(os.listdir(d))))
 
 # --- 3. several rays in 2-D and 3-D; the netCDF readers; the dimension ids
 for case, entries in (("2d", ('mux = 0.3\nmuz = 0.6', 'mux = 0.2\nmuz = 0.8\nname = "second"', 'mux = 0.1\nmuz = 0.9\nname = "third"')),

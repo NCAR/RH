@@ -4,7 +4,8 @@
 `tests/rhtest/` compares the files with the XDR files of a keyword run by value). This is the one place where the
 datasets of the HDF5 files are documented. The design is `claude/RH/evidence/q94/proposal.md` (sections 1, 2, 9, 10).
 A keyword-file run keeps writing the XDR files exactly as before and no HDF5. A TOML run writes the HDF5 files
-(names from `[output]`, in `output.dir`) in addition to the XDR files until Q-100 switches its restarts to state.h5.
+(names from `[output]`, in `output.dir`) and, since Q-100, no XDR file: its restarts read `state.h5` (section
+"Restarting from state.h5" below).
 
 The tables below are generated from `tests/rhtest/schema.py` (`python3 -m rhtest.schema`, run in `tests/`), the single
 source of the names, dimensions and units that the reader uses; `tests/unit/test_quantities.py` fails if this file is
@@ -216,6 +217,33 @@ compared* (expected) when the other side is HDF5:
 | `state@rh_version` | (scalar) | str | - | RH_GIT_DESCRIBE of the build that wrote the file | always | - | HDF5 only |
 | `state@geometry` | (scalar) | str | - | geometry: plane_1d, plane_2d, plane_3d | always | - | HDF5 only |
 <!-- schema:state:end -->
+
+### Restarting from state.h5 (Q-100)
+
+A TOML run restarts from the `state.h5` of an earlier run, named by `restart.state_file` (docs/CONFIG.md, `[restart]`);
+the XDR files cannot be read by a TOML run. The reader (`src/io/staterestart.c`, on the read helpers of
+`src/io/h5in.c`) opens the file, reads what the run asks for and closes it before any output is written, so the
+file may be the one the run rewrites. It checks the root first: `rh_file` must be `"state"` and the major version of
+`rh_schema` the one this program reads (1), else "is not a state file" / "has the schema version ...".
+
+| what is read | from | taken when | checked (an error, status 70, naming the file, the quantity and what differs) |
+|---|---|---|---|
+| J | `/radiation/J` | `restart.j` | the wavelength grid (`/provenance@grid_sha256` against the run's: Nspect and lambda), the atmosphere (`/provenance@atmosphere_sha256` against the atmosphere as the run read it), the dimensions |
+| J20 | `/radiation/J20` | `restart.j` with `background_polarization` | as J |
+| Jgas | `/radiation/Jgas` | `restart.jgas` | as J |
+| populations of an atom | `/atoms/<ID>/n` | `initial = "old_populations"` | the dimensions (levels, depth points) and the level structure (number of levels, `E`, `g`, `stage`, `label`); the atom must have been active in the earlier run |
+| PRD rates of an atom | `/atoms/<ID>/Rij`, `Rji` | an active atom with PRD lines that restarts | the dimensions and the transitions (the numbers and the levels they join); the earlier run wrote them (`output.radrate`, or whenever the atom has PRD lines) |
+| populations of an active molecule | `/molecules/<ID>/nv` | `initial = "old_populations"` | the dimensions and `Nv` |
+| concentrations of NON_ICE | `/molecules/<ID>/n`, `/molecules/nHmin` | `chemistry.non_ice_file` | every molecule of the run is there, the number of depth points |
+
+The grid and the atmosphere are identified by the hashes of `/provenance` (SHA-256 of Nspect and the wavelengths, and of the
+atmosphere as read). Populations, rates and concentrations are only starting values, so for them a different atmosphere is
+not an error but a WARNING that names the file and both atmosphere IDs and hashes ("... are for another atmosphere ...: they only
+seed this run"); J, J20 and Jgas are values of the radiation field of that wavelength grid and that atmosphere and are
+refused when either differs. These checks answer, for TOML runs, B-70 (a restart does not check that the files belong to the wavelength grid)
+and B-115 (the restart files are not checked), and apply the principle of B-113 (refuse what was computed on another
+grid or atmosphere) to the restart quantities; the rows stay open for keyword runs, whose XDR files carry no hash. The
+reuse of a background (`storage.background.reuse`, the subject of B-113 itself) is not changed by Q-100.
 
 ## diagnostics.h5
 

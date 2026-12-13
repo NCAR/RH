@@ -34,17 +34,17 @@
 		  or settle them (rh, Q-73 b: the program has read them with
 		  readRunTable before the state exists); [ray] (Q-73 c) is for
 		  run.mode = "ray" and nothing else, which also needs
-		  restart.j_file; its values go into rh->options->ray, with the
+		  restart.state_file and restart.j = true; its values go into rh->options->ray, with the
 		  third cosine derived and the ranges checked;
 	   -- the background is in memory unless storage.background.store =
 		  "file" (Q-75: the file, its reuse and ray.background_file need
 		  the file store, and ray mode with the memory store and
 		  chemistry.solve_ne = "iteration" is refused); behaviour the
-		  later steps change stays legacy behaviour: restart.j_file
-		  is read and J.dat written with output.j (Q-77 c), which is optional
+		  later steps change stays legacy behaviour: restart.state_file
+		  is read, and J goes to state.h5 with output.j (Q-100), which is optional
 		  (Q-78 c); PRD weights and Imu are in files, STOP_RH is polled;
 	   -- chemistry.non_ice = true needs chemistry.non_ice_file (the
-		  molecules.out of a previous run, B-105; Q-74 b), and the file
+		  state.h5 of a previous run, its /molecules, B-105; Q-74 b, Q-100), and the file
 		  is an error without it;
 	   -- a key that maps a legacy keyword takes the default of
 		  optionsInit when absent, except solver.i_sum, which is -1,
@@ -361,7 +361,9 @@ static const char *removedOutput(const char *full)
 		{"output.j_file", "output.j = true writes J.dat (the directory is output.dir)"},
 		{"output.jgas_file", "output.jgas = true writes Jgas.dat (the directory is output.dir)"},
 		{"output.brs", "output.background = true writes brs.out"},
-		{"output.molecules", "molecules.out is always written"}};
+		{"output.molecules", "molecules.out is always written"},
+		{"restart.j_file", "use restart.state_file (the state.h5 of the earlier run) and restart.j = true"},
+		{"restart.jgas_file", "use restart.state_file (the state.h5 of the earlier run) and restart.jgas = true"}};
 	size_t n;
 
 	for (n = 0; n < sizeof(removed) / sizeof(removed[0]); n++)
@@ -542,12 +544,14 @@ bad:
 
 /* ------- begin -------------------------- readSpecies ------------- */
 
-static const char *const speciesKeys[] = {"file", "active", "initial", "populations_file", NULL};
-static const char *const atomKeys[]    = {"file", "active", "initial", "populations_file", "radrate_file", NULL};
+static const char *const speciesKeys[] = {"file", "active", "initial", NULL};
+static const char *const atomKeys[]    = {"file", "active", "initial", NULL};
 
 /* One of the arrays of species.atoms or species.molecules: tables, with
-   file (required), active, initial and populations_file; the rules that
-   need no model file (CONFIG.md 5.3, 5.2) -- ------------------------- */
+   file (required), active and initial; the rules that need no model
+   file (CONFIG.md 5.3, 5.2). The populations and rates of an earlier
+   run are read from restart.state_file (Q-100): populations_file and
+   radrate_file are refused -- ------------------------------------ */
 
 static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTmp **list)
 {
@@ -566,7 +570,7 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 	for (n = 0; n < arr->u.arr.size; n++) {
 		const toml_datum_t *e     = &arr->u.arr.elem[n];
 		SpeciesTmp         *s     = &(*list)[n];
-		const toml_datum_t *dFile = NULL, *dActive = NULL, *dInitial = NULL, *dPops = NULL, *dRates = NULL;
+		const toml_datum_t *dFile = NULL, *dActive = NULL, *dInitial = NULL;
 
 		s->at      = e;
 		s->initial = LTE_POPULATIONS;
@@ -585,10 +589,10 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 				dActive = v;
 			else if (!strcmp(name, "initial"))
 				dInitial = v;
-			else if (!strcmp(name, "populations_file"))
-				dPops = v;
-			else if (isAtom && !strcmp(name, "radrate_file"))
-				dRates = v;
+			else if (!strcmp(name, "populations_file") || (isAtom && !strcmp(name, "radrate_file")))
+				problem(D, v, "%s[%d].%s has been removed: the populations%s of an earlier run are read from the state.h5 named"
+							  " by restart.state_file; give initial = \"old_populations\" and restart.state_file",
+						what, n + 1, name, isAtom ? " and radiative rates" : "");
 			else {
 				listStrings(keys, sizeof(keys), isAtom ? atomKeys : speciesKeys);
 				problem(D, v, "unknown key \"%s\" in %s[%d]; the keys of an entry are %s", name, what, n + 1, keys);
@@ -625,40 +629,14 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 						isAtom ? "\"lte\", \"zero_radiation\" and \"old_populations\""
 							   : "\"lte\" and \"old_populations\" (molecules have no \"zero_radiation\")");
 		}
-		if (dPops != NULL) {
-			if (dPops->type != TOML_STRING)
-				problem(D, dPops, "%s[%d].populations_file must be a string, not %s", what, n + 1, typeName(dPops));
-			else if (dPops->u.s[0] == '\0')
-				problem(D, dPops, "%s[%d].populations_file is an empty string: give a path", what, n + 1);
-			else
-				s->populations_file = dPops->u.s;
-		}
-		if (dRates != NULL) {
-			if (dRates->type != TOML_STRING)
-				problem(D, dRates, "%s[%d].radrate_file must be a string, not %s", what, n + 1, typeName(dRates));
-			else if (dRates->u.s[0] == '\0')
-				problem(D, dRates, "%s[%d].radrate_file is an empty string: give a path", what, n + 1);
-			else {
-				s->radrate_file = dRates->u.s;
-				if (!s->active)
-					problem(D, dRates, "%s[%d] (%s): radrate_file is for active atoms only (active = true)", what,
-							n + 1, s->file ? s->file : "?");
-				if (get(D, "restart.j_file") == NULL)
-					problem(D, dRates, "%s[%d] (%s): radrate_file is the radiative rates of an earlier run and needs"
-									   " restart.j_file",
-							what, n + 1, s->file ? s->file : "?");
-			}
-		}
-		if (s->initial == OLD_POPULATIONS && dPops == NULL)
-			problem(D, e, "%s[%d] (%s) has initial = \"old_populations\" and no populations_file", what,
-					n + 1, s->file ? s->file : "?");
-		if (s->initial != OLD_POPULATIONS && dPops != NULL)
-			problem(D, dPops, "%s[%d] (%s): populations_file is read only with initial = \"old_populations\"",
+		if (s->initial == OLD_POPULATIONS && get(D, "restart.state_file") == NULL)
+			problem(D, e, "%s[%d] (%s) has initial = \"old_populations\" and the run names no restart.state_file (the state.h5 of the"
+						  " earlier run that the populations are read from)",
 					what, n + 1, s->file ? s->file : "?");
 		if (isAtom && s->initial == ZERO_RADIATION && !s->active)
 			problem(D, e, "%s[%d] (%s): initial = \"zero_radiation\" is for active atoms only (active = true)."
 						  " A passive atom keeps its populations: \"lte\", or \"old_populations\" with a"
-						  " populations_file",
+						  " restart.state_file",
 					what, n + 1, s->file ? s->file : "?");
 	}
 	return arr->u.arr.size;
@@ -1161,6 +1139,15 @@ static void checkRunTable(Doc *D)
 
 /* ------- begin -------------------------- checkRay ---------------- */
 
+/* ray mode starts from the J and the populations of the main run, which are in its state.h5 */
+
+static void rayNeedsRestart(Doc *D)
+{
+	if (get(D, "restart.state_file") == NULL || !isTrue(D, "restart.j"))
+		problem(D, NULL, "run.mode = \"ray\" needs restart.state_file and restart.j = true: ray mode starts from the state.h5 of an earlier run"
+						 " (solveray set STARTING_J = OLD_J itself)");
+}
+
 /* [ray] is the table of ray mode and of nothing else; in ray mode it
    has the direction of its geometry (keys of another geometry were
    reported with the other geometry-only keys) and the ranges of
@@ -1190,9 +1177,7 @@ static void checkRay(Doc *D)
 	if (D->raysAt != NULL) {
 		/* --- The directions are in [[output.rays]] (readOutputRays) -- */
 
-		if (get(D, "restart.j_file") == NULL)
-			problem(D, NULL, "run.mode = \"ray\" needs restart.j_file: ray mode starts from the J of an earlier run"
-							 " (solveray set STARTING_J = OLD_J itself)");
+		rayNeedsRestart(D);
 		return;
 	}
 	if (D->geom & (G1 | G2) && muz == NULL)
@@ -1229,9 +1214,7 @@ static void checkRay(Doc *D)
 						ray.mux, ray.muy, sumsq);
 		}
 	}
-	if (get(D, "restart.j_file") == NULL)
-		problem(D, NULL, "run.mode = \"ray\" needs restart.j_file: ray mode starts from the J of an earlier run"
-						 " (solveray set STARTING_J = OLD_J itself)");
+	rayNeedsRestart(D);
 }
 /* ------- end ---------------------------- checkRay ---------------- */
 
@@ -1430,21 +1413,39 @@ static void checkRest(Doc *D)
 
 	/* --- Restart and the other interim rules -- --------------------- */
 
-	if ((d = get(D, "restart.j_file")) != NULL) {
+	if (isTrue(D, "restart.j")) {
 		for (n = 0; n < D->Natoms; n++)
 			if (D->atoms[n].active && D->atoms[n].initial != OLD_POPULATIONS)
 				problem(D, D->atoms[n].at,
-						"restart.j_file is set, so every active atom must have initial = \"old_populations\""
-						" (with a populations_file); %s does not",
+						"restart.j is true, so every active atom must have initial = \"old_populations\""
+						" (read from restart.state_file); %s does not",
 						D->atoms[n].file ? D->atoms[n].file : "an active atom");
 	}
-	if (get(D, "restart.j_file") == NULL && (d = get(D, "restart.imu_file")) != NULL)
+	if (!isTrue(D, "restart.j") && (d = get(D, "restart.imu_file")) != NULL)
 		problem(D, d, "restart.imu_file is the angle-dependent intensities of the J of an earlier run and needs"
-					  " restart.j_file");
+					  " restart.j = true");
 	if ((d = get(D, "restart.imu_file")) != NULL && d->u.s[0] == '\0')
 		problem(D, d, "restart.imu_file is an empty string: give a path");
-	if ((d = get(D, "restart.jgas_file")) != NULL && d->u.s[0] == '\0')
-		problem(D, d, "restart.jgas_file is an empty string: give a path");
+	if ((d = get(D, "restart.state_file")) != NULL && d->u.s[0] == '\0')
+		problem(D, d, "restart.state_file is an empty string: give a path");
+	if ((d = get(D, "restart.state_file")) != NULL && !strcmp(d->u.s, "none"))
+		problem(D, d, "restart.state_file = \"none\": name the state.h5 of the earlier run, or leave the key out");
+	if (get(D, "restart.state_file") == NULL) {
+		if (isTrue(D, "restart.j"))
+			problem(D, get(D, "restart.j"), "restart.j = true needs restart.state_file (the state.h5 of the earlier run, written with output.j = true)");
+		if (isTrue(D, "restart.jgas"))
+			problem(D, get(D, "restart.jgas"),
+					"restart.jgas = true needs restart.state_file (the state.h5 of the earlier run, written with output.jgas = true)");
+	} else {
+		bool_t takes = isTrue(D, "restart.j") || isTrue(D, "restart.jgas");
+
+		for (n = 0; n < D->Natoms; n++) takes = takes || D->atoms[n].initial == OLD_POPULATIONS;
+		for (n = 0; n < D->Nmolecules; n++) takes = takes || D->molecules[n].initial == OLD_POPULATIONS;
+		if (!takes)
+			problem(D, get(D, "restart.state_file"),
+					"restart.state_file is not used: nothing restarts from it (restart.j or restart.jgas is true, or an atom or molecule has"
+					" initial = \"old_populations\")");
+	}
 
 	/* --- The HDF5 files of [output] (Q-99): a name in output.dir or "none",
 		   not the same file twice -- ------------------------------- */
@@ -1525,18 +1526,23 @@ static char *copyString(const char *s)
 	return copy;
 }
 
-static void fillList(SpeciesList *list, const SpeciesTmp *tmp, int count)
+static void fillList(SpeciesList *list, const SpeciesTmp *tmp, int count, const char *stateFile)
 {
 	int n;
 
 	list->count = count;
 	list->entry = (SpeciesEntry *) callocOrAbort(count, sizeof(SpeciesEntry));
 	for (n = 0; n < count; n++) {
-		list->entry[n].file             = copyString(tmp[n].file);
-		list->entry[n].active           = tmp[n].active;
-		list->entry[n].initial          = tmp[n].initial;
-		list->entry[n].populations_file = (tmp[n].populations_file) ? copyString(tmp[n].populations_file) : NULL;
-		list->entry[n].radrate_file     = (tmp[n].radrate_file) ? copyString(tmp[n].radrate_file) : NULL;
+		list->entry[n].file    = copyString(tmp[n].file);
+		list->entry[n].active  = tmp[n].active;
+		list->entry[n].initial = tmp[n].initial;
+
+		/* --- The populations of an earlier run are those of restart.state_file (Q-100): the entry carries its name,
+			   which is what says "from a file" to the readers and the messages. The rates are not named (the
+			   state file has them) -- ------------------------------------------------------------------- */
+
+		list->entry[n].populations_file = (tmp[n].initial == OLD_POPULATIONS && stateFile != NULL) ? copyString(stateFile) : NULL;
+		list->entry[n].radrate_file     = NULL;
 	}
 }
 
@@ -1666,20 +1672,23 @@ static rh_status apply(Doc *D)
 	/* --- What legacy requires and TOML does not -- ------------------- */
 
 	if (get(D, "solver.i_sum") == NULL) RH_TRY(setSynth(D, "I_SUM", "-1"));
-	if ((d = get(D, "restart.j_file")) != NULL)
+	if (isTrue(D, "restart.j"))
 		RH_TRY(setOpt(D, "STARTING_J", "OLD_J"));
 	else
 		RH_TRY(setSynth(D, "STARTING_J", "NEW_J"));
 
 	/* --- The files of an earlier run (Q-77 c): J is read from
-		   restart.j_file and written to J.dat (output.j), J20 is J20.out
+		   restart.state_file (restart.j) and written to state.h5 (output.j)
 		   for both. The Imu and Jgas of the earlier run are named or not
 		   asked for (Jgas: B-104, a TOML run reads no file that merely
 		   is in the directory) -- ---------------------------------- */
 
-	snprintf(rh->options->input.JRestartFile, sizeof(rh->options->input.JRestartFile), "%s", stringOf(D, "restart.j_file", ""));
+	snprintf(rh->options->input.stateRestartFile, sizeof(rh->options->input.stateRestartFile), "%s", stringOf(D, "restart.state_file", ""));
+	snprintf(rh->options->input.JRestartFile, sizeof(rh->options->input.JRestartFile), "%s",
+			 isTrue(D, "restart.j") ? stringOf(D, "restart.state_file", "") : "");
 	snprintf(rh->options->input.ImuRestartFile, sizeof(rh->options->input.ImuRestartFile), "%s", stringOf(D, "restart.imu_file", ""));
-	snprintf(rh->options->input.JgasRestartFile, sizeof(rh->options->input.JgasRestartFile), "%s", stringOf(D, "restart.jgas_file", ""));
+	snprintf(rh->options->input.JgasRestartFile, sizeof(rh->options->input.JgasRestartFile), "%s",
+			 isTrue(D, "restart.jgas") ? stringOf(D, "restart.state_file", "") : "");
 	if (get(D, "storage.background.file") == NULL) RH_TRY(setSynth(D, "BACKGROUND_FILE", "background.dat"));
 	rh->options->input.background_store =
 		(!strcmp(stringOf(D, "storage.background.store", "memory"), "file")) ? BG_STORE_FILE : BG_STORE_MEMORY;
@@ -1736,8 +1745,12 @@ static rh_status apply(Doc *D)
 
 	/* --- The lists --                                    -------------- */
 
-	fillList(&rh->options->atoms, D->atoms, D->Natoms);
-	fillList(&rh->options->molecules, D->molecules, D->Nmolecules);
+	{
+		const char *stateFile = (get(D, "restart.state_file") != NULL) ? stringOf(D, "restart.state_file", "") : NULL;
+
+		fillList(&rh->options->atoms, D->atoms, D->Natoms, stateFile);
+		fillList(&rh->options->molecules, D->molecules, D->Nmolecules, stateFile);
+	}
 	if ((d = get(D, "background.kurucz.line_lists")) != NULL && d->u.arr.size > 0) {
 		int n;
 

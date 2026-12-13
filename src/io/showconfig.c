@@ -128,10 +128,28 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 	} else if (!strcmp(kd->key, "storage.imu.store")) {
 		tomlFmtString(s->text, sizeof(s->text), (in->imu_store == IMU_STORE_MEMORY) ? "memory" : "file");
 		s->marker = (rh->options->toml) ? ((rh->options->imuStoreInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
-	} else if (!strcmp(kd->key, "restart.j_file")) {
+	} else if (!strcmp(kd->key, "restart.state_file")) {
+		/* --- A TOML run names the state.h5 it restarts from; a keyword file restarts from XDR files, which its
+			   TOML form (state.h5 of the same names) stands for -- ----------------------------------------- */
+
+		if (rh->options->toml) {
+			if (in->stateRestartFile[0] == '\0') s->present = FALSE;
+			tomlFmtString(s->text, sizeof(s->text), in->stateRestartFile);
+			s->marker = M_SET;
+		} else {
+			bool_t any = (in->startJ == OLD_J);
+			int    n;
+
+			for (n = 0; n < rh->options->atoms.count; n++) any = any || rh->options->atoms.entry[n].initial == OLD_POPULATIONS;
+			for (n = 0; n < rh->options->molecules.count; n++) any = any || rh->options->molecules.entry[n].initial == OLD_POPULATIONS;
+			if (!any) s->present = FALSE;
+			tomlFmtString(s->text, sizeof(s->text), "state.h5");
+			s->marker = M_DERIVED;
+		}
+	} else if (!strcmp(kd->key, "restart.j")) {
 		if (in->startJ != OLD_J) s->present = FALSE;
-		tomlFmtString(s->text, sizeof(s->text), (rh->options->toml) ? in->JRestartFile : in->JFile);
-		s->marker = tomlMarkerOf(rh, "STARTING_J");
+		tomlFmtBool(s->text, sizeof(s->text), TRUE);
+		s->marker = (rh->options->toml) ? M_SET : tomlMarkerOf(rh, "STARTING_J");
 	} else if (!strcmp(kd->key, "restart.imu_file")) {
 		/* --- A keyword file always restarts from Imu.dat; a TOML file
 			   says its own -- ---------------------------------------- */
@@ -141,11 +159,11 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 			s->present = FALSE;
 		tomlFmtString(s->text, sizeof(s->text), (rh->options->toml) ? in->ImuRestartFile : IMU_FILENAME);
 		s->marker = (rh->options->toml) ? M_SET : tomlMarkerOf(rh, "STARTING_J");
-	} else if (!strcmp(kd->key, "restart.jgas_file")) {
+	} else if (!strcmp(kd->key, "restart.jgas")) {
 		/* --- Never for a keyword file (it probes for Jgas.dat, B-104) -- */
 
 		if (!rh->options->toml || in->JgasRestartFile[0] == '\0') s->present = FALSE;
-		tomlFmtString(s->text, sizeof(s->text), in->JgasRestartFile);
+		tomlFmtBool(s->text, sizeof(s->text), TRUE);
 		s->marker = M_SET;
 	} else if (!strcmp(kd->key, "storage.dir")) {
 		/* --- The directory of the scratch files, default output.dir -- */

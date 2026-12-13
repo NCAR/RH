@@ -27,6 +27,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest import tomlcases
+from rhtest import h5cmp
 from rhtest.check import Checker
 from rhtest.cli import argv, parse, prog
 from rhtest.keywords import edit_file
@@ -44,7 +45,8 @@ def squash(text):
 
 
 def spectra(d):
-    return sorted(f for f in os.listdir(d) if f.startswith("spectrum_"))
+    """The ray output: spectrum_<mu> of a keyword run, rays.h5 of a TOML run (Q-100)"""
+    return sorted(f for f in os.listdir(d) if f.startswith("spectrum_") or f == "rays.h5")
 
 
 def main_run(name, rays, toml=False, junk=None):
@@ -78,7 +80,7 @@ def ray_dir(name, main):
     """A copy of the main run, ready for ray mode (the J, the populations of Ca II, the Imu)."""
     d = copy_dir(work, name, main)
     for f in os.listdir(d):
-        if f.startswith("spectrum"):
+        if f.startswith("spectrum") or f == "rays.h5":
             os.remove(os.path.join(d, f))
     path = os.path.join(d, "atoms.input")
     with open(path) as f:
@@ -171,8 +173,7 @@ for label, memory in (("file", False), ("memory", True)):
              f"(status {r.returncode})\n{r.tail(10)}")
     results[label] = d
 if all(len(spectra(d)) == 1 for d in results.values()):
-    ck.check(filecmp.cmp(os.path.join(results["file"], spectra(results["file"])[0]),
-                         os.path.join(results["memory"], spectra(results["memory"])[0]), shallow=False),
+    ck.check(h5cmp.same(os.path.join(results["file"], "rays.h5"), os.path.join(results["memory"], "rays.h5")),
              "1 ray: the spectrum of the file store is that of the memory store")
 if a.baseline:
     d = ray_dir("ray1_base", main1)

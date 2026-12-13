@@ -62,11 +62,11 @@ void rhFinishStats(RHState *rh)
 
 /* ------- begin -------------------------- writeOutputs.c --------- */
 
-/* --- The output files of a run: the XDR files, and for a TOML run the HDF5
-	   files too (Q-99; the XDR files stay until its restarts read state.h5,
-	   Q-100), written to .tmp and listed in h5 -- ------------------- */
+/* --- The output files of a run: a keyword file run writes the XDR files; a
+	   TOML run writes the HDF5 files only (Q-99, Q-100), written to .tmp and
+	   listed in h5 -- ---------------------------------------------- */
 
-static rh_status writeOutputs(RHState *rh, H5Pending *h5)
+static rh_status writeXDROutputs(RHState *rh)
 {
 	int       nact;
 	Atom     *atom;
@@ -93,17 +93,22 @@ static rh_status writeOutputs(RHState *rh, H5Pending *h5)
 		molecule = rh->model->activemols[nact];
 		RH_TRY(writeMolPops(rh, molecule));
 	}
+	return RH_OK;
+}
 
-	/* --- A TOML run writes the HDF5 files as well (Q-99; the XDR files
-		   stay until its restarts read state.h5, Q-100), from the final
-		   state: the metals and molecules too, once, not by the hook of
-		   the background. A keyword file run, which names none, writes
-		   no HDF5 -- ----------------------------------------------- */
+static rh_status writeOutputs(RHState *rh, H5Pending *h5)
+{
+	/* --- A keyword file run writes the XDR files and no HDF5. A TOML run
+		   writes no XDR file (Q-100: its restarts read state.h5): the HDF5
+		   files, from the final state, the metals and molecules too, once,
+		   not by the hook of the background -- --------------------- */
+
+	if (!rh->options->toml) RH_TRY(writeXDROutputs(rh));
 
 	if (rh->options->input.resultFile[0] != '\0') RH_TRY(rhWriteResultH5(rh, h5));
 	if (rh->options->input.stateFile[0] != '\0') RH_TRY(rhWriteStateH5(rh, h5));
 
-	RH_TRY(writeOpacity(rh)); /* (it recomputes parts of the state: the HDF5 files of the state are written before it) */
+	if (!rh->options->toml) RH_TRY(writeOpacity(rh)); /* (it recomputes parts of the state: the HDF5 files of the state are written before it) */
 	RH_TRY(rhWriteDiagnosticsH5(rh, h5));
 	return RH_OK;
 }
@@ -168,6 +173,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	RH_TRY(rhReadPopsRestart(rh)); /* the files of OLD_POPULATIONS, read here, not by the core (Q-77) */
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
+	RH_TRY(rhReadStatePopsRestart(rh)); /* a TOML run: the populations from state.h5, checked against the levels of the model (Q-100) */
 	RH_TRY(SortLambda(rh));
 	RH_TRY(buildBackgroundLines(rh));
 	rhReadOnlyReport(rh, "built");

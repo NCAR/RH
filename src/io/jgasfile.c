@@ -89,12 +89,13 @@ rh_status jgasReadRestart(RHState *rh)
 		   approximation with active PRD lines and a file asked for
 		   (JgasRestartFile: the legacy front end names Jgas.dat and
 		   probes for it, restartJgas, initSolution says if it is not
-		   there; TOML names it in restart.jgas_file and a file that is
-		   not there is an error, B-104, Q-77 c) -- ------------------- */
+		   there; TOML takes it from restart.state_file with restart.jgas, and a
+		   state file without it is an error, B-104, Q-100) -- ------------------- */
 
 	if (rh->model->NPRDactive <= 0 || rh->options->input.PRD_angle_dep != PRD_ANGLE_APPROX ||
 		rh->options->input.JgasRestartFile[0] == '\0')
 		return RH_OK;
+	if (rh->options->toml) return rhReadStateJgas(rh); /* the state.h5 of restart.state_file (Q-100) */
 	if (rh->commandline.restartJgas) {
 		if ((fp = fopen(rh->options->input.JgasRestartFile, "r")) == NULL) return RH_OK;
 		fclose(fp);

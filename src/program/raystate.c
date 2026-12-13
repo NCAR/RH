@@ -158,6 +158,7 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 	in->prd_store        = PRD_STORE_MEMORY; /* a file store of the PRD weights has file-level state per line (S7) */
 	in->imu_store        = IMU_STORE_MEMORY;
 	in->JFile[0] = in->JRestartFile[0] = in->ImuRestartFile[0] = in->JgasRestartFile[0] = in->JgasFile[0] = '\0';
+	in->stateRestartFile[0]                                                                               = '\0';
 	in->outputBRS = in->outputMetals = in->outputMolecules = FALSE;
 	o->outputStats                                         = FALSE;
 	return RH_OK;

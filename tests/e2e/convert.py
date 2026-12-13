@@ -35,7 +35,8 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import scratch, tomlcases
+from rhtest import tomlcases
+from rhtest.compare import compare_dirs
 from rhtest.check import Checker
 from rhtest import cli
 from rhtest.cli import parse
@@ -102,14 +103,16 @@ def convert(label, case, d, ignore=()):
     return r.stdout
 
 
-def compare(label, case, variant=None, copy_from=None, copy_names=()):
-    """Run the legacy case and the converted one, compare the files. Returns the
-    legacy directory and its result."""
+def compare(label, case, variant=None, copy_from=None, copy_names=(), copy_from2=None, copy_names2=()):
+    """Run the legacy case and the converted one, compare what they wrote (the XDR files of the keyword
+    run by value with the HDF5 files of the TOML run, which writes no XDR file: Q-100). The converted run
+    restarts from the state.h5 of copy_from2 (copy_names2). Returns the legacy directory, its result, the
+    document and the converted directory."""
     variant = variant("legacy") if callable(variant) else variant
     d1 = tomlcases.setup(work, f"{label}_legacy", case, "legacy", variant=variant, copy_from=copy_from,
                          copy_names=copy_names)
-    d2 = tomlcases.setup(work, f"{label}_converted", case, "legacy", variant=variant, copy_from=copy_from,
-                         copy_names=copy_names)
+    d2 = tomlcases.setup(work, f"{label}_converted", case, "legacy", variant=variant, copy_from=copy_from2,
+                         copy_names=copy_names2)
     before = set(os.listdir(d1))
     r1 = execute(PROGRAM[case], d1, args=("-i", "keyword.input"), timeout=600)
     doc = convert(label, case, d2)
@@ -120,41 +123,41 @@ def compare(label, case, variant=None, copy_from=None, copy_names=()):
     f1 = sorted(f for f in os.listdir(d1) if f not in INPUTS)
     f2 = sorted(f for f in os.listdir(d2) if f not in INPUTS)
     ck.check(len(f1) >= 6, f"{label}: the run writes files", f"({f1})")
-    ck.check(f1 == f2, f"{label}: the same files", f"({f1} vs {f2})")
-    for f in f1:
-        if f in f2:
-            ok, why = scratch.identical(os.path.join(d1, f), os.path.join(d2, f))
-            ck.check(ok, f"{label}: {f} identical", why)
+    xdr = [f for f in f2 if f.endswith((".out", "J.dat", "Imu.dat")) and f != "brs.out"]
+    ck.check(not xdr, f"{label}: the converted run writes no XDR output file", f"({xdr})")
+    ok, summary, lines = compare_dirs(d1, d2, exclude=sorted(x for x in INPUTS if not x.endswith(".h5")), by_value=True)
+    ck.check(ok, f"{label}: the converted run's output is that of the keyword run ({summary})", "\n" + "\n".join(lines[:12]))
     bad = [l for l in r2.stdout.splitlines()
            if ("WARNING" in l or "ERROR" in l) and
            any(x in l for x in ("readValues", "readConfigToml", "optionsSet", "optionsFinish", "setThreadValue"))]
     ck.check(not bad, f"{label}: the converted run has no warning or error from the options", "\n" + "\n".join(bad))
-    return d1, r1, doc
+    return d1, r1, doc, d2
 
 
 # --- 1 to 3: the cases that run
-d, r, doc = compare("1d", "1d")
+d, r, doc, d_conv = compare("1d", "1d")
 ck.check("[restart]" not in doc and re.search(r"^j = true$", doc, re.M) is not None and "j_file" not in doc,
          "1d: J_FILE is output.j = true, no [restart]")
 out = doc[doc.index("[output]"):doc.index("[species]")]
 ck.check(all(re.search(rf"^{k} = true$", out, re.M) for k in ("j", "opacity", "metals", "background", "stats")) and
          not re.search(r"^(molecules|brs|result_file|state_file|diagnostics_file|rays_file|atmos_file|opacity_file) =", out, re.M),
          "1d: [output] has the booleans, no molecules or brs, no names of files", out)
-first = d
-d, r, doc = compare("2d", "2d")
+first, first_conv = d, d_conv
+d, r, doc, _ = compare("2d", "2d")
 ck.check('set = "gl"' in doc and "n_inclination = 3" in doc and "n_azimuth = 2" in doc,
          "2d: SET_GL_3X2 is set = gl with its two integers")
 ck.check("n_rays" not in doc, "2d: no n_rays")
-d, r, doc = compare("1d_kurucz", "1d", tomlcases.kurucz)
+d, r, doc, _ = compare("1d_kurucz", "1d", tomlcases.kurucz)
 ck.check("line_lists = [" in doc and all(('"%s"' % n) in doc for n in tomlcases.KURUCZ_LISTS),
          "1d_kurucz: the names of the list file are the line_lists, comments dropped")
 ck.check("Kurucz lines from file" in r.stdout, "1d_kurucz: the run reads the Kurucz lines")
-d, r, doc = compare("1d_restart", "1d", tomlcases.restart, first,
-                    ("J.dat", "pops.*.out", "radrate.*.out", "collrate.*.out", "damping.*.out"))
-ck.check('[restart]\nj_file = "J.dat"' in doc, "1d_restart: OLD_J is restart.j_file")
-ck.check('{ file = "../../Atoms/CaII.atom", active = true, initial = "old_populations", '
-         'populations_file = "pops.CA.out", radrate_file = "radrate.CA.out" }' in doc,
-         "1d_restart: the active atom starts from its populations and reads the rates of the earlier run")
+d, r, doc, _ = compare("1d_restart", "1d", tomlcases.restart, first,
+                        ("J.dat", "pops.*.out", "radrate.*.out", "collrate.*.out", "damping.*.out"),
+                        first_conv, ("state.h5",))
+ck.check('[restart]\nstate_file = "state.h5"\nj = true' in doc and "j_file" not in doc,
+         "1d_restart: OLD_J is restart.state_file and restart.j = true")
+ck.check('{ file = "../../Atoms/CaII.atom", active = true, initial = "old_populations" }' in doc,
+         "1d_restart: the active atom starts from its populations (those of restart.state_file)")
 
 # the configuration of the 3-D case (not run)
 d3 = tomlcases.setup(work, "3d_legacy", "3d", "legacy")
@@ -165,9 +168,10 @@ ck.check("# INTERPOLATE_2D = BEZIER_2D: not written" in doc and not re.search(r"
 
 # NON_ICE = TRUE converts: the file the legacy front end reads is named (Q-74 b)
 d = tomlcases.setup(work, "non_ice_legacy", "1d", "legacy", variant=dict(legacy=lambda t: t + "NON_ICE = TRUE\n"))
-doc = convert("1d_non_ice", "1d", d)
-ck.check("non_ice = true" in doc and 'non_ice_file = "molecules.out"' in doc,
-         "1d_non_ice: NON_ICE = TRUE is non_ice = true with non_ice_file = molecules.out")
+# (--show-config of the keyword file shows the molecules.out it reads, the document the state.h5 that a TOML run reads: Q-100)
+doc = convert("1d_non_ice", "1d", d, ignore=('non_ice_file = "molecules.out"', 'non_ice_file = "state.h5"'))
+ck.check("non_ice = true" in doc and 'non_ice_file = "state.h5"' in doc,
+         "1d_non_ice: NON_ICE = TRUE is non_ice = true with non_ice_file = state.h5 (the /molecules of a state file, Q-100)")
 
 # --- 4: keywords that are not a rename
 EXTRA = """ANGLE_SET = SET_A4

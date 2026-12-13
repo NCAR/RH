@@ -667,6 +667,19 @@ size is accepted silently (B-113). Readers break on every such change
   switch is one breaking change in phase 6 (§7), checked by reading the new
   files and comparing the values with the old ones on every regression case.
 
+*As built (Q-99, Q-100):* a TOML run writes `result.h5`, `state.h5`, `diagnostics.h5` and `rays.h5`
+(docs/OUTPUT.md) and, since Q-100, no XDR file; a keyword run is unchanged, byte for byte. Where this section's
+proposal departs: the restart reads **one file**, `restart.state_file`, the `state.h5` of the earlier run (J, J20, Jgas,
+the populations and PRD rates of atoms and molecules, and the NON_ICE concentrations from `/molecules`), not one file
+per quantity; the per-quantity keys (`restart.j_file`, `restart.jgas_file`, `populations_file`, `radrate_file`) are
+removed. The provenance that a restart compares is the hash of the wavelength grid and of the atmosphere as read
+(`/provenance@grid_sha256`, `@atmosphere_sha256`), not a hash of the configuration or the models: J, J20 and Jgas need
+both to match (an error), populations, rates and concentrations need matching dimensions and level structure and
+only warn about another atmosphere, since they are starting values. The reader opens, reads and closes the file
+before the run writes any output, so `state_file` may be the file the run rewrites. Not done (it stays with the keyword
+path, which has no provenance to compare): B-70, B-113 and B-115 for keyword runs, the reuse check of a background
+(`brs.out` has no hash), and a check of the configuration or of the atomic data hash on a restart.
+
 ---
 
 ## 4. The API in outline

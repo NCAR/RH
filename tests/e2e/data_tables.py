@@ -40,7 +40,7 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import tomlcases
+from rhtest import h5cmp, tomlcases
 from rhtest import cli
 from rhtest.check import Checker
 from rhtest.cli import parse
@@ -132,7 +132,7 @@ with open(os.path.join(d, "bad_sp.dat"), "w") as f:
 status, out = run(d)
 ck.check(status == EXIT_FATAL and "Unable to read cross[0][2] from Barklem table bad_sp.dat" in out,
          "a malformed Barklem table stops at read time", f"(status {status}) {out[-300:]}")
-ck.check("Read " not in out and not os.path.exists(os.path.join(d, "atmos.out")),
+ck.check("Read " not in out and not os.path.exists(os.path.join(d, "result.h5")),
          "the malformed table stops the run before the model is built")
 
 # --- the partition functions are needed by every run
@@ -157,10 +157,11 @@ for name, dirv in (("dir_atoms", os.path.join(a.src, "Atoms")), ("dir_relative",
     status, out = run(d)
     ck.check(status in RAN, f"{name}: runs", f"(status {status}) {out[-300:]}")
     runs[name] = d
-names = ["spectrum.out", "background.dat", "atmos.out", "J.dat", "metals.out"]
+names = ["result.h5", "state.h5", "background.dat"]
 for name in ("dir_atoms", "dir_installed"):
     for f in names:
-        ck.check(filecmp.cmp(os.path.join(runs["dir_relative"], f), os.path.join(runs[name], f), shallow=False),
+        ck.check(h5cmp.same(os.path.join(runs["dir_relative"], f), os.path.join(runs[name], f)) if f.endswith(".h5") else
+                 filecmp.cmp(os.path.join(runs["dir_relative"], f), os.path.join(runs[name], f), shallow=False),
                  f"{name}: {f} identical to dir = ../../Atoms")
 
 # --- the default of data.dir: the installed data directory of this build

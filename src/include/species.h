@@ -139,6 +139,15 @@ typedef struct {
 	SpeciesFile    file;
 	unsigned char *bytes;
 	size_t         size;
+
+	/* --- From a state.h5 (a TOML run, Q-100): the bytes are made from
+		   /molecules in the layout of molecules.out; Nspace is that of the
+		   file's concentrations, and the atmosphere they are for, checked
+		   when an atmosphere is read (rhCheckNonIceState) -- ---------- */
+
+	bool_t from_h5;
+	int    Nspace;
+	char   atmosphere_sha256[65], atmosphere_id[201];
 } NonIceFile;
 
 typedef struct {
@@ -186,6 +195,13 @@ RH_NODISCARD rh_status applyNonIce(RHState *rh);
 
 RH_NODISCARD rh_status rhReadSpecies(RHState *rh);
 RH_NODISCARD rh_status parseNonIce(RHState *rh);
+
+/* --- NON_ICE from a state.h5 (a TOML run, Q-100, staterestart.c): the bytes of molecules.out
+	   made from /molecules of the file (rhReadNonIceState, as rhReadSpecies reads the file), and
+	   the check of its concentrations against the atmosphere, after it is read -- ---------- */
+
+RH_NODISCARD rh_status rhReadNonIceState(RHState *rh, NonIceFile *nf);
+RH_NODISCARD rh_status rhCheckNonIceState(RHState *rh, const NonIceFile *nf);
 RH_NODISCARD rh_status parseAtomFile(RHState *rh, const char *path, bool_t active, ParsedAtom *pa);
 RH_NODISCARD rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, FILE *fp,
 										  ParsedCollision *pc);

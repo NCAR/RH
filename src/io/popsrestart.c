@@ -114,6 +114,7 @@ rh_status rhReadPopsRestart(RHState *rh)
 		ast   = &rh->solver->species.atoms[n];
 		freePopsRestart(ast->pops_restart);
 		ast->pops_restart = NULL;
+		if (rh->options->toml) continue; /* a TOML run reads state.h5 once the model is built (rhReadStatePopsRestart, Q-100) */
 		if (entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
 		if (!entry->active && n == 0) continue;
 		RH_TRY(readPopsFile(rh, "readPopulations", entry->populations_file, &ast->pops_restart));
@@ -123,6 +124,7 @@ rh_status rhReadPopsRestart(RHState *rh)
 		mst   = &rh->solver->species.molecules[n];
 		freePopsRestart(mst->pops_restart);
 		mst->pops_restart = NULL;
+		if (rh->options->toml) continue;
 		if (!entry->active || entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
 		RH_TRY(readPopsFile(rh, "readMolPops", entry->populations_file, &mst->pops_restart));
 	}

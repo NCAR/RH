@@ -37,7 +37,8 @@ a = parse(required=("rhf1d",), verbose=True)
 work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 
-OUTPUTS = {"spectrum.out", "atmos.out", "input.out", "flux.out", "geometry.out", "pops.CA.out", "opacity.out"}
+OUTPUTS = {"legacy": {"spectrum.out", "atmos.out", "input.out", "flux.out", "geometry.out", "pops.CA.out", "opacity.out"},
+           "toml": {"result.h5", "state.h5", "diagnostics.h5"}}      # a TOML run writes no XDR file (Q-100)
 
 
 def rep(old, new):
@@ -97,7 +98,7 @@ for front in ("legacy", "toml"):
                  f"{front}: {sig.name}: the handler says so on stderr at once")
         ck.check(f"Stopping iterations because {sig.name} was received" in out,
                  f"{front}: {sig.name}: the warning names the signal")
-        missing = OUTPUTS - set(os.listdir(d))
+        missing = OUTPUTS[front] - set(os.listdir(d))
         ck.check(not missing, f"{front}: {sig.name}: the outputs are written", "missing: " + ", ".join(sorted(missing)))
         ck.check("-- Work" in out and "    Time: wall" in out, f"{front}: {sig.name}: the summary is printed")
 

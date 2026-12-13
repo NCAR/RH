@@ -47,9 +47,7 @@ def species_toml(atoms, mols):
         if len(a) > 2 and a[2] == "ZERO_RADIATION":
             extra += ', initial = "zero_radiation"'
         if len(a) > 2 and a[2] == "OLD_POPULATIONS":
-            extra += ', initial = "old_populations", populations_file = "%s"' % a[3]
-            if a[1] == "ACTIVE":  # a restart reads the rates of the earlier run (Q-77 c): radrate.<ID>.out
-                extra += ', radrate_file = "%s"' % a[3].replace("pops.", "radrate.", 1)
+            extra += ', initial = "old_populations"'   # from restart.state_file (Q-100); a[3] is the keyword twin's file
         out += '  { file = "../../Atoms/%s.atom"%s },\n' % (a[0], extra)
     out += "]\nmolecules = [\n"
     for m in mols:
@@ -309,10 +307,11 @@ def kurucz(front):
 
 def restart(front):
     """Edits for the restart variant: the Ca II atom starts from its
-    populations file and J from J.dat (copy both from a first run with
-    copy_from)."""
+    populations and J from the earlier run's (the keyword front end: the files
+    pops.CA.out, J.dat ..., copy them from a first run with copy_from; TOML: the
+    state.h5 of the first run, copy it with copy_from; Q-100)."""
     return dict(legacy=lambda t: t.replace("STARTING_J = NEW_J", "STARTING_J = OLD_J"),
-                toml=lambda t: t.replace("[output]", '[restart]\nj_file = "J.dat"\n\n[output]', 1),
+                toml=lambda t: t.replace("[output]", '[restart]\nstate_file = "state.h5"\nj = true\n\n[output]', 1),
                 atoms=[a if a[0] != "CaII" else ("CaII", "ACTIVE", "OLD_POPULATIONS", "pops.CA.out")
                        for a in ATOMS_1D])
 

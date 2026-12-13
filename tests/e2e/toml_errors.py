@@ -82,7 +82,7 @@ case("run_stop_file_type", "1d", [rep('stop_file = "STOP_RH"', "stop_file = 3")]
 case("run_stop_file_empty", "1d", [rep('stop_file = "STOP_RH"', 'stop_file = ""')], 'stop_file = ""',
      "run.stop_file is an empty string")
 case("restart_unknown_key", "1d", [rep("[data]", '[restart]\nbogus = "x"\n\n[data]')], 'bogus = "x"',
-     'unknown key "restart.bogus"', "the keys of [restart] are j_file, imu_file, jgas_file")
+     'unknown key "restart.bogus"', "the keys of [restart] are state_file, j, jgas, imu_file")
 case("wrong_type", "1d", [rep("threads = 1", 'threads = "four"')], 'threads = "four"',
      "run.threads must be an integer, not a string")
 case("integer_too_big", "1d", [rep("threads = 1", "threads = 99999999999")], "threads = 99999999999",
@@ -206,28 +206,40 @@ case("output_stats_not_boolean", "1d", [rep("stats = true", 'stats = "yes"')], '
      "output.stats must be a boolean (true or false), not a string")
 case("missing_required_atmosphere", "1d", [rep('[atmosphere]\nfile = "../../Atmos/FALC_82.atmos"\n', "")],
      None, "the key atmosphere.file is required")
-_restart = rep("[output]", '[restart]\nj_file = "J.dat"\n[output]')
-case("restart_imu_file_without_j_file", "1d", [rep("[output]", '[restart]\nimu_file = "Imu.dat"\n[output]')],
+_restart = rep("[output]", '[restart]\nstate_file = "state.h5"\nj = true\n[output]')
+case("restart_j_file_removed", "1d", [rep("[output]", '[restart]\nj_file = "J.dat"\n[output]')], 'j_file = "J.dat"',
+     'key "restart.j_file" has been removed', "restart.state_file", "restart.j = true")
+case("restart_jgas_file_removed", "1d", [rep("[output]", '[restart]\njgas_file = "Jgas.dat"\n[output]')],
+     'jgas_file = "Jgas.dat"', 'key "restart.jgas_file" has been removed', "restart.state_file", "restart.jgas = true")
+case("restart_imu_file_without_j", "1d", [rep("[output]", '[restart]\nimu_file = "Imu.dat"\n[output]')],
      'imu_file = "Imu.dat"', "restart.imu_file is the angle-dependent intensities of the J of an earlier run and needs"
-     " restart.j_file")
-case("restart_imu_file_empty", "1d", [rep("[output]", '[restart]\nj_file = "J.dat"\nimu_file = ""\n[output]')],
+     " restart.j = true")
+case("restart_imu_file_empty", "1d", [rep("[output]", '[restart]\nstate_file = "state.h5"\nj = true\nimu_file = ""\n[output]')],
      'imu_file = ""', "restart.imu_file is an empty string")
-case("restart_jgas_file_empty", "1d", [rep("[output]", '[restart]\njgas_file = ""\n[output]')],
-     'jgas_file = ""', "restart.jgas_file is an empty string")
-case("radrate_file_passive", "1d", [_restart, rep('{ file = "../../Atoms/C.atom" }',
-                                                  '{ file = "../../Atoms/C.atom", radrate_file = "r.out" }')],
-     'radrate_file = "r.out"', "radrate_file is for active atoms only")
-case("radrate_file_without_restart", "1d", [rep('{ file = "../../Atoms/C.atom" }',
-                                                '{ file = "../../Atoms/C.atom", active = true, radrate_file = "r.out" }')],
-     'radrate_file = "r.out"', "radrate_file is the radiative rates of an earlier run and needs restart.j_file")
-case("radrate_file_empty", "1d", [_restart, rep('{ file = "../../Atoms/C.atom" }',
-                                                '{ file = "../../Atoms/C.atom", active = true, radrate_file = "" }')],
-     'radrate_file = ""', "species.atoms[2].radrate_file is an empty string")
+case("restart_state_file_empty", "1d", [rep("[output]", '[restart]\nstate_file = ""\n[output]')],
+     'state_file = ""', "restart.state_file is an empty string")
+case("restart_state_file_none", "1d", [rep("[output]", '[restart]\nstate_file = "none"\n[output]')],
+     'state_file = "none"', 'restart.state_file = "none"')
+case("restart_j_without_state_file", "1d", [rep("[output]", '[restart]\nj = true\n[output]')],
+     "j = true", "restart.j = true needs restart.state_file")
+case("restart_jgas_without_state_file", "1d", [rep("[output]", '[restart]\njgas = true\n[output]')],
+     "jgas = true", "restart.jgas = true needs restart.state_file")
+case("restart_state_file_unused", "1d", [rep("[output]", '[restart]\nstate_file = "state.h5"\n[output]')],
+     'state_file = "state.h5"', "restart.state_file is not used")
+case("radrate_file_removed", "1d", [rep('{ file = "../../Atoms/C.atom" }',
+                                        '{ file = "../../Atoms/C.atom", active = true, radrate_file = "r.out" }')],
+     'radrate_file = "r.out"', "radrate_file has been removed", "restart.state_file")
+case("populations_file_removed", "1d", [rep('{ file = "../../Atoms/C.atom" }',
+                                            '{ file = "../../Atoms/C.atom", populations_file = "x.out" }')],
+     'populations_file = "x.out"', "populations_file has been removed", "restart.state_file")
 case("molecule_radrate_file", "1d", [rep('{ file = "../../Molecules/H2.molecule" }',
                                          '{ file = "../../Molecules/H2.molecule", radrate_file = "r.out" }')],
      'radrate_file = "r.out"', 'unknown key "radrate_file" in species.molecules[1]')
-case("restart_needs_old_populations", "1d", [rep("[output]", '[restart]\nj_file = "J.dat"\n[output]')],
-     None, "restart.j_file is set, so every active atom must have initial = \"old_populations\"")
+case("molecule_populations_file_removed", "1d", [rep('{ file = "../../Molecules/H2.molecule" }',
+                                                     '{ file = "../../Molecules/H2.molecule", populations_file = "p.out" }')],
+     'populations_file = "p.out"', "populations_file has been removed")
+case("restart_needs_old_populations", "1d", [_restart],
+     None, "restart.j is true, so every active atom must have initial = \"old_populations\"")
 case("non_ice", "1d", [rep("[wavelengths]", "[chemistry]\nnon_ice = true\n[wavelengths]")], "non_ice = true",
      "chemistry.non_ice = true needs chemistry.non_ice_file")
 case("non_ice_file_without_non_ice", "1d",
@@ -364,9 +376,6 @@ case("field_format_without_field", "2d", [rep("[prd]", '[polarization]\nfield_fo
      'field_format = "xdr"', "polarization.field_format is set, but no magnetic field is read")
 
 # --- species (rules that need no model file)
-case("populations_file_without_old", "1d", [rep('{ file = "../../Atoms/C.atom" }',
-                                                '{ file = "../../Atoms/C.atom", populations_file = "x.out" }')],
-     'populations_file = "x.out"', "populations_file is read only with initial = \"old_populations\"")
 case("zero_radiation_passive", "1d", [rep('{ file = "../../Atoms/C.atom" }',
                                           '{ file = "../../Atoms/C.atom", initial = "zero_radiation" }')],
      'initial = "zero_radiation"', 'initial = "zero_radiation" is for active atoms only')
@@ -376,7 +385,7 @@ case("molecule_zero_radiation", "1d", [rep('{ file = "../../Molecules/H2.molecul
      'molecules have no "zero_radiation"')
 case("old_populations_without_file", "1d", [rep('{ file = "../../Atoms/C.atom" }',
                                                 '{ file = "../../Atoms/C.atom", initial = "old_populations" }')],
-     None, 'has initial = "old_populations" and no populations_file')
+     None, 'has initial = "old_populations" and the run names no restart.state_file')
 case("unknown_initial", "1d", [rep('{ file = "../../Atoms/C.atom" }',
                                    '{ file = "../../Atoms/C.atom", initial = "cold" }')],
      'initial = "cold"', 'species.atoms[2].initial = "cold" is not one of')

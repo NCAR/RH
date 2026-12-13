@@ -26,7 +26,7 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import scratch, tomlcases
+from rhtest import h5cmp, scratch, tomlcases
 from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.run import EXIT_FATAL, RAN, copy_dir, execute
@@ -115,7 +115,7 @@ REUSE = ('file = "background.dat"\n', 'file = "background.dat"\nreuse = true\n')
 def reuse(name, *pairs, mutate=None, src=None):
     d = copy_dir(work, name, src or d1)
     for f in os.listdir(d):
-        if f.startswith("spectrum") or f in ("J.dat", "stats.toml"):
+        if f in ("result.h5", "state.h5", "diagnostics.h5", "stats.toml"):
             os.remove(os.path.join(d, f))
     text = open(os.path.join(d, "run.toml")).read()
     for old, new in (REUSE,) + pairs:
@@ -130,16 +130,16 @@ def reuse(name, *pairs, mutate=None, src=None):
 
 def refused(label, d, r, needle):
     out = squash(r.stdout)
-    ck.check(r.returncode == EXIT_FATAL and needle in out and not os.path.exists(os.path.join(d, "spectrum.out")),
+    ck.check(r.returncode == EXIT_FATAL and needle in out and not os.path.exists(os.path.join(d, "result.h5")),
              f"reuse {label}: status 70 and {needle!r}", f"(status {r.returncode})\n{r.tail(8)}")
 
 
 before = raw(d1)
 d, r = reuse("reuse_same")
-ck.check(r.returncode in RAN and os.path.exists(os.path.join(d, "spectrum.out")), "reuse of its own file: the run works",
+ck.check(r.returncode in RAN and os.path.exists(os.path.join(d, "result.h5")), "reuse of its own file: the run works",
          f"(status {r.returncode})\n{r.tail(10)}")
 ck.check(raw(d) == before, "reuse of its own file: background.dat is not rewritten")
-ck.check(raw(d, "spectrum.out") == raw(d1, "spectrum.out"), "reuse of its own file: the spectrum is that of the run before")
+ck.check(h5cmp.same(os.path.join(d, "result.h5"), os.path.join(d1, "result.h5")), "reuse of its own file: the spectrum is that of the run before")
 
 
 src_atmos = os.path.join(work.src, "Atmos", "FALC_82.atmos")
