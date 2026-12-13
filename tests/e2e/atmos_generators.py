@@ -347,6 +347,13 @@ ck.value("maxwell_avg: constant Q, linear part up to E = 0.6 Ryd, the rest by Ga
 Qe = Q0 * E0 / E
 ck.value("maxwell_avg: Q = Q0 E0 / E gives gi kT/Ryd u0 Q0 (the integral of exp(u0 - u))", abs(G.maxwell_avg(gi, T, E0, E0, E, Qe) / (gi * KB * T / RY * u0 * Q0) - 1.0), 1e-2)
 
+# the spline beyond the table: maxwell_avg holds the end values (splineEval of the RH C code), _int_tabulated never leaves it
+xs_, ys_ = np.array([0.0, 1.0, 2.5, 3.0]), np.array([1.0, 3.0, 2.0, 5.0])
+ck.check(np.array_equal(G.natural_spline(xs_, ys_, np.array([-1.0, 4.0]), extrapolate="constant"), np.array([1.0, 5.0])),
+         "natural_spline: extrapolate='constant' holds the end values")
+ck.value("natural_spline: interior equals the linear-extrapolation variant", float(np.max(np.abs(
+    G.natural_spline(xs_, ys_, np.linspace(0, 3, 31), extrapolate="constant") - G.natural_spline(xs_, ys_, np.linspace(0, 3, 31))))), 0.0)
+
 # --- 4. The C readers accept the files ------------------------------------------------------------------------------------------
 G_KEYWORDS = [("SOLVER", "FIXED_POINT"), ("NG_ORDER", "0"), ("PRD_NG_ORDER", "0"), ("PRD_ITER_LIMIT", "0"),
               ("STOKES_MODE", "NO_STOKES"), ("STOKES_INPUT", "none"), ("PRD_N_MAX_ITER", "0"), ("PRD_ANGLE_DEP", "PRD_ANGLE_AVER"),

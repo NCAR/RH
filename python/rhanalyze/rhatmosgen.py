@@ -484,9 +484,10 @@ def rotflux(wave, spectrum, xmu, wmu, v_rot, Nphi=21):
 
 # --- Maxwellian average of collision cross sections ----------------------------------------------------------------
 
-def natural_spline(x, y, xnew):
-    """The natural cubic spline (second derivative zero at both ends) through (x, y), x increasing, at xnew;
-    linear beyond the ends with the slope of the end."""
+def natural_spline(x, y, xnew, extrapolate="linear"):
+    """The natural cubic spline (second derivative zero at both ends) through (x, y), x increasing, at xnew.
+    Beyond the ends: extrapolate="linear" continues with the slope of the end, "constant" holds the end values
+    (as splineEval in the RH C code, upstream spline.c)."""
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     xnew = np.asarray(xnew, dtype=float)
@@ -515,6 +516,10 @@ def natural_spline(x, y, xnew):
     val = (m[i] * t**3 + m[i + 1] * u**3) / (6.0 * hi) + (y[i] / hi - m[i] * hi / 6.0) * t + (y[i + 1] / hi - m[i + 1] * hi / 6.0) * u
     lo = xnew < x[0]
     up = xnew > x[-1]
+    if extrapolate == "constant":
+        return np.where(lo, y[0], np.where(up, y[-1], val))
+    if extrapolate != "linear":
+        raise ValueError("extrapolate must be 'linear' or 'constant', not %r" % (extrapolate,))
     if np.any(lo):
         slope = (y[1] - y[0]) / h[0] - h[0] * (2.0 * m[0] + m[1]) / 6.0
         val = np.where(lo, y[0] + slope * (xnew - x[0]), val)
@@ -542,13 +547,16 @@ def maxwell_avg(gi, T, E0, Elin, E, Q, verbose=False):
     the cross sections Q(E) (in pi a_0^2, E in Rydberg, increasing, the threshold energy E0), times gi kT / Ryd:
     the part of the table up to the energy Elin (u = E / kT <= ulin) by the integral of u Q exp(u0 - u) as
     INT_TABULATED does it (spline resampling and Boole's rule), the rest, from the last point of that part, by
-    8-point Gauss-Laguerre quadrature (numpy's nodes) on a cubic spline of Q in u (linear extrapolation). Returns
+    8-point Gauss-Laguerre quadrature (numpy's nodes) on a natural cubic spline of Q in u (end values held beyond the
+    table). Returns
     the value (verbose=True prints the two parts, Ohm_lin and Ohm_Lag; the IDL always did). Replaces maxwell_avg.pro.
 
-    WARNING, the spline is a guess. maxwell_avg.pro calls `huspline`, which was not available (it is not in idl/ and
-    the copy that was run is lost), so the natural cubic spline (second derivative zero at both ends) used here is an
-    assumption: testspline.pro calls huspline(x, y, YP0=, YPN=) like the `spline` of Numerical Recipes, whose default is
-    natural. The result depends on the interpolant when the table is coarse: for a 12-point table of Q ~ 1/E up to
+    WARNING, the spline is a reconstruction. maxwell_avg.pro calls `huspline`, which was not available (it is not in
+    idl/ and the copy that was run is lost). Its call there, `huspline, x, y, xx, yy`, has the form of the RH C
+    routines splineCoef(N, x, y) + splineEval(N, xx, yy) by the same author (upstream spline.c): a natural cubic spline
+    (second derivative zero at both ends) that holds the end values beyond the table. That is what is used here; it is
+    still an assumption [unverified] (testspline.pro calls a function form, huspline(x, y, YP0=, YPN=), returning
+    second derivatives). The result depends on the interpolant when the table is coarse: for a 12-point table of Q ~ 1/E up to
     4 Ryd, linear / not-a-knot / PCHIP interpolation instead of the natural spline move the result by +1.4% / -2.1% /
     -1.1% at 6000 K, and by up to +25% at 20000 K with Elin = 1; for dense tables the differences are <= 0.3%.
     Use a table that resolves Q(E) well, or check against the result with another interpolant.
@@ -584,7 +592,7 @@ def maxwell_avg(gi, T, E0, Elin, E, Q, verbose=False):
         ohm_lin = 0.0
 
     nodes, weights = np.polynomial.laguerre.laggauss(8)
-    q_lag = natural_spline(u, Q, uc + nodes)
+    q_lag = natural_spline(u, Q, uc + nodes, extrapolate="constant")
     ohm_lag = np.exp(u0 - uc) * np.sum((uc + nodes) * q_lag * weights)
     if verbose:
         print("Ohm_lin = {0}, Ohm_Lag = {1}".format(ohm_lin, ohm_lag))
