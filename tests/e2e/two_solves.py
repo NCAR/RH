@@ -85,7 +85,7 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          and the good set leave nothing (LeakSanitizer)
   itop  (Q-86) mode atmos with ATMOS_ITOP (the 1-D irradiation of the top, which no
          other test uses; a file longer than needed, as the parser accepts), compared with rh
-         with the same file, and a run with the boundary of the descriptor one ray too wide,
+         with the same file, and a run with the boundary of the descriptor one ray too narrow,
          which rhSetAtmos refuses (RH_E_INPUT with both sizes)
   warmsame  (Q-86) the same instance and atmosphere, run 2 started warm (rhInit(WARM): the
          populations of run 1's solve as departure coefficients, J kept): it converges
@@ -798,7 +798,7 @@ for mode in modes:
     if problem and len(ended) == 2:
         notes.append(f"log: {problem}")
     if mode == "itop":
-        # the irradiation of the top is part of the descriptor: one ray too wide is refused with both sizes
+        # the irradiation of the top is part of the descriptor: one ray too narrow is refused with both sizes
         # (the file of a run is longer than it needs, which the parser has always accepted)
         os.environ["RH_TWO_SOLVES_ITOP_PAD"] = "1"
         r2 = execute(a.twosolves, d)
