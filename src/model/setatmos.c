@@ -192,7 +192,7 @@ static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSe
 	RH_TRY(checkInput(rh, in));
 
 	stageTimer(rh, 2, STAGE_START, NULL);
-	atmosReaderInit(&reader);
+	memset(&reader, 0, sizeof(reader)); /* atmosReaderInit is rh_io's */
 	copyInput(rh, in, &ad, &bd);
 	status = gp->build_atmos(rh, &ad, &reader);
 	freeAtmosData(rh, &ad);
@@ -230,6 +230,8 @@ static void setAtmosEnter(RHState *rh, const RHSetAtmosParams *params)
 		   after a failed set) keeps the old; no keepForWarm drops it -- */
 
 	rh->solver->atmosReady = FALSE;
+	rh->solver->initDone   = FALSE;
+	rh->solver->solveDone  = FALSE;
 	if (params != NULL && params->keepForWarm) {
 		if (rh->solver->solutionValid) warmCapture(rh);
 	} else if (rh->solver->warm.captured && rh->solver->species.atoms != NULL) {
@@ -252,6 +254,7 @@ static rh_status setAtmosLeave(RHState *rh, rh_status status)
 
 rh_status rhSetAtmos(RHState *rh, const RHAtmosInput *in, const RHSetAtmosParams *params)
 {
+	ClearError(rh); /* every entry point starts without a recorded error (Q-87 a) */
 	if (in == NULL) return Fail(rh, RH_E_INPUT, "rhSetAtmos", "No atmosphere descriptor (a 2-D or 3-D atmosphere is set by rhSetAtmosFinish)");
 	if (rh->solver->gprog == NULL) return Fail(rh, RH_E_STATE, "rhSetAtmos", "No geometry is selected for the state (rhSelectGeometry)");
 	setAtmosEnter(rh, params);
@@ -260,6 +263,7 @@ rh_status rhSetAtmos(RHState *rh, const RHAtmosInput *in, const RHSetAtmosParams
 
 rh_status rhSetAtmosFinish(RHState *rh, const RHSetAtmosParams *params, RHBoundaryHook boundary, void *data)
 {
+	ClearError(rh);
 	if (params != NULL && params->keepForWarm)
 		return Fail(rh, RH_E_INPUT, "rhSetAtmosFinish",
 					"keepForWarm is not available for a 2-D or 3-D atmosphere (a warm start is implemented for 1-D only)");
@@ -275,12 +279,17 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 {
 	const char routineName[] = "rhInit";
 
+	ClearError(rh);
 	if (!rh->solver->atmosReady) return noAtmosphere(rh, routineName);
+	rh->solver->initDone      = FALSE; /* set when the start succeeds */
+	rh->solver->solveDone     = FALSE;
 	rh->solver->solutionValid = FALSE; /* the populations are about to be remade: no b may be taken from them until a solve completes */
 	switch (mode) {
 	case RH_INIT_COLD:
 		RH_TRY(initSolution(rh));
-		return initScatter(rh);
+		RH_TRY(initScatter(rh));
+		rh->solver->initDone = TRUE;
+		return RH_OK;
 	case RH_INIT_WARM:
 		if (!rh->solver->warm.captured)
 			return Fail(rh, RH_E_STATE, routineName,
@@ -294,7 +303,9 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 		if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
 			return Fail(rh, RH_E_STATE, routineName,
 						"A warm start with PRD_ANGLE_DEP is not implemented: the Imu of the earlier solve is not kept");
-		return initSolutionWarm(rh);
+		RH_TRY(initSolutionWarm(rh));
+		rh->solver->initDone = TRUE;
+		return RH_OK;
 	}
 	return Fail(rh, RH_E_INPUT, routineName, "Unknown initialization mode %d", (int) mode);
 }
@@ -304,7 +315,17 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 
 rh_status rhSolve(RHState *rh, const RHSolveParams *params)
 {
-	if (!rh->solver->atmosReady) return noAtmosphere(rh, "rhSolve");
+	const char routineName[] = "rhSolve";
+
+	ClearError(rh);
+	if (params == NULL) return Fail(rh, RH_E_INPUT, routineName, "No solve parameters (NULL)");
+	if (!rh->solver->atmosReady) return noAtmosphere(rh, routineName);
+	if (!rh->solver->initDone)
+		return Fail(rh, RH_E_STATE, routineName, "The solution is not initialized: rhInit has not succeeded since the last rhSetAtmos");
+	if (rh->solver->solveDone)
+		return Fail(rh, RH_E_STATE, routineName,
+					"A second rhSolve needs rhInit first: a solve cannot be resumed (the iteration frees what it needs to go on)");
+	rh->solver->solveDone     = TRUE;
 	rh->solver->solutionValid = FALSE; /* TRUE only when the iterations complete */
 	RH_TRY(Iterate(rh, params->NmaxIter, params->iterLimit));
 	rh->solver->solutionValid = TRUE;
@@ -320,7 +341,13 @@ rh_status rhSynthesize(RHState *rh, const RHSynthRequest *req)
 	int                    niter = 0;
 	double                 deltaJ;
 
-	if (!rh->solver->atmosReady) return noAtmosphere(rh, "rhSynthesize");
+	const char routineName[] = "rhSynthesize";
+
+	ClearError(rh);
+	if (req == NULL) return Fail(rh, RH_E_INPUT, routineName, "No synthesis request (NULL)");
+	if (!rh->solver->atmosReady) return noAtmosphere(rh, routineName);
+	if (!rh->solver->initDone)
+		return Fail(rh, RH_E_STATE, routineName, "The solution is not initialized: rhInit has not succeeded since the last rhSetAtmos");
 
 	/* --- If appropriate final solution(s) should be polarized -- ---- */
 

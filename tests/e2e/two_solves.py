@@ -567,7 +567,8 @@ def warm_rules(mode, d):
     for k in env:
         os.environ.pop(k, None)
     lines = r.stdout.split("\n")
-    expected = [("nothing captured", "RH_E_STATE"), ("refused set with keepForWarm", "RH_E_DATA"),
+    expected = [("nothing captured", "RH_E_STATE"), ("solve without init", "RH_E_STATE"),
+                ("synthesize without init", "RH_E_STATE"), ("second solve", "RH_E_STATE"), ("refused set with keepForWarm", "RH_E_DATA"),
                 ("warm after a refused set and a retry", "RH_OK"), ("after a set without keepForWarm", "RH_E_STATE"),
                 ("other number of depth points", "RH_E_STATE")]
     notes = []

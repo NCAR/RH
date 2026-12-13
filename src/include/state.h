@@ -188,6 +188,14 @@ typedef struct {
 		   molecules hold them, and for how many depth points -- ------ */
 
 	bool_t atmosReady, atmosFailed, solutionValid;
+
+	/* --- The order of the calls (Q-87 a): initDone, a successful rhInit
+		   since the last rhSetAtmos (rhSolve and rhSynthesize refuse
+		   without it); solveDone, rhSolve has been called since the last
+		   rhInit (a second one is refused: Iterate frees Gamma and the
+		   solve cannot be resumed) -- ------------------------------ */
+
+	bool_t initDone, solveDone;
 	struct {
 		bool_t captured;
 		int    Nspace;

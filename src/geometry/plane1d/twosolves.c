@@ -829,7 +829,19 @@ static void warmRules(RHState *rh)
 	ExitOnError(rh, setWith(rh, atmos1, stokes1, FALSE));
 	expectStatus(rh, "nothing captured", rhInit(rh, RH_INIT_WARM), RH_E_STATE, "none was kept");
 
+	/* --- The order of the calls (Q-87 a): the refused warm start left no
+		   initialization, so rhSolve and rhSynthesize are refused; after
+		   a solve, a second rhSolve is refused until the next rhInit -- */
+
+	{
+		RHSynthRequest synth = {.stokes_full = FALSE};
+
+		expectStatus(rh, "solve without init", rhSolve(rh, &solve), RH_E_STATE, "rhInit");
+		expectStatus(rh, "synthesize without init", rhSynthesize(rh, &synth), RH_E_STATE, "rhInit");
+	}
+
 	coldSolve(rh);
+	expectStatus(rh, "second solve", rhSolve(rh, &solve), RH_E_STATE, "second rhSolve");
 	snapshotB(rh);
 	ExitOnError(rh, setWith(rh, getenv("RH_TWO_SOLVES_ATMOS"), getenv("RH_TWO_SOLVES_STOKES"), TRUE));
 	expectStatus(rh, "refused set with keepForWarm", setWith(rh, getenv("RH_TWO_SOLVES_REFUSED"), getenv("RH_TWO_SOLVES_REFUSED_STOKES"), TRUE),
