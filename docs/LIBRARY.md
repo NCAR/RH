@@ -606,7 +606,7 @@ so far has been local and has changed a format: the format ints of
 `brs.out` (M-1), its layout record (B-111). A reused or restarted file
 that was computed on another wavelength grid or atmosphere of the same
 size is accepted silently (B-113). Readers break on every such change
-(the IDL readers are deprecated; `rhanalyze` needs work anyway).
+(the IDL readers were retired with `idl/` in Q-102; `rhanalyze` needs work anyway).
 
 **How (proposed, decided in phase 6).**
 - **One container format** for every file `rh` writes or reads back:
@@ -663,7 +663,8 @@ size is accepted silently (B-113). Readers break on every such change
   `rhanalyze.rhout` reads the HDF5 files into the objects it builds from the
   XDR files, `format='auto'` choosing by the presence of `result.h5`; the XDR
   readers stay while keyword runs exist, see `docs/OUTPUT.md`); the IDL readers
-  are retired, not ported. The regression harness compares values through
+  are retired, not ported (Q-102 ported the input generators and two utilities to
+  `rhanalyze` and deleted `idl/`). The regression harness compares values through
   the reader (exactly, or at a tolerance), not bytes, once the formats
   change.
 - **Byte identity:** phase 5 keeps today's XDR files byte for byte; the
@@ -872,7 +873,7 @@ src/
     cart2d/    rhsc2d/
     cart3d/    rhsc3d/
     sphere/    rhsphere/ (retired in phase 1, Q-43)
-tools/, tests/, docs/, python/, idl/   unchanged
+tools/, tests/, docs/, python/             unchanged (idl/ deleted, Q-102)
 Atoms/, Molecules/, Atmos/             unchanged until runs are self-contained
 ```
 
@@ -1249,7 +1250,7 @@ on review (user, 2026-11-24).
    solvers, from phase 4; reference counting of tables and models, if
    wanted, with the API of phase 6.
 6. *Settled 2026-12-02:* XDR through phase 5 (byte-identical files, read
-   by `rhanalyze` and the IDL procedures); an HDF5 writer and the
+   by `rhanalyze`; the IDL procedures were deleted in Q-102); an HDF5 writer and the
    checkpoint format are decided in phase 6. *Widened 2026-12-08:* the phase-6
    decision covers every file (outputs, store files, checkpoints) and
    makes them self-describing, versioned and recorded with their
