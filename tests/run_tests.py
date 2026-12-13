@@ -1209,8 +1209,9 @@ class Suite:
 
     @staticmethod
     def co_restart(d, copy=True):
-        """The restart starts the active CO from the populations of the first run. The run rewrites
-        the file it reads from (the molecule has one name for both), so it reads a copy. A TOML run
+        """The restart starts the active CO from the populations of the first run, which it reads from
+        a copy under another name (pops_mol_in.CO.out). A binary from before B-131 writes its result to
+        that file (the molecule had one name for both), one from after it to pops_mol.CO.out. A TOML run
         (copy=False) reads them from state.h5, which it may rewrite itself (Q-100)"""
         if copy:
             shutil.copy(os.path.join(d, "pops_mol.CO.out"), os.path.join(d, "pops_mol_in.CO.out"))
@@ -1246,13 +1247,25 @@ class Suite:
                                                scratch.read_brs(os.path.join(dirs["base"], "brs.out"))["Nspace"])
                     if "@CO_RESTART" in extra:
                         self.co_restart(d, copy=not toml_run)
+                first_pops = None
+                if restart and "@CO_RESTART" in extra and not toml_run:
+                    with open(os.path.join(d, "pops_mol.CO.out"), "rb") as f:
+                        first_pops = f.read()
                 rc = self.execute(bin_dir, geom)
                 if imu_copied:
                     os.remove(imu_copied)
                 if restart and "@CO_RESTART" in extra and run.completed(rc) and not toml_run:
-                    # the restart wrote its populations to the file it read (the name of the molecule's
-                    # line in molecules.input): the standard name holds the first run's until it is copied
-                    shutil.copy(os.path.join(d, "pops_mol_in.CO.out"), os.path.join(d, "pops_mol.CO.out"))
+                    # A binary from before B-131 wrote the restart's populations to the file it read (the
+                    # name in molecules.input) and left pops_mol.CO.out as the first run's: move them there,
+                    # and give the input file back its first-run contents. Since B-131 the restart writes
+                    # pops_mol.CO.out itself and leaves the input alone: nothing to do. Either way, in =
+                    # first run, out = restart
+                    with open(os.path.join(d, "pops_mol.CO.out"), "rb") as f:
+                        wrote_out = f.read() != first_pops
+                    if not wrote_out:
+                        shutil.copy(os.path.join(d, "pops_mol_in.CO.out"), os.path.join(d, "pops_mol.CO.out"))
+                        with open(os.path.join(d, "pops_mol_in.CO.out"), "wb") as f:
+                            f.write(first_pops)
                 why = self.problem()
                 if not run.completed(rc) or why:
                     self.record("FAIL" if label == "cand" else "SKIP", "%s %s %s" % (cid, label, what),
