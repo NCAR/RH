@@ -66,7 +66,9 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 		   S-10) or inexact Newton on
 		   G(x) - x (NEWTON_KRYLOV; see solver.c) --                                   -------------- */
 
+	memset(&rh->solver->outer.info, 0, sizeof(rh->solver->outer.info)); /* NOT_RUN until a solver writes it */
 	if (NmaxIter <= 0) {
+		solveInfoSet(rh, SOLVE_LIMIT, 0, 0.0);
 		workPhase(rh, WORK_FINAL);
 		return RH_OK;
 	}
@@ -91,6 +93,7 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 		status = iterateNg(rh, NmaxIter, iterLimit);
 		break;
 	}
+	rh->solver->outer.info.seconds = wallClock() - t_start;
 	if (status != RH_OK) return status;
 
 	workAdd(rh, WORK_ITERATION, wallClock() - t_start);
@@ -267,6 +270,9 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 		   N_MAX_ITER still writes its output, so make it clear that
 		   this output is not a converged solution --   -------------- */
 
+	solveInfoSet(rh, converged ? SOLVE_CONVERGED : stopped ? SOLVE_STOPPED
+														   : SOLVE_LIMIT,
+				 converged ? niter : niter - 1, dpopsmax);
 	if (converged) {
 		Message(rh, "\n -- Converged in %d iterations: max change"
 					" %.4E < ITER_LIMIT = %.4E\n",
@@ -285,6 +291,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 	}
 
 cleanup:
+	solveInfoEnd(rh, status, niter - 1, dpopsmax);
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];
 		freeMatrixClear(rh, (void ***) &atomState(rh, atom)->Gamma);

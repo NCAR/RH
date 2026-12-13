@@ -196,7 +196,7 @@ from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
 MODES = ("fresh", "freshmem", "shared", "sharedmol", "sharedrev", "lines", "solve", "restart", "atmos", "other", "grow", "iterate", "approx",
-         "threads", "background", "refuse", "refusethenother", "warmsame", "warmt", "warmcold", "warmrules", "itop")
+         "threads", "background", "refuse", "refusethenother", "warmsame", "warmt", "warmcold", "warmrules", "itop", "solveinfo")
 # Variants: the driver's mode, the keywords of the run directory and of its
 # references, and the references of run 1 and run 2
 VARIANTS = {
@@ -211,6 +211,9 @@ VARIANTS = {
     "refusethenother": ("refusethenother", "ref", "other"),
     "itop": ("atmos", "itop", "itop"),
 }
+SOLVEINFO = [("NG", [], "CONVERGED"), ("NG", [("N_MAX_ITER", "3")], "LIMIT"), ("FIXED_POINT", [("N_MAX_ITER", "3")], "LIMIT"),
+             ("NEWTON_KRYLOV", [], "CONVERGED"), ("NEWTON_KRYLOV", [("N_MAX_ITER", "3")], "LIMIT"),
+             ("ANDERSON", [("N_MAX_ITER", "3")], "LIMIT")]
 WARM_MODES = ("warmsame", "warmt", "warmcold", "warmrules")
 TIGHT = [("ITER_LIMIT", "1.0E-05"), ("N_MAX_ITER", "100")]   # warmt compares two converged solutions: a tight limit
 THREADS = [("N_THREADS", "2")]
@@ -483,6 +486,38 @@ def descriptor_notes(lines, n):
     return notes
 
 
+SOLVE_INFO = re.compile(r"^twosolves: run (\d+): solve info: outcome=(\w+) converged=(\d) niter=(\d+) change=(\S+) seconds=(\S+)")
+NOT_CONVERGED = re.compile(r"NOT CONVERGED after (\d+) iterations")
+NOT_CONVERGED_G = re.compile(r"NOT CONVERGED after \d+ G evaluations")
+CONVERGED_BASE = re.compile(r"Converged at base point (\d+)")
+
+
+def solve_info_notes(lines):
+    """The solve info that rhSolve leaves (Q-87 a: converged, niter, lastChange, outcome, seconds) against the log of
+    the same solve: one info line per 'Converged in N iterations' or 'NOT CONVERGED after N iterations', in
+    order, with the same N, the outcome CONVERGED or LIMIT, a positive change and a positive wall time."""
+    infos = [m.groups() for m in map(SOLVE_INFO.match, lines) if m]
+    logged = []
+    for l in lines:
+        m = CONVERGED.search(l) or CONVERGED_BASE.search(l)
+        if m:
+            logged.append(("CONVERGED", "1", int(m.group(1))))
+        m = NOT_CONVERGED.search(l)
+        if m:
+            logged.append(("LIMIT", "0", int(m.group(1))))
+        if NOT_CONVERGED_G.search(l):
+            logged.append(("LIMIT", "0", None))   # NEWTON_KRYLOV counts G evaluations, not iterations
+    notes = []
+    if len(infos) != len(logged):
+        return [f"{len(infos)} solve info lines, {len(logged)} solves in the log"]
+    for (run, outcome, conv, niter, change, seconds), (want, wantconv, wantn) in zip(infos, logged):
+        if (outcome, conv) != (want, wantconv) or (wantn is not None and int(niter) != wantn):
+            notes.append(f"run {run}: solve info {outcome} converged={conv} niter={niter}, the log says {want} after {wantn}")
+        if not float(change) > 0.0 or not float(seconds) > 0.0:
+            notes.append(f"run {run}: solve info change {change}, seconds {seconds}: not positive")
+    return notes
+
+
 def iterations(part):
     """The number of iterations in 'Converged in N iterations' of the log lines, None if there is no such line."""
     found = [int(m.group(1)) for m in map(CONVERGED.search, part or []) if m]
@@ -613,6 +648,7 @@ def warm_mode(mode, d0):
         if problem:
             notes.append(f"{name}: log: {problem}")
         notes.extend(descriptor_notes(lines, len(need)))
+        notes.extend(solve_info_notes(lines))
         if driver == "warm" or driver == "warmcold":
             notes.extend(warm_pops_notes(name, lines))
         if not any(re.match(r"^twosolves: run 2: warm start$", l) for l in lines) and driver != "other":
@@ -724,6 +760,22 @@ for mode in modes:
         continue
     if mode in WARM_MODES:
         warm_mode(mode, d)
+        continue
+    if mode == "solveinfo":
+        # the solve info (Q-87 a) of each of the four outer solvers, converged and at the iteration limit,
+        # against the log of the same solve; two runs each
+        notes, seen = [], []
+        for n, (solver, extra_keys, want) in enumerate(SOLVEINFO):
+            dd = run_dir(f"solveinfo{n}", [("SOLVER", solver)] + extra_keys)
+            os.environ["RH_TWO_SOLVES"] = "fresh"
+            r = execute(a.twosolves, dd)
+            lines = r.stdout.split("\n")
+            infos = [m.groups() for m in map(SOLVE_INFO.match, lines) if m]
+            if len(infos) != 2 or any(i[1] != want for i in infos):
+                notes.append(f"SOLVER = {solver} {extra_keys}: expected two solves ending {want}, info lines {[i[1] for i in infos]}")
+            notes += [f"SOLVER = {solver} {extra_keys}: {x}" for x in solve_info_notes(lines)]
+            seen.append(f"{solver}{' N_MAX_ITER=3' if extra_keys else ''}: " + "/".join(f"{i[3]}" for i in infos))
+        ck.report(not notes, "solveinfo: " + ("niter " + "; ".join(seen) if not notes else "\n    " + "\n    ".join(notes)), mode)
         continue
     if mode == "restart":
         old_populations(d, refs["ref"].dir)
@@ -876,6 +928,7 @@ for mode in modes:
             notes.append(f"a boundary of the wrong size was not refused with both sizes (status {r2.returncode}):\n      "
                          + "\n      ".join(excerpt(l2)))
     notes += descriptor_notes(lines, 3 if mode == "refusethenother" else 1 if mode in ("background", "solve", "restart") else 2)
+    notes += solve_info_notes(lines)
     if mode == "refusethenother":
         if not any(l.startswith("twosolves: refused: RH_E_DATA: ") and "has velocities" in l for l in lines):
             notes.append("the atmosphere with a velocity was not refused with RH_E_DATA")

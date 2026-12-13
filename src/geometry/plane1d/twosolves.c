@@ -166,6 +166,7 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "outputpath.h"
 #include "atmosread.h"
 #include "species.h"
+#include "solver.h"
 #include "setatmos.h"
 #include "atmosinput.h"
 #include "options.h"
@@ -587,6 +588,15 @@ static void solveAndWrite(RHState *rh, int run, enum RHInitMode initMode)
 	ExitOnError(rh, rhInit(rh, initMode));
 	if (initMode == RH_INIT_WARM) checkWarmPops(rh);
 	ExitOnError(rh, rhSolve(rh, &solve));
+	{
+		/* --- How the solve ended (Q-87 a), for the test to read against the log -- */
+
+		static const char *const outcome[] = {"NOT_RUN", "CONVERGED", "LIMIT", "STOPPED", "FAILED"};
+		const SolveInfo         *info      = &rh->solver->outer.info;
+
+		fprintf(stderr, "twosolves: run %d: solve info: outcome=%s converged=%d niter=%d change=%.4E seconds=%.3E\n", run,
+				outcome[info->outcome], (int) info->converged, info->niter, info->lastChange, info->seconds);
+	}
 	ExitOnError(rh, rhSynthesize(rh, &synth));
 	if (writersWanted()) {
 		ExitOnError(rh, writeInput(rh));

@@ -41,6 +41,38 @@ typedef struct {
 	void          *owner; /* the Atom or Molecule of a population or rho block */
 } StateBlock;
 
+/* --- How the last Iterate ended (Q-87 a), written by the four outer
+	   solvers (solveInfoSet, solveInfoEnd) and read by the caller after
+	   rhSolve: the outcome (CONVERGED: the change measure fell below
+	   ITER_LIMIT; LIMIT: N_MAX_ITER, or a zero N_MAX_ITER, was reached;
+	   STOPPED: the caller's stop request, at an iteration boundary or
+	   RH_E_STOPPED inside an iteration; FAILED: any other error status;
+	   NOT_RUN: Iterate has not been called), converged (the outcome is
+	   CONVERGED), niter (the iterations completed: the one that
+	   converged, else the last complete one; NEWTON_KRYLOV: the base
+	   point of the last measurement), lastChange (the change measure
+	   of the last iteration that measured one: the largest relative
+	   change of the populations, dpopsmax, in every solver; 0 before
+	   the first), and seconds (the wall time of Iterate, also when it
+	   fails). Reset at the start of Iterate -- -------------------- */
+
+enum SolveOutcome { SOLVE_NOT_RUN,
+					SOLVE_CONVERGED,
+					SOLVE_LIMIT,
+					SOLVE_STOPPED,
+					SOLVE_FAILED };
+
+typedef struct {
+	bool_t            converged;
+	int               niter;
+	double            lastChange;
+	double            seconds;
+	enum SolveOutcome outcome;
+} SolveInfo;
+
+void solveInfoSet(RHState *rh, enum SolveOutcome outcome, int niter, double lastChange);
+void solveInfoEnd(RHState *rh, rh_status status, int niter, double lastChange);
+
 #define RES_HIST_MAX 11 /* residuals kept for the contraction estimate (N-3) */
 
 typedef struct {
@@ -64,6 +96,8 @@ typedef struct {
 	long                  offJ;     /* offset of J in x */
 	double               *varScale; /* RELATIVE: fixed scale per entry of u */
 	enum solver_variables varKind;
+
+	SolveInfo info; /* how the last Iterate ended (above) */
 } SolverState;
 
 #define SOLVER_STATE_INIT {.offJ = -1, .varKind = VARIABLES_LOG}
