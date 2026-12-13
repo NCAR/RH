@@ -182,6 +182,7 @@ static void sumMolecule(Sum *h, const Molecule *molecule)
 
 	mix(h, molecule, sizeof(Molecule));
 	mixString(h, molecule->popsFile);
+	mixString(h, molecule->popsinFile);
 	mixString(h, molecule->configs);
 	mixArray(h, molecule->pt_index, molecule->Nelement, sizeof(int));
 	mixArray(h, molecule->pt_count, molecule->Nelement, sizeof(int));

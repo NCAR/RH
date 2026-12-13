@@ -267,7 +267,7 @@ typedef struct SpeciesState {
 } SpeciesState;
 
 struct Molecule {
-	char          ID[MOLECULE_ID_WIDTH + 1], *popsFile, *configs;
+	char          ID[MOLECULE_ID_WIDTH + 1], *popsFile, *popsinFile, *configs;
 	bool_t        active;
 	enum fit_type fit;
 	enum solution initial_solution;
