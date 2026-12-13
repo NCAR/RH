@@ -184,7 +184,7 @@ set(rh_physics background barklem broad chemequil cocollisions collision
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
 set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
-set(rh_model atmosmodel freerun getlambda options readonlysum rhstate sortlambda tables modelfiles)
+set(rh_model atmosmodel freerun getlambda modelbuild options readonlysum rhstate sortlambda tables modelfiles)
 set(rh_io_srcs abundance getline pops_xdr
   radrate_xdr readatom readj readmolecule readvalue xdrutil)
 
@@ -201,6 +201,8 @@ add_library(rh STATIC ${rh_sources})
 foreach(dir include runtime numerics physics transfer nlte model io)
   target_include_directories(rh PUBLIC ${RH_SRC}/${dir})
 endforeach()
+# geometryprogram.h: the core calls the geometry through its table (Q-87 a); no file symbols come with it
+target_include_directories(rh PUBLIC ${RH_SRC}/geometry)
 target_link_libraries(rh PUBLIC rh_options rh_xdr Threads::Threads)
 
 # sha256 (third_party/sha256, public domain): the keys of the scratch files

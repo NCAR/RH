@@ -62,6 +62,7 @@
 #include "outputpath.h"
 #include "atmosread.h"
 #include "setatmos.h"
+#include "modelbuild.h"
 #include "statsio.h"
 
 /* ------- begin -------------------------- rhFinishStats.c -------- */
@@ -194,8 +195,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		   rhSetAtmos does the rest -- ---------------------------- */
 
 	stageTimer(rh, 1, STAGE_START, NULL);
-	RH_TRY(gp->init_rays(rh));
-	RH_TRY(readAbundance(rh));
+	RH_TRY(rhModelBuildBegin(rh)); /* the rays and the abundances */
 	if (oneD) {
 		RH_TRY(rhParseAtmosInput(rh, ctx, input)); /* the file and the field, in the units of the file */
 		rhSetModelGridFlags(rh, input);            /* the model is built for this atmosphere */
@@ -206,10 +206,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	}
 
 	RH_TRY(rhReadPopsRestart(rh)); /* the files of OLD_POPULATIONS, read here, not by the core (Q-77) */
-	RH_TRY(readAtomicModels(rh));
-	RH_TRY(readMolecularModels(rh));
-	RH_TRY(SortLambda(rh));
-	RH_TRY(buildBackgroundLines(rh));
+	RH_TRY(rhModelBuildEnd(rh));   /* the atomic and molecular models, SortLambda, the lines of the background */
 	rhReadOnlyReport(rh, "built");
 	if (mode == RUN_MODE_RUN) RH_TRY(rhCheckH5Names(rh));      /* the HDF5 files against the other files (Q-99) */
 	if (mode == RUN_MODE_RUN) RH_TRY(rhCheckRayNames(rh, gp)); /* [[output.rays]], before the work (Q-80 b) */

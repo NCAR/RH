@@ -95,6 +95,7 @@
 struct Geometry;
 struct Grid;
 struct GeometryOps;
+struct GeometryProgram;
 
 /* --- The model (Q-68, part 2): what is built once from the options
 	   and the model files and does not depend on an atmosphere. The
@@ -154,7 +155,15 @@ typedef struct {
 
 typedef struct {
 	struct Geometry *geometry;
-	Radiation        radiation;
+
+	/* --- The geometry's side of the program (geometryprogram.h): set by
+		   rhSelectGeometry, called through by the model build and by
+		   rhSetAtmos and rhSynthesize (setatmos.h), which therefore need no
+		   argument for it. The core only stores it and calls through it;
+		   NULL until a geometry is selected -- ------------------------ */
+
+	const struct GeometryProgram *gprog;
+	Radiation                     radiation;
 
 	/* --- What a solve may change of what the options say (Q-85 a3: the
 		   options are read-only during a solve). Set from the options by
