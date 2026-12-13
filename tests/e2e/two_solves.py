@@ -83,6 +83,10 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          rhInit says so (RH_E_STATE), and the good atmosphere is then set and solved: run 2
          must be what mode other's run 2 is (files, log from the solve on), the refused
          and the good set leave nothing (LeakSanitizer)
+  itop  (Q-86) mode atmos with ATMOS_ITOP (the 1-D irradiation of the top, which no
+         other test uses; a file longer than needed, as the parser accepts), compared with rh
+         with the same file, and a run with the boundary of the descriptor one ray too wide,
+         which rhSetAtmos refuses (RH_E_INPUT with both sizes)
   warmsame  (Q-86) the same instance and atmosphere, run 2 started warm (rhInit(WARM): the
          populations of run 1's solve as departure coefficients, J kept): it converges
          in at most 2 iterations, to the populations and the spectrum of run 1 within the
@@ -185,7 +189,7 @@ from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
 MODES = ("fresh", "freshmem", "shared", "sharedmol", "sharedrev", "lines", "solve", "restart", "atmos", "other", "grow", "iterate", "approx",
-         "threads", "background", "refuse", "refusethenother", "warmsame", "warmt", "warmcold")
+         "threads", "background", "refuse", "refusethenother", "warmsame", "warmt", "warmcold", "itop")
 # Variants: the driver's mode, the keywords of the run directory and of its
 # references, and the references of run 1 and run 2
 VARIANTS = {
@@ -198,6 +202,7 @@ VARIANTS = {
     "approx": ("atmos", "approx", "approx"),
     "threads": ("atmos", "threads", "ref"),
     "refusethenother": ("refusethenother", "ref", "other"),
+    "itop": ("atmos", "itop", "itop"),
 }
 WARM_MODES = ("warmsame", "warmt", "warmcold")
 TIGHT = [("ITER_LIMIT", "1.0E-05"), ("N_MAX_ITER", "100")]   # warmt compares two converged solutions: a tight limit
@@ -205,6 +210,8 @@ THREADS = [("N_THREADS", "2")]
 MOLECULE = [("N_MAX_ITER", "1")]   # with an ACTIVE CO (below): the first iteration is enough
 CO_LINES = "../../Molecules/CO/vmax=3_Jmax=49_dv=1_26"
 ITERATE = [("SOLVE_NE", "ITERATION")]
+ITOP = [("ATMOS_ITOP", "itop.dat")]
+ITOP_VALUE, ITOP_DOUBLES = 5.0e-9, 100000   # a constant irradiation, in a file longer than any run needs
 APPROX = [("PRD_ANGLE_DEP", "PRD_ANGLE_APPROX")]
 REFUSALS = (("moving", "has velocities, but the model was built for a static atmosphere"),
             ("nofield", "has no magnetic field, but the model was built with one"))
@@ -289,6 +296,9 @@ def run_dir(name, extra=(), molecule=False):
         active_co(d)
     with open(os.path.join(d, "kurucz.input"), "w") as f:
         f.write(f"  {KURUCZ}\n")
+    if "ATMOS_ITOP" in keys:
+        with open(os.path.join(d, "itop.dat"), "wb") as f:   # XDR doubles; the parser reads Nspect x Nrays of them
+            f.write(struct.pack(f">{ITOP_DOUBLES}d", *([ITOP_VALUE] * ITOP_DOUBLES)))
     return d
 
 
@@ -611,6 +621,8 @@ if "iterate" in modes:
     refs["iterate"] = Reference("ref_iterate", ITERATE)
 if "approx" in modes:
     refs["approx"] = Reference("ref_approx", APPROX)
+if "itop" in modes:
+    refs["itop"] = Reference("ref_itop", ITOP)
 
 if "sharedmol" in modes or "sharedrev" in modes:
     refs["mol"] = Reference("ref_mol", MOLECULE, molecule=True)
@@ -618,7 +630,7 @@ if "sharedmol" in modes or "sharedrev" in modes:
 for mode in modes:
     driver, first, second = VARIANTS.get(mode, (mode, "ref", "other" if mode == "other" else "ref"))
     extra = {"mol": MOLECULE, "low": OTHER_KEYWORDS, "iterate": ITERATE, "approx": APPROX,
-             "threads": THREADS}.get(first, [])
+             "threads": THREADS, "itop": ITOP}.get(first, [])
     d = run_dir(mode, extra, molecule=first == "mol")
     if mode == "lines":
         os.environ["RH_TWO_SOLVES"] = "lines"
@@ -785,6 +797,16 @@ for mode in modes:
     problem = log_problem(os.path.join(d, "out.log"))
     if problem and len(ended) == 2:
         notes.append(f"log: {problem}")
+    if mode == "itop":
+        # the irradiation of the top is part of the descriptor: one ray too wide is refused with both sizes
+        # (the file of a run is longer than it needs, which the parser has always accepted)
+        os.environ["RH_TWO_SOLVES_ITOP_PAD"] = "1"
+        r2 = execute(a.twosolves, d)
+        os.environ.pop("RH_TWO_SOLVES_ITOP_PAD")
+        l2 = r2.stdout.split("\n")
+        if r2.returncode != 70 or not any(re.search(r"boundary radiation has \d+ wavelengths and \d+ rays, the model has \d+ and \d+", l) for l in l2):
+            notes.append(f"a boundary of the wrong size was not refused with both sizes (status {r2.returncode}):\n      "
+                         + "\n      ".join(excerpt(l2)))
     notes += descriptor_notes(lines, 3 if mode == "refusethenother" else 1 if mode == "background" else 2)
     if mode == "refusethenother":
         if not any(l.startswith("twosolves: refused: RH_E_DATA: ") and "has velocities" in l for l in lines):

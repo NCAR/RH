@@ -63,6 +63,9 @@
 			  atmosphere (RH_E_STATE), then rhSetAtmos sets the good one
 			  and run 2 is solved
 
+	   The environment variable RH_TWO_SOLVES_ITOP_PAD makes the descriptor's boundary
+	   radiation one ray too wide: rhSetAtmos must refuse it (RH_E_INPUT, both sizes).
+
 	   Every rhSetAtmos is checksummed on its descriptor: the caller's
 	   arrays are never written ("descriptor unchanged by rhSetAtmos").
 
@@ -428,6 +431,7 @@ static rh_status setAtmosphereStatus(RHState *rh)
 
 	status = rhParseBoundaryInput(rh, &input);
 	if (status != RH_OK) return status;
+	if (getenv("RH_TWO_SOLVES_ITOP_PAD") != NULL && input.Itop != NULL) input.NraysItop++; /* a boundary of the wrong size (tests/e2e/two_solves.py, mode itop) */
 	before = descriptorChecksum(&input);
 	status = rhSetAtmos(rh, gp, &reader, &input, &params);
 	after  = descriptorChecksum(&input);
