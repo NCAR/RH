@@ -117,7 +117,33 @@ static rh_status freshSolve(RHState *rh, bool_t warm)
 	RH_TRY(restoreStokesMode(rh));
 	freeOpacityPool(rh);
 	threadSlots(rh);
-	if (warm) return RH_OK;
+	if (warm) {
+		/* --- Kept: J, J20 and the PRD rho (the starting point). Reset: the
+			   acceleration history of the solve before, which belongs to
+			   other populations: the PRD Ng history, and the background
+			   scattering's memory (every wavelength iterates again on the
+			   first sweep, no wavelength is on the linear fallback) -- */
+
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+			atom = rh->model->activeatoms[nact];
+			for (kr = 0; kr < atom->Nline; kr++) {
+				line = &atom->line[kr];
+				if (!line->PRD) continue;
+				ls = lineState(rh, line);
+				if (ls->Ng_prd != NULL) {
+					NgFree(rh, ls->Ng_prd);
+					ls->Ng_prd = NULL;
+				}
+			}
+		}
+		if (rh->solver->bgscatter.pending != NULL) {
+			memset(rh->solver->bgscatter.pending, 1, rh->model->spectrum.Nspect);
+			memset(rh->solver->bgscatter.kappa, 0, rh->model->spectrum.Nspect * sizeof(float));
+		}
+		if (rh->solver->bgscatter.linear != NULL) memset(rh->solver->bgscatter.linear, 0, rh->model->spectrum.Nspect);
+		rh->solver->bgscatter.Nlinear = 0;
+		return RH_OK;
+	}
 
 	/* --- Counters and notes of the run --          -------------- */
 

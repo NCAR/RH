@@ -185,7 +185,7 @@ static void dropAtmosphere(RHState *rh, const GeometryProgram *gp)
 {
 	rh->atmos->generation++;
 	freeAtmosphere(rh);
-	if (gp->free_geometry != NULL) gp->free_geometry(rh, rh->solver->geometry); /* the stencils, before the grid they point into */
+	if (gp->free_geometry != NULL && rh->solver->geometry != NULL) gp->free_geometry(rh, rh->solver->geometry); /* the stencils, before the grid they point into */
 	if (gp->free_grid != NULL) gp->free_grid(rh);
 }
 
@@ -269,12 +269,19 @@ rh_status rhSetAtmos(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 		   coefficients of the solve that is being replaced are kept
 		   first, before anything is freed, if there was one -- ------- */
 
+	if (in == NULL && params != NULL && params->keepForWarm)
+		return Fail(rh, RH_E_INPUT, "rhSetAtmos",
+					"keepForWarm is not available for a 2-D or 3-D atmosphere (a warm start is implemented for 1-D only)");
+
+	/* --- b is from the last completed solve: keepForWarm with a
+		   completed solve replaces it; keepForWarm without one (a retry
+		   after a failed set) keeps the old; no keepForWarm drops it -- */
+
 	rh->solver->atmosReady = FALSE;
-	if (rh->solver->solutionValid) {
-		if (in != NULL && params != NULL && params->keepForWarm)
-			warmCapture(rh);
-		else if (rh->solver->warm.captured && rh->solver->species.atoms != NULL)
-			warmRelease(rh);
+	if (params != NULL && params->keepForWarm) {
+		if (rh->solver->solutionValid) warmCapture(rh);
+	} else if (rh->solver->warm.captured && rh->solver->species.atoms != NULL) {
+		warmRelease(rh);
 	}
 	rh->solver->solutionValid = FALSE;
 
@@ -297,6 +304,7 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 	const char routineName[] = "rhInit";
 
 	if (!rh->solver->atmosReady) return noAtmosphere(rh, routineName);
+	rh->solver->solutionValid = FALSE; /* the populations are about to be remade: no b may be taken from them until a solve completes */
 	switch (mode) {
 	case RH_INIT_COLD:
 		RH_TRY(initSolution(rh));
@@ -325,6 +333,7 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 rh_status rhSolve(RHState *rh, const RHSolveParams *params)
 {
 	if (!rh->solver->atmosReady) return noAtmosphere(rh, "rhSolve");
+	rh->solver->solutionValid = FALSE; /* TRUE only when the iterations complete */
 	RH_TRY(Iterate(rh, params->NmaxIter, params->iterLimit));
 	rh->solver->solutionValid = TRUE;
 	return RH_OK;

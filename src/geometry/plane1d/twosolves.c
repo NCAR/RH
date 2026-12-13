@@ -57,6 +57,10 @@
 			  they are set, else that of run 1
 	   warmcold  warm, and then a run 3 that sets the atmosphere of run 1
 			  again and starts cold: it must be what run 1 was
+	   warmrules  the rules of b: warm start refused with nothing kept, b kept over a
+			  refused set, released by a set without keepForWarm, Nspace checked
+			  (RH_TWO_SOLVES_ATMOS/_STOKES: T x 1.01; _REFUSED*: the moving one;
+			  _OTHER, _OTHER_STOKES: another number of depth points)
 	   refusethenother  as other, after an atmosphere that the model was
 			  not built for (RH_TWO_SOLVES_REFUSED, _REFUSED_STOKES) was
 			  refused by rhSetAtmos: rhInit says that the state has no
@@ -121,6 +125,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -371,6 +376,7 @@ static void readAtmosphere(RHState *rh)
 
 static RHAtmosInput input;
 static bool_t       keepForWarm = FALSE;
+#define MAX_ACTIVE_ATOMS_SNAP 8
 
 static unsigned long long fnv(unsigned long long h, const void *p, size_t n)
 {
@@ -487,6 +493,73 @@ static bool_t writersWanted(void)
 }
 /* ------- end ---------------------------- writersWanted.c -------- */
 
+/* ------- begin -------------------------- warmCheck.c ------------- */
+
+/* --- The departure coefficients of the last solve, taken here from its
+	   populations (n/nstar of the active atoms, 1 where nstar is not
+	   positive), independently of the library's capture; and the check
+	   that rhInit(RH_INIT_WARM) made n = b nstar(new) renormalised at each
+	   depth to the total (tests/e2e/two_solves.py, mode warm*): the
+	   deviation from that, and from the same with b = 1, which must be
+	   large for the check to tell a lost b from a kept one -- ------- */
+
+static double *bSnap[MAX_ACTIVE_ATOMS_SNAP];
+
+static void snapshotB(RHState *rh)
+{
+	register int nact, i, k;
+
+	for (nact = 0; nact < rh->model->Nactiveatom && nact < MAX_ACTIVE_ATOMS_SNAP; nact++) {
+		const Atom *atom = rh->model->activeatoms[nact];
+		AtomState  *ast  = atomState(rh, atom);
+		int         Ns   = rh->atmos->Nspace;
+
+		free(bSnap[nact]);
+		bSnap[nact] = (double *) malloc((size_t) atom->Nlevel * (size_t) Ns * sizeof(double));
+		for (i = 0; i < atom->Nlevel; i++)
+			for (k = 0; k < Ns; k++) bSnap[nact][i * Ns + k] = (ast->nstar[i][k] > 0.0) ? ast->n[i][k] / ast->nstar[i][k] : 1.0;
+	}
+}
+
+static void checkWarmPops(RHState *rh)
+{
+	register int nact, i, k;
+
+	double devB = 0.0, devLTE = 0.0, maxB1 = 0.0;
+
+	for (nact = 0; nact < rh->model->Nactiveatom && nact < MAX_ACTIVE_ATOMS_SNAP; nact++) {
+		const Atom *atom = rh->model->activeatoms[nact];
+		AtomState  *ast  = atomState(rh, atom);
+		int         Ns   = rh->atmos->Nspace;
+
+		for (k = 0; k < Ns; k++) {
+			double sumB = 0.0, sumL = 0.0, sumstar = 0.0, scaleB, scaleL, tot;
+
+			for (i = 0; i < atom->Nlevel; i++) {
+				sumB += bSnap[nact][i * Ns + k] * ast->nstar[i][k];
+				sumL += ast->nstar[i][k];
+				sumstar += ast->nstar[i][k];
+			}
+			tot    = (ast->ntotal != NULL) ? ast->ntotal[k] : sumstar;
+			scaleB = tot / sumB;
+			scaleL = tot / sumL;
+			for (i = 0; i < atom->Nlevel; i++) {
+				double expB = bSnap[nact][i * Ns + k] * ast->nstar[i][k] * scaleB;
+				double expL = ast->nstar[i][k] * scaleL;
+				double d1   = fabs(ast->n[i][k] - expB) / expB;
+				double d2   = fabs(ast->n[i][k] - expL) / expL;
+
+				if (d1 > devB) devB = d1;
+				if (d2 > devLTE) devLTE = d2;
+				if (fabs(bSnap[nact][i * Ns + k] - 1.0) > maxB1) maxB1 = fabs(bSnap[nact][i * Ns + k] - 1.0);
+			}
+		}
+	}
+	fprintf(stderr, "twosolves: warm start populations: deviation from b nstar(new) renormalised %.3e, from nstar(new) renormalised (b = 1) %.3e, max |b - 1| %.3e\n",
+			devB, devLTE, maxB1);
+}
+/* ------- end ---------------------------- warmCheck.c ------------- */
+
 /* ------- begin -------------------------- solveAndWrite.c --------- */
 
 static void solveAndWrite(RHState *rh, int run, enum RHInitMode initMode)
@@ -510,6 +583,7 @@ static void solveAndWrite(RHState *rh, int run, enum RHInitMode initMode)
 		fprintf(stderr, "twosolves: run %d: warm start\n", run);
 	}
 	ExitOnError(rh, rhInit(rh, initMode));
+	if (initMode == RH_INIT_WARM) checkWarmPops(rh);
 	ExitOnError(rh, rhSolve(rh, &solve));
 	ExitOnError(rh, rhSynthesize(rh, gp, &synth));
 	if (writersWanted()) {
@@ -693,6 +767,85 @@ static void removeJ(RHState *rh)
 }
 /* ------- end ---------------------------- removeJ.c --------------- */
 
+/* ------- begin -------------------------- warmRules.c ------------- */
+
+static void expectStatus(RHState *rh, const char *label, rh_status status, rh_status want, const char *fragment)
+{
+	/* --- One line per step of mode warmrules, for the test to read -- */
+
+	const char *name = (status == RH_OK) ? "RH_OK" : (status == RH_E_STATE) ? "RH_E_STATE"
+												 : (status == RH_E_DATA)    ? "RH_E_DATA"
+																			: "another error";
+
+	fprintf(stderr, "twosolves: warmrule: %s: %s: %s\n", label, name, (status == RH_OK) ? "" : rh->error.message);
+	if (status != want || (fragment != NULL && status != RH_OK && strstr(rh->error.message, fragment) == NULL)) {
+		fprintf(stderr, "twosolves: warmrule: %s: not as expected\n", label);
+		exit(EXIT_FAILURE);
+	}
+	if (status != RH_OK) ClearError(rh);
+}
+
+static rh_status setWith(RHState *rh, const char *atmos, const char *stokes, bool_t keep)
+{
+	keepForWarm = keep;
+	strcpy(rh->options->input.atmos_input, atmos);
+	strcpy(rh->options->input.Stokes_input, stokes);
+	parseAtmosphere(rh);
+	return setAtmosphereStatus(rh);
+}
+
+static void coldSolve(RHState *rh)
+{
+	RHSolveParams solve = {.NmaxIter = rh->options->input.NmaxIter, .iterLimit = rh->options->input.iterLimit};
+
+	ExitOnError(rh, rhInit(rh, RH_INIT_COLD));
+	ExitOnError(rh, rhSolve(rh, &solve));
+}
+
+static void warmRules(RHState *rh)
+{
+	/* --- The rules of the departure coefficients b (rhSetAtmos, rhInit):
+		   b is from the last completed solve. Run 1 is solved; then (1) a set
+		   without keepForWarm and a warm start: nothing was kept, refused;
+		   (2) a cold solve, and a set with keepForWarm on T x 1.01 keeps b;
+		   (3) a refused set with keepForWarm and a good one after it keep the
+		   b that exists, and the warm start works (its populations are b
+		   nstar(new), checked); (4) a set without keepForWarm after a
+		   completed solve releases it: refused; (5) a set with keepForWarm
+		   on an atmosphere of 80 depth points, after a solve of the
+		   82: refused with both sizes -- -------------------------- */
+
+	char          atmos1[MAX_VALUE_LENGTH], stokes1[MAX_VALUE_LENGTH];
+	RHSolveParams solve;
+
+	rhStateOwnOptions(rh);
+	strcpy(atmos1, rh->options->input.atmos_input);
+	strcpy(stokes1, rh->options->input.Stokes_input);
+	solve.NmaxIter  = rh->options->input.NmaxIter;
+	solve.iterLimit = rh->options->input.iterLimit;
+
+	ExitOnError(rh, setWith(rh, atmos1, stokes1, FALSE));
+	expectStatus(rh, "nothing captured", rhInit(rh, RH_INIT_WARM), RH_E_STATE, "none was kept");
+
+	coldSolve(rh);
+	snapshotB(rh);
+	ExitOnError(rh, setWith(rh, getenv("RH_TWO_SOLVES_ATMOS"), getenv("RH_TWO_SOLVES_STOKES"), TRUE));
+	expectStatus(rh, "refused set with keepForWarm", setWith(rh, getenv("RH_TWO_SOLVES_REFUSED"), getenv("RH_TWO_SOLVES_REFUSED_STOKES"), TRUE),
+				 RH_E_DATA, NULL);
+	ExitOnError(rh, setWith(rh, getenv("RH_TWO_SOLVES_ATMOS"), getenv("RH_TWO_SOLVES_STOKES"), TRUE));
+	expectStatus(rh, "warm after a refused set and a retry", rhInit(rh, RH_INIT_WARM), RH_OK, NULL);
+	checkWarmPops(rh);
+	ExitOnError(rh, rhSolve(rh, &solve));
+
+	ExitOnError(rh, setWith(rh, getenv("RH_TWO_SOLVES_ATMOS"), getenv("RH_TWO_SOLVES_STOKES"), FALSE));
+	expectStatus(rh, "after a set without keepForWarm", rhInit(rh, RH_INIT_WARM), RH_E_STATE, "none was kept");
+
+	coldSolve(rh);
+	ExitOnError(rh, setWith(rh, getenv("RH_TWO_SOLVES_OTHER"), getenv("RH_TWO_SOLVES_OTHER_STOKES"), TRUE));
+	expectStatus(rh, "other number of depth points", rhInit(rh, RH_INIT_WARM), RH_E_STATE, "has 82, the atmosphere 80");
+}
+/* ------- end ---------------------------- warmRules.c ------------- */
+
 /* ------- begin -------------------------- endRun.c ---------------- */
 
 static bool_t fd0_at_start = FALSE;
@@ -742,9 +895,9 @@ int main(int argc, char *argv[])
 	if (mode == NULL || (strcmp(mode, "fresh") && strcmp(mode, "solve") &&
 						 strcmp(mode, "atmos") && strcmp(mode, "other") &&
 						 strcmp(mode, "shared") && strcmp(mode, "lines") && strcmp(mode, "background") &&
-						 strcmp(mode, "warm") && strcmp(mode, "warmcold") && strcmp(mode, "refusethenother"))) {
+						 strcmp(mode, "warm") && strcmp(mode, "warmcold") && strcmp(mode, "warmrules") && strcmp(mode, "refusethenother"))) {
 		fprintf(stderr, "twosolves: RH_TWO_SOLVES must be fresh, solve, atmos, other, shared, lines,"
-						" background, warm, warmcold or refusethenother\n");
+						" background, warm, warmcold, warmrules or refusethenother\n");
 		return RH_EXIT_USAGE;
 	}
 	fprintf(stderr, "twosolves: mode %s\n", mode);
@@ -805,6 +958,7 @@ int main(int argc, char *argv[])
 
 		char atmos1[MAX_VALUE_LENGTH], stokes1[MAX_VALUE_LENGTH];
 
+		snapshotB(rh);
 		rhStateOwnOptions(rh);
 		strcpy(atmos1, rh->options->input.atmos_input);
 		strcpy(stokes1, rh->options->input.Stokes_input);
@@ -827,6 +981,8 @@ int main(int argc, char *argv[])
 			endRun(rh, 3);
 			goto done;
 		}
+	} else if (!strcmp(mode, "warmrules")) {
+		warmRules(rh);
 	} else if (!strcmp(mode, "refusethenother")) {
 		/* --- An atmosphere the model was not built for is refused, the
 			   state has none (rhInit says so), and another one is set and

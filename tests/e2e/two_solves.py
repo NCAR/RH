@@ -87,6 +87,13 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          other test uses; a file longer than needed, as the parser accepts), compared with rh
          with the same file, and a run with the boundary of the descriptor one ray too narrow,
          which rhSetAtmos refuses (RH_E_INPUT with both sizes)
+  warmrules  (Q-86) the rules of the departure coefficients b: a warm start with nothing kept
+         is refused (RH_E_STATE); b survives a refused rhSetAtmos with keepForWarm and the retry,
+         and the warm start then makes the populations b nstar(new) (checked against b derived by
+         the driver from the populations of the solve before); a set without keepForWarm after
+         a completed solve releases b (a warm start is refused); keepForWarm on an atmosphere of
+         another number of depth points is refused at rhInit with both sizes. The modes warm*
+         check the populations of the warm start too
   warmsame  (Q-86) the same instance and atmosphere, run 2 started warm (rhInit(WARM): the
          populations of run 1's solve as departure coefficients, J kept): it converges
          in at most 2 iterations, to the populations and the spectrum of run 1 within the
@@ -189,7 +196,7 @@ from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
 MODES = ("fresh", "freshmem", "shared", "sharedmol", "sharedrev", "lines", "solve", "restart", "atmos", "other", "grow", "iterate", "approx",
-         "threads", "background", "refuse", "refusethenother", "warmsame", "warmt", "warmcold", "itop")
+         "threads", "background", "refuse", "refusethenother", "warmsame", "warmt", "warmcold", "warmrules", "itop")
 # Variants: the driver's mode, the keywords of the run directory and of its
 # references, and the references of run 1 and run 2
 VARIANTS = {
@@ -204,7 +211,7 @@ VARIANTS = {
     "refusethenother": ("refusethenother", "ref", "other"),
     "itop": ("atmos", "itop", "itop"),
 }
-WARM_MODES = ("warmsame", "warmt", "warmcold")
+WARM_MODES = ("warmsame", "warmt", "warmcold", "warmrules")
 TIGHT = [("ITER_LIMIT", "1.0E-05"), ("N_MAX_ITER", "100")]   # warmt compares two converged solutions: a tight limit
 THREADS = [("N_THREADS", "2")]
 MOLECULE = [("N_MAX_ITER", "1")]   # with an ACTIVE CO (below): the first iteration is enough
@@ -524,8 +531,66 @@ def warm_differences(first, second):
     return spec, worst
 
 
+POPS_LINE = re.compile(r"^twosolves: warm start populations: deviation from b nstar\(new\) renormalised (\S+), "
+                       r"from nstar\(new\) renormalised \(b = 1\) (\S+), max \|b - 1\| (\S+)$")
+
+
+def warm_pops_notes(name, lines, count=1):
+    """The populations that rhInit(WARM) made are b nstar(new), renormalised at each depth to the total
+    (the driver derives b from the populations of the solve before, not from the library's capture):
+    they agree to rounding, and differ from nstar(new) renormalised (b = 1), so that a lost b is seen."""
+    found = [m.groups() for m in map(POPS_LINE.match, lines) if m]
+    if len(found) != count:
+        return [f"{name}: {len(found)} checks of the warm populations, {count} expected"]
+    notes = []
+    for dev_b, dev_lte, max_b in found:
+        if float(dev_b) > 1e-10:
+            notes.append(f"{name}: the warm populations differ from b nstar(new) by {dev_b} (limit 1e-10)")
+        if float(dev_lte) < 1e-3 or float(max_b) < 1e-3:
+            notes.append(f"{name}: the check cannot tell b from 1: deviation from the LTE start {dev_lte}, max |b - 1| {max_b}")
+    return notes
+
+
+def warm_rules(mode, d):
+    """What rhSetAtmos and rhInit do with the departure coefficients (driver mode warmrules): see warmRules in
+    twosolves.c. Each step is a line 'warmrule: <step>: <status>: <message>'."""
+    scaled_atmos(d, "FALC_82_T101.atmos", 1.01)
+    other_field(d)
+    moving_atmos(d)
+    env = {"RH_TWO_SOLVES": "warmrules", "RH_TWO_SOLVES_ATMOS": "FALC_82_T101.atmos", "RH_TWO_SOLVES_STOKES": FIELD,
+           "RH_TWO_SOLVES_REFUSED": MOVING_ATMOS, "RH_TWO_SOLVES_REFUSED_STOKES": FIELD,
+           "RH_TWO_SOLVES_OTHER": f"../../Atmos/{OTHER_ATMOS}.atmos", "RH_TWO_SOLVES_OTHER_STOKES": OTHER_FIELD}
+    for k in ("RH_TWO_SOLVES_STORE", "RH_TWO_SOLVES_FREE"):
+        os.environ.pop(k, None)
+    os.environ.update(env)
+    r = execute(a.twosolves, d)
+    for k in env:
+        os.environ.pop(k, None)
+    lines = r.stdout.split("\n")
+    expected = [("nothing captured", "RH_E_STATE"), ("refused set with keepForWarm", "RH_E_DATA"),
+                ("warm after a refused set and a retry", "RH_OK"), ("after a set without keepForWarm", "RH_E_STATE"),
+                ("other number of depth points", "RH_E_STATE")]
+    notes = []
+    for step, status in expected:
+        got = [l for l in lines if l.startswith(f"twosolves: warmrule: {step}: ")]
+        if len(got) != 1 or not got[0].startswith(f"twosolves: warmrule: {step}: {status}:"):
+            notes.append(f"{step}: expected {status}, got {got or 'nothing'}")
+    if r.returncode != 0:
+        notes.append(f"twosolves ended with status {r.returncode}:\n      " + "\n      ".join(excerpt(lines)))
+    notes += warm_pops_notes(mode, lines)
+    notes += descriptor_notes(lines, 7)
+    problem = log_problem(os.path.join(d, "out.log"))
+    if problem:
+        notes.append(f"log: {problem}")
+    ck.report(not notes, f"{mode}: warm start refused with nothing kept, after a set without keepForWarm and for another number of "
+              "depth points (RH_E_STATE); b survives a refused set; the populations are b nstar(new)" if not notes
+              else "\n    " + "\n    ".join(notes), mode)
+
+
 def warm_mode(mode, d0):
     """The modes with a warm start (Q-86): run 2 starts from the departure coefficients of run 1."""
+    if mode == "warmrules":
+        return warm_rules(mode, d0)
     notes, info = [], []
     perturbed = "FALC_82_T101.atmos"
     perturbed_env = {"RH_TWO_SOLVES_ATMOS": perturbed, "RH_TWO_SOLVES_STOKES": FIELD}
@@ -547,6 +612,8 @@ def warm_mode(mode, d0):
         if problem:
             notes.append(f"{name}: log: {problem}")
         notes.extend(descriptor_notes(lines, len(need)))
+        if driver == "warm" or driver == "warmcold":
+            notes.extend(warm_pops_notes(name, lines))
         if not any(re.match(r"^twosolves: run 2: warm start$", l) for l in lines) and driver != "other":
             notes.append(f"{name}: run 2 did not start warm")
         return d, lines, segments(lines)[1]

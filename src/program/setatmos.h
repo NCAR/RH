@@ -84,9 +84,13 @@ void rhSetModelGridFlags(RHState *rh, const RHAtmosInput *in);
 	   departure coefficients b = n/n* of the solve that this call
 	   replaces, for rhInit(RH_INIT_WARM): Natom_active x Nlevel x
 	   Nspace doubles per active atom (and Nv x Nspace per active
-	   molecule), made only when asked; a call without it drops the b
-	   that an earlier one kept, so that a warm start never uses the
-	   coefficients of a solve before the last -- ---------------- */
+	   molecule), made only when asked. b is from the last completed
+	   solve (rhSolve succeeded since the last rhInit): keepForWarm
+	   with such a solve captures and replaces any older b; keepForWarm
+	   without one (a retry after a failed set, or a solve that did not
+	   complete) keeps the b that exists; a call without keepForWarm
+	   always releases it. keepForWarm is for 1-D (in != NULL); with a
+	   2-D or 3-D atmosphere it is refused (RH_E_INPUT) -- ---------- */
 
 typedef struct RHSetAtmosParams {
 	bool_t analyze;

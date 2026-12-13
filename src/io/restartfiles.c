@@ -9,9 +9,10 @@
 	   no file (initSolution, initScatter); the writers stay with the
 	   core until Q-78.
 
-	   rhReadRestart is called by the programs just before
-	   initSolution, rhReadRadrateRestart between initSolution and
-	   initScatter, as the core read the files there.
+	   rhReadRestart and rhReadRadrateRestart are called by the
+	   programs after rhSetAtmos and before rhInit (the rates are
+	   copied into the solver's records by initScatter, which only
+	   needs them there).
 
 	   --------------------------                      ----------RH-- */
 
