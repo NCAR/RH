@@ -20,6 +20,7 @@
 #include "xdr.h"
 #include "state.h"
 #include "outputpath.h"
+#include "h5writers.h"
 
 /* ------- begin -------------------------- writeAnalysis.c -------- */
 
@@ -37,7 +38,7 @@ static rh_status writeIndexCopy(RHState *rh)
 	/* --- The analysis copy of the index of the background records, in
 		   output.dir. The file store has written its own, brs.out of the
 		   working directory, where it reads it on reuse (store-owned,
-		   whatever output.brs says); when that is the file asked for
+		   whatever output.background says); when that is the file asked for
 		   (no directory) it is not written twice. The memory store has
 		   no index file: this writes the one the file store would,
 		   with the same bytes -- ------------------------------------ */
@@ -60,6 +61,7 @@ static rh_status writeAnalysis(RHState *rh)
 
 	if (rh->solver->analysis.metals) RH_TRY(writeMetals(rh, "metals.out", &written));
 	if (rh->solver->analysis.molecules) RH_TRY(writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE));
+	if (rh->options->input.stateFile[0] != '\0') h5SnapshotMolecules(rh); /* state.h5 has the same densities (Q-99) */
 	return RH_OK;
 }
 

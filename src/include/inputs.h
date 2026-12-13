@@ -225,7 +225,7 @@ typedef struct {
 	/* --- Where and which outputs a run writes (Q-78 c). outputDir
 		   ([output] dir): in front of the name of every output file
 		   (outputpath.h); empty: the working directory, as the keyword
-		   file front end has it. JFile (output.j_file) empty: J is not
+		   file front end has it. JFile (J.dat with output.j) empty: J is not
 		   written. JgasFile: the name of the Jgas of the hybrid PRD,
 		   Jgas.dat for the keyword file front end, empty: not written.
 		   The analysis files, metals.out, molecules.out and the copy of
@@ -237,6 +237,15 @@ typedef struct {
 	char   storageDir[MAX_VALUE_LENGTH]; /* [storage] dir: in front of the scratch files of the stores (Q-98); empty for the keyword file front end */
 	char   JgasFile[MAX_VALUE_LENGTH];
 	bool_t outputMetals, outputMolecules, outputBRS;
+
+	/* --- The HDF5 files of a TOML run (Q-99; docs/OUTPUT.md), names in
+		   outputDir: output.result_file, state_file, diagnostics_file,
+		   rays_file (defaults result.h5, state.h5, diagnostics.h5,
+		   rays.h5). Empty: the file is not written ("none" in the
+		   configuration, and every run that has no [output] table of
+		   its own: keyword files, library clients) -- ---------------- */
+
+	char resultFile[MAX_VALUE_LENGTH], stateFile[MAX_VALUE_LENGTH], diagnosticsFile[MAX_VALUE_LENGTH], raysFile[MAX_VALUE_LENGTH];
 
 	bool_t magneto_optical, XRD,
 		backgr_pol, limit_memory, allow_passive_bb, NonICE,
@@ -374,7 +383,9 @@ typedef struct {
 	/* --- storage.background.store is in the TOML file (--show-config) -- */
 
 	bool_t backgroundStoreInFile, prdStoreInFile, imuStoreInFile;
-	bool_t storageDirInFile, outputDirInFile, outputMetalsInFile, outputMoleculesInFile, outputBRSInFile, jgasFileInFile; /* --show-config (Q-78 c) */
+	bool_t storageDirInFile, outputDirInFile, outputMetalsInFile, outputBRSInFile, jgasInFile, jInFile; /* --show-config (Q-78 c) */
+	bool_t raysH5Open;                                                                                  /* rays.h5.tmp has been begun by this program (rhRaysH5Begin) and the rays add to it (Q-99) */
+	bool_t h5NameInFile[4];                                                                             /* result, state, diagnostics, rays file named in the document (Q-99) */
 
 	/* --- What the program does besides the computation (Q-79), filled
 		   by the front end: outputStats, the run writes stats.toml
@@ -511,7 +522,7 @@ unsigned rayCosineFaults(enum Topology topology, const RayOptions *ray, double *
    nothing): the text goes after "name = ...". configured: the names of
    the outputs the configuration gives (NULL-terminated, may be NULL) */
 
-const char *rayNameProblem(const char *name, const char *const *configured);
+const char *rayNameProblem(const char *name, const char *const *configured, bool_t h5rays);
 
 /* --- run.geometry and run.mode of a TOML file (Q-73 b), which the one
 	   program needs before it can make the state; the file is read in

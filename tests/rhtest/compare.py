@@ -343,12 +343,39 @@ def _compare_values(base, cand, names_a, names_b, cross, matches, allow_missing,
     # that were read count, and the keys the schema does not expect on both sides fail. Within a
     # format, a file that only one side's reader could shape (or that only one side has) is not
     # compared by value: it stays with the byte comparison, which also reports it missing
-    covered = (ua | ub) if cross else (ua & ub)
-    if not cross:
+    extra = []
+    if cross:
+        # the XDR side is the keyword run's, the other the TOML run's HDF5 files (Q-99). A TOML run
+        # writes its XDR files too until Q-100 (restarts read them): those that both directories
+        # have stay with the byte comparison, as in a comparison within the format. The quantities
+        # of a file that the HDF5 side does not have (state.h5 and diagnostics.h5 come with their
+        # writers) are not compared by value: their XDR files are byte-compared, being on both sides
+        h5_is_b = any(n.endswith(".h5") for n in names_b)
+        qx, ux, qh, uh = (qa, ua, qb, ub) if h5_is_b else (qb, ub, qa, ua)
+        other = set(names_b if h5_is_b else names_a)      # the HDF5 side's files
+        stems = {n[:-len(".h5")] for n in uh}
+        for k in [k for k, q in qx.items() if k.split("/")[0].split("@")[0] in ("result", "state", "diagnostics")
+                  and k.split("/")[0].split("@")[0] not in stems]:
+            del qx[k]
+        ux = {n for n in ux if n not in other}
+        covered = ux | uh
+        # what the HDF5 files have that the XDR files cannot: mu_z in 2-D and 3-D (it follows from mux,
+        # muy there), x in 3-D (synthesized), the vacuum wavelengths when the XDR file holds air wavelengths
+        if "result/rays/mu_x" in qx and "result/rays/mu_z" in qh and "result/rays/mu_z" not in qx:
+            extra.append("result/rays/mu_z")
+        if "result/atmosphere@dy" in qx and "result/x" in qh and "result/x" not in qx:
+            extra.append("result/x")      # 3-D: the HDF5 file synthesizes x = i * dx
+        if "result/lambda_air" in qx and "result/lambda" in qh and "result/lambda" not in qx:
+            extra.append("result/lambda")
+        for k in qh:                                  # the atoms' vacuum wavelengths, likewise
+            if k.endswith("_lambda0") and k + "_air" in qx and k not in qx:
+                extra.append(k)
+    else:
+        covered = ua & ub
         qa = {k: q for k, q in qa.items() if q.source in covered}
         qb = {k: q for k, q in qb.items() if q.source in covered}
     res = compare_quantities(qa, qb, exact=True,
-                             expected_one_sided=schema.one_sided_patterns() if cross else ())
+                             expected_one_sided=(schema.one_sided_patterns() + extra) if cross else ())
     bad = set()
     for d in res.differences:
         key = d.split(":")[0]

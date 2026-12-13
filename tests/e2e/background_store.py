@@ -47,7 +47,8 @@ FILE_STORE = '[storage.background]\nstore = "file"\nfile = "background.dat"\n'
 PRD_STORE = '[storage.prd_weights]\nstore = "file"\n'
 IMU_STORE = '[storage.imu]\nstore = "file"\n'
 NOT_WRITTEN = ("background.dat", "brs.out", "PRD_*.dat", "Imu.dat")
-EXCLUDE = ("log.log", "out.log", "stats.toml", "run.toml")
+# diagnostics.h5: holds the background opacities of background = true, which the memory twin does not write
+EXCLUDE = ("log.log", "out.log", "stats.toml", "run.toml", "diagnostics.h5")
 
 
 def variants(*edits):
@@ -74,9 +75,9 @@ def compare(label, base, cand, not_written=NOT_WRITTEN):
              f"{label}: the memory run writes no {' and no '.join(not_written)}")
 
 
-# brs = true of the twin asks, since Q-78 c, for the copy of the index also with the memory
+# background = true of the twin asks, since Q-78 c, for the copy of the index also with the memory
 # store (output_writers tests that); these runs are of the stores, so it is taken out
-NO_BRS = ("brs = true\n", "")
+NO_BRS = ("background = true\n", "")
 MEMORY = (FILE_STORE, ""), (PRD_STORE, ""), (IMU_STORE, ""), NO_BRS
 THREADS = [("threads = 1", "threads = 3")]
 ITERATION = [("[wavelengths]", '[chemistry]\nsolve_ne = "iteration"\n\n[wavelengths]')]

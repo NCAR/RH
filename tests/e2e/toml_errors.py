@@ -180,10 +180,26 @@ case("ray_memory_iteration_cli", "1d", [_ne_iter, _memory], "solve_ne = \"iterat
 case("ray_memory_iteration_toml", "1d", [_ne_iter, _memory, add('geometry = "plane_1d"', 'mode = "ray"')],
      "solve_ne = \"iteration\"", *_ray_msg)
 # output.j_file is optional since Q-78 c; the new keys of [output] are checked as the others
-case("output_dir_empty", "1d", [rep('j_file = "J.dat"\n', 'j_file = "J.dat"\ndir = ""\n')], 'dir = ""',
+case("output_dir_empty", "1d", [rep('j = true\n', 'j = true\ndir = ""\n')], 'dir = ""',
      "output.dir is an empty string")
-case("output_jgas_file_empty", "1d", [rep('j_file = "J.dat"\n', 'j_file = "J.dat"\njgas_file = ""\n')], 'jgas_file = ""',
-     "output.jgas_file is an empty string")
+case("output_result_file_empty", "1d", [rep('j = true\n', 'j = true\nresult_file = ""\n')], 'result_file = ""',
+     "output.result_file is an empty string")
+case("output_state_file_path", "1d", [rep('j = true\n', 'j = true\nstate_file = "state.h5/x"\n')], 'state_file = "state.h5/x"',
+     "output.state_file = \"state.h5/x\" has a '/': the file goes to output.dir")
+case("output_diagnostics_file_dir", "1d", [rep('j = true\n', 'j = true\ndiagnostics_file = "sub/d.h5"\n')],
+     'diagnostics_file = "sub/d.h5"', "output.diagnostics_file = \"sub/d.h5\" has a '/'")
+case("output_h5_files_equal", "1d", [rep('j = true\n', 'j = true\nrays_file = "result.h5"\n')], 'rays_file = "result.h5"',
+     "output.result_file and output.rays_file are both \"result.h5\": the files must differ")
+case("output_result_file_not_string", "1d", [rep('j = true\n', 'j = true\nresult_file = true\n')], 'result_file = true',
+     "output.result_file must be a string, not a boolean")
+case("output_j_file_removed", "1d", [rep('j = true\n', 'j_file = "J.dat"\n')], 'j_file = "J.dat"',
+     'key "output.j_file" has been removed: output.j = true writes J.dat')
+case("output_opacity_file_removed", "1d", [rep('opacity = true\n', 'opacity_file = "opacity.out"\n')],
+     'opacity_file = "opacity.out"', 'key "output.opacity_file" has been removed: output.opacity = true writes opacity.out')
+case("output_molecules_removed", "1d", [rep('metals = true\n', 'metals = true\nmolecules = true\n')],
+     'molecules = true', 'key "output.molecules" has been removed: molecules.out is always written')
+case("output_brs_removed", "1d", [rep('background = true\n', 'brs = true\n')], 'brs = true',
+     'key "output.brs" has been removed: output.background = true writes brs.out')
 case("output_metals_not_boolean", "1d", [rep("metals = true", 'metals = "yes"')], 'metals = "yes"',
      "output.metals must be a boolean (true or false), not a string")
 case("output_stats_not_boolean", "1d", [rep("stats = true", 'stats = "yes"')], 'stats = "yes"',
@@ -232,8 +248,8 @@ case("none_itop_file", "1d", [add("[atmosphere]", 'itop_file = "none"')], 'itop_
      'atmosphere.itop_file = "none": omit the key for none')
 case("none_field_file", "1d", [rep('field_file = "./FALC_82_500G_45.B"', 'field_file = "none"')],
      'field_file = "none"', 'polarization.field_file = "none": omit the key for none')
-case("none_opacity_file", "1d", [rep('opacity_file = "opacity.out"', 'opacity_file = "none"')],
-     'opacity_file = "none"', 'output.opacity_file = "none": omit the key for none')
+case("output_opacity_not_boolean", "1d", [rep('opacity = true', 'opacity = "opacity.out"')],
+     'opacity = "opacity.out"', "output.opacity must be a boolean (true or false), not a string")
 case("none_table_file", "1d", [add("[wavelengths]", 'table_file = "none"')], 'table_file = "none"',
      'wavelengths.table_file = "none": omit the key for none')
 case("none_fudge_file", "1d", [rep("[data]", '[background]\nopacity_fudge_file = "none"\n\n[data]')],

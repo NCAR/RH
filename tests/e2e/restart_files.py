@@ -20,7 +20,7 @@ writes Imu.dat) leaves J.dat, Imu.dat, pops.CA.out and radrate.CA.out. Then:
    (the driver twosolves, RH_TWO_SOLVES_OMIT).
 
 Q-77 c: restart files under other names than the first run wrote (restart.j_file
-!= output.j_file, restart.imu_file other than Imu.dat, populations and rates), for
+!= J.dat (the J file of output.j), restart.imu_file other than Imu.dat, populations and rates), for
 the 1-D case with the field: the same spectrum and J, the restart files untouched
 and a restart file named but absent stops at the program's reader with status 70.
 For the PRD_ANGLE_DEP case: the memory store reads restart.imu_file, the file store
@@ -185,7 +185,6 @@ other = tomlcases.setup(work, "other_names", "1d", "toml", variant=tomlcases.res
     rep('j_file = "J.dat"\n\n[output]', 'j_file = "Jold.dat"\n\n[output]'),
     rep('populations_file = "pops.CA.out"', 'populations_file = "oldpops.out"'),
     rep('radrate_file = "radrate.CA.out"', 'radrate_file = "oldrate.out"'),
-    rep('damping = true\nj_file = "J.dat"', 'damping = true\nj_file = "Jnew.dat"'),
 ])
 for src, dst in NAMES:
     shutil.copy(os.path.join(c_first, src), os.path.join(other, dst))
@@ -193,12 +192,11 @@ r = run.execute(a.rhf1d, other, ["-i", "run.toml"])
 ck.check(r.ran, "restart under other names ran", f"(status {r.returncode})")
 ck.check(same(os.path.join(coupled, "spectrum.out"), os.path.join(other, "spectrum.out")),
          "the spectra of the two restarts are identical")
-ck.check(os.path.exists(os.path.join(other, "Jnew.dat")) and
-         same(os.path.join(coupled, "J.dat"), os.path.join(other, "Jnew.dat")),
-         "output.j_file is written under its own name, with the J of the other restart")
+ck.check(os.path.exists(os.path.join(other, "J.dat")) and
+         same(os.path.join(coupled, "J.dat"), os.path.join(other, "J.dat")),
+         "output.j writes J.dat, with the J of the restart from Jold.dat")
 for src, dst in NAMES:
     ck.check(same(os.path.join(c_first, src), os.path.join(other, dst)), f"the restart file {dst} is left untouched")
-ck.check(not os.path.exists(os.path.join(other, "J.dat")), "no J.dat is written when output.j_file is Jnew.dat")
 
 for name, edit, needle in (
         ("absent_j", rep('j_file = "J.dat"\n\n[output]', 'j_file = "nojfile.dat"\n\n[output]'), "nojfile.dat"),
@@ -216,8 +214,7 @@ OLD_NAMES = (("J.dat", "Jold.dat"), ("Imu.dat", "Imuold.dat"), ("pops.CA.out", "
              ("radrate.CA.out", "oldrate.out"))
 RENAME = [rep('[restart]\nj_file = "J.dat"\nimu_file = "Imu.dat"', '[restart]\nj_file = "Jold.dat"\nimu_file = "Imuold.dat"'),
           rep('populations_file = "pops.CA.out"', 'populations_file = "oldpops.out"'),
-          rep('radrate_file = "radrate.CA.out"', 'radrate_file = "oldrate.out"'),
-          rep('damping = true\nj_file = "J.dat"', 'damping = true\nj_file = "Jnew.dat"')]
+          rep('radrate_file = "radrate.CA.out"', 'radrate_file = "oldrate.out"')]
 
 
 def renamed(name, edits=()):
@@ -232,7 +229,7 @@ for label, edits in (("memory", [MEMORY]), ("file", [])):
     d = renamed(f"names_imu_{label}", edits)
     r = toml_run(d)
     ck.check(r.ran, f"restart under other names, the Imu in a {label} store, ran", f"(status {r.returncode})\n{r.stdout[-500:]}")
-    for f, g in (("spectrum.out", "spectrum.out"), ("Jnew.dat", "J.dat")):
+    for f, g in (("spectrum.out", "spectrum.out"), ("J.dat", "J.dat")):
         ck.check(same(os.path.join(by_file, g), os.path.join(d, f)), f"{label} store, other names: {f} as the restart under the written names")
     ck.check(same(os.path.join(first, "Imu.dat"), os.path.join(d, "Imuold.dat")),
              f"{label} store, other names: Imuold.dat is left as it was")

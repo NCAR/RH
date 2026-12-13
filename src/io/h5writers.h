@@ -1,0 +1,130 @@
+/* ------- file: -------------------------- h5writers.h ---------------
+
+	   The HDF5 files of a TOML run (rh_io, Q-99; the layout is
+	   docs/OUTPUT.md). Written after the solve, on the calling thread,
+	   from the state of the run: the XDR files of today stay (the TOML
+	   restarts read them until Q-100). A keyword file run writes none of
+	   these.
+
+	   The parts that depend on the geometry (the rays, the coordinates
+	   and velocities, the flux) are written by the geometry's own writer
+	   (h5result.c of src/geometry/<geometry>, in rh_io_geom1d, 2d, 3d,
+	   which use the types of their geometry.h), called through
+	   rhResultGeometryH5 and rhResultFluxH5 (geomwriters.c) by topology.
+
+	   --------------------------                      ----------RH-- */
+
+#ifndef __H5WRITERS_H__
+#define __H5WRITERS_H__
+
+#include "rh.h"
+#include "h5out.h"
+#include "outputpath.h"
+
+/* The files of a run that are written to <path>.tmp and are renamed together
+   when all of them are complete (result.h5, state.h5, diagnostics.h5): each
+   writer adds the path it wrote, rhPublishH5 renames them, and when one
+   fails (or a later step of the output does), rhDiscardH5 removes every .tmp. */
+typedef struct {
+	int  N;
+	char path[3][OUTPUT_PATH_LENGTH];
+} H5Pending;
+
+void                   h5PendingAdd(H5Pending *p, const char *path);
+RH_NODISCARD rh_status rhPublishH5(RHState *rh, H5Pending *p);
+void                   rhDiscardH5(H5Pending *p);
+
+/* The name of the file of the results, in [output] dir (Q-99 stage 1: fixed) */
+#define RESULT_DOT_H5 "result.h5"
+
+/* result.h5: the spectrum, the flux, the geometry, the atmosphere and the
+   run as the XDR files input.out, atmos.out, geometry.out, spectrum.out
+   and flux.out hold them, and /provenance. */
+RH_NODISCARD rh_status rhWriteResultH5(RHState *rh, H5Pending *pending);
+
+/* /provenance of a file (h5provenance.c): what the run was made from, the
+   build, the platform, the run; no time and no host name, so the same
+   run writes the same bytes. */
+void h5WriteProvenance(RHState *rh, H5Out *out);
+
+/* The geometry's part of result.h5 (geomwriters.c, by topology): the
+   dimensions ray and the space, /rays, the coordinates and velocities
+   of /atmosphere; and /spectrum/flux. */
+void rhResultGeometryH5(RHState *rh, H5Out *out);
+
+/* The coordinates every file with a quantity in space declares first: the
+   dimension scales of the space (depth; x, z; x, y, z) with their values
+   (rhCoordinatesH5, by topology) and the wavelengths in vacuum (lambda,
+   h5Lambda). */
+void rhCoordinatesH5(RHState *rh, H5Out *out);
+void h5Lambda(RHState *rh, H5Out *out);
+
+/* The names of the dimensions of the space, "depth", "z,x" or "z,y,x" (static string) */
+const char *h5SpaceDims(RHState *rh);
+void        rhResultFluxH5(RHState *rh, H5Out *out);
+
+/* --- state.h5 and diagnostics.h5 (h5state.c, h5diag.c) -------------- */
+
+/* state.h5: the active atoms (structure, populations, rates), the
+   molecules, J, J20 and Jgas, ne, and /provenance; names and switches of
+   rh->options->input. */
+RH_NODISCARD rh_status rhWriteStateH5(RHState *rh, H5Pending *pending);
+
+/* Called by the analysis hook (writeanalysis.c) when the run writes
+   state.h5: keeps the densities of the molecules and of H- as molecules.out
+   has them, for state.h5 (the background frees those of the passive
+   molecules). Freed with the solver. */
+void h5SnapshotMolecules(RHState *rh);
+
+/* The densities kept by the snapshot, or the fallback when there is none (h5snapshot.c) */
+const double *h5SnapshotDensity(const RHState *rh, int k, const double *fallback);
+const double *h5SnapshotNHmin(const RHState *rh, const double *fallback);
+
+/* diagnostics.h5: the opacity records, the collision rates, the damping
+   of the active atoms, the passive atoms, the background records; what
+   the switches of [output] ask for (opacity, collrate, damping, metals,
+   background). Not written when none is on. */
+RH_NODISCARD rh_status rhWriteDiagnosticsH5(RHState *rh, H5Pending *pending);
+
+/* The name of the geometry as the root attribute has it ("plane_1d", ...) */
+const char *h5GeometryName(RHState *rh);
+
+/* An ID without the blanks around it */
+void h5Trim(const char *ID, char *out, size_t size);
+
+/* The structure of an atom (the content of atom.<ID>.out and metals.out)
+   in the group (no leading slash): abundance, weight, active, the levels,
+   lines, continua and fixed transitions, with their dimensions
+   level_<ID>, line_<ID>, continuum_<ID>, fixed_<ID>,
+   continuum_point_<ID>, continuum_table_<ID>. */
+void h5WriteAtomStructure(RHState *rh, H5Out *out, const char *group, const char *ID, const struct Atom *atom);
+
+/* The records of chi and eta of the active transitions that opacity.out
+   holds (writeopac_xdr.c). rhOpacityCount: the number of records Nrec and
+   the length Nrecord of the table of their numbers, with nothing computed.
+   rhOpacityStream calls sink with each record (chi and eta, Nspace
+   values each) in the order of the file, as writeOpacity writes it, and
+   fills record[Nrecord] with the number of the record of each wavelength
+   (-1: none) and, when the opacity depends on the ray, of each ray;
+   sink returns whether it worked. */
+typedef bool_t (*OpacitySink)(void *ctx, const double *chi, const double *eta);
+
+RH_NODISCARD rh_status rhOpacityCount(RHState *rh, int *Nrecord, int *Nrec);
+RH_NODISCARD rh_status rhOpacityStream(RHState *rh, OpacitySink sink, void *ctx, int *record);
+/* whether the record numbers depend on the ray (as asrs.out) */
+bool_t rhOpacityPerRay(RHState *rh);
+
+/* --- rays.h5 (h5rays.c): the rays of ray mode and [[output.rays]], one
+	   group each. Begin before the first ray (makes rays.h5.tmp), a ray
+	   adds its group (rhRaysH5Add, from writeRay), End publishes the
+	   file (ok) or removes it. All do nothing when the run writes no
+	   rays.h5 (input.raysFile empty) -- --------------------------- */
+
+RH_NODISCARD rh_status rhRaysH5Begin(RHState *main);
+RH_NODISCARD rh_status rhRaysH5Add(RHState *ray, const char *name, int Nwave, const int *wave_index, const double *chi,
+								   const double *S);
+RH_NODISCARD rh_status rhRaysH5End(RHState *main, bool_t ok);
+
+#endif /* !__H5WRITERS_H__ */
+
+/* ------- end ---------------------------- h5writers.h --------------- */

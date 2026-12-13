@@ -30,6 +30,7 @@
 #include "xdr.h"
 #include "state.h"
 #include "outputpath.h"
+#include "h5writers.h"
 
 #define ASRS_DOT_OUT "asrs.out"
 
@@ -37,44 +38,46 @@
 
 /* --- Global variables --                             -------------- */
 
-/* ------- begin -------------------------- writeOpacity.c ---------- */
+/* ------- begin -------------------------- opacityPass.c --------- */
 
-rh_status writeOpacity(RHState *rh)
+/* --- The opacity and emissivity of the active transitions at the
+	   wavelengths that have an active set, as the records of opacity.out
+	   and the table of the numbers of the records (asrs.out). sink is
+	   called with chi and eta of every record, in the order of the
+	   file, and returns whether it worked; as_rn gets the record number
+	   (-1: none) of every wavelength, and of every ray when the
+	   opacity depends on it. The XDR writer (writeOpacity) and the
+	   HDF5 writer (rhOpacityRecords) share this -- ----------------- */
+
+static bool_t angleRecords(RHState *rh)
 {
-	const char   routineName[] = "writeOpacity";
+	return rh->atmos->moving || rh->atmos->Stokes || (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep);
+}
+
+static int opacityNrecord(RHState *rh)
+{
+	return angleRecords(rh) ? rh->model->rays.Nrays * rh->model->spectrum.Nspect : rh->model->spectrum.Nspect;
+}
+
+/* sink NULL: only count (Nrec, the number of records), nothing is computed */
+static rh_status opacityPass(RHState *rh, OpacitySink sink, void *ctx, int *as_rn, bool_t *result, int *Nrec)
+{
 	register int nspect, mu;
 
-	bool_t to_obs, initialize, crosscoupling, boundbound, polarized,
-		PRD_angle_dep, result = TRUE;
-	int            Nspace = rh->atmos->Nspace, record, *as_rn, Nrecord;
-	FILE          *fp_out;
-	XDR            xdrs;
+	bool_t         to_obs, initialize, crosscoupling;
+	int            record;
 	ActiveSet     *as;
 	ActiveBuffers *ab;
 	rh_status      status;
-	char           path[OUTPUT_PATH_LENGTH];
-
-	if (!strcmp(rh->options->input.opac_output, "none")) return RH_OK;
-
-	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.opac_output, path, sizeof(path)));
-	if ((fp_out = fopen(path, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
-	}
-	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
-
-	if (rh->atmos->moving || rh->atmos->Stokes ||
-		(rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep))
-		Nrecord = rh->model->rays.Nrays * rh->model->spectrum.Nspect;
-	else
-		Nrecord = rh->model->spectrum.Nspect;
-	as_rn = (int *) mallocOrAbort(Nrecord * sizeof(int));
 
 	record = -1;
 	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
 		as = &rh->model->spectrum.as[nspect];
 
 		if (containsActive(rh, as)) {
-			alloc_as(rh, nspect, crosscoupling = FALSE);
+			bool_t boundbound, PRD_angle_dep, polarized;
+
+			if (sink != NULL) alloc_as(rh, nspect, crosscoupling = FALSE);
 			ab = &rh->solver->opacity.buf[nspect];
 
 			/* --- Check whether current active set includes a bound-bound
@@ -91,36 +94,92 @@ rh_status writeOpacity(RHState *rh)
 			if (polarized || PRD_angle_dep || (rh->atmos->moving && boundbound)) {
 				for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 					initialize = (mu == 0);
-					RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, mu, to_obs = TRUE, initialize));
-					result &= xdr_vector(&xdrs, (char *) ab->chi, Nspace,
-										 sizeof(double), (xdrproc_t) rh_xdr_double);
-					result &= xdr_vector(&xdrs, (char *) ab->eta, Nspace,
-										 sizeof(double), (xdrproc_t) rh_xdr_double);
+					if (sink != NULL) {
+						RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, mu, to_obs = TRUE, initialize));
+						*result &= sink(ctx, ab->chi, ab->eta);
+					}
 					as_rn[nspect * rh->model->rays.Nrays + mu] = ++record;
 				}
 			} else {
-				RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, 0, to_obs = TRUE, initialize = TRUE));
-				result &= xdr_vector(&xdrs, (char *) ab->chi, Nspace,
-									 sizeof(double), (xdrproc_t) rh_xdr_double);
-				result &= xdr_vector(&xdrs, (char *) ab->eta, Nspace,
-									 sizeof(double), (xdrproc_t) rh_xdr_double);
-				if (rh->atmos->moving || rh->atmos->Stokes ||
-					(rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep)) {
+				if (sink != NULL) {
+					RH_TRY_GOTO(status, failed_as, Opacity(rh, nspect, 0, to_obs = TRUE, initialize = TRUE));
+					*result &= sink(ctx, ab->chi, ab->eta);
+				}
+				if (angleRecords(rh)) {
 					record++;
 					for (mu = 0; mu < rh->model->rays.Nrays; mu++)
 						as_rn[nspect * rh->model->rays.Nrays + mu] = record;
 				} else
 					as_rn[nspect] = ++record;
 			}
-			free_as(rh, nspect, crosscoupling = FALSE);
+			if (sink != NULL) free_as(rh, nspect, crosscoupling = FALSE);
 		} else {
-			if (rh->atmos->moving || rh->atmos->Stokes ||
-				(rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep))
+			if (angleRecords(rh))
 				for (mu = 0; mu < rh->model->rays.Nrays; mu++)
 					as_rn[nspect * rh->model->rays.Nrays + mu] = -1;
 			else
 				as_rn[nspect] = -1;
 		}
+	}
+	if (Nrec != NULL) *Nrec = record + 1;
+	return RH_OK;
+
+	/* --- Opacity failed: free what this call holds -- -------------- */
+
+failed_as:
+	free_as(rh, nspect, crosscoupling = FALSE);
+	return status;
+}
+/* ------- end ---------------------------- opacityPass.c --------- */
+
+/* ------- begin -------------------------- writeOpacity.c ---------- */
+
+typedef struct {
+	XDR *xdrs;
+	int  Nspace;
+} XdrSink;
+
+static bool_t xdrSink(void *ctx, const double *chi, const double *eta)
+{
+	XdrSink *k      = (XdrSink *) ctx;
+	bool_t   result = TRUE;
+
+	result &= xdr_vector(k->xdrs, (char *) chi, k->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
+	result &= xdr_vector(k->xdrs, (char *) eta, k->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
+	return result;
+}
+
+rh_status writeOpacity(RHState *rh)
+{
+	const char routineName[] = "writeOpacity";
+
+	bool_t    result = TRUE;
+	int       Nspace = rh->atmos->Nspace, *as_rn, Nrecord;
+	FILE     *fp_out;
+	XDR       xdrs;
+	XdrSink   sink;
+	rh_status status;
+	char      path[OUTPUT_PATH_LENGTH];
+
+	if (!strcmp(rh->options->input.opac_output, "none")) return RH_OK;
+
+	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.opac_output, path, sizeof(path)));
+	if ((fp_out = fopen(path, "w")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
+	}
+	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
+
+	Nrecord = opacityNrecord(rh);
+	as_rn   = (int *) mallocOrAbort(Nrecord * sizeof(int));
+
+	sink.xdrs   = &xdrs;
+	sink.Nspace = Nspace;
+	status      = opacityPass(rh, xdrSink, &sink, as_rn, &result, NULL);
+	if (status != RH_OK) {
+		xdr_destroy(&xdrs);
+		fclose(fp_out);
+		free(as_rn);
+		return status;
 	}
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to write opacities to file %s",
@@ -155,14 +214,40 @@ rh_status writeOpacity(RHState *rh)
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
 	return status;
+}
+/* ------- end ---------------------------- writeOpacity.c ---------- */
 
-	/* --- Opacity failed: free what this call holds -- -------------- */
+/* ------- begin -------------------------- rhOpacityStream.c ----- */
 
-failed_as:
-	free_as(rh, nspect, crosscoupling = FALSE);
-	xdr_destroy(&xdrs);
-	fclose(fp_out);
+/* --- The HDF5 writer asks for the number of records first (it makes the
+	   datasets of their full size) and then has them one by one, as
+	   writeOpacity writes them: nothing is kept -- ----------------- */
+
+bool_t rhOpacityPerRay(RHState *rh)
+{
+	return angleRecords(rh);
+}
+
+rh_status rhOpacityCount(RHState *rh, int *Nrecord, int *Nrec)
+{
+	bool_t    result = TRUE;
+	rh_status status;
+	int      *as_rn;
+
+	*Nrecord = opacityNrecord(rh);
+	as_rn    = (int *) mallocOrAbort((size_t) (*Nrecord > 0 ? *Nrecord : 1) * sizeof(int));
+	status   = opacityPass(rh, NULL, NULL, as_rn, &result, Nrec);
 	free(as_rn);
 	return status;
 }
-/* ------- end ---------------------------- writeOpacity.c ---------- */
+
+/* record[Nrecord] gets the record number of every wavelength (and ray) */
+rh_status rhOpacityStream(RHState *rh, OpacitySink sink, void *ctx, int *record)
+{
+	bool_t result = TRUE;
+
+	RH_TRY(opacityPass(rh, sink, ctx, record, &result, NULL));
+	if (!result) return Fail(rh, RH_E_DATA, "rhOpacityStream", "Unable to write the opacities");
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhOpacityStream.c ----- */

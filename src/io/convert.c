@@ -322,21 +322,52 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 											" PRD_ANGLE_DEP = PRD_ANGLE_APPROX, the converted configuration does not;\n"
 											" name it in restart.jgas_file to restart from it");
 		}
-	} else if (!strcmp(kd->key, "output.metals") || !strcmp(kd->key, "output.molecules") ||
-			   !strcmp(kd->key, "output.brs")) {
-		/* --- A keyword-file run writes metals.out, molecules.out and
-			   brs.out in every run (brs.out: the file store's index, which
-			   is the copy asked for here when there is no directory), so
-			   the converted run asks for them (Q-78 c) -- ------------- */
+	} else if (!strcmp(kd->key, "output.metals") || !strcmp(kd->key, "output.background")) {
+		/* --- A keyword-file run writes metals.out and brs.out in every
+			   run (brs.out: the file store's index, which is the copy
+			   asked for here when there is no directory), so the converted
+			   run asks for them (Q-78 c) -- -------------------------- */
 
 		emit(C, table, name, "true");
-	} else if (!strcmp(kd->key, "output.jgas_file")) {
+	} else if (!strcmp(kd->key, "output.jgas")) {
 		/* --- Jgas.dat is written for the hybrid PRD approximation (the
 			   writer's other conditions, active PRD lines and J, are
-			   the same in both runs); J.dat is written by the keyword
-			   file run always: output.j_file is its J_FILE -- -------- */
+			   the same in both runs) -- ------------------------------- */
 
-		if (rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX) emit(C, table, name, "\"Jgas.dat\"");
+		if (rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX) emit(C, table, name, "true");
+	} else if (!strcmp(kd->key, "output.j")) {
+		/* --- The keyword file run always writes J.dat, under J_FILE; a
+			   TOML run has the one name -- ---------------------------- */
+
+		if (kw(C, "J_FILE")->value[0] == '\0') return;
+		emit(C, table, name, "true");
+		if (strcmp(kw(C, "J_FILE")->value, "J.dat") != 0)
+			note(C, "J_FILE = %s: the name is not kept (output.j writes J.dat)", kw(C, "J_FILE")->value);
+	} else if (!strcmp(kd->key, "output.opacity")) {
+		const Keyword *k = kw(C, "OPACITY_OUTPUT");
+
+		if (!k->set || !strcmp(k->value, "none")) return;
+		emit(C, table, name, "true");
+		if (strcmp(k->value, "opacity.out") != 0)
+			note(C, "OPACITY_OUTPUT = %s: the name is not kept (output.opacity writes opacity.out)", k->value);
+	} else if (!strncmp(kd->key, "output.", 7) && strstr(kd->key, "_file") != NULL) {
+		/* --- The HDF5 files are not in a keyword-file run: the defaults
+			   of the converted run apply. The XDR files have fixed names
+			   in a TOML run: said when a keyword file renamed them -- --- */
+
+		if (!strcmp(kd->key, "output.result_file")) {
+			static const char *const legacy[3][2] = {
+				{"ATMOS_OUTPUT", "atmos.out"}, {"GEOMETRY_OUTPUT", "geometry.out"}, {"SPECTRUM_OUTPUT", "spectrum.out"}};
+			int n;
+
+			for (n = 0; n < 3; n++) {
+				const Keyword *k = kw(C, legacy[n][0]);
+
+				if (k->set && strcmp(k->value, legacy[n][1]) != 0)
+					note(C, "%s = %s: the name is not kept (a TOML run writes %s)", legacy[n][0], k->value,
+						 legacy[n][1]);
+			}
+		}
 	} else if (!strcmp(kd->key, "output.dir") || !strcmp(kd->key, "storage.dir")) {
 		/* --- A keyword-file run writes in the working directory -- --- */
 	} else if (!strcmp(kd->key, "output.stats")) {

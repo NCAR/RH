@@ -38,6 +38,8 @@
 #include "state.h"
 #include "geometryprogram.h"
 #include "outputpath.h"
+#include "spectrum.h"
+#include "h5writers.h"
 
 #define RAY_FILE_SIZE (RAY_NAME_SIZE + 8) /* a name and ".asc" */
 
@@ -173,6 +175,10 @@ static rh_status checkNamedFiles(RHState *rh, const char *rayFile, int ray)
 	against(&C, "an output file", in->opac_output, TRUE);
 	against(&C, "an output file", in->JFile, TRUE);
 	against(&C, "an output file", in->JgasFile, TRUE);
+	against(&C, "an output file", in->resultFile, TRUE);
+	against(&C, "an output file", in->stateFile, TRUE);
+	against(&C, "an output file", in->diagnosticsFile, TRUE);
+	against(&C, "an output file", in->raysFile, TRUE);
 	for (n = 0; n < rh->options->atoms.count; n++) {
 		const SpeciesEntry *e = &rh->options->atoms.entry[n];
 
@@ -194,7 +200,7 @@ rh_status rhCheckRayNames(RHState *rh, const GeometryProgram *gp)
 	const char       routineName[] = "rhCheckRayNames";
 	const RayList   *list          = &rh->options->outputRays;
 	const InputData *in            = &rh->options->input;
-	const char      *configured[7];
+	const char      *configured[11];
 	char             file[2][RAY_FILE_SIZE], other[2][RAY_FILE_SIZE];
 	int              n, m, i, j, Nfile, Nother, c = 0;
 
@@ -204,12 +210,16 @@ rh_status rhCheckRayNames(RHState *rh, const GeometryProgram *gp)
 	if (strcmp(in->opac_output, "none") != 0) configured[c++] = in->opac_output;
 	if (in->JFile[0] != '\0') configured[c++] = in->JFile;
 	if (in->JgasFile[0] != '\0') configured[c++] = in->JgasFile;
+	if (in->resultFile[0] != '\0') configured[c++] = in->resultFile;
+	if (in->stateFile[0] != '\0') configured[c++] = in->stateFile;
+	if (in->diagnosticsFile[0] != '\0') configured[c++] = in->diagnosticsFile;
+	if (in->raysFile[0] != '\0') configured[c++] = in->raysFile;
 	configured[c] = NULL;
 
 	for (n = 0; n < list->count; n++) {
 		Nfile = rayFiles(gp, &list->entry[n], file);
 		for (i = 0; i < Nfile; i++) {
-			const char *bad = (list->entry[n].name[0] != '\0' && i == 0) ? rayNameProblem(file[i], configured) : NULL;
+			const char *bad = (list->entry[n].name[0] != '\0' && i == 0) ? rayNameProblem(file[i], configured, in->raysFile[0] != '\0') : NULL;
 
 			if (bad == NULL && isSpeciesOutput(rh, file[i])) bad = "is the name of an output of the run";
 			if (bad != NULL)
@@ -230,6 +240,82 @@ rh_status rhCheckRayNames(RHState *rh, const GeometryProgram *gp)
 }
 /* ------- end ---------------------------- rhCheckRayNames.c ------- */
 
+/* ------- begin -------------------------- rhCheckH5Names.c ------- */
+
+/* --- The HDF5 files against the other files of the run (before the
+	   run's work, as the names of the rays): a name that is also an XDR
+	   output, the J, Jgas or J20 file, a ray file's default, the
+	   statistics, an analysis file of a species or a scratch file of the
+	   stores would overwrite it or be overwritten. Resolved paths:
+	   the outputs are in output.dir, the scratch files in storage.dir -- */
+
+static rh_status h5Clash(RHState *rh, const char *key, const char *name, const char *what, const char *other)
+{
+	return Fail(rh, RH_E_INPUT, "rhCheckH5Names", "output.%s = \"%s\" is the name of %s (%s): they would overwrite each other",
+				key, name, what, other);
+}
+
+rh_status rhCheckH5Names(RHState *rh)
+{
+	const InputData         *in     = &rh->options->input;
+	static const char *const key[4] = {"result_file", "state_file", "diagnostics_file", "rays_file"};
+	const char              *h5[4]  = {in->resultFile, in->stateFile, in->diagnosticsFile, in->raysFile};
+	char                     path[OUTPUT_PATH_LENGTH], other[OUTPUT_PATH_LENGTH], j20[OUTPUT_PATH_LENGTH];
+	int                      k, n;
+
+	for (k = 0; k < 4; k++) {
+		const char *out[16];
+		const char *what[16];
+		int         c = 0, len;
+
+		if (h5[k][0] == '\0') continue;
+		RH_TRY(rhOutputPath(rh, "rhCheckH5Names", h5[k], path, sizeof(path)));
+
+		/* --- The output files of the run, in output.dir -- ------------ */
+
+		what[c] = "an output of the run", out[c++] = in->atmos_output;
+		what[c] = "an output of the run", out[c++] = in->geometry_output;
+		what[c] = "an output of the run", out[c++] = in->spectrum_output;
+		what[c] = "an output of the run", out[c++] = FLUX_DOT_OUT;
+		what[c] = "an output of the run", out[c++] = "input.out";
+		what[c] = "an output of the run", out[c++] = MOLECULAR_CONCENTRATION_FILE;
+		what[c] = "an output of the run", out[c++] = "metals.out";
+		what[c] = "an output of the run", out[c++] = "brs.out";
+		what[c] = "an output of the run", out[c++] = "asrs.out";
+		if (strcmp(in->opac_output, "none") != 0) what[c] = "an output of the run", out[c++] = in->opac_output;
+		if (in->JFile[0] != '\0') what[c] = "the J file", out[c++] = in->JFile;
+		if (in->JgasFile[0] != '\0') what[c] = "the Jgas file", out[c++] = in->JgasFile;
+		if (rh->options->outputStats) what[c] = "the statistics file", out[c++] = STATS_DOT_OUT;
+		for (n = 0; n < c; n++) {
+			RH_TRY(rhOutputPath(rh, "rhCheckH5Names", out[n], other, sizeof(other)));
+			if (samePath(path, other)) return h5Clash(rh, key[k], h5[k], what[n], other);
+		}
+		if (in->JFile[0] != '\0') {
+			RH_TRY(rhOutputPath(rh, "rhCheckH5Names", in->JFile, other, sizeof(other)));
+			RH_TRY(rhJ20Path(rh, "rhCheckH5Names", other, j20, sizeof(j20)));
+			if (samePath(path, j20)) return h5Clash(rh, key[k], h5[k], "the J20 file", j20);
+		}
+		for (n = 0; n < 4; n++)
+			if (n != k && h5[n][0] != '\0' && !strcmp(h5[k], h5[n])) return h5Clash(rh, key[k], h5[k], "another HDF5 file of the run", key[n]);
+		if (isSpeciesOutput(rh, h5[k])) return h5Clash(rh, key[k], h5[k], "an output of a species", h5[k]);
+
+		/* --- The scratch files of the stores, in storage.dir -- ------- */
+
+		c        = 0;
+		out[c++] = in->background_File;
+		out[c++] = in->background_ray_File;
+		out[c++] = IMU_FILENAME;
+		if (!strncmp(h5[k], "PRD_", 4) && (len = (int) strlen(h5[k])) > 8 && !strcmp(h5[k] + len - 4, ".dat")) out[c++] = h5[k];
+		for (n = 0; n < c; n++) {
+			if (out[n][0] == '\0' || !strcmp(out[n], "none")) continue;
+			RH_TRY(rhStoragePath(rh, "rhCheckH5Names", out[n], other, sizeof(other)));
+			if (samePath(path, other)) return h5Clash(rh, key[k], h5[k], "a scratch file of the stores", other);
+		}
+	}
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhCheckH5Names.c ------- */
+
 /* ------- begin -------------------------- rhRunOutputRays.c ------- */
 
 static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromState)
@@ -240,6 +326,8 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 	bool_t         stopped;
 	int            n;
 
+	if (list->count == 0) return RH_OK;
+	RH_TRY(rhRaysH5Begin(main)); /* rays.h5, to which every ray adds its group (Q-99) */
 	for (n = 0; n < list->count; n++) {
 		main->stop.quiet = TRUE; /* the warning below says it */
 		stopped          = StopAtBoundary(main);
@@ -247,7 +335,7 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 		if (stopped) {
 			Warning(main, "rhRunOutputRays", "Stopped on request (%s): not running the %d remaining rays of output.rays",
 					(main->stop.reason != NULL) ? main->stop.reason : "stop request", list->count - n);
-			return RH_OK;
+			return rhRaysH5End(main, FALSE); /* an incomplete rays.h5 is not left behind */
 		}
 		ray = rhStateCreate(main->model->topology, NULL, NULL);
 
@@ -268,13 +356,18 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 			ClearError(ray);
 			rhRayStateFree(ray, gp);
 			rhStateDestroy(ray);
+			{
+				rh_status ignored = rhRaysH5End(main, FALSE); /* (removes the file: nothing that can fail) */
+
+				(void) ignored;
+			}
 			return status;
 		}
 		rhRayStateFree(ray, gp);
 		rhStateDestroy(ray);
 		stageTimer(main, 1, STAGE_POLL, "Ray");
 	}
-	return RH_OK;
+	return rhRaysH5End(main, TRUE);
 }
 rh_status rhRunOutputRays(RHState *main, const GeometryProgram *gp)
 {

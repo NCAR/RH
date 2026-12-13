@@ -149,15 +149,13 @@ store = "file"
 
 [output]
 metals = true
-molecules = true
-brs = true
+background = true
 stats = true
-spectrum_file = "spectrum.out"
-opacity_file = "opacity.out"
+opacity = true
 radrate = true
 collrate = true
 damping = true
-j_file = "J.dat"
+j = true
 """
 
 LEGACY_2D = """
@@ -250,14 +248,13 @@ store = "file"
 
 [output]
 metals = true
-molecules = true
-brs = true
+background = true
 stats = true
-opacity_file = "opacity.out"
+opacity = true
 radrate = true
 collrate = true
 damping = true
-j_file = "J.dat"
+j = true
 """
 
 LEGACY_3D = (LEGACY_2D.replace("FALC_03x82", "FALC_04x04x82")

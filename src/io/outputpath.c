@@ -95,6 +95,8 @@ void legacyOutputNames(RHState *rh)
 	rh->options->input.outputMetals    = TRUE;
 	rh->options->input.outputMolecules = TRUE;
 	rh->options->input.outputBRS       = TRUE;
+	rh->options->input.resultFile[0] = rh->options->input.stateFile[0] = '\0';
+	rh->options->input.diagnosticsFile[0] = rh->options->input.raysFile[0] = '\0';
 }
 /* ------- end ---------------------------- legacyOutputNames.c ---- */
 

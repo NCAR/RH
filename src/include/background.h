@@ -85,6 +85,21 @@ double                 chemLastChangeReset(RHState *rh);
 typedef struct {
 	rh_status (*write)(struct RHState *rh);
 	bool_t brs, metals, molecules;
+
+	/* --- What write kept for the HDF5 files of a TOML run (Q-99): the
+		   densities of the molecules and of H^- that only the background
+		   has (it frees those of the passive molecules when it is done),
+		   as molecules.out has them. The program's, freed with the
+		   solver by snapshot_free -- ------------------------------- */
+
+	void *snapshot;
+	void (*snapshot_free)(void *snapshot);
+
+	/* --- What the HDF5 files record of the run (/provenance), computed
+		   at the first file and used for all of them (Q-99) -- ------- */
+
+	void *provenance;
+	void (*provenance_free)(void *provenance);
 } RHAnalysisWriter;
 
 RH_NODISCARD rh_status rhAttachAnalysisWriter(struct RHState *rh);

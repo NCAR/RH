@@ -114,6 +114,17 @@ endif()
 find_package(Threads REQUIRED)
 find_library(RH_MATH_LIBRARY m)
 
+# HDF5 (Q-99): the output files of a TOML run. The C library and the
+# high-level one (dimension scales, H5DS) of rh_io and the geometry writers;
+# the core links none of it. 1.14 is the minimum (Ubuntu 26.04 has 1.14.6,
+# Homebrew 2.x); a prefix that has it goes on CMAKE_PREFIX_PATH. FindHDF5
+# makes only the target HDF5::HDF5, not one for HL: rh_hdf5 collects both.
+find_package(HDF5 1.14 REQUIRED COMPONENTS C HL)
+add_library(rh_hdf5 INTERFACE)
+target_include_directories(rh_hdf5 SYSTEM INTERFACE ${HDF5_INCLUDE_DIRS} ${HDF5_C_INCLUDE_DIRS} ${HDF5_HL_INCLUDE_DIRS})
+target_link_libraries(rh_hdf5 INTERFACE ${HDF5_HL_LIBRARIES} ${HDF5_LIBRARIES})
+message(STATUS "HDF5: ${HDF5_VERSION}")
+
 # XDR: newer glibc no longer provides Sun RPC, so Linux systems use
 # libtirpc; macOS and some other systems still have XDR in the C library.
 add_library(rh_xdr INTERFACE)
@@ -224,8 +235,10 @@ add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
             ${RH_SRC}/io/writemolec_xdr.c ${RH_SRC}/io/writeopac_xdr.c
             ${RH_SRC}/io/writespect_xdr.c ${RH_SRC}/io/writej.c ${RH_SRC}/io/writestats.c
             ${RH_SRC}/io/writepops_xdr.c ${RH_SRC}/io/writeradrate_xdr.c
-            ${RH_SRC}/io/writeanalysis.c)
+            ${RH_SRC}/io/writeanalysis.c
+            ${RH_SRC}/io/h5out.c ${RH_SRC}/io/h5provenance.c ${RH_SRC}/io/h5result.c ${RH_SRC}/io/h5snapshot.c ${RH_SRC}/io/h5state.c ${RH_SRC}/io/h5diag.c ${RH_SRC}/io/h5rays.c)
 target_link_libraries(rh_io PUBLIC rh)
+target_link_libraries(rh_io PRIVATE rh_hdf5)
 
 # The physics tables (Q-74 a): the files of Atoms/ that the core needs are
 # installed in share/rh, the default of [data] dir (a TOML run without
@@ -281,9 +294,9 @@ target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 # names are per geometry), and rh_io_geometry (src/io/geomwriters.c), which
 # chooses by topology as select.c does and is what programs link, with
 # rh_io. They call the core; neither the core nor the geometries call them.
-set(rh_io_geom_plane1d writegeom_xdr writeflux_xdr writeraytable)
-set(rh_io_geom_cart2d writegeom_xdr writeflux_xdr)
-set(rh_io_geom_cart3d writegeom_xdr writeflux_xdr)
+set(rh_io_geom_plane1d writegeom_xdr writeflux_xdr writeraytable h5result)
+set(rh_io_geom_cart2d writegeom_xdr writeflux_xdr h5result)
+set(rh_io_geom_cart3d writegeom_xdr writeflux_xdr h5result)
 foreach(pair plane1d:rh_io_geom1d cart2d:rh_io_geom2d cart3d:rh_io_geom3d)
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 dir)
@@ -357,13 +370,24 @@ endif()
 # the version does, so an unchanged one rebuilds nothing.
 set(RH_GENERATED_DIR ${PROJECT_BINARY_DIR}/generated)
 find_package(Git QUIET)
+# What the provenance of the output files (Q-99) says about the build: the
+# compiler, the flags and the build type, as configured
+string(TOUPPER "${CMAKE_BUILD_TYPE}" RH_BUILD_TYPE_UPPER)
+string(STRIP "${CMAKE_C_FLAGS} ${CMAKE_C_FLAGS_${RH_BUILD_TYPE_UPPER}}" RH_BUILD_FLAGS)
 add_custom_target(rh_version ALL
   COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
           -DTEMPLATE=${RH_SRC}/program/rh_version.h.in
           -DOUT=${RH_GENERATED_DIR}/rh_version.h -DVERSION=${PROJECT_VERSION}
-          -DGIT=${GIT_EXECUTABLE} -P ${RH_SRC}/program/rh_version.cmake
+          -DGIT=${GIT_EXECUTABLE}
+          "-DCOMPILER=${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}"
+          "-DBUILD_TYPE=${CMAKE_BUILD_TYPE}" "-DFLAGS=${RH_BUILD_FLAGS}"
+          -P ${RH_SRC}/program/rh_version.cmake
   BYPRODUCTS ${RH_GENERATED_DIR}/rh_version.h
   VERBATIM)
+# rh_io writes the provenance of the output files (h5provenance.c): the
+# generated header must exist before it is compiled
+add_dependencies(rh_io rh_version)
+target_include_directories(rh_io PRIVATE ${RH_GENERATED_DIR})
 
 function(rh_program target name)
   cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY;MAIN;ATMOS" "INSTALL_NAME" "" ${ARGN})
@@ -491,7 +515,7 @@ if(Python3_Interpreter_FOUND)
                      ${ARGN} --src ${PROJECT_SOURCE_DIR})
     set_tests_properties(e2e_${name} PROPERTIES
       LABELS e2e TIMEOUT 900
-      ENVIRONMENT TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
+      ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp;RH_H5_CHECK=1")
   endfunction()
   rh_add_e2e(stokes_1d stokes_1d --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(prd_hybrid prd_hybrid --rh $<TARGET_FILE:rh_main>)
@@ -553,6 +577,11 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(eddington eddington --rh $<TARGET_FILE:rh_main>)
   # The quantity reader and the comparison by value against the files of real runs (Q-97); needs numpy
   rh_add_e2e(quantities quantities --rh $<TARGET_FILE:rh_main>)
+  # result.h5 of a TOML run (Q-99): opened by netCDF4, h5netcdf and xarray, equal bytes from equal runs (skipped without them)
+  rh_add_e2e(hdf5_files hdf5_files --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(hdf5_writers hdf5_writers --rh $<TARGET_FILE:rh_main>)
+  set_tests_properties(e2e_hdf5_writers PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(e2e_hdf5_files PROPERTIES SKIP_RETURN_CODE 77)
   set_tests_properties(e2e_quantities PROPERTIES SKIP_RETURN_CODE 77)
 
   if(RH_BUILD_TOOLS)

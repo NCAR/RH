@@ -26,11 +26,12 @@ Q-78 c: outputs on request, in [output] dir (the TOML twin of the 1-D case, run 
  - a dir that does not exist, is a file or cannot be written stops the run before anything
    is read or computed (status 70) with a text that names it (output.dir "nodir" does not
    exist / is not a directory / is not writable), and makes no directory;
- - output.j_file absent: no J.dat (and the run does not need it);
- - metals, molecules and brs on and off: metals.out, molecules.out and the copy of the index
-   brs.out in dir only when asked (the headed file store has none of its own); with the memory
-   store brs = true writes the index the file store writes, byte for byte;
- - ray mode (restart.j_file, no output.j_file) runs and writes its spectrum in dir.
+ - output.j off: no J.dat (and the run does not need it);
+ - metals and background on and off: metals.out and the copy of the index brs.out in dir only
+   when asked (the headed file store has none of its own), molecules.out always (Q-99: there is
+   no output.molecules); with the memory store background = true writes the index the file
+   store writes, byte for byte;
+ - ray mode (restart.j_file, no output.j) runs and writes its spectrum in dir.
 
 Python 3 standard library only. Exit status 0 = pass.
 """
@@ -171,34 +172,34 @@ else:
              f"found {sorted(listing(d))}")
 
 # no J
-d, r = toml_run("c_noj", [rep('j_file = "J.dat"\n', "")])
-ck.check(r.ran and "J.dat" not in listing(d) and "spectrum.out" in listing(d), "c: output.j_file absent: no J.dat, the run ran",
+d, r = toml_run("c_noj", [rep('j = true\n', "")])
+ck.check(r.ran and "J.dat" not in listing(d) and "spectrum.out" in listing(d), "c: output.j off: no J.dat, the run ran",
          f"(status {r.returncode})\n{r.stdout[-400:]}")
 mem = [rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', ""),
        rep('[storage.prd_weights]\nstore = "file"\n', ""), rep('[storage.imu]\nstore = "file"\n', "")]
 
 # the analysis files off, on
-d, r = toml_run("c_off", [rep("metals = true\nmolecules = true\nbrs = true\n", "")])
-ck.check(r.ran and not ({"metals.out", "molecules.out"} & listing(d)) and "brs.out" not in listing(d),
-         "c: metals and molecules off: not written; the headed file store has no brs.out of its own (Q-98)",
+d, r = toml_run("c_off", [rep("metals = true\nbackground = true\n", "")])
+ck.check(r.ran and "metals.out" not in listing(d) and "molecules.out" in listing(d) and "brs.out" not in listing(d),
+         "c: metals and background off: not written, molecules.out is; the headed file store has no brs.out of its own (Q-98)",
          f"(status {r.returncode}) {sorted(listing(d))}")
-d, r = toml_run("c_mem_off", mem + [rep("metals = true\nmolecules = true\nbrs = true\n", "")])
-ck.check(r.ran and not ({"metals.out", "molecules.out", "brs.out", "background.dat"} & listing(d)),
-         "c: memory store, nothing asked for: no analysis file, no brs.out", f"(status {r.returncode}) {sorted(listing(d))}")
+d, r = toml_run("c_mem_off", mem + [rep("metals = true\nbackground = true\n", "")])
+ck.check(r.ran and not ({"metals.out", "brs.out", "background.dat"} & listing(d)) and "molecules.out" in listing(d),
+         "c: memory store, nothing asked for: no analysis file but molecules.out, no brs.out", f"(status {r.returncode}) {sorted(listing(d))}")
 d, r = toml_run("c_mem_on", mem + [rep("[output]\n", '[output]\ndir = "out"\n')], mkdir=["out"])
 ck.check(r.ran and {"metals.out", "molecules.out", "brs.out"} <= listing(os.path.join(d, "out")) and "brs.out" not in listing(d),
-         "c: memory store, brs = true: the index copy is in dir", f"(status {r.returncode}) {sorted(listing(os.path.join(d, 'out')))}")
+         "c: memory store, background = true: the index copy is in dir", f"(status {r.returncode}) {sorted(listing(os.path.join(d, 'out')))}")
 ck.check(open(os.path.join(d, "out", "brs.out"), "rb").read() == open(os.path.join(ref, "brs.out"), "rb").read(),
          "c: the index copy of the memory store is the file store's brs.out, byte for byte")
 
-# ray mode: restart.j_file, no output.j_file
+# ray mode: restart.j_file, no output.j
 main, r = toml_run("c_ray_main")
 ray = tomlcases.setup(work, "c_ray", "1d_nofield", "toml", variant=tomlcases.restart("toml"), copy_from=main,
                       copy_names=("J.dat", "pops.CA.out", "radrate.CA.out", "background.dat", "*.ray", "brs.out"),
-                      edits=[rep('damping = true\nj_file = "J.dat"\n', 'damping = true\n'), rep("[output]\n", '[ray]\nmuz = 0.5\n\n[output]\n')])
+                      edits=[rep('damping = true\nj = true\n', 'damping = true\n'), rep("[output]\n", '[ray]\nmuz = 0.5\n\n[output]\n')])
 r = run.execute(a.solveray1d, ray, ["-i", "run.toml"])
 ck.check(r.ran and any(f.startswith("spectrum_") for f in listing(ray)),
-         "c: ray mode with restart.j_file and no output.j_file runs and writes its spectrum",
+         "c: ray mode with restart.j_file and no output.j runs and writes its spectrum",
          f"(status {r.returncode})\n{r.stdout[-600:]}")
 
 ck.finish("output_writers", work)

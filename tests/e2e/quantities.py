@@ -130,7 +130,7 @@ for name, geom, prog, pairs, atoms, twice in CASES:
         patch(os.path.join(d, "input.out"), os.path.getsize(os.path.join(d, "input.out")) - 1, b"\x01")
 
     control("one double of the populations", pops, "state/atoms/CA/n")
-    control("one wavelength", spectrum, "result/grid/")
+    control("one wavelength", spectrum, "result/lambda")
     control("an int of atom.CA.out that was dropped", atom_nlambda, "state/atoms/CA/line_nlambda")
     control("the byte-order flag of input.out", endian, "xdr/input@big_endian")
 

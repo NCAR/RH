@@ -49,6 +49,7 @@
 #include "geomwriters.h"
 #include "outputpath.h"
 #include "atmosread.h"
+#include "h5writers.h"
 
 /* ------- begin -------------------------- checkWavelengths.c ------ */
 
@@ -80,7 +81,7 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 {
 	const RayOptions *ray = &rh->options->ray;
 	char              rayName[64], rayFileName[OUTPUT_PATH_LENGTH];
-	double            header[2], *S = NULL, *chi = NULL, *J = NULL;
+	double            header[2], *S = NULL, *chi = NULL, *J = NULL, *chiAll = NULL, *SAll = NULL;
 	bool_t            result, to_obs, initialize, crosscoupling;
 	int               n, k, Nheader, Nspect = ray->Nspect, Ncolumn = gp->ray_columns(rh);
 	FILE             *fp_out;
@@ -123,6 +124,10 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 			S = (double *) mallocOrAbort(4 * rh->atmos->Nspace * sizeof(double));
 		else
 			S = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		if (rh->options->input.raysFile[0] != '\0') { /* rays.h5 (Q-99) holds the same chi and S */
+			chiAll = (double *) mallocOrAbort((size_t) Nspect * rh->atmos->Nspace * sizeof(double));
+			SAll   = (double *) mallocOrAbort((size_t) Nspect * rh->atmos->Nspace * sizeof(double));
+		}
 	}
 	result = xdr_int(&xdrs, &Nspect);
 	if (!result) {
@@ -150,6 +155,10 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 			chi[k] = ab->chi[k] + ab->chi_c[k];
 			S[k]   = (ab->eta[k] + ab->eta_c[k] + ab->sca_c[k] * J[k]) / chi[k];
 		}
+		if (chiAll != NULL) {
+			memcpy(chiAll + (size_t) n * rh->atmos->Nspace, chi, rh->atmos->Nspace * sizeof(double));
+			memcpy(SAll + (size_t) n * rh->atmos->Nspace, S, rh->atmos->Nspace * sizeof(double));
+		}
 		result = xdr_int(&xdrs, &la);
 		result &= xdr_vector(&xdrs, (char *) chi, rh->atmos->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) S, rh->atmos->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
@@ -172,12 +181,15 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 							 (xdrproc_t) rh_xdr_double);
 		if (!result) status = Fail(rh, RH_E_DATA, who, "Unable to write Stokes spectra to file %s", rayFileName);
 	}
+	if (status == RH_OK) status = rhRaysH5Add(rh, rayName, Nspect, ray->wave_index, chiAll, SAll);
 
 done:
 	xdr_destroy(&xdrs);
 	fclose(fp_out);
 	free(S);
 	free(chi);
+	free(chiAll);
+	free(SAll);
 	return status;
 }
 /* ------- end ---------------------------- writeRay.c -------------- */
@@ -190,6 +202,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	const RayOptions *ray = &rh->options->ray;
 	bool_t            analyze, equilibria_only;
 	const bool_t      fromState = (src != NULL && src->kind == RESTART_STATE);
+	rh_status         status;
 
 	rh->solver->radiation.updateJ = FALSE;
 
@@ -300,7 +313,17 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 
 	/* --- Write emergent spectrum to output file --     -------------- */
 
-	RH_TRY(writeRay(rh, gp, who));
+	/* --- The ray of ray mode without a list is the only one of its
+		   rays.h5 (a ray of a list adds its group to the file of the list) -- */
+
+	if (src == NULL) RH_TRY(rhRaysH5Begin(rh));
+	status = writeRay(rh, gp, who);
+	if (src == NULL) {
+		rh_status ended = rhRaysH5End(rh, status == RH_OK);
+
+		if (status == RH_OK) status = ended;
+	}
+	RH_TRY(status);
 	rhReadOnlyReport(rh, "solved");
 	if (src == NULL) rhFinishStats(rh); /* a ray of [[output.rays]] is timed in the stats of its main state (Q-80 b) */
 	return RH_OK;

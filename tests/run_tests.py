@@ -67,7 +67,7 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    first deletes from the converted TOML the lines that select the
                    file store (`store`, `file` and `reuse` of [storage.background],
                    a `background_file` of [ray], `store` of [storage.prd_weights])
-                   and the `brs` of [output] (Q-78 c);
+                   and the `background` of [output] (Q-78 c);
                    a line that is not there is an error of the harness. The only value besides the default,
                    `file`. Implies --via-toml. Runs the 1-D and 2-D cases, the
                    ray cases, non_ice, lte_nh, boundary_tail (2-D), 2d/mem and
@@ -178,6 +178,7 @@ def fail(message):
     sys.exit(1)
 
 
+H5_ALLOWANCE_MB = 6   # (see the peak memory check)
 MEMTOL_STORE = 1.15   # 2d/mem with the memory store: the factor on (baseline + background file)
 
 
@@ -330,6 +331,7 @@ class Suite:
         self.via_toml = o["via_toml"]
         self.memory = o["store"] == "memory"
         self.toml_extra = ""      # appended to the converted TOML of --via-toml (the jgas_rerun case)
+        self.no_diagnostics = False   # the converted TOML of the peak memory run takes diagnostics_file = "none" (Q-99)
         self.allow_missing = [p for p in o["allow_missing"].split(",") if p]
         self.tol = o["tol"]
         self.threads = o["threads"].split()
@@ -502,6 +504,16 @@ class Suite:
             # B-104 and Q-77 c: a TOML run reads it only when it is named)
             with open(os.path.join(self.rundir, toml), "a") as f:
                 f.write(self.toml_extra)
+        if self.no_diagnostics:
+            # the peak memory of a run is measured in the default configuration: result.h5 and state.h5 on,
+            # diagnostics.h5 (opt-in, not in a default TOML run; the converter turns it on with the keywords
+            # that write opacity.out and the like) off (Q-99)
+            path = os.path.join(self.rundir, toml)
+            with open(path, newline="") as f:
+                text = f.read()
+            assert text.count("\n[output]\n") == 1
+            with open(path, "w", newline="") as f:
+                f.write(text.replace("\n[output]\n", '\n[output]\ndiagnostics_file = "none"\n'))
         if self.memory:
             try:
                 self.memory_toml(os.path.join(self.rundir, toml))
@@ -524,7 +536,7 @@ class Suite:
         (`store` and `file` must be there; the converter writes `reuse` only
         for some cases), a `background_file` of [ray] (optional), the `store`
         of [storage.prd_weights] and of [storage.imu] (both must be there) and
-        the `brs = true` of [output] (Q-78 c: with no file store it asks for the
+        the `background = true` of [output] (Q-78 c: with no file store it asks for the
         copy of the index, which the memory run is to write none of; optional).
         An AssertionError when a required line is not there."""
         with open(path, newline="") as f:
@@ -539,7 +551,7 @@ class Suite:
             if (table == "storage.background" and key in ("store", "file", "reuse")) or \
                     (table == "storage.prd_weights" and key == "store") or \
                     (table == "storage.imu" and key == "store") or \
-                    (table == "output" and key == "brs") or \
+                    (table == "output" and key == "background") or \
                     (table == "ray" and key == "background_file"):
                 found.add((table, key))
                 continue
@@ -725,7 +737,11 @@ class Suite:
         bm_raw = self.rss_mb()
         self.prepare("2d", "mem", "cand", "1", mods)
         C = self.rundir
-        rc = self.execute(self.cand_bin, "2d")
+        self.no_diagnostics = True
+        try:
+            rc = self.execute(self.cand_bin, "2d")
+        finally:
+            self.no_diagnostics = False
         why = self.problem()
         if not run.completed(rc) or why:
             self.record("FAIL", "2d/mem candidate", "rc=%d %s" % (rc, why), [C])
@@ -748,6 +764,13 @@ class Suite:
             limit = (bm + bg) * factor
             note += ("; memory store: B = %.1f MB (the baseline's background.dat and PRD_*.dat) added to the baseline,"
                      " limit x%s" % (bg, factor))
+        # The HDF5 library costs a fixed amount of RSS when it first runs: H5open alone is about 4.3 MB
+        # (a standalone C test, Q-99), most of it code and tables, not data. A candidate that writes
+        # HDF5 files (a TOML run) against a baseline that writes none (a keyword run) gets 6 MB on
+        # top of the limit; the term disappears once both sides write HDF5.
+        if glob.glob(os.path.join(C, "*.h5")) and not glob.glob(os.path.join(B, "*.h5")):
+            limit += H5_ALLOWANCE_MB
+            note += "; HDF5 library allowance +%d MB" % H5_ALLOWANCE_MB
         text = "candidate %d MB vs baseline %d MB (%s)" % (cm, bm, note)
         self.record("PASS" if cm <= limit else "FAIL", "2d/mem peak memory", text, [B, C])
         self.check_memory("2d/mem", C, B)
@@ -842,6 +865,10 @@ class Suite:
             side[label] = (d, {f for f in after if f not in before},
                            {f for f in before if after.get(f) != before[f]})
         (B, new_b, chg_b), (C, new_c, chg_c) = side["base"], side["cand"]
+        # the HDF5 files of a TOML candidate (rays.h5: the ray's group) have no counterpart in the baseline's
+        # run; e2e/output_rays.py compares rays.h5 with the XDR ray file by value
+        new_c = {f for f in new_c if not f.endswith(".h5")}
+        chg_c = {f for f in chg_c if not f.endswith(".h5")}
         ray_exact = self.exact
         if self.memory:
             # the candidate has no background.dat and brs.out, which the baseline's ray run may
@@ -1172,6 +1199,10 @@ class Suite:
                 rc = self.execute(bin_dir, geom)
                 if imu_copied:
                     os.remove(imu_copied)
+                if restart and "@CO_RESTART" in extra and run.completed(rc):
+                    # the restart wrote its populations to the file it read (the name of the molecule's
+                    # line in molecules.input): the standard name holds the first run's until it is copied
+                    shutil.copy(os.path.join(d, "pops_mol_in.CO.out"), os.path.join(d, "pops_mol.CO.out"))
                 why = self.problem()
                 if not run.completed(rc) or why:
                     self.record("FAIL" if label == "cand" else "SKIP", "%s %s %s" % (cid, label, what),

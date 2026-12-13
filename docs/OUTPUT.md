@@ -1,11 +1,10 @@
 # Output files: the schema of the HDF5 files and the XDR files they replace
 
-**Status: draft (Q-97); the writers of Q-99 are the reference.** This file is written before the writers
-(Q-94 step 1) so that the test harness can compare a run directory with another by value whatever the format
-(`tests/rhtest/quantities.py`). Step 3 (Q-99) completes it: it is the one place where the datasets are documented.
-The design is `claude/RH/evidence/q94/proposal.md` (sections 1, 2, 9, 10); the facts about the XDR files are the survey
-of the same folder. A keyword-file run keeps writing the XDR files exactly as before; a TOML run will write
-the HDF5 files only (the invariant of every step of Q-94).
+**Status: written by Q-99** (`src/io/h5*.c`, `src/geometry/*/h5result.c`; the writers and this file agree, and
+`tests/rhtest/` compares the files with the XDR files of a keyword run by value). This is the one place where the
+datasets of the HDF5 files are documented. The design is `claude/RH/evidence/q94/proposal.md` (sections 1, 2, 9, 10).
+A keyword-file run keeps writing the XDR files exactly as before and no HDF5. A TOML run writes the HDF5 files
+(names from `[output]`, in `output.dir`) in addition to the XDR files until Q-100 switches its restarts to state.h5.
 
 The tables below are generated from `tests/rhtest/schema.py` (`python3 -m rhtest.schema`, run in `tests/`), the single
 source of the names, dimensions and units that the reader uses; `tests/unit/test_quantities.py` fails if this file is
@@ -20,6 +19,28 @@ not current. Edit the schema, regenerate, paste.
   `result.h5` (what the run computed that an analysis wants), `state.h5` (what a restart reads, and the populations and
   rates), `diagnostics.h5` (opt-in), `rays.h5` (ray mode and `[[output.rays]]`). The tables list the first three (and the XDR-only fields); the
   ray files are in their own section.
+- **Files and reproducibility.** A file is written as `<name>.tmp`. `result.h5`, `state.h5` and `diagnostics.h5`
+  are renamed together, when all three are complete and the XDR outputs have been written; if any step fails, every
+  `.tmp` is removed and none of the three is published. A file of an earlier run whose key is now `"none"` is not
+  touched: it stays as it was (and may no longer match the run), so a directory that is reused should be cleared.
+  `rays.h5` is built in steps (`rays.h5.tmp`) and renamed when the last ray has added its group. The files have no
+  time stamps: the file creation list and the object lists turn the times off (`H5Pset_obj_track_times`, the root
+  group's included), and the format bounds are fixed (V110). Two runs of the same configuration on the same machine
+  and HDF5 write the same bytes. `/provenance` records the thread count and the platform, so the bytes differ between
+  thread counts and between machines; the data (every dataset outside `/provenance`) are those of the numbers the
+  run gives, which agree between thread counts to about 1e-12 (relative), as the XDR files do (`e2e_hdf5_writers`
+  compares 1 and 4 threads at 1e-9).
+- **What `/provenance` reveals.** It records the configuration text, and the paths of the input files and the
+  compiler flags of the build, as given in the configuration (they are the user's own): a file that is shared
+  publicly may reveal directory names. An input that the configuration sets to `"none"` is recorded as `not used`.
+- **Dimensions, as netCDF has them.** Each dimension is a dimension scale at the root, attached to the datasets that
+  use it. A dimension with natural values is the coordinate variable of that name, a scale that holds the values
+  (netCDF-4 and xarray show it as a coordinate): `/lambda` (wavelength in vacuum, nm), and the space coordinates
+  `/depth` (1-D, the height, m), `/x`, `/z` (2-D) and `/x`, `/y`, `/z` (3-D; `x` and `y` synthesized as
+  `i * dx` and `j * dy`). Every file with a quantity in space or in wavelength has the coordinates of its
+  dimensions. A dimension without natural values (`/ray`, `/element`, `/level_<ID>`, `/line_<ID>`, `/strlen_<n>`,
+  ...) is a scale without values, with the netCDF `NAME` text. `mu_x`, `mu_y` and `mu_z` are written in 2-D and 3-D
+  (the XDR files hold `mux`, `muy` there; `mu_z` follows from them), and `mu_z` in 1-D.
 - **Dimensions** are in the order of the arrays in memory, outermost first, and are named; every dimension is a scale at
   the file root (netCDF-4 compatible). `<space>` is `depth` (1-D), `z, x` (2-D), `z, y, x` (3-D); `<columns>` is
   nothing (1-D), `x` (2-D), `y, x` (3-D). `Nspace` and `Nplane` index as `k * Nplane + j * Nx + i`, so `x` varies
@@ -86,18 +107,18 @@ compared* (expected) when the other side is HDF5:
 | `result@rh_schema` | (scalar) | str | - | schema version, major.minor | always | - | HDF5 only |
 | `result@rh_version` | (scalar) | str | - | RH_GIT_DESCRIBE of the build that wrote the file | always | - | HDF5 only |
 | `result@geometry` | (scalar) | str | - | geometry: plane_1d, plane_2d, plane_3d | always | (`geometry.out` topology, as a number) | HDF5 only |
-| `result/grid/lambda` | lambda | f8 | nm | wavelength in vacuum | always | `spectrum.out`: lambda, if vacuum_to_air = 0 (the file holds air wavelengths otherwise) | both |
-| `result/grid/lambda_air` | lambda | f8 | nm | wavelength in air | `vacuum_to_air` | `spectrum.out`: lambda, if vacuum_to_air = 1 | both |
+| `result/lambda` | lambda | f8 | nm | wavelength in vacuum | always | `spectrum.out`: lambda, if vacuum_to_air = 0 (the file holds air wavelengths otherwise) | both |
+| `result/lambda_air` | lambda | f8 | nm | wavelength in air | `vacuum_to_air` | `spectrum.out`: lambda, if vacuum_to_air = 1 | both |
 | `result/rays/mu_x` | ray | f8 | 1 | direction cosine along x | 2-D, 3-D | `geometry.out`: mux | both |
 | `result/rays/mu_y` | ray | f8 | 1 | direction cosine along y | 2-D, 3-D | `geometry.out`: muy | both |
 | `result/rays/mu_z` | ray | f8 | 1 | direction cosine along z (towards the observer) | always | 1-D: `geometry.out`: muz; 2-D, 3-D: not in the file (follows from mux, muy) | both |
 | `result/rays/wmu` | ray | f8 | 1 | angle quadrature weight | always | `geometry.out`: wmu | both |
-| `result/atmosphere/height` | depth | f8 | m | height | 1-D | `geometry.out`: height | both |
+| `result/depth` | depth | f8 | m | height | 1-D | `geometry.out`: height | both |
 | `result/atmosphere/cmass` | depth | f8 | kg m^-2 | column mass | 1-D | `geometry.out`: cmass | both |
 | `result/atmosphere/tau_ref` | depth | f8 | 1 | optical depth at the reference wavelength | 1-D | `geometry.out`: tau_ref | both |
-| `result/atmosphere/x` | x | f8 | m | x coordinate | 2-D (as read), 3-D (synthesized, i * dx) | 2-D: `geometry.out`: x; 3-D: not in the file | both |
-| `result/atmosphere/y` | y | f8 | m | y coordinate | 3-D (synthesized, j * dy) | not in the file | HDF5 only |
-| `result/atmosphere/z` | z | f8 | m | z coordinate (height) | 2-D, 3-D | `geometry.out`: z | both |
+| `result/x` | x | f8 | m | x coordinate | 2-D (as read), 3-D (synthesized, i * dx) | 2-D: `geometry.out`: x; 3-D: not in the file | both |
+| `result/y` | y | f8 | m | y coordinate | 3-D (synthesized, j * dy) | not in the file | HDF5 only |
+| `result/z` | z | f8 | m | z coordinate (height) | 2-D, 3-D | `geometry.out`: z | both |
 | `result/atmosphere@dx` | (scalar) | f8 | m | grid spacing in x | 3-D | `geometry.out`: dx | both |
 | `result/atmosphere@dy` | (scalar) | f8 | m | grid spacing in y | 3-D | `geometry.out`: dy | both |
 | `result/atmosphere/v_x` | <space> | f8 | m s^-1 | velocity along x | 2-D, 3-D | `geometry.out`: vx | both |
@@ -190,6 +211,10 @@ compared* (expected) when the other side is HDF5:
 | `state/radiation/J20` | lambda, <space> | f8 | W m^-2 Hz^-1 sr^-1 | radiation anisotropy tensor component J20 | `output.j` and `backgr_pol` | `J20.out` | both |
 | `state/radiation/Jgas` | lambda, <space> | f8 | W m^-2 Hz^-1 sr^-1 | mean intensity of the gas (hybrid PRD) | when the Jgas file would be written | `Jgas.dat` | both |
 | `state/atmosphere/ne` | <space> | f8 | m^-3 | electron density (data only, no restart) | always | `atmos.out`: ne | both |
+| `state@rh_file` | (scalar) | str | - | kind of file: state | always | - | HDF5 only |
+| `state@rh_schema` | (scalar) | str | - | schema version, major.minor | always | - | HDF5 only |
+| `state@rh_version` | (scalar) | str | - | RH_GIT_DESCRIBE of the build that wrote the file | always | - | HDF5 only |
+| `state@geometry` | (scalar) | str | - | geometry: plane_1d, plane_2d, plane_3d | always | - | HDF5 only |
 <!-- schema:state:end -->
 
 ## diagnostics.h5
@@ -208,9 +233,11 @@ them, in order, from `atoms.input` and the first line of each atom file).
 | `diagnostics/atoms/<ID>/C` | level_<ID>, level_<ID>_j, <space> | f8 | s^-1 | collision rate i to j | `output.collrate` | `collrate.<ID>.out` | both |
 | `diagnostics/atoms/<ID>/vbroad` | <space> | f8 | m s^-1 | Doppler width velocity | `output.damping` | `damping.<ID>.out`: vbroad | both |
 | `diagnostics/atoms/<ID>/adamp` | line_<ID>, <space> | f8 | 1 | damping parameter | `output.damping` | `damping.<ID>.out`: adamp | both |
-| `diagnostics/background/chi_c` | lambda, <space> | f8 | m^-1 | background opacity | `output.background` | `background.dat` (scratch, Q-98) | both |
-| `diagnostics/background/eta_c` | lambda, <space> | f8 | W m^-3 Hz^-1 sr^-1 | background emissivity | `output.background` | `background.dat` (scratch, Q-98) | both |
-| `diagnostics/background/sca_c` | lambda, <space> | f8 | m^-1 | background scattering | `output.background` | `background.dat` (scratch, Q-98) | both |
+| `diagnostics/background/chi_c` | lambda, <space> | f8 | m^-1 | background opacity (Stokes I part), of the record of the wavelength; a moving or polarized atmosphere has `lambda, ray, to_obs, <space>` | `output.background` | `background.dat` (scratch, Q-98) | HDF5 only |
+| `diagnostics/background/eta_c` | lambda, <space> | f8 | W m^-3 Hz^-1 sr^-1 | background emissivity (Stokes I part); dimensions as `chi_c` | `output.background` | `background.dat` (scratch, Q-98) | HDF5 only |
+| `diagnostics/background/sca_c` | lambda, <space> | f8 | m^-1 | background scattering; dimensions as `chi_c` | `output.background` | `background.dat` (scratch, Q-98) | HDF5 only |
+| `diagnostics/background/hasline` | lambda | i4 | 1 | the wavelength has a background line (0, 1) | `output.background` | `brs.out`: hasline | HDF5 only |
+| `diagnostics/background/ispolarized` | lambda | i4 | 1 | the background of the wavelength is polarized (0, 1) | `output.background` | `brs.out`: ispolarized | HDF5 only |
 | `diagnostics/passive_atoms/<ID>@abundance` | (scalar) | f8 | 1 | abundance of the element | `output.metals` | `metals.out`: abundance | both |
 | `diagnostics/passive_atoms/<ID>@weight` | (scalar) | f8 | u | atomic weight | `output.metals` | `metals.out`: weight | both |
 | `diagnostics/passive_atoms/<ID>@active` | (scalar) | b | - | the atom is active | `output.metals` | `metals.out`: active | both |
@@ -246,49 +273,76 @@ them, in order, from `atoms.input` and the first line of each atom file).
 | `diagnostics/passive_atoms/<ID>/fixed_lambda0_air` | fixed_<ID> | f8 | nm | wavelength in air (the XDR file's) | `output.metals` | `metals.out`: fixed lambda0, if vacuum_to_air = 1 | XDR only |
 | `diagnostics/passive_atoms/<ID>/fixed_strength` | fixed_<ID> | f8 | 1 | strength | `output.metals` | `metals.out`: fixed strength | both |
 | `diagnostics/passive_atoms/<ID>/fixed_Trad` | fixed_<ID> | f8 | K | radiation temperature | `output.metals` | `metals.out`: fixed Trad | both |
+| `diagnostics@rh_file` | (scalar) | str | - | kind of file: diagnostics | always | - | HDF5 only |
+| `diagnostics@rh_schema` | (scalar) | str | - | schema version, major.minor | always | - | HDF5 only |
+| `diagnostics@rh_version` | (scalar) | str | - | RH_GIT_DESCRIBE of the build that wrote the file | always | - | HDF5 only |
+| `diagnostics@geometry` | (scalar) | str | - | geometry: plane_1d, plane_2d, plane_3d | always | - | HDF5 only |
 <!-- schema:diagnostics:end -->
 
-## rays.h5 (not read by the harness in Q-97)
+## rays.h5
 
-`rays.h5` (`[output] rays_file`) holds one group `/<name>` per direction (ray mode) or `[[output.rays]]` entry; result.h5
-is complete before any ray runs. The XDR counterpart is a ray file `spectrum_<mu...>` (`<name>` of an entry), whose
-layout is not in the file (the reader needs the main run's `Nspect` and the number of columns from the size). The
-rows below are by hand and are not in `schema.py`: Q-97 compares ray files as bytes (as before) and step 3 adds the
-reader.
+`rays.h5` (`[output] rays_file`) holds one group `/<ID>` per direction (ray mode) or `[[output.rays]]` entry, named
+like the XDR ray file (the entry's `name`, or `spectrum_<mu...>`); `<ID>` below is that name (a `/` in it becomes
+`_`). result.h5 is complete before any ray runs; the file is built in steps (`rays.h5.tmp`) and renamed when the last ray
+has added its group. It has the coordinates of its dimensions and `/provenance` of the run that made it. The
+dimension `wave_<ID>` has the length of the ray's list of wavelengths (none: no `wave_index`, `chi`, `S`). `S` is the
+scalar source function, `Nspace` values, also with polarization (what `writeRay` computes: nothing new is
+calculated for the file). The ASCII table of 1-D ray mode (`ray.ascii_table`) stays a text file. The XDR ray file
+has no schema reader in the harness: `tests/e2e/output_rays.py` compares `I`, `chi` and `S` of a group with the
+ray file by value.
 
-| key | dimensions | type | units | written | XDR file and field |
-|---|---|---|---|---|---|
-| `rays/<name>@mu_x`, `@mu_y`, `@mu_z` | (scalar) | f8 | 1 | 2-D, 3-D (`mu_x`, `mu_y`), always (`mu_z`) | ray file: header doubles (1-D: `muz`; 2-D, 3-D: `mux`, `muy`) |
-| `rays/<name>/I`, `Q`, `U`, `V` | lambda, `<columns>` | f8 | W m^-2 Hz^-1 sr^-1 | `Q`, `U`, `V`: magnetic or `backgr_pol` | `I[Nspect][columns]`, then after the chi/S records `Q`, `U`, `V` |
-| `rays/<name>/wavelength_index` | wavelength_selected | i4 | 1 | `Nspect` of the ray > 0 | per selected wavelength: int `la` |
-| `rays/<name>/chi` | wavelength_selected, `<space>` | f8 | m^-1 | same | per selected wavelength: chi[Nspace] |
-| `rays/<name>/S` | wavelength_selected, `<space>` (polarized: a leading Stokes dimension of 4) | f8 | W m^-2 Hz^-1 sr^-1 | same | per selected wavelength: S[Nspace] (S[4 Nspace] when `Stokes`) |
+<!-- schema:rays:begin -->
+| key | dimensions | type | units | long name | written | XDR file and field | side |
+|---|---|---|---|---|---|---|---|
+| `rays/<ID>@mux` | (scalar) | f8 | 1 | direction cosine along x | always | ray file name: mux | HDF5 only |
+| `rays/<ID>@muy` | (scalar) | f8 | 1 | direction cosine along y | always | ray file name: muy | HDF5 only |
+| `rays/<ID>@muz` | (scalar) | f8 | 1 | direction cosine along z | always | ray file name: muz | HDF5 only |
+| `rays/<ID>/I` | lambda, <columns> | f8 | W m^-2 Hz^-1 sr^-1 | emergent intensity along the ray | always | ray file: I | HDF5 only |
+| `rays/<ID>/Q` | lambda, <columns> | f8 | W m^-2 Hz^-1 sr^-1 | Stokes Q | magnetic or `backgr_pol` | ray file: Q | HDF5 only |
+| `rays/<ID>/U` | lambda, <columns> | f8 | W m^-2 Hz^-1 sr^-1 | Stokes U | magnetic or `backgr_pol` | ray file: U | HDF5 only |
+| `rays/<ID>/V` | lambda, <columns> | f8 | W m^-2 Hz^-1 sr^-1 | Stokes V | magnetic or `backgr_pol` | ray file: V | HDF5 only |
+| `rays/<ID>/wave_index` | wave_<ID> | i4 | 1 | index of the wavelength (0-based) that `chi` and `S` are written for | a list of wavelengths | ray file: wave_index | HDF5 only |
+| `rays/<ID>/chi` | wave_<ID>, <space> | f8 | m^-1 | opacity: active and background | a list of wavelengths | ray file: chi | HDF5 only |
+| `rays/<ID>/S` | wave_<ID>, <space> | f8 | W m^-2 Hz^-1 sr^-1 | source function (scalar: Nspace values, also with polarization) | a list of wavelengths | ray file: S | HDF5 only |
+| `rays@rh_file` | (scalar) | str | - | kind of file: rays | always | - | HDF5 only |
+| `rays@rh_schema` | (scalar) | str | - | schema version, major.minor | always | - | HDF5 only |
+| `rays@rh_version` | (scalar) | str | - | RH_GIT_DESCRIBE of the build that wrote the file | always | - | HDF5 only |
+| `rays@geometry` | (scalar) | str | - | geometry: plane_1d, plane_2d, plane_3d | always | - | HDF5 only |
+<!-- schema:rays:end -->
 
-The int `Nspect` (selected wavelengths) of the ray file is a dimension size.
+## Decisions made in Q-99
 
-## Open points (what the design does not settle)
-
-1. **Enum-valued fields** (`result/run@stokes_mode`, `@start_j`, and the `fixed_type`, `fixed_option` ints): the draft
-   writes strings for the two run attributes (the reader maps the enum numbers of `rh.h`) and the raw enum number for
-   the fixed-transition ones. Q-99 may choose otherwise; change the schema and the reader together.
-2. **2-D and 3-D direction cosines.** The design says "2-D `mu_x`, `mu_z`", but the XDR files write `mux`, `muy` (and
-   `muz` is derived). The draft writes all three in 2-D and 3-D; `mu_y` is in both formats, `mu_z` only in HDF5.
-3. **Ragged continuum tables** (`continuum_lambda`, `continuum_alpha`): concatenated 1-D arrays; `continuum_nlambda`
-   (a row now) splits them: a hydrogenic continuum contributes one wavelength and no cross section. Q-99 may choose
-   offsets or a padded layout instead.
-4. **`fixed_*` transitions and `line_i`, `line_j` base** (0-based as in the XDR file) are in the draft; the proposal does
-   not list them. `Nlambda`, `Nblue` are rows (`line_nlambda`, `line_nblue`, `continuum_*`).
-5. **`record` of the opacity** has `to_obs` in the proposal (`[lambda(, ray, to_obs)]`), the XDR `asrs.out` has none
-   (only the `to_obs = TRUE` record is written). The draft has `[lambda]` (static) or `[lambda, ray]`; the reader tells
-   them apart by the size, which is ambiguous for `Nrays = 1`.
-6. **Units not checked against the code**: the weights in `u`, `fixed_strength` (dimensionless?), the continuum cross
-   sections in m^2, `adamp` (dimensionless), `vbroad` in m s^-1 (the Doppler width as velocity, not the thermal
-   speed alone). The proposal fixes SI for the rest.
-7. **`geometry` root attribute vs `topology`**: the brief lists `topology` as having no HDF5 counterpart; it could be
-   compared through `geometry` (`plane_1d`, `plane_2d`, `plane_3d`) if wanted.
-8. **`state/atmosphere/ne` and `result/atmosphere/ne`** are the same array of `atmos.out`; the reader yields it under
-   both keys.
-9. **`diagnostics/background`**: the XDR side is `background.dat` (floats, scaled emissivity) with `brs.out`; not read
-   until Q-98, so the rows are `both` on paper and compared only then.
-10. **Passive atom IDs in `metals.out`** need `atoms.input` (keyword runs); a run directory without it (a TOML run that
-    wrote XDR files) has `metals.out` compared as bytes.
+1. **Enum-valued fields**: `result/run@stokes_mode`, `@start_j` are strings; `fixed_type`, `fixed_option` and the
+   line and continuum `type` and `shape` fields are the raw numbers of the enums (as the XDR file).
+2. **2-D and 3-D direction cosines**: `mu_x`, `mu_y` and `mu_z` are written in 2-D and 3-D (the XDR files hold `mux`
+   and `muy`; `muz` follows from them), `mu_z` in 1-D.
+3. **Ragged continuum tables** are concatenated 1-D arrays (`continuum_lambda` with the dimension
+   `continuum_point_<ID>`, `continuum_alpha` with `continuum_table_<ID>`); `continuum_nlambda` splits them. A
+   hydrogenic continuum contributes one wavelength and no cross section.
+4. **`record` of the opacity** has no `to_obs` dimension (only the `to_obs = TRUE` record is written): `[lambda]` for a
+   static run, `[lambda, ray]` for a moving, polarized or angle-dependent PRD one; the writer says which by the
+   dimensions, not by the size.
+5. **Units** are SI except wavelengths (nm); `fixed_strength` and `adamp` are dimensionless, `vbroad` is the Doppler
+   width as a velocity in m s^-1, the continuum cross sections are in m^2.
+6. **`state/atmosphere/ne` and `result/atmosphere/ne`** are the same array, as in `atmos.out`.
+7. **`diagnostics/background`** is copied from the store at the end of the run (`output.background`): `chi_c`,
+   `eta_c`, `sca_c` of the Stokes I part, `[lambda, <space>]` for a static atmosphere and `[lambda, ray, to_obs,
+   <space>]` for a moving or polarized one (the record of every ray and direction as the solver reads it), and the
+   flags `hasline`, `ispolarized`. `chip_c` and the Q, U, V parts are not written. The XDR counterpart is the scratch
+   file (`background.dat`, `brs.out`), which has no value reader in the harness: the rows are `HDF5 only`.
+8. **Molecules**: `state/molecules/<ID>/n` and `nHmin` are those of `molecules.out`, which the background analysis hook
+   writes while the background is computed; the background frees the densities of the passive molecules when it is
+   done, so the hook keeps a copy for state.h5 (`h5snapshot.c`). The other state files are written from the final
+   state.
+9. **Passive atom IDs**: `diagnostics/passive_atoms/<ID>` has hydrogen first, then every atom that is not active
+   (what `metals.out` has); the IDs of the passive atoms are not in the XDR file, so the reader takes them from
+   `atoms.input`; a directory without it has `metals.out` compared as bytes.
+10. **Root scales of the other files**: `state.h5`, `diagnostics.h5` and `rays.h5` repeat the coordinates of their
+    dimensions (`/lambda`, `/depth` or `/x`, `/z`, `/y`); the harness reads them from result.h5 only.
+11. **Which files**: `result_file` and `state_file` are always written (unless `"none"`); `diagnostics_file` only when
+    at least one of `opacity`, `collrate`, `damping`, `metals`, `background` is on; `rays_file` when there are rays.
+12. **`geometry` root attribute** (`plane_1d`, ...) has the XDR `topology` as its counterpart; it is not compared
+    (`xdr/geometry@topology` is `XDR only`).
+13. **Memory**: `diagnostics.h5` is written as the records are computed (the datasets have their full size from the
+    start, a record is written with a hyperslab, as `writeOpacity` writes `opacity.out`), so it holds no more than one
+    record in memory. The count of records comes first, from the same pass with nothing computed.

@@ -158,33 +158,50 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 
 		tomlFmtString(s->text, sizeof(s->text), (in->outputDir[0] != '\0') ? in->outputDir : ".");
 		s->marker = (rh->options->outputDirInFile) ? M_SET : M_DEFAULT;
-	} else if (!strcmp(kd->key, "output.metals") || !strcmp(kd->key, "output.molecules") ||
-			   !strcmp(kd->key, "output.brs")) {
-		/* --- A keyword-file run writes the three analysis files (derived:
-			   what the converter writes); a TOML run on request, default false -- */
+	} else if (!strcmp(kd->key, "output.result_file") || !strcmp(kd->key, "output.state_file") ||
+			   !strcmp(kd->key, "output.diagnostics_file") || !strcmp(kd->key, "output.rays_file")) {
+		/* --- The HDF5 files of a TOML run (Q-99), "none" for no file; no
+			   such file in a keyword-file run -- ----------------------- */
 
-		bool_t on    = !strcmp(kd->key, "output.metals")      ? in->outputMetals
-					   : !strcmp(kd->key, "output.molecules") ? in->outputMolecules
-															  : in->outputBRS;
-		bool_t named = !strcmp(kd->key, "output.metals")      ? rh->options->outputMetalsInFile
-					   : !strcmp(kd->key, "output.molecules") ? rh->options->outputMoleculesInFile
-															  : rh->options->outputBRSInFile;
+		int         i    = !strcmp(kd->key, "output.result_file") ? 0 : !strcmp(kd->key, "output.state_file")     ? 1
+																	: !strcmp(kd->key, "output.diagnostics_file") ? 2
+																												  : 3;
+		const char *name = (i == 0) ? in->resultFile : (i == 1) ? in->stateFile
+												   : (i == 2)   ? in->diagnosticsFile
+																: in->raysFile;
+
+		if (!rh->options->toml) s->present = FALSE;
+		tomlFmtString(s->text, sizeof(s->text), (name[0] != '\0') ? name : "none");
+		s->marker = (rh->options->h5NameInFile[i]) ? M_SET : M_DEFAULT;
+	} else if (!strcmp(kd->key, "output.metals") || !strcmp(kd->key, "output.background")) {
+		/* --- A keyword-file run writes the analysis files metals.out and
+			   brs.out (derived: what the converter writes); a TOML run on
+			   request, default false -- ------------------------------- */
+
+		bool_t on    = !strcmp(kd->key, "output.metals") ? in->outputMetals : in->outputBRS;
+		bool_t named = !strcmp(kd->key, "output.metals") ? rh->options->outputMetalsInFile : rh->options->outputBRSInFile;
 
 		if (!rh->options->toml) on = TRUE;
 		tomlFmtBool(s->text, sizeof(s->text), on);
 		s->marker = (rh->options->toml) ? ((named) ? M_SET : M_DEFAULT) : M_DERIVED;
-	} else if (!strcmp(kd->key, "output.jgas_file")) {
-		/* --- Keyword file: Jgas.dat for the hybrid PRD approximation; TOML: only when named -- */
+	} else if (!strcmp(kd->key, "output.j")) {
+		/* --- A keyword-file run always writes its J file (J_FILE is required) -- */
+
+		tomlFmtBool(s->text, sizeof(s->text), in->JFile[0] != '\0');
+		s->marker = (rh->options->toml) ? ((rh->options->jInFile) ? M_SET : M_DEFAULT) : M_DERIVED;
+	} else if (!strcmp(kd->key, "output.jgas")) {
+		/* --- Keyword file: Jgas.dat for the hybrid PRD approximation; TOML: on request -- */
 
 		if (rh->options->toml) {
-			if (in->JgasFile[0] == '\0') s->present = FALSE;
-			tomlFmtString(s->text, sizeof(s->text), in->JgasFile);
-			s->marker = M_SET;
+			tomlFmtBool(s->text, sizeof(s->text), in->JgasFile[0] != '\0');
+			s->marker = (rh->options->jgasInFile) ? M_SET : M_DEFAULT;
 		} else {
-			if (in->PRD_angle_dep != PRD_ANGLE_APPROX) s->present = FALSE;
-			tomlFmtString(s->text, sizeof(s->text), "Jgas.dat");
+			tomlFmtBool(s->text, sizeof(s->text), in->PRD_angle_dep == PRD_ANGLE_APPROX);
 			s->marker = M_DERIVED;
 		}
+	} else if (!strcmp(kd->key, "output.opacity")) {
+		tomlFmtBool(s->text, sizeof(s->text), strcmp(in->opac_output, "none") != 0);
+		s->marker = tomlMarkerOf(rh, "OPACITY_OUTPUT");
 	} else if (!strcmp(kd->key, "output.stats")) {
 		/* --- stats.toml: a keyword file run always writes it; TOML on request -- */
 

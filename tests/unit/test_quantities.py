@@ -166,8 +166,8 @@ class Reader(unittest.TestCase):
                 self.assertEqual(qs["state/atoms/CA/label"].data.tolist(), ["lvl a", "lvl b", "lvl c "])
                 polar = "result/spectrum/Q" in qs
                 self.assertEqual(polar, "magnetic" in kw)
-                self.assertIn("result/grid/lambda_air" if kw.get("air") else "result/grid/lambda", qs)
-                self.assertNotIn("result/grid/lambda" if kw.get("air") else "result/grid/lambda_air", qs)
+                self.assertIn("result/lambda_air" if kw.get("air") else "result/lambda", qs)
+                self.assertNotIn("result/lambda" if kw.get("air") else "result/lambda_air", qs)
                 self.assertEqual("state/atoms/CA/line_lambda0_air" in qs, bool(kw.get("air")))
                 self.assertEqual("result/atmosphere/B" in qs, bool(kw))
                 self.assertEqual(("result/atmosphere@dx" in qs), kind == "3d")
@@ -208,12 +208,36 @@ class Reader(unittest.TestCase):
         self.assertNotIn("radrate.CA.out", used)       # needs the atom file for its shape
         self.assertNotIn("state/atoms/CA/n", qs)
 
-    def test_hdf5_hook(self):
+    def test_hdf5_reader(self):
+        # a result.h5 as the writer makes it, in miniature: dimension scales at the root, datasets attached to
+        # them with units, a char array with its strlen dimension, a group attribute; /provenance and
+        # rh_version are not quantities
+        try:
+            import h5py
+        except ImportError:
+            self.skipTest("h5py is not installed")
         d = os.path.join(self.tmp.name, "h5")
         os.mkdir(d)
-        open(os.path.join(d, "result.h5"), "wb").close()
-        with self.assertRaises(NotImplementedError):
-            quantities.read_run(d)
+        with h5py.File(os.path.join(d, "result.h5"), "w") as f:
+            f.attrs["rh_file"], f.attrs["rh_schema"], f.attrs["rh_version"] = "result", "1.0", "x"
+            for name, n in (("element", 2), ("strlen_2", 2)):
+                f.create_dataset(name, shape=(n,), dtype="f4").make_scale(name)
+            lam = f.create_dataset("lambda", data=np.array([1.0, 2.0, 3.0]))
+            lam.make_scale("lambda")
+            lam.attrs["units"], lam.attrs["long_name"] = "nm", "wavelength in vacuum"
+            ids = f.create_dataset("atmosphere/element_id", data=np.array([[b"H", b" "], [b"H", b"e"]], dtype="S1"))
+            ids.dims[0].attach_scale(f["element"])
+            ids.dims[1].attach_scale(f["strlen_2"])
+            f["atmosphere"].attrs["moving"] = np.int8(1)
+            f.create_group("provenance").attrs["config_toml"] = "x"
+        qs, used = quantities.read_run_files(d)
+        self.assertEqual(used, {"result.h5"})
+        self.assertEqual(qs["result/lambda"].dims, ("lambda",))
+        self.assertEqual(qs["result/lambda"].units, "nm")
+        self.assertEqual(list(qs["result/atmosphere/element_id"].data), ["H ", "He"])
+        self.assertEqual(qs["result/atmosphere/element_id"].dims, ("element",))
+        self.assertEqual(int(qs["result/atmosphere@moving"].data), 1)
+        self.assertFalse([k for k in qs if "provenance" in k or "rh_version" in k])
 
 
 class Comparison(unittest.TestCase):
@@ -248,10 +272,10 @@ class Comparison(unittest.TestCase):
         self.assertFalse(res.ok)
 
     def test_one_sided_keys(self):
-        a = {"k": self.Q([1.0], ("a",)), "result/grid/lambda": self.Q([1.0], ("lambda",))}
+        a = {"k": self.Q([1.0], ("a",)), "result/lambda": self.Q([1.0], ("lambda",))}
         b = {"k": self.Q([1.0], ("a",)), "extra": self.Q([1.0], ("a",))}
-        res = compare.compare_quantities(a, b, expected_one_sided=["result/grid/*"])
-        self.assertEqual(res.not_compared, ["result/grid/lambda"])
+        res = compare.compare_quantities(a, b, expected_one_sided=["result/lam*"])
+        self.assertEqual(res.not_compared, ["result/lambda"])
         self.assertEqual(len(res.missing), 1)
         self.assertIn("extra", res.missing[0])
         self.assertFalse(res.ok)
@@ -279,7 +303,7 @@ class Comparison(unittest.TestCase):
             self.assertFalse(ok)
             self.assertEqual(len(lines), 2, lines)
         self.assertTrue(any("state/atoms/CA/n" in l and "level_CA=2" in l for l in lines), lines)
-        self.assertTrue(any("result/grid/lambda: 1 of 4 values differ (bitwise), first at [lambda=2]" in l for l in lines), lines)
+        self.assertTrue(any("result/lambda: 1 of 4 values differ (bitwise), first at [lambda=2]" in l for l in lines), lines)
 
     def test_dirs_missing_file(self):
         os.remove(os.path.join(self.b, "flux.out"))
@@ -451,10 +475,10 @@ class Comparison(unittest.TestCase):
         open(os.path.join(h5, "result.h5"), "wb").close()
         qs, _ = quantities.read_run_files(self.a)
 
-        def fake(d):
+        def fake(d, files=None):
             q = dict(qs)
             q["result@rh_file"] = quantities.Quantity(np.array("result"), ())
-            return q, {"result.h5"}
+            return q, {"result.h5", "state.h5", "diagnostics.h5"}
         quantities.read_h5_run = fake
         ok, text, lines = compare.compare_dirs(self.a, h5, required=(), allow_missing=("*.atom", "atoms.input"))
         self.assertTrue(ok, lines)
@@ -481,7 +505,7 @@ class Schema(unittest.TestCase):
         path = os.path.join(os.path.dirname(TESTS), "docs", "OUTPUT.md")
         with open(path) as f:
             text = f.read()
-        for f in ("result", "state", "diagnostics", "xdr"):
+        for f in ("result", "state", "diagnostics", "rays", "xdr"):
             begin, end = "<!-- schema:%s:begin -->\n" % f, "\n<!-- schema:%s:end -->" % f
             self.assertIn(begin, text)
             body = text.split(begin, 1)[1].split(end, 1)[0]

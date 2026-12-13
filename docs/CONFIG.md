@@ -7,12 +7,12 @@ Sources: `LIBRARY.md` §3.1, §3.7 to §3.9, §6.3 item 5, §7, §8; the phase 5
 `origin/chrysalis`; log rows F-5, Q-44, Q-69, F-13, F-14, Q-72. `mapping.tsv` (`claude/RH/evidence/lib-q72-config`) is generated from the `optionsInit` table by
 `make_config.py`, which also checks that every legacy keyword appears exactly once.
 
-**As built (Q-72 b, c; Q-73 to Q-79).** The reader checks every rule of section 5. The keys of the steps of the library track exist: `run.*` and `[ray]` (Q-73), `data.dir` and the Barklem tables, `chemistry.non_ice_file` (Q-74), `storage.background.store` (Q-75), `storage.dir` (Q-98), `storage.prd_weights.store` and `storage.imu.store` (Q-76), `restart.*` and `radrate_file` (Q-77), `output.dir`, `.metals`, `.molecules`, `.brs`, `.jgas_file` (Q-78), `run.stop_file` and `output.stats` (Q-79); `--convert` writes them. What remains of the interim rules:
+**As built (Q-72 b, c; Q-73 to Q-79).** The reader checks every rule of section 5. The keys of the steps of the library track exist: `run.*` and `[ray]` (Q-73), `data.dir` and the Barklem tables, `chemistry.non_ice_file` (Q-74), `storage.background.store` (Q-75), `storage.dir` (Q-98), `storage.prd_weights.store` and `storage.imu.store` (Q-76), `restart.*` and `radrate_file` (Q-77), `output.dir`, `.metals`, `.background`, `.jgas`, `.j`, `.opacity` (Q-78, Q-99), `run.stop_file` and `output.stats` (Q-79); `--convert` writes them. What remains of the interim rules:
 
 - `abundances.scale`, `abundances.override` (F-14, F-13) and the table `[profile]` are unknown, and the error names the step (`step F-14`, `step F-13`, `a later step`).
-- `storage.background.file`, `reuse` and `ray.background_file` need `storage.background.store = "file"` (Q-75); `output.j_file` is optional (Q-78); `restart.j_file` need not equal `output.j_file` (Q-77 c); `chemistry.non_ice = true` needs `chemistry.non_ice_file` (Q-74 b).
+- `storage.background.file`, `reuse` and `ray.background_file` need `storage.background.store = "file"` (Q-75); `output.j` is optional (Q-78, Q-99); `restart.j_file` need not be `J.dat`, the file `output.j` writes (Q-77 c); `chemistry.non_ice = true` needs `chemistry.non_ice_file` (Q-74 b).
 - A string of 160 characters or more is an error (B-89, the fixed buffers of the input structures).
-- An empty string `""` is an error for every string key, and `"none"` is an error where it was the legacy sentinel (`atmosphere.itop_file`, `wavelengths.table_file`, `background.opacity_fudge_file`, `polarization.field_file`, `output.opacity_file`): omit the key.
+- An empty string `""` is an error for every string key, and `"none"` is an error where it was the legacy sentinel (`atmosphere.itop_file`, `wavelengths.table_file`, `background.opacity_fudge_file`, `polarization.field_file`): omit the key.
 
 ## 1. What the file is
 
@@ -333,7 +333,7 @@ Storage of the background opacity (LIBRARY §3.7). `file` and `reuse` map keywor
 | TOML key | type | default | allowed | legacy keyword | notes |
 |---|---|---|---|---|---|
 | `store` | string | `"memory"` | `"memory"`, `"file"` | (new) (policy) | Q-75. TOML runs keep the background in memory, with its size printed (survey Q-A); `"file"` selects the file store of today. The legacy front end always uses the file store, and `--convert` writes `store = "file"` for every conversion, before `file`. The memory store prints its size once after the first fill (`-Background opacities kept in memory: 0.3 MB`); with it no `background.dat` and no `brs.out` are written. `file`, `reuse` (also `reuse = false`) and `ray.background_file` without `store = "file"` are errors ("needs storage.background.store = \"file\"": the memory store has no file). |
-| `file` | string | `"background.dat"` with `store = "file"` | path | `BACKGROUND_FILE` | Name of the file store (a keyword file run writes the index `brs.out` beside it, at `save_index`, whatever `output.brs` says; a TOML run's file has a header instead (Q-98, see `[storage]`) and `brs.out` is written only with `output.brs`). Required in legacy. Only with `store = "file"`. |
+| `file` | string | `"background.dat"` with `store = "file"` | path | `BACKGROUND_FILE` | Name of the file store (a keyword file run writes the index `brs.out` beside it, at `save_index`; a TOML run's file has a header instead (Q-98, see `[storage]`) and `brs.out` is written only with `output.background`). Required in legacy. Only with `store = "file"`. |
 | `reuse` | boolean | `false` | `true`, `false` | `OLD_BACKGROUND` | Open the file read-only and skip the background opacities (needs the file store; in memory there is nothing to reuse). Conflicts with `solve_ne = "iteration"` and a G solver (check kept). |
 | `double_precision` | boolean | `false`; `true` with `chemistry.solve_ne = "iteration"` and a G solver | `true`, `false` | `BACKGROUND_DOUBLE` | Store the background in double. `false` set with `solve_ne = "iteration"` and a G solver is an error (check kept). |
 
@@ -365,24 +365,33 @@ Starting from the results of an earlier run (today `STARTING_J = OLD_J` and `OLD
 
 ### `[output]`
 
-What is written. Names are relative to `dir`. Files that have no keyword keep their fixed names (`input.out`, `flux.out`, `asrs.out`, `pops.XX.out`, `atom.XX.out`, ...) [my call, survey P5-9]. The analysis files are written only on request in TOML runs.
+What is written. Names are relative to `dir`. A TOML run writes HDF5 files (Q-99; the schema is `docs/OUTPUT.md`) **in addition to** the XDR files, which it writes as a keyword-file run does: `atmos.out`, `geometry.out`, `spectrum.out`, `input.out`, `flux.out` and `molecules.out` always, under these names (no key renames them), the rest on request. Which switch selects what in the HDF5 files:
+
+- `result_file` is written always (unless `"none"`);
+- `state_file` is written always: the `J` and `J20` datasets are in it with `j` (`J20` with `background_polarization`), `Jgas` with `jgas`; `Rij`/`Rji` with `radrate`, or whenever an atom has PRD lines;
+- `diagnostics_file` is written only when at least one of `opacity`, `collrate`, `damping`, `metals`, `background` is on;
+- `rays_file` holds the rays of `[[output.rays]]` and of ray mode. A ray's `name` may not be a name at the root of the file (`lambda`, `depth`, `x`, `y`, `z`, `ray`, `element`, `to_obs`, `provenance`, `wave_*`, `strlen_*`) while `rays_file` is written.
+
+Files that have no key keep their fixed names (`input.out`, `flux.out`, `asrs.out`, `pops.XX.out`, `atom.XX.out`, ...) [my call, survey P5-9]. The analysis files are written only on request in TOML runs. The keys of Q-78 that named XDR files (`atmos_file`, `geometry_file`, `spectrum_file`, `opacity_file`, `j_file`, `jgas_file`) and the booleans `brs` and `molecules` were replaced in Q-99 by the keys below; the old names are refused with a message that names the replacement.
 
 | TOML key | type | default | allowed | legacy keyword | notes |
 |---|---|---|---|---|---|
-| `dir` | string | `"."` | path | (new) | Q-78 (c). The directory in front of every output name the run writes: the names of this table and the fixed ones (`input.out`, `flux.out`, `asrs.out`, `atom.XX.out`, `pops.XX.out`, `radrate/collrate/damping.XX.out`, `metals.out`, `molecules.out`, `J20.out`, `Jgas.dat`, `stats.toml`, the ray spectrum `spectrum_<mu>` and its `.asc` table, the copy of `brs.out`). Not in front of inputs, nor of the restart files (`restart.*`); the scratch files of the stores (`storage.*.file`, `PRD_*.dat`, `Imu.dat`) are in front of `storage.dir`, which is `output.dir` unless it is set (Q-98). An absolute name is left alone. A `dir` is not made; it is checked before anything is read or computed (every mode but gcheck): it must exist, be a directory and be writable, else status 70 (`output.dir "nodir" does not exist` / `is not a directory` / `is not writable`). `.` and `./` are the working directory. `time.out` is gone (Q-79). |
-| `atmos_file` | string | `"atmos.out"` | name | `ATMOS_OUTPUT` |  |
-| `geometry_file` | string | `"geometry.out"` | name | `GEOMETRY_OUTPUT` |  |
-| `spectrum_file` | string | `"spectrum.out"` | name | `SPECTRUM_OUTPUT` |  |
-| `opacity_file` | string | absent (not written) | name | `OPACITY_OUTPUT` | Written together with `asrs.out`. Legacy `none` is "absent". |
+| `dir` | string | `"."` | path | (new) | Q-78 (c). The directory in front of every output name the run writes: the HDF5 files and the fixed names (`input.out`, `flux.out`, `asrs.out`, `atom.XX.out`, `pops.XX.out`, `radrate/collrate/damping.XX.out`, `metals.out`, `molecules.out`, `J20.out`, `Jgas.dat`, `stats.toml`, the ray spectrum `spectrum_<mu>` and its `.asc` table, the copy of `brs.out`, `J.dat`, `Jgas.dat`, `opacity.out`). Not in front of inputs, nor of the restart files (`restart.*`); the scratch files of the stores (`storage.*.file`, `PRD_*.dat`, `Imu.dat`) are in front of `storage.dir`, which is `output.dir` unless it is set (Q-98). An absolute name is left alone. A `dir` is not made; it is checked before anything is read or computed (every mode but gcheck): it must exist, be a directory and be writable, else status 70 (`output.dir "nodir" does not exist` / `is not a directory` / `is not writable`). `.` and `./` are the working directory. `time.out` is gone (Q-79). |
+| `result_file` | string | `"result.h5"` | name or `"none"` | (new) | Q-99. HDF5 file of the results (docs/OUTPUT.md). A name without a directory part (the directory is `dir`); `"none"` writes no such file; an empty string, a name with a `/` and two of the four HDF5 files with the same name are errors, as is a name that is also another file of the run (an XDR output such as `spectrum.out`, `J.dat`, `J20.out`, `stats.toml`, a file of a species, a scratch file of the stores; the paths are compared in `dir` and `storage.dir`): checked before the run does any work. The three files `result_file`, `state_file` and `diagnostics_file` are renamed together when all are written; a file of an earlier run whose key is now `"none"` is not touched. A keyword-file run has none. |
+| `state_file` | string | `"state.h5"` | name or `"none"` | (new) | Q-99. HDF5 file of the state of the run (J, J20, Jgas, Rij, Rji, populations, as in docs/OUTPUT.md). As `result_file`. |
+| `diagnostics_file` | string | `"diagnostics.h5"` | name or `"none"` | (new) | Q-99. HDF5 file of the diagnostics (opacities, rates, damping, the analysis output); written only when one of `opacity`, `collrate`, `damping`, `metals`, `background` is on. As `result_file`. |
+| `rays_file` | string | `"rays.h5"` | name or `"none"` | (new) | Q-99. HDF5 file of the rays. As `result_file`. |
+| `j` | boolean | `false` | `true`, `false` | `J_FILE` | Q-99 (was `j_file`). Write `J.dat` (the XDR file `restart.j_file` reads) and, with `background_polarization`, `J20.out` beside it, in `dir`; written only on request in TOML runs (420 GB at 256^2 x 200). Legacy: `J_FILE` is required and always written, with the fixed `J20.out` of the working directory, and neither is written with `SPECTRUM_OUTPUT = none`; with `STARTING_J = OLD_J` the same value is `restart.j_file`. The name is fixed: a run that restarts from `J.dat` and writes `J.dat` needs another `dir` or a `restart.j_file` under another name. |
+| `jgas` | boolean | `false` | `true`, `false` | (new) (`Jgas.dat`) | Q-99 (was `jgas_file`). Gas-frame J of hybrid PRD, `Jgas.dat` in `dir`, written when set and the writer's other conditions hold (J updated, active PRD lines, `prd.angle_dependence = "approximate"`). |
+| `opacity` | boolean | `false` | `true`, `false` | `OPACITY_OUTPUT` | Q-99 (was `opacity_file`). Write `opacity.out`, together with `asrs.out`. Legacy `none` is `false`; any other legacy name means `true` and the converter drops the given name. |
 | `radrate` | boolean | `false` | `true`, `false` | `RADRATE_OUTPUT` | Per active atom `radrate.XX.out`. The legacy value is only compared with `none`; the name is built from the atom ID, so any other value means `true` and the converter drops the given name (a comment says so if it was not `radrate.out`). |
 | `collrate` | boolean | `false` | `true`, `false` | `COLLRATE_OUTPUT` | As `radrate`: `collrate.XX.out`. |
 | `damping` | boolean | `false` | `true`, `false` | `DAMPING_OUTPUT` | As `radrate`: `damping.XX.out`. |
 | `metals` | boolean | `false` | `true`, `false` | (new) (`metals.out`) | Q-78 (c). Written in every legacy run; written at every `Background(analyze)` call (also the repeated ones of `solve_ne = "iteration"`) when set. |
-| `molecules` | boolean | `false` | `true`, `false` | (new) (`molecules.out`) | Q-78 (c). As `metals`. |
-| `brs` | boolean | `false` | `true`, `false` | (new) (`brs.out`) | Q-78 (c). Analysis copy of the background index, from the core's index tables: with the memory store it is the file the file store would write, byte for byte. The file store writes its own `brs.out` at its `save_index` whatever this key says (in the working directory); when the copy would be that file (no `dir`) it is written once. |
-| `j_file` | string | absent (J not written) | name | `J_FILE` | `J.dat`, and `J20.out` beside it (the directory of the J path, after `dir`) with `background_polarization`: neither is written without this key. Optional (Q-78 c; was required); written only on request in TOML runs (420 GB at 256^2 x 200). Legacy: required, always written, with the fixed `J20.out` of the working directory, and neither written with `SPECTRUM_OUTPUT = none`; with `STARTING_J = OLD_J` the same value is `restart.j_file`. |
-| `jgas_file` | string | absent (not written) | name | (new) (`Jgas.dat`) | Q-78 (c). Gas-frame J of hybrid PRD, written by the program when named and the writer's other conditions hold (J updated, active PRD lines, `prd.angle_dependence = "approximate"`). A keyword file with `SPECTRUM_OUTPUT = none` writes no J, J20 or Jgas. |
+| `background` | boolean | `false` | `true`, `false` | (new) (`brs.out`) | Q-78 (c), Q-99 (was `brs`). Analysis copy of the background index, from the core's index tables: with the memory store it is the file the file store would write, byte for byte. The file store writes its own `brs.out` at its `save_index` (in the working directory); when the copy would be that file (no `dir`) it is written once. |
 | `stats` | boolean | `false` | `true`, `false` | (new) (`PRINT_CPU`, `time.out`) | Q-79 (a). Write `stats.toml`, the run statistics, in `dir` at the end of run mode and ray mode (also after a stop at a boundary; not after a fatal error, not in gcheck mode). A keyword file run always writes it, in the working directory, in place of `time.out`. A file that cannot be written is a warning and does not change the status. The program also prints one line after the work counters, `Time: wall 0.840 s, CPU 1.410 s (user 93.6%, system 6.4%)`. |
+
+`molecules.out` has no key: a TOML run always writes it, as the keyword front end does (was `molecules`).
 
 ### `[ray]`
 
@@ -465,7 +474,7 @@ the derived pieces below. Relative paths are copied as written.
 | `--geometry` | `run.geometry` | always written, from `--geometry` (a keyword file needs it) |
 | `--mode` | `run.mode` | written only when the mode is not `run` (`gcheck`, `ray`) |
 | `ATOMS_FILE`, `MOLECULES_FILE` | `species.atoms`, `species.molecules` | the named list file is read; per line `active = true` iff the field is `ACTIVE`; `initial` is written when not `"lte"`, `active` when true (defaults are not written); the fourth column is `populations_file` only for `OLD_POPULATIONS`, otherwise dropped with a comment |
-| `STARTING_J = OLD_J`, `J_FILE` | `restart.j_file`, `output.j_file` | `J_FILE` is `output.j_file` always; with `OLD_J` the same value is `restart.j_file`, `restart.imu_file = "Imu.dat"` is written with `PRD_ANGLE_DEP`, and every active atom gets `initial = "old_populations"` and `radrate_file = "radrate.XX.out"` (legacy forces the first; the line must name a populations file or the conversion fails as the run would) |
+| `STARTING_J = OLD_J`, `J_FILE` | `restart.j_file`, `output.j` | `J_FILE` is `output.j = true` always (a name other than `J.dat` is not kept); with `OLD_J` the same value is `restart.j_file`, `restart.imu_file = "Imu.dat"` is written with `PRD_ANGLE_DEP`, and every active atom gets `initial = "old_populations"` and `radrate_file = "radrate.XX.out"` (legacy forces the first; the line must name a populations file or the conversion fails as the run would) |
 | `STARTING_J = NEW_J` | (no `[restart]`) | |
 | `BACKGROUND_FILE` | `storage.background.store = "file"` and `.file` | `store = "file"` is written for every conversion, before `file` (Q-75); `BACKGROUND_RAY_FILE` -> `ray.background_file` only if set |
 | `KURUCZ_DATA = file` | `background.kurucz.line_lists` | the list file's names (`#` comments and blank lines dropped) as an array |
@@ -486,7 +495,7 @@ the derived pieces below. Relative paths are copied as written.
 | `N_THREADS` | `run.threads` | `< 1` -> 1 (not written); legacy default 0 |
 | `COOLING_OUTPUT`, `LIMIT_MEMORY`, `PRINT_CPU` | dropped | see section 6 |
 | `ray.input` | `[ray]` | read only with `--mode=ray` (`rh --convert` in ray mode), which also writes `mode = "ray"`, `restart.j_file` and the atoms' `old_populations` (the mode makes `STARTING_J = OLD_J`). The given cosines only, never the derived one: 1-D `muz`; 2-D `mux muz`; 3-D `mux muy`; then the wavelength-index list as `wavelengths` (`[]` for a count of 0); `ascii_table = true` from `XDR_ENDIAN = FALSE` in 1-D; `background_file` only if `BACKGROUND_RAY_FILE` is set (outside ray mode it is named in a comment, "for ray mode only") |
-| no keyword | `output.metals`, `.molecules`, `.brs`, `.jgas_file`, `.stats`, `run.stop_file`, `storage.prd_weights.store`, `storage.imu.store`, `non_ice_file` | written so that the converted run writes exactly the legacy run's files: `storage.prd_weights.store = "file"`, `storage.imu.store = "file"`, `output.metals`, `.molecules`, `.brs`, `.stats = true`, `output.jgas_file = "Jgas.dat"` with `PRD_ANGLE_DEP = PRD_ANGLE_APPROX`, and `run.stop_file = "STOP_RH"` (a keyword file run polls it) (open point 8, settled). For `non_ice = true` the converter writes `non_ice_file = "molecules.out"` (legacy reads that name from the working directory, B-105). A Jgas.dat restart found in the working directory is not converted (legacy-only quirk, B-104); the converter says so (a note and a warning) when the file exists and `PRD_ANGLE_APPROX` is set: it cannot see whether the atoms with PRD lines are active, so it may say so for a run that would not have read it |
+| no keyword | `output.metals`, `.background`, `.jgas`, `.stats`, `run.stop_file`, `storage.prd_weights.store`, `storage.imu.store`, `non_ice_file` | written so that the converted run writes exactly the legacy run's files: `storage.prd_weights.store = "file"`, `storage.imu.store = "file"`, `output.metals`, `.background`, `.stats = true`, `output.j = true` (the keyword front end always writes its J file; a `J_FILE` other than `J.dat` is not kept, a comment says so), `output.opacity = true` for an `OPACITY_OUTPUT` other than `none` (the name is not kept), `output.jgas = true` with `PRD_ANGLE_DEP = PRD_ANGLE_APPROX`, no `molecules` key (`molecules.out` is always written), and a comment for an `ATMOS_OUTPUT`, `GEOMETRY_OUTPUT` or `SPECTRUM_OUTPUT` other than the defaults (a TOML run has fixed names for them; the HDF5 files are not written by the converter, their defaults apply), and `run.stop_file = "STOP_RH"` (a keyword file run polls it) (open point 8, settled). For `non_ice = true` the converter writes `non_ice_file = "molecules.out"` (legacy reads that name from the working directory, B-105). A Jgas.dat restart found in the working directory is not converted (legacy-only quirk, B-104); the converter says so (a note and a warning) when the file exists and `PRD_ANGLE_APPROX` is set: it cannot see whether the atoms with PRD lines are active, so it may say so for a run that would not have read it |
 
 ## 5. Checks
 
@@ -740,15 +749,13 @@ store = "file"
 store = "file"
 
 [output]
-spectrum_file = "spectrum.out"
-opacity_file = "opacity.out"
+opacity = true
 radrate = true
 collrate = true
 damping = true
 metals = true
-molecules = true
-brs = true
-j_file = "J.dat"
+background = true
+j = true
 stats = true
 
 [species]
@@ -772,7 +779,7 @@ molecules = [
 ]
 ```
 
-What the conversion did that is not a rename: `NRAYS` with no `ANGLE_SET` gives only `n_rays`; `data.dir` is written always (`../../Atoms`, from the table paths); `KURUCZ_DATA`'s list file names no lines, so `line_lists` is not written; `STARTING_J = NEW_J` is the absence of `[restart]`; `BACKGROUND_FILE` is `storage.background.file` with `store = "file"`, and the two other stores are written as files too (`storage.prd_weights`, `storage.imu`), so that the converted run writes the legacy file set; `RADRATE_OUTPUT` and the other two switches become booleans; `metals`, `molecules`, `brs` and `stats` are `true` (a keyword file run writes `metals.out`, `molecules.out`, `brs.out` and `stats.toml` in every run); `run.stop_file = "STOP_RH"` (a keyword file run polls it); `ATOMS_FILE`/`MOLECULES_FILE` are gone; the fourth column of the Ca II line is dropped (an output name). `PRINT_CPU` is not set in the shipped example; where it is, the conversion drops it with a comment (the 2-D example below). Floats are in the shortest form that reads back (`1.0E-2` is `0.01`). `solver.method`, `prd.damping` and `solver.anderson.*` are not written: not set. `output.jgas_file` is not written: the run has no hybrid PRD.
+What the conversion did that is not a rename: `NRAYS` with no `ANGLE_SET` gives only `n_rays`; `data.dir` is written always (`../../Atoms`, from the table paths); `KURUCZ_DATA`'s list file names no lines, so `line_lists` is not written; `STARTING_J = NEW_J` is the absence of `[restart]`; `BACKGROUND_FILE` is `storage.background.file` with `store = "file"`, and the two other stores are written as files too (`storage.prd_weights`, `storage.imu`), so that the converted run writes the legacy file set; `RADRATE_OUTPUT` and the other two switches become booleans; `metals`, `background`, `j` and `stats` are `true` (a keyword file run writes `metals.out`, `brs.out`, `J.dat` and `stats.toml` in every run; `molecules.out` is always written by a TOML run, so it has no key); `run.stop_file = "STOP_RH"` (a keyword file run polls it); `ATOMS_FILE`/`MOLECULES_FILE` are gone; the fourth column of the Ca II line is dropped (an output name). `PRINT_CPU` is not set in the shipped example; where it is, the conversion drops it with a comment (the 2-D example below). Floats are in the shortest form that reads back (`1.0E-2` is `0.01`). `solver.method`, `prd.damping` and `solver.anderson.*` are not written: not set. `output.jgas` is not written: the run has no hybrid PRD.
 
 ### 7.2 Two-dimensional, Anderson, full Stokes (`examples/rhsc2d`, regression case `2d/fullstokes`)
 
@@ -894,14 +901,13 @@ store = "file"
 store = "file"
 
 [output]
-opacity_file = "opacity.out"
+opacity = true
 radrate = true
 collrate = true
 damping = true
 metals = true
-molecules = true
-brs = true
-j_file = "J.dat"
+background = true
+j = true
 stats = true
 
 # N_THREADS = 0: not written (one thread is the default)
@@ -928,7 +934,7 @@ molecules = [
 ]
 ```
 
-Here `NRAYS` is absent (derived from the set), `SET_GL_3X2` became `set = "gl"` with its two integers, `N_THREADS = 0` is the default of one thread and is not written (a comment says so), `PRINT_CPU = TRUE` is dropped (a comment says where the statistics go), `SOLVER = ANDERSON` is written because it was set, and `J_FILE` and `BACKGROUND_FILE` give today's scratch behaviour (`output.j_file`, `storage.background.store = "file"` and `file`, with the same for the PRD weights and the Imu). The keys that have no keyword (`data.dir`, the three stores, `metals`, `molecules`, `brs`, `stats`, `run.stop_file`) are written by the converter so that the twin runs as the keyword file does; a new TOML run would leave `j_file` and the stores out, keep everything in memory and ask for the analysis files and `stats` only if it wants them.
+Here `NRAYS` is absent (derived from the set), `SET_GL_3X2` became `set = "gl"` with its two integers, `N_THREADS = 0` is the default of one thread and is not written (a comment says so), `PRINT_CPU = TRUE` is dropped (a comment says where the statistics go), `SOLVER = ANDERSON` is written because it was set, and `J_FILE` and `BACKGROUND_FILE` give today's scratch behaviour (`output.j`, `storage.background.store = "file"` and `file`, with the same for the PRD weights and the Imu). The keys that have no keyword (`data.dir`, the three stores, `metals`, `background`, `stats`, `run.stop_file`) are written by the converter so that the twin runs as the keyword file does; a new TOML run would leave `j` and the stores out, keep everything in memory and ask for the analysis files and `stats` only if it wants them.
 
 ## 8. Open points
 
@@ -939,7 +945,7 @@ Each is a naming or structure choice I was unsure about: my pick, the alternativ
 3. **Units in key names.** Pick the suffix for dimensional quantities (`vmicro_kms`, `reference_nm`, `b_char_tesla`, `metallicity_dex`), and `vmacro_threshold_kms` (fixes the `TRESH` typo). Alternative: the legacy names with the unit in a comment (`vmicro_char`): shorter, the unit is then only in the documentation.
 4. **`hydrostatic` and the Ng table.** Pick `atmosphere.hydrostatic` with a remaining check against the G solvers (LIBRARY §7 calls it "a 1-D step of the NG solver"). Alternative: `[solver.ng] hydrostatic`, structural for `anderson` and `newton_krylov` but then wrong for `fixed_point`, which shares `[solver.ng]` for its Ng control. Related: `fixed_point` using `[solver.ng]` keeps one key per legacy `NG_*` keyword; the alternative `[solver.fixed_point]` would give `NG_ORDER` two TOML homes.
 5. **F-13 and F-14 in the schema.** Pick `[abundances.override]` (a sub-table: `Fe = 7.30`) and `abundances.scale`. Alternative: element symbols directly in `[abundances]` as written in F-13 and LIBRARY A3: terser, but element symbols and schema keys then share one namespace and a typo in a key name would read as an element.
-6. **Exports and fixed names.** Pick booleans for `metals`, `molecules`, `brs` and file names for `j_file`, `jgas_file`; the other outputs keep fixed names (survey P5-9, my call there). `J20.out` has no name of its own and sits next to `j_file`. Alternative: a name for every file (`input.out`, `flux.out`, `pops.XX.out`, ...): flexible, 25 more keys.
+6. **Exports and fixed names.** *(Superseded by Q-99: booleans `metals`, `background`, `j`, `jgas`, `opacity`, `radrate`, `collrate`, `damping`; the XDR files have fixed names; the HDF5 files have names.)* Pick booleans for `metals`, `molecules`, `brs` and file names for `j_file`, `jgas_file`; the other outputs keep fixed names (survey P5-9, my call there). `J20.out` has no name of its own and sits next to `J.dat`. Alternative: a name for every file (`input.out`, `flux.out`, `pops.XX.out`, ...): flexible, 25 more keys.
 7. **List defaults.** Pick `active = false` and `initial = "lte"` as defaults in `species.atoms` and `species.molecules`, so that the passive entries of an example are a few words each. Alternative: both required, as the legacy columns are (more to type; no "why is this passive" question for a missing key).
 8. *Settled (main session, 2026-12-04): the converter reproduces the legacy file set, and the Q-72 (c) test compares every file (`--exact-all`).* **Converted runs and scratch files.** The converter writes what the keywords say, so a converted run keeps the background in the file store (`BACKGROUND_FILE` was set), but PRD weights and Imu in memory, and no `metals.out`, `molecules.out`, `brs.out` analysis copy. The numbers are the same, the file set differs from the legacy run. Alternative: write `store = "file"` for all three and the exports `true` when converting, to reproduce the file set exactly (the byte-identical test of Q-72 c compares spectra and results, not scratch files [needs your decision on what it compares]).
 9. **`solver.i_sum` default.** Pick `-1` (every shipped example sets it; the code documents it as the usual choice) instead of required. Alternative: required, as legacy.

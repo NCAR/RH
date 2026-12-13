@@ -116,6 +116,13 @@ RH_NODISCARD rh_status scratchBackgroundCheck(RHState *rh, const char *who, cons
 
 bool_t scratchHashFile(const char *path, uint8_t out[SCRATCH_HASH], bool_t *unhashed);
 
+/* --- The hash of a named input file through a cache (NULL: none): the
+	   tag says what d is: 'f' the bytes of the file, 'u' its path and
+	   size (above the limit), 'a' the file cannot be opened (d is not
+	   set), 'n' no name. The provenance of the HDF5 files (Q-99) uses it -- */
+
+char scratchInputDigest(ScratchHashCache *cache, const char *path, uint8_t d[SCRATCH_HASH]);
+
 #endif /* !__SCRATCHFILE_H__ */
 
 /* ------- end ---------------------------- scratchfile.h ------------ */

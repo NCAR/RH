@@ -119,13 +119,14 @@ jobs:
       - name: Dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update && sudo apt-get install -y libtirpc-dev ninja-build
-          pip install numpy
+          sudo apt-get update && sudo apt-get install -y libtirpc-dev libhdf5-dev ninja-build
+          pip install numpy h5py netCDF4 h5netcdf xarray
       - name: Dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install ninja
-          pip install numpy
+          brew install ninja hdf5
+          echo "CMAKE_PREFIX_PATH=$(brew --prefix hdf5)" >> "$GITHUB_ENV"
+          pip install numpy h5py netCDF4 h5netcdf xarray
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_C_COMPILER=${{ matrix.cc }} -DRH_WARNINGS=ON -DRH_WERROR=ON
       - name: Build
@@ -217,13 +218,14 @@ jobs:
       - name: Dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update && sudo apt-get install -y libtirpc-dev ninja-build time
-          pip install numpy
+          sudo apt-get update && sudo apt-get install -y libtirpc-dev libhdf5-dev ninja-build time
+          pip install numpy h5py netCDF4 h5netcdf xarray
       - name: Dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install ninja
-          pip install numpy
+          brew install ninja hdf5
+          echo "CMAKE_PREFIX_PATH=$(brew --prefix hdf5)" >> "$GITHUB_ENV"
+          pip install numpy h5py netCDF4 h5netcdf xarray
       - name: Build base
         run: |
           cmake -S base -B base/build -G Ninja -DCMAKE_C_COMPILER=${{ matrix.cc }} -DRH_BUILD_TOOLS=OFF
@@ -312,7 +314,7 @@ jobs:
           python-version: "3.12"
       - name: Dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y libtirpc-dev ninja-build time
+          sudo apt-get update && sudo apt-get install -y libtirpc-dev libhdf5-dev ninja-build time
           pip install numpy
       - name: Build
         run: |

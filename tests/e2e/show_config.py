@@ -45,10 +45,14 @@ def show(program, d, name, *extra):
     return r
 
 
+H5KEY = re.compile(r"^(# )?(result|state|diagnostics|rays)_file = ")
+
+
 def values(text):
-    """The lines of a configuration without the marker, comments as keys."""
+    """The lines of a configuration without the marker, comments as keys; without the HDF5 files
+    of [output] (Q-99), which a keyword file run has not."""
     return [MARK.sub("", l).lstrip("# ").rstrip() if l.startswith("#") else l.rstrip()
-            for l in text.splitlines()]
+            for l in text.splitlines() if not H5KEY.match(l)]
 
 
 try:
@@ -186,5 +190,18 @@ with open(os.path.join(out["toml_dir"], "again.toml"), "w") as f:
 r = show(PROGRAM["1d"], out["toml_dir"], "again.toml")
 ck.check(r.returncode == 0 and values(r.stdout) == values(out["toml"]),
          "long line_lists: the set lines print the same configuration again")
+
+# Q-99: the HDF5 files of [output]: the defaults, "none", and a name; not shown for a keyword file
+d = tomlcases.setup(work, "h5_toml", "1d", "toml", variant=dict(
+    toml=lambda t: t.replace("[output]\n", '[output]\nresult_file = "none"\nstate_file = "my_state.h5"\n', 1)))
+r = show(PROGRAM["1d"], d, "run.toml")
+lines = r.stdout.splitlines()
+ck.check(r.returncode == 0 and 'result_file = "none"' in lines and 'state_file = "my_state.h5"' in lines and
+         '# diagnostics_file = "diagnostics.h5"  # default' in lines and '# rays_file = "rays.h5"  # default' in lines,
+         "h5 files: set, \"none\" and default are shown", f"(status {r.returncode})\n{r.stderr[-400:]}\n{r.stdout[-900:]}")
+ck.check('j = true' in lines and 'opacity = true' in lines and '# jgas = false  # default' in lines and
+         not any(l.lstrip("# ").startswith(("brs = ", "j_file = ", "opacity_file = ")) for l in lines),
+         "output switches: j and opacity set, jgas default", "\n".join(l for l in lines if l.startswith(("j", "#j", "opac", "# opac"))))
+ck.check(not any(H5KEY.match(l) for l in out_store["legacy"].splitlines()), "h5 files: not shown for a keyword file")
 
 ck.finish("show_config", work)

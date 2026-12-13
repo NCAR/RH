@@ -61,7 +61,8 @@ work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 GEOMETRY = {"1d": "plane_1d", "2d": "plane_2d", "3d": "plane_3d"}
 INPUTS = tomlcases.INPUT_FILES
-NOT_COMPARED = {"log.log", "time.txt", "stats.toml"}
+NOT_COMPARED = {"log.log", "time.txt", "stats.toml",
+                "result.h5", "state.h5", "diagnostics.h5", "rays.h5"}   # (the HDF5 files: the TOML run only, Q-99)
 USAGE = 64
 
 
@@ -358,7 +359,7 @@ for case, main in MAIN.items():
              f"{label}: --show-config: the same [ray] and restart.j_file for the keyword file and its twin",
              f"\n{ray_table(c1.stdout)}\nvs\n{ray_table(c2.stdout)}")
     ck.check('\nmode = "ray"\n' in c1.stdout and 'mode = "ray"' in c2.stdout and
-             '# j_file = "J.dat"  # derived' in execute(a.rh, old, args=(g, "--show-config", "--mode=ray", "keyword.input"),
+             '# j = true  # derived' in execute(a.rh, old, args=(g, "--show-config", "--mode=ray", "keyword.input"),
                                                           timeout=120, log=None).stdout,
              f"{label}: --show-config: run.mode is ray, and restart.j_file derived for the keyword file")
 
