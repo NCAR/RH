@@ -1,10 +1,11 @@
 /* ------- file: -------------------------- setatmos.c --------------
 
-	   rhSetAtmos, rhInit, rhSolve and rhSynthesize (setatmos.h, Q-86):
-	   the recipe that run.c had as a sequence of calls, in four steps.
-	   They are in the program library, not in the core, because they go
-	   through the GeometryProgram of the geometry and the parsers of
-	   rh_io, as rhReadAtmosphere does.
+	   rhSetAtmos, rhSetAtmosFinish, rhInit, rhSolve and rhSynthesize
+	   (setatmos.h, Q-86; in the core since Q-87 a): the recipe that
+	   run.c had as a sequence of calls, in four steps. The geometry is
+	   called through rh->solver->gprog, the parsers of the program are
+	   not called: what a program reads is passed in (the descriptor, the
+	   boundary hook, the hooks of RHSetAtmosParams).
 
 	   --------------------------                      ----------RH-- */
 
@@ -24,73 +25,27 @@
 #include "species.h"
 #include "geometryprogram.h"
 #include "atmosio.h"
-#include "atmosread.h"
 #include "setatmos.h"
-
-/* ------- begin -------------------------- parseInput.c ------------ */
-
-rh_status rhParseAtmosInput(RHState *rh, AtmosReader *ctx, RHAtmosInput *in)
-{
-	rh_status status;
-
-	/* --- The atmosphere file and then the magnetic field, which needs
-		   Ndep (as rhReadAtmosphere) -- -------------------------------- */
-
-	memset(in, 0, sizeof(*in));
-	RH_TRY(parseAtmos1D(rh, ctx, &in->atmos));
-	status = readB(rh, in->atmos.Ndep, &in->field);
-	if (status != RH_OK) {
-		rhFreeAtmosInput(rh, in);
-		atmosReaderClose(ctx);
-		return status;
-	}
-	Message(rh, "\n -- reading input file: %s\n\n", rh->options->input.atmos_input);
-	return RH_OK;
-}
-
-rh_status rhParseBoundaryInput(RHState *rh, RHAtmosInput *in)
-{
-	BoundaryData bd;
-	int          Nspect = rh->model->spectrum.Nspect, Nrays = rh->model->rays.Nrays;
-
-	/* --- The irradiation at the top, if the options name a file: the
-		   boundary is irradiated then (the file "none" is a top without) -- */
-
-	if (!strcmp(rh->options->input.Itop, "none")) return RH_OK;
-	Message(rh, "\n -- reading irradiance input file: %s\n\n", rh->options->input.Itop);
-	RH_TRY(parseBoundary1D(rh, Nspect, Nrays, &bd));
-	in->Itop       = bd.Itop;
-	in->NspectItop = Nspect;
-	in->NraysItop  = Nrays;
-	return RH_OK;
-}
-
-void rhFreeAtmosInput(RHState *rh, RHAtmosInput *in)
-{
-	AtmosData ad;
-
-	memset(&ad, 0, sizeof(ad));
-	ad.topology = ONE_D_PLANE;
-	ad.u.d1     = in->atmos;
-	ad.field    = in->field;
-	freeAtmosData(rh, &ad);
-	if (in->Itop != NULL) freeMatrix(rh, (void **) in->Itop);
-	memset(in, 0, sizeof(*in));
-}
-/* ------- end ---------------------------- parseInput.c ------------ */
 
 /* ------- begin -------------------------- rhSetModelGridFlags.c --- */
 
-void rhSetModelGridFlags(RHState *rh, const RHAtmosInput *in)
+void rhSetGridFlags(RHState *rh, bool_t moving, bool_t polarized)
 {
-	/* --- What atmosGridFlags does for the first atmosphere, from the
-		   descriptor and before the model is built. The moving test is
-		   that of the build (velocityMoves, atmosio.h) -- ------------- */
+	/* --- What atmosGridFlags does for the first atmosphere, before the
+		   model is built. A model that has the flags is left as it is -- */
 
 	if (rh->model->grid_set) return;
-	rh->model->grid_moving    = atmosMoving1D(in->atmos.vel, in->atmos.Ndep, rh->model->vmacro_tresh);
-	rh->model->grid_polarized = in->field.present;
+	rh->model->grid_moving    = moving;
+	rh->model->grid_polarized = polarized;
 	rh->model->grid_set       = TRUE;
+}
+
+void rhSetModelGridFlags(RHState *rh, const RHAtmosInput *in)
+{
+	/* --- From the descriptor; the moving test is that of the build
+		   (velocityMoves, atmosio.h) -- ---------------------------- */
+
+	rhSetGridFlags(rh, atmosMoving1D(in->atmos.vel, in->atmos.Ndep, rh->model->vmacro_tresh), in->field.present);
 }
 /* ------- end ---------------------------- rhSetModelGridFlags.c --- */
 
@@ -181,77 +136,28 @@ static void copyInput(RHState *rh, const RHAtmosInput *in, AtmosData *ad, Bounda
 	   atmosphere counted, as an atmosphere change does (buildAtmos_1D):
 	   a failed rhSetAtmos leaves none -- --------------------------- */
 
-static void dropAtmosphere(RHState *rh, const GeometryProgram *gp)
+static void dropAtmosphere(RHState *rh)
 {
+	const GeometryProgram *gp = rh->solver->gprog;
+
 	rh->atmos->generation++;
 	freeAtmosphere(rh);
 	if (gp->free_geometry != NULL && rh->solver->geometry != NULL) gp->free_geometry(rh, rh->solver->geometry); /* the stencils, before the grid they point into */
 	if (gp->free_grid != NULL) gp->free_grid(rh);
 }
 
-static rh_status setAtmosSteps(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, const RHAtmosInput *in,
-							   const RHSetAtmosParams *params)
+/* --- The steps from the arrays of the species on, shared by the 1-D
+	   descriptor and by the atmospheres that the caller built: the
+	   boundary radiation is given by the hook -- ------------------- */
+
+static rh_status setAtmosTail(RHState *rh, const RHSetAtmosParams *params, RHBoundaryHook boundary, void *data)
 {
-	BoundaryData bd;
+	const GeometryProgram *gp = rh->solver->gprog;
 
-	if (in != NULL) {
-		AtmosData ad;
-		rh_status status;
-
-		if (gp->topology != ONE_D_PLANE || rh->model->topology != ONE_D_PLANE)
-			return Fail(rh, RH_E_INPUT, "rhSetAtmos", "The descriptor is of a 1-D atmosphere, the geometry is %s", gp->name);
-		RH_TRY(checkInput(rh, in));
-
-		stageTimer(rh, 2, STAGE_START, NULL);
-		copyInput(rh, in, &ad, &bd);
-		status = gp->build_atmos(rh, &ad, ctx);
-		freeAtmosData(rh, &ad);
-		if (status != RH_OK) {
-			freeBoundaryData(rh, &bd);
-			return status;
-		}
-		stageTimer(rh, 2, STAGE_POLL, "Read Atmosphere");
-		if ((status = parseNonIce(rh)) != RH_OK) {
-			freeBoundaryData(rh, &bd);
-			return status;
-		}
-		if (rh->atmos->Stokes) gp->Bproject(rh);
-		if (gp->fill_mesh) {
-			if ((status = gp->fill_mesh(rh, rh->solver->geometry)) != RH_OK) {
-				freeBoundaryData(rh, &bd);
-				return status;
-			}
-		}
-	} else {
-		memset(&bd, 0, sizeof(bd));
-	}
-
-	if (params != NULL && params->beforeArrays != NULL) {
-		rh_status status = params->beforeArrays(rh);
-
-		if (status != RH_OK) {
-			freeBoundaryData(rh, &bd);
-			return status;
-		}
-	}
-	{
-		rh_status status = solverSetup(rh); /* the records of the species: made once, they depend on the model and the threads */
-
-		if (status == RH_OK) status = atmosArrays(rh);
-		if (status != RH_OK) {
-			freeBoundaryData(rh, &bd);
-			return status;
-		}
-	}
-
-	if (in != NULL) {
-		rh_status status = gp->assign_boundary(rh, &bd);
-
-		freeBoundaryData(rh, &bd); /* what the geometry did not adopt */
-		RH_TRY(status);
-	} else {
-		RH_TRY(rhReadBoundary(rh, gp, ctx)); /* 2-D and 3-D: the rest of the atmosphere stream */
-	}
+	if (params != NULL && params->beforeArrays != NULL) RH_TRY(params->beforeArrays(rh));
+	RH_TRY(solverSetup(rh)); /* the records of the species: made once, they depend on the model and the threads */
+	RH_TRY(atmosArrays(rh));
+	RH_TRY(boundary(rh, data));
 
 	RH_TRY(Background(rh, params != NULL && params->analyze, FALSE));
 	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver->geometry));
@@ -259,20 +165,66 @@ static rh_status setAtmosSteps(RHState *rh, const GeometryProgram *gp, AtmosRead
 	return RH_OK;
 }
 
-rh_status rhSetAtmos(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, const RHAtmosInput *in,
-					 const RHSetAtmosParams *params)
+/* --- 1-D: the boundary radiation is the descriptor's, a copy that the
+	   geometry adopts (what it does not is freed) -- --------------- */
+
+static rh_status descriptorBoundary(RHState *rh, void *data)
 {
-	rh_status status;
+	BoundaryData *bd     = (BoundaryData *) data;
+	rh_status     status = rh->solver->gprog->assign_boundary(rh, bd);
 
-	/* --- Cleared first and set last: whatever fails in between leaves
-		   a state that says it has no atmosphere. The departure
-		   coefficients of the solve that is being replaced are kept
-		   first, before anything is freed, if there was one -- ------- */
+	freeBoundaryData(rh, bd); /* what the geometry did not adopt */
+	return status;
+}
 
-	if (in == NULL && params != NULL && params->keepForWarm)
-		return Fail(rh, RH_E_INPUT, "rhSetAtmos",
-					"keepForWarm is not available for a 2-D or 3-D atmosphere (a warm start is implemented for 1-D only)");
+/* --- 1-D: the descriptor checked, copied and built, then the tail -- */
 
+static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSetAtmosParams *params)
+{
+	const GeometryProgram *gp = rh->solver->gprog;
+	AtmosReader            reader; /* the build writes its boundary plan there: nothing reads it in 1-D */
+	BoundaryData           bd;
+	AtmosData              ad;
+	rh_status              status;
+
+	if (gp->topology != ONE_D_PLANE || rh->model->topology != ONE_D_PLANE)
+		return Fail(rh, RH_E_INPUT, "rhSetAtmos", "The descriptor is of a 1-D atmosphere, the geometry is %s", gp->name);
+	RH_TRY(checkInput(rh, in));
+
+	stageTimer(rh, 2, STAGE_START, NULL);
+	atmosReaderInit(&reader);
+	copyInput(rh, in, &ad, &bd);
+	status = gp->build_atmos(rh, &ad, &reader);
+	freeAtmosData(rh, &ad);
+	if (status != RH_OK) {
+		freeBoundaryData(rh, &bd);
+		return status;
+	}
+	stageTimer(rh, 2, STAGE_POLL, "Read Atmosphere");
+	if (params != NULL && params->afterBuild != NULL && (status = params->afterBuild(rh)) != RH_OK) {
+		freeBoundaryData(rh, &bd);
+		return status;
+	}
+	if (rh->atmos->Stokes) gp->Bproject(rh);
+	if (gp->fill_mesh) {
+		if ((status = gp->fill_mesh(rh, rh->solver->geometry)) != RH_OK) {
+			freeBoundaryData(rh, &bd);
+			return status;
+		}
+	}
+
+	status = setAtmosTail(rh, params, descriptorBoundary, &bd);
+	freeBoundaryData(rh, &bd); /* when the tail stopped before the boundary (idempotent) */
+	return status;
+}
+
+/* --- Cleared first and set last: whatever fails in between leaves a
+	   state that says it has no atmosphere. The departure coefficients
+	   of the solve that is being replaced are kept first, before
+	   anything is freed, if there was one -- ----------------------- */
+
+static void setAtmosEnter(RHState *rh, const RHSetAtmosParams *params)
+{
 	/* --- b is from the last completed solve: keepForWarm with a
 		   completed solve replaces it; keepForWarm without one (a retry
 		   after a failed set) keeps the old; no keepForWarm drops it -- */
@@ -284,16 +236,36 @@ rh_status rhSetAtmos(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 		warmRelease(rh);
 	}
 	rh->solver->solutionValid = FALSE;
+}
 
-	status = setAtmosSteps(rh, gp, ctx, in, params);
+static rh_status setAtmosLeave(RHState *rh, rh_status status)
+{
 	if (status != RH_OK) {
-		dropAtmosphere(rh, gp);
+		dropAtmosphere(rh);
 		rh->solver->atmosFailed = TRUE;
 		return status;
 	}
 	rh->solver->atmosFailed = FALSE;
 	rh->solver->atmosReady  = TRUE;
 	return RH_OK;
+}
+
+rh_status rhSetAtmos(RHState *rh, const RHAtmosInput *in, const RHSetAtmosParams *params)
+{
+	if (in == NULL) return Fail(rh, RH_E_INPUT, "rhSetAtmos", "No atmosphere descriptor (a 2-D or 3-D atmosphere is set by rhSetAtmosFinish)");
+	if (rh->solver->gprog == NULL) return Fail(rh, RH_E_STATE, "rhSetAtmos", "No geometry is selected for the state (rhSelectGeometry)");
+	setAtmosEnter(rh, params);
+	return setAtmosLeave(rh, setAtmosSteps1D(rh, in, params));
+}
+
+rh_status rhSetAtmosFinish(RHState *rh, const RHSetAtmosParams *params, RHBoundaryHook boundary, void *data)
+{
+	if (params != NULL && params->keepForWarm)
+		return Fail(rh, RH_E_INPUT, "rhSetAtmosFinish",
+					"keepForWarm is not available for a 2-D or 3-D atmosphere (a warm start is implemented for 1-D only)");
+	if (rh->solver->gprog == NULL) return Fail(rh, RH_E_STATE, "rhSetAtmosFinish", "No geometry is selected for the state (rhSelectGeometry)");
+	setAtmosEnter(rh, params);
+	return setAtmosLeave(rh, setAtmosTail(rh, params, boundary, data));
 }
 /* ------- end ---------------------------- rhSetAtmos.c ------------ */
 
@@ -342,10 +314,11 @@ rh_status rhSolve(RHState *rh, const RHSolveParams *params)
 
 /* ------- begin -------------------------- rhSynthesize.c ---------- */
 
-rh_status rhSynthesize(RHState *rh, const GeometryProgram *gp, const RHSynthRequest *req)
+rh_status rhSynthesize(RHState *rh, const RHSynthRequest *req)
 {
-	int    niter = 0;
-	double deltaJ;
+	const GeometryProgram *gp    = rh->solver->gprog;
+	int                    niter = 0;
+	double                 deltaJ;
 
 	if (!rh->solver->atmosReady) return noAtmosphere(rh, "rhSynthesize");
 
@@ -364,7 +337,7 @@ rh_status rhSynthesize(RHState *rh, const GeometryProgram *gp, const RHSynthRequ
 		   for the output, after the spectra (which used the scales of
 		   the iteration) -- ------------------------------------------- */
 
-	if (rh->model->hydrostatic && gp->rescale_column_mass) RH_TRY(gp->rescale_column_mass(rh));
+	if (rh->model->hydrostatic && gp != NULL && gp->rescale_column_mass) RH_TRY(gp->rescale_column_mass(rh));
 	return RH_OK;
 }
 /* ------- end ---------------------------- rhSynthesize.c ---------- */

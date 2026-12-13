@@ -165,7 +165,9 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "geomwriters.h"
 #include "outputpath.h"
 #include "atmosread.h"
+#include "species.h"
 #include "setatmos.h"
+#include "atmosinput.h"
 #include "options.h"
 
 /* --- Two instances, for the mode fresh --          -------------- */
@@ -431,7 +433,7 @@ static rh_status setAtmosphereStatus(RHState *rh)
 		   rhf1d does after the models and the wavelengths: the atmosphere and
 		   what depends on it). Returns the status of rhSetAtmos -- ------- */
 
-	RHSetAtmosParams   params = {.analyze = TRUE, .keepForWarm = keepForWarm};
+	RHSetAtmosParams   params = {.analyze = TRUE, .keepForWarm = keepForWarm, .afterBuild = parseNonIce};
 	unsigned long long before, after;
 	rh_status          status;
 
@@ -439,7 +441,7 @@ static rh_status setAtmosphereStatus(RHState *rh)
 	if (status != RH_OK) return status;
 	if (getenv("RH_TWO_SOLVES_ITOP_PAD") != NULL && input.Itop != NULL) input.NraysItop--; /* a boundary of the wrong size (tests/e2e/two_solves.py, mode itop) */
 	before = descriptorChecksum(&input);
-	status = rhSetAtmos(rh, gp, &reader, &input, &params);
+	status = rhSetAtmos(rh, &input, &params);
 	after  = descriptorChecksum(&input);
 	if (before != after) {
 		fprintf(stderr, "twosolves: rhSetAtmos changed the descriptor of the caller (checksum %016llx, then %016llx)\n", before, after);
@@ -585,7 +587,7 @@ static void solveAndWrite(RHState *rh, int run, enum RHInitMode initMode)
 	ExitOnError(rh, rhInit(rh, initMode));
 	if (initMode == RH_INIT_WARM) checkWarmPops(rh);
 	ExitOnError(rh, rhSolve(rh, &solve));
-	ExitOnError(rh, rhSynthesize(rh, gp, &synth));
+	ExitOnError(rh, rhSynthesize(rh, &synth));
 	if (writersWanted()) {
 		ExitOnError(rh, writeInput(rh));
 		ExitOnError(rh, writeAtmos(rh));
