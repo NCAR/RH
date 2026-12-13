@@ -26,6 +26,7 @@ Exit status 77 (ctest: skipped) when numpy is not installed. 0 = pass."""
 import os
 import struct
 import sys
+import warnings
 
 try:
     import numpy as np
@@ -36,8 +37,9 @@ except ImportError:
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest.check import Checker
-from rhtest.cli import parse
+from rhtest.cli import parse, prog
 from rhtest.keywords import H6_CAII
+from rhtest.output import xdr_counted_string
 from rhtest.run import EXIT_OK, execute, prepare
 from rhtest.workdir import WorkDir
 
@@ -67,6 +69,15 @@ def rel(x, y):
     return float(np.max(np.abs(x - y)) / max(np.max(np.abs(x)), 1e-300)) if x.size else 0.0
 
 
+def relel(x, y):
+    """The largest element-wise |x - y| / x for a strictly positive x: not hidden by the large values (n_e and rho span
+    two orders of magnitude and more)."""
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    if x.shape != y.shape or not np.all(x > 0):
+        return np.inf
+    return float(np.max(np.abs(x - y) / x))
+
+
 def same_atmos(name, x, y, tol, skip=()):
     """The attributes of two input_atmos objects agree: ck.value of the worst relative difference."""
     worst, worst_name = 0.0, ""
@@ -74,6 +85,8 @@ def same_atmos(name, x, y, tol, skip=()):
         if k in ("atmosfile", "Bfile", "type", "ID", "scale") or k in skip:
             continue
         d = rel(v, getattr(y, k))
+        if k in ("T", "n_elec", "nH", "z") and np.all(np.asarray(v) > 0):        # strictly positive: also per element
+            d = max(d, relel(v, getattr(y, k)))
         if d > worst:
             worst, worst_name = d, k
     ck.value(f"{name}: all attributes ({worst_name})", worst, tol)
@@ -154,9 +167,19 @@ def expected_nH(rho):
     return rho / XMY_WH_AMU * 1e6                # cm^-3 to m^-3
 
 
+with open(out("long.xdr"), "wb") as f:
+    f.write(read_bytes(aake) + b"\0\0\0\0\0\0\0\0")
+with warnings.catch_warnings(record=True) as wl:
+    warnings.simplefilter("always")
+    cl = G.readaake(out("long.xdr"))
+ck.check(len(wl) == 1 and "8 bytes" in str(wl[0].message) and np.array_equal(cl.uz, c.uz),
+         "readaake of a file with 8 trailing bytes warns once (the IDL ignored them) and reads the cube")
+
 # make2datmos: xcut (the horizontal axis is y and the horizontal velocity uy) and ycut, on the cube grid
 for what, kw, idx, ax, hv in (("xcut=3", dict(xcut=3), (3, slice(None), slice(None)), y, "uy"),
-                              ("ycut=2", dict(ycut=2), (slice(None), 2, slice(None)), x, "ux")):
+                              ("ycut=2", dict(ycut=2), (slice(None), 2, slice(None)), x, "ux"),
+                              ("xcut=0", dict(xcut=0), (0, slice(None), slice(None)), y, "uy"),        # 0 is a cut, not "no cut"
+                              ("ycut=0", dict(ycut=0), (slice(None), 0, slice(None)), x, "ux")):
     m = G.make2datmos(c, out("m2.atmos"), micro=1.5, **kw)
     r = input_atmos("TWO_D_PLANE", out("m2.atmos"))
     n = len(ax)
@@ -165,11 +188,11 @@ for what, kw, idx, ax, hv in (("xcut=3", dict(xcut=3), (3, slice(None), slice(No
     dx = np.roll(ax, -1) - ax
     dx[-1] = dx[0]
     ck.value(f"make2datmos {what}: dx and z [km]", max(rel(dx, r.dx), rel(h, r.z)), 1e-6)
-    ck.value(f"make2datmos {what}: T", rel(cf["te"][idx], r.T), 1e-14)
-    ck.value(f"make2datmos {what}: n_e [m^-3]", rel(cf["nne"][idx] * 1e6, r.n_elec), 1e-12)
+    ck.value(f"make2datmos {what}: T (element-wise)", relel(cf["te"][idx], r.T), 1e-14)
+    ck.value(f"make2datmos {what}: n_e [m^-3] (element-wise)", relel(cf["nne"][idx] * 1e6, r.n_elec), 1e-12)
     ck.value(f"make2datmos {what}: horizontal velocity {hv}", rel(cf[hv][idx], r.vx), 1e-14)
     ck.value(f"make2datmos {what}: vz = -uz (positive = upflow)", rel(-cf["uz"][idx], r.vz), 1e-14)
-    ck.value(f"make2datmos {what}: LTE hydrogen from rho", rel(expected_nH(cf["rho"][idx])[:, :, None], r.nH), 1e-12)
+    ck.value(f"make2datmos {what}: LTE hydrogen from rho (element-wise)", relel(expected_nH(cf["rho"][idx])[:, :, None], r.nH), 1e-12)
     ck.check(np.all(r.vturb == 1.5), f"make2datmos {what}: scalar micro is constant")
 for bad in (dict(), dict(xcut=1, ycut=1)):
     try:
@@ -177,8 +200,6 @@ for bad in (dict(), dict(xcut=1, ycut=1)):
         ck.check(False, f"make2datmos with {bad or 'no cut'} raises ValueError")
     except ValueError:
         ck.check(True, f"make2datmos with {bad or 'no cut'} raises ValueError")
-G.make2datmos(c, out("m2.atmos"), xcut=0)                 # the IDL took index 0 for no cut
-ck.check(True, "make2datmos accepts xcut = 0")
 
 # on a new height grid: T linear, rho and n_e exponential in the height here, so that the interpolation and the linear
 # extrapolation of the logarithm beyond the cube (650 km, -200 km) are exact
@@ -191,9 +212,9 @@ te_exp = 5000.0 + 2.0 * Hg + 40.0 * np.arange(nx)[:, None] + 90.0 * 1
 rho_exp = 1e-9 * np.exp(-Hg / 150.0) * (1 + np.arange(nx)[:, None]) * (1 + 0.5 * 1)
 ne_exp = 1e12 * np.exp(-Hg / 200.0) * (1 + 1) * (1 + 0.1 * np.arange(nx)[:, None])
 ck.check(r.Nz == 11 and np.array_equal(r.z, hgrid), "make2datmos hgrid: Nz = 11, z = hgrid")
-ck.value("make2datmos hgrid: T on the new grid, with linear extrapolation", rel(te_exp, r.T), 2e-6)
-ck.value("make2datmos hgrid: n_e on the new grid (log-linear)", rel(ne_exp * 1e6, r.n_elec), 2e-6)
-ck.value("make2datmos hgrid: LTE hydrogen on the new grid (log-linear)", rel(expected_nH(rho_exp)[:, :, None], r.nH), 2e-6)
+ck.value("make2datmos hgrid: T on the new grid, with linear extrapolation (element-wise)", relel(te_exp, r.T), 2e-6)
+ck.value("make2datmos hgrid: n_e on the new grid (log-linear, element-wise)", relel(ne_exp * 1e6, r.n_elec), 2e-6)
+ck.value("make2datmos hgrid: LTE hydrogen on the new grid (log-linear, element-wise)", relel(expected_nH(rho_exp)[:, :, None], r.nH), 2e-6)
 ck.value("make2datmos hgrid: micro given on the cube grid is interpolated (linear in the height here: exact also beyond the cube)",
          rel(np.tile(3.0 * (hgrid - h[0]) / (h[-1] - h[0]), (nx, 1)), r.vturb), 2e-6)
 ck.check(np.array_equal(G.make2datmos(c, out("m2e.atmos"), ycut=1, hgrid=np.linspace(650, -200, 11), micro=np.arange(11.)).vturb[2],
@@ -211,12 +232,14 @@ ck.check((r3c.Nx, r3c.Ny, r3c.Nz, r3c.NHydr) == (nx, ny, nz, 1) and list(r3c.bou
          "make3datmos: dimensions, boundary, dx and dy")
 for k, v in (("T", cf["te"]), ("n_elec", cf["nne"] * 1e6), ("vx", cf["ux"]), ("vy", cf["uy"]), ("vz", -cf["uz"])):
     ck.value(f"make3datmos: {k}", rel(v, getattr(r3c, k)), 1e-12)
-ck.value("make3datmos: LTE hydrogen", rel(expected_nH(cf["rho"])[:, :, :, None], r3c.nH), 1e-12)
+    if k in ("T", "n_elec"):
+        ck.value(f"make3datmos: {k} (element-wise)", relel(v, getattr(r3c, k)), 1e-12)
+ck.value("make3datmos: LTE hydrogen (element-wise)", relel(expected_nH(cf["rho"])[:, :, :, None], r3c.nH), 1e-12)
 ck.check(np.all(r3c.vturb == 2.0), "make3datmos: scalar micro is constant (the IDL wrote zero)")
 m3g = G.make3datmos(c, out("m3g.atmos"), hgrid=hgrid)
 Hg3 = hgrid[None, None, :]
-ck.value("make3datmos hgrid: T, linear extrapolation", rel(5000.0 + 2.0 * Hg3 + 40.0 * np.arange(nx)[:, None, None] + 90.0 * np.arange(ny)[None, :, None], m3g.T), 2e-6)
-ck.value("make3datmos hgrid: n_e, log-linear", rel(1e12 * 1e6 * np.exp(-Hg3 / 200.0) * (1 + np.arange(ny)[None, :, None]) * (1 + 0.1 * np.arange(nx)[:, None, None]), m3g.n_elec), 2e-6)
+ck.value("make3datmos hgrid: T, linear extrapolation (element-wise)", relel(5000.0 + 2.0 * Hg3 + 40.0 * np.arange(nx)[:, None, None] + 90.0 * np.arange(ny)[None, :, None], m3g.T), 2e-6)
+ck.value("make3datmos hgrid: n_e, log-linear (element-wise)", relel(1e12 * 1e6 * np.exp(-Hg3 / 200.0) * (1 + np.arange(ny)[None, :, None]) * (1 + 0.1 * np.arange(nx)[:, None, None]), m3g.n_elec), 2e-6)
 
 # the cuts of the 3-D atmosphere are the 2-D atmospheres of the same cube
 for what, kw, cut in (("row 2", dict(row=2), dict(ycut=2)), ("column 3", dict(column=3), dict(xcut=3))):
@@ -224,7 +247,24 @@ for what, kw, cut in (("row 2", dict(row=2), dict(ycut=2)), ("column 3", dict(co
     same_atmos(f"split3datmos {what} of make3datmos against make2datmos", G.make2datmos(c, out("mm.atmos"), micro=2.0, **cut), sp,
                1e-14, skip=("dx", "boundary", "atmosfile"))
     ck.check(list(sp.boundary) == [1, 1, 2] and np.allclose(sp.dx, 30.0 if "row" in kw else 45.0), f"split3datmos {what}: periodic boundary and dx")
-for bad in (dict(), dict(row=1, column=1), dict(row=ny), dict(column=nx)):
+for what, kw, cut in (("row 0", dict(row=0), dict(ycut=0)), (f"row {ny - 1}", dict(row=ny - 1), dict(ycut=ny - 1)),
+                      ("column 0", dict(column=0), dict(xcut=0)), (f"column {nx - 1}", dict(column=nx - 1), dict(xcut=nx - 1))):
+    sp = G.split3datmos(out("m3.atmos"), atmos_out=out("sp.atmos"), **kw)            # without the field file; 0 is a valid index
+    same_atmos(f"split3datmos {what} (no field) against make2datmos", G.make2datmos(c, out("mm.atmos"), micro=2.0, **cut), sp,
+               1e-14, skip=("dx", "boundary", "atmosfile"))
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    rs3 = G.resample3datmos(out("m3.atmos"), 2)                                         # no field file
+ck.check(np.array_equal(rs3.T, r3c.T[::2, ::2]) and (rs3.Nx, rs3.Ny) == (3, 2), "resample3datmos without a field file")
+with warnings.catch_warnings(record=True) as wl:
+    warnings.simplefilter("always")
+    rs4 = G.resample3datmos(out("m3.atmos"), 3, atmos_out=out("rs4.atmos"))           # 3 divides neither 5 nor 4
+ck.check(len(wl) == 1 and "does not divide" in str(wl[0].message), "resample3datmos: a stride that does not divide Nx warns")
+got = input_atmos("THREE_D_PLANE", out("rs4.atmos"))
+ck.check((got.Nx, got.Ny) == (2, 2) and got.dx == 90.0 and got.dy == 135.0 and np.array_equal(got.T, r3c.T[::3, ::3])
+         and np.array_equal(got.vz, r3c.vz[::3, ::3]) and np.array_equal(got.nH, r3c.nH[::3, ::3]),
+         "resample3datmos stride 3 on 5 x 4 columns: columns 0 and 3 (ceil(5/3) = 2, ceil(4/3) = 2), dx, dy, the arrays")
+for bad in (dict(), dict(row=1, column=1), dict(row=ny), dict(column=nx), dict(row=-1)):
     try:
         G.split3datmos(out("m3.atmos"), atmos_out=out("sp.atmos"), **bad)
         ck.check(False, f"split3datmos with {bad or 'neither'} raises ValueError")
@@ -244,7 +284,9 @@ for what, kw, cut in (("row", dict(row=1), (slice(None), 1, slice(None))), ("col
     tag = "_y001" if "row" in kw else "_x002"
     got = input_atmos("TWO_D_PLANE", out("f3" + tag + ".atmos"), Bfile=out("f3" + tag + ".B"))
     ck.check(all(np.array_equal(f[cut], getattr(got, n)) for f, n in zip(B, ("B", "gamma", "chi"))), f"split3datmos {what} with the field file: B, gamma and chi cut")
-rs = G.resample3datmos(out("f3.atmos"), 2, magnetic=True)
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")           # 2 divides neither Nx = 5 (the warning is tested below)
+    rs = G.resample3datmos(out("f3.atmos"), 2, magnetic=True)
 got = input_atmos("THREE_D_PLANE", out("f3_stride02.atmos"), Bfile=out("f3_stride02.B"))
 sl = (slice(None, None, 2), slice(None, None, 2), slice(None))
 ck.check((got.Nx, got.Ny) == (3, 2) and got.dx == 60.0 and got.dy == 90.0 and np.array_equal(got.T, r3c.T[sl]) and np.array_equal(got.nH, r3c.nH[sl])
@@ -271,6 +313,11 @@ lam = 500.0 + 0.001 * np.arange(1001)                              # nm
 sig = 0.01
 line = 1.0 - 0.5 * np.exp(-0.5 * ((lam - 500.5) / sig)**2)
 ck.check(np.array_equal(G.rotbroad(lam, line, 1.0, 20.0), line), "rotbroad: mu = 1 returns the intensity")
+ck.check(G.rotbroad(lam, line, 1.0, 20.0) is not line, "rotbroad: mu = 1 returns a copy, not the input object")
+ck.value("rotbroad: a decreasing wavelength grid gives the same profile (reversed) as the increasing one",
+         float(np.max(np.abs(G.rotbroad(lam[::-1], line[::-1], 0.5, 12.0)[::-1] - G.rotbroad(lam, line, 0.5, 12.0)))), 1e-12)
+ck.value("rotbroad: a decreasing grid, large shift (clamped at the ends)",
+         float(np.max(np.abs(G.rotbroad(lam[::-1], line[::-1], 0.5, 400.0)[::-1] - G.rotbroad(lam, line, 0.5, 400.0)))), 1e-12)
 ck.value("rotbroad: v_rot = 0 returns the intensity", float(np.max(np.abs(G.rotbroad(lam, line, 0.5, 0.0) - line))), 1e-12)
 lin = 2.0 + 0.3 * (lam - 500.0)
 ck.value("rotbroad: a linear profile is unchanged (the shifts average to zero)", float(np.max(np.abs(G.rotbroad(lam, lin, 0.5, 12.0)[100:900] - lin[100:900]))), 1e-12)
@@ -334,9 +381,17 @@ G.replic_atmos_3d(os.path.join(ATMOS, "FALC_82.atmos"), out("gcr3.atmos"), Nx=2,
 LTE = [("HYDROGEN_LTE", "TRUE")]          # the files with NHydr = 1 hold the total hydrogen density only
 
 
+def keywords(atmosfile, extra=(), more=()):
+    """G_KEYWORDS, ATMOS_FILE, then extra and more (a later pair replaces an earlier one of the same keyword)."""
+    kw = dict(G_KEYWORDS)
+    kw["ATMOS_FILE"] = atmosfile
+    kw.update(dict(extra))
+    kw.update(dict(more))
+    return list(kw.items())
+
+
 def gcheck(name, geom, program, atmosfile, extra=()):
-    d = prepare(work, name, {"1d": "rhf1d", "2d": "rhsc2d", "3d": "rhsc3d"}[geom],
-                G_KEYWORDS + [("ATMOS_FILE", atmosfile)] + list(extra), H6_CAII)
+    d = prepare(work, name, {"1d": "rhf1d", "2d": "rhsc2d", "3d": "rhsc3d"}[geom], keywords(atmosfile, extra), H6_CAII)
     r = execute(program, d, ["--steps", "2", "--lag", "1"], timeout=900)
     lines = [l for l in r.stdout.splitlines() if l.startswith("gcheck: twice")]
     ok = r.returncode == EXIT_OK and len(lines) == 1 and "bit-identical" in lines[0]
@@ -351,5 +406,102 @@ gcheck("split3datmos", "2d", a.gcheck2d, out("gc3d_row.atmos"), LTE)
 gcheck("replic_atmos", "2d", a.gcheck2d, out("gcr2.atmos"))
 gcheck("make3datmos", "3d", a.gcheck3d, out("gc3d.atmos"), LTE)
 gcheck("replic_atmos_3d", "3d", a.gcheck3d, out("gcr3.atmos"))
+
+
+# --- 5. The C readers and the units ----------------------------------------------------------------------------------------
+# gcheck proves that the files parse. What the C code read back is in the output of a short real run: geometry.out holds
+# the heights, the horizontal spacings and the velocities in m and m/s (the readers multiply the km and km/s of the files
+# by 1000: cart2d/readatmos_xdr.c, cart3d/readatmos_xdr.c) and atmos.out the field (B in T, gamma and chi in rad, not
+# scaled). A file whose heights were in m, or whose velocities were in m/s, would show here by the factor 1000. N_MAX_ITER = 1
+# (the run does not converge, status 1: that is not the point); 2 to 15 s each.
+def xdr_read(d, name, shapes):
+    """The int32 and big-endian double records of the file d/name: shapes is a list of ("i", n) and ("d", n)."""
+    raw = read_bytes(os.path.join(d, name))
+    pos, res = 0, []
+    for kind, n in shapes:
+        res.append(np.frombuffer(raw, ">i4" if kind == "i" else ">f8", n, pos))
+        pos += 4 * n if kind == "i" else 8 * n
+    return res, raw, pos
+
+
+def readback(name, geom, atmosfile, more=()):
+    """A short run of rh on atmosfile; returns the run directory."""
+    d = prepare(work, name, {"1d": "rhf1d", "2d": "rhsc2d", "3d": "rhsc3d"}[geom],
+                keywords(atmosfile, more=[("N_MAX_ITER", "1")] + list(more)), H6_CAII)
+    r = execute(prog(a.rh, geom), d, [], timeout=900)
+    ok = r.ran and os.path.isfile(os.path.join(d, "geometry.out"))
+    ck.report(ok, f"run {name}: status {r.returncode}, geometry.out written", f"run {name} (status {r.returncode}; see {d}/out.log)")
+    return d
+
+
+def geometry_2d(d):
+    (hdr,), raw, pos = xdr_read(d, "geometry.out", [("i", 5)])
+    nrays, nx, nz = (int(v) for v in hdr[1:4])
+    (_, _, _, _, x, z, vx, vz), _, _ = xdr_read(d, "geometry.out", [("i", 5), ("d", nrays), ("d", nrays), ("d", nrays), ("d", nx), ("d", nz),
+                                                                  ("d", nx * nz), ("d", nx * nz)])
+    return nx, nz, x, z, vx.reshape(nz, nx), vz.reshape(nz, nx)
+
+
+def geometry_3d(d):
+    (hdr,), raw, pos = xdr_read(d, "geometry.out", [("i", 6)])
+    nrays, nx, ny, nz = (int(v) for v in hdr[1:5])
+    n = nx * ny * nz
+    (_, _, _, _, dx, dy, z, vx, vy, vz), _, _ = xdr_read(d, "geometry.out", [("i", 6), ("d", nrays), ("d", nrays), ("d", nrays), ("d", 1), ("d", 1),
+                                                                             ("d", nz), ("d", n), ("d", n), ("d", n)])
+    return (nx, ny, nz), float(dx[0]), float(dy[0]), z, [v.reshape(nz, ny, nx) for v in (vx, vy, vz)]
+
+
+# 2-D: make2datmos of the cube (random velocities of a few km/s, heights 1500 ... -50 km)
+d2 = readback("units2d", "2d", out("gc2d.atmos"), LTE)
+a2 = input_atmos("TWO_D_PLANE", out("gc2d.atmos"))
+nx2, nz2, x2, z2, vx2, vz2 = geometry_2d(d2)
+ck.check((nx2, nz2) == (a2.Nx, a2.Nz) and a2.z.max() > 1000.0 and np.abs(a2.vz).max() > 1.0 and np.abs(a2.vx).max() > 1.0,
+         "units 2-D: the atmosphere has heights of 10^3 km and velocities of km/s (a unit mix-up cannot hide)")
+ck.value("units 2-D: heights read by the C code [m] = z [km] x 1000", relel(1.0e3 * a2.z[:-1], z2[:-1]), 1e-13)
+ck.value("units 2-D: x spacing [m] = dx [km] x 1000", abs((x2[1] - x2[0]) / (1.0e3 * a2.dx[0]) - 1.0), 1e-13)
+ck.value("units 2-D: vx [m/s] = vx [km/s] x 1000", rel(1.0e3 * a2.vx.T, vx2), 1e-13)
+ck.value("units 2-D: vz [m/s] = vz [km/s] x 1000", rel(1.0e3 * a2.vz.T, vz2), 1e-13)
+
+# 2-D with the field file: STOKES_INPUT, B in T, gamma and chi in rad (readB); the file is written by input_atmos
+bfield = input_atmos("TWO_D_PLANE", out("gcB.atmos"), New=True)
+for k, v in vars(a2).items():
+    if k not in ("atmosfile", "Bfile"):
+        setattr(bfield, k, v)
+rb = np.random.default_rng(3)
+bfield.B = 0.02 + 0.05 * rb.random(a2.T.shape)                                    # T (200 - 700 G)
+bfield.gamma = 1.5 * rb.random(a2.T.shape)                                        # rad, 0 ... pi / 2
+bfield.chi = 3.0 * rb.random(a2.T.shape)                                          # rad
+bfield.write(Bfile=out("gcB.B"))
+POL = [("STOKES_MODE", "FIELD_FREE"), ("STOKES_INPUT", out("gcB.B"))]
+gcheck("magnetic_2d", "2d", a.gcheck2d, out("gcB.atmos"), LTE + POL)
+dB = readback("units2d_B", "2d", out("gcB.atmos"), LTE + POL)
+nsp = a2.Nx * a2.Nz
+raw = read_bytes(os.path.join(dB, "atmos.out"))
+nlev, nelem, _ = struct.unpack(">3i", raw[:12])
+off = 12 + 3 * 8 * nsp + 8 * nlev * nsp
+_, off = xdr_counted_string(raw, off)           # the atmosphere ID, then Nelem x (counted ID, weight, abundance)
+for _i in range(nelem):
+    _, off = xdr_counted_string(raw, off)
+    off += 16
+stokes = struct.unpack(">i", raw[off:off + 4])[0]
+fld = [np.frombuffer(raw, ">f8", nsp, off + 4 + 8 * nsp * i).reshape(a2.Nz, a2.Nx) for i in range(3)]
+ck.check(stokes == 1 and off + 4 + 3 * 8 * nsp == len(raw), "units 2-D with a field: atmos.out holds the field (B, gamma, chi)")
+for nm, f, ref in (("B [T]", fld[0], bfield.B), ("gamma [rad]", fld[1], bfield.gamma), ("chi [rad]", fld[2], bfield.chi)):
+    ck.value(f"units 2-D with a field: {nm} as the C code read it (not scaled)", relel(ref.T, f), 1e-13)
+
+# 3-D: replic_atmos_3d of FALC_82 with a horizontal velocity profile [km/s]; the heights and vz come from the 1-D file
+v3 = np.linspace(-4.0, 6.0, 82)
+G.replic_atmos_3d(os.path.join(ATMOS, "FALC_82.atmos"), out("gcr3v.atmos"), Nx=2, Ny=2, dx=70.0, dy=110.0, vx=v3, vy=-0.5 * v3, Nz1=50)
+d3 = readback("units3d", "3d", out("gcr3v.atmos"))
+a3 = input_atmos("THREE_D_PLANE", out("gcr3v.atmos"))
+n3, dx3, dy3, z3, (vx3, vy3, vz3) = geometry_3d(d3)
+ck.check(n3 == (2, 2, 32) and np.abs(a3.vx).max() > 1.0 and a3.z.max() > 100.0,
+         "units 3-D: the atmosphere has heights of 10^2 km and more and velocities of km/s")
+ck.value("units 3-D: heights read by the C code [m] = z [km] x 1000", relel(1.0e3 * a3.z[:-1], z3[:-1]), 1e-13)
+ck.value("units 3-D: dx and dy [m] = [km] x 1000", max(abs(dx3 / 7.0e4 - 1.0), abs(dy3 / 1.1e5 - 1.0)), 1e-13)
+# (vz of FALC_82 is zero: the 2-D case above has a vz; the columns are identical, so this is not a test of the axis order)
+for nm, ref, v in (("vx", a3.vx, vx3), ("vy", a3.vy, vy3)):
+    ck.value(f"units 3-D: {nm} [m/s] = {nm} [km/s] x 1000", rel(1.0e3 * ref.transpose(2, 1, 0), v), 1e-13)
+
 
 ck.finish("atmos_generators", work)

@@ -25,6 +25,8 @@ the git history of the branch chrysalis before the commit that deleted idl/).
 
 Only numpy is needed.
 """
+import warnings
+
 import numpy as np
 
 from rhanalyze.rhatmos import input_atmos
@@ -149,7 +151,11 @@ def resample3datmos(atmos_in, stride, atmos_out=None, magnetic=False, Bfile=None
     stride), written to atmos_out (default <stem>_strideNN.atmos), with the field file if magnetic=True (Bfile
     default <atmos_in stem>.B, output <name stem>.B). Nx and Ny are the number of columns kept (the IDL wrote
     Nx/stride, which is the same when stride divides Nx and Ny and a header that does not fit the data when it does
-    not). Returns the new input_atmos. Replaces resample3datmos.pro."""
+    not). Returns the new input_atmos. Replaces resample3datmos.pro.
+
+    Warning: the 3-D atmosphere is periodic in x and y, and a stride that does not divide Nx (Ny) makes the periodic
+    domain ceil(Nx/stride) * stride * dx long, not Nx * dx (the last column is followed by the first one after a
+    full stride, not after the original spacing); a warning is issued."""
     stride = int(stride)
     if stride < 1:
         raise ValueError("resample3datmos: stride must be at least 1")
@@ -160,6 +166,10 @@ def resample3datmos(atmos_in, stride, atmos_out=None, magnetic=False, Bfile=None
     if atmos_out is None:
         atmos_out = "{0}_stride{1:02d}.atmos".format(base, stride)
 
+    if a3.Nx % stride or a3.Ny % stride:
+        warnings.warn("resample3datmos: stride {0:d} does not divide Nx = {1:d} and Ny = {2:d}: the periodic domain becomes "
+                      "{3:d} x {4:d} columns of {5:g} x {6:g} km, longer than the original".format(
+                          stride, a3.Nx, a3.Ny, -(-a3.Nx // stride), -(-a3.Ny // stride), a3.dx * stride, a3.dy * stride))
     cut = (slice(None, None, stride), slice(None, None, stride), slice(None))
     r = _new("THREE_D_PLANE", atmos_out)
     r.NHydr = a3.NHydr
@@ -236,9 +246,9 @@ def replic_atmos(atmos_in, atmos_out, Nx=3, dx=100.0, vx=None, Nz1=0):
 def replic_atmos_3d(atmos_in, atmos_out, Nx=4, Ny=4, dx=100.0, dy=100.0, vx=None, vy=None, Nz1=0):
     """A 3-D atmosphere (XDR) of Nx by Ny identical columns from the 1-D atmosphere atmos_in, written to
     atmos_out; returns the input_atmos. As replic_atmos (heights, vx, vy [km/s] per depth, Nz1), with scalar dx and
-    dy [km] and the boundaries [zero radiation, thermalized] in z. Replaces replic_atmos_3d.pro, which wrote the
-    heights in m and the velocities in m/s (the files hold km and km/s), as its own header says it takes the 2-D
-    routine's units."""
+    dy [km] and the boundaries [zero radiation, thermalized] in z. Replaces replic_atmos_3d.pro, which wrote SI units
+    where the files hold km and km/s: for a mass-scale input the heights came out in m, for a geometric input they
+    stayed in km, and the velocities and vturb were in m/s."""
     a1 = input_atmos("ONE_D_PLANE", atmos_in)
     z = _height(a1)[Nz1:]
     Nz = a1.Ndep - Nz1
@@ -273,7 +283,8 @@ class aake_cube:
 def readaake(filename):
     """Read the XDR file of the Nordlund granulation cube: three int32 nx, ny, nz; float32 x[nx], y[ny], h[nz];
     then the float32 arrays te, rho, nne, abso, ux, uy, uz, each nx*ny*nz with x running fastest (the IDL
-    layout); all big-endian. Returns an aake_cube. Replaces readaake.pro (an @include of the two make routines;
+    layout); all big-endian. Bytes after the last array are ignored with a warning (IDL's readu ignored them
+    without a word; a file that is too short raises ValueError). Returns an aake_cube. Replaces readaake.pro (an @include of the two make routines;
     it read ~/src/rh/Atmos/aake.xdr, which is not in the repository)."""
     with open(filename, "rb") as f:
         raw = f.read()
@@ -288,9 +299,12 @@ def readaake(filename):
         n = nx * ny * nz
         setattr(c, name, np.frombuffer(raw, ">f4", n, pos).astype(np.float32).reshape([nx, ny, nz], order="F"))
         pos += 4 * n
-    if pos != len(raw):
+    if pos > len(raw):
         raise ValueError("{0}: {1:d} bytes, expected {2:d} for a cube of {3:d} x {4:d} x {5:d}".format(
             filename, len(raw), pos, nx, ny, nz))
+    if pos < len(raw):
+        warnings.warn("{0}: {1:d} bytes after the end of a cube of {2:d} x {3:d} x {4:d} are ignored".format(
+            filename, len(raw) - pos, nx, ny, nz))
     return c
 
 
@@ -437,12 +451,15 @@ def rotbroad(wave, intensity, xmu, v_rot, Nphi=21):
     """The line profile intensity(wave) at mu = xmu (cos theta) broadened by rotation with the equatorial
     projected velocity v_rot [km/s]: the average over the azimuth phi in [0, pi] (Nphi points, trapezoid rule) of the
     profile shifted by v_rot cos(phi) sqrt(1 - mu^2) (Doppler), interpolated by cubic convolution (as IDL INTERPOLATE
-    with /CUBIC) at the shifted wavelengths, which are clamped to the range of wave (increasing). For mu >= 1
-    the intensity is returned unchanged. Replaces rotbroad.pro."""
+    with /CUBIC) at the shifted wavelengths, which are clamped to the range of wave (increasing or decreasing, as
+    IDL TABINV took it; a decreasing grid is processed reversed and the result reversed back). For mu >= 1
+    a copy of the intensity is returned. Replaces rotbroad.pro."""
     wave = np.asarray(wave, dtype=float)
     intensity = np.asarray(intensity, dtype=float)
     if xmu >= 1.0:
-        return intensity
+        return intensity.copy()
+    if wave[0] > wave[-1]:
+        return rotbroad(wave[::-1], intensity[::-1], xmu, v_rot, Nphi)[::-1].copy()
     phi = np.pi * np.arange(Nphi) / (Nphi - 1)
     w = np.full(Nphi, 1.0 / (Nphi - 1))
     w[0] *= 0.5
@@ -524,13 +541,26 @@ def maxwell_avg(gi, T, E0, Elin, E, Q, verbose=False):
     """The Maxwellian average (the collision strength integrated over a Maxwell distribution at temperature T [K]) of
     the cross sections Q(E) (in pi a_0^2, E in Rydberg, increasing, the threshold energy E0), times gi kT / Ryd:
     the part of the table up to the energy Elin (u = E / kT <= ulin) by the integral of u Q exp(u0 - u) as
-    INT_TABULATED does it (spline resampling and Boole's rule), the
-    rest, from the last point of that part, by 8-point Gauss-Laguerre quadrature (numpy's nodes) on the natural cubic spline of Q in u (linear
-    extrapolation). Returns the value (verbose: prints the two parts, as the IDL did). Replaces maxwell_avg.pro,
-    which needed the COMMON block `constant` (here: constant.h) and a huspline that is not part of idl/ (the
-    spline here is a natural cubic spline [unverified: that of huspline.pro is unknown]), which started the Gauss-Laguerre integral at the first point after the linear part, u[count], so that
-    the interval from the last linear point to it was left out (here u[count - 1]: no gap; for constant Q the result is
-    exactly gi kT / Ryd Q (u0 + 1)), and which stopped with "X array contains duplicate points" when E0 equals E[0] (the table starts at the threshold; here the first
+    INT_TABULATED does it (spline resampling and Boole's rule), the rest, from the last point of that part, by
+    8-point Gauss-Laguerre quadrature (numpy's nodes) on a cubic spline of Q in u (linear extrapolation). Returns
+    the value (verbose=True prints the two parts, Ohm_lin and Ohm_Lag; the IDL always did). Replaces maxwell_avg.pro.
+
+    WARNING, the spline is a guess. maxwell_avg.pro calls `huspline`, which was not available (it is not in idl/ and
+    the copy that was run is lost), so the natural cubic spline (second derivative zero at both ends) used here is an
+    assumption: testspline.pro calls huspline(x, y, YP0=, YPN=) like the `spline` of Numerical Recipes, whose default is
+    natural. The result depends on the interpolant when the table is coarse: for a 12-point table of Q ~ 1/E up to
+    4 Ryd, linear / not-a-knot / PCHIP interpolation instead of the natural spline move the result by +1.4% / -2.1% /
+    -1.1% at 6000 K, and by up to +25% at 20000 K with Elin = 1; for dense tables the differences are <= 0.3%.
+    Use a table that resolves Q(E) well, or check against the result with another interpolant.
+
+    WARNING, the linear part: the integral up to Elin is reliable only when the table spacing is fine compared with
+    kT. If Elin is above the whole table the "linear part" is the whole table, resampled, and the result can be
+    nonsense (as in the IDL).
+
+    Other differences from maxwell_avg.pro: it needed the COMMON block `constant` (here: the values of constant.h);
+    it started the Gauss-Laguerre integral at u[count], so that the interval from the last linear point to it was
+    left out (here u[count - 1]: no gap; for constant Q the result is exactly gi kT / Ryd Q (u0 + 1)); and it stopped
+    with "X array contains duplicate points" when E0 equals E[0] (the table starts at the threshold; here the first
     interval has zero width and adds nothing)."""
     E = np.asarray(E, dtype=float)
     Q = np.asarray(Q, dtype=float)
