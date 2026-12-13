@@ -50,6 +50,22 @@
 			  are scaled in place by the first chemical equilibrium; Q-65,
 			  Q-67)
 
+	   warm   (Q-86) as atmos or other, but run 2 starts warm: rhSetAtmos keeps
+			  the departure coefficients of run 1 (keepForWarm) and rhInit(WARM)
+			  makes the populations of the new atmosphere from them, keeping J.
+			  The atmosphere of run 2 is RH_TWO_SOLVES_ATMOS and _STOKES, if
+			  they are set, else that of run 1
+	   warmcold  warm, and then a run 3 that sets the atmosphere of run 1
+			  again and starts cold: it must be what run 1 was
+	   refusethenother  as other, after an atmosphere that the model was
+			  not built for (RH_TWO_SOLVES_REFUSED, _REFUSED_STOKES) was
+			  refused by rhSetAtmos: rhInit says that the state has no
+			  atmosphere (RH_E_STATE), then rhSetAtmos sets the good one
+			  and run 2 is solved
+
+	   Every rhSetAtmos is checksummed on its descriptor: the caller's
+	   arrays are never written ("descriptor unchanged by rhSetAtmos").
+
 	   The environment variable RH_TWO_SOLVES_STORE=memory gives each
 	   state the memory store of the background (Q-75 a2) and of the PRD
 	   weights (Q-76 b) and of Imu (Q-76 c) instead of the file store: the keyword front end
@@ -141,6 +157,7 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "geomwriters.h"
 #include "outputpath.h"
 #include "atmosread.h"
+#include "setatmos.h"
 #include "options.h"
 
 /* --- Two instances, for the mode fresh --          -------------- */
@@ -339,20 +356,95 @@ static void readAtmosphere(RHState *rh)
 }
 /* ------- end ---------------------------- readAtmosphere.c -------- */
 
-/* ------- begin -------------------------- prepareAtmosphere.c ----- */
+/* ------- begin -------------------------- setAtmosphere.c --------- */
 
-static void prepareAtmosphere(RHState *rh)
+/* --- The atmosphere as the program of run.c sets it (Q-86): parsed
+	   into a descriptor (the model's grid flags from it, before the
+	   model is built), then, once the model is built, the boundary
+	   radiation and rhSetAtmos. The descriptor is checksummed before and
+	   after rhSetAtmos: the caller's arrays are never written. RH_KEEP
+	   in the environment variable RH_TWO_SOLVES_KEEP: rhSetAtmos keeps
+	   the departure coefficients (modes with a warm start) -- ------- */
+
+static RHAtmosInput input;
+static bool_t       keepForWarm = FALSE;
+
+static unsigned long long fnv(unsigned long long h, const void *p, size_t n)
 {
-	/* --- What rhf1d does after the models and the wavelengths -- --- */
+	const unsigned char *c = (const unsigned char *) p;
+	size_t               i;
 
-	bool_t analyze, equilibria_only;
-
-	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
-	ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
-	ExitOnError(rh, gp->convert_scales(rh, rh->solver->geometry));
-	ExitOnError(rh, getProfiles(rh));
+	for (i = 0; i < n; i++) h = (h ^ c[i]) * 1099511628211ULL;
+	return h;
 }
-/* ------- end ---------------------------- prepareAtmosphere.c ----- */
+
+static unsigned long long descriptorChecksum(const RHAtmosInput *in)
+{
+	unsigned long long h = 14695981039346656037ULL;
+	const Atmos1DData *d = &in->atmos;
+	size_t             N = (size_t) d->Ndep;
+	int                n;
+
+	h = fnv(h, d->ID, sizeof(d->ID));
+	h = fnv(h, d->scaleStr, sizeof(d->scaleStr));
+	h = fnv(h, &d->gravity, sizeof(d->gravity));
+	h = fnv(h, &d->Ndep, sizeof(d->Ndep));
+	h = fnv(h, &d->NnH, sizeof(d->NnH));
+	h = fnv(h, d->dscale, N * sizeof(double));
+	h = fnv(h, d->T, N * sizeof(double));
+	h = fnv(h, d->ne, N * sizeof(double));
+	h = fnv(h, d->vel, N * sizeof(double));
+	h = fnv(h, d->vturb, N * sizeof(double));
+	if (d->nH != NULL) h = fnv(h, d->nH[0], N_HYDROGEN_MULTI * N * sizeof(double));
+	if (in->field.present) {
+		h = fnv(h, in->field.B, N * sizeof(double));
+		h = fnv(h, in->field.gamma_B, N * sizeof(double));
+		h = fnv(h, in->field.chi_B, N * sizeof(double));
+	}
+	if (in->Itop != NULL) h = fnv(h, in->Itop[0], (size_t) in->NspectItop * (size_t) in->NraysItop * sizeof(double));
+	(void) n;
+	return h;
+}
+
+static void parseAtmosphere(RHState *rh)
+{
+	/* --- Before the model is built: the atmosphere file and the field,
+		   and the grid flags of the model from them -- --------------- */
+
+	rhFreeAtmosInput(rh, &input);
+	ExitOnError(rh, rhParseAtmosInput(rh, &reader, &input));
+	rhSetModelGridFlags(rh, &input);
+}
+
+static rh_status setAtmosphereStatus(RHState *rh)
+{
+	/* --- After the model is built: the boundary radiation, and the set (what
+		   rhf1d does after the models and the wavelengths: the atmosphere and
+		   what depends on it). Returns the status of rhSetAtmos -- ------- */
+
+	RHSetAtmosParams   params = {.analyze = TRUE, .keepForWarm = keepForWarm};
+	unsigned long long before, after;
+	rh_status          status;
+
+	status = rhParseBoundaryInput(rh, &input);
+	if (status != RH_OK) return status;
+	before = descriptorChecksum(&input);
+	status = rhSetAtmos(rh, gp, &reader, &input, &params);
+	after  = descriptorChecksum(&input);
+	if (before != after) {
+		fprintf(stderr, "twosolves: rhSetAtmos changed the descriptor of the caller (checksum %016llx, then %016llx)\n", before, after);
+		exit(EXIT_FAILURE);
+	}
+	fprintf(stderr, "twosolves: descriptor unchanged by rhSetAtmos (checksum %016llx)\n", after);
+	rhFreeAtmosInput(rh, &input);
+	return status;
+}
+
+static void setAtmosphere(RHState *rh)
+{
+	ExitOnError(rh, setAtmosphereStatus(rh));
+}
+/* ------- end ---------------------------- setAtmosphere.c --------- */
 
 /* ------- begin -------------------------- omitRestart.c ----------- */
 
@@ -393,36 +485,29 @@ static bool_t writersWanted(void)
 
 /* ------- begin -------------------------- solveAndWrite.c --------- */
 
-static void solveAndWrite(RHState *rh, int run)
+static void solveAndWrite(RHState *rh, int run, enum RHInitMode initMode)
 {
 	/* --- rhf1d from initSolution to the end: the solve, the final
 		   formal solution(s) and every output file, in rhf1d's order -- */
 
-	int       niter, nact;
-	double    deltaJ;
-	Atom     *atom;
-	Molecule *molecule;
+	int            nact;
+	Atom          *atom;
+	Molecule      *molecule;
+	RHSolveParams  solve = {.NmaxIter = rh->options->input.NmaxIter, .iterLimit = rh->options->input.iterLimit};
+	RHSynthRequest synth = {.stokes_full = TRUE};
 
 	fprintf(stderr, "twosolves: run %d: solve\n", run);
-	if (run > 1) ExitOnError(rh, rhRereadPopsRestart(rh)); /* run 1 rewrote the files of the ACTIVE atoms */
-	ExitOnError(rh, rhReadRestart(rh));
-	omitRestart(rh);
-	ExitOnError(rh, initSolution(rh));
-	ExitOnError(rh, rhReadRadrateRestart(rh));
-	ExitOnError(rh, initScatter(rh));
-	ExitOnError(rh, Iterate(rh, rh->options->input.NmaxIter, rh->options->input.iterLimit));
-	ExitOnError(rh, adjustStokesMode(rh));
-
-	niter = 0;
-	while (niter < rh->options->input.NmaxScatter) {
-		ExitOnError(rh, solveSpectrum(rh, FALSE, FALSE, &deltaJ));
-		if (!rh->options->input.backgr_pol && deltaJ <= rh->options->input.iterLimit) break;
-		niter++;
+	if (initMode == RH_INIT_COLD) {
+		if (run > 1) ExitOnError(rh, rhRereadPopsRestart(rh)); /* run 1 rewrote the files of the ACTIVE atoms */
+		ExitOnError(rh, rhReadRestart(rh));
+		omitRestart(rh);
+		ExitOnError(rh, rhReadRadrateRestart(rh));
+	} else {
+		fprintf(stderr, "twosolves: run %d: warm start\n", run);
 	}
-	if (rh->model->hydrostatic) {
-		rh->solver->geometry->grid->scale = COLUMN_MASS;
-		ExitOnError(rh, gp->convert_scales(rh, rh->solver->geometry));
-	}
+	ExitOnError(rh, rhInit(rh, initMode));
+	ExitOnError(rh, rhSolve(rh, &solve));
+	ExitOnError(rh, rhSynthesize(rh, gp, &synth));
 	if (writersWanted()) {
 		ExitOnError(rh, writeInput(rh));
 		ExitOnError(rh, writeAtmos(rh));
@@ -474,17 +559,15 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	if (writersWanted()) ExitOnError(rh, rhAttachAnalysisWriter(rh));
 	ExitOnError(rh, gp->init_rays(rh));
 	ExitOnError(rh, readAbundance(rh));
-	readAtmosphere(rh);
+	parseAtmosphere(rh); /* the model is built for this atmosphere (its grid flags) */
 	ExitOnError(rh, rhReadPopsRestart(rh));
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 	ExitOnError(rh, buildBackgroundLines(rh));
 	rhReadOnlyReport(rh, "built");
-	ExitOnError(rh, solverSetup(rh)); /* the state's records and the arrays of its atmosphere (Q-85 a4) */
-	ExitOnError(rh, atmosArrays(rh));
-	prepareAtmosphere(rh);
-	solveAndWrite(rh, run);
+	setAtmosphere(rh); /* the boundary, the atmosphere, the records and arrays of the species (Q-85 a4), the background, the profiles */
+	solveAndWrite(rh, run, RH_INIT_COLD);
 	atmosReaderClose(&reader);
 }
 /* ------- end ---------------------------- wholeRun.c -------------- */
@@ -560,12 +643,10 @@ static void sharedRun(RHState *rh, int run)
 	ExitOnError(rh, rhAttachStores(rh));
 	if (writersWanted()) ExitOnError(rh, rhAttachAnalysisWriter(rh));
 	ExitOnError(rh, gp->init_rays(rh)); /* the rays are the model's: made, returns at once */
-	readAtmosphere(rh);
+	parseAtmosphere(rh);
 	ExitOnError(rh, rhReadPopsRestart(rh)); /* the file of OLD_POPULATIONS, as it is now (as mode fresh) */
-	ExitOnError(rh, solverSetup(rh));
-	ExitOnError(rh, atmosArrays(rh));
-	prepareAtmosphere(rh);
-	solveAndWrite(rh, run);
+	setAtmosphere(rh);
+	solveAndWrite(rh, run, RH_INIT_COLD);
 	atmosReaderClose(&reader);
 }
 /* ------- end ---------------------------- sharedRun.c -------------- */
@@ -656,9 +737,10 @@ int main(int argc, char *argv[])
 
 	if (mode == NULL || (strcmp(mode, "fresh") && strcmp(mode, "solve") &&
 						 strcmp(mode, "atmos") && strcmp(mode, "other") &&
-						 strcmp(mode, "shared") && strcmp(mode, "lines") && strcmp(mode, "background"))) {
-		fprintf(stderr, "twosolves: RH_TWO_SOLVES must be fresh, solve, atmos, other, shared, lines or"
-						" background\n");
+						 strcmp(mode, "shared") && strcmp(mode, "lines") && strcmp(mode, "background") &&
+						 strcmp(mode, "warm") && strcmp(mode, "warmcold") && strcmp(mode, "refusethenother"))) {
+		fprintf(stderr, "twosolves: RH_TWO_SOLVES must be fresh, solve, atmos, other, shared, lines,"
+						" background, warm, warmcold or refusethenother\n");
 		return RH_EXIT_USAGE;
 	}
 	fprintf(stderr, "twosolves: mode %s\n", mode);
@@ -705,21 +787,79 @@ int main(int argc, char *argv[])
 		sharedRun(rh, 2);
 		rh = state_c;
 	} else if (!strcmp(mode, "solve")) {
-		solveAndWrite(rh, 2);
+		solveAndWrite(rh, 2, RH_INIT_COLD);
 	} else if (!strcmp(mode, "background")) {
 		bool_t analyze, equilibria_only;
 
 		ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
+	} else if (!strcmp(mode, "warm") || !strcmp(mode, "warmcold")) {
+		/* --- Run 2 starts warm from the departure coefficients of run 1:
+			   on the atmosphere of RH_TWO_SOLVES_ATMOS and _STOKES if they
+			   are set, else on the same one. warmcold: and a run 3 that
+			   starts cold on the atmosphere of run 1 again, which must be
+			   run 1 --------------------------------------------------- */
+
+		char atmos1[MAX_VALUE_LENGTH], stokes1[MAX_VALUE_LENGTH];
+
+		rhStateOwnOptions(rh);
+		strcpy(atmos1, rh->options->input.atmos_input);
+		strcpy(stokes1, rh->options->input.Stokes_input);
+		if (getenv("RH_TWO_SOLVES_ATMOS") != NULL) setFile(rh->options->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
+		if (getenv("RH_TWO_SOLVES_STOKES") != NULL) setFile(rh->options->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
+		parseAtmosphere(rh);
+		keepForWarm = TRUE;
+		setAtmosphere(rh);
+		solveAndWrite(rh, 2, RH_INIT_WARM);
+		if (!strcmp(mode, "warmcold")) {
+			endRun(rh, 2);
+			removeJ(rh);
+			snapshot();
+			strcpy(rh->options->input.atmos_input, atmos1);
+			strcpy(rh->options->input.Stokes_input, stokes1);
+			parseAtmosphere(rh);
+			keepForWarm = FALSE;
+			setAtmosphere(rh);
+			solveAndWrite(rh, 3, RH_INIT_COLD);
+			endRun(rh, 3);
+			goto done;
+		}
+	} else if (!strcmp(mode, "refusethenother")) {
+		/* --- An atmosphere the model was not built for is refused, the
+			   state has none (rhInit says so), and another one is set and
+			   solved as in mode other -- ------------------------------ */
+
+		rh_status status;
+
+		rhStateOwnOptions(rh);
+		setFile(rh->options->input.atmos_input, "RH_TWO_SOLVES_REFUSED");
+		setFile(rh->options->input.Stokes_input, "RH_TWO_SOLVES_REFUSED_STOKES");
+		parseAtmosphere(rh);
+		status = setAtmosphereStatus(rh);
+		fprintf(stderr, "twosolves: refused: %s: %s\n", (status == RH_OK) ? "RH_OK" : (rh->error.code == RH_E_DATA) ? "RH_E_DATA"
+																													: "another error",
+				(status == RH_OK) ? "" : rh->error.message);
+		if (status == RH_OK) exit(EXIT_FAILURE);
+		ClearError(rh);
+		status = rhInit(rh, RH_INIT_COLD);
+		fprintf(stderr, "twosolves: init after the refusal: %s: %s\n", (status == RH_OK) ? "RH_OK" : (rh->error.code == RH_E_STATE) ? "RH_E_STATE"
+																																	: "another error",
+				(status == RH_OK) ? "" : rh->error.message);
+		if (status == RH_OK) exit(EXIT_FAILURE);
+		ClearError(rh);
+		setFile(rh->options->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
+		setFile(rh->options->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
+		parseAtmosphere(rh);
+		setAtmosphere(rh);
+		solveAndWrite(rh, 2, RH_INIT_COLD);
 	} else {
 		if (!strcmp(mode, "other")) {
 			rhStateOwnOptions(rh); /* the options are the model's too: the state edits a copy of its own (Q-85 a4) */
 			setFile(rh->options->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
 			setFile(rh->options->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
 		}
-		readAtmosphere(rh);
-		ExitOnError(rh, atmosArrays(rh));
-		prepareAtmosphere(rh);
-		solveAndWrite(rh, 2);
+		parseAtmosphere(rh);
+		setAtmosphere(rh);
+		solveAndWrite(rh, 2, RH_INIT_COLD);
 	}
 	endRun(rh, 2);
 

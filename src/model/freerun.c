@@ -145,6 +145,7 @@ static void freeSpeciesRecords(RHState *rh)
 				freeThreadBuffers(rh, ast->rhth, ast->Nrhth, atom->Nlevel);
 			free(ast->rhth);
 			if (ast->Gamma != NULL) freeMatrix(rh, (void **) ast->Gamma);
+			warmFreeAtom(rh, ast, atom->Nline);
 			if (ast->Ng_n != NULL) NgFree(rh, ast->Ng_n);
 			free(ast->line);
 			free(ast->continuum);
@@ -165,6 +166,7 @@ static void freeSpeciesRecords(RHState *rh)
 			free(mst->rhth);
 			free(mst->C_ul);
 			if (mst->Gamma != NULL) freeMatrix(rh, (void **) mst->Gamma);
+			if (mst->b_warm != NULL) freeMatrix(rh, (void **) mst->b_warm);
 			if (mst->Ng_nv != NULL) NgFree(rh, mst->Ng_nv);
 			if (mst->line != NULL) {
 				for (kr = 0; kr < molecule->Nrt; kr++) {

@@ -10,6 +10,28 @@
 	   (fill_mesh in 1-D, convert_scales and the hydrostatic rescale
 	   in 2-D and 3-D).
 
+	   Since Q-86 the sequence is the four steps of setatmos.h, and the
+	   order of a 1-D run (2-D and 3-D, whose readers are not converted,
+	   read and build the atmosphere first, as before) is:
+		 1. the rays and the abundances;
+		 2. the atmosphere file and its field parsed into a descriptor
+			(rhParseAtmosInput), and the model's grid flags set from it
+			(rhSetModelGridFlags: whether the wavelength grid has room
+			for velocities and for a field);
+		 3. the model: the files of OLD_POPULATIONS, atoms, molecules,
+			SortLambda, the lines of the background;
+		 4. the irradiation at the top (rhParseBoundaryInput: it needs
+			Nspect and Nrays);
+		 5. rhSetAtmos: the descriptor copied and built, the NON_ICE file
+			decoded, the field angles, the populations restart of a TOML
+			run (the hook, which needs the model and the atmosphere), the
+			records and arrays of the species, the boundary, the
+			background, the depth scales, the profiles;
+		 6. the restarts of J and of the radiative rates (the program's
+			files, attached to the solver), rhInit, rhSolve, rhSynthesize.
+	   The B_STRENGTH_CHAR of the options is a field of the model
+	   (model->B_char), not checked against an atmosphere.
+
 	   Before Q-73 b each program had its own copy of this sequence and
 	   a static state with the Grid and Geometry of its geometry; they
 	   differed by those and by those steps only. The state is now made
@@ -39,6 +61,7 @@
 #include "h5writers.h"
 #include "outputpath.h"
 #include "atmosread.h"
+#include "setatmos.h"
 #include "statsio.h"
 
 /* ------- begin -------------------------- rhFinishStats.c -------- */
@@ -117,12 +140,10 @@ static rh_status writeOutputs(RHState *rh, H5Pending *h5)
 /* ------- begin -------------------------- rhRunProgram.c ---------- */
 
 static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum RunMode mode,
-								const GCheckOptions *opt, AtmosReader *ctx)
+								const GCheckOptions *opt, AtmosReader *ctx, RHAtmosInput *input)
 {
-	bool_t    analyze, equilibria_only;
-	int       niter;
+	bool_t    oneD = (gp->topology == ONE_D_PLANE);
 	rh_status status;
-	double    deltaJ;
 
 	if (mode == RUN_MODE_GCHECK && !rh->options->toml && rh->options->input.solver != SOLVER_FIXED_POINT) {
 		/* (a TOML file has been checked in its own terms by the reader) */
@@ -163,59 +184,69 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 
 	rh->solver->radiation.updateJ = TRUE;
 
+	/* --- The order of the four steps (Q-86). A 1-D atmosphere is parsed
+		   first, and the model is built with the grid flags of the
+		   parsed atmosphere, before the atmosphere is set (rhSetAtmos:
+		   the built atmosphere, the arrays of the species, the boundary,
+		   the background, the depth scales, the profiles). 2-D and 3-D,
+		   whose readers are not converted, still read and build the
+		   atmosphere (rhReadAtmosphere) before the model, and
+		   rhSetAtmos does the rest -- ---------------------------- */
+
 	stageTimer(rh, 1, STAGE_START, NULL);
 	RH_TRY(gp->init_rays(rh));
 	RH_TRY(readAbundance(rh));
-	RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
-	if (rh->atmos->Stokes) gp->Bproject(rh);
-	if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver->geometry));
+	if (oneD) {
+		RH_TRY(rhParseAtmosInput(rh, ctx, input)); /* the file and the field, in the units of the file */
+		rhSetModelGridFlags(rh, input);            /* the model is built for this atmosphere */
+	} else {
+		RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
+		if (rh->atmos->Stokes) gp->Bproject(rh);
+		if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver->geometry));
+	}
 
 	RH_TRY(rhReadPopsRestart(rh)); /* the files of OLD_POPULATIONS, read here, not by the core (Q-77) */
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
-	RH_TRY(rhReadStatePopsRestart(rh)); /* a TOML run: the populations from state.h5, checked against the levels of the model (Q-100) */
 	RH_TRY(SortLambda(rh));
 	RH_TRY(buildBackgroundLines(rh));
 	rhReadOnlyReport(rh, "built");
-	RH_TRY(solverSetup(rh)); /* the model is built (and checked, above): the state's records and the arrays of its atmosphere (Q-85 a4) */
-	RH_TRY(atmosArrays(rh));
 	if (mode == RUN_MODE_RUN) RH_TRY(rhCheckH5Names(rh));      /* the HDF5 files against the other files (Q-99) */
 	if (mode == RUN_MODE_RUN) RH_TRY(rhCheckRayNames(rh, gp)); /* [[output.rays]], before the work (Q-80 b) */
 
-	RH_TRY(rhReadBoundary(rh, gp, ctx));
+	if (oneD) RH_TRY(rhParseBoundaryInput(rh, input)); /* the irradiation at the top: it needs Nspect and Nrays */
 
-	RH_TRY(Background(rh, analyze = (mode == RUN_MODE_RUN), equilibria_only = FALSE));
-	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver->geometry));
+	{
+		/* --- A TOML run's populations from state.h5, checked against the
+			   levels of the model and the atmosphere (Q-100), are read by the
+			   core's hook once the atmosphere is built, before the arrays of the
+			   species consume them -- --------------------------------- */
 
-	RH_TRY(getProfiles(rh));
-	RH_TRY(rhReadRestart(rh)); /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
-	RH_TRY(initSolution(rh));
-	RH_TRY(rhReadRadrateRestart(rh));
-	RH_TRY(initScatter(rh));
+		RHSetAtmosParams params = {.analyze = (mode == RUN_MODE_RUN), .beforeArrays = rhReadStatePopsRestart};
+
+		RH_TRY(rhSetAtmos(rh, gp, ctx, oneD ? input : NULL, &params));
+	}
+	RH_TRY(rhReadRestart(rh));        /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
+	RH_TRY(rhReadRadrateRestart(rh)); /* the radiative rates of a restart, which initScatter restores */
+	RH_TRY(rhInit(rh, RH_INIT_COLD));
 
 	stageTimer(rh, 1, STAGE_POLL, "Total initialize");
 
 	if (mode == RUN_MODE_GCHECK) return gcheckRun(rh, opt);
 
-	/* --- Solve radiative transfer for active ingredients -- --------- */
+	/* --- Solve radiative transfer for active ingredients, and the
+		   final solutions, polarized if appropriate -- ------------- */
 
-	RH_TRY(Iterate(rh, rh->options->input.NmaxIter, rh->options->input.iterLimit));
+	{
+		RHSolveParams  solve = {.NmaxIter = rh->options->input.NmaxIter, .iterLimit = rh->options->input.iterLimit};
+		RHSynthRequest synth = {.stokes_full = TRUE};
 
-	/* --- If appropriate final solution(s) should be polarized -- ---- */
-
-	RH_TRY(adjustStokesMode(rh));
-
-	niter = 0;
-	while (niter < rh->options->input.NmaxScatter) {
-		RH_TRY(solveSpectrum(rh, FALSE, FALSE, &deltaJ));
-		if (!rh->options->input.backgr_pol && deltaJ <= rh->options->input.iterLimit) break;
-
-		niter++;
+		RH_TRY(rhSolve(rh, &solve));
+		RH_TRY(rhSynthesize(rh, gp, &synth));
 	}
 
 	/* --- Write output files --                         -------------- */
 
-	if (rh->model->hydrostatic && gp->rescale_column_mass) RH_TRY(gp->rescale_column_mass(rh));
 	stageTimer(rh, 1, STAGE_START, NULL);
 
 	{
@@ -253,11 +284,14 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode,
 					   const GCheckOptions *opt)
 {
-	AtmosReader ctx;
-	rh_status   status;
+	AtmosReader  ctx;
+	RHAtmosInput input;
+	rh_status    status;
 
 	atmosReaderInit(&ctx);
-	status = runProgramBody(rh, gp, mode, opt, &ctx);
+	memset(&input, 0, sizeof(input));
+	status = runProgramBody(rh, gp, mode, opt, &ctx, &input);
+	rhFreeAtmosInput(rh, &input);
 	atmosReaderClose(&ctx);
 	return status;
 }

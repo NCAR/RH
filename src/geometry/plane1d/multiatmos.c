@@ -73,14 +73,11 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 	freeAtmosphere(rh);
 	freeGrid_1D(rh);
 
-	Message(rh, "\n -- reading input file: %s\n\n",
-			rh->options->input.atmos_input);
-
 	rh->atmos->NHydr = N_HYDROGEN_MULTI;
 
 	/* --- Boundary condition at TOP of atmosphere --      ------------ */
 
-	if (strcmp(rh->options->input.Itop, "none"))
+	if (ad->boundaryGiven ? ad->topIrradiated : strcmp(rh->options->input.Itop, "none") != 0)
 		grid->vboundary[TOP] = IRRADIATED;
 	else
 		grid->vboundary[TOP] = ZERO;
@@ -150,7 +147,7 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 	}
 	rh->atmos->moving = FALSE;
 	for (k = 0; k < Ndep; k++) {
-		if (fabs(grid->vel[k]) > rh->model->vmacro_tresh) {
+		if (velocityMoves(grid->vel[k], rh->model->vmacro_tresh)) {
 			rh->atmos->moving = TRUE;
 			break;
 		}

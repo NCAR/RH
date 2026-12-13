@@ -78,6 +78,21 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          ("has no magnetic field, but the model was built with one"). Run
          1 as for the other modes; run 2 must stop with the refusal
          (RH_E_DATA, exit status 70)
+  refusethenother  (Q-86) as other, after an atmosphere the model was not built for
+         (FAL-C with a velocity) was refused by rhSetAtmos: the state has no atmosphere,
+         rhInit says so (RH_E_STATE), and the good atmosphere is then set and solved: run 2
+         must be what mode other's run 2 is (files, log from the solve on), the refused
+         and the good set leave nothing (LeakSanitizer)
+  warmsame  (Q-86) the same instance and atmosphere, run 2 started warm (rhInit(WARM): the
+         populations of run 1's solve as departure coefficients, J kept): it converges
+         in at most 2 iterations, to the populations and the spectrum of run 1 within the
+         convergence limit
+  warmt  FAL-C with T scaled by 1.01 as the second atmosphere, solved cold (mode other)
+         and warm: the warm start converges in fewer iterations, to the same spectrum and
+         populations within the convergence limit
+  warmcold  warmt's warm run 2, then a run 3 that sets the atmosphere of run 1 again and
+         starts cold: its files and its log from the solve on are those of rh (a cold start
+         after a warm one is a fresh solve, exactly)
   restart  as solve, with Ca II ACTIVE and OLD_POPULATIONS from pops.CA.out
          (Q-77 a): run 1 rewrites that file, so run 2 starts from what run 1
          wrote, as when rh is run twice in one directory. The references are
@@ -163,13 +178,14 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from rhtest import output
 from rhtest.check import Checker, same_file
 from rhtest.cli import parse
 from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
 MODES = ("fresh", "freshmem", "shared", "sharedmol", "sharedrev", "lines", "solve", "restart", "atmos", "other", "grow", "iterate", "approx",
-         "threads", "background", "refuse")
+         "threads", "background", "refuse", "refusethenother", "warmsame", "warmt", "warmcold")
 # Variants: the driver's mode, the keywords of the run directory and of its
 # references, and the references of run 1 and run 2
 VARIANTS = {
@@ -181,7 +197,10 @@ VARIANTS = {
     "iterate": ("atmos", "iterate", "iterate"),
     "approx": ("atmos", "approx", "approx"),
     "threads": ("atmos", "threads", "ref"),
+    "refusethenother": ("refusethenother", "ref", "other"),
 }
+WARM_MODES = ("warmsame", "warmt", "warmcold")
+TIGHT = [("ITER_LIMIT", "1.0E-05"), ("N_MAX_ITER", "100")]   # warmt compares two converged solutions: a tight limit
 THREADS = [("N_THREADS", "2")]
 MOLECULE = [("N_MAX_ITER", "1")]   # with an ACTIVE CO (below): the first iteration is enough
 CO_LINES = "../../Molecules/CO/vmax=3_Jmax=49_dv=1_26"
@@ -430,9 +449,157 @@ def compare_log(ref, part, anchor=None):
     return ""
 
 
+UNCHANGED = re.compile(r"^twosolves: descriptor unchanged by rhSetAtmos")
+CONVERGED = re.compile(r"Converged in (\d+) iterations")
+LIMIT = re.compile(r"< ITER_LIMIT = ([0-9.E+-]+)")
+
+
+def descriptor_notes(lines, n):
+    """rhSetAtmos never writes the descriptor of its caller: the driver checksums it
+    before and after each call (a change exits at once); n calls are expected."""
+    got = sum(bool(UNCHANGED.match(l)) for l in lines)
+    notes = []
+    if any("rhSetAtmos changed the descriptor" in l for l in lines):
+        notes.append("rhSetAtmos changed the descriptor of its caller")
+    if got != n:
+        notes.append(f"{got} checks of the descriptor, {n} expected")
+    return notes
+
+
+def iterations(part):
+    """The number of iterations in 'Converged in N iterations' of the log lines, None if there is no such line."""
+    found = [int(m.group(1)) for m in map(CONVERGED.search, part or []) if m]
+    return found[-1] if found else None
+
+
+def scaled_atmos(d, name, factor):
+    """FAL-C with the temperature scaled by factor (the second column of the 82 depth rows)."""
+    with open(os.path.join(a.src, "Atmos", "FALC_82.atmos")) as f:
+        lines = f.read().split("\n")
+    rows = [i for i, l in enumerate(lines) if not l.startswith("*") and len(l.split()) == 5]
+    if len(rows) != 82:
+        sys.exit(f"FALC_82.atmos: expected 82 depth rows, found {len(rows)}")
+    for i in rows:
+        c = lines[i].split()
+        c[1] = f"{float(c[1]) * factor:.6E}"
+        lines[i] = "  " + "   ".join(c)
+    with open(os.path.join(d, name), "w") as f:
+        f.write("\n".join(lines))
+
+
+def pops_files(d):
+    return sorted(f for f in os.listdir(d) if f.startswith("pops.") and f.endswith(".out"))
+
+
+def warm_differences(first, second):
+    """The largest relative differences between the output of two runs (directories): the
+    spectrum (compare_spectra, relative to the peak) and the NLTE populations of every atom
+    (relative to the larger of the two, per point). (spectrum, populations) as numbers, or an
+    error text."""
+    from rhtest.compare import compare_spectra
+    status, text = compare_spectra(os.path.join(first, "spectrum.out"), os.path.join(second, "spectrum.out"), tol=1.0)
+    if status == 2:
+        return text
+    m = re.search(r"I=([0-9.e+-]+)", text)
+    spec = float(m.group(1)) if m else 0.0
+    worst = 0.0
+    for f in pops_files(first):
+        if not os.path.exists(os.path.join(second, f)):
+            return f"{f} is missing"
+        x, y = output.read_pops(os.path.join(first, f)), output.read_pops(os.path.join(second, f))
+        for u, v in zip(x, y):
+            m = max(abs(u), abs(v))
+            if m > 0:
+                worst = max(worst, abs(u - v) / m)
+    return spec, worst
+
+
+def warm_mode(mode, d0):
+    """The modes with a warm start (Q-86): run 2 starts from the departure coefficients of run 1."""
+    notes, info = [], []
+    perturbed = "FALC_82_T101.atmos"
+    perturbed_env = {"RH_TWO_SOLVES_ATMOS": perturbed, "RH_TWO_SOLVES_STOKES": FIELD}
+
+    def go(name, driver, env, extra=(), need=(1, 2)):
+        """twosolves in a directory of its own: (directory, log lines, log of each solve), problems into notes."""
+        d = d0 if name == mode else run_dir(name, extra)
+        scaled_atmos(d, perturbed, 1.01)
+        for k in ("RH_TWO_SOLVES_ATMOS", "RH_TWO_SOLVES_STOKES", "RH_TWO_SOLVES_STORE", "RH_TWO_SOLVES_FREE"):
+            os.environ.pop(k, None)
+        os.environ["RH_TWO_SOLVES"] = driver
+        os.environ.update(env)
+        r = execute(a.twosolves, d)
+        lines = r.stdout.split("\n")
+        ended = {int(m.group(1)): int(m.group(2)) for m in map(END.match, lines) if m}
+        if any(n not in ended for n in need) or r.returncode != ended[need[-1]]:
+            notes.append(f"{name}: twosolves did not end the runs {need} (status {r.returncode}):\n      " + "\n      ".join(excerpt(lines)))
+        problem = log_problem(os.path.join(d, "out.log"))
+        if problem:
+            notes.append(f"{name}: log: {problem}")
+        notes.extend(descriptor_notes(lines, len(need)))
+        if not any(re.match(r"^twosolves: run 2: warm start$", l) for l in lines) and driver != "other":
+            notes.append(f"{name}: run 2 did not start warm")
+        return d, lines, segments(lines)[1]
+
+    def pair(tag, extra):
+        """The perturbed atmosphere solved cold (mode other) and warm, with the keywords extra: the
+        iterations of both, and the differences of the two solutions against the convergence limit."""
+        warm_dir = d0 if tag == "" else None
+        dw, lw, sw = go(mode if tag == "" else mode + tag, "warm", perturbed_env, extra)
+        dc, lc, sc = go(mode + tag + "_cold", "other", perturbed_env, extra)
+        limits = [float(m.group(1)) for m in map(LIMIT.search, lc) if m]
+        limit = limits[-1] if limits else 1e-2
+        cold, warm, first = iterations(sc.get(2)), iterations(sw.get(2)), iterations(sw.get(1))
+        info.append(f"{'ITER_LIMIT ' + format(limit, '.0e')}: iterations on T x 1.01: cold {cold}, warm {warm} (the first atmosphere: {first})")
+        if cold is None or warm is None or not warm < cold:
+            notes.append(f"ITER_LIMIT {limit:.0e}: the warm start took {warm} iterations, the cold {cold}: not fewer")
+        diff = warm_differences(os.path.join(dc, "run2"), os.path.join(dw, "run2"))
+        if isinstance(diff, str):
+            notes.append(f"comparison of the solutions: {diff}")
+        else:
+            info.append(f"differences from the cold solution: spectrum {diff[0]:.1e}, populations {diff[1]:.1e}")
+            # (both stop at a change below the limit, so they can differ by a few times it)
+            if max(diff) > 5 * limit:
+                notes.append(f"the warm and cold solutions differ by more than 5 x ITER_LIMIT = {5 * limit:.0e}: "
+                             f"spectrum {diff[0]:.1e}, populations {diff[1]:.1e}")
+
+    if mode == "warmsame":
+        d, lines, solve = go(mode, "warm", {})
+        first, warm = iterations(solve.get(1)), iterations(solve.get(2))
+        limits = [float(m.group(1)) for m in map(LIMIT.search, lines) if m]
+        limit = limits[-1] if limits else 1e-2
+        info.append(f"iterations: cold {first}, warm {warm}")
+        if warm is None or warm > 2:
+            notes.append(f"the warm start on the same atmosphere took {warm} iterations, not at most 2 (cold: {first})")
+        diff = warm_differences(os.path.join(d, "run1"), os.path.join(d, "run2"))
+        if isinstance(diff, str):
+            notes.append(f"comparison of the solutions: {diff}")
+        else:
+            info.append(f"differences from run 1: spectrum {diff[0]:.1e}, populations {diff[1]:.1e}")
+            if max(diff) > limit:
+                notes.append(f"run 2 differs from run 1 by more than the convergence limit {limit:.0e}: "
+                             f"spectrum {diff[0]:.1e}, populations {diff[1]:.1e}")
+    elif mode == "warmt":
+        pair("", [])
+        pair("_tight", TIGHT)
+    else:
+        d, lines, solve = go(mode, "warmcold", perturbed_env, need=(1, 2, 3))
+        info.append(f"iterations: run 1 cold {iterations(solve.get(1))}, run 2 warm on T x 1.01 {iterations(solve.get(2))},"
+                    f" run 3 cold {iterations(solve.get(3))}")
+        files = compare_files(refs["ref"], d, "run3")
+        if files:
+            notes.append("run 3 files: " + "; ".join(files))
+        anchor = solve_anchor(refs["ref"], solve.get(1))
+        diff3 = compare_log(refs["ref"], solve.get(3), anchor) if anchor is not None else "no anchor"
+        if diff3:
+            notes.append(f"run 3 log from the solve on: {diff3}")
+    ok = not notes
+    ck.report(ok, f"{mode}: " + ("; ".join(info) if ok else "\n    " + "\n    ".join(notes + info)), mode)
+
+
 OTHER_KEYWORDS = [("ATMOS_FILE", f"../../Atmos/{OTHER_ATMOS}.atmos"), ("STOKES_INPUT", OTHER_FIELD)]
 refs = {"ref": Reference("ref")}
-if "other" in modes or "grow" in modes:
+if "other" in modes or "grow" in modes or "refusethenother" in modes:
     refs["other"] = Reference("ref_other", OTHER_KEYWORDS, field=True)
 refs["low"] = refs.get("other")
 refs["threads"] = refs["ref"]  # not compared: leaks and heap only
@@ -474,6 +641,9 @@ for mode in modes:
         ok = not notes
         ck.report(ok, "lines: " + ("Background() without the lines of the background: RH_E_STATE naming"
                                    " buildBackgroundLines; with them: RH_OK" if ok else "\n    " + "\n    ".join(notes)), mode)
+        continue
+    if mode in WARM_MODES:
+        warm_mode(mode, d)
         continue
     if mode == "restart":
         old_populations(d, refs["ref"].dir)
@@ -517,10 +687,14 @@ for mode in modes:
         os.environ["RH_TWO_SOLVES_FREE"] = "reverse"
     if mode == "freshmem":
         os.environ["RH_TWO_SOLVES_STORE"] = "memory"
-    if mode == "other":
+    if mode in ("other", "refusethenother"):
         other_field(d)
         os.environ["RH_TWO_SOLVES_ATMOS"] = f"../../Atmos/{OTHER_ATMOS}.atmos"
         os.environ["RH_TWO_SOLVES_STOKES"] = OTHER_FIELD
+        if mode == "refusethenother":
+            moving_atmos(d)
+            os.environ["RH_TWO_SOLVES_REFUSED"] = MOVING_ATMOS
+            os.environ["RH_TWO_SOLVES_REFUSED_STOKES"] = FIELD
     elif mode == "grow":
         other_field(d)
         os.environ["RH_TWO_SOLVES_ATMOS"] = "../../Atmos/FALC_82.atmos"
@@ -611,6 +785,12 @@ for mode in modes:
     problem = log_problem(os.path.join(d, "out.log"))
     if problem and len(ended) == 2:
         notes.append(f"log: {problem}")
+    notes += descriptor_notes(lines, 3 if mode == "refusethenother" else 1 if mode == "background" else 2)
+    if mode == "refusethenother":
+        if not any(l.startswith("twosolves: refused: RH_E_DATA: ") and "has velocities" in l for l in lines):
+            notes.append("the atmosphere with a velocity was not refused with RH_E_DATA")
+        if not any(l.startswith("twosolves: init after the refusal: RH_E_STATE: ") and "No atmosphere" in l for l in lines):
+            notes.append("rhInit after the refusal did not say RH_E_STATE, no atmosphere")
     if len(heap) == 2 and len(heap_at) == 2:
         growth = (f"heap in use before run 1 {heap_at['before run 1']} bytes, after run 1"
                   f" {heap[1]}, after run 2 {heap[2]} ({heap[2] - heap[1]:+d}), after the free"

@@ -97,7 +97,7 @@ static void freeSolveArrays(RHState *rh)
 	freeJgasLocks(rh);
 }
 
-static rh_status freshSolve(RHState *rh)
+static rh_status freshSolve(RHState *rh, bool_t warm)
 {
 	register int kr, la, k, nact;
 
@@ -108,15 +108,16 @@ static rh_status freshSolve(RHState *rh)
 
 	/* --- A solve starts from scratch (Q-67): what an earlier solve on
 		   this instance left is set back to what a new process has.
-		   With rh->solver->warmStart (a client's choice) the state is
-		   kept; the buffers sized by the thread count and the
+		   With warm (rhInit(RH_INIT_WARM), Q-86) the state is kept:
+		   the counters, the background scattering's memory and the PRD
+		   ng history; the buffers sized by the thread count and the
 		   atmosphere and the configured Stokes mode are not state and
 		   are made again anyway --                      -------------- */
 
 	RH_TRY(restoreStokesMode(rh));
 	freeOpacityPool(rh);
 	threadSlots(rh);
-	if (rh->solver->outer.warmStart) return RH_OK;
+	if (warm) return RH_OK;
 
 	/* --- Counters and notes of the run --          -------------- */
 
@@ -198,10 +199,146 @@ long imuRowCount(RHState *rh)
 
 /* ------- begin -------------------------- initSolution.c ---------- */
 
+/* ------- begin -------------------------- warmCapture.c ----------- */
+
+static int prdRows(RHState *rh, const AtomicLine *line)
+{
+	return (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP) ? 2 * rh->model->rays.Nrays * line->Nlambda : line->Nlambda;
+}
+
+static void captureOne(RHState *rh, double ***b, double **n, double **nstar, int Nlevel, int Nspace)
+{
+	register int i, k;
+
+	double bik;
+
+	if (*b != NULL) freeMatrix(rh, (void **) *b);
+	*b = matrix_double(rh, Nlevel, Nspace);
+	for (i = 0; i < Nlevel; i++) {
+		for (k = 0; k < Nspace; k++) {
+			bik = (nstar[i][k] > 0.0) ? n[i][k] / nstar[i][k] : 1.0;
+			if (!isfinite(bik)) bik = 1.0;
+			(*b)[i][k] = bik;
+		}
+	}
+}
+
+void warmFreeAtom(RHState *rh, AtomState *ast, int Nline)
+{
+	register int kr;
+
+	if (ast->b_warm != NULL) freeMatrix(rh, (void **) ast->b_warm);
+	ast->b_warm = NULL;
+	if (ast->rho_warm != NULL) {
+		for (kr = 0; kr < Nline; kr++)
+			if (ast->rho_warm[kr] != NULL) freeMatrix(rh, (void **) ast->rho_warm[kr]);
+		free(ast->rho_warm);
+	}
+	ast->rho_warm = NULL;
+}
+
+void warmRelease(RHState *rh)
+{
+	register int n;
+
+	for (n = 0; n < rh->model->Natom; n++) warmFreeAtom(rh, atomState(rh, &rh->model->atoms[n]), rh->model->atoms[n].Nline);
+	for (n = 0; n < rh->model->Nmolecule; n++) {
+		MoleculeState *mst = moleculeState(rh, &rh->model->molecules[n]);
+
+		if (mst->b_warm != NULL) freeMatrix(rh, (void **) mst->b_warm);
+		mst->b_warm = NULL;
+	}
+	rh->solver->warm.captured = FALSE;
+	rh->solver->warm.Nspace   = 0;
+}
+
+void warmCapture(RHState *rh)
+{
+	register int nact, kr;
+
+	int Nspace = rh->atmos->Nspace;
+
+	/* --- The departure coefficients b = n/nstar of the last solve, of
+		   the ACTIVE atoms and molecules (a passive atom's n aliases nstar,
+		   or comes from a file), and the PRD rho of their lines: a new
+		   atmosphere starts its rho from 1 (Profile) -- ------------- */
+
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		const Atom *atom = rh->model->activeatoms[nact];
+		AtomState  *ast  = atomState(rh, atom);
+
+		captureOne(rh, &ast->b_warm, ast->n, ast->nstar, atom->Nlevel, Nspace);
+		if (ast->rho_warm != NULL) {
+			for (kr = 0; kr < atom->Nline; kr++)
+				if (ast->rho_warm[kr] != NULL) freeMatrix(rh, (void **) ast->rho_warm[kr]);
+			free(ast->rho_warm);
+		}
+		ast->rho_warm = (double ***) callocOrAbort(atom->Nline > 0 ? atom->Nline : 1, sizeof(double **));
+		for (kr = 0; kr < atom->Nline; kr++) {
+			const AtomicLine *line = &atom->line[kr];
+			TransitionState  *ls   = lineState(rh, line);
+			int               rows = prdRows(rh, line);
+
+			if (!line->PRD || ls->rho_prd == NULL) continue;
+			ast->rho_warm[kr] = matrix_double(rh, rows, Nspace);
+			memcpy(ast->rho_warm[kr][0], ls->rho_prd[0], (size_t) rows * (size_t) Nspace * sizeof(double));
+		}
+	}
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		const Molecule *mol = rh->model->activemols[nact];
+		MoleculeState  *mst = moleculeState(rh, mol);
+
+		captureOne(rh, &mst->b_warm, mst->nv, mst->nvstar, mol->Nv, Nspace);
+	}
+	rh->solver->warm.captured = TRUE;
+	rh->solver->warm.Nspace   = Nspace;
+}
+/* ------- end ---------------------------- warmCapture.c ----------- */
+
+/* --- The populations of a warm start (rhInit(RH_INIT_WARM)): the departure
+	   coefficients b of the last solve (kept by rhSetAtmos), times the LTE
+	   populations of the new atmosphere, normalised at each depth to the
+	   total of the new atmosphere (the sum of the LTE populations for a
+	   molecule, as its levels do not exhaust it) -- ------------------ */
+
+static void warmPops(double **n, double **nstar, double **b, const double *ntotal, int Nlevel, int Nspace)
+{
+	register int i, k;
+
+	double sum, sumstar;
+
+	for (k = 0; k < Nspace; k++) {
+		sum = sumstar = 0.0;
+		for (i = 0; i < Nlevel; i++) {
+			n[i][k] = b[i][k] * nstar[i][k];
+			sum += n[i][k];
+			sumstar += nstar[i][k];
+		}
+		if (sum > 0.0 && isfinite(sum)) {
+			sum = ((ntotal != NULL) ? ntotal[k] : sumstar) / sum;
+			for (i = 0; i < Nlevel; i++) n[i][k] *= sum;
+		} else {
+			for (i = 0; i < Nlevel; i++) n[i][k] = nstar[i][k];
+		}
+	}
+}
+
+static rh_status initSolutionMode(RHState *rh, bool_t warm);
+
 rh_status initSolution(RHState *rh)
 {
+	return initSolutionMode(rh, FALSE);
+}
+
+rh_status initSolutionWarm(RHState *rh)
+{
+	return initSolutionMode(rh, TRUE);
+}
+
+static rh_status initSolutionMode(RHState *rh, bool_t warm)
+{
 	const char   routineName[] = "initSolution";
-	register int k, i, ij, nspect, n, nact, mu;
+	register int k, i, ij, nspect, n, nact, mu, kr;
 
 	char             permission[3];
 	int              la, j, Nsr, Nplane, index;
@@ -215,8 +352,20 @@ rh_status initSolution(RHState *rh)
 
 	stageTimer(rh, 2, STAGE_START, NULL);
 
-	RH_TRY(freshSolve(rh));
-	freeSolveArrays(rh);
+	RH_TRY(freshSolve(rh, warm));
+	if (warm) {
+		/* --- J is kept (the mean intensity of the last solve); the
+			   rest is made again for this atmosphere as below -- ----- */
+
+		double **J = rh->solver->radiation.J, **J20 = rh->solver->radiation.J20;
+
+		rh->solver->radiation.J = rh->solver->radiation.J20 = NULL;
+		freeSolveArrays(rh);
+		rh->solver->radiation.J   = J;
+		rh->solver->radiation.J20 = J20;
+	} else {
+		freeSolveArrays(rh);
+	}
 
 	/* --- Space for angle-averaged mean intensity, and for the
 		   anisotropy if we do background polarization. A restart
@@ -224,7 +373,11 @@ rh_status initSolution(RHState *rh)
 		   from the files of the earlier run (rhReadRestart, Q-77 b):
 		   adopted, not copied -- ------------------------------------- */
 
-	if (rh->options->input.startJ == OLD_J) {
+	if (warm) {
+		RH_ASSERT(rh, rh->solver->radiation.J != NULL, routineName, "a warm start without J (rhInit checks)");
+		if (rh->options->input.backgr_pol && rh->solver->radiation.J20 == NULL)
+			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J20));
+	} else if (rh->options->input.startJ == OLD_J) {
 		if (rh->solver->radiation.J_restart == NULL || (rh->options->input.backgr_pol && rh->solver->radiation.J20_restart == NULL))
 			return Fail(rh, RH_E_STATE, routineName,
 						"The mean intensity of an earlier run (STARTING_J = OLD_J) was not read: the program reads"
@@ -430,6 +583,22 @@ rh_status initSolution(RHState *rh)
 		RH_TRY_GOTO(status, failed,
 					allocMatrixDouble(rh, SQ(atom->Nlevel), rh->atmos->Nspace, &atomState(rh, atom)->Gamma));
 
+		if (warm) {
+			warmPops(atomState(rh, atom)->n, atomState(rh, atom)->nstar, atomState(rh, atom)->b_warm,
+					 atomState(rh, atom)->ntotal, atom->Nlevel, rh->atmos->Nspace);
+			for (kr = 0; kr < atom->Nline; kr++) {
+				/* --- the PRD rho of the last solve, where this atmosphere has the lines' arrays -- */
+
+				if (atomState(rh, atom)->rho_warm == NULL || atomState(rh, atom)->rho_warm[kr] == NULL) continue;
+				if (lineState(rh, &atom->line[kr])->rho_prd == NULL) continue;
+				memcpy(lineState(rh, &atom->line[kr])->rho_prd[0], atomState(rh, atom)->rho_warm[kr][0],
+					   (size_t) ((rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP) ? 2 * rh->model->rays.Nrays * atom->line[kr].Nlambda
+																					 : atom->line[kr].Nlambda) *
+						   (size_t) rh->atmos->Nspace * sizeof(double));
+			}
+			atomState(rh, atom)->popsInit = TRUE;
+			continue;
+		}
 		switch (atom->initial_solution) {
 		case LTE_POPULATIONS:
 			for (i = 0; i < atom->Nlevel; i++) {
@@ -525,6 +694,12 @@ rh_status initSolution(RHState *rh)
 		RH_TRY_GOTO(status, failed,
 					allocMatrixDouble(rh, SQ(molecule->Nv), rh->atmos->Nspace, &moleculeState(rh, molecule)->Gamma));
 
+		if (warm) {
+			warmPops(moleculeState(rh, molecule)->nv, moleculeState(rh, molecule)->nvstar, moleculeState(rh, molecule)->b_warm,
+					 NULL, molecule->Nv, rh->atmos->Nspace);
+			COcollisions(rh, molecule);
+			continue;
+		}
 		switch (molecule->initial_solution) {
 
 		case LTE_POPULATIONS:

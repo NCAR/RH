@@ -65,6 +65,12 @@ rh_status rhReadAtmosphere(RHState *rh, const GeometryProgram *gp, AtmosReader *
 		return status;
 	}
 
+	/* --- The message of the 1-D build, which does not know the file
+		   (the descriptor of rhSetAtmos has none) -- ---------------- */
+
+	if (gp->topology == ONE_D_PLANE)
+		Message(rh, "\n -- reading input file: %s\n\n", rh->options->input.atmos_input);
+
 	/* --- Build: rh->atmos and the grid (freed first, as the
 		   readers did) -- ----------------------------------------- */
 
