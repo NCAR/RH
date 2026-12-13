@@ -807,7 +807,7 @@ for mode in modes:
         if r2.returncode != 70 or not any(re.search(r"boundary radiation has \d+ wavelengths and \d+ rays, the model has \d+ and \d+", l) for l in l2):
             notes.append(f"a boundary of the wrong size was not refused with both sizes (status {r2.returncode}):\n      "
                          + "\n      ".join(excerpt(l2)))
-    notes += descriptor_notes(lines, 3 if mode == "refusethenother" else 1 if mode == "background" else 2)
+    notes += descriptor_notes(lines, 3 if mode == "refusethenother" else 1 if mode in ("background", "solve", "restart") else 2)
     if mode == "refusethenother":
         if not any(l.startswith("twosolves: refused: RH_E_DATA: ") and "has velocities" in l for l in lines):
             notes.append("the atmosphere with a velocity was not refused with RH_E_DATA")
