@@ -838,6 +838,60 @@ void h5outRecordWrite(H5OutRecords *s, size_t record, const void *data)
 	H5Sclose(fspace);
 }
 
+/* an existing dataset of the file, to be written a record at a time (h5outAppend): the shape is the file's, nlead and kind as for
+   h5outRecords. NULL, with a failure, when there is no such dataset or it is not of that shape */
+H5OutRecords *h5outRecordsOpen(H5Out *out, const char *path, int nlead, H5OutRecKind kind)
+{
+	H5OutRecords *s;
+	hid_t         space;
+	int           nd;
+
+	if (h5outFailed(out)) return NULL;
+	s         = (H5OutRecords *) callocOrAbort(1, sizeof *s);
+	s->out    = out;
+	s->nlead  = nlead;
+	s->kind   = kind;
+	s->path   = copyString(path);
+	s->ds     = -1;
+	s->mspace = -1;
+	s->mtype  = -1;
+	if ((s->ds = H5Dopen2(out->file, path, H5P_DEFAULT)) < 0) {
+		fail(out, "H5Dopen2", path);
+	} else if ((space = H5Dget_space(s->ds)) < 0) {
+		fail(out, "H5Dget_space", path);
+	} else {
+		nd = H5Sget_simple_extent_ndims(space);
+		if (nd < 1 || nd > H5OUT_MAX_DIMS || nlead < 1 || nlead > nd || H5Sget_simple_extent_dims(space, s->len, NULL) < 0) {
+			fail(out, "the shape of the dataset is not the expected one for", path);
+		} else {
+			s->nd = nd;
+			if (nlead == nd) {
+				hsize_t one = 1;
+
+				s->mspace = H5Screate_simple(1, &one, NULL);
+			} else {
+				s->mspace = H5Screate_simple(nd - nlead, s->len + nlead, NULL);
+			}
+			if (s->mspace < 0) fail(out, "H5Screate_simple", path);
+		}
+		H5Sclose(space);
+	}
+	switch (kind) {
+	case H5OUT_REC_F64:
+	case H5OUT_REC_F32: s->mtype = H5T_NATIVE_DOUBLE; break;
+	case H5OUT_REC_I32: s->mtype = H5T_NATIVE_INT; break;
+	default:
+		s->mtype = H5Tcopy(H5T_C_S1);
+		if (s->mtype < 0 || H5Tset_size(s->mtype, 1) < 0 || H5Tset_strpad(s->mtype, H5T_STR_NULLTERM) < 0) fail(out, "creating the string type for", path);
+		break;
+	}
+	if (h5outFailed(out)) {
+		h5outRecordsClose(s);
+		return NULL;
+	}
+	return s;
+}
+
 void h5outRecordsClose(H5OutRecords *s)
 {
 	if (s == NULL) return;
@@ -854,6 +908,87 @@ void h5outFlush(H5Out *out)
 	if (H5Fflush(out->file, H5F_SCOPE_GLOBAL) < 0) fail(out, "H5Fflush", out->path);
 }
 /* ------- end ---------------------------- h5outRecords ---------- */
+
+/* ------- begin -------------------------- h5outRead -------------- */
+
+/* Reading what a file holds (h5outAppend): an object that is not there is a normal answer, not a failure of the file */
+
+bool_t h5outExists(H5Out *out, const char *path)
+{
+	return !h5outFailed(out) && H5Lexists(out->file, path, H5P_DEFAULT) > 0 && H5Oexists_by_name(out->file, path, H5P_DEFAULT) > 0;
+}
+
+long h5outCount(H5Out *out, const char *path)
+{
+	hid_t ds, space;
+	long  n = -1;
+
+	if (!h5outExists(out, path) || (ds = H5Dopen2(out->file, path, H5P_DEFAULT)) < 0) return -1;
+	if ((space = H5Dget_space(ds)) >= 0) {
+		n = (long) H5Sget_simple_extent_npoints(space);
+		H5Sclose(space);
+	}
+	H5Dclose(ds);
+	return n;
+}
+
+static bool_t readDataset(H5Out *out, const char *path, hid_t mtype, void *buf, size_t n)
+{
+	hid_t  ds;
+	bool_t ok = FALSE;
+
+	if ((size_t) h5outCount(out, path) != n || (ds = H5Dopen2(out->file, path, H5P_DEFAULT)) < 0) return FALSE;
+	ok = (H5Dread(ds, mtype, H5S_ALL, H5S_ALL, H5P_DEFAULT, buf) >= 0);
+	H5Dclose(ds);
+	return ok;
+}
+
+bool_t h5outReadF64(H5Out *out, const char *path, double *buf, size_t n)
+{
+	return readDataset(out, path, H5T_NATIVE_DOUBLE, buf, n);
+}
+
+bool_t h5outReadI32(H5Out *out, const char *path, int *buf, size_t n)
+{
+	return readDataset(out, path, H5T_NATIVE_INT, buf, n);
+}
+
+bool_t h5outReadAttrI32(H5Out *out, const char *path, const char *name, int *value)
+{
+	const char *where = (path[0] == '\0') ? "/" : path;
+	hid_t       attr;
+	bool_t      ok;
+
+	if (h5outFailed(out) || H5Aexists_by_name(out->file, where, name, H5P_DEFAULT) <= 0) return FALSE;
+	if ((attr = H5Aopen_by_name(out->file, where, name, H5P_DEFAULT, H5P_DEFAULT)) < 0) return FALSE;
+	ok = (H5Aread(attr, H5T_NATIVE_INT, value) >= 0);
+	H5Aclose(attr);
+	return ok;
+}
+
+char *h5outReadAttrString(H5Out *out, const char *path, const char *name)
+{
+	const char *where = (path[0] == '\0') ? "/" : path;
+	hid_t       attr, type;
+	size_t      size;
+	char       *text = NULL;
+
+	if (h5outFailed(out) || H5Aexists_by_name(out->file, where, name, H5P_DEFAULT) <= 0) return NULL;
+	if ((attr = H5Aopen_by_name(out->file, where, name, H5P_DEFAULT, H5P_DEFAULT)) < 0) return NULL;
+	if ((type = H5Aget_type(attr)) >= 0) {
+		if (H5Tget_class(type) == H5T_STRING && !H5Tis_variable_str(type) && (size = H5Tget_size(type)) > 0) {
+			text = (char *) callocOrAbort(size + 1, 1);
+			if (H5Aread(attr, type, text) < 0) {
+				free(text);
+				text = NULL;
+			}
+		}
+		H5Tclose(type);
+	}
+	H5Aclose(attr);
+	return text;
+}
+/* ------- end ---------------------------- h5outRead -------------- */
 
 void h5outI32(H5Out *out, const char *path, const char *dims, const int *data, const char *units, const char *long_name)
 {
@@ -885,12 +1020,27 @@ void h5outStrings(H5Out *out, const char *path, const char *dims, const char *co
 
 /* ------- begin -------------------------- h5outAttr -------------- */
 
+/* an attribute that is in the file already (a file opened by h5outAppend) is made again */
+static void attrReplace(H5Out *out, const char *path, const char *name)
+{
+	const char *where = (path[0] == '\0') ? "/" : path;
+	htri_t      exists;
+
+	if (!out->append) return;
+	if ((exists = H5Aexists_by_name(out->file, where, name, H5P_DEFAULT)) < 0)
+		fail(out, "H5Aexists_by_name", name);
+	else if (exists > 0 && H5Adelete_by_name(out->file, where, name, H5P_DEFAULT) < 0)
+		fail(out, "H5Adelete_by_name", name);
+}
+
 static void attrNumber(H5Out *out, const char *path, const char *name, hid_t ftype, hid_t mtype, const void *value)
 {
 	hid_t space, attr;
 
 	if (h5outFailed(out)) return;
 	if (path[0] != '\0') groupMake(out, path, FALSE); /* (a group that has no dataset yet) */
+	if (h5outFailed(out)) return;
+	attrReplace(out, path, name);
 	if (h5outFailed(out)) return;
 	if ((space = H5Screate(H5S_SCALAR)) < 0) {
 		fail(out, "H5Screate", path);
@@ -912,6 +1062,8 @@ void h5outAttrString(H5Out *out, const char *path, const char *name, const char 
 
 	if (h5outFailed(out)) return;
 	if (path[0] != '\0') groupMake(out, path, FALSE);
+	if (h5outFailed(out)) return;
+	attrReplace(out, path, name);
 	if (h5outFailed(out)) return;
 	type  = H5Tcopy(H5T_C_S1);
 	space = H5Screate(H5S_SCALAR);
