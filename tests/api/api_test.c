@@ -863,16 +863,19 @@ typedef struct Stopper {
 	rh_status     st;
 	rh_solve_info info;
 	atomic_int    done;
+	atomic_int    messages; /* this solver's own log messages */
 } Stopper;
 
-static atomic_int sharedMessages;
+/* the counter of the Stopper whose solver runs on this thread (nthreads = 1: the log is called on it) */
+static _Thread_local atomic_int *ownMessages;
 
 static void countMessages(void *data, int level, const char *tag, const char *fragment)
 {
 	(void) data;
 	(void) tag;
 	(void) fragment;
-	if (level == RH_LOG_MESSAGE) atomic_fetch_add(&sharedMessages, 1);
+	if (level != RH_LOG_MESSAGE) return;
+	if (ownMessages) atomic_fetch_add(ownMessages, 1);
 }
 
 static void *stopSolve(void *arg)
@@ -883,7 +886,8 @@ static void *stopSolve(void *arg)
 	rh_solve_params p  = defaults();
 	rh_error        e;
 
-	x->info = newInfo();
+	ownMessages = &x->messages;
+	x->info     = newInfo();
 	memset(&e, 0, sizeof e);
 	MUST_(rh_solver_set_atmos(sv, a, 0, &e_));
 	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
@@ -894,11 +898,12 @@ static void *stopSolve(void *arg)
 	return NULL;
 }
 
-static void waitMessages(int n)
+/* until each solver has logged n messages of its own (a sum over both lets a fast solver run ahead of a slow one) */
+static void waitMessages(Stopper *x, int n)
 {
 	int w;
 
-	for (w = 0; w < 120000 && atomic_load(&sharedMessages) < n; w++) usleep(1000);
+	for (w = 0; w < 120000 && (atomic_load(&x[0].messages) < n || atomic_load(&x[1].messages) < n); w++) usleep(1000);
 }
 
 static void testStopShared(void)
@@ -922,10 +927,9 @@ static void testStopShared(void)
 	/* phases: 0 request at a boundary mid-solve; 1 the request still set: the next solves stop at their first boundary;
 	   2 cleared, solves run on until the next request at a boundary; 3 cleared, request now */
 	for (phase = 0; phase < 4; phase++) {
-		int base, mid = (phase != 1);
+		int mid = (phase != 1);
 
 		if (phase >= 2) MUST_(rh_env_clear_stop(s.env));
-		base = atomic_load(&sharedMessages);
 		memset(x, 0, sizeof x);
 		for (i = 0; i < 2; i++) {
 			x[i].s = &s;
@@ -934,7 +938,7 @@ static void testStopShared(void)
 			pthread_create(&th[i], NULL, stopSolve, &x[i]);
 		}
 		if (mid) {
-			waitMessages(base + 60);
+			waitMessages(x, 30);
 			CHECK(!atomic_load(&x[0].done) && !atomic_load(&x[1].done), "phase %d: a solve ended before the request", phase);
 			MUST_(rh_env_request_stop(s.env, phase == 3 ? RH_STOP_NOW : RH_STOP_AT_BOUNDARY));
 		}
