@@ -405,6 +405,14 @@ set_source_files_properties(third_party/tomlc17/tomlc17.c third_party/sha256/sha
                             PROPERTIES COMPILE_OPTIONS "-w")
 set_source_files_properties(${RH_SRC}/io/datapaths.c PROPERTIES COMPILE_DEFINITIONS
                             "RH_DATA_DIR=\"${CMAKE_INSTALL_FULL_DATADIR}/rh\"")
+# Intel's compilers link their runtime (libimf, libsvml, ...) statically into
+# executables but dynamically into a shared library: a client would need the
+# oneAPI environment to load librh.so. Link it in (libsvml); libimf (-static-intel
+# does not take it into a shared library) is left out: the math library of the C library
+# serves, as for the gcc build.
+if(CMAKE_C_COMPILER_ID MATCHES "Intel")
+  target_link_options(rh_shared PRIVATE -static-intel -no-intel-lib=libimf)
+endif()
 if(NOT APPLE)
   set_target_properties(rh_shared PROPERTIES LINK_DEPENDS ${RH_SRC}/api/librh.map)
   target_link_options(rh_shared PRIVATE -Wl,--version-script=${RH_SRC}/api/librh.map -Wl,--no-undefined)
