@@ -588,6 +588,12 @@ target_include_directories(api_test_client PRIVATE ${PROJECT_SOURCE_DIR}/include
 target_link_libraries(api_test_client PRIVATE rh_options)
 add_executable(api_test $<TARGET_OBJECTS:api_test_client>)
 target_link_libraries(api_test PRIVATE rh_api)
+# The same client against librh.so only (Q-87 c): linked with the shared library and
+# nothing else of the tree (no static library), so that a symbol the client needs
+# that the library hides fails the link; a few cases that run the model and a solve.
+add_executable(api_test_so $<TARGET_OBJECTS:api_test_client>)
+target_link_libraries(api_test_so PRIVATE rh_shared rh_options Threads::Threads ${RH_MATH_LIBRARY})
+set(api_so_tests good_descriptor compare opt_unknown_key opt_refused_stores state_views threads interleaved log_stop)
 set(api_tests
   status_names good_descriptor compare
   bad_size bad_ndep_one bad_ndep_two bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
@@ -611,6 +617,17 @@ foreach(t ${api_tests})
            WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
   set_tests_properties(api_${t} PROPERTIES LABELS api TIMEOUT 300)
 endforeach()
+foreach(t ${api_so_tests})
+  add_test(NAME api_so_${t} COMMAND api_test_so ${t} ${PROJECT_SOURCE_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
+  set_tests_properties(api_so_${t} PROPERTIES LABELS api TIMEOUT 300)
+endforeach()
+if(NOT APPLE)
+  add_test(NAME api_so_symbols
+           COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh_shared> -DMIN_SYMBOLS=20
+                   -P ${PROJECT_SOURCE_DIR}/tests/check_so_symbols.cmake)
+  set_tests_properties(api_so_symbols PROPERTIES LABELS api)
+endif()
 
 # --- End-to-end tests ---------------------------------------------------------
 # Whole runs of the programs on problems with exact properties (label
