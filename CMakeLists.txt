@@ -253,11 +253,9 @@ target_link_libraries(rh_io_write PUBLIC rh rh_io_read rh_io_geometry)
 # (h5result.c and the other HDF5 writers call rhCoordinatesH5 and the like of
 # rh_io_geometry (geomwriters.c), which calls back into rh_io_write: a cycle of static
 # libraries, as before when rh_io was one library.)
-# One reference of the readers goes to the writers: readSpecies reads the NON_ICE
-# state of an earlier run from state.h5 (staterestart.c: rhReadNonIceState,
-# rhCheckNonIceState). The static libraries therefore depend on each other (CMake
-# repeats them on the link line); librh.so has stand-ins (src/api/nonice_stub.c).
-target_link_libraries(rh_io_read PUBLIC rh_io_write)
+# rh_io_read calls nothing of rh_io_write: readSpecies reads the NON_ICE state of an
+# earlier run (state.h5, staterestart.c) through rh->readHooks, which the programs set
+# with rhIoWriteInstallHooks (species.h) and the shared library leaves empty.
 target_link_libraries(rh_io_write PRIVATE rh_hdf5)
 add_library(rh_io INTERFACE)
 target_link_libraries(rh_io INTERFACE rh_io_write rh_io_read)
@@ -372,8 +370,6 @@ target_link_libraries(rh_io_read PRIVATE tomlc17)
 # -fvisibility=hidden, so that the static libraries of the programs are not
 # touched. Only the calls of include/rh/rh.h (RH_API) are exported, and a
 # version script (src/api/librh.map) says rh_* and nothing else on Linux.
-# nonice_stub.c stands in for the two HDF5 readers of readSpecies
-# (staterestart.c), which the API never reaches.
 set(librh_sources ${rh_sources})
 foreach(part read)
   foreach(name ${rh_io_${part}_srcs})
@@ -383,7 +379,7 @@ endforeach()
 foreach(name ${rh_geometry_plane1d})
   list(APPEND librh_sources ${RH_SRC}/geometry/plane1d/${name}.c)
 endforeach()
-list(APPEND librh_sources ${RH_SRC}/api/select1d.c ${RH_SRC}/api/nonice_stub.c
+list(APPEND librh_sources ${RH_SRC}/api/select1d.c
      ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
      ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c
      third_party/tomlc17/tomlc17.c third_party/sha256/sha256.c)

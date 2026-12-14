@@ -264,8 +264,9 @@ typedef struct RHState {
 	StopHook     stop;  /* runtime/stop.c */
 	ProgramStats stats;
 	CommandLine  commandline;
-	RHLogHook    logHook; /* error.h: where Log writes when set (Q-87 a) */
-	Options     *options; /* the keyword schema (model/options.c, Q-71); shared and reference counted (Q-85 a4) */
+	RHLogHook    logHook;   /* error.h: where Log writes when set (Q-87 a) */
+	RHReadHooks  readHooks; /* species.h: the readers of rh_io_write that rh_io_read calls (Q-87 c); zero in the API */
+	Options     *options;   /* the keyword schema (model/options.c, Q-71); shared and reference counted (Q-85 a4) */
 
 	/* --- The operations of the geometry (geometryops.h, Q-73): what the
 		   core calls where it depends on the geometry. Set by

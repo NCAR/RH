@@ -118,6 +118,7 @@ int main(int argc, char *argv[])
 	}
 
 	rh = rhStateCreate(ONE_D_PLANE, &grid_data, &geometry_data);
+	rhIoWriteInstallHooks(rh);
 	ExitOnError(rh, rhSelectGeometry(rh, &gp));
 	gp->link_geometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));

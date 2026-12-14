@@ -182,7 +182,8 @@ int main(int argc, char *argv[])
 		   from atmosphere 1, the model; then the descriptor of
 		   atmosphere 2 (the options of the builder are its own copy) -- */
 
-	builder  = rhStateCreate(ONE_D_PLANE, &grid[0], &geometry[0]);
+	builder = rhStateCreate(ONE_D_PLANE, &grid[0], &geometry[0]);
+	rhIoWriteInstallHooks(builder);
 	state[0] = builder;
 	ExitOnError(builder, rhSelectGeometry(builder, &gp));
 	gp->link_geometry(builder);

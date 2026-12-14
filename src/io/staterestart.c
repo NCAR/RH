@@ -780,3 +780,12 @@ rh_status rhCheckNonIceState(RHState *rh, const NonIceFile *nf)
 /* ------- end ---------------------------- rhReadNonIceState ------ */
 
 /* ------- end ---------------------------- staterestart.c ----------- */
+
+void rhIoWriteInstallHooks(RHState *rh)
+{
+	/* --- What rh_io_read calls of this file (species.h, RHReadHooks): set by every program
+		   after rhStateCreate; a ray state takes those of its main state (rayStateWith) -- */
+
+	rh->readHooks.readNonIceState  = rhReadNonIceState;
+	rh->readHooks.checkNonIceState = rhCheckNonIceState;
+}
