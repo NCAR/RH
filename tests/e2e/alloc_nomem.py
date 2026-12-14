@@ -20,8 +20,10 @@ rh_solver_set_atmos for a failure of the solver steps.
 
 The client has variants (the options of the run): default (Anderson, PRD angle-averaged), newton (Newton-Krylov),
 fixed (fixed point), approx (PRD_ANGLE_APPROX: Jgas, the hybrid tables), warm (a second atmosphere that keeps b of
-the first and starts from it: the warm capture) and, only on request (--variants full, about a minute a run),
-PRD_ANGLE_DEP with the Imu in memory.
+the first and starts from it: the warm capture), moving (an atmosphere with velocities: backgrrecno), kurucz (a
+short Kurucz line list: rlk_lines), mol (CO with two line lists: the molecule's lines), errlim (solver.error_limit:
+the error estimate of the stop test) and, only on request (--variants full, about a minute a run), PRD_ANGLE_DEP
+with the Imu in memory.
 
 The N: every one with --all (K runs, a few minutes); by default the first and the last of each allocation site
 (routine and variable) and a spread of the sites with many (the background blocks), about 60 runs.
@@ -48,7 +50,7 @@ from rhtest.workdir import WorkDir
 extra = argparse.ArgumentParser(add_help=False)
 extra.add_argument("--all", action="store_true")
 extra.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
-extra.add_argument("--variants", default="default,newton,fixed,approx,warm")
+extra.add_argument("--variants", default="default,newton,fixed,approx,warm,moving,kurucz,mol,errlim")
 ea, rest = extra.parse_known_args()
 a = parse(required=("rhf1d", "apitest"), verbose=True, argv=rest)
 work = WorkDir(a.src, a.work)
@@ -56,6 +58,15 @@ ck = Checker(a.verbose)
 
 
 VARIANTS = tuple(ea.variants.split(","))
+
+# The sites that a variant exists for: the count run must have them, and the failure of each must recover
+EXPECT = {
+    "full": ("memOpen",),
+    "moving": ("rh->solver->background.backgrrecno",),
+    "kurucz": ("rh->model->rlk_lines", "file->record"),
+    "mol": ("molecule->mrt", "lines"),
+    "errlim": ("y", "gy"),
+}
 
 
 def client(variant, n, outfile, count=0):
@@ -107,6 +118,8 @@ def variant_run(variant):
             if len(ns) > 6:
                 chosen.update(ns[len(ns) * i // 5] for i in range(1, 5))
         Ns = sorted(chosen)
+    for what in EXPECT.get(variant, ()):
+        ck.check(any(w == what or r == what for r, w in sites), f"{variant}: the count run has the allocation {what}")
     print(f"alloc_nomem: {variant}: K = {K}, {len(sites)} allocation sites, {len(Ns)} runs with a failure")
     routine_of = {n: r for n, r, w, b in trace}
 

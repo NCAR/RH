@@ -26,11 +26,14 @@
 
 static const char *srcdir;
 static int         failures;
-static int         optThreads = 1;          /* run.threads of options() */
-static const char *optMode    = NULL;       /* polarization.mode of options(): NULL for the default */
-static const char *optAngle   = "averaged"; /* prd.angle_dependence */
-static const char *optMethod  = NULL;       /* solver.method: NULL for the default */
-static int         optIter    = 25;         /* solver.n_max_iter */
+static int         optThreads  = 1;          /* run.threads of options() */
+static const char *optMode     = NULL;       /* polarization.mode of options(): NULL for the default */
+static const char *optAngle    = "averaged"; /* prd.angle_dependence */
+static const char *optMethod   = NULL;       /* solver.method: NULL for the default */
+static int         optIter     = 25;         /* solver.n_max_iter */
+static const char *optKurucz   = NULL;       /* background.kurucz.line_lists: a file of the data folder, or NULL */
+static const char *optErrLimit = NULL;       /* solver.error_limit, or NULL */
+static const char *optMolFile  = NULL;       /* the file for the CO molecule instead of Molecules/CO.molecule, or NULL */
 
 #define CHECK(cond, ...)                                          \
 	do {                                                          \
@@ -196,6 +199,8 @@ static void options(rh_options **opt, int prd, int nrays)
 	p += sprintf(p, "[background.scattering]\nn_max_scatter = 2\n[formal_solution]\nsource = \"bezier3\"\n");
 	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"%s\"\n[solver]\nn_max_iter = %d\niter_limit = 0.01\ni_sum = -1\n", prd, optAngle, optIter);
 	if (optMethod != NULL) p += sprintf(p, "method = \"%s\"\n", optMethod);
+	if (optErrLimit != NULL) p += sprintf(p, "error_limit = %s\n", optErrLimit);
+	if (optKurucz != NULL) p += sprintf(p, "[background.kurucz]\nline_lists = [\"%s\"]\n", path(optKurucz));
 	if (optMode != NULL) p += sprintf(p, "[polarization]\nmode = \"%s\"\nb_char_tesla = 0.05\n", optMode);
 	p += sprintf(p, "[species]\natoms = [\n");
 	for (i = 0; i < sizeof atoms / sizeof *atoms; i++) {
@@ -204,7 +209,12 @@ static void options(rh_options **opt, int prd, int nrays)
 		p += sprintf(p, " },\n");
 	}
 	p += sprintf(p, "]\nmolecules = [\n");
-	for (i = 0; i < sizeof mols / sizeof *mols; i++) p += sprintf(p, "  { file = \"%s/Molecules/%s.molecule\" },\n", srcdir, mols[i]);
+	for (i = 0; i < sizeof mols / sizeof *mols; i++) {
+		if (optMolFile != NULL && !strcmp(mols[i], "CO"))
+			p += sprintf(p, "  { file = \"%s\" },\n", optMolFile);
+		else
+			p += sprintf(p, "  { file = \"%s/Molecules/%s.molecule\" },\n", srcdir, mols[i]);
+	}
 	p += sprintf(p, "]\n");
 	MUST_(rh_options_create(opt, &e_));
 	MUST_(rh_options_load_toml(*opt, doc, strlen(doc), &e_));
@@ -427,6 +437,44 @@ static void testCompare(const char *outfile)
 
 static int nomemFailures;
 
+/* --- The atmosphere of the moving variant: a velocity ramp -- ---- */
+
+static rh_atmos *newAtmosMoving(const Column *c)
+{
+	rh_atmos_desc d;
+	rh_atmos     *a;
+	double       *vel = (double *) malloc((size_t) c->ndep * sizeof(double));
+	int           k;
+
+	describe(c, &d);
+	for (k = 0; k < c->ndep; k++) vel[k] = 4.0e3 * (double) k / (double) c->ndep;
+	d.vel = vel;
+	MUST_(rh_atmos_create(&d, &a, &e_));
+	free(vel);
+	return a;
+}
+
+/* --- The CO molecule with two line lists (the second is appended to
+	   the lines of the first by readmolecule): the file for optMolFile -- */
+
+static void writeCoMolecule(const char *file)
+{
+	char  line[1024];
+	FILE *in = fopen(path("Molecules/CO.molecule"), "r"), *out = fopen(file, "w");
+
+	if (in == NULL || out == NULL) {
+		fprintf(stderr, "FAIL: cannot make %s\n", file);
+		exit(1);
+	}
+	while (fgets(line, sizeof line, in) != NULL) {
+		if (!strncmp(line, "## end", 6)) break;
+		fputs(line, out);
+	}
+	fprintf(out, "  %s\n  %s\n", path("Molecules/CO/vmax=3_Jmax=49_dv=1_26"), path("Molecules/CO/vmax=3_Jmax=49_dv=1_26"));
+	fclose(in);
+	fclose(out);
+}
+
 static int nomemReport(const char *stage, rh_status st, const rh_error *e)
 {
 	if (st == RH_OK) return 0;
@@ -441,7 +489,8 @@ static void testNomem(const char *outfile, const char *variant)
 	Column           c;
 	rh_atmos        *a, *a2 = NULL;
 	rh_solver       *sv   = NULL;
-	int              warm = 0, pass;
+	int              warm = 0, pass, moving = 0;
+	char             molfile[1100];
 	rh_solve_info    info = newInfo();
 	rh_solve_params  p    = defaults();
 	rh_synth_request rq   = {sizeof rq, 0};
@@ -465,6 +514,16 @@ static void testNomem(const char *outfile, const char *variant)
 		optIter  = 2;
 	} else if (!strcmp(variant, "warm"))
 		warm = 1;
+	else if (!strcmp(variant, "moving")) /* backgrrecno of a moving atmosphere */
+		moving = 1;
+	else if (!strcmp(variant, "kurucz")) /* a Kurucz line list */
+		optKurucz = "Atoms/Kurucz/gf06302_1564.kur";
+	else if (!strcmp(variant, "mol")) { /* a molecule with two line lists */
+		snprintf(molfile, sizeof molfile, "%s.co.molecule", outfile != NULL ? outfile : "nomem");
+		writeCoMolecule(molfile);
+		optMolFile = molfile;
+	} else if (!strcmp(variant, "errlim")) /* the error estimate of the stop test */
+		optErrLimit = "0.01";
 	else {
 		fprintf(stderr, "FAIL: nomem variant %s\n", variant);
 		exit(64);
@@ -481,7 +540,7 @@ static void testNomem(const char *outfile, const char *variant)
 	if (st != RH_OK) exit(1);
 	for (attempt = 0; attempt < 2; attempt++) {
 		memset(&e, 0, sizeof e);
-		st = rh_model_create(s.opt, s.tables, s.env, 0, &s.model, &e);
+		st = rh_model_create(s.opt, s.tables, s.env, moving ? RH_MODEL_MOVING : 0u, &s.model, &e);
 		if (!nomemReport("model", st, &e)) break;
 	}
 	CHECK(st == RH_OK, "model: %s", rh_status_name(st));
@@ -493,7 +552,7 @@ static void testNomem(const char *outfile, const char *variant)
 	}
 	CHECK(st == RH_OK, "solver: %s", rh_status_name(st));
 	if (st != RH_OK) exit(1);
-	a = newAtmos(&c, 1.0);
+	a = moving ? newAtmosMoving(&c) : newAtmos(&c, 1.0);
 	if (warm) a2 = newAtmos(&c, 1.01);
 	for (attempt = 0; attempt < 2; attempt++) {
 		const char *stage = "set_atmos";
