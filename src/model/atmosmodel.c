@@ -57,10 +57,37 @@ static void atmosAsReadHash(RHState *rh)
 
 /* ------- begin -------------------------- atmosGridFlags.c -------- */
 
-rh_status atmosGridFlags(RHState *rh)
+rh_status atmosCheckFlags(RHState *rh, const char *ID, bool_t moving, bool_t polarized)
 {
 	const char routineName[] = "atmosGridFlags";
 
+	/* --- An atmosphere (its ID, whether it has velocities and a
+		   magnetic field) against the grid flags of the model: the
+		   rules of atmosGridFlags below, for what rhSetAtmos knows
+		   of a descriptor before it builds the atmosphere (Q-86) -- --- */
+
+	if (moving && !rh->model->grid_moving)
+		return Fail(rh, RH_E_DATA, routineName,
+					"Atmosphere %s has velocities, but the model was built for a"
+					" static atmosphere:\n its wavelength grid has no room for"
+					" Doppler shifts",
+					ID);
+	if (polarized && !rh->model->grid_polarized)
+		return Fail(rh, RH_E_DATA, routineName,
+					"Atmosphere %s has a magnetic field, but the model was built"
+					" without one:\n it has no polarizable lines and no Zeeman"
+					" points in its wavelength grid",
+					ID);
+	if (!polarized && rh->model->grid_polarized)
+		return Fail(rh, RH_E_DATA, routineName,
+					"Atmosphere %s has no magnetic field, but the model was built"
+					" with one:\n its polarizable lines need the field",
+					ID);
+	return RH_OK;
+}
+
+rh_status atmosGridFlags(RHState *rh)
+{
 	atmosAsReadHash(rh);
 
 	/* --- Called by the atmosphere readers when an atmosphere has been
@@ -72,7 +99,12 @@ rh_status atmosGridFlags(RHState *rh)
 		   whether the wavelength grid allows for velocities (moving)
 		   and for a magnetic field (polarized). The programs read the
 		   atmosphere before the model, so the model is built with the
-		   flags of the atmosphere, as LIBRARY.md 3.2 has it.
+		   flags of the atmosphere, as LIBRARY.md 3.2 has it. Since
+		   Q-86 the 1-D programs set the flags from the parsed
+		   atmosphere (rhSetModelGridFlags) and build the atmosphere
+		   after the model (rhSetAtmos), so that here, for them, it only
+		   checks; ray mode and 2-D and 3-D still read the atmosphere
+		   first.
 
 		   A later atmosphere is checked against them. One with
 		   velocities for a model built for a static atmosphere is
@@ -92,26 +124,9 @@ rh_status atmosGridFlags(RHState *rh)
 		rh->model->grid_moving    = rh->atmos->moving;
 		rh->model->grid_polarized = rh->atmos->Stokes;
 		rh->model->grid_set       = TRUE;
-	} else {
-		if (rh->atmos->moving && !rh->model->grid_moving)
-			return Fail(rh, RH_E_DATA, routineName,
-						"Atmosphere %s has velocities, but the model was built for a"
-						" static atmosphere:\n its wavelength grid has no room for"
-						" Doppler shifts",
-						rh->atmos->ID);
-		if (rh->atmos->Stokes && !rh->model->grid_polarized)
-			return Fail(rh, RH_E_DATA, routineName,
-						"Atmosphere %s has a magnetic field, but the model was built"
-						" without one:\n it has no polarizable lines and no Zeeman"
-						" points in its wavelength grid",
-						rh->atmos->ID);
-		if (!rh->atmos->Stokes && rh->model->grid_polarized)
-			return Fail(rh, RH_E_DATA, routineName,
-						"Atmosphere %s has no magnetic field, but the model was built"
-						" with one:\n its polarizable lines need the field",
-						rh->atmos->ID);
+		return RH_OK;
 	}
-	return RH_OK;
+	return atmosCheckFlags(rh, rh->atmos->ID, rh->atmos->moving, rh->atmos->Stokes);
 }
 /* ------- end ---------------------------- atmosGridFlags.c -------- */
 

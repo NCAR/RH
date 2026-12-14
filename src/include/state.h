@@ -32,8 +32,8 @@
 	   keywords. Nothing copies them into the model; every reader reads
 	   them. The few fields that the model, the atmosphere and the run
 	   keep of them (rays.Nrays and angleSet, hydrostatic, vmicro_char,
-	   vmacro_tresh, lambda_ref, spectrum.vacuum_to_air, atmos->H_LTE,
-	   B_char, run.Nthreads) are derived values, set by one function,
+	   vmacro_tresh, lambda_ref, B_char, spectrum.vacuum_to_air, atmos->H_LTE,
+	   run.Nthreads) are derived values, set by one function,
 	   optionsApply (model/options.c), from the finished options.
 
 	 - The type of the geometry differs per geometry (geometry.h in
@@ -131,6 +131,7 @@ typedef struct {
 	RLK_Line *rlk_lines;
 	int       Nrlk;
 	double    totalAbund, avgMolWght, wght_per_H, vmicro_char, vmacro_tresh, lambda_ref;
+	double    B_char; /* B_STRENGTH_CHAR (Q-86: the model's, it sizes the wavelength grid of SortLambda; an atmosphere has none) */
 	bool_t    hydrostatic;
 
 	/* --- The grid flags of the model (Q-65, LIBRARY.md 3.2; Q-85 b:
@@ -166,6 +167,22 @@ typedef struct {
 	char            background_File[MAX_VALUE_LENGTH];
 
 	NonIce nonIce; /* the NON_ICE file decoded for this atmosphere (parseNonIce, species.h) */
+
+	/* --- What the state is in (rhSetAtmos, rhInit, rhSolve, Q-86):
+		   atmosReady, an atmosphere has been set and everything that
+		   depends on it is made (rhSetAtmos sets it last and clears it
+		   first); atmosFailed, the last rhSetAtmos failed (the state has
+		   no atmosphere then, and says so); solutionValid, a solve has
+		   completed since the last rhSetAtmos, so that its departure
+		   coefficients are there to be kept (warm); warm.captured and
+		   warm.Nspace, whether the b_warm of the active atoms and
+		   molecules hold them, and for how many depth points -- ------ */
+
+	bool_t atmosReady, atmosFailed, solutionValid;
+	struct {
+		bool_t captured;
+		int    Nspace;
+	} warm;
 
 	double  *nHmin; /* the H- density, made by the background */
 	int      nHmin_generation;

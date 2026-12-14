@@ -1008,14 +1008,14 @@ void optionsApply(RHState *rh)
 	rh->model->vmicro_char            = in->vmicro_char;
 	rh->model->vmacro_tresh           = in->vmacro_tresh;
 	rh->model->lambda_ref             = in->lambda_ref;
+	rh->model->B_char                 = in->B_char;
 	rh->model->spectrum.vacuum_to_air = in->vacuum_to_air;
 	optionsApplyState(rh);
 }
 
 /* --- The state's own derived values, which a state made on an existing
 	   model (rhStateCreateOn, Q-85 a4) sets without touching the
-	   model's: the hydrogen LTE flag and the characteristic field of
-	   its atmosphere, its number of threads, and the solver's copies of
+	   model's: the hydrogen LTE flag of its atmosphere, its number of threads, and the solver's copies of
 	   what ray mode edits (Q-85 a3) -- ------------------------------ */
 
 void optionsApplyState(RHState *rh)
@@ -1023,9 +1023,8 @@ void optionsApplyState(RHState *rh)
 	const InputData *in = &rh->options->input;
 
 	RH_ASSERT(rh, rh->options->finished, "optionsApplyState", "the options are not finished (optionsFinish)");
-	rh->atmos->H_LTE  = in->H_LTE;
-	rh->atmos->B_char = in->B_char;
-	rh->run.Nthreads  = in->Nthreads;
+	rh->atmos->H_LTE = in->H_LTE;
+	rh->run.Nthreads = in->Nthreads;
 
 	rh->solver->StokesMode = in->StokesMode;
 	strcpy(rh->solver->background_File, in->background_File);

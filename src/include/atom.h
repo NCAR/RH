@@ -230,6 +230,8 @@ typedef struct AtomState {
 	int                 atmos_generation;
 	struct RateReports *rateReports; /* the collision records already warned about (collision.c) */
 	double            **n, **nstar, *ntotal, *vbroad, **C, **Gamma;
+	double            **b_warm;   /* b = n/nstar of the last solve (rhSetAtmos), [Nlevel][Nspace], for rhInit(WARM); ACTIVE atoms */
+	double           ***rho_warm; /* the PRD rho of that solve, [Nline] of [rows][Nspace] (NULL for a line without PRD) */
 	struct Ng          *Ng_n;
 	rhthread           *rhth;             /* per-thread accumulators */
 	int                 Nrhth;            /* their slots (Q-67) */
@@ -248,6 +250,7 @@ typedef struct MoleculeState {
 	int            atmos_generation;
 	RHPopsRestart *pops_restart; /* as AtomState.pops_restart */
 	double        *vbroad, *pf, **pfv, *n, **nv, **nvstar, *C_ul, **Gamma;
+	double       **b_warm; /* b = nv/nvstar of the last solve, [Nv][Nspace]; as AtomState.b_warm */
 	struct Ng     *Ng_nv;
 	rhthread      *rhth;
 	int            Nrhth; /* slots of rhth (Q-67) */
@@ -311,6 +314,10 @@ typedef struct {
 /* --- Associated function prototypes --               -------------- */
 
 RH_NODISCARD rh_status initSolution(RHState *rh);
+RH_NODISCARD rh_status initSolutionWarm(RHState *rh); /* rhInit(RH_INIT_WARM): the populations from b of the last solve, J kept (Q-86) */
+void                   warmCapture(RHState *rh);      /* keep b = n/nstar (and the PRD rho) of the solve that rhSetAtmos replaces */
+void                   warmRelease(RHState *rh);      /* drop them */
+void                   warmFreeAtom(RHState *rh, AtomState *ast, int Nline);
 RH_NODISCARD rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit);
 
 RH_NODISCARD rh_status readAtomicModels(RHState *rh);

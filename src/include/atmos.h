@@ -73,7 +73,7 @@ typedef struct {
 	char    ID[ATMOS_ID_WIDTH];
 	bool_t  moving, H_LTE, Stokes;
 	int     Ndim, *N, Nspace, NHydr;
-	double *T, *ne, *vturb, gravity, *nHtot, **nH, *B, *gamma_B, *chi_B, B_char;
+	double *T, *ne, *vturb, gravity, *nHtot, **nH, *B, *gamma_B, *chi_B;
 
 	/* --- The grid of the atmosphere (velocities, boundary radiation,
 		   the depth scales of 1-D): the type is the geometry's, Grid
@@ -101,6 +101,7 @@ typedef struct {
 void                   freeAtmos(RHState *rh);
 RH_NODISCARD rh_status readAbundance(RHState *rh);
 RH_NODISCARD rh_status atmosGridFlags(RHState *rh);
+RH_NODISCARD rh_status atmosCheckFlags(RHState *rh, const char *ID, bool_t moving, bool_t polarized);
 RH_NODISCARD rh_status atmosArraysCurrent(RHState *rh);
 RH_NODISCARD rh_status writeAtmos(RHState *rh);
 void                   Solve_ne(RHState *rh, double *ne, bool_t fromscratch);

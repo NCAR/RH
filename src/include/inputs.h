@@ -309,8 +309,8 @@ typedef struct {
 		   they are values of the options like the rest. The model,
 		   the atmosphere and the run have these as derived values
 		   (rh->model->rays, rh->model->hydrostatic, vmicro_char,
-		   vmacro_tresh, lambda_ref, spectrum.vacuum_to_air,
-		   rh->atmos->H_LTE, B_char, rh->run.Nthreads), which
+		   vmacro_tresh, lambda_ref, B_char, spectrum.vacuum_to_air,
+		   rh->atmos->H_LTE, rh->run.Nthreads), which
 		   optionsApply sets from the options; and vmicro_char and
 		   vmacro_tresh are in m/s here (optionsFinish converts them) -- */
 
@@ -493,10 +493,9 @@ RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const 
 
 /* --- The other files of an earlier run (Q-77 b), restartfiles.c:
 	   rhReadRestart (Jgas, J and J20 into radiation.*_restart, the
-	   Imu into a memory store) just before initSolution,
-	   rhReadRadrateRestart (radrate_restart of the active atoms' solver records
-	   that radrateRestartNeeded names) between initSolution and
-	   initScatter. readRadrateFile is the decoder of the file
+	   Imu into a memory store) and rhReadRadrateRestart (radrate_restart of the
+	   active atoms' solver records that radrateRestartNeeded names), both after
+	   rhSetAtmos and before rhInit (initScatter copies the rates). readRadrateFile is the decoder of the file
 	   writeRadRate writes; preadFull (filestore.c) reads count bytes
 	   at offset, in pieces, retrying: count, or 0 with errno set -- --- */
 

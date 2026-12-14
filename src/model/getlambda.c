@@ -105,7 +105,7 @@ rh_status getLambda(RHState *rh, AtomicLine *line)
 			   First, get characteristic Zeeman splitting -- ------------ */
 
 		qB_char = g_Lande_eff * (Q_ELECTRON / (4.0 * PI * M_ELECTRON)) *
-				  (line->lambda0 * NM_TO_M) * rh->atmos->B_char / rh->model->vmicro_char;
+				  (line->lambda0 * NM_TO_M) * rh->model->B_char / rh->model->vmicro_char;
 
 		if (qB_char / 2.0 >= line->qcore) {
 			Warning(rh, routineName, "Characteristic Zeeman splitting qB_char (= %f) >= 2.0*qcore for "

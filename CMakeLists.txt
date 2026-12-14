@@ -320,7 +320,7 @@ target_link_libraries(rh_io_geometry PUBLIC rh_io_geom1d rh_io_geom2d rh_io_geom
 # boundary radiation (src/program/atmosread.c: rh_io parses, the geometry's
 # build_atmos and assign_boundary build). Linked by rh_program_main and by the
 # test drivers that read an atmosphere (twosolves, stoptest).
-add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c ${RH_SRC}/program/readonlyreport.c)
+add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c ${RH_SRC}/program/setatmos.c ${RH_SRC}/program/readonlyreport.c)
 target_include_directories(rh_program_atmos PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
 target_link_libraries(rh_program_atmos PUBLIC rh_io)
 
