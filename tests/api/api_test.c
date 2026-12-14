@@ -808,7 +808,11 @@ static void testOptions(const char *which)
 			}
 			MUST_(rh_options_set(o, "storage.background.reuse", "true", &e_));
 			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
-			REFUSED(RH_E_INPUT, rh_tables_create_from_files(o, NULL, &t, &e_)); /* the same options, the same refusal */
+			{
+				rh_tables *t3 = NULL;
+
+				REFUSED(RH_E_INPUT, rh_tables_create_from_files(o, NULL, &t3, &e_)); /* the same options, the same refusal */
+			}
 		} else if (!strcmp(which, "opt_refused_output")) {
 			static const char *keys[] = {"output.opacity", "output.j", "output.metals", "output.background", "output.radrate", "output.collrate",
 										 "output.damping", "output.jgas", "output.stats", "restart.j", "restart.jgas"};
@@ -1078,6 +1082,7 @@ static void testState(const char *which)
 		copy(sv, &after);
 		CHECK(before.nn == after.nn && !memcmp(before.n, after.n, before.nn * sizeof(double)), "the populations changed by a refused set_atmos");
 		REFUSED(RH_E_STATE, rh_solver_init(sv, RH_START_WARM, &e_)); /* nothing kept */
+		freeResult(&before);
 		copy(sv, &before);
 		CHECK(before.nn == after.nn && !memcmp(before.n, after.n, before.nn * sizeof(double)), "the populations changed by a refused init");
 		MUST_(rh_solver_synthesize(sv, &r, &sp, &e_));
