@@ -298,6 +298,7 @@ ROWS = [
     ("columns/columns/status", "x, y", "i4", "1", "0 not run, 1 converged, 2 iteration limit, 3 failed, 4 stopped", "always", "", "h5"),
     ("columns/columns/error_code", "x, y", "i4", "1", "rh_status of a failed column (0: none)", "always", "", "h5"),
     ("columns/columns/niter", "x, y", "i4", "1", "iterations of the solve (-1: none)", "always", "", "h5"),
+    ("columns/columns/previous", "x, y", "i4", "1", "position (x * ny + y, in the selection) of the column that this one was warm started from (-1: cold start)", "always", "", "h5"),
     ("columns/columns/last_change", "x, y", "f8", "1", "largest relative change of the populations in the last iteration", "always", "", "h5"),
     ("columns/columns/seconds", "x, y", "f8", "s", "wall time of the column", "always", "", "h5"),
     ("columns/columns/message", "x, y, strlen_256", "str", "", "message of a failed or stopped column (one line, 255 characters at most, characters along strlen_256)", "always", "", "h5"),

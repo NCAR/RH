@@ -8,8 +8,10 @@
 	   killed leaves a file that can be read), and renamed by
 	   columnsFileClose when the run ends or stops. A column that is not
 	   written (failed, stopped, not run) reads as NaN. All calls are
-	   made by one thread, between the open and the close, with
-	   the state of the model (the builder of the run).
+	   made by one thread at a time (the caller holds a mutex: HDF5 is
+	   not thread-safe here, part 2 of Q-89 runs the columns on several
+	   threads), between the open and the close, with the state of the
+	   model (the builder of the run).
 
 	   --------------------------                      ----------RH-- */
 
@@ -35,6 +37,7 @@ typedef struct {
 	int    status;    /* COLUMN_* */
 	int    errorCode; /* the rh_status of a failed column, else 0 */
 	int    niter;
+	int    previous; /* the position in the selection (cx * ny + cy) of the column it was warm started from, -1: cold */
 	double lastChange, seconds;
 	char   message[COLUMN_MESSAGE_WIDTH]; /* of a failed or stopped column */
 } ColumnRecord;

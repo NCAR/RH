@@ -28,7 +28,7 @@ struct ColumnsFile {
 	int           nx, ny;
 	size_t        nvalues; /* Nspect * Nrays */
 	H5OutRecords *I, *Q, *U, *V;
-	H5OutRecords *status, *code, *niter, *change, *seconds, *message;
+	H5OutRecords *status, *code, *niter, *previous, *change, *seconds, *message;
 };
 
 static void closeRecords(ColumnsFile *f);
@@ -103,13 +103,15 @@ rh_status columnsFileOpen(RHState *rh, const char *path, const CubeInfo *cube, c
 
 	/* --- What became of each column -- ------------------------------- */
 
-	f->status  = h5outRecords(f->out, "columns/status", "x,y", 2, H5OUT_REC_I32, COLUMN_NOT_RUN, "1",
-							  "0 not run, 1 converged, 2 iteration limit, 3 failed, 4 stopped");
-	f->code    = h5outRecords(f->out, "columns/error_code", "x,y", 2, H5OUT_REC_I32, 0, "1", "rh_status of a failed column (0: none)");
-	f->niter   = h5outRecords(f->out, "columns/niter", "x,y", 2, H5OUT_REC_I32, -1, "1", "iterations of the solve (-1: none)");
-	f->change  = h5outRecords(f->out, "columns/last_change", "x,y", 2, H5OUT_REC_F64, 0, "1", "largest relative change of the populations in the last iteration");
-	f->seconds = h5outRecords(f->out, "columns/seconds", "x,y", 2, H5OUT_REC_F64, 0, "s", "wall time of the column");
-	f->message = h5outRecords(f->out, "columns/message", "x,y,strlen_" STRINGIFY(COLUMN_MESSAGE_WIDTH), 2, H5OUT_REC_STR, 0, "", "message of a failed or stopped column");
+	f->status   = h5outRecords(f->out, "columns/status", "x,y", 2, H5OUT_REC_I32, COLUMN_NOT_RUN, "1",
+							   "0 not run, 1 converged, 2 iteration limit, 3 failed, 4 stopped");
+	f->code     = h5outRecords(f->out, "columns/error_code", "x,y", 2, H5OUT_REC_I32, 0, "1", "rh_status of a failed column (0: none)");
+	f->niter    = h5outRecords(f->out, "columns/niter", "x,y", 2, H5OUT_REC_I32, -1, "1", "iterations of the solve (-1: none)");
+	f->previous = h5outRecords(f->out, "columns/previous", "x,y", 2, H5OUT_REC_I32, -1, "1",
+							   "position (x * ny + y, in the selection) of the column that this one was warm started from (-1: cold start)");
+	f->change   = h5outRecords(f->out, "columns/last_change", "x,y", 2, H5OUT_REC_F64, 0, "1", "largest relative change of the populations in the last iteration");
+	f->seconds  = h5outRecords(f->out, "columns/seconds", "x,y", 2, H5OUT_REC_F64, 0, "s", "wall time of the column");
+	f->message  = h5outRecords(f->out, "columns/message", "x,y,strlen_" STRINGIFY(COLUMN_MESSAGE_WIDTH), 2, H5OUT_REC_STR, 0, "", "message of a failed or stopped column");
 
 	/* --- The root attributes -- ---------------------------------------- */
 
@@ -149,6 +151,7 @@ void columnsFileColumn(ColumnsFile *f, int cx, int cy, const ColumnRecord *rec, 
 	h5outRecordWrite(f->status, record, &rec->status);
 	h5outRecordWrite(f->code, record, &rec->errorCode);
 	h5outRecordWrite(f->niter, record, &rec->niter);
+	h5outRecordWrite(f->previous, record, &rec->previous);
 	h5outRecordWrite(f->change, record, &rec->lastChange);
 	h5outRecordWrite(f->seconds, record, &rec->seconds);
 	memset(text, 0, sizeof text);
@@ -174,10 +177,11 @@ static void closeRecords(ColumnsFile *f)
 	h5outRecordsClose(f->status);
 	h5outRecordsClose(f->code);
 	h5outRecordsClose(f->niter);
+	h5outRecordsClose(f->previous);
 	h5outRecordsClose(f->change);
 	h5outRecordsClose(f->seconds);
 	h5outRecordsClose(f->message);
-	f->I = f->Q = f->U = f->V = f->status = f->code = f->niter = f->change = f->seconds = f->message = NULL;
+	f->I = f->Q = f->U = f->V = f->status = f->code = f->niter = f->previous = f->change = f->seconds = f->message = NULL;
 }
 
 rh_status columnsFileClose(RHState *rh, ColumnsFile *f, bool_t complete)

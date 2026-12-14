@@ -350,7 +350,13 @@ and `f8` with `columns.precision = "double"` (the root attribute `precision`); i
 column). The columns are solved one after the other in snake order (`x` outer; `y` forward for an even row of the selection and
 backward for an odd one); the file is written as `columns.h5.tmp`, flushed after every column, and renamed when the run ends or
 stops, so that a run that is killed leaves a `.tmp` file that holds the columns done so far (their `status` is not 0) and a
-run that stops on request or at `columns.max_failures` leaves a published file with `complete = 0`. A column that has not been
+run that stops on request or at `columns.max_failures` leaves a published file with `complete = 0`. With `run.threads` = T the
+selected columns in this snake order are cut into T contiguous blocks of nearly equal size (the first `n mod T` blocks one column
+longer), one solver on one thread runs each block in order, and the file is written by all of them under one lock (the order of
+the writes is not the snake order; the contents are the same for any T with cold starts). `columns/previous` is the chain of a
+warm start (`columns.warm_start = true`): for the column at `(x, y)` of the selection, the position `x * ny + y` (`ny`: the
+number of selected columns in y) of the column of its block that it was started from, -1 for a cold start: the first column of a
+block, a column after one that failed or stopped, every column without `warm_start`, and a column that was not run. A column that has not been
 run, has failed or was stopped is NaN in `I`; `columns/status` says which (0 not run, 1 converged, 2 iteration limit, 3 failed,
 4 stopped), `error_code` is the `rh_status` of a failed column and `message` its one-line text. The units are those of
 `result.h5`; `/provenance` is as in the other files. There is no XDR counterpart (columns need a TOML file).
@@ -385,6 +391,7 @@ run, has failed or was stopped is NaN in `I`; `columns/status` says which (0 not
 | `columns/columns/status` | x, y | i4 | 1 | 0 not run, 1 converged, 2 iteration limit, 3 failed, 4 stopped | always | - | HDF5 only |
 | `columns/columns/error_code` | x, y | i4 | 1 | rh_status of a failed column (0: none) | always | - | HDF5 only |
 | `columns/columns/niter` | x, y | i4 | 1 | iterations of the solve (-1: none) | always | - | HDF5 only |
+| `columns/columns/previous` | x, y | i4 | 1 | position (x * ny + y, in the selection) of the column that this one was warm started from (-1: cold start) | always | - | HDF5 only |
 | `columns/columns/last_change` | x, y | f8 | 1 | largest relative change of the populations in the last iteration | always | - | HDF5 only |
 | `columns/columns/seconds` | x, y | f8 | s | wall time of the column | always | - | HDF5 only |
 | `columns/columns/message` | x, y, strlen_256 | str | - | message of a failed or stopped column (one line, 255 characters at most, characters along strlen_256) | always | - | HDF5 only |
