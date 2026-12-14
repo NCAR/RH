@@ -583,6 +583,9 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(hdf5_writers hdf5_writers --rh $<TARGET_FILE:rh_main>)
   # rhanalyze reads the HDF5 files of a TOML run into the objects it builds from the XDR files of the keyword run (Q-101); needs h5py
   rh_add_e2e(rhanalyze_hdf5 rhanalyze_hdf5 --rh $<TARGET_FILE:rh_main>)
+  # the input-atmosphere generators of rhanalyze, replacing the IDL ones (Q-102); needs numpy
+  rh_add_e2e(atmos_generators atmos_generators --rh $<TARGET_FILE:rh_main>)
+  set_tests_properties(e2e_atmos_generators PROPERTIES SKIP_RETURN_CODE 77)
   set_tests_properties(e2e_rhanalyze_hdf5 PROPERTIES SKIP_RETURN_CODE 77)
   set_tests_properties(e2e_hdf5_writers PROPERTIES SKIP_RETURN_CODE 77)
   set_tests_properties(e2e_hdf5_files PROPERTIES SKIP_RETURN_CODE 77)

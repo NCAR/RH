@@ -102,7 +102,7 @@ typedef struct {
 
 /* --- SPHERICAL_SYMMETRIC is no longer a geometry (rhsphere was
 	   retired in Q-43); it keeps its value because geometry.out
-	   stores the topology as a number (python/rhanalyze, idl) -- */
+	   stores the topology as a number (python/rhanalyze) -- */
 
 enum Topology { ONE_D_PLANE,
 				TWO_D_PLANE,
