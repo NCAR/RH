@@ -145,7 +145,7 @@ static void fileMap(RHState *rh, FileStore *f)
 	p = mmap(NULL, (size_t) st.st_size, PROT_READ, MAP_SHARED, f->fd, 0);
 	if (p == MAP_FAILED) {
 		Warning(rh, "mapBackground", "Cannot map the background file (%s); reading it with pread",
-				strerror(errno));
+				RH_STRERROR(errno));
 		return;
 	}
 	f->map    = (const char *) p;
@@ -276,7 +276,7 @@ static rh_status fileBeginWrite(RHState *rh, RHStore *st, const char *path, int 
 	blocksFromLayout(st, f, st->layout, f->hdr.headersize);
 	if (ftruncate(f->fd, f->end) != 0 ||
 		(status = scratchHeaderWrite(rh, routineName, f->fd, path, &f->hdr)) != RH_OK) {
-		if (status == RH_OK) status = Fail(rh, RH_E_DATA, routineName, "Unable to size output file %s (%s)", path, strerror(errno));
+		if (status == RH_OK) status = Fail(rh, RH_E_DATA, routineName, "Unable to size output file %s (%s)", path, RH_STRERROR(errno));
 		fileReset(st);
 		return status;
 	}

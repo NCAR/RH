@@ -90,7 +90,7 @@ bool_t determinate(RHState *rh, char *label, double g, int *n, double *S, int *L
 
 char **getWords(char *label, char *separator, int *count)
 {
-	char **theWords;
+	char **theWords, *saveptr;
 	int    length = strlen(label);
 
 	/* --- Get the separate words that constitute the label -- -------- */
@@ -101,9 +101,9 @@ char **getWords(char *label, char *separator, int *count)
 
 	*count      = 1;
 	theWords    = (char **) mallocOrAbort((length / 2 + 2) * sizeof(char *));
-	theWords[0] = strtok(label, separator);
+	theWords[0] = strtok_r(label, separator, &saveptr);
 	if (theWords[0] == NULL) return theWords;
-	while ((theWords[*count] = strtok(NULL, separator)))
+	while ((theWords[*count] = strtok_r(NULL, separator, &saveptr)))
 		*count += 1;
 
 	return (char **) reallocOrAbort(theWords, *count * sizeof(char *));

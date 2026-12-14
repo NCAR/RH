@@ -66,7 +66,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 	const char   routineName[] = "readCollisionData";
 	register int n, m;
 
-	char inputLine[MAX_LINE_SIZE], keyword[MAX_LINE_SIZE], *pointer;
+	char inputLine[MAX_LINE_SIZE], keyword[MAX_LINE_SIZE], *pointer, *saveptr;
 	int  nitem = 0, i1 = 0, i2 = 0, Nitem = 0, Ntemp = 0, status,
 		Ncoll = 0, Nalloc = 0, Ncoef = 0, Nrow = 0;
 	double           *T = NULL, *coeff = NULL, sumscl, **cdi = NULL, **badi = NULL;
@@ -78,7 +78,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 
 #define NEXT_FIELD(var)                                                                        \
 	do {                                                                                       \
-		if (((var) = strtok(NULL, " ")) == NULL) {                                             \
+		if (((var) = strtok_r(NULL, " ", &saveptr)) == NULL) {                                 \
 			result = Fail(rh, RH_E_DATA, routineName,                                          \
 						  "Atom %s: the %s collision record is cut short: a field is missing", \
 						  atomID, keyword);                                                    \
@@ -97,7 +97,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 	for (;;) {
 		RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atom, file, COMMENT_CHAR, inputLine, &status));
 		if (status == EOF) break;
-		strcpy(keyword, strtok(inputLine, " "));
+		strcpy(keyword, strtok_r(inputLine, " ", &saveptr));
 
 		if (!strcmp(keyword, "TEMP")) {
 
@@ -107,7 +107,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			Nitem = Ntemp = atoi(pointer);
 			T             = (double *) reallocOrAbort(T, Nitem * sizeof(double));
 			for (n = 0, nitem = 0; n < Nitem; n++) {
-				if ((pointer = strtok(NULL, " ")) == NULL) break;
+				if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 				nitem += sscanf(pointer, "%lf", T + n);
 			}
 		} else if (!strcmp(keyword, "OMEGA") || !strcmp(keyword, "CE") ||
@@ -133,7 +133,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			coeff = (double *) reallocOrAbort(coeff, Nitem * sizeof(double));
 
 			for (n = 0, nitem = 0; n < Nitem; n++) {
-				if ((pointer = strtok(NULL, " ")) == NULL) break;
+				if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 				nitem += sscanf(pointer, "%lf", coeff + n);
 			}
 
@@ -148,7 +148,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			coeff = (double *) reallocOrAbort(coeff, Nitem * sizeof(double));
 
 			for (n = 0, nitem = 0; n < Nitem; n++) {
-				if ((pointer = strtok(NULL, " ")) == NULL) break;
+				if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 				nitem += sscanf(pointer, "%lf", coeff + n);
 			}
 
@@ -177,7 +177,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			coeff = (double *) reallocOrAbort(coeff, Nitem * sizeof(double));
 
 			for (n = 0, nitem = 0; n < Nitem; n++) {
-				if ((pointer = strtok(NULL, " ")) == NULL) break;
+				if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 				nitem += sscanf(pointer, "%lf", coeff + n);
 			}
 
@@ -207,10 +207,10 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			for (m = 0, nitem = 0; m < Nrow; m++) {
 				RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atom, file, COMMENT_CHAR, inputLine, &status));
 
-				badi[m][0] = atof(strtok(inputLine, " "));
+				badi[m][0] = atof(strtok_r(inputLine, " ", &saveptr));
 				nitem++;
 				for (n = 1; n < Ncoef; n++) {
-					if ((pointer = strtok(NULL, " ")) == NULL) break;
+					if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 					nitem += sscanf(pointer, "%lf", badi[m] + n);
 				}
 			}
@@ -268,10 +268,10 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			for (m = 0, nitem = 0; m < Nrow; m++) {
 				RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atom, file, COMMENT_CHAR, inputLine, &status));
 
-				cdi[m][0] = atof(strtok(inputLine, " "));
+				cdi[m][0] = atof(strtok_r(inputLine, " ", &saveptr));
 				nitem++;
 				for (n = 1; n < MSHELL; n++) {
-					if ((pointer = strtok(NULL, " ")) == NULL) break;
+					if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 					nitem += sscanf(pointer, "%lf", cdi[m] + n);
 				}
 			}
@@ -990,7 +990,7 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	register int n;
 
 	char inputLine[MAX_LINE_SIZE], fitStr[FIT_SIZE], fitTok[FIELD_SCRATCH_SIZE], IDTok[FIELD_SCRATCH_SIZE],
-		line_data[MAX_LINE_SIZE + 1], elementID[PARSED_ELEMENT_ID], elementTok[FIELD_SCRATCH_SIZE], *token;
+		line_data[MAX_LINE_SIZE + 1], elementID[PARSED_ELEMENT_ID], elementTok[FIELD_SCRATCH_SIZE], *token, *saveptr;
 	int       Nread, Nrequired, checkPoint, Nalloc = 0;
 	FILE     *fp_molecule;
 	Molecule *molecule = &pm->mol;
@@ -1041,7 +1041,7 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	pm->element       = (char(*)[PARSED_ELEMENT_ID]) callocOrAbort(molecule->Nelement, PARSED_ELEMENT_ID);
 	molecule->Nnuclei = 0;
 
-	token = strtok(inputLine, " ,");
+	token = strtok_r(inputLine, " ,", &saveptr);
 	for (n = 0; n < molecule->Nelement; n++) {
 		if (token == NULL) {
 			result = Fail(rh, RH_E_DATA, routineName, "%s: the constituents of molecule %s: %d expected, %d found",
@@ -1060,7 +1060,7 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 		snprintf(pm->element[n], PARSED_ELEMENT_ID, "%s", elementID);
 
 		molecule->Nnuclei += molecule->pt_count[n];
-		token = strtok(NULL, " ,");
+		token = strtok_r(NULL, " ,", &saveptr);
 	}
 
 	/* --- Read dissociation energy in eV, convert to Joule -- ------- */
@@ -1111,12 +1111,12 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	/* --- Get fit parameters for partition function --  -------------- */
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, fileName, COMMENT_CHAR, inputLine));
-	token = strtok(inputLine, " ");
+	token = strtok_r(inputLine, " ", &saveptr);
 	Nread = (token != NULL) ? sscanf(token, "%d", &molecule->Npf) : 0;
 	if (molecule->Npf > 0) {
 		molecule->pf_coef = (double *) mallocOrAbort(molecule->Npf * sizeof(double));
 		for (n = molecule->Npf - 1; n >= 0; n--) {
-			if ((token = strtok(NULL, " ")) == NULL) break; /* checkNread fails below */
+			if ((token = strtok_r(NULL, " ", &saveptr)) == NULL) break; /* checkNread fails below */
 			Nread += sscanf(token, "%lf", molecule->pf_coef + n);
 		}
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, molecule->Npf + 1, routineName, checkPoint = 6));
@@ -1125,12 +1125,12 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	/* --- Get fit parameters for equilibrium constant -- ------------- */
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, fileName, COMMENT_CHAR, inputLine));
-	token = strtok(inputLine, " ");
+	token = strtok_r(inputLine, " ", &saveptr);
 	Nread = (token != NULL) ? sscanf(token, "%d", &molecule->Neqc) : 0;
 	if (molecule->Neqc > 0) {
 		molecule->eqc_coef = (double *) mallocOrAbort(molecule->Neqc * sizeof(double));
 		for (n = molecule->Neqc - 1; n >= 0; n--) {
-			if ((token = strtok(NULL, " ")) == NULL) break; /* checkNread fails below */
+			if ((token = strtok_r(NULL, " ", &saveptr)) == NULL) break; /* checkNread fails below */
 			Nread += sscanf(token, "%lf", molecule->eqc_coef + n);
 		}
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, molecule->Neqc + 1, routineName, checkPoint = 7));

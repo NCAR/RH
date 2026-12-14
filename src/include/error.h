@@ -103,6 +103,22 @@ void  freeMessage(char *text, char *buf);
 #define Warning(rh, routineName, ...) \
 	Log((rh), WARNING, (routineName), __VA_ARGS__)
 
+/* --- The text of an errno value, re-entrant (Q-91): strerror() may
+	   share one static buffer between threads. rhStrerror puts the text
+	   in buf (of size len > 0) or returns a constant string, whichever
+	   the C library's strerror_r does (glibc's GNU variant returns a
+	   char *, the XSI variant of POSIX and macOS an int; both are
+	   handled), and never returns NULL. RH_STRERROR(errnum) is the
+	   call with an anonymous buffer of the enclosing block, for use in
+	   the argument list of Fail, Warning or fprintf; capture errno
+	   before any call that can change it --          -------------- */
+
+#define RH_STRERROR_LEN 128
+
+const char *rhStrerror(int errnum, char *buf, size_t len);
+
+#define RH_STRERROR(errnum) rhStrerror((errnum), (char[RH_STRERROR_LEN]) {0}, RH_STRERROR_LEN)
+
 void SetExitFlag(RHState *rh, int flag);
 int  ExitStatus(RHState *rh);
 

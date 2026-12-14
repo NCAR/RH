@@ -114,7 +114,7 @@ rh_status scratchHeaderWrite(RHState *rh, const char *who, int fd, const char *p
 		if (n < 0 && errno == EINTR) continue;
 		if (n <= 0) {
 			free(b);
-			return Fail(rh, RH_E_DATA, who, "Unable to write the header of %s (%s)", path, strerror(errno));
+			return Fail(rh, RH_E_DATA, who, "Unable to write the header of %s (%s)", path, RH_STRERROR(errno));
 		}
 		done += (size_t) n;
 	}

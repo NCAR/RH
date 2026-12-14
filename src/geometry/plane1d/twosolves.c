@@ -246,7 +246,7 @@ static void copyFile(const char *from, const char *to)
 	size_t n;
 
 	if (in == NULL || out == NULL) {
-		fprintf(stderr, "twosolves: cannot copy %s to %s: %s\n", from, to, strerror(errno));
+		fprintf(stderr, "twosolves: cannot copy %s to %s: %s\n", from, to, RH_STRERROR(errno));
 		exit(EXIT_FAILURE);
 	}
 	while ((n = fread(buffer, 1, sizeof(buffer), in)) > 0) {
@@ -756,11 +756,11 @@ static void removeJ(RHState *rh)
 	ExitOnError(rh, rhJ20Path(rh, "removeJ", pathJ, pathJ20, sizeof(pathJ20)));
 	ExitOnError(rh, rhOutputPath(rh, "removeJ", rh->options->input.JgasFile, pathJgas, sizeof(pathJgas)));
 	if (rh->options->input.JFile[0] != '\0' && remove(pathJ) != 0 && errno != ENOENT) {
-		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJ, strerror(errno));
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJ, RH_STRERROR(errno));
 		exit(EXIT_FAILURE);
 	}
 	if (remove(pathJ20) != 0 && errno != ENOENT) {
-		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJ20, strerror(errno));
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJ20, RH_STRERROR(errno));
 		exit(EXIT_FAILURE);
 	}
 
@@ -770,11 +770,11 @@ static void removeJ(RHState *rh)
 		   without O_TRUNC as well (B-99, #712) -- --------------- */
 
 	if (rh->options->input.JgasFile[0] != '\0' && remove(pathJgas) != 0 && errno != ENOENT) {
-		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJgas, strerror(errno));
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", pathJgas, RH_STRERROR(errno));
 		exit(EXIT_FAILURE);
 	}
 	if (remove(IMU_FILENAME) != 0 && errno != ENOENT) {
-		fprintf(stderr, "twosolves: cannot remove %s: %s\n", IMU_FILENAME, strerror(errno));
+		fprintf(stderr, "twosolves: cannot remove %s: %s\n", IMU_FILENAME, RH_STRERROR(errno));
 		exit(EXIT_FAILURE);
 	}
 }

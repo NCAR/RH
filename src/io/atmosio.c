@@ -179,8 +179,20 @@ static void atmosID(RHState *rh, char *ID)
 	/* --- The ID holds ATMOS_ID_WIDTH - 1 characters: a longer name is cut
 		   (not the date after it), B-95 -- ------------------------- */
 
-	snprintf(ID, ATMOS_ID_WIDTH, "%.*s (%.24s)", ATMOS_ID_WIDTH - 1 - 3 - 24, filename,
-			 asctime(localtime(&statBuffer.st_mtime)));
+	/* --- The time as asctime gave it (cut to its 24 characters, without
+		   the newline): "Thu Dec  3 14:07:21 2026", day and month in the
+		   C locale (the program never calls setlocale). asctime and
+		   localtime share static buffers between threads (Q-91) -- --- */
+
+	{
+		struct tm tmBuf;
+		char      when[32] = "";
+
+		if (localtime_r(&statBuffer.st_mtime, &tmBuf) == NULL ||
+			strftime(when, sizeof when, "%a %b %e %H:%M:%S %Y", &tmBuf) == 0)
+			when[0] = '\0';
+		snprintf(ID, ATMOS_ID_WIDTH, "%.*s (%.24s)", ATMOS_ID_WIDTH - 1 - 3 - 24, filename, when);
+	}
 }
 
 rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)

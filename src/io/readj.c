@@ -58,7 +58,7 @@ rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 	if (st == NULL) return Fail(rh, RH_E_INTERNAL, routineName, "There is no Imu store");
 	if (!st->ops->get(st, recno, I)) {
 		return Fail(rh, RH_E_DATA, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
-					(long long) recno * (long long) recordsize, recordsize, strerror(errno));
+					(long long) recno * (long long) recordsize, recordsize, RH_STRERROR(errno));
 	}
 	return RH_OK;
 }
@@ -77,7 +77,7 @@ rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)
 	if (st == NULL) return Fail(rh, RH_E_INTERNAL, routineName, "There is no Imu store");
 	if (!st->ops->put(st, recno, I)) {
 		return Fail(rh, RH_E_DATA, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
-					(long long) recno * (long long) recordsize, recordsize, strerror(errno));
+					(long long) recno * (long long) recordsize, recordsize, RH_STRERROR(errno));
 	}
 	return RH_OK;
 }

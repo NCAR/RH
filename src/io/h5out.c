@@ -239,7 +239,7 @@ rh_status h5outPublish(RHState *rh, const char *who, const char *path)
 		int err = errno;
 
 		remove(tmp);
-		return Fail(rh, RH_E_DATA, who, "Unable to rename %s to %s: %s", tmp, path, strerror(err));
+		return Fail(rh, RH_E_DATA, who, "Unable to rename %s to %s: %s", tmp, path, RH_STRERROR(err));
 	}
 	return RH_OK;
 }
