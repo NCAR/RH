@@ -779,8 +779,6 @@ rh_status rhCheckNonIceState(RHState *rh, const NonIceFile *nf)
 }
 /* ------- end ---------------------------- rhReadNonIceState ------ */
 
-/* ------- end ---------------------------- staterestart.c ----------- */
-
 void rhIoWriteInstallHooks(RHState *rh)
 {
 	/* --- What rh_io_read calls of this file (species.h, RHReadHooks): set by every program
@@ -789,3 +787,5 @@ void rhIoWriteInstallHooks(RHState *rh)
 	rh->readHooks.readNonIceState  = rhReadNonIceState;
 	rh->readHooks.checkNonIceState = rhCheckNonIceState;
 }
+
+/* ------- end ---------------------------- staterestart.c ----------- */
