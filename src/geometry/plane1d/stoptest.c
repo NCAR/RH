@@ -47,6 +47,7 @@
 #include "state.h"
 #include "atmosio.h"
 #include "atmosread.h"
+#include "solver.h"
 
 enum StopMode { MODE_NONE,
 				MODE_BOUNDARY,
@@ -137,6 +138,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 	ExitOnError(rh, buildBackgroundLines(rh));
+	rh->model->built = TRUE;          /* the sequence of rhModelBuildEnd, with the restart reader between the steps */
 	ExitOnError(rh, solverSetup(rh)); /* the model is built: the state's records and the arrays of its atmosphere (Q-85 a4) */
 	ExitOnError(rh, atmosArrays(rh));
 	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
@@ -157,6 +159,15 @@ int main(int argc, char *argv[])
 		   (status == RH_OK) ? "RH_OK" : (status == RH_E_STOPPED) ? "RH_E_STOPPED"
 																  : "another status",
 		   test.Nboundary, test.Ng, test.Nsweep, rh->model->spectrum.Nspect);
+	{
+		/* --- How Iterate ended (the solve info, Q-87 a), for the test to read against the log -- */
+
+		static const char *const outcome[] = {"NOT_RUN", "CONVERGED", "LIMIT", "STOPPED", "FAILED"};
+		const SolveInfo         *info      = &rh->solver->outer.info;
+
+		printf("stoptest: solve info: outcome=%s converged=%d niter=%d change=%.4E\n", outcome[info->outcome], (int) info->converged,
+			   info->niter, info->lastChange);
+	}
 	if (status == RH_E_STOPPED) {
 		printf("stoptest: recorded by %s: %s\n", rh->error.routine, rh->error.message);
 		ClearError(rh);

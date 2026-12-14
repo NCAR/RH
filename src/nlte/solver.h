@@ -50,11 +50,15 @@ typedef struct {
 	   NOT_RUN: Iterate has not been called), converged (the outcome is
 	   CONVERGED), niter (the iterations completed: the one that
 	   converged, else the last complete one; NEWTON_KRYLOV: the base
-	   point of the last measurement), lastChange (the change measure
+	   point of the last measurement; after a failure: the last
+	   iteration that measured a change, the one lastChange is of;
+	   ANDERSON: the solver's own iteration counter, which counts
+	   a rejected trial point as an iteration, as its log does),
+	   lastChange (the change measure
 	   of the last iteration that measured one: the largest relative
 	   change of the populations, dpopsmax, in every solver; 0 before
 	   the first), and seconds (the wall time of Iterate, also when it
-	   fails). Reset at the start of Iterate -- -------------------- */
+	   fails). Reset by rhSetAtmos, rhInit (when they start) and Iterate -- */
 
 enum SolveOutcome { SOLVE_NOT_RUN,
 					SOLVE_CONVERGED,
