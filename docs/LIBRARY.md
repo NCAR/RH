@@ -1247,7 +1247,7 @@ Q-94 (i) as their own rows, Q-94 free to start in parallel. *Progress (2026-12-1
 (Q-97 to Q-102, #894 to #936); Q-86 done (#939: `rhSetAtmos`, `rhInit`
 cold and warm, `rhSolve`, `rhSynthesize`); Q-87 parts 1 and 2 done (#942,
 #945: the entry points in the core, `<rh/rh.h>` with SI descriptors and
-in-memory options), part 3 (`librh.so`) next; Q-91 done (#946). Q-92 (block-ordered
+in-memory options), part 3 (`librh.so`) next; Q-91 done (#946). Q-88 shrunk to atomic reference counts, an atomic stop flag and owned Jgas buffers; the persistent pool is wishlist item F-20 (user, 2026-12-14). Q-92 (block-ordered
 reductions) dropped (user, 2026-12-10, §3.11). Python via
 ctypes; `synthesize` at any mu as the slow ray-state version; out-of-memory
 returns `RH_E_NOMEM` for the large allocations and still aborts for the small ones (Q-103, user 2026-12-13/14, scope: the large sites).
