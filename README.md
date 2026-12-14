@@ -26,6 +26,11 @@ ctest --test-dir build                    # unit tests; the programs start clean
 cmake --install build --prefix ~/rh       # optional: ~/rh/bin/rh
 ```
 
+The install also puts the shared library `librh.so` and its header `include/rh/rh.h`
+(the public C API, 1-D, no files written; `docs/changes/Q-87-3.md`) in `~/rh/lib` (`lib64` on some systems) and
+`~/rh/include`. A client compiles with `-I ~/rh/include` and links `-L ~/rh/lib -lrh -lm`
+(`-Wl,-rpath,~/rh/lib` or `LD_LIBRARY_PATH` to find it at run time).
+
 There is one program, `build/rh`. It runs one of the three geometries
 (`plane_1d`, `plane_2d`, `plane_3d`) in one of three modes (`run`, the default;
 `gcheck`, the checks of the map G; `ray`, one ray of a converged model), chosen
