@@ -7,10 +7,23 @@
 	   before the model is built), and then, for every column of the
 	   selection, in snake order (x outer; y forward on even rows of x,
 	   backward on odd rows, so that neighbours stay adjacent), sets the
-	   column's atmosphere on one solver state, starts it cold, solves
-	   and synthesizes, and writes the spectrum and the record of the
-	   column to columns.h5 (h5columns.h). One solver, one thread (the
-	   threads and the warm start come in part 2).
+	   column's atmosphere on a solver state, starts it cold (or warm,
+	   from the previous column of its block: columns.warm_start),
+	   solves and synthesizes, and writes the spectrum and the record
+	   of the column to columns.h5 (h5columns.h).
+
+	   run.threads = T solvers, each its own RHState (Nthreads = 1) on
+	   the one model, each on a thread of its own (Q-88 made that
+	   possible). The assignment is static: the columns in snake order
+	   are cut into T contiguous blocks of nearly equal size, block k
+	   to solver k, which runs it in order; so the chain of a warm run
+	   and every cold result are the same for every run with the same T
+	   (and the cold results for every T). One program mutex holds the
+	   HDF5 calls (the reads of the cube, the writes of columns.h5), one
+	   the log (a column's lines are one block). The stop (a signal, the
+	   stop file, max_failures) is one atomic request that every state
+	   reads (SetStopRequest); each solver looks at it before every
+	   column and the solve in flight stops at its next boundary.
 
 	   The calls are those of the four steps of setatmos.h on a state
 	   made on the model, as the test driver sharedmodel and the API
@@ -23,6 +36,8 @@
 	   --------------------------                      ----------RH-- */
 
 #include <math.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -165,7 +180,7 @@ static void freeColumnState(RHState *cs, const GeometryProgram *gp)
 	rhStateDestroy(cs);
 }
 
-static rh_status makeColumnState(RHState *builder, const GeometryProgram *gp, RHState **out)
+static rh_status makeColumnState(RHState *builder, const GeometryProgram *gp, atomic_int *stopRequest, RHState **out)
 {
 	RHState               *cs;
 	const GeometryProgram *g;
@@ -194,6 +209,7 @@ static rh_status makeColumnState(RHState *builder, const GeometryProgram *gp, RH
 	if ((status = rhAttachStores(cs)) != RH_OK) goto failed;
 	if ((status = g->init_rays(cs)) != RH_OK) goto failed; /* the rays are the model's */
 	installStop(cs);
+	SetStopRequest(cs, stopRequest);
 	*out = cs;
 	return RH_OK;
 
@@ -243,21 +259,34 @@ static rh_status checkColumnsFileName(RHState *rh, char *path, size_t size)
 
 /* ------- begin -------------------------- rhRunColumns ----------- */
 
+/* What the solvers share: read-only (the builder, the cube, the options), or behind a mutex (the file, the log),
+   or atomic (the stop, the counts) */
+
 typedef struct {
-	RHState               *rh, *cs;
+	RHState               *rh; /* the builder: the model, the options; its messages under logLock */
 	const GeometryProgram *gp;
 	CubeReader            *cube;
 	const CubeInfo        *ci;
 	const ColumnsOptions  *co;
 	ColumnsFile           *file;
-	CubeColumn             col;
-	ColumnScratch          sc;
-	bool_t                 polarized;
+	bool_t                 polarized, warm;
 	const char            *cubeName;
-} Loop;
+	int                    nx, ny, total;
+	pthread_mutex_t        ioLock;  /* the HDF5 calls: the reads of the cube, the writes of the file */
+	pthread_mutex_t        logLock; /* the lines of the log */
+	atomic_int             stop;    /* rh_stop_request: what every state reads */
+	atomic_int             nfail, nunconverged, ndone, nstopped, maxHit, fileFailed;
+} Shared;
 
-/* One column: the record of what became of it, and (when it converged or stopped at the iteration limit) its
-   spectrum written. Returns RH_OK unless the file failed, which is a failure of the run */
+/* One solver: its state, its scratch and its block of the snake */
+
+typedef struct {
+	Shared       *S;
+	RHState      *cs;
+	CubeColumn    col;
+	ColumnScratch sc;
+	int           first, count; /* the block: positions first .. first + count - 1 of the snake */
+} Worker;
 
 /* the message on one line: runs of white space (the newlines of the messages of the solver) become one blank */
 
@@ -278,31 +307,40 @@ static void flatten(char *text)
 	*w = '\0';
 }
 
-static void solveColumn(Loop *L, int cx, int cy, ColumnRecord *rec)
+/* One column: the record of what became of it, and (when it converged or stopped at the iteration limit) its
+   spectrum written. previous: the position of the column to warm start from, or -1 for a cold start. The file
+   failing is noticed by the caller */
+
+static void solveColumn(Worker *W, int cx, int cy, int previous, ColumnRecord *rec)
 {
-	RHState         *cs = L->cs;
+	Shared          *S  = W->S;
+	RHState         *cs = W->cs;
 	RHAtmosInput     input;
 	RHSetAtmosParams params;
-	RHSolveParams    solve = {.NmaxIter = L->rh->options->input.NmaxIter, .iterLimit = L->rh->options->input.iterLimit};
+	RHSolveParams    solve = {.NmaxIter = S->rh->options->input.NmaxIter, .iterLimit = S->rh->options->input.iterLimit};
 	RHSynthRequest   synth = {.stokes_full = TRUE};
 	rh_status        status;
-	int              ix = cubeIndexX(L->cube, cx), iy = cubeIndexY(L->cube, cy);
+	int              ix = cubeIndexX(S->cube, cx), iy = cubeIndexY(S->cube, cy);
 	const char      *what = "reading the column";
 
 	memset(rec, 0, sizeof *rec);
-	rec->status = COLUMN_FAILED;
-	rec->niter  = -1;
+	rec->status   = COLUMN_FAILED;
+	rec->niter    = -1;
+	rec->previous = previous;
 	memset(&params, 0, sizeof params);
+	params.keepForWarm = (previous >= 0);
 
-	status = cubeReadColumn(cs, L->cube, cx, cy, L->polarized, &L->col);
+	pthread_mutex_lock(&S->ioLock);
+	status = cubeReadColumn(cs, S->cube, cx, cy, S->polarized, &W->col);
+	pthread_mutex_unlock(&S->ioLock);
 	if (status == RH_OK) {
-		columnInput(&L->col, L->ci, L->co, L->cubeName, ix, iy, L->polarized, &L->sc, &input);
+		columnInput(&W->col, S->ci, S->co, S->cubeName, ix, iy, S->polarized, &W->sc, &input);
 		what   = "setting the atmosphere";
 		status = rhSetAtmos(cs, &input, &params);
 	}
 	if (status == RH_OK) {
 		what   = "starting the solution";
-		status = rhInit(cs, RH_INIT_COLD);
+		status = rhInit(cs, (previous >= 0) ? RH_INIT_WARM : RH_INIT_COLD);
 	}
 	if (status == RH_OK) {
 		what   = "solving";
@@ -337,15 +375,18 @@ static void solveColumn(Loop *L, int cx, int cy, ColumnRecord *rec)
 	}
 	if (status != RH_OK) ClearError(cs);
 	flatten(rec->message);
+	pthread_mutex_lock(&S->ioLock);
 	if (status == RH_OK && rec->status != COLUMN_STOPPED) {
 		const Radiation *rad    = &cs->solver->radiation;
-		bool_t           stokes = L->polarized && rad->Stokes_Q != NULL && (cs->atmos->Stokes || cs->options->input.backgr_pol);
+		bool_t           stokes = S->polarized && rad->Stokes_Q != NULL && (cs->atmos->Stokes || cs->options->input.backgr_pol);
 
-		columnsFileColumn(L->file, cx, cy, rec, rad->I[0], stokes ? rad->Stokes_Q[0] : NULL, stokes ? rad->Stokes_U[0] : NULL,
+		columnsFileColumn(S->file, cx, cy, rec, rad->I[0], stokes ? rad->Stokes_Q[0] : NULL, stokes ? rad->Stokes_U[0] : NULL,
 						  stokes ? rad->Stokes_V[0] : NULL);
 	} else {
-		columnsFileColumn(L->file, cx, cy, rec, NULL, NULL, NULL, NULL);
+		columnsFileColumn(S->file, cx, cy, rec, NULL, NULL, NULL, NULL);
 	}
+	if (columnsFileFailed(S->file)) atomic_store(&S->fileFailed, 1);
+	pthread_mutex_unlock(&S->ioLock);
 }
 
 static const char *statusText(int s)
@@ -356,125 +397,245 @@ static const char *statusText(int s)
 																	   : "not run";
 }
 
-static rh_status loopColumns(Loop *L, bool_t *complete)
+/* the column's lines, one block under the log lock */
+
+static void logColumn(Shared *S, int cx, int cy, const ColumnRecord *rec)
 {
-	RHState *rh = L->rh;
-	int      nx = L->ci->nxSel, ny = L->ci->nySel, total = nx * ny, done = 0, nfail = 0, cx, step;
+	char   text[COLUMN_MESSAGE_WIDTH + 400];
+	size_t n = 0;
+	int    done;
 
-	*complete = TRUE;
-	for (cx = 0; cx < nx; cx++) {
-		for (step = 0; step < ny; step++) {
-			int          cy = (cx % 2 == 0) ? step : ny - 1 - step;
-			ColumnRecord rec;
+	pthread_mutex_lock(&S->logLock);
+	done = atomic_fetch_add(&S->ndone, 1) + 1;
+	n += (size_t) snprintf(text + n, sizeof text - n, "Column %d of %d (x = %d, y = %d): %s", done, S->total, cubeIndexX(S->cube, cx), cubeIndexY(S->cube, cy),
+						   statusText(rec->status));
+	if (rec->status == COLUMN_FAILED || rec->status == COLUMN_STOPPED || rec->niter >= 0)
+		n += (size_t) snprintf(text + n, sizeof text - n, ", %d iterations, last change %.3g, %.3g s", rec->niter, rec->lastChange, rec->seconds);
+	n += (size_t) snprintf(text + n, sizeof text - n, "\n");
+	if (rec->message[0] != '\0' && n < sizeof text) snprintf(text + n, sizeof text - n, "  %s\n", rec->message);
+	Message(S->rh, "%s", text);
+	pthread_mutex_unlock(&S->logLock);
+}
 
-			if (rhStopPending(rh)) {
-				Warning(rh, ROUTINE, "Stopped on request: %d of the %d columns have not been run", total - done, total);
-				SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
-				*complete = FALSE;
-				return RH_OK;
-			}
-			solveColumn(L, cx, cy, &rec);
-			done++;
-			if (columnsFileFailed(L->file)) return Fail(rh, RH_E_DATA, ROUTINE, "Unable to write the columns file (see the message of the write)");
-			Message(rh, "Column %d of %d (x = %d, y = %d): %s", done, total, cubeIndexX(L->cube, cx), cubeIndexY(L->cube, cy), statusText(rec.status));
-			if (rec.status == COLUMN_FAILED || rec.status == COLUMN_STOPPED || rec.niter >= 0)
-				Message(rh, ", %d iterations, last change %.3g, %.3g s", rec.niter, rec.lastChange, rec.seconds);
-			Message(rh, "\n");
-			if (rec.message[0] != '\0') Message(rh, "  %s\n", rec.message);
-			if (rec.status != COLUMN_CONVERGED) SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
-			if (rec.status == COLUMN_STOPPED) {
-				Warning(rh, ROUTINE, "Stopped on request: %d of the %d columns have not been run", total - done, total);
-				*complete = FALSE;
-				return RH_OK;
-			}
-			if (rec.status == COLUMN_FAILED) {
-				nfail++;
-				if (L->co->maxFailures > 0 && nfail >= L->co->maxFailures) {
-					Warning(rh, ROUTINE, "columns.max_failures = %d columns have failed: the run stops, %d of the %d columns have not been run",
-							L->co->maxFailures, total - done, total);
-					*complete = FALSE;
-					return RH_OK;
-				}
+/* the stop request: set once (the first reason stays), read by every state */
+
+static void requestStop(Shared *S)
+{
+	atomic_store_explicit(&S->stop, RH_STOP_AT_BOUNDARY, memory_order_relaxed);
+}
+
+/* The position p of the snake (x outer; y forward on even x, backward on odd) as the column of the selection */
+
+static void snakeAt(const Shared *S, int p, int *cx, int *cy)
+{
+	int step = p % S->ny;
+
+	*cx = p / S->ny;
+	*cy = (*cx % 2 == 0) ? step : S->ny - 1 - step;
+}
+
+/* one solver's block, in order; its chain: the next column starts from the last one when that completed */
+
+static void *runBlock(void *arg)
+{
+	Worker *W        = (Worker *) arg;
+	Shared *S        = W->S;
+	int     previous = -1, p;
+
+	for (p = W->first; p < W->first + W->count; p++) {
+		int          cx, cy;
+		ColumnRecord rec;
+
+		if (atomic_load_explicit(&S->stop, memory_order_relaxed) != RH_RUN) break;
+		if (rhStopPending(S->rh)) {
+			requestStop(S);
+			break;
+		}
+		snakeAt(S, p, &cx, &cy);
+		solveColumn(W, cx, cy, S->warm ? previous : -1, &rec);
+		logColumn(S, cx, cy, &rec);
+		if (rec.status != COLUMN_CONVERGED) atomic_fetch_add(&S->nunconverged, 1);
+		if (S->warm && (rec.status == COLUMN_CONVERGED || rec.status == COLUMN_LIMIT))
+			previous = cx * S->ny + cy;
+		else
+			previous = -1;
+		if (atomic_load(&S->fileFailed)) {
+			requestStop(S);
+			break;
+		}
+		if (rec.status == COLUMN_STOPPED) {
+			atomic_fetch_add(&S->nstopped, 1);
+			requestStop(S);
+			break;
+		}
+		if (rec.status == COLUMN_FAILED) {
+			int nfail = atomic_fetch_add(&S->nfail, 1) + 1;
+
+			if (S->co->maxFailures > 0 && nfail >= S->co->maxFailures) {
+				atomic_store(&S->maxHit, 1);
+				requestStop(S);
+				break;
 			}
 		}
 	}
-	return RH_OK;
+	return NULL;
+}
+
+static void freeWorker(Worker *W, const GeometryProgram *gp)
+{
+	scratchFree(&W->sc);
+	cubeColumnFree(&W->col);
+	freeColumnState(W->cs, gp);
+	W->cs = NULL;
+}
+
+/* T solvers on T threads (the first block on the calling thread when T = 1), then the join */
+
+static rh_status runWorkers(Shared *S, Worker *W, int T)
+{
+	pthread_t tid[T > 1 ? T : 1];
+	int       started = 0, k;
+	rh_status status  = RH_OK;
+
+	if (T == 1) {
+		runBlock(&W[0]);
+		return RH_OK;
+	}
+	for (k = 0; k < T; k++) {
+		if (pthread_create(&tid[k], NULL, runBlock, &W[k]) != 0) {
+			requestStop(S);
+			status = Fail(S->rh, RH_E_NOMEM, ROUTINE, "Unable to start the thread of solver %d of %d", k + 1, T);
+			break;
+		}
+		started++;
+	}
+	for (k = 0; k < started; k++) pthread_join(tid[k], NULL);
+	return status;
 }
 
 rh_status rhRunColumns(RHState *rh, const GeometryProgram *gp)
 {
 	const ColumnsOptions *co = &rh->options->columns;
 	InputData            *in = &rh->options->input;
-	Loop                  L;
+	Shared                S;
+	Worker               *W = NULL;
 	char                  path[OUTPUT_PATH_LENGTH];
 	const char           *base;
+	CubeReader           *cube = NULL;
 	bool_t                moving, complete = FALSE, hasField;
+	int                   T = in->Nthreads, k;
 	rh_status             status, closing;
 
-	memset(&L, 0, sizeof L);
-	L.rh = rh;
-	L.co = co;
-	RH_TRY(rhCheckOutputDir(rh));
-	RH_TRY(checkColumnsFileName(rh, path, sizeof path));
+	memset(&S, 0, sizeof S);
+	S.rh   = rh;
+	S.gp   = gp;
+	S.co   = co;
+	S.warm = co->warmStart;
+	pthread_mutex_init(&S.ioLock, NULL);
+	pthread_mutex_init(&S.logLock, NULL);
+	atomic_init(&S.stop, RH_RUN);
+	if (T < 1) T = 1;
+	if (S.warm && in->PRD_angle_dep == PRD_ANGLE_DEP) {
+		status = Fail(rh, RH_E_INPUT, ROUTINE,
+					  "columns.warm_start = true with prd.angle_dependence = \"full\" (PRD_ANGLE_DEP): the warm start does not carry the angle-dependent"
+					  " PRD state (Imu) from one column to the next; use columns.warm_start = false or another prd.angle_dependence");
+		goto done;
+	}
+	if ((status = rhCheckOutputDir(rh)) != RH_OK) goto done;
+	if ((status = checkColumnsFileName(rh, path, sizeof path)) != RH_OK) goto done;
 	forceMemory(rh);
+	/* (the model and the solvers are made for one thread each: the T threads are the solvers; the run reports T) */
+	in->Nthreads                  = 1;
+	rh->run.Nthreads              = 1;
 	rh->solver->radiation.updateJ = TRUE;
 	stageTimer(rh, 1, STAGE_START, NULL);
 
 	/* --- The cube, checked, and what the model needs to know of its atmospheres: whether any of them moves
 		   (one pass over the velocities of the selection) and whether they have a field -- ------- */
 
-	RH_TRY(rhReadData(rh));
-	RH_TRY(rhAttachStores(rh));
-	RH_TRY(cubeOpen(rh, ROUTINE, in->atmos_input, co, in->H_LTE, &L.cube));
-	L.ci = cubeInfo(L.cube);
-	if (in->StokesMode != NO_STOKES && !L.ci->hasB) {
+	if ((status = rhReadData(rh)) != RH_OK) goto done;
+	if ((status = rhAttachStores(rh)) != RH_OK) goto done;
+	if ((status = cubeOpen(rh, ROUTINE, in->atmos_input, co, in->H_LTE, &cube)) != RH_OK) goto done;
+	S.cube = cube;
+	S.ci   = cubeInfo(cube);
+	if (in->StokesMode != NO_STOKES && !S.ci->hasB) {
 		status = Fail(rh, RH_E_INPUT, ROUTINE,
 					  "polarization.mode asks for polarization, but the cube %s has no magnetic field (has_B is 0): set polarization.mode = \"none\"",
 					  in->atmos_input);
 		goto done;
 	}
 	hasField = (in->StokesMode != NO_STOKES);
-	if (L.ci->hasB && !hasField)
+	if (S.ci->hasB && !hasField)
 		Warning(rh, ROUTINE, "The cube %s has a magnetic field (has_B = 1), which is ignored: polarization.mode is \"none\"", in->atmos_input);
-	L.polarized = hasField;
-	if ((status = cubeScanTurbulence(rh, L.cube)) != RH_OK) goto done;
-	if ((status = cubeScanMoving(rh, L.cube, rh->model->vmacro_tresh, &moving)) != RH_OK) goto done;
+	S.polarized = hasField;
+	S.nx        = S.ci->nxSel;
+	S.ny        = S.ci->nySel;
+	S.total     = S.nx * S.ny;
+	if ((status = cubeScanTurbulence(rh, cube)) != RH_OK) goto done;
+	if ((status = cubeScanMoving(rh, cube, rh->model->vmacro_tresh, &moving)) != RH_OK) goto done;
 
 	/* --- The model, once -- ------------------------------------------ */
 
 	if ((status = rhModelBuildBegin(rh)) != RH_OK) goto done;
-	rhSetGridFlags(rh, moving, L.polarized);
+	rhSetGridFlags(rh, moving, S.polarized);
 	if ((status = rhReadPopsRestart(rh)) != RH_OK) goto done;
 	if ((status = rhModelBuildEnd(rh)) != RH_OK) goto done;
-	Message(rh, "\n -- columns: %s, snapshot %d: %d x %d columns of %d depth points; %s%s\n\n", in->atmos_input, L.ci->snapshot, L.ci->nxSel, L.ci->nySel,
-			L.ci->nz, moving ? "moving" : "static", L.polarized ? ", polarized" : "");
+	rh->run.Nthreads = T;
+	if (T > S.total) {
+		Message(rh, "\n -- columns: run.threads = %d is more than the %d columns of the selection: using %d solvers\n", T, S.total, S.total);
+		T                = S.total;
+		rh->run.Nthreads = T;
+	}
+	Message(rh, "\n -- columns: %s, snapshot %d: %d x %d columns of %d depth points; %s%s; %d solver%s%s\n\n", in->atmos_input, S.ci->snapshot, S.nx, S.ny,
+			S.ci->nz, moving ? "moving" : "static", S.polarized ? ", polarized" : "", T, (T > 1) ? "s" : "", S.warm ? ", warm chain" : ", cold starts");
 
-	/* --- The file and the solver -- ----------------------------------- */
+	/* --- The file and the solvers -- ---------------------------------- */
 
 	base       = strrchr(in->atmos_input, '/');
-	L.cubeName = (base != NULL) ? base + 1 : in->atmos_input;
-	if ((status = columnsFileOpen(rh, path, L.ci, L.cubeName, cubeX(L.cube), cubeY(L.cube), co, L.polarized, &L.file)) != RH_OK) goto done;
-	if ((status = makeColumnState(rh, gp, &L.cs)) != RH_OK) goto discard;
-	if ((status = scratchInit(rh, &L.sc, L.ci->nz)) != RH_OK) goto done;
+	S.cubeName = (base != NULL) ? base + 1 : in->atmos_input;
+	if ((status = columnsFileOpen(rh, path, S.ci, S.cubeName, cubeX(cube), cubeY(cube), co, S.polarized, &S.file)) != RH_OK) goto done;
+	if ((status = RH_CALLOC(rh, W, T)) != RH_OK) goto discard;
+	for (k = 0; k < T; k++) {
+		int base_ = S.total / T, rem = S.total % T;
+
+		W[k].S     = &S;
+		W[k].count = base_ + (k < rem ? 1 : 0);
+		W[k].first = k * base_ + (k < rem ? k : rem);
+		if ((status = makeColumnState(rh, gp, &S.stop, &W[k].cs)) != RH_OK) goto discard;
+		if ((status = scratchInit(rh, &W[k].sc, S.ci->nz)) != RH_OK) goto discard;
+	}
 
 	/* --- The columns: the file is flushed after each, so that a killed run leaves a readable columns.h5.tmp -- */
 
-	status = loopColumns(&L, &complete);
+	status = runWorkers(&S, W, T);
+	if (status == RH_OK && atomic_load(&S.fileFailed)) status = Fail(rh, RH_E_DATA, ROUTINE, "Unable to write the columns file (see the message of the write)");
 	if (status != RH_OK) goto discard;
-	closing = columnsFileClose(rh, L.file, complete);
-	L.file  = NULL;
+	complete = (atomic_load(&S.ndone) == S.total && atomic_load(&S.nstopped) == 0);
+	if (!complete) {
+		if (atomic_load(&S.maxHit))
+			Warning(rh, ROUTINE, "columns.max_failures = %d columns have failed: the run stops, %d of the %d columns have not been run", co->maxFailures,
+					S.total - atomic_load(&S.ndone), S.total);
+		else
+			Warning(rh, ROUTINE, "Stopped on request: %d of the %d columns have not been run", S.total - atomic_load(&S.ndone), S.total);
+	}
+	if (!complete || atomic_load(&S.nunconverged) > 0) SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
+	closing = columnsFileClose(rh, S.file, complete);
+	S.file  = NULL;
 	status  = closing;
 	if (status == RH_OK) Message(rh, "\n -- columns: %s written\n", path);
 	goto done;
 
 discard:
-	columnsFileDiscard(L.file);
-	L.file = NULL;
+	columnsFileDiscard(S.file);
+	S.file = NULL;
 done:
-	scratchFree(&L.sc);
-	cubeColumnFree(&L.col);
-	cubeClose(L.cube);
-	freeColumnState(L.cs, gp);
+	if (W != NULL) {
+		for (k = 0; k < T; k++) freeWorker(&W[k], gp);
+		free(W);
+	}
+	cubeClose(cube);
+	pthread_mutex_destroy(&S.ioLock);
+	pthread_mutex_destroy(&S.logLock);
 	if (status == RH_OK) {
 		stageTimer(rh, 1, STAGE_POLL, "Columns");
 		rhFinishStats(rh);

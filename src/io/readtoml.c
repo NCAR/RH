@@ -1262,16 +1262,12 @@ static void checkColumns(Doc *D)
 		problem(D, d, "columns.gravity = %g is log10 of g in cm s^-2 (the default 4.44 is 27 400 cm s^-2)", number(d));
 	if ((d = get(D, "columns.vturb_multiplier")) != NULL && !(number(d) >= 0.0))
 		problem(D, d, "columns.vturb_multiplier = %g must be at least 0", number(d));
-	if ((d = get(D, "columns.warm_start")) != NULL && d->u.boolean)
-		problem(D, d, "columns.warm_start = true: warm start comes in Q-89 part 2; every column starts cold now");
 	if ((d = get(D, "columns.write_populations")) != NULL && d->u.boolean)
-		problem(D, d, "columns.write_populations = true: the populations of the columns are not written yet (Q-89 part 2)");
+		problem(D, d, "columns.write_populations = true: the populations of the columns are not written yet");
 	if ((d = get(D, "columns.precision")) != NULL && strcmp(d->u.s, "single") && strcmp(d->u.s, "double"))
 		problem(D, d, "columns.precision = \"%s\" is not one of \"single\" and \"double\"", d->u.s);
 	if ((d = get(D, "columns.max_failures")) != NULL && intOf(d) < 0)
 		problem(D, d, "columns.max_failures = %d must be at least 0 (0: no limit)", intOf(d));
-	if ((d = get(D, "run.threads")) != NULL && intOf(d) != 1)
-		problem(D, d, "run.threads = %d: the geometry \"columns\" solves one column at a time (the threads come with Q-89 part 2)", intOf(d));
 
 	/* --- Memory stores, no analysis files: a column run writes columns.h5 and stats.toml -- */
 
