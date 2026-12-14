@@ -218,6 +218,18 @@ static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSe
 	return status;
 }
 
+/* --- What a set needs of the state: a geometry (rhSelectGeometry) and
+	   a built model (rhModelBuildEnd) -- ----------------------------- */
+
+static rh_status checkBuilt(RHState *rh, const char *routineName)
+{
+	if (rh->solver->gprog == NULL)
+		return Fail(rh, RH_E_STATE, routineName, "No geometry is selected for the state (rhSelectGeometry)");
+	if (!rh->model->kurucz.lines_built)
+		return Fail(rh, RH_E_STATE, routineName, "The model is not built (rhModelBuildBegin, rhModelBuildEnd)");
+	return RH_OK;
+}
+
 /* --- Cleared first and set last: whatever fails in between leaves a
 	   state that says it has no atmosphere. The departure coefficients
 	   of the solve that is being replaced are kept first, before
@@ -256,7 +268,7 @@ rh_status rhSetAtmos(RHState *rh, const RHAtmosInput *in, const RHSetAtmosParams
 {
 	ClearError(rh); /* every entry point starts without a recorded error (Q-87 a) */
 	if (in == NULL) return Fail(rh, RH_E_INPUT, "rhSetAtmos", "No atmosphere descriptor (a 2-D or 3-D atmosphere is set by rhSetAtmosFinish)");
-	if (rh->solver->gprog == NULL) return Fail(rh, RH_E_STATE, "rhSetAtmos", "No geometry is selected for the state (rhSelectGeometry)");
+	RH_TRY(checkBuilt(rh, "rhSetAtmos"));
 	setAtmosEnter(rh, params);
 	return setAtmosLeave(rh, setAtmosSteps1D(rh, in, params));
 }
@@ -267,7 +279,7 @@ rh_status rhSetAtmosFinish(RHState *rh, const RHSetAtmosParams *params, RHBounda
 	if (params != NULL && params->keepForWarm)
 		return Fail(rh, RH_E_INPUT, "rhSetAtmosFinish",
 					"keepForWarm is not available for a 2-D or 3-D atmosphere (a warm start is implemented for 1-D only)");
-	if (rh->solver->gprog == NULL) return Fail(rh, RH_E_STATE, "rhSetAtmosFinish", "No geometry is selected for the state (rhSelectGeometry)");
+	RH_TRY(checkBuilt(rh, "rhSetAtmosFinish"));
 	setAtmosEnter(rh, params);
 	return setAtmosLeave(rh, setAtmosTail(rh, params, boundary, data));
 }

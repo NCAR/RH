@@ -27,6 +27,8 @@
 #include "inputs.h"
 #include "state.h"
 #include "setatmos.h"
+#include "atom.h"
+#include "geometryprogram.h"
 #include "check.h"
 
 static const char *message(void)
@@ -57,6 +59,23 @@ int main(void)
 
 		CHECK(rhSetAtmosFinish(rh, &p, NULL, NULL) == RH_E_INPUT && strstr(message(), "keepForWarm"),
 			  "rhSetAtmosFinish with keepForWarm is RH_E_INPUT: %s", message());
+	}
+
+	/* --- A set needs a geometry and a built model; a warm start the J of the solve before -- */
+
+	{
+		static RHAtmosInput    dummy;
+		const GeometryProgram *saved = rh->solver->gprog;
+
+		CHECK(rhSetAtmos(rh, &dummy, NULL) == RH_E_STATE && strstr(message(), "not built"), "rhSetAtmos on an unbuilt model: %s", message());
+		CHECK(rhSetAtmosFinish(rh, NULL, NULL, NULL) == RH_E_STATE && strstr(message(), "not built"),
+			  "rhSetAtmosFinish on an unbuilt model: %s", message());
+		rh->solver->gprog = NULL;
+		CHECK(rhSetAtmos(rh, &dummy, NULL) == RH_E_STATE && strstr(message(), "No geometry"), "rhSetAtmos without a geometry: %s", message());
+		rh->solver->gprog = saved;
+		ClearError(rh);
+		CHECK(initSolutionWarm(rh) == RH_E_STATE && strstr(message(), "mean intensity"), "a warm start without J: %s", message());
+		ClearError(rh);
 	}
 
 	/* --- No atmosphere -- ----------------------------------------- */

@@ -725,7 +725,7 @@ static void sharedRun(RHState *rh, int run)
 	ExitOnError(state_c, rhSelectGeometry(state_c, &gp));
 	gp->link_geometry(state_c);
 	state_c->commandline = rh->commandline;
-	optionsApplyState(state_c);
+	ExitOnError(state_c, optionsApplyState(state_c));
 	SetFPEtraps(state_c);
 	state_c->solver->radiation.updateJ = TRUE;
 	rh                                 = state_c;

@@ -79,7 +79,7 @@ static RHState *makeState(int i, RHState *builder)
 	ExitOnError(rh, rhSelectGeometry(rh, &gp));
 	gp->link_geometry(rh);
 	rh->commandline = builder->commandline;
-	optionsApplyState(rh);
+	ExitOnError(rh, optionsApplyState(rh));
 	SetFPEtraps(rh);
 	rh->solver->radiation.updateJ = TRUE;
 	ExitOnError(rh, rhAttachStores(rh));

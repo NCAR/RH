@@ -188,7 +188,7 @@ static rh_status rayStateWith(RHState *ray, const RHState *mstate, const Geometr
 	gp->link_geometry(ray);
 
 	RH_TRY(copyOptions(ray, mstate, dir, kind));
-	optionsApply(ray); /* the values derived from the options (the rays, H_LTE, the threads...) */
+	RH_TRY(optionsApply(ray)); /* the values derived from the options (the rays, H_LTE, the threads...) */
 
 	/* --- The tables are read once: the ray state takes a reference on
 		   those of the main state, when it has read them (Q-85 a4). Its
