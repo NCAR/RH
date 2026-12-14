@@ -220,7 +220,8 @@ void                   rh_tables_release(rh_tables *tables);
    ================================================================ */
 
 #define RH_MODEL_MOVING    1u /* the atmospheres have velocities above the threshold of the model */
-#define RH_MODEL_POLARIZED 2u /* the atmospheres have a magnetic field */
+#define RH_MODEL_POLARIZED 2u /* the atmospheres have a magnetic field; needs polarization.mode "field_free" or "full_stokes" \
+								  (and polarization.b_char_tesla, the largest field, for the line grids) */
 
 /* Reads the files that the options name (abundances, species, wavelength
    table, Kurucz lists, ...) and builds the model for 1-D atmospheres.

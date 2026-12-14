@@ -26,7 +26,8 @@
 
 static const char *srcdir;
 static int         failures;
-static int         optThreads = 1; /* run.threads of options() */
+static int         optThreads = 1;    /* run.threads of options() */
+static const char *optMode    = NULL; /* polarization.mode of options(): NULL for the default */
 
 #define CHECK(cond, ...)                                          \
 	do {                                                          \
@@ -191,6 +192,7 @@ static void options(rh_options **opt, int prd, int nrays)
 	p += sprintf(p, "[data]\ndir = \"%s\"\n[lines]\nvmicro_kms = 3.0\nvmacro_threshold_kms = 0.0\n[wavelengths]\nvacuum_to_air = false\n", path("Atoms"));
 	p += sprintf(p, "[background.scattering]\nn_max_scatter = 2\n[formal_solution]\nsource = \"bezier3\"\n");
 	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"averaged\"\n[solver]\nn_max_iter = 25\niter_limit = 0.01\ni_sum = -1\n", prd);
+	if (optMode != NULL) p += sprintf(p, "[polarization]\nmode = \"%s\"\nb_char_tesla = 0.05\n", optMode);
 	p += sprintf(p, "[species]\natoms = [\n");
 	for (i = 0; i < sizeof atoms / sizeof *atoms; i++) {
 		p += sprintf(p, "  { file = \"%s/Atoms/%s.atom\"", srcdir, atoms[i]);
@@ -701,6 +703,7 @@ static void testDump(const char *outfile, const char *infile)
 	MUST_(rh_atmos_create(&d, &a, &e_));
 
 	optThreads = h[9];
+	optMode    = h[7] ? "field_free" : NULL;
 	setup(&s, 3, 5, (h[6] ? RH_MODEL_MOVING : 0u) | (h[7] ? RH_MODEL_POLARIZED : 0u), NULL);
 	sv = newSolver(&s);
 	MUST_(rh_solver_set_atmos(sv, a, 0, &e_));
@@ -1127,6 +1130,16 @@ static void testOptions(const char *which)
 			CHECK(st == RH_E_INPUT && strstr(e.message, "angles.n_rays") != NULL && strstr(e.message, "1000") != NULL, "rays: %s \"%s\"", rh_status_name(st), e.message);
 			MUST_(rh_options_set(o, "angles.n_rays", "3", &e_));
 			MUST_(rh_model_create(o, t, NULL, 0, &m, &e_));
+			rh_model_release(m);
+			m = NULL;
+		} else if (!strcmp(which, "opt_polarized_mode")) {
+			/* a polarized model needs a polarization mode: with "none" no Stokes parameter would come out */
+			rh_error  e  = {0};
+			rh_status st = rh_model_create(o, t, NULL, RH_MODEL_POLARIZED, &m, &e);
+
+			CHECK(st == RH_E_INPUT && strstr(e.message, "polarization.mode") != NULL, "%s \"%s\"", rh_status_name(st), e.message);
+			MUST_(rh_options_set(o, "polarization.mode", "\"field_free\"", &e_));
+			MUST_(rh_model_create(o, t, NULL, RH_MODEL_POLARIZED, &m, &e_));
 			rh_model_release(m);
 			m = NULL;
 		} else if (!strcmp(which, "opt_literal_string")) {

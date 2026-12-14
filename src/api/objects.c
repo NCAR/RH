@@ -125,14 +125,21 @@ rh_status apiStateFromOptions(const rh_options *opt, const rh_env *env, RHState 
 	RHState   *rh;
 	rh_status  status;
 	size_t     length;
+	int        polarized;
 	char      *text, *full;
 	const char geometry[] = "run.geometry = \"plane_1d\"\n";
-	const char atmfile[]  = "atmosphere.file = \"(descriptor)\"\n"; /* the reader requires the key; the library never reads the file */
+	const char atmfile[]  = "atmosphere.file = \"(descriptor)\"\n";         /* the reader requires the key; the library never reads the file */
+	const char fldfile[]  = "polarization.field_file = \"(descriptor)\"\n"; /* the same for a polarization mode other than none */
 
 	*out = NULL;
 	if ((status = refuse(opt, err, where)) != RH_OK) return status;
 	if ((text = apiOptionsText(opt, &length)) == NULL) return apiFail(err, RH_E_NOMEM, where, "no memory");
-	full = (char *) malloc(length + sizeof geometry + sizeof atmfile);
+	{
+		const char *mode = apiOptionsFind(opt, "polarization.mode");
+
+		polarized = (mode != NULL && !IS_STR(mode, "none"));
+	}
+	full = (char *) malloc(length + sizeof geometry + sizeof atmfile + sizeof fldfile);
 	if (full == NULL) {
 		free(text);
 		return apiFail(err, RH_E_NOMEM, where, "no memory");
@@ -141,6 +148,7 @@ rh_status apiStateFromOptions(const rh_options *opt, const rh_env *env, RHState 
 	memcpy(full + length, geometry, sizeof geometry); /* (a second run.geometry would be a duplicate key) */
 	if (apiOptionsFind(opt, "run.geometry") != NULL) full[length] = '\0';
 	memcpy(full + strlen(full), atmfile, sizeof atmfile);
+	if (polarized) memcpy(full + strlen(full), fldfile, sizeof fldfile);
 	free(text);
 
 	rh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
@@ -261,6 +269,10 @@ static rh_status modelCreate(const rh_options *opt, rh_tables *tables, const rh_
 	*model = NULL;
 	if (flags & ~(RH_MODEL_MOVING | RH_MODEL_POLARIZED)) return apiFail(err, RH_E_INPUT, where, "unknown flags 0x%x", flags);
 	if ((status = apiStateFromOptions(opt, env, &b, err, where)) != RH_OK) return status;
+	if ((flags & RH_MODEL_POLARIZED) && b->options->input.StokesMode == NO_STOKES) {
+		rhStateDestroy(b);
+		return apiFail(err, RH_E_INPUT, where, "RH_MODEL_POLARIZED needs polarization.mode = \"field_free\" or \"full_stokes\" (it is \"none\")");
+	}
 	if ((m = (rh_model *) calloc(1, sizeof(rh_model))) == NULL) {
 		rhStateDestroy(b);
 		return apiFail(err, RH_E_NOMEM, where, "no memory");
