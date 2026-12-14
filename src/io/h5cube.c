@@ -144,14 +144,16 @@ static bool_t attrInt(hid_t obj, const char *name, int *value)
 	return ok;
 }
 
-/* the string attribute (fixed or variable length); FALSE when there is none */
-static bool_t attrString(hid_t obj, const char *name, char *text, size_t size)
+/* the string attribute (fixed or variable length): 1 read, 0 there is none,
+   -1 there is one that cannot be read as a text (not a string, or longer than a units text can be) */
+static int attrString(hid_t obj, const char *name, char *text, size_t size)
 {
-	hid_t  a  = H5Aopen(obj, name, H5P_DEFAULT), t, mt;
+	hid_t  a, t, mt;
 	bool_t ok = FALSE;
 
 	text[0] = '\0';
-	if (a < 0) return FALSE;
+	if (H5Aexists(obj, name) <= 0) return 0;
+	if ((a = H5Aopen(obj, name, H5P_DEFAULT)) < 0) return -1;
 	t = H5Aget_type(a);
 	if (t >= 0 && H5Tget_class(t) == H5T_STRING) {
 		if (H5Tis_variable_str(t) > 0) {
@@ -166,7 +168,7 @@ static bool_t attrString(hid_t obj, const char *name, char *text, size_t size)
 			if (mt >= 0) H5Tclose(mt);
 		} else {
 			size_t n = H5Tget_size(t);
-			char   buf[120]; /* (a units text is short; a longer one is not read, and not checked) */
+			char   buf[120]; /* (a units text is short; a longer one is refused) */
 
 			memset(buf, 0, sizeof buf);
 			mt = H5Tcopy(t);
@@ -179,7 +181,7 @@ static bool_t attrString(hid_t obj, const char *name, char *text, size_t size)
 	}
 	if (t >= 0) H5Tclose(t);
 	H5Aclose(a);
-	return ok;
+	return ok ? 1 : -1;
 }
 
 /* the text of a units attribute without blanks and signs of power, lower case */
@@ -254,8 +256,12 @@ static rh_status checkShape4(RHState *rh, const char *who, const CubeReader *c, 
 static rh_status checkUnits(RHState *rh, const char *who, const CubeReader *c, const char *name, hid_t ds, const char *const *ok, const char *si)
 {
 	char text[128], norm[128];
+	int  got = attrString(ds, "units", text, sizeof text);
 
-	if (!attrString(ds, "units", text, sizeof text)) return RH_OK;
+	if (got == 0) return RH_OK;
+	if (got < 0)
+		return Fail(rh, RH_E_INPUT, who, "%s of the cube %s has a units attribute that is not a short text: the cube must be in SI (%s)",
+					name, c->path, si);
 	snprintf(norm, sizeof norm, "%s", text);
 	normalizeUnits(norm);
 	if (norm[0] == '\0' || unitsIn(norm, ok)) return RH_OK;
