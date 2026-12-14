@@ -283,9 +283,10 @@ failed:
 
 void initMolecule(Molecule *molecule)
 {
-	molecule->popsFile = NULL;
-	molecule->active   = FALSE;
-	molecule->fit      = KURUCZ_70;
+	molecule->popsFile   = NULL;
+	molecule->popsinFile = NULL;
+	molecule->active     = FALSE;
+	molecule->fit        = KURUCZ_70;
 	molecule->pt_index = molecule->pt_count = 0;
 	molecule->Nelement = molecule->Nnuclei = 0;
 	molecule->Npf = molecule->Neqc = molecule->Nrt = 0;
@@ -473,6 +474,8 @@ void freeMolecule(RHState *rh, Molecule *molecule)
 		moleculeState(rh, molecule)->pf = moleculeState(rh, molecule)->n = NULL;
 		moleculeState(rh, molecule)->vbroad                              = NULL;
 	}
+	free(molecule->popsinFile); /* set for any molecule with OLD_POPULATIONS */
+	molecule->popsinFile = NULL;
 	if (molecule->active) {
 		free(molecule->configs);
 		free(molecule->popsFile);
@@ -714,10 +717,11 @@ rh_status readMolecularModels(RHState *rh)
 							  moleculeID);
 				goto failed;
 			}
-			free(molecule->popsFile); /* the default name buildMolecule made of an active molecule */
-			molecule->popsFile =
+			/* the file to restart from; popsFile stays the name of the output (buildMolecule), B-131 */
+			free(molecule->popsinFile);
+			molecule->popsinFile =
 				(char *) mallocOrAbort((strlen(entry->populations_file) + 1) * sizeof(char));
-			strcpy(molecule->popsFile, entry->populations_file);
+			strcpy(molecule->popsinFile, entry->populations_file);
 		} else if (entry->initial == LTE_POPULATIONS) {
 			molecule->initial_solution = LTE_POPULATIONS;
 		}

@@ -81,7 +81,7 @@ rh_status restoreMolPops(RHState *rh, struct Molecule *molecule)
 	/* --- Molecular (vibration) populations of an earlier run: the
 		   true populations only, as for atoms -- ---------------------- */
 
-	return restoreFromPops(rh, "restoreMolPops", "molecule", molecule->ID, molecule->popsFile, moleculeState(rh, molecule)->pops_restart,
+	return restoreFromPops(rh, "restoreMolPops", "molecule", molecule->ID, molecule->popsinFile, moleculeState(rh, molecule)->pops_restart,
 						   molecule->Nv, moleculeState(rh, molecule)->nv[0]);
 }
 /* ------- end ---------------------------- restoreMolPops.c -------- */

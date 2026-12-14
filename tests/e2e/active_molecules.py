@@ -17,10 +17,16 @@ other than CO:
     "No lines" one.
  3. CO active (the v <= 3, J <= 49 line list, one iteration): runs to its
     end. No other test makes a molecule active.
+ 4. CO active restarted (OLD_POPULATIONS) from the populations of run 3 under
+    another name (B-131): the input file is not touched, the restart writes
+    pops_mol.CO.out, as a run that does not restart, and it did start from the
+    input (its populations differ from run 3's, which started from LTE).
 
 Python 3 standard library only. Exit status 0 = pass.
 """
+import hashlib
 import os
+import shutil
 import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -95,5 +101,33 @@ r = run("co_active", activate(shipped, "CO", "co_small.molecule"), {"co_small.mo
 ck.check(r.returncode in RAN and os.path.exists(os.path.join(r.dir, "pops_mol.CO.out")),
          "co_active: an active CO runs to its end and writes its populations",
          f"(status {r.returncode})\n{r.tail(15)}")
+
+# B-131: a restarted molecule writes pops_mol.<ID>.out, not the file it started from
+if r.returncode in RAN:
+    first = os.path.join(r.dir, "pops_mol.CO.out")
+    md5 = lambda p: hashlib.md5(open(p, "rb").read()).hexdigest()
+    h_first = md5(first)
+    co_files = {"co_small.molecule": "\n".join(co) + "\n"}
+    old = [l.replace("LTE_POPULATIONS", "OLD_POPULATIONS  pops_in.CO.out") if "co_small.molecule" in l else l
+           for l in activate(shipped, "CO", "co_small.molecule")]
+    d = prepare(work, "co_restart", "rhf1d", KWS, ATOMS, copy=("ray.input",))
+    shutil.copy(first, os.path.join(d, "pops_in.CO.out"))
+    for fname, content in co_files.items():
+        with open(os.path.join(d, fname), "w") as f:
+            f.write(content)
+    with open(os.path.join(d, "molecules.input"), "w") as f:
+        f.write("  %d\n\n%s\n" % (len(old), "\n".join(old)))
+    r2 = execute(a.rhf1d, d, timeout=600)
+    out = os.path.join(d, "pops_mol.CO.out")
+    ck.check(r2.returncode in RAN, "co_restart: the restart runs to its end", f"(status {r2.returncode})\n{r2.tail(15)}")
+    ck.check(md5(os.path.join(d, "pops_in.CO.out")) == h_first, "co_restart: the input populations file is unchanged")
+    ck.check(os.path.exists(out), "co_restart: pops_mol.CO.out is written in the output directory")
+    ck.check(os.path.exists(out) and md5(out) != h_first,
+             "co_restart: it started from the input (its populations differ from those of the LTE start)")
+    r3 = run("co_again", activate(shipped, "CO", "co_small.molecule"), co_files)
+    ck.check(r3.returncode in RAN and md5(os.path.join(r3.dir, "pops_mol.CO.out")) == h_first,
+             "co_restart: a run without restart is reproducible (the difference above is the restart's)")
+else:
+    ck.check(False, "co_restart: needs the CO run above")
 
 ck.finish("active_molecules", work)
