@@ -201,6 +201,8 @@ add_library(rh STATIC ${rh_sources})
 foreach(dir include runtime numerics physics transfer nlte model io)
   target_include_directories(rh PUBLIC ${RH_SRC}/${dir})
 endforeach()
+# the public header <rh/rh.h> (Q-87 b): rh_status and the stop types of the core are its
+target_include_directories(rh PUBLIC ${PROJECT_SOURCE_DIR}/include)
 # geometryprogram.h: the core calls the geometry through its table (Q-87 a); no file symbols come with it
 target_include_directories(rh PUBLIC ${RH_SRC}/geometry)
 target_link_libraries(rh PUBLIC rh_options rh_xdr Threads::Threads)
@@ -329,6 +331,15 @@ target_link_libraries(rh_program_atmos PUBLIC rh_io)
 add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c ${RH_SRC}/program/outputrays.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
 target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_fpetraps)
+
+# rh_api (Q-87 b): the public C API, include/rh/rh.h, over the core, the readers
+# and writers of rh_io (until Q-87 c splits them) and the 1-D geometry. The geometries
+# of select.c come with it; the API is 1-D only. Tests of src/api: tests/api.
+add_library(rh_api STATIC ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
+            ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c)
+target_include_directories(rh_api PRIVATE ${RH_SRC}/api)
+target_link_libraries(rh_api PUBLIC rh_io rh_geometry)
+target_link_libraries(rh_api PRIVATE tomlc17)
 
 # tomlc17 (third_party/tomlc17, unmodified, MIT): the TOML parser of
 # readtoml.c, built without the warning flags of RH and linked by rh_io only.
@@ -501,6 +512,40 @@ foreach(g 1d 2d 3d)
   set_tests_properties(geom${g}_no_files PROPERTIES LABELS unit)
 endforeach()
 
+# --- Tests of the public API (Q-87 b) -----------------------------------------
+# tests/api/api_test.c is a client of <rh/rh.h> only: it is compiled with -I include
+# and nothing else of the tree (an object library: a target that links the library
+# would inherit the include directories of src/), and linked with the static library; a src/ header would not
+# be found. One program, one ctest test per argument.
+add_library(api_test_client OBJECT tests/api/api_test.c)
+target_include_directories(api_test_client PRIVATE ${PROJECT_SOURCE_DIR}/include)
+target_link_libraries(api_test_client PRIVATE rh_options)
+add_executable(api_test $<TARGET_OBJECTS:api_test_client>)
+target_link_libraries(api_test PRIVATE rh_api)
+set(api_tests
+  status_names good_descriptor compare
+  bad_size bad_ndep_one bad_ndep_two bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
+  bad_scale_unknown bad_scale_zero bad_depth_null bad_depth_repeated bad_depth_decreasing
+  bad_depth_negative bad_depth_nan bad_height_increasing bad_gravity_zero bad_gravity_nan
+  bad_T_null bad_T_zero bad_T_negative bad_T_nan bad_T_inf bad_ne_negative bad_ne_inf bad_vel_nan
+  bad_vturb_negative bad_nH_negative bad_nH_nan bad_nH_missing_tau bad_field_partial
+  bad_field_two_of_three bad_field_B_negative bad_field_nan bad_itop_zero_size
+  bad_itop_sizes_without_data bad_itop_negative
+  bad_ne_nan bad_ne_zero bad_vel_inf bad_field_B_inf bad_tau500_not_monotonic bad_itop_nan bad_itop_overflow
+  opt_unknown_key opt_bad_literal opt_null_args opt_load_invalid opt_set_replaces opt_refused_stores
+  opt_refused_output opt_refused_other opt_ignored_keys opt_load_atomic opt_locale opt_caps opt_polarized_mode opt_literal_string opt_bad_enum opt_missing_files tables_missing_file
+  args_env args_model args_solver
+  state_init_without_atmos state_solve_without_atmos state_solve_without_init
+  state_synthesize_without_init state_second_solve state_warm_without_kept state_views
+  state_itop_size state_stale_intensity state_failed_solve state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
+  interleaved threads warm log_stop)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
+foreach(t ${api_tests})
+  add_test(NAME api_${t} COMMAND api_test ${t} ${PROJECT_SOURCE_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
+  set_tests_properties(api_${t} PROPERTIES LABELS api TIMEOUT 300)
+endforeach()
+
 # --- End-to-end tests ---------------------------------------------------------
 # Whole runs of the programs on problems with exact properties (label
 # "e2e"); the scripts need only a Python 3 interpreter.
@@ -548,6 +593,7 @@ if(Python3_Interpreter_FOUND)
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(jgas_buffer jgas_buffer --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   rh_add_e2e(shared_model shared_model --sharedmodel $<TARGET_FILE:rhf1d_sharedmodel>)
+  rh_add_e2e(api_vs_rh api_vs_rh --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(state_restart state_restart --rh $<TARGET_FILE:rh_main>)

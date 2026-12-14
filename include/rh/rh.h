@@ -1,0 +1,431 @@
+/* ------- file: -------------------------- rh.h --------------------
+
+	   The public C API of the RH library (Q-87 b, docs/LIBRARY.md 4):
+	   a client builds a model once, and any number of solvers on it,
+	   gives each solver atmospheres as descriptors in SI units, and
+	   reads the results back as views. Nothing here opens a file but
+	   the model files that rh_tables_create_from_files and
+	   rh_model_create read; a solver writes none (the stores are in
+	   memory), installs no signal handler and never calls exit.
+
+	   This header includes <stddef.h> only, and uses only names that
+	   start with rh_ or RH_.
+
+	   CONVENTIONS
+
+	   Every call that can fail returns an rh_status and, if its last
+	   argument err is not NULL, fills *err (the code, the routine in
+	   which the problem was found, a message; truncated to the sizes of
+	   rh_error). err is written on success too (code RH_OK). A call
+	   that returns void cannot fail. Every call checks its arguments
+	   (NULL, the size field of a descriptor, ranges) and answers
+	   RH_E_INPUT for a bad one; a call made in the wrong order answers
+	   RH_E_STATE; files or data that do not read or make no sense are
+	   RH_E_DATA; RH_E_NUMERIC is a failure of the numerics (a solve that
+	   did not hold together); RH_E_STOPPED a stop that the env's poll
+	   asked for. After a failed call the object is as it was before it,
+	   except where a call says otherwise.
+
+	   MEMORY AND ABORTS. RH_E_NOMEM is returned only for the API's own
+	   allocations. The core of the library aborts the process (it does
+	   not return) when it runs out of memory and when an internal
+	   assertion fails; Q-103 will change the first. Do not rely on an
+	   error return for either.
+
+	   Every descriptor struct starts with its size, which the caller
+	   sets to sizeof the struct; a descriptor with a smaller size is
+	   refused.
+
+	   OWNERSHIP
+
+	   Objects are opaque. rh_options, rh_atmos and rh_solver have one
+	   owner and are freed with rh_*_destroy. rh_tables, rh_model and
+	   rh_env are reference counted: rh_*_create gives the caller one
+	   reference; whatever uses them (a model, a solver) holds one of its
+	   own, so the caller may release its reference at once;
+	   rh_*_release drops one. The caller owns every array that it passes
+	   in; the library copies what it keeps. A view (rh_array,
+	   rh_spectrum, the pointers of rh_model_info) points into the
+	   library: it is read-only and is valid until the next call that
+	   changes the object it came from (for a solver view: any call on
+	   that solver other than rh_solver_view; for a model: until the
+	   model is released) and until the solver is destroyed.
+
+	   THREADS
+
+	   Until the thread pool of Q-88, an object (and the objects it
+	   shares, a model and its tables) is used from one thread at a
+	   time, and the reference counts are not atomic: solvers that share
+	   a model are used from one thread. The library may start worker
+	   threads of its own inside rh_solver_solve and rh_solver_synthesize
+	   (rh_env_desc.nthreads); the log function of the env and the stop
+	   poll may be called from them, and must not call back into the
+	   library.
+
+	   UNITS
+
+	   The units of the atmosphere descriptor and of the views are SI,
+	   except where a field says otherwise: m, m/s, m^-3, kg m^-2, K, T,
+	   rad, W m^-2 Hz^-1 sr^-1; the wavelengths are in nm.
+
+	   --------------------------                      ----------RH-- */
+
+#ifndef RH_RH_H
+#define RH_RH_H
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#ifdef __has_attribute
+#if __has_attribute(warn_unused_result)
+#define RH_NODISCARD __attribute__((warn_unused_result))
+#endif
+#endif
+#ifndef RH_NODISCARD
+#define RH_NODISCARD
+#endif
+
+/* --- Status codes -- ------------------------------------------- */
+
+typedef enum {
+	RH_OK = 0,
+	RH_E_INPUT,   /* a bad argument, option or descriptor */
+	RH_E_DATA,    /* a file or data that cannot be used */
+	RH_E_NUMERIC, /* the numerics failed */
+	RH_E_TRIAL,   /* internal to the solvers: never returned by the API (mapped to RH_E_NUMERIC) */
+	RH_E_NOMEM,   /* memory */
+	RH_E_STOPPED, /* stopped on request, through the env's poll */
+	RH_E_STATE,   /* the call is not allowed in the object's state */
+	RH_E_INTERNAL /* a bug in the library */
+} rh_status;
+
+typedef struct rh_error {
+	rh_status code;
+	char      where[64];    /* the routine that found the problem */
+	char      message[960]; /* what is wrong, truncated */
+} rh_error;
+
+/* The name of a status code ("RH_E_INPUT"); "RH_E_UNKNOWN" for any other value */
+const char *rh_status_name(rh_status status);
+
+/* --- Stopping a solve: the env's poll is called at these points and
+	   answers what to do. A stop at the boundary ends the solve after
+	   the iteration in flight (rh_solve_info.outcome is RH_OUTCOME_STOPPED,
+	   the call returns RH_OK); a stop now drops the sweep in flight and
+	   the call returns RH_E_STOPPED. Either way the populations are
+	   those of the last completed iteration and the solve cannot be
+	   resumed: rh_solver_init starts again -- ---------------------- */
+
+typedef enum { RH_STOP_BOUNDARY,  /* between iterations */
+			   RH_STOP_BETWEEN_G, /* before an evaluation of G */
+			   RH_STOP_IN_SWEEP   /* between the wavelengths of a sweep */
+} rh_stop_point;
+typedef enum { RH_RUN,
+			   RH_STOP_AT_BOUNDARY, /* at the next iteration boundary */
+			   RH_STOP_NOW          /* drop the sweep or G in flight */
+} rh_stop_request;
+typedef rh_stop_request (*rh_stop_poll)(void *data, rh_stop_point where);
+
+/* --- Log: level RH_LOG_MESSAGE passes a fragment of a message as the
+	   library formats it (tag NULL; a newline only where the message
+	   has one, so one line may arrive in several calls); RH_LOG_WARNING
+	   and RH_LOG_ERROR a whole text without header, tag = the routine.
+	   The strings are valid during the call -- ------------------- */
+
+#define RH_LOG_MESSAGE 0
+#define RH_LOG_WARNING 1
+#define RH_LOG_ERROR   2
+typedef void (*rh_log_fn)(void *data, int level, const char *tag, const char *fragment);
+
+/* --- Opaque objects -- ----------------------------------------- */
+
+typedef struct rh_options rh_options;
+typedef struct rh_tables  rh_tables;
+typedef struct rh_model   rh_model;
+typedef struct rh_atmos   rh_atmos;
+typedef struct rh_env     rh_env;
+typedef struct rh_solver  rh_solver;
+
+/* ================================================================
+   Env: how the library runs, shared by what is made with it
+   ================================================================ */
+
+typedef struct rh_env_desc {
+	size_t       size;     /* sizeof(rh_env_desc) */
+	int          nthreads; /* threads of a solve; 0: the options' run.threads (default 1) */
+	rh_log_fn    log;      /* NULL: the library is silent */
+	void        *log_data;
+	rh_stop_poll stop; /* NULL: never stop */
+	void        *stop_data;
+} rh_env_desc;
+
+RH_NODISCARD rh_status rh_env_create(const rh_env_desc *desc, rh_env **env, rh_error *err);
+void                   rh_env_release(rh_env *env);
+
+/* ================================================================
+   Options: a TOML document in memory (docs/CONFIG.md)
+   ================================================================ */
+
+/* An empty document: every key has its default */
+RH_NODISCARD rh_status rh_options_create(rh_options **opt, rh_error *err);
+void                   rh_options_destroy(rh_options *opt);
+
+/* Set the key (dotted, as in the TOML file: "solver.n_max_iter") to a
+   TOML literal ("25", "1.0e-2", "true", "\"anderson\"", "[1, 2]"):
+   inserts the key or replaces its value. A key that the configuration
+   does not have, and a literal that is not one TOML value, are RH_E_INPUT
+   at once, and leave the document as it was. The other checks (the
+   values of enumerations, the rules between keys) are those of the
+   reader of a TOML file and are made, with its messages, by
+   rh_model_create and rh_tables_create_from_files. The lists of
+   species are the keys species.atoms and species.molecules, with an
+   array of inline tables as value. */
+RH_NODISCARD rh_status rh_options_set(rh_options *opt, const char *key, const char *literal, rh_error *err);
+
+/* Merge a TOML document (text, len bytes, need not be NUL-terminated):
+   every key of it is set as by rh_options_set, in the document's order,
+   replacing a key that is there. A document that is not valid TOML or
+   has a key or table the configuration does not have is RH_E_INPUT and
+   changes nothing. Dates and times are not values of the configuration */
+RH_NODISCARD rh_status rh_options_load_toml(rh_options *opt, const char *text, size_t len, rh_error *err);
+
+/* The keys that the library does not take, because it writes no file and
+   is for one atmosphere column at a time: the file keys atmosphere.file,
+   atmosphere.itop_file, polarization.field_file, run.stop_file and
+   storage.dir (RH_E_INPUT at rh_options_set and when a document with
+   one is loaded; the atmosphere and the radiation at the top come as
+   a descriptor, a stop as the env's poll), run.threads above 4096 and
+   angles.n_rays above 1000 (at rh_model_create), the output.*, restart.* and
+   ray.* settings except where they say "no output" (false, "none"), the
+   file stores of the background, the PRD weights and the Imu, geometry
+   other than plane_1d, a mode other than "run", chemistry.non_ice. They
+   are RH_E_INPUT at rh_model_create */
+
+/* ================================================================
+   Tables: the physics tables (partition functions, Barklem, H-
+   minus, Gaunt), read once, shared by models
+   ================================================================ */
+
+/* Reads the six files that the options name (data.*); env may be NULL
+   (silent) */
+RH_NODISCARD rh_status rh_tables_create_from_files(const rh_options *opt, const rh_env *env, rh_tables **tables,
+												   rh_error *err);
+void                   rh_tables_release(rh_tables *tables);
+
+/* ================================================================
+   Model: atoms, molecules, wavelength grid, rays, abundances
+   ================================================================ */
+
+#define RH_MODEL_MOVING    1u /* the atmospheres have velocities above the threshold of the model */
+#define RH_MODEL_POLARIZED 2u /* the atmospheres have a magnetic field; needs polarization.mode "field_free" or "full_stokes" \
+								  (and polarization.b_char_tesla, the largest field, for the line grids) */
+
+/* Reads the files that the options name (abundances, species, wavelength
+   table, Kurucz lists, ...) and builds the model for 1-D atmospheres.
+   The flags say what the atmospheres of its solvers are: the wavelength
+   grid has room for velocities and for the Zeeman splitting only if they
+   are set. The options are parsed as a copy, and may be changed and
+   used again. env may be NULL (silent) and is not kept. The tables are
+   those of the model, whatever data.* says */
+RH_NODISCARD rh_status rh_model_create(const rh_options *opt, rh_tables *tables, const rh_env *env, unsigned flags,
+									   rh_model **model, rh_error *err);
+void                   rh_model_release(rh_model *model);
+
+/* Fills *info (set info->size first): the shape of the model's results and
+   the ray angles. The pointers are views, valid until the model is released */
+typedef struct rh_model_info {
+	size_t        size;    /* set by the caller: sizeof(rh_model_info) */
+	int           nspect;  /* number of wavelengths */
+	int           nrays;   /* number of rays (angles) */
+	int           nactive; /* active atoms, the index of the population views */
+	unsigned      flags;   /* RH_MODEL_* as made */
+	const double *mu;      /* [nrays] the cosines of the ray angles */
+	const double *wmu;     /* [nrays] their quadrature weights  */
+} rh_model_info;
+
+RH_NODISCARD rh_status rh_model_info_get(const rh_model *model, rh_model_info *info, rh_error *err);
+
+/* ================================================================
+   Atmosphere: a 1-D column, the descriptor in SI units
+   ================================================================ */
+
+typedef enum {
+	RH_SCALE_COLUMN_MASS = 1, /* depth: column mass [kg m^-2], > 0, strictly increasing */
+	RH_SCALE_TAU500      = 2, /* depth: optical depth at 500 nm, > 0, strictly increasing */
+	RH_SCALE_HEIGHT      = 3  /* depth: height [m], strictly decreasing */
+} rh_scale;
+
+#define RH_ID_SIZE 200
+
+/* Depth point 0 is the top of the atmosphere. All arrays have ndep
+   values, except nH (6 x ndep), itop (itop_nspect x itop_nrays) and the
+   ID. Required: ndep, id, scale, depth, gravity, T, ne, vel, vturb.
+   nH (the populations of the six levels of hydrogen, row-major
+   nH[level * ndep + k]) may be NULL, then the scale must be
+   RH_SCALE_COLUMN_MASS (the hydrogen is taken in LTE from the pressure,
+   as MULTI does). The field B, gamma, chi is all or none. itop, the
+   radiation incident at the top, NULL for none: its sizes must be those
+   of the model (rh_model_info nspect and nrays), row-major
+   itop[wavelength * itop_nrays + ray], in W m^-2 Hz^-1 sr^-1 (the unit
+   of the emergent intensity). */
+
+typedef struct rh_atmos_desc {
+	size_t        size;           /* sizeof(rh_atmos_desc) */
+	int           ndep;           /* 3 to 100000: the formal solution looks one point to each side */
+	char          id[RH_ID_SIZE]; /* NUL-terminated name, kept in the output */
+	int           scale;          /* rh_scale */
+	const double *depth;          /* the depth scale, in the unit of the scale */
+	double        gravity;        /* [m s^-2], > 0 (linear, not log g) */
+	const double *T;              /* [K], > 0 */
+	const double *ne;             /* electron density [m^-3], > 0 */
+	const double *vel;            /* line-of-sight velocity [m s^-1], positive up: the sign of the V column
+									   of a MULTI atmosphere file, as rh uses it (checked against rh) */
+	const double *vturb;          /* microturbulence [m s^-1], >= 0 */
+	const double *nH;             /* NULL or [6][ndep], [m^-3], >= 0 */
+	const double *B;              /* NULL, or the magnetic field strength [T], >= 0 */
+	const double *gamma;          /* inclination of the field to the vertical [rad] */
+	const double *chi;            /* azimuth of the field [rad] */
+	const double *itop;           /* NULL or the incident radiation */
+	int           itop_nspect, itop_nrays;
+} rh_atmos_desc;
+
+/* Checks the descriptor (sizes, every value finite, T > 0, ne > 0, nH >= 0,
+   vturb >= 0, gravity > 0, the depth scale strictly monotonic in its
+   direction, the ID terminated, all of the field or none, the sizes of itop)
+   and keeps a copy. Not RH_E_INPUT: what depends on the model (the velocities
+   and the field against the model's flags, the sizes of itop), which
+   rh_solver_set_atmos checks */
+RH_NODISCARD rh_status rh_atmos_create(const rh_atmos_desc *desc, rh_atmos **atmos, rh_error *err);
+void                   rh_atmos_destroy(rh_atmos *atmos);
+
+/* ================================================================
+   Solver: one atmosphere at a time on a model
+   ================================================================ */
+
+/* A solver of a model, in a state of its own (its populations, radiation
+   field and background). env may be NULL (one thread of options, silent).
+   Both are held. Many solvers may share a model. */
+RH_NODISCARD rh_status rh_solver_create(rh_model *model, rh_env *env, rh_solver **solver, rh_error *err);
+void                   rh_solver_destroy(rh_solver *solver);
+
+/* Keep the departure coefficients b = n / n* of the solve that this call
+   replaces, for rh_solver_init(RH_START_WARM): memory of the order of
+   (levels x depth points) per active atom, made only when asked. The b of
+   the last completed solve replaces an older one; this flag without
+   a completed solve keeps what is there. Without it the b is released */
+#define RH_KEEP_FOR_WARM 1u
+
+/* Sets the atmosphere (a copy is converted, the descriptor stays the
+   client's), and builds everything that depends on it: the background
+   opacities, the profiles, the boundary. The solver has no state to solve
+   from until rh_solver_init. A refused descriptor (RH_E_INPUT, RH_E_DATA for
+   a velocity or a field the model was not built for) keeps the atmosphere
+   that was set; an error after the build begins leaves the solver without
+   an atmosphere (RH_E_STATE from the next steps) */
+RH_NODISCARD rh_status rh_solver_set_atmos(rh_solver *solver, const rh_atmos *atmos, unsigned flags, rh_error *err);
+
+typedef enum { RH_START_COLD, /* LTE populations and J = 0, as a program starts */
+			   RH_START_WARM  /* the b of the solve kept by RH_KEEP_FOR_WARM, on the LTE of this atmosphere, and its J */
+} rh_start;
+
+/* The starting solution for the iteration. A refused call (a mode that
+   is not there, a warm start without kept data or of another size)
+   leaves the solver as it was, solve included */
+RH_NODISCARD rh_status rh_solver_init(rh_solver *solver, rh_start start, rh_error *err);
+
+/* n_max_iter and iter_limit: 0 takes the value of the options
+   (solver.n_max_iter and solver.iter_limit) */
+typedef struct rh_solve_params {
+	size_t size;       /* sizeof(rh_solve_params) */
+	int    n_max_iter; /* >= 0 */
+	double iter_limit; /* >= 0, finite */
+} rh_solve_params;
+
+typedef enum {
+	RH_OUTCOME_NOT_RUN,   /* no solve since the atmosphere or the init */
+	RH_OUTCOME_CONVERGED, /* the change measure fell below the limit */
+	RH_OUTCOME_LIMIT,     /* the iteration limit was reached */
+	RH_OUTCOME_STOPPED,   /* a stop request of the env */
+	RH_OUTCOME_FAILED     /* an error: the status of the call says which */
+} rh_outcome;
+
+typedef struct rh_solve_info {
+	size_t size;        /* set by the caller: sizeof(rh_solve_info) */
+	int    outcome;     /* rh_outcome */
+	int    converged;   /* 1 if RH_OUTCOME_CONVERGED */
+	int    niter;       /* complete iterations */
+	double last_change; /* the relative change of the populations of the last measured iteration */
+	double seconds;     /* wall time of the iteration */
+	long   n_sweeps;    /* sweeps over the wavelengths, all phases of the solve */
+	long   n_formal;    /* formal solutions (wavelength solves) */
+} rh_solve_info;
+
+/* Iterates the populations to the limit. Needs an atmosphere and rh_solver_init
+   since it was set (RH_E_STATE); one solve per init. Not converging in
+   the iteration limit is RH_OK with outcome RH_OUTCOME_LIMIT. info
+   may be NULL; it is filled also when the solve fails (outcome FAILED),
+   and describes the last solve: RH_OUTCOME_NOT_RUN until there is one */
+RH_NODISCARD rh_status rh_solver_solve(rh_solver *solver, const rh_solve_params *params, rh_solve_info *info,
+									   rh_error *err);
+
+typedef struct rh_synth_request {
+	size_t size;        /* sizeof(rh_synth_request) */
+	int    stokes_full; /* solve the full Stokes equations if the atmosphere has a field */
+} rh_synth_request;
+
+/* The emergent radiation: lambda [nm] (nspect), and I, Q, U, V
+   [nspect][nrays] in W m^-2 Hz^-1 sr^-1, row-major. Q, U and V are NULL
+   unless the Stokes equations were solved. A view of the solver's
+   arrays. After a solve that was stopped (RH_OUTCOME_STOPPED) a
+   synthesis is still allowed (it takes a spectrum of the state the stop
+   left); after a failed solve it is refused with RH_E_STATE until the
+   solver is initialised again. Any solve invalidates the previous
+   intensity views until the next synthesis */
+typedef struct rh_spectrum {
+	size_t        size; /* set by the caller to sizeof(rh_spectrum) */
+	int           nspect, nrays;
+	const double *lambda, *I, *Q, *U, *V;
+} rh_spectrum;
+
+/* The final formal solutions at the model's rays; needs rh_solver_init,
+   not a solve (a spectrum of the starting state is allowed); may be repeated.
+   out may be NULL */
+RH_NODISCARD rh_status rh_solver_synthesize(rh_solver *solver, const rh_synth_request *req, rh_spectrum *out,
+											rh_error *err);
+
+typedef enum {
+	RH_Q_WAVELENGTH, /* [nspect] nm; the model's, valid after rh_solver_create */
+	RH_Q_INTENSITY,  /* [nspect][nrays]: the emergent I, W m^-2 Hz^-1 sr^-1 (after synthesize) */
+	RH_Q_STOKES_Q,   /* [nspect][nrays]: after synthesize with stokes_full on an atmosphere with a field */
+	RH_Q_STOKES_U,
+	RH_Q_STOKES_V,
+	RH_Q_J,               /* [nspect][ndep] mean intensity, W m^-2 Hz^-1 sr^-1 (after init) */
+	RH_Q_POPULATION,      /* [nlevel][ndep] m^-3, of active atom `index` (after init) */
+	RH_Q_POPULATION_LTE,  /* the same, in LTE */
+	RH_Q_ELECTRON_DENSITY /* [ndep] m^-3 (after set_atmos) */
+} rh_quantity;
+
+/* Q, U, V have the unit of I. The ray index follows rh_model_info mu */
+typedef struct rh_array {
+	size_t        size; /* sizeof(rh_array), filled by the library */
+	const double *data; /* row-major */
+	int           ndim; /* 1, 2 */
+	size_t        shape[2];
+} rh_array;
+
+/* A read-only view of a result. index: the active atom of the population
+   quantities, else 0. RH_E_STATE if the solver has not got that far yet,
+   RH_E_INPUT for a quantity or an index that is not there */
+RH_NODISCARD rh_status rh_solver_view(const rh_solver *solver, rh_quantity q, int index, rh_array *view,
+									  rh_error *err);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* !RH_RH_H */
+
+/* ------- end ---------------------------- rh.h -------------------- */

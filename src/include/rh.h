@@ -21,6 +21,8 @@
 #include <rpc/types.h>
 #include <pthread.h>
 
+#include <rh/rh.h>
+
 #include "alloc.h"
 
 /* --- The state of a run (state.h); a parameter of most functions
@@ -41,47 +43,8 @@ typedef struct RHPopsRestart {
 } RHPopsRestart;
 
 /* --- The status of a function that can fail (Q-51; the codes and how
-	   to use them: error.h) --                        -------------- */
-
-typedef enum {
-	RH_OK = 0,
-	RH_E_INPUT,
-	RH_E_DATA,
-	RH_E_NUMERIC,
-	RH_E_TRIAL,
-	RH_E_NOMEM,
-	RH_E_STOPPED,
-	RH_E_STATE,
-	RH_E_INTERNAL
-} rh_status;
-
-/* --- A function that returns an rh_status is declared RH_NODISCARD:
-	   the compiler warns when a caller drops the status (and -Werror
-	   makes that an error) --                         -------------- */
-
-#define RH_NODISCARD __attribute__((warn_unused_result))
-
-/* --- Stopping a solve (Q-52, docs/LIBRARY.md C11; how it works and
-	   what a stop leaves: src/runtime/stop.c). The client installs a
-	   poll function with SetStopPoll; the library calls it at the
-	   points of rh_stop_point and acts on its answer. After a stop now
-	   (RH_E_STOPPED) the populations (and for the G solvers J and rho)
-	   are those of the last completed iterate; the client calls
-	   ClearError before it calls the library again. Not yet (phase 4):
-	   resuming the solve on the same instance (Iterate cannot be
-	   called twice). With SOLVE_NE = ITERATION the background (LTE
-	   populations, opacities, rates) is that of the dropped evaluation
-	   and must be recomputed before the state is used -- --------- */
-
-typedef enum { RH_STOP_BOUNDARY,  /* between iterations */
-			   RH_STOP_BETWEEN_G, /* before an evaluation of G */
-			   RH_STOP_IN_SWEEP   /* between the wavelengths of a sweep */
-} rh_stop_point;
-typedef enum { RH_RUN,
-			   RH_STOP_AT_BOUNDARY, /* at the next iteration boundary */
-			   RH_STOP_NOW          /* drop the sweep or G in flight */
-} rh_stop_request;
-typedef rh_stop_request (*rh_stop_poll)(void *data, rh_stop_point where);
+	   to use them: error.h), RH_NODISCARD, and the stop types of
+	   rh_stop_poll are public: include/rh/rh.h (Q-87 b) -- --------- */
 
 typedef struct {
 	rh_stop_poll poll;  /* NULL: never stop */
