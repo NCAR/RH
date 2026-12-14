@@ -1055,6 +1055,44 @@ static void testState(const char *which)
 		MUST_(rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_));
 		CHECK(v.ndim == 2 && (int) v.shape[0] == s.info.nspect && v.shape[1] == 3, "I view");
 		REFUSED(RH_E_STATE, rh_solver_view(sv, RH_Q_STOKES_Q, 0, &v, &e_)); /* no field */
+	} else if (!strcmp(which, "state_refusals_keep")) {
+		/* a refused descriptor or init keeps a solved solver usable (part 1); the info is NOT_RUN after a set */
+		rh_atmos_desc d;
+		rh_atmos     *b;
+		double       *itop = (double *) calloc(4 * 3, sizeof(double));
+		rh_array      n0, n1;
+		Result        before, after;
+
+		run(sv, a, &info, 0, RH_START_COLD);
+		CHECK(info.converged, "first solve");
+		copy(sv, &before);
+		describe(&c, &d);
+		d.itop        = itop;
+		d.itop_nspect = 4;
+		d.itop_nrays  = 3;
+		MUST_(rh_atmos_create(&d, &b, &e_));
+		REFUSED(RH_E_INPUT, rh_solver_set_atmos(sv, b, 0, &e_));       /* the sizes of itop are not the model's */
+		MUST_(rh_solver_view(sv, RH_Q_ELECTRON_DENSITY, 0, &n0, &e_)); /* the atmosphere is the old one */
+		MUST_(rh_solver_view(sv, RH_Q_POPULATION, 0, &n1, &e_));
+		MUST_(rh_solver_synthesize(sv, &r, &sp, &e_)); /* and so is the initialized, solved state */
+		copy(sv, &after);
+		CHECK(before.nn == after.nn && !memcmp(before.n, after.n, before.nn * sizeof(double)), "the populations changed by a refused set_atmos");
+		REFUSED(RH_E_STATE, rh_solver_init(sv, RH_START_WARM, &e_)); /* nothing kept */
+		copy(sv, &before);
+		CHECK(before.nn == after.nn && !memcmp(before.n, after.n, before.nn * sizeof(double)), "the populations changed by a refused init");
+		MUST_(rh_solver_synthesize(sv, &r, &sp, &e_));
+		REFUSED(RH_E_STATE, rh_solver_solve(sv, &p, &info, &e_)); /* the solve is done, and its info is kept */
+		CHECK(info.converged && info.outcome == RH_OUTCOME_CONVERGED, "info after the refusals: outcome %d", info.outcome);
+		MUST_(rh_solver_set_atmos(sv, a, 0, &e_));                /* a good set: the solve info is NOT_RUN */
+		REFUSED(RH_E_STATE, rh_solver_solve(sv, &p, &info, &e_)); /* no init yet */
+		CHECK(info.outcome == RH_OUTCOME_NOT_RUN && !info.converged && info.niter == 0, "info after set_atmos: outcome %d niter %d", info.outcome, info.niter);
+		MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+		MUST_(rh_solver_solve(sv, &p, &info, &e_));
+		CHECK(info.converged, "solve after the refusals");
+		freeResult(&before);
+		freeResult(&after);
+		rh_atmos_destroy(b);
+		free(itop);
 	} else if (!strcmp(which, "state_itop_size")) {
 		rh_atmos_desc d;
 		rh_atmos     *b;

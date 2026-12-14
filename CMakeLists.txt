@@ -536,7 +536,7 @@ set(api_tests
   args_env args_model args_solver
   state_init_without_atmos state_solve_without_atmos state_solve_without_init
   state_synthesize_without_init state_second_solve state_warm_without_kept state_views
-  state_itop_size state_moving_atmosphere state_polarized_atmosphere
+  state_itop_size state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
   interleaved warm log_stop)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
 foreach(t ${api_tests})
