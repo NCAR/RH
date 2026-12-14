@@ -514,12 +514,14 @@ endforeach()
 
 # --- Tests of the public API (Q-87 b) -----------------------------------------
 # tests/api/api_test.c is a client of <rh/rh.h> only: it is compiled with -I include
-# and nothing else of the tree (LINK_ONLY brings the libraries but none of their
-# include directories), and linked with the static library; a src/ header would not
+# and nothing else of the tree (an object library: a target that links the library
+# would inherit the include directories of src/), and linked with the static library; a src/ header would not
 # be found. One program, one ctest test per argument.
-add_executable(api_test tests/api/api_test.c)
-target_include_directories(api_test PRIVATE ${PROJECT_SOURCE_DIR}/include)
-target_link_libraries(api_test PRIVATE rh_options $<LINK_ONLY:rh_api>)
+add_library(api_test_client OBJECT tests/api/api_test.c)
+target_include_directories(api_test_client PRIVATE ${PROJECT_SOURCE_DIR}/include)
+target_link_libraries(api_test_client PRIVATE rh_options)
+add_executable(api_test $<TARGET_OBJECTS:api_test_client>)
+target_link_libraries(api_test PRIVATE rh_api)
 set(api_tests
   status_names good_descriptor
   bad_size bad_ndep_one bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
