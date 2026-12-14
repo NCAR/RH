@@ -201,6 +201,8 @@ add_library(rh STATIC ${rh_sources})
 foreach(dir include runtime numerics physics transfer nlte model io)
   target_include_directories(rh PUBLIC ${RH_SRC}/${dir})
 endforeach()
+# the public header <rh/rh.h> (Q-87 b): rh_status and the stop types of the core are its
+target_include_directories(rh PUBLIC ${PROJECT_SOURCE_DIR}/include)
 # geometryprogram.h: the core calls the geometry through its table (Q-87 a); no file symbols come with it
 target_include_directories(rh PUBLIC ${RH_SRC}/geometry)
 target_link_libraries(rh PUBLIC rh_options rh_xdr Threads::Threads)
@@ -329,6 +331,15 @@ target_link_libraries(rh_program_atmos PUBLIC rh_io)
 add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c ${RH_SRC}/program/outputrays.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
 target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_fpetraps)
+
+# rh_api (Q-87 b): the public C API, include/rh/rh.h, over the core, the readers
+# and writers of rh_io (until Q-87 c splits them) and the 1-D geometry. The geometries
+# of select.c come with it; the API is 1-D only. Tests of src/api: tests/api.
+add_library(rh_api STATIC ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
+            ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c)
+target_include_directories(rh_api PRIVATE ${RH_SRC}/api)
+target_link_libraries(rh_api PUBLIC rh_io rh_geometry)
+target_link_libraries(rh_api PRIVATE tomlc17)
 
 # tomlc17 (third_party/tomlc17, unmodified, MIT): the TOML parser of
 # readtoml.c, built without the warning flags of RH and linked by rh_io only.
