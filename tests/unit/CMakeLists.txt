@@ -103,6 +103,7 @@ add_dependencies(test_options rh_version)
 rh_unit_test(test_parallel test_parallel.c)
 rh_unit_test(test_alloc test_alloc.c)
 rh_unit_test(test_entry test_entry.c)
+rh_unit_test(test_loghook test_loghook.c)
 # ASan by default aborts on an allocation it cannot satisfy; the test needs
 # malloc to return NULL, as it does without sanitizers
 set_tests_properties(test_alloc PROPERTIES ENVIRONMENT "ASAN_OPTIONS=allocator_may_return_null=1")

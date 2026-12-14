@@ -255,6 +255,7 @@ typedef struct RHState {
 	StopHook     stop;  /* runtime/stop.c */
 	ProgramStats stats;
 	CommandLine  commandline;
+	RHLogHook    logHook; /* error.h: where Log writes when set (Q-87 a) */
 	Options     *options; /* the keyword schema (model/options.c, Q-71); shared and reference counted (Q-85 a4) */
 
 	/* --- The operations of the geometry (geometryops.h, Q-73): what the

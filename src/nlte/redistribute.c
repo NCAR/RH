@@ -152,7 +152,7 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 
 						drho = accel ? MAX(dres, MaxChange(rh, lineState(rh, line)->Ng_prd, label, quiet = TRUE))
 									 : dres;
-						fprintf(logFile(rh), "%s delta = %6.4E", label, drho);
+						Message(rh, "%s delta = %6.4E", label, drho);
 					}
 					Message(rh, "%s", NgStatus(lineState(rh, line)->Ng_prd, accel, status, sizeof(status)));
 
