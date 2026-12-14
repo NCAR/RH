@@ -73,7 +73,7 @@ rh_status rh_atmos_create(const rh_atmos_desc *d, rh_atmos **out, rh_error *err)
 	if (d == NULL || out == NULL) return apiFail(err, RH_E_INPUT, where, "desc and atmos must not be NULL");
 	*out = NULL;
 	if (d->size < sizeof(rh_atmos_desc)) return apiFail(err, RH_E_INPUT, where, "size %zu is less than sizeof(rh_atmos_desc) = %zu", d->size, sizeof(rh_atmos_desc));
-	if (d->ndep < 2 || d->ndep > NDEP_MAX) return apiFail(err, RH_E_INPUT, where, "ndep = %d, not in 2 to %d", d->ndep, NDEP_MAX);
+	if (d->ndep < 3 || d->ndep > NDEP_MAX) return apiFail(err, RH_E_INPUT, where, "ndep = %d, not in 3 to %d (the Bezier formal solution needs a point on each side)", d->ndep, NDEP_MAX);
 	n = (size_t) d->ndep;
 	if (memchr(d->id, '\0', RH_ID_SIZE) == NULL) return apiFail(err, RH_E_INPUT, where, "the id is not NUL-terminated within %d characters", RH_ID_SIZE);
 	if (d->scale != RH_SCALE_COLUMN_MASS && d->scale != RH_SCALE_TAU500 && d->scale != RH_SCALE_HEIGHT)

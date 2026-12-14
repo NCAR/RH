@@ -773,6 +773,7 @@ typedef struct Bad {
 
 MUTATOR(mSizeSmall, d->size = sizeof(size_t))
 MUTATOR(mNdepOne, d->ndep = 1)
+MUTATOR(mNdepTwo, d->ndep = 2)
 MUTATOR(mNdepZero, d->ndep = 0)
 MUTATOR(mNdepNegative, d->ndep = -5)
 MUTATOR(mNdepAbsurd, d->ndep = 2000000000)
@@ -818,6 +819,7 @@ MUTATOR(mItopOverflow, d->itop = c->T; d->itop_nspect = 2147483647; d->itop_nray
 static const Bad bad[] = {
 	{"bad_size", mSizeSmall, "size"},
 	{"bad_ndep_one", mNdepOne, "ndep"},
+	{"bad_ndep_two", mNdepTwo, "ndep = 2, not in 3"},
 	{"bad_ndep_zero", mNdepZero, "ndep"},
 	{"bad_ndep_negative", mNdepNegative, "ndep"},
 	{"bad_ndep_absurd", mNdepAbsurd, "ndep"},
@@ -1384,32 +1386,26 @@ static void testState(const char *which)
 		REFUSED(RH_E_STATE, rh_solver_solve(sv, &p, &info, &e_)); /* refused: a solve cannot be resumed */
 		REFUSED(RH_E_STATE, rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_));
 	} else if (!strcmp(which, "state_failed_solve")) {
-		/* a column of two points: the solve fails (RH_E_TRIAL inside, never to the caller); the outcome is FAILED,
-		   the status RH_E_NUMERIC, and a synthesis of that state is refused until the solver is initialised again */
+		/* a jagged temperature (x2 and x0.5 on alternate points, at least 3000 K, the microturbulence halved): the
+		   statistical equilibrium has a negative population, a trial step of the solver that does not hold (RH_E_TRIAL
+		   inside, never to the caller); the outcome is FAILED, the status RH_E_NUMERIC, and a synthesis of that state is
+		   refused until the solver is initialised again */
 		rh_atmos_desc d;
 		rh_atmos     *two;
-		double        depth[2], T[2], ne[2], vel[2] = {0, 0}, vturb[2] = {3e3, 3e3}, nH[12];
-		int           j;
+		double       *T = (double *) malloc((size_t) c.ndep * sizeof(double)), *vt = (double *) malloc((size_t) c.ndep * sizeof(double));
+		int           k;
 
 		describe(&c, &d);
-		depth[0] = c.depth[0];
-		depth[1] = c.depth[c.ndep - 1];
-		T[0]     = c.T[0];
-		T[1]     = c.T[c.ndep - 1];
-		ne[0]    = c.ne[0];
-		ne[1]    = c.ne[c.ndep - 1];
-		for (j = 0; j < 6; j++) {
-			nH[2 * j]     = c.nH[(size_t) j * (size_t) c.ndep];
-			nH[2 * j + 1] = c.nH[(size_t) j * (size_t) c.ndep + (size_t) c.ndep - 1];
+		for (k = 0; k < c.ndep; k++) {
+			T[k] = c.T[k] * ((k % 2) ? 0.5 : 2.0);
+			if (T[k] < 3000.0) T[k] = 3000.0;
+			vt[k] = 0.5 * c.vturb[k];
 		}
-		d.ndep  = 2;
-		d.depth = depth;
 		d.T     = T;
-		d.ne    = ne;
-		d.vel   = vel;
-		d.vturb = vturb;
-		d.nH    = nH;
+		d.vturb = vt;
 		MUST_(rh_atmos_create(&d, &two, &e_));
+		free(T);
+		free(vt);
 		MUST_(rh_solver_set_atmos(sv, two, 0, &e_));
 		MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
 		{
@@ -1418,6 +1414,7 @@ static void testState(const char *which)
 
 			CHECK(st == RH_E_NUMERIC && e.code == RH_E_NUMERIC, "the failed solve returned %s, record %s", rh_status_name(st), rh_status_name(e.code));
 			CHECK(info.outcome == RH_OUTCOME_FAILED, "outcome %d", info.outcome);
+			CHECK(strstr(e.message, "negative population") != NULL, "message \"%s\"", e.message);
 		}
 		REFUSED(RH_E_STATE, rh_solver_synthesize(sv, &r, &sp, &e_));
 		REFUSED(RH_E_STATE, rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_));

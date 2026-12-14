@@ -274,7 +274,7 @@ typedef enum {
 
 typedef struct rh_atmos_desc {
 	size_t        size;           /* sizeof(rh_atmos_desc) */
-	int           ndep;           /* 2 to 100000 */
+	int           ndep;           /* 3 to 100000: the formal solution looks one point to each side */
 	char          id[RH_ID_SIZE]; /* NUL-terminated name, kept in the output */
 	int           scale;          /* rh_scale */
 	const double *depth;          /* the depth scale, in the unit of the scale */

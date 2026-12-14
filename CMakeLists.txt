@@ -524,7 +524,7 @@ add_executable(api_test $<TARGET_OBJECTS:api_test_client>)
 target_link_libraries(api_test PRIVATE rh_api)
 set(api_tests
   status_names good_descriptor compare
-  bad_size bad_ndep_one bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
+  bad_size bad_ndep_one bad_ndep_two bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
   bad_scale_unknown bad_scale_zero bad_depth_null bad_depth_repeated bad_depth_decreasing
   bad_depth_negative bad_depth_nan bad_height_increasing bad_gravity_zero bad_gravity_nan
   bad_T_null bad_T_zero bad_T_negative bad_T_nan bad_T_inf bad_ne_negative bad_ne_inf bad_vel_nan
