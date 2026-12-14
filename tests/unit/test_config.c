@@ -344,22 +344,11 @@ static bool_t sameKurucz(const Options *c, const Options *s)
 	return TRUE;
 }
 
-static void unfinishedApplyBody(void)
-{
-	int fd = open("/dev/null", O_WRONLY);
-
-	if (fd >= 0) dup2(fd, STDERR_FILENO);
-	rh->options->finished = FALSE;
-	optionsApply(rh); /* RH_ASSERT: aborts */
-	_exit(0);
-}
-
 static void testOptionsCopy(void)
 {
 	Options *src  = (Options *) calloc(1, sizeof(Options));
 	Options *copy = (Options *) calloc(1, sizeof(Options));
-	int      n, status;
-	pid_t    pid;
+	int      n;
 
 	*src = *rh->options;                        /* the table and the finished options as readInput left them */
 	memset(&src->atoms, 0, sizeof(src->atoms)); /* the lists are the source's own, not rh's */
@@ -443,15 +432,15 @@ static void testOptionsCopy(void)
 	free(copy);
 	freeSource(src);
 
-	/* --- optionsApply on an unfinished Options is an RH_ASSERT: it aborts (in a child) -- */
+	/* --- The order of the calls on an Options object (Q-87 a): optionsApply and optionsApplyState
+		   on an unfinished one, and a second optionsFinish, are RH_E_STATE (they were RH_ASSERT) -- */
 
-	fflush(NULL);
-	if ((pid = fork()) == 0) unfinishedApplyBody();
-	if (pid > 0 && waitpid(pid, &status, 0) == pid)
-		CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT, "optionsApply on unfinished options: status %d, want SIGABRT",
-			  status);
-	else
-		CHECK(FALSE, "optionsApply test: fork failed");
+	rh->options->finished = FALSE;
+	expectError(optionsApply(rh), RH_E_STATE, "optionsApply", "optionsApply on unfinished options");
+	expectError(optionsApplyState(rh), RH_E_STATE, "optionsApplyState", "optionsApplyState on unfinished options");
+	rh->options->finished = TRUE;
+	CHECK_OK(optionsApplyState(rh));
+	expectError(optionsFinish(rh), RH_E_STATE, "readInput", "a second optionsFinish");
 }
 
 static void testOptionsObject(void)

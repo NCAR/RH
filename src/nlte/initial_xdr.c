@@ -378,6 +378,8 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 
 	stageTimer(rh, 2, STAGE_START, NULL);
 
+	if (warm && rh->solver->radiation.J == NULL)
+		return Fail(rh, RH_E_STATE, routineName, "A warm start needs the mean intensity of an earlier solve: there is none");
 	RH_TRY(freshSolve(rh, warm));
 	if (warm) {
 		/* --- J is kept (the mean intensity of the last solve); the
@@ -400,7 +402,6 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 		   adopted, not copied -- ------------------------------------- */
 
 	if (warm) {
-		RH_ASSERT(rh, rh->solver->radiation.J != NULL, routineName, "a warm start without J (rhInit checks)");
 		if (rh->options->input.backgr_pol && rh->solver->radiation.J20 == NULL)
 			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J20));
 	} else if (rh->options->input.startJ == OLD_J) {

@@ -503,9 +503,10 @@ rh_status optionsFinish(RHState *rh)
 	const char      *prefix;
 	enum solver_type owner;
 
-	RH_ASSERT(rh, !rh->options->finished, routineName,
-			  "optionsFinish runs once per options object: a second run would parse every target again"
-			  " and undo the edits made since");
+	if (rh->options->finished)
+		return Fail(rh, RH_E_STATE, routineName,
+					"optionsFinish runs once per options object: a second run would parse every target again"
+					" and undo the edits made since");
 
 	/* --- Go through all possible keywords and set their values -- --- */
 
@@ -997,11 +998,11 @@ rh_status optionsFinish(RHState *rh)
 	   LTE) stay what they are: it runs once. A client that makes its
 	   state without readInput sets the derived fields itself -- ---- */
 
-void optionsApply(RHState *rh)
+rh_status optionsApply(RHState *rh)
 {
 	const InputData *in = &rh->options->input;
 
-	RH_ASSERT(rh, rh->options->finished, "optionsApply", "the options are not finished (optionsFinish)");
+	if (!rh->options->finished) return Fail(rh, RH_E_STATE, "optionsApply", "the options are not finished (optionsFinish)");
 	rh->model->rays.Nrays             = in->Nrays;
 	rh->model->rays.angleSet          = in->angleSet;
 	rh->model->hydrostatic            = in->hydrostatic;
@@ -1010,7 +1011,7 @@ void optionsApply(RHState *rh)
 	rh->model->lambda_ref             = in->lambda_ref;
 	rh->model->B_char                 = in->B_char;
 	rh->model->spectrum.vacuum_to_air = in->vacuum_to_air;
-	optionsApplyState(rh);
+	return optionsApplyState(rh);
 }
 
 /* --- The state's own derived values, which a state made on an existing
@@ -1018,16 +1019,17 @@ void optionsApply(RHState *rh)
 	   model's: the hydrogen LTE flag of its atmosphere, its number of threads, and the solver's copies of
 	   what ray mode edits (Q-85 a3) -- ------------------------------ */
 
-void optionsApplyState(RHState *rh)
+rh_status optionsApplyState(RHState *rh)
 {
 	const InputData *in = &rh->options->input;
 
-	RH_ASSERT(rh, rh->options->finished, "optionsApplyState", "the options are not finished (optionsFinish)");
+	if (!rh->options->finished) return Fail(rh, RH_E_STATE, "optionsApplyState", "the options are not finished (optionsFinish)");
 	rh->atmos->H_LTE = in->H_LTE;
 	rh->run.Nthreads = in->Nthreads;
 
 	rh->solver->StokesMode = in->StokesMode;
 	strcpy(rh->solver->background_File, in->background_File);
+	return RH_OK;
 }
 /* ------- end ---------------------------- optionsApply ------------ */
 

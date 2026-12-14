@@ -95,6 +95,7 @@
 struct Geometry;
 struct Grid;
 struct GeometryOps;
+struct GeometryProgram;
 
 /* --- The model (Q-68, part 2): what is built once from the options
 	   and the model files and does not depend on an atmosphere. The
@@ -143,6 +144,15 @@ typedef struct {
 		   (atmosGridFlags), before the model is read -- ------------- */
 
 	bool_t grid_set, grid_moving, grid_polarized;
+
+	/* --- The model is built (Q-87 a review): set at the end of the
+		   build (rhModelBuildEnd, or the sequence of a client that does
+		   not call it), cleared when the model is freed. rhSetAtmos
+		   needs it. It is part of the read-only checksum (the whole
+		   struct is hashed), so it must be set before the first
+		   checksum of a built model -- ------------------------------- */
+
+	bool_t built;
 } RHModel;
 
 /* --- The solver (Q-68, part 4): everything derived from the model and
@@ -154,7 +164,15 @@ typedef struct {
 
 typedef struct {
 	struct Geometry *geometry;
-	Radiation        radiation;
+
+	/* --- The geometry's side of the program (geometryprogram.h): set by
+		   rhSelectGeometry, called through by the model build and by
+		   rhSetAtmos and rhSynthesize (setatmos.h), which therefore need no
+		   argument for it. The core only stores it and calls through it;
+		   NULL until a geometry is selected -- ------------------------ */
+
+	const struct GeometryProgram *gprog;
+	Radiation                     radiation;
 
 	/* --- What a solve may change of what the options say (Q-85 a3: the
 		   options are read-only during a solve). Set from the options by
@@ -179,6 +197,14 @@ typedef struct {
 		   molecules hold them, and for how many depth points -- ------ */
 
 	bool_t atmosReady, atmosFailed, solutionValid;
+
+	/* --- The order of the calls (Q-87 a): initDone, a successful rhInit
+		   since the last rhSetAtmos (rhSolve and rhSynthesize refuse
+		   without it); solveDone, rhSolve has been called since the last
+		   rhInit (a second one is refused: Iterate frees Gamma and the
+		   solve cannot be resumed) -- ------------------------------ */
+
+	bool_t initDone, solveDone;
 	struct {
 		bool_t captured;
 		int    Nspace;
@@ -238,6 +264,7 @@ typedef struct RHState {
 	StopHook     stop;  /* runtime/stop.c */
 	ProgramStats stats;
 	CommandLine  commandline;
+	RHLogHook    logHook; /* error.h: where Log writes when set (Q-87 a) */
 	Options     *options; /* the keyword schema (model/options.c, Q-71); shared and reference counted (Q-85 a4) */
 
 	/* --- The operations of the geometry (geometryops.h, Q-73): what the

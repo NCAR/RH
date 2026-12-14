@@ -87,7 +87,7 @@ rh_status readInput(RHState *rh)
 						" ends in .toml)",
 						rh->commandline.keyword_input);
 		RH_TRY(readConfigToml(rh));
-		optionsApply(rh);
+		RH_TRY(optionsApply(rh));
 		return finishInput(rh, FALSE);
 	}
 	optionsInit(rh);
@@ -127,7 +127,7 @@ rh_status readInput(RHState *rh)
 
 	status = optionsFinish(rh);
 	if (status != RH_OK) return status;
-	optionsApply(rh);
+	RH_TRY(optionsApply(rh));
 
 	return finishInput(rh, TRUE);
 }

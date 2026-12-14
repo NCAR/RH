@@ -81,12 +81,22 @@ void Log(RHState *rh, enum errorlevel level, const char *routineName,
 
 	va_start(ap, format);
 	if (level == MESSAGE) {
-		if (!rh->commandline.quiet)
-			vfprintf(logFile(rh), format, ap);
+		if (!rh->commandline.quiet) {
+			if (rh->logHook.fn == NULL) {
+				vfprintf(logFile(rh), format, ap);
+			} else {
+				text = formatMessage(buf, sizeof(buf), format, ap);
+				rh->logHook.fn(rh->logHook.data, (int) level, NULL, text);
+				freeMessage(text, buf);
+			}
+		}
 	} else {
 		text = formatMessage(buf, sizeof(buf), format, ap);
-		fprintf(logFile(rh), "\n-%s in routine %s\n %s\n",
-				(level == WARNING) ? "WARNING" : "ERROR", routineName, text);
+		if (rh->logHook.fn == NULL)
+			fprintf(logFile(rh), "\n-%s in routine %s\n %s\n",
+					(level == WARNING) ? "WARNING" : "ERROR", routineName, text);
+		else
+			rh->logHook.fn(rh->logHook.data, (int) level, routineName, text);
 		freeMessage(text, buf);
 	}
 	va_end(ap);

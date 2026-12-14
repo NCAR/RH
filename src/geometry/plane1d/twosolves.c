@@ -165,7 +165,10 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "geomwriters.h"
 #include "outputpath.h"
 #include "atmosread.h"
+#include "species.h"
+#include "solver.h"
 #include "setatmos.h"
+#include "atmosinput.h"
 #include "options.h"
 
 /* --- Two instances, for the mode fresh --          -------------- */
@@ -431,7 +434,7 @@ static rh_status setAtmosphereStatus(RHState *rh)
 		   rhf1d does after the models and the wavelengths: the atmosphere and
 		   what depends on it). Returns the status of rhSetAtmos -- ------- */
 
-	RHSetAtmosParams   params = {.analyze = TRUE, .keepForWarm = keepForWarm};
+	RHSetAtmosParams   params = {.analyze = TRUE, .keepForWarm = keepForWarm, .afterBuild = parseNonIce};
 	unsigned long long before, after;
 	rh_status          status;
 
@@ -439,7 +442,7 @@ static rh_status setAtmosphereStatus(RHState *rh)
 	if (status != RH_OK) return status;
 	if (getenv("RH_TWO_SOLVES_ITOP_PAD") != NULL && input.Itop != NULL) input.NraysItop--; /* a boundary of the wrong size (tests/e2e/two_solves.py, mode itop) */
 	before = descriptorChecksum(&input);
-	status = rhSetAtmos(rh, gp, &reader, &input, &params);
+	status = rhSetAtmos(rh, &input, &params);
 	after  = descriptorChecksum(&input);
 	if (before != after) {
 		fprintf(stderr, "twosolves: rhSetAtmos changed the descriptor of the caller (checksum %016llx, then %016llx)\n", before, after);
@@ -585,7 +588,16 @@ static void solveAndWrite(RHState *rh, int run, enum RHInitMode initMode)
 	ExitOnError(rh, rhInit(rh, initMode));
 	if (initMode == RH_INIT_WARM) checkWarmPops(rh);
 	ExitOnError(rh, rhSolve(rh, &solve));
-	ExitOnError(rh, rhSynthesize(rh, gp, &synth));
+	{
+		/* --- How the solve ended (Q-87 a), for the test to read against the log -- */
+
+		static const char *const outcome[] = {"NOT_RUN", "CONVERGED", "LIMIT", "STOPPED", "FAILED"};
+		const SolveInfo         *info      = &rh->solver->outer.info;
+
+		fprintf(stderr, "twosolves: run %d: solve info: outcome=%s converged=%d niter=%d change=%.4E seconds=%.3E\n", run,
+				outcome[info->outcome], (int) info->converged, info->niter, info->lastChange, info->seconds);
+	}
+	ExitOnError(rh, rhSynthesize(rh, &synth));
 	if (writersWanted()) {
 		ExitOnError(rh, writeInput(rh));
 		ExitOnError(rh, writeAtmos(rh));
@@ -643,6 +655,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
 	ExitOnError(rh, buildBackgroundLines(rh));
+	rh->model->built = TRUE; /* the sequence of rhModelBuildEnd, with the parser and the restart reader between the steps */
 	rhReadOnlyReport(rh, "built");
 	setAtmosphere(rh); /* the boundary, the atmosphere, the records and arrays of the species (Q-85 a4), the background, the profiles */
 	solveAndWrite(rh, run, RH_INIT_COLD);
@@ -713,7 +726,7 @@ static void sharedRun(RHState *rh, int run)
 	ExitOnError(state_c, rhSelectGeometry(state_c, &gp));
 	gp->link_geometry(state_c);
 	state_c->commandline = rh->commandline;
-	optionsApplyState(state_c);
+	ExitOnError(state_c, optionsApplyState(state_c));
 	SetFPEtraps(state_c);
 	state_c->solver->radiation.updateJ = TRUE;
 	rh                                 = state_c;
@@ -775,6 +788,7 @@ static void expectStatus(RHState *rh, const char *label, rh_status status, rh_st
 
 	const char *name = (status == RH_OK) ? "RH_OK" : (status == RH_E_STATE) ? "RH_E_STATE"
 												 : (status == RH_E_DATA)    ? "RH_E_DATA"
+												 : (status == RH_E_INPUT)   ? "RH_E_INPUT"
 																			: "another error";
 
 	fprintf(stderr, "twosolves: warmrule: %s: %s: %s\n", label, name, (status == RH_OK) ? "" : rh->error.message);
@@ -827,7 +841,19 @@ static void warmRules(RHState *rh)
 	ExitOnError(rh, setWith(rh, atmos1, stokes1, FALSE));
 	expectStatus(rh, "nothing captured", rhInit(rh, RH_INIT_WARM), RH_E_STATE, "none was kept");
 
+	/* --- The order of the calls (Q-87 a): the refused warm start left no
+		   initialization, so rhSolve and rhSynthesize are refused; after
+		   a solve, a second rhSolve is refused until the next rhInit -- */
+
+	{
+		RHSynthRequest synth = {.stokes_full = FALSE};
+
+		expectStatus(rh, "solve without init", rhSolve(rh, &solve), RH_E_STATE, "rhInit");
+		expectStatus(rh, "synthesize without init", rhSynthesize(rh, &synth), RH_E_STATE, "rhInit");
+	}
+
 	coldSolve(rh);
+	expectStatus(rh, "second solve", rhSolve(rh, &solve), RH_E_STATE, "second rhSolve");
 	snapshotB(rh);
 	ExitOnError(rh, setWith(rh, getenv("RH_TWO_SOLVES_ATMOS"), getenv("RH_TWO_SOLVES_STOKES"), TRUE));
 	expectStatus(rh, "refused set with keepForWarm", setWith(rh, getenv("RH_TWO_SOLVES_REFUSED"), getenv("RH_TWO_SOLVES_REFUSED_STOKES"), TRUE),
@@ -836,6 +862,23 @@ static void warmRules(RHState *rh)
 	expectStatus(rh, "warm after a refused set and a retry", rhInit(rh, RH_INIT_WARM), RH_OK, NULL);
 	checkWarmPops(rh);
 	ExitOnError(rh, rhSolve(rh, &solve));
+
+	/* --- A refused call leaves the solved state as it was (Q-87 a
+		   review): an unknown init mode, a refused descriptor (the one
+		   the model was not built for), a warm start that cannot be had;
+		   the solve is not redone, and the synthesis, which may be
+		   repeated, works -- -------------------------------------- */
+
+	{
+		RHSynthRequest synth = {.stokes_full = FALSE};
+
+		expectStatus(rh, "unknown init mode", rhInit(rh, (enum RHInitMode) 7), RH_E_INPUT, "Unknown initialization mode");
+		expectStatus(rh, "refused set keeps the solved state",
+					 setWith(rh, getenv("RH_TWO_SOLVES_REFUSED"), getenv("RH_TWO_SOLVES_REFUSED_STOKES"), FALSE), RH_E_DATA, NULL);
+		expectStatus(rh, "solve after the refusals", rhSolve(rh, &solve), RH_E_STATE, "second rhSolve");
+		expectStatus(rh, "synthesize after the refusals", rhSynthesize(rh, &synth), RH_OK, NULL);
+		expectStatus(rh, "synthesize repeated", rhSynthesize(rh, &synth), RH_OK, NULL);
+	}
 
 	ExitOnError(rh, setWith(rh, getenv("RH_TWO_SOLVES_ATMOS"), getenv("RH_TWO_SOLVES_STOKES"), FALSE));
 	expectStatus(rh, "after a set without keepForWarm", rhInit(rh, RH_INIT_WARM), RH_E_STATE, "none was kept");
@@ -985,7 +1028,8 @@ int main(int argc, char *argv[])
 		warmRules(rh);
 	} else if (!strcmp(mode, "refusethenother")) {
 		/* --- An atmosphere the model was not built for is refused, the
-			   state has none (rhInit says so), and another one is set and
+			   state keeps its atmosphere and solve (the refusal is before
+			   anything is cleared), and another one is set and
 			   solved as in mode other -- ------------------------------ */
 
 		rh_status status;
@@ -1000,12 +1044,9 @@ int main(int argc, char *argv[])
 				(status == RH_OK) ? "" : rh->error.message);
 		if (status == RH_OK) exit(EXIT_FAILURE);
 		ClearError(rh);
-		status = rhInit(rh, RH_INIT_COLD);
-		fprintf(stderr, "twosolves: init after the refusal: %s: %s\n", (status == RH_OK) ? "RH_OK" : (rh->error.code == RH_E_STATE) ? "RH_E_STATE"
-																																	: "another error",
-				(status == RH_OK) ? "" : rh->error.message);
-		if (status == RH_OK) exit(EXIT_FAILURE);
-		ClearError(rh);
+		fprintf(stderr, "twosolves: after the refusal: %s, initDone %d, solveDone %d\n", rh->solver->atmosReady ? "atmosphere kept" : "no atmosphere",
+				(int) rh->solver->initDone, (int) rh->solver->solveDone);
+		if (!rh->solver->atmosReady || !rh->solver->initDone || !rh->solver->solveDone) exit(EXIT_FAILURE);
 		setFile(rh->options->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
 		setFile(rh->options->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
 		parseAtmosphere(rh);

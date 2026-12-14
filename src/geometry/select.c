@@ -34,7 +34,8 @@ rh_status rhSelectGeometry(RHState *rh, const GeometryProgram **program)
 	default:
 		break;
 	}
-	rh->ops = (gp) ? gp->ops : NULL;
+	rh->ops           = (gp) ? gp->ops : NULL;
+	rh->solver->gprog = gp;
 	if (program) *program = gp;
 	if (gp == NULL) {
 		return Fail(rh, RH_E_INPUT, routineName,

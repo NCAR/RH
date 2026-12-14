@@ -184,7 +184,7 @@ set(rh_physics background barklem broad chemequil cocollisions collision
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
 set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
-set(rh_model atmosmodel freerun getlambda options readonlysum rhstate sortlambda tables modelfiles)
+set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options readonlysum rhstate setatmos sortlambda tables modelfiles)
 set(rh_io_srcs abundance getline pops_xdr
   radrate_xdr readatom readj readmolecule readvalue xdrutil)
 
@@ -201,6 +201,8 @@ add_library(rh STATIC ${rh_sources})
 foreach(dir include runtime numerics physics transfer nlte model io)
   target_include_directories(rh PUBLIC ${RH_SRC}/${dir})
 endforeach()
+# geometryprogram.h: the core calls the geometry through its table (Q-87 a); no file symbols come with it
+target_include_directories(rh PUBLIC ${RH_SRC}/geometry)
 target_link_libraries(rh PUBLIC rh_options rh_xdr Threads::Threads)
 
 # sha256 (third_party/sha256, public domain): the keys of the scratch files
@@ -320,7 +322,7 @@ target_link_libraries(rh_io_geometry PUBLIC rh_io_geom1d rh_io_geom2d rh_io_geom
 # boundary radiation (src/program/atmosread.c: rh_io parses, the geometry's
 # build_atmos and assign_boundary build). Linked by rh_program_main and by the
 # test drivers that read an atmosphere (twosolves, stoptest).
-add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c ${RH_SRC}/program/setatmos.c ${RH_SRC}/program/readonlyreport.c)
+add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c ${RH_SRC}/program/atmosinput.c ${RH_SRC}/program/readonlyreport.c)
 target_include_directories(rh_program_atmos PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
 target_link_libraries(rh_program_atmos PUBLIC rh_io)
 
@@ -519,6 +521,7 @@ if(Python3_Interpreter_FOUND)
   endfunction()
   rh_add_e2e(stokes_1d stokes_1d --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(prd_hybrid prd_hybrid --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(quiet_log quiet_log --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_g solver_g --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_anderson solver_anderson --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(convergence_report convergence_report --rh $<TARGET_FILE:rh_main>)
@@ -544,6 +547,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(two_solves two_solves
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(jgas_buffer jgas_buffer --twosolves $<TARGET_FILE:rhf1d_twosolves>)
+  rh_add_e2e(shared_model shared_model --sharedmodel $<TARGET_FILE:rhf1d_sharedmodel>)
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(state_restart state_restart --rh $<TARGET_FILE:rh_main>)

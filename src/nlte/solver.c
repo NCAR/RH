@@ -523,6 +523,37 @@ long G_count(RHState *rh)
 }
 /* ------- end ---------------------------- G_count.c --------------- */
 
+/* ------- begin -------------------------- solveInfo.c ------------- */
+
+void solveInfoSet(RHState *rh, enum SolveOutcome outcome, int niter, double lastChange)
+{
+	SolveInfo *info = &rh->solver->outer.info;
+
+	info->outcome    = outcome;
+	info->converged  = (outcome == SOLVE_CONVERGED);
+	info->niter      = niter;
+	info->lastChange = lastChange;
+}
+
+void solveInfoEnd(RHState *rh, rh_status status, int niter, double lastChange)
+{
+	/* --- At the cleanup of a solver, with the status it returns: an
+		   error replaces the outcome (a stop is STOPPED), keeping the
+		   count and change of the iterations that were complete if the
+		   solver had written them, else the ones given -- ---------- */
+
+	SolveInfo *info = &rh->solver->outer.info;
+
+	if (status == RH_OK) return;
+	if (info->outcome == SOLVE_NOT_RUN) {
+		info->niter      = niter;
+		info->lastChange = lastChange;
+	}
+	info->outcome   = (status == RH_E_STOPPED) ? SOLVE_STOPPED : SOLVE_FAILED;
+	info->converged = FALSE;
+}
+/* ------- end ---------------------------- solveInfo.c ------------- */
+
 /* ------- begin -------------------------- iterateFixedPoint.c ----- */
 
 rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
@@ -533,7 +564,8 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 	char      label[MAX_MESSAGE_LENGTH], status[MAX_MESSAGE_LENGTH];
 	bool_t    accel, quiet, converged = FALSE, stopped = FALSE, valid;
 	int       Ngorder;
-	double   *x, *saved, dpops, dpopsmax = 0.0;
+	double   *x, *saved, dpops, dpopsmax = 0.0, lastChange = 0.0;
+	int       measured = 0; /* the iteration whose change measure lastChange is (for solveInfoEnd) */
 	Atom     *atom;
 	Molecule *molecule;
 	rh_status result = RH_OK;
@@ -610,6 +642,8 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 					rh->solver->outer.neChange, rh->solver->outer.chemChange);
 		}
 		printRhoNe(rh, NULL, saved, x);
+		measured   = niter;
+		lastChange = dpopsmax;
 		if (niter > 1) resHistAdd(rh, dpopsmax); /* not the jump from the start */
 		/* --- Ng changes the populations in place: take them back
 			   into x --                                     -------------- */
@@ -626,6 +660,9 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 	}
 	rh->stop.armed = FALSE;
 
+	solveInfoSet(rh, converged ? SOLVE_CONVERGED : stopped ? SOLVE_STOPPED
+														   : SOLVE_LIMIT,
+				 converged ? niter : niter - 1, dpopsmax);
 	if (converged) {
 		Message(rh, "\n -- Converged in %d iterations: max change"
 					" %.4E < ITER_LIMIT = %.4E\n",
@@ -655,6 +692,7 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 
 cleanup:
 	rh->stop.armed = FALSE;
+	solveInfoEnd(rh, result, measured, lastChange);
 	if (result == RH_E_STOPPED) stateScatter(rh, x);
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];
@@ -1276,7 +1314,8 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 	ErrorTest et;
 	long      i, Ndamped = 0, Nguardplain = 0, Ncarried = 0, Ncarried_ok = 0,
 			Nbadtrial = 0;
-	double             *x, *gx, *gacc, *u, *gu, *un, *w, *gamma, dpopsmax = 0.0, theta;
+	double             *x, *gx, *gacc, *u, *gu, *un, *w, *gamma, dpopsmax = 0.0, lastChange = 0.0, theta;
+	int                 measured = 0; /* the iteration whose change measure lastChange is (for solveInfoEnd) */
 	unsigned char      *valid, *validg;
 	enum AndersonAction action;
 	enum GuardResult    guard;
@@ -1409,7 +1448,9 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			continue;
 		}
 
-		dpopsmax = printChange(rh, niter, x, gx);
+		dpopsmax   = printChange(rh, niter, x, gx);
+		measured   = niter;
+		lastChange = dpopsmax;
 		RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &et, niter, x, gx, dpopsmax, iterLimit, &stop));
 		if (stop) converged = TRUE;
 		stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
@@ -1466,6 +1507,9 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 	}
 	rh->stop.armed = FALSE;
 
+	solveInfoSet(rh, converged ? SOLVE_CONVERGED : stopped ? SOLVE_STOPPED
+														   : SOLVE_LIMIT,
+				 converged ? niter : niter - 1, dpopsmax);
 	if (converged) {
 		errorTestLimits(rh, &et, limits, sizeof(limits), dpopsmax, iterLimit, TRUE);
 		Message(rh, "\n -- Converged in %d iterations: %s\n", niter, limits);
@@ -1512,6 +1556,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 
 cleanup:
 	rh->stop.armed = FALSE;
+	solveInfoEnd(rh, status, measured, lastChange);
 	if (status == RH_E_STOPPED) stateScatter(rh, (niter > 1) ? gacc : x);
 	for (n = 0; n < rh->model->Nactiveatom; n++)
 		freeMatrixClear(rh, (void ***) &atomState(rh, rh->model->activeatoms[n])->Gamma);
@@ -1645,7 +1690,7 @@ static double residualOf(RHState *rh, const double *x, const double *gx, double 
 rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char   routineName[] = "iterateNewton";
-	register int niter;
+	register int niter         = 0;
 
 	bool_t converged = FALSE, stopped = FALSE, accepted, Gok, stop;
 	char   limits[256];
@@ -1901,6 +1946,9 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 		et.Geval++;
 	}
 	stateScatter(rh, gx);
+	solveInfoSet(rh, converged ? SOLVE_CONVERGED : stopped ? SOLVE_STOPPED
+														   : SOLVE_LIMIT,
+				 niter, dpopsmax);
 	if (converged) {
 		errorTestLimits(rh, &et, limits, sizeof(limits), dpopsmax, iterLimit, TRUE);
 		Message(rh, "\n -- Converged at base point %d: %s\n", niter, limits);
@@ -1938,6 +1986,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 
 cleanup:
 	rh->stop.armed = FALSE;
+	solveInfoEnd(rh, status, niter, dpopsmax);
 	if (status == RH_E_STOPPED) stateScatter(rh, (Nbase > 0) ? gx : x);
 	for (i = 0; i < rh->model->Nactiveatom; i++)
 		freeMatrixClear(rh, (void ***) &atomState(rh, rh->model->activeatoms[i])->Gamma);

@@ -66,6 +66,22 @@ enum errorlevel { MESSAGE,
 
 typedef struct RHState RHState;
 
+/* --- The log hook (Q-87 a): where Log hands its text when a client set
+	   one, instead of writing the log file. fn(data, level, tag,
+	   fragment): level is an enum errorlevel; for a MESSAGE tag is NULL
+	   and fragment the text as formatted (a piece of a line: no header,
+	   and a newline only where the format has one); for a WARNING or an
+	   error level tag is the routine and fragment the text without the
+	   "-WARNING in routine" header. A quiet state gives no messages to
+	   the hook either. The hook may be called from worker threads (as
+	   Log is), and must not call back into the library. rh->logHook,
+	   zero (no hook) unless set -- ------------------------------- */
+
+typedef struct RHLogHook {
+	void (*fn)(void *data, int level, const char *tag, const char *fragment);
+	void *data;
+} RHLogHook;
+
 void Log(RHState *rh, enum errorlevel level, const char *routineName,
 		 const char *format, ...) __attribute__((format(printf, 4, 5)));
 
