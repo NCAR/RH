@@ -124,6 +124,7 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 	rh->commandline.showconfig    = FALSE;
 	rh->commandline.convert       = FALSE;
 	rh->commandline.geometryGiven = FALSE;
+	rh->commandline.columns       = FALSE;
 	rh->commandline.modeGiven     = FALSE;
 	rh->commandline.gcheckOption  = NULL;
 	*logfileName                  = NULL;
@@ -198,8 +199,11 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 				rh->commandline.geometry = TWO_D_PLANE;
 			else if (!strcmp(optarg, "plane_3d"))
 				rh->commandline.geometry = THREE_D_PLANE;
-			else {
-				fprintf(stderr, "%s: invalid argument '%s' for '--geometry' (plane_1d, plane_2d or plane_3d)\n",
+			else if (!strcmp(optarg, "columns")) {
+				rh->commandline.geometry = ONE_D_PLANE; /* each column is a plane_1d atmosphere (Q-89) */
+				rh->commandline.columns  = TRUE;
+			} else {
+				fprintf(stderr, "%s: invalid argument '%s' for '--geometry' (plane_1d, plane_2d, plane_3d or columns)\n",
 						argv[0], optarg);
 				return CL_USAGE;
 			}
@@ -295,9 +299,10 @@ static void showUsage(const char *programName, enum OptionTable table,
 			   "                         the file as an argument; a file whose name ends"
 			   " in .toml is read\n"
 			   "                         as a TOML configuration\n"
-			   "      --geometry=NAME    plane_1d, plane_2d or plane_3d (run.geometry of"
+			   "      --geometry=NAME    plane_1d, plane_2d, plane_3d or columns (run.geometry of"
 			   " a TOML file;\n"
-			   "                         required for a keyword file)\n"
+			   "                         required for a keyword file; columns: a cube of columns,"
+			   " TOML only)\n"
 			   "      --mode=NAME        run (default), gcheck or ray (run.mode of a TOML"
 			   " file)\n",
 			   programName);

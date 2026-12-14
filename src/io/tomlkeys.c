@@ -69,6 +69,21 @@ const KeyDef tomlKeys[] = {
 	{"run.mode", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"run.threads", K_INT, "N_THREADS", NULL, 0, 0},
 	{"run.stop_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+
+	/* --- [columns]: the geometry "columns" only (Q-89); the order of COLUMNS_KEY_* of inputs.h --- */
+	{"columns.snapshot", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.x_start", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.x_end", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.x_step", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.y_start", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.y_end", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.y_step", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.gravity", K_FLOAT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.vturb_multiplier", K_FLOAT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.warm_start", K_BOOL, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.precision", K_STRING, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.write_populations", K_BOOL, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.max_failures", K_INT, NULL, NULL, G1, KF_SPECIAL},
 	/* [ray]: the table of ray mode, written after [run] (Q-73 c); the order of ray.input */
 	{"ray.mux", K_FLOAT, NULL, NULL, G2 | G3, KF_SPECIAL},
 	{"ray.muy", K_FLOAT, NULL, NULL, G3, KF_SPECIAL},
@@ -196,6 +211,7 @@ const KeyDef tomlKeys[] = {
 	{"output.state_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"output.diagnostics_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"output.rays_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.columns_file", K_STRING, NULL, NULL, G1, KF_SPECIAL}, /* the geometry "columns" only (Q-89) */
 	{"output.j", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.jgas", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.opacity", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
@@ -238,7 +254,8 @@ const TableDef tomlTables[] = {{"run", 0, 0},
 							   {"storage.imu", 0, 0},
 							   {"restart", 0, 0},
 							   {"output", 0, 0},
-							   {"species", 0, 0}};
+							   {"species", 0, 0},
+							   {"columns", G1, 0}};
 
 const int tomlNtables = (int) (sizeof(tomlTables) / sizeof(tomlTables[0]));
 

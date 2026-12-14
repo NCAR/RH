@@ -245,7 +245,7 @@ set(rh_io_write_srcs filestore scratchfile prdfilestore imufilestore jgasfile
   writecoll_xdr writedamp_xdr writeinput_xdr writemetal_xdr writemolec_xdr
   writeopac_xdr writespect_xdr writej writestats writepops_xdr writeradrate_xdr
   writeanalysis h5out h5provenance h5result h5snapshot h5state h5diag h5rays h5in
-  staterestart)
+  staterestart h5cube h5columns)
 foreach(part read write)
   set(sources)
   foreach(name ${rh_io_${part}_srcs})
@@ -349,7 +349,7 @@ add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c ${RH_SRC}/prog
 target_include_directories(rh_program_atmos PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
 target_link_libraries(rh_program_atmos PUBLIC rh_io)
 
-add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c ${RH_SRC}/program/outputrays.c)
+add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/columns.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c ${RH_SRC}/program/outputrays.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
 target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_fpetraps)
 
@@ -657,6 +657,7 @@ if(Python3_Interpreter_FOUND)
       ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp;RH_H5_CHECK=1")
   endfunction()
   rh_add_e2e(stokes_1d stokes_1d --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(columns columns --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(prd_hybrid prd_hybrid --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(quiet_log quiet_log --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_g solver_g --rh $<TARGET_FILE:rh_main>)

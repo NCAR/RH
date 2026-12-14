@@ -107,6 +107,26 @@ H5OutStream               *h5outF64Stream(H5Out *out, const char *path, const ch
 void                       h5outStreamWrite(H5OutStream *s, size_t record, const double *data);
 void                       h5outStreamClose(H5OutStream *s);
 
+/* A dataset that is written a record at a time, in any order, and read at any time (the columns file, Q-89):
+   made here at its full size and filled with fill (NaN for the floats; the integers' own value; a string of
+   zero bytes), so that a record that was not written reads as the fill. A record is the values of the last
+   dimensions of dims that follow the first nlead (nlead = the number of dimensions: one value), numbered over
+   the leading dimensions in C order. Chunked by record, except a dataset of one value per record, which is
+   contiguous. The values are given as double (the float kinds; the file holds f4 or f8), int (I32) or characters
+   (STR: the last dimension of dims is strlen_<n>, declared with h5outDim; one record is n chars). NULL from h5outRecords when nothing is to be written (a dimension of length 0, a failure); the
+   other two accept it. h5outFlush: everything written so far is in the file (H5Fflush), so that a run that is
+   killed leaves a file that can be read. */
+typedef enum { H5OUT_REC_F64,
+			   H5OUT_REC_F32,
+			   H5OUT_REC_I32,
+			   H5OUT_REC_STR } H5OutRecKind;
+typedef struct H5OutRecords H5OutRecords;
+H5OutRecords               *h5outRecords(H5Out *out, const char *path, const char *dims, int nlead, H5OutRecKind kind, int fillInt, const char *units,
+										 const char *long_name);
+void                        h5outRecordWrite(H5OutRecords *s, size_t record, const void *data);
+void                        h5outRecordsClose(H5OutRecords *s);
+void                        h5outFlush(H5Out *out);
+
 /* A string array: dims are the dimensions of the array, the width is
    the longest string and the dimension strlen_<width> is declared here;
    shorter strings are filled with zero bytes. n is the number of strings
