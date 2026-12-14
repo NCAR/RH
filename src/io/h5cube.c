@@ -165,16 +165,16 @@ static bool_t attrString(hid_t obj, const char *name, char *text, size_t size)
 			}
 			if (mt >= 0) H5Tclose(mt);
 		} else {
-			size_t n   = H5Tget_size(t);
-			char  *buf = (char *) callocOrAbort(n + 1, 1);
+			size_t n = H5Tget_size(t);
+			char   buf[120]; /* (a units text is short; a longer one is not read, and not checked) */
 
+			memset(buf, 0, sizeof buf);
 			mt = H5Tcopy(t);
-			if (mt >= 0 && H5Aread(a, mt, buf) >= 0) {
+			if (n < sizeof buf && mt >= 0 && H5Aread(a, mt, buf) >= 0) {
 				snprintf(text, size, "%s", buf);
 				ok = TRUE;
 			}
 			if (mt >= 0) H5Tclose(mt);
-			free(buf);
 		}
 	}
 	if (t >= 0) H5Tclose(t);
@@ -426,9 +426,9 @@ static rh_status openCube(RHState *rh, const char *who, CubeReader *c, const Col
 		hid_t   fs, ms;
 		hsize_t mdim = (hsize_t) nz;
 
-		c->zTop = (double *) mallocOrAbort((size_t) nz * sizeof(double));
-		fs      = H5Dget_space(c->dZ);
-		ms      = H5Screate_simple(1, &mdim, NULL);
+		RH_TRY(RH_MALLOC(rh, c->zTop, nz));
+		fs = H5Dget_space(c->dZ);
+		ms = H5Screate_simple(1, &mdim, NULL);
 		if (fs < 0 || ms < 0 || H5Sselect_hyperslab(fs, H5S_SELECT_SET, start, NULL, count, NULL) < 0 ||
 			H5Dread(c->dZ, H5T_NATIVE_DOUBLE, ms, fs, H5P_DEFAULT, c->zTop) < 0) {
 			if (fs >= 0) H5Sclose(fs);
@@ -471,20 +471,29 @@ static rh_status openCube(RHState *rh, const char *who, CubeReader *c, const Col
 
 			if ((ds = H5Dopen2(c->file, axis[a], H5P_DEFAULT)) < 0) continue;
 			if (dimsOf(ds, sd) == 1 && sd[0] == (hsize_t) n) {
-				double *all = (double *) mallocOrAbort((size_t) n * sizeof(double));
+				double   *all = NULL;
+				rh_status st;
 
+				if ((st = RH_MALLOC(rh, all, n)) != RH_OK) {
+					H5Dclose(ds);
+					return st;
+				}
 				if (readVector(rh, who, c, axis[a], ds, sd[0], all) == RH_OK) {
-					*dst = (double *) mallocOrAbort((size_t) nsel * sizeof(double));
+					if ((st = RH_MALLOC(rh, *dst, nsel)) != RH_OK) {
+						free(all);
+						H5Dclose(ds);
+						return st;
+					}
 					for (k = 0; k < nsel; k++) (*dst)[k] = all[first + k * step];
 				} else {
-					ClearError(rh);
+					ClearError(rh); /* (no coordinates: the dimension has none) */
 				}
 				free(all);
 			}
 			H5Dclose(ds);
 		}
 	}
-	c->vbuf = (double *) mallocOrAbort((size_t) nz * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, c->vbuf, nz));
 	return RH_OK;
 }
 
@@ -493,10 +502,13 @@ rh_status cubeOpen(RHState *rh, const char *who, const char *path, const Columns
 	CubeReader *c;
 	rh_status   status;
 
-	*out    = NULL;
-	c       = (CubeReader *) callocOrAbort(1, sizeof(CubeReader));
+	*out = NULL;
+	if ((status = RH_CALLOC(rh, c, 1)) != RH_OK) return status;
 	c->file = c->dT = c->dV = c->dVt = c->dNe = c->dNH = c->dZ = c->dBx = c->dBy = c->dBz = -1;
-	c->path                                                                               = (char *) mallocOrAbort(strlen(path) + 1);
+	if ((status = RH_MALLOC(rh, c->path, strlen(path) + 1)) != RH_OK) {
+		free(c);
+		return status;
+	}
 	strcpy(c->path, path);
 	quietOn(c);
 	if ((c->file = H5Fopen(path, H5F_ACC_RDONLY, H5P_DEFAULT)) < 0) {
@@ -543,24 +555,35 @@ static rh_status checkFinite(RHState *rh, const char *who, const CubeReader *c, 
 	return RH_OK;
 }
 
+/* a negative microturbulence is an error of the cube (RH 1.5D sets it to 0 without saying so; here it is not changed) */
+static rh_status checkTurbulence(RHState *rh, const char *who, const CubeReader *c, const double *v, int n, int ix, int iy)
+{
+	int k;
+
+	for (k = 0; k < n; k++)
+		if (v[k] < 0.0)
+			return Fail(rh, RH_E_INPUT, who,
+						"velocity_turbulent of the cube %s is negative (%g m s^-1) at x = %d, y = %d, depth point %d: correct the cube (a value of 0 is accepted)",
+						c->path, v[k], ix, iy, k);
+	return RH_OK;
+}
+
 rh_status cubeReadColumn(RHState *rh, CubeReader *c, int cx, int cy, bool_t wantField, CubeColumn *col)
 {
 	const char who[] = "cubeReadColumn";
 	int        ix = cubeIndexX(c, cx), iy = cubeIndexY(c, cy), nz = c->info.nz, nh = c->info.nhydr;
 
 	if (col->z == NULL) {
-		col->nz    = nz;
-		col->nhydr = nh;
-		col->z     = (double *) mallocOrAbort((size_t) nz * sizeof(double));
-		col->T     = (double *) mallocOrAbort((size_t) nz * sizeof(double));
-		col->vz    = (double *) mallocOrAbort((size_t) nz * sizeof(double));
-		col->vturb = (double *) mallocOrAbort((size_t) nz * sizeof(double));
-		col->ne    = (double *) mallocOrAbort((size_t) nz * sizeof(double));
-		col->nH    = (double *) mallocOrAbort((size_t) nh * (size_t) nz * sizeof(double));
-		if (c->info.hasB) {
-			col->Bx = (double *) mallocOrAbort((size_t) nz * sizeof(double));
-			col->By = (double *) mallocOrAbort((size_t) nz * sizeof(double));
-			col->Bz = (double *) mallocOrAbort((size_t) nz * sizeof(double));
+		col->nz      = nz;
+		col->nhydr   = nh;
+		rh_status st = RH_OK;
+
+		if ((st = RH_MALLOC(rh, col->z, nz)) != RH_OK || (st = RH_MALLOC(rh, col->T, nz)) != RH_OK || (st = RH_MALLOC(rh, col->vz, nz)) != RH_OK ||
+			(st = RH_MALLOC(rh, col->vturb, nz)) != RH_OK || (st = RH_MALLOC(rh, col->ne, nz)) != RH_OK ||
+			(st = RH_MALLOC(rh, col->nH, nh * nz)) != RH_OK ||
+			(c->info.hasB && ((st = RH_MALLOC(rh, col->Bx, nz)) != RH_OK || (st = RH_MALLOC(rh, col->By, nz)) != RH_OK || (st = RH_MALLOC(rh, col->Bz, nz)) != RH_OK))) {
+			cubeColumnFree(col);
+			return st;
 		}
 	}
 	if (c->info.zPerColumn) {
@@ -578,6 +601,7 @@ rh_status cubeReadColumn(RHState *rh, CubeReader *c, int cx, int cy, bool_t want
 	if (c->dVt >= 0) {
 		RH_TRY(readLine(rh, who, c, "velocity_turbulent", c->dVt, ix, iy, col->vturb));
 		RH_TRY(checkFinite(rh, who, c, "velocity_turbulent", col->vturb, nz, ix, iy));
+		RH_TRY(checkTurbulence(rh, who, c, col->vturb, nz, ix, iy));
 	} else {
 		memset(col->vturb, 0, (size_t) nz * sizeof(double));
 	}
@@ -625,6 +649,24 @@ rh_status cubeScanMoving(RHState *rh, CubeReader *c, double vmacroTresh, bool_t 
 				*moving = TRUE;
 				return RH_OK;
 			}
+		}
+	return RH_OK;
+}
+
+/* the same refusal for the whole selection, before any work: one pass over velocity_turbulent */
+rh_status cubeScanTurbulence(RHState *rh, CubeReader *c)
+{
+	const char who[] = "cubeScanTurbulence";
+	int        cx, cy, nz = c->info.nz;
+
+	if (c->dVt < 0) return RH_OK;
+	for (cx = 0; cx < c->info.nxSel; cx++)
+		for (cy = 0; cy < c->info.nySel; cy++) {
+			int ix = cubeIndexX(c, cx), iy = cubeIndexY(c, cy);
+
+			RH_TRY(readLine(rh, who, c, "velocity_turbulent", c->dVt, ix, iy, c->vbuf));
+			RH_TRY(checkFinite(rh, who, c, "velocity_turbulent", c->vbuf, nz, ix, iy));
+			RH_TRY(checkTurbulence(rh, who, c, c->vbuf, nz, ix, iy));
 		}
 	return RH_OK;
 }

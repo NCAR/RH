@@ -62,12 +62,14 @@ typedef struct {
 	double **nHrows;
 } ColumnScratch;
 
-static void scratchInit(ColumnScratch *sc, int nz)
+static rh_status scratchInit(RHState *rh, ColumnScratch *sc, int nz)
 {
-	size_t n = (size_t) nz;
+	size_t    n = (size_t) nz;
+	rh_status status;
 
-	sc->nz     = nz;
-	sc->mem    = (double *) mallocOrAbort((5 * n + N_HYDROGEN_MULTI * n + 3 * n) * sizeof(double));
+	memset(sc, 0, sizeof *sc);
+	sc->nz = nz;
+	if ((status = RH_MALLOC(rh, sc->mem, 5 * n + N_HYDROGEN_MULTI * n + 3 * n)) != RH_OK) return status;
 	sc->dscale = sc->mem;
 	sc->ne     = sc->dscale + n;
 	sc->vel    = sc->ne + n;
@@ -76,8 +78,13 @@ static void scratchInit(ColumnScratch *sc, int nz)
 	sc->B      = sc->nH + N_HYDROGEN_MULTI * n;
 	sc->gamma  = sc->B + n;
 	sc->chi    = sc->gamma + n;
-	sc->nHrows = (double **) mallocOrAbort(N_HYDROGEN_MULTI * sizeof(double *));
+	if ((status = RH_MALLOC(rh, sc->nHrows, N_HYDROGEN_MULTI)) != RH_OK) {
+		free(sc->mem);
+		memset(sc, 0, sizeof *sc);
+		return status;
+	}
 	for (int j = 0; j < N_HYDROGEN_MULTI; j++) sc->nHrows[j] = sc->nH + (size_t) j * n;
+	return RH_OK;
 }
 
 static void scratchFree(ColumnScratch *sc)
@@ -430,6 +437,7 @@ rh_status rhRunColumns(RHState *rh, const GeometryProgram *gp)
 	if (L.ci->hasB && !hasField)
 		Warning(rh, ROUTINE, "The cube %s has a magnetic field (has_B = 1), which is ignored: polarization.mode is \"none\"", in->atmos_input);
 	L.polarized = hasField;
+	if ((status = cubeScanTurbulence(rh, L.cube)) != RH_OK) goto done;
 	if ((status = cubeScanMoving(rh, L.cube, rh->model->vmacro_tresh, &moving)) != RH_OK) goto done;
 
 	/* --- The model, once -- ------------------------------------------ */
@@ -447,7 +455,7 @@ rh_status rhRunColumns(RHState *rh, const GeometryProgram *gp)
 	L.cubeName = (base != NULL) ? base + 1 : in->atmos_input;
 	if ((status = columnsFileOpen(rh, path, L.ci, L.cubeName, cubeX(L.cube), cubeY(L.cube), co, L.polarized, &L.file)) != RH_OK) goto done;
 	if ((status = makeColumnState(rh, gp, &L.cs)) != RH_OK) goto discard;
-	scratchInit(&L.sc, L.ci->nz);
+	if ((status = scratchInit(rh, &L.sc, L.ci->nz)) != RH_OK) goto done;
 
 	/* --- The columns: the file is flushed after each, so that a killed run leaves a readable columns.h5.tmp -- */
 

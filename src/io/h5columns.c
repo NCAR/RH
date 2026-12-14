@@ -43,16 +43,24 @@ rh_status columnsFileOpen(RHState *rh, const char *path, const CubeInfo *cube, c
 	const Spectrum *sp    = &rh->model->spectrum;
 	H5OutRecKind    fkind = co->singlePrecision ? H5OUT_REC_F32 : H5OUT_REC_F64;
 	int             nx = cube->nxSel, ny = cube->nySel, k;
-	int            *index;
+	int            *index = NULL;
+	double         *air   = NULL;
 	rh_status       status;
 
 	*result = NULL;
-	f       = (ColumnsFile *) callocOrAbort(1, sizeof(ColumnsFile));
+	if ((status = RH_CALLOC(rh, f, 1)) != RH_OK) return status;
+	if ((status = RH_MALLOC(rh, index, (nx > ny) ? nx : ny)) != RH_OK || (sp->vacuum_to_air && (status = RH_MALLOC(rh, air, sp->Nspect)) != RH_OK)) {
+		free(index);
+		free(f);
+		return status;
+	}
 	snprintf(f->path, sizeof f->path, "%s", path);
 	f->nx      = nx;
 	f->ny      = ny;
 	f->nvalues = (size_t) sp->Nspect * (size_t) rh->model->rays.Nrays;
 	if ((status = h5outOpen(rh, routineName, path, "columns", "columns", &f->out)) != RH_OK) {
+		free(index);
+		free(air);
 		free(f);
 		return status;
 	}
@@ -69,8 +77,6 @@ rh_status columnsFileOpen(RHState *rh, const char *path, const CubeInfo *cube, c
 		h5outDim(f->out, "y", (size_t) ny);
 	h5Lambda(rh, f->out);
 	if (sp->vacuum_to_air) {
-		double *air = (double *) mallocOrAbort((size_t) sp->Nspect * sizeof(double));
-
 		vacuum_to_air(sp->Nspect, sp->lambda, air);
 		h5outF64(f->out, "lambda_air", "lambda", air, "nm", "wavelength in air");
 		free(air);
@@ -80,7 +86,6 @@ rh_status columnsFileOpen(RHState *rh, const char *path, const CubeInfo *cube, c
 	h5outF64(f->out, "rays/mu_z", "ray", rh->model->rays.muz, "1", "direction cosine along z (towards the observer)");
 	h5outF64(f->out, "rays/wmu", "ray", rh->model->rays.wmu, "1", "angle quadrature weight");
 
-	index = (int *) mallocOrAbort((size_t) (nx > ny ? nx : ny) * sizeof(int));
 	for (k = 0; k < nx; k++) index[k] = cube->xStart + k * cube->xStep;
 	h5outI32(f->out, "x_index", "x", index, "1", "index of the column in the x dimension of the cube");
 	for (k = 0; k < ny; k++) index[k] = cube->yStart + k * cube->yStep;

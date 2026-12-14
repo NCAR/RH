@@ -301,6 +301,27 @@ check_against_1d("nhydr1", cube1, None, 0, 1, background="hydrogen_lte = true", 
 cubeB = make_cube("cubeB", field=True)
 check_against_1d("field", cubeB, None, 0, 6, polarization='mode = "full_stokes"', field=True, tol=1e-9, nxs=2, nys=2)
 
+# --- 1b. the default precision: float32 datasets, the values those of the double run cast to float32 -----------
+
+for label, cube_, t_ in (("units", cubeA, 1), ("field", cubeB, 0)):
+    field = label == "field"
+    kw = dict(polarization='mode = "full_stokes"') if field else {}
+    d = setup("single_" + label, toml("columns", "cube.h5", columns="snapshot = %d\nx_end = 2\ny_end = 2" % t_, **kw), cube_)
+    r = run_columns(d)
+    ck.check(r.returncode == EXIT_OK, f"single {label}: the run with the default precision ends with status 0", f"(status {r.returncode})\n{r.tail(10)}")
+    with h5py.File(os.path.join(d, "columns.h5"), "r") as f1, h5py.File(os.path.join(work.join("runs", label), "columns.h5"), "r") as f8:
+        names = ["I"] + (["Q", "U", "V"] if field else [])
+        ck.check(f1.attrs["precision"] in ("single", b"single"), f"single {label}: the root attribute precision is single", "")
+        for nm in names:
+            ck.check(f1[nm].dtype == np.float32 and f8[nm].dtype == np.float64, f"single {label}: {nm} is float32 (f8 run: float64)",
+                     f"({f1[nm].dtype}, {f8[nm].dtype})")
+            ref = f8[nm][:2, :2].astype(np.float32)
+            ck.check(same(f1[nm][()], ref), f"single {label}: {nm} is the float32 cast of the double run, bit for bit", "")
+        for nm in ("status", "error_code", "niter", "x_index", "y_index"):
+            g = f1[nm] if nm in f1 else f1["columns/" + nm]
+            ck.check(g.dtype == np.int32, f"single {label}: {nm} stays int32", str(g.dtype))
+        ck.check(f1["columns/last_change"].dtype == np.float64 and f1["lambda"].dtype == np.float64, f"single {label}: last_change and lambda stay float64", "")
+
 # --- 2. a column that fails ------------------------------------------------------------------------------------
 
 cubeF = make_cube("cubeF", bad=((1, 2),))
@@ -375,6 +396,7 @@ refused("bottom_first", dict(bottom_first=True), message="z")
 refused("no_ne", dict(no_ne=True), message="electron_density")
 refused("nhydr1", dict(nhydr=1), message="hydrogen_lte")
 refused("no_field", message="field", polarization='mode = "full_stokes"')
+refused("neg_vturb", dict(neg_vturb=True), message="velocity_turbulent of the cube")
 refused("boundary", dict(boundary_top=1), message="boundary")
 refused("boundary2", dict(boundary_bottom=0), message="boundary")
 refused("warm", message="warm_start", columns="warm_start = true")

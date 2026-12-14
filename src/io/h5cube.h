@@ -58,6 +58,7 @@ const double *cubeY(const CubeReader *cube);
 /* Whether any selected column of the cube is moving, by the test of the 1-D reader (atmosMoving1D on the
    velocities in km/s, with the threshold vmacroTresh in m/s): one pass over the velocities of the selection */
 RH_NODISCARD rh_status cubeScanMoving(RHState *rh, CubeReader *cube, double vmacroTresh, bool_t *moving);
+RH_NODISCARD rh_status cubeScanTurbulence(RHState *rh, CubeReader *cube);
 
 /* A column of the selection: cx in 0 .. nxSel - 1 and cy in 0 .. nySel - 1 (the position in the selection, not the
    cube index). wantField: read B too (the cube has it). The arrays of col are made by the first call and reused. */

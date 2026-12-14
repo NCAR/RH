@@ -3,7 +3,7 @@
 
 usage: make_column_cube.py OUT.h5 [--src DIR] [--nx 3] [--ny 4] [--nt 2] [--nhydr 6|1] [--field]
                            [--bad X,Y] [--units] [--bottom-first] [--z-per-column] [--no-ne]
-                           [--boundary-top N] [--boundary-bottom N] [--f4]
+                           [--boundary-top N] [--boundary-bottom N] [--f4] [--neg-vturb]
 
 The cube is SI, (nt, nx, ny, nz) with z fastest and the top of the atmosphere at index 0, z decreasing.
 Every column is the FAL-C column with a smooth perturbation of the temperature (a few per cent) and a
@@ -14,7 +14,8 @@ at neighbouring depth points (the "jagged" atmosphere of the solver tests).
 --field adds B_x, B_y, B_z (has_B = 1), --nhydr 1 the total hydrogen density only. --units adds the
 `units` attributes, --bottom-first writes z increasing (a cube that must be refused), --z-per-column
 writes z as (nt, nx, ny, nz), --no-ne leaves out the electron density (must be refused), --f4 writes the
-arrays as float32 (the rest of the data stays double).
+arrays as float32 (the rest of the data stays double), --neg-vturb sets velocity_turbulent of column (0, 1) at depth point 5 to
+-500 m/s (must be refused).
 
 No file of RH 1.5D is used or copied: the data are made here, from the FAL-C file of this repository.
 `write_cube` is the function that the e2e tests import."""
@@ -79,9 +80,11 @@ def column_data(src, nx, ny, nt, bad=(), field=False):
 
 
 def write_cube(path, src, nx=3, ny=4, nt=2, nhydr=6, field=False, bad=(), units=False, bottom_first=False, z_per_column=False,
-               no_ne=False, boundary_top=0, boundary_bottom=1, f4=False):
+               no_ne=False, boundary_top=0, boundary_bottom=1, f4=False, neg_vturb=False):
     import h5py
     d = column_data(src, nx, ny, nt, bad=bad, field=field)
+    if neg_vturb:
+        d["velocity_turbulent"][:, 0, 1, 5] = -500.0           # column (0, 1), depth point 5, every snapshot
     nz = d["z"].size
     flt = np.float32 if f4 else np.float64
     z = d["z"][::-1].copy() if bottom_first else d["z"]
@@ -130,10 +133,11 @@ def main():
     p.add_argument("--boundary-top", type=int, default=0)
     p.add_argument("--boundary-bottom", type=int, default=1)
     p.add_argument("--f4", action="store_true")
+    p.add_argument("--neg-vturb", action="store_true")
     a = p.parse_args()
     bad = (tuple(int(t) for t in a.bad.split(",")),) if a.bad else ()
     write_cube(a.out, a.src, a.nx, a.ny, a.nt, a.nhydr, a.field, bad, a.units, a.bottom_first, a.z_per_column, a.no_ne,
-               a.boundary_top, a.boundary_bottom, a.f4)
+               a.boundary_top, a.boundary_bottom, a.f4, a.neg_vturb)
 
 
 if __name__ == "__main__":
