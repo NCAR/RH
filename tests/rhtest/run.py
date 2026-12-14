@@ -124,7 +124,7 @@ def check_h5(d):
     problem ends the test. Nothing happens without the variable or the modules."""
     if not os.environ.get("RH_H5_CHECK"):
         return
-    for name in ("result.h5", "state.h5", "diagnostics.h5", "rays.h5"):
+    for name in ("result.h5", "state.h5", "diagnostics.h5", "rays.h5", "columns.h5"):
         path = os.path.join(d, name)
         if os.path.isfile(path):
             from . import h5check

@@ -269,6 +269,38 @@ ROWS = [
      "a list of wavelengths", "ray file: chi", "h5"),
     ("rays/<ID>/S", "wave_<ID>, <space>", "f8", "W m^-2 Hz^-1 sr^-1", "source function (scalar: Nspace values, "
      "also with polarization)", "a list of wavelengths", "ray file: S", "h5"),
+    # --- columns.h5 (geometry "columns", Q-89) --------------------------------------
+    ("columns@rh_file", "", "str", "", "kind of file: columns", "always", "", "h5"),
+    ("columns@rh_schema", "", "str", "", "schema version, major.minor", "always", "", "h5"),
+    ("columns@rh_version", "", "str", "", "RH_GIT_DESCRIBE of the build that wrote the file", "always", "", "h5"),
+    ("columns@geometry", "", "str", "", "geometry: columns", "always", "", "h5"),
+    ("columns@cube", "", "str", "", "name of the atmosphere cube (as configured)", "always", "", "h5"),
+    ("columns@snapshot", "", "i4", "1", "index of the snapshot of the cube (columns.snapshot)", "always", "", "h5"),
+    ("columns@snapshot_number", "", "i4", "1", "number of the snapshot (the cube's snapshot_number; the index if it has none)", "always", "", "h5"),
+    ("columns@nx_cube", "", "i4", "1", "size of the cube in x", "always", "", "h5"),
+    ("columns@ny_cube", "", "i4", "1", "size of the cube in y", "always", "", "h5"),
+    ("columns@precision", "", "str", "", "precision of the arrays I, Q, U, V: single or double", "always", "", "h5"),
+    ("columns@gravity_log10_cgs", "", "f8", "1", "log10 of the surface gravity in cm s^-2 (columns.gravity)", "always", "", "h5"),
+    ("columns@complete", "", "b", "", "1 when every selected column was visited (a stop leaves 0)", "always", "", "h5"),
+    ("columns/lambda", "lambda", "f8", "nm", "wavelength in vacuum", "always", "", "h5"),
+    ("columns/lambda_air", "lambda", "f8", "nm", "wavelength in air", "`vacuum_to_air`", "", "h5"),
+    ("columns/x", "x", "f8", "m", "x coordinate of the selected columns (from the cube)", "always", "", "h5"),
+    ("columns/y", "y", "f8", "m", "y coordinate of the selected columns (from the cube)", "always", "", "h5"),
+    ("columns/x_index", "x", "i4", "1", "index of the column in the x dimension of the cube", "always", "", "h5"),
+    ("columns/y_index", "y", "i4", "1", "index of the column in the y dimension of the cube", "always", "", "h5"),
+    ("columns/rays/mu_z", "ray", "f8", "1", "direction cosine along z (towards the observer)", "always", "", "h5"),
+    ("columns/rays/wmu", "ray", "f8", "1", "angle quadrature weight", "always", "", "h5"),
+    ("columns/I", "x, y, lambda, ray", "f4/f8", "W m^-2 Hz^-1 sr^-1", "emergent intensity (NaN: column failed, stopped or not run)",
+     "always", "", "h5"),
+    ("columns/Q", "x, y, lambda, ray", "f4/f8", "W m^-2 Hz^-1 sr^-1", "Stokes Q", "`polarization.mode` other than none", "", "h5"),
+    ("columns/U", "x, y, lambda, ray", "f4/f8", "W m^-2 Hz^-1 sr^-1", "Stokes U", "`polarization.mode` other than none", "", "h5"),
+    ("columns/V", "x, y, lambda, ray", "f4/f8", "W m^-2 Hz^-1 sr^-1", "Stokes V", "`polarization.mode` other than none", "", "h5"),
+    ("columns/columns/status", "x, y", "i4", "1", "0 not run, 1 converged, 2 iteration limit, 3 failed, 4 stopped", "always", "", "h5"),
+    ("columns/columns/error_code", "x, y", "i4", "1", "rh_status of a failed column (0: none)", "always", "", "h5"),
+    ("columns/columns/niter", "x, y", "i4", "1", "iterations of the solve (-1: none)", "always", "", "h5"),
+    ("columns/columns/last_change", "x, y", "f8", "1", "largest relative change of the populations in the last iteration", "always", "", "h5"),
+    ("columns/columns/seconds", "x, y", "f8", "s", "wall time of the column", "always", "", "h5"),
+    ("columns/columns/message", "x, y, strlen_256", "str", "", "message of a failed or stopped column (one line, 255 characters at most, characters along strlen_256)", "always", "", "h5"),
 ]
 
 # The structure of an atom, as the atom file and metals.out write it: the same
@@ -365,7 +397,7 @@ def markdown(file):
 
 
 if __name__ == "__main__":
-    for f in ("result", "state", "diagnostics", "rays", "xdr"):
+    for f in ("result", "state", "diagnostics", "rays", "columns", "xdr"):
         print("<!-- schema:%s:begin -->" % f)
         print(markdown(f))
         print("<!-- schema:%s:end -->" % f)

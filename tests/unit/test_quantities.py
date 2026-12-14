@@ -496,7 +496,7 @@ class Schema(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)), "duplicate keys")
         for r in schema.ROWS:
             self.assertEqual(len(r), 8, r[0])
-            self.assertIn(r[2], ("f8", "i4", "b", "str"), r[0])
+            self.assertIn(r[2], ("f8", "f4/f8", "i4", "b", "str"), r[0])
             self.assertIn(r[7], ("both", "xdr", "h5"), r[0])
             self.assertTrue(r[3] != "" or r[2] in ("str", "b"), "units missing: " + r[0])
             self.assertTrue(r[4], "long name missing: " + r[0])
@@ -505,7 +505,7 @@ class Schema(unittest.TestCase):
         path = os.path.join(os.path.dirname(TESTS), "docs", "OUTPUT.md")
         with open(path) as f:
             text = f.read()
-        for f in ("result", "state", "diagnostics", "rays", "xdr"):
+        for f in ("result", "state", "diagnostics", "rays", "columns", "xdr"):
             begin, end = "<!-- schema:%s:begin -->\n" % f, "\n<!-- schema:%s:end -->" % f
             self.assertIn(begin, text)
             body = text.split(begin, 1)[1].split(end, 1)[0]
