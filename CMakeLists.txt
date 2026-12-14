@@ -512,6 +512,37 @@ foreach(g 1d 2d 3d)
   set_tests_properties(geom${g}_no_files PROPERTIES LABELS unit)
 endforeach()
 
+# --- Tests of the public API (Q-87 b) -----------------------------------------
+# tests/api/api_test.c is a client of <rh/rh.h> only: it is compiled with -I include
+# and nothing else of the tree (LINK_ONLY brings the libraries but none of their
+# include directories), and linked with the static library; a src/ header would not
+# be found. One program, one ctest test per argument.
+add_executable(api_test tests/api/api_test.c)
+target_include_directories(api_test PRIVATE ${PROJECT_SOURCE_DIR}/include)
+target_link_libraries(api_test PRIVATE rh_options $<LINK_ONLY:rh_api>)
+set(api_tests
+  status_names good_descriptor
+  bad_size bad_ndep_one bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
+  bad_scale_unknown bad_scale_zero bad_depth_null bad_depth_repeated bad_depth_decreasing
+  bad_depth_negative bad_depth_nan bad_height_increasing bad_gravity_zero bad_gravity_nan
+  bad_T_null bad_T_zero bad_T_negative bad_T_nan bad_T_inf bad_ne_negative bad_ne_inf bad_vel_nan
+  bad_vturb_negative bad_nH_negative bad_nH_nan bad_nH_missing_tau bad_field_partial
+  bad_field_two_of_three bad_field_B_negative bad_field_nan bad_itop_zero_size
+  bad_itop_sizes_without_data bad_itop_negative
+  opt_unknown_key opt_bad_literal opt_null_args opt_load_invalid opt_set_replaces opt_refused_stores
+  opt_refused_output opt_refused_other opt_bad_enum opt_missing_files tables_missing_file
+  args_env args_model args_solver
+  state_init_without_atmos state_solve_without_atmos state_solve_without_init
+  state_synthesize_without_init state_second_solve state_warm_without_kept state_views
+  state_itop_size state_moving_atmosphere state_polarized_atmosphere
+  interleaved warm log_stop)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
+foreach(t ${api_tests})
+  add_test(NAME api_${t} COMMAND api_test ${t} ${PROJECT_SOURCE_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
+  set_tests_properties(api_${t} PROPERTIES LABELS api TIMEOUT 300)
+endforeach()
+
 # --- End-to-end tests ---------------------------------------------------------
 # Whole runs of the programs on problems with exact properties (label
 # "e2e"); the scripts need only a Python 3 interpreter.
@@ -559,6 +590,7 @@ if(Python3_Interpreter_FOUND)
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(jgas_buffer jgas_buffer --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   rh_add_e2e(shared_model shared_model --sharedmodel $<TARGET_FILE:rhf1d_sharedmodel>)
+  rh_add_e2e(api_vs_rh api_vs_rh --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(state_restart state_restart --rh $<TARGET_FILE:rh_main>)
