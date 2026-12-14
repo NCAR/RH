@@ -65,10 +65,8 @@ rh_status initJgasLocks(RHState *rh)
 {
 	int nspect;
 
-	rh->solver->radiation.Jgas_lock =
-		(pthread_mutex_t *) malloc(rh->model->spectrum.Nspect * sizeof(pthread_mutex_t));
-	if (rh->solver->radiation.Jgas_lock == NULL)
-		return Fail(rh, RH_E_NOMEM, "initJgasLocks", "Out of memory");
+	rh->solver->radiation.Jgas_lock = NULL;
+	RH_TRY(RH_MALLOC(rh, rh->solver->radiation.Jgas_lock, rh->model->spectrum.Nspect));
 	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
 		pthread_mutex_init(&rh->solver->radiation.Jgas_lock[nspect], NULL);
 	return RH_OK;
@@ -148,7 +146,7 @@ rh_status initJgasRows(RHState *rh, const char *isPRD)
 			rh->solver->radiation.PRDrow[nspect] = reach[nspect] ? Nrows++ : -2;
 	}
 	free(reach);
-	if (Nrows > 0) rh->solver->radiation.Jgas_fixed = matrix_double(rh, Nrows, rh->atmos->Nspace);
+	if (Nrows > 0) RH_TRY(allocMatrixDouble(rh, Nrows, rh->atmos->Nspace, &rh->solver->radiation.Jgas_fixed));
 	rh->solver->radiation.NJgasFixed = Nrows;
 	return RH_OK;
 }
@@ -353,15 +351,15 @@ rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, do
 
 		free(jgas_buf);
 		free(jgas_used);
-		jgas_buf  = (double *) malloc((size_t) rows * space * sizeof(double));
+		jgas_buf      = NULL;
+		jgas_used     = NULL;
+		jgas_bufrows  = 0;
+		jgas_bufspace = 0;
+		RH_TRY(RH_MALLOC(rh, jgas_buf, (size_t) rows * space));
 		jgas_used = (char *) malloc(rows);
-		if (jgas_buf == NULL || jgas_used == NULL) {
+		if (jgas_used == NULL) {
 			free(jgas_buf);
-			free(jgas_used);
-			jgas_buf      = NULL;
-			jgas_used     = NULL;
-			jgas_bufrows  = 0;
-			jgas_bufspace = 0;
+			jgas_buf = NULL;
 			return Fail(rh, RH_E_NOMEM, "addJgasRay", "Out of memory");
 		}
 		jgas_bufrows  = rows;

@@ -37,6 +37,7 @@
 	   where andersonApply extrapolated. Elsewhere it returns g_k
 	   unchanged, and the caller should copy G's value itself. --      -------------- */
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -68,26 +69,40 @@ Anderson *andersonInit(long N, int m)
 	a->Npairs = 0;
 	a->newest = 0;
 
-	a->u     = (double **) mallocOrAbort((a->m + 1) * sizeof(double *));
-	a->g     = (double **) mallocOrAbort((a->m + 1) * sizeof(double *));
-	a->valid = (unsigned char **) mallocOrAbort((a->m + 1) * sizeof(unsigned char *));
+	/* --- The pointer arrays are zeroed: a vector of N values that
+		   cannot be made (Q-103) gives NULL (errno = ENOMEM) after
+		   andersonFree of what there is; the caller reports -- ----- */
+
+	a->u     = (double **) callocOrAbort(a->m + 1, sizeof(double *));
+	a->g     = (double **) callocOrAbort(a->m + 1, sizeof(double *));
+	a->valid = (unsigned char **) callocOrAbort(a->m + 1, sizeof(unsigned char *));
 	for (j = 0; j <= a->m; j++) {
-		a->u[j]     = (double *) mallocOrAbort(N * sizeof(double));
-		a->g[j]     = (double *) mallocOrAbort(N * sizeof(double));
-		a->valid[j] = (unsigned char *) mallocOrAbort(N);
+		a->u[j]     = (double *) mallocOrNull(N * sizeof(double), "andersonInit", "a->u[j]");
+		a->g[j]     = (double *) mallocOrNull(N * sizeof(double), "andersonInit", "a->g[j]");
+		a->valid[j] = (unsigned char *) mallocOrNull(N, "andersonInit", "a->valid[j]");
+		if ((a->u[j] == NULL || a->g[j] == NULL || a->valid[j] == NULL) && N > 0) goto nomem;
 	}
-	a->mask = (unsigned char *) callocOrAbort(N, 1);
+	a->mask = (unsigned char *) callocOrNull(N, 1, "andersonInit", "a->mask");
+	if (a->mask == NULL && N > 0) goto nomem;
 	if (a->m > 0) {
-		a->A = (double **) mallocOrAbort(a->m * sizeof(double *));
-		for (j = 0; j < a->m; j++)
-			a->A[j] = (double *) mallocOrAbort(N * sizeof(double));
+		a->A = (double **) callocOrAbort(a->m, sizeof(double *));
+		for (j = 0; j < a->m; j++) {
+			a->A[j] = (double *) mallocOrNull(N * sizeof(double), "andersonInit", "a->A[j]");
+			if (a->A[j] == NULL && N > 0) goto nomem;
+		}
 		a->R    = (double *) callocOrAbort(a->m * a->m, sizeof(double));
 		a->Rinv = (double *) callocOrAbort(a->m * a->m, sizeof(double));
 		a->r    = (double *) callocOrAbort(a->m, sizeof(double));
 	}
-	a->b = (double *) mallocOrAbort(N * sizeof(double));
+	a->b = (double *) mallocOrNull(N * sizeof(double), "andersonInit", "a->b");
+	if (a->b == NULL && N > 0) goto nomem;
 
 	return a;
+
+nomem:
+	andersonFree(a);
+	errno = ENOMEM;
+	return NULL;
 }
 /* ------- end ---------------------------- andersonInit.c ---------- */
 
@@ -107,7 +122,8 @@ void andersonFree(Anderson *a)
 	free(a->g);
 	free(a->valid);
 	free(a->mask);
-	for (j = 0; j < a->m; j++) free(a->A[j]);
+	if (a->A != NULL)
+		for (j = 0; j < a->m; j++) free(a->A[j]);
 	free(a->A);
 	free(a->R);
 	free(a->Rinv);

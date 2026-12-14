@@ -733,12 +733,11 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 		   old code held (one direction at a time), the same order as
 		   the line's per-ray profiles --                 -------------- */
 
-	job.Iall = (double *) malloc((size_t) job.Ndir * PRDline->Nlambda * rh->atmos->Nspace *
-								 sizeof(double));
-	Irow     = (double *) malloc(rh->atmos->Nspace * sizeof(double));
-	if (job.Iall == NULL || Irow == NULL) {
+	job.Iall = NULL;
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.Iall, (size_t) job.Ndir * PRDline->Nlambda * rh->atmos->Nspace));
+	Irow = (double *) malloc(rh->atmos->Nspace * sizeof(double));
+	if (Irow == NULL) {
 		result = Fail(rh, RH_E_NOMEM, routineName, "Out of memory");
-		free(Irow);
 		goto cleanup;
 	}
 	for (d = 0; d < job.Ndir; d++)

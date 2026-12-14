@@ -226,11 +226,8 @@ rh_status initPRDhTables(RHState *rh)
 		   (wavelength, ray, direction, location) contributes to, as a
 		   running sum in spectrum.nc, then the points and weights -- */
 
-	Nlamuk                   = 2L * rh->model->rays.Nrays * rh->model->spectrum.Nspect * rh->atmos->Nspace;
-	rh->solver->radiation.nc = (long *) malloc(Nlamuk * sizeof(long));
-	if (rh->solver->radiation.nc == NULL) {
-		return Fail(rh, RH_E_NOMEM, routineName, "Unable to allocate the hybrid PRD interpolation table (%ld points)", Nlamuk);
-	}
+	Nlamuk = 2L * rh->model->rays.Nrays * rh->model->spectrum.Nspect * rh->atmos->Nspace;
+	RH_TRY(RH_MALLOC(rh, rh->solver->radiation.nc, Nlamuk)); /* the hybrid PRD interpolation table */
 	Ncoef = 0;
 	for (la = 0; la < rh->model->spectrum.Nspect; la++) {
 		for (mu = 0; mu < rh->model->rays.Nrays; mu++) {

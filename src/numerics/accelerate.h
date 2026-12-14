@@ -26,8 +26,8 @@ RH_NODISCARD rh_status Accelerate(RHState *rh, struct Ng *Ngs, double *solution,
 								  bool_t *accelerated);
 void                   NgFree(RHState *rh, struct Ng *Ngs);
 void                   NgFreeClear(RHState *rh, struct Ng **Ngs); /* NULL-safe, leaves NULL */
-struct Ng             *NgInit(RHState *rh, int N, int Ndelay, int Norder, int Nperiod,
-							  double *solution);
+RH_NODISCARD rh_status NgInit(RHState *rh, int N, int Ndelay, int Norder, int Nperiod,
+							  double *solution, struct Ng **out); /* *out is NULL on a failure (Q-103) */
 double                 MaxChange(RHState *rh, struct Ng *Ngs, char *text, bool_t quiet);
 const char            *NgStatus(const struct Ng *Ngs, bool_t accel, char *buf, size_t size);
 

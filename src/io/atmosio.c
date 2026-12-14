@@ -533,9 +533,10 @@ rh_status parseBoundary1D(RHState *rh, int Nspect, int Nrays, BoundaryData *bd)
 {
 	const char routineName[] = "getBoundary";
 
-	bool_t result = TRUE;
-	FILE  *fp_Itop;
-	XDR    xdrs;
+	bool_t    result = TRUE;
+	FILE     *fp_Itop;
+	XDR       xdrs;
+	rh_status status;
 
 	memset(bd, 0, sizeof(*bd));
 
@@ -544,7 +545,10 @@ rh_status parseBoundary1D(RHState *rh, int Nspect, int Nrays, BoundaryData *bd)
 	if ((fp_Itop = fopen(rh->options->input.Itop, "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->options->input.Itop);
 	}
-	bd->Itop = matrix_double(rh, Nspect, Nrays);
+	if ((status = allocMatrixDouble(rh, Nspect, Nrays, &bd->Itop)) != RH_OK) {
+		fclose(fp_Itop);
+		return status;
+	}
 	xdrstdio_create(&xdrs, fp_Itop, XDR_DECODE);
 
 	result &= xdr_vector(&xdrs, (char *) bd->Itop[0],

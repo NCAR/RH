@@ -95,9 +95,9 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 				}
 				Nlamu = (int) NlamuL;
 
-				lineState(rh, line)->Ng_prd = NgInit(rh, Nlamu, rh->options->input.PRD_Ngdelay,
-													 rh->options->input.PRD_Ngorder, rh->options->input.PRD_Ngperiod,
-													 lineState(rh, line)->rho_prd[0]);
+				RH_TRY(NgInit(rh, Nlamu, rh->options->input.PRD_Ngdelay,
+							  rh->options->input.PRD_Ngorder, rh->options->input.PRD_Ngperiod,
+							  lineState(rh, line)->rho_prd[0], &lineState(rh, line)->Ng_prd));
 			}
 		}
 	}

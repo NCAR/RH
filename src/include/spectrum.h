@@ -123,10 +123,10 @@ bool_t containsBoundBound(RHState *rh, ActiveSet *as);
 bool_t containsPRDline(RHState *rh, ActiveSet *as);
 bool_t containsActive(RHState *rh, ActiveSet *as);
 
-void init_as(ActiveSet *as);
-void alloc_as(RHState *rh, int nspect, bool_t crosscoupling);
-void free_as(RHState *rh, int nspect, bool_t crosscoupling);
-void freeOpacityPool(RHState *rh);
+void                   init_as(ActiveSet *as);
+RH_NODISCARD rh_status alloc_as(RHState *rh, int nspect, bool_t crosscoupling);
+void                   free_as(RHState *rh, int nspect, bool_t crosscoupling);
+void                   freeOpacityPool(RHState *rh);
 
 /* --- The opacity buffers of alloc_as, pooled per thread slot (see
 	   opacity.c), its part of the solver (rh->solver->opacity, Q-46) -- ------ */

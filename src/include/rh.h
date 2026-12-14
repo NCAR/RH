@@ -146,6 +146,22 @@ double               **matrix_double(RHState *rh, int Nrow, int Ncol);
 float                **matrix_float(RHState *rh, int Nrow, int Ncol);
 RH_NODISCARD rh_status allocMatrixDouble(RHState *rh, int Nrow, int Ncol, double ***matrix);
 RH_NODISCARD rh_status allocMatrixInt(RHState *rh, int Nrow, int Ncol, int ***matrix);
+RH_NODISCARD rh_status allocMatrixFloat(RHState *rh, int Nrow, int Ncol, float ***matrix);
+
+/* --- Problem-sized allocations that return RH_E_NOMEM (Q-103,
+	   alloc.c). out is the address of the pointer (passed as void *);
+	   the size is n x size bytes, checked for overflow; the failure is
+	   recorded with the routine, what and the byte count. malloc and
+	   calloc leave *out NULL; realloc leaves it as it was. The macros
+	   take the pointer itself and use sizeof of what it points to. */
+
+RH_NODISCARD rh_status allocOrNomem(RHState *rh, void *out, size_t n, size_t size, const char *routineName, const char *what);
+RH_NODISCARD rh_status callocOrNomem(RHState *rh, void *out, size_t n, size_t size, const char *routineName, const char *what);
+RH_NODISCARD rh_status reallocOrNomem(RHState *rh, void *out, size_t n, size_t size, const char *routineName, const char *what);
+
+#define RH_MALLOC(rh, ptr, n)  allocOrNomem((rh), &(ptr), (size_t) (n), sizeof(*(ptr)), __func__, #ptr)
+#define RH_CALLOC(rh, ptr, n)  callocOrNomem((rh), &(ptr), (size_t) (n), sizeof(*(ptr)), __func__, #ptr)
+#define RH_REALLOC(rh, ptr, n) reallocOrNomem((rh), &(ptr), (size_t) (n), sizeof(*(ptr)), __func__, #ptr)
 void                   freeMatrix(RHState *rh, void **Matrix);
 void                   freeMatrixClear(RHState *rh, void ***matrix); /* NULL-safe, leaves NULL */
 RH_NODISCARD rh_status SolveLinearEq(RHState *rh, int N, double **A, double *b,

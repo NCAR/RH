@@ -35,6 +35,7 @@ option(RH_NATIVE "Tune for the build machine's CPU" OFF)
 option(RH_WARNINGS "Compile with -Wall -Wextra" OFF)
 option(RH_WERROR "Treat compiler warnings as errors" OFF)
 option(RH_BUILD_TOOLS "Build the atomic-data tools in tools/" ON)
+option(RH_ALLOC_FAULTS "Fault injection in the allocation helpers (RH_ALLOC_FAIL_AT, RH_ALLOC_COUNT; tests only: turn it off for a release)" ON)
 set(RH_SANITIZE "" CACHE STRING
     "Comma-separated sanitizers, e.g. address or address,undefined")
 
@@ -101,6 +102,10 @@ if(RH_WARNINGS)
 endif()
 if(RH_WERROR)
   target_compile_options(rh_options INTERFACE -Werror)
+endif()
+
+if(RH_ALLOC_FAULTS)
+  target_compile_definitions(rh_options INTERFACE RH_ALLOC_FAULTS)
 endif()
 
 if(RH_SANITIZE)
@@ -681,6 +686,9 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(jgas_buffer jgas_buffer --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   rh_add_e2e(shared_model shared_model --sharedmodel $<TARGET_FILE:rhf1d_sharedmodel>)
   rh_add_e2e(api_vs_rh api_vs_rh --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
+  if(RH_ALLOC_FAULTS)
+    rh_add_e2e(alloc_nomem alloc_nomem --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
+  endif()
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(state_restart state_restart --rh $<TARGET_FILE:rh_main>)

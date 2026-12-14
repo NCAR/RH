@@ -145,7 +145,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 	/* --- Retrieve active set as of transitions at wavelength nspect - */
 
 	as = &rh->model->spectrum.as[nspect];
-	alloc_as(rh, nspect, eval_operator);
+	RH_TRY(alloc_as(rh, nspect, eval_operator));
 	ab = &rh->solver->opacity.buf[nspect];
 
 	/* --- Check whether current active set includes a bound-bound

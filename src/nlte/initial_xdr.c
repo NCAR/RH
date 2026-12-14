@@ -24,6 +24,7 @@
 
 	   --                                              -------------- */
 
+#include <errno.h>
 #include <fcntl.h>
 #include <math.h>
 #include <stdlib.h>
@@ -95,6 +96,17 @@ static void freeSolveArrays(RHState *rh)
 	freeMatrixClear(rh, (void ***) &rh->solver->radiation.Stokes_U);
 	freeMatrixClear(rh, (void ***) &rh->solver->radiation.Stokes_V);
 	freeJgasLocks(rh);
+
+	/* --- The rate matrices of the active atoms and molecules (Q-103):
+		   made below for every solve, and not freed by the solvers when
+		   an earlier rhInit failed or was repeated -- ---------------- */
+
+	if (rh->solver->species.atoms != NULL) {
+		register int n;
+
+		for (n = 0; n < rh->model->Nactiveatom; n++) freeMatrixClear(rh, (void ***) &atomState(rh, rh->model->activeatoms[n])->Gamma);
+		for (n = 0; n < rh->model->Nactivemol; n++) freeMatrixClear(rh, (void ***) &moleculeState(rh, rh->model->activemols[n])->Gamma);
+	}
 }
 
 static rh_status freshSolve(RHState *rh, bool_t warm)
@@ -232,14 +244,14 @@ static int prdRows(RHState *rh, const AtomicLine *line)
 	return (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP) ? 2 * rh->model->rays.Nrays * line->Nlambda : line->Nlambda;
 }
 
-static void captureOne(RHState *rh, double ***b, double **n, double **nstar, int Nlevel, int Nspace)
+static rh_status captureOne(RHState *rh, double ***b, double **n, double **nstar, int Nlevel, int Nspace)
 {
 	register int i, k;
 
 	double bik;
 
-	if (*b != NULL) freeMatrix(rh, (void **) *b);
-	*b = matrix_double(rh, Nlevel, Nspace);
+	freeMatrixClear(rh, (void ***) b);
+	RH_TRY(allocMatrixDouble(rh, Nlevel, Nspace, b));
 	for (i = 0; i < Nlevel; i++) {
 		for (k = 0; k < Nspace; k++) {
 			bik = (nstar[i][k] > 0.0) ? n[i][k] / nstar[i][k] : 1.0;
@@ -247,6 +259,7 @@ static void captureOne(RHState *rh, double ***b, double **n, double **nstar, int
 			(*b)[i][k] = bik;
 		}
 	}
+	return RH_OK;
 }
 
 void warmFreeAtom(RHState *rh, AtomState *ast, int Nline)
@@ -278,11 +291,14 @@ void warmRelease(RHState *rh)
 	rh->solver->warm.Nspace   = 0;
 }
 
-void warmCapture(RHState *rh)
+rh_status warmCapture(RHState *rh)
 {
 	register int nact, kr;
 
-	int Nspace = rh->atmos->Nspace;
+	int       Nspace = rh->atmos->Nspace;
+	rh_status status = RH_OK;
+
+	rh->solver->warm.captured = FALSE; /* complete or not at all (Q-103: a failure drops what was kept) */
 
 	/* --- The departure coefficients b = n/nstar of the last solve, of
 		   the ACTIVE atoms and molecules (a passive atom's n aliases nstar,
@@ -293,7 +309,7 @@ void warmCapture(RHState *rh)
 		const Atom *atom = rh->model->activeatoms[nact];
 		AtomState  *ast  = atomState(rh, atom);
 
-		captureOne(rh, &ast->b_warm, ast->n, ast->nstar, atom->Nlevel, Nspace);
+		RH_TRY_GOTO(status, failed, captureOne(rh, &ast->b_warm, ast->n, ast->nstar, atom->Nlevel, Nspace));
 		if (ast->rho_warm != NULL) {
 			for (kr = 0; kr < atom->Nline; kr++)
 				if (ast->rho_warm[kr] != NULL) freeMatrix(rh, (void **) ast->rho_warm[kr]);
@@ -306,7 +322,7 @@ void warmCapture(RHState *rh)
 			int               rows = prdRows(rh, line);
 
 			if (!line->PRD || ls->rho_prd == NULL) continue;
-			ast->rho_warm[kr] = matrix_double(rh, rows, Nspace);
+			RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, rows, Nspace, &ast->rho_warm[kr]));
 			memcpy(ast->rho_warm[kr][0], ls->rho_prd[0], (size_t) rows * (size_t) Nspace * sizeof(double));
 		}
 	}
@@ -314,10 +330,15 @@ void warmCapture(RHState *rh)
 		const Molecule *mol = rh->model->activemols[nact];
 		MoleculeState  *mst = moleculeState(rh, mol);
 
-		captureOne(rh, &mst->b_warm, mst->nv, mst->nvstar, mol->Nv, Nspace);
+		RH_TRY_GOTO(status, failed, captureOne(rh, &mst->b_warm, mst->nv, mst->nvstar, mol->Nv, Nspace));
 	}
 	rh->solver->warm.captured = TRUE;
 	rh->solver->warm.Nspace   = Nspace;
+	return RH_OK;
+
+failed:
+	warmRelease(rh);
+	return status;
 }
 /* ------- end ---------------------------- warmCapture.c ----------- */
 
@@ -569,9 +590,14 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 							  " (restart.imu_file)");
 				goto failed;
 			}
+			errno = 0;
 			if (!ist->ops->open(rh, ist, imuFile, mode, Nrows, rh->atmos->Nspace)) {
-				status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
-							  (rh->solver->radiation.updateJ) ? "update" : "input", imuFile, permission);
+				if (errno == ENOMEM) /* the memory store: no room for the rows (Q-103) */
+					status = Fail(rh, RH_E_NOMEM, routineName, "Imu rows in memory: %zu bytes (%ld rows of %d depth points)",
+								  (size_t) Nrows * rh->atmos->Nspace * sizeof(double), Nrows, rh->atmos->Nspace);
+				else
+					status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
+								  (rh->solver->radiation.updateJ) ? "update" : "input", imuFile, permission);
 				goto failed;
 			}
 		}

@@ -147,7 +147,7 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 
 		Message(rh, "Processing n = %4d, lambda = %9.3f [nm]\n", la, rh->model->spectrum.lambda[la]);
 
-		alloc_as(rh, la, crosscoupling = FALSE);
+		RH_TRY_GOTO(status, done, alloc_as(rh, la, crosscoupling = FALSE));
 		ab = &rh->solver->opacity.buf[la];
 		RH_TRY_GOTO(status, done, Opacity(rh, la, 0, to_obs = TRUE, initialize = TRUE));
 		RH_TRY_GOTO(status, done, readBackground(rh, la, 0, to_obs = TRUE));

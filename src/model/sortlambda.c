@@ -223,7 +223,7 @@ rh_status SortLambda(RHState *rh)
 
 	rh->model->spectrum.lambda = (double *) reallocOrAbort(rh->model->spectrum.lambda,
 														   rh->model->spectrum.Nspect * sizeof(double));
-	rh->model->spectrum.as     = (ActiveSet *) callocOrAbort(rh->model->spectrum.Nspect, sizeof(ActiveSet));
+	RH_TRY(RH_CALLOC(rh, rh->model->spectrum.as, rh->model->spectrum.Nspect)); /* all that the function holds belongs to the model */
 
 	/* --- Go through each established wavelength and gather active
 		   transitions --                                -------------- */

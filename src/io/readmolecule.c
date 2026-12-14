@@ -136,8 +136,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 		if (molecule->mrt == NULL) {
 			molecule->mrt = list->mrt;
 		} else {
-			molecule->mrt = (MolecularLine *) reallocOrAbort(molecule->mrt,
-															 (molecule->Nrt + list->N) * sizeof(MolecularLine));
+			RH_TRY_GOTO(result, failed, RH_REALLOC(rh, molecule->mrt, (size_t) molecule->Nrt + list->N));
 			memcpy(molecule->mrt + molecule->Nrt, list->mrt, list->N * sizeof(MolecularLine));
 			free(list->mrt);
 		}

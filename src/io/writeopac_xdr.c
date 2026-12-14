@@ -77,7 +77,7 @@ static rh_status opacityPass(RHState *rh, OpacitySink sink, void *ctx, int *as_r
 		if (containsActive(rh, as)) {
 			bool_t boundbound, PRD_angle_dep, polarized;
 
-			if (sink != NULL) alloc_as(rh, nspect, crosscoupling = FALSE);
+			if (sink != NULL) RH_TRY(alloc_as(rh, nspect, crosscoupling = FALSE));
 			ab = &rh->solver->opacity.buf[nspect];
 
 			/* --- Check whether current active set includes a bound-bound

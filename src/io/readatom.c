@@ -496,7 +496,10 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 
 	if (atom->active) {
 		atomState(rh, atom)->n = matrix_double(rh, atom->Nlevel, Nspace);
-		atomState(rh, atom)->C = matrix_double(rh, SQ(atom->Nlevel), Nspace);
+		if ((status = allocMatrixDouble(rh, SQ(atom->Nlevel), Nspace, &atomState(rh, atom)->C)) != RH_OK) {
+			freeAtomAtmosArrays(rh, atom); /* so that a retry makes them again */
+			return status;
+		}
 
 		/* --- Up- and downward radiative rates, with per-thread
 			   accumulators for the shared addtoRates() (no lock), in the
