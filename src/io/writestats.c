@@ -93,7 +93,7 @@ void rhWriteStats(RHState *rh, const char *path)
 	bool_t              ok;
 
 	if ((fp = fopen(path, "w")) == NULL) {
-		Warning(rh, "rhWriteStats", "Unable to open %s: %s", path, strerror(errno));
+		Warning(rh, "rhWriteStats", "Unable to open %s: %s", path, RH_STRERROR(errno));
 		return;
 	}
 	runTimes(rh, &t);

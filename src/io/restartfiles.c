@@ -56,7 +56,7 @@ static rh_status readRecords(RHState *rh, int fd, double **J)
 		offset = (off_t) (recordsize * nspect);
 		if (preadFull(fd, J[nspect], recordsize, offset) != recordsize)
 			return Fail(rh, RH_E_DATA, "rhReadRestart", "Error reading file: offset = %lld, recordsize = %zu (%s)",
-						(long long) offset, recordsize, strerror(errno));
+						(long long) offset, recordsize, RH_STRERROR(errno));
 	}
 	return RH_OK;
 }
@@ -246,7 +246,7 @@ static rh_status readImuRestart(RHState *rh)
 					rh->options->input.ImuRestartFile);
 	if (fstat(fd, &st) != 0) {
 		status = Fail(rh, RH_E_DATA, routineName, "Error reading file: cannot get the size of %s (%s)",
-					  rh->options->input.ImuRestartFile, strerror(errno));
+					  rh->options->input.ImuRestartFile, RH_STRERROR(errno));
 		goto done;
 	}
 	RH_TRY_GOTO(status, done, rhImuFileBase(rh, routineName, rh->options->input.ImuRestartFile, fd, -1, rh->atmos->Nspace, &base));
@@ -269,7 +269,7 @@ static rh_status readImuRestart(RHState *rh)
 	for (row = 0; row < Nrows; row++) {
 		if (preadFull(fd, buffer, recordsize, base + (off_t) ((size_t) row * recordsize)) != recordsize) {
 			status = Fail(rh, RH_E_DATA, routineName, "Error reading file: offset = %lld, recordsize = %zu (%s)",
-						  (long long) row * (long long) recordsize, recordsize, strerror(errno));
+						  (long long) row * (long long) recordsize, recordsize, RH_STRERROR(errno));
 			break;
 		}
 		if (!ist->ops->put(ist, row, buffer)) {

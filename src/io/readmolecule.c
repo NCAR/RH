@@ -782,7 +782,7 @@ failed:
 
 int countTokens(char *line, char *separator)
 {
-	char *string, *token;
+	char *string, *token, *saveptr;
 	int   count = 0;
 
 	/* --- Count the number of tokens separated by separator in line -- */
@@ -790,10 +790,10 @@ int countTokens(char *line, char *separator)
 	string = (char *) mallocOrAbort((strlen(line) + 1) * sizeof(char));
 	strcpy(string, line);
 
-	token = strtok(string, separator);
+	token = strtok_r(string, separator, &saveptr);
 	while (token) {
 		count++;
-		token = strtok(NULL, separator);
+		token = strtok_r(NULL, separator, &saveptr);
 	}
 
 	free(string);

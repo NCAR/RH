@@ -83,7 +83,7 @@ static rh_status writeJlambda(RHState *rh, int fd, int nspect, double *J)
 
 	if (!result) {
 		return Fail(rh, RH_E_DATA, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
-					(long long) offset, recordsize, strerror(errno));
+					(long long) offset, recordsize, RH_STRERROR(errno));
 	}
 	return RH_OK;
 }
@@ -106,7 +106,7 @@ static rh_status writeJ20lambda(RHState *rh, int fd, int nspect, double *J20)
 
 	if (!result) {
 		return Fail(rh, RH_E_DATA, routineName, "Error writing file: offset = %lld, recordsize = %zu (%s)",
-					(long long) offset, recordsize, strerror(errno));
+					(long long) offset, recordsize, RH_STRERROR(errno));
 	}
 	return RH_OK;
 }

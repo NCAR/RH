@@ -368,7 +368,7 @@ static void showUsage(const char *programName, enum OptionTable table,
 static void closeStdout(const char *programName)
 {
 	if (fflush(stdout) != 0 || ferror(stdout) || fclose(stdout) != 0) {
-		fprintf(stderr, "%s: write error: %s\n", programName, strerror(errno));
+		fprintf(stderr, "%s: write error: %s\n", programName, RH_STRERROR(errno));
 		exit(RH_EXIT_FATAL);
 	}
 }

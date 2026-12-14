@@ -14,6 +14,7 @@
 
 #include <sched.h>
 #include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -191,6 +192,36 @@ void AssertFailed(RHState *rh, const char *condition, const char *file, int line
 /* ------- end ---------------------------- AssertFailed.c ---------- */
 
 /* ------- begin -------------------------- ExitStatus.c ------------ */
+
+/* ------- begin -------------------------- rhStrerror.c ----------- */
+
+/* --- The two strerror_r: the GNU variant returns the text (in buf or a
+	   constant), the XSI variant returns 0 or an error number and fills
+	   buf. _Generic picks the handler from the type strerror_r returns,
+	   so no feature-test macro decides which one the library declares.
+	   -- ------------------------------------------------------------ */
+
+static const char *strerrorGnu(char *result, char *buf, size_t len, int errnum)
+{
+	(void) buf;
+	(void) len;
+	(void) errnum;
+	return result;
+}
+
+static const char *strerrorXsi(int rc, char *buf, size_t len, int errnum)
+{
+	if (rc != 0 || buf[0] == '\0') snprintf(buf, len, "Unknown error %d", errnum);
+	return buf;
+}
+
+const char *rhStrerror(int errnum, char *buf, size_t len)
+{
+	buf[0] = '\0';
+	return _Generic(strerror_r(errnum, buf, len), char *: strerrorGnu, default: strerrorXsi)(
+		strerror_r(errnum, buf, len), buf, len, errnum);
+}
+/* ------- end ---------------------------- rhStrerror.c ----------- */
 
 /* --- Problems of a completed run, see error.h --     -------------- */
 

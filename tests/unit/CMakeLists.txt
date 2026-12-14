@@ -91,6 +91,7 @@ rh_unit_test(test_molecule_range test_molecule_range.c)
 # The program side (Q-60): Error and ExitOnError; the command line (Q-61)
 rh_unit_test(test_error test_error.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
 rh_unit_test(test_status test_status.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
+rh_unit_test(test_strerror test_strerror.c)
 rh_unit_test(test_config test_config.c)
 target_link_libraries(test_config PRIVATE rh_io)
 rh_unit_test(test_options test_options.c ${PROJECT_SOURCE_DIR}/src/program/options.c

@@ -35,7 +35,7 @@ rh_status readJgas(RHState *rh, const char *file, double **Jgas)
 	recordsize = (size_t) rh->atmos->Nspace * rh->model->spectrum.Nspect;
 	if ((fp = fopen(file, "r")) == NULL) {
 		return Fail(rh, RH_E_DATA, routineName, "Cannot open %s for reading (%s)", file,
-					strerror(errno));
+					RH_STRERROR(errno));
 	}
 	if (fread(&(Jgas[0][0]), sizeof(double), recordsize, fp) != recordsize) {
 		result = Fail(rh, RH_E_DATA, routineName, "Error reading %s (%zu values expected)", file,
@@ -63,7 +63,7 @@ rh_status writeJgas(RHState *rh, double **Jgas)
 	recordsize = (size_t) rh->atmos->Nspace * rh->model->spectrum.Nspect;
 	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.JgasFile, path, sizeof(path)));
 	if ((fp = fopen(path, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Cannot open %s for writing (%s)", path, strerror(errno));
+		return Fail(rh, RH_E_DATA, routineName, "Cannot open %s for writing (%s)", path, RH_STRERROR(errno));
 	}
 	if (fwrite(&(Jgas[0][0]), sizeof(double), recordsize, fp) != recordsize) {
 		result = Fail(rh, RH_E_DATA, routineName, "Error writing %s (%zu values expected)", path, recordsize);
