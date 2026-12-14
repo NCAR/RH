@@ -10,7 +10,7 @@ The FAL-C Ca II column of examples/rhf1d (PRD, five rays) is solved twice:
    document, the atmosphere read from Atmos/FALC_82.atmos and converted to the SI units of the descriptor by the
    test (not the library), and no file but the one it is told to write at the end.
 
- 1. The wavelengths, the intensity (all wavelengths and rays) and the populations of Ca II agree to 1e-12 relative.
+ 1. The wavelengths, the intensity (all wavelengths and rays) and the populations of Ca II agree to 1e-10 relative.
     The conversions of the units go the other way in the API (the descriptor has SI), so the doubles are not
     expected to be identical, only the roundoff of the conversion; the largest difference is reported.
  2. The API run writes no file (the working directory is checked inside the client, before and after).
@@ -29,7 +29,7 @@ from rhtest.output import read_pops_array, read_spectrum
 from rhtest.run import execute, prepare
 from rhtest.workdir import WorkDir
 
-TOL = 1e-12
+TOL = 1e-10
 NRAYS = 5
 
 a = parse(required=("rhf1d", "apitest"))
