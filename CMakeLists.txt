@@ -365,6 +365,54 @@ add_library(tomlc17 STATIC third_party/tomlc17/tomlc17.c)
 target_include_directories(tomlc17 PUBLIC third_party/tomlc17)
 target_link_libraries(rh_io_read PRIVATE tomlc17)
 
+# librh.so (Q-87 c): the shared library of the public API (include/rh/rh.h):
+# the core, the plane-parallel geometry (and select1d.c, its rhSelectGeometry),
+# the readers (rh_io_read: no HDF5, no writer) and src/api, with tomlc17 and
+# sha256 inside. It is built from the sources again, with -fPIC and
+# -fvisibility=hidden, so that the static libraries of the programs are not
+# touched. Only the calls of include/rh/rh.h (RH_API) are exported, and a
+# version script (src/api/librh.map) says rh_* and nothing else on Linux.
+# nonice_stub.c stands in for the two HDF5 readers of readSpecies
+# (staterestart.c), which the API never reaches.
+set(librh_sources ${rh_sources})
+foreach(part read)
+  foreach(name ${rh_io_${part}_srcs})
+    list(APPEND librh_sources ${RH_SRC}/io/${name}.c)
+  endforeach()
+endforeach()
+foreach(name ${rh_geometry_plane1d})
+  list(APPEND librh_sources ${RH_SRC}/geometry/plane1d/${name}.c)
+endforeach()
+list(APPEND librh_sources ${RH_SRC}/api/select1d.c ${RH_SRC}/api/nonice_stub.c
+     ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
+     ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c
+     third_party/tomlc17/tomlc17.c third_party/sha256/sha256.c)
+add_library(rh_shared SHARED ${librh_sources})
+set_target_properties(rh_shared PROPERTIES OUTPUT_NAME rh C_VISIBILITY_PRESET hidden
+  POSITION_INDEPENDENT_CODE ON VERSION 0.1.0 SOVERSION 0)
+foreach(dir include runtime numerics physics transfer nlte model io geometry program api)
+  target_include_directories(rh_shared PRIVATE ${RH_SRC}/${dir})
+endforeach()
+target_include_directories(rh_shared PRIVATE third_party/tomlc17 third_party/sha256)
+target_include_directories(rh_shared PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+                           $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+target_link_libraries(rh_shared PRIVATE rh_options rh_xdr Threads::Threads)
+if(RH_MATH_LIBRARY)
+  target_link_libraries(rh_shared PRIVATE ${RH_MATH_LIBRARY})
+endif()
+# the third-party files are built without the warnings of RH, as tomlc17 and sha256 are
+set_source_files_properties(third_party/tomlc17/tomlc17.c third_party/sha256/sha256.c
+                            PROPERTIES COMPILE_OPTIONS "-w")
+set_source_files_properties(${RH_SRC}/io/datapaths.c PROPERTIES COMPILE_DEFINITIONS
+                            "RH_DATA_DIR=\"${CMAKE_INSTALL_FULL_DATADIR}/rh\"")
+if(NOT APPLE)
+  set_target_properties(rh_shared PROPERTIES LINK_DEPENDS ${RH_SRC}/api/librh.map)
+  target_link_options(rh_shared PRIVATE -Wl,--version-script=${RH_SRC}/api/librh.map -Wl,--no-undefined)
+endif()
+install(TARGETS rh_shared LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(DIRECTORY include/rh DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
+
 # rh_fpetraps (Q-79 b): the floating-point traps and their SIGFPE handler
 # (src/program/fpehandler.c), which the core does not have: the programs
 # (rh and the test drivers) call SetFPEtraps, so every program with a command
