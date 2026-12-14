@@ -406,7 +406,8 @@ int rhProgramMainWith(int argc, char                                            
 		CommandLine cl = rh->commandline;
 
 		rhStateDestroy(rh); /* what the command line made is the command line only */
-		rh                      = rhStateCreate(topology, NULL, NULL);
+		rh = rhStateCreate(topology, NULL, NULL);
+		rhIoWriteInstallHooks(rh);
 		rh->commandline         = cl;
 		rh->commandline.mode    = mode;
 		rh->commandline.program = argv[0];

@@ -163,21 +163,3 @@ rh_status rhRereadPopsRestart(RHState *rh)
 	return RH_OK;
 }
 /* ------- end ---------------------------- rhRereadPopsRestart.c --- */
-
-/* ------- begin -------------------------- popsRestartForce.c ------ */
-
-void popsRestartForce(RHState *rh)
-{
-	/* --- A restart of the legacy front end (STARTING_J = OLD_J) starts
-		   every ACTIVE atom from its old populations, whatever its list
-		   line says; silent, as the core's rule was (an initial solution
-		   that is not known stays an error of the core) -- ---------- */
-
-	int n;
-
-	if (rh->options->input.startJ != OLD_J) return;
-	for (n = 0; n < rh->options->atoms.count; n++)
-		if (rh->options->atoms.entry[n].active && rh->options->atoms.entry[n].initial != UNKNOWN)
-			rh->options->atoms.entry[n].initial = OLD_POPULATIONS;
-}
-/* ------- end ---------------------------- popsRestartForce.c ------ */

@@ -1252,7 +1252,12 @@ rh_status parseNonIce(RHState *rh)
 
 	freeNonIce(&rh->solver->nonIce);
 	if (!rh->options->input.NonICE || !ps->nonIceFile.file.present) return RH_OK;
-	RH_TRY(rhCheckNonIceState(rh, &ps->nonIceFile)); /* the file of a TOML run: the points and the atmosphere (Q-100) */
+	if (ps->nonIceFile.from_h5) {
+		/* the file of a TOML run: the points and the atmosphere (Q-100) */
+		if (rh->readHooks.checkNonIceState == NULL)
+			return Fail(rh, RH_E_INPUT, "rhCheckNonIceState", "The state file of an earlier run is not read by this program");
+		RH_TRY(rh->readHooks.checkNonIceState(rh, &ps->nonIceFile));
+	}
 	return parseNonIceBytes(rh, ps->nonIceFile.bytes, ps->nonIceFile.size, ps->nonIceFile.file.path,
 							rh->atmos->Nspace, &rh->solver->nonIce);
 }
@@ -1279,7 +1284,9 @@ static rh_status readNonIceFile(RHState *rh, NonIceFile *nf)
 		/* --- The state.h5 of an earlier run: its /molecules, made into the bytes of molecules.out (Q-100) -- */
 
 		fclose(fp);
-		RH_TRY(rhReadNonIceState(rh, nf));
+		if (rh->readHooks.readNonIceState == NULL)
+			return Fail(rh, RH_E_INPUT, "rhReadNonIceState", "The state file of an earlier run is not read by this program");
+		RH_TRY(rh->readHooks.readNonIceState(rh, nf));
 		nf->file.present = TRUE;
 		return RH_OK;
 	}

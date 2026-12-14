@@ -88,6 +88,15 @@ extern "C" {
 #define RH_NODISCARD
 #endif
 
+/* Export of the public calls from the shared library (Q-87 c), which is built with
+   -fvisibility=hidden: every call below carries RH_API. The version script of the
+   library (src/api/librh.map) exports rh_* and nothing else. */
+#if defined(__GNUC__) || defined(__clang__)
+#define RH_API __attribute__((visibility("default")))
+#else
+#define RH_API
+#endif
+
 /* --- Status codes -- ------------------------------------------- */
 
 typedef enum {
@@ -109,7 +118,7 @@ typedef struct rh_error {
 } rh_error;
 
 /* The name of a status code ("RH_E_INPUT"); "RH_E_UNKNOWN" for any other value */
-const char *rh_status_name(rh_status status);
+RH_API const char *rh_status_name(rh_status status);
 
 /* --- Stopping a solve: the env's poll is called at these points and
 	   answers what to do. A stop at the boundary ends the solve after
@@ -162,16 +171,16 @@ typedef struct rh_env_desc {
 	void        *stop_data;
 } rh_env_desc;
 
-RH_NODISCARD rh_status rh_env_create(const rh_env_desc *desc, rh_env **env, rh_error *err);
-void                   rh_env_release(rh_env *env);
+RH_API RH_NODISCARD rh_status rh_env_create(const rh_env_desc *desc, rh_env **env, rh_error *err);
+RH_API void                   rh_env_release(rh_env *env);
 
 /* ================================================================
    Options: a TOML document in memory (docs/CONFIG.md)
    ================================================================ */
 
 /* An empty document: every key has its default */
-RH_NODISCARD rh_status rh_options_create(rh_options **opt, rh_error *err);
-void                   rh_options_destroy(rh_options *opt);
+RH_API RH_NODISCARD rh_status rh_options_create(rh_options **opt, rh_error *err);
+RH_API void                   rh_options_destroy(rh_options *opt);
 
 /* Set the key (dotted, as in the TOML file: "solver.n_max_iter") to a
    TOML literal ("25", "1.0e-2", "true", "\"anderson\"", "[1, 2]"):
@@ -183,14 +192,14 @@ void                   rh_options_destroy(rh_options *opt);
    rh_model_create and rh_tables_create_from_files. The lists of
    species are the keys species.atoms and species.molecules, with an
    array of inline tables as value. */
-RH_NODISCARD rh_status rh_options_set(rh_options *opt, const char *key, const char *literal, rh_error *err);
+RH_API RH_NODISCARD rh_status rh_options_set(rh_options *opt, const char *key, const char *literal, rh_error *err);
 
 /* Merge a TOML document (text, len bytes, need not be NUL-terminated):
    every key of it is set as by rh_options_set, in the document's order,
    replacing a key that is there. A document that is not valid TOML or
    has a key or table the configuration does not have is RH_E_INPUT and
    changes nothing. Dates and times are not values of the configuration */
-RH_NODISCARD rh_status rh_options_load_toml(rh_options *opt, const char *text, size_t len, rh_error *err);
+RH_API RH_NODISCARD rh_status rh_options_load_toml(rh_options *opt, const char *text, size_t len, rh_error *err);
 
 /* The keys that the library does not take, because it writes no file and
    is for one atmosphere column at a time: the file keys atmosphere.file,
@@ -211,9 +220,9 @@ RH_NODISCARD rh_status rh_options_load_toml(rh_options *opt, const char *text, s
 
 /* Reads the six files that the options name (data.*); env may be NULL
    (silent) */
-RH_NODISCARD rh_status rh_tables_create_from_files(const rh_options *opt, const rh_env *env, rh_tables **tables,
-												   rh_error *err);
-void                   rh_tables_release(rh_tables *tables);
+RH_API RH_NODISCARD rh_status rh_tables_create_from_files(const rh_options *opt, const rh_env *env, rh_tables **tables,
+														  rh_error *err);
+RH_API void                   rh_tables_release(rh_tables *tables);
 
 /* ================================================================
    Model: atoms, molecules, wavelength grid, rays, abundances
@@ -230,9 +239,9 @@ void                   rh_tables_release(rh_tables *tables);
    are set. The options are parsed as a copy, and may be changed and
    used again. env may be NULL (silent) and is not kept. The tables are
    those of the model, whatever data.* says */
-RH_NODISCARD rh_status rh_model_create(const rh_options *opt, rh_tables *tables, const rh_env *env, unsigned flags,
-									   rh_model **model, rh_error *err);
-void                   rh_model_release(rh_model *model);
+RH_API RH_NODISCARD rh_status rh_model_create(const rh_options *opt, rh_tables *tables, const rh_env *env, unsigned flags,
+											  rh_model **model, rh_error *err);
+RH_API void                   rh_model_release(rh_model *model);
 
 /* Fills *info (set info->size first): the shape of the model's results and
    the ray angles. The pointers are views, valid until the model is released */
@@ -246,7 +255,7 @@ typedef struct rh_model_info {
 	const double *wmu;     /* [nrays] their quadrature weights  */
 } rh_model_info;
 
-RH_NODISCARD rh_status rh_model_info_get(const rh_model *model, rh_model_info *info, rh_error *err);
+RH_API RH_NODISCARD rh_status rh_model_info_get(const rh_model *model, rh_model_info *info, rh_error *err);
 
 /* ================================================================
    Atmosphere: a 1-D column, the descriptor in SI units
@@ -298,8 +307,8 @@ typedef struct rh_atmos_desc {
    and keeps a copy. Not RH_E_INPUT: what depends on the model (the velocities
    and the field against the model's flags, the sizes of itop), which
    rh_solver_set_atmos checks */
-RH_NODISCARD rh_status rh_atmos_create(const rh_atmos_desc *desc, rh_atmos **atmos, rh_error *err);
-void                   rh_atmos_destroy(rh_atmos *atmos);
+RH_API RH_NODISCARD rh_status rh_atmos_create(const rh_atmos_desc *desc, rh_atmos **atmos, rh_error *err);
+RH_API void                   rh_atmos_destroy(rh_atmos *atmos);
 
 /* ================================================================
    Solver: one atmosphere at a time on a model
@@ -308,8 +317,8 @@ void                   rh_atmos_destroy(rh_atmos *atmos);
 /* A solver of a model, in a state of its own (its populations, radiation
    field and background). env may be NULL (one thread of options, silent).
    Both are held. Many solvers may share a model. */
-RH_NODISCARD rh_status rh_solver_create(rh_model *model, rh_env *env, rh_solver **solver, rh_error *err);
-void                   rh_solver_destroy(rh_solver *solver);
+RH_API RH_NODISCARD rh_status rh_solver_create(rh_model *model, rh_env *env, rh_solver **solver, rh_error *err);
+RH_API void                   rh_solver_destroy(rh_solver *solver);
 
 /* Keep the departure coefficients b = n / n* of the solve that this call
    replaces, for rh_solver_init(RH_START_WARM): memory of the order of
@@ -325,7 +334,7 @@ void                   rh_solver_destroy(rh_solver *solver);
    a velocity or a field the model was not built for) keeps the atmosphere
    that was set; an error after the build begins leaves the solver without
    an atmosphere (RH_E_STATE from the next steps) */
-RH_NODISCARD rh_status rh_solver_set_atmos(rh_solver *solver, const rh_atmos *atmos, unsigned flags, rh_error *err);
+RH_API RH_NODISCARD rh_status rh_solver_set_atmos(rh_solver *solver, const rh_atmos *atmos, unsigned flags, rh_error *err);
 
 typedef enum { RH_START_COLD, /* LTE populations and J = 0, as a program starts */
 			   RH_START_WARM  /* the b of the solve kept by RH_KEEP_FOR_WARM, on the LTE of this atmosphere, and its J */
@@ -334,7 +343,7 @@ typedef enum { RH_START_COLD, /* LTE populations and J = 0, as a program starts 
 /* The starting solution for the iteration. A refused call (a mode that
    is not there, a warm start without kept data or of another size)
    leaves the solver as it was, solve included */
-RH_NODISCARD rh_status rh_solver_init(rh_solver *solver, rh_start start, rh_error *err);
+RH_API RH_NODISCARD rh_status rh_solver_init(rh_solver *solver, rh_start start, rh_error *err);
 
 /* n_max_iter and iter_limit: 0 takes the value of the options
    (solver.n_max_iter and solver.iter_limit) */
@@ -368,8 +377,8 @@ typedef struct rh_solve_info {
    the iteration limit is RH_OK with outcome RH_OUTCOME_LIMIT. info
    may be NULL; it is filled also when the solve fails (outcome FAILED),
    and describes the last solve: RH_OUTCOME_NOT_RUN until there is one */
-RH_NODISCARD rh_status rh_solver_solve(rh_solver *solver, const rh_solve_params *params, rh_solve_info *info,
-									   rh_error *err);
+RH_API RH_NODISCARD rh_status rh_solver_solve(rh_solver *solver, const rh_solve_params *params, rh_solve_info *info,
+											  rh_error *err);
 
 typedef struct rh_synth_request {
 	size_t size;        /* sizeof(rh_synth_request) */
@@ -393,8 +402,8 @@ typedef struct rh_spectrum {
 /* The final formal solutions at the model's rays; needs rh_solver_init,
    not a solve (a spectrum of the starting state is allowed); may be repeated.
    out may be NULL */
-RH_NODISCARD rh_status rh_solver_synthesize(rh_solver *solver, const rh_synth_request *req, rh_spectrum *out,
-											rh_error *err);
+RH_API RH_NODISCARD rh_status rh_solver_synthesize(rh_solver *solver, const rh_synth_request *req, rh_spectrum *out,
+												   rh_error *err);
 
 typedef enum {
 	RH_Q_WAVELENGTH, /* [nspect] nm; the model's, valid after rh_solver_create */
@@ -419,8 +428,8 @@ typedef struct rh_array {
 /* A read-only view of a result. index: the active atom of the population
    quantities, else 0. RH_E_STATE if the solver has not got that far yet,
    RH_E_INPUT for a quantity or an index that is not there */
-RH_NODISCARD rh_status rh_solver_view(const rh_solver *solver, rh_quantity q, int index, rh_array *view,
-									  rh_error *err);
+RH_API RH_NODISCARD rh_status rh_solver_view(const rh_solver *solver, rh_quantity q, int index, rh_array *view,
+											 rh_error *err);
 
 #ifdef __cplusplus
 }

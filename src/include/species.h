@@ -202,6 +202,18 @@ RH_NODISCARD rh_status parseNonIce(RHState *rh);
 
 RH_NODISCARD rh_status rhReadNonIceState(RHState *rh, NonIceFile *nf);
 RH_NODISCARD rh_status rhCheckNonIceState(RHState *rh, const NonIceFile *nf);
+
+/* --- rh_io_read does not link the HDF5 reader above (Q-87 c): rhReadSpecies and parseNonIce call
+	   it through rh->readHooks, which a program sets with rhIoWriteInstallHooks (rh_io_write,
+	   staterestart.c) after rhStateCreate. Zero (no hook, the state of the shared library) makes a
+	   configured state.h5 an error RH_E_INPUT -- ------------------------------------------- */
+
+typedef struct RHReadHooks {
+	rh_status (*readNonIceState)(RHState *rh, NonIceFile *nf);
+	rh_status (*checkNonIceState)(RHState *rh, const NonIceFile *nf);
+} RHReadHooks;
+
+void                   rhIoWriteInstallHooks(RHState *rh);
 RH_NODISCARD rh_status parseAtomFile(RHState *rh, const char *path, bool_t active, ParsedAtom *pa);
 RH_NODISCARD rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, FILE *fp,
 										  ParsedCollision *pc);

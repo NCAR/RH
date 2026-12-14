@@ -949,7 +949,9 @@ int main(int argc, char *argv[])
 	reportHeapAt("before run 1");
 	state_a = rhStateCreate(ONE_D_PLANE, &grid_a, &geometry_a);
 	state_b = rhStateCreate(ONE_D_PLANE, &grid_b, &geometry_b);
-	rh      = state_a;
+	rhIoWriteInstallHooks(state_a);
+	rhIoWriteInstallHooks(state_b);
+	rh = state_a;
 	ExitOnError(state_a, rhSelectGeometry(state_a, &gp));
 	ExitOnError(state_b, rhSelectGeometry(state_b, &gp));
 	gp->link_geometry(state_a);

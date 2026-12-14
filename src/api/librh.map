@@ -1,0 +1,7 @@
+/* Version script of librh.so (Q-87 c): the public API only */
+{
+  global:
+    rh_*;
+  local:
+    *;
+};
