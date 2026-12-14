@@ -331,15 +331,16 @@ void optionsFree(Options *o)
 
 Options *optionsRetain(Options *o)
 {
-	if (o != NULL) o->refs++;
+	if (o != NULL) atomic_fetch_add_explicit(&o->refs, 1, memory_order_relaxed);
 	return o;
 }
 
 void optionsRelease(Options *o)
 {
 	if (o == NULL) return;
-	RH_ASSERT(NULL, o->refs > 0, "optionsRelease", "an options object is released more often than retained");
-	if (--o->refs > 0) return;
+	RH_ASSERT(NULL, atomic_load(&o->refs) > 0, "optionsRelease", "an options object is released more often than retained");
+	if (atomic_fetch_sub_explicit(&o->refs, 1, memory_order_release) > 1) return;
+	atomic_thread_fence(memory_order_acquire);
 	optionsFree(o);
 	free(o);
 }

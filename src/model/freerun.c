@@ -220,6 +220,7 @@ void freeSolver(RHState *rh)
 	freeMatrixNull(rh, &rh->solver->radiation.v_los);
 	freePRDhTables(rh); /* before the records it reaches through */
 	freeJgasLocks(rh);
+	freeJgasWork(rh);
 	imuStoreDestroy(&rh->solver->radiation.imu_store);
 
 	/* --- The background of this atmosphere --      -------------- */

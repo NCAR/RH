@@ -12,6 +12,8 @@
 /* --- Include file for command line options and keyword input
 	   parameters. --                                  -------------- */
 
+#include <stdatomic.h>
+
 #include "atmos.h"
 
 #define MAX_KEYWORD_LENGTH 32
@@ -348,12 +350,12 @@ typedef struct {
 typedef struct {
 	/* --- Reference count (Q-85 a4): the state and the model built from
 		   the options each hold one; optionsRetain, optionsRelease
-		   (options.h). Not thread-safe: plain increments, until the
-		   states of one model run in threads of their own (Q-88/Q-89).
+		   (options.h). Atomic (Q-88): the states of one model may
+		   run in threads of their own.
 		   Not part of the checksum, and kept by optionsInit and
 		   optionsCopy -- -------------------------------------------- */
 
-	int refs;
+	atomic_int refs;
 
 	Keyword     keyword[RH_N_OPTIONS];
 	int         Nkeyword;

@@ -16,6 +16,9 @@
 	   --------------------------                      ----------RH-- */
 
 #include <dirent.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <unistd.h>
 #include <locale.h>
 #include <math.h>
 #include <stdio.h>
@@ -26,14 +29,15 @@
 
 static const char *srcdir;
 static int         failures;
-static int         optThreads  = 1;          /* run.threads of options() */
-static const char *optMode     = NULL;       /* polarization.mode of options(): NULL for the default */
-static const char *optAngle    = "averaged"; /* prd.angle_dependence */
-static const char *optMethod   = NULL;       /* solver.method: NULL for the default */
-static int         optIter     = 25;         /* solver.n_max_iter */
-static const char *optKurucz   = NULL;       /* background.kurucz.line_lists: a file of the data folder, or NULL */
-static const char *optErrLimit = NULL;       /* solver.error_limit, or NULL */
-static const char *optMolFile  = NULL;       /* the file for the CO molecule instead of Molecules/CO.molecule, or NULL */
+static int         optThreads   = 1;          /* run.threads of options() */
+static const char *optMode      = NULL;       /* polarization.mode of options(): NULL for the default */
+static const char *optAngle     = "averaged"; /* prd.angle_dependence */
+static const char *optMethod    = NULL;       /* solver.method: NULL for the default */
+static int         optIter      = 25;         /* solver.n_max_iter */
+static const char *optKurucz    = NULL;       /* background.kurucz.line_lists: a file of the data folder, or NULL */
+static const char *optIterLimit = "0.01";     /* solver.iter_limit */
+static const char *optErrLimit  = NULL;       /* solver.error_limit, or NULL */
+static const char *optMolFile   = NULL;       /* the file for the CO molecule instead of Molecules/CO.molecule, or NULL */
 
 #define CHECK(cond, ...)                                          \
 	do {                                                          \
@@ -197,7 +201,7 @@ static void options(rh_options **opt, int prd, int nrays)
 	p += sprintf(p, "[run]\nthreads = %d\n[abundances]\nfile = \"%s\"\n[angles]\nn_rays = %d\n", optThreads, path("Atoms/abundance.input"), nrays);
 	p += sprintf(p, "[data]\ndir = \"%s\"\n[lines]\nvmicro_kms = 3.0\nvmacro_threshold_kms = 0.0\n[wavelengths]\nvacuum_to_air = false\n", path("Atoms"));
 	p += sprintf(p, "[background.scattering]\nn_max_scatter = 2\n[formal_solution]\nsource = \"bezier3\"\n");
-	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"%s\"\n[solver]\nn_max_iter = %d\niter_limit = 0.01\ni_sum = -1\n", prd, optAngle, optIter);
+	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"%s\"\n[solver]\nn_max_iter = %d\niter_limit = %s\ni_sum = -1\n", prd, optAngle, optIter, optIterLimit);
 	if (optMethod != NULL) p += sprintf(p, "method = \"%s\"\n", optMethod);
 	if (optErrLimit != NULL) p += sprintf(p, "error_limit = %s\n", optErrLimit);
 	if (optKurucz != NULL) p += sprintf(p, "[background.kurucz]\nline_lists = [\"%s\"]\n", path(optKurucz));
@@ -708,6 +712,249 @@ static void testInterleaved(void)
 	teardown(&s);
 	freeColumn(&c);
 }
+
+/* ------- begin -------------------------- shared.c --------------- */
+
+/* --- Q-88: solvers on client threads, sharing one model and one env.
+	   A moving atmosphere with hybrid PRD (prd.angle_dependence =
+	   "approximate") reaches the Jgas buffers of the formal solution.
+	   The results of each column are those of the column alone on one
+	   thread, to the bit -- ------------------------------------ */
+
+typedef struct Shared {
+	Setup        *s;
+	const Column *c;
+	int           id, ncol;
+	Result        res[3];
+	atomic_int   *started;
+} Shared;
+
+static rh_atmos *columnAtmos(const Column *c, int j)
+{
+	rh_atmos_desc d;
+	rh_atmos     *a;
+	double       *T   = (double *) malloc((size_t) c->ndep * sizeof(double));
+	double       *vel = (double *) malloc((size_t) c->ndep * sizeof(double));
+	int           k;
+
+	describe(c, &d);
+	for (k = 0; k < c->ndep; k++) {
+		T[k]   = c->T[k] * (1.0 + 0.015 * j);
+		vel[k] = 4.0e3 * (double) k / (double) c->ndep;
+	}
+	d.T   = T;
+	d.vel = vel;
+	MUST_(rh_atmos_create(&d, &a, &e_));
+	free(T);
+	free(vel);
+	return a;
+}
+
+static void *solveColumns(void *arg)
+{
+	Shared *sh = (Shared *) arg;
+	int     n;
+
+	for (n = 0; n < sh->ncol; n++) {
+		int           j    = (n + sh->id) % 3; /* each thread another order */
+		rh_atmos     *a    = columnAtmos(sh->c, j);
+		rh_solver    *sv   = newSolver(sh->s);
+		rh_solve_info info = newInfo();
+
+		run(sv, a, &info, 0, RH_START_COLD);
+		copy(sv, &sh->res[j]);
+		rh_solver_destroy(sv);
+		rh_atmos_destroy(a);
+	}
+	return NULL;
+}
+
+static void testShared(void)
+{
+	enum { T = 4 };
+	Setup       s;
+	Column      c;
+	Shared      sh[T];
+	pthread_t   th[T];
+	Result      ref[3];
+	rh_env_desc ed;
+	int         i, j;
+
+	memset(&ed, 0, sizeof ed);
+	ed.size     = sizeof ed;
+	ed.nthreads = 1;
+	optAngle    = "approximate";
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 3, 3, RH_MODEL_MOVING, &ed);
+	memset(sh, 0, sizeof sh);
+	sh[0] = (Shared) {&s, &c, 0, 3, {{0}}, NULL};
+	solveColumns(&sh[0]); /* alone */
+	for (j = 0; j < 3; j++) ref[j] = sh[0].res[j];
+	for (i = 0; i < T; i++) {
+		sh[i] = (Shared) {&s, &c, i, 3, {{0}}, NULL};
+		CHECK(pthread_create(&th[i], NULL, solveColumns, &sh[i]) == 0, "pthread_create");
+	}
+	for (i = 0; i < T; i++) pthread_join(th[i], NULL);
+	for (i = 0; i < T; i++)
+		for (j = 0; j < 3; j++) {
+			CHECK(same(&ref[j], &sh[i].res[j]), "thread %d, column %d differs from the column alone", i, j);
+			freeResult(&sh[i].res[j]);
+		}
+	CHECK(!same(&ref[0], &ref[1]), "the columns gave the same result");
+	for (j = 0; j < 3; j++) freeResult(&ref[j]);
+	teardown(&s);
+	freeColumn(&c);
+}
+
+/* --- One client thread solves and ends: no Jgas buffer is left (the
+	   leak check of the ASan build sees a buffer that no thread-local
+	   pointer reaches any more) -- ----------------------------------- */
+
+static void *soloThread(void *arg)
+{
+	Shared *sh = (Shared *) arg;
+
+	sh->ncol = 1;
+	solveColumns(sh);
+	return NULL;
+}
+
+static void testJgasLeak(void)
+{
+	Setup       s;
+	Column      c;
+	Shared      sh = {0};
+	pthread_t   th;
+	rh_env_desc ed;
+	int         pass;
+
+	memset(&ed, 0, sizeof ed);
+	ed.size  = sizeof ed;
+	optAngle = "approximate";
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 3, 3, RH_MODEL_MOVING, &ed);
+	for (pass = 0; pass < 2; pass++) { /* one thread, then 4 threads in the sweep of one solver */
+		optThreads = 1;
+		sh         = (Shared) {&s, &c, 0, 1, {{0}}, NULL};
+		pthread_create(&th, NULL, soloThread, &sh);
+		pthread_join(th, NULL);
+		freeResult(&sh.res[0]);
+	}
+	teardown(&s);
+	optThreads = 4;
+	setup(&s, 3, 3, RH_MODEL_MOVING, &ed);
+	sh = (Shared) {&s, &c, 0, 1, {{0}}, NULL};
+	pthread_create(&th, NULL, soloThread, &sh);
+	pthread_join(th, NULL);
+	freeResult(&sh.res[0]);
+	optThreads = 1;
+	teardown(&s);
+	freeColumn(&c);
+}
+
+/* --- Two solvers on two threads share an env; the stop request from
+	   this thread stops both: at a boundary, then now; set, it holds
+	   for a solve that starts later; cleared, a solve runs again -- --- */
+
+typedef struct Stopper {
+	Setup        *s;
+	const Column *c;
+	int           j;
+	rh_status     st;
+	rh_solve_info info;
+	atomic_int    done;
+} Stopper;
+
+static atomic_int sharedMessages;
+
+static void countMessages(void *data, int level, const char *tag, const char *fragment)
+{
+	(void) data;
+	(void) tag;
+	(void) fragment;
+	if (level == RH_LOG_MESSAGE) atomic_fetch_add(&sharedMessages, 1);
+}
+
+static void *stopSolve(void *arg)
+{
+	Stopper        *x  = (Stopper *) arg;
+	rh_atmos       *a  = columnAtmos(x->c, x->j);
+	rh_solver      *sv = newSolver(x->s);
+	rh_solve_params p  = defaults();
+	rh_error        e;
+
+	x->info = newInfo();
+	memset(&e, 0, sizeof e);
+	MUST_(rh_solver_set_atmos(sv, a, 0, &e_));
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	x->st = rh_solver_solve(sv, &p, &x->info, &e);
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	atomic_store(&x->done, 1);
+	return NULL;
+}
+
+static void waitMessages(int n)
+{
+	int w;
+
+	for (w = 0; w < 120000 && atomic_load(&sharedMessages) < n; w++) usleep(1000);
+}
+
+static void testStopShared(void)
+{
+	Setup       s;
+	Column      c;
+	Stopper     x[2];
+	pthread_t   th[2];
+	rh_env_desc ed;
+	int         i, phase;
+
+	memset(&ed, 0, sizeof ed);
+	ed.size      = sizeof ed;
+	ed.nthreads  = 1;
+	ed.log       = countMessages;
+	optIter      = 1000;
+	optIterLimit = "1e-30"; /* never converges: only the request ends it */
+	optAngle     = "approximate";
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 3, 3, RH_MODEL_MOVING, &ed);
+	/* phases: 0 request at a boundary mid-solve; 1 the request still set: the next solves stop at their first boundary;
+	   2 cleared, solves run on until the next request at a boundary; 3 cleared, request now */
+	for (phase = 0; phase < 4; phase++) {
+		int base, mid = (phase != 1);
+
+		if (phase >= 2) MUST_(rh_env_clear_stop(s.env));
+		base = atomic_load(&sharedMessages);
+		memset(x, 0, sizeof x);
+		for (i = 0; i < 2; i++) {
+			x[i].s = &s;
+			x[i].c = &c;
+			x[i].j = i;
+			pthread_create(&th[i], NULL, stopSolve, &x[i]);
+		}
+		if (mid) {
+			waitMessages(base + 60);
+			CHECK(!atomic_load(&x[0].done) && !atomic_load(&x[1].done), "phase %d: a solve ended before the request", phase);
+			MUST_(rh_env_request_stop(s.env, phase == 3 ? RH_STOP_NOW : RH_STOP_AT_BOUNDARY));
+		}
+		for (i = 0; i < 2; i++) pthread_join(th[i], NULL);
+		for (i = 0; i < 2; i++) {
+			if (phase == 3)
+				CHECK(x[i].st == RH_E_STOPPED || (x[i].st == RH_OK && x[i].info.outcome == RH_OUTCOME_STOPPED), "phase 3 solver %d: %s, outcome %d", i, rh_status_name(x[i].st), x[i].info.outcome);
+			else
+				CHECK(x[i].st == RH_OK && x[i].info.outcome == RH_OUTCOME_STOPPED, "phase %d solver %d: %s, outcome %d", phase, i, rh_status_name(x[i].st), x[i].info.outcome);
+			if (phase == 1) CHECK(x[i].info.niter <= 1, "phase 1 solver %d: niter %d with the request set", i, x[i].info.niter);
+			if (phase == 2) CHECK(x[i].info.niter >= 2, "phase 2 solver %d: niter %d after the clear", i, x[i].info.niter);
+		}
+		fprintf(stderr, "stop_shared phase %d: %s/%d iterations, %s/%d\n", phase, rh_status_name(x[0].st), x[0].info.niter, rh_status_name(x[1].st), x[1].info.niter);
+	}
+	optIter      = 25;
+	optIterLimit = "0.01";
+	teardown(&s);
+	freeColumn(&c);
+}
+/* ------- end ---------------------------- shared.c --------------- */
 
 /* --- A warm start: the departure coefficients of the solve on one
 	   atmosphere start the next, a slightly different one. It
@@ -1743,6 +1990,12 @@ int main(int argc, char *argv[])
 		testWarm();
 	else if (!strcmp(name, "log_stop"))
 		testLogStop();
+	else if (!strcmp(name, "shared_solvers"))
+		testShared();
+	else if (!strcmp(name, "stop_shared"))
+		testStopShared();
+	else if (!strcmp(name, "jgas_thread_exit"))
+		testJgasLeak();
 	else if (!strcmp(name, "good_descriptor"))
 		testGoodDescriptor();
 	else if (!strncmp(name, "bad_", 4)) {

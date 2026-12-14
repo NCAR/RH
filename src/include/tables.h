@@ -20,6 +20,8 @@
 #ifndef __TABLES_H__
 #define __TABLES_H__
 
+#include <stdatomic.h>
+
 #include "rh.h"
 #include "atom.h"
 #include "inputs.h"
@@ -103,12 +105,12 @@ typedef struct {
 typedef struct {
 	/* --- Reference count (Q-85 a4): every state that uses the tables
 		   and every model built with them holds one (tablesRetain,
-		   tablesRelease). Not thread-safe until the states of one model
-		   run in threads of their own (Q-88/Q-89). freeTablesData keeps
+		   tablesRelease). Atomic (Q-88), for states of one model in
+		   threads of their own. freeTablesData keeps
 		   it -- ----------------------------------------------------- */
 
-	int    refs;
-	bool_t read; /* rhReadTables has filled them: another state may share them */
+	atomic_int refs;
+	bool_t     read; /* rhReadTables has filled them: another state may share them */
 
 	BarklemTable   barklem[3]; /* indexed by enum Barklemtype: SP, PD, DF */
 	HminusBfTable  hminus_bf;

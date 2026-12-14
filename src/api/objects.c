@@ -32,7 +32,8 @@ rh_status rh_env_create(const rh_env_desc *desc, rh_env **env, rh_error *err)
 	if (desc->nthreads < 0 || desc->nthreads > 4096) return apiFail(err, RH_E_INPUT, where, "nthreads = %d, not in 0 to 4096", desc->nthreads);
 	*env = (rh_env *) calloc(1, sizeof(rh_env));
 	if (*env == NULL) return apiFail(err, RH_E_NOMEM, where, "no memory");
-	(*env)->refs      = 1;
+	atomic_init(&(*env)->refs, 1);
+	atomic_init(&(*env)->stop_request, RH_RUN);
 	(*env)->nthreads  = desc->nthreads;
 	(*env)->log       = desc->log;
 	(*env)->log_data  = desc->log_data;
@@ -43,8 +44,28 @@ rh_status rh_env_create(const rh_env_desc *desc, rh_env **env, rh_error *err)
 
 void rh_env_release(rh_env *env)
 {
-	if (env != NULL && --env->refs == 0) free(env);
+	if (env == NULL) return;
+	if (atomic_fetch_sub_explicit(&env->refs, 1, memory_order_release) > 1) return;
+	atomic_thread_fence(memory_order_acquire);
+	free(env);
 }
+
+rh_status rh_env_request_stop(rh_env *env, rh_stop_request req)
+{
+	/* --- No allocation, no locks, no errno: callable from a signal
+		   handler (the atomic is lock-free, checked below) -- ------ */
+
+	if (env == NULL || (int) req < RH_RUN || (int) req > RH_STOP_NOW) return RH_E_INPUT;
+	atomic_store_explicit(&env->stop_request, (int) req, memory_order_relaxed);
+	return RH_OK;
+}
+
+rh_status rh_env_clear_stop(rh_env *env)
+{
+	return rh_env_request_stop(env, RH_RUN);
+}
+
+_Static_assert(ATOMIC_INT_LOCK_FREE == 2, "the stop request must be lock-free (signal-safe)");
 /* ------- end ---------------------------- rh_env.c -------------- */
 
 /* ------- begin -------------------------- refuse.c -------------- */
@@ -201,8 +222,8 @@ static rh_status tablesCreate(const rh_options *opt, const rh_env *env, rh_table
 		rhStateDestroy(rh);
 		return apiFail(err, RH_E_NOMEM, where, "no memory");
 	}
-	(*tables)->refs = 1;
-	(*tables)->s    = rh;
+	atomic_init(&(*tables)->refs, 1);
+	(*tables)->s = rh;
 	return apiOk(err);
 }
 
@@ -219,7 +240,9 @@ rh_status rh_tables_create_from_files(const rh_options *opt, const rh_env *env, 
 
 void rh_tables_release(rh_tables *tables)
 {
-	if (tables == NULL || --tables->refs > 0) return;
+	if (tables == NULL) return;
+	if (atomic_fetch_sub_explicit(&tables->refs, 1, memory_order_release) > 1) return;
+	atomic_thread_fence(memory_order_acquire);
 	rhStateDestroy(tables->s); /* the models built with them hold references of their own */
 	free(tables);
 }
@@ -277,7 +300,7 @@ static rh_status modelCreate(const rh_options *opt, rh_tables *tables, const rh_
 		rhStateDestroy(b);
 		return apiFail(err, RH_E_NOMEM, where, "no memory");
 	}
-	m->refs  = 1;
+	atomic_init(&m->refs, 1);
 	m->b     = b;
 	m->flags = flags;
 	if ((status = build(m, b, tables, err)) != RH_OK) {
@@ -304,7 +327,9 @@ rh_status rh_model_create(const rh_options *opt, rh_tables *tables, const rh_env
 
 void rh_model_release(rh_model *model)
 {
-	if (model == NULL || --model->refs > 0) return;
+	if (model == NULL) return;
+	if (atomic_fetch_sub_explicit(&model->refs, 1, memory_order_release) > 1) return;
+	atomic_thread_fence(memory_order_acquire);
 	apiFreeProgramState(model->b, model->gp);
 	rhStateDestroy(model->b);
 	free(model);

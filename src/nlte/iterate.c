@@ -395,6 +395,8 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 		rh->model->NPRDactive > 0) {
 		beginJgas(rh, redistribute);
 	}
+	if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX)
+		RH_TRY(jgasWorkReserve(rh, (rh->run.Nthreads > 1) ? rh->run.Nthreads : 1));
 
 	if (rh->run.Nthreads > 1) {
 
@@ -461,7 +463,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 			RH_TRY(StopPoll(rh, RH_STOP_IN_SWEEP, "solveSpectrum"));
 			if (!redistribute ||
 				(redistribute && containsPRDline(rh, &rh->model->spectrum.as[nspect]))) {
-				RH_TRY(Formal(rh, nspect, eval_operator, redistribute, &dJ));
+				RH_TRY(Formal(rh, 0, nspect, eval_operator, redistribute, &dJ));
 				if (dJ > dJmax) {
 					dJmax      = dJ;
 					lambda_max = nspect;
@@ -550,7 +552,7 @@ void *Formal_pthread(void *argument)
 		}
 		if (!ti->redistribute ||
 			(ti->redistribute && containsPRDline(rh, &rh->model->spectrum.as[nspect]))) {
-			ti->status = Formal(rh, nspect, ti->eval_operator, ti->redistribute, &dJ);
+			ti->status = Formal(rh, ti->nt, nspect, ti->eval_operator, ti->redistribute, &dJ);
 			if (ti->status != RH_OK) break;
 			if (dJ > ti->dJmax) {
 				ti->dJmax      = dJ;
@@ -558,7 +560,6 @@ void *Formal_pthread(void *argument)
 			}
 		}
 	}
-	freeJgasBuffer();
 
 	return (NULL);
 }

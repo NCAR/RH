@@ -43,12 +43,10 @@
 
 #define JGAS_MAXROWS 64 /* widest band that is buffered */
 
-static __thread double      *jgas_buf;
-static __thread char        *jgas_used;
-static __thread int          jgas_bufrows;  /* capacity: rows ... */
-static __thread int          jgas_bufspace; /* ... of this many depth points (B-124) */
-static __thread PRDhBracket *jgas_br;       /* brackets of one ray, PRDH_LIMIT_MEM */
-static __thread int          jgas_brN;
+/* --- The buffers belong to the solver, one JgasWork per thread index
+	   of the sweep (rh->solver->radiation.Jgas_work, Q-88): a thread
+	   only touches its own slot, and the slots are made (jgasWorkReserve)
+	   before the threads start --                   -------------- */
 
 void freeJgasLocks(RHState *rh)
 {
@@ -72,20 +70,36 @@ rh_status initJgasLocks(RHState *rh)
 	return RH_OK;
 }
 
-void freeJgasBuffer(void)
+rh_status jgasWorkReserve(RHState *rh, int Nthreads)
 {
-	/* --- Worker threads end after each formal solution of the
-		   spectrum: free their buffers --               -------------- */
+	Radiation *r = &rh->solver->radiation;
+	JgasWork  *w;
+	int        n;
 
-	free(jgas_buf);
-	free(jgas_used);
-	free(jgas_br);
-	jgas_buf      = NULL;
-	jgas_used     = NULL;
-	jgas_br       = NULL;
-	jgas_bufrows  = 0;
-	jgas_bufspace = 0;
-	jgas_brN      = 0;
+	if (Nthreads <= r->NJgasWork) return RH_OK;
+	w = (JgasWork *) realloc(r->Jgas_work, (size_t) Nthreads * sizeof(JgasWork));
+	if (w == NULL) return Fail(rh, RH_E_NOMEM, "jgasWorkReserve", "Out of memory");
+	for (n = r->NJgasWork; n < Nthreads; n++) memset(&w[n], 0, sizeof(JgasWork));
+	r->Jgas_work = w;
+	r->NJgasWork = Nthreads;
+	return RH_OK;
+}
+
+void freeJgasWork(RHState *rh)
+{
+	/* --- With the solver (freeSolver, initSolution) -- ------------ */
+
+	Radiation *r = &rh->solver->radiation;
+	int        n;
+
+	for (n = 0; n < r->NJgasWork; n++) {
+		free(r->Jgas_work[n].buf);
+		free(r->Jgas_work[n].used);
+		free(r->Jgas_work[n].br);
+	}
+	free(r->Jgas_work);
+	r->Jgas_work = NULL;
+	r->NJgasWork = 0;
 }
 
 /* --- A PRD sub-iteration re-solves only the wavelengths with a PRD
@@ -247,65 +261,70 @@ long prdhIndex(RHState *rh, int nspect, int mu, int to_obs, int k)
 	   the table spectrum.nc, iprdh and cprdh, or, with PRDH_LIMIT_MEM,
 	   from prdhBracket and prdhWeight, which the table holds (P-17) -- */
 
-static inline long jgasFirst(RHState *rh, long lamuk0, int k)
+static inline long jgasFirst(RHState *rh, const PRDhBracket *br, long lamuk0, int k)
 {
-	if (rh->options->input.prdh_limit_mem) return jgas_br[k].r[0];
+	if (rh->options->input.prdh_limit_mem) return br[k].r[0];
 	return (lamuk0 + k == 0) ? 0 : rh->solver->radiation.nc[lamuk0 + k - 1];
 }
 
-static inline long jgasLast(RHState *rh, long lamuk0, int k)
+static inline long jgasLast(RHState *rh, const PRDhBracket *br, long lamuk0, int k)
 {
-	if (rh->options->input.prdh_limit_mem) return jgas_br[k].r[2];
+	if (rh->options->input.prdh_limit_mem) return br[k].r[2];
 	return rh->solver->radiation.nc[lamuk0 + k];
 }
 
-static inline void jgasPoint(RHState *rh, int k, long n, int *idx, double *w)
+static inline void jgasPoint(RHState *rh, const PRDhBracket *br, int k, long n, int *idx, double *w)
 {
 	/* --- n runs from jgasFirst to jgasLast: a grid index with
 		   PRDH_LIMIT_MEM, a position in the table otherwise -- ---- */
 
 	if (rh->options->input.prdh_limit_mem) {
 		*idx = (int) n;
-		*w   = prdhWeight(rh, &jgas_br[k], n);
+		*w   = prdhWeight(rh, &br[k], n);
 	} else {
 		*idx = rh->solver->radiation.iprdh[n];
 		*w   = rh->solver->radiation.cprdh[n];
 	}
 }
 
-rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, double *I)
+rh_status addJgasRay(RHState *rh, int nt, int nspect, int mu, int to_obs, double wmu, double *I)
 {
 	/* --- Add the intensity I of ray (nspect, mu, to_obs) to Jgas.
 		   With and without PRDH_LIMIT_MEM the same points get the same
 		   weights, added in the same order --           -------------- */
 
-	int       Nspace = rh->atmos->Nspace, k, row, imin, imax, Nrow, idx;
-	long int  lamuk0 = 0, n, n0, n1;
-	double   *buf, *jrow, w;
-	rh_status status;
+	int          Nspace = rh->atmos->Nspace, k, row, imin, imax, Nrow, idx;
+	long int     lamuk0 = 0, n, n0, n1;
+	double      *buf, *jrow, w;
+	rh_status    status;
+	JgasWork    *jw = &rh->solver->radiation.Jgas_work[nt]; /* this thread's slot (jgasWorkReserve) */
+	PRDhBracket *br = NULL;
+
+	RH_ASSERT(rh, nt >= 0 && nt < rh->solver->radiation.NJgasWork, "addJgasRay", "no Jgas workspace for the thread");
 
 	if (rh->options->input.prdh_limit_mem) {
-		if (jgas_brN < Nspace) {
-			free(jgas_br);
-			jgas_br = (PRDhBracket *) malloc(Nspace * sizeof(PRDhBracket));
-			if (jgas_br == NULL) {
-				jgas_brN = 0;
+		if (jw->brN < Nspace) {
+			free(jw->br);
+			jw->br = malloc(Nspace * sizeof(PRDhBracket));
+			if (jw->br == NULL) {
+				jw->brN = 0;
 				return Fail(rh, RH_E_NOMEM, "addJgasRay", "Out of memory");
 			}
-			jgas_brN = Nspace;
+			jw->brN = Nspace;
 		}
+		br = (PRDhBracket *) jw->br;
 		for (k = 0; k < Nspace; k++)
-			prdhBracket(rh, nspect, prdhShift(rh, mu, to_obs, k), &jgas_br[k]);
+			prdhBracket(rh, nspect, prdhShift(rh, mu, to_obs, k), &br[k]);
 	} else
 		lamuk0 = prdhIndex(rh, nspect, mu, to_obs, 0);
 
 	imin = INT_MAX;
 	imax = -1;
 	for (k = 0; k < Nspace; k++) {
-		n0 = jgasFirst(rh, lamuk0, k);
-		n1 = jgasLast(rh, lamuk0, k);
+		n0 = jgasFirst(rh, br, lamuk0, k);
+		n1 = jgasLast(rh, br, lamuk0, k);
 		for (n = n0; n < n1; n++) {
-			jgasPoint(rh, k, n, &idx, &w);
+			jgasPoint(rh, br, k, n, &idx, &w);
 			if (idx < imin) imin = idx;
 			if (idx > imax) imax = idx;
 		}
@@ -324,9 +343,9 @@ rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, do
 		double **rowp = (double **) callocOrAbort(Nrow, sizeof(double *));
 
 		for (k = 0; k < Nspace; k++) {
-			n1 = jgasLast(rh, lamuk0, k);
-			for (n = jgasFirst(rh, lamuk0, k); n < n1; n++) {
-				jgasPoint(rh, k, n, &idx, &w);
+			n1 = jgasLast(rh, br, lamuk0, k);
+			for (n = jgasFirst(rh, br, lamuk0, k); n < n1; n++) {
+				jgasPoint(rh, br, k, n, &idx, &w);
 				if (rowp[idx - imin] == NULL) {
 					status = jgasRow(rh, nspect, idx, &rowp[idx - imin]);
 					if (status != RH_OK) {
@@ -345,46 +364,46 @@ rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, do
 		   either grows, keeping the larger of each. A thread that outlives
 		   a solve (one thread) keeps it for a larger atmosphere (B-124) -- */
 
-	if (Nrow > jgas_bufrows || Nspace > jgas_bufspace) {
-		int rows  = MAX(Nrow, jgas_bufrows);
-		int space = MAX(Nspace, jgas_bufspace);
+	if (Nrow > jw->rows || Nspace > jw->space) {
+		int rows  = MAX(Nrow, jw->rows);
+		int space = MAX(Nspace, jw->space);
 
-		free(jgas_buf);
-		free(jgas_used);
-		jgas_buf      = NULL;
-		jgas_used     = NULL;
-		jgas_bufrows  = 0;
-		jgas_bufspace = 0;
-		RH_TRY(RH_MALLOC(rh, jgas_buf, (size_t) rows * space));
-		jgas_used = (char *) malloc(rows);
-		if (jgas_used == NULL) {
-			free(jgas_buf);
-			jgas_buf = NULL;
+		free(jw->buf);
+		free(jw->used);
+		jw->buf   = NULL;
+		jw->used  = NULL;
+		jw->rows  = 0;
+		jw->space = 0;
+		RH_TRY(RH_MALLOC(rh, jw->buf, (size_t) rows * space));
+		jw->used = (char *) malloc(rows);
+		if (jw->used == NULL) {
+			free(jw->buf);
+			jw->buf = NULL;
 			return Fail(rh, RH_E_NOMEM, "addJgasRay", "Out of memory");
 		}
-		jgas_bufrows  = rows;
-		jgas_bufspace = space;
+		jw->rows  = rows;
+		jw->space = space;
 	}
-	memset(jgas_used, 0, Nrow);
+	memset(jw->used, 0, Nrow);
 
 	for (k = 0; k < Nspace; k++) {
-		n1 = jgasLast(rh, lamuk0, k);
-		for (n = jgasFirst(rh, lamuk0, k); n < n1; n++) {
-			jgasPoint(rh, k, n, &idx, &w);
+		n1 = jgasLast(rh, br, lamuk0, k);
+		for (n = jgasFirst(rh, br, lamuk0, k); n < n1; n++) {
+			jgasPoint(rh, br, k, n, &idx, &w);
 			row = idx - imin;
-			if (!jgas_used[row]) {
+			if (!jw->used[row]) {
 
 				/* --- Zero a row when the ray first reaches it -- ---- */
 
-				memset(jgas_buf + (size_t) row * Nspace, 0, Nspace * sizeof(double));
-				jgas_used[row] = 1;
+				memset(jw->buf + (size_t) row * Nspace, 0, Nspace * sizeof(double));
+				jw->used[row] = 1;
 			}
-			jgas_buf[(size_t) row * Nspace + k] += wmu * w * I[k];
+			jw->buf[(size_t) row * Nspace + k] += wmu * w * I[k];
 		}
 	}
 	for (row = 0; row < Nrow; row++) {
-		if (!jgas_used[row]) continue;
-		buf = jgas_buf + (size_t) row * Nspace;
+		if (!jw->used[row]) continue;
+		buf = jw->buf + (size_t) row * Nspace;
 
 		RH_TRY(jgasRow(rh, nspect, imin + row, &jrow));
 		pthread_mutex_lock(&rh->solver->radiation.Jgas_lock[imin + row]);

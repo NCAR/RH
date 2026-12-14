@@ -18,6 +18,8 @@
 
 #include <rh/rh.h>
 
+#include <stdatomic.h>
+
 #include "rh.h"
 #include "atom.h"
 #include "atmos.h"
@@ -39,7 +41,8 @@ struct rh_options {
 };
 
 struct rh_env {
-	int          refs;
+	atomic_int   refs;
+	atomic_int   stop_request; /* rh_stop_request, set by rh_env_request_stop (Q-88) */
 	int          nthreads;
 	rh_log_fn    log;
 	void        *log_data;
@@ -48,12 +51,12 @@ struct rh_env {
 };
 
 struct rh_tables {
-	int      refs;
-	RHState *s; /* made the tables: rh->tables */
+	atomic_int refs;
+	RHState   *s; /* made the tables: rh->tables */
 };
 
 struct rh_model {
-	int                    refs;
+	atomic_int             refs;
 	RHState               *b; /* the builder: its model is the model */
 	const GeometryProgram *gp;
 	unsigned               flags;
