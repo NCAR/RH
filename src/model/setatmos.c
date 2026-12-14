@@ -219,13 +219,13 @@ static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSe
 }
 
 /* --- What a set needs of the state: a geometry (rhSelectGeometry) and
-	   a built model (rhModelBuildEnd) -- ----------------------------- */
+	   a built model (rhModelBuildEnd: its wavelength grid) -- ----------------------------- */
 
 static rh_status checkBuilt(RHState *rh, const char *routineName)
 {
 	if (rh->solver->gprog == NULL)
 		return Fail(rh, RH_E_STATE, routineName, "No geometry is selected for the state (rhSelectGeometry)");
-	if (!rh->model->kurucz.lines_built)
+	if (rh->model->spectrum.Nspect <= 0) /* SortLambda makes the wavelength grid: the end of the model build (a reused background builds no lines) */
 		return Fail(rh, RH_E_STATE, routineName, "The model is not built (rhModelBuildBegin, rhModelBuildEnd)");
 	return RH_OK;
 }
