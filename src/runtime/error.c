@@ -191,8 +191,6 @@ void AssertFailed(RHState *rh, const char *condition, const char *file, int line
 }
 /* ------- end ---------------------------- AssertFailed.c ---------- */
 
-/* ------- begin -------------------------- ExitStatus.c ------------ */
-
 /* ------- begin -------------------------- rhStrerror.c ----------- */
 
 /* --- The two strerror_r: the GNU variant returns the text (in buf or a
@@ -222,6 +220,8 @@ const char *rhStrerror(int errnum, char *buf, size_t len)
 		strerror_r(errnum, buf, len), buf, len, errnum);
 }
 /* ------- end ---------------------------- rhStrerror.c ----------- */
+
+/* ------- begin -------------------------- ExitStatus.c ------------ */
 
 /* --- Problems of a completed run, see error.h --     -------------- */
 
