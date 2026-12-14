@@ -35,6 +35,8 @@ rh_status rhModelBuildEnd(RHState *rh)
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
 	RH_TRY(SortLambda(rh));
-	return buildBackgroundLines(rh);
+	RH_TRY(buildBackgroundLines(rh));
+	rh->model->built = TRUE;
+	return RH_OK;
 }
 /* ------- end ---------------------------- rhModelBuildEnd.c ------- */
