@@ -193,7 +193,12 @@ RH_NODISCARD rh_status rh_options_set(rh_options *opt, const char *key, const ch
 RH_NODISCARD rh_status rh_options_load_toml(rh_options *opt, const char *text, size_t len, rh_error *err);
 
 /* The keys that the library does not take, because it writes no file and
-   is for one atmosphere column at a time: the output.*, restart.* and
+   is for one atmosphere column at a time: the file keys atmosphere.file,
+   atmosphere.itop_file, polarization.field_file, run.stop_file and
+   storage.dir (RH_E_INPUT at rh_options_set and when a document with
+   one is loaded; the atmosphere and the radiation at the top come as
+   a descriptor, a stop as the env's poll), run.threads above 4096 and
+   angles.n_rays above 1000 (at rh_model_create), the output.*, restart.* and
    ray.* settings except where they say "no output" (false, "none"), the
    file stores of the background, the PRD weights and the Imu, geometry
    other than plane_1d, a mode other than "run", chemistry.non_ice. They

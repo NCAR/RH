@@ -523,7 +523,7 @@ target_link_libraries(api_test_client PRIVATE rh_options)
 add_executable(api_test $<TARGET_OBJECTS:api_test_client>)
 target_link_libraries(api_test PRIVATE rh_api)
 set(api_tests
-  status_names good_descriptor
+  status_names good_descriptor compare
   bad_size bad_ndep_one bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
   bad_scale_unknown bad_scale_zero bad_depth_null bad_depth_repeated bad_depth_decreasing
   bad_depth_negative bad_depth_nan bad_height_increasing bad_gravity_zero bad_gravity_nan
@@ -531,13 +531,14 @@ set(api_tests
   bad_vturb_negative bad_nH_negative bad_nH_nan bad_nH_missing_tau bad_field_partial
   bad_field_two_of_three bad_field_B_negative bad_field_nan bad_itop_zero_size
   bad_itop_sizes_without_data bad_itop_negative
+  bad_ne_nan bad_ne_zero bad_vel_inf bad_field_B_inf bad_tau500_not_monotonic bad_itop_nan bad_itop_overflow
   opt_unknown_key opt_bad_literal opt_null_args opt_load_invalid opt_set_replaces opt_refused_stores
-  opt_refused_output opt_refused_other opt_bad_enum opt_missing_files tables_missing_file
+  opt_refused_output opt_refused_other opt_ignored_keys opt_load_atomic opt_locale opt_caps opt_literal_string opt_bad_enum opt_missing_files tables_missing_file
   args_env args_model args_solver
   state_init_without_atmos state_solve_without_atmos state_solve_without_init
   state_synthesize_without_init state_second_solve state_warm_without_kept state_views
-  state_itop_size state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
-  interleaved warm log_stop)
+  state_itop_size state_stale_intensity state_failed_solve state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
+  interleaved threads warm log_stop)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
 foreach(t ${api_tests})
   add_test(NAME api_${t} COMMAND api_test ${t} ${PROJECT_SOURCE_DIR}

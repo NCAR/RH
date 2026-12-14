@@ -16,6 +16,7 @@
 	   --------------------------                      ----------RH-- */
 
 #include <dirent.h>
+#include <locale.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +26,7 @@
 
 static const char *srcdir;
 static int         failures;
+static int         optThreads = 1; /* run.threads of options() */
 
 #define CHECK(cond, ...)                                          \
 	do {                                                          \
@@ -185,7 +187,7 @@ static void options(rh_options **opt, int prd, int nrays)
 	char              *doc = (char *) malloc(16384), *p = doc;
 	size_t             i;
 
-	p += sprintf(p, "[run]\nthreads = 1\n[abundances]\nfile = \"%s\"\n[angles]\nn_rays = %d\n", path("Atoms/abundance.input"), nrays);
+	p += sprintf(p, "[run]\nthreads = %d\n[abundances]\nfile = \"%s\"\n[angles]\nn_rays = %d\n", optThreads, path("Atoms/abundance.input"), nrays);
 	p += sprintf(p, "[data]\ndir = \"%s\"\n[lines]\nvmicro_kms = 3.0\nvmacro_threshold_kms = 0.0\n[wavelengths]\nvacuum_to_air = false\n", path("Atoms"));
 	p += sprintf(p, "[background.scattering]\nn_max_scatter = 2\n[formal_solution]\nsource = \"bezier3\"\n");
 	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"averaged\"\n[solver]\nn_max_iter = 25\niter_limit = 0.01\ni_sum = -1\n", prd);
@@ -405,6 +407,49 @@ static void testCompare(const char *outfile)
 	freeColumn(&c);
 }
 
+/* --- Four threads give the result of one, to 1e-10 relative (the sums over the wavelengths are
+	   done in another order) -- ---------------------------------- */
+
+static void testThreads(void)
+{
+	Setup         s1, s4;
+	Column        c;
+	rh_atmos     *a;
+	rh_solver    *v1, *v4;
+	Result        r1, r4;
+	rh_solve_info info = newInfo();
+	size_t        i;
+	double        dI = 0.0, dn = 0.0;
+
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	a          = newAtmos(&c, 1.0);
+	optThreads = 1;
+	setup(&s1, 3, 5, 0, NULL);
+	v1 = newSolver(&s1);
+	run(v1, a, &info, 0, RH_START_COLD);
+	copy(v1, &r1);
+	optThreads = 4;
+	setup(&s4, 3, 5, 0, NULL);
+	v4 = newSolver(&s4);
+	run(v4, a, &info, 0, RH_START_COLD);
+	CHECK(info.converged, "the 4-thread solve did not converge");
+	copy(v4, &r4);
+	CHECK(r1.nI == r4.nI && r1.nn == r4.nn, "shapes");
+	for (i = 0; i < r1.nI; i++) dI = fmax(dI, fabs(r4.I[i] - r1.I[i]) / fabs(r1.I[i]));
+	for (i = 0; i < r1.nn; i++) dn = fmax(dn, fabs(r4.n[i] - r1.n[i]) / fabs(r1.n[i]));
+	fprintf(stderr, "threads: max relative difference 4 vs 1 thread: intensity %.3e, populations %.3e\n", dI, dn);
+	CHECK(dI < 1e-10 && dn < 1e-10, "4 threads differ from 1: %.3e %.3e", dI, dn);
+	optThreads = 1;
+	freeResult(&r1);
+	freeResult(&r4);
+	rh_solver_destroy(v1);
+	rh_solver_destroy(v4);
+	rh_atmos_destroy(a);
+	teardown(&s1);
+	teardown(&s4);
+	freeColumn(&c);
+}
+
 /* --- Two solvers on one model, different atmospheres, calls
 	   interleaved: the results are those of each alone, to the bit -- */
 
@@ -506,7 +551,7 @@ static void testWarm(void)
 
 typedef struct Count {
 	int messages, warnings, bad;
-	int polls;
+	int polls, off; /* off: the poll no longer stops */
 } Count;
 
 static void logger(void *data, int level, const char *tag, const char *fragment)
@@ -525,7 +570,7 @@ static rh_stop_request poll(void *data, rh_stop_point where)
 {
 	Count *c = (Count *) data;
 
-	if (where != RH_STOP_BOUNDARY) return RH_RUN;
+	if (where != RH_STOP_BOUNDARY || c->off) return RH_RUN;
 	return (++c->polls >= 2) ? RH_STOP_AT_BOUNDARY : RH_RUN;
 }
 
@@ -563,14 +608,145 @@ static void testLogStop(void)
 	CHECK(info.niter >= 1 && info.niter < 25, "niter %d", info.niter);
 	CHECK(cnt.messages > 0, "no message from the solve");
 	CHECK(cnt.bad == 0, "%d malformed calls of the log function", cnt.bad);
-	/* a solve cannot be resumed: the next needs an init */
+	/* a solve cannot be resumed: the next needs an init; a spectrum of the state that the stop left is allowed */
 	REFUSED(RH_E_STATE, rh_solver_solve(sv, &p, &info, &e_));
+	{
+		rh_synth_request rq = {sizeof rq, 0};
+
+		cnt.off = 1; /* no more stops */
+		MUST_(rh_solver_synthesize(sv, &rq, NULL, &e_));
+	}
 	rh_solver_destroy(sv);
 	rh_atmos_destroy(a);
 	teardown(&s);
 	freeColumn(&c);
 }
 /* ------- end ---------------------------- tests.c ---------------- */
+
+/* ------- begin -------------------------- dump.c ----------------- */
+
+/* --- A column given in a file of SI values (written by
+	   tests/e2e/api_vs_rh.py, which converts the MULTI file that rh reads
+	   with factors of its own), solved through the API; the results go
+	   to a file. All little-endian:
+		   in:  int32 ndep, scale, has_nH, has_field, itop_nspect, itop_nrays, moving, polarized, stokes, threads;
+				double gravity; depth, T, ne, vel, vturb [ndep]; nH [6][ndep] if has_nH;
+				B, gamma, chi [ndep] if has_field; itop [nspect][nrays] if itop_nspect > 0
+		   out: int32 nspect, nrays, nlevel, ndep, nstokes; lambda [nspect]; I [nspect][nrays]; Q, U, V the same
+				if nstokes is 4; the populations of the active atom [nlevel][ndep] -- ----- */
+
+static double *readDoubles(FILE *f, size_t n)
+{
+	double *v = (double *) malloc(n * sizeof(double));
+
+	if (fread(v, sizeof(double), n, f) != n) {
+		fprintf(stderr, "FAIL: short read of the column file\n");
+		exit(1);
+	}
+	return v;
+}
+
+static void testDump(const char *outfile, const char *infile)
+{
+	FILE            *f = fopen(infile, "rb");
+	int              h[10], nd;
+	double           g, *depth, *T, *ne, *vel, *vturb, *nH = NULL, *B = NULL, *gam = NULL, *chi = NULL, *itop = NULL;
+	rh_atmos_desc    d;
+	rh_atmos        *a;
+	Setup            s;
+	rh_solver       *sv;
+	rh_solve_info    info = newInfo();
+	rh_solve_params  p    = defaults();
+	rh_synth_request r    = {sizeof r, 0};
+	rh_spectrum      sp   = newSpectrum();
+	rh_array         n, lam;
+
+	if (f == NULL || fread(h, sizeof(int), 10, f) != 10 || fread(&g, sizeof g, 1, f) != 1) {
+		fprintf(stderr, "FAIL: cannot read %s\n", infile);
+		exit(1);
+	}
+	nd    = h[0];
+	depth = readDoubles(f, (size_t) nd);
+	T     = readDoubles(f, (size_t) nd);
+	ne    = readDoubles(f, (size_t) nd);
+	vel   = readDoubles(f, (size_t) nd);
+	vturb = readDoubles(f, (size_t) nd);
+	if (h[2]) nH = readDoubles(f, 6 * (size_t) nd);
+	if (h[3]) {
+		B   = readDoubles(f, (size_t) nd);
+		gam = readDoubles(f, (size_t) nd);
+		chi = readDoubles(f, (size_t) nd);
+	}
+	if (h[4] > 0) itop = readDoubles(f, (size_t) h[4] * (size_t) h[5]);
+	fclose(f);
+
+	memset(&d, 0, sizeof d);
+	d.size = sizeof d;
+	d.ndep = nd;
+	strcpy(d.id, "api_vs_rh");
+	d.scale       = h[1];
+	d.depth       = depth;
+	d.gravity     = g;
+	d.T           = T;
+	d.ne          = ne;
+	d.vel         = vel;
+	d.vturb       = vturb;
+	d.nH          = nH;
+	d.B           = B;
+	d.gamma       = gam;
+	d.chi         = chi;
+	d.itop        = itop;
+	d.itop_nspect = h[4];
+	d.itop_nrays  = h[5];
+	MUST_(rh_atmos_create(&d, &a, &e_));
+
+	optThreads = h[9];
+	setup(&s, 3, 5, (h[6] ? RH_MODEL_MOVING : 0u) | (h[7] ? RH_MODEL_POLARIZED : 0u), NULL);
+	sv = newSolver(&s);
+	MUST_(rh_solver_set_atmos(sv, a, 0, &e_));
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	MUST_(rh_solver_solve(sv, &p, &info, &e_));
+	CHECK(info.outcome == RH_OUTCOME_CONVERGED, "outcome %d after %d iterations", info.outcome, info.niter);
+	r.stokes_full = h[8];
+	MUST_(rh_solver_synthesize(sv, &r, &sp, &e_));
+	MUST_(rh_solver_view(sv, RH_Q_POPULATION, 0, &n, &e_));
+	MUST_(rh_solver_view(sv, RH_Q_WAVELENGTH, 0, &lam, &e_));
+	CHECK(h[8] == (sp.Q != NULL && sp.U != NULL && sp.V != NULL), "Q, U, V given or not as asked");
+	if (outfile != NULL && (f = fopen(outfile, "wb")) != NULL) {
+		int hdr[5];
+
+		hdr[0] = sp.nspect;
+		hdr[1] = sp.nrays;
+		hdr[2] = (int) n.shape[0];
+		hdr[3] = (int) n.shape[1];
+		hdr[4] = h[8] ? 4 : 1;
+		fwrite(hdr, sizeof(int), 5, f);
+		fwrite(lam.data, sizeof(double), lam.shape[0], f);
+		fwrite(sp.I, sizeof(double), (size_t) sp.nspect * (size_t) sp.nrays, f);
+		if (h[8]) {
+			fwrite(sp.Q, sizeof(double), (size_t) sp.nspect * (size_t) sp.nrays, f);
+			fwrite(sp.U, sizeof(double), (size_t) sp.nspect * (size_t) sp.nrays, f);
+			fwrite(sp.V, sizeof(double), (size_t) sp.nspect * (size_t) sp.nrays, f);
+		}
+		fwrite(n.data, sizeof(double), n.shape[0] * n.shape[1], f);
+		fclose(f);
+	} else
+		CHECK(0, "cannot write %s", outfile != NULL ? outfile : "(no file)");
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	teardown(&s);
+	free(depth);
+	free(T);
+	free(ne);
+	free(vel);
+	free(vturb);
+	free(nH);
+	free(B);
+	free(gam);
+	free(chi);
+	free(itop);
+}
+/* ------- end ---------------------------- dump.c ----------------- */
 
 /* ------- begin -------------------------- bad.c ------------------ */
 
@@ -580,6 +756,7 @@ static void testLogStop(void)
 typedef struct Bad {
 	const char *name;
 	void (*mutate)(Column *c, rh_atmos_desc *d, double *work);
+	const char *message; /* what the refusal says: the check that fired */
 } Bad;
 
 #define MUTATOR(name_, ...)                                      \
@@ -627,42 +804,57 @@ MUTATOR(mItopZeroSize, d->itop = c->T; d->itop_nspect = 0; d->itop_nrays = 3)
 MUTATOR(mItopSizesWithoutData, d->itop_nspect = 4; d->itop_nrays = 3)
 MUTATOR(mItopNegative, work[0] = -1.0; d->itop = work; d->itop_nspect = 1; d->itop_nrays = 1)
 
+MUTATOR(mNeNaN, memcpy(work, c->ne, (size_t) c->ndep * sizeof(double)); work[3] = NAN; d->ne = work)
+MUTATOR(mNeZero, memcpy(work, c->ne, (size_t) c->ndep * sizeof(double)); work[3] = 0.0; d->ne = work)
+MUTATOR(mVelInf, memcpy(work, c->vel, (size_t) c->ndep * sizeof(double)); work[3] = INFINITY; d->vel = work)
+MUTATOR(mFieldBInf, memcpy(work, c->T, (size_t) c->ndep * sizeof(double)); work[0] = INFINITY; d->B = work; d->gamma = c->vel; d->chi = c->vel)
+MUTATOR(mTauNotMonotonic, d->scale = RH_SCALE_TAU500; memcpy(work, c->depth, (size_t) c->ndep * sizeof(double)); work[10] = work[3]; d->depth = work)
+MUTATOR(mItopNaN, work[0] = NAN; d->itop = work; d->itop_nspect = 1; d->itop_nrays = 1)
+MUTATOR(mItopOverflow, d->itop = c->T; d->itop_nspect = 2147483647; d->itop_nrays = 2147483647)
+
 static const Bad bad[] = {
-	{"bad_size", mSizeSmall},
-	{"bad_ndep_one", mNdepOne},
-	{"bad_ndep_zero", mNdepZero},
-	{"bad_ndep_negative", mNdepNegative},
-	{"bad_ndep_absurd", mNdepAbsurd},
-	{"bad_id_unterminated", mIdUnterminated},
-	{"bad_scale_unknown", mScaleUnknown},
-	{"bad_scale_zero", mScaleZero},
-	{"bad_depth_null", mDepthNull},
-	{"bad_depth_repeated", mDepthRepeated},
-	{"bad_depth_decreasing", mDepthDecreasing},
-	{"bad_depth_negative", mDepthNegative},
-	{"bad_depth_nan", mDepthNaN},
-	{"bad_height_increasing", mHeightIncreasing},
-	{"bad_gravity_zero", mGravityZero},
-	{"bad_gravity_nan", mGravityNaN},
-	{"bad_T_null", mTNull},
-	{"bad_T_zero", mTZero},
-	{"bad_T_negative", mTNegative},
-	{"bad_T_nan", mTNaN},
-	{"bad_T_inf", mTInf},
-	{"bad_ne_negative", mNeNegative},
-	{"bad_ne_inf", mNeInf},
-	{"bad_vel_nan", mVelNaN},
-	{"bad_vturb_negative", mVturbNegative},
-	{"bad_nH_negative", mNHNegative},
-	{"bad_nH_nan", mNHNaN},
-	{"bad_nH_missing_tau", mNHMissingTau},
-	{"bad_field_partial", mFieldPartial},
-	{"bad_field_two_of_three", mFieldTwoOfThree},
-	{"bad_field_B_negative", mFieldBNegative},
-	{"bad_field_nan", mFieldNaN},
-	{"bad_itop_zero_size", mItopZeroSize},
-	{"bad_itop_sizes_without_data", mItopSizesWithoutData},
-	{"bad_itop_negative", mItopNegative},
+	{"bad_size", mSizeSmall, "size"},
+	{"bad_ndep_one", mNdepOne, "ndep"},
+	{"bad_ndep_zero", mNdepZero, "ndep"},
+	{"bad_ndep_negative", mNdepNegative, "ndep"},
+	{"bad_ndep_absurd", mNdepAbsurd, "ndep"},
+	{"bad_id_unterminated", mIdUnterminated, "NUL-terminated"},
+	{"bad_scale_unknown", mScaleUnknown, "RH_SCALE_"},
+	{"bad_scale_zero", mScaleZero, "RH_SCALE_"},
+	{"bad_depth_null", mDepthNull, "depth (column mass) is NULL"},
+	{"bad_depth_repeated", mDepthRepeated, "strictly"},
+	{"bad_depth_decreasing", mDepthDecreasing, "strictly"},
+	{"bad_depth_negative", mDepthNegative, "not positive"},
+	{"bad_depth_nan", mDepthNaN, "depth (column mass)[7] = nan is not finite"},
+	{"bad_height_increasing", mHeightIncreasing, "strictly"},
+	{"bad_gravity_zero", mGravityZero, "gravity"},
+	{"bad_gravity_nan", mGravityNaN, "gravity"},
+	{"bad_T_null", mTNull, "T is NULL"},
+	{"bad_T_zero", mTZero, "T[20] = 0 is not above"},
+	{"bad_T_negative", mTNegative, "T[20] = -5 is not above"},
+	{"bad_T_nan", mTNaN, "T[20] = nan is not finite"},
+	{"bad_T_inf", mTInf, "T[20] = inf is not finite"},
+	{"bad_ne_negative", mNeNegative, "ne[3] = -1 is not above"},
+	{"bad_ne_inf", mNeInf, "ne[3] = inf is not finite"},
+	{"bad_vel_nan", mVelNaN, "vel[3] = nan is not finite"},
+	{"bad_vturb_negative", mVturbNegative, "vturb[3] = -1 is not at least"},
+	{"bad_nH_negative", mNHNegative, "nH[100] = -1 is not at least"},
+	{"bad_nH_nan", mNHNaN, "nH[100] = nan is not finite"},
+	{"bad_nH_missing_tau", mNHMissingTau, "nH is NULL"},
+	{"bad_field_partial", mFieldPartial, "the field is B, gamma and chi"},
+	{"bad_field_two_of_three", mFieldTwoOfThree, "the field is B, gamma and chi"},
+	{"bad_field_B_negative", mFieldBNegative, "B[0] = -1 is not at least"},
+	{"bad_field_nan", mFieldNaN, "chi[0] = nan is not finite"},
+	{"bad_itop_zero_size", mItopZeroSize, "itop has 0 x 3"},
+	{"bad_itop_sizes_without_data", mItopSizesWithoutData, "itop is NULL"},
+	{"bad_itop_negative", mItopNegative, "itop[0] = -1 is not at least"},
+	{"bad_ne_nan", mNeNaN, "ne[3] = nan is not finite"},
+	{"bad_ne_zero", mNeZero, "ne[3] = 0 is not above"},
+	{"bad_vel_inf", mVelInf, "vel[3] = inf is not finite"},
+	{"bad_field_B_inf", mFieldBInf, "B[0] = inf is not finite"},
+	{"bad_tau500_not_monotonic", mTauNotMonotonic, "strictly"},
+	{"bad_itop_nan", mItopNaN, "itop[0] = nan is not finite"},
+	{"bad_itop_overflow", mItopOverflow, "more than 1000000 wavelengths"},
 };
 
 static int testBad(const char *name)
@@ -680,8 +872,14 @@ static int testBad(const char *name)
 			work = (double *) malloc(6 * (size_t) c.ndep * sizeof(double) + 64);
 			describe(&c, &d);
 			bad[i].mutate(&c, &d, work);
-			REFUSED(RH_E_INPUT, rh_atmos_create(&d, &a, &e_));
+			rh_error  e;
+			rh_status st;
+
+			memset(&e, 0, sizeof e);
+			st = rh_atmos_create(&d, &a, &e);
+			CHECK(st == RH_E_INPUT && e.code == st, "%s: status %s, record %s", name, rh_status_name(st), rh_status_name(e.code));
 			CHECK(a == NULL, "an atmosphere was made");
+			CHECK(strstr(e.message, bad[i].message) != NULL, "%s: the message \"%s\" does not say \"%s\"", name, e.message, bad[i].message);
 			free(work);
 			freeColumn(&c);
 			return 1;
@@ -776,6 +974,80 @@ static void testOptions(const char *which)
 		/* a refused document changes nothing, also its good keys: the options are still empty, so that a key that the
 		   model refuses (a file store) set now is the only one in */
 		MUST_(rh_options_set(o, "solver.n_max_iter", "1", &e_));
+	} else if (!strcmp(which, "opt_ignored_keys")) {
+		/* the file keys that the library never reads: refused where they are given, whatever the value */
+		static const char *keys[] = {"atmosphere.file", "atmosphere.itop_file", "polarization.field_file", "run.stop_file", "storage.dir"};
+		static const char *docs[] = {"[atmosphere]\nfile = \"a.atmos\"\n", "[atmosphere]\nitop_file = \"top.dat\"\n",
+									 "[polarization]\nfield_file = \"b.B\"\n", "[run]\nstop_file = \"stop\"\n", "[storage]\ndir = \"/x\"\n"};
+		size_t             i;
+		rh_error           e = {0};
+		rh_status          st;
+
+		for (i = 0; i < 5; i++) {
+			st = rh_options_set(o, keys[i], "\"none\"", &e);
+			CHECK(st == RH_E_INPUT && strstr(e.message, keys[i]) != NULL && strstr(e.message, "does not read") != NULL, "set %s: %s \"%s\"", keys[i],
+				  rh_status_name(st), e.message);
+			st = rh_options_load_toml(o, docs[i], strlen(docs[i]), &e);
+			CHECK(st == RH_E_INPUT && strstr(e.message, keys[i]) != NULL, "load %s: %s \"%s\"", keys[i], rh_status_name(st), e.message);
+		}
+	} else if (!strcmp(which, "opt_load_atomic")) {
+		/* a document with a bad key after good ones changes nothing: the model is made from the options as they were */
+		const char    good[] = "[angles]\nn_rays = 3\n", bad[] = "[angles]\nn_rays = 4\n[run]\nthreads = 1\nbogus = 2\n";
+		rh_tables    *t4 = NULL;
+		rh_model     *m4 = NULL;
+		rh_model_info mi;
+
+		rh_options_destroy(o);
+		options(&o, 0, 3);
+		MUST_(rh_options_load_toml(o, good, strlen(good), &e_));
+		REFUSED(RH_E_INPUT, rh_options_load_toml(o, bad, strlen(bad), &e_));
+		MUST_(rh_tables_create_from_files(o, NULL, &t4, &e_));
+		MUST_(rh_model_create(o, t4, NULL, 0, &m4, &e_));
+		mi.size = sizeof mi;
+		MUST_(rh_model_info_get(m4, &mi, &e_));
+		CHECK(mi.nrays == 3, "n_rays of the refused document was taken: %d rays", mi.nrays);
+		rh_model_release(m4);
+		rh_tables_release(t4);
+	} else if (!strcmp(which, "opt_locale")) {
+		/* a decimal comma in LC_NUMERIC of the process changes nothing: the same solve, to the bit */
+		Setup         s1, s2;
+		Column        c;
+		rh_atmos     *a;
+		rh_solver    *v1, *v2;
+		Result        r1, r2;
+		rh_solve_info info    = newInfo();
+		const char   *names[] = {"de_DE.UTF-8", "de_DE.utf8", "de_DE"};
+		size_t        i;
+		int           found = 0;
+
+		rh_options_destroy(o);
+		readColumn(&c, "Atmos/FALC_82.atmos");
+		setup(&s1, 0, 3, 0, NULL);
+		a  = newAtmos(&c, 1.0);
+		v1 = newSolver(&s1);
+		run(v1, a, &info, 0, RH_START_COLD);
+		copy(v1, &r1);
+		for (i = 0; i < 3 && !found; i++) found = setlocale(LC_NUMERIC, names[i]) != NULL;
+		if (!found) {
+			fprintf(stderr, "opt_locale: no comma-decimal locale installed: skipped\n");
+		} else {
+			CHECK(strchr(localeconv()->decimal_point, ',') != NULL, "the locale has the decimal point \"%s\"", localeconv()->decimal_point);
+			setup(&s2, 0, 3, 0, NULL);
+			v2 = newSolver(&s2);
+			run(v2, a, &info, 0, RH_START_COLD);
+			copy(v2, &r2);
+			CHECK(same(&r1, &r2), "the solve in a decimal-comma locale differs");
+			freeResult(&r2);
+			rh_solver_destroy(v2);
+			teardown(&s2);
+			setlocale(LC_NUMERIC, "C");
+		}
+		freeResult(&r1);
+		rh_solver_destroy(v1);
+		rh_atmos_destroy(a);
+		teardown(&s1);
+		freeColumn(&c);
+		return;
 	} else {
 		/* --- The options of the model: set, replace, refuse -- ------ */
 
@@ -839,6 +1111,33 @@ static void testOptions(const char *which)
 			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
 			MUST_(rh_options_set(o, "run.mode", "\"run\"", &e_));
 			MUST_(rh_options_set(o, "ray.muz", "0.5", &e_));
+			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+		} else if (!strcmp(which, "opt_caps")) {
+			rh_error  e = {0};
+			rh_status st;
+
+			MUST_(rh_options_set(o, "run.threads", "4097", &e_));
+			st = rh_model_create(o, t, NULL, 0, &m, &e);
+			CHECK(st == RH_E_INPUT && strstr(e.message, "run.threads") != NULL && strstr(e.message, "4096") != NULL, "threads: %s \"%s\"", rh_status_name(st), e.message);
+			st = rh_tables_create_from_files(o, NULL, &(rh_tables *) {NULL}, &e);
+			CHECK(st == RH_E_INPUT, "tables with run.threads = 4097: %s", rh_status_name(st));
+			MUST_(rh_options_set(o, "run.threads", "1", &e_));
+			MUST_(rh_options_set(o, "angles.n_rays", "1001", &e_));
+			st = rh_model_create(o, t, NULL, 0, &m, &e);
+			CHECK(st == RH_E_INPUT && strstr(e.message, "angles.n_rays") != NULL && strstr(e.message, "1000") != NULL, "rays: %s \"%s\"", rh_status_name(st), e.message);
+			MUST_(rh_options_set(o, "angles.n_rays", "3", &e_));
+			MUST_(rh_model_create(o, t, NULL, 0, &m, &e_));
+			rh_model_release(m);
+			m = NULL;
+		} else if (!strcmp(which, "opt_literal_string")) {
+			/* a TOML literal string ('memory') is the same value as "memory" */
+			MUST_(rh_options_set(o, "storage.background.store", "'memory'", &e_));
+			MUST_(rh_options_set(o, "storage.imu.store", "'memory'", &e_));
+			MUST_(rh_options_set(o, "storage.prd_weights.store", "'memory'", &e_));
+			MUST_(rh_model_create(o, t, NULL, 0, &m, &e_));
+			rh_model_release(m);
+			m = NULL;
+			MUST_(rh_options_set(o, "storage.imu.store", "'file'", &e_));
 			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
 		} else if (!strcmp(which, "opt_bad_enum")) {
 			rh_error  e = {0};
@@ -1058,6 +1357,63 @@ static void testState(const char *which)
 		MUST_(rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_));
 		CHECK(v.ndim == 2 && (int) v.shape[0] == s.info.nspect && v.shape[1] == 3, "I view");
 		REFUSED(RH_E_STATE, rh_solver_view(sv, RH_Q_STOKES_Q, 0, &v, &e_)); /* no field */
+	} else if (!strcmp(which, "state_stale_intensity")) {
+		/* the intensity view is that of the last synthesis of the last state: a solve (whatever it ends with, a refused
+		   one too) takes it away until the next synthesis */
+		MUST_(rh_solver_set_atmos(sv, a, 0, &e_));
+		MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+		MUST_(rh_solver_synthesize(sv, &r, &sp, &e_));
+		MUST_(rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_));
+		MUST_(rh_solver_solve(sv, &p, &info, &e_));
+		REFUSED(RH_E_STATE, rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_)); /* the solve changed the state */
+		MUST_(rh_solver_synthesize(sv, &r, &sp, &e_));
+		MUST_(rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_));
+		REFUSED(RH_E_STATE, rh_solver_solve(sv, &p, &info, &e_)); /* refused: a solve cannot be resumed */
+		REFUSED(RH_E_STATE, rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_));
+	} else if (!strcmp(which, "state_failed_solve")) {
+		/* a column of two points: the solve fails (RH_E_TRIAL inside, never to the caller); the outcome is FAILED,
+		   the status RH_E_NUMERIC, and a synthesis of that state is refused until the solver is initialised again */
+		rh_atmos_desc d;
+		rh_atmos     *two;
+		double        depth[2], T[2], ne[2], vel[2] = {0, 0}, vturb[2] = {3e3, 3e3}, nH[12];
+		int           j;
+
+		describe(&c, &d);
+		depth[0] = c.depth[0];
+		depth[1] = c.depth[c.ndep - 1];
+		T[0]     = c.T[0];
+		T[1]     = c.T[c.ndep - 1];
+		ne[0]    = c.ne[0];
+		ne[1]    = c.ne[c.ndep - 1];
+		for (j = 0; j < 6; j++) {
+			nH[2 * j]     = c.nH[(size_t) j * (size_t) c.ndep];
+			nH[2 * j + 1] = c.nH[(size_t) j * (size_t) c.ndep + (size_t) c.ndep - 1];
+		}
+		d.ndep  = 2;
+		d.depth = depth;
+		d.T     = T;
+		d.ne    = ne;
+		d.vel   = vel;
+		d.vturb = vturb;
+		d.nH    = nH;
+		MUST_(rh_atmos_create(&d, &two, &e_));
+		MUST_(rh_solver_set_atmos(sv, two, 0, &e_));
+		MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+		{
+			rh_error  e  = {0};
+			rh_status st = rh_solver_solve(sv, &p, &info, &e);
+
+			CHECK(st == RH_E_NUMERIC && e.code == RH_E_NUMERIC, "the failed solve returned %s, record %s", rh_status_name(st), rh_status_name(e.code));
+			CHECK(info.outcome == RH_OUTCOME_FAILED, "outcome %d", info.outcome);
+		}
+		REFUSED(RH_E_STATE, rh_solver_synthesize(sv, &r, &sp, &e_));
+		REFUSED(RH_E_STATE, rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_));
+		MUST_(rh_solver_set_atmos(sv, a, 0, &e_)); /* the way out: another atmosphere, an init, and it runs */
+		MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+		MUST_(rh_solver_solve(sv, &p, &info, &e_));
+		CHECK(info.converged, "not converged after the failure");
+		MUST_(rh_solver_synthesize(sv, &r, &sp, &e_));
+		rh_atmos_destroy(two);
 	} else if (!strcmp(which, "state_refusals_keep")) {
 		/* a refused descriptor or init keeps a solved solver usable (part 1); the info is NOT_RUN after a set */
 		rh_atmos_desc d;
@@ -1162,6 +1518,10 @@ int main(int argc, char *argv[])
 	srcdir = argv[2];
 	if (!strcmp(name, "compare"))
 		testCompare(argc > 3 ? argv[3] : NULL);
+	else if (!strcmp(name, "dump") && argc > 4)
+		testDump(argv[3], argv[4]);
+	else if (!strcmp(name, "threads"))
+		testThreads();
 	else if (!strcmp(name, "interleaved"))
 		testInterleaved();
 	else if (!strcmp(name, "warm"))

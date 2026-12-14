@@ -56,7 +56,7 @@ rh_status apiFromState(rh_error *err, RHState *rh, rh_status status, const char 
 		err->code = (e->code != RH_OK) ? e->code : status;
 		if (err->code == RH_E_TRIAL) err->code = RH_E_NUMERIC; /* a trial step of a solver that did not hold: never returned */
 		put(err->where, sizeof(err->where), (e->routine != NULL) ? e->routine : where);
-		put(err->message, sizeof(err->message), (e->message != NULL) ? e->message : "(no message recorded)");
+		put(err->message, sizeof(err->message), (e->message != NULL && e->message[0] != '\0') ? e->message : "(no message recorded)");
 		status = err->code;
 	} else if (rh->error.code != RH_OK) {
 		status = rh->error.code;
