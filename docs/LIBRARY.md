@@ -1243,15 +1243,14 @@ read-only model, Q-86 (b) `set_atmos`, Q-87 (c) the public API, Q-88 (d) the
 env thread pool, Q-89 (g) the inversion-style driver and Q-90 (f) Python, in the order
 Q-85, Q-86, Q-87, Q-91, Q-88, Q-89, Q-90 (user, 2026-12-11), with
 Q-91 (re-entrant string functions) after Q-87, before Q-88 (user, 2026-12-11); then Q-93 (h) and
-Q-94 (i) as their own rows, Q-94 free to start in parallel. *Progress:* Q-85 part 1 (#874: the parts of
-the state are pointers, `rhStateCreate`/`rhStateDestroy`) and part 2 (#878:
-the options an object of their own, `optionsApply` the one writer of the
-derived values) done 2026-12-11; part 3 (#882: nothing writes the model or
-the options during a solve, checked by `e2e_readonly`) under review; part 4
-(reference-counted options, tables and model shared by states) next. Q-92 (block-ordered
+Q-94 (i) as their own rows, Q-94 free to start in parallel. *Progress (2026-12-14):* Q-85 done (#874, #878, #882, #885); Q-94 done
+(Q-97 to Q-102, #894 to #936); Q-86 done (#939: `rhSetAtmos`, `rhInit`
+cold and warm, `rhSolve`, `rhSynthesize`); Q-87 parts 1 and 2 done (#942,
+#945: the entry points in the core, `<rh/rh.h>` with SI descriptors and
+in-memory options), part 3 (`librh.so`) next; Q-91 done (#946). Q-92 (block-ordered
 reductions) dropped (user, 2026-12-10, §3.11). Python via
 ctypes; `synthesize` at any mu as the slow ray-state version; out-of-memory
-still aborts in phase 6 (converting the allocation sites is open).
+returns `RH_E_NOMEM` for the large allocations and still aborts for the small ones (Q-103, user 2026-12-13/14, scope: the large sites).
 
 After phase 6, separately: N-67 and N-68 on the shared driver, response
 functions, synthesis on other wavelength grids, then plan steps 5 and 6.
