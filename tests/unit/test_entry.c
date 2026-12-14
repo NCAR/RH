@@ -13,9 +13,12 @@
 		  rhSetAtmos: RH_E_STATE;
 	   -- a second rhSolve without rhInit: RH_E_STATE; rhSynthesize may
 		  be repeated;
-	   -- an unknown init mode: RH_E_INPUT, and it leaves initDone clear;
-	   -- rhSetAtmos without a descriptor: RH_E_INPUT; rhSetAtmosFinish
-		  with keepForWarm: RH_E_INPUT;
+	   -- a refused rhInit (unknown mode, warm start with nothing kept)
+		  keeps the state as it was: initDone, solveDone, the solve info;
+	   -- rhSetAtmos without a descriptor: RH_E_INPUT; a refused
+		  descriptor (checkInput) keeps the old atmosphere and its
+		  solution; rhSetAtmosFinish without a boundary hook or with
+		  keepForWarm: RH_E_INPUT, on a 1-D geometry RH_E_STATE;
 	   -- every one of them starts with ClearError: the record after a
 		  refusal is the refusal, not the error before it.
 	   --                                              -------------- */
@@ -28,6 +31,7 @@
 #include "state.h"
 #include "setatmos.h"
 #include "atom.h"
+#include "solver.h"
 #include "geometryprogram.h"
 #include "check.h"
 
@@ -36,11 +40,20 @@ static const char *message(void)
 	return rh->error.message ? rh->error.message : "";
 }
 
+static rh_status noHook(RHState *r, void *data)
+{
+	(void) r;
+	(void) data;
+	return RH_OK;
+}
+
 static void reset(void)
 {
 	ClearError(rh);
 	rh->solver->atmosReady = rh->solver->atmosFailed = FALSE;
 	rh->solver->initDone = rh->solver->solveDone = FALSE;
+	rh->solver->solutionValid                    = FALSE;
+	rh->solver->outer.info                       = (SolveInfo) {0};
 }
 
 int main(void)
@@ -57,8 +70,12 @@ int main(void)
 	{
 		RHSetAtmosParams p = {.keepForWarm = TRUE};
 
-		CHECK(rhSetAtmosFinish(rh, &p, NULL, NULL) == RH_E_INPUT && strstr(message(), "keepForWarm"),
+		CHECK(rhSetAtmosFinish(rh, &p, noHook, NULL) == RH_E_INPUT && strstr(message(), "keepForWarm"),
 			  "rhSetAtmosFinish with keepForWarm is RH_E_INPUT: %s", message());
+		CHECK(rhSetAtmosFinish(rh, &p, NULL, NULL) == RH_E_INPUT && strstr(message(), "boundary hook"),
+			  "rhSetAtmosFinish with a NULL hook is RH_E_INPUT, before the other rules: %s", message());
+		CHECK(rhSetAtmosFinish(rh, NULL, NULL, NULL) == RH_E_INPUT && strstr(message(), "boundary hook"),
+			  "rhSetAtmosFinish with a NULL hook and no parameters: %s", message());
 	}
 
 	/* --- A set needs a geometry and a built model; a warm start the J of the solve before -- */
@@ -68,7 +85,7 @@ int main(void)
 		const GeometryProgram *saved = rh->solver->gprog;
 
 		CHECK(rhSetAtmos(rh, &dummy, NULL) == RH_E_STATE && strstr(message(), "not built"), "rhSetAtmos on an unbuilt model: %s", message());
-		CHECK(rhSetAtmosFinish(rh, NULL, NULL, NULL) == RH_E_STATE && strstr(message(), "not built"),
+		CHECK(rhSetAtmosFinish(rh, NULL, noHook, NULL) == RH_E_STATE && strstr(message(), "not built"),
 			  "rhSetAtmosFinish on an unbuilt model: %s", message());
 		rh->solver->gprog = NULL;
 		CHECK(rhSetAtmos(rh, &dummy, NULL) == RH_E_STATE && strstr(message(), "No geometry"), "rhSetAtmos without a geometry: %s", message());
@@ -95,11 +112,43 @@ int main(void)
 	CHECK(!rh->solver->solveDone, "a refused rhSolve is not a solve");
 	CHECK(rhSynthesize(rh, &synth) == RH_E_STATE && strstr(message(), "rhInit"), "rhSynthesize without rhInit: %s", message());
 
-	/* --- An unknown mode of rhInit clears initDone -- ------------- */
+	/* --- A refused rhInit keeps what the state was: a solved state
+		   stays solved (an unknown mode; a warm start with nothing kept) -- */
 
-	rh->solver->initDone = TRUE;
-	CHECK(rhInit(rh, (enum RHInitMode) 7) == RH_E_INPUT && !rh->solver->initDone && !rh->solver->solveDone,
-		  "an unknown mode: RH_E_INPUT, and the state is not initialized");
+	rh->solver->initDone      = TRUE;
+	rh->solver->solveDone     = TRUE;
+	rh->solver->solutionValid = TRUE;
+	rh->solver->outer.info    = (SolveInfo) {.outcome = SOLVE_CONVERGED, .converged = TRUE, .niter = 5, .lastChange = 1e-4};
+	CHECK(rhInit(rh, (enum RHInitMode) 7) == RH_E_INPUT && rh->solver->initDone && rh->solver->solveDone && rh->solver->solutionValid &&
+			  rh->solver->outer.info.niter == 5,
+		  "an unknown mode: RH_E_INPUT, and the state is as it was");
+	rh->solver->warm.captured = FALSE;
+	CHECK(rhInit(rh, RH_INIT_WARM) == RH_E_STATE && rh->solver->initDone && rh->solver->solveDone && rh->solver->solutionValid &&
+			  rh->solver->outer.info.outcome == SOLVE_CONVERGED,
+		  "a warm start with nothing kept: RH_E_STATE, and the state is as it was: %s", message());
+
+	/* --- A refused descriptor keeps the old atmosphere and its solution
+		   (checkInput runs before anything is cleared); a state with a
+		   1-D geometry refuses rhSetAtmosFinish -- ------------------- */
+
+	{
+		static GeometryProgram gp1d = {.topology = ONE_D_PLANE, .name = "unit-1d"};
+		static RHAtmosInput    bad;
+		const GeometryProgram *saved    = rh->solver->gprog;
+		const enum Topology    savedTop = rh->model->topology;
+		const bool_t           savedB   = rh->model->built;
+
+		rh->solver->gprog   = &gp1d;
+		rh->model->topology = ONE_D_PLANE;
+		rh->model->built    = TRUE;
+		CHECK(rhSetAtmosFinish(rh, NULL, noHook, NULL) == RH_E_STATE && strstr(message(), "1-D"), "rhSetAtmosFinish on a 1-D geometry: %s", message());
+		CHECK(rhSetAtmos(rh, &bad, NULL) == RH_E_INPUT && strstr(message(), "depth points") && rh->solver->initDone && rh->solver->solveDone &&
+				  rh->solver->solutionValid && rh->solver->outer.info.outcome == SOLVE_CONVERGED && !rh->solver->atmosFailed,
+			  "a refused descriptor keeps the state: %s", message());
+		rh->solver->gprog   = saved;
+		rh->model->topology = savedTop;
+		rh->model->built    = savedB;
+	}
 
 	/* --- A second rhSolve -- -------------------------------------- */
 
@@ -108,6 +157,22 @@ int main(void)
 	rh->solver->initDone   = TRUE;
 	rh->solver->solveDone  = TRUE;
 	CHECK(rhSolve(rh, &solve) == RH_E_STATE && strstr(message(), "second"), "a second rhSolve: %s", message());
+
+	/* --- rhSynthesize may be repeated after a solve: solveDone does not
+		   stop it. (The model of the unit tests has no spectrum: the
+		   loop has nothing to do, and the second call must be as good
+		   as the first) -- --------------------------------------- */
+
+	{
+		rh_status first   = rhSynthesize(rh, &synth), second;
+		bool_t    refused = (first == RH_E_STATE && (strstr(message(), "second") || strstr(message(), "rhInit")));
+
+		ClearError(rh);
+		second = rhSynthesize(rh, &synth);
+		CHECK(!refused && second == first && !(second == RH_E_STATE && (strstr(message(), "second") || strstr(message(), "rhInit"))),
+			  "rhSynthesize after a solve is not refused for the solve (%d, %d: %s)", (int) first, (int) second, message());
+		ClearError(rh);
+	}
 
 	/* --- ClearError first: the record is that of the refusal -- --- */
 

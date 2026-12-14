@@ -113,7 +113,9 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 	bool_t eval_operator, analyze, equilibria_only,
 		converged = FALSE, stopped = FALSE, more;
 	int       Ngorder;
-	double    dpopsmax = 0.0, PRDiterlimit;
+	double    dpopsmax   = 0.0, PRDiterlimit;
+	int       measured   = 0; /* the iteration whose change measure lastChange is (for solveInfoEnd) */
+	double    lastChange = 0.0;
 	Atom     *atom;
 	Molecule *molecule;
 	rh_status status = RH_OK;
@@ -191,6 +193,8 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 
 		Message(rh, "\n -- Iteration %3d\n", niter);
 		RH_TRY_GOTO(status, cleanup, updatePopulations(rh, niter, &dpopsmax));
+		measured   = niter;
+		lastChange = dpopsmax;
 
 		if (rh->model->NPRDactive > 0) {
 
@@ -291,7 +295,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 	}
 
 cleanup:
-	solveInfoEnd(rh, status, niter - 1, dpopsmax);
+	solveInfoEnd(rh, status, measured, lastChange); /* a failure reports the last iteration that measured a change, and that change */
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];
 		freeMatrixClear(rh, (void ***) &atomState(rh, atom)->Gamma);

@@ -264,6 +264,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	equilibria_only = !(rh->atmos->moving || rh->atmos->Stokes ||
 						rh->options->input.background_store == BG_STORE_MEMORY);
 	if (!equilibria_only) RH_TRY(buildBackgroundLines(rh));
+	rh->model->built = TRUE; /* the model is built, but for the lines of the background of a reused one */
 	rhReadOnlyReport(rh, "built");
 	RH_TRY(solverSetup(rh)); /* the state's records and the arrays of its atmosphere (Q-85 a4) */
 	RH_TRY(atmosArrays(rh));

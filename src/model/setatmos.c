@@ -87,9 +87,11 @@ static rh_status checkInput(RHState *rh, const RHAtmosInput *in)
 					"The boundary radiation has %d wavelengths and %d rays, the model has %d and %d",
 					in->NspectItop, in->NraysItop, rh->model->spectrum.Nspect, rh->model->rays.Nrays);
 
-	/* --- The atmosphere against the grid flags of the model, before
-		   anything of the old one is freed (B_char is not checked: it
-		   is an option of the model, the atmosphere has none) -- ----- */
+	/* --- The atmosphere against the grid flags of the model (B_char is
+		   not checked: it is an option of the model, the atmosphere has
+		   none). Every refusal of checkInput comes before rhSetAtmos
+		   touches the state: the old atmosphere and its solution stay
+		   usable -- ------------------------------------------------- */
 
 	return atmosCheckFlags(rh, d->ID, atmosMoving1D(d->vel, d->Ndep, rh->model->vmacro_tresh), in->field.present);
 }
@@ -177,7 +179,8 @@ static rh_status descriptorBoundary(RHState *rh, void *data)
 	return status;
 }
 
-/* --- 1-D: the descriptor checked, copied and built, then the tail -- */
+/* --- 1-D: the descriptor copied and built (it was checked by the
+	   caller, before anything was cleared), then the tail -- ------- */
 
 static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSetAtmosParams *params)
 {
@@ -186,10 +189,6 @@ static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSe
 	BoundaryData           bd;
 	AtmosData              ad;
 	rh_status              status;
-
-	if (gp->topology != ONE_D_PLANE || rh->model->topology != ONE_D_PLANE)
-		return Fail(rh, RH_E_INPUT, "rhSetAtmos", "The descriptor is of a 1-D atmosphere, the geometry is %s", gp->name);
-	RH_TRY(checkInput(rh, in));
 
 	stageTimer(rh, 2, STAGE_START, NULL);
 	memset(&reader, 0, sizeof(reader)); /* atmosReaderInit is rh_io's */
@@ -219,13 +218,13 @@ static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSe
 }
 
 /* --- What a set needs of the state: a geometry (rhSelectGeometry) and
-	   a built model (rhModelBuildEnd: its wavelength grid) -- ----------------------------- */
+	   a built model (rhModelBuildEnd sets model->built) -- ------ */
 
 static rh_status checkBuilt(RHState *rh, const char *routineName)
 {
 	if (rh->solver->gprog == NULL)
 		return Fail(rh, RH_E_STATE, routineName, "No geometry is selected for the state (rhSelectGeometry)");
-	if (rh->model->spectrum.Nspect <= 0) /* SortLambda makes the wavelength grid: the end of the model build (a reused background builds no lines) */
+	if (!rh->model->built)
 		return Fail(rh, RH_E_STATE, routineName, "The model is not built (rhModelBuildBegin, rhModelBuildEnd)");
 	return RH_OK;
 }
@@ -237,6 +236,7 @@ static rh_status checkBuilt(RHState *rh, const char *routineName)
 
 static void setAtmosEnter(RHState *rh, const RHSetAtmosParams *params)
 {
+	rh->solver->outer.info = (SolveInfo) {0}; /* NOT_RUN: rh_solve_info never reports the solve of an earlier atmosphere */
 	/* --- b is from the last completed solve: keepForWarm with a
 		   completed solve replaces it; keepForWarm without one (a retry
 		   after a failed set) keeps the old; no keepForWarm drops it -- */
@@ -269,6 +269,9 @@ rh_status rhSetAtmos(RHState *rh, const RHAtmosInput *in, const RHSetAtmosParams
 	ClearError(rh); /* every entry point starts without a recorded error (Q-87 a) */
 	if (in == NULL) return Fail(rh, RH_E_INPUT, "rhSetAtmos", "No atmosphere descriptor (a 2-D or 3-D atmosphere is set by rhSetAtmosFinish)");
 	RH_TRY(checkBuilt(rh, "rhSetAtmos"));
+	if (rh->solver->gprog->topology != ONE_D_PLANE || rh->model->topology != ONE_D_PLANE)
+		return Fail(rh, RH_E_INPUT, "rhSetAtmos", "The descriptor is of a 1-D atmosphere, the geometry is %s", rh->solver->gprog->name);
+	RH_TRY(checkInput(rh, in)); /* a refused descriptor leaves the old atmosphere and its solution as they were */
 	setAtmosEnter(rh, params);
 	return setAtmosLeave(rh, setAtmosSteps1D(rh, in, params));
 }
@@ -276,10 +279,14 @@ rh_status rhSetAtmos(RHState *rh, const RHAtmosInput *in, const RHSetAtmosParams
 rh_status rhSetAtmosFinish(RHState *rh, const RHSetAtmosParams *params, RHBoundaryHook boundary, void *data)
 {
 	ClearError(rh);
+	if (boundary == NULL)
+		return Fail(rh, RH_E_INPUT, "rhSetAtmosFinish", "No boundary hook (NULL): the boundary radiation of the atmosphere comes from it");
 	if (params != NULL && params->keepForWarm)
 		return Fail(rh, RH_E_INPUT, "rhSetAtmosFinish",
 					"keepForWarm is not available for a 2-D or 3-D atmosphere (a warm start is implemented for 1-D only)");
 	RH_TRY(checkBuilt(rh, "rhSetAtmosFinish"));
+	if (rh->solver->gprog->topology == ONE_D_PLANE)
+		return Fail(rh, RH_E_STATE, "rhSetAtmosFinish", "The geometry %s is 1-D: its atmosphere is set by rhSetAtmos from a descriptor", rh->solver->gprog->name);
 	setAtmosEnter(rh, params);
 	return setAtmosLeave(rh, setAtmosTail(rh, params, boundary, data));
 }
@@ -293,15 +300,13 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 
 	ClearError(rh);
 	if (!rh->solver->atmosReady) return noAtmosphere(rh, routineName);
-	rh->solver->initDone      = FALSE; /* set when the start succeeds */
-	rh->solver->solveDone     = FALSE;
-	rh->solver->solutionValid = FALSE; /* the populations are about to be remade: no b may be taken from them until a solve completes */
+
+	/* --- Every precondition first: a refused rhInit leaves the state as
+		   it was, a solved state stays solved (Q-87 a review) -- ----- */
+
 	switch (mode) {
 	case RH_INIT_COLD:
-		RH_TRY(initSolution(rh));
-		RH_TRY(initScatter(rh));
-		rh->solver->initDone = TRUE;
-		return RH_OK;
+		break;
 	case RH_INIT_WARM:
 		if (!rh->solver->warm.captured)
 			return Fail(rh, RH_E_STATE, routineName,
@@ -315,11 +320,27 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 		if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
 			return Fail(rh, RH_E_STATE, routineName,
 						"A warm start with PRD_ANGLE_DEP is not implemented: the Imu of the earlier solve is not kept");
-		RH_TRY(initSolutionWarm(rh));
-		rh->solver->initDone = TRUE;
-		return RH_OK;
+		break;
+	default:
+		return Fail(rh, RH_E_INPUT, routineName, "Unknown initialization mode %d", (int) mode);
 	}
-	return Fail(rh, RH_E_INPUT, routineName, "Unknown initialization mode %d", (int) mode);
+
+	/* --- The start begins: what it replaces is gone. initDone is set
+		   when it succeeds; the populations are about to be remade, so
+		   no b may be taken from them until a solve completes -- ----- */
+
+	rh->solver->initDone      = FALSE;
+	rh->solver->solveDone     = FALSE;
+	rh->solver->solutionValid = FALSE;
+	rh->solver->outer.info    = (SolveInfo) {0};
+	if (mode == RH_INIT_COLD) {
+		RH_TRY(initSolution(rh));
+		RH_TRY(initScatter(rh));
+	} else {
+		RH_TRY(initSolutionWarm(rh));
+	}
+	rh->solver->initDone = TRUE;
+	return RH_OK;
 }
 /* ------- end ---------------------------- rhInit.c ---------------- */
 

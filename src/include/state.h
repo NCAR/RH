@@ -144,6 +144,15 @@ typedef struct {
 		   (atmosGridFlags), before the model is read -- ------------- */
 
 	bool_t grid_set, grid_moving, grid_polarized;
+
+	/* --- The model is built (Q-87 a review): set at the end of the
+		   build (rhModelBuildEnd, or the sequence of a client that does
+		   not call it), cleared when the model is freed. rhSetAtmos
+		   needs it. It is part of the read-only checksum (the whole
+		   struct is hashed), so it must be set before the first
+		   checksum of a built model -- ------------------------------- */
+
+	bool_t built;
 } RHModel;
 
 /* --- The solver (Q-68, part 4): everything derived from the model and
