@@ -26,8 +26,6 @@
 #include "geometryops.h"
 #include "scratchfile.h"
 
-#define SCRATCH_HASH_LIMIT (256LL * 1024 * 1024)
-
 /* ------- begin -------------------------- scratchHeader.c --------- */
 
 size_t scratchHeaderSize(int Nspect)
@@ -197,34 +195,7 @@ rh_status scratchHeaderRead(RHState *rh, const char *who, int fd, const char *pa
 
 /* ------- begin -------------------------- scratchHash.c ----------- */
 
-bool_t scratchHashFile(const char *path, uint8_t out[SCRATCH_HASH], bool_t *unhashed)
-{
-	SHA256_CTX  c;
-	struct stat st;
-	FILE       *fp;
-	uint8_t     buf[65536];
-	size_t      n;
-
-	*unhashed = FALSE;
-	sha256_init(&c);
-	if ((fp = fopen(path, "rb")) == NULL) return FALSE;
-	if (fstat(fileno(fp), &st) != 0) {
-		fclose(fp);
-		return FALSE;
-	}
-	if ((long long) st.st_size > SCRATCH_HASH_LIMIT) {
-		long long size = (long long) st.st_size;
-
-		sha256_update(&c, (const BYTE *) path, strlen(path));
-		sha256_update(&c, (const BYTE *) &size, sizeof(size));
-		*unhashed = TRUE;
-	} else {
-		while ((n = fread(buf, 1, sizeof buf, fp)) > 0) sha256_update(&c, buf, n);
-	}
-	fclose(fp);
-	sha256_final(&c, out);
-	return TRUE;
-}
+/* scratchHashFile is in filehash.c (rh_io_read: readSpecies hashes the list files) */
 
 /* --- sha256_update of the vendored file counts its length in a 32-bit
 	   WORD and does not end for 4 GiB or more: feed it at most 1 GiB at

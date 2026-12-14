@@ -217,38 +217,56 @@ if(RH_MATH_LIBRARY)
   target_link_libraries(rh PUBLIC ${RH_MATH_LIBRARY})
 endif()
 
-# rh_io (Q-71, phase 5): the file side of the library, which librh.a is to
-# have none of. It calls the core; the core never calls it. For now the
-# keyword file (readInput over the options object of model/options.c), the
-# list files it names (readlists.c, Q-72), the TOML configuration
-# (readtoml.c), --show-config (showconfig.c) and --convert (convert.c, Q-72 c);
-# every program links it. (The I/O sources of the core, rh_io_srcs, move here in
-# the next steps; the XDR writers moved in Q-78 a.)
-add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
-            ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c
-            ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c
-            ${RH_SRC}/io/readtables.c ${RH_SRC}/io/readmodelfiles.c ${RH_SRC}/io/datapaths.c
-            ${RH_SRC}/io/readspecies.c ${RH_SRC}/io/atmosio.c ${RH_SRC}/io/readlines.c
-            ${RH_SRC}/io/filestore.c ${RH_SRC}/io/scratchfile.c ${RH_SRC}/io/prdfilestore.c ${RH_SRC}/io/imufilestore.c
-            ${RH_SRC}/io/jgasfile.c ${RH_SRC}/io/popsrestart.c
-            ${RH_SRC}/io/restartfiles.c
-            ${RH_SRC}/io/brs_xdr.c ${RH_SRC}/io/outputpath.c
-            ${RH_SRC}/io/writeatmos_xdr.c ${RH_SRC}/io/writeatom_xdr.c
-            ${RH_SRC}/io/writecoll_xdr.c ${RH_SRC}/io/writedamp_xdr.c
-            ${RH_SRC}/io/writeinput_xdr.c ${RH_SRC}/io/writemetal_xdr.c
-            ${RH_SRC}/io/writemolec_xdr.c ${RH_SRC}/io/writeopac_xdr.c
-            ${RH_SRC}/io/writespect_xdr.c ${RH_SRC}/io/writej.c ${RH_SRC}/io/writestats.c
-            ${RH_SRC}/io/writepops_xdr.c ${RH_SRC}/io/writeradrate_xdr.c
-            ${RH_SRC}/io/writeanalysis.c
-            ${RH_SRC}/io/h5out.c ${RH_SRC}/io/h5provenance.c ${RH_SRC}/io/h5result.c ${RH_SRC}/io/h5snapshot.c ${RH_SRC}/io/h5state.c ${RH_SRC}/io/h5diag.c ${RH_SRC}/io/h5rays.c ${RH_SRC}/io/h5in.c ${RH_SRC}/io/staterestart.c)
-target_link_libraries(rh_io PUBLIC rh)
-target_link_libraries(rh_io PRIVATE rh_hdf5)
+# rh_io (Q-71, phase 5; split in Q-87 c): the file side of the library, which
+# librh.a is to have none of. It calls the core; the core never calls it. Two
+# libraries (and rh_io, an interface that links both, which every program takes):
+#  - rh_io_read: what reads the input of a run: the keyword file (readInput over
+#    the options object of model/options.c), the list files it names (Q-72), the
+#    TOML configuration (readtoml.c, the table of keys tomlkeys.c), --show-config
+#    and --convert (they write TOML documents; readInput calls them), the input
+#    tables, the model files, the species, the atmosphere and its field and
+#    boundary files, the ray input. No HDF5, no output file: librh.so is built
+#    from it (below).
+#  - rh_io_write: the output files (XDR, HDF5), the stores on files (scratch,
+#    PRD, Imu, Jgas) and the readers of an earlier run's files that attach to
+#    them (restart, populations, state). Calls the core and rh_io_read.
+# (The I/O sources of the core, rh_io_srcs, move here in the next steps; the XDR
+# writers moved in Q-78 a.)
+set(rh_io_read_srcs readkeywords readlists readtoml showconfig tomlkeys tomlwrite
+  convert readray readtables readmodelfiles datapaths readspecies atmosio readlines
+  legacynames filehash)
+set(rh_io_write_srcs filestore scratchfile prdfilestore imufilestore jgasfile
+  popsrestart restartfiles brs_xdr outputpath writeatmos_xdr writeatom_xdr
+  writecoll_xdr writedamp_xdr writeinput_xdr writemetal_xdr writemolec_xdr
+  writeopac_xdr writespect_xdr writej writestats writepops_xdr writeradrate_xdr
+  writeanalysis h5out h5provenance h5result h5snapshot h5state h5diag h5rays h5in
+  staterestart)
+foreach(part read write)
+  set(sources)
+  foreach(name ${rh_io_${part}_srcs})
+    list(APPEND sources ${RH_SRC}/io/${name}.c)
+  endforeach()
+  add_library(rh_io_${part} STATIC ${sources})
+endforeach()
+target_link_libraries(rh_io_read PUBLIC rh)
+target_link_libraries(rh_io_write PUBLIC rh rh_io_read rh_io_geometry)
+# (h5result.c and the other HDF5 writers call rhCoordinatesH5 and the like of
+# rh_io_geometry (geomwriters.c), which calls back into rh_io_write: a cycle of static
+# libraries, as before when rh_io was one library.)
+# One reference of the readers goes to the writers: readSpecies reads the NON_ICE
+# state of an earlier run from state.h5 (staterestart.c: rhReadNonIceState,
+# rhCheckNonIceState). The static libraries therefore depend on each other (CMake
+# repeats them on the link line); librh.so has stand-ins (src/api/nonice_stub.c).
+target_link_libraries(rh_io_read PUBLIC rh_io_write)
+target_link_libraries(rh_io_write PRIVATE rh_hdf5)
+add_library(rh_io INTERFACE)
+target_link_libraries(rh_io INTERFACE rh_io_write rh_io_read)
 
 # The physics tables (Q-74 a): the files of Atoms/ that the core needs are
 # installed in share/rh, the default of [data] dir (a TOML run without
 # data.dir reads them there). The path is compiled in, from the prefix at
-# configure time; only the rh_io of the data paths (datapaths.c) uses it.
-target_compile_definitions(rh_io PRIVATE
+# configure time; only rh_io_read of the data paths (datapaths.c) uses it.
+target_compile_definitions(rh_io_read PRIVATE
   "RH_DATA_DIR=\"${CMAKE_INSTALL_FULL_DATADIR}/rh\"")
 install(FILES Atoms/pf_Kurucz.input Atoms/Hminus_bf.ecsv Atoms/gauntff.dat
               Atoms/Barklem_spdata.dat Atoms/Barklem_pddata.dat
@@ -333,7 +351,7 @@ target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
 target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_fpetraps)
 
 # rh_api (Q-87 b): the public C API, include/rh/rh.h, over the core, the readers
-# and writers of rh_io (until Q-87 c splits them) and the 1-D geometry. The geometries
+# and writers of rh_io and the 1-D geometry (the shared library, rh_shared, has the readers only). The geometries
 # of select.c come with it; the API is 1-D only. Tests of src/api: tests/api.
 add_library(rh_api STATIC ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
             ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c)
@@ -345,7 +363,7 @@ target_link_libraries(rh_api PRIVATE tomlc17)
 # readtoml.c, built without the warning flags of RH and linked by rh_io only.
 add_library(tomlc17 STATIC third_party/tomlc17/tomlc17.c)
 target_include_directories(tomlc17 PUBLIC third_party/tomlc17)
-target_link_libraries(rh_io PRIVATE tomlc17)
+target_link_libraries(rh_io_read PRIVATE tomlc17)
 
 # rh_fpetraps (Q-79 b): the floating-point traps and their SIGFPE handler
 # (src/program/fpehandler.c), which the core does not have: the programs
@@ -399,8 +417,8 @@ add_custom_target(rh_version ALL
   VERBATIM)
 # rh_io writes the provenance of the output files (h5provenance.c): the
 # generated header must exist before it is compiled
-add_dependencies(rh_io rh_version)
-target_include_directories(rh_io PRIVATE ${RH_GENERATED_DIR})
+add_dependencies(rh_io_write rh_version)
+target_include_directories(rh_io_write PRIVATE ${RH_GENERATED_DIR})
 
 function(rh_program target name)
   cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY;MAIN;ATMOS" "INSTALL_NAME" "" ${ARGN})

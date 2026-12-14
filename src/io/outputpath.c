@@ -81,25 +81,6 @@ rh_status rhJ20Path(RHState *rh, const char *who, const char *jpath, char *path,
 }
 /* ------- end ---------------------------- rhJ20Path.c ------------ */
 
-/* ------- begin -------------------------- legacyOutputNames.c ---- */
-
-void legacyOutputNames(RHState *rh)
-{
-	/* --- What the keyword file front end writes: in the working
-		   directory, the analysis files in every run, Jgas.dat for the
-		   hybrid PRD (J_FILE is required). A TOML configuration says it
-		   in [output] -- ------------------------------------------- */
-
-	rh->options->input.outputDir[0] = '\0';
-	snprintf(rh->options->input.JgasFile, sizeof(rh->options->input.JgasFile), "%s", "Jgas.dat");
-	rh->options->input.outputMetals    = TRUE;
-	rh->options->input.outputMolecules = TRUE;
-	rh->options->input.outputBRS       = TRUE;
-	rh->options->input.resultFile[0] = rh->options->input.stateFile[0] = '\0';
-	rh->options->input.diagnosticsFile[0] = rh->options->input.raysFile[0] = '\0';
-}
-/* ------- end ---------------------------- legacyOutputNames.c ---- */
-
 /* ------- begin -------------------------- rhStoragePath.c -------- */
 
 rh_status rhStoragePath(RHState *rh, const char *who, const char *name, char *path, size_t size)
