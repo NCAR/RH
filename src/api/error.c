@@ -7,6 +7,8 @@
 
 	   --------------------------                      ----------RH-- */
 
+#define _POSIX_C_SOURCE 200809L
+#include <locale.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -52,13 +54,30 @@ rh_status apiFromState(rh_error *err, RHState *rh, rh_status status, const char 
 		const ErrorState *e = &rh->error;
 
 		err->code = (e->code != RH_OK) ? e->code : status;
+		if (err->code == RH_E_TRIAL) err->code = RH_E_NUMERIC; /* a trial step of a solver that did not hold: never returned */
 		put(err->where, sizeof(err->where), (e->routine != NULL) ? e->routine : where);
 		put(err->message, sizeof(err->message), (e->message != NULL) ? e->message : "(no message recorded)");
 		status = err->code;
 	} else if (rh->error.code != RH_OK) {
 		status = rh->error.code;
 	}
-	return status;
+	return (status == RH_E_TRIAL) ? RH_E_NUMERIC : status;
+}
+
+void apiLocaleEnter(ApiLocale *l)
+{
+	locale_t c = newlocale(LC_ALL_MASK, "C", (locale_t) 0);
+
+	l->c   = (void *) c;
+	l->old = (c != (locale_t) 0) ? (void *) uselocale(c) : NULL;
+}
+
+void apiLocaleLeave(ApiLocale *l)
+{
+	if (l->c != NULL) {
+		uselocale((locale_t) l->old);
+		freelocale((locale_t) l->c);
+	}
 }
 
 const char *rh_status_name(rh_status status)

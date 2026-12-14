@@ -144,6 +144,7 @@ rh_status rh_solver_solve(rh_solver *s, const rh_solve_params *p, rh_solve_info 
 	rh_status     status;
 
 	if (s == NULL || p == NULL) return apiFail(err, RH_E_INPUT, where, "solver and params must not be NULL");
+	s->synthesized = 0; /* whatever the solve does, the emergent intensity is not that of the state it leaves */
 	if (p->size < sizeof(rh_solve_params)) return apiFail(err, RH_E_INPUT, where, "size %zu is less than sizeof(rh_solve_params) = %zu", p->size, sizeof(rh_solve_params));
 	if (info != NULL && info->size < sizeof(rh_solve_info)) return apiFail(err, RH_E_INPUT, where, "info->size %zu is less than sizeof(rh_solve_info) = %zu", info->size, sizeof(rh_solve_info));
 	if (p->n_max_iter < 0) return apiFail(err, RH_E_INPUT, where, "n_max_iter = %d is negative", p->n_max_iter);
@@ -164,6 +165,8 @@ rh_status rh_solver_synthesize(rh_solver *s, const rh_synth_request *req, rh_spe
 	if (s == NULL || req == NULL) return apiFail(err, RH_E_INPUT, where, "solver and req must not be NULL");
 	if (req->size < sizeof(rh_synth_request)) return apiFail(err, RH_E_INPUT, where, "size %zu is less than sizeof(rh_synth_request) = %zu", req->size, sizeof(rh_synth_request));
 	if (out != NULL && out->size < sizeof(rh_spectrum)) return apiFail(err, RH_E_INPUT, where, "out->size %zu is less than sizeof(rh_spectrum) = %zu", out->size, sizeof(rh_spectrum));
+	if (s->rh->solver->outer.info.outcome == SOLVE_FAILED)
+		return apiFail(err, RH_E_STATE, where, "the last solve failed: the state is not one to take a spectrum of; rh_solver_init again");
 	r.stokes_full = (req->stokes_full != 0);
 	status        = rhSynthesize(s->rh, &r);
 	if (status != RH_OK) return apiFromState(err, s->rh, status, where);
@@ -210,6 +213,7 @@ rh_status rh_solver_view(const rh_solver *s, rh_quantity q, int index, rh_array 
 	nspect = (size_t) rh->model->spectrum.Nspect;
 	nrays  = (size_t) rh->model->rays.Nrays;
 	memset(v, 0, sizeof *v);
+	v->size = sizeof *v;
 
 	switch (q) {
 	case RH_Q_WAVELENGTH:

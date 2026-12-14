@@ -94,6 +94,14 @@ rh_status apiFromState(rh_error *err, RHState *rh, rh_status status, const char 
 
 rh_status apiOk(rh_error *err);
 
+/* The numbers of the options and of the files are formatted and read in the "C" locale,
+   whatever the client's: the calling thread's locale is switched (uselocale) around them */
+typedef struct ApiLocale {
+	void *old, *c;
+} ApiLocale;
+void apiLocaleEnter(ApiLocale *l);
+void apiLocaleLeave(ApiLocale *l);
+
 /* The log hook of an env (the library is silent when there is none) */
 void apiSetLog(RHState *rh, const rh_env *env);
 

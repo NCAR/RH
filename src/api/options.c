@@ -30,6 +30,21 @@ static int knownKey(const char *key)
 	return tomlKeyIndex(key) >= 0 || !strcmp(key, "species.atoms") || !strcmp(key, "species.molecules");
 }
 
+/* --- Keys of the configuration that name a file the library does not read
+	   (the atmosphere comes as a descriptor, a library solver has no stop file
+	   or scratch directory): refused, not ignored -- ----------------- */
+
+static const char *ignoredKey(const char *key)
+{
+	static const char *const names[] = {"atmosphere.file", "atmosphere.itop_file", "polarization.field_file", "run.stop_file",
+										"storage.dir"};
+	size_t                   i;
+
+	for (i = 0; i < sizeof names / sizeof *names; i++)
+		if (!strcmp(key, names[i])) return names[i];
+	return NULL;
+}
+
 static int knownTable(const char *name)
 {
 	return tomlTable(name) != NULL;
@@ -264,7 +279,16 @@ rh_status rh_options_set(rh_options *opt, const char *key, const char *literal, 
 
 	if (opt == NULL || key == NULL || literal == NULL) return apiFail(err, RH_E_INPUT, where, "opt, key and literal must not be NULL");
 	if (!knownKey(key)) return apiFail(err, RH_E_INPUT, where, "unknown key \"%s\" (the keys are those of docs/CONFIG.md)", key);
-	if ((status = checkLiteral(key, literal, err, where)) != RH_OK) return status;
+	if (ignoredKey(key) != NULL)
+		return apiFail(err, RH_E_INPUT, where, "key \"%s\" names a file that the library does not read (the atmosphere comes as a descriptor)", key);
+	{
+		ApiLocale loc;
+
+		apiLocaleEnter(&loc);
+		status = checkLiteral(key, literal, err, where);
+		apiLocaleLeave(&loc);
+	}
+	if (status != RH_OK) return status;
 	if ((status = putEntry(opt, key, literal)) != RH_OK) return apiFail(err, status, where, "no memory");
 	return apiOk(err);
 }
@@ -298,6 +322,9 @@ static rh_status walk(rh_options *stage, const char *prefix, const toml_datum_t 
 			}
 			continue;
 		}
+		if (knownKey(full) && ignoredKey(full) != NULL)
+			return apiFail(err, RH_E_INPUT, where, "line %d: key \"%s\" names a file that the library does not read (the atmosphere comes as a descriptor)",
+						   v->lineno, full);
 		if (!knownKey(full))
 			return apiFail(err, RH_E_INPUT, where, "line %d: unknown %s \"%s\" (the keys are those of docs/CONFIG.md)", v->lineno,
 						   (v->type == TOML_TABLE) ? "table" : "key", full);
@@ -314,7 +341,7 @@ static rh_status walk(rh_options *stage, const char *prefix, const toml_datum_t 
 	return RH_OK;
 }
 
-rh_status rh_options_load_toml(rh_options *opt, const char *text, size_t len, rh_error *err)
+static rh_status loadToml(rh_options *opt, const char *text, size_t len, rh_error *err)
 {
 	const char   *where = "rh_options_load_toml";
 	rh_options    stage;
@@ -342,5 +369,15 @@ rh_status rh_options_load_toml(rh_options *opt, const char *text, size_t len, rh
 	}
 	freeEntries(&stage);
 	return (status == RH_OK) ? apiOk(err) : status;
+}
+rh_status rh_options_load_toml(rh_options *opt, const char *text, size_t len, rh_error *err)
+{
+	ApiLocale loc;
+	rh_status status;
+
+	apiLocaleEnter(&loc);
+	status = loadToml(opt, text, len, err);
+	apiLocaleLeave(&loc);
+	return status;
 }
 /* ------- end ---------------------------- rh_options.c ---------- */

@@ -26,6 +26,12 @@
 	   asked for. After a failed call the object is as it was before it,
 	   except where a call says otherwise.
 
+	   MEMORY AND ABORTS. RH_E_NOMEM is returned only for the API's own
+	   allocations. The core of the library aborts the process (it does
+	   not return) when it runs out of memory and when an internal
+	   assertion fails; Q-103 will change the first. Do not rely on an
+	   error return for either.
+
 	   Every descriptor struct starts with its size, which the caller
 	   sets to sizeof the struct; a descriptor with a smaller size is
 	   refused.
@@ -89,7 +95,7 @@ typedef enum {
 	RH_E_INPUT,   /* a bad argument, option or descriptor */
 	RH_E_DATA,    /* a file or data that cannot be used */
 	RH_E_NUMERIC, /* the numerics failed */
-	RH_E_TRIAL,   /* a trial step that did not hold (internal to the solvers) */
+	RH_E_TRIAL,   /* internal to the solvers: never returned by the API (mapped to RH_E_NUMERIC) */
 	RH_E_NOMEM,   /* memory */
 	RH_E_STOPPED, /* stopped on request, through the env's poll */
 	RH_E_STATE,   /* the call is not allowed in the object's state */
@@ -222,6 +228,8 @@ RH_NODISCARD rh_status rh_model_create(const rh_options *opt, rh_tables *tables,
 									   rh_model **model, rh_error *err);
 void                   rh_model_release(rh_model *model);
 
+/* Fills *info (set info->size first): the shape of the model's results and
+   the ray angles. The pointers are views, valid until the model is released */
 typedef struct rh_model_info {
 	size_t        size;    /* set by the caller: sizeof(rh_model_info) */
 	int           nspect;  /* number of wavelengths */
@@ -266,8 +274,9 @@ typedef struct rh_atmos_desc {
 	const double *depth;          /* the depth scale, in the unit of the scale */
 	double        gravity;        /* [m s^-2], > 0 (linear, not log g) */
 	const double *T;              /* [K], > 0 */
-	const double *ne;             /* electron density [m^-3], >= 0 */
-	const double *vel;            /* line-of-sight velocity [m s^-1], positive up */
+	const double *ne;             /* electron density [m^-3], > 0 */
+	const double *vel;            /* line-of-sight velocity [m s^-1], positive up: the sign of the V column
+									   of a MULTI atmosphere file, as rh uses it (checked against rh) */
 	const double *vturb;          /* microturbulence [m s^-1], >= 0 */
 	const double *nH;             /* NULL or [6][ndep], [m^-3], >= 0 */
 	const double *B;              /* NULL, or the magnetic field strength [T], >= 0 */
@@ -277,7 +286,7 @@ typedef struct rh_atmos_desc {
 	int           itop_nspect, itop_nrays;
 } rh_atmos_desc;
 
-/* Checks the descriptor (sizes, every value finite, T > 0, ne >= 0, nH >= 0,
+/* Checks the descriptor (sizes, every value finite, T > 0, ne > 0, nH >= 0,
    vturb >= 0, gravity > 0, the depth scale strictly monotonic in its
    direction, the ID terminated, all of the field or none, the sizes of itop)
    and keeps a copy. Not RH_E_INPUT: what depends on the model (the velocities
@@ -364,9 +373,13 @@ typedef struct rh_synth_request {
 /* The emergent radiation: lambda [nm] (nspect), and I, Q, U, V
    [nspect][nrays] in W m^-2 Hz^-1 sr^-1, row-major. Q, U and V are NULL
    unless the Stokes equations were solved. A view of the solver's
-   arrays */
+   arrays. After a solve that was stopped (RH_OUTCOME_STOPPED) a
+   synthesis is still allowed (it takes a spectrum of the state the stop
+   left); after a failed solve it is refused with RH_E_STATE until the
+   solver is initialised again. Any solve invalidates the previous
+   intensity views until the next synthesis */
 typedef struct rh_spectrum {
-	size_t        size;
+	size_t        size; /* set by the caller to sizeof(rh_spectrum) */
 	int           nspect, nrays;
 	const double *lambda, *I, *Q, *U, *V;
 } rh_spectrum;
@@ -379,17 +392,19 @@ RH_NODISCARD rh_status rh_solver_synthesize(rh_solver *solver, const rh_synth_re
 
 typedef enum {
 	RH_Q_WAVELENGTH, /* [nspect] nm; the model's, valid after rh_solver_create */
-	RH_Q_INTENSITY,  /* [nspect][nrays]: the emergent I (after synthesize) */
+	RH_Q_INTENSITY,  /* [nspect][nrays]: the emergent I, W m^-2 Hz^-1 sr^-1 (after synthesize) */
 	RH_Q_STOKES_Q,   /* [nspect][nrays]: after synthesize with stokes_full on an atmosphere with a field */
 	RH_Q_STOKES_U,
 	RH_Q_STOKES_V,
-	RH_Q_J,               /* [nspect][ndep] mean intensity (after init) */
+	RH_Q_J,               /* [nspect][ndep] mean intensity, W m^-2 Hz^-1 sr^-1 (after init) */
 	RH_Q_POPULATION,      /* [nlevel][ndep] m^-3, of active atom `index` (after init) */
 	RH_Q_POPULATION_LTE,  /* the same, in LTE */
 	RH_Q_ELECTRON_DENSITY /* [ndep] m^-3 (after set_atmos) */
 } rh_quantity;
 
+/* Q, U, V have the unit of I. The ray index follows rh_model_info mu */
 typedef struct rh_array {
+	size_t        size; /* sizeof(rh_array), filled by the library */
 	const double *data; /* row-major */
 	int           ndim; /* 1, 2 */
 	size_t        shape[2];

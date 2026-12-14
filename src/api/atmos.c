@@ -81,7 +81,7 @@ rh_status rh_atmos_create(const rh_atmos_desc *d, rh_atmos **out, rh_error *err)
 	if ((st = checkDepth(err, d)) != RH_OK) return st;
 	if (!isfinite(d->gravity) || !(d->gravity > 0.0)) return apiFail(err, RH_E_INPUT, where, "gravity = %g is not positive and finite", d->gravity);
 	if ((st = checkColumn(err, "T", d->T, n, 0.0, 1)) != RH_OK) return st;
-	if ((st = checkColumn(err, "ne", d->ne, n, 0.0, 0)) != RH_OK) return st;
+	if ((st = checkColumn(err, "ne", d->ne, n, 0.0, 1)) != RH_OK) return st;
 	if ((st = checkColumn(err, "vel", d->vel, n, -INFINITY, 0)) != RH_OK) return st;
 	if ((st = checkColumn(err, "vturb", d->vturb, n, 0.0, 0)) != RH_OK) return st;
 	if (d->nH != NULL) {
@@ -97,6 +97,8 @@ rh_status rh_atmos_create(const rh_atmos_desc *d, rh_atmos **out, rh_error *err)
 	}
 	if (d->itop != NULL) {
 		if (d->itop_nspect < 1 || d->itop_nrays < 1) return apiFail(err, RH_E_INPUT, where, "itop has %d x %d values", d->itop_nspect, d->itop_nrays);
+		if (d->itop_nspect > 1000000 || d->itop_nrays > 1000)
+			return apiFail(err, RH_E_INPUT, where, "itop has %d x %d values: more than 1000000 wavelengths or 1000 rays", d->itop_nspect, d->itop_nrays);
 		nitop = (size_t) d->itop_nspect * (size_t) d->itop_nrays;
 		if ((st = checkColumn(err, "itop", d->itop, nitop, 0.0, 0)) != RH_OK) return st;
 	} else if (d->itop_nspect != 0 || d->itop_nrays != 0) {

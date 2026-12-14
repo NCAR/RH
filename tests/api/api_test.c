@@ -185,8 +185,7 @@ static void options(rh_options **opt, int prd, int nrays)
 	char              *doc = (char *) malloc(16384), *p = doc;
 	size_t             i;
 
-	p += sprintf(p, "[run]\nthreads = 1\n[atmosphere]\nfile = \"%s\"\n[abundances]\nfile = \"%s\"\n[angles]\nn_rays = %d\n", path("Atmos/FALC_82.atmos"),
-				 path("Atoms/abundance.input"), nrays);
+	p += sprintf(p, "[run]\nthreads = 1\n[abundances]\nfile = \"%s\"\n[angles]\nn_rays = %d\n", path("Atoms/abundance.input"), nrays);
 	p += sprintf(p, "[data]\ndir = \"%s\"\n[lines]\nvmicro_kms = 3.0\nvmacro_threshold_kms = 0.0\n[wavelengths]\nvacuum_to_air = false\n", path("Atoms"));
 	p += sprintf(p, "[background.scattering]\nn_max_scatter = 2\n[formal_solution]\nsource = \"bezier3\"\n");
 	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"averaged\"\n[solver]\nn_max_iter = 25\niter_limit = 0.01\ni_sum = -1\n", prd);
