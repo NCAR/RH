@@ -19,6 +19,14 @@
 #   RH_BUILD_TOOLS=OFF  skip the atomic-data tools in tools/
 
 cmake_minimum_required(VERSION 3.20)
+# The static libraries of the file side and the geometries depend on each
+# other (rh_io and the geometry writers), so CMake repeats them on the link
+# line, as a traditional linker (GNU ld) needs. With CMP0156 (CMake 3.29) it
+# repeats them only for such linkers; Apple's ld resolves across archives and
+# otherwise warns "ignoring duplicate libraries".
+if(POLICY CMP0156)
+  cmake_policy(SET CMP0156 NEW)
+endif()
 project(RH VERSION 3.0 LANGUAGES C)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
