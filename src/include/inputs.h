@@ -371,6 +371,7 @@ enum { COLUMNS_KEY_SNAPSHOT,
 	   COLUMNS_KEY_PRECISION,
 	   COLUMNS_KEY_WRITE_POPULATIONS,
 	   COLUMNS_KEY_MAX_FAILURES,
+	   COLUMNS_KEY_RERUN,
 	   COLUMNS_N_KEYS };
 
 typedef struct {
@@ -379,6 +380,7 @@ typedef struct {
 	double gravity;         /* log10 of g in cm s^-2, as the 1-D atmosphere files */
 	double vturbMultiplier; /* of the microturbulent velocity of the cube */
 	bool_t warmStart, singlePrecision, writePopulations;
+	bool_t rerun;       /* solve again the columns of the existing columns file that did not converge (Q-89 part 4) */
 	int    maxFailures; /* 0: no limit */
 	bool_t set[COLUMNS_N_KEYS];
 	bool_t columnsFileInFile;

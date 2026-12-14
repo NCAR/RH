@@ -84,6 +84,7 @@ const KeyDef tomlKeys[] = {
 	{"columns.precision", K_STRING, NULL, NULL, G1, KF_SPECIAL},
 	{"columns.write_populations", K_BOOL, NULL, NULL, G1, KF_SPECIAL},
 	{"columns.max_failures", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.rerun", K_BOOL, NULL, NULL, G1, KF_SPECIAL},
 	/* [ray]: the table of ray mode, written after [run] (Q-73 c); the order of ray.input */
 	{"ray.mux", K_FLOAT, NULL, NULL, G2 | G3, KF_SPECIAL},
 	{"ray.muy", K_FLOAT, NULL, NULL, G3, KF_SPECIAL},
