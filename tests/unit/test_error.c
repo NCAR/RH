@@ -14,7 +14,7 @@
 		  whole (B-14, B-41);
 	   -- warnings from several threads at once each come out whole and
 		  with their own text (T-1: they shared messageStr);
-	   -- ERROR_LEVEL_1 and ERROR_LEVEL_2 print "\a\n\n-TERMINATING_ERROR
+	   -- ERROR_LEVEL_2 prints "\a\n\n-TERMINATING_ERROR
 		  in routine R\n TEXT \n Exiting.....\n" to the log file and to
 		  stderr and exit with status RH_EXIT_FATAL (in a child process).
 	   --                                              -------------- */
@@ -147,7 +147,7 @@ int main(void)
 	/* --- Log at an error level: reported, and the run goes on -- -- */
 
 	logOpen();
-	Log(rh, ERROR_LEVEL_1, "testRoutine", "%d of %d", 5, 6);
+	Log(rh, ERROR_LEVEL_2, "testRoutine", "%d of %d", 5, 6);
 	text = logClose();
 	CHECK(strcmp(text, "\n-ERROR in routine testRoutine\n 5 of 6\n") == 0,
 		  "error report %s", text);
@@ -208,7 +208,7 @@ int main(void)
 
 	expect = "\a\n\n-TERMINATING_ERROR in routine testRoutine\n"
 			 " value 12 out of range [0.5, 2] in test \n Exiting.....\n";
-	for (enum errorlevel level = ERROR_LEVEL_1; level <= ERROR_LEVEL_2; level++) {
+	for (enum errorlevel level = ERROR_LEVEL_2; level <= ERROR_LEVEL_2; level++) {
 		status = fatalChild(level, &logOut, &errOut);
 		CHECK(status == RH_EXIT_FATAL, "level %d: exit status %d", level, status);
 		CHECK(strcmp(logOut, expect) == 0, "level %d: log %s", level, logOut);

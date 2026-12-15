@@ -21,8 +21,8 @@
 /* --- fatal.c --                                      -------------- */
 
 /* --- Error(rh, level, routine, format, ...)
-		   a fatal error of a program or tool, level ERROR_LEVEL_1 or _2
-		   alike (Q-16): prints the message as a TERMINATING_ERROR to
+		   a fatal error of a program or tool (level ERROR_LEVEL_2;
+		   ERROR_LEVEL_1 is gone, Q-16): prints the message as a TERMINATING_ERROR to
 		   the log file and to stderr, and exits with RH_EXIT_FATAL.
 	   ExitOnError(rh, status)
 		   how a program ends the run on a failed library call: when
