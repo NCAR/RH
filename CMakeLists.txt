@@ -778,8 +778,9 @@ if(Python3_Interpreter_FOUND)
   rh_add_py(options test_options)
   rh_add_py(reference make_reference --apitest $<TARGET_FILE:api_test_so> --out ${CMAKE_CURRENT_BINARY_DIR}/py-tmp)
   set_tests_properties(py_reference PROPERTIES FIXTURES_SETUP pyref)
-  # bit for bit with gcc; with icx the C reference client (compiled and linked by icx) differs from any other process that
-  # loads the same librh.so at the 1e-13 level (measured: Python and a gcc client agree with each other exactly)
+  # bit for bit with gcc; with icx the C reference client differs at the 1e-13 level: icx links Intel's libimf statically
+  # into the executable, which exports pow, sin and cos, and those interpose on librh.so's references to libm (the
+  # executable comes first in the symbol lookup); Python and a gcc client use glibc's and agree exactly
   if(CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
     set(RH_PY_API_RTOL --rtol 1e-10)
   endif()
