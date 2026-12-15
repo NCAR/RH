@@ -60,7 +60,18 @@ static const char *stateFile(RHState *rh)
 
 static rh_status openState(RHState *rh, const char *who, H5In **in)
 {
-	return h5inOpen(rh, who, stateFile(rh), in);
+	int       vouched = 1;
+	rh_status status  = h5inOpen(rh, who, stateFile(rh), in);
+
+	/* --- A file made from the files of a keyword run (rh --convert --to-state, Q-107) says its hashes are those of
+		   the inputs at conversion time, not of the old run -- --------------------------------------- */
+
+	if (status == RH_OK && h5inAttrI32(*in, "provenance", "inputs_vouched", &vouched) && vouched == 0)
+		Warning(rh, who,
+				"%s was converted from the files of a keyword run: its inputs are not vouched for (the checks made are in"
+				" /provenance/converted)",
+				h5inPath(*in));
+	return status;
 }
 
 /* the hash text of an attribute of /provenance, "" if the file has none */

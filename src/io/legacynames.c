@@ -99,6 +99,66 @@ void legacyRadrateFiles(RHState *rh)
 }
 /* ------- end ---------------------------- legacyRadrateFile.c ---- */
 
+/* ------- begin -------------------------- toState.c ------------- */
+
+static char *legacyPopsFile(RHState *rh, const char *atomFile)
+{
+	/* --- pops.<ID>.out of the atom file, as writePopulations names it (readatom.c); NULL if the file cannot be
+		   parsed, with the error cleared -- ---------------------------------------------------- */
+
+	ParsedAtom pa;
+	char       name[32];
+	char      *copy = NULL;
+
+	if (parseAtomFile(rh, atomFile, FALSE, &pa) == RH_OK && pa.file.present) {
+		snprintf(name, sizeof(name), (pa.ID[1] == ' ') ? "pops.%.1s.out" : "pops.%.2s.out", pa.ID);
+		copy = (char *) mallocOrAbort(strlen(name) + 1);
+		strcpy(copy, name);
+	}
+	ClearError(rh);
+	freeParsedAtom(rh, &pa);
+	return copy;
+}
+
+void toStateLists(RHState *rh)
+{
+	int n;
+
+	for (n = 0; n < rh->options->atoms.count; n++) {
+		SpeciesEntry *e = &rh->options->atoms.entry[n];
+
+		if (e->active && e->initial != UNKNOWN && e->populations_file == NULL) e->populations_file = legacyPopsFile(rh, e->file);
+		if (!e->active && e->initial == OLD_POPULATIONS) {
+			Warning(rh, "toStateLists",
+					"%s is a passive atom with OLD_POPULATIONS: state.h5 holds the populations of the active species only, so it starts"
+					" from LTE_POPULATIONS in the converted configuration",
+					e->file);
+			e->initial = LTE_POPULATIONS;
+			free(e->populations_file);
+			e->populations_file = NULL;
+		}
+	}
+}
+
+void toStateOptions(RHState *rh)
+{
+	InputData *in = &rh->options->input;
+
+	/* --- The name of the state file, in the working directory as given; no write into the directory of the old run
+		   but the state file (the analysis files, brs.out, the statistics; the stores in memory, so that no
+		   background.dat, PRD or Imu scratch file is written, and no reuse of a background.dat of the old run, which has
+		   no header, F-17) -- -------------------------------------------------------------------- */
+
+	snprintf(in->stateFile, sizeof(in->stateFile), "%s", rh->commandline.toStateFile);
+	in->outputMetals = in->outputMolecules = in->outputBRS = FALSE;
+	in->background_store                                   = BG_STORE_MEMORY;
+	in->prd_store                                          = PRD_STORE_MEMORY;
+	in->imu_store                                          = IMU_STORE_MEMORY;
+	in->old_background                                     = FALSE;
+	rh->options->outputStats                               = FALSE;
+}
+/* ------- end ---------------------------- toState.c ------------- */
+
 /* ------- begin -------------------------- legacyRestartNames.c --- */
 
 void legacyRestartNames(RHState *rh)

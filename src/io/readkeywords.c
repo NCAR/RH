@@ -43,13 +43,18 @@ static rh_status finishInput(RHState *rh, bool_t legacy)
 		return RH_OK;
 	}
 	if (legacy) RH_TRY(readSpeciesLists(rh));
+	if (legacy && rh->commandline.toState) toStateLists(rh);
 
 	/* --- Ray mode: ray.input is part of the input (a TOML file has
 		   [ray]) -- ---------------------------------------------- */
 
 	if (legacy && rh->commandline.mode == RUN_MODE_RAY) RH_TRY(readRayInput(rh));
 	if (rh->commandline.showconfig) return printConfig(rh, stdout);
-	if (rh->commandline.convert) return convertConfig(rh, stdout);
+	if (rh->commandline.convert) {
+		RH_TRY(convertConfig(rh, stdout));
+		if (!rh->commandline.toState) return RH_OK;
+		fflush(stdout); /* --to-state goes on to read the files: the document is out first */
+	}
 
 	/* --- What the core did itself: a restart starts the ACTIVE atoms
 		   from their old populations (Q-77), after --show-config and
@@ -64,6 +69,7 @@ static rh_status finishInput(RHState *rh, bool_t legacy)
 			   stats.toml, which a keyword file run always writes (Q-79) -- */
 
 		rh->options->outputStats = TRUE;
+		if (rh->commandline.toState) toStateOptions(rh);
 		snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "%s", "STOP_RH");
 		if (optionsFind(rh, "PRINT_CPU")->set && rh->options->printCPU)
 			Warning(rh, "readInput", "PRINT_CPU is no longer used: run statistics go to stats.toml");
@@ -122,8 +128,8 @@ rh_status readInput(RHState *rh)
 		   the input; it is part of the input now, so that --convert,
 		   --show-config and the model readers all see it) -- --------- */
 
-	if (rh->commandline.mode == RUN_MODE_RAY && optionsFind(rh, "STARTING_J")->set)
-		RH_TRY(optionsSetSynthesised(rh, "STARTING_J", "OLD_J"));
+	if ((rh->commandline.mode == RUN_MODE_RAY || rh->commandline.toState) && optionsFind(rh, "STARTING_J")->set)
+		RH_TRY(optionsSetSynthesised(rh, "STARTING_J", "OLD_J")); /* --to-state: the files of a restart are read (Q-107) */
 
 	status = optionsFinish(rh);
 	if (status != RH_OK) return status;

@@ -73,11 +73,21 @@ enum anderson_extrapolate { EXTRAPOLATE_ALL,
 
 enum RunMode { RUN_MODE_RUN,
 			   RUN_MODE_GCHECK,
-			   RUN_MODE_RAY };
+			   RUN_MODE_RAY,
+			   RUN_MODE_TOSTATE }; /* rh --convert --to-state: the files of a keyword run to state.h5 (Q-107) */
 
 typedef struct {
 	char   keyword_input[MAX_VALUE_LENGTH];
 	bool_t quiet, showkeywords, showconfig, convert;
+
+	/* --- --to-state[=FILE] and --force (Q-107, with --convert of a keyword
+		   file): the files of the keyword run that a restart reads are read as the
+		   restart reads them and written to state.h5 (FILE, converted_state.h5 by
+		   default); --force goes on after a failed check of the files against the
+		   inputs, and the file records it -- ---------------------------- */
+
+	bool_t toState, toStateForce;
+	char   toStateFile[MAX_VALUE_LENGTH];
 
 	/* --- The geometry and the mode of the program (Q-73 b, c). rh takes
 		   them from --geometry and --mode or from run.geometry and
@@ -544,10 +554,19 @@ RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const 
 	   writeRadRate writes; preadFull (filestore.c) reads count bytes
 	   at offset, in pieces, retrying: count, or 0 with errno set -- --- */
 
-void                   legacyRestartNames(RHState *rh);
-void                   legacyOutputNames(RHState *rh); /* rh_io, outputpath.c (Q-78 c) */
-char                  *legacyRadrateFile(RHState *rh, const char *atomFile);
-void                   legacyRadrateFiles(RHState *rh);
+void  legacyRestartNames(RHState *rh);
+void  legacyOutputNames(RHState *rh); /* rh_io, outputpath.c (Q-78 c) */
+char *legacyRadrateFile(RHState *rh, const char *atomFile);
+void  legacyRadrateFiles(RHState *rh);
+
+/* --- rh --convert --to-state (Q-107): what the front end of a keyword file sets for it. toStateLists (after the
+	   lists are read, before --convert prints): an ACTIVE atom's line without a populations file names
+	   pops.<ID>.out, as the writer does; a passive atom's OLD_POPULATIONS is dropped (state.h5 has the active
+	   species only). toStateOptions (after the names of a keyword run): the state file named, nothing written into the
+	   directory of the old run (the analysis files, the stores, the statistics, a reuse of the background) -- */
+
+void                   toStateLists(RHState *rh);
+void                   toStateOptions(RHState *rh);
 RH_NODISCARD rh_status rhReadRestart(RHState *rh);
 RH_NODISCARD rh_status rhReadRadrateRestart(RHState *rh);
 RH_NODISCARD rh_status readRadrateFile(RHState *rh, const char *file, size_t Nvalues, double **rates);

@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/utsname.h>
 
 #ifdef __GLIBC__
@@ -388,6 +389,72 @@ void h5WriteProvenance(RHState *rh, H5Out *out)
 	}
 }
 /* ------- end ---------------------------- h5WriteProvenance ------ */
+
+/* ------- begin -------------------------- h5ProvenanceConverted -- */
+
+/* --- A file made from the files of a keyword run (rh --convert --to-state, Q-107): the hashes above describe the
+	   inputs as they are at conversion time, not those of the old run, so the file says it is not vouched for, lists the
+	   files it was made from (name, size, SHA-256 as for the inputs) and the checks made against the inputs with their
+	   outcomes, under /provenance/converted -- ---------------------------------------------------- */
+
+static Prov *cachedProv(RHState *rh)
+{
+	RHAnalysisWriter *a = &rh->solver->analysis;
+
+	if (a->provenance == NULL) {
+		a->provenance      = provenance(rh);
+		a->provenance_free = provFree;
+	}
+	return (Prov *) a->provenance;
+}
+
+void h5ProvenanceConvertedFile(RHState *rh, const char *role, const char *path)
+{
+	Prov       *P = cachedProv(rh);
+	uint8_t     d[SCRATCH_HASH];
+	char        text[2 * SCRATCH_HASH + 16], name[128];
+	char        tag;
+	struct stat st;
+
+	provGroup(P, "provenance/converted");
+	tag = scratchInputDigest(NULL, path, d);
+	if (tag == 'a' || tag == 'n') {
+		snprintf(text, sizeof text, "unreadable");
+	} else {
+		hex(d, text + (tag == 'u' ? 9 : 0));
+		if (tag == 'u') memcpy(text, "unhashed:", 9);
+	}
+	provStr(P, "provenance/converted", role, text);
+	snprintf(name, sizeof name, "%s_path", role);
+	provStr(P, "provenance/converted", name, path);
+	snprintf(name, sizeof name, "%s_size", role);
+	if (stat(path, &st) == 0)
+		snprintf(text, sizeof text, "%lld", (long long) st.st_size);
+	else
+		snprintf(text, sizeof text, "unknown");
+	provStr(P, "provenance/converted", name, text);
+}
+
+void h5ProvenanceConvertedCheck(RHState *rh, const char *name, const char *outcome)
+{
+	Prov *P = cachedProv(rh);
+	char  attr[128];
+
+	provGroup(P, "provenance/converted");
+	snprintf(attr, sizeof attr, "check_%s", name);
+	provStr(P, "provenance/converted", attr, outcome);
+}
+
+void h5ProvenanceConverted(RHState *rh, bool_t forced)
+{
+	Prov *P = cachedProv(rh);
+
+	provStr(P, "provenance", "converted_from", "keyword run");
+	provInt(P, "provenance", "inputs_vouched", 0);
+	provGroup(P, "provenance/converted");
+	provInt(P, "provenance/converted", "forced", forced ? 1 : 0);
+}
+/* ------- end ---------------------------- h5ProvenanceConverted -- */
 
 /* ------- begin -------------------------- h5ProvenanceDiffers ---- */
 
