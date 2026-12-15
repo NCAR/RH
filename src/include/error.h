@@ -19,7 +19,6 @@
 
 enum errorlevel { MESSAGE,
 				  WARNING,
-				  ERROR_LEVEL_1,
 				  ERROR_LEVEL_2 };
 
 /* --- Exit status of rh (and the test drivers):

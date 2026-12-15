@@ -360,11 +360,11 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 
 	/* --- No error is recorded at entry: the solvers stop on the
 		   first failure or stop, and a client clears the record with
-		   ClearError before it calls the library again. A record here
-		   is a bug of RH or of a client that forgot ClearError after a
-		   failure or stop (the workers would stop at once and the
-		   sweep would seem to succeed); the API (phase 6) will answer
-		   a client with RH_E_STATE instead --          ----------- */
+		   ClearError before it calls the library again. The entry
+		   points rhSetAtmos, rhInit, rhSolve and rhSynthesize call
+		   ClearError themselves (Q-87 a, B-126), so a record here is a
+		   bug of RH (the workers would stop at once and the sweep
+		   would seem to succeed) --                    ----------- */
 
 	RH_ASSERT(rh, !Failed(rh), "solveSpectrum", "called with an error recorded");
 
