@@ -575,6 +575,13 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 			goto failed;
 		}
 
+		if (i < 0 || i >= Nlevel || j < 0 || j >= Nlevel) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Continuum %d of file %s: level %d or %d is not one of the %d levels of the atom (0 to %d)",
+						  kr, atom_file, j, i, Nlevel, Nlevel - 1);
+			goto failed;
+		}
+
 		continuum->j = MAX(i, j);
 		continuum->i = MIN(i, j);
 		j            = continuum->j;
@@ -648,6 +655,13 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 						   &fixed->Trad, optionTok);
 			RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 5, routineName, checkPoint = 6));
 			RH_TRY_GOTO(result, failed, copyToken(rh, routineName, atom_file, "option string of a fixed transition", fixed->option, sizeof(fixed->option), optionTok));
+
+			if (i < 0 || i >= Nlevel || j < 0 || j >= Nlevel) {
+				result = Fail(rh, RH_E_DATA, routineName,
+							  "Fixed transition %d of file %s: level %d or %d is not one of the %d levels of the atom (0 to %d)",
+							  kf, atom_file, j, i, Nlevel, Nlevel - 1);
+				goto failed;
+			}
 
 			fixed->j = MAX(i, j);
 			fixed->i = MIN(i, j);
