@@ -355,6 +355,17 @@ failed:
 
 /* ------- begin -------------------------- parseAtomFile.c --------- */
 
+/* --- The length of a line of input without its trailing white space,
+	   for messages (%.*s) --                           -------------- */
+
+static int trimmedLength(const char *line)
+{
+	int n = (int) strlen(line);
+
+	while (n > 0 && isspace((unsigned char) line[n - 1])) n--;
+	return n;
+}
+
 rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, ParsedAtom *pa)
 {
 	const char   routineName[] = "readAtom";
@@ -403,6 +414,25 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 	Ncont  = pa->Ncont;
 	Nfixed = pa->Nfixed;
 
+	/* --- The counts size the arrays and the loops below, and the
+		   overlying-continuum test reads the two last levels: a model
+		   atom needs a level and its continuum (B-79) -- ------------ */
+
+	if (Nlevel < 2) {
+		result = Fail(rh, RH_E_DATA, routineName,
+					  "Atomic model %s in file %s has %d level%s: at least two are needed "
+					  "(a bound level and the overlying continuum)",
+					  pa->ID, atom_file, Nlevel, (Nlevel == 1) ? "" : "s");
+		goto failed;
+	}
+	if (Nline < 0 || Ncont < 0 || Nfixed < 0) {
+		result = Fail(rh, RH_E_DATA, routineName,
+					  "Atomic model %s in file %s: the numbers of lines, continua and fixed transitions "
+					  "must not be negative (read %d, %d, %d)",
+					  pa->ID, atom_file, Nline, Ncont, Nfixed);
+		goto failed;
+	}
+
 	pa->E     = (double *) mallocOrAbort(Nlevel * sizeof(double));
 	pa->g     = (double *) mallocOrAbort(Nlevel * sizeof(double));
 	pa->stage = (int *) mallocOrAbort(Nlevel * sizeof(int));
@@ -444,6 +474,12 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, atom_file, "line-symmetry string", line->symm, sizeof(line->symm), symmTok));
 		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, atom_file, "van der Waals string", line->vdW, sizeof(line->vdW), vdWTok));
 		if (Nread == 15) line->g_Lande_eff = 0.0;
+		if (line->Nlambda < 1) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Line %d of file %s: the number of wavelengths must be positive, read %d",
+						  kr, atom_file, line->Nlambda);
+			goto failed;
+		}
 
 		/* --- Parse the shape string --                   -------------- */
 
@@ -461,7 +497,14 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 			RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, atom_file, COMMENT_CHAR, inputLine));
 			line->Ncomponent = 0;
 			Nread            = sscanf(inputLine, "%d", &line->Ncomponent);
-			line->c_shift    = (double *) mallocOrAbort(line->Ncomponent * sizeof(double));
+			if (Nread != 1 || line->Ncomponent < 1) {
+				result = Fail(rh, RH_E_DATA, routineName,
+							  "Line %d -> %d (record %d) of file %s: the COMPOSIT block must start with "
+							  "the number of components (at least 1), read \"%.*s\"",
+							  line->j, line->i, kr, atom_file, trimmedLength(inputLine), inputLine);
+				goto failed;
+			}
+			line->c_shift = (double *) mallocOrAbort(line->Ncomponent * sizeof(double));
 			line->c_fraction =
 				(double *) mallocOrAbort(line->Ncomponent * sizeof(double));
 
@@ -470,6 +513,13 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 				line->c_shift[n] = line->c_fraction[n] = 0.0;
 				Nread                                  = sscanf(inputLine, "%lf %lf",
 																&line->c_shift[n], &line->c_fraction[n]);
+				if (Nread != 2) {
+					result = Fail(rh, RH_E_DATA, routineName,
+								  "Line %d -> %d (record %d) of file %s: component %d of %d of the COMPOSIT "
+								  "block needs a shift and a fraction, read \"%.*s\"",
+								  line->j, line->i, kr, atom_file, n, line->Ncomponent, trimmedLength(inputLine), inputLine);
+					goto failed;
+				}
 			}
 		}
 
@@ -491,6 +541,13 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 					   nuDepTok, &continuum->lambdamin);
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 6, routineName, checkPoint = 5));
 		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, atom_file, "wavelength dependence string", continuum->nuDep, sizeof(continuum->nuDep), nuDepTok));
+
+		if (continuum->Nlambda < 1) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Continuum %d of file %s: the number of wavelengths must be positive, read %d",
+						  kr, atom_file, continuum->Nlambda);
+			goto failed;
+		}
 
 		continuum->j = MAX(i, j);
 		continuum->i = MIN(i, j);
