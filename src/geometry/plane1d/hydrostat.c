@@ -112,8 +112,7 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 
 		/* --- Initialize structure for Ng convergence acceleration -- -- */
 
-		Nghse = NgInit(rh, Nhse, Ngdelay = NG_HSE_DELAY,
-					   Ngorder = NG_HSE_ORDER, Ngperiod = NG_HSE_PERIOD, n_k);
+		RH_TRY_GOTO(status, failed, NgInit(rh, Nhse, Ngdelay = NG_HSE_DELAY, Ngorder = NG_HSE_ORDER, Ngperiod = NG_HSE_PERIOD, n_k, &Nghse));
 
 		niter = 1;
 		while (niter <= NmaxIter) {

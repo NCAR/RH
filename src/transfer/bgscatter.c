@@ -494,7 +494,14 @@ rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const do
 	gamma = (double *) callocOrAbort((m > 0) ? m : 1, sizeof(double));
 	for (k = 0; k < Nspace; k++) w[k] = (g[k] > 0.0) ? 1.0 / g[k] : 0.0;
 	if (m > 0) {
-		a             = andersonInit(Nspace, m);
+		a = andersonInit(Nspace, m);
+		if (a == NULL) { /* a failed allocation (Q-103): errno = ENOMEM */
+			free(u);
+			free(un);
+			free(gamma);
+			return Fail(rh, RH_E_NOMEM, "bgScatterIterate", "Anderson history of %d values, depth %d: about %zu bytes", Nspace, m,
+						(size_t) Nspace * (17 * (size_t) (m + 1) + 8 * (size_t) m + 9));
+		}
 		opt.Nblock    = 1;
 		opt.start     = start;
 		opt.per_block = FALSE;

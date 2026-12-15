@@ -693,7 +693,7 @@ rh_status parseMolecularLines(RHState *rh, const char *line_data, ParsedMolLines
 		goto failed;
 	}
 	snprintf(list->type, sizeof(list->type), "%s", type_string);
-	lines = (MolecularLine *) callocOrAbort(Nrt > 0 ? Nrt : 1, sizeof(MolecularLine));
+	RH_TRY_GOTO(result, failed, RH_CALLOC(rh, lines, Nrt > 0 ? Nrt : 1));
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_lines, line_data, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%d %lf", &Nlambda, &qwing);

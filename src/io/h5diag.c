@@ -202,7 +202,7 @@ static rh_status diagBackground(RHState *rh, H5Out *out, const char *space)
 
 		hasline[nspect] = rh->solver->background.backgrflags[nspect].hasline ? 1 : 0;
 		ispol[nspect]   = rh->solver->background.backgrflags[nspect].ispolarized ? 1 : 0;
-		alloc_as(rh, nspect, crosscoupling = FALSE);
+		if ((status = alloc_as(rh, nspect, crosscoupling = FALSE)) != RH_OK) break;
 		for (mu = 0; mu < (angle ? Nrays : 1) && status == RH_OK; mu++) {
 			for (to_obs = 0; to_obs < (angle ? 2 : 1) && status == RH_OK; to_obs++) {
 				const ActiveBuffers *ab  = &rh->solver->opacity.buf[nspect];

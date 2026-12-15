@@ -564,14 +564,14 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 	char      label[MAX_MESSAGE_LENGTH], status[MAX_MESSAGE_LENGTH];
 	bool_t    accel, quiet, converged = FALSE, stopped = FALSE, valid;
 	int       Ngorder;
-	double   *x, *saved, dpops, dpopsmax = 0.0, lastChange = 0.0;
+	double   *x = NULL, *saved = NULL, dpops, dpopsmax = 0.0, lastChange = 0.0;
 	int       measured = 0; /* the iteration whose change measure lastChange is (for solveInfoEnd) */
 	Atom     *atom;
 	Molecule *molecule;
 	rh_status result = RH_OK;
 
 	stateInit(rh);
-	x     = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, x, rh->solver->outer.Nstate));
 	saved = (double *) mallocOrAbort(rhoNeSize(rh) * sizeof(double) + 1);
 	resHistReset(rh);
 
@@ -587,16 +587,14 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 		   the change measure --                         -------------- */
 
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
-		atom                      = rh->model->activeatoms[nact];
-		atomState(rh, atom)->Ng_n = NgInit(rh, atom->Nlevel * rh->atmos->Nspace, rh->options->input.Ngdelay,
-										   rh->options->input.Ngorder, rh->options->input.Ngperiod, atomState(rh, atom)->n[0]);
+		atom = rh->model->activeatoms[nact];
+		RH_TRY_GOTO(result, cleanup, NgInit(rh, atom->Nlevel * rh->atmos->Nspace, rh->options->input.Ngdelay, rh->options->input.Ngorder, rh->options->input.Ngperiod, atomState(rh, atom)->n[0], &atomState(rh, atom)->Ng_n));
 	}
 	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
 		molecule = rh->model->activemols[nact];
 		Ngorder  = (rh->options->input.accelerate_mols) ? rh->options->input.Ngorder : 0;
 
-		moleculeState(rh, molecule)->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos->Nspace, rh->options->input.Ngdelay,
-													Ngorder, rh->options->input.Ngperiod, moleculeState(rh, molecule)->nv[0]);
+		RH_TRY_GOTO(result, cleanup, NgInit(rh, molecule->Nv * rh->atmos->Nspace, rh->options->input.Ngdelay, Ngorder, rh->options->input.Ngperiod, moleculeState(rh, molecule)->nv[0], &moleculeState(rh, molecule)->Ng_nv));
 	}
 	stateGather(rh, x);
 
@@ -862,13 +860,15 @@ static bool_t extrapolated(enum BlockKind kind, enum anderson_extrapolate which)
 	}
 }
 
-static double *setupVariables(RHState *rh, enum solver_variables kind,
-							  enum anderson_extrapolate which, double *x)
+static rh_status setupVariables(RHState *rh, enum solver_variables kind,
+								enum anderson_extrapolate which, double *x, double **wout)
 {
 	register int n;
 
 	long    i;
-	double *w;
+	double *w = NULL;
+
+	*wout = NULL;
 
 	/* --- After stateInit(): the block offsets in x, the packed
 		   blocks (which: those the variables cover), the weights of
@@ -896,7 +896,7 @@ static double *setupVariables(RHState *rh, enum solver_variables kind,
 	}
 	rh->solver->outer.Npacked = rh->solver->outer.packStart[rh->solver->outer.Npack];
 
-	w = (double *) mallocOrAbort(MAX(rh->solver->outer.Npacked, 1) * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, w, MAX(rh->solver->outer.Npacked, 1)));
 	for (n = 0; n < rh->solver->outer.Npack; n++)
 		for (i = rh->solver->outer.packStart[n]; i < rh->solver->outer.packStart[n + 1]; i++)
 			w[i] = 1.0 / sqrt((double) rh->solver->outer.blocks[rh->solver->outer.packBlock[n]].N);
@@ -904,10 +904,16 @@ static double *setupVariables(RHState *rh, enum solver_variables kind,
 	rh->solver->outer.varKind = kind;
 	stateGather(rh, x);
 	if (kind == VARIABLES_RELATIVE) {
-		rh->solver->outer.varScale = (double *) reallocOrAbort(rh->solver->outer.varScale, MAX(rh->solver->outer.Npacked, 1) * sizeof(double));
+		rh_status status = RH_REALLOC(rh, rh->solver->outer.varScale, MAX(rh->solver->outer.Npacked, 1));
+
+		if (status != RH_OK) {
+			free(w);
+			return status;
+		}
 		setVarScale(rh, x);
 	}
-	return w;
+	*wout = w;
+	return RH_OK;
 }
 /* ------- end ---------------------------- setupVariables.c -------- */
 
@@ -1137,7 +1143,7 @@ static rh_status errorEstimate(RHState *rh, ErrorTest *t, const double *gx, doub
 
 	bool_t    Gok = TRUE;
 	long      N   = errorSize(rh);
-	double   *y, *gy, *D[ERROR_STEPS], e = -1.0;
+	double   *y = NULL, *gy = NULL, *D[ERROR_STEPS], e = -1.0;
 	rh_status status = RH_OK;
 
 	/* --- ERROR_STEPS plain steps from G(x) as trial points (a step
@@ -1146,8 +1152,9 @@ static rh_status errorEstimate(RHState *rh, ErrorTest *t, const double *gx, doub
 		   terms of G(x): D_j = log(y_(j+1) / G(x)) - log(y_j / G(x)).
 		   Gives the estimated error of G(x), or -1, in estimate -- -- */
 
-	y  = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	gy = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
+	for (j = 0; j < ERROR_STEPS; j++) D[j] = NULL;
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, y, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, gy, rh->solver->outer.Nstate));
 	for (j = 0; j < ERROR_STEPS; j++) D[j] = (double *) mallocOrAbort(N * sizeof(double));
 
 	memcpy(y, gx, rh->solver->outer.Nstate * sizeof(double));
@@ -1218,7 +1225,8 @@ static rh_status errorTestStop(RHState *rh, ErrorTest *t, int niter,
 
 		/* --- What G sets besides the state, that of G(x) -- -------- */
 
-		gy     = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
+		gy = NULL;
+		RH_TRY(RH_MALLOC(rh, gy, rh->solver->outer.Nstate));
 		status = G_eval(rh, x, gy, &valid);
 		t->Geval++;
 		free(gy);
@@ -1313,15 +1321,15 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 	int       m = rh->options->input.Anderson_depth, Nsolve, delay, t;
 	ErrorTest et;
 	long      i, Ndamped = 0, Nguardplain = 0, Ncarried = 0, Ncarried_ok = 0,
-			Nbadtrial = 0;
-	double             *x, *gx, *gacc, *u, *gu, *un, *w, *gamma, dpopsmax = 0.0, lastChange = 0.0, theta;
+			Nbadtrial     = 0;
+	double             *x = NULL, *gx = NULL, *gacc = NULL, *u = NULL, *gu = NULL, *un = NULL, *w = NULL, *gamma = NULL, dpopsmax = 0.0, lastChange = 0.0, theta;
 	int                 measured = 0; /* the iteration whose change measure lastChange is (for solveInfoEnd) */
-	unsigned char      *valid, *validg;
+	unsigned char      *valid = NULL, *validg = NULL;
 	enum AndersonAction action;
 	enum GuardResult    guard;
 	AndersonOptions     opt;
-	AndersonSolve      *info;
-	Anderson           *a;
+	AndersonSolve      *info   = NULL;
+	Anderson           *a      = NULL;
 	rh_status           status = RH_OK;
 
 	stateInit(rh);
@@ -1329,19 +1337,23 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 		   the variables and the history cover the extrapolated blocks
 		   only (ANDERSON_EXTRAPOLATE, S-11) --         -------------- */
 
-	x      = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	gx     = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	gacc   = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	w      = setupVariables(rh, rh->options->input.Anderson_variables, rh->options->input.Anderson_extrapolate, x);
-	u      = (double *) mallocOrAbort(rh->solver->outer.Npacked * sizeof(double));
-	gu     = (double *) mallocOrAbort(rh->solver->outer.Npacked * sizeof(double));
-	un     = (double *) mallocOrAbort(rh->solver->outer.Npacked * sizeof(double));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, x, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, gx, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, gacc, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, setupVariables(rh, rh->options->input.Anderson_variables, rh->options->input.Anderson_extrapolate, x, &w));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, u, rh->solver->outer.Npacked));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, gu, rh->solver->outer.Npacked));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, un, rh->solver->outer.Npacked));
 	valid  = (unsigned char *) mallocOrAbort(rh->solver->outer.Npacked);
 	validg = (unsigned char *) mallocOrAbort(rh->solver->outer.Npacked);
 	Nsolve = (rh->options->input.Anderson_coefficients == ANDERSON_PER_BLOCK) ? rh->solver->outer.Npack : 1;
-	gamma  = (double *) callocOrAbort((size_t) Nsolve * (m > 0 ? m : 1), sizeof(double));
-	info   = (AndersonSolve *) callocOrAbort(Nsolve, sizeof(AndersonSolve));
-	a      = andersonInit(rh->solver->outer.Npacked, m);
+	RH_TRY_GOTO(status, cleanup, RH_CALLOC(rh, gamma, (size_t) Nsolve * (m > 0 ? m : 1)));
+	info = (AndersonSolve *) callocOrAbort(Nsolve, sizeof(AndersonSolve));
+	if ((a = andersonInit(rh->solver->outer.Npacked, m)) == NULL) {
+		status = Fail(rh, RH_E_NOMEM, routineName, "Anderson history of %ld values, depth %d: about %zu bytes", rh->solver->outer.Npacked, m,
+					  (size_t) rh->solver->outer.Npacked * (17 * (size_t) (m + 1) + 8 * (size_t) m + 9));
+		goto cleanup;
+	}
 
 	opt.Nblock    = rh->solver->outer.Npack;
 	opt.start     = rh->solver->outer.packStart;
@@ -1699,34 +1711,38 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 	ErrorTest et;
 	long      i, Neval = 0, Nbase = 0, Nkrylov = 0, Nline = 0, Nplain = 0,
 			Nguard = 0, Nsteps = 0, Nlost = 0, Nrestore = 0;
-	double *x, *gx, *u, *gu, *r, *d, *xt, *gt, *ut, *gut, *rt, *w;
+	double *x = NULL, *gx = NULL, *u = NULL, *gu = NULL, *r = NULL, *d = NULL, *xt = NULL, *gt = NULL, *ut = NULL, *gut = NULL, *rt = NULL, *w = NULL;
 	double  dpopsmax = 0.0, rnorm, rnorm_prev = 0.0, eta = 0.0, rtnorm, dinf,
 		   lambda, h = sqrt(rh->options->input.Newton_noise);
-	unsigned char   *valid, *validg, *validt, *validgt;
+	unsigned char   *valid = NULL, *validg = NULL, *validt = NULL, *validgt = NULL;
 	enum GuardResult guard;
 	GmresResult      gres;
 	FDContext        ctx;
-	Gmres           *gm;
+	Gmres           *gm     = NULL;
 	rh_status        status = RH_OK;
 
 	stateInit(rh);
-	x       = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	gx      = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	u       = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	gu      = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	r       = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	d       = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	xt      = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	gt      = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	ut      = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	gut     = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	rt      = (double *) mallocOrAbort(rh->solver->outer.Nstate * sizeof(double));
-	w       = setupVariables(rh, rh->options->input.Newton_variables, EXTRAPOLATE_ALL, x);
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, x, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, gx, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, u, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, gu, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, r, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, d, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, xt, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, gt, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, ut, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, gut, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, rt, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, setupVariables(rh, rh->options->input.Newton_variables, EXTRAPOLATE_ALL, x, &w));
 	valid   = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
 	validg  = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
 	validt  = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
 	validgt = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
-	gm      = gmresInit(rh->solver->outer.Nstate, k);
+	if ((gm = gmresInit(rh->solver->outer.Nstate, k)) == NULL) {
+		status = Fail(rh, RH_E_NOMEM, routineName, "GMRES basis of %ld values, %d vectors: %zu bytes", rh->solver->outer.Nstate, k + 1,
+					  (size_t) rh->solver->outer.Nstate * (size_t) (k + 1) * sizeof(double));
+		goto cleanup;
+	}
 
 	/* --- The probes of fdProduct use the trial buffers: they are
 		   never alive at the same time --              -------------- */

@@ -289,7 +289,11 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 		if (*inputLine != *commentChar && *inputLine != '\n') Nline++;
 	rewind(fp_linelist);
 
-	file->record = (KuruczRecord *) mallocOrAbort((Nline > 0 ? Nline : 1) * sizeof(KuruczRecord));
+	file->record = NULL;
+	if ((status = RH_MALLOC(rh, file->record, Nline > 0 ? Nline : 1)) != RH_OK) {
+		fclose(fp_linelist);
+		return status;
+	}
 
 	rec = file->record;
 	while (fgets(inputLine, KURUCZ_RECORD_LENGTH + 1, fp_linelist) != NULL) {

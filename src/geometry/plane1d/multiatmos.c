@@ -234,7 +234,10 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 
 	Locate(rh->model->spectrum.Nspect, rh->model->spectrum.lambda, rh->model->lambda_ref, &ref_index);
 
-	alloc_as(rh, ref_index, FALSE);
+	if ((status = alloc_as(rh, ref_index, FALSE)) != RH_OK) {
+		free(rho);
+		return status;
+	}
 	ab     = &rh->solver->opacity.buf[ref_index];
 	status = readBackground(rh, ref_index, 0, 0);
 	if (status != RH_OK) {
@@ -325,7 +328,7 @@ rh_status assignBoundary_1D(RHState *rh, BoundaryData *bd)
 	case ZERO: break;
 	case THERMALIZED: break;
 	case IRRADIATED:
-		grid->Ibottom = matrix_double(rh, rh->model->spectrum.Nspect, rh->model->rays.Nrays);
+		RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->model->rays.Nrays, &grid->Ibottom));
 
 		/* --- Infalling intensities at BOTTOM should be read here -- --- */
 

@@ -315,7 +315,7 @@ typedef struct {
 
 RH_NODISCARD rh_status initSolution(RHState *rh);
 RH_NODISCARD rh_status initSolutionWarm(RHState *rh); /* rhInit(RH_INIT_WARM): the populations from b of the last solve, J kept (Q-86) */
-void                   warmCapture(RHState *rh);      /* keep b = n/nstar (and the PRD rho) of the solve that rhSetAtmos replaces */
+RH_NODISCARD rh_status warmCapture(RHState *rh);      /* keep b = n/nstar (and the PRD rho) of the solve that rhSetAtmos replaces */
 void                   warmRelease(RHState *rh);      /* drop them */
 void                   warmFreeAtom(RHState *rh, AtomState *ast, int Nline);
 RH_NODISCARD rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit);
@@ -421,7 +421,7 @@ void                   freeMolLine(RHState *rh, MolecularLine *mrt);
 double                 getwlambda_mrt(MolecularLine *mrt, int la);
 void                   initMolecule(Molecule *molecule);
 void                   initMolLine(MolecularLine *mrt, enum type line_type);
-void                   MolecularProfile(RHState *rh, MolecularLine *mrt);
+RH_NODISCARD rh_status MolecularProfile(RHState *rh, MolecularLine *mrt);
 void                   mrt_locate(int N, MolecularLine *lines, double lambda, int *low);
 void                   LTEmolecule(RHState *rh, Molecule *molecule);
 double                 partfunction(RHState *rh, Molecule *molecule, double T);

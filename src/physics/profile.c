@@ -308,22 +308,22 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 
 	if (rh->atmos->moving ||
 		(line->polarizable && (stokesMode(rh) == FULL_STOKES))) {
-		Nlamu                    = 2 * rh->model->rays.Nrays * line->Nlambda;
-		lineState(rh, line)->phi = matrix_float(rh, Nlamu, rh->atmos->Nspace);
+		Nlamu = 2 * rh->model->rays.Nrays * line->Nlambda;
+		RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->phi));
 
 		if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
-			lineState(rh, line)->phi_Q = matrix_float(rh, Nlamu, rh->atmos->Nspace);
-			lineState(rh, line)->phi_U = matrix_float(rh, Nlamu, rh->atmos->Nspace);
-			lineState(rh, line)->phi_V = matrix_float(rh, Nlamu, rh->atmos->Nspace);
+			RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->phi_Q));
+			RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->phi_U));
+			RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->phi_V));
 
 			if (rh->options->input.magneto_optical) {
-				lineState(rh, line)->psi_Q = matrix_float(rh, Nlamu, rh->atmos->Nspace);
-				lineState(rh, line)->psi_U = matrix_float(rh, Nlamu, rh->atmos->Nspace);
-				lineState(rh, line)->psi_V = matrix_float(rh, Nlamu, rh->atmos->Nspace);
+				RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->psi_Q));
+				RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->psi_U));
+				RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->psi_V));
 			}
 		}
 	} else
-		lineState(rh, line)->phi = matrix_float(rh, line->Nlambda, rh->atmos->Nspace);
+		RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, line->Nlambda, rh->atmos->Nspace, &lineState(rh, line)->phi));
 
 	if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
 
@@ -386,14 +386,15 @@ cleanup:
 
 /* ------- begin -------------------------- MolecularProfile.c ------ */
 
-void MolecularProfile(RHState *rh, MolecularLine *mrt)
+rh_status MolecularProfile(RHState *rh, MolecularLine *mrt)
 {
 	register int la, k, mu;
 
 	char      label[MAX_MESSAGE_LENGTH];
-	double   *adamp, *v = NULL, vk, **v_los = NULL, wlamu, *sv, wlambda;
+	double   *adamp = NULL, *v = NULL, vk, **v_los = NULL, wlamu, *sv = NULL, wlambda;
 	float    *phi_down, *phi_up;
 	Molecule *molecule = mrt->molecule;
+	rh_status status   = RH_OK;
 
 	stageTimer(rh, 3, STAGE_START, NULL);
 
@@ -414,9 +415,9 @@ void MolecularProfile(RHState *rh, MolecularLine *mrt)
 		}
 		/* --- Initialize permanent storage for line profiles -- -------- */
 
-		molLineState(rh, mrt)->phi = matrix_float(rh, 2 * rh->model->rays.Nrays * mrt->Nlambda, rh->atmos->Nspace);
+		RH_TRY_GOTO(status, cleanup, allocMatrixFloat(rh, 2 * rh->model->rays.Nrays * mrt->Nlambda, rh->atmos->Nspace, &molLineState(rh, mrt)->phi));
 	} else
-		molLineState(rh, mrt)->phi = matrix_float(rh, mrt->Nlambda, rh->atmos->Nspace);
+		RH_TRY_GOTO(status, cleanup, allocMatrixFloat(rh, mrt->Nlambda, rh->atmos->Nspace, &molLineState(rh, mrt)->phi));
 
 	/* --- Temporary storage for Doppler width scaling -- ------------- */
 
@@ -468,17 +469,17 @@ void MolecularProfile(RHState *rh, MolecularLine *mrt)
 	}
 	for (k = 0; k < rh->atmos->Nspace; k++) molLineState(rh, mrt)->wphi[k] = 1.0 / molLineState(rh, mrt)->wphi[k];
 
-	/* --- Clean up --                                     ------------ */
-
-	if (rh->atmos->moving) {
-		free(v);
-		freeMatrix(rh, (void **) v_los);
-	}
-	free(adamp);
-	free(sv);
-
 	snprintf(label, sizeof(label), "Profile %7.1f", mrt->lambda0);
 	stageTimer(rh, 3, STAGE_POLL, label);
+
+	/* --- Clean up, also after a failure (Q-103) --       ------------ */
+
+cleanup:
+	free(v);
+	if (v_los != NULL) freeMatrix(rh, (void **) v_los);
+	free(adamp);
+	free(sv);
+	return status;
 }
 /* ------- end ---------------------------- MolecularProfile.c ------ */
 
@@ -510,7 +511,7 @@ rh_status getProfiles(RHState *rh)
 		molecule = rh->model->activemols[nact];
 		for (kr = 0; kr < molecule->Nrt; kr++) {
 			mrt = &molecule->mrt[kr];
-			MolecularProfile(rh, mrt);
+			RH_TRY(MolecularProfile(rh, mrt));
 		}
 	}
 

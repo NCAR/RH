@@ -492,7 +492,33 @@ void freeOpacityPool(RHState *rh)
 	   enough. Pooling per wavelength would grow memory as
 	   Nspect * Nspace.  --                            -------------- */
 
-void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
+/* --- Q-103: a failed allocation returns RH_E_NOMEM. What the call made
+	   for the slot and could not finish is freed and set to NULL, with
+	   its counter, so that every pointer of the pool is NULL or whole
+	   and the next call makes it again --              -------------- */
+
+static rh_status allocVijSet(RHState *rh, rhthread *th, int Nrt, int Nspace)
+{
+	rh_status status;
+
+	if (th->Nrt_alloc > 0) {
+		freeMatrixClear(rh, (void ***) &th->Vij);
+		freeMatrixClear(rh, (void ***) &th->gij);
+		freeMatrixClear(rh, (void ***) &th->wla);
+		th->Nrt_alloc = 0;
+	}
+	if ((status = allocMatrixDouble(rh, Nrt, Nspace, &th->Vij)) != RH_OK || (status = allocMatrixDouble(rh, Nrt, Nspace, &th->gij)) != RH_OK ||
+		(status = allocMatrixDouble(rh, Nrt, Nspace, &th->wla)) != RH_OK) {
+		freeMatrixClear(rh, (void ***) &th->Vij);
+		freeMatrixClear(rh, (void ***) &th->gij);
+		freeMatrixClear(rh, (void ***) &th->wla);
+		return status;
+	}
+	th->Nrt_alloc = Nrt;
+	return RH_OK;
+}
+
+rh_status alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 {
 	register int nact;
 
@@ -517,7 +543,12 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 		rh->solver->opacity.as_pool_generation = rh->atmos->generation;
 	}
 	if (rh->solver->opacity.buf == NULL) { /* freeOpacityPool frees it with the pool */
-		rh->solver->opacity.buf  = (ActiveBuffers *) callocOrAbort(rh->model->spectrum.Nspect, sizeof(ActiveBuffers));
+		rh_status status = RH_CALLOC(rh, rh->solver->opacity.buf, rh->model->spectrum.Nspect);
+
+		if (status != RH_OK) {
+			pthread_mutex_unlock(&rh->solver->opacity.as_pool_lock);
+			return status;
+		}
 		rh->solver->opacity.Nbuf = rh->model->spectrum.Nspect;
 	}
 	/* --- buf is sized once and only re-made with the pool; a model
@@ -613,7 +644,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 				   shared Gamma is accumulated into directly. --  -------- */
 
 			if (rh->run.Nthreads > 1 && atomState(rh, atom)->rhth[nt].Gamma == NULL)
-				atomState(rh, atom)->rhth[nt].Gamma = matrix_double(rh, SQ(atom->Nlevel), rh->atmos->Nspace);
+				RH_TRY(allocMatrixDouble(rh, SQ(atom->Nlevel), rh->atmos->Nspace, &atomState(rh, atom)->rhth[nt].Gamma));
 
 			/* --- Vij/gij/wla are sized by the number of this atom's
 				   transitions active AT THIS WAVELENGTH, which varies from
@@ -624,17 +655,7 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 				   in between --                               -------------- */
 
 			Nrt = as->Nactiveatomrt[nact];
-			if (Nrt > atomState(rh, atom)->rhth[nt].Nrt_alloc) {
-				if (atomState(rh, atom)->rhth[nt].Nrt_alloc > 0) {
-					freeMatrix(rh, (void **) atomState(rh, atom)->rhth[nt].Vij);
-					freeMatrix(rh, (void **) atomState(rh, atom)->rhth[nt].gij);
-					freeMatrix(rh, (void **) atomState(rh, atom)->rhth[nt].wla);
-				}
-				atomState(rh, atom)->rhth[nt].Vij       = matrix_double(rh, Nrt, rh->atmos->Nspace);
-				atomState(rh, atom)->rhth[nt].gij       = matrix_double(rh, Nrt, rh->atmos->Nspace);
-				atomState(rh, atom)->rhth[nt].wla       = matrix_double(rh, Nrt, rh->atmos->Nspace);
-				atomState(rh, atom)->rhth[nt].Nrt_alloc = Nrt;
-			}
+			if (Nrt > atomState(rh, atom)->rhth[nt].Nrt_alloc) RH_TRY(allocVijSet(rh, &atomState(rh, atom)->rhth[nt], Nrt, rh->atmos->Nspace));
 
 			/* --- Allocate pointer space for cross-coupling coefficients,
 				   once per thread, sized for every level of the atom so it
@@ -660,23 +681,13 @@ void alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 					(double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
 			if (rh->run.Nthreads > 1 && moleculeState(rh, molecule)->rhth[nt].Gamma == NULL)
-				moleculeState(rh, molecule)->rhth[nt].Gamma =
-					matrix_double(rh, SQ(molecule->Nv), rh->atmos->Nspace);
+				RH_TRY(allocMatrixDouble(rh, SQ(molecule->Nv), rh->atmos->Nspace, &moleculeState(rh, molecule)->rhth[nt].Gamma));
 
 			Nrt = as->Nactivemolrt[nact];
-			if (Nrt > moleculeState(rh, molecule)->rhth[nt].Nrt_alloc) {
-				if (moleculeState(rh, molecule)->rhth[nt].Nrt_alloc > 0) {
-					freeMatrix(rh, (void **) moleculeState(rh, molecule)->rhth[nt].Vij);
-					freeMatrix(rh, (void **) moleculeState(rh, molecule)->rhth[nt].gij);
-					freeMatrix(rh, (void **) moleculeState(rh, molecule)->rhth[nt].wla);
-				}
-				moleculeState(rh, molecule)->rhth[nt].Vij       = matrix_double(rh, Nrt, rh->atmos->Nspace);
-				moleculeState(rh, molecule)->rhth[nt].gij       = matrix_double(rh, Nrt, rh->atmos->Nspace);
-				moleculeState(rh, molecule)->rhth[nt].wla       = matrix_double(rh, Nrt, rh->atmos->Nspace);
-				moleculeState(rh, molecule)->rhth[nt].Nrt_alloc = Nrt;
-			}
+			if (Nrt > moleculeState(rh, molecule)->rhth[nt].Nrt_alloc) RH_TRY(allocVijSet(rh, &moleculeState(rh, molecule)->rhth[nt], Nrt, rh->atmos->Nspace));
 		}
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- alloc_as.c -------------- */
 

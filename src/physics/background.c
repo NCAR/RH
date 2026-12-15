@@ -965,8 +965,8 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		   scattering opacity, and emissivity --         -------------- */
 
 	if (rh->atmos->moving || rh->atmos->Stokes) {
-		rh->solver->background.backgrrecno =
-			(int *) mallocOrAbort(2 * rh->model->spectrum.Nspect * rh->model->rays.Nrays * sizeof(int));
+		rh->solver->background.backgrrecno = NULL;
+		RH_TRY_GOTO(result, failed, RH_MALLOC(rh, rh->solver->background.backgrrecno, 2 * (size_t) rh->model->spectrum.Nspect * rh->model->rays.Nrays));
 	} else
 		rh->solver->background.backgrrecno = (int *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(int));
 

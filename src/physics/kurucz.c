@@ -150,8 +150,7 @@ rh_status readKuruczLines(RHState *rh)
 		Nline = kfile->N;
 
 		if (rh->model->Nrlk == 0) rh->model->rlk_lines = NULL;
-		rh->model->rlk_lines = (RLK_Line *)
-			reallocOrAbort(rh->model->rlk_lines, (Nline + rh->model->Nrlk) * sizeof(RLK_Line));
+		RH_TRY_GOTO(status, failed, RH_REALLOC(rh, rh->model->rlk_lines, (size_t) Nline + rh->model->Nrlk));
 
 		/* --- The lines of the file --                    -------------- */
 

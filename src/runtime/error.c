@@ -106,6 +106,25 @@ void Log(RHState *rh, enum errorlevel level, const char *routineName,
 
 /* ------- begin -------------------------- Fail.c ------------------ */
 
+/* --- Fail never aborts (Q-103): when a copy of the routine name or of
+	   the message cannot be made, the record points at a constant text.
+	   These are never freed (freeErrorText) -- ------------------- */
+
+static char fallbackRoutine[] = "(out of memory)";
+static char fallbackMessage[] = "(the message could not be kept: out of memory)";
+
+static char *keepText(const char *text, char *fallback)
+{
+	char *copy = strdup(text);
+
+	return (copy != NULL) ? copy : fallback;
+}
+
+static void freeErrorText(char *text)
+{
+	if (text != fallbackRoutine && text != fallbackMessage) free(text);
+}
+
 /* --- Records an error and returns its code (error.h). The first
 	   caller to move failState from 0 to 1 writes the record and then
 	   sets it to 2, or to 3 for a stop (RH_E_STOPPED); any other caller,
@@ -135,8 +154,8 @@ rh_status Fail(RHState *rh, rh_status code, const char *routineName,
 		/* --- An error replaces the recorded stop --  -------------- */
 
 		if (atomic_compare_exchange_strong(&rh->error.failState, &state, 1)) {
-			free(rh->error.routine);
-			free(rh->error.message);
+			freeErrorText(rh->error.routine);
+			freeErrorText(rh->error.message);
 			break;
 		}
 	}
@@ -145,8 +164,8 @@ rh_status Fail(RHState *rh, rh_status code, const char *routineName,
 	va_end(ap);
 
 	rh->error.code    = code;
-	rh->error.routine = strdup(routineName ? routineName : "");
-	rh->error.message = strdup(text);
+	rh->error.routine = keepText(routineName ? routineName : "", fallbackRoutine);
+	rh->error.message = keepText(text, fallbackMessage);
 	freeMessage(text, buf);
 
 	atomic_store(&rh->error.failState, (code == RH_E_STOPPED) ? 3 : 2);
@@ -160,8 +179,8 @@ bool_t Failed(RHState *rh)
 
 void ClearError(RHState *rh)
 {
-	free(rh->error.message);
-	free(rh->error.routine);
+	freeErrorText(rh->error.message);
+	freeErrorText(rh->error.routine);
 	rh->error.message = NULL;
 	rh->error.routine = NULL;
 	rh->error.code    = RH_OK;

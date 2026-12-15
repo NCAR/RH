@@ -109,6 +109,16 @@ static rh_status backgroundBuffer(RHState *rh, float **buffer)
 	return RH_OK;
 }
 
+/* --- A put that failed for want of memory (the memory store sets
+	   errno = ENOMEM): RH_E_NOMEM, not the DATA of a store that is
+	   full for another reason (Q-103) -- ------------------------- */
+
+static rh_status backgroundNomem(RHState *rh, const RHStore *st, int recordno, int Nrec)
+{
+	return Fail(rh, RH_E_NOMEM, "writeBackground", "background block of records %d to %d: %zu bytes", recordno,
+				recordno + Nrec - 1, (size_t) Nrec * rh->atmos->Nspace * st->bytes);
+}
+
 static rh_status backgroundIO(RHState *rh, RHStore *st, double *values, int Nrec, int recordno,
 							  bool_t write_it, bool_t emissivity, float **buffer, bool_t *ok)
 {
@@ -169,9 +179,11 @@ static rh_status backgroundIO(RHState *rh, RHStore *st, double *values, int Nrec
 	}
 
 	if (st->bytes == sizeof(double) && scale == 1.0) {
-		if (write_it)
-			*ok = st->ops->put(st, recordno, values, Nrec);
-		else
+		if (write_it) {
+			errno = 0;
+			*ok   = st->ops->put(st, recordno, values, Nrec);
+			if (!*ok && errno == ENOMEM) return backgroundNomem(rh, st, recordno, Nrec);
+		} else
 			*ok = st->ops->get(st, recordno, values, Nrec);
 		return RH_OK;
 	}
@@ -191,7 +203,9 @@ static rh_status backgroundIO(RHState *rh, RHStore *st, double *values, int Nrec
 			}
 			buf[n] = (float) v;
 		}
-		*ok = st->ops->put(st, recordno, buf, Nrec);
+		errno = 0;
+		*ok   = st->ops->put(st, recordno, buf, Nrec);
+		if (!*ok && errno == ENOMEM) return backgroundNomem(rh, st, recordno, Nrec);
 	} else {
 		*ok = st->ops->get(st, recordno, buf, Nrec);
 		if (*ok)

@@ -234,7 +234,7 @@ static rh_status checkBuilt(RHState *rh, const char *routineName)
 	   of the solve that is being replaced are kept first, before
 	   anything is freed, if there was one -- ----------------------- */
 
-static void setAtmosEnter(RHState *rh, const RHSetAtmosParams *params)
+static rh_status setAtmosEnter(RHState *rh, const RHSetAtmosParams *params)
 {
 	rh->solver->outer.info = (SolveInfo) {0}; /* NOT_RUN: rh_solve_info never reports the solve of an earlier atmosphere */
 	/* --- b is from the last completed solve: keepForWarm with a
@@ -245,11 +245,19 @@ static void setAtmosEnter(RHState *rh, const RHSetAtmosParams *params)
 	rh->solver->initDone   = FALSE;
 	rh->solver->solveDone  = FALSE;
 	if (params != NULL && params->keepForWarm) {
-		if (rh->solver->solutionValid) warmCapture(rh);
+		if (rh->solver->solutionValid) {
+			rh_status status = warmCapture(rh);
+
+			if (status != RH_OK) {
+				rh->solver->solutionValid = FALSE;
+				return status;
+			}
+		}
 	} else if (rh->solver->warm.captured && rh->solver->species.atoms != NULL) {
 		warmRelease(rh);
 	}
 	rh->solver->solutionValid = FALSE;
+	return RH_OK;
 }
 
 static rh_status setAtmosLeave(RHState *rh, rh_status status)
@@ -266,18 +274,22 @@ static rh_status setAtmosLeave(RHState *rh, rh_status status)
 
 rh_status rhSetAtmos(RHState *rh, const RHAtmosInput *in, const RHSetAtmosParams *params)
 {
+	rh_status status;
+
 	ClearError(rh); /* every entry point starts without a recorded error (Q-87 a) */
 	if (in == NULL) return Fail(rh, RH_E_INPUT, "rhSetAtmos", "No atmosphere descriptor (a 2-D or 3-D atmosphere is set by rhSetAtmosFinish)");
 	RH_TRY(checkBuilt(rh, "rhSetAtmos"));
 	if (rh->solver->gprog->topology != ONE_D_PLANE || rh->model->topology != ONE_D_PLANE)
 		return Fail(rh, RH_E_INPUT, "rhSetAtmos", "The descriptor is of a 1-D atmosphere, the geometry is %s", rh->solver->gprog->name);
 	RH_TRY(checkInput(rh, in)); /* a refused descriptor leaves the old atmosphere and its solution as they were */
-	setAtmosEnter(rh, params);
+	if ((status = setAtmosEnter(rh, params)) != RH_OK) return setAtmosLeave(rh, status);
 	return setAtmosLeave(rh, setAtmosSteps1D(rh, in, params));
 }
 
 rh_status rhSetAtmosFinish(RHState *rh, const RHSetAtmosParams *params, RHBoundaryHook boundary, void *data)
 {
+	rh_status status;
+
 	ClearError(rh);
 	if (boundary == NULL)
 		return Fail(rh, RH_E_INPUT, "rhSetAtmosFinish", "No boundary hook (NULL): the boundary radiation of the atmosphere comes from it");
@@ -287,7 +299,7 @@ rh_status rhSetAtmosFinish(RHState *rh, const RHSetAtmosParams *params, RHBounda
 	RH_TRY(checkBuilt(rh, "rhSetAtmosFinish"));
 	if (rh->solver->gprog->topology == ONE_D_PLANE)
 		return Fail(rh, RH_E_STATE, "rhSetAtmosFinish", "The geometry %s is 1-D: its atmosphere is set by rhSetAtmos from a descriptor", rh->solver->gprog->name);
-	setAtmosEnter(rh, params);
+	if ((status = setAtmosEnter(rh, params)) != RH_OK) return setAtmosLeave(rh, status);
 	return setAtmosLeave(rh, setAtmosTail(rh, params, boundary, data));
 }
 /* ------- end ---------------------------- rhSetAtmos.c ------------ */

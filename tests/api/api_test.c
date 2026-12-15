@@ -26,8 +26,14 @@
 
 static const char *srcdir;
 static int         failures;
-static int         optThreads = 1;    /* run.threads of options() */
-static const char *optMode    = NULL; /* polarization.mode of options(): NULL for the default */
+static int         optThreads  = 1;          /* run.threads of options() */
+static const char *optMode     = NULL;       /* polarization.mode of options(): NULL for the default */
+static const char *optAngle    = "averaged"; /* prd.angle_dependence */
+static const char *optMethod   = NULL;       /* solver.method: NULL for the default */
+static int         optIter     = 25;         /* solver.n_max_iter */
+static const char *optKurucz   = NULL;       /* background.kurucz.line_lists: a file of the data folder, or NULL */
+static const char *optErrLimit = NULL;       /* solver.error_limit, or NULL */
+static const char *optMolFile  = NULL;       /* the file for the CO molecule instead of Molecules/CO.molecule, or NULL */
 
 #define CHECK(cond, ...)                                          \
 	do {                                                          \
@@ -191,7 +197,10 @@ static void options(rh_options **opt, int prd, int nrays)
 	p += sprintf(p, "[run]\nthreads = %d\n[abundances]\nfile = \"%s\"\n[angles]\nn_rays = %d\n", optThreads, path("Atoms/abundance.input"), nrays);
 	p += sprintf(p, "[data]\ndir = \"%s\"\n[lines]\nvmicro_kms = 3.0\nvmacro_threshold_kms = 0.0\n[wavelengths]\nvacuum_to_air = false\n", path("Atoms"));
 	p += sprintf(p, "[background.scattering]\nn_max_scatter = 2\n[formal_solution]\nsource = \"bezier3\"\n");
-	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"averaged\"\n[solver]\nn_max_iter = 25\niter_limit = 0.01\ni_sum = -1\n", prd);
+	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"%s\"\n[solver]\nn_max_iter = %d\niter_limit = 0.01\ni_sum = -1\n", prd, optAngle, optIter);
+	if (optMethod != NULL) p += sprintf(p, "method = \"%s\"\n", optMethod);
+	if (optErrLimit != NULL) p += sprintf(p, "error_limit = %s\n", optErrLimit);
+	if (optKurucz != NULL) p += sprintf(p, "[background.kurucz]\nline_lists = [\"%s\"]\n", path(optKurucz));
 	if (optMode != NULL) p += sprintf(p, "[polarization]\nmode = \"%s\"\nb_char_tesla = 0.05\n", optMode);
 	p += sprintf(p, "[species]\natoms = [\n");
 	for (i = 0; i < sizeof atoms / sizeof *atoms; i++) {
@@ -200,7 +209,12 @@ static void options(rh_options **opt, int prd, int nrays)
 		p += sprintf(p, " },\n");
 	}
 	p += sprintf(p, "]\nmolecules = [\n");
-	for (i = 0; i < sizeof mols / sizeof *mols; i++) p += sprintf(p, "  { file = \"%s/Molecules/%s.molecule\" },\n", srcdir, mols[i]);
+	for (i = 0; i < sizeof mols / sizeof *mols; i++) {
+		if (optMolFile != NULL && !strcmp(mols[i], "CO"))
+			p += sprintf(p, "  { file = \"%s\" },\n", optMolFile);
+		else
+			p += sprintf(p, "  { file = \"%s/Molecules/%s.molecule\" },\n", srcdir, mols[i]);
+	}
 	p += sprintf(p, "]\n");
 	MUST_(rh_options_create(opt, &e_));
 	MUST_(rh_options_load_toml(*opt, doc, strlen(doc), &e_));
@@ -408,6 +422,195 @@ static void testCompare(const char *outfile)
 	teardown(&s);
 	freeColumn(&c);
 }
+
+/* ------- begin -------------------------- nomem.c ---------------- */
+
+/* --- Q-103 (tests/e2e/alloc_nomem.py): the run of testCompare, with
+	   one thread, that goes on after a failure. A step that fails is
+	   reported on stderr as "NOMEM stage=... code=... where=... message=..."
+	   and made again once (the injection of RH_ALLOC_FAIL_AT is
+	   one-shot, so the second try runs clean): the tables, the model
+	   and the solver again; a failure of the atmosphere, init, solve or
+	   synthesize starts again from rh_solver_set_atmos. The spectrum
+	   and the populations go to the file, for the comparison with the
+	   run without a failure -- ------------------------------------- */
+
+static int nomemFailures;
+
+/* --- The atmosphere of the moving variant: a velocity ramp -- ---- */
+
+static rh_atmos *newAtmosMoving(const Column *c)
+{
+	rh_atmos_desc d;
+	rh_atmos     *a;
+	double       *vel = (double *) malloc((size_t) c->ndep * sizeof(double));
+	int           k;
+
+	describe(c, &d);
+	for (k = 0; k < c->ndep; k++) vel[k] = 4.0e3 * (double) k / (double) c->ndep;
+	d.vel = vel;
+	MUST_(rh_atmos_create(&d, &a, &e_));
+	free(vel);
+	return a;
+}
+
+/* --- The CO molecule with two line lists (the second is appended to
+	   the lines of the first by readmolecule): the file for optMolFile -- */
+
+static void writeCoMolecule(const char *file)
+{
+	char  line[1024];
+	FILE *in = fopen(path("Molecules/CO.molecule"), "r"), *out = fopen(file, "w");
+
+	if (in == NULL || out == NULL) {
+		fprintf(stderr, "FAIL: cannot make %s\n", file);
+		exit(1);
+	}
+	while (fgets(line, sizeof line, in) != NULL) {
+		if (!strncmp(line, "## end", 6)) break;
+		fputs(line, out);
+	}
+	fprintf(out, "  %s\n  %s\n", path("Molecules/CO/vmax=3_Jmax=49_dv=1_26"), path("Molecules/CO/vmax=3_Jmax=49_dv=1_26"));
+	fclose(in);
+	fclose(out);
+}
+
+static int nomemReport(const char *stage, rh_status st, const rh_error *e)
+{
+	if (st == RH_OK) return 0;
+	nomemFailures++;
+	fprintf(stderr, "NOMEM stage=%s code=%s where=%s message=%s\n", stage, rh_status_name(st), e->where, e->message);
+	return 1;
+}
+
+static void testNomem(const char *outfile, const char *variant)
+{
+	Setup            s;
+	Column           c;
+	rh_atmos        *a, *a2 = NULL;
+	rh_solver       *sv   = NULL;
+	int              warm = 0, pass, moving = 0;
+	char             molfile[1100];
+	rh_solve_info    info = newInfo();
+	rh_solve_params  p    = defaults();
+	rh_synth_request rq   = {sizeof rq, 0};
+	rh_spectrum      sp   = newSpectrum();
+	rh_array         I, n, lam;
+	rh_error         e;
+	rh_status        st;
+	int              attempt;
+	FILE            *f;
+	int              hdr[4];
+
+	if (variant == NULL || !strcmp(variant, "default")) {
+	} else if (!strcmp(variant, "newton"))
+		optMethod = "newton_krylov";
+	else if (!strcmp(variant, "fixed"))
+		optMethod = "fixed_point";
+	else if (!strcmp(variant, "approx"))
+		optAngle = "approximate";
+	else if (!strcmp(variant, "full")) { /* the Imu in memory; angle-dependent PRD is slow: a few iterations only */
+		optAngle = "full";
+		optIter  = 2;
+	} else if (!strcmp(variant, "warm"))
+		warm = 1;
+	else if (!strcmp(variant, "moving")) /* backgrrecno of a moving atmosphere */
+		moving = 1;
+	else if (!strcmp(variant, "kurucz")) /* a Kurucz line list */
+		optKurucz = "Atoms/Kurucz/gf06302_1564.kur";
+	else if (!strcmp(variant, "mol")) { /* a molecule with two line lists */
+		snprintf(molfile, sizeof molfile, "%s.co.molecule", outfile != NULL ? outfile : "nomem");
+		writeCoMolecule(molfile);
+		optMolFile = molfile;
+	} else if (!strcmp(variant, "errlim")) /* the error estimate of the stop test */
+		optErrLimit = "0.01";
+	else {
+		fprintf(stderr, "FAIL: nomem variant %s\n", variant);
+		exit(64);
+	}
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	memset(&s, 0, sizeof s);
+	options(&s.opt, 3, 5);
+	for (attempt = 0; attempt < 2; attempt++) {
+		memset(&e, 0, sizeof e);
+		st = rh_tables_create_from_files(s.opt, s.env, &s.tables, &e);
+		if (!nomemReport("tables", st, &e)) break;
+	}
+	CHECK(st == RH_OK, "tables: %s", rh_status_name(st));
+	if (st != RH_OK) exit(1);
+	for (attempt = 0; attempt < 2; attempt++) {
+		memset(&e, 0, sizeof e);
+		st = rh_model_create(s.opt, s.tables, s.env, moving ? RH_MODEL_MOVING : 0u, &s.model, &e);
+		if (!nomemReport("model", st, &e)) break;
+	}
+	CHECK(st == RH_OK, "model: %s", rh_status_name(st));
+	if (st != RH_OK) exit(1);
+	for (attempt = 0; attempt < 2; attempt++) {
+		memset(&e, 0, sizeof e);
+		st = rh_solver_create(s.model, s.env, &sv, &e);
+		if (!nomemReport("solver", st, &e)) break;
+	}
+	CHECK(st == RH_OK, "solver: %s", rh_status_name(st));
+	if (st != RH_OK) exit(1);
+	a = moving ? newAtmosMoving(&c) : newAtmos(&c, 1.0);
+	if (warm) a2 = newAtmos(&c, 1.01);
+	for (attempt = 0; attempt < 2; attempt++) {
+		const char *stage = "set_atmos";
+
+		memset(&e, 0, sizeof e);
+		st = RH_OK;
+		/* --- The chain; the warm variant has a second atmosphere that
+			   keeps b of the first and starts from it, and a failure
+			   in either starts the chain again -- ------------------- */
+
+		for (pass = 0; pass <= warm && st == RH_OK; pass++) {
+			stage = "set_atmos";
+			st    = rh_solver_set_atmos(sv, pass ? a2 : a, warm ? RH_KEEP_FOR_WARM : 0, &e);
+			if (st == RH_OK) {
+				stage = "init";
+				st    = rh_solver_init(sv, pass ? RH_START_WARM : RH_START_COLD, &e);
+			}
+			if (st == RH_OK) {
+				stage = "solve";
+				st    = rh_solver_solve(sv, &p, &info, &e);
+			}
+			if (st == RH_OK) {
+				stage = "synthesize";
+				st    = rh_solver_synthesize(sv, &rq, &sp, &e);
+			}
+		}
+		if (!nomemReport(stage, st, &e)) break;
+	}
+	CHECK(st == RH_OK, "the run: %s", rh_status_name(st));
+	CHECK(info.outcome != RH_OUTCOME_FAILED, "outcome %d", info.outcome);
+	if (st == RH_OK) {
+		MUST_(rh_solver_view(sv, RH_Q_INTENSITY, 0, &I, &e_));
+		MUST_(rh_solver_view(sv, RH_Q_POPULATION, 0, &n, &e_));
+		MUST_(rh_solver_view(sv, RH_Q_WAVELENGTH, 0, &lam, &e_));
+		if (outfile != NULL) {
+			f = fopen(outfile, "wb");
+			CHECK(f != NULL, "cannot write %s", outfile);
+			if (f != NULL) {
+				hdr[0] = (int) I.shape[0];
+				hdr[1] = (int) I.shape[1];
+				hdr[2] = (int) n.shape[0];
+				hdr[3] = (int) n.shape[1];
+				fwrite(hdr, sizeof(int), 4, f);
+				fwrite(lam.data, sizeof(double), lam.shape[0], f);
+				fwrite(I.data, sizeof(double), I.shape[0] * I.shape[1], f);
+				fwrite(n.data, sizeof(double), n.shape[0] * n.shape[1], f);
+				fclose(f);
+			}
+		}
+	}
+	fprintf(stderr, "NOMEM failures=%d\n", nomemFailures);
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	if (a2 != NULL) rh_atmos_destroy(a2);
+	teardown(&s);
+	freeColumn(&c);
+}
+/* ------- end ---------------------------- nomem.c ---------------- */
 
 /* --- Four threads give the result of one, to 1e-10 relative (the sums over the wavelengths are
 	   done in another order) -- ---------------------------------- */
@@ -1528,6 +1731,8 @@ int main(int argc, char *argv[])
 	srcdir = argv[2];
 	if (!strcmp(name, "compare"))
 		testCompare(argc > 3 ? argv[3] : NULL);
+	else if (!strcmp(name, "nomem"))
+		testNomem(argc > 3 ? argv[3] : NULL, argc > 4 ? argv[4] : NULL);
 	else if (!strcmp(name, "dump") && argc > 4)
 		testDump(argv[3], argv[4]);
 	else if (!strcmp(name, "threads"))

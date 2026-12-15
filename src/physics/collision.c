@@ -953,7 +953,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 	/* --- atom->C is allocated in readAtom; this routine is called
 		   again when the electron density changes, so reuse it -- --- */
 
-	if (atomState(rh, atom)->C == NULL) atomState(rh, atom)->C = matrix_double(rh, SQ(Nlevel), Nspace);
+	if (atomState(rh, atom)->C == NULL) RH_TRY(allocMatrixDouble(rh, SQ(Nlevel), Nspace, &atomState(rh, atom)->C));
 	for (ij = 0; ij < SQ(Nlevel); ij++) {
 		for (k = 0; k < Nspace; k++) {
 			atomState(rh, atom)->C[ij][k] = 0.0;
