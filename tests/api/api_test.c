@@ -958,6 +958,174 @@ static void testStopShared(void)
 	teardown(&s);
 	freeColumn(&c);
 }
+/* --- The inversion pattern (Q-89 c): K columns with smoothly varying T and v,
+	   T solvers on T client threads sharing one model and one env, column i on
+	   solver i mod T, each solver taking its columns in increasing order, the
+	   first cold and every later one warm-started from the solver's previous
+	   column. The same chains one after another on one thread give the
+	   reference: every column, bit for bit. A cold solve is also independent of
+	   what the solver did before, and of a failed column before it -- ------- */
+
+enum { invK = 12,
+	   invT = 4 };
+
+typedef struct Chain {
+	Setup        *s;
+	const Column *c;
+	int           id;
+	Result        res[invK];
+	int           niter[invK], converged[invK];
+} Chain;
+
+static rh_atmos *invAtmos(const Column *c, int i)
+{
+	rh_atmos_desc d;
+	rh_atmos     *a;
+	double       *T   = (double *) malloc((size_t) c->ndep * sizeof(double));
+	double       *vel = (double *) malloc((size_t) c->ndep * sizeof(double));
+	int           k;
+
+	describe(c, &d);
+	for (k = 0; k < c->ndep; k++) {
+		T[k]   = c->T[k] * (1.0 + 0.04 * sin(0.15 * i));
+		vel[k] = 4.0e3 * (double) k / (double) c->ndep * (1.0 + 0.05 * cos(0.15 * i));
+	}
+	d.T   = T;
+	d.vel = vel;
+	MUST_(rh_atmos_create(&d, &a, &e_));
+	free(T);
+	free(vel);
+	return a;
+}
+
+static void *warmChain(void *arg)
+{
+	Chain     *ch = (Chain *) arg;
+	rh_solver *sv = newSolver(ch->s);
+	int        i;
+
+	for (i = ch->id; i < invK; i += invT) {
+		rh_atmos     *a    = invAtmos(ch->c, i);
+		rh_solve_info info = newInfo();
+
+		run(sv, a, &info, RH_KEEP_FOR_WARM, i == ch->id ? RH_START_COLD : RH_START_WARM);
+		copy(sv, &ch->res[i]);
+		ch->niter[i]     = info.niter;
+		ch->converged[i] = info.converged;
+		rh_atmos_destroy(a);
+	}
+	rh_solver_destroy(sv);
+	return NULL;
+}
+
+static void testInversion(void)
+{
+	Setup           s;
+	Column          c;
+	Chain           th[invT], ref[invT];
+	pthread_t       pt[invT];
+	Result          cold[invK], fresh, after;
+	rh_env_desc     ed;
+	rh_solver      *sv, *fv;
+	rh_atmos       *a, *bad;
+	rh_solve_info   info = newInfo();
+	rh_solve_params p    = defaults();
+	rh_error        e    = {0};
+	rh_status       st;
+	rh_atmos_desc   d;
+	double         *T, *vt;
+	long            nvals = 0, ncols = 0, warmIter = 0, coldTotal = 0;
+	int             i, j, k, jf = 3, ja = 7;
+
+	memset(&ed, 0, sizeof ed);
+	ed.size     = sizeof ed;
+	ed.nthreads = 1;
+	optAngle    = "approximate";
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 3, 3, RH_MODEL_MOVING, &ed);
+	memset(th, 0, sizeof th);
+	memset(ref, 0, sizeof ref);
+	for (i = 0; i < invT; i++) {
+		ref[i] = (Chain) {&s, &c, i, {{0}}, {0}, {0}};
+		warmChain(&ref[i]); /* the reference: one chain after the other on this thread */
+	}
+	for (i = 0; i < invT; i++) {
+		th[i] = (Chain) {&s, &c, i, {{0}}, {0}, {0}};
+		CHECK(pthread_create(&pt[i], NULL, warmChain, &th[i]) == 0, "pthread_create");
+	}
+	for (i = 0; i < invT; i++) pthread_join(pt[i], NULL);
+	for (i = 0; i < invT; i++)
+		for (j = i; j < invK; j += invT) {
+			CHECK(same(&ref[i].res[j], &th[i].res[j]), "column %d (solver %d): threaded differs from sequential", j, i);
+			CHECK(ref[i].niter[j] == th[i].niter[j] && th[i].converged[j], "column %d: iterations %d vs %d, converged %d", j, ref[i].niter[j], th[i].niter[j], th[i].converged[j]);
+			ncols++;
+			nvals += (long) (th[i].res[j].nI + th[i].res[j].nn);
+			if (j != i) warmIter += th[i].niter[j]; /* warm solves: not the first of the chain */
+		}
+	/* cold: one solver, all columns in turn, each started cold */
+	sv = newSolver(&s);
+	for (j = 0; j < invK; j++) {
+		info = newInfo();
+		a    = invAtmos(&c, j);
+		run(sv, a, &info, 0, RH_START_COLD);
+		copy(sv, &cold[j]);
+		CHECK(info.converged, "cold column %d did not converge", j);
+		rh_atmos_destroy(a);
+		if (j >= invT) coldTotal += info.niter; /* the same columns as warmIter */
+	}
+	/* (a) the cold solve of column jf on the solver that has done 0..11 equals the one on a fresh solver; the
+	   first of each chain (cold in the chain) equals the cold solve as well */
+	fv   = newSolver(&s);
+	a    = invAtmos(&c, jf);
+	info = newInfo();
+	run(fv, a, &info, 0, RH_START_COLD);
+	copy(fv, &fresh);
+	CHECK(same(&fresh, &cold[jf]), "(a) cold column %d after other columns differs from a fresh solver", jf);
+	rh_solver_destroy(fv);
+	rh_atmos_destroy(a);
+	freeResult(&fresh);
+	for (i = 0; i < invT; i++) CHECK(same(&ref[i].res[i], &cold[i]), "first column %d of chain %d differs from its cold solve", i, i);
+	/* (b) a failing column (jagged temperature, as state_failed_solve), then column ja cold on the same solver */
+	T  = (double *) malloc((size_t) c.ndep * sizeof(double));
+	vt = (double *) malloc((size_t) c.ndep * sizeof(double));
+	describe(&c, &d);
+	for (k = 0; k < c.ndep; k++) {
+		T[k] = c.T[k] * ((k % 2) ? 0.5 : 2.0);
+		if (T[k] < 3000.0) T[k] = 3000.0;
+		vt[k] = 0.5 * c.vturb[k];
+	}
+	d.T     = T;
+	d.vturb = vt;
+	MUST_(rh_atmos_create(&d, &bad, &e_));
+	free(T);
+	free(vt);
+	MUST_(rh_solver_set_atmos(sv, bad, RH_KEEP_FOR_WARM, &e_));
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	info = newInfo();
+	st   = rh_solver_solve(sv, &p, &info, &e);
+	CHECK(st == RH_E_NUMERIC && info.outcome == RH_OUTCOME_FAILED, "(b) the jagged column gave %s, outcome %d", rh_status_name(st), info.outcome);
+	a    = invAtmos(&c, ja);
+	info = newInfo();
+	run(sv, a, &info, 0, RH_START_COLD);
+	copy(sv, &after);
+	CHECK(same(&after, &cold[ja]), "(b) column %d cold after a failed column differs from the reference cold solve", ja);
+	rh_atmos_destroy(a);
+	rh_atmos_destroy(bad);
+	freeResult(&after);
+	rh_solver_destroy(sv);
+	/* (c) */
+	CHECK(warmIter <= coldTotal, "(c) warm solves took %ld iterations in total, cold ones %ld", warmIter, coldTotal);
+	fprintf(stderr, "inversion: %ld columns (%d solvers on %d threads, threaded against sequential), %ld values compared bit for bit, per column populations and I\n", ncols, invT, invT, nvals);
+	fprintf(stderr, "inversion: warm-started columns (%d of them) %ld iterations in total, the same columns cold %ld\n", invK - invT, warmIter, coldTotal);
+	for (j = 0; j < invK; j++) freeResult(&cold[j]);
+	for (i = 0; i < invT; i++)
+		for (j = i; j < invK; j += invT) {
+			freeResult(&ref[i].res[j]);
+			freeResult(&th[i].res[j]);
+		}
+	teardown(&s);
+	freeColumn(&c);
+}
 /* ------- end ---------------------------- shared.c --------------- */
 
 /* --- A warm start: the departure coefficients of the solve on one
@@ -1998,6 +2166,8 @@ int main(int argc, char *argv[])
 		testShared();
 	else if (!strcmp(name, "stop_shared"))
 		testStopShared();
+	else if (!strcmp(name, "inversion"))
+		testInversion();
 	else if (!strcmp(name, "jgas_thread_exit"))
 		testJgasLeak();
 	else if (!strcmp(name, "good_descriptor"))

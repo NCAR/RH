@@ -610,7 +610,7 @@ target_link_libraries(api_test PRIVATE rh_api)
 # that the library hides fails the link; a few cases that run the model and a solve.
 add_executable(api_test_so $<TARGET_OBJECTS:api_test_client>)
 target_link_libraries(api_test_so PRIVATE rh_shared rh_options Threads::Threads ${RH_MATH_LIBRARY})
-set(api_so_tests good_descriptor compare opt_unknown_key opt_refused_stores state_views threads interleaved log_stop shared_solvers stop_shared)
+set(api_so_tests good_descriptor compare opt_unknown_key opt_refused_stores state_views threads interleaved log_stop shared_solvers stop_shared inversion)
 set(api_tests
   status_names good_descriptor compare
   bad_size bad_ndep_one bad_ndep_two bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
@@ -627,7 +627,7 @@ set(api_tests
   state_init_without_atmos state_solve_without_atmos state_solve_without_init
   state_synthesize_without_init state_second_solve state_warm_without_kept state_views
   state_itop_size state_stale_intensity state_failed_solve state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
-  interleaved threads warm log_stop shared_solvers stop_shared jgas_thread_exit)
+  interleaved threads warm log_stop shared_solvers stop_shared inversion jgas_thread_exit)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
 foreach(t ${api_tests})
   add_test(NAME api_${t} COMMAND api_test ${t} ${PROJECT_SOURCE_DIR}
