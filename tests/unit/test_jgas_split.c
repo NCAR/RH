@@ -70,7 +70,7 @@ static void sweep(bool_t only_prd, int gen)
 			wmu = 0.5 * (mu + 1.0) / 3.0;
 			for (to_obs = 0; to_obs <= 1; to_obs++) {
 				for (k = 0; k < NSPACE; k++) I[k] = Ival(la, mu, to_obs, k, gen);
-				CHECK_OK(addJgasRay(rh, la, mu, to_obs, wmu, I));
+				CHECK_OK(addJgasRay(rh, 0, la, mu, to_obs, wmu, I));
 			}
 		}
 	}
@@ -152,6 +152,7 @@ int main(void)
 			  "%d PRD wavelengths with a row of Jgas_fixed, %d without", nrow, nnone);
 	}
 	CHECK_OK(initJgasLocks(rh));
+	CHECK_OK(jgasWorkReserve(rh, 1));
 	ref = matrix_double(rh, NWAVE, NSPACE);
 
 	/* --- 1 and 3: sub-iterations with changing intensities -- ------ */
@@ -203,7 +204,7 @@ int main(void)
 		CHECK(err <= 1e-13, "without Jgas_fixed Jgas differs by %.2e", err);
 	}
 
-	freeJgasBuffer();
+	freeJgasWork(rh);
 	freeMatrix(rh, (void **) ref);
 	return check_summary("test_jgas_split");
 }

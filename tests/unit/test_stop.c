@@ -102,6 +102,36 @@ int main(void)
 		rh->stop.armed = FALSE;
 	}
 
+	/* --- The env's atomic request (Q-88) is read first: set, it stops
+		   at a boundary without asking the poll; the strongest wins in a
+		   sweep; cleared, the poll decides again -- ------------------ */
+
+	{
+		atomic_int req = RH_RUN;
+
+		SetStopRequest(rh, &req);
+		p.answer = RH_RUN;
+		p.calls  = 0;
+		CHECK(!StopAtBoundary(rh) && p.calls == 1, "request RH_RUN: the poll is asked at a boundary");
+		atomic_store(&req, RH_STOP_AT_BOUNDARY);
+		p.calls = 0;
+		CHECK(StopAtBoundary(rh) && p.calls == 0, "request at boundary: stop, the poll is not asked (calls %d)", p.calls);
+		rh->stop.armed = TRUE;
+		CHECK(StopPoll(rh, RH_STOP_IN_SWEEP, "t") == RH_OK && !Failed(rh), "request at boundary does not stop a sweep");
+		p.answer = RH_STOP_NOW;
+		CHECK(StopPoll(rh, RH_STOP_IN_SWEEP, "t") == RH_E_STOPPED, "the poll's NOW wins over the request at boundary");
+		ClearError(rh);
+		atomic_store(&req, RH_STOP_NOW);
+		p.answer = RH_RUN;
+		p.calls  = 0;
+		CHECK(StopPoll(rh, RH_STOP_BETWEEN_G, "t") == RH_E_STOPPED && p.calls == 0, "request NOW stops a sweep without the poll");
+		ClearError(rh);
+		rh->stop.armed = FALSE;
+		atomic_store(&req, RH_RUN);
+		CHECK(!StopAtBoundary(rh), "request cleared: no stop");
+		SetStopRequest(rh, NULL);
+	}
+
 	/* --- The programs' stop file, in a directory of its own -- ---- */
 
 	CHECK(getcwd(here, sizeof(here)) != NULL, "getcwd");

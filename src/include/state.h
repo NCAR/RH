@@ -109,12 +109,12 @@ typedef struct {
 		   takes another); the last modelRelease frees it. The model
 		   holds one reference on its options and one on its tables:
 		   it borrows their lists and tables, so they outlive it. The
-		   counts are plain integers, not thread-safe: states of one
-		   model do not run in threads of their own until Q-88/Q-89 --- */
+		   counts are atomic (Q-88): states of one model may run in
+		   threads of their own --- */
 
-	int       refs;
-	Options  *options;
-	RHTables *tables;
+	atomic_int refs;
+	Options   *options;
+	RHTables  *tables;
 
 	enum Topology topology; /* the rays depend on it */
 	Rays          rays;     /* initRays of the geometry */

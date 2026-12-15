@@ -58,6 +58,20 @@ typedef struct {
 	   Spectrum keeps the model's fields: Nspect, lambda, as,
 	   vacuum_to_air -- --------------------------------------------- */
 
+/* --- The buffers one thread of a sweep uses to add a ray to Jgas
+	   (addJgasRay): the solver owns them, one slot per thread index of
+	   the sweep (Q-88), made on first use and freed with the solver
+	   (freeJgasWork). Before Q-88 they were per thread of the process -- */
+
+typedef struct {
+	double *buf;
+	char   *used;
+	int     rows;  /* capacity: rows ... */
+	int     space; /* ... of this many depth points (B-124) */
+	void   *br;    /* PRDhBracket[brN]: brackets of one ray, PRDH_LIMIT_MEM */
+	int     brN;
+} JgasWork;
+
 typedef struct {
 	bool_t updateJ;
 	bool_t stokesFull; /* adjustStokesMode switched this solve to full
@@ -86,11 +100,13 @@ typedef struct {
 	int             *iprdh;
 	double          *cprdh;
 	pthread_mutex_t *Jgas_lock; /* one per wavelength row of Jgas (T-4) */
+	JgasWork        *Jgas_work; /* one workspace per thread of the sweep (Q-88), owned by the solver */
+	int              NJgasWork;
 } Radiation;
 
 /* --- Associated function prototypes --               -------------- */
 
-RH_NODISCARD rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute,
+RH_NODISCARD rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t redistribute,
 							  double *dJmax);
 RH_NODISCARD rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 									 double *dJmax);
@@ -158,10 +174,11 @@ RH_NODISCARD rh_status initJgasRows(RHState *rh, const char *isPRD);
 void                   beginJgas(RHState *rh, bool_t redistribute);
 void                   endJgas(RHState *rh, bool_t redistribute);
 RH_NODISCARD rh_status addJgasRow(RHState *rh, int nspect, double wmu, double *I);
-RH_NODISCARD rh_status addJgasRay(RHState *rh, int nspect, int mu, int to_obs, double wmu, double *I);
+RH_NODISCARD rh_status addJgasRay(RHState *rh, int nt, int nspect, int mu, int to_obs, double wmu, double *I);
 long                   prdhIndex(RHState *rh, int nspect, int mu, int to_obs, int k);
 RH_NODISCARD rh_status initJgasLocks(RHState *rh);
-void                   freeJgasBuffer(void);
+RH_NODISCARD rh_status jgasWorkReserve(RHState *rh, int Nthreads); /* slots for the threads of a sweep */
+void                   freeJgasWork(RHState *rh);
 void                   freeJgasLocks(RHState *rh);
 RH_NODISCARD rh_status readJgas(RHState *rh, const char *file, double **Jgas); /* rh_io */
 

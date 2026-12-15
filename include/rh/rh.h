@@ -53,14 +53,20 @@
 
 	   THREADS
 
-	   Until the thread pool of Q-88, an object (and the objects it
-	   shares, a model and its tables) is used from one thread at a
-	   time, and the reference counts are not atomic: solvers that share
-	   a model are used from one thread. The library may start worker
-	   threads of its own inside rh_solver_solve and rh_solver_synthesize
+	   A model, its tables, options and an env may be shared by solvers
+	   that run in several client threads (Q-88): their reference counts
+	   are atomic, and nothing writes the model or the tables during a
+	   solve. A solver itself, and any object that is changed (an
+	   options object being set, a model being built), belongs to one
+	   thread at a time. The library may start worker threads of its
+	   own inside rh_solver_solve and rh_solver_synthesize
 	   (rh_env_desc.nthreads); the log function of the env and the stop
 	   poll may be called from them, and must not call back into the
-	   library.
+	   library. With one env shared by solvers on several threads the
+	   log function and the stop poll are called concurrently, by
+	   different solvers (each solver calls them from its own threads,
+	   the poll from one thread at a time), so a client's functions must
+	   be thread-safe.
 
 	   UNITS
 
@@ -126,7 +132,19 @@ RH_API const char *rh_status_name(rh_status status);
 	   the call returns RH_OK); a stop now drops the sweep in flight and
 	   the call returns RH_E_STOPPED. Either way the populations are
 	   those of the last completed iteration and the solve cannot be
-	   resumed: rh_solver_init starts again -- ---------------------- */
+	   resumed: rh_solver_init starts again.
+
+   The env has also an atomic stop request, set and cleared by the
+   client from any thread, and from a signal handler (the request is
+   a lock-free atomic int: ATOMIC_INT_LOCK_FREE is 2, checked at
+   compile time). Every solver made with the env reads it at each
+   point before it calls the poll; the stronger of the request and the
+   poll's answer wins, and the poll is not called at a boundary when
+   the request is set. The request stays until rh_env_clear_stop, so
+   all solvers that share the env stop. The poll may be called
+   concurrently from different solvers that share the env (each
+   solver calls it from its own thread only): it must be thread-safe.
+   -- ------------------------------------------------------------ */
 
 typedef enum { RH_STOP_BOUNDARY,  /* between iterations */
 			   RH_STOP_BETWEEN_G, /* before an evaluation of G */
@@ -173,6 +191,17 @@ typedef struct rh_env_desc {
 
 RH_API RH_NODISCARD rh_status rh_env_create(const rh_env_desc *desc, rh_env **env, rh_error *err);
 RH_API void                   rh_env_release(rh_env *env);
+
+/* Ask every solver made with the env to stop (rh_stop_request: RH_RUN
+   clears the request, RH_STOP_AT_BOUNDARY and RH_STOP_NOW as the
+   poll's answers). Safe from any thread and from a signal handler.
+   The request stays until it is changed: the solvers that start
+   later stop as well. RH_E_INPUT for a NULL env or a value that is not
+   an rh_stop_request. */
+RH_API RH_NODISCARD rh_status rh_env_request_stop(rh_env *env, rh_stop_request req);
+
+/* The same as rh_env_request_stop(env, RH_RUN) */
+RH_API RH_NODISCARD rh_status rh_env_clear_stop(rh_env *env);
 
 /* ================================================================
    Options: a TOML document in memory (docs/CONFIG.md)

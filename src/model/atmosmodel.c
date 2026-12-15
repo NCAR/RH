@@ -441,9 +441,6 @@ void freeTables(void)
 		   tables are the state's (rh->tables, freed by freeRun, Q-74).
 		   The background file map and the per-thread Jgas buffers of
 		   readj.c stay until phase 5, which takes the scratch files
-		   out of the core (the calling thread's Jgas buffer is freed
-		   here) --                                      -------------- */
-
-	freeJgasBuffer();
+		   out of the core. The Jgas buffers are the solver's (Q-88) -- */
 }
 /* ------- end ---------------------------- freeTables.c ------------ */

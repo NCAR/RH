@@ -118,7 +118,7 @@ static bool_t linearChoice(RHState *rh, int nspect, bool_t *bg, double **Tri,
 
 /* ------- begin -------------------------- Formal.c ---------------- */
 
-rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistribute,
+rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t redistribute,
 				 double *dJmax_out)
 {
 	register int k, mu, n;
@@ -385,7 +385,7 @@ rh_status Formal(RHState *rh, int nspect, bool_t eval_operator, bool_t redistrib
 					if (rh->model->NPRDactive > 0 &&
 						rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 
-						RH_TRY_GOTO(status, cleanup, addJgasRay(rh, nspect, mu, to_obs, wmu, I));
+						RH_TRY_GOTO(status, cleanup, addJgasRay(rh, nt, nspect, mu, to_obs, wmu, I));
 					}
 
 					if (containsPRDline(rh, as) &&

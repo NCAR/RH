@@ -74,15 +74,16 @@ void freeTablesData(RHState *rh)
 
 RHTables *tablesRetain(RHTables *tables)
 {
-	if (tables != NULL) tables->refs++;
+	if (tables != NULL) atomic_fetch_add_explicit(&tables->refs, 1, memory_order_relaxed);
 	return tables;
 }
 
 void tablesRelease(RHState *rh, RHTables *tables)
 {
 	if (tables == NULL) return;
-	RH_ASSERT(rh, tables->refs > 0, "tablesRelease", "the tables are released more often than retained");
-	if (--tables->refs > 0) return;
+	RH_ASSERT(rh, atomic_load(&tables->refs) > 0, "tablesRelease", "the tables are released more often than retained");
+	if (atomic_fetch_sub_explicit(&tables->refs, 1, memory_order_release) > 1) return;
+	atomic_thread_fence(memory_order_acquire);
 	freeTablesContent(rh, tables);
 	free(tables);
 }

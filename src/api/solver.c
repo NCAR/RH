@@ -45,14 +45,17 @@ rh_status rh_solver_create(rh_model *model, rh_env *env, rh_solver **out, rh_err
 	if (env != NULL && env->nthreads > 0) rh->run.Nthreads = env->nthreads;
 	rh->solver->radiation.updateJ = TRUE;
 	apiSetLog(rh, env);
-	if (env != NULL && env->stop != NULL) SetStopPoll(rh, env->stop, env->stop_data);
+	if (env != NULL) {
+		SetStopRequest(rh, &env->stop_request);
+		if (env->stop != NULL) SetStopPoll(rh, env->stop, env->stop_data);
+	}
 	if ((status = gp->init_rays(rh)) != RH_OK) goto failedState; /* the rays are the model's: made, returns at once */
 
 	s->rh    = rh;
 	s->model = model;
 	s->env   = env;
-	model->refs++;
-	if (env != NULL) env->refs++;
+	atomic_fetch_add_explicit(&model->refs, 1, memory_order_relaxed);
+	if (env != NULL) atomic_fetch_add_explicit(&env->refs, 1, memory_order_relaxed);
 	*out = s;
 	return apiOk(err);
 
@@ -71,7 +74,6 @@ void rh_solver_destroy(rh_solver *s)
 	apiSetLog(s->rh, NULL);
 	apiFreeProgramState(s->rh, s->model->gp);
 	rhStateDestroy(s->rh);
-	freeTables(); /* the Jgas buffer of this thread (made again when a solver of this thread needs it) */
 	rh_model_release(s->model);
 	rh_env_release(s->env);
 	free(s);

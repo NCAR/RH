@@ -17,6 +17,7 @@
 #ifndef __RH_H__
 #define __RH_H__
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <rpc/types.h>
 #include <pthread.h>
@@ -47,11 +48,12 @@ typedef struct RHPopsRestart {
 	   rh_stop_poll are public: include/rh/rh.h (Q-87 b) -- --------- */
 
 typedef struct {
-	rh_stop_poll poll;  /* NULL: never stop */
-	void        *data;  /* passed to poll */
-	bool_t       armed; /* the running solver can go back to its last
-						   completed iterate: in-sweep and between-G
-						   points are polled */
+	const atomic_int *request; /* the env's atomic stop request (Q-88), read before the poll; NULL: none */
+	rh_stop_poll      poll;    /* NULL: never stop */
+	void             *data;    /* passed to poll */
+	bool_t            armed;   /* the running solver can go back to its last
+								  completed iterate: in-sweep and between-G
+								  points are polled */
 
 	/* --- Why the poll asked to stop: set by the poll when it answers a
 		   stop request (a string that outlives the run: "STOP_RH",
@@ -133,6 +135,7 @@ enum PRDangle { PRD_ANGLE_AVER = 0,
 RH_NODISCARD rh_status checkNread(RHState *rh, int Nread, int Nrequired,
 								  const char *routineName, int checkPoint);
 void                   SetStopPoll(RHState *rh, rh_stop_poll poll, void *data);
+void                   SetStopRequest(RHState *rh, const atomic_int *request);
 bool_t                 StopAtBoundary(RHState *rh);
 const char            *StopReasonText(RHState *rh);
 RH_NODISCARD rh_status StopPoll(RHState *rh, rh_stop_point where, const char *routineName);

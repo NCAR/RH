@@ -94,7 +94,7 @@ RHState *rhStateCreateOn(RHModel *model)
 
 RHModel *modelRetain(RHModel *model)
 {
-	if (model != NULL) model->refs++;
+	if (model != NULL) atomic_fetch_add_explicit(&model->refs, 1, memory_order_relaxed);
 	return model;
 }
 
@@ -104,8 +104,9 @@ void modelRelease(RHState *rh)
 
 	if (m == NULL) return;
 	rh->model = NULL;
-	RH_ASSERT(rh, m->refs > 0, "modelRelease", "the model is released more often than retained");
-	if (--m->refs > 0) return;
+	RH_ASSERT(rh, atomic_load(&m->refs) > 0, "modelRelease", "the model is released more often than retained");
+	if (atomic_fetch_sub_explicit(&m->refs, 1, memory_order_release) > 1) return;
+	atomic_thread_fence(memory_order_acquire);
 
 	/* --- The last holder frees it, through its own state (freeModel
 		   reads rh->model and the state's options) and lets go of

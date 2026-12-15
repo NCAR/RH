@@ -184,6 +184,7 @@ static void check_jgas(void)
 
 	rh->solver->radiation.Jgas = matrix_double(rh, N, Nspace);
 	CHECK_OK(initJgasLocks(rh));
+	CHECK_OK(jgasWorkReserve(rh, 1));
 	rh->options->input.prdh_limit_mem = FALSE;
 	CHECK(initPRDhTables(rh) == RH_OK, "initPRDhTables failed: %s", rh->error.message);
 
@@ -201,7 +202,7 @@ static void check_jgas(void)
 				wmu = 0.5 * (mu + 1.0) / 6.0;
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					for (k = 0; k < Nspace; k++) I[k] = 1.0 + urand();
-					CHECK_OK(addJgasRay(rh, la, mu, to_obs, wmu, I));
+					CHECK_OK(addJgasRay(rh, 0, la, mu, to_obs, wmu, I));
 					if (rest == 0)
 						for (k = 0; k < Nspace; k++) J[la][k] += wmu * I[k];
 				}
@@ -209,7 +210,7 @@ static void check_jgas(void)
 		}
 		memcpy((rest ? Jmem : Jtab)[0], rh->solver->radiation.Jgas[0], (size_t) N * Nspace * sizeof(double));
 	}
-	freeJgasBuffer();
+	freeJgasWork(rh);
 
 	CHECK(memcmp(Jtab[0], Jmem[0], (size_t) N * Nspace * sizeof(double)) == 0,
 		  "Jgas from the table and with PRDH_LIMIT_MEM differ");
