@@ -438,9 +438,17 @@ ck.check(os.path.isfile(path) and not os.path.exists(path + ".tmp"), "stop: colu
 if os.path.isfile(path):
     res = read(path)
     st = [int(res["status"][i]) for i in snake]
-    ck.check(st[:3] == [1, 1, 1] and st[3] in (0, 4) and all(s == 0 for s in st[4:]),
-             "stop: the first three columns are done, the rest has status not run (the fourth may be stopped in its solution)", str(st))
-    ck.check(not np.any(np.isnan(res["I"][0, :3])) and bool(np.all(np.isnan(res["I"][2]))), "stop: done columns have values, the others are NaN", "")
+    # --- the stop file is written when the test reads "Column 3 of" through a pipe, and the run goes on meanwhile, so
+    #     under load the stop may be seen a column or more later (B-142); the contract checked is that of the column
+    #     mode: a prefix of done columns (at least the three before the stop file), at most one stopped column, the
+    #     rest not run, and the stop seen before the last column
+    k = next((n for n, s in enumerate(st) if s != 1), len(st))
+    rest = st[k + 1:] if k < len(st) and st[k] == 4 else st[k:]
+    ck.check(3 <= k < len(st) and all(s == 0 for s in rest) and len(rest) > 0,
+             "stop: a prefix of at least three done columns, at most one stopped, the rest not run", str(st))
+    ck.check(all(not np.any(np.isnan(res["I"][snake[n]])) for n in range(k)) and
+             all(bool(np.all(np.isnan(res["I"][snake[n]]))) for n in range(len(st)) if st[n] == 0),
+             "stop: done columns have values, the columns not run are NaN", "")
     ck.check(same(res["I"][0, 0], fullA["I"][0, 0]) and same(res["I"][0, 2], fullA["I"][0, 2]), "stop: the done columns are those of the full run", "")
     ck.check(int(res["attrs"]["complete"]) == 0, "stop: complete = 0 in the file", "")
 ck.check("Stopped on request" in r.stdout, "stop: the log says that the run was stopped and how many columns were not run", "")
