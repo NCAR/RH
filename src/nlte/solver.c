@@ -1047,7 +1047,15 @@ static double printChange(RHState *rh, int niter, const double *x,
 	   Measured against converged runs (docs/changes/N-3.md): the
 	   estimate is 0.6 to 1.4 times the actual error with 6 steps, in
 	   1-D, 2-D and 3-D, also where plain G is not a contraction at the
-	   solution (1d_shock_h6crd_ne). G is a function of x alone (S-2),
+	   solution (1d_shock_h6crd_ne). The actual error is the largest
+	   over the same entries; J usually dominates it, and the error of
+	   the populations alone can be several times smaller. 1-D FAL-C,
+	   cold, warm and chained starts (claude/RH/evidence/warm-accuracy):
+	   the estimate was 0.9 to 2 times the actual error (CRD: 1.0 to
+	   1.8; Ca II with PRD rho: 1.0 to 2.0; H with ne in the state: 0.9
+	   to 1.2), so not a strict bound: below the error by up to 12 % in
+	   22 of 80 PRD and ne runs. The actual error stayed below
+	   ERROR_LIMIT in all 208 runs. G is a function of x alone (S-2),
 	   so the steps change nothing the solver carries on with; before
 	   a stop G(x) is evaluated again, so that what G sets besides the
 	   state (Gamma, the radiative rates, the intensities) is that of
