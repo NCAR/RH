@@ -8,6 +8,11 @@ the configuration of a TOML file.
       --geometry=NAME    plane_1d, plane_2d, plane_3d or columns (run.geometry of a TOML file;
                          required for a keyword file; columns: a cube of columns, TOML only)
       --mode=NAME        run (default), gcheck or ray (run.mode of a TOML file)
+      --to-state[=FILE]  with --convert of a keyword file: also read the restart files of
+                         the run (J.dat, populations, rates, ...) and write them to the state file
+                         FILE (default converted_state.h5; the TOML says restart.state_file = FILE)
+      --force            with --to-state: go on after a failed check of the files against the
+                         inputs (the state file records it)
   -l, --logfile=FILE     write the log to FILE instead of standard error
   -q, --quiet            leave out the messages (warnings and errors stay)
   -s, --show-keywords    print the keywords and their values, then exit
