@@ -6,6 +6,8 @@ Four tiers:
   problems with known answers. Fast, no input files.
 - **End-to-end tests** (`tests/e2e/`, run by `ctest`): whole runs of a
   program on problems with exact properties.
+- **Python bindings** (`tests/python/`, `ctest -L python`; layout test `tests/api/layout.c`): the ctypes mirror of
+  `rh.h`, and the classes of `python/rh` against `librh.so`; see `docs/PYTHON.md`. Skipped without numpy.
 - **Regression** (`run_tests.py`, below): whole runs of a candidate build
   against a baseline build. Must pass on every pull request.
 - **Stress** (`run_stress.py`, further below): convergence and performance

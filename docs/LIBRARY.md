@@ -744,9 +744,9 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
 - The descriptors (`rh_atmos_desc`, `rh_model_desc`, `rh_atom_data`, ...)
   are plain structs of sizes and pointers to arrays; the library copies what
   it keeps. The I/O library fills them from files.
-- Python: a thin binding over this API (Cython or cffi, decided in phase 6),
-  with classes `Tables`, `Model`, `Atmosphere`, `Solver`; result views
-  become read-only numpy arrays that keep the solver alive.
+- Python: a thin binding over this API (`ctypes` and numpy, Q-90, `docs/PYTHON.md`),
+  with classes `Tables`, `Model`, `Atmosphere`, `Solver`; results are copies
+  (a view into the library is valid only until the next call on the solver).
 - A convenience call for inversions may come later: solve a batch of
   columns on the env's threads, one solver per thread.
 
@@ -1167,6 +1167,11 @@ flowchart TB
    restart in `rh` (§3.8, tested by bit-identical continuation);
    block-ordered reductions (`changes-results`); self-describing,
    versioned output files with provenance, and `rhanalyze` on them (§3.11).
+   *Q-90 done 2026-12-15 (#860).* As built: the Python binding is `ctypes` (`CDLL`, so
+   the GIL is released) and numpy on `rh.h`, pure Python in `python/rh/`, no
+   compiler; results are copies, Ctrl-C goes through `rh_env_request_stop` with
+   the solve on a worker thread, and the tests include a bit-for-bit comparison
+   with `api_test dump`. See `docs/PYTHON.md`.
 
 Why this order:
 
@@ -1245,7 +1250,7 @@ on review (user, 2026-11-24).
    measuring the merge cost for large atoms.
 3. Synthesis on wavelengths outside the model's grid (§3.3): when, and with
    which opacities.
-4. Cython or cffi for the Python binding.
+4. Cython or cffi for the Python binding (decided: `ctypes`, Q-90).
 5. *Settled 2026-11-30:* the documented rule that a model outlives its
    solvers, from phase 4; reference counting of tables and models, if
    wanted, with the API of phase 6.

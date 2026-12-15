@@ -762,6 +762,33 @@ if(Python3_Interpreter_FOUND)
                    --layout $<TARGET_FILE:api_layout> --src ${PROJECT_SOURCE_DIR})
   set_tests_properties(py_layout PROPERTIES LABELS "python;api" TIMEOUT 120)
 
+  # The classes of the bindings against librh.so (Q-90). They need numpy and the library (RH_LIBRARY) and are skipped
+  # (exit status 77) without. py_reference solves the FAL-C column with api_test_so (the same librh.so) and writes the
+  # intensity and populations that py_api compares with, bit for bit.
+  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/py-tmp)
+  set(RH_PY_ENV "RH_LIBRARY=$<TARGET_FILE:rh_shared>;PYTHONPATH=${PROJECT_SOURCE_DIR}/python;TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/py-tmp")
+  function(rh_add_py name script)
+    add_test(NAME py_${name}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/python/${script}.py ${ARGN}
+                     --src ${PROJECT_SOURCE_DIR}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/py-tmp)
+    set_tests_properties(py_${name} PROPERTIES LABELS python TIMEOUT 600 SKIP_RETURN_CODE 77
+                         ENVIRONMENT "${RH_PY_ENV}")
+  endfunction()
+  rh_add_py(options test_options)
+  rh_add_py(reference make_reference --apitest $<TARGET_FILE:api_test_so> --out ${CMAKE_CURRENT_BINARY_DIR}/py-tmp)
+  set_tests_properties(py_reference PROPERTIES FIXTURES_SETUP pyref)
+  # bit for bit with gcc; with icx the C reference client (compiled and linked by icx) differs from any other process that
+  # loads the same librh.so at the 1e-13 level (measured: Python and a gcc client agree with each other exactly)
+  if(CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
+    set(RH_PY_API_RTOL --rtol 1e-10)
+  endif()
+  rh_add_py(api test_api --dump ${CMAKE_CURRENT_BINARY_DIR}/py-tmp ${RH_PY_API_RTOL})
+  set_tests_properties(py_api PROPERTIES FIXTURES_REQUIRED pyref)
+  rh_add_py(threads test_threads)
+  rh_add_py(interrupt test_interrupt)
+  rh_add_py(logging test_logging)
+
   # The readers and comparisons of tests/rhtest, on synthetic files
   add_test(NAME unit_rhtest
            COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/unit/test_rhtest.py)

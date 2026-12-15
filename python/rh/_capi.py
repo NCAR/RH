@@ -201,8 +201,33 @@ def status_name(status):
 
 
 def check(status, err):
-    """Raise for a status other than RH_OK, with the record the call filled in (the classes of rh.errors replace
-    this with the mapped exceptions)."""
+    """Raise the exception of rh.errors for a status other than RH_OK, from the record the call filled in."""
     if status != RH_OK:
-        raise RuntimeError(f"{status_name(status)} in {err.where.decode(errors='replace')}: "
-                           f"{err.message.decode(errors='replace')}")
+        from . import errors  # errors imports this module: late
+        raise errors.from_status(status, err.where.decode(errors="replace"), err.message.decode(errors="replace"))
+
+
+# --- Helpers, so that nothing else needs ctypes ---------------------------------------------------------------------
+
+byref = C.byref
+
+
+def handle():
+    """A NULL out-parameter for an opaque handle."""
+    return C.c_void_p()
+
+
+def double_ptr(a):
+    """The pointer to the data of a C-contiguous float64 numpy array (the array must outlive the call)."""
+    return a.ctypes.data_as(_dp)
+
+
+def copy_doubles(ptr, shape):
+    """A fresh numpy array (own memory, writable) with the values at a library view."""
+    import numpy as np
+    n = 1
+    for s in shape:
+        n *= int(s)
+    if n == 0 or not ptr:
+        return np.empty(tuple(int(s) for s in shape))
+    return np.ctypeslib.as_array(ptr, shape=(n,)).reshape(tuple(int(s) for s in shape)).copy()
