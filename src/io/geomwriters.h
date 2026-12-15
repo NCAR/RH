@@ -19,6 +19,11 @@
 /* geometry.out: the geometry of rh->solver->geometry */
 RH_NODISCARD rh_status rhWriteGeometry(RHState *rh);
 
+/* geometry.out of an earlier 1-D run (Q-107): *same says whether its rays are the model's; with overlay the depth scales and the
+   velocity of the file replace the grid's. RH_OK and *same TRUE, nothing done, in 2-D and 3-D (whose geometry.out holds nothing
+   the solve changes: the caller compares it with what rhWriteGeometry writes) */
+RH_NODISCARD rh_status rhReadGeometryOut(RHState *rh, const char *path, bool_t overlay, bool_t *same);
+
 /* flux.out: the radiative flux in the z-direction, to the file fileName */
 RH_NODISCARD rh_status rhWriteFlux(RHState *rh, char *fileName);
 

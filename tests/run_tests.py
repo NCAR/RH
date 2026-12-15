@@ -501,6 +501,29 @@ class Suite:
                 for a in getattr(prog, "prefix", ())]
         return baseline.file_digest(os.path.abspath(prog)) + " " + " ".join(args)
 
+    XDR_RESULT_FILES = ("spectrum.out", "atmos.out", "geometry.out", "flux.out", "input.out")
+
+    def converted_result_oracle(self):
+        """--via-xdr: the quantities of the XDR results of the first run (still in the run directory) against those of
+        converted_result.h5, which the conversion wrote from them: by value, every quantity bit for bit (Q-107).
+        Returns (ok, text)."""
+        d = self.rundir
+        x, h = os.path.join(d, ".xdr_results"), os.path.join(d, ".h5_results")
+        for p in (x, h):
+            os.makedirs(p, exist_ok=True)
+        try:
+            for f in self.XDR_RESULT_FILES:
+                if os.path.exists(os.path.join(d, f)):
+                    shutil.copy(os.path.join(d, f), x)
+            if not os.path.exists(os.path.join(d, "converted_result.h5")):
+                return False, "no converted_result.h5"
+            shutil.copy(os.path.join(d, "converted_result.h5"), os.path.join(h, "result.h5"))
+            ok, summary, lines = compare.compare_dirs(x, h, by_value=True)
+            return ok, "; ".join([summary] + lines[:3])
+        finally:
+            shutil.rmtree(x, ignore_errors=True)
+            shutil.rmtree(h, ignore_errors=True)
+
     def run_program(self, bin_dir, geom, ray=False):
         """execute() without the saving: run the program. Sanitizers exit with 99 when
         they report an error (their default, 1, would look like "not
@@ -522,10 +545,11 @@ class Suite:
                                                            "--convert", *to_state), cwd=self.rundir,
                                                   stdout=out, stderr=err, env=env))
         if rc == 0 and self.xdr_phase:
+            self.result_oracle = self.converted_result_oracle()
             # the TOML restart writes result.h5 and state.h5 and no XDR file: what the first run left would be
             # compared with the baseline's restart files, which it overwrote (the converted state is what it reads)
             for f in self.first_outputs:
-                if f not in self.EXCLUDE_ALL and f != "converted_state.h5":
+                if f not in self.EXCLUDE_ALL and f not in ("converted_state.h5", "converted_result.h5"):
                     path = os.path.join(self.rundir, f)
                     if os.path.isfile(path) or os.path.islink(path):
                         os.remove(path)
@@ -646,7 +670,7 @@ class Suite:
         if not self.exact_all:
             return
         ok, text, lines = compare.compare_dirs(
-            a, b, exclude=self.EXCLUDE_ALL + (("converted_state.h5",) if self.via_xdr else ()), allow_missing=self.allow_missing,
+            a, b, exclude=self.EXCLUDE_ALL + (("converted_state.h5", "converted_result.h5") if self.via_xdr else ()), allow_missing=self.allow_missing,
             allow_missing_candidate=(tuple(self.BACKGROUND_FILES) if self.memory else ()) + tuple(missing_candidate),
             by_value=self.by_value)
         self.record("PASS" if ok else "FAIL", "%s all files vs baseline" % cid, text, [a, b])
@@ -1253,21 +1277,23 @@ class Suite:
                                  "co_small.molecule   ACTIVE    OLD_POPULATIONS  pops_mol_in.CO.out"))
 
     def expect_refused(self, cid, bin_dir, geom, d):
-        """--via-xdr: the converter refuses what it cannot convert (Imu.dat of PRD_ANGLE_DEP, F-17): status 70,
-        the message names F-17, and no state file is left"""
+        """--via-xdr: the converter cannot convert the restart files of PRD_ANGLE_DEP (the Imu.dat, F-17): it
+        converts the results only: status 0, the message names F-17, converted_result.h5 and no state file"""
         prog = self.program(bin_dir, geom)
         r = subprocess.run(cli.argv(os.path.abspath(prog), *getattr(prog, "prefix", ()), "--convert",
                                     "--to-state=converted_state.h5"), cwd=d, stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, universal_newlines=True)
         problems = []
-        if r.returncode != 70:
-            problems.append("status %d, not 70" % r.returncode)
+        if r.returncode != 0:
+            problems.append("status %d, not 0" % r.returncode)
         if "F-17" not in r.stderr:
             problems.append("the message does not name F-17")
         if os.path.exists(os.path.join(d, "converted_state.h5")):
             problems.append("a state file was written")
-        self.record("FAIL" if problems else "PASS", "%s restart --to-state refused" % cid,
-                    "; ".join(problems) or "refused (status 70, names F-17)", [d])
+        if not os.path.exists(os.path.join(d, "converted_result.h5")):
+            problems.append("no converted_result.h5")
+        self.record("FAIL" if problems else "PASS", "%s restart --to-state: results only" % cid,
+                    "; ".join(problems) or "converted the results only (status 0, names F-17, no state file)", [d])
 
     def run_restart_case(self, geom, name, mods, extra, need):
         cid = "%s/%s" % (geom, name)
@@ -1307,6 +1333,10 @@ class Suite:
                     rc = self.execute(bin_dir, geom)
                 finally:
                     self.xdr_phase = False
+                if xdr_restart and run.completed(rc) and getattr(self, "result_oracle", None):
+                    ok, text = self.result_oracle
+                    self.record("PASS" if ok else "FAIL", "%s converted_result.h5 vs the XDR results" % cid, text, [d])
+                    self.result_oracle = None
                 if self.via_xdr and label == "cand" and not restart:
                     self.first_outputs = sorted(set(os.listdir(d)) - inputs)
                 if imu_copied:

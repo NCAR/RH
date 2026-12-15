@@ -13,8 +13,9 @@ atmos.out and input.out. Then:
     outcomes, forced = 0 (attribute checks need h5py; skipped without it). The default name is converted_state.h5.
  2. The TOML restart from the file runs and says that the inputs are not vouched for.
  3. Refusals (status 70, a message, no state file): another atmosphere (atmos.out), another wavelength grid
-    (spectrum.out), a J.dat of another size, a missing spectrum.out, atmos.out or input.out, PRD_ANGLE_DEP with
-    active PRD lines (F-17), a TOML input, --mode=ray. With --force the first four go on and the file records it
+    (spectrum.out), a J.dat of another size, a missing spectrum.out, atmos.out or input.out, PRD_ANGLE_DEP keywords
+    for a run that had none (input.out says so; for a run that had it the results only are converted, F-17,
+    convert_to_result.py), a TOML input, --mode=ray. With --force the first four go on and the file records it
     (forced = 1, the check says failed, forced); the size check is never forced.
  4. input.out with the other byte order: J is byte-swapped (and the check says so).
  5. An atoms line without a populations file converts (pops.CA.out is the default); an archived run directory that
@@ -114,7 +115,7 @@ ck.check(r.returncode == 0, "--to-state exits 0", f"(status {r.returncode})\n{r.
 ck.check('[restart]\nstate_file = "cs.h5"\nj = true' in r.stdout, "the document restarts from cs.h5 with restart.j = true")
 after = snapshot(d)
 new = sorted(set(after) - set(before))
-ck.check(new == ["cs.h5"], "the conversion writes cs.h5 and no other file", f"({new})")
+ck.check(new == ["converted_result.h5", "cs.h5"], "the conversion writes cs.h5 and converted_result.h5 (Q-107 b) and no other file", f"({new})")
 ck.check(all(after[f] == before[f] for f in before), "the files of the old run are untouched (size, mtime)")
 if h5py is not None:
     with h5py.File(os.path.join(d, "cs.h5"), "r") as h:
@@ -192,8 +193,8 @@ assert text.count("PRD_ANGLE_DEP = PRD_ANGLE_AVER") == 1
 with open(os.path.join(d, "keyword.input"), "w") as f:
     f.write(text.replace("PRD_ANGLE_DEP = PRD_ANGLE_AVER", "PRD_ANGLE_DEP = PRD_ANGLE_DEP"))
 refused("PRD_ANGLE_DEP", to_state(d), "F-17", d)
-r = to_state(d, "--force")
-ck.check(r.returncode == EXIT_FATAL and "F-17" in r.log, "PRD_ANGLE_DEP is not forced")
+# (a keyword run that restarts with PRD_ANGLE_DEP converts the results only: tests/e2e/convert_to_result.py; this
+# first run was not one, which input.out says)
 
 d = copy_of("toml_input")
 with open(os.path.join(d, "x.toml"), "w") as f:

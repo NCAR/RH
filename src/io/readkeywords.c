@@ -128,7 +128,8 @@ rh_status readInput(RHState *rh)
 		   the input; it is part of the input now, so that --convert,
 		   --show-config and the model readers all see it) -- --------- */
 
-	if ((rh->commandline.mode == RUN_MODE_RAY || rh->commandline.toState) && optionsFind(rh, "STARTING_J")->set)
+	if ((rh->commandline.mode == RUN_MODE_RAY || rh->commandline.toState) &&
+		optionsFind(rh, "STARTING_J")->set)
 		RH_TRY(optionsSetSynthesised(rh, "STARTING_J", "OLD_J")); /* --to-state: the files of a restart are read (Q-107) */
 
 	status = optionsFinish(rh);

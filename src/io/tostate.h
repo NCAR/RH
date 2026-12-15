@@ -24,10 +24,18 @@
 #define __TOSTATE_H__
 
 #include "rh.h"
+#include "h5writers.h"
 
 typedef struct ToState {
 	bool_t forced; /* a check failed and --force went on */
 	bool_t swap;   /* the J files are in the other byte order than this machine's */
+
+	/* --- input.out, as read (haveInput: it could be) -- */
+
+	bool_t haveInput;
+	bool_t haveResults; /* the files of the results are all there: result.h5 is written */
+	int    mo, prd, xrd, startJ, stokes, bpol;
+	double metallicity;
 } ToState;
 
 /* The checks that come before the restart files are read, once the model and the atmosphere are built: no angle-dependent
@@ -39,6 +47,15 @@ RH_NODISCARD rh_status rhToStateCheck(RHState *rh, ToState *ts);
 /* After rhReadRestart and rhReadRadrateRestart: the provenance (the files read, their hashes), initSolution, the radiative
    rates, state.h5 written and published */
 RH_NODISCARD rh_status rhToStateFinish(RHState *rh, ToState *ts);
+
+/* The results (tostateresult.c): input.out against the inputs, spectrum.out into the intensity arrays, the checks of the
+   geometry and the flux against geometry.out and flux.out, and result.h5 written from the arrays with atmos.out and
+   geometry.out put in. Those that check may be forced like the checks above. */
+RH_NODISCARD rh_status rhToResultCheckInput(RHState *rh, ToState *ts);
+RH_NODISCARD rh_status rhToResultSpectrum(RHState *rh, ToState *ts);
+RH_NODISCARD rh_status rhToResultCheckGeometry(RHState *rh, ToState *ts);
+RH_NODISCARD rh_status rhToResultCheckFlux(RHState *rh, ToState *ts);
+RH_NODISCARD rh_status rhToResultWrite(RHState *rh, ToState *ts, H5Pending *h5set);
 
 #endif /* !__TOSTATE_H__ */
 

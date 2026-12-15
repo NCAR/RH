@@ -20,6 +20,7 @@ struct Geometry;
 RH_NODISCARD rh_status writeGeometry_1D(RHState *rh, struct Geometry *geometry);
 RH_NODISCARD rh_status writeGeometry_2D(RHState *rh, struct Geometry *geometry);
 RH_NODISCARD rh_status writeGeometry_3D(RHState *rh, struct Geometry *geometry);
+RH_NODISCARD rh_status readGeometry_1D(RHState *rh, struct Geometry *geometry, const char *path, bool_t overlay, bool_t *same);
 RH_NODISCARD rh_status writeFlux_1D(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeFlux_2D(RHState *rh, char *fileName);
 RH_NODISCARD rh_status writeFlux_3D(RHState *rh, char *fileName);
@@ -57,6 +58,13 @@ rh_status rhWriteGeometry(RHState *rh)
 	}
 }
 /* ------- end ---------------------------- rhWriteGeometry.c ------ */
+
+rh_status rhReadGeometryOut(RHState *rh, const char *path, bool_t overlay, bool_t *same)
+{
+	*same = TRUE;
+	if (rh->model->topology != ONE_D_PLANE) return RH_OK;
+	return readGeometry_1D(rh, rh->solver->geometry, path, overlay, same);
+}
 
 /* ------- begin -------------------------- rhWriteFlux.c ---------- */
 

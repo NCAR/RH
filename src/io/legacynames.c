@@ -150,6 +150,7 @@ void toStateOptions(RHState *rh)
 		   no header, F-17) -- -------------------------------------------------------------------- */
 
 	snprintf(in->stateFile, sizeof(in->stateFile), "%s", rh->commandline.toStateFile);
+	snprintf(in->resultFile, sizeof(in->resultFile), "%s", rh->commandline.toResultFile);
 	in->outputMetals = in->outputMolecules = in->outputBRS = FALSE;
 	in->background_store                                   = BG_STORE_MEMORY;
 	in->prd_store                                          = PRD_STORE_MEMORY;

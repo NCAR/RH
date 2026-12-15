@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -84,7 +85,15 @@ static rh_status checkByteOrder(RHState *rh, ToState *ts)
 				 INPUT_DOT_OUT);
 		return failed(rh, ts, "byte_order", detail);
 	}
-	ts->swap = (big != 0) != hostIsBigEndian();
+	ts->haveInput   = TRUE;
+	ts->mo          = v[0];
+	ts->prd         = v[1];
+	ts->xrd         = v[2];
+	ts->startJ      = v[3];
+	ts->stokes      = v[4];
+	ts->metallicity = metallicity;
+	ts->bpol        = bpol;
+	ts->swap        = (big != 0) != hostIsBigEndian();
 	snprintf(outcome, sizeof outcome, "passed: %s records big_endian = %d, this machine %d%s", INPUT_DOT_OUT, big, hostIsBigEndian() ? 1 : 0,
 			 ts->swap ? " (J, J20 and Jgas swapped)" : "");
 	h5ProvenanceConvertedCheck(rh, "byte_order", outcome);
@@ -232,20 +241,64 @@ static rh_status checkAtmosphere(RHState *rh, ToState *ts)
 	return RH_OK;
 }
 
+/* --- The files of the results: result.h5 is written when all are there. Without one (and --force) the state file is
+	   written alone; with the results only to convert there is nothing to do -- ----------------------- */
+
+static rh_status checkResultFiles(RHState *rh, ToState *ts)
+{
+	const InputData *in      = &rh->options->input;
+	const char      *name[5] = {in->spectrum_output, in->atmos_output, in->geometry_output, FLUX_DOT_OUT, INPUT_DOT_OUT};
+	char             detail[400];
+	int              n;
+
+	ts->haveResults = TRUE;
+	for (n = 0; n < 5; n++) {
+		if (!strcmp(name[n], "none") || access(name[n], R_OK) != 0) {
+			if (rh->commandline.toStateResultsOnly)
+				return Fail(rh, RH_E_DATA, "rh --to-state",
+							"Nothing to convert: %s is not there, and neither is J.dat (the results only could not be written either)", name[n]);
+			snprintf(detail, sizeof detail, "%s is not there: result.h5 is not written (the state file is)", name[n]);
+			ts->haveResults = FALSE;
+			return failed(rh, ts, "result_files", detail);
+		}
+	}
+	return RH_OK;
+}
+
 rh_status rhToStateCheck(RHState *rh, ToState *ts)
 {
-	ts->forced = ts->swap = FALSE;
+	const char *why = NULL;
 
-	/* --- The Imu of a keyword run has no header and state.h5 does not hold it (F-17) -- -------- */
+	ts->forced = ts->swap = ts->haveInput = ts->haveResults = FALSE;
+
+	/* --- The restart files cannot be converted when J.dat is not there (it is large, and often deleted) or when the Imu of
+		   a keyword run, which has no header and which state.h5 does not hold, would be needed (F-17): the results only
+		   are converted. The model starts as a new run's, so that initSolution allocates what the results are put into -- */
 
 	if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
-		return Fail(rh, RH_E_INPUT, "rh --to-state",
-					"PRD_ANGLE_DEP = PRD_ANGLE_DEP with active PRD lines restarts from Imu.dat, which state.h5 does not hold: the Imu of a"
-					" keyword run cannot be converted (F-17)");
-	RH_TRY(checkSizes(rh));
+		why = "PRD_ANGLE_DEP with active PRD lines restarts from Imu.dat, which state.h5 does not hold (F-17)";
+	else if (access(rh->options->input.JRestartFile, R_OK) != 0)
+		why = "J.dat is not there";
+	rh->commandline.toStateResultsOnly = (why != NULL);
+	if (why != NULL) {
+		int n;
+
+		Message(rh, "rh --to-state: %s: converting the results to %s only (no state file)\n", why, rh->commandline.toResultFile);
+		rh->options->input.startJ             = NEW_J;
+		rh->options->input.stateFile[0]       = '\0';
+		rh->options->input.JgasRestartFile[0] = '\0';
+		for (n = 0; n < rh->model->Natom; n++)
+			if (rh->model->atoms[n].initial_solution == OLD_POPULATIONS) rh->model->atoms[n].initial_solution = LTE_POPULATIONS;
+		for (n = 0; n < rh->model->Nmolecule; n++)
+			if (rh->model->molecules[n].initial_solution == OLD_POPULATIONS) rh->model->molecules[n].initial_solution = LTE_POPULATIONS;
+	} else {
+		RH_TRY(checkSizes(rh));
+	}
 	RH_TRY(checkByteOrder(rh, ts));
+	RH_TRY(rhToResultCheckInput(rh, ts));
 	RH_TRY(checkGrid(rh, ts));
 	RH_TRY(checkAtmosphere(rh, ts));
+	RH_TRY(checkResultFiles(rh, ts));
 	return RH_OK;
 }
 /* ------- end ---------------------------- checks ----------------- */
@@ -323,36 +376,53 @@ rh_status rhToStateFinish(RHState *rh, ToState *ts)
 	H5Pending h5set;
 	rh_status status;
 	int       n;
+	bool_t    resultsOnly = rh->commandline.toStateResultsOnly;
 
-	recordFiles(rh, rh->solver->radiation.Jgas_restart != NULL);
-	if (ts->swap) {
-		swapMatrix(rh, rh->solver->radiation.J_restart);
-		swapMatrix(rh, rh->solver->radiation.J20_restart);
-		swapMatrix(rh, rh->solver->radiation.Jgas_restart);
+	if (!resultsOnly) {
+		recordFiles(rh, rh->solver->radiation.Jgas_restart != NULL);
+		if (ts->swap) {
+			swapMatrix(rh, rh->solver->radiation.J_restart);
+			swapMatrix(rh, rh->solver->radiation.J20_restart);
+			swapMatrix(rh, rh->solver->radiation.Jgas_restart);
+		}
 	}
 
 	/* --- What initScatter does first, and no more (it goes on to iterate the background scattering, which rewrites J): the
-		   populations and J adopted, the radiative rates restored -- --------------------------------- */
+		   populations and J adopted, the radiative rates restored. For the results only: a new run's arrays -- ------- */
 
 	RH_TRY(initSolution(rh));
-	if (rh->model->NPRDactive > 0 && rh->options->input.startJ == OLD_J) {
+	if (!resultsOnly && rh->model->NPRDactive > 0 && rh->options->input.startJ == OLD_J) {
 		for (n = 0; n < rh->model->Natom; n++) {
 			Atom *atom = &rh->model->atoms[n];
 
 			if (atom->active && radrateRestartNeeded(rh, atom)) RH_TRY(restoreRadRate(rh, atom));
 		}
 	}
+
+	/* --- The results: what can be checked is, before the provenance says whether a check was forced -- */
+
+	if (ts->haveResults) {
+		RH_TRY(rhToResultSpectrum(rh, ts));
+		RH_TRY(rhToResultCheckGeometry(rh, ts));
+		RH_TRY(rhToResultCheckFlux(rh, ts));
+	}
 	h5ProvenanceConverted(rh, ts->forced);
 
 	memset(&h5set, 0, sizeof h5set);
-	status = rhWriteStateH5(rh, &h5set);
+	status = RH_OK;
+	if (!resultsOnly) status = rhWriteStateH5(rh, &h5set);
+	if (status == RH_OK && ts->haveResults) status = rhToResultWrite(rh, ts, &h5set);
 	if (status == RH_OK)
 		status = rhPublishH5(rh, &h5set);
 	else
 		rhDiscardH5(&h5set);
 	RH_TRY(status);
-	Message(rh, "Wrote the state file %s from the restart files of the keyword run%s\n", rh->options->input.stateFile,
-			ts->forced ? " (--force: a check failed, see /provenance/converted)" : "");
+	if (!resultsOnly)
+		Message(rh, "Wrote the state file %s from the restart files of the keyword run%s\n", rh->options->input.stateFile,
+				ts->forced ? " (--force: a check failed, see /provenance/converted)" : "");
+	if (ts->haveResults)
+		Message(rh, "Wrote the result file %s from the results of the keyword run%s\n", rh->options->input.resultFile,
+				ts->forced ? " (--force: a check failed, see /provenance/converted)" : "");
 	return RH_OK;
 }
 /* ------- end ---------------------------- rhToStateFinish -------- */
