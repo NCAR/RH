@@ -213,6 +213,59 @@ static void testParseAtom(void)
 	remove(badShape);
 }
 
+/* --- The counts of a model atom file and its COMPOSIT blocks (B-79):
+	   fewer than two levels (the overlying-continuum test read the stages
+	   before the array), negative counts (they reached malloc), a COMPOSIT
+	   block whose count or component lines cannot be read -- ------- */
+
+static void expectAtomError(const char *text, const char *message, int nopen, const char *what)
+{
+	char       path[] = "test_readers_XXXXXX";
+	ParsedAtom pa;
+
+	writeFile(path, text);
+	expectError(parseAtomFile(rh, path, FALSE, &pa), RH_E_DATA, "readAtom", message, nopen, what);
+	CHECK(pa.file.path == NULL && pa.E == NULL && pa.stage == NULL, "%s: something was kept", what);
+	remove(path);
+}
+
+#define ATOM_LEVELS3                                \
+	"     0.000   2.00 'H I 1S 2SE          ' 0\n"  \
+	"  82258.000   2.00 'H I 2P 2PO          ' 0\n" \
+	" 109678.764   1.00 'H II                ' 1\n"
+
+static void testAtomCounts(void)
+{
+	int nopen = openFds();
+
+	expectAtomError("H\n1 0 0 0\n     0.000   2.00 'H I 1S 2SE          ' 0\n",
+					"has 1 level: at least two are needed", nopen, "Nlevel = 1");
+	expectAtomError("H\n0 0 0 0\n", "has 0 levels: at least two are needed", nopen, "Nlevel = 0");
+	expectAtomError("H\n-3 0 0 0\n", "has -3 levels: at least two are needed", nopen, "Nlevel = -3");
+	expectAtomError("H\n3 -1 0 0\n" ATOM_LEVELS3, "must not be negative (read -1, 0, 0)", nopen, "Nline = -1");
+	expectAtomError("H\n3 0 -2 0\n" ATOM_LEVELS3, "must not be negative (read 0, -2, 0)", nopen, "Ncont = -2");
+	expectAtomError("H\n3 0 0 -5\n" ATOM_LEVELS3, "must not be negative (read 0, 0, -5)", nopen, "Nfixed = -5");
+	expectAtomError("H\n3 1 0 0\n" ATOM_LEVELS3 "2 1 0.5 VOIGT 0 SYMM 2.0 4.0 UNSOLD 0 0 0 0 1e8 0\n",
+					"Line 0 of file", nopen, "line Nlambda = 0");
+	expectAtomError("H\n3 0 1 0\n" ATOM_LEVELS3 "2 0 1e-21 -4 HYDROGENIC 91.0\n",
+					"Continuum 0 of file", nopen, "continuum Nlambda = -4");
+
+	/* --- COMPOSIT: no count, no component, an unreadable component -- */
+
+	expectAtomError("H\n3 1 0 0\n" ATOM_LEVELS3 "2 1 0.5 COMPOSIT 5 SYMM 2.0 4.0 UNSOLD 0 0 0 0 1e8 0\nx\n",
+					"the COMPOSIT block must start with the number of components", nopen, "COMPOSIT, count unreadable");
+	expectAtomError("H\n3 1 0 0\n" ATOM_LEVELS3 "2 1 0.5 COMPOSIT 5 SYMM 2.0 4.0 UNSOLD 0 0 0 0 1e8 0\n0\n",
+					"the COMPOSIT block must start with the number of components", nopen, "COMPOSIT, count 0");
+	expectAtomError("H\n3 1 0 0\n" ATOM_LEVELS3 "2 1 0.5 COMPOSIT 5 SYMM 2.0 4.0 UNSOLD 0 0 0 0 1e8 0\n2\n"
+					"0.0 0.5\nabc\n",
+					"component 1 of 2 of the COMPOSIT block needs a shift and a fraction", nopen,
+					"COMPOSIT, component unreadable");
+	expectAtomError("H\n3 1 0 0\n" ATOM_LEVELS3 "2 1 0.5 COMPOSIT 5 SYMM 2.0 4.0 UNSOLD 0 0 0 0 1e8 0\n2\n"
+					"0.0 0.5\n0.1\n",
+					"component 1 of 2 of the COMPOSIT block needs a shift and a fraction", nopen,
+					"COMPOSIT, component with one value");
+}
+
 /* --- What freeAtom does not free (the free path is phase 4, Q-68):
 	   the populations file name of an active atom, and the empty arrays
 	   of lines and continua -- ------------------------------------ */
@@ -1057,6 +1110,7 @@ int main(void)
 
 	writeFile(zeroList, "0\n");
 	testParseAtom();
+	testAtomCounts();
 	testBuildAtom();
 	testReadAtomicModels();
 	testParseMolecule();
