@@ -752,6 +752,16 @@ if(Python3_Interpreter_FOUND)
         --waveinfo $<TARGET_FILE:waveinfo>)
   endif()
 
+  # The Python bindings (Q-90): the ctypes mirror of the structs of <rh/rh.h> against the layout this compiler gives
+  # them. tests/api/layout.c is compiled with -I include and nothing else and is not linked with the library; the
+  # test needs Python only (not numpy, not the library).
+  add_executable(api_layout tests/api/layout.c)
+  target_include_directories(api_layout PRIVATE ${PROJECT_SOURCE_DIR}/include)
+  add_test(NAME py_layout
+           COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/python/test_layout.py
+                   --layout $<TARGET_FILE:api_layout> --src ${PROJECT_SOURCE_DIR})
+  set_tests_properties(py_layout PROPERTIES LABELS "python;api" TIMEOUT 120)
+
   # The readers and comparisons of tests/rhtest, on synthetic files
   add_test(NAME unit_rhtest
            COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/unit/test_rhtest.py)
