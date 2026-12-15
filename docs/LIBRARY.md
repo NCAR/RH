@@ -787,6 +787,15 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
   become read-only numpy arrays that keep the solver alive.
 - A convenience call for inversions may come later: solve a batch of
   columns on the env's threads, one solver per thread.
+- The client's math library can end up inside `librh.so`. The library
+  takes `pow`, `exp`, `sin`, ... from libm through the dynamic linker, and
+  an executable comes first in the symbol lookup: a C client built with icx
+  links Intel's libimf statically and exports `pow`, `sin` and `cos`, so
+  `librh.so`'s calls bind to Intel's versions in that process (measured with
+  `LD_DEBUG=bindings`, Q-90). Results then differ from a gcc-built client or
+  Python at the 1e-13 level (relative; 4e-13 in the FAL-C Ca II test). Not a
+  library error, but bit-for-bit comparisons across clients need the same
+  libm; the `py_api` test allows `--rtol 1e-10` under icx for this reason.
 
 ---
 
