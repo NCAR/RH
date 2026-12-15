@@ -127,6 +127,20 @@ void                        h5outRecordWrite(H5OutRecords *s, size_t record, con
 void                        h5outRecordsClose(H5OutRecords *s);
 void                        h5outFlush(H5Out *out);
 
+/* An existing dataset (of a file opened by h5outAppend), written by h5outRecordWrite as one made by h5outRecords: its shape is the
+   file's, nlead and kind are as there. NULL, with a failure, when it is not there or its shape is not that. */
+H5OutRecords *h5outRecordsOpen(H5Out *out, const char *path, int nlead, H5OutRecKind kind);
+
+/* Reading a file opened by h5outAppend. An object that is not there answers FALSE, -1 or NULL: not a failure of the file. h5outCount:
+   the number of values of a dataset. h5outRead*: the whole dataset, when it has n values. h5outReadAttrString: a fixed-length string
+   attribute, in memory from malloc (the caller frees it). */
+bool_t h5outExists(H5Out *out, const char *path);
+long   h5outCount(H5Out *out, const char *path);
+bool_t h5outReadF64(H5Out *out, const char *path, double *buf, size_t n);
+bool_t h5outReadI32(H5Out *out, const char *path, int *buf, size_t n);
+bool_t h5outReadAttrI32(H5Out *out, const char *path, const char *name, int *value);
+char  *h5outReadAttrString(H5Out *out, const char *path, const char *name);
+
 /* A string array: dims are the dimensions of the array, the width is
    the longest string and the dimension strlen_<width> is declared here;
    shorter strings are filled with zero bytes. n is the number of strings

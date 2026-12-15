@@ -1783,7 +1783,7 @@ static rh_status apply(Doc *D)
 		static const char *const key[COLUMNS_N_KEYS] = {"columns.snapshot", "columns.x_start", "columns.x_end", "columns.x_step",
 														"columns.y_start", "columns.y_end", "columns.y_step", "columns.gravity",
 														"columns.vturb_multiplier", "columns.warm_start", "columns.precision",
-														"columns.write_populations", "columns.max_failures"};
+														"columns.write_populations", "columns.max_failures", "columns.rerun"};
 
 		for (k = 0; k < COLUMNS_N_KEYS; k++) co->set[k] = (get(D, key[k]) != NULL);
 		co->snapshot          = integerOf(D, "columns.snapshot", 0);
@@ -1799,6 +1799,7 @@ static rh_status apply(Doc *D)
 		co->singlePrecision   = !strcmp(stringOf(D, "columns.precision", "single"), "single");
 		co->writePopulations  = isTrue(D, "columns.write_populations");
 		co->maxFailures       = integerOf(D, "columns.max_failures", 0);
+		co->rerun             = isTrue(D, "columns.rerun");
 		co->columnsFileInFile = (get(D, "output.columns_file") != NULL);
 		snprintf(rh->options->input.columnsFile, MAX_VALUE_LENGTH, "%s", stringOf(D, "output.columns_file", "columns.h5"));
 		/* (the field is the cube's: a name that is no file makes optionsFinish, which looks at STOKES_INPUT for

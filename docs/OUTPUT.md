@@ -361,6 +361,15 @@ run, has failed or was stopped is NaN in `I`; `columns/status` says which (0 not
 4 stopped), `error_code` is the `rh_status` of a failed column and `message` its one-line text. The units are those of
 `result.h5`; `/provenance` is as in the other files. There is no XDR counterpart (columns need a TOML file).
 
+**Re-runs** (`columns.rerun = true`, Q-89 part 4). A re-run solves again, cold, the columns whose `status` is not 1 (not run, iteration
+limit, failed, stopped) and writes them in place: `I` (and `Q`, `U`, `V`) and every record of `/columns`, with `previous` = -1; a column that has
+no spectrum after the re-run (it failed again or was stopped) is NaN, not the spectrum of the pass before. Columns that had converged are
+not touched. The file records the passes in two places: the root attribute `reruns` (0 in a file of a first run; the number of
+re-runs that solved at least one column, written when the re-run ends or stops) and the dataset `columns/pass` (`x`, `y`; `i4`), the pass in which the column was
+last solved: 0 the first run, n the n-th re-run, -1 a column that no pass has run. A re-run that was killed leaves
+its `.tmp`, and the next re-run resumes it as part of the same pass (`reruns` counts only completed ones). `complete` is 1 when no column
+is `not run` or `stopped`. `/provenance` is that of the first run, unchanged: a re-run compares it with its own (see `docs/CONFIG.md`, `columns.rerun`) and does not rewrite it.
+
 <!-- schema:columns:begin -->
 | key | dimensions | type | units | long name | written | XDR file and field | side |
 |---|---|---|---|---|---|---|---|
@@ -376,6 +385,7 @@ run, has failed or was stopped is NaN in `I`; `columns/status` says which (0 not
 | `columns@precision` | (scalar) | str | - | precision of the arrays I, Q, U, V: single or double | always | - | HDF5 only |
 | `columns@gravity_log10_cgs` | (scalar) | f8 | 1 | log10 of the surface gravity in cm s^-2 (columns.gravity) | always | - | HDF5 only |
 | `columns@complete` | (scalar) | b | - | 1 when every selected column was visited (a stop leaves 0) | always | - | HDF5 only |
+| `columns@reruns` | (scalar) | i4 | 1 | number of re-runs (columns.rerun) that solved columns of the file again; 0 for a file of a first run | always | - | HDF5 only |
 | `columns/lambda` | lambda | f8 | nm | wavelength in vacuum | always | - | HDF5 only |
 | `columns/lambda_air` | lambda | f8 | nm | wavelength in air | `vacuum_to_air` | - | HDF5 only |
 | `columns/x` | x | f8 | m | x coordinate of the selected columns (from the cube) | always | - | HDF5 only |
@@ -392,6 +402,7 @@ run, has failed or was stopped is NaN in `I`; `columns/status` says which (0 not
 | `columns/columns/error_code` | x, y | i4 | 1 | rh_status of a failed column (0: none) | always | - | HDF5 only |
 | `columns/columns/niter` | x, y | i4 | 1 | iterations of the solve (-1: none) | always | - | HDF5 only |
 | `columns/columns/previous` | x, y | i4 | 1 | position (x * ny + y, in the selection) of the column that this one was warm started from (-1: cold start) | always | - | HDF5 only |
+| `columns/columns/pass` | x, y | i4 | 1 | pass in which the column was last solved: 0 the first run, n the n-th re-run (-1: never run) | always | - | HDF5 only |
 | `columns/columns/last_change` | x, y | f8 | 1 | largest relative change of the populations in the last iteration | always | - | HDF5 only |
 | `columns/columns/seconds` | x, y | f8 | s | wall time of the column | always | - | HDF5 only |
 | `columns/columns/message` | x, y, strlen_256 | str | - | message of a failed or stopped column (one line, 255 characters at most, characters along strlen_256) | always | - | HDF5 only |

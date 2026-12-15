@@ -47,6 +47,14 @@ RH_NODISCARD rh_status rhWriteResultH5(RHState *rh, H5Pending *pending);
    run writes the same bytes. */
 void h5WriteProvenance(RHState *rh, H5Out *out);
 
+/* Whether the provenance of a file opened by h5outAppend (the columns file of a re-run, Q-89 part 4) differs from this run's;
+   TRUE with the first difference in detail. H5PROV_ATMOSPHERE: the atmosphere (path and hash) only. H5PROV_REST: the other
+   input files, the wavelength grid, and the configuration without the keys of `ignore` (a NULL-terminated list; an entry that ends in
+   a dot is a prefix). */
+#define H5PROV_ATMOSPHERE 0
+#define H5PROV_REST       1
+bool_t h5ProvenanceDiffers(RHState *rh, H5Out *file, const char *const *ignore, int stage, char *detail, size_t size);
+
 /* The hash of the wavelength grid (in vacuum) that /provenance/grid_sha256 has, and the hex text of a hash
    (64 characters and the terminator): what a restart compares (Q-100) */
 void h5GridSha256(RHState *rh, unsigned char d[32]);

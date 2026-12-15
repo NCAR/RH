@@ -388,3 +388,187 @@ void h5WriteProvenance(RHState *rh, H5Out *out)
 	}
 }
 /* ------- end ---------------------------- h5WriteProvenance ------ */
+
+/* ------- begin -------------------------- h5ProvenanceDiffers ---- */
+
+/* --- The provenance of a file opened by h5outAppend against this run's (the re-run of the columns, Q-89 part 4). The
+	   configuration is compared key by key as --show-config prints it, without the keys that `ignore` lists (a key, or
+	   a prefix that ends in a dot), and without the comments that say whether a value was set or is the default -- ---- */
+
+typedef struct {
+	char *key, *text;
+} CfgItem;
+
+static const char *provText(RHState *rh, const char *group, const char *name)
+{
+	RHAnalysisWriter *a = &rh->solver->analysis;
+	const Prov       *P;
+	int               n;
+
+	if (a->provenance == NULL) {
+		a->provenance      = provenance(rh);
+		a->provenance_free = provFree;
+	}
+	P = (const Prov *) a->provenance;
+	for (n = 0; n < P->N; n++)
+		if (P->item[n].name != NULL && P->item[n].text != NULL && !strcmp(P->item[n].group, group) && !strcmp(P->item[n].name, name)) return P->item[n].text;
+	return NULL;
+}
+
+static bool_t ignored(const char *key, const char *const *ignore)
+{
+	for (; *ignore != NULL; ignore++) {
+		size_t n = strlen(*ignore);
+
+		if ((*ignore)[n - 1] == '.' ? !strncmp(key, *ignore, n) : !strcmp(key, *ignore)) return TRUE;
+	}
+	return FALSE;
+}
+
+/* the items of a configuration text: "section.key" and the value for a key line, "section#k" and the line for any other
+   (the lines of an array); the tag that says set, default or derived is dropped, a commented key (a default) is a key */
+
+static int cfgItems(const char *text, const char *const *ignore, CfgItem **result)
+{
+	CfgItem *item = NULL;
+	int      N = 0, Nalloc = 0, other = 0;
+	char     section[256] = "", *copy = strdup(text), *save = NULL, *line;
+
+	for (line = strtok_r(copy, "\n", &save); line != NULL; line = strtok_r(NULL, "\n", &save)) {
+		char       *p = line, *eq, key[300], *tag;
+		const char *k;
+		size_t      n;
+		bool_t      commented = FALSE;
+
+		while (*p == ' ' || *p == '\t') p++;
+		if (*p == '\0') continue;
+		if (*p == '#') {
+			commented = TRUE;
+			p++;
+			while (*p == ' ') p++;
+		}
+		if (*p == '[' && !commented) {
+			snprintf(section, sizeof section, "%s", p + 1 + (p[1] == '['));
+			section[strcspn(section, "]")] = '\0';
+			other                          = 0;
+			continue;
+		}
+		n = strspn(p, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.");
+		if (n > 0 && !strncmp(p + n, " = ", 3)) {
+			snprintf(key, sizeof key, "%s%s%.*s", section, section[0] ? "." : "", (int) n, p);
+			eq = p + n + 3;
+			if ((tag = strstr(eq, "  # ")) != NULL && strlen(tag + 4) < 16 && strchr(tag + 4, '"') == NULL) {
+				while ((k = strstr(tag + 1, "  # ")) != NULL && strlen(k + 4) < 16) tag = (char *) k;
+				*tag = '\0';
+			}
+			if (ignored(key, ignore)) continue;
+		} else if (commented) {
+			continue; /* (a comment) */
+		} else {
+			snprintf(key, sizeof key, "%s#%d", section, ++other);
+			eq = p;
+		}
+		if (N == Nalloc) {
+			Nalloc = Nalloc ? 2 * Nalloc : 256;
+			item   = (CfgItem *) reallocOrAbort(item, (size_t) Nalloc * sizeof *item);
+		}
+		item[N].key  = strdup(key);
+		item[N].text = strdup(eq);
+		N++;
+	}
+	free(copy);
+	*result = item;
+	return N;
+}
+
+static void cfgFree(CfgItem *item, int N)
+{
+	for (int n = 0; n < N; n++) {
+		free(item[n].key);
+		free(item[n].text);
+	}
+	free(item);
+}
+
+static const CfgItem *cfgFind(const CfgItem *item, int N, const char *key)
+{
+	for (int n = 0; n < N; n++)
+		if (!strcmp(item[n].key, key)) return &item[n];
+	return NULL;
+}
+
+/* the first difference of the configuration of the file and of this run; TRUE when there is one */
+static bool_t configDiffers(RHState *rh, H5Out *file, const char *const *ignore, char *detail, size_t size)
+{
+	char       *old = h5outReadAttrString(file, "provenance", "config_toml");
+	CfgItem    *a = NULL, *b = NULL;
+	int         Na, Nb, n;
+	bool_t      differs = FALSE;
+	const char *now     = provText(rh, "provenance", "config_toml");
+
+	if (old == NULL || now == NULL) {
+		snprintf(detail, size, "the file does not record its configuration (written by a version that did not)");
+		free(old);
+		return TRUE;
+	}
+	Na = cfgItems(old, ignore, &a);
+	Nb = cfgItems(now, ignore, &b);
+	for (n = 0; n < Na + Nb && !differs; n++) {
+		const CfgItem *x = (n < Na) ? &a[n] : &b[n - Na], *y = (n < Na) ? cfgFind(b, Nb, x->key) : cfgFind(a, Na, x->key);
+
+		if (n >= Na && y != NULL) continue; /* (found in the first pass) */
+		if (y != NULL && !strcmp(x->text, y->text)) continue;
+		differs = TRUE;
+		snprintf(detail, size, "the configuration differs at %s: the file has %s, this run has %s%s", x->key, (n < Na) ? x->text : (y ? y->text : "(absent)"),
+				 (n < Na) ? (y ? y->text : "(absent)") : x->text,
+				 !strcmp(x->key, "background.scattering.iter_limit") ? " (derived from solver.iter_limit when not set: set it to the value of the first run to change solver.iter_limit)" : "");
+	}
+	cfgFree(a, Na);
+	cfgFree(b, Nb);
+	free(old);
+	return differs;
+}
+
+/* one attribute of /provenance/input against this run's; TRUE when it differs */
+static bool_t inputDiffers(RHState *rh, H5Out *file, const char *name, char *detail, size_t size)
+{
+	const char *now     = provText(rh, "provenance/input", name);
+	char       *old     = h5outReadAttrString(file, "provenance/input", name);
+	bool_t      differs = ((now == NULL) != (old == NULL)) || (now != NULL && strcmp(now, old) != 0);
+
+	if (differs) {
+		snprintf(detail, size, "the input %s differs: the file has %s, this run has %s", name, old ? old : "(absent)", now ? now : "(absent)");
+	}
+	free(old);
+	return differs;
+}
+
+bool_t h5ProvenanceDiffers(RHState *rh, H5Out *file, const char *const *ignore, int stage, char *detail, size_t size)
+{
+	const Prov *P;
+	int         n;
+	char        digest[2 * SCRATCH_HASH + 1];
+	uint8_t     d[SCRATCH_HASH];
+	char       *old;
+
+	(void) provText(rh, "provenance", "config_toml"); /* (makes it) */
+	P = (const Prov *) rh->solver->analysis.provenance;
+	if (stage == H5PROV_ATMOSPHERE)
+		return inputDiffers(rh, file, "atmosphere", detail, size) || inputDiffers(rh, file, "atmosphere_path", detail, size);
+	for (n = 0; n < P->N; n++) {
+		const ProvItem *it = &P->item[n];
+
+		if (it->name != NULL && it->text != NULL && !strcmp(it->group, "provenance/input") && inputDiffers(rh, file, it->name, detail, size)) return TRUE;
+	}
+	h5GridSha256(rh, d);
+	hex(d, digest);
+	old = h5outReadAttrString(file, "provenance", "grid_sha256");
+	if (old == NULL || strcmp(old, digest) != 0) {
+		snprintf(detail, size, "the wavelength grid differs (grid_sha256: the file has %.12s, this run has %.12s)", old ? old : "(absent)", digest);
+		free(old);
+		return TRUE;
+	}
+	free(old);
+	return configDiffers(rh, file, ignore, detail, size);
+}
+/* ------- end ---------------------------- h5ProvenanceDiffers ---- */

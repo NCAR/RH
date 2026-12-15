@@ -68,7 +68,7 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		static const char *const name[COLUMNS_N_KEYS] = {"columns.snapshot", "columns.x_start", "columns.x_end", "columns.x_step",
 														 "columns.y_start", "columns.y_end", "columns.y_step", "columns.gravity",
 														 "columns.vturb_multiplier", "columns.warm_start", "columns.precision",
-														 "columns.write_populations", "columns.max_failures"};
+														 "columns.write_populations", "columns.max_failures", "columns.rerun"};
 
 		for (i = 0; i < COLUMNS_N_KEYS && strcmp(name[i], kd->key) != 0; i++) {
 		}
@@ -93,7 +93,8 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		case COLUMNS_KEY_WARM_START: tomlFmtBool(s->text, sizeof(s->text), co->warmStart); break;
 		case COLUMNS_KEY_PRECISION: tomlFmtString(s->text, sizeof(s->text), co->singlePrecision ? "single" : "double"); break;
 		case COLUMNS_KEY_WRITE_POPULATIONS: tomlFmtBool(s->text, sizeof(s->text), co->writePopulations); break;
-		default: tomlFmtInt(s->text, sizeof(s->text), co->maxFailures); break;
+		case COLUMNS_KEY_MAX_FAILURES: tomlFmtInt(s->text, sizeof(s->text), co->maxFailures); break;
+		default: tomlFmtBool(s->text, sizeof(s->text), co->rerun); break;
 		}
 	} else if (!strcmp(kd->key, "output.columns_file")) {
 		if (!rh->commandline.columns) s->present = FALSE;

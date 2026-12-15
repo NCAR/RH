@@ -272,6 +272,9 @@ typedef struct {
 	bool_t                 polarized, warm;
 	const char            *cubeName;
 	int                    nx, ny, total;
+	int                    nrun;    /* the columns to solve: all of them, or (re-run) those that did not converge */
+	int                   *order;   /* their positions in the snake, in order (nrun) */
+	int                    pass;    /* 0: the first run; n: the n-th re-run */
 	pthread_mutex_t        ioLock;  /* the HDF5 calls: the reads of the cube, the writes of the file */
 	pthread_mutex_t        logLock; /* the lines of the log */
 	atomic_int             stop;    /* rh_stop_request: what every state reads */
@@ -285,7 +288,7 @@ typedef struct {
 	RHState      *cs;
 	CubeColumn    col;
 	ColumnScratch sc;
-	int           first, count; /* the block: positions first .. first + count - 1 of the snake */
+	int           first, count; /* the block: positions first .. first + count - 1 of S->order */
 } Worker;
 
 /* the message on one line: runs of white space (the newlines of the messages of the solver) become one blank */
@@ -327,6 +330,7 @@ static void solveColumn(Worker *W, int cx, int cy, int previous, ColumnRecord *r
 	rec->status   = COLUMN_FAILED;
 	rec->niter    = -1;
 	rec->previous = previous;
+	rec->pass     = S->pass;
 	memset(&params, 0, sizeof params);
 	params.keepForWarm = (previous >= 0);
 
@@ -407,7 +411,7 @@ static void logColumn(Shared *S, int cx, int cy, const ColumnRecord *rec)
 
 	pthread_mutex_lock(&S->logLock);
 	done = atomic_fetch_add(&S->ndone, 1) + 1;
-	n += (size_t) snprintf(text + n, sizeof text - n, "Column %d of %d (x = %d, y = %d): %s", done, S->total, cubeIndexX(S->cube, cx), cubeIndexY(S->cube, cy),
+	n += (size_t) snprintf(text + n, sizeof text - n, "Column %d of %d (x = %d, y = %d): %s", done, S->nrun, cubeIndexX(S->cube, cx), cubeIndexY(S->cube, cy),
 						   statusText(rec->status));
 	if (rec->status == COLUMN_FAILED || rec->status == COLUMN_STOPPED || rec->niter >= 0)
 		n += (size_t) snprintf(text + n, sizeof text - n, ", %d iterations, last change %.3g, %.3g s", rec->niter, rec->lastChange, rec->seconds);
@@ -451,7 +455,7 @@ static void *runBlock(void *arg)
 			requestStop(S);
 			break;
 		}
-		snakeAt(S, p, &cx, &cy);
+		snakeAt(S, S->order[p], &cx, &cy);
 		solveColumn(W, cx, cy, S->warm ? previous : -1, &rec);
 		logColumn(S, cx, cy, &rec);
 		if (rec.status != COLUMN_CONVERGED) atomic_fetch_add(&S->nunconverged, 1);
@@ -530,7 +534,7 @@ rh_status rhRunColumns(RHState *rh, const GeometryProgram *gp)
 	S.rh   = rh;
 	S.gp   = gp;
 	S.co   = co;
-	S.warm = co->warmStart;
+	S.warm = co->warmStart && !co->rerun;
 	pthread_mutex_init(&S.ioLock, NULL);
 	pthread_mutex_init(&S.logLock, NULL);
 	atomic_init(&S.stop, RH_RUN);
@@ -581,22 +585,39 @@ rh_status rhRunColumns(RHState *rh, const GeometryProgram *gp)
 	if ((status = rhReadPopsRestart(rh)) != RH_OK) goto done;
 	if ((status = rhModelBuildEnd(rh)) != RH_OK) goto done;
 	rh->run.Nthreads = T;
-	if (T > S.total) {
-		Message(rh, "\n -- columns: run.threads = %d is more than the %d columns of the selection: using %d solvers\n", T, S.total, S.total);
-		T                = S.total;
-		rh->run.Nthreads = T;
-	}
-	Message(rh, "\n -- columns: %s, snapshot %d: %d x %d columns of %d depth points; %s%s; %d solver%s%s\n\n", in->atmos_input, S.ci->snapshot, S.nx, S.ny,
-			S.ci->nz, moving ? "moving" : "static", S.polarized ? ", polarized" : "", T, (T > 1) ? "s" : "", S.warm ? ", warm chain" : ", cold starts");
+	Message(rh, "\n -- columns: %s, snapshot %d: %d x %d columns of %d depth points; %s%s\n", in->atmos_input, S.ci->snapshot, S.nx, S.ny, S.ci->nz,
+			moving ? "moving" : "static", S.polarized ? ", polarized" : "");
 
-	/* --- The file and the solvers -- ---------------------------------- */
+	/* --- The file; the columns to solve: all of them, or (re-run) those that did not converge -- ------- */
 
 	base       = strrchr(in->atmos_input, '/');
 	S.cubeName = (base != NULL) ? base + 1 : in->atmos_input;
-	if ((status = columnsFileOpen(rh, path, S.ci, S.cubeName, cubeX(cube), cubeY(cube), co, S.polarized, &S.file)) != RH_OK) goto done;
-	if ((status = RH_CALLOC(rh, W, T)) != RH_OK) goto discard;
+	if (co->rerun) {
+		if ((status = columnsFileReopen(rh, path, S.ci, co, S.polarized, &S.file)) != RH_OK) goto done;
+		S.pass = columnsFilePass(S.file);
+		if (co->warmStart) Message(rh, " -- columns: columns.warm_start is ignored in a re-run: the columns start cold\n");
+	} else if ((status = columnsFileOpen(rh, path, S.ci, S.cubeName, cubeX(cube), cubeY(cube), co, S.polarized, &S.file)) != RH_OK) {
+		goto done;
+	}
+	if ((status = RH_MALLOC(rh, S.order, (size_t) S.total)) != RH_OK) goto discard;
+	for (k = 0; k < S.total; k++) {
+		int cx, cy;
+
+		snakeAt(&S, k, &cx, &cy);
+		if (!co->rerun || columnsFileStatus(S.file, cx, cy) != COLUMN_CONVERGED) S.order[S.nrun++] = k;
+	}
+	if (co->rerun)
+		Message(rh, " -- columns: re-run, pass %d of %s: %d of the %d columns did not converge%s\n", S.pass, path, S.nrun, S.total,
+				(S.nrun == 0) ? ": nothing to re-run" : "");
+	if (T > S.nrun) {
+		if (S.nrun > 0) Message(rh, " -- columns: run.threads = %d is more than the %d columns to solve: using %d solvers\n", T, S.nrun, S.nrun);
+		T                = S.nrun;
+		rh->run.Nthreads = (T > 0) ? T : 1;
+	}
+	Message(rh, " -- columns: %d solver%s%s\n\n", T, (T != 1) ? "s" : "", S.warm ? ", warm chain" : ", cold starts");
+	if ((status = RH_CALLOC(rh, W, (T > 0) ? T : 1)) != RH_OK) goto discard;
 	for (k = 0; k < T; k++) {
-		int base_ = S.total / T, rem = S.total % T;
+		int base_ = S.nrun / T, rem = S.nrun % T;
 
 		W[k].S     = &S;
 		W[k].count = base_ + (k < rem ? 1 : 0);
@@ -607,18 +628,31 @@ rh_status rhRunColumns(RHState *rh, const GeometryProgram *gp)
 
 	/* --- The columns: the file is flushed after each, so that a killed run leaves a readable columns.h5.tmp -- */
 
-	status = runWorkers(&S, W, T);
+	if (T > 0) status = runWorkers(&S, W, T);
 	if (status == RH_OK && atomic_load(&S.fileFailed)) status = Fail(rh, RH_E_DATA, ROUTINE, "Unable to write the columns file (see the message of the write)");
 	if (status != RH_OK) goto discard;
-	complete = (atomic_load(&S.ndone) == S.total && atomic_load(&S.nstopped) == 0);
-	if (!complete) {
-		if (atomic_load(&S.maxHit))
-			Warning(rh, ROUTINE, "columns.max_failures = %d columns have failed: the run stops, %d of the %d columns have not been run", co->maxFailures,
-					S.total - atomic_load(&S.ndone), S.total);
-		else
-			Warning(rh, ROUTINE, "Stopped on request: %d of the %d columns have not been run", S.total - atomic_load(&S.ndone), S.total);
+	if (co->rerun) {
+		/* (the columns of the file, not only those of this pass) */
+		complete = columnsFileAllRun(S.file);
+		if (!complete) {
+			if (atomic_load(&S.maxHit))
+				Warning(rh, ROUTINE, "columns.max_failures = %d columns have failed: the re-run stops, %d of the %d columns to solve have not been run", co->maxFailures,
+						S.nrun - atomic_load(&S.ndone), S.nrun);
+			else
+				Warning(rh, ROUTINE, "Stopped on request: %d of the %d columns to solve have not been run", S.nrun - atomic_load(&S.ndone), S.nrun);
+		}
+		if (columnsFileNotConverged(S.file) > 0) SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
+	} else {
+		complete = (atomic_load(&S.ndone) == S.total && atomic_load(&S.nstopped) == 0);
+		if (!complete) {
+			if (atomic_load(&S.maxHit))
+				Warning(rh, ROUTINE, "columns.max_failures = %d columns have failed: the run stops, %d of the %d columns have not been run", co->maxFailures,
+						S.total - atomic_load(&S.ndone), S.total);
+			else
+				Warning(rh, ROUTINE, "Stopped on request: %d of the %d columns have not been run", S.total - atomic_load(&S.ndone), S.total);
+		}
+		if (!complete || atomic_load(&S.nunconverged) > 0) SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	}
-	if (!complete || atomic_load(&S.nunconverged) > 0) SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	closing = columnsFileClose(rh, S.file, complete);
 	S.file  = NULL;
 	status  = closing;
@@ -633,6 +667,7 @@ done:
 		for (k = 0; k < T; k++) freeWorker(&W[k], gp);
 		free(W);
 	}
+	free(S.order);
 	cubeClose(cube);
 	pthread_mutex_destroy(&S.ioLock);
 	pthread_mutex_destroy(&S.logLock);
