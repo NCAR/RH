@@ -106,6 +106,13 @@ add_dependencies(test_options rh_version)
 rh_unit_test(test_parallel test_parallel.c)
 rh_unit_test(test_alloc test_alloc.c)
 rh_unit_test(test_entry test_entry.c)
+# A solve of a G solver that stops and goes on from its iteration state (Q-111): the FAL-C
+# column with Ca II, one thread, a few iterations of each of the three solvers
+rh_unit_test(test_solver_resume test_solver_resume.c)
+target_link_libraries(test_solver_resume PRIVATE rh_api)
+target_include_directories(test_solver_resume PRIVATE ${PROJECT_SOURCE_DIR}/src/api)
+target_compile_definitions(test_solver_resume PRIVATE RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+set_tests_properties(test_solver_resume PROPERTIES TIMEOUT 600)
 rh_unit_test(test_loghook test_loghook.c)
 rh_unit_test(test_solveinfo test_solveinfo.c)
 # ASan by default aborts on an allocation it cannot satisfy; the test needs

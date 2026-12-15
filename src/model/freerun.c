@@ -100,8 +100,10 @@ void releaseJRestart(RHState *rh)
 static void freeSolverLayout(RHState *rh)
 {
 	/* --- The layout of x and u (stateInit, setupVariables), kept from
-		   one solve to the next and freed with the solver (Q-68) -- */
+		   one solve to the next and freed with the solver (Q-68), and the
+		   iteration state of a solve that stopped (Q-111) -- --------- */
 
+	solverIterRelease(rh);
 	free(rh->solver->outer.blocks);
 	free(rh->solver->outer.blockStart);
 	free(rh->solver->outer.packBlock);

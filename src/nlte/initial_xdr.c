@@ -126,6 +126,7 @@ static rh_status freshSolve(RHState *rh, bool_t warm)
 		   atmosphere and the configured Stokes mode are not state and
 		   are made again anyway --                      -------------- */
 
+	solverIterRelease(rh); /* the state of a solve that stopped (Q-111) */
 	RH_TRY(restoreStokesMode(rh));
 	freeOpacityPool(rh);
 	threadSlots(rh);
@@ -631,11 +632,6 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];
 
-		/* --- Allocate memory for the rate equation matrix -- ---------- */
-
-		RH_TRY_GOTO(status, failed,
-					allocMatrixDouble(rh, SQ(atom->Nlevel), rh->atmos->Nspace, &atomState(rh, atom)->Gamma));
-
 		if (warm) {
 			warmPops(atomState(rh, atom)->n, atomState(rh, atom)->nstar, atomState(rh, atom)->b_warm,
 					 atomState(rh, atom)->ntotal, atom->Nlevel, rh->atmos->Nspace);
@@ -665,6 +661,11 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 			twoc   = 2.0 * CLIGHT / CUBE(NM_TO_M);
 			fourPI = 4.0 * PI;
 
+			/* --- The rate matrix lives here only: the solvers make their own
+				   for the length of a solve (Iterate, Q-111) -- ----------- */
+
+			RH_TRY_GOTO(status, failed,
+						allocMatrixDouble(rh, SQ(atom->Nlevel), rh->atmos->Nspace, &atomState(rh, atom)->Gamma));
 			initGammaAtom(rh, atom, 1);
 
 			/* --- Then add radiative contributions of active transitions --  */
@@ -713,6 +714,7 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 
 			RH_TRY_GOTO(status, failed,
 						statEquil(rh, atom, (rh->options->input.isum == -1) ? 0 : rh->options->input.isum));
+			freeMatrixClear(rh, (void ***) &atomState(rh, atom)->Gamma);
 			break;
 
 		case OLD_POPULATIONS:
@@ -742,11 +744,6 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 				moleculeState(rh, molecule)->nvstar[i][k] = moleculeState(rh, molecule)->n[k] *
 															moleculeState(rh, molecule)->pfv[i][k] / moleculeState(rh, molecule)->pf[k];
 		}
-		/* --- Allocate memory for the rate equation matrix -- ---------- */
-
-		RH_TRY_GOTO(status, failed,
-					allocMatrixDouble(rh, SQ(molecule->Nv), rh->atmos->Nspace, &moleculeState(rh, molecule)->Gamma));
-
 		if (warm) {
 			warmPops(moleculeState(rh, molecule)->nv, moleculeState(rh, molecule)->nvstar, moleculeState(rh, molecule)->b_warm,
 					 NULL, molecule->Nv, rh->atmos->Nspace);
