@@ -147,6 +147,21 @@ rh_status SortLambda(RHState *rh)
 	} else
 		rh->model->activemols = NULL;
 
+	/* --- A model with no wavelength has nothing to compute: no active
+		   atom or molecule with lines or continua, no wavelength table and no
+		   reference wavelength. The count of unique wavelengths below
+		   starts at 1, so that an empty list would be taken for one
+		   wavelength, whatever the array holds (B-93: the zero that
+		   Planck divided by) -- ------------------------------------- */
+
+	if (Nspectrum == 0) {
+		return Fail(rh, RH_E_INPUT, routineName,
+					"There is no wavelength to compute: no active atom or molecule with transitions, "
+					"no wavelength table (wavelengths.table_file) and no reference wavelength "
+					"(LAMBDA_REF = %g; none is 0 in 2-D and 3-D)",
+					rh->model->lambda_ref);
+	}
+
 	/* --- Fill the wavelength array --                  -------------- */
 
 	nspect                     = 0;

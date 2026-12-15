@@ -161,6 +161,20 @@ static void testReadValues(void)
 	expectError(readInput(rh), RH_E_INPUT, "setsolver", "readInput, SOLVER = FOO");
 	remove(path);
 
+	/* --- A LAMBDA_REF that is NaN passed the test for a value that is
+		   not positive, and a model with no other wavelength then had
+		   one at 0 (B-93) --                           -------------- */
+
+	strcpy(path, "test_config_XXXXXX");
+	if ((fp = tempFile(path, REQUIRED "LAMBDA_REF = nan\n")) == NULL) return;
+	fclose(fp);
+	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
+	CHECK(readInput(rh) == RH_E_INPUT && rh->error.message != NULL && strstr(rh->error.message, "LAMBDA_REF") != NULL,
+		  "readInput, LAMBDA_REF = nan: status or message wrong (\"%s\")",
+		  rh->error.message ? rh->error.message : "");
+	expectError(RH_E_INPUT, RH_E_INPUT, "readInput", "readInput, LAMBDA_REF = nan");
+	remove(path);
+
 	/* --- A commented-out line is not read --          -------------- */
 
 	strcpy(path, "test_config_XXXXXX");

@@ -14,6 +14,7 @@
 	   keywords against each other. The file is read by readInput
 	   (src/io/readkeywords.c, rh_io), which calls them -- ------- */
 
+#include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -633,12 +634,12 @@ rh_status optionsFinish(RHState *rh)
 
 	switch (rh->model->topology) {
 	case ONE_D_PLANE:
-		if (rh->options->input.lambda_ref <= 0.0)
+		if (!isfinite(rh->options->input.lambda_ref) || rh->options->input.lambda_ref <= 0.0) /* NaN too: a comparison would trap (B-93) */
 			return Fail(rh, RH_E_INPUT, routineName,
 						"Value of LAMBDA_REF should be larger than 0.0");
 		break;
 	default:
-		if (rh->options->input.lambda_ref < 0.0)
+		if (!isfinite(rh->options->input.lambda_ref) || rh->options->input.lambda_ref < 0.0)
 			return Fail(rh, RH_E_INPUT, routineName,
 						"Value of LAMBDA_REF should be larger than or equal 0.0");
 		break;

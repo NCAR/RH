@@ -95,6 +95,30 @@ static void check_errors(void)
 		  "SortLambda, missing wavelength table: not RH_E_DATA");
 	ClearError(rh);
 
+	/* --- No wavelength at all: no atoms or molecules, no table, no
+		   reference wavelength (2-D and 3-D allow LAMBDA_REF = 0). The
+		   list used to be taken for one wavelength, at 0, which Planck
+		   divided by (B-93) -- -------------------------------------- */
+
+	{
+		int    Natom = rh->model->Natom, Nmolecule = rh->model->Nmolecule;
+		double lambda_ref = rh->model->lambda_ref;
+
+		rh->options->input.wavetable_input[0] = '\0';
+		CHECK(rhReadModelFiles(rh) == RH_OK && rh->model->files.wave.N == 0, "empty wavelength table name: not read as no table");
+		rh->model->Natom      = 0;
+		rh->model->Nmolecule  = 0;
+		rh->model->lambda_ref = 0.0;
+		CHECK(SortLambda(rh) == RH_E_INPUT && Failed(rh) && rh->error.code == RH_E_INPUT &&
+				  !strcmp(rh->error.routine, "SortLambda") && strstr(rh->error.message, "There is no wavelength to compute") != NULL,
+			  "SortLambda, no wavelength: status %d, message \"%s\"", (int) rh->error.code,
+			  rh->error.message ? rh->error.message : "");
+		ClearError(rh);
+		rh->model->Natom      = Natom;
+		rh->model->Nmolecule  = Nmolecule;
+		rh->model->lambda_ref = lambda_ref;
+	}
+
 	/* --- Three wavelengths announced, one written --  ------------ */
 
 	fd = mkstemp(path);
