@@ -195,7 +195,7 @@ set(rh_physics background barklem broad chemequil cocollisions collision
   planck prdfold prdh prdrho profile rayleigh scatter solvene thomson
   vacuumtoair voigt wigner zeeman)
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
-set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
+set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
 set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options readonlysum rhstate setatmos sortlambda tables modelfiles)
 set(rh_io_srcs abundance getline pops_xdr
@@ -627,7 +627,8 @@ set(api_tests
   state_init_without_atmos state_solve_without_atmos state_solve_without_init
   state_synthesize_without_init state_second_solve state_warm_without_kept state_views
   state_itop_size state_stale_intensity state_failed_solve state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
-  interleaved threads warm log_stop shared_solvers stop_shared inversion jgas_thread_exit)
+  interleaved threads warm log_stop shared_solvers stop_shared inversion jgas_thread_exit
+  ckpt_anderson ckpt_newton ckpt_fixed ckpt_errlimit ckpt_crd ckpt_t2 ckpt_t4 ckpt_ring ckpt_reject ckpt_dropped ckpt_relative ckpt_per_block ckpt_bg ckpt_bg_newton ckpt_now ckpt_refuse ckpt_corrupt ckpt_identity)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
 foreach(t ${api_tests})
   add_test(NAME api_${t} COMMAND api_test ${t} ${PROJECT_SOURCE_DIR}

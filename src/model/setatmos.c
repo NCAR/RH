@@ -24,6 +24,7 @@
 #include "state.h"
 #include "species.h"
 #include "geometryprogram.h"
+#include "bgscatter.h"
 #include "atmosio.h"
 #include "setatmos.h"
 
@@ -319,6 +320,7 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 
 	switch (mode) {
 	case RH_INIT_COLD:
+	case RH_INIT_RESTORE:
 		break;
 	case RH_INIT_WARM:
 		if (!rh->solver->warm.captured)
@@ -349,6 +351,9 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 	if (mode == RH_INIT_COLD) {
 		RH_TRY(initSolution(rh));
 		RH_TRY(initScatter(rh));
+	} else if (mode == RH_INIT_RESTORE) {
+		RH_TRY(initSolution(rh));
+		bgScatterSetup(rh);
 	} else {
 		RH_TRY(initSolutionWarm(rh));
 	}

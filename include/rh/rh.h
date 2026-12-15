@@ -131,8 +131,12 @@ RH_API const char *rh_status_name(rh_status status);
 	   the iteration in flight (rh_solve_info.outcome is RH_OUTCOME_STOPPED,
 	   the call returns RH_OK); a stop now drops the sweep in flight and
 	   the call returns RH_E_STOPPED. Either way the populations are
-	   those of the last completed iteration and the solve cannot be
-	   resumed: rh_solver_init starts again.
+	   those of the last completed iteration. A solve that stopped is not
+	   continued by another rh_solver_solve (rh_solver_init starts again);
+	   to continue it, save it (rh_solver_save) and restore the checkpoint
+	   in a solver (rh_solver_restore). With a stop now the solver goes back
+	   to the last iteration boundary, so a checkpoint is the same after
+	   either stop.
 
    The env has also an atomic stop request, set and cleared by the
    client from any thread, and from a signal handler (the request is
@@ -402,7 +406,9 @@ typedef struct rh_solve_info {
 } rh_solve_info;
 
 /* Iterates the populations to the limit. Needs an atmosphere and rh_solver_init
-   since it was set (RH_E_STATE); one solve per init. Not converging in
+   (or rh_solver_restore) since it was set (RH_E_STATE); one solve per init,
+   except that the solve of a restored solver goes on from the checkpoint, with
+   n_max_iter the total as in the solve that saved it. Not converging in
    the iteration limit is RH_OK with outcome RH_OUTCOME_LIMIT. info
    may be NULL; it is filled also when the solve fails (outcome FAILED),
    and describes the last solve: RH_OUTCOME_NOT_RUN until there is one */
@@ -427,6 +433,56 @@ typedef struct rh_spectrum {
 	int           nspect, nrays;
 	const double *lambda, *I, *Q, *U, *V;
 } rh_spectrum;
+
+/* --- Checkpoint and restart (Q-93): the state of a solve that stopped
+	   (the outcome RH_OUTCOME_STOPPED, at a boundary or now), written to a
+	   client's function and read back into another solver of the same
+	   model and atmosphere, which then goes on with rh_solver_solve and
+	   gets, at the same thread count and on the same platform, bit for bit
+	   what a solve that did not stop gets.
+
+	   The blob is the library's own (magic RHCK, version, byte order, the
+	   sizes, the solver and its options that change what the iteration
+	   means, the thread count, and the identity of the wavelength grid
+	   and the atmosphere: its hash, and a digest of the velocities and
+	   the magnetic field); the library writes no file: the client's
+	   write_fn gets it in pieces and its read_fn delivers them again. The
+	   client adds what it knows of the run that the library does not
+	   (the options, the model files) around it.
+
+	   write_fn(user, buf, n) takes n bytes and returns 0, or non-zero to
+	   abort the save (RH_E_DATA, "the write callback failed"); read_fn(user,
+	   buf, n) delivers exactly n bytes and returns 0, or non-zero when it
+	   cannot (RH_E_DATA, "truncated"). They are called from the calling
+	   thread, in order.
+
+	   Only the solvers ANDERSON, NEWTON_KRYLOV and FIXED_POINT can be
+	   saved; NG, PRD_ANGLE_DEP = FULL and HYDROSTATIC are refused
+	   (RH_E_INPUT, saying which). -- ------------------------------ */
+
+typedef enum { RH_CHECKPOINT_EXACT = 0 /* the continuation is bit for bit that of the solve that did not stop */
+} rh_checkpoint_level;
+
+typedef int (*rh_write_fn)(void *user, const void *buf, size_t n);
+typedef int (*rh_read_fn)(void *user, void *buf, size_t n);
+
+/* Writes the checkpoint of the solve that stopped on this solver (RH_E_STATE
+   if there is none: no solve, a solve that converged, reached its limit or
+   failed, or the solver was initialised again since). The solver is not
+   changed; it can be saved again, or restored itself */
+RH_API RH_NODISCARD rh_status rh_solver_save(rh_solver *solver, rh_checkpoint_level level, rh_write_fn write_fn,
+											 void *user, rh_error *err);
+
+/* Replaces rh_solver_init: the solver needs an atmosphere (RH_E_STATE) and gets
+   the state of the checkpoint, so that rh_solver_solve goes on from it. The
+   atmosphere, the model and the options must be those of the saver:
+   the checks of the blob that the library can make (the identity above, the
+   solver, the sizes) refuse a blob of another run with RH_E_DATA, a blob that is
+   truncated, damaged or from another platform (byte order, sizeof(double))
+   too; a refused restore leaves the solver not initialised. A restore at a
+   thread count other than the saver's goes on with a warning to the log: the
+   continuation then agrees with the solve that did not stop only to rounding */
+RH_API RH_NODISCARD rh_status rh_solver_restore(rh_solver *solver, rh_read_fn read_fn, void *user, rh_error *err);
 
 /* The final formal solutions at the model's rays; needs rh_solver_init,
    not a solve (a spectrum of the starting state is allowed); may be repeated.

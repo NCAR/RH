@@ -322,13 +322,7 @@ static void runInfo(RHState *rh, Prov *P)
 
 void h5GridSha256(RHState *rh, uint8_t d[SCRATCH_HASH])
 {
-	SHA256_CTX c;
-	int        Nspect = rh->model->spectrum.Nspect;
-
-	sha256_init(&c);
-	sha256_update(&c, (const BYTE *) &Nspect, sizeof Nspect);
-	if (Nspect > 0) sha256_update(&c, (const BYTE *) rh->model->spectrum.lambda, (size_t) Nspect * sizeof(double));
-	sha256_final(&c, d);
+	rhGridSha256(rh, d); /* in the core since Q-112: a checkpoint carries it */
 }
 
 void h5HashHex(const uint8_t d[SCRATCH_HASH], char text[2 * SCRATCH_HASH + 1])

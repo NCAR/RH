@@ -17,6 +17,7 @@
 #include "inputs.h"
 #include "state.h"
 #include "spectrum.h"
+#include "geometryprogram.h"
 #include "background.h"
 #include "statistics.h"
 
@@ -54,6 +55,46 @@ static void atmosAsReadHash(RHState *rh)
 	sha256_final(&c, a->asread_sha256);
 }
 /* ------- end ---------------------------- atmosAsReadHash.c ----- */
+
+/* ------- begin -------------------------- rhGridSha256.c --------- */
+
+/* --- The hash of the wavelength grid (Nspect and the wavelengths in
+	   nm, vacuum), as grid_sha256 of the files has it (Q-100); the identity of the
+	   grid in a checkpoint (Q-112) -- ----------------------------- */
+
+void rhGridSha256(RHState *rh, unsigned char d[32])
+{
+	SHA256_CTX c;
+	int        Nspect = rh->model->spectrum.Nspect;
+
+	sha256_init(&c);
+	sha256_update(&c, (const BYTE *) &Nspect, sizeof Nspect);
+	if (Nspect > 0) sha256_update(&c, (const BYTE *) rh->model->spectrum.lambda, (size_t) Nspect * sizeof(double));
+	sha256_final(&c, d);
+}
+
+/* --- What asread_sha256 does not cover: the velocities (the geometry
+	   says where they are) and the magnetic field, as the atmosphere
+	   has them now -- ---------------------------------------------- */
+
+void rhAtmosFieldDigest(RHState *rh, unsigned char d[32])
+{
+	SHA256_CTX    c;
+	RHAtmos      *a    = rh->atmos;
+	const double *v[3] = {NULL, NULL, NULL};
+	int           n, Nv = 0;
+
+	sha256_init(&c);
+	sha256_update(&c, (const BYTE *) &a->moving, sizeof a->moving);
+	sha256_update(&c, (const BYTE *) &a->Stokes, sizeof a->Stokes);
+	if (rh->solver->gprog != NULL && rh->solver->gprog->velocities != NULL) Nv = rh->solver->gprog->velocities(rh, v);
+	for (n = 0; n < Nv; n++) hashDoubles(&c, v[n], a->Nspace);
+	hashDoubles(&c, a->B, a->Nspace);
+	hashDoubles(&c, a->gamma_B, a->Nspace);
+	hashDoubles(&c, a->chi_B, a->Nspace);
+	sha256_final(&c, d);
+}
+/* ------- end ---------------------------- rhGridSha256.c --------- */
 
 /* ------- begin -------------------------- atmosGridFlags.c -------- */
 

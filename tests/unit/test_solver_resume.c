@@ -166,6 +166,13 @@ static rh_atmos *newAtmos(const Column *c)
 /* --- The options of the FAL-C Ca II run of the api tests, in PRD with
 	   three sub-iterations, one thread, with the solver given -- ---- */
 
+/* --- The variant: the angle-dependent PRD with the linear formal solution iterates
+	   the background scattering at each wavelength (N-51: the memory that the
+	   snapshot holds); the default does not touch it -- ------------- */
+
+static const char *optAngle  = "averaged";
+static const char *optSource = "bezier3";
+
 static void options(rh_options **opt, const char *method)
 {
 	static const char *atoms[] = {"H_6", "C", "O", "Si", "Al", "CaII", "Fe", "He", "Mg", "N", "Na", "S"};
@@ -176,8 +183,8 @@ static void options(rh_options **opt, const char *method)
 
 	p += sprintf(p, "[run]\nthreads = 1\n[abundances]\nfile = \"%s/Atoms/abundance.input\"\n[angles]\nn_rays = 3\n", RH_SOURCE_DIR);
 	p += sprintf(p, "[data]\ndir = \"%s/Atoms\"\n[lines]\nvmicro_kms = 3.0\nvmacro_threshold_kms = 0.0\n[wavelengths]\nvacuum_to_air = false\n", RH_SOURCE_DIR);
-	p += sprintf(p, "[background.scattering]\nn_max_scatter = 2\n[formal_solution]\nsource = \"bezier3\"\n");
-	p += sprintf(p, "[prd]\nn_max_iter = 3\nangle_dependence = \"averaged\"\n[solver]\nn_max_iter = 25\niter_limit = 0.01\ni_sum = -1\nmethod = \"%s\"\n", method);
+	p += sprintf(p, "[background.scattering]\nn_max_scatter = 2\n[formal_solution]\nsource = \"%s\"\n", optSource);
+	p += sprintf(p, "[prd]\nn_max_iter = 3\nangle_dependence = \"%s\"\n[solver]\nn_max_iter = 25\niter_limit = 0.01\ni_sum = -1\nmethod = \"%s\"\n", optAngle, method);
 	p += sprintf(p, "[species]\natoms = [\n");
 	for (i = 0; i < sizeof atoms / sizeof *atoms; i++) {
 		p += sprintf(p, "  { file = \"%s/Atoms/%s.atom\"", RH_SOURCE_DIR, atoms[i]);
@@ -284,34 +291,12 @@ static void freeResult(Result *r)
 	free(r->J);
 }
 
-/* --- What a restore from the snapshot will do (layer 2): the state G
-	   reads that a dropped evaluation left half updated, back as it was
-	   at the last iteration boundary -- ------------------------- */
-
-static void putSnapshotBack(RHState *st)
-{
-	SolverIter         *it = &st->solver->outer.iter;
-	BgScatterState     *bg = &st->solver->bgscatter;
-	const IterSnapshot *s  = &it->snap;
-
-	CHECK(s->taken, "no snapshot was taken");
-	if (s->Nspect > 0) {
-		memcpy(bg->pending, s->pending, (size_t) s->Nspect);
-		memcpy(bg->linear, s->linear, (size_t) s->Nspect);
-		memcpy(bg->kappa, s->kappa, (size_t) s->Nspect * sizeof(float));
-	}
-	bg->Nlinear              = s->Nlinear;
-	st->solver->outer.Gcount = s->Gcount;
-	it->et                   = s->et;
-	if (it->kind == SOLVER_NEWTON_KRYLOV) it->newton.headDone = (s->phase == 1);
-}
-
 /* --- One solve of N_MAX_ITER = nmax: straight (nstop = 0), or stopped
 	   at the boundaries stop[0..nstop-1] and continued after each; with
 	   now, the stops are RH_STOP_NOW at the polls stop[] in sweeps, with
-	   the snapshot put back before each continuation (putBack) -- --- */
+	   as a stop at the boundary before it -- ----------------------- */
 
-static void run(const Column *col, const char *method, int nmax, const int *stop, int nstop, int now, int putBack, Result *r)
+static void run(const Column *col, const char *method, int nmax, const int *stop, int nstop, int now, Result *r)
 {
 	Case            c;
 	rh_error        e = {0};
@@ -358,7 +343,6 @@ static void run(const Column *col, const char *method, int nmax, const int *stop
 			CHECK(st->solver->outer.info.outcome == SOLVE_STOPPED, "%s: outcome %d, wanted STOPPED", method, (int) st->solver->outer.info.outcome);
 		}
 		CHECK(st->solver->outer.iter.active, "%s: the iteration state was not kept after the stop", method);
-		if (putBack) putSnapshotBack(st);
 	}
 	if (nstop > 0) {
 		rh_status sts;
@@ -396,36 +380,53 @@ int main(int argc, char **argv)
 		int         atB[2], atG[2];
 	} solver[] = {
 		{"anderson", 8, {3, 6}, {300, 1700}},
-		{"newton_krylov", 14, {2, 4}, {0, 0}},
+		{"newton_krylov", 14, {2, 4}, {300, 1100}},
 		{"fixed_point", 6, {2, 4}, {300, 1100}},
 	};
 	Column column;
-	int    n;
+	int    n, variant, controlDiffers = 0;
 
 	readColumn(&column);
-	for (n = 0; n < (int) (sizeof solver / sizeof *solver); n++) {
-		Result straight, split, dropped, noPut;
+	for (variant = 0; variant < 2; variant++) {
+		optAngle  = variant ? "approximate" : "averaged";
+		optSource = variant ? "linear" : "bezier3";
+		for (n = 0; n < (int) (sizeof solver / sizeof *solver); n++) {
+			Result straight, split, dropped;
+			char   what[96];
 
-		if (argc > 1 && strcmp(argv[1], solver[n].method)) continue; /* one solver, to debug */
+			if (argc > 1 && strcmp(argv[1], solver[n].method)) continue; /* one solver, to debug */
 
-		run(&column, solver[n].method, solver[n].nmax, NULL, 0, 0, 0, &straight);
-		run(&column, solver[n].method, solver[n].nmax, solver[n].atB, 2, 0, 0, &split);
-		compare(solver[n].method, "boundary stops", &split, &straight);
-		freeResult(&split);
-		if (solver[n].atG[0] > 0) {
-			run(&column, solver[n].method, solver[n].nmax, solver[n].atG, 2, 1, 1, &dropped);
-			compare(solver[n].method, "stops now with the snapshot put back", &dropped, &straight);
-
-			/* --- Without the snapshot put back: only reported -- ----- */
-
-			run(&column, solver[n].method, solver[n].nmax, solver[n].atG, 2, 1, 0, &noPut);
-			printf("%s: stops now without the snapshot put back: populations %s\n", solver[n].method,
-				   (!memcmp(noPut.n, straight.n, noPut.nn * sizeof(double)) && !memcmp(noPut.J, straight.J, noPut.nJ * sizeof(double))) ? "equal as well" : "differ");
+			run(&column, solver[n].method, solver[n].nmax, NULL, 0, 0, &straight);
+			run(&column, solver[n].method, solver[n].nmax, solver[n].atB, 2, 0, &split);
+			snprintf(what, sizeof what, "boundary stops (%s, %s)", optAngle, optSource);
+			compare(solver[n].method, what, &split, &straight);
+			freeResult(&split);
+			run(&column, solver[n].method, solver[n].nmax, solver[n].atG, 2, 1, &dropped);
+			snprintf(what, sizeof what, "stops now (%s, %s)", optAngle, optSource);
+			compare(solver[n].method, what, &dropped, &straight);
 			freeResult(&dropped);
-			freeResult(&noPut);
+
+			/* --- the negative control: without the rollback the stop now leaves the
+				   half-updated background-scattering memory, which changes the continuation
+				   where that memory is in use (the variant 1) and nowhere else -- ---- */
+
+			solverNoRollback = 1;
+			run(&column, solver[n].method, solver[n].nmax, solver[n].atG, 2, 1, &dropped);
+			solverNoRollback = 0;
+			{
+				int differs = !(dropped.nn == straight.nn && !memcmp(dropped.n, straight.n, dropped.nn * sizeof(double))) ||
+							  !(dropped.nJ == straight.nJ && !memcmp(dropped.J, straight.J, dropped.nJ * sizeof(double)));
+
+				fprintf(stderr, "test_solver_resume: %s (%s, %s) without the rollback: the continuation %s the straight run (niter %d, %d; Gcount %ld, %ld)\n", solver[n].method,
+						optAngle, optSource, differs ? "DIFFERS from" : "equals", dropped.niter, straight.niter, dropped.Gcount, straight.Gcount);
+				if (variant == 1) controlDiffers += differs;
+				if (variant == 0) CHECK(!differs, "%s: the default variant does not use the memory, yet the stop now differs", solver[n].method);
+			}
+			freeResult(&dropped);
+			freeResult(&straight);
 		}
-		freeResult(&straight);
 	}
+	if (argc <= 1) CHECK(controlDiffers > 0, "the negative control: no solver differs without the rollback in the variant that uses the background-scattering memory");
 	freeColumn(&column);
 	return check_summary("test_solver_resume");
 }

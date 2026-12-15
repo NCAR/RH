@@ -2,7 +2,7 @@
 
 Nothing outside this module imports ctypes. It holds the nine structs of the header (field by field; the layout is
 checked against the C compiler by tests/python/test_layout.py), the status codes and enumerations, the types of the two
-callbacks, the 23 prototypes, and the lookup of the shared library. The library is loaded on the first call of lib(),
+callbacks, the 25 prototypes, and the lookup of the shared library. The library is loaded on the first call of lib(),
 not on import, so that the structs can be used (and tested) without it.
 
 CDLL is used, never PyDLL: the GIL is released during a call, which the library's own threads need (their log
@@ -48,6 +48,10 @@ RH_START_COLD, RH_START_WARM = 0, 1
 
 LOG_FN = C.CFUNCTYPE(None, C.c_void_p, C.c_int, C.c_char_p, C.c_char_p)
 STOP_POLL = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_int)
+# int write(void *user, const void *buf, size_t n) and int read(void *user, void *buf, size_t n) of the checkpoint (Q-112):
+# declared for the prototypes, the bindings do not use them yet
+CK_WRITE_FN = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p, C.c_size_t)
+CK_READ_FN = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p, C.c_size_t)
 
 # --- The structs. Every descriptor starts with its size, which the constructor sets to sizeof ------------------------
 
@@ -176,18 +180,20 @@ def _prototypes(L):
     d("rh_solver_solve", C.c_int, vp, C.POINTER(SolveParams), C.POINTER(SolveInfo), pe)
     d("rh_solver_synthesize", C.c_int, vp, C.POINTER(SynthRequest), C.POINTER(Spectrum), pe)
     d("rh_solver_view", C.c_int, vp, C.c_int, C.c_int, C.POINTER(Array), pe)
+    d("rh_solver_save", C.c_int, vp, C.c_int, CK_WRITE_FN, vp, pe)
+    d("rh_solver_restore", C.c_int, vp, CK_READ_FN, vp, pe)
 
 
 FUNCTIONS = (
     "rh_status_name rh_env_create rh_env_release rh_env_request_stop rh_env_clear_stop rh_options_create "
     "rh_options_destroy rh_options_set rh_options_load_toml rh_tables_create_from_files rh_tables_release "
     "rh_model_create rh_model_release rh_model_info_get rh_atmos_create rh_atmos_destroy rh_solver_create "
-    "rh_solver_destroy rh_solver_set_atmos rh_solver_init rh_solver_solve rh_solver_synthesize rh_solver_view"
+    "rh_solver_destroy rh_solver_set_atmos rh_solver_init rh_solver_solve rh_solver_synthesize rh_solver_view rh_solver_save rh_solver_restore"
 ).split()
 
 
 def lib():
-    """The loaded library with the prototypes of its 23 functions set (loaded once, on first use)."""
+    """The loaded library with the prototypes of its 25 functions set (loaded once, on first use)."""
     global _lib
     if _lib is None:
         L = _open()

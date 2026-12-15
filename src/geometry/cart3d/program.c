@@ -39,6 +39,14 @@ static int rayHeader_3D(const RayOptions *ray, double value[2])
 	return 2;
 }
 
+static int velocities_3D(RHState *rh, const double *v[3])
+{
+	v[0] = rh->atmos->grid->vx;
+	v[1] = rh->atmos->grid->vy;
+	v[2] = rh->atmos->grid->vz;
+	return 3;
+}
+
 const GeometryProgram geometryProgram3D = {.name               = "3-D Cartesian",
 										   .topology           = THREE_D_PLANE,
 										   .ops                = &geometryOps3D,
@@ -53,6 +61,7 @@ const GeometryProgram geometryProgram3D = {.name               = "3-D Cartesian"
 										   .convert_scales     = NULL,
 										   .free_geometry      = freeGeometry_3D,
 										   .free_grid          = freeGrid_3D,
+										   .velocities         = velocities_3D,
 										   .ray_reads_boundary = FALSE,
 										   .ray_columns        = rayColumns_3D,
 										   .ray_file_name      = rayFileName_3D,
