@@ -79,6 +79,15 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 	workPhase(rh, WORK_ITERATE);
 	t_start = wallClock();
 
+	/* --- The rate matrices live for the length of the solve: made
+		   here for all four solvers, freed when it ends or stops (Q-111) -- */
+
+	if ((status = solverGammaAlloc(rh)) != RH_OK) {
+		solverGammaFree(rh);
+		solveInfoEnd(rh, status, 0, 0.0);
+		return status;
+	}
+
 	switch (rh->options->input.solver) {
 	case SOLVER_FIXED_POINT:
 		status = iterateFixedPoint(rh, NmaxIter, iterLimit);
@@ -93,6 +102,7 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 		status = iterateNg(rh, NmaxIter, iterLimit);
 		break;
 	}
+	solverGammaFree(rh);
 	rh->solver->outer.info.seconds = wallClock() - t_start;
 	if (status != RH_OK) return status;
 
@@ -294,12 +304,10 @@ cleanup:
 	solveInfoEnd(rh, status, measured, lastChange); /* a failure reports the last iteration that measured a change, and that change */
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];
-		freeMatrixClear(rh, (void ***) &atomState(rh, atom)->Gamma);
 		NgFreeClear(rh, &atomState(rh, atom)->Ng_n);
 	}
 	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
 		molecule = rh->model->activemols[nact];
-		freeMatrixClear(rh, (void ***) &moleculeState(rh, molecule)->Gamma);
 		NgFreeClear(rh, &moleculeState(rh, molecule)->Ng_nv);
 	}
 	return status;

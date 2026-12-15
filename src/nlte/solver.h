@@ -8,6 +8,8 @@
 #define __SOLVER_H__
 
 #include "inputs.h" /* enum solver_variables; needs rh.h first */
+#include "anderson.h"
+#include "newton.h"
 
 /* --- State vector x (populations, molecular populations, PRD rho, J)
 	   and the map G, see solver.c --                 -------------- */
@@ -79,6 +81,81 @@ void solveInfoEnd(RHState *rh, rh_status status, int niter, double lastChange);
 
 #define RES_HIST_MAX 11 /* residuals kept for the contraction estimate (N-3) */
 
+/* --- The stopping test of the Anderson and Newton-Krylov solvers
+	   (ERROR_LIMIT, solver.c errorTest*): it carries its target from one
+	   iteration to the next, so it is part of the iteration state -- */
+
+typedef struct {
+	double limit;    /* ERROR_LIMIT, 0: off */
+	double target;   /* residual at which the next estimate is made */
+	double residual; /* r and the estimate of the last one, -1: none */
+	double estimate;
+	int    Nestimate;
+	long   Geval;
+} ErrorTest;
+
+/* --- What G reads that is not in x, as it was at the last iteration
+	   boundary (Q-111): the background-scattering memory of
+	   rh->solver->bgscatter (per wavelength), the G count and the error
+	   test. A stop now (RH_STOP_NOW) drops an evaluation that has
+	   updated them part way; a continuation takes them back from here.
+	   Nothing reads it yet in this layer -- ------------------------ */
+
+typedef struct {
+	bool_t         taken;
+	int            phase; /* NEWTON_KRYLOV: 0 before the error test of the base point, 1 after it */
+	long           Gcount;
+	ErrorTest      et;
+	int            Nspect; /* length of the arrays, 0: the memory is not there */
+	unsigned char *pending, *linear;
+	float         *kappa;
+	long           Nlinear;
+} IterSnapshot;
+
+/* --- The iteration state of the three solvers of G (Q-111): what the
+	   loop of iterateAnderson, iterateNewton or iterateFixedPoint
+	   carries from one iteration to the next, kept in the solver (the
+	   locals of the functions were this) so that a solve that stopped can
+	   go on. Each solver has one loop: its prologue either makes the state
+	   for a fresh solve, or, if `active`, finds the state of a solve that
+	   stopped and continues it. A solve that ends (converged, limit,
+	   failed) frees it; one that stops (a boundary, or RH_E_STOPPED)
+	   keeps it. The scratch vectors are kept with it, as they are
+	   allocated once -- ---------------------------------------------- */
+
+typedef struct {
+	double        *gx, *gacc, *u, *gu, *un, *w, *gamma;
+	unsigned char *valid, *validg;
+	AndersonSolve *info;
+	Anderson      *a;        /* the ring of pairs, its counters and the trial flag */
+	bool_t         haveGacc; /* gacc is G of an accepted point: false before the first one (gacc is not written) */
+	long           Ndamped, Nguardplain, Ncarried, Ncarried_ok, Nbadtrial;
+} AndersonIter;
+
+typedef struct {
+	double        *gx, *u, *gu, *r, *d, *xt, *gt, *ut, *gut, *rt, *w;
+	unsigned char *valid, *validg, *validt, *validgt;
+	Gmres         *gm;
+	bool_t         haveBase; /* gx is G(x) at the base point */
+	bool_t         headDone; /* the loop is past the error test of this base point */
+	long           Neval, Nbase, Nkrylov, Nline, Nplain, Nguard, Nsteps, Nlost, Nrestore;
+	long           Ninvalid, NbadProbe; /* of the Jacobian probes */
+	double         rnorm_prev, eta;
+} NewtonIter;
+
+typedef struct {
+	bool_t       active; /* holds the state of a solve that stopped: the next solve of the same solver continues it */
+	int          kind;   /* enum solver_type of the solver it belongs to */
+	int          niter;  /* the iteration (Newton: the base point) the loop is at */
+	int          measured;
+	double       dpopsmax, lastChange;
+	double      *x; /* the point to evaluate next (Newton: the base point) */
+	ErrorTest    et;
+	IterSnapshot snap;
+	AndersonIter anderson;
+	NewtonIter   newton;
+} SolverIter;
+
 typedef struct {
 	StateBlock *blocks; /* the blocks of x, rebuilt by stateInit */
 	int         Nblocks;
@@ -102,6 +179,8 @@ typedef struct {
 	enum solver_variables varKind;
 
 	SolveInfo info; /* how the last Iterate ended (above) */
+
+	SolverIter iter; /* the iteration state of the G solvers (above) */
 } SolverState;
 
 #define SOLVER_STATE_INIT {.offJ = -1, .varKind = VARIABLES_LOG}
@@ -109,6 +188,14 @@ typedef struct {
 RH_NODISCARD rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit);
 RH_NODISCARD rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit);
 RH_NODISCARD rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit);
+void                   solverIterRelease(RHState *rh);
+
+/* --- The rate matrices of the active atoms and molecules live for the
+	   length of a solve (Iterate, all four solvers; the gcheck driver
+	   evaluates G without Iterate) -- ---------------------------- */
+
+RH_NODISCARD rh_status solverGammaAlloc(RHState *rh);
+void                   solverGammaFree(RHState *rh);
 
 /* --- Acceptance checks of G (gchecks.c), run by the gcheck programs */
 

@@ -237,6 +237,7 @@ static rh_status checkBuilt(RHState *rh, const char *routineName)
 static rh_status setAtmosEnter(RHState *rh, const RHSetAtmosParams *params)
 {
 	rh->solver->outer.info = (SolveInfo) {0}; /* NOT_RUN: rh_solve_info never reports the solve of an earlier atmosphere */
+	solverIterRelease(rh);                    /* the state of a solve that stopped is of the earlier atmosphere (Q-111) */
 	/* --- b is from the last completed solve: keepForWarm with a
 		   completed solve replaces it; keepForWarm without one (a retry
 		   after a failed set) keeps the old; no keepForWarm drops it -- */
@@ -377,6 +378,33 @@ rh_status rhSolve(RHState *rh, const RHSolveParams *params)
 	return RH_OK;
 }
 /* ------- end ---------------------------- rhSolve.c --------------- */
+
+/* ------- begin -------------------------- rhSolveContinue.c ------- */
+
+/* --- Goes on with a solve of a G solver that stopped (outcome
+	   STOPPED, a boundary or RH_E_STOPPED), from the iteration state it
+	   kept (solver.h SolverIter, Q-111). Internal: the public
+	   rh_solver_solve still refuses a second solve; this is what the
+	   test of the resumption, and later the restore of a checkpoint,
+	   call. Same arguments as rhSolve, the iteration limit is the total -- */
+
+rh_status rhSolveContinue(RHState *rh, const RHSolveParams *params)
+{
+	const char routineName[] = "rhSolveContinue";
+
+	ClearError(rh);
+	if (params == NULL) return Fail(rh, RH_E_INPUT, routineName, "No solve parameters (NULL)");
+	if (!rh->solver->atmosReady) return noAtmosphere(rh, routineName);
+	if (!rh->solver->initDone)
+		return Fail(rh, RH_E_STATE, routineName, "The solution is not initialized: rhInit has not succeeded since the last rhSetAtmos");
+	if (!rh->solver->solveDone || !rh->solver->outer.iter.active)
+		return Fail(rh, RH_E_STATE, routineName, "There is no stopped solve to continue: the last one ended, or rhInit or rhSetAtmos came after it");
+	rh->solver->solutionValid = FALSE;
+	RH_TRY(Iterate(rh, params->NmaxIter, params->iterLimit));
+	rh->solver->solutionValid = TRUE;
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhSolveContinue.c ------- */
 
 /* ------- begin -------------------------- rhSynthesize.c ---------- */
 

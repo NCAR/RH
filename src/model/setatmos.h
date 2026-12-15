@@ -131,6 +131,7 @@ typedef struct RHSolveParams {
 } RHSolveParams;
 
 RH_NODISCARD rh_status rhSolve(RHState *rh, const RHSolveParams *params);
+RH_NODISCARD rh_status rhSolveContinue(RHState *rh, const RHSolveParams *params); /* a solve that stopped (Q-111), internal */
 
 /* --- stokes_full: switch to the full Stokes equations for the final
 	   solutions if the atmosphere has a field (adjustStokesMode); the
