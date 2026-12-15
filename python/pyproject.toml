@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rh"
+version = "0.1.0"
+description = "Python bindings of the RH radiative transfer library (ctypes and numpy on librh)"
+requires-python = ">=3.10"
+dependencies = ["numpy"]
+
+# python/ also holds rhanalyze/, which is not part of this package
+[tool.setuptools]
+packages = ["rh"]
