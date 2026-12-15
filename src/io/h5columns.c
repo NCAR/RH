@@ -22,6 +22,17 @@
 #include "h5writers.h"
 #include "h5columns.h"
 
+/* Modification time of a file in ns; the member of struct stat is
+   st_mtimespec on macOS and st_mtim elsewhere (as in plane1d/twosolves.c). */
+static long long mtimeNs(const struct stat *st)
+{
+#if defined(__APPLE__)
+	return st->st_mtimespec.tv_sec * 1000000000LL + st->st_mtimespec.tv_nsec;
+#else
+	return st->st_mtim.tv_sec * 1000000000LL + st->st_mtim.tv_nsec;
+#endif
+}
+
 #define RADIANCE "W m^-2 Hz^-1 sr^-1"
 
 struct ColumnsFile {
@@ -341,8 +352,7 @@ rh_status columnsFileReopen(RHState *rh, const char *path, const CubeInfo *cube,
 	if (!havePub && !haveTmp)
 		return Fail(rh, RH_E_INPUT, routineName,
 					"columns.rerun = true, but there is no columns file to re-run: neither %s nor %s exists (run once without columns.rerun first)", path, tmp);
-	useTmp = haveTmp && (!havePub || tmpSt.st_mtim.tv_sec > pubSt.st_mtim.tv_sec ||
-						 (tmpSt.st_mtim.tv_sec == pubSt.st_mtim.tv_sec && tmpSt.st_mtim.tv_nsec > pubSt.st_mtim.tv_nsec));
+	useTmp = haveTmp && (!havePub || mtimeNs(&tmpSt) > mtimeNs(&pubSt));
 	if ((status = RH_CALLOC(rh, f, 1)) != RH_OK) return status;
 	snprintf(f->path, sizeof f->path, "%s", path);
 	f->nx      = nx;
