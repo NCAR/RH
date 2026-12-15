@@ -34,6 +34,14 @@ not current. Edit the schema, regenerate, paste.
 - **What `/provenance` reveals.** It records the configuration text, and the paths of the input files and the
   compiler flags of the build, as given in the configuration (they are the user's own): a file that is shared
   publicly may reveal directory names. An input that the configuration sets to `"none"` is recorded as `not used`.
+- **A converted file (Q-107).** `state.h5` (and `result.h5`) made by `rh --convert --to-state` from the files of a keyword run
+  carries the hashes of the inputs as they are at conversion time, which may differ from those of the old run, and says so:
+  `/provenance@converted_from = "keyword run"`, `/provenance@inputs_vouched = 0` (int), and the group `/provenance/converted`
+  with, for each legacy file read, `<role>` (SHA-256 of its bytes, or `unhashed:` and a hash of path and size above 256 MiB),
+  `<role>_path` (as given) and `<role>_size` (bytes; roles `J`, `J20`, `Jgas`, `pops_<ID>`, `pops_mol_<n>`, `radrate_<ID>`,
+  `molecules`, `spectrum`, `atmos`, `input`); `check_grid`, `check_atmosphere`, `check_byte_order`: `passed: ...` or
+  `failed, forced: ...`; and `forced` (int, 1 when `--force` went on after a failed check). A restart that reads such a file
+  prints a WARNING that its inputs are not vouched for.
 - **Dimensions, as netCDF has them.** Each dimension is a dimension scale at the root, attached to the datasets that
   use it. A dimension with natural values is the coordinate variable of that name, a scale that holds the values
   (netCDF-4 and xarray show it as a coordinate): `/lambda` (wavelength in vacuum, nm), and the space coordinates

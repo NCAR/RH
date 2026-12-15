@@ -47,6 +47,14 @@ RH_NODISCARD rh_status rhWriteResultH5(RHState *rh, H5Pending *pending);
    run writes the same bytes. */
 void h5WriteProvenance(RHState *rh, H5Out *out);
 
+/* A file made by rh --convert --to-state (Q-107): the legacy files it was made from (role: the attribute name; the path as
+   given, its size and SHA-256 under /provenance/converted), the checks made against the inputs and what they found
+   (check_<name>), and, at the end, the root marks converted_from = "keyword run", inputs_vouched = 0 and
+   /provenance/converted@forced. Call before the file is written; the items go into every file written after. */
+void h5ProvenanceConvertedFile(RHState *rh, const char *role, const char *path);
+void h5ProvenanceConvertedCheck(RHState *rh, const char *name, const char *outcome);
+void h5ProvenanceConverted(RHState *rh, bool_t forced);
+
 /* Whether the provenance of a file opened by h5outAppend (the columns file of a re-run, Q-89 part 4) differs from this run's;
    TRUE with the first difference in detail. H5PROV_ATMOSPHERE: the atmosphere (path and hash) only. H5PROV_REST: the other
    input files, the wavelength grid, and the configuration without the keys of `ignore` (a NULL-terminated list; an entry that ends in

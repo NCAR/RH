@@ -253,7 +253,7 @@ set(rh_io_write_srcs filestore scratchfile prdfilestore imufilestore jgasfile
   writecoll_xdr writedamp_xdr writeinput_xdr writemetal_xdr writemolec_xdr
   writeopac_xdr writespect_xdr writej writestats writepops_xdr writeradrate_xdr
   writeanalysis h5out h5provenance h5result h5snapshot h5state h5diag h5rays h5in
-  staterestart h5cube h5columns)
+  staterestart h5cube h5columns tostate)
 foreach(part read write)
   set(sources)
   foreach(name ${rh_io_${part}_srcs})
@@ -728,6 +728,8 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(toml_equivalence toml_equivalence --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(show_config show_config --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(convert convert --rh $<TARGET_FILE:rh_main>)
+  # rh --convert --to-state: the restart files of a keyword run to state.h5 (Q-107)
+  rh_add_e2e(convert_to_state convert_to_state --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(toml_errors toml_errors --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(data_tables data_tables --rh $<TARGET_FILE:rh_main>
              --build-dir ${PROJECT_BINARY_DIR})

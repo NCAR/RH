@@ -66,6 +66,7 @@
 #include "atmosinput.h"
 #include "modelbuild.h"
 #include "statsio.h"
+#include "tostate.h"
 
 /* ------- begin -------------------------- rhFinishStats.c -------- */
 
@@ -147,6 +148,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 {
 	bool_t    oneD = (gp->topology == ONE_D_PLANE);
 	rh_status status;
+	ToState   toState;
 
 	if (mode == RUN_MODE_GCHECK && !rh->options->toml && rh->options->input.solver != SOLVER_FIXED_POINT) {
 		/* (a TOML file has been checked in its own terms by the reader) */
@@ -159,7 +161,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		   is named, is checked before anything is read or computed
 		   (gcheck writes no output; B-119) -- ---------------------- */
 
-	if (mode != RUN_MODE_GCHECK) {
+	if (mode != RUN_MODE_GCHECK && mode != RUN_MODE_TOSTATE) {
 		RH_TRY(rhCheckOutputDir(rh));
 		RH_TRY(rhCheckStorageDir(rh));
 	}
@@ -221,12 +223,14 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 			   core's hook once the atmosphere is built, before the arrays of the
 			   species consume them -- --------------------------------- */
 
-		RHSetAtmosParams params = {.analyze = (mode == RUN_MODE_RUN), .beforeArrays = rhReadStatePopsRestart, .afterBuild = parseNonIce};
+		RHSetAtmosParams params = {.analyze = (mode == RUN_MODE_RUN || mode == RUN_MODE_TOSTATE), .beforeArrays = rhReadStatePopsRestart, .afterBuild = parseNonIce};
 
 		RH_TRY(oneD ? rhSetAtmos(rh, input, &params) : rhSetAtmosReader(rh, gp, ctx, &params));
 	}
-	RH_TRY(rhReadRestart(rh));        /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
-	RH_TRY(rhReadRadrateRestart(rh)); /* the radiative rates of a restart, which initScatter restores */
+	if (mode == RUN_MODE_TOSTATE) RH_TRY(rhToStateCheck(rh, &toState)); /* the files of the old run against the inputs (Q-107) */
+	RH_TRY(rhReadRestart(rh));                                          /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
+	RH_TRY(rhReadRadrateRestart(rh));                                   /* the radiative rates of a restart, which initScatter restores */
+	if (mode == RUN_MODE_TOSTATE) return rhToStateFinish(rh, &toState); /* state.h5, before initScatter rewrites J */
 	RH_TRY(rhInit(rh, RH_INIT_COLD));
 
 	stageTimer(rh, 1, STAGE_POLL, "Total initialize");
@@ -312,7 +316,7 @@ static const char *geometryName(enum Topology t, bool_t columns)
 static const char *modeName(enum RunMode m)
 {
 	return (m == RUN_MODE_GCHECK) ? "gcheck" : (m == RUN_MODE_RAY) ? "ray"
-																   : "run";
+																   : "run"; /* (--to-state is not a mode of --mode) */
 }
 
 /* --- The geometry and the mode of the one program: from the command
@@ -354,6 +358,17 @@ static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode, 
 			  modeName(cl->mode), file, modeName(run.mode));
 	*mode = (cl->modeGiven) ? cl->mode : (run.hasMode) ? run.mode
 													   : RUN_MODE_RUN;
+
+	/* --- --to-state (Q-107): the files of a keyword run to state.h5, a mode of its own; not with
+		   --mode or a TOML input -- -------------------------------- */
+
+	if (cl->toState) {
+		if (toml)
+			Error(rh, ERROR_LEVEL_2, "rh", "--to-state converts the files of a keyword run, but %s is a TOML configuration", file);
+		if (cl->modeGiven && cl->mode != RUN_MODE_RUN)
+			Error(rh, ERROR_LEVEL_2, "rh", "--to-state is a mode of its own: not with --mode=%s", modeName(cl->mode));
+		*mode = RUN_MODE_TOSTATE;
+	}
 
 	/* --- The geometry "columns" (Q-89): a TOML file, run mode only -- */
 
@@ -451,8 +466,8 @@ int rhProgramMainWith(int argc, char                                            
 	/* --- Read input data and initialize --             -------------- */
 
 	ExitOnError(rh, readInput(rh));
-	if (rh->commandline.showkeywords) {
-		/* the keyword table, the configuration or the conversion is printed */
+	if (rh->commandline.showkeywords && mode != RUN_MODE_TOSTATE) {
+		/* the keyword table, the configuration or the conversion is printed (--to-state goes on: the files) */
 		free(rh->solver->geometry);
 		free(rh->atmos->grid);
 		exit(EXIT_SUCCESS);
@@ -473,7 +488,7 @@ int rhProgramMainWith(int argc, char                                            
 	{
 		/* the exit status is that of the program: the flags of a run, and in
 		   ray mode 0 (solveray, which ray mode replaced, never set a flag) */
-		int status = (mode == RUN_MODE_RAY) ? EXIT_SUCCESS : ExitStatus(rh);
+		int status = (mode == RUN_MODE_RAY || mode == RUN_MODE_TOSTATE) ? EXIT_SUCCESS : ExitStatus(rh);
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 

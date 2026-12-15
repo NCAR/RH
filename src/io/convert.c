@@ -308,6 +308,16 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 		for (n = 0; n < rh->options->atoms.count; n++) any = any || rh->options->atoms.entry[n].initial == OLD_POPULATIONS;
 		for (n = 0; n < rh->options->molecules.count; n++) any = any || rh->options->molecules.entry[n].initial == OLD_POPULATIONS;
 		if (!any) return;
+		if (rh->commandline.toState) {
+			/* --- rh --convert --to-state (Q-107): the file the conversion writes from the files of the keyword run -- */
+
+			tomlFmtString(text, sizeof(text), rh->commandline.toStateFile);
+			emit(C, table, name, text);
+			note(C, "restart.state_file = %s is the state file that rh --convert --to-state writes from the XDR files the keyword run"
+					" restarts from (the J file %s and J20.out, the populations and radiative rates files of the atoms and molecules)",
+				 text, rh->options->input.JFile);
+			return;
+		}
 		emit(C, table, name, "\"state.h5\"");
 		note(C, "restart.state_file = \"state.h5\" stands for the XDR files the keyword run restarts from (the J file %s and J20.out, the"
 				" populations and radiative rates files of the atoms and molecules): a TOML run reads them from the state.h5 written by a"
@@ -330,7 +340,12 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 
 		FILE *fp = (rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX) ? fopen("Jgas.dat", "r") : NULL;
 
-		if (fp != NULL) {
+		if (fp != NULL && rh->commandline.toState) {
+			/* --- --to-state reads Jgas.dat into the state file: the restart takes it from there -- */
+
+			fclose(fp);
+			emit(C, table, name, "true");
+		} else if (fp != NULL) {
 			fclose(fp);
 			note(C, "Jgas.dat is in the working directory: a keyword-file run restarts Jgas from it with"
 					" PRD_ANGLE_DEP = PRD_ANGLE_APPROX; this configuration does not (restart.jgas, not written)");

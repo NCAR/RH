@@ -36,7 +36,9 @@ enum {
 	OPT_SHOW_CONFIG,
 	OPT_CONVERT,
 	OPT_GEOMETRY,
-	OPT_MODE
+	OPT_MODE,
+	OPT_TO_STATE,
+	OPT_FORCE
 };
 
 #define BASE_OPTIONS                                         \
@@ -71,6 +73,8 @@ static const struct option rhOptions[] = {
 	BASE_OPTIONS,
 	{"geometry", required_argument, NULL, OPT_GEOMETRY},
 	{"mode", required_argument, NULL, OPT_MODE},
+	{"to-state", optional_argument, NULL, OPT_TO_STATE},
+	{"force", no_argument, NULL, OPT_FORCE},
 	GCHECK_OPTIONS,
 	{NULL, 0, NULL, 0}};
 
@@ -126,8 +130,11 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 	rh->commandline.geometryGiven = FALSE;
 	rh->commandline.columns       = FALSE;
 	rh->commandline.modeGiven     = FALSE;
-	rh->commandline.gcheckOption  = NULL;
-	*logfileName                  = NULL;
+	rh->commandline.toState       = FALSE;
+	rh->commandline.toStateForce  = FALSE;
+	snprintf(rh->commandline.toStateFile, sizeof(rh->commandline.toStateFile), "%s", "converted_state.h5");
+	rh->commandline.gcheckOption = NULL;
+	*logfileName                 = NULL;
 
 	if (gcheck) {
 		gcheck->Nsteps   = 30;
@@ -222,6 +229,20 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			}
 			rh->commandline.modeGiven = TRUE;
 			break;
+		case OPT_TO_STATE:
+			rh->commandline.toState = TRUE;
+			if (optarg != NULL) {
+				if (optarg[0] == '\0' || strlen(optarg) >= sizeof(rh->commandline.toStateFile)) {
+					fprintf(stderr, "%s: argument of option '--to-state' empty or too long (at most %zu characters)\n",
+							argv[0], sizeof(rh->commandline.toStateFile) - 1);
+					return CL_USAGE;
+				}
+				snprintf(rh->commandline.toStateFile, sizeof(rh->commandline.toStateFile), "%s", optarg);
+			}
+			break;
+		case OPT_FORCE:
+			rh->commandline.toStateForce = TRUE;
+			break;
 		case OPT_STEPS:
 			gcheck->Nsteps = atoi(optarg);
 			goto gcheckGiven;
@@ -276,6 +297,14 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 		fprintf(stderr, "%s: --convert and --show-config cannot be used together\n", argv[0]);
 		return CL_USAGE;
 	}
+	if (rh->commandline.toState && !rh->commandline.convert) {
+		fprintf(stderr, "%s: --to-state belongs to --convert (rh --convert -i keyword.input --to-state[=FILE])\n", argv[0]);
+		return CL_USAGE;
+	}
+	if (rh->commandline.toStateForce && !rh->commandline.toState) {
+		fprintf(stderr, "%s: --force belongs to --to-state\n", argv[0]);
+		return CL_USAGE;
+	}
 	/* --- (the one program checks them once its mode is known) -- ---- */
 
 	if (table == OPTIONS_GCHECK) return checkGCheckOptions(gcheck);
@@ -304,7 +333,16 @@ static void showUsage(const char *programName, enum OptionTable table,
 			   "                         required for a keyword file; columns: a cube of columns,"
 			   " TOML only)\n"
 			   "      --mode=NAME        run (default), gcheck or ray (run.mode of a TOML"
-			   " file)\n",
+			   " file)\n"
+			   "      --to-state[=FILE]  with --convert of a keyword file: also read the restart"
+			   " files of\n"
+			   "                         the run (J.dat, populations, rates, ...) and write them"
+			   " to the state file\n"
+			   "                         FILE (default converted_state.h5; the TOML says"
+			   " restart.state_file = FILE)\n"
+			   "      --force            with --to-state: go on after a failed check of the files"
+			   " against the\n"
+			   "                         inputs (the state file records it)\n",
 			   programName);
 	else
 		printf("Usage: %s [OPTION]...\n"
