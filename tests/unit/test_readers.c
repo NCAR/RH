@@ -320,6 +320,122 @@ static void testBuildAtom(void)
 	remove(nan);
 }
 
+/* --- Lines and the overlying continuum (B-78): a line whose level is
+	   not one of the atom's levels is refused by the parser; the van der
+	   Waals and the quadratic Stark broadening look for the first level
+	   of a higher stage after the upper (lower) level, and buildAtom
+	   refuses a line for which there is none, where the damping used to
+	   read past the stages. Stages that are not monotone are fine when
+	   the overlying level is there (the CI-VI atom) -- ------------- */
+
+#define ATOM4(S0_, S1_, S2_, S3_, LINE_)                  \
+	"H\n4 1 0 0\n"                                        \
+	"     0.000   2.00 'H I 1S 2SE          ' " #S0_ "\n" \
+	" 82258.000   2.00 'H I 2P 2PO          ' " #S1_ "\n" \
+	" 90000.000   2.00 'H I 3S 2SE          ' " #S2_ "\n" \
+	"109678.764   1.00 'H II                ' " #S3_ "\n" LINE_ "\n"
+
+static rh_status buildPassive(const char *text, Atom *atom, ParsedAtom *pa)
+{
+	char path[] = "test_readers_XXXXXX";
+
+	writeFile(path, text);
+	if (parseAtomFile(rh, path, FALSE, pa) != RH_OK) {
+		remove(path);
+		return rh->error.code;
+	}
+	initAtom(atom);
+	atom->index = 0;
+	remove(path);
+	return buildAtom(rh, atom, pa);
+}
+
+static void testLineOverlying(void)
+{
+	static Atom    atom;
+	static Element hydrogen;
+	static double  T[1] = {6000.0}, vturb[1] = {0.0}, nHtot[1] = {1.0e20};
+	int            nopen = openFds();
+	ParsedAtom     pa;
+	char           text[1024];
+
+	hydrogen            = hydrogenElement();
+	rh->model->Nelem    = 1;
+	rh->model->elements = &hydrogen;
+	rh->atmos->Nspace   = 1;
+	rh->atmos->T        = T;
+	rh->atmos->vturb    = vturb;
+	rh->atmos->nHtot    = nHtot;
+
+#define VDW_LINE   "1 0 0.5 VOIGT 5 SYMM 2.0 4.0 UNSOLD 1.0 0.0 0.0 0.0 1e8 0.0"
+#define STARK_LINE "1 0 0.5 VOIGT 5 SYMM 2.0 4.0 PARAMTR 0.0 0.0 0.0 0.0 1e8 1.0"
+
+	/* --- A line level that is not one of the levels: the parser -- - */
+
+	snprintf(text, sizeof(text), ATOM4(0, 0, 0, 1, "4 0 0.5 VOIGT 5 SYMM 2.0 4.0 UNSOLD 0 0 0 0 1e8 0"));
+	{
+		char path[] = "test_readers_XXXXXX";
+		writeFile(path, text);
+		expectError(parseAtomFile(rh, path, FALSE, &pa), RH_E_DATA, "readAtom",
+					"level 4 or 0 is not one of the 4 levels", nopen, "line with level 4 of 4");
+		remove(path);
+		snprintf(text, sizeof(text), ATOM4(0, 0, 0, 1, "1 -1 0.5 VOIGT 5 SYMM 2.0 4.0 UNSOLD 0 0 0 0 1e8 0"));
+		strcpy(path, "test_readers_XXXXXX");
+		writeFile(path, text);
+		expectError(parseAtomFile(rh, path, FALSE, &pa), RH_E_DATA, "readAtom",
+					"level 1 or -1 is not one of the 4 levels", nopen, "line with level -1");
+		remove(path);
+	}
+
+	/* --- van der Waals: the upper level has stage 3, nothing above it -- */
+
+	snprintf(text, sizeof(text), ATOM4(1, 3, 1, 2, VDW_LINE));
+	expectError(buildPassive(text, &atom, &pa), RH_E_DATA, "buildAtom",
+				"van der Waals broadening needs a level of a higher ionization stage after the upper level 1 (stage 3)",
+				nopen, "van der Waals, no overlying continuum");
+	freeParsedAtom(rh, &pa);
+	freeAtom(rh, &atom);
+	freeAtomRest(&atom);
+
+	/* --- the same line with PARAMTR broadening does not use it, and the
+		   same line without the coefficients neither -- -------------- */
+
+	snprintf(text, sizeof(text), ATOM4(1, 3, 1, 2, "1 0 0.5 VOIGT 5 SYMM 2.0 4.0 PARAMTR 1.0 0.0 0.0 0.0 1e8 0.0"));
+	CHECK(buildPassive(text, &atom, &pa) == RH_OK, "PARAMTR line, stage 3: %s", rh->error.message ? rh->error.message : "");
+	freeParsedAtom(rh, &pa);
+	freeAtom(rh, &atom);
+	freeAtomRest(&atom);
+
+	/* --- Stark: the lower level has stage 3 -- --------------------- */
+
+	snprintf(text, sizeof(text), ATOM4(3, 1, 1, 2, STARK_LINE));
+	expectError(buildPassive(text, &atom, &pa), RH_E_DATA, "buildAtom",
+				"Cannot find overlying continuum for the Stark broadening: no level of a higher ionization stage follows the lower level 0 (stage 3)",
+				nopen, "Stark, no overlying continuum");
+	freeParsedAtom(rh, &pa);
+	freeAtom(rh, &atom);
+	freeAtomRest(&atom);
+
+	/* --- Stages that are not monotone, but with the overlying level
+		   there, are accepted, with both broadenings -- ------------- */
+
+	snprintf(text, sizeof(text), ATOM4(0, 1, 0, 1, "2 0 0.5 VOIGT 5 SYMM 2.0 4.0 UNSOLD 1.0 0.0 0.0 0.0 1e8 1.0"));
+	CHECK(buildPassive(text, &atom, &pa) == RH_OK, "non-monotone stages, overlying level present: %s",
+		  rh->error.message ? rh->error.message : "");
+	CHECK(overlyingContinuum(&atom, 2) == 3 && overlyingContinuum(&atom, 0) == 1 && overlyingContinuum(&atom, 3) == -1,
+		  "overlyingContinuum: %d %d %d", overlyingContinuum(&atom, 2), overlyingContinuum(&atom, 0),
+		  overlyingContinuum(&atom, 3));
+	freeParsedAtom(rh, &pa);
+	freeAtom(rh, &atom);
+	freeAtomRest(&atom);
+	ClearError(rh);
+
+	rh->model->Nelem    = 0;
+	rh->model->elements = NULL;
+	rh->atmos->Nspace   = 0;
+	rh->atmos->T = rh->atmos->vturb = rh->atmos->nHtot = NULL;
+}
+
 /* --- readAtomicModels from the lists, with the files the program
 	   parsed (rhReadSpecies): atoms.input that does not open, a model
 	   atom file that does not open (rule R: the failure is at the top of
@@ -1058,6 +1174,7 @@ int main(void)
 	writeFile(zeroList, "0\n");
 	testParseAtom();
 	testBuildAtom();
+	testLineOverlying();
 	testReadAtomicModels();
 	testParseMolecule();
 	testReadMolecularModels();

@@ -244,6 +244,29 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 			goto failed;
 		}
 
+		/* --- Damping looks for the overlying continuum of the upper
+			   level (van der Waals, when it is computed for this line)
+			   and of the lower level (quadratic Stark): a line whose
+			   level has none is refused here (B-78), as the damping
+			   would read past the stages -- ----------------------- */
+
+		if (((line->vdWaals == UNSOLD || line->vdWaals == BARKLEM) &&
+			 (line->cvdWaals[0] > 0.0 || line->cvdWaals[2] > 0.0)) &&
+			overlyingContinuum(atom, j) < 0) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Line %d -> %d in file %s: the van der Waals broadening needs a level of a higher "
+						  "ionization stage after the upper level %d (stage %d), and there is none",
+						  j, i, atom_file, j, atom->stage[j]);
+			goto failed;
+		}
+		if (line->cStark > 0.0 && overlyingContinuum(atom, i) < 0) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Line %d -> %d in file %s: Cannot find overlying continuum for the Stark broadening: "
+						  "no level of a higher ionization stage follows the lower level %d (stage %d)",
+						  j, i, atom_file, i, atom->stage[i]);
+			goto failed;
+		}
+
 		line->symmetric   = (strstr(pline->symm, "ASYMM")) ? FALSE : TRUE;
 		line->polarizable = FALSE;
 

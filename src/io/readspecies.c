@@ -478,6 +478,16 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 			result = Fail(rh, RH_E_DATA, routineName, "Invalid value for vd Waals string: %s", line->vdW);
 			goto failed;
 		}
+
+		/* --- The levels of the line must exist (the stages and
+			   energies are read at these indices) -- ------------------ */
+
+		if (line->i < 0 || line->i >= Nlevel || line->j < 0 || line->j >= Nlevel) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Line %d of file %s: level %d or %d is not one of the %d levels of the atom (0 to %d)",
+						  kr, atom_file, line->j, line->i, Nlevel, Nlevel - 1);
+			goto failed;
+		}
 	}
 	/* --- Go through the bound-free transitions --      -------------- */
 
