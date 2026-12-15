@@ -3,6 +3,7 @@
 
 usage: make_issues.py issues  [--dry-run]   create missing issues, link IDs in the log
        make_issues.py project [--dry-run]   create/fill the "RH modernization" Project
+       make_issues.py relations [--dry-run] [--all]   set parent/sub-issue and blocked-by links
 
 Needs the GitHub CLI (`gh`), logged in with the `repo` and `project` scopes.
 
@@ -20,6 +21,23 @@ step has the options 1 to 8 and Wishlist (F-* items, label "wishlist"
 instead of step-N; step 7, the library track, has the label "library"). gh cannot add options to an existing field: add a
 missing one in the web UI, and the command says when one is missing. Views (board, grouping) cannot be created from the CLI; set them
 up once in the web UI.
+
+relations: GitHub's issue relationships (parent / sub-issue, blocked by),
+taken from phrases in the log rows. Only explicit ID-to-ID dependencies count;
+"see X", "as in X", "split from X" and plain mentions do not. The rules
+(ROW = the row of the ID in question, X, Y other IDs with an issue):
+  blocked-by  "Needs X", "Needs X and Y", "Needs X, Y and Z"   ROW blocked by X, Y, Z
+              "After X" at a sentence start, also "After the ... (X)"  ROW blocked by X
+              "after X and before Y"                           ROW blocked by X, Y blocked by ROW
+  parent      a row text starting "X step N"                   X is the parent of ROW
+              "Part of X" at a sentence start or after "; "    X is the parent of ROW
+  uncertain   ", before X" (ROW would block X), "Builds on X", "After X to Y"
+              (a range) and "Errors that return, part N" (parent Q-51): listed,
+              never applied; judge by hand.
+A pair is dropped when either side has no issue, or when both issues are closed
+(unless --all). GitHub allows one parent per issue: the first rule wins. The
+existing relationships are read with `gh issue view --json parent,blockedBy`,
+so a rerun does nothing for links that exist. --dry-run prints the gh commands.
 """
 import json
 import os
@@ -226,6 +244,111 @@ def cmd_issues(dry):
     print(f"{len(rows)} IDs in the log, {len(have)} with issues")
 
 
+def issue_states():
+    """ID -> (number, open?) for every "[ID]" issue."""
+    out = {}
+    for it in gh("issue", "list", "-R", REPO, "--state", "all", "--limit", "1000",
+                 "--json", "number,title,state", json_out=True):
+        m = re.match(r"\[([BNPMTQFS]-\d+)\]", it["title"])
+        if m:
+            out[m.group(1)] = (it["number"], it["state"] == "OPEN")
+    return out
+
+
+_ID = r"[BNPMTQFS]-\d+"
+_LIST = rf"{_ID}(?:(?:,| and|, and) {_ID})*"
+
+
+def relation_candidates():
+    """Yield (kind, subject, object, phrase) with kind 'blocked', 'parent' or
+    'uncertain-blocks' / 'uncertain-parent'. blocked: subject is blocked by
+    object. parent: object is the parent of subject. See the module docstring."""
+    for row in parse_rows():
+        i = row["ID"]
+        text = plain(row.get("Issue") or row.get("Item") or "") + " | " + plain(
+            " | ".join(v for k, v in row.items() if k not in ("ID", "Issue", "Item", "Status", "_section", "_line")))
+        issue = plain(row.get("Issue") or row.get("Item") or "")
+
+        def ids(s):
+            return [x for x in re.findall(_ID, s) if x != i]
+        for m in re.finditer(rf"\bNeeds ({_LIST})", text):
+            for x in ids(m.group(1)):
+                yield "blocked", i, x, m.group(0)
+        for m in re.finditer(rf"(?:^|[.;|*] ?)After (?:the [^()|.]*\()?({_ID})( to {_ID})?", text):
+            kind = "uncertain-blocked-by" if m.group(2) else "blocked"   # a range: judge by hand
+            for x in ids(m.group(1)):
+                yield kind, i, x, m.group(0).lstrip(".;|* ")
+        for m in re.finditer(rf"\bBuilds on ({_ID})", text):
+            for x in ids(m.group(1)):
+                yield "uncertain-blocked-by", i, x, m.group(0)
+        for m in re.finditer(rf"\bafter ({_ID}) and before ({_ID})", text):
+            for x in ids(m.group(1)):
+                yield "blocked", i, x, m.group(0)
+            for x in ids(m.group(2)):
+                yield "blocked", x, i, m.group(0)
+        for m in re.finditer(rf", before ({_ID})(?=[ :.;,)`]|$)", text):
+            for x in ids(m.group(1)):
+                yield "uncertain-blocks", i, x, m.group(0).lstrip(", ")
+        m = re.match(rf"({_ID}) step \d+", issue)
+        if m and m.group(1) != i:
+            yield "parent", i, m.group(1), m.group(0)
+        for m in re.finditer(rf"(?:^|[.;|] )[Pp]art of ({_ID})", text):
+            for x in ids(m.group(1)):
+                yield "parent", i, x, m.group(0).lstrip(".;| ")
+        if re.match(r"Errors that return, part \d+", issue) and i != "Q-51":
+            yield "uncertain-parent", i, "Q-51", re.match(r"Errors that return, part \d+", issue).group(0)
+
+
+def cmd_relations(dry, include_closed):
+    st = issue_states()
+    seen, plan, parent_of = set(), [], {}
+    for kind, a, b, phrase in relation_candidates():
+        if (kind, a, b) in seen:
+            continue
+        seen.add((kind, a, b))
+        if a not in st or b not in st:
+            print(f"skip (no issue) {kind} {a} <- {b}: {phrase}")
+            continue
+        if not include_closed and not (st[a][1] or st[b][1]):
+            print(f"skip (both closed) {kind} {a} <- {b}: {phrase}")
+            continue
+        if kind.startswith("uncertain"):
+            print(f"uncertain, not applied: {kind[10:]} {a} / {b}: {phrase}")
+            continue
+        if kind == "parent":
+            if a in parent_of:
+                print(f"skip (second parent) {a} <- {b}: {phrase}")
+                continue
+            parent_of[a] = b
+        plan.append((kind, a, b, phrase))
+    done = 0
+    for kind, a, b, phrase in plan:
+        na, nb = st[a][0], st[b][0]
+        flag, label = (("--parent", f"#{na} [{a}] parent #{nb} [{b}]") if kind == "parent"
+                       else ("--add-blocked-by", f"#{na} [{a}] blocked by #{nb} [{b}]"))
+        args = ["issue", "edit", str(na), "-R", REPO, flag, str(nb)]
+        print(f"{label}   ({phrase})")
+        if dry:
+            print("  gh " + " ".join(args))
+            continue
+        view = gh("issue", "view", str(na), "-R", REPO, "--json", "parent,blockedBy", json_out=True)
+        if kind == "parent":
+            have = (view.get("parent") or {}).get("number")
+            exists = have == nb
+            if have not in (None, nb):
+                print(f"  has another parent #{have}: left alone")
+                continue
+        else:
+            exists = any(n["number"] == nb for n in view["blockedBy"]["nodes"])
+        if exists:
+            print("  exists")
+            continue
+        gh(*args)
+        done += 1
+        time.sleep(1)
+    print(f"{len(plan)} relationships proposed" + ("" if dry else f", {done} set"))
+
+
 def cmd_project(dry):
     """Fill the Project. With dry, read the board and print every change
     without making it; a missing project or field is assumed to be created
@@ -315,6 +438,9 @@ def cmd_project(dry):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in ("issues", "project"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("issues", "project", "relations"):
         sys.exit(__doc__)
-    {"issues": cmd_issues, "project": cmd_project}[sys.argv[1]]("--dry-run" in sys.argv)
+    if sys.argv[1] == "relations":
+        cmd_relations("--dry-run" in sys.argv, "--all" in sys.argv)
+    else:
+        {"issues": cmd_issues, "project": cmd_project}[sys.argv[1]]("--dry-run" in sys.argv)
