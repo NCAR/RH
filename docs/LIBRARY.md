@@ -1243,11 +1243,11 @@ read-only model, Q-86 (b) `set_atmos`, Q-87 (c) the public API, Q-88 (d) the
 env thread pool, Q-89 (g) the inversion-style driver and Q-90 (f) Python, in the order
 Q-85, Q-86, Q-87, Q-91, Q-88, Q-89, Q-90 (user, 2026-12-11), with
 Q-91 (re-entrant string functions) after Q-87, before Q-88 (user, 2026-12-11); then Q-93 (h) and
-Q-94 (i) as their own rows, Q-94 free to start in parallel. *Progress (2026-12-14):* Q-85 done (#874, #878, #882, #885); Q-94 done
+Q-94 (i) as their own rows, Q-94 free to start in parallel. *Progress (2026-12-15):* Q-85 done (#874, #878, #882, #885); Q-94 done
 (Q-97 to Q-102, #894 to #936); Q-86 done (#939: `rhSetAtmos`, `rhInit`
-cold and warm, `rhSolve`, `rhSynthesize`); Q-87 parts 1 and 2 done (#942,
+cold and warm, `rhSolve`, `rhSynthesize`); Q-87 done (#942,
 #945: the entry points in the core, `<rh/rh.h>` with SI descriptors and
-in-memory options), part 3 (`librh.so`) next; Q-91 done (#946). Q-88 shrunk to atomic reference counts, an atomic stop flag and owned Jgas buffers; the persistent pool is wishlist item F-20 (user, 2026-12-14). Q-92 (block-ordered
+in-memory options; #951: `librh.so`); Q-91 done (#946); Q-103 done (#956). Q-88 shrunk to atomic reference counts, an atomic stop flag and owned Jgas buffers; the persistent pool is wishlist item F-20 (user, 2026-12-14). *Q-88 done (#961).* *Q-89 done (#962, #963, #964, #965).* As built: the column mode is a geometry (`run.geometry = "columns"`, user 2026-12-14), not a run mode: part 1 the cube reader, the loop and `columns.h5` (f4 by default, `columns.precision = "double"` for f8); part 2 T solvers of one thread each on one model, static snake/blocks assignment, an optional warm chain (`columns.warm_start`, off by default; configurable chains are wishlist F-21), a shared stop; part 3 the inversion-style API test; part 4 `columns.rerun` with a whitelist of solver keys and resume from `.tmp`. Next: Q-90. Q-92 (block-ordered
 reductions) dropped (user, 2026-12-10, §3.11). Python via
 ctypes; `synthesize` at any mu as the slow ray-state version; out-of-memory
 returns `RH_E_NOMEM` for the large allocations and still aborts for the small ones (Q-103, user 2026-12-13/14, scope: the large sites).
