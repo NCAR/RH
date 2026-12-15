@@ -304,6 +304,11 @@ static const char *topologyName(enum Topology t)
 																  : "plane_1d";
 }
 
+static const char *geometryName(enum Topology t, bool_t columns)
+{
+	return columns ? "columns" : topologyName(t);
+}
+
 static const char *modeName(enum RunMode m)
 {
 	return (m == RUN_MODE_GCHECK) ? "gcheck" : (m == RUN_MODE_RAY) ? "ray"
@@ -316,7 +321,7 @@ static const char *modeName(enum RunMode m)
 	   readInput. Both given and different, or neither where it is
 	   needed, is an error that names the settings -- --------------- */
 
-static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode)
+static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode, bool_t *columns)
 {
 	const CommandLine *cl   = &rh->commandline;
 	const char        *file = cl->keyword_input;
@@ -326,25 +331,38 @@ static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode)
 	memset(&run, 0, sizeof(run));
 	if (toml) ExitOnError(rh, readRunTable(rh, file, &run));
 
-	if (cl->geometryGiven && run.hasGeometry && cl->geometry != run.geometry)
+	if (cl->geometryGiven && run.hasGeometry && (cl->geometry != run.geometry || cl->columns != run.columns))
 		Error(rh, ERROR_LEVEL_2, "rh", "--geometry=%s, but %s has run.geometry = \"%s\": give one of them",
-			  topologyName(cl->geometry), file, topologyName(run.geometry));
-	if (cl->geometryGiven)
+			  geometryName(cl->geometry, cl->columns), file, geometryName(run.geometry, run.columns));
+	*columns = FALSE;
+	if (cl->geometryGiven) {
 		*topology = cl->geometry;
-	else if (run.hasGeometry)
+		*columns  = cl->columns;
+	} else if (run.hasGeometry) {
 		*topology = run.geometry;
-	else if (toml)
+		*columns  = run.columns;
+	} else if (toml) {
 		Error(rh, ERROR_LEVEL_2, "rh", "run.geometry is required (or --geometry): %s has none", file);
-	else
+	} else {
 		Error(rh, ERROR_LEVEL_2, "rh",
 			  "legacy keyword files need --geometry (plane_1d, plane_2d or plane_3d): %s is a keyword file",
 			  file);
+	}
 
 	if (cl->modeGiven && run.hasMode && cl->mode != run.mode)
 		Error(rh, ERROR_LEVEL_2, "rh", "--mode=%s, but %s has run.mode = \"%s\": give one of them",
 			  modeName(cl->mode), file, modeName(run.mode));
 	*mode = (cl->modeGiven) ? cl->mode : (run.hasMode) ? run.mode
 													   : RUN_MODE_RUN;
+
+	/* --- The geometry "columns" (Q-89): a TOML file, run mode only -- */
+
+	if (*columns && !toml)
+		Error(rh, ERROR_LEVEL_2, "rh", "the geometry \"columns\" reads a TOML configuration: %s is a keyword file", file);
+	if (*columns && *mode != RUN_MODE_RUN)
+		Error(rh, ERROR_LEVEL_2, "rh", "the geometry \"columns\" has run mode \"run\" only: the mode is \"%s\" (gcheck and ray are not"
+									   " available for a cube)",
+			  modeName(*mode));
 
 	/* --- The gcheck options belong to gcheck mode -- ---------------- */
 
@@ -392,6 +410,7 @@ int rhProgramMainWith(int argc, char                                            
 	GCheckOptions          opt;
 	enum Topology          topology = ONE_D_PLANE; /* settled below */
 	enum RunMode           mode     = RUN_MODE_RUN;
+	bool_t                 columns  = FALSE;
 	const char            *logfileName;
 	const double           startWall = wallClock();
 
@@ -400,7 +419,7 @@ int rhProgramMainWith(int argc, char                                            
 
 	exitUnlessRun(parseCommandLine(rh, argc, argv, OPTIONS_RH, &opt, &logfileName),
 				  argv, OPTIONS_RH, STATUS_RUN);
-	settleRun(rh, &topology, &mode);
+	settleRun(rh, &topology, &mode, &columns);
 	if (mode == RUN_MODE_GCHECK && checkGCheckOptions(&opt) != CL_RUN) exit(RH_EXIT_FATAL);
 	{
 		CommandLine cl = rh->commandline;
@@ -410,6 +429,7 @@ int rhProgramMainWith(int argc, char                                            
 		rhIoWriteInstallHooks(rh);
 		rh->commandline         = cl;
 		rh->commandline.mode    = mode;
+		rh->commandline.columns = columns;
 		rh->commandline.program = argv[0];
 		rh->stats.startWall     = startWall;
 	}
@@ -444,7 +464,10 @@ int rhProgramMainWith(int argc, char                                            
 
 	if (mode == RUN_MODE_RUN) installSignals();
 
-	ExitOnError(rh, rhRunProgram(rh, gp, mode, &opt));
+	if (columns)
+		ExitOnError(rh, rhRunColumns(rh, gp)); /* a cube of columns (Q-89): run mode, TOML only (settleRun) */
+	else
+		ExitOnError(rh, rhRunProgram(rh, gp, mode, &opt));
 	if (after != NULL && mode == RUN_MODE_RUN) ExitOnError(rh, after(rh, gp, arg));
 
 	{

@@ -69,6 +69,14 @@ static rh_stop_request stopPoll(void *data, rh_stop_point where)
 }
 /* ------- end ---------------------------- stopPoll.c -------------- */
 
+/* ------- begin -------------------------- rhStopPending.c -------- */
+
+bool_t rhStopPending(RHState *rh)
+{
+	return rhStopSignal != 0 || (rh->options->stopFile[0] != '\0' && access(rh->options->stopFile, F_OK) == 0);
+}
+/* ------- end ---------------------------- rhStopPending.c -------- */
+
 /* ------- begin -------------------------- installStop.c ----------- */
 
 void installStop(RHState *rh)

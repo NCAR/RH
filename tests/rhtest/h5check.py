@@ -47,7 +47,7 @@ def check_file(path):
                         if h5py is not None:
                             with h5py.File(path, "r") as f:
                                 ref = f[where][()]
-                            if not np.array_equal(np.ma.getdata(data), ref):
+                            if not np.array_equal(np.ma.getdata(data), ref, equal_nan=ref.dtype.kind == "f"):  # (NaN: columns.h5)
                                 problems.append("netCDF4: %s: the values differ from the HDF5 ones" % where)
         except Exception as e:                                      # noqa: BLE001 - any failure is the report
             problems.append("netCDF4 cannot read %s: %s: %s" % (path, type(e).__name__, e))

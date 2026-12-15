@@ -242,6 +242,16 @@ extern volatile sig_atomic_t rhStopSignal;
 void installStop(RHState *rh);
 void installSignals(void);
 
+/* Whether a stop has been asked for: a signal was received or the stop file is there (what the poll of installStop
+   looks at, for a loop that has no iteration of its own to ask at: the columns of rhRunColumns) */
+bool_t rhStopPending(RHState *rh);
+
+/* --- columns.c (Q-89): the geometry "columns", run mode: the columns of an RH 1.5D cube, each as a plane_1d
+	   atmosphere (the model built by rh, which has read the input), the spectra in columns.h5. Returns the status
+	   of the run (the failure of a column is not one) -- ------------------------------------------- */
+
+RH_NODISCARD rh_status rhRunColumns(RHState *rh, const struct GeometryProgram *gp);
+
 /* --- fpehandler.c: floating-point exception traps (FE_INVALID,
 	   FE_DIVBYZERO, FE_OVERFLOW) and a handler for the SIGFPE they raise
 	   that prints a backtrace; called by the programs, which own the

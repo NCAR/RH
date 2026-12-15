@@ -338,6 +338,58 @@ ray file by value.
 | `rays@geometry` | (scalar) | str | - | geometry: plane_1d, plane_2d, plane_3d | always | - | HDF5 only |
 <!-- schema:rays:end -->
 
+## columns.h5
+
+`columns.h5` (`[output] columns_file`) is the one output file of the geometry `columns` (Q-89 part 1; `run.geometry = "columns"`,
+`docs/CONFIG.md` `[columns]`): the emergent intensity of every selected column of a cube of atmospheres, and what became of
+each. It replaces `result.h5`, `state.h5`, `diagnostics.h5` and `rays.h5`, which a columns run does not write. The
+dimensions are `x` and `y` (the selected columns, in the order of the cube; `x_index` and `y_index` are their indices in the
+cube), `lambda` (the wavelength grid of the model, the same for every column) and `ray` (the quadrature directions, the
+same for every column). `I` (and `Q`, `U`, `V` with polarization) has the shape `(x, y, lambda, ray)`, `f4` by default
+and `f8` with `columns.precision = "double"` (the root attribute `precision`); it is chunked by one column (one write per
+column). The columns are solved one after the other in snake order (`x` outer; `y` forward for an even row of the selection and
+backward for an odd one); the file is written as `columns.h5.tmp`, flushed after every column, and renamed when the run ends or
+stops, so that a run that is killed leaves a `.tmp` file that holds the columns done so far (their `status` is not 0) and a
+run that stops on request or at `columns.max_failures` leaves a published file with `complete = 0`. A column that has not been
+run, has failed or was stopped is NaN in `I`; `columns/status` says which (0 not run, 1 converged, 2 iteration limit, 3 failed,
+4 stopped), `error_code` is the `rh_status` of a failed column and `message` its one-line text. The units are those of
+`result.h5`; `/provenance` is as in the other files. There is no XDR counterpart (columns need a TOML file).
+
+<!-- schema:columns:begin -->
+| key | dimensions | type | units | long name | written | XDR file and field | side |
+|---|---|---|---|---|---|---|---|
+| `columns@rh_file` | (scalar) | str | - | kind of file: columns | always | - | HDF5 only |
+| `columns@rh_schema` | (scalar) | str | - | schema version, major.minor | always | - | HDF5 only |
+| `columns@rh_version` | (scalar) | str | - | RH_GIT_DESCRIBE of the build that wrote the file | always | - | HDF5 only |
+| `columns@geometry` | (scalar) | str | - | geometry: columns | always | - | HDF5 only |
+| `columns@cube` | (scalar) | str | - | name of the atmosphere cube (as configured) | always | - | HDF5 only |
+| `columns@snapshot` | (scalar) | i4 | 1 | index of the snapshot of the cube (columns.snapshot) | always | - | HDF5 only |
+| `columns@snapshot_number` | (scalar) | i4 | 1 | number of the snapshot (the cube's snapshot_number; the index if it has none) | always | - | HDF5 only |
+| `columns@nx_cube` | (scalar) | i4 | 1 | size of the cube in x | always | - | HDF5 only |
+| `columns@ny_cube` | (scalar) | i4 | 1 | size of the cube in y | always | - | HDF5 only |
+| `columns@precision` | (scalar) | str | - | precision of the arrays I, Q, U, V: single or double | always | - | HDF5 only |
+| `columns@gravity_log10_cgs` | (scalar) | f8 | 1 | log10 of the surface gravity in cm s^-2 (columns.gravity) | always | - | HDF5 only |
+| `columns@complete` | (scalar) | b | - | 1 when every selected column was visited (a stop leaves 0) | always | - | HDF5 only |
+| `columns/lambda` | lambda | f8 | nm | wavelength in vacuum | always | - | HDF5 only |
+| `columns/lambda_air` | lambda | f8 | nm | wavelength in air | `vacuum_to_air` | - | HDF5 only |
+| `columns/x` | x | f8 | m | x coordinate of the selected columns (from the cube) | always | - | HDF5 only |
+| `columns/y` | y | f8 | m | y coordinate of the selected columns (from the cube) | always | - | HDF5 only |
+| `columns/x_index` | x | i4 | 1 | index of the column in the x dimension of the cube | always | - | HDF5 only |
+| `columns/y_index` | y | i4 | 1 | index of the column in the y dimension of the cube | always | - | HDF5 only |
+| `columns/rays/mu_z` | ray | f8 | 1 | direction cosine along z (towards the observer) | always | - | HDF5 only |
+| `columns/rays/wmu` | ray | f8 | 1 | angle quadrature weight | always | - | HDF5 only |
+| `columns/I` | x, y, lambda, ray | f4/f8 | W m^-2 Hz^-1 sr^-1 | emergent intensity (NaN: column failed, stopped or not run) | always | - | HDF5 only |
+| `columns/Q` | x, y, lambda, ray | f4/f8 | W m^-2 Hz^-1 sr^-1 | Stokes Q | `polarization.mode` other than none | - | HDF5 only |
+| `columns/U` | x, y, lambda, ray | f4/f8 | W m^-2 Hz^-1 sr^-1 | Stokes U | `polarization.mode` other than none | - | HDF5 only |
+| `columns/V` | x, y, lambda, ray | f4/f8 | W m^-2 Hz^-1 sr^-1 | Stokes V | `polarization.mode` other than none | - | HDF5 only |
+| `columns/columns/status` | x, y | i4 | 1 | 0 not run, 1 converged, 2 iteration limit, 3 failed, 4 stopped | always | - | HDF5 only |
+| `columns/columns/error_code` | x, y | i4 | 1 | rh_status of a failed column (0: none) | always | - | HDF5 only |
+| `columns/columns/niter` | x, y | i4 | 1 | iterations of the solve (-1: none) | always | - | HDF5 only |
+| `columns/columns/last_change` | x, y | f8 | 1 | largest relative change of the populations in the last iteration | always | - | HDF5 only |
+| `columns/columns/seconds` | x, y | f8 | s | wall time of the column | always | - | HDF5 only |
+| `columns/columns/message` | x, y, strlen_256 | str | - | message of a failed or stopped column (one line, 255 characters at most, characters along strlen_256) | always | - | HDF5 only |
+<!-- schema:columns:end -->
+
 ## Reading the files from Python
 
 `rhanalyze.rhout(rhdir='.', format='auto')` (`python/rhanalyze`, Python 3.10 or later, numpy; h5py for the HDF5 files)

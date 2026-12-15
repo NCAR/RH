@@ -94,7 +94,8 @@ typedef struct {
 	const char   *file;
 	toml_result_t res;
 	unsigned      geom;
-	int           method; /* MET_ */
+	bool_t        columns; /* run.geometry = "columns" (Q-89): plane_1d for each column of a cube */
+	int           method;  /* MET_ */
 	const char   *methodName;
 
 	const toml_datum_t **val;         /* per key of tomlKeys: where it is in the document */
@@ -1108,7 +1109,7 @@ static void checkSolver(Doc *D)
 
 /* ------- begin -------------------------- checkRunTable ----------- */
 
-static const char *const runGeometryNames[] = {"plane_1d", "plane_2d", "plane_3d", NULL};
+static const char *const runGeometryNames[] = {"plane_1d", "plane_2d", "plane_3d", "columns", NULL};
 static const char *const runModeNames[]     = {"run", "gcheck", "ray", NULL};
 
 /* The values of run.geometry and run.mode: names of the schema (rh settles
@@ -1218,6 +1219,95 @@ static void checkRay(Doc *D)
 }
 /* ------- end ---------------------------- checkRay ---------------- */
 
+/* ------- begin -------------------------- checkColumns -------------- */
+
+/* The geometry "columns" (Q-89): [columns] and output.columns_file belong to it and to nothing else; its
+   values; what it does not do in part 1 (the stores and the analysis files are in memory and off, the field
+   and the boundary radiation are the cube's) is refused, naming the key -- --------------------- */
+
+static void checkColumns(Doc *D)
+{
+	const toml_datum_t *d;
+	int                 n;
+
+	if (!D->columns) {
+		for (n = 0; n < tomlNkeys; n++)
+			if (D->val[n] != NULL && (!strncmp(tomlKeys[n].key, "columns.", 8) || !strcmp(tomlKeys[n].key, "output.columns_file")))
+				problem(D, D->val[n], "%s is for the geometry \"columns\" only (run.geometry = \"columns\"; this run is %s)",
+						tomlKeys[n].key, geomName(D->geom));
+		return;
+	}
+	if (D->rh->commandline.mode != RUN_MODE_RUN)
+		problem(D, NULL, "the geometry \"columns\" has run mode \"run\" only (run.mode = \"gcheck\" and \"ray\" are not available for a cube)");
+	if ((d = get(D, "columns.snapshot")) != NULL && intOf(d) < 0) problem(D, d, "columns.snapshot = %d must be at least 0", intOf(d));
+	{
+		static const char *const axis[2] = {"x", "y"};
+		int                      a;
+
+		for (a = 0; a < 2; a++) {
+			char start[32], end[32], step[32];
+
+			snprintf(start, sizeof start, "columns.%s_start", axis[a]);
+			snprintf(end, sizeof end, "columns.%s_end", axis[a]);
+			snprintf(step, sizeof step, "columns.%s_step", axis[a]);
+			if ((d = get(D, start)) != NULL && intOf(d) < 0) problem(D, d, "%s = %d must be at least 0", start, intOf(d));
+			if ((d = get(D, step)) != NULL && intOf(d) < 1) problem(D, d, "%s = %d must be at least 1", step, intOf(d));
+			if ((d = get(D, end)) != NULL && intOf(d) < 1)
+				problem(D, d, "%s = %d must be at least 1 (the end is exclusive, as Python's range; leave it out for all)", end, intOf(d));
+			if (get(D, end) != NULL && intOf(get(D, end)) <= integerOf(D, start, 0))
+				problem(D, get(D, end), "%s = %d is not above %s = %d: no column", end, intOf(get(D, end)), start, integerOf(D, start, 0));
+		}
+	}
+	if ((d = get(D, "columns.gravity")) != NULL && !(number(d) > 0.0 && number(d) < 12.0))
+		problem(D, d, "columns.gravity = %g is log10 of g in cm s^-2 (the default 4.44 is 27 400 cm s^-2)", number(d));
+	if ((d = get(D, "columns.vturb_multiplier")) != NULL && !(number(d) >= 0.0))
+		problem(D, d, "columns.vturb_multiplier = %g must be at least 0", number(d));
+	if ((d = get(D, "columns.warm_start")) != NULL && d->u.boolean)
+		problem(D, d, "columns.warm_start = true: warm start comes in Q-89 part 2; every column starts cold now");
+	if ((d = get(D, "columns.write_populations")) != NULL && d->u.boolean)
+		problem(D, d, "columns.write_populations = true: the populations of the columns are not written yet (Q-89 part 2)");
+	if ((d = get(D, "columns.precision")) != NULL && strcmp(d->u.s, "single") && strcmp(d->u.s, "double"))
+		problem(D, d, "columns.precision = \"%s\" is not one of \"single\" and \"double\"", d->u.s);
+	if ((d = get(D, "columns.max_failures")) != NULL && intOf(d) < 0)
+		problem(D, d, "columns.max_failures = %d must be at least 0 (0: no limit)", intOf(d));
+	if ((d = get(D, "run.threads")) != NULL && intOf(d) != 1)
+		problem(D, d, "run.threads = %d: the geometry \"columns\" solves one column at a time (the threads come with Q-89 part 2)", intOf(d));
+
+	/* --- Memory stores, no analysis files: a column run writes columns.h5 and stats.toml -- */
+
+	{
+		static const char *const store[] = {"storage.background.store", "storage.prd_weights.store", "storage.imu.store", NULL};
+
+		for (n = 0; store[n] != NULL; n++)
+			if ((d = get(D, store[n])) != NULL && !strcmp(d->u.s, "file"))
+				problem(D, d, "%s = \"file\": the geometry \"columns\" keeps the stores in memory (a file store belongs to one run, not to a"
+							  " sequence of columns)",
+						store[n]);
+	}
+	{
+		static const char *const off[] = {"output.j", "output.jgas", "output.opacity", "output.radrate",
+										  "output.collrate", "output.damping", "output.metals", "output.background", NULL};
+
+		for (n = 0; off[n] != NULL; n++)
+			if (isTrue(D, off[n]))
+				problem(D, get(D, off[n]), "%s = true: the geometry \"columns\" writes no analysis or restart file (only columns.h5 and stats.toml)", off[n]);
+	}
+	{
+		static const char *const none[] = {"restart.state_file", "restart.j", "restart.jgas", "restart.imu_file",
+										   "atmosphere.itop_file", NULL};
+
+		for (n = 0; none[n] != NULL; n++)
+			if ((d = get(D, none[n])) != NULL && !(d->type == TOML_BOOLEAN && !d->u.boolean))
+				problem(D, d, "%s: not available in the geometry \"columns\" (every column starts cold, and the top has no radiation)", none[n]);
+	}
+	if (isTrue(D, "atmosphere.hydrostatic"))
+		problem(D, get(D, "atmosphere.hydrostatic"), "atmosphere.hydrostatic = true: the cube has a height scale and no column mass");
+	if (isTrue(D, "chemistry.non_ice"))
+		problem(D, get(D, "chemistry.non_ice"), "chemistry.non_ice = true: the molecular concentrations of one earlier run do not fit the columns of a cube");
+	if (D->raysAt != NULL) problem(D, D->raysAt, "[[output.rays]]: not available in the geometry \"columns\" (the spectrum at every ray of the model is in columns.h5)");
+}
+/* ------- end ---------------------------- checkColumns -------------- */
+
 /* ------- begin -------------------------- checkRest --------------- */
 
 /* The other checks of the file: the geometry rules, the physics keys,
@@ -1291,7 +1381,10 @@ static void checkRest(Doc *D)
 		const toml_datum_t *dB    = get(D, "polarization.b_char_tesla");
 		const toml_datum_t *dMode = get(D, "polarization.mode");
 
-		if (hasField) {
+		if (D->columns && hasField)
+			problem(D, dField, "polarization.field_file in the geometry \"columns\": the magnetic field is that of the cube"
+							   " (has_B = 1; polarization.mode says whether it is used)");
+		else if (hasField) {
 			if (!strcmp(mode, "none"))
 				problem(D, dMode ? dMode : dField,
 						"polarization.mode is \"none\", but polarization.field_file is given: set"
@@ -1302,6 +1395,9 @@ static void checkRest(Doc *D)
 						"%s: polarization.b_char_tesla is not set or zero, with a magnetic field file: the"
 						" wavelength grids of the line profiles do not take account of Zeeman splitting",
 						D->file);
+		} else if (D->columns) {
+			/* (the cube holds the field: it is used when polarization.mode is not "none", and
+				the run says so at the start when the cube has none) */
 		} else {
 			if (dB != NULL)
 				problem(D, dB, "polarization.b_char_tesla is set, but no magnetic field is read"
@@ -1348,6 +1444,7 @@ static void checkRest(Doc *D)
 	}
 
 	checkSolver(D);
+	checkColumns(D);
 
 	/* --- The required keys (Q-72 b interim rules for the last two) -- */
 
@@ -1468,6 +1565,29 @@ static void checkRest(Doc *D)
 							"%s and %s are both \"%s\": the files must differ", h5key[b], h5key[a], na);
 			}
 		}
+	}
+
+	/* --- output.columns_file (Q-89): a name like the four, not the same as one of them -- */
+
+	if (D->columns) {
+		const char *nc = stringOf(D, "output.columns_file", "columns.h5");
+		int         a;
+
+		if ((d = get(D, "output.columns_file")) != NULL && strchr(d->u.s, '/') != NULL)
+			problem(D, d, "output.columns_file = \"%s\" has a '/': the file goes to output.dir, give a name without a path",
+					d->u.s);
+		if (!strcmp(nc, "none"))
+			problem(D, get(D, "output.columns_file"), "output.columns_file = \"none\": the columns geometry writes the columns file and nothing else");
+		else
+			for (a = 0; a < 4; a++) {
+				static const char *const h5key[4]  = {"output.result_file", "output.state_file", "output.diagnostics_file",
+													  "output.rays_file"};
+				static const char *const h5dflt[4] = {"result.h5", "state.h5", "diagnostics.h5", "rays.h5"};
+
+				if (!strcmp(nc, stringOf(D, h5key[a], h5dflt[a])))
+					problem(D, (get(D, "output.columns_file") != NULL) ? get(D, "output.columns_file") : get(D, h5key[a]),
+							"output.columns_file and %s are both \"%s\": the files must differ", h5key[a], nc);
+			}
 	}
 
 	/* --- [data]: a path made from data.dir must fit the structures --- */
@@ -1662,6 +1782,33 @@ static rh_status apply(Doc *D)
 		snprintf(field[k], MAX_VALUE_LENGTH, "%s", strcmp(name, "none") ? name : "");
 		rh->options->h5NameInFile[k] = (get(D, key[k]) != NULL);
 	}
+	if (D->columns) {
+		ColumnsOptions          *co                  = &rh->options->columns;
+		static const char *const key[COLUMNS_N_KEYS] = {"columns.snapshot", "columns.x_start", "columns.x_end", "columns.x_step",
+														"columns.y_start", "columns.y_end", "columns.y_step", "columns.gravity",
+														"columns.vturb_multiplier", "columns.warm_start", "columns.precision",
+														"columns.write_populations", "columns.max_failures"};
+
+		for (k = 0; k < COLUMNS_N_KEYS; k++) co->set[k] = (get(D, key[k]) != NULL);
+		co->snapshot          = integerOf(D, "columns.snapshot", 0);
+		co->xStart            = integerOf(D, "columns.x_start", 0);
+		co->xEnd              = integerOf(D, "columns.x_end", -1);
+		co->xStep             = integerOf(D, "columns.x_step", 1);
+		co->yStart            = integerOf(D, "columns.y_start", 0);
+		co->yEnd              = integerOf(D, "columns.y_end", -1);
+		co->yStep             = integerOf(D, "columns.y_step", 1);
+		co->gravity           = ((d = get(D, "columns.gravity")) != NULL) ? number(d) : 4.44;
+		co->vturbMultiplier   = ((d = get(D, "columns.vturb_multiplier")) != NULL) ? number(d) : 1.0;
+		co->warmStart         = isTrue(D, "columns.warm_start");
+		co->singlePrecision   = !strcmp(stringOf(D, "columns.precision", "single"), "single");
+		co->writePopulations  = isTrue(D, "columns.write_populations");
+		co->maxFailures       = integerOf(D, "columns.max_failures", 0);
+		co->columnsFileInFile = (get(D, "output.columns_file") != NULL);
+		snprintf(rh->options->input.columnsFile, MAX_VALUE_LENGTH, "%s", stringOf(D, "output.columns_file", "columns.h5"));
+		/* (the field is the cube's: a name that is no file makes optionsFinish, which looks at STOKES_INPUT for
+			polarization, take it as given; the columns geometry never reads it) */
+		if (strcmp(stringOf(D, "polarization.mode", "none"), "none") != 0) RH_TRY(setSynth(D, "STOKES_INPUT", "<cube>"));
+	}
 	snprintf(rh->options->input.storageDir, sizeof(rh->options->input.storageDir), "%s",
 			 stringOf(D, "storage.dir", stringOf(D, "output.dir", "")));
 	rh->options->storageDirInFile      = (get(D, "storage.dir") != NULL);
@@ -1790,6 +1937,7 @@ static rh_status readDocument(RHState *rh, const char *file, toml_result_t res)
 	case THREE_D_PLANE: D.geom = G3; break;
 	default: D.geom = G1; break;
 	}
+	D.columns = rh->commandline.columns;
 
 	D.val          = (const toml_datum_t **) callocOrAbort(tomlNkeys, sizeof(*D.val));
 	D.str          = (char(*)[MAX_VALUE_LENGTH]) callocOrAbort(tomlNkeys, MAX_VALUE_LENGTH);
@@ -1965,8 +2113,9 @@ rh_status readRunTable(RHState *rh, const char *file, RunTable *run)
 		if ((d = get(&D, "run.geometry")) != NULL) {
 			run->hasGeometry = TRUE;
 			i                = indexOfString(runGeometryNames, d->u.s);
-			run->geometry    = (i == 0) ? ONE_D_PLANE : (i == 1) ? TWO_D_PLANE
-																 : THREE_D_PLANE;
+			run->geometry    = (i == 0 || i == 3) ? ONE_D_PLANE : (i == 1) ? TWO_D_PLANE
+																		   : THREE_D_PLANE;
+			run->columns     = (i == 3);
 		}
 		if ((d = get(&D, "run.mode")) != NULL) {
 			run->hasMode = TRUE;

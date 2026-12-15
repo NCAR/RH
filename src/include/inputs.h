@@ -92,14 +92,16 @@ typedef struct {
 	enum RunMode  mode;
 	enum Topology geometry; /* --geometry, valid when geometryGiven */
 	bool_t        geometryGiven, modeGiven;
-	const char   *gcheckOption;
-	const char   *program; /* argv[0]: the routine name of the messages that
-							  named the program (ray mode, Q-73 c); NULL in a
-							  client of the library */
-	bool_t restartJgas;    /* the legacy front end: Jgas.dat of the working directory is read if it
-							  is there, and the core says if it is not (set by readInput for a keyword
-							  file; TOML reads the Jgas of restart.state_file when restart.jgas is set,
-							  Q-100; a library solve does not, Q-67) */
+	bool_t        columns; /* the geometry "columns" (Q-89): a cube of columns, each solved as plane_1d; with geometryGiven
+							  from --geometry=columns, else from run.geometry (settled by rh before readInput) */
+	const char *gcheckOption;
+	const char *program; /* argv[0]: the routine name of the messages that
+							named the program (ray mode, Q-73 c); NULL in a
+							client of the library */
+	bool_t restartJgas;  /* the legacy front end: Jgas.dat of the working directory is read if it
+							is there, and the core says if it is not (set by readInput for a keyword
+							file; TOML reads the Jgas of restart.state_file when restart.jgas is set,
+							Q-100; a library solve does not, Q-67) */
 	FILE       *logfile;
 	const char *logName; /* -l/--logfile=FILE as given (argv), NULL: none */
 } CommandLine;
@@ -255,6 +257,11 @@ typedef struct {
 
 	char resultFile[MAX_VALUE_LENGTH], stateFile[MAX_VALUE_LENGTH], diagnosticsFile[MAX_VALUE_LENGTH], raysFile[MAX_VALUE_LENGTH];
 
+	/* --- output.columns_file of the geometry "columns" (Q-89): empty when none; not one of the four above, which
+		   are renamed together by the run (the columns file is published by the column loop) -- --------- */
+
+	char columnsFile[MAX_VALUE_LENGTH];
+
 	bool_t magneto_optical, XRD,
 		backgr_pol, limit_memory, allow_passive_bb, NonICE,
 		rlkscatter, xdr_endian, old_background, accelerate_mols,
@@ -347,6 +354,36 @@ typedef struct {
 	bool_t dirInFile, barklemInFile[3];
 } DataOptions;
 
+/* --- The [columns] table of the geometry "columns" (Q-89, docs/CONFIG.md): which columns of the cube of an
+	   RH 1.5D atmosphere, and how. xEnd, yEnd: -1 for all (Python's end, exclusive, when given). set: which of the
+	   keys (COLUMNS_KEY_*) the document names, for --show-config -- ---------------------------------- */
+
+enum { COLUMNS_KEY_SNAPSHOT,
+	   COLUMNS_KEY_X_START,
+	   COLUMNS_KEY_X_END,
+	   COLUMNS_KEY_X_STEP,
+	   COLUMNS_KEY_Y_START,
+	   COLUMNS_KEY_Y_END,
+	   COLUMNS_KEY_Y_STEP,
+	   COLUMNS_KEY_GRAVITY,
+	   COLUMNS_KEY_VTURB_MULTIPLIER,
+	   COLUMNS_KEY_WARM_START,
+	   COLUMNS_KEY_PRECISION,
+	   COLUMNS_KEY_WRITE_POPULATIONS,
+	   COLUMNS_KEY_MAX_FAILURES,
+	   COLUMNS_N_KEYS };
+
+typedef struct {
+	int    snapshot;
+	int    xStart, xEnd, xStep, yStart, yEnd, yStep;
+	double gravity;         /* log10 of g in cm s^-2, as the 1-D atmosphere files */
+	double vturbMultiplier; /* of the microturbulent velocity of the cube */
+	bool_t warmStart, singlePrecision, writePopulations;
+	int    maxFailures; /* 0: no limit */
+	bool_t set[COLUMNS_N_KEYS];
+	bool_t columnsFileInFile;
+} ColumnsOptions;
+
 typedef struct {
 	/* --- Reference count (Q-85 a4): the state and the model built from
 		   the options each hold one; optionsRetain, optionsRelease
@@ -422,6 +459,10 @@ typedef struct {
 		   count 0 if there is none -- ------------------------------- */
 
 	RayList outputRays;
+
+	/* --- The geometry "columns" (Q-89): [columns] -- ------------- */
+
+	ColumnsOptions columns;
 } Options;
 
 /* --- Associated function prototypes --               -------------- */
@@ -549,6 +590,7 @@ const char *rayNameProblem(const char *name, const char *const *configured, bool
 
 typedef struct {
 	bool_t        hasGeometry, hasMode;
+	bool_t        columns; /* run.geometry = "columns" (geometry is then ONE_D_PLANE) */
 	enum Topology geometry;
 	enum RunMode  mode;
 } RunTable;

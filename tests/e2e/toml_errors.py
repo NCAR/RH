@@ -100,7 +100,7 @@ case("missing_file", "1d", [], None, "Unable to open")
 
 # --- run, geometry (L2b: the geometry names in the messages)
 case("geometry_unknown", "1d", [rep("plane_1d", "plane_4d")], 'geometry = "plane_4d"',
-     'run.geometry = "plane_4d" is not one of "plane_1d", "plane_2d" and "plane_3d"')
+     'run.geometry = "plane_4d" is not one of "plane_1d", "plane_2d", "plane_3d" and "columns"')
 case("mode_unknown", "2d", [add('geometry = "plane_2d"', 'mode = "fast"')], 'mode = "fast"',
      'run.mode = "fast" is not one of "run", "gcheck" and "ray"')
 case("ray_table_in_run_mode", "1d", [rep("[prd]", "[ray]\nmuz = 0.5\n\n[prd]")], "muz = 0.5",

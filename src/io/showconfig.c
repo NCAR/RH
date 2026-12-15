@@ -53,11 +53,52 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 
 	if (!strcmp(kd->key, "run.geometry")) {
 		tomlFmtString(s->text, sizeof(s->text),
-					  (rh->model->topology == TWO_D_PLANE)     ? "plane_2d"
+					  (rh->commandline.columns)                ? "columns"
+					  : (rh->model->topology == TWO_D_PLANE)   ? "plane_2d"
 					  : (rh->model->topology == THREE_D_PLANE) ? "plane_3d"
 															   : "plane_1d");
 		/* set in the file or by --geometry, else the program's own */
 		s->marker = (rh->options->runGeometryInFile || rh->commandline.geometryGiven) ? M_SET : M_DERIVED;
+	} else if (!strncmp(kd->key, "columns.", 8)) {
+		/* --- The geometry "columns" only (Q-89) -- ------------------- */
+
+		const ColumnsOptions *co = &rh->options->columns;
+		int                   i;
+
+		static const char *const name[COLUMNS_N_KEYS] = {"columns.snapshot", "columns.x_start", "columns.x_end", "columns.x_step",
+														 "columns.y_start", "columns.y_end", "columns.y_step", "columns.gravity",
+														 "columns.vturb_multiplier", "columns.warm_start", "columns.precision",
+														 "columns.write_populations", "columns.max_failures"};
+
+		for (i = 0; i < COLUMNS_N_KEYS && strcmp(name[i], kd->key) != 0; i++) {
+		}
+		s->marker = (co->set[i]) ? M_SET : M_DEFAULT;
+		if (!rh->commandline.columns) s->present = FALSE;
+		switch (i) {
+		case COLUMNS_KEY_SNAPSHOT: tomlFmtInt(s->text, sizeof(s->text), co->snapshot); break;
+		case COLUMNS_KEY_X_START: tomlFmtInt(s->text, sizeof(s->text), co->xStart); break;
+		case COLUMNS_KEY_X_END:
+			if (co->xEnd < 0) s->present = FALSE; /* absent: all */
+			tomlFmtInt(s->text, sizeof(s->text), co->xEnd);
+			break;
+		case COLUMNS_KEY_X_STEP: tomlFmtInt(s->text, sizeof(s->text), co->xStep); break;
+		case COLUMNS_KEY_Y_START: tomlFmtInt(s->text, sizeof(s->text), co->yStart); break;
+		case COLUMNS_KEY_Y_END:
+			if (co->yEnd < 0) s->present = FALSE;
+			tomlFmtInt(s->text, sizeof(s->text), co->yEnd);
+			break;
+		case COLUMNS_KEY_Y_STEP: tomlFmtInt(s->text, sizeof(s->text), co->yStep); break;
+		case COLUMNS_KEY_GRAVITY: tomlFmtFloat(s->text, sizeof(s->text), co->gravity); break;
+		case COLUMNS_KEY_VTURB_MULTIPLIER: tomlFmtFloat(s->text, sizeof(s->text), co->vturbMultiplier); break;
+		case COLUMNS_KEY_WARM_START: tomlFmtBool(s->text, sizeof(s->text), co->warmStart); break;
+		case COLUMNS_KEY_PRECISION: tomlFmtString(s->text, sizeof(s->text), co->singlePrecision ? "single" : "double"); break;
+		case COLUMNS_KEY_WRITE_POPULATIONS: tomlFmtBool(s->text, sizeof(s->text), co->writePopulations); break;
+		default: tomlFmtInt(s->text, sizeof(s->text), co->maxFailures); break;
+		}
+	} else if (!strcmp(kd->key, "output.columns_file")) {
+		if (!rh->commandline.columns) s->present = FALSE;
+		tomlFmtString(s->text, sizeof(s->text), in->columnsFile);
+		s->marker = (rh->options->columns.columnsFileInFile) ? M_SET : M_DEFAULT;
 	} else if (!strcmp(kd->key, "run.stop_file")) {
 		/* --- No stop file by default; a keyword file run polls STOP_RH -- */
 
@@ -278,6 +319,7 @@ rh_status printConfig(RHState *rh, FILE *out)
 			(!strcmp(kd->key, "storage.background.file") || !strcmp(kd->key, "storage.background.reuse") ||
 			 !strcmp(kd->key, "ray.background_file")))
 			continue;
+		if (rh->commandline.columns && !strcmp(kd->key, "polarization.field_file")) continue; /* the field is the cube's */
 		if (!strncmp(kd->key, "data.", 5))
 			dataDescribe(rh, kd, &s);
 		else if (kd->legacy != NULL)

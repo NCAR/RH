@@ -10,6 +10,7 @@
 	   --------------------------                      ----------RH-- */
 
 #include <errno.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -682,6 +683,177 @@ void h5outStreamClose(H5OutStream *s)
 	free(s);
 }
 /* ------- end ---------------------------- h5outStream ----------- */
+
+/* ------- begin -------------------------- h5outRecords ---------- */
+
+struct H5OutRecords {
+	H5Out       *out;
+	hid_t        ds, mspace, mtype;
+	int          nd, nlead;
+	hsize_t      len[H5OUT_MAX_DIMS];
+	char        *path;
+	H5OutRecKind kind;
+};
+
+H5OutRecords *h5outRecords(H5Out *out, const char *path, const char *dims, int nlead, H5OutRecKind kind, int fillInt, const char *units,
+						   const char *long_name)
+{
+	int           idx[H5OUT_MAX_DIMS], nd, k;
+	hsize_t       len[H5OUT_MAX_DIMS], chunk[H5OUT_MAX_DIMS];
+	size_t        total;
+	hid_t         space = -1, dcpl = -1, ftype = -1, mtype = -1;
+	H5OutRecords *s;
+	const char   *slash = strrchr(path, '/');
+	double        nan   = (double) NAN;
+	float         nanf  = (float) NAN;
+	char         *zero  = NULL;
+	bool_t        scalarRecords;
+
+	if (h5outFailed(out)) return NULL;
+	if ((nd = findDims(out, path, dims, idx, len, &total)) < 0) return NULL;
+	if (nd == 0 || total == 0 || nlead < 1 || nlead > nd) return NULL;
+	if (slash != NULL) {
+		char   group[512];
+		size_t n = (size_t) (slash - path);
+
+		if (n >= sizeof group) {
+			fail(out, "the path is too long", path);
+			return NULL;
+		}
+		memcpy(group, path, n);
+		group[n] = '\0';
+		h5outGroup(out, group);
+		if (h5outFailed(out)) return NULL;
+	}
+	scalarRecords = (nlead == nd);
+	s             = (H5OutRecords *) callocOrAbort(1, sizeof *s);
+	s->out        = out;
+	s->nd         = nd;
+	s->nlead      = nlead;
+	s->kind       = kind;
+	s->path       = copyString(path);
+	s->ds         = -1;
+	s->mspace     = -1;
+	s->mtype      = -1;
+	memcpy(s->len, len, sizeof len);
+
+	switch (kind) {
+	case H5OUT_REC_F64:
+		ftype = H5Tcopy(H5T_IEEE_F64LE);
+		mtype = H5T_NATIVE_DOUBLE;
+		break;
+	case H5OUT_REC_F32:
+		ftype = H5Tcopy(H5T_IEEE_F32LE);
+		mtype = H5T_NATIVE_DOUBLE;
+		break;
+	case H5OUT_REC_I32:
+		ftype = H5Tcopy(H5T_STD_I32LE);
+		mtype = H5T_NATIVE_INT;
+		break;
+	default:
+		/* (characters, one to an element, along the last dimension strlen_<width>: the form of h5outStrings, which netCDF reads) */
+		ftype = H5Tcopy(H5T_C_S1);
+		if (ftype >= 0 && (H5Tset_size(ftype, 1) < 0 || H5Tset_strpad(ftype, H5T_STR_NULLTERM) < 0)) {
+			H5Tclose(ftype);
+			ftype = -1;
+		}
+		mtype    = (ftype >= 0) ? H5Tcopy(ftype) : -1;
+		s->mtype = mtype; /* (closed with the records) */
+		break;
+	}
+	dcpl  = H5Pcopy(out->dcpl);
+	space = H5Screate_simple(nd, len, NULL);
+	if (ftype < 0 || dcpl < 0 || space < 0 || (kind == H5OUT_REC_STR && mtype < 0)) {
+		fail(out, "creating the dataset", path);
+	} else {
+		/* --- The fill, and the layout: a chunk per record; one value per record: contiguous, allocated and filled now -- */
+
+		switch (kind) {
+		case H5OUT_REC_F64: H5Pset_fill_value(dcpl, ftype, &nan); break;
+		case H5OUT_REC_F32: H5Pset_fill_value(dcpl, ftype, &nanf); break;
+		case H5OUT_REC_I32: H5Pset_fill_value(dcpl, ftype, &fillInt); break;
+		default:
+			zero = (char *) callocOrAbort(1, 1);
+			H5Pset_fill_value(dcpl, ftype, zero);
+			break;
+		}
+		if (scalarRecords) {
+			if (H5Pset_alloc_time(dcpl, H5D_ALLOC_TIME_EARLY) < 0 || H5Pset_fill_time(dcpl, H5D_FILL_TIME_ALLOC) < 0) fail(out, "setting the fill", path);
+		} else {
+			for (k = 0; k < nd; k++) chunk[k] = (k < nlead) ? 1 : len[k];
+			if (H5Pset_chunk(dcpl, nd, chunk) < 0 || H5Pset_fill_time(dcpl, H5D_FILL_TIME_IFSET) < 0) fail(out, "setting the chunks", path);
+		}
+		if (!h5outFailed(out) && (s->ds = H5Dcreate2(out->file, path, ftype, space, H5P_DEFAULT, dcpl, H5P_DEFAULT)) < 0) fail(out, "H5Dcreate2", path);
+		if (!h5outFailed(out)) {
+			for (k = 0; k < nd && !h5outFailed(out); k++)
+				if (H5DSattach_scale(s->ds, out->dim[idx[k]].id, (unsigned) k) < 0) fail(out, "H5DSattach_scale", path);
+			addTextAttrs(out, s->ds, path, units, long_name);
+			if (scalarRecords) {
+				hsize_t one = 1;
+
+				s->mspace = H5Screate_simple(1, &one, NULL);
+			} else {
+				s->mspace = H5Screate_simple(nd - nlead, len + nlead, NULL);
+			}
+			if (s->mspace < 0) fail(out, "H5Screate_simple", path);
+		}
+	}
+	if (kind != H5OUT_REC_STR) s->mtype = mtype;
+	if (space >= 0) H5Sclose(space);
+	if (dcpl >= 0) H5Pclose(dcpl);
+	if (ftype >= 0) H5Tclose(ftype);
+	free(zero);
+	if (h5outFailed(out)) {
+		h5outRecordsClose(s);
+		return NULL;
+	}
+	return s;
+}
+
+void h5outRecordWrite(H5OutRecords *s, size_t record, const void *data)
+{
+	hsize_t start[H5OUT_MAX_DIMS] = {0}, count[H5OUT_MAX_DIMS];
+	hid_t   fspace;
+	int     k;
+
+	if (s == NULL || h5outFailed(s->out)) return;
+	for (k = s->nlead - 1; k >= 0; k--) {
+		start[k] = (hsize_t) (record % s->len[k]);
+		record /= s->len[k];
+		count[k] = 1;
+	}
+	for (k = s->nlead; k < s->nd; k++) count[k] = s->len[k];
+	if (record != 0) {
+		fail(s->out, "writing a record beyond the dataset", s->path);
+		return;
+	}
+	if ((fspace = H5Dget_space(s->ds)) < 0) {
+		fail(s->out, "H5Dget_space", s->path);
+		return;
+	}
+	if (H5Sselect_hyperslab(fspace, H5S_SELECT_SET, start, NULL, count, NULL) < 0)
+		fail(s->out, "H5Sselect_hyperslab", s->path);
+	else if (H5Dwrite(s->ds, s->mtype, s->mspace, fspace, H5P_DEFAULT, data) < 0)
+		fail(s->out, "H5Dwrite", s->path);
+	H5Sclose(fspace);
+}
+
+void h5outRecordsClose(H5OutRecords *s)
+{
+	if (s == NULL) return;
+	if (s->mspace >= 0) H5Sclose(s->mspace);
+	if (s->kind == H5OUT_REC_STR && s->mtype >= 0) H5Tclose(s->mtype);
+	if (s->ds >= 0 && H5Dclose(s->ds) < 0) fail(s->out, "H5Dclose", s->path);
+	free(s->path);
+	free(s);
+}
+
+void h5outFlush(H5Out *out)
+{
+	if (h5outFailed(out) || out->file < 0) return;
+	if (H5Fflush(out->file, H5F_SCOPE_GLOBAL) < 0) fail(out, "H5Fflush", out->path);
+}
+/* ------- end ---------------------------- h5outRecords ---------- */
 
 void h5outI32(H5Out *out, const char *path, const char *dims, const int *data, const char *units, const char *long_name)
 {
