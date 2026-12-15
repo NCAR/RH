@@ -39,7 +39,7 @@ not current. Edit the schema, regenerate, paste.
   `/provenance@converted_from = "keyword run"`, `/provenance@inputs_vouched = 0` (int), and the group `/provenance/converted`
   with, for each legacy file read, `<role>` (SHA-256 of its bytes, or `unhashed:` and a hash of path and size above 256 MiB),
   `<role>_path` (as given) and `<role>_size` (bytes; roles `J`, `J20`, `Jgas`, `pops_<ID>`, `pops_mol_<n>`, `radrate_<ID>`,
-  `molecules`, `spectrum`, `atmos`, `input`); `check_grid`, `check_atmosphere`, `check_byte_order`: `passed: ...` or
+  `molecules`, `spectrum`, `atmos`, `input`, `geometry`, `flux`); `check_grid`, `check_atmosphere`, `check_byte_order`, and for `result.h5` `check_run`, `check_spectrum`, `check_geometry`, `check_flux`, `check_result_files`: `passed: ...` or
   `failed, forced: ...`; and `forced` (int, 1 when `--force` went on after a failed check). A restart that reads such a file
   prints a WARNING that its inputs are not vouched for.
 - **Dimensions, as netCDF has them.** Each dimension is a dimension scale at the root, attached to the datasets that

@@ -228,8 +228,10 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		RH_TRY(oneD ? rhSetAtmos(rh, input, &params) : rhSetAtmosReader(rh, gp, ctx, &params));
 	}
 	if (mode == RUN_MODE_TOSTATE) RH_TRY(rhToStateCheck(rh, &toState)); /* the files of the old run against the inputs (Q-107) */
-	RH_TRY(rhReadRestart(rh));                                          /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
-	RH_TRY(rhReadRadrateRestart(rh));                                   /* the radiative rates of a restart, which initScatter restores */
+	if (!rh->commandline.toStateResultsOnly) {
+		RH_TRY(rhReadRestart(rh));        /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
+		RH_TRY(rhReadRadrateRestart(rh)); /* the radiative rates of a restart, which initScatter restores */
+	}
 	if (mode == RUN_MODE_TOSTATE) return rhToStateFinish(rh, &toState); /* state.h5, before initScatter rewrites J */
 	RH_TRY(rhInit(rh, RH_INIT_COLD));
 

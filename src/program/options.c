@@ -297,6 +297,18 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 		fprintf(stderr, "%s: --convert and --show-config cannot be used together\n", argv[0]);
 		return CL_USAGE;
 	}
+	{
+		/* --- the result file is in the directory of the state file -- */
+
+		const char *slash = strrchr(rh->commandline.toStateFile, '/');
+		int         len   = (slash != NULL) ? (int) (slash - rh->commandline.toStateFile + 1) : 0;
+
+		if (snprintf(rh->commandline.toResultFile, sizeof(rh->commandline.toResultFile), "%.*sconverted_result.h5", len,
+					 rh->commandline.toStateFile) >= (int) sizeof(rh->commandline.toResultFile)) {
+			fprintf(stderr, "%s: the path of the state file is too long\n", argv[0]);
+			return CL_USAGE;
+		}
+	}
 	if (rh->commandline.toState && !rh->commandline.convert) {
 		fprintf(stderr, "%s: --to-state belongs to --convert (rh --convert -i keyword.input --to-state[=FILE])\n", argv[0]);
 		return CL_USAGE;
@@ -339,7 +351,8 @@ static void showUsage(const char *programName, enum OptionTable table,
 			   "                         the run (J.dat, populations, rates, ...) and write them"
 			   " to the state file\n"
 			   "                         FILE (default converted_state.h5; the TOML says"
-			   " restart.state_file = FILE)\n"
+			   " restart.state_file = FILE);\n"
+			   "                         the results (spectrum.out, ...) go to converted_result.h5 next to it\n"
 			   "      --force            with --to-state: go on after a failed check of the files"
 			   " against the\n"
 			   "                         inputs (the state file records it)\n",

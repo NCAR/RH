@@ -10,7 +10,8 @@ the configuration of a TOML file.
       --mode=NAME        run (default), gcheck or ray (run.mode of a TOML file)
       --to-state[=FILE]  with --convert of a keyword file: also read the restart files of
                          the run (J.dat, populations, rates, ...) and write them to the state file
-                         FILE (default converted_state.h5; the TOML says restart.state_file = FILE)
+                         FILE (default converted_state.h5; the TOML says restart.state_file = FILE);
+                         the results (spectrum.out, ...) go to converted_result.h5 next to it
       --force            with --to-state: go on after a failed check of the files against the
                          inputs (the state file records it)
   -l, --logfile=FILE     write the log to FILE instead of standard error

@@ -253,7 +253,7 @@ set(rh_io_write_srcs filestore scratchfile prdfilestore imufilestore jgasfile
   writecoll_xdr writedamp_xdr writeinput_xdr writemetal_xdr writemolec_xdr
   writeopac_xdr writespect_xdr writej writestats writepops_xdr writeradrate_xdr
   writeanalysis h5out h5provenance h5result h5snapshot h5state h5diag h5rays h5in
-  staterestart h5cube h5columns tostate)
+  staterestart h5cube h5columns tostate tostateresult)
 foreach(part read write)
   set(sources)
   foreach(name ${rh_io_${part}_srcs})
@@ -327,7 +327,7 @@ target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 # names are per geometry), and rh_io_geometry (src/io/geomwriters.c), which
 # chooses by topology as select.c does and is what programs link, with
 # rh_io. They call the core; neither the core nor the geometries call them.
-set(rh_io_geom_plane1d writegeom_xdr writeflux_xdr writeraytable h5result)
+set(rh_io_geom_plane1d writegeom_xdr readgeom_xdr writeflux_xdr writeraytable h5result)
 set(rh_io_geom_cart2d writegeom_xdr writeflux_xdr h5result)
 set(rh_io_geom_cart3d writegeom_xdr writeflux_xdr h5result)
 foreach(pair plane1d:rh_io_geom1d cart2d:rh_io_geom2d cart3d:rh_io_geom3d)
@@ -730,6 +730,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(convert convert --rh $<TARGET_FILE:rh_main>)
   # rh --convert --to-state: the restart files of a keyword run to state.h5 (Q-107)
   rh_add_e2e(convert_to_state convert_to_state --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(convert_to_result convert_to_result --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(toml_errors toml_errors --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(data_tables data_tables --rh $<TARGET_FILE:rh_main>
              --build-dir ${PROJECT_BINARY_DIR})
