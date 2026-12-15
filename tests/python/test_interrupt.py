@@ -45,6 +45,7 @@ def child():
         dt = time.time() - t0
         info = e.info
         print(f"KeyboardInterrupt after {dt:.2f} s: outcome {info.outcome.name}, niter {info.niter}", flush=True)
+        print(f"stopped at {time.time():.6f}", flush=True)
         assert info.outcome == rh.Outcome.STOPPED, info
         assert e.results["populations"][0].shape == (6, 82), e.results.keys()
     else:
@@ -88,14 +89,17 @@ except subprocess.TimeoutExpired:
     p.kill()
     rest, _ = p.communicate()
     fails.append("the child did not end in 30 s after SIGINT")
-dt = time.time() - t0
 lines += rest.splitlines()
+# --- the time from the signal to the KeyboardInterrupt in the child (the stop at the next iteration boundary), not
+#     to the end of the child, which also does a second, full solve and so depends on the load of the machine
+stopped = [float(l.split()[2]) for l in lines if l.startswith("stopped at ")]
+dt = stopped[0] - t0 if stopped else float("inf")
 print("\n".join(l for l in lines if l.startswith(("solving", "KeyboardInterrupt", "after init", "FAIL"))))
-print(f"the child ended {dt:.2f} s after the signal")
+print(f"the child stopped {dt:.2f} s after the signal")
 if p.returncode != 0:
     fails.append(f"the child's exit status is {p.returncode}:\n" + "\n".join(lines[-15:]))
 if dt > 2.0:
-    fails.append(f"{dt:.2f} s from SIGINT to the end of the child (more than 2 s)")
+    fails.append(f"{dt:.2f} s from SIGINT to the KeyboardInterrupt in the child (more than 2 s)")
 if not any(l.startswith("KeyboardInterrupt after") for l in lines):
     fails.append("no KeyboardInterrupt in the child")
 
