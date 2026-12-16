@@ -167,6 +167,48 @@ static rh_status status_of(const char *records)
 	return status;
 }
 
+/* --- As status_of, with the message of the error (B-80) -- ----- */
+
+static rh_status message_of(const char *records, char *msg, size_t size)
+{
+	rh_status status = run(records);
+
+	snprintf(msg, size, "%s", rh->error.message ? rh->error.message : "");
+	CHECK(status == rh->error.code, "status %d, recorded %d", status, rh->error.code);
+	ClearError(rh);
+	return status;
+}
+
+/* --- A record that is refused: RH_E_DATA and its message has text -- */
+
+static void refused(const char *records, const char *text)
+{
+	char msg[2048];
+
+	CHECK(message_of(records, msg, sizeof(msg)) == RH_E_DATA && strstr(msg, text) != NULL,
+		  "record \"%.30s...\": want RH_E_DATA with \"%s\", message \"%s\"", records, text, msg);
+}
+
+/* --- A record that is refused at the end of the file: records is
+	   read as it is (run adds the END line) -- ------------------- */
+
+static void refused_at_eof(const char *records, const char *text)
+{
+	FILE     *fp = fmemopen((void *) records, strlen(records), "r");
+	rh_status status;
+	char      msg[2048];
+
+	status = readCollisionData(rh, &atom, fp);
+	fclose(fp);
+	snprintf(msg, sizeof(msg), "%s", rh->error.message ? rh->error.message : "");
+	CHECK(status == RH_E_DATA && status == rh->error.code && strstr(msg, text) != NULL,
+		  "record \"%.30s...\" at the end of the file: want RH_E_DATA with \"%s\", status %d, message \"%s\"", records,
+		  text, status, msg);
+	ClearError(rh);
+}
+
+double ftwo(double x); /* collision.c */
+
 static void set_temperatures(double Tlo, double Thi, int n)
 {
 	rh->atmos->Nspace = n;
@@ -209,6 +251,7 @@ static void setup(void)
 	rh->atmos->T            = (double *) calloc(NT, sizeof(double));
 	rh->atmos->ne           = (double *) calloc(NT, sizeof(double));
 	rh->model->elements     = (Element *) calloc(30, sizeof(Element));
+	rh->model->Nelem        = 28;
 	for (int n = 0; n < 28; n++) strcpy(rh->model->elements[n].ID, elementID[n]);
 	for (int n = 0; n < 30; n++) rh->model->elements[n].index = n; /* records of globals.c (Q-66) */
 
@@ -491,6 +534,37 @@ int main(int argc, char **argv)
 	CHECK(status_of("AR85-CHH 0 3 5e3 5e5 2.0 0.3 inf 0.1\n") == RH_E_DATA, "AR85-CHH infinite");
 	CHECK(status_of("AR85-CHH 0 3 5e3 5e5 2.0 0.3 0.2 0.1\n") == RH_OK, "AR85-CHH valid record is not fatal");
 	freeRateReports(atomState(rh, &atom));
+
+	/* --- Records that are not valid (B-80): level indices outside the
+		   atom's levels (they indexed the rate matrix and the level
+		   arrays), records cut short, a TEMP count that sizes an
+		   allocation, the element and stage of the formulas, and the
+		   series of f_2 that does not converge -- ------------------ */
+
+	refused("TEMP 2 5000. 10000.\nCE 0 9 1e-16 2e-16\n", "the CE collision record for levels 0 9 refers to a level");
+	refused("TEMP 2 5000. 10000.\nOMEGA 2 -3 1e-16 2e-16\n", "the OMEGA collision record for levels 2 -3 refers to a level");
+	refused("AR85-CEA -1 3 0.5\n", "the AR85-CEA collision record for levels -1 3 refers to a level");
+	refused("SHULL82 0 12 0 1e5 1e-13 0.5 1e-10 0 1e4 1e5\n", "levels 0 12 refers to a level that the atom does not have (0 to 8)");
+	refused("TEMP 2 5000. 10000.\nOMEGA 2\n", "the OMEGA collision record is cut short");
+	refused_at_eof("BADNELL 0 3 2\n0 1e4\n", "the BADNELL collision record 0 3 is cut short: row 2 of 2 is missing");
+	refused_at_eof("AR85-CDI 0 3 1\n", "the AR85-CDI collision record 0 3 is cut short: row 1 of 1 is missing");
+	refused("TEMP -5 1 2\nCE 0 3 1 2\n", "the TEMP line gives -5 temperatures");
+	refused("TEMP 0\n", "the TEMP line gives 0 temperatures");
+	refused("TEMP 2000000000 1 2\n", "the TEMP line gives 2000000000 temperatures");
+	refused("BADNELL 0 3 2000000000\n", "must be between 1 and");
+	{
+		int stage0 = atom.stage[0];
+
+		atom.stage[0] = 6; /* the stage of a bare carbon nucleus: no electrons left */
+		refused("AR85-CEA 0 3 0.5\n", "the ionization stage 6 is not below the atomic number 6");
+		atom.stage[0] = stage0;
+		strcpy(atom.ID, "XX");
+		refused("AR85-CEA 0 3 0.5\n", "the element is not in the table of elements");
+		refused("SUMMERS 1.0\nSHULL82 0 3 0 1e5 1e-13 0.5 1e-10 0 1e4 1e5\n", "the element is not in the table of elements");
+		strcpy(atom.ID, "C");
+	}
+	CHECK(isfinite(ftwo(1.0)) && ftwo(1.0) > 0.0, "ftwo(1) = %g", ftwo(1.0));
+	CHECK(isnan(ftwo(-500.0)), "ftwo(-500) = %g: the series cannot converge in 100 terms", ftwo(-500.0));
 
 	/* --- SHULL82 with T_col = 0 and A > 0: no collisional term, as before -- */
 

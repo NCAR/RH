@@ -201,9 +201,7 @@ double ftwo(double x)
 			term  = xfact / (SQ(count) * fact);
 
 			f0x = f0x + term;
-			if (count > 100.0) {
-				/*ERROR CODE HERE */
-			}
+			if (count > 100.0) return NAN; /* the series did not converge: the caller's check of the rate stops the run (B-80) */
 		}
 		y = exp(x) * ((log(x) + gamma) * (log(x) + gamma) * 0.5 + f0x);
 	}
@@ -218,7 +216,7 @@ void atomnm(RHState *rh, int anr, char *cseq)
 {
 	/* --- Returns element ID --                         -------------- */
 
-	if (anr < 28) {
+	if (anr >= 0 && anr < 28 && anr < rh->model->Nelem) {
 		strcpy(cseq, rh->model->elements[anr].ID);
 	} else {
 		strcpy(cseq, "  ");
@@ -257,13 +255,18 @@ rh_status ar85cea(RHState *rh, int i, int j, int k, struct Atom *atom, double *r
 	zz = iz;
 
 	if (iz < 1 || iz > 92) {
-		/* ERROR CODE HERE */
+		return Fail(rh, RH_E_DATA, "ar85cea", "Atom %s, AR85-CEA for level %d: the element is not in the table of elements (atomic number %d)",
+					atom->ID, i, iz);
 	}
 
 	/* --- Find iso-electronic sequence --               -------------- */
 
 	ichrge = atom->stage[i];
 	isoseq = iz - ichrge;
+	if (isoseq < 1) {
+		return Fail(rh, RH_E_DATA, "ar85cea", "Atom %s, AR85-CEA for level %d: the ionization stage %d is not below the atomic number %d",
+					atom->ID, i, ichrge, iz);
+	}
 	atomnm(rh, isoseq - 1, &cseq[0]);
 
 	/* --- Temperature in eV --                          -------------- */
@@ -433,7 +436,8 @@ rh_status summers(RHState *rh, int i, int j, double nne, struct Atom *atom, doub
 
 	iz = atomnr(rh, atom->ID) + 1;
 	if (iz < 1 || iz > 92) {
-		/*ERROR CODE HERE*/
+		return Fail(rh, RH_E_DATA, "summers", "Atom %s, SUMMERS for levels %d and %d: the element is not in the table of elements (atomic number %d)",
+					atom->ID, i, j, iz);
 	}
 
 	/* --- Charge of recombining ion --                  ------------- */
@@ -470,11 +474,15 @@ int atomnr(RHState *rh, char *ID)
 {
 	/* --- Returns atomic number of element with name id -- ----------- */
 
-	int i = 0;
+	int i;
 
-	while (strcmp(rh->model->elements[i].ID, ID)) i++;
+	/* --- -1 for an element that is not in the table: the search is
+		   bound by the table (B-80) -- ---------------------------- */
 
-	return i;
+	for (i = 0; i < rh->model->Nelem; i++)
+		if (!strcmp(rh->model->elements[i].ID, ID)) return i;
+
+	return -1;
 }
 /* ------- end ---------------------------- atomnr.c ---------------- */
 
@@ -752,8 +760,8 @@ static void tableRangeReport(RHState *rh, const TableRange *tr, Atom *atom, int 
 	   on the order of reading), the coefficients, and for a table its
 	   interpolant. Checks that only the data decide are made here,
 	   before any rate is computed; those that depend on the atmosphere
-	   are made by CollisionRate. B-80 (records that are not validated)
-	   is unchanged. -- ----------------------------------------------- */
+	   are made by CollisionRate. The levels of a record must be levels
+	   of the atom (B-80). -- ----------------------------------------------- */
 
 /* --- The keyword of a record, as a string that lives as long as the
 	   program (the keywords of the records, all known here) -- ----- */
@@ -818,6 +826,17 @@ rh_status buildCollisionData(RHState *rh, Atom *atom, ParsedCollision *pc)
 		Ncoef   = pr->Ncoef;
 		Nrow    = pr->Nrow;
 		badi = cdi = pr->rows;
+
+		/* --- The levels of the record index the rate matrix and the
+			   level arrays in CollisionRate (B-80) -- ---------------- */
+
+		if (i1 < 0 || i1 >= atom->Nlevel || i2 < 0 || i2 >= atom->Nlevel) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Atom %s: the %s collision record for levels %d %d refers to a level that the atom does not have "
+						  "(0 to %d)",
+						  atom->ID, keyword, i1, i2, atom->Nlevel - 1);
+			goto failed;
+		}
 
 		/* --- Records with formulas: the coefficients must be finite and
 			   have the signs that the formula needs (N-34). The sign of

@@ -58,8 +58,8 @@ static void setFile(SpeciesFile *file, const char *path)
 	   format) into records in the order of the file. The structure of
 	   the records is checked here; the values (finite, signs) and the
 	   interpolants of the tables are the builder's
-	   (buildCollisionData). B-80 (records that are not validated) is
-	   unchanged. -- ------------------------------------------------ */
+	   (buildCollisionData); the level indices are range-checked there
+	   (B-80). -- ------------------------------------------------ */
 
 rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, FILE *fp_atom, ParsedCollision *pc)
 {
@@ -105,7 +105,13 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 
 			NEXT_FIELD(pointer);
 			Nitem = Ntemp = atoi(pointer);
-			T             = (double *) reallocOrAbort(T, Nitem * sizeof(double));
+			if (Nitem < 1 || Nitem > MAX_LINE_SIZE / 2) {
+				result = Fail(rh, RH_E_DATA, routineName,
+							  "Atom %s: the TEMP line gives %d temperatures; between 1 and %d (what a line holds) are needed",
+							  atomID, Nitem, MAX_LINE_SIZE / 2);
+				goto failed;
+			}
+			T = (double *) reallocOrAbort(T, Nitem * sizeof(double));
 			for (n = 0, nitem = 0; n < Nitem; n++) {
 				if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 				nitem += sscanf(pointer, "%lf", T + n);
@@ -194,10 +200,10 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			NEXT_FIELD(pointer);
 			Ncoef = atoi(pointer);
 
-			if (Ncoef < 1) {
+			if (Ncoef < 1 || Ncoef > MAX_LINE_SIZE / 2) {
 				result = Fail(rh, RH_E_DATA, routineName, "Atom %s: collision record BADNELL %d %d: the"
-														  " number of coefficients must be positive (%d)",
-							  atomID, i1, i2, Ncoef);
+														  " number of coefficients must be between 1 and %d (what a line holds), read %d",
+							  atomID, i1, i2, MAX_LINE_SIZE / 2, Ncoef);
 				goto failed;
 			}
 			Nrow  = 2;
@@ -206,8 +212,13 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 
 			for (m = 0, nitem = 0; m < Nrow; m++) {
 				RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atom, file, COMMENT_CHAR, inputLine, &status));
-
-				badi[m][0] = atof(strtok_r(inputLine, " ", &saveptr));
+				if (status == EOF || (pointer = strtok_r(inputLine, " ", &saveptr)) == NULL) {
+					result = Fail(rh, RH_E_DATA, routineName,
+								  "Atom %s: the %s collision record %d %d is cut short: row %d of %d is missing",
+								  atomID, keyword, i1, i2, m + 1, Nrow);
+					goto failed;
+				}
+				badi[m][0] = atof(pointer);
 				nitem++;
 				for (n = 1; n < Ncoef; n++) {
 					if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
@@ -267,8 +278,13 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 
 			for (m = 0, nitem = 0; m < Nrow; m++) {
 				RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atom, file, COMMENT_CHAR, inputLine, &status));
-
-				cdi[m][0] = atof(strtok_r(inputLine, " ", &saveptr));
+				if (status == EOF || (pointer = strtok_r(inputLine, " ", &saveptr)) == NULL) {
+					result = Fail(rh, RH_E_DATA, routineName,
+								  "Atom %s: the %s collision record %d %d is cut short: row %d of %d is missing",
+								  atomID, keyword, i1, i2, m + 1, Nrow);
+					goto failed;
+				}
+				cdi[m][0] = atof(pointer);
 				nitem++;
 				for (n = 1; n < MSHELL; n++) {
 					if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
