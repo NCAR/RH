@@ -236,7 +236,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		RH_TRY(rhReadRestart(rh));        /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
 		RH_TRY(rhReadRadrateRestart(rh)); /* the radiative rates of a restart, which initScatter restores */
 	}
-	if (mode == RUN_MODE_TOSTATE) return rhToStateFinish(rh, &toState); /* state.h5, before initScatter rewrites J */
+	if (mode == RUN_MODE_TOSTATE) return rhToStateFinish(rh, gp, &toState); /* state.h5, before initScatter rewrites J */
 	rhCheckpointBegin(rh);
 	if (fromCheckpoint) {
 		RH_TRY(rhCheckpointRestore(rh)); /* the state of a solve that stopped, in place of rhInit (Q-113) */

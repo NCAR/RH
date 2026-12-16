@@ -319,7 +319,9 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 		int         len   = (slash != NULL) ? (int) (slash - rh->commandline.toStateFile + 1) : 0;
 
 		if (snprintf(rh->commandline.toResultFile, sizeof(rh->commandline.toResultFile), "%.*sconverted_result.h5", len,
-					 rh->commandline.toStateFile) >= (int) sizeof(rh->commandline.toResultFile)) {
+					 rh->commandline.toStateFile) >= (int) sizeof(rh->commandline.toResultFile) ||
+			snprintf(rh->commandline.toRaysFile, sizeof(rh->commandline.toRaysFile), "%.*sconverted_rays.h5", len,
+					 rh->commandline.toStateFile) >= (int) sizeof(rh->commandline.toRaysFile)) {
 			fprintf(stderr, "%s: the path of the state file is too long\n", argv[0]);
 			return CL_USAGE;
 		}
@@ -375,7 +377,8 @@ static void showUsage(const char *programName, enum OptionTable table,
 			   " to the state file\n"
 			   "                         FILE (default converted_state.h5; the TOML says"
 			   " restart.state_file = FILE);\n"
-			   "                         the results (spectrum.out, ...) go to converted_result.h5 next to it\n"
+			   "                         the results (spectrum.out, ...) go to converted_result.h5 and the ray files\n"
+			   "                         of ray mode (spectrum_<mu>) to converted_rays.h5 next to it\n"
 			   "      --force            with --to-state: go on after a failed check of the files"
 			   " against the\n"
 			   "                         inputs (the state file records it)\n"

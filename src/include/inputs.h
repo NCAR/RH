@@ -86,8 +86,8 @@ typedef struct {
 		   default); --force goes on after a failed check of the files against the
 		   inputs, and the file records it -- ---------------------------- */
 
-	bool_t toState, toStateForce, toStateResultsOnly;                     /* results only: no restart files (J.dat is not there) or PRD_ANGLE_DEP, which needs the Imu (F-17) */
-	char   toStateFile[MAX_VALUE_LENGTH], toResultFile[MAX_VALUE_LENGTH]; /* the state file, and converted_result.h5 in its directory */
+	bool_t toState, toStateForce, toStateResultsOnly;                                                   /* results only: no restart files (J.dat is not there) or PRD_ANGLE_DEP, which needs the Imu (F-17) */
+	char   toStateFile[MAX_VALUE_LENGTH], toResultFile[MAX_VALUE_LENGTH], toRaysFile[MAX_VALUE_LENGTH]; /* the state file, and converted_result.h5 and converted_rays.h5 (Q-110) in its directory */
 
 	/* --- The geometry and the mode of the program (Q-73 b, c). rh takes
 		   them from --geometry and --mode or from run.geometry and
