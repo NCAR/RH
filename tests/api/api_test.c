@@ -18,6 +18,8 @@
 #include <dirent.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <stddef.h>
+#include <time.h>
 #include <unistd.h>
 #include <locale.h>
 #include <math.h>
@@ -29,18 +31,20 @@
 
 static const char *srcdir;
 static int         failures;
-static int         optThreads   = 1;          /* run.threads of options() */
-static const char *optMode      = NULL;       /* polarization.mode of options(): NULL for the default */
-static const char *optAngle     = "averaged"; /* prd.angle_dependence */
-static const char *optMethod    = NULL;       /* solver.method: NULL for the default */
-static int         optIter      = 25;         /* solver.n_max_iter */
-static const char *optKurucz    = NULL;       /* background.kurucz.line_lists: a file of the data folder, or NULL */
-static const char *optSource    = "bezier3";  /* formal_solution.source */
-static const char *optAnderson  = NULL;       /* lines of [solver.anderson], or NULL */
-static const char *optIterLimit = "0.01";     /* solver.iter_limit */
-static const char *optSolveNe   = NULL;       /* chemistry.solve_ne, or NULL */
-static const char *optErrLimit  = NULL;       /* solver.error_limit, or NULL */
-static const char *optMolFile   = NULL;       /* the file for the CO molecule instead of Molecules/CO.molecule, or NULL */
+static int         optThreads   = 1;                /* run.threads of options() */
+static const char *optMode      = NULL;             /* polarization.mode of options(): NULL for the default */
+static const char *optAngle     = "averaged";       /* prd.angle_dependence */
+static const char *optMethod    = NULL;             /* solver.method: NULL for the default */
+static int         optIter      = 25;               /* solver.n_max_iter */
+static const char *optKurucz    = NULL;             /* background.kurucz.line_lists: a file of the data folder, or NULL */
+static const char *optSource    = "bezier3";        /* formal_solution.source */
+static const char *optAnderson  = NULL;             /* lines of [solver.anderson], or NULL */
+static const char *optIterLimit = "0.01";           /* solver.iter_limit */
+static const char *optSolveNe   = NULL;             /* chemistry.solve_ne, or NULL */
+static const char *optErrLimit  = NULL;             /* solver.error_limit, or NULL */
+static int         optScatter   = 2;                /* background.scattering.n_max_scatter */
+static const char *optCaInitial = "zero_radiation"; /* the start of the Ca II populations: "zero_radiation" or "lte" */
+static const char *optMolFile   = NULL;             /* the file for the CO molecule instead of Molecules/CO.molecule, or NULL */
 
 #define CHECK(cond, ...)                                          \
 	do {                                                          \
@@ -96,7 +100,10 @@ static char *path(const char *rel)
 	static int  n;
 	char       *p = buf[n++ % 8];
 
-	snprintf(p, 1024, "%s/%s", srcdir, rel);
+	if (rel[0] == '/')
+		snprintf(p, 1024, "%s", rel);
+	else
+		snprintf(p, 1024, "%s/%s", srcdir, rel);
 	return p;
 }
 
@@ -203,7 +210,7 @@ static void options(rh_options **opt, int prd, int nrays)
 
 	p += sprintf(p, "[run]\nthreads = %d\n[abundances]\nfile = \"%s\"\n[angles]\nn_rays = %d\n", optThreads, path("Atoms/abundance.input"), nrays);
 	p += sprintf(p, "[data]\ndir = \"%s\"\n[lines]\nvmicro_kms = 3.0\nvmacro_threshold_kms = 0.0\n[wavelengths]\nvacuum_to_air = false\n", path("Atoms"));
-	p += sprintf(p, "[background.scattering]\nn_max_scatter = 2\n[formal_solution]\nsource = \"%s\"\n", optSource);
+	p += sprintf(p, "[background.scattering]\nn_max_scatter = %d\n[formal_solution]\nsource = \"%s\"\n", optScatter, optSource);
 	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"%s\"\n[solver]\nn_max_iter = %d\niter_limit = %s\ni_sum = -1\n", prd, optAngle, optIter, optIterLimit);
 	if (optMethod != NULL) p += sprintf(p, "method = \"%s\"\n", optMethod);
 	if (optErrLimit != NULL) p += sprintf(p, "error_limit = %s\n", optErrLimit);
@@ -214,7 +221,7 @@ static void options(rh_options **opt, int prd, int nrays)
 	p += sprintf(p, "[species]\natoms = [\n");
 	for (i = 0; i < sizeof atoms / sizeof *atoms; i++) {
 		p += sprintf(p, "  { file = \"%s/Atoms/%s.atom\"", srcdir, atoms[i]);
-		if (!strcmp(atoms[i], "CaII")) p += sprintf(p, ", active = true, initial = \"zero_radiation\"");
+		if (!strcmp(atoms[i], "CaII")) p += sprintf(p, ", active = true, initial = \"%s\"", optCaInitial);
 		p += sprintf(p, " },\n");
 	}
 	p += sprintf(p, "]\nmolecules = [\n");
@@ -315,7 +322,7 @@ static rh_solve_info newInfo(void)
 static void run(rh_solver *sv, const rh_atmos *a, rh_solve_info *info, unsigned keep, rh_start start)
 {
 	rh_solve_params  p  = defaults();
-	rh_synth_request r  = {sizeof r, 0};
+	rh_synth_request r  = {.size = sizeof r};
 	rh_spectrum      sp = newSpectrum();
 
 	MUST_(rh_solver_set_atmos(sv, a, keep, &e_));
@@ -502,7 +509,7 @@ static void testNomem(const char *outfile, const char *variant)
 	char             molfile[1100];
 	rh_solve_info    info = newInfo();
 	rh_solve_params  p    = defaults();
-	rh_synth_request rq   = {sizeof rq, 0};
+	rh_synth_request rq   = {.size = sizeof rq};
 	rh_spectrum      sp   = newSpectrum();
 	rh_array         I, n, lam;
 	rh_error         e;
@@ -674,7 +681,7 @@ static void testInterleaved(void)
 	rh_atmos        *a1, *a2;
 	rh_solver       *P, *Q;
 	rh_solve_params  p = defaults();
-	rh_synth_request r = {sizeof r, 0};
+	rh_synth_request r = {.size = sizeof r};
 	Result           ref1, ref2, g1, g2;
 	rh_solve_info    info = newInfo();
 
@@ -1240,7 +1247,7 @@ static void testLogStop(void)
 	/* a solve cannot be resumed: the next needs an init; a spectrum of the state that the stop left is allowed */
 	REFUSED(RH_E_STATE, rh_solver_solve(sv, &p, &info, &e_));
 	{
-		rh_synth_request rq = {sizeof rq, 0};
+		rh_synth_request rq = {.size = sizeof rq};
 
 		cnt.off = 1; /* no more stops */
 		MUST_(rh_solver_synthesize(sv, &rq, NULL, &e_));
@@ -1286,7 +1293,7 @@ static void testDump(const char *outfile, const char *infile)
 	rh_solver       *sv;
 	rh_solve_info    info = newInfo();
 	rh_solve_params  p    = defaults();
-	rh_synth_request r    = {sizeof r, 0};
+	rh_synth_request r    = {.size = sizeof r};
 	rh_spectrum      sp   = newSpectrum();
 	rh_array         n, lam;
 
@@ -1871,7 +1878,7 @@ static void testArgs(const char *which)
 		rh_solver       *sv   = NULL;
 		rh_solve_params  p    = defaults();
 		rh_solve_info    info = newInfo();
-		rh_synth_request r    = {sizeof r, 0};
+		rh_synth_request r    = {.size = sizeof r};
 		rh_spectrum      sp   = newSpectrum();
 		rh_array         v;
 
@@ -1935,7 +1942,7 @@ static void testState(const char *which)
 	rh_solver       *sv;
 	rh_solve_params  p    = defaults();
 	rh_solve_info    info = newInfo();
-	rh_synth_request r    = {sizeof r, 0};
+	rh_synth_request r    = {.size = sizeof r};
 	rh_spectrum      sp   = newSpectrum();
 	rh_array         v;
 
@@ -3042,6 +3049,940 @@ static void testCheckpointIdentity(void)
 
 /* ------- end ---------------------------- checkpoint.c ----------- */
 
+/* ------- begin -------------------------- synthmu.c --------------- */
+
+/* --- Q-125: rh_solver_synthesize at a client's mu (n_mu > 0): a ray state on a
+	   clone of the model, from the state of the solver, in memory. The tests
+	   (K = 1: |I_ray - I_main| / |I_main| <= iter_limit at a mu of the model's
+	   rays, measured by the study of Q-109) -- ----------------------------- */
+
+typedef struct MuBuf {
+	double *I, *Q, *U, *V;
+	size_t  count;
+} MuBuf;
+
+static void muAlloc(MuBuf *b, size_t count, int stokes)
+{
+	b->count = count;
+	b->I     = (double *) calloc(count, sizeof(double));
+	b->Q     = stokes ? (double *) calloc(count, sizeof(double)) : NULL;
+	b->U     = stokes ? (double *) calloc(count, sizeof(double)) : NULL;
+	b->V     = stokes ? (double *) calloc(count, sizeof(double)) : NULL;
+}
+
+static void muFree(MuBuf *b)
+{
+	free(b->I);
+	free(b->Q);
+	free(b->U);
+	free(b->V);
+	memset(b, 0, sizeof *b);
+}
+
+static rh_status muCall(rh_solver *sv, int stokes, const double *mu, int n, MuBuf *b, rh_spectrum *sp, rh_error *e)
+{
+	rh_synth_request r = {.size = sizeof r};
+
+	r.stokes_full = stokes;
+	r.mu          = mu;
+	r.n_mu        = n;
+	r.I           = b->I;
+	r.Q           = b->Q;
+	r.U           = b->U;
+	r.V           = b->V;
+	return rh_solver_synthesize(sv, &r, sp, e);
+}
+
+/* --- The solver's own intensity at its model's rays and its J, copied -- */
+
+static double *viewCopy(rh_solver *sv, rh_quantity q, size_t *n0, size_t *n1)
+{
+	rh_array v;
+	double  *c;
+
+	MUST_(rh_solver_view(sv, q, 0, &v, &e_));
+	c = (double *) malloc(v.shape[0] * v.shape[1] * sizeof(double));
+	memcpy(c, v.data, v.shape[0] * v.shape[1] * sizeof(double));
+	if (n0 != NULL) *n0 = v.shape[0];
+	if (n1 != NULL) *n1 = v.shape[1];
+	return c;
+}
+
+/* --- max over wavelengths of |ray - main| / |main| of the column l of the
+	   ray (nmu columns) against the column k of the main (nrays columns);
+	   scale: relative to the largest |main| of the column instead (for Q, U, V) -- */
+
+static double colDiff(const double *ray, size_t nmu, size_t l, const double *mn, size_t nrays, size_t k, size_t nspect, int scale)
+{
+	double d = 0.0, m = 0.0;
+	size_t j;
+
+	for (j = 0; j < nspect; j++) m = fmax(m, fabs(mn[j * nrays + k]));
+	for (j = 0; j < nspect; j++) {
+		double den = scale ? m : fabs(mn[j * nrays + k]);
+
+		if (den > 0.0) d = fmax(d, fabs(ray[j * nmu + l] - mn[j * nrays + k]) / den);
+	}
+	return d;
+}
+
+/* --- At the model's own mu: K = 1. The static, the hybrid-PRD and the moving
+	   cases; the value at iter_limit 1e-6 is larger than at 1e-8 -- ------ */
+
+static double nodesDiff(const char *which, const char *limit, int check)
+{
+	Setup         s;
+	Column        c;
+	rh_atmos     *a;
+	rh_solver    *sv;
+	rh_solve_info info = newInfo();
+	rh_spectrum   sp   = newSpectrum();
+	MuBuf         b, b2;
+	size_t        nspect, nrays, k, jn0, jn1;
+	double       *mainI, *mainI2, *J, *J2, d = 0.0, lim = atof(limit);
+	int           moving = (strstr(which, "moving") != NULL), hybrid = (strstr(which, "hybrid") != NULL), n;
+
+	optIterLimit = limit;
+	optIter      = 200;
+	optScatter   = 100;
+	if (hybrid) optAngle = "approximate";
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, hybrid ? 3 : 0, 3, moving ? RH_MODEL_MOVING : 0u, NULL);
+	a  = moving ? newAtmosMoving(&c) : newAtmos(&c, 1.0);
+	sv = newSolver(&s);
+	run(sv, a, &info, 0, RH_START_COLD);
+	CHECK(info.converged, "%s: the solve did not converge", which);
+	mainI = viewCopy(sv, RH_Q_INTENSITY, &nspect, &nrays);
+	J     = viewCopy(sv, RH_Q_J, &jn0, &jn1);
+	n     = s.info.nrays;
+	muAlloc(&b, nspect * (size_t) n, 0);
+	muAlloc(&b2, nspect * (size_t) n, 0);
+	MUST_(muCall(sv, 0, s.info.mu, n, &b, &sp, &e_));
+	CHECK(sp.nrays == n && sp.I == b.I && sp.Q == NULL && sp.stokes == 0 && sp.nspect == (int) nspect, "%s: the spectrum is the client's: nrays %d, I %p, stokes %d", which, sp.nrays, (void *) sp.I,
+		  sp.stokes);
+	for (k = 0; k < (size_t) n; k++) d = fmax(d, colDiff(b.I, (size_t) n, k, mainI, nrays, k, nspect, 0));
+	fprintf(stderr, "%s: iter_limit %s: max over wavelengths and the %d model rays of |I_ray - I_main| / |I_main| = %.3e (%.3f iter_limit)\n", which, limit, n, d, d / lim);
+	if (check) {
+		CHECK(d <= lim, "%s: the ray differs from the model's ray by %.3e, more than iter_limit %s", which, d, limit);
+
+		/* --- the solver is as it was: the model's intensity and J, bit for bit; the same call again gives the same bits -- */
+
+		mainI2 = viewCopy(sv, RH_Q_INTENSITY, NULL, NULL);
+		J2     = viewCopy(sv, RH_Q_J, NULL, NULL);
+		CHECK(!memcmp(mainI, mainI2, nspect * nrays * sizeof(double)), "%s: the call changed the intensity of the model's rays", which);
+		CHECK(!memcmp(J, J2, jn0 * jn1 * sizeof(double)), "%s: the call changed J", which);
+		free(mainI2);
+		free(J2);
+		MUST_(muCall(sv, 0, s.info.mu, n, &b2, &sp, &e_));
+		CHECK(!memcmp(b.I, b2.I, b.count * sizeof(double)), "%s: the same call again gave other bits", which);
+	}
+	free(mainI);
+	free(J);
+	muFree(&b);
+	muFree(&b2);
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	teardown(&s);
+	freeColumn(&c);
+	optIterLimit = "0.01";
+	optIter      = 25;
+	optScatter   = 2;
+	optAngle     = "averaged";
+	return d;
+}
+
+static void testSynthMuNodes(const char *which)
+{
+	double d6 = nodesDiff(which, "1e-6", 1), d8 = nodesDiff(which, "1e-8", 1);
+
+	CHECK(d8 < d6, "%s: the difference does not shrink with iter_limit: %.3e at 1e-6, %.3e at 1e-8", which, d6, d8);
+}
+
+/* --- Many mu in one call are one call per mu (to the bit), in any order; the
+	   populations of the solver are what the result depends on (negative
+	   control: the start of the iteration gives another result) -- ------- */
+
+static void testSynthMuMany(void)
+{
+	static const double mu[7] = {0.05, 0.2, 0.37, 0.62, 0.8, 0.93, 1.0};
+	Setup               s;
+	Column              c;
+	rh_atmos           *a;
+	rh_solver          *sv, *cold;
+	rh_solve_info       info = newInfo();
+	rh_spectrum         sp   = newSpectrum();
+	MuBuf               all, one, rev;
+	size_t              nspect, k, j, bad = 0;
+	double              rmu[7], dneg = 0.0;
+	int                 q;
+
+	optIterLimit = "1e-8";
+	optIter      = 200;
+	optScatter   = 100;
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 0, 3, 0, NULL);
+	a      = newAtmos(&c, 1.0);
+	sv     = newSolver(&s);
+	nspect = (size_t) s.info.nspect;
+	run(sv, a, &info, 0, RH_START_COLD);
+	muAlloc(&all, nspect * 7, 0);
+	muAlloc(&one, nspect, 0);
+	muAlloc(&rev, nspect * 7, 0);
+	{
+		/* the cost, printed: one synthesis of the model's rays, a call with 1 mu and with 7 mu (the ray state is made, used and freed in each) */
+
+		struct timespec  t0, t1, t2, t3;
+		rh_synth_request r0 = {.size = sizeof r0};
+
+		clock_gettime(CLOCK_MONOTONIC, &t0);
+		MUST_(rh_solver_synthesize(sv, &r0, &sp, &e_));
+		clock_gettime(CLOCK_MONOTONIC, &t1);
+		MUST_(muCall(sv, 0, mu, 1, &one, &sp, &e_));
+		clock_gettime(CLOCK_MONOTONIC, &t2);
+		MUST_(muCall(sv, 0, mu, 7, &all, &sp, &e_));
+		clock_gettime(CLOCK_MONOTONIC, &t3);
+		fprintf(stderr, "synthmu_many: time: synthesis of the model's 3 rays %.3f s, a call with 1 mu %.3f s, with 7 mu %.3f s\n", (double) (t1.tv_sec - t0.tv_sec) + 1e-9 * (double) (t1.tv_nsec - t0.tv_nsec),
+				(double) (t2.tv_sec - t1.tv_sec) + 1e-9 * (double) (t2.tv_nsec - t1.tv_nsec), (double) (t3.tv_sec - t2.tv_sec) + 1e-9 * (double) (t3.tv_nsec - t2.tv_nsec));
+	}
+	MUST_(muCall(sv, 0, mu, 7, &all, &sp, &e_));
+	for (q = 0; q < 7; q++) {
+		MUST_(muCall(sv, 0, &mu[q], 1, &one, &sp, &e_));
+		for (j = 0; j < nspect; j++) bad += (one.I[j] != all.I[j * 7 + (size_t) q]);
+		rmu[q] = mu[6 - q];
+	}
+	CHECK(bad == 0, "one call per mu: %zu of %zu values differ from the call with 7 mu", bad, 7 * nspect);
+	MUST_(muCall(sv, 0, rmu, 7, &rev, &sp, &e_));
+	for (q = 0, bad = 0; q < 7; q++)
+		for (j = 0; j < nspect; j++) bad += (rev.I[j * 7 + (size_t) q] != all.I[j * 7 + (size_t) (6 - q)]);
+	CHECK(bad == 0, "the reversed list: %zu values differ", bad);
+
+	/* --- negative control: a solver that did not solve (the populations of the start) -- */
+
+	cold = newSolver(&s);
+	MUST_(rh_solver_set_atmos(cold, a, 0, &e_));
+	MUST_(rh_solver_init(cold, RH_START_COLD, &e_));
+	MUST_(muCall(cold, 0, mu, 7, &rev, &sp, &e_));
+	for (k = 0; k < 7 * nspect; k++) dneg = fmax(dneg, fabs(rev.I[k] - all.I[k]) / fabs(all.I[k]));
+	fprintf(stderr, "synthmu_many: negative control (the populations of the start instead of the solution): max relative difference %.3e\n", dneg);
+	CHECK(dneg > 1e-3, "the result does not depend on the populations of the solver: %.3e", dneg);
+	rh_solver_destroy(cold);
+	muFree(&all);
+	muFree(&one);
+	muFree(&rev);
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	teardown(&s);
+	freeColumn(&c);
+	optIterLimit = "0.01";
+	optIter      = 25;
+	optScatter   = 2;
+}
+
+/* --- The LTE limit: populations in LTE, no solve. The line source function
+	   is the Planck function, J enters through the background scattering
+	   only, which the synthesis iterates to 1e-12: the ray is the model's
+	   ray to 1e-10. And limb darkening of the flux-weighted continuum -- --- */
+
+static void testSynthMuLte(void)
+{
+	Setup            s;
+	Column           c;
+	rh_atmos        *a;
+	rh_solver       *sv;
+	rh_spectrum      sp = newSpectrum();
+	MuBuf            b;
+	size_t           nspect, nrays, k, j, kmin = 0, kmax = 0;
+	double          *mainI, d = 0.0, sum1 = 0.0, sumMin = 0.0;
+	int              n;
+	rh_synth_request r = {.size = sizeof r};
+
+	optIterLimit = "1e-12";
+	optScatter   = 400;
+	optCaInitial = "lte";
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 0, 3, 0, NULL);
+	a  = newAtmos(&c, 1.0);
+	sv = newSolver(&s);
+	MUST_(rh_solver_set_atmos(sv, a, 0, &e_));
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	n = s.info.nrays;
+	muAlloc(&b, (size_t) s.info.nspect * (size_t) n, 0);
+	MUST_(rh_solver_synthesize(sv, &r, &sp, &e_)); /* the model's rays, from the start (J = 0): the scattering iteration */
+	mainI = viewCopy(sv, RH_Q_INTENSITY, &nspect, &nrays);
+	MUST_(muCall(sv, 0, s.info.mu, n, &b, &sp, &e_)); /* no synthesis of the model's rays again: the J of the one above */
+	for (k = 0; k < (size_t) n; k++) d = fmax(d, colDiff(b.I, (size_t) n, k, mainI, nrays, k, nspect, 0));
+	fprintf(stderr, "synthmu_lte: max |I_ray - I_main| / |I_main| at the model's mu, LTE populations, iter_limit 1e-12: %.3e\n", d);
+	CHECK(d <= 1e-10, "LTE: the ray differs from the model's ray by %.3e", d);
+	for (k = 1; k < (size_t) n; k++) {
+		if (s.info.mu[k] < s.info.mu[kmin]) kmin = k;
+		if (s.info.mu[k] > s.info.mu[kmax]) kmax = k;
+	}
+	for (j = 0; j < nspect; j++) {
+		sum1 += b.I[j * (size_t) n + kmax];
+		sumMin += b.I[j * (size_t) n + kmin];
+	}
+	CHECK(sum1 > sumMin, "limb darkening: the flux at mu = %g (%g) is not above that at mu = %g (%g)", s.info.mu[kmax], sum1, s.info.mu[kmin], sumMin);
+	free(mainI);
+	muFree(&b);
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	teardown(&s);
+	freeColumn(&c);
+	optIterLimit = "0.01";
+	optScatter   = 2;
+	optCaInitial = "zero_radiation";
+}
+
+/* --- The refusals, each before anything changes; the request in a larger or an
+	   older struct -- -------------------------------------------------- */
+
+static void testSynthMuRefuse(void)
+{
+	Setup            s;
+	Column           c;
+	rh_atmos        *a;
+	rh_solver       *sv;
+	rh_array         v;
+	rh_spectrum      sp = newSpectrum();
+	MuBuf            b;
+	rh_error         e;
+	double           bad[1], one[1] = {0.5}, big[3 * sizeof(rh_synth_request) / sizeof(double)];
+	rh_synth_request r = {.size = sizeof r};
+	size_t           k;
+	char             what[64];
+	double           badmu[] = {0.0, -0.1, 1.0000001, NAN, INFINITY, 2.0};
+
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 0, 3, 0, NULL);
+	a  = newAtmos(&c, 1.0);
+	sv = newSolver(&s);
+	muAlloc(&b, (size_t) s.info.nspect, 1);
+
+	/* --- the state: no atmosphere, an atmosphere but no init -- */
+
+	REFUSED(RH_E_STATE, muCall(sv, 0, one, 1, &b, &sp, &e_));
+	MUST_(rh_solver_set_atmos(sv, a, 0, &e_));
+	REFUSED(RH_E_STATE, muCall(sv, 0, one, 1, &b, &sp, &e_));
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+
+	/* --- the arguments: each refused with RH_E_INPUT, none runs the synthesis of the model's rays -- */
+
+	for (k = 0; k < sizeof badmu / sizeof *badmu; k++) {
+		bad[0] = badmu[k];
+		snprintf(what, sizeof what, "mu = %g", bad[0]);
+		memset(&e, 0, sizeof e);
+		CHECK(muCall(sv, 0, bad, 1, &b, &sp, &e) == RH_E_INPUT && strstr(e.message, "not in (0, 1]") != NULL, "%s: %s", what, e.message);
+	}
+	{
+		const double two[2] = {0.3, 0.0};
+
+		REFUSED(RH_E_INPUT, muCall(sv, 0, two, 2, &b, &sp, &e_)); /* the second of two */
+	}
+	REFUSED(RH_E_INPUT, muCall(sv, 0, one, -1, &b, &sp, &e_));
+	REFUSED(RH_E_INPUT, muCall(sv, 0, NULL, 1, &b, &sp, &e_));
+	{
+		MuBuf nb = b;
+
+		nb.I = NULL;
+		REFUSED(RH_E_INPUT, muCall(sv, 0, one, 1, &nb, &sp, &e_));
+		nb   = b;
+		nb.U = NULL;
+		REFUSED(RH_E_INPUT, muCall(sv, 0, one, 1, &nb, &sp, &e_)); /* Q, U, V together or not at all */
+		nb   = b;
+		nb.Q = nb.U = nb.V = NULL;
+		REFUSED(RH_E_INPUT, muCall(sv, 1, one, 1, &nb, &sp, &e_)); /* stokes_full needs them */
+	}
+	r.stokes_full = 0;
+	r.size        = offsetof(rh_synth_request, stokes_full); /* below the first version */
+	REFUSED(RH_E_INPUT, rh_solver_synthesize(sv, &r, &sp, &e_));
+	r.size = offsetof(rh_synth_request, I); /* covers n_mu but not I: n_mu > 0 cannot be served */
+	r.n_mu = 1;
+	r.mu   = one;
+	r.I    = b.I;
+	REFUSED(RH_E_INPUT, rh_solver_synthesize(sv, &r, &sp, &e_));
+	{
+		/* a request of a later version: a larger size is accepted if what is beyond sizeof is zero */
+
+		rh_synth_request *q = (rh_synth_request *) big;
+
+		memset(big, 0, sizeof big);
+		q->size = sizeof *q + 16;
+		q->mu   = one;
+		q->n_mu = 1;
+		q->I    = b.I;
+		REFUSED(RH_E_STATE, rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_)); /* none of the above ran a synthesis */
+		MUST_(rh_solver_synthesize(sv, q, &sp, &e_));
+		CHECK(sp.nrays == 1 && sp.I == b.I, "a larger zero-tailed request: nrays %d", sp.nrays);
+		((unsigned char *) big)[sizeof *q + 3] = 1;
+		REFUSED(RH_E_INPUT, rh_solver_synthesize(sv, q, &sp, &e_)); /* a member that this library does not know */
+	}
+	MUST_(rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_)); /* the accepted call ran the synthesis of the model's rays first */
+
+	/* --- the struct of the first version (size 16 on LP64): n_mu = 0, the model's rays; and the spectrum of the first version -- */
+
+	{
+		struct {
+			size_t size;
+			int    stokes_full;
+		} old           = {16, 0};
+		rh_spectrum osp = newSpectrum();
+
+		osp.size   = offsetof(rh_spectrum, V) + sizeof osp.V;
+		osp.stokes = 77;
+		MUST_(rh_solver_synthesize(sv, (const rh_synth_request *) &old, &osp, &e_));
+		CHECK(osp.nrays == s.info.nrays && osp.I != NULL && osp.stokes == 77, "the first-version request and spectrum: nrays %d, stokes %d (must stay as it was)", osp.nrays, osp.stokes);
+		old.size = sizeof old.size + sizeof old.stokes_full;
+		MUST_(rh_solver_synthesize(sv, (const rh_synth_request *) &old, NULL, &e_));
+	}
+
+	/* --- a failed first set leaves no atmosphere: the call is refused -- */
+
+	{
+		rh_solver    *s2 = newSolver(&s);
+		rh_atmos_desc d;
+		rh_atmos     *bd;
+		double       *itop = (double *) calloc(4 * 3, sizeof(double));
+
+		describe(&c, &d);
+		d.itop        = itop;
+		d.itop_nspect = 4;
+		d.itop_nrays  = 3;
+		MUST_(rh_atmos_create(&d, &bd, &e_));
+		REFUSED(RH_E_INPUT, rh_solver_set_atmos(s2, bd, 0, &e_));
+		REFUSED(RH_E_STATE, muCall(s2, 0, one, 1, &b, &sp, &e_));
+		rh_atmos_destroy(bd);
+		free(itop);
+		rh_solver_destroy(s2);
+	}
+	muFree(&b);
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	teardown(&s);
+
+	/* --- PRD with angle_dependence "full": refused with N-78 (the model's rays still synthesize) -- */
+
+	optAngle = "full";
+	optIter  = 2;
+	setup(&s, 3, 3, 0, NULL);
+	sv = newSolver(&s);
+	muAlloc(&b, (size_t) s.info.nspect, 0);
+	MUST_(rh_solver_set_atmos(sv, a = newAtmos(&c, 1.0), 0, &e_));
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	memset(&e, 0, sizeof e);
+	CHECK(muCall(sv, 0, one, 1, &b, &sp, &e) == RH_E_INPUT && strstr(e.message, "N-78") != NULL, "PRD full: %s", e.message);
+	REFUSED(RH_E_STATE, rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_)); /* refused before the synthesis */
+	muFree(&b);
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	teardown(&s);
+	optAngle = "averaged";
+	optIter  = 25;
+
+	/* --- a hydrostatic model (if the API builds one) -- */
+
+	{
+		rh_options *o = NULL;
+		rh_tables  *t = NULL;
+		rh_model   *m = NULL;
+		rh_status   st;
+
+		options(&o, 0, 3);
+		MUST_(rh_options_set(o, "solver.method", "\"ng\"", &e_));
+		MUST_(rh_options_set(o, "atmosphere.hydrostatic", "true", &e_));
+		MUST_(rh_tables_create_from_files(o, NULL, &t, &e_));
+		memset(&e, 0, sizeof e);
+		st = rh_model_create(o, t, NULL, 0, &m, &e);
+		if (st != RH_OK) {
+			fprintf(stderr, "synthmu_refuse: atmosphere.hydrostatic = true is refused at the model (%s): nothing to refuse at the synthesis\n", e.message);
+		} else {
+			rh_model_info mi = {.size = sizeof mi};
+			rh_solver    *sh;
+			rh_atmos     *ah    = newAtmos(&c, 1.0);
+			double        m1[1] = {0.5}, I1[1000];
+
+			MUST_(rh_model_info_get(m, &mi, &e_));
+			CHECK(mi.nspect < 1000, "buffer");
+			MUST_(rh_solver_create(m, NULL, &sh, &e_));
+			MUST_(rh_solver_set_atmos(sh, ah, 0, &e_));
+			MUST_(rh_solver_init(sh, RH_START_COLD, &e_));
+			{
+				rh_synth_request hr = {.size = sizeof hr};
+
+				hr.mu   = m1;
+				hr.n_mu = 1;
+				hr.I    = I1;
+				memset(&e, 0, sizeof e);
+				CHECK(rh_solver_synthesize(sh, &hr, NULL, &e) == RH_E_INPUT && strstr(e.message, "hydrostatic") != NULL, "hydrostatic: %s", e.message);
+			}
+			rh_solver_destroy(sh);
+			rh_atmos_destroy(ah);
+			rh_model_release(m);
+		}
+		rh_tables_release(t);
+		rh_options_destroy(o);
+	}
+	freeColumn(&c);
+}
+
+/* --- An atmosphere with incident radiation at the top: at a mu of the model's
+	   rays the ray is the model's ray (K = 1); a mu outside the nodes is
+	   clamped, with one message per call; between the nodes the result is
+	   finite and between the results at the nodes, per wavelength, within a
+	   margin that the test states -- ---------------------------------------- */
+
+typedef struct Clamp {
+	int clamp, other;
+} Clamp;
+
+static void clampLog(void *data, int level, const char *tag, const char *fragment)
+{
+	Clamp *c = (Clamp *) data;
+
+	(void) level;
+	(void) tag;
+	if (fragment != NULL && strstr(fragment, "outside the model's rays") != NULL)
+		c->clamp++;
+	else
+		c->other++;
+}
+
+static void testSynthMuItop(void)
+{
+	Setup         s;
+	Column        c;
+	rh_atmos     *a0, *a;
+	rh_atmos_desc d;
+	rh_solver    *sv, *sv0;
+	rh_solve_info info = newInfo();
+	rh_spectrum   sp   = newSpectrum();
+	rh_env_desc   ed;
+	Clamp         cl = {0, 0};
+	MuBuf         b, bm;
+	size_t        nspect, nrays, k, j;
+	double       *I0, *itop, *mainI, dn = 0.0, mu0 = 2.0, mu1 = 0.0, mid;
+	int           n, ka = -1, kb = -1;
+
+	memset(&ed, 0, sizeof ed);
+	ed.size      = sizeof ed;
+	ed.nthreads  = 1;
+	ed.log       = clampLog;
+	ed.log_data  = &cl;
+	optIterLimit = "1e-8";
+	optIter      = 200;
+	optScatter   = 100;
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 0, 3, 0, &ed);
+	n   = s.info.nrays;
+	a0  = newAtmos(&c, 1.0);
+	sv0 = newSolver(&s);
+	run(sv0, a0, &info, 0, RH_START_COLD);
+	I0   = viewCopy(sv0, RH_Q_INTENSITY, &nspect, &nrays);
+	itop = (double *) malloc(nspect * nrays * sizeof(double));
+	for (j = 0; j < nspect * nrays; j++) itop[j] = 0.3 * I0[j];
+	describe(&c, &d);
+	d.itop        = itop;
+	d.itop_nspect = (int) nspect;
+	d.itop_nrays  = (int) nrays;
+	MUST_(rh_atmos_create(&d, &a, &e_));
+	sv = newSolver(&s);
+	run(sv, a, &info, 0, RH_START_COLD);
+	CHECK(info.converged, "the solve with incident radiation did not converge");
+	mainI = viewCopy(sv, RH_Q_INTENSITY, NULL, NULL);
+	muAlloc(&b, nspect * (size_t) n, 0);
+	cl.clamp = 0;
+	MUST_(muCall(sv, 0, s.info.mu, n, &b, &sp, &e_));
+	for (k = 0; k < (size_t) n; k++) dn = fmax(dn, colDiff(b.I, (size_t) n, k, mainI, nrays, k, nspect, 0));
+	fprintf(stderr, "synthmu_itop: at the model's mu: max relative difference %.3e (iter_limit 1e-8); messages about clamping: %d\n", dn, cl.clamp);
+	CHECK(dn <= 1e-8, "itop: the ray differs from the model's ray by %.3e", dn);
+	CHECK(cl.clamp == 0, "a message about clamping for mu at the nodes");
+
+	/* --- below and above the nodes: one message per call, however many mu are outside -- */
+
+	for (k = 0; k < (size_t) n; k++) {
+		mu0 = fmin(mu0, s.info.mu[k]);
+		mu1 = fmax(mu1, s.info.mu[k]);
+	}
+	{
+		double out[3] = {0.5 * mu0, 0.25 * mu0, mu1};
+		MuBuf  bo;
+
+		muAlloc(&bo, nspect * 3, 0);
+		cl.clamp = 0;
+		MUST_(muCall(sv, 0, out, 3, &bo, &sp, &e_));
+		CHECK(cl.clamp == 1, "two mu below the smallest node: %d messages, wanted 1", cl.clamp);
+		for (k = 0; k < nspect * 3; k++)
+			if (!(isfinite(bo.I[k]) && bo.I[k] > 0.0)) {
+				CHECK(0, "clamped mu: I = %g", bo.I[k]);
+				break;
+			}
+		muFree(&bo);
+	}
+
+	/* --- between two neighbouring nodes -- */
+
+	for (k = 0; k < (size_t) n; k++) {
+		if (s.info.mu[k] == mu0) ka = (int) k;
+	}
+	for (k = 0; k < (size_t) n; k++)
+		if (s.info.mu[k] > mu0 && (kb < 0 || s.info.mu[k] < s.info.mu[kb])) kb = (int) k;
+	mid = 0.5 * (s.info.mu[ka] + s.info.mu[kb]);
+	muAlloc(&bm, nspect, 0);
+	cl.clamp = 0;
+	MUST_(muCall(sv, 0, &mid, 1, &bm, &sp, &e_));
+	CHECK(cl.clamp == 0, "a mu between the nodes gave a message about clamping");
+	{
+		size_t outside = 0;
+		double worst   = 0.0;
+
+		for (j = 0; j < nspect; j++) {
+			double lo = fmin(mainI[j * nrays + (size_t) ka], mainI[j * nrays + (size_t) kb]);
+			double hi = fmax(mainI[j * nrays + (size_t) ka], mainI[j * nrays + (size_t) kb]);
+			double mg = 0.1 * hi; /* the margin: the intensity is not monotonic in mu in every line */
+
+			if (!(bm.I[j] >= lo - mg && bm.I[j] <= hi + mg)) {
+				outside++;
+				worst = fmax(worst, fmax(lo - bm.I[j], bm.I[j] - hi) / hi);
+			}
+		}
+		fprintf(stderr, "synthmu_itop: mu = %g between the nodes %g and %g: %zu of %zu wavelengths outside the neighbours' range +- 10%% (worst %.3e)\n", mid, s.info.mu[ka], s.info.mu[kb], outside, nspect,
+				worst);
+		CHECK(outside == 0, "%zu wavelengths outside the range of the two neighbouring rays +- 10%%", outside);
+	}
+	free(I0);
+	free(itop);
+	free(mainI);
+	muFree(&b);
+	muFree(&bm);
+	rh_solver_destroy(sv);
+	rh_solver_destroy(sv0);
+	rh_atmos_destroy(a);
+	rh_atmos_destroy(a0);
+	teardown(&s);
+	freeColumn(&c);
+	optIterLimit = "0.01";
+	optIter      = 25;
+	optScatter   = 2;
+}
+
+/* --- Stokes: a polarized model, field-free configured; stokes_full gives Q, U, V
+	   at the nodes as the model's rays do (relative to the largest value of each
+	   column: they cross zero); a model without a field gives zeros and stokes 0 -- */
+
+static void testSynthMuStokes(void)
+{
+	Setup            s;
+	Column           c;
+	rh_atmos_desc    d;
+	rh_atmos        *a, *a0;
+	rh_solver       *sv, *sv0;
+	rh_solve_info    info = newInfo();
+	rh_spectrum      sp   = newSpectrum();
+	rh_synth_request r    = {.size = sizeof r};
+	MuBuf            b;
+	size_t           nspect, nrays, k, j;
+	double          *B, *gam, *chi, *mI, *mQ, *mU, *mV, dI = 0.0, dQ = 0.0, dU = 0.0, dV = 0.0, vmax = 0.0;
+	int              n;
+
+	optIterLimit = "1e-8";
+	optIter      = 200;
+	optScatter   = 100;
+	optMode      = "field_free";
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 0, 3, RH_MODEL_POLARIZED, NULL);
+	B   = (double *) malloc((size_t) c.ndep * sizeof(double));
+	gam = (double *) malloc((size_t) c.ndep * sizeof(double));
+	chi = (double *) malloc((size_t) c.ndep * sizeof(double));
+	for (k = 0; k < (size_t) c.ndep; k++) {
+		B[k]   = 0.05;
+		gam[k] = 0.7;
+		chi[k] = 0.3;
+	}
+	describe(&c, &d);
+	d.B     = B;
+	d.gamma = gam;
+	d.chi   = chi;
+	MUST_(rh_atmos_create(&d, &a, &e_));
+	sv = newSolver(&s);
+	MUST_(rh_solver_set_atmos(sv, a, 0, &e_));
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	MUST_(rh_solver_solve(sv, &(rh_solve_params) {.size = sizeof(rh_solve_params)}, &info, &e_));
+	CHECK(info.converged, "the polarized solve did not converge");
+	n             = s.info.nrays;
+	r.stokes_full = 1;
+	MUST_(rh_solver_synthesize(sv, &r, &sp, &e_));
+	CHECK(sp.Q != NULL && sp.stokes == 1, "the model's rays with stokes_full: stokes %d", sp.stokes);
+	nspect = (size_t) sp.nspect;
+	nrays  = (size_t) sp.nrays;
+	mI     = (double *) malloc(nspect * nrays * sizeof(double));
+	mQ     = (double *) malloc(nspect * nrays * sizeof(double));
+	mU     = (double *) malloc(nspect * nrays * sizeof(double));
+	mV     = (double *) malloc(nspect * nrays * sizeof(double));
+	memcpy(mI, sp.I, nspect * nrays * sizeof(double));
+	memcpy(mQ, sp.Q, nspect * nrays * sizeof(double));
+	memcpy(mU, sp.U, nspect * nrays * sizeof(double));
+	memcpy(mV, sp.V, nspect * nrays * sizeof(double));
+	muAlloc(&b, nspect * (size_t) n, 1);
+	MUST_(muCall(sv, 1, s.info.mu, n, &b, &sp, &e_));
+	CHECK(sp.stokes == 1 && sp.Q == b.Q && sp.U == b.U && sp.V == b.V && sp.nrays == n, "Q, U, V of the call: stokes %d", sp.stokes);
+	for (k = 0; k < (size_t) n; k++) {
+		dI = fmax(dI, colDiff(b.I, (size_t) n, k, mI, nrays, k, nspect, 0));
+		dQ = fmax(dQ, colDiff(b.Q, (size_t) n, k, mQ, nrays, k, nspect, 1));
+		dU = fmax(dU, colDiff(b.U, (size_t) n, k, mU, nrays, k, nspect, 1));
+		dV = fmax(dV, colDiff(b.V, (size_t) n, k, mV, nrays, k, nspect, 1));
+	}
+	for (j = 0; j < nspect * (size_t) n; j++) vmax = fmax(vmax, fabs(b.V[j]));
+	fprintf(stderr, "synthmu_stokes: at the model's mu: max relative difference I %.3e, Q %.3e, U %.3e, V %.3e of the largest value (iter_limit 1e-8); max |V| %.3e\n", dI, dQ, dU, dV, vmax);
+	CHECK(dI <= 1e-8 && dQ <= 1e-8 && dU <= 1e-8 && dV <= 1e-8, "Stokes: I %.3e Q %.3e U %.3e V %.3e", dI, dQ, dU, dV);
+	CHECK(vmax > 0.0, "V is zero everywhere");
+
+	/* --- stokes_full = 0 on a field-free configuration: not solved, zeros, stokes 0 (the buffers are not needed) -- */
+
+	MUST_(muCall(sv, 0, s.info.mu, n, &b, &sp, &e_)); /* another Stokes mode: the model's rays are synthesized again first */
+	CHECK(sp.stokes == 0 && sp.Q == NULL, "stokes_full = 0: stokes %d", sp.stokes);
+	for (j = 0; j < nspect * (size_t) n; j++)
+		if (b.Q[j] != 0.0 || b.U[j] != 0.0 || b.V[j] != 0.0) {
+			CHECK(0, "stokes_full = 0: Q, U, V are not zero at %zu", j);
+			break;
+		}
+	{
+		MuBuf nb = b;
+
+		nb.Q = nb.U = nb.V = NULL;
+		MUST_(muCall(sv, 0, s.info.mu, n, &nb, &sp, &e_)); /* and without the buffers */
+	}
+	muFree(&b);
+	free(mI);
+	free(mQ);
+	free(mU);
+	free(mV);
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	free(B);
+	free(gam);
+	free(chi);
+	teardown(&s);
+
+	/* --- a model without a field: stokes_full with the buffers gives zeros and stokes 0 -- */
+
+	optMode = NULL;
+	setup(&s, 0, 3, 0, NULL);
+	a0  = newAtmos(&c, 1.0);
+	sv0 = newSolver(&s);
+	MUST_(rh_solver_set_atmos(sv0, a0, 0, &e_));
+	MUST_(rh_solver_init(sv0, RH_START_COLD, &e_));
+	muAlloc(&b, (size_t) s.info.nspect * (size_t) s.info.nrays, 1); /* (another wavelength grid: no Zeeman wavelengths) */
+	memset(b.Q, 0xff, b.count * sizeof(double));                    /* NaN patterns: the call must overwrite them */
+	MUST_(muCall(sv0, 1, s.info.mu, s.info.nrays, &b, &sp, &e_));
+	CHECK(sp.stokes == 0 && sp.Q == NULL, "no field: stokes %d", sp.stokes);
+	for (j = 0; j < b.count; j++)
+		if (b.Q[j] != 0.0 || b.U[j] != 0.0 || b.V[j] != 0.0) {
+			CHECK(0, "no field: Q, U, V are not zero at %zu", j);
+			break;
+		}
+	muFree(&b);
+	rh_solver_destroy(sv0);
+	rh_atmos_destroy(a0);
+	teardown(&s);
+	freeColumn(&c);
+	optIterLimit = "0.01";
+	optIter      = 25;
+	optScatter   = 2;
+}
+
+/* --- Two solvers on two threads of one model, each at client mu, are the results of
+	   each alone, to the bit. A moving atmosphere with the hybrid PRD: the ray state
+	   makes its own background and reaches the Jgas buffers -- ------------ */
+
+typedef struct MuThread {
+	Setup        *s;
+	const Column *c;
+	int           id;
+	double        mu[5];
+	MuBuf         b;
+} MuThread;
+
+static void *muThread(void *arg)
+{
+	MuThread     *t    = (MuThread *) arg;
+	rh_atmos     *a    = columnAtmos(t->c, t->id);
+	rh_solver    *sv   = newSolver(t->s);
+	rh_solve_info info = newInfo();
+	rh_spectrum   sp   = newSpectrum();
+	int           rep;
+
+	run(sv, a, &info, 0, RH_START_COLD);
+	muAlloc(&t->b, (size_t) t->s->info.nspect * 5, 0);
+	for (rep = 0; rep < 3; rep++) MUST_(muCall(sv, 0, t->mu, 5, &t->b, &sp, &e_));
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	return NULL;
+}
+
+static void testSynthMuThreads(void)
+{
+	Setup       s;
+	Column      c;
+	MuThread    solo[2], par[2];
+	pthread_t   th[2];
+	rh_env_desc ed;
+	int         i;
+
+	memset(&ed, 0, sizeof ed);
+	ed.size     = sizeof ed;
+	ed.nthreads = 1;
+	optAngle    = "approximate";
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 3, 3, RH_MODEL_MOVING, &ed);
+	for (i = 0; i < 2; i++) {
+		static const double mus[2][5] = {{0.15, 0.4, 0.66, 0.9, 1.0}, {0.07, 0.3, 0.5, 0.71, 0.95}};
+
+		solo[i] = (MuThread) {&s, &c, i, {0}, {0}};
+		memcpy(solo[i].mu, mus[i], sizeof mus[i]);
+		par[i] = solo[i];
+		muThread(&solo[i]); /* alone */
+	}
+	for (i = 0; i < 2; i++) CHECK(pthread_create(&th[i], NULL, muThread, &par[i]) == 0, "pthread_create");
+	for (i = 0; i < 2; i++) pthread_join(th[i], NULL);
+	for (i = 0; i < 2; i++) {
+		CHECK(!memcmp(solo[i].b.I, par[i].b.I, solo[i].b.count * sizeof(double)), "thread %d: the result at client mu differs from the solver alone", i);
+		muFree(&solo[i].b);
+		muFree(&par[i].b);
+	}
+	CHECK(memcmp(solo[0].mu, solo[1].mu, sizeof solo[0].mu) != 0, "unreachable");
+	teardown(&s);
+	freeColumn(&c);
+	optAngle = "averaged";
+}
+
+/* --- After a compact restore (J is not in the blob: one formal solution with the populations fixed),
+	   the call runs the synthesis of the model's rays first and is the model's ray at its mu (K = 1) -- */
+
+static void testSynthMuRestore(void)
+{
+	CkEnv            E;
+	CkOut            out;
+	rh_solver       *sv;
+	Blob             cp = {0}, rd;
+	rh_spectrum      sp = newSpectrum();
+	MuBuf            b;
+	size_t           nspect, nrays, k;
+	double          *mainI, d = 0.0;
+	int              n;
+	rh_synth_request r = {.size = sizeof r};
+
+	optIterLimit = "1e-6";
+	optIter      = 200;
+	optScatter   = 100;
+	ckOpen(&E, 1, 0);
+	ckStops(&E, 2, 0, 0);
+	CHECK(ckSolve(&E, &sv, &out) == RH_OK, "the solve that stops");
+	MUST_(rh_solver_save(sv, RH_CHECKPOINT_COMPACT, blobWrite, &cp, &e_));
+	rh_solver_destroy(sv);
+	ckFree(&out);
+	E.ck.off = 1;
+	sv       = newSolver(&E.s);
+	rd       = cp;
+	rd.pos   = 0;
+	MUST_(rh_solver_set_atmos(sv, E.a, 0, &e_));
+	MUST_(rh_solver_restore(sv, blobRead, &rd, &e_));
+	n = E.s.info.nrays;
+	muAlloc(&b, (size_t) E.s.info.nspect * (size_t) n, 0);
+	MUST_(rh_solver_synthesize(sv, &r, &sp, &e_)); /* the model's rays first: the scattering iteration from the J of the restore */
+	mainI = viewCopy(sv, RH_Q_INTENSITY, &nspect, &nrays);
+	MUST_(muCall(sv, 0, E.s.info.mu, n, &b, &sp, &e_));
+	for (k = 0; k < (size_t) n; k++) d = fmax(d, colDiff(b.I, (size_t) n, k, mainI, nrays, k, nspect, 0));
+	fprintf(stderr, "synthmu_restore: after a compact restore: max relative difference at the model's mu %.3e (iter_limit 1e-6)\n", d);
+	CHECK(d <= 1e-6, "after a compact restore the ray differs from the model's ray by %.3e", d);
+	free(mainI);
+	muFree(&b);
+	blobFree(&cp);
+	rh_solver_destroy(sv);
+	ckClose(&E);
+	optIterLimit = "0.01";
+	optIter      = 25;
+	optScatter   = 2;
+}
+
+/* --- tests/e2e/synth_mu_rays.py: the options of a run of the program (a run.toml without
+	   [[output.rays]]; relative file names are of the working directory) and its atmosphere
+	   file, solved through the API, then the synthesis at the mu of the arguments.
+	   out (little-endian): int32 nspect, nrays, nmu; mu[nmu]; I of the model's rays [nspect][nrays]; I of
+	   the client's mu [nspect][nmu] -- ---------------------------------------- */
+
+static void testSynthMuToml(const char *tomlfile, const char *atmosfile, const char *outfile, int nmu, char **mus)
+{
+	FILE            *f = fopen(tomlfile, "rb");
+	char            *doc;
+	long             len;
+	rh_options      *opt;
+	rh_tables       *tables;
+	rh_model        *model;
+	rh_model_info    info = {.size = sizeof info};
+	Column           c;
+	rh_atmos        *a;
+	rh_solver       *sv;
+	rh_solve_params  p  = defaults();
+	rh_solve_info    si = newInfo();
+	rh_synth_request r  = {.size = sizeof r};
+	rh_spectrum      sp = newSpectrum();
+	MuBuf            b;
+	double          *mu = (double *) malloc((size_t) nmu * sizeof(double));
+	double          *mainI;
+	size_t           nspect, nrays;
+	int              k, hdr[3];
+
+	if (f == NULL) {
+		fprintf(stderr, "FAIL: cannot read %s\n", tomlfile);
+		exit(1);
+	}
+	fseek(f, 0, SEEK_END);
+	len = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	doc = (char *) malloc((size_t) len + 1);
+	if (fread(doc, 1, (size_t) len, f) != (size_t) len) exit(1);
+	fclose(f);
+	for (k = 0; k < nmu; k++) mu[k] = atof(mus[k]);
+	MUST_(rh_options_create(&opt, &e_));
+	MUST_(rh_options_load_toml(opt, doc, (size_t) len, &e_));
+	free(doc);
+	MUST_(rh_tables_create_from_files(opt, NULL, &tables, &e_));
+	MUST_(rh_model_create(opt, tables, NULL, 0, &model, &e_));
+	MUST_(rh_model_info_get(model, &info, &e_));
+	readColumn(&c, atmosfile);
+	a = newAtmos(&c, 1.0);
+	MUST_(rh_solver_create(model, NULL, &sv, &e_));
+	MUST_(rh_solver_set_atmos(sv, a, 0, &e_));
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	MUST_(rh_solver_solve(sv, &p, &si, &e_));
+	CHECK(si.converged, "the solve did not converge (%d iterations)", si.niter);
+	MUST_(rh_solver_synthesize(sv, &r, &sp, &e_));
+	mainI = viewCopy(sv, RH_Q_INTENSITY, &nspect, &nrays);
+	muAlloc(&b, nspect * (size_t) nmu, 0);
+	MUST_(muCall(sv, 0, mu, nmu, &b, &sp, &e_));
+	f = fopen(outfile, "wb");
+	CHECK(f != NULL, "cannot write %s", outfile);
+	if (f != NULL) {
+		hdr[0] = (int) nspect;
+		hdr[1] = (int) nrays;
+		hdr[2] = nmu;
+		fwrite(hdr, sizeof(int), 3, f);
+		fwrite(mu, sizeof(double), (size_t) nmu, f);
+		fwrite(mainI, sizeof(double), nspect * nrays, f);
+		fwrite(b.I, sizeof(double), nspect * (size_t) nmu, f);
+		fclose(f);
+	}
+	free(mainI);
+	free(mu);
+	muFree(&b);
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	rh_model_release(model);
+	rh_tables_release(tables);
+	rh_options_destroy(opt);
+	freeColumn(&c);
+}
+/* ------- end ---------------------------- synthmu.c --------------- */
+
 int main(int argc, char *argv[])
 {
 	const char *name;
@@ -3101,6 +4042,24 @@ int main(int argc, char *argv[])
 		testArgs(name);
 	else if (!strncmp(name, "state_", 6))
 		testState(name);
+	else if (!strncmp(name, "synthmu_nodes", 13))
+		testSynthMuNodes(name);
+	else if (!strcmp(name, "synthmu_many"))
+		testSynthMuMany();
+	else if (!strcmp(name, "synthmu_lte"))
+		testSynthMuLte();
+	else if (!strcmp(name, "synthmu_refuse"))
+		testSynthMuRefuse();
+	else if (!strcmp(name, "synthmu_itop"))
+		testSynthMuItop();
+	else if (!strcmp(name, "synthmu_stokes"))
+		testSynthMuStokes();
+	else if (!strcmp(name, "synthmu_threads"))
+		testSynthMuThreads();
+	else if (!strcmp(name, "synthmu_restore"))
+		testSynthMuRestore();
+	else if (!strcmp(name, "synthmu_toml") && argc > 6)
+		testSynthMuToml(argv[3], argv[4], argv[5], argc - 6, argv + 6);
 	else if (!strcmp(name, "status_names")) {
 		CHECK(!strcmp(rh_status_name(RH_E_STATE), "RH_E_STATE") && !strcmp(rh_status_name((rh_status) 99), "RH_E_UNKNOWN"), "names");
 	} else {

@@ -80,6 +80,12 @@ int main(void)
 	STRUCT(rh_synth_request);
 	MEMBER(rh_synth_request, size);
 	MEMBER(rh_synth_request, stokes_full);
+	MEMBER(rh_synth_request, mu);
+	MEMBER(rh_synth_request, n_mu);
+	MEMBER(rh_synth_request, I);
+	MEMBER(rh_synth_request, Q);
+	MEMBER(rh_synth_request, U);
+	MEMBER(rh_synth_request, V);
 
 	STRUCT(rh_spectrum);
 	MEMBER(rh_spectrum, size);
@@ -90,6 +96,7 @@ int main(void)
 	MEMBER(rh_spectrum, Q);
 	MEMBER(rh_spectrum, U);
 	MEMBER(rh_spectrum, V);
+	MEMBER(rh_spectrum, stokes);
 
 	STRUCT(rh_array);
 	MEMBER(rh_array, size);

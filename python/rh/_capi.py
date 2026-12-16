@@ -98,12 +98,13 @@ class SolveInfo(_Sized):  # rh_solve_info
 
 
 class SynthRequest(_Sized):  # rh_synth_request
-    _fields_ = [("size", C.c_size_t), ("stokes_full", C.c_int)]
+    _fields_ = [("size", C.c_size_t), ("stokes_full", C.c_int), ("mu", _dp), ("n_mu", C.c_int), ("I", _dp),
+                ("Q", _dp), ("U", _dp), ("V", _dp)]
 
 
 class Spectrum(_Sized):  # rh_spectrum; `lambda` is a Python keyword
     _fields_ = [("size", C.c_size_t), ("nspect", C.c_int), ("nrays", C.c_int), ("lambda_", _dp), ("I", _dp),
-                ("Q", _dp), ("U", _dp), ("V", _dp)]
+                ("Q", _dp), ("U", _dp), ("V", _dp), ("stokes", C.c_int)]
 
 
 class Array(C.Structure):  # rh_array: size is filled by the library

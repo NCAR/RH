@@ -648,7 +648,7 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 			atomState(rh, atom)->popsInit = TRUE;
 			continue;
 		}
-		switch (atom->initial_solution) {
+		switch (atomState(rh, atom)->restartPops ? OLD_POPULATIONS : atom->initial_solution) {
 		case LTE_POPULATIONS:
 			for (i = 0; i < atom->Nlevel; i++) {
 				for (k = 0; k < rh->atmos->Nspace; k++)
@@ -752,7 +752,7 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 			COcollisions(rh, molecule);
 			continue;
 		}
-		switch (molecule->initial_solution) {
+		switch (moleculeState(rh, molecule)->restartPops ? OLD_POPULATIONS : molecule->initial_solution) {
 
 		case LTE_POPULATIONS:
 			for (i = 0; i < molecule->Nv; i++) {

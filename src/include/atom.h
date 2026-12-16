@@ -218,7 +218,10 @@ typedef struct TransitionState {
 } TransitionState;
 
 typedef struct AtomState {
-	bool_t  popsInit;
+	bool_t popsInit;
+	bool_t restartPops;          /* start from pops_restart whatever the model's atom says (initial_solution): the atom is the
+									model's, shared with the main state, so a ray state on a clone (rhRestartPops, Q-125) cannot
+									change its start there; set by rhRestartPops, never by the readers */
 	double *radrate_restart;     /* the rates of an earlier run (radrate.XX.out), read by the program
 									(rhReadRadrateRestart), copied and freed by initScatter (Q-77 b): per line,
 									then per continuum, Rij and Rji, each Nspace doubles */
@@ -249,6 +252,7 @@ typedef struct MolLineState {
 typedef struct MoleculeState {
 	int            atmos_generation;
 	RHPopsRestart *pops_restart; /* as AtomState.pops_restart */
+	bool_t         restartPops;  /* as AtomState.restartPops */
 	double        *vbroad, *pf, **pfv, *n, **nv, **nvstar, *C_ul, **Gamma;
 	double       **b_warm; /* b = nv/nvstar of the last solve, [Nv][Nspace]; as AtomState.b_warm */
 	struct Ng     *Ng_nv;

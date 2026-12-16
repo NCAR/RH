@@ -415,9 +415,54 @@ typedef struct rh_solve_info {
 RH_API RH_NODISCARD rh_status rh_solver_solve(rh_solver *solver, const rh_solve_params *params, rh_solve_info *info,
 											  rh_error *err);
 
+/* The request of rh_solver_synthesize. The first two members are the first
+   version of the struct; the others (Q-125) are at offsets >= 16, each is
+   read only if size covers it (a client built against the first version
+   passes its smaller size and gets n_mu = 0), and a client built against a
+   later version, with a larger size, is accepted if the bytes beyond what
+   this library knows are zero (RH_E_INPUT otherwise).
+
+   n_mu = 0: the synthesis at the model's rays, as ever; mu, I, Q, U, V are
+   not read. n_mu > 0 (1-D atmospheres only): in addition, one formal solution
+   at each of the n_mu directions mu[] (cosines, 0 < mu <= 1, towards the
+   observer, in any order, repeats allowed), written to the buffers of the
+   client: I, and Q, U, V, each [nspect][n_mu] contiguous, row-major (wavelength
+   of rh_spectrum.lambda first), nspect of rh_model_info. Q, U and V are all
+   given or all NULL; with stokes_full they are required. If the Stokes
+   equations were not solved they are filled with zeros and rh_spectrum.stokes
+   is 0. The call needs what the synthesis needs (rh_solver_init or restore)
+   and keeps the atmosphere given to rh_solver_set_atmos.
+
+   What it does: the synthesis at the model's rays runs first, unless one has
+   run (with the same stokes_full) since the last solve, init, restore or
+   set_atmos; so repeated calls with n_mu > 0 give the same numbers whatever
+   mu they ask for, and the intensity views of the model's rays are those of
+   that synthesis. Then a state of its own on a clone of the model with the
+   n_mu rays takes the populations, n_e, J and the rates of the solver, makes
+   one formal solution with the J of the solver (not iterated) and is freed.
+   The numbers are therefore at the model's own mu those of the model's ray
+   to about iter_limit (the last change of J), not bit for bit. The solver is
+   not changed by the second step. The incident radiation at the top,
+   if the atmosphere has it, is interpolated in mu from the model's rays,
+   per wavelength: piecewise linear between the nodes, the value of the
+   nearest node outside them (once per call a message to the log says so).
+
+   Refused with RH_E_INPUT before anything is changed: n_mu < 0, mu not
+   finite or outside (0, 1], I (or Q, U, V as above) NULL, a model that is not
+   1-D, PRD_ANGLE_DEP = full with PRD lines (N-78), a hydrostatic run (F-23).
+   RH_E_STATE as the synthesis, and when the atmosphere was not given to this
+   solver by rh_solver_set_atmos (or its last set failed). RH_E_STOPPED: a
+   stop in the synthesis or the sweep; the buffers are then undefined. RH_E_NOMEM.
+   After a failure in the second step the solver is as the first left it.
+   Threads: as every call, one thread per solver; solvers of one model may
+   call it concurrently. */
 typedef struct rh_synth_request {
-	size_t size;        /* sizeof(rh_synth_request) */
-	int    stokes_full; /* solve the full Stokes equations if the atmosphere has a field */
+	size_t        size;        /* sizeof(rh_synth_request) */
+	int           stokes_full; /* solve the full Stokes equations if the atmosphere has a field */
+	const double *mu;          /* [n_mu] */
+	int           n_mu;        /* 0: the model's rays only */
+	double       *I;           /* [nspect][n_mu] */
+	double       *Q, *U, *V;   /* [nspect][n_mu], or NULL */
 } rh_synth_request;
 
 /* The emergent radiation: lambda [nm] (nspect), and I, Q, U, V
@@ -429,9 +474,10 @@ typedef struct rh_synth_request {
    solver is initialised again. Any solve invalidates the previous
    intensity views until the next synthesis */
 typedef struct rh_spectrum {
-	size_t        size; /* set by the caller to sizeof(rh_spectrum) */
+	size_t        size; /* set by the caller to sizeof(rh_spectrum); a smaller one (up to V) is filled up to what it holds */
 	int           nspect, nrays;
 	const double *lambda, *I, *Q, *U, *V;
+	int           stokes; /* 1 if the Stokes equations were solved (Q, U, V then are not NULL; Q-125) */
 } rh_spectrum;
 
 /* --- Checkpoint and restart (Q-93): the state of a solve that stopped
@@ -501,7 +547,9 @@ RH_API RH_NODISCARD rh_status rh_solver_save(rh_solver *solver, rh_checkpoint_le
    continuation then agrees with the solve that did not stop only to rounding */
 RH_API RH_NODISCARD rh_status rh_solver_restore(rh_solver *solver, rh_read_fn read_fn, void *user, rh_error *err);
 
-/* The final formal solutions at the model's rays; needs rh_solver_init,
+/* The final formal solutions at the model's rays and, if req->n_mu > 0, at
+   the client's mu (see rh_synth_request: with n_mu > 0 out->I, Q, U, V are the
+   client's buffers and out->nrays = n_mu); needs rh_solver_init,
    not a solve (a spectrum of the starting state is allowed); may be repeated.
    out may be NULL */
 RH_API RH_NODISCARD rh_status rh_solver_synthesize(rh_solver *solver, const rh_synth_request *req, rh_spectrum *out,
