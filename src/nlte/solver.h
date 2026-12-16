@@ -101,15 +101,34 @@ typedef struct {
 	   updated them part way; a continuation takes them back from here.
 	   Nothing reads it yet in this layer -- ------------------------ */
 
+/* --- The scalars of the loops that the iteration changes before the
+	   next boundary (and so that a stop now must take back) -- ----- */
+
 typedef struct {
-	bool_t         taken;
-	int            phase; /* NEWTON_KRYLOV: 0 before the error test of the base point, 1 after it */
-	long           Gcount;
-	ErrorTest      et;
-	int            Nspect; /* length of the arrays, 0: the memory is not there */
-	unsigned char *pending, *linear;
-	float         *kappa;
-	long           Nlinear;
+	long Ndamped, Nguardplain, Ncarried, Ncarried_ok, Nbadtrial;
+} AndersonCounters;
+
+typedef struct {
+	bool_t headDone; /* the loop is past the error test of this base point */
+	long   Neval, Nbase, Nkrylov, Nline, Nplain, Nguard, Nsteps, Nlost, Nrestore;
+	long   Ninvalid, NbadProbe; /* of the Jacobian probes */
+	double rnorm_prev, eta;
+} NewtonScalars;
+
+typedef struct {
+	bool_t           taken;
+	int              phase; /* NEWTON_KRYLOV: 0 before the error test of the base point, 1 after it */
+	long             Gcount;
+	ErrorTest        et;
+	int              Nspect;    /* length of the arrays, 0: the memory is not there */
+	bool_t           hasLinear; /* the memory has the linear flags (S_BEZIER3 fallback) */
+	unsigned char   *pending, *linear;
+	float           *kappa;
+	long             Nlinear;
+	int              niter, measured;
+	double           dpopsmax, lastChange;
+	AndersonCounters ac;
+	NewtonScalars    ns;
 } IterSnapshot;
 
 /* --- The iteration state of the three solvers of G (Q-111): what the
@@ -124,23 +143,19 @@ typedef struct {
 	   allocated once -- ---------------------------------------------- */
 
 typedef struct {
-	double        *gx, *gacc, *u, *gu, *un, *w, *gamma;
-	unsigned char *valid, *validg;
-	AndersonSolve *info;
-	Anderson      *a;        /* the ring of pairs, its counters and the trial flag */
-	bool_t         haveGacc; /* gacc is G of an accepted point: false before the first one (gacc is not written) */
-	long           Ndamped, Nguardplain, Ncarried, Ncarried_ok, Nbadtrial;
+	double          *gx, *gacc, *u, *gu, *un, *w, *gamma;
+	unsigned char   *valid, *validg;
+	AndersonSolve   *info;
+	Anderson        *a;        /* the ring of pairs, its counters and the trial flag */
+	bool_t           haveGacc; /* gacc is G of an accepted point: false before the first one (gacc is not written) */
+	AndersonCounters c;
 } AndersonIter;
 
 typedef struct {
 	double        *gx, *u, *gu, *r, *d, *xt, *gt, *ut, *gut, *rt, *w;
 	unsigned char *valid, *validg, *validt, *validgt;
 	Gmres         *gm;
-	bool_t         haveBase; /* gx is G(x) at the base point */
-	bool_t         headDone; /* the loop is past the error test of this base point */
-	long           Neval, Nbase, Nkrylov, Nline, Nplain, Nguard, Nsteps, Nlost, Nrestore;
-	long           Ninvalid, NbadProbe; /* of the Jacobian probes */
-	double         rnorm_prev, eta;
+	NewtonScalars  s;
 } NewtonIter;
 
 typedef struct {
@@ -189,6 +204,9 @@ RH_NODISCARD rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterL
 RH_NODISCARD rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit);
 RH_NODISCARD rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit);
 void                   solverIterRelease(RHState *rh);
+RH_NODISCARD rh_status solverIterPrepare(RHState *rh);  /* the state of a fresh solve, for the solver of the options, not active (checkpoint.c fills it) */
+void                   solverIterSnapshot(RHState *rh); /* snapshotTake after a restore */
+extern int             solverNoRollback;                /* a test switch (tests/unit/test_solver_resume.c): a stop now leaves the half-updated state (the negative control of the snapshot) */
 
 /* --- The rate matrices of the active atoms and molecules live for the
 	   length of a solve (Iterate, all four solvers; the gcheck driver

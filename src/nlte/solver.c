@@ -651,37 +651,116 @@ static rh_status snapshotTake(RHState *rh, SolverIter *it, int phase)
 {
 	IterSnapshot         *s  = &it->snap;
 	const BgScatterState *bg = &rh->solver->bgscatter;
-	int                   N  = (bg->pending != NULL && bg->linear != NULL && bg->kappa != NULL) ? rh->model->spectrum.Nspect : 0;
+	int                   N  = (bg->pending != NULL && bg->kappa != NULL) ? rh->model->spectrum.Nspect : 0;
+	bool_t                hl = (N > 0 && bg->linear != NULL);
 
-	if (N != s->Nspect) {
+	if (N != s->Nspect || hl != s->hasLinear) {
 		free(s->pending);
 		free(s->linear);
 		free(s->kappa);
 		s->pending = s->linear = NULL;
 		s->kappa               = NULL;
 		s->Nspect              = 0;
+		s->hasLinear           = FALSE;
 		if (N > 0) {
 			RH_TRY(RH_MALLOC(rh, s->pending, N));
-			RH_TRY(RH_MALLOC(rh, s->linear, N));
+			if (hl) RH_TRY(RH_MALLOC(rh, s->linear, N));
 			RH_TRY(RH_MALLOC(rh, s->kappa, N));
-			s->Nspect = N;
+			s->Nspect    = N;
+			s->hasLinear = hl;
 		}
 	}
 	if (N > 0) {
 		memcpy(s->pending, bg->pending, (size_t) N);
-		memcpy(s->linear, bg->linear, (size_t) N);
+		if (hl) memcpy(s->linear, bg->linear, (size_t) N);
 		memcpy(s->kappa, bg->kappa, (size_t) N * sizeof(float));
 	}
-	s->Nlinear = bg->Nlinear;
-	s->Gcount  = rh->solver->outer.Gcount;
-	s->et      = it->et;
-	s->phase   = phase;
-	s->taken   = TRUE;
+	s->Nlinear    = bg->Nlinear;
+	s->Gcount     = rh->solver->outer.Gcount;
+	s->et         = it->et;
+	s->niter      = it->niter;
+	s->measured   = it->measured;
+	s->dpopsmax   = it->dpopsmax;
+	s->lastChange = it->lastChange;
+	s->ac         = it->anderson.c;
+	s->ns         = it->newton.s;
+	s->phase      = phase;
+	s->taken      = TRUE;
 	return RH_OK;
+}
+
+void solverIterSnapshot(RHState *rh)
+{
+	if (snapshotTake(rh, &rh->solver->outer.iter, 0) != RH_OK) rh->solver->outer.iter.snap.taken = FALSE;
+}
+
+/* --- A stop now has dropped an evaluation of G (or a sweep of one):
+	   the solver goes back to the last iteration boundary, which is what
+	   the state arrays x, gacc, the ring and the histories are at, and
+	   so are what G reads and the loop counts, from the snapshot of it.
+	   A continuation (or a save) is then that of the boundary, whichever
+	   solver (the dropped Newton probes were wasted work: the budget is
+	   that of the boundary) -- ------------------------------------ */
+
+int solverNoRollback = 0;
+
+static void snapshotRollback(RHState *rh, SolverIter *it)
+{
+	IterSnapshot   *s  = &it->snap;
+	BgScatterState *bg = &rh->solver->bgscatter;
+
+	if (!s->taken || solverNoRollback) return;
+	if (s->Nspect > 0 && bg->pending != NULL && bg->kappa != NULL) {
+		memcpy(bg->pending, s->pending, (size_t) s->Nspect);
+		if (s->hasLinear && bg->linear != NULL) memcpy(bg->linear, s->linear, (size_t) s->Nspect);
+		memcpy(bg->kappa, s->kappa, (size_t) s->Nspect * sizeof(float));
+	}
+	bg->Nlinear              = s->Nlinear;
+	rh->solver->outer.Gcount = s->Gcount;
+	it->et                   = s->et;
+	it->niter                = s->niter;
+	it->measured             = s->measured;
+	it->dpopsmax             = s->dpopsmax;
+	it->lastChange           = s->lastChange;
+	it->anderson.c           = s->ac;
+	it->newton.s             = s->ns;
 }
 /* ------- end ---------------------------- iterState.c ------------- */
 
 /* ------- begin -------------------------- iterateFixedPoint.c ----- */
+
+static rh_status fixedAlloc(RHState *rh)
+{
+	register int nact;
+
+	SolverIter *it = &rh->solver->outer.iter;
+	Atom       *atom;
+	Molecule   *molecule;
+	int         Ngorder;
+
+	solverIterRelease(rh);
+	it->kind = SOLVER_FIXED_POINT;
+	stateInit(rh);
+	RH_TRY(RH_MALLOC(rh, it->x, rh->solver->outer.Nstate));
+	resHistReset(rh);
+
+	/* --- Ng histories on the populations, as in the default solver.
+		   With NG_ORDER = 0 they only keep the previous iterate for
+		   the change measure --                         -------------- */
+
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
+		RH_TRY(NgInit(rh, atom->Nlevel * rh->atmos->Nspace, rh->options->input.Ngdelay, rh->options->input.Ngorder, rh->options->input.Ngperiod, atomState(rh, atom)->n[0], &atomState(rh, atom)->Ng_n));
+	}
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		molecule = rh->model->activemols[nact];
+		Ngorder  = (rh->options->input.accelerate_mols) ? rh->options->input.Ngorder : 0;
+
+		RH_TRY(NgInit(rh, molecule->Nv * rh->atmos->Nspace, rh->options->input.Ngdelay, Ngorder, rh->options->input.Ngperiod, moleculeState(rh, molecule)->nv[0], &moleculeState(rh, molecule)->Ng_nv));
+	}
+	stateGather(rh, it->x);
+	return RH_OK;
+}
 
 rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 {
@@ -690,7 +769,6 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 
 	char        label[MAX_MESSAGE_LENGTH], status[MAX_MESSAGE_LENGTH];
 	bool_t      accel, quiet, converged = FALSE, stopped = FALSE, valid;
-	int         Ngorder;
 	double     *x = NULL, *saved = NULL, dpops;
 	Atom       *atom;
 	Molecule   *molecule;
@@ -701,12 +779,7 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 	if (resume && it->kind != SOLVER_FIXED_POINT)
 		return Fail(rh, RH_E_STATE, routineName, "The iteration state held is that of another solver");
 	if (!resume) {
-		solverIterRelease(rh);
-		it->kind = SOLVER_FIXED_POINT;
-		stateInit(rh);
-		RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, it->x, rh->solver->outer.Nstate));
-		resHistReset(rh);
-
+		RH_TRY_GOTO(result, cleanup, fixedAlloc(rh));
 		Message(rh, "\n -- SOLVER = FIXED_POINT: x <- G(x), %ld unknowns;"
 					" PRD sub-iterations per G: %d;\n    Ng on G: order %d,"
 					" delay %d, period %d%s\n",
@@ -714,21 +787,6 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 				rh->options->input.Ngorder, rh->options->input.Ngdelay, rh->options->input.Ngperiod,
 				(rh->options->input.Ngorder > 0) ? "" : " (none: plain G)");
 
-		/* --- Ng histories on the populations, as in the default solver.
-			   With NG_ORDER = 0 they only keep the previous iterate for
-			   the change measure --                         -------------- */
-
-		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
-			atom = rh->model->activeatoms[nact];
-			RH_TRY_GOTO(result, cleanup, NgInit(rh, atom->Nlevel * rh->atmos->Nspace, rh->options->input.Ngdelay, rh->options->input.Ngorder, rh->options->input.Ngperiod, atomState(rh, atom)->n[0], &atomState(rh, atom)->Ng_n));
-		}
-		for (nact = 0; nact < rh->model->Nactivemol; nact++) {
-			molecule = rh->model->activemols[nact];
-			Ngorder  = (rh->options->input.accelerate_mols) ? rh->options->input.Ngorder : 0;
-
-			RH_TRY_GOTO(result, cleanup, NgInit(rh, molecule->Nv * rh->atmos->Nspace, rh->options->input.Ngdelay, Ngorder, rh->options->input.Ngperiod, moleculeState(rh, molecule)->nv[0], &moleculeState(rh, molecule)->Ng_nv));
-		}
-		stateGather(rh, it->x);
 		it->niter = 1;
 	}
 	x     = it->x;
@@ -827,6 +885,7 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 
 cleanup:
 	rh->stop.armed = FALSE;
+	if (it->active && result == RH_E_STOPPED) snapshotRollback(rh, it);
 	solveInfoEnd(rh, result, it->measured, it->lastChange);
 	if (result == RH_E_STOPPED) stateScatter(rh, x);
 
@@ -1440,6 +1499,39 @@ static bool_t carriedEqual(RHState *rh, const double *x, const double *y)
 	return TRUE;
 }
 
+static rh_status andersonAlloc(RHState *rh)
+{
+	const char    routineName[] = "iterateAnderson";
+	SolverIter   *it            = &rh->solver->outer.iter;
+	AndersonIter *an            = &it->anderson;
+	int           m             = rh->options->input.Anderson_depth, Nsolve;
+
+	solverIterRelease(rh);
+	it->kind = SOLVER_ANDERSON;
+	stateInit(rh);
+	/* --- x, G(x) and G of the last accepted point are full states;
+		   the variables and the history cover the extrapolated blocks
+		   only (ANDERSON_EXTRAPOLATE, S-11) --         -------------- */
+
+	RH_TRY(RH_MALLOC(rh, it->x, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, an->gx, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, an->gacc, rh->solver->outer.Nstate));
+	RH_TRY(setupVariables(rh, rh->options->input.Anderson_variables, rh->options->input.Anderson_extrapolate, it->x, &an->w));
+	RH_TRY(RH_MALLOC(rh, an->u, rh->solver->outer.Npacked));
+	RH_TRY(RH_MALLOC(rh, an->gu, rh->solver->outer.Npacked));
+	RH_TRY(RH_MALLOC(rh, an->un, rh->solver->outer.Npacked));
+	an->valid  = (unsigned char *) mallocOrAbort(rh->solver->outer.Npacked);
+	an->validg = (unsigned char *) mallocOrAbort(rh->solver->outer.Npacked);
+	Nsolve     = (rh->options->input.Anderson_coefficients == ANDERSON_PER_BLOCK) ? rh->solver->outer.Npack : 1; /* after setupVariables */
+	RH_TRY(RH_CALLOC(rh, an->gamma, (size_t) Nsolve * (m > 0 ? m : 1)));
+	an->info = (AndersonSolve *) callocOrAbort(Nsolve, sizeof(AndersonSolve));
+	if ((an->a = andersonInit(rh->solver->outer.Npacked, m)) == NULL) {
+		return Fail(rh, RH_E_NOMEM, routineName, "Anderson history of %ld values, depth %d: about %zu bytes", rh->solver->outer.Npacked, m,
+					(size_t) rh->solver->outer.Npacked * (17 * (size_t) (m + 1) + 8 * (size_t) m + 9));
+	}
+	return RH_OK;
+}
+
 rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char   routineName[] = "iterateAnderson";
@@ -1464,32 +1556,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 
 	if (resume && it->kind != SOLVER_ANDERSON)
 		return Fail(rh, RH_E_STATE, routineName, "The iteration state held is that of another solver");
-	if (!resume) {
-		solverIterRelease(rh);
-		it->kind = SOLVER_ANDERSON;
-		stateInit(rh);
-		/* --- x, G(x) and G of the last accepted point are full states;
-			   the variables and the history cover the extrapolated blocks
-			   only (ANDERSON_EXTRAPOLATE, S-11) --         -------------- */
-
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, it->x, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, an->gx, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, an->gacc, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, setupVariables(rh, rh->options->input.Anderson_variables, rh->options->input.Anderson_extrapolate, it->x, &an->w));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, an->u, rh->solver->outer.Npacked));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, an->gu, rh->solver->outer.Npacked));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, an->un, rh->solver->outer.Npacked));
-		an->valid  = (unsigned char *) mallocOrAbort(rh->solver->outer.Npacked);
-		an->validg = (unsigned char *) mallocOrAbort(rh->solver->outer.Npacked);
-		Nsolve     = (rh->options->input.Anderson_coefficients == ANDERSON_PER_BLOCK) ? rh->solver->outer.Npack : 1; /* after setupVariables */
-		RH_TRY_GOTO(status, cleanup, RH_CALLOC(rh, an->gamma, (size_t) Nsolve * (m > 0 ? m : 1)));
-		an->info = (AndersonSolve *) callocOrAbort(Nsolve, sizeof(AndersonSolve));
-		if ((an->a = andersonInit(rh->solver->outer.Npacked, m)) == NULL) {
-			status = Fail(rh, RH_E_NOMEM, routineName, "Anderson history of %ld values, depth %d: about %zu bytes", rh->solver->outer.Npacked, m,
-						  (size_t) rh->solver->outer.Npacked * (17 * (size_t) (m + 1) + 8 * (size_t) m + 9));
-			goto cleanup;
-		}
-	}
+	if (!resume) RH_TRY_GOTO(status, cleanup, andersonAlloc(rh));
 	Nsolve = (rh->options->input.Anderson_coefficients == ANDERSON_PER_BLOCK) ? rh->solver->outer.Npack : 1;
 	x      = it->x;
 	gx     = an->gx;
@@ -1583,8 +1650,8 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			   last accepted point (S-11), checked bit for bit -- ---- */
 
 		if (rh->solver->outer.Ncarry > 0 && an->haveGacc) {
-			an->Ncarried++;
-			if (carriedEqual(rh, x, gacc)) an->Ncarried_ok++;
+			an->c.Ncarried++;
+			if (carriedEqual(rh, x, gacc)) an->c.Ncarried_ok++;
 		}
 
 		/* --- An extrapolated point whose total opacity is negative
@@ -1604,7 +1671,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			Message(rh, "\n -- Iteration %3d\n  Anderson: %s at the extrapolated point:"
 						" point rejected; plain step from the last accepted point\n",
 					it->niter, what);
-			an->Nbadtrial++;
+			an->c.Nbadtrial++;
 			negTauReset(rh);
 			andersonRejectTrial(a);
 			memcpy(x, gacc, rh->solver->outer.Nstate * sizeof(double));
@@ -1646,7 +1713,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			for (t = 1, theta = 0.5; guard != GUARD_OK && t <= 2; t++, theta *= 0.5) {
 				Message(rh, "  Anderson: guard: %s; step damped to %g\n",
 						guardName[guard], theta);
-				an->Ndamped++;
+				an->c.Ndamped++;
 				andersonDamp(a, &opt, gamma, info, theta, un);
 				fromVars(rh, un, gx, andersonMask(a), x);
 				guard = guardTrial(rh, x, gx, NULL);
@@ -1655,7 +1722,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 				Message(rh, "  Anderson: guard: %s; plain step,"
 							" history restarted\n",
 						guardName[guard]);
-				an->Nguardplain++;
+				an->c.Nguardplain++;
 				andersonAbandon(a, un);
 				memcpy(x, gx, rh->solver->outer.Nstate * sizeof(double));
 				break;
@@ -1704,25 +1771,26 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 	}
 	Message(rh, " -- G evaluations: %ld\n -- Anderson: extrapolated %ld, plain %ld,"
 				" rejected %ld; guard: damped %ld, plain %ld; columns dropped %ld\n",
-			rh->solver->outer.Gcount, a->Nextrapolated, a->Nplain, a->Nrejected, an->Ndamped, an->Nguardplain,
+			rh->solver->outer.Gcount, a->Nextrapolated, a->Nplain, a->Nrejected, an->c.Ndamped, an->c.Nguardplain,
 			a->Ndropped);
 	errorTestSummary(rh, &it->et);
-	if (an->Nbadtrial > 0) {
+	if (an->c.Nbadtrial > 0) {
 		Message(rh, " -- Anderson: %ld of the rejected points were invalid trial points"
 					" (negative total opacity, negative populations or non-positive PRD rho;"
 					" N-40, N-8, N-4)\n",
-				an->Nbadtrial);
+				an->c.Nbadtrial);
 	}
 	if (rh->solver->outer.Ncarry > 0) {
 		Message(rh, " -- Anderson: carried blocks equal to G at the last accepted"
 					" point in %ld of %ld evaluations\n",
-				an->Ncarried_ok, an->Ncarried);
+				an->c.Ncarried_ok, an->c.Ncarried);
 	}
 
 	if (rh->options->input.solve_ne == ITERATION) RH_TRY_GOTO(status, cleanup, BackgroundOfState(rh, TRUE));
 
 cleanup:
 	rh->stop.armed = FALSE;
+	if (it->active && status == RH_E_STOPPED) snapshotRollback(rh, it);
 	solveInfoEnd(rh, status, it->measured, it->lastChange);
 	if (status == RH_E_STOPPED) stateScatter(rh, an->haveGacc ? gacc : x);
 
@@ -1842,6 +1910,39 @@ static double residualOf(RHState *rh, const double *x, const double *gx, double 
 
 /* ------- begin -------------------------- iterateNewton.c --------- */
 
+static rh_status newtonAlloc(RHState *rh)
+{
+	const char  routineName[] = "iterateNewton";
+	SolverIter *it            = &rh->solver->outer.iter;
+	NewtonIter *nw            = &it->newton;
+	int         k             = rh->options->input.Newton_krylov_max;
+
+	solverIterRelease(rh);
+	it->kind = SOLVER_NEWTON_KRYLOV;
+	stateInit(rh);
+	RH_TRY(RH_MALLOC(rh, it->x, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->gx, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->u, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->gu, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->r, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->d, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->xt, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->gt, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->ut, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->gut, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->rt, rh->solver->outer.Nstate));
+	RH_TRY(setupVariables(rh, rh->options->input.Newton_variables, EXTRAPOLATE_ALL, it->x, &nw->w));
+	nw->valid   = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
+	nw->validg  = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
+	nw->validt  = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
+	nw->validgt = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
+	if ((nw->gm = gmresInit(rh->solver->outer.Nstate, k)) == NULL) {
+		return Fail(rh, RH_E_NOMEM, routineName, "GMRES basis of %ld values, %d vectors: %zu bytes", rh->solver->outer.Nstate, k + 1,
+					(size_t) rh->solver->outer.Nstate * (size_t) (k + 1) * sizeof(double));
+	}
+	return RH_OK;
+}
+
 rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char routineName[] = "iterateNewton";
@@ -1866,32 +1967,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 
 	if (resume && it->kind != SOLVER_NEWTON_KRYLOV)
 		return Fail(rh, RH_E_STATE, routineName, "The iteration state held is that of another solver");
-	if (!resume) {
-		solverIterRelease(rh);
-		it->kind = SOLVER_NEWTON_KRYLOV;
-		stateInit(rh);
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, it->x, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, nw->gx, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, nw->u, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, nw->gu, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, nw->r, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, nw->d, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, nw->xt, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, nw->gt, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, nw->ut, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, nw->gut, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, nw->rt, rh->solver->outer.Nstate));
-		RH_TRY_GOTO(status, cleanup, setupVariables(rh, rh->options->input.Newton_variables, EXTRAPOLATE_ALL, it->x, &nw->w));
-		nw->valid   = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
-		nw->validg  = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
-		nw->validt  = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
-		nw->validgt = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
-		if ((nw->gm = gmresInit(rh->solver->outer.Nstate, k)) == NULL) {
-			status = Fail(rh, RH_E_NOMEM, routineName, "GMRES basis of %ld values, %d vectors: %zu bytes", rh->solver->outer.Nstate, k + 1,
-						  (size_t) rh->solver->outer.Nstate * (size_t) (k + 1) * sizeof(double));
-			goto cleanup;
-		}
-	}
+	if (!resume) RH_TRY_GOTO(status, cleanup, newtonAlloc(rh));
 	x       = it->x;
 	gx      = nw->gx;
 	u       = nw->u;
@@ -1926,8 +2002,8 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 	ctx.validp    = validgt;
 	ctx.h         = h;
 	ctx.Nprobe    = 0;
-	ctx.Ninvalid  = nw->Ninvalid;
-	ctx.Nbadtrial = nw->NbadProbe;
+	ctx.Ninvalid  = nw->s.Ninvalid;
+	ctx.Nbadtrial = nw->s.NbadProbe;
 	ctx.status    = RH_OK;
 
 	if (!resume) {
@@ -1960,10 +2036,11 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 	/* --- The first base point (not one that stopped before it was
 		   evaluated and goes on) --                   -------------- */
 
-	if (nw->Nbase == 0) {
+	if (nw->s.Nbase == 0) {
+		RH_TRY_GOTO(status, cleanup, snapshotTake(rh, it, 0));
 		RH_TRY_GOTO(status, cleanup, G_eval(rh, x, gx, &Gok));
-		nw->Neval++;
-		nw->Nbase++;
+		nw->s.Neval++;
+		nw->s.Nbase++;
 		it->niter = 1;
 	}
 	for (;;) {
@@ -1971,7 +2048,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 			   the base point) is done once: a continuation after a
 			   stop that came after it goes on from the stop -- ----- */
 
-		if (!nw->headDone) {
+		if (!nw->s.headDone) {
 			RH_TRY_GOTO(status, cleanup, snapshotTake(rh, it, 0));
 			it->dpopsmax = printChange(rh, it->niter, x, gx);
 			RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &it->et, it->niter, x, gx, it->dpopsmax, iterLimit, &stop));
@@ -1979,39 +2056,39 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 				converged = TRUE;
 				break;
 			}
-			nw->headDone = TRUE;
+			nw->s.headDone = TRUE;
 		}
 		RH_TRY_GOTO(status, cleanup, snapshotTake(rh, it, 1));
 		if (StopAtBoundary(rh)) {
 			stopped = TRUE;
 			break;
 		}
-		if (nw->Neval >= NmaxIter) break;
+		if (nw->s.Neval >= NmaxIter) break;
 
 		/* --- Newton step: J d = -R by GMRES, at most k products and
 			   one evaluation left for the line search -- ---------- */
 
 		stageTimer(rh, 2, STAGE_START, NULL);
-		rnorm   = residualOf(rh, x, gx, u, gu, valid, validg, r, w);
-		nw->eta = newtonForcing(nw->Nsteps == 0, nw->eta, rnorm, nw->rnorm_prev,
-								rh->options->input.Newton_eta_max,
-								(it->et.limit > 0.0) ? MIN(iterLimit, it->et.target) : iterLimit);
-		kmax    = (int) MIN((long) k, NmaxIter - nw->Neval - 1);
+		rnorm     = residualOf(rh, x, gx, u, gu, valid, validg, r, w);
+		nw->s.eta = newtonForcing(nw->s.Nsteps == 0, nw->s.eta, rnorm, nw->s.rnorm_prev,
+								  rh->options->input.Newton_eta_max,
+								  (it->et.limit > 0.0) ? MIN(iterLimit, it->et.target) : iterLimit);
+		kmax      = (int) MIN((long) k, NmaxIter - nw->s.Neval - 1);
 		for (i = 0; i < rh->solver->outer.Nstate; i++) rt[i] = -r[i];
 		memset(&gres, 0, sizeof(gres));
 		gres.rnorm0 = gres.rnorm = rnorm;
 		memset(d, 0, rh->solver->outer.Nstate * sizeof(double));
 		if (kmax >= 1) {
 			ctx.Nprobe = 0;
-			gres       = gmresSolve(gm, fdProduct, &ctx, rt, valid, w, kmax, nw->eta * rnorm, d);
-			nw->Neval += ctx.Nprobe;
-			nw->Nkrylov += ctx.Nprobe;
+			gres       = gmresSolve(gm, fdProduct, &ctx, rt, valid, w, kmax, nw->s.eta * rnorm, d);
+			nw->s.Neval += ctx.Nprobe;
+			nw->s.Nkrylov += ctx.Nprobe;
 			if (ctx.status != RH_OK) {
 				status = ctx.status;
 				goto cleanup;
 			}
 		}
-		nw->Nsteps++;
+		nw->s.Nsteps++;
 
 		/* --- Backtracking on ||R||_W, the guard before every trial,
 			   the plain step if no lambda is accepted -- ---------- */
@@ -2031,7 +2108,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 		lambda = 1.0;
 		rtnorm = 0.0;
 		if (kmax >= 1 && gres.Niter > 0) {
-			for (nback = 0; nback <= NEWTON_N_BACKTRACK && nw->Neval < NmaxIter;
+			for (nback = 0; nback <= NEWTON_N_BACKTRACK && nw->s.Neval < NmaxIter;
 				 nback++, lambda *= 0.5) {
 				guard = GUARD_OK;
 				for (n = 0; n < rh->solver->outer.Nblocks; n++)
@@ -2047,7 +2124,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 				}
 				if (guard != GUARD_OK) {
 					Nhalve++;
-					nw->Nguard++;
+					nw->s.Nguard++;
 					Nreason[guard]++;
 					continue;
 				}
@@ -2059,15 +2136,15 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 					negTauReset(rh);
 					goto cleanup;
 				}
-				nw->Neval++;
+				nw->s.Neval++;
 				if (!Gok) { /* negative opacity (N-40): halve */
 					Nhalve++;
-					nw->Nguard++;
+					nw->s.Nguard++;
 					Nbadtrial++;
 					negTauReset(rh);
 					continue;
 				}
-				nw->Nline++;
+				nw->s.Nline++;
 				rtnorm = residualOf(rh, xt, gt, ut, gut, validt, validgt, rt, w);
 
 				/* --- Both norms over the same entries: a trial that
@@ -2077,7 +2154,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 				for (i = 0; i < rh->solver->outer.Nstate; i++)
 					if (valid[i] && !validt[i]) break;
 				if (i < rh->solver->outer.Nstate) {
-					nw->Nlost++;
+					nw->s.Nlost++;
 					continue;
 				}
 				if (rtnorm <= (1.0 - NEWTON_ARMIJO * lambda) * rnorm) {
@@ -2091,10 +2168,10 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 						" |R + J d|_W %.3E%s;\n  |d|_max %.2E (%s); lambda %g"
 						" (guard halvings %d: %d not finite, %d negative, %d invalid trial),"
 						" |R(trial)|_W %.3E; G evaluations %ld\n",
-					nw->Nsteps, rnorm, nw->eta, gres.Niter, gres.rnorm,
+					nw->s.Nsteps, rnorm, nw->s.eta, gres.Niter, gres.rnorm,
 					(gres.breakdown) ? " (invariant space)" : "", dinf,
 					rh->solver->outer.blocks[ninf].name, lambda, Nhalve, Nreason[GUARD_NONFINITE],
-					Nreason[GUARD_NEGATIVE], Nbadtrial, rtnorm, nw->Neval);
+					Nreason[GUARD_NEGATIVE], Nbadtrial, rtnorm, nw->s.Neval);
 			memcpy(x, xt, rh->solver->outer.Nstate * sizeof(double));
 			memcpy(gx, gt, rh->solver->outer.Nstate * sizeof(double));
 		} else {
@@ -2102,12 +2179,12 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 						" |R + J d|_W %.3E%s;\n  |d|_max %.2E (%s); no lambda accepted"
 						" (guard halvings %d: %d not finite, %d negative, %d invalid trial):"
 						" plain step; G evaluations %ld\n",
-					nw->Nsteps, rnorm, nw->eta, gres.Niter, gres.rnorm,
+					nw->s.Nsteps, rnorm, nw->s.eta, gres.Niter, gres.rnorm,
 					(gres.breakdown) ? " (invariant space)" : "", dinf,
 					rh->solver->outer.blocks[ninf].name, Nhalve, Nreason[GUARD_NONFINITE],
-					Nreason[GUARD_NEGATIVE], Nbadtrial, nw->Neval);
-			nw->Nplain++;
-			if (nw->Neval >= NmaxIter) {
+					Nreason[GUARD_NEGATIVE], Nbadtrial, nw->s.Neval);
+			nw->s.Nplain++;
+			if (nw->s.Neval >= NmaxIter) {
 
 				/* --- The last evaluation was a probe or a rejected
 					   trial: one more at the base point (G is
@@ -2116,19 +2193,24 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 					   one evaluation past the cap -- ------------- */
 
 				RH_TRY_GOTO(status, cleanup, G_eval(rh, x, gx, &Gok));
-				nw->Neval++;
-				nw->Nrestore++;
+				nw->s.Neval++;
+				nw->s.Nrestore++;
 				stageTimer(rh, 2, STAGE_POLL, "Newton step");
 				break;
 			}
+			/* --- The new base point is G at the old one: G of it is evaluated
+				   into the trial buffer first, so that a stop now leaves x
+				   and gx the base point they were -- ------------------ */
+
+			RH_TRY_GOTO(status, cleanup, G_eval(rh, gx, gt, &Gok));
 			memcpy(x, gx, rh->solver->outer.Nstate * sizeof(double));
-			RH_TRY_GOTO(status, cleanup, G_eval(rh, x, gx, &Gok));
-			nw->Neval++;
-			nw->Nbase++;
+			memcpy(gx, gt, rh->solver->outer.Nstate * sizeof(double));
+			nw->s.Neval++;
+			nw->s.Nbase++;
 		}
-		nw->rnorm_prev = rnorm;
+		nw->s.rnorm_prev = rnorm;
 		stageTimer(rh, 2, STAGE_POLL, "Newton step");
-		nw->headDone = FALSE;
+		nw->s.headDone = FALSE;
 		it->niter++;
 	}
 	rh->stop.armed = FALSE;
@@ -2155,7 +2237,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 					"Stopped on request%s after %ld G"
 					" evaluations: NOT CONVERGED.\n The output is not a"
 					" converged solution",
-					StopReasonText(rh), nw->Neval);
+					StopReasonText(rh), nw->s.Neval);
 		} else {
 			errorTestLimits(rh, &it->et, limits, sizeof(limits), it->dpopsmax, iterLimit, FALSE);
 			Warning(rh, routineName,
@@ -2163,15 +2245,15 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 					" (N_MAX_ITER = %d): %s.\n The output is not a converged"
 					" solution; increase N_MAX_ITER or see what limits"
 					" convergence",
-					nw->Neval, NmaxIter, limits);
+					nw->s.Neval, NmaxIter, limits);
 		}
 		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	}
 	Message(rh, " -- G evaluations: %ld\n -- Newton: steps %ld, G evaluations base %ld,"
 				" Krylov %ld, line search %ld (lost an entry %ld); plain steps %ld;"
 				" guard halvings %ld; invalid probe entries %ld; restoring %ld\n",
-			nw->Neval, nw->Nsteps, nw->Nbase, nw->Nkrylov, nw->Nline, nw->Nlost, nw->Nplain, nw->Nguard,
-			ctx.Ninvalid, nw->Nrestore);
+			nw->s.Neval, nw->s.Nsteps, nw->s.Nbase, nw->s.Nkrylov, nw->s.Nline, nw->s.Nlost, nw->s.Nplain, nw->s.Nguard,
+			ctx.Ninvalid, nw->s.Nrestore);
 	errorTestSummary(rh, &it->et);
 	if (ctx.Nbadtrial > 0) {
 		Message(rh, " -- Newton: %ld Jacobian probes were invalid trial points (negative"
@@ -2183,17 +2265,46 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 
 cleanup:
 	rh->stop.armed = FALSE;
+	if (it->active) {
+		nw->s.Ninvalid  = ctx.Ninvalid;
+		nw->s.NbadProbe = ctx.Nbadtrial;
+		if (status == RH_E_STOPPED) snapshotRollback(rh, it);
+	}
 	solveInfoEnd(rh, status, it->niter, it->dpopsmax);
-	if (status == RH_E_STOPPED) stateScatter(rh, (nw->Nbase > 0) ? gx : x);
+	if (status == RH_E_STOPPED) stateScatter(rh, (nw->s.Nbase > 0) ? gx : x);
 
 	/* --- A solve that stopped keeps its state, one that ended or
 		   failed frees it -- --------------------------------------- */
 
-	if (it->active) {
-		nw->Ninvalid  = ctx.Ninvalid;
-		nw->NbadProbe = ctx.Nbadtrial;
-	}
 	if (!(it->active && ((status == RH_OK && stopped) || status == RH_E_STOPPED))) solverIterRelease(rh);
 	return status;
 }
 /* ------- end ---------------------------- iterateNewton.c --------- */
+
+/* ------- begin -------------------------- solverIterPrepare.c ----- */
+
+/* --- The state of a fresh solve for the solver of the options (the
+	   allocation of the prologues of the three solvers), not active: what
+	   a restore (checkpoint.c) fills in before it makes the solve go on -- */
+
+rh_status solverIterPrepare(RHState *rh)
+{
+	rh_status status;
+
+	switch (rh->options->input.solver) {
+	case SOLVER_FIXED_POINT:
+		status = fixedAlloc(rh);
+		break;
+	case SOLVER_ANDERSON:
+		status = andersonAlloc(rh);
+		break;
+	case SOLVER_NEWTON_KRYLOV:
+		status = newtonAlloc(rh);
+		break;
+	default:
+		return Fail(rh, RH_E_INPUT, "solverIterPrepare", "SOLVER = NG has no iteration state to restore: a checkpoint is of ANDERSON, NEWTON_KRYLOV or FIXED_POINT");
+	}
+	if (status != RH_OK) solverIterRelease(rh);
+	return status;
+}
+/* ------- end ---------------------------- solverIterPrepare.c ----- */

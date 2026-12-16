@@ -18,6 +18,7 @@
 #include "statistics.h"
 #include "options.h"
 #include "../nlte/solver.h"
+#include "../nlte/checkpoint.h"
 
 /* ------- begin -------------------------- rh_solver_create.c --- */
 
@@ -112,6 +113,25 @@ rh_status rh_solver_init(rh_solver *s, rh_start start, rh_error *err)
 	if (s == NULL) return apiFail(err, RH_E_INPUT, where, "solver must not be NULL");
 	if (start != RH_START_COLD && start != RH_START_WARM) return apiFail(err, RH_E_INPUT, where, "start = %d is not RH_START_COLD or RH_START_WARM", (int) start);
 	status = rhInit(s->rh, (start == RH_START_COLD) ? RH_INIT_COLD : RH_INIT_WARM);
+	if (status == RH_OK) s->synthesized = 0;
+	return apiFromState(err, s->rh, status, where);
+}
+
+rh_status rh_solver_save(rh_solver *s, rh_checkpoint_level level, rh_write_fn write_fn, void *user, rh_error *err)
+{
+	const char *where = "rh_solver_save";
+
+	if (s == NULL) return apiFail(err, RH_E_INPUT, where, "solver must not be NULL");
+	return apiFromState(err, s->rh, rhSolverSave(s->rh, level, write_fn, user), where);
+}
+
+rh_status rh_solver_restore(rh_solver *s, rh_read_fn read_fn, void *user, rh_error *err)
+{
+	const char *where = "rh_solver_restore";
+	rh_status   status;
+
+	if (s == NULL) return apiFail(err, RH_E_INPUT, where, "solver must not be NULL");
+	status = rhSolverRestore(s->rh, read_fn, user);
 	if (status == RH_OK) s->synthesized = 0;
 	return apiFromState(err, s->rh, status, where);
 }

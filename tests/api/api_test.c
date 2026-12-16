@@ -35,6 +35,8 @@ static const char *optAngle     = "averaged"; /* prd.angle_dependence */
 static const char *optMethod    = NULL;       /* solver.method: NULL for the default */
 static int         optIter      = 25;         /* solver.n_max_iter */
 static const char *optKurucz    = NULL;       /* background.kurucz.line_lists: a file of the data folder, or NULL */
+static const char *optSource    = "bezier3";  /* formal_solution.source */
+static const char *optAnderson  = NULL;       /* lines of [solver.anderson], or NULL */
 static const char *optIterLimit = "0.01";     /* solver.iter_limit */
 static const char *optErrLimit  = NULL;       /* solver.error_limit, or NULL */
 static const char *optMolFile   = NULL;       /* the file for the CO molecule instead of Molecules/CO.molecule, or NULL */
@@ -200,10 +202,11 @@ static void options(rh_options **opt, int prd, int nrays)
 
 	p += sprintf(p, "[run]\nthreads = %d\n[abundances]\nfile = \"%s\"\n[angles]\nn_rays = %d\n", optThreads, path("Atoms/abundance.input"), nrays);
 	p += sprintf(p, "[data]\ndir = \"%s\"\n[lines]\nvmicro_kms = 3.0\nvmacro_threshold_kms = 0.0\n[wavelengths]\nvacuum_to_air = false\n", path("Atoms"));
-	p += sprintf(p, "[background.scattering]\nn_max_scatter = 2\n[formal_solution]\nsource = \"bezier3\"\n");
+	p += sprintf(p, "[background.scattering]\nn_max_scatter = 2\n[formal_solution]\nsource = \"%s\"\n", optSource);
 	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"%s\"\n[solver]\nn_max_iter = %d\niter_limit = %s\ni_sum = -1\n", prd, optAngle, optIter, optIterLimit);
 	if (optMethod != NULL) p += sprintf(p, "method = \"%s\"\n", optMethod);
 	if (optErrLimit != NULL) p += sprintf(p, "error_limit = %s\n", optErrLimit);
+	if (optAnderson != NULL) p += sprintf(p, "[solver.anderson]\n%s\n", optAnderson);
 	if (optKurucz != NULL) p += sprintf(p, "[background.kurucz]\nline_lists = [\"%s\"]\n", path(optKurucz));
 	if (optMode != NULL) p += sprintf(p, "[polarization]\nmode = \"%s\"\nb_char_tesla = 0.05\n", optMode);
 	p += sprintf(p, "[species]\natoms = [\n");
@@ -2138,6 +2141,678 @@ static void testState(const char *which)
 }
 /* ------- end ---------------------------- states.c --------------- */
 
+/* ------- begin -------------------------- checkpoint.c ----------- */
+
+/* --- Checkpoint and restart (Q-112): a solve that stopped is saved to
+	   memory, restored in a new solver and continued; the continuation
+	   is bit for bit the solve that did not stop (same thread count) -- */
+
+typedef struct Blob {
+	unsigned char *p;
+	size_t         n, cap, pos, failAt; /* failAt: the write function fails beyond this many bytes (0: never) */
+} Blob;
+
+static int blobWrite(void *user, const void *buf, size_t n)
+{
+	Blob *b = (Blob *) user;
+
+	if (b->failAt > 0 && b->n + n > b->failAt) return 1;
+	if (b->n + n > b->cap) {
+		b->cap = 2 * (b->n + n);
+		b->p   = (unsigned char *) realloc(b->p, b->cap);
+	}
+	memcpy(b->p + b->n, buf, n);
+	b->n += n;
+	return 0;
+}
+
+static int blobRead(void *user, void *buf, size_t n)
+{
+	Blob *b = (Blob *) user;
+
+	if (b->pos + n > b->n) return 1;
+	memcpy(buf, b->p + b->pos, n);
+	b->pos += n;
+	return 0;
+}
+
+static void blobFree(Blob *b)
+{
+	free(b->p);
+	memset(b, 0, sizeof *b);
+}
+
+/* --- The stop poll: stop at the k-th boundary, or now at the k-th
+	   point of the other kinds (0: never) -- ---------------------- */
+
+typedef struct Ck {
+	int boundary, between, sweep, stopB, stopG, stopS, off, warnings;
+} Ck;
+
+static rh_stop_request ckPoll(void *data, rh_stop_point where)
+{
+	Ck *k = (Ck *) data;
+
+	if (k->off) return RH_RUN;
+	if (where == RH_STOP_BOUNDARY) return (++k->boundary == k->stopB) ? RH_STOP_AT_BOUNDARY : RH_RUN;
+	if (where == RH_STOP_BETWEEN_G) return (++k->between == k->stopG) ? RH_STOP_NOW : RH_RUN;
+	return (++k->sweep == k->stopS) ? RH_STOP_NOW : RH_RUN;
+}
+
+static void ckLog(void *data, int level, const char *tag, const char *fragment)
+{
+	Ck *k = (Ck *) data;
+
+	(void) tag;
+	(void) fragment;
+	if (level == RH_LOG_WARNING && tag != NULL && !strcmp(tag, "rhSolverRestore")) k->warnings++; /* the warnings of the restore only */
+}
+
+static int      ckRays  = 3; /* the rays of the model of ckOpen */
+static unsigned ckFlags = 0; /* the flags of the model of ckOpen */
+
+typedef struct CkEnv {
+	Setup     s;
+	Ck        ck;
+	Column    c;
+	rh_atmos *a;
+} CkEnv;
+
+static rh_atmos *ckRamp(const Column *c, double amplitude)
+{
+	rh_atmos_desc d;
+	rh_atmos     *a;
+	double       *vel = (double *) malloc((size_t) c->ndep * sizeof(double));
+	int           k;
+
+	describe(c, &d);
+	for (k = 0; k < c->ndep; k++) vel[k] = amplitude * (double) k / (double) c->ndep;
+	d.vel = vel;
+	MUST_(rh_atmos_create(&d, &a, &e_));
+	free(vel);
+	return a;
+}
+
+static void ckOpen(CkEnv *E, int threads, int prd)
+{
+	rh_env_desc ed;
+
+	memset(E, 0, sizeof *E);
+	memset(&ed, 0, sizeof ed);
+	ed.size      = sizeof ed;
+	ed.nthreads  = threads;
+	ed.log       = ckLog;
+	ed.log_data  = &E->ck;
+	ed.stop      = ckPoll;
+	ed.stop_data = &E->ck;
+	optThreads   = threads;
+	readColumn(&E->c, "Atmos/FALC_82.atmos");
+	setup(&E->s, prd, ckRays, ckFlags, &ed);
+	E->a       = (ckFlags & RH_MODEL_MOVING) ? ckRamp(&E->c, 4.0e3) : newAtmos(&E->c, 1.0);
+	E->ck.off  = 1;
+	optThreads = 1;
+}
+
+static void ckClose(CkEnv *E)
+{
+	rh_atmos_destroy(E->a);
+	teardown(&E->s);
+	freeColumn(&E->c);
+}
+
+static void ckStops(CkEnv *E, int b, int g, int s)
+{
+	Ck *k = &E->ck;
+
+	k->boundary = k->between = k->sweep = 0;
+	k->stopB                            = b;
+	k->stopG                            = g;
+	k->stopS                            = s;
+	k->off                              = (b == 0 && g == 0 && s == 0);
+}
+
+typedef struct CkOut {
+	double       *n, *J;
+	size_t        nn, nJ;
+	rh_solve_info info;
+} CkOut;
+
+static void ckGrab(rh_solver *sv, CkOut *o, const rh_solve_info *info)
+{
+	rh_array n, J;
+
+	MUST_(rh_solver_view(sv, RH_Q_POPULATION, 0, &n, &e_));
+	MUST_(rh_solver_view(sv, RH_Q_J, 0, &J, &e_));
+	o->nn = n.shape[0] * n.shape[1];
+	o->nJ = J.shape[0] * J.shape[1];
+	o->n  = (double *) malloc(o->nn * sizeof(double));
+	o->J  = (double *) malloc(o->nJ * sizeof(double));
+	memcpy(o->n, n.data, o->nn * sizeof(double));
+	memcpy(o->J, J.data, o->nJ * sizeof(double));
+	o->info = *info;
+}
+
+static void ckFree(CkOut *o)
+{
+	free(o->n);
+	free(o->J);
+}
+
+static int ckSame(const CkOut *a, const CkOut *b)
+{
+	return a->nn == b->nn && a->nJ == b->nJ && !memcmp(a->n, b->n, a->nn * sizeof(double)) && !memcmp(a->J, b->J, a->nJ * sizeof(double)) &&
+		   a->info.niter == b->info.niter && a->info.outcome == b->info.outcome;
+}
+
+/* --- A solve from a cold start, to its end or to a stop; returns the
+	   status of rh_solver_solve -- --------------------------------- */
+
+static rh_status ckSolve(CkEnv *E, rh_solver **svp, CkOut *o)
+{
+	rh_solve_params p    = defaults();
+	rh_solve_info   info = newInfo();
+	rh_error        e;
+	rh_status       st;
+
+	*svp = newSolver(&E->s);
+	MUST_(rh_solver_set_atmos(*svp, E->a, 0, &e_));
+	MUST_(rh_solver_init(*svp, RH_START_COLD, &e_));
+	st = rh_solver_solve(*svp, &p, &info, &e);
+	if (o != NULL) ckGrab(*svp, o, &info);
+	return st;
+}
+
+/* --- Restore blob in a new solver of the env and solve on -- ----- */
+
+static rh_status ckResume(CkEnv *E, const Blob *blob, CkOut *o, const rh_atmos *a, rh_error *err)
+{
+	rh_solve_params p    = defaults();
+	rh_solve_info   info = newInfo();
+	rh_solver      *sv   = newSolver(&E->s);
+	Blob            rd   = *blob;
+	rh_status       st;
+
+	rd.pos = 0;
+	MUST_(rh_solver_set_atmos(sv, a, 0, &e_));
+	st = rh_solver_restore(sv, blobRead, &rd, err);
+	if (st == RH_OK) {
+		MUST_(rh_solver_solve(sv, &p, &info, &e_));
+		if (o != NULL) ckGrab(sv, o, &info);
+	}
+	rh_solver_destroy(sv);
+	return st;
+}
+
+static void ckSetMethod(const char *method, const char *errLimit)
+{
+	optMethod   = method;
+	optErrLimit = errLimit;
+}
+
+/* --- One case: the straight solve, then the solve stopped at (b, g, s),
+	   saved, restored in a new solver and continued. Returns the blob
+	   of the stop for the caller (or frees it) -- ------------------- */
+
+static void ckCase(CkEnv *E, const char *label, int b, int g, int s, const CkOut *straight, Blob *keep)
+{
+	rh_solver *sv;
+	CkOut      cont;
+	Blob       bl = {0}, bl2 = {0};
+	rh_error   e;
+	rh_status  st;
+
+	ckStops(E, b, g, s);
+	st = ckSolve(E, &sv, NULL);
+	CHECK(st == ((b > 0) ? RH_OK : RH_E_STOPPED), "%s: the stopped solve returned %s", label, rh_status_name(st));
+	MUST_(rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &bl, &e_));
+	MUST_(rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &bl2, &e_));
+	CHECK(bl.n == bl2.n && !memcmp(bl.p, bl2.p, bl.n), "%s: two saves of one state differ", label);
+	rh_solver_destroy(sv);
+	E->ck.off = 1;
+	memset(&e, 0, sizeof e);
+	E->ck.warnings = 0;
+	st             = ckResume(E, &bl, &cont, E->a, &e);
+	CHECK(st == RH_OK, "%s: restore returned %s (%s)", label, rh_status_name(st), e.message);
+	CHECK(E->ck.warnings == 0, "%s: %d warnings at a restore at the thread count of the save", label, E->ck.warnings);
+	if (st == RH_OK) CHECK(ckSame(straight, &cont), "%s: the continuation is not bit for bit the straight solve (niter %d vs %d)", label, cont.info.niter, straight->info.niter);
+	/* the restore goes on: the continuation does less work than the straight solve (it is not a start from scratch) */
+	if (st == RH_OK) CHECK(cont.info.n_sweeps < straight->info.n_sweeps, "%s: the continuation took %ld sweeps, the straight solve %ld", label, cont.info.n_sweeps, straight->info.n_sweeps);
+	if (st == RH_OK) ckFree(&cont);
+	blobFree(&bl2);
+	if (keep != NULL)
+		*keep = bl;
+	else
+		blobFree(&bl);
+}
+
+static void testCheckpoint(const char *which)
+{
+	CkEnv       E;
+	CkOut       straight;
+	rh_solver  *sv;
+	char        label[128];
+	int         k, niter;
+	const char *method = NULL, *errLimit = NULL;
+	int         threads = 1, prd = 3;
+
+	if (!strcmp(which, "ckpt_newton"))
+		method = "newton_krylov";
+	else if (!strcmp(which, "ckpt_fixed"))
+		method = "fixed_point";
+	else if (!strcmp(which, "ckpt_errlimit"))
+		errLimit = "0.01";
+	else if (!strcmp(which, "ckpt_t2"))
+		threads = 2;
+	else if (!strcmp(which, "ckpt_t4"))
+		threads = 4;
+	else if (!strcmp(which, "ckpt_crd"))
+		prd = 0;
+	else if (!strcmp(which, "ckpt_ring")) /* a ring of two pairs: full and wrapping from the fourth iteration on */
+		optAnderson = "depth = 2";
+	else if (!strcmp(which, "ckpt_reject")) /* a strict safeguard: trials are rejected and the history restarts, a stop falls after a rejected trial */
+		optAnderson = "depth = 3\nsafeguard = 0.01\ndelay = 0";
+	else if (!strcmp(which, "ckpt_dropped")) /* a low condition limit: pairs are dropped from the history */
+		optAnderson = "cond_max = 10.0";
+	else if (!strcmp(which, "ckpt_relative")) /* relative variables (the scales are in the blob), a ring that fills */
+		optAnderson = "variables = \"relative\"\ndepth = 3";
+	else if (!strcmp(which, "ckpt_per_block")) /* the coefficients of each block */
+		optAnderson = "coefficients = \"per_block\"\nvariables = \"relative\"\ndepth = 3";
+	else if (!strcmp(which, "ckpt_bg")) { /* the angle-dependent PRD with the linear formal solution iterates the background scattering */
+		optAngle  = "approximate";
+		optSource = "linear";
+	} else if (!strcmp(which, "ckpt_bg_newton")) {
+		optAngle  = "approximate";
+		optSource = "linear";
+		method    = "newton_krylov";
+	}
+	ckSetMethod(method, errLimit);
+	ckOpen(&E, threads, prd);
+	{
+		rh_status st = ckSolve(&E, &sv, &straight);
+
+		CHECK(st == RH_OK, "the straight solve returned %s", rh_status_name(st));
+		REFUSED(RH_E_STATE, rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &(Blob) {0}, &e_));
+		rh_solver_destroy(sv);
+	}
+	niter = straight.info.niter;
+	fprintf(stderr, "%s: the straight solve takes %d iterations (%s)\n", which, niter, straight.info.converged ? "converged" : "limit");
+	CHECK(niter >= 4, "a solve of %d iterations is too short for the test", niter);
+	/* every boundary; a stop at a boundary and a stop now in the next sweep and between G (equal blobs below) */
+	for (k = 1; k < niter; k++) {
+		snprintf(label, sizeof label, "%s: boundary %d", which, k);
+		ckCase(&E, label, k, 0, 0, &straight, NULL);
+	}
+	snprintf(label, sizeof label, "%s: now (between G) 3", which);
+	ckCase(&E, label, 0, 3, 0, &straight, NULL);
+	snprintf(label, sizeof label, "%s: now (in a sweep) 40", which);
+	ckCase(&E, label, 0, 0, 40, &straight, NULL);
+	ckFree(&straight);
+	ckClose(&E);
+	ckSetMethod(NULL, NULL);
+	optAngle    = "averaged";
+	optSource   = "bezier3";
+	optAnderson = NULL;
+}
+
+/* --- A stop now and a stop at the boundary before it leave the same
+	   checkpoint, byte for byte -- ----------------------------------- */
+
+static void testCheckpointNow(const char *which)
+{
+	static const char *const methods[] = {"anderson", "newton_krylov", "fixed_point"};
+	CkEnv                    E;
+	int                      m, v;
+
+	(void) which;
+	for (v = 0; v < 2; v++) {
+		optAngle  = v ? "approximate" : "averaged";
+		optSource = v ? "linear" : "bezier3";
+		for (m = 0; m < 3; m++) {
+			rh_solver *sv;
+			Blob       a = {0}, b = {0};
+			int        k;
+			rh_status  st;
+
+			ckSetMethod(methods[m], NULL);
+			ckOpen(&E, 1, 3);
+			/* the third boundary: the state after three iterations */
+			ckStops(&E, 3, 0, 0);
+			st = ckSolve(&E, &sv, NULL);
+			CHECK(st == RH_OK, "%s: boundary stop returned %s", methods[m], rh_status_name(st));
+			MUST_(rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &a, &e_));
+			rh_solver_destroy(sv);
+			/* a stop now at the 20th evaluation of G or the 300th point of a sweep, wherever it falls: the blob is that of
+			   the last boundary passed, which is the state after the stop count's iteration; find the count of boundaries
+			   passed by saving, and compare with the boundary stop at that count */
+			for (k = 0; k < 3; k++) {
+				static const int sweeps[3] = {100, 700, 1500};
+				int              passed;
+				Blob             c = {0};
+
+				ckStops(&E, 0, 0, sweeps[k]);
+				st = ckSolve(&E, &sv, NULL);
+				CHECK(st == RH_E_STOPPED, "%s: stop now returned %s", methods[m], rh_status_name(st));
+				MUST_(rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &c, &e_));
+				passed = E.ck.boundary;
+				rh_solver_destroy(sv);
+				ckStops(&E, passed, 0, 0);
+				st = ckSolve(&E, &sv, NULL);
+				if (passed == 0)
+					CHECK(st == RH_OK || st == RH_E_STOPPED, "%s: %s", methods[m], rh_status_name(st));
+				else {
+					CHECK(st == RH_OK, "%s: boundary stop %d returned %s", methods[m], passed, rh_status_name(st));
+					MUST_(rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &b, &e_));
+					CHECK(b.n == c.n && !memcmp(b.p, c.p, b.n), "%s (%s, %s): the checkpoint of a stop now at sweep point %d differs from that of the boundary %d (%zu, %zu bytes)", methods[m],
+						  optAngle, optSource, sweeps[k], passed, c.n, b.n);
+				}
+				rh_solver_destroy(sv);
+				blobFree(&b);
+				blobFree(&c);
+			}
+			blobFree(&a);
+			ckClose(&E);
+		}
+	}
+	ckSetMethod(NULL, NULL);
+	optAngle  = "averaged";
+	optSource = "bezier3";
+}
+/* --- A solve stopped at the third boundary, saved; the blob for the tests below -- */
+
+static void ckBlobOf(CkEnv *E, Blob *b)
+{
+	rh_solver *sv;
+	rh_status  st;
+
+	ckStops(E, 3, 0, 0);
+	st = ckSolve(E, &sv, NULL);
+	CHECK(st == RH_OK, "the stopped solve returned %s", rh_status_name(st));
+	MUST_(rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, b, &e_));
+	rh_solver_destroy(sv);
+	E->ck.off = 1;
+}
+
+static void testCheckpointRefuse(void)
+{
+	CkEnv           E;
+	rh_solver      *sv;
+	rh_solve_info   info = newInfo();
+	rh_solve_params p    = defaults();
+	Blob            b = {0}, junk = {0};
+	rh_status       st;
+
+	/* --- calls out of order: no atmosphere, no solve, a solve that ended -- */
+
+	ckOpen(&E, 1, 3);
+	sv = newSolver(&E.s);
+	REFUSED(RH_E_STATE, rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &b, &e_));
+	REFUSED(RH_E_STATE, rh_solver_restore(sv, blobRead, &junk, &e_));
+	REFUSED(RH_E_INPUT, rh_solver_save(NULL, RH_CHECKPOINT_EXACT, blobWrite, &b, &e_));
+	REFUSED(RH_E_INPUT, rh_solver_restore(NULL, blobRead, &junk, &e_));
+	MUST_(rh_solver_set_atmos(sv, E.a, 0, &e_));
+	REFUSED(RH_E_INPUT, rh_solver_save(sv, RH_CHECKPOINT_EXACT, NULL, &b, &e_));
+	REFUSED(RH_E_INPUT, rh_solver_save(sv, (rh_checkpoint_level) 7, blobWrite, &b, &e_));
+	REFUSED(RH_E_INPUT, rh_solver_restore(sv, NULL, &junk, &e_));
+	REFUSED(RH_E_STATE, rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &b, &e_)); /* not initialised */
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	REFUSED(RH_E_STATE, rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &b, &e_)); /* initialised, no solve */
+	MUST_(rh_solver_solve(sv, &p, &info, &e_));
+	CHECK(info.converged, "no convergence");
+	REFUSED(RH_E_STATE, rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &b, &e_)); /* converged */
+	rh_solver_destroy(sv);
+	CHECK(b.n == 0, "%zu bytes written by refused saves", b.n);
+
+	/* --- a solve that reached its iteration limit -- */
+
+	sv = newSolver(&E.s);
+	MUST_(rh_solver_set_atmos(sv, E.a, 0, &e_));
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	p.n_max_iter = 2;
+	MUST_(rh_solver_solve(sv, &p, &info, &e_));
+	CHECK(info.outcome == RH_OUTCOME_LIMIT, "outcome %d", info.outcome);
+	REFUSED(RH_E_STATE, rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &b, &e_));
+	/* a stopped solve, then init again: nothing to save */
+	rh_solver_destroy(sv);
+	ckBlobOf(&E, &b);
+	CHECK(b.n > 100, "a blob of %zu bytes", b.n);
+	sv = newSolver(&E.s);
+	MUST_(rh_solver_set_atmos(sv, E.a, 0, &e_));
+	MUST_(rh_solver_restore(sv, blobRead, &(Blob) {b.p, b.n, b.n, 0, 0}, &e_));
+	MUST_(rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &junk, &e_)); /* a restored solver can be saved again: the same blob */
+	CHECK(junk.n == b.n && !memcmp(junk.p, b.p, b.n), "the blob saved again after a restore differs (%zu, %zu bytes)", junk.n, b.n);
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	REFUSED(RH_E_STATE, rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &b, &e_));
+	rh_solver_destroy(sv);
+	blobFree(&b);
+	blobFree(&junk);
+	ckClose(&E);
+
+	/* --- the solvers and options that cannot be saved: RH_E_INPUT, saying which -- */
+
+	{
+		static const struct {
+			const char *method, *angle;
+			int         iter;
+		} bad[] = {{"ng", "averaged", 25}, {"anderson", "full", 2}};
+		int n;
+
+		for (n = 0; n < 2; n++) {
+			rh_error err;
+
+			optMethod = bad[n].method;
+			optAngle  = bad[n].angle;
+			optIter   = bad[n].iter;
+			ckOpen(&E, 1, 3);
+			ckStops(&E, 1, 0, 0);
+			st = ckSolve(&E, &sv, NULL);
+			CHECK(st == RH_OK, "%s/%s: the stopped solve returned %s", bad[n].method, bad[n].angle, rh_status_name(st));
+			memset(&err, 0, sizeof err);
+			st = rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &b, &err);
+			CHECK(st == RH_E_INPUT && strstr(err.message, n == 0 ? "NG" : "PRD_ANGLE_DEP") != NULL, "%s/%s: save returned %s (%s)", bad[n].method, bad[n].angle, rh_status_name(st), err.message);
+			memset(&err, 0, sizeof err);
+			st = rh_solver_restore(sv, blobRead, &junk, &err);
+			CHECK(st == RH_E_INPUT, "%s/%s: restore returned %s (%s)", bad[n].method, bad[n].angle, rh_status_name(st), err.message);
+			CHECK(b.n == 0, "%s/%s: %zu bytes written by a refused save", bad[n].method, bad[n].angle, b.n);
+			rh_solver_destroy(sv);
+			ckClose(&E);
+		}
+		optMethod = NULL;
+		optAngle  = "averaged";
+		optIter   = 25;
+	}
+}
+
+/* --- Blobs that are damaged, cut short or of another run -- ------- */
+
+static void testCheckpointCorrupt(void)
+{
+	CkEnv           E;
+	Blob            good = {0}, b = {0};
+	rh_solver      *sv;
+	rh_solve_params p    = defaults();
+	rh_solve_info   info = newInfo();
+	size_t          n, cuts[10], flips[14];
+	size_t          i;
+	rh_error        err;
+	rh_status       st;
+
+	ckOpen(&E, 1, 3);
+	ckBlobOf(&E, &good);
+	n = good.n;
+	CHECK(n > 1000, "a blob of %zu bytes", n);
+
+	/* the write callback that fails */
+	{
+		Blob w = {0};
+
+		w.failAt = n / 2;
+		sv       = newSolver(&E.s);
+		MUST_(rh_solver_set_atmos(sv, E.a, 0, &e_));
+		MUST_(rh_solver_restore(sv, blobRead, &(Blob) {good.p, good.n, 0, 0, 0}, &e_));
+		REFUSED(RH_E_DATA, rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &w, &e_));
+		rh_solver_destroy(sv);
+		blobFree(&w);
+	}
+
+	cuts[0] = 0, cuts[1] = 1, cuts[2] = 19, cuts[3] = 20, cuts[4] = 100, cuts[5] = 250, cuts[6] = n / 2, cuts[7] = n - 100, cuts[8] = n - 8, cuts[9] = n - 1;
+	for (i = 0; i < 10; i++) {
+		Blob cut = good;
+
+		cut.n   = cuts[i];
+		cut.pos = 0;
+		sv      = newSolver(&E.s);
+		MUST_(rh_solver_set_atmos(sv, E.a, 0, &e_));
+		REFUSED(RH_E_DATA, rh_solver_restore(sv, blobRead, &cut, &e_));
+		/* a refused restore leaves the solver not initialised */
+		REFUSED(RH_E_STATE, rh_solver_solve(sv, &p, &info, &e_));
+		if (i == 0) { /* and it can be initialised and solved */
+			MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+			MUST_(rh_solver_solve(sv, &p, &info, &e_));
+			CHECK(info.converged, "no convergence after a refused restore");
+		}
+		rh_solver_destroy(sv);
+	}
+	/* one byte of the head, the header, the middle, the checksum changed */
+	flips[0] = 0, flips[1] = 4, flips[2] = 8, flips[3] = 12, flips[4] = 16, flips[5] = 20, flips[6] = 28, flips[7] = 36, flips[8] = 60, flips[9] = 300, flips[10] = n / 2, flips[11] = n - 100,
+	flips[12] = n - 9, flips[13] = n - 1;
+	for (i = 0; i < 14; i++) {
+		Blob bad = good;
+
+		bad.p = (unsigned char *) malloc(n);
+		memcpy(bad.p, good.p, n);
+		bad.p[flips[i]] ^= 0x55;
+		bad.pos = 0;
+		sv      = newSolver(&E.s);
+		MUST_(rh_solver_set_atmos(sv, E.a, 0, &e_));
+		memset(&err, 0, sizeof err);
+		st = rh_solver_restore(sv, blobRead, &bad, &err);
+		CHECK(st == RH_E_DATA && err.message[0] != '\0', "byte %zu changed: restore returned %s (%s)", flips[i], rh_status_name(st), err.message);
+		rh_solver_destroy(sv);
+		free(bad.p);
+	}
+	/* the good blob is as good as ever */
+	{
+		CkOut o;
+
+		st = ckResume(&E, &good, &o, E.a, &err);
+		CHECK(st == RH_OK, "the good blob returned %s", rh_status_name(st));
+		if (st == RH_OK) ckFree(&o);
+	}
+	(void) b;
+	blobFree(&good);
+	ckClose(&E);
+}
+
+/* --- Blobs of another run: the atmosphere, its velocities, the
+	   wavelength grid, the solver; another thread count warns -- --- */
+
+static void testCheckpointIdentity(void)
+{
+	CkEnv     E;
+	Blob      good = {0};
+	rh_error  err;
+	rh_status st;
+	CkOut     o;
+
+	ckOpen(&E, 1, 3);
+	ckBlobOf(&E, &good);
+
+	/* another temperature, another velocity */
+	{
+		rh_atmos *warmer = newAtmos(&E.c, 1.01);
+
+		memset(&err, 0, sizeof err);
+		st = ckResume(&E, &good, &o, warmer, &err);
+		CHECK(st == RH_E_DATA && strstr(err.message, "atmosphere") != NULL, "another atmosphere: %s (%s)", rh_status_name(st), err.message);
+		rh_atmos_destroy(warmer);
+	}
+	ckClose(&E);
+
+	/* another velocity: a moving model, the velocity ramp of the save and a steeper one */
+	{
+		Blob      mb = {0};
+		rh_atmos *steeper;
+
+		ckFlags = RH_MODEL_MOVING;
+		ckOpen(&E, 1, 3);
+		ckBlobOf(&E, &mb);
+		steeper = ckRamp(&E.c, 4.4e3);
+		memset(&err, 0, sizeof err);
+		st = ckResume(&E, &mb, &o, steeper, &err);
+		CHECK(st == RH_E_DATA && strstr(err.message, "velocities") != NULL, "another velocity: %s (%s)", rh_status_name(st), err.message);
+		st = ckResume(&E, &mb, &o, E.a, &err);
+		CHECK(st == RH_OK, "the same velocity: %s (%s)", rh_status_name(st), err.message);
+		if (st == RH_OK) ckFree(&o);
+		rh_atmos_destroy(steeper);
+		ckClose(&E);
+		ckFlags = 0;
+		blobFree(&mb);
+	}
+
+	/* another number of rays */
+	ckRays = 5;
+	ckOpen(&E, 1, 3);
+	memset(&err, 0, sizeof err);
+	st = ckResume(&E, &good, &o, E.a, &err);
+	CHECK(st == RH_E_DATA && strstr(err.message, "rays") != NULL, "another number of rays: %s (%s)", rh_status_name(st), err.message);
+	ckClose(&E);
+	ckRays = 3;
+
+	/* another solver, other options of the iteration */
+	{
+		static const struct {
+			const char *method, *kurucz, *errlimit, *what;
+		} other[] = {{"newton_krylov", NULL, NULL, "solver"}, {NULL, NULL, "0.01", "ERROR_LIMIT"}};
+		int m;
+
+		for (m = 0; m < 2; m++) {
+			optMethod   = other[m].method;
+			optKurucz   = other[m].kurucz;
+			optErrLimit = other[m].errlimit;
+			ckOpen(&E, 1, 3);
+			memset(&err, 0, sizeof err);
+			st = ckResume(&E, &good, &o, E.a, &err);
+			CHECK(st == RH_E_DATA && strstr(err.message, other[m].what) != NULL, "another %s: %s (%s)", other[m].what, rh_status_name(st), err.message);
+			ckClose(&E);
+		}
+		optMethod   = NULL;
+		optKurucz   = NULL;
+		optErrLimit = NULL;
+	}
+
+	/* another thread count: a warning, and the solve goes on to the same result to rounding */
+	{
+		CkEnv      E2;
+		CkOut      straight, cont;
+		rh_solver *sv;
+		size_t     i;
+		double     dn = 0.0;
+
+		ckOpen(&E, 1, 3);
+		CHECK(ckSolve(&E, &sv, &straight) == RH_OK, "the one-thread solve");
+		rh_solver_destroy(sv);
+		ckClose(&E);
+		ckOpen(&E2, 2, 3);
+		E2.ck.warnings = 0;
+		memset(&err, 0, sizeof err);
+		st = ckResume(&E2, &good, &cont, E2.a, &err);
+		CHECK(st == RH_OK, "restore at another thread count: %s (%s)", rh_status_name(st), err.message);
+		CHECK(E2.ck.warnings == 1, "%d warnings at a restore at another thread count", E2.ck.warnings);
+		if (st == RH_OK) {
+			CHECK(cont.info.converged, "no convergence after a restore at another thread count");
+			for (i = 0; i < cont.nn; i++) dn = fmax(dn, fabs(cont.n[i] - straight.n[i]) / fabs(straight.n[i]));
+			fprintf(stderr, "ckpt_identity: saved at 1 thread, continued at 2: the populations differ from the one-thread solve by %.2e\n", dn);
+			CHECK(dn < 1e-6, "the continuation differs from the one-thread solve by %.3e", dn);
+			ckFree(&cont);
+		}
+		ckFree(&straight);
+		ckClose(&E2);
+	}
+	blobFree(&good);
+}
+
+/* ------- end ---------------------------- checkpoint.c ----------- */
+
 int main(int argc, char *argv[])
 {
 	const char *name;
@@ -2168,6 +2843,16 @@ int main(int argc, char *argv[])
 		testStopShared();
 	else if (!strcmp(name, "inversion"))
 		testInversion();
+	else if (!strcmp(name, "ckpt_refuse"))
+		testCheckpointRefuse();
+	else if (!strcmp(name, "ckpt_corrupt"))
+		testCheckpointCorrupt();
+	else if (!strcmp(name, "ckpt_identity"))
+		testCheckpointIdentity();
+	else if (!strcmp(name, "ckpt_now"))
+		testCheckpointNow(name);
+	else if (!strncmp(name, "ckpt_", 5))
+		testCheckpoint(name);
 	else if (!strcmp(name, "jgas_thread_exit"))
 		testJgasLeak();
 	else if (!strcmp(name, "good_descriptor"))

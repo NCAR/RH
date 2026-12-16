@@ -120,8 +120,13 @@ typedef rh_status (*RHBoundaryHook)(RHState *rh, void *data);
 
 RH_NODISCARD rh_status rhSetAtmosFinish(RHState *rh, const RHSetAtmosParams *params, RHBoundaryHook boundary, void *data);
 
+/* RH_INIT_RESTORE (Q-112): the start of a solver that takes its state from a
+   checkpoint (rhSolverRestore, checkpoint.c): what a cold start does, without the
+   scatter iterations that would rewrite J (the checkpoint has it) */
+
 enum RHInitMode { RH_INIT_COLD,
-				  RH_INIT_WARM };
+				  RH_INIT_WARM,
+				  RH_INIT_RESTORE };
 
 RH_NODISCARD rh_status rhInit(RHState *rh, enum RHInitMode mode);
 

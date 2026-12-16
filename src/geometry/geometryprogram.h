@@ -94,6 +94,11 @@ typedef struct GeometryProgram {
 		   flux.out, the ASCII table of 1-D) are written by rh_io
 		   (src/io/geomwriters.h, Q-78 b) -- ------------------------ */
 
+	/* the velocity arrays of the atmosphere (Nspace values each, NULL entries
+	   skipped), for the digest that a checkpoint carries (checkpoint.c):
+	   returns how many it points to in v */
+	int (*velocities)(RHState *rh, const double *v[3]);
+
 	bool_t ray_reads_boundary;
 	int (*ray_columns)(RHState *rh);
 	void (*ray_file_name)(const RayOptions *ray, char *name, size_t size);

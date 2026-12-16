@@ -99,6 +99,8 @@ typedef struct {
 /* --- Associated function prototypes --               -------------- */
 
 void                   freeAtmos(RHState *rh);
+void                   rhGridSha256(RHState *rh, unsigned char d[32]);       /* the wavelength grid, in the core (Q-112) */
+void                   rhAtmosFieldDigest(RHState *rh, unsigned char d[32]); /* velocities and magnetic field */
 RH_NODISCARD rh_status readAbundance(RHState *rh);
 RH_NODISCARD rh_status atmosGridFlags(RHState *rh);
 RH_NODISCARD rh_status atmosCheckFlags(RHState *rh, const char *ID, bool_t moving, bool_t polarized);
