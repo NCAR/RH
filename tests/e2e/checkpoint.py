@@ -21,7 +21,7 @@ Newton-Krylov):
     setting (a configuration key), another solver, a truncated checkpoint, a damaged one (a byte of the state changed),
     a file that is not a checkpoint, and none at all;
  e. refusals at the reading of the configuration (status 70): [checkpoint] with solver.method = "ng" or with
-    atmosphere.hydrostatic, with prd.angle_dependence = "full", with restart.*, in ray and gcheck mode, a negative
+    atmosphere.hydrostatic, with prd.angle_dependence = "full", in ray and gcheck mode, a negative
     every_iterations, a file name with a '/' or one of the names of [output]; --restart with a keyword file, with a
     mode other than run, and with --convert; --show-config prints [checkpoint] only when the file has it.
  g. the compact level (Q-115), for the three solvers: periodic compact checkpoints that are never stopped leave the run
@@ -126,8 +126,8 @@ def all_same(x, y):
     return not any(d.values()), d
 
 
-def segments(d):
-    with h5py.File(os.path.join(d, "state.h5"), "r") as f:
+def segments(d, name="state.h5"):
+    with h5py.File(os.path.join(d, name), "r") as f:
         text = f["provenance/segments"].attrs["table"].decode()
         exact = int(f["provenance/run"].attrs["exact"])
         n = int(f["provenance/segments"].attrs["count"])
@@ -152,6 +152,10 @@ for solver, (_, nmax, limit, k, kill_at) in SOLVERS.items():
     ra = run(A)
     ck.check(ra.returncode == 0, f"{solver}: the straight run converges (status 0)", f"(status {ra.returncode})\n{ra.tail()}")
     ck.check(not os.path.exists(os.path.join(A, "checkpoint.h5")), f"{solver}: a run without [checkpoint] writes no checkpoint")
+    for fname in ("result.h5", "state.h5"):  # every output has the table: one fresh segment, exact (Q-113, decision of 2026-12-16)
+        n, rows, exact = segments(A, fname)
+        ck.check(n == 1 and len(rows) == 1 and rows[0][-1] == "fresh" and rows[0][0] == "1" and int(rows[0][1]) > 1 and exact == 1,
+                 f"{solver}: a run without [checkpoint]: {fname} has one fresh segment from iteration 1, exact = 1", str((n, rows, exact)))
 
     # a. periodic, never stopped
     P = case("P_" + solver, solver, every=k)
@@ -308,6 +312,37 @@ def remove_checkpoint(d):
 
 restart_refused("R_none", "no checkpoint", remove_checkpoint, expect=("no checkpoint",))
 
+# ----- c2: [checkpoint] together with restart.* (a run that starts from an earlier state.h5) -----------------------------------
+
+R0 = case("RS_first", n_max=6)
+ck.check(run(R0).returncode in (0, 1) and os.path.isfile(os.path.join(R0, "state.h5")), "restart.*: the earlier short run wrote state.h5")
+
+
+def rcase(name, every=None):
+    method, nmax, limit, k, _ = SOLVERS["anderson"]
+    edits = [rep("[solver]\nn_max_iter = 3\niter_limit = 1.0e-2", "[solver]\nn_max_iter = %d\niter_limit = %s" % (nmax, limit))]
+    if every:
+        edits.append(lambda t: t + "\n[checkpoint]\nevery_iterations = %d\n" % every)
+    return tomlcases.setup(work, name, "1d_nofield", "toml", variant=tomlcases.restart("toml"), edits=edits, copy_from=R0, copy_names=("state.h5",))
+
+
+RS = rcase("RS_straight")
+rs = run(RS)
+ck.check(rs.returncode == 0, "restart.*: the straight run from the earlier state.h5 converges", f"(status {rs.returncode})\n{rs.tail()}")
+RP = rcase("RS_periodic", every=k)
+rp = run(RP)
+ck.check(rp.returncode == 0 and "-- Checkpoint after " in rp.stdout and all_same(RS, RP)[0],
+         "restart.* with every_iterations is accepted; never stopped it equals the straight run bit for bit", f"(status {rp.returncode})\n{rp.tail()}")
+RK = rcase("RS_killed", every=k)
+rc, out = kill_after(RK, "Checkpoint checkpoint.h5: iteration %d," % kill_at)
+ck.check(rc == -signal.SIGKILL and os.path.isfile(os.path.join(RK, "checkpoint.h5")), "restart.*: killed after a checkpoint", f"(status {rc})")
+os.remove(os.path.join(RK, "state.h5"))  # the restart source: the checkpoint supersedes it, so --restart must not open it
+rr = run(RK, "--restart", "run.toml")
+ck.check(rr.returncode == 0 and "Restart from checkpoint" in rr.stdout, "restart.*: --restart without the restart file, status 0", f"(status {rr.returncode})\n{rr.tail()}")
+ck.check(all_same(RS, RK)[0], "restart.*: the killed and restarted run equals the straight restarted run bit for bit", str(same(RS, RK)))
+n, rows, exact = segments(RK)
+ck.check(n == 2 and rows[1][-1] == "exact" and exact == 1, "restart.*: two segments, exact = 1", str((n, rows, exact)))
+
 # ----- e: refusals at the reading of the configuration ------------------------------------------------------------------
 
 def config_refused(name, label, edits, expect, args=("run.toml",), solver="anderson", table=True):
@@ -320,7 +355,6 @@ def config_refused(name, label, edits, expect, args=("run.toml",), solver="ander
 config_refused("E_ng", "solver.method = ng", [rep("[solver]\n", '[solver]\nmethod = "ng"\n')], ("[checkpoint]", "ng"))
 config_refused("E_hse", "atmosphere.hydrostatic", [rep("[atmosphere]\n", "[atmosphere]\nhydrostatic = true\n")], ("[checkpoint]", "hydrostatic"))
 config_refused("E_prd", "prd.angle_dependence = full", [rep('angle_dependence = "averaged"', 'angle_dependence = "full"')], ("[checkpoint]", "prd.angle_dependence"))
-config_refused("E_restart", "restart.* keys", [rep("[output]\n", '[restart]\nstate_file = "state.h5"\nj = true\n\n[output]\n')], ("[checkpoint]", "restart.state_file"))
 config_refused("E_ray", "run mode ray", [rep("[run]\n", '[run]\nmode = "ray"\n')], ("[checkpoint]",))
 config_refused("E_gcheck", "run mode gcheck", [rep("[run]\n", '[run]\nmode = "gcheck"\n')], ("[checkpoint]",))
 config_refused("E_neg", "a negative every_iterations", [lambda t: t.replace("every_iterations = 4", "every_iterations = -1")], ("every_iterations = -1",))

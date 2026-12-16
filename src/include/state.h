@@ -205,6 +205,7 @@ typedef struct {
 		   solve cannot be resumed) -- ------------------------------ */
 
 	bool_t initDone, solveDone;
+	bool_t restoring; /* rhInit(RH_INIT_RESTORE) is running initSolution: the checkpoint supplies what the files of a restart (J, populations) would (Q-113) */
 	struct {
 		bool_t captured;
 		int    Nspace;

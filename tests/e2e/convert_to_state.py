@@ -128,6 +128,11 @@ if h5py is not None:
     p = attrs(os.path.join(d, "cs.h5"), "provenance")
     ck.check(p.get("converted_from") == "keyword run" and int(p.get("inputs_vouched", 1)) == 0,
              "/provenance@converted_from = keyword run, @inputs_vouched = 0", str(sorted(p)))
+    with h5py.File(os.path.join(d, "cs.h5"), "r") as h:
+        seg = h["provenance/segments"].attrs["table"].decode().strip().split("\n")[1:]
+        ck.check(int(h["provenance/segments"].attrs["count"]) == 1 and len(seg) == 1 and seg[0].split("\t")[-1] == "converted"
+                 and int(h["provenance/run"].attrs["exact"]) == 0,
+                 "/provenance/segments has one row, converted; /provenance/run@exact = 0 (Q-113)", str(seg))
     c = attrs(os.path.join(d, "cs.h5"), "provenance/converted")
     ck.check(int(c.get("forced", 1)) == 0, "/provenance/converted@forced = 0")
     ck.check(c.get("J") == sha(os.path.join(d, "J.dat")) and c.get("J_size") == str(os.path.getsize(os.path.join(d, "J.dat")))
