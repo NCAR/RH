@@ -1094,6 +1094,58 @@ static void testReadAbundance(void)
 		remove(pf);
 	}
 
+	/* --- Counts that size the arrays before the data are read (B-81):
+		   a number of temperatures that is negative, below 2 or beyond what
+		   the file holds, a number of stages that is negative or beyond
+		   what is left, and a file that ends inside the table -- ----- */
+
+	{
+		static const unsigned char head[] = {0, 0, 0, 3,                      /* Npf = 3 */
+											 0x40, 0x59, 0, 0, 0, 0, 0, 0,    /* T = 100 */
+											 0x40, 0x69, 0x0, 0, 0, 0, 0, 0,  /* T = 200 */
+											 0x40, 0x72, 0xc0, 0, 0, 0, 0, 0, /* T = 300 */
+											 0, 0, 0, 1};                     /* the first element is number 1 */
+		unsigned char              buf[sizeof(head) + 8 + 8 * 4];
+		char                       pf[]      = "test_readers_XXXXXX";
+		static const char         *what[]    = {"empty file", "Npf = -1", "Npf = 1", "Npf = 2^30",
+												"Nstage = -3", "Nstage = 2^30", "Npf = 3, 2 temperatures in the file",
+												"2 stages, no data"};
+		static const char         *text[]    = {"the file ends before the number of temperatures",
+												"the number of temperatures, -1, is below 2",
+												"the number of temperatures, 1, is below 2",
+												"the number of temperatures, 1073741824, is below 2 or needs more than the",
+												"element 1 of 99 has -3 stages",
+												"element 1 of 99 has 1073741824 stages",
+												"the number of temperatures, 3, is below 2 or needs more than the 20 bytes",
+												"element 1 of 99 has 2 stages, which is below 1 or needs more data than the 52 bytes"};
+		static const unsigned char be[][4]   = {{0, 0, 0, 0}, {0xff, 0xff, 0xff, 0xff}, {0, 0, 0, 1}, {0x40, 0, 0, 0}};
+		size_t                     Nbytes[8] = {0, 4, 4, 4, sizeof(head) + 4, sizeof(head) + 4, 4 + 8 * 2, sizeof(head) + 4 + 8 * 2};
+		int                        c;
+
+		for (c = 0; c < 8; c++) {
+			memset(buf, 0, sizeof(buf));
+			if (c == 1 || c == 2 || c == 3) memcpy(buf, be[c], 4);
+			if (c >= 4) {
+				memcpy(buf, head, sizeof(head));
+				if (c == 4) memcpy(buf + sizeof(head), be[1], 4), buf[sizeof(head) + 3] = 0xfd; /* -3 */
+				if (c == 5) memcpy(buf + sizeof(head), be[3], 4);
+				if (c == 6) memcpy(buf, head, 4 + 8 * 2);
+			}
+			if (c == 7) memcpy(buf + sizeof(head), (const unsigned char[]) {0, 0, 0, 2}, 4); /* 2 stages, no data */
+			strcpy(pf, "test_readers_XXXXXX");
+			{
+				int fd = mkstemp(pf);
+
+				CHECK(fd >= 0 && write(fd, buf, Nbytes[c]) == (ssize_t) Nbytes[c], "cannot write %s", pf);
+				close(fd);
+			}
+			strcpy(rh->options->input.pfData, pf);
+			expectError(rhReadData(rh), RH_E_DATA, "readPartitionTable", text[c], nopen, what[c]);
+			CHECK(!rh->tables->pf.file.present, "%s: the table is present", what[c]);
+			remove(pf);
+		}
+	}
+
 	/* --- The real table parses; the copies readAbundance makes are
 		   its own, scaled; the table stays as read -- ------------ */
 
