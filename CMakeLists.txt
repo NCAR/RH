@@ -197,7 +197,7 @@ set(rh_physics background barklem broad chemequil cocollisions collision
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
 set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
-set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options readonlysum rhstate setatmos sortlambda tables modelfiles)
+set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options raystaterestart readonlysum rhstate setatmos sortlambda tables modelfiles)
 set(rh_io_srcs abundance getline pops_xdr
   radrate_xdr readatom readj readmolecule readvalue xdrutil)
 

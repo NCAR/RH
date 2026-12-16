@@ -69,29 +69,6 @@ rh_status readPopsFile(RHState *rh, const char *routineName, const char *file, R
 }
 /* ------- end ---------------------------- readPopsFile.c ---------- */
 
-/* ------- begin -------------------------- rhMakeSpeciesRecords.c - */
-
-void rhMakeSpeciesRecords(RHState *rh)
-{
-	/* --- The solver's records of the species of the lists, zeroed, if
-		   there are none yet: the populations of an earlier run are read
-		   before the model is built (the file names are the options',
-		   the data is the solver's, Q-85 a3), and solverSetup, which makes
-		   the records from the model's counts (Q-85 a4), keeps what is
-		   in them -- ----------------------------------------------- */
-
-	if (rh->solver->species.atoms == NULL && rh->options->atoms.count > 0) {
-		rh->solver->species.atoms = (AtomState *) callocOrAbort((size_t) rh->options->atoms.count, sizeof(AtomState));
-		rh->solver->species.Natom = rh->options->atoms.count;
-	}
-	if (rh->solver->species.molecules == NULL && rh->options->molecules.count > 0) {
-		rh->solver->species.molecules =
-			(MoleculeState *) callocOrAbort((size_t) rh->options->molecules.count, sizeof(MoleculeState));
-		rh->solver->species.Nmolecule = rh->options->molecules.count;
-	}
-}
-/* ------- end ---------------------------- rhMakeSpeciesRecords.c - */
-
 /* ------- begin -------------------------- rhReadPopsRestart.c ----- */
 
 rh_status rhReadPopsRestart(RHState *rh)

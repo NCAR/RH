@@ -379,6 +379,19 @@ void freeModel(RHState *rh)
 {
 	register int n, nspect, nact;
 
+	/* --- A ray clone (Q-118) owns its rays and nothing else: the rest
+		   is the parent's, which modelRelease lets go of -- ---------- */
+
+	if (rh->model->parent != NULL) {
+		free(rh->model->rays.mux);
+		free(rh->model->rays.muy);
+		free(rh->model->rays.muz);
+		free(rh->model->rays.wmu);
+		rh->model->rays.mux = rh->model->rays.muy = rh->model->rays.muz = rh->model->rays.wmu = NULL;
+		rh->model->rays.Nrays                                                                 = 0;
+		return;
+	}
+
 	/* --- The rays (initRays) --                        -------------- */
 
 	free(rh->model->rays.mux);

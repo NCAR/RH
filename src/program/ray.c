@@ -225,7 +225,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	/* --- A ray from the state of a main run has its n_e and n_Htot (and a
 		   hydrostatic run's depth scale), before the models take n_Htot -- */
 
-	if (fromState) RH_TRY(rhRestartAtmosphere(rh, src->from, gp));
+	if (fromState) RH_TRY(rhRestartAtmosphere(rh, src->from));
 
 	if ((rh->atmos->Stokes && rh->solver->StokesMode == FIELD_FREE) || rh->options->input.backgr_pol) {
 
