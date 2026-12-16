@@ -335,6 +335,7 @@ rh_status rhCheckpointRestore(RHState *rh)
 		status = Fail(rh, RH_E_DATA, routineName, "The checkpoint %s is damaged: its table of segments (/provenance/segments) is missing or unreadable", path);
 		goto done;
 	}
+	h5RestartSourceCarry(rh, in);
 	h5outCloseRead(in);
 	in = NULL;
 

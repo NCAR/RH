@@ -37,6 +37,7 @@ Newton-Krylov):
     status 1; without [checkpoint] a signal stops as before (outputs, status 1).
 
 Needs h5py and numpy (exit status 77, ctest: skipped, without). Exit status 0 = pass."""
+import hashlib
 import os
 import shutil
 import signal
@@ -342,6 +343,53 @@ ck.check(rr.returncode == 0 and "Restart from checkpoint" in rr.stdout, "restart
 ck.check(all_same(RS, RK)[0], "restart.*: the killed and restarted run equals the straight restarted run bit for bit", str(same(RS, RK)))
 n, rows, exact = segments(RK)
 ck.check(n == 2 and rows[1][-1] == "exact" and exact == 1, "restart.*: two segments, exact = 1", str((n, rows, exact)))
+
+# ----- c3: the restart file as an input, and its identity as /provenance/restart_source (Q-117) ---------------------------------
+
+def sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def source_of(d, name):
+    with h5py.File(os.path.join(d, name), "r") as f:
+        g = f["provenance/restart_source"].attrs if "provenance/restart_source" in f else {}
+        i = f["provenance/input"].attrs
+        return {k: (v.decode() if isinstance(v, bytes) else v) for k, v in g.items()}, {k: (v.decode() if isinstance(v, bytes) else v) for k, v in i.items()}
+
+
+with h5py.File(os.path.join(R0, "state.h5"), "r") as f:  # the source: the earlier short run
+    src_cfg = f["provenance"].attrs["config_sha256"]
+    src_cfg = src_cfg.decode() if isinstance(src_cfg, bytes) else src_cfg
+    src_table = f["provenance/segments"].attrs["table"]
+    src_table = src_table.decode() if isinstance(src_table, bytes) else src_table
+    src_count = int(f["provenance/segments"].attrs["count"])
+    src_exact = int(f["provenance/run"].attrs["exact"])
+    src_git = f["provenance/build"].attrs["git_describe"]
+    src_git = src_git.decode() if isinstance(src_git, bytes) else src_git
+src_hash = sha256(os.path.join(R0, "state.h5"))
+for d, label in ((RS, "straight run"), (RP, "run with checkpoints")):
+    for fname in ("result.h5", "state.h5", "checkpoint.h5"):
+        if not os.path.exists(os.path.join(d, fname)):
+            continue
+        g, i = source_of(d, fname)
+        ck.check(i.get("restart_state") == src_hash and i.get("restart_state_path") == "state.h5", f"restart source: {label}: {fname} has restart_state = the hash of the source file", str(i.get("restart_state")))
+        ck.check(g.get("config_sha256") == src_cfg and g.get("segments_table") == src_table and g.get("segments_count") == src_count and g.get("exact") == src_exact and g.get("git_describe") == src_git
+                 and g.get("sha256") == src_hash and g.get("identity") == "rh", f"restart source: {label}: {fname} has the config_sha256, git_describe, segments and exact of the source", str(g))
+g, i = source_of(RK, "result.h5")  # restarted without the source file: carried from the checkpoint
+ck.check(g.get("config_sha256") == src_cfg and g.get("segments_table") == src_table and g.get("sha256") == src_hash and "restart_state" not in i,
+         "restart source: restarted from the checkpoint with the source file gone: restart_source carried, no restart_state input", str((g, i)))
+g, i = source_of(A, "result.h5")
+ck.check("restart_state" not in i and not any(k.startswith("restart_") for k in i) and not g, "restart source: a run without restart.* has neither", str((g, i)))
+
+# a restart file that changed between the segments: refused; one that is gone: success (c2 above)
+RM = rcase("RS_modified", every=k)
+rc, out = kill_after(RM, "Checkpoint checkpoint.h5: iteration %d," % kill_at)
+ck.check(rc == -signal.SIGKILL and os.path.isfile(os.path.join(RM, "checkpoint.h5")), "restart source: killed after a checkpoint", f"(status {rc})")
+with open(os.path.join(RM, "state.h5"), "ab") as f:
+    f.write(b"\0")
+rr = run(RM, "--restart", "run.toml")
+ck.check(rr.returncode == EXIT_FATAL and "is not of this run" in rr.stdout and "restart_state" in rr.stdout, "restart source: --restart after the restart file changed is refused (status 70, restart_state)", f"(status {rr.returncode})\n{rr.tail(6)}")
 
 # ----- e: refusals at the reading of the configuration ------------------------------------------------------------------
 

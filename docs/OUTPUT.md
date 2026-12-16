@@ -34,6 +34,21 @@ not current. Edit the schema, regenerate, paste.
 - **What `/provenance` reveals.** It records the configuration text, and the paths of the input files and the
   compiler flags of the build, as given in the configuration (they are the user's own): a file that is shared
   publicly may reveal directory names. An input that the configuration sets to `"none"` is recorded as `not used`.
+- **The files a run started from (Q-117).** A TOML run that starts from files of an earlier run (`restart.state_file`,
+  `restart.jgas` which reads the Jgas of that file, `restart.imu_file`) hashes them as inputs, under the roles
+  `restart_state`, `restart_jgas` and `restart_imu` (with `_path` as for the others), and copies the identity of the
+  earlier run into the group `/provenance/restart_source`, so that the outputs carry the chain of runs even when the
+  restart file is overwritten (the default `state.h5` is). The attributes without a prefix describe the state file; the
+  Jgas file and the Imu file get the same with the prefix `jgas_` and `imu_` when they are other files than the state file.
+  `path`, `sha256`, `identity` (`rh`: the file has a `/provenance`; `none`: it has not, as the older binary `Jgas.dat`
+  and `Imu.dat`, which have the path and the hash only), and for `rh` the `config_sha256` and `git_describe` of that file
+  (`/provenance` and `/provenance/build`), `segments_count` and `segments_table` (its `/provenance/segments`) and `exact`
+  (its `/provenance/run@exact`). A run without restart files has no such inputs and no group (so a straight run is
+  unchanged). A `--restart` from a checkpoint (Q-113) does not read the restart files, the checkpoint supersedes them:
+  one that is **gone** is no reason to refuse (`restart_*` is then not an input of this process, and the group is taken from
+  the checkpoint, so the chain stays), one that is **there and has changed** since the checkpoint's run is refused like
+  any changed input (`the input restart_state differs`, status 70). The Imu file of a file store that restarts from
+  `Imu.dat` itself is not hashed: that store updates the file in place.
 - **The segments of the run (Q-113).** Every HDF5 file that has a `/provenance` group carries the segments of the run
   in it: the group `/provenance/segments` with the attributes `count` (int) and `table` (text: a header line, then one
   tab-separated line per segment), and `/provenance/run@exact` (int8, 0 or 1). A segment is one process that worked on the
