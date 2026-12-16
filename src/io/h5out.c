@@ -996,6 +996,48 @@ void h5outI32(H5Out *out, const char *path, const char *dims, const int *data, c
 	dataset(out, path, dims, H5T_STD_I32LE, H5T_NATIVE_INT, data, countOf(out, dims), units, long_name, FALSE, 0);
 }
 
+void h5outU8(H5Out *out, const char *path, const char *dims, const unsigned char *data, const char *units, const char *long_name)
+{
+	if (h5outFailed(out)) return;
+	dataset(out, path, dims, H5T_STD_U8LE, H5T_NATIVE_UCHAR, data, countOf(out, dims), units, long_name, FALSE, 0);
+}
+
+bool_t h5outReadU8(H5Out *out, const char *path, unsigned char *buf, size_t n)
+{
+	return readDataset(out, path, H5T_NATIVE_UCHAR, buf, n);
+}
+
+/* ------- begin -------------------------- h5outOpenRead ---------- */
+
+/* --- A published file opened for reading (the checkpoint of rh --restart, Q-113): the file itself, not its
+	   .tmp, and h5outCloseRead leaves it alone. A file that is not HDF5 (truncated, damaged) is RH_E_DATA -- */
+
+rh_status h5outOpenRead(RHState *rh, const char *who, const char *path, H5Out **result)
+{
+	H5Out *out = (H5Out *) callocOrAbort(1, sizeof(H5Out));
+
+	out->file = -1;
+	quietOn(out);
+	out->path = copyString(path);
+	out->tmp  = copyString(path);
+	out->dcpl = out->gcpl = -1;
+	out->file             = H5Fopen(path, H5F_ACC_RDONLY, H5P_DEFAULT);
+	if (out->file < 0) {
+		freeOut(out);
+		return Fail(rh, RH_E_DATA, who, "Unable to open %s as an HDF5 file (missing, truncated or damaged)", path);
+	}
+	*result = out;
+	return RH_OK;
+}
+
+void h5outCloseRead(H5Out *out)
+{
+	if (out->file >= 0) H5Fclose(out->file);
+	out->file = -1;
+	freeOut(out);
+}
+/* ------- end ---------------------------- h5outOpenRead ---------- */
+
 void h5outStrings(H5Out *out, const char *path, const char *dims, const char *const *str, size_t n, const char *long_name)
 {
 	size_t width = 1, k, len;

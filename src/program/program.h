@@ -246,6 +246,28 @@ void installSignals(void);
    looks at, for a loop that has no iteration of its own to ask at: the columns of rhRunColumns) */
 bool_t rhStopPending(RHState *rh);
 
+/* --- checkpoint.c (Q-113): the checkpoints of a run, [checkpoint] every_iterations, and rh --restart. The state of the
+	   program's one run is rhCheckpointRun (defined in stop.c with the poll that asks for the periodic checkpoint, so
+	   that every program that links the poll has it): active, the run keeps segments ([checkpoint] or --restart);
+	   last, the iterations completed at the last checkpoint written or restored from. rhCheckpointBegin before the
+	   solve; rhCheckpointRestore in place of rhInit for --restart (compares, restores, carries the segments), else
+	   rhCheckpointFresh after rhInit; rhSolveProgram is rhSolve with the checkpoints -- ------------------------ */
+
+typedef struct {
+	bool_t active;
+	int    last;
+	int    Nwrite;
+	double seconds;
+} CheckpointRun;
+
+extern CheckpointRun rhCheckpointRun;
+
+struct RHSolveParams;
+void                   rhCheckpointBegin(RHState *rh);
+void                   rhCheckpointFresh(RHState *rh);
+RH_NODISCARD rh_status rhCheckpointRestore(RHState *rh);
+RH_NODISCARD rh_status rhSolveProgram(RHState *rh, const struct RHSolveParams *solve);
+
 /* --- columns.c (Q-89): the geometry "columns", run mode: the columns of an RH 1.5D cube, each as a plane_1d
 	   atmosphere (the model built by rh, which has read the input), the spectra in columns.h5. Returns the status
 	   of the run (the failure of a column is not one) -- ------------------------------------------- */

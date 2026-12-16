@@ -38,7 +38,8 @@ enum {
 	OPT_GEOMETRY,
 	OPT_MODE,
 	OPT_TO_STATE,
-	OPT_FORCE
+	OPT_FORCE,
+	OPT_RESTART
 };
 
 #define BASE_OPTIONS                                         \
@@ -75,6 +76,7 @@ static const struct option rhOptions[] = {
 	{"mode", required_argument, NULL, OPT_MODE},
 	{"to-state", optional_argument, NULL, OPT_TO_STATE},
 	{"force", no_argument, NULL, OPT_FORCE},
+	{"restart", optional_argument, NULL, OPT_RESTART},
 	GCHECK_OPTIONS,
 	{NULL, 0, NULL, 0}};
 
@@ -123,15 +125,17 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 
 	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input),
 			 "%s", "keyword.input");
-	rh->commandline.quiet         = FALSE;
-	rh->commandline.showkeywords  = FALSE;
-	rh->commandline.showconfig    = FALSE;
-	rh->commandline.convert       = FALSE;
-	rh->commandline.geometryGiven = FALSE;
-	rh->commandline.columns       = FALSE;
-	rh->commandline.modeGiven     = FALSE;
-	rh->commandline.toState       = FALSE;
-	rh->commandline.toStateForce  = FALSE;
+	rh->commandline.quiet          = FALSE;
+	rh->commandline.showkeywords   = FALSE;
+	rh->commandline.showconfig     = FALSE;
+	rh->commandline.convert        = FALSE;
+	rh->commandline.geometryGiven  = FALSE;
+	rh->commandline.columns        = FALSE;
+	rh->commandline.modeGiven      = FALSE;
+	rh->commandline.toState        = FALSE;
+	rh->commandline.toStateForce   = FALSE;
+	rh->commandline.restart        = FALSE;
+	rh->commandline.restartFile[0] = '\0';
 	snprintf(rh->commandline.toStateFile, sizeof(rh->commandline.toStateFile), "%s", "converted_state.h5");
 	rh->commandline.gcheckOption = NULL;
 	*logfileName                 = NULL;
@@ -243,6 +247,17 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 		case OPT_FORCE:
 			rh->commandline.toStateForce = TRUE;
 			break;
+		case OPT_RESTART:
+			rh->commandline.restart = TRUE;
+			if (optarg != NULL) {
+				if (optarg[0] == '\0' || strlen(optarg) >= sizeof(rh->commandline.restartFile)) {
+					fprintf(stderr, "%s: argument of option '--restart' empty or too long (at most %zu characters)\n",
+							argv[0], sizeof(rh->commandline.restartFile) - 1);
+					return CL_USAGE;
+				}
+				snprintf(rh->commandline.restartFile, sizeof(rh->commandline.restartFile), "%s", optarg);
+			}
+			break;
 		case OPT_STEPS:
 			gcheck->Nsteps = atoi(optarg);
 			goto gcheckGiven;
@@ -313,6 +328,14 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 		fprintf(stderr, "%s: --to-state belongs to --convert (rh --convert -i keyword.input --to-state[=FILE])\n", argv[0]);
 		return CL_USAGE;
 	}
+	if (rh->commandline.restart && table != OPTIONS_RH) {
+		fprintf(stderr, "%s: --restart is an option of rh\n", argv[0]);
+		return CL_USAGE;
+	}
+	if (rh->commandline.restart && rh->commandline.convert) {
+		fprintf(stderr, "%s: --restart and --convert cannot be used together\n", argv[0]);
+		return CL_USAGE;
+	}
 	if (rh->commandline.toStateForce && !rh->commandline.toState) {
 		fprintf(stderr, "%s: --force belongs to --to-state\n", argv[0]);
 		return CL_USAGE;
@@ -355,7 +378,12 @@ static void showUsage(const char *programName, enum OptionTable table,
 			   "                         the results (spectrum.out, ...) go to converted_result.h5 next to it\n"
 			   "      --force            with --to-state: go on after a failed check of the files"
 			   " against the\n"
-			   "                         inputs (the state file records it)\n",
+			   "                         inputs (the state file records it)\n"
+			   "      --restart[=FILE]   continue the run from a checkpoint written with"
+			   " [checkpoint] (TOML\n"
+			   "                         only), with the same configuration: FILE, or"
+			   " [checkpoint] file in\n"
+			   "                         output.dir\n",
 			   programName);
 	else
 		printf("Usage: %s [OPTION]...\n"

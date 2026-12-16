@@ -206,6 +206,9 @@ const KeyDef tomlKeys[] = {
 	{"restart.j", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"restart.jgas", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"restart.imu_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	/* [checkpoint] (Q-113): the keys level and level_on_stop come with the compact level (Q-115) */
+	{"checkpoint.file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"checkpoint.every_iterations", K_INT, NULL, NULL, 0, KF_SPECIAL},
 	/* [output] */
 	{"output.dir", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"output.result_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
@@ -254,6 +257,7 @@ const TableDef tomlTables[] = {{"run", 0, 0},
 							   {"storage.prd_weights", 0, 0},
 							   {"storage.imu", 0, 0},
 							   {"restart", 0, 0},
+							   {"checkpoint", 0, 0},
 							   {"output", 0, 0},
 							   {"species", 0, 0},
 							   {"columns", G1, 0}};

@@ -426,7 +426,7 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 	if (warm) {
 		if (rh->options->input.backgr_pol && rh->solver->radiation.J20 == NULL)
 			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J20));
-	} else if (rh->options->input.startJ == OLD_J) {
+	} else if (rh->options->input.startJ == OLD_J && !rh->solver->restoring) { /* (a restore: the checkpoint has the state, J is made below) */
 		if (rh->solver->radiation.J_restart == NULL || (rh->options->input.backgr_pol && rh->solver->radiation.J20_restart == NULL))
 			return Fail(rh, RH_E_STATE, routineName,
 						"The mean intensity of an earlier run (STARTING_J = OLD_J) was not read: the program reads"
@@ -718,7 +718,9 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 			break;
 
 		case OLD_POPULATIONS:
-			RH_TRY_GOTO(status, failed, restorePopulations(rh, atom));
+			if (!rh->solver->restoring) { /* (a restore: from the checkpoint) */
+				RH_TRY_GOTO(status, failed, restorePopulations(rh, atom));
+			}
 			break;
 
 		default:;
@@ -760,7 +762,9 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 			break;
 
 		case OLD_POPULATIONS:
-			RH_TRY_GOTO(status, failed, restoreMolPops(rh, molecule));
+			if (!rh->solver->restoring) {
+				RH_TRY_GOTO(status, failed, restoreMolPops(rh, molecule));
+			}
 			break;
 
 		default:;

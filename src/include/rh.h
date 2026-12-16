@@ -61,8 +61,10 @@ typedef struct {
 		   NULL: not named -- ---------------------------------------- */
 
 	const char *reason;
-	bool_t      quiet;          /* the poll gives no warning of its own (the program asks between rays) */
-	char        reasonText[96]; /* StopReasonText: " (reason)" */
+	bool_t      quiet;      /* the poll gives no warning of its own (the program asks between rays) */
+	bool_t      checkpoint; /* the stop at this boundary is the program's periodic checkpoint (Q-113): the solver
+							   notes it without the warning and the exit flag, and the program continues the solve */
+	char reasonText[96];    /* StopReasonText: " (reason)" */
 } StopHook;
 
 /* --- SPHERICAL_SYMMETRIC is no longer a geometry (rhsphere was

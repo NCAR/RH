@@ -34,6 +34,28 @@ not current. Edit the schema, regenerate, paste.
 - **What `/provenance` reveals.** It records the configuration text, and the paths of the input files and the
   compiler flags of the build, as given in the configuration (they are the user's own): a file that is shared
   publicly may reveal directory names. An input that the configuration sets to `"none"` is recorded as `not used`.
+- **The segments of the run (Q-113).** Every HDF5 file that has a `/provenance` group carries the segments of the run
+  in it: the group `/provenance/segments` with the attributes `count` (int) and `table` (text: a header line, then one
+  tab-separated line per segment), and `/provenance/run@exact` (int8, 0 or 1). A segment is one process that worked on the
+  solution; its line has `first_iteration` and `last_iteration` (the iterations of the log it did), `threads`, `build` (the
+  version, compiler and build type), `cpu_model`, `c_library` and `start`: `fresh` (the first segment), `exact` (from a
+  checkpoint of the exact level; the compact level of a later layer adds `compact`), `rerun` or `converted` (below).
+  `exact = 1` says the numbers are those of the run that was never stopped: no segment has other threads, another CPU
+  model or another C library than the one before it (and none started from a compact checkpoint or was converted). Another
+  build is refused at the restart, so the builds of the segments differ only in a way that does not matter. A run that never
+  checkpointed or restarted has one row: `fresh`, its first iteration (1) and the last it did, and `exact = 1`.
+  Every checkpoint carries the table of its segments so far, with the last line's `last_iteration` the checkpoint's own,
+  so that a run that is killed and restarted has the table of the checkpoint it restarted from (a segment that was lost to
+  the kill is not in it). The choices for the files of the other writers:
+  - `result.h5`, `state.h5`, `diagnostics.h5`, the ray file of `[[output.rays]]`: the row of the run, its iterations as
+    above (the ray file of a run that did iterate has the main run's; a ray-mode run, which does none, has 0 and 0).
+  - `columns.h5` (the column mode): one row for each process that worked on the file. The first run has one `fresh` row with
+    iterations 0 and 0 (the iterations are per column: `/columns/niter`); a `columns.rerun` that solves something adds a
+    row `rerun` (0 and 0) and rewrites the table; a re-run that solves nothing leaves the file as it was. Another thread
+    count in the re-run gives `exact = 0`.
+  - the files of `rh --convert --to-state` (`state.h5`, `converted_result.h5`): one row, `converted`, 0 and 0, with
+    `exact = 0` (the numbers come from another program, and the file says that its inputs are not vouched for).
+  - gcheck mode writes no HDF5 file.
 - **A converted file (Q-107).** `state.h5` (and `result.h5`) made by `rh --convert --to-state` from the files of a keyword run
   carries the hashes of the inputs as they are at conversion time, which may differ from those of the old run, and says so:
   `/provenance@converted_from = "keyword run"`, `/provenance@inputs_vouched = 0` (int), and the group `/provenance/converted`
@@ -415,6 +437,21 @@ is `not run` or `stopped`. `/provenance` is that of the first run, unchanged: a 
 | `columns/columns/seconds` | x, y | f8 | s | wall time of the column | always | - | HDF5 only |
 | `columns/columns/message` | x, y, strlen_256 | str | - | message of a failed or stopped column (one line, 255 characters at most, characters along strlen_256) | always | - | HDF5 only |
 <!-- schema:columns:end -->
+
+## checkpoint.h5
+
+`checkpoint.h5` (`[checkpoint] file`, in `output.dir`; Q-113) is what `rh --restart` continues from: the state of the solve at an
+iteration boundary. It is written as `checkpoint.h5.tmp`, flushed to disk and renamed, so that a kill during the write leaves the
+checkpoint before it, and each checkpoint replaces the one before. It is for `rh`, not for analysis: the state is one opaque
+dataset that the library writes and reads (native byte order and double size, checked; a checksum, so that a damaged file is refused).
+The root has `rh_file = "checkpoint"` and the other root attributes of the files above.
+
+| Object | Type | Contents |
+|---|---|---|
+| `/checkpoint/blob` | u1, dimension `blob` | the blob of the library (`rh_solver_save`, `docs/LIBRARY.md`): the iteration state of the solver, the populations, the background scattering memory and what identifies the model (grid, atmosphere, velocities and field, solver and its options, rays) |
+| `/checkpoint@iteration` | int | the iterations completed (the iteration numbering of the log continues from the next one) |
+| `/checkpoint@reason` | str | why it was written: `periodic` (`every_iterations`); layer 4 adds `stop` |
+| `/provenance` | | as in the other files (Q-99), with the segments of the run so far (above) |
 
 ## Reading the files from Python
 

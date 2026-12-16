@@ -14,6 +14,9 @@ the configuration of a TOML file.
                          the results (spectrum.out, ...) go to converted_result.h5 next to it
       --force            with --to-state: go on after a failed check of the files against the
                          inputs (the state file records it)
+      --restart[=FILE]   continue the run from a checkpoint written with [checkpoint] (TOML
+                         only), with the same configuration: FILE, or [checkpoint] file in
+                         output.dir
   -l, --logfile=FILE     write the log to FILE instead of standard error
   -q, --quiet            leave out the messages (warnings and errors stay)
   -s, --show-keywords    print the keywords and their values, then exit

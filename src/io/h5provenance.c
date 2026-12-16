@@ -15,7 +15,11 @@
 								the HDF5 of the header and of the library
 		 /provenance/platform   C library, CPU model, operating system
 		 /provenance/run        threads, the environment variables the
-								code reads
+								code reads; exact: whether the run is bit for
+								bit the one that was not stopped
+		 /provenance/segments   (Q-113) one row per process that worked on
+								the solution; every file has it: a run that
+								was never stopped has one row
 
 	   No time and no host name: the same run on the same machine writes
 	   the same bytes. The hashes are those of the keys of the scratch
@@ -54,6 +58,8 @@
 #include "h5writers.h"
 #include "alloc.h"
 
+static void segmentsAttrs(RHState *rh, H5Out *out);
+
 /* ------- begin -------------------------- Prov ------------------- */
 
 /* --- What the files record is computed once per run (the hashes of the
@@ -67,8 +73,10 @@ typedef struct {
 } ProvItem;
 
 typedef struct Prov {
-	ProvItem *item;
-	int       N, Nalloc;
+	ProvItem  *item;
+	int        N, Nalloc;
+	H5Segment *seg; /* the segments of a checkpointed run (Q-113), none otherwise */
+	int        Nseg, Nsegalloc;
 } Prov;
 
 static ProvItem *provAdd(Prov *P, const char *group, const char *name)
@@ -113,6 +121,7 @@ static void provFree(void *p)
 		free(P->item[n].text);
 	}
 	free(P->item);
+	free(P->seg);
 	free(P);
 }
 /* ------- end ---------------------------- Prov ------------------- */
@@ -381,8 +390,211 @@ void h5WriteProvenance(RHState *rh, H5Out *out)
 		else
 			h5outAttrI32(out, it->group, it->name, it->value);
 	}
+	segmentsAttrs(rh, out);
 }
 /* ------- end ---------------------------- h5WriteProvenance ------ */
+
+/* ------- begin -------------------------- segments ---------------- */
+
+/* --- The segments of a checkpointed run (Q-113): one row for each process that worked on the solution, in order,
+	   carried from checkpoint to checkpoint. A row: the first and the last iteration it did, the threads, the build
+	   (the version, the compiler and the build type: another build is refused on a restart, the row is for the
+	   record), the CPU model and the C library, and how it started: "fresh", or "exact" (from a checkpoint of the
+	   exact level; "compact" in a later layer; "converted" for the files of rh --convert; "rerun" for a re-run of
+	   a columns file). Every file with a /provenance group has the table: a run that never checkpointed or restarted
+	   has one row, "fresh", made when the first file is written, with its first and last iteration (both 0 when it
+	   did no iterations: rays, columns, a run of a state file). The outputs and the checkpoints have the table as the text
+	   attribute /provenance/segments@table (a header line, then one tab-separated line a row) and the count
+	   @count; /provenance/run@exact says whether the continued run is bit for bit the one that was not stopped:
+	   not when a segment has other threads, another CPU model or another C library than the one before it, or
+	   started from a compact checkpoint -- --------------------------------------------------------- */
+
+static Prov       *cachedProv(RHState *rh);
+static const char *provText(RHState *rh, const char *group, const char *name);
+
+static void clean(char *text)
+{
+	for (; *text != '\0'; text++)
+		if (*text == '\t' || *text == '\n') *text = ' ';
+}
+
+static void currentSegment(RHState *rh, H5Segment *g, const char *start, int first)
+{
+	memset(g, 0, sizeof *g);
+	g->first   = first;
+	g->last    = first - 1;
+	g->threads = rh->run.Nthreads;
+	snprintf(g->build, sizeof g->build, "%s, %s, %s", (RH_GIT_DESCRIBE)[0] != '\0' ? RH_GIT_DESCRIBE : RH_VERSION, RH_BUILD_COMPILER, RH_BUILD_TYPE);
+	cpuModel(g->cpu, sizeof g->cpu);
+#ifdef __GLIBC__
+	snprintf(g->libc, sizeof g->libc, "glibc %s", gnu_get_libc_version());
+#else
+	snprintf(g->libc, sizeof g->libc, "unknown");
+#endif
+	snprintf(g->start, sizeof g->start, "%s", start);
+	clean(g->build);
+	clean(g->cpu);
+	clean(g->libc);
+}
+
+static H5Segment *segAdd(Prov *P)
+{
+	if (P->Nseg == P->Nsegalloc) {
+		P->Nsegalloc = P->Nsegalloc ? 2 * P->Nsegalloc : 8;
+		P->seg       = (H5Segment *) reallocOrAbort(P->seg, (size_t) P->Nsegalloc * sizeof(H5Segment));
+	}
+	return &P->seg[P->Nseg++];
+}
+
+void h5SegmentsBegin(RHState *rh, const char *start, int first)
+{
+	Prov *P = cachedProv(rh);
+
+	currentSegment(rh, segAdd(P), start, first);
+}
+
+void h5SegmentsEnd(RHState *rh, int last)
+{
+	Prov *P = cachedProv(rh);
+
+	if (P->Nseg > 0) P->seg[P->Nseg - 1].last = last;
+}
+
+bool_t h5SegmentsExact(RHState *rh)
+{
+	const Prov *P = cachedProv(rh);
+	int         n;
+
+	for (n = 0; n < P->Nseg; n++) {
+		if (!strcmp(P->seg[n].start, "compact") || !strcmp(P->seg[n].start, "converted")) return FALSE;
+		if (n > 0 && (P->seg[n].threads != P->seg[n - 1].threads || strcmp(P->seg[n].cpu, P->seg[n - 1].cpu) != 0 || strcmp(P->seg[n].libc, P->seg[n - 1].libc) != 0))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+int h5SegmentsCount(RHState *rh)
+{
+	return cachedProv(rh)->Nseg;
+}
+
+#define SEG_HEADER "first_iteration\tlast_iteration\tthreads\tbuild\tcpu_model\tc_library\tstart\n"
+
+static void segmentsAttrs(RHState *rh, H5Out *out)
+{
+	const Prov      *P = cachedProv(rh);
+	H5Segment        only; /* a run without a table of its own: one segment, fresh */
+	const H5Segment *seg  = P->seg;
+	int              Nseg = P->Nseg, niter = rh->solver->outer.info.niter;
+	bool_t           exact;
+	size_t           size;
+	char            *text, *p;
+	int              n;
+
+	if (Nseg == 0) {
+		currentSegment(rh, &only, "fresh", (niter > 0) ? 1 : 0);
+		only.last = niter;
+		seg       = &only;
+		Nseg      = 1;
+		exact     = TRUE;
+	} else {
+		exact = h5SegmentsExact(rh);
+	}
+	size = sizeof SEG_HEADER + (size_t) Nseg * (3 * 16 + sizeof(H5Segment));
+	text = (char *) mallocOrAbort(size);
+	p    = text + snprintf(text, size, "%s", SEG_HEADER);
+	for (n = 0; n < Nseg; n++) {
+		const H5Segment *g = &seg[n];
+
+		p += snprintf(p, size - (size_t) (p - text), "%d\t%d\t%d\t%s\t%s\t%s\t%s\n", g->first, g->last, g->threads, g->build, g->cpu, g->libc, g->start);
+	}
+	h5outGroup(out, "provenance/segments");
+	h5outAttrI32(out, "provenance/segments", "count", Nseg);
+	h5outAttrString(out, "provenance/segments", "table", text);
+	h5outAttrBool(out, "provenance/run", "exact", exact);
+	free(text);
+}
+
+/* the table of this run into a file that already has a /provenance (the columns file of a re-run) */
+void h5SegmentsWrite(RHState *rh, H5Out *out)
+{
+	segmentsAttrs(rh, out);
+}
+
+/* the rows of the table of a checkpoint (h5outOpenRead): carried, the rows of this process follow; FALSE if the file has
+   none or they are not readable */
+bool_t h5SegmentsCarry(RHState *rh, H5Out *file)
+{
+	Prov *P    = cachedProv(rh);
+	char *text = h5outReadAttrString(file, "provenance/segments", "table"), *copy, *line, *save = NULL;
+	int   count;
+
+	if (text == NULL || !h5outReadAttrI32(file, "provenance/segments", "count", &count) || count < 1) {
+		free(text);
+		return FALSE;
+	}
+	copy = strdup(text);
+	free(text);
+	for (line = strtok_r(copy, "\n", &save); line != NULL; line = strtok_r(NULL, "\n", &save)) {
+		H5Segment g;
+		char      build[sizeof g.build], cpu[sizeof g.cpu], libc[sizeof g.libc], start[sizeof g.start];
+
+		if (!strncmp(line, "first_iteration", 15)) continue;
+		memset(&g, 0, sizeof g);
+		if (sscanf(line, "%d\t%d\t%d\t%159[^\t]\t%159[^\t]\t%47[^\t]\t%15s", &g.first, &g.last, &g.threads, build, cpu, libc, start) != 7) {
+			free(copy);
+			return FALSE;
+		}
+		snprintf(g.build, sizeof g.build, "%s", build);
+		snprintf(g.cpu, sizeof g.cpu, "%s", cpu);
+		snprintf(g.libc, sizeof g.libc, "%s", libc);
+		snprintf(g.start, sizeof g.start, "%s", start);
+		*segAdd(P) = g;
+	}
+	free(copy);
+	return P->Nseg >= count;
+}
+/* ------- end ---------------------------- segments ---------------- */
+
+/* ------- begin -------------------------- build and platform ------ */
+
+/* --- Another build is not the one that wrote a checkpoint (the numbers would not continue); another platform is
+	   told and the restart goes on (the bits then differ at rounding). The first attribute of the group that
+	   differs from this run's, in detail -- --------------------------------------------------------- */
+
+static bool_t groupDiffers(RHState *rh, H5Out *file, const char *group, const char *const *name, char *detail, size_t size)
+{
+	int n;
+
+	(void) provText(rh, "provenance", "config_toml"); /* (makes the record) */
+	for (n = 0; name[n] != NULL; n++) {
+		const char *now = provText(rh, group, name[n]);
+		char       *old = h5outReadAttrString(file, group, name[n]);
+
+		if (((now == NULL) != (old == NULL)) || (now != NULL && strcmp(now, old) != 0)) {
+			snprintf(detail, size, "%s differs: the checkpoint has %s, this run has %s", name[n], old ? old : "(absent)", now ? now : "(absent)");
+			free(old);
+			return TRUE;
+		}
+		free(old);
+	}
+	return FALSE;
+}
+
+bool_t h5ProvenanceBuildDiffers(RHState *rh, H5Out *file, char *detail, size_t size)
+{
+	static const char *const name[] = {"rh_version", "git_describe", "compiler", "build_type", "flags", NULL};
+
+	return groupDiffers(rh, file, "provenance/build", name, detail, size);
+}
+
+bool_t h5ProvenancePlatformDiffers(RHState *rh, H5Out *file, char *detail, size_t size)
+{
+	static const char *const name[] = {"cpu_model", "c_library", "c_library_version", NULL};
+
+	return groupDiffers(rh, file, "provenance/platform", name, detail, size);
+}
+/* ------- end ---------------------------- build and platform ------ */
 
 /* ------- begin -------------------------- h5ProvenanceConverted -- */
 
@@ -443,6 +655,7 @@ void h5ProvenanceConverted(RHState *rh, bool_t forced)
 {
 	Prov *P = cachedProv(rh);
 
+	if (P->Nseg == 0) h5SegmentsBegin(rh, "converted", 0); /* the numbers come from another program: not exact */
 	provStr(P, "provenance", "converted_from", "keyword run");
 	provInt(P, "provenance", "inputs_vouched", 0);
 	provGroup(P, "provenance/converted");

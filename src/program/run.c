@@ -146,7 +146,8 @@ static rh_status writeOutputs(RHState *rh, H5Pending *h5)
 static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum RunMode mode,
 								const GCheckOptions *opt, AtmosReader *ctx, RHAtmosInput *input)
 {
-	bool_t    oneD = (gp->topology == ONE_D_PLANE);
+	bool_t    oneD           = (gp->topology == ONE_D_PLANE);
+	bool_t    fromCheckpoint = (rh->commandline.restart && mode == RUN_MODE_RUN);
 	rh_status status;
 	ToState   toState;
 
@@ -223,17 +224,26 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 			   core's hook once the atmosphere is built, before the arrays of the
 			   species consume them -- --------------------------------- */
 
-		RHSetAtmosParams params = {.analyze = (mode == RUN_MODE_RUN || mode == RUN_MODE_TOSTATE), .beforeArrays = rhReadStatePopsRestart, .afterBuild = parseNonIce};
+		/* --- rh --restart: the checkpoint holds the whole state and supersedes restart.* (Q-113): the files of the restart
+			   are not read -- ------------------------------------------------------------------------- */
+
+		RHSetAtmosParams params = {.analyze = (mode == RUN_MODE_RUN || mode == RUN_MODE_TOSTATE), .beforeArrays = fromCheckpoint ? NULL : rhReadStatePopsRestart, .afterBuild = parseNonIce};
 
 		RH_TRY(oneD ? rhSetAtmos(rh, input, &params) : rhSetAtmosReader(rh, gp, ctx, &params));
 	}
 	if (mode == RUN_MODE_TOSTATE) RH_TRY(rhToStateCheck(rh, &toState)); /* the files of the old run against the inputs (Q-107) */
-	if (!rh->commandline.toStateResultsOnly) {
+	if (!rh->commandline.toStateResultsOnly && !fromCheckpoint) {
 		RH_TRY(rhReadRestart(rh));        /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
 		RH_TRY(rhReadRadrateRestart(rh)); /* the radiative rates of a restart, which initScatter restores */
 	}
 	if (mode == RUN_MODE_TOSTATE) return rhToStateFinish(rh, &toState); /* state.h5, before initScatter rewrites J */
-	RH_TRY(rhInit(rh, RH_INIT_COLD));
+	rhCheckpointBegin(rh);
+	if (fromCheckpoint) {
+		RH_TRY(rhCheckpointRestore(rh)); /* the state of a solve that stopped, in place of rhInit (Q-113) */
+	} else {
+		RH_TRY(rhInit(rh, RH_INIT_COLD));
+		if (mode == RUN_MODE_RUN) rhCheckpointFresh(rh);
+	}
 
 	stageTimer(rh, 1, STAGE_POLL, "Total initialize");
 
@@ -246,7 +256,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		RHSolveParams  solve = {.NmaxIter = rh->options->input.NmaxIter, .iterLimit = rh->options->input.iterLimit};
 		RHSynthRequest synth = {.stokes_full = TRUE};
 
-		RH_TRY(rhSolve(rh, &solve));
+		RH_TRY(rhSolveProgram(rh, &solve));
 		RH_TRY(rhSynthesize(rh, &synth));
 	}
 
@@ -380,6 +390,16 @@ static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode, 
 		Error(rh, ERROR_LEVEL_2, "rh", "the geometry \"columns\" has run mode \"run\" only: the mode is \"%s\" (gcheck and ray are not"
 									   " available for a cube)",
 			  modeName(*mode));
+
+	/* --- --restart (Q-113): a normal run of a TOML configuration -- */
+
+	if (cl->restart && !toml)
+		Error(rh, ERROR_LEVEL_2, "rh", "--restart reads a TOML configuration: %s is a keyword file (a keyword-file run has no checkpoints)", file);
+	if (cl->restart && (*columns || *mode != RUN_MODE_RUN))
+		Error(rh, ERROR_LEVEL_2, "rh", "--restart is for a normal run (plane_1d, plane_2d or plane_3d, run mode); this run is %s",
+			  *columns ? "the geometry \"columns\"" : (*mode == RUN_MODE_GCHECK) ? "gcheck mode"
+												  : (*mode == RUN_MODE_RAY)      ? "ray mode"
+																				 : "a conversion");
 
 	/* --- The gcheck options belong to gcheck mode -- ---------------- */
 
