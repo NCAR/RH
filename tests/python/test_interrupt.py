@@ -7,8 +7,9 @@ usage: test_interrupt.py [--src DIR]    (child: --child)
     SIGINT 1 s later. The child must raise KeyboardInterrupt from solve within 2 s, with `.info.outcome` STOPPED and
     the populations of the last iteration in `.results`; init("cold") and a solve with the options' limits work after
     it. The child installs the default SIGINT handler (a background parent leaves SIGINT ignored).
- 2. In this process: Env.request_stop(now=True) from a timer ends the solve with rh.Stopped, `.info` filled; after
-    clear_stop() and init a solve works.
+ 2. In this process: Env.request_stop(now=True) from a timer ends the solve: with rh.Stopped and `.info` filled when it
+    lands in a sweep, or with a normal return and outcome STOPPED when the solver sees it between two iterations (as
+    RH_STOP_NOW in C; B-144); after clear_stop() and init a solve works.
  3. A SIGINT during a solve (here at 20 ms, with the stop that the first press asks for) is a KeyboardInterrupt with
     `.info`, whatever the solve was doing.
 
@@ -112,13 +113,16 @@ s.init()
 timer = threading.Timer(0.4, lambda: env.request_stop(now=True))
 timer.start()
 try:
-    s.solve(n_max_iter=100000, iter_limit=1e-300)
+    info = s.solve(n_max_iter=100000, iter_limit=1e-300)
 except rh.Stopped as e:
     if e.info is None or e.info.outcome not in (rh.Outcome.STOPPED, rh.Outcome.FAILED):
         fails.append(f"Stopped without a filled info: {e.info}")
     print(f"STOP_NOW: {type(e).__name__}, outcome {e.info.outcome.name if e.info else None}, niter {e.info.niter if e.info else None}")
 else:
-    fails.append("request_stop(now=True) did not stop the solve")
+    # seen between two iterations: no sweep in flight, the solve ends there as at a boundary (B-144)
+    if info.outcome != rh.Outcome.STOPPED:
+        fails.append(f"request_stop(now=True) did not stop the solve: {info}")
+    print(f"STOP_NOW: between iterations, outcome {info.outcome.name}, niter {info.niter}")
 timer.join()
 env.clear_stop()
 s.init("cold")

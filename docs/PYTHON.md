@@ -112,7 +112,10 @@ resumable**: `init("cold")` before the next solve (`synthesize` of the stopped s
 On another thread `solve` is a direct call without signal handling, and a Ctrl-C does not stop a solve in a thread pool.
 For that, `env.request_stop(now=False)` (any thread) asks every solver of the env to stop, and `env.clear_stop()` takes
 the request back (it stays until then, so later solves stop at once). A stop at the boundary returns with
-`info.outcome == Outcome.STOPPED`; `request_stop(now=True)` raises `rh.Stopped` with `.info`.
+`info.outcome == Outcome.STOPPED`. `request_stop(now=True)` drops the sweep in flight and raises `rh.Stopped` with
+`.info`; a request that the solver sees between two iterations finds no sweep in flight, and the solve ends there as at a
+boundary (`Outcome.STOPPED`, no exception), as `RH_STOP_NOW` does in C (`rh.h`). Code that stops solves this way
+catches `rh.Stopped` and also checks `info.outcome` of a normal return.
 
 ## Errors
 
