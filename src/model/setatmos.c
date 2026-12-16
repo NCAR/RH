@@ -352,7 +352,12 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 		RH_TRY(initSolution(rh));
 		RH_TRY(initScatter(rh));
 	} else if (mode == RH_INIT_RESTORE) {
-		RH_TRY(initSolution(rh));
+		rh_status status;
+
+		rh->solver->restoring = TRUE;
+		status                = initSolution(rh);
+		rh->solver->restoring = FALSE;
+		RH_TRY(status);
 		bgScatterSetup(rh);
 	} else {
 		RH_TRY(initSolutionWarm(rh));

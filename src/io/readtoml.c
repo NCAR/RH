@@ -1308,7 +1308,8 @@ static void checkColumns(Doc *D)
 
 /* [checkpoint] and rh --restart (Q-113): checkpoints are for a run of plane_1d, plane_2d or plane_3d of the three G
    solvers; the table is refused in the other modes, with solver.method = "ng" (and so with hydrostatic
-   equilibrium; wishlist F-22) and prd.angle_dependence = "full", and together with restart.*, which a restore replaces;
+   equilibrium; wishlist F-22) and prd.angle_dependence = "full". restart.* is allowed with it: a run that starts from
+   an earlier run's state.h5 can be checkpointed, and on --restart the checkpoint supersedes the restart files.
    --restart asks the same of the configuration. A conflict stops here, naming both keys -- ---------------- */
 
 static void checkCheckpoint(Doc *D)
@@ -1340,11 +1341,6 @@ static void checkCheckpoint(Doc *D)
 		problem(D, get(D, "atmosphere.hydrostatic"), "%s with atmosphere.hydrostatic = true: not available (hydrostatic equilibrium is for solver.method = \"ng\"; wishlist F-22)", what);
 	if ((d = get(D, "prd.angle_dependence")) != NULL && !strcmp(d->u.s, "full"))
 		problem(D, d, "%s with prd.angle_dependence = \"full\": not available (the angle-dependent intensities are not in a checkpoint)", what);
-	for (n = 0; n < tomlNkeys; n++)
-		if (D->val[n] != NULL && !strncmp(tomlKeys[n].key, "restart.", 8))
-			problem(D, D->val[n], "%s together with %s: a checkpoint restores the whole state of a solve, which restart.* starts from J and"
-								  " the populations of another run; use one of them",
-					what, tomlKeys[n].key);
 	if ((d = get(D, "checkpoint.every_iterations")) != NULL && intOf(d) < 0)
 		problem(D, d, "checkpoint.every_iterations = %d must be at least 0 (0: no periodic checkpoint)", intOf(d));
 	if ((d = get(D, "checkpoint.file")) != NULL) {
