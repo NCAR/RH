@@ -135,7 +135,8 @@ class Env(_Handle):
 
     def request_stop(self, now=False):
         """Ask every solver of this env to stop: at the next iteration boundary, or now (the sweep in flight is
-        dropped). The request stays until clear_stop()."""
+        dropped, and solve raises Stopped; a request seen between two iterations ends the solve there, with
+        outcome STOPPED and no exception, as in C). The request stays until clear_stop()."""
         req = _capi.RH_STOP_NOW if now else _capi.RH_STOP_AT_BOUNDARY
         _call(_capi.lib().rh_env_request_stop, self._handle(), req)
 
