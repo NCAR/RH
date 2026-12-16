@@ -22,12 +22,14 @@
 #include "inputs.h"
 #include "state.h"
 #include "solver.h"
+#include "statistics.h"
 #include "program.h"
 
 /* The signal received, 0 if none: set by the handler of signals.c, read
    by the poll. It stays set (a stopped run ends) */
 
-volatile sig_atomic_t rhStopSignal = 0;
+volatile sig_atomic_t rhStopSignal         = 0;
+volatile sig_atomic_t rhStopCheckpointMode = 0;
 
 /* ------- begin -------------------------- signalName.c ------------ */
 
@@ -44,6 +46,36 @@ static const char *signalName(int sig)
 
 static bool_t checkpointDue(RHState *rh);
 
+/* --- With a [checkpoint] table a stop request stops the solve now, at any poll point of the solver (Q-114): the library
+	   goes back to the last boundary, which is what the checkpoint holds, so a preempted run (SIGTERM, then SIGKILL after
+	   the grace period) need not wait for the end of an iteration. The stop file is looked for at most every 0.2 s in a
+	   sweep (a signal costs a load). The poll warns once -- ---------------------------------------------------- */
+
+static rh_stop_request stopNow(RHState *rh, int sig)
+{
+	static double lastFile = 0.0;
+	static bool_t told     = FALSE;
+	const char   *why      = NULL;
+
+	if (!rh->options->checkpoint.present || rhCheckpointRun.writing || !rh->solver->outer.iter.active) return RH_RUN;
+	if (sig != 0) {
+		why = signalName(sig);
+	} else if (rh->options->stopFile[0] != '\0') {
+		double t = wallClock();
+
+		if (t - lastFile < 0.2) return RH_RUN;
+		lastFile = t;
+		if (access(rh->options->stopFile, F_OK) == 0) why = rh->options->stopFile;
+	}
+	if (why == NULL) return RH_RUN;
+	rh->stop.reason = why;
+	if (!told && !rh->stop.quiet) {
+		told = TRUE;
+		Warning(rh, "StopRequested", "Stopping now (a checkpoint is written) because %s %s", why, (sig != 0) ? "was received" : "is present");
+	}
+	return RH_STOP_NOW;
+}
+
 /* ------- begin -------------------------- stopPoll.c -------------- */
 
 static rh_stop_request stopPoll(void *data, rh_stop_point where)
@@ -51,7 +83,7 @@ static rh_stop_request stopPoll(void *data, rh_stop_point where)
 	RHState *rh  = (RHState *) data;
 	int      sig = rhStopSignal;
 
-	if (where != RH_STOP_BOUNDARY) return RH_RUN;
+	if (where != RH_STOP_BOUNDARY) return stopNow(rh, sig);
 
 	/* --- A signal first, then the file, which is read from the state at
 		   every call (the order of installation does not matter) -- ---- */
@@ -87,6 +119,11 @@ static int completed(const RHState *rh)
 	const SolverIter *it = &rh->solver->outer.iter;
 
 	return (rh->options->input.solver == SOLVER_NEWTON_KRYLOV) ? it->niter : it->niter - 1;
+}
+
+int rhCompletedIterations(const RHState *rh)
+{
+	return completed(rh);
 }
 
 static bool_t checkpointDue(RHState *rh)

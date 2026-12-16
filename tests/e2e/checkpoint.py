@@ -24,6 +24,11 @@ Newton-Krylov):
     atmosphere.hydrostatic, with prd.angle_dependence = "full", in ray and gcheck mode, a negative
     every_iterations, a file name with a '/' or one of the names of [output]; --restart with a keyword file, with a
     mode other than run, and with --convert; --show-config prints [checkpoint] only when the file has it.
+ f. a stop request in a run with [checkpoint] (Q-114): SIGTERM (soon after an iteration begins, and right at its start),
+    SIGINT, the stop file, and a stop file that is there from the start: status 75, checkpoint.h5 with
+    @reason = "stop" and no result, state, diagnostics or stats file, and rh --restart converges and equals the
+    straight run bit for bit (three solvers for SIGTERM); a stop whose checkpoint cannot be written: warning, outputs,
+    status 1; without [checkpoint] a signal stops as before (outputs, status 1).
 
 Needs h5py and numpy (exit status 77, ctest: skipped, without). Exit status 0 = pass."""
 import os
@@ -130,10 +135,14 @@ def clean_outputs(d):
             os.remove(os.path.join(d, f))
 
 
+STRAIGHT = {}
+
+
 # ----- a, b: the three solvers ------------------------------------------------------------------------------------
 
 for solver, (_, nmax, limit, k, kill_at) in SOLVERS.items():
     A = case("A_" + solver, solver)
+    STRAIGHT[solver] = A
     ra = run(A)
     ck.check(ra.returncode == 0, f"{solver}: the straight run converges (status 0)", f"(status {ra.returncode})\n{ra.tail()}")
     ck.check(not os.path.exists(os.path.join(A, "checkpoint.h5")), f"{solver}: a run without [checkpoint] writes no checkpoint")
@@ -180,7 +189,7 @@ for solver, (_, nmax, limit, k, kill_at) in SOLVERS.items():
 # ----- c: the other expectations of a restart (Anderson) ------------------------------------------------------------
 
 _, nmax, limit, k, kill_at = SOLVERS["anderson"]
-A = os.path.join(work.path, "runs", "A_anderson")
+A = STRAIGHT["anderson"]
 K = os.path.join(work.path, "runs", "K_anderson")
 
 # --restart=FILE and a stale .tmp
@@ -365,5 +374,91 @@ ck.check("[checkpoint]" in r.stdout and "every_iterations = 4" in r.stdout and "
 d = tomlcases.setup(work, "S_none", "1d_nofield", "toml")
 r = run(d, "--show-config", "run.toml")
 ck.check("[checkpoint]" not in r.stdout, "--show-config of a file without the table does not print it")
+
+# ----- f: a stop request with [checkpoint] (Q-114): checkpoint, no outputs, status 75 ----------------------------------
+
+def stop_run(d, how, trigger, delay=0.0, timeout=600):
+    """Run rh in d; when the line trigger appears, wait delay s and send the signal how (a signal number) or create the
+    file how (a name); returns (status, output)."""
+    import time
+    p = subprocess.Popen(cli.argv(RH, "run.toml"), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    timer = threading.Timer(timeout, p.kill)
+    timer.start()
+    lines, sent = [], False
+    try:
+        for line in p.stdout:
+            lines.append(line)
+            if not sent and trigger in line:
+                sent = True
+                time.sleep(delay)
+                if isinstance(how, str):
+                    open(os.path.join(d, how), "w").close()
+                else:
+                    p.send_signal(how)
+        rc = p.wait()
+    finally:
+        timer.cancel()
+        if p.poll() is None:
+            p.kill()
+    out = "".join(lines)
+    with open(os.path.join(d, "stopped.log"), "w") as f:
+        f.write(out)
+    return rc, out
+
+
+def stop_checks(label, d, rc, out):
+    ck.check(rc == 75, f"{label}: status 75", f"(status {rc})\n{out[-500:]}")
+    ck.check(not any(os.path.exists(os.path.join(d, f)) for f in OUT + ("stats.toml",)), f"{label}: no output file (result, state, diagnostics, stats)")
+    ck.check(os.path.isfile(os.path.join(d, "checkpoint.h5")) and not os.path.exists(os.path.join(d, "checkpoint.h5.tmp")), f"{label}: checkpoint.h5 is there")
+    with h5py.File(os.path.join(d, "checkpoint.h5"), "r") as f:
+        ck.check(f["checkpoint"].attrs["reason"].decode() == "stop", f"{label}: @reason = stop")
+    ck.check("Stopped on request" in out and "checkpoint checkpoint.h5 written" in out, f"{label}: the log says so")
+
+
+for solver, (_, nmax, limit, k, kill_at) in SOLVERS.items():
+    A = STRAIGHT[solver]
+    trigger = "-- Iteration   3" if solver != "newton_krylov" else "-- Iteration"
+    for name, delay in (("mid", 0.05), ("edge", 0.0)):
+        d = case(f"S_{solver}_{name}", solver, every=None, extra="", edits=[lambda t: t + "\n[checkpoint]\n"])
+        rc, out = stop_run(d, signal.SIGTERM, trigger, delay)
+        stop_checks(f"{solver}: SIGTERM {name}", d, rc, out)
+        r = run(d, "--restart", "run.toml")
+        ck.check(r.returncode == 0 and all_same(A, d)[0], f"{solver}: SIGTERM {name}: rh --restart converges, outputs equal the straight run's bit for bit", f"(status {r.returncode})\n{r.tail(5)}")
+
+# the stop file (the case has run.stop_file = "STOP_RH"), and SIGINT
+A = STRAIGHT["anderson"]
+d = case("S_file", edits=[lambda t: t + "\n[checkpoint]\n"])
+rc, out = stop_run(d, "STOP_RH", "-- Iteration   5", 0.05)
+stop_checks("stop file", d, rc, out)
+os.remove(os.path.join(d, "STOP_RH"))
+r = run(d, "--restart", "run.toml")
+ck.check(r.returncode == 0 and all_same(A, d)[0], "stop file: rh --restart equals the straight run", f"(status {r.returncode})")
+d = case("S_int", edits=[lambda t: t + "\n[checkpoint]\n"])
+rc, out = stop_run(d, signal.SIGINT, "-- Iteration   4", 0.05)
+stop_checks("SIGINT", d, rc, out)
+
+# a stop file that is there from the start: a checkpoint of iteration 0, and the restart equals the straight run
+d = case("S_zero", edits=[lambda t: t + "\n[checkpoint]\n"])
+open(os.path.join(d, "STOP_RH"), "w").close()
+r = run(d)
+stop_checks("stop file at the start", d, r.returncode, r.stdout)
+with h5py.File(os.path.join(d, "checkpoint.h5"), "r") as f:
+    ck.check(int(f["checkpoint"].attrs["iteration"]) == 0, "stop file at the start: the checkpoint is of iteration 0")
+os.remove(os.path.join(d, "STOP_RH"))
+r = run(d, "--restart", "run.toml")
+ck.check(r.returncode == 0 and all_same(A, d)[0], "stop file at the start: rh --restart equals the straight run", f"(status {r.returncode})")
+
+# a stop whose checkpoint cannot be written: a warning and today's stopped run (final solution of the last boundary, outputs, status 1)
+d = case("S_nowrite", edits=[lambda t: t + "\n[checkpoint]\n"])
+os.mkdir(os.path.join(d, "checkpoint.h5.tmp"))
+rc, out = stop_run(d, signal.SIGTERM, "-- Iteration   4", 0.05)
+ck.check(rc == 1 and "cannot be written" in out and all(os.path.exists(os.path.join(d, f)) for f in OUT) and not os.path.exists(os.path.join(d, "checkpoint.h5")),
+         "a stop whose checkpoint cannot be written: warning, outputs written, status 1, no checkpoint", f"(status {rc})\n{out[-600:]}")
+
+# without [checkpoint] a stop is what it was: the outputs are written and the status is 1 (tests/e2e/signals.py has the rest)
+d = case("S_plain")
+rc, out = stop_run(d, signal.SIGTERM, "-- Iteration   4", 0.05)
+ck.check(rc == 1 and all(os.path.exists(os.path.join(d, f)) for f in OUT) and not os.path.exists(os.path.join(d, "checkpoint.h5")) and "Stopped on request (SIGTERM)" in out,
+         "without [checkpoint] a signal stops the run as before (outputs, status 1, no checkpoint)", f"(status {rc})")
 
 ck.finish("checkpoint", work)

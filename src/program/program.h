@@ -258,7 +258,15 @@ typedef struct {
 	int    last;
 	int    Nwrite;
 	double seconds;
+	bool_t stopped; /* a stop request ended the run with a checkpoint (Q-114): no final solution, no outputs, exit 75 */
+	bool_t writing; /* the checkpoint of a stop is being written: the poll does not ask to stop again */
 } CheckpointRun;
+
+/* A stop request (signal or stop file) in a run with a [checkpoint] table stops the solve now (the library goes back to
+   the last boundary) and the program writes the checkpoint; rhStopCheckpointMode is set by rh before the handlers are
+   installed, and makes them say so (signals.c) */
+extern volatile sig_atomic_t rhStopCheckpointMode;
+int                          rhCompletedIterations(const RHState *rh);
 
 extern CheckpointRun rhCheckpointRun;
 

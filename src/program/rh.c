@@ -8,7 +8,7 @@
 	   rhf1d, rhsc2d, rhsc3d and their gcheck and solveray (Q-73 c).
 
 	   Exit status as the programs of RH: 0 converged, 1 to 63 completed
-	   with problems, 64 usage error, 70 fatal error.
+	   with problems, 64 usage error, 70 fatal error, 75 stopped with a checkpoint written (Q-114).
 	   --------------------------                      ----------RH-- */
 
 #include "rh.h"
