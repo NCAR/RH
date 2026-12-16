@@ -391,6 +391,7 @@ RH_NODISCARD rh_status atmosArrays(RHState *rh);
 RH_NODISCARD rh_status solverSetup(RHState *rh);
 RH_NODISCARD rh_status SortLambda(RHState *rh);
 void                   Stark(RHState *rh, AtomicLine *line, double *GStark);
+int                    overlyingContinuum(const Atom *atom, int level);
 void                   StarkLinear(RHState *rh, AtomicLine *line, double *GStark);
 void                   VanderWaals(RHState *rh, AtomicLine *line, double *GvdW);
 RH_NODISCARD rh_status writeAtom(RHState *rh, Atom *atom);

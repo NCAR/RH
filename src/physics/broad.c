@@ -26,6 +26,26 @@
 
 /* --- Global variables --                             -------------- */
 
+/* ------- begin -------------------------- overlyingContinuum.c --- */
+
+int overlyingContinuum(const Atom *atom, int level)
+{
+	register int ic;
+
+	/* --- The first level after level that is in a higher ionization
+		   stage (the overlying continuum of the van der Waals and
+		   Stark broadening); -1 if there is none. The loop is bound
+		   by the number of levels: the stages of a model atom need
+		   not increase (the file of CI-VI is not monotone), buildAtom
+		   refuses a line that needs an overlying continuum that is
+		   not there -- ------------------------------------------- */
+
+	for (ic = level + 1; ic < atom->Nlevel; ic++)
+		if (atom->stage[ic] >= atom->stage[level] + 1) return ic;
+	return -1;
+}
+/* ------- end ---------------------------- overlyingContinuum.c --- */
+
 /* ------- begin -------------------------- VanderWaals.c ----------- */
 
 void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
@@ -76,8 +96,10 @@ void VanderWaals(RHState *rh, AtomicLine *line, double *GvdW)
 							(1.0 + atom->weight / He->weight),
 						0.3);
 
-		Z = atom->stage[j] + 1;
-		for (ic = j + 1; atom->stage[ic] < atom->stage[j] + 1; ic++);
+		Z  = atom->stage[j] + 1;
+		ic = overlyingContinuum(atom, j);
+		RH_ASSERT(rh, ic >= 0, routineName, "Atom %s: line %d -> %d has no overlying continuum above its upper level (buildAtom checks)",
+				  atom->ID, j, i);
 
 		deltaR = SQ(E_RYDBERG / (atom->E[ic] - atom->E[j])) -
 				 SQ(E_RYDBERG / (atom->E[ic] - atom->E[i]));
@@ -171,6 +193,7 @@ void Stark(RHState *rh, AtomicLine *line, double *GStark)
 		   if line->cStark < 0 then Gamma = abs(line->cStark) * ne
 		   --                                            -------------- */
 
+	const char   routineName[] = "Stark";
 	register int k, ic;
 
 	int    Z;
@@ -195,11 +218,10 @@ void Stark(RHState *rh, AtomicLine *line, double *GStark)
 		/* --- Find core charge Z and effective quantum numbers neff_u
 			   and neff_l for upper and lower level --     -------------- */
 
-		Z = atom->stage[line->i] + 1;
-		for (ic = line->i + 1;
-			 ((atom->stage[ic] < atom->stage[line->i] + 1) &&
-			  (ic < atom->Nlevel));
-			 ic++);
+		Z  = atom->stage[line->i] + 1;
+		ic = overlyingContinuum(atom, line->i);
+		RH_ASSERT(rh, ic >= 0, routineName, "Atom %s: line %d -> %d has no overlying continuum above its lower level (buildAtom checks)",
+				  atom->ID, line->j, line->i);
 
 		if ((atom->E[ic] - atom->E[line->i]) <= 0.0 ||
 			(atom->E[ic] - atom->E[line->j]) <= 0.0) {
