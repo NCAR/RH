@@ -1304,6 +1304,66 @@ static void checkColumns(Doc *D)
 }
 /* ------- end ---------------------------- checkColumns -------------- */
 
+/* ------- begin -------------------------- checkCheckpoint ---------- */
+
+/* [checkpoint] and rh --restart (Q-113): checkpoints are for a run of plane_1d, plane_2d or plane_3d of the three G
+   solvers; the table is refused in the other modes, with solver.method = "ng" (and so with hydrostatic
+   equilibrium; wishlist F-22) and prd.angle_dependence = "full", and together with restart.*, which a restore replaces;
+   --restart asks the same of the configuration. A conflict stops here, naming both keys -- ---------------- */
+
+static void checkCheckpoint(Doc *D)
+{
+	const toml_datum_t *d;
+	char                what[64];
+	bool_t              table = FALSE;
+	int                 n, t;
+
+	for (t = 0; t < tomlNtables; t++)
+		if (!strcmp(tomlTables[t].name, "checkpoint") && D->tablePresent[t]) table = TRUE;
+	for (n = 0; n < tomlNkeys; n++)
+		if (D->val[n] != NULL && !strncmp(tomlKeys[n].key, "checkpoint.", 11)) table = TRUE;
+	if (!table && !D->rh->commandline.restart) return;
+	snprintf(what, sizeof what, "%s", table ? "[checkpoint]" : "--restart");
+
+	if (table && (D->columns || D->rh->commandline.mode != RUN_MODE_RUN)) {
+		if (D->columns)
+			problem(D, NULL, "[checkpoint] is for runs of plane_1d, plane_2d and plane_3d: the geometry \"columns\" resumes per column (columns.rerun)");
+		else
+			problem(D, NULL, "[checkpoint] is for run mode only (the mode is ray or gcheck)");
+	}
+	if (D->method & MET_NG)
+		problem(D, get(D, "solver.method"),
+				"%s with solver.method = \"ng\": a checkpoint holds the state of the anderson, newton_krylov and fixed_point solvers (ng is not"
+				" available: wishlist F-22)",
+				what);
+	if (isTrue(D, "atmosphere.hydrostatic"))
+		problem(D, get(D, "atmosphere.hydrostatic"), "%s with atmosphere.hydrostatic = true: not available (hydrostatic equilibrium is for solver.method = \"ng\"; wishlist F-22)", what);
+	if ((d = get(D, "prd.angle_dependence")) != NULL && !strcmp(d->u.s, "full"))
+		problem(D, d, "%s with prd.angle_dependence = \"full\": not available (the angle-dependent intensities are not in a checkpoint)", what);
+	for (n = 0; n < tomlNkeys; n++)
+		if (D->val[n] != NULL && !strncmp(tomlKeys[n].key, "restart.", 8))
+			problem(D, D->val[n], "%s together with %s: a checkpoint restores the whole state of a solve, which restart.* starts from J and"
+								  " the populations of another run; use one of them",
+					what, tomlKeys[n].key);
+	if ((d = get(D, "checkpoint.every_iterations")) != NULL && intOf(d) < 0)
+		problem(D, d, "checkpoint.every_iterations = %d must be at least 0 (0: no periodic checkpoint)", intOf(d));
+	if ((d = get(D, "checkpoint.file")) != NULL) {
+		if (d->u.s[0] == '\0' || !strcmp(d->u.s, "none"))
+			problem(D, d, "checkpoint.file = \"%s\": give a file name", d->u.s);
+		else if (strchr(d->u.s, '/') != NULL)
+			problem(D, d, "checkpoint.file = \"%s\" has a '/': the file goes to output.dir, give a name without a path", d->u.s);
+		else {
+			static const char *const h5key[5]  = {"output.result_file", "output.state_file", "output.diagnostics_file", "output.rays_file", "output.columns_file"};
+			static const char *const h5dflt[5] = {"result.h5", "state.h5", "diagnostics.h5", "rays.h5", "columns.h5"};
+
+			for (n = 0; n < 5; n++)
+				if (!strcmp(d->u.s, stringOf(D, h5key[n], h5dflt[n])))
+					problem(D, d, "checkpoint.file and %s are both \"%s\": the files must differ", h5key[n], d->u.s);
+		}
+	}
+}
+/* ------- end ---------------------------- checkCheckpoint ---------- */
+
 /* ------- begin -------------------------- checkRest --------------- */
 
 /* The other checks of the file: the geometry rules, the physics keys,
@@ -1441,6 +1501,7 @@ static void checkRest(Doc *D)
 
 	checkSolver(D);
 	checkColumns(D);
+	checkCheckpoint(D);
 
 	/* --- The required keys (Q-72 b interim rules for the last two) -- */
 
@@ -1850,6 +1911,20 @@ static rh_status apply(Doc *D)
 	rh->options->jInFile            = (get(D, "output.j") != NULL);
 	rh->options->outputStats        = isTrue(D, "output.stats");
 	snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "%s", stringOf(D, "run.stop_file", ""));
+	{
+		CheckpointOptions *ck = &rh->options->checkpoint;
+		int                n;
+
+		ck->present = FALSE;
+		for (n = 0; n < tomlNkeys; n++)
+			if (D->val[n] != NULL && !strncmp(tomlKeys[n].key, "checkpoint.", 11)) ck->present = TRUE;
+		for (n = 0; n < tomlNtables; n++)
+			if (!strcmp(tomlTables[n].name, "checkpoint") && D->tablePresent[n]) ck->present = TRUE;
+		ck->fileInFile      = (get(D, "checkpoint.file") != NULL);
+		ck->everyInFile     = (get(D, "checkpoint.every_iterations") != NULL);
+		ck->everyIterations = integerOf(D, "checkpoint.every_iterations", 0);
+		snprintf(ck->file, sizeof(ck->file), "%s", stringOf(D, "checkpoint.file", "checkpoint.h5"));
+	}
 	rh->options->statsInFile = (get(D, "output.stats") != NULL);
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));

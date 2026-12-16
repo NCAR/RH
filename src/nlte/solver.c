@@ -860,6 +860,8 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 		Message(rh, "\n -- Converged in %d iterations: max change"
 					" %.4E < ITER_LIMIT = %.4E\n",
 				it->niter, it->dpopsmax, iterLimit);
+	} else if (stopped && rh->stop.checkpoint) {
+		Message(rh, "\n -- Checkpoint after %d iterations\n", it->niter - 1);
 	} else if (stopped) {
 		Warning(rh, routineName, "Stopped on request%s after %d iterations:"
 								 " NOT CONVERGED.\n The output is not a converged solution",
@@ -1753,7 +1755,9 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 
 		if (!stopped && an->haveGacc) RH_TRY_GOTO(status, cleanup, errorTestFinal(rh, &it->et, gacc));
 		if (an->haveGacc) stateScatter(rh, gacc);
-		if (stopped) {
+		if (stopped && rh->stop.checkpoint) {
+			Message(rh, "\n -- Checkpoint after %d iterations\n", it->niter - 1);
+		} else if (stopped) {
 			Warning(rh, routineName,
 					"Stopped on request%s after %d iterations:"
 					" NOT CONVERGED.\n The output is not a converged"
@@ -1767,7 +1771,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 					" see what limits convergence",
 					it->niter - 1, limits);
 		}
-		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
+		if (!(stopped && rh->stop.checkpoint)) SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	}
 	Message(rh, " -- G evaluations: %ld\n -- Anderson: extrapolated %ld, plain %ld,"
 				" rejected %ld; guard: damped %ld, plain %ld; columns dropped %ld\n",
@@ -2232,7 +2236,9 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 		errorTestLimits(rh, &it->et, limits, sizeof(limits), it->dpopsmax, iterLimit, TRUE);
 		Message(rh, "\n -- Converged at base point %d: %s\n", it->niter, limits);
 	} else {
-		if (stopped) {
+		if (stopped && rh->stop.checkpoint) {
+			Message(rh, "\n -- Checkpoint after %ld G evaluations\n", nw->s.Neval);
+		} else if (stopped) {
 			Warning(rh, routineName,
 					"Stopped on request%s after %ld G"
 					" evaluations: NOT CONVERGED.\n The output is not a"
@@ -2247,7 +2253,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 					" convergence",
 					nw->s.Neval, NmaxIter, limits);
 		}
-		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
+		if (!(stopped && rh->stop.checkpoint)) SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	}
 	Message(rh, " -- G evaluations: %ld\n -- Newton: steps %ld, G evaluations base %ld,"
 				" Krylov %ld, line search %ld (lost an entry %ld); plain steps %ld;"

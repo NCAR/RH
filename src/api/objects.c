@@ -120,6 +120,8 @@ static rh_status refuse(const rh_options *opt, rh_error *err, const char *where)
 			why = "names a file that the library does not read (the atmosphere comes as a descriptor)";
 		} else if (startsWith(k, "output.") || startsWith(k, "restart.")) {
 			if (!(IS_FALSE(v) || IS_STR(v, "none") || IS_STR(v, ""))) why = "asks for a file written or read; the library writes and reads none";
+		} else if (startsWith(k, "checkpoint.")) {
+			why = "is for the program, which writes the checkpoint files; the library gives the state to the client (rh_solver_save)";
 		} else if (!strcmp(k, "storage.background.store") || !strcmp(k, "storage.prd_weights.store") || !strcmp(k, "storage.imu.store")) {
 			if (!IS_STR(v, "memory")) why = "must be \"memory\": the library keeps its stores in memory";
 		} else if (!strcmp(k, "storage.background.reuse")) {

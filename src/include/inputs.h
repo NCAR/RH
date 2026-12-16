@@ -114,6 +114,12 @@ typedef struct {
 							Q-100; a library solve does not, Q-67) */
 	FILE       *logfile;
 	const char *logName; /* -l/--logfile=FILE as given (argv), NULL: none */
+
+	/* --- --restart[=FILE] (Q-113): continue from a checkpoint instead of starting; FILE is the checkpoint,
+		   empty for the bare form, which takes [checkpoint] file (in output.dir) -- --------------- */
+
+	bool_t restart;
+	char   restartFile[MAX_VALUE_LENGTH];
 } CommandLine;
 
 typedef struct {
@@ -396,6 +402,15 @@ typedef struct {
 	bool_t columnsFileInFile;
 } ColumnsOptions;
 
+/* --- The [checkpoint] table (Q-113, docs/CONFIG.md): no level keys yet (the compact level is Q-115) -- */
+
+typedef struct {
+	bool_t present; /* the table, or one of its keys, is in the file */
+	bool_t fileInFile, everyInFile;
+	char   file[MAX_VALUE_LENGTH]; /* default checkpoint.h5 */
+	int    everyIterations;        /* 0: off */
+} CheckpointOptions;
+
 typedef struct {
 	/* --- Reference count (Q-85 a4): the state and the model built from
 		   the options each hold one; optionsRetain, optionsRelease
@@ -475,6 +490,11 @@ typedef struct {
 	/* --- The geometry "columns" (Q-89): [columns] -- ------------- */
 
 	ColumnsOptions columns;
+
+	/* --- [checkpoint] (Q-113): the file of the checkpoints (a name in output.dir) and how often a run writes one
+		   (every_iterations, 0: never); present: the table is in the file (--show-config prints it only then) -- */
+
+	CheckpointOptions checkpoint;
 } Options;
 
 /* --- Associated function prototypes --               -------------- */

@@ -21,6 +21,7 @@
 #include "error.h"
 #include "inputs.h"
 #include "state.h"
+#include "solver.h"
 #include "program.h"
 
 /* The signal received, 0 if none: set by the handler of signals.c, read
@@ -40,6 +41,8 @@ static const char *signalName(int sig)
 	}
 }
 /* ------- end ---------------------------- signalName.c ------------ */
+
+static bool_t checkpointDue(RHState *rh);
 
 /* ------- begin -------------------------- stopPoll.c -------------- */
 
@@ -65,9 +68,40 @@ static rh_stop_request stopPoll(void *data, rh_stop_point where)
 			Warning(rh, "StopRequested", "Stopping iterations because file %s is present", rh->options->stopFile);
 		return RH_STOP_AT_BOUNDARY;
 	}
+	if (checkpointDue(rh)) return RH_STOP_AT_BOUNDARY; /* (solve, write, go on: checkpoint.c) */
 	return RH_RUN;
 }
 /* ------- end ---------------------------- stopPoll.c -------------- */
+
+/* ------- begin -------------------------- rhCheckpointDue.c ------ */
+
+/* --- The periodic checkpoint of the program (Q-113, checkpoint.c): at the boundary of the iteration that every
+	   [checkpoint] every_iterations completes the poll asks the solve to stop, and says it is a checkpoint -- ---- */
+
+CheckpointRun rhCheckpointRun;
+
+/* the iterations completed at the boundary the poll is at: Anderson and the fixed point have begun iteration niter,
+   Newton-Krylov has measured base point niter */
+static int completed(const RHState *rh)
+{
+	const SolverIter *it = &rh->solver->outer.iter;
+
+	return (rh->options->input.solver == SOLVER_NEWTON_KRYLOV) ? it->niter : it->niter - 1;
+}
+
+static bool_t checkpointDue(RHState *rh)
+{
+	const CheckpointOptions *ck = &rh->options->checkpoint;
+	int                      n;
+
+	if (!rhCheckpointRun.active || ck->everyIterations <= 0 || !rh->solver->outer.iter.active) return FALSE;
+	n = completed(rh);
+	if (n <= 0 || n % ck->everyIterations != 0 || n == rhCheckpointRun.last) return FALSE;
+	rh->stop.checkpoint = TRUE;
+	rh->stop.reason     = "checkpoint";
+	return TRUE;
+}
+/* ------- end ---------------------------- rhCheckpointDue.c ------ */
 
 /* ------- begin -------------------------- rhStopPending.c -------- */
 

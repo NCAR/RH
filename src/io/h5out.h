@@ -141,6 +141,15 @@ bool_t h5outReadI32(H5Out *out, const char *path, int *buf, size_t n);
 bool_t h5outReadAttrI32(H5Out *out, const char *path, const char *name, int *value);
 char  *h5outReadAttrString(H5Out *out, const char *path, const char *name);
 
+/* A dataset of bytes (u1): the opaque blob of a checkpoint (Q-113), and its reading. */
+void   h5outU8(H5Out *out, const char *path, const char *dims, const unsigned char *data, const char *units, const char *long_name);
+bool_t h5outReadU8(H5Out *out, const char *path, unsigned char *buf, size_t n);
+
+/* A published file opened to be read (not a .tmp): the objects are read with h5outExists, h5outCount, h5outRead*
+   and h5outReadAttr*; h5outCloseRead closes it and removes nothing. RH_E_DATA when it cannot be opened as HDF5. */
+RH_NODISCARD rh_status h5outOpenRead(RHState *rh, const char *who, const char *path, H5Out **out);
+void                   h5outCloseRead(H5Out *out);
+
 /* A string array: dims are the dimensions of the array, the width is
    the longest string and the dimension strlen_<width> is declared here;
    shorter strings are filled with zero bytes. n is the number of strings

@@ -63,6 +63,28 @@ void h5ProvenanceConverted(RHState *rh, bool_t forced);
 #define H5PROV_REST       1
 bool_t h5ProvenanceDiffers(RHState *rh, H5Out *file, const char *const *ignore, int stage, char *detail, size_t size);
 
+/* --- The segments of a checkpointed run (Q-113, h5provenance.c): one row for each process that worked on the solution,
+	   carried from checkpoint to checkpoint. h5SegmentsCarry: the rows of a checkpoint opened by h5outOpenRead (FALSE: none,
+	   or unreadable); h5SegmentsBegin: the row of this process, started as start ("fresh", "exact") at iteration first;
+	   h5SegmentsEnd: its last iteration so far (set before every file is written). The files written after get
+	   /provenance/segments (@count, @table) and /provenance/run@exact (h5SegmentsExact: no segment changed the threads
+	   or the platform, or started from a compact checkpoint). Not for a run that has no checkpoint: the files stay as
+	   they were. Call after rhSetAtmos (the record of the run is made at the first call). The build and the platform of a
+	   checkpoint against this run's: TRUE with the first difference in detail -- ---------------- */
+
+typedef struct {
+	int  first, last, threads;
+	char build[160], cpu[160], libc[48], start[16];
+} H5Segment;
+
+bool_t h5SegmentsCarry(RHState *rh, H5Out *file);
+void   h5SegmentsBegin(RHState *rh, const char *start, int first);
+void   h5SegmentsEnd(RHState *rh, int last);
+bool_t h5SegmentsExact(RHState *rh);
+int    h5SegmentsCount(RHState *rh);
+bool_t h5ProvenanceBuildDiffers(RHState *rh, H5Out *file, char *detail, size_t size);
+bool_t h5ProvenancePlatformDiffers(RHState *rh, H5Out *file, char *detail, size_t size);
+
 /* The hash of the wavelength grid (in vacuum) that /provenance/grid_sha256 has, and the hex text of a hash
    (64 characters and the terminator): what a restart compares (Q-100) */
 void h5GridSha256(RHState *rh, unsigned char d[32]);
