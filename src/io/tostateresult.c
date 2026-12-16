@@ -34,7 +34,7 @@
 
 /* ------- begin -------------------------- helpers ---------------- */
 
-static rh_status failedResult(RHState *rh, ToState *ts, const char *check, const char *detail)
+rh_status rhToFailed(RHState *rh, ToState *ts, const char *check, const char *detail)
 {
 	char outcome[768];
 
@@ -111,7 +111,7 @@ rh_status rhToResultCheckInput(RHState *rh, ToState *ts)
 		snprintf(detail, sizeof detail,
 				 "The run differs: input.out records magneto_optical = %d, PRD angle dependence = %d, XRD = %d, metallicity = %g; the inputs give %d, %d, %d, %g",
 				 ts->mo, ts->prd, ts->xrd, ts->metallicity, (int) (in->magneto_optical != 0), (int) (prd != 0), (int) (xrd != 0), in->metallicity);
-		return failedResult(rh, ts, "run", detail);
+		return rhToFailed(rh, ts, "run", detail);
 	}
 	h5ProvenanceConvertedCheck(rh, "run", "passed: magneto_optical, PRD angle dependence, XRD, metallicity and background polarization of input.out equal the inputs");
 	return RH_OK;
@@ -157,7 +157,7 @@ rh_status rhToResultSpectrum(RHState *rh, ToState *ts)
 	if ((vta != 0) != (rh->model->spectrum.vacuum_to_air != 0) || limit != VACUUM_TO_AIR_LIMIT) {
 		snprintf(detail, sizeof detail, "%s records vacuum_to_air = %d and a limit of %g nm; the inputs give %d and %g", path, vta, limit,
 				 (int) (rh->model->spectrum.vacuum_to_air != 0), VACUUM_TO_AIR_LIMIT);
-		return failedResult(rh, ts, "spectrum", detail);
+		return rhToFailed(rh, ts, "spectrum", detail);
 	}
 	return RH_OK; /* (the file is recorded by the grid check) */
 }
@@ -176,7 +176,7 @@ rh_status rhToResultCheckGeometry(RHState *rh, ToState *ts)
 
 	if (!strcmp(path, "none")) {
 		snprintf(detail, sizeof detail, "Cannot check the geometry: GEOMETRY_OUTPUT = none");
-		return failedResult(rh, ts, "geometry", detail);
+		return rhToFailed(rh, ts, "geometry", detail);
 	}
 	if (rh->model->topology == ONE_D_PLANE) {
 		RH_TRY(rhReadGeometryOut(rh, path, FALSE, &same));
@@ -195,7 +195,7 @@ rh_status rhToResultCheckGeometry(RHState *rh, ToState *ts)
 	}
 	if (!ok) {
 		snprintf(detail, sizeof detail, "The geometry differs: %s is not what the geometry built from the inputs gives (the rays or the grid)", path);
-		return failedResult(rh, ts, "geometry", detail);
+		return rhToFailed(rh, ts, "geometry", detail);
 	}
 	h5ProvenanceConvertedCheck(rh, "geometry", (rh->model->topology == ONE_D_PLANE) ? "passed: the rays of geometry.out equal the model's, bit for bit" : "passed: geometry.out equals, byte for byte, what the geometry writer gives for the geometry built from the inputs");
 	h5ProvenanceConvertedFile(rh, "geometry", path);
@@ -220,7 +220,7 @@ rh_status rhToResultCheckFlux(RHState *rh, ToState *ts)
 	(void) remove(tmp);
 	if (!ok) {
 		snprintf(detail, sizeof detail, "The flux differs: the flux of the intensities of spectrum.out is not that of %s, byte for byte", name);
-		return failedResult(rh, ts, "flux", detail);
+		return rhToFailed(rh, ts, "flux", detail);
 	}
 	h5ProvenanceConvertedCheck(rh, "flux", "passed: the flux computed from the intensities of spectrum.out equals flux.out, byte for byte");
 	h5ProvenanceConvertedFile(rh, "flux", name);

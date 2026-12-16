@@ -270,6 +270,8 @@ rh_status rhToStateCheck(RHState *rh, ToState *ts)
 	const char *why = NULL;
 
 	ts->forced = ts->swap = ts->haveInput = ts->haveResults = FALSE;
+	ts->Nrays                                               = 0;
+	ts->rayName                                             = NULL;
 
 	/* --- The restart files cannot be converted when J.dat is not there (it is large, and often deleted) or when the Imu of
 		   a keyword run, which has no header and which state.h5 does not hold, would be needed (F-17): the results only
@@ -371,7 +373,7 @@ static void swapMatrix(RHState *rh, double **m)
 	if (m != NULL) swapDoubles(m[0], (size_t) rh->model->spectrum.Nspect * (size_t) rh->atmos->Nspace);
 }
 
-rh_status rhToStateFinish(RHState *rh, ToState *ts)
+rh_status rhToStateFinish(RHState *rh, const GeometryProgram *gp, ToState *ts)
 {
 	H5Pending h5set;
 	rh_status status;
@@ -406,16 +408,22 @@ rh_status rhToStateFinish(RHState *rh, ToState *ts)
 		RH_TRY(rhToResultCheckGeometry(rh, ts));
 		RH_TRY(rhToResultCheckFlux(rh, ts));
 	}
+	RH_TRY(rhToRaysCheck(rh, gp, ts)); /* the ray files of ray mode (Q-110) */
 	h5ProvenanceConverted(rh, ts->forced);
 
 	memset(&h5set, 0, sizeof h5set);
 	status = RH_OK;
 	if (!resultsOnly) status = rhWriteStateH5(rh, &h5set);
 	if (status == RH_OK && ts->haveResults) status = rhToResultWrite(rh, ts, &h5set);
+	if (status == RH_OK) status = rhToRaysWrite(rh, gp, ts, &h5set);
 	if (status == RH_OK)
 		status = rhPublishH5(rh, &h5set);
 	else
 		rhDiscardH5(&h5set);
+	if (status == RH_OK && ts->Nrays > 0)
+		Message(rh, "Wrote the ray file %s from the %d ray file%s of the keyword run%s\n", rh->commandline.toRaysFile, ts->Nrays, (ts->Nrays == 1) ? "" : "s",
+				ts->forced ? " (--force: a check failed, see /provenance/converted)" : "");
+	rhToRaysFree(ts);
 	RH_TRY(status);
 	if (!resultsOnly)
 		Message(rh, "Wrote the state file %s from the restart files of the keyword run%s\n", rh->options->input.stateFile,

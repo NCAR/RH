@@ -67,8 +67,9 @@ rh_status rhRaysH5Begin(RHState *main)
 
 /* ------- begin -------------------------- rhRaysH5Add ------------ */
 
-rh_status rhRaysH5Add(RHState *ray, const char *name, int Nwave, const int *wave_index, const double *chi,
-					  const double *S)
+rh_status rhRaysH5AddData(RHState *ray, const char *name, const double mu[3], const double *I, const double *Q,
+						  const double *U, const double *V, int Nwave, const int *wave_index, const double *chi,
+						  const double *S)
 {
 	const char  routineName[] = "rhRaysH5Add";
 	char        path[OUTPUT_PATH_LENGTH], group[160], p[260], dims[420], dwave[200];
@@ -77,7 +78,6 @@ rh_status rhRaysH5Add(RHState *ray, const char *name, int Nwave, const int *wave
 	const char *space = h5SpaceDims(ray), *cols = "";
 	size_t      n;
 
-	if (!ray->options->raysH5Open) return RH_OK; /* (no Begin: a ray run that is not the program's) */
 	if (!raysPath(ray, routineName, path, sizeof path, &status)) return RH_OK;
 	RH_TRY(status);
 	RH_TRY(h5outAppend(ray, routineName, path, &out));
@@ -89,9 +89,9 @@ rh_status rhRaysH5Add(RHState *ray, const char *name, int Nwave, const int *wave
 	h5Lambda(ray, out);
 	rhCoordinatesH5(ray, out);
 
-	h5outAttrF64(out, group, "mux", ray->model->rays.mux[0]);
-	h5outAttrF64(out, group, "muy", ray->model->rays.muy[0]);
-	h5outAttrF64(out, group, "muz", ray->model->rays.muz[0]);
+	h5outAttrF64(out, group, "mux", mu[0]);
+	h5outAttrF64(out, group, "muy", mu[1]);
+	h5outAttrF64(out, group, "muz", mu[2]);
 
 	if (ray->model->topology == TWO_D_PLANE)
 		cols = ",x";
@@ -99,14 +99,14 @@ rh_status rhRaysH5Add(RHState *ray, const char *name, int Nwave, const int *wave
 		cols = ",y,x";
 	snprintf(dims, sizeof dims, "lambda%s", cols);
 	snprintf(p, sizeof p, "%s/I", group);
-	h5outF64(out, p, dims, ray->solver->radiation.I[0], RADIANCE, "emergent intensity along the ray");
-	if (ray->atmos->Stokes || ray->options->input.backgr_pol) {
+	h5outF64(out, p, dims, I, RADIANCE, "emergent intensity along the ray");
+	if (Q != NULL) {
 		snprintf(p, sizeof p, "%s/Q", group);
-		h5outF64(out, p, dims, ray->solver->radiation.Stokes_Q[0], RADIANCE, "Stokes Q");
+		h5outF64(out, p, dims, Q, RADIANCE, "Stokes Q");
 		snprintf(p, sizeof p, "%s/U", group);
-		h5outF64(out, p, dims, ray->solver->radiation.Stokes_U[0], RADIANCE, "Stokes U");
+		h5outF64(out, p, dims, U, RADIANCE, "Stokes U");
 		snprintf(p, sizeof p, "%s/V", group);
-		h5outF64(out, p, dims, ray->solver->radiation.Stokes_V[0], RADIANCE, "Stokes V");
+		h5outF64(out, p, dims, V, RADIANCE, "Stokes V");
 	}
 
 	snprintf(dwave, sizeof dwave, "wave_%s", group);
@@ -119,6 +119,20 @@ rh_status rhRaysH5Add(RHState *ray, const char *name, int Nwave, const int *wave
 	snprintf(p, sizeof p, "%s/S", group);
 	h5outF64(out, p, dims, S, RADIANCE, "source function (scalar)");
 	return h5outClose(ray, routineName, out);
+}
+
+/* --- A ray of the state: its direction, intensities and Stokes parameters are the state's -- */
+
+rh_status rhRaysH5Add(RHState *ray, const char *name, int Nwave, const int *wave_index, const double *chi,
+					  const double *S)
+{
+	const double mu[3] = {ray->model->rays.mux[0], ray->model->rays.muy[0], ray->model->rays.muz[0]};
+	const bool_t pol   = (ray->atmos->Stokes || ray->options->input.backgr_pol);
+
+	if (!ray->options->raysH5Open) return RH_OK; /* (no Begin: a ray run that is not the program's) */
+	return rhRaysH5AddData(ray, name, mu, ray->solver->radiation.I[0], pol ? ray->solver->radiation.Stokes_Q[0] : NULL,
+						   pol ? ray->solver->radiation.Stokes_U[0] : NULL, pol ? ray->solver->radiation.Stokes_V[0] : NULL, Nwave,
+						   wave_index, chi, S);
 }
 /* ------- end ---------------------------- rhRaysH5Add ------------ */
 

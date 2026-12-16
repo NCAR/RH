@@ -69,7 +69,7 @@ not current. Edit the schema, regenerate, paste.
     iterations 0 and 0 (the iterations are per column: `/columns/niter`); a `columns.rerun` that solves something adds a
     row `rerun` (0 and 0) and rewrites the table; a re-run that solves nothing leaves the file as it was. Another thread
     count in the re-run gives `exact = 0`.
-  - the files of `rh --convert --to-state` (`state.h5`, `converted_result.h5`): one row, `converted`, 0 and 0, with
+  - the files of `rh --convert --to-state` (`state.h5`, `converted_result.h5`, `converted_rays.h5`): one row, `converted`, 0 and 0, with
     `exact = 0` (the numbers come from another program, and the file says that its inputs are not vouched for).
   - gcheck mode writes no HDF5 file.
 - **A converted file (Q-107).** `state.h5` (and `result.h5`) made by `rh --convert --to-state` from the files of a keyword run
@@ -77,7 +77,7 @@ not current. Edit the schema, regenerate, paste.
   `/provenance@converted_from = "keyword run"`, `/provenance@inputs_vouched = 0` (int), and the group `/provenance/converted`
   with, for each legacy file read, `<role>` (SHA-256 of its bytes, or `unhashed:` and a hash of path and size above 256 MiB),
   `<role>_path` (as given) and `<role>_size` (bytes; roles `J`, `J20`, `Jgas`, `pops_<ID>`, `pops_mol_<n>`, `radrate_<ID>`,
-  `molecules`, `spectrum`, `atmos`, `input`, `geometry`, `flux`); `check_grid`, `check_atmosphere`, `check_byte_order`, and for `result.h5` `check_run`, `check_spectrum`, `check_geometry`, `check_flux`, `check_result_files`: `passed: ...` or
+  `molecules`, `spectrum`, `atmos`, `input`, `geometry`, `flux`, and for the ray files `ray_<file name>`); `check_grid`, `check_atmosphere`, `check_byte_order`, and for `result.h5` `check_run`, `check_spectrum`, `check_geometry`, `check_flux`, `check_result_files`, and for `rays.h5` `check_ray_<file name>`: `passed: ...` or
   `failed, forced: ...`; and `forced` (int, 1 when `--force` went on after a failed check). A restart that reads such a file
   prints a WARNING that its inputs are not vouched for.
 - **Dimensions, as netCDF has them.** Each dimension is a dimension scale at the root, attached to the datasets that
@@ -363,7 +363,11 @@ dimension `wave_<ID>` has the length of the ray's list of wavelengths (none: no 
 scalar source function, `Nspace` values, also with polarization (what `writeRay` computes: nothing new is
 calculated for the file). The ASCII table of 1-D ray mode (`ray.ascii_table`) stays a text file. The XDR ray file
 has no schema reader in the harness: `tests/e2e/output_rays.py` compares `I`, `chi` and `S` of a group with the
-ray file by value.
+ray file by value. **A keyword run's ray files (Q-110):** `rh --convert --to-state` of the directory of a keyword run of ray
+mode writes `converted_rays.h5` (next to the state file) with one group per `spectrum_<mu...>` file of the working directory
+(the ASCII tables `.asc` are not read), in this layout and with the provenance of a converted file (the files' names, sizes
+and SHA-256, `check_ray_<name>`); the groups are the ray files bit for bit, and the group of a ray is that of the
+`rays.h5` a TOML run of the same ray writes.
 
 <!-- schema:rays:begin -->
 | key | dimensions | type | units | long name | written | XDR file and field | side |

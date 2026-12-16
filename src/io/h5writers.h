@@ -27,7 +27,7 @@
    fails (or a later step of the output does), rhDiscardH5 removes every .tmp. */
 typedef struct {
 	int  N;
-	char path[3][OUTPUT_PATH_LENGTH];
+	char path[4][OUTPUT_PATH_LENGTH]; /* (result, state, diagnostics; the rays of a conversion, Q-110) */
 } H5Pending;
 
 void                   h5PendingAdd(H5Pending *p, const char *path);
@@ -175,6 +175,14 @@ RH_NODISCARD rh_status rhRaysH5Begin(RHState *main);
 RH_NODISCARD rh_status rhRaysH5Add(RHState *ray, const char *name, int Nwave, const int *wave_index, const double *chi,
 								   const double *S);
 RH_NODISCARD rh_status rhRaysH5End(RHState *main, bool_t ok);
+
+/* A ray from its data, not from the state's arrays (rhRaysH5Add is this with the state's): the direction cosines, the
+   intensities (and Q, U, V when Q is not NULL: all three), [lambda, <columns>] each, and the wavelengths of chi and S as in
+   rhRaysH5Add. For a program that reads the rays of an earlier run (rh --convert --to-state, Q-110); the file is the
+   one Begin made, and not published by this */
+RH_NODISCARD rh_status rhRaysH5AddData(RHState *ray, const char *name, const double mu[3], const double *I, const double *Q,
+									   const double *U, const double *V, int Nwave, const int *wave_index, const double *chi,
+									   const double *S);
 
 #endif /* !__H5WRITERS_H__ */
 
