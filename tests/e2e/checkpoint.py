@@ -115,8 +115,8 @@ def all_same(x, y):
     return not any(d.values()), d
 
 
-def segments(d):
-    with h5py.File(os.path.join(d, "state.h5"), "r") as f:
+def segments(d, name="state.h5"):
+    with h5py.File(os.path.join(d, name), "r") as f:
         text = f["provenance/segments"].attrs["table"].decode()
         exact = int(f["provenance/run"].attrs["exact"])
         n = int(f["provenance/segments"].attrs["count"])
@@ -137,6 +137,10 @@ for solver, (_, nmax, limit, k, kill_at) in SOLVERS.items():
     ra = run(A)
     ck.check(ra.returncode == 0, f"{solver}: the straight run converges (status 0)", f"(status {ra.returncode})\n{ra.tail()}")
     ck.check(not os.path.exists(os.path.join(A, "checkpoint.h5")), f"{solver}: a run without [checkpoint] writes no checkpoint")
+    for fname in ("result.h5", "state.h5"):  # every output has the table: one fresh segment, exact (Q-113, decision of 2026-12-16)
+        n, rows, exact = segments(A, fname)
+        ck.check(n == 1 and len(rows) == 1 and rows[0][-1] == "fresh" and rows[0][0] == "1" and int(rows[0][1]) > 1 and exact == 1,
+                 f"{solver}: a run without [checkpoint]: {fname} has one fresh segment from iteration 1, exact = 1", str((n, rows, exact)))
 
     # a. periodic, never stopped
     P = case("P_" + solver, solver, every=k)

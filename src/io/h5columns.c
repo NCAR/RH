@@ -226,7 +226,10 @@ rh_status columnsFileClose(RHState *rh, ColumnsFile *f, bool_t complete)
 		return RH_OK;
 	}
 	h5outAttrBool(f->out, "", "complete", complete);
-	if (f->rerun && f->wrote) h5outAttrI32(f->out, "", "reruns", f->passNumber);
+	if (f->rerun && f->wrote) {
+		h5outAttrI32(f->out, "", "reruns", f->passNumber);
+		h5SegmentsWrite(rh, f->out); /* one row for each process that worked on the file */
+	}
 	closeRecords(f);
 	status = h5outClose(rh, routineName, f->out);
 	if (status == RH_OK) status = h5outPublish(rh, routineName, f->path);
@@ -471,6 +474,8 @@ rh_status columnsFileReopen(RHState *rh, const char *path, const CubeInfo *cube,
 		goto cleanup;
 	}
 	f->passNumber = reruns + 1;
+	if (!h5SegmentsCarry(rh, f->out)) h5SegmentsBegin(rh, "fresh", 0); /* (a file without the table: its first process, not recorded) */
+	h5SegmentsBegin(rh, "rerun", 0);
 	free(index);
 	free(buf);
 	*result = f;
