@@ -146,7 +146,8 @@ static rh_status writeOutputs(RHState *rh, H5Pending *h5)
 static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum RunMode mode,
 								const GCheckOptions *opt, AtmosReader *ctx, RHAtmosInput *input)
 {
-	bool_t    oneD = (gp->topology == ONE_D_PLANE);
+	bool_t    oneD           = (gp->topology == ONE_D_PLANE);
+	bool_t    fromCheckpoint = (rh->commandline.restart && mode == RUN_MODE_RUN);
 	rh_status status;
 	ToState   toState;
 
@@ -223,18 +224,21 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 			   core's hook once the atmosphere is built, before the arrays of the
 			   species consume them -- --------------------------------- */
 
-		RHSetAtmosParams params = {.analyze = (mode == RUN_MODE_RUN || mode == RUN_MODE_TOSTATE), .beforeArrays = rhReadStatePopsRestart, .afterBuild = parseNonIce};
+		/* --- rh --restart: the checkpoint holds the whole state and supersedes restart.* (Q-113): the files of the restart
+			   are not read -- ------------------------------------------------------------------------- */
+
+		RHSetAtmosParams params = {.analyze = (mode == RUN_MODE_RUN || mode == RUN_MODE_TOSTATE), .beforeArrays = fromCheckpoint ? NULL : rhReadStatePopsRestart, .afterBuild = parseNonIce};
 
 		RH_TRY(oneD ? rhSetAtmos(rh, input, &params) : rhSetAtmosReader(rh, gp, ctx, &params));
 	}
 	if (mode == RUN_MODE_TOSTATE) RH_TRY(rhToStateCheck(rh, &toState)); /* the files of the old run against the inputs (Q-107) */
-	if (!rh->commandline.toStateResultsOnly) {
+	if (!rh->commandline.toStateResultsOnly && !fromCheckpoint) {
 		RH_TRY(rhReadRestart(rh));        /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
 		RH_TRY(rhReadRadrateRestart(rh)); /* the radiative rates of a restart, which initScatter restores */
 	}
 	if (mode == RUN_MODE_TOSTATE) return rhToStateFinish(rh, &toState); /* state.h5, before initScatter rewrites J */
 	rhCheckpointBegin(rh);
-	if (rh->commandline.restart && mode == RUN_MODE_RUN) {
+	if (fromCheckpoint) {
 		RH_TRY(rhCheckpointRestore(rh)); /* the state of a solve that stopped, in place of rhInit (Q-113) */
 	} else {
 		RH_TRY(rhInit(rh, RH_INIT_COLD));
