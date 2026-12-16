@@ -42,7 +42,7 @@ class SolveInfo:
 
 @dataclasses.dataclass
 class Spectrum:
-    """The emergent radiation: lambda_ [nm] (nspect), I (and Q, U, V or None) [nspect, nrays]."""
+    """The emergent radiation: lambda_ [nm] (nspect), I (and Q, U, V or None) [nspect, nrays], or [nspect, len(mu)] after synthesize(mu=...)."""
     lambda_: np.ndarray
     I: np.ndarray
     Q: np.ndarray = None
@@ -524,19 +524,38 @@ class Solver(_Handle):
             pass
         return out
 
-    def synthesize(self, stokes=False):
-        """The final formal solutions at the model's rays: a Spectrum (copies). stokes=True solves the full Stokes
-        equations if the atmosphere has a field."""
+    def synthesize(self, stokes=False, mu=None):
+        """The final formal solutions: a Spectrum (arrays of its own). mu=None: at the model's rays, I of shape
+        [nspect, nrays]. mu a non-empty 1-D sequence of cosines in (0, 1] (Q-125): at those directions, one column per
+        mu, in the order given ([nspect, len(mu)]); a mu outside (0, 1] is refused by the library (InputError).
+        stokes=True solves the full Stokes equations if the atmosphere has a field; Q, U, V are None when Stokes was
+        not solved (also at a client mu, where the library zero-fills the buffers that Python gives it)."""
+        import numpy as np
         req = _capi.SynthRequest()
         req.stokes_full = 1 if stokes else 0
         sp = _capi.Spectrum()
+        if mu is not None:
+            mu_a = np.ascontiguousarray(mu, dtype=np.float64)
+            if mu_a.ndim != 1 or mu_a.size == 0:
+                raise input_error(f"mu: expected a non-empty 1-D sequence of cosines, shape is {mu_a.shape}")
+            n_mu = int(mu_a.size)
+            req.mu, req.n_mu = _capi.double_ptr(mu_a), n_mu
+            nspect = self._model.nspect
+            bufs = {k: np.zeros((nspect, n_mu)) for k in (("I", "Q", "U", "V") if stokes else ("I",))}
+            for k, b in bufs.items():  # mu_a and bufs stay referenced until after the call
+                setattr(req, k, _capi.double_ptr(b))
         with self._use():
             _call(_capi.lib().rh_solver_synthesize, self._handle(), _capi.byref(req), _capi.byref(sp))
-        shape = (sp.nspect, sp.nrays)
-        return Spectrum(lambda_=_capi.copy_doubles(sp.lambda_, (sp.nspect,)), I=_capi.copy_doubles(sp.I, shape),
-                        Q=_capi.copy_doubles(sp.Q, shape) if sp.Q else None,
-                        U=_capi.copy_doubles(sp.U, shape) if sp.U else None,
-                        V=_capi.copy_doubles(sp.V, shape) if sp.V else None)
+        if mu is None:
+            shape = (sp.nspect, sp.nrays)
+            return Spectrum(lambda_=_capi.copy_doubles(sp.lambda_, (sp.nspect,)), I=_capi.copy_doubles(sp.I, shape),
+                            Q=_capi.copy_doubles(sp.Q, shape) if sp.Q else None,
+                            U=_capi.copy_doubles(sp.U, shape) if sp.U else None,
+                            V=_capi.copy_doubles(sp.V, shape) if sp.V else None)
+        full = bool(sp.stokes)
+        return Spectrum(lambda_=_capi.copy_doubles(sp.lambda_, (sp.nspect,)), I=bufs["I"],
+                        Q=bufs.get("Q") if full else None, U=bufs.get("U") if full else None,
+                        V=bufs.get("V") if full else None)
 
     def _raw_view(self, q, index=0):
         """A copy of a view of the library (the caller holds the solver)."""
