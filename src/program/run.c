@@ -253,6 +253,13 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		RHSynthRequest synth = {.stokes_full = TRUE};
 
 		RH_TRY(rhSolveProgram(rh, &solve));
+		if (rhCheckpointRun.stopped) {
+			/* --- Stopped on request with a checkpoint (Q-114): no final solution, no output file, not even the
+				   statistics; the status is 75 (rhProgramMainWith) -- ------------------------------------- */
+
+			rhPrintTime(rh);
+			return RH_OK;
+		}
 		RH_TRY(rhSynthesize(rh, &synth));
 	}
 
@@ -495,18 +502,22 @@ int rhProgramMainWith(int argc, char                                            
 		   or SIGUSR1 (ray mode and gcheck have no iterations: their signals
 		   keep the default action) -- ------------------------------- */
 
-	if (mode == RUN_MODE_RUN) installSignals();
+	if (mode == RUN_MODE_RUN) {
+		rhStopCheckpointMode = (rh->options->checkpoint.present && !columns);
+		installSignals();
+	}
 
 	if (columns)
 		ExitOnError(rh, rhRunColumns(rh, gp)); /* a cube of columns (Q-89): run mode, TOML only (settleRun) */
 	else
 		ExitOnError(rh, rhRunProgram(rh, gp, mode, &opt));
-	if (after != NULL && mode == RUN_MODE_RUN) ExitOnError(rh, after(rh, gp, arg));
+	if (after != NULL && mode == RUN_MODE_RUN && !rhCheckpointRun.stopped) ExitOnError(rh, after(rh, gp, arg));
 
 	{
 		/* the exit status is that of the program: the flags of a run, and in
 		   ray mode 0 (solveray, which ray mode replaced, never set a flag) */
-		int status = (mode == RUN_MODE_RAY || mode == RUN_MODE_TOSTATE) ? EXIT_SUCCESS : ExitStatus(rh);
+		int status = (mode == RUN_MODE_RAY || mode == RUN_MODE_TOSTATE) ? EXIT_SUCCESS : (rhCheckpointRun.stopped && !columns) ? RH_EXIT_TEMPFAIL
+																															   : ExitStatus(rh);
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 

@@ -14,7 +14,8 @@
 	   handler. SA_RESTART: a system call in the main thread (a read of
 	   the input) is not interrupted. A signal that is ignored when the
 	   program starts (a job started with nohup) stays ignored and is not
-	   handled, nor reset --                          ----------- */
+	   handled, nor reset. With a [checkpoint] table (rhStopCheckpointMode)
+	   the stop is a stop now (stop.c) and the line says so (Q-114) --  ----------- */
 
 #include <signal.h>
 #include <string.h>
@@ -53,6 +54,18 @@ static void stopHandler(int sig)
 	for (n = 0; n < N_SIGNALS; n++)
 		if (handled[n]) sigaction(signals[n], &dfl, NULL);
 
+	if (rhStopCheckpointMode) {
+		/* --- A run with [checkpoint]: it stops now, goes back to the last boundary and writes a checkpoint; a signal that
+			   comes while it writes is held (checkpoint.c) -- ------------- */
+
+		switch (sig) {
+		case SIGINT: say("rh: SIGINT received: stopping now and writing a checkpoint (a second signal before the write begins kills the run)\n"); break;
+		case SIGTERM: say("rh: SIGTERM received: stopping now and writing a checkpoint (a second signal before the write begins kills the run)\n"); break;
+		case SIGUSR1: say("rh: SIGUSR1 received: stopping now and writing a checkpoint (a second signal before the write begins kills the run)\n"); break;
+		default: break;
+		}
+		return;
+	}
 	switch (sig) {
 	case SIGINT:
 		say("rh: SIGINT received: stopping at the next iteration boundary (send again to stop now)\n");

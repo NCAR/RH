@@ -440,7 +440,7 @@ The root has `rh_file = "checkpoint"` and the other root attributes of the files
 |---|---|---|
 | `/checkpoint/blob` | u1, dimension `blob` | the blob of the library (`rh_solver_save`, `docs/LIBRARY.md`): the iteration state of the solver, the populations, the background scattering memory and what identifies the model (grid, atmosphere, velocities and field, solver and its options, rays) |
 | `/checkpoint@iteration` | int | the iterations completed (the iteration numbering of the log continues from the next one) |
-| `/checkpoint@reason` | str | why it was written: `periodic` (`every_iterations`); layer 4 adds `stop` |
+| `/checkpoint@reason` | str | why it was written: `periodic` (`every_iterations`) or `stop` (a stop request, Q-114: the run exits 75 with no other output) |
 | `/provenance` | | as in the other files (Q-99), with the segments of the run so far (above) |
 
 ## Reading the files from Python

@@ -34,6 +34,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
 #include <unistd.h>
 
 #include "rh.h"
@@ -112,7 +114,7 @@ static rh_status writeCheckpoint(RHState *rh, const char *reason)
 	char       path[OUTPUT_PATH_LENGTH], tmp[OUTPUT_PATH_LENGTH + 8];
 	H5Out     *out;
 	rh_status  status;
-	int        iteration = rh->solver->outer.info.niter;
+	int        iteration = rhCompletedIterations(rh); /* (the boundary the solver went back to) */
 
 	memset(&blob, 0, sizeof blob);
 	RH_TRY_GOTO(status, done, rhSolverSave(rh, RH_CHECKPOINT_EXACT, blobWrite, &blob));
@@ -144,27 +146,89 @@ done:
 /* --- The solve of the program: rhSolve, and with a [checkpoint] every_iterations the checkpoint at each of its
 	   boundaries, after which the solve goes on (rhSolveContinue; the other way to continue would be the restore of
 	   the blob into the same solver: it reads the whole state back, the continuation does not need to). A checkpoint
-	   that cannot be written is a warning, and the run goes on with the one before it -- ---------------- */
+	   that cannot be written is a warning, and the run goes on with the one before it.
+
+	   A stop request (signal, stop file) in a run with a [checkpoint] table (Q-114): the poll stops the solve now (the
+	   library goes back to the last boundary), the checkpoint is written with reason "stop", and the run ends here:
+	   no final solution, no output file, status 75 (stopped and restartable; CheckpointRun.stopped). The signals are
+	   blocked while it is written, so that a second one (a scheduler that sends SIGTERM twice) is held until the file is
+	   there, and then lost with the process. If the checkpoint cannot be written nothing is restartable: a warning, and
+	   the run ends as a stop does without a checkpoint, with the final solution of the last boundary, the outputs and
+	   status 1 (not converged) -- ------------------------------------------------------------------------- */
+
+static bool_t stopRequested(RHState *rh)
+{
+	return rhStopSignal != 0 || rh->stop.reason != NULL;
+}
+
+/* the stop of a run with [checkpoint]: TRUE when the checkpoint is written and the run is to end with status 75 */
+static bool_t checkpointOnStop(RHState *rh, rh_status status)
+{
+	const char  routineName[] = "rhSolveProgram";
+	sigset_t    block, old;
+	rh_status   w;
+	const char *why = rh->stop.reason != NULL ? rh->stop.reason : "a stop request";
+	char        reason[128];
+
+	snprintf(reason, sizeof reason, "%s", why);
+	if (status == RH_E_STOPPED) ClearError(rh); /* (the poll's own record of the stop now) */
+	sigemptyset(&block);
+	sigaddset(&block, SIGINT);
+	sigaddset(&block, SIGTERM);
+	sigaddset(&block, SIGUSR1);
+	pthread_sigmask(SIG_BLOCK, &block, &old);
+	CK.writing = TRUE;
+	w          = writeCheckpoint(rh, "stop");
+	CK.writing = FALSE;
+	pthread_sigmask(SIG_SETMASK, &old, NULL);
+	if (w != RH_OK) {
+		Warning(rh, routineName, "Stopped on request (%s), but the checkpoint %s cannot be written: %s\n Nothing is restartable: the run ends as a stop without a checkpoint does (final solution, outputs, status 1)",
+				reason, rh->options->checkpoint.file, rh->error.message != NULL ? rh->error.message : "unknown reason");
+		ClearError(rh);
+		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
+		return FALSE;
+	}
+	Message(rh, "\n -- Stopped on request (%s) after %d iterations: checkpoint %s written; no final solution and no output files;\n    continue with rh --restart (exit status %d)\n",
+			reason, rhCompletedIterations(rh), rh->options->checkpoint.file, RH_EXIT_TEMPFAIL);
+	CK.stopped = TRUE;
+	return TRUE;
+}
 
 rh_status rhSolveProgram(RHState *rh, const RHSolveParams *solve)
 {
 	const char routineName[] = "rhSolveProgram";
 	rh_status  status;
+	bool_t     table = rh->options->checkpoint.present;
 
-	RH_TRY(rhSolve(rh, solve));
-	while (rh->stop.checkpoint && rh->solver->outer.info.outcome == SOLVE_STOPPED) {
-		double t0 = wallClock();
+	status = rhSolve(rh, solve);
+	for (;;) {
+		bool_t stopNow = (status == RH_E_STOPPED), stopBoundary = (status == RH_OK && rh->solver->outer.info.outcome == SOLVE_STOPPED);
 
-		rh->stop.checkpoint = FALSE;
-		rh->stop.reason     = NULL;
-		if ((status = writeCheckpoint(rh, "periodic")) != RH_OK) {
-			Warning(rh, routineName, "Not writing the checkpoint %s: %s\n The run goes on, with the checkpoint before it (if there is one)",
-					rh->options->checkpoint.file, rh->error.message != NULL ? rh->error.message : "unknown reason");
-			ClearError(rh);
-			CK.last = rh->solver->outer.info.niter; /* (not again at this boundary) */
+		if (table && (stopNow || (stopBoundary && !rh->stop.checkpoint)) && stopRequested(rh)) {
+			if (checkpointOnStop(rh, status)) return RH_OK;
+			if (stopNow) {
+				/* --- The state is that of the last boundary: the final solution of it, as a stop at a boundary has -- */
+
+				status = RH_OK;
+			}
+			break;
 		}
-		CK.seconds += wallClock() - t0;
-		RH_TRY(rhSolveContinue(rh, solve));
+		if (status != RH_OK) return status;
+		if (!(rh->stop.checkpoint && stopBoundary)) break;
+		{
+			double t0 = wallClock();
+
+			rh->stop.checkpoint = FALSE;
+			rh->stop.reason     = NULL;
+			if ((status = writeCheckpoint(rh, "periodic")) != RH_OK) {
+				Warning(rh, routineName, "Not writing the checkpoint %s: %s\n The run goes on, with the checkpoint before it (if there is one)",
+						rh->options->checkpoint.file, rh->error.message != NULL ? rh->error.message : "unknown reason");
+				ClearError(rh);
+				CK.last = rhCompletedIterations(rh); /* (not again at this boundary) */
+			}
+			CK.seconds += wallClock() - t0;
+		}
+		status = rhSolveContinue(rh, solve);
 	}
 	if (CK.active) h5SegmentsEnd(rh, rh->solver->outer.info.niter);
 	if (CK.Nwrite > 0) Message(rh, " -- Checkpoints: %d written in %.3f s\n", CK.Nwrite, CK.seconds);

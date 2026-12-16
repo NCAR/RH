@@ -35,6 +35,11 @@ enum errorlevel { MESSAGE,
 				  the program does not take (Q-61); see --help
 		 70       fatal error (EX_SOFTWARE in sysexits.h): the run
 				  stopped, see the TERMINATING_ERROR message
+		 75       stopped and restartable (EX_TEMPFAIL in sysexits.h): a
+				  stop request (signal or stop file) in a run with
+				  [checkpoint] wrote checkpoint.h5 and no output; rh
+				  --restart continues it (Q-114). Not a flag: the
+				  program returns it itself
 		 128 + n  killed by signal n, e.g. 136 for a trapped floating-
 				  point exception (SIGFPE)
 
@@ -44,6 +49,7 @@ enum errorlevel { MESSAGE,
 #define RH_EXIT_NOT_CONVERGED 1
 #define RH_EXIT_USAGE         64
 #define RH_EXIT_FATAL         70
+#define RH_EXIT_TEMPFAIL      75
 
 /* --- Messages and warnings (Q-48, Q-49):
 

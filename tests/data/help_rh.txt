@@ -40,5 +40,6 @@ Checks of the map G (docs/SOLVER.md, S-2; for --mode=gcheck only):
                          blocks of x whose name starts with NAME
 
 Exit status: 0 converged; 1 to 63 completed with problems (1: not converged);
-64 usage error; 70 fatal error.
+64 usage error; 70 fatal error; 75 stopped on request with a checkpoint written ([checkpoint]:
+no outputs, continue with --restart).
 Ray mode exits with 0 (success), 64 or 70.

@@ -435,7 +435,8 @@ static void showUsage(const char *programName, enum OptionTable table,
 	if (statuses == STATUS_RUN) {
 		printf("\nExit status: 0 converged; 1 to 63 completed with problems"
 			   " (1: not converged);\n"
-			   "64 usage error; 70 fatal error.\n");
+			   "64 usage error; 70 fatal error; 75 stopped on request with a checkpoint written"
+			   " ([checkpoint]:\nno outputs, continue with --restart).\n");
 		if (one) printf("Ray mode exits with 0 (success), 64 or 70.\n");
 	} else
 		printf("\nExit status: 0 success; 64 usage error; 70 fatal error.\n");
