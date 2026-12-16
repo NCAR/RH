@@ -206,9 +206,11 @@ const KeyDef tomlKeys[] = {
 	{"restart.j", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"restart.jgas", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"restart.imu_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
-	/* [checkpoint] (Q-113): the keys level and level_on_stop come with the compact level (Q-115) */
+	/* [checkpoint] (Q-113, level and level_on_stop Q-115) */
 	{"checkpoint.file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"checkpoint.every_iterations", K_INT, NULL, NULL, 0, KF_SPECIAL},
+	{"checkpoint.level", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"checkpoint.level_on_stop", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [output] */
 	{"output.dir", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"output.result_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},

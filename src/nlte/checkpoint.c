@@ -46,12 +46,15 @@
 #include "state.h"
 #include "setatmos.h"
 #include "bgscatter.h"
+#include "background.h"
 #include "solver.h"
 #include "checkpoint.h"
 
-#define CK_VERSION 1u
-#define CK_ENDIAN  0x01020304u
-#define CK_MAXSECT 16
+#define CK_VERSION       1u
+#define CK_LEVEL_EXACT   ((uint32_t) RH_CHECKPOINT_EXACT)
+#define CK_LEVEL_COMPACT ((uint32_t) RH_CHECKPOINT_COMPACT)
+#define CK_ENDIAN        0x01020304u
+#define CK_MAXSECT       16
 
 /* --- The integers and doubles of the header: what must be the same
 	   for a restore (except HI_THREADS, which warns) -- ----------- */
@@ -109,6 +112,7 @@ typedef struct {
 	rh_status   status;
 	size_t      bytes;
 	uint64_t    hash; /* FNV-1a of the bytes so far: the trailer of the blob */
+	double     *buf;  /* a restore of the compact level reads the populations, rho and ne here before it applies them */
 } CkIO;
 
 #define CK_FNV_BASIS 14695981039346656037ull
@@ -191,8 +195,9 @@ enum { S_ITER,
 	   S_RING,
 	   S_NGS,
 	   S_BGSC,
+	   S_COMPACT,
 	   NSECT };
-static const char secTag[NSECT][5] = {"ITER", "X   ", "GACC", "GX  ", "VSCL", "RING", "NGS ", "BGSC"};
+static const char secTag[NSECT][5] = {"ITER", "X   ", "GACC", "GX  ", "VSCL", "RING", "NGS ", "BGSC", "COMP"};
 
 static bool_t relative(const RHState *rh)
 {
@@ -337,6 +342,42 @@ static void secBgsc(CkIO *io, RHState *rh)
 	ckLong(io, &bg->Nlinear);
 }
 
+/* --- The compact level (Q-115): the populations of the active atoms and molecules, rho of the PRD lines and ne, the
+	   blocks of x that are not J (J20 is of the backgound polarization and is made again with J), in the order of the
+	   blocks. A save takes them from x of the iteration state; a restore reads them into io->buf, one block after the
+	   other -- ----------------------------------------------------------------------------------------- */
+
+static bool_t compactBlock(const RHState *rh, int n)
+{
+	enum BlockKind kind = rh->solver->outer.blocks[n].kind;
+
+	return kind != BLOCK_J && kind != BLOCK_J20;
+}
+
+static long compactSize(const RHState *rh)
+{
+	register int n;
+
+	long N = 0;
+
+	for (n = 0; n < rh->solver->outer.Nblocks; n++)
+		if (compactBlock(rh, n)) N += rh->solver->outer.blocks[n].N;
+	return N;
+}
+
+static void secCompact(CkIO *io, RHState *rh)
+{
+	register int n;
+
+	long off = 0;
+
+	for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+		if (!compactBlock(rh, n)) continue;
+		ckDoubles(io, (io->mode == CK_READ) ? io->buf + off : rh->solver->outer.iter.x + rh->solver->outer.blockStart[n], rh->solver->outer.blocks[n].N);
+		off += rh->solver->outer.blocks[n].N;
+	}
+}
+
 static void section(CkIO *io, RHState *rh, int id)
 {
 	SolverIter *it = &rh->solver->outer.iter;
@@ -362,6 +403,9 @@ static void section(CkIO *io, RHState *rh, int id)
 		break;
 	case S_NGS:
 		secNgs(io, rh);
+		break;
+	case S_COMPACT:
+		secCompact(io, rh);
 		break;
 	default:
 		secBgsc(io, rh);
@@ -431,10 +475,15 @@ static void identity(RHState *rh, unsigned char dig[3][32])
 
 /* --- The sections of this solver, in order -- ------------------- */
 
-static int sectionList(RHState *rh, int list[NSECT])
+static int sectionList(RHState *rh, int list[NSECT], uint32_t level)
 {
 	SolverIter *it = &rh->solver->outer.iter;
 	int         n  = 0;
+
+	if (level == CK_LEVEL_COMPACT) {
+		list[n++] = S_COMPACT;
+		return n;
+	}
 
 	list[n++] = S_ITER;
 	list[n++] = S_X;
@@ -455,7 +504,7 @@ rh_status rhSolverSave(RHState *rh, rh_checkpoint_level level, rh_write_fn write
 
 	register int n;
 
-	CkIO          io = {rh, CK_WRITE, write_fn, NULL, user, RH_OK, 0, CK_FNV_BASIS};
+	CkIO          io = {rh, CK_WRITE, write_fn, NULL, user, RH_OK, 0, CK_FNV_BASIS, NULL};
 	SolverIter   *it = &rh->solver->outer.iter;
 	int64_t       hi[NHI];
 	double        hd[NHD];
@@ -467,7 +516,7 @@ rh_status rhSolverSave(RHState *rh, rh_checkpoint_level level, rh_write_fn write
 
 	ClearError(rh);
 	if (write_fn == NULL) return Fail(rh, RH_E_INPUT, routineName, "No write function (NULL)");
-	if (level != RH_CHECKPOINT_EXACT) return Fail(rh, RH_E_INPUT, routineName, "Unknown checkpoint level %d", (int) level);
+	if (level != RH_CHECKPOINT_EXACT && level != RH_CHECKPOINT_COMPACT) return Fail(rh, RH_E_INPUT, routineName, "Unknown checkpoint level %d", (int) level);
 	if (!rh->solver->atmosReady) return Fail(rh, RH_E_STATE, routineName, "There is no atmosphere: nothing to checkpoint");
 	RH_TRY(checkable(rh, routineName));
 	if (!it->active || it->kind != (int) rh->options->input.solver)
@@ -476,7 +525,7 @@ rh_status rhSolverSave(RHState *rh, rh_checkpoint_level level, rh_write_fn write
 
 	headerOf(rh, hi, hd);
 	identity(rh, dig);
-	Nsect   = sectionList(rh, list);
+	Nsect   = sectionList(rh, list, (uint32_t) level);
 	io.mode = CK_COUNT;
 	for (n = 0; n < Nsect; n++) {
 		io.bytes = 0;
@@ -556,13 +605,73 @@ static rh_status restoreFail(RHState *rh, rh_status status)
 	return status;
 }
 
+/* --- The compact level (Q-115): the solver starts as rhInit makes it without the scatter iterations (RH_INIT_RESTORE),
+	   the populations of the active atoms and molecules, rho and ne are set from the blob, with ne the background
+	   that depends on it is made again (BackgroundOfState, as the first step of G), and one formal solution with
+	   those populations fixed gives J (the one scattering pass of initScatter, not iterated: J is not iterated
+	   from the J of another state). The solve that follows (rh_solver_solve) is a fresh one: no iteration state, the
+	   history of the solver starts afresh -- ---------------------------------------------------------------- */
+
+static rh_status restoreCompact(RHState *rh, CkIO *io, const int64_t *hi, const double *hd, const int64_t *blk, long Nblocks, int Nsect, const char *tag, uint64_t bytes)
+{
+	const char routineName[] = "rhSolverRestore";
+
+	register int n;
+
+	int64_t   now[NHI];
+	double    nowd[NHD], dJmax = 0.0;
+	double   *buf = NULL;
+	long      N, off = 0;
+	rh_status status;
+
+	if (Nsect != 1 || memcmp(tag, secTag[S_COMPACT], 4)) return Fail(rh, RH_E_DATA, routineName, "The compact checkpoint does not hold exactly the section COMP");
+	if ((status = rhInit(rh, RH_INIT_RESTORE)) != RH_OK) return restoreFail(rh, status);
+	(void) stateInit(rh);
+	headerOf(rh, now, nowd);
+	if ((status = headerDiffers(rh, hi, hd, now, nowd)) != RH_OK) return restoreFail(rh, status);
+	if (Nblocks != rh->solver->outer.Nblocks) return restoreFail(rh, Fail(rh, RH_E_DATA, routineName, "The checkpoint is of another run: it has %ld blocks of x, here %d", Nblocks, rh->solver->outer.Nblocks));
+	for (n = 0; n < Nblocks; n++)
+		if (blk[2 * n] != rh->solver->outer.blocks[n].kind || blk[2 * n + 1] != rh->solver->outer.blocks[n].N)
+			return restoreFail(rh, Fail(rh, RH_E_DATA, routineName, "The checkpoint is of another run: block %d of x (%s) has %lld values, here %ld", n, rh->solver->outer.blocks[n].name,
+										(long long) blk[2 * n + 1], rh->solver->outer.blocks[n].N));
+	N = compactSize(rh);
+	if (bytes != (uint64_t) N * sizeof(double)) return restoreFail(rh, Fail(rh, RH_E_DATA, routineName, "Section COMP of the checkpoint has %llu bytes, %ld values were expected", (unsigned long long) bytes, N));
+	if ((status = RH_MALLOC(rh, buf, N)) != RH_OK) return restoreFail(rh, status);
+	io->buf   = buf;
+	io->bytes = 0;
+	section(io, rh, S_COMPACT);
+	if (io->status == RH_OK) {
+		uint64_t h = io->hash, t = 0;
+
+		ckBytes(io, &t, sizeof t);
+		if (io->status == RH_OK && t != h) io->status = Fail(rh, RH_E_DATA, routineName, "The checkpoint is damaged: its checksum does not match");
+	}
+	if (io->status != RH_OK) {
+		free(buf);
+		return restoreFail(rh, io->status);
+	}
+	for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+		if (!compactBlock(rh, n)) continue;
+		memcpy(rh->solver->outer.blocks[n].data, buf + off, (size_t) rh->solver->outer.blocks[n].N * sizeof(double));
+		off += rh->solver->outer.blocks[n].N;
+	}
+	free(buf);
+	if (rh->options->input.solve_ne == ITERATION && (status = BackgroundOfState(rh, FALSE)) != RH_OK) return restoreFail(rh, status);
+	if (rh->solver->radiation.updateJ && (status = solveSpectrum(rh, FALSE, FALSE, &dJmax)) != RH_OK) return restoreFail(rh, status);
+	Message(rh, " -- Compact checkpoint: populations, rho and ne restored, one scattering pass (dJ = %.3E); the solve starts afresh\n", dJmax);
+	rh->solver->initDone      = TRUE;
+	rh->solver->solveDone     = FALSE;
+	rh->solver->solutionValid = FALSE;
+	return RH_OK;
+}
+
 rh_status rhSolverRestore(RHState *rh, rh_read_fn read_fn, void *user)
 {
 	const char routineName[] = "rhSolverRestore";
 
 	register int n;
 
-	CkIO          io = {rh, CK_READ, NULL, read_fn, user, RH_OK, 0, CK_FNV_BASIS};
+	CkIO          io = {rh, CK_READ, NULL, read_fn, user, RH_OK, 0, CK_FNV_BASIS, NULL};
 	SolverIter   *it = &rh->solver->outer.iter;
 	int64_t       hi[NHI], cur[NHI], *blk = NULL, b2[2];
 	double        hd[NHD], curd[NHD];
@@ -590,7 +699,7 @@ rh_status rhSolverRestore(RHState *rh, rh_read_fn read_fn, void *user)
 	if (head[1] != CK_VERSION) return Fail(rh, RH_E_DATA, routineName, "The checkpoint is of version %u, this library reads %u", head[1], CK_VERSION);
 	if (head[2] != CK_ENDIAN) return Fail(rh, RH_E_DATA, routineName, "The checkpoint was written with another byte order");
 	if (head[3] != (uint32_t) sizeof(double)) return Fail(rh, RH_E_DATA, routineName, "The checkpoint was written with doubles of %u bytes", head[3]);
-	if (head[4] != (uint32_t) RH_CHECKPOINT_EXACT) return Fail(rh, RH_E_DATA, routineName, "The checkpoint is of a level (%u) that this library does not restore", head[4]);
+	if (head[4] != CK_LEVEL_EXACT && head[4] != CK_LEVEL_COMPACT) return Fail(rh, RH_E_DATA, routineName, "The checkpoint is of a level (%u) that this library does not restore", head[4]);
 	ckBytes(&io, hi, sizeof hi);
 	ckBytes(&io, hd, sizeof hd);
 	RH_TRY(io.status);
@@ -636,6 +745,12 @@ rh_status rhSolverRestore(RHState *rh, rh_read_fn read_fn, void *user)
 				"The checkpoint was saved with %lld threads, this solver has %lld: the continuation agrees with the solve that did not stop only to rounding, not bit for bit",
 				(long long) hi[HI_THREADS], (long long) cur[HI_THREADS]);
 
+	if (head[4] == CK_LEVEL_COMPACT) {
+		status = restoreCompact(rh, &io, hi, hd, blk, Nblocks, (int) Nsect, entry[0].tag, entry[0].bytes);
+		free(blk);
+		return status;
+	}
+
 	/* --- The solver starts as rhInit makes it, without the scatter
 		   iterations, and gets the state of a fresh solve to fill -- */
 
@@ -671,7 +786,7 @@ rh_status rhSolverRestore(RHState *rh, rh_read_fn read_fn, void *user)
 		   its reader consumes -- ------------------------------------ */
 
 	it->kind = (int) rh->options->input.solver;
-	need     = sectionList(rh, list); /* the sections without GACC: the haveGacc of the blob is not read yet */
+	need     = sectionList(rh, list, CK_LEVEL_EXACT); /* the sections without GACC: the haveGacc of the blob is not read yet */
 	for (n = 0; n < (int) Nsect; n++) {
 		int s;
 

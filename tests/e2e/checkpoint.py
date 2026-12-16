@@ -24,6 +24,12 @@ Newton-Krylov):
     atmosphere.hydrostatic, with prd.angle_dependence = "full", with restart.*, in ray and gcheck mode, a negative
     every_iterations, a file name with a '/' or one of the names of [output]; --restart with a keyword file, with a
     mode other than run, and with --convert; --show-config prints [checkpoint] only when the file has it.
+ g. the compact level (Q-115), for the three solvers: periodic compact checkpoints that are never stopped leave the run
+    equal to the straight run, the blob is smaller and @level = "compact"; SIGKILL, then rh --restart: status 0, the log
+    says compact restart and one scattering pass, the iterations count from 1, populations and J agree with the
+    straight run to 10 x iter_limit, the second segment starts "compact" and exact = 0; level_on_stop = "compact" with
+    level = "exact" (a SIGTERM writes a compact checkpoint), the reverse (an exact one, restart bit for bit), and
+    level alone; a bad value is refused, --show-config prints the keys.
  f. a stop request in a run with [checkpoint] (Q-114): SIGTERM (soon after an iteration begins, and right at its start),
     SIGINT, the stop file, and a stop file that is there from the start: status 75, checkpoint.h5 with
     @reason = "stop" and no result, state, diagnostics or stats file, and rh --restart converges and equals the
@@ -426,5 +432,85 @@ d = case("S_plain")
 rc, out = stop_run(d, signal.SIGTERM, "-- Iteration   4", 0.05)
 ck.check(rc == 1 and all(os.path.exists(os.path.join(d, f)) for f in OUT) and not os.path.exists(os.path.join(d, "checkpoint.h5")) and "Stopped on request (SIGTERM)" in out,
          "without [checkpoint] a signal stops the run as before (outputs, status 1, no checkpoint)", f"(status {rc})")
+
+# ----- g: the compact level (Q-115) -----------------------------------------------------------------------------------
+
+def blob_size(d):
+    with h5py.File(os.path.join(d, "checkpoint.h5"), "r") as f:
+        return f["checkpoint/blob"].shape[0], f["checkpoint"].attrs["level"].decode(), f["checkpoint"].attrs["reason"].decode()
+
+
+def close(a, b, tol):
+    """Largest relative difference of the populations and J of state.h5 of two runs (the converged solutions)."""
+    worst = 0.0
+    with h5py.File(os.path.join(a, "state.h5"), "r") as fa, h5py.File(os.path.join(b, "state.h5"), "r") as fb:
+        for name in ("atoms/CA/n", "radiation/J"):
+            x, y = fa[name][()], fb[name][()]
+            worst = max(worst, float(np.max(np.abs(x - y) / np.abs(x))))
+    return worst <= tol, worst
+
+
+for solver, (_, nmax, limit, k, kill_at) in SOLVERS.items():
+    A = STRAIGHT[solver]
+    tol = 10 * float(limit)
+    # a periodic compact checkpoint never stopped: the run is the straight run (the checkpoint does not touch the solver)
+    P = case("CP_" + solver, solver, every=k, extra='level = "compact"\n')
+    rp = run(P)
+    same_ok, d = all_same(A, P)
+    ck.check(rp.returncode == 0 and same_ok, f"{solver}: compact periodic checkpoints, never stopped: the run equals the straight run bit for bit", f"(status {rp.returncode}) {d}")
+    size, lvl, why = blob_size(P)
+    E = case("CE_" + solver, solver, every=k)
+    run(E)
+    esize = blob_size(E)[0]
+    ck.check(lvl == "compact" and why == "periodic" and size < esize, f"{solver}: the checkpoint is @level compact ({size} bytes, the exact one {esize})")
+    ck.check("(compact level)" in rp.stdout, f"{solver}: the log names the level")
+
+    # killed after the checkpoint of iteration kill_at, restarted: a fresh solve to the same solution
+    K = case("CK_" + solver, solver, every=k, extra='level = "compact"\n')
+    rc, out = kill_after(K, f"Checkpoint checkpoint.h5: iteration {kill_at},")
+    ck.check(rc == -signal.SIGKILL and os.path.isfile(os.path.join(K, "checkpoint.h5")), f"{solver}: compact: killed after the checkpoint of iteration {kill_at}", f"(status {rc})")
+    rr = run(K, "--restart", "run.toml")
+    ck.check(rr.returncode == 0, f"{solver}: compact: rh --restart converges, status 0", f"(status {rr.returncode})\n{rr.tail()}")
+    ck.check("Restart from the compact checkpoint" in rr.stdout and "one scattering pass" in rr.stdout and "-- Iteration   1\n" in rr.stdout,
+             f"{solver}: compact: the log says compact restart, one scattering pass, and the iterations count from 1")
+    ok, worst = close(A, K, tol)
+    ck.check(ok, f"{solver}: compact: the populations and J agree with the straight run to {worst:.1e} (tolerance 10 x iter_limit = {tol:.0e})")
+    n, rows, exact = segments(K)
+    ck.check(n == 2 and rows[1][-1] == "compact" and int(rows[1][0]) == 1 and exact == 0, f"{solver}: compact: two segments, the second compact; exact = 0", str((n, rows, exact)))
+
+# level_on_stop = "compact" with level = "exact": a SIGTERM writes a compact checkpoint, the periodic ones are exact
+A = STRAIGHT["anderson"]
+tol = 10 * float(SOLVERS["anderson"][2])
+d = case("CS_stop", every=4, extra='level_on_stop = "compact"\n')
+rc, out = stop_run(d, signal.SIGTERM, "-- Iteration   6", 0.05)
+stop_checks("level_on_stop = compact", d, rc, out)
+size, lvl, why = blob_size(d)
+ck.check(lvl == "compact" and why == "stop", "level_on_stop = compact: the stop checkpoint is @level compact, @reason stop")
+r = run(d, "--restart", "run.toml")
+ok, worst = close(A, d, tol)
+n, rows, exact = segments(d)
+ck.check(r.returncode == 0 and ok and exact == 0 and rows[-1][-1] == "compact", f"level_on_stop = compact: rh --restart converges to the straight run's solution ({worst:.1e}); exact = 0", f"(status {r.returncode})")
+# the other way round: level = "compact" (periodic) and level_on_stop = "exact": the stop checkpoint is exact, the restart is bit for bit
+d = case("CS_exact", every=4, extra='level = "compact"\nlevel_on_stop = "exact"\n')
+rc, out = stop_run(d, signal.SIGTERM, "-- Iteration   6", 0.05)
+stop_checks("level_on_stop = exact", d, rc, out)
+size, lvl, why = blob_size(d)
+ck.check(lvl == "exact" and why == "stop", "level = compact, level_on_stop = exact: the stop checkpoint is exact")
+r = run(d, "--restart", "run.toml")
+ck.check(r.returncode == 0 and all_same(A, d)[0] and segments(d)[2] == 1, "...and its restart equals the straight run bit for bit (exact = 1)", f"(status {r.returncode})")
+# only level: the stop checkpoint has the level of the others
+d = case("CS_level", every=4, extra='level = "compact"\n')
+rc, out = stop_run(d, signal.SIGTERM, "-- Iteration   6", 0.05)
+stop_checks("level = compact", d, rc, out)
+ck.check(blob_size(d)[1] == "compact", "level = compact alone: the stop checkpoint is compact too (level_on_stop defaults to level)")
+
+# the keys: values, --show-config
+for key in ("level", "level_on_stop"):
+    d = case("CF_" + key, extra='%s = "tiny"\n' % key)
+    r = run(d)
+    ck.check(r.returncode == EXIT_FATAL and f"checkpoint.{key}" in r.stdout and "exact" in r.stdout and "compact" in r.stdout, f"[checkpoint] {key} = \"tiny\" is refused (status 70) naming the values", f"(status {r.returncode})")
+d = case("CF_show", every=4, extra='level = "compact"\n')
+r = run(d, "--show-config", "run.toml")
+ck.check('level = "compact"' in r.stdout and '# level_on_stop = "compact"  # default' in r.stdout, "--show-config prints level (set) and level_on_stop (default: the level)", r.stdout[-400:])
 
 ck.finish("checkpoint", work)

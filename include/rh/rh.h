@@ -456,11 +456,28 @@ typedef struct rh_spectrum {
 	   cannot (RH_E_DATA, "truncated"). They are called from the calling
 	   thread, in order.
 
+	   Two levels (Q-115). RH_CHECKPOINT_EXACT is above: the whole iteration
+	   state, a bit for bit continuation. RH_CHECKPOINT_COMPACT holds only
+	   the populations of the active atoms and molecules, rho of the PRD
+	   lines and ne (the blocks of the state that are not J), with the
+	   same identity header and checksum, and no solver history: a blob a
+	   small fraction of the size when J is large (multi-D). The restore of
+	   it sets those, makes the background that depends on ne again when
+	   ne is solved, and makes one formal solution with the populations
+	   fixed for J (not iterated); the solve that follows starts afresh
+	   (its iteration count from 1, n_max_iter the budget of that solve,
+	   the history of the solver empty). It reaches the same solution to
+	   within the iteration limit in a few more iterations, not the same
+	   bits, and at any thread count. The level is in the blob: a restore
+	   takes whichever it is given. As for the exact level the solve must
+	   have stopped (RH_E_STATE otherwise).
+
 	   Only the solvers ANDERSON, NEWTON_KRYLOV and FIXED_POINT can be
 	   saved; NG, PRD_ANGLE_DEP = FULL and HYDROSTATIC are refused
 	   (RH_E_INPUT, saying which). -- ------------------------------ */
 
-typedef enum { RH_CHECKPOINT_EXACT = 0 /* the continuation is bit for bit that of the solve that did not stop */
+typedef enum { RH_CHECKPOINT_EXACT   = 0, /* the continuation is bit for bit that of the solve that did not stop */
+			   RH_CHECKPOINT_COMPACT = 1  /* the populations, rho and ne only (no J, no solver history): see below */
 } rh_checkpoint_level;
 
 typedef int (*rh_write_fn)(void *user, const void *buf, size_t n);

@@ -39,8 +39,8 @@ not current. Edit the schema, regenerate, paste.
   (int) and `table` (text: a header line, then one tab-separated line per segment), and `/provenance/run@exact` (int8, 0 or 1).
   A segment is one process that worked on the solution; its line has `first_iteration` and `last_iteration` (the iterations
   of the log it did), `threads`, `build` (the version, compiler and build type), `cpu_model`, `c_library` and `start`:
-  `fresh` (the first segment) or `exact` (from a checkpoint of the exact level; the compact level of a later layer adds
-  `compact`). `exact = 1` says the numbers are those of the run that was never stopped: no segment has other threads, another CPU
+  `fresh` (the first segment), `exact` (from a checkpoint of the exact level) or `compact` (from one of the compact level, Q-115: its
+  iterations are counted from 1, the first line of the segment is 1). `exact = 1` says the numbers are those of the run that was never stopped: no segment has other threads, another CPU
   model or another C library than the one before it (and none started from a compact checkpoint). Another build is refused at the
   restart, so the builds of the segments differ only in a way that does not matter. A run without a `[checkpoint]` table has
   neither the group nor the attribute. Every checkpoint carries the table of its segments so far, with the last line's
@@ -440,6 +440,7 @@ The root has `rh_file = "checkpoint"` and the other root attributes of the files
 |---|---|---|
 | `/checkpoint/blob` | u1, dimension `blob` | the blob of the library (`rh_solver_save`, `docs/LIBRARY.md`): the iteration state of the solver, the populations, the background scattering memory and what identifies the model (grid, atmosphere, velocities and field, solver and its options, rays) |
 | `/checkpoint@iteration` | int | the iterations completed (the iteration numbering of the log continues from the next one) |
+| `/checkpoint@level` | str | `exact` or `compact` (Q-115): the blob of the exact level holds the whole iteration state; the compact one the populations of the active atoms and molecules, rho of the PRD lines and ne only (no J, no solver history) |
 | `/checkpoint@reason` | str | why it was written: `periodic` (`every_iterations`) or `stop` (a stop request, Q-114: the run exits 75 with no other output) |
 | `/provenance` | | as in the other files (Q-99), with the segments of the run so far (above) |
 
