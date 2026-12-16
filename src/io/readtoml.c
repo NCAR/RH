@@ -1343,6 +1343,13 @@ static void checkCheckpoint(Doc *D)
 		problem(D, d, "%s with prd.angle_dependence = \"full\": not available (the angle-dependent intensities are not in a checkpoint)", what);
 	if ((d = get(D, "checkpoint.every_iterations")) != NULL && intOf(d) < 0)
 		problem(D, d, "checkpoint.every_iterations = %d must be at least 0 (0: no periodic checkpoint)", intOf(d));
+	{
+		static const char *const lv[2] = {"checkpoint.level", "checkpoint.level_on_stop"};
+
+		for (n = 0; n < 2; n++)
+			if ((d = get(D, lv[n])) != NULL && strcmp(d->u.s, "exact") != 0 && strcmp(d->u.s, "compact") != 0)
+				problem(D, d, "%s = \"%s\" must be \"exact\" or \"compact\"", lv[n], d->u.s);
+	}
 	if ((d = get(D, "checkpoint.file")) != NULL) {
 		if (d->u.s[0] == '\0' || !strcmp(d->u.s, "none"))
 			problem(D, d, "checkpoint.file = \"%s\": give a file name", d->u.s);
@@ -1920,6 +1927,10 @@ static rh_status apply(Doc *D)
 		ck->everyInFile     = (get(D, "checkpoint.every_iterations") != NULL);
 		ck->everyIterations = integerOf(D, "checkpoint.every_iterations", 0);
 		snprintf(ck->file, sizeof(ck->file), "%s", stringOf(D, "checkpoint.file", "checkpoint.h5"));
+		ck->levelInFile       = (get(D, "checkpoint.level") != NULL);
+		ck->levelOnStopInFile = (get(D, "checkpoint.level_on_stop") != NULL);
+		ck->level             = !strcmp(stringOf(D, "checkpoint.level", "exact"), "compact");
+		ck->levelOnStop       = ck->levelOnStopInFile ? !strcmp(stringOf(D, "checkpoint.level_on_stop", "exact"), "compact") : ck->level;
 	}
 	rh->options->statsInFile = (get(D, "output.stats") != NULL);
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));

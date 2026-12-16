@@ -107,7 +107,7 @@ static void syncFile(const char *path)
 
 /* ------- begin -------------------------- writeCheckpoint --------- */
 
-static rh_status writeCheckpoint(RHState *rh, const char *reason)
+static rh_status writeCheckpoint(RHState *rh, const char *reason, int level)
 {
 	const char routineName[] = "writeCheckpoint";
 	Blob       blob;
@@ -117,7 +117,7 @@ static rh_status writeCheckpoint(RHState *rh, const char *reason)
 	int        iteration = rhCompletedIterations(rh); /* (the boundary the solver went back to) */
 
 	memset(&blob, 0, sizeof blob);
-	RH_TRY_GOTO(status, done, rhSolverSave(rh, RH_CHECKPOINT_EXACT, blobWrite, &blob));
+	RH_TRY_GOTO(status, done, rhSolverSave(rh, (rh_checkpoint_level) level, blobWrite, &blob));
 	RH_TRY_GOTO(status, done, rhOutputPath(rh, routineName, rh->options->checkpoint.file, path, sizeof path));
 	snprintf(tmp, sizeof tmp, "%s.tmp", path);
 	h5SegmentsEnd(rh, iteration);
@@ -127,13 +127,14 @@ static rh_status writeCheckpoint(RHState *rh, const char *reason)
 	h5outU8(out, "checkpoint/blob", "blob", blob.p, "", "the state of the solve at an iteration boundary (opaque: only rh reads it)");
 	h5outAttrI32(out, "checkpoint", "iteration", iteration);
 	h5outAttrString(out, "checkpoint", "reason", reason);
+	h5outAttrString(out, "checkpoint", "level", level == RH_CHECKPOINT_COMPACT ? "compact" : "exact");
 	h5WriteProvenance(rh, out);
 	RH_TRY_GOTO(status, done, h5outClose(rh, routineName, out));
 	syncFile(tmp);
 	RH_TRY_GOTO(status, done, h5outPublish(rh, routineName, path));
 	CK.last = iteration;
 	CK.Nwrite++;
-	Message(rh, " -- Checkpoint %s: iteration %d, %zu bytes\n", path, iteration, blob.n);
+	Message(rh, " -- Checkpoint %s: iteration %d, %zu bytes (%s level)\n", path, iteration, blob.n, level == RH_CHECKPOINT_COMPACT ? "compact" : "exact");
 	status = RH_OK;
 done:
 	free(blob.p);
@@ -178,7 +179,7 @@ static bool_t checkpointOnStop(RHState *rh, rh_status status)
 	sigaddset(&block, SIGUSR1);
 	pthread_sigmask(SIG_BLOCK, &block, &old);
 	CK.writing = TRUE;
-	w          = writeCheckpoint(rh, "stop");
+	w          = writeCheckpoint(rh, "stop", rh->options->checkpoint.levelOnStop);
 	CK.writing = FALSE;
 	pthread_sigmask(SIG_SETMASK, &old, NULL);
 	if (w != RH_OK) {
@@ -220,7 +221,7 @@ rh_status rhSolveProgram(RHState *rh, const RHSolveParams *solve)
 
 			rh->stop.checkpoint = FALSE;
 			rh->stop.reason     = NULL;
-			if ((status = writeCheckpoint(rh, "periodic")) != RH_OK) {
+			if ((status = writeCheckpoint(rh, "periodic", rh->options->checkpoint.level)) != RH_OK) {
 				Warning(rh, routineName, "Not writing the checkpoint %s: %s\n The run goes on, with the checkpoint before it (if there is one)",
 						rh->options->checkpoint.file, rh->error.message != NULL ? rh->error.message : "unknown reason");
 				ClearError(rh);
@@ -272,7 +273,8 @@ rh_status rhCheckpointRestore(RHState *rh)
 	char                     path[OUTPUT_PATH_LENGTH], detail[1024];
 	H5Out                   *in = NULL;
 	Blob                     blob;
-	char                    *kind;
+	char                    *kind, *level;
+	bool_t                   compact;
 	int                      iteration;
 	rh_status                status;
 	long                     n;
@@ -298,6 +300,15 @@ rh_status rhCheckpointRestore(RHState *rh)
 		status = Fail(rh, RH_E_DATA, routineName, "The checkpoint %s is damaged: it lacks the state, the iteration or the provenance", path);
 		goto done;
 	}
+
+	level   = h5outReadAttrString(in, "checkpoint", "level");
+	compact = (level != NULL && !strcmp(level, "compact"));
+	if (level != NULL && !compact && strcmp(level, "exact") != 0) {
+		status = Fail(rh, RH_E_DATA, routineName, "The checkpoint %s is of an unknown level \"%s\"", path, level);
+		free(level);
+		goto done;
+	}
+	free(level);
 
 	/* --- The same run: inputs, configuration, build -- -------------- */
 
@@ -328,9 +339,18 @@ rh_status rhCheckpointRestore(RHState *rh)
 	in = NULL;
 
 	RH_TRY_GOTO(status, done, rhSolverRestore(rh, blobRead, &blob));
-	h5SegmentsBegin(rh, "exact", iteration + 1);
-	CK.last = iteration;
-	Message(rh, "\n -- Restart from checkpoint %s: iteration %d (n_max_iter = %d is the total)\n", path, iteration, rh->options->input.NmaxIter);
+	if (compact) {
+		/* --- A fresh solve: its iterations are counted from 1 (n_max_iter is its budget), the segment says so -- */
+
+		h5SegmentsBegin(rh, "compact", 1);
+		CK.last = 0;
+		Message(rh, "\n -- Restart from the compact checkpoint %s (of iteration %d): a fresh solve, its iterations counted from 1 (n_max_iter = %d is its budget)\n", path, iteration,
+				rh->options->input.NmaxIter);
+	} else {
+		h5SegmentsBegin(rh, "exact", iteration + 1);
+		CK.last = iteration;
+		Message(rh, "\n -- Restart from checkpoint %s: iteration %d (n_max_iter = %d is the total)\n", path, iteration, rh->options->input.NmaxIter);
+	}
 	status = RH_OK;
 done:
 	if (in != NULL) h5outCloseRead(in);

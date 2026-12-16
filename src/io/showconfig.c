@@ -207,7 +207,8 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		if (!rh->options->toml || in->JgasRestartFile[0] == '\0') s->present = FALSE;
 		tomlFmtBool(s->text, sizeof(s->text), TRUE);
 		s->marker = M_SET;
-	} else if (!strcmp(kd->key, "checkpoint.file") || !strcmp(kd->key, "checkpoint.every_iterations")) {
+	} else if (!strcmp(kd->key, "checkpoint.file") || !strcmp(kd->key, "checkpoint.every_iterations") || !strcmp(kd->key, "checkpoint.level") ||
+			   !strcmp(kd->key, "checkpoint.level_on_stop")) {
 		/* --- Printed only when the file has the table (Q-113): a run without one has the configuration it had -- */
 
 		const CheckpointOptions *ck = &rh->options->checkpoint;
@@ -216,9 +217,15 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 		if (!strcmp(kd->key, "checkpoint.file")) {
 			tomlFmtString(s->text, sizeof(s->text), ck->file);
 			s->marker = (ck->fileInFile) ? M_SET : M_DEFAULT;
-		} else {
+		} else if (!strcmp(kd->key, "checkpoint.every_iterations")) {
 			tomlFmtInt(s->text, sizeof(s->text), ck->everyIterations);
 			s->marker = (ck->everyInFile) ? M_SET : M_DEFAULT;
+		} else if (!strcmp(kd->key, "checkpoint.level")) {
+			tomlFmtString(s->text, sizeof(s->text), ck->level ? "compact" : "exact");
+			s->marker = (ck->levelInFile) ? M_SET : M_DEFAULT;
+		} else {
+			tomlFmtString(s->text, sizeof(s->text), ck->levelOnStop ? "compact" : "exact");
+			s->marker = (ck->levelOnStopInFile) ? M_SET : M_DEFAULT;
 		}
 	} else if (!strcmp(kd->key, "storage.dir")) {
 		/* --- The directory of the scratch files, default output.dir -- */

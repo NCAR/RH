@@ -38,6 +38,7 @@ static const char *optKurucz    = NULL;       /* background.kurucz.line_lists: a
 static const char *optSource    = "bezier3";  /* formal_solution.source */
 static const char *optAnderson  = NULL;       /* lines of [solver.anderson], or NULL */
 static const char *optIterLimit = "0.01";     /* solver.iter_limit */
+static const char *optSolveNe   = NULL;       /* chemistry.solve_ne, or NULL */
 static const char *optErrLimit  = NULL;       /* solver.error_limit, or NULL */
 static const char *optMolFile   = NULL;       /* the file for the CO molecule instead of Molecules/CO.molecule, or NULL */
 
@@ -206,6 +207,7 @@ static void options(rh_options **opt, int prd, int nrays)
 	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"%s\"\n[solver]\nn_max_iter = %d\niter_limit = %s\ni_sum = -1\n", prd, optAngle, optIter, optIterLimit);
 	if (optMethod != NULL) p += sprintf(p, "method = \"%s\"\n", optMethod);
 	if (optErrLimit != NULL) p += sprintf(p, "error_limit = %s\n", optErrLimit);
+	if (optSolveNe != NULL) p += sprintf(p, "[chemistry]\nsolve_ne = \"%s\"\n", optSolveNe);
 	if (optAnderson != NULL) p += sprintf(p, "[solver.anderson]\n%s\n", optAnderson);
 	if (optKurucz != NULL) p += sprintf(p, "[background.kurucz]\nline_lists = [\"%s\"]\n", path(optKurucz));
 	if (optMode != NULL) p += sprintf(p, "[polarization]\nmode = \"%s\"\nb_char_tesla = 0.05\n", optMode);
@@ -2706,6 +2708,233 @@ static void testCheckpointCorrupt(void)
 /* --- Blobs of another run: the atmosphere, its velocities, the
 	   wavelength grid, the solver; another thread count warns -- --- */
 
+/* --- The compact level (Q-115): populations, rho and ne; the restore makes one scattering pass and a fresh solve.
+	   For each solver, a solve stopped at a boundary, saved at both levels, the compact blob restored in a new
+	   solver: it converges, to the populations of the straight solve within a few times the iteration limit (the
+	   two are converged to the limit, not equal), in a few more iterations than the straight solve had left; the
+	   blob is smaller -- -------------------------------------------------------------------------------- */
+
+static double ckMaxRel(const double *a, const double *b, size_t n)
+{
+	double m = 0.0;
+	size_t i;
+
+	for (i = 0; i < n; i++) {
+		double r = fabs(a[i] - b[i]) / fmax(fabs(a[i]), 1.0e-300);
+
+		if (r > m) m = r;
+	}
+	return m;
+}
+
+static void testCheckpointCompact(const char *which)
+{
+	CkEnv       E;
+	CkOut       straight;
+	rh_solver  *sv;
+	char        label[128];
+	const char *method = NULL, *limit = "1.0e-4";
+	int         k, niter, stops[2];
+
+	if (!strcmp(which, "ckpt_compact_newton"))
+		method = "newton_krylov";
+	else if (!strcmp(which, "ckpt_compact_fixed")) {
+		method  = "fixed_point";
+		limit   = "1.0e-2";
+		optIter = 80;
+	} else if (!strcmp(which, "ckpt_compact_ne")) /* ne is in the state (solve_ne = iteration) */
+		optSolveNe = "iteration";
+	optIterLimit = limit;
+	ckSetMethod(method, NULL);
+	ckOpen(&E, 1, 3);
+	{
+		rh_status st = ckSolve(&E, &sv, &straight);
+
+		CHECK(st == RH_OK, "the straight solve returned %s", rh_status_name(st));
+		rh_solver_destroy(sv);
+	}
+	niter = straight.info.niter;
+	fprintf(stderr, "%s: the straight solve takes %d iterations (%s), iter_limit %s\n", which, niter, straight.info.converged ? "converged" : "limit", limit);
+	CHECK(straight.info.converged && niter >= 6, "a solve of %d iterations (converged %d) is too short for the test", niter, straight.info.converged);
+	stops[0] = 2;
+	stops[1] = niter / 2;
+	for (k = 0; k < 2; k++) {
+		Blob      ex = {0}, cp = {0};
+		CkOut     cont;
+		rh_error  e;
+		rh_status st;
+		double    dn, dJ, tol = 10.0 * atof(limit);
+
+		snprintf(label, sizeof label, "%s: boundary %d", which, stops[k]);
+		ckStops(&E, stops[k], 0, 0);
+		st = ckSolve(&E, &sv, NULL);
+		CHECK(st == RH_OK, "%s: the stopped solve returned %s", label, rh_status_name(st));
+		MUST_(rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &ex, &e_));
+		MUST_(rh_solver_save(sv, RH_CHECKPOINT_COMPACT, blobWrite, &cp, &e_));
+		CHECK(cp.n < ex.n, "%s: the compact blob has %zu bytes, the exact one %zu", label, cp.n, ex.n);
+		rh_solver_destroy(sv);
+		E.ck.off = 1;
+		memset(&e, 0, sizeof e);
+		E.ck.warnings = 0;
+		st            = ckResume(&E, &cp, &cont, E.a, &e);
+		CHECK(st == RH_OK, "%s: the compact restore returned %s (%s)", label, rh_status_name(st), e.message);
+		if (st == RH_OK) {
+			dn = ckMaxRel(straight.n, cont.n, straight.nn);
+			dJ = ckMaxRel(straight.J, cont.J, straight.nJ);
+			fprintf(stderr, "%s: exact %zu bytes, compact %zu; compact restore converged=%d in %d iterations (straight %d); max rel diff of n %.2e, of J %.2e\n", label, ex.n, cp.n, cont.info.converged,
+					cont.info.niter, niter, dn, dJ);
+			CHECK(cont.info.converged, "%s: the continuation did not converge (niter %d)", label, cont.info.niter);
+			CHECK(dn < tol && dJ < tol, "%s: populations differ by %.2e and J by %.2e from the straight solve (tolerance %.1e = 10 x iter_limit)", label, dn, dJ, tol);
+			CHECK(cont.info.niter <= niter - stops[k] + 6, "%s: the compact restart took %d iterations, the straight solve had %d left", label, cont.info.niter, niter - stops[k]);
+			ckFree(&cont);
+		}
+		/* a restored compact solver has no stopped solve to save (it is fresh): RH_E_STATE, until it has solved and stopped */
+		{
+			rh_solver *s2   = newSolver(&E.s);
+			Blob       junk = {0};
+
+			MUST_(rh_solver_set_atmos(s2, E.a, 0, &e_));
+			MUST_(rh_solver_restore(s2, blobRead, &(Blob) {cp.p, cp.n, cp.n, 0, 0}, &e_));
+			REFUSED(RH_E_STATE, rh_solver_save(s2, RH_CHECKPOINT_COMPACT, blobWrite, &junk, &e_));
+			rh_solver_destroy(s2);
+		}
+		blobFree(&ex);
+		blobFree(&cp);
+	}
+	ckFree(&straight);
+	ckClose(&E);
+	ckSetMethod(NULL, NULL);
+	optIterLimit = "0.01";
+	optSolveNe   = NULL;
+	optIter      = 25;
+}
+
+/* --- What is refused at the compact level, as at the exact one -- */
+
+static void testCheckpointCompactRefuse(void)
+{
+	CkEnv           E;
+	rh_solver      *sv;
+	rh_solve_info   info = newInfo();
+	rh_solve_params p    = defaults();
+	Blob            b = {0}, good = {0};
+	rh_status       st;
+	rh_error        err;
+	size_t          n, i, cuts[8], flips[14];
+	CkOut           o;
+
+	ckOpen(&E, 1, 3);
+	sv = newSolver(&E.s);
+	MUST_(rh_solver_set_atmos(sv, E.a, 0, &e_));
+	REFUSED(RH_E_STATE, rh_solver_save(sv, RH_CHECKPOINT_COMPACT, blobWrite, &b, &e_)); /* not initialised */
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	REFUSED(RH_E_STATE, rh_solver_save(sv, RH_CHECKPOINT_COMPACT, blobWrite, &b, &e_)); /* no solve */
+	MUST_(rh_solver_solve(sv, &p, &info, &e_));
+	REFUSED(RH_E_STATE, rh_solver_save(sv, RH_CHECKPOINT_COMPACT, blobWrite, &b, &e_)); /* converged */
+	REFUSED(RH_E_INPUT, rh_solver_save(sv, RH_CHECKPOINT_COMPACT, NULL, &b, &e_));
+	REFUSED(RH_E_INPUT, rh_solver_save(NULL, RH_CHECKPOINT_COMPACT, blobWrite, &b, &e_));
+	rh_solver_destroy(sv);
+	CHECK(b.n == 0, "%zu bytes written by refused saves", b.n);
+
+	/* the blob: damaged, cut, of another atmosphere, of another solver, a failing write */
+	ckBlobOf(&E, &good); /* (exact) */
+	blobFree(&good);
+	ckStops(&E, 3, 0, 0);
+	st = ckSolve(&E, &sv, NULL);
+	CHECK(st == RH_OK, "the stopped solve returned %s", rh_status_name(st));
+	{
+		Blob w = {0};
+
+		w.failAt = 100;
+		REFUSED(RH_E_DATA, rh_solver_save(sv, RH_CHECKPOINT_COMPACT, blobWrite, &w, &e_));
+		blobFree(&w);
+	}
+	MUST_(rh_solver_save(sv, RH_CHECKPOINT_COMPACT, blobWrite, &good, &e_));
+	rh_solver_destroy(sv);
+	E.ck.off = 1;
+	n        = good.n;
+	CHECK(n > 1000, "a compact blob of %zu bytes", n);
+	cuts[0] = 0, cuts[1] = 1, cuts[2] = 19, cuts[3] = 20, cuts[4] = 250, cuts[5] = n / 2, cuts[6] = n - 8, cuts[7] = n - 1;
+	for (i = 0; i < 8; i++) {
+		Blob cut = good;
+
+		cut.n   = cuts[i];
+		cut.pos = 0;
+		sv      = newSolver(&E.s);
+		MUST_(rh_solver_set_atmos(sv, E.a, 0, &e_));
+		REFUSED(RH_E_DATA, rh_solver_restore(sv, blobRead, &cut, &e_));
+		REFUSED(RH_E_STATE, rh_solver_solve(sv, &p, &info, &e_)); /* a refused restore leaves the solver not initialised */
+		rh_solver_destroy(sv);
+	}
+	flips[0] = 0, flips[1] = 4, flips[2] = 8, flips[3] = 12, flips[4] = 16, flips[5] = 20, flips[6] = 28, flips[7] = 36, flips[8] = 60, flips[9] = 300, flips[10] = n / 2, flips[11] = n - 100,
+	flips[12] = n - 9, flips[13] = n - 1;
+	for (i = 0; i < 14; i++) {
+		Blob bad = good;
+
+		bad.p = (unsigned char *) malloc(n);
+		memcpy(bad.p, good.p, n);
+		bad.p[flips[i]] ^= 0x55;
+		bad.pos = 0;
+		sv      = newSolver(&E.s);
+		MUST_(rh_solver_set_atmos(sv, E.a, 0, &e_));
+		memset(&err, 0, sizeof err);
+		st = rh_solver_restore(sv, blobRead, &bad, &err);
+		CHECK(st == RH_E_DATA && err.message[0] != '\0', "byte %zu changed: restore returned %s (%s)", flips[i], rh_status_name(st), err.message);
+		rh_solver_destroy(sv);
+		free(bad.p);
+	}
+	{
+		rh_atmos *warmer = newAtmos(&E.c, 1.01);
+
+		memset(&err, 0, sizeof err);
+		st = ckResume(&E, &good, &o, warmer, &err);
+		CHECK(st == RH_E_DATA && strstr(err.message, "atmosphere") != NULL, "another atmosphere: %s (%s)", rh_status_name(st), err.message);
+		rh_atmos_destroy(warmer);
+	}
+	st = ckResume(&E, &good, &o, E.a, &err);
+	CHECK(st == RH_OK, "the good compact blob returned %s", rh_status_name(st));
+	if (st == RH_OK) ckFree(&o);
+	ckClose(&E);
+
+	/* another solver than the saver's: refused by the header (RH_E_DATA) */
+	ckSetMethod("newton_krylov", NULL);
+	ckOpen(&E, 1, 3);
+	memset(&err, 0, sizeof err);
+	st = ckResume(&E, &good, &o, E.a, &err);
+	CHECK(st == RH_E_DATA && strstr(err.message, "solver") != NULL, "another solver: %s (%s)", rh_status_name(st), err.message);
+	ckClose(&E);
+	ckSetMethod(NULL, NULL);
+	blobFree(&good);
+
+	/* NG and the angle-dependent PRD cannot be saved at either level */
+	{
+		static const struct {
+			const char *method, *angle;
+			int         iter;
+		} bad[] = {{"ng", "averaged", 25}, {"anderson", "full", 2}};
+		int m;
+
+		for (m = 0; m < 2; m++) {
+			optMethod = bad[m].method;
+			optAngle  = bad[m].angle;
+			optIter   = bad[m].iter;
+			ckOpen(&E, 1, 3);
+			ckStops(&E, 1, 0, 0);
+			st = ckSolve(&E, &sv, NULL);
+			CHECK(st == RH_OK, "%s/%s: the stopped solve returned %s", bad[m].method, bad[m].angle, rh_status_name(st));
+			memset(&err, 0, sizeof err);
+			st = rh_solver_save(sv, RH_CHECKPOINT_COMPACT, blobWrite, &b, &err);
+			CHECK(st == RH_E_INPUT && strstr(err.message, m == 0 ? "NG" : "PRD_ANGLE_DEP") != NULL, "%s/%s: save returned %s (%s)", bad[m].method, bad[m].angle, rh_status_name(st), err.message);
+			CHECK(b.n == 0, "%s/%s: %zu bytes written by a refused save", bad[m].method, bad[m].angle, b.n);
+			rh_solver_destroy(sv);
+			ckClose(&E);
+		}
+		optMethod = NULL;
+		optAngle  = "averaged";
+		optIter   = 25;
+	}
+}
+
 static void testCheckpointIdentity(void)
 {
 	CkEnv     E;
@@ -2851,6 +3080,10 @@ int main(int argc, char *argv[])
 		testCheckpointIdentity();
 	else if (!strcmp(name, "ckpt_now"))
 		testCheckpointNow(name);
+	else if (!strcmp(name, "ckpt_compact_refuse"))
+		testCheckpointCompactRefuse();
+	else if (!strncmp(name, "ckpt_compact", 12))
+		testCheckpointCompact(name);
 	else if (!strncmp(name, "ckpt_", 5))
 		testCheckpoint(name);
 	else if (!strcmp(name, "jgas_thread_exit"))

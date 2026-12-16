@@ -402,13 +402,15 @@ typedef struct {
 	bool_t columnsFileInFile;
 } ColumnsOptions;
 
-/* --- The [checkpoint] table (Q-113, docs/CONFIG.md): no level keys yet (the compact level is Q-115) -- */
+/* --- The [checkpoint] table (Q-113, Q-115, docs/CONFIG.md) -- */
 
 typedef struct {
 	bool_t present; /* the table, or one of its keys, is in the file */
-	bool_t fileInFile, everyInFile;
+	bool_t fileInFile, everyInFile, levelInFile, levelOnStopInFile;
 	char   file[MAX_VALUE_LENGTH]; /* default checkpoint.h5 */
 	int    everyIterations;        /* 0: off */
+	int    level;                  /* of the periodic checkpoints: 0 exact (the default), 1 compact (rh_checkpoint_level) */
+	int    levelOnStop;            /* of the checkpoint of a stop request: the level unless level_on_stop is given */
 } CheckpointOptions;
 
 typedef struct {

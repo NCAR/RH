@@ -628,7 +628,8 @@ set(api_tests
   state_synthesize_without_init state_second_solve state_warm_without_kept state_views
   state_itop_size state_stale_intensity state_failed_solve state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
   interleaved threads warm log_stop shared_solvers stop_shared inversion jgas_thread_exit
-  ckpt_anderson ckpt_newton ckpt_fixed ckpt_errlimit ckpt_crd ckpt_t2 ckpt_t4 ckpt_ring ckpt_reject ckpt_dropped ckpt_relative ckpt_per_block ckpt_bg ckpt_bg_newton ckpt_now ckpt_refuse ckpt_corrupt ckpt_identity)
+  ckpt_anderson ckpt_newton ckpt_fixed ckpt_errlimit ckpt_crd ckpt_t2 ckpt_t4 ckpt_ring ckpt_reject ckpt_dropped ckpt_relative ckpt_per_block ckpt_bg ckpt_bg_newton ckpt_now ckpt_refuse ckpt_corrupt ckpt_identity
+  ckpt_compact_anderson ckpt_compact_newton ckpt_compact_fixed ckpt_compact_ne ckpt_compact_refuse)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
 foreach(t ${api_tests})
   add_test(NAME api_${t} COMMAND api_test ${t} ${PROJECT_SOURCE_DIR}
