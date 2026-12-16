@@ -78,6 +78,13 @@ typedef struct {
 } H5Segment;
 
 bool_t h5SegmentsCarry(RHState *rh, H5Out *file);
+
+/* --- The identity of the run that made the restart files (Q-117): /provenance/restart_source has, for the state file
+	   (no prefix) and for the Jgas and Imu files when they are other files (prefixes jgas_, imu_), the path, the hash,
+	   identity ("rh" or "none": no /provenance, an older binary file) and for "rh" the config_sha256, git_describe,
+	   segments_count, segments_table and exact of that file. h5RestartSourceCarry: what a checkpoint opened by
+	   h5outOpenRead has of it, for what this run cannot read itself (the restart file is gone) -- ----------------- */
+void   h5RestartSourceCarry(RHState *rh, H5Out *file);
 void   h5SegmentsBegin(RHState *rh, const char *start, int first);
 void   h5SegmentsEnd(RHState *rh, int last);
 void   h5SegmentsWrite(RHState *rh, H5Out *out);

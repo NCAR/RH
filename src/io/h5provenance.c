@@ -167,6 +167,21 @@ static void inputFile(Prov *P, ScratchHashCache *cache, const char *role, const 
 	provStr(P, "provenance/input", name, path);
 }
 
+/* --- The files that a run of TOML starts from (restart.state_file, .jgas_file, .imu_file, Q-117): an input as the
+	   others, and the identity of the run that made it, under /provenance/restart_source (h5RestartSource). A file that
+	   cannot be read leaves no hash at all: the run that needed it has failed before this, and a restart from a
+	   checkpoint (which supersedes the files and does not read them) goes on without it; a file that is there and has
+	   changed is an input that differs, as for any other -- ------------------------------------------------------ */
+
+static void restartFile(Prov *P, ScratchHashCache *cache, const char *role, const char *path)
+{
+	uint8_t d[SCRATCH_HASH];
+
+	if (path == NULL || path[0] == '\0') return;
+	if (scratchInputDigest(cache, path, d) == 'a') return;
+	inputFile(P, cache, role, path);
+}
+
 static void inputFiles(RHState *rh, Prov *P)
 {
 	ScratchHashCache cache;
@@ -202,9 +217,102 @@ static void inputFiles(RHState *rh, Prov *P)
 		inputFile(P, &cache, "gaunt_ff", t->gaunt_ff.file.path);
 		inputFile(P, &cache, "partition_functions", t->pf.file.path);
 	}
+	if (rh->options->toml) {
+		restartFile(P, &cache, "restart_state", in->stateRestartFile);
+		restartFile(P, &cache, "restart_jgas", in->JgasRestartFile);
+		/* (a file store that restarts from Imu.dat updates that file in place: it is not the file of the earlier run
+			after the first iteration, so it is not an input to hash, as imuRestartFills has it) */
+		if (!(in->imu_store == IMU_STORE_FILE && strcmp(in->ImuRestartFile, IMU_FILENAME) == 0 && rh->commandline.mode != RUN_MODE_RAY))
+			restartFile(P, &cache, "restart_imu", in->ImuRestartFile);
+	}
 	scratchHashCacheFree(&cache);
 }
 /* ------- end ---------------------------- inputs ----------------- */
+
+/* ------- begin -------------------------- h5RestartSource -------- */
+
+/* --- The identity of the run that made a restart file (Q-117), copied from its /provenance into
+	   /provenance/restart_source so that the outputs carry the chain of runs: config_sha256, git_describe, the table of
+	   its segments (segments_count, segments_table) and exact. The state file is described by the attributes without a
+	   prefix, the Jgas file and the Imu file (when they are not the state file) by those with the prefix jgas_ and imu_.
+	   A file without /provenance (an older binary file such as Jgas.dat or Imu.dat, or not made by rh) has the path
+	   and the hash only, and identity = "none". A checkpoint that carries the group to a restarted run (h5RestartSourceCarry)
+	   keeps it when the file is gone -- ------------------------------------------------------ */
+
+static const struct {
+	const char *name;
+	bool_t      isInt;
+} sourceAttr[] = {{"config_sha256", FALSE}, {"git_describe", FALSE}, {"segments_count", TRUE}, {"segments_table", FALSE}, {"exact", TRUE}};
+
+#define SOURCE_GROUP "provenance/restart_source"
+
+static void restartSourceOf(RHState *rh, Prov *P, const char *prefix, const char *path, const char *hashed)
+{
+	char   name[64], *text;
+	H5Out *in = NULL;
+	int    value;
+
+	if (path == NULL || path[0] == '\0' || hashed == NULL) return;
+	provGroup(P, SOURCE_GROUP);
+	snprintf(name, sizeof name, "%spath", prefix);
+	provStr(P, SOURCE_GROUP, name, path);
+	snprintf(name, sizeof name, "%ssha256", prefix);
+	provStr(P, SOURCE_GROUP, name, hashed);
+	snprintf(name, sizeof name, "%sidentity", prefix);
+	if (h5outOpenRead(rh, "restart_source", path, &in) != RH_OK) { /* (not an HDF5 file) */
+		ClearError(rh);
+		provStr(P, SOURCE_GROUP, name, "none");
+		return;
+	}
+	if ((text = h5outReadAttrString(in, "provenance", "config_sha256")) == NULL) {
+		provStr(P, SOURCE_GROUP, name, "none");
+		h5outCloseRead(in);
+		return;
+	}
+	provStr(P, SOURCE_GROUP, name, "rh");
+	snprintf(name, sizeof name, "%sconfig_sha256", prefix);
+	provStr(P, SOURCE_GROUP, name, text);
+	free(text);
+	if ((text = h5outReadAttrString(in, "provenance/build", "git_describe")) != NULL) {
+		snprintf(name, sizeof name, "%sgit_describe", prefix);
+		provStr(P, SOURCE_GROUP, name, text);
+		free(text);
+	}
+	if (h5outReadAttrI32(in, "provenance/segments", "count", &value)) {
+		snprintf(name, sizeof name, "%ssegments_count", prefix);
+		provInt(P, SOURCE_GROUP, name, value);
+	}
+	if ((text = h5outReadAttrString(in, "provenance/segments", "table")) != NULL) {
+		snprintf(name, sizeof name, "%ssegments_table", prefix);
+		provStr(P, SOURCE_GROUP, name, text);
+		free(text);
+	}
+	if (h5outReadAttrI32(in, "provenance/run", "exact", &value)) {
+		snprintf(name, sizeof name, "%sexact", prefix);
+		provInt(P, SOURCE_GROUP, name, value);
+	}
+	h5outCloseRead(in);
+}
+
+static const char *inputHash(const Prov *P, const char *role)
+{
+	int n;
+
+	for (n = 0; n < P->N; n++)
+		if (P->item[n].name != NULL && P->item[n].text != NULL && !strcmp(P->item[n].group, "provenance/input") && !strcmp(P->item[n].name, role)) return P->item[n].text;
+	return NULL;
+}
+
+static void restartSource(RHState *rh, Prov *P)
+{
+	const InputData *in = &rh->options->input;
+
+	if (!rh->options->toml) return;
+	restartSourceOf(rh, P, "", in->stateRestartFile, inputHash(P, "restart_state"));
+	if (strcmp(in->JgasRestartFile, in->stateRestartFile) != 0) restartSourceOf(rh, P, "jgas_", in->JgasRestartFile, inputHash(P, "restart_jgas"));
+	if (strcmp(in->ImuRestartFile, in->stateRestartFile) != 0) restartSourceOf(rh, P, "imu_", in->ImuRestartFile, inputHash(P, "restart_imu"));
+}
+/* ------- end ---------------------------- h5RestartSource -------- */
 
 /* ------- begin -------------------------- config ----------------- */
 
@@ -363,6 +471,7 @@ static Prov *provenance(RHState *rh)
 	provStr(P, "provenance", "grid_sha256", digest);
 
 	inputFiles(rh, P);
+	restartSource(rh, P);
 	buildInfo(P);
 	platformInfo(P);
 	runInfo(rh, P);
@@ -553,6 +662,54 @@ bool_t h5SegmentsCarry(RHState *rh, H5Out *file)
 	}
 	free(copy);
 	return P->Nseg >= count;
+}
+
+/* the group /provenance/restart_source of a checkpoint (Q-117): what this run did not make itself, because the restart file
+   is gone, is taken from the checkpoint; what it made (the file is there) is kept */
+void h5RestartSourceCarry(RHState *rh, H5Out *file)
+{
+	static const char *const prefix[] = {"", "jgas_", "imu_"};
+	Prov                    *P        = cachedProv(rh);
+	int                      k, a;
+
+	for (k = 0; k < 3; k++) {
+		char name[64];
+
+		snprintf(name, sizeof name, "%spath", prefix[k]);
+		if (provText(rh, SOURCE_GROUP, name) != NULL) continue;
+		for (a = -2; a < (int) (sizeof sourceAttr / sizeof *sourceAttr); a++) {
+			const char *what  = (a == -2) ? "path" : (a == -1) ? "sha256"
+															   : sourceAttr[a].name;
+			bool_t      isInt = (a >= 0) && sourceAttr[a].isInt;
+
+			snprintf(name, sizeof name, "%s%s", prefix[k], what);
+			if (isInt) {
+				int value;
+
+				if (h5outReadAttrI32(file, SOURCE_GROUP, name, &value)) {
+					provGroup(P, SOURCE_GROUP);
+					provInt(P, SOURCE_GROUP, name, value);
+				}
+			} else {
+				char *text = h5outReadAttrString(file, SOURCE_GROUP, name);
+
+				if (text != NULL) {
+					provGroup(P, SOURCE_GROUP);
+					provStr(P, SOURCE_GROUP, name, text);
+					free(text);
+				}
+			}
+		}
+		snprintf(name, sizeof name, "%sidentity", prefix[k]);
+		{
+			char *text = h5outReadAttrString(file, SOURCE_GROUP, name);
+
+			if (text != NULL) {
+				provStr(P, SOURCE_GROUP, name, text);
+				free(text);
+			}
+		}
+	}
 }
 /* ------- end ---------------------------- segments ---------------- */
 
