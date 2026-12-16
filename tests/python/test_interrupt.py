@@ -12,6 +12,8 @@ usage: test_interrupt.py [--src DIR]    (child: --child)
     RH_STOP_NOW in C; B-144); after clear_stop() and init a solve works.
  3. A SIGINT during a solve (here at 20 ms, with the stop that the first press asks for) is a KeyboardInterrupt with
     `.info`, whatever the solve was doing.
+ 4. A SIGINT inside Thread.start() of the solve's worker thread, raised there on purpose, before and after the thread
+    is launched: a KeyboardInterrupt with `.info` (outcome STOPPED), and no rh-solve thread left running (B-146).
 
 Exit status 0 = pass, 77 = skipped."""
 import os
@@ -153,6 +155,42 @@ except KeyboardInterrupt as e:
 else:
     fails.append("a SIGINT during the solve was swallowed")
 timer.join()
+
+# 4. a SIGINT inside the worker thread's start(), before and after the launch (B-146)
+real_start = threading.Thread.start
+for when in ("before", "after"):
+    def start(self, when=when):
+        if self.name != "rh-solve":
+            return real_start(self)
+        if when == "before":
+            signal.raise_signal(signal.SIGINT)
+            real_start(self)
+        else:
+            real_start(self)
+            signal.raise_signal(signal.SIGINT)
+    s.init("cold")
+    threading.Thread.start = start
+    try:
+        info = s.solve(n_max_iter=100000, iter_limit=1e-300)
+    except KeyboardInterrupt as e:
+        einfo = getattr(e, "info", None)
+        if einfo is None:
+            fails.append(f"a SIGINT {when} the launch in start(): KeyboardInterrupt without .info")
+        elif einfo.outcome != rh.Outcome.STOPPED:
+            fails.append(f"a SIGINT {when} the launch in start(): outcome {einfo.outcome}")
+        print(f"a press {when} the launch in start(): KeyboardInterrupt, "
+              f"outcome {einfo.outcome.name if einfo else None}")
+    else:
+        fails.append(f"a SIGINT {when} the launch in start() was swallowed: {info}")
+    finally:
+        threading.Thread.start = real_start
+    left = [t for t in threading.enumerate() if t.name == "rh-solve"]
+    if left:
+        for t in left:  # give a stray solve its stop, so that the process can end
+            env.request_stop(now=True)
+            t.join()
+        fails.append(f"a SIGINT {when} the launch in start() left the solve thread running")
+    env.clear_stop()
 
 if fails:
     print("\n".join("FAIL: " + f for f in fails))
