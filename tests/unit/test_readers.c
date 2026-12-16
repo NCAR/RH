@@ -266,6 +266,30 @@ static void testAtomCounts(void)
 					"COMPOSIT, component with one value");
 }
 
+/* --- Bound-free and fixed transitions with a level that is not one of
+	   the atom's levels (B-143): buildAtom read E[j] and stage[j] there -- */
+
+static void testTransitionLevels(void)
+{
+	char        path[]     = "test_readers_XXXXXX";
+	int         nopen      = openFds();
+	const char *cases[][2] = {
+		{"H\n3 0 1 0\n" ATOM_LEVELS3 "5 0 1e-21 2 HYDROGENIC 91.0\n", "Continuum 0 of file"},
+		{"H\n3 0 1 0\n" ATOM_LEVELS3 "2 -1 1e-21 2 HYDROGENIC 91.0\n", "level 2 or -1 is not one of the 3 levels"},
+		{"H\n3 0 0 1\n" ATOM_LEVELS3 "3 0 1.0 5000.0 TRAD_ATMOSPHERIC\n", "Fixed transition 0 of file"},
+		{"H\n3 0 0 1\n" ATOM_LEVELS3 "2 -2 1.0 5000.0 TRAD_ATMOSPHERIC\n", "level 2 or -2 is not one of the 3 levels"},
+	};
+	ParsedAtom pa;
+	int        c;
+
+	for (c = 0; c < 4; c++) {
+		strcpy(path, "test_readers_XXXXXX");
+		writeFile(path, cases[c][0]);
+		expectError(parseAtomFile(rh, path, FALSE, &pa), RH_E_DATA, "readAtom", cases[c][1], nopen, cases[c][0]);
+		remove(path);
+	}
+}
+
 /* --- What freeAtom does not free (the free path is phase 4, Q-68):
 	   the populations file name of an active atom, and the empty arrays
 	   of lines and continua -- ------------------------------------ */
@@ -1279,6 +1303,7 @@ int main(void)
 	writeFile(zeroList, "0\n");
 	testParseAtom();
 	testAtomCounts();
+	testTransitionLevels();
 	testBuildAtom();
 	testLineOverlying();
 	testReadAtomicModels();
