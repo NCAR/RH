@@ -531,7 +531,7 @@ static void currentSegment(RHState *rh, H5Segment *g, const char *start, int fir
 {
 	memset(g, 0, sizeof *g);
 	g->first   = first;
-	g->last    = first - 1;
+	g->last    = (first > 0) ? first - 1 : 0; /* (a row begun at 0 does no iterations of its own: 0 and 0, docs/OUTPUT.md) */
 	g->threads = rh->run.Nthreads;
 	snprintf(g->build, sizeof g->build, "%s, %s, %s", (RH_GIT_DESCRIBE)[0] != '\0' ? RH_GIT_DESCRIBE : RH_VERSION, RH_BUILD_COMPILER, RH_BUILD_TYPE);
 	cpuModel(g->cpu, sizeof g->cpu);

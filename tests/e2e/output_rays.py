@@ -229,6 +229,12 @@ def check_case(case):
             continue
         ck.check(same(d, f, plain, f), f"{case}: {f} is that of the run without rays")
     check_rays_h5(case, d, dirs, names, ref)
+    # the ray file has the row of the main run (Q-113): fresh, from iteration 1 to the last one, exact
+    n, rows, exact = h5cmp.segments(os.path.join(d, "rays.h5"))
+    nr, rowr, exr = h5cmp.segments(os.path.join(d, "result.h5"))
+    ck.check(n == 1 and len(rows) == 1 and rows[0][-1] == "fresh" and rows[0][0] == "1" and int(rows[0][1]) > 1 and exact == 1,
+             f"{case}: rays.h5 has the main run's segment: fresh, from iteration 1 to the last, exact = 1", str((n, rows, exact)))
+    ck.check(rows == rowr and (n, exact) == (nr, exr), f"{case}: the segments of rays.h5 are those of result.h5", str((rows, rowr)))
     st = open(os.path.join(d, "stats.toml")).read()
     m = re.search(r'label = "Ray"\nlevel = \d+\ncount = (\d+)', st)
     ck.check(m is not None and int(m.group(1)) == len(dirs),
@@ -321,6 +327,9 @@ def ray_mode_case(plain, rh, case):
         f.write(text)
     r = execute(rh, rd, ["run.toml"])
     ck.check(r.ran, f"{case}: ray mode with [[output.rays]] ran", f"(status {r.returncode})\n{r.tail(15)}")
+    n, rows, exact = h5cmp.segments(os.path.join(rd, "rayfile", "rays.h5"))
+    ck.check(n == 1 and len(rows) == 1 and rows[0][-1] == "fresh" and rows[0][:2] == ["0", "0"] and exact == 1,
+             f"{case}: ray mode: rays.h5 has one fresh segment with iterations 0 and 0, exact = 1", str((n, rows, exact)))
     for i, mu in enumerate(dirs):
         refd = ref_run(case, plain, rh, f"{case}m", mu)
         rname = spectra(refd)[0]

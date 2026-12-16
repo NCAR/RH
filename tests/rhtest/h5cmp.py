@@ -77,3 +77,14 @@ def diff_group(a, ga, b, gb, root=True):
         if not same:
             problems.append("%s differs" % k)
     return problems
+
+
+def segments(path):
+    """The segments of the run (Q-113) of an HDF5 output: (count, rows, exact), rows being the tab-separated fields of each
+    line of /provenance/segments@table after the header line (first_iteration, last_iteration, threads, ..., start)."""
+    import h5py
+    with h5py.File(path, "r") as f:
+        text = f["provenance/segments"].attrs["table"].decode()
+        exact = int(f["provenance/run"].attrs["exact"])
+        n = int(f["provenance/segments"].attrs["count"])
+    return n, [line.split("\t") for line in text.strip().split("\n")[1:]], exact
