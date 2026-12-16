@@ -19,6 +19,7 @@ one column, (1, 2), that fails. The snake of the 12 columns is that of columns_t
     bytes), another atom list, a background key, a line key (which changes the wavelength grid), the selection in x, the snapshot, the precision, a changed
     solver.iter_limit (which changes the derived background.scattering.iter_limit), a file without the records of a
     re-run, no file at all; a message for warm_start, which a re-run ignores;
+ (Q-113: the segments of the run are checked in a, d and e, and for a file without the table)
  d. keys that may differ are accepted: solver.n_max_iter and run.threads (in a, e), and a re-run with nothing to
     re-run says so and changes nothing;
  e. a re-run with 3 solvers equals a re-run with 1, bit for bit.
@@ -41,6 +42,7 @@ except ImportError:
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.dirname(HERE))
 
+from rhtest import h5cmp
 from rhtest.check import Checker
 from rhtest.run import EXIT_FATAL, EXIT_NOT_CONVERGED, EXIT_OK, execute, execute_streaming, fresh_dir
 from rhtest.workdir import WorkDir
@@ -212,6 +214,9 @@ for c in lim:
     break
 shutil.copy2(os.path.join(dA, "columns.h5"), work.join("first_low.h5"))     # for e
 pub_before = digest(os.path.join(dA, "columns.h5"))
+n, rows, exact = h5cmp.segments(os.path.join(dA, "columns.h5"))
+ck.check(n == 1 and len(rows) == 1 and rows[0][-1] == "fresh" and rows[0][:2] == ["0", "0"] and exact == 1,
+         "first run: /provenance/segments has one fresh row with iterations 0 and 0, exact = 1 (Q-113)", str((n, rows, exact)))
 
 r = run(dA, toml(columns="rerun = true", nmax=FULL))
 path = os.path.join(dA, "columns.h5")
@@ -227,6 +232,9 @@ bad = differs(ref, after, redo)
 ck.check(not bad, "re-run: the %d re-run columns equal the fresh run of the whole cube (cold, full limit) in I and every record but seconds and pass" % len(redo), str(bad))
 ck.check(after["status"][BAD] == 3 and bool(np.all(np.isnan(after["I"][BAD]))), "re-run: the failing column (1, 2) is still failed, its I is NaN", "")
 ck.check(after["reruns"] == 1 and after["complete"] == 1, "re-run: reruns = 1, complete = 1", "")
+n, rows, exact = h5cmp.segments(path)
+ck.check(n == 2 and [x[-1] for x in rows] == ["fresh", "rerun"] and all(x[:2] == ["0", "0"] for x in rows) and exact == 1,
+         "re-run that solves something: the table is rewritten, fresh and rerun rows (0 and 0), exact = 1", str((n, rows, exact)))
 ck.check(all(after["pass"][c] == (0 if c in okc else 1) for c in SNAKE), "re-run: pass is 0 for the converged columns and 1 for the re-run ones",
          str([int(after["pass"][c]) for c in SNAKE]))
 ck.check(all(int(after["previous"][c]) == -1 for c in SNAKE), "re-run: previous is -1 (cold starts)", "")
@@ -237,6 +245,8 @@ dAA = work.join("runs", "first_low")
 r2 = run(dA, toml(columns="rerun = true", nmax=FULL))
 ck.check(r2.returncode == EXIT_NOT_CONVERGED, "second re-run (only the failed column is left): exit status 1", f"(status {r2.returncode})\n{r2.tail(8)}")
 after2 = read(path)
+n2, rows2, exact2 = h5cmp.segments(path)
+ck.check(n2 == 3 and [x[-1] for x in rows2] == ["fresh", "rerun", "rerun"] and exact2 == 1, "second re-run: a third row, rerun", str((n2, rows2, exact2)))
 ck.check(after2["reruns"] == 2 and int(after2["pass"][BAD]) == 2 and all(int(after2["pass"][c]) == int(after["pass"][c]) for c in SNAKE if c != BAD),
          "second re-run: reruns = 2, only the failed column has pass 2", str([int(after2["pass"][c]) for c in SNAKE]))
 ck.check(not differs(after, after2, [c for c in SNAKE if c != BAD], skip=("pass",)) and same(after["seconds"][okc[0]], after2["seconds"][okc[0]]),
@@ -252,6 +262,19 @@ a3 = read(os.path.join(d3, "columns.h5"))
 bad = differs(after, a3, SNAKE, skip=("seconds",))
 ck.check(not bad, "re-run: T = 3 equals T = 1 bit for bit (I, pass and every record but seconds)", str(bad))
 ck.check(a3["reruns"] == 1, "re-run T = 3: reruns = 1", "")
+n, rows, exact = h5cmp.segments(os.path.join(d3, "columns.h5"))
+ck.check(n == 2 and [x[-1] for x in rows] == ["fresh", "rerun"] and [x[2] for x in rows] == ["1", "3"] and exact == 0,
+         "re-run T = 3 of a T = 1 file: the segments have the thread counts 1 and 3, exact = 0", str((n, rows, exact)))
+
+# a file from before the table (no /provenance/segments): the re-run adds a synthetic fresh row first
+dP = setup("rerun_pretable", cube)
+shutil.copy2(work.join("first_low.h5"), os.path.join(dP, "columns.h5"))
+with h5py.File(os.path.join(dP, "columns.h5"), "r+") as f:
+    del f["provenance/segments"]
+r = run(dP, toml(columns="rerun = true", nmax=FULL))
+n, rows, exact = h5cmp.segments(os.path.join(dP, "columns.h5"))
+ck.check(r.returncode == EXIT_NOT_CONVERGED and n == 2 and [x[-1] for x in rows] == ["fresh", "rerun"] and all(x[:2] == ["0", "0"] for x in rows) and exact == 1,
+         "re-run of a file without /provenance/segments: a fresh row is added first, then rerun", f"(status {r.returncode}) {(n, rows, exact)}\n{r.tail(8)}")
 
 # warm_start is ignored, with a message
 dw = setup("rerun_warm", cube)
@@ -321,6 +344,8 @@ ck.check(r.returncode == EXIT_OK, "all-converged file: the first run converges e
 r = run(dN, toml(columns="rerun = true"))
 ck.check(r.returncode == EXIT_OK and "nothing to re-run" in r.stdout and digest(os.path.join(dN, "columns.h5")) == ok_before and not os.path.exists(os.path.join(dN, "columns.h5.tmp")),
          "nothing to re-run: says so, the file is byte for byte the same, no .tmp", f"(status {r.returncode})\n{r.tail(8)}")
+n, rows, exact = h5cmp.segments(os.path.join(dN, "columns.h5"))
+ck.check(n == 1 and [x[-1] for x in rows] == ["fresh"] and exact == 1, "nothing to re-run: the table is that of the first run (one fresh row)", str((n, rows, exact)))
 
 # --- c. refusals --------------------------------------------------------------------------------------------------
 
