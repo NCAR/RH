@@ -226,3 +226,24 @@ rh_status rhPublishH5(RHState *rh, H5Pending *p)
 	return status;
 }
 /* ------- end ---------------------------- H5Pending -------------- */
+/* --- The HDF5 files of a run, as rh writes them after the solve: result.h5, state.h5 and diagnostics.h5, those that
+	   the output options of the run ask for, renamed together once all are complete; none is left when one fails
+	   (Q-122: a program that is a client of the library, e.g. the test drivers of src/geometry/plane1d, writes its
+	   output with this) -- --------------------------------------------- */
+
+rh_status rhWriteOutputsH5(RHState *rh)
+{
+	H5Pending pending;
+	rh_status status = RH_OK;
+
+	memset(&pending, 0, sizeof pending);
+	if (rh->options->input.resultFile[0] != '\0') status = rhWriteResultH5(rh, &pending);
+	if (status == RH_OK && rh->options->input.stateFile[0] != '\0') status = rhWriteStateH5(rh, &pending);
+	if (status == RH_OK) status = rhWriteDiagnosticsH5(rh, &pending);
+	if (status == RH_OK)
+		status = rhPublishH5(rh, &pending);
+	else
+		rhDiscardH5(&pending);
+	return status;
+}
+

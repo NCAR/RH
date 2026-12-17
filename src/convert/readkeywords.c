@@ -11,6 +11,7 @@
 	   --------------------------                      ----------RH-- */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "rh.h"
@@ -85,6 +86,14 @@ static rh_status readInputKeywords(RHState *rh)
 	int        length;
 	char       keyword[MAX_KEYWORD_LENGTH], value[MAX_VALUE_LENGTH],
 		line[MAX_LINE_SIZE];
+
+	/* --- Test-only, until Q-123 makes rh refuse keyword files: with RH_REFUSE_KEYWORD set in the
+		   environment this is a fatal error, so that ctest proves that no test needs rh to read a
+		   keyword file (Q-122). rh-convert removes the variable from its environment at start -- ---- */
+
+	if (getenv("RH_REFUSE_KEYWORD") != NULL && getenv("RH_REFUSE_KEYWORD")[0] != '\0')
+		return Fail(rh, RH_E_INPUT, routineName, "RH_REFUSE_KEYWORD is set: %s is a keyword file, which rh does not read in the tests (Q-122)",
+					rh->commandline.keyword_input);
 
 	rhLegacyInstallHooks(rh);
 	optionsInit(rh);

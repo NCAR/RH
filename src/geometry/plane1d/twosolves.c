@@ -170,7 +170,6 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "setatmos.h"
 #include "atmosinput.h"
 #include "options.h"
-#include "legacyrestart.h"
 
 /* --- Two instances, for the mode fresh --          -------------- */
 
@@ -571,15 +570,11 @@ static void solveAndWrite(RHState *rh, int run, enum RHInitMode initMode)
 	/* --- rhf1d from initSolution to the end: the solve, the final
 		   formal solution(s) and every output file, in rhf1d's order -- */
 
-	int            nact;
-	Atom          *atom;
-	Molecule      *molecule;
 	RHSolveParams  solve = {.NmaxIter = rh->options->input.NmaxIter, .iterLimit = rh->options->input.iterLimit};
 	RHSynthRequest synth = {.stokes_full = TRUE};
 
 	fprintf(stderr, "twosolves: run %d: solve\n", run);
 	if (initMode == RH_INIT_COLD) {
-		if (run > 1) ExitOnError(rh, rhRereadPopsRestart(rh)); /* run 1 rewrote the files of the ACTIVE atoms */
 		ExitOnError(rh, rhReadRestart(rh));
 		omitRestart(rh);
 		ExitOnError(rh, rhReadRadrateRestart(rh));
@@ -599,29 +594,7 @@ static void solveAndWrite(RHState *rh, int run, enum RHInitMode initMode)
 				outcome[info->outcome], (int) info->converged, info->niter, info->lastChange, info->seconds);
 	}
 	ExitOnError(rh, rhSynthesize(rh, &synth));
-	if (writersWanted()) {
-		ExitOnError(rh, writeInput(rh));
-		ExitOnError(rh, writeAtmos(rh));
-		ExitOnError(rh, rhWriteGeometry(rh));
-		ExitOnError(rh, writeSpectrum(rh));
-		ExitOnError(rh, writeJ(rh));
-		ExitOnError(rh, jgasWrite(rh));
-		ExitOnError(rh, rhWriteFlux(rh, FLUX_DOT_OUT));
-
-		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
-			atom = rh->model->activeatoms[nact];
-			ExitOnError(rh, writeAtom(rh, atom));
-			ExitOnError(rh, writePopulations(rh, atom));
-			ExitOnError(rh, writeRadRate(rh, atom));
-			ExitOnError(rh, writeCollisionRate(rh, atom));
-			ExitOnError(rh, writeDamping(rh, atom));
-		}
-		for (nact = 0; nact < rh->model->Nactivemol; nact++) {
-			molecule = rh->model->activemols[nact];
-			ExitOnError(rh, writeMolPops(rh, molecule));
-		}
-		ExitOnError(rh, writeOpacity(rh));
-	}
+	if (writersWanted()) ExitOnError(rh, rhWriteOutputsH5(rh)); /* result.h5, state.h5, diagnostics.h5, as rh writes them (Q-122) */
 	printWork(rh);
 	rhReadOnlyReport(rh, "solved");
 }
@@ -635,8 +608,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
 	SetFPEtraps(rh);
-	ExitOnError(rh, readInput(rh));
-	if (rh->commandline.showkeywords) exit(EXIT_SUCCESS);
+	ExitOnError(rh, readInputToml(rh)); /* -i run.toml (Q-122: the drivers read TOML) */
 	rh->solver->radiation.updateJ = TRUE;
 	if (getenv("RH_TWO_SOLVES_STORE") != NULL && !strcmp(getenv("RH_TWO_SOLVES_STORE"), "memory")) {
 		rh->options->input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
@@ -678,7 +650,7 @@ static void linesRun(RHState *rh, int argc, char *argv[])
 
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
 	SetFPEtraps(rh);
-	ExitOnError(rh, readInput(rh));
+	ExitOnError(rh, readInputToml(rh));
 	rh->solver->radiation.updateJ = TRUE;
 	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, rhAttachStores(rh));
@@ -722,7 +694,6 @@ static void sharedRun(RHState *rh, int run)
 		   from the options are set (optionsApplyState) -- ------------- */
 
 	state_c = rhStateCreateOn(rh->model);
-	rhLegacyInstallHooks(state_c); /* it restarts from the files of the keyword run, as state_a does (Q-120) */
 	state_c->atmos->grid      = &grid_c;
 	state_c->solver->geometry = &geometry_c;
 	ExitOnError(state_c, rhSelectGeometry(state_c, &gp));

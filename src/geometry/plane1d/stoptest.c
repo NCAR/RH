@@ -4,8 +4,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- rhf1d up to the end of Iterate, with a poll function of its own
-	   in place of the file STOP_RH, chosen by the environment variable
+/* --- rh up to the end of Iterate, with a poll function of its own
+	   in place of the file named by run.stop_file, chosen by the environment variable
 	   RH_STOP_TEST:
 
 		 boundary:K  stop at the K-th iteration boundary
@@ -23,10 +23,12 @@
 		 unset       no stop.
 
 	   It prints what Iterate returned and how often each point was
-	   polled, then writes the populations of the active atoms
-	   (pops.*.out) and the spectrum (spectrum.out, J.dat) as Iterate
-	   left them, without a final formal solution. Exit status 0 when
-	   Iterate returned RH_OK or RH_E_STOPPED. --      -------------- */
+	   polled, then writes the HDF5 files (result.h5, state.h5: the
+	   populations of the active atoms, J and the spectrum as Iterate
+	   left them, without a final formal solution; rhWriteOutputsH5).
+	   Exit status 0 when Iterate returned RH_OK or RH_E_STOPPED. The
+	   run is that of the TOML configuration named by -i (Q-122:
+	   run.toml; the driver no longer reads keyword files). --  -------------- */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -97,7 +99,6 @@ static rh_stop_request testPoll(void *data, rh_stop_point where)
 int main(int argc, char *argv[])
 {
 	bool_t      analyze, equilibria_only;
-	int         nact;
 	const char *spec = getenv("RH_STOP_TEST");
 	char        mode[16];
 	rh_status   status;
@@ -123,7 +124,7 @@ int main(int argc, char *argv[])
 	gp->link_geometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	SetFPEtraps(rh);
-	ExitOnError(rh, readInput(rh));
+	ExitOnError(rh, readInputToml(rh)); /* -i run.toml (Q-122: the drivers read TOML) */
 	rh->solver->radiation.updateJ = TRUE;
 
 	ExitOnError(rh, rhReadData(rh));
@@ -176,11 +177,7 @@ int main(int argc, char *argv[])
 		ExitOnError(rh, status);
 	fflush(stdout);
 
-	for (nact = 0; nact < rh->model->Nactiveatom; nact++)
-		ExitOnError(rh, writePopulations(rh, rh->model->activeatoms[nact]));
-	ExitOnError(rh, writeSpectrum(rh));
-	ExitOnError(rh, writeJ(rh));
-	ExitOnError(rh, jgasWrite(rh));
+	ExitOnError(rh, rhWriteOutputsH5(rh));
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
 	atmosReaderClose(&reader);

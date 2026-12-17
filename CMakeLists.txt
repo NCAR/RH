@@ -689,14 +689,19 @@ if(Python3_Interpreter_FOUND)
   # RH_CHECK_TOML_LEGACY=1: a TOML run also makes the legacy cross-checks of
   # optionsFinish (optionsCheckLegacy) and fails on any message of them: the
   # TOML reader is cross-checked against them (Q-119).
+  # RH_REFUSE_KEYWORD=1 (Q-122): reading a keyword file is a fatal error of rh and of the test drivers, so that the
+  # suite proves that it no longer needs it; rh-convert, which the tests that convert keyword files run, ignores it.
+  # Temporary: Q-123 makes rh refuse keyword files and the variable goes. The unit tests of the keyword reader
+  # (test_config, test_longlines) do not set it: they test what rh-convert reads.
+  # SKIP_RETURN_CODE 77: the tests read the HDF5 outputs (rhtest.h5out), which needs numpy and h5py.
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
   function(rh_add_e2e name script)
     add_test(NAME e2e_${name}
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/e2e/${script}.py
                      ${ARGN} --src ${PROJECT_SOURCE_DIR})
     set_tests_properties(e2e_${name} PROPERTIES
-      LABELS e2e TIMEOUT 900
-      ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp;RH_H5_CHECK=1;RH_CHECK_TOML_LEGACY=1")
+      LABELS e2e TIMEOUT 900 SKIP_RETURN_CODE 77
+      ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp;RH_H5_CHECK=1;RH_CHECK_TOML_LEGACY=1;RH_REFUSE_KEYWORD=1")
   endfunction()
   rh_add_e2e(stokes_1d stokes_1d --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(columns columns --rh $<TARGET_FILE:rh_main>)

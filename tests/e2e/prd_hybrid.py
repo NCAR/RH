@@ -42,10 +42,10 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest.check import Checker, maxrel, same_file
+from rhtest import h5out
+from rhtest.check import Checker, maxrel
 from rhtest.cli import parse
 from rhtest.keywords import H6_CAII
-from rhtest.output import read_doubles
 from rhtest.run import execute, prepare
 from rhtest.workdir import WorkDir
 
@@ -73,8 +73,8 @@ def run(name, prog, angles, mode, extra=(), iters=3):
                  ("SOLVE_NE", "NONE")] + list(extra), H6_CAII)
     # Three iterations (or one) do not converge: exit status 1 is expected
     execute(program, d).require(bad_text="ERROR")
-    J = read_doubles(os.path.join(d, "J.dat"))
-    Jgas = read_doubles(os.path.join(d, "Jgas.dat")) if mode == "PRD_ANGLE_APPROX" else None
+    J = h5out.J(d)
+    Jgas = h5out.Jgas(d) if mode == "PRD_ANGLE_APPROX" else None
     return d, J, Jgas
 
 
@@ -123,7 +123,7 @@ for label, J, Jgas in (("table", J_tab, Jgas_tab), ("PRDH_LIMIT_MEM", J_mem, Jga
     ok = len(rest) > 0 and len(J) == Nspect * Nspace and err <= TOL_JGAS
     ck.check(ok, f"1d moving, {label}: Jgas vs J at the {len(rest)} depths at rest",
              f"{err:.2e} (tol {TOL_JGAS:g}), worst at wavelength, depth {where} of {Nspect}")
-same = J_tab == J_mem and Jgas_tab == Jgas_mem and same_file(d_tab, d_mem, "pops.CA.out")
+same = J_tab == J_mem and Jgas_tab == Jgas_mem and h5out.same_outputs(d_tab, d_mem, ["pops.CA.out"])
 ck.check(same, "1d moving: PRDH_LIMIT_MEM run equals the table run to the bit",
          f"(J {maxrel(J_tab, J_mem):.2e}, Jgas {maxrel(Jgas_tab, Jgas_mem):.2e})")
 
