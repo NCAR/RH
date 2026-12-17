@@ -657,6 +657,9 @@ if(Python3_Interpreter_FOUND)
   # Every e2e test goes through this function: label, timeout, and TMPDIR in
   # the build tree. The scripts keep their runs in a temporary directory,
   # removed when the test passes, and /tmp can be a small filesystem.
+  # RH_CHECK_TOML_LEGACY=1: a TOML run also makes the legacy cross-checks of
+  # optionsFinish (optionsCheckLegacy) and fails on any message of them: the
+  # TOML reader is cross-checked against them (Q-119).
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
   function(rh_add_e2e name script)
     add_test(NAME e2e_${name}
@@ -664,7 +667,7 @@ if(Python3_Interpreter_FOUND)
                      ${ARGN} --src ${PROJECT_SOURCE_DIR})
     set_tests_properties(e2e_${name} PROPERTIES
       LABELS e2e TIMEOUT 900
-      ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp;RH_H5_CHECK=1")
+      ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp;RH_H5_CHECK=1;RH_CHECK_TOML_LEGACY=1")
   endfunction()
   rh_add_e2e(stokes_1d stokes_1d --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(columns columns --rh $<TARGET_FILE:rh_main>)

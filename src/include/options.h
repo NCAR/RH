@@ -23,7 +23,11 @@
 	   and marked in options.synthesised
    optionsFind: the table entry of a keyword, NULL if there is none
    optionsFinish: required keywords, the setters, defaults that depend
-	   on others, checks and unit conversions
+	   on others and unit conversions (every run), and for a keyword file
+	   the checks of the keywords against each other (optionsCheckLegacy,
+	   in options.c; the TOML reader makes them itself, so a TOML run
+	   skips them unless RH_CHECK_TOML_LEGACY=1, when a message of them is
+	   an error)
    optionsShow: the table to stderr (--show-keywords)
    optionsCopy: dst is a deep copy of src (the table, the lists, the strings the
 	   entries own, the rays); dst is empty or an object optionsFree can free
