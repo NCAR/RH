@@ -503,6 +503,7 @@ class BaselineCallKey(unittest.TestCase):
             f.write("x")
         suite = run_tests.Suite.__new__(run_tests.Suite)
         suite.work, suite.rundir = os.path.join(tmp.name, "w"), os.path.join(tmp.name, "w", "r1")
+        suite.baseline_converted = False
 
         class P(str):
             prefix = ()
@@ -520,6 +521,70 @@ class BaselineCallKey(unittest.TestCase):
         self.assertNotEqual(key("--mode=ray"), key())
         # a path under the run directory is the same call in another work directory
         self.assertEqual(key("-i", suite.rundir + "/x"), key("-i", suite.rundir + "/x", rundir=suite.rundir))
+
+
+    def test_converter_is_in_the_key_of_a_converted_baseline(self):
+        """Q-121: with --baseline-converted the hash of the candidate's converter and its arguments are in the key"""
+        sys.path.insert(0, os.path.join(TESTS))
+        import run_tests
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        prog, conv = os.path.join(tmp.name, "rh"), os.path.join(tmp.name, "cand", "rh-convert")
+        os.makedirs(os.path.dirname(conv))
+        for path, text in ((prog, "x"), (conv, "converter v1")):
+            with open(path, "w") as f:
+                f.write(text)
+        os.chmod(conv, 0o755)
+        suite = run_tests.Suite.__new__(run_tests.Suite)
+        suite.work, suite.rundir = os.path.join(tmp.name, "w"), os.path.join(tmp.name, "w", "r1")
+        suite.cand_bin = os.path.dirname(conv)
+        suite.program = lambda *a, **k: prog
+        suite.baseline_converted = False
+        plain = suite.call_key("b", "1d")
+        suite.baseline_converted = True
+        k1 = suite.call_key("b", "1d")
+        self.assertNotEqual(plain, k1)
+        self.assertEqual(k1, suite.call_key("b", "1d"))
+        self.assertNotEqual(k1, suite.call_key("b", "2d"))        # (--geometry=plane_2d)
+        self.assertNotEqual(k1, suite.call_key("b", "1d", ray=True))
+        with open(conv, "w") as f:
+            f.write("converter v2")
+        self.assertNotEqual(k1, suite.call_key("b", "1d"))      # a changed converter: another key
+
+
+class Converters(Files):
+    """tree.converter_kind / converter_argv / reads_toml (Q-121): rh-convert, else rh --convert, else none"""
+
+    def script(self, d, name, text):
+        p = os.path.join(d, name)
+        with open(p, "w") as f:
+            f.write("#!/bin/sh\n" + text)
+        os.chmod(p, 0o755)
+        return p
+
+    def test_detection(self):
+        d = lambda n: os.path.join(self.tmp.name, n)       # noqa: E731
+        for n in ("none", "convert", "rh_convert", "old_rh"):
+            os.mkdir(d(n))
+        self.script(d("none"), "rhf1d", "")                   # an old tree: no rh at all
+        self.script(d("convert"), "rh", "echo 'Usage: rh\n -i FILE  a TOML configuration\n --convert  write TOML'\n")
+        self.script(d("rh_convert"), "rh", "echo 'TOML --convert'\n")
+        self.script(d("rh_convert"), "rh-convert", "")
+        self.script(d("old_rh"), "rh", "echo 'Usage: rh keywords only'\n")
+        self.assertEqual(tree.converter_kind(d("none")), "none")
+        self.assertEqual(tree.converter_kind(d("convert")), "rh --convert")
+        self.assertEqual(tree.converter_kind(d("rh_convert")), "rh-convert")        # preferred
+        self.assertEqual(tree.converter_kind(d("old_rh")), "none")
+        self.assertFalse(tree.reads_toml(d("none")))
+        self.assertTrue(tree.reads_toml(d("convert")))
+        self.assertFalse(tree.reads_toml(d("old_rh")))
+        self.assertIsNone(tree.converter_argv(d("none"), "1d"))
+        self.assertEqual(tree.converter_argv(d("rh_convert"), "2d", "ray", "s.h5"),
+                         [d("rh_convert") + "/rh-convert", "--geometry=plane_2d", "--mode=ray", "--to-state=s.h5"])
+        self.assertEqual(tree.converter_argv(d("convert"), "1d"),
+                         [d("convert") + "/rh", "--geometry=plane_1d", "--convert"])
+        self.assertEqual(tree.converter_argv(d("convert"), "3d", "ray"),
+                         [d("convert") + "/rh", "--geometry=plane_3d", "--mode=ray", "--convert"])
 
 
 class ScratchFiles(Files):

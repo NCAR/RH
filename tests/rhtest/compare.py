@@ -486,13 +486,14 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
     h5b, h5c = any(k.endswith(".h5") for k in fb), any(k.endswith(".h5") for k in fc)
     cross = h5b != h5c
     for r in required:
-        # across formats the HDF5 side holds the spectrum in result.h5 (a TOML run writes no XDR file, Q-100)
-        if cross and r == "spectrum.out" and (r in fb or r in fc) and ("result.h5" in fb or "result.h5" in fc):
-            continue
-        if r not in fb or r not in fc:
+        # the spectrum of an HDF5 run is in result.h5 (a TOML run writes no spectrum.out, Q-100): the
+        # required spectrum.out is there on a side that has either (HDF5 against HDF5, Q-121, too)
+        def has(f):
+            return r in f or (r == "spectrum.out" and "result.h5" in f)
+        if not (has(fb) and has(fc)):
             lines.append("required file %s is not among the files compared on both sides "
                          "(baseline: %s, candidate: %s)" % (
-                             r, "yes" if r in fb else "no", "yes" if r in fc else "no"))
+                             r, "yes" if has(fb) else "no", "yes" if has(fc) else "no"))
     same = diff = missing = tolerated = 0
     covered, nvalue, note = set(), 0, ""
     if by_value or h5b or h5c:
@@ -594,3 +595,31 @@ def compare_ray_h5(xdr_files, h5path, tol=1e-9, exact=False):
             return 1, "%s: no matching group in rays.h5 (best %s)" % (os.path.basename(f), best)
         worst = max(worst, best)
     return 0, "match rays.h5 (%.1e)" % worst
+
+
+def compare_h5_files(a, b, tol=1e-9, exact=False):
+    """(status, message): two HDF5 outputs (rays.h5 of a ray run, Q-121: both sides write one) whose
+    datasets (all but /provenance) agree: exact, or each within tol of its own peak."""
+    import numpy as np
+    from . import h5cmp
+    if exact:
+        problems = h5cmp.diff(a, b)
+        return (1, "; ".join(problems[:3])) if problems else (0, "identical values")
+    import h5py
+    with h5py.File(a, "r") as fa, h5py.File(b, "r") as fb:
+        da, db = h5cmp._datasets(fa, ("provenance",)), h5cmp._datasets(fb, ("provenance",))
+    worst = 0.0
+    for k in sorted(set(da) ^ set(db)):
+        return 1, "%s only in %s" % (k, "the first file" if k in da else "the second file")
+    for k in sorted(da):
+        x, y = np.asarray(da[k]), np.asarray(db[k])
+        if x.shape != y.shape:
+            return 1, "%s: shapes %s and %s" % (k, x.shape, y.shape)
+        if x.dtype.kind not in "fc":
+            if not np.array_equal(x, y):
+                return 1, "%s: the values differ" % k
+            continue
+        peak = float(np.nanmax(np.abs(x))) if x.size else 0.0
+        r = float(np.nanmax(np.abs(x - y))) / (peak or 1.0) if x.size else 0.0
+        worst = max(worst, r)
+    return (0, "match (%.1e)" % worst) if worst <= tol else (1, "differ (%.1e > %g)" % (worst, tol))

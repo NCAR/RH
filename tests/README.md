@@ -205,7 +205,25 @@ document its own converter writes: the candidate program is run with
 `keyword.input`. With `--exact-all` that is "each regression case from
 converted TOML, byte-identical to the same case from `keyword.input`"; both
 files are excluded from the comparison, and a conversion that fails fails the
-case. It takes as long as the suite and is not part of CI.
+case. It takes as long as the suite and is not part of CI. The converter is the one
+of the candidate's build directory: `rh-convert` (Q-120) if it is there, else
+`rh --convert`; no converter, or a candidate that is not `rh`, is refused.
+
+`--baseline-converted` (Q-121, implies `--via-toml`) converts the baseline's
+inputs as well, with the **candidate's** converter, and runs the baseline on the
+TOML (`-i converted.toml`, in ray mode `converted_ray.toml`): both sides write
+HDF5, and `compare_dirs` compares HDF5 with HDF5 (`result.h5` counts as the
+required spectrum). Use it for a base that reads TOML (a build of chrysalis or
+later); a baseline that cannot (upstream, the old programs, a build from before
+Q-72) is refused with the reason, and without the flag it keeps running the
+keyword files directly, as before, until the keyword front end is refused
+(Q-123). With `--reuse-baseline` the key of a saved baseline call has the sha256
+of the converter binary and its arguments in it, so a changed converter runs the
+baseline again (for `rh --convert` that is the candidate's `rh`, so every change of
+the candidate does). The `non_ice` case, whose generating run needs an XDR
+`molecules.out` for a keyword side, takes the perturbed `state.h5` for both
+sides. Self-test: a build of the same tree as baseline and candidate passes
+`--exact-all --via-toml --baseline-converted` as it passes `--exact-all`.
 
 The log, `keyword.input` and timing of the runs behind every failure (both
 sides of a comparison, in subdirectories named like the run directories; for
