@@ -1,0 +1,147 @@
+/* ------- file: -------------------------- build.c -----------------
+
+	   The per-geometry setup that rh and rh-convert --to-state share
+	   (Q-120, library rh_program_build; build.h). The sequence is the one
+	   that run.c (rhRunProgram) had for the model and the atmosphere,
+	   moved here so that it exists once (Q-86 order, see run.c).
+
+	   --------------------------                      ----------RH-- */
+
+#include <stdlib.h>
+
+#include "rh.h"
+#include "atom.h"
+#include "atmos.h"
+#include "spectrum.h"
+#include "background.h"
+#include "error.h"
+#include "program.h"
+#include "inputs.h"
+#include "state.h"
+#include "store.h"
+#include "geometryprogram.h"
+#include "species.h"
+#include "setatmos.h"
+#include "atmosread.h"
+#include "atmosinput.h"
+#include "modelbuild.h"
+#include "build.h"
+
+/* ------- begin -------------------------- rhProgramStateMake.c ---- */
+
+RHState *rhProgramStateMake(enum Topology topology, const CommandLine *cl, const GeometryProgram **gp,
+							rh_status *status)
+{
+	RHState *rh = rhStateCreate(topology, NULL, NULL);
+
+	rhIoWriteInstallHooks(rh);
+	rh->commandline = *cl;
+	*status         = rhSelectGeometry(rh, gp);
+	if (*status != RH_OK) return rh;
+
+	/* --- The Grid and the Geometry of the geometry, zeroed as the
+		   statics were --                               -------------- */
+
+	rh->atmos->grid      = (struct Grid *) calloc(1, (*gp)->grid_size);
+	rh->solver->geometry = (struct Geometry *) calloc(1, (*gp)->geometry_size);
+	if (rh->atmos->grid == NULL || rh->solver->geometry == NULL)
+		Error(rh, ERROR_LEVEL_2, "rhProgramMain", "No memory for the grid and the geometry");
+	(*gp)->link_geometry(rh);
+	return rh;
+}
+/* ------- end ---------------------------- rhProgramStateMake.c ---- */
+
+/* ------- begin -------------------------- rhFreeProgramState.c --- */
+
+/* --- Everything of a state made like rhProgramStateMake's freed, as a client of
+	   the library would (Q-68): the geometry, the grid, the run, and
+	   the memory the program made for the geometry and the grid. Not the
+	   tables of the process (freeTables: the Jgas buffer of the thread),
+	   which another state may still use -- --------------------------- */
+
+void rhFreeProgramState(RHState *rh, const GeometryProgram *gp)
+{
+	if (rh->solver->geometry != NULL) gp->free_geometry(rh, rh->solver->geometry);
+	if (rh->atmos->grid != NULL) gp->free_grid(rh);
+	freeRun(rh);
+	free(rh->solver->geometry);
+	free(rh->atmos->grid);
+	rh->solver->geometry = NULL;
+	rh->atmos->grid      = NULL;
+}
+/* ------- end ---------------------------- rhFreeProgramState.c --- */
+
+/* ------- begin -------------------------- rhProgramReadData.c ----- */
+
+rh_status rhProgramReadData(RHState *rh)
+{
+	RH_TRY(rhReadData(rh));
+	return rhAttachStores(rh); /* the file store of the background, if it is the file (Q-75 b) */
+}
+/* ------- end ---------------------------- rhProgramReadData.c ----- */
+
+/* ------- begin -------------------------- rhProgramBuild.c -------- */
+
+/* --- rhReadStatePopsRestart as a hook of rhSetAtmos (user is not used) -- */
+
+static rh_status readStatePopsHook(RHState *rh, void *user)
+{
+	(void) user;
+	return rhReadStatePopsRestart(rh);
+}
+
+rh_status rhProgramBuild(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, RHAtmosInput *input,
+						 const RHBuildParams *params)
+{
+	bool_t oneD = (gp->topology == ONE_D_PLANE);
+
+	RH_TRY(rhAttachAnalysisWriter(rh)); /* metals.out and molecules.out of Background (Q-78 a) */
+
+	rh->solver->radiation.updateJ = TRUE;
+
+	/* --- The order of the four steps (Q-86). A 1-D atmosphere is parsed
+		   first, and the model is built with the grid flags of the
+		   parsed atmosphere, before the atmosphere is set (rhSetAtmos:
+		   the built atmosphere, the arrays of the species, the boundary,
+		   the background, the depth scales, the profiles). 2-D and 3-D,
+		   whose readers are not converted, still read and build the
+		   atmosphere (rhReadAtmosphere) before the model, and
+		   rhSetAtmos does the rest -- ---------------------------- */
+
+	stageTimer(rh, 1, STAGE_START, NULL);
+	RH_TRY(rhModelBuildBegin(rh)); /* the rays and the abundances */
+	if (oneD) {
+		RH_TRY(rhParseAtmosInput(rh, ctx, input)); /* the file and the field, in the units of the file */
+		rhSetModelGridFlags(rh, input);            /* the model is built for this atmosphere */
+	} else {
+		RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
+		if (rh->atmos->Stokes) gp->Bproject(rh);
+		if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver->geometry));
+	}
+
+	RH_TRY(rhReadPopsRestart(rh)); /* the files of OLD_POPULATIONS, read here, not by the core (Q-77) */
+	RH_TRY(rhModelBuildEnd(rh));   /* the atomic and molecular models, SortLambda, the lines of the background */
+	rhReadOnlyReport(rh, "built");
+	if (params->afterModel != NULL) RH_TRY(params->afterModel(rh, gp, params->user));
+
+	if (oneD) RH_TRY(rhParseBoundaryInput(rh, input)); /* the irradiation at the top: it needs Nspect and Nrays */
+
+	{
+		/* --- A TOML run's populations from state.h5, checked against the
+			   levels of the model and the atmosphere (Q-100), are read by the
+			   core's hook once the atmosphere is built, before the arrays of the
+			   species consume them.
+
+			   rh --restart: the checkpoint holds the whole state and supersedes restart.* (Q-113): the files of the restart
+			   are not read -- --------------------------------------------------------------------- */
+
+		RHSetAtmosParams sp = {.analyze = (params->mode == RUN_MODE_RUN || params->mode == RUN_MODE_TOSTATE), .beforeArrays = params->fromCheckpoint ? NULL : readStatePopsHook, .afterBuild = parseNonIceHook};
+
+		RH_TRY(oneD ? rhSetAtmos(rh, input, &sp) : rhSetAtmosReader(rh, gp, ctx, &sp));
+	}
+	if (params->afterSetAtmos != NULL) RH_TRY(params->afterSetAtmos(rh, params->user));
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhProgramBuild.c -------- */
+
+/* ------- end ---------------------------- build.c ----------------- */

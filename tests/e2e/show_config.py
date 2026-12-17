@@ -14,8 +14,8 @@ For the twins of tests/rhtest/tomlcases.py (1-D and 2-D):
     document (tomllib, where the interpreter has it, Python 3.11 or later).
  4. Only the lines of set keys, with the [species] table, make a document
     that prints the same configuration again.
- 5. --show-config together with --show-keywords is accepted, and the
-    keyword table is printed only without --show-config.
+ (The check that --show-config together with --show-keywords prints the configuration, and the keyword table alone, moved with
+ --show-keywords to rh-convert, Q-120: tests/e2e/convert_program.py.)
 
 Python 3 standard library only. Exit status 0 = pass.
 """
@@ -108,15 +108,6 @@ for case in ("1d", "2d"):
     ck.check(r.returncode == 0 and values(r.stdout) == values(text),
              f"{case}: the set lines print the same configuration again",
              f"(status {r.returncode}) {r.stderr[-600:]}")
-
-    # 5: --show-keywords with --show-config
-    r = show(PROGRAM[case], out["toml_dir"], "run.toml", "--show-keywords")
-    ck.check(r.returncode == 0 and r.stdout == text, f"{case}: --show-keywords adds nothing")
-    d = out["legacy_dir"]
-    r = subprocess.run(cli.argv(PROGRAM[case], "-i", "keyword.input", "--show-keywords"), cwd=d,
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
-    ck.check(r.returncode == 0 and "ATMOS_FILE" in r.stdout + r.stderr and "[run]" not in r.stdout,
-             f"{case}: --show-keywords alone prints the keyword table")
 
 # The store of the background (Q-75): a TOML file with store = "file" shows it set; a keyword file
 # derived (it has the file store only); a TOML file without it the default, memory, without the

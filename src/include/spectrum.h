@@ -180,7 +180,7 @@ RH_NODISCARD rh_status initJgasLocks(RHState *rh);
 RH_NODISCARD rh_status jgasWorkReserve(RHState *rh, int Nthreads); /* slots for the threads of a sweep */
 void                   freeJgasWork(RHState *rh);
 void                   freeJgasLocks(RHState *rh);
-RH_NODISCARD rh_status readJgas(RHState *rh, const char *file, double **Jgas); /* rh_io */
+RH_NODISCARD rh_status readJgas(RHState *rh, const char *file, double **Jgas); /* rh_convert (legacyrestart.c) */
 
 RH_NODISCARD rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);
 RH_NODISCARD rh_status writeImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I);

@@ -233,27 +233,27 @@ endif()
 # rh_io (Q-71, phase 5; split in Q-87 c): the file side of the library, which
 # librh.a is to have none of. It calls the core; the core never calls it. Two
 # libraries (and rh_io, an interface that links both, which every program takes):
-#  - rh_io_read: what reads the input of a run: the keyword file (readInput over
-#    the options object of model/options.c), the list files it names (Q-72), the
-#    TOML configuration (readtoml.c, the table of keys tomlkeys.c), --show-config
-#    and --convert (they write TOML documents; readInput calls them), the input
-#    tables, the model files, the species, the atmosphere and its field and
-#    boundary files, the ray input. No HDF5, no output file: librh.so is built
-#    from it (below).
+#  - rh_io_read: what reads the input of a run: the TOML configuration
+#    (readInputToml, readtoml.c, the table of keys tomlkeys.c, over the options
+#    object of model/options.c), --show-config and the writer of TOML documents
+#    (tomlwrite.c), the input tables, the model files, the species, the atmosphere
+#    and its field and boundary files, the direction of a ray. No HDF5, no output
+#    file: librh.so is built from it (below). The keyword file (readInput, the list
+#    files it names, ray.input) and --convert are in rh_convert (Q-120, below).
 #  - rh_io_write: the output files (XDR, HDF5), the stores on files (scratch,
 #    PRD, Imu, Jgas) and the readers of an earlier run's files that attach to
 #    them (restart, populations, state). Calls the core and rh_io_read.
 # (The I/O sources of the core, rh_io_srcs, move here in the next steps; the XDR
 # writers moved in Q-78 a.)
-set(rh_io_read_srcs readkeywords readlists readtoml showconfig tomlkeys tomlwrite
-  convert readray readtables readmodelfiles datapaths readspecies atmosio readlines
+set(rh_io_read_srcs readinput readtoml showconfig tomlkeys tomlwrite
+  readray readtables readmodelfiles datapaths readspecies atmosio readlines
   legacynames filehash)
 set(rh_io_write_srcs filestore scratchfile prdfilestore imufilestore jgasfile
   popsrestart restartfiles brs_xdr outputpath writeatmos_xdr writeatom_xdr
   writecoll_xdr writedamp_xdr writeinput_xdr writemetal_xdr writemolec_xdr
   writeopac_xdr writespect_xdr writej writestats writepops_xdr writeradrate_xdr
   writeanalysis h5out h5provenance h5result h5snapshot h5state h5diag h5rays h5in
-  staterestart h5cube h5columns tostate tostateresult tostateray)
+  staterestart h5cube h5columns)
 foreach(part read write)
   set(sources)
   foreach(name ${rh_io_${part}_srcs})
@@ -357,9 +357,34 @@ add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c ${RH_SRC}/prog
 target_include_directories(rh_program_atmos PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
 target_link_libraries(rh_program_atmos PUBLIC rh_io)
 
+# rh_program_build (Q-120): the per-geometry setup that rh and rh-convert --to-state share
+# (src/program/build.c): the state of a program for a geometry, and the build of the model
+# and the atmosphere of a run (rhProgramBuild), with hooks for what a mode adds.
+add_library(rh_program_build STATIC ${RH_SRC}/program/build.c)
+target_include_directories(rh_program_build PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
+target_link_libraries(rh_program_build PUBLIC rh_geometry rh_io rh_program_atmos)
+
+# rh_convert (Q-116, Q-120): the keyword front end that rh-convert is, in src/convert: the
+# keyword file reader (readInput over the options of the core, the list files, ray.input), its
+# conversion to a TOML document with the read-back check (convert.c), the names the keyword
+# front end sets, the readers of the restart files of a keyword run (called by hook from
+# rh_io_write), and --to-state (the files of an old run to state.h5, result.h5 and the ray
+# files). rh still links it, as it still reads a keyword file (with a deprecation message); a
+# program that reads TOML only does not need it.
+set(rh_convert_srcs readkeywords readlists readrayinput convert legacynames legacyrestart
+  tostate tostateresult tostateray tostaterun)
+set(sources)
+foreach(name ${rh_convert_srcs})
+  list(APPEND sources ${RH_SRC}/convert/${name}.c)
+endforeach()
+add_library(rh_convert STATIC ${sources})
+target_include_directories(rh_convert PUBLIC ${RH_SRC}/convert)
+target_link_libraries(rh_convert PUBLIC rh_program_build rh_io rh_io_geometry rh_geometry)
+target_link_libraries(rh_convert PRIVATE rh_hdf5)
+
 add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/checkpoint.c ${RH_SRC}/program/columns.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c ${RH_SRC}/program/outputrays.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
-target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_fpetraps)
+target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_program_build rh_convert rh_fpetraps)
 
 # rh_api (Q-87 b): the public C API, include/rh/rh.h, over the core, the readers
 # and writers of rh_io and the 1-D geometry (the shared library, rh_shared, has the readers only). The geometries
@@ -526,6 +551,9 @@ endfunction()
 
 # The one program, build/rh (the target is rh_main: rh is the library)
 rh_program(rh_main rh CLI GEOMETRY MAIN ${RH_SRC}/program/rh.c)
+# rh-convert (Q-120): the keyword file to TOML, and --to-state (src/convert)
+rh_program(rh_convert_main rh-convert CLI GEOMETRY ${RH_SRC}/convert/main.c)
+target_link_libraries(rh_convert_main PRIVATE rh_convert)
 # The test driver of the ray state (Q-80 a, tests/e2e/ray_state.py): rh with rays
 # from the state of the run after it
 rh_program(rh_raystatetest raystatetest CLI NOINSTALL GEOMETRY MAIN ${RH_SRC}/program/raystatetest.c)
@@ -736,6 +764,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(toml_equivalence toml_equivalence --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(show_config show_config --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(convert convert --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(convert_program convert_program --rh $<TARGET_FILE:rh_main> --rhconvert $<TARGET_FILE:rh_convert_main>)
   # rh --convert --to-state: the restart files of a keyword run to state.h5 (Q-107)
   rh_add_e2e(convert_to_state convert_to_state --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(convert_to_result convert_to_result --rh $<TARGET_FILE:rh_main>)

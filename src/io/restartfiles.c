@@ -5,6 +5,9 @@
 	   mean intensity, STARTING_J = OLD_J), Imu.dat into a memory store
 	   (angle-dependent PRD), radrate.XX.out (the radiative rates of
 	   the active atoms with PRD lines), and Jgas.dat (jgasfile.c). The
+	   readers of the files of a keyword run (J.dat, J20.out, radrate.XX.out,
+	   Jgas.dat) are in src/convert/legacyrestart.c (rh_convert, Q-120),
+	   called by hook (species.h, RHReadHooks); a TOML run reads state.h5. The
 	   core adopts or copies what is attached to the state and opens
 	   no file (initSolution, initScatter); the writers stay with the
 	   core until Q-78.
@@ -31,46 +34,14 @@
 #include "inputs.h"
 #include "store.h"
 #include "species.h"
-#include "xdr.h"
 #include "state.h"
-#include "outputpath.h"
 #include "imufilestore.h"
 
 /* ------- begin -------------------------- readJRestart.c ---------- */
 
-static void closeFds(int *fd_J, int *fd_J20)
-{
-	if (*fd_J >= 0) close(*fd_J);
-	if (*fd_J20 >= 0) close(*fd_J20);
-	*fd_J = *fd_J20 = -1;
-}
-
-static rh_status readRecords(RHState *rh, int fd, double **J)
-{
-	/* --- Nspect records of Nspace doubles, as writeJlambda wrote them -- */
-
-	size_t recordsize = (size_t) rh->atmos->Nspace * sizeof(double);
-	off_t  offset;
-	int    nspect;
-
-	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
-		offset = (off_t) (recordsize * nspect);
-		if (preadFull(fd, J[nspect], recordsize, offset) != recordsize)
-			return Fail(rh, RH_E_DATA, "rhReadRestart", "Error reading file: offset = %lld, recordsize = %zu (%s)",
-						(long long) offset, recordsize, RH_STRERROR(errno));
-	}
-	return RH_OK;
-}
-
 static rh_status readJRestart(RHState *rh)
 {
 	const char routineName[] = "rhReadRestart";
-
-	int         fd_J = -1, fd_J20 = -1, oflag_J, oflag_J20;
-	const char *permission_J, *permission_J20;
-	char        pathJ[OUTPUT_PATH_LENGTH], pathJ20[OUTPUT_PATH_LENGTH], writtenJ20[OUTPUT_PATH_LENGTH];
-	bool_t      writesJ;
-	rh_status   status = RH_OK;
 
 	releaseJRestart(rh);                  /* what a lent J (Q-80 a) only lets go of */
 	rh->solver->radiation.J_lent = FALSE; /* the matrices attached below are this state's own */
@@ -82,60 +53,9 @@ static rh_status readJRestart(RHState *rh)
 			return Fail(rh, RH_E_INPUT, routineName, "A restart (restart.j = true) needs the state file of the earlier run (restart.state_file)");
 		return rhReadStateJ(rh);
 	}
-	if (rh->options->input.JRestartFile[0] == '\0')
-		return Fail(rh, RH_E_INPUT, routineName,
-					"A restart (STARTING_J = OLD_J) needs the J file of the earlier run (restart.j_file)");
-
-	/* --- The permission initSolution opened the files with: read and
-		   write for a run that rewrites them, so that a file that
-		   could not be written fails at the start. A J file that the run
-		   does not write (not the J.dat the run writes) is only read; J20.out is read next to
-		   the restart J file (rhJ20Path), and that one is opened for
-		   writing only when it is the J20.out the run writes (next to
-		   the output J file), as for J -- ----------------------------- */
-
-	RH_TRY(rhJ20Path(rh, routineName, rh->options->input.JRestartFile, pathJ20, sizeof(pathJ20)));
-	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.JFile, pathJ, sizeof(pathJ)));
-	RH_TRY(rhJ20Path(rh, routineName, pathJ, writtenJ20, sizeof(writtenJ20)));
-	writesJ = rh->solver->radiation.updateJ && rh->options->input.JFile[0] != '\0' &&
-			  rh->commandline.mode != RUN_MODE_TOSTATE; /* (rh --convert --to-state writes no J file: the old run's are only read, Q-107) */
-	if (writesJ && !strcmp(rh->options->input.JRestartFile, pathJ)) {
-		permission_J = "r+";
-		oflag_J      = O_RDWR;
-	} else {
-		permission_J = "r";
-		oflag_J      = O_RDONLY;
-	}
-	if (writesJ && !strcmp(pathJ20, writtenJ20)) {
-		permission_J20 = "r+";
-		oflag_J20      = O_RDWR;
-	} else {
-		permission_J20 = "r";
-		oflag_J20      = O_RDONLY;
-	}
-	if ((fd_J = open(rh->options->input.JRestartFile, oflag_J)) == -1)
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s",
-					rh->options->input.JRestartFile, permission_J);
-	if (rh->options->input.backgr_pol && (fd_J20 = open(pathJ20, oflag_J20)) == -1) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to open input file %s with permission %s", pathJ20,
-					  permission_J20);
-		goto done;
-	}
-	RH_TRY_GOTO(status, done,
-				allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J_restart));
-	RH_TRY_GOTO(status, done, readRecords(rh, fd_J, rh->solver->radiation.J_restart));
-	if (rh->options->input.backgr_pol) {
-		RH_TRY_GOTO(status, done,
-					allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J20_restart));
-		RH_TRY_GOTO(status, done, readRecords(rh, fd_J20, rh->solver->radiation.J20_restart));
-	}
-done:
-	closeFds(&fd_J, &fd_J20);
-	if (status != RH_OK) {
-		freeMatrixClear(rh, (void ***) &rh->solver->radiation.J_restart);
-		freeMatrixClear(rh, (void ***) &rh->solver->radiation.J20_restart);
-	}
-	return status;
+	if (rh->readHooks.legacyJ == NULL)
+		return Fail(rh, RH_E_STATE, routineName, "The J files of a keyword run are read by the keyword reader (rh_convert)");
+	return rh->readHooks.legacyJ(rh);
 }
 /* ------- end ---------------------------- readJRestart.c ---------- */
 
@@ -301,72 +221,39 @@ rh_status rhReadRestart(RHState *rh)
 }
 /* ------- end ---------------------------- rhReadRestart.c --------- */
 
-/* ------- begin -------------------------- readRadrateFile.c ------- */
-
-rh_status readRadrateFile(RHState *rh, const char *file, size_t Nvalues, double **rates)
-{
-	/* --- The file xdr_radrate writes: Nvalues XDR doubles, no header,
-		   no check beyond a short read -- ------------------------ */
-
-	FILE  *fp;
-	XDR    xdrs;
-	bool_t ok;
-
-	*rates = NULL;
-	if ((fp = fopen(file, "r")) == NULL) return Fail(rh, RH_E_DATA, "readRadRate", "Unable to open input file %s", file);
-	xdrstdio_create(&xdrs, fp, XDR_DECODE);
-	*rates = (double *) mallocOrAbort((Nvalues > 0 ? Nvalues : 1) * sizeof(double));
-	ok     = TRUE;
-	for (size_t n = 0; n < Nvalues && ok; n += (size_t) rh->atmos->Nspace)
-		ok = xdr_vector(&xdrs, (char *) (*rates + n), rh->atmos->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
-	xdr_destroy(&xdrs);
-	fclose(fp);
-	if (!ok) {
-		free(*rates);
-		*rates = NULL;
-		return Fail(rh, RH_E_DATA, "readRadRate", "Unable to read from input file %s", file);
-	}
-	return RH_OK;
-}
-
 rh_status rhReadRadrateRestart(RHState *rh)
 {
 	/* --- The rates of each active atom that has them to restore
-		   (radrateRestartNeeded), from radrate.XX.out as the core named
-		   it. The next call replaces what an earlier one read -- ---- */
+		   (radrateRestartNeeded). A TOML run reads them from
+		   restart.state_file (rhReadStateRates); the files radrate.XX.out
+		   of a keyword run are read by the hook of rh->readHooks
+		   (src/convert/legacyrestart.c). The next call replaces what an
+		   earlier one read -- ------------------------------------------ */
 
-	char        ratesfile[15];
-	const char *file;
-	Atom       *atom;
-	int         n;
-	size_t      Nvalues;
+	Atom *atom;
+	int   n;
 
-	if (rh->options->toml && rh->options->input.stateRestartFile[0] != '\0') return rhReadStateRates(rh); /* state.h5 (Q-100) */
+	if (!rh->options->toml) {
+		if (rh->readHooks.legacyRadrate == NULL)
+			return Fail(rh, RH_E_STATE, "rhReadRadrateRestart",
+						"The radrate files of a keyword run are read by the keyword reader (rh_convert)");
+		return rh->readHooks.legacyRadrate(rh);
+	}
+	if (rh->options->input.stateRestartFile[0] != '\0') return rhReadStateRates(rh); /* state.h5 (Q-100) */
 	for (n = 0; n < rh->model->Natom; n++) {
 		atom = &rh->model->atoms[n];
 		free(atomState(rh, atom)->radrate_restart);
 		atomState(rh, atom)->radrate_restart = NULL;
 		if (!radrateRestartNeeded(rh, atom)) continue;
 
-		/* --- The legacy front end names radrate.XX.out. A TOML run
-			   (radrate_file is NULL for it) reads the rates from
-			   restart.state_file, in rhReadStateRates, above: only a TOML run
-			   without that key gets here, and an atom with PRD lines needs it -- */
+		/* --- A TOML run without restart.state_file has no rates to read:
+			   an atom with PRD lines needs them -- ------------------- */
 
-		file = (n < rh->options->atoms.count) ? rh->options->atoms.entry[n].radrate_file : NULL;
-		if (file == NULL && !rh->options->toml) {
-			sprintf(ratesfile, (atom->ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", atom->ID);
-			file = ratesfile;
-		}
-		if (file == NULL) {
-			if (atom->Nprd == 0) continue;
-			return Fail(rh, RH_E_INPUT, "rhReadRadrateRestart",
-						"A restart with active PRD lines needs the radiative rates of atom %s, which has PRD lines of"
-						" its own: name the state file of the earlier run in restart.state_file",
-						atom->ID);
-		}
-		Nvalues = 2 * ((size_t) atom->Nline + (size_t) atom->Ncont) * (size_t) rh->atmos->Nspace;
-		RH_TRY(readRadrateFile(rh, file, Nvalues, &atomState(rh, atom)->radrate_restart));
+		if (atom->Nprd == 0) continue;
+		return Fail(rh, RH_E_INPUT, "rhReadRadrateRestart",
+					"A restart with active PRD lines needs the radiative rates of atom %s, which has PRD lines of"
+					" its own: name the state file of the earlier run in restart.state_file",
+					atom->ID);
 	}
 	return RH_OK;
 }

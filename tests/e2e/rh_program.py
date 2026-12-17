@@ -515,7 +515,6 @@ ray_input_fails("2d mux out of range", "2d_mux", "1.0 0.5\n0\n", EXIT_FATAL, "Va
 ray_input_fails("2d inconsistent", "2d_sum", "0.9 0.9\n0\n", EXIT_FATAL, "mux^2 + muz^2 = 1.62")
 ray_input_fails("3d no upward component", "3d_up", "0.6 0.8\n0\n", EXIT_FATAL, "no upward component")
 ray_input_fails("3d muy out of range", "3d_muy", "0.1 1.0\n0\n", EXIT_FATAL, "Value of muy = 1.000000 does not lie in interval <-1.0, 1.0>")
-r = execute(a.rh, rd, args=("--geometry=plane_1d", "--mode=ray", "--show-keywords"), timeout=60, log=None)
-ck.check(r.returncode == 0, "ray: --show-keywords needs no ray.input to be right")
+# (rh-convert --show-keywords needs no ray.input either: tests/e2e/convert_program.py)
 
 ck.finish("rh_program", work)

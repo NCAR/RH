@@ -96,7 +96,7 @@ rh_unit_test(test_error test_error.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
 rh_unit_test(test_status test_status.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
 rh_unit_test(test_strerror test_strerror.c)
 rh_unit_test(test_config test_config.c)
-target_link_libraries(test_config PRIVATE rh_io)
+target_link_libraries(test_config PRIVATE rh_io rh_convert)
 rh_unit_test(test_options test_options.c ${PROJECT_SOURCE_DIR}/src/program/options.c
   ${PROJECT_SOURCE_DIR}/src/program/stop.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
 rh_unit_test(test_stop test_stop.c ${PROJECT_SOURCE_DIR}/src/program/stop.c
@@ -120,19 +120,19 @@ rh_unit_test(test_solveinfo test_solveinfo.c)
 # malloc to return NULL, as it does without sanitizers
 set_tests_properties(test_alloc PROPERTIES ENVIRONMENT "ASAN_OPTIONS=allocator_may_return_null=1")
 rh_unit_test(test_readers test_readers.c)
-target_link_libraries(test_readers PRIVATE rh_io)
+target_link_libraries(test_readers PRIVATE rh_io rh_convert)
 target_compile_definitions(test_readers PRIVATE
   RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 rh_unit_test(test_scanwidths test_scanwidths.c)
-target_link_libraries(test_scanwidths PRIVATE rh_io)
+target_link_libraries(test_scanwidths PRIVATE rh_io rh_convert)
 target_compile_definitions(test_scanwidths PRIVATE
   RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 rh_unit_test(test_longlines test_longlines.c)
-target_link_libraries(test_longlines PRIVATE rh_io)
+target_link_libraries(test_longlines PRIVATE rh_io rh_convert)
 rh_unit_test(test_xdrio test_xdrio.c)
 rh_unit_test(test_atmosio test_atmosio.c)
 target_link_libraries(test_atmosio PRIVATE rh_io)
-target_link_libraries(test_xdrio PRIVATE rh_io)
+target_link_libraries(test_xdrio PRIVATE rh_io rh_convert)
 
 # The error paths of the geometry code (Q-59), once per geometry
 rh_unit_test(test_geometry_errors_1d test_geometry_errors.c)

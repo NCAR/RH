@@ -51,6 +51,7 @@
 #include "constant.h"
 #include "error.h"
 #include "program.h"
+#include "build.h"
 #include "inputs.h"
 #include "options.h"
 #include "state.h"
