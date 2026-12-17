@@ -90,6 +90,51 @@ RHState *rhStateCreateOn(RHModel *model)
 }
 /* ------- end ---------------------------- rhStateCreateOn.c ------- */
 
+/* ------- begin -------------------------- rhStateCreateOnRays.c --- */
+
+RHState *rhStateCreateOnRays(RHModel *parent, int Nrays, const double *mux, const double *muy, const double *muz,
+							 const double *wmu)
+{
+	RHState *rh;
+	RHModel *clone;
+	size_t   n = (size_t) Nrays, k;
+
+	RH_ASSERT(NULL, parent != NULL && parent->options != NULL && parent->tables != NULL && Nrays > 0 && muz != NULL,
+			  "rhStateCreateOnRays", "no model, or one that was not made by a state, or no rays");
+
+	/* --- The shallow copy: everything is the parent's but the rays and
+		   the count; the parent's pointers are borrowed and the clone
+		   holds the references that keep them alive. A clone of a clone
+		   is a clone of the first parent: the one that owns -- ------- */
+
+	clone = (RHModel *) callocOrAbort(1, sizeof(RHModel));
+	memcpy((void *) clone, parent, sizeof(RHModel)); /* refs is atomic: the count is set below */
+	if (parent->parent != NULL) parent = parent->parent;
+	atomic_init(&clone->refs, 1);
+	clone->parent  = modelRetain(parent);
+	clone->options = optionsRetain(parent->options);
+	clone->tables  = tablesRetain(parent->tables);
+
+	clone->rays.Nrays = Nrays;
+	clone->rays.mux   = (double *) callocOrAbort(n, sizeof(double));
+	clone->rays.muy   = (double *) callocOrAbort(n, sizeof(double));
+	clone->rays.muz   = (double *) callocOrAbort(n, sizeof(double));
+	clone->rays.wmu   = (double *) callocOrAbort(n, sizeof(double));
+	for (k = 0; k < n; k++) {
+		clone->rays.mux[k] = (mux != NULL) ? mux[k] : 0.0;
+		clone->rays.muy[k] = (muy != NULL) ? muy[k] : 0.0;
+		clone->rays.muz[k] = muz[k];
+		clone->rays.wmu[k] = (wmu != NULL) ? wmu[k] : 1.0;
+	}
+
+	rh          = newState(NULL, NULL);
+	rh->model   = clone; /* the clone's one reference is the state's */
+	rh->options = optionsRetain(clone->options);
+	rh->tables  = tablesRetain(clone->tables);
+	return rh;
+}
+/* ------- end ---------------------------- rhStateCreateOnRays.c --- */
+
 /* ------- begin -------------------------- modelRetain.c ----------- */
 
 RHModel *modelRetain(RHModel *model)
@@ -117,7 +162,15 @@ void modelRelease(RHState *rh)
 	rh->model = NULL;
 	optionsRelease(m->options);
 	tablesRelease(rh, m->tables);
-	free(m);
+	{
+		RHModel *parent = m->parent; /* a ray clone (Q-118): its reference on the model it borrowed from */
+
+		free(m);
+		if (parent != NULL) {
+			rh->model = parent;
+			modelRelease(rh); /* the last holder frees the parent too, through this state */
+		}
+	}
 }
 /* ------- end ---------------------------- modelRetain.c ----------- */
 

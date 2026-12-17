@@ -106,7 +106,7 @@ static void freeState(int i)
 
 static void setAtmos(RHState *rh, int which)
 {
-	RHSetAtmosParams params = {.analyze = FALSE, .afterBuild = parseNonIce};
+	RHSetAtmosParams params = {.analyze = FALSE, .afterBuild = parseNonIceHook};
 
 	ExitOnError(rh, rhSetAtmos(rh, &input[which], &params));
 }

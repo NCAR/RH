@@ -195,6 +195,7 @@ RH_NODISCARD rh_status applyNonIce(RHState *rh);
 
 RH_NODISCARD rh_status rhReadSpecies(RHState *rh);
 RH_NODISCARD rh_status parseNonIce(RHState *rh);
+RH_NODISCARD rh_status parseNonIceHook(RHState *rh, void *user); /* parseNonIce as an RHSetAtmosParams hook */
 
 /* --- NON_ICE from a state.h5 (a TOML run, Q-100, staterestart.c): the bytes of molecules.out
 	   made from /molecules of the file (rhReadNonIceState, as rhReadSpecies reads the file), and

@@ -17,6 +17,7 @@
 #include "error.h"
 #include "inputs.h"
 #include "atmosio.h"
+#include "raystaterestart.h"
 
 /* --- fatal.c --                                      -------------- */
 
@@ -154,9 +155,6 @@ RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *g
 	   scale of a hydrostatic run), which a ray run from files makes anew.
 	   src NULL: RESTART_FILES -- --------------------------------------- */
 
-enum RestartKind { RESTART_FILES,
-				   RESTART_STATE };
-
 typedef struct RestartSource {
 	enum RestartKind kind;
 	const RHState   *from; /* RESTART_STATE: the main run's state, read, never changed (J and J20 are lent) */
@@ -198,12 +196,7 @@ RH_NODISCARD rh_status rhRayStateFromFiles(RHState *ray, const RHState *main, co
 RH_NODISCARD rh_status rhRunRayFiles(RHState *ray, const struct GeometryProgram *gp);
 
 /* The fills of a RESTART_STATE ray (runRayBody calls them where the
-   files are read otherwise) */
-
-RH_NODISCARD rh_status rhRestartAtmosphere(RHState *ray, const RHState *from, const struct GeometryProgram *gp);
-RH_NODISCARD rh_status rhRestartPops(RHState *ray, const RHState *from);
-RH_NODISCARD rh_status rhRestartJ(RHState *ray, const RHState *from);
-RH_NODISCARD rh_status rhRestartRates(RHState *ray, const RHState *from);
+   files are read otherwise) are the core's: raystaterestart.h (Q-118 a) */
 
 /* --- outputrays.c (Q-80 b): [[output.rays]] of a run. rhCheckRayNames (after
 	   the models are read, before the run's work) checks the file names of

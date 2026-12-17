@@ -83,7 +83,9 @@ void rhSetGridFlags(RHState *rh, bool_t moving, bool_t polarized);
 	   made (the populations of an earlier run that the program attaches
 	   to the solver, rhReadStatePopsRestart: what they are checked
 	   against is the atmosphere). afterBuild, if not NULL, is called
-	   right after the atmosphere is built, before its field angles (1-D
+	   right after the atmosphere is built, before the background is made
+	   and before its field angles (n_e and n_Htot that a hook sets are
+	   the background's; Q-118) (1-D
 	   only: a program's NON_ICE file decoded for the new atmosphere,
 	   parseNonIce; 2-D and 3-D read it with their atmosphere); a client
 	   without such a file passes NULL. analyze: the background writes its
@@ -98,11 +100,15 @@ void rhSetGridFlags(RHState *rh, bool_t moving, bool_t polarized);
 	   exists; a call without keepForWarm always releases it. keepForWarm
 	   is for 1-D (rhSetAtmos); rhSetAtmosFinish refuses it (RH_E_INPUT) -- */
 
+typedef rh_status (*RHSetAtmosHook)(RHState *rh, void *user);
+
 typedef struct RHSetAtmosParams {
-	bool_t analyze;
-	bool_t keepForWarm;
-	rh_status (*beforeArrays)(RHState *rh);
-	rh_status (*afterBuild)(RHState *rh);
+	bool_t         analyze;
+	bool_t         keepForWarm;
+	RHSetAtmosHook beforeArrays;
+	RHSetAtmosHook afterBuild;
+	void          *user; /* the second argument of both hooks (Q-118): what they reach besides the state, e.g. the
+							main state that a ray state is built from (rhRayAfterBuild, raystate.h) */
 } RHSetAtmosParams;
 
 /* --- rhSetAtmos: a 1-D atmosphere from its descriptor; in is not NULL -- */

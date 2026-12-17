@@ -87,6 +87,14 @@ void rhFinishStats(RHState *rh)
 }
 /* ------- end ---------------------------- rhFinishStats.c -------- */
 
+/* --- rhReadStatePopsRestart as a hook of rhSetAtmos (user is not used) -- */
+
+static rh_status readStatePopsHook(RHState *rh, void *user)
+{
+	(void) user;
+	return rhReadStatePopsRestart(rh);
+}
+
 /* ------- begin -------------------------- writeOutputs.c --------- */
 
 /* --- The output files of a run: a keyword file run writes the XDR files; a
@@ -227,7 +235,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		/* --- rh --restart: the checkpoint holds the whole state and supersedes restart.* (Q-113): the files of the restart
 			   are not read -- ------------------------------------------------------------------------- */
 
-		RHSetAtmosParams params = {.analyze = (mode == RUN_MODE_RUN || mode == RUN_MODE_TOSTATE), .beforeArrays = fromCheckpoint ? NULL : rhReadStatePopsRestart, .afterBuild = parseNonIce};
+		RHSetAtmosParams params = {.analyze = (mode == RUN_MODE_RUN || mode == RUN_MODE_TOSTATE), .beforeArrays = fromCheckpoint ? NULL : readStatePopsHook, .afterBuild = parseNonIceHook};
 
 		RH_TRY(oneD ? rhSetAtmos(rh, input, &params) : rhSetAtmosReader(rh, gp, ctx, &params));
 	}

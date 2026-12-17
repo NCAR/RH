@@ -1358,6 +1358,14 @@ rh_status parseNonIce(RHState *rh)
 	return parseNonIceBytes(rh, ps->nonIceFile.bytes, ps->nonIceFile.size, ps->nonIceFile.file.path,
 							rh->atmos->Nspace, &rh->solver->nonIce);
 }
+
+/* --- The same as the hook of RHSetAtmosParams (user is not used) -- */
+
+rh_status parseNonIceHook(RHState *rh, void *user)
+{
+	(void) user;
+	return parseNonIce(rh);
+}
 /* ------- end ---------------------------- parseNonIce.c ----------- */
 
 /* ------- begin -------------------------- rhReadSpecies.c --------- */

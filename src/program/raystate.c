@@ -40,6 +40,7 @@
 #include "atmosread.h"
 #include "outputpath.h"
 #include "options.h"
+#include "raystaterestart.h"
 
 /* The text of the populations file the entries of a ray state name:
    they are read from the main state, and a message that names the file
@@ -47,83 +48,40 @@
 
 #define POPS_FROM_STATE "(populations of the main run)"
 
-/* ------- begin -------------------------- copySpeciesList.c ------- */
+/* ------- begin -------------------------- copyOptions.c ----------- */
 
-static char *copyString(const char *s)
-{
-	char *c;
+/* --- The files a ray state's ACTIVE entries name. The fill takes the
+	   populations from the state's arrays (rhRestartPops names no file),
+	   but the readers of the species (readAtomicModels) want a name for an
+	   entry that starts from OLD_POPULATIONS -- ---------------------- */
 
-	if (s == NULL) return NULL;
-	c = (char *) mallocOrAbort(strlen(s) + 1);
-	strcpy(c, s);
-	return c;
-}
-
-static RHPopsRestart *copyPopsRestart(const RHPopsRestart *r)
-{
-	RHPopsRestart *c;
-	size_t         Npop;
-
-	if (r == NULL) return NULL;
-	c          = (RHPopsRestart *) callocOrAbort(1, sizeof(RHPopsRestart));
-	c->atmosID = copyString(r->atmosID);
-	c->Nlevel  = r->Nlevel;
-	c->Nspace  = r->Nspace;
-	if (r->n != NULL) {
-		Npop = (size_t) r->Nlevel * (size_t) r->Nspace;
-		c->n = (double *) mallocOrAbort(Npop * sizeof(double));
-		memcpy(c->n, r->n, Npop * sizeof(double));
-	}
-	return c;
-}
-
-/* --- The list of a ray state's own options (a copy of the main state's;
-	   the populations of an earlier run are not options but the solver's:
-	   rhRestartPops makes the ray's): for an ACTIVE entry what a restart
-	   needs (OLD_POPULATIONS from the state) -- --------------------- */
-
-static void patchSpeciesList(SpeciesList *list, bool_t fromState)
+static void nameFromState(SpeciesList *list)
 {
 	int n;
 
 	for (n = 0; n < list->count; n++) {
 		SpeciesEntry *t = &list->entry[n];
 
-		if (fromState && t->active) {
-			t->initial = OLD_POPULATIONS;
-			if (t->populations_file == NULL) t->populations_file = copyString(POPS_FROM_STATE);
+		if (t->active && t->populations_file == NULL) {
+			t->populations_file = (char *) mallocOrAbort(strlen(POPS_FROM_STATE) + 1);
+			strcpy(t->populations_file, POPS_FROM_STATE);
 		}
 	}
 }
-/* ------- end ---------------------------- copySpeciesList.c ------- */
 
-/* ------- begin -------------------------- copyOptions.c ----------- */
-
-/* --- The options of the ray state: a copy of those of main (optionsCopy:
-	   the table holds offsets, the lists and strings are copied), then
-	   the patches -- -------------------------------------------------- */
+/* --- The options of the ray state: the core's copy and patches
+	   (rhRayOptionsFrom), then the direction of the ray -- ---------- */
 
 static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptions *dir, enum RestartKind kind)
 {
-	const char   routineName[] = "rhRayStateFrom";
-	Options     *o             = ray->options;
-	const bool_t fromState     = (kind == RESTART_STATE);
-	int          n;
+	const char routineName[] = "rhRayStateFrom";
+	Options   *o             = ray->options;
 
-	if (mstate->options->kurucz.count > 0 && mstate->options->kurucz.file == NULL)
-		return Fail(ray, RH_E_STATE, routineName, "The main run has %d Kurucz line lists but no file names",
-					mstate->options->kurucz.count);
-	optionsCopy(o, mstate->options);
-
-	/* --- The rays of the main run are not those of a ray (Q-80 b); the
-		   ray of the main run is replaced below -- -------------------- */
-
-	for (n = 0; n < o->outputRays.count; n++) free(o->outputRays.entry[n].wave_index);
-	free(o->outputRays.entry);
-	o->outputRays.entry = NULL;
-	o->outputRays.count = 0;
-	patchSpeciesList(&o->atoms, fromState);
-	patchSpeciesList(&o->molecules, fromState);
+	RH_TRY(rhRayOptionsFrom(ray, mstate, kind));
+	if (kind == RESTART_STATE) {
+		nameFromState(&o->atoms);
+		nameFromState(&o->molecules);
+	}
 
 	/* --- The ray: the direction and the wavelengths of dir -- ------- */
 
@@ -141,26 +99,6 @@ static rh_status copyOptions(RHState *ray, const RHState *mstate, const RayOptio
 		memcpy(o->ray.wave_index, dir->wave_index, (size_t) dir->Nspect * sizeof(int));
 	}
 	o->ray.read = TRUE;
-
-	/* --- What a ray from a state is: not what the file of the main run
-		   says of restarts, stores and outputs. A ray of files (ray mode
-		   with [[output.rays]]) is what the configuration says -- --- */
-
-	InputData *in = &ray->options->input;
-
-	o->outputStats = FALSE; /* the main state writes the statistics */
-	if (!fromState) return RH_OK;
-
-	in->startJ           = OLD_J;
-	in->solve_ne         = NONE; /* n_e is the main run's (rhRestartAtmosphere) */
-	in->old_background   = FALSE;
-	in->background_store = BG_STORE_MEMORY;
-	in->prd_store        = PRD_STORE_MEMORY; /* a file store of the PRD weights has file-level state per line (S7) */
-	in->imu_store        = IMU_STORE_MEMORY;
-	in->JFile[0] = in->JRestartFile[0] = in->ImuRestartFile[0] = in->JgasRestartFile[0] = in->JgasFile[0] = '\0';
-	in->stateRestartFile[0]                                                                               = '\0';
-	in->outputBRS = in->outputMetals = in->outputMolecules = FALSE;
-	o->outputStats                                         = FALSE;
 	return RH_OK;
 }
 /* ------- end ---------------------------- copyOptions.c ----------- */
@@ -271,182 +209,5 @@ void rhRayStateFree(RHState *ray, const GeometryProgram *gp)
 	rhFreeProgramState(ray, gp); /* what a failed rhRayStateFrom did not make is NULL, and left alone */
 }
 /* ------- end ---------------------------- rhRayStateFree.c -------- */
-
-/* ------- begin -------------------------- rhRestartAtmosphere.c --- */
-
-rh_status rhRestartAtmosphere(RHState *ray, const RHState *from, const GeometryProgram *gp)
-{
-	const char routineName[] = "rhRestartAtmosphere";
-	size_t     Nspace        = (size_t) ray->atmos->Nspace;
-
-	if (from->atmos->Nspace != ray->atmos->Nspace || from->atmos->ne == NULL || from->atmos->nHtot == NULL ||
-		ray->atmos->ne == NULL || ray->atmos->nHtot == NULL)
-		return Fail(ray, RH_E_STATE, routineName,
-					"The atmosphere of the main run (%d points) does not fit that of the ray state (%d points)",
-					from->atmos->Nspace, ray->atmos->Nspace);
-	if (strcmp(ray->atmos->ID, from->atmos->ID) != 0)
-		return Fail(ray, RH_E_INPUT, routineName,
-					"The atmosphere of the ray state (ID \"%s\") is not that of the main run (ID \"%s\")",
-					ray->atmos->ID, from->atmos->ID);
-	memcpy(ray->atmos->ne, from->atmos->ne, Nspace * sizeof(double));
-	memcpy(ray->atmos->nHtot, from->atmos->nHtot, Nspace * sizeof(double));
-	if (from->model->hydrostatic && gp->adopt_depth_scale != NULL) RH_TRY(gp->adopt_depth_scale(ray, from));
-	return RH_OK;
-}
-/* ------- end ---------------------------- rhRestartAtmosphere.c --- */
-
-/* ------- begin -------------------------- rhRestartPops.c --------- */
-
-/* --- What rhReadPopsRestart makes of the files, from the state: the
-	   entries that start from OLD_POPULATIONS and have a file (the ACTIVE
-	   ones have one: copyOptions), ACTIVE atoms and molecules from the
-	   converged n of the main run (what pops.<ID>.out holds), a passive
-	   atom from the main entry's own, which was read -- ------------- */
-
-static RHPopsRestart *popsOf(const RHState *from, const double *n, int Nlevel)
-{
-	RHPopsRestart *r    = (RHPopsRestart *) callocOrAbort(1, sizeof(RHPopsRestart));
-	size_t         Npop = (size_t) Nlevel * (size_t) from->atmos->Nspace;
-
-	r->atmosID = copyString(from->atmos->ID);
-	r->Nlevel  = Nlevel;
-	r->Nspace  = from->atmos->Nspace;
-	r->n       = (double *) mallocOrAbort(Npop * sizeof(double));
-	memcpy(r->n, n, Npop * sizeof(double));
-	return r;
-}
-
-rh_status rhRestartPops(RHState *ray, const RHState *from)
-{
-	const char    routineName[] = "rhRestartPops";
-	int           n;
-	SpeciesEntry *entry;
-	RHState      *mstate = (RHState *) from; /* read only: the accessors take a non-const state */
-
-	rhMakeSpeciesRecords(ray);
-	for (n = 0; n < ray->options->atoms.count; n++) {
-		entry = &ray->options->atoms.entry[n];
-		freePopsRestart(ray->solver->species.atoms[n].pops_restart);
-		ray->solver->species.atoms[n].pops_restart = NULL;
-		if (entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
-		if (!entry->active && n == 0) continue;
-		if (entry->active) {
-			const Atom *atom = (n < mstate->model->Natom) ? &mstate->model->atoms[n] : NULL;
-
-			if (atom == NULL || !atom->active || atomState(mstate, atom)->n == NULL)
-				return Fail(ray, RH_E_STATE, routineName, "Atom %d of the ray state is ACTIVE, but not in the main run", n);
-			ray->solver->species.atoms[n].pops_restart = popsOf(from, atomState(mstate, atom)->n[0], atom->Nlevel);
-		} else if (n < mstate->solver->species.Natom)
-			ray->solver->species.atoms[n].pops_restart = copyPopsRestart(mstate->solver->species.atoms[n].pops_restart);
-	}
-	for (n = 0; n < ray->options->molecules.count; n++) {
-		entry = &ray->options->molecules.entry[n];
-		freePopsRestart(ray->solver->species.molecules[n].pops_restart);
-		ray->solver->species.molecules[n].pops_restart = NULL;
-		if (!entry->active || entry->initial != OLD_POPULATIONS || entry->populations_file == NULL) continue;
-		{
-			const Molecule *molecule = (n < mstate->model->Nmolecule) ? &mstate->model->molecules[n] : NULL;
-
-			if (molecule == NULL || !molecule->active || moleculeState(mstate, molecule)->nv == NULL)
-				return Fail(ray, RH_E_STATE, routineName, "Molecule %d of the ray state is ACTIVE, but not in the main run", n);
-			ray->solver->species.molecules[n].pops_restart = popsOf(from, moleculeState(mstate, molecule)->nv[0], molecule->Nv);
-		}
-	}
-	return RH_OK;
-}
-/* ------- end ---------------------------- rhRestartPops.c --------- */
-
-/* ------- begin -------------------------- rhRestartJ.c ------------ */
-
-/* --- J and J20 lent to the ray state (radiation.J_lent: nothing here
-	   frees them, the ray's formal solution does not write them,
-	   updateJ is FALSE), Jgas copied: initSolution copies Jgas_restart
-	   into the Jgas of the state and frees it. The Imu of full
-	   angle-dependent PRD is not taken from a state: N-78 -- --------- */
-
-rh_status rhRestartJ(RHState *ray, const RHState *from)
-{
-	const char       routineName[] = "rhRestartJ";
-	Radiation       *r             = &ray->solver->radiation;
-	const Radiation *f             = &from->solver->radiation;
-	size_t           Nvalues       = (size_t) ray->model->spectrum.Nspect * (size_t) ray->atmos->Nspace;
-
-	if (ray->model->NPRDactive > 0 && ray->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
-		return Fail(ray, RH_E_INPUT, routineName,
-					"A ray from the state of a main run with prd.angle_dependence = \"full\" and active PRD lines needs its"
-					" angle-dependent intensities, which are not taken from the state yet (N-78)");
-	if (from->model->spectrum.Nspect != ray->model->spectrum.Nspect || from->atmos->Nspace != ray->atmos->Nspace)
-		return Fail(ray, RH_E_STATE, routineName,
-					"The wavelength grid (%d) or the atmosphere (%d points) of the main run is not that of the ray state"
-					" (%d, %d)",
-					from->model->spectrum.Nspect, from->atmos->Nspace, ray->model->spectrum.Nspect, ray->atmos->Nspace);
-	if (f->J == NULL || (ray->options->input.backgr_pol && f->J20 == NULL))
-		return Fail(ray, RH_E_STATE, routineName, "The main run has no mean intensity (J, J20) to lend");
-
-	releaseJRestart(ray);
-	r->J_lent      = TRUE;
-	r->J_restart   = f->J;
-	r->J20_restart = (ray->options->input.backgr_pol) ? f->J20 : NULL;
-
-	freeMatrixClear(ray, (void ***) &r->Jgas_restart);
-	if (ray->model->NPRDactive > 0 && ray->options->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
-		if (f->Jgas == NULL) return Fail(ray, RH_E_STATE, routineName, "The main run has no Jgas to copy");
-		RH_TRY(allocMatrixDouble(ray, ray->model->spectrum.Nspect, ray->atmos->Nspace, &r->Jgas_restart));
-		memcpy(&r->Jgas_restart[0][0], &f->Jgas[0][0], Nvalues * sizeof(double));
-	}
-	return RH_OK;
-}
-/* ------- end ---------------------------- rhRestartJ.c ------------ */
-
-/* ------- begin -------------------------- rhRestartRates.c -------- */
-
-/* --- The rates rhReadRadrateRestart reads, copied from the main run in the
-	   layout of radrate.<ID>.out (per line, then per continuum, Rij and
-	   Rji), for the atoms radrateRestartNeeded names and that have PRD
-	   lines (restoreRadRate asks no rates of the others, and a ray's solve
-	   does not use them) -- --------------------------------------- */
-
-rh_status rhRestartRates(RHState *ray, const RHState *from)
-{
-	const char routineName[] = "rhRestartRates";
-	RHState   *mstate        = (RHState *) from; /* read only */
-	Atom      *atom;
-	size_t     Nspace = (size_t) ray->atmos->Nspace, Nvalues;
-	int        n, kr;
-	double    *to;
-
-	for (n = 0; n < ray->model->Natom; n++) {
-		atom = &ray->model->atoms[n];
-		free(atomState(ray, atom)->radrate_restart);
-		atomState(ray, atom)->radrate_restart = NULL;
-		if (!radrateRestartNeeded(ray, atom) || atom->Nprd == 0) continue;
-
-		{
-			const Atom *fa = (n < mstate->model->Natom) ? &mstate->model->atoms[n] : NULL;
-
-			if (fa == NULL || !fa->active || fa->Nline != atom->Nline || fa->Ncont != atom->Ncont ||
-				from->atmos->Nspace != ray->atmos->Nspace)
-				return Fail(ray, RH_E_STATE, routineName, "The rates of atom %s of the main run do not fit the ray state",
-							atom->ID);
-			Nvalues                               = 2 * ((size_t) atom->Nline + (size_t) atom->Ncont) * Nspace;
-			to                                    = (double *) mallocOrAbort(Nvalues * sizeof(double));
-			atomState(ray, atom)->radrate_restart = to;
-			for (kr = 0; kr < fa->Nline; kr++) {
-				memcpy(to, lineState(mstate, &fa->line[kr])->Rij, Nspace * sizeof(double));
-				to += Nspace;
-				memcpy(to, lineState(mstate, &fa->line[kr])->Rji, Nspace * sizeof(double));
-				to += Nspace;
-			}
-			for (kr = 0; kr < fa->Ncont; kr++) {
-				memcpy(to, continuumState(mstate, &fa->continuum[kr])->Rij, Nspace * sizeof(double));
-				to += Nspace;
-				memcpy(to, continuumState(mstate, &fa->continuum[kr])->Rji, Nspace * sizeof(double));
-				to += Nspace;
-			}
-		}
-	}
-	return RH_OK;
-}
-/* ------- end ---------------------------- rhRestartRates.c -------- */
 
 /* ------- end ---------------------------- raystate.c -------------- */

@@ -102,7 +102,7 @@ struct GeometryProgram;
 	   atmosphere is RHAtmos (Q-68, part 3), and the solver RHSolver
 	   (part 4) --                                    -------------- */
 
-typedef struct {
+typedef struct RHModel {
 	/* --- Shared and reference counted (Q-85 a4): the model is built
 		   once and read by any number of states, each holding one
 		   reference (rhStateCreate makes the first, rhStateCreateOn
@@ -115,6 +115,16 @@ typedef struct {
 	atomic_int refs;
 	Options   *options;
 	RHTables  *tables;
+
+	/* --- A ray clone (Q-118, rhStateCreateOnRays): NULL for a model of
+		   its own. A clone is a shallow copy of its parent with rays of
+		   its own: every pointer but rays.mux, muy, muz and wmu (and the
+		   counts) is the parent's, borrowed. The clone holds one reference
+		   on the parent (and on the options and tables the parent holds),
+		   freeModel frees the rays only, and modelRelease then drops the
+		   references -- ----------------------------------------------- */
+
+	struct RHModel *parent;
 
 	enum Topology topology; /* the rays depend on it */
 	Rays          rays;     /* initRays of the geometry */
@@ -389,9 +399,20 @@ void     rhStateDestroy(RHState *rh);
    holds (the model keeps the options it was built with): a state that
    changes its options (another atmosphere file for the next solve) does
    it on its copy, never on shared options.
-	   None of the counts is atomic -- --------------------------------- */
+	   The counts of the options, the tables and the model are atomic
+	   (Q-88).
+	   rhStateCreateOnRays (Q-118) makes a state on a clone of the model
+	   with a ray set of its own (Nrays directions, copied; wmu may be
+	   NULL for 1): the clone shares everything of the parent (references
+	   on the parent, the options and the tables) and owns only its Rays.
+	   The state holds the clone's one reference, so destroying the state
+	   frees the clone's rays and drops the references. Like rhStateCreateOn
+	   the caller sets the grid and geometry pointers and calls
+	   optionsApplyState; the geometry's rays are the clone's -- ----- */
 
 RHState *rhStateCreateOn(RHModel *model);
+RHState *rhStateCreateOnRays(RHModel *parent, int Nrays, const double *mux, const double *muy, const double *muz,
+							 const double *wmu);
 RHModel *modelRetain(RHModel *model);
 void     modelRelease(RHState *rh);
 void     rhStateUseTables(RHState *rh, RHTables *tables);
@@ -404,7 +425,7 @@ void     rhStateOwnOptions(RHState *rh);
 	   freeGrid of each geometry, in that order) -- */
 
 /* freeSolver frees what RHSolver owns, freeAtmosphere what RHAtmos
-   owns, freeModel what RHModel owns. The per-atom, per-molecule and
+   owns, freeModel what RHModel owns (a clone's rays only). The per-atom, per-molecule and
    per-element solver records (Q-66) and the arrays of the atoms for the
    atmosphere (the model's atoms refer to them) are the state's:
    solverSetup and atmosArrays make them (Q-85 a4), freeSolver frees

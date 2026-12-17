@@ -434,7 +434,7 @@ static rh_status setAtmosphereStatus(RHState *rh)
 		   rhf1d does after the models and the wavelengths: the atmosphere and
 		   what depends on it). Returns the status of rhSetAtmos -- ------- */
 
-	RHSetAtmosParams   params = {.analyze = TRUE, .keepForWarm = keepForWarm, .afterBuild = parseNonIce};
+	RHSetAtmosParams   params = {.analyze = TRUE, .keepForWarm = keepForWarm, .afterBuild = parseNonIceHook};
 	unsigned long long before, after;
 	rh_status          status;
 

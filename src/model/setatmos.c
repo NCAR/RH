@@ -157,7 +157,7 @@ static rh_status setAtmosTail(RHState *rh, const RHSetAtmosParams *params, RHBou
 {
 	const GeometryProgram *gp = rh->solver->gprog;
 
-	if (params != NULL && params->beforeArrays != NULL) RH_TRY(params->beforeArrays(rh));
+	if (params != NULL && params->beforeArrays != NULL) RH_TRY(params->beforeArrays(rh, params->user));
 	RH_TRY(solverSetup(rh)); /* the records of the species: made once, they depend on the model and the threads */
 	RH_TRY(atmosArrays(rh));
 	RH_TRY(boundary(rh, data));
@@ -201,7 +201,7 @@ static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSe
 		return status;
 	}
 	stageTimer(rh, 2, STAGE_POLL, "Read Atmosphere");
-	if (params != NULL && params->afterBuild != NULL && (status = params->afterBuild(rh)) != RH_OK) {
+	if (params != NULL && params->afterBuild != NULL && (status = params->afterBuild(rh, params->user)) != RH_OK) {
 		freeBoundaryData(rh, &bd);
 		return status;
 	}
