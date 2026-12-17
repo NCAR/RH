@@ -261,14 +261,17 @@ rh_status rh_solver_synthesize(rh_solver *s, const rh_synth_request *req, rh_spe
 		return apiFail(err, RH_E_STATE, where, "the last solve failed: the state is not one to take a spectrum of; rh_solver_init again");
 	if (m.n_mu > 0 && (status = apiSynthMuChecks(s, &m, err)) != RH_OK) return status; /* all the refusals, before anything changes */
 
-	/* --- The synthesis at the model's rays: always for n_mu = 0, and for a
-		   client's mu when none has run since the last solve, init, restore or
-		   set_atmos, or it was of another Stokes mode -- ------------- */
+	/* --- The synthesis at the model's rays, when none has run since the last
+		   solve, init, restore or set_atmos, or it was of another Stokes mode.
+		   Otherwise the one that ran stands: a synthesis iterates the
+		   background scattering again from the J it finds, so running it again
+		   would move the intensity at the level of iter_limit, and a repeated
+		   call would not give the same numbers (B-147) -- ------------ */
 
-	if (m.n_mu == 0 || !s->synthesized || s->synth_stokes != m.stokes_full) {
-		r.stokes_full = m.stokes_full;
-		if (m.n_mu > 0) s->synthesized = 0; /* J is rewritten; a failure leaves it so */
-		status = rhSynthesize(s->rh, &r);
+	if (!s->synthesized || s->synth_stokes != m.stokes_full) {
+		r.stokes_full  = m.stokes_full;
+		s->synthesized = 0; /* J is rewritten; a failure leaves it so */
+		status         = rhSynthesize(s->rh, &r);
 		if (status != RH_OK) return apiFromState(err, s->rh, status, where);
 		s->synthesized  = 1;
 		s->synth_stokes = m.stokes_full;

@@ -630,7 +630,7 @@ set(api_tests
   interleaved threads warm log_stop shared_solvers stop_shared inversion jgas_thread_exit
   ckpt_anderson ckpt_newton ckpt_fixed ckpt_errlimit ckpt_crd ckpt_t2 ckpt_t4 ckpt_ring ckpt_reject ckpt_dropped ckpt_relative ckpt_per_block ckpt_bg ckpt_bg_newton ckpt_now ckpt_refuse ckpt_corrupt ckpt_identity
   ckpt_compact_anderson ckpt_compact_newton ckpt_compact_fixed ckpt_compact_ne ckpt_compact_refuse
-  synthmu_nodes synthmu_nodes_hybrid synthmu_nodes_moving synthmu_many synthmu_lte synthmu_refuse synthmu_itop synthmu_stokes synthmu_threads synthmu_restore)
+  synthmu_nodes synthmu_nodes_hybrid synthmu_nodes_moving synthmu_many synthmu_lte synth_repeat synthmu_refuse synthmu_itop synthmu_stokes synthmu_threads synthmu_restore)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
 foreach(t ${api_tests})
   add_test(NAME api_${t} COMMAND api_test ${t} ${PROJECT_SOURCE_DIR}

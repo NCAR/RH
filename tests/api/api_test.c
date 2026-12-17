@@ -3333,6 +3333,48 @@ static void testSynthMuLte(void)
 	optCaInitial = "zero_radiation";
 }
 
+/* --- B-147: a repeated synthesis at the model's rays gives the same numbers bit
+	   for bit (it ran once, and the second call returns it), and an init makes
+	   it run again (from the same start, the same numbers) -- ------------ */
+
+static void testSynthRepeat(void)
+{
+	Setup            s;
+	Column           c;
+	rh_atmos        *a;
+	rh_solver       *sv;
+	rh_spectrum      sp = newSpectrum();
+	size_t           nspect, nrays, n1, n2, k, Ndiff = 0;
+	double          *I1, *I2, *I3;
+	rh_synth_request r = {.size = sizeof r};
+
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 0, 3, 0, NULL);
+	a  = newAtmos(&c, 1.0);
+	sv = newSolver(&s);
+	MUST_(rh_solver_set_atmos(sv, a, 0, &e_));
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	MUST_(rh_solver_synthesize(sv, &r, &sp, &e_));
+	I1 = viewCopy(sv, RH_Q_INTENSITY, &nspect, &nrays);
+	MUST_(rh_solver_synthesize(sv, &r, &sp, &e_));
+	I2 = viewCopy(sv, RH_Q_INTENSITY, &n1, &n2);
+	for (k = 0; k < nspect * nrays; k++) Ndiff += (I1[k] != I2[k]);
+	CHECK(n1 == nspect && n2 == nrays && Ndiff == 0, "a repeated synthesis changed %zu of %zu intensities", Ndiff, nspect * nrays);
+	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
+	MUST_(rh_solver_synthesize(sv, &r, &sp, &e_));
+	I3 = viewCopy(sv, RH_Q_INTENSITY, &n1, &n2);
+	for (Ndiff = 0, k = 0; k < nspect * nrays; k++) Ndiff += (I1[k] != I3[k]);
+	CHECK(Ndiff == 0, "the synthesis after a new cold init differs in %zu intensities from the first", Ndiff);
+	fprintf(stderr, "synth_repeat: %zu intensities, a repeat and a re-init give the same numbers\n", nspect * nrays);
+	free(I1);
+	free(I2);
+	free(I3);
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a);
+	teardown(&s);
+	freeColumn(&c);
+}
+
 /* --- The refusals, each before anything changes; the request in a larger or an
 	   older struct -- -------------------------------------------------- */
 
@@ -4048,6 +4090,8 @@ int main(int argc, char *argv[])
 		testSynthMuMany();
 	else if (!strcmp(name, "synthmu_lte"))
 		testSynthMuLte();
+	else if (!strcmp(name, "synth_repeat"))
+		testSynthRepeat();
 	else if (!strcmp(name, "synthmu_refuse"))
 		testSynthMuRefuse();
 	else if (!strcmp(name, "synthmu_itop"))

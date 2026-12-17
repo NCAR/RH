@@ -66,10 +66,11 @@ for conv in (tuple(mus), np.array(mus, dtype=np.float32), np.array(mus)[::-1][::
     check(got.shape == (model.nspect, 5), f"input {type(conv).__name__} accepted")
 check(np.array_equal(s.synthesize(mu=np.array(mus)[::-1][::-1]).I, many.I), "a strided array is read as its values")
 check(np.array_equal(s.synthesize(mu=0.5 * np.ones(1)).I, s.synthesize(mu=[0.5]).I), "array of one value")
-# a synthesis at the model's rays iterates the scattering again from the J of the last one (so two such calls differ
-# at the 1e-11 level, as before Q-125); a client-mu call is a function of the solver's state only
+# the synthesis at the model's rays runs once per solver state (B-147): a repeated mu=None call, also after client-mu
+# calls, gives the same numbers bit for bit
 again = s.synthesize()
-check(float(np.max(np.abs(again.I - base.I) / base.I)) < 1e-9, "the model's rays after client-mu calls: same to 1e-9")
+check(np.array_equal(again.I, base.I), "the model's rays after client-mu calls: bit for bit (B-147)")
+check(np.array_equal(s.synthesize().I, base.I), "mu=None repeated: bit for bit (B-147)")
 many = s.synthesize(mu=mus)  # the reference of the bit-for-bit checks below, after the last mu=None call
 rev = s.synthesize(mu=mus[::-1])
 ref = many.I.copy()
