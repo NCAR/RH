@@ -148,7 +148,7 @@ flowchart TB
     INV["inversion code"]
     PY["Python package"]
   end
-  IO["librh_io: configuration (TOML), atom / molecule / line-list readers,\natmosphere readers, XDR writers, checkpoints"]
+  IO["librh_io: configuration (TOML), atom / molecule / line-list readers,\natmosphere readers, checkpoints (the XDR writers: `rh_convert`, Q-123)"]
   API["rh.h: public C API (opaque handles, status codes)"]
   subgraph Core["librh (no files, no globals)"]
     MOD["model builder:\natoms, molecules, wavelength grid, active sets"]
@@ -870,7 +870,7 @@ src/
                Γ accumulation, initial solution, the G checks
   model/       wavelength grid and active sets (the model builder of phase 4)
   io/          configuration and atom/molecule readers, B field, scratch-file
-               I/O, XDR writers
+               I/O (the XDR writers are in `convert/`, Q-123)
   geometry/
     plane1d/   today's rhf1d/ (the main programs went to `src/program/` in Q-73)
     cart2d/    rhsc2d/
@@ -1089,7 +1089,7 @@ flowchart TB
    I/O, with an allow-list that only shrinks (Q-70); the keyword schema as
    an options object in the core, `librh_io` begun with the `keyword.input`
    reader (Q-71); TOML (`tomlc17`), the key mapping first as a docs PR, and
-   `rh --convert` (Q-72); one `rh` program, the geometry operations a
+   `rh --convert` (Q-72; the program `rh-convert` since Q-120); one `rh` program, the geometry operations a
    table chosen at run time, modes run, ray and gcheck (Q-73); the data
    readers out of the core, every path from the configuration (Q-74); the
    store interface and the background (Q-75); PRD weights, Imu and Jgas,
@@ -1098,7 +1098,7 @@ flowchart TB
    signals and the thread count (Q-79). In phase 5 `librh_io` fills the
    internal structs; the descriptor structs come with the API of phase 6.
    A file moves to `librh_io` only when the core no longer uses it. The
-   legacy `keyword.input` front end converts in memory and keeps today's
+   legacy `keyword.input` front end (until Q-123) converts in memory and keeps today's
    behaviour and files exactly, quirks included; the new defaults apply to
    TOML runs. The background file keeps today's record order
    (byte-identical at 1 thread); the in-memory stores are indexed directly.
@@ -1238,10 +1238,10 @@ on review (user, 2026-11-24).
 | `N_THREADS` | **Decided:** an env setting; the configuration sets it for `rh` | threads are a runtime property |
 | `J.dat` | **Decided 2026-12-02:** written only when asked (TOML runs) | 420 GB at 256² × 200; restarts name it explicitly |
 | `chartflow`, `backgrcontr` | **Decided 2026-12-02:** retire (phase 5) | no tests; `chartflow` 2-D only |
-| XDR output files and their readers | **Agreed in direction 2026-12-08 (format decided in phase 6):** one self-describing, versioned container format with provenance for every file (§3.11); `rhanalyze` reworked, IDL readers retired | layouts implicit, readers coupled to other files, no check of what a reused or restarted file was computed from (B-111, B-113) |
-| `keyword.input` and its companion files | **Decided 2026-12-02:** read by `rh` through phase 5 (converted in memory); retired in phase 6. *Decided 2026-12-07:* phase 6 keeps a small, self-contained conversion program next to `rh`, in the tree and built by CI (see below the table) | one configuration format |
+| XDR output files and their readers | **Agreed in direction 2026-12-08 (format decided in phase 6):** one self-describing, versioned container format with provenance for every file (§3.11); `rhanalyze` reworked, IDL readers retired. *As built:* `rh` writes HDF5 only (Q-100) and holds no XDR writer (Q-123: they are in `rh_convert`, linked by `rh-convert --to-state` and the unit tests); the XDR readers of `rhanalyze` stay for old runs (`keyword-final` or earlier, upstream), decided 2026-12-16 | layouts implicit, readers coupled to other files, no check of what a reused or restarted file was computed from (B-111, B-113) |
+| `keyword.input` and its companion files | **Decided 2026-12-02:** read by `rh` through phase 5 (converted in memory); retired in phase 6. *Decided 2026-12-07:* phase 6 keeps a small, self-contained conversion program next to `rh`, in the tree and built by CI (see below the table). *As built (Q-116; Q-120 to Q-123, 2026-12-17):* `rh` reads TOML only and refuses a keyword file with the hint to convert it; `rh-convert` is the conversion program; the git tag `keyword-final` is the last commit whose `rh` runs keyword files | one configuration format |
 
-**The conversion program (phase 6, decided 2026-12-07).** When `rh` drops the legacy front end, the code that reads it moves into a separate program (working name `rh-convert`) instead of being deleted: the keyword reader and the legacy setters (`readkeywords.c`, `readvalue.c`), the list readers (`readlists.c`), the converter (`convert.c`, Q-72 c) and the legacy half of `optionsFinish` (the keyword table, its cross-checks and derived defaults, which decide the `set` flags and how quirks such as `NOT_TRUE` are read). So the core keeps no legacy code. The program links `rh_io` for the TOML writer and reader, and reads its output back before printing it (the self-check of Q-72 c), so a converter that has fallen behind the schema fails instead of writing a wrong file; each schema change after phase 6 updates it. It stays in the tree and in CI because the regression cases can then keep their `keyword.input` files: the harness converts them on the fly (`run_tests.py --via-toml`, Q-72 c), so the test inputs need not be rewritten, and every case also tests the converter.
+**The conversion program (phase 6, decided 2026-12-07; built as Q-120 to Q-123).** When `rh` drops the legacy front end, the code that reads it moves into a separate program (working name `rh-convert`) instead of being deleted: the keyword reader and the legacy setters (`readkeywords.c`, `readvalue.c`), the list readers (`readlists.c`), the converter (`convert.c`, Q-72 c) and the legacy half of `optionsFinish` (the keyword table, its cross-checks and derived defaults, which decide the `set` flags and how quirks such as `NOT_TRUE` are read). So the core keeps no legacy code. The program links `rh_io` for the TOML writer and reader, and reads its output back before printing it (the self-check of Q-72 c), so a converter that has fallen behind the schema fails instead of writing a wrong file; each schema change after phase 6 updates it. It stays in the tree and in CI because the regression cases can then keep their `keyword.input` files: the harness converts them on the fly (`run_tests.py`, Q-72 c, with `--via-toml` before Q-123), so the test inputs need not be rewritten, and every case also tests the converter. Since Q-123 `run_tests.py` converts the candidate by default (`--exact-all` is what `--exact-all --via-toml` was; `--via-toml` stays and does nothing), and `rh` itself no longer runs keyword files.
 
 ---
 
@@ -1264,7 +1264,7 @@ on review (user, 2026-11-24).
    makes them self-describing, versioned and recorded with their
    provenance (§3.11).
 7. *Settled 2026-12-02:* `tomlc17` (C. K. Tan, MIT) vendored into
-   `librh_io`; the converter is in C (`rh --convert`), sharing the
+   `librh_io`; the converter is in C (`rh --convert`, now `rh-convert`), sharing the
    `keyword.input` reader. Built as Q-72 c (#762); in phase 6 it becomes
    the conversion program of §7.
 8. *Settled 2026-12-02:* `Atoms/`, `Molecules/` and `Atmos/` stay where they

@@ -5,7 +5,9 @@ Main class definition for rhanalyze
 
 reads the output of a run of RH into the objects inputs, geometry, atmos, spectrum, rays, atoms and opacity.
 format is 'hdf5' (result.h5 and the other HDF5 files of a TOML run, docs/OUTPUT.md; needs h5py), 'xdr' (the XDR
-files of a keyword-file run), or 'auto': hdf5 when <rhdir>/result.h5 exists, xdr otherwise. out.format says which
+files of an old run: one made by the tag keyword-final or an earlier build of this fork, or by upstream RH; the
+current rh writes HDF5 only, and the XDR readers stay for such runs), or 'auto': hdf5 when <rhdir>/result.h5 exists, xdr
+otherwise (so a directory of an old run is read as XDR, with no h5py). out.format says which
 was read. With 'auto' and result.h5 present the HDF5 path is taken and needs h5py: there is no fallback to XDR when
 h5py is missing, and a directory with both (a Q-99-era run) is read as HDF5; pass format='xdr' to read its XDR files. The
 objects have the same attributes, shapes and axis order whichever the format, with these
