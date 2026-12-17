@@ -73,8 +73,8 @@ def digest(path):
 
 def ray_copy(name, source):
     """A copy of the run directory source for a ray-mode run: the run.toml of the main run is dropped, so that the
-    keyword file is converted again in ray mode (the cache of rhtest.run.convert_keywords knows only the keyword
-    files)."""
+    keyword file is converted again in ray mode (the cache of rhtest.run.convert_keywords would also see the other
+    mode; dropping the files keeps the listing of the copy that of a fresh run directory)."""
     d = copy_dir(work, name, source)
     for f in ("run.toml", ".keyword.sha1"):
         if os.path.exists(os.path.join(d, f)):

@@ -138,20 +138,22 @@ def convert_keywords(program, d, keyword="keyword.input", out="run.toml", timeou
     """The keyword file of the run directory d (and the list files it names) as the TOML configuration out, made by
     rh-convert (program.rhconvert, with the geometry and mode of program, a cli.Prog); the output of rh-convert
     (the warnings of the keyword file) is in d/convert.log. A failure ends the test. Not repeated while the
-    keyword files are as the last conversion saw them (d/.keyword.sha1). Q-122: rh no longer reads keyword
+    keyword files and the rh-convert arguments are as the last conversion saw them (d/.keyword.sha1). Q-122: rh no longer reads keyword
     files; the tests that edit one (rhtest.keywords) run the TOML that this makes."""
     conv = getattr(program, "rhconvert", None)
     if not conv:
         sys.exit("no rh-convert next to rh: this test converts a keyword file (give --rhconvert)")
-    stamp = _keyword_stamp(d, keyword)
-    stamp_file = os.path.join(d, ".keyword.sha1")
-    if os.path.isfile(os.path.join(d, out)) and os.path.isfile(stamp_file) and open(stamp_file).read() == stamp:
-        return
     cmd = [conv, "--geometry=" + cli_geometry(program)]
     mode = getattr(program, "mode", None)
     if mode:
         cmd.append("--mode=" + mode)
     cmd += list(extra) + ["-i", keyword, "-o", out]
+    # the stamp covers the keyword files and the command (geometry, mode, extra arguments, output name): a run
+    # directory copied for another geometry or mode converts again
+    stamp = _keyword_stamp(d, keyword) + " " + " ".join(cmd[1:])
+    stamp_file = os.path.join(d, ".keyword.sha1")
+    if os.path.isfile(os.path.join(d, out)) and os.path.isfile(stamp_file) and open(stamp_file).read() == stamp:
+        return
     try:
         r = subprocess.run(cmd, cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
