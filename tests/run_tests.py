@@ -1040,6 +1040,11 @@ class Suite:
                         text, ", ".join(sorted(chg_c)) or "no file"), [B, C])
         self.compare_all(cid, B, C, missing_candidate=xb if h5cand else ())
 
+    def base_is_upstream(self):
+        """The baseline is upstream RH (or another build with its makefiles): no CMakeCache.txt, as for the
+        --exact-all and --reuse-baseline refusals."""
+        return not os.path.isfile(os.path.join(self.base_bin, "CMakeCache.txt"))
+
     def run_non_ice_case(self):
         """NON_ICE = TRUE with SOLVE_NE = ITERATION (Q-74 b): the molecular
         concentrations of a previous run (molecules.out, made by a candidate
@@ -1063,9 +1068,6 @@ class Suite:
                 rc = self.execute(self.base_bin, "1d")
                 why = self.problem()
                 mol = os.path.join(G2, "molecules.out")
-                if not run.completed(rc):
-                    self.record("SKIP", "1d/non_ice", "baseline run failed (rc=%d), nothing to compare against" % rc)
-                    return
         if not run.completed(rc) or why or not (os.path.isfile(mol) or both_toml):
             self.record("FAIL", "1d/non_ice generating run", "rc=%d %s" % (rc, why or "no molecules.out"), [G])
             return
@@ -1565,7 +1567,12 @@ class Suite:
         if self.selected("1d/jgas_rerun"):
             self.guarded("1d/jgas_rerun", self.run_jgas_rerun_case)
         if self.selected("1d/non_ice"):
-            self.guarded("1d/non_ice", self.run_non_ice_case)
+            if self.base_is_upstream():
+                # Q-127 (user, 2026-12-17): upstream segfaults with NON_ICE and SOLVE_NE = ITERATION, so the case
+                # asks for something upstream cannot do and the comparison tests nothing: not run
+                print("1d/non_ice: not run against an upstream baseline (upstream cannot run it; Q-127)")
+            else:
+                self.guarded("1d/non_ice", self.run_non_ice_case)
         if self.selected("1d/lte_nh"):
             self.guarded("1d/lte_nh", self.run_lte_nh_case)
         for geom in ("2d", "3d"):

@@ -222,7 +222,9 @@ of the converter binary and its arguments in it, so a changed converter runs the
 baseline again (for `rh --convert` that is the candidate's `rh`, so every change of
 the candidate does). The `non_ice` case, whose generating run needs an XDR
 `molecules.out` for a keyword side, takes the perturbed `state.h5` for both
-sides. Self-test: a build of the same tree as baseline and candidate passes
+sides. Against an upstream baseline (a build without `CMakeCache.txt`) the
+`non_ice` case is not run (Q-127): upstream segfaults in it, so there is nothing
+to compare. Self-test: a build of the same tree as baseline and candidate passes
 `--exact-all --via-toml --baseline-converted` as it passes `--exact-all`.
 
 The log, `keyword.input` and timing of the runs behind every failure (both
