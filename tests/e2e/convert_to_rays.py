@@ -63,6 +63,19 @@ sys.dont_write_bytecode = True
 
 import rhanalyze  # noqa: E402
 
+def _close(a, g, b, name):
+    """The dataset named by a line of h5cmp.diff_group equals that of the other file to 1e-9 of its peak."""
+    import h5py
+    key = name.split()[0].lstrip("/")
+    with h5py.File(a, "r") as fa, h5py.File(b, "r") as fb:
+        if key.split("/")[-1] not in fa[g] or key.split("/")[-1] not in fb[g]:
+            return False
+        x, y = fa[g][key.split("/")[-1]][()], fb[g][key.split("/")[-1]][()]
+    if getattr(x, "shape", None) != getattr(y, "shape", None) or x.dtype.kind != "f":
+        return False
+    return float(abs(x - y).max()) <= 1e-9 * max(float(abs(x).max()), 1e-300)
+
+
 # the cases: name, fixture (and case of tomlcases), program (for the TOML runs), the rays (ray.input, name of the group)
 CASES = (("1d field", "1d", a.rhf1d, fixtures.RAYS["1d"]),
          ("1d no field", "1d_nofield", a.rhf1d, fixtures.RAYS["1d_nofield"]),
@@ -181,7 +194,11 @@ def check_groups(label, d, names, geom, toml_dirs=None):
         for g, t in toml_dirs.items():
             # (the dimensions wave_<other ray> of the other rays of the file are not in the file of a single ray)
             diff = [x for x in h5cmp.diff_group(path, g, os.path.join(t, "rays.h5"), g) if not x.startswith("/wave_")]
-            ck.check(diff == [], f"{label}: {g} is the group of the rays.h5 of the TOML run of the ray, bit for bit", str(diff))
+            if diff:
+                # (the fixtures were made by a gcc build; another compiler (icx: FMA contraction) differs in the last
+                # bits of the solution: then to 1e-9 of the peak)
+                diff = [x for x in diff if not _close(path, g, os.path.join(t, "rays.h5"), x)]
+            ck.check(diff == [], f"{label}: {g} is the group of the rays.h5 of the TOML run of the ray (bit for bit, or to 1e-9 of the peak where the compiler differs from the fixtures')", str(diff))
 
 
 def toml_runs(label, program, d, rays, main):
