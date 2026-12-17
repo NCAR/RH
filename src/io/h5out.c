@@ -1138,3 +1138,11 @@ void h5outAttrBool(H5Out *out, const char *path, const char *name, bool_t value)
 	attrNumber(out, path, name, H5T_STD_I8LE, H5T_NATIVE_SCHAR, &v);
 }
 /* ------- end ---------------------------- h5outAttr -------------- */
+
+/* --- Release what the HDF5 library keeps for the process (its free lists and caches), once nothing is open; a client
+	   that measures its heap calls this before it does (Q-122) -- ---------- */
+
+void rhReleaseH5(void)
+{
+	H5close();
+}

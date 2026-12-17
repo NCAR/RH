@@ -545,6 +545,10 @@ RH_NODISCARD rh_status readInputToml(RHState *rh);
    final formal solution, with the analysis writer attached (rhAttachAnalysisWriter) when diagnostics are wanted. */
 RH_NODISCARD rh_status rhWriteOutputsH5(RHState *rh);
 
+/* Gives back what the HDF5 library holds for the process after the last file is closed (H5close): for a client that
+   checks its heap, e.g. twosolves under AddressSanitizer. No HDF5 call is valid after it in the process. */
+void rhReleaseH5(void);
+
 RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 
 /* --- The populations of an earlier run (Q-77 a), popsrestart.c:

@@ -1072,6 +1072,7 @@ done:
 		rhStateDestroy(state_b);
 		rhStateDestroy(state_c);
 		freeTables();
+		rhReleaseH5();
 		reportHeapAt("after free");
 		memset(&geometry_a, 0, sizeof(geometry_a));
 		memset(&geometry_b, 0, sizeof(geometry_b));
