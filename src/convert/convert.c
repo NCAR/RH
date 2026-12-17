@@ -634,7 +634,7 @@ static void header(Conv *C)
 	char           buf[6 * MAX_LINE_SIZE];
 	int            n;
 
-	n = snprintf(buf, sizeof(buf), "# RH configuration for %s, converted by --convert from %s,\n# %s, %s",
+	n = snprintf(buf, sizeof(buf), "# RH configuration for %s, converted by rh-convert from %s,\n# %s, %s",
 				 geomKeyword(rh), rh->commandline.inputFile, rh->options->input.atoms_input,
 				 rh->options->input.molecules_input);
 	if (rh->options->kurucz.named && n < (int) sizeof(buf))

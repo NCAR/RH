@@ -727,7 +727,7 @@ N_THREADS = 4
 The TOML (`CONFIG` of the same run):
 
 ```toml
-# RH configuration for plane_1d, converted by --convert from keyword.input,
+# RH configuration for plane_1d, converted by rh-convert from keyword.input,
 # atoms.input, molecules.input, kurucz.input.
 # kurucz.input names no line lists.
 
@@ -871,7 +871,7 @@ PRINT_CPU = TRUE
 The TOML:
 
 ```toml
-# RH configuration for plane_2d, converted by --convert from keyword.input,
+# RH configuration for plane_2d, converted by rh-convert from keyword.input,
 # atoms.input, molecules.input.
 
 [run]
