@@ -569,8 +569,13 @@ class Suite:
             with open(path, "w", newline="") as f:
                 f.write(text.replace("\n[output]\n", '\n[output]\ndiagnostics_file = "none"\n'))
         if self.memory:
+            # the memory store is the candidate's; the baseline keeps the file store, also when it runs
+            # the converted TOML (--baseline-converted, automatic since Q-123), so that the two stores are
+            # compared and a restart of the candidate finds the baseline's first-run Imu.dat. The baseline
+            # loses only the `background` of [output], so that neither side writes the background into
+            # diagnostics.h5 (B-148)
             try:
-                self.memory_toml(os.path.join(self.rundir, toml))
+                self.memory_toml(os.path.join(self.rundir, toml), output_only=is_base)
             except AssertionError as e:
                 with open(os.path.join(self.rundir, "log.log"), "w") as log:
                     log.write("harness error: %s\n" % e)
@@ -584,7 +589,7 @@ class Suite:
     BACKGROUND_FILES = ("background.dat", "brs.out", "background.ray", "PRD_*.dat", "Imu.dat")
 
     @staticmethod
-    def memory_toml(path):
+    def memory_toml(path, output_only=False):
         """--store memory: delete from the converted TOML in path the lines that
         select the file store: `store`, `file` and `reuse` of [storage.background]
         (`store` and `file` must be there; the converter writes `reuse` only
@@ -592,7 +597,8 @@ class Suite:
         of [storage.prd_weights] and of [storage.imu] (both must be there) and
         the `background = true` of [output] (Q-78 c: with no file store it asks for the
         copy of the index, which the memory run is to write none of; optional).
-        An AssertionError when a required line is not there."""
+        An AssertionError when a required line is not there. output_only (the baseline of
+        --store memory, B-148): only the `background` of [output], none required."""
         with open(path, newline="") as f:
             lines = f.read().split("\n")
         table, out, found = "", [], set()
@@ -602,6 +608,11 @@ class Suite:
                 table = m.group(1).strip()
             key = re.match(r"\s*([A-Za-z_][\w-]*)\s*=", l)
             key = key.group(1) if key else ""
+            if output_only:
+                if table == "output" and key == "background":
+                    continue
+                out.append(l)
+                continue
             if (table == "storage.background" and key in ("store", "file", "reuse")) or \
                     (table == "storage.prd_weights" and key == "store") or \
                     (table == "storage.imu" and key == "store") or \
@@ -611,7 +622,7 @@ class Suite:
                 continue
             out.append(l)
         need = {("storage.background", k) for k in ("store", "file")} | {("storage.prd_weights", "store"), ("storage.imu", "store")}
-        assert need <= found, "%s: no line %s to delete for the memory store" % (
+        assert output_only or need <= found, "%s: no line %s to delete for the memory store" % (
             os.path.basename(path), sorted(need - found))
         with open(path, "w", newline="") as f:
             f.write("\n".join(out))
@@ -1312,9 +1323,13 @@ class Suite:
                         # the memory store writes no Imu.dat: a restart needs the file of a first run
                         # with the file store (Q-77 b); the baseline's, from before its restart
                         imu_copied = os.path.join(d, "Imu.dat")
-                        # (a TOML restart needs the header of its own files, Q-98)
-                        scratch.add_imu_header(imu_first, imu_copied,
-                                               scratch.read_brs(os.path.join(dirs["base"], "brs.out"))["Nspace"])
+                        # (a TOML restart needs the header of its own files, Q-98: a TOML baseline's file has it,
+                        # a keyword baseline's gets it here)
+                        if self.is_toml("base"):
+                            shutil.copy(imu_first, imu_copied)
+                        else:
+                            scratch.add_imu_header(imu_first, imu_copied,
+                                                   scratch.read_brs(os.path.join(dirs["base"], "brs.out"))["Nspace"])
                     if "@CO_RESTART" in extra:
                         self.co_restart(d, copy=not self.is_toml(label))     # 
                 first_pops = None
@@ -1460,7 +1475,7 @@ class Suite:
                                                    else ", for both sides (the baseline runs no keyword file)")
                                                    if self.baseline_converted else ""))
         print("mode     : %s, threads: %s" % (
-            ("baseline and candidate from converted TOML%s, " % (" (memory store)" if self.memory else "")
+            ("baseline and candidate from converted TOML%s, " % (" (candidate: memory store)" if self.memory else "")
              if self.baseline_converted else
              "candidate from converted TOML%s, " % (" (memory store)" if self.memory else "")) +
             ("byte-identical, all files" + (", by value where rhtest.quantities reads them" if self.by_value else "")
