@@ -9,8 +9,8 @@ are written by a writer the program attaches (rhAttachAnalysisWriter).
 
  - a library client that attaches no writer and calls none (the driver
    twosolves with RH_TWO_SOLVES_WRITERS=none and the memory stores) leaves
-   nothing in the run directory but its inputs: not metals.out,
-   molecules.out, spectrum.out, J.dat, nor any of the files of the end of
+   nothing in the run directory but its inputs: not result.h5,
+   state.h5, nor any of the files of the end of
    the run, nor time.out or stats.toml (Q-79: the statistics are kept in
    memory and the program writes them);
  - the same run with the writers writes them (the positive control);
@@ -18,6 +18,7 @@ are written by a writer the program attaches (rhAttachAnalysisWriter).
    its errors as routine writeSpectrum, as before: a run whose J.dat is a
    directory stops with status 70 and "TERMINATING_ERROR in routine
    writeSpectrum", "Unable to open output file J.dat".
+   (Dropped in Q-122 with the XDR writers' keyword runs.)
 
 Q-78 c: outputs on request, in [output] dir (the TOML twin of the 1-D case, run by rh; a TOML run
 writes the HDF5 files and no XDR file, Q-100):
@@ -67,8 +68,8 @@ def produced(d):
 
 
 def twosolves(name):
-    d = tomlcases.setup(work, name, "1d_nofield", "legacy")
-    r = run.execute(a.twosolves, d, [])
+    d = tomlcases.setup(work, name, "1d_nofield", "toml")
+    r = run.execute(a.twosolves, d, ["-i", "run.toml"])
     ck.check(r.ran, f"{name}: twosolves ran", f"(status {r.returncode})\n{r.stdout[-600:]}")
     return d
 
@@ -82,20 +83,12 @@ ck.check(not left, "a client with no writer attached leaves no output file",
 os.environ["RH_TWO_SOLVES_WRITERS"] = "all"
 d = twosolves("writers")
 there = produced(d)
-want = {"metals.out", "molecules.out", "spectrum.out", "J.dat", "atmos.out", "input.out", "flux.out",
-        "geometry.out", "atom.CA.out", "pops.CA.out", "opacity.out", "asrs.out"}
+want = {"result.h5", "state.h5", "diagnostics.h5"}
 ck.check(want <= there, "the same run with the writers attached writes them",
          "missing: " + ", ".join(sorted(want - there)))
 
-# --- writeJ keeps the routine name of its messages (a J.dat that cannot be opened)
-d = tomlcases.setup(work, "j_is_dir", "1d_nofield", "legacy")
-os.mkdir(os.path.join(d, "J.dat"))
-r = run.execute(a.rhf1d, d, [])
-text = " ".join(r.stdout.split())
-ck.check(r.returncode == run.EXIT_FATAL and "TERMINATING_ERROR in routine writeSpectrum" in text
-         and "Unable to open output file J.dat" in text,
-         "a J.dat that cannot be opened stops the run in routine writeSpectrum (status 70)",
-         f"(status {r.returncode})\n{r.stdout[-600:]}")
+# (dropped in Q-122: "a J.dat that is a directory stops the run in routine writeSpectrum", a check of the XDR writer
+# of keyword runs; the HDF5 writers' failures are covered by hdf5_writers.py and the Q-99 tests)
 
 # --- Q-78 c: [output] dir and the files on request (TOML twin of the 1-D case)
 def rep(old, new):

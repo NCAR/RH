@@ -3,20 +3,20 @@
 
 usage: convert_program.py --rh PATH --rhconvert PATH [--src DIR] [--work DIR] [-v]
 
-The 1-D keyword case (Ca II active) is run once with rh (which says that keyword files are deprecated). Then:
+The 1-D keyword case (Ca II active) has the files of its keyword run as a checked-in fixture (tests/fixtures/keyword_runs/1d,
+Q-122: rh no longer reads keyword files, so the test cannot make them). Then:
  1. The command line: --help and -h (usage, the three modes, exit 0), --version ("rh-convert (RH) ..."), a usage error
     (unknown option, --show-config and --convert, which are options of rh: 64), no --geometry (70, names it), --to-state
     with a TOML input (70).
- 2. The conversion: `rh-convert --geometry=plane_1d` writes the TOML document to standard output and no file, and it is
-    the document of `rh --convert` byte for byte (rh keeps --convert as a call into the same code); the document starts
-    with the header and is read by `rh --show-config`; -o FILE writes it there and nothing to standard output; a failed
-    conversion leaves no -o file.
+ 2. The conversion: `rh-convert --geometry=plane_1d` writes the TOML document to standard output and no file; the document
+    starts with the header and is read by `rh --show-config`; -o FILE writes it there and nothing to standard output; a
+    failed conversion leaves no -o file; the input file after the options gives the same document.
  3. --show-keywords and -s print the keyword table (to the log, as rh did) and nothing else, in ray mode too, which needs
     no ray.input for it.
  4. --to-state=cs.h5 writes the document to standard output, cs.h5 and converted_result.h5 and nothing else, and J of the
     file is J.dat bit for bit (h5py and numpy needed, skipped without them); --to-state with --show-keywords is a usage error.
- 5. The deprecation message (Q-120): the run of a keyword file with rh says in its log that keyword files are read for
-    the last time and names rh-convert; the conversions and the run of the converted document do not say it.
+ 5. The deprecation message (Q-120): the conversions and the run of the converted document do not say that keyword files
+    are read for the last time.
 
 Python 3 standard library only (h5py and numpy for the check of J, skipped without them). Exit status 0 = pass.
 """
@@ -27,7 +27,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest import cli
-from rhtest import tomlcases
+from rhtest import fixtures
 from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.run import EXIT_FATAL, EXIT_USAGE, RAN, execute
@@ -57,13 +57,8 @@ def conv(d, *args):
     return run(a.rhconvert, d, *args)
 
 
-# --- the keyword case, run once
-d = tomlcases.setup(work, "first", "1d", "legacy")
-r = execute(a.rhf1d, d, args=("-i", "keyword.input"), timeout=600)
-ck.check(r.returncode in RAN, "the first run of the keyword file completes", f"(status {r.returncode})\n{r.tail(10)}")
-ck.check(MESSAGE in r.stdout and "rh-convert" in r.stdout, "5: the run of a keyword file says that keyword files are deprecated",
-         r.tail(10))
-ck.check(r.returncode in (0, 1), "5: the message is not a problem of the run (exit status 0 or 1 as without it)")
+# --- the keyword case with the files of its run (the fixture)
+d = fixtures.make_dir(work, "first", "1d", a.src)
 before = set(os.listdir(d))
 
 # --- 1. the command line
@@ -88,9 +83,7 @@ r = conv(d, GEOM)
 ck.check(r.returncode == 0 and r.stdout.startswith("# RH configuration for"), "2: rh-convert writes the document to standard output",
          r.log)
 ck.check(set(os.listdir(d)) == before, "2: and no file")
-old = run(a.rhf1d, d, "--convert")
-ck.check(old.returncode == 0 and old.stdout == r.stdout, "2: the document is that of rh --convert, byte for byte", old.log)
-ck.check(MESSAGE not in old.stderr and MESSAGE not in r.stderr, "5: --convert says nothing of the deprecation")
+ck.check(MESSAGE not in r.stderr, "5: the conversion says nothing of the deprecation")
 with open(os.path.join(d, "converted.toml"), "w") as f:
     f.write(r.stdout)
 shown = run(a.rhf1d, d, "-i", "converted.toml", "--show-config")
@@ -127,15 +120,9 @@ if h5py is not None and "cs.h5" in new:
     ck.check(J.size == raw.size and J.tobytes() == raw.tobytes(), "4: /radiation/J of cs.h5 is J.dat, bit for bit")
 else:
     print("4: h5py or numpy not available, the check of J is skipped")
-oldstate = run(a.rhf1d, d, "--convert", "-i", "keyword.input", "--to-state=cs2.h5")
-ck.check(oldstate.returncode == 0 and os.path.exists(os.path.join(d, "cs2.h5")),
-         "4: rh --convert --to-state still converts (the same code)", oldstate.log)
-if h5py is not None and os.path.exists(os.path.join(d, "cs2.h5")):
-    with h5py.File(os.path.join(d, "cs.h5"), "r") as h1, h5py.File(os.path.join(d, "cs2.h5"), "r") as h2:
-        ck.check(numpy.array_equal(h1["radiation/J"][...], h2["radiation/J"][...]), "4: with the same J")
 
 # --- 5. the converted document runs without the message
-r = execute(a.rhf1d, d, args=("-i", "converted.toml"), timeout=600)
+r = execute(a.rhf1d, d, args=("-i", "converted.toml"), timeout=600)  # (-i: the directory has a keyword.input)
 ck.check(r.returncode in RAN and MESSAGE not in r.stdout, "5: the run of the converted document does not say it", r.tail(5))
 
 ck.finish("convert_program", work)

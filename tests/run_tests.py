@@ -71,7 +71,7 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    programs, builds before Q-72): without the flag such a baseline
                    keeps running the keyword files. With --reuse-baseline the hash
                    of the converter is part of the key of a saved baseline call, so a
-                   changed converter runs the baseline again. Not with --via-xdr
+                   changed converter runs the baseline again
   --store memory   (Q-75 a2, Q-76 b) the candidate keeps the background opacities
                    and the PRD weights in memory: as --via-toml, but the harness
                    first deletes from the converted TOML the lines that select the
@@ -107,16 +107,6 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    the work and more threads than cores)
   --memtol X       candidate peak memory may be at most X times the
                    baseline's in the memory case (default 1.05)
-  --via-xdr        (Q-107) only the restart cases (1d/restart, restart_j20, restart_hybrid,
-                   restart_mol, 2d/restart; restart_prdangledep must be refused): the candidate
-                   makes its first run from the keyword file as the baseline does, then
-                   converts the keyword file of the restart with `PROGRAM --convert
-                   --to-state=converted_state.h5` (the XDR files of the first run to a
-                   state.h5), deletes the files of the first run, and runs the restart from
-                   the converted TOML (`-i converted.toml`, restart.state_file =
-                   converted_state.h5); the baseline restarts from the XDR files. With
-                   --exact-all the restart is compared by value, every quantity bit for
-                   bit (as --via-toml). Not with --via-toml or --store memory
   --only PATTERN   only run cases whose name contains PATTERN
   --skip PATTERN   skip cases whose name contains PATTERN
   --work DIR      scratch directory (default tests/work)
@@ -204,7 +194,7 @@ MEMTOL_STORE = 1.15   # 2d/mem with the memory store: the factor on (baseline + 
 
 def parse_args(argv):
     """The options, in order, as the old loop read them."""
-    o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False, via_toml=False, baseline_converted=False, via_xdr=False, by_value=False, store="file",
+    o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False, via_toml=False, baseline_converted=False, by_value=False, store="file",
              allow_missing="", tol="", threads="3 8", baseline_program="auto", candidate_program="auto",
              memtol="1.05", only="", skip="", work=os.path.join(HERE, "work"), reuse_baseline="")
     with_value = {"--baseline": "baseline", "--candidate": "candidate", "--asan": "asan",
@@ -233,9 +223,6 @@ def parse_args(argv):
             o["baseline_converted"] = True
             o["via_toml"] = True
             i += 1
-        elif a == "--via-xdr":
-            o["via_xdr"] = True
-            i += 1
         elif a == "--by-value":
             o["by_value"] = True
             i += 1
@@ -263,8 +250,6 @@ def parse_args(argv):
         fail("--store needs file or memory, not '%s'" % o["store"])
     if o["store"] == "memory":
         o["via_toml"] = True
-    if o["via_xdr"] and o["via_toml"]:
-        fail("--via-xdr does not go with --via-toml, --baseline-converted or --store memory")
     for k in ("baseline_program", "candidate_program"):
         if o[k] not in tree.PROGRAM_KINDS:
             fail("--%s needs one of %s, not '%s'" % (k.replace("_", "-"), ", ".join(tree.PROGRAM_KINDS), o[k]))
@@ -366,9 +351,6 @@ class Suite:
         self.by_value = o["by_value"]
         self.via_toml = o["via_toml"]
         self.baseline_converted = o["baseline_converted"]   # the baseline runs the candidate's converted TOML too (Q-121)
-        self.via_xdr = o["via_xdr"]
-        self.xdr_phase = False    # --via-xdr: the candidate's restart is being run (converted from the XDR files of its first run)
-        self.first_outputs = ()   # --via-xdr: the files the candidate's first run made, deleted after the conversion
         self.memory = o["store"] == "memory"
         self.toml_extra = ""      # appended to the converted TOML of --via-toml (the jgas_rerun case)
         self.no_diagnostics = False   # the converted TOML of the peak memory run takes diagnostics_file = "none" (Q-99)
@@ -536,29 +518,6 @@ class Suite:
             key += " | converted by " + self.converter_key(geom, ray)
         return key
 
-    XDR_RESULT_FILES = ("spectrum.out", "atmos.out", "geometry.out", "flux.out", "input.out")
-
-    def converted_result_oracle(self):
-        """--via-xdr: the quantities of the XDR results of the first run (still in the run directory) against those of
-        converted_result.h5, which the conversion wrote from them: by value, every quantity bit for bit (Q-107).
-        Returns (ok, text)."""
-        d = self.rundir
-        x, h = os.path.join(d, ".xdr_results"), os.path.join(d, ".h5_results")
-        for p in (x, h):
-            os.makedirs(p, exist_ok=True)
-        try:
-            for f in self.XDR_RESULT_FILES:
-                if os.path.exists(os.path.join(d, f)):
-                    shutil.copy(os.path.join(d, f), x)
-            if not os.path.exists(os.path.join(d, "converted_result.h5")):
-                return False, "no converted_result.h5"
-            shutil.copy(os.path.join(d, "converted_result.h5"), os.path.join(h, "result.h5"))
-            ok, summary, lines = compare.compare_dirs(x, h, by_value=True)
-            return ok, "; ".join([summary] + lines[:3])
-        finally:
-            shutil.rmtree(x, ignore_errors=True)
-            shutil.rmtree(h, ignore_errors=True)
-
     def run_program(self, bin_dir, geom, ray=False):
         """execute() without the saving: run the program. Sanitizers exit with 99 when
         they report an error (their default, 1, would look like "not
@@ -567,27 +526,15 @@ class Suite:
                    UBSAN_OPTIONS="exitcode=99")
         prog = self.program(bin_dir, geom, ray)
         is_base = bin_dir == self.base_bin
-        if not (self.baseline_converted if is_base else (self.via_toml or self.xdr_phase)):
+        if not (self.baseline_converted if is_base else self.via_toml):
             return run.execute_to_log(prog, self.rundir, env=env)
         # --via-toml: the candidate converts the keyword file (in ray mode too:
-        # [ray] from ray.input), then runs the TOML. --via-xdr (the restart of the candidate): the
-        # conversion reads the XDR files of the first run into converted_state.h5 (Q-107), which
-        # the TOML restarts from
+        # [ray] from ray.input), then runs the TOML
         toml, convlog = ("converted_ray.toml", "convert_ray.log") if ray else ("converted.toml", "convert.log")
-        to_state = ("--to-state=converted_state.h5",) if self.xdr_phase else ()
         with open(os.path.join(self.rundir, toml), "wb") as out, \
                 open(os.path.join(self.rundir, convlog), "wb") as err:
-            rc = run.shell_status(subprocess.call(self.converter(geom, ray, to_state[0].split("=", 1)[1] if to_state else None),
+            rc = run.shell_status(subprocess.call(self.converter(geom, ray),
                                                   cwd=self.rundir, stdout=out, stderr=err, env=env))
-        if rc == 0 and self.xdr_phase:
-            self.result_oracle = self.converted_result_oracle()
-            # the TOML restart writes result.h5 and state.h5 and no XDR file: what the first run left would be
-            # compared with the baseline's restart files, which it overwrote (the converted state is what it reads)
-            for f in self.first_outputs:
-                if f not in self.EXCLUDE_ALL and f not in ("converted_state.h5", "converted_result.h5"):
-                    path = os.path.join(self.rundir, f)
-                    if os.path.isfile(path) or os.path.islink(path):
-                        os.remove(path)
         if rc != 0:
             with open(os.path.join(self.rundir, "log.log"), "w") as log:
                 log.write("--convert failed (status %d):\n" % rc)
@@ -705,7 +652,7 @@ class Suite:
         if not self.exact_all:
             return
         ok, text, lines = compare.compare_dirs(
-            a, b, exclude=self.EXCLUDE_ALL + (("converted_state.h5", "converted_result.h5") if self.via_xdr else ()), allow_missing=self.allow_missing,
+            a, b, exclude=self.EXCLUDE_ALL, allow_missing=self.allow_missing,
             allow_missing_candidate=(tuple(self.BACKGROUND_FILES) if self.memory else ()) + tuple(missing_candidate),
             by_value=self.by_value)
         self.record("PASS" if ok else "FAIL", "%s all files vs baseline" % cid, text, [a, b])
@@ -1334,25 +1281,6 @@ class Suite:
             f.write(text.replace("co_small.molecule   ACTIVE    LTE_POPULATIONS",
                                  "co_small.molecule   ACTIVE    OLD_POPULATIONS  pops_mol_in.CO.out"))
 
-    def expect_refused(self, cid, bin_dir, geom, d):
-        """--via-xdr: the converter cannot convert the restart files of PRD_ANGLE_DEP (the Imu.dat, F-17): it
-        converts the results only: status 0, the message names F-17, converted_result.h5 and no state file"""
-        prog = self.program(bin_dir, geom)
-        r = subprocess.run(cli.argv(os.path.abspath(prog), *getattr(prog, "prefix", ()), "--convert",
-                                    "--to-state=converted_state.h5"), cwd=d, stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, universal_newlines=True)
-        problems = []
-        if r.returncode != 0:
-            problems.append("status %d, not 0" % r.returncode)
-        if "F-17" not in r.stderr:
-            problems.append("the message does not name F-17")
-        if os.path.exists(os.path.join(d, "converted_state.h5")):
-            problems.append("a state file was written")
-        if not os.path.exists(os.path.join(d, "converted_result.h5")):
-            problems.append("no converted_result.h5")
-        self.record("FAIL" if problems else "PASS", "%s restart --to-state: results only" % cid,
-                    "; ".join(problems) or "converted the results only (status 0, names F-17, no state file)", [d])
-
     def run_restart_case(self, geom, name, mods, extra, need):
         cid = "%s/%s" % (geom, name)
         dirs = {}
@@ -1360,13 +1288,11 @@ class Suite:
             dirs[label] = self.prepare(geom, name, label, "1", [m for m in mods if m != "@CO_ACTIVE"])
             if "@CO_ACTIVE" in mods:
                 self.co_active(dirs[label], self.cand_src)
-        inputs = set(os.listdir(dirs["cand"]))
         for restart in (False, True):
             what = "restart" if restart else "first run"
             for label, bin_dir in (("base", self.base_bin), ("cand", self.cand_bin)):
                 d = self.rundir = dirs[label]
-                xdr_restart = self.via_xdr and label == "cand" and restart     # converted from the XDR files of the first run
-                toml_run = self.is_toml(label) or xdr_restart
+                toml_run = self.is_toml(label)
                 imu_copied = None
                 if restart:
                     keywords.edit_file(os.path.join(d, "keyword.input"), [("STARTING_J", "OLD_J")])
@@ -1378,25 +1304,12 @@ class Suite:
                         scratch.add_imu_header(imu_first, imu_copied,
                                                scratch.read_brs(os.path.join(dirs["base"], "brs.out"))["Nspace"])
                     if "@CO_RESTART" in extra:
-                        self.co_restart(d, copy=not self.is_toml(label))     # (--via-xdr: the converter reads the copy)
-                    if xdr_restart and need == "imu":
-                        self.expect_refused(cid, bin_dir, geom, d)
-                        return
+                        self.co_restart(d, copy=not self.is_toml(label))     # 
                 first_pops = None
                 if restart and "@CO_RESTART" in extra and not toml_run:
                     with open(os.path.join(d, "pops_mol.CO.out"), "rb") as f:
                         first_pops = f.read()
-                self.xdr_phase = xdr_restart
-                try:
-                    rc = self.execute(bin_dir, geom)
-                finally:
-                    self.xdr_phase = False
-                if xdr_restart and run.completed(rc) and getattr(self, "result_oracle", None):
-                    ok, text = self.result_oracle
-                    self.record("PASS" if ok else "FAIL", "%s converted_result.h5 vs the XDR results" % cid, text, [d])
-                    self.result_oracle = None
-                if self.via_xdr and label == "cand" and not restart:
-                    self.first_outputs = sorted(set(os.listdir(d)) - inputs)
+                rc = self.execute(bin_dir, geom)
                 if imu_copied:
                     os.remove(imu_copied)
                 if restart and "@CO_RESTART" in extra and run.completed(rc) and not toml_run:
@@ -1436,8 +1349,6 @@ class Suite:
             self.record("FAIL", name, "error: %s" % e, self.casedirs)
 
     def selected(self, name):
-        if self.via_xdr and name not in ("%s/%s" % (g, n) for g, n, _m, _e, _n in self.RESTART_CASES):
-            return False        # --via-xdr: the restart cases only
         return (not self.o["only"] or self.o["only"] in name) and \
                (not self.o["skip"] or self.o["skip"] not in name)
 
@@ -1536,7 +1447,7 @@ class Suite:
             ("baseline and candidate from converted TOML (--baseline-converted%s), " % (", memory store" if self.memory else "")
              if self.baseline_converted else
              "candidate from converted TOML (--via-toml%s), " % (", memory store" if self.memory else "")
-             if self.via_toml else "candidate restarts from converted_state.h5 of its first run's XDR files (--via-xdr), " if self.via_xdr else "") +
+             if self.via_toml else "") +
             ("byte-identical, all files" + (", by value where rhtest.quantities reads them" if self.by_value else "")
              if self.exact_all else
             "byte-identical" if self.exact else "tolerance " + (self.tol or "per geometry")),
@@ -1555,10 +1466,10 @@ class Suite:
         # An OSError of a case (a directory that cannot be made, a program that
         # cannot be started, a file that cannot be read) fails that case; the
         # others run and the summary is printed
-        for geom, name, mods in ([] if self.via_xdr else self.cases()):
+        for geom, name, mods in self.cases():
             if self.selected("%s/%s" % (geom, name)):
                 self.guarded("%s/%s" % (geom, name), self.run_case, geom, name, mods)
-        for name, geom, mods, ray_input in ([] if self.via_xdr else self.RAY_CASES):
+        for name, geom, mods, ray_input in self.RAY_CASES:
             if self.selected("%s/%s" % (geom, name)):
                 self.guarded("%s/%s" % (geom, name), self.run_ray_case, name, geom, mods, ray_input)
         for geom, name, mods, extra, need in self.RESTART_CASES:

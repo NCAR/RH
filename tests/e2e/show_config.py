@@ -3,11 +3,11 @@
 
 usage: show_config.py --rh PATH [--src DIR] [--work DIR] [-v]
 
-For the twins of tests/rhtest/tomlcases.py (1-D and 2-D):
- 1. --show-config of the keyword file and of the TOML file print the same
-    configuration (the lines without their marker: a legacy file that sets
-    a value equal to its default has the line set, the TOML file has it as
-    default), exit with status 0 and write no file.
+For the twins of tests/rhtest/tomlcases.py (1-D and 2-D); the keyword twin is converted by rh-convert (Q-122: rh
+does not read keyword files), "converted" below:
+ 1. --show-config of the converted TOML and of the hand-written TOML print the same
+    configuration (the lines without their marker: the converter writes a value equal to its
+    default as a set line, the hand-written file has it as default), exit with status 0 and write no file.
  2. The output of the TOML run has the lines "key = value" (set), and the
     comments "# key = value  # default" and "# key = value  # derived".
  3. With the leading "# " of the comment lines removed it is a TOML
@@ -15,10 +15,12 @@ For the twins of tests/rhtest/tomlcases.py (1-D and 2-D):
  4. Only the lines of set keys, with the [species] table, make a document
     that prints the same configuration again.
  (The check that --show-config together with --show-keywords prints the configuration, and the keyword table alone, moved with
- --show-keywords to rh-convert, Q-120: tests/e2e/convert_program.py.)
+ --show-keywords to rh-convert, Q-120: tests/e2e/convert_program.py. Dropped in Q-122, with the keyword reader of
+ rh: that --show-config of a keyword file marks the store keys "derived", and that it shows no HDF5 file keys.)
 
 Python 3 standard library only. Exit status 0 = pass.
 """
+import difflib
 import os
 import re
 import subprocess
@@ -37,6 +39,13 @@ work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 PROGRAM = {"1d": a.rhf1d, "2d": a.rhsc2d}
 MARK = re.compile(r"\s+# (default|derived)$")
+
+
+def setup(name, case, front, variant=None):
+    """The run directory of the converted keyword twin or of the hand-written TOML"""
+    if front == "converted":
+        return tomlcases.setup_converted(work, name, case, PROGRAM[case], variant=variant)
+    return tomlcases.setup(work, name, case, "toml", variant=variant)
 
 
 def show(program, d, name, *extra):
@@ -62,18 +71,19 @@ except ImportError:
 
 for case in ("1d", "2d"):
     out = {}
-    for front in ("legacy", "toml"):
-        d = tomlcases.setup(work, f"{case}_{front}", case, front)
+    for front in ("converted", "toml"):
+        d = setup(f"{case}_{front}", case, front)
         before = set(os.listdir(d))
-        r = show(PROGRAM[case], d, tomlcases.input_name(front))
+        r = show(PROGRAM[case], d, "run.toml")
         ck.check(r.returncode == 0, f"{case}: {front} --show-config exits 0",
                  f"(status {r.returncode})\n{r.stderr[-800:]}")
         ck.check(set(os.listdir(d)) == before, f"{case}: {front} --show-config writes no file")
         out[front] = r.stdout
         out[front + "_dir"] = d
     out_store = out
-    ck.check(values(out["legacy"]) == values(out["toml"]), f"{case}: legacy and TOML twins show "
-             "the same configuration")
+    ck.check(values(out["converted"]) == values(out["toml"]), f"{case}: the converted and the hand-written twins show "
+             "the same configuration",
+             "\n" + "\n".join(l for l in difflib.unified_diff(values(out["converted"]), values(out["toml"]), lineterm="", n=0)))
     text = out["toml"]
     lines = text.splitlines()
     ck.check(any(re.match(r"^[a-z_0-9]+ = ", l) for l in lines), f"{case}: set keys are lines")
@@ -109,12 +119,11 @@ for case in ("1d", "2d"):
              f"{case}: the set lines print the same configuration again",
              f"(status {r.returncode}) {r.stderr[-600:]}")
 
-# The store of the background (Q-75): a TOML file with store = "file" shows it set; a keyword file
-# derived (it has the file store only); a TOML file without it the default, memory, without the
-# keys of the file store
-ck.check('store = "file"' in values(out_store["toml"]) and
-         '# store = "file"  # derived' in out_store["legacy"].splitlines(),
-         "store: set in the TOML twin, derived for the keyword file")
+# The store of the background (Q-75): a TOML file with store = "file" shows it set (the converter
+# writes it, the keyword file has the file store only); a TOML file without it the default, memory,
+# without the keys of the file store
+ck.check('store = "file"' in values(out_store["toml"]) and 'store = "file"' in values(out_store["converted"]),
+         "store: set in the hand-written twin and in the converted one")
 d = tomlcases.setup(work, "memory_toml", "1d", "toml", variant=dict(
     toml=lambda t: t.replace('[storage.background]\nstore = "file"\nfile = "background.dat"\n', "", 1)))
 r = show(PROGRAM["1d"], d, "run.toml")
@@ -130,12 +139,12 @@ if tomllib is not None:
     tomllib.loads("\n".join(re.sub(r"^# ", "", l) for l in mem))
     ck.check(True, "store: the memory output de-commented is TOML")
 
-# The store of the PRD weights (Q-76 b): set in the TOML twin, derived for the keyword file, the
+# The store of the PRD weights (Q-76 b): set in the hand-written twin and the converted one, the
 # default (memory) in a TOML file without it
 sec = lambda lines: lines[lines.index("[storage.prd_weights]") + 1:][:1]
 ck.check(sec(values(out_store["toml"])) == ['store = "file"'] and
-         sec(out_store["legacy"].splitlines()) == ['# store = "file"  # derived'],
-         "prd_weights.store: set in the TOML twin, derived for the keyword file")
+         sec(values(out_store["converted"])) == ['store = "file"'],
+         "prd_weights.store: set in the hand-written twin and in the converted one")
 d = tomlcases.setup(work, "memory_prd_toml", "1d", "toml", variant=dict(
     toml=lambda t: t.replace('[storage.prd_weights]\nstore = "file"\n', "", 1)))
 r = show(PROGRAM["1d"], d, "run.toml")
@@ -145,8 +154,8 @@ ck.check(r.returncode == 0 and sec(r.stdout.splitlines()) == ['# store = "memory
 # The store of Imu (Q-76 c): the same three cases
 sec = lambda lines: lines[lines.index("[storage.imu]") + 1:][:1]
 ck.check(sec(values(out_store["toml"])) == ['store = "file"'] and
-         sec(out_store["legacy"].splitlines()) == ['# store = "file"  # derived'],
-         "imu.store: set in the TOML twin, derived for the keyword file")
+         sec(values(out_store["converted"])) == ['store = "file"'],
+         "imu.store: set in the hand-written twin and in the converted one")
 d = tomlcases.setup(work, "memory_imu_toml", "1d", "toml", variant=dict(
     toml=lambda t: t.replace('[storage.imu]\nstore = "file"\n', "", 1)))
 r = show(PROGRAM["1d"], d, "run.toml")
@@ -161,17 +170,17 @@ variant = {"legacy": lambda t: t.replace("KURUCZ_DATA = none", "KURUCZ_DATA = ku
            "toml": lambda t: t.replace("[data]", "[background.kurucz]\nline_lists = [%s]\n\n[data]"
                                        % ", ".join('"%s"' % n for n in NAMES), 1)}
 out = {}
-for front in ("legacy", "toml"):
-    d = tomlcases.setup(work, f"long_{front}", "1d", front, variant=dict(
-        variant, files={"kurucz.input": "\n".join(NAMES) + "\n"} if front == "legacy" else {}))
-    r = show(PROGRAM["1d"], d, tomlcases.input_name(front))
+for front in ("converted", "toml"):
+    d = setup(f"long_{front}", "1d", front, variant=dict(
+        variant, files={"kurucz.input": "\n".join(NAMES) + "\n"} if front == "converted" else {}))
+    r = show(PROGRAM["1d"], d, "run.toml")
     ck.check(r.returncode == 0, f"long line_lists: {front} --show-config exits 0",
              f"(status {r.returncode})\n{r.stderr[-600:]}")
     out[front] = r.stdout
     out[front + "_dir"] = d
 ck.check(all(('  "%s",' % n) in out["toml"].splitlines() for n in NAMES),
          "long line_lists: all 40 names are printed, one to a line")
-ck.check(values(out["legacy"]) == values(out["toml"]), "long line_lists: the front ends agree")
+ck.check(values(out["converted"]) == values(out["toml"]), "long line_lists: the converted and the hand-written twins agree")
 if tomllib is not None:
     doc = tomllib.loads(out["toml"])
     ck.check(doc["background"]["kurucz"]["line_lists"] == NAMES, "long line_lists: parsed back")
@@ -193,6 +202,5 @@ ck.check(r.returncode == 0 and 'result_file = "none"' in lines and 'state_file =
 ck.check('j = true' in lines and 'opacity = true' in lines and '# jgas = false  # default' in lines and
          not any(l.lstrip("# ").startswith(("brs = ", "j_file = ", "opacity_file = ")) for l in lines),
          "output switches: j and opacity set, jgas default", "\n".join(l for l in lines if l.startswith(("j", "#j", "opac", "# opac"))))
-ck.check(not any(H5KEY.match(l) for l in out_store["legacy"].splitlines()), "h5 files: not shown for a keyword file")
 
 ck.finish("show_config", work)

@@ -538,6 +538,17 @@ RH_NODISCARD rh_status copyToken(RHState *rh, const char *routineName, const cha
    readInputToml (src/io/readinput.c, rh_io_read) for a name that ends in .toml (Q-120: the two branches) */
 RH_NODISCARD rh_status readInput(RHState *rh);
 RH_NODISCARD rh_status readInputToml(RHState *rh);
+
+/* The HDF5 files of a run that the output options ask for (result.h5, state.h5, diagnostics.h5), written after the
+   solve and renamed together when all are complete, as rh does (run.c); none is left when one fails. The entry
+   point for a program that uses the library and writes what rh writes (the test drivers, Q-122): call it after the
+   final formal solution, with the analysis writer attached (rhAttachAnalysisWriter) when diagnostics are wanted. */
+RH_NODISCARD rh_status rhWriteOutputsH5(RHState *rh);
+
+/* Gives back what the HDF5 library holds for the process after the last file is closed (H5close): for a client that
+   checks its heap, e.g. twosolves under AddressSanitizer. No HDF5 call is valid after it in the process. */
+void rhReleaseH5(void);
+
 RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 
 /* --- The populations of an earlier run (Q-77 a), popsrestart.c:

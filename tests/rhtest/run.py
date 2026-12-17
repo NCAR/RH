@@ -1,5 +1,6 @@
 """Run directories and running the RH programs."""
 import os
+import hashlib
 import re
 import shutil
 import subprocess
@@ -118,6 +119,69 @@ class Result:
         return self
 
 
+# The files rh-convert reads for a keyword.input: its list files and ray.input
+KEYWORD_FILES = ("keyword.input", "atoms.input", "molecules.input", "kurucz.input", "ray.input")
+
+
+def _keyword_stamp(d, keyword="keyword.input"):
+    h = hashlib.sha1()
+    for f in (keyword,) + KEYWORD_FILES[1:]:
+        p = os.path.join(d, f)
+        if os.path.isfile(p):
+            h.update(f.encode() + b"\0")
+            with open(p, "rb") as fh:
+                h.update(fh.read())
+    return h.hexdigest()
+
+
+def convert_keywords(program, d, keyword="keyword.input", out="run.toml", timeout=300, extra=()):
+    """The keyword file of the run directory d (and the list files it names) as the TOML configuration out, made by
+    rh-convert (program.rhconvert, with the geometry and mode of program, a cli.Prog); the output of rh-convert
+    (the warnings of the keyword file) is in d/convert.log. A failure ends the test. Not repeated while the
+    keyword files and the rh-convert arguments are as the last conversion saw them (d/.keyword.sha1). Q-122: rh no longer reads keyword
+    files; the tests that edit one (rhtest.keywords) run the TOML that this makes."""
+    conv = getattr(program, "rhconvert", None)
+    if not conv:
+        sys.exit("no rh-convert next to rh: this test converts a keyword file (give --rhconvert)")
+    cmd = [conv, "--geometry=" + cli_geometry(program)]
+    mode = getattr(program, "mode", None)
+    if mode:
+        cmd.append("--mode=" + mode)
+    cmd += list(extra) + ["-i", keyword, "-o", out]
+    # the stamp covers the keyword files and the command (geometry, mode, extra arguments, output name): a run
+    # directory copied for another geometry or mode converts again
+    stamp = _keyword_stamp(d, keyword) + " " + " ".join(cmd[1:])
+    stamp_file = os.path.join(d, ".keyword.sha1")
+    if os.path.isfile(os.path.join(d, out)) and os.path.isfile(stamp_file) and open(stamp_file).read() == stamp:
+        return
+    try:
+        r = subprocess.run(cmd, cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"rh-convert timed out in {d}")
+    with open(os.path.join(d, "convert.log"), "w") as f:
+        f.write(r.stdout)
+    if r.returncode != 0:
+        sys.exit(f"rh-convert failed in {d} (status {r.returncode}):\n" + "\n".join(r.stdout.splitlines()[-30:]))
+    with open(stamp_file, "w") as f:
+        f.write(stamp)
+
+
+def cli_geometry(program):
+    from . import cli
+    return cli.GEOMETRY[program.geom]
+
+
+def _args(program, d, args):
+    """args of a run of program in d; without -i/--input, and with a keyword.input in d and a program that has an
+    rh-convert (cli.Prog), the keyword file is converted (convert_keywords) and rh gets -i run.toml."""
+    args = list(args)
+    if (getattr(program, "rhconvert", None) and not any(a in ("-i", "--input") or a.startswith("--input=") for a in args)
+            and os.path.isfile(os.path.join(d, "keyword.input"))):
+        convert_keywords(program, d)
+        args = ["-i", "run.toml"] + args
+    return args
+
+
 def check_h5(d):
     """With RH_H5_CHECK set in the environment (ctest sets it for the e2e tests, Q-99): the HDF5 files
     that a run left in d are opened with the netCDF readers that are installed (rhtest.h5check); a
@@ -151,6 +215,7 @@ def execute(program, d, args=(), timeout=600, log="out.log"):
     in d/<log> (not written with log=None). A timeout (seconds, None for
     none) ends the test."""
     prefix = getattr(program, "prefix", ())
+    args = _args(program, d, args)
     program = os.path.abspath(program)
     try:
         r = subprocess.run([program, *prefix, *args], cwd=d, stdout=subprocess.PIPE,
@@ -167,6 +232,7 @@ def execute_streaming(program, d, args=(), timeout=600, log="out.log", on_line=N
     program; whatever ends the loop (an exception in on_line included), the
     timer is cancelled and the program does not outlive the call."""
     prefix = getattr(program, "prefix", ())
+    args = _args(program, d, args)
     program = os.path.abspath(program)
     proc = subprocess.Popen([program, *prefix, *args], cwd=d, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
@@ -240,6 +306,7 @@ def execute_to_log(program, d, log="log.log", env=None, time_file="time.txt", ar
     tens of MB under every measurement. env: the environment (default: this
     one). args: the command line arguments."""
     prefix = getattr(program, "prefix", ())
+    args = _args(program, d, args)
     program = os.path.abspath(program)
     cmd = [TIME, TIME_FLAG, "-o", time_file, program] if time_file and have_time() else [program]
     cmd = cmd + list(prefix) + list(args)

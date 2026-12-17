@@ -4,14 +4,15 @@ file (Q-79 b).
 
 usage: signals.py --rh PATH [--src DIR] [--work DIR] [-v]
 
+ ("legacy" below: the TOML converted from a keyword file with rh-convert.)
  - a run that does not converge (N_MAX_ITER = 100000, ITER_LIMIT = 1e-30) that
    receives SIGTERM (or SIGINT, or SIGUSR1) once its first iteration has
    begun stops at the end of an iteration: status 1 (not converged), every
    output written, and the log says "Stopped on request (SIGTERM)";
  - a second SIGTERM, right after the first, kills it (wait status -15): the
    handler is for one signal;
- - the stop file: a keyword file run polls STOP_RH, as before; a TOML run
-   polls none unless run.stop_file names one: a STOP_RH that is there is ignored
+ - the stop file: a keyword file converted by rh-convert polls STOP_RH
+   (the converter writes run.stop_file); a hand-written TOML run polls none unless run.stop_file names one: a STOP_RH that is there is ignored
    without it, stops the run with it ("Stopped on request (STOP_RH)"), and
    another name stops it with that name.
 
@@ -37,8 +38,9 @@ a = parse(required=("rhf1d",), verbose=True)
 work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 
-OUTPUTS = {"legacy": {"spectrum.out", "atmos.out", "input.out", "flux.out", "geometry.out", "pops.CA.out", "opacity.out"},
-           "toml": {"result.h5", "state.h5", "diagnostics.h5"}}      # a TOML run writes no XDR file (Q-100)
+# "legacy": the TOML that rh-convert makes of a keyword file; a TOML run writes no XDR file (Q-100)
+OUTPUTS = {"legacy": {"result.h5", "state.h5", "diagnostics.h5"},
+           "toml": {"result.h5", "state.h5", "diagnostics.h5"}}
 
 
 def rep(old, new):
@@ -64,7 +66,8 @@ def signalled(name, front, signals, trigger="-- Iteration   1", timeout=300, edi
     trigger seen)."""
     if front == "legacy":
         d = tomlcases.setup(work, name, "1d_nofield", "legacy", variant=dict(legacy=forever_legacy))
-        args = []
+        run.convert_keywords(a.rhf1d, d)
+        args = ["-i", "run.toml"]
     else:
         d = tomlcases.setup(work, name, "1d_nofield", "toml", edits=list(FOREVER_TOML) + list(edits))
         args = ["-i", "run.toml"]
@@ -131,7 +134,7 @@ def short(name, front, edits=(), stop_file_present="STOP_RH"):
 
 r = short("file_legacy", "legacy")
 ck.check(r.returncode == 1 and "Stopped on request (STOP_RH) after 0 iterations" in r.stdout,
-         "keyword file run: STOP_RH present stops the run, as before", f"(status {r.returncode})\n{r.stdout[-400:]}")
+         "converted keyword file run: STOP_RH present stops the run", f"(status {r.returncode})\n{r.stdout[-400:]}")
 r = short("file_toml_none", "toml", [rep('threads = 1\nstop_file = "STOP_RH"', "threads = 1")])
 ck.check(r.ran and "Stopped on request" not in r.stdout and "STOP_RH" not in r.stdout,
          "TOML run without run.stop_file: a STOP_RH that is there is ignored", f"(status {r.returncode})\n{r.stdout[-400:]}")

@@ -8,9 +8,9 @@ H_6 and Ca II active on FAL-C, SOLVE_NE = ITERATION. The hydrostatic step
 written right after it has the other active atoms off by the last change of
 nHtot. The output of a run must be consistent at every depth point: sum of
 the populations of Ca II = abundance(Ca) * nHtot, with the abundance from the
-element list of atmos.out and nHtot the hydrogen nuclei: the sum of the H
-populations in atmos.out (atoms and protons), H- and the hydrogen in the
-molecules of molecules.out (2 per H2). Up to 6.2e-4 of nHtot is in H2 on
+element list of result.h5 and nHtot the hydrogen nuclei: the sum of the H
+populations in result.h5 (atoms and protons), H- and the hydrogen in the
+molecules of state.h5 (2 per H2). Up to 6.2e-4 of nHtot is in H2 on
 FAL-C, about 1e-6 in H- and the other molecules.
  1. A run that stops at N_MAX_ITER = 3 (exit status 1, NOT CONVERGED) is
     consistent to 5e-7 (6e-16 measured). Without the N-16 fix the last
@@ -28,9 +28,9 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from rhtest import h5out
 from rhtest.check import Checker
 from rhtest.cli import parse
-from rhtest.output import read_atmos_out, read_molecules, read_pops_array
 from rhtest.run import EXIT_NOT_CONVERGED, EXIT_OK, execute_streaming, prepare
 from rhtest.workdir import WorkDir
 
@@ -79,22 +79,22 @@ def hydrogen_count(ident):
 
 def inconsistency(d):
     """max over the depth points of |sum_i n_CaII,i / (abund_Ca nHtot) - 1|,
-    nHtot = the hydrogen nuclei: the sum of the H populations of atmos.out
-    (atoms and protons) + those in H- and in the molecules (molecules.out)."""
-    nl, ns, n = read_pops_array(os.path.join(d, "pops.CA.out"))
-    T, nh, ab = read_atmos_out(os.path.join(d, "atmos.out"), ns)
-    path = os.path.join(d, "molecules.out")
-    try:
-        mols, nhmin = read_molecules(path, ns)
-    except ValueError as e:
-        sys.exit(str(e))
-    h2 = [m for m in mols if m[0] == "H2"]
-    if not h2 or max(h2[0][3][k] / nh[k] for k in range(ns)) < 1e-4:
+    nHtot = the hydrogen nuclei: the sum of the H populations of result.h5
+    (atoms and protons) + those in H- and in the molecules (state.h5)."""
+    nl, ns, n = h5out.pops_array(d, "CA")
+    nh = h5out.array(d, "result/atmosphere/hydrogen_populations").sum(axis=0)
+    ids = [str(x).strip().upper() for x in
+           (e.decode() if isinstance(e, bytes) else e
+            for e in h5out.array(d, "result/atmosphere/element_id"))]
+    abund = float(h5out.array(d, "result/atmosphere/abundance")[ids.index("CA")])
+    nhmin = h5out.array(d, "state/molecules/nHmin")
+    mols = {k.split("/")[2]: h5out.array(d, k) for k in h5out.keys(d)
+            if k.startswith("state/molecules/") and k.endswith("/n") and k.count("/") == 3}
+    if "H2" not in mols or max(mols["H2"] / nh) < 1e-4:
         sys.exit("less than 1e-4 of the hydrogen in H2 at every depth point:"
                  " the test cannot see N-44")
-    nHtot = [nh[k] + nhmin[k] + sum(hydrogen_count(m[0]) * m[3][k] for m in mols)
-             for k in range(ns)]
-    return max(abs(sum(n[i * ns + k] for i in range(nl)) / (ab["CA"] * nHtot[k]) - 1.0)
+    nHtot = nh + nhmin + sum(hydrogen_count(m) * x for m, x in mols.items())
+    return max(abs(sum(n[i * ns + k] for i in range(nl)) / (abund * nHtot[k]) - 1.0)
                for k in range(ns))
 
 

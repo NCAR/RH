@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""End-to-end test of the ray file that rh --convert --to-state writes from the ray files of ray mode (Q-110).
+"""End-to-end test of the ray file that rh-convert --to-state writes from the ray files of ray mode (Q-110, Q-120).
 
-usage: convert_to_rays.py --rh PATH [--src DIR] [--work DIR] [-v]
+usage: convert_to_rays.py --rh PATH [--rhconvert PATH] [--src DIR] [--work DIR] [-v]
 
-A keyword run of ray mode (rh --mode=ray -i keyword.input, after a main run) leaves one XDR file per ray,
-spectrum_<mu...>: the direction, I, chi and S at the wavelengths asked for, and Q, U and V with a field. `rh --convert -i
-keyword.input --to-state=cs.h5` writes converted_rays.h5 (in the directory of cs.h5) with a group per file, the layout of
-the rays.h5 of a TOML run (docs/OUTPUT.md). For the 1-D case with a field, the one without, and the 2-D case (a ray with a
-negative mux):
- 1. the conversion exits 0, writes cs.h5, converted_result.h5 and converted_rays.h5 and nothing else, and leaves the files
-    of the old run as they were (size, mtime);
+A keyword run of ray mode (after a main run) leaves one XDR file per ray, spectrum_<mu...>: the direction, I, chi and S at
+the wavelengths asked for, and Q, U and V with a field. rh no longer reads keyword files or writes XDR files (Q-122): the
+files of the main runs and of the ray runs are checked-in fixtures (tests/fixtures/keyword_runs/<case> and <case>_rays,
+made by tests/fixtures/make_keyword_fixtures.py). `rh-convert --geometry=... -i keyword.input --to-state=cs.h5` writes
+converted_rays.h5 (in the directory of cs.h5) with a group per file, the layout of the rays.h5 of a TOML run
+(docs/OUTPUT.md). For the 1-D case with a field, the one without, the 2-D case (a ray with a negative mux) and the 3-D one
+(the main runs of all but the first have no J.dat, to be small: no state file, the results and the rays only):
+ 1. the conversion exits 0, writes cs.h5 (with J.dat), converted_result.h5 and converted_rays.h5 and nothing else, and
+    leaves the files of the old run as they were (size, mtime);
  2. every group of converted_rays.h5 is the ray file, bit for bit: the file is decoded here (numpy, big-endian doubles,
     its own layout) and compared with the direction (mux, muy, muz), I, wave_index, chi, S, and Q, U, V where there is a
     field; an ASCII table (.asc) next to a ray file is left out;
- 3. every group is, bit for bit, the group of the rays.h5 that the TOML run of the same ray writes (rh --mode=ray --convert of
-    the keyword file, restart from cs.h5, the stores in memory), with rhtest.h5cmp.diff_group (the coordinates at the root
-    too);
+ 3. every group is, bit for bit, the group of the rays.h5 that the TOML run of the same ray writes (rh-convert --mode=ray of
+    the keyword file, restart from cs.h5, or from the state.h5 of a TOML run of the main case when there is no J.dat, the
+    stores in memory), with rhtest.h5cmp.diff_group (the coordinates at the root too);
  4. rhanalyze reads converted_rays.h5 (rays_file=) into the same rays as the XDR files (format="xdr");
  5. the provenance: /provenance@converted_from = "keyword run", @inputs_vouched = 0, the name, size and SHA-256 of every
     ray file and its check in /provenance/converted of the three files;
@@ -37,9 +39,10 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import cli, h5cmp, tomlcases
+from rhtest import fixtures, h5cmp, tomlcases
 from rhtest.check import Checker
 from rhtest.cli import parse
+from rhtest.fixtures import FIXTURES
 from rhtest.run import EXIT_FATAL, RAN, execute
 from rhtest.workdir import WorkDir
 
@@ -50,7 +53,9 @@ except ImportError:
     print("convert_to_rays: h5py or numpy missing: skipped")
     sys.exit(0)
 
-a = parse(required=("rhf1d", "rhsc2d", "rhsc3d", "solveray1d", "solveray2d", "solveray3d"), verbose=True)
+a = parse(required=("rhf1d", "rhsc2d", "rhsc3d"), verbose=True)
+if not a.rhconvert:
+    sys.exit("no rh-convert next to rh (give --rhconvert)")
 work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 sys.path.insert(0, os.path.join(a.src, "python"))
@@ -58,22 +63,39 @@ sys.dont_write_bytecode = True
 
 import rhanalyze  # noqa: E402
 
-# the cases: name, case of tomlcases, program, ray program, the rays (ray.input, name of the group)
-CASES = (("1d field", "1d", a.rhf1d, a.solveray1d, [("0.5\n3\n10 100 200\n", "spectrum_0.50"), ("0.8\n0\n", "spectrum_0.80")]),
-         ("1d no field", "1d_nofield", a.rhf1d, a.solveray1d, [("0.5\n2\n10 100\n", "spectrum_0.50")]),
-         ("2d", "2d", a.rhsc2d, a.solveray2d, [("-0.5 0.5\n2\n10 100\n", "spectrum_-0.50_0.50"), ("0.3 0.9\n0\n", "spectrum_0.30_0.90")]),
-         ("3d", "3d_run", a.rhsc3d, a.solveray3d, [("0.3 0.4\n2\n10 100\n", "spectrum_0.30_0.40")]))
+def _close(a, g, b, name):
+    """The dataset named by a line of h5cmp.diff_group equals that of the other file to 1e-9 of its peak."""
+    import h5py
+    key = name.split()[0].lstrip("/")
+    with h5py.File(a, "r") as fa, h5py.File(b, "r") as fb:
+        if key.split("/")[-1] not in fa[g] or key.split("/")[-1] not in fb[g]:
+            return False
+        x, y = fa[g][key.split("/")[-1]][()], fb[g][key.split("/")[-1]][()]
+    if getattr(x, "shape", None) != getattr(y, "shape", None) or x.dtype.kind != "f":
+        return False
+    return float(abs(x - y).max()) <= 1e-9 * max(float(abs(x).max()), 1e-300)
+
+
+# the cases: name, fixture (and case of tomlcases), program (for the TOML runs), the rays (ray.input, name of the group)
+CASES = (("1d field", "1d", a.rhf1d, fixtures.RAYS["1d"]),
+         ("1d no field", "1d_nofield", a.rhf1d, fixtures.RAYS["1d_nofield"]),
+         ("2d", "2d", a.rhsc2d, fixtures.RAYS["2d"]),
+         ("3d", "3d_run", a.rhsc3d, fixtures.RAYS["3d_run"]))
 
 
 def prog(program, d, *args):
-    r = subprocess.run(cli.argv(program, *args), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    """rh-convert with the geometry of program (a cli.Prog)"""
+    r = subprocess.run([a.rhconvert, "--geometry=" + tomlcases.geometry(FIXTURE_CASE[program.geom]), *args], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                        text=True, timeout=900)
     r.log = " ".join(r.stderr.split())[-900:]
     return r
 
 
+FIXTURE_CASE = {"1d": "1d", "2d": "2d", "3d": "3d_run"}
+
+
 def to_state(program, d, *extra, name="cs.h5"):
-    return prog(program, d, "--convert", "-i", "keyword.input", "--to-state=" + name, *extra)
+    return prog(program, d, "-i", "keyword.input", "--to-state=" + name, *extra)
 
 
 def copy_of(first, name):
@@ -172,17 +194,29 @@ def check_groups(label, d, names, geom, toml_dirs=None):
         for g, t in toml_dirs.items():
             # (the dimensions wave_<other ray> of the other rays of the file are not in the file of a single ray)
             diff = [x for x in h5cmp.diff_group(path, g, os.path.join(t, "rays.h5"), g) if not x.startswith("/wave_")]
-            ck.check(diff == [], f"{label}: {g} is the group of the rays.h5 of the TOML run of the ray, bit for bit", str(diff))
+            if diff:
+                # (the fixtures were made by a gcc build; another compiler (icx: FMA contraction) differs in the last
+                # bits of the solution: then to 1e-9 of the peak)
+                diff = [x for x in diff if not _close(path, g, os.path.join(t, "rays.h5"), x)]
+            ck.check(diff == [], f"{label}: {g} is the group of the rays.h5 of the TOML run of the ray (bit for bit, or to 1e-9 of the peak where the compiler differs from the fixtures')", str(diff))
 
 
-def toml_runs(label, program, d, rays):
-    """The TOML run of each ray of d (ray mode of the converted keyword file, restart from cs.h5): {group: directory}"""
+def toml_runs(label, program, d, rays, main):
+    """The TOML run of each ray of d (ray mode of the converted keyword file, restart from cs.h5): {group: directory}.
+    Without cs.h5 in d (no J.dat in the fixture) the state file is that of the TOML run of the main case (the fixture
+    main, whose keyword inputs rh-convert converts)."""
     out = {}
+    if not os.path.exists(os.path.join(d, "cs.h5")):
+        m = tomlcases.setup(work, "main_" + main, FIXTURES[main]["case"], "legacy", variant=fixtures.variant(main))
+        r = execute(program, m)     # (no -i: converts keyword.input and runs run.toml)
+        ck.check(r.returncode in RAN and os.path.exists(os.path.join(m, "state.h5")), f"{label}: the TOML run of the main case",
+                 f"(status {r.returncode})\n{r.tail(10)}")
+        shutil.copy(os.path.join(m, "state.h5"), os.path.join(d, "cs.h5"))
     for k, (text, g) in enumerate(rays):
         with open(os.path.join(d, "ray.input"), "w") as f:
             f.write(text)
-        r = prog(program, d, "--mode=ray", "--convert", "-i", "keyword.input")
-        ck.check(r.returncode == 0, f"{label}: --mode=ray --convert of {g}", r.log[-300:])
+        r = prog(program, d, "--mode=ray", "-i", "keyword.input")
+        ck.check(r.returncode == 0, f"{label}: rh-convert --mode=ray of {g}", r.log[-300:])
         t = r.stdout
         for old, new in (('[restart]\nstate_file = "state.h5"', '[restart]\nstate_file = "cs.h5"'),
                          ('[storage.background]\nstore = "file"\nfile = "background.dat"\n' + ("reuse = false\n" if "reuse = false" in t else ""),
@@ -195,19 +229,17 @@ def toml_runs(label, program, d, rays):
         os.makedirs(os.path.join(d, f"toml_{k}"), exist_ok=True)
         with open(os.path.join(d, f"ray_{k}.toml"), "w") as f:
             f.write(t)
-        r = execute(program, d, args=(f"ray_{k}.toml",), log=f"toml_{k}.log")
+        r = execute(program, d, args=("-i", f"ray_{k}.toml"), log=f"toml_{k}.log")
         ck.check(r.ran and os.path.exists(os.path.join(d, f"toml_{k}", "rays.h5")), f"{label}: the TOML ray run of {g}", r.tail(10))
         out[g] = os.path.join(d, f"toml_{k}")
     return out
 
 
 first_1d = None
-for label, case, program, rayprog, rays in CASES:
+for label, case, program, rays in CASES:
     geom = {"1": "1d", "2": "2d", "3": "3d"}[case[0]]
-    edit = dict(legacy=lambda t: t.replace("\nN_MAX_ITER = 3", "\nN_MAX_ITER = 2")) if case == "3d_run" else None
-    first = tomlcases.setup(work, "first_" + case, case, "legacy", variant=edit)
-    r = execute(program, first, args=("-i", "keyword.input"), timeout=900)
-    ck.check(r.returncode in RAN, f"{label}: the main run completes", f"(status {r.returncode})\n{r.tail(10)}")
+    first = fixtures.make_dir(work, "first_" + case, case, a.src)   # the main run, without the ray files
+    ck.check(os.path.exists(os.path.join(first, "spectrum.out")), f"{label}: the fixture has the files of the main run")
     norays = copy_of(first, "norays_" + case)
     # ray mode restarts the populations of the active atom
     with open(os.path.join(first, "atoms.input")) as f:
@@ -215,11 +247,11 @@ for label, case, program, rayprog, rays in CASES:
     assert text.count("ZERO_RADIATION") == 1
     with open(os.path.join(first, "atoms.input"), "w") as f:
         f.write(text.replace("ZERO_RADIATION", "OLD_POPULATIONS  pops.CA.out"))
-    for text, g in rays:
-        with open(os.path.join(first, "ray.input"), "w") as f:
-            f.write(text)
-        r = execute(rayprog, first, args=("-i", "keyword.input"), timeout=900)
-        ck.check(r.returncode in RAN and os.path.exists(os.path.join(first, g)), f"{label}: the ray run of {g}", f"(status {r.returncode})\n{r.tail(10)}")
+    with open(os.path.join(first, "ray.input"), "w") as f:
+        f.write(rays[-1][0])
+    # the ray files of the ray runs of the keyword runs (the fixture <case>_rays)
+    names = fixtures.copy_fixture(a.src, case + "_rays", first)
+    ck.check(names == sorted(g for _, g in rays), f"{label}: the fixture has the ray files", str(names))
 
     # --- 1. the conversion
     d = copy_of(first, "conv_" + case)
@@ -228,25 +260,36 @@ for label, case, program, rayprog, rays in CASES:
     ck.check(r.returncode == 0, f"{label}: --to-state exits 0", f"(status {r.returncode})\n{r.log[-400:]}")
     ck.check("converted_rays.h5" in r.log, f"{label}: the message names converted_rays.h5", r.log[-300:])
     after = snapshot(d)
-    ck.check(sorted(set(after) - set(before)) == ["converted_rays.h5", "converted_result.h5", "cs.h5"],
-             f"{label}: the conversion writes cs.h5, converted_result.h5 and converted_rays.h5 and no other file", str(sorted(set(after) - set(before))))
+    state = ["cs.h5"] if os.path.exists(os.path.join(first, "J.dat")) else []   # (a state file with J.dat only)
+    ck.check(sorted(set(after) - set(before)) == sorted(["converted_rays.h5", "converted_result.h5"] + state),
+             f"{label}: the conversion writes " + ("cs.h5, " if state else "") + "converted_result.h5 and converted_rays.h5 and no other file",
+             str(sorted(set(after) - set(before))))
     ck.check(all(after[f] == before[f] for f in before), f"{label}: the files of the old run are untouched (size, mtime)")
     names = [g for _, g in rays]
     if not os.path.exists(os.path.join(d, "converted_rays.h5")):
         continue
 
     # --- 2, 3. the groups
-    twins = toml_runs(label, program, copy_of(d, "twin_" + case), rays)
+    twins = toml_runs(label, program, copy_of(d, "twin_" + case), rays, case)
     check_groups(label, d, names, geom, twins)
 
     # --- 4. rhanalyze
-    x = rhanalyze.rhout(d, format="xdr")
-    h = rhanalyze.rhout(d, format="hdf5", result_file="converted_result.h5", state_file="cs.h5", rays_file="converted_rays.h5")
+    # (the XDR side is the XDR reader of the analysis (rhanalyze, format "xdr") on the files of the fixtures: its objects
+    # of the inputs, geometry, atmosphere and spectrum, then the rays; the fixtures have no molecules.out, which rhout reads)
+    xin = rhanalyze.rhinputs.inputs(os.path.join(d, "input.out"))
+    xgeo = rhanalyze.rhgeometry.geometry(os.path.join(d, "geometry.out"))
+    xatm = rhanalyze.rhatmos.atmos.__new__(rhanalyze.rhatmos.atmos)
+    xatm.filename = os.path.join(d, "atmos.out")
+    xatm.read(xgeo)
+    xspec = rhanalyze.rhspectrum.spectrum(xin, xgeo, xatm, filename=os.path.join(d, "spectrum.out"), fluxfile=os.path.join(d, "flux.out"))
+    xrays = [rhanalyze.rhspectrum.rays(xin, xgeo, xspec, filename=os.path.join(d, g)) for g in sorted(names)]
+    h = rhanalyze.rhout(d, format="hdf5", result_file="converted_result.h5", rays_file="converted_rays.h5",
+                        **(dict(state_file="cs.h5") if state else {}))
     byname = {r.name: r for r in h.rays}
-    found = [os.path.basename(r.filename) for r in x.rays]
+    found = [os.path.basename(r.filename) for r in xrays]
     ck.check(sorted(byname) == sorted(names), f"{label}: rhanalyze reads the groups of converted_rays.h5 as rays", str(sorted(byname)))
     bad = []
-    for xr in x.rays:  # (the XDR glob spectrum_?.??* misses the names with a negative mux)
+    for xr in xrays:
         hr = byname.get(os.path.basename(xr.filename))
         if hr is None:
             bad.append(xr.filename)
@@ -258,10 +301,10 @@ for label, case, program, rayprog, rays in CASES:
             for k in sorted(vars(ox)):
                 if not np.array_equal(np.asarray(getattr(ox, k)), np.asarray(getattr(hr.opac[n], k))):
                     bad.append(f"opac[{n}].{k}")
-    ck.check(found and not bad, f"{label}: rhanalyze: the rays of converted_rays.h5 are those of the XDR files ({len(found)} found by the XDR glob)", str(bad))
+    ck.check(found and not bad, f"{label}: rhanalyze: the rays of converted_rays.h5 are those of the XDR files ({len(found)})", str(bad))
 
     # --- 5. the provenance
-    for f in ("converted_rays.h5", "converted_result.h5", "cs.h5"):
+    for f in ("converted_rays.h5", "converted_result.h5") + tuple(state):
         p = attrs(os.path.join(d, f), "provenance")
         c = attrs(os.path.join(d, f), "provenance/converted")
         ck.check(p.get("converted_from") == "keyword run" and int(p.get("inputs_vouched", 1)) == 0 and int(c.get("forced", 1)) == 0,

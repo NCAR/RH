@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """End-to-end test of the stop path (Q-52, docs/LIBRARY.md C11).
 
-usage: stop_path.py --stoptest PATH [--src DIR] [--work DIR]
+usage: stop_path.py --stoptest PATH --rhconvert PATH [--src DIR] [--work DIR]
 
 stoptest is rh (plane_1d) up to the end of Iterate with a poll function of its own
 (src/geometry/plane1d/stoptest.c, set by RH_STOP_TEST), and writes the
-populations and the spectrum (J.dat) as Iterate left them. Ca II (two PRD
+populations and the spectrum (result.h5, state.h5: J, the populations) as Iterate left them. The
+run is the TOML that rh-convert makes of the keyword file the test edits (the driver reads TOML only; the
+file STOP_RH is replaced by the driver's poll). Ca II (two PRD
 lines) with H_6 passive on FAL-C, as solver_newton.py, for each solver (NG,
 FIXED_POINT, ANDERSON, NEWTON_KRYLOV), K = 3:
 
@@ -49,7 +51,8 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest.check import Checker, same_file
+from rhtest import h5out
+from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.keywords import H6_CAII
 from rhtest.run import execute, prepare
@@ -98,7 +101,7 @@ class Run:
 
 
 def same(r1, r2, files):
-    return all(same_file(r1.dir, r2.dir, f) for f in files)
+    return h5out.same_outputs(r1.dir, r2.dir, files)
 
 
 def check_now(label, rb, rn, kind, m, files, g_solver):

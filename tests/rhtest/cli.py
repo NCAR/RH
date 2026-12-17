@@ -18,9 +18,27 @@ class Prog(str):
     geometry and a mode (prefix). Pass it to run.execute() and friends, or
     build a command line with argv()."""
 
-    def __new__(cls, path, geom, mode=None):
+    def __new__(cls, path, geom, mode=None, rhconvert=None):
         o = super().__new__(cls, path)
         o.prefix = ("--geometry=" + GEOMETRY[geom],) + (("--mode=" + mode,) if mode else ())
+        o.geom, o.mode = geom, mode
+        # rh-convert, for run.execute(): a run directory with a keyword.input and no -i is converted
+        # (run.convert_keywords) and rh runs the TOML (Q-122)
+        o.rhconvert = rhconvert
+        return o
+
+
+# The test drivers of src/geometry/plane1d (twosolves, stoptest, sharedmodel): 1-D programs with the command line of
+# rh without --geometry and --mode; they read TOML only (Q-122), so run.execute converts a keyword.input for them too
+DRIVERS = ("twosolves", "stoptest", "sharedmodel")
+
+
+class Driver(Prog):
+    """The path of a 1-D test driver, a Prog without the arguments that select a geometry."""
+
+    def __new__(cls, path, rhconvert=None):
+        o = Prog.__new__(cls, path, "1d", None, rhconvert)
+        o.prefix = ()
         return o
 
 
@@ -29,9 +47,15 @@ def argv(program, *args):
     return [str(program), *getattr(program, "prefix", ()), *args]
 
 
-def prog(rh, geom, mode=None):
+def prog(rh, geom, mode=None, rhconvert=None):
     """rh (a path) with --geometry= for geom ("1d", "2d", "3d") and --mode=."""
-    return Prog(rh, geom, mode)
+    return Prog(rh, geom, mode, rhconvert)
+
+
+def find_rhconvert(rh):
+    """rh-convert next to rh (the build directory), or None."""
+    p = os.path.join(os.path.dirname(os.path.abspath(rh)), "rh-convert")
+    return p if os.access(p, os.X_OK) else None
 
 
 # tests/rhtest/cli.py -> the source tree
@@ -48,6 +72,8 @@ def parse(required=(), optional=(), verbose=False, src_help=None, argv=None):
     names = tuple(required) + tuple(optional)
     if any(k in ALIASES for k in names):
         p.add_argument("--rh", required=True, help="the rh program")
+    if "rhconvert" not in names:
+        p.add_argument("--rhconvert", help="the rh-convert program (default: next to rh)")
     for k in required:
         if k not in ALIASES:
             p.add_argument("--" + k, required=True)
@@ -70,7 +96,17 @@ def parse(required=(), optional=(), verbose=False, src_help=None, argv=None):
                 setattr(a, k, os.path.abspath(v))
     if hasattr(a, "rh"):
         a.rh = os.path.abspath(a.rh)
+    if getattr(a, "rhconvert", None):
+        a.rhconvert = os.path.abspath(a.rhconvert)
+    elif hasattr(a, "rh"):
+        a.rhconvert = find_rhconvert(a.rh)
+    if hasattr(a, "rh"):
         for k in names:
             if k in ALIASES:
-                setattr(a, k, Prog(a.rh, *ALIASES[k]))
+                setattr(a, k, Prog(a.rh, *ALIASES[k], rhconvert=a.rhconvert))
+    for k in names:
+        if k in DRIVERS:
+            v = getattr(a, k)
+            if v:
+                setattr(a, k, Driver(v, a.rhconvert))
     return a

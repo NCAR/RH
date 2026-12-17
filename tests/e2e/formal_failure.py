@@ -1,33 +1,34 @@
 #!/usr/bin/env python3
-"""End-to-end test of a failure in the threads of the formal solution (Q-58, Q-76).
+"""End-to-end test of a truncated background file that is reused (Q-58, Q-76; Q-98).
 
 usage: formal_failure.py --rh PATH [--src DIR] [--work DIR] [-v]
 
-The formal solution of each wavelength reads its background opacities from
-the background file (readBackground in Formal), and with N_THREADS > 1 it
-does so in the worker threads of solveSpectrum. Run 1 (1 thread, NEW_J, 2
-iterations) writes background.dat; its last record is cut off (the file
-then ends inside the block of the last wavelength, and the index brs.out
-still points to it). Run 2 reuses it (OLD_BACKGROUND = TRUE): the reference
-wavelength's block is intact, so convertScales reads it in the main
-thread and the run goes on past it (the log shows the line that initScatter
-prints after it); the read of the last wavelength then fails in a worker:
-the worker records the error and stops, the other workers stop at their
-next wavelength, solveSpectrum returns the recorded error, and the program
-stops with its message and status 70. With one thread and with two (the
-sequential and the threaded path).
+Q-58 tested a failure in the worker threads of the formal solution: it reads
+its background opacities from the background file (readBackground in
+Formal), and with N_THREADS > 1 it does so in the worker threads of
+solveSpectrum. A keyword file converted to TOML uses the file store, whose
+file has a header (Q-98) that says how long the file must be, so a file that
+is cut short is found when the file is attached, before any formal solution:
+the worker-thread path of the read failure cannot be reached this way any
+more (the keyword-run trigger, a file without a header, is gone with the
+keyword reader).
+
+Run 1 (1 thread, NEW_J, 2 iterations) writes background.dat; its last record
+is cut off. Run 2 reuses it (OLD_BACKGROUND = TRUE) with 1 and with 2
+threads: the program stops at once with status 70 and a message that the
+file is inconsistent, damaged or truncated.
 
 (Until Q-76 the trigger was a J file that was too short, read in Formal
 with LIMIT_MEMORY = TRUE, which is gone.)
 
-Python 3 standard library only. Exit status 0 = pass.
+Exit status 0 = pass.
 """
 import os
-import shutil
 import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from rhtest import scratch
 from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.run import EXIT_FATAL, execute, prepare
@@ -51,8 +52,10 @@ first = execute(a.rhf1d, prepare(work, "first", "rhf1d", KWS + [("N_THREADS", "1
                                  ATOMS, copy=COPY), timeout=300).require()
 bg = os.path.join(first.dir, "background.dat")
 size = os.path.getsize(bg)
-ck.check(size >= 2 * BLOCK and size % BLOCK == 0, "run 1 wrote background.dat of whole blocks, more than one",
-         f"({size} bytes)")
+h = scratch.read_header(bg)
+ck.check(h is not None and size == scratch.file_end(h) and size - h["headersize"] >= 2 * BLOCK
+         and h["recsize"] == NSPACE * 4,
+         "run 1 wrote a headed background.dat of whole blocks, more than one", f"({size} bytes)")
 with open(bg, "rb") as f:
     data = f.read()
 
@@ -60,15 +63,13 @@ for nthreads in (1, 2):
     name = f"threads_{nthreads}"
     d = prepare(work, name, "rhf1d", KWS + [("N_THREADS", str(nthreads)), ("STARTING_J", "NEW_J"),
                                             ("OLD_BACKGROUND", "TRUE")], ATOMS, copy=COPY)
-    shutil.copy(os.path.join(first.dir, "brs.out"), d)
     with open(os.path.join(d, "background.dat"), "wb") as f:
         f.write(data[:size - NSPACE * 4])           # the last record of the file is gone
     r = execute(a.rhf1d, d, timeout=300)
     flat = " ".join(r.stdout.split())
-    ck.check(r.returncode == EXIT_FATAL and "readBackground" in flat and "Error reading file" in flat,
-             f"{name}: a background file too short stops the run in the formal solution",
+    ck.check(r.returncode == EXIT_FATAL and "background.dat is inconsistent" in flat
+             and "damaged or truncated" in flat,
+             f"{name}: a background file too short stops the run at the attach",
              f"(status {r.returncode})" if r.returncode != EXIT_FATAL else "")
-    ck.check("initScatter: Lambda iterating background scattering" in flat,
-             f"{name}: the failure comes after convertScales, from the workers")
 
 ck.finish("formal_failure", work)

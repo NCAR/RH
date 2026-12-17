@@ -56,6 +56,8 @@ int main(int argc, char *argv[])
 	rh_status              made;
 	const double           startWall = wallClock();
 
+	unsetenv("RH_REFUSE_KEYWORD"); /* the test-only refusal of keyword files (readkeywords.c, Q-122) is for rh; this program reads them */
+
 	/* --- The command line, then the geometry and the mode -- ------- */
 
 	exitUnlessRun(parseCommandLine(rh, argc, argv, OPTIONS_CONVERT, NULL, &logfileName), argv, OPTIONS_CONVERT,
