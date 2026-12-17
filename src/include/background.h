@@ -74,17 +74,15 @@ int                    chemSolve(ChemSystem *cs, const double *a, double *u, int
 RH_NODISCARD rh_status BackgroundOfState(RHState *rh, bool_t analyze);
 double                 chemLastChangeReset(RHState *rh);
 
-/* --- The analysis files of the background (Q-78 a): metals.out and
-	   molecules.out, which Background(analyze = TRUE) used to write
-	   itself, and (c) the copy of the index of its records, brs.out. The program sets this (rhAttachAnalysisWriter, rh_io): write
-	   is called by the core at the end of the background loop, after the
-	   index of the store was saved, and writes the files whose flag is
-	   set; a state whose program set none (a library client) writes no
-	   file --                                          -------------- */
+/* --- The analysis files of the background (Q-78 a): the copy of the index of its records, brs.out, and the snapshot of the
+	   molecules for state.h5; metals.out and molecules.out, which Background(analyze = TRUE) used to write itself, are not
+	   written any more (Q-123). The program sets this (rhAttachAnalysisWriter, rh_io): write is called by the core at the
+	   end of the background loop, after the index of the store was saved, and writes the files whose flag is set; a state
+	   whose program set none (a library client) writes no file --  -------------- */
 
 typedef struct {
 	rh_status (*write)(struct RHState *rh);
-	bool_t brs, metals, molecules;
+	bool_t brs;
 
 	/* --- What write kept for the HDF5 files of a TOML run (Q-99): the
 		   densities of the molecules and of H^- that only the background

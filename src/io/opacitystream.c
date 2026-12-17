@@ -1,4 +1,4 @@
-/* ------- file: -------------------------- writeopac_xdr.c ---------
+/* ------- file: -------------------------- opacitystream.c ---------
 
 	   Version:       rh2.0
 	   Author:        Han Uitenbroek (huitenbroek@nso.edu)
@@ -6,17 +6,16 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Writes opacity and emissivity of active set of transitions for
-	   each wavelength in the spectrum to file. If atmos.moving == TRUE
-	   only write the quantities for the upward ray to file.
+/* --- The opacity and emissivity of the active set of transitions for
+	   each wavelength in the spectrum, as the records of opacity.out
+	   (the HDF5 writer of diagnostics.h5 takes them from here; the XDR
+	   writer of opacity.out, writeOpacity, is in src/convert since
+	   Q-123, and calls this too).
 
-	   Write the record structure of the output file to a separate file
-	   (ASRS_DOT_OUT). The record structure is an integer array of size
-	   Nspect in a static atmosphere and Nspect * Nrays otherwise.
-	   Whenever a wavelength has no overlap with an active transition
-	   the record number for that wavelength is set to -1;
-
-	   XDR (external data representation) version. --  -------------- */
+	   The record structure is an integer array of size Nspect in a
+	   static atmosphere and Nspect * Nrays otherwise.  Whenever a
+	   wavelength has no overlap with an active transition the record
+	   number for that wavelength is set to -1. --  --------------- */
 
 #include <stdlib.h>
 #include <string.h>
@@ -32,8 +31,6 @@
 #include "outputpath.h"
 #include "h5writers.h"
 
-#define ASRS_DOT_OUT "asrs.out"
-
 /* --- Function prototypes --                          -------------- */
 
 /* --- Global variables --                             -------------- */
@@ -46,8 +43,8 @@
 	   called with chi and eta of every record, in the order of the
 	   file, and returns whether it worked; as_rn gets the record number
 	   (-1: none) of every wavelength, and of every ray when the
-	   opacity depends on it. The XDR writer (writeOpacity) and the
-	   HDF5 writer (rhOpacityRecords) share this -- ----------------- */
+	   opacity depends on it. The HDF5 writer (rhOpacityStream) and
+	   the XDR writer (writeOpacity, rh_convert) use this -- ----------------- */
 
 static bool_t angleRecords(RHState *rh)
 {
@@ -132,96 +129,11 @@ failed_as:
 }
 /* ------- end ---------------------------- opacityPass.c --------- */
 
-/* ------- begin -------------------------- writeOpacity.c ---------- */
-
-typedef struct {
-	XDR *xdrs;
-	int  Nspace;
-} XdrSink;
-
-static bool_t xdrSink(void *ctx, const double *chi, const double *eta)
-{
-	XdrSink *k      = (XdrSink *) ctx;
-	bool_t   result = TRUE;
-
-	result &= xdr_vector(k->xdrs, (char *) chi, k->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
-	result &= xdr_vector(k->xdrs, (char *) eta, k->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
-	return result;
-}
-
-rh_status writeOpacity(RHState *rh)
-{
-	const char routineName[] = "writeOpacity";
-
-	bool_t    result = TRUE;
-	int       Nspace = rh->atmos->Nspace, *as_rn, Nrecord;
-	FILE     *fp_out;
-	XDR       xdrs;
-	XdrSink   sink;
-	rh_status status;
-	char      path[OUTPUT_PATH_LENGTH];
-
-	if (!strcmp(rh->options->input.opac_output, "none")) return RH_OK;
-
-	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.opac_output, path, sizeof(path)));
-	if ((fp_out = fopen(path, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
-	}
-	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
-
-	Nrecord = opacityNrecord(rh);
-	as_rn   = (int *) mallocOrAbort(Nrecord * sizeof(int));
-
-	sink.xdrs   = &xdrs;
-	sink.Nspace = Nspace;
-	status      = opacityPass(rh, xdrSink, &sink, as_rn, &result, NULL);
-	if (status != RH_OK) {
-		xdr_destroy(&xdrs);
-		fclose(fp_out);
-		free(as_rn);
-		return status;
-	}
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to write opacities to file %s",
-					  path);
-		xdr_destroy(&xdrs);
-		fclose(fp_out);
-		free(as_rn);
-		return status;
-	}
-	xdr_destroy(&xdrs);
-	fclose(fp_out);
-
-	if ((status = rhOutputPath(rh, routineName, ASRS_DOT_OUT, path, sizeof(path))) != RH_OK) {
-		free(as_rn);
-		return status;
-	}
-	if ((fp_out = fopen(path, "w")) == NULL) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", path);
-		free(as_rn);
-		return status;
-	}
-	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
-
-	result &= xdr_vector(&xdrs, (char *) as_rn, Nrecord,
-						 sizeof(int), (xdrproc_t) rh_xdr_int);
-	free(as_rn);
-	status = RH_OK;
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to write record numbers to file %s",
-					  path);
-	}
-	xdr_destroy(&xdrs);
-	fclose(fp_out);
-	return status;
-}
-/* ------- end ---------------------------- writeOpacity.c ---------- */
-
 /* ------- begin -------------------------- rhOpacityStream.c ----- */
 
-/* --- The HDF5 writer asks for the number of records first (it makes the
-	   datasets of their full size) and then has them one by one, as
-	   writeOpacity writes them: nothing is kept -- ----------------- */
+/* --- The writer asks for the number of records first (it makes the
+	   datasets of their full size) and then has them one by one, in
+	   the order of opacity.out: nothing is kept -- ----------------- */
 
 bool_t rhOpacityPerRay(RHState *rh)
 {

@@ -32,14 +32,14 @@ Sizes (bytes): `1d` 276572, `1d_rays` 22596, `1d_nofield` 35440, `1d_nofield_ray
 `make_keyword_fixtures.py` runs each case with an `rh` that still reads keyword files and writes XDR files, in a scratch
 directory, and copies the files named in `FIXTURES` (the ray fixtures: after the main run, with the Ca II populations
 restarted from its pops.CA.out, one `rh --mode=ray` per ray). The fixtures here were made on 2026-12-16 with the build
-of the Q-122 branch (git `7a2981d` plus the uncommitted Q-122 changes: `rh` of that build still reads keyword files
-when RH_REFUSE_KEYWORD is not set), on one thread, with:
+of the Q-122 branch (git `7a2981d` plus the uncommitted Q-122 changes: `rh` of that build still read keyword files
+when RH_REFUSE_KEYWORD was not set), on one thread, with:
 
 ```
 env -u RH_REFUSE_KEYWORD python3 tests/fixtures/make_keyword_fixtures.py --legacy build/rh --src .
 ```
 
 They can be made again only with a build that still reads keyword files and writes XDR files (the tag `keyword-final`
-or an earlier one, or this branch before Q-123 removes the reader); the script removes RH_REFUSE_KEYWORD from the
-environment of the runs. The conversions check the files against the inputs (the atmosphere, the wavelength grid, the
+or an earlier one): `rh` reads TOML only and writes HDF5 only since Q-123 (the XDR writers are in `rh_convert`,
+which only the unit tests link). The conversions check the files against the inputs (the atmosphere, the wavelength grid, the
 rays, the flux, input.out), so a fixture that no longer matches its inputs fails the tests with a message that says so.

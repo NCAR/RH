@@ -9,10 +9,11 @@
 	   for that ray. The ray comes from the input, rh->options->ray:
 	   ray.input (1-D: muz; 2-D: mux muz; 3-D: mux muy; then a count
 	   and the wavelength indices) or the [ray] table of a TOML file.
-	   Written are spectrum_<mu...> (the direction, then I, and with
-	   a count above 0 chi and S at those wavelengths, and Q, U and V
-	   with polarization) and, in 1-D when asked (ray.ascii_table,
-	   XDR_ENDIAN = FALSE), the ASCII table spectrum_<muz>.asc.
+	   Written are the HDF5 file of the rays (rays.h5: the spectrum, and
+	   with a count above 0 chi and S at those wavelengths) and, in 1-D
+	   when asked (ray.ascii_table), the ASCII table spectrum_<muz>.asc.
+	   (The XDR file spectrum_<mu...> of a keyword run is not written
+	   any more, Q-123.)
 
 	   What differs per geometry is in the GeometryProgram: the mesh
 	   (fill_mesh: 2-D and 3-D), the depth scales (convert_scales: 1-D),
@@ -42,7 +43,6 @@
 #include "inputs.h"
 #include "error.h"
 #include "program.h"
-#include "xdr.h"
 #include "state.h"
 #include "geometryprogram.h"
 #include "atmosio.h"
@@ -81,37 +81,17 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 {
 	const RayOptions *ray = &rh->options->ray;
 	char              rayName[64], rayFileName[OUTPUT_PATH_LENGTH];
-	double            header[2], *S = NULL, *chi = NULL, *J = NULL, *chiAll = NULL, *SAll = NULL;
-	bool_t            result, to_obs, initialize, crosscoupling;
-	int               n, k, Nheader, Nspect = ray->Nspect, Ncolumn = gp->ray_columns(rh);
-	FILE             *fp_out = NULL;
-	XDR               xdrs;
-	const bool_t      xdrOut = !rh->options->toml; /* a TOML run writes rays.h5, no XDR ray file (Q-100) */
+	double           *S = NULL, *chi = NULL, *J = NULL, *chiAll = NULL, *SAll = NULL;
+	bool_t            to_obs, initialize, crosscoupling;
+	int               n, k, Nspect = ray->Nspect;
 	ActiveBuffers    *ab;
 	rh_status         status = RH_OK;
-	long              Ndata  = (long) rh->model->spectrum.Nspect * Ncolumn;
 
 	if (ray->name[0] != '\0')
 		snprintf(rayName, sizeof(rayName), "%s", ray->name); /* [[output.rays]] (Q-80 b) */
 	else
 		gp->ray_file_name(ray, rayName, sizeof(rayName));
 	RH_TRY(rhOutputPath(rh, who, rayName, rayFileName, sizeof(rayFileName)));
-	if (xdrOut) {
-		if ((fp_out = fopen(rayFileName, "w")) == NULL)
-			return Fail(rh, RH_E_DATA, who, "Unable to open output file %s", rayFileName);
-		xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
-
-		Nheader = gp->ray_header(ray, header);
-		result  = TRUE;
-		for (n = 0; n < Nheader; n++) result &= xdr_double(&xdrs, &header[n]);
-		result &= xdr_vector(&xdrs, (char *) rh->solver->radiation.I[0], Ndata, sizeof(double),
-							 (xdrproc_t) rh_xdr_double);
-		if (!result) {
-			status = Fail(rh, RH_E_DATA, who, "Unable to write spectrum to file %s", rayFileName);
-			goto done;
-		}
-	}
-
 	/* --- The ASCII table for special applications (1-D) -- ---------- */
 
 	if (ray->ascii_table) {
@@ -130,13 +110,6 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 		if (rh->options->input.raysFile[0] != '\0') { /* rays.h5 (Q-99) holds the same chi and S */
 			chiAll = (double *) mallocOrAbort((size_t) Nspect * rh->atmos->Nspace * sizeof(double));
 			SAll   = (double *) mallocOrAbort((size_t) Nspect * rh->atmos->Nspace * sizeof(double));
-		}
-	}
-	if (xdrOut) {
-		result = xdr_int(&xdrs, &Nspect);
-		if (!result) {
-			status = Fail(rh, RH_E_DATA, who, "Unable to write number of wavelengths to file %s", rayFileName);
-			goto done;
 		}
 	}
 
@@ -164,37 +137,12 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 			memcpy(chiAll + (size_t) n * rh->atmos->Nspace, chi, rh->atmos->Nspace * sizeof(double));
 			memcpy(SAll + (size_t) n * rh->atmos->Nspace, S, rh->atmos->Nspace * sizeof(double));
 		}
-		if (xdrOut) {
-			result = xdr_int(&xdrs, &la);
-			result &= xdr_vector(&xdrs, (char *) chi, rh->atmos->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
-			result &= xdr_vector(&xdrs, (char *) S, rh->atmos->Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
-			if (!result) {
-				status = Fail(rh, RH_E_DATA, who, "Unable to write chi and S to file %s", rayFileName);
-				goto done;
-			}
-		}
-
 		free_as(rh, la, crosscoupling = FALSE);
 	}
 
-	/* --- If magnetic fields are present or background is polarized -- */
-
-	if (xdrOut && (rh->atmos->Stokes || rh->options->input.backgr_pol)) {
-		result = xdr_vector(&xdrs, (char *) rh->solver->radiation.Stokes_Q[0], Ndata, sizeof(double),
-							(xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) rh->solver->radiation.Stokes_U[0], Ndata, sizeof(double),
-							 (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) rh->solver->radiation.Stokes_V[0], Ndata, sizeof(double),
-							 (xdrproc_t) rh_xdr_double);
-		if (!result) status = Fail(rh, RH_E_DATA, who, "Unable to write Stokes spectra to file %s", rayFileName);
-	}
 	if (status == RH_OK) status = rhRaysH5Add(rh, rayName, Nspect, ray->wave_index, chiAll, SAll);
 
 done:
-	if (xdrOut) {
-		xdr_destroy(&xdrs);
-		fclose(fp_out);
-	}
 	free(S);
 	free(chi);
 	free(chiAll);

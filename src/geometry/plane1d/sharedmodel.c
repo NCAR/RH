@@ -190,7 +190,7 @@ int main(int argc, char *argv[])
 	memset(&reader, 0, sizeof(reader));
 	ExitOnError(builder, setOptions(builder, argc, argv, STATUS_RUN));
 	SetFPEtraps(builder);
-	ExitOnError(builder, readInputToml(builder));
+	ExitOnError(builder, readInput(builder));
 	builder->solver->radiation.updateJ       = TRUE;
 	builder->options->input.background_store = BG_STORE_MEMORY;
 	builder->options->input.prd_store        = PRD_STORE_MEMORY;

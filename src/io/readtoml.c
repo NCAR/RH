@@ -1,8 +1,8 @@
 /* ------- file: -------------------------- readtoml.c ---------------
 
 	   The TOML front end (Q-72 b2, library rh_io): reads a
-	   configuration file (docs/CONFIG.md) into rh->options, as
-	   readInput does for keyword.input, with the parser tomlc17
+	   configuration file (docs/CONFIG.md) into rh->options, with the
+	   parser tomlc17
 	   (third_party/tomlc17).
 
 	   The reader owns the validation of a TOML file. It walks the
@@ -2101,9 +2101,47 @@ done:
 	return status;
 }
 
+/* --- A file that is not TOML: rh reads no keyword file (Q-123), and says what to do when the file looks like one. The
+	   file is looked at only now that the parse has failed, never to choose how to read it: its first line that is
+	   neither empty nor a comment is KEYWORD = value, the keyword in capitals (the keys of the TOML schema are in
+	   lower case, and a keyword file has at least one value, such as a file name or TRUE, that TOML cannot parse) -- ---- */
+
+static bool_t looksLikeKeywordFile(const char *file)
+{
+	FILE  *fp = fopen(file, "r");
+	char   line[MAX_LINE_SIZE];
+	bool_t looks = FALSE;
+
+	if (fp == NULL) return FALSE;
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		const char *c = line + strspn(line, " \t\r\n");
+
+		if (*c == '\0' || *c == '#') continue;
+		if (*c >= 'A' && *c <= 'Z') {
+			c += strspn(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+			c += strspn(c, " \t");
+			looks = (*c == '=');
+		}
+		break;
+	}
+	fclose(fp);
+	return looks;
+}
+
+static rh_status failNotToml(RHState *rh, const char *routine, const char *file, const char *errmsg)
+{
+	if (looksLikeKeywordFile(file))
+		return Fail(rh, RH_E_INPUT, routine,
+					"%s: not valid TOML: %s\n"
+					"This looks like a keyword.input file, which rh no longer reads: convert it to a TOML configuration with"
+					" rh-convert (rh-convert --geometry=plane_1d|plane_2d|plane_3d -i %s -o run.toml)",
+					file, errmsg, file);
+	return Fail(rh, RH_E_INPUT, routine, "%s: not valid TOML: %s", file, errmsg);
+}
+
 rh_status readConfigToml(RHState *rh)
 {
-	const char   *file = rh->commandline.keyword_input;
+	const char   *file = rh->commandline.inputFile;
 	FILE         *fp;
 	toml_result_t res;
 
@@ -2118,7 +2156,7 @@ rh_status readConfigToml(RHState *rh)
 
 	res = toml_parse_file_ex(file);
 	if (!res.ok) {
-		rh_status status = Fail(rh, RH_E_INPUT, "readConfigToml", "%s: not valid TOML: %s", file, res.errmsg);
+		rh_status status = failNotToml(rh, "readConfigToml", file, res.errmsg);
 
 		toml_free(res);
 		return status;
@@ -2151,7 +2189,7 @@ rh_status readRunTable(RHState *rh, const char *file, RunTable *run)
 
 	res = toml_parse_file_ex(file);
 	if (!res.ok) {
-		status = Fail(rh, RH_E_INPUT, what, "%s: not valid TOML: %s", file, res.errmsg);
+		status = failNotToml(rh, what, file, res.errmsg);
 		toml_free(res);
 		return status;
 	}

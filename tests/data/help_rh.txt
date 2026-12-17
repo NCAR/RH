@@ -1,31 +1,21 @@
 Usage: PROG [OPTION]... [INPUT]
-Run RH in one of its geometries and modes, with the keywords of a keyword file or
-the configuration of a TOML file.
+Run RH in one of its geometries and modes, with the configuration of a TOML file
+(a keyword file is converted to one with rh-convert).
 
-  -i, --input=FILE       read the keywords from FILE (default keyword.input), or give
-                         the file as an argument; a file whose name ends in .toml is read
-                         as a TOML configuration
-      --geometry=NAME    plane_1d, plane_2d, plane_3d or columns (run.geometry of a TOML file;
-                         required for a keyword file; columns: a cube of columns, TOML only)
-      --mode=NAME        run (default), gcheck or ray (run.mode of a TOML file)
-      --to-state[=FILE]  with --convert of a keyword file: also read the restart files of
-                         the run (J.dat, populations, rates, ...) and write them to the state file
-                         FILE (default converted_state.h5; the TOML says restart.state_file = FILE);
-                         the results (spectrum.out, ...) go to converted_result.h5 and the ray files
-                         of ray mode (spectrum_<mu>) to converted_rays.h5 next to it
-      --force            with --to-state: go on after a failed check of the files against the
-                         inputs (the state file records it)
-      --restart[=FILE]   continue the run from a checkpoint written with [checkpoint] (TOML
-                         only), with the same configuration: FILE, or [checkpoint] file in
+  -i, --input=FILE       read the configuration from FILE (default run.toml), or give
+                         the file as an argument
+      --geometry=NAME    plane_1d, plane_2d, plane_3d or columns (run.geometry of the file;
+                         columns: a cube of columns)
+      --mode=NAME        run (default), gcheck or ray (run.mode of the file)
+      --restart[=FILE]   continue the run from a checkpoint written with [checkpoint], with
+                         the same configuration: FILE, or [checkpoint] file in
                          output.dir
   -l, --logfile=FILE     write the log to FILE instead of standard error
   -q, --quiet            leave out the messages (warnings and errors stay)
-      --show-config      print the configuration read (the keywords or the TOML file)
-                         as TOML, with the default and derived values as comments, then exit
-                         (for reading: with the # of the comments removed the keys
-                         may not be valid together)
-      --convert          read a keyword file (and the list files it names) and write the
-                         equivalent TOML configuration to standard output, then exit
+      --show-config      print the configuration read as TOML, with the default
+                         and derived values as comments, then exit (for reading:
+                         with the # of the comments removed the keys may not be
+                         valid together)
   -h, --help             display this help and exit
   -V, --version          output version information and exit
 

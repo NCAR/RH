@@ -48,8 +48,8 @@ static void testDefaults(void)
 	const char *log;
 
 	CHECK(run(1, argv, NULL, &log) == CL_RUN, "no options: not CL_RUN");
-	CHECK(!strcmp(rh->commandline.keyword_input, "keyword.input"),
-		  "default keyword file \"%s\"", rh->commandline.keyword_input);
+	CHECK(!strcmp(rh->commandline.inputFile, "run.toml"),
+		  "default input file \"%s\"", rh->commandline.inputFile);
 	CHECK(!rh->commandline.quiet && !rh->commandline.showkeywords, "default flags set");
 	CHECK(log == NULL, "default log file \"%s\"", log);
 }
@@ -60,16 +60,16 @@ static void testInput(void)
 		 *a3[] = {"prog", "--input=three.input", NULL}, *a4[] = {"prog", "--in", "four.input", NULL},
 		 *a5[] = {"prog", "-ifive.input", NULL};
 
-	CHECK(run(3, a1, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.keyword_input, "my.input"),
-		  "-i my.input: \"%s\"", rh->commandline.keyword_input);
-	CHECK(run(3, a2, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.keyword_input, "two.input"),
-		  "--input two.input: \"%s\"", rh->commandline.keyword_input);
-	CHECK(run(2, a3, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.keyword_input, "three.input"),
-		  "--input=three.input: \"%s\"", rh->commandline.keyword_input);
-	CHECK(run(3, a4, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.keyword_input, "four.input"),
-		  "--in four.input: \"%s\"", rh->commandline.keyword_input);
-	CHECK(run(2, a5, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.keyword_input, "five.input"),
-		  "-ifive.input: \"%s\"", rh->commandline.keyword_input);
+	CHECK(run(3, a1, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.inputFile, "my.input"),
+		  "-i my.input: \"%s\"", rh->commandline.inputFile);
+	CHECK(run(3, a2, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.inputFile, "two.input"),
+		  "--input two.input: \"%s\"", rh->commandline.inputFile);
+	CHECK(run(2, a3, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.inputFile, "three.input"),
+		  "--input=three.input: \"%s\"", rh->commandline.inputFile);
+	CHECK(run(3, a4, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.inputFile, "four.input"),
+		  "--in four.input: \"%s\"", rh->commandline.inputFile);
+	CHECK(run(2, a5, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.inputFile, "five.input"),
+		  "-ifive.input: \"%s\"", rh->commandline.inputFile);
 }
 
 static void testFlags(void)
@@ -86,8 +86,7 @@ static void testFlags(void)
 	{
 		char *a6[] = {"prog", "--show-config", NULL};
 
-		CHECK(run(2, a6, NULL, NULL) == CL_RUN && rh->commandline.showconfig &&
-				  rh->commandline.showkeywords,
+		CHECK(run(2, a6, NULL, NULL) == CL_RUN && rh->commandline.showconfig && !rh->commandline.showkeywords,
 			  "--show-config: showconfig %d, showkeywords %d", rh->commandline.showconfig,
 			  rh->commandline.showkeywords);
 		CHECK(run(2, a1, NULL, NULL) == CL_RUN && !rh->commandline.showconfig && !rh->commandline.showkeywords,
@@ -120,13 +119,15 @@ static void testConvert(void)
 	CHECK(runConvert(1, a0) == CL_RUN && rh->commandline.convert && rh->commandline.showkeywords &&
 			  !rh->commandline.toState && rh->commandline.outputFile[0] == '\0',
 		  "rh-convert: converts by default");
+	CHECK(!strcmp(rh->commandline.inputFile, "keyword.input"), "rh-convert: the default input is keyword.input, \"%s\"",
+		  rh->commandline.inputFile);
 	CHECK(runConvert(3, a1) == CL_RUN && rh->commandline.quiet && rh->commandline.showkeywords && !rh->commandline.convert,
 		  "-q -s: quiet %d, showkeywords %d, convert %d", rh->commandline.quiet, rh->commandline.showkeywords,
 		  rh->commandline.convert);
 	CHECK(runConvert(2, a2) == CL_RUN && rh->commandline.showkeywords && !rh->commandline.convert, "--show-keywords");
 	CHECK(runConvert(6, a3) == CL_RUN && rh->commandline.geometryGiven && rh->commandline.geometry == TWO_D_PLANE &&
 			  rh->commandline.mode == RUN_MODE_RAY && !strcmp(rh->commandline.outputFile, "out.toml") &&
-			  !strcmp(rh->commandline.keyword_input, "old.input"),
+			  !strcmp(rh->commandline.inputFile, "old.input"),
 		  "--geometry, --mode=ray, -o and the input as an argument");
 	CHECK(runConvert(3, a4) == CL_RUN && rh->commandline.toState && rh->commandline.toStateForce && rh->commandline.convert &&
 			  !strcmp(rh->commandline.toStateFile, "my.h5") && !strcmp(rh->commandline.toResultFile, "converted_result.h5"),
@@ -134,7 +135,7 @@ static void testConvert(void)
 	CHECK(runConvert(3, a5) == CL_USAGE, "-s with --to-state");
 	CHECK(runConvert(2, a6) == CL_USAGE, "--geometry=columns is not a geometry of a keyword file");
 	CHECK(runConvert(2, a7) == CL_USAGE, "--mode=gcheck is not a mode of rh-convert");
-	CHECK(runConvert(2, a8) == CL_USAGE && runConvert(2, a9) == CL_USAGE, "--show-config and --convert are options of rh");
+	CHECK(runConvert(2, a8) == CL_USAGE && runConvert(2, a9) == CL_USAGE, "--show-config and --convert are not options of rh-convert");
 	CHECK(runConvert(4, a10) == CL_USAGE, "-s with -o");
 	CHECK(runConvert(2, a11) == CL_USAGE, "--force without --to-state");
 }
@@ -182,8 +183,8 @@ static void testOldForm(void)
 	{
 		char *one[] = {"prog", "-input", NULL};
 
-		CHECK(run(2, one, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.keyword_input, "nput"),
-			  "-input: keyword file \"%s\"", rh->commandline.keyword_input);
+		CHECK(run(2, one, NULL, NULL) == CL_RUN && !strcmp(rh->commandline.inputFile, "nput"),
+			  "-input: keyword file \"%s\"", rh->commandline.inputFile);
 	}
 }
 
@@ -201,7 +202,7 @@ static void testGCheck(void)
 		  "gcheck defaults: steps %d lag %d necn %d", opt.Nsteps, opt.lag, opt.Necn);
 	CHECK(run(N(a1) - 1, a1, &opt, NULL) == CL_RUN && opt.Nsteps == 10 && opt.lag == 2 &&
 			  opt.hEcnoise == 1e-6 && opt.Necn == 6 && opt.fd && opt.fdmax == 0.01 && opt.perturb &&
-			  !strcmp(opt.perturb, "ne") && !strcmp(rh->commandline.keyword_input, "k.input"),
+			  !strcmp(opt.perturb, "ne") && !strcmp(rh->commandline.inputFile, "k.input"),
 		  "gcheck values: steps %d lag %d necn %d", opt.Nsteps, opt.lag, opt.Necn);
 	CHECK(run(3, a2, &opt, NULL) == CL_BAD_VALUE, "--lag 0");
 	CHECK(run(3, a3, &opt, NULL) == CL_BAD_VALUE, "--necn 3");
@@ -231,19 +232,20 @@ static void testRh(void)
 		 *a8[] = {"rh", "--steps", "10", "--fd", "run.toml", NULL}, *a9[] = {"rh", "--lag", "0", NULL},
 		 *b0[] = {"rh", "--geometry=plane_3d", "--mode=ray", NULL}, *b1[] = {"rh", "run.toml", "--necn", "3", NULL},
 		 *p1[] = {"prog", "--geometry=plane_1d", NULL}, *p2[] = {"prog", "--mode=run", NULL},
-		 *p3[] = {"prog", "run.toml", NULL};
+		 *p3[] = {"prog", "run.toml", NULL}, *c1[] = {"rh", "--convert", NULL}, *c2[] = {"rh", "--to-state", NULL},
+		 *c3[] = {"rh", "--force", NULL}, *c4[] = {"rh", "-s", NULL}, *c5[] = {"rh", "--show-keywords", NULL};
 
 	CHECK(runRh(1, a0, &opt) == CL_RUN && !rh->commandline.geometryGiven && !rh->commandline.modeGiven &&
-			  rh->commandline.gcheckOption == NULL && !strcmp(rh->commandline.keyword_input, "keyword.input"),
-		  "rh: defaults");
-	CHECK(runRh(2, a1, &opt) == CL_RUN && !strcmp(rh->commandline.keyword_input, "run.toml"),
+			  rh->commandline.gcheckOption == NULL && !strcmp(rh->commandline.inputFile, "run.toml"),
+		  "rh: defaults (the input is run.toml, Q-123)");
+	CHECK(runRh(2, a1, &opt) == CL_RUN && !strcmp(rh->commandline.inputFile, "run.toml"),
 		  "rh: the input as an argument");
-	CHECK(runRh(3, a2, &opt) == CL_RUN && !strcmp(rh->commandline.keyword_input, "k.input"), "rh: -i");
+	CHECK(runRh(3, a2, &opt) == CL_RUN && !strcmp(rh->commandline.inputFile, "k.input"), "rh: -i");
 	CHECK(runRh(4, a3, &opt) == CL_USAGE, "rh: -i and an argument");
 	CHECK(runRh(3, a4, &opt) == CL_USAGE, "rh: two arguments");
 	CHECK(runRh(5, a5, &opt) == CL_RUN && rh->commandline.geometryGiven && rh->commandline.geometry == TWO_D_PLANE &&
 			  rh->commandline.modeGiven && rh->commandline.mode == RUN_MODE_GCHECK &&
-			  !strcmp(rh->commandline.keyword_input, "k.input"),
+			  !strcmp(rh->commandline.inputFile, "k.input"),
 		  "rh: --geometry=plane_2d --mode gcheck k.input");
 	CHECK(runRh(2, a6, &opt) == CL_USAGE, "rh: unknown geometry");
 	CHECK(runRh(2, a7, &opt) == CL_USAGE, "rh: unknown mode");
@@ -257,6 +259,9 @@ static void testRh(void)
 	CHECK(run(2, p1, NULL, NULL) == CL_USAGE, "plain: --geometry is not an option");
 	CHECK(run(2, p2, NULL, NULL) == CL_USAGE, "plain: --mode is not an option");
 	CHECK(run(2, p3, NULL, NULL) == CL_USAGE, "plain: an argument is not accepted");
+	CHECK(runRh(2, c1, &opt) == CL_USAGE && runRh(2, c2, &opt) == CL_USAGE && runRh(2, c3, &opt) == CL_USAGE &&
+			  runRh(2, c4, &opt) == CL_USAGE && runRh(2, c5, &opt) == CL_USAGE,
+		  "rh: --convert, --to-state, --force and -s/--show-keywords are options of rh-convert (Q-120, Q-123)");
 }
 
 int main(void)

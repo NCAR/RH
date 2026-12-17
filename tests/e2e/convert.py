@@ -226,7 +226,7 @@ def fails(label, program, d, args, code, *needles):
 
 d = tomlcases.setup(work, "err_toml", "1d", "toml")
 fails("rh-convert of a .toml file", a.rhf1d, d, ("-i", "run.toml"), EXIT_FATAL,
-      "--convert converts a keyword file", "run.toml")
+      "rh-convert converts a keyword file", "run.toml")
 d = tomlcases.setup(work, "err_old_j", "1d", "legacy", variant=dict(
     legacy=lambda t: t.replace("STARTING_J = NEW_J", "STARTING_J = OLD_J")))
 fails("OLD_J, an active atom without populations file", a.rhf1d, d, (), EXIT_FATAL,

@@ -428,4 +428,46 @@ r = subprocess.run(cli.argv(a.rhf1d, "-i", "run.toml", "--show-config"), cwd=d, 
 ck.check(r.returncode == 0 and "vmicro_kms = 3.0" in r.stdout,
          "an integer is accepted for a float", f"(status {r.returncode}) {r.stderr[-400:]}")
 
+# --- rh reads no keyword file (Q-123): it parses the file as TOML whatever its name, and a parse error of a file that
+# looks like a keyword.input (its first line that is neither empty nor a comment is KEYWORD = value, in capitals) says
+# to convert it with rh-convert. Status 70 as for every input error (64 is the command line), no output file
+for case_name, geom in (("1d", "plane_1d"), ("2d", "plane_2d")):
+    d = tomlcases.setup(work, f"keyword_file_{case_name}", case_name, "legacy")
+    before = set(os.listdir(d))
+    with open(os.path.join(d, "keyword.input")) as f:
+        text = f.read()
+    for label, name, args, extra in (("named", "keyword.input", ("-i", "keyword.input"), ""),
+                                     ("with --geometry", "keyword.input", ("-i", "keyword.input", f"--geometry={geom}"), ""),
+                                     ("with comments first", "commented.input", ("-i", "commented.input"), "# the first line is a comment\n\n"),
+                                     ("named .toml", "wrong.toml", ("-i", "wrong.toml"), "")):
+        with open(os.path.join(d, name), "w") as f:
+            f.write(extra + text)
+        r = subprocess.run(cli.argv(PROGRAM[case_name], *args), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                           timeout=120)
+        flat = " ".join(r.stdout.split())
+        tag = f"a keyword file, {case_name}, {label}"
+        ck.check(r.returncode == EXIT_FATAL, f"{tag}: status 70", f"(status {r.returncode})\n{r.stdout[-600:]}")
+        for n in (f"{name}: not valid TOML", "This looks like a keyword.input file, which rh no longer reads",
+                  "convert it to a TOML configuration with rh-convert", f"rh-convert --geometry=plane_1d|plane_2d|plane_3d -i {name} -o run.toml"):
+            ck.check(n in flat, f"{tag}: the message has {n!r}", f"\n{r.stdout[-800:]}")
+        new = set(os.listdir(d)) - before - {"commented.input", "wrong.toml"}
+        ck.check(not new, f"{tag}: no output file written", f"({sorted(new)})")
+
+# a TOML syntax error of a file that does not look like keywords gets no hint, however it is named; nor does a file
+# that parses
+d = tomlcases.setup(work, "broken_toml", "1d", "toml")
+for label, name, text in (("an unterminated table", "run.toml", "[run\ngeometry = \"plane_1d\"\n"),
+                          ("a missing value", "run.toml", "[run]\ngeometry =\n"),
+                          ("lower case keys, not TOML", "lower.input", "atoms_input = atoms.input\n"),
+                          ("a comment and then TOML", "run.toml", "# NG = TRUE\n[run\n"),
+                          ("a capital in the middle of a line", "run.toml", "x = 1 FOO = 2\n")):
+    with open(os.path.join(d, name), "w") as f:
+        f.write(text)
+    r = subprocess.run(cli.argv(PROGRAM["1d"], "-i", name), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                       timeout=120)
+    flat = " ".join(r.stdout.split())
+    ck.check(r.returncode == EXIT_FATAL and f"{name}: not valid TOML" in flat, f"broken TOML, {label}: status 70, not valid TOML",
+             f"(status {r.returncode})\n{r.stdout[-600:]}")
+    ck.check("rh-convert" not in flat and "keyword" not in flat, f"broken TOML, {label}: no hint", f"\n{r.stdout[-800:]}")
+
 ck.finish("toml_errors", work)

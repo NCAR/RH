@@ -8,9 +8,7 @@
 	   (J.dat, the populations, rates, spectrum.out, the ray files, ...)
 	   as state.h5, converted_result.h5 and converted_rays.h5; with
 	   --show-keywords the keyword table. It took these over from rh
-	   (rh --convert, --to-state and -s), which still has --convert and
-	   --to-state, as calls into the same code (readkeywords.c,
-	   convert.c, tostaterun.c), until it stops reading keyword files.
+	   (rh --convert, --to-state and -s); rh reads TOML only (Q-123).
 
 	   The geometry is not in a keyword file: --geometry is required
 	   (plane_1d, plane_2d or plane_3d), as for rh. The command line
@@ -32,6 +30,7 @@
 #include "program.h"
 #include "build.h"
 #include "tostate.h"
+#include "readkeywords.h"
 
 /* ------- begin -------------------------- main.c ------------------ */
 
@@ -56,8 +55,6 @@ int main(int argc, char *argv[])
 	rh_status              made;
 	const double           startWall = wallClock();
 
-	unsetenv("RH_REFUSE_KEYWORD"); /* the test-only refusal of keyword files (readkeywords.c, Q-122) is for rh; this program reads them */
-
 	/* --- The command line, then the geometry and the mode -- ------- */
 
 	exitUnlessRun(parseCommandLine(rh, argc, argv, OPTIONS_CONVERT, NULL, &logfileName), argv, OPTIONS_CONVERT,
@@ -66,9 +63,10 @@ int main(int argc, char *argv[])
 	if (!cl.geometryGiven)
 		Error(rh, ERROR_LEVEL_2, "rh-convert",
 			  "a keyword file does not say its geometry: give --geometry (plane_1d, plane_2d or plane_3d)");
-	if (isTomlName(cl.keyword_input) && cl.toState)
-		Error(rh, ERROR_LEVEL_2, "rh-convert", "--to-state converts the files of a keyword run, but %s is a TOML configuration",
-			  cl.keyword_input);
+	if (isTomlName(cl.inputFile))
+		Error(rh, ERROR_LEVEL_2, "rh-convert",
+			  "rh-convert converts a keyword file, but %s is a TOML configuration (its name ends in .toml): rh reads it as it is",
+			  cl.inputFile);
 	if (cl.toState) {
 		if (cl.modeGiven && cl.mode != RUN_MODE_RUN)
 			Error(rh, ERROR_LEVEL_2, "rh-convert", "--to-state is a mode of its own: not with --mode=%s", modeName(cl.mode));
@@ -93,8 +91,8 @@ int main(int argc, char *argv[])
 		outputFile = cl.outputFile;
 		atexit(removeOutput);
 	}
-	ExitOnError(rh, readInput(rh)); /* the keyword file: --show-keywords prints the table, else the TOML document is written */
-	outputFile = NULL;              /* (the document is complete; a failure of --to-state leaves it) */
+	ExitOnError(rh, readInputKeywords(rh)); /* the keyword file: --show-keywords prints the table, else the TOML document is written */
+	outputFile = NULL;                      /* (the document is complete; a failure of --to-state leaves it) */
 
 	if (!cl.toState) {
 		free(rh->solver->geometry);

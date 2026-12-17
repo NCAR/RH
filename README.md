@@ -35,10 +35,11 @@ There is one program, `build/rh`. It runs one of the three geometries
 (`plane_1d`, `plane_2d`, `plane_3d`) in one of three modes (`run`, the default;
 `gcheck`, the checks of the map G; `ray`, one ray of a converged model), chosen
 by `--geometry=` and `--mode=` or by `run.geometry` and `run.mode` of a TOML
-configuration. A legacy keyword file needs `--geometry`. The atomic-data tools
+configuration. `rh` reads TOML only: a legacy `keyword.input` is converted first, with
+`rh-convert --geometry=plane_1d -o run.toml`. The atomic-data tools
 are in `build/tools/`. Run it from a run directory, e.g.
-`cd examples/rhf1d && ../../build/rh --geometry=plane_1d keyword.input`
-(`../../build/rh --geometry=plane_1d` reads `keyword.input` by default).
+`cd examples/rhf1d && ../../build/rh-convert --geometry=plane_1d -o run.toml && ../../build/rh run.toml`
+(`../../build/rh` reads `run.toml` by default).
 The earlier programs `rhf1d`, `rhsc2d`, `rhsc3d`, `gcheck_*d` and `solveray_*d`
 are gone (the example directories keep their names); `chartflow` and
 `backgrcontr` were retired with them.
@@ -81,20 +82,19 @@ the whole tree.
 
 | Option | Meaning |
 |---|---|
-| `-i FILE`, `--input=FILE` | read the keywords from FILE (default `keyword.input`); the file may also be given as the argument INPUT; a name ending in `.toml` is read as a TOML configuration |
-| `--geometry=NAME` | `plane_1d`, `plane_2d` or `plane_3d` (`run.geometry` of a TOML file; required for a keyword file) |
+| `-i FILE`, `--input=FILE` | read the TOML configuration from FILE (default `run.toml`); the file may also be given as the argument INPUT; a keyword file is refused, with the hint to convert it with `rh-convert` |
+| `--geometry=NAME` | `plane_1d`, `plane_2d`, `plane_3d` or `columns` (`run.geometry` of the file) |
 | `--mode=NAME` | `run` (default), `gcheck` or `ray` (`run.mode` of a TOML file) |
 | `-l FILE`, `--logfile=FILE` | write the log to FILE instead of standard error |
 | `-q`, `--quiet` | leave out the messages (warnings and errors stay) |
 | `--show-config` | print the configuration read, as TOML, then exit |
-| `--convert` | write the TOML configuration equivalent to a keyword file, then exit (deprecated: the program `rh-convert` does this, with `--to-state` for the files of an old run and `-s`/`--show-keywords` for the keyword table) |
 | `-h`, `--help` | print the options and exit |
 | `-V`, `--version` | print the version and exit |
 
 In gcheck mode `rh` also takes the options of the checks of the map G
 (`--steps`, `--lag`, `--ecnoise`, `--necn`, `--fd`, `--fdmax`,
 `--perturb`); `--help` lists them. In ray mode the direction and the
-wavelengths come from `ray.input` (keyword file) or the `[ray]` table (TOML). Long options can be abbreviated as long
+wavelengths come from the `[ray]` table (`rh-convert --mode=ray` makes it from `ray.input`). Long options can be abbreviated as long
 as they are unambiguous. The single-hyphen forms of earlier versions
 (`-input`, `-logfile`, `-showkeywords`, ...) are no longer accepted;
 `docs/rhmanual.pdf` (section 4) still describes them until the manual is

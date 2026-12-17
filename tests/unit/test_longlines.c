@@ -25,6 +25,7 @@
 #include "error.h"
 #include "state.h"
 #include "options.h"
+#include "readkeywords.h"
 #include "atmosio.h"
 #include "check.h"
 
@@ -300,8 +301,8 @@ static void testReaders(void)
 
 	snprintf(text, 8000, "NRAYS = 3\nATMOS_FILE = %s\nI_SUM = 0\n", x600);
 	writeFile(path, text);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	expectLong(readInput(rh), "getLine", path, 2, nopen, "keyword file, a value of 600 characters");
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	expectLong(readInputKeywords(rh), "getLine", path, 2, nopen, "keyword file, a value of 600 characters");
 	remove(path);
 
 	/* --- A comment tail of 600 characters on a line of its own is
@@ -310,9 +311,9 @@ static void testReaders(void)
 	strcpy(path, "test_longlines_XXXXXX");
 	snprintf(text, 8000, "NRAYS = 3\n# %s\nNO_SUCH_KEYWORD = 1\n", x600);
 	writeFile(path, text);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
 	{
-		rh_status st = readInput(rh);
+		rh_status st = readInputKeywords(rh);
 
 		CHECK(!(Failed(rh) && rh->error.message && strstr(rh->error.message, "longer than")),
 			  "keyword file, a comment of 600 characters is not an error: %s",

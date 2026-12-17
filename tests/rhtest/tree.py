@@ -138,6 +138,15 @@ def reads_toml(bin_dir):
     return has_rh(bin_dir) and "TOML" in rh_help(bin_dir)
 
 
+def runs_keyword(bin_dir, kind="auto"):
+    """The programs of the tree (kind as for program_kind) run a keyword file (Q-123): the old programs
+    (upstream, builds before Q-73 c) do; an rh does when its --help names keyword.input (the default
+    input of rh until Q-123, which made it run.toml and says nothing of keyword.input)."""
+    if program_kind(bin_dir, kind) == "old":
+        return True
+    return has_rh(bin_dir) and "keyword.input" in rh_help(bin_dir)
+
+
 def converter_argv(bin_dir, geom, mode=None, to_state=None):
     """The command line (a list) with which the tree converts the keyword file of the current
     directory (TOML on standard output; mode "ray": the ray part; to_state: also the files of the

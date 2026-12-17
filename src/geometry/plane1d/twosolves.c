@@ -617,7 +617,7 @@ static void wholeRun(RHState *rh, int argc, char *argv[], int run)
 
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
 	SetFPEtraps(rh);
-	ExitOnError(rh, readInputToml(rh)); /* -i run.toml (Q-122: the drivers read TOML) */
+	ExitOnError(rh, readInput(rh)); /* -i run.toml (Q-122: the drivers read TOML) */
 	rh->solver->radiation.updateJ = TRUE;
 	if (getenv("RH_TWO_SOLVES_STORE") != NULL && !strcmp(getenv("RH_TWO_SOLVES_STORE"), "memory")) {
 		rh->options->input.background_store = BG_STORE_MEMORY; /* the TOML front end's default */
@@ -659,7 +659,7 @@ static void linesRun(RHState *rh, int argc, char *argv[])
 
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_RUN));
 	SetFPEtraps(rh);
-	ExitOnError(rh, readInputToml(rh));
+	ExitOnError(rh, readInput(rh));
 	rh->solver->radiation.updateJ = TRUE;
 	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, rhAttachStores(rh));

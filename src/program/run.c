@@ -52,7 +52,6 @@
 #include "error.h"
 #include "program.h"
 #include "inputs.h"
-#include "xdr.h"
 #include "solver.h"
 #include "state.h"
 #include "geometryprogram.h"
@@ -66,7 +65,6 @@
 #include "atmosinput.h"
 #include "modelbuild.h"
 #include "statsio.h"
-#include "tostate.h"
 #include "build.h"
 
 /* ------- begin -------------------------- rhFinishStats.c -------- */
@@ -88,60 +86,6 @@ void rhFinishStats(RHState *rh)
 }
 /* ------- end ---------------------------- rhFinishStats.c -------- */
 
-/* ------- begin -------------------------- writeOutputs.c --------- */
-
-/* --- The output files of a run: a keyword file run writes the XDR files; a
-	   TOML run writes the HDF5 files only (Q-99, Q-100), written to .tmp and
-	   listed in h5 -- ---------------------------------------------- */
-
-static rh_status writeXDROutputs(RHState *rh)
-{
-	int       nact;
-	Atom     *atom;
-	Molecule *molecule;
-
-	RH_TRY(writeInput(rh));
-	RH_TRY(writeAtmos(rh));
-	RH_TRY(rhWriteGeometry(rh));
-	RH_TRY(writeSpectrum(rh));
-	RH_TRY(writeJ(rh));
-	RH_TRY(jgasWrite(rh));
-	RH_TRY(rhWriteFlux(rh, FLUX_DOT_OUT));
-
-	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
-		atom = rh->model->activeatoms[nact];
-
-		RH_TRY(writeAtom(rh, atom));
-		RH_TRY(writePopulations(rh, atom));
-		RH_TRY(writeRadRate(rh, atom));
-		RH_TRY(writeCollisionRate(rh, atom));
-		RH_TRY(writeDamping(rh, atom));
-	}
-	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
-		molecule = rh->model->activemols[nact];
-		RH_TRY(writeMolPops(rh, molecule));
-	}
-	return RH_OK;
-}
-
-static rh_status writeOutputs(RHState *rh, H5Pending *h5)
-{
-	/* --- A keyword file run writes the XDR files and no HDF5. A TOML run
-		   writes no XDR file (Q-100: its restarts read state.h5): the HDF5
-		   files, from the final state, the metals and molecules too, once,
-		   not by the hook of the background -- --------------------- */
-
-	if (!rh->options->toml) RH_TRY(writeXDROutputs(rh));
-
-	if (rh->options->input.resultFile[0] != '\0') RH_TRY(rhWriteResultH5(rh, h5));
-	if (rh->options->input.stateFile[0] != '\0') RH_TRY(rhWriteStateH5(rh, h5));
-
-	if (!rh->options->toml) RH_TRY(writeOpacity(rh)); /* (it recomputes parts of the state: the HDF5 files of the state are written before it) */
-	RH_TRY(rhWriteDiagnosticsH5(rh, h5));
-	return RH_OK;
-}
-/* ------- end ---------------------------- writeOutputs.c --------- */
-
 /* ------- begin -------------------------- rhRunProgram.c ---------- */
 
 /* --- What a run checks once its model is built (a hook of rhProgramBuild): the HDF5 files against the other
@@ -157,16 +101,8 @@ static rh_status checkOutputNames(RHState *rh, const GeometryProgram *gp, void *
 static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum RunMode mode,
 								const GCheckOptions *opt, AtmosReader *ctx, RHAtmosInput *input)
 {
-	bool_t    fromCheckpoint = (rh->commandline.restart && mode == RUN_MODE_RUN);
-	rh_status status;
+	bool_t fromCheckpoint = (rh->commandline.restart && mode == RUN_MODE_RUN);
 
-	if (mode == RUN_MODE_GCHECK && !rh->options->toml && rh->options->input.solver != SOLVER_FIXED_POINT) {
-		/* (a TOML file has been checked in its own terms by the reader) */
-		Error(rh, ERROR_LEVEL_2, "gcheck",
-			  "gcheck checks the map G of SOLVER = FIXED_POINT: set"
-			  " SOLVER = FIXED_POINT\n in keyword.input, with the"
-			  " keyword settings it requires");
-	}
 	/* --- The directory of the outputs, the working directory if none
 		   is named, is checked before anything is read or computed
 		   (gcheck writes no output; B-119) -- ---------------------- */
@@ -237,25 +173,11 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		RH_TRY(rhSynthesize(rh, &synth));
 	}
 
-	/* --- Write output files --                         -------------- */
+	/* --- Write output files: the HDF5 files, written to .tmp and renamed together when every output is
+		   written; a failure leaves none of them (their .tmp are removed) -- ----------------------- */
 
 	stageTimer(rh, 1, STAGE_START, NULL);
-
-	{
-		/* --- The HDF5 files are renamed together when every output is
-			   written; a failure leaves none of them (their .tmp are removed) -- */
-
-		H5Pending h5set;
-
-		memset(&h5set, 0, sizeof h5set);
-		status = writeOutputs(rh, &h5set);
-		if (status == RH_OK)
-			status = rhPublishH5(rh, &h5set);
-		else
-			rhDiscardH5(&h5set);
-		RH_TRY(status);
-	}
-
+	RH_TRY(rhWriteOutputsH5(rh));
 	stageTimer(rh, 1, STAGE_POLL, "Write output");
 	printWork(rh);
 	rhReadOnlyReport(rh, "solved");
@@ -264,7 +186,8 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		   this one (Q-80 b). The statistics of the run include them, and
 		   are written when a ray fails, too -- ------------------------ */
 
-	status = (mode == RUN_MODE_RUN) ? rhRunOutputRays(rh, gp) : RH_OK;
+	rh_status status = (mode == RUN_MODE_RUN) ? rhRunOutputRays(rh, gp) : RH_OK;
+
 	rhFinishStats(rh);
 	return status;
 }
@@ -280,7 +203,6 @@ rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode
 	RHAtmosInput input;
 	rh_status    status;
 
-	if (mode == RUN_MODE_TOSTATE) return rhConvertToState(rh, gp); /* rh --convert --to-state: the code of rh-convert (src/convert) */
 	atmosReaderInit(&ctx);
 	memset(&input, 0, sizeof(input));
 	status = runProgramBody(rh, gp, mode, opt, &ctx, &input);
@@ -310,20 +232,21 @@ static const char *modeName(enum RunMode m)
 }
 
 /* --- The geometry and the mode of the one program: from the command
-	   line or from run.geometry and run.mode of a TOML input, which is
+	   line or from run.geometry and run.mode of the TOML input, which is
 	   read for them once here (readRunTable) and again, in full, by
 	   readInput. Both given and different, or neither where it is
-	   needed, is an error that names the settings -- --------------- */
+	   needed, is an error that names the settings. The input is TOML
+	   whatever its name (Q-123): a keyword file is a parse error there,
+	   with the hint to convert it -- ------------------------------ */
 
 static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode, bool_t *columns)
 {
 	const CommandLine *cl   = &rh->commandline;
-	const char        *file = cl->keyword_input;
-	bool_t             toml = isTomlName(file);
+	const char        *file = cl->inputFile;
 	RunTable           run;
 
 	memset(&run, 0, sizeof(run));
-	if (toml) ExitOnError(rh, readRunTable(rh, file, &run));
+	ExitOnError(rh, readRunTable(rh, file, &run));
 
 	if (cl->geometryGiven && run.hasGeometry && (cl->geometry != run.geometry || cl->columns != run.columns))
 		Error(rh, ERROR_LEVEL_2, "rh", "--geometry=%s, but %s has run.geometry = \"%s\": give one of them",
@@ -335,12 +258,8 @@ static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode, 
 	} else if (run.hasGeometry) {
 		*topology = run.geometry;
 		*columns  = run.columns;
-	} else if (toml) {
-		Error(rh, ERROR_LEVEL_2, "rh", "run.geometry is required (or --geometry): %s has none", file);
 	} else {
-		Error(rh, ERROR_LEVEL_2, "rh",
-			  "legacy keyword files need --geometry (plane_1d, plane_2d or plane_3d): %s is a keyword file",
-			  file);
+		Error(rh, ERROR_LEVEL_2, "rh", "run.geometry is required (or --geometry): %s has none", file);
 	}
 
 	if (cl->modeGiven && run.hasMode && cl->mode != run.mode)
@@ -349,35 +268,19 @@ static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode, 
 	*mode = (cl->modeGiven) ? cl->mode : (run.hasMode) ? run.mode
 													   : RUN_MODE_RUN;
 
-	/* --- --to-state (Q-107): the files of a keyword run to state.h5, a mode of its own; not with
-		   --mode or a TOML input -- -------------------------------- */
+	/* --- The geometry "columns" (Q-89): run mode only -- ------------ */
 
-	if (cl->toState) {
-		if (toml)
-			Error(rh, ERROR_LEVEL_2, "rh", "--to-state converts the files of a keyword run, but %s is a TOML configuration", file);
-		if (cl->modeGiven && cl->mode != RUN_MODE_RUN)
-			Error(rh, ERROR_LEVEL_2, "rh", "--to-state is a mode of its own: not with --mode=%s", modeName(cl->mode));
-		*mode = RUN_MODE_TOSTATE;
-	}
-
-	/* --- The geometry "columns" (Q-89): a TOML file, run mode only -- */
-
-	if (*columns && !toml)
-		Error(rh, ERROR_LEVEL_2, "rh", "the geometry \"columns\" reads a TOML configuration: %s is a keyword file", file);
 	if (*columns && *mode != RUN_MODE_RUN)
 		Error(rh, ERROR_LEVEL_2, "rh", "the geometry \"columns\" has run mode \"run\" only: the mode is \"%s\" (gcheck and ray are not"
 									   " available for a cube)",
 			  modeName(*mode));
 
-	/* --- --restart (Q-113): a normal run of a TOML configuration -- */
+	/* --- --restart (Q-113): a normal run -- ------------------------- */
 
-	if (cl->restart && !toml)
-		Error(rh, ERROR_LEVEL_2, "rh", "--restart reads a TOML configuration: %s is a keyword file (a keyword-file run has no checkpoints)", file);
 	if (cl->restart && (*columns || *mode != RUN_MODE_RUN))
 		Error(rh, ERROR_LEVEL_2, "rh", "--restart is for a normal run (plane_1d, plane_2d or plane_3d, run mode); this run is %s",
 			  *columns ? "the geometry \"columns\"" : (*mode == RUN_MODE_GCHECK) ? "gcheck mode"
-												  : (*mode == RUN_MODE_RAY)      ? "ray mode"
-																				 : "a conversion");
+																				 : "ray mode");
 
 	/* --- The gcheck options belong to gcheck mode -- ---------------- */
 
@@ -437,11 +340,17 @@ int rhProgramMainWith(int argc, char                                            
 	/* --- Read input data and initialize --             -------------- */
 
 	ExitOnError(rh, readInput(rh));
-	if (rh->commandline.showkeywords && mode != RUN_MODE_TOSTATE) {
-		/* the keyword table, the configuration or the conversion is printed (--to-state goes on: the files) */
+	if (rh->commandline.showconfig) {
+		/* the configuration is printed (--show-config): nothing was built, so only what the state holds is freed (as a
+		   client of the library would, Q-68: not left to exit, where a state that the compiler no longer holds is a leak
+		   to the sanitizer) */
 		free(rh->solver->geometry);
 		free(rh->atmos->grid);
-		exit(EXIT_SUCCESS);
+		rh->solver->geometry = NULL;
+		rh->atmos->grid      = NULL;
+		rhStateDestroy(rh);
+		freeTables();
+		return EXIT_SUCCESS;
 	}
 
 	/* --- A run stops at the end of the next iteration on SIGINT, SIGTERM
@@ -462,8 +371,8 @@ int rhProgramMainWith(int argc, char                                            
 	{
 		/* the exit status is that of the program: the flags of a run, and in
 		   ray mode 0 (solveray, which ray mode replaced, never set a flag) */
-		int status = (mode == RUN_MODE_RAY || mode == RUN_MODE_TOSTATE) ? EXIT_SUCCESS : (rhCheckpointRun.stopped && !columns) ? RH_EXIT_TEMPFAIL
-																															   : ExitStatus(rh);
+		int status = (mode == RUN_MODE_RAY) ? EXIT_SUCCESS : (rhCheckpointRun.stopped && !columns) ? RH_EXIT_TEMPFAIL
+																								   : ExitStatus(rh);
 
 		/* --- Everything freed, as a client of the library would (Q-68) */
 

@@ -1,13 +1,14 @@
 /* ------- file: -------------------------- writeanalysis.c ---------
 
-	   The analysis files of the background, metals.out and
-	   molecules.out, and the copy of the index of the background
-	   (brs.out) (rh_io, Q-78 a). Background(analyze = TRUE) used to
+	   The analysis files of the background: the copy of the index of
+	   the background (brs.out) and the snapshot of the molecules for
+	   state.h5 (rh_io, Q-78 a). Background(analyze = TRUE) used to
 	   write them itself; now it calls the writer the program set in
 	   rh->solver->analysis (background.h), at the same place: once per
 	   background, so again at every call of the electron-density
-	   iteration. The writers (writeMetals, writeMolecules) are in
-	   rh_io too.
+	   iteration. (The XDR files metals.out and molecules.out of a
+	   keyword run, whose writers are in rh_convert, are not written
+	   any more, Q-123: those of a run are in its HDF5 files, Q-100.)
 
 	   --------------------------                      ----------RH-- */
 
@@ -17,7 +18,6 @@
 #include "atmos.h"
 #include "background.h"
 #include "error.h"
-#include "xdr.h"
 #include "state.h"
 #include "outputpath.h"
 #include "h5writers.h"
@@ -50,31 +50,20 @@ static rh_status writeIndexCopy(RHState *rh)
 
 static rh_status writeAnalysis(RHState *rh)
 {
-	bool_t written;
-
-	/* --- In the order of the files of before: brs.out (the store's, at
-		   save_index, then this copy), metals.out, molecules.out -- --- */
+	/* --- brs.out (the store's, at save_index, then this copy) -- ---- */
 
 	if (rh->solver->analysis.brs) RH_TRY(writeIndexCopy(rh));
-
-	/* --- Whether metals.out was written is not checked (B-85) -- --- */
-
-	if (rh->solver->analysis.metals && !rh->options->toml) RH_TRY(writeMetals(rh, "metals.out", &written));
-	if (rh->solver->analysis.molecules && !rh->options->toml) RH_TRY(writeMolecules(rh, MOLECULAR_CONCENTRATION_FILE)); /* (a TOML run's are in its HDF5 files, Q-100) */
-	if (rh->options->input.stateFile[0] != '\0') h5SnapshotMolecules(rh);                                               /* state.h5 has the same densities (Q-99) */
+	if (rh->options->input.stateFile[0] != '\0') h5SnapshotMolecules(rh); /* state.h5 has the same densities (Q-99) */
 	return RH_OK;
 }
 
 rh_status rhAttachAnalysisWriter(RHState *rh)
 {
-	/* --- Which files: the keyword file front end asks for all three, a
-		   TOML run for the ones it names (output.metals, .molecules,
-		   .brs) -- ------------------------------------------------- */
+	/* --- Which files: the copy of the index when output.background asks (metals and molecules are in
+		   diagnostics.h5, h5diag.c) -- ------------------------------ */
 
-	rh->solver->analysis.write     = writeAnalysis;
-	rh->solver->analysis.brs       = rh->options->input.outputBRS;
-	rh->solver->analysis.metals    = rh->options->input.outputMetals;
-	rh->solver->analysis.molecules = rh->options->input.outputMolecules;
+	rh->solver->analysis.write = writeAnalysis;
+	rh->solver->analysis.brs   = rh->options->input.outputBRS;
 	return RH_OK;
 }
 /* ------- end ---------------------------- writeAnalysis.c -------- */

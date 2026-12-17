@@ -77,7 +77,7 @@ enum RunMode { RUN_MODE_RUN,
 			   RUN_MODE_TOSTATE }; /* rh --convert --to-state: the files of a keyword run to state.h5 (Q-107) */
 
 typedef struct {
-	char   keyword_input[MAX_VALUE_LENGTH];
+	char   inputFile[MAX_VALUE_LENGTH]; /* -i/--input: the TOML configuration of rh (default run.toml); the keyword file of rh-convert (default keyword.input) */
 	bool_t quiet, showkeywords, showconfig, convert;
 
 	/* --- --to-state[=FILE] and --force (Q-107, with --convert of a keyword
@@ -110,7 +110,7 @@ typedef struct {
 							named the program (ray mode, Q-73 c); NULL in a
 							client of the library */
 	bool_t restartJgas;  /* the legacy front end: Jgas.dat of the working directory is read if it
-							is there, and the core says if it is not (set by readInput for a keyword
+							is there, and the core says if it is not (set by readInputKeywords for a keyword
 							file; TOML reads the Jgas of restart.state_file when restart.jgas is set,
 							Q-100; a library solve does not, Q-67) */
 	FILE       *logfile;
@@ -533,11 +533,11 @@ _Static_assert(MAX_LINE_SIZE == 512, "SCAN_FIELD is %511s: the width of a line b
 
 RH_NODISCARD rh_status copyToken(RHState *rh, const char *routineName, const char *file,
 								 const char *field, char *dest, size_t size, const char *token);
-/* The input of a run, by the name of the file of -i/--input: readInput (src/convert/readkeywords.c, library
-   rh_convert) reads a keyword file itself, with the list files it names and, in ray mode, ray.input, and calls
-   readInputToml (src/io/readinput.c, rh_io_read) for a name that ends in .toml (Q-120: the two branches) */
+/* The input of a run: the TOML configuration named by -i/--input (src/io/readinput.c, rh_io_read), whatever the
+   name of the file (Q-123). A file that is not TOML is an error (RH_E_INPUT), which for a file that looks like a keyword
+   file (its first line is KEYWORD = value) says to convert it with rh-convert. With showconfig the configuration is
+   printed (--show-config). The keyword file is read by rh-convert only: readInputKeywords (src/convert/readkeywords.h) */
 RH_NODISCARD rh_status readInput(RHState *rh);
-RH_NODISCARD rh_status readInputToml(RHState *rh);
 
 /* The HDF5 files of a run that the output options ask for (result.h5, state.h5, diagnostics.h5), written after the
    solve and renamed together when all are complete, as rh does (run.c); none is left when one fails. The entry
@@ -653,9 +653,6 @@ typedef struct {
 	enum Topology geometry;
 	enum RunMode  mode;
 } RunTable;
-
-/* a file whose name ends in .toml is a TOML configuration (readInput) */
-bool_t isTomlName(const char *name);
 
 RH_NODISCARD rh_status readRunTable(RHState *rh, const char *file, RunTable *run);
 RH_NODISCARD rh_status readConfigTomlText(RHState *rh, const char *name, const char *text,
