@@ -568,7 +568,10 @@ class Suite:
             assert text.count("\n[output]\n") == 1
             with open(path, "w", newline="") as f:
                 f.write(text.replace("\n[output]\n", '\n[output]\ndiagnostics_file = "none"\n'))
-        if self.memory:
+        if self.memory and not is_base:
+            # the memory store is the candidate's; the baseline keeps the file store, also when it runs
+            # the converted TOML (--baseline-converted, automatic since Q-123), so that the two stores are
+            # compared and a restart of the candidate finds the baseline's first-run Imu.dat (B-148)
             try:
                 self.memory_toml(os.path.join(self.rundir, toml))
             except AssertionError as e:
@@ -1312,9 +1315,13 @@ class Suite:
                         # the memory store writes no Imu.dat: a restart needs the file of a first run
                         # with the file store (Q-77 b); the baseline's, from before its restart
                         imu_copied = os.path.join(d, "Imu.dat")
-                        # (a TOML restart needs the header of its own files, Q-98)
-                        scratch.add_imu_header(imu_first, imu_copied,
-                                               scratch.read_brs(os.path.join(dirs["base"], "brs.out"))["Nspace"])
+                        # (a TOML restart needs the header of its own files, Q-98: a TOML baseline's file has it,
+                        # a keyword baseline's gets it here)
+                        if self.is_toml("base"):
+                            shutil.copy(imu_first, imu_copied)
+                        else:
+                            scratch.add_imu_header(imu_first, imu_copied,
+                                                   scratch.read_brs(os.path.join(dirs["base"], "brs.out"))["Nspace"])
                     if "@CO_RESTART" in extra:
                         self.co_restart(d, copy=not self.is_toml(label))     # 
                 first_pops = None
@@ -1460,7 +1467,7 @@ class Suite:
                                                    else ", for both sides (the baseline runs no keyword file)")
                                                    if self.baseline_converted else ""))
         print("mode     : %s, threads: %s" % (
-            ("baseline and candidate from converted TOML%s, " % (" (memory store)" if self.memory else "")
+            ("baseline and candidate from converted TOML%s, " % (" (candidate: memory store)" if self.memory else "")
              if self.baseline_converted else
              "candidate from converted TOML%s, " % (" (memory store)" if self.memory else "")) +
             ("byte-identical, all files" + (", by value where rhtest.quantities reads them" if self.by_value else "")
