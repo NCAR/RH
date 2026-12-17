@@ -10,6 +10,7 @@
 	   --------------------------                      ----------RH-- */
 
 #include <math.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -77,6 +78,7 @@ void rh_solver_destroy(rh_solver *s)
 	rhStateDestroy(s->rh);
 	rh_model_release(s->model);
 	rh_env_release(s->env);
+	rh_atmos_destroy(s->atmos);
 	free(s);
 }
 /* ------- end ---------------------------- rh_solver_create.c --- */
@@ -89,6 +91,7 @@ rh_status rh_solver_set_atmos(rh_solver *s, const rh_atmos *a, unsigned flags, r
 	RHAtmosInput     in;
 	AtmosScratch     sc;
 	RHSetAtmosParams params;
+	rh_atmos        *keep = NULL;
 	rh_status        status;
 
 	if (s == NULL || a == NULL) return apiFail(err, RH_E_INPUT, where, "solver and atmos must not be NULL");
@@ -97,11 +100,30 @@ rh_status rh_solver_set_atmos(rh_solver *s, const rh_atmos *a, unsigned flags, r
 		apiAtmosScratchFree(&sc);
 		return apiFail(err, status, where, "no memory");
 	}
+	if (rh_atmos_create(&a->d, &keep, NULL) != RH_OK) {
+		apiAtmosScratchFree(&sc);
+		return apiFail(err, RH_E_NOMEM, where, "no memory for the copy of the atmosphere");
+	}
 	memset(&params, 0, sizeof params);
 	params.keepForWarm = (flags & RH_KEEP_FOR_WARM) != 0;
 	status             = rhSetAtmos(s->rh, &in, &params);
 	apiAtmosScratchFree(&sc);
 	if (status == RH_OK) s->synthesized = 0;
+
+	/* --- The copy of the atmosphere that a synthesis at a client's mu builds a ray
+		   state from (Q-125): the new one if the set worked, the old one if the
+		   descriptor was refused and the old atmosphere is still the solver's,
+		   none if the set failed and left no atmosphere -- ------------- */
+
+	if (status == RH_OK || !s->rh->solver->atmosReady) {
+		rh_atmos_destroy(s->atmos);
+		s->atmos = NULL;
+		if (status == RH_OK) {
+			s->atmos = keep;
+			keep     = NULL;
+		}
+	}
+	rh_atmos_destroy(keep);
 	return apiFromState(err, s->rh, status, where);
 }
 
@@ -178,32 +200,101 @@ rh_status rh_solver_solve(rh_solver *s, const rh_solve_params *p, rh_solve_info 
 	return apiFromState(err, s->rh, status, where);
 }
 
+/* --- The request (Q-125): the first version is the size and stokes_full (the
+	   size of a client built against it, 16 on LP64, covers both); each later
+	   member is read only if the size covers it. A size beyond what this
+	   library knows is accepted if the bytes beyond are zero -- ------- */
+
+#define HAS(req, member) ((req)->size >= offsetof(rh_synth_request, member) + sizeof((req)->member))
+
+static rh_status readRequest(const rh_synth_request *req, MuRequest *m, rh_error *err, const char *where)
+{
+	size_t k;
+	int    j, ng;
+
+	if (!HAS(req, stokes_full))
+		return apiFail(err, RH_E_INPUT, where, "size %zu is less than the first version of rh_synth_request (%zu)", req->size,
+					   offsetof(rh_synth_request, stokes_full) + sizeof(req->stokes_full));
+	for (k = sizeof(rh_synth_request); k < req->size; k++)
+		if (((const unsigned char *) req)[k] != 0)
+			return apiFail(err, RH_E_INPUT, where, "size %zu is more than sizeof(rh_synth_request) = %zu and byte %zu is not zero: a member of a later version of the library",
+						   req->size, sizeof(rh_synth_request), k);
+	memset(m, 0, sizeof *m);
+	m->stokes_full = (req->stokes_full != 0);
+	if (HAS(req, n_mu)) m->n_mu = req->n_mu;
+	if (m->n_mu < 0) return apiFail(err, RH_E_INPUT, where, "n_mu = %d is negative", m->n_mu);
+	if (m->n_mu == 0) return RH_OK; /* the model's rays: nothing else is read */
+	if (!HAS(req, I)) return apiFail(err, RH_E_INPUT, where, "n_mu = %d but size %zu does not cover mu and I", m->n_mu, req->size);
+	m->mu = req->mu;
+	m->I  = req->I;
+	if (HAS(req, V)) {
+		m->Q = req->Q;
+		m->U = req->U;
+		m->V = req->V;
+	}
+	if (m->mu == NULL) return apiFail(err, RH_E_INPUT, where, "n_mu = %d but mu is NULL", m->n_mu);
+	if (m->I == NULL) return apiFail(err, RH_E_INPUT, where, "n_mu = %d but I is NULL", m->n_mu);
+	for (j = 0; j < m->n_mu; j++)
+		if (!(isfinite(m->mu[j]) && m->mu[j] > 0.0 && m->mu[j] <= 1.0))
+			return apiFail(err, RH_E_INPUT, where, "mu[%d] = %g is not in (0, 1]", j, m->mu[j]);
+	ng = (m->Q != NULL) + (m->U != NULL) + (m->V != NULL);
+	if (ng != 0 && ng != 3)
+		return apiFail(err, RH_E_INPUT, where, "Q, U and V are given together or not at all");
+	if (m->stokes_full && m->Q == NULL) return apiFail(err, RH_E_INPUT, where, "stokes_full with n_mu > 0 needs the buffers Q, U and V");
+	return RH_OK;
+}
+
 rh_status rh_solver_synthesize(rh_solver *s, const rh_synth_request *req, rh_spectrum *out, rh_error *err)
 {
 	const char    *where = "rh_solver_synthesize";
 	RHSynthRequest r;
+	MuRequest      m;
 	rh_status      status;
+	int            stokes = 0;
 
 	if (s == NULL || req == NULL) return apiFail(err, RH_E_INPUT, where, "solver and req must not be NULL");
-	if (req->size < sizeof(rh_synth_request)) return apiFail(err, RH_E_INPUT, where, "size %zu is less than sizeof(rh_synth_request) = %zu", req->size, sizeof(rh_synth_request));
-	if (out != NULL && out->size < sizeof(rh_spectrum)) return apiFail(err, RH_E_INPUT, where, "out->size %zu is less than sizeof(rh_spectrum) = %zu", out->size, sizeof(rh_spectrum));
+	if ((status = readRequest(req, &m, err, where)) != RH_OK) return status;
+	if (out != NULL && out->size < offsetof(rh_spectrum, V) + sizeof(out->V))
+		return apiFail(err, RH_E_INPUT, where, "out->size %zu is less than the first version of rh_spectrum (%zu)", out->size,
+					   offsetof(rh_spectrum, V) + sizeof(out->V));
 	if (s->rh->solver->outer.info.outcome == SOLVE_FAILED)
 		return apiFail(err, RH_E_STATE, where, "the last solve failed: the state is not one to take a spectrum of; rh_solver_init again");
-	r.stokes_full = (req->stokes_full != 0);
-	status        = rhSynthesize(s->rh, &r);
-	if (status != RH_OK) return apiFromState(err, s->rh, status, where);
-	s->synthesized = 1;
+	if (m.n_mu > 0 && (status = apiSynthMuChecks(s, &m, err)) != RH_OK) return status; /* all the refusals, before anything changes */
+
+	/* --- The synthesis at the model's rays: always for n_mu = 0, and for a
+		   client's mu when none has run since the last solve, init, restore or
+		   set_atmos, or it was of another Stokes mode -- ------------- */
+
+	if (m.n_mu == 0 || !s->synthesized || s->synth_stokes != m.stokes_full) {
+		r.stokes_full = m.stokes_full;
+		if (m.n_mu > 0) s->synthesized = 0; /* J is rewritten; a failure leaves it so */
+		status = rhSynthesize(s->rh, &r);
+		if (status != RH_OK) return apiFromState(err, s->rh, status, where);
+		s->synthesized  = 1;
+		s->synth_stokes = m.stokes_full;
+	}
+	if (m.n_mu > 0 && (status = apiSynthesizeMu(s, &m, &stokes, err)) != RH_OK) return status;
 	if (out != NULL) {
 		const Radiation *rad = &s->rh->solver->radiation;
 		int              Q   = rad->stokesFull && rad->Stokes_Q != NULL;
 
 		out->nspect = s->rh->model->spectrum.Nspect;
-		out->nrays  = s->rh->model->rays.Nrays;
 		out->lambda = s->rh->model->spectrum.lambda;
-		out->I      = rad->I[0];
-		out->Q      = Q ? rad->Stokes_Q[0] : NULL;
-		out->U      = Q ? rad->Stokes_U[0] : NULL;
-		out->V      = Q ? rad->Stokes_V[0] : NULL;
+		if (m.n_mu > 0) {
+			out->nrays = m.n_mu;
+			out->I     = m.I;
+			out->Q     = stokes ? m.Q : NULL;
+			out->U     = stokes ? m.U : NULL;
+			out->V     = stokes ? m.V : NULL;
+		} else {
+			out->nrays = s->rh->model->rays.Nrays;
+			out->I     = rad->I[0];
+			out->Q     = Q ? rad->Stokes_Q[0] : NULL;
+			out->U     = Q ? rad->Stokes_U[0] : NULL;
+			out->V     = Q ? rad->Stokes_V[0] : NULL;
+			stokes     = Q;
+		}
+		if (out->size >= offsetof(rh_spectrum, stokes) + sizeof(out->stokes)) out->stokes = stokes;
 	}
 	return apiOk(err);
 }

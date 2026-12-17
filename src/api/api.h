@@ -80,8 +80,28 @@ struct rh_solver {
 	RHState  *rh;
 	rh_model *model;
 	rh_env   *env;
-	int       synthesized; /* the emergent radiation is that of this atmosphere and start */
+	int       synthesized;  /* the emergent radiation is that of this atmosphere and start */
+	int       synth_stokes; /* the stokes_full of the synthesis that set it (Q-125) */
+	rh_atmos *atmos;        /* a copy of the atmosphere given to rh_solver_set_atmos, the one the solver
+							   holds; NULL if there is none or its last set failed (Q-125: the ray state
+							   of a synthesis at a client's mu is built from it) */
 };
+
+/* --- synthmu.c (Q-125): the request of rh_solver_synthesize with n_mu > 0, read
+	   and checked. The buffers are the client's -- ------------------ */
+
+typedef struct MuRequest {
+	int           stokes_full, n_mu;
+	const double *mu;
+	double       *I, *Q, *U, *V;
+} MuRequest;
+
+/* The refusals that come before anything is changed (RH_E_INPUT, RH_E_STATE) */
+rh_status apiSynthMuChecks(const rh_solver *s, const MuRequest *m, rh_error *err);
+
+/* The ray state on the clone with the m->n_mu rays, one formal solution from the solver's
+   state, the result into the client's buffers; *stokes is 1 if Q, U and V were solved */
+rh_status apiSynthesizeMu(rh_solver *s, const MuRequest *m, int *stokes, rh_error *err);
 
 rh_status apiAtmosInput(const rh_atmos *a, RHAtmosInput *in, AtmosScratch *sc);
 void      apiAtmosScratchFree(AtmosScratch *sc);

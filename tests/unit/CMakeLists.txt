@@ -149,3 +149,4 @@ target_compile_definitions(test_geometry_errors_2d PRIVATE GEOM_2D
   RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_compile_definitions(test_geometry_errors_3d PRIVATE GEOM_3D
   RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+rh_unit_test(test_interpitop test_interpitop.c ${PROJECT_SOURCE_DIR}/src/api/interpitop.c)

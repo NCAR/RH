@@ -215,6 +215,7 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 			if (atom == NULL || !atom->active || atomState(mstate, atom)->n == NULL)
 				return Fail(ray, RH_E_STATE, routineName, "Atom %d of the ray state is ACTIVE, but not in the main run", n);
 			ray->solver->species.atoms[n].pops_restart = popsOf(from, atomState(mstate, atom)->n[0], atom->Nlevel);
+			ray->solver->species.atoms[n].restartPops  = TRUE; /* the model's atom starts from its own initial_solution: not this state */
 		} else if (n < mstate->solver->species.Natom)
 			ray->solver->species.atoms[n].pops_restart = copyPopsRestart(mstate->solver->species.atoms[n].pops_restart);
 	}
@@ -229,6 +230,7 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 			if (molecule == NULL || !molecule->active || moleculeState(mstate, molecule)->nv == NULL)
 				return Fail(ray, RH_E_STATE, routineName, "Molecule %d of the ray state is ACTIVE, but not in the main run", n);
 			ray->solver->species.molecules[n].pops_restart = popsOf(from, moleculeState(mstate, molecule)->nv[0], molecule->Nv);
+			ray->solver->species.molecules[n].restartPops  = TRUE;
 		}
 	}
 	return RH_OK;

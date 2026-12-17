@@ -365,7 +365,7 @@ target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh
 # and writers of rh_io and the 1-D geometry (the shared library, rh_shared, has the readers only). The geometries
 # of select.c come with it; the API is 1-D only. Tests of src/api: tests/api.
 add_library(rh_api STATIC ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
-            ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c)
+            ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c ${RH_SRC}/api/synthmu.c ${RH_SRC}/api/interpitop.c)
 target_include_directories(rh_api PRIVATE ${RH_SRC}/api)
 target_link_libraries(rh_api PUBLIC rh_io rh_geometry)
 target_link_libraries(rh_api PRIVATE tomlc17)
@@ -394,7 +394,7 @@ foreach(name ${rh_geometry_plane1d})
 endforeach()
 list(APPEND librh_sources ${RH_SRC}/api/select1d.c
      ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
-     ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c
+     ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c ${RH_SRC}/api/synthmu.c ${RH_SRC}/api/interpitop.c
      third_party/tomlc17/tomlc17.c third_party/sha256/sha256.c)
 add_library(rh_shared SHARED ${librh_sources})
 set_target_properties(rh_shared PROPERTIES OUTPUT_NAME rh C_VISIBILITY_PRESET hidden
@@ -629,7 +629,8 @@ set(api_tests
   state_itop_size state_stale_intensity state_failed_solve state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
   interleaved threads warm log_stop shared_solvers stop_shared inversion jgas_thread_exit
   ckpt_anderson ckpt_newton ckpt_fixed ckpt_errlimit ckpt_crd ckpt_t2 ckpt_t4 ckpt_ring ckpt_reject ckpt_dropped ckpt_relative ckpt_per_block ckpt_bg ckpt_bg_newton ckpt_now ckpt_refuse ckpt_corrupt ckpt_identity
-  ckpt_compact_anderson ckpt_compact_newton ckpt_compact_fixed ckpt_compact_ne ckpt_compact_refuse)
+  ckpt_compact_anderson ckpt_compact_newton ckpt_compact_fixed ckpt_compact_ne ckpt_compact_refuse
+  synthmu_nodes synthmu_nodes_hybrid synthmu_nodes_moving synthmu_many synthmu_lte synthmu_refuse synthmu_itop synthmu_stokes synthmu_threads synthmu_restore)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
 foreach(t ${api_tests})
   add_test(NAME api_${t} COMMAND api_test ${t} ${PROJECT_SOURCE_DIR}
@@ -717,6 +718,7 @@ if(Python3_Interpreter_FOUND)
       --rh $<TARGET_FILE:rh_main> --raystate $<TARGET_FILE:rh_raystatetest>
       --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   rh_add_e2e(output_rays output_rays --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(synth_mu_rays synth_mu_rays --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
   rh_add_e2e(run_stats run_stats --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(signals signals --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(checkpoint checkpoint --rh $<TARGET_FILE:rh_main>)
