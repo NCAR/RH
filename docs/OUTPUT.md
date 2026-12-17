@@ -1,11 +1,13 @@
 # Output files: the schema of the HDF5 files and the XDR files they replace
 
 **Status: written by Q-99** (`src/io/h5*.c`, `src/geometry/*/h5result.c`; the writers and this file agree, and
-`tests/rhtest/` compares the files with the XDR files of a keyword run by value). This is the one place where the
+`tests/rhtest/` compares the files with the XDR files of an old keyword run by value). This is the one place where the
 datasets of the HDF5 files are documented. The design is `claude/RH/evidence/q94/proposal.md` (sections 1, 2, 9, 10).
-A keyword-file run keeps writing the XDR files exactly as before and no HDF5. A TOML run writes the HDF5 files
-(names from `[output]`, in `output.dir`) and, since Q-100, no XDR file: its restarts read `state.h5` (section
-"Restarting from state.h5" below).
+`rh` reads TOML only (Q-123) and writes the HDF5 files (names from `[output]`, in `output.dir`) and, since Q-100, no
+XDR file: its restarts read `state.h5` (section "Restarting from state.h5" below). The XDR files are those of an old
+keyword run, made by the git tag `keyword-final` (the last commit whose `rh` runs keyword files), an earlier build of
+this fork or upstream RH; `rh-convert` writes them for a conversion (`--to-state`) and `rhanalyze` reads them. The words
+"keyword run" and "(keyword run)" below mean such a run.
 
 The tables below are generated from `tests/rhtest/schema.py` (`python3 -m rhtest.schema`, run in `tests/`), the single
 source of the names, dimensions and units that the reader uses; `tests/unit/test_quantities.py` fails if this file is
@@ -69,10 +71,10 @@ not current. Edit the schema, regenerate, paste.
     iterations 0 and 0 (the iterations are per column: `/columns/niter`); a `columns.rerun` that solves something adds a
     row `rerun` (0 and 0) and rewrites the table; a re-run that solves nothing leaves the file as it was. Another thread
     count in the re-run gives `exact = 0`.
-  - the files of `rh --convert --to-state` (`state.h5`, `converted_result.h5`, `converted_rays.h5`): one row, `converted`, 0 and 0, with
+  - the files of `rh-convert --to-state` (`state.h5`, `converted_result.h5`, `converted_rays.h5`): one row, `converted`, 0 and 0, with
     `exact = 0` (the numbers come from another program, and the file says that its inputs are not vouched for).
   - gcheck mode writes no HDF5 file.
-- **A converted file (Q-107).** `state.h5` (and `result.h5`) made by `rh --convert --to-state` from the files of a keyword run
+- **A converted file (Q-107).** `state.h5` (and `result.h5`) made by `rh-convert --to-state` from the files of a keyword run
   carries the hashes of the inputs as they are at conversion time, which may differ from those of the old run, and says so:
   `/provenance@converted_from = "keyword run"`, `/provenance@inputs_vouched = 0` (int), and the group `/provenance/converted`
   with, for each legacy file read, `<role>` (SHA-256 of its bytes, or `unhashed:` and a hash of path and size above 256 MiB),
@@ -363,7 +365,7 @@ dimension `wave_<ID>` has the length of the ray's list of wavelengths (none: no 
 scalar source function, `Nspace` values, also with polarization (what `writeRay` computes: nothing new is
 calculated for the file). The ASCII table of 1-D ray mode (`ray.ascii_table`) stays a text file. The XDR ray file
 has no schema reader in the harness: `tests/e2e/output_rays.py` compares `I`, `chi` and `S` of a group with the
-ray file by value. **A keyword run's ray files (Q-110):** `rh --convert --to-state` of the directory of a keyword run of ray
+ray file by value. **A keyword run's ray files (Q-110):** `rh-convert --to-state` of the directory of a keyword run of ray
 mode writes `converted_rays.h5` (next to the state file) with one group per `spectrum_<mu...>` file of the working directory
 (the ASCII tables `.asc` are not read), in this layout and with the provenance of a converted file (the files' names, sizes
 and SHA-256, `check_ray_<name>`); the groups are the ray files bit for bit, and the group of a ray is that of the
@@ -478,7 +480,7 @@ The root has `rh_file = "checkpoint"` and the other root attributes of the files
 
 `rhanalyze.rhout(rhdir='.', format='auto')` (`python/rhanalyze`, Python 3.10 or later, numpy; h5py for the HDF5 files)
 reads a run into the objects `inputs`, `geometry`, `atmos`, `spectrum`, `rays`, `atoms` and `opacity`. `format` is
-`'hdf5'` (the files above), `'xdr'` (the XDR files of a keyword-file run) or `'auto'`: HDF5 when `<rhdir>/result.h5`
+`'hdf5'` (the files above), `'xdr'` (the XDR files of an old run: `keyword-final` or earlier, or upstream; the readers stay for them) or `'auto'`: HDF5 when `<rhdir>/result.h5`
 exists, XDR otherwise; `out.format` says which was read. With `result.h5` present `auto` reads HDF5 and needs h5py: it does not fall back to XDR, so a directory that has both (a Q-99-era run) is read as HDF5, and `format='xdr'` reads its XDR files. The HDF5 objects have the attributes, shapes and axis order of
 the XDR objects: an array has the axes of its dataset in reverse order (`I` is `[Nrays, Nspect]` in 1-D, `[Nx, Nrays,
 Nspect]` in 2-D; `nH` is `[Ndep, NHydr]`), `spectrum.waves` and the `lambda0` of the atoms are air wavelengths when the run

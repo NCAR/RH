@@ -22,7 +22,7 @@ def import_h5py():
     except ImportError as e:
         raise ImportError("rhanalyze reads the HDF5 files of a run (result.h5, ...) with h5py, "
                           "which is not installed (pip install h5py); the XDR files of a "
-                          "keyword-file run need no h5py") from e
+                          "old run (keyword-final or upstream) need no h5py") from e
     return h5py
 
 

@@ -118,8 +118,8 @@ are expected (for example with a deliberately small `N_MAX_ITER`).
 
 So far only the convergence of the populations is checked, including runs
 stopped early at the end of an iteration: in run mode by a stop file
-(`STOP_RH` for a keyword file; for a TOML file the name in `run.stop_file`,
-none by default) or by SIGINT, SIGTERM or SIGUSR1 (the first signal asks for
+(the name in `run.stop_file`, none by default; `rh-convert` writes `STOP_RH`
+for a keyword file) or by SIGINT, SIGTERM or SIGUSR1 (the first signal asks for
 the stop and is acknowledged on stderr; a second one kills the run). The PRD, chemical-equilibrium and
 hydrostatic sub-iterations still stop at their own limits without setting
 a bit. A run with `N_MAX_ITER = 0` (formal solution only) exits with 0.

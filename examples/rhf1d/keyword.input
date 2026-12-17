@@ -2,6 +2,13 @@
 #
 #      Version:       rh1.0, 1-D plane-parallel
 ##     --------------------                            ----------RH-- ##
+#
+# This is an input for rh-convert, not for rh: rh reads TOML only. Convert it
+# (with the atoms.input, molecules.input and ray.input of this directory) by
+#     rh-convert --geometry=plane_1d -o run.toml
+# and run `rh run.toml`. There is no TOML file of this example in the tree.
+# To run it as it is, use the git tag keyword-final (the last commit whose rh
+# reads keyword files).
 
 
 # First specify input files for atmosphere and abundances

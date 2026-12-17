@@ -3,6 +3,11 @@
 
 usage: se_residual.py RUNDIR [-v] [--json]
 
+Reads the XDR files of a run (atom.X.out and the others): the run is one of a
+build that writes them, upstream or the tag keyword-final. `rh` of the
+current tree writes HDF5 only and no radrate.X.out, so there is nothing for
+this script to read there.
+
 For every active atom with atom.X.out, pops.X.out, radrate.X.out and
 collrate.X.out in RUNDIR, evaluates at each spatial point k and level c the
 SE residual F_SE (S-1 in docs/SOLVER.md)
