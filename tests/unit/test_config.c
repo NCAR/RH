@@ -34,6 +34,7 @@
 #include "atmos.h"
 #include "inputs.h"
 #include "options.h"
+#include "readkeywords.h"
 #include "error.h"
 #include "check.h"
 #include "state.h"
@@ -141,8 +142,8 @@ static void testReadValues(void)
 	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, "NRAYS\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	expectError(readInput(rh), RH_E_INPUT, "readValues", "readInput, a line without a value");
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	expectError(readInputKeywords(rh), RH_E_INPUT, "readValues", "readInput, a line without a value");
 	remove(path);
 
 	/* --- A required keyword not set --                -------------- */
@@ -157,8 +158,8 @@ static void testReadValues(void)
 	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, REQUIRED "SOLVER = FOO\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	expectError(readInput(rh), RH_E_INPUT, "setsolver", "readInput, SOLVER = FOO");
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	expectError(readInputKeywords(rh), RH_E_INPUT, "setsolver", "readInput, SOLVER = FOO");
 	remove(path);
 
 	/* --- A LAMBDA_REF that is NaN passed the test for a value that is
@@ -168,8 +169,8 @@ static void testReadValues(void)
 	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, REQUIRED "LAMBDA_REF = nan\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	CHECK(readInput(rh) == RH_E_INPUT && rh->error.message != NULL && strstr(rh->error.message, "LAMBDA_REF") != NULL,
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	CHECK(readInputKeywords(rh) == RH_E_INPUT && rh->error.message != NULL && strstr(rh->error.message, "LAMBDA_REF") != NULL,
 		  "readInput, LAMBDA_REF = nan: status or message wrong (\"%s\")",
 		  rh->error.message ? rh->error.message : "");
 	expectError(RH_E_INPUT, RH_E_INPUT, "readInput", "readInput, LAMBDA_REF = nan");
@@ -180,8 +181,8 @@ static void testReadValues(void)
 	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n# SOLVER = FOO\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	CHECK_OK(readInput(rh));
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	CHECK_OK(readInputKeywords(rh));
 	CHECK(rh->model->rays.Nrays == 3 && rh->options->input.solver == SOLVER_ANDERSON,
 		  "readInput: NRAYS = %d, SOLVER = %d", rh->model->rays.Nrays,
 		  (int) rh->options->input.solver);
@@ -207,21 +208,21 @@ static void testReadInput(void)
 	char  path[] = "test_config_XXXXXX", path2[] = "test_config_XXXXXX";
 	FILE *fp;
 
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s",
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s",
 			 "/nonexistent/keyword.input");
-	expectError(readInput(rh), RH_E_DATA, "readInput", "readInput, missing keyword file");
+	expectError(readInputKeywords(rh), RH_E_DATA, "readInput", "readInput, missing keyword file");
 
 	if ((fp = tempFile(path, REQUIRED "S_INTERPOLATION = S_PARABOLIC\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	expectError(readInput(rh), RH_E_INPUT, "set_S_Interpolation",
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	expectError(readInputKeywords(rh), RH_E_INPUT, "set_S_Interpolation",
 				"readInput, S_INTERPOLATION = S_PARABOLIC");
 	remove(path);
 
 	if ((fp = tempFile(path2, REQUIRED "NG_ORDER = -1\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path2);
-	CHECK(readInput(rh) == RH_E_INPUT && rh->error.message &&
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path2);
+	CHECK(readInputKeywords(rh) == RH_E_INPUT && rh->error.message &&
 			  strstr(rh->error.message, "NG_ORDER") != NULL,
 		  "readInput, NG_ORDER = -1: %s", rh->error.message ? rh->error.message : "no error");
 	expectError(RH_E_INPUT, RH_E_INPUT, "readInput", "readInput, NG_ORDER = -1");
@@ -241,13 +242,13 @@ static void testLists(void)
 	snprintf(text, sizeof(text), "%sATOMS_FILE = %s\nITER_LIMIT = 1.0E-3\n", REQUIRED, list);
 	if ((fp = tempFile(kw, text)) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", kw);
-	CHECK_OK(readInput(rh));
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", kw);
+	CHECK_OK(readInputKeywords(rh));
 	CHECK(rh->options->atoms.count == 1 && !strcmp(rh->options->atoms.entry[0].file, "H.atom") &&
 			  !rh->options->atoms.entry[0].active && rh->options->molecules.count == 0,
 		  "readInput: atoms.input not in the options (%d atoms)", rh->options->atoms.count);
 	rh->commandline.showkeywords = TRUE;
-	CHECK_OK(readInput(rh));
+	CHECK_OK(readInputKeywords(rh));
 	rh->commandline.showkeywords = FALSE;
 	CHECK(rh->options->atoms.count == 0 && rh->options->atoms.entry == NULL,
 		  "--show-keywords read the list files");
@@ -488,17 +489,17 @@ static void testOptionsObject(void)
 
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\nN_MAX_SCATTER = 7\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	CHECK_OK(readInput(rh));
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	CHECK_OK(readInputKeywords(rh));
 	CHECK(findKeyword("N_MAX_SCATTER")->set, "N_MAX_SCATTER not set by the first file");
-	CHECK_OK(readInput(rh));
+	CHECK_OK(readInputKeywords(rh));
 	CHECK(findKeyword("N_MAX_SCATTER")->set, "N_MAX_SCATTER not set by the second read of the same file");
 	remove(path);
 	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	CHECK_OK(readInput(rh));
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	CHECK_OK(readInputKeywords(rh));
 	CHECK(!findKeyword("N_MAX_SCATTER")->set && !strcmp(findKeyword("N_MAX_SCATTER")->value, "5"),
 		  "readInput: N_MAX_SCATTER of the first file is left in the second");
 	remove(path);
@@ -540,7 +541,7 @@ static void testShowKeywords(void)
 
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
 	if ((capture = tmpfile()) == NULL) {
 		CHECK(0, "no temporary file for stderr");
 		remove(path);
@@ -551,7 +552,7 @@ static void testShowKeywords(void)
 	dup2(fileno(capture), STDERR_FILENO);
 
 	rh->commandline.showkeywords = TRUE;
-	status                       = readInput(rh);
+	status                       = readInputKeywords(rh);
 	rh->commandline.showkeywords = FALSE;
 
 	fflush(stderr);

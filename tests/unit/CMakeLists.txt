@@ -141,7 +141,7 @@ rh_unit_test(test_geometry_errors_2d GEOMETRY cart2d TOPOLOGY TWO_D_PLANE
 rh_unit_test(test_geometry_errors_3d GEOMETRY cart3d TOPOLOGY THREE_D_PLANE
   test_geometry_errors.c)
 foreach(g 1d 2d 3d)
-  target_link_libraries(test_geometry_errors_${g} PRIVATE rh_program_atmos rh_io_geometry)
+  target_link_libraries(test_geometry_errors_${g} PRIVATE rh_program_atmos rh_io_geometry rh_convert_geom${g})
 endforeach()
 target_compile_definitions(test_geometry_errors_1d PRIVATE GEOM_1D
   RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

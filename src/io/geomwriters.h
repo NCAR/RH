@@ -1,12 +1,16 @@
 /* ------- file: -------------------------- geomwriters.h ----------
 
-	   The output files of the geometries (rh_io, Q-78 b): geometry.out,
-	   flux.out and the ASCII table of the 1-D ray mode. The writers are
-	   per geometry (writeGeometry_1D, writeFlux_2D, ... in
-	   rh_io_geom1d, 2d, 3d, with the geometry.h of each: the types of
-	   the geometries clash); these three choose the geometry from
+	   The output files of the geometries (rh_io, Q-78 b): the HDF5 parts
+	   of the geometry, the reader of the geometry.out of a keyword run,
+	   and the ASCII table of the 1-D ray mode. The writers are per
+	   geometry (in rh_io_geom1d, 2d, 3d, with the geometry.h of each:
+	   the types of the geometries clash); these choose the geometry from
 	   rh->model->topology, as rhSelectGeometry does for the program. The
-	   core and the geometry libraries write no file.
+	   core and the geometry libraries write no file. The XDR writers of
+	   geometry.out and flux.out (rhWriteGeometry, rhWriteFlux) are in
+	   rh_convert (src/convert/writegeometry.c, with the writers of each
+	   geometry in rh_convert_geom1d, 2d, 3d): rh writes no XDR file
+	   (Q-123).
 
 	   --------------------------                      ----------RH-- */
 
@@ -16,7 +20,7 @@
 #include "rh.h"
 #include "inputs.h"
 
-/* geometry.out: the geometry of rh->solver->geometry */
+/* geometry.out: the geometry of rh->solver->geometry (rh_convert) */
 RH_NODISCARD rh_status rhWriteGeometry(RHState *rh);
 
 /* geometry.out of an earlier 1-D run (Q-107): *same says whether its rays are the model's; with overlay the depth scales and the
@@ -24,7 +28,7 @@ RH_NODISCARD rh_status rhWriteGeometry(RHState *rh);
    the solve changes: the caller compares it with what rhWriteGeometry writes) */
 RH_NODISCARD rh_status rhReadGeometryOut(RHState *rh, const char *path, bool_t overlay, bool_t *same);
 
-/* flux.out: the radiative flux in the z-direction, to the file fileName */
+/* flux.out: the radiative flux in the z-direction, to the file fileName (rh_convert) */
 RH_NODISCARD rh_status rhWriteFlux(RHState *rh, char *fileName);
 
 /* spectrum_<muz>.asc: the ASCII table of the ray (1-D only; RH_OK, and no

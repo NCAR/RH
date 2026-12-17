@@ -124,7 +124,7 @@ int main(int argc, char *argv[])
 	gp->link_geometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	SetFPEtraps(rh);
-	ExitOnError(rh, readInputToml(rh)); /* -i run.toml (Q-122: the drivers read TOML) */
+	ExitOnError(rh, readInput(rh)); /* -i run.toml (Q-122: the drivers read TOML) */
 	rh->solver->radiation.updateJ = TRUE;
 
 	ExitOnError(rh, rhReadData(rh));

@@ -234,24 +234,23 @@ endif()
 # librh.a is to have none of. It calls the core; the core never calls it. Two
 # libraries (and rh_io, an interface that links both, which every program takes):
 #  - rh_io_read: what reads the input of a run: the TOML configuration
-#    (readInputToml, readtoml.c, the table of keys tomlkeys.c, over the options
+#    (readInput, readtoml.c, the table of keys tomlkeys.c, over the options
 #    object of model/options.c), --show-config and the writer of TOML documents
 #    (tomlwrite.c), the input tables, the model files, the species, the atmosphere
 #    and its field and boundary files, the direction of a ray. No HDF5, no output
-#    file: librh.so is built from it (below). The keyword file (readInput, the list
-#    files it names, ray.input) and --convert are in rh_convert (Q-120, below).
-#  - rh_io_write: the output files (XDR, HDF5), the stores on files (scratch,
+#    file: librh.so is built from it (below). The keyword file (readInputKeywords, the list
+#    files it names, ray.input) and the conversion are in rh_convert (Q-120, below).
+#  - rh_io_write: the output files (HDF5), the stores on files (scratch,
 #    PRD, Imu, Jgas) and the readers of an earlier run's files that attach to
 #    them (restart, populations, state). Calls the core and rh_io_read.
-# (The I/O sources of the core, rh_io_srcs, move here in the next steps; the XDR
-# writers moved in Q-78 a.)
+# (The I/O sources of the core, rh_io_srcs, move here in the next steps. The XDR
+# writers of the output files of a keyword run moved here in Q-78 a and to rh_convert
+# in Q-123: rh writes no XDR file.)
 set(rh_io_read_srcs readinput readtoml showconfig tomlkeys tomlwrite
   readray readtables readmodelfiles datapaths readspecies atmosio readlines
   legacynames filehash)
 set(rh_io_write_srcs filestore scratchfile prdfilestore imufilestore jgasfile
-  popsrestart restartfiles brs_xdr outputpath writeatmos_xdr writeatom_xdr
-  writecoll_xdr writedamp_xdr writeinput_xdr writemetal_xdr writemolec_xdr
-  writeopac_xdr writespect_xdr writej writestats writepops_xdr writeradrate_xdr
+  popsrestart restartfiles brs_xdr outputpath opacitystream writestats
   writeanalysis h5out h5provenance h5result h5snapshot h5state h5diag h5rays h5in
   staterestart h5cube h5columns)
 foreach(part read write)
@@ -320,16 +319,18 @@ target_link_libraries(rh_geometry_select PUBLIC rh_geom1d rh_geom2d rh_geom3d)
 add_library(rh_geometry INTERFACE)
 target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 
-# rh_io_geometry (Q-78 b): the output files of the geometries (geometry.out,
-# flux.out, the ASCII table of the 1-D ray mode), which the geometry libraries
-# above no longer write. One library per geometry (rh_io_geom1d, ...: the
+# rh_io_geometry (Q-78 b): the output files of the geometries (the HDF5 parts of
+# result.h5, the reader of the geometry.out of a keyword run, the ASCII table of
+# the 1-D ray mode), which the geometry libraries above no longer write. The XDR
+# writers of geometry.out and flux.out are in rh_convert_geom1d, 2d, 3d (Q-123).
+# One library per geometry (rh_io_geom1d, ...: the
 # writers use the geometry.h of their geometry, whose types clash, and their
 # names are per geometry), and rh_io_geometry (src/io/geomwriters.c), which
 # chooses by topology as select.c does and is what programs link, with
 # rh_io. They call the core; neither the core nor the geometries call them.
-set(rh_io_geom_plane1d writegeom_xdr readgeom_xdr writeflux_xdr writeraytable h5result)
-set(rh_io_geom_cart2d writegeom_xdr writeflux_xdr h5result)
-set(rh_io_geom_cart3d writegeom_xdr writeflux_xdr h5result)
+set(rh_io_geom_plane1d readgeom_xdr writeraytable h5result)
+set(rh_io_geom_cart2d h5result)
+set(rh_io_geom_cart3d h5result)
 foreach(pair plane1d:rh_io_geom1d cart2d:rh_io_geom2d cart3d:rh_io_geom3d)
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 dir)
@@ -343,6 +344,16 @@ foreach(pair plane1d:rh_io_geom1d cart2d:rh_io_geom2d cart3d:rh_io_geom3d)
 endforeach()
 add_library(rh_io_geometry STATIC ${RH_SRC}/io/geomwriters.c)
 target_link_libraries(rh_io_geometry PUBLIC rh_io_geom1d rh_io_geom2d rh_io_geom3d)
+
+# The XDR writers of geometry.out and flux.out of each geometry (Q-123: rh-convert only; the
+# selection by topology is src/convert/writegeometry.c, in rh_convert)
+foreach(pair plane1d:rh_convert_geom1d cart2d:rh_convert_geom2d cart3d:rh_convert_geom3d)
+  string(REPLACE ":" ";" pair ${pair})
+  list(GET pair 0 dir)
+  list(GET pair 1 lib)
+  add_library(${lib} STATIC ${RH_SRC}/geometry/${dir}/writegeom_xdr.c ${RH_SRC}/geometry/${dir}/writeflux_xdr.c)
+  target_link_libraries(${lib} PUBLIC rh_io)
+endforeach()
 
 # rh_program_main (Q-73 b): the main of rh (src/program/run.c: rhProgramMain,
 # rhRunProgram, ray.c). Program layer, so outside librh.a; it calls the geometries and
@@ -364,27 +375,32 @@ add_library(rh_program_build STATIC ${RH_SRC}/program/build.c)
 target_include_directories(rh_program_build PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
 target_link_libraries(rh_program_build PUBLIC rh_geometry rh_io rh_program_atmos)
 
-# rh_convert (Q-116, Q-120): the keyword front end that rh-convert is, in src/convert: the
-# keyword file reader (readInput over the options of the core, the list files, ray.input), its
-# conversion to a TOML document with the read-back check (convert.c), the names the keyword
+# rh_convert (Q-116, Q-120, Q-123): the keyword front end that rh-convert is, in src/convert: the
+# keyword file reader (readInputKeywords over the options of the core, the list files, ray.input),
+# its conversion to a TOML document with the read-back check (convert.c), the names the keyword
 # front end sets, the readers of the restart files of a keyword run (called by hook from
-# rh_io_write), and --to-state (the files of an old run to state.h5, result.h5 and the ray
-# files). rh still links it, as it still reads a keyword file (with a deprecation message); a
-# program that reads TOML only does not need it.
+# rh_io_write), --to-state (the files of an old run to state.h5, result.h5 and the ray files) and,
+# since Q-123, the XDR writers of the output files of a keyword run (write*_xdr.c, writej.c,
+# writejgas.c, writegeometry.c, with the writers of each geometry in rh_convert_geom1d, 2d, 3d).
+# rh does not link it: it reads TOML only and writes HDF5 only. The unit tests of the readers and
+# writers link it.
 set(rh_convert_srcs readkeywords readlists readrayinput convert legacynames legacyrestart
-  tostate tostateresult tostateray tostaterun)
+  tostate tostateresult tostateray tostaterun
+  writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr writemetal_xdr writemolec_xdr
+  writeopac_xdr writespect_xdr writepops_xdr writeradrate_xdr writej writejgas writegeometry)
 set(sources)
 foreach(name ${rh_convert_srcs})
   list(APPEND sources ${RH_SRC}/convert/${name}.c)
 endforeach()
 add_library(rh_convert STATIC ${sources})
 target_include_directories(rh_convert PUBLIC ${RH_SRC}/convert)
-target_link_libraries(rh_convert PUBLIC rh_program_build rh_io rh_io_geometry rh_geometry)
+target_link_libraries(rh_convert PUBLIC rh_program_build rh_io rh_io_geometry rh_geometry
+  rh_convert_geom1d rh_convert_geom2d rh_convert_geom3d)
 target_link_libraries(rh_convert PRIVATE rh_hdf5)
 
 add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/checkpoint.c ${RH_SRC}/program/columns.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c ${RH_SRC}/program/outputrays.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
-target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_program_build rh_convert rh_fpetraps)
+target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_program_build rh_fpetraps)
 
 # rh_api (Q-87 b): the public C API, include/rh/rh.h, over the core, the readers
 # and writers of rh_io and the 1-D geometry (the shared library, rh_shared, has the readers only). The geometries
@@ -590,6 +606,14 @@ add_test(NAME librh_no_exit
                  -P ${PROJECT_SOURCE_DIR}/tests/check_no_exit.cmake)
 set_tests_properties(librh_no_exit PROPERTIES LABELS unit)
 
+# rh writes no XDR file (Q-123): none of the XDR writers is in the executable (they are in rh_convert, which rh does not
+# link); rh-convert, which compares the geometry.out and flux.out of an old run with what the writers write, has two.
+add_test(NAME rh_no_xdr_writers
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DPROG=$<TARGET_FILE:rh_main> -DPRESENT=rhWriteResultH5
+                 -DCONTROL_PROG=$<TARGET_FILE:rh_convert_main> -DCONTROL_SYMBOL=rhWriteGeometry
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_no_xdr_writers.cmake)
+set_tests_properties(rh_no_xdr_writers PROPERTIES LABELS unit)
+
 # librh.a touches no file (Q-70, phase 5): no undefined reference to the
 # file-I/O functions (fopen, open, mmap, pread/pwrite, xdrstdio_create, ...,
 # with their glibc variants) except the (object, symbol) pairs of the
@@ -689,10 +713,6 @@ if(Python3_Interpreter_FOUND)
   # RH_CHECK_TOML_LEGACY=1: a TOML run also makes the legacy cross-checks of
   # optionsFinish (optionsCheckLegacy) and fails on any message of them: the
   # TOML reader is cross-checked against them (Q-119).
-  # RH_REFUSE_KEYWORD=1 (Q-122): reading a keyword file is a fatal error of rh and of the test drivers, so that the
-  # suite proves that it no longer needs it; rh-convert, which the tests that convert keyword files run, ignores it.
-  # Temporary: Q-123 makes rh refuse keyword files and the variable goes. The unit tests of the keyword reader
-  # (test_config, test_longlines) do not set it: they test what rh-convert reads.
   # SKIP_RETURN_CODE 77: the tests read the HDF5 outputs (rhtest.h5out), which needs numpy and h5py.
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
   function(rh_add_e2e name script)
@@ -701,7 +721,7 @@ if(Python3_Interpreter_FOUND)
                      ${ARGN} --src ${PROJECT_SOURCE_DIR})
     set_tests_properties(e2e_${name} PROPERTIES
       LABELS e2e TIMEOUT 900 SKIP_RETURN_CODE 77
-      ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp;RH_H5_CHECK=1;RH_CHECK_TOML_LEGACY=1;RH_REFUSE_KEYWORD=1")
+      ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp;RH_H5_CHECK=1;RH_CHECK_TOML_LEGACY=1")
   endfunction()
   rh_add_e2e(stokes_1d stokes_1d --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(columns columns --rh $<TARGET_FILE:rh_main>)

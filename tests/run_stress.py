@@ -9,7 +9,9 @@ usage: run_stress.py --tree NAME=DIR [--tree NAME=DIR ...] [options]
   --tree NAME=DIR  a build of RH: a source tree with rh (or, an older one, rhf1d,
                    rhsc2d and rhsc3d) built in place or in build/, or a CMake
                    build directory. The first tree is the reference for
-                   comparisons.
+                   comparisons. The cases are keyword files, which rh reads
+                   no more since Q-123: a tree must run them (upstream, or
+                   the tag keyword-final), else the script stops.
   --program auto|old|rh
                    which programs of the trees to run: rh, or the old ones
                    (rhf1d/rhf1d, ...); auto (default): rh if a tree has it
@@ -482,6 +484,10 @@ class Stress:
             miss = tree.missing_programs(d, o["program"])
             if miss:
                 fail("missing binary: " + miss[0])
+            if not tree.runs_keyword(d, o["program"]):
+                fail("run_stress.py: the build %s runs no keyword file (Q-123: rh reads TOML only), and the cases are keyword files "
+                     "whose XDR output analyze_run.py reads: give a build that does (upstream, or the tag keyword-final)" % d,
+                     sys.stderr)
         self.ref_src = srcs[0]
         self.wd = workdir.WorkDir(self.ref_src, o["work"], relink=True, announce=False)
         self.work = self.wd.path

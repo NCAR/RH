@@ -49,22 +49,22 @@ accuracy fails.
 
 ## End-to-end tests
 
-**No test makes `rh` read a keyword file (Q-122).** `run.execute()` converts a
+**`rh` reads no keyword file (Q-123); no test makes it.** `run.execute()` converts a
 `keyword.input` in the run directory with `rh-convert` (geometry and mode from the
 `Prog`; `run.toml` and `convert.log`, cached by a hash of `keyword.input`, the list
 files and `ray.input`) and runs `rh -i run.toml`; the scripts that edit a few
 keywords of a shipped example keep doing so, and the ones whose subject is a TOML
 key write TOML. The drivers `twosolves`, `stoptest` and `sharedmodel` read
-`run.toml` (`readInputToml`) and write HDF5 (`rhWriteOutputsH5`). Oracles read
+`run.toml` (`readInput`) and write HDF5 (`rhWriteOutputsH5`). Oracles read
 `result.h5`, `state.h5`, `diagnostics.h5` (`rhtest/h5out.py`). The tests of
 the converter itself (`convert*.py`, `convert_to_*.py`) run `rh-convert` on keyword
-files, which they build or take from `tests/fixtures/`. ctest sets
-`RH_REFUSE_KEYWORD=1` for every e2e test: `rh` then stops at the first keyword file
-it is given (temporary, until Q-123 removes the keyword reader); `rh-convert` clears it.
-The unit tests `test_config` and `test_longlines` test the keyword reader and do not set it.
-`run_tests.py` still runs keyword files on the candidate side by default
-(`--via-toml` converts them); `--via-xdr` is gone, and the restart cases of
-`--via-toml` restart from the `state.h5` of the first run.
+files, which they build or take from `tests/fixtures/`. `rh` refuses a keyword file
+with a hint to `rh-convert` (`toml_errors`); the unit tests `test_config` and
+`test_longlines` test the keyword reader, which is in `rh_convert` (`readInputKeywords`),
+and `rh_no_xdr_writers` checks that the `rh` executable holds none of the XDR writers
+(they are in `rh_convert`, which only `rh-convert` and the unit tests link).
+`run_tests.py` converts the candidate's keyword cases by default (below);
+`--via-xdr` is gone, and the restart cases restart from the `state.h5` of the first run.
 
 ```
 ctest --test-dir build -L e2e --output-on-failure
@@ -178,8 +178,10 @@ itself (about 1e-11 in 1-D and 3-D, 2e-9 in the ill-conditioned 2-D
 example), since floating-point sums depend on thread count. Use `--exact`
 for changes that must not alter a single bit (memory management).
 `--exact-all` (Q-70, phase 5 of the library track) also compares **every
-regular file** of the 1-thread run directories with the baseline's, byte for
-byte, so that a change of any output file shows: the cases and `2d/mem`, not the
+regular file** of the 1-thread run directories with the baseline's, so that a change
+of any output file shows (since Q-123 the candidate always runs converted TOML and writes
+HDF5, so the output files are compared by value against the baseline's XDR files or HDF5
+files, see `--via-toml` below; the scratch files and text files byte for byte): the cases and `2d/mem`, not the
 files the harness writes (`log.log`, `time.txt`) nor `time.out` and `stats.toml` (excluded at the top of the run directory only).
 The comparison fails when a run directory is missing or empty, or lacks `spectrum.out`; symlinks are
 counted, not followed, and differ when on one side only or with other targets.
@@ -217,34 +219,41 @@ shapes against the schema on synthetic run directories of the three geometries, 
 comparison and its failures, and that `docs/OUTPUT.md` is current (`python3 -m rhtest.schema`
 in `tests/` prints the tables from `tests/rhtest/schema.py`).
 
-`--via-toml` (Q-72 c) makes the candidate side run each case from the TOML
-document its own converter writes: the candidate program is run with
-`--convert` in the run directory (`converted.toml`, with the messages in
-`convert.log`), then with `-i converted.toml`; the baseline runs
-`keyword.input`. With `--exact-all` that is "each regression case from
-converted TOML, byte-identical to the same case from `keyword.input`"; both
-files are excluded from the comparison, and a conversion that fails fails the
-case. It takes as long as the suite and is not part of CI. The converter is the one
-of the candidate's build directory: `rh-convert` (Q-120) if it is there, else
-`rh --convert`; no converter, or a candidate that is not `rh`, is refused.
+**The candidate converts (Q-123).** `rh` reads no keyword file, so the candidate side of
+`run_tests.py` always runs each case from the TOML document that its own converter writes
+from the case's `keyword.input`: `rh-convert` of the candidate's build (Q-120; else
+`rh --convert` of an earlier build) in the run directory (`converted.toml`, with the
+messages in `convert.log`), then `rh -i converted.toml`. Both files are excluded from
+the comparison, and a conversion that fails fails the case. A candidate without a
+converter, or that is not `rh`, is refused. `--via-toml` (Q-72 c) is what this was
+called when it was optional; it stays as a flag that does nothing.
 
-`--baseline-converted` (Q-121, implies `--via-toml`) converts the baseline's
-inputs as well, with the **candidate's** converter, and runs the baseline on the
-TOML (`-i converted.toml`, in ray mode `converted_ray.toml`): both sides write
-HDF5, and `compare_dirs` compares HDF5 with HDF5 (`result.h5` counts as the
-required spectrum). Use it for a base that reads TOML (a build of chrysalis or
-later); a baseline that cannot (upstream, the old programs, a build from before
-Q-72) is refused with the reason, and without the flag it keeps running the
-keyword files directly, as before, until the keyword front end is refused
-(Q-123). With `--reuse-baseline` the key of a saved baseline call has the sha256
-of the converter binary and its arguments in it, so a changed converter runs the
-baseline again (for `rh --convert` that is the candidate's `rh`, so every change of
-the candidate does). The `non_ice` case, whose generating run needs an XDR
-`molecules.out` for a keyword side, takes the perturbed `state.h5` for both
-sides. Against an upstream baseline (a build without `CMakeCache.txt`) the
-`non_ice` case is not run (Q-127): upstream segfaults in it, so there is nothing
-to compare. Self-test: a build of the same tree as baseline and candidate passes
-`--exact-all --via-toml --baseline-converted` as it passes `--exact-all`.
+What the baseline does depends on its build (`rhtest.tree.runs_keyword`). A baseline that
+runs keyword files (upstream, the old programs, a build of `chrysalis` before Q-123) runs
+`keyword.input` directly, as before: **`--exact-all` is then "each regression case from
+converted TOML, identical by value to the same case from `keyword.input`"** (HDF5 of the
+candidate against the XDR files of the baseline, the quantities of the output schema bit
+for bit; the files with no quantity byte for byte). This is what `--exact-all --via-toml`
+was; the cross-format comparison needs numpy. A baseline from Q-123 on cannot run a
+keyword file: its inputs are converted too, with the **candidate's** converter, and run
+with `-i converted.toml` (in ray mode `converted_ray.toml`), so both sides write HDF5 and
+`compare_dirs` compares HDF5 with HDF5 (`result.h5` counts as the required spectrum).
+`--baseline-converted` (Q-121) does that for a baseline that runs keyword files too (a
+`chrysalis` before Q-123 can read TOML); a baseline that cannot read TOML (upstream, the
+old programs, a build from before Q-72) is refused with the reason. With
+`--reuse-baseline` the key of a saved baseline call has the sha256 of the converter binary
+and its arguments in it, so a changed converter runs the baseline again (for
+`rh --convert` that is the candidate's `rh`, so every change of the candidate does). The
+`non_ice` case, whose generating run needs an XDR `molecules.out` for a keyword side, takes
+the perturbed `state.h5` for both sides. Against an upstream baseline (a build without
+`CMakeCache.txt`) the `non_ice` case is not run (Q-127): upstream segfaults in it, so there
+is nothing to compare. Self-test: a build of the same tree as baseline and candidate passes
+`--exact-all` (the baseline is converted too, as `--baseline-converted` does).
+
+`run_stress.py` runs keyword files and reads the XDR outputs (`analyze_run.py`), and
+`make_references.sh` and `se_residual.py` read them too: they need a build that runs
+keyword files (upstream, or the tag `keyword-final`); `run_stress.py` stops with a message
+for a build that does not.
 
 The log, `keyword.input` and timing of the runs behind every failure (both
 sides of a comparison, in subdirectories named like the run directories; for

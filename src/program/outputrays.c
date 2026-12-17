@@ -149,7 +149,7 @@ static rh_status checkNamedFiles(RHState *rh, const char *rayFile, int ray)
 	int              n;
 
 	RH_TRY(rhOutputPath(rh, "rhCheckRayNames", rayFile, rayPath, sizeof(rayPath)));
-	against(&C, "an input file", rh->commandline.keyword_input, FALSE);
+	against(&C, "an input file", rh->commandline.inputFile, FALSE);
 	against(&C, "the log file", rh->commandline.logName, FALSE);
 	against(&C, "the stop file", rh->options->stopFile, FALSE);
 	against(&C, "an input file", in->atmos_input, FALSE);

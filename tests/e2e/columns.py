@@ -22,7 +22,7 @@ snapshots, every column moving, T and v perturbed); the species are those of the
     those of the same columns in the full run;
  4. refusals, each with its message and no iteration run: z bottom first, no electron density, nhydr = 1 without
     hydrogen_lte, polarization on without a field in the cube, units attributes that are not SI, boundary
-    attributes that the 1-D solver cannot take, a keyword file with --geometry=columns, a column key for another
+    attributes that the 1-D solver cannot take, a keyword file (rh reads TOML only, Q-123: the hint to convert it), a column key for another
     geometry, stores in files, a mode other than "run", a range outside the cube;
  5. a stop (the file STOP_RH) before a column ends the run with a published file: the columns done are complete,
     the others have status "not run", exit status 1.
@@ -405,7 +405,7 @@ refused("snapshot", message="snapshot", columns="snapshot = 5")
 refused("mode", message="mode", args=("--mode=ray",))
 refused("ray", message="ray", text=toml("columns", "cube.h5") + '\n[[output.rays]]\nmuz = 0.5\n')
 refused("other_geometry", message="columns", text=toml("plane_1d", "cube.h5", columns="x_start = 1"))
-refused("keyword_file", message="keyword file", text="ATMOS_FILE = cube.h5\n", args=("-i", "keyword.input", "--geometry=columns"))
+refused("keyword_file", message="looks like a keyword.input file", text="ATMOS_FILE = cube.h5\n", args=("--geometry=columns",))
 
 d = setup("refuse_units_attr", toml("columns", "cube.h5"), None)
 bad = work.join("cube_units.h5")

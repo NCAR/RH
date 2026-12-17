@@ -34,7 +34,6 @@ enum {
 	OPT_FDMAX,
 	OPT_PERTURB,
 	OPT_SHOW_CONFIG,
-	OPT_CONVERT,
 	OPT_GEOMETRY,
 	OPT_MODE,
 	OPT_TO_STATE,
@@ -42,7 +41,7 @@ enum {
 	OPT_RESTART
 };
 
-/* (-s/--show-keywords and -o/--output are options of rh-convert only, Q-120) */
+/* (--convert, --to-state, --force, -s/--show-keywords and -o/--output are options of rh-convert only, Q-120, Q-123) */
 
 #define BASE_OPTIONS                                         \
 	{"help", no_argument, NULL, 'h'},                        \
@@ -50,7 +49,6 @@ enum {
 		{"logfile", required_argument, NULL, 'l'},           \
 		{"quiet", no_argument, NULL, 'q'},                   \
 		{"show-config", no_argument, NULL, OPT_SHOW_CONFIG}, \
-		{"convert", no_argument, NULL, OPT_CONVERT},         \
 		{"version", no_argument, NULL, 'V'}
 
 #define GCHECK_OPTIONS                                     \
@@ -75,8 +73,6 @@ static const struct option rhOptions[] = {
 	BASE_OPTIONS,
 	{"geometry", required_argument, NULL, OPT_GEOMETRY},
 	{"mode", required_argument, NULL, OPT_MODE},
-	{"to-state", optional_argument, NULL, OPT_TO_STATE},
-	{"force", no_argument, NULL, OPT_FORCE},
 	{"restart", optional_argument, NULL, OPT_RESTART},
 	GCHECK_OPTIONS,
 	{NULL, 0, NULL, 0}};
@@ -143,8 +139,8 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 
 	/* --- The defaults --                               -------------- */
 
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input),
-			 "%s", "keyword.input");
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile),
+			 "%s", (table == OPTIONS_CONVERT) ? "keyword.input" : "run.toml");
 	rh->commandline.quiet          = FALSE;
 	rh->commandline.showkeywords   = FALSE;
 	rh->commandline.showconfig     = FALSE;
@@ -193,13 +189,13 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			return CL_VERSION;
 		case 'i':
 			inputGiven = TRUE;
-			if (strlen(optarg) >= sizeof(rh->commandline.keyword_input)) {
+			if (strlen(optarg) >= sizeof(rh->commandline.inputFile)) {
 				fprintf(stderr,
 						"%s: argument of option '-i/--input' too long (at most %zu characters)\n",
-						argv[0], sizeof(rh->commandline.keyword_input) - 1);
+						argv[0], sizeof(rh->commandline.inputFile) - 1);
 				return CL_USAGE;
 			}
-			snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input),
+			snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile),
 					 "%s", optarg);
 			break;
 		case 'l':
@@ -220,17 +216,9 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			rh->commandline.showkeywords = TRUE;
 			break;
 		case OPT_SHOW_CONFIG:
-			/* --- The programs end after readInput when showkeywords is
-				   set; readInput prints the configuration, not the
-				   keyword table, when showconfig is set (Q-72 b2) -- - */
-			rh->commandline.showconfig   = TRUE;
-			rh->commandline.showkeywords = TRUE;
-			break;
-		case OPT_CONVERT:
-			/* --- Likewise: readInput writes the TOML configuration
-				   equivalent to the keyword file (Q-72 c) -- --------- */
-			rh->commandline.convert      = TRUE;
-			rh->commandline.showkeywords = TRUE;
+			/* --- readInput prints the configuration when showconfig is set,
+				   and the program ends after it (Q-72 b2) -- --------- */
+			rh->commandline.showconfig = TRUE;
 			break;
 		case OPT_GEOMETRY:
 			if (!strcmp(optarg, "plane_1d"))
@@ -326,12 +314,12 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			fprintf(stderr, "%s: unexpected argument '%s'\n", argv[0], argv[optind + 1]);
 			return CL_USAGE;
 		}
-		if (strlen(argv[optind]) >= sizeof(rh->commandline.keyword_input)) {
+		if (strlen(argv[optind]) >= sizeof(rh->commandline.inputFile)) {
 			fprintf(stderr, "%s: input file name too long (at most %zu characters)\n", argv[0],
-					sizeof(rh->commandline.keyword_input) - 1);
+					sizeof(rh->commandline.inputFile) - 1);
 			return CL_USAGE;
 		}
-		snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", argv[optind]);
+		snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", argv[optind]);
 		optind++;
 	}
 	if (optind < argc) {
@@ -350,11 +338,7 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			return CL_USAGE;
 		}
 		rh->commandline.convert      = !rh->commandline.showkeywords;
-		rh->commandline.showkeywords = TRUE; /* as for rh --convert: the program ends after readInput (-s: with the table) */
-	}
-	if (rh->commandline.convert && rh->commandline.showconfig) {
-		fprintf(stderr, "%s: --convert and --show-config cannot be used together\n", argv[0]);
-		return CL_USAGE;
+		rh->commandline.showkeywords = TRUE; /* the program ends after reading the keyword file (-s: with the table) */
 	}
 	{
 		/* --- the result file is in the directory of the state file -- */
@@ -369,18 +353,6 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			fprintf(stderr, "%s: the path of the state file is too long\n", argv[0]);
 			return CL_USAGE;
 		}
-	}
-	if (rh->commandline.toState && !rh->commandline.convert) {
-		fprintf(stderr, "%s: --to-state belongs to --convert (rh --convert -i keyword.input --to-state[=FILE], or rh-convert)\n", argv[0]);
-		return CL_USAGE;
-	}
-	if (rh->commandline.restart && table != OPTIONS_RH) {
-		fprintf(stderr, "%s: --restart is an option of rh\n", argv[0]);
-		return CL_USAGE;
-	}
-	if (rh->commandline.restart && rh->commandline.convert) {
-		fprintf(stderr, "%s: --restart and --convert cannot be used together\n", argv[0]);
-		return CL_USAGE;
 	}
 	if (rh->commandline.toStateForce && !rh->commandline.toState) {
 		fprintf(stderr, "%s: --force belongs to --to-state\n", argv[0]);
@@ -436,60 +408,35 @@ static void showUsage(const char *programName, enum OptionTable table,
 	}
 	if (one)
 		printf("Usage: %s [OPTION]... [INPUT]\n"
-			   "Run RH in one of its geometries and modes, with the keywords of a keyword"
-			   " file or\nthe configuration of a TOML file.\n\n"
-			   "  -i, --input=FILE       read the keywords from FILE (default"
-			   " keyword.input), or give\n"
-			   "                         the file as an argument; a file whose name ends"
-			   " in .toml is read\n"
-			   "                         as a TOML configuration\n"
+			   "Run RH in one of its geometries and modes, with the configuration of a TOML file\n"
+			   "(a keyword file is converted to one with rh-convert).\n\n"
+			   "  -i, --input=FILE       read the configuration from FILE (default run.toml),"
+			   " or give\n"
+			   "                         the file as an argument\n"
 			   "      --geometry=NAME    plane_1d, plane_2d, plane_3d or columns (run.geometry of"
-			   " a TOML file;\n"
-			   "                         required for a keyword file; columns: a cube of columns,"
-			   " TOML only)\n"
-			   "      --mode=NAME        run (default), gcheck or ray (run.mode of a TOML"
-			   " file)\n"
-			   "      --to-state[=FILE]  with --convert of a keyword file: also read the restart"
-			   " files of\n"
-			   "                         the run (J.dat, populations, rates, ...) and write them"
-			   " to the state file\n"
-			   "                         FILE (default converted_state.h5; the TOML says"
-			   " restart.state_file = FILE);\n"
-			   "                         the results (spectrum.out, ...) go to converted_result.h5 and the ray files\n"
-			   "                         of ray mode (spectrum_<mu>) to converted_rays.h5 next to it\n"
-			   "      --force            with --to-state: go on after a failed check of the files"
-			   " against the\n"
-			   "                         inputs (the state file records it)\n"
+			   " the file;\n"
+			   "                         columns: a cube of columns)\n"
+			   "      --mode=NAME        run (default), gcheck or ray (run.mode of the file)\n"
 			   "      --restart[=FILE]   continue the run from a checkpoint written with"
-			   " [checkpoint] (TOML\n"
-			   "                         only), with the same configuration: FILE, or"
+			   " [checkpoint], with\n"
+			   "                         the same configuration: FILE, or"
 			   " [checkpoint] file in\n"
 			   "                         output.dir\n",
 			   programName);
 	else
 		printf("Usage: %s [OPTION]...\n"
-			   "Run RH with the keywords of a keyword file.\n\n"
-			   "  -i, --input=FILE       read the keywords from FILE (default"
-			   " keyword.input);\n"
-			   "                         a file whose name ends in .toml is read as a"
-			   " TOML configuration\n",
+			   "Run RH with the configuration of a TOML file.\n\n"
+			   "  -i, --input=FILE       read the configuration from FILE (default run.toml)\n",
 			   programName);
 	printf(
 		"  -l, --logfile=FILE     write the log to FILE instead of"
 		" standard error\n"
 		"  -q, --quiet            leave out the messages (warnings and"
 		" errors stay)\n"
-		"      --show-config      print the configuration read (the keywords"
-		" or the TOML file)\n"
-		"                         as TOML, with the default and derived values"
-		" as comments, then exit\n"
-		"                         (for reading: with the # of the comments removed"
-		" the keys\n"
-		"                         may not be valid together)\n"
-		"      --convert          read a keyword file (and the list files it names) and"
-		" write the\n"
-		"                         equivalent TOML configuration to standard output,"
-		" then exit\n"
+		"      --show-config      print the configuration read as TOML, with the default\n"
+		"                         and derived values as comments, then exit (for reading:\n"
+		"                         with the # of the comments removed the keys may not be\n"
+		"                         valid together)\n"
 		"  -h, --help             display this help and exit\n"
 		"  -V, --version          output version information and exit\n");
 	if (gcheck)

@@ -4,8 +4,7 @@
 usage: make_keyword_fixtures.py --legacy PATH [--src DIR] [--work DIR] [--out DIR]
 
 PATH is an `rh` that still reads keyword files and writes XDR files (a build of the tag keyword-final or earlier,
-or the build of the Q-122 branch run WITHOUT RH_REFUSE_KEYWORD in the environment: this script removes it from the
-environment of the runs). For each fixture of rhtest.fixtures.FIXTURES the run directory of tomlcases.setup(...,
+or of the Q-122 branch: `rh` of Q-123 on reads TOML only and writes HDF5 only). For each fixture of rhtest.fixtures.FIXTURES the run directory of tomlcases.setup(...,
 "legacy") is run (rh --geometry=... -i keyword.input), and the files the fixture holds are copied to
 <out>/<name>/; for the ray fixtures (RAYS) the main run's populations are restarted (atoms.input: OLD_POPULATIONS
 pops.CA.out) and each ray.input is run with --mode=ray; the ray files go to <out>/<name>_rays/. Only outputs are
@@ -32,7 +31,7 @@ a = p.parse_args()
 legacy = os.path.abspath(a.legacy)
 out = os.path.abspath(a.out or os.path.join(a.src, "tests", "fixtures", "keyword_runs"))
 work = WorkDir(a.src, a.work)
-env = {k: v for k, v in os.environ.items() if k != "RH_REFUSE_KEYWORD"}
+env = dict(os.environ)
 
 
 def rh(d, geometry, *args):

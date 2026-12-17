@@ -27,7 +27,11 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    management; leave off when summation order may change.
   --exact-all      with --exact semantics, and in addition compare every
                    regular file of the candidate's 1-thread run directory
-                   with the baseline's, byte for byte (the cases, the ray
+                   with the baseline's (Q-123: the candidate runs converted TOML and
+                   writes HDF5, so the output files are compared by value, the quantities
+                   of the output schema bit for bit, against the baseline's XDR files, or
+                   its HDF5 files when it runs converted TOML too; the other files,
+                   such as the scratch files and the text files, byte for byte) (the cases, the ray
                    cases and the 2d/mem case; not 1d/kurucz_blank, which has no baseline run).
                    Excluded, at the top of the run directory only: the
                    files the harness writes (log.log, time.txt), time.out
@@ -52,24 +56,32 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    it, files of the same format are compared as bytes, and by
                    value a directory with *.h5 files (HDF5: /provenance ignored)
                    and the pairs of different formats (a keyword run's XDR files
-                   against a TOML run's HDF5 files). On an unchanged build both
-                   modes must agree: the self-test of the reader. Needs numpy
-  --via-toml       the candidate side converts each case's keyword.input with its own
+                   against a TOML run's HDF5 files): since Q-123 the candidate
+                   writes HDF5, so that is every comparison with --exact-all. Needs numpy
+  --via-toml       (the default since Q-123, kept so that the callers need no change)
+                   the candidate side converts each case's keyword.input with its own
                    converter (`rh-convert` of its build, else `rh --convert`) and runs the case with
-                   `-i converted.toml`; the baseline side runs the keyword file.
-                   With --exact-all this is "each regression case from converted
-                   TOML, byte-identical to the same case from keyword.input".
+                   `-i converted.toml`: rh reads no keyword file. A baseline that
+                   still runs keyword files (upstream, the old programs, builds before
+                   Q-123) runs the keyword file directly. So with --exact-all
+                   a case from converted TOML is "identical by value" (HDF5 of the
+                   candidate against the XDR files of the baseline, the quantities
+                   of the output schema bit for bit: rhtest.quantities) to the same case from keyword.input.
                    converted.toml and convert.log stay in the candidate's run
                    directories and are excluded from the comparison. A conversion
-                   that fails fails the case.
+                   that fails fails the case. Cases are made as keyword files and
+                   converted; there is no mode in which the candidate reads one.
   --baseline-converted
                    (Q-121) the baseline runs converted TOML too: its keyword.input is
                    converted with the candidate's converter (the same one as the
                    candidate's) and run with `-i converted.toml`, so both sides write
-                   HDF5 and the comparison is HDF5 against HDF5. Implies --via-toml.
+                   HDF5 and the comparison is HDF5 against HDF5. Automatic (Q-123)
+                   for a baseline that does not run keyword files (a build from Q-123
+                   on: rhtest.tree.runs_keyword); the flag is for a baseline that does
+                   read them (chrysalis before Q-123, which can read TOML too).
                    Refused for a baseline that cannot read TOML (upstream, the old
-                   programs, builds before Q-72): without the flag such a baseline
-                   keeps running the keyword files. With --reuse-baseline the hash
+                   programs, builds before Q-72): such a baseline keeps running
+                   the keyword files. With --reuse-baseline the hash
                    of the converter is part of the key of a saved baseline call, so a
                    changed converter runs the baseline again
   --store memory   (Q-75 a2, Q-76 b) the candidate keeps the background opacities
@@ -248,8 +260,7 @@ def parse_args(argv):
             fail("--by-value needs numpy (rhtest.quantities)")
     if o["store"] not in ("file", "memory"):
         fail("--store needs file or memory, not '%s'" % o["store"])
-    if o["store"] == "memory":
-        o["via_toml"] = True
+    o["via_toml"] = True        # (Q-123: rh reads no keyword file; the flag stays as a no-op)
     for k in ("baseline_program", "candidate_program"):
         if o[k] not in tree.PROGRAM_KINDS:
             fail("--%s needs one of %s, not '%s'" % (k.replace("_", "-"), ", ".join(tree.PROGRAM_KINDS), o[k]))
@@ -350,7 +361,8 @@ class Suite:
         self.exact_all = o["exact_all"]
         self.by_value = o["by_value"]
         self.via_toml = o["via_toml"]
-        self.baseline_converted = o["baseline_converted"]   # the baseline runs the candidate's converted TOML too (Q-121)
+        self.baseline_converted = o["baseline_converted"]   # the baseline runs the candidate's converted TOML too (Q-121; automatic when it runs no keyword file, Q-123)
+        self.auto_converted = False
         self.memory = o["store"] == "memory"
         self.toml_extra = ""      # appended to the converted TOML of --via-toml (the jgas_rerun case)
         self.no_diagnostics = False   # the converted TOML of the peak memory run takes diagnostics_file = "none" (Q-99)
@@ -1425,10 +1437,14 @@ class Suite:
             miss = tree.missing_programs(t, self.kind[t])
             if miss:
                 fail("missing binary: " + miss[0])
-        if self.via_toml:
-            self.conv_kind = tree.converter_kind(self.cand_bin)
-            if self.conv_kind == "none" or self.kind[self.cand_bin] != "rh":
-                fail("--via-toml: the candidate %s has no converter (rh-convert, or an rh with --convert)" % self.cand_bin)
+        self.conv_kind = tree.converter_kind(self.cand_bin)
+        if self.conv_kind == "none" or self.kind[self.cand_bin] != "rh":
+            fail("the candidate %s has no converter (rh-convert, or an rh with --convert), and runs no keyword "
+                 "file since Q-123: the cases are converted" % self.cand_bin)
+        if not self.baseline_converted and not tree.runs_keyword(self.base_bin, o["baseline_program"]):
+            # a baseline from Q-123 on cannot run the keyword files of the cases: it runs the converted TOML too
+            self.baseline_converted = True
+            self.auto_converted = True
         if self.baseline_converted:
             if self.kind[self.base_bin] != "rh" or not tree.reads_toml(self.base_bin):
                 fail("--baseline-converted: the baseline %s cannot read TOML (its rh is missing, or has no TOML "
@@ -1440,14 +1456,13 @@ class Suite:
         print("baseline : %s   (programs: %s)" % (self.base_bin, self.kind[self.base_bin]))
         print("candidate: %s   (programs: %s)%s" % (self.cand_bin, self.kind[self.cand_bin],
                                                    "   (ASan: %s)" % self.asan_bin if asan else ""))
-        if self.via_toml:
-            print("converter: %s of the candidate%s" % (self.conv_kind, ", for both sides (--baseline-converted)"
-                                                       if self.baseline_converted else ""))
+        print("converter: %s of the candidate%s" % (self.conv_kind, (", for both sides (--baseline-converted)" if not self.auto_converted
+                                                   else ", for both sides (the baseline runs no keyword file)")
+                                                   if self.baseline_converted else ""))
         print("mode     : %s, threads: %s" % (
-            ("baseline and candidate from converted TOML (--baseline-converted%s), " % (", memory store" if self.memory else "")
+            ("baseline and candidate from converted TOML%s, " % (" (memory store)" if self.memory else "")
              if self.baseline_converted else
-             "candidate from converted TOML (--via-toml%s), " % (", memory store" if self.memory else "")
-             if self.via_toml else "") +
+             "candidate from converted TOML%s, " % (" (memory store)" if self.memory else "")) +
             ("byte-identical, all files" + (", by value where rhtest.quantities reads them" if self.by_value else "")
              if self.exact_all else
             "byte-identical" if self.exact else "tolerance " + (self.tol or "per geometry")),
