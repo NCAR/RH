@@ -246,4 +246,3 @@ rh_status rhWriteOutputsH5(RHState *rh)
 		rhDiscardH5(&pending);
 	return status;
 }
-

@@ -17,20 +17,24 @@ other than CO:
     "No lines" one.
  3. CO active (the v <= 3, J <= 49 line list, one iteration): runs to its
     end. No other test makes a molecule active.
- 4. CO active restarted (OLD_POPULATIONS) from the populations of run 3 under
-    another name (B-131): the input file is not touched, the restart writes
-    pops_mol.CO.out, as a run that does not restart, and it did start from the
-    input (its populations differ from run 3's, which started from LTE).
+ 4. CO active restarted (OLD_POPULATIONS, restart.state_file) from the
+    state.h5 of run 3 (B-131): the restart writes the populations of CO to
+    its own state.h5, as a run that does not restart, and it did start from
+    the file (its populations differ from run 3's, which started from LTE).
+    (The legacy check that the input file is not overwritten is gone: a TOML
+    run reads restart.state_file and closes it before it writes, so the file
+    may be the one the run writes, Q-100.)
 
-Python 3 standard library only. Exit status 0 = pass.
+The runs are keyword files converted by rh-convert; the populations are those
+of state.h5. Exit status 0 = pass.
 """
-import hashlib
 import os
 import shutil
 import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from rhtest import h5out
 from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.run import EXIT_FATAL, RAN, execute, prepare, template
@@ -98,34 +102,31 @@ with open(os.path.join(a.src, "Molecules", "CO_NLTE.molecule")) as f:
     co = [l for l in f.read().splitlines() if "Molecules/CO/" not in l]
 co.append("  " + CO_LINES)
 r = run("co_active", activate(shipped, "CO", "co_small.molecule"), {"co_small.molecule": "\n".join(co) + "\n"})
-ck.check(r.returncode in RAN and os.path.exists(os.path.join(r.dir, "pops_mol.CO.out")),
+ck.check(r.returncode in RAN and h5out.has(r.dir, "state/molecules/CO/nv"),
          "co_active: an active CO runs to its end and writes its populations",
          f"(status {r.returncode})\n{r.tail(15)}")
 
 # B-131: a restarted molecule writes pops_mol.<ID>.out, not the file it started from
 if r.returncode in RAN:
-    first = os.path.join(r.dir, "pops_mol.CO.out")
-    md5 = lambda p: hashlib.md5(open(p, "rb").read()).hexdigest()
-    h_first = md5(first)
+    first = os.path.join(r.dir, "state.h5")
+    nv_first = h5out.array(r.dir, "state/molecules/CO/nv")
     co_files = {"co_small.molecule": "\n".join(co) + "\n"}
     old = [l.replace("LTE_POPULATIONS", "OLD_POPULATIONS  pops_in.CO.out") if "co_small.molecule" in l else l
            for l in activate(shipped, "CO", "co_small.molecule")]
     d = prepare(work, "co_restart", "rhf1d", KWS, ATOMS, copy=("ray.input",))
-    shutil.copy(first, os.path.join(d, "pops_in.CO.out"))
+    shutil.copy(first, os.path.join(d, "state.h5"))
     for fname, content in co_files.items():
         with open(os.path.join(d, fname), "w") as f:
             f.write(content)
     with open(os.path.join(d, "molecules.input"), "w") as f:
         f.write("  %d\n\n%s\n" % (len(old), "\n".join(old)))
     r2 = execute(a.rhf1d, d, timeout=600)
-    out = os.path.join(d, "pops_mol.CO.out")
     ck.check(r2.returncode in RAN, "co_restart: the restart runs to its end", f"(status {r2.returncode})\n{r2.tail(15)}")
-    ck.check(md5(os.path.join(d, "pops_in.CO.out")) == h_first, "co_restart: the input populations file is unchanged")
-    ck.check(os.path.exists(out), "co_restart: pops_mol.CO.out is written in the output directory")
-    ck.check(os.path.exists(out) and md5(out) != h_first,
+    ck.check(h5out.has(d, "state/molecules/CO/nv"), "co_restart: the populations of CO are written to state.h5")
+    ck.check(h5out.has(d, "state/molecules/CO/nv") and (h5out.array(d, "state/molecules/CO/nv") != nv_first).any(),
              "co_restart: it started from the input (its populations differ from those of the LTE start)")
     r3 = run("co_again", activate(shipped, "CO", "co_small.molecule"), co_files)
-    ck.check(r3.returncode in RAN and md5(os.path.join(r3.dir, "pops_mol.CO.out")) == h_first,
+    ck.check(r3.returncode in RAN and (h5out.array(r3.dir, "state/molecules/CO/nv") == nv_first).all(),
              "co_restart: a run without restart is reproducible (the difference above is the restart's)")
 else:
     ck.check(False, "co_restart: needs the CO run above")

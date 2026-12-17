@@ -416,9 +416,7 @@ r = run(d, "--convert", "--restart", "run.toml")
 ck.check(r.returncode == 64, "--restart with --convert is a usage error (status 64)", f"(status {r.returncode})")
 r = run(d, "--mode=gcheck", "--restart", "run.toml")
 ck.check(r.returncode == EXIT_FATAL and "--restart" in r.stdout, "--restart in gcheck mode refused", f"(status {r.returncode})\n{r.tail(3)}")
-leg = tomlcases.setup(work, "E_keyword", "1d_nofield", "legacy")
-r = execute(RH, leg, args=["--restart", "keyword.input"])
-ck.check(r.returncode == EXIT_FATAL and "--restart reads a TOML configuration" in r.stdout, "--restart with a keyword file refused (no checkpoints there)", f"(status {r.returncode})\n{r.tail(3)}")
+# (dropped in Q-122: --restart with a keyword file; rh stops at keyword files from Q-123 on)
 
 # --show-config prints the table only when the file has it
 d = case("S_cfg", every=k)

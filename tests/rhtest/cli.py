@@ -28,6 +28,20 @@ class Prog(str):
         return o
 
 
+# The test drivers of src/geometry/plane1d (twosolves, stoptest, sharedmodel): 1-D programs with the command line of
+# rh without --geometry and --mode; they read TOML only (Q-122), so run.execute converts a keyword.input for them too
+DRIVERS = ("twosolves", "stoptest", "sharedmodel")
+
+
+class Driver(Prog):
+    """The path of a 1-D test driver, a Prog without the arguments that select a geometry."""
+
+    def __new__(cls, path, rhconvert=None):
+        o = Prog.__new__(cls, path, "1d", None, rhconvert)
+        o.prefix = ()
+        return o
+
+
 def argv(program, *args):
     """The command line [program, *prefix, *args] of a Prog or a plain path."""
     return [str(program), *getattr(program, "prefix", ()), *args]
@@ -58,8 +72,8 @@ def parse(required=(), optional=(), verbose=False, src_help=None, argv=None):
     names = tuple(required) + tuple(optional)
     if any(k in ALIASES for k in names):
         p.add_argument("--rh", required=True, help="the rh program")
-        if "rhconvert" not in names:
-            p.add_argument("--rhconvert", help="the rh-convert program (default: next to rh)")
+    if "rhconvert" not in names:
+        p.add_argument("--rhconvert", help="the rh-convert program (default: next to rh)")
     for k in required:
         if k not in ALIASES:
             p.add_argument("--" + k, required=True)
@@ -82,8 +96,17 @@ def parse(required=(), optional=(), verbose=False, src_help=None, argv=None):
                 setattr(a, k, os.path.abspath(v))
     if hasattr(a, "rh"):
         a.rh = os.path.abspath(a.rh)
-        a.rhconvert = os.path.abspath(a.rhconvert) if getattr(a, "rhconvert", None) else find_rhconvert(a.rh)
+    if getattr(a, "rhconvert", None):
+        a.rhconvert = os.path.abspath(a.rhconvert)
+    elif hasattr(a, "rh"):
+        a.rhconvert = find_rhconvert(a.rh)
+    if hasattr(a, "rh"):
         for k in names:
             if k in ALIASES:
                 setattr(a, k, Prog(a.rh, *ALIASES[k], rhconvert=a.rhconvert))
+    for k in names:
+        if k in DRIVERS:
+            v = getattr(a, k)
+            if v:
+                setattr(a, k, Driver(v, a.rhconvert))
     return a

@@ -149,3 +149,18 @@ def same_run(d, e, files=("result.h5", "state.h5")):
     """The HDF5 files of files that d and e both have hold the same values (h5cmp.diff, /provenance ignored); at least one."""
     both = [f for f in files if os.path.isfile(os.path.join(d, f)) and os.path.isfile(os.path.join(e, f))]
     return bool(both) and all(not h5cmp.diff(os.path.join(d, f), os.path.join(e, f)) for f in both)
+
+
+def ray(d, name=None):
+    """I, Q, U, V of the one ray group of rays.h5 in d (or the group name), each as a flat list with the wavelength the
+    slowest index (read_solveray); a missing file or group ends the test."""
+    path = os.path.join(d, "rays.h5")
+    if not os.path.isfile(path):
+        sys.exit(f"{d}: no rays.h5")
+    with h5py.File(path, "r") as f:
+        groups = [k for k in f if isinstance(f[k], h5py.Group) and "I" in f[k]]
+        if name is None:
+            if len(groups) != 1:
+                sys.exit(f"{path}: {len(groups)} ray groups ({', '.join(groups)}), one expected")
+            name = groups[0]
+        return [np.asarray(f[name][s]).ravel().tolist() for s in "IQUV"]

@@ -18,7 +18,8 @@ STOKES_MODE = FULL_STOKES, five wavelengths across the line:
  5. In 2-4 the intensity is that of an unpolarized (NO_STOKES) run with the
     same line list.
 
-Python 3 standard library only. Exit status 0 = pass.
+The runs are keyword files converted by rh-convert; the spectra are those of
+result.h5. Exit status 0 = pass.
 """
 import os
 import struct
@@ -26,9 +27,9 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from rhtest import h5out
 from rhtest.check import Checker, maxabs, maxdiff
 from rhtest.cli import parse
-from rhtest.output import read_spectrum, read_stokes_spectrum
 from rhtest.run import execute, fresh_dir, setup_dir
 from rhtest.workdir import WorkDir
 
@@ -69,7 +70,7 @@ def run(name, stokes, Jupper, Jlower):
 
 
 def stokes(r):
-    return read_stokes_spectrum(os.path.join(r.dir, "spectrum.out"), NRAYS)[1]
+    return h5out.stokes_spectrum(r.dir, NRAYS)[1]
 
 
 ctrl = run("ctrl", "FULL_STOKES", 1.0, 2.0)
@@ -91,7 +92,7 @@ for name, Ju, Jl in (("J00", 0.0, 0.0), ("J02", 2.0, 0.0), ("J20", 0.0, 2.0)):
         ck.value(f"{name}: max|{s}| / max I", maxabs(sp[i + 1]) / maxabs(sp[0]), 0.0)
     un = run(name + "_unpol", "NO_STOKES", Ju, Jl)
     if un.ran:
-        _, I = read_spectrum(os.path.join(un.dir, "spectrum.out"), NRAYS)
+        _, I = h5out.spectrum(un.dir, NRAYS)
         ck.value(f"{name}: I against an unpolarized run", maxdiff(sp[0], I) / maxabs(I), 1e-12)
     else:
         ck.check(False, f"{name}: unpolarized run", f"(status {un.returncode})")

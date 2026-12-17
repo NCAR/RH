@@ -730,11 +730,13 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(cli_options cli_options --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_failure_2d solver_failure_2d --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(stop_path stop_path
-      --stoptest $<TARGET_FILE:rhf1d_stoptest>)
+      --stoptest $<TARGET_FILE:rhf1d_stoptest> --rhconvert $<TARGET_FILE:rh_convert_main>)
   rh_add_e2e(two_solves two_solves
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
-  rh_add_e2e(jgas_buffer jgas_buffer --twosolves $<TARGET_FILE:rhf1d_twosolves>)
-  rh_add_e2e(shared_model shared_model --sharedmodel $<TARGET_FILE:rhf1d_sharedmodel>)
+  rh_add_e2e(jgas_buffer jgas_buffer --twosolves $<TARGET_FILE:rhf1d_twosolves>
+      --rhconvert $<TARGET_FILE:rh_convert_main>)
+  rh_add_e2e(shared_model shared_model --sharedmodel $<TARGET_FILE:rhf1d_sharedmodel>
+      --rhconvert $<TARGET_FILE:rh_convert_main>)
   rh_add_e2e(api_vs_rh api_vs_rh --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
   if(RH_ALLOC_FAULTS)
     rh_add_e2e(alloc_nomem alloc_nomem --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)

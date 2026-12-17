@@ -49,6 +49,23 @@ accuracy fails.
 
 ## End-to-end tests
 
+**No test makes `rh` read a keyword file (Q-122).** `run.execute()` converts a
+`keyword.input` in the run directory with `rh-convert` (geometry and mode from the
+`Prog`; `run.toml` and `convert.log`, cached by a hash of `keyword.input`, the list
+files and `ray.input`) and runs `rh -i run.toml`; the scripts that edit a few
+keywords of a shipped example keep doing so, and the ones whose subject is a TOML
+key write TOML. The drivers `twosolves`, `stoptest` and `sharedmodel` read
+`run.toml` (`readInputToml`) and write HDF5 (`rhWriteOutputsH5`). Oracles read
+`result.h5`, `state.h5`, `diagnostics.h5` (`rhtest/h5out.py`). The tests of
+the converter itself (`convert*.py`, `convert_to_*.py`) run `rh-convert` on keyword
+files, which they build or take from `tests/fixtures/`. ctest sets
+`RH_REFUSE_KEYWORD=1` for every e2e test: `rh` then stops at the first keyword file
+it is given (temporary, until Q-123 removes the keyword reader); `rh-convert` clears it.
+The unit tests `test_config` and `test_longlines` test the keyword reader and do not set it.
+`run_tests.py` still runs keyword files on the candidate side by default
+(`--via-toml` converts them); `--via-xdr` is gone, and the restart cases of
+`--via-toml` restart from the `state.h5` of the first run.
+
 ```
 ctest --test-dir build -L e2e --output-on-failure
 tests/e2e/stokes_1d.py --rh build/rh --work DIR -v   # keep the runs, print the errors
@@ -68,6 +85,8 @@ the CI build jobs have none), which a script finds with a two-line
 | `compare.py` | `compare_spectra()`: two `spectrum.out` files compared per wavelength relative to the peak, or byte-identical, without numpy; `compare_spectra.py` is a command line over it; `compare_dirs()`, the byte comparison of two run directories (`--exact-all`), and with `by_value` the comparison of the quantities of `quantities.py` (`compare_quantities()`, numpy, imported only then) |
 | `schema.py`, `quantities.py` | (Q-97) the schema of the HDF5 output files as data (`docs/OUTPUT.md` is generated from it) and `read_run(dirpath)`: the quantities of a run directory by the names, dimensions and units of the schema, from the XDR files now and from HDF5 (the hook `read_h5_run`) with the writers; needs numpy |
 | `tree.py` | `tree_bin()`, `tree_src()`, `tree_sanitized()`, `program_kind()`, `program()`, `missing_programs()`: where the programs and data of a build are (a CMake build directory, a source tree with `build/`, or one built in place with the old makefiles) and which programs it has: `rh`, or the old `rhf1d/rhf1d`, ... (`auto`: `rh` if there is one); `tree.sh` is the same for the shell script that still sources it (`make_references.sh`) |
+| `h5out.py` | (Q-122) the oracles of the e2e tests on the HDF5 files of a TOML run: `J`, `Jgas`, `pops`, `pops_array`, `spectrum`, `stokes_spectrum`, `ray`, `array`, `keys`, `same_outputs(d, e, xdr_names)`, `same_run`; needs numpy and h5py, and a script that imports it exits 77 (ctest: skipped) where they are missing |
+| `fixtures.py` | (Q-122) `copy_fixture`, `make_dir`, `variant`: run directories built from the checked-in outputs of keyword runs in `tests/fixtures/` (see its README), for the converter tests |
 | `check.py` | `Checker` (record, summary, exit status), `maxabs`, `maxdiff`, `maxrel`, `same_file` |
 
 `tests/unit/test_rhtest.py` (ctest `unit_rhtest`, label `unit`) checks the readers (pops with the LTE block, `spectrum.out` of both layouts and the Q-21 size trap, ray-mode output), `compare_spectra()`, the command line of `compare_spectra.py` and the helpers of `run_tests.py` on synthetic files written with `struct`.
@@ -82,7 +101,7 @@ A new e2e script: `cli.parse`, `WorkDir`, `Checker`, then `prepare` and
 | `rh_program.py` | The one program `rh` (Q-73): run mode in 1-D, 2-D and 3-D (the smallest atmosphere) on the keyword file and on the TOML twin, which write every file byte for byte alike; gcheck mode in 1-D and 2-D likewise; `--show-config` and `--convert`; the usage and input errors; and ray mode (Q-73 c) after a main run, in 1-D with a field (the background is recomputed for the ray), 1-D without one (the ASCII table; no wavelengths), 2-D and 3-D: `rh --mode=ray` on `ray.input` and on the `[ray]` twin that `--convert` writes write every file byte for byte alike; the errors of `ray.input` and of `[ray]`. That `rh` gives what the old programs gave was shown once, by `run_tests.py --exact-all --baseline-program=old` against the build of Q-73 c1. `--config-only-3d` (the sanitizer builds) leaves out the 3-D runs. About 2.5 min with the 3-D runs, 1 min without |
 | `prd_hybrid.py` | Ca II PRD, three iterations: plane_1d on FAL-C with one and three rays, plane_2d on three FAL-C columns with one and six rays. In a static atmosphere the gas-frame mean intensity of hybrid PRD (`PRD_ANGLE_APPROX`) must equal J, and hybrid J must equal angle-averaged J, to 1e-12 and 1e-9 (B-31: with one ray Jgas was never reset; in 2-D and 3-D it was 2 J at wavelengths without PRD lines). About 20 s |
 | `solveray_cosines.py` | ray mode (`--mode=ray`) in plane_2d and plane_3d after a short FAL-C run with a field: the third direction cosine comes from the other two (B-34). 2-D: a pair with mux^2 + muz^2 = 1 + 6e-11 (mux written to 10 decimals) gives finite I, Q, U, V, equal to the ray with mux rounded down to 2e-4 of the peak (muy = 0 against 5e-6); mux = muz = 0.9 is an error that names the sum. 3-D (no main run: the checks stop before its results are read): sums of squares above 1 and equal to 1 (muz = 0) are errors. Before the fix the 2-D polarized output was all NaN and 3-D crashed. Python 3 standard library only, about 3 s |
-| `two_solves.py` | `rhf1d_twosolves` (`src/geometry/plane1d/twosolves.c`), two solves in one process on the 1-D example, compared with `rh` byte for byte (files, log from the solve on, exit status) and, under AddressSanitizer, for leaks and the heap: a second state (`fresh`, `freshmem`), the same state again (`solve`, `atmos`, `other`, `grow`, `iterate`, `approx`, `restart`, `threads`), an atmosphere the model was not built for (`refuse`), and since Q-85 a4 two states on one model (`shared`: `rhStateCreateOn`; the model, the options and the tables are shared and reference counted, the last reference frees them) and a client that skipped `buildBackgroundLines` (`lines`: `Background()` returns `RH_E_STATE` naming it, then succeeds once it is built), the same with an active CO that has lines (`sharedmol`) and with the states freed in the other order (`sharedrev`). `--modes` chooses; about 1.5 min for all (90 s, Release build, shared loaded host) |
+| `two_solves.py` | `rhf1d_twosolves` (`src/geometry/plane1d/twosolves.c`), two solves in one process on the 1-D example, compared with `rh` byte for byte (files, log from the solve on, exit status) and, under AddressSanitizer, for leaks and the heap: a second state (`fresh`, `freshmem`), the same state again (`solve`, `atmos`, `other`, `grow`, `iterate`, `approx`, `threads`), an atmosphere the model was not built for (`refuse`), and since Q-85 a4 two states on one model (`shared`: `rhStateCreateOn`; the model, the options and the tables are shared and reference counted, the last reference frees them) and a client that skipped `buildBackgroundLines` (`lines`: `Background()` returns `RH_E_STATE` naming it, then succeeds once it is built), the same with an active CO that has lines (`sharedmol`) and with the states freed in the other order (`sharedrev`). `--modes` chooses; about 1.5 min for all (90 s, Release build, shared loaded host) |
 
 Derivations: `docs/unit-tests`, section "End to end".
 

@@ -9,7 +9,8 @@ TOML runs of the 1-D (with and without a magnetic field), 2-D and 3-D test cases
    of every group, and agree with h5py (rhtest.h5check);
  - two runs of the same case give the same bytes (no time stamps anywhere), at 1 thread and at 4
    (the 3-D case is run once: the check of its format only);
- - a keyword file run writes no HDF5 file.
+ - the run of the TOML that rh-convert makes of the keyword twin writes HDF5 files that the netCDF readers open too.
+   (Dropped: "a keyword file run writes no HDF5 file": rh no longer reads keyword files, Q-122/Q-123.)
 
 Exit status 77 (ctest: skipped) when none of netCDF4, h5netcdf and xarray, or h5py or numpy, is installed. 0 = pass."""
 import os
@@ -86,6 +87,14 @@ if os.path.isfile(path):
 d2 = run("1d_rays_again", "1d", rays=True)
 ck.check(same_bytes(path, os.path.join(d2, "rays.h5")), "1d_rays: two runs give the same rays.h5, byte for byte", "")
 
-d = run("1d_keyword", "1d", front="legacy")
-ck.check(not [f for f in os.listdir(d) if f.endswith((".h5", ".h5.tmp"))], "a keyword file run writes no HDF5 file (nor a .h5.tmp)", "")
+# the TOML that rh-convert makes of the keyword twin: its HDF5 files are as readable as those of the hand-written one
+d = tomlcases.setup_converted(work, "1d_converted", "1d", a.rhf1d)
+r = execute(a.rhf1d, d, args=("-i", "run.toml"), timeout=900)
+ck.check(r.returncode in RAN, "1d_converted: the run completes", f"(status {r.returncode})\n{r.tail(15)}")
+for fname in ("result.h5", "state.h5", "diagnostics.h5"):
+    path = os.path.join(d, fname)
+    ck.check(os.path.isfile(path), f"1d_converted: {fname} is written", "")
+    if os.path.isfile(path):
+        problems, readers = h5check.check_file(path)
+        ck.check(not problems, f"1d_converted: the netCDF readers open {fname}", "\n   " + "\n   ".join(problems[:6]))
 ck.finish("hdf5_files", work)

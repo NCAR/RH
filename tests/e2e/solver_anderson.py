@@ -11,11 +11,8 @@ solver_g.py:
  2. With the defaults (depth 10, LOG variables) and with RELATIVE
     variables and PER_BLOCK coefficients, 15 iterations extrapolate, and
     two runs give bit-identical output.
- 3. Conflicting keywords stop the run at input: an ANDERSON_* keyword with
-    SOLVER = FIXED_POINT, NG_ORDER > 0 and NG_DELAY (set at all) with
-    SOLVER = ANDERSON, and a map keyword (PRD_ITER_LIMIT) with a message
-    that names ANDERSON; also an invalid ANDERSON_EXTRAPOLATE and
-    ANDERSON_SAFEGUARD_WINDOW = 0.
+ (The keyword-reader checks that conflicting settings stop at input, 3 of
+    this script, left with the keyword reader of rh: Q-122.)
  4. ANDERSON_EXTRAPOLATE (S-11): with depth 0, POPULATIONS and
     POPULATIONS_RHO repeat FIXED_POINT bit for bit as well; POPULATIONS
     extrapolates the Ca II populations only and POPULATIONS_RHO also the
@@ -36,10 +33,11 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest.check import Checker, same_file
+from rhtest import h5out
+from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.keywords import H6_CAII
-from rhtest.run import EXIT_FATAL, execute, prepare
+from rhtest.run import execute, prepare
 from rhtest.workdir import WorkDir
 
 a = parse(required=("rhf1d",))
@@ -78,7 +76,7 @@ for name, solver in (("fp", [("SOLVER", "FIXED_POINT")]),
     dirs[name] = d
 for name in ("aa0", "aa0_pop", "aa0_rho"):
     for f in ("pops.CA.out", "J.dat", "spectrum.out"):
-        ok = same_file(dirs["fp"], dirs[name], f)
+        ok = h5out.same_outputs(dirs["fp"], dirs[name], [f])
         ck.report(ok, f"depth 0 {name:8s} {f:13s} "
                       f"{'bit-identical to FIXED_POINT' if ok else 'DIFFERS'}",
                   f"depth 0 {name} {f}")
@@ -99,36 +97,11 @@ for label, extra in (("defaults", []),
         pair.append((d, r.stdout))
     m = re.search(r"-- Anderson: extrapolated (\d+)", pair[0][1])
     n_ex = int(m.group(1)) if m else 0
-    ok = n_ex > 0 and all(same_file(pair[0][0], pair[1][0], f)
-                          for f in ("pops.CA.out", "J.dat", "spectrum.out"))
+    ok = n_ex > 0 and h5out.same_outputs(pair[0][0], pair[1][0],
+                                       ["pops.CA.out", "J.dat", "spectrum.out"])
     ck.report(ok, f"{label}: {n_ex} extrapolations, two runs "
                   f"{'bit-identical' if ok else 'DIFFER (or no extrapolation)'}",
               f"reproducible ({label})")
-
-# --- 3. Conflicting keywords stop the run at input
-for label, kws, want in (
-        ("ANDERSON_DEPTH with SOLVER = FIXED_POINT",
-         MAP + [("SOLVER", "FIXED_POINT"), ("ANDERSON_DEPTH", "3")], "ANDERSON_DEPTH"),
-        ("NG_ORDER = 2 with SOLVER = ANDERSON",
-         MAP + [("SOLVER", "ANDERSON"), ("NG_ORDER", "2")], "NG_ORDER = 2"),
-        ("NG_DELAY with SOLVER = ANDERSON",
-         MAP + [("SOLVER", "ANDERSON"), ("NG_DELAY", "10")], "NG_DELAY is set"),
-        ("PRD_ITER_LIMIT = 1e-2 with SOLVER = ANDERSON",
-         [("SOLVER", "ANDERSON"), ("NG_ORDER", "0"), ("PRD_NG_ORDER", "0"),
-          ("PRD_ITER_LIMIT", "1e-2")], "SOLVER = ANDERSON: PRD_ITER_LIMIT"),
-        ("ANDERSON_EXTRAPOLATE with SOLVER = FIXED_POINT",
-         MAP + [("SOLVER", "FIXED_POINT"), ("ANDERSON_EXTRAPOLATE", "POPULATIONS")],
-         "ANDERSON_EXTRAPOLATE is set"),
-        ("ANDERSON_EXTRAPOLATE = J",
-         MAP + [("SOLVER", "ANDERSON"), ("ANDERSON_EXTRAPOLATE", "J")],
-         "Invalid value for keyword ANDERSON_EXTRAPOLATE"),
-        ("ANDERSON_SAFEGUARD_WINDOW = 0",
-         MAP + [("SOLVER", "ANDERSON"), ("ANDERSON_SAFEGUARD_WINDOW", "0")],
-         "ANDERSON_SAFEGUARD_WINDOW = 0 (1 .. 100)")):
-    d, r = run("validate", kws)
-    ok = r.returncode == EXIT_FATAL and want in r.stdout
-    ck.report(ok, f"validate {label}: {'stops at input' if ok else 'NOT STOPPED'}"
-                  f" (status {r.returncode})", f"validate {label}")
 
 # --- 4. Reduced extrapolation: what is extrapolated, and the carried blocks
 for setting, want in (("POPULATIONS", (492, 1)), ("POPULATIONS_RHO", (None, 3))):

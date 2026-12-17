@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""End-to-end test of rh --convert --to-state[=FILE], the restart files of a keyword run to state.h5 (Q-107).
+"""End-to-end test of rh-convert --to-state[=FILE], the restart files of a keyword run to state.h5 (Q-107, Q-120).
 
-usage: convert_to_state.py --rh PATH [--src DIR] [--work DIR] [-v]
+usage: convert_to_state.py --rh PATH [--rhconvert PATH] [--src DIR] [--work DIR] [-v]
 
-A first run of the 1-D keyword case (Ca II active) leaves J.dat, the populations and radiative rates, spectrum.out,
-atmos.out and input.out. Then:
- 1. `rh --geometry=plane_1d --convert -i keyword.input --to-state=cs.h5` exits 0, writes the TOML to standard
+rh no longer writes the files of a keyword run (Q-122): the first run of the 1-D keyword case (Ca II active) is a
+checked-in fixture (tests/fixtures/keyword_runs/1d, made by tests/fixtures/make_keyword_fixtures.py): J.dat, the
+populations and radiative rates, spectrum.out, atmos.out, geometry.out, flux.out and input.out. Then:
+ 1. `rh-convert --geometry=plane_1d -i keyword.input --to-state=cs.h5` exits 0, writes the TOML to standard
     output (restart.state_file = "cs.h5", restart.j = true) and nothing but cs.h5 in the directory (the files of the
     old run are untouched: names, sizes, modification times); /radiation/J of the file is J.dat bit for bit, and the
     populations of the active atom are those of pops.CA.out; /provenance has converted_from = "keyword run",
     inputs_vouched = 0, /provenance/converted with the name, size and SHA-256 of the files read, the checks and their
     outcomes, forced = 0 (attribute checks need h5py; skipped without it). The default name is converted_state.h5.
- 2. The TOML restart from the file runs and says that the inputs are not vouched for.
+ 2. The TOML restart from the file runs (rh -i restart.toml) and says that the inputs are not vouched for.
  3. Refusals (status 70, a message, no state file): another atmosphere (atmos.out), another wavelength grid
     (spectrum.out), a J.dat of another size, a missing spectrum.out, atmos.out or input.out, PRD_ANGLE_DEP keywords
     for a run that had none (input.out says so; for a run that had it the results only are converted, F-17,
@@ -20,7 +21,7 @@ atmos.out and input.out. Then:
  4. input.out with the other byte order: J is byte-swapped (and the check says so).
  5. An atoms line without a populations file converts (pops.CA.out is the default); an archived run directory that
     is read-only converts into another directory, and is left as it was.
- 6. Usage: --to-state without --convert, --force without --to-state: status 64.
+ 6. Usage: --force without --to-state: status 64.
 
 Python 3 standard library only (h5py and numpy for the attribute and value checks, skipped without them).
 Exit status 0 = pass.
@@ -35,9 +36,8 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import tomlcases
+from rhtest import fixtures
 from rhtest.check import Checker
-from rhtest import cli
 from rhtest.cli import parse
 from rhtest.run import EXIT_FATAL, EXIT_USAGE, RAN, execute
 from rhtest.workdir import WorkDir
@@ -51,18 +51,21 @@ except ImportError:
 a = parse(required=("rhf1d",), verbose=True)
 work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
+if not a.rhconvert:
+    sys.exit("no rh-convert next to rh (give --rhconvert)")
 PROGRAM = a.rhf1d
+GEOM = "--geometry=plane_1d"
 
 
 def prog(d, *args):
-    r = subprocess.run(cli.argv(PROGRAM, *args), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    r = subprocess.run([a.rhconvert, GEOM, *args], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                        text=True, timeout=300)
     r.log = " ".join(r.stderr.split())[-900:]
     return r
 
 
 def to_state(d, *extra, name="cs.h5"):
-    return prog(d, "--convert", "-i", "keyword.input", "--to-state=" + name, *extra)
+    return prog(d, "-i", "keyword.input", "--to-state=" + name, *extra)
 
 
 def snapshot(d):
@@ -100,12 +103,10 @@ def attrs(path, group):
         return {k: (v.decode() if isinstance(v, bytes) else v) for k, v in h[group].attrs.items()}
 
 
-# --- the first run
-first = tomlcases.setup(work, "first", "1d", "legacy")
-r = execute(PROGRAM, first, args=("-i", "keyword.input"), timeout=600)
-ck.check(r.returncode in RAN, "first run completes", f"(status {r.returncode})\n{r.tail(10)}")
-for f in ("J.dat", "pops.CA.out", "radrate.CA.out", "spectrum.out", "atmos.out", "input.out"):
-    ck.check(os.path.exists(os.path.join(first, f)), f"first run wrote {f}")
+# --- the first run: the keyword inputs of the case and the files of its run (the fixture "1d")
+first = fixtures.make_dir(work, "first", "1d", a.src)
+for f in ("J.dat", "pops.CA.out", "radrate.CA.out", "spectrum.out", "atmos.out", "geometry.out", "flux.out", "input.out"):
+    ck.check(os.path.exists(os.path.join(first, f)), f"the fixture has {f}")
 
 # --- 1. the conversion
 d = copy_of("convert")
@@ -145,14 +146,14 @@ if h5py is not None:
 
 # the default name
 d_default = copy_of("default_name")
-r = prog(d_default, "--convert", "-i", "keyword.input", "--to-state")
+r = prog(d_default, "-i", "keyword.input", "--to-state")
 ck.check(r.returncode == 0 and os.path.exists(os.path.join(d_default, "converted_state.h5")) and
          'state_file = "converted_state.h5"' in r.stdout, "the default state file is converted_state.h5", r.log[-300:])
 
 # --- 2. the TOML restart from the converted file
 with open(os.path.join(d, "restart.toml"), "w") as f:
     f.write(conversion.stdout)
-r = execute(PROGRAM, d, args=("-i", "restart.toml"), timeout=600)
+r = execute(PROGRAM, d, args=("-i", "restart.toml"), timeout=600)  # (-i: the directory has a keyword.input)
 ck.check(r.returncode in RAN, "the TOML restart from the converted file runs", f"(status {r.returncode})\n{r.tail(15)}")
 ck.check("not vouched for" in " ".join(r.stdout.split()), "the restart says the inputs are not vouched for")
 
@@ -204,9 +205,9 @@ refused("PRD_ANGLE_DEP", to_state(d), "F-17", d)
 d = copy_of("toml_input")
 with open(os.path.join(d, "x.toml"), "w") as f:
     f.write("[run]\ngeometry = \"plane_1d\"\n")
-r = prog(d, "--convert", "-i", "x.toml", "--to-state=cs.h5")
+r = prog(d, "-i", "x.toml", "--to-state=cs.h5")
 ck.check(r.returncode == EXIT_FATAL, "a TOML input is refused", f"(status {r.returncode})\n{r.log[-300:]}")
-r = prog(d, "--mode=ray", "--convert", "-i", "keyword.input", "--to-state=cs.h5")
+r = prog(d, "--mode=ray", "-i", "keyword.input", "--to-state=cs.h5")
 ck.check(r.returncode == EXIT_FATAL and "mode of its own" in r.log, "--mode=ray is refused", f"(status {r.returncode})\n{r.log[-300:]}")
 
 # --- 4. the byte order of J
@@ -248,9 +249,7 @@ if os.geteuid() != 0:
 
 # --- 6. usage
 d = copy_of("usage")
-r = prog(d, "--to-state=cs.h5", "-i", "keyword.input")
-ck.check(r.returncode == EXIT_USAGE and "--convert" in r.log, "--to-state without --convert: usage", f"(status {r.returncode})")
-r = prog(d, "--convert", "--force", "-i", "keyword.input")
+r = prog(d, "--force", "-i", "keyword.input")
 ck.check(r.returncode == EXIT_USAGE and "--to-state" in r.log, "--force without --to-state: usage", f"(status {r.returncode})")
 
 ck.finish("convert_to_state", work)

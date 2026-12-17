@@ -42,6 +42,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest.check import Checker
 from rhtest.cli import parse
+from rhtest import run
 from rhtest.run import EXIT_FATAL, execute, prepare
 from rhtest.workdir import WorkDir
 
@@ -173,6 +174,7 @@ COPY = ("molecules.input", "ray.input")
 
 def program(name, env):
     d = prepare(work, name, "rhf1d", KWS, ATOMS, copy=COPY)
+    run.convert_keywords(a.rhf1d, d)   # before the fault injection is set: it is for rh, not for rh-convert
     old = {k: os.environ.get(k) for k in env}
     os.environ.update(env)
     try:

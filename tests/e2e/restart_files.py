@@ -13,7 +13,7 @@ active atom) and Imu.dat (a TOML run writes no XDR file, Q-100). Then:
    restart leaves Imu.dat as it was;
  - an Imu.dat one row short and a missing Imu.dat stop the memory restart
    with status 70 and the text of the reader;
- - the ray mode of the keyword front end reads a read-only J.dat, and the
+ - the ray mode (rh-convert makes its TOML from the keyword file and ray.input) reads a read-only state.h5, and the
    library-client checks: a client that attaches no J, no J20 (BACKGROUND_
    POLARIZATION) or no filled Imu store gets RH_E_STATE from initSolution
    (the driver twosolves, RH_TWO_SOLVES_OMIT).
@@ -119,32 +119,28 @@ os.remove(os.path.join(missing, "Imu.dat"))
 fails("a missing Imu.dat stops the memory restart (status 70)", toml_run(missing),
       "Unable to open input file Imu.dat")
 
-# --- 3. the ray mode of the keyword front end reads a read-only J.dat
-if True:
-    main = tomlcases.setup(work, "main_legacy", "1d_nofield", "legacy")
-    ck.check(run.execute(a.rhf1d, main, ["keyword.input"]).ran, "main run of the ray case ran")
-    ray = tomlcases.setup(work, "ray", "1d_nofield", "legacy", variant=tomlcases.restart("legacy"), copy_from=main,
-                          copy_names=("J.dat", "pops.CA.out", "radrate.CA.out", "background.dat", "*.ray", "brs.out",
-                                      "metals.out", "molecules.out", "PRD_*.dat"))
-    with open(os.path.join(ray, "ray.input"), "w") as f:
-        f.write("0.5\n0\n")
-    os.chmod(os.path.join(ray, "J.dat"), 0o444)
-    r = run.execute(a.solveray1d, ray, ["keyword.input"])
-    ck.check(r.ran and any(f.startswith("spectrum_") for f in os.listdir(ray)),
-             "ray mode reads a read-only J.dat", f"(status {r.returncode})\n{r.stdout[-600:]}")
+# --- 3. the ray mode reads a read-only state.h5 (the ray run is the rh-convert twin of a keyword file in ray mode:
+# keyword.input and ray.input in the directory, run.execute converts them with --mode=ray)
+main = tomlcases.setup(work, "main", "1d_nofield", "toml")
+ck.check(run.execute(a.rhf1d, main, ["-i", "run.toml"]).ran, "main run of the ray case ran")
+ray = tomlcases.setup(work, "ray", "1d_nofield", "legacy", variant=tomlcases.restart("legacy"), copy_from=main,
+                      copy_names=("state.h5", "background.dat", "brs.out", "PRD_*.dat"))
+with open(os.path.join(ray, "ray.input"), "w") as f:
+    f.write("0.5\n0\n")
+os.chmod(os.path.join(ray, "state.h5"), 0o444)
+r = run.execute(a.solveray1d, ray, [])
+ck.check(r.ran and os.path.exists(os.path.join(ray, "rays.h5")),
+         "ray mode reads a read-only state.h5", f"(status {r.returncode})\n{r.stdout[-600:]}")
 
 # --- 4. a library client that did not attach what a restart needs: RH_E_STATE
 os.environ["RH_TWO_SOLVES"] = "solve"
-j20_first = tomlcases.setup(work, "first_j20", "1d_nofield", "legacy")
-with open(os.path.join(j20_first, "keyword.input"), "a") as f:
-    f.write("BACKGROUND_POLARIZATION = TRUE\n")
-ck.check(run.execute(a.rhf1d, j20_first, ["keyword.input"]).ran, "first run with BACKGROUND_POLARIZATION ran")
-j20 = tomlcases.setup(work, "omit_j20", "1d_nofield", "legacy", variant=tomlcases.restart("legacy"),
-                      copy_from=j20_first, copy_names=("J.dat", "J20.out", "pops.CA.out", "radrate.CA.out"))
-with open(os.path.join(j20, "keyword.input"), "a") as f:
-    f.write("BACKGROUND_POLARIZATION = TRUE\n")
+POL = rep("[prd]", "[polarization]\nbackground_polarization = true\n\n[prd]")
+j20_first = tomlcases.setup(work, "first_j20", "1d_nofield", "toml", edits=[POL])
+ck.check(run.execute(a.rhf1d, j20_first, ["-i", "run.toml"]).ran, "first run with BACKGROUND_POLARIZATION ran")
+j20 = tomlcases.setup(work, "omit_j20", "1d_nofield", "toml", variant=tomlcases.restart("toml"), edits=[POL],
+                      copy_from=j20_first, copy_names=("state.h5",))
 for what, d, args in (("J", toml_restart("omit_j"), ["-i", "run.toml"]),
-                      ("J20", j20, []),
+                      ("J20", j20, ["-i", "run.toml"]),
                       ("Imu", toml_restart("omit_imu", [MEMORY]), ["-i", "run.toml"])):
     os.environ["RH_TWO_SOLVES_OMIT"] = what
     r = run.execute(a.twosolves, d, args)
@@ -229,9 +225,7 @@ for src, dst in OLD_NAMES:
 
 # --- 8. J20 of a restart in another directory than the outputs (Q-78 c): a read-only state file in ref/
 # with the J20 in it, the run writes out/state.h5
-POL = rep("[prd]", "[polarization]\nbackground_polarization = true\n\n[prd]")
-p_first = tomlcases.setup(work, "pol_first", "1d_nofield", "toml", edits=[POL])
-ck.check(toml_run(p_first).ran, "first run with background_polarization ran")
+p_first = j20_first
 import h5py
 with h5py.File(os.path.join(p_first, "state.h5")) as h:
     ck.check("radiation/J20" in h, "the first run wrote /radiation/J20")

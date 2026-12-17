@@ -10,8 +10,7 @@ background in a file store:
  1. background.dat of 1 and of 4 threads are byte for byte the same file (the offsets come
     from the flags, not from the order in which the workers finish), with a header that the
     reader of rhtest/scratch.py parses (record count = the records of the blocks);
- 2. its records are those of the keyword twin's background.dat at 1 thread (the logical
-    content: the keyword file has no header and no padding);
+ 2. (dropped in Q-122: its records against a keyword twin's background.dat, which rh no longer makes);
  3. reuse (storage.background.reuse): the run of the file made by itself works and gives the
     spectrum of the run that wrote it; the refusals name the cause: another atmosphere, an
     option that changes the background, a header with a record count of 0 (the run that wrote
@@ -85,28 +84,10 @@ for f in ("PRD_CA_3-0.dat", "PRD_CA_4-0.dat"):
     ck.check(raw(d1, f) == raw(d4, f), f"{f} of 1 thread and of 4 threads are byte for byte the same")
     ck.check(scratch.read_header(os.path.join(d1, f)) is not None, f"{f} has a header")
 
-# --- 2. the records of the keyword twin
-k = tomlcases.setup(work, "kw", "1d", "legacy")
-rk = execute(a.rhf1d, k, args=("keyword.input",), timeout=600)
-ck.check(rk.returncode in RAN, "the keyword twin completes", f"(status {rk.returncode})\n{rk.tail(15)}")
-for f in ("background.dat", "PRD_CA_3-0.dat", "PRD_CA_4-0.dat"):
-    ok, why = scratch.same_content(os.path.join(d1, f), os.path.join(k, f))
-    ck.check(ok, f"{f}: the records are those of the keyword run", why)
-
-# the same, by the keyword run's own index (brs.out) at 4 threads: its blocks are in the order the workers finished
-k4 = tomlcases.setup(work, "kw4", "1d", "legacy")
-with open(os.path.join(k4, "keyword.input")) as f:
-    text = f.read()
-assert text.count("N_THREADS = 1") == 1
-with open(os.path.join(k4, "keyword.input"), "w") as f:
-    f.write(text.replace("N_THREADS = 1", "N_THREADS = 4"))
-rk4 = execute(a.rhf1d, k4, args=("keyword.input",), timeout=600)
-ck.check(rk4.returncode in RAN, "the keyword twin at 4 threads completes", f"(status {rk4.returncode})\n{rk4.tail(15)}")
-ok, why = scratch.same_by_index(os.path.join(d1, "background.dat"), os.path.join(k4, "background.dat"))
-ck.check(ok, "background.dat: every record by the offsets of scratch.py is the record the keyword run's index (4 threads) "
-         "gives for it", why)
-ok, why = scratch.identical(os.path.join(d4, "background.dat"), os.path.join(k4, "background.dat"))
-ck.check(ok, "the harness comparison (scratch.identical) pairs a headed file with the keyword twin by its index", why)
+# --- 2. (dropped in Q-122: the records against the keyword twin's headerless background.dat, and the harness
+# comparison scratch.identical/same_by_index of a headed file with a keyword run's: they needed a keyword run of rh,
+# and the headerless files of a 1-D run are 0.8 MB. The readers and comparisons are tested on synthetic files by
+# unit_rhtest; run_tests.py compares against an XDR baseline.)
 
 # --- 3. reuse
 REUSE = ('file = "background.dat"\n', 'file = "background.dat"\nreuse = true\n')

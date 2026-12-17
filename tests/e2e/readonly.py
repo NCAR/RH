@@ -18,7 +18,7 @@ sums must be equal (the case's own evidence that the place was reached is a line
  4. collwarn    an ACTIVE hydrogen whose collision tables do not cover the atmosphere (the warnings,
                 once per record: the solver's rateReports)
  5. hydrogen    an ACTIVE hydrogen (distribute_nH: NLTEpops)
- 6. nonice      NON_ICE = TRUE with the molecules.out of the first run (applyNonIce wrote Nv, NJ,
+ 6. nonice      NON_ICE = TRUE with the state.h5 (/molecules) of the first run (applyNonIce wrote Nv, NJ,
                 Ediss, Tmin and Tmax of the molecules, now it compares them); and a file whose
                 Ediss differs is refused, naming file, molecule and field
  7. oldpops     OLD_POPULATIONS for the ACTIVE atom (the restart populations: the solver's)
@@ -27,7 +27,7 @@ sums must be equal (the case's own evidence that the place was reached is a line
  9. raystate    the same main run with ray states (rhRayStateFrom, rhRunRayFrom): the main and each
                 of the ray states, in the order of the output (built, solved, built, solved ...)
 10. twosolves   the restart case of 7 and the Stokes case of 1, each solved twice on the same model
-                (the driver, RH_TWO_SOLVES=solve: rhRereadPopsRestart before the second solve), and
+                (the driver, RH_TWO_SOLVES=solve), and
                 (Q-85 a4) by a second state made on the model of the first (RH_TWO_SOLVES=shared:
                 rhStateCreateOn; the model, the options and the tables are shared): the sums after the
                 build and after each of the two solves are all the same
@@ -204,37 +204,32 @@ compare(r, "5 hydrogen")
 d6a = case("nonice_gen", [("STOKES_MODE", "NO_STOKES"), ("STOKES_INPUT", "none")], [H_PASSIVE, CA_ACTIVE])
 r = run(d6a, "nonice_gen")
 compare(r, "6 nonice: the generating run")
-ck.check(os.path.exists(os.path.join(d6a, "molecules.out")), "6 nonice: the generating run wrote molecules.out")
+ck.check(os.path.exists(os.path.join(d6a, "state.h5")), "6 nonice: the generating run wrote state.h5 (its /molecules)")
 
 d6 = copy_dir(work, "nonice", d6a)
 with open(os.path.join(d6, "keyword.input"), "a") as f:
-    f.write("\n  NON_ICE = TRUE\n")
+    f.write("\n  NON_ICE = TRUE\n")   # rh-convert: chemistry.non_ice = true, non_ice_file = "state.h5"
 r = run(d6, "nonice")
 compare(r, "6 nonice")
 
 
 def edit_ediss(path, delta):
-    """Change Ediss of the first molecule of molecules.out (xdr: int Nmolecule; per molecule a counted
-    string (a short, then xdr_string: its length and the text padded to 4 bytes), Nv, NJ, Ediss, Tmin,
-    Tmax, n[Nspace], E[Nv][NJ] if both are positive) by the factor 1 + delta."""
-    with open(path, "rb") as f:
-        b = bytearray(f.read())
-    (N,) = struct.unpack(">i", b[:4])
-    (n,) = struct.unpack(">i", b[8:12])
-    pos = 12 + (n + 3) // 4 * 4 + 8
-    (E,) = struct.unpack(">d", b[pos:pos + 8])
-    b[pos:pos + 8] = struct.pack(">d", E * (1.0 + delta))
-    with open(path, "wb") as f:
-        f.write(b)
-    return N, E
+    """Change Ediss of the first molecule of the /molecules of the state file by the factor 1 + delta (h5py)."""
+    import h5py
+    with h5py.File(path, "r+") as h:
+        g = h["molecules"]
+        name = sorted(k for k in g if isinstance(g[k], h5py.Group))[0]
+        E = float(g[name].attrs["Ediss"])
+        g[name].attrs["Ediss"] = E * (1.0 + delta)
+    return name, E
 
 
 d6b = copy_dir(work, "nonice_bad", d6)
-Nmol, E0 = edit_ediss(os.path.join(d6b, "molecules.out"), 0.01)
+Nmol, E0 = edit_ediss(os.path.join(d6b, "state.h5"), 0.01)
 r = run(d6b, "nonice_bad")
-ck.check(r.returncode == 70 and "molecule" in r.stdout and "has Ediss = " in r.stdout and "molecules.out" in r.stdout
+ck.check(r.returncode == 70 and "molecule" in r.stdout and "has Ediss = " in r.stdout and "state.h5" in r.stdout
          and "is not the molecular data of this model" in r.stdout,
-         "6 nonice: a molecules.out whose Ediss differs is refused, naming the file, the molecule and the field",
+         "6 nonice: a molecules.out whose Ediss differs is refused, naming the state file, the molecule and the field",
          f"(status {r.returncode})\n{r.tail(6)}")
 
 # --- 7: restart populations ----------------------------------------------
@@ -245,9 +240,9 @@ with open(os.path.join(d7, "atoms.input"), "w") as f:
 r = run(d7, "oldpops")
 compare(r, "7 oldpops")
 d7b = copy_dir(work, "oldpops_missing", d7)
-os.remove(os.path.join(d7b, "pops.CA.out"))
+os.remove(os.path.join(d7b, "state.h5"))
 r = run(d7b, "oldpops_missing")
-ck.check(r.returncode == 70 and "Unable to open input file pops.CA.out" in r.stdout,
+ck.check(r.returncode == 70 and "state.h5" in r.stdout,
          "7 oldpops: the file of the earlier run is read, before the model is built (the path)", r.tail(4))
 
 # --- 8, 9: ray mode ------------------------------------------------------
@@ -258,9 +253,9 @@ with open(os.path.join(d8, "ray.input"), "w") as f:
 r = execute(a.solveray1d, d8, timeout=900)
 compare(r, "8 ray")
 
-# A static, unpolarized atmosphere with the file store: ray mode reads the background of the main
-# run and computes none, so it needs no Kurucz lines (it never read them): a KURUCZ_DATA that names
-# a list that names a line list that is not there must not stop it. The main run does read them, and stops.
+# 8b (changed in Q-122): a keyword ray run never read the Kurucz lines and so was not stopped by a list that names a
+# missing line list. A TOML ray run checks the key of the background file, which holds the line lists, and stops with
+# a message that names the list: the TOML behaviour is what is checked now (the sums need a completed run).
 
 d8b = copy_dir(work, "ray_static", d5)
 with open(os.path.join(d8b, "ray.input"), "w") as f:
@@ -268,16 +263,15 @@ with open(os.path.join(d8b, "ray.input"), "w") as f:
 with open(os.path.join(d8b, "kurucz.input"), "w") as f:
     f.write("no_such_line_list.kur\n")
 r = execute(a.solveray1d, d8b, timeout=900)
-compare(r, "8b ray, static")
-ck.check("Kurucz" not in r.stdout and os.path.exists(os.path.join(d8b, "spectrum_0.60")),
-         "8b ray, static: the missing Kurucz file is not read, the ray is written", r.tail(4))
+ck.check(r.returncode == 70 and "cannot read no_such_line_list.kur" in r.stdout and "background" in r.stdout,
+         "8b ray, static: a missing Kurucz line list stops the ray run, naming it (the key of the background file)", r.tail(4))
 r = run(d8b, "ray_static_main")
-ck.check(r.returncode == 70 and "Unable to open input file no_such_line_list.kur" in r.stdout,
-         "8b ray, static: the main run with that list stops (the control: it reads the lines)", r.tail(4))
+ck.check(r.returncode == 70 and "no_such_line_list.kur" in r.stdout,
+         "8b ray, static: the main run with that list stops (the control)", r.tail(4))
 
 d9 = copy_dir(work, "raystate", d2)
 env = dict(os.environ, RH_RAYSTATE_DIRS="0.5,0.8", RH_RAYSTATE_OUTDIR=d9, RH_RAYSTATE_ORDER="seq")
-p = subprocess.run(argv(prog(a.raystate, "1d")), cwd=d9, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+p = subprocess.run(argv(prog(a.raystate, "1d"), "-i", "run.toml"), cwd=d9, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                    text=True, timeout=1200)
 
 
@@ -298,7 +292,7 @@ for mode in ("solve", "shared"):
     for name, src_dir in (("oldpops", d7), ("stokes", d1)):
         label = f"10 twosolves {name}" + ("" if mode == "solve" else " (shared model)")
         d10 = copy_dir(work, f"twosolves_{name}" + ("" if mode == "solve" else "_shared"), src_dir)
-        p = subprocess.run([a.twosolves], cwd=d10, env=dict(os.environ, RH_TWO_SOLVES=mode), stdout=subprocess.PIPE,
+        p = subprocess.run([a.twosolves, "-i", "run.toml"], cwd=d10, env=dict(os.environ, RH_TWO_SOLVES=mode), stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, text=True, timeout=1200)
         s = SUMS.findall(p.stdout)
         ck.check(p.returncode in RAN, f"{label}: runs", f"(status {p.returncode})\n{p.stdout[-600:]}")

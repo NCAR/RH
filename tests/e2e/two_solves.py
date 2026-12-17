@@ -107,12 +107,8 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
   warmcold  warmt's warm run 2, then a run 3 that sets the atmosphere of run 1 again and
          starts cold: its files and its log from the solve on are those of rh (a cold start
          after a warm one is a fresh solve, exactly)
-  restart  as solve, with Ca II ACTIVE and OLD_POPULATIONS from pops.CA.out
-         (Q-77 a): run 1 rewrites that file, so run 2 starts from what run 1
-         wrote, as when rh is run twice in one directory. The references are
-         rh run twice that way (the second in a directory holding the file the
-         first wrote); the program reads the file again before the second
-         solve
+  (The mode restart, which restarted from the pops.CA.out of the keyword run in the directory and read it again
+  before the second solve, is dropped, Q-122: a TOML run restarts from state.h5, which the other restart tests cover.)
 
 It copies the files each run writes to run1/ and run2/, and marks the
 log: "run N: solve" before the solve, "run N: end, status S" after the
@@ -192,18 +188,17 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import output
-from rhtest.check import Checker, same_file
+from rhtest import h5cmp, h5out
+from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.run import RAN, execute, log_problem, prepare
 from rhtest.workdir import WorkDir
 
-MODES = ("fresh", "freshmem", "shared", "sharedmol", "sharedrev", "lines", "solve", "restart", "atmos", "other", "grow", "iterate", "approx",
+MODES = ("fresh", "freshmem", "shared", "sharedmol", "sharedrev", "lines", "solve", "atmos", "other", "grow", "iterate", "approx",
          "threads", "background", "refuse", "refusethenother", "warmsame", "warmt", "warmcold", "warmrules", "itop", "solveinfo")
 # Variants: the driver's mode, the keywords of the run directory and of its
 # references, and the references of run 1 and run 2
 VARIANTS = {
-    "restart": ("solve", "rst1", "rst2"),
     "freshmem": ("fresh", "ref", "ref"),
     "sharedmol": ("shared", "mol", "mol"),
     "sharedrev": ("shared", "mol", "mol"),
@@ -231,9 +226,9 @@ REFUSALS = (("moving", "has velocities, but the model was built for a static atm
 # What Background writes (BACKGROUND_FILE and its record file, the analysis
 # output of the metals and the molecules), not written again by a solve on
 # the same atmosphere, nor are the PRD weight files (PRD_*.dat)
-BACKGROUND_FILES = ("background.dat", "brs.out", "metals.out", "molecules.out")
+BACKGROUND_FILES = ("background.dat", "brs.out")
 MEMORY_ABSENT = ("background.dat", "brs.out")
-NOT_OUTPUT = ("out.log", "stats.toml")   # rh writes the statistics, the driver none (Q-79)
+NOT_OUTPUT = ("out.log", "stats.toml", "run.toml", "convert.log", ".keyword.sha1")   # rh writes the statistics, the driver none (Q-79); the TOML that rh-convert made of the keyword file
 OTHER_ATMOS, OTHER_NDEP = "FALA_80", 80
 MOVING_ATMOS = "FALC_82_moving.atmos"
 FIELD = "FALC_82_500G_45.B"
@@ -250,7 +245,7 @@ os.environ["UBSAN_OPTIONS"] = "exitcode=99:halt_on_error=1:print_stacktrace=1"
 # what the program holds (see the docstring)
 os.environ["GLIBC_TUNABLES"] = ":".join(
     x for x in (os.environ.get("GLIBC_TUNABLES"), "glibc.malloc.tcache_count=0") if x)
-SAME_HEAP = ("fresh", "freshmem", "solve", "restart", "atmos", "iterate", "approx", "threads")
+SAME_HEAP = ("fresh", "freshmem", "solve", "atmos", "iterate", "approx", "threads")
 HEAP_RESIDUE = 4096
 
 argv = sys.argv[1:]
@@ -315,24 +310,6 @@ def run_dir(name, extra=(), molecule=False):
     return d
 
 
-POPS = "pops.CA.out"
-CA_LINE = re.compile(r"^(\s*\S*CaII\.atom\s+ACTIVE\s+)ZERO_RADIATION(\s+)" + re.escape(POPS), re.M)
-
-
-def old_populations(d, pops_from):
-    """Ca II ACTIVE starts from OLD_POPULATIONS (pops.CA.out, a copy of the
-    file in pops_from) in the run directory d."""
-    path = os.path.join(d, "atoms.input")
-    with open(path) as f:
-        text = f.read()
-    text, n = CA_LINE.subn(r"\1OLD_POPULATIONS\2" + POPS, text)
-    if n != 1:
-        sys.exit(f"{path}: the Ca II line was not found exactly once")
-    with open(path, "w") as f:
-        f.write(text)
-    shutil.copy(os.path.join(pops_from, POPS), os.path.join(d, POPS))
-
-
 def other_field(d):
     """The example's field (constant B, inclination and azimuth on the 82
     depth points of FAL-C, XDR doubles) on the 80 points of FALA_80."""
@@ -379,13 +356,11 @@ def excerpt(lines, n=8):
 class Reference:
     """rh in a directory of its own: its status, log and output files."""
 
-    def __init__(self, name, extra=(), field=False, pops_from=None, molecule=False):
+    def __init__(self, name, extra=(), field=False, molecule=False):
         self.dir = run_dir(name, extra, molecule)
         if field:
             other_field(self.dir)
         before = set(os.listdir(self.dir))
-        if pops_from is not None:
-            old_populations(self.dir, pops_from)  # the file counts as written: the run rewrites it
         r = execute(a.rhf1d, self.dir).require(ok=RAN)
         problem = log_problem(os.path.join(self.dir, "out.log"))
         if problem:
@@ -399,15 +374,31 @@ class Reference:
                             and f not in NOT_OUTPUT)
 
 
-def compare_files(ref, d, sub, optional=()):
+def same_file(d1, d2, f, ignore=("provenance",)):
+    """File f of the directories d1 and d2 holds the same: the HDF5 files by value (h5cmp: /provenance is not compared), the
+    scratch files (background.dat, brs.out, PRD_*.dat) byte for byte."""
+    if f.endswith(".h5"):
+        return not h5cmp.diff(os.path.join(d1, f), os.path.join(d2, f), ignore)
+    with open(os.path.join(d1, f), "rb") as x, open(os.path.join(d2, f), "rb") as y:
+        return x.read() == y.read()
+
+
+# The memory store of the driver (RH_TWO_SOLVES_STORE) has no index and no scratch file: diagnostics.h5 has no /background
+# and no /to_obs (they come from the file store's records, output.background), the rest of it is rh's
+MEMORY_IGNORE = ("provenance", "background", "to_obs")
+
+
+def compare_files(ref, d, sub, optional=(), ignore=("provenance",)):
     """The files of ref against d/sub, both ways; optional files of the
     reference are compared only when d/sub has them. Problems as text."""
     there = set(os.listdir(os.path.join(d, sub))) - set(NOT_OUTPUT)
+    if sub != "run1":
+        optional = list(optional) + ["brs.out"]   # the file store writes its index copy when it computes the background; a later run of the same directory may find it as it is
     want = [f for f in ref.files if f not in optional or f in there]
     missing = [f for f in want if f not in there]
     extra = sorted(there - set(ref.files))
     differ = [f for f in want
-              if f not in missing and not same_file(ref.dir, os.path.join(d, sub), f)]
+              if f not in missing and not same_file(ref.dir, os.path.join(d, sub), f, ignore)]
     out = []
     if missing:
         out.append(f"missing {', '.join(missing)}")
@@ -550,27 +541,25 @@ def scaled_atmos(d, name, factor):
         f.write("\n".join(lines))
 
 
-def pops_files(d):
-    return sorted(f for f in os.listdir(d) if f.startswith("pops.") and f.endswith(".out"))
+def pops_ids(d):
+    """The IDs of the atoms with populations in the state.h5 of the run directory d."""
+    return sorted({k.split("/")[2] for k in h5out.keys(d) if k.startswith("state/atoms/") and k.endswith("/n")})
 
 
 def warm_differences(first, second):
     """The largest relative differences between the output of two runs (directories): the
-    spectrum (compare_spectra, relative to the peak) and the NLTE populations of every atom
+    spectrum (relative to the peak) and the NLTE populations of every atom
     (relative to the larger of the two, per point). (spectrum, populations) as numbers, or an
     error text."""
-    from rhtest.compare import compare_spectra
-    status, text = compare_spectra(os.path.join(first, "spectrum.out"), os.path.join(second, "spectrum.out"), tol=1.0)
-    if status == 2:
-        return text
-    m = re.search(r"I=([0-9.e+-]+)", text)
-    spec = float(m.group(1)) if m else 0.0
+    x, y = h5out.array(first, "result/spectrum/I"), h5out.array(second, "result/spectrum/I")
+    if x.shape != y.shape:
+        return f"the spectra have shapes {x.shape} and {y.shape}"
+    spec = float(abs(x - y).max() / abs(x).max())
     worst = 0.0
-    for f in pops_files(first):
-        if not os.path.exists(os.path.join(second, f)):
-            return f"{f} is missing"
-        x, y = output.read_pops(os.path.join(first, f)), output.read_pops(os.path.join(second, f))
-        for u, v in zip(x, y):
+    for ident in pops_ids(first):
+        if ident not in pops_ids(second):
+            return f"the populations of {ident} are missing"
+        for u, v in zip(h5out.pops(first, ident), h5out.pops(second, ident)):
             m = max(abs(u), abs(v))
             if m > 0:
                 worst = max(worst, abs(u - v) / m)
@@ -731,10 +720,6 @@ if "other" in modes or "grow" in modes or "refusethenother" in modes:
     refs["other"] = Reference("ref_other", OTHER_KEYWORDS, field=True)
 refs["low"] = refs.get("other")
 refs["threads"] = refs["ref"]  # not compared: leaks and heap only
-if "restart" in modes:
-    # rh twice in one directory each: the second reads what the first wrote
-    refs["rst1"] = Reference("ref_rst1", pops_from=refs["ref"].dir)
-    refs["rst2"] = Reference("ref_rst2", pops_from=refs["rst1"].dir)
 if "iterate" in modes:
     refs["iterate"] = Reference("ref_iterate", ITERATE)
 if "approx" in modes:
@@ -800,8 +785,6 @@ for mode in modes:
         seen.append("N_MAX_ITER=0: LIMIT/0")
         ck.report(not notes, "solveinfo: " + ("niter " + "; ".join(seen) if not notes else "\n    " + "\n    ".join(notes)), mode)
         continue
-    if mode == "restart":
-        old_populations(d, refs["ref"].dir)
     if mode == "refuse":
         # run 2 reads an atmosphere the model was not built for: refused,
         # exit 70; once for each direction of the check
@@ -879,7 +862,7 @@ for mode in modes:
         if mode == "background" and run == 2:
             # Only Background() ran: its files, which must all be there
             there = set(os.listdir(os.path.join(d, "run2")))
-            files = [f"missing {f}" for f in BACKGROUND_FILES if f in ref.files and f not in there]
+            files = [f"missing {f}" for f in BACKGROUND_FILES if f in ref.files and f not in there and f != "brs.out"]
             files += [f"not a file of Background: {f}" for f in sorted(there - set(BACKGROUND_FILES))]
             files += [f"DIFFER {f}" for f in BACKGROUND_FILES
                       if f in there and not same_file(ref.dir, os.path.join(d, "run2"), f)]
@@ -889,7 +872,7 @@ for mode in modes:
                 notes.append(f"run {run} exit status {ended[run]}, rh {ref.status}")
             continue
         optional = [f for f in ref.files if f in BACKGROUND_FILES or f.startswith("PRD_")] \
-            if mode in ("solve", "restart") and run == 2 else ()
+            if mode == "solve" and run == 2 else ()
         if mode == "freshmem":
             # the memory stores write neither background.dat, brs.out nor the PRD weight files:
             # absent, not just optional
@@ -898,7 +881,7 @@ for mode in modes:
                        if f in MEMORY_ABSENT or f.startswith("PRD_")]
             if written:
                 notes.append(f"run {run} wrote {', '.join(written)} with the memory store")
-        files = compare_files(ref, d, f"run{run}", optional)
+        files = compare_files(ref, d, f"run{run}", optional, MEMORY_IGNORE if mode == "freshmem" else ("provenance",))
         if files:
             notes.append(f"run {run} files: " + "; ".join(files))
         if mode == "freshmem":
@@ -950,7 +933,7 @@ for mode in modes:
         if r2.returncode != 70 or not any(re.search(r"boundary radiation has \d+ wavelengths and \d+ rays, the model has \d+ and \d+", l) for l in l2):
             notes.append(f"a boundary of the wrong size was not refused with both sizes (status {r2.returncode}):\n      "
                          + "\n      ".join(excerpt(l2)))
-    notes += descriptor_notes(lines, 3 if mode == "refusethenother" else 1 if mode in ("background", "solve", "restart") else 2)
+    notes += descriptor_notes(lines, 3 if mode == "refusethenother" else 1 if mode in ("background", "solve") else 2)
     notes += solve_info_notes(lines)
     if mode == "refusethenother":
         if not any(l.startswith("twosolves: refused: RH_E_DATA: ") and "has velocities" in l for l in lines):

@@ -18,7 +18,9 @@ replic_atmos_3d, readaake, make2datmos, make3datmos, rotbroad, rotflux, maxwell_
   3. rotbroad and rotflux against analytic limits (no rotation, mu = 1, a linear profile, the variance of a Gaussian
      line, conservation of the integral) and maxwell_avg (constant cross section: Q (u0 + 1) gi kT / Ryd, with and
      without the part integrated from the table).
-  4. The C readers accept the files that were written: gcheck of `rh` in 1-D (a column of FALC_03x82 as split2datmos
+  4. The C readers accept the files that were written: gcheck of `rh` (--mode=gcheck on the TOML that rh-convert makes of
+     the keyword files; the heights, spacings and velocities and the field in result.h5 of short runs are checked against the
+     files for units) in 1-D (a column of FALC_03x82 as split2datmos
      writes it), 2-D (make2datmos, LTE hydrogen, NHydr = 1; split3datmos of a 3-D atmosphere) and 3-D
      (make3datmos), Ca II active; each ends with the line "gcheck: twice ... bit-identical" and status 0.
 
@@ -39,8 +41,8 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from rhtest.check import Checker
 from rhtest.cli import parse, prog
 from rhtest.keywords import H6_CAII
-from rhtest.output import xdr_counted_string
-from rhtest.run import EXIT_OK, execute, prepare
+from rhtest import h5out
+from rhtest.run import EXIT_OK, convert_keywords, execute, prepare
 from rhtest.workdir import WorkDir
 
 a = parse(required=("gcheck1d", "gcheck2d", "gcheck3d"), verbose=True)
@@ -399,7 +401,9 @@ def keywords(atmosfile, extra=(), more=()):
 
 def gcheck(name, geom, program, atmosfile, extra=()):
     d = prepare(work, name, {"1d": "rhf1d", "2d": "rhsc2d", "3d": "rhsc3d"}[geom], keywords(atmosfile, extra), H6_CAII)
-    r = execute(program, d, ["--steps", "2", "--lag", "1"], timeout=900)
+    # rh-convert has no gcheck mode: the TOML of the run (SOLVER = FIXED_POINT), then rh --mode=gcheck on it
+    convert_keywords(prog(a.rh, geom, rhconvert=a.rhconvert), d)
+    r = execute(program, d, ["-i", "run.toml", "--steps", "2", "--lag", "1"], timeout=900)
     lines = [l for l in r.stdout.splitlines() if l.startswith("gcheck: twice")]
     ok = r.returncode == EXIT_OK and len(lines) == 1 and "bit-identical" in lines[0]
     ck.report(ok, f"gcheck {geom} {name}: {lines[0][8:] if lines else 'no gcheck line'} (status {r.returncode})",
@@ -416,46 +420,32 @@ gcheck("replic_atmos_3d", "3d", a.gcheck3d, out("gcr3.atmos"))
 
 
 # --- 5. The C readers and the units ----------------------------------------------------------------------------------------
-# gcheck proves that the files parse. What the C code read back is in the output of a short real run: geometry.out holds
-# the heights, the horizontal spacings and the velocities in m and m/s (the readers multiply the km and km/s of the files
-# by 1000: cart2d/readatmos_xdr.c, cart3d/readatmos_xdr.c) and atmos.out the field (B in T, gamma and chi in rad, not
+# gcheck proves that the files parse. What the C code read back is in the output of a short real run (rh-convert and rh
+# on the TOML): result.h5 holds the heights, the horizontal spacings and the velocities in m and m/s (the readers multiply
+# the km and km/s of the files by 1000: cart2d/readatmos_xdr.c, cart3d/readatmos_xdr.c) and the field (B in T, gamma and chi in rad, not
 # scaled). A file whose heights were in m, or whose velocities were in m/s, would show here by the factor 1000. N_MAX_ITER = 1
 # (the run does not converge, status 1: that is not the point); 2 to 15 s each.
-def xdr_read(d, name, shapes):
-    """The int32 and big-endian double records of the file d/name: shapes is a list of ("i", n) and ("d", n)."""
-    raw = read_bytes(os.path.join(d, name))
-    pos, res = 0, []
-    for kind, n in shapes:
-        res.append(np.frombuffer(raw, ">i4" if kind == "i" else ">f8", n, pos))
-        pos += 4 * n if kind == "i" else 8 * n
-    return res, raw, pos
-
-
 def readback(name, geom, atmosfile, more=()):
     """A short run of rh on atmosfile; returns the run directory."""
     d = prepare(work, name, {"1d": "rhf1d", "2d": "rhsc2d", "3d": "rhsc3d"}[geom],
                 keywords(atmosfile, more=[("N_MAX_ITER", "1")] + list(more)), H6_CAII)
-    r = execute(prog(a.rh, geom), d, [], timeout=900)
-    ok = r.ran and os.path.isfile(os.path.join(d, "geometry.out"))
-    ck.report(ok, f"run {name}: status {r.returncode}, geometry.out written", f"run {name} (status {r.returncode}; see {d}/out.log)")
+    r = execute(prog(a.rh, geom, rhconvert=a.rhconvert), d, [], timeout=900)
+    ok = r.ran and os.path.isfile(os.path.join(d, "result.h5"))
+    ck.report(ok, f"run {name}: status {r.returncode}, result.h5 written", f"run {name} (status {r.returncode}; see {d}/out.log)")
     return d
 
 
 def geometry_2d(d):
-    (hdr,), raw, pos = xdr_read(d, "geometry.out", [("i", 5)])
-    nrays, nx, nz = (int(v) for v in hdr[1:4])
-    (_, _, _, _, x, z, vx, vz), _, _ = xdr_read(d, "geometry.out", [("i", 5), ("d", nrays), ("d", nrays), ("d", nrays), ("d", nx), ("d", nz),
-                                                                  ("d", nx * nz), ("d", nx * nz)])
-    return nx, nz, x, z, vx.reshape(nz, nx), vz.reshape(nz, nx)
+    A = "result/atmosphere/"
+    x, z, vx, vz = (h5out.array(d, k) for k in ("result/x", "result/z", A + "v_x", A + "v_z"))
+    return len(x), len(z), x, z, vx, vz
 
 
 def geometry_3d(d):
-    (hdr,), raw, pos = xdr_read(d, "geometry.out", [("i", 6)])
-    nrays, nx, ny, nz = (int(v) for v in hdr[1:5])
-    n = nx * ny * nz
-    (_, _, _, _, dx, dy, z, vx, vy, vz), _, _ = xdr_read(d, "geometry.out", [("i", 6), ("d", nrays), ("d", nrays), ("d", nrays), ("d", 1), ("d", 1),
-                                                                             ("d", nz), ("d", n), ("d", n), ("d", n)])
-    return (nx, ny, nz), float(dx[0]), float(dy[0]), z, [v.reshape(nz, ny, nx) for v in (vx, vy, vz)]
+    A = "result/atmosphere/"
+    vx, vy, vz = (h5out.array(d, A + k) for k in ("v_x", "v_y", "v_z"))
+    z = h5out.array(d, "result/z")
+    return (vx.shape[2], vx.shape[1], len(z)), float(h5out.array(d, A[:-1] + "@dx")), float(h5out.array(d, A[:-1] + "@dy")), z, [vx, vy, vz]
 
 
 # 2-D: make2datmos of the cube (random velocities of a few km/s, heights 1500 ... -50 km)
@@ -483,16 +473,8 @@ POL = [("STOKES_MODE", "FIELD_FREE"), ("STOKES_INPUT", out("gcB.B"))]
 gcheck("magnetic_2d", "2d", a.gcheck2d, out("gcB.atmos"), LTE + POL)
 dB = readback("units2d_B", "2d", out("gcB.atmos"), LTE + POL)
 nsp = a2.Nx * a2.Nz
-raw = read_bytes(os.path.join(dB, "atmos.out"))
-nlev, nelem, _ = struct.unpack(">3i", raw[:12])
-off = 12 + 3 * 8 * nsp + 8 * nlev * nsp
-_, off = xdr_counted_string(raw, off)           # the atmosphere ID, then Nelem x (counted ID, weight, abundance)
-for _i in range(nelem):
-    _, off = xdr_counted_string(raw, off)
-    off += 16
-stokes = struct.unpack(">i", raw[off:off + 4])[0]
-fld = [np.frombuffer(raw, ">f8", nsp, off + 4 + 8 * nsp * i).reshape(a2.Nz, a2.Nx) for i in range(3)]
-ck.check(stokes == 1 and off + 4 + 3 * 8 * nsp == len(raw), "units 2-D with a field: atmos.out holds the field (B, gamma, chi)")
+fld = [h5out.array(dB, "result/atmosphere/" + k) for k in ("B", "gamma_B", "chi_B")]
+ck.check(all(f.shape == (a2.Nz, a2.Nx) for f in fld), "units 2-D with a field: result.h5 holds the field (B, gamma_B, chi_B)")
 for nm, f, ref in (("B [T]", fld[0], bfield.B), ("gamma [rad]", fld[1], bfield.gamma), ("chi [rad]", fld[2], bfield.chi)):
     ck.value(f"units 2-D with a field: {nm} as the C code read it (not scaled)", relel(ref.T, f), 1e-13)
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""End-to-end test of reading populations files with OLD_POPULATIONS (B-60, B-61).
+"""End-to-end test of restarting populations from a state file (OLD_POPULATIONS in a keyword
+file, converted by rh-convert to restart.state_file; B-60, B-61).
 
 usage: pops_file.py --rh PATH [--src DIR] [--work DIR] [-v]
 
 FAL-C (examples/rhf1d), Ca II active, 1 thread, ITER_LIMIT 1e-4.
-Run A (SOLVE_NE = NONE, ZERO_RADIATION) writes pops.CA.out.
+Run A (SOLVE_NE = NONE, ZERO_RADIATION) writes state.h5, which the others restart from.
 
 B-60: readPopulations read the LTE populations n* from the file as well,
 after SetLTEQuantities had computed them for the current atmosphere and
@@ -25,21 +26,23 @@ another number of levels or depths gave "Unable to read from input file".
 Now each stops at input with a message and status 70:
 
  3. ID of the atmosphere changed to FALC_XX, and to FALC_8 (part of the ID
-    of the file, FALC_82).
- 4. The populations of Ca II read for He (another number of levels).
+    of the file, FALC_82): a TOML run only warns (the populations seed the
+    run; the legacy reader stopped with status 70, which is not checked any
+    more).
+ 4. The populations of Ca II (6 levels) read for the Ca II of 26 levels stop
+    at input with status 70.
 
-Python 3 standard library only. Exit status 0 = pass.
+Exit status 0 = pass.
 """
 import os
 import shutil
-import struct
 import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from rhtest import h5out
 from rhtest.check import Checker, maxrel
 from rhtest.cli import parse
-from rhtest.output import read_bytes, xdr_counted_string
 from rhtest.run import EXIT_FATAL, RAN, execute, prepare
 from rhtest.workdir import WorkDir
 
@@ -54,14 +57,12 @@ KWS = [("STOKES_MODE", "NO_STOKES"), ("STOKES_INPUT", "none"), ("N_THREADS", "1"
        ("N_MAX_ITER", "200"), ("ITER_LIMIT", "1.0E-4")]
 
 
-def read_pops(path):
-    """(n, n*) of a pops file, each a list of Nlevel lists of Nspace values."""
-    b = read_bytes(path)
-    _, off = xdr_counted_string(b, 0)
-    nl, ns = struct.unpack(">2i", b[off:off + 8])
-    v = struct.unpack(f">{2 * nl * ns}d", b[off + 8:off + 8 + 16 * nl * ns])
-    rows = [v[i * ns:(i + 1) * ns] for i in range(2 * nl)]
-    return rows[:nl], rows[nl:]
+def read_pops(d):
+    """(n, n*) of the Ca II populations of a run, each a list of Nlevel lists of Nspace values."""
+    nl, ns, n = h5out.pops_array(d, "CA")
+    nst = h5out.pops(d, "CA", lte=True)
+    return ([n[i * ns:(i + 1) * ns] for i in range(nl)],
+            [nst[i * ns:(i + 1) * ns] for i in range(nl)])
 
 
 def run(name, solve_ne, atoms, files=None, kws=()):
@@ -79,12 +80,12 @@ def refused(name, r, text):
 
 
 A = run("A", "NONE", [H6, (CA, "ACTIVE", "ZERO_RADIATION")]).require(ok=RAN)
-pops_A = os.path.join(A.dir, "pops.CA.out")
+pops_A = os.path.join(A.dir, "state.h5")
 old = [H6, (CA, "ACTIVE", "OLD_POPULATIONS", "pops.CA.in")]
-A2 = run("A2", "NONE", old, {"pops.CA.in": pops_A}).require(ok=RAN)
-B = run("B", "ONCE", old, {"pops.CA.in": pops_A}).require(ok=RAN)
+A2 = run("A2", "NONE", old, {"state.h5": pops_A}).require(ok=RAN)
+B = run("B", "ONCE", old, {"state.h5": pops_A}).require(ok=RAN)
 C = run("C", "ONCE", [H6, (CA, "ACTIVE", "ZERO_RADIATION")]).require(ok=RAN)
-P = {r.dir: read_pops(os.path.join(r.dir, "pops.CA.out")) for r in (A, A2, B, C)}
+P = {r.dir: read_pops(r.dir) for r in (A, A2, B, C)}
 nA, sA = P[A.dir]
 nA2, sA2 = P[A2.dir]
 nB, sB = P[B.dir]
@@ -109,17 +110,17 @@ for new_id in ("FALC_XX", "FALC_8"):
                 copy=(), required=("molecules.input", "ray.input"))
     with open(os.path.join(d, "falc.atmos"), "w") as f:
         f.write(atmos.replace("\n  FALC_82\n", f"\n  {new_id}\n", 1))
-    shutil.copy(pops_A, os.path.join(d, "pops.CA.in"))
-    refused(f"atmosphere ID {new_id}", execute(a.rhf1d, d, timeout=300),
-            f'Populations were computed with atmosphere "FALC_82", not with the current one, '
-            f'"{new_id}"')
+    shutil.copy(pops_A, os.path.join(d, "state.h5"))
+    r = execute(a.rhf1d, d, timeout=300)
+    flat = " ".join(r.stdout.split())
+    ck.check(r.returncode in RAN and "the populations of state.h5 are for another atmosphere "
+             f'(ID "FALC_82"' in flat and f'ID "{new_id}"' in flat,
+             f"atmosphere ID {new_id}: warns and goes on", f"(status {r.returncode})")
 
 # --- 4: another model --                                           ------
 
-r = run("he_from_ca", "NONE",
-        [H6, (CA, "ACTIVE", "ZERO_RADIATION"),
-         ("../../Atoms/He.atom", "PASSIVE", "OLD_POPULATIONS", "pops.CA.in")],
-        {"pops.CA.in": pops_A})
-refused("Ca II populations for He", r, "Populations have 6 levels at")
+r = run("medium_from_ca", "NONE", [H6, ("../../Atoms/CaII_medium.atom", "ACTIVE", "OLD_POPULATIONS", "pops.CA.in")],
+        {"state.h5": pops_A})
+refused("Ca II populations (6 levels) for the 26-level Ca II", r, "the level structure of atom CA differs: 6 levels in the file")
 
 ck.finish("pops_file", work)

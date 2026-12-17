@@ -6,18 +6,19 @@ usage: run_stats.py --rh PATH [--src DIR] [--work DIR] [-v]
 The core keeps the stage times in memory and touches no file (the file
 time.out is gone); the program writes stats.toml when a run ends:
 
- - a keyword file run always writes stats.toml, in the working directory; a
-   TOML run when [output] stats = true (default false), in [output] dir;
-   neither writes time.out;
+ - a TOML run writes stats.toml when [output] stats = true (default false), in
+   [output] dir; so does a keyword file converted by rh-convert (the converter sets
+   stats = true; the working directory is the output directory); neither writes
+   time.out;
  - the file parses (tomllib) and has [total] (wall, cpu, user, system,
    threads), [work] (the counters of the summary) and at least one [[stage]]
    with a label, a level and the wall and CPU time;
  - the log has the Time line after the work lines;
- - PRINT_CPU = TRUE warns once that it is no longer used; FALSE or absent
-   says nothing;
+ - PRINT_CPU of a keyword file is dropped by rh-convert with a comment in run.toml
+   (the statistics go to stats.toml), no warning; absent says nothing;
  - B-119: a working directory that cannot be written to stops the run at
    the start with status 70 and the text output directory "." is not
-   writable, for a keyword file and a TOML run, and writes no file (it was a
+   writable, for a TOML run and the TOML converted from a keyword file, and writes no file (it was a
    segmentation fault: time.out was opened without a test). Skipped as root,
    which can write anywhere.
 
@@ -68,6 +69,12 @@ def legacy_run(name, variant=None):
 
 def listing(d):
     return {f for f in os.listdir(d) if os.path.isfile(os.path.join(d, f))}
+
+
+def convert_log(d):
+    """The warnings of rh-convert for the keyword file of d, in one line"""
+    with open(os.path.join(d, "convert.log")) as f:
+        return " ".join(f.read().split())
 
 
 def check_stats(name, path, threads):
@@ -130,11 +137,11 @@ ck.check(r.ran and "stats.toml" in listing(os.path.join(d, "out")) and "stats.to
 d, r = toml_run("s_off", [rep("stats = true\n", "stats = false\n")])
 ck.check(r.ran and "stats.toml" not in listing(d), "TOML run, output.stats = false: no stats.toml")
 
-# --- a keyword file run: always
+# --- a keyword file, converted by rh-convert: stats on
 d, r = legacy_run("s_legacy")
 ck.check(r.ran and "stats.toml" in listing(d) and "time.out" not in listing(d),
-         "keyword file run: stats.toml in the working directory, no time.out", f"(status {r.returncode}) {sorted(listing(d))}")
-ck.check("PRINT_CPU" not in r.stdout, "PRINT_CPU = FALSE: no warning", r.stdout[-400:])
+         "converted keyword file run: stats.toml in the working directory, no time.out", f"(status {r.returncode}) {sorted(listing(d))}")
+ck.check("PRINT_CPU" not in convert_log(d) and "PRINT_CPU" not in r.stdout, "PRINT_CPU = FALSE: no warning", r.stdout[-400:])
 if "stats.toml" in listing(d):
     check_stats("legacy", os.path.join(d, "stats.toml"), 1)
 
@@ -154,23 +161,31 @@ if tomllib is not None:
              f"{sizes}")
 
 d, r = legacy_run("s_print_cpu", dict(legacy=lambda t: t.replace("PRINT_CPU = FALSE", "PRINT_CPU = TRUE")))
-ck.check(r.ran and r.stdout.count("PRINT_CPU is no longer used: run statistics go to stats.toml") == 1,
-         "PRINT_CPU = TRUE: one warning that it is no longer used", f"(status {r.returncode}) count "
-         f"{r.stdout.count('PRINT_CPU is no longer used')}")
+with open(os.path.join(d, "run.toml")) as f:
+    toml = f.read()
+ck.check(r.ran and toml.count("# PRINT_CPU = TRUE: dropped (run statistics go to stats.toml)") == 1
+         and "PRINT_CPU" not in convert_log(d) and "PRINT_CPU" not in r.stdout,
+         "PRINT_CPU = TRUE: rh-convert drops it with a comment in run.toml (stats.toml), no warning anywhere",
+         f"(status {r.returncode})")
 ck.check("time.out" not in listing(d) and "stats.toml" in listing(d), "PRINT_CPU = TRUE: still no time.out")
 d, r = legacy_run("s_no_print_cpu", dict(legacy=lambda t: t.replace("PRINT_CPU = FALSE\n", "")))
-ck.check(r.ran and "PRINT_CPU" not in r.stdout, "no PRINT_CPU keyword: no warning", r.stdout[-400:])
+with open(os.path.join(d, "run.toml")) as f:
+    toml = f.read()
+ck.check(r.ran and "PRINT_CPU" not in toml and "PRINT_CPU" not in convert_log(d) and "PRINT_CPU" not in r.stdout,
+         "no PRINT_CPU keyword: no mention in run.toml, convert.log or the log", r.stdout[-400:])
 
 # --- B-119: the working directory cannot be written to
-for front in ("legacy", "toml"):
+for front in ("legacy", "toml"):     # legacy: the TOML that rh-convert makes of the keyword file
     d = tomlcases.setup(work, f"b119_{front}", "1d_nofield", front)
+    if front == "legacy":
+        run.convert_keywords(a.rhf1d, d)     # writes run.toml and convert.log: before the directory is made read-only
     before = listing(d)
     os.chmod(d, 0o555)
     try:
         if os.access(d, os.W_OK):
             print(f"  (a read-only directory stays writable for this user (root?): the B-119 case {front} is skipped)")
             continue
-        r = run.execute(a.rhf1d, d, [] if front == "legacy" else ["-i", "run.toml"], log=None)
+        r = run.execute(a.rhf1d, d, ["-i", "run.toml"], log=None)
         flat = " ".join(r.stdout.split())
         ck.check(r.returncode == 70 and 'output directory "." is not writable' in flat and "TERMINATING_ERROR" in flat,
                  f"B-119 {front}: a read-only working directory stops the run at the start (status 70, with the text)",

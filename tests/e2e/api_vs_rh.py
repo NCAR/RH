@@ -3,7 +3,7 @@
 
 usage: api_vs_rh.py --rh PATH --apitest PATH [--src DIR] [--work DIR]
 
-Seven columns are solved twice, by `rh` on a keyword file (examples/rhf1d, XDR outputs) and through the API
+Seven columns are solved twice, by `rh` on the TOML that rh-convert makes of a keyword file (examples/rhf1d, HDF5 outputs) and through the API
 (tests/api/api_test.c, a client of <rh/rh.h> only, the same options as a TOML document, no file written):
 
   falc      FAL-C, the shipped Atmos/FALC_82.atmos (the client reads and converts it itself: mode compare);
@@ -33,7 +33,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest.check import Checker
 from rhtest.cli import parse
-from rhtest.output import read_pops_array, read_spectrum, read_stokes_spectrum
+from rhtest import h5out
 from rhtest.run import execute, prepare
 from rhtest.workdir import WorkDir
 
@@ -162,12 +162,12 @@ def run_rh(case, pairs, atmos=None, itop=None, stokes=False):
     r = execute(a.rhf1d, d)
     ck.check(r.returncode == 0, f"{case}: the reference run of rh converges", f"status {r.returncode}\n" + "\n".join(r.stdout.split("\n")[-8:]))
     if stokes:
-        lam, st = read_stokes_spectrum(os.path.join(d, "spectrum.out"), NRAYS)
+        lam, st = h5out.stokes_spectrum(d, NRAYS)
         st = [flat(x) for x in st]
     else:
-        lam, I = read_spectrum(os.path.join(d, "spectrum.out"), NRAYS)
+        lam, I = h5out.spectrum(d, NRAYS)
         st = [flat(I)]
-    nl, ns, n = read_pops_array(os.path.join(d, "pops.CA.out"))
+    nl, ns, n = h5out.pops_array(d, "CA")
     return lam, st, n, nl, ns
 
 

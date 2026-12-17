@@ -428,13 +428,22 @@ static void parseAtmosphere(RHState *rh)
 	rhSetModelGridFlags(rh, &input);
 }
 
+/* --- A TOML restart (restart.state_file): the populations of the file, once the atmosphere is built, as rh reads them
+	   (build.c) -- ---------------------------------------------------- */
+
+static rh_status readStatePopsHook(RHState *rh, void *user)
+{
+	(void) user;
+	return rhReadStatePopsRestart(rh);
+}
+
 static rh_status setAtmosphereStatus(RHState *rh)
 {
 	/* --- After the model is built: the boundary radiation, and the set (what
 		   rhf1d does after the models and the wavelengths: the atmosphere and
 		   what depends on it). Returns the status of rhSetAtmos -- ------- */
 
-	RHSetAtmosParams   params = {.analyze = TRUE, .keepForWarm = keepForWarm, .afterBuild = parseNonIceHook};
+	RHSetAtmosParams   params = {.analyze = TRUE, .keepForWarm = keepForWarm, .beforeArrays = readStatePopsHook, .afterBuild = parseNonIceHook};
 	unsigned long long before, after;
 	rh_status          status;
 
@@ -693,7 +702,7 @@ static void sharedRun(RHState *rh, int run)
 		   (the log file is shared), the state's own values derived
 		   from the options are set (optionsApplyState) -- ------------- */
 
-	state_c = rhStateCreateOn(rh->model);
+	state_c                   = rhStateCreateOn(rh->model);
 	state_c->atmos->grid      = &grid_c;
 	state_c->solver->geometry = &geometry_c;
 	ExitOnError(state_c, rhSelectGeometry(state_c, &gp));
