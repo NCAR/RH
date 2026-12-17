@@ -256,7 +256,10 @@ flowchart LR
 4. **`synthesize`**: the final formal solution with populations fixed,
    iterating the background scattering as stage H does today, at the rays
    the request names (the model's rays, or any μ as ray mode of `rh` does), with
-   or without Stokes. **Open:** synthesis on wavelengths outside the model's
+   or without Stokes. The request's `mu`, `n_mu` and the client's buffers
+   `I`, `Q`, `U`, `V` (`[nspect][n_mu]`, row-major) select the client's
+   directions (Q-125; `Solver.synthesize(mu=...)` in Python, Q-126); `n_mu = 0`
+   is the model's rays. **Open:** synthesis on wavelengths outside the model's
    grid (the observed grid of an inversion) needs active opacity from
    populations at new wavelengths; it is possible but not part of the first
    version.

@@ -39,11 +39,26 @@ solver.set_atmos(atm)
 solver.init("cold")                             # or "warm"
 info = solver.solve()                           # SolveInfo: outcome, converged, niter, last_change, seconds, ...
 spec = solver.synthesize()                      # Spectrum: lambda_ [nm], I [nspect, nrays], Q, U, V or None
+spec = solver.synthesize(mu=[0.2, 0.5, 1.0])    # at those directions: I [nspect, 3] (below)
 n = solver.populations(0)                       # [nlevel, ndep] of active atom 0; also lte_populations(0)
 J, ne_out, lam = solver.J, solver.ne, solver.wavelength
 ```
 
 `tests/python/test_api.py` is a complete FAL-C Ca II run (the options are those of `tests/api/api_test.c`).
+
+### Synthesis at a client's mu
+
+`solver.synthesize(stokes=False, mu=None)`. With `mu=None` the intensity is that of the model's rays (`[nspect,
+model.nrays]`). With `mu` a non-empty 1-D sequence or array of cosines in (0, 1] (any order, converted to float64) the
+`Spectrum` has one column per mu, in the order given: `I` of shape `[nspect, len(mu)]`, in arrays of Python's own
+(`rh_solver_synthesize` with `n_mu > 0`, Q-125, whose rules apply: 1-D models only, the incident radiation at the top
+interpolated in mu, `prd.angle_dependence = "full"` and hydrostatic models refused). An empty or non-1-D `mu` is an
+`InputError` raised before the library is called; a value outside (0, 1] or not finite is the library's `InputError`.
+`Q`, `U`, `V` are arrays of the same shape only when the call was made with `stokes=True` and the library solved the
+full Stokes equations (the atmosphere has a field); otherwise they are `None`, as for `mu=None`. At a mu of one of the
+model's rays the column equals that ray's within `iter_limit`, not bit for bit; one call with several mu equals separate
+calls bit for bit (while the solver does not change; a `synthesize()` at the model's rays iterates the scattering again
+from the last J and shifts the next client-mu result at the 1e-11 level).
 
 ## Options
 
@@ -140,10 +155,10 @@ to see the iteration log.
 `ctest -L python` (needs `numpy` and the shared library; they skip, exit status 77, without): `py_layout` (the ctypes
 mirror against the compiler, no numpy), `py_options` (the TOML encoder), `py_reference` and `py_api` (the FAL-C Ca II run
 from Python against `api_test_so dump`, the same `librh.so`: intensity, wavelengths and populations equal bit for bit),
-`py_threads` (four solvers in a thread pool equal one solver in sequence), `py_interrupt` (SIGINT in a child process, a
-stop request from a thread), `py_logging`.
+`py_synthmu` (`synthesize(mu=...)`), `py_threads` (four solvers in a thread pool equal one solver in sequence),
+`py_interrupt` (SIGINT in a child process, a stop request from a thread), `py_logging`.
 
 ## What the bindings do not do
 
-Atoms, molecules and abundances from arrays (the API reads files); synthesis at a client's mu (Q-109); the RH output
+Atoms, molecules and abundances from arrays (the API reads files); the RH output
 files (`rhanalyze`); a Python stop-poll callback; packaging of `rhanalyze`; wheels.
