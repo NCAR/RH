@@ -5,7 +5,7 @@
 	   printing the help or exiting, so every case runs in the process:
 
 	   -- the defaults; -i FILE, --input FILE, --input=FILE and an
-		  abbreviation (--in); -q, -s, --quiet, --show-keywords and the
+		  abbreviation (--in); -q, --quiet and the
 		  short options combined (-qs); -l FILE (the log file name is
 		  handed back, the file is opened by setOptions);
 	   -- -h, --help, -V, --version;
@@ -74,17 +74,15 @@ static void testInput(void)
 
 static void testFlags(void)
 {
-	char *a1[] = {"prog", "-q", "-s", NULL}, *a2[] = {"prog", "--quiet", "--show-keywords", NULL},
+	char *a1[] = {"prog", "-q", NULL}, *a2[] = {"prog", "--quiet", NULL},
 		 *a3[] = {"prog", "-qs", NULL}, *a4[] = {"prog", "-l", "run.log", NULL},
 		 *a5[] = {"prog", "--logfile=other.log", NULL};
 	const char *log;
 
-	CHECK(run(3, a1, NULL, NULL) == CL_RUN && rh->commandline.quiet && rh->commandline.showkeywords,
-		  "-q -s: quiet %d, showkeywords %d", rh->commandline.quiet, rh->commandline.showkeywords);
-	CHECK(run(3, a2, NULL, NULL) == CL_RUN && rh->commandline.quiet && rh->commandline.showkeywords,
-		  "--quiet --show-keywords");
-	CHECK(run(2, a3, NULL, NULL) == CL_RUN && rh->commandline.quiet && rh->commandline.showkeywords,
-		  "-qs");
+	CHECK(run(2, a1, NULL, NULL) == CL_RUN && rh->commandline.quiet && !rh->commandline.showkeywords,
+		  "-q: quiet %d, showkeywords %d", rh->commandline.quiet, rh->commandline.showkeywords);
+	CHECK(run(2, a2, NULL, NULL) == CL_RUN && rh->commandline.quiet, "--quiet");
+	CHECK(run(2, a3, NULL, NULL) == CL_USAGE, "-qs: -s is an option of rh-convert, not of the others (Q-120)");
 	{
 		char *a6[] = {"prog", "--show-config", NULL};
 
@@ -92,13 +90,53 @@ static void testFlags(void)
 				  rh->commandline.showkeywords,
 			  "--show-config: showconfig %d, showkeywords %d", rh->commandline.showconfig,
 			  rh->commandline.showkeywords);
-		CHECK(run(3, a1, NULL, NULL) == CL_RUN && !rh->commandline.showconfig,
-			  "-q -s: no showconfig");
+		CHECK(run(2, a1, NULL, NULL) == CL_RUN && !rh->commandline.showconfig && !rh->commandline.showkeywords,
+			  "-q: no showconfig");
 	}
 	CHECK(run(3, a4, NULL, &log) == CL_RUN && log && !strcmp(log, "run.log"), "-l run.log: \"%s\"",
 		  log ? log : "(null)");
 	CHECK(run(2, a5, NULL, &log) == CL_RUN && log && !strcmp(log, "other.log"),
 		  "--logfile=other.log: \"%s\"", log ? log : "(null)");
+}
+
+/* --- rh-convert (Q-120): OPTIONS_CONVERT converts unless -s asks for the keyword table -- ------------ */
+
+static enum CommandLineAction runConvert(int argc, char **argv)
+{
+	const char *ignored;
+
+	return parseCommandLine(rh, argc, argv, OPTIONS_CONVERT, NULL, &ignored);
+}
+
+static void testConvert(void)
+{
+	char *a0[] = {"prog", NULL}, *a1[] = {"prog", "-q", "-s", NULL}, *a2[] = {"prog", "--show-keywords", NULL},
+		 *a3[] = {"prog", "--geometry=plane_2d", "--mode=ray", "-o", "out.toml", "old.input", NULL},
+		 *a4[] = {"prog", "--to-state=my.h5", "--force", NULL}, *a5[] = {"prog", "-s", "--to-state", NULL},
+		 *a6[] = {"prog", "--geometry=columns", NULL}, *a7[] = {"prog", "--mode=gcheck", NULL},
+		 *a8[] = {"prog", "--show-config", NULL}, *a9[] = {"prog", "--convert", NULL},
+		 *a10[] = {"prog", "-s", "-o", "x", NULL}, *a11[] = {"prog", "--force", NULL};
+
+	CHECK(runConvert(1, a0) == CL_RUN && rh->commandline.convert && rh->commandline.showkeywords &&
+			  !rh->commandline.toState && rh->commandline.outputFile[0] == '\0',
+		  "rh-convert: converts by default");
+	CHECK(runConvert(3, a1) == CL_RUN && rh->commandline.quiet && rh->commandline.showkeywords && !rh->commandline.convert,
+		  "-q -s: quiet %d, showkeywords %d, convert %d", rh->commandline.quiet, rh->commandline.showkeywords,
+		  rh->commandline.convert);
+	CHECK(runConvert(2, a2) == CL_RUN && rh->commandline.showkeywords && !rh->commandline.convert, "--show-keywords");
+	CHECK(runConvert(6, a3) == CL_RUN && rh->commandline.geometryGiven && rh->commandline.geometry == TWO_D_PLANE &&
+			  rh->commandline.mode == RUN_MODE_RAY && !strcmp(rh->commandline.outputFile, "out.toml") &&
+			  !strcmp(rh->commandline.keyword_input, "old.input"),
+		  "--geometry, --mode=ray, -o and the input as an argument");
+	CHECK(runConvert(3, a4) == CL_RUN && rh->commandline.toState && rh->commandline.toStateForce && rh->commandline.convert &&
+			  !strcmp(rh->commandline.toStateFile, "my.h5") && !strcmp(rh->commandline.toResultFile, "converted_result.h5"),
+		  "--to-state=my.h5 --force");
+	CHECK(runConvert(3, a5) == CL_USAGE, "-s with --to-state");
+	CHECK(runConvert(2, a6) == CL_USAGE, "--geometry=columns is not a geometry of a keyword file");
+	CHECK(runConvert(2, a7) == CL_USAGE, "--mode=gcheck is not a mode of rh-convert");
+	CHECK(runConvert(2, a8) == CL_USAGE && runConvert(2, a9) == CL_USAGE, "--show-config and --convert are options of rh");
+	CHECK(runConvert(4, a10) == CL_USAGE, "-s with -o");
+	CHECK(runConvert(2, a11) == CL_USAGE, "--force without --to-state");
 }
 
 static void testHelpVersion(void)
@@ -228,6 +266,7 @@ int main(void)
 	testDefaults();
 	testInput();
 	testFlags();
+	testConvert();
 	testHelpVersion();
 	testUsage();
 	testOldForm();

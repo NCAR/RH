@@ -212,6 +212,17 @@ RH_NODISCARD rh_status rhCheckNonIceState(RHState *rh, const NonIceFile *nf);
 typedef struct RHReadHooks {
 	rh_status (*readNonIceState)(RHState *rh, NonIceFile *nf);
 	rh_status (*checkNonIceState)(RHState *rh, const NonIceFile *nf);
+
+	/* --- The keyword branches of the restart readers (Q-120): the files of an earlier keyword run (the
+		   populations, J and J20, Jgas.dat, radrate.XX.out). rhReadPopsRestart, rhReadRestart, jgasReadRestart
+		   and rhReadRadrateRestart call them for a state whose options are not those of a TOML file; they are
+		   set by the keyword reader (src/convert/legacyrestart.c, rhLegacyInstallHooks), so a program that never
+		   read a keyword file has none and a keyword state without them is an error RH_E_STATE -- ----------- */
+
+	rh_status (*legacyPops)(RHState *rh);
+	rh_status (*legacyJ)(RHState *rh);
+	rh_status (*legacyJgas)(RHState *rh);
+	rh_status (*legacyRadrate)(RHState *rh);
 } RHReadHooks;
 
 void                   rhIoWriteInstallHooks(RHState *rh);

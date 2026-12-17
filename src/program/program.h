@@ -38,7 +38,7 @@ void ExitOnError(RHState *rh, rh_status status);
 
 /* --- options.c: RH's command line, GNU options read with getopt_long
 	   (Q-61): -h/--help, -i/--input=FILE, -l/--logfile=FILE, -q/--quiet,
-	   -s/--show-keywords, --show-config, --convert, -V/--version, and for gcheck mode its
+	   --show-config, --convert, -V/--version, and for gcheck mode its
 	   options (--steps, --lag, --ecnoise, --necn, --fd, --fdmax,
 	   --perturb).
 
@@ -74,11 +74,14 @@ enum ProgramStatuses { STATUS_RUN,
 /* --- Which options a program takes: the base, the base and the gcheck
 	   options (the gcheck programs), or those of the one program rh (the
 	   base, --geometry, --mode, the gcheck options, and the input file as
-	   an argument) -- ----------------------------------------------- */
+	   an argument), or those of rh-convert (src/convert, Q-120: the base
+	   without --show-config and --convert, with -o, -s/--show-keywords, --geometry,
+	   --mode, --to-state, --force and the input file as an argument) -- ----------------------------------------------- */
 
 enum OptionTable { OPTIONS_PLAIN,
 				   OPTIONS_GCHECK,
-				   OPTIONS_RH };
+				   OPTIONS_RH,
+				   OPTIONS_CONVERT };
 
 enum CommandLineAction { CL_RUN,
 						 CL_HELP,
@@ -100,7 +103,7 @@ RH_NODISCARD rh_status openProgram(RHState *rh, const char *logfileName);
 	   whole of a program: the command line, the state with the geometry
 	   of the run, the input, the run or the gcheck sequence, the output
 	   and the frees. It exits as the programs did (ExitOnError, exit
-	   after --show-keywords, --show-config and --convert) and returns
+	   after --show-config and --convert) and returns
 	   ExitStatus(rh) for a completed run (0 in ray mode). The geometry
 	   and the mode come from the command line (--geometry, --mode) or
 	   from run.geometry and run.mode of a TOML input. rhRunProgram is
@@ -212,11 +215,7 @@ RH_NODISCARD rh_status rhCheckH5Names(RHState *rh);
 RH_NODISCARD rh_status rhRunOutputRays(RHState *rh, const struct GeometryProgram *gp);
 RH_NODISCARD rh_status rhRunRayList(RHState *rh, const struct GeometryProgram *gp); /* ray mode: from files */
 
-/* The free path of rhProgramMain (geometry, grid, the run), for a state
-   made like its own: not the per-process tables (freeTables), which the
-   last state of the process frees */
-
-void rhFreeProgramState(RHState *rh, const struct GeometryProgram *gp);
+/* rhFreeProgramState, the free path of rhProgramMain, and the state it makes are in build.h (rh_program_build, Q-120) */
 
 /* --- stop.c, signals.c (Q-52, Q-79 b): a run stops at the end of an
 	   iteration when a signal has been received (SIGINT, SIGTERM or

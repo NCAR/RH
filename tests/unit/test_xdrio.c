@@ -51,6 +51,7 @@
 #include "atmosio.h"
 #include "outputpath.h"
 #include "check.h"
+#include "legacyrestart.h"
 
 #define MISSING   "no_such_directory/no_such.file"
 #define NSPACE    3
@@ -816,6 +817,7 @@ int main(void)
 {
 	char dir[] = "test_xdrio_XXXXXX";
 
+	rhLegacyInstallHooks(rh); /* the state of a keyword run: the readers of its restart files (Q-120) */
 	rh->commandline.logfile    = stderr;
 	rh->commandline.quiet      = TRUE;
 	rh->atmos->Nspace          = NSPACE;

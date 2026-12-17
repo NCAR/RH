@@ -86,9 +86,8 @@ the whole tree.
 | `--mode=NAME` | `run` (default), `gcheck` or `ray` (`run.mode` of a TOML file) |
 | `-l FILE`, `--logfile=FILE` | write the log to FILE instead of standard error |
 | `-q`, `--quiet` | leave out the messages (warnings and errors stay) |
-| `-s`, `--show-keywords` | print the keywords and their values, then exit |
 | `--show-config` | print the configuration read, as TOML, then exit |
-| `--convert` | write the TOML configuration equivalent to a keyword file, then exit |
+| `--convert` | write the TOML configuration equivalent to a keyword file, then exit (deprecated: the program `rh-convert` does this, with `--to-state` for the files of an old run and `-s`/`--show-keywords` for the keyword table) |
 | `-h`, `--help` | print the options and exit |
 | `-V`, `--version` | print the version and exit |
 

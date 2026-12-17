@@ -67,6 +67,7 @@
 #include "modelbuild.h"
 #include "statsio.h"
 #include "tostate.h"
+#include "build.h"
 
 /* ------- begin -------------------------- rhFinishStats.c -------- */
 
@@ -86,14 +87,6 @@ void rhFinishStats(RHState *rh)
 	rhWriteStats(rh, path);
 }
 /* ------- end ---------------------------- rhFinishStats.c -------- */
-
-/* --- rhReadStatePopsRestart as a hook of rhSetAtmos (user is not used) -- */
-
-static rh_status readStatePopsHook(RHState *rh, void *user)
-{
-	(void) user;
-	return rhReadStatePopsRestart(rh);
-}
 
 /* ------- begin -------------------------- writeOutputs.c --------- */
 
@@ -151,13 +144,21 @@ static rh_status writeOutputs(RHState *rh, H5Pending *h5)
 
 /* ------- begin -------------------------- rhRunProgram.c ---------- */
 
+/* --- What a run checks once its model is built (a hook of rhProgramBuild): the HDF5 files against the other
+	   files (Q-99), [[output.rays]] before the work (Q-80 b) -- ---------------------------------------- */
+
+static rh_status checkOutputNames(RHState *rh, const GeometryProgram *gp, void *user)
+{
+	(void) user;
+	RH_TRY(rhCheckH5Names(rh));
+	return rhCheckRayNames(rh, gp);
+}
+
 static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum RunMode mode,
 								const GCheckOptions *opt, AtmosReader *ctx, RHAtmosInput *input)
 {
-	bool_t    oneD           = (gp->topology == ONE_D_PLANE);
 	bool_t    fromCheckpoint = (rh->commandline.restart && mode == RUN_MODE_RUN);
 	rh_status status;
-	ToState   toState;
 
 	if (mode == RUN_MODE_GCHECK && !rh->options->toml && rh->options->input.solver != SOLVER_FIXED_POINT) {
 		/* (a TOML file has been checked in its own terms by the reader) */
@@ -170,7 +171,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		   is named, is checked before anything is read or computed
 		   (gcheck writes no output; B-119) -- ---------------------- */
 
-	if (mode != RUN_MODE_GCHECK && mode != RUN_MODE_TOSTATE) {
+	if (mode != RUN_MODE_GCHECK) {
 		RH_TRY(rhCheckOutputDir(rh));
 		RH_TRY(rhCheckStorageDir(rh));
 	}
@@ -189,62 +190,23 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		return status;
 	}
 
-	RH_TRY(rhReadData(rh));
-	RH_TRY(rhAttachStores(rh)); /* the file store of the background, if it is the file (Q-75 b) */
+	RH_TRY(rhProgramReadData(rh));
 
 	if (mode == RUN_MODE_RAY) return runRayBody(rh, gp, ctx, NULL);
 
-	RH_TRY(rhAttachAnalysisWriter(rh)); /* metals.out and molecules.out of Background (Q-78 a) */
-
-	rh->solver->radiation.updateJ = TRUE;
-
-	/* --- The order of the four steps (Q-86). A 1-D atmosphere is parsed
-		   first, and the model is built with the grid flags of the
-		   parsed atmosphere, before the atmosphere is set (rhSetAtmos:
-		   the built atmosphere, the arrays of the species, the boundary,
-		   the background, the depth scales, the profiles). 2-D and 3-D,
-		   whose readers are not converted, still read and build the
-		   atmosphere (rhReadAtmosphere) before the model, and
-		   rhSetAtmos does the rest -- ---------------------------- */
-
-	stageTimer(rh, 1, STAGE_START, NULL);
-	RH_TRY(rhModelBuildBegin(rh)); /* the rays and the abundances */
-	if (oneD) {
-		RH_TRY(rhParseAtmosInput(rh, ctx, input)); /* the file and the field, in the units of the file */
-		rhSetModelGridFlags(rh, input);            /* the model is built for this atmosphere */
-	} else {
-		RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
-		if (rh->atmos->Stokes) gp->Bproject(rh);
-		if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver->geometry));
-	}
-
-	RH_TRY(rhReadPopsRestart(rh)); /* the files of OLD_POPULATIONS, read here, not by the core (Q-77) */
-	RH_TRY(rhModelBuildEnd(rh));   /* the atomic and molecular models, SortLambda, the lines of the background */
-	rhReadOnlyReport(rh, "built");
-	if (mode == RUN_MODE_RUN) RH_TRY(rhCheckH5Names(rh));      /* the HDF5 files against the other files (Q-99) */
-	if (mode == RUN_MODE_RUN) RH_TRY(rhCheckRayNames(rh, gp)); /* [[output.rays]], before the work (Q-80 b) */
-
-	if (oneD) RH_TRY(rhParseBoundaryInput(rh, input)); /* the irradiation at the top: it needs Nspect and Nrays */
+	/* --- The model and the atmosphere (rhProgramBuild, which rh-convert --to-state shares; the order of the four steps
+		   is Q-86, see above). The checks of the names of the outputs, which only a run has, come once the model is
+		   built, before the work -- ------------------------------------------------------------------------ */
 
 	{
-		/* --- A TOML run's populations from state.h5, checked against the
-			   levels of the model and the atmosphere (Q-100), are read by the
-			   core's hook once the atmosphere is built, before the arrays of the
-			   species consume them -- --------------------------------- */
+		RHBuildParams params = {.mode = mode, .fromCheckpoint = fromCheckpoint, .afterModel = (mode == RUN_MODE_RUN) ? checkOutputNames : NULL};
 
-		/* --- rh --restart: the checkpoint holds the whole state and supersedes restart.* (Q-113): the files of the restart
-			   are not read -- ------------------------------------------------------------------------- */
-
-		RHSetAtmosParams params = {.analyze = (mode == RUN_MODE_RUN || mode == RUN_MODE_TOSTATE), .beforeArrays = fromCheckpoint ? NULL : readStatePopsHook, .afterBuild = parseNonIceHook};
-
-		RH_TRY(oneD ? rhSetAtmos(rh, input, &params) : rhSetAtmosReader(rh, gp, ctx, &params));
+		RH_TRY(rhProgramBuild(rh, gp, ctx, input, &params));
 	}
-	if (mode == RUN_MODE_TOSTATE) RH_TRY(rhToStateCheck(rh, &toState)); /* the files of the old run against the inputs (Q-107) */
-	if (!rh->commandline.toStateResultsOnly && !fromCheckpoint) {
+	if (!fromCheckpoint) {
 		RH_TRY(rhReadRestart(rh));        /* Jgas, J, J20, the Imu in memory: read here, not by the core (Q-77) */
 		RH_TRY(rhReadRadrateRestart(rh)); /* the radiative rates of a restart, which initScatter restores */
 	}
-	if (mode == RUN_MODE_TOSTATE) return rhToStateFinish(rh, gp, &toState); /* state.h5, before initScatter rewrites J */
 	rhCheckpointBegin(rh);
 	if (fromCheckpoint) {
 		RH_TRY(rhCheckpointRestore(rh)); /* the state of a solve that stopped, in place of rhInit (Q-113) */
@@ -318,6 +280,7 @@ rh_status rhRunProgram(RHState *rh, const GeometryProgram *gp, enum RunMode mode
 	RHAtmosInput input;
 	rh_status    status;
 
+	if (mode == RUN_MODE_TOSTATE) return rhConvertToState(rh, gp); /* rh --convert --to-state: the code of rh-convert (src/convert) */
 	atmosReaderInit(&ctx);
 	memset(&input, 0, sizeof(input));
 	status = runProgramBody(rh, gp, mode, opt, &ctx, &input);
@@ -422,32 +385,13 @@ static void settleRun(RHState *rh, enum Topology *topology, enum RunMode *mode, 
 		fprintf(stderr, "rh: option '%s' is for gcheck mode only (--mode=gcheck or run.mode = \"gcheck\")\n",
 				cl->gcheckOption);
 		fprintf(stderr, "Try 'rh --help' for more information.\n");
+		rhStateDestroy(rh); /* (the state of the command line: nothing else points to it here, and the leak check sees it otherwise) */
 		exit(RH_EXIT_USAGE);
 	}
 }
 /* ------- end ---------------------------- settleRun.c ------------- */
 
 /* ------- begin -------------------------- rhProgramMain.c --------- */
-
-/* ------- begin -------------------------- rhFreeProgramState.c --- */
-
-/* --- Everything of a state made like rhProgramMain's freed, as a client of
-	   the library would (Q-68): the geometry, the grid, the run, and
-	   the memory the program made for the geometry and the grid. Not the
-	   tables of the process (freeTables: the Jgas buffer of the thread),
-	   which another state may still use -- --------------------------- */
-
-void rhFreeProgramState(RHState *rh, const GeometryProgram *gp)
-{
-	if (rh->solver->geometry != NULL) gp->free_geometry(rh, rh->solver->geometry);
-	if (rh->atmos->grid != NULL) gp->free_grid(rh);
-	freeRun(rh);
-	free(rh->solver->geometry);
-	free(rh->atmos->grid);
-	rh->solver->geometry = NULL;
-	rh->atmos->grid      = NULL;
-}
-/* ------- end ---------------------------- rhFreeProgramState.c --- */
 
 int rhProgramMain(int argc, char *argv[])
 {
@@ -465,6 +409,7 @@ int rhProgramMainWith(int argc, char                                            
 	bool_t                 columns  = FALSE;
 	const char            *logfileName;
 	const double           startWall = wallClock();
+	rh_status              made;
 
 	/* --- The command line, then the geometry and the mode, then the
 		   state --                                      -------------- */
@@ -477,24 +422,13 @@ int rhProgramMainWith(int argc, char                                            
 		CommandLine cl = rh->commandline;
 
 		rhStateDestroy(rh); /* what the command line made is the command line only */
-		rh = rhStateCreate(topology, NULL, NULL);
-		rhIoWriteInstallHooks(rh);
-		rh->commandline         = cl;
-		rh->commandline.mode    = mode;
-		rh->commandline.columns = columns;
-		rh->commandline.program = argv[0];
-		rh->stats.startWall     = startWall;
+		cl.mode    = mode;
+		cl.columns = columns;
+		cl.program = argv[0];
+		rh         = rhProgramStateMake(topology, &cl, &gp, &made);
+		ExitOnError(rh, made);
+		rh->stats.startWall = startWall;
 	}
-	ExitOnError(rh, rhSelectGeometry(rh, &gp));
-
-	/* --- The Grid and the Geometry of the geometry, zeroed as the
-		   statics were --                               -------------- */
-
-	rh->atmos->grid      = (struct Grid *) calloc(1, gp->grid_size);
-	rh->solver->geometry = (struct Geometry *) calloc(1, gp->geometry_size);
-	if (rh->atmos->grid == NULL || rh->solver->geometry == NULL)
-		Error(rh, ERROR_LEVEL_2, "rhProgramMain", "No memory for the grid and the geometry");
-	gp->link_geometry(rh);
 
 	ExitOnError(rh, openProgram(rh, logfileName));
 	stageTimer(rh, 0, STAGE_START, NULL);

@@ -170,6 +170,7 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "setatmos.h"
 #include "atmosinput.h"
 #include "options.h"
+#include "legacyrestart.h"
 
 /* --- Two instances, for the mode fresh --          -------------- */
 
@@ -720,7 +721,8 @@ static void sharedRun(RHState *rh, int run)
 		   (the log file is shared), the state's own values derived
 		   from the options are set (optionsApplyState) -- ------------- */
 
-	state_c                   = rhStateCreateOn(rh->model);
+	state_c = rhStateCreateOn(rh->model);
+	rhLegacyInstallHooks(state_c); /* it restarts from the files of the keyword run, as state_a does (Q-120) */
 	state_c->atmos->grid      = &grid_c;
 	state_c->solver->geometry = &geometry_c;
 	ExitOnError(state_c, rhSelectGeometry(state_c, &gp));

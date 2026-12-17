@@ -20,7 +20,6 @@ the configuration of a TOML file.
                          output.dir
   -l, --logfile=FILE     write the log to FILE instead of standard error
   -q, --quiet            leave out the messages (warnings and errors stay)
-  -s, --show-keywords    print the keywords and their values, then exit
       --show-config      print the configuration read (the keywords or the TOML file)
                          as TOML, with the default and derived values as comments, then exit
                          (for reading: with the # of the comments removed the keys

@@ -17,9 +17,9 @@ Sources: `LIBRARY.md` §3.1, §3.7 to §3.9, §6.3 item 5, §7, §8; the phase 5
 ## 1. What the file is
 
 One TOML (v1.0) file describes a run: geometry and mode, input files, physics options, solver, storage, restart and outputs. `rh config.toml`
-reads it (Q-73); `rh --convert keyword.input` (Q-72 c) writes one from the legacy files; the legacy front end keeps reading `keyword.input` until
+reads it (Q-73); `rh-convert --geometry=NAME keyword.input` (Q-72 c; the program `rh-convert`, Q-120, which `rh --convert` calls into) writes one from the legacy files; the legacy front end keeps reading `keyword.input` until
 phase 6 (LIBRARY §7). Atom, molecule, atmosphere, abundance and line-list files keep their formats and are named in the configuration.
-The command line keeps `-l`, `-q`, `-V`, `--geometry`, `--mode` and the options of gcheck mode, and has `--to-state[=FILE]` and `--force` with `--convert` of a keyword file (the restart files of an old run to a state file, see `[restart]`; Q-107; the ray files of its ray mode to `converted_rays.h5`, Q-110), and `--restart[=FILE]` (continue a run from its checkpoint, see `[checkpoint]`; Q-113); `--show-keywords` becomes `--show-config` (effective values, Q-72 b).
+The command line keeps `-l`, `-q`, `-V`, `--geometry`, `--mode` and the options of gcheck mode, and has `--to-state[=FILE]` and `--force` with `--convert` of a keyword file (the restart files of an old run to a state file, see `[restart]`; Q-107; the ray files of its ray mode to `converted_rays.h5`, Q-110), and `--restart[=FILE]` (continue a run from its checkpoint, see `[checkpoint]`; Q-113); `--show-keywords` becomes `--show-config` (effective values, Q-72 b); `--show-keywords` (the keyword table) is an option of `rh-convert` since Q-120. `rh-convert` takes `--geometry`, `--mode`, `-o FILE`, `--to-state[=FILE]`, `--force`, `-s/--show-keywords`, `-i`, `-l`, `-q` (`rh-convert --help`); `rh` still reads a keyword file and says in its log that this is deprecated.
 
 **Paths** are relative to the working directory of the process, or absolute (LIBRARY §7). `[data] dir` is a directory for the physics tables;
 `[output] dir` applies to outputs only (Q-78 c).

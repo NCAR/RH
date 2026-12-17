@@ -33,6 +33,7 @@
 #include "inputs.h"
 #include "error.h"
 #include "program.h"
+#include "build.h"
 #include "state.h"
 #include "store.h"
 #include "tables.h"

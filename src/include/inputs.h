@@ -87,6 +87,7 @@ typedef struct {
 		   inputs, and the file records it -- ---------------------------- */
 
 	bool_t toState, toStateForce, toStateResultsOnly;                                                   /* results only: no restart files (J.dat is not there) or PRD_ANGLE_DEP, which needs the Imu (F-17) */
+	char   outputFile[MAX_VALUE_LENGTH];                                                                /* rh-convert -o/--output: the TOML document goes there, not to standard output */
 	char   toStateFile[MAX_VALUE_LENGTH], toResultFile[MAX_VALUE_LENGTH], toRaysFile[MAX_VALUE_LENGTH]; /* the state file, and converted_result.h5 and converted_rays.h5 (Q-110) in its directory */
 
 	/* --- The geometry and the mode of the program (Q-73 b, c). rh takes
@@ -532,7 +533,11 @@ _Static_assert(MAX_LINE_SIZE == 512, "SCAN_FIELD is %511s: the width of a line b
 
 RH_NODISCARD rh_status copyToken(RHState *rh, const char *routineName, const char *file,
 								 const char *field, char *dest, size_t size, const char *token);
+/* The input of a run, by the name of the file of -i/--input: readInput (src/convert/readkeywords.c, library
+   rh_convert) reads a keyword file itself, with the list files it names and, in ray mode, ray.input, and calls
+   readInputToml (src/io/readinput.c, rh_io_read) for a name that ends in .toml (Q-120: the two branches) */
 RH_NODISCARD rh_status readInput(RHState *rh);
+RH_NODISCARD rh_status readInputToml(RHState *rh);
 RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 
 /* --- The populations of an earlier run (Q-77 a), popsrestart.c:
