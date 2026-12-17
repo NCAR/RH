@@ -55,13 +55,23 @@ usage: run_tests.py --baseline DIR --candidate DIR [options]
                    against a TOML run's HDF5 files). On an unchanged build both
                    modes must agree: the self-test of the reader. Needs numpy
   --via-toml       the candidate side converts each case's keyword.input with its own
-                   converter (`PROGRAM --convert`, Q-72 c) and runs the case with
+                   converter (`rh-convert` of its build, else `rh --convert`) and runs the case with
                    `-i converted.toml`; the baseline side runs the keyword file.
                    With --exact-all this is "each regression case from converted
                    TOML, byte-identical to the same case from keyword.input".
                    converted.toml and convert.log stay in the candidate's run
                    directories and are excluded from the comparison. A conversion
                    that fails fails the case.
+  --baseline-converted
+                   (Q-121) the baseline runs converted TOML too: its keyword.input is
+                   converted with the candidate's converter (the same one as the
+                   candidate's) and run with `-i converted.toml`, so both sides write
+                   HDF5 and the comparison is HDF5 against HDF5. Implies --via-toml.
+                   Refused for a baseline that cannot read TOML (upstream, the old
+                   programs, builds before Q-72): without the flag such a baseline
+                   keeps running the keyword files. With --reuse-baseline the hash
+                   of the converter is part of the key of a saved baseline call, so a
+                   changed converter runs the baseline again. Not with --via-xdr
   --store memory   (Q-75 a2, Q-76 b) the candidate keeps the background opacities
                    and the PRD weights in memory: as --via-toml, but the harness
                    first deletes from the converted TOML the lines that select the
@@ -194,7 +204,7 @@ MEMTOL_STORE = 1.15   # 2d/mem with the memory store: the factor on (baseline + 
 
 def parse_args(argv):
     """The options, in order, as the old loop read them."""
-    o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False, via_toml=False, via_xdr=False, by_value=False, store="file",
+    o = dict(baseline="", candidate="", asan="", exact=False, exact_all=False, via_toml=False, baseline_converted=False, via_xdr=False, by_value=False, store="file",
              allow_missing="", tol="", threads="3 8", baseline_program="auto", candidate_program="auto",
              memtol="1.05", only="", skip="", work=os.path.join(HERE, "work"), reuse_baseline="")
     with_value = {"--baseline": "baseline", "--candidate": "candidate", "--asan": "asan",
@@ -217,6 +227,10 @@ def parse_args(argv):
             o["exact"] = True
             i += 1
         elif a == "--via-toml":
+            o["via_toml"] = True
+            i += 1
+        elif a == "--baseline-converted":
+            o["baseline_converted"] = True
             o["via_toml"] = True
             i += 1
         elif a == "--via-xdr":
@@ -250,7 +264,7 @@ def parse_args(argv):
     if o["store"] == "memory":
         o["via_toml"] = True
     if o["via_xdr"] and o["via_toml"]:
-        fail("--via-xdr does not go with --via-toml or --store memory")
+        fail("--via-xdr does not go with --via-toml, --baseline-converted or --store memory")
     for k in ("baseline_program", "candidate_program"):
         if o[k] not in tree.PROGRAM_KINDS:
             fail("--%s needs one of %s, not '%s'" % (k.replace("_", "-"), ", ".join(tree.PROGRAM_KINDS), o[k]))
@@ -351,6 +365,7 @@ class Suite:
         self.exact_all = o["exact_all"]
         self.by_value = o["by_value"]
         self.via_toml = o["via_toml"]
+        self.baseline_converted = o["baseline_converted"]   # the baseline runs the candidate's converted TOML too (Q-121)
         self.via_xdr = o["via_xdr"]
         self.xdr_phase = False    # --via-xdr: the candidate's restart is being run (converted from the XDR files of its first run)
         self.first_outputs = ()   # --via-xdr: the files the candidate's first run made, deleted after the conversion
@@ -454,6 +469,23 @@ class Suite:
         with open(path, "w", newline="", errors="surrogateescape") as f:
             f.write(text.replace("CaII.atom", "CaII_XRD.atom"))
 
+    def is_toml(self, label):
+        """The side ("base" or "cand") runs the TOML the candidate's converter wrote from the keyword
+        file: the candidate with --via-toml, the baseline with --baseline-converted (Q-121)."""
+        return self.baseline_converted if label == "base" else self.via_toml
+
+    def converter(self, geom, ray=False, to_state=None):
+        """The command line of the candidate's converter (Q-121: the baseline's keyword inputs are
+        converted with it as well): rh-convert, else rh --convert, of the candidate's build."""
+        return tree.converter_argv(self.cand_bin, geom, "ray" if ray else None, to_state)
+
+    def converter_key(self, geom, ray=False):
+        """What identifies the converter of a converted baseline call: the sha256 of its binary (rh-convert; for
+        rh --convert the candidate's rh, which then also changes with every change of the candidate) and its argument
+        vector, so that a changed converter invalidates the saved calls (Q-121)."""
+        argv = self.converter(geom, ray)
+        return baseline.file_digest(argv[0]) + " " + " ".join(argv[1:])
+
     def program(self, bin_dir, geom, ray=False):
         """The program of the side (its build directory bin_dir) for geometry geom
         (ray: for ray mode: rh --mode=ray, or the solveray program of the old ones)."""
@@ -499,7 +531,10 @@ class Suite:
         prog = self.program(bin_dir, geom, ray)
         args = [str(a).replace(self.rundir, ".").replace(os.path.abspath(self.work), "<work>")
                 for a in getattr(prog, "prefix", ())]
-        return baseline.file_digest(os.path.abspath(prog)) + " " + " ".join(args)
+        key = baseline.file_digest(os.path.abspath(prog)) + " " + " ".join(args)
+        if self.baseline_converted:
+            key += " | converted by " + self.converter_key(geom, ray)
+        return key
 
     XDR_RESULT_FILES = ("spectrum.out", "atmos.out", "geometry.out", "flux.out", "input.out")
 
@@ -531,7 +566,8 @@ class Suite:
         env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0:exitcode=99",
                    UBSAN_OPTIONS="exitcode=99")
         prog = self.program(bin_dir, geom, ray)
-        if not (self.via_toml or self.xdr_phase) or bin_dir == self.base_bin:
+        is_base = bin_dir == self.base_bin
+        if not (self.baseline_converted if is_base else (self.via_toml or self.xdr_phase)):
             return run.execute_to_log(prog, self.rundir, env=env)
         # --via-toml: the candidate converts the keyword file (in ray mode too:
         # [ray] from ray.input), then runs the TOML. --via-xdr (the restart of the candidate): the
@@ -541,9 +577,8 @@ class Suite:
         to_state = ("--to-state=converted_state.h5",) if self.xdr_phase else ()
         with open(os.path.join(self.rundir, toml), "wb") as out, \
                 open(os.path.join(self.rundir, convlog), "wb") as err:
-            rc = run.shell_status(subprocess.call(cli.argv(os.path.abspath(prog), *getattr(prog, "prefix", ()),
-                                                           "--convert", *to_state), cwd=self.rundir,
-                                                  stdout=out, stderr=err, env=env))
+            rc = run.shell_status(subprocess.call(self.converter(geom, ray, to_state[0].split("=", 1)[1] if to_state else None),
+                                                  cwd=self.rundir, stdout=out, stderr=err, env=env))
         if rc == 0 and self.xdr_phase:
             self.result_oracle = self.converted_result_oracle()
             # the TOML restart writes result.h5 and state.h5 and no XDR file: what the first run left would be
@@ -790,7 +825,11 @@ class Suite:
                 "NG_PERIOD=3", "PRD_ITER_LIMIT=1.0E-2"]
         self.prepare("2d", "mem", "base", "1", mods)
         B = self.rundir
-        rc = self.execute(self.base_bin, "2d", saved=False)     # measures the baseline's memory: always runs
+        self.no_diagnostics = self.baseline_converted       # (a converted baseline too: the default configuration)
+        try:
+            rc = self.execute(self.base_bin, "2d", saved=False)     # measures the baseline's memory: always runs
+        finally:
+            self.no_diagnostics = False
         self.nran += 1
         if not run.completed(rc):
             self.record("SKIP", "2d/mem", "baseline failed (rc=%d)" % rc)
@@ -928,8 +967,10 @@ class Suite:
         (B, new_b, chg_b), (C, new_c, chg_c) = side["base"], side["cand"]
         # the HDF5 files of a TOML candidate (rays.h5: the ray's group) have no counterpart in the baseline's
         # run; e2e/output_rays.py compares rays.h5 with the XDR ray file by value
-        new_c = {f for f in new_c if not f.endswith(".h5")}
-        chg_c = {f for f in chg_c if not f.endswith(".h5")}
+        both_h5 = self.baseline_converted    # (Q-121: both sides write rays.h5 and no XDR ray files)
+        if not both_h5:
+            new_c = {f for f in new_c if not f.endswith(".h5")}
+            chg_c = {f for f in chg_c if not f.endswith(".h5")}
         ray_exact = self.exact
         if self.memory:
             # the candidate has no background.dat and brs.out, which the baseline's ray run may
@@ -940,10 +981,13 @@ class Suite:
         tol = float(self.tol or ("1e-9" if self.memory or geom != "2d" else "1e-7"))
         # a TOML candidate (Q-100) writes no XDR files: its ray intensities are in rays.h5, compared by value
         h5cand = not os.path.exists(os.path.join(C, "spectrum.out"))
-        raw, lam, arrays, nspect = output.read_spectrum_file(
-            os.path.join(B if h5cand else C, "spectrum.out"),
-            True if keywords.has_stokes_input(os.path.join(B if h5cand else C, "keyword.input")) else None)
-        if h5cand:
+        if both_h5:
+            xb, arrays, nspect = [], {}, 0
+        else:
+            raw, lam, arrays, nspect = output.read_spectrum_file(
+                os.path.join(B if h5cand else C, "spectrum.out"),
+                True if keywords.has_stokes_input(os.path.join(B if h5cand else C, "keyword.input")) else None)
+        if h5cand and not both_h5:
             xb = sorted(f for f in new_b if f.startswith("spectrum_") and not f.endswith(".asc"))
             new_b = {f for f in new_b if f not in xb}
             chg_b = {f for f in chg_b if f.endswith(".h5")}
@@ -952,7 +996,10 @@ class Suite:
         if new_b != new_c:
             problems.append("files written: baseline %s, candidate %s" % (sorted(new_b), sorted(new_c)))
         rays = sorted(f for f in new_b & new_c if f.startswith("spectrum_"))
-        if h5cand:
+        if both_h5:
+            if "rays.h5" not in new_b:
+                problems.append("no rays.h5 written")
+        elif h5cand:
             status, text = compare.compare_ray_h5([os.path.join(B, f) for f in xb], os.path.join(C, "rays.h5"),
                                                   tol=tol, exact=ray_exact)
             lines.append("rays.h5: %s" % text)
@@ -964,7 +1011,9 @@ class Suite:
             problems.append("no ASCII table written")
         for f in sorted(new_b & new_c):
             a, b = os.path.join(B, f), os.path.join(C, f)
-            if f.endswith(".asc"):
+            if f.endswith(".h5"):
+                status, text = compare.compare_h5_files(a, b, tol=tol, exact=ray_exact)
+            elif f.endswith(".asc"):
                 status, text = compare.compare_tables(a, b, tol=max(tol, 1e-5), exact=self.exact)
             elif f.startswith("spectrum_"):
                 status, text = compare.compare_ray_files(a, b, nh, nspect, stokes, tol=tol, exact=ray_exact)
@@ -1005,7 +1054,8 @@ class Suite:
         rc = self.execute(self.cand_bin, "1d")
         why = self.problem()
         mol = os.path.join(G, "molecules.out")
-        if self.via_toml:
+        both_toml = self.is_toml("base") and self.is_toml("cand")      # no keyword run anywhere: no XDR file
+        if self.via_toml and not both_toml:
             # the generating run is the candidate's TOML run: it writes state.h5 and no molecules.out;
             # the XDR file for the keyword runs comes from a keyword run of the baseline
             if run.completed(rc) and not why:
@@ -1013,11 +1063,15 @@ class Suite:
                 rc = self.execute(self.base_bin, "1d")
                 why = self.problem()
                 mol = os.path.join(G2, "molecules.out")
-        if not run.completed(rc) or why or not os.path.isfile(mol):
+                if not run.completed(rc):
+                    self.record("SKIP", "1d/non_ice", "baseline run failed (rc=%d), nothing to compare against" % rc)
+                    return
+        if not run.completed(rc) or why or not (os.path.isfile(mol) or both_toml):
             self.record("FAIL", "1d/non_ice generating run", "rc=%d %s" % (rc, why or "no molecules.out"), [G])
             return
         pert = os.path.join(G, "molecules.perturbed")
-        perturb_molecules_out(mol, pert)
+        if not both_toml:
+            perturb_molecules_out(mol, pert)
         pert_h5 = None
         if self.via_toml:
             # the TOML candidate reads the concentrations from state.h5 (Q-100)
@@ -1026,8 +1080,9 @@ class Suite:
         dirs = {}
         for label, bin_dir, fatal in (("base", self.base_bin, False), ("cand", self.cand_bin, True)):
             d = dirs[label] = self.prepare("1d", "non_ice", label, "1", mods + ["NON_ICE=TRUE"])
-            shutil.copy(pert, os.path.join(d, "molecules.out"))
-            if pert_h5 and label == "cand":
+            if not both_toml:
+                shutil.copy(pert, os.path.join(d, "molecules.out"))
+            if pert_h5 and self.is_toml(label):
                 shutil.copy(pert_h5, os.path.join(d, "state.h5"))
             rc = self.execute(bin_dir, "1d")
             why = self.problem()
@@ -1042,7 +1097,8 @@ class Suite:
         self.compare_all("1d/non_ice", dirs["base"], dirs["cand"])
         if self.asan_bin:
             self.prepare("1d", "non_ice", "asan", "1", mods + ["NON_ICE=TRUE"])
-            shutil.copy(pert, os.path.join(self.rundir, "molecules.out"))
+            if not both_toml:
+                shutil.copy(pert, os.path.join(self.rundir, "molecules.out"))
             if pert_h5:
                 shutil.copy(pert_h5, os.path.join(self.rundir, "state.h5"))
             rc = self.execute(self.asan_bin, "1d")
@@ -1206,7 +1262,7 @@ class Suite:
                     return
                 with open(os.path.join(dirs[label], "log.log"), errors="replace") as f:
                     log = f.read()
-                if self.via_toml and label == "cand":
+                if self.is_toml(label):
                     # a TOML run keeps Jgas in the state file (Q-100)
                     import h5py
                     with h5py.File(os.path.join(dirs[label], "state.h5")) as h:
@@ -1308,7 +1364,7 @@ class Suite:
             for label, bin_dir in (("base", self.base_bin), ("cand", self.cand_bin)):
                 d = self.rundir = dirs[label]
                 xdr_restart = self.via_xdr and label == "cand" and restart     # converted from the XDR files of the first run
-                toml_run = (self.via_toml and label == "cand") or xdr_restart
+                toml_run = self.is_toml(label) or xdr_restart
                 imu_copied = None
                 if restart:
                     keywords.edit_file(os.path.join(d, "keyword.input"), [("STARTING_J", "OLD_J")])
@@ -1320,7 +1376,7 @@ class Suite:
                         scratch.add_imu_header(imu_first, imu_copied,
                                                scratch.read_brs(os.path.join(dirs["base"], "brs.out"))["Nspace"])
                     if "@CO_RESTART" in extra:
-                        self.co_restart(d, copy=not (self.via_toml and label == "cand"))     # (--via-xdr: the converter reads the copy)
+                        self.co_restart(d, copy=not self.is_toml(label))     # (--via-xdr: the converter reads the copy)
                     if xdr_restart and need == "imu":
                         self.expect_refused(cid, bin_dir, geom, d)
                         return
@@ -1456,6 +1512,14 @@ class Suite:
             miss = tree.missing_programs(t, self.kind[t])
             if miss:
                 fail("missing binary: " + miss[0])
+        if self.via_toml:
+            self.conv_kind = tree.converter_kind(self.cand_bin)
+            if self.conv_kind == "none" or self.kind[self.cand_bin] != "rh":
+                fail("--via-toml: the candidate %s has no converter (rh-convert, or an rh with --convert)" % self.cand_bin)
+        if self.baseline_converted:
+            if self.kind[self.base_bin] != "rh" or not tree.reads_toml(self.base_bin):
+                fail("--baseline-converted: the baseline %s cannot read TOML (its rh is missing, or has no TOML "
+                     "configuration): it keeps running the keyword files (leave the flag out)" % self.base_bin)
 
         if not run.have_time():
             print("warning: /usr/bin/time missing, memory case skipped")
@@ -1463,8 +1527,13 @@ class Suite:
         print("baseline : %s   (programs: %s)" % (self.base_bin, self.kind[self.base_bin]))
         print("candidate: %s   (programs: %s)%s" % (self.cand_bin, self.kind[self.cand_bin],
                                                    "   (ASan: %s)" % self.asan_bin if asan else ""))
+        if self.via_toml:
+            print("converter: %s of the candidate%s" % (self.conv_kind, ", for both sides (--baseline-converted)"
+                                                       if self.baseline_converted else ""))
         print("mode     : %s, threads: %s" % (
-            ("candidate from converted TOML (--via-toml%s), " % (", memory store" if self.memory else "")
+            ("baseline and candidate from converted TOML (--baseline-converted%s), " % (", memory store" if self.memory else "")
+             if self.baseline_converted else
+             "candidate from converted TOML (--via-toml%s), " % (", memory store" if self.memory else "")
              if self.via_toml else "candidate restarts from converted_state.h5 of its first run's XDR files (--via-xdr), " if self.via_xdr else "") +
             ("byte-identical, all files" + (", by value where rhtest.quantities reads them" if self.by_value else "")
              if self.exact_all else
