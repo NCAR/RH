@@ -57,8 +57,8 @@ interpolated in mu, `prd.angle_dependence = "full"` and hydrostatic models refus
 `Q`, `U`, `V` are arrays of the same shape only when the call was made with `stokes=True` and the library solved the
 full Stokes equations (the atmosphere has a field); otherwise they are `None`, as for `mu=None`. At a mu of one of the
 model's rays the column equals that ray's within `iter_limit`, not bit for bit; one call with several mu equals separate
-calls bit for bit (while the solver does not change; a `synthesize()` at the model's rays iterates the scattering again
-from the last J and shifts the next client-mu result at the 1e-11 level).
+calls bit for bit, and so does a repeated call, with or without `mu` (the synthesis at the model's rays runs once after
+each solve, `init`, restore or `set_atmos`, and again only for another `stokes`; B-147).
 
 ## Options
 

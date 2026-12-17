@@ -550,8 +550,10 @@ RH_API RH_NODISCARD rh_status rh_solver_restore(rh_solver *solver, rh_read_fn re
 /* The final formal solutions at the model's rays and, if req->n_mu > 0, at
    the client's mu (see rh_synth_request: with n_mu > 0 out->I, Q, U, V are the
    client's buffers and out->nrays = n_mu); needs rh_solver_init,
-   not a solve (a spectrum of the starting state is allowed); may be repeated.
-   out may be NULL */
+   not a solve (a spectrum of the starting state is allowed); may be repeated:
+   the synthesis at the model's rays runs once after each solve, init, restore
+   or set_atmos (and again for another stokes_full), and a repeated call gives
+   the same numbers bit for bit (B-147). out may be NULL */
 RH_API RH_NODISCARD rh_status rh_solver_synthesize(rh_solver *solver, const rh_synth_request *req, rh_spectrum *out,
 												   rh_error *err);
 
