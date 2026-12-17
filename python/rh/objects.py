@@ -9,6 +9,7 @@ import contextlib
 import dataclasses
 import enum
 import logging
+import signal
 import sys
 import threading
 
@@ -463,8 +464,12 @@ class Solver(_Handle):
                 res["exc"] = e
 
         t = threading.Thread(target=work, name="rh-solve")  # not a daemon: never leave it in C
-        t.start()
-        presses = 0
+        presses = self._start_quietly(t)
+        if presses:
+            try:
+                self._env.request_stop(now=False)
+            except RHError:
+                pass
         while True:
             try:
                 t.join()
@@ -486,6 +491,22 @@ class Solver(_Handle):
         elif exc is not None:
             raise exc
         return res.get("st", _capi.RH_E_INTERNAL), presses
+
+    @staticmethod
+    def _start_quietly(t):
+        """Start t with a Ctrl-C held back: a KeyboardInterrupt inside Thread.start() could leave the thread running
+        in C with no stop requested, or never started (B-146). Returns the number of presses held back (0 or 1).
+        Only the default handler is swapped; another handler (or SIG_IGN) stays and acts as it would."""
+        if signal.getsignal(signal.SIGINT) is not signal.default_int_handler:
+            t.start()
+            return 0
+        held = []
+        signal.signal(signal.SIGINT, lambda signum, frame: held.append(signum))
+        try:
+            t.start()
+        finally:
+            signal.signal(signal.SIGINT, signal.default_int_handler)
+        return 1 if held else 0
 
     @staticmethod
     def _info(i):
