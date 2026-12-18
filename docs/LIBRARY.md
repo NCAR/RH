@@ -904,7 +904,10 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
   of phase 6 continues on `chrysalis` (it will still change the code
   invasively), with the syncing above in both directions; the end remains
   as described. *Done 2026-12-11:* sync #847, merge-back #869 (22
-  `fixed-on-chrysalis` issues closed).
+  `fixed-on-chrysalis` issues closed). *The end, 2026-12-18:* after
+  phase 6 and the pre-merge items of the requirements audit (Q-128 to
+  Q-132), sync #1088 and merge-back #1093 (13 `fixed-on-chrysalis` issues
+  closed); `chrysalis` retired, and the work continues on `modernize`.
 - This document stays on `modernize`, where the design is reviewed; changes
   to it are docs pull requests there.
 
@@ -1285,6 +1288,8 @@ in-memory options; #951: `librh.so`); Q-91 done (#946); Q-103 done (#956). Q-88 
 reductions) dropped (user, 2026-12-10, §3.11). Python via
 ctypes; `synthesize` at any mu as the slow ray-state version; out-of-memory
 returns `RH_E_NOMEM` for the large allocations and still aborts for the small ones (Q-103, user 2026-12-13/14, scope: the large sites).
+
+*Phase 6 done; merged into `modernize` on 2026-12-18 (#1093).*
 
 After phase 6, separately: N-67 and N-68 on the shared driver, response
 functions, synthesis on other wavelength grids, then plan steps 5 and 6.
