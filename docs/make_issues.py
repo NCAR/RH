@@ -3,6 +3,7 @@
 
 usage: make_issues.py issues  [--dry-run]   create missing issues, link IDs in the log
        make_issues.py project [--dry-run]   create/fill the "RH modernization" Project
+       make_issues.py relations [--dry-run] [--all]   set parent/sub-issue and blocked-by links
 
 Needs the GitHub CLI (`gh`), logged in with the `repo` and `project` scopes.
 
@@ -20,6 +21,23 @@ step has the options 1 to 8 and Wishlist (F-* items, label "wishlist"
 instead of step-N; step 7, the library track, has the label "library"). gh cannot add options to an existing field: add a
 missing one in the web UI, and the command says when one is missing. Views (board, grouping) cannot be created from the CLI; set them
 up once in the web UI.
+
+relations: GitHub's issue relationships (parent / sub-issue, blocked by),
+taken from phrases in the log rows. Only explicit ID-to-ID dependencies count;
+"see X", "as in X", "split from X" and plain mentions do not. The rules
+(ROW = the row of the ID in question, X, Y other IDs with an issue):
+  blocked-by  "Needs X", "Needs X and Y", "Needs X, Y and Z"   ROW blocked by X, Y, Z
+              "After X" at a sentence start, also "After the ... (X)"  ROW blocked by X
+              "after X and before Y"                           ROW blocked by X, Y blocked by ROW
+  parent      a row text starting "X step N"                   X is the parent of ROW
+              "Part of X" at a sentence start or after "; "    X is the parent of ROW
+  uncertain   ", before X" (ROW would block X), "Builds on X", "After X to Y"
+              (a range) and "Errors that return, part N" (parent Q-51): listed,
+              never applied; judge by hand.
+A pair is dropped when either side has no issue, or when both issues are closed
+(unless --all). GitHub allows one parent per issue: the first rule wins. The
+existing relationships are read with `gh issue view --json parent,blockedBy`,
+so a rerun does nothing for links that exist. --dry-run prints the gh commands.
 """
 import json
 import os
@@ -28,8 +46,8 @@ import subprocess
 import sys
 import time
 
-REPO = "dwijn/RH"
-OWNER = "dwijn"
+REPO = "NCAR/RH"
+OWNER = "dwijn"  # the Project board is the user's; the repository moved to NCAR (2026-12-11)
 PROJECT = "RH modernization"
 LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "MODERNIZATION.md")
 LOG_URL = f"https://github.com/{REPO}/blob/modernize/docs/MODERNIZATION.md"
@@ -51,10 +69,10 @@ for ids, step in [
     ("S-1 S-2 S-3 S-4 S-5 S-10 S-11 S-13 S-14", 4),
     ("P-1 P-2 P-3 P-4 P-5 P-6 P-7 P-8 P-9 P-10 P-12 P-13 P-14 P-15 T-5 P-16 P-17 P-18 P-19 B-56", 5),
     ("B-10 B-11 M-1 M-2 M-3 M-4 M-5 M-6 M-7 M-8 M-9", 6),
-    ("B-41 B-12 B-14 T-1 T-2 T-3 Q-4 Q-5 Q-6 Q-7 Q-8 Q-9 Q-16 Q-19 Q-30 P-11 B-71 Q-38 Q-39 Q-40 Q-41 Q-42 Q-43 Q-45 Q-46 Q-47 Q-48 Q-49 Q-50 Q-51 Q-52 Q-53 Q-54 Q-55 Q-56 Q-57 Q-58 Q-59 Q-60 Q-61 B-74 B-75 B-76 B-77 B-78 B-79 B-80 B-81 B-82 B-83 B-84 B-85 B-86 B-87 B-88 B-89 B-90 B-91 B-92 B-93 B-94 B-95 B-96 Q-62 Q-63 Q-64 Q-65 Q-66 Q-67 Q-68 B-97 B-98 B-99 B-100 Q-69 Q-70 Q-71 Q-72 Q-73 Q-74 Q-75 Q-76 Q-77 Q-78 Q-79 Q-80 B-101 B-102 B-103 B-104 B-105 B-106 B-107 B-108 B-109 B-110 B-111 B-112 B-113 B-114 B-115 B-116 B-117 B-118 B-119 Q-81 Q-82", 7),
-    ("N-78", 8),
+    ("B-41 B-12 B-14 T-1 T-2 T-3 Q-4 Q-5 Q-7 Q-8 Q-16 B-71 Q-38 Q-39 Q-40 Q-41 Q-42 Q-43 Q-45 Q-46 Q-47 Q-48 Q-49 Q-50 Q-51 Q-52 Q-53 Q-54 Q-55 Q-56 Q-57 Q-58 Q-59 Q-60 Q-61 B-74 B-75 B-76 B-77 B-78 B-79 B-80 B-81 B-84 B-86 B-88 B-93 B-94 B-95 Q-62 Q-63 Q-64 Q-65 Q-66 Q-67 Q-68 B-100 Q-70 Q-71 Q-72 Q-73 Q-74 Q-75 Q-76 Q-77 Q-78 Q-79 Q-80 B-103 B-106 B-107 B-108 B-109 B-110 B-111 B-114 B-119 Q-81 Q-82 Q-84 Q-85 Q-86 Q-87 Q-88 Q-89 Q-90 Q-91 Q-92 Q-93 Q-94 Q-95 B-127 Q-97 Q-98 Q-99 Q-100 Q-101 Q-102 Q-103 Q-107 Q-109 B-130 B-131 B-136 B-141 F-17 B-124 B-126 Q-83 Q-110 B-142 B-143 B-144 Q-111 Q-112 Q-113 Q-114 Q-115 Q-116 Q-117 Q-118 Q-119 Q-120 Q-121 Q-122 Q-123 Q-124 Q-125 Q-126 Q-127 Q-128 Q-129 Q-130 Q-131 Q-132", 7),
+    ("N-78 N-79 N-80 N-81 N-82 N-83 N-84 B-101 B-102 B-104 B-105 B-112 B-113 B-115 B-116 B-117 B-118 B-120 B-122 B-123 B-129 B-132 B-133 B-134 B-135 B-137 B-138 B-139 B-85 B-89 B-91 B-92 B-96 B-97 B-99 N-70 Q-69 B-121 B-128 B-140 B-82 B-83 B-87 B-90 B-98 N-69 N-71 Q-6 Q-9 Q-19 Q-30 Q-104 Q-105 Q-106 Q-108 Q-133 Q-134 N-85", 8),
     # Not planned work: the wishlist (section 3.7) has its own option
-    ("F-1 F-2 F-3 F-4 F-5 S-6 S-7 S-8 S-9 S-12 N-14 N-12 N-30 F-6 F-7 N-9 F-8 N-46 N-15 N-26 F-9 F-10 B-58 N-57 N-58 N-59 N-60 B-70 N-63 N-52 N-64 F-11 F-12 N-67 N-68 Q-44 F-13 F-14 F-15", "Wishlist"),
+    ("F-1 F-2 F-3 F-4 F-5 S-6 S-7 S-8 S-9 S-12 N-14 N-12 N-30 F-6 F-7 N-9 F-8 N-46 N-15 N-26 F-9 F-10 B-58 N-57 N-58 N-59 N-60 B-70 N-63 N-52 N-64 F-11 F-12 N-67 N-68 Q-44 F-13 F-14 F-15 Q-96 F-18 F-19 F-20 F-21 F-16 P-11 F-22 F-23 F-24 F-25 F-26 F-27 F-28", "Wishlist"),
 ]:
     for i in ids.split():
         STEP[i] = step
@@ -80,13 +98,17 @@ def step_label(step):
 # float PRD weights came with P-8/P-14; Q-35: upstream still uses spline.c;
 # N-65: ERROR_LIMIT (N-3) and bgscatter.c (N-51) exist only here; N-66: as N-65;
 # Q-36, Q-37: CI exists only here; Q-38, Q-39, Q-41, Q-43: decisions of the
-# library track; Q-70 to Q-79: the phase 5 steps)
+# library track; Q-70 to Q-79: the phase 5 steps; B-124: the Jgas row buffer is
+# this fork's; B-126: the error record and its assert; Q-83: the model's
+# immutability is a rule of the library design; Q-85 to Q-94: the phase 6 steps;
+# B-141: the CMake build is this fork's; B-142: a test of the column mode)
 NOT_UPSTREAM = {"M-3", "M-9", "P-5", "Q-2", "Q-12", "B-39", "N-33", "Q-21", "Q-22",
                 "N-36", "B-46", "B-47", "Q-23", "Q-28", "P-19", "N-42", "Q-31", "Q-32",
                 "Q-33", "N-49", "Q-34", "B-68",
                 "N-56", "Q-35", "N-63", "N-65", "N-66", "Q-36", "Q-37",
                 "Q-38", "Q-39", "Q-41", "Q-81", "Q-82", "Q-43", "Q-70", "Q-71", "Q-72", "Q-73", "Q-74",
-                "Q-75", "Q-76", "Q-77", "Q-78", "Q-79"}
+                "Q-75", "Q-76", "Q-77", "Q-78", "Q-79", "B-124", "B-126", "Q-83",
+                "Q-85", "Q-86", "Q-87", "Q-88", "Q-89", "Q-90", "Q-91", "Q-92", "Q-93", "Q-94", "Q-95", "B-127", "Q-96", "Q-97", "Q-98", "Q-99", "Q-100", "Q-101", "Q-102", "Q-103", "Q-104", "Q-105", "Q-106", "Q-107", "Q-108", "Q-109", "Q-110", "N-79", "N-81", "N-82", "N-83", "N-84", "B-141", "B-142", "B-144", "Q-111", "Q-112", "Q-113", "Q-114", "Q-115", "Q-116", "Q-117", "Q-118", "Q-119", "Q-120", "Q-121", "Q-122", "Q-123", "Q-124", "Q-125", "Q-126", "F-24", "F-25", "B-146", "B-147", "Q-127", "B-148", "B-149", "Q-128", "Q-129", "Q-130", "Q-131", "Q-132", "Q-133", "Q-134", "F-26", "F-27", "F-28"}
 
 
 def gh(*args, json_out=False, check=True):
@@ -222,6 +244,111 @@ def cmd_issues(dry):
     print(f"{len(rows)} IDs in the log, {len(have)} with issues")
 
 
+def issue_states():
+    """ID -> (number, open?) for every "[ID]" issue."""
+    out = {}
+    for it in gh("issue", "list", "-R", REPO, "--state", "all", "--limit", "1000",
+                 "--json", "number,title,state", json_out=True):
+        m = re.match(r"\[([BNPMTQFS]-\d+)\]", it["title"])
+        if m:
+            out[m.group(1)] = (it["number"], it["state"] == "OPEN")
+    return out
+
+
+_ID = r"[BNPMTQFS]-\d+"
+_LIST = rf"{_ID}(?:(?:,| and|, and) {_ID})*"
+
+
+def relation_candidates():
+    """Yield (kind, subject, object, phrase) with kind 'blocked', 'parent' or
+    'uncertain-blocks' / 'uncertain-parent'. blocked: subject is blocked by
+    object. parent: object is the parent of subject. See the module docstring."""
+    for row in parse_rows():
+        i = row["ID"]
+        text = plain(row.get("Issue") or row.get("Item") or "") + " | " + plain(
+            " | ".join(v for k, v in row.items() if k not in ("ID", "Issue", "Item", "Status", "_section", "_line")))
+        issue = plain(row.get("Issue") or row.get("Item") or "")
+
+        def ids(s):
+            return [x for x in re.findall(_ID, s) if x != i]
+        for m in re.finditer(rf"\bNeeds ({_LIST})", text):
+            for x in ids(m.group(1)):
+                yield "blocked", i, x, m.group(0)
+        for m in re.finditer(rf"(?:^|[.;|*] ?)After (?:the [^()|.]*\()?({_ID})( to {_ID})?", text):
+            kind = "uncertain-blocked-by" if m.group(2) else "blocked"   # a range: judge by hand
+            for x in ids(m.group(1)):
+                yield kind, i, x, m.group(0).lstrip(".;|* ")
+        for m in re.finditer(rf"\bBuilds on ({_ID})", text):
+            for x in ids(m.group(1)):
+                yield "uncertain-blocked-by", i, x, m.group(0)
+        for m in re.finditer(rf"\bafter ({_ID}) and before ({_ID})", text):
+            for x in ids(m.group(1)):
+                yield "blocked", i, x, m.group(0)
+            for x in ids(m.group(2)):
+                yield "blocked", x, i, m.group(0)
+        for m in re.finditer(rf", before ({_ID})(?=[ :.;,)`]|$)", text):
+            for x in ids(m.group(1)):
+                yield "uncertain-blocks", i, x, m.group(0).lstrip(", ")
+        m = re.match(rf"({_ID}) step \d+", issue)
+        if m and m.group(1) != i:
+            yield "parent", i, m.group(1), m.group(0)
+        for m in re.finditer(rf"(?:^|[.;|] )[Pp]art of ({_ID})", text):
+            for x in ids(m.group(1)):
+                yield "parent", i, x, m.group(0).lstrip(".;| ")
+        if re.match(r"Errors that return, part \d+", issue) and i != "Q-51":
+            yield "uncertain-parent", i, "Q-51", re.match(r"Errors that return, part \d+", issue).group(0)
+
+
+def cmd_relations(dry, include_closed):
+    st = issue_states()
+    seen, plan, parent_of = set(), [], {}
+    for kind, a, b, phrase in relation_candidates():
+        if (kind, a, b) in seen:
+            continue
+        seen.add((kind, a, b))
+        if a not in st or b not in st:
+            print(f"skip (no issue) {kind} {a} <- {b}: {phrase}")
+            continue
+        if not include_closed and not (st[a][1] or st[b][1]):
+            print(f"skip (both closed) {kind} {a} <- {b}: {phrase}")
+            continue
+        if kind.startswith("uncertain"):
+            print(f"uncertain, not applied: {kind[10:]} {a} / {b}: {phrase}")
+            continue
+        if kind == "parent":
+            if a in parent_of:
+                print(f"skip (second parent) {a} <- {b}: {phrase}")
+                continue
+            parent_of[a] = b
+        plan.append((kind, a, b, phrase))
+    done = 0
+    for kind, a, b, phrase in plan:
+        na, nb = st[a][0], st[b][0]
+        flag, label = (("--parent", f"#{na} [{a}] parent #{nb} [{b}]") if kind == "parent"
+                       else ("--add-blocked-by", f"#{na} [{a}] blocked by #{nb} [{b}]"))
+        args = ["issue", "edit", str(na), "-R", REPO, flag, str(nb)]
+        print(f"{label}   ({phrase})")
+        if dry:
+            print("  gh " + " ".join(args))
+            continue
+        view = gh("issue", "view", str(na), "-R", REPO, "--json", "parent,blockedBy", json_out=True)
+        if kind == "parent":
+            have = (view.get("parent") or {}).get("number")
+            exists = have == nb
+            if have not in (None, nb):
+                print(f"  has another parent #{have}: left alone")
+                continue
+        else:
+            exists = any(n["number"] == nb for n in view["blockedBy"]["nodes"])
+        if exists:
+            print("  exists")
+            continue
+        gh(*args)
+        done += 1
+        time.sleep(1)
+    print(f"{len(plan)} relationships proposed" + ("" if dry else f", {done} set"))
+
+
 def cmd_project(dry):
     """Fill the Project. With dry, read the board and print every change
     without making it; a missing project or field is assumed to be created
@@ -311,6 +438,9 @@ def cmd_project(dry):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in ("issues", "project"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("issues", "project", "relations"):
         sys.exit(__doc__)
-    {"issues": cmd_issues, "project": cmd_project}[sys.argv[1]]("--dry-run" in sys.argv)
+    if sys.argv[1] == "relations":
+        cmd_relations("--dry-run" in sys.argv, "--all" in sys.argv)
+    else:
+        {"issues": cmd_issues, "project": cmd_project}[sys.argv[1]]("--dry-run" in sys.argv)
