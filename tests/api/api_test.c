@@ -16,6 +16,9 @@
 	   --------------------------                      ----------RH-- */
 
 #include <dirent.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stddef.h>
@@ -3333,6 +3336,94 @@ static void testSynthMuLte(void)
 	optCaInitial = "zero_radiation";
 }
 
+/* --- Q-130: create, solve and destroy in a loop. Under LeakSanitizer the
+	   test fails on a leak (the leak report at exit gives a non-zero status);
+	   without a sanitizer the heap must not grow after the first cycles:
+	   mallinfo2 (glibc 2.33 and later) counts the bytes in use exactly,
+	   otherwise the resident set size from /proc/self/statm is compared
+	   with a tolerance; where neither exists the growth check is skipped
+	   (the cycles still run) -- -------------------------------------- */
+
+#if defined(__SANITIZE_ADDRESS__)
+#define REPEAT_SANITIZED 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define REPEAT_SANITIZED 1
+#endif
+#endif
+
+static long repeatHeap(const char **how, long *tolerance)
+{
+#ifdef REPEAT_SANITIZED
+	*how       = "sanitizer (LeakSanitizer decides)";
+	*tolerance = 0;
+	return -1;
+#elif defined(__GLIBC__) && defined(__GLIBC_PREREQ)
+#if __GLIBC_PREREQ(2, 33)
+	struct mallinfo2 m = mallinfo2();
+
+	*how       = "mallinfo2 (bytes in use)";
+	*tolerance = 64 * 1024;
+	return (long) (m.uordblks + m.hblkhd);
+#endif
+#endif
+#ifdef __linux__
+	{
+		FILE *f = fopen("/proc/self/statm", "r");
+		long  size, rss;
+
+		if (f != NULL) {
+			if (fscanf(f, "%ld %ld", &size, &rss) == 2) {
+				fclose(f);
+				*how       = "resident set size";
+				*tolerance = 4L * 1024 * 1024;
+				return rss * sysconf(_SC_PAGESIZE);
+			}
+			fclose(f);
+		}
+	}
+#endif
+	*how       = "none available";
+	*tolerance = 0;
+	return -1;
+}
+
+static void testRepeat(void)
+{
+	enum { NCYCLES = 20,
+		   NSETTLE = 3 };
+	Column      c;
+	const char *how;
+	long        tol, before = -1, after = -1;
+	int         cycle;
+
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	optIter = 3; /* a few iterations: the leaks are in the setup and the teardown, not in the count */
+	for (cycle = 0; cycle < NCYCLES; cycle++) {
+		Setup         s;
+		rh_atmos     *a;
+		rh_solver    *sv;
+		rh_solve_info info = newInfo();
+
+		setup(&s, 0, 3, 0, NULL);
+		a  = newAtmos(&c, 1.0);
+		sv = newSolver(&s);
+		run(sv, a, &info, 0, RH_START_COLD);
+		CHECK(info.niter > 0, "cycle %d: no iteration ran", cycle);
+		rh_solver_destroy(sv);
+		rh_atmos_destroy(a);
+		teardown(&s);
+		if (cycle == NSETTLE - 1) before = repeatHeap(&how, &tol);
+	}
+	after = repeatHeap(&how, &tol);
+	if (before >= 0 && after >= 0) {
+		CHECK(after - before <= tol, "the heap grew by %ld bytes in %d cycles after the first %d (limit %ld, %s)", after - before, NCYCLES - NSETTLE, NSETTLE, tol, how);
+		fprintf(stderr, "repeat: %d cycles, heap (%s) %ld to %ld bytes after cycle %d and the last\n", NCYCLES, how, before, after, NSETTLE);
+	} else
+		fprintf(stderr, "repeat: %d cycles, no growth check: %s\n", NCYCLES, how);
+	freeColumn(&c);
+}
+
 /* --- B-147: a repeated synthesis at the model's rays gives the same numbers bit
 	   for bit (it ran once, and the second call returns it), and an init makes
 	   it run again (from the same start, the same numbers) -- ------------ */
@@ -4090,6 +4181,8 @@ int main(int argc, char *argv[])
 		testSynthMuMany();
 	else if (!strcmp(name, "synthmu_lte"))
 		testSynthMuLte();
+	else if (!strcmp(name, "repeat"))
+		testRepeat();
 	else if (!strcmp(name, "synth_repeat"))
 		testSynthRepeat();
 	else if (!strcmp(name, "synthmu_refuse"))
