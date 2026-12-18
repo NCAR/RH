@@ -64,8 +64,12 @@ s.init("cold")
 J0 = s.J
 info = s.solve()
 check(info.outcome == rh.Outcome.CONVERGED and info.converged, f"converged: {info}")
+st = s.stats()  # Q-131, before the synthesis (which adds to the work counts)
 spec = s.synthesize()
 n = s.populations(0)
+check(st["niter"] == info.niter and st["n_sweeps"] == info.n_sweeps and st["n_formal"] == info.n_formal, f"stats counts {st}")
+check(len(st["stages"]) > 0 and all(g["count"] > 0 and g["wall"] >= 0 and g["cpu"] >= 0 for g in st["stages"]), "stats stages")
+check(any(g["name"] == "Iteration Total" for g in st["stages"]), "stats: the Iteration Total stage")
 
 # 1. bit for bit against the C client
 lam, st, nref, nl, nd, nr = common.read_dump(a.src, os.path.join(a.dump, "falc.dump"))

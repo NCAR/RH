@@ -37,6 +37,8 @@ RH_ID_SIZE = 200
 RH_KEEP_FOR_WARM = 1
 
 RH_START_COLD, RH_START_WARM = 0, 1
+RH_STAGE_NAME_LENGTH = 64
+RH_STATS_MAX_STAGES = 32
 
 (RH_OUTCOME_NOT_RUN, RH_OUTCOME_CONVERGED, RH_OUTCOME_LIMIT, RH_OUTCOME_STOPPED, RH_OUTCOME_FAILED) = range(5)
 
@@ -97,6 +99,18 @@ class SolveInfo(_Sized):  # rh_solve_info
                 ("n_formal", C.c_long)]
 
 
+class StageTime(C.Structure):  # rh_stage_time
+    _fields_ = [("name", C.c_char * RH_STAGE_NAME_LENGTH), ("level", C.c_int), ("count", C.c_long),
+                ("wall", C.c_double), ("cpu", C.c_double)]
+
+
+class SolverStats(_Sized):  # rh_solve_stats
+    _fields_ = [("size", C.c_size_t), ("n_stage", C.c_int), ("n_stage_dropped", C.c_int), ("niter", C.c_int),
+                ("n_sweeps", C.c_long), ("n_formal", C.c_long), ("n_rates", C.c_long), ("n_rates_lu", C.c_long),
+                ("n_background", C.c_long), ("background_seconds", C.c_double),
+                ("stage", StageTime * RH_STATS_MAX_STAGES)]
+
+
 class SynthRequest(_Sized):  # rh_synth_request
     _fields_ = [("size", C.c_size_t), ("stokes_full", C.c_int), ("mu", _dp), ("n_mu", C.c_int), ("I", _dp),
                 ("Q", _dp), ("U", _dp), ("V", _dp)]
@@ -114,7 +128,7 @@ class Array(C.Structure):  # rh_array: size is filled by the library
 # C struct name -> class, for the layout test; the C member `lambda` is `lambda_` here
 STRUCTS = {"rh_error": Error, "rh_env_desc": EnvDesc, "rh_model_info": ModelInfo, "rh_atmos_desc": AtmosDesc,
            "rh_solve_params": SolveParams, "rh_solve_info": SolveInfo, "rh_synth_request": SynthRequest,
-           "rh_spectrum": Spectrum, "rh_array": Array}
+           "rh_spectrum": Spectrum, "rh_array": Array, "rh_stage_time": StageTime, "rh_solve_stats": SolverStats}
 RENAMED_MEMBERS = {("rh_spectrum", "lambda"): "lambda_"}
 
 # --- The library ----------------------------------------------------------------------------------------------------
@@ -181,6 +195,7 @@ def _prototypes(L):
     d("rh_solver_set_atmos", C.c_int, vp, vp, C.c_uint, pe)
     d("rh_solver_init", C.c_int, vp, C.c_int, pe)
     d("rh_solver_solve", C.c_int, vp, C.POINTER(SolveParams), C.POINTER(SolveInfo), pe)
+    d("rh_solver_stats", C.c_int, vp, C.POINTER(SolverStats), pe)
     d("rh_solver_synthesize", C.c_int, vp, C.POINTER(SynthRequest), C.POINTER(Spectrum), pe)
     d("rh_solver_view", C.c_int, vp, C.c_int, C.c_int, C.POINTER(Array), pe)
     d("rh_solver_save", C.c_int, vp, C.c_int, CK_WRITE_FN, vp, pe)
@@ -191,12 +206,12 @@ FUNCTIONS = (
     "rh_status_name rh_version rh_version_string rh_env_create rh_env_release rh_env_request_stop rh_env_clear_stop rh_options_create "
     "rh_options_destroy rh_options_set rh_options_load_toml rh_tables_create_from_files rh_tables_release "
     "rh_model_create rh_model_release rh_model_info_get rh_atmos_create rh_atmos_destroy rh_solver_create "
-    "rh_solver_destroy rh_solver_set_atmos rh_solver_init rh_solver_solve rh_solver_synthesize rh_solver_view rh_solver_save rh_solver_restore"
+    "rh_solver_destroy rh_solver_set_atmos rh_solver_init rh_solver_solve rh_solver_stats rh_solver_synthesize rh_solver_view rh_solver_save rh_solver_restore"
 ).split()
 
 
 def lib():
-    """The loaded library with the prototypes of its 27 functions set (loaded once, on first use)."""
+    """The loaded library with the prototypes of its 28 functions set (loaded once, on first use)."""
     global _lib
     if _lib is None:
         L = _open()

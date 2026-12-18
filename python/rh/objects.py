@@ -557,6 +557,21 @@ class Solver(_Handle):
                         Q=bufs.get("Q") if full else None, U=bufs.get("U") if full else None,
                         V=bufs.get("V") if full else None)
 
+    def stats(self):
+        """The timing and the work of the last solve (and the synthesis after it), as a dict (Q-131): niter, n_sweeps,
+        n_formal (as in the SolveInfo), n_rates, n_rates_lu, n_background, background_seconds, and stages, a list of
+        {name, level, count, wall, cpu} (seconds; cpu of the process, all threads; a stage of level L is inside the
+        one of level L - 1, so do not add across levels), plus n_stage_dropped if the library had more stages than it
+        reports. Empty (zeros, stages == []) before the first solve and after init."""
+        st = _capi.SolverStats()
+        with self._use():
+            _call(_capi.lib().rh_solver_stats, self._handle(), _capi.byref(st))
+        out = {k: getattr(st, k) for k in ("niter", "n_sweeps", "n_formal", "n_rates", "n_rates_lu", "n_background",
+                                           "background_seconds", "n_stage_dropped")}
+        out["stages"] = [{"name": g.name.decode("utf-8", "replace"), "level": g.level, "count": g.count,
+                          "wall": g.wall, "cpu": g.cpu} for g in st.stage[:st.n_stage]]
+        return out
+
     def _raw_view(self, q, index=0):
         """A copy of a view of the library (the caller holds the solver)."""
         a = _capi.Array()

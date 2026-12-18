@@ -11,6 +11,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -193,12 +194,61 @@ rh_status rh_solver_solve(rh_solver *s, const rh_solve_params *p, rh_solve_info 
 	if (info != NULL && info->size < sizeof(rh_solve_info)) return apiFail(err, RH_E_INPUT, where, "info->size %zu is less than sizeof(rh_solve_info) = %zu", info->size, sizeof(rh_solve_info));
 	if (p->n_max_iter < 0) return apiFail(err, RH_E_INPUT, where, "n_max_iter = %d is negative", p->n_max_iter);
 	if (!isfinite(p->iter_limit) || p->iter_limit < 0.0) return apiFail(err, RH_E_INPUT, where, "iter_limit = %g is negative or not finite", p->iter_limit);
-	params.NmaxIter  = (p->n_max_iter > 0) ? p->n_max_iter : s->rh->options->input.NmaxIter;
-	params.iterLimit = (p->iter_limit > 0.0) ? p->iter_limit : s->rh->options->input.iterLimit;
-	status           = rhSolve(s->rh, &params);
+	params.NmaxIter     = (p->n_max_iter > 0) ? p->n_max_iter : s->rh->options->input.NmaxIter;
+	params.iterLimit    = (p->iter_limit > 0.0) ? p->iter_limit : s->rh->options->input.iterLimit;
+	s->rh->stats.Nstage = 0; /* the stage times of rh_solver_stats start with this solve (the entries are kept for reuse) */
+	status              = rhSolve(s->rh, &params);
 	if (info != NULL) fillInfo(s->rh, info);
 	return apiFromState(err, s->rh, status, where);
 }
+
+/* ------- begin -------------------------- rh_solver_stats.c --- */
+
+rh_status rh_solver_stats(const rh_solver *s, rh_solve_stats *out, rh_error *err)
+{
+	const char         *where = "rh_solver_stats";
+	const RHState      *rh;
+	const WorkCounters *w;
+	rh_solve_info       info;
+	int                 n, level;
+
+	if (s == NULL || out == NULL) return apiFail(err, RH_E_INPUT, where, "solver and stats must not be NULL");
+	if (out->size < sizeof(rh_solve_stats))
+		return apiFail(err, RH_E_INPUT, where, "stats->size %zu is less than sizeof(rh_solve_stats) = %zu", out->size, sizeof(rh_solve_stats));
+	rh = s->rh;
+	w  = &rh->solver->work;
+	memset(((char *) out) + sizeof(out->size), 0, sizeof(*out) - sizeof(out->size));
+	info.size = sizeof(info);
+	fillInfo(rh, &info);
+	if (info.outcome == RH_OUTCOME_NOT_RUN) return RH_OK; /* no solve since the atmosphere or the init */
+
+	out->niter              = info.niter;
+	out->n_sweeps           = info.n_sweeps;
+	out->n_formal           = info.n_formal;
+	out->n_rates            = w->Nrates;
+	out->n_rates_lu         = w->Nrates_lu;
+	out->n_background       = w->calls[WORK_BACKGROUND];
+	out->background_seconds = w->seconds[WORK_BACKGROUND];
+	for (level = 0; level < N_TIME_LEVELS; level++)
+		for (n = 0; n < rh->stats.Nstage; n++) {
+			const StageEntry *e = &rh->stats.stage[n];
+			rh_stage_time    *d;
+
+			if (e->level != level) continue;
+			if (out->n_stage == RH_STATS_MAX_STAGES) {
+				out->n_stage_dropped++;
+				continue;
+			}
+			d = &out->stage[out->n_stage++];
+			snprintf(d->name, sizeof(d->name), "%s", e->label);
+			d->level = e->level;
+			d->count = e->count;
+			d->wall  = e->wall;
+			d->cpu   = e->cpu;
+		}
+	return RH_OK;
+}
+/* ------- end ---------------------------- rh_solver_stats.c --- */
 
 /* --- The request (Q-125): the first version is the size and stokes_full (the
 	   size of a client built against it, 16 on LP64, covers both); each later

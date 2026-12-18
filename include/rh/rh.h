@@ -439,6 +439,56 @@ typedef struct rh_solve_info {
 RH_API RH_NODISCARD rh_status rh_solver_solve(rh_solver *solver, const rh_solve_params *params, rh_solve_info *info,
 											  rh_error *err);
 
+/* The timing and the work of the last solve (Q-131), as `rh` writes them in
+   stats.toml. The stages are those the library times, each summed over its
+   polls: name (cut to fit), level (their nesting: a stage of level 2 is inside
+   the one of level 1, so the times of different levels must not be added),
+   count (how often it was timed), wall seconds and CPU seconds (of the
+   process, all threads, as the CPU time of `rh`). They are listed by level,
+   the outermost first, and in order of first use within a level; the labels
+   of the finest level include one per PRD line, so if the array is too small
+   it is those that are left out (n_stage_dropped). The solver keeps them from
+   the start of the last rh_solver_solve call on: that solve, and the
+   synthesis that follows it (the time of rh_solver_set_atmos and
+   rh_solver_init before the solve is not in them). */
+#define RH_STAGE_NAME_LENGTH 64
+#define RH_STATS_MAX_STAGES  32
+
+typedef struct rh_stage_time {
+	char   name[RH_STAGE_NAME_LENGTH];
+	int    level;
+	long   count;
+	double wall;
+	double cpu;
+} rh_stage_time;
+
+/* size: set by the caller to sizeof(rh_solve_stats), as for rh_solve_info: a
+   size below that of this first version is an error, a larger one (a client
+   built against a later header) gets the members this library knows.
+   The work counts are those of rh_solve_info (n_sweeps, n_formal, niter), and
+   the rest of the counters of the solve that `rh` has in stats.toml. More
+   members may come at the end in later versions; a client built against this
+   one passes its size and gets what it knows. */
+typedef struct rh_solve_stats {
+	size_t        size;                       /* set by the caller: sizeof(rh_solve_stats) */
+	int           n_stage;                    /* entries of stage[] that are filled (at most RH_STATS_MAX_STAGES) */
+	int           n_stage_dropped;            /* stages timed that did not fit: they are left out */
+	int           niter;                      /* complete iterations, as in rh_solve_info */
+	long          n_sweeps;                   /* as in rh_solve_info */
+	long          n_formal;                   /* as in rh_solve_info */
+	long          n_rates;                    /* statistical equilibrium systems solved */
+	long          n_rates_lu;                 /* of them, solved with an LU decomposition */
+	long          n_background;               /* calls of the background opacities, those of the atmosphere's setup included */
+	double        background_seconds;         /* their wall time */
+	rh_stage_time stage[RH_STATS_MAX_STAGES]; /* by level, then in order of first use */
+} rh_solve_stats;
+
+/* The statistics of the last rh_solver_solve (and the synthesis after it, if
+   timed), as above; all zero (n_stage = 0) while there is none: before the
+   first solve, and after rh_solver_init or rh_solver_restore. Also
+   after a failed or stopped solve, as far as it got. stats->size must be at least sizeof(rh_solve_stats) (RH_E_INPUT otherwise). Reading it does not change the solver. */
+RH_API RH_NODISCARD rh_status rh_solver_stats(const rh_solver *solver, rh_solve_stats *stats, rh_error *err);
+
 /* The request of rh_solver_synthesize. The first two members are the first
    version of the struct; the others (Q-125) are at offsets >= 16, each is
    read only if size covers it (a client built against the first version

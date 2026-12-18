@@ -48,6 +48,16 @@ J, ne_out, lam = solver.J, solver.ne, solver.wavelength
 
 `tests/python/test_api.py` is a complete FAL-C Ca II run (the options are those of `tests/api/api_test.c`).
 
+### Timing and work of a solve
+
+`solver.stats()` (`rh_solver_stats`, Q-131) is a dict for the last `solve()` and the synthesis after it: `niter`,
+`n_sweeps`, `n_formal` (those of the `SolveInfo`), `n_rates`, `n_rates_lu`, `n_background`, `background_seconds`, and
+`stages`, a list of `{name, level, count, wall, cpu}` in seconds, the stages the library times (the same entries as the
+`[[stage]]` tables of `rh`'s `stats.toml`; `cpu` is of the process, summed over the threads; a stage of level L lies
+inside the one of level L - 1, so do not add across levels). The stages start from the `solve()` call: the time of
+`set_atmos` and `init` before it is not in them. It is empty (zeros, `stages == []`) before the first solve and after
+`init`. The list is by level, the outermost first; at most 32 stages are reported (there is one finest-level stage per PRD line, so a model with many such lines can have more: `n_stage_dropped` counts what did not fit, always from the finest level).
+
 ### Synthesis at a client's mu
 
 `solver.synthesize(stokes=False, mu=None)`. With `mu=None` the intensity is that of the model's rays (`[nspect,

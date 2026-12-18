@@ -77,6 +77,26 @@ int main(void)
 	MEMBER(rh_solve_info, n_sweeps);
 	MEMBER(rh_solve_info, n_formal);
 
+	STRUCT(rh_stage_time);
+	MEMBER(rh_stage_time, name);
+	MEMBER(rh_stage_time, level);
+	MEMBER(rh_stage_time, count);
+	MEMBER(rh_stage_time, wall);
+	MEMBER(rh_stage_time, cpu);
+
+	STRUCT(rh_solve_stats);
+	MEMBER(rh_solve_stats, size);
+	MEMBER(rh_solve_stats, n_stage);
+	MEMBER(rh_solve_stats, n_stage_dropped);
+	MEMBER(rh_solve_stats, niter);
+	MEMBER(rh_solve_stats, n_sweeps);
+	MEMBER(rh_solve_stats, n_formal);
+	MEMBER(rh_solve_stats, n_rates);
+	MEMBER(rh_solve_stats, n_rates_lu);
+	MEMBER(rh_solve_stats, n_background);
+	MEMBER(rh_solve_stats, background_seconds);
+	MEMBER(rh_solve_stats, stage);
+
 	STRUCT(rh_synth_request);
 	MEMBER(rh_synth_request, size);
 	MEMBER(rh_synth_request, stokes_full);
@@ -152,6 +172,8 @@ int main(void)
 	CONST(RH_Q_STOKES_U);
 	CONST(RH_Q_STOKES_V);
 	CONST(RH_Q_J);
+	CONST(RH_STAGE_NAME_LENGTH);
+	CONST(RH_STATS_MAX_STAGES);
 	CONST(RH_Q_POPULATION);
 	CONST(RH_Q_POPULATION_LTE);
 	CONST(RH_Q_ELECTRON_DENSITY);
