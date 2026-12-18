@@ -32,7 +32,7 @@ RH_NODISCARD rh_status rhWriteGeometry(RHState *rh);
    velocity of the file replace the grid's. RH_OK and *same TRUE, nothing done, in 2-D and 3-D (whose geometry.out holds nothing
    the solve changes: the caller compares it with what rhWriteGeometry writes) */
 RH_NODISCARD rh_status rhReadGeometryOut(RHState *rh, const char *path, bool_t overlay, double rtol,
-                                         double *maxRel, bool_t *same);
+										 double *maxRel, bool_t *same);
 
 /* flux.out: the radiative flux in the z-direction, to the file fileName (rh_convert) */
 RH_NODISCARD rh_status rhWriteFlux(RHState *rh, char *fileName);

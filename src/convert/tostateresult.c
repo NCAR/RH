@@ -195,8 +195,8 @@ rh_status rhToResultSpectrum(RHState *rh, ToState *ts)
 
 rh_status rhToResultCheckGeometry(RHState *rh, ToState *ts)
 {
-	char     *path = rh->options->input.geometry_output, detail[640], tmp[OUTPUT_PATH_LENGTH], saved[MAX_VALUE_LENGTH];
-	bool_t    same = FALSE, ok;
+	char     *path   = rh->options->input.geometry_output, detail[640], tmp[OUTPUT_PATH_LENGTH], saved[MAX_VALUE_LENGTH];
+	bool_t    same   = FALSE, ok;
 	double    maxRel = 0.0;
 	rh_status status;
 

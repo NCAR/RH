@@ -28,7 +28,7 @@
 /* ------- begin -------------------------- readGeometry_1D -------- */
 
 rh_status readGeometry_1D(RHState *rh, Geometry *geometry, const char *path, bool_t overlay, double rtol, double *maxRel,
-                         bool_t *same)
+						  bool_t *same)
 {
 	const char routineName[] = "readGeometry";
 	int        topology = -1, Nrays = 0, Ndep = 0, N;
