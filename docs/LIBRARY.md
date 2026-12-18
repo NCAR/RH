@@ -98,7 +98,7 @@ Each requirement is a test the design and the finished library must pass.
 | C6 | **One library for all geometries.** The geometry is chosen at run time. One per-wavelength transfer driver serves all geometries; geometry-specific code is limited to grids, rays, boundary conditions and ray solvers. |
 | C7 | **Deterministic.** The map G stays bit-reproducible at a fixed thread count (as now). Deterministic at equal provenance (§3.11); the thread count is part of the provenance. Not a goal: the same bits for any thread count (*revised 2026-12-10, user*). |
 | C8 | **Memory trade-offs stay open.** Nothing in the design forces per-thread copies of large arrays or storage of quantities that can be recomputed; plan steps 5 and 6 plug in here. |
-| C9 | **C17 with a stable C API.** Opaque handles, a version number, no dependencies beyond libm and POSIX threads in the core (XDR only in the I/O library). |
+| C9 | **C11 with a stable C API** (*was C17; the build is C11, and C17 adds no feature, 2026-12-17*). Opaque handles, a version number, no dependencies beyond libm and POSIX threads in the core (XDR only in the I/O library). |
 | C10 | **Testable in pieces.** Every module can be unit-tested without globals. |
 | C11 | **Prompt stop.** A stop request ends a solve within seconds (one block of wavelengths) and leaves the solver at its last completed iterate, from which it can continue or be checkpointed. |
 | C12 | **Timing built in.** Every solve reports wall-clock and CPU time per stage and its work counts; finer profiling is a compile-time option. |
