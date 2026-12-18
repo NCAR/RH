@@ -312,7 +312,9 @@ ck.check(r.returncode == EXIT_NOT_CONVERGED and "resuming the run that left it" 
          "resume (no published file): the .tmp is resumed and published", f"(status {r.returncode})\n{r.tail(12)}")
 bad = differs(ref, res, SNAKE)
 ck.check(not bad, "resume: the result is that of an uninterrupted run, bit for bit (I and every record but seconds and pass)", str(bad))
-done0 = [c for c in SNAKE if stopped["status"][c] in (1, 3)]
+# done before the stop: the converged columns only. A re-run solves the failed ones (status 3, the bad column
+# (1, 2) when the stop comes after it, e.g. under a sanitizer) again, as those of the iteration limit (B-149)
+done0 = [c for c in SNAKE if stopped["status"][c] == 1]
 ck.check(res["complete"] == 1 and res["reruns"] == 1 and all(int(res["pass"][c]) == (0 if c in done0 else 1) for c in SNAKE),
          "resume: complete = 1, reruns = 1, pass 0 for the columns of the first run and 1 for the others", str([int(res["pass"][c]) for c in SNAKE]))
 ck.check(all(same(res["seconds"][c], stopped["seconds"][c]) for c in done0), "resume: the columns done before the stop are untouched (seconds too)", "")
