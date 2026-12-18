@@ -12,9 +12,10 @@
     spectrum = solver.synthesize()
 
 The shared library is found through the environment variable RH_LIBRARY, then the dynamic linker's search path, then
-ctypes.util.find_library; it is loaded when the first object is made. See docs/PYTHON.md.
+ctypes.util.find_library; it is loaded when the first object is made (or version() is called). See docs/PYTHON.md.
 """
 from .errors import (DataError, InputError, InternalError, NoMemory, NumericError, RHError, StateError,  # noqa: F401
                      Stopped)
 from .objects import Atmosphere, Env, Model, Outcome, SolveInfo, Solver, Spectrum, Tables  # noqa: F401
 from .options import Options, toml_literal  # noqa: F401
+from .version import version, version_number  # noqa: F401

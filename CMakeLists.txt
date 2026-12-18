@@ -27,7 +27,23 @@ cmake_minimum_required(VERSION 3.20)
 if(POLICY CMP0156)
   cmake_policy(SET CMP0156 NEW)
 endif()
-project(RH VERSION 3.0 LANGUAGES C)
+# The version, MAJOR.MINOR.PATCH, has one source: the RH_VERSION_* macros of
+# include/rh/rh.h (Q-128). It is the version of the project, of `rh --version`
+# and of librh (VERSION MAJOR.MINOR.PATCH, SOVERSION MAJOR: a new MAJOR breaks
+# the ABI).
+file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/include/rh/rh.h RH_VERSION_LINES REGEX "^#define RH_VERSION_(MAJOR|MINOR|PATCH) [0-9]+$")
+foreach(part MAJOR MINOR PATCH)
+  set(RH_VERSION_${part} "")
+  foreach(line ${RH_VERSION_LINES})
+    if(line MATCHES "^#define RH_VERSION_${part} ([0-9]+)$")
+      set(RH_VERSION_${part} ${CMAKE_MATCH_1})
+    endif()
+  endforeach()
+  if(RH_VERSION_${part} STREQUAL "")
+    message(FATAL_ERROR "include/rh/rh.h: no #define RH_VERSION_${part} <number>")
+  endif()
+endforeach()
+project(RH VERSION ${RH_VERSION_MAJOR}.${RH_VERSION_MINOR}.${RH_VERSION_PATCH} LANGUAGES C)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING
@@ -405,7 +421,7 @@ target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh
 # rh_api (Q-87 b): the public C API, include/rh/rh.h, over the core, the readers
 # and writers of rh_io and the 1-D geometry (the shared library, rh_shared, has the readers only). The geometries
 # of select.c come with it; the API is 1-D only. Tests of src/api: tests/api.
-add_library(rh_api STATIC ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
+add_library(rh_api STATIC ${RH_SRC}/api/version.c ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
             ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c ${RH_SRC}/api/synthmu.c ${RH_SRC}/api/interpitop.c)
 target_include_directories(rh_api PRIVATE ${RH_SRC}/api)
 target_link_libraries(rh_api PUBLIC rh_io rh_geometry)
@@ -434,12 +450,12 @@ foreach(name ${rh_geometry_plane1d})
   list(APPEND librh_sources ${RH_SRC}/geometry/plane1d/${name}.c)
 endforeach()
 list(APPEND librh_sources ${RH_SRC}/api/select1d.c
-     ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
+     ${RH_SRC}/api/version.c ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
      ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c ${RH_SRC}/api/synthmu.c ${RH_SRC}/api/interpitop.c
      third_party/tomlc17/tomlc17.c third_party/sha256/sha256.c)
 add_library(rh_shared SHARED ${librh_sources})
 set_target_properties(rh_shared PROPERTIES OUTPUT_NAME rh C_VISIBILITY_PRESET hidden
-  POSITION_INDEPENDENT_CODE ON VERSION 0.1.0 SOVERSION 0)
+  POSITION_INDEPENDENT_CODE ON VERSION ${PROJECT_VERSION} SOVERSION ${RH_VERSION_MAJOR})
 foreach(dir include runtime numerics physics transfer nlte model io geometry program api)
   target_include_directories(rh_shared PRIVATE ${RH_SRC}/${dir})
 endforeach()
@@ -525,6 +541,11 @@ add_custom_target(rh_version ALL
 # generated header must exist before it is compiled
 add_dependencies(rh_io_write rh_version)
 target_include_directories(rh_io_write PRIVATE ${RH_GENERATED_DIR})
+# rh_version_string() of the API (src/api/version.c) returns RH_VERSION_FULL of the same header
+add_dependencies(rh_api rh_version)
+add_dependencies(rh_shared rh_version)
+target_include_directories(rh_api PRIVATE ${RH_GENERATED_DIR})
+target_include_directories(rh_shared PRIVATE ${RH_GENERATED_DIR})
 
 function(rh_program target name)
   cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY;MAIN;ATMOS" "INSTALL_NAME" "" ${ARGN})
@@ -662,9 +683,9 @@ target_link_libraries(api_test PRIVATE rh_api)
 # that the library hides fails the link; a few cases that run the model and a solve.
 add_executable(api_test_so $<TARGET_OBJECTS:api_test_client>)
 target_link_libraries(api_test_so PRIVATE rh_shared rh_options Threads::Threads ${RH_MATH_LIBRARY})
-set(api_so_tests good_descriptor compare opt_unknown_key opt_refused_stores state_views threads interleaved log_stop shared_solvers stop_shared inversion)
+set(api_so_tests version good_descriptor compare opt_unknown_key opt_refused_stores state_views threads interleaved log_stop shared_solvers stop_shared inversion)
 set(api_tests
-  status_names good_descriptor compare
+  status_names version good_descriptor compare
   bad_size bad_ndep_one bad_ndep_two bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
   bad_scale_unknown bad_scale_zero bad_depth_null bad_depth_repeated bad_depth_decreasing
   bad_depth_negative bad_depth_nan bad_height_increasing bad_gravity_zero bad_gravity_nan
@@ -844,6 +865,7 @@ if(Python3_Interpreter_FOUND)
                          ENVIRONMENT "${RH_PY_ENV}")
   endfunction()
   rh_add_py(options test_options)
+  rh_add_py(version test_version)
   rh_add_py(reference make_reference --apitest $<TARGET_FILE:api_test_so> --out ${CMAKE_CURRENT_BINARY_DIR}/py-tmp)
   set_tests_properties(py_reference PROPERTIES FIXTURES_SETUP pyref)
   # bit for bit with gcc; with icx the C reference client differs at the 1e-13 level: icx links Intel's libimf statically

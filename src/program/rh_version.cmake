@@ -29,6 +29,11 @@ if(GIT)
   endif()
 endif()
 
+set(FULL "${VERSION}")
+if(DESCRIBE)
+  set(FULL "${VERSION} (${DESCRIBE})")
+endif()
+
 # the build, for the provenance of the output files (Q-99): as C string
 # contents, so backslashes and quotes are escaped
 foreach(var COMPILER BUILD_TYPE FLAGS)
