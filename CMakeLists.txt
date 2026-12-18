@@ -43,7 +43,7 @@ option(RH_NATIVE "Tune for the build machine's CPU" OFF)
 option(RH_WARNINGS "Compile with -Wall -Wextra" OFF)
 option(RH_WERROR "Treat compiler warnings as errors" OFF)
 option(RH_BUILD_TOOLS "Build the atomic-data tools in tools/" ON)
-option(RH_ALLOC_FAULTS "Fault injection in the allocation helpers (RH_ALLOC_FAIL_AT, RH_ALLOC_COUNT; tests only: turn it off for a release)" ON)
+option(RH_ALLOC_FAULTS "Fault injection in the allocation helpers (RH_ALLOC_FAIL_AT, RH_ALLOC_COUNT; tests only; off by default, the tests that need it are registered only with it, CI and rh-verify turn it on)" OFF)
 set(RH_SANITIZE "" CACHE STRING
     "Comma-separated sanitizers, e.g. address or address,undefined")
 
@@ -646,6 +646,30 @@ foreach(g 1d 2d 3d)
                    -P ${PROJECT_SOURCE_DIR}/tests/check_no_files.cmake)
   set_tests_properties(geom${g}_no_files PROPERTIES LABELS unit)
 endforeach()
+
+# librh holds no unreviewed writable global state (Q-129, LIBRARY.md C3): nm over the archives that
+# make up librh and over librh.so; every writable data or bss symbol is in the allow-list with the
+# reason it is safe. A stale entry fails on Linux with GCC (see librh_no_files). The control runs
+# the same script on an archive with a writable global and expects the failure to name it.
+set(RH_GLOBALS_DEFINES)
+if(RH_ALLOC_FAULTS)
+  list(APPEND RH_GLOBALS_DEFINES RH_ALLOC_FAULTS)
+endif()
+set(RH_GLOBALS_LIBS $<TARGET_FILE:rh>$<SEMICOLON>$<TARGET_FILE:rh_api>$<SEMICOLON>$<TARGET_FILE:rh_io_read>$<SEMICOLON>$<TARGET_FILE:rh_io_write>$<SEMICOLON>$<TARGET_FILE:rh_geom1d>$<SEMICOLON>$<TARGET_FILE:rh_geom2d>$<SEMICOLON>$<TARGET_FILE:rh_geom3d>$<SEMICOLON>$<TARGET_FILE:rh_geometry_select>$<SEMICOLON>$<TARGET_FILE:tomlc17>$<SEMICOLON>$<TARGET_FILE:sha256>$<SEMICOLON>$<TARGET_FILE:rh_shared>)
+add_test(NAME librh_no_globals
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} "-DLIBS=${RH_GLOBALS_LIBS}"
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/librh_globals_allowlist.txt
+                 "-DDEFINES=${RH_GLOBALS_DEFINES}" -DSTRICT_STALE=${RH_STRICT_STALE}
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_no_globals.cmake)
+set_tests_properties(librh_no_globals PROPERTIES LABELS unit)
+add_library(globals_control STATIC tests/globals_control.c)
+set_target_properties(globals_control PROPERTIES EXCLUDE_FROM_ALL OFF)
+add_test(NAME librh_no_globals_control
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIBS=$<TARGET_FILE:globals_control>
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/librh_globals_allowlist.txt
+                 -DMIN_SYMBOLS=1 -P ${PROJECT_SOURCE_DIR}/tests/check_no_globals.cmake)
+set_tests_properties(librh_no_globals_control PROPERTIES LABELS unit
+  PASS_REGULAR_EXPRESSION "globals_control.c.o controlCounter")
 
 # --- Tests of the public API (Q-87 b) -----------------------------------------
 # tests/api/api_test.c is a client of <rh/rh.h> only: it is compiled with -I include

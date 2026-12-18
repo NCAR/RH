@@ -1,0 +1,41 @@
+# Allow-list of tests/check_no_globals.cmake (ctest librh_no_globals, Q-129): the writable global
+# symbols (nm D d B b C) of the archives that make up librh and of librh.so, one line each
+#     <member> <symbol> [if=<OPTION>] # <reason>
+# The reason says why the symbol is safe with several models and solvers in one process (C3). A new
+# writable global fails the test: keep state in the model or the solver instead. Format and rules
+# in the header of the script.
+
+# Fault injection (Q-103), compiled in only with RH_ALLOC_FAULTS (off by default, tests only)
+alloc.c.o faultAt if=RH_ALLOC_FAULTS # RH_ALLOC_FAIL_AT, read once under faultOnce (pthread_once) and then never written
+alloc.c.o faultMode if=RH_ALLOC_FAULTS # RH_ALLOC_COUNT, read once under faultOnce, then never written
+alloc.c.o faultOnce if=RH_ALLOC_FAULTS # the pthread_once control of the two above
+alloc.c.o faultCount if=RH_ALLOC_FAULTS # an atomic counter of the allocations of the process (the injection is process-wide by design)
+librh.so faultAt if=RH_ALLOC_FAULTS # as in alloc.c.o
+librh.so faultMode if=RH_ALLOC_FAULTS # as in alloc.c.o
+librh.so faultOnce if=RH_ALLOC_FAULTS # as in alloc.c.o
+librh.so faultCount if=RH_ALLOC_FAULTS # as in alloc.c.o
+
+# Constant texts that the char * fields of the error record point at (never freed, never written)
+error.c.o fallbackMessage # a constant text for the out-of-memory case, only read (pointer compared in freeErrorText), not const only because rh_error.message is a char *
+error.c.o fallbackRoutine # same
+
+# Caches that are filled once
+wigner.c.o factorial # the factorials 0! to 170!, filled once under factorial_once (pthread_once), read-only after that
+wigner.c.o factorial_once # the pthread_once control of factorial
+librh.so factorial # as in wigner.c.o
+librh.so factorial_once # as in wigner.c.o
+riiplane.c.o xg0 # the Gauss-Legendre nodes on [0,1], filled once under rii_once (pthread_once), read-only after that
+riiplane.c.o wg0 # the weights belonging to xg0, same
+riiplane.c.o rii_once # the pthread_once control of xg0 and wg0
+librh.so xg0 # as in riiplane.c.o
+librh.so wg0 # as in riiplane.c.o
+librh.so rii_once # as in riiplane.c.o
+
+# Switches that nothing in the library sets
+solver.c.o solverNoRollback # a test switch of tests/unit/test_solver_resume.c, 0 and never written by the library, not exported (librh.map)
+librh.so solverNoRollback # as in solver.c.o
+tomlc17.c.o toml_option # the allocator pair of the TOML parser (third_party/tomlc17, unmodified): set only by toml_set_option, which nothing in RH calls, so it keeps {realloc, free}
+
+# librh.so: its initialised static data (nm d) is not listed, because the shared library's const
+# tables with pointers are d there too. The archives, which are not PIC, are the check for it:
+# fallbackMessage, fallbackRoutine and toml_option above are the three of that kind.
