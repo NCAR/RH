@@ -104,7 +104,7 @@ class StageTime(C.Structure):  # rh_stage_time
                 ("wall", C.c_double), ("cpu", C.c_double)]
 
 
-class SolverStats(_Sized):  # rh_solver_stats_t
+class SolverStats(_Sized):  # rh_solve_stats
     _fields_ = [("size", C.c_size_t), ("n_stage", C.c_int), ("n_stage_dropped", C.c_int), ("niter", C.c_int),
                 ("n_sweeps", C.c_long), ("n_formal", C.c_long), ("n_rates", C.c_long), ("n_rates_lu", C.c_long),
                 ("n_background", C.c_long), ("background_seconds", C.c_double),
@@ -128,7 +128,7 @@ class Array(C.Structure):  # rh_array: size is filled by the library
 # C struct name -> class, for the layout test; the C member `lambda` is `lambda_` here
 STRUCTS = {"rh_error": Error, "rh_env_desc": EnvDesc, "rh_model_info": ModelInfo, "rh_atmos_desc": AtmosDesc,
            "rh_solve_params": SolveParams, "rh_solve_info": SolveInfo, "rh_synth_request": SynthRequest,
-           "rh_spectrum": Spectrum, "rh_array": Array, "rh_stage_time": StageTime, "rh_solver_stats_t": SolverStats}
+           "rh_spectrum": Spectrum, "rh_array": Array, "rh_stage_time": StageTime, "rh_solve_stats": SolverStats}
 RENAMED_MEMBERS = {("rh_spectrum", "lambda"): "lambda_"}
 
 # --- The library ----------------------------------------------------------------------------------------------------

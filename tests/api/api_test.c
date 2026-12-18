@@ -3380,16 +3380,16 @@ static void testSynthRepeat(void)
 
 static void testStats(void)
 {
-	Setup             s;
-	Column            c;
-	rh_atmos         *a;
-	rh_solver        *sv;
-	rh_solve_info     info = newInfo();
-	rh_solver_stats_t st   = {.size = sizeof st};
-	rh_solve_params   p;
-	rh_error          e;
-	int               k, found = 0;
-	double            wall_total = 0.0;
+	Setup           s;
+	Column          c;
+	rh_atmos       *a;
+	rh_solver      *sv;
+	rh_solve_info   info = newInfo();
+	rh_solve_stats  st   = {.size = sizeof st};
+	rh_solve_params p;
+	rh_error        e;
+	int             k, found = 0;
+	double          wall_total = 0.0;
 
 	readColumn(&c, "Atmos/FALC_82.atmos");
 	setup(&s, 3, 5, 0, NULL);
@@ -3421,7 +3421,7 @@ static void testStats(void)
 	CHECK(found == 1, "no stage 'Iteration Total' (%d stages)", st.n_stage);
 	CHECK(wall_total <= info.seconds * 1.01 + 1e-3, "the iteration wall time %g exceeds that of the solve %g", wall_total, info.seconds);
 
-	/* --- Another solve replaces them; a size that is not ours is refused;
+	/* --- Another solve replaces them; a smaller size is refused, a larger one taken;
 		   a new init empties them -- ----------------------------------- */
 
 	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
@@ -3433,8 +3433,22 @@ static void testStats(void)
 		if (!strcmp(st.stage[k].name, "Iteration Total")) found += (int) st.stage[k].count;
 	CHECK(found == 1 && st.n_formal == info.n_formal, "the second solve: Iteration Total count %d, n_formal %ld against %ld", found, st.n_formal, info.n_formal);
 	st.size = sizeof st - 1;
-	CHECK(rh_solver_stats(sv, &st, &e) == RH_E_INPUT, "a wrong size is not refused");
+	CHECK(rh_solver_stats(sv, &st, &e) == RH_E_INPUT, "a size below that of the first version is not refused");
 	st.size = sizeof st;
+	{
+		/* a client built against a later, larger struct gets what this library knows,
+		   and the bytes beyond it are left alone */
+		union {
+			rh_solve_stats s;
+			unsigned char  pad[sizeof(rh_solve_stats) + 64];
+		} big;
+		memset(&big, 0xab, sizeof big);
+		big.s.size = sizeof big;
+		CHECK(rh_solver_stats(sv, &big.s, &e) == RH_OK, "a larger size is refused");
+		CHECK(big.s.size == sizeof big && big.s.n_formal == st.n_formal && big.pad[sizeof(rh_solve_stats)] == 0xab &&
+				  big.pad[sizeof big - 1] == 0xab,
+			  "a larger size: wrong members, or bytes written beyond the struct");
+	}
 	CHECK(rh_solver_stats(NULL, &st, &e) == RH_E_INPUT && rh_solver_stats(sv, NULL, &e) == RH_E_INPUT, "NULL not refused");
 	fprintf(stderr, "stats: %d stages, %d iterations, %ld formal solutions, iteration wall %.3f s\n", st.n_stage, st.niter, st.n_formal, wall_total);
 	rh_solver_destroy(sv);

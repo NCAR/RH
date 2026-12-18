@@ -438,14 +438,15 @@ typedef struct rh_stage_time {
 	double cpu;
 } rh_stage_time;
 
-/* The tag is rh_solver_stats, the typedef rh_solver_stats_t (the function has
-   the other name). size: set by the caller to sizeof(rh_solver_stats_t), as for rh_solve_info.
+/* size: set by the caller to sizeof(rh_solve_stats), as for rh_solve_info: a
+   size below that of this first version is an error, a larger one (a client
+   built against a later header) gets the members this library knows.
    The work counts are those of rh_solve_info (n_sweeps, n_formal, niter), and
    the rest of the counters of the solve that `rh` has in stats.toml. More
    members may come at the end in later versions; a client built against this
    one passes its size and gets what it knows. */
-typedef struct rh_solver_stats {
-	size_t        size;                       /* set by the caller: sizeof(rh_solver_stats_t) */
+typedef struct rh_solve_stats {
+	size_t        size;                       /* set by the caller: sizeof(rh_solve_stats) */
 	int           n_stage;                    /* entries of stage[] that are filled (at most RH_STATS_MAX_STAGES) */
 	int           n_stage_dropped;            /* stages timed that did not fit: they are left out */
 	int           niter;                      /* complete iterations, as in rh_solve_info */
@@ -456,14 +457,13 @@ typedef struct rh_solver_stats {
 	long          n_background;               /* calls of the background opacities, those of the atmosphere's setup included */
 	double        background_seconds;         /* their wall time */
 	rh_stage_time stage[RH_STATS_MAX_STAGES]; /* by level, then in order of first use */
-} rh_solver_stats_t;
+} rh_solve_stats;
 
 /* The statistics of the last rh_solver_solve (and the synthesis after it, if
    timed), as above; all zero (n_stage = 0) while there is none: before the
    first solve, and after rh_solver_init or rh_solver_restore. Also
-   after a failed or stopped solve, as far as it got. stats->size must be
-   sizeof(rh_solver_stats_t) (RH_E_INPUT otherwise). Reading it does not change the solver. */
-RH_API RH_NODISCARD rh_status rh_solver_stats(const rh_solver *solver, rh_solver_stats_t *stats, rh_error *err);
+   after a failed or stopped solve, as far as it got. stats->size must be at least sizeof(rh_solve_stats) (RH_E_INPUT otherwise). Reading it does not change the solver. */
+RH_API RH_NODISCARD rh_status rh_solver_stats(const rh_solver *solver, rh_solve_stats *stats, rh_error *err);
 
 /* The request of rh_solver_synthesize. The first two members are the first
    version of the struct; the others (Q-125) are at offsets >= 16, each is

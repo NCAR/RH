@@ -204,7 +204,7 @@ rh_status rh_solver_solve(rh_solver *s, const rh_solve_params *p, rh_solve_info 
 
 /* ------- begin -------------------------- rh_solver_stats.c --- */
 
-rh_status rh_solver_stats(const rh_solver *s, rh_solver_stats_t *out, rh_error *err)
+rh_status rh_solver_stats(const rh_solver *s, rh_solve_stats *out, rh_error *err)
 {
 	const char         *where = "rh_solver_stats";
 	const RHState      *rh;
@@ -213,8 +213,8 @@ rh_status rh_solver_stats(const rh_solver *s, rh_solver_stats_t *out, rh_error *
 	int                 n, level;
 
 	if (s == NULL || out == NULL) return apiFail(err, RH_E_INPUT, where, "solver and stats must not be NULL");
-	if (out->size != sizeof(rh_solver_stats_t))
-		return apiFail(err, RH_E_INPUT, where, "stats->size %zu is not sizeof(rh_solver_stats_t) = %zu", out->size, sizeof(rh_solver_stats_t));
+	if (out->size < sizeof(rh_solve_stats))
+		return apiFail(err, RH_E_INPUT, where, "stats->size %zu is less than sizeof(rh_solve_stats) = %zu", out->size, sizeof(rh_solve_stats));
 	rh = s->rh;
 	w  = &rh->solver->work;
 	memset(((char *) out) + sizeof(out->size), 0, sizeof(*out) - sizeof(out->size));

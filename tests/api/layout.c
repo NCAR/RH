@@ -84,18 +84,18 @@ int main(void)
 	MEMBER(rh_stage_time, wall);
 	MEMBER(rh_stage_time, cpu);
 
-	STRUCT(rh_solver_stats_t);
-	MEMBER(rh_solver_stats_t, size);
-	MEMBER(rh_solver_stats_t, n_stage);
-	MEMBER(rh_solver_stats_t, n_stage_dropped);
-	MEMBER(rh_solver_stats_t, niter);
-	MEMBER(rh_solver_stats_t, n_sweeps);
-	MEMBER(rh_solver_stats_t, n_formal);
-	MEMBER(rh_solver_stats_t, n_rates);
-	MEMBER(rh_solver_stats_t, n_rates_lu);
-	MEMBER(rh_solver_stats_t, n_background);
-	MEMBER(rh_solver_stats_t, background_seconds);
-	MEMBER(rh_solver_stats_t, stage);
+	STRUCT(rh_solve_stats);
+	MEMBER(rh_solve_stats, size);
+	MEMBER(rh_solve_stats, n_stage);
+	MEMBER(rh_solve_stats, n_stage_dropped);
+	MEMBER(rh_solve_stats, niter);
+	MEMBER(rh_solve_stats, n_sweeps);
+	MEMBER(rh_solve_stats, n_formal);
+	MEMBER(rh_solve_stats, n_rates);
+	MEMBER(rh_solve_stats, n_rates_lu);
+	MEMBER(rh_solve_stats, n_background);
+	MEMBER(rh_solve_stats, background_seconds);
+	MEMBER(rh_solve_stats, stage);
 
 	STRUCT(rh_synth_request);
 	MEMBER(rh_synth_request, size);
