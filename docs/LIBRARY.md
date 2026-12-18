@@ -769,7 +769,7 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
 | `spectrum`: λ, active sets | `rh_model` |
 | `spectrum`: J, J20, Jgas, I, Stokes, file descriptors | solver |
 | `geometry` | the solver's geometry object, built by the geometry's `setup` |
-| `stats`, work counters, CPU timers | solver statistics, returned in `rh_solve_info`; the program writes `stats.toml` (Q-79) |
+| `stats`, work counters, CPU timers | solver statistics, returned in `rh_solve_info` and `rh_solver_stats` (Q-131); the program writes `stats.toml` (Q-79) |
 | `messageStr` | error records and stack buffers |
 | `topology` | the geometry operations table |
 | statics: tables loaded once (Gaunt, H⁻, OH/CH, Wigner, PRD trig tables) | `rh_tables` or constant data, with thread-safe initialization |
