@@ -17,12 +17,13 @@
 #include "error.h"
 #include "inputs.h"
 #include "atmosio.h"
+#include "raystaterestart.h"
 
 /* --- fatal.c --                                      -------------- */
 
 /* --- Error(rh, level, routine, format, ...)
-		   a fatal error of a program or tool, level ERROR_LEVEL_1 or _2
-		   alike (Q-16): prints the message as a TERMINATING_ERROR to
+		   a fatal error of a program or tool (level ERROR_LEVEL_2;
+		   ERROR_LEVEL_1 is gone, Q-16): prints the message as a TERMINATING_ERROR to
 		   the log file and to stderr, and exits with RH_EXIT_FATAL.
 	   ExitOnError(rh, status)
 		   how a program ends the run on a failed library call: when
@@ -37,7 +38,7 @@ void ExitOnError(RHState *rh, rh_status status);
 
 /* --- options.c: RH's command line, GNU options read with getopt_long
 	   (Q-61): -h/--help, -i/--input=FILE, -l/--logfile=FILE, -q/--quiet,
-	   -s/--show-keywords, --show-config, --convert, -V/--version, and for gcheck mode its
+	   --show-config, --convert, -V/--version, and for gcheck mode its
 	   options (--steps, --lag, --ecnoise, --necn, --fd, --fdmax,
 	   --perturb).
 
@@ -73,11 +74,14 @@ enum ProgramStatuses { STATUS_RUN,
 /* --- Which options a program takes: the base, the base and the gcheck
 	   options (the gcheck programs), or those of the one program rh (the
 	   base, --geometry, --mode, the gcheck options, and the input file as
-	   an argument) -- ----------------------------------------------- */
+	   an argument), or those of rh-convert (src/convert, Q-120: the base
+	   without --show-config and --convert, with -o, -s/--show-keywords, --geometry,
+	   --mode, --to-state, --force and the input file as an argument) -- ----------------------------------------------- */
 
 enum OptionTable { OPTIONS_PLAIN,
 				   OPTIONS_GCHECK,
-				   OPTIONS_RH };
+				   OPTIONS_RH,
+				   OPTIONS_CONVERT };
 
 enum CommandLineAction { CL_RUN,
 						 CL_HELP,
@@ -99,7 +103,7 @@ RH_NODISCARD rh_status openProgram(RHState *rh, const char *logfileName);
 	   whole of a program: the command line, the state with the geometry
 	   of the run, the input, the run or the gcheck sequence, the output
 	   and the frees. It exits as the programs did (ExitOnError, exit
-	   after --show-keywords, --show-config and --convert) and returns
+	   after --show-config and --convert) and returns
 	   ExitStatus(rh) for a completed run (0 in ray mode). The geometry
 	   and the mode come from the command line (--geometry, --mode) or
 	   from run.geometry and run.mode of a TOML input. rhRunProgram is
@@ -119,9 +123,15 @@ int rhProgramMainWith(int argc, char                                            
 					  rh_status (*after)(RHState *rh, const struct GeometryProgram *gp, void *arg), void *arg);
 
 /* The end of a run or a ray (Q-79): the Time line and, if the run asks
-   for it (rh->options.outputStats), stats.toml in the output directory.
+   for it (rh->options->outputStats), stats.toml in the output directory.
    Not called after an error. */
 void rhFinishStats(RHState *rh);
+
+/* --- The read-only check (Q-85 a3, readonlyreport.c): with the
+	   environment variable RH_READONLY_CHECK set, prints the checksums
+	   of the options and of the model (state.h) to stderr -- ------- */
+
+void rhReadOnlyReport(RHState *rh, const char *when);
 
 RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *gp,
 									enum RunMode mode, const struct GCheckOptions *opt);
@@ -141,15 +151,12 @@ RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *g
 	   them: the populations of the ACTIVE species (the entries of the
 	   species lists, before the models are built), J, J20 and Jgas
 	   (radiation.*_restart, before initSolution), the radiative rates
-	   (atom->radrate_restart, between initSolution and initScatter); the
+	   (radrate_restart of the atom's solver record, between initSolution and initScatter); the
 	   Imu is not filled from a state (angle-dependent PRD, N-78). The
 	   static background is recomputed in both, into the memory store.
 	   A state source also gives the ray its n_e and n_Htot (and the depth
 	   scale of a hydrostatic run), which a ray run from files makes anew.
 	   src NULL: RESTART_FILES -- --------------------------------------- */
-
-enum RestartKind { RESTART_FILES,
-				   RESTART_STATE };
 
 typedef struct RestartSource {
 	enum RestartKind kind;
@@ -162,8 +169,9 @@ RH_NODISCARD rh_status rhRunRay(RHState *rh, const struct GeometryProgram *gp);
 
 /* --- raystate.c (Q-80 a): the ray run as a state of its own, built from
 	   the state of a main run in this process, which it leaves as it was.
-	   rhRayStateFrom makes the state *ray (the caller's memory, zeroed or
-	   not: it is overwritten) for the direction dir: the options of main
+	   rhRayStateFrom makes the state *ray (a fresh one, from rhStateCreate;
+	   free it with rhRayStateFree and then rhStateDestroy) for the
+	   direction dir: the options of main
 	   (the lists copied: the two states share no pointer but the log
 	   file), mode ray, and what a ray run from the state needs (the
 	   populations and the J of main, n_e: solve_ne NONE; the stores in
@@ -191,12 +199,7 @@ RH_NODISCARD rh_status rhRayStateFromFiles(RHState *ray, const RHState *main, co
 RH_NODISCARD rh_status rhRunRayFiles(RHState *ray, const struct GeometryProgram *gp);
 
 /* The fills of a RESTART_STATE ray (runRayBody calls them where the
-   files are read otherwise) */
-
-RH_NODISCARD rh_status rhRestartAtmosphere(RHState *ray, const RHState *from, const struct GeometryProgram *gp);
-RH_NODISCARD rh_status rhRestartPops(RHState *ray, const RHState *from);
-RH_NODISCARD rh_status rhRestartJ(RHState *ray, const RHState *from);
-RH_NODISCARD rh_status rhRestartRates(RHState *ray, const RHState *from);
+   files are read otherwise) are the core's: raystaterestart.h (Q-118 a) */
 
 /* --- outputrays.c (Q-80 b): [[output.rays]] of a run. rhCheckRayNames (after
 	   the models are read, before the run's work) checks the file names of
@@ -206,18 +209,17 @@ RH_NODISCARD rh_status rhRestartRates(RHState *ray, const RHState *from);
 	   a failing ray it records that ray's error in rh and returns it -- ------ */
 
 RH_NODISCARD rh_status rhCheckRayNames(RHState *rh, const struct GeometryProgram *gp);
+/* The names of the HDF5 files against the other files of the run (the XDR outputs, J, Jgas, the
+   statistics, the files of the species, the scratch files), before the run's work */
+RH_NODISCARD rh_status rhCheckH5Names(RHState *rh);
 RH_NODISCARD rh_status rhRunOutputRays(RHState *rh, const struct GeometryProgram *gp);
 RH_NODISCARD rh_status rhRunRayList(RHState *rh, const struct GeometryProgram *gp); /* ray mode: from files */
 
-/* The free path of rhProgramMain (geometry, grid, the run), for a state
-   made like its own: not the per-process tables (freeTables), which the
-   last state of the process frees */
-
-void rhFreeProgramState(RHState *rh, const struct GeometryProgram *gp);
+/* rhFreeProgramState, the free path of rhProgramMain, and the state it makes are in build.h (rh_program_build, Q-120) */
 
 /* --- stop.c, signals.c (Q-52, Q-79 b): a run stops at the end of an
 	   iteration when a signal has been received (SIGINT, SIGTERM or
-	   SIGUSR1) or the stop file named by rh->options.stopFile (run.stop_file,
+	   SIGUSR1) or the stop file named by rh->options->stopFile (run.stop_file,
 	   STOP_RH for a keyword file; empty: none) is present. The poll of
 	   SetStopPoll (src/runtime/stop.c; only between iterations) names the
 	   cause in rh->stop.reason. installStop installs the poll; installSignals
@@ -231,6 +233,46 @@ extern volatile sig_atomic_t rhStopSignal;
 
 void installStop(RHState *rh);
 void installSignals(void);
+
+/* Whether a stop has been asked for: a signal was received or the stop file is there (what the poll of installStop
+   looks at, for a loop that has no iteration of its own to ask at: the columns of rhRunColumns) */
+bool_t rhStopPending(RHState *rh);
+
+/* --- checkpoint.c (Q-113): the checkpoints of a run, [checkpoint] every_iterations, and rh --restart. The state of the
+	   program's one run is rhCheckpointRun (defined in stop.c with the poll that asks for the periodic checkpoint, so
+	   that every program that links the poll has it): active, the run keeps segments ([checkpoint] or --restart);
+	   last, the iterations completed at the last checkpoint written or restored from. rhCheckpointBegin before the
+	   solve; rhCheckpointRestore in place of rhInit for --restart (compares, restores, carries the segments), else
+	   rhCheckpointFresh after rhInit; rhSolveProgram is rhSolve with the checkpoints -- ------------------------ */
+
+typedef struct {
+	bool_t active;
+	int    last;
+	int    Nwrite;
+	double seconds;
+	bool_t stopped; /* a stop request ended the run with a checkpoint (Q-114): no final solution, no outputs, exit 75 */
+	bool_t writing; /* the checkpoint of a stop is being written: the poll does not ask to stop again */
+} CheckpointRun;
+
+/* A stop request (signal or stop file) in a run with a [checkpoint] table stops the solve now (the library goes back to
+   the last boundary) and the program writes the checkpoint; rhStopCheckpointMode is set by rh before the handlers are
+   installed, and makes them say so (signals.c) */
+extern volatile sig_atomic_t rhStopCheckpointMode;
+int                          rhCompletedIterations(const RHState *rh);
+
+extern CheckpointRun rhCheckpointRun;
+
+struct RHSolveParams;
+void                   rhCheckpointBegin(RHState *rh);
+void                   rhCheckpointFresh(RHState *rh);
+RH_NODISCARD rh_status rhCheckpointRestore(RHState *rh);
+RH_NODISCARD rh_status rhSolveProgram(RHState *rh, const struct RHSolveParams *solve);
+
+/* --- columns.c (Q-89): the geometry "columns", run mode: the columns of an RH 1.5D cube, each as a plane_1d
+	   atmosphere (the model built by rh, which has read the input), the spectra in columns.h5. Returns the status
+	   of the run (the failure of a column is not one) -- ------------------------------------------- */
+
+RH_NODISCARD rh_status rhRunColumns(RHState *rh, const struct GeometryProgram *gp);
 
 /* --- fpehandler.c: floating-point exception traps (FE_INVALID,
 	   FE_DIVBYZERO, FE_OVERFLOW) and a handler for the SIGFPE they raise

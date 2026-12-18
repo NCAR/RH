@@ -343,7 +343,7 @@ bool_t OH_bf_opac(RHState *rh, double lambda, double *chi, double *eta)
 	/* --- Return immediately if OH does not exist, or energy is
 		   outside tabulated range --                    -------------- */
 
-	if (!rh->model.OH) return FALSE;
+	if (!rh->model->OH) return FALSE;
 	Eev = (HPLANCK * CLIGHT) / (lambda * NM_TO_M) / EV;
 	if (Eev < EOH[0] || Eev > EOH[NEOH - 1]) return FALSE;
 
@@ -355,12 +355,12 @@ bool_t OH_bf_opac(RHState *rh, double lambda, double *chi, double *eta)
 	hc_kla     = (HPLANCK * CLIGHT) / (KBOLTZMANN * NM_TO_M * lambda);
 	twohnu3_c2 = (2.0 * HPLANCK * CLIGHT) / CUBE(NM_TO_M * lambda);
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 		/* --- Outside the temperature range of the table log(sigma)
 			   is held at the value at the nearest edge; the Planck
 			   factors use the actual temperature --      -------------- */
 
-		Tk = MIN(MAX(rh->atmos.T[k], TOH[0]), TOH[NTOH - 1]);
+		Tk = MIN(MAX(rh->atmos->T[k], TOH[0]), TOH[NTOH - 1]);
 
 		Hunt(NTOH, TOH, Tk, &index2);
 		if (index2 > NTOH - 2) index2 = NTOH - 2; /* the last node: fraction 1 */
@@ -370,9 +370,9 @@ bool_t OH_bf_opac(RHState *rh, double lambda, double *chi, double *eta)
 		kappa = exp(LG10 * bilinear(NTOH, NEOH, OH_cross[0],
 									t_index, e_index)) *
 				SQ(CM_TO_M);
-		stimEmis = exp(-hc_kla / rh->atmos.T[k]);
-		chi[k]   = moleculeState(rh, rh->model.OH)->n[k] * (1.0 - stimEmis) * kappa;
-		eta[k]   = moleculeState(rh, rh->model.OH)->n[k] * twohnu3_c2 * stimEmis * kappa;
+		stimEmis = exp(-hc_kla / rh->atmos->T[k]);
+		chi[k]   = moleculeState(rh, rh->model->OH)->n[k] * (1.0 - stimEmis) * kappa;
+		eta[k]   = moleculeState(rh, rh->model->OH)->n[k] * twohnu3_c2 * stimEmis * kappa;
 	}
 	return TRUE;
 }
@@ -623,7 +623,7 @@ bool_t CH_bf_opac(RHState *rh, double lambda, double *chi, double *eta)
 	/* --- Return immediately if CH does not exist, or energy is
 		   outside tabulated range --                    -------------- */
 
-	if (!rh->model.CH) return FALSE;
+	if (!rh->model->CH) return FALSE;
 	Eev = (HPLANCK * CLIGHT) / (lambda * NM_TO_M) / EV;
 	if (Eev < ECH[0] || Eev > ECH[NECH - 1]) return FALSE;
 
@@ -635,12 +635,12 @@ bool_t CH_bf_opac(RHState *rh, double lambda, double *chi, double *eta)
 	hc_kla     = (HPLANCK * CLIGHT) / (KBOLTZMANN * NM_TO_M * lambda);
 	twohnu3_c2 = (2.0 * HPLANCK * CLIGHT) / CUBE(NM_TO_M * lambda);
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 		/* --- Outside the temperature range of the table log(sigma)
 			   is held at the value at the nearest edge; the Planck
 			   factors use the actual temperature --      -------------- */
 
-		Tk = MIN(MAX(rh->atmos.T[k], TCH[0]), TCH[NTCH - 1]);
+		Tk = MIN(MAX(rh->atmos->T[k], TCH[0]), TCH[NTCH - 1]);
 
 		Hunt(NTCH, TCH, Tk, &index2);
 		if (index2 > NTCH - 2) index2 = NTCH - 2; /* the last node: fraction 1 */
@@ -650,9 +650,9 @@ bool_t CH_bf_opac(RHState *rh, double lambda, double *chi, double *eta)
 		kappa = exp(LG10 * bilinear(NTCH, NECH, CH_cross[0],
 									t_index, e_index)) *
 				SQ(CM_TO_M);
-		stimEmis = exp(-hc_kla / rh->atmos.T[k]);
-		chi[k]   = moleculeState(rh, rh->model.CH)->n[k] * (1.0 - stimEmis) * kappa;
-		eta[k]   = moleculeState(rh, rh->model.CH)->n[k] * twohnu3_c2 * stimEmis * kappa;
+		stimEmis = exp(-hc_kla / rh->atmos->T[k]);
+		chi[k]   = moleculeState(rh, rh->model->CH)->n[k] * (1.0 - stimEmis) * kappa;
+		eta[k]   = moleculeState(rh, rh->model->CH)->n[k] * twohnu3_c2 * stimEmis * kappa;
 	}
 	return TRUE;
 }
@@ -667,7 +667,7 @@ void OHCH_bf_check(RHState *rh)
 
 	int       n, Nout;
 	double    Tlo, Thi;
-	Molecule *mol[2] = {rh->model.OH, rh->model.CH};
+	Molecule *mol[2] = {rh->model->OH, rh->model->CH};
 
 	/* --- One message per molecule when the atmosphere leaves the
 		   temperature range of its bound-free table (N-53) -- -------- */
@@ -676,17 +676,17 @@ void OHCH_bf_check(RHState *rh)
 		if (!mol[n]) continue;
 
 		Nout = 0;
-		Tlo = Thi = rh->atmos.T[0];
-		for (k = 0; k < rh->atmos.Nspace; k++) {
-			if (rh->atmos.T[k] < OHCH_TMIN || rh->atmos.T[k] > OHCH_TMAX) Nout++;
-			Tlo = MIN(Tlo, rh->atmos.T[k]);
-			Thi = MAX(Thi, rh->atmos.T[k]);
+		Tlo = Thi = rh->atmos->T[0];
+		for (k = 0; k < rh->atmos->Nspace; k++) {
+			if (rh->atmos->T[k] < OHCH_TMIN || rh->atmos->T[k] > OHCH_TMAX) Nout++;
+			Tlo = MIN(Tlo, rh->atmos->T[k]);
+			Thi = MAX(Thi, rh->atmos->T[k]);
 		}
 		if (Nout > 0) {
 			Warning(rh, routineName, "%s bound-free opacity: %d of %d depth points have T outside"
 									 " the table range [%.0f, %.0f] K\n (atmosphere T = %.0f - %.0f"
 									 " K). log(sigma) is held at the value at the nearest edge.",
-					mol[n]->ID, Nout, rh->atmos.Nspace, OHCH_TMIN, OHCH_TMAX, Tlo, Thi);
+					mol[n]->ID, Nout, rh->atmos->Nspace, OHCH_TMIN, OHCH_TMAX, Tlo, Thi);
 		}
 	}
 }

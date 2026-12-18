@@ -19,7 +19,7 @@
 		   enum keywordtype type;      -- One of three types:
 										  KEYWORD_REQUIRED, KEYWORD_DEFAULT,
 										  and KEYWORD_OPTIONAL.
-		   void *pointer;
+		   size_t offset;              -- Of the target in Options (Q-85).
 		   rh_status (*setValue)(RHState *rh, char *value,
 								 void *pointer);
 									   -- pointer to function that
@@ -38,7 +38,8 @@
 
 	   The setValue pointers should point to functions that translate
 	   the string input value to the proper type and store the latter
-	   in the variable pointed to by pointer.
+	   in the variable pointed to by pointer (optionsFinish gives it the
+	   target of the keyword, keywordTarget in options.h).
 	   --                                              -------------- */
 
 #include <ctype.h>

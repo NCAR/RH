@@ -5,7 +5,10 @@ J file), threads = 1 and nothing the TOML front end does not have.
 
 A case is a dict: geom (the template directory of examples/, the program),
 legacy (keyword.input text), toml (run.toml text), copy (files taken from
-the template)."""
+the template).
+
+rh does not read keyword files (Q-122): setup(..., "legacy") writes the keyword files, which only rh-convert reads;
+setup_converted() makes the TOML of them, to be run and compared with the hand-written one."""
 import os
 import shutil
 
@@ -25,7 +28,7 @@ MOLECULES_2D = MOLECULES_1D + ["MgH"]
 
 # The files a case puts in its run directory (setup() below): inputs, not output
 INPUT_FILES = {"keyword.input", "atoms.input", "molecules.input", "run.toml", "kurucz.input",
-               "out.log", "ray.input", "FALC_82_500G_45.B"}
+               "out.log", "ray.input", "FALC_82_500G_45.B", "convert.log", ".keyword.sha1"}
 
 
 def atoms_file(atoms):
@@ -47,9 +50,7 @@ def species_toml(atoms, mols):
         if len(a) > 2 and a[2] == "ZERO_RADIATION":
             extra += ', initial = "zero_radiation"'
         if len(a) > 2 and a[2] == "OLD_POPULATIONS":
-            extra += ', initial = "old_populations", populations_file = "%s"' % a[3]
-            if a[1] == "ACTIVE":  # a restart reads the rates of the earlier run (Q-77 c): radrate.<ID>.out
-                extra += ', radrate_file = "%s"' % a[3].replace("pops.", "radrate.", 1)
+            extra += ', initial = "old_populations"'   # from restart.state_file (Q-100); a[3] is the keyword twin's file
         out += '  { file = "../../Atoms/%s.atom"%s },\n' % (a[0], extra)
     out += "]\nmolecules = [\n"
     for m in mols:
@@ -149,15 +150,13 @@ store = "file"
 
 [output]
 metals = true
-molecules = true
-brs = true
+background = true
 stats = true
-spectrum_file = "spectrum.out"
-opacity_file = "opacity.out"
+opacity = true
 radrate = true
 collrate = true
 damping = true
-j_file = "J.dat"
+j = true
 """
 
 LEGACY_2D = """
@@ -250,14 +249,13 @@ store = "file"
 
 [output]
 metals = true
-molecules = true
-brs = true
+background = true
 stats = true
-opacity_file = "opacity.out"
+opacity = true
 radrate = true
 collrate = true
 damping = true
-j_file = "J.dat"
+j = true
 """
 
 LEGACY_3D = (LEGACY_2D.replace("FALC_03x82", "FALC_04x04x82")
@@ -312,10 +310,11 @@ def kurucz(front):
 
 def restart(front):
     """Edits for the restart variant: the Ca II atom starts from its
-    populations file and J from J.dat (copy both from a first run with
-    copy_from)."""
+    populations and J from the earlier run's (the keyword front end: the files
+    pops.CA.out, J.dat ..., copy them from a first run with copy_from; TOML: the
+    state.h5 of the first run, copy it with copy_from; Q-100)."""
     return dict(legacy=lambda t: t.replace("STARTING_J = NEW_J", "STARTING_J = OLD_J"),
-                toml=lambda t: t.replace("[output]", '[restart]\nj_file = "J.dat"\n\n[output]', 1),
+                toml=lambda t: t.replace("[output]", '[restart]\nstate_file = "state.h5"\nj = true\n\n[output]', 1),
                 atoms=[a if a[0] != "CaII" else ("CaII", "ACTIVE", "OLD_POPULATIONS", "pops.CA.out")
                        for a in ATOMS_1D])
 
@@ -370,3 +369,24 @@ def setup(work, name, case, front, edits=(), variant=None, copy_from=None, copy_
 
 def input_name(front):
     return "keyword.input" if front == "legacy" else "run.toml"
+
+
+def setup_converted(work, name, case, program, edits=(), variant=None, copy_from=None, copy_names=(), extra=()):
+    """The keyword twin of a case converted to TOML (Q-122: rh no longer reads keyword files): setup() for the
+    front end "legacy" in the directory runs/<name>, then rh-convert (run.convert_keywords with the cli.Prog
+    program, which gives the geometry and the mode; extra: more rh-convert arguments) writes d/run.toml (the
+    warnings of the keyword file are in d/convert.log). edits are applied to the converted TOML text (as
+    setup() does to the hand-written one). The directory is run with `-i run.toml`
+    (input_name("toml"), which is also what run.execute does when no -i is given and a keyword.input is there:
+    pass -i run.toml to be explicit)."""
+    d = setup(work, name, case, "legacy", variant=variant, copy_from=copy_from, copy_names=copy_names)
+    run.convert_keywords(program, d, extra=extra)
+    if edits:
+        path = os.path.join(d, "run.toml")
+        with open(path) as f:
+            text = f.read()
+        for e in edits:
+            text = e(text)
+        with open(path, "w") as f:
+            f.write(text)
+    return d

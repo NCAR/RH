@@ -122,9 +122,9 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 			for (l = 0; l < Nx; l++) {
 				st = &geometry->stencil[mu][local];
 
-				T_uw = Interp_2D(rh->atmos.T, st, UPWIND);
-				Planck(1, &T_uw, rh->model.spectrum.lambda[nspect], &Bnu_uw);
-				Planck(1, &rh->atmos.T[local], rh->model.spectrum.lambda[nspect], &Bnu);
+				T_uw = Interp_2D(rh->atmos->T, st, UPWIND);
+				Planck(1, &T_uw, rh->model->spectrum.lambda[nspect], &Bnu_uw);
+				Planck(1, &rh->atmos->T[local], rh->model->spectrum.lambda[nspect], &Bnu);
 
 				chi_uw  = Interp_2D(chi, st, UPWIND);
 				dtau_uw = 0.5 * (chi_uw + chi[local]) * st->ds[UPWIND];

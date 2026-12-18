@@ -5,18 +5,30 @@
 	   file changes only when its content does, so an unchanged version
 	   recompiles nothing.
 
-	   RH_VERSION       the version of RH (project() in CMakeLists.txt)
+	   RH_VERSION_STR   the version of RH as a string, "MAJOR.MINOR.PATCH" (read
+						from include/rh/rh.h by CMakeLists.txt; the name differs from
+						RH_VERSION, the integer of the public header)
+	   RH_VERSION_FULL  RH_VERSION_STR, and " (RH_GIT_DESCRIBE)" when that is
+						not empty: what rh_version_string() returns
 	   RH_GIT_DESCRIBE  `git describe --always --dirty` of the source tree,
 						empty when the source tree is not itself a git
 						checkout (a tarball, or one unpacked inside another
 						repository)
+	   RH_BUILD_COMPILER, RH_BUILD_TYPE, RH_BUILD_FLAGS  the compiler (id and
+						version), the build type and the C flags, as configured
 
 	   --------------------------                      ----------RH-- */
 
 #ifndef __RH_VERSION_H__
 #define __RH_VERSION_H__
 
-#define RH_VERSION      "@VERSION@"
+#define RH_VERSION_STR  "@VERSION@"
+#define RH_VERSION_FULL "@FULL@"
 #define RH_GIT_DESCRIBE "@DESCRIBE@"
+
+/* the build (Q-99): what the provenance of the output files records */
+#define RH_BUILD_COMPILER "@COMPILER@"
+#define RH_BUILD_TYPE     "@BUILD_TYPE@"
+#define RH_BUILD_FLAGS    "@FLAGS@"
 
 #endif /* !__RH_VERSION_H__ */

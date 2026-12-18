@@ -68,7 +68,7 @@ set(fileio fopen freopen fdopen fclose fread fgets fgetc getc fscanf fseek fseek
     rewind open openat creat close read pread pwrite lseek mmap munmap msync ftruncate
     stat fstat lstat fstatat statx access unlink remove rename mkdir rmdir readlink realpath
     chdir opendir readdir closedir dup dup2 fgetpos fsetpos ungetc fsync fdatasync
-    xdrstdio_create popen tmpfile mkstemp mkostemp)
+    xdrstdio_create popen tmpfile mkstemp mkostemp H5Fcreate H5Fopen H5Fclose)
 
 function(normalise name out)
   set(n "${name}")

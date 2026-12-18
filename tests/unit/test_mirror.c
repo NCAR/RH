@@ -101,8 +101,8 @@ int main(void)
 
 	rh->commandline.logfile = stderr;
 	rh->commandline.quiet   = TRUE;
-	rh->atmos.moving        = FALSE;
-	rh->atmos.Stokes        = FALSE;
+	rh->atmos->moving       = FALSE;
+	rh->atmos->Stokes       = FALSE;
 
 	memset(&atom, 0, sizeof(atom));
 	memset(lines, 0, sizeof(lines));
@@ -148,12 +148,12 @@ int main(void)
 	atom.continuum = conts;
 	active[0]      = &atom;
 
-	rh->model.Natom       = 1;
-	rh->model.atoms       = &atom;
-	rh->model.Nactiveatom = 1;
-	rh->model.activeatoms = active;
-	rh->model.Nmolecule   = 0;
-	rh->model.Nactivemol  = 0;
+	rh->model->Natom       = 1;
+	rh->model->atoms       = &atom;
+	rh->model->Nactiveatom = 1;
+	rh->model->activeatoms = active;
+	rh->model->Nmolecule   = 0;
+	rh->model->Nactivemol  = 0;
 
 	Npair = mirrorQuadrature(rh);
 	CHECK(Npair == 4, "%d (transition, line) pairs, want 4", Npair);

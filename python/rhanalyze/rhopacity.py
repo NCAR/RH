@@ -5,6 +5,7 @@ import os
 
 import rhanalyze.rhgeometry
 from rhanalyze.rhtools import read_farray, read_string
+from rhanalyze import rhh5
 
 
 class backgrflags:
@@ -25,6 +26,107 @@ class opacity:
 
         self.read_BRS()
         self.read_ASRS()
+
+    # 'xdr', or 'hdf5' for an object made by from_hdf5, whose read() takes the records from diagnostics.h5
+    format = 'xdr'
+
+    @classmethod
+    def from_hdf5(cls, inputs, geometry, atmos, spectrum, rhdir, state_file=None, diagnostics_file=None):
+        """The opacity of a run of the HDF5 files, read lazily by read(): state_file and diagnostics_file are
+        the paths of state.h5 (J) and diagnostics.h5 (the records of the background and of the active
+        transitions), or None when the run has none. Nothing is read here but the flags of the background
+        wavelengths (backgrflags), when diagnostics.h5 has them: bg_recno, bg_bytes, bg_etaexp, bg_layout
+        and as_recno are XDR only (the HDF5 files hold the records by wavelength and ray, in physical
+        values)."""
+        self = cls.__new__(cls)
+        self.format   = 'hdf5'
+        self.rhdir    = rhdir
+        self.inputs   = inputs
+        self.geometry = geometry
+        self.atmos    = atmos
+        self.spectrum = spectrum
+        self.state_file       = state_file
+        self.diagnostics_file = diagnostics_file
+
+        if diagnostics_file is not None and os.path.isfile(diagnostics_file):
+            with rhh5.open_h5(diagnostics_file) as f:
+                if "background" in f and "hasline" in f["background"]:
+                    self.backgrflags = backgrflags(rhh5.ints(f["background/hasline"]),
+                                                   rhh5.ints(f["background/ispolarized"]))
+                    # (what the layout record of brs.out says of the run)
+                    self.bg_nrays  = geometry.Nrays
+                    self.bg_moving = bool(atmos.moving)
+                    self.bg_stokes = bool(atmos.stokes)
+                    self.bg_magneto_optical = bool(inputs.magneto_optical)
+        return self
+
+    def _read_hdf5(self, waveno, rayno):
+        """read() of an opacity from the HDF5 files: one slice of each dataset, by hyperslab, flat in the
+        order of the records of the XDR files and (2-D, 3-D) shaped in space like the other arrays
+        ([Nx, Nz], ...), which the XDR path does not do (its reshape is discarded; the arrays stay flat)."""
+        diag = self.diagnostics_file
+        if diag is None or not os.path.isfile(diag):
+            raise FileNotFoundError("diagnostics.h5 not found in {0}: the opacity records need a run with "
+                                    "output.background (and output.opacity for the active "
+                                    "transitions, output.j for J)".format(self.rhdir))
+
+        if waveno >= self.spectrum.Nspect:
+            print("waveno {0} >= "
+                  "spectrum.Nspect = {1}".format(waveno, self.spectrum.Nspect))
+            waveno = 0
+
+        if rayno >= self.geometry.Nrays:
+            print("rayno {0} >= "
+                  "geometry.Nrays = {1}".format(rayno, self.geometry.Nrays))
+            rayno = 0
+
+        self.waveno = waveno
+        self.rayno  = rayno
+
+        shape = rhh5.space_shape(self.geometry)
+
+        def space(a):
+            """A record (file order: z outermost) in the order of rhanalyze, [Nx, Nz]"""
+            return np.asarray(a, dtype=np.float64).reshape(shape[::-1]).T
+
+        with rhh5.open_h5(diag) as f:
+            if "background" not in f:
+                raise FileNotFoundError("{0}: no background records (run with output.background)".format(diag))
+
+            # --- Active set: the record of the wavelength (and ray) of the table, -1 for none ---
+
+            if "opacity" not in f:
+                raise FileNotFoundError("{0}: no opacity records of the active transitions (group opacity): "
+                                        "run with output.opacity".format(diag))
+            op = f["opacity"]
+            record = op["record"]
+            index = (waveno, rayno) if record.ndim == 2 else (waveno,)
+            rec = int(record[index])
+            if rec != -1:
+                self.chi_as = space(op["chi"][rec])
+                self.eta_as = space(op["eta"][rec])
+            else:
+                self.chi_as = np.zeros(shape, dtype='float')
+                self.eta_as = np.zeros(shape, dtype='float')
+
+            # --- Background: [lambda, ray, to_obs, space] when it depends on the direction; the XDR
+            #     path reads the record of the upward ray (to_obs = 1) ---
+
+            bg = f["background"]
+            angle = bg["chi_c"].ndim == len(shape) + 3
+            index = (waveno, rayno, 1) if angle else (waveno,)
+            self.chi_c = space(bg["chi_c"][index])
+            self.eta_c = space(bg["eta_c"][index])
+            self.scatt = space(bg["sca_c"][index])
+
+        # --- J of state.h5 ---
+
+        if self.state_file is None or not os.path.isfile(self.state_file):
+            raise FileNotFoundError("state.h5 not found in {0}: J is read from it (output.j)".format(self.rhdir))
+        with rhh5.open_h5(self.state_file) as f:
+            if "radiation" not in f or "J" not in f["radiation"]:
+                raise FileNotFoundError("{0}: no radiation/J: run with output.j".format(self.state_file))
+            self.J = space(f["radiation/J"][waveno])
 
     def read_BRS(self):
 
@@ -133,6 +235,9 @@ class opacity:
         up.done()
                     
     def read(self, waveno, rayno):
+
+        if self.format == 'hdf5':
+            return self._read_hdf5(waveno, rayno)
 
         SIZE_OF_DOUBLE = 8
         # background.dat may be float (4) or double (8), see read_BRS

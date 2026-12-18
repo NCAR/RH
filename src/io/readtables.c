@@ -179,6 +179,8 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 	const int  Nelem         = sizeof(atomweight) / sizeof(struct AtomWeight);
 	int        n, pti;
 	bool_t     result = TRUE;
+	long       size;
+	char       why[MAX_MESSAGE_LENGTH];
 	FILE      *fp_pf;
 	XDR        xdrs;
 
@@ -192,6 +194,16 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 	}
 	xdrstdio_create(&xdrs, fp_pf, XDR_DECODE);
 
+	/* --- The counts size the arrays before the data are read, so a
+		   count that needs more bytes than the file has is a truncated or
+		   corrupt file: refused before anything is allocated (B-81). The
+		   size of the file bounds them; it is 0 for a stream that cannot
+		   be sized, which then fails at the first count -- ------------- */
+
+	size = (fseek(fp_pf, 0L, SEEK_END) == 0) ? ftell(fp_pf) : 0;
+	rewind(fp_pf);
+	why[0] = '\0';
+
 	table->Nelem  = Nelem;
 	table->Npf    = 0;
 	table->Tpf    = NULL;
@@ -200,15 +212,39 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 	table->ionpot = (double **) callocOrAbort(Nelem, sizeof(double *));
 
 	result &= xdr_int(&xdrs, &table->Npf);
-	if (!result) goto bad;
+	if (!result) {
+		snprintf(why, sizeof(why), "the file ends before the number of temperatures");
+		goto bad;
+	}
+	if (table->Npf < 2 || (long long) table->Npf * (long long) sizeof(double) > (long long) size) {
+		snprintf(why, sizeof(why), "the number of temperatures, %d, is below 2 or needs more than the %ld bytes of the file",
+				 table->Npf, size);
+		table->Npf = 0;
+		goto bad;
+	}
 	table->Tpf = (double *) mallocOrAbort(table->Npf * sizeof(double));
 	result &= xdr_vector(&xdrs, (char *) table->Tpf, table->Npf, sizeof(double), (xdrproc_t) rh_xdr_double);
-	if (!result) goto bad;
+	if (!result) {
+		snprintf(why, sizeof(why), "the file ends within the %d temperatures", table->Npf);
+		goto bad;
+	}
 
 	for (n = 0; n < Nelem; n++) {
 		result &= xdr_int(&xdrs, &pti);
 		result &= xdr_int(&xdrs, &table->Nstage[n]);
-		if (!result) goto bad;
+		if (!result) {
+			snprintf(why, sizeof(why), "the file ends before the table of element %d of %d", n + 1, Nelem);
+			goto bad;
+		}
+		if (table->Nstage[n] < 1 ||
+			(long long) table->Nstage[n] * ((long long) table->Npf + 1) * (long long) sizeof(double) >
+				(long long) size - (long long) xdr_getpos(&xdrs)) {
+			snprintf(why, sizeof(why),
+					 "element %d of %d has %d stages, which is below 1 or needs more data than the %ld bytes of the file hold",
+					 n + 1, Nelem, table->Nstage[n], size);
+			table->Nstage[n] = 0;
+			goto bad;
+		}
 		table->pf[n]     = matrix_double(rh, table->Nstage[n], table->Npf);
 		table->ionpot[n] = (double *) mallocOrAbort(table->Nstage[n] * sizeof(double));
 
@@ -216,7 +252,10 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 		result &= xdr_vector(&xdrs, (char *) table->ionpot[n], table->Nstage[n], sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
-		if (!result) goto bad;
+		if (!result) {
+			snprintf(why, sizeof(why), "the file ends within the table of element %d of %d", n + 1, Nelem);
+			goto bad;
+		}
 	}
 	xdr_destroy(&xdrs);
 	fclose(fp_pf);
@@ -239,7 +278,8 @@ bad:
 	table->Nstage = NULL;
 	table->Tpf    = NULL;
 	table->Npf = table->Nelem = 0;
-	return Fail(rh, RH_E_DATA, routineName, "Unable to read partition function data from %s", filename);
+	return Fail(rh, RH_E_DATA, routineName, "Unable to read partition function data from %s: %s", filename,
+				why[0] != '\0' ? why : "not a table");
 }
 /* ------- end ---------------------------- readPartitionTable.c ---- */
 
@@ -504,19 +544,24 @@ static rh_status failedTable(RHState *rh, int status, const char *message)
 	return (status < 0) ? Fail(rh, RH_E_DATA, "rhReadData", "%s", message) : RH_OK;
 }
 
-rh_status rhReadData(RHState *rh)
+rh_status rhReadTables(RHState *rh)
 {
 	/* --- Every physics table the configuration names, read before the
 		   model is built into rh->tables; the tables of an earlier read
 		   are freed first. A table that cannot be opened is recorded as
-		   absent: the core fails where it first needs it. The model
-		   files (modelfiles.h) are read last -- ------------------- */
+		   absent: the core fails where it first needs it. The tables
+		   are shared by reference count (Q-85 a4): tables that another
+		   state or model uses are not read again over its head --- */
 
-	const InputData *in = &rh->model.input;
-	RHTables        *t  = &rh->tables;
+	const InputData *in = &rh->options->input;
+	RHTables        *t  = rh->tables;
 	char             msg[MAX_MESSAGE_LENGTH];
 	int              n;
 
+	if (t->refs > 1 + (rh->model != NULL && rh->model->tables == t))
+		return Fail(rh, RH_E_STATE, "rhReadTables",
+					"The tables are shared with another state or model and are not read again: they are read once,"
+					" by the state that made them");
 	freeTablesData(rh);
 
 	RH_TRY(readPartitionTable(rh, in->pfData, &t->pf));
@@ -534,21 +579,27 @@ rh_status rhReadData(RHState *rh)
 	/* --- Which paths a TOML run made from data.dir, for the message of
 		   a table that is not there -- ---------------------------- */
 
-	if (rh->options.toml) {
-		const Keyword *kw0 = rh->options.keyword;
+	if (rh->options->toml) {
+		const Keyword *kw0 = rh->options->keyword;
 
-		t->pf.file.derived        = rh->options.synthesised[optionsFind(rh, "KURUCZ_PF_DATA") - kw0];
-		t->hminus_bf.file.derived = rh->options.synthesised[optionsFind(rh, "HMINUS_BF_DATA") - kw0];
-		t->gaunt_ff.file.derived  = rh->options.synthesised[optionsFind(rh, "GAUNT_FF_DATA") - kw0];
-		for (n = 0; n < 3; n++) t->barklem[n].file.derived = !rh->options.data.barklemInFile[n];
+		t->pf.file.derived        = rh->options->synthesised[optionsFind(rh, "KURUCZ_PF_DATA") - kw0];
+		t->hminus_bf.file.derived = rh->options->synthesised[optionsFind(rh, "HMINUS_BF_DATA") - kw0];
+		t->gaunt_ff.file.derived  = rh->options->synthesised[optionsFind(rh, "GAUNT_FF_DATA") - kw0];
+		for (n = 0; n < 3; n++) t->barklem[n].file.derived = !rh->options->data.barklemInFile[n];
 	}
+	t->read = TRUE;
+	return RH_OK;
+}
 
-	/* --- The other files of the model (modelfiles.h) -- ----------- */
+rh_status rhReadData(RHState *rh)
+{
+	/* --- Everything the program reads before the model is built: the
+		   tables (rhReadTables), the other files of the model (modelfiles.h,
+		   rhReadModelFiles), then the atoms, the molecules and the
+		   NON_ICE file (species.h, rhReadSpecies) -- ------------------- */
 
+	RH_TRY(rhReadTables(rh));
 	RH_TRY(rhReadModelFiles(rh));
-
-	/* --- The atoms, the molecules and the NON_ICE file (species.h) -- */
-
 	return rhReadSpecies(rh);
 }
 /* ------- end ---------------------------- rhReadData.c ----------- */

@@ -23,8 +23,8 @@
 
 static rh_status rescaleColumnMass_1D(RHState *rh)
 {
-	rh->solver.geometry->grid->scale = COLUMN_MASS;
-	return convertScales(rh, rh->solver.geometry);
+	rh->solver->geometry->grid->scale = COLUMN_MASS;
+	return convertScales(rh, rh->solver->geometry);
 }
 
 /* --- The depth scale of a hydrostatic main run, for the ray state of that
@@ -34,8 +34,8 @@ static rh_status rescaleColumnMass_1D(RHState *rh)
 
 static rh_status adoptDepthScale_1D(RHState *to, const RHState *from)
 {
-	const Grid *gfrom = from->atmos.grid;
-	Grid       *gto   = to->atmos.grid;
+	const Grid *gfrom = from->atmos->grid;
+	Grid       *gto   = to->atmos->grid;
 
 	if (gfrom->Ndep != gto->Ndep || gfrom->cmass == NULL || gto->cmass == NULL)
 		return Fail(to, RH_E_STATE, "adoptDepthScale",
@@ -66,6 +66,12 @@ static int rayHeader_1D(const RayOptions *ray, double value[2])
 	return 1;
 }
 
+static int velocities_1D(RHState *rh, const double *v[3])
+{
+	v[0] = rh->atmos->grid->vel;
+	return 1;
+}
+
 const GeometryProgram geometryProgram1D = {.name                = "1-D plane-parallel",
 										   .topology            = ONE_D_PLANE,
 										   .ops                 = &geometryOps1D,
@@ -82,6 +88,7 @@ const GeometryProgram geometryProgram1D = {.name                = "1-D plane-par
 										   .adopt_depth_scale   = adoptDepthScale_1D,
 										   .free_geometry       = freeGeometry_1D,
 										   .free_grid           = freeGrid_1D,
+										   .velocities          = velocities_1D,
 										   .ray_reads_boundary  = TRUE,
 										   .ray_columns         = rayColumns_1D,
 										   .ray_file_name       = rayFileName_1D,

@@ -55,7 +55,7 @@ typedef struct {
 
 /* --- The angle set of a model (Q-68): the options it was made from
 	   and the rays it gives. Made once by initRays of each geometry,
-	   rh->model.rays; a geometry points to them (geometry->rays) -- - */
+	   rh->model->rays; a geometry points to them (geometry->rays) -- - */
 
 typedef struct {
 	AngleSet angleSet;
@@ -73,7 +73,7 @@ typedef struct {
 	char    ID[ATMOS_ID_WIDTH];
 	bool_t  moving, H_LTE, Stokes;
 	int     Ndim, *N, Nspace, NHydr;
-	double *T, *ne, *vturb, gravity, *nHtot, **nH, *B, *gamma_B, *chi_B, B_char;
+	double *T, *ne, *vturb, gravity, *nHtot, **nH, *B, *gamma_B, *chi_B;
 
 	/* --- The grid of the atmosphere (velocities, boundary radiation,
 		   the depth scales of 1-D): the type is the geometry's, Grid
@@ -87,13 +87,23 @@ typedef struct {
 		   again for a later one --                       -------------- */
 
 	int generation;
+
+	/* --- SHA-256 of the atmosphere as it was read (Q-98: the ID, the
+		   sizes and T, ne, vturb, nHtot and nH, before any solve for ne
+		   or hydrostatic update), made by atmosGridFlags; part of the
+		   key of the scratch files -- ----------------------------- */
+
+	unsigned char asread_sha256[32];
 } RHAtmos;
 
 /* --- Associated function prototypes --               -------------- */
 
 void                   freeAtmos(RHState *rh);
+void                   rhGridSha256(RHState *rh, unsigned char d[32]);       /* the wavelength grid, in the core (Q-112) */
+void                   rhAtmosFieldDigest(RHState *rh, unsigned char d[32]); /* velocities and magnetic field */
 RH_NODISCARD rh_status readAbundance(RHState *rh);
 RH_NODISCARD rh_status atmosGridFlags(RHState *rh);
+RH_NODISCARD rh_status atmosCheckFlags(RHState *rh, const char *ID, bool_t moving, bool_t polarized);
 RH_NODISCARD rh_status atmosArraysCurrent(RHState *rh);
 RH_NODISCARD rh_status writeAtmos(RHState *rh);
 void                   Solve_ne(RHState *rh, double *ne, bool_t fromscratch);
@@ -114,7 +124,16 @@ RH_NODISCARD rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lam
 flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 				  double *chi, double *eta, double *scatt, double *chip);
 
-RH_NODISCARD rh_status molecularPrepare(RHState *rh);
+/* --- Flag-only entry points (Q-98): the flags the corresponding
+	   opacity routine would return at this wavelength, without any
+	   profile work. They share the window tests with the routines
+	   (hasline and ispolarized depend on the wavelength only). -- ---- */
+
+flags                  rlk_flags(RHState *rh, double lambda);
+flags                  passive_bb_flags(RHState *rh, double lambda);
+RH_NODISCARD rh_status MolecularFlags(RHState *rh, double lambda, flags *result);
+
+RH_NODISCARD rh_status molecularZeeman(RHState *rh);
 
 RH_NODISCARD rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, int mu,
 										bool_t to_obs, double *chi, double *eta, double *chip,

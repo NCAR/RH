@@ -83,17 +83,41 @@ static void check_errors(void)
 		  "getLambda with qcore = 0: not RH_E_DATA");
 	ClearError(rh);
 
-	snprintf(rh->model.input.wavetable_input, sizeof(rh->model.input.wavetable_input), "%s",
+	snprintf(rh->options->input.wavetable_input, sizeof(rh->options->input.wavetable_input), "%s",
 			 "/nonexistent/wavetable");
 	/* --- The program reads the table (Q-74): one that cannot be
 		   opened is absent, and SortLambda fails where it needs it -- */
 
-	CHECK(rhReadModelFiles(rh) == RH_OK && !rh->model.files.wave.file.present &&
-			  rh->model.files.wave.file.err != 0,
+	CHECK(rhReadModelFiles(rh) == RH_OK && !rh->model->files.wave.file.present &&
+			  rh->model->files.wave.file.err != 0,
 		  "missing wavelength table: not recorded as absent");
 	CHECK(SortLambda(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA,
 		  "SortLambda, missing wavelength table: not RH_E_DATA");
 	ClearError(rh);
+
+	/* --- No wavelength at all: no atoms or molecules, no table, no
+		   reference wavelength (2-D and 3-D allow LAMBDA_REF = 0). The
+		   list used to be taken for one wavelength, at 0, which Planck
+		   divided by (B-93) -- -------------------------------------- */
+
+	{
+		int    Natom = rh->model->Natom, Nmolecule = rh->model->Nmolecule;
+		double lambda_ref = rh->model->lambda_ref;
+
+		rh->options->input.wavetable_input[0] = '\0';
+		CHECK(rhReadModelFiles(rh) == RH_OK && rh->model->files.wave.N == 0, "empty wavelength table name: not read as no table");
+		rh->model->Natom      = 0;
+		rh->model->Nmolecule  = 0;
+		rh->model->lambda_ref = 0.0;
+		CHECK(SortLambda(rh) == RH_E_INPUT && Failed(rh) && rh->error.code == RH_E_INPUT &&
+				  !strcmp(rh->error.routine, "SortLambda") && strstr(rh->error.message, "There is no wavelength to compute") != NULL,
+			  "SortLambda, no wavelength: status %d, message \"%s\"", (int) rh->error.code,
+			  rh->error.message ? rh->error.message : "");
+		ClearError(rh);
+		rh->model->Natom      = Natom;
+		rh->model->Nmolecule  = Nmolecule;
+		rh->model->lambda_ref = lambda_ref;
+	}
 
 	/* --- Three wavelengths announced, one written --  ------------ */
 
@@ -105,9 +129,9 @@ static void check_errors(void)
 	CHECK(xdr_int(&xdrs, &Nwave) && xdr_double(&xdrs, &lambda), "cannot write %s", path);
 	xdr_destroy(&xdrs);
 	fclose(fp);
-	snprintf(rh->model.input.wavetable_input, sizeof(rh->model.input.wavetable_input), "%s", path);
+	snprintf(rh->options->input.wavetable_input, sizeof(rh->options->input.wavetable_input), "%s", path);
 	CHECK(rhReadModelFiles(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA &&
-			  !rh->model.files.wave.file.present,
+			  !rh->model->files.wave.file.present,
 		  "truncated wavelength table: not RH_E_DATA at read time");
 	ClearError(rh);
 
@@ -125,7 +149,7 @@ static void check_errors(void)
 	xdr_destroy(&xdrs);
 	fclose(fp);
 	CHECK(rhReadModelFiles(rh) == RH_E_DATA && Failed(rh) && rh->error.code == RH_E_DATA &&
-			  !rh->model.files.wave.file.present,
+			  !rh->model->files.wave.file.present,
 		  "negative count in the wavelength table: not RH_E_DATA at read time");
 	ClearError(rh);
 	remove(path);
@@ -141,9 +165,9 @@ int main(void)
 
 	rh->commandline.logfile = stderr;
 	rh->commandline.quiet   = TRUE;
-	rh->atmos.moving        = FALSE;
-	rh->atmos.Stokes        = FALSE;
-	rh->model.vmicro_char   = 3.0E3; /* q_to_lambda = 1e-5 lambda0: 3 nm at 500 */
+	rh->atmos->moving       = FALSE;
+	rh->atmos->Stokes       = FALSE;
+	rh->model->vmicro_char  = 3.0E3; /* q_to_lambda = 1e-5 lambda0: 3 nm at 500 */
 
 	for (kr = 0; kr < NLINE; kr++) {
 		initLine(&lines[kr], lambda0[kr], kr + 1, 0);
@@ -176,9 +200,9 @@ int main(void)
 	atoms[1].Nline  = 1;
 	atoms[1].line   = &passive;
 
-	rh->model.Natom     = 2;
-	rh->model.atoms     = atoms;
-	rh->model.Nmolecule = 0;
+	rh->model->Natom     = 2;
+	rh->model->atoms     = atoms;
+	rh->model->Nmolecule = 0;
 
 	CHECK(asymmetricBlends(rh, extra, 2, &Nchanged) == RH_OK, "asymmetricBlends failed");
 	CHECK(Nchanged == 4, "%d lines made asymmetric, want 4", Nchanged);

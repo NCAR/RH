@@ -21,15 +21,20 @@
 		  readInput (and the file is closed).
 	   --                                              -------------- */
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/wait.h>
 
 #include "rh.h"
 #include "atom.h"
 #include "atmos.h"
 #include "inputs.h"
 #include "options.h"
+#include "readkeywords.h"
 #include "error.h"
 #include "check.h"
 #include "state.h"
@@ -137,8 +142,8 @@ static void testReadValues(void)
 	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, "NRAYS\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	expectError(readInput(rh), RH_E_INPUT, "readValues", "readInput, a line without a value");
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	expectError(readInputKeywords(rh), RH_E_INPUT, "readValues", "readInput, a line without a value");
 	remove(path);
 
 	/* --- A required keyword not set --                -------------- */
@@ -153,8 +158,22 @@ static void testReadValues(void)
 	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, REQUIRED "SOLVER = FOO\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	expectError(readInput(rh), RH_E_INPUT, "setsolver", "readInput, SOLVER = FOO");
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	expectError(readInputKeywords(rh), RH_E_INPUT, "setsolver", "readInput, SOLVER = FOO");
+	remove(path);
+
+	/* --- A LAMBDA_REF that is NaN passed the test for a value that is
+		   not positive, and a model with no other wavelength then had
+		   one at 0 (B-93) --                           -------------- */
+
+	strcpy(path, "test_config_XXXXXX");
+	if ((fp = tempFile(path, REQUIRED "LAMBDA_REF = nan\n")) == NULL) return;
+	fclose(fp);
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	CHECK(readInputKeywords(rh) == RH_E_INPUT && rh->error.message != NULL && strstr(rh->error.message, "LAMBDA_REF") != NULL,
+		  "readInput, LAMBDA_REF = nan: status or message wrong (\"%s\")",
+		  rh->error.message ? rh->error.message : "");
+	expectError(RH_E_INPUT, RH_E_INPUT, "readInput", "readInput, LAMBDA_REF = nan");
 	remove(path);
 
 	/* --- A commented-out line is not read --          -------------- */
@@ -162,11 +181,11 @@ static void testReadValues(void)
 	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n# SOLVER = FOO\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	CHECK_OK(readInput(rh));
-	CHECK(rh->model.rays.Nrays == 3 && rh->model.input.solver == SOLVER_ANDERSON,
-		  "readInput: NRAYS = %d, SOLVER = %d", rh->model.rays.Nrays,
-		  (int) rh->model.input.solver);
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	CHECK_OK(readInputKeywords(rh));
+	CHECK(rh->model->rays.Nrays == 3 && rh->options->input.solver == SOLVER_ANDERSON,
+		  "readInput: NRAYS = %d, SOLVER = %d", rh->model->rays.Nrays,
+		  (int) rh->options->input.solver);
 	remove(path);
 
 	/* --- optionsSet: an unknown keyword is a warning, a value that does
@@ -189,21 +208,21 @@ static void testReadInput(void)
 	char  path[] = "test_config_XXXXXX", path2[] = "test_config_XXXXXX";
 	FILE *fp;
 
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s",
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s",
 			 "/nonexistent/keyword.input");
-	expectError(readInput(rh), RH_E_DATA, "readInput", "readInput, missing keyword file");
+	expectError(readInputKeywords(rh), RH_E_DATA, "readInput", "readInput, missing keyword file");
 
 	if ((fp = tempFile(path, REQUIRED "S_INTERPOLATION = S_PARABOLIC\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	expectError(readInput(rh), RH_E_INPUT, "set_S_Interpolation",
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	expectError(readInputKeywords(rh), RH_E_INPUT, "set_S_Interpolation",
 				"readInput, S_INTERPOLATION = S_PARABOLIC");
 	remove(path);
 
 	if ((fp = tempFile(path2, REQUIRED "NG_ORDER = -1\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path2);
-	CHECK(readInput(rh) == RH_E_INPUT && rh->error.message &&
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path2);
+	CHECK(readInputKeywords(rh) == RH_E_INPUT && rh->error.message &&
 			  strstr(rh->error.message, "NG_ORDER") != NULL,
 		  "readInput, NG_ORDER = -1: %s", rh->error.message ? rh->error.message : "no error");
 	expectError(RH_E_INPUT, RH_E_INPUT, "readInput", "readInput, NG_ORDER = -1");
@@ -223,17 +242,17 @@ static void testLists(void)
 	snprintf(text, sizeof(text), "%sATOMS_FILE = %s\nITER_LIMIT = 1.0E-3\n", REQUIRED, list);
 	if ((fp = tempFile(kw, text)) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", kw);
-	CHECK_OK(readInput(rh));
-	CHECK(rh->options.atoms.count == 1 && !strcmp(rh->options.atoms.entry[0].file, "H.atom") &&
-			  !rh->options.atoms.entry[0].active && rh->options.molecules.count == 0,
-		  "readInput: atoms.input not in the options (%d atoms)", rh->options.atoms.count);
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", kw);
+	CHECK_OK(readInputKeywords(rh));
+	CHECK(rh->options->atoms.count == 1 && !strcmp(rh->options->atoms.entry[0].file, "H.atom") &&
+			  !rh->options->atoms.entry[0].active && rh->options->molecules.count == 0,
+		  "readInput: atoms.input not in the options (%d atoms)", rh->options->atoms.count);
 	rh->commandline.showkeywords = TRUE;
-	CHECK_OK(readInput(rh));
+	CHECK_OK(readInputKeywords(rh));
 	rh->commandline.showkeywords = FALSE;
-	CHECK(rh->options.atoms.count == 0 && rh->options.atoms.entry == NULL,
+	CHECK(rh->options->atoms.count == 0 && rh->options->atoms.entry == NULL,
 		  "--show-keywords read the list files");
-	optionsFree(rh);
+	optionsFree(rh->options);
 	remove(list);
 	remove(kw);
 	ClearError(rh);
@@ -247,9 +266,196 @@ static const Keyword *findKeyword(const char *name)
 {
 	int n;
 
-	for (n = 0; n < rh->options.Nkeyword; n++)
-		if (!strcmp(rh->options.keyword[n].keyword, name)) return &rh->options.keyword[n];
+	for (n = 0; n < rh->options->Nkeyword; n++)
+		if (!strcmp(rh->options->keyword[n].keyword, name)) return &rh->options->keyword[n];
 	return NULL;
+}
+
+/* --- optionsCopy (Q-85): a source that owns everything a copy must
+	   copy; the copy is deep (every pointer differs, the contents are
+	   equal), patching it leaves the source alone, and freeing both is clean (ASan) -- */
+
+static void fillSpecies(SpeciesList *l, const char *base, int Nentry)
+{
+	int n;
+
+	l->count = Nentry;
+	l->entry = (SpeciesEntry *) calloc((size_t) Nentry, sizeof(SpeciesEntry));
+	for (n = 0; n < Nentry; n++) {
+		char          buf[64];
+		SpeciesEntry *e = &l->entry[n];
+
+		snprintf(buf, sizeof(buf), "%s%d.atom", base, n);
+		e->file = strdup(buf);
+		snprintf(buf, sizeof(buf), "%s%d.pops", base, n);
+		e->populations_file = strdup(buf);
+		snprintf(buf, sizeof(buf), "%s%d.rates", base, n);
+		e->radrate_file = strdup(buf);
+		e->active       = (n == 0);
+		e->initial      = OLD_POPULATIONS;
+	}
+}
+
+static int *makeIndices(int N, int first)
+{
+	int *w = (int *) malloc((size_t) N * sizeof(int)), n;
+
+	for (n = 0; n < N; n++) w[n] = first + n;
+	return w;
+}
+
+static void freeSource(Options *src)
+{
+	optionsFree(src);
+	free(src);
+}
+
+static bool_t sameText(const char *a, const char *b)
+{
+	return a != NULL && b != NULL && a != b && !strcmp(a, b);
+}
+
+static bool_t sameSpecies(const SpeciesList *c, const SpeciesList *s)
+{
+	int n;
+
+	if (c->count != s->count || c->entry == s->entry) return FALSE;
+	for (n = 0; n < s->count; n++) {
+		const SpeciesEntry *ce = &c->entry[n], *se = &s->entry[n];
+
+		if (!sameText(ce->file, se->file) || !sameText(ce->populations_file, se->populations_file) ||
+			!sameText(ce->radrate_file, se->radrate_file) || ce->active != se->active || ce->initial != se->initial)
+			return FALSE;
+	}
+	return TRUE;
+}
+
+static bool_t sameRays(const Options *c, const Options *s)
+{
+	int n;
+
+	if (c->ray.wave_index == s->ray.wave_index || c->ray.Nspect != s->ray.Nspect ||
+		memcmp(c->ray.wave_index, s->ray.wave_index, (size_t) s->ray.Nspect * sizeof(int)))
+		return FALSE;
+	if (c->outputRays.count != s->outputRays.count || c->outputRays.entry == s->outputRays.entry) return FALSE;
+	for (n = 0; n < s->outputRays.count; n++) {
+		const RayOptions *cr = &c->outputRays.entry[n], *sr = &s->outputRays.entry[n];
+
+		if (cr->wave_index == sr->wave_index || cr->Nspect != sr->Nspect ||
+			memcmp(cr->wave_index, sr->wave_index, (size_t) sr->Nspect * sizeof(int)))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+static bool_t sameKurucz(const Options *c, const Options *s)
+{
+	int n;
+
+	if (c->kurucz.count != s->kurucz.count || c->kurucz.file == s->kurucz.file || c->kurucz.line == s->kurucz.line)
+		return FALSE;
+	for (n = 0; n < s->kurucz.count; n++)
+		if (!sameText(c->kurucz.file[n], s->kurucz.file[n]) || !sameText(c->kurucz.line[n], s->kurucz.line[n])) return FALSE;
+	return TRUE;
+}
+
+static void testOptionsCopy(void)
+{
+	Options *src  = (Options *) calloc(1, sizeof(Options));
+	Options *copy = (Options *) calloc(1, sizeof(Options));
+	int      n;
+
+	*src = *rh->options;                        /* the table and the finished options as readInput left them */
+	memset(&src->atoms, 0, sizeof(src->atoms)); /* the lists are the source's own, not rh's */
+	memset(&src->molecules, 0, sizeof(src->molecules));
+	memset(&src->kurucz, 0, sizeof(src->kurucz));
+	memset(&src->outputRays, 0, sizeof(src->outputRays));
+	src->ray.wave_index = NULL;
+	fillSpecies(&src->atoms, "A", 2);
+	fillSpecies(&src->molecules, "M", 2);
+	src->kurucz.named     = TRUE;
+	src->kurucz.count     = 2;
+	src->kurucz.file      = (char **) calloc(2, sizeof(char *));
+	src->kurucz.line      = (char **) calloc(2, sizeof(char *));
+	src->kurucz.file[0]   = strdup("lines1.kur");
+	src->kurucz.file[1]   = strdup("lines2.kur");
+	src->kurucz.line[0]   = strdup(" lines1.kur  ! first\n");
+	src->kurucz.line[1]   = strdup(" lines2.kur  ! second\n");
+	src->ray.Nspect       = 3;
+	src->ray.wave_index   = makeIndices(3, 5);
+	src->outputRays.count = 2;
+	src->outputRays.entry = (RayOptions *) calloc(2, sizeof(RayOptions));
+	for (n = 0; n < 2; n++) {
+		src->outputRays.entry[n].Nspect     = 2 + n;
+		src->outputRays.entry[n].wave_index = makeIndices(2 + n, 10 * n);
+		src->outputRays.entry[n].muz        = 0.5 + 0.25 * n;
+	}
+	CHECK(src->finished, "the source of the optionsCopy test is not finished");
+
+	/* --- The deep copy -- ------------------------------------------- */
+
+	optionsCopy(copy, src);
+	CHECK(copy->finished && copy->Nkeyword == src->Nkeyword && copy->input.iterLimit == src->input.iterLimit &&
+			  copy->outputRays.entry[1].muz == src->outputRays.entry[1].muz,
+		  "optionsCopy: the values are not those of the source");
+	CHECK(sameSpecies(&copy->atoms, &src->atoms), "optionsCopy: the atoms are not a deep copy");
+	CHECK(sameSpecies(&copy->molecules, &src->molecules), "optionsCopy: the molecules are not a deep copy");
+	CHECK(sameKurucz(copy, src), "optionsCopy: the Kurucz list is not a deep copy");
+	CHECK(sameRays(copy, src), "optionsCopy: the rays are not a deep copy");
+
+	/* --- The table holds offsets: equal in the copy, and the target lies in each object -- */
+
+	for (n = 0; n < copy->Nkeyword; n++) {
+		const char *tc = (const char *) keywordTarget(copy, &copy->keyword[n]);
+		const char *ts = (const char *) keywordTarget(src, &src->keyword[n]);
+
+		CHECK(copy->keyword[n].offset == src->keyword[n].offset, "optionsCopy: the offset of %s differs",
+			  copy->keyword[n].keyword);
+		CHECK(tc >= (const char *) copy && tc < (const char *) (copy + 1) && ts >= (const char *) src &&
+				  ts < (const char *) (src + 1),
+			  "optionsCopy: the target of %s is not inside its object", copy->keyword[n].keyword);
+	}
+
+	/* --- Patching the copy leaves the source alone -- --------------- */
+
+	free(copy->atoms.entry[1].file);
+	copy->atoms.entry[1].file = strdup("patched.atom");
+	copy->ray.wave_index[1]   = 99;
+	free(copy->outputRays.entry[0].wave_index);
+	copy->outputRays.entry[0].wave_index = makeIndices(1, 77);
+	copy->outputRays.entry[0].Nspect     = 1;
+	free(copy->kurucz.file[1]);
+	copy->kurucz.file[1] = strdup("patched.kur");
+	copy->input.iterLimit += 1.0;
+	CHECK(!strcmp(src->atoms.entry[1].file, "A1.atom") &&
+			  src->ray.wave_index[1] == 6 && src->outputRays.entry[0].Nspect == 2 &&
+			  src->outputRays.entry[0].wave_index[0] == 0 && !strcmp(src->kurucz.file[1], "lines2.kur") &&
+			  src->input.iterLimit == rh->options->input.iterLimit,
+		  "optionsCopy: patching the copy changed the source");
+	optionsFree(copy);
+	free(copy);
+	copy = (Options *) calloc(1, sizeof(Options));
+
+	/* --- A copy into an object that holds a list: that is freed first (LeakSanitizer) -- */
+
+	optionsCopy(copy, src);
+	CHECK(sameSpecies(&copy->atoms, &src->atoms), "optionsCopy into a filled object: not a deep copy");
+
+	/* --- Freeing the copy, then the source, is clean (the san build's unit tests check it) -- */
+
+	optionsFree(copy);
+	free(copy);
+	freeSource(src);
+
+	/* --- The order of the calls on an Options object (Q-87 a): optionsApply and optionsApplyState
+		   on an unfinished one, and a second optionsFinish, are RH_E_STATE (they were RH_ASSERT) -- */
+
+	rh->options->finished = FALSE;
+	expectError(optionsApply(rh), RH_E_STATE, "optionsApply", "optionsApply on unfinished options");
+	expectError(optionsApplyState(rh), RH_E_STATE, "optionsApplyState", "optionsApplyState on unfinished options");
+	rh->options->finished = TRUE;
+	CHECK_OK(optionsApplyState(rh));
+	expectError(optionsFinish(rh), RH_E_STATE, "readInput", "a second optionsFinish");
 }
 
 static void testOptionsObject(void)
@@ -283,30 +489,41 @@ static void testOptionsObject(void)
 
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\nN_MAX_SCATTER = 7\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	CHECK_OK(readInput(rh));
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	CHECK_OK(readInputKeywords(rh));
 	CHECK(findKeyword("N_MAX_SCATTER")->set, "N_MAX_SCATTER not set by the first file");
-	CHECK_OK(readInput(rh));
+	CHECK_OK(readInputKeywords(rh));
 	CHECK(findKeyword("N_MAX_SCATTER")->set, "N_MAX_SCATTER not set by the second read of the same file");
 	remove(path);
 	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	CHECK_OK(readInput(rh));
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	CHECK_OK(readInputKeywords(rh));
 	CHECK(!findKeyword("N_MAX_SCATTER")->set && !strcmp(findKeyword("N_MAX_SCATTER")->value, "5"),
 		  "readInput: N_MAX_SCATTER of the first file is left in the second");
 	remove(path);
 
-	/* --- The pointers are into this rh --                 ---------- */
+	/* --- The targets are offsets into the options -- ---------------- */
 
 	k = findKeyword("ITER_LIMIT");
-	CHECK(k != NULL && k->pointer == &rh->model.input.iterLimit, "ITER_LIMIT does not point into rh");
+	CHECK(k != NULL && k->offset == offsetof(Options, input.iterLimit) &&
+			  keywordTarget(rh->options, k) == &rh->options->input.iterLimit,
+		  "ITER_LIMIT does not point into the options");
 	k = findKeyword("ATMOS_FILE");
-	CHECK(k != NULL && k->pointer == rh->model.input.atmos_input,
-		  "ATMOS_FILE does not point into rh");
+	CHECK(k != NULL && k->offset == offsetof(Options, input.atmos_input) &&
+			  keywordTarget(rh->options, k) == rh->options->input.atmos_input,
+		  "ATMOS_FILE does not point into the options");
+	k = findKeyword("N_THREADS");
+	CHECK(k != NULL && keywordTarget(rh->options, k) == &rh->options->input.Nthreads,
+		  "N_THREADS does not point into the options");
 	k = findKeyword("PRINT_CPU");
 	CHECK(k != NULL, "PRINT_CPU is not a keyword (it stays, as a no-op that warns, Q-79)");
+
+	/* --- optionsCopy is a deep copy that is valid where it lies (Q-85) --- */
+
+	testOptionsCopy();
+
 	ClearError(rh);
 }
 
@@ -324,7 +541,7 @@ static void testShowKeywords(void)
 
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n")) == NULL) return;
 	fclose(fp);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
 	if ((capture = tmpfile()) == NULL) {
 		CHECK(0, "no temporary file for stderr");
 		remove(path);
@@ -335,7 +552,7 @@ static void testShowKeywords(void)
 	dup2(fileno(capture), STDERR_FILENO);
 
 	rh->commandline.showkeywords = TRUE;
-	status                       = readInput(rh);
+	status                       = readInputKeywords(rh);
 	rh->commandline.showkeywords = FALSE;
 
 	fflush(stderr);
@@ -354,15 +571,16 @@ static void testShowKeywords(void)
 	ClearError(rh);
 }
 
-/* --- A state that no reader set up runs serially: RH_STATE_INIT has one
+/* --- A state that no reader set up runs serially: rhStateCreate gives one
 	   thread, not zero (Q-79 b: nspect % Nthreads in fillgamma.c and
 	   opacity.c divided by zero) -- ------------------------------------ */
 
 static void testFreshThreads(void)
 {
-	static RHState fresh = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
+	RHState *fresh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
 
-	CHECK(fresh.run.Nthreads == 1, "RH_STATE_INIT: Nthreads is %d", fresh.run.Nthreads);
+	CHECK(fresh->run.Nthreads == 1, "rhStateCreate: Nthreads is %d", fresh->run.Nthreads);
+	rhStateDestroy(fresh);
 	CHECK(rh->run.Nthreads >= 0, "the test state has a thread count");
 }
 
@@ -388,7 +606,7 @@ int main(void)
 	testOptionsObject();
 	testLists();
 	testShowKeywords();
-	optionsFree(rh);
+	optionsFree(rh->options);
 	remove(ZERO_LIST);
 
 	return check_summary("test_config");

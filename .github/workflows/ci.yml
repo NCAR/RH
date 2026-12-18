@@ -113,14 +113,22 @@ jobs:
           - { os: macos-26, cc: clang }       # Apple silicon
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7   # numpy for unit_quantities (Q-97)
+        with:
+          python-version: "3.12"
       - name: Dependencies (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libtirpc-dev ninja-build
+        run: |
+          sudo apt-get update && sudo apt-get install -y libtirpc-dev libhdf5-dev ninja-build
+          pip install numpy h5py netCDF4 h5netcdf xarray
       - name: Dependencies (macOS)
         if: runner.os == 'macOS'
-        run: brew install ninja
+        run: |
+          brew install ninja hdf5
+          echo "CMAKE_PREFIX_PATH=$(brew --prefix hdf5)" >> "$GITHUB_ENV"
+          pip install numpy h5py netCDF4 h5netcdf xarray
       - name: Configure
-        run: cmake -B build -G Ninja -DCMAKE_C_COMPILER=${{ matrix.cc }} -DRH_WARNINGS=ON -DRH_WERROR=ON
+        run: cmake -B build -G Ninja -DCMAKE_C_COMPILER=${{ matrix.cc }} -DRH_WARNINGS=ON -DRH_WERROR=ON -DRH_ALLOC_FAULTS=ON
       - name: Build
         run: cmake --build build 2>&1 | tee build.log
       - name: Warnings
@@ -210,26 +218,27 @@ jobs:
       - name: Dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update && sudo apt-get install -y libtirpc-dev ninja-build time
-          pip install numpy
+          sudo apt-get update && sudo apt-get install -y libtirpc-dev libhdf5-dev ninja-build time
+          pip install numpy h5py netCDF4 h5netcdf xarray
       - name: Dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install ninja
-          pip install numpy
+          brew install ninja hdf5
+          echo "CMAKE_PREFIX_PATH=$(brew --prefix hdf5)" >> "$GITHUB_ENV"
+          pip install numpy h5py netCDF4 h5netcdf xarray
       - name: Build base
         run: |
           cmake -S base -B base/build -G Ninja -DCMAKE_C_COMPILER=${{ matrix.cc }} -DRH_BUILD_TOOLS=OFF
           cmake --build base/build
       - name: Build
         run: |
-          cmake -B build -G Ninja -DCMAKE_C_COMPILER=${{ matrix.cc }}
+          cmake -B build -G Ninja -DCMAKE_C_COMPILER=${{ matrix.cc }} -DRH_ALLOC_FAULTS=ON
           cmake --build build
       - name: Build with sanitizers
         if: matrix.sanitize
         run: |
           cmake -B build-san -G Ninja -DCMAKE_C_COMPILER=${{ matrix.cc }} \
-                -DRH_SANITIZE=${{ matrix.sanitize }}
+                -DRH_SANITIZE=${{ matrix.sanitize }} -DRH_ALLOC_FAULTS=ON
           cmake --build build-san
       - name: Runner CPU and libc
         run: |
@@ -249,6 +258,12 @@ jobs:
       - name: Two solves with sanitizers
         if: matrix.sanitize
         run: ctest --test-dir build-san -R '^e2e_two_solves$' --output-on-failure
+      # The C API tests (label api) under AddressSanitizer with the leak check
+      # on, among them api_repeat: twenty cycles of create, solve and destroy
+      # (Q-130). Not run on the machine that wrote it: Actions are off on NCAR/RH
+      - name: API tests with sanitizers
+        if: matrix.sanitize
+        run: ctest --test-dir build-san -L api -j 2 --output-on-failure
       - name: Regression suite against the base commit
         id: regress
         run: |
@@ -305,7 +320,7 @@ jobs:
           python-version: "3.12"
       - name: Dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y libtirpc-dev ninja-build time
+          sudo apt-get update && sudo apt-get install -y libtirpc-dev libhdf5-dev ninja-build time
           pip install numpy
       - name: Build
         run: |

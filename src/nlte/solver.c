@@ -73,17 +73,17 @@
 static void addBlock(RHState *rh, const char *name, double *data, long N,
 					 enum BlockKind kind, void *owner)
 {
-	rh->solver.outer.blocks = (StateBlock *) reallocOrAbort(rh->solver.outer.blocks, (rh->solver.outer.Nblocks + 1) * sizeof(StateBlock));
-	snprintf(rh->solver.outer.blocks[rh->solver.outer.Nblocks].name, MAX_MESSAGE_LENGTH, "%s", name);
-	rh->solver.outer.blocks[rh->solver.outer.Nblocks].data    = data;
-	rh->solver.outer.blocks[rh->solver.outer.Nblocks].N       = N;
-	rh->solver.outer.blocks[rh->solver.outer.Nblocks].kind    = kind;
-	rh->solver.outer.blocks[rh->solver.outer.Nblocks].owner   = owner;
-	rh->solver.outer.blockStart                               = (long *) reallocOrAbort(rh->solver.outer.blockStart, (rh->solver.outer.Nblocks + 2) * sizeof(long));
-	rh->solver.outer.blockStart[0]                            = 0;
-	rh->solver.outer.blockStart[rh->solver.outer.Nblocks + 1] = rh->solver.outer.blockStart[rh->solver.outer.Nblocks] + N;
-	rh->solver.outer.Nblocks++;
-	rh->solver.outer.Nstate += N;
+	rh->solver->outer.blocks = (StateBlock *) reallocOrAbort(rh->solver->outer.blocks, (rh->solver->outer.Nblocks + 1) * sizeof(StateBlock));
+	snprintf(rh->solver->outer.blocks[rh->solver->outer.Nblocks].name, MAX_MESSAGE_LENGTH, "%s", name);
+	rh->solver->outer.blocks[rh->solver->outer.Nblocks].data    = data;
+	rh->solver->outer.blocks[rh->solver->outer.Nblocks].N       = N;
+	rh->solver->outer.blocks[rh->solver->outer.Nblocks].kind    = kind;
+	rh->solver->outer.blocks[rh->solver->outer.Nblocks].owner   = owner;
+	rh->solver->outer.blockStart                                = (long *) reallocOrAbort(rh->solver->outer.blockStart, (rh->solver->outer.Nblocks + 2) * sizeof(long));
+	rh->solver->outer.blockStart[0]                             = 0;
+	rh->solver->outer.blockStart[rh->solver->outer.Nblocks + 1] = rh->solver->outer.blockStart[rh->solver->outer.Nblocks] + N;
+	rh->solver->outer.Nblocks++;
+	rh->solver->outer.Nstate += N;
 }
 /* ------- end ---------------------------- addBlock.c -------------- */
 
@@ -102,25 +102,25 @@ long stateInit(RHState *rh)
 		   initSolution() (populations, rho) and the allocation of J,
 		   before the first G_eval. Returns the length of x -- ------- */
 
-	free(rh->solver.outer.blocks);
-	rh->solver.outer.blocks  = NULL;
-	rh->solver.outer.Nblocks = 0;
-	rh->solver.outer.Nstate  = 0;
+	free(rh->solver->outer.blocks);
+	rh->solver->outer.blocks  = NULL;
+	rh->solver->outer.Nblocks = 0;
+	rh->solver->outer.Nstate  = 0;
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 		sprintf(name, "populations %s", atom->ID);
-		addBlock(rh, name, atomState(rh, atom)->n[0], (long) atom->Nlevel * rh->atmos.Nspace,
+		addBlock(rh, name, atomState(rh, atom)->n[0], (long) atom->Nlevel * rh->atmos->Nspace,
 				 BLOCK_ATOM, atom);
 	}
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		molecule = rh->model.activemols[nact];
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		molecule = rh->model->activemols[nact];
 		sprintf(name, "populations %s", molecule->ID);
-		addBlock(rh, name, moleculeState(rh, molecule)->nv[0], (long) molecule->Nv * rh->atmos.Nspace,
+		addBlock(rh, name, moleculeState(rh, molecule)->nv[0], (long) molecule->Nv * rh->atmos->Nspace,
 				 BLOCK_MOLECULE, molecule);
 	}
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line = atom->line + kr;
 			if (line->PRD) {
@@ -129,16 +129,16 @@ long stateInit(RHState *rh)
 			}
 		}
 	}
-	addBlock(rh, "J", rh->solver.radiation.J[0], (long) rh->model.spectrum.Nspect * rh->atmos.Nspace, BLOCK_J,
+	addBlock(rh, "J", rh->solver->radiation.J[0], (long) rh->model->spectrum.Nspect * rh->atmos->Nspace, BLOCK_J,
 			 NULL);
-	if (rh->solver.radiation.J20 != NULL)
-		addBlock(rh, "J20", rh->solver.radiation.J20[0], (long) rh->model.spectrum.Nspect * rh->atmos.Nspace,
+	if (rh->solver->radiation.J20 != NULL)
+		addBlock(rh, "J20", rh->solver->radiation.J20[0], (long) rh->model->spectrum.Nspect * rh->atmos->Nspace,
 				 BLOCK_J20, NULL);
 
-	if (rh->model.input.solve_ne == ITERATION)
-		addBlock(rh, "ne", rh->atmos.ne, rh->atmos.Nspace, BLOCK_NE, NULL);
+	if (rh->options->input.solve_ne == ITERATION)
+		addBlock(rh, "ne", rh->atmos->ne, rh->atmos->Nspace, BLOCK_NE, NULL);
 
-	return rh->solver.outer.Nstate;
+	return rh->solver->outer.Nstate;
 }
 /* ------- end ---------------------------- stateInit.c ------------- */
 
@@ -148,17 +148,17 @@ long stateInit(RHState *rh)
 
 int stateNblocks(RHState *rh)
 {
-	return rh->solver.outer.Nblocks;
+	return rh->solver->outer.Nblocks;
 }
 
 const char *stateBlockName(RHState *rh, int n)
 {
-	return rh->solver.outer.blocks[n].name;
+	return rh->solver->outer.blocks[n].name;
 }
 
 long stateBlockSize(RHState *rh, int n)
 {
-	return rh->solver.outer.blocks[n].N;
+	return rh->solver->outer.blocks[n].N;
 }
 /* ------- end ---------------------------- stateBlocks.c ----------- */
 
@@ -168,9 +168,9 @@ void stateGather(RHState *rh, double *x)
 {
 	register int n;
 
-	for (n = 0; n < rh->solver.outer.Nblocks; n++) {
-		memcpy(x, rh->solver.outer.blocks[n].data, rh->solver.outer.blocks[n].N * sizeof(double));
-		x += rh->solver.outer.blocks[n].N;
+	for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+		memcpy(x, rh->solver->outer.blocks[n].data, rh->solver->outer.blocks[n].N * sizeof(double));
+		x += rh->solver->outer.blocks[n].N;
 	}
 }
 /* ------- end ---------------------------- stateGather.c ----------- */
@@ -181,9 +181,9 @@ void stateScatter(RHState *rh, const double *x)
 {
 	register int n;
 
-	for (n = 0; n < rh->solver.outer.Nblocks; n++) {
-		memcpy(rh->solver.outer.blocks[n].data, x, rh->solver.outer.blocks[n].N * sizeof(double));
-		x += rh->solver.outer.blocks[n].N;
+	for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+		memcpy(rh->solver->outer.blocks[n].data, x, rh->solver->outer.blocks[n].N * sizeof(double));
+		x += rh->solver->outer.blocks[n].N;
 	}
 }
 /* ------- end ---------------------------- stateScatter.c ---------- */
@@ -218,16 +218,16 @@ static double relChange(const double *old, const double *new, long N)
 
 static void resHistReset(RHState *rh)
 {
-	rh->solver.outer.NresHist = 0;
+	rh->solver->outer.NresHist = 0;
 }
 
 static void resHistAdd(RHState *rh, double r)
 {
-	if (rh->solver.outer.NresHist == RES_HIST_MAX) {
-		memmove(rh->solver.outer.resHist, rh->solver.outer.resHist + 1, (RES_HIST_MAX - 1) * sizeof(double));
-		rh->solver.outer.NresHist--;
+	if (rh->solver->outer.NresHist == RES_HIST_MAX) {
+		memmove(rh->solver->outer.resHist, rh->solver->outer.resHist + 1, (RES_HIST_MAX - 1) * sizeof(double));
+		rh->solver->outer.NresHist--;
 	}
-	rh->solver.outer.resHist[rh->solver.outer.NresHist++] = r;
+	rh->solver->outer.resHist[rh->solver->outer.NresHist++] = r;
 }
 
 static void printContraction(RHState *rh)
@@ -241,15 +241,15 @@ static void printContraction(RHState *rh)
 		   The residual bounds the error through the contraction:
 		   error ~ r / (1 - lambda) --                   -------------- */
 
-	m = rh->solver.outer.NresHist - 1;
-	if (m < 2 || !(rh->solver.outer.resHist[0] > 0.0) || !(rh->solver.outer.resHist[rh->solver.outer.NresHist - 1] >= 0.0) ||
-		!isfinite(rh->solver.outer.resHist[0]) || !isfinite(rh->solver.outer.resHist[rh->solver.outer.NresHist - 1])) {
+	m = rh->solver->outer.NresHist - 1;
+	if (m < 2 || !(rh->solver->outer.resHist[0] > 0.0) || !(rh->solver->outer.resHist[rh->solver->outer.NresHist - 1] >= 0.0) ||
+		!isfinite(rh->solver->outer.resHist[0]) || !isfinite(rh->solver->outer.resHist[rh->solver->outer.NresHist - 1])) {
 		Message(rh, " -- Estimated contraction: no estimate (fewer than 4"
 					" iterations, or no residual to compare)\n");
 		return;
 	}
-	rlast  = rh->solver.outer.resHist[rh->solver.outer.NresHist - 1];
-	lambda = pow(rlast / rh->solver.outer.resHist[0], 1.0 / m);
+	rlast  = rh->solver->outer.resHist[rh->solver->outer.NresHist - 1];
+	lambda = pow(rlast / rh->solver->outer.resHist[0], 1.0 / m);
 	if (!(lambda < 1.0)) {
 		Message(rh, " -- Estimated contraction: no estimate (the residual"
 					" did not decrease over the last %d iterations)\n",
@@ -271,8 +271,8 @@ static long rhoNeSize(RHState *rh)
 
 	long N = 0;
 
-	for (n = 0; n < rh->solver.outer.Nblocks; n++)
-		if (rh->solver.outer.blocks[n].kind == BLOCK_RHO || rh->solver.outer.blocks[n].kind == BLOCK_NE) N += rh->solver.outer.blocks[n].N;
+	for (n = 0; n < rh->solver->outer.Nblocks; n++)
+		if (rh->solver->outer.blocks[n].kind == BLOCK_RHO || rh->solver->outer.blocks[n].kind == BLOCK_NE) N += rh->solver->outer.blocks[n].N;
 	return N;
 }
 
@@ -283,10 +283,10 @@ static void rhoNeSave(RHState *rh, const double *x, double *buf)
 	/* --- The rho and ne blocks of x, one after the other, for a
 		   solver that overwrites x in place --         -------------- */
 
-	for (n = 0; n < rh->solver.outer.Nblocks; n++) {
-		if (rh->solver.outer.blocks[n].kind != BLOCK_RHO && rh->solver.outer.blocks[n].kind != BLOCK_NE) continue;
-		memcpy(buf, x + rh->solver.outer.blockStart[n], rh->solver.outer.blocks[n].N * sizeof(double));
-		buf += rh->solver.outer.blocks[n].N;
+	for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+		if (rh->solver->outer.blocks[n].kind != BLOCK_RHO && rh->solver->outer.blocks[n].kind != BLOCK_NE) continue;
+		memcpy(buf, x + rh->solver->outer.blockStart[n], rh->solver->outer.blocks[n].N * sizeof(double));
+		buf += rh->solver->outer.blocks[n].N;
 	}
 }
 
@@ -303,34 +303,34 @@ static void printRhoNe(RHState *rh, const double *x, const double *saved, const 
 		   ITER_LIMIT test. With saved (rhoNeSave) the old values are
 		   taken from there instead of x -- ------------- */
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		Atom  *atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		Atom  *atom = rh->model->activeatoms[nact];
 		bool_t any  = FALSE;
 
 		dpops = 0.0;
 		old   = saved;
-		for (n = 0; n < rh->solver.outer.Nblocks; n++) {
-			if (rh->solver.outer.blocks[n].kind != BLOCK_RHO && rh->solver.outer.blocks[n].kind != BLOCK_NE) continue;
-			if (rh->solver.outer.blocks[n].kind == BLOCK_RHO && rh->solver.outer.blocks[n].owner == (void *) atom) {
-				dpops = MAX(dpops, relChange((saved) ? old : x + rh->solver.outer.blockStart[n],
-											 gx + rh->solver.outer.blockStart[n], rh->solver.outer.blocks[n].N));
+		for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+			if (rh->solver->outer.blocks[n].kind != BLOCK_RHO && rh->solver->outer.blocks[n].kind != BLOCK_NE) continue;
+			if (rh->solver->outer.blocks[n].kind == BLOCK_RHO && rh->solver->outer.blocks[n].owner == (void *) atom) {
+				dpops = MAX(dpops, relChange((saved) ? old : x + rh->solver->outer.blockStart[n],
+											 gx + rh->solver->outer.blockStart[n], rh->solver->outer.blocks[n].N));
 				any   = TRUE;
 			}
-			if (saved) old += rh->solver.outer.blocks[n].N;
+			if (saved) old += rh->solver->outer.blocks[n].N;
 		}
 		if (any) {
 			Message(rh, " rho %s: delta = %6.4E\n", atom->ID, dpops);
 		}
 	}
 	old = saved;
-	for (n = 0; n < rh->solver.outer.Nblocks; n++) {
-		if (rh->solver.outer.blocks[n].kind != BLOCK_RHO && rh->solver.outer.blocks[n].kind != BLOCK_NE) continue;
-		if (rh->solver.outer.blocks[n].kind == BLOCK_NE) {
-			dpops = relChange((saved) ? old : x + rh->solver.outer.blockStart[n], gx + rh->solver.outer.blockStart[n],
-							  rh->solver.outer.blocks[n].N);
+	for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+		if (rh->solver->outer.blocks[n].kind != BLOCK_RHO && rh->solver->outer.blocks[n].kind != BLOCK_NE) continue;
+		if (rh->solver->outer.blocks[n].kind == BLOCK_NE) {
+			dpops = relChange((saved) ? old : x + rh->solver->outer.blockStart[n], gx + rh->solver->outer.blockStart[n],
+							  rh->solver->outer.blocks[n].N);
 			Message(rh, " ne: delta = %6.4E\n", dpops);
 		}
-		if (saved) old += rh->solver.outer.blocks[n].N;
+		if (saved) old += rh->solver->outer.blocks[n].N;
 	}
 }
 /* ------- end ---------------------------- printRhoNe.c ------------ */
@@ -358,8 +358,8 @@ static rh_status prdSubIterations(RHState *rh, int Nsub, double *drhomax_out)
 
 	for (nsub = 1; nsub <= Nsub; nsub++) {
 		drhomax = 0.0;
-		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-			atom = rh->model.activeatoms[nact];
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+			atom = rh->model->activeatoms[nact];
 			for (kr = 0; kr < atom->Nline; kr++) {
 				line = atom->line + kr;
 				if (!line->PRD) continue;
@@ -368,7 +368,7 @@ static rh_status prdSubIterations(RHState *rh, int Nsub, double *drhomax_out)
 				old = (double *) reallocOrAbort(old, N * sizeof(double));
 				memcpy(old, lineState(rh, line)->rho_prd[0], N * sizeof(double));
 
-				if (rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP)
+				if (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
 					RH_TRY_GOTO(status, cleanup, PRDAngleScatter(rh, line));
 				else
 					RH_TRY_GOTO(status, cleanup, PRDScatter(rh, line));
@@ -431,16 +431,16 @@ rh_status G_eval(RHState *rh, const double *x_in, double *x_out, bool_t *valid)
 		   values where G's point is negative alone, and the probes of
 		   Newton have none --                           -------------- */
 
-	if (negTauInTrial(rh) && rh->model.NPRDactive > 0) {
-		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-			Atom *atom = rh->model.activeatoms[nact];
+	if (negTauInTrial(rh) && rh->model->NPRDactive > 0) {
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+			Atom *atom = rh->model->activeatoms[nact];
 
 			for (int kr = 0; kr < atom->Nline; kr++) {
 				bool_t rho_ok = TRUE;
 
 				if (atom->line[kr].PRD) RH_TRY(PRDRhoCheck(rh, atom, kr, &rho_ok));
 				if (!rho_ok) {
-					rh->solver.outer.Gcount++;
+					rh->solver->outer.Gcount++;
 					return RH_OK;
 				}
 			}
@@ -451,64 +451,64 @@ rh_status G_eval(RHState *rh, const double *x_in, double *x_out, bool_t *valid)
 		   LTE populations, collision and fixed rates, chemical
 		   equilibrium, background opacities --        -------------- */
 
-	if (rh->model.input.solve_ne == ITERATION) RH_TRY(BackgroundOfState(rh, FALSE));
+	if (rh->options->input.solve_ne == ITERATION) RH_TRY(BackgroundOfState(rh, FALSE));
 
 	/* --- 1. Collisional and fixed rates into Gamma -- -------------- */
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		initGammaAtom(rh, rh->model.activeatoms[nact], 0);
-		zeroGammaThreads(rh, rh->model.activeatoms[nact]);
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		initGammaAtom(rh, rh->model->activeatoms[nact], 0);
+		zeroGammaThreads(rh, rh->model->activeatoms[nact]);
 	}
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		initGammaMolecule(rh, rh->model.activemols[nact]);
-		zeroGammaThreadsMolecule(rh, rh->model.activemols[nact]);
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		initGammaMolecule(rh, rh->model->activemols[nact]);
+		zeroGammaThreadsMolecule(rh, rh->model->activemols[nact]);
 	}
 	/* --- 2. Formal solution with the approximate operator -- ------- */
 
 	RH_TRY(solveSpectrum(rh, eval_operator = TRUE, redistribute = FALSE, NULL));
 	if (negTauFound(rh)) {
-		rh->solver.outer.Gcount++;
+		rh->solver->outer.Gcount++;
 		return RH_OK;
 	}
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++)
-		mergeGammaThreads(rh, rh->model.activeatoms[nact]);
-	for (nact = 0; nact < rh->model.Nactivemol; nact++)
-		mergeGammaThreadsMolecule(rh, rh->model.activemols[nact]);
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++)
+		mergeGammaThreads(rh, rh->model->activeatoms[nact]);
+	for (nact = 0; nact < rh->model->Nactivemol; nact++)
+		mergeGammaThreadsMolecule(rh, rh->model->activemols[nact]);
 
 	/* --- 3. Statistical equilibrium, no acceleration -- ------------ */
 
-	for (nact = 0; nact < rh->model.Nactiveatom && !negTauFound(rh); nact++)
-		RH_TRY(statEquil(rh, rh->model.activeatoms[nact], rh->model.input.isum));
-	for (nact = 0; nact < rh->model.Nactivemol && !negTauFound(rh); nact++)
-		RH_TRY(statEquilMolecule(rh, rh->model.activemols[nact], 0));
+	for (nact = 0; nact < rh->model->Nactiveatom && !negTauFound(rh); nact++)
+		RH_TRY(statEquil(rh, rh->model->activeatoms[nact], rh->options->input.isum));
+	for (nact = 0; nact < rh->model->Nactivemol && !negTauFound(rh); nact++)
+		RH_TRY(statEquilMolecule(rh, rh->model->activemols[nact], 0));
 	if (negTauFound(rh)) { /* bad LU populations (N-8) */
 
 		/* --- statEquil has overwritten the populations: put the state
 			   of x_in back, as it is when the formal solution gives up -- */
 
 		stateScatter(rh, x_in);
-		rh->solver.outer.Gcount++;
+		rh->solver->outer.Gcount++;
 		return RH_OK;
 	}
 
 	/* --- 4. PRD sub-iterations --                     -------------- */
 
-	if (rh->model.NPRDactive > 0) RH_TRY(prdSubIterations(rh, rh->model.input.PRD_NmaxIter, NULL));
+	if (rh->model->NPRDactive > 0) RH_TRY(prdSubIterations(rh, rh->options->input.PRD_NmaxIter, NULL));
 	if (negTauFound(rh)) {
 		stateScatter(rh, x_in); /* rho of the sub-iterations goes too */
-		rh->solver.outer.Gcount++;
+		rh->solver->outer.Gcount++;
 		return RH_OK;
 	}
 
 	/* --- 5. With ne in the state: ne from charge conservation with
 		   the new populations, Newton from the ne of x_in -- ------- */
 
-	if (rh->model.input.solve_ne == ITERATION) {
-		rh->solver.outer.neChange   = Solve_ne_OfState(rh, rh->atmos.ne, N_NE_ITER_OF_STATE);
-		rh->solver.outer.chemChange = chemLastChangeReset(rh);
+	if (rh->options->input.solve_ne == ITERATION) {
+		rh->solver->outer.neChange   = Solve_ne_OfState(rh, rh->atmos->ne, N_NE_ITER_OF_STATE);
+		rh->solver->outer.chemChange = chemLastChangeReset(rh);
 	}
 	stateGather(rh, x_out);
-	rh->solver.outer.Gcount++;
+	rh->solver->outer.Gcount++;
 
 	*valid = TRUE;
 	return RH_OK;
@@ -519,61 +519,286 @@ rh_status G_eval(RHState *rh, const double *x_in, double *x_out, bool_t *valid)
 
 long G_count(RHState *rh)
 {
-	return rh->solver.outer.Gcount;
+	return rh->solver->outer.Gcount;
 }
 /* ------- end ---------------------------- G_count.c --------------- */
 
+/* ------- begin -------------------------- solveInfo.c ------------- */
+
+void solveInfoSet(RHState *rh, enum SolveOutcome outcome, int niter, double lastChange)
+{
+	SolveInfo *info = &rh->solver->outer.info;
+
+	info->outcome    = outcome;
+	info->converged  = (outcome == SOLVE_CONVERGED);
+	info->niter      = niter;
+	info->lastChange = lastChange;
+}
+
+void solveInfoEnd(RHState *rh, rh_status status, int niter, double lastChange)
+{
+	/* --- At the cleanup of a solver, with the status it returns: an
+		   error replaces the outcome (a stop is STOPPED), keeping the
+		   count and change of the iterations that were complete if the
+		   solver had written them, else the ones given -- ---------- */
+
+	SolveInfo *info = &rh->solver->outer.info;
+
+	if (status == RH_OK) return;
+	if (info->outcome == SOLVE_NOT_RUN) {
+		info->niter      = niter;
+		info->lastChange = lastChange;
+	}
+	info->outcome   = (status == RH_E_STOPPED) ? SOLVE_STOPPED : SOLVE_FAILED;
+	info->converged = FALSE;
+}
+/* ------- end ---------------------------- solveInfo.c ------------- */
+
+/* ------- begin -------------------------- iterState.c ----------- */
+
+/* --- The rate matrices of the active atoms and molecules, made for
+	   the length of a solve (Iterate) and freed at its end, whatever
+	   that is: a stopped solve that goes on allocates them again -- --- */
+
+rh_status solverGammaAlloc(RHState *rh)
+{
+	register int n;
+
+	for (n = 0; n < rh->model->Nactiveatom; n++) {
+		Atom *atom = rh->model->activeatoms[n];
+
+		RH_TRY(allocMatrixDouble(rh, SQ(atom->Nlevel), rh->atmos->Nspace, &atomState(rh, atom)->Gamma));
+	}
+	for (n = 0; n < rh->model->Nactivemol; n++) {
+		Molecule *molecule = rh->model->activemols[n];
+
+		RH_TRY(allocMatrixDouble(rh, SQ(molecule->Nv), rh->atmos->Nspace, &moleculeState(rh, molecule)->Gamma));
+	}
+	return RH_OK;
+}
+
+void solverGammaFree(RHState *rh)
+{
+	register int n;
+
+	if (rh->solver->species.atoms == NULL) return;
+	for (n = 0; n < rh->model->Nactiveatom; n++) freeMatrixClear(rh, (void ***) &atomState(rh, rh->model->activeatoms[n])->Gamma);
+	for (n = 0; n < rh->model->Nactivemol; n++) freeMatrixClear(rh, (void ***) &moleculeState(rh, rh->model->activemols[n])->Gamma);
+}
+
+/* --- Frees the iteration state (solver.h SolverIter) and leaves it
+	   empty: at the end of a solve that is not stopped, and when the
+	   solver starts over (rhInit, rhSetAtmos) or is destroyed -- ---- */
+
+void solverIterRelease(RHState *rh)
+{
+	register int n;
+
+	SolverIter   *it = &rh->solver->outer.iter;
+	AndersonIter *an = &it->anderson;
+	NewtonIter   *nw = &it->newton;
+
+	if (it->kind == SOLVER_FIXED_POINT && rh->solver->species.atoms != NULL && rh->model != NULL) {
+		/* --- The Ng histories on the populations are part of its state -- */
+
+		for (n = 0; n < rh->model->Nactiveatom; n++) NgFreeClear(rh, &atomState(rh, rh->model->activeatoms[n])->Ng_n);
+		for (n = 0; n < rh->model->Nactivemol; n++) NgFreeClear(rh, &moleculeState(rh, rh->model->activemols[n])->Ng_nv);
+	}
+	free(it->x);
+	free(it->snap.pending);
+	free(it->snap.linear);
+	free(it->snap.kappa);
+	free(an->gx);
+	free(an->gacc);
+	free(an->u);
+	free(an->gu);
+	free(an->un);
+	free(an->w);
+	free(an->gamma);
+	free(an->valid);
+	free(an->validg);
+	free(an->info);
+	andersonFree(an->a);
+	free(nw->gx);
+	free(nw->u);
+	free(nw->gu);
+	free(nw->r);
+	free(nw->d);
+	free(nw->xt);
+	free(nw->gt);
+	free(nw->ut);
+	free(nw->gut);
+	free(nw->rt);
+	free(nw->w);
+	free(nw->valid);
+	free(nw->validg);
+	free(nw->validt);
+	free(nw->validgt);
+	gmresFree(nw->gm);
+	memset(it, 0, sizeof(*it));
+}
+
+/* --- At an iteration boundary, with the state the solver is in right
+	   after the last evaluation of G that came before it (the top of
+	   the loop of ANDERSON and FIXED_POINT; NEWTON_KRYLOV: before and
+	   after the error test of the base point, phase 0 and 1): what G
+	   reads that is not in x and that an evaluation dropped by a stop now
+	   leaves half updated -- the background-scattering memory, the G count
+	   and the error test. On the solving thread between sweeps, so the
+	   memory is not being written -- ------------------------------ */
+
+static rh_status snapshotTake(RHState *rh, SolverIter *it, int phase)
+{
+	IterSnapshot         *s  = &it->snap;
+	const BgScatterState *bg = &rh->solver->bgscatter;
+	int                   N  = (bg->pending != NULL && bg->kappa != NULL) ? rh->model->spectrum.Nspect : 0;
+	bool_t                hl = (N > 0 && bg->linear != NULL);
+
+	if (N != s->Nspect || hl != s->hasLinear) {
+		free(s->pending);
+		free(s->linear);
+		free(s->kappa);
+		s->pending = s->linear = NULL;
+		s->kappa               = NULL;
+		s->Nspect              = 0;
+		s->hasLinear           = FALSE;
+		if (N > 0) {
+			RH_TRY(RH_MALLOC(rh, s->pending, N));
+			if (hl) RH_TRY(RH_MALLOC(rh, s->linear, N));
+			RH_TRY(RH_MALLOC(rh, s->kappa, N));
+			s->Nspect    = N;
+			s->hasLinear = hl;
+		}
+	}
+	if (N > 0) {
+		memcpy(s->pending, bg->pending, (size_t) N);
+		if (hl) memcpy(s->linear, bg->linear, (size_t) N);
+		memcpy(s->kappa, bg->kappa, (size_t) N * sizeof(float));
+	}
+	s->Nlinear    = bg->Nlinear;
+	s->Gcount     = rh->solver->outer.Gcount;
+	s->et         = it->et;
+	s->niter      = it->niter;
+	s->measured   = it->measured;
+	s->dpopsmax   = it->dpopsmax;
+	s->lastChange = it->lastChange;
+	s->ac         = it->anderson.c;
+	s->ns         = it->newton.s;
+	s->phase      = phase;
+	s->taken      = TRUE;
+	return RH_OK;
+}
+
+void solverIterSnapshot(RHState *rh)
+{
+	if (snapshotTake(rh, &rh->solver->outer.iter, 0) != RH_OK) rh->solver->outer.iter.snap.taken = FALSE;
+}
+
+/* --- A stop now has dropped an evaluation of G (or a sweep of one):
+	   the solver goes back to the last iteration boundary, which is what
+	   the state arrays x, gacc, the ring and the histories are at, and
+	   so are what G reads and the loop counts, from the snapshot of it.
+	   A continuation (or a save) is then that of the boundary, whichever
+	   solver (the dropped Newton probes were wasted work: the budget is
+	   that of the boundary) -- ------------------------------------ */
+
+int solverNoRollback = 0;
+
+static void snapshotRollback(RHState *rh, SolverIter *it)
+{
+	IterSnapshot   *s  = &it->snap;
+	BgScatterState *bg = &rh->solver->bgscatter;
+
+	if (!s->taken || solverNoRollback) return;
+	if (s->Nspect > 0 && bg->pending != NULL && bg->kappa != NULL) {
+		memcpy(bg->pending, s->pending, (size_t) s->Nspect);
+		if (s->hasLinear && bg->linear != NULL) memcpy(bg->linear, s->linear, (size_t) s->Nspect);
+		memcpy(bg->kappa, s->kappa, (size_t) s->Nspect * sizeof(float));
+	}
+	bg->Nlinear              = s->Nlinear;
+	rh->solver->outer.Gcount = s->Gcount;
+	it->et                   = s->et;
+	it->niter                = s->niter;
+	it->measured             = s->measured;
+	it->dpopsmax             = s->dpopsmax;
+	it->lastChange           = s->lastChange;
+	it->anderson.c           = s->ac;
+	it->newton.s             = s->ns;
+}
+/* ------- end ---------------------------- iterState.c ------------- */
+
 /* ------- begin -------------------------- iterateFixedPoint.c ----- */
 
-rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
+static rh_status fixedAlloc(RHState *rh)
 {
-	const char   routineName[] = "iterateFixedPoint";
-	register int niter, nact;
+	register int nact;
 
-	char      label[MAX_MESSAGE_LENGTH], status[MAX_MESSAGE_LENGTH];
-	bool_t    accel, quiet, converged = FALSE, stopped = FALSE, valid;
-	int       Ngorder;
-	double   *x, *saved, dpops, dpopsmax = 0.0;
-	Atom     *atom;
-	Molecule *molecule;
-	rh_status result = RH_OK;
+	SolverIter *it = &rh->solver->outer.iter;
+	Atom       *atom;
+	Molecule   *molecule;
+	int         Ngorder;
 
+	solverIterRelease(rh);
+	it->kind = SOLVER_FIXED_POINT;
 	stateInit(rh);
-	x     = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	saved = (double *) mallocOrAbort(rhoNeSize(rh) * sizeof(double) + 1);
+	RH_TRY(RH_MALLOC(rh, it->x, rh->solver->outer.Nstate));
 	resHistReset(rh);
-
-	Message(rh, "\n -- SOLVER = FIXED_POINT: x <- G(x), %ld unknowns;"
-				" PRD sub-iterations per G: %d;\n    Ng on G: order %d,"
-				" delay %d, period %d%s\n",
-			rh->solver.outer.Nstate, (rh->model.NPRDactive > 0) ? rh->model.input.PRD_NmaxIter : 0,
-			rh->model.input.Ngorder, rh->model.input.Ngdelay, rh->model.input.Ngperiod,
-			(rh->model.input.Ngorder > 0) ? "" : " (none: plain G)");
 
 	/* --- Ng histories on the populations, as in the default solver.
 		   With NG_ORDER = 0 they only keep the previous iterate for
 		   the change measure --                         -------------- */
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom                      = rh->model.activeatoms[nact];
-		atomState(rh, atom)->Ng_n = NgInit(rh, atom->Nlevel * rh->atmos.Nspace, rh->model.input.Ngdelay,
-										   rh->model.input.Ngorder, rh->model.input.Ngperiod, atomState(rh, atom)->n[0]);
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
+		RH_TRY(NgInit(rh, atom->Nlevel * rh->atmos->Nspace, rh->options->input.Ngdelay, rh->options->input.Ngorder, rh->options->input.Ngperiod, atomState(rh, atom)->n[0], &atomState(rh, atom)->Ng_n));
 	}
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		molecule = rh->model.activemols[nact];
-		Ngorder  = (rh->model.input.accelerate_mols) ? rh->model.input.Ngorder : 0;
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		molecule = rh->model->activemols[nact];
+		Ngorder  = (rh->options->input.accelerate_mols) ? rh->options->input.Ngorder : 0;
 
-		moleculeState(rh, molecule)->Ng_nv = NgInit(rh, molecule->Nv * rh->atmos.Nspace, rh->model.input.Ngdelay,
-													Ngorder, rh->model.input.Ngperiod, moleculeState(rh, molecule)->nv[0]);
+		RH_TRY(NgInit(rh, molecule->Nv * rh->atmos->Nspace, rh->options->input.Ngdelay, Ngorder, rh->options->input.Ngperiod, moleculeState(rh, molecule)->nv[0], &moleculeState(rh, molecule)->Ng_nv));
 	}
-	stateGather(rh, x);
+	stateGather(rh, it->x);
+	return RH_OK;
+}
+
+rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
+{
+	const char   routineName[] = "iterateFixedPoint";
+	register int nact;
+
+	char        label[MAX_MESSAGE_LENGTH], status[MAX_MESSAGE_LENGTH];
+	bool_t      accel, quiet, converged = FALSE, stopped = FALSE, valid;
+	double     *x = NULL, *saved = NULL, dpops;
+	Atom       *atom;
+	Molecule   *molecule;
+	rh_status   result = RH_OK;
+	SolverIter *it     = &rh->solver->outer.iter;
+	bool_t      resume = it->active; /* the state of a solve that stopped: continue it */
+
+	if (resume && it->kind != SOLVER_FIXED_POINT)
+		return Fail(rh, RH_E_STATE, routineName, "The iteration state held is that of another solver");
+	if (!resume) {
+		RH_TRY_GOTO(result, cleanup, fixedAlloc(rh));
+		Message(rh, "\n -- SOLVER = FIXED_POINT: x <- G(x), %ld unknowns;"
+					" PRD sub-iterations per G: %d;\n    Ng on G: order %d,"
+					" delay %d, period %d%s\n",
+				rh->solver->outer.Nstate, (rh->model->NPRDactive > 0) ? rh->options->input.PRD_NmaxIter : 0,
+				rh->options->input.Ngorder, rh->options->input.Ngdelay, rh->options->input.Ngperiod,
+				(rh->options->input.Ngorder > 0) ? "" : " (none: plain G)");
+
+		it->niter = 1;
+	}
+	x     = it->x;
+	saved = (double *) mallocOrAbort(rhoNeSize(rh) * sizeof(double) + 1); /* after stateInit: it sizes from the blocks */
 
 	/* --- A stop now (Q-52) in an evaluation of G leaves x, the last
 		   completed iterate (G writes x only when it completes) -- --- */
 
+	it->active     = TRUE;
 	rh->stop.armed = TRUE;
-	niter          = 1;
-	while (niter <= NmaxIter) {
+	while (it->niter <= NmaxIter) {
+		RH_TRY_GOTO(result, cleanup, snapshotTake(rh, it, 0));
 		if (StopAtBoundary(rh)) {
 			stopped = TRUE;
 			break;
@@ -586,31 +811,33 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 		/* --- Change measure (and optional Ng) per atom, printed in
 			   the format of the default solver --        -------------- */
 
-		Message(rh, "\n -- Iteration %3d\n", niter);
-		dpopsmax = 0.0;
-		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-			atom = rh->model.activeatoms[nact];
+		Message(rh, "\n -- Iteration %3d\n", it->niter);
+		it->dpopsmax = 0.0;
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+			atom = rh->model->activeatoms[nact];
 			RH_TRY_GOTO(result, cleanup, Accelerate(rh, atomState(rh, atom)->Ng_n, atomState(rh, atom)->n[0], &accel));
 			snprintf(label, sizeof(label), " %s,", atom->ID);
 			dpops = MaxChange(rh, atomState(rh, atom)->Ng_n, label, quiet = FALSE);
 			Message(rh, "%s", NgStatus(atomState(rh, atom)->Ng_n, accel, status, sizeof(status)));
-			dpopsmax = MAX(dpops, dpopsmax);
+			it->dpopsmax = MAX(dpops, it->dpopsmax);
 		}
-		for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-			molecule = rh->model.activemols[nact];
+		for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+			molecule = rh->model->activemols[nact];
 			RH_TRY_GOTO(result, cleanup, Accelerate(rh, moleculeState(rh, molecule)->Ng_nv, moleculeState(rh, molecule)->nv[0], &accel));
 			snprintf(label, sizeof(label), " %s ,", molecule->ID);
 			dpops = MaxChange(rh, moleculeState(rh, molecule)->Ng_nv, label, quiet = FALSE);
 			Message(rh, "%s", NgStatus(moleculeState(rh, molecule)->Ng_nv, accel, status, sizeof(status)));
-			dpopsmax = MAX(dpops, dpopsmax);
+			it->dpopsmax = MAX(dpops, it->dpopsmax);
 		}
-		if (rh->model.input.solve_ne == ITERATION) {
+		if (rh->options->input.solve_ne == ITERATION) {
 			Message(rh, " ne: last Newton step %.2E, chemical"
 						" equilibrium: last Newton step %.2E\n",
-					rh->solver.outer.neChange, rh->solver.outer.chemChange);
+					rh->solver->outer.neChange, rh->solver->outer.chemChange);
 		}
 		printRhoNe(rh, NULL, saved, x);
-		if (niter > 1) resHistAdd(rh, dpopsmax); /* not the jump from the start */
+		it->measured   = it->niter;
+		it->lastChange = it->dpopsmax;
+		if (it->niter > 1) resHistAdd(rh, it->dpopsmax); /* not the jump from the start */
 		/* --- Ng changes the populations in place: take them back
 			   into x --                                     -------------- */
 
@@ -618,55 +845,56 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 
 		stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
 
-		if (dpopsmax < iterLimit) {
+		if (it->dpopsmax < iterLimit) {
 			converged = TRUE;
 			break;
 		}
-		niter++;
+		it->niter++;
 	}
 	rh->stop.armed = FALSE;
 
+	solveInfoSet(rh, converged ? SOLVE_CONVERGED : stopped ? SOLVE_STOPPED
+														   : SOLVE_LIMIT,
+				 converged ? it->niter : it->niter - 1, it->dpopsmax);
 	if (converged) {
 		Message(rh, "\n -- Converged in %d iterations: max change"
 					" %.4E < ITER_LIMIT = %.4E\n",
-				niter, dpopsmax, iterLimit);
+				it->niter, it->dpopsmax, iterLimit);
+	} else if (stopped && rh->stop.checkpoint) {
+		Message(rh, "\n -- Checkpoint after %d iterations\n", it->niter - 1);
 	} else if (stopped) {
 		Warning(rh, routineName, "Stopped on request%s after %d iterations:"
 								 " NOT CONVERGED.\n The output is not a converged solution",
-				StopReasonText(rh), niter - 1);
+				StopReasonText(rh), it->niter - 1);
 		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	} else {
 		Warning(rh, routineName, "NOT CONVERGED after %d iterations: max change"
 								 " %.4E >= ITER_LIMIT = %.4E.\n The output is not a converged"
 								 " solution; increase N_MAX_ITER or see what limits convergence",
-				niter - 1, dpopsmax, iterLimit);
+				it->niter - 1, it->dpopsmax, iterLimit);
 		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	}
 	/* --- With Ng the residuals are those of accelerated iterates:
 		   no estimate, as for ANDERSON and NEWTON_KRYLOV --  ------- */
 
-	if (rh->model.input.Ngorder == 0) printContraction(rh);
-	Message(rh, " -- G evaluations: %ld\n", rh->solver.outer.Gcount);
+	if (rh->options->input.Ngorder == 0) printContraction(rh);
+	Message(rh, " -- G evaluations: %ld\n", rh->solver->outer.Gcount);
 
 	/* --- With ne in the state: the background of the final state, for
 		   the final formal solution and the output --   -------------- */
 
-	if (rh->model.input.solve_ne == ITERATION) RH_TRY_GOTO(result, cleanup, BackgroundOfState(rh, TRUE));
+	if (rh->options->input.solve_ne == ITERATION) RH_TRY_GOTO(result, cleanup, BackgroundOfState(rh, TRUE));
 
 cleanup:
 	rh->stop.armed = FALSE;
+	if (it->active && result == RH_E_STOPPED) snapshotRollback(rh, it);
+	solveInfoEnd(rh, result, it->measured, it->lastChange);
 	if (result == RH_E_STOPPED) stateScatter(rh, x);
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
-		freeMatrixClear(rh, (void ***) &atomState(rh, atom)->Gamma);
-		NgFreeClear(rh, &atomState(rh, atom)->Ng_n);
-	}
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		molecule = rh->model.activemols[nact];
-		freeMatrixClear(rh, (void ***) &moleculeState(rh, molecule)->Gamma);
-		NgFreeClear(rh, &moleculeState(rh, molecule)->Ng_nv);
-	}
-	free(x);
+
+	/* --- A solve that stopped keeps x and the Ng histories, one that
+		   ended or failed frees them -- ---------------------------- */
+
+	if (!(it->active && ((result == RH_OK && stopped) || result == RH_E_STOPPED))) solverIterRelease(rh);
 	free(saved);
 	return result;
 }
@@ -707,20 +935,20 @@ static void toVars(RHState *rh, const double *x, double *u, unsigned char *valid
 
 	/* --- x is the full state, u and valid the packed variables -- */
 
-	for (p = 0; p < rh->solver.outer.Npack; p++) {
-		n   = rh->solver.outer.packBlock[p];
-		off = rh->solver.outer.blockStart[n];
-		for (i = off, j = rh->solver.outer.packStart[p]; i < off + rh->solver.outer.blocks[n].N; i++, j++) {
-			if (rh->solver.outer.blocks[n].kind == BLOCK_J20) {
-				J        = x[rh->solver.outer.offJ + (i - off)];
+	for (p = 0; p < rh->solver->outer.Npack; p++) {
+		n   = rh->solver->outer.packBlock[p];
+		off = rh->solver->outer.blockStart[n];
+		for (i = off, j = rh->solver->outer.packStart[p]; i < off + rh->solver->outer.blocks[n].N; i++, j++) {
+			if (rh->solver->outer.blocks[n].kind == BLOCK_J20) {
+				J        = x[rh->solver->outer.offJ + (i - off)];
 				valid[j] = (J > 0.0 && isfinite(x[i]) && isfinite(J));
 				u[j]     = (valid[j]) ? x[i] / J : 0.0;
-			} else if (rh->solver.outer.varKind == VARIABLES_LOG) {
+			} else if (rh->solver->outer.varKind == VARIABLES_LOG) {
 				valid[j] = (x[i] > 0.0 && isfinite(x[i]));
 				u[j]     = (valid[j]) ? log(x[i]) : 0.0;
 			} else {
-				valid[j] = (rh->solver.outer.varScale[j] > 0.0 && isfinite(x[i]));
-				u[j]     = (valid[j]) ? x[i] / rh->solver.outer.varScale[j] : 0.0;
+				valid[j] = (rh->solver->outer.varScale[j] > 0.0 && isfinite(x[i]));
+				u[j]     = (valid[j]) ? x[i] / rh->solver->outer.varScale[j] : 0.0;
 			}
 		}
 	}
@@ -742,22 +970,22 @@ static void fromVars(RHState *rh, const double *u, const double *gx,
 		   u and mask are packed, gx and x full. J comes before J20,
 		   and J20 is packed only when J is (ALL) -- ---------------- */
 
-	for (p = 0; p < rh->solver.outer.Ncarry; p++) {
-		n = rh->solver.outer.carryBlock[p];
-		memcpy(x + rh->solver.outer.blockStart[n], gx + rh->solver.outer.blockStart[n], rh->solver.outer.blocks[n].N * sizeof(double));
+	for (p = 0; p < rh->solver->outer.Ncarry; p++) {
+		n = rh->solver->outer.carryBlock[p];
+		memcpy(x + rh->solver->outer.blockStart[n], gx + rh->solver->outer.blockStart[n], rh->solver->outer.blocks[n].N * sizeof(double));
 	}
-	for (p = 0; p < rh->solver.outer.Npack; p++) {
-		n   = rh->solver.outer.packBlock[p];
-		off = rh->solver.outer.blockStart[n];
-		for (i = off, j = rh->solver.outer.packStart[p]; i < off + rh->solver.outer.blocks[n].N; i++, j++) {
+	for (p = 0; p < rh->solver->outer.Npack; p++) {
+		n   = rh->solver->outer.packBlock[p];
+		off = rh->solver->outer.blockStart[n];
+		for (i = off, j = rh->solver->outer.packStart[p]; i < off + rh->solver->outer.blocks[n].N; i++, j++) {
 			if (!mask[j])
 				x[i] = gx[i];
-			else if (rh->solver.outer.blocks[n].kind == BLOCK_J20)
-				x[i] = u[j] * x[rh->solver.outer.offJ + (i - off)];
-			else if (rh->solver.outer.varKind == VARIABLES_LOG)
+			else if (rh->solver->outer.blocks[n].kind == BLOCK_J20)
+				x[i] = u[j] * x[rh->solver->outer.offJ + (i - off)];
+			else if (rh->solver->outer.varKind == VARIABLES_LOG)
 				x[i] = exp(u[j]);
 			else
-				x[i] = u[j] * rh->solver.outer.varScale[j];
+				x[i] = u[j] * rh->solver->outer.varScale[j];
 		}
 	}
 }
@@ -770,39 +998,39 @@ static void setVarScale(RHState *rh, const double *x0)
 	register long i;
 	register int  p, n, l;
 
-	long      off, poff, k, Nspace = rh->atmos.Nspace;
+	long      off, poff, k, Nspace = rh->atmos->Nspace;
 	double    total;
 	Atom     *atom;
 	Molecule *molecule;
 
 	/* --- x0 is the full state, the scales are packed -- -------- */
 
-	for (p = 0; p < rh->solver.outer.Npack; p++) {
-		n    = rh->solver.outer.packBlock[p];
-		off  = rh->solver.outer.blockStart[n];
-		poff = rh->solver.outer.packStart[p];
-		switch (rh->solver.outer.blocks[n].kind) {
+	for (p = 0; p < rh->solver->outer.Npack; p++) {
+		n    = rh->solver->outer.packBlock[p];
+		off  = rh->solver->outer.blockStart[n];
+		poff = rh->solver->outer.packStart[p];
+		switch (rh->solver->outer.blocks[n].kind) {
 		case BLOCK_ATOM:
-			atom = (Atom *) rh->solver.outer.blocks[n].owner;
-			for (i = 0; i < rh->solver.outer.blocks[n].N; i++)
-				rh->solver.outer.varScale[poff + i] = atomState(rh, atom)->ntotal[i % Nspace];
+			atom = (Atom *) rh->solver->outer.blocks[n].owner;
+			for (i = 0; i < rh->solver->outer.blocks[n].N; i++)
+				rh->solver->outer.varScale[poff + i] = atomState(rh, atom)->ntotal[i % Nspace];
 			break;
 		case BLOCK_MOLECULE:
-			molecule = (Molecule *) rh->solver.outer.blocks[n].owner;
+			molecule = (Molecule *) rh->solver->outer.blocks[n].owner;
 			for (k = 0; k < Nspace; k++) {
 				total = 0.0;
 				for (l = 0; l < molecule->Nv; l++) total += x0[off + l * Nspace + k];
-				for (l = 0; l < molecule->Nv; l++) rh->solver.outer.varScale[poff + l * Nspace + k] = total;
+				for (l = 0; l < molecule->Nv; l++) rh->solver->outer.varScale[poff + l * Nspace + k] = total;
 			}
 			break;
 		case BLOCK_J:
-			for (i = 0; i < rh->solver.outer.blocks[n].N; i++) rh->solver.outer.varScale[poff + i] = x0[off + i];
+			for (i = 0; i < rh->solver->outer.blocks[n].N; i++) rh->solver->outer.varScale[poff + i] = x0[off + i];
 			break;
 		case BLOCK_NE:
-			for (i = 0; i < rh->solver.outer.blocks[n].N; i++) rh->solver.outer.varScale[poff + i] = rh->atmos.nHtot[i];
+			for (i = 0; i < rh->solver->outer.blocks[n].N; i++) rh->solver->outer.varScale[poff + i] = rh->atmos->nHtot[i];
 			break;
 		default: /* rho, J20 (J20 / J is used instead) */
-			for (i = 0; i < rh->solver.outer.blocks[n].N; i++) rh->solver.outer.varScale[poff + i] = 1.0;
+			for (i = 0; i < rh->solver->outer.blocks[n].N; i++) rh->solver->outer.varScale[poff + i] = 1.0;
 			break;
 		}
 	}
@@ -824,13 +1052,15 @@ static bool_t extrapolated(enum BlockKind kind, enum anderson_extrapolate which)
 	}
 }
 
-static double *setupVariables(RHState *rh, enum solver_variables kind,
-							  enum anderson_extrapolate which, double *x)
+static rh_status setupVariables(RHState *rh, enum solver_variables kind,
+								enum anderson_extrapolate which, double *x, double **wout)
 {
 	register int n;
 
 	long    i;
-	double *w;
+	double *w = NULL;
+
+	*wout = NULL;
 
 	/* --- After stateInit(): the block offsets in x, the packed
 		   blocks (which: those the variables cover), the weights of
@@ -838,38 +1068,44 @@ static double *setupVariables(RHState *rh, enum solver_variables kind,
 		   1/sqrt(N)), x_0 in x, and the variables. Returns the
 		   weights, packed --                          -------------- */
 
-	rh->solver.outer.offJ = -1;
-	for (n = 0; n < rh->solver.outer.Nblocks; n++)
-		if (rh->solver.outer.blocks[n].kind == BLOCK_J) rh->solver.outer.offJ = rh->solver.outer.blockStart[n];
-	rh->solver.outer.packBlock    = (int *) reallocOrAbort(rh->solver.outer.packBlock, rh->solver.outer.Nblocks * sizeof(int));
-	rh->solver.outer.carryBlock   = (int *) reallocOrAbort(rh->solver.outer.carryBlock, rh->solver.outer.Nblocks * sizeof(int));
-	rh->solver.outer.packStart    = (long *) reallocOrAbort(rh->solver.outer.packStart, (rh->solver.outer.Nblocks + 1) * sizeof(long));
-	rh->solver.outer.Npack        = 0;
-	rh->solver.outer.Ncarry       = 0;
-	rh->solver.outer.packStart[0] = 0;
-	for (n = 0; n < rh->solver.outer.Nblocks; n++) {
-		if (!extrapolated(rh->solver.outer.blocks[n].kind, which)) {
-			rh->solver.outer.carryBlock[rh->solver.outer.Ncarry++] = n;
+	rh->solver->outer.offJ = -1;
+	for (n = 0; n < rh->solver->outer.Nblocks; n++)
+		if (rh->solver->outer.blocks[n].kind == BLOCK_J) rh->solver->outer.offJ = rh->solver->outer.blockStart[n];
+	rh->solver->outer.packBlock    = (int *) reallocOrAbort(rh->solver->outer.packBlock, rh->solver->outer.Nblocks * sizeof(int));
+	rh->solver->outer.carryBlock   = (int *) reallocOrAbort(rh->solver->outer.carryBlock, rh->solver->outer.Nblocks * sizeof(int));
+	rh->solver->outer.packStart    = (long *) reallocOrAbort(rh->solver->outer.packStart, (rh->solver->outer.Nblocks + 1) * sizeof(long));
+	rh->solver->outer.Npack        = 0;
+	rh->solver->outer.Ncarry       = 0;
+	rh->solver->outer.packStart[0] = 0;
+	for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+		if (!extrapolated(rh->solver->outer.blocks[n].kind, which)) {
+			rh->solver->outer.carryBlock[rh->solver->outer.Ncarry++] = n;
 			continue;
 		}
-		rh->solver.outer.packBlock[rh->solver.outer.Npack]     = n;
-		rh->solver.outer.packStart[rh->solver.outer.Npack + 1] = rh->solver.outer.packStart[rh->solver.outer.Npack] + rh->solver.outer.blocks[n].N;
-		rh->solver.outer.Npack++;
+		rh->solver->outer.packBlock[rh->solver->outer.Npack]     = n;
+		rh->solver->outer.packStart[rh->solver->outer.Npack + 1] = rh->solver->outer.packStart[rh->solver->outer.Npack] + rh->solver->outer.blocks[n].N;
+		rh->solver->outer.Npack++;
 	}
-	rh->solver.outer.Npacked = rh->solver.outer.packStart[rh->solver.outer.Npack];
+	rh->solver->outer.Npacked = rh->solver->outer.packStart[rh->solver->outer.Npack];
 
-	w = (double *) mallocOrAbort(MAX(rh->solver.outer.Npacked, 1) * sizeof(double));
-	for (n = 0; n < rh->solver.outer.Npack; n++)
-		for (i = rh->solver.outer.packStart[n]; i < rh->solver.outer.packStart[n + 1]; i++)
-			w[i] = 1.0 / sqrt((double) rh->solver.outer.blocks[rh->solver.outer.packBlock[n]].N);
+	RH_TRY(RH_MALLOC(rh, w, MAX(rh->solver->outer.Npacked, 1)));
+	for (n = 0; n < rh->solver->outer.Npack; n++)
+		for (i = rh->solver->outer.packStart[n]; i < rh->solver->outer.packStart[n + 1]; i++)
+			w[i] = 1.0 / sqrt((double) rh->solver->outer.blocks[rh->solver->outer.packBlock[n]].N);
 
-	rh->solver.outer.varKind = kind;
+	rh->solver->outer.varKind = kind;
 	stateGather(rh, x);
 	if (kind == VARIABLES_RELATIVE) {
-		rh->solver.outer.varScale = (double *) reallocOrAbort(rh->solver.outer.varScale, MAX(rh->solver.outer.Npacked, 1) * sizeof(double));
+		rh_status status = RH_REALLOC(rh, rh->solver->outer.varScale, MAX(rh->solver->outer.Npacked, 1));
+
+		if (status != RH_OK) {
+			free(w);
+			return status;
+		}
 		setVarScale(rh, x);
 	}
-	return w;
+	*wout = w;
+	return RH_OK;
 }
 /* ------- end ---------------------------- setupVariables.c -------- */
 
@@ -907,16 +1143,16 @@ static enum GuardResult guardTrial(RHState *rh, const double *xt, const double *
 		   it, so that a small enough lambda always passes; Anderson
 		   passes NULL. --                               -------------- */
 
-	for (i = 0; i < rh->solver.outer.Nstate; i++)
+	for (i = 0; i < rh->solver->outer.Nstate; i++)
 		if (!isfinite(xt[i])) return GUARD_NONFINITE;
 
-	for (n = 0; n < rh->solver.outer.Nblocks; n++) {
-		long off = rh->solver.outer.blockStart[n];
+	for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+		long off = rh->solver->outer.blockStart[n];
 
-		if (rh->solver.outer.blocks[n].kind != BLOCK_J20) {
-			for (i = off; i < off + rh->solver.outer.blocks[n].N; i++)
+		if (rh->solver->outer.blocks[n].kind != BLOCK_J20) {
+			for (i = off; i < off + rh->solver->outer.blocks[n].N; i++)
 				if ((xt[i] < 0.0 && !(gx[i] < 0.0) && !(xb && xb[i] < 0.0)) ||
-					(rh->solver.outer.varKind == VARIABLES_RELATIVE && xt[i] == 0.0 &&
+					(rh->solver->outer.varKind == VARIABLES_RELATIVE && xt[i] == 0.0 &&
 					 gx[i] > 0.0 && !(xb && !(xb[i] > 0.0))))
 					return GUARD_NEGATIVE;
 		}
@@ -938,7 +1174,7 @@ static void logSolve(RHState *rh, int Nsolve, bool_t per_block, const AndersonSo
 	for (b = 0; b < Nsolve; b++) {
 		Message(rh, "  Anderson%s%s: %d column%s, cond %.2E, %d dropped;"
 					" |f|_W %.3E\n",
-				(per_block) ? " " : "", (per_block) ? rh->solver.outer.blocks[rh->solver.outer.packBlock[b]].name : "",
+				(per_block) ? " " : "", (per_block) ? rh->solver->outer.blocks[rh->solver->outer.packBlock[b]].name : "",
 				info[b].Ncols, (info[b].Ncols == 1) ? "" : "s", info[b].cond,
 				info[b].Ndrop, fnorm);
 	}
@@ -959,27 +1195,27 @@ static double printChange(RHState *rh, int niter, const double *x,
 		   solvers. Returns the largest --            -------------- */
 
 	Message(rh, "\n -- Iteration %3d\n", niter);
-	for (n = 0; n < rh->solver.outer.Nblocks; n++) {
-		if (rh->solver.outer.blocks[n].kind != BLOCK_ATOM && rh->solver.outer.blocks[n].kind != BLOCK_MOLECULE)
+	for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+		if (rh->solver->outer.blocks[n].kind != BLOCK_ATOM && rh->solver->outer.blocks[n].kind != BLOCK_MOLECULE)
 			continue;
-		dpops = relChange(x + rh->solver.outer.blockStart[n], gx + rh->solver.outer.blockStart[n], rh->solver.outer.blocks[n].N);
-		Message(rh, (rh->solver.outer.blocks[n].kind == BLOCK_ATOM) ? " %s, delta = %6.4E\n" : " %s , delta = %6.4E\n",
-				(rh->solver.outer.blocks[n].kind == BLOCK_ATOM) ? ((Atom *) rh->solver.outer.blocks[n].owner)->ID
-																: ((Molecule *) rh->solver.outer.blocks[n].owner)->ID,
+		dpops = relChange(x + rh->solver->outer.blockStart[n], gx + rh->solver->outer.blockStart[n], rh->solver->outer.blocks[n].N);
+		Message(rh, (rh->solver->outer.blocks[n].kind == BLOCK_ATOM) ? " %s, delta = %6.4E\n" : " %s , delta = %6.4E\n",
+				(rh->solver->outer.blocks[n].kind == BLOCK_ATOM) ? ((Atom *) rh->solver->outer.blocks[n].owner)->ID
+																 : ((Molecule *) rh->solver->outer.blocks[n].owner)->ID,
 				dpops);
 		dpopsmax = MAX(dpops, dpopsmax);
 	}
-	if (rh->model.input.solve_ne == ITERATION) {
+	if (rh->options->input.solve_ne == ITERATION) {
 		Message(rh, " ne: last Newton step %.2E, chemical"
 					" equilibrium: last Newton step %.2E\n",
-				rh->solver.outer.neChange, rh->solver.outer.chemChange);
+				rh->solver->outer.neChange, rh->solver->outer.chemChange);
 	}
 	printRhoNe(rh, x, NULL, gx);
-	if (rh->model.input.errorLimit > 0.0) {
-		for (n = 0; n < rh->solver.outer.Nblocks; n++) {
-			if (rh->solver.outer.blocks[n].kind != BLOCK_J) continue;
+	if (rh->options->input.errorLimit > 0.0) {
+		for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+			if (rh->solver->outer.blocks[n].kind != BLOCK_J) continue;
 			Message(rh, " J: delta = %6.4E\n",
-					relChange(x + rh->solver.outer.blockStart[n], gx + rh->solver.outer.blockStart[n], rh->solver.outer.blocks[n].N));
+					relChange(x + rh->solver->outer.blockStart[n], gx + rh->solver->outer.blockStart[n], rh->solver->outer.blocks[n].N));
 		}
 	}
 	return dpopsmax;
@@ -1003,22 +1239,21 @@ static double printChange(RHState *rh, int niter, const double *x,
 	   Measured against converged runs (docs/changes/N-3.md): the
 	   estimate is 0.6 to 1.4 times the actual error with 6 steps, in
 	   1-D, 2-D and 3-D, also where plain G is not a contraction at the
-	   solution (1d_shock_h6crd_ne). G is a function of x alone (S-2),
+	   solution (1d_shock_h6crd_ne). The actual error is the largest
+	   over the same entries; J usually dominates it, and the error of
+	   the populations alone can be several times smaller. 1-D FAL-C,
+	   cold, warm and chained starts (claude/RH/evidence/warm-accuracy):
+	   the estimate was 0.9 to 2 times the actual error (CRD: 1.0 to
+	   1.8; Ca II with PRD rho: 1.0 to 2.0; H with ne in the state: 0.9
+	   to 1.2), so not a strict bound: below the error by up to 12 % in
+	   22 of 80 PRD and ne runs. The actual error stayed below
+	   ERROR_LIMIT in all 208 runs. G is a function of x alone (S-2),
 	   so the steps change nothing the solver carries on with; before
 	   a stop G(x) is evaluated again, so that what G sets besides the
 	   state (Gamma, the radiative rates, the intensities) is that of
 	   the output --                                -------------- */
 
 #define ERROR_STEPS 6
-
-typedef struct {
-	double limit;    /* ERROR_LIMIT, 0: off */
-	double target;   /* residual at which the next estimate is made */
-	double residual; /* r and the estimate of the last one, -1: none */
-	double estimate;
-	int    Nestimate;
-	long   Geval;
-} ErrorTest;
 
 static bool_t errorBlock(enum BlockKind kind)
 {
@@ -1031,15 +1266,15 @@ static long errorSize(RHState *rh)
 
 	long N = 0;
 
-	for (n = 0; n < rh->solver.outer.Nblocks; n++)
-		if (errorBlock(rh->solver.outer.blocks[n].kind)) N += rh->solver.outer.blocks[n].N;
+	for (n = 0; n < rh->solver->outer.Nblocks; n++)
+		if (errorBlock(rh->solver->outer.blocks[n].kind)) N += rh->solver->outer.blocks[n].N;
 	return N;
 }
 
 static void errorTestInit(RHState *rh, ErrorTest *t)
 {
-	t->limit     = rh->model.input.errorLimit;
-	t->target    = rh->model.input.errorLimit;
+	t->limit     = rh->options->input.errorLimit;
+	t->target    = rh->options->input.errorLimit;
 	t->residual  = -1.0;
 	t->estimate  = -1.0;
 	t->Nestimate = 0;
@@ -1050,11 +1285,11 @@ static void errorTestInit(RHState *rh, ErrorTest *t)
 				" of the\n    populations, rho, ne and J is below it%s; each"
 				" estimate takes %d plain G\n    steps (memory %.1f MB)\n",
 			t->limit,
-			(rh->model.input.iterLimit_set) ? " and the residual of the populations below"
-											  " ITER_LIMIT"
-											: "",
+			(rh->options->input.iterLimit_set) ? " and the residual of the populations below"
+												 " ITER_LIMIT"
+											   : "",
 			ERROR_STEPS,
-			((double) ERROR_STEPS * errorSize(rh) + 2.0 * rh->solver.outer.Nstate) * sizeof(double) /
+			((double) ERROR_STEPS * errorSize(rh) + 2.0 * rh->solver->outer.Nstate) * sizeof(double) /
 				1.0E6);
 }
 
@@ -1066,10 +1301,10 @@ static double errorResidual(RHState *rh, const double *x, const double *gx)
 
 	double r = 0.0;
 
-	for (n = 0; n < rh->solver.outer.Nblocks; n++)
-		if (rh->solver.outer.blocks[n].kind == BLOCK_RHO || rh->solver.outer.blocks[n].kind == BLOCK_NE ||
-			rh->solver.outer.blocks[n].kind == BLOCK_J)
-			r = MAX(r, relChange(x + rh->solver.outer.blockStart[n], gx + rh->solver.outer.blockStart[n], rh->solver.outer.blocks[n].N));
+	for (n = 0; n < rh->solver->outer.Nblocks; n++)
+		if (rh->solver->outer.blocks[n].kind == BLOCK_RHO || rh->solver->outer.blocks[n].kind == BLOCK_NE ||
+			rh->solver->outer.blocks[n].kind == BLOCK_J)
+			r = MAX(r, relChange(x + rh->solver->outer.blockStart[n], gx + rh->solver->outer.blockStart[n], rh->solver->outer.blocks[n].N));
 	return r;
 }
 
@@ -1083,9 +1318,9 @@ static void errorLogDiff(RHState *rh, const double *y, const double *y0, double 
 	register int  n;
 	register long i;
 
-	for (n = 0; n < rh->solver.outer.Nblocks; n++) {
-		if (!errorBlock(rh->solver.outer.blocks[n].kind)) continue;
-		for (i = rh->solver.outer.blockStart[n]; i < rh->solver.outer.blockStart[n + 1]; i++)
+	for (n = 0; n < rh->solver->outer.Nblocks; n++) {
+		if (!errorBlock(rh->solver->outer.blocks[n].kind)) continue;
+		for (i = rh->solver->outer.blockStart[n]; i < rh->solver->outer.blockStart[n + 1]; i++)
 			*out++ = (y[i] > 0.0 && y0[i] > 0.0)
 						 ? log(fmax(y[i], DBL_MIN)) - log(fmax(y0[i], DBL_MIN))
 						 : 0.0;
@@ -1099,7 +1334,7 @@ static rh_status errorEstimate(RHState *rh, ErrorTest *t, const double *gx, doub
 
 	bool_t    Gok = TRUE;
 	long      N   = errorSize(rh);
-	double   *y, *gy, *D[ERROR_STEPS], e = -1.0;
+	double   *y = NULL, *gy = NULL, *D[ERROR_STEPS], e = -1.0;
 	rh_status status = RH_OK;
 
 	/* --- ERROR_STEPS plain steps from G(x) as trial points (a step
@@ -1108,11 +1343,12 @@ static rh_status errorEstimate(RHState *rh, ErrorTest *t, const double *gx, doub
 		   terms of G(x): D_j = log(y_(j+1) / G(x)) - log(y_j / G(x)).
 		   Gives the estimated error of G(x), or -1, in estimate -- -- */
 
-	y  = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	gy = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
+	for (j = 0; j < ERROR_STEPS; j++) D[j] = NULL;
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, y, rh->solver->outer.Nstate));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, gy, rh->solver->outer.Nstate));
 	for (j = 0; j < ERROR_STEPS; j++) D[j] = (double *) mallocOrAbort(N * sizeof(double));
 
-	memcpy(y, gx, rh->solver.outer.Nstate * sizeof(double));
+	memcpy(y, gx, rh->solver->outer.Nstate * sizeof(double));
 	for (j = 0; j < ERROR_STEPS && Gok; j++) {
 		negTauReset(rh);
 		negTauTrial(rh, TRUE);
@@ -1125,7 +1361,7 @@ static rh_status errorEstimate(RHState *rh, ErrorTest *t, const double *gx, doub
 		t->Geval++;
 		if (!Gok) break;
 		errorLogDiff(rh, gy, gx, D[j]);
-		memcpy(y, gy, rh->solver.outer.Nstate * sizeof(double));
+		memcpy(y, gy, rh->solver->outer.Nstate * sizeof(double));
 	}
 	negTauReset(rh);
 	if (Gok) {
@@ -1180,7 +1416,8 @@ static rh_status errorTestStop(RHState *rh, ErrorTest *t, int niter,
 
 		/* --- What G sets besides the state, that of G(x) -- -------- */
 
-		gy     = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
+		gy = NULL;
+		RH_TRY(RH_MALLOC(rh, gy, rh->solver->outer.Nstate));
 		status = G_eval(rh, x, gy, &valid);
 		t->Geval++;
 		free(gy);
@@ -1227,7 +1464,7 @@ static void errorTestLimits(RHState *rh, const ErrorTest *t, char *s, size_t n, 
 				 (t->estimate < t->limit) ? "<" : ">=");
 	else
 		snprintf(est, sizeof(est), "unknown,");
-	if (rh->model.input.iterLimit_set)
+	if (rh->options->input.iterLimit_set)
 		snprintf(s, n,
 				 "max change %.4E %s ITER_LIMIT = %.4E,\n    estimated error %s"
 				 " ERROR_LIMIT = %.2E",
@@ -1256,119 +1493,155 @@ static bool_t carriedEqual(RHState *rh, const double *x, const double *y)
 
 	/* --- The carried blocks agree bit for bit -- --------------- */
 
-	for (p = 0; p < rh->solver.outer.Ncarry; p++) {
-		n = rh->solver.outer.carryBlock[p];
-		if (memcmp(x + rh->solver.outer.blockStart[n], y + rh->solver.outer.blockStart[n], rh->solver.outer.blocks[n].N * sizeof(double)))
+	for (p = 0; p < rh->solver->outer.Ncarry; p++) {
+		n = rh->solver->outer.carryBlock[p];
+		if (memcmp(x + rh->solver->outer.blockStart[n], y + rh->solver->outer.blockStart[n], rh->solver->outer.blocks[n].N * sizeof(double)))
 			return FALSE;
 	}
 	return TRUE;
 }
 
-rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
+static rh_status andersonAlloc(RHState *rh)
 {
-	const char   routineName[] = "iterateAnderson";
-	register int niter         = 1, n;
+	const char    routineName[] = "iterateAnderson";
+	SolverIter   *it            = &rh->solver->outer.iter;
+	AndersonIter *an            = &it->anderson;
+	int           m             = rh->options->input.Anderson_depth, Nsolve;
 
-	bool_t    converged = FALSE, stopped = FALSE, Gok, stop;
-	char      what[256], limits[256];
-	char      line[2 * MAX_MESSAGE_LENGTH], piece[MAX_MESSAGE_LENGTH + 4];
-	int       m = rh->model.input.Anderson_depth, Nsolve, delay, t;
-	ErrorTest et;
-	long      i, Ndamped = 0, Nguardplain = 0, Ncarried = 0, Ncarried_ok = 0,
-			Nbadtrial = 0;
-	double             *x, *gx, *gacc, *u, *gu, *un, *w, *gamma, dpopsmax = 0.0, theta;
-	unsigned char      *valid, *validg;
-	enum AndersonAction action;
-	enum GuardResult    guard;
-	AndersonOptions     opt;
-	AndersonSolve      *info;
-	Anderson           *a;
-	rh_status           status = RH_OK;
-
+	solverIterRelease(rh);
+	it->kind = SOLVER_ANDERSON;
 	stateInit(rh);
 	/* --- x, G(x) and G of the last accepted point are full states;
 		   the variables and the history cover the extrapolated blocks
 		   only (ANDERSON_EXTRAPOLATE, S-11) --         -------------- */
 
-	x      = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	gx     = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	gacc   = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	w      = setupVariables(rh, rh->model.input.Anderson_variables, rh->model.input.Anderson_extrapolate, x);
-	u      = (double *) mallocOrAbort(rh->solver.outer.Npacked * sizeof(double));
-	gu     = (double *) mallocOrAbort(rh->solver.outer.Npacked * sizeof(double));
-	un     = (double *) mallocOrAbort(rh->solver.outer.Npacked * sizeof(double));
-	valid  = (unsigned char *) mallocOrAbort(rh->solver.outer.Npacked);
-	validg = (unsigned char *) mallocOrAbort(rh->solver.outer.Npacked);
-	Nsolve = (rh->model.input.Anderson_coefficients == ANDERSON_PER_BLOCK) ? rh->solver.outer.Npack : 1;
-	gamma  = (double *) callocOrAbort((size_t) Nsolve * (m > 0 ? m : 1), sizeof(double));
-	info   = (AndersonSolve *) callocOrAbort(Nsolve, sizeof(AndersonSolve));
-	a      = andersonInit(rh->solver.outer.Npacked, m);
+	RH_TRY(RH_MALLOC(rh, it->x, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, an->gx, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, an->gacc, rh->solver->outer.Nstate));
+	RH_TRY(setupVariables(rh, rh->options->input.Anderson_variables, rh->options->input.Anderson_extrapolate, it->x, &an->w));
+	RH_TRY(RH_MALLOC(rh, an->u, rh->solver->outer.Npacked));
+	RH_TRY(RH_MALLOC(rh, an->gu, rh->solver->outer.Npacked));
+	RH_TRY(RH_MALLOC(rh, an->un, rh->solver->outer.Npacked));
+	an->valid  = (unsigned char *) mallocOrAbort(rh->solver->outer.Npacked);
+	an->validg = (unsigned char *) mallocOrAbort(rh->solver->outer.Npacked);
+	Nsolve     = (rh->options->input.Anderson_coefficients == ANDERSON_PER_BLOCK) ? rh->solver->outer.Npack : 1; /* after setupVariables */
+	RH_TRY(RH_CALLOC(rh, an->gamma, (size_t) Nsolve * (m > 0 ? m : 1)));
+	an->info = (AndersonSolve *) callocOrAbort(Nsolve, sizeof(AndersonSolve));
+	if ((an->a = andersonInit(rh->solver->outer.Npacked, m)) == NULL) {
+		return Fail(rh, RH_E_NOMEM, routineName, "Anderson history of %ld values, depth %d: about %zu bytes", rh->solver->outer.Npacked, m,
+					(size_t) rh->solver->outer.Npacked * (17 * (size_t) (m + 1) + 8 * (size_t) m + 9));
+	}
+	return RH_OK;
+}
 
-	opt.Nblock    = rh->solver.outer.Npack;
-	opt.start     = rh->solver.outer.packStart;
-	opt.per_block = (rh->model.input.Anderson_coefficients == ANDERSON_PER_BLOCK);
-	opt.cond_max  = rh->model.input.Anderson_cond_max;
-	opt.safeguard = rh->model.input.Anderson_safeguard;
-	opt.window    = rh->model.input.Anderson_safeguard_window;
-	delay         = MAX(rh->model.input.Anderson_delay, 2);
+rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
+{
+	const char   routineName[] = "iterateAnderson";
+	register int n;
 
-	Message(rh, "\n -- SOLVER = ANDERSON: %ld unknowns in %d blocks; PRD"
-				" sub-iterations per G: %d;\n    ANDERSON_DEPTH = %d,"
-				" ANDERSON_DELAY = %d, ANDERSON_COND_MAX = %.1E,\n"
-				"    ANDERSON_SAFEGUARD = %g, ANDERSON_SAFEGUARD_WINDOW = %d,\n"
-				"    ANDERSON_VARIABLES = %s,"
-				" ANDERSON_COEFFICIENTS = %s,\n    ANDERSON_EXTRAPOLATE = %s%s:"
-				" %ld unknowns in %d blocks extrapolated;\n    memory: history"
-				" and variables %.1f MB, x, G(x) and G at the last accepted"
-				" point %.1f MB\n",
-			rh->solver.outer.Nstate, rh->solver.outer.Nblocks, (rh->model.NPRDactive > 0) ? rh->model.input.PRD_NmaxIter : 0, m,
-			rh->model.input.Anderson_delay, rh->model.input.Anderson_cond_max,
-			rh->model.input.Anderson_safeguard, rh->model.input.Anderson_safeguard_window,
-			(rh->solver.outer.varKind == VARIABLES_LOG) ? "LOG" : "RELATIVE",
-			(opt.per_block) ? "PER_BLOCK" : "GLOBAL",
-			extrapolateName[rh->model.input.Anderson_extrapolate],
-			rh->model.input.Anderson_extrapolate_default ? " (the default)" : "", rh->solver.outer.Npacked, rh->solver.outer.Npack,
-			((3.0 * m + 7 + (rh->solver.outer.varKind == VARIABLES_RELATIVE)) * sizeof(double) + m + 4) *
-				rh->solver.outer.Npacked / 1.0E6,
-			3.0 * sizeof(double) * rh->solver.outer.Nstate / 1.0E6);
-	/* --- Without PRD lines there is no rho to extrapolate: say so
-		   when the keyword file asked for POPULATIONS_RHO, the run goes
-		   on as POPULATIONS (S-11). The 2-D and 3-D default says
-		   nothing: the banner lists the extrapolated blocks -- ----- */
+	bool_t              converged = FALSE, stopped = FALSE, Gok, stop;
+	char                what[256], limits[256];
+	char                line[2 * MAX_MESSAGE_LENGTH], piece[MAX_MESSAGE_LENGTH + 4];
+	int                 m = rh->options->input.Anderson_depth, Nsolve, delay, t;
+	long                i;
+	double             *x = NULL, *gx = NULL, *gacc = NULL, *u = NULL, *gu = NULL, *un = NULL, *w = NULL, *gamma = NULL, theta;
+	unsigned char      *valid = NULL, *validg = NULL;
+	enum AndersonAction action;
+	enum GuardResult    guard;
+	AndersonOptions     opt;
+	AndersonSolve      *info   = NULL;
+	Anderson           *a      = NULL;
+	rh_status           status = RH_OK;
+	SolverIter         *it     = &rh->solver->outer.iter;
+	AndersonIter       *an     = &it->anderson;
+	bool_t              resume = it->active; /* the state of a solve that stopped: continue it */
 
-	if (rh->model.input.Anderson_extrapolate == EXTRAPOLATE_POPULATIONS_RHO &&
-		!rh->model.input.Anderson_extrapolate_default) {
-		for (n = 0; n < rh->solver.outer.Nblocks && rh->solver.outer.blocks[n].kind != BLOCK_RHO; n++);
-		if (n == rh->solver.outer.Nblocks) {
-			Warning(rh, routineName, "ANDERSON_EXTRAPOLATE = POPULATIONS_RHO, but there are no PRD"
-									 " lines:\n the same as POPULATIONS");
+	if (resume && it->kind != SOLVER_ANDERSON)
+		return Fail(rh, RH_E_STATE, routineName, "The iteration state held is that of another solver");
+	if (!resume) RH_TRY_GOTO(status, cleanup, andersonAlloc(rh));
+	Nsolve = (rh->options->input.Anderson_coefficients == ANDERSON_PER_BLOCK) ? rh->solver->outer.Npack : 1;
+	x      = it->x;
+	gx     = an->gx;
+	gacc   = an->gacc;
+	u      = an->u;
+	gu     = an->gu;
+	un     = an->un;
+	w      = an->w;
+	gamma  = an->gamma;
+	valid  = an->valid;
+	validg = an->validg;
+	info   = an->info;
+	a      = an->a;
+
+	opt.Nblock    = rh->solver->outer.Npack;
+	opt.start     = rh->solver->outer.packStart;
+	opt.per_block = (rh->options->input.Anderson_coefficients == ANDERSON_PER_BLOCK);
+	opt.cond_max  = rh->options->input.Anderson_cond_max;
+	opt.safeguard = rh->options->input.Anderson_safeguard;
+	opt.window    = rh->options->input.Anderson_safeguard_window;
+	delay         = MAX(rh->options->input.Anderson_delay, 2);
+
+	if (!resume) {
+		Message(rh, "\n -- SOLVER = ANDERSON: %ld unknowns in %d blocks; PRD"
+					" sub-iterations per G: %d;\n    ANDERSON_DEPTH = %d,"
+					" ANDERSON_DELAY = %d, ANDERSON_COND_MAX = %.1E,\n"
+					"    ANDERSON_SAFEGUARD = %g, ANDERSON_SAFEGUARD_WINDOW = %d,\n"
+					"    ANDERSON_VARIABLES = %s,"
+					" ANDERSON_COEFFICIENTS = %s,\n    ANDERSON_EXTRAPOLATE = %s%s:"
+					" %ld unknowns in %d blocks extrapolated;\n    memory: history"
+					" and variables %.1f MB, x, G(x) and G at the last accepted"
+					" point %.1f MB\n",
+				rh->solver->outer.Nstate, rh->solver->outer.Nblocks, (rh->model->NPRDactive > 0) ? rh->options->input.PRD_NmaxIter : 0, m,
+				rh->options->input.Anderson_delay, rh->options->input.Anderson_cond_max,
+				rh->options->input.Anderson_safeguard, rh->options->input.Anderson_safeguard_window,
+				(rh->solver->outer.varKind == VARIABLES_LOG) ? "LOG" : "RELATIVE",
+				(opt.per_block) ? "PER_BLOCK" : "GLOBAL",
+				extrapolateName[rh->options->input.Anderson_extrapolate],
+				rh->options->input.Anderson_extrapolate_default ? " (the default)" : "", rh->solver->outer.Npacked, rh->solver->outer.Npack,
+				((3.0 * m + 7 + (rh->solver->outer.varKind == VARIABLES_RELATIVE)) * sizeof(double) + m + 4) *
+					rh->solver->outer.Npacked / 1.0E6,
+				3.0 * sizeof(double) * rh->solver->outer.Nstate / 1.0E6);
+		/* --- Without PRD lines there is no rho to extrapolate: say so
+			   when the keyword file asked for POPULATIONS_RHO, the run goes
+			   on as POPULATIONS (S-11). The 2-D and 3-D default says
+			   nothing: the banner lists the extrapolated blocks -- ----- */
+
+		if (rh->options->input.Anderson_extrapolate == EXTRAPOLATE_POPULATIONS_RHO &&
+			!rh->options->input.Anderson_extrapolate_default) {
+			for (n = 0; n < rh->solver->outer.Nblocks && rh->solver->outer.blocks[n].kind != BLOCK_RHO; n++);
+			if (n == rh->solver->outer.Nblocks) {
+				Warning(rh, routineName, "ANDERSON_EXTRAPOLATE = POPULATIONS_RHO, but there are no PRD"
+										 " lines:\n the same as POPULATIONS");
+			}
 		}
-	}
-	/* --- The carried blocks, several lines if needed -- -------- */
+		/* --- The carried blocks, several lines if needed -- -------- */
 
-	for (t = 0; t < rh->solver.outer.Ncarry;) {
-		snprintf(line, sizeof(line), "    %s", (t == 0) ? "carried from G:" : "               ");
-		do {
-			snprintf(piece, sizeof(piece), " %s%s",
-					 rh->solver.outer.blocks[rh->solver.outer.carryBlock[t]].name,
-					 (t < rh->solver.outer.Ncarry - 1) ? ";" : "");
-			strcat(line, piece); /* fits: room for the first piece, and the
-									test below adds others only below 80 */
-			t++;
-		} while (t < rh->solver.outer.Ncarry &&
-				 strlen(line) + strlen(rh->solver.outer.blocks[rh->solver.outer.carryBlock[t]].name) + 4 < 80);
-		strcat(line, "\n");
-		Message(rh, "%s", line);
+		for (t = 0; t < rh->solver->outer.Ncarry;) {
+			snprintf(line, sizeof(line), "    %s", (t == 0) ? "carried from G:" : "               ");
+			do {
+				snprintf(piece, sizeof(piece), " %s%s",
+						 rh->solver->outer.blocks[rh->solver->outer.carryBlock[t]].name,
+						 (t < rh->solver->outer.Ncarry - 1) ? ";" : "");
+				strcat(line, piece); /* fits: room for the first piece, and the
+										test below adds others only below 80 */
+				t++;
+			} while (t < rh->solver->outer.Ncarry &&
+					 strlen(line) + strlen(rh->solver->outer.blocks[rh->solver->outer.carryBlock[t]].name) + 4 < 80);
+			strcat(line, "\n");
+			Message(rh, "%s", line);
+		}
+		errorTestInit(rh, &it->et);
+		it->niter = 1;
 	}
-	errorTestInit(rh, &et);
 
 	/* --- A stop now (Q-52) in an evaluation of G leaves what a stop
 		   between iterations leaves: G at the last accepted point, or
 		   the starting point before the first iteration completes -- */
 
+	it->active     = TRUE;
 	rh->stop.armed = TRUE;
-	niter          = 1;
-	while (niter <= NmaxIter) {
+	while (it->niter <= NmaxIter) {
+		RH_TRY_GOTO(status, cleanup, snapshotTake(rh, it, 0));
 		if (StopAtBoundary(rh)) {
 			stopped = TRUE;
 			break;
@@ -1378,9 +1651,9 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 		/* --- The carried blocks of every point are those of G at the
 			   last accepted point (S-11), checked bit for bit -- ---- */
 
-		if (rh->solver.outer.Ncarry > 0 && niter > 1) {
-			Ncarried++;
-			if (carriedEqual(rh, x, gacc)) Ncarried_ok++;
+		if (rh->solver->outer.Ncarry > 0 && an->haveGacc) {
+			an->c.Ncarried++;
+			if (carriedEqual(rh, x, gacc)) an->c.Ncarried_ok++;
 		}
 
 		/* --- An extrapolated point whose total opacity is negative
@@ -1399,18 +1672,20 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			negTauMessage(rh, what, sizeof(what));
 			Message(rh, "\n -- Iteration %3d\n  Anderson: %s at the extrapolated point:"
 						" point rejected; plain step from the last accepted point\n",
-					niter, what);
-			Nbadtrial++;
+					it->niter, what);
+			an->c.Nbadtrial++;
 			negTauReset(rh);
 			andersonRejectTrial(a);
-			memcpy(x, gacc, rh->solver.outer.Nstate * sizeof(double));
+			memcpy(x, gacc, rh->solver->outer.Nstate * sizeof(double));
 			stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
-			niter++;
+			it->niter++;
 			continue;
 		}
 
-		dpopsmax = printChange(rh, niter, x, gx);
-		RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &et, niter, x, gx, dpopsmax, iterLimit, &stop));
+		it->dpopsmax   = printChange(rh, it->niter, x, gx);
+		it->measured   = it->niter;
+		it->lastChange = it->dpopsmax;
+		RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &it->et, it->niter, x, gx, it->dpopsmax, iterLimit, &stop));
 		if (stop) converged = TRUE;
 		stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
 		if (converged) break;
@@ -1418,28 +1693,29 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 
 		toVars(rh, x, u, valid);
 		toVars(rh, gx, gu, validg);
-		for (i = 0; i < rh->solver.outer.Npacked; i++) valid[i] &= validg[i];
+		for (i = 0; i < rh->solver->outer.Npacked; i++) valid[i] &= validg[i];
 
-		action = andersonStep(a, &opt, u, gu, valid, w, (m > 0 && niter >= delay),
+		action = andersonStep(a, &opt, u, gu, valid, w, (m > 0 && it->niter >= delay),
 							  un, gamma, info);
 		switch (action) {
 		case ANDERSON_REJECTED:
 			Message(rh, "  Anderson: point rejected, |f|_W %.3E > %g x %.3E;"
 						" plain step from the last accepted point\n",
-					andersonNorm(rh->solver.outer.Npacked, u, gu, valid, w), opt.safeguard,
+					andersonNorm(rh->solver->outer.Npacked, u, gu, valid, w), opt.safeguard,
 					a->fnorm_ref);
-			memcpy(x, gacc, rh->solver.outer.Nstate * sizeof(double));
+			memcpy(x, gacc, rh->solver->outer.Nstate * sizeof(double));
 			break;
 
 		case ANDERSON_EXTRAPOLATED:
 			logSolve(rh, Nsolve, opt.per_block, info, a->fnorm_acc);
-			memcpy(gacc, gx, rh->solver.outer.Nstate * sizeof(double));
+			memcpy(gacc, gx, rh->solver->outer.Nstate * sizeof(double));
+			an->haveGacc = TRUE;
 			fromVars(rh, un, gx, andersonMask(a), x);
 			guard = guardTrial(rh, x, gx, NULL);
 			for (t = 1, theta = 0.5; guard != GUARD_OK && t <= 2; t++, theta *= 0.5) {
 				Message(rh, "  Anderson: guard: %s; step damped to %g\n",
 						guardName[guard], theta);
-				Ndamped++;
+				an->c.Ndamped++;
 				andersonDamp(a, &opt, gamma, info, theta, un);
 				fromVars(rh, un, gx, andersonMask(a), x);
 				guard = guardTrial(rh, x, gx, NULL);
@@ -1448,88 +1724,84 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 				Message(rh, "  Anderson: guard: %s; plain step,"
 							" history restarted\n",
 						guardName[guard]);
-				Nguardplain++;
+				an->c.Nguardplain++;
 				andersonAbandon(a, un);
-				memcpy(x, gx, rh->solver.outer.Nstate * sizeof(double));
+				memcpy(x, gx, rh->solver->outer.Nstate * sizeof(double));
 				break;
 			}
 			break;
 
 		default: /* plain step, copied --                 -------------- */
-			if (m > 0 && niter >= delay && andersonNcols(a) > 0)
+			if (m > 0 && it->niter >= delay && andersonNcols(a) > 0)
 				logSolve(rh, Nsolve, opt.per_block, info, a->fnorm_acc);
-			memcpy(gacc, gx, rh->solver.outer.Nstate * sizeof(double));
-			memcpy(x, gx, rh->solver.outer.Nstate * sizeof(double));
+			memcpy(gacc, gx, rh->solver->outer.Nstate * sizeof(double));
+			an->haveGacc = TRUE;
+			memcpy(x, gx, rh->solver->outer.Nstate * sizeof(double));
 			break;
 		}
-		niter++;
+		it->niter++;
 	}
 	rh->stop.armed = FALSE;
 
+	solveInfoSet(rh, converged ? SOLVE_CONVERGED : stopped ? SOLVE_STOPPED
+														   : SOLVE_LIMIT,
+				 converged ? it->niter : it->niter - 1, it->dpopsmax);
 	if (converged) {
-		errorTestLimits(rh, &et, limits, sizeof(limits), dpopsmax, iterLimit, TRUE);
-		Message(rh, "\n -- Converged in %d iterations: %s\n", niter, limits);
+		errorTestLimits(rh, &it->et, limits, sizeof(limits), it->dpopsmax, iterLimit, TRUE);
+		Message(rh, "\n -- Converged in %d iterations: %s\n", it->niter, limits);
 	} else {
 		/* --- The output is G of the last accepted point: the state
 			   arrays may hold the image of a rejected one -- ------- */
 
-		if (!stopped && niter > 1) RH_TRY_GOTO(status, cleanup, errorTestFinal(rh, &et, gacc));
-		if (niter > 1) stateScatter(rh, gacc);
-		if (stopped) {
+		if (!stopped && an->haveGacc) RH_TRY_GOTO(status, cleanup, errorTestFinal(rh, &it->et, gacc));
+		if (an->haveGacc) stateScatter(rh, gacc);
+		if (stopped && rh->stop.checkpoint) {
+			Message(rh, "\n -- Checkpoint after %d iterations\n", it->niter - 1);
+		} else if (stopped) {
 			Warning(rh, routineName,
 					"Stopped on request%s after %d iterations:"
 					" NOT CONVERGED.\n The output is not a converged"
 					" solution",
-					StopReasonText(rh), niter - 1);
+					StopReasonText(rh), it->niter - 1);
 		} else {
-			errorTestLimits(rh, &et, limits, sizeof(limits), dpopsmax, iterLimit, FALSE);
+			errorTestLimits(rh, &it->et, limits, sizeof(limits), it->dpopsmax, iterLimit, FALSE);
 			Warning(rh, routineName,
 					"NOT CONVERGED after %d iterations: %s.\n The output"
 					" is not a converged solution; increase N_MAX_ITER or"
 					" see what limits convergence",
-					niter - 1, limits);
+					it->niter - 1, limits);
 		}
-		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
+		if (!(stopped && rh->stop.checkpoint)) SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	}
 	Message(rh, " -- G evaluations: %ld\n -- Anderson: extrapolated %ld, plain %ld,"
 				" rejected %ld; guard: damped %ld, plain %ld; columns dropped %ld\n",
-			rh->solver.outer.Gcount, a->Nextrapolated, a->Nplain, a->Nrejected, Ndamped, Nguardplain,
+			rh->solver->outer.Gcount, a->Nextrapolated, a->Nplain, a->Nrejected, an->c.Ndamped, an->c.Nguardplain,
 			a->Ndropped);
-	errorTestSummary(rh, &et);
-	if (Nbadtrial > 0) {
+	errorTestSummary(rh, &it->et);
+	if (an->c.Nbadtrial > 0) {
 		Message(rh, " -- Anderson: %ld of the rejected points were invalid trial points"
 					" (negative total opacity, negative populations or non-positive PRD rho;"
 					" N-40, N-8, N-4)\n",
-				Nbadtrial);
+				an->c.Nbadtrial);
 	}
-	if (rh->solver.outer.Ncarry > 0) {
+	if (rh->solver->outer.Ncarry > 0) {
 		Message(rh, " -- Anderson: carried blocks equal to G at the last accepted"
 					" point in %ld of %ld evaluations\n",
-				Ncarried_ok, Ncarried);
+				an->c.Ncarried_ok, an->c.Ncarried);
 	}
 
-	if (rh->model.input.solve_ne == ITERATION) RH_TRY_GOTO(status, cleanup, BackgroundOfState(rh, TRUE));
+	if (rh->options->input.solve_ne == ITERATION) RH_TRY_GOTO(status, cleanup, BackgroundOfState(rh, TRUE));
 
 cleanup:
 	rh->stop.armed = FALSE;
-	if (status == RH_E_STOPPED) stateScatter(rh, (niter > 1) ? gacc : x);
-	for (n = 0; n < rh->model.Nactiveatom; n++)
-		freeMatrixClear(rh, (void ***) &atomState(rh, rh->model.activeatoms[n])->Gamma);
-	for (n = 0; n < rh->model.Nactivemol; n++)
-		freeMatrixClear(rh, (void ***) &moleculeState(rh, rh->model.activemols[n])->Gamma);
+	if (it->active && status == RH_E_STOPPED) snapshotRollback(rh, it);
+	solveInfoEnd(rh, status, it->measured, it->lastChange);
+	if (status == RH_E_STOPPED) stateScatter(rh, an->haveGacc ? gacc : x);
 
-	andersonFree(a);
-	free(x);
-	free(gx);
-	free(gacc);
-	free(u);
-	free(gu);
-	free(un);
-	free(w);
-	free(valid);
-	free(validg);
-	free(gamma);
-	free(info);
+	/* --- A solve that stopped keeps its state, one that ended or
+		   failed frees it -- --------------------------------------- */
+
+	if (!(it->active && ((status == RH_OK && stopped) || status == RH_E_STOPPED))) solverIterRelease(rh);
 	return status;
 }
 /* ------- end ---------------------------- iterateAnderson.c ------- */
@@ -1573,12 +1845,12 @@ static void fdProduct(void *vctx, const double *v, double *y)
 		   every product is zero --                      -------------- */
 
 	if (c->status != RH_OK) {
-		for (i = 0; i < rh->solver.outer.Nstate; i++) y[i] = 0.0;
+		for (i = 0; i < rh->solver->outer.Nstate; i++) y[i] = 0.0;
 		return;
 	}
-	vnorm = weightedNorm(rh->solver.outer.Nstate, v, c->mask, c->w);
+	vnorm = weightedNorm(rh->solver->outer.Nstate, v, c->mask, c->w);
 	eps   = c->h / ((vnorm > 0.0) ? vnorm : 1.0);
-	for (i = 0; i < rh->solver.outer.Nstate; i++) c->up[i] = (c->mask[i]) ? c->u[i] + eps * v[i] : 0.0;
+	for (i = 0; i < rh->solver->outer.Nstate; i++) c->up[i] = (c->mask[i]) ? c->u[i] + eps * v[i] : 0.0;
 	fromVars(rh, c->up, c->x, c->mask, c->xp);
 
 	/* --- A probe whose total opacity is negative enough to overflow
@@ -1592,7 +1864,7 @@ static void fdProduct(void *vctx, const double *v, double *y)
 		negTauTrial(rh, FALSE);
 		negTauReset(rh);
 		c->status = status;
-		for (i = 0; i < rh->solver.outer.Nstate; i++) y[i] = 0.0;
+		for (i = 0; i < rh->solver->outer.Nstate; i++) y[i] = 0.0;
 		return;
 	}
 	if (!Gok) {
@@ -1600,13 +1872,13 @@ static void fdProduct(void *vctx, const double *v, double *y)
 		negTauReset(rh);
 		c->Nprobe++;
 		c->Nbadtrial++;
-		for (i = 0; i < rh->solver.outer.Nstate; i++) y[i] = 0.0;
+		for (i = 0; i < rh->solver->outer.Nstate; i++) y[i] = 0.0;
 		return;
 	}
 	negTauTrial(rh, FALSE);
 	c->Nprobe++;
 	toVars(rh, c->gp, c->gup, c->validp);
-	for (i = 0; i < rh->solver.outer.Nstate; i++) {
+	for (i = 0; i < rh->solver->outer.Nstate; i++) {
 		if (!c->mask[i]) {
 			y[i] = 0.0;
 		} else if (!c->validp[i]) {
@@ -1632,56 +1904,91 @@ static double residualOf(RHState *rh, const double *x, const double *gx, double 
 
 	toVars(rh, x, u, valid);
 	toVars(rh, gx, gu, validg);
-	for (i = 0; i < rh->solver.outer.Nstate; i++) {
+	for (i = 0; i < rh->solver->outer.Nstate; i++) {
 		valid[i] &= validg[i];
 		r[i] = (valid[i]) ? gu[i] - u[i] : 0.0;
 	}
-	return weightedNorm(rh->solver.outer.Nstate, r, valid, w);
+	return weightedNorm(rh->solver->outer.Nstate, r, valid, w);
 }
 /* ------- end ---------------------------- residualOf.c ------------ */
 
 /* ------- begin -------------------------- iterateNewton.c --------- */
 
+static rh_status newtonAlloc(RHState *rh)
+{
+	const char  routineName[] = "iterateNewton";
+	SolverIter *it            = &rh->solver->outer.iter;
+	NewtonIter *nw            = &it->newton;
+	int         k             = rh->options->input.Newton_krylov_max;
+
+	solverIterRelease(rh);
+	it->kind = SOLVER_NEWTON_KRYLOV;
+	stateInit(rh);
+	RH_TRY(RH_MALLOC(rh, it->x, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->gx, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->u, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->gu, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->r, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->d, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->xt, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->gt, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->ut, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->gut, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->rt, rh->solver->outer.Nstate));
+	RH_TRY(setupVariables(rh, rh->options->input.Newton_variables, EXTRAPOLATE_ALL, it->x, &nw->w));
+	nw->valid   = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
+	nw->validg  = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
+	nw->validt  = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
+	nw->validgt = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
+	if ((nw->gm = gmresInit(rh->solver->outer.Nstate, k)) == NULL) {
+		return Fail(rh, RH_E_NOMEM, routineName, "GMRES basis of %ld values, %d vectors: %zu bytes", rh->solver->outer.Nstate, k + 1,
+					(size_t) rh->solver->outer.Nstate * (size_t) (k + 1) * sizeof(double));
+	}
+	return RH_OK;
+}
+
 rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 {
-	const char   routineName[] = "iterateNewton";
-	register int niter;
+	const char routineName[] = "iterateNewton";
 
 	bool_t converged = FALSE, stopped = FALSE, accepted, Gok, stop;
 	char   limits[256];
-	int    k = rh->model.input.Newton_krylov_max, kmax, nback, Nhalve, n, ninf,
+	int    k = rh->options->input.Newton_krylov_max, kmax, nback, Nhalve, n, ninf,
 		Nreason[GUARD_NRESULT], Nbadtrial = 0;
-	ErrorTest et;
-	long      i, Neval = 0, Nbase = 0, Nkrylov = 0, Nline = 0, Nplain = 0,
-			Nguard = 0, Nsteps = 0, Nlost = 0, Nrestore = 0;
-	double *x, *gx, *u, *gu, *r, *d, *xt, *gt, *ut, *gut, *rt, *w;
-	double  dpopsmax = 0.0, rnorm, rnorm_prev = 0.0, eta = 0.0, rtnorm, dinf,
-		   lambda, h = sqrt(rh->model.input.Newton_noise);
-	unsigned char   *valid, *validg, *validt, *validgt;
+	long    i;
+	double *x = NULL, *gx = NULL, *u = NULL, *gu = NULL, *r = NULL, *d = NULL, *xt = NULL, *gt = NULL, *ut = NULL, *gut = NULL, *rt = NULL, *w = NULL;
+	double  rnorm, rtnorm, dinf,
+		lambda, h = sqrt(rh->options->input.Newton_noise);
+	unsigned char   *valid = NULL, *validg = NULL, *validt = NULL, *validgt = NULL;
 	enum GuardResult guard;
 	GmresResult      gres;
 	FDContext        ctx;
-	Gmres           *gm;
+	Gmres           *gm     = NULL;
 	rh_status        status = RH_OK;
+	SolverIter      *it     = &rh->solver->outer.iter;
+	NewtonIter      *nw     = &it->newton;
+	bool_t           resume = it->active; /* the state of a solve that stopped: continue it */
 
-	stateInit(rh);
-	x       = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	gx      = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	u       = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	gu      = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	r       = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	d       = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	xt      = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	gt      = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	ut      = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	gut     = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	rt      = (double *) mallocOrAbort(rh->solver.outer.Nstate * sizeof(double));
-	w       = setupVariables(rh, rh->model.input.Newton_variables, EXTRAPOLATE_ALL, x);
-	valid   = (unsigned char *) mallocOrAbort(rh->solver.outer.Nstate);
-	validg  = (unsigned char *) mallocOrAbort(rh->solver.outer.Nstate);
-	validt  = (unsigned char *) mallocOrAbort(rh->solver.outer.Nstate);
-	validgt = (unsigned char *) mallocOrAbort(rh->solver.outer.Nstate);
-	gm      = gmresInit(rh->solver.outer.Nstate, k);
+	if (resume && it->kind != SOLVER_NEWTON_KRYLOV)
+		return Fail(rh, RH_E_STATE, routineName, "The iteration state held is that of another solver");
+	if (!resume) RH_TRY_GOTO(status, cleanup, newtonAlloc(rh));
+	x       = it->x;
+	gx      = nw->gx;
+	u       = nw->u;
+	gu      = nw->gu;
+	r       = nw->r;
+	d       = nw->d;
+	xt      = nw->xt;
+	gt      = nw->gt;
+	ut      = nw->ut;
+	gut     = nw->gut;
+	rt      = nw->rt;
+	w       = nw->w;
+	valid   = nw->valid;
+	validg  = nw->validg;
+	validt  = nw->validt;
+	validgt = nw->validgt;
+	gm      = nw->gm;
 
 	/* --- The probes of fdProduct use the trial buffers: they are
 		   never alive at the same time --              -------------- */
@@ -1699,78 +2006,93 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 	ctx.validp    = validgt;
 	ctx.h         = h;
 	ctx.Nprobe    = 0;
-	ctx.Ninvalid  = 0;
-	ctx.Nbadtrial = 0;
+	ctx.Ninvalid  = nw->s.Ninvalid;
+	ctx.Nbadtrial = nw->s.NbadProbe;
 	ctx.status    = RH_OK;
 
-	Message(rh, "\n -- SOLVER = NEWTON_KRYLOV: %ld unknowns in %d blocks; PRD"
-				" sub-iterations per G: %d;\n    NEWTON_VARIABLES = %s,"
-				" NEWTON_NOISE = %.2E (finite-difference step h = %.2E),\n"
-				"    NEWTON_KRYLOV_MAX = %d (no restart), NEWTON_ETA_MAX = %g;\n"
-				"    forcing: Eisenstat-Walker choice 2, gamma = %g, alpha = %g,"
-				" safeguard above %g,\n    floor 0.5 x ITER_LIMIT / |R|_W;"
-				" line search: lambda = 1 ... 1/%d, Armijo %.0E;\n"
-				"    N_MAX_ITER caps G evaluations; memory %.1f MB\n",
-			rh->solver.outer.Nstate, rh->solver.outer.Nblocks, (rh->model.NPRDactive > 0) ? rh->model.input.PRD_NmaxIter : 0,
-			(rh->solver.outer.varKind == VARIABLES_LOG) ? "LOG" : "RELATIVE", rh->model.input.Newton_noise,
-			h, k, rh->model.input.Newton_eta_max, NEWTON_EW_GAMMA, NEWTON_EW_ALPHA,
-			NEWTON_EW_SAFE, 1 << NEWTON_N_BACKTRACK, NEWTON_ARMIJO,
-			((k + 1.0 + 12 + (rh->solver.outer.varKind == VARIABLES_RELATIVE)) * sizeof(double) + 4) *
-				rh->solver.outer.Nstate / 1.0E6);
+	if (!resume) {
+		Message(rh, "\n -- SOLVER = NEWTON_KRYLOV: %ld unknowns in %d blocks; PRD"
+					" sub-iterations per G: %d;\n    NEWTON_VARIABLES = %s,"
+					" NEWTON_NOISE = %.2E (finite-difference step h = %.2E),\n"
+					"    NEWTON_KRYLOV_MAX = %d (no restart), NEWTON_ETA_MAX = %g;\n"
+					"    forcing: Eisenstat-Walker choice 2, gamma = %g, alpha = %g,"
+					" safeguard above %g,\n    floor 0.5 x ITER_LIMIT / |R|_W;"
+					" line search: lambda = 1 ... 1/%d, Armijo %.0E;\n"
+					"    N_MAX_ITER caps G evaluations; memory %.1f MB\n",
+				rh->solver->outer.Nstate, rh->solver->outer.Nblocks, (rh->model->NPRDactive > 0) ? rh->options->input.PRD_NmaxIter : 0,
+				(rh->solver->outer.varKind == VARIABLES_LOG) ? "LOG" : "RELATIVE", rh->options->input.Newton_noise,
+				h, k, rh->options->input.Newton_eta_max, NEWTON_EW_GAMMA, NEWTON_EW_ALPHA,
+				NEWTON_EW_SAFE, 1 << NEWTON_N_BACKTRACK, NEWTON_ARMIJO,
+				((k + 1.0 + 12 + (rh->solver->outer.varKind == VARIABLES_RELATIVE)) * sizeof(double) + 4) *
+					rh->solver->outer.Nstate / 1.0E6);
 
-	errorTestInit(rh, &et);
+		errorTestInit(rh, &it->et);
+	}
 
 	/* --- A stop now (Q-52) in an evaluation of G (a probe, a trial
 		   of the line search, a base point) leaves what a stop between
 		   steps leaves: G of the last base point, or the starting
 		   point before the first one completes --       -------------- */
 
+	it->active     = TRUE;
 	rh->stop.armed = TRUE;
 
-	/* --- The first base point --                     -------------- */
+	/* --- The first base point (not one that stopped before it was
+		   evaluated and goes on) --                   -------------- */
 
-	RH_TRY_GOTO(status, cleanup, G_eval(rh, x, gx, &Gok));
-	Neval++;
-	Nbase++;
-
-	niter = 1;
+	if (nw->s.Nbase == 0) {
+		RH_TRY_GOTO(status, cleanup, snapshotTake(rh, it, 0));
+		RH_TRY_GOTO(status, cleanup, G_eval(rh, x, gx, &Gok));
+		nw->s.Neval++;
+		nw->s.Nbase++;
+		it->niter = 1;
+	}
 	for (;;) {
-		dpopsmax = printChange(rh, niter, x, gx);
-		RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &et, niter, x, gx, dpopsmax, iterLimit, &stop));
-		if (stop) {
-			converged = TRUE;
-			break;
+		/* --- The head of the loop (the change and the error test of
+			   the base point) is done once: a continuation after a
+			   stop that came after it goes on from the stop -- ----- */
+
+		if (!nw->s.headDone) {
+			RH_TRY_GOTO(status, cleanup, snapshotTake(rh, it, 0));
+			it->dpopsmax = printChange(rh, it->niter, x, gx);
+			RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &it->et, it->niter, x, gx, it->dpopsmax, iterLimit, &stop));
+			if (stop) {
+				converged = TRUE;
+				break;
+			}
+			nw->s.headDone = TRUE;
 		}
+		RH_TRY_GOTO(status, cleanup, snapshotTake(rh, it, 1));
 		if (StopAtBoundary(rh)) {
 			stopped = TRUE;
 			break;
 		}
-		if (Neval >= NmaxIter) break;
+		if (nw->s.Neval >= NmaxIter) break;
 
 		/* --- Newton step: J d = -R by GMRES, at most k products and
 			   one evaluation left for the line search -- ---------- */
 
 		stageTimer(rh, 2, STAGE_START, NULL);
-		rnorm = residualOf(rh, x, gx, u, gu, valid, validg, r, w);
-		eta   = newtonForcing(Nsteps == 0, eta, rnorm, rnorm_prev,
-							  rh->model.input.Newton_eta_max,
-                            (et.limit > 0.0) ? MIN(iterLimit, et.target) : iterLimit);
-		kmax  = (int) MIN((long) k, NmaxIter - Neval - 1);
-		for (i = 0; i < rh->solver.outer.Nstate; i++) rt[i] = -r[i];
+		rnorm     = residualOf(rh, x, gx, u, gu, valid, validg, r, w);
+		nw->s.eta = newtonForcing(nw->s.Nsteps == 0, nw->s.eta, rnorm, nw->s.rnorm_prev,
+								  rh->options->input.Newton_eta_max,
+								  (it->et.limit > 0.0) ? MIN(iterLimit, it->et.target) : iterLimit);
+		kmax      = (int) MIN((long) k, NmaxIter - nw->s.Neval - 1);
+		for (i = 0; i < rh->solver->outer.Nstate; i++) rt[i] = -r[i];
 		memset(&gres, 0, sizeof(gres));
 		gres.rnorm0 = gres.rnorm = rnorm;
-		memset(d, 0, rh->solver.outer.Nstate * sizeof(double));
+		memset(d, 0, rh->solver->outer.Nstate * sizeof(double));
 		if (kmax >= 1) {
 			ctx.Nprobe = 0;
-			gres       = gmresSolve(gm, fdProduct, &ctx, rt, valid, w, kmax, eta * rnorm, d);
-			Neval += ctx.Nprobe;
-			Nkrylov += ctx.Nprobe;
+			gres       = gmresSolve(gm, fdProduct, &ctx, rt, valid, w, kmax, nw->s.eta * rnorm, d);
+			nw->s.Neval += ctx.Nprobe;
+			nw->s.Nkrylov += ctx.Nprobe;
 			if (ctx.status != RH_OK) {
 				status = ctx.status;
 				goto cleanup;
 			}
 		}
-		Nsteps++;
+		nw->s.Nsteps++;
 
 		/* --- Backtracking on ||R||_W, the guard before every trial,
 			   the plain step if no lambda is accepted -- ---------- */
@@ -1781,8 +2103,8 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 		memset(Nreason, 0, sizeof(Nreason));
 		dinf = 0.0;
 		ninf = 0;
-		for (n = 0; n < rh->solver.outer.Nblocks; n++)
-			for (i = rh->solver.outer.blockStart[n]; i < rh->solver.outer.blockStart[n + 1]; i++)
+		for (n = 0; n < rh->solver->outer.Nblocks; n++)
+			for (i = rh->solver->outer.blockStart[n]; i < rh->solver->outer.blockStart[n + 1]; i++)
 				if (valid[i] && fabs(d[i]) > dinf) {
 					dinf = fabs(d[i]);
 					ninf = n;
@@ -1790,13 +2112,13 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 		lambda = 1.0;
 		rtnorm = 0.0;
 		if (kmax >= 1 && gres.Niter > 0) {
-			for (nback = 0; nback <= NEWTON_N_BACKTRACK && Neval < NmaxIter;
+			for (nback = 0; nback <= NEWTON_N_BACKTRACK && nw->s.Neval < NmaxIter;
 				 nback++, lambda *= 0.5) {
 				guard = GUARD_OK;
-				for (n = 0; n < rh->solver.outer.Nblocks; n++)
-					for (i = rh->solver.outer.blockStart[n]; i < rh->solver.outer.blockStart[n + 1]; i++) {
+				for (n = 0; n < rh->solver->outer.Nblocks; n++)
+					for (i = rh->solver->outer.blockStart[n]; i < rh->solver->outer.blockStart[n + 1]; i++) {
 						ut[i] = (valid[i]) ? u[i] + lambda * d[i] : 0.0;
-						if (rh->solver.outer.varKind == VARIABLES_LOG && rh->solver.outer.blocks[n].kind != BLOCK_J20 &&
+						if (rh->solver->outer.varKind == VARIABLES_LOG && rh->solver->outer.blocks[n].kind != BLOCK_J20 &&
 							ut[i] > LOG_DBL_MAX)
 							guard = GUARD_NONFINITE; /* exp would overflow */
 					}
@@ -1806,7 +2128,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 				}
 				if (guard != GUARD_OK) {
 					Nhalve++;
-					Nguard++;
+					nw->s.Nguard++;
 					Nreason[guard]++;
 					continue;
 				}
@@ -1818,25 +2140,25 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 					negTauReset(rh);
 					goto cleanup;
 				}
-				Neval++;
+				nw->s.Neval++;
 				if (!Gok) { /* negative opacity (N-40): halve */
 					Nhalve++;
-					Nguard++;
+					nw->s.Nguard++;
 					Nbadtrial++;
 					negTauReset(rh);
 					continue;
 				}
-				Nline++;
+				nw->s.Nline++;
 				rtnorm = residualOf(rh, xt, gt, ut, gut, validt, validgt, rt, w);
 
 				/* --- Both norms over the same entries: a trial that
 					   loses one of the base's (G(trial) <= 0 in LOG)
 					   is not accepted, or dropping it could pass --  */
 
-				for (i = 0; i < rh->solver.outer.Nstate; i++)
+				for (i = 0; i < rh->solver->outer.Nstate; i++)
 					if (valid[i] && !validt[i]) break;
-				if (i < rh->solver.outer.Nstate) {
-					Nlost++;
+				if (i < rh->solver->outer.Nstate) {
+					nw->s.Nlost++;
 					continue;
 				}
 				if (rtnorm <= (1.0 - NEWTON_ARMIJO * lambda) * rnorm) {
@@ -1850,23 +2172,23 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 						" |R + J d|_W %.3E%s;\n  |d|_max %.2E (%s); lambda %g"
 						" (guard halvings %d: %d not finite, %d negative, %d invalid trial),"
 						" |R(trial)|_W %.3E; G evaluations %ld\n",
-					Nsteps, rnorm, eta, gres.Niter, gres.rnorm,
+					nw->s.Nsteps, rnorm, nw->s.eta, gres.Niter, gres.rnorm,
 					(gres.breakdown) ? " (invariant space)" : "", dinf,
-					rh->solver.outer.blocks[ninf].name, lambda, Nhalve, Nreason[GUARD_NONFINITE],
-					Nreason[GUARD_NEGATIVE], Nbadtrial, rtnorm, Neval);
-			memcpy(x, xt, rh->solver.outer.Nstate * sizeof(double));
-			memcpy(gx, gt, rh->solver.outer.Nstate * sizeof(double));
+					rh->solver->outer.blocks[ninf].name, lambda, Nhalve, Nreason[GUARD_NONFINITE],
+					Nreason[GUARD_NEGATIVE], Nbadtrial, rtnorm, nw->s.Neval);
+			memcpy(x, xt, rh->solver->outer.Nstate * sizeof(double));
+			memcpy(gx, gt, rh->solver->outer.Nstate * sizeof(double));
 		} else {
 			Message(rh, "  Newton step %ld: |R|_W %.3E, eta %.2E; GMRES %d products,"
 						" |R + J d|_W %.3E%s;\n  |d|_max %.2E (%s); no lambda accepted"
 						" (guard halvings %d: %d not finite, %d negative, %d invalid trial):"
 						" plain step; G evaluations %ld\n",
-					Nsteps, rnorm, eta, gres.Niter, gres.rnorm,
+					nw->s.Nsteps, rnorm, nw->s.eta, gres.Niter, gres.rnorm,
 					(gres.breakdown) ? " (invariant space)" : "", dinf,
-					rh->solver.outer.blocks[ninf].name, Nhalve, Nreason[GUARD_NONFINITE],
-					Nreason[GUARD_NEGATIVE], Nbadtrial, Neval);
-			Nplain++;
-			if (Neval >= NmaxIter) {
+					rh->solver->outer.blocks[ninf].name, Nhalve, Nreason[GUARD_NONFINITE],
+					Nreason[GUARD_NEGATIVE], Nbadtrial, nw->s.Neval);
+			nw->s.Nplain++;
+			if (nw->s.Neval >= NmaxIter) {
 
 				/* --- The last evaluation was a probe or a rejected
 					   trial: one more at the base point (G is
@@ -1875,19 +2197,25 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 					   one evaluation past the cap -- ------------- */
 
 				RH_TRY_GOTO(status, cleanup, G_eval(rh, x, gx, &Gok));
-				Neval++;
-				Nrestore++;
+				nw->s.Neval++;
+				nw->s.Nrestore++;
 				stageTimer(rh, 2, STAGE_POLL, "Newton step");
 				break;
 			}
-			memcpy(x, gx, rh->solver.outer.Nstate * sizeof(double));
-			RH_TRY_GOTO(status, cleanup, G_eval(rh, x, gx, &Gok));
-			Neval++;
-			Nbase++;
+			/* --- The new base point is G at the old one: G of it is evaluated
+				   into the trial buffer first, so that a stop now leaves x
+				   and gx the base point they were -- ------------------ */
+
+			RH_TRY_GOTO(status, cleanup, G_eval(rh, gx, gt, &Gok));
+			memcpy(x, gx, rh->solver->outer.Nstate * sizeof(double));
+			memcpy(gx, gt, rh->solver->outer.Nstate * sizeof(double));
+			nw->s.Neval++;
+			nw->s.Nbase++;
 		}
-		rnorm_prev = rnorm;
+		nw->s.rnorm_prev = rnorm;
 		stageTimer(rh, 2, STAGE_POLL, "Newton step");
-		niter++;
+		nw->s.headDone = FALSE;
+		it->niter++;
 	}
 	rh->stop.armed = FALSE;
 
@@ -1895,72 +2223,94 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 		   estimate of a run that did not converge, G there again, for
 		   what G sets besides the state -- -------------------------- */
 
-	if (!converged && !stopped && et.limit > 0.0) {
-		RH_TRY_GOTO(status, cleanup, errorTestFinal(rh, &et, gx));
+	if (!converged && !stopped && it->et.limit > 0.0) {
+		RH_TRY_GOTO(status, cleanup, errorTestFinal(rh, &it->et, gx));
 		RH_TRY_GOTO(status, cleanup, G_eval(rh, x, gx, &Gok));
-		et.Geval++;
+		it->et.Geval++;
 	}
 	stateScatter(rh, gx);
+	solveInfoSet(rh, converged ? SOLVE_CONVERGED : stopped ? SOLVE_STOPPED
+														   : SOLVE_LIMIT,
+				 it->niter, it->dpopsmax);
 	if (converged) {
-		errorTestLimits(rh, &et, limits, sizeof(limits), dpopsmax, iterLimit, TRUE);
-		Message(rh, "\n -- Converged at base point %d: %s\n", niter, limits);
+		errorTestLimits(rh, &it->et, limits, sizeof(limits), it->dpopsmax, iterLimit, TRUE);
+		Message(rh, "\n -- Converged at base point %d: %s\n", it->niter, limits);
 	} else {
-		if (stopped) {
+		if (stopped && rh->stop.checkpoint) {
+			Message(rh, "\n -- Checkpoint after %ld G evaluations\n", nw->s.Neval);
+		} else if (stopped) {
 			Warning(rh, routineName,
 					"Stopped on request%s after %ld G"
 					" evaluations: NOT CONVERGED.\n The output is not a"
 					" converged solution",
-					StopReasonText(rh), Neval);
+					StopReasonText(rh), nw->s.Neval);
 		} else {
-			errorTestLimits(rh, &et, limits, sizeof(limits), dpopsmax, iterLimit, FALSE);
+			errorTestLimits(rh, &it->et, limits, sizeof(limits), it->dpopsmax, iterLimit, FALSE);
 			Warning(rh, routineName,
 					"NOT CONVERGED after %ld G evaluations"
 					" (N_MAX_ITER = %d): %s.\n The output is not a converged"
 					" solution; increase N_MAX_ITER or see what limits"
 					" convergence",
-					Neval, NmaxIter, limits);
+					nw->s.Neval, NmaxIter, limits);
 		}
-		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
+		if (!(stopped && rh->stop.checkpoint)) SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	}
 	Message(rh, " -- G evaluations: %ld\n -- Newton: steps %ld, G evaluations base %ld,"
 				" Krylov %ld, line search %ld (lost an entry %ld); plain steps %ld;"
 				" guard halvings %ld; invalid probe entries %ld; restoring %ld\n",
-			Neval, Nsteps, Nbase, Nkrylov, Nline, Nlost, Nplain, Nguard,
-			ctx.Ninvalid, Nrestore);
-	errorTestSummary(rh, &et);
+			nw->s.Neval, nw->s.Nsteps, nw->s.Nbase, nw->s.Nkrylov, nw->s.Nline, nw->s.Nlost, nw->s.Nplain, nw->s.Nguard,
+			ctx.Ninvalid, nw->s.Nrestore);
+	errorTestSummary(rh, &it->et);
 	if (ctx.Nbadtrial > 0) {
 		Message(rh, " -- Newton: %ld Jacobian probes were invalid trial points (negative"
 					" total opacity, populations or PRD rho, N-40, N-8, N-4) and gave a zero product\n",
 				ctx.Nbadtrial);
 	}
 
-	if (rh->model.input.solve_ne == ITERATION) RH_TRY_GOTO(status, cleanup, BackgroundOfState(rh, TRUE));
+	if (rh->options->input.solve_ne == ITERATION) RH_TRY_GOTO(status, cleanup, BackgroundOfState(rh, TRUE));
 
 cleanup:
 	rh->stop.armed = FALSE;
-	if (status == RH_E_STOPPED) stateScatter(rh, (Nbase > 0) ? gx : x);
-	for (i = 0; i < rh->model.Nactiveatom; i++)
-		freeMatrixClear(rh, (void ***) &atomState(rh, rh->model.activeatoms[i])->Gamma);
-	for (i = 0; i < rh->model.Nactivemol; i++)
-		freeMatrixClear(rh, (void ***) &moleculeState(rh, rh->model.activemols[i])->Gamma);
+	if (it->active) {
+		nw->s.Ninvalid  = ctx.Ninvalid;
+		nw->s.NbadProbe = ctx.Nbadtrial;
+		if (status == RH_E_STOPPED) snapshotRollback(rh, it);
+	}
+	solveInfoEnd(rh, status, it->niter, it->dpopsmax);
+	if (status == RH_E_STOPPED) stateScatter(rh, (nw->s.Nbase > 0) ? gx : x);
 
-	gmresFree(gm);
-	free(x);
-	free(gx);
-	free(u);
-	free(gu);
-	free(r);
-	free(d);
-	free(xt);
-	free(gt);
-	free(ut);
-	free(gut);
-	free(rt);
-	free(w);
-	free(valid);
-	free(validg);
-	free(validt);
-	free(validgt);
+	/* --- A solve that stopped keeps its state, one that ended or
+		   failed frees it -- --------------------------------------- */
+
+	if (!(it->active && ((status == RH_OK && stopped) || status == RH_E_STOPPED))) solverIterRelease(rh);
 	return status;
 }
 /* ------- end ---------------------------- iterateNewton.c --------- */
+
+/* ------- begin -------------------------- solverIterPrepare.c ----- */
+
+/* --- The state of a fresh solve for the solver of the options (the
+	   allocation of the prologues of the three solvers), not active: what
+	   a restore (checkpoint.c) fills in before it makes the solve go on -- */
+
+rh_status solverIterPrepare(RHState *rh)
+{
+	rh_status status;
+
+	switch (rh->options->input.solver) {
+	case SOLVER_FIXED_POINT:
+		status = fixedAlloc(rh);
+		break;
+	case SOLVER_ANDERSON:
+		status = andersonAlloc(rh);
+		break;
+	case SOLVER_NEWTON_KRYLOV:
+		status = newtonAlloc(rh);
+		break;
+	default:
+		return Fail(rh, RH_E_INPUT, "solverIterPrepare", "SOLVER = NG has no iteration state to restore: a checkpoint is of ANDERSON, NEWTON_KRYLOV or FIXED_POINT");
+	}
+	if (status != RH_OK) solverIterRelease(rh);
+	return status;
+}
+/* ------- end ---------------------------- solverIterPrepare.c ----- */

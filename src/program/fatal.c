@@ -40,8 +40,9 @@ static _Noreturn void terminate(RHState *rh, const char *routineName,
 	exit(RH_EXIT_FATAL);
 }
 
-/* --- A fatal error of a program or tool. ERROR_LEVEL_1 and _2 end
-	   the run alike (Q-16) --                         -------------- */
+/* --- A fatal error of a program or tool: it always ends the run
+	   (Q-16; ERROR_LEVEL_1, which once meant "try to continue", is
+	   gone) --                                        -------------- */
 
 void Error(RHState *rh, enum errorlevel level, const char *routineName,
 		   const char *format, ...)

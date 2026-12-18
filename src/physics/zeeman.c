@@ -90,7 +90,7 @@ bool_t determinate(RHState *rh, char *label, double g, int *n, double *S, int *L
 
 char **getWords(char *label, char *separator, int *count)
 {
-	char **theWords;
+	char **theWords, *saveptr;
 	int    length = strlen(label);
 
 	/* --- Get the separate words that constitute the label -- -------- */
@@ -101,9 +101,9 @@ char **getWords(char *label, char *separator, int *count)
 
 	*count      = 1;
 	theWords    = (char **) mallocOrAbort((length / 2 + 2) * sizeof(char *));
-	theWords[0] = strtok(label, separator);
+	theWords[0] = strtok_r(label, separator, &saveptr);
 	if (theWords[0] == NULL) return theWords;
-	while ((theWords[*count] = strtok(NULL, separator)))
+	while ((theWords[*count] = strtok_r(NULL, separator, &saveptr)))
 		*count += 1;
 
 	return (char **) reallocOrAbort(theWords, *count * sizeof(char *));
@@ -365,6 +365,28 @@ double zm_gamma(double J, double S, double L)
 
 /* ------- end ---------------------------- zm_gamma.c -------------- */
 
+/* ------- begin -------------------------- atomZeeman.c ------------ */
+
+rh_status atomZeeman(RHState *rh, Atom *atom)
+{
+	register int kr;
+
+	/* --- The Zeeman multiplets of the polarizable lines of an ACTIVE
+		   atom, made once with the model (Q-85 a3; they depend on the
+		   labels and J of the levels only): for every line that Profile
+		   would make one for in this run, that is in any Stokes mode
+		   but NO_STOKES: in FIELD_FREE adjustStokesMode switches to
+		   FULL_STOKES (the line is polarizable, so the atmosphere has a
+		   field) and recomputes the profile. Profile and adjustStokesMode
+		   only read them -- --------------------------------------- */
+
+	if (!atom->active || stokesMode(rh) == NO_STOKES) return RH_OK;
+	for (kr = 0; kr < atom->Nline; kr++)
+		if (atom->line[kr].polarizable && atom->line[kr].zm == NULL) RH_TRY(Zeeman(rh, &atom->line[kr]));
+	return RH_OK;
+}
+/* ------- end ---------------------------- atomZeeman.c ------------ */
+
 /* ------- begin -------------------------- adjustStokesMode.c ------ */
 
 rh_status adjustStokesMode(RHState *rh)
@@ -379,19 +401,19 @@ rh_status adjustStokesMode(RHState *rh)
 		   solved in case of input.StokesMode == FIELD_FREE --
 														-------------- */
 
-	if ((rh->model.Nactiveatom == 0 || rh->atmos.Stokes == FALSE ||
+	if ((rh->model->Nactiveatom == 0 || rh->atmos->Stokes == FALSE ||
 		 stokesMode(rh) == NO_STOKES ||
 		 stokesMode(rh) == FULL_STOKES) &&
-		!rh->model.input.backgr_pol)
+		!rh->options->input.backgr_pol)
 		return RH_OK;
 	else
-		rh->solver.radiation.stokesFull = TRUE;
+		rh->solver->radiation.stokesFull = TRUE;
 
 	if (oldMode == FIELD_FREE) {
 		stageTimer(rh, 2, STAGE_START, NULL);
 
-		for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-			atom = rh->model.activeatoms[nact];
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+			atom = rh->model->activeatoms[nact];
 
 			/* --- Recalculate the profiles of polarized lines in this case */
 
@@ -439,12 +461,12 @@ rh_status restoreStokesMode(RHState *rh)
 		   polarizable lines it recomputed in full Stokes computed
 		   again in it --                                -------------- */
 
-	if (!rh->solver.radiation.stokesFull) return RH_OK;
-	rh->solver.radiation.stokesFull = FALSE; /* Profile() in the configured mode */
-	if (rh->model.input.StokesMode != FIELD_FREE) return RH_OK;
+	if (!rh->solver->radiation.stokesFull) return RH_OK;
+	rh->solver->radiation.stokesFull = FALSE; /* Profile() in the configured mode */
+	if (rh->solver->StokesMode != FIELD_FREE) return RH_OK;
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line = &atom->line[kr];
 			if (!line->polarizable) continue;
@@ -459,7 +481,7 @@ rh_status restoreStokesMode(RHState *rh)
 			free(ls->wphi);
 			ls->wphi = NULL;
 			if ((status = Profile(rh, line)) != RH_OK) {
-				rh->solver.radiation.stokesFull = TRUE; /* a retry recomputes them */
+				rh->solver->radiation.stokesFull = TRUE; /* a retry recomputes them */
 				return status;
 			}
 		}

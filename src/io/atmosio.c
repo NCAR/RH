@@ -56,7 +56,9 @@ void atmosReaderClose(AtmosReader *ctx)
 }
 /* ------- end ---------------------------- atmosReader.c ----------- */
 
-/* ------- begin -------------------------- freeAtmosData.c --------- */
+/* ------- begin -------------------------- freeRows.c ------------- */
+
+/* (freeFieldData, freeAtmosData and freeBoundaryData are in the core: src/model/atmosdata.c, Q-87 a) */
 
 static void freeRows(RHState *rh, double ***m)
 {
@@ -64,64 +66,7 @@ static void freeRows(RHState *rh, double ***m)
 	*m = NULL;
 }
 
-void freeFieldData(FieldData *field)
-{
-	free(field->B);
-	free(field->gamma_B);
-	free(field->chi_B);
-	memset(field, 0, sizeof(*field));
-}
-
-void freeAtmosData(RHState *rh, AtmosData *ad)
-{
-	Atmos1DData *d1 = &ad->u.d1;
-	Atmos2DData *d2 = &ad->u.d2;
-	Atmos3DData *d3 = &ad->u.d3;
-
-	switch (ad->topology) {
-	case ONE_D_PLANE:
-		free(d1->dscale);
-		free(d1->T);
-		free(d1->ne);
-		free(d1->vel);
-		free(d1->vturb);
-		freeRows(rh, &d1->nH);
-		break;
-	case TWO_D_PLANE:
-		free(d2->dx);
-		free(d2->z);
-		free(d2->T);
-		free(d2->ne);
-		free(d2->vturb);
-		free(d2->vx);
-		free(d2->vz);
-		freeRows(rh, &d2->nH);
-		break;
-	case THREE_D_PLANE:
-		free(d3->z);
-		free(d3->T);
-		free(d3->ne);
-		free(d3->vturb);
-		free(d3->vx);
-		free(d3->vy);
-		free(d3->vz);
-		freeRows(rh, &d3->nH);
-		break;
-	default:
-		break;
-	}
-	freeFieldData(&ad->field);
-	memset(&ad->u, 0, sizeof(ad->u));
-}
-
-void freeBoundaryData(RHState *rh, BoundaryData *bd)
-{
-	freeRows(rh, &bd->Itop);
-	freeRows(rh, &bd->Ibottom);
-	freeRows(rh, &bd->Ileft);
-	freeRows(rh, &bd->Iright);
-}
-/* ------- end ---------------------------- freeAtmosData.c --------- */
+/* ------- end ---------------------------- freeRows.c ------------- */
 
 /* ------- begin -------------------------- parseAtmos1D.c ---------- */
 
@@ -140,26 +85,26 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 
 	/* --- Open the input file for model atmosphere in MULTI format - - */
 
-	if ((fp_atmos = fopen(rh->model.input.atmos_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.atmos_input);
+	if ((fp_atmos = fopen(rh->options->input.atmos_input, "r")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->options->input.atmos_input);
 	}
 
 	/* --- Read atmos ID, scale type, gravity, and number of depth
 		   points --                                       ------------ */
 
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->options->input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, SCAN_FIELD, IDTok);
 	if (Nread == 1)
-		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, rh->model.input.atmos_input, "atmosphere ID", d->ID, sizeof(d->ID), IDTok));
+		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, rh->options->input.atmos_input, "atmosphere ID", d->ID, sizeof(d->ID), IDTok));
 
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->options->input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
 	nScale = sscanf(inputLine, SCAN_FIELD, scaleTok);
 	Nread += nScale;
 	if (nScale == 1)
-		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, rh->model.input.atmos_input, "depth scale type", d->scaleStr, sizeof(d->scaleStr), scaleTok));
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, rh->options->input.atmos_input, "depth scale type", d->scaleStr, sizeof(d->scaleStr), scaleTok));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->options->input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
 	Nread += sscanf(inputLine, "%lf", &d->gravity);
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->options->input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
 	Nread += sscanf(inputLine, "%d", &d->Ndep);
 	RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 4, routineName, checkPoint = 1));
 
@@ -173,7 +118,7 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 	d->vel    = (double *) mallocOrAbort(Ndep * sizeof(double));
 	d->dscale = (double *) mallocOrAbort(Ndep * sizeof(double));
 	for (k = 0; k < Ndep; k++) {
-		RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, getLine(rh, fp_atmos, rh->options->input.atmos_input, MULTI_COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf",
 					   &d->dscale[k], &d->T[k], &d->ne[k],
 					   &d->vel[k], &d->vturb[k]);
@@ -184,7 +129,7 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 
 	d->nH = matrix_double(rh, N_HYDROGEN_MULTI, Ndep);
 	for (k = 0; k < Ndep; k++) {
-		RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atmos, rh->model.input.atmos_input, MULTI_COMMENT_CHAR, inputLine, &length));
+		RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atmos, rh->options->input.atmos_input, MULTI_COMMENT_CHAR, inputLine, &length));
 		if (length == EOF) break;
 		Nread = sscanf(inputLine, "%lf %lf %lf %lf %lf %lf",
 					   &d->nH[0][k], &d->nH[1][k], &d->nH[2][k],
@@ -193,7 +138,7 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 	}
 	if (k > 0 && k < Ndep) {
 		result = Fail(rh, RH_E_DATA, routineName, "Reached end of input file %s before all data was read",
-					  rh->model.input.atmos_input);
+					  rh->options->input.atmos_input);
 		goto failed;
 	}
 	d->NnH = k;
@@ -226,16 +171,28 @@ static void atmosID(RHState *rh, char *ID)
 	char       *filename;
 	struct stat statBuffer;
 
-	stat(rh->model.input.atmos_input, &statBuffer);
-	if ((filename = strrchr(rh->model.input.atmos_input, '/')) != NULL)
+	stat(rh->options->input.atmos_input, &statBuffer);
+	if ((filename = strrchr(rh->options->input.atmos_input, '/')) != NULL)
 		filename++;
 	else
-		filename = rh->model.input.atmos_input;
+		filename = rh->options->input.atmos_input;
 	/* --- The ID holds ATMOS_ID_WIDTH - 1 characters: a longer name is cut
 		   (not the date after it), B-95 -- ------------------------- */
 
-	snprintf(ID, ATMOS_ID_WIDTH, "%.*s (%.24s)", ATMOS_ID_WIDTH - 1 - 3 - 24, filename,
-			 asctime(localtime(&statBuffer.st_mtime)));
+	/* --- The time as asctime gave it (cut to its 24 characters, without
+		   the newline): "Thu Dec  3 14:07:21 2026", day and month in the
+		   C locale (the program never calls setlocale). asctime and
+		   localtime share static buffers between threads (Q-91) -- --- */
+
+	{
+		struct tm tmBuf;
+		char      when[32] = "";
+
+		if (localtime_r(&statBuffer.st_mtime, &tmBuf) == NULL ||
+			strftime(when, sizeof when, "%a %b %e %H:%M:%S %Y", &tmBuf) == 0)
+			when[0] = '\0';
+		snprintf(ID, ATMOS_ID_WIDTH, "%.*s (%.24s)", ATMOS_ID_WIDTH - 1 - 3 - 24, filename, when);
+	}
 }
 
 rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)
@@ -251,8 +208,8 @@ rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)
 
 	/* --- Open input file for model atmosphere --       -------------- */
 
-	if ((ctx->fp = fopen(rh->model.input.atmos_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.atmos_input);
+	if ((ctx->fp = fopen(rh->options->input.atmos_input, "r")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->options->input.atmos_input);
 	}
 	/* --- Construct atmosID from filename and last modification date - */
 
@@ -267,7 +224,7 @@ rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)
 	result = xdr_int(xdrs, &d->Nx);
 	result &= xdr_int(xdrs, &d->Nz);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read grid size from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read grid size from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 	Nx     = d->Nx;
@@ -278,10 +235,10 @@ rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)
 
 	result = xdr_int(xdrs, &d->NHydr);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read NHydr from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read NHydr from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
-	if (d->NHydr < 2 && !rh->atmos.H_LTE) {
+	if (d->NHydr < 2 && !rh->atmos->H_LTE) {
 		status = Fail(rh, RH_E_DATA, routineName, "NHydr has to be at least 2, not %d to run with\n"
 												  " NLTE hydrogen populations in background\n",
 					  d->NHydr);
@@ -293,7 +250,7 @@ rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)
 	result = xdr_vector(xdrs, (char *) d->bc, 3,
 						sizeof(int), (xdrproc_t) rh_xdr_int);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read boundary conditions from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read boundary conditions from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 
@@ -303,7 +260,7 @@ rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)
 	result = xdr_vector(xdrs, (char *) d->dx, Nx,
 						sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read x grid from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read x grid from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 
@@ -313,7 +270,7 @@ rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)
 	result = xdr_vector(xdrs, (char *) d->z, Nz,
 						sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read z grid from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read z grid from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 
@@ -338,7 +295,7 @@ rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)
 	result &= xdr_vector(xdrs, (char *) d->vz, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read atmospheric quantities from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read atmospheric quantities from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 
@@ -348,7 +305,7 @@ rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)
 	result = xdr_vector(xdrs, (char *) d->nH[0], d->NHydr * Nspace,
 						sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read hydrogen density from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read hydrogen density from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 	return RH_OK;
@@ -387,8 +344,8 @@ rh_status parseAtmos3D(RHState *rh, AtmosReader *ctx, Atmos3DData *d)
 
 	/* --- Open input file for atmospheric model --        ------------ */
 
-	if ((ctx->fp = fopen(rh->model.input.atmos_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.atmos_input);
+	if ((ctx->fp = fopen(rh->options->input.atmos_input, "r")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->options->input.atmos_input);
 	}
 	/* --- Construct atmosID from filename and last modification date - */
 
@@ -406,10 +363,10 @@ rh_status parseAtmos3D(RHState *rh, AtmosReader *ctx, Atmos3DData *d)
 
 	result &= xdr_int(xdrs, &d->NHydr);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read grid size and NHydr from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read grid size and NHydr from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
-	if (d->NHydr < 2 && !rh->atmos.H_LTE) {
+	if (d->NHydr < 2 && !rh->atmos->H_LTE) {
 		status = Fail(rh, RH_E_DATA, routineName, "NHydr has to be at least 2, not %d to run with"
 												  " NLTE hydrogen populations in background\n",
 					  d->NHydr);
@@ -426,7 +383,7 @@ rh_status parseAtmos3D(RHState *rh, AtmosReader *ctx, Atmos3DData *d)
 	result = xdr_vector(xdrs, (char *) d->bc, 2,
 						sizeof(int), (xdrproc_t) rh_xdr_int);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read boundary conditions from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read boundary conditions from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 
@@ -434,12 +391,12 @@ rh_status parseAtmos3D(RHState *rh, AtmosReader *ctx, Atmos3DData *d)
 
 	result = xdr_double(xdrs, &d->dx);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read dx from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read dx from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 	result = xdr_double(xdrs, &d->dy);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read dy from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read dy from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 
@@ -447,7 +404,7 @@ rh_status parseAtmos3D(RHState *rh, AtmosReader *ctx, Atmos3DData *d)
 	result = xdr_vector(xdrs, (char *) d->z, Nz,
 						sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read z grid from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read z grid from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 
@@ -464,7 +421,7 @@ rh_status parseAtmos3D(RHState *rh, AtmosReader *ctx, Atmos3DData *d)
 	result &= xdr_vector(xdrs, (char *) d->vturb, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read atmospheric quantities from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read atmospheric quantities from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 
@@ -479,7 +436,7 @@ rh_status parseAtmos3D(RHState *rh, AtmosReader *ctx, Atmos3DData *d)
 	result &= xdr_vector(xdrs, (char *) d->vz, Nspace,
 						 sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read velocities from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read velocities from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 
@@ -489,7 +446,7 @@ rh_status parseAtmos3D(RHState *rh, AtmosReader *ctx, Atmos3DData *d)
 	result = xdr_vector(xdrs, (char *) d->nH[0], d->NHydr * Nspace,
 						sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
-		status = Fail(rh, RH_E_DATA, routineName, "Unable to read hydrogen density from file %s", rh->model.input.atmos_input);
+		status = Fail(rh, RH_E_DATA, routineName, "Unable to read hydrogen density from file %s", rh->options->input.atmos_input);
 		goto failed;
 	}
 	return RH_OK;
@@ -535,17 +492,17 @@ rh_status readB(RHState *rh, int Nspace, FieldData *field)
 	/* --- field->present: whether a magnetic field was read -- ------- */
 
 	memset(field, 0, sizeof(*field));
-	if (!strcmp(rh->model.input.Stokes_input, "none")) return RH_OK;
+	if (!strcmp(rh->options->input.Stokes_input, "none")) return RH_OK;
 
-	if ((fp_stokes = fopen(rh->model.input.Stokes_input, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.Stokes_input);
+	if ((fp_stokes = fopen(rh->options->input.Stokes_input, "r")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->options->input.Stokes_input);
 	}
 
 	field->B       = (double *) mallocOrAbort(Nspace * sizeof(double));
 	field->gamma_B = (double *) mallocOrAbort(Nspace * sizeof(double));
 	field->chi_B   = (double *) mallocOrAbort(Nspace * sizeof(double));
 
-	if (rh->model.input.xdr_endian) {
+	if (rh->options->input.xdr_endian) {
 		xdrstdio_create(&xdrs, fp_stokes, XDR_DECODE);
 
 		result &= xdr_vector(&xdrs, (char *) field->B, Nspace,
@@ -568,7 +525,7 @@ rh_status readB(RHState *rh, int Nspace, FieldData *field)
 	}
 	if (!result) {
 		status = Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s",
-					  rh->model.input.Stokes_input);
+					  rh->options->input.Stokes_input);
 		fclose(fp_stokes);
 		freeFieldData(field);
 		return status;
@@ -588,18 +545,22 @@ rh_status parseBoundary1D(RHState *rh, int Nspect, int Nrays, BoundaryData *bd)
 {
 	const char routineName[] = "getBoundary";
 
-	bool_t result = TRUE;
-	FILE  *fp_Itop;
-	XDR    xdrs;
+	bool_t    result = TRUE;
+	FILE     *fp_Itop;
+	XDR       xdrs;
+	rh_status status;
 
 	memset(bd, 0, sizeof(*bd));
 
 	/* --- Open input file for irradiation at TOP --     -------------- */
 
-	if ((fp_Itop = fopen(rh->model.input.Itop, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->model.input.Itop);
+	if ((fp_Itop = fopen(rh->options->input.Itop, "r")) == NULL) {
+		return Fail(rh, RH_E_DATA, routineName, "Unable to open inputfile %s", rh->options->input.Itop);
 	}
-	bd->Itop = matrix_double(rh, Nspect, Nrays);
+	if ((status = allocMatrixDouble(rh, Nspect, Nrays, &bd->Itop)) != RH_OK) {
+		fclose(fp_Itop);
+		return status;
+	}
 	xdrstdio_create(&xdrs, fp_Itop, XDR_DECODE);
 
 	result &= xdr_vector(&xdrs, (char *) bd->Itop[0],
@@ -623,7 +584,7 @@ static rh_status noOpenAtmosphere(RHState *rh, const char *routineName)
 {
 	return Fail(rh, RH_E_STATE, routineName,
 				"The atmosphere file %s is not open: the boundary radiation follows the atmosphere data in the same file",
-				rh->model.input.atmos_input);
+				rh->options->input.atmos_input);
 }
 
 rh_status parseBoundary2D(RHState *rh, AtmosReader *ctx, int Nspect, BoundaryData *bd)
@@ -698,7 +659,7 @@ rh_status parseBoundary3D(RHState *rh, AtmosReader *ctx, int Nspect, BoundaryDat
 	if (!result) {
 		freeBoundaryData(rh, bd);
 		return Fail(rh, RH_E_DATA, routineName, "Unable to read boundary irradiation from file %s",
-					rh->model.input.atmos_input);
+					rh->options->input.atmos_input);
 	}
 	return RH_OK;
 }

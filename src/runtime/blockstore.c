@@ -112,8 +112,7 @@ static rh_status memBlock(RHState *rh, RHBlockRange *r, int k, const char *who, 
 	MemRange *c = (MemRange *) r;
 
 	if (c->r.write) {
-		if (c->block[k] == NULL && (c->block[k] = (prdw_t *) malloc(((size_t) c->size[k] + 1) * sizeof(prdw_t))) == NULL)
-			return Fail(rh, RH_E_NOMEM, who, "Out of memory");
+		if (c->block[k] == NULL) RH_TRY(RH_MALLOC(rh, c->block[k], (size_t) c->size[k] + 1)); /* the weights of one location */
 	} else if (c->block[k] == NULL) {
 		return Fail(rh, RH_E_DATA, who, "No redistribution weights of location %d in the memory store (%s)", k,
 					memOf(r->st)->label);

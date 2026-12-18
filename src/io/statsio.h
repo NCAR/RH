@@ -2,7 +2,7 @@
 
 	   The run statistics of a program (rh_io, Q-79): the summary line
 	   and the file stats.toml, from what the core kept in memory
-	   (rh->stats, rh->solver.work; statistics.h). The core touches no
+	   (rh->stats, rh->solver->work; statistics.h). The core touches no
 	   file: the timers of the stages are in memory (stageTimer), and
 	   the program writes them when a run ends.
 

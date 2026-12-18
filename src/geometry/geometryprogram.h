@@ -65,7 +65,7 @@ typedef struct GeometryProgram {
 	   the hydrostatic equilibrium): 1-D only, NULL else */
 	RH_NODISCARD rh_status (*convert_scales)(RHState *rh, struct Geometry *geometry);
 
-	/* the depth scale of the output of a hydrostatic run (rh->model.hydrostatic,
+	/* the depth scale of the output of a hydrostatic run (rh->model->hydrostatic,
 	   which only 1-D allows): the column mass, converted as convert_scales does;
 	   NULL in 2-D and 3-D */
 	RH_NODISCARD rh_status (*rescale_column_mass)(RHState *rh);
@@ -94,6 +94,11 @@ typedef struct GeometryProgram {
 		   flux.out, the ASCII table of 1-D) are written by rh_io
 		   (src/io/geomwriters.h, Q-78 b) -- ------------------------ */
 
+	/* the velocity arrays of the atmosphere (Nspace values each, NULL entries
+	   skipped), for the digest that a checkpoint carries (checkpoint.c):
+	   returns how many it points to in v */
+	int (*velocities)(RHState *rh, const double *v[3]);
+
 	bool_t ray_reads_boundary;
 	int (*ray_columns)(RHState *rh);
 	void (*ray_file_name)(const RayOptions *ray, char *name, size_t size);
@@ -104,7 +109,7 @@ extern const GeometryProgram geometryProgram1D;
 extern const GeometryProgram geometryProgram2D;
 extern const GeometryProgram geometryProgram3D;
 
-/* --- Select the geometry of rh from rh->model.topology: sets rh->ops
+/* --- Select the geometry of rh from rh->model->topology: sets rh->ops
 	   and returns the table of the program side in *program. Call it
 	   before anything uses the geometry. RH_E_INPUT, with rh->ops and
 	   *program left NULL, for a topology that has no geometry linked

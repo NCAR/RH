@@ -39,21 +39,21 @@ void FMetals(RHState *rh, double *F)
 	double *f_n;
 	Atom   *metal;
 
-	f_n = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	for (k = 0; k < rh->atmos.Nspace; k++) F[k] = 0.0;
+	f_n = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	for (k = 0; k < rh->atmos->Nspace; k++) F[k] = 0.0;
 
-	for (n = 1; n < rh->model.Natom; n++) {
-		metal = &rh->model.atoms[n];
-		for (k = 0; k < rh->atmos.Nspace; k++) f_n[k] = 0.0;
+	for (n = 1; n < rh->model->Natom; n++) {
+		metal = &rh->model->atoms[n];
+		for (k = 0; k < rh->atmos->Nspace; k++) f_n[k] = 0.0;
 
 		for (i = 0; i < metal->Nlevel; i++) {
 			if (metal->stage[i] > 0) {
-				for (k = 0; k < rh->atmos.Nspace; k++)
+				for (k = 0; k < rh->atmos->Nspace; k++)
 					f_n[k] += metal->stage[i] * atomState(rh, metal)->n[i][k];
 			}
 		}
 
-		for (k = 0; k < rh->atmos.Nspace; k++)
+		for (k = 0; k < rh->atmos->Nspace; k++)
 			F[k] += metal->abundance * f_n[k] / atomState(rh, metal)->ntotal[k];
 	}
 
@@ -73,19 +73,19 @@ rh_status dFMetals(RHState *rh, double *dFdne)
 
 	/* --- Numerically evaluate the derivative dF/dne -- -------------- */
 
-	neold = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	Fmin  = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	Fplus = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	neold = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	Fmin  = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	Fplus = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
 	/* --- Store electron densities, evaluate LTE populations for reduced
 		   electron density --                           -------------- */
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
-		neold[k]        = rh->atmos.ne[k];
-		rh->atmos.ne[k] = (1.0 - NEFRACTION) * neold[k];
+	for (k = 0; k < rh->atmos->Nspace; k++) {
+		neold[k]         = rh->atmos->ne[k];
+		rh->atmos->ne[k] = (1.0 - NEFRACTION) * neold[k];
 	}
-	for (n = 1; n < rh->model.Natom; n++)
-		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->model.atoms[n], Debeye = TRUE));
+	for (n = 1; n < rh->model->Natom; n++)
+		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->model->atoms[n], Debeye = TRUE));
 
 	/* --- Get reduced ionization fraction F --          -------------- */
 
@@ -93,10 +93,10 @@ rh_status dFMetals(RHState *rh, double *dFdne)
 
 	/* --- evaluate LTE populations for enhanced electron density -- -- */
 
-	for (k = 0; k < rh->atmos.Nspace; k++)
-		rh->atmos.ne[k] = (1.0 + NEFRACTION) * neold[k];
-	for (n = 1; n < rh->model.Natom; n++)
-		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->model.atoms[n], Debeye = TRUE));
+	for (k = 0; k < rh->atmos->Nspace; k++)
+		rh->atmos->ne[k] = (1.0 + NEFRACTION) * neold[k];
+	for (n = 1; n < rh->model->Natom; n++)
+		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->model->atoms[n], Debeye = TRUE));
 
 	/* --- Get enhanced ionization fraction F --         -------------- */
 
@@ -104,14 +104,14 @@ rh_status dFMetals(RHState *rh, double *dFdne)
 
 	/* --- get the numerical derivative, restore electron densities - - */
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
-		dFdne[k]        = (Fplus[k] - Fmin[k]) / (2.0 * NEFRACTION * neold[k]);
-		rh->atmos.ne[k] = neold[k];
+	for (k = 0; k < rh->atmos->Nspace; k++) {
+		dFdne[k]         = (Fplus[k] - Fmin[k]) / (2.0 * NEFRACTION * neold[k]);
+		rh->atmos->ne[k] = neold[k];
 	}
 	/* --- Restore the LTE populations --                 ------------- */
 
-	for (n = 1; n < rh->model.Natom; n++)
-		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->model.atoms[n], Debeye = TRUE));
+	for (n = 1; n < rh->model->Natom; n++)
+		RH_TRY_GOTO(result, failed, LTEpops(rh, &rh->model->atoms[n], Debeye = TRUE));
 
 	free(neold);
 	free(Fmin);
@@ -121,7 +121,7 @@ rh_status dFMetals(RHState *rh, double *dFdne)
 	/* --- After a failure: the electron density restored -- -------- */
 
 failed:
-	for (k = 0; k < rh->atmos.Nspace; k++) rh->atmos.ne[k] = neold[k];
+	for (k = 0; k < rh->atmos->Nspace; k++) rh->atmos->ne[k] = neold[k];
 	free(neold);
 	free(Fmin);
 	free(Fplus);

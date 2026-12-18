@@ -83,9 +83,9 @@ int main(void)
 
 	rh->commandline.logfile = fopen("/dev/null", "w");
 	rh->run.Nthreads        = 1;
-	rh->atmos.Nspace        = NT;
-	rh->atmos.T             = (double *) calloc(NT, sizeof(double));
-	rh->atmos.ne            = (double *) calloc(NT, sizeof(double));
+	rh->atmos->Nspace       = NT;
+	rh->atmos->T            = (double *) calloc(NT, sizeof(double));
+	rh->atmos->ne           = (double *) calloc(NT, sizeof(double));
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "X");
 	atom.Nlevel                 = NLEVEL;
@@ -106,13 +106,13 @@ int main(void)
 		atomState(rh, &hydrogen)->n[0][k] = 1.0e20;
 		atomState(rh, &hydrogen)->n[1][k] = 1.0e18;
 	}
-	rh->model.H = &hydrogen;
+	rh->model->H = &hydrogen;
 
 	/* --- 1e3 to 2e5 K: 5e3 to 4e4 K is the table --   ------------ */
 
 	for (k = 0; k < NT; k++) {
-		rh->atmos.T[k]  = 1.0e3 * pow(200.0, (double) k / (NT - 1));
-		rh->atmos.ne[k] = 1.0e18;
+		rh->atmos->T[k]  = 1.0e3 * pow(200.0, (double) k / (NT - 1));
+		rh->atmos->ne[k] = 1.0e18;
 	}
 
 	/* --- Omega of a power law in T; CE = C0 Omega / (g_i T) -- ------ */
@@ -134,10 +134,10 @@ int main(void)
 	}
 	strcat(rec, "\n");
 
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	run_logged(rec);
 	for (k = 0; k < NT; k++) {
-		T = rh->atmos.T[k];
+		T = rh->atmos->T[k];
 		if (T >= 5.0e3 && T <= 4.0e4)
 			CHECK_CLOSE(atomState(rh, &atom)->C[0 * NLEVEL + 2][k], atomState(rh, &atom)->C[0 * NLEVEL + 1][k], 1.0e-9, 0.0,
 						"CE vs OMEGA of the same Omega at T = %g K", T);
@@ -148,13 +148,13 @@ int main(void)
 	for (k = 0; k < NT; k++) {
 		int e;
 
-		T = rh->atmos.T[k];
+		T = rh->atmos->T[k];
 		if (T >= 5.0e3 && T <= 4.0e4) continue;
 		e = (T > 4.0e4) ? 3 : 0;
 		CHECK_CLOSE(atomState(rh, &atom)->C[0 * NLEVEL + 2][k],
-					ce[e] * rh->atmos.ne[k] * (atom.g[0] / atom.g[2]) * sqrt(T), 1.0e-9, 0.0,
+					ce[e] * rh->atmos->ne[k] * (atom.g[0] / atom.g[2]) * sqrt(T), 1.0e-9, 0.0,
 					"CE end value held at T = %g K", T);
-		CHECK_CLOSE(atomState(rh, &atom)->C[0 * NLEVEL + 1][k], C0 * rh->atmos.ne[k] * Om[e] / (atom.g[1] * sqrt(T)),
+		CHECK_CLOSE(atomState(rh, &atom)->C[0 * NLEVEL + 1][k], C0 * rh->atmos->ne[k] * Om[e] / (atom.g[1] * sqrt(T)),
 					1.0e-9, 0.0, "OMEGA end value held at T = %g K", T);
 	}
 
@@ -172,13 +172,13 @@ int main(void)
 
 	run_logged(rec);
 	CHECK(strlen(logText) == 0, "second call repeats: %s", logText);
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	run_logged(rec);
 	CHECK(count("CE tables") == 1, "new run: %s", logText);
 
 	/* --- Tables that cover the atmosphere: no message -- -------- */
 
-	freeRateReports(&atom);
+	freeRateReports(atomState(rh, &atom));
 	run_logged("TEMP 3 500 3e3 3e5\nCE 0 2 1e-14 2e-15 1e-16\n");
 	CHECK(strlen(logText) == 0, "covering table: message %s", logText);
 
@@ -190,7 +190,7 @@ int main(void)
 		int         ij, ji;
 
 		for (n = 0; n < 5; n++) {
-			freeRateReports(&atom);
+			freeRateReports(atomState(rh, &atom));
 			snprintf(rec, sizeof(rec), "TEMP 4 5e3 1e4 2e4 4e4\n%s 0 1 1e-20 2e-20 3e-20 4e-20\n",
 					 kw[n]);
 			run_logged(rec);
@@ -199,11 +199,11 @@ int main(void)
 			ij = 0 * NLEVEL + 1;
 			ji = 1 * NLEVEL + 0;
 			for (k = 0; k < NT; k++) {
-				double Tk = rh->atmos.T[k], Ck = Cval[(Tk > 4.0e4) ? 3 : 0], want, got;
+				double Tk = rh->atmos->T[k], Ck = Cval[(Tk > 4.0e4) ? 3 : 0], want, got;
 
 				if (Tk >= 5.0e3 && Tk <= 4.0e4) continue;
 				if (!strcmp(kw[n], "CI")) {
-					want = Ck * rh->atmos.ne[k] * exp(-dE / (KBOLTZMANN * Tk)) * sqrt(Tk);
+					want = Ck * rh->atmos->ne[k] * exp(-dE / (KBOLTZMANN * Tk)) * sqrt(Tk);
 					got  = atomState(rh, &atom)->C[ji][k];
 				} else if (!strcmp(kw[n], "CP")) {
 					want = atomState(rh, &hydrogen)->n[1][k] * Ck;

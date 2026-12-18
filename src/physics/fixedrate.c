@@ -68,15 +68,15 @@ rh_status FixedRate(RHState *rh, Atom *atom)
 	stageTimer(rh, 3, STAGE_START, NULL);
 
 	e_mc = (Q_ELECTRON / EPSILON_0) * (Q_ELECTRON / (CLIGHT * M_ELECTRON));
-	if (rh->model.topology == TWO_D_PLANE) {
-		Nrepeat = rh->atmos.N[0];
-		Ndepth  = rh->atmos.N[1];
-	} else if (rh->model.topology == THREE_D_PLANE) {
-		Nrepeat = rh->atmos.N[0] * rh->atmos.N[1];
-		Ndepth  = rh->atmos.N[2];
+	if (rh->model->topology == TWO_D_PLANE) {
+		Nrepeat = rh->atmos->N[0];
+		Ndepth  = rh->atmos->N[1];
+	} else if (rh->model->topology == THREE_D_PLANE) {
+		Nrepeat = rh->atmos->N[0] * rh->atmos->N[1];
+		Ndepth  = rh->atmos->N[2];
 	} else {
 		Nrepeat = 1;
-		Ndepth  = rh->atmos.Nspace;
+		Ndepth  = rh->atmos->Nspace;
 	}
 	/* --- Go through the fixed transitions --           -------------- */
 
@@ -99,12 +99,12 @@ rh_status FixedRate(RHState *rh, Atom *atom)
 			C0  = 8.0 * PI * ft->strength * CLIGHT / CUBE(NM_TO_M * ft->lambda0);
 		}
 
-		for (k = 0; k < rh->atmos.Nspace; k++) {
-			Te = rh->atmos.T[k];
+		for (k = 0; k < rh->atmos->Nspace; k++) {
+			Te = rh->atmos->T[k];
 			if (k >= Nrepeat * (Ndepth - 1))
 				deltaT = -1.0;
 			else
-				deltaT = Te - rh->atmos.T[k + Nrepeat];
+				deltaT = Te - rh->atmos->T[k + Nrepeat];
 
 			/* --- Determine radiation temperature --      -------------- */
 

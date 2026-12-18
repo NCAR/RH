@@ -1,8 +1,8 @@
 /* ------- file: -------------------------- readtoml.c ---------------
 
 	   The TOML front end (Q-72 b2, library rh_io): reads a
-	   configuration file (docs/CONFIG.md) into rh->options, as
-	   readInput does for keyword.input, with the parser tomlc17
+	   configuration file (docs/CONFIG.md) into rh->options, with the
+	   parser tomlc17
 	   (third_party/tomlc17).
 
 	   The reader owns the validation of a TOML file. It walks the
@@ -22,7 +22,7 @@
 	   (optionsSetSynthesised); the lists go into the options directly;
 	   then optionsFinish runs as for a keyword file. For a valid
 	   document it neither warns nor fails (it knows the front end,
-	   rh->options.toml): anything it said would be a bug of this
+	   rh->options->toml): anything it said would be a bug of this
 	   file. Phase 6 removes the legacy front end and with it the
 	   duplicate checks of optionsFinish.
 
@@ -34,17 +34,17 @@
 		  or settle them (rh, Q-73 b: the program has read them with
 		  readRunTable before the state exists); [ray] (Q-73 c) is for
 		  run.mode = "ray" and nothing else, which also needs
-		  restart.j_file; its values go into rh->options.ray, with the
+		  restart.state_file and restart.j = true; its values go into rh->options->ray, with the
 		  third cosine derived and the ranges checked;
 	   -- the background is in memory unless storage.background.store =
 		  "file" (Q-75: the file, its reuse and ray.background_file need
 		  the file store, and ray mode with the memory store and
 		  chemistry.solve_ne = "iteration" is refused); behaviour the
-		  later steps change stays legacy behaviour: restart.j_file
-		  is read and output.j_file written (Q-77 c), which is optional
+		  later steps change stays legacy behaviour: restart.state_file
+		  is read, and J goes to state.h5 with output.j (Q-100), which is optional
 		  (Q-78 c); PRD weights and Imu are in files, STOP_RH is polled;
 	   -- chemistry.non_ice = true needs chemistry.non_ice_file (the
-		  molecules.out of a previous run, B-105; Q-74 b), and the file
+		  state.h5 of a previous run, its /molecules, B-105; Q-74 b, Q-100), and the file
 		  is an error without it;
 	   -- a key that maps a legacy keyword takes the default of
 		  optionsInit when absent, except solver.i_sum, which is -1,
@@ -94,7 +94,8 @@ typedef struct {
 	const char   *file;
 	toml_result_t res;
 	unsigned      geom;
-	int           method; /* MET_ */
+	bool_t        columns; /* run.geometry = "columns" (Q-89): plane_1d for each column of a cube */
+	int           method;  /* MET_ */
 	const char   *methodName;
 
 	const toml_datum_t **val;         /* per key of tomlKeys: where it is in the document */
@@ -349,12 +350,37 @@ static void allowedIn(const char *path, char *out, size_t size)
 
 /* ------- begin -------------------------- walk -------------------- */
 
+/* The keys of [output] that Q-99 replaced */
+
+static const char *removedOutput(const char *full)
+{
+	static const char *const removed[][2] = {
+		{"output.atmos_file", "atmos.out is always written, under that name"},
+		{"output.geometry_file", "geometry.out is always written, under that name"},
+		{"output.spectrum_file", "spectrum.out is always written, under that name"},
+		{"output.opacity_file", "output.opacity = true writes opacity.out"},
+		{"output.j_file", "output.j = true writes J.dat (the directory is output.dir)"},
+		{"output.jgas_file", "output.jgas = true writes Jgas.dat (the directory is output.dir)"},
+		{"output.brs", "output.background = true writes brs.out"},
+		{"output.molecules", "molecules.out is always written"},
+		{"restart.j_file", "use restart.state_file (the state.h5 of the earlier run) and restart.j = true"},
+		{"restart.jgas_file", "use restart.state_file (the state.h5 of the earlier run) and restart.jgas = true"}};
+	size_t n;
+
+	for (n = 0; n < sizeof(removed) / sizeof(removed[0]); n++)
+		if (!strcmp(full, removed[n][0])) return removed[n][1];
+	return NULL;
+}
+
 static void unknown(Doc *D, const toml_datum_t *d, const char *path, const char *full)
 {
-	char allowed[2 * MAX_LINE_SIZE];
+	char        allowed[2 * MAX_LINE_SIZE];
+	const char *gone = removedOutput(full);
 
 	allowedIn(path, allowed, sizeof(allowed));
-	if (isLater(full))
+	if (gone != NULL)
+		problem(D, d, "key \"%s\" has been removed: %s; %s", full, gone, allowed);
+	else if (isLater(full))
 		problem(D, d, "unknown %s \"%s\": it belongs to %s of the library track, which has not"
 					  " landed (docs/CONFIG.md); %s",
 				(d->type == TOML_TABLE) ? "table" : "key", full, laterStep(full), allowed);
@@ -519,12 +545,14 @@ bad:
 
 /* ------- begin -------------------------- readSpecies ------------- */
 
-static const char *const speciesKeys[] = {"file", "active", "initial", "populations_file", NULL};
-static const char *const atomKeys[]    = {"file", "active", "initial", "populations_file", "radrate_file", NULL};
+static const char *const speciesKeys[] = {"file", "active", "initial", NULL};
+static const char *const atomKeys[]    = {"file", "active", "initial", NULL};
 
 /* One of the arrays of species.atoms or species.molecules: tables, with
-   file (required), active, initial and populations_file; the rules that
-   need no model file (CONFIG.md 5.3, 5.2) -- ------------------------- */
+   file (required), active and initial; the rules that need no model
+   file (CONFIG.md 5.3, 5.2). The populations and rates of an earlier
+   run are read from restart.state_file (Q-100): populations_file and
+   radrate_file are refused -- ------------------------------------ */
 
 static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTmp **list)
 {
@@ -543,7 +571,7 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 	for (n = 0; n < arr->u.arr.size; n++) {
 		const toml_datum_t *e     = &arr->u.arr.elem[n];
 		SpeciesTmp         *s     = &(*list)[n];
-		const toml_datum_t *dFile = NULL, *dActive = NULL, *dInitial = NULL, *dPops = NULL, *dRates = NULL;
+		const toml_datum_t *dFile = NULL, *dActive = NULL, *dInitial = NULL;
 
 		s->at      = e;
 		s->initial = LTE_POPULATIONS;
@@ -562,10 +590,10 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 				dActive = v;
 			else if (!strcmp(name, "initial"))
 				dInitial = v;
-			else if (!strcmp(name, "populations_file"))
-				dPops = v;
-			else if (isAtom && !strcmp(name, "radrate_file"))
-				dRates = v;
+			else if (!strcmp(name, "populations_file") || (isAtom && !strcmp(name, "radrate_file")))
+				problem(D, v, "%s[%d].%s has been removed: the populations%s of an earlier run are read from the state.h5 named"
+							  " by restart.state_file; give initial = \"old_populations\" and restart.state_file",
+						what, n + 1, name, isAtom ? " and radiative rates" : "");
 			else {
 				listStrings(keys, sizeof(keys), isAtom ? atomKeys : speciesKeys);
 				problem(D, v, "unknown key \"%s\" in %s[%d]; the keys of an entry are %s", name, what, n + 1, keys);
@@ -602,40 +630,14 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 						isAtom ? "\"lte\", \"zero_radiation\" and \"old_populations\""
 							   : "\"lte\" and \"old_populations\" (molecules have no \"zero_radiation\")");
 		}
-		if (dPops != NULL) {
-			if (dPops->type != TOML_STRING)
-				problem(D, dPops, "%s[%d].populations_file must be a string, not %s", what, n + 1, typeName(dPops));
-			else if (dPops->u.s[0] == '\0')
-				problem(D, dPops, "%s[%d].populations_file is an empty string: give a path", what, n + 1);
-			else
-				s->populations_file = dPops->u.s;
-		}
-		if (dRates != NULL) {
-			if (dRates->type != TOML_STRING)
-				problem(D, dRates, "%s[%d].radrate_file must be a string, not %s", what, n + 1, typeName(dRates));
-			else if (dRates->u.s[0] == '\0')
-				problem(D, dRates, "%s[%d].radrate_file is an empty string: give a path", what, n + 1);
-			else {
-				s->radrate_file = dRates->u.s;
-				if (!s->active)
-					problem(D, dRates, "%s[%d] (%s): radrate_file is for active atoms only (active = true)", what,
-							n + 1, s->file ? s->file : "?");
-				if (get(D, "restart.j_file") == NULL)
-					problem(D, dRates, "%s[%d] (%s): radrate_file is the radiative rates of an earlier run and needs"
-									   " restart.j_file",
-							what, n + 1, s->file ? s->file : "?");
-			}
-		}
-		if (s->initial == OLD_POPULATIONS && dPops == NULL)
-			problem(D, e, "%s[%d] (%s) has initial = \"old_populations\" and no populations_file", what,
-					n + 1, s->file ? s->file : "?");
-		if (s->initial != OLD_POPULATIONS && dPops != NULL)
-			problem(D, dPops, "%s[%d] (%s): populations_file is read only with initial = \"old_populations\"",
+		if (s->initial == OLD_POPULATIONS && get(D, "restart.state_file") == NULL)
+			problem(D, e, "%s[%d] (%s) has initial = \"old_populations\" and the run names no restart.state_file (the state.h5 of the"
+						  " earlier run that the populations are read from)",
 					what, n + 1, s->file ? s->file : "?");
 		if (isAtom && s->initial == ZERO_RADIATION && !s->active)
 			problem(D, e, "%s[%d] (%s): initial = \"zero_radiation\" is for active atoms only (active = true)."
 						  " A passive atom keeps its populations: \"lte\", or \"old_populations\" with a"
-						  " populations_file",
+						  " restart.state_file",
 					what, n + 1, s->file ? s->file : "?");
 	}
 	return arr->u.arr.size;
@@ -716,14 +718,21 @@ static void readOutputRays(Doc *D)
 	D->raysFirst = &arr->u.arr.elem[0];
 
 	{
-		/* --- The outputs the configuration names -- ----------------- */
+		/* --- The outputs the configuration names: the HDF5 files, and
+			   J.dat, Jgas.dat and opacity.out when asked for (the XDR files
+			   that are always written are in the fixed list of
+			   rayNameProblem) -- ------------------------------------- */
 
-		static const char *const keyNames[] = {"output.atmos_file", "output.geometry_file", "output.spectrum_file",
-											   "output.opacity_file", "output.j_file", "output.jgas_file"};
-		int                      c          = 0;
+		static const char *const h5key[4]  = {"output.result_file", "output.state_file", "output.diagnostics_file",
+											  "output.rays_file"};
+		static const char *const h5dflt[4] = {"result.h5", "state.h5", "diagnostics.h5", "rays.h5"};
+		int                      c         = 0;
 
-		for (m = 0; m < 6; m++)
-			if (get(D, keyNames[m]) != NULL) configured[c++] = get(D, keyNames[m])->u.s;
+		for (m = 0; m < 4; m++)
+			if (strcmp(stringOf(D, h5key[m], h5dflt[m]), "none") != 0) configured[c++] = stringOf(D, h5key[m], h5dflt[m]);
+		if (isTrue(D, "output.j")) configured[c++] = "J.dat";
+		if (isTrue(D, "output.jgas")) configured[c++] = "Jgas.dat";
+		if (isTrue(D, "output.opacity")) configured[c++] = "opacity.out";
 		configured[c] = NULL;
 	}
 
@@ -792,7 +801,7 @@ static void readOutputRays(Doc *D)
 			}
 			if (ok) {
 				double   sumsq;
-				unsigned faults = rayCosineFaults(D->rh->model.topology, r, &sumsq);
+				unsigned faults = rayCosineFaults(D->rh->model->topology, r, &sumsq);
 
 				if (faults & RAY_FAULT_MUX)
 					rayEntryProblem(D, dMux, n, "mux", "= %g does not lie in the interval (-1, 1)", r->mux);
@@ -811,7 +820,7 @@ static void readOutputRays(Doc *D)
 								" %.12g is not below 1",
 								n + 1, r->mux, r->muy, sumsq);
 				}
-				if (!faults) rayDeriveCosines(D->rh->model.topology, r);
+				if (!faults) rayDeriveCosines(D->rh->model->topology, r);
 			}
 		}
 
@@ -857,7 +866,7 @@ static void readOutputRays(Doc *D)
 			if (dName->type != TOML_STRING)
 				rayEntryProblem(D, dName, n, "name", "must be a string, not %s", typeName(dName));
 			else {
-				const char *bad = rayNameProblem(dName->u.s, configured);
+				const char *bad = rayNameProblem(dName->u.s, configured, strcmp(stringOf(D, "output.rays_file", "rays.h5"), "none") != 0);
 
 				if (bad != NULL)
 					rayEntryProblem(D, dName, n, "name", "= \"%s\" %s", dName->u.s, bad);
@@ -1100,7 +1109,7 @@ static void checkSolver(Doc *D)
 
 /* ------- begin -------------------------- checkRunTable ----------- */
 
-static const char *const runGeometryNames[] = {"plane_1d", "plane_2d", "plane_3d", NULL};
+static const char *const runGeometryNames[] = {"plane_1d", "plane_2d", "plane_3d", "columns", NULL};
 static const char *const runModeNames[]     = {"run", "gcheck", "ray", NULL};
 
 /* The values of run.geometry and run.mode: names of the schema (rh settles
@@ -1131,6 +1140,15 @@ static void checkRunTable(Doc *D)
 
 /* ------- begin -------------------------- checkRay ---------------- */
 
+/* ray mode starts from the J and the populations of the main run, which are in its state.h5 */
+
+static void rayNeedsRestart(Doc *D)
+{
+	if (get(D, "restart.state_file") == NULL || !isTrue(D, "restart.j"))
+		problem(D, NULL, "run.mode = \"ray\" needs restart.state_file and restart.j = true: ray mode starts from the state.h5 of an earlier run"
+						 " (solveray set STARTING_J = OLD_J itself)");
+}
+
 /* [ray] is the table of ray mode and of nothing else; in ray mode it
    has the direction of its geometry (keys of another geometry were
    reported with the other geometry-only keys) and the ranges of
@@ -1160,9 +1178,7 @@ static void checkRay(Doc *D)
 	if (D->raysAt != NULL) {
 		/* --- The directions are in [[output.rays]] (readOutputRays) -- */
 
-		if (get(D, "restart.j_file") == NULL)
-			problem(D, NULL, "run.mode = \"ray\" needs restart.j_file: ray mode starts from the J of an earlier run"
-							 " (solveray set STARTING_J = OLD_J itself)");
+		rayNeedsRestart(D);
 		return;
 	}
 	if (D->geom & (G1 | G2) && muz == NULL)
@@ -1183,7 +1199,7 @@ static void checkRay(Doc *D)
 		if (muz != NULL) ray.muz = number(muz);
 		if (mux != NULL) ray.mux = number(mux);
 		if (muy != NULL) ray.muy = number(muy);
-		faults = rayCosineFaults(D->rh->model.topology, &ray, &sumsq);
+		faults = rayCosineFaults(D->rh->model->topology, &ray, &sumsq);
 		if (faults & RAY_FAULT_MUZ) problem(D, muz, "ray.muz = %g does not lie in the interval (0, 1]", ray.muz);
 		if (faults & RAY_FAULT_MUX) problem(D, mux, "ray.mux = %g does not lie in the interval (-1, 1)", ray.mux);
 		if (faults & RAY_FAULT_MUY) problem(D, muy, "ray.muy = %g does not lie in the interval (-1, 1)", ray.muy);
@@ -1199,11 +1215,157 @@ static void checkRay(Doc *D)
 						ray.mux, ray.muy, sumsq);
 		}
 	}
-	if (get(D, "restart.j_file") == NULL)
-		problem(D, NULL, "run.mode = \"ray\" needs restart.j_file: ray mode starts from the J of an earlier run"
-						 " (solveray set STARTING_J = OLD_J itself)");
+	rayNeedsRestart(D);
 }
 /* ------- end ---------------------------- checkRay ---------------- */
+
+/* ------- begin -------------------------- checkColumns -------------- */
+
+/* The geometry "columns" (Q-89): [columns] and output.columns_file belong to it and to nothing else; its
+   values; what it does not do in part 1 (the stores and the analysis files are in memory and off, the field
+   and the boundary radiation are the cube's) is refused, naming the key -- --------------------- */
+
+static void checkColumns(Doc *D)
+{
+	const toml_datum_t *d;
+	int                 n;
+
+	if (!D->columns) {
+		for (n = 0; n < tomlNkeys; n++)
+			if (D->val[n] != NULL && (!strncmp(tomlKeys[n].key, "columns.", 8) || !strcmp(tomlKeys[n].key, "output.columns_file")))
+				problem(D, D->val[n], "%s is for the geometry \"columns\" only (run.geometry = \"columns\"; this run is %s)",
+						tomlKeys[n].key, geomName(D->geom));
+		return;
+	}
+	if (D->rh->commandline.mode != RUN_MODE_RUN)
+		problem(D, NULL, "the geometry \"columns\" has run mode \"run\" only (run.mode = \"gcheck\" and \"ray\" are not available for a cube)");
+	if ((d = get(D, "columns.snapshot")) != NULL && intOf(d) < 0) problem(D, d, "columns.snapshot = %d must be at least 0", intOf(d));
+	{
+		static const char *const axis[2] = {"x", "y"};
+		int                      a;
+
+		for (a = 0; a < 2; a++) {
+			char start[32], end[32], step[32];
+
+			snprintf(start, sizeof start, "columns.%s_start", axis[a]);
+			snprintf(end, sizeof end, "columns.%s_end", axis[a]);
+			snprintf(step, sizeof step, "columns.%s_step", axis[a]);
+			if ((d = get(D, start)) != NULL && intOf(d) < 0) problem(D, d, "%s = %d must be at least 0", start, intOf(d));
+			if ((d = get(D, step)) != NULL && intOf(d) < 1) problem(D, d, "%s = %d must be at least 1", step, intOf(d));
+			if ((d = get(D, end)) != NULL && intOf(d) < 1)
+				problem(D, d, "%s = %d must be at least 1 (the end is exclusive, as Python's range; leave it out for all)", end, intOf(d));
+			if (get(D, end) != NULL && intOf(get(D, end)) <= integerOf(D, start, 0))
+				problem(D, get(D, end), "%s = %d is not above %s = %d: no column", end, intOf(get(D, end)), start, integerOf(D, start, 0));
+		}
+	}
+	if ((d = get(D, "columns.gravity")) != NULL && !(number(d) > 0.0 && number(d) < 12.0))
+		problem(D, d, "columns.gravity = %g is log10 of g in cm s^-2 (the default 4.44 is 27 400 cm s^-2)", number(d));
+	if ((d = get(D, "columns.vturb_multiplier")) != NULL && !(number(d) >= 0.0))
+		problem(D, d, "columns.vturb_multiplier = %g must be at least 0", number(d));
+	if ((d = get(D, "columns.write_populations")) != NULL && d->u.boolean)
+		problem(D, d, "columns.write_populations = true: the populations of the columns are not written yet");
+	if ((d = get(D, "columns.precision")) != NULL && strcmp(d->u.s, "single") && strcmp(d->u.s, "double"))
+		problem(D, d, "columns.precision = \"%s\" is not one of \"single\" and \"double\"", d->u.s);
+	if ((d = get(D, "columns.max_failures")) != NULL && intOf(d) < 0)
+		problem(D, d, "columns.max_failures = %d must be at least 0 (0: no limit)", intOf(d));
+
+	/* --- Memory stores, no analysis files: a column run writes columns.h5 and stats.toml -- */
+
+	{
+		static const char *const store[] = {"storage.background.store", "storage.prd_weights.store", "storage.imu.store", NULL};
+
+		for (n = 0; store[n] != NULL; n++)
+			if ((d = get(D, store[n])) != NULL && !strcmp(d->u.s, "file"))
+				problem(D, d, "%s = \"file\": the geometry \"columns\" keeps the stores in memory (a file store belongs to one run, not to a"
+							  " sequence of columns)",
+						store[n]);
+	}
+	{
+		static const char *const off[] = {"output.j", "output.jgas", "output.opacity", "output.radrate",
+										  "output.collrate", "output.damping", "output.metals", "output.background", NULL};
+
+		for (n = 0; off[n] != NULL; n++)
+			if (isTrue(D, off[n]))
+				problem(D, get(D, off[n]), "%s = true: the geometry \"columns\" writes no analysis or restart file (only columns.h5 and stats.toml)", off[n]);
+	}
+	{
+		static const char *const none[] = {"restart.state_file", "restart.j", "restart.jgas", "restart.imu_file",
+										   "atmosphere.itop_file", NULL};
+
+		for (n = 0; none[n] != NULL; n++)
+			if ((d = get(D, none[n])) != NULL && !(d->type == TOML_BOOLEAN && !d->u.boolean))
+				problem(D, d, "%s: not available in the geometry \"columns\" (every column starts cold, and the top has no radiation)", none[n]);
+	}
+	if (isTrue(D, "atmosphere.hydrostatic"))
+		problem(D, get(D, "atmosphere.hydrostatic"), "atmosphere.hydrostatic = true: the cube has a height scale and no column mass");
+	if (isTrue(D, "chemistry.non_ice"))
+		problem(D, get(D, "chemistry.non_ice"), "chemistry.non_ice = true: the molecular concentrations of one earlier run do not fit the columns of a cube");
+	if (D->raysAt != NULL) problem(D, D->raysAt, "[[output.rays]]: not available in the geometry \"columns\" (the spectrum at every ray of the model is in columns.h5)");
+}
+/* ------- end ---------------------------- checkColumns -------------- */
+
+/* ------- begin -------------------------- checkCheckpoint ---------- */
+
+/* [checkpoint] and rh --restart (Q-113): checkpoints are for a run of plane_1d, plane_2d or plane_3d of the three G
+   solvers; the table is refused in the other modes, with solver.method = "ng" (and so with hydrostatic
+   equilibrium; wishlist F-22) and prd.angle_dependence = "full". restart.* is allowed with it: a run that starts from
+   an earlier run's state.h5 can be checkpointed, and on --restart the checkpoint supersedes the restart files.
+   --restart asks the same of the configuration. A conflict stops here, naming both keys -- ---------------- */
+
+static void checkCheckpoint(Doc *D)
+{
+	const toml_datum_t *d;
+	char                what[64];
+	bool_t              table = FALSE;
+	int                 n, t;
+
+	for (t = 0; t < tomlNtables; t++)
+		if (!strcmp(tomlTables[t].name, "checkpoint") && D->tablePresent[t]) table = TRUE;
+	for (n = 0; n < tomlNkeys; n++)
+		if (D->val[n] != NULL && !strncmp(tomlKeys[n].key, "checkpoint.", 11)) table = TRUE;
+	if (!table && !D->rh->commandline.restart) return;
+	snprintf(what, sizeof what, "%s", table ? "[checkpoint]" : "--restart");
+
+	if (table && (D->columns || D->rh->commandline.mode != RUN_MODE_RUN)) {
+		if (D->columns)
+			problem(D, NULL, "[checkpoint] is for runs of plane_1d, plane_2d and plane_3d: the geometry \"columns\" resumes per column (columns.rerun)");
+		else
+			problem(D, NULL, "[checkpoint] is for run mode only (the mode is ray or gcheck)");
+	}
+	if (D->method & MET_NG)
+		problem(D, get(D, "solver.method"),
+				"%s with solver.method = \"ng\": a checkpoint holds the state of the anderson, newton_krylov and fixed_point solvers (ng is not"
+				" available: wishlist F-22)",
+				what);
+	if (isTrue(D, "atmosphere.hydrostatic"))
+		problem(D, get(D, "atmosphere.hydrostatic"), "%s with atmosphere.hydrostatic = true: not available (hydrostatic equilibrium is for solver.method = \"ng\"; wishlist F-22)", what);
+	if ((d = get(D, "prd.angle_dependence")) != NULL && !strcmp(d->u.s, "full"))
+		problem(D, d, "%s with prd.angle_dependence = \"full\": not available (the angle-dependent intensities are not in a checkpoint)", what);
+	if ((d = get(D, "checkpoint.every_iterations")) != NULL && intOf(d) < 0)
+		problem(D, d, "checkpoint.every_iterations = %d must be at least 0 (0: no periodic checkpoint)", intOf(d));
+	{
+		static const char *const lv[2] = {"checkpoint.level", "checkpoint.level_on_stop"};
+
+		for (n = 0; n < 2; n++)
+			if ((d = get(D, lv[n])) != NULL && strcmp(d->u.s, "exact") != 0 && strcmp(d->u.s, "compact") != 0)
+				problem(D, d, "%s = \"%s\" must be \"exact\" or \"compact\"", lv[n], d->u.s);
+	}
+	if ((d = get(D, "checkpoint.file")) != NULL) {
+		if (d->u.s[0] == '\0' || !strcmp(d->u.s, "none"))
+			problem(D, d, "checkpoint.file = \"%s\": give a file name", d->u.s);
+		else if (strchr(d->u.s, '/') != NULL)
+			problem(D, d, "checkpoint.file = \"%s\" has a '/': the file goes to output.dir, give a name without a path", d->u.s);
+		else {
+			static const char *const h5key[5]  = {"output.result_file", "output.state_file", "output.diagnostics_file", "output.rays_file", "output.columns_file"};
+			static const char *const h5dflt[5] = {"result.h5", "state.h5", "diagnostics.h5", "rays.h5", "columns.h5"};
+
+			for (n = 0; n < 5; n++)
+				if (!strcmp(d->u.s, stringOf(D, h5key[n], h5dflt[n])))
+					problem(D, d, "checkpoint.file and %s are both \"%s\": the files must differ", h5key[n], d->u.s);
+		}
+	}
+}
+/* ------- end ---------------------------- checkCheckpoint ---------- */
 
 /* ------- begin -------------------------- checkRest --------------- */
 
@@ -1278,7 +1440,10 @@ static void checkRest(Doc *D)
 		const toml_datum_t *dB    = get(D, "polarization.b_char_tesla");
 		const toml_datum_t *dMode = get(D, "polarization.mode");
 
-		if (hasField) {
+		if (D->columns && hasField)
+			problem(D, dField, "polarization.field_file in the geometry \"columns\": the magnetic field is that of the cube"
+							   " (has_B = 1; polarization.mode says whether it is used)");
+		else if (hasField) {
 			if (!strcmp(mode, "none"))
 				problem(D, dMode ? dMode : dField,
 						"polarization.mode is \"none\", but polarization.field_file is given: set"
@@ -1289,6 +1454,9 @@ static void checkRest(Doc *D)
 						"%s: polarization.b_char_tesla is not set or zero, with a magnetic field file: the"
 						" wavelength grids of the line profiles do not take account of Zeeman splitting",
 						D->file);
+		} else if (D->columns) {
+			/* (the cube holds the field: it is used when polarization.mode is not "none", and
+				the run says so at the start when the cube has none) */
 		} else {
 			if (dB != NULL)
 				problem(D, dB, "polarization.b_char_tesla is set, but no magnetic field is read"
@@ -1335,6 +1503,8 @@ static void checkRest(Doc *D)
 	}
 
 	checkSolver(D);
+	checkColumns(D);
+	checkCheckpoint(D);
 
 	/* --- The required keys (Q-72 b interim rules for the last two) -- */
 
@@ -1400,21 +1570,85 @@ static void checkRest(Doc *D)
 
 	/* --- Restart and the other interim rules -- --------------------- */
 
-	if ((d = get(D, "restart.j_file")) != NULL) {
+	if (isTrue(D, "restart.j")) {
 		for (n = 0; n < D->Natoms; n++)
 			if (D->atoms[n].active && D->atoms[n].initial != OLD_POPULATIONS)
 				problem(D, D->atoms[n].at,
-						"restart.j_file is set, so every active atom must have initial = \"old_populations\""
-						" (with a populations_file); %s does not",
+						"restart.j is true, so every active atom must have initial = \"old_populations\""
+						" (read from restart.state_file); %s does not",
 						D->atoms[n].file ? D->atoms[n].file : "an active atom");
 	}
-	if (get(D, "restart.j_file") == NULL && (d = get(D, "restart.imu_file")) != NULL)
+	if (!isTrue(D, "restart.j") && (d = get(D, "restart.imu_file")) != NULL)
 		problem(D, d, "restart.imu_file is the angle-dependent intensities of the J of an earlier run and needs"
-					  " restart.j_file");
+					  " restart.j = true");
 	if ((d = get(D, "restart.imu_file")) != NULL && d->u.s[0] == '\0')
 		problem(D, d, "restart.imu_file is an empty string: give a path");
-	if ((d = get(D, "restart.jgas_file")) != NULL && d->u.s[0] == '\0')
-		problem(D, d, "restart.jgas_file is an empty string: give a path");
+	if ((d = get(D, "restart.state_file")) != NULL && d->u.s[0] == '\0')
+		problem(D, d, "restart.state_file is an empty string: give a path");
+	if ((d = get(D, "restart.state_file")) != NULL && !strcmp(d->u.s, "none"))
+		problem(D, d, "restart.state_file = \"none\": name the state.h5 of the earlier run, or leave the key out");
+	if (get(D, "restart.state_file") == NULL) {
+		if (isTrue(D, "restart.j"))
+			problem(D, get(D, "restart.j"), "restart.j = true needs restart.state_file (the state.h5 of the earlier run, written with output.j = true)");
+		if (isTrue(D, "restart.jgas"))
+			problem(D, get(D, "restart.jgas"),
+					"restart.jgas = true needs restart.state_file (the state.h5 of the earlier run, written with output.jgas = true)");
+	} else {
+		bool_t takes = isTrue(D, "restart.j") || isTrue(D, "restart.jgas");
+
+		for (n = 0; n < D->Natoms; n++) takes = takes || D->atoms[n].initial == OLD_POPULATIONS;
+		for (n = 0; n < D->Nmolecules; n++) takes = takes || D->molecules[n].initial == OLD_POPULATIONS;
+		if (!takes)
+			problem(D, get(D, "restart.state_file"),
+					"restart.state_file is not used: nothing restarts from it (restart.j or restart.jgas is true, or an atom or molecule has"
+					" initial = \"old_populations\")");
+	}
+
+	/* --- The HDF5 files of [output] (Q-99): a name in output.dir or "none",
+		   not the same file twice -- ------------------------------- */
+
+	{
+		static const char *const h5key[4]  = {"output.result_file", "output.state_file", "output.diagnostics_file",
+											  "output.rays_file"};
+		static const char *const h5dflt[4] = {"result.h5", "state.h5", "diagnostics.h5", "rays.h5"};
+		int                      a, b;
+
+		for (a = 0; a < 4; a++) {
+			if ((d = get(D, h5key[a])) != NULL && strchr(d->u.s, '/') != NULL)
+				problem(D, d, "%s = \"%s\" has a '/': the file goes to output.dir, give a name without a path",
+						h5key[a], d->u.s);
+			for (b = 0; b < a; b++) {
+				const char *na = stringOf(D, h5key[a], h5dflt[a]), *nb = stringOf(D, h5key[b], h5dflt[b]);
+
+				if (strcmp(na, "none") && !strcmp(na, nb))
+					problem(D, (get(D, h5key[a]) != NULL) ? get(D, h5key[a]) : get(D, h5key[b]),
+							"%s and %s are both \"%s\": the files must differ", h5key[b], h5key[a], na);
+			}
+		}
+	}
+
+	/* --- output.columns_file (Q-89): a name like the four, not the same as one of them -- */
+
+	if (D->columns) {
+		const char *nc = stringOf(D, "output.columns_file", "columns.h5");
+		int         a;
+
+		if ((d = get(D, "output.columns_file")) != NULL && strchr(d->u.s, '/') != NULL)
+			problem(D, d, "output.columns_file = \"%s\" has a '/': the file goes to output.dir, give a name without a path",
+					d->u.s);
+		if (!strcmp(nc, "none"))
+			problem(D, get(D, "output.columns_file"), "output.columns_file = \"none\": the columns geometry writes the columns file and nothing else");
+		else
+			for (a = 0; a < 4; a++) {
+				static const char *const h5key[4]  = {"output.result_file", "output.state_file", "output.diagnostics_file",
+													  "output.rays_file"};
+				static const char *const h5dflt[4] = {"result.h5", "state.h5", "diagnostics.h5", "rays.h5"};
+
+				if (!strcmp(nc, stringOf(D, h5key[a], h5dflt[a])))
+					problem(D, (get(D, "output.columns_file") != NULL) ? get(D, "output.columns_file") : get(D, h5key[a]),
+							"output.columns_file and %s are both \"%s\": the files must differ", h5key[a], nc);
+			}
+	}
 
 	/* --- [data]: a path made from data.dir must fit the structures --- */
 
@@ -1472,18 +1706,23 @@ static char *copyString(const char *s)
 	return copy;
 }
 
-static void fillList(SpeciesList *list, const SpeciesTmp *tmp, int count)
+static void fillList(SpeciesList *list, const SpeciesTmp *tmp, int count, const char *stateFile)
 {
 	int n;
 
 	list->count = count;
 	list->entry = (SpeciesEntry *) callocOrAbort(count, sizeof(SpeciesEntry));
 	for (n = 0; n < count; n++) {
-		list->entry[n].file             = copyString(tmp[n].file);
-		list->entry[n].active           = tmp[n].active;
-		list->entry[n].initial          = tmp[n].initial;
-		list->entry[n].populations_file = (tmp[n].populations_file) ? copyString(tmp[n].populations_file) : NULL;
-		list->entry[n].radrate_file     = (tmp[n].radrate_file) ? copyString(tmp[n].radrate_file) : NULL;
+		list->entry[n].file    = copyString(tmp[n].file);
+		list->entry[n].active  = tmp[n].active;
+		list->entry[n].initial = tmp[n].initial;
+
+		/* --- The populations of an earlier run are those of restart.state_file (Q-100): the entry carries its name,
+			   which is what says "from a file" to the readers and the messages. The rates are not named (the
+			   state file has them) -- ------------------------------------------------------------------- */
+
+		list->entry[n].populations_file = (tmp[n].initial == OLD_POPULATIONS && stateFile != NULL) ? copyString(stateFile) : NULL;
+		list->entry[n].radrate_file     = NULL;
 	}
 }
 
@@ -1501,8 +1740,8 @@ static rh_status applyData(Doc *D)
 	char                path[MAX_VALUE_LENGTH];
 	int                 n;
 
-	snprintf(rh->options.data.dir, sizeof(rh->options.data.dir), "%s", dir);
-	rh->options.data.dirInFile = (d != NULL);
+	snprintf(rh->options->data.dir, sizeof(rh->options->data.dir), "%s", dir);
+	rh->options->data.dirInFile = (d != NULL);
 	for (n = 0; n < DATA_NPATHS; n++) {
 		const DataPath *p       = &dataPaths[n];
 		bool_t          present = (get(D, p->key) != NULL);
@@ -1512,7 +1751,7 @@ static rh_status applyData(Doc *D)
 			if (!present) RH_TRY(setSynth(D, p->keyword, path));
 		} else {
 			snprintf(dataPathField(rh, p), MAX_VALUE_LENGTH, "%s", present ? valueOf(D, p->key) : path);
-			rh->options.data.barklemInFile[p->barklem] = present;
+			rh->options->data.barklemInFile[p->barklem] = present;
 		}
 	}
 	return RH_OK;
@@ -1531,8 +1770,8 @@ static rh_status apply(Doc *D)
 
 	/* --- Which of run.geometry and run.mode the file has (--show-config) */
 
-	rh->options.runGeometryInFile = (get(D, "run.geometry") != NULL);
-	rh->options.runModeInFile     = (get(D, "run.mode") != NULL);
+	rh->options->runGeometryInFile = (get(D, "run.geometry") != NULL);
+	rh->options->runModeInFile     = (get(D, "run.mode") != NULL);
 
 	/* --- Every key that maps a legacy keyword -- -------------------- */
 
@@ -1576,71 +1815,139 @@ static rh_status apply(Doc *D)
 
 	if (isTrue(D, "output.radrate")) RH_TRY(setOpt(D, "RADRATE_OUTPUT", "radrate.out"));
 	if (isTrue(D, "output.collrate")) RH_TRY(setOpt(D, "COLLRATE_OUTPUT", "collrate.out"));
+	if (isTrue(D, "output.opacity")) RH_TRY(setOpt(D, "OPACITY_OUTPUT", "opacity.out"));
 	if (isTrue(D, "output.damping")) RH_TRY(setOpt(D, "DAMPING_OUTPUT", "damping.out"));
 	if (get(D, "polarization.field_format") != NULL)
 		RH_TRY(setOpt(D, "XDR_ENDIAN", valueOf(D, "polarization.field_format")));
 
-	/* --- The outputs of Q-78 c: the directory in front of every output
-		   name, the analysis files and Jgas.dat on request, J when
-		   output.j_file names it (J_FILE is required by the keyword file) -- */
+	/* --- The outputs (Q-78 c, Q-99): the directory in front of every
+		   output name, the files that are on request (J.dat, Jgas.dat,
+		   opacity.out, the analysis files) and the HDF5 files, named or
+		   "none" (empty). J_FILE is required by the keyword file: J.dat or
+		   the empty string. atmos.out, geometry.out, spectrum.out and
+		   molecules.out are always written, under the legacy defaults -- */
 
-	snprintf(rh->model.input.outputDir, sizeof(rh->model.input.outputDir), "%s", stringOf(D, "output.dir", ""));
-	snprintf(rh->model.input.JgasFile, sizeof(rh->model.input.JgasFile), "%s", stringOf(D, "output.jgas_file", ""));
-	rh->model.input.outputMetals    = isTrue(D, "output.metals");
-	rh->model.input.outputMolecules = isTrue(D, "output.molecules");
-	rh->model.input.outputBRS       = isTrue(D, "output.brs");
-	if (get(D, "output.j_file") == NULL) RH_TRY(setSynth(D, "J_FILE", ""));
+	snprintf(rh->options->input.outputDir, sizeof(rh->options->input.outputDir), "%s", stringOf(D, "output.dir", ""));
+	snprintf(rh->options->input.JgasFile, sizeof(rh->options->input.JgasFile), "%s",
+			 isTrue(D, "output.jgas") ? "Jgas.dat" : "");
+	RH_TRY(setSynth(D, "J_FILE", isTrue(D, "output.j") ? "J.dat" : ""));
+	for (k = 0; k < 4; k++) {
+		static const char *const key[4]   = {"output.result_file", "output.state_file", "output.diagnostics_file",
+											 "output.rays_file"};
+		static const char *const dflt[4]  = {"result.h5", "state.h5", "diagnostics.h5", "rays.h5"};
+		char *const              field[4] = {rh->options->input.resultFile, rh->options->input.stateFile,
+											 rh->options->input.diagnosticsFile, rh->options->input.raysFile};
+		const char              *name     = stringOf(D, key[k], dflt[k]);
+
+		snprintf(field[k], MAX_VALUE_LENGTH, "%s", strcmp(name, "none") ? name : "");
+		rh->options->h5NameInFile[k] = (get(D, key[k]) != NULL);
+	}
+	if (D->columns) {
+		ColumnsOptions          *co                  = &rh->options->columns;
+		static const char *const key[COLUMNS_N_KEYS] = {"columns.snapshot", "columns.x_start", "columns.x_end", "columns.x_step",
+														"columns.y_start", "columns.y_end", "columns.y_step", "columns.gravity",
+														"columns.vturb_multiplier", "columns.warm_start", "columns.precision",
+														"columns.write_populations", "columns.max_failures", "columns.rerun"};
+
+		for (k = 0; k < COLUMNS_N_KEYS; k++) co->set[k] = (get(D, key[k]) != NULL);
+		co->snapshot          = integerOf(D, "columns.snapshot", 0);
+		co->xStart            = integerOf(D, "columns.x_start", 0);
+		co->xEnd              = integerOf(D, "columns.x_end", -1);
+		co->xStep             = integerOf(D, "columns.x_step", 1);
+		co->yStart            = integerOf(D, "columns.y_start", 0);
+		co->yEnd              = integerOf(D, "columns.y_end", -1);
+		co->yStep             = integerOf(D, "columns.y_step", 1);
+		co->gravity           = ((d = get(D, "columns.gravity")) != NULL) ? number(d) : 4.44;
+		co->vturbMultiplier   = ((d = get(D, "columns.vturb_multiplier")) != NULL) ? number(d) : 1.0;
+		co->warmStart         = isTrue(D, "columns.warm_start");
+		co->singlePrecision   = !strcmp(stringOf(D, "columns.precision", "single"), "single");
+		co->writePopulations  = isTrue(D, "columns.write_populations");
+		co->maxFailures       = integerOf(D, "columns.max_failures", 0);
+		co->rerun             = isTrue(D, "columns.rerun");
+		co->columnsFileInFile = (get(D, "output.columns_file") != NULL);
+		snprintf(rh->options->input.columnsFile, MAX_VALUE_LENGTH, "%s", stringOf(D, "output.columns_file", "columns.h5"));
+		/* (the field is the cube's: a name that is no file makes optionsFinish, which looks at STOKES_INPUT for
+			polarization, take it as given; the columns geometry never reads it) */
+		if (strcmp(stringOf(D, "polarization.mode", "none"), "none") != 0) RH_TRY(setSynth(D, "STOKES_INPUT", "<cube>"));
+	}
+	snprintf(rh->options->input.storageDir, sizeof(rh->options->input.storageDir), "%s",
+			 stringOf(D, "storage.dir", stringOf(D, "output.dir", "")));
+	rh->options->storageDirInFile      = (get(D, "storage.dir") != NULL);
+	rh->options->input.outputMetals    = isTrue(D, "output.metals");
+	rh->options->input.outputMolecules = TRUE;
+	rh->options->input.outputBRS       = isTrue(D, "output.background");
 
 	/* --- What legacy requires and TOML does not -- ------------------- */
 
 	if (get(D, "solver.i_sum") == NULL) RH_TRY(setSynth(D, "I_SUM", "-1"));
-	if ((d = get(D, "restart.j_file")) != NULL)
+	if (isTrue(D, "restart.j"))
 		RH_TRY(setOpt(D, "STARTING_J", "OLD_J"));
 	else
 		RH_TRY(setSynth(D, "STARTING_J", "NEW_J"));
 
 	/* --- The files of an earlier run (Q-77 c): J is read from
-		   restart.j_file and written to output.j_file, J20 is J20.out
+		   restart.state_file (restart.j) and written to state.h5 (output.j)
 		   for both. The Imu and Jgas of the earlier run are named or not
 		   asked for (Jgas: B-104, a TOML run reads no file that merely
 		   is in the directory) -- ---------------------------------- */
 
-	snprintf(rh->model.input.JRestartFile, sizeof(rh->model.input.JRestartFile), "%s", stringOf(D, "restart.j_file", ""));
-	snprintf(rh->model.input.ImuRestartFile, sizeof(rh->model.input.ImuRestartFile), "%s", stringOf(D, "restart.imu_file", ""));
-	snprintf(rh->model.input.JgasRestartFile, sizeof(rh->model.input.JgasRestartFile), "%s", stringOf(D, "restart.jgas_file", ""));
+	snprintf(rh->options->input.stateRestartFile, sizeof(rh->options->input.stateRestartFile), "%s", stringOf(D, "restart.state_file", ""));
+	snprintf(rh->options->input.JRestartFile, sizeof(rh->options->input.JRestartFile), "%s",
+			 isTrue(D, "restart.j") ? stringOf(D, "restart.state_file", "") : "");
+	snprintf(rh->options->input.ImuRestartFile, sizeof(rh->options->input.ImuRestartFile), "%s", stringOf(D, "restart.imu_file", ""));
+	snprintf(rh->options->input.JgasRestartFile, sizeof(rh->options->input.JgasRestartFile), "%s",
+			 isTrue(D, "restart.jgas") ? stringOf(D, "restart.state_file", "") : "");
 	if (get(D, "storage.background.file") == NULL) RH_TRY(setSynth(D, "BACKGROUND_FILE", "background.dat"));
-	rh->model.input.background_store =
+	rh->options->input.background_store =
 		(!strcmp(stringOf(D, "storage.background.store", "memory"), "file")) ? BG_STORE_FILE : BG_STORE_MEMORY;
-	rh->options.backgroundStoreInFile = (get(D, "storage.background.store") != NULL);
-	rh->model.input.prd_store =
+	rh->options->backgroundStoreInFile = (get(D, "storage.background.store") != NULL);
+	rh->options->input.prd_store =
 		(!strcmp(stringOf(D, "storage.prd_weights.store", "memory"), "file")) ? PRD_STORE_FILE : PRD_STORE_MEMORY;
-	rh->options.prdStoreInFile = (get(D, "storage.prd_weights.store") != NULL);
-	rh->model.input.imu_store =
+	rh->options->prdStoreInFile = (get(D, "storage.prd_weights.store") != NULL);
+	rh->options->input.imu_store =
 		(!strcmp(stringOf(D, "storage.imu.store", "memory"), "file")) ? IMU_STORE_FILE : IMU_STORE_MEMORY;
-	rh->options.imuStoreInFile        = (get(D, "storage.imu.store") != NULL);
-	rh->options.outputDirInFile       = (get(D, "output.dir") != NULL);
-	rh->options.outputMetalsInFile    = (get(D, "output.metals") != NULL);
-	rh->options.outputMoleculesInFile = (get(D, "output.molecules") != NULL);
-	rh->options.outputBRSInFile       = (get(D, "output.brs") != NULL);
-	rh->options.jgasFileInFile        = (get(D, "output.jgas_file") != NULL);
-	rh->options.outputStats           = isTrue(D, "output.stats");
-	snprintf(rh->options.stopFile, sizeof(rh->options.stopFile), "%s", stringOf(D, "run.stop_file", ""));
-	rh->options.statsInFile = (get(D, "output.stats") != NULL);
+	rh->options->imuStoreInFile     = (get(D, "storage.imu.store") != NULL);
+	rh->options->outputDirInFile    = (get(D, "output.dir") != NULL);
+	rh->options->outputMetalsInFile = (get(D, "output.metals") != NULL);
+	rh->options->outputBRSInFile    = (get(D, "output.background") != NULL);
+	rh->options->jgasInFile         = (get(D, "output.jgas") != NULL);
+	rh->options->jInFile            = (get(D, "output.j") != NULL);
+	rh->options->outputStats        = isTrue(D, "output.stats");
+	snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "%s", stringOf(D, "run.stop_file", ""));
+	{
+		CheckpointOptions *ck = &rh->options->checkpoint;
+		int                n;
+
+		ck->present = FALSE;
+		for (n = 0; n < tomlNkeys; n++)
+			if (D->val[n] != NULL && !strncmp(tomlKeys[n].key, "checkpoint.", 11)) ck->present = TRUE;
+		for (n = 0; n < tomlNtables; n++)
+			if (!strcmp(tomlTables[n].name, "checkpoint") && D->tablePresent[n]) ck->present = TRUE;
+		ck->fileInFile      = (get(D, "checkpoint.file") != NULL);
+		ck->everyInFile     = (get(D, "checkpoint.every_iterations") != NULL);
+		ck->everyIterations = integerOf(D, "checkpoint.every_iterations", 0);
+		snprintf(ck->file, sizeof(ck->file), "%s", stringOf(D, "checkpoint.file", "checkpoint.h5"));
+		ck->levelInFile       = (get(D, "checkpoint.level") != NULL);
+		ck->levelOnStopInFile = (get(D, "checkpoint.level_on_stop") != NULL);
+		ck->level             = !strcmp(stringOf(D, "checkpoint.level", "exact"), "compact");
+		ck->levelOnStop       = ck->levelOnStopInFile ? !strcmp(stringOf(D, "checkpoint.level_on_stop", "exact"), "compact") : ck->level;
+	}
+	rh->options->statsInFile = (get(D, "output.stats") != NULL);
 	RH_TRY(setSynth(D, "ATOMS_FILE", "species.atoms"));
 	RH_TRY(setSynth(D, "MOLECULES_FILE", "species.molecules"));
 	RH_TRY(applyData(D));
 	if ((d = get(D, "chemistry.non_ice_file")) != NULL)
-		snprintf(rh->model.input.nonIceFile, sizeof(rh->model.input.nonIceFile), "%s", valueOf(D, "chemistry.non_ice_file"));
+		snprintf(rh->options->input.nonIceFile, sizeof(rh->options->input.nonIceFile), "%s", valueOf(D, "chemistry.non_ice_file"));
 
 	/* --- The ray of ray mode -- ------------------------------------- */
 
 	if (rh->commandline.mode == RUN_MODE_RAY && D->raysAt == NULL) {
-		RayOptions *ray = &rh->options.ray;
+		RayOptions *ray = &rh->options->ray;
 
 		if ((d = get(D, "ray.muz")) != NULL) ray->muz = number(d);
 		if ((d = get(D, "ray.mux")) != NULL) ray->mux = number(d);
 		if ((d = get(D, "ray.muy")) != NULL) ray->muy = number(d);
-		rayDeriveCosines(rh->model.topology, ray);
+		rayDeriveCosines(rh->model->topology, ray);
 		if ((d = get(D, "ray.wavelengths")) != NULL) {
 			int n;
 
@@ -1658,22 +1965,26 @@ static rh_status apply(Doc *D)
 
 	/* --- [[output.rays]]: the options own the entries from here -- --- */
 
-	rh->options.outputRays.entry = D->rays;
-	rh->options.outputRays.count = D->Nrays;
-	D->rays                      = NULL;
+	rh->options->outputRays.entry = D->rays;
+	rh->options->outputRays.count = D->Nrays;
+	D->rays                       = NULL;
 
 	/* --- The lists --                                    -------------- */
 
-	fillList(&rh->options.atoms, D->atoms, D->Natoms);
-	fillList(&rh->options.molecules, D->molecules, D->Nmolecules);
+	{
+		const char *stateFile = (get(D, "restart.state_file") != NULL) ? stringOf(D, "restart.state_file", "") : NULL;
+
+		fillList(&rh->options->atoms, D->atoms, D->Natoms, stateFile);
+		fillList(&rh->options->molecules, D->molecules, D->Nmolecules, stateFile);
+	}
 	if ((d = get(D, "background.kurucz.line_lists")) != NULL && d->u.arr.size > 0) {
 		int n;
 
-		rh->options.kurucz.named = TRUE;
-		rh->options.kurucz.count = d->u.arr.size;
-		rh->options.kurucz.file  = (char **) callocOrAbort(d->u.arr.size, sizeof(char *));
+		rh->options->kurucz.named = TRUE;
+		rh->options->kurucz.count = d->u.arr.size;
+		rh->options->kurucz.file  = (char **) callocOrAbort(d->u.arr.size, sizeof(char *));
 		for (n = 0; n < d->u.arr.size; n++)
-			rh->options.kurucz.file[n] = copyString(d->u.arr.elem[n].u.s);
+			rh->options->kurucz.file[n] = copyString(d->u.arr.elem[n].u.s);
 	}
 	return RH_OK;
 }
@@ -1700,11 +2011,12 @@ static rh_status readDocument(RHState *rh, const char *file, toml_result_t res)
 	D.rh   = rh;
 	D.file = file;
 	D.res  = res;
-	switch (rh->model.topology) {
+	switch (rh->model->topology) {
 	case TWO_D_PLANE: D.geom = G2; break;
 	case THREE_D_PLANE: D.geom = G3; break;
 	default: D.geom = G1; break;
 	}
+	D.columns = rh->commandline.columns;
 
 	D.val          = (const toml_datum_t **) callocOrAbort(tomlNkeys, sizeof(*D.val));
 	D.str          = (char(*)[MAX_VALUE_LENGTH]) callocOrAbort(tomlNkeys, MAX_VALUE_LENGTH);
@@ -1789,14 +2101,52 @@ done:
 	return status;
 }
 
+/* --- A file that is not TOML: rh reads no keyword file (Q-123), and says what to do when the file looks like one. The
+	   file is looked at only now that the parse has failed, never to choose how to read it: its first line that is
+	   neither empty nor a comment is KEYWORD = value, the keyword in capitals (the keys of the TOML schema are in
+	   lower case, and a keyword file has at least one value, such as a file name or TRUE, that TOML cannot parse) -- ---- */
+
+static bool_t looksLikeKeywordFile(const char *file)
+{
+	FILE  *fp = fopen(file, "r");
+	char   line[MAX_LINE_SIZE];
+	bool_t looks = FALSE;
+
+	if (fp == NULL) return FALSE;
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		const char *c = line + strspn(line, " \t\r\n");
+
+		if (*c == '\0' || *c == '#') continue;
+		if (*c >= 'A' && *c <= 'Z') {
+			c += strspn(c, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+			c += strspn(c, " \t");
+			looks = (*c == '=');
+		}
+		break;
+	}
+	fclose(fp);
+	return looks;
+}
+
+static rh_status failNotToml(RHState *rh, const char *routine, const char *file, const char *errmsg)
+{
+	if (looksLikeKeywordFile(file))
+		return Fail(rh, RH_E_INPUT, routine,
+					"%s: not valid TOML: %s\n"
+					"This looks like a keyword.input file, which rh no longer reads: convert it to a TOML configuration with"
+					" rh-convert (rh-convert --geometry=plane_1d|plane_2d|plane_3d -i %s -o run.toml)",
+					file, errmsg, file);
+	return Fail(rh, RH_E_INPUT, routine, "%s: not valid TOML: %s", file, errmsg);
+}
+
 rh_status readConfigToml(RHState *rh)
 {
-	const char   *file = rh->commandline.keyword_input;
+	const char   *file = rh->commandline.inputFile;
 	FILE         *fp;
 	toml_result_t res;
 
 	optionsInit(rh);
-	rh->options.toml = TRUE;
+	rh->options->toml = TRUE;
 
 	/* --- Open and parse --                              -------------- */
 
@@ -1806,7 +2156,7 @@ rh_status readConfigToml(RHState *rh)
 
 	res = toml_parse_file_ex(file);
 	if (!res.ok) {
-		rh_status status = Fail(rh, RH_E_INPUT, "readConfigToml", "%s: not valid TOML: %s", file, res.errmsg);
+		rh_status status = failNotToml(rh, "readConfigToml", file, res.errmsg);
 
 		toml_free(res);
 		return status;
@@ -1839,7 +2189,7 @@ rh_status readRunTable(RHState *rh, const char *file, RunTable *run)
 
 	res = toml_parse_file_ex(file);
 	if (!res.ok) {
-		status = Fail(rh, RH_E_INPUT, what, "%s: not valid TOML: %s", file, res.errmsg);
+		status = failNotToml(rh, what, file, res.errmsg);
 		toml_free(res);
 		return status;
 	}
@@ -1880,8 +2230,9 @@ rh_status readRunTable(RHState *rh, const char *file, RunTable *run)
 		if ((d = get(&D, "run.geometry")) != NULL) {
 			run->hasGeometry = TRUE;
 			i                = indexOfString(runGeometryNames, d->u.s);
-			run->geometry    = (i == 0) ? ONE_D_PLANE : (i == 1) ? TWO_D_PLANE
-																 : THREE_D_PLANE;
+			run->geometry    = (i == 0 || i == 3) ? ONE_D_PLANE : (i == 1) ? TWO_D_PLANE
+																		   : THREE_D_PLANE;
+			run->columns     = (i == 3);
 		}
 		if ((d = get(&D, "run.mode")) != NULL) {
 			run->hasMode = TRUE;
@@ -1904,7 +2255,7 @@ rh_status readConfigTomlText(RHState *rh, const char *name, const char *text, si
 	toml_result_t res;
 
 	optionsInit(rh);
-	rh->options.toml = TRUE;
+	rh->options->toml = TRUE;
 
 	res = toml_parse(text, (int) length);
 	if (!res.ok) {

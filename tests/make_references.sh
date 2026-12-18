@@ -4,6 +4,11 @@
 # outputs, with a MANIFEST of the build and the inputs, in OUT/CASE/.
 # run_stress.py --ref OUT then reports every run's errors against them.
 #
+# Needs a build that runs keyword files and writes XDR output (upstream, or
+# the tag keyword-final): run_stress.py runs keyword.input and the SE
+# residual is read from the XDR files. A build of the current tree (rh reads
+# TOML only, writes HDF5 only) is refused by run_stress.py.
+#
 # usage: make_references.sh --tree DIR --out OUT [--only PATTERN] [--jobs N]
 #                           [--bifrost DIR] [--kw 'K=V;...'] [--commit HASH]
 #
@@ -36,11 +41,11 @@ while [ $# -gt 0 ]; do
     --only|--jobs|--bifrost|--program) PASS+=("$1" "$2"); shift 2;;
     --kw)     KW=$2; shift 2;;
     --commit) COMMIT=$2; shift 2;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0;;
+    -h|--help) sed -n '2,/^$/p' "$0"; exit 0;;
     *) echo "unknown option: $1"; exit 1;;
   esac
 done
-[ -n "$TREE" ] && [ -n "$OUT" ] || { sed -n '2,25p' "$0"; exit 1; }
+[ -n "$TREE" ] && [ -n "$OUT" ] || { sed -n '2,/^$/p' "$0"; exit 1; }
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd) || exit 1
 . "$HERE/tree.sh"
 TREE=$(cd "$TREE" && pwd) || exit 1

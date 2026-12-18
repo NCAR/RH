@@ -82,7 +82,7 @@ case("run_stop_file_type", "1d", [rep('stop_file = "STOP_RH"', "stop_file = 3")]
 case("run_stop_file_empty", "1d", [rep('stop_file = "STOP_RH"', 'stop_file = ""')], 'stop_file = ""',
      "run.stop_file is an empty string")
 case("restart_unknown_key", "1d", [rep("[data]", '[restart]\nbogus = "x"\n\n[data]')], 'bogus = "x"',
-     'unknown key "restart.bogus"', "the keys of [restart] are j_file, imu_file, jgas_file")
+     'unknown key "restart.bogus"', "the keys of [restart] are state_file, j, jgas, imu_file")
 case("wrong_type", "1d", [rep("threads = 1", 'threads = "four"')], 'threads = "four"',
      "run.threads must be an integer, not a string")
 case("integer_too_big", "1d", [rep("threads = 1", "threads = 99999999999")], "threads = 99999999999",
@@ -100,7 +100,7 @@ case("missing_file", "1d", [], None, "Unable to open")
 
 # --- run, geometry (L2b: the geometry names in the messages)
 case("geometry_unknown", "1d", [rep("plane_1d", "plane_4d")], 'geometry = "plane_4d"',
-     'run.geometry = "plane_4d" is not one of "plane_1d", "plane_2d" and "plane_3d"')
+     'run.geometry = "plane_4d" is not one of "plane_1d", "plane_2d", "plane_3d" and "columns"')
 case("mode_unknown", "2d", [add('geometry = "plane_2d"', 'mode = "fast"')], 'mode = "fast"',
      'run.mode = "fast" is not one of "run", "gcheck" and "ray"')
 case("ray_table_in_run_mode", "1d", [rep("[prd]", "[ray]\nmuz = 0.5\n\n[prd]")], "muz = 0.5",
@@ -180,38 +180,66 @@ case("ray_memory_iteration_cli", "1d", [_ne_iter, _memory], "solve_ne = \"iterat
 case("ray_memory_iteration_toml", "1d", [_ne_iter, _memory, add('geometry = "plane_1d"', 'mode = "ray"')],
      "solve_ne = \"iteration\"", *_ray_msg)
 # output.j_file is optional since Q-78 c; the new keys of [output] are checked as the others
-case("output_dir_empty", "1d", [rep('j_file = "J.dat"\n', 'j_file = "J.dat"\ndir = ""\n')], 'dir = ""',
+case("output_dir_empty", "1d", [rep('j = true\n', 'j = true\ndir = ""\n')], 'dir = ""',
      "output.dir is an empty string")
-case("output_jgas_file_empty", "1d", [rep('j_file = "J.dat"\n', 'j_file = "J.dat"\njgas_file = ""\n')], 'jgas_file = ""',
-     "output.jgas_file is an empty string")
+case("output_result_file_empty", "1d", [rep('j = true\n', 'j = true\nresult_file = ""\n')], 'result_file = ""',
+     "output.result_file is an empty string")
+case("output_state_file_path", "1d", [rep('j = true\n', 'j = true\nstate_file = "state.h5/x"\n')], 'state_file = "state.h5/x"',
+     "output.state_file = \"state.h5/x\" has a '/': the file goes to output.dir")
+case("output_diagnostics_file_dir", "1d", [rep('j = true\n', 'j = true\ndiagnostics_file = "sub/d.h5"\n')],
+     'diagnostics_file = "sub/d.h5"', "output.diagnostics_file = \"sub/d.h5\" has a '/'")
+case("output_h5_files_equal", "1d", [rep('j = true\n', 'j = true\nrays_file = "result.h5"\n')], 'rays_file = "result.h5"',
+     "output.result_file and output.rays_file are both \"result.h5\": the files must differ")
+case("output_result_file_not_string", "1d", [rep('j = true\n', 'j = true\nresult_file = true\n')], 'result_file = true',
+     "output.result_file must be a string, not a boolean")
+case("output_j_file_removed", "1d", [rep('j = true\n', 'j_file = "J.dat"\n')], 'j_file = "J.dat"',
+     'key "output.j_file" has been removed: output.j = true writes J.dat')
+case("output_opacity_file_removed", "1d", [rep('opacity = true\n', 'opacity_file = "opacity.out"\n')],
+     'opacity_file = "opacity.out"', 'key "output.opacity_file" has been removed: output.opacity = true writes opacity.out')
+case("output_molecules_removed", "1d", [rep('metals = true\n', 'metals = true\nmolecules = true\n')],
+     'molecules = true', 'key "output.molecules" has been removed: molecules.out is always written')
+case("output_brs_removed", "1d", [rep('background = true\n', 'brs = true\n')], 'brs = true',
+     'key "output.brs" has been removed: output.background = true writes brs.out')
 case("output_metals_not_boolean", "1d", [rep("metals = true", 'metals = "yes"')], 'metals = "yes"',
      "output.metals must be a boolean (true or false), not a string")
 case("output_stats_not_boolean", "1d", [rep("stats = true", 'stats = "yes"')], 'stats = "yes"',
      "output.stats must be a boolean (true or false), not a string")
 case("missing_required_atmosphere", "1d", [rep('[atmosphere]\nfile = "../../Atmos/FALC_82.atmos"\n', "")],
      None, "the key atmosphere.file is required")
-_restart = rep("[output]", '[restart]\nj_file = "J.dat"\n[output]')
-case("restart_imu_file_without_j_file", "1d", [rep("[output]", '[restart]\nimu_file = "Imu.dat"\n[output]')],
+_restart = rep("[output]", '[restart]\nstate_file = "state.h5"\nj = true\n[output]')
+case("restart_j_file_removed", "1d", [rep("[output]", '[restart]\nj_file = "J.dat"\n[output]')], 'j_file = "J.dat"',
+     'key "restart.j_file" has been removed', "restart.state_file", "restart.j = true")
+case("restart_jgas_file_removed", "1d", [rep("[output]", '[restart]\njgas_file = "Jgas.dat"\n[output]')],
+     'jgas_file = "Jgas.dat"', 'key "restart.jgas_file" has been removed', "restart.state_file", "restart.jgas = true")
+case("restart_imu_file_without_j", "1d", [rep("[output]", '[restart]\nimu_file = "Imu.dat"\n[output]')],
      'imu_file = "Imu.dat"', "restart.imu_file is the angle-dependent intensities of the J of an earlier run and needs"
-     " restart.j_file")
-case("restart_imu_file_empty", "1d", [rep("[output]", '[restart]\nj_file = "J.dat"\nimu_file = ""\n[output]')],
+     " restart.j = true")
+case("restart_imu_file_empty", "1d", [rep("[output]", '[restart]\nstate_file = "state.h5"\nj = true\nimu_file = ""\n[output]')],
      'imu_file = ""', "restart.imu_file is an empty string")
-case("restart_jgas_file_empty", "1d", [rep("[output]", '[restart]\njgas_file = ""\n[output]')],
-     'jgas_file = ""', "restart.jgas_file is an empty string")
-case("radrate_file_passive", "1d", [_restart, rep('{ file = "../../Atoms/C.atom" }',
-                                                  '{ file = "../../Atoms/C.atom", radrate_file = "r.out" }')],
-     'radrate_file = "r.out"', "radrate_file is for active atoms only")
-case("radrate_file_without_restart", "1d", [rep('{ file = "../../Atoms/C.atom" }',
-                                                '{ file = "../../Atoms/C.atom", active = true, radrate_file = "r.out" }')],
-     'radrate_file = "r.out"', "radrate_file is the radiative rates of an earlier run and needs restart.j_file")
-case("radrate_file_empty", "1d", [_restart, rep('{ file = "../../Atoms/C.atom" }',
-                                                '{ file = "../../Atoms/C.atom", active = true, radrate_file = "" }')],
-     'radrate_file = ""', "species.atoms[2].radrate_file is an empty string")
+case("restart_state_file_empty", "1d", [rep("[output]", '[restart]\nstate_file = ""\n[output]')],
+     'state_file = ""', "restart.state_file is an empty string")
+case("restart_state_file_none", "1d", [rep("[output]", '[restart]\nstate_file = "none"\n[output]')],
+     'state_file = "none"', 'restart.state_file = "none"')
+case("restart_j_without_state_file", "1d", [rep("[output]", '[restart]\nj = true\n[output]')],
+     "j = true", "restart.j = true needs restart.state_file")
+case("restart_jgas_without_state_file", "1d", [rep("[output]", '[restart]\njgas = true\n[output]')],
+     "jgas = true", "restart.jgas = true needs restart.state_file")
+case("restart_state_file_unused", "1d", [rep("[output]", '[restart]\nstate_file = "state.h5"\n[output]')],
+     'state_file = "state.h5"', "restart.state_file is not used")
+case("radrate_file_removed", "1d", [rep('{ file = "../../Atoms/C.atom" }',
+                                        '{ file = "../../Atoms/C.atom", active = true, radrate_file = "r.out" }')],
+     'radrate_file = "r.out"', "radrate_file has been removed", "restart.state_file")
+case("populations_file_removed", "1d", [rep('{ file = "../../Atoms/C.atom" }',
+                                            '{ file = "../../Atoms/C.atom", populations_file = "x.out" }')],
+     'populations_file = "x.out"', "populations_file has been removed", "restart.state_file")
 case("molecule_radrate_file", "1d", [rep('{ file = "../../Molecules/H2.molecule" }',
                                          '{ file = "../../Molecules/H2.molecule", radrate_file = "r.out" }')],
      'radrate_file = "r.out"', 'unknown key "radrate_file" in species.molecules[1]')
-case("restart_needs_old_populations", "1d", [rep("[output]", '[restart]\nj_file = "J.dat"\n[output]')],
-     None, "restart.j_file is set, so every active atom must have initial = \"old_populations\"")
+case("molecule_populations_file_removed", "1d", [rep('{ file = "../../Molecules/H2.molecule" }',
+                                                     '{ file = "../../Molecules/H2.molecule", populations_file = "p.out" }')],
+     'populations_file = "p.out"', "populations_file has been removed")
+case("restart_needs_old_populations", "1d", [_restart],
+     None, "restart.j is true, so every active atom must have initial = \"old_populations\"")
 case("non_ice", "1d", [rep("[wavelengths]", "[chemistry]\nnon_ice = true\n[wavelengths]")], "non_ice = true",
      "chemistry.non_ice = true needs chemistry.non_ice_file")
 case("non_ice_file_without_non_ice", "1d",
@@ -232,8 +260,8 @@ case("none_itop_file", "1d", [add("[atmosphere]", 'itop_file = "none"')], 'itop_
      'atmosphere.itop_file = "none": omit the key for none')
 case("none_field_file", "1d", [rep('field_file = "./FALC_82_500G_45.B"', 'field_file = "none"')],
      'field_file = "none"', 'polarization.field_file = "none": omit the key for none')
-case("none_opacity_file", "1d", [rep('opacity_file = "opacity.out"', 'opacity_file = "none"')],
-     'opacity_file = "none"', 'output.opacity_file = "none": omit the key for none')
+case("output_opacity_not_boolean", "1d", [rep('opacity = true', 'opacity = "opacity.out"')],
+     'opacity = "opacity.out"', "output.opacity must be a boolean (true or false), not a string")
 case("none_table_file", "1d", [add("[wavelengths]", 'table_file = "none"')], 'table_file = "none"',
      'wavelengths.table_file = "none": omit the key for none')
 case("none_fudge_file", "1d", [rep("[data]", '[background]\nopacity_fudge_file = "none"\n\n[data]')],
@@ -348,9 +376,6 @@ case("field_format_without_field", "2d", [rep("[prd]", '[polarization]\nfield_fo
      'field_format = "xdr"', "polarization.field_format is set, but no magnetic field is read")
 
 # --- species (rules that need no model file)
-case("populations_file_without_old", "1d", [rep('{ file = "../../Atoms/C.atom" }',
-                                                '{ file = "../../Atoms/C.atom", populations_file = "x.out" }')],
-     'populations_file = "x.out"', "populations_file is read only with initial = \"old_populations\"")
 case("zero_radiation_passive", "1d", [rep('{ file = "../../Atoms/C.atom" }',
                                           '{ file = "../../Atoms/C.atom", initial = "zero_radiation" }')],
      'initial = "zero_radiation"', 'initial = "zero_radiation" is for active atoms only')
@@ -360,7 +385,7 @@ case("molecule_zero_radiation", "1d", [rep('{ file = "../../Molecules/H2.molecul
      'molecules have no "zero_radiation"')
 case("old_populations_without_file", "1d", [rep('{ file = "../../Atoms/C.atom" }',
                                                 '{ file = "../../Atoms/C.atom", initial = "old_populations" }')],
-     None, 'has initial = "old_populations" and no populations_file')
+     None, 'has initial = "old_populations" and the run names no restart.state_file')
 case("unknown_initial", "1d", [rep('{ file = "../../Atoms/C.atom" }',
                                    '{ file = "../../Atoms/C.atom", initial = "cold" }')],
      'initial = "cold"', 'species.atoms[2].initial = "cold" is not one of')
@@ -402,5 +427,47 @@ r = subprocess.run(cli.argv(a.rhf1d, "-i", "run.toml", "--show-config"), cwd=d, 
                    stderr=subprocess.PIPE, text=True, timeout=120)
 ck.check(r.returncode == 0 and "vmicro_kms = 3.0" in r.stdout,
          "an integer is accepted for a float", f"(status {r.returncode}) {r.stderr[-400:]}")
+
+# --- rh reads no keyword file (Q-123): it parses the file as TOML whatever its name, and a parse error of a file that
+# looks like a keyword.input (its first line that is neither empty nor a comment is KEYWORD = value, in capitals) says
+# to convert it with rh-convert. Status 70 as for every input error (64 is the command line), no output file
+for case_name, geom in (("1d", "plane_1d"), ("2d", "plane_2d")):
+    d = tomlcases.setup(work, f"keyword_file_{case_name}", case_name, "legacy")
+    before = set(os.listdir(d))
+    with open(os.path.join(d, "keyword.input")) as f:
+        text = f.read()
+    for label, name, args, extra in (("named", "keyword.input", ("-i", "keyword.input"), ""),
+                                     ("with --geometry", "keyword.input", ("-i", "keyword.input", f"--geometry={geom}"), ""),
+                                     ("with comments first", "commented.input", ("-i", "commented.input"), "# the first line is a comment\n\n"),
+                                     ("named .toml", "wrong.toml", ("-i", "wrong.toml"), "")):
+        with open(os.path.join(d, name), "w") as f:
+            f.write(extra + text)
+        r = subprocess.run(cli.argv(PROGRAM[case_name], *args), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                           timeout=120)
+        flat = " ".join(r.stdout.split())
+        tag = f"a keyword file, {case_name}, {label}"
+        ck.check(r.returncode == EXIT_FATAL, f"{tag}: status 70", f"(status {r.returncode})\n{r.stdout[-600:]}")
+        for n in (f"{name}: not valid TOML", "This looks like a keyword.input file, which rh no longer reads",
+                  "convert it to a TOML configuration with rh-convert", f"rh-convert --geometry=plane_1d|plane_2d|plane_3d -i {name} -o run.toml"):
+            ck.check(n in flat, f"{tag}: the message has {n!r}", f"\n{r.stdout[-800:]}")
+        new = set(os.listdir(d)) - before - {"commented.input", "wrong.toml"}
+        ck.check(not new, f"{tag}: no output file written", f"({sorted(new)})")
+
+# a TOML syntax error of a file that does not look like keywords gets no hint, however it is named; nor does a file
+# that parses
+d = tomlcases.setup(work, "broken_toml", "1d", "toml")
+for label, name, text in (("an unterminated table", "run.toml", "[run\ngeometry = \"plane_1d\"\n"),
+                          ("a missing value", "run.toml", "[run]\ngeometry =\n"),
+                          ("lower case keys, not TOML", "lower.input", "atoms_input = atoms.input\n"),
+                          ("a comment and then TOML", "run.toml", "# NG = TRUE\n[run\n"),
+                          ("a capital in the middle of a line", "run.toml", "x = 1 FOO = 2\n")):
+    with open(os.path.join(d, name), "w") as f:
+        f.write(text)
+    r = subprocess.run(cli.argv(PROGRAM["1d"], "-i", name), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                       timeout=120)
+    flat = " ".join(r.stdout.split())
+    ck.check(r.returncode == EXIT_FATAL and f"{name}: not valid TOML" in flat, f"broken TOML, {label}: status 70, not valid TOML",
+             f"(status {r.returncode})\n{r.stdout[-600:]}")
+    ck.check("rh-convert" not in flat and "keyword" not in flat, f"broken TOML, {label}: no hint", f"\n{r.stdout[-800:]}")
 
 ck.finish("toml_errors", work)

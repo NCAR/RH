@@ -32,7 +32,7 @@
 
 rh_status initRays_1D(RHState *rh)
 {
-	Rays        *rays = &rh->model.rays;
+	Rays        *rays = &rh->model->rays;
 	register int mu;
 
 	/* --- Points and Weights for the Gauss-Lobatto quadrature -- ----- */
@@ -48,7 +48,7 @@ rh_status initRays_1D(RHState *rh)
 									 1.0 / 15.0};
 
 	/* --- Once: the model's rays are the same for every atmosphere.
-		   Nrays is read into the model's rays in options.c -- ------ */
+		   Nrays is derived from the options (optionsApply) -- ------ */
 
 	if (rays->mux != NULL) return RH_OK;
 
@@ -102,9 +102,9 @@ rh_status initRays_1D(RHState *rh)
 
 void linkGeometry_1D(RHState *rh)
 {
-	if (rh->solver.geometry != NULL) {
-		rh->solver.geometry->grid = rh->atmos.grid;
-		rh->solver.geometry->rays = &rh->model.rays;
+	if (rh->solver->geometry != NULL) {
+		rh->solver->geometry->grid = rh->atmos->grid;
+		rh->solver->geometry->rays = &rh->model->rays;
 	}
 }
 /* ------- end ---------------------------- linkGeometry.c ---------- */

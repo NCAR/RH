@@ -28,8 +28,8 @@
 
 /* ------- begin -------------------------- NgInit.c ---------------- */
 
-struct Ng *NgInit(RHState *rh, int N, int Ndelay, int Norder, int Nperiod,
-				  double *solution)
+rh_status NgInit(RHState *rh, int N, int Ndelay, int Norder, int Nperiod,
+				 double *solution, struct Ng **out)
 {
 	/* --- Initialize data structure and allocate space for previous
 		   solutions, coefficient matrix A and correction vector b,
@@ -38,6 +38,9 @@ struct Ng *NgInit(RHState *rh, int N, int Ndelay, int Norder, int Nperiod,
 	register int k;
 
 	struct Ng *Ngs;
+	rh_status  status;
+
+	*out = NULL; /* the history of N x (Norder + 2) doubles can fail (Q-103) */
 
 	/* --- The history has Norder + 2 rows and Accelerate takes the
 		   count modulo Norder + 2, so a negative order corrupts the
@@ -55,19 +58,29 @@ struct Ng *NgInit(RHState *rh, int N, int Ndelay, int Norder, int Nperiod,
 	Ngs->Nperiod         = Nperiod;
 	Ngs->singular_warned = FALSE;
 	Ngs->Ndelay          = MAX(Ndelay, Norder + 2);
+	Ngs->A               = NULL;
+	Ngs->b               = NULL;
 
 	if (Norder > 0) {
 		Ngs->A = matrix_double(rh, Norder, Norder);
 		Ngs->b = (double *) mallocOrAbort(Norder * sizeof(double));
 	}
-	Ngs->previous   = matrix_double(rh, Norder + 2, N);
+	if ((status = allocMatrixDouble(rh, Norder + 2, N, &Ngs->previous)) != RH_OK) {
+		if (Norder > 0) {
+			free(Ngs->b);
+			freeMatrix(rh, (void **) Ngs->A);
+		}
+		free(Ngs);
+		return status;
+	}
 	Ngs->theStorage = Ngs->previous[0];
 	for (k = 0; k < N; k++)
 		Ngs->previous[0][k] = solution[k];
 	Ngs->count    = 1;
 	Ngs->rejected = 0;
 
-	return Ngs;
+	*out = Ngs;
+	return RH_OK;
 }
 /* ------- end ---------------------------- NgInit.c ---------------- */
 
@@ -97,7 +110,7 @@ rh_status Accelerate(RHState *rh, struct Ng *Ngs, double *solution, bool_t *acce
 		!((Ngs->count - Ngs->Ndelay) % Ngs->Nperiod)) {
 		stageTimer(rh, 4, STAGE_START, NULL);
 
-		Delta  = matrix_double(rh, Norder + 1, Ngs->N);
+		RH_TRY(allocMatrixDouble(rh, Norder + 1, Ngs->N, &Delta));
 		weight = (double *) mallocOrAbort(Ngs->N * sizeof(double));
 
 		for (i = 0; i <= Norder; i++) {

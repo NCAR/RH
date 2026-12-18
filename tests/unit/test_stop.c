@@ -10,7 +10,7 @@
 	   -- StopPoll asks only while armed, stops only on RH_STOP_NOW, and
 		  then returns RH_E_STOPPED recorded with the routine and a
 		  message that says where;
-	   -- the stop file (rh->options.stopFile) stops at a boundary when it
+	   -- the stop file (rh->options->stopFile) stops at a boundary when it
 		  is present and never in a sweep or between evaluations of G
 		  (where it is not even looked for); none named: no file is looked
 		  for; the poll says why in rh->stop.reason, and StopReasonText
@@ -102,12 +102,42 @@ int main(void)
 		rh->stop.armed = FALSE;
 	}
 
+	/* --- The env's atomic request (Q-88) is read first: set, it stops
+		   at a boundary without asking the poll; the strongest wins in a
+		   sweep; cleared, the poll decides again -- ------------------ */
+
+	{
+		atomic_int req = RH_RUN;
+
+		SetStopRequest(rh, &req);
+		p.answer = RH_RUN;
+		p.calls  = 0;
+		CHECK(!StopAtBoundary(rh) && p.calls == 1, "request RH_RUN: the poll is asked at a boundary");
+		atomic_store(&req, RH_STOP_AT_BOUNDARY);
+		p.calls = 0;
+		CHECK(StopAtBoundary(rh) && p.calls == 0, "request at boundary: stop, the poll is not asked (calls %d)", p.calls);
+		rh->stop.armed = TRUE;
+		CHECK(StopPoll(rh, RH_STOP_IN_SWEEP, "t") == RH_OK && !Failed(rh), "request at boundary does not stop a sweep");
+		p.answer = RH_STOP_NOW;
+		CHECK(StopPoll(rh, RH_STOP_IN_SWEEP, "t") == RH_E_STOPPED, "the poll's NOW wins over the request at boundary");
+		ClearError(rh);
+		atomic_store(&req, RH_STOP_NOW);
+		p.answer = RH_RUN;
+		p.calls  = 0;
+		CHECK(StopPoll(rh, RH_STOP_BETWEEN_G, "t") == RH_E_STOPPED && p.calls == 0, "request NOW stops a sweep without the poll");
+		ClearError(rh);
+		rh->stop.armed = FALSE;
+		atomic_store(&req, RH_RUN);
+		CHECK(!StopAtBoundary(rh), "request cleared: no stop");
+		SetStopRequest(rh, NULL);
+	}
+
 	/* --- The programs' stop file, in a directory of its own -- ---- */
 
 	CHECK(getcwd(here, sizeof(here)) != NULL, "getcwd");
 	CHECK(mkdtemp(dir) != NULL && chdir(dir) == 0, "a directory for STOP_RH");
 	installStop(rh);
-	snprintf(rh->options.stopFile, sizeof(rh->options.stopFile), "STOP_RH");
+	snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "STOP_RH");
 	CHECK(!StopAtBoundary(rh), "no STOP_RH: no stop at a boundary");
 	fp = fopen("STOP_RH", "w");
 	CHECK(fp != NULL, "create STOP_RH");
@@ -117,11 +147,11 @@ int main(void)
 	CHECK(rh->stop.reason != NULL && !strcmp(rh->stop.reason, "STOP_RH") &&
 			  !strcmp(StopReasonText(rh), " (STOP_RH)"),
 		  "STOP_RH: the reason is STOP_RH, the text %s", StopReasonText(rh));
-	rh->options.stopFile[0] = '\0';
+	rh->options->stopFile[0] = '\0';
 	CHECK(!StopAtBoundary(rh), "no stop file named: STOP_RH is not looked for");
-	snprintf(rh->options.stopFile, sizeof(rh->options.stopFile), "other_stop");
+	snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "other_stop");
 	CHECK(!StopAtBoundary(rh), "another name: STOP_RH is not looked for");
-	snprintf(rh->options.stopFile, sizeof(rh->options.stopFile), "STOP_RH");
+	snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "STOP_RH");
 	rh->stop.reason = NULL;
 	CHECK(!strcmp(StopReasonText(rh), ""), "no reason: the text is empty");
 

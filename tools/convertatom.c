@@ -36,13 +36,13 @@ void writeCollisions(FILE *atomFile, const char *atomFileName, struct Atom *atom
 
 /* --- Global variables --                             -------------- */
 
-static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
-RHState *const rh       = &rh_state;
+RHState *rh; /* rhStateCreate, first in main */
 
 /* ------- begin -------------------------- convertAtom.c ----------- */
 
 int main(int argc, char *argv[])
 {
+	rh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
 	Atom  atom;
 	FILE *fpOut, *atomFile;
 

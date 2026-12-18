@@ -17,9 +17,12 @@
 #ifndef __RH_H__
 #define __RH_H__
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <rpc/types.h>
 #include <pthread.h>
+
+#include <rh/rh.h>
 
 #include "alloc.h"
 
@@ -29,9 +32,9 @@
 typedef struct RHState RHState;
 
 /* --- The populations of an earlier run (the file of OLD_POPULATIONS),
-	   read by the program (rhReadPopsRestart, rh_io) and attached to the
-	   entry of the species list; the core copies them where it read the
-	   file before (Q-77). Header as in the file; n is Nlevel x Nspace
+	   read by the program (rhReadPopsRestart, rh_io) into the solver's
+	   record of the atom or molecule (Q-85 a3); the core copies them
+	   where it read the file before (Q-77). Header as in the file; n is Nlevel x Nspace
 	   doubles, contiguous. Freed by freePopsRestart --  ------------ */
 
 typedef struct RHPopsRestart {
@@ -41,54 +44,16 @@ typedef struct RHPopsRestart {
 } RHPopsRestart;
 
 /* --- The status of a function that can fail (Q-51; the codes and how
-	   to use them: error.h) --                        -------------- */
-
-typedef enum {
-	RH_OK = 0,
-	RH_E_INPUT,
-	RH_E_DATA,
-	RH_E_NUMERIC,
-	RH_E_TRIAL,
-	RH_E_NOMEM,
-	RH_E_STOPPED,
-	RH_E_STATE,
-	RH_E_INTERNAL
-} rh_status;
-
-/* --- A function that returns an rh_status is declared RH_NODISCARD:
-	   the compiler warns when a caller drops the status (and -Werror
-	   makes that an error) --                         -------------- */
-
-#define RH_NODISCARD __attribute__((warn_unused_result))
-
-/* --- Stopping a solve (Q-52, docs/LIBRARY.md C11; how it works and
-	   what a stop leaves: src/runtime/stop.c). The client installs a
-	   poll function with SetStopPoll; the library calls it at the
-	   points of rh_stop_point and acts on its answer. After a stop now
-	   (RH_E_STOPPED) the populations (and for the G solvers J and rho)
-	   are those of the last completed iterate; the client calls
-	   ClearError before it calls the library again. Not yet (phase 4):
-	   resuming the solve on the same instance (Iterate cannot be
-	   called twice). With SOLVE_NE = ITERATION the background (LTE
-	   populations, opacities, rates) is that of the dropped evaluation
-	   and must be recomputed before the state is used -- --------- */
-
-typedef enum { RH_STOP_BOUNDARY,  /* between iterations */
-			   RH_STOP_BETWEEN_G, /* before an evaluation of G */
-			   RH_STOP_IN_SWEEP   /* between the wavelengths of a sweep */
-} rh_stop_point;
-typedef enum { RH_RUN,
-			   RH_STOP_AT_BOUNDARY, /* at the next iteration boundary */
-			   RH_STOP_NOW          /* drop the sweep or G in flight */
-} rh_stop_request;
-typedef rh_stop_request (*rh_stop_poll)(void *data, rh_stop_point where);
+	   to use them: error.h), RH_NODISCARD, and the stop types of
+	   rh_stop_poll are public: include/rh/rh.h (Q-87 b) -- --------- */
 
 typedef struct {
-	rh_stop_poll poll;  /* NULL: never stop */
-	void        *data;  /* passed to poll */
-	bool_t       armed; /* the running solver can go back to its last
-						   completed iterate: in-sweep and between-G
-						   points are polled */
+	const atomic_int *request; /* the env's atomic stop request (Q-88), read before the poll; NULL: none */
+	rh_stop_poll      poll;    /* NULL: never stop */
+	void             *data;    /* passed to poll */
+	bool_t            armed;   /* the running solver can go back to its last
+								  completed iterate: in-sweep and between-G
+								  points are polled */
 
 	/* --- Why the poll asked to stop: set by the poll when it answers a
 		   stop request (a string that outlives the run: "STOP_RH",
@@ -96,13 +61,15 @@ typedef struct {
 		   NULL: not named -- ---------------------------------------- */
 
 	const char *reason;
-	bool_t      quiet;          /* the poll gives no warning of its own (the program asks between rays) */
-	char        reasonText[96]; /* StopReasonText: " (reason)" */
+	bool_t      quiet;      /* the poll gives no warning of its own (the program asks between rays) */
+	bool_t      checkpoint; /* the stop at this boundary is the program's periodic checkpoint (Q-113): the solver
+							   notes it without the warning and the exit flag, and the program continues the solve */
+	char reasonText[96];    /* StopReasonText: " (reason)" */
 } StopHook;
 
 /* --- SPHERICAL_SYMMETRIC is no longer a geometry (rhsphere was
 	   retired in Q-43); it keeps its value because geometry.out
-	   stores the topology as a number (python/rhanalyze, idl) -- */
+	   stores the topology as a number (python/rhanalyze) -- */
 
 enum Topology { ONE_D_PLANE,
 				TWO_D_PLANE,
@@ -170,6 +137,7 @@ enum PRDangle { PRD_ANGLE_AVER = 0,
 RH_NODISCARD rh_status checkNread(RHState *rh, int Nread, int Nrequired,
 								  const char *routineName, int checkPoint);
 void                   SetStopPoll(RHState *rh, rh_stop_poll poll, void *data);
+void                   SetStopRequest(RHState *rh, const atomic_int *request);
 bool_t                 StopAtBoundary(RHState *rh);
 const char            *StopReasonText(RHState *rh);
 RH_NODISCARD rh_status StopPoll(RHState *rh, rh_stop_point where, const char *routineName);
@@ -183,6 +151,22 @@ double               **matrix_double(RHState *rh, int Nrow, int Ncol);
 float                **matrix_float(RHState *rh, int Nrow, int Ncol);
 RH_NODISCARD rh_status allocMatrixDouble(RHState *rh, int Nrow, int Ncol, double ***matrix);
 RH_NODISCARD rh_status allocMatrixInt(RHState *rh, int Nrow, int Ncol, int ***matrix);
+RH_NODISCARD rh_status allocMatrixFloat(RHState *rh, int Nrow, int Ncol, float ***matrix);
+
+/* --- Problem-sized allocations that return RH_E_NOMEM (Q-103,
+	   alloc.c). out is the address of the pointer (passed as void *);
+	   the size is n x size bytes, checked for overflow; the failure is
+	   recorded with the routine, what and the byte count. malloc and
+	   calloc leave *out NULL; realloc leaves it as it was. The macros
+	   take the pointer itself and use sizeof of what it points to. */
+
+RH_NODISCARD rh_status allocOrNomem(RHState *rh, void *out, size_t n, size_t size, const char *routineName, const char *what);
+RH_NODISCARD rh_status callocOrNomem(RHState *rh, void *out, size_t n, size_t size, const char *routineName, const char *what);
+RH_NODISCARD rh_status reallocOrNomem(RHState *rh, void *out, size_t n, size_t size, const char *routineName, const char *what);
+
+#define RH_MALLOC(rh, ptr, n)  allocOrNomem((rh), &(ptr), (size_t) (n), sizeof(*(ptr)), __func__, #ptr)
+#define RH_CALLOC(rh, ptr, n)  callocOrNomem((rh), &(ptr), (size_t) (n), sizeof(*(ptr)), __func__, #ptr)
+#define RH_REALLOC(rh, ptr, n) reallocOrNomem((rh), &(ptr), (size_t) (n), sizeof(*(ptr)), __func__, #ptr)
 void                   freeMatrix(RHState *rh, void **Matrix);
 void                   freeMatrixClear(RHState *rh, void ***matrix); /* NULL-safe, leaves NULL */
 RH_NODISCARD rh_status SolveLinearEq(RHState *rh, int N, double **A, double *b,

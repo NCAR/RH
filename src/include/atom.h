@@ -157,21 +157,16 @@ typedef struct CollisionRecord {
 } CollisionRecord;
 
 struct Atom {
-	char                 ID[ATOM_ID_WIDTH + 1], **label, *popsinFile, *popsoutFile;
-	const RHPopsRestart *pops_restart;    /* of popsinFile, borrowed from the list entry (Q-77) */
-	double              *radrate_restart; /* the rates of an earlier run (radrate.XX.out), read by the program
-											 (rhReadRadrateRestart), copied and freed by initScatter (Q-77 b): per line,
-											 then per continuum, Rij and Rji, each Nspace doubles */
-	bool_t        active, NLTEpops;
+	char          ID[ATOM_ID_WIDTH + 1], **label, *popsinFile, *popsoutFile;
+	bool_t        active;
 	enum solution initial_solution;
 	int           Nlevel, Nline, Ncont, Nfixed, Nprd, *stage, periodic_table,
 		activeindex, Ncoll, index;
-	double              abundance, weight, *g, *E;
-	AtomicLine         *line;
-	AtomicContinuum    *continuum;
-	FixedTransition    *ft;
-	CollisionRecord    *coll;
-	struct RateReports *rateReports;
+	double           abundance, weight, *g, *E;
+	AtomicLine      *line;
+	AtomicContinuum *continuum;
+	FixedTransition *ft;
+	CollisionRecord *coll;
 };
 
 typedef struct {
@@ -188,7 +183,7 @@ typedef struct {
 	   changes during a solve lives in these records, one per atom and
 	   per element, indexed like the model (Atom.index, Element.index)
 	   and found with atomState(rh, atom) and elementState(rh, element)
-	   (state.h). They are held in rh->solver.species, the solver's
+	   (state.h). They are held in rh->solver->species, the solver's
 	   part (Q-68), and freed by freeSolver.
 
 	   atmos_generation: the atmosphere the depth arrays were made for
@@ -223,13 +218,27 @@ typedef struct TransitionState {
 } TransitionState;
 
 typedef struct AtomState {
-	bool_t           popsInit;
-	int              atmos_generation;
-	double         **n, **nstar, *ntotal, *vbroad, **C, **Gamma;
-	struct Ng       *Ng_n;
-	rhthread        *rhth;             /* per-thread accumulators */
-	int              Nrhth;            /* their slots (Q-67) */
-	TransitionState *line, *continuum; /* Nline and Ncont, per line */
+	bool_t popsInit;
+	bool_t restartPops;          /* start from pops_restart whatever the model's atom says (initial_solution): the atom is the
+									model's, shared with the main state, so a ray state on a clone (rhRestartPops, Q-125) cannot
+									change its start there; set by rhRestartPops, never by the readers */
+	double *radrate_restart;     /* the rates of an earlier run (radrate.XX.out), read by the program
+									(rhReadRadrateRestart), copied and freed by initScatter (Q-77 b): per line,
+									then per continuum, Rij and Rji, each Nspace doubles */
+	RHPopsRestart *pops_restart; /* the populations of an earlier run (OLD_POPULATIONS), read by the
+									program (rhReadPopsRestart) before the model is built, the solver's
+									record is made by it; owned here, freed with the record (Q-85 a3) */
+	bool_t NLTEpops;             /* the populations of this solver are NLTE (the atom's own, read, or
+									the hydrogen of the background); getfjk reads it */
+	int                 atmos_generation;
+	struct RateReports *rateReports; /* the collision records already warned about (collision.c) */
+	double            **n, **nstar, *ntotal, *vbroad, **C, **Gamma;
+	double            **b_warm;   /* b = n/nstar of the last solve (rhSetAtmos), [Nlevel][Nspace], for rhInit(WARM); ACTIVE atoms */
+	double           ***rho_warm; /* the PRD rho of that solve, [Nline] of [rows][Nspace] (NULL for a line without PRD) */
+	struct Ng          *Ng_n;
+	rhthread           *rhth;             /* per-thread accumulators */
+	int                 Nrhth;            /* their slots (Q-67) */
+	TransitionState    *line, *continuum; /* Nline and Ncont, per line */
 } AtomState;
 
 /* --- A molecule (part 3): its depth arrays, populations, rates and
@@ -241,12 +250,15 @@ typedef struct MolLineState {
 } MolLineState;
 
 typedef struct MoleculeState {
-	int           atmos_generation;
-	double       *vbroad, *pf, **pfv, *n, **nv, **nvstar, *C_ul, **Gamma;
-	struct Ng    *Ng_nv;
-	rhthread     *rhth;
-	int           Nrhth; /* slots of rhth (Q-67) */
-	MolLineState *line;  /* Nrt, per line */
+	int            atmos_generation;
+	RHPopsRestart *pops_restart; /* as AtomState.pops_restart */
+	bool_t         restartPops;  /* as AtomState.restartPops */
+	double        *vbroad, *pf, **pfv, *n, **nv, **nvstar, *C_ul, **Gamma;
+	double       **b_warm; /* b = nv/nvstar of the last solve, [Nv][Nspace]; as AtomState.b_warm */
+	struct Ng     *Ng_nv;
+	rhthread      *rhth;
+	int            Nrhth; /* slots of rhth (Q-67) */
+	MolLineState  *line;  /* Nrt, per line */
 } MoleculeState;
 
 typedef struct ElementState {
@@ -262,12 +274,11 @@ typedef struct SpeciesState {
 } SpeciesState;
 
 struct Molecule {
-	char                 ID[MOLECULE_ID_WIDTH + 1], *popsFile, *configs;
-	const RHPopsRestart *pops_restart; /* of popsFile, borrowed from the list entry (Q-77) */
-	bool_t               active;
-	enum fit_type        fit;
-	enum solution        initial_solution;
-	int                 *pt_index, *pt_count, Nelement, Nnuclei, Npf, Neqc, Nrt,
+	char          ID[MOLECULE_ID_WIDTH + 1], *popsFile, *popsinFile, *configs;
+	bool_t        active;
+	enum fit_type fit;
+	enum solution initial_solution;
+	int          *pt_index, *pt_count, Nelement, Nnuclei, Npf, Neqc, Nrt,
 		charge, Nconfig, Nv, NJ, activeindex, index;
 	double         Ediss, Tmin, Tmax, weight, *pf_coef, *eqc_coef;
 	MolecularLine *mrt;
@@ -307,6 +318,10 @@ typedef struct {
 /* --- Associated function prototypes --               -------------- */
 
 RH_NODISCARD rh_status initSolution(RHState *rh);
+RH_NODISCARD rh_status initSolutionWarm(RHState *rh); /* rhInit(RH_INIT_WARM): the populations from b of the last solve, J kept (Q-86) */
+RH_NODISCARD rh_status warmCapture(RHState *rh);      /* keep b = n/nstar (and the PRD rho) of the solve that rhSetAtmos replaces */
+void                   warmRelease(RHState *rh);      /* drop them */
+void                   warmFreeAtom(RHState *rh, AtomState *ast, int Nline);
 RH_NODISCARD rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit);
 
 RH_NODISCARD rh_status readAtomicModels(RHState *rh);
@@ -323,7 +338,7 @@ RH_NODISCARD rh_status summers(RHState *rh, int i, int j, double nne, Atom *atom
 void                   Damping(RHState *rh, AtomicLine *line, double *adamp);
 RH_NODISCARD rh_status FixedRate(RHState *rh, Atom *atom);
 void                   freeAtom(RHState *rh, Atom *atom);
-void                   freeRateReports(Atom *atom);
+void                   freeRateReports(AtomState *ast);
 void                   freeAtomicLine(RHState *rh, AtomicLine *line);
 void                   freeAtomicContinuum(RHState *rh, AtomicContinuum *continuum);
 void                   getfjk(RHState *rh, Element *element, double ne, int k, double *fjk, double *dfjk);
@@ -367,8 +382,20 @@ void                   freeMoleculeDepthArrays(RHState *rh, Molecule *molecule);
 void                   molecularAtmosArrays(RHState *rh);
 void                   distribute_nH(RHState *rh);
 RH_NODISCARD rh_status atmosArrays(RHState *rh);
+
+/* --- What a state needs of the built model before it gets an atmosphere
+	   (Q-85 a4): solverSetup makes its solver's records from the model's
+	   counts (atoms with the records of their lines and continua and the
+	   per-thread slots, molecules, elements), atmosArrays then the arrays
+	   for its atmosphere. Both after the model is built (readAtomicModels,
+	   readMolecularModels, SortLambda, buildBackgroundLines) and the
+	   atmosphere is read, in that order; the model is not written by
+	   either -- */
+
+RH_NODISCARD rh_status solverSetup(RHState *rh);
 RH_NODISCARD rh_status SortLambda(RHState *rh);
 void                   Stark(RHState *rh, AtomicLine *line, double *GStark);
+int                    overlyingContinuum(const Atom *atom, int level);
 void                   StarkLinear(RHState *rh, AtomicLine *line, double *GStark);
 void                   VanderWaals(RHState *rh, AtomicLine *line, double *GvdW);
 RH_NODISCARD rh_status writeAtom(RHState *rh, Atom *atom);
@@ -399,7 +426,7 @@ void                   freeMolLine(RHState *rh, MolecularLine *mrt);
 double                 getwlambda_mrt(MolecularLine *mrt, int la);
 void                   initMolecule(Molecule *molecule);
 void                   initMolLine(MolecularLine *mrt, enum type line_type);
-void                   MolecularProfile(RHState *rh, MolecularLine *mrt);
+RH_NODISCARD rh_status MolecularProfile(RHState *rh, MolecularLine *mrt);
 void                   mrt_locate(int N, MolecularLine *lines, double lambda, int *low);
 void                   LTEmolecule(RHState *rh, Molecule *molecule);
 double                 partfunction(RHState *rh, Molecule *molecule, double T);
@@ -411,7 +438,7 @@ RH_NODISCARD rh_status writeMolPops(RHState *rh, Molecule *molecule);
 
 /* --- Redistribution function --                      -------------- */
 
-/* --- rh->solver.redistribute (redistribute.c): whether the PRD_DAMPING note
+/* --- rh->solver->redistribute (redistribute.c): whether the PRD_DAMPING note
 	   is in the log, once per run --                  -------------- */
 
 typedef struct {
@@ -440,6 +467,7 @@ bool_t                 zeemanJAllowed(double Jl, double Ju);
 double                 Lande(double S, int L, double J);
 void                   StokesProfile(AtomicLine *line);
 RH_NODISCARD rh_status Zeeman(RHState *rh, AtomicLine *line);
+RH_NODISCARD rh_status atomZeeman(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status MolZeeman(RHState *rh, MolecularLine *mrt);
 int                    getOrbital(RHState *rh, char orbit);
 double                 ZeemanStrength(RHState *rh, double Ju, double Mu, double Jl, double Ml);

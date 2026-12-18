@@ -78,19 +78,18 @@ static rh_status memBeginWrite(RHState *rh, RHStore *st, const char *path, int N
 		/* --- The table only grows: kept across the calls (a new
 			   atmosphere with more wavelengths asks for more) -- ---- */
 
-		char **block = (char **) realloc(m->block, (size_t) Nrecmax * sizeof(char *));
-		int   *nrec;
+		char **block = m->block;
+		int   *nrec  = m->nrec;
 
-		if (block == NULL) return Fail(rh, RH_E_NOMEM, "Background", "Out of memory");
-		m->block = block;
-		nrec     = (int *) realloc(m->nrec, (size_t) Nrecmax * sizeof(int));
-		if (nrec == NULL) return Fail(rh, RH_E_NOMEM, "Background", "Out of memory");
+		RH_TRY(RH_REALLOC(rh, block, Nrecmax));
+		m->block = block; /* a failed second realloc leaves the first one in place: the table still describes itself */
+		RH_TRY(RH_REALLOC(rh, nrec, Nrecmax));
 		m->nrec = nrec;
 		memset(m->block + m->Nrecmax, 0, (size_t) (Nrecmax - m->Nrecmax) * sizeof(char *));
 		memset(m->nrec + m->Nrecmax, 0, (size_t) (Nrecmax - m->Nrecmax) * sizeof(int));
 		m->Nrecmax = Nrecmax;
 	}
-	st->Nspace = rh->atmos.Nspace;
+	st->Nspace = rh->atmos->Nspace;
 	return RH_OK;
 }
 
@@ -101,7 +100,7 @@ static bool_t memPut(RHStore *st, int recno, const void *src, int nrec)
 	char     *block;
 
 	if (recno < 0 || nrec < 1 || recno > m->Nrecmax - nrec || m->block[recno] != NULL) return FALSE;
-	if ((block = (char *) malloc(count)) == NULL) return FALSE;
+	if ((block = (char *) mallocOrNull(count, "memPut", "block")) == NULL && count > 0) return FALSE; /* errno = ENOMEM: the caller reports RH_E_NOMEM */
 	memcpy(block, src, count);
 	m->block[recno] = block;
 	m->nrec[recno]  = nrec;

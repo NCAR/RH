@@ -34,7 +34,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rhtest import tomlcases
 from rhtest.check import Checker
-from rhtest.compare import compare_dirs, compare_spectra
+from rhtest.compare import compare_dirs
 from rhtest.cli import parse
 from rhtest.run import RAN, execute
 from rhtest.workdir import WorkDir
@@ -47,7 +47,8 @@ FILE_STORE = '[storage.background]\nstore = "file"\nfile = "background.dat"\n'
 PRD_STORE = '[storage.prd_weights]\nstore = "file"\n'
 IMU_STORE = '[storage.imu]\nstore = "file"\n'
 NOT_WRITTEN = ("background.dat", "brs.out", "PRD_*.dat", "Imu.dat")
-EXCLUDE = ("log.log", "out.log", "stats.toml", "run.toml")
+# diagnostics.h5: holds the background opacities of background = true, which the memory twin does not write
+EXCLUDE = ("log.log", "out.log", "stats.toml", "run.toml", "diagnostics.h5")
 
 
 def variants(*edits):
@@ -68,15 +69,16 @@ def run(name, *edits):
 
 
 def compare(label, base, cand, not_written=NOT_WRITTEN):
-    ok, summary, lines = compare_dirs(base, cand, exclude=EXCLUDE, allow_missing=not_written)
+    ok, summary, lines = compare_dirs(base, cand, exclude=EXCLUDE, allow_missing=not_written,
+                                      required=("result.h5",))
     ck.check(ok, f"{label}: every file but {', '.join(not_written)} identical ({summary})", "\n".join(lines))
     ck.check(not any(glob.glob(os.path.join(cand, f)) for f in not_written),
              f"{label}: the memory run writes no {' and no '.join(not_written)}")
 
 
-# brs = true of the twin asks, since Q-78 c, for the copy of the index also with the memory
+# background = true of the twin asks, since Q-78 c, for the copy of the index also with the memory
 # store (output_writers tests that); these runs are of the stores, so it is taken out
-NO_BRS = ("brs = true\n", "")
+NO_BRS = ("background = true\n", "")
 MEMORY = (FILE_STORE, ""), (PRD_STORE, ""), (IMU_STORE, ""), NO_BRS
 THREADS = [("threads = 1", "threads = 3")]
 ITERATION = [("[wavelengths]", '[chemistry]\nsolve_ne = "iteration"\n\n[wavelengths]')]
@@ -98,8 +100,13 @@ compare("PRD weights only", file1, prdonly, ("PRD_*.dat",))
 
 # 2
 mem3, _ = run("memory_n3", *MEMORY, *THREADS)
-status, text = compare_spectra(os.path.join(file1, "spectrum.out"), os.path.join(mem3, "spectrum.out"), tol=1e-9)
-ck.check(status == 0, "N=3: the spectrum of the memory run matches the file run's within 1e-9", text)
+import h5py
+import numpy as np
+with h5py.File(os.path.join(file1, "result.h5")) as f1, h5py.File(os.path.join(mem3, "result.h5")) as f3:
+    I1, I3 = f1["spectrum/I"][()], f3["spectrum/I"][()]
+rel = float(np.max(np.abs(I3 - I1) / np.abs(I1)))
+ck.check(I1.shape == I3.shape and rel <= 1e-9, "N=3: the spectrum of the memory run matches the file run's within 1e-9",
+         f"largest relative difference {rel:.3e}")
 
 # 3
 fileI, _ = run("file_iteration", *ITERATION)

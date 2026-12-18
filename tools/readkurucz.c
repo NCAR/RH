@@ -30,13 +30,13 @@ void writeMULTIatmos(Grid *grid, RHAtmos *atmos,
 
 /* --- Global variables --                             -------------- */
 
-static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
-RHState *const rh       = &rh_state;
+RHState *rh; /* rhStateCreate, first in main */
 
 /* ------- begin -------------------------- readKurucz.c ------------ */
 
 int main(int argc, char *argv[])
 {
+	rh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
 	register int n, k;
 
 	char   line[MAX_LINE_SIZE], *sread;
@@ -56,11 +56,11 @@ int main(int argc, char *argv[])
 		exit(0);
 	}
 
-	rh->model.Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
-	rh->model.elements = (Element *) malloc(rh->model.Nelem * sizeof(Element));
+	rh->model->Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
+	rh->model->elements = (Element *) malloc(rh->model->Nelem * sizeof(Element));
 
-	for (n = 0; n < rh->model.Nelem; n++) {
-		element = &rh->model.elements[n];
+	for (n = 0; n < rh->model->Nelem; n++) {
+		element = &rh->model->elements[n];
 		strcpy(element->ID, atomweight[n].ID);
 		element->weight = atomweight[n].weight;
 	}
@@ -95,8 +95,8 @@ int main(int argc, char *argv[])
 	}
 	Nread = sscanf(line,
 				   "ABUNDANCE SCALE %lf ABUNDANCE CHANGE %d %lf %d %lf",
-				   &abundscale, &no, &rh->model.elements[0].abund,
-				   &no, &rh->model.elements[1].abund);
+				   &abundscale, &no, &rh->model->elements[0].abund,
+				   &no, &rh->model->elements[1].abund);
 	if (Nread != 5) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 	}
@@ -113,12 +113,12 @@ int main(int argc, char *argv[])
 		}
 		Nread = sscanf(line,
 					   "ABUNDANCE CHANGE %d %lf %d %lf %d %lf %d %lf %d %lf %d %lf",
-					   &no, &rh->model.elements[n].abund,
-					   &no, &rh->model.elements[n + 1].abund,
-					   &no, &rh->model.elements[n + 2].abund,
-					   &no, &rh->model.elements[n + 3].abund,
-					   &no, &rh->model.elements[n + 4].abund,
-					   &no, &rh->model.elements[n + 5].abund);
+					   &no, &rh->model->elements[n].abund,
+					   &no, &rh->model->elements[n + 1].abund,
+					   &no, &rh->model->elements[n + 2].abund,
+					   &no, &rh->model->elements[n + 3].abund,
+					   &no, &rh->model->elements[n + 4].abund,
+					   &no, &rh->model->elements[n + 5].abund);
 		if (Nread != 12) {
 			Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 		}
@@ -128,16 +128,16 @@ int main(int argc, char *argv[])
 		Error(rh, ERROR_LEVEL_2, argv[0], "Unexpected end of input file %s", argv[1]);
 	}
 	Nread = sscanf(line, "ABUNDANCE CHANGE %d %lf",
-				   &no, &rh->model.elements[98].abund);
+				   &no, &rh->model->elements[98].abund);
 	if (Nread != 2) {
 		Error(rh, ERROR_LEVEL_2, argv[0], "Malformed input line:\n %.200s", line);
 	}
 
-	logabundH                   = log10(rh->model.elements[0].abund);
-	rh->model.elements[0].abund = 12.0;
-	rh->model.elements[1].abund = log10(rh->model.elements[1].abund) - logabundH;
-	for (n = 2; n < rh->model.Nelem; n++)
-		rh->model.elements[n].abund -= logabundH;
+	logabundH                    = log10(rh->model->elements[0].abund);
+	rh->model->elements[0].abund = 12.0;
+	rh->model->elements[1].abund = log10(rh->model->elements[1].abund) - logabundH;
+	for (n = 2; n < rh->model->Nelem; n++)
+		rh->model->elements[n].abund -= logabundH;
 
 	sread = fgets(line, MAX_LINE_SIZE, fp_Kurucz);
 	if (sread == NULL) {

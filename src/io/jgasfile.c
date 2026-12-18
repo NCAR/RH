@@ -4,12 +4,13 @@
 	   d): the gas-frame mean intensity, Nspect x Nspace doubles. The
 	   core knows nothing of it: the program reads it into
 	   radiation.Jgas_restart before initSolution (jgasReadRestart),
-	   which copies it into Jgas, and writes it after writeSpectrum
-	   (jgasWrite).
+	   which copies it into Jgas. The reader of the file of a keyword run
+	   (readJgas) is in src/convert/legacyrestart.c (rh_convert, Q-120),
+	   and its writer (writeJgas, jgasWrite) in src/convert/writejgas.c
+	   (Q-123).
 
 	   --------------------------                      ----------RH-- */
 
-#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -20,102 +21,27 @@
 #include "error.h"
 #include "inputs.h"
 #include "state.h"
-#include "outputpath.h"
-
-/* ------- begin -------------------------- readJgas.c -------------- */
-
-rh_status readJgas(RHState *rh, const char *file, double **Jgas)
-{
-	const char routineName[] = "readJgas";
-
-	rh_status result;
-	size_t    recordsize;
-	FILE     *fp;
-
-	recordsize = (size_t) rh->atmos.Nspace * rh->model.spectrum.Nspect;
-	if ((fp = fopen(file, "r")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Cannot open %s for reading (%s)", file,
-					strerror(errno));
-	}
-	if (fread(&(Jgas[0][0]), sizeof(double), recordsize, fp) != recordsize) {
-		result = Fail(rh, RH_E_DATA, routineName, "Error reading %s (%zu values expected)", file,
-					  recordsize);
-		fclose(fp);
-		return result;
-	}
-
-	fclose(fp);
-	return RH_OK;
-}
-/* ------- end ---------------------------- readJgas.c ------------- */
-
-/* ------- begin -------------------------- writeJgas.c ------------ */
-
-rh_status writeJgas(RHState *rh, double **Jgas)
-{
-	const char routineName[] = "writeJgas";
-
-	rh_status result;
-	size_t    recordsize;
-	FILE     *fp;
-	char      path[OUTPUT_PATH_LENGTH];
-
-	recordsize = (size_t) rh->atmos.Nspace * rh->model.spectrum.Nspect;
-	RH_TRY(rhOutputPath(rh, routineName, rh->model.input.JgasFile, path, sizeof(path)));
-	if ((fp = fopen(path, "w")) == NULL) {
-		return Fail(rh, RH_E_DATA, routineName, "Cannot open %s for writing (%s)", path, strerror(errno));
-	}
-	if (fwrite(&(Jgas[0][0]), sizeof(double), recordsize, fp) != recordsize) {
-		result = Fail(rh, RH_E_DATA, routineName, "Error writing %s (%zu values expected)", path, recordsize);
-		fclose(fp);
-		return result;
-	}
-
-	fclose(fp);
-	return RH_OK;
-}
-/* ------- end ------------------------------- writeJgas.c ---------- */
 
 /* ------- begin -------------------------- jgasReadRestart.c ------- */
 
 rh_status jgasReadRestart(RHState *rh)
 {
-	FILE     *fp;
-	rh_status status;
 
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
+	freeMatrixClear(rh, (void ***) &rh->solver->radiation.Jgas_restart);
 
 	/* --- Only where initSolution would use it: the hybrid PRD
 		   approximation with active PRD lines and a file asked for
 		   (JgasRestartFile: the legacy front end names Jgas.dat and
 		   probes for it, restartJgas, initSolution says if it is not
-		   there; TOML names it in restart.jgas_file and a file that is
-		   not there is an error, B-104, Q-77 c) -- ------------------- */
+		   there; TOML takes it from restart.state_file with restart.jgas, and a
+		   state file without it is an error, B-104, Q-100) -- ------------------- */
 
-	if (rh->model.NPRDactive <= 0 || rh->model.input.PRD_angle_dep != PRD_ANGLE_APPROX ||
-		rh->model.input.JgasRestartFile[0] == '\0')
+	if (rh->model->NPRDactive <= 0 || rh->options->input.PRD_angle_dep != PRD_ANGLE_APPROX ||
+		rh->options->input.JgasRestartFile[0] == '\0')
 		return RH_OK;
-	if (rh->commandline.restartJgas) {
-		if ((fp = fopen(rh->model.input.JgasRestartFile, "r")) == NULL) return RH_OK;
-		fclose(fp);
-	}
-	RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.Jgas_restart));
-	status = readJgas(rh, rh->model.input.JgasRestartFile, rh->solver.radiation.Jgas_restart);
-	if (status != RH_OK) freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
-	return status;
+	if (rh->options->toml) return rhReadStateJgas(rh); /* the state.h5 of restart.state_file (Q-100) */
+	if (rh->readHooks.legacyJgas == NULL)
+		return Fail(rh, RH_E_STATE, "jgasReadRestart", "Jgas.dat of a keyword run is read by the keyword reader (rh_convert)");
+	return rh->readHooks.legacyJgas(rh);
 }
 /* ------- end ---------------------------- jgasReadRestart.c ------ */
-
-/* ------- begin -------------------------- jgasWrite.c ------------- */
-
-rh_status jgasWrite(RHState *rh)
-{
-	/* --- What writeSpectrum wrote before the move: with the mean
-		   intensity, for the hybrid PRD approximation -- ------------- */
-
-	if (!rh->solver.radiation.updateJ || rh->model.input.JgasFile[0] == '\0' || rh->model.NPRDactive <= 0 || rh->model.input.PRD_angle_dep != PRD_ANGLE_APPROX ||
-		!strcmp(rh->model.input.spectrum_output, "none"))
-		return RH_OK;
-	return writeJgas(rh, rh->solver.radiation.Jgas);
-}
-/* ------- end ---------------------------- jgasWrite.c ------------- */

@@ -43,7 +43,7 @@ static bool_t run(const double x0[N], const double xstar[N], double x[N],
 	int          k;
 
 	for (k = 0; k < N; k++) x[k] = x0[k];
-	*Ngs = NgInit(rh, N, 0, 1, 1, x);
+	CHECK_OK(NgInit(rh, N, 0, 1, 1, x, Ngs));
 
 	for (k = 0; k < N; k++) x[k] = lambda * x[k] + (1.0 - lambda) * xstar[k];
 	CHECK_OK(Accelerate(rh, *Ngs, x, &accel));
@@ -130,7 +130,7 @@ int main(void)
 		const double x0[N] = {3.0, 5.0};
 
 		for (k = 0; k < N; k++) x[k] = x0[k];
-		Ngs = NgInit(rh, N, 10, 1, 1, x);
+		CHECK_OK(NgInit(rh, N, 10, 1, 1, x, &Ngs));
 		CHECK_OK(Accelerate(rh, Ngs, x, &accel));
 		CHECK(!accel && strcmp(NgStatus(Ngs, accel, buf, sizeof(buf)), "\n") == 0,
 			  "status before the delay \"%s\"", NgStatus(Ngs, accel, buf, sizeof(buf)));
@@ -143,7 +143,7 @@ int main(void)
 		const double x0[N] = {1.0, 10.0};
 
 		for (k = 0; k < N; k++) x[k] = x0[k];
-		Ngs = NgInit(rh, N, 0, 1, 1, x);
+		CHECK_OK(NgInit(rh, N, 0, 1, 1, x, &Ngs));
 		for (k = 0; k < N; k++) x[k] = x0[k] + 1.0;
 		CHECK_OK(Accelerate(rh, Ngs, x, &accel));
 		for (k = 0; k < N; k++) x[k] = x0[k] + 2.0;

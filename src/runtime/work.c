@@ -52,7 +52,7 @@ double wallClock(void)
 
 void workPhase(RHState *rh, enum WorkPhase phase)
 {
-	rh->solver.work.phase = phase;
+	rh->solver->work.phase = phase;
 }
 /* ------- end ---------------------------- workPhase.c ------------- */
 
@@ -64,8 +64,8 @@ void workSweep(RHState *rh, bool_t eval_operator, bool_t redistribute, int Nsolv
 
 	kind = (redistribute) ? WORK_PRD
 						  : ((eval_operator) ? WORK_OPERATOR : WORK_PLAIN);
-	rh->solver.work.sweeps[rh->solver.work.phase][kind]++;
-	rh->solver.work.lambda[rh->solver.work.phase][kind] += Nsolved;
+	rh->solver->work.sweeps[rh->solver->work.phase][kind]++;
+	rh->solver->work.lambda[rh->solver->work.phase][kind] += Nsolved;
 }
 /* ------- end ---------------------------- workSweep.c ------------- */
 
@@ -75,13 +75,13 @@ void workAdd(RHState *rh, enum WorkTimer timer, double seconds)
 {
 	/* --- Background() is counted per atmosphere (Q-67) -- ------ */
 
-	if (timer == WORK_BACKGROUND && rh->solver.work.bg_generation != rh->atmos.generation) {
-		rh->solver.work.bg_generation            = rh->atmos.generation;
-		rh->solver.work.calls[WORK_BACKGROUND]   = 0;
-		rh->solver.work.seconds[WORK_BACKGROUND] = 0.0;
+	if (timer == WORK_BACKGROUND && rh->solver->work.bg_generation != rh->atmos->generation) {
+		rh->solver->work.bg_generation            = rh->atmos->generation;
+		rh->solver->work.calls[WORK_BACKGROUND]   = 0;
+		rh->solver->work.seconds[WORK_BACKGROUND] = 0.0;
 	}
-	rh->solver.work.calls[timer]++;
-	rh->solver.work.seconds[timer] += seconds;
+	rh->solver->work.calls[timer]++;
+	rh->solver->work.seconds[timer] += seconds;
 }
 /* ------- end ---------------------------- workAdd.c --------------- */
 
@@ -93,8 +93,8 @@ void workAdd(RHState *rh, enum WorkTimer timer, double seconds)
 
 void workRates(RHState *rh, long Nsolved, long Nlu)
 {
-	rh->solver.work.Nrates += Nsolved;
-	rh->solver.work.Nrates_lu += Nlu;
+	rh->solver->work.Nrates += Nsolved;
+	rh->solver->work.Nrates_lu += Nlu;
 }
 /* ------- end ---------------------------- workRates.c ------------- */
 
@@ -105,7 +105,7 @@ void workBgScatter(RHState *rh, long Nsolved)
 	/* --- Wavelength solves of the background scattering iteration
 		   (N-51), on top of those of the sweep -- ----- -------------- */
 
-	rh->solver.work.bg_lambda[rh->solver.work.phase] += Nsolved;
+	rh->solver->work.bg_lambda[rh->solver->work.phase] += Nsolved;
 }
 /* ------- end ---------------------------- workBgScatter.c --------- */
 
@@ -113,15 +113,15 @@ void workBgScatter(RHState *rh, long Nsolved)
 
 void resetWork(RHState *rh)
 {
-	WorkCounters *w = &rh->solver.work;
+	WorkCounters *w = &rh->solver->work;
 
 	/* --- At the start of a solve (freshSolve, Q-67): the counts of
 		   the solve start from zero, those of the atmosphere's setup
 		   (the Background() calls before the first solve on it) are
 		   kept --                                       -------------- */
 
-	if (w->setup_generation != rh->atmos.generation) {
-		w->setup_generation = rh->atmos.generation;
+	if (w->setup_generation != rh->atmos->generation) {
+		w->setup_generation = rh->atmos->generation;
 		w->setup_calls      = w->calls[WORK_BACKGROUND];
 		w->setup_seconds    = w->seconds[WORK_BACKGROUND];
 	}
@@ -149,32 +149,32 @@ void printWork(RHState *rh)
 		   tests/analyze_run.py parses --                -------------- */
 
 	Message(rh, "\n -- Work (wavelength solves; one formal solution = %d)\n",
-			rh->model.spectrum.Nspect);
+			rh->model->spectrum.Nspect);
 	for (phase = 0; phase < WORK_NPHASE; phase++) {
 		Message(rh, "    %-8s", phaseName[phase]);
 		for (kind = 0; kind < WORK_NKIND; kind++) {
 			Message(rh, "  %s %ld (%ld sweeps)", kindName[kind],
-					rh->solver.work.lambda[phase][kind], rh->solver.work.sweeps[phase][kind]);
+					rh->solver->work.lambda[phase][kind], rh->solver->work.sweeps[phase][kind]);
 		}
 		Message(rh, "\n");
 	}
 	Message(rh, "    Background %ld calls %.3f s;  Hydrostatic %ld calls %.3f s;"
 				"  Iterate %.3f s;  threads %d\n",
-			rh->solver.work.calls[WORK_BACKGROUND], rh->solver.work.seconds[WORK_BACKGROUND],
-			rh->solver.work.calls[WORK_HYDROSTATIC], rh->solver.work.seconds[WORK_HYDROSTATIC],
-			rh->solver.work.seconds[WORK_ITERATION], rh->run.Nthreads);
-	if (rh->solver.work.bg_lambda[WORK_INITIAL] + rh->solver.work.bg_lambda[WORK_ITERATE] +
-			rh->solver.work.bg_lambda[WORK_FINAL] >
+			rh->solver->work.calls[WORK_BACKGROUND], rh->solver->work.seconds[WORK_BACKGROUND],
+			rh->solver->work.calls[WORK_HYDROSTATIC], rh->solver->work.seconds[WORK_HYDROSTATIC],
+			rh->solver->work.seconds[WORK_ITERATION], rh->run.Nthreads);
+	if (rh->solver->work.bg_lambda[WORK_INITIAL] + rh->solver->work.bg_lambda[WORK_ITERATE] +
+			rh->solver->work.bg_lambda[WORK_FINAL] >
 		0) {
 		Message(rh, "    Background scattering iteration: initial %ld, iterate %ld,"
 					" final %ld wavelength solves\n",
-				rh->solver.work.bg_lambda[WORK_INITIAL], rh->solver.work.bg_lambda[WORK_ITERATE],
-				rh->solver.work.bg_lambda[WORK_FINAL]);
+				rh->solver->work.bg_lambda[WORK_INITIAL], rh->solver->work.bg_lambda[WORK_ITERATE],
+				rh->solver->work.bg_lambda[WORK_FINAL]);
 	}
-	if (rh->solver.work.Nrates > 0) {
+	if (rh->solver->work.Nrates > 0) {
 		Message(rh, "    Rate equations %ld solved, %ld of them with LU"
 					" instead of GTH\n",
-				rh->solver.work.Nrates, rh->solver.work.Nrates_lu);
+				rh->solver->work.Nrates, rh->solver->work.Nrates_lu);
 	}
 }
 /* ------- end ---------------------------- printWork.c ------------- */

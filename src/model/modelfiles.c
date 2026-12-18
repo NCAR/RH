@@ -23,7 +23,7 @@ void freeKuruczRaw(RHState *rh)
 	/* --- The raw records of the line lists, once the lines are built
 		   from them (readKuruczLines), and with the model -- ------- */
 
-	KuruczRaw *k = &rh->model.files.kurucz;
+	KuruczRaw *k = &rh->model->files.kurucz;
 	int        n;
 
 	for (n = 0; n < k->Nfile; n++) {
@@ -121,7 +121,7 @@ void freeNonIce(NonIce *ni)
 
 void freeParsedSpecies(RHState *rh)
 {
-	ParsedSpecies *ps = &rh->model.files.species;
+	ParsedSpecies *ps = &rh->model->files.species;
 	int            n;
 
 	if (ps->atom != NULL) {
@@ -134,7 +134,6 @@ void freeParsedSpecies(RHState *rh)
 	}
 	free(ps->nonIceFile.file.path);
 	free(ps->nonIceFile.bytes);
-	freeNonIce(&ps->nonIce);
 	memset(ps, 0, sizeof(*ps));
 }
 /* ------- end ---------------------------- freeParsedSpecies.c ----- */
@@ -143,7 +142,7 @@ void freeParsedSpecies(RHState *rh)
 
 void freeModelFiles(RHState *rh)
 {
-	ModelFiles *f = &rh->model.files;
+	ModelFiles *f = &rh->model->files;
 
 	free(f->abund.entry);
 	free(f->wave.lambda);

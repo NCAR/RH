@@ -78,7 +78,7 @@ void                   negTauMessage(RHState *rh, char *message, size_t size);
 RH_NODISCARD rh_status negTauStop(RHState *rh);
 
 /* --- The state of the detector between calls, its part of the solver
-	   (rh->solver.negtau, Q-46). The threads of solveSpectrum write detected
+	   (rh->solver->negtau, Q-46). The threads of solveSpectrum write detected
 	   and read invalid under the mutex; reset and the messages run in
 	   the main thread between sweeps -- --------------- */
 
@@ -100,7 +100,6 @@ typedef struct {
 
 #define NEGTAU_STATE_INIT {.detected = {FALSE, -1, -1, -1, -1, -1, -1, 0.0}, \
 						   .invalid  = FALSE,                                \
-						   .lock     = PTHREAD_MUTEX_INITIALIZER,            \
 						   .trial    = FALSE}
 
 #endif /* !NEGTAU_H */

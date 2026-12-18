@@ -6,13 +6,14 @@
 	   direction, assuming the populations and the angle-averaged
 	   radiation field of the earlier run (STARTING_J = OLD_J, which
 	   readInput makes of ray mode), and writes the emergent spectrum
-	   for that ray. The ray comes from the input, rh->options.ray:
+	   for that ray. The ray comes from the input, rh->options->ray:
 	   ray.input (1-D: muz; 2-D: mux muz; 3-D: mux muy; then a count
 	   and the wavelength indices) or the [ray] table of a TOML file.
-	   Written are spectrum_<mu...> (the direction, then I, and with
-	   a count above 0 chi and S at those wavelengths, and Q, U and V
-	   with polarization) and, in 1-D when asked (ray.ascii_table,
-	   XDR_ENDIAN = FALSE), the ASCII table spectrum_<muz>.asc.
+	   Written are the HDF5 file of the rays (rays.h5: the spectrum, and
+	   with a count above 0 chi and S at those wavelengths) and, in 1-D
+	   when asked (ray.ascii_table), the ASCII table spectrum_<muz>.asc.
+	   (The XDR file spectrum_<mu...> of a keyword run is not written
+	   any more, Q-123.)
 
 	   What differs per geometry is in the GeometryProgram: the mesh
 	   (fill_mesh: 2-D and 3-D), the depth scales (convert_scales: 1-D),
@@ -42,13 +43,13 @@
 #include "inputs.h"
 #include "error.h"
 #include "program.h"
-#include "xdr.h"
 #include "state.h"
 #include "geometryprogram.h"
 #include "atmosio.h"
 #include "geomwriters.h"
 #include "outputpath.h"
 #include "atmosread.h"
+#include "h5writers.h"
 
 /* ------- begin -------------------------- checkWavelengths.c ------ */
 
@@ -58,15 +59,15 @@
 
 static rh_status checkWavelengths(RHState *rh, const char *who)
 {
-	const RayOptions *ray = &rh->options.ray;
+	const RayOptions *ray = &rh->options->ray;
 	int               n;
 
 	for (n = 0; n < ray->Nspect; n++)
-		if (ray->wave_index[n] < 0 || ray->wave_index[n] >= rh->model.spectrum.Nspect)
+		if (ray->wave_index[n] < 0 || ray->wave_index[n] >= rh->model->spectrum.Nspect)
 			return Fail(rh, RH_E_INPUT, who,
 						"Illegal value of wave_index[n]: %4d\n"
 						"Value has to be between 0 and %4d\n",
-						ray->wave_index[n], rh->model.spectrum.Nspect);
+						ray->wave_index[n], rh->model->spectrum.Nspect);
 	return RH_OK;
 }
 /* ------- end ---------------------------- checkWavelengths.c ------ */
@@ -78,36 +79,19 @@ static rh_status checkWavelengths(RHState *rh, const char *who)
 
 static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *who)
 {
-	const RayOptions *ray = &rh->options.ray;
+	const RayOptions *ray = &rh->options->ray;
 	char              rayName[64], rayFileName[OUTPUT_PATH_LENGTH];
-	double            header[2], *S = NULL, *chi = NULL, *J = NULL;
-	bool_t            result, to_obs, initialize, crosscoupling;
-	int               n, k, Nheader, Nspect = ray->Nspect, Ncolumn = gp->ray_columns(rh);
-	FILE             *fp_out;
-	XDR               xdrs;
+	double           *S = NULL, *chi = NULL, *J = NULL, *chiAll = NULL, *SAll = NULL;
+	bool_t            to_obs, initialize, crosscoupling;
+	int               n, k, Nspect = ray->Nspect;
 	ActiveBuffers    *ab;
 	rh_status         status = RH_OK;
-	long              Ndata  = (long) rh->model.spectrum.Nspect * Ncolumn;
 
 	if (ray->name[0] != '\0')
 		snprintf(rayName, sizeof(rayName), "%s", ray->name); /* [[output.rays]] (Q-80 b) */
 	else
 		gp->ray_file_name(ray, rayName, sizeof(rayName));
 	RH_TRY(rhOutputPath(rh, who, rayName, rayFileName, sizeof(rayFileName)));
-	if ((fp_out = fopen(rayFileName, "w")) == NULL)
-		return Fail(rh, RH_E_DATA, who, "Unable to open output file %s", rayFileName);
-	xdrstdio_create(&xdrs, fp_out, XDR_ENCODE);
-
-	Nheader = gp->ray_header(ray, header);
-	result  = TRUE;
-	for (n = 0; n < Nheader; n++) result &= xdr_double(&xdrs, &header[n]);
-	result &= xdr_vector(&xdrs, (char *) rh->solver.radiation.I[0], Ndata, sizeof(double),
-						 (xdrproc_t) rh_xdr_double);
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, who, "Unable to write spectrum to file %s", rayFileName);
-		goto done;
-	}
-
 	/* --- The ASCII table for special applications (1-D) -- ---------- */
 
 	if (ray->ascii_table) {
@@ -118,16 +102,15 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 	/* --- The wavelengths for which chi and S are also written -- ---- */
 
 	if (Nspect > 0) {
-		chi = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-		if (rh->atmos.Stokes)
-			S = (double *) mallocOrAbort(4 * rh->atmos.Nspace * sizeof(double));
+		chi = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		if (rh->atmos->Stokes)
+			S = (double *) mallocOrAbort(4 * rh->atmos->Nspace * sizeof(double));
 		else
-			S = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	}
-	result = xdr_int(&xdrs, &Nspect);
-	if (!result) {
-		status = Fail(rh, RH_E_DATA, who, "Unable to write number of wavelengths to file %s", rayFileName);
-		goto done;
+			S = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		if (rh->options->input.raysFile[0] != '\0') { /* rays.h5 (Q-99) holds the same chi and S */
+			chiAll = (double *) mallocOrAbort((size_t) Nspect * rh->atmos->Nspace * sizeof(double));
+			SAll   = (double *) mallocOrAbort((size_t) Nspect * rh->atmos->Nspace * sizeof(double));
+		}
 	}
 
 	/* --- Go through the list of wavelengths --         -------------- */
@@ -135,49 +118,35 @@ static rh_status writeRay(RHState *rh, const GeometryProgram *gp, const char *wh
 	for (n = 0; n < Nspect; n++) {
 		int la = ray->wave_index[n];
 
-		Message(rh, "Processing n = %4d, lambda = %9.3f [nm]\n", la, rh->model.spectrum.lambda[la]);
+		Message(rh, "Processing n = %4d, lambda = %9.3f [nm]\n", la, rh->model->spectrum.lambda[la]);
 
-		alloc_as(rh, la, crosscoupling = FALSE);
-		ab = &rh->solver.opacity.buf[la];
+		RH_TRY_GOTO(status, done, alloc_as(rh, la, crosscoupling = FALSE));
+		ab = &rh->solver->opacity.buf[la];
 		RH_TRY_GOTO(status, done, Opacity(rh, la, 0, to_obs = TRUE, initialize = TRUE));
 		RH_TRY_GOTO(status, done, readBackground(rh, la, 0, to_obs = TRUE));
 
-		J = rh->solver.radiation.J[la];
+		J = rh->solver->radiation.J[la];
 
 		/* --- Add the continuum opacity and emissivity -- -------------- */
 
-		for (k = 0; k < rh->atmos.Nspace; k++) {
+		for (k = 0; k < rh->atmos->Nspace; k++) {
 			chi[k] = ab->chi[k] + ab->chi_c[k];
 			S[k]   = (ab->eta[k] + ab->eta_c[k] + ab->sca_c[k] * J[k]) / chi[k];
 		}
-		result = xdr_int(&xdrs, &la);
-		result &= xdr_vector(&xdrs, (char *) chi, rh->atmos.Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) S, rh->atmos.Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
-		if (!result) {
-			status = Fail(rh, RH_E_DATA, who, "Unable to write chi and S to file %s", rayFileName);
-			goto done;
+		if (chiAll != NULL) {
+			memcpy(chiAll + (size_t) n * rh->atmos->Nspace, chi, rh->atmos->Nspace * sizeof(double));
+			memcpy(SAll + (size_t) n * rh->atmos->Nspace, S, rh->atmos->Nspace * sizeof(double));
 		}
-
 		free_as(rh, la, crosscoupling = FALSE);
 	}
 
-	/* --- If magnetic fields are present or background is polarized -- */
-
-	if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
-		result = xdr_vector(&xdrs, (char *) rh->solver.radiation.Stokes_Q[0], Ndata, sizeof(double),
-							(xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) rh->solver.radiation.Stokes_U[0], Ndata, sizeof(double),
-							 (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) rh->solver.radiation.Stokes_V[0], Ndata, sizeof(double),
-							 (xdrproc_t) rh_xdr_double);
-		if (!result) status = Fail(rh, RH_E_DATA, who, "Unable to write Stokes spectra to file %s", rayFileName);
-	}
+	if (status == RH_OK) status = rhRaysH5Add(rh, rayName, Nspect, ray->wave_index, chiAll, SAll);
 
 done:
-	xdr_destroy(&xdrs);
-	fclose(fp_out);
 	free(S);
 	free(chi);
+	free(chiAll);
+	free(SAll);
 	return status;
 }
 /* ------- end ---------------------------- writeRay.c -------------- */
@@ -187,11 +156,12 @@ done:
 rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, const RestartSource *src)
 {
 	const char       *who = (rh->commandline.program) ? rh->commandline.program : "rhRunRay";
-	const RayOptions *ray = &rh->options.ray;
+	const RayOptions *ray = &rh->options->ray;
 	bool_t            analyze, equilibria_only;
 	const bool_t      fromState = (src != NULL && src->kind == RESTART_STATE);
+	rh_status         status;
 
-	rh->solver.radiation.updateJ = FALSE;
+	rh->solver->radiation.updateJ = FALSE;
 
 	/* --- Read input data for atmosphere --             -------------- */
 
@@ -203,26 +173,26 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	/* --- A ray from the state of a main run has its n_e and n_Htot (and a
 		   hydrostatic run's depth scale), before the models take n_Htot -- */
 
-	if (fromState) RH_TRY(rhRestartAtmosphere(rh, src->from, gp));
+	if (fromState) RH_TRY(rhRestartAtmosphere(rh, src->from));
 
-	if ((rh->atmos.Stokes && rh->model.input.StokesMode == FIELD_FREE) || rh->model.input.backgr_pol) {
+	if ((rh->atmos->Stokes && rh->solver->StokesMode == FIELD_FREE) || rh->options->input.backgr_pol) {
 
 		/* --- Want formal solution to be polarized in these cases -- --- */
 
-		rh->model.input.StokesMode = FULL_STOKES;
+		rh->solver->StokesMode = FULL_STOKES;
 	}
 
 	/* --- Redefine geometry for just this one ray (the direction
 		   was read and checked with the input) and fill mesh -- ----- */
 
-	rh->model.rays.Nrays  = 1;
-	rh->model.rays.mux[0] = ray->mux;
-	rh->model.rays.muy[0] = ray->muy;
-	rh->model.rays.muz[0] = ray->muz;
-	rh->model.rays.wmu[0] = 1.0;
+	rh->model->rays.Nrays  = 1;
+	rh->model->rays.mux[0] = ray->mux;
+	rh->model->rays.muy[0] = ray->muy;
+	rh->model->rays.muz[0] = ray->muz;
+	rh->model->rays.wmu[0] = 1.0;
 
-	if (rh->atmos.Stokes) gp->Bproject(rh);
-	if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver.geometry));
+	if (rh->atmos->Stokes) gp->Bproject(rh);
+	if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver->geometry));
 
 	if (fromState)
 		RH_TRY(rhRestartPops(rh, src->from));
@@ -230,7 +200,22 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 		RH_TRY(rhReadPopsRestart(rh));
 	RH_TRY(readAtomicModels(rh));
 	RH_TRY(readMolecularModels(rh));
+	if (!fromState) RH_TRY(rhReadStatePopsRestart(rh)); /* a TOML run: the populations from state.h5 (Q-100) */
 	RH_TRY(SortLambda(rh));
+
+	/* --- A static, unpolarized atmosphere with the file store reads
+		   the background of the main run and computes none (the
+		   equilibria below): it needs no Kurucz lines and no tables,
+		   and a Kurucz file that is not there must not stop it (as
+		   before Q-85 a3: the first Background() read them) -- ------ */
+
+	equilibria_only = !(rh->atmos->moving || rh->atmos->Stokes ||
+						rh->options->input.background_store == BG_STORE_MEMORY);
+	if (!equilibria_only) RH_TRY(buildBackgroundLines(rh));
+	rh->model->built = TRUE; /* the model is built, but for the lines of the background of a reused one */
+	rhReadOnlyReport(rh, "built");
+	RH_TRY(solverSetup(rh)); /* the state's records and the arrays of its atmosphere (Q-85 a4) */
+	RH_TRY(atmosArrays(rh));
 	RH_TRY(checkWavelengths(rh, who));
 
 	if (gp->ray_reads_boundary) RH_TRY(rhReadBoundary(rh, gp, ctx));
@@ -243,18 +228,18 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 		   the main run, so it computes the background as well (Q-75 a2:
 		   what the TOML front end does) -- --------------------------- */
 
-	if ((rh->atmos.moving || rh->atmos.Stokes) && rh->model.input.old_background)
+	if ((rh->atmos->moving || rh->atmos->Stokes) && rh->options->input.old_background)
 		return Fail(rh, RH_E_INPUT, who,
 					"OLD_BACKGROUND = TRUE (storage.background.reuse) cannot be used in ray mode with a"
 					" moving or polarized atmosphere: the background of the ray is angle dependent,"
 					" the ray run computes and writes it itself and keeps no brs.out for it (the brs.out of the"
 					" main run holds another set of directions). Set OLD_BACKGROUND = FALSE");
-	if (rh->atmos.moving || rh->atmos.Stokes || rh->model.input.background_store == BG_STORE_MEMORY) {
-		if (rh->model.input.background_store == BG_STORE_FILE)
-			strcpy(rh->model.input.background_File, rh->model.input.background_ray_File);
-		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = FALSE));
+	if (!equilibria_only) {
+		if (rh->options->input.background_store == BG_STORE_FILE)
+			strcpy(rh->solver->background_File, rh->options->input.background_ray_File);
+		RH_TRY(Background(rh, analyze = FALSE, equilibria_only));
 	} else {
-		RH_TRY(Background(rh, analyze = FALSE, equilibria_only = TRUE));
+		RH_TRY(Background(rh, analyze = FALSE, equilibria_only));
 
 		/* --- The main run's background, through its store -- ---------- */
 
@@ -262,10 +247,10 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 			RHStore *st = backgroundEnsureStore(rh);
 
 			if (st == NULL) return backgroundNoStore(rh, who);
-			RH_TRY(st->ops->attach_reuse(rh, st, rh->model.input.background_File, who, TRUE));
+			RH_TRY(st->ops->attach_reuse(rh, st, rh->solver->background_File, who, TRUE));
 		}
 	}
-	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver.geometry));
+	if (gp->convert_scales) RH_TRY(gp->convert_scales(rh, rh->solver->geometry));
 
 	RH_TRY(getProfiles(rh));
 	if (fromState)
@@ -287,7 +272,18 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 
 	/* --- Write emergent spectrum to output file --     -------------- */
 
-	RH_TRY(writeRay(rh, gp, who));
+	/* --- The ray of ray mode without a list is the only one of its
+		   rays.h5 (a ray of a list adds its group to the file of the list) -- */
+
+	if (src == NULL) RH_TRY(rhRaysH5Begin(rh));
+	status = writeRay(rh, gp, who);
+	if (src == NULL) {
+		rh_status ended = rhRaysH5End(rh, status == RH_OK);
+
+		if (status == RH_OK) status = ended;
+	}
+	RH_TRY(status);
+	rhReadOnlyReport(rh, "solved");
 	if (src == NULL) rhFinishStats(rh); /* a ray of [[output.rays]] is timed in the stats of its main state (Q-80 b) */
 	return RH_OK;
 }

@@ -19,7 +19,6 @@
 
 enum errorlevel { MESSAGE,
 				  WARNING,
-				  ERROR_LEVEL_1,
 				  ERROR_LEVEL_2 };
 
 /* --- Exit status of rh (and the test drivers):
@@ -36,6 +35,11 @@ enum errorlevel { MESSAGE,
 				  the program does not take (Q-61); see --help
 		 70       fatal error (EX_SOFTWARE in sysexits.h): the run
 				  stopped, see the TERMINATING_ERROR message
+		 75       stopped and restartable (EX_TEMPFAIL in sysexits.h): a
+				  stop request (signal or stop file) in a run with
+				  [checkpoint] wrote checkpoint.h5 and no output; rh
+				  --restart continues it (Q-114). Not a flag: the
+				  program returns it itself
 		 128 + n  killed by signal n, e.g. 136 for a trapped floating-
 				  point exception (SIGFPE)
 
@@ -45,6 +49,7 @@ enum errorlevel { MESSAGE,
 #define RH_EXIT_NOT_CONVERGED 1
 #define RH_EXIT_USAGE         64
 #define RH_EXIT_FATAL         70
+#define RH_EXIT_TEMPFAIL      75
 
 /* --- Messages and warnings (Q-48, Q-49):
 
@@ -66,6 +71,22 @@ enum errorlevel { MESSAGE,
 
 typedef struct RHState RHState;
 
+/* --- The log hook (Q-87 a): where Log hands its text when a client set
+	   one, instead of writing the log file. fn(data, level, tag,
+	   fragment): level is an enum errorlevel; for a MESSAGE tag is NULL
+	   and fragment the text as formatted (a piece of a line: no header,
+	   and a newline only where the format has one); for a WARNING or an
+	   error level tag is the routine and fragment the text without the
+	   "-WARNING in routine" header. A quiet state gives no messages to
+	   the hook either. The hook may be called from worker threads (as
+	   Log is), and must not call back into the library. rh->logHook,
+	   zero (no hook) unless set -- ------------------------------- */
+
+typedef struct RHLogHook {
+	void (*fn)(void *data, int level, const char *tag, const char *fragment);
+	void *data;
+} RHLogHook;
+
 void Log(RHState *rh, enum errorlevel level, const char *routineName,
 		 const char *format, ...) __attribute__((format(printf, 4, 5)));
 
@@ -86,6 +107,22 @@ void  freeMessage(char *text, char *buf);
 #define Message(rh, ...) Log((rh), MESSAGE, NULL, __VA_ARGS__)
 #define Warning(rh, routineName, ...) \
 	Log((rh), WARNING, (routineName), __VA_ARGS__)
+
+/* --- The text of an errno value, re-entrant (Q-91): strerror() may
+	   share one static buffer between threads. rhStrerror puts the text
+	   in buf (of size len > 0) or returns a constant string, whichever
+	   the C library's strerror_r does (glibc's GNU variant returns a
+	   char *, the XSI variant of POSIX and macOS an int; both are
+	   handled), and never returns NULL. RH_STRERROR(errnum) is the
+	   call with an anonymous buffer of the enclosing block, for use in
+	   the argument list of Fail, Warning or fprintf; capture errno
+	   before any call that can change it --          -------------- */
+
+#define RH_STRERROR_LEN 128
+
+const char *rhStrerror(int errnum, char *buf, size_t len);
+
+#define RH_STRERROR(errnum) rhStrerror((errnum), (char[RH_STRERROR_LEN]) {0}, RH_STRERROR_LEN)
 
 void SetExitFlag(RHState *rh, int flag);
 int  ExitStatus(RHState *rh);
