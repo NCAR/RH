@@ -103,6 +103,25 @@ extern "C" {
 #define RH_API
 #endif
 
+/* --- The version (Q-128) ---------------------------------------
+   One version for the program and the library, MAJOR.MINOR.PATCH. A new MAJOR
+   breaks the ABI (the SONAME of the shared library is librh.so.MAJOR); a MINOR
+   adds to it (new calls, new fields at the end of a sized struct); a PATCH
+   changes neither. RH_VERSION is the version of this header; rh_version() is the
+   one the library was built with: a client compares the two, or the major
+   numbers, at start-up. */
+#define RH_VERSION_MAJOR 3
+#define RH_VERSION_MINOR 0
+#define RH_VERSION_PATCH 0
+#define RH_VERSION       (RH_VERSION_MAJOR * 10000 + RH_VERSION_MINOR * 100 + RH_VERSION_PATCH)
+
+/* The RH_VERSION the library was built with */
+RH_API int rh_version(void);
+
+/* "MAJOR.MINOR.PATCH", followed by " (<git describe>)" when the build knows it ("3.0.0 (v3-12-gabc123)"). Static,
+   valid as long as the library is loaded. */
+RH_API const char *rh_version_string(void);
+
 /* --- Status codes -- ------------------------------------------- */
 
 typedef enum {

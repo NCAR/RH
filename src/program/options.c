@@ -506,7 +506,7 @@ void exitUnlessRun(enum CommandLineAction action, char *argv[], enum OptionTable
 		exit(EXIT_SUCCESS);
 	case CL_VERSION:
 		name = strrchr(argv[0], '/');
-		printf("%s (RH) %s", (name) ? name + 1 : argv[0], RH_VERSION);
+		printf("%s (RH) %s", (name) ? name + 1 : argv[0], RH_VERSION_STR);
 		if (RH_GIT_DESCRIBE[0] != '\0') printf(" (git %s)", RH_GIT_DESCRIBE);
 		printf("\n");
 		closeStdout(argv[0]);

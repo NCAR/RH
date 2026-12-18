@@ -355,7 +355,7 @@ static void buildInfo(Prov *P)
 	char     text[64];
 
 	provGroup(P, "provenance/build");
-	provStr(P, "provenance/build", "rh_version", RH_VERSION);
+	provStr(P, "provenance/build", "rh_version", RH_VERSION_STR);
 	provStr(P, "provenance/build", "git_describe", RH_GIT_DESCRIBE);
 	provStr(P, "provenance/build", "compiler", RH_BUILD_COMPILER);
 	provStr(P, "provenance/build", "build_type", RH_BUILD_TYPE);
@@ -533,7 +533,7 @@ static void currentSegment(RHState *rh, H5Segment *g, const char *start, int fir
 	g->first   = first;
 	g->last    = (first > 0) ? first - 1 : 0; /* (a row begun at 0 does no iterations of its own: 0 and 0, docs/OUTPUT.md) */
 	g->threads = rh->run.Nthreads;
-	snprintf(g->build, sizeof g->build, "%s, %s, %s", (RH_GIT_DESCRIBE)[0] != '\0' ? RH_GIT_DESCRIBE : RH_VERSION, RH_BUILD_COMPILER, RH_BUILD_TYPE);
+	snprintf(g->build, sizeof g->build, "%s, %s, %s", (RH_GIT_DESCRIBE)[0] != '\0' ? RH_GIT_DESCRIBE : RH_VERSION_STR, RH_BUILD_COMPILER, RH_BUILD_TYPE);
 	cpuModel(g->cpu, sizeof g->cpu);
 #ifdef __GLIBC__
 	snprintf(g->libc, sizeof g->libc, "glibc %s", gnu_get_libc_version());

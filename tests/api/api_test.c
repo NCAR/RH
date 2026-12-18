@@ -4104,7 +4104,14 @@ int main(int argc, char *argv[])
 		testSynthMuRestore();
 	else if (!strcmp(name, "synthmu_toml") && argc > 6)
 		testSynthMuToml(argv[3], argv[4], argv[5], argc - 6, argv + 6);
-	else if (!strcmp(name, "status_names")) {
+	else if (!strcmp(name, "version")) {
+		const char *s = rh_version_string();
+
+		/* the library (api_so_version: librh.so) against this header */
+		CHECK(rh_version() == RH_VERSION, "rh_version() %d, header RH_VERSION %d", rh_version(), RH_VERSION);
+		CHECK(RH_VERSION == RH_VERSION_MAJOR * 10000 + RH_VERSION_MINOR * 100 + RH_VERSION_PATCH && RH_VERSION >= 30000, "RH_VERSION %d", RH_VERSION);
+		CHECK(s != NULL && !strncmp(s, "3.0.0", 5) && (s[5] == '\0' || s[5] == ' '), "version string \"%s\"", s != NULL ? s : "(null)");
+	} else if (!strcmp(name, "status_names")) {
 		CHECK(!strcmp(rh_status_name(RH_E_STATE), "RH_E_STATE") && !strcmp(rh_status_name((rh_status) 99), "RH_E_UNKNOWN"), "names");
 	} else {
 		fprintf(stderr, "FAIL: no test %s\n", name);

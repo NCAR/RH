@@ -157,7 +157,7 @@ rh_status h5outOpen(RHState *rh, const char *who, const char *path, const char *
 
 	attrString(out, out->file, "the root", "rh_file", kind);
 	attrString(out, out->file, "the root", "rh_schema", H5OUT_SCHEMA);
-	attrString(out, out->file, "the root", "rh_version", (RH_GIT_DESCRIBE)[0] != '\0' ? RH_GIT_DESCRIBE : RH_VERSION);
+	attrString(out, out->file, "the root", "rh_version", (RH_GIT_DESCRIBE)[0] != '\0' ? RH_GIT_DESCRIBE : RH_VERSION_STR);
 	attrString(out, out->file, "the root", "geometry", geometry);
 	*result = out;
 	return RH_OK;

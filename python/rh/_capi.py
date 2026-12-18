@@ -119,7 +119,7 @@ RENAMED_MEMBERS = {("rh_spectrum", "lambda"): "lambda_"}
 
 # --- The library ----------------------------------------------------------------------------------------------------
 
-_SONAMES = ("librh.0.dylib",) if sys.platform == "darwin" else ("librh.so.0",)
+_SONAMES = ("librh.3.dylib",) if sys.platform == "darwin" else ("librh.so.3",)
 _lib = None
 
 
@@ -159,6 +159,8 @@ def _prototypes(L):
         f.argtypes = list(args)
 
     d("rh_status_name", C.c_char_p, C.c_int)
+    d("rh_version", C.c_int)
+    d("rh_version_string", C.c_char_p)
     d("rh_env_create", C.c_int, C.POINTER(EnvDesc), pvp, pe)
     d("rh_env_release", None, vp)
     d("rh_env_request_stop", C.c_int, vp, C.c_int)
@@ -186,7 +188,7 @@ def _prototypes(L):
 
 
 FUNCTIONS = (
-    "rh_status_name rh_env_create rh_env_release rh_env_request_stop rh_env_clear_stop rh_options_create "
+    "rh_status_name rh_version rh_version_string rh_env_create rh_env_release rh_env_request_stop rh_env_clear_stop rh_options_create "
     "rh_options_destroy rh_options_set rh_options_load_toml rh_tables_create_from_files rh_tables_release "
     "rh_model_create rh_model_release rh_model_info_get rh_atmos_create rh_atmos_destroy rh_solver_create "
     "rh_solver_destroy rh_solver_set_atmos rh_solver_init rh_solver_solve rh_solver_synthesize rh_solver_view rh_solver_save rh_solver_restore"
@@ -194,7 +196,7 @@ FUNCTIONS = (
 
 
 def lib():
-    """The loaded library with the prototypes of its 25 functions set (loaded once, on first use)."""
+    """The loaded library with the prototypes of its 27 functions set (loaded once, on first use)."""
     global _lib
     if _lib is None:
         L = _open()
