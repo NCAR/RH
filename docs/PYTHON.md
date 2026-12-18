@@ -114,6 +114,10 @@ the GIL is released during every call (`ctypes.CDLL`; `PyDLL` would deadlock wit
 must not be used by two threads at once: a second call raises `StateError` instead of corrupting it (`py_threads`).
 `Env(nthreads=0)` is the default, so `run.threads` of the options decides; a value above 0 overrides it.
 
+Results depend on the thread count only in the last digits: at a fixed thread count a run is bit for bit repeatable, but
+another count sums in another order (in the tests up to about 4e-13 relative in the spectra, 1 thread against 4 or 8).
+Neither is closer to the truth; this is intended. For bit-for-bit comparisons, use the same thread count.
+
 ## Ctrl-C
 
 Only `Solver.solve` is interrupted. On the main thread it runs the C call on a worker thread while the main thread waits
