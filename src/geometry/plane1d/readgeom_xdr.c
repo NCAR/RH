@@ -3,7 +3,8 @@
 	   Version:       rh2.0, 1-D plane-parallel (rh_io_geom1d, Q-107)
 
 	   Reads geometry.out of a 1-D run (the layout of writeGeometry_1D):
-	   the rays are compared with the model's, and the depth scales
+	   the rays are compared with the model's (by value, to a relative
+	   rtol: B-150), and the depth scales
 	   (height, cmass, tau_ref) and the velocity, which the solve may
 	   change (hydrostatic equilibrium), replace the grid's own when
 	   overlay is TRUE. rh --convert --to-state uses it to write the
@@ -26,7 +27,8 @@
 
 /* ------- begin -------------------------- readGeometry_1D -------- */
 
-rh_status readGeometry_1D(RHState *rh, Geometry *geometry, const char *path, bool_t overlay, bool_t *same)
+rh_status readGeometry_1D(RHState *rh, Geometry *geometry, const char *path, bool_t overlay, double rtol, double *maxRel,
+						  bool_t *same)
 {
 	const char routineName[] = "readGeometry";
 	int        topology = -1, Nrays = 0, Ndep = 0, N;
@@ -53,8 +55,8 @@ rh_status readGeometry_1D(RHState *rh, Geometry *geometry, const char *path, boo
 		free(v);
 		return Fail(rh, RH_E_DATA, routineName, "Unable to read the geometry from %s (a file of another run, or too short)", path);
 	}
-	*same = memcmp(v, geometry->rays->muz, (size_t) Nrays * sizeof(double)) == 0 &&
-			memcmp(v + Nrays, geometry->rays->wmu, (size_t) Nrays * sizeof(double)) == 0;
+	*same = rh_close_doubles(v, geometry->rays->muz, (size_t) Nrays, rtol, maxRel);
+	*same = rh_close_doubles(v + Nrays, geometry->rays->wmu, (size_t) Nrays, rtol, maxRel) && *same;
 	if (overlay) {
 		Grid *grid = geometry->grid;
 

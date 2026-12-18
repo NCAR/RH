@@ -8,8 +8,9 @@
 	   run. Nothing is recomputed: the intensities, the atmosphere and
 	   the depth scales are the old run's. The flux is the one sum that
 	   the writer of flux.out does; it is written to a scratch file and
-	   compared with flux.out byte for byte, as are the geometries of 2-D
-	   and 3-D (their records are not changed by a run). A check that
+	   compared with flux.out, as are the geometries of 2-D and 3-D (their
+	   records are not changed by a run): by value, to a relative 1e-12
+	   (B-150; the integers of a header must be equal). A check that
 	   fails is an error, or with --force recorded in the file.
 
 	   --------------------------                      ----------RH-- */
@@ -61,18 +62,41 @@ static size_t nIntensity(RHState *rh)
 	}
 }
 
-static bool_t sameFile(const char *a, const char *b)
-{
-	FILE  *fa = fopen(a, "rb"), *fb = fopen(b, "rb");
-	char   ba[65536], bb[65536];
-	size_t na, nb;
-	bool_t same = (fa != NULL && fb != NULL);
+/* --- Two XDR files of the same layout: header bytes of integers and enums, equal; then doubles, equal to a relative rtol
+	   (B-150: another processor or compiler rounds the last bits differently). *maxRel is the largest relative difference
+	   of the doubles -- */
 
+static bool_t sameNumbers(const char *a, const char *b, size_t header, double rtol, double *maxRel)
+{
+	enum { CHUNK = 4096 };
+	FILE         *fa = fopen(a, "rb"), *fb = fopen(b, "rb");
+	unsigned char ba[CHUNK * 8], bb[CHUNK * 8];
+	double        da[CHUNK], db[CHUNK];
+	size_t        na, nb, n;
+	bool_t        same = (fa != NULL && fb != NULL);
+
+	if (same) {
+		na   = fread(ba, 1, header, fa);
+		nb   = fread(bb, 1, header, fb);
+		same = (na == header && nb == header && memcmp(ba, bb, header) == 0);
+	}
 	while (same) {
-		na   = fread(ba, 1, sizeof ba, fa);
-		nb   = fread(bb, 1, sizeof bb, fb);
-		same = (na == nb && memcmp(ba, bb, na) == 0);
-		if (na == 0 || nb == 0) break;
+		XDR xa, xb;
+
+		na = fread(ba, 1, sizeof ba, fa);
+		nb = fread(bb, 1, sizeof bb, fb);
+		if (na != nb || na % 8 != 0) {
+			same = FALSE;
+			break;
+		}
+		if (na == 0) break;
+		n = na / 8;
+		xdrmem_create(&xa, (char *) ba, (u_int) na, XDR_DECODE);
+		xdrmem_create(&xb, (char *) bb, (u_int) nb, XDR_DECODE);
+		for (size_t i = 0; i < n; i++) same = xdr_double(&xa, &da[i]) && xdr_double(&xb, &db[i]) && same;
+		xdr_destroy(&xa);
+		xdr_destroy(&xb);
+		same = rh_close_doubles(da, db, n, rtol, maxRel) && same;
 	}
 	if (fa != NULL) fclose(fa);
 	if (fb != NULL) fclose(fb);
@@ -166,12 +190,14 @@ rh_status rhToResultSpectrum(RHState *rh, ToState *ts)
 /* ------- begin -------------------------- rhToResultGeometry ----- */
 
 /* --- 1-D: the rays of geometry.out against the model's. 2-D and 3-D: the file the geometry writer makes now against
-	   geometry.out, byte for byte -- ----------------------------------------------------------- */
+	   geometry.out (the header of integers equal, the numbers to a relative RH_CONVERT_RTOL; the header is the topology, Nrays,
+	   the sizes and the angle set: 5 words in 2-D, 6 in 3-D) -- ----------------------------------------------------------- */
 
 rh_status rhToResultCheckGeometry(RHState *rh, ToState *ts)
 {
-	char     *path = rh->options->input.geometry_output, detail[640], tmp[OUTPUT_PATH_LENGTH], saved[MAX_VALUE_LENGTH];
-	bool_t    same = FALSE, ok;
+	char     *path   = rh->options->input.geometry_output, detail[640], tmp[OUTPUT_PATH_LENGTH], saved[MAX_VALUE_LENGTH];
+	bool_t    same   = FALSE, ok;
+	double    maxRel = 0.0;
 	rh_status status;
 
 	if (!strcmp(path, "none")) {
@@ -179,7 +205,7 @@ rh_status rhToResultCheckGeometry(RHState *rh, ToState *ts)
 		return rhToFailed(rh, ts, "geometry", detail);
 	}
 	if (rh->model->topology == ONE_D_PLANE) {
-		RH_TRY(rhReadGeometryOut(rh, path, FALSE, &same));
+		RH_TRY(rhReadGeometryOut(rh, path, FALSE, RH_CONVERT_RTOL, &maxRel, &same));
 		ok = same;
 	} else {
 		scratchPath(rh, ".convert_geometry.tmp", tmp, sizeof tmp);
@@ -190,14 +216,17 @@ rh_status rhToResultCheckGeometry(RHState *rh, ToState *ts)
 		status = rhWriteGeometry(rh);
 		snprintf(path, MAX_VALUE_LENGTH, "%s", saved);
 		RH_TRY(status);
-		ok = sameFile(tmp, path);
+		ok = sameNumbers(tmp, path, (rh->model->topology == TWO_D_PLANE ? 5 : 6) * 4, RH_CONVERT_RTOL, &maxRel);
 		(void) remove(tmp);
 	}
 	if (!ok) {
-		snprintf(detail, sizeof detail, "The geometry differs: %s is not what the geometry built from the inputs gives (the rays or the grid)", path);
+		snprintf(detail, sizeof detail, "The geometry differs: %s is not what the geometry built from the inputs gives (the rays or the grid; relative difference %.3g, more than %.0e)", path, maxRel, RH_CONVERT_RTOL);
 		return rhToFailed(rh, ts, "geometry", detail);
 	}
-	h5ProvenanceConvertedCheck(rh, "geometry", (rh->model->topology == ONE_D_PLANE) ? "passed: the rays of geometry.out equal the model's, bit for bit" : "passed: geometry.out equals, byte for byte, what the geometry writer gives for the geometry built from the inputs");
+	snprintf(detail, sizeof detail, "passed: %s to a relative %.0e (largest difference %.3g)",
+			 (rh->model->topology == ONE_D_PLANE) ? "the rays of geometry.out equal the model's" : "geometry.out equals what the geometry writer gives for the geometry built from the inputs",
+			 RH_CONVERT_RTOL, maxRel);
+	h5ProvenanceConvertedCheck(rh, "geometry", detail);
 	h5ProvenanceConvertedFile(rh, "geometry", path);
 	return RH_OK;
 }
@@ -207,6 +236,7 @@ rh_status rhToResultCheckGeometry(RHState *rh, ToState *ts)
 rh_status rhToResultCheckFlux(RHState *rh, ToState *ts)
 {
 	char      tmp[OUTPUT_PATH_LENGTH], name[] = FLUX_DOT_OUT, detail[400];
+	double    maxRel = 0.0;
 	rh_status status;
 	bool_t    ok;
 
@@ -216,13 +246,14 @@ rh_status rhToResultCheckFlux(RHState *rh, ToState *ts)
 		(void) remove(tmp);
 		return status;
 	}
-	ok = sameFile(tmp, name);
+	ok = sameNumbers(tmp, name, 0, RH_CONVERT_RTOL, &maxRel);
 	(void) remove(tmp);
 	if (!ok) {
-		snprintf(detail, sizeof detail, "The flux differs: the flux of the intensities of spectrum.out is not that of %s, byte for byte", name);
+		snprintf(detail, sizeof detail, "The flux differs: the flux of the intensities of spectrum.out is not that of %s (relative difference %.3g, more than %.0e)", name, maxRel, RH_CONVERT_RTOL);
 		return rhToFailed(rh, ts, "flux", detail);
 	}
-	h5ProvenanceConvertedCheck(rh, "flux", "passed: the flux computed from the intensities of spectrum.out equals flux.out, byte for byte");
+	snprintf(detail, sizeof detail, "passed: the flux computed from the intensities of spectrum.out equals flux.out to a relative %.0e (largest difference %.3g)", RH_CONVERT_RTOL, maxRel);
+	h5ProvenanceConvertedCheck(rh, "flux", detail);
 	h5ProvenanceConvertedFile(rh, "flux", name);
 	return RH_OK;
 }
@@ -289,7 +320,7 @@ rh_status rhToResultWrite(RHState *rh, ToState *ts, H5Pending *h5set)
 	bool_t     same;
 
 	RH_TRY(overlayAtmos(rh));
-	if (rh->model->topology == ONE_D_PLANE) RH_TRY(rhReadGeometryOut(rh, in->geometry_output, TRUE, &same));
+	if (rh->model->topology == ONE_D_PLANE) RH_TRY(rhReadGeometryOut(rh, in->geometry_output, TRUE, RH_CONVERT_RTOL, NULL, &same));
 
 	/* --- the attributes of the run: as input.out has them -- */
 

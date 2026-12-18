@@ -359,7 +359,7 @@ def _scan(d):
     return files, links
 
 
-def _compare_values(base, cand, names_a, names_b, cross, matches, allow_missing, lines):
+def _compare_values(base, cand, names_a, names_b, cross, matches, allow_missing, lines, rtol=None):
     """The value comparison of the files of two run directories that rhtest.quantities reads
     (compare_dirs by_value). names_a, names_b: the regular, not excluded files at the top level of
     each (nothing else is opened). Appends the problems to lines. Returns (files read, files
@@ -405,7 +405,7 @@ def _compare_values(base, cand, names_a, names_b, cross, matches, allow_missing,
         covered = ua & ub
         qa = {k: q for k, q in qa.items() if q.source in covered}
         qb = {k: q for k, q in qb.items() if q.source in covered}
-    res = compare_quantities(qa, qb, exact=True,
+    res = compare_quantities(qa, qb, exact=rtol is None, tolerance=rtol,
                              expected_one_sided=(schema.one_sided_patterns() + extra) if cross else ())
     bad = set()
     for d in res.differences:
@@ -430,7 +430,7 @@ def _compare_values(base, cand, names_a, names_b, cross, matches, allow_missing,
 
 
 def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.out",),
-                 allow_missing_candidate=(), by_value=False):
+                 allow_missing_candidate=(), by_value=False, rtol=None):
     """Compare every regular file below the run directories base and cand byte
     for byte (run_tests.py --exact-all). exclude: file names (or glob patterns)
     of the run directory's top level, not looked at; the pattern is matched
@@ -456,6 +456,9 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
     ignored), and with files of the two formats (a keyword run's against a
     TOML run's) the quantities that the schema says only one side has are
     listed, not failed, and the files that only one side has are not missing.
+    rtol (B-150), with by_value: the quantities are equal to a relative tolerance (compare_quantities,
+    exact=False: the largest difference of a quantity at most rtol times its largest value) instead of
+    bitwise; for files made on another processor or compiler (the fixtures are made on Linux/x86).
     Needs numpy.
 
     Returns (ok, summary, lines): summary "N files compared, N identical, N
@@ -499,7 +502,7 @@ def compare_dirs(base, cand, exclude=(), allow_missing=(), required=("spectrum.o
     if by_value or h5b or h5c:
         covered, vsame, vdiff, nvalue, note = _compare_values(
             base, cand, [k for k in fb if "/" not in k], [k for k in fc if "/" not in k], cross, matches,
-            allow_missing, lines)
+            allow_missing, lines, rtol)
         same += vsame
         diff += vdiff
     for rel in sorted(set(fb) | set(fc)):
