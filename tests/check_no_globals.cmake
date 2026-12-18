@@ -23,6 +23,12 @@
 # symbols (__bss_start, _edata, _end, completed.N) are ignored. A numeric suffix of a static local
 # (key.9188) is dropped.
 #
+# macOS: nm letters do not tell constants from state there (s is every section but text, data and bss: strings,
+# literals, __const; the const tables with pointers show as d), so nm -m is read and the section decides: only
+# __DATA,__data (D d) and __bss and __common (B b) are writable. The assembler's labels (ltmp*, l_.str, lCPI*) are
+# skipped. clang may merge the writable statics of a file into one symbol, _MergedGlobals, whose members are then
+# not named: it is accepted if the allow-list has an entry for that member (the check is weaker there than on Linux).
+#
 # Positive control: the check needs at least MIN_SYMBOLS symbols read (nm sees the libraries), and
 # the ctest librh_no_globals_control runs this script on an archive with a writable global and
 # expects it to fail naming the symbol.
@@ -53,9 +59,43 @@ set(found "")
 set(defined "")
 set(nsymbols 0)
 foreach(lib IN LISTS ordered)
-  execute_process(COMMAND ${NM} ${lib} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  set(nmflags "")
+  if(APPLE)
+    set(nmflags -m)
+  endif()
+  execute_process(COMMAND ${NM} ${nmflags} ${lib} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(NOT rc EQUAL 0)
     message(FATAL_ERROR "${NM} ${lib} failed (${rc}): ${err}")
+  endif()
+  if(APPLE)
+    # nm -m lines: "<addr> (<segment>,<section>) [non-]external [(was a private external)] <name>",
+    # "<addr> (undefined) external <name>", "<addr> (common) (alignment 2^2) external <name>"; made into the "<addr> <letter> <name>" of nm
+    string(REPLACE "\n" ";" mlines "${out}")
+    set(out "")
+    foreach(mline IN LISTS mlines)
+      if(mline MATCHES "^[0-9a-fA-F]* *\\((__[A-Za-z]+,__[A-Za-z_0-9]+|undefined|common)\\) +(\\(alignment [^)]*\\) +)?(non-external|external|weak external|weak private external|private external)( \\(was a private external\\))? +(.+)$")
+        set(msec "${CMAKE_MATCH_1}")
+        set(mext "${CMAKE_MATCH_3}")
+        set(mname "${CMAKE_MATCH_5}")
+        if(mname MATCHES "^(ltmp[0-9]+|l_.*|l[A-Z]+[0-9]+_[0-9]+)$")
+          continue()   # assembler labels of the sections
+        endif()
+        set(mletter "r")
+        if(msec STREQUAL "undefined")
+          set(mletter "U")
+        elseif(msec STREQUAL "__DATA,__data")
+          set(mletter "d")
+        elseif(msec STREQUAL "__DATA,__bss" OR msec STREQUAL "__DATA,__common" OR msec STREQUAL "common")
+          set(mletter "b")
+        endif()
+        if(mext MATCHES "^(external|weak external)$")
+          string(TOUPPER "${mletter}" mletter)
+        endif()
+        string(APPEND out "0000 ${mletter} ${mname}\n")
+      else()
+        string(APPEND out "${mline}\n")   # the member lines (lib.a(x.o):)
+      endif()
+    endforeach()
   endif()
   get_filename_component(base "${lib}" NAME)
   set(shared FALSE)
@@ -136,7 +176,18 @@ endforeach()
 set(new "")
 foreach(p IN LISTS found)
   if(NOT p IN_LIST active)
-    list(APPEND new "${p}")
+    set(merged FALSE)
+    if(APPLE AND p MATCHES "^(.+) _MergedGlobals$")
+      set(mmember "${CMAKE_MATCH_1}")
+      foreach(a IN LISTS active)
+        if(a MATCHES "^${mmember} ")
+          set(merged TRUE)   # the allow-listed statics of that member, merged by clang
+        endif()
+      endforeach()
+    endif()
+    if(NOT merged)
+      list(APPEND new "${p}")
+    endif()
   endif()
 endforeach()
 set(stale "")

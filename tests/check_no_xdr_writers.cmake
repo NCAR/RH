@@ -9,6 +9,8 @@
 #   cmake -DNM=<nm> -DPROG=<rh> -DPRESENT=<symbol> [-DCONTROL_PROG=<rh-convert> -DCONTROL_SYMBOL=<symbol>]
 #         -P check_no_xdr_writers.cmake
 
+cmake_policy(SET CMP0057 NEW)   # IN_LIST in script mode (no cmake_minimum_required here)
+
 if(NOT NM OR NOT PROG OR NOT PRESENT)
   message(FATAL_ERROR "usage: cmake -DNM=<nm> -DPROG=<program> -DPRESENT=<symbol> -P check_no_xdr_writers.cmake")
 endif()
