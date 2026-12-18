@@ -2,25 +2,37 @@
 """Sync the issue tables of docs/MODERNIZATION.md with GitHub.
 
 usage: make_issues.py issues  [--dry-run]   create missing issues, link IDs in the log
-       make_issues.py project [--dry-run]   create/fill the "RH modernization" Project
+       make_issues.py migrate [--dry-run]   one time: milestones and Priority for the open issues
        make_issues.py relations [--dry-run] [--all]   set parent/sub-issue and blocked-by links
 
-Needs the GitHub CLI (`gh`), logged in with the `repo` and `project` scopes.
+Needs the GitHub CLI (`gh`), logged in with the `repo` scope, and
+~/.claude/bin/rh-issue-fields (Priority and milestones).
+
+GitHub is the source of truth for what an issue is: its milestone (where the
+work belongs: "3.1: ray mode and library", "Upstream bugs and input validation",
+"Physics and numerics", "RH 1.5D", "Memory for 3-D", "Speed", "Docs and
+licence", "Wishlist") and its Priority (the organization's issue field: Urgent,
+High, Medium, Low). make_log_page.py --sync-md makes the severity cells of the
+log follow Priority. There are no step, severity or project-board items any
+more.
 
 issues: every row of a table in section 3 whose first cell is an ID such as
-B-1 or N-10 becomes one issue titled "[ID] <text>", with labels for area,
-severity, plan step and whether the problem also exists upstream. Issues
-that already exist (matched by the "[ID]" title prefix) are left alone, so the
-command can be re-run after new rows are added. The ID cells in the log are
-then turned into links to their issues.
+B-1 or N-10 becomes one issue titled "[ID] <text>", with labels for area and
+whether the problem also exists upstream. Issues that already exist (matched
+by the "[ID]" title prefix) are left alone, so the command can be re-run after
+new rows are added. A new issue gets its milestone from the MILESTONE table
+below (an ID in none: a warning, and the issue is created without one) and its
+Priority from the severity cell of the row (high, medium or low; any other
+value leaves Priority unset). The ID cells in the log are then turned into
+links to their issues. MILESTONE is used only when an issue is created: after
+that the milestone lives on GitHub. Add the ID of a new row to it first.
 
-project: creates the user-owned Project (if missing), its custom fields
-(Area, Severity, Plan step) and adds every "[ID]" issue to it with those
-fields set; items already on the board without a plan step get one. Plan
-step has the options 1 to 8 and Wishlist (F-* items, label "wishlist"
-instead of step-N; step 7, the library track, has the label "library"). gh cannot add options to an existing field: add a
-missing one in the web UI, and the command says when one is missing. Views (board, grouping) cannot be created from the CLI; set them
-up once in the web UI.
+migrate: the one-time switch (2026-12-18). Creates the missing milestones; for
+every open issue of the log sets the milestone from MILESTONE if it has none
+(a different one is left and reported), sets Priority from the severity cell
+if Priority is unset (a different value is left and reported), and removes the
+labels sev:*, step-*, library and wishlist. One line per action, then a
+summary. --dry-run prints the actions without making them.
 
 relations: GitHub's issue relationships (parent / sub-issue, blocked by),
 taken from phrases in the log rows. Only explicit ID-to-ID dependencies count;
@@ -47,8 +59,7 @@ import sys
 import time
 
 REPO = "NCAR/RH"
-OWNER = "dwijn"  # the Project board is the user's; the repository moved to NCAR (2026-12-11)
-PROJECT = "RH modernization"
+FIELDS = os.path.expanduser("~/.claude/bin/rh-issue-fields")
 LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "MODERNIZATION.md")
 LOG_URL = f"https://github.com/{REPO}/blob/modernize/docs/MODERNIZATION.md"
 
@@ -57,33 +68,52 @@ AREA = {"B": "bug", "N": "numerics", "P": "speed", "M": "memory",
 AREA_COLOR = {"bug": "b60205", "numerics": "5319e7", "speed": "0e8a16",
               "memory": "1d76db", "threading": "fbca04", "quality": "c5def5",
               "feature": "a2eeef", "solver": "8a2be2"}
-SEV_COLOR = {"high": "d93f0b", "medium": "f9d0c4", "low": "ededed"}
+PRIORITY = ("high", "medium", "low")   # severity cells that set the Priority field
+OLD_LABELS = re.compile(r"sev:.*|step-.*|library|wishlist")
 
-# Plan step (section 4 of the log) for every ID
-STEP = {}
-for ids, step in [
-    ("B-1 B-2 B-3 B-4 B-8 B-9 B-13 B-15 B-16 B-17 B-18 B-19 N-1 N-5 N-11 B-29 B-34 B-36 B-37 B-49 B-50 B-51", 1),
-    ("Q-1 Q-2 Q-3 Q-10 Q-12 Q-13 Q-15 Q-17 B-33 B-48", 2),
-    ("B-20 B-21 B-22 B-23 N-17 N-18 B-24 B-25 B-26 B-27 B-28 N-20 N-21 N-22 N-23 N-24 Q-11 Q-14 Q-18 Q-20 B-30 B-31 B-32 B-35 N-25 T-4", 3),
-    ("B-5 B-6 B-7 N-2 N-3 N-4 N-6 N-7 N-8 N-10 N-13 N-16 N-19 N-27 N-28 N-29 B-38 B-39 B-40 B-42 B-43 B-44 B-45 B-46 N-31 N-32 N-33 N-34 N-35 N-36 N-37 N-38 N-39 N-40 B-52 B-53 B-54 Q-21 Q-22 Q-23 N-41 Q-25 B-55 B-47 Q-28 Q-29 N-42 N-43 B-57 Q-31 N-44 N-45 B-62 Q-32 B-59 B-60 B-61 B-63 B-64 Q-33 N-47 B-65 N-48 N-49 Q-34 B-66 N-50 B-67 B-68 N-51 N-53 N-54 N-55 N-56 B-69 Q-35 N-61 N-62 N-65 N-66 B-73 Q-36 Q-37 B-72", 4),
-    ("S-1 S-2 S-3 S-4 S-5 S-10 S-11 S-13 S-14", 4),
-    ("P-1 P-2 P-3 P-4 P-5 P-6 P-7 P-8 P-9 P-10 P-12 P-13 P-14 P-15 T-5 P-16 P-17 P-18 P-19 B-56", 5),
-    ("B-10 B-11 M-1 M-2 M-3 M-4 M-5 M-6 M-7 M-8 M-9", 6),
-    ("B-41 B-12 B-14 T-1 T-2 T-3 Q-4 Q-5 Q-7 Q-8 Q-16 B-71 Q-38 Q-39 Q-40 Q-41 Q-42 Q-43 Q-45 Q-46 Q-47 Q-48 Q-49 Q-50 Q-51 Q-52 Q-53 Q-54 Q-55 Q-56 Q-57 Q-58 Q-59 Q-60 Q-61 B-74 B-75 B-76 B-77 B-78 B-79 B-80 B-81 B-84 B-86 B-88 B-93 B-94 B-95 Q-62 Q-63 Q-64 Q-65 Q-66 Q-67 Q-68 B-100 Q-70 Q-71 Q-72 Q-73 Q-74 Q-75 Q-76 Q-77 Q-78 Q-79 Q-80 B-103 B-106 B-107 B-108 B-109 B-110 B-111 B-114 B-119 Q-81 Q-82 Q-84 Q-85 Q-86 Q-87 Q-88 Q-89 Q-90 Q-91 Q-92 Q-93 Q-94 Q-95 B-127 Q-97 Q-98 Q-99 Q-100 Q-101 Q-102 Q-103 Q-107 Q-109 B-130 B-131 B-136 B-141 F-17 B-124 B-126 Q-83 Q-110 B-142 B-143 B-144 Q-111 Q-112 Q-113 Q-114 Q-115 Q-116 Q-117 Q-118 Q-119 Q-120 Q-121 Q-122 Q-123 Q-124 Q-125 Q-126 Q-127 Q-128 Q-129 Q-130 Q-131 Q-132 B-150", 7),
-    ("N-78 N-79 N-80 N-81 N-82 N-83 N-84 B-101 B-102 B-104 B-105 B-112 B-113 B-115 B-116 B-117 B-118 B-120 B-122 B-123 B-129 B-132 B-133 B-134 B-135 B-137 B-138 B-139 B-85 B-89 B-91 B-92 B-96 B-97 B-99 N-70 Q-69 B-121 B-128 B-140 B-82 B-83 B-87 B-90 B-98 N-69 N-71 Q-6 Q-9 Q-19 Q-30 Q-104 Q-105 Q-106 Q-108 Q-133 Q-134 N-85", 8),
-    # Not planned work: the wishlist (section 3.7) has its own option
-    ("F-1 F-2 F-3 F-4 F-5 S-6 S-7 S-8 S-9 S-12 N-14 N-12 N-30 F-6 F-7 N-9 F-8 N-46 N-15 N-26 F-9 F-10 B-58 N-57 N-58 N-59 N-60 B-70 N-63 N-52 N-64 F-11 F-12 N-67 N-68 Q-44 F-13 F-14 F-15 Q-96 F-18 F-19 F-20 F-21 F-16 P-11 F-22 F-23 F-24 F-25 F-26 F-27 F-28", "Wishlist"),
-]:
-    for i in ids.split():
-        STEP[i] = step
-
-
-def step_label(step):
-    """Label for a plan step: step-1 ... step-6, library (step 7, the library
-    track), step-8, or wishlist."""
-    if step == "Wishlist":
-        return "wishlist"
-    return "library" if step == 7 else f"step-{step}"
+# Milestone of every open issue, from the review of 2026-12-18. Used only when
+# an issue is created (and by `migrate`); the milestone then lives on GitHub.
+# Add the ID of a new row here before running `issues`.
+MILESTONE_DESC = {
+    "3.1: ray mode and library": "Release 3.1: the ray mode (solveray) and the library track (chrysalis).",
+    "Upstream bugs and input validation": "Bugs also present upstream, and input that must be checked or refused.",
+    "Physics and numerics": "Physics and numerics problems of the solvers, opacities, atoms and interpolation.",
+    "RH 1.5D": "What the RH 1.5D column mode (a cube of atmospheres, one solver per thread) needs.",
+    "Memory for 3-D": "Memory use of 3-D runs and of the data kept per wavelength.",
+    "Speed": "Performance work: threading, scheduling, vectorization.",
+    "Docs and licence": "Documentation, licence and housekeeping of the repository.",
+    "Wishlist": "Not planned: ideas and features that wait for a user or a reason.",
+}
+MILESTONE = {
+    '3.1: ray mode and library': (
+        'B-102 B-112 B-113 B-120 B-121 B-122 N-78 Q-133 Q-134 Q-6 Q-9'
+    ).split(),
+    'Docs and licence': (
+        'Q-19 Q-30'
+    ).split(),
+    'Memory for 3-D': (
+        'B-10 M-1 M-2 M-3 M-4 M-5 M-6 M-7 M-8 M-9'
+    ).split(),
+    'Physics and numerics': (
+        'B-128 B-140 B-98 N-69 N-70 N-71 N-72 N-73 N-74 N-75 N-76 N-77 N-85'
+    ).split(),
+    'RH 1.5D': (
+        'N-79 N-80 N-81 N-82 N-83 N-84 Q-104 Q-105 Q-106 Q-108'
+    ).split(),
+    'Speed': (
+        'P-1 P-10 P-15 P-2 P-3 P-4 P-5 P-6'
+    ).split(),
+    'Upstream bugs and input validation': (
+        'B-101 B-115 B-116 B-118 B-123 B-132 B-133 B-134 B-135 B-137 B-138 B-139 B-82 B-83 '
+        'B-87 B-89 B-91 B-96'
+    ).split(),
+    'Wishlist': (
+        'B-58 F-1 F-10 F-11 F-12 F-13 F-14 F-15 F-16 F-17 F-18 F-19 F-2 F-20 F-21 F-22 F-23 '
+        'F-24 F-25 F-26 F-27 F-28 F-3 F-4 F-6 F-7 F-8 F-9 N-12 N-14 N-15 N-26 N-30 N-46 N-52 '
+        'N-57 N-58 N-59 N-60 N-63 N-64 N-67 N-68 N-9 P-11 Q-96 S-6 S-7 S-8 S-9'
+    ).split(),
+}
+MILESTONE_OF = {i: m for m, ids in MILESTONE.items() for i in ids}
 
 
 # Problems introduced by the uncommitted threading work, not present upstream,
@@ -164,12 +194,7 @@ def title_of(row):
 
 
 def labels_of(row):
-    sev = row.get("Sev", "").lower()
     out = [AREA[row["ID"][0]]]
-    if sev in SEV_COLOR:
-        out.append(f"sev:{sev}")
-    if row["ID"] in STEP:
-        out.append(step_label(STEP[row['ID']]))
     if row["ID"] not in NOT_UPSTREAM and not row["ID"].startswith(("F-", "S-")):
         out.append("upstream")
     return out
@@ -181,7 +206,6 @@ def body_of(row):
                        if k not in skip and v and v != "—")
     return (f"From the modernization log, section *{row['_section']}*.\n\n"
             f"{fields}\n\n"
-            f"Plan step: {STEP.get(row['ID'], '—')}. "
             f"Full context, baseline results and reproducer cases: {LOG_URL}\n")
 
 
@@ -199,9 +223,6 @@ def ensure_labels(dry):
     have = {l["name"] for l in gh("label", "list", "-R", REPO, "--limit", "200",
                                   "--json", "name", json_out=True)}
     want = {**{a: AREA_COLOR[a] for a in AREA.values()},
-            **{f"sev:{s}": c for s, c in SEV_COLOR.items()},
-            **{step_label(i): "bfdadc" for i in range(1, 9)},
-            "wishlist": "bfdadc",
             "upstream": "cccccc"}
     for name, color in want.items():
         if name not in have:
@@ -232,12 +253,23 @@ def cmd_issues(dry):
         if row["ID"] in have:
             continue
         t, labels = title_of(row), labels_of(row)
-        print(f"create {t}  [{', '.join(labels)}]")
+        ms = MILESTONE_OF.get(row["ID"])
+        sev = row.get("Sev", "").lower()
+        print(f"create {t}  [{', '.join(labels)}]  milestone: {ms or '-'}  priority: "
+              f"{sev if sev in PRIORITY else '-'}")
+        if ms is None:
+            print(f"warning: {row['ID']} is in no milestone of MILESTONE: created without one",
+                  file=sys.stderr)
         if dry:
             continue
-        url = gh("issue", "create", "-R", REPO, "--title", t,
-                 "--body", body_of(row), "--label", ",".join(labels))
+        args = ["issue", "create", "-R", REPO, "--title", t,
+                "--body", body_of(row), "--label", ",".join(labels)]
+        if ms:
+            args += ["--milestone", ms]
+        url = gh(*args)
         have[row["ID"]] = int(url.rstrip("/").rsplit("/", 1)[1])
+        if sev in PRIORITY:
+            subprocess.run([FIELDS, "set", str(have[row["ID"]]), sev], check=True)
         time.sleep(1.5)            # stay under GitHub's content-creation limits
     if not dry:
         link_ids(have)
@@ -349,98 +381,90 @@ def cmd_relations(dry, include_closed):
     print(f"{len(plan)} relationships proposed" + ("" if dry else f", {done} set"))
 
 
-def cmd_project(dry):
-    """Fill the Project. With dry, read the board and print every change
-    without making it; a missing project or field is assumed to be created
-    with the options in want."""
-    projects = gh("project", "list", "--owner", OWNER, "--format", "json",
-                  json_out=True)["projects"]
-    proj = next((p for p in projects if p["title"] == PROJECT), None)
-    if proj is None:
-        print(f"create project {PROJECT}")
-        if dry:
-            proj = {"number": None, "id": None}
-        else:
-            proj = gh("project", "create", "--owner", OWNER, "--title", PROJECT,
-                      "--format", "json", json_out=True)
-            gh("project", "link", str(proj["number"]), "--owner", OWNER, "--repo", REPO)
-    num, pid = str(proj["number"]), proj["id"]
+def open_fields():
+    """{number: (priority or None, milestone or None)} of the open issues, from
+    `rh-issue-fields get --open`."""
+    r = subprocess.run([FIELDS, "get", "--open"], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"rh-issue-fields get --open failed:\n{r.stderr}")
+    out = {}
+    for line in r.stdout.splitlines():
+        f = line.split("\t")
+        if len(f) >= 3 and f[0].isdigit():
+            out[int(f[0])] = (None if f[1] == "-" else f[1], None if f[2] == "-" else f[2])
+    return out
 
-    want = {"Area": list(AREA.values()), "Severity": ["high", "medium", "low"],
-            "Plan step": [str(i) for i in range(1, 9)] + ["Wishlist"]}
 
-    def field_list():
-        if proj["number"] is None:
-            return {}
-        return {f["name"]: f for f in gh("project", "field-list", num, "--owner", OWNER,
-                                         "--format", "json", json_out=True)["fields"]}
+def run_step(n, args):
+    """Run one command (a list); stop naming the issue if it fails."""
+    r = subprocess.run(args, capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"migrate: failed at #{n}: {' '.join(args)}\n{r.stderr or r.stdout}")
 
-    fields = field_list()
-    for name, opts in want.items():
-        if name not in fields:
-            print(f"field {name}")
-            if not dry:
-                gh("project", "field-create", num, "--owner", OWNER, "--name", name,
-                   "--data-type", "SINGLE_SELECT", "--single-select-options", ",".join(opts))
-    if not dry:
-        fields = field_list()
-    # Option name -> id; in a dry run a field still to be created gets the
-    # options it would be created with
-    opt = {n: ({o["name"]: o["id"] for o in fields[n]["options"]} if n in fields
-               else dict.fromkeys(want[n])) for n in want}
 
-    def set_field(item_id, f, v):
-        if not dry:
-            gh("project", "item-edit", "--id", item_id, "--project-id", pid,
-               "--field-id", fields[f]["id"], "--single-select-option-id", opt[f][v])
-
-    items = [] if proj["number"] is None else gh(
-        "project", "item-list", num, "--owner", OWNER, "--limit", "1000",
-        "--format", "json", json_out=True)["items"]
-    on_board = {it.get("content", {}).get("number") for it in items}
+def cmd_migrate(dry):
+    """The one-time switch to milestones and the Priority field."""
     rows = {r["ID"]: r for r in parse_rows()}
-    # Items already on the board without a plan step get it once STEP has
-    # their ID (the step is often decided after the issue is created)
-    number_of = existing_issues()
-    for it in items:
-        n = it.get("content", {}).get("number")
-        i = next((k for k, v in number_of.items() if v == n), None)
-        if i in STEP and not it.get("plan step"):
-            if str(STEP[i]) not in opt["Plan step"]:
-                print(f"no option '{STEP[i]}' in field Plan step: add it in the web UI, "
-                      f"then rerun to set it on #{n} [{i}]")
-                continue
-            print(f"plan step {STEP[i]} for #{n} [{i}]")
-            set_field(it["id"], "Plan step", str(STEP[i]))
-            if not dry:
-                gh("issue", "edit", str(n), "-R", REPO, "--add-label", step_label(STEP[i]))
-    for i, n in sorted(number_of.items(), key=lambda kv: kv[1]):
-        if n in on_board:
+    states = issue_states()
+    fields = open_fields()
+    labels = {it["number"]: [l["name"] for l in it["labels"]]
+              for it in gh("issue", "list", "-R", REPO, "--state", "open", "--limit", "500",
+                           "--json", "number,labels", json_out=True)}
+    have = subprocess.run([FIELDS, "milestones"], capture_output=True, text=True, check=True).stdout
+    have = {line.split("\t")[-1].strip() for line in have.splitlines()}
+    count = dict(milestone_created=0, milestone_set=0, priority_set=0, labels_removed=0)
+    conflicts, unplanned = [], []
+    for title, desc in MILESTONE_DESC.items():
+        if title in have:
             continue
+        print(f"milestone create {title!r}")
+        if not dry:
+            run_step("-", [FIELDS, "milestone-create", title, desc])
+        count["milestone_created"] += 1
+    for i, (n, is_open) in sorted(states.items(), key=lambda kv: kv[1][0]):
+        if not is_open:
+            continue
+        if n not in fields:
+            print(f"#{n} [{i}]: not in the open issues read from GitHub, skipped")
+            continue
+        prio, ms = fields[n]
+        want_ms = MILESTONE_OF.get(i)
+        if want_ms is None:
+            unplanned.append(f"#{n} [{i}]")
+        elif ms is None:
+            print(f"#{n} [{i}]: milestone {want_ms!r}")
+            if not dry:
+                run_step(n, ["gh", "issue", "edit", str(n), "-R", REPO, "--milestone", want_ms])
+            count["milestone_set"] += 1
+        elif ms != want_ms:
+            conflicts.append(f"#{n} [{i}]: milestone {ms!r} on GitHub, {want_ms!r} in MILESTONE: left")
         sev = rows.get(i, {}).get("Sev", "").lower()
-        values = {"Area": AREA[i[0]], "Severity": sev if sev in opt["Severity"] else None,
-                  "Plan step": str(STEP[i]) if i in STEP else None}
-        print(f"add #{n} [{i}]  " + ", ".join(f"{f} {v}" for f, v in values.items() if v))
-        item = None if dry else gh(
-            "project", "item-add", num, "--owner", OWNER, "--url",
-            f"https://github.com/{REPO}/issues/{n}", "--format", "json", json_out=True)
-        for f, v in values.items():
-            if v and v not in opt[f]:
-                # gh cannot add options to an existing single-select field
-                print(f"  no option '{v}' in field {f}: add it in the web UI, "
-                      f"then set it on #{n} by hand")
-            elif v:
-                set_field(item and item["id"], f, v)
-    if dry:
-        print("dry run: nothing changed")
-    else:
-        print(f"project {PROJECT}: https://github.com/users/{OWNER}/projects/{num}")
+        if sev in PRIORITY:
+            if prio is None:
+                print(f"#{n} [{i}]: priority {sev}")
+                if not dry:
+                    run_step(n, [FIELDS, "set", str(n), sev])
+                count["priority_set"] += 1
+            elif prio.lower() != sev:
+                conflicts.append(f"#{n} [{i}]: priority {prio} on GitHub, {sev} in the log: left")
+        for lab in labels.get(n, []):
+            if OLD_LABELS.fullmatch(lab):
+                print(f"#{n} [{i}]: remove label {lab}")
+                if not dry:
+                    run_step(n, ["gh", "issue", "edit", str(n), "-R", REPO, "--remove-label", lab])
+                count["labels_removed"] += 1
+    print(("dry run: " if dry else "") + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in count.items()))
+    if unplanned:
+        print(f"{len(unplanned)} open issue(s) in no milestone of MILESTONE: " + ", ".join(unplanned))
+    print(f"{len(conflicts)} conflict(s)" + (":" if conflicts else ""))
+    for c in conflicts:
+        print("  " + c)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in ("issues", "project", "relations"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("issues", "migrate", "relations"):
         sys.exit(__doc__)
     if sys.argv[1] == "relations":
         cmd_relations("--dry-run" in sys.argv, "--all" in sys.argv)
     else:
-        {"issues": cmd_issues, "project": cmd_project}[sys.argv[1]]("--dry-run" in sys.argv)
+        {"issues": cmd_issues, "migrate": cmd_migrate}[sys.argv[1]]("--dry-run" in sys.argv)

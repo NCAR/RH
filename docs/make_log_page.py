@@ -32,7 +32,9 @@ closed yet; the row stays open and a warning names it.
 At a glance: the sentence "N issues are logged; N are fixed and N closed
 without a fix. Of the N open, N are on the wishlist." is recounted from the
 issue tables of section 3 (3.1 to 3.8; 3.9 repeats IDs), the wishlist being
-the open IDs whose plan step in make_issues.py is Wishlist; so is "N of the
+the open issues in the Wishlist milestone of GitHub (`rh-issue-fields get
+--open`; without it, the open IDs whose milestone in make_issues.py is
+Wishlist, with a warning); so is "N of the
 problems found also exist upstream (§3.9), and N of them are fixed here",
 from the IDs of 3.9 and their status. A status cell
 other than open, fixed or wontfix ("superseded by B-64") counts as the state
@@ -57,6 +59,12 @@ requests that say "Fixed on chrysalis: #N"; it counts as open. In the table of b
 present upstream (a "Fixed here" column), an empty cell ("—") of a closed
 issue gets links to those pull requests. Cells that change are listed.
 Without a working `gh` the cells are left as they are.
+
+Severity from GitHub: for open issues the severity cell follows the Priority
+issue field (Urgent, High, Medium, Low; shown lower case), read with
+`~/.claude/bin/rh-issue-fields get --open`; a cell whose issue has no Priority
+is left, and so are the cells of closed issues. Changes are listed as
+"severity ID: old -> new". Unless --no-github is given.
 """
 import datetime
 import json
@@ -232,16 +240,57 @@ def apply_github(text, states):
     return "\n".join(lines)
 
 
+FIELDS = os.path.expanduser("~/.claude/bin/rh-issue-fields")
+
+
+def open_fields():
+    """{ID: (priority or None, milestone or None)} of the open issues, from
+    `rh-issue-fields get --open` (number, priority, milestone, title), or None
+    when the wrapper fails."""
+    try:
+        r = subprocess.run([FIELDS, "get", "--open"], capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        print(f"warning: no Priority and milestones from rh-issue-fields ({e})", file=sys.stderr)
+        return None
+    out = {}
+    for line in r.stdout.splitlines():
+        f = line.split("\t", 3)
+        m = re.match(r"\[([A-Z]+-[0-9]+)\]", f[3]) if len(f) == 4 else None
+        if m:
+            out[m.group(1)] = (None if f[1] == "-" else f[1], None if f[2] == "-" else f[2])
+    return out
+
+
+def apply_priority(text, fields):
+    """Set the severity cell (the one after the ID) of the rows of open issues
+    from their Priority; a row whose issue has no Priority keeps its cell."""
+    def fix(m):
+        id_, old = m.group(2), m.group(4)
+        new = (fields.get(id_) or (None,))[0]
+        if new is None or new.lower() == old:
+            return m.group(0)
+        print(f"severity {id_}: {old} -> {new.lower()}", file=sys.stderr)
+        return f"{m.group(1)}{m.group(3)}{new.lower()}{m.group(5)}"
+    return re.sub(r"^(\| \[?([A-Z]+-[0-9]+)\]?[^|\n]*\| )()(high|medium|low|urgent)( \|)",
+                  lambda m: fix(m), text, flags=re.M)
+
+
 def wishlist_ids():
-    """The IDs whose plan step is the wishlist, from make_issues.py (the
-    authority for the plan step of every ID), or None."""
+    """The IDs of the open issues in the Wishlist milestone, from GitHub, or
+    None. If the wrapper fails, the old way (the IDs whose milestone in
+    make_issues.py is Wishlist), with a warning."""
+    fields = FIELDS_OPEN
+    if fields is not None:
+        return {i for i, (_, ms) in fields.items() if ms == "Wishlist"}
     try:
         sys.path.insert(0, here)
         sys.dont_write_bytecode = True  # no docs/__pycache__
         import make_issues
-        return {i for i, s in make_issues.STEP.items() if s == "Wishlist"}
+        print("warning: the wishlist count comes from the MILESTONE table of make_issues.py",
+              file=sys.stderr)
+        return set(make_issues.MILESTONE.get("Wishlist", ()))
     except Exception as e:  # noqa: BLE001 - any failure leaves the counts alone
-        print(f"warning: no plan steps from make_issues.py ({e})", file=sys.stderr)
+        print(f"warning: no wishlist from make_issues.py ({e})", file=sys.stderr)
         return None
 
 
@@ -341,10 +390,14 @@ def apply_counts(text, n):
 frags = read_fragments()
 text = orig = open(src).read()
 states = None
+FIELDS_OPEN = None
 if use_github:
     states = github_states()
     if states is not None:
         text = apply_github(text, states)
+    FIELDS_OPEN = open_fields()
+    if FIELDS_OPEN is not None:
+        text = apply_priority(text, FIELDS_OPEN)
 github_changed = text != orig
 text = apply_fragments(text, frags, states)
 before_counts = text
@@ -372,7 +425,7 @@ body = markdown.markdown(body_md, extensions=["tables", "sane_lists", "toc"],
 
 # Chips for severity and status cells
 chip = {
-    "high": "sev-high", "medium": "sev-med", "low": "sev-low",
+    "high": "sev-high", "urgent": "sev-high", "medium": "sev-med", "low": "sev-low",
     "open": "st-open", "fixed": "st-fixed", "wontfix": "st-wont",
     "in progress": "st-prog",
 }
@@ -383,7 +436,7 @@ def chipify(m):
     if not cls:
         return m.group(0)
     return f'<td><span class="chip {cls}">{word}</span></td>'
-body = re.sub(r"<td>(high|medium|low|open|fixed|wontfix|in progress)</td>", chipify, body)
+body = re.sub(r"<td>(urgent|high|medium|low|open|fixed|wontfix|in progress)</td>", chipify, body)
 body = re.sub(r"<td>fixed (\([^<]*\))</td>",
               lambda m: f'<td><span class="chip st-fixed">fixed</span> {m.group(1)}</td>', body)
 body = re.sub(r"<td>open (\(fixed on chrysalis[^<]*\))</td>",
