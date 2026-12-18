@@ -185,9 +185,14 @@ typedef struct rh_solver  rh_solver;
    ================================================================ */
 
 typedef struct rh_env_desc {
-	size_t       size;     /* sizeof(rh_env_desc) */
-	int          nthreads; /* threads of a solve; 0: the options' run.threads (default 1) */
-	rh_log_fn    log;      /* NULL: the library is silent */
+	size_t size; /* sizeof(rh_env_desc) */
+	/* threads of a solve; 0: the options' run.threads (default 1). A run is
+	   bit for bit repeatable at a fixed thread count; another count sums in
+	   another order and changes the results in the last digits (up to about
+	   4e-13 relative in the test spectra). Neither is closer to the truth.
+	   For bit-for-bit comparisons, use the same thread count. */
+	int          nthreads;
+	rh_log_fn    log; /* NULL: the library is silent */
 	void        *log_data;
 	rh_stop_poll stop; /* NULL: never stop */
 	void        *stop_data;
