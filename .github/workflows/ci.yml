@@ -258,6 +258,12 @@ jobs:
       - name: Two solves with sanitizers
         if: matrix.sanitize
         run: ctest --test-dir build-san -R '^e2e_two_solves$' --output-on-failure
+      # The C API tests (label api) under AddressSanitizer with the leak check
+      # on, among them api_repeat: twenty cycles of create, solve and destroy
+      # (Q-130). Not run on the machine that wrote it: Actions are off on NCAR/RH
+      - name: API tests with sanitizers
+        if: matrix.sanitize
+        run: ctest --test-dir build-san -L api -j 2 --output-on-failure
       - name: Regression suite against the base commit
         id: regress
         run: |
