@@ -63,17 +63,23 @@ sys.dont_write_bytecode = True
 
 import rhanalyze  # noqa: E402
 
+PEAK_RTOL = 1e-6   # (B-150; was 1e-9, from the fixtures' gcc build to icx: macOS/arm64 clang differs by up to 5e-8 of the peak)
+
+
 def _close(a, g, b, name):
-    """The dataset named by a line of h5cmp.diff_group equals that of the other file to 1e-9 of its peak."""
+    """The dataset named by a line of h5cmp.diff_group (in the group g, or at the top of the file: depth, lambda)
+    equals that of the other file to PEAK_RTOL of its peak."""
     import h5py
     key = name.split()[0].lstrip("/")
     with h5py.File(a, "r") as fa, h5py.File(b, "r") as fb:
-        if key.split("/")[-1] not in fa[g] or key.split("/")[-1] not in fb[g]:
-            return False
-        x, y = fa[g][key.split("/")[-1]][()], fb[g][key.split("/")[-1]][()]
-    if getattr(x, "shape", None) != getattr(y, "shape", None) or x.dtype.kind != "f":
+        def find(f):
+            if key in f[g]:
+                return f[g][key][()]
+            return f[key][()] if key in f and isinstance(f[key], h5py.Dataset) else None
+        x, y = find(fa), find(fb)
+    if x is None or y is None or getattr(x, "shape", None) != getattr(y, "shape", None) or x.dtype.kind != "f":
         return False
-    return float(abs(x - y).max()) <= 1e-9 * max(float(abs(x).max()), 1e-300)
+    return float(abs(x - y).max()) <= PEAK_RTOL * max(float(abs(x).max()), 1e-300)
 
 
 # the cases: name, fixture (and case of tomlcases), program (for the TOML runs), the rays (ray.input, name of the group)
@@ -196,9 +202,9 @@ def check_groups(label, d, names, geom, toml_dirs=None):
             diff = [x for x in h5cmp.diff_group(path, g, os.path.join(t, "rays.h5"), g) if not x.startswith("/wave_")]
             if diff:
                 # (the fixtures were made by a gcc build; another compiler (icx: FMA contraction) differs in the last
-                # bits of the solution: then to 1e-9 of the peak)
+                # bits of the solution: then to PEAK_RTOL of the peak)
                 diff = [x for x in diff if not _close(path, g, os.path.join(t, "rays.h5"), x)]
-            ck.check(diff == [], f"{label}: {g} is the group of the rays.h5 of the TOML run of the ray (bit for bit, or to 1e-9 of the peak where the compiler differs from the fixtures')", str(diff))
+            ck.check(diff == [], f"{label}: {g} is the group of the rays.h5 of the TOML run of the ray (bit for bit, or to 1e-6 of the peak where the machine differs from the one of the fixtures')", str(diff))
 
 
 def toml_runs(label, program, d, rays, main):

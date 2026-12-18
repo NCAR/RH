@@ -17,7 +17,7 @@
 
 struct Geometry;
 
-RH_NODISCARD rh_status readGeometry_1D(RHState *rh, struct Geometry *geometry, const char *path, bool_t overlay, bool_t *same);
+RH_NODISCARD rh_status readGeometry_1D(RHState *rh, struct Geometry *geometry, const char *path, bool_t overlay, double rtol, double *maxRel, bool_t *same);
 RH_NODISCARD rh_status writeRayTable_1D(RHState *rh, const RayOptions *ray);
 
 /* result.h5 (Q-99): the parts of the geometry (h5result.c of each) */
@@ -31,11 +31,11 @@ void h5ResultFlux_1D(RHState *rh, H5Out *out);
 void h5ResultFlux_2D(RHState *rh, H5Out *out);
 void h5ResultFlux_3D(RHState *rh, H5Out *out);
 
-rh_status rhReadGeometryOut(RHState *rh, const char *path, bool_t overlay, bool_t *same)
+rh_status rhReadGeometryOut(RHState *rh, const char *path, bool_t overlay, double rtol, double *maxRel, bool_t *same)
 {
 	*same = TRUE;
 	if (rh->model->topology != ONE_D_PLANE) return RH_OK;
-	return readGeometry_1D(rh, rh->solver->geometry, path, overlay, same);
+	return readGeometry_1D(rh, rh->solver->geometry, path, overlay, rtol, maxRel, same);
 }
 
 /* ------- begin -------------------------- rhResultH5.c ---------- */
