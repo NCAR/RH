@@ -13,11 +13,13 @@ pip install -e python/          # or: PYTHONPATH=<RH>/python
 
 The shared library is opened when the first object is made, from the first of these that works:
 
-1. the environment variable `RH_LIBRARY`, a path to `librh.so.0` (`librh.0.dylib` on macOS);
-2. `librh.so.0` (`librh.0.dylib`) on the dynamic linker's search path (`LD_LIBRARY_PATH`, the rpath, a system folder);
+1. the environment variable `RH_LIBRARY`, a path to `librh.so.3` (`librh.3.dylib` on macOS);
+2. `librh.so.3` (`librh.3.dylib`) on the dynamic linker's search path (`LD_LIBRARY_PATH`, the rpath, a system folder);
 3. `ctypes.util.find_library("rh")`.
 
-The `OSError` names all three. The library has no version call: the `size` field that every descriptor starts with is
+The `OSError` names all three. `rh.version()` is the library's version string ("3.0.0 (<git describe>)") and `rh.version_number()` its `RH_VERSION`
+(`MAJOR * 10000 + MINOR * 100 + PATCH`, the same for the program and the library; the SONAME carries the major
+number, so a new major version is a new `librh.so.N`; `py_version`). The `size` field that every descriptor starts with is
 the handshake with the C structs, and the test `py_layout` compares the ctypes mirror (`python/rh/_capi.py`) with the
 C compiler's layout of `rh.h`.
 
@@ -124,6 +126,10 @@ the GIL is released during every call (`ctypes.CDLL`; `PyDLL` would deadlock wit
 must not be used by two threads at once: a second call raises `StateError` instead of corrupting it (`py_threads`).
 `Env(nthreads=0)` is the default, so `run.threads` of the options decides; a value above 0 overrides it.
 
+Results depend on the thread count only in the last digits: at a fixed thread count a run is bit for bit repeatable, but
+another count sums in another order (in the tests up to about 4e-13 relative in the spectra, 1 thread against 4 or 8).
+Neither is closer to the truth; this is intended. For bit-for-bit comparisons, use the same thread count.
+
 ## Ctrl-C
 
 Only `Solver.solve` is interrupted. On the main thread it runs the C call on a worker thread while the main thread waits
@@ -163,7 +169,7 @@ to see the iteration log.
 ## Tests
 
 `ctest -L python` (needs `numpy` and the shared library; they skip, exit status 77, without): `py_layout` (the ctypes
-mirror against the compiler, no numpy), `py_options` (the TOML encoder), `py_reference` and `py_api` (the FAL-C Ca II run
+mirror against the compiler, no numpy), `py_options` (the TOML encoder), `py_version` (`rh.version()` against `rh.h` and `pyproject.toml`), `py_reference` and `py_api` (the FAL-C Ca II run
 from Python against `api_test_so dump`, the same `librh.so`: intensity, wavelengths and populations equal bit for bit),
 `py_synthmu` (`synthesize(mu=...)`), `py_threads` (four solvers in a thread pool equal one solver in sequence),
 `py_interrupt` (SIGINT in a child process, a stop request from a thread), `py_logging`.

@@ -66,7 +66,7 @@ for sname, cls in _capi.STRUCTS.items():
         if f"{sname}.{c_name}" not in seen:
             bad.append(f"{sname}.{c_name} is not in the C output")
 
-# the prototypes of the 23 functions are all set, by the header's names (no library needed for the list)
+# the prototypes of all the functions are all set, by the header's names (no library needed for the list)
 header = open(os.path.join(a.src, "include", "rh", "rh.h")).read()
 import re  # noqa: E402
 in_header = sorted(set(re.findall(r"\b(rh_\w+)\s*\(", "\n".join(l for l in header.splitlines() if l.startswith("RH_API")))))

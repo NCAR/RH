@@ -3,7 +3,7 @@
 
 usage: alloc_nomem.py --rh PATH --apitest PATH [--src DIR] [--work DIR] [--all] [--jobs N] [--variants LIST] [-v]
 
-Needs a build with RH_ALLOC_FAULTS (the default of the CMake option; the test is not registered without it).
+Needs a build with RH_ALLOC_FAULTS (cmake -DRH_ALLOC_FAULTS=ON; the default is OFF, and the test is not registered without it).
 
 The library counts its problem-sized allocations (the helpers of src/runtime/alloc.c and allocMatrix*) and can
 fail one: RH_ALLOC_FAIL_AT=N makes the N-th of the process fail, once; RH_ALLOC_COUNT=2 prints the count and

@@ -36,7 +36,7 @@ void *callocOrNull(size_t n, size_t size, const char *routineName, const char *w
 #ifdef RH_ALLOC_FAULTS
 int allocFaultHit(const char *routineName, const char *what, size_t bytes);
 #else
-#define allocFaultHit(routineName, what, bytes) 0
+#define allocFaultHit(routineName, what, bytes) ((void) (routineName), (void) (what), (void) (bytes), 0)
 #endif
 
 #define mallocOrAbort(size)       checkedMalloc((size), __func__, #size)

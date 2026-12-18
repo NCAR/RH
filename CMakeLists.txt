@@ -27,7 +27,23 @@ cmake_minimum_required(VERSION 3.20)
 if(POLICY CMP0156)
   cmake_policy(SET CMP0156 NEW)
 endif()
-project(RH VERSION 3.0 LANGUAGES C)
+# The version, MAJOR.MINOR.PATCH, has one source: the RH_VERSION_* macros of
+# include/rh/rh.h (Q-128). It is the version of the project, of `rh --version`
+# and of librh (VERSION MAJOR.MINOR.PATCH, SOVERSION MAJOR: a new MAJOR breaks
+# the ABI).
+file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/include/rh/rh.h RH_VERSION_LINES REGEX "^#define RH_VERSION_(MAJOR|MINOR|PATCH) [0-9]+$")
+foreach(part MAJOR MINOR PATCH)
+  set(RH_VERSION_${part} "")
+  foreach(line ${RH_VERSION_LINES})
+    if(line MATCHES "^#define RH_VERSION_${part} ([0-9]+)$")
+      set(RH_VERSION_${part} ${CMAKE_MATCH_1})
+    endif()
+  endforeach()
+  if(RH_VERSION_${part} STREQUAL "")
+    message(FATAL_ERROR "include/rh/rh.h: no #define RH_VERSION_${part} <number>")
+  endif()
+endforeach()
+project(RH VERSION ${RH_VERSION_MAJOR}.${RH_VERSION_MINOR}.${RH_VERSION_PATCH} LANGUAGES C)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING
@@ -43,7 +59,7 @@ option(RH_NATIVE "Tune for the build machine's CPU" OFF)
 option(RH_WARNINGS "Compile with -Wall -Wextra" OFF)
 option(RH_WERROR "Treat compiler warnings as errors" OFF)
 option(RH_BUILD_TOOLS "Build the atomic-data tools in tools/" ON)
-option(RH_ALLOC_FAULTS "Fault injection in the allocation helpers (RH_ALLOC_FAIL_AT, RH_ALLOC_COUNT; tests only: turn it off for a release)" ON)
+option(RH_ALLOC_FAULTS "Fault injection in the allocation helpers (RH_ALLOC_FAIL_AT, RH_ALLOC_COUNT; tests only; off by default, the tests that need it are registered only with it, CI and rh-verify turn it on)" OFF)
 set(RH_SANITIZE "" CACHE STRING
     "Comma-separated sanitizers, e.g. address or address,undefined")
 
@@ -405,7 +421,7 @@ target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh
 # rh_api (Q-87 b): the public C API, include/rh/rh.h, over the core, the readers
 # and writers of rh_io and the 1-D geometry (the shared library, rh_shared, has the readers only). The geometries
 # of select.c come with it; the API is 1-D only. Tests of src/api: tests/api.
-add_library(rh_api STATIC ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
+add_library(rh_api STATIC ${RH_SRC}/api/version.c ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
             ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c ${RH_SRC}/api/synthmu.c ${RH_SRC}/api/interpitop.c)
 target_include_directories(rh_api PRIVATE ${RH_SRC}/api)
 target_link_libraries(rh_api PUBLIC rh_io rh_geometry)
@@ -434,12 +450,12 @@ foreach(name ${rh_geometry_plane1d})
   list(APPEND librh_sources ${RH_SRC}/geometry/plane1d/${name}.c)
 endforeach()
 list(APPEND librh_sources ${RH_SRC}/api/select1d.c
-     ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
+     ${RH_SRC}/api/version.c ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
      ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c ${RH_SRC}/api/synthmu.c ${RH_SRC}/api/interpitop.c
      third_party/tomlc17/tomlc17.c third_party/sha256/sha256.c)
 add_library(rh_shared SHARED ${librh_sources})
 set_target_properties(rh_shared PROPERTIES OUTPUT_NAME rh C_VISIBILITY_PRESET hidden
-  POSITION_INDEPENDENT_CODE ON VERSION 0.1.0 SOVERSION 0)
+  POSITION_INDEPENDENT_CODE ON VERSION ${PROJECT_VERSION} SOVERSION ${RH_VERSION_MAJOR})
 foreach(dir include runtime numerics physics transfer nlte model io geometry program api)
   target_include_directories(rh_shared PRIVATE ${RH_SRC}/${dir})
 endforeach()
@@ -525,6 +541,11 @@ add_custom_target(rh_version ALL
 # generated header must exist before it is compiled
 add_dependencies(rh_io_write rh_version)
 target_include_directories(rh_io_write PRIVATE ${RH_GENERATED_DIR})
+# rh_version_string() of the API (src/api/version.c) returns RH_VERSION_FULL of the same header
+add_dependencies(rh_api rh_version)
+add_dependencies(rh_shared rh_version)
+target_include_directories(rh_api PRIVATE ${RH_GENERATED_DIR})
+target_include_directories(rh_shared PRIVATE ${RH_GENERATED_DIR})
 
 function(rh_program target name)
   cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY;MAIN;ATMOS" "INSTALL_NAME" "" ${ARGN})
@@ -647,6 +668,33 @@ foreach(g 1d 2d 3d)
   set_tests_properties(geom${g}_no_files PROPERTIES LABELS unit)
 endforeach()
 
+# librh holds no unreviewed writable global state (Q-129, LIBRARY.md C3): nm over the archives that
+# make up librh and over librh.so; every writable data or bss symbol is in the allow-list with the
+# reason it is safe. A stale entry fails on Linux with GCC (see librh_no_files). The control runs
+# the same script on an archive with a writable global and expects the failure to name it.
+# Not registered in a sanitizer build, which turns const data into writable data.
+if(NOT RH_SANITIZE)
+set(RH_GLOBALS_DEFINES)
+if(RH_ALLOC_FAULTS)
+  list(APPEND RH_GLOBALS_DEFINES RH_ALLOC_FAULTS)
+endif()
+set(RH_GLOBALS_LIBS $<TARGET_FILE:rh>$<SEMICOLON>$<TARGET_FILE:rh_api>$<SEMICOLON>$<TARGET_FILE:rh_io_read>$<SEMICOLON>$<TARGET_FILE:rh_io_write>$<SEMICOLON>$<TARGET_FILE:rh_geom1d>$<SEMICOLON>$<TARGET_FILE:rh_geom2d>$<SEMICOLON>$<TARGET_FILE:rh_geom3d>$<SEMICOLON>$<TARGET_FILE:rh_geometry_select>$<SEMICOLON>$<TARGET_FILE:tomlc17>$<SEMICOLON>$<TARGET_FILE:sha256>$<SEMICOLON>$<TARGET_FILE:rh_shared>)
+add_test(NAME librh_no_globals
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} "-DLIBS=${RH_GLOBALS_LIBS}"
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/librh_globals_allowlist.txt
+                 "-DDEFINES=${RH_GLOBALS_DEFINES}" -DSTRICT_STALE=${RH_STRICT_STALE}
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_no_globals.cmake)
+set_tests_properties(librh_no_globals PROPERTIES LABELS unit)
+add_library(globals_control STATIC tests/globals_control.c)
+set_target_properties(globals_control PROPERTIES EXCLUDE_FROM_ALL OFF)
+add_test(NAME librh_no_globals_control
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIBS=$<TARGET_FILE:globals_control>
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/librh_globals_allowlist.txt
+                 -DMIN_SYMBOLS=1 -P ${PROJECT_SOURCE_DIR}/tests/check_no_globals.cmake)
+set_tests_properties(librh_no_globals_control PROPERTIES LABELS unit
+  PASS_REGULAR_EXPRESSION "globals_control.c.o controlCounter")
+endif()
+
 # --- Tests of the public API (Q-87 b) -----------------------------------------
 # tests/api/api_test.c is a client of <rh/rh.h> only: it is compiled with -I include
 # and nothing else of the tree (an object library: a target that links the library
@@ -662,9 +710,9 @@ target_link_libraries(api_test PRIVATE rh_api)
 # that the library hides fails the link; a few cases that run the model and a solve.
 add_executable(api_test_so $<TARGET_OBJECTS:api_test_client>)
 target_link_libraries(api_test_so PRIVATE rh_shared rh_options Threads::Threads ${RH_MATH_LIBRARY})
-set(api_so_tests good_descriptor compare opt_unknown_key opt_refused_stores state_views threads interleaved log_stop shared_solvers stop_shared inversion)
+set(api_so_tests version good_descriptor compare opt_unknown_key opt_refused_stores state_views threads interleaved log_stop shared_solvers stop_shared inversion)
 set(api_tests
-  status_names good_descriptor compare
+  status_names version good_descriptor compare
   bad_size bad_ndep_one bad_ndep_two bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
   bad_scale_unknown bad_scale_zero bad_depth_null bad_depth_repeated bad_depth_decreasing
   bad_depth_negative bad_depth_nan bad_height_increasing bad_gravity_zero bad_gravity_nan
@@ -679,7 +727,7 @@ set(api_tests
   state_init_without_atmos state_solve_without_atmos state_solve_without_init
   state_synthesize_without_init state_second_solve state_warm_without_kept state_views
   state_itop_size state_stale_intensity state_failed_solve state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
-  interleaved threads warm log_stop shared_solvers stop_shared inversion jgas_thread_exit
+  interleaved threads warm repeat log_stop shared_solvers stop_shared inversion jgas_thread_exit
   ckpt_anderson ckpt_newton ckpt_fixed ckpt_errlimit ckpt_crd ckpt_t2 ckpt_t4 ckpt_ring ckpt_reject ckpt_dropped ckpt_relative ckpt_per_block ckpt_bg ckpt_bg_newton ckpt_now ckpt_refuse ckpt_corrupt ckpt_identity
   ckpt_compact_anderson ckpt_compact_newton ckpt_compact_fixed ckpt_compact_ne ckpt_compact_refuse
   stats synthmu_nodes synthmu_nodes_hybrid synthmu_nodes_moving synthmu_many synthmu_lte synth_repeat synthmu_refuse synthmu_itop synthmu_stokes synthmu_threads synthmu_restore)
@@ -688,6 +736,11 @@ foreach(t ${api_tests})
   add_test(NAME api_${t} COMMAND api_test ${t} ${PROJECT_SOURCE_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
   set_tests_properties(api_${t} PROPERTIES LABELS api TIMEOUT 300)
+  # under ASan the leak check is on and a finding is fatal (Q-130; the default is
+  # on for Linux x86 but not for every platform)
+  if(RH_SANITIZE MATCHES "address")
+    set_property(TEST api_${t} APPEND PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:exitcode=99")
+  endif()
 endforeach()
 foreach(t ${api_so_tests})
   add_test(NAME api_so_${t} COMMAND api_test_so ${t} ${PROJECT_SOURCE_DIR}
@@ -844,6 +897,7 @@ if(Python3_Interpreter_FOUND)
                          ENVIRONMENT "${RH_PY_ENV}")
   endfunction()
   rh_add_py(options test_options)
+  rh_add_py(version test_version)
   rh_add_py(reference make_reference --apitest $<TARGET_FILE:api_test_so> --out ${CMAKE_CURRENT_BINARY_DIR}/py-tmp)
   set_tests_properties(py_reference PROPERTIES FIXTURES_SETUP pyref)
   # bit for bit with gcc; with icx the C reference client differs at the 1e-13 level: icx links Intel's libimf statically
