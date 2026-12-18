@@ -19,7 +19,31 @@
 #   RH_BUILD_TOOLS=OFF  skip the atomic-data tools in tools/
 
 cmake_minimum_required(VERSION 3.20)
-project(RH VERSION 3.0 LANGUAGES C)
+# The static libraries of the file side and the geometries depend on each
+# other (rh_io and the geometry writers), so CMake repeats them on the link
+# line, as a traditional linker (GNU ld) needs. With CMP0156 (CMake 3.29) it
+# repeats them only for such linkers; Apple's ld resolves across archives and
+# otherwise warns "ignoring duplicate libraries".
+if(POLICY CMP0156)
+  cmake_policy(SET CMP0156 NEW)
+endif()
+# The version, MAJOR.MINOR.PATCH, has one source: the RH_VERSION_* macros of
+# include/rh/rh.h (Q-128). It is the version of the project, of `rh --version`
+# and of librh (VERSION MAJOR.MINOR.PATCH, SOVERSION MAJOR: a new MAJOR breaks
+# the ABI).
+file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/include/rh/rh.h RH_VERSION_LINES REGEX "^#define RH_VERSION_(MAJOR|MINOR|PATCH) [0-9]+$")
+foreach(part MAJOR MINOR PATCH)
+  set(RH_VERSION_${part} "")
+  foreach(line ${RH_VERSION_LINES})
+    if(line MATCHES "^#define RH_VERSION_${part} ([0-9]+)$")
+      set(RH_VERSION_${part} ${CMAKE_MATCH_1})
+    endif()
+  endforeach()
+  if(RH_VERSION_${part} STREQUAL "")
+    message(FATAL_ERROR "include/rh/rh.h: no #define RH_VERSION_${part} <number>")
+  endif()
+endforeach()
+project(RH VERSION ${RH_VERSION_MAJOR}.${RH_VERSION_MINOR}.${RH_VERSION_PATCH} LANGUAGES C)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING
@@ -35,6 +59,7 @@ option(RH_NATIVE "Tune for the build machine's CPU" OFF)
 option(RH_WARNINGS "Compile with -Wall -Wextra" OFF)
 option(RH_WERROR "Treat compiler warnings as errors" OFF)
 option(RH_BUILD_TOOLS "Build the atomic-data tools in tools/" ON)
+option(RH_ALLOC_FAULTS "Fault injection in the allocation helpers (RH_ALLOC_FAIL_AT, RH_ALLOC_COUNT; tests only; off by default, the tests that need it are registered only with it, CI and rh-verify turn it on)" OFF)
 set(RH_SANITIZE "" CACHE STRING
     "Comma-separated sanitizers, e.g. address or address,undefined")
 
@@ -103,6 +128,10 @@ if(RH_WERROR)
   target_compile_options(rh_options INTERFACE -Werror)
 endif()
 
+if(RH_ALLOC_FAULTS)
+  target_compile_definitions(rh_options INTERFACE RH_ALLOC_FAULTS)
+endif()
+
 if(RH_SANITIZE)
   set(san -fsanitize=${RH_SANITIZE} -fno-omit-frame-pointer)
   target_compile_options(rh_options INTERFACE ${san})
@@ -113,6 +142,17 @@ endif()
 
 find_package(Threads REQUIRED)
 find_library(RH_MATH_LIBRARY m)
+
+# HDF5 (Q-99): the output files of a TOML run. The C library and the
+# high-level one (dimension scales, H5DS) of rh_io and the geometry writers;
+# the core links none of it. 1.14 is the minimum (Ubuntu 26.04 has 1.14.6,
+# Homebrew 2.x); a prefix that has it goes on CMAKE_PREFIX_PATH. FindHDF5
+# makes only the target HDF5::HDF5, not one for HL: rh_hdf5 collects both.
+find_package(HDF5 1.14 REQUIRED COMPONENTS C HL)
+add_library(rh_hdf5 INTERFACE)
+target_include_directories(rh_hdf5 SYSTEM INTERFACE ${HDF5_INCLUDE_DIRS} ${HDF5_C_INCLUDE_DIRS} ${HDF5_HL_INCLUDE_DIRS})
+target_link_libraries(rh_hdf5 INTERFACE ${HDF5_HL_LIBRARIES} ${HDF5_LIBRARIES})
+message(STATUS "HDF5: ${HDF5_VERSION}")
 
 # XDR: newer glibc no longer provides Sun RPC, so Linux systems use
 # libtirpc; macOS and some other systems still have XDR in the C library.
@@ -171,9 +211,9 @@ set(rh_physics background barklem broad chemequil cocollisions collision
   planck prdfold prdh prdrho profile rayleigh scatter solvene thomson
   vacuumtoair voigt wigner zeeman)
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
-set(rh_nlte fillgamma gchecks initial_xdr initscatter iterate redistribute
+set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
-set(rh_model atmosmodel freerun getlambda options sortlambda tables modelfiles)
+set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options raystaterestart readonlysum rhstate setatmos sortlambda tables modelfiles)
 set(rh_io_srcs abundance getline pops_xdr
   radrate_xdr readatom readj readmolecule readvalue xdrutil)
 
@@ -190,41 +230,69 @@ add_library(rh STATIC ${rh_sources})
 foreach(dir include runtime numerics physics transfer nlte model io)
   target_include_directories(rh PUBLIC ${RH_SRC}/${dir})
 endforeach()
+# the public header <rh/rh.h> (Q-87 b): rh_status and the stop types of the core are its
+target_include_directories(rh PUBLIC ${PROJECT_SOURCE_DIR}/include)
+# geometryprogram.h: the core calls the geometry through its table (Q-87 a); no file symbols come with it
+target_include_directories(rh PUBLIC ${RH_SRC}/geometry)
 target_link_libraries(rh PUBLIC rh_options rh_xdr Threads::Threads)
+
+# sha256 (third_party/sha256, public domain): the keys of the scratch files
+# (Q-98); the core hashes the atmosphere it reads, rh_io the model files.
+# Built without the warning flags of RH.
+add_library(sha256 STATIC third_party/sha256/sha256.c)
+target_include_directories(sha256 PUBLIC third_party/sha256)
+target_link_libraries(rh PUBLIC sha256)
 if(RH_MATH_LIBRARY)
   target_link_libraries(rh PUBLIC ${RH_MATH_LIBRARY})
 endif()
 
-# rh_io (Q-71, phase 5): the file side of the library, which librh.a is to
-# have none of. It calls the core; the core never calls it. For now the
-# keyword file (readInput over the options object of model/options.c), the
-# list files it names (readlists.c, Q-72), the TOML configuration
-# (readtoml.c), --show-config (showconfig.c) and --convert (convert.c, Q-72 c);
-# every program links it. (The I/O sources of the core, rh_io_srcs, move here in
-# the next steps; the XDR writers moved in Q-78 a.)
-add_library(rh_io STATIC ${RH_SRC}/io/readkeywords.c ${RH_SRC}/io/readlists.c
-            ${RH_SRC}/io/readtoml.c ${RH_SRC}/io/showconfig.c ${RH_SRC}/io/tomlkeys.c
-            ${RH_SRC}/io/tomlwrite.c ${RH_SRC}/io/convert.c ${RH_SRC}/io/readray.c
-            ${RH_SRC}/io/readtables.c ${RH_SRC}/io/readmodelfiles.c ${RH_SRC}/io/datapaths.c
-            ${RH_SRC}/io/readspecies.c ${RH_SRC}/io/atmosio.c ${RH_SRC}/io/readlines.c
-            ${RH_SRC}/io/filestore.c ${RH_SRC}/io/prdfilestore.c ${RH_SRC}/io/imufilestore.c
-            ${RH_SRC}/io/jgasfile.c ${RH_SRC}/io/popsrestart.c
-            ${RH_SRC}/io/restartfiles.c
-            ${RH_SRC}/io/brs_xdr.c ${RH_SRC}/io/outputpath.c
-            ${RH_SRC}/io/writeatmos_xdr.c ${RH_SRC}/io/writeatom_xdr.c
-            ${RH_SRC}/io/writecoll_xdr.c ${RH_SRC}/io/writedamp_xdr.c
-            ${RH_SRC}/io/writeinput_xdr.c ${RH_SRC}/io/writemetal_xdr.c
-            ${RH_SRC}/io/writemolec_xdr.c ${RH_SRC}/io/writeopac_xdr.c
-            ${RH_SRC}/io/writespect_xdr.c ${RH_SRC}/io/writej.c ${RH_SRC}/io/writestats.c
-            ${RH_SRC}/io/writepops_xdr.c ${RH_SRC}/io/writeradrate_xdr.c
-            ${RH_SRC}/io/writeanalysis.c)
-target_link_libraries(rh_io PUBLIC rh)
+# rh_io (Q-71, phase 5; split in Q-87 c): the file side of the library, which
+# librh.a is to have none of. It calls the core; the core never calls it. Two
+# libraries (and rh_io, an interface that links both, which every program takes):
+#  - rh_io_read: what reads the input of a run: the TOML configuration
+#    (readInput, readtoml.c, the table of keys tomlkeys.c, over the options
+#    object of model/options.c), --show-config and the writer of TOML documents
+#    (tomlwrite.c), the input tables, the model files, the species, the atmosphere
+#    and its field and boundary files, the direction of a ray. No HDF5, no output
+#    file: librh.so is built from it (below). The keyword file (readInputKeywords, the list
+#    files it names, ray.input) and the conversion are in rh_convert (Q-120, below).
+#  - rh_io_write: the output files (HDF5), the stores on files (scratch,
+#    PRD, Imu, Jgas) and the readers of an earlier run's files that attach to
+#    them (restart, populations, state). Calls the core and rh_io_read.
+# (The I/O sources of the core, rh_io_srcs, move here in the next steps. The XDR
+# writers of the output files of a keyword run moved here in Q-78 a and to rh_convert
+# in Q-123: rh writes no XDR file.)
+set(rh_io_read_srcs readinput readtoml showconfig tomlkeys tomlwrite
+  readray readtables readmodelfiles datapaths readspecies atmosio readlines
+  legacynames filehash)
+set(rh_io_write_srcs filestore scratchfile prdfilestore imufilestore jgasfile
+  popsrestart restartfiles brs_xdr outputpath opacitystream writestats
+  writeanalysis h5out h5provenance h5result h5snapshot h5state h5diag h5rays h5in
+  staterestart h5cube h5columns)
+foreach(part read write)
+  set(sources)
+  foreach(name ${rh_io_${part}_srcs})
+    list(APPEND sources ${RH_SRC}/io/${name}.c)
+  endforeach()
+  add_library(rh_io_${part} STATIC ${sources})
+endforeach()
+target_link_libraries(rh_io_read PUBLIC rh)
+target_link_libraries(rh_io_write PUBLIC rh rh_io_read rh_io_geometry)
+# (h5result.c and the other HDF5 writers call rhCoordinatesH5 and the like of
+# rh_io_geometry (geomwriters.c), which calls back into rh_io_write: a cycle of static
+# libraries, as before when rh_io was one library.)
+# rh_io_read calls nothing of rh_io_write: readSpecies reads the NON_ICE state of an
+# earlier run (state.h5, staterestart.c) through rh->readHooks, which the programs set
+# with rhIoWriteInstallHooks (species.h) and the shared library leaves empty.
+target_link_libraries(rh_io_write PRIVATE rh_hdf5)
+add_library(rh_io INTERFACE)
+target_link_libraries(rh_io INTERFACE rh_io_write rh_io_read)
 
 # The physics tables (Q-74 a): the files of Atoms/ that the core needs are
 # installed in share/rh, the default of [data] dir (a TOML run without
 # data.dir reads them there). The path is compiled in, from the prefix at
-# configure time; only the rh_io of the data paths (datapaths.c) uses it.
-target_compile_definitions(rh_io PRIVATE
+# configure time; only rh_io_read of the data paths (datapaths.c) uses it.
+target_compile_definitions(rh_io_read PRIVATE
   "RH_DATA_DIR=\"${CMAKE_INSTALL_FULL_DATADIR}/rh\"")
 install(FILES Atoms/pf_Kurucz.input Atoms/Hminus_bf.ecsv Atoms/gauntff.dat
               Atoms/Barklem_spdata.dat Atoms/Barklem_pddata.dat
@@ -267,16 +335,18 @@ target_link_libraries(rh_geometry_select PUBLIC rh_geom1d rh_geom2d rh_geom3d)
 add_library(rh_geometry INTERFACE)
 target_link_libraries(rh_geometry INTERFACE rh_geometry_select)
 
-# rh_io_geometry (Q-78 b): the output files of the geometries (geometry.out,
-# flux.out, the ASCII table of the 1-D ray mode), which the geometry libraries
-# above no longer write. One library per geometry (rh_io_geom1d, ...: the
+# rh_io_geometry (Q-78 b): the output files of the geometries (the HDF5 parts of
+# result.h5, the reader of the geometry.out of a keyword run, the ASCII table of
+# the 1-D ray mode), which the geometry libraries above no longer write. The XDR
+# writers of geometry.out and flux.out are in rh_convert_geom1d, 2d, 3d (Q-123).
+# One library per geometry (rh_io_geom1d, ...: the
 # writers use the geometry.h of their geometry, whose types clash, and their
 # names are per geometry), and rh_io_geometry (src/io/geomwriters.c), which
 # chooses by topology as select.c does and is what programs link, with
 # rh_io. They call the core; neither the core nor the geometries call them.
-set(rh_io_geom_plane1d writegeom_xdr writeflux_xdr writeraytable)
-set(rh_io_geom_cart2d writegeom_xdr writeflux_xdr)
-set(rh_io_geom_cart3d writegeom_xdr writeflux_xdr)
+set(rh_io_geom_plane1d readgeom_xdr writeraytable h5result)
+set(rh_io_geom_cart2d h5result)
+set(rh_io_geom_cart3d h5result)
 foreach(pair plane1d:rh_io_geom1d cart2d:rh_io_geom2d cart3d:rh_io_geom3d)
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 dir)
@@ -291,6 +361,16 @@ endforeach()
 add_library(rh_io_geometry STATIC ${RH_SRC}/io/geomwriters.c)
 target_link_libraries(rh_io_geometry PUBLIC rh_io_geom1d rh_io_geom2d rh_io_geom3d)
 
+# The XDR writers of geometry.out and flux.out of each geometry (Q-123: rh-convert only; the
+# selection by topology is src/convert/writegeometry.c, in rh_convert)
+foreach(pair plane1d:rh_convert_geom1d cart2d:rh_convert_geom2d cart3d:rh_convert_geom3d)
+  string(REPLACE ":" ";" pair ${pair})
+  list(GET pair 0 dir)
+  list(GET pair 1 lib)
+  add_library(${lib} STATIC ${RH_SRC}/geometry/${dir}/writegeom_xdr.c ${RH_SRC}/geometry/${dir}/writeflux_xdr.c)
+  target_link_libraries(${lib} PUBLIC rh_io)
+endforeach()
+
 # rh_program_main (Q-73 b): the main of rh (src/program/run.c: rhProgramMain,
 # rhRunProgram, ray.c). Program layer, so outside librh.a; it calls the geometries and
 # the file side, which it links, and the program side of src/program
@@ -300,19 +380,112 @@ target_link_libraries(rh_io_geometry PUBLIC rh_io_geom1d rh_io_geom2d rh_io_geom
 # boundary radiation (src/program/atmosread.c: rh_io parses, the geometry's
 # build_atmos and assign_boundary build). Linked by rh_program_main and by the
 # test drivers that read an atmosphere (twosolves, stoptest).
-add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c)
+add_library(rh_program_atmos STATIC ${RH_SRC}/program/atmosread.c ${RH_SRC}/program/atmosinput.c ${RH_SRC}/program/readonlyreport.c)
 target_include_directories(rh_program_atmos PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
 target_link_libraries(rh_program_atmos PUBLIC rh_io)
 
-add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c ${RH_SRC}/program/outputrays.c)
+# rh_program_build (Q-120): the per-geometry setup that rh and rh-convert --to-state share
+# (src/program/build.c): the state of a program for a geometry, and the build of the model
+# and the atmosphere of a run (rhProgramBuild), with hooks for what a mode adds.
+add_library(rh_program_build STATIC ${RH_SRC}/program/build.c)
+target_include_directories(rh_program_build PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
+target_link_libraries(rh_program_build PUBLIC rh_geometry rh_io rh_program_atmos)
+
+# rh_convert (Q-116, Q-120, Q-123): the keyword front end that rh-convert is, in src/convert: the
+# keyword file reader (readInputKeywords over the options of the core, the list files, ray.input),
+# its conversion to a TOML document with the read-back check (convert.c), the names the keyword
+# front end sets, the readers of the restart files of a keyword run (called by hook from
+# rh_io_write), --to-state (the files of an old run to state.h5, result.h5 and the ray files) and,
+# since Q-123, the XDR writers of the output files of a keyword run (write*_xdr.c, writej.c,
+# writejgas.c, writegeometry.c, with the writers of each geometry in rh_convert_geom1d, 2d, 3d).
+# rh does not link it: it reads TOML only and writes HDF5 only. The unit tests of the readers and
+# writers link it.
+set(rh_convert_srcs readkeywords readlists readrayinput convert legacynames legacyrestart
+  tostate tostateresult tostateray tostaterun
+  writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr writemetal_xdr writemolec_xdr
+  writeopac_xdr writespect_xdr writepops_xdr writeradrate_xdr writej writejgas writegeometry)
+set(sources)
+foreach(name ${rh_convert_srcs})
+  list(APPEND sources ${RH_SRC}/convert/${name}.c)
+endforeach()
+add_library(rh_convert STATIC ${sources})
+target_include_directories(rh_convert PUBLIC ${RH_SRC}/convert)
+target_link_libraries(rh_convert PUBLIC rh_program_build rh_io rh_io_geometry rh_geometry
+  rh_convert_geom1d rh_convert_geom2d rh_convert_geom3d)
+target_link_libraries(rh_convert PRIVATE rh_hdf5)
+
+add_library(rh_program_main STATIC ${RH_SRC}/program/run.c ${RH_SRC}/program/checkpoint.c ${RH_SRC}/program/columns.c ${RH_SRC}/program/ray.c ${RH_SRC}/program/raystate.c ${RH_SRC}/program/outputrays.c)
 target_include_directories(rh_program_main PRIVATE ${RH_SRC}/program)
-target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_fpetraps)
+target_link_libraries(rh_program_main PUBLIC rh_geometry rh_io rh_io_geometry rh_program_atmos rh_program_build rh_fpetraps)
+
+# rh_api (Q-87 b): the public C API, include/rh/rh.h, over the core, the readers
+# and writers of rh_io and the 1-D geometry (the shared library, rh_shared, has the readers only). The geometries
+# of select.c come with it; the API is 1-D only. Tests of src/api: tests/api.
+add_library(rh_api STATIC ${RH_SRC}/api/version.c ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
+            ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c ${RH_SRC}/api/synthmu.c ${RH_SRC}/api/interpitop.c)
+target_include_directories(rh_api PRIVATE ${RH_SRC}/api)
+target_link_libraries(rh_api PUBLIC rh_io rh_geometry)
+target_link_libraries(rh_api PRIVATE tomlc17)
 
 # tomlc17 (third_party/tomlc17, unmodified, MIT): the TOML parser of
 # readtoml.c, built without the warning flags of RH and linked by rh_io only.
 add_library(tomlc17 STATIC third_party/tomlc17/tomlc17.c)
 target_include_directories(tomlc17 PUBLIC third_party/tomlc17)
-target_link_libraries(rh_io PRIVATE tomlc17)
+target_link_libraries(rh_io_read PRIVATE tomlc17)
+
+# librh.so (Q-87 c): the shared library of the public API (include/rh/rh.h):
+# the core, the plane-parallel geometry (and select1d.c, its rhSelectGeometry),
+# the readers (rh_io_read: no HDF5, no writer) and src/api, with tomlc17 and
+# sha256 inside. It is built from the sources again, with -fPIC and
+# -fvisibility=hidden, so that the static libraries of the programs are not
+# touched. Only the calls of include/rh/rh.h (RH_API) are exported, and a
+# version script (src/api/librh.map) says rh_* and nothing else on Linux.
+set(librh_sources ${rh_sources})
+foreach(part read)
+  foreach(name ${rh_io_${part}_srcs})
+    list(APPEND librh_sources ${RH_SRC}/io/${name}.c)
+  endforeach()
+endforeach()
+foreach(name ${rh_geometry_plane1d})
+  list(APPEND librh_sources ${RH_SRC}/geometry/plane1d/${name}.c)
+endforeach()
+list(APPEND librh_sources ${RH_SRC}/api/select1d.c
+     ${RH_SRC}/api/version.c ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
+     ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c ${RH_SRC}/api/synthmu.c ${RH_SRC}/api/interpitop.c
+     third_party/tomlc17/tomlc17.c third_party/sha256/sha256.c)
+add_library(rh_shared SHARED ${librh_sources})
+set_target_properties(rh_shared PROPERTIES OUTPUT_NAME rh C_VISIBILITY_PRESET hidden
+  POSITION_INDEPENDENT_CODE ON VERSION ${PROJECT_VERSION} SOVERSION ${RH_VERSION_MAJOR})
+foreach(dir include runtime numerics physics transfer nlte model io geometry program api)
+  target_include_directories(rh_shared PRIVATE ${RH_SRC}/${dir})
+endforeach()
+target_include_directories(rh_shared PRIVATE third_party/tomlc17 third_party/sha256)
+target_include_directories(rh_shared PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+                           $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+target_link_libraries(rh_shared PRIVATE rh_options rh_xdr Threads::Threads)
+if(RH_MATH_LIBRARY)
+  target_link_libraries(rh_shared PRIVATE ${RH_MATH_LIBRARY})
+endif()
+# the third-party files are built without the warnings of RH, as tomlc17 and sha256 are
+set_source_files_properties(third_party/tomlc17/tomlc17.c third_party/sha256/sha256.c
+                            PROPERTIES COMPILE_OPTIONS "-w")
+set_source_files_properties(${RH_SRC}/io/datapaths.c PROPERTIES COMPILE_DEFINITIONS
+                            "RH_DATA_DIR=\"${CMAKE_INSTALL_FULL_DATADIR}/rh\"")
+# Intel's compilers link their runtime (libimf, libsvml, ...) statically into
+# executables but dynamically into a shared library: a client would need the
+# oneAPI environment to load librh.so. Link it in (libsvml); libimf (-static-intel
+# does not take it into a shared library) is left out: the math library of the C library
+# serves, as for the gcc build.
+if(CMAKE_C_COMPILER_ID MATCHES "Intel")
+  target_link_options(rh_shared PRIVATE -static-intel -no-intel-lib=libimf)
+endif()
+if(NOT APPLE)
+  set_target_properties(rh_shared PROPERTIES LINK_DEPENDS ${RH_SRC}/api/librh.map)
+  target_link_options(rh_shared PRIVATE -Wl,--version-script=${RH_SRC}/api/librh.map -Wl,--no-undefined)
+endif()
+install(TARGETS rh_shared LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(DIRECTORY include/rh DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
 
 # rh_fpetraps (Q-79 b): the floating-point traps and their SIGFPE handler
 # (src/program/fpehandler.c), which the core does not have: the programs
@@ -350,13 +523,29 @@ endif()
 # the version does, so an unchanged one rebuilds nothing.
 set(RH_GENERATED_DIR ${PROJECT_BINARY_DIR}/generated)
 find_package(Git QUIET)
+# What the provenance of the output files (Q-99) says about the build: the
+# compiler, the flags and the build type, as configured
+string(TOUPPER "${CMAKE_BUILD_TYPE}" RH_BUILD_TYPE_UPPER)
+string(STRIP "${CMAKE_C_FLAGS} ${CMAKE_C_FLAGS_${RH_BUILD_TYPE_UPPER}}" RH_BUILD_FLAGS)
 add_custom_target(rh_version ALL
   COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
           -DTEMPLATE=${RH_SRC}/program/rh_version.h.in
           -DOUT=${RH_GENERATED_DIR}/rh_version.h -DVERSION=${PROJECT_VERSION}
-          -DGIT=${GIT_EXECUTABLE} -P ${RH_SRC}/program/rh_version.cmake
+          -DGIT=${GIT_EXECUTABLE}
+          "-DCOMPILER=${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}"
+          "-DBUILD_TYPE=${CMAKE_BUILD_TYPE}" "-DFLAGS=${RH_BUILD_FLAGS}"
+          -P ${RH_SRC}/program/rh_version.cmake
   BYPRODUCTS ${RH_GENERATED_DIR}/rh_version.h
   VERBATIM)
+# rh_io writes the provenance of the output files (h5provenance.c): the
+# generated header must exist before it is compiled
+add_dependencies(rh_io_write rh_version)
+target_include_directories(rh_io_write PRIVATE ${RH_GENERATED_DIR})
+# rh_version_string() of the API (src/api/version.c) returns RH_VERSION_FULL of the same header
+add_dependencies(rh_api rh_version)
+add_dependencies(rh_shared rh_version)
+target_include_directories(rh_api PRIVATE ${RH_GENERATED_DIR})
+target_include_directories(rh_shared PRIVATE ${RH_GENERATED_DIR})
 
 function(rh_program target name)
   cmake_parse_arguments(P "CLI;NOINSTALL;GEOMETRY;MAIN;ATMOS" "INSTALL_NAME" "" ${ARGN})
@@ -399,6 +588,9 @@ endfunction()
 
 # The one program, build/rh (the target is rh_main: rh is the library)
 rh_program(rh_main rh CLI GEOMETRY MAIN ${RH_SRC}/program/rh.c)
+# rh-convert (Q-120): the keyword file to TOML, and --to-state (src/convert)
+rh_program(rh_convert_main rh-convert CLI GEOMETRY ${RH_SRC}/convert/main.c)
+target_link_libraries(rh_convert_main PRIVATE rh_convert)
 # The test driver of the ray state (Q-80 a, tests/e2e/ray_state.py): rh with rays
 # from the state of the run after it
 rh_program(rh_raystatetest raystatetest CLI NOINSTALL GEOMETRY MAIN ${RH_SRC}/program/raystatetest.c)
@@ -435,6 +627,14 @@ add_test(NAME librh_no_exit
                  -P ${PROJECT_SOURCE_DIR}/tests/check_no_exit.cmake)
 set_tests_properties(librh_no_exit PROPERTIES LABELS unit)
 
+# rh writes no XDR file (Q-123): none of the XDR writers is in the executable (they are in rh_convert, which rh does not
+# link); rh-convert, which compares the geometry.out and flux.out of an old run with what the writers write, has two.
+add_test(NAME rh_no_xdr_writers
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DPROG=$<TARGET_FILE:rh_main> -DPRESENT=rhWriteResultH5
+                 -DCONTROL_PROG=$<TARGET_FILE:rh_convert_main> -DCONTROL_SYMBOL=rhWriteGeometry
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_no_xdr_writers.cmake)
+set_tests_properties(rh_no_xdr_writers PROPERTIES LABELS unit)
+
 # librh.a touches no file (Q-70, phase 5): no undefined reference to the
 # file-I/O functions (fopen, open, mmap, pread/pwrite, xdrstdio_create, ...,
 # with their glibc variants) except the (object, symbol) pairs of the
@@ -468,6 +668,92 @@ foreach(g 1d 2d 3d)
   set_tests_properties(geom${g}_no_files PROPERTIES LABELS unit)
 endforeach()
 
+# librh holds no unreviewed writable global state (Q-129, LIBRARY.md C3): nm over the archives that
+# make up librh and over librh.so; every writable data or bss symbol is in the allow-list with the
+# reason it is safe. A stale entry fails on Linux with GCC (see librh_no_files). The control runs
+# the same script on an archive with a writable global and expects the failure to name it.
+# Not registered in a sanitizer build, which turns const data into writable data.
+if(NOT RH_SANITIZE)
+set(RH_GLOBALS_DEFINES)
+if(RH_ALLOC_FAULTS)
+  list(APPEND RH_GLOBALS_DEFINES RH_ALLOC_FAULTS)
+endif()
+set(RH_GLOBALS_LIBS $<TARGET_FILE:rh>$<SEMICOLON>$<TARGET_FILE:rh_api>$<SEMICOLON>$<TARGET_FILE:rh_io_read>$<SEMICOLON>$<TARGET_FILE:rh_io_write>$<SEMICOLON>$<TARGET_FILE:rh_geom1d>$<SEMICOLON>$<TARGET_FILE:rh_geom2d>$<SEMICOLON>$<TARGET_FILE:rh_geom3d>$<SEMICOLON>$<TARGET_FILE:rh_geometry_select>$<SEMICOLON>$<TARGET_FILE:tomlc17>$<SEMICOLON>$<TARGET_FILE:sha256>$<SEMICOLON>$<TARGET_FILE:rh_shared>)
+add_test(NAME librh_no_globals
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} "-DLIBS=${RH_GLOBALS_LIBS}"
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/librh_globals_allowlist.txt
+                 "-DDEFINES=${RH_GLOBALS_DEFINES}" -DSTRICT_STALE=${RH_STRICT_STALE}
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_no_globals.cmake)
+set_tests_properties(librh_no_globals PROPERTIES LABELS unit)
+add_library(globals_control STATIC tests/globals_control.c)
+set_target_properties(globals_control PROPERTIES EXCLUDE_FROM_ALL OFF)
+add_test(NAME librh_no_globals_control
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIBS=$<TARGET_FILE:globals_control>
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/librh_globals_allowlist.txt
+                 -DMIN_SYMBOLS=1 -P ${PROJECT_SOURCE_DIR}/tests/check_no_globals.cmake)
+set_tests_properties(librh_no_globals_control PROPERTIES LABELS unit
+  PASS_REGULAR_EXPRESSION "globals_control.c.o controlCounter")
+endif()
+
+# --- Tests of the public API (Q-87 b) -----------------------------------------
+# tests/api/api_test.c is a client of <rh/rh.h> only: it is compiled with -I include
+# and nothing else of the tree (an object library: a target that links the library
+# would inherit the include directories of src/), and linked with the static library; a src/ header would not
+# be found. One program, one ctest test per argument.
+add_library(api_test_client OBJECT tests/api/api_test.c)
+target_include_directories(api_test_client PRIVATE ${PROJECT_SOURCE_DIR}/include)
+target_link_libraries(api_test_client PRIVATE rh_options)
+add_executable(api_test $<TARGET_OBJECTS:api_test_client>)
+target_link_libraries(api_test PRIVATE rh_api)
+# The same client against librh.so only (Q-87 c): linked with the shared library and
+# nothing else of the tree (no static library), so that a symbol the client needs
+# that the library hides fails the link; a few cases that run the model and a solve.
+add_executable(api_test_so $<TARGET_OBJECTS:api_test_client>)
+target_link_libraries(api_test_so PRIVATE rh_shared rh_options Threads::Threads ${RH_MATH_LIBRARY})
+set(api_so_tests version good_descriptor compare opt_unknown_key opt_refused_stores state_views threads interleaved log_stop shared_solvers stop_shared inversion)
+set(api_tests
+  status_names version good_descriptor compare
+  bad_size bad_ndep_one bad_ndep_two bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
+  bad_scale_unknown bad_scale_zero bad_depth_null bad_depth_repeated bad_depth_decreasing
+  bad_depth_negative bad_depth_nan bad_height_increasing bad_gravity_zero bad_gravity_nan
+  bad_T_null bad_T_zero bad_T_negative bad_T_nan bad_T_inf bad_ne_negative bad_ne_inf bad_vel_nan
+  bad_vturb_negative bad_nH_negative bad_nH_nan bad_nH_missing_tau bad_field_partial
+  bad_field_two_of_three bad_field_B_negative bad_field_nan bad_itop_zero_size
+  bad_itop_sizes_without_data bad_itop_negative
+  bad_ne_nan bad_ne_zero bad_vel_inf bad_field_B_inf bad_tau500_not_monotonic bad_itop_nan bad_itop_overflow
+  opt_unknown_key opt_bad_literal opt_null_args opt_load_invalid opt_set_replaces opt_refused_stores
+  opt_refused_output opt_refused_other opt_ignored_keys opt_load_atomic opt_locale opt_caps opt_polarized_mode opt_literal_string opt_bad_enum opt_missing_files tables_missing_file
+  args_env args_model args_solver
+  state_init_without_atmos state_solve_without_atmos state_solve_without_init
+  state_synthesize_without_init state_second_solve state_warm_without_kept state_views
+  state_itop_size state_stale_intensity state_failed_solve state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
+  interleaved threads warm repeat log_stop shared_solvers stop_shared inversion jgas_thread_exit
+  ckpt_anderson ckpt_newton ckpt_fixed ckpt_errlimit ckpt_crd ckpt_t2 ckpt_t4 ckpt_ring ckpt_reject ckpt_dropped ckpt_relative ckpt_per_block ckpt_bg ckpt_bg_newton ckpt_now ckpt_refuse ckpt_corrupt ckpt_identity
+  ckpt_compact_anderson ckpt_compact_newton ckpt_compact_fixed ckpt_compact_ne ckpt_compact_refuse
+  stats synthmu_nodes synthmu_nodes_hybrid synthmu_nodes_moving synthmu_many synthmu_lte synth_repeat synthmu_refuse synthmu_itop synthmu_stokes synthmu_threads synthmu_restore)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
+foreach(t ${api_tests})
+  add_test(NAME api_${t} COMMAND api_test ${t} ${PROJECT_SOURCE_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
+  set_tests_properties(api_${t} PROPERTIES LABELS api TIMEOUT 300)
+  # under ASan the leak check is on and a finding is fatal (Q-130; the default is
+  # on for Linux x86 but not for every platform)
+  if(RH_SANITIZE MATCHES "address")
+    set_property(TEST api_${t} APPEND PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:exitcode=99")
+  endif()
+endforeach()
+foreach(t ${api_so_tests})
+  add_test(NAME api_so_${t} COMMAND api_test_so ${t} ${PROJECT_SOURCE_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)
+  set_tests_properties(api_so_${t} PROPERTIES LABELS api TIMEOUT 300)
+endforeach()
+if(NOT APPLE)
+  add_test(NAME api_so_symbols
+           COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:rh_shared> -DMIN_SYMBOLS=20
+                   -P ${PROJECT_SOURCE_DIR}/tests/check_so_symbols.cmake)
+  set_tests_properties(api_so_symbols PROPERTIES LABELS api)
+endif()
+
 # --- End-to-end tests ---------------------------------------------------------
 # Whole runs of the programs on problems with exact properties (label
 # "e2e"); the scripts need only a Python 3 interpreter.
@@ -477,17 +763,25 @@ if(Python3_Interpreter_FOUND)
   # Every e2e test goes through this function: label, timeout, and TMPDIR in
   # the build tree. The scripts keep their runs in a temporary directory,
   # removed when the test passes, and /tmp can be a small filesystem.
+  # RH_CHECK_TOML_LEGACY=1: a TOML run also makes the legacy cross-checks of
+  # optionsFinish (optionsCheckLegacy) and fails on any message of them: the
+  # TOML reader is cross-checked against them (Q-119).
+  # SKIP_RETURN_CODE 77: the tests read the HDF5 outputs (rhtest.h5out), which needs numpy and h5py.
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
   function(rh_add_e2e name script)
     add_test(NAME e2e_${name}
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/e2e/${script}.py
                      ${ARGN} --src ${PROJECT_SOURCE_DIR})
     set_tests_properties(e2e_${name} PROPERTIES
-      LABELS e2e TIMEOUT 900
-      ENVIRONMENT TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
+      LABELS e2e TIMEOUT 900 SKIP_RETURN_CODE 77
+      ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp;RH_H5_CHECK=1;RH_CHECK_TOML_LEGACY=1")
   endfunction()
   rh_add_e2e(stokes_1d stokes_1d --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(columns columns --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(columns_threads columns_threads --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(columns_rerun columns_rerun --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(prd_hybrid prd_hybrid --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(quiet_log quiet_log --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_g solver_g --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_anderson solver_anderson --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(convergence_report convergence_report --rh $<TARGET_FILE:rh_main>)
@@ -500,6 +794,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(background_reuse background_reuse --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(background_layout background_layout --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(background_store background_store --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(scratch_headed scratch_headed --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(passive_atoms passive_atoms --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(kurucz_zeeman kurucz_zeeman --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(molecules_input molecules_input --rh $<TARGET_FILE:rh_main>)
@@ -508,20 +803,33 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(cli_options cli_options --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_failure_2d solver_failure_2d --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(stop_path stop_path
-      --stoptest $<TARGET_FILE:rhf1d_stoptest>)
+      --stoptest $<TARGET_FILE:rhf1d_stoptest> --rhconvert $<TARGET_FILE:rh_convert_main>)
   rh_add_e2e(two_solves two_solves
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
-  rh_add_e2e(jgas_buffer jgas_buffer --twosolves $<TARGET_FILE:rhf1d_twosolves>)
+  rh_add_e2e(jgas_buffer jgas_buffer --twosolves $<TARGET_FILE:rhf1d_twosolves>
+      --rhconvert $<TARGET_FILE:rh_convert_main>)
+  rh_add_e2e(shared_model shared_model --sharedmodel $<TARGET_FILE:rhf1d_sharedmodel>
+      --rhconvert $<TARGET_FILE:rh_convert_main>)
+  rh_add_e2e(api_vs_rh api_vs_rh --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
+  if(RH_ALLOC_FAULTS)
+    rh_add_e2e(alloc_nomem alloc_nomem --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
+  endif()
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(state_restart state_restart --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(kurucz_vdw kurucz_vdw --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_imu ray_imu --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_state ray_state
       --rh $<TARGET_FILE:rh_main> --raystate $<TARGET_FILE:rh_raystatetest>)
+  rh_add_e2e(readonly readonly
+      --rh $<TARGET_FILE:rh_main> --raystate $<TARGET_FILE:rh_raystatetest>
+      --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   rh_add_e2e(output_rays output_rays --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(synth_mu_rays synth_mu_rays --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
   rh_add_e2e(run_stats run_stats --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(signals signals --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(checkpoint checkpoint --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(output_writers output_writers
       --rh $<TARGET_FILE:rh_main> --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   # The 3-D runs take about 50 s each; under a sanitizer the test keeps the
@@ -536,20 +844,86 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(toml_equivalence toml_equivalence --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(show_config show_config --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(convert convert --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(convert_program convert_program --rh $<TARGET_FILE:rh_main> --rhconvert $<TARGET_FILE:rh_convert_main>)
+  # rh --convert --to-state: the restart files of a keyword run to state.h5 (Q-107)
+  rh_add_e2e(convert_to_state convert_to_state --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(convert_to_result convert_to_result --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(convert_to_rays convert_to_rays --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(toml_errors toml_errors --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(data_tables data_tables --rh $<TARGET_FILE:rh_main>
              --build-dir ${PROJECT_BINARY_DIR})
   rh_add_e2e(eddington eddington --rh $<TARGET_FILE:rh_main>)
+  # The quantity reader and the comparison by value against the files of real runs (Q-97); needs numpy
+  rh_add_e2e(quantities quantities --rh $<TARGET_FILE:rh_main>)
+  # result.h5 of a TOML run (Q-99): opened by netCDF4, h5netcdf and xarray, equal bytes from equal runs (skipped without them)
+  rh_add_e2e(hdf5_files hdf5_files --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(hdf5_writers hdf5_writers --rh $<TARGET_FILE:rh_main>)
+  # rhanalyze reads the HDF5 files of a TOML run into the objects it builds from the XDR files of the keyword run (Q-101); needs h5py
+  rh_add_e2e(rhanalyze_hdf5 rhanalyze_hdf5 --rh $<TARGET_FILE:rh_main>)
+  # the input-atmosphere generators of rhanalyze, replacing the IDL ones (Q-102); needs numpy
+  rh_add_e2e(atmos_generators atmos_generators --rh $<TARGET_FILE:rh_main>)
+  set_tests_properties(e2e_atmos_generators PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(e2e_rhanalyze_hdf5 PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(e2e_hdf5_writers PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(e2e_hdf5_files PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(e2e_quantities PROPERTIES SKIP_RETURN_CODE 77)
 
   if(RH_BUILD_TOOLS)
     rh_add_e2e(waveinfo waveinfo
         --waveinfo $<TARGET_FILE:waveinfo>)
   endif()
 
+  # The Python bindings (Q-90): the ctypes mirror of the structs of <rh/rh.h> against the layout this compiler gives
+  # them. tests/api/layout.c is compiled with -I include and nothing else and is not linked with the library; the
+  # test needs Python only (not numpy, not the library).
+  add_executable(api_layout tests/api/layout.c)
+  target_include_directories(api_layout PRIVATE ${PROJECT_SOURCE_DIR}/include)
+  add_test(NAME py_layout
+           COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/python/test_layout.py
+                   --layout $<TARGET_FILE:api_layout> --src ${PROJECT_SOURCE_DIR})
+  set_tests_properties(py_layout PROPERTIES LABELS "python;api" TIMEOUT 120)
+
+  # The classes of the bindings against librh.so (Q-90). They need numpy and the library (RH_LIBRARY) and are skipped
+  # (exit status 77) without. py_reference solves the FAL-C column with api_test_so (the same librh.so) and writes the
+  # intensity and populations that py_api compares with, bit for bit.
+  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/py-tmp)
+  set(RH_PY_ENV "RH_LIBRARY=$<TARGET_FILE:rh_shared>;PYTHONPATH=${PROJECT_SOURCE_DIR}/python;TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/py-tmp")
+  function(rh_add_py name script)
+    add_test(NAME py_${name}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/python/${script}.py ${ARGN}
+                     --src ${PROJECT_SOURCE_DIR}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/py-tmp)
+    set_tests_properties(py_${name} PROPERTIES LABELS python TIMEOUT 600 SKIP_RETURN_CODE 77
+                         ENVIRONMENT "${RH_PY_ENV}")
+  endfunction()
+  rh_add_py(options test_options)
+  rh_add_py(version test_version)
+  rh_add_py(reference make_reference --apitest $<TARGET_FILE:api_test_so> --out ${CMAKE_CURRENT_BINARY_DIR}/py-tmp)
+  set_tests_properties(py_reference PROPERTIES FIXTURES_SETUP pyref)
+  # bit for bit with gcc; with icx the C reference client differs at the 1e-13 level: icx links Intel's libimf statically
+  # into the executable, which exports pow, sin and cos, and those interpose on librh.so's references to libm (the
+  # executable comes first in the symbol lookup); Python and a gcc client use glibc's and agree exactly
+  if(CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
+    set(RH_PY_API_RTOL --rtol 1e-10)
+  endif()
+  rh_add_py(api test_api --dump ${CMAKE_CURRENT_BINARY_DIR}/py-tmp ${RH_PY_API_RTOL})
+  set_tests_properties(py_api PROPERTIES FIXTURES_REQUIRED pyref)
+  rh_add_py(synthmu test_synthmu)
+  rh_add_py(threads test_threads)
+  rh_add_py(interrupt test_interrupt)
+  rh_add_py(logging test_logging)
+
   # The readers and comparisons of tests/rhtest, on synthetic files
   add_test(NAME unit_rhtest
            COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/unit/test_rhtest.py)
   set_tests_properties(unit_rhtest PROPERTIES LABELS unit TIMEOUT 120)
+
+  # The quantity reader, the schema of docs/OUTPUT.md and the comparison by value (Q-97); needs
+  # numpy and is skipped (exit status 77) without it
+  add_test(NAME unit_quantities
+           COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/unit/test_quantities.py)
+  set_tests_properties(unit_quantities PROPERTIES LABELS unit TIMEOUT 120 SKIP_RETURN_CODE 77
+    ENVIRONMENT TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
 endif()
 
 message(STATUS "RH ${PROJECT_VERSION}: build type ${CMAKE_BUILD_TYPE}, "

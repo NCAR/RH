@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """End-to-end test of the stop path (Q-52, docs/LIBRARY.md C11).
 
-usage: stop_path.py --stoptest PATH [--src DIR] [--work DIR]
+usage: stop_path.py --stoptest PATH --rhconvert PATH [--src DIR] [--work DIR]
 
 stoptest is rh (plane_1d) up to the end of Iterate with a poll function of its own
 (src/geometry/plane1d/stoptest.c, set by RH_STOP_TEST), and writes the
-populations and the spectrum (J.dat) as Iterate left them. Ca II (two PRD
+populations and the spectrum (result.h5, state.h5: J, the populations) as Iterate left them. The
+run is the TOML that rh-convert makes of the keyword file the test edits (the driver reads TOML only; the
+file STOP_RH is replaced by the driver's poll). Ca II (two PRD
 lines) with H_6 passive on FAL-C, as solver_newton.py, for each solver (NG,
 FIXED_POINT, ANDERSON, NEWTON_KRYLOV), K = 3:
 
@@ -49,7 +51,8 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest.check import Checker, same_file
+from rhtest import h5out
+from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.keywords import H6_CAII
 from rhtest.run import execute, prepare
@@ -89,10 +92,16 @@ class Run:
         self.status = m.group(1) if m else None
         self.nb, self.ng, self.ns, self.nspect = map(int, m.groups()[1:]) if m else (-1,) * 4
         self.recorded = "stoptest: recorded by" in r.stdout and "Stopped on request" in r.stdout
+        # the solve info (Q-87 a): outcome and niter; for a stop at a boundary, niter against the log's
+        # "Stopped on request after N iterations"
+        m = re.search(r"stoptest: solve info: outcome=(\w+) converged=(\d) niter=(\d+) change=(\S+)", r.stdout)
+        self.info = (m.group(1), int(m.group(3)), m.group(4)) if m else None
+        m = re.search(r"Stopped on request[^\n]* after (\d+) iterations", r.stdout)
+        self.logged_niter = int(m.group(1)) if m else None
 
 
 def same(r1, r2, files):
-    return all(same_file(r1.dir, r2.dir, f) for f in files)
+    return h5out.same_outputs(r1.dir, r2.dir, files)
 
 
 def check_now(label, rb, rn, kind, m, files, g_solver):
@@ -100,6 +109,9 @@ def check_now(label, rb, rn, kind, m, files, g_solver):
     polls = (rn.ns == rb.ns + m and rn.ng == rb.ng + g_solver) if kind == "sweep" else \
             (rn.ng == rb.ng + m and rn.ns == rb.ns)
     eq = same(rb, rn, files)
+    ck.report(rn.info is not None and rn.info[0] == "STOPPED" and rn.info[1] == rb.info[1],
+              f"{label}: solve info after the stop now ({kind}:{K}:{m}): {rn.info}, after the boundary stop {rb.info}",
+              f"{label} {kind}:{m} solve info")
     ck.report(rn.status == "RH_E_STOPPED" and rn.recorded and polls and eq,
               f"{label}: stop now ({kind}:{K}:{m}): Iterate returned {rn.status},"
               f" {'recorded' if rn.recorded else 'NOT RECORDED'}; polls in sweep {rn.ns}"
@@ -113,6 +125,10 @@ for label, keywords, g_solver in SOLVERS:
     rb = Run(f"{label}_boundary", keywords, f"boundary:{K}")
     ck.report(rb.status == "RH_OK", f"{label}: stop at boundary {K}: Iterate returned {rb.status}",
               f"{label} boundary")
+    # NEWTON_KRYLOV logs G evaluations, not iterations: only its outcome is checked against the log
+    ck.report(rb.info is not None and rb.info[0] == "STOPPED" and (rb.logged_niter is None and label == "NEWTON_KRYLOV" or rb.info[1] == rb.logged_niter),
+              f"{label}: solve info after the stop at boundary {K}: {rb.info}, the log says {rb.logged_niter} iterations",
+              f"{label} solve info")
     files = ("pops.CA.out", "J.dat") if g_solver else ("pops.CA.out",)
     cases = [("sweep", 1), ("sweep", 50)] + ([("g", 1)] if g_solver else [])
     for kind, m in cases:

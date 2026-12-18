@@ -5,19 +5,20 @@ state of the run, written after the run's own outputs.
 usage: output_rays.py --rh PATH [--src DIR] [--work DIR] [-v] [--measure]
 
 The main run is the TOML run of the 1-D toy case (FALC_82, Ca II active, 5 rays; converged to 1e-7), static,
-chemistry.solve_ne = "once", one thread, the stores in memory, with output.j_file (ray_state.py, Q-80 a has the
-same). A separate ray run of that main run (run.mode = "ray" in a copy of its directory, restart.j_file and the
-populations and rates of Ca II from its files, its own output.dir, the memory store of the background) is what
-the in-run ray must reproduce byte for byte (D4 of the design of Q-80):
+chemistry.solve_ne = "once", one thread, the stores in memory, with output.j (ray_state.py, Q-80 a has the
+same). A separate ray run of that main run (run.mode = "ray" in a copy of its directory, restart.state_file =
+its state.h5 (J, the populations and rates of Ca II), its own output.dir, the memory store of the background) is
+what the in-run ray must reproduce value for value, in rays.h5 (a TOML run writes no XDR file, Q-100; D4 of
+the design of Q-80):
 
- 1. the rays of the run (1-D: three directions, the first with a name and the ASCII table; 2-D: two): each file
-    is that of the separate ray run of its direction (so each equals the file of a single-direction run);
- 2. the run's own files are those of the same run without [[output.rays]], byte for byte, but for stats.toml
+ 1. the rays of the run (1-D: three directions, the first with a name and the ASCII table; 2-D: two): each group
+    of rays.h5 is that of the separate ray run of its direction (so each equals the ray of a single-direction run);
+ 2. the run's own files are those of the same run without [[output.rays]], but for stats.toml
     and the log; stats.toml of the run with rays has the stage "Ray";
  3. a ray at one of the main run's own quadrature directions, given to full double precision, reproduces
     the main's emergent intensity at that mu (the largest relative difference is printed; tolerance 1e-6);
  4. a stop file present at the start: the run stops after one iteration, the rays are skipped with a warning;
- 5. a TOML run with the memory stores and no J file leaves no J.dat, Imu.dat, background.dat or radrate files
+ 5. a TOML run with the memory stores and no J in the state leaves no Imu.dat, background.dat or PRD weights files
     and has its rays;
  6. ray mode with [[output.rays]] (two directions) equals two ray runs with [ray];
  7. the errors: at read time (both [ray] and [[output.rays]], prd.angle_dependence = "full", a bad name, a bad
@@ -39,7 +40,7 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import output, tomlcases
+from rhtest import h5cmp, tomlcases
 from rhtest.check import Checker
 from rhtest.cli import argv, parse, prog
 from rhtest.run import EXIT_FATAL, RAN, copy_dir, execute
@@ -103,7 +104,7 @@ def ray_ref_edits(case, mu, outdir, ascii_=False, store=None):
     if ascii_:
         ray += "\nascii_table = true"
     e = [("[run]\n", '[run]\nmode = "ray"\n'),
-         ("[output]\n", f'[restart]\nj_file = "J.dat"\n\n[ray]\n{ray}\n\n[output]\ndir = "{outdir}"\n')]
+         ("[output]\n", f'[restart]\nstate_file = "state.h5"\nj = true\n\n[ray]\n{ray}\n\n[output]\ndir = "{outdir}"\n')]
     return edits(*e)
 
 
@@ -111,8 +112,7 @@ def old_pops(text):
     """The active atom starts from the populations and rates of the main run."""
     old = '{ file = "../../Atoms/CaII.atom", active = true, initial = "zero_radiation" }'
     assert text.count(old) == 1, text
-    return text.replace(old, '{ file = "../../Atoms/CaII.atom", active = true, initial = "old_populations", '
-                             'populations_file = "pops.CA.out", radrate_file = "radrate.CA.out" }')
+    return text.replace(old, '{ file = "../../Atoms/CaII.atom", active = true, initial = "old_populations" }')
 
 
 def ref_run(case, main, rh, tag, mu, ascii_=False):
@@ -128,15 +128,28 @@ def ref_run(case, main, rh, tag, mu, ascii_=False):
     return os.path.join(rd, "rayfile")
 
 
-def ray_intensity(path, n):
-    """The n intensities of a 1-D ray file: muz, I[n], the int Nspect, big-endian XDR."""
-    raw = output.read_bytes(path)
-    assert len(raw) >= 8 + 8 * n + 4, (path, len(raw), n)
-    return output.doubles(raw, 8, n)
+def ray_intensity(d, group):
+    """The intensities I of the group of the rays.h5 of directory d"""
+    import h5py
+    with h5py.File(os.path.join(d, "rays.h5")) as f:
+        return f[group]["I"][()].reshape(-1)
 
 
 def spectra(d):
-    return sorted(f for f in os.listdir(d) if f.startswith("spectrum_"))
+    """The rays of the rays.h5 of directory d: the groups of the directions"""
+    import h5py
+    path = os.path.join(d, "rays.h5")
+    if not os.path.exists(path):
+        return []
+    with h5py.File(path) as f:
+        return sorted(k for k, v in f.items() if isinstance(v, h5py.Group) and "I" in v)
+
+
+def ray_same(d1, g1, d2, g2):
+    """The ray g1 of the rays.h5 of d1 is the ray g2 of the rays.h5 of d2 (its datasets, and the shared ones
+    at the root), value for value"""
+    p1, p2 = os.path.join(d1, "rays.h5"), os.path.join(d2, "rays.h5")
+    return os.path.exists(p1) and os.path.exists(p2) and not h5cmp.diff_group(p1, g1, p2, g2)
 
 
 def same(d1, f1, d2, f2):
@@ -158,13 +171,9 @@ def failed_run(tag, case, edit_list, rh, text, label, no_run=True):
     ck.check(r.returncode == EXIT_FATAL and all(t in r.stdout for t in texts), label,
              f"(status {r.returncode}; wanted {texts})\n{r.tail(12)}")
     if no_run:
-        ck.check(not os.path.exists(os.path.join(d, "spectrum.out")) and not os.path.exists(os.path.join(d, "J.dat")),
+        ck.check(not os.path.exists(os.path.join(d, "result.h5")) and not os.path.exists(os.path.join(d, "state.h5")),
                  f"{label}: nothing was computed")
     return d
-
-
-def ray_names(d):
-    return [f for f in os.listdir(d) if f.startswith("spectrum_")]
 
 
 plain_status = {}  # the status of the run without rays, per case
@@ -195,18 +204,37 @@ def check_case(case):
     for mu in dirs:
         rname = spectra(ref[mu])[0]
         got = names.get(mu, rname)
-        ck.check(same(d, got, ref[mu], rname),
-                 f"{case}: mu = {mu}: the ray of the run ({got}) is the separate ray run's {rname}, byte for byte")
+        ck.check(ray_same(d, got, ref[mu], rname),
+                 f"{case}: mu = {mu}: the ray of the run ({got}) is the separate ray run's {rname}, value for value")
         if ascii_ and mu in names:
             ck.check(same(d, names[mu] + ".asc", ref[mu], rname + ".asc"),
                      f"{case}: mu = {mu}: the ASCII table of the named ray is <name>.asc, and the separate run's")
     # the run's own files: those of the plain run
     own = sorted(f for f in os.listdir(plain) if f not in ("out.log", "stats.toml", "run.toml") and os.path.isfile(os.path.join(plain, f)))
-    got = sorted(f for f in os.listdir(d) if f not in ("out.log", "stats.toml", "run.toml") and os.path.isfile(os.path.join(d, f))
+    got = sorted(f for f in os.listdir(d) if f not in ("out.log", "stats.toml", "run.toml", "rays.h5") and os.path.isfile(os.path.join(d, f))
                  and not f.startswith("spectrum_") and f not in [n + ".asc" for n in names.values()] + list(names.values()))
     ck.check(got == own, f"{case}: the files of the run with rays are those of the run without, and the rays", f"{got}\n{own}")
     for f in own:
+        if f.endswith(".h5"):
+            # (/provenance holds the configuration, which has the rays in it: the values are compared)
+            try:
+                from rhtest import quantities
+                from rhtest.compare import compare_quantities
+                qa, qb = quantities.read_h5_run(plain, [f])[0], quantities.read_h5_run(d, [f])[0]
+                res = compare_quantities(qa, qb, exact=True)
+                ck.check(not res.differences and not res.missing and res.compared > 0,
+                         f"{case}: {f} has the values of the run without rays", str(res.differences[:3] + res.missing[:3]))
+            except ImportError:
+                print(f"{case}: result.h5 not compared (numpy or h5py is not installed)")
+            continue
         ck.check(same(d, f, plain, f), f"{case}: {f} is that of the run without rays")
+    check_rays_h5(case, d, dirs, names, ref)
+    # the ray file has the row of the main run (Q-113): fresh, from iteration 1 to the last one, exact
+    n, rows, exact = h5cmp.segments(os.path.join(d, "rays.h5"))
+    nr, rowr, exr = h5cmp.segments(os.path.join(d, "result.h5"))
+    ck.check(n == 1 and len(rows) == 1 and rows[0][-1] == "fresh" and rows[0][0] == "1" and int(rows[0][1]) > 1 and exact == 1,
+             f"{case}: rays.h5 has the main run's segment: fresh, from iteration 1 to the last, exact = 1", str((n, rows, exact)))
+    ck.check(rows == rowr and (n, exact) == (nr, exr), f"{case}: the segments of rays.h5 are those of result.h5", str((rows, rowr)))
     st = open(os.path.join(d, "stats.toml")).read()
     m = re.search(r'label = "Ray"\nlevel = \d+\ncount = (\d+)', st)
     ck.check(m is not None and int(m.group(1)) == len(dirs),
@@ -215,23 +243,38 @@ def check_case(case):
     return plain, rh
 
 
+def check_rays_h5(case, d, dirs, names, ref):
+    """rays.h5 has one group per ray, with the intensities I"""
+    path = os.path.join(d, "rays.h5")
+    ck.check(os.path.isfile(path), f"{case}: rays.h5 is written", "")
+    if not os.path.isfile(path):
+        return
+    import h5py
+    with h5py.File(path, "r") as f:
+        for mu in dirs:
+            rname = spectra(ref[mu])[0]
+            group = names.get(mu, rname)
+            ck.check(group in f and "I" in f[group], f"{case}: mu = {mu}: rays.h5 has the group {group} with I", str(sorted(f)))
+
+
 def measure_gauss(plain, rh, case):
     """Test 3: a ray at one of the main run's quadrature directions, given to full double precision."""
-    raw = output.read_bytes(os.path.join(plain, "geometry.out"))
-    top, nrays, ndep = struct.unpack(">3i", raw[:12])
-    mu = list(struct.unpack(f">{nrays}d", raw[12:12 + 8 * nrays]))
-    lam, I = output.read_spectrum(os.path.join(plain, "spectrum.out"), nrays)
+    import h5py
+    with h5py.File(os.path.join(plain, "result.h5")) as f:
+        mu = list(f["rays/mu_z"][()])
+        I = f["spectrum/I"][()]          # (wavelength, ray)
+    lam = range(I.shape[0])
     # the direction in the middle: its ray in the run with a ray at that mu
     k = 1  # a node off the centre (the middle one is exactly 0.5)
-    d, r = new_run("gauss", case, [main_edits(case), lambda t: with_rays(t, [entry(case, repr(mu[k]), waves="[]")])], rh)
+    d, r = new_run("gauss", case, [main_edits(case), lambda t: with_rays(t, [entry(case, repr(float(mu[k])), waves="[]")])], rh)
     ck.check(r.returncode in RAN, "gauss: the run with a ray at a quadrature direction ran",
              f"(status {r.returncode})\n{r.tail(15)}")
     f = spectra(d)
-    ck.check(len(f) == 1, "gauss: one ray file", str(f))
+    ck.check(len(f) == 1, "gauss: one ray", str(f))
     if len(f) != 1:
         return
-    ray = ray_intensity(os.path.join(d, f[0]), len(lam))
-    rel = max(abs(ray[i] - I[i][k]) / abs(I[i][k]) for i in range(len(lam)))
+    ray = ray_intensity(d, f[0])
+    rel = max(abs(ray[i] - I[i][k]) / abs(I[i][k]) for i in lam)
     ck.report(rel <= 1e-6, f"gauss: mu[{k}] = {mu[k]!r}: the ray of the run against the emergent intensity of the main:"
                            f" largest relative difference {rel:.3e} (tolerance 1e-6)")
 
@@ -247,14 +290,14 @@ def stop_case(rh):
     ck.check("not running the 3 remaining rays" in r.stdout and not spectra(d) and
              r.stdout.count("Stopping iterations because file STOP_RH is present") == 1,
              "stop: the rays are skipped with a warning and none is written", r.tail(20))
-    ck.check(os.path.exists(os.path.join(d, "spectrum.out")) and os.path.exists(os.path.join(d, "stats.toml")),
+    ck.check(os.path.exists(os.path.join(d, "result.h5")) and os.path.exists(os.path.join(d, "stats.toml")),
              "stop: the outputs of the run and stats.toml are written")
 
 
 def lean_case(rh):
-    lean = [edits(("brs = true\n", ""), ("metals = true\n", ""), ("molecules = true\n", ""),
+    lean = [edits(("background = true\n", ""), ("metals = true\n", ""),
                   ("radrate = true\n", ""), ("collrate = true\n", ""), ("damping = true\n", ""),
-                  ('j_file = "J.dat"\n', ""))]
+                  ("j = true\n", ""))]
     case = "1d_nofield"
     p, r0 = new_run("lean_plain", case, [main_edits(case)] + lean, rh)
     d, r = new_run("lean", case, [main_edits(case)] + lean + [lambda t: with_rays(t, [entry(case, m) for m in DIRS[case][:2]])], rh)
@@ -263,10 +306,10 @@ def lean_case(rh):
     left = [f for f in os.listdir(d) if f in ("J.dat", "J20.out", "Imu.dat", "background.dat", "brs.out", "Jgas.dat")
             or f.startswith("PRD_")]
     ck.check(not left, "lean: no J.dat, Imu.dat, background.dat or PRD weights file is left", str(left))
-    # (the radrate and populations files of an active atom with PRD lines are written by the run itself)
     more = sorted(set(os.listdir(d)) - set(os.listdir(p)))
-    ck.check(more == ["spectrum_0.50", "spectrum_0.80"], "lean: the rays add their two files and no other", str(more))
-    ck.check(os.path.exists(os.path.join(d, "spectrum.out")), "lean: spectrum.out is there")
+    ck.check(more == ["rays.h5"], "lean: the rays add their file rays.h5 and no other", str(more))
+    ck.check(len(spectra(d)) == 2, "lean: rays.h5 has the two rays", str(spectra(d)))
+    ck.check(os.path.exists(os.path.join(d, "result.h5")), "lean: result.h5 is there")
 
 
 def ray_mode_case(plain, rh, case):
@@ -275,7 +318,8 @@ def ray_mode_case(plain, rh, case):
     rd = copy_dir(work, tag, plain)
     os.makedirs(os.path.join(rd, "rayfile"))
     text = open(os.path.join(rd, "run.toml")).read()
-    e = [("[run]\n", '[run]\nmode = "ray"\n'), ("[output]\n", '[restart]\nj_file = "J.dat"\n\n[output]\ndir = "rayfile"\n')]
+    e = [("[run]\n", '[run]\nmode = "ray"\n'),
+         ("[output]\n", '[restart]\nstate_file = "state.h5"\nj = true\n\n[output]\ndir = "rayfile"\n')]
     text = old_pops(edits(*e)(text))
     text = with_rays(text, [entry(case, mu, name=("m" + str(i) if case == "1d_nofield" and i == 1 else None))
                             for i, mu in enumerate(dirs)])
@@ -283,12 +327,15 @@ def ray_mode_case(plain, rh, case):
         f.write(text)
     r = execute(rh, rd, ["run.toml"])
     ck.check(r.ran, f"{case}: ray mode with [[output.rays]] ran", f"(status {r.returncode})\n{r.tail(15)}")
+    n, rows, exact = h5cmp.segments(os.path.join(rd, "rayfile", "rays.h5"))
+    ck.check(n == 1 and len(rows) == 1 and rows[0][-1] == "fresh" and rows[0][:2] == ["0", "0"] and exact == 1,
+             f"{case}: ray mode: rays.h5 has one fresh segment with iterations 0 and 0, exact = 1", str((n, rows, exact)))
     for i, mu in enumerate(dirs):
         refd = ref_run(case, plain, rh, f"{case}m", mu)
         rname = spectra(refd)[0]
         got = "m1" if (case == "1d_nofield" and i == 1) else rname
-        ck.check(same(os.path.join(rd, "rayfile"), got, refd, rname),
-                 f"{case}: ray mode, [[output.rays]] mu = {mu}: the file is that of the [ray] run, byte for byte")
+        ck.check(ray_same(os.path.join(rd, "rayfile"), got, refd, rname),
+                 f"{case}: ray mode, [[output.rays]] mu = {mu}: the ray is that of the [ray] run, value for value")
 
 
 def error_cases(rh):
@@ -298,17 +345,27 @@ def error_cases(rh):
 
     # --- read time
     failed_run("e_both", case, [edits(("[run]\n", '[run]\nmode = "ray"\n'),
-                                      ("[output]\n", '[restart]\nj_file = "J.dat"\n\n[ray]\nmuz = 0.5\n\n[output]\n')), one], rh,
+                                      ("[output]\n", '[restart]\nstate_file = "state.h5"\nj = true\n\n[ray]\nmuz = 0.5\n\n[output]\n')), one], rh,
                "[ray] and [[output.rays]] are both given", "error: [ray] with [[output.rays]]")
     failed_run("e_full", case, [edits(('angle_dependence = "averaged"', 'angle_dependence = "full"')), one], rh,
                ["prd.angle_dependence = \"full\"", "N-78"], "error: [[output.rays]] with prd.angle_dependence = full")
     for tag, nm, text in (("empty", "", "is an empty string"), ("long", "x" * 64, "longer than 63"),
                           ("slash", "a/b", "has a '/'"), ("fixed", "spectrum.out", "is the name of an output of the run"),
-                          ("jfile", "J.dat", "is the name of an output of the run")):
+                          ("jfile", "J.dat", "is the name of an output of the run"),
+                          ("state", "state.h5", "is the name of an output of the run"),
+                          ("result", "result.h5", "is the name of an output of the run"),
+                          ("diagnostics", "diagnostics.h5", "is the name of an output of the run"),
+                          ("rays", "rays.h5", "is the name of an output of the run"),
+                          ("flux", "flux.out", "is the name of an output of the run")):
         failed_run(f"e_name_{tag}", case, [lambda t, nm=nm: with_rays(t, [entry(case, "0.5", name=nm)])], rh,
                    text, f"error: name {tag}")
-    failed_run("e_dupname", case, [lambda t: with_rays(t, [entry(case, "0.5", name="x"), entry(case, "0.8", name="x")])], rh,
+    failed_run("e_name_renamed_h5", case, [edits(("[output]\n", '[output]\nstate_file = "mystate.h5"\n')),
+                                           lambda t: with_rays(t, [entry(case, "0.5", name="mystate.h5")])], rh,
+               "is the name of an output of the run", "error: name of a renamed state file")
+    failed_run("e_dupname", case, [lambda t: with_rays(t, [entry(case, "0.5", name="twin"), entry(case, "0.8", name="twin")])], rh,
                "is the name of output.rays[1] as well", "error: two rays named alike")
+    failed_run("e_name_h5root", case, [lambda t: with_rays(t, [entry(case, "0.5", name="lambda")])], rh,
+               "is a name at the root of rays.h5", "error: a ray named like a name at the root of rays.h5")
     failed_run("e_range", case, [lambda t: with_rays(t, [entry(case, "1.5")])], rh,
                "output.rays[1].muz = 1.5 does not lie in the interval (0, 1]", "error: muz out of range")
     failed_run("e_nomu", case, [lambda t: with_rays(t, ["[[output.rays]]\nname = \"a\"\n"])], rh,
@@ -344,21 +401,24 @@ def overwrite_cases(rh, plain):
     """A ray named like a file the configuration names (input, restart, store, atmosphere): refused, the file is
     not touched; the same direction names that collide by rounding."""
     case = "1d_nofield"
-    # ray mode, restart.j_file = J.dat, the ray named J.dat, output in the working directory
+    # ray mode, restart.state_file = earlier.h5, the ray named earlier.h5, output in the working directory
+    import shutil
+    shutil.copy(os.path.join(plain, "state.h5"), os.path.join(plain, "earlier.h5"))
     rd = copy_dir(work, "ow_raymode", plain)
     text = open(os.path.join(rd, "run.toml")).read()
-    assert text.count('j_file = "J.dat"\n') == 1
-    text = text.replace('j_file = "J.dat"\n', "")  # (output.j_file of the main would refuse it at read time)
-    e = [("[run]\n", '[run]\nmode = "ray"\n'), ("[output]\n", '[restart]\nj_file = "J.dat"\n\n[output]\n')]
-    text = with_rays(old_pops(edits(*e)(text)), [entry(case, "0.5"), entry(case, "0.8", name="J.dat")])
+    assert text.count("j = true\n") == 1
+    text = text.replace("j = true\n", "")  # (output.j of the main would refuse it at read time)
+    e = [("[run]\n", '[run]\nmode = "ray"\n'),
+         ("[output]\n", '[restart]\nstate_file = "earlier.h5"\nj = true\n\n[output]\n')]
+    text = with_rays(old_pops(edits(*e)(text)), [entry(case, "0.5"), entry(case, "0.8", name="earlier.h5")])
     with open(os.path.join(rd, "run.toml"), "w") as f:
         f.write(text)
-    before = bytes_of(rd, "J.dat")
+    before = bytes_of(rd, "earlier.h5")
     r = execute(rh, rd, ["run.toml"])
     ck.check(r.returncode == EXIT_FATAL and "a restart file" in r.stdout and "output.rays[2]" in r.stdout,
-             "overwrite: ray mode, a ray named like restart.j_file is refused", f"(status {r.returncode})\n{r.tail(8)}")
-    ck.check(bytes_of(rd, "J.dat") == before and not os.path.exists(os.path.join(rd, "spectrum_0.50")),
-             "overwrite: J.dat is untouched and no ray ran")
+             "overwrite: ray mode, a ray named like restart.state_file is refused", f"(status {r.returncode})\n{r.tail(8)}")
+    ck.check(bytes_of(rd, "earlier.h5") == before and not os.path.exists(os.path.join(rd, "rays.h5")),
+             "overwrite: earlier.h5 is untouched and no ray ran")
     # run mode: the file store of the background
     d, r = new_run("ow_store", case, [edits(("[solver]\nn_max_iter = 3", "[solver]\nn_max_iter = 3"),
                                              ('file = "background.dat"', 'file = "bg.dat"')),
@@ -384,17 +444,17 @@ def ray_mode_failures(rh, plain):
     rd = copy_dir(work, "rm_fail", plain)
     os.makedirs(os.path.join(rd, "rayfile"))
     text = open(os.path.join(rd, "run.toml")).read()
-    e = [("[run]\n", '[run]\nmode = "ray"\n'), ("[output]\n", '[restart]\nj_file = "J.dat"\n\n[output]\ndir = "rayfile"\n')]
+    e = [("[run]\n", '[run]\nmode = "ray"\n'),
+         ("[output]\n", '[restart]\nstate_file = "state.h5"\nj = true\n\n[output]\ndir = "rayfile"\n')]
     text = with_rays(old_pops(edits(*e)(text)), [entry(case, "0.5"), entry(case, "0.8", waves="[100000]"), entry(case, "0.3")])
     with open(os.path.join(rd, "run.toml"), "w") as f:
         f.write(text)
     r = execute(rh, rd, ["run.toml"])
     ck.check(r.returncode == EXIT_FATAL and "output.rays[2]" in r.stdout and "Illegal value of wave_index" in r.stdout,
              "ray mode failing ray: status 70 and the message names the ray", f"(status {r.returncode})\n{r.tail(8)}")
-    ck.check(spectra(os.path.join(rd, "rayfile")) == ["spectrum_0.50"] and os.path.exists(os.path.join(rd, "stats.toml")) ==
-             os.path.exists(os.path.join(rd, "stats.toml")),
-             "ray mode failing ray: the first ray is written, the second and third are not",
-             str(spectra(os.path.join(rd, "rayfile"))))
+    ck.check(not os.path.exists(os.path.join(rd, "rayfile", "rays.h5")) and not os.path.exists(os.path.join(rd, "rayfile", "rays.h5.tmp")),
+             "ray mode failing ray: no rays.h5 is left (an incomplete file is not published)",
+             str(sorted(os.listdir(os.path.join(rd, "rayfile")))))
     # a bad direction: read time, no file
     text = open(os.path.join(rd, "run.toml")).read().replace("muz = 0.3", "muz = 1.3")
     os.makedirs(os.path.join(rd, "rayfile2"), exist_ok=True)
@@ -413,9 +473,10 @@ def failing_ray(rh):
     ck.check(r.returncode == EXIT_FATAL and "output.rays[2]" in r.stdout and "Illegal value of wave_index" in r.stdout,
              "failing ray: the status is 70 and the message names the ray and its error",
              f"(status {r.returncode})\n{r.tail(12)}")
-    ck.check(os.path.exists(os.path.join(d, "spectrum.out")) and os.path.exists(os.path.join(d, "J.dat")) and
+    ck.check(os.path.exists(os.path.join(d, "result.h5")) and os.path.exists(os.path.join(d, "state.h5")) and
              os.path.exists(os.path.join(d, "stats.toml")), "failing ray: the outputs of the run and stats.toml are written")
-    ck.check(spectra(d) == ["spectrum_0.50"], "failing ray: the ray before it is written, the ones after are not", str(spectra(d)))
+    ck.check(not os.path.exists(os.path.join(d, "rays.h5")) and not os.path.exists(os.path.join(d, "rays.h5.tmp")),
+             "failing ray: no rays.h5 is left (an incomplete file is not published)", str(sorted(os.listdir(d))))
 
 
 def measure_iteration(rh):
@@ -433,7 +494,7 @@ def measure_iteration(rh):
     text = open(os.path.join(rd, "run.toml")).read()
     text = text[:text.index("[[output.rays]]")]
     e = [("[run]\n", '[run]\nmode = "ray"\n'),
-         ("[output]\n", '[restart]\nj_file = "J.dat"\n\n[ray]\nmuz = 0.5\n\n[output]\ndir = "rayfile"\n'),
+         ("[output]\n", '[restart]\nstate_file = "state.h5"\nj = true\n\n[ray]\nmuz = 0.5\n\n[output]\ndir = "rayfile"\n'),
          ('solve_ne = "iteration"', 'solve_ne = "none"')]
     text = old_pops(edits(*e)(text))
     with open(os.path.join(rd, "run.toml"), "w") as f:
@@ -443,9 +504,8 @@ def measure_iteration(rh):
     if not (r.ran and rr.ran):
         print(rr.tail(15))
         return
-    n = len(output.read_spectrum(os.path.join(d, "spectrum.out"), 5)[0])
-    x = ray_intensity(os.path.join(d, "spectrum_0.50"), n)
-    y = ray_intensity(os.path.join(rd, "rayfile", "spectrum_0.50"), n)
+    x = ray_intensity(d, "spectrum_0.50")
+    y = ray_intensity(os.path.join(rd, "rayfile"), "spectrum_0.50")
     rel = max(abs(u - v) / abs(u) for u, v in zip(x, y))
     print(f"measure: solve_ne = iteration: largest relative difference of the in-run ray and the separate ray run: {rel:.3e}")
 

@@ -74,17 +74,30 @@ int                    chemSolve(ChemSystem *cs, const double *a, double *u, int
 RH_NODISCARD rh_status BackgroundOfState(RHState *rh, bool_t analyze);
 double                 chemLastChangeReset(RHState *rh);
 
-/* --- The analysis files of the background (Q-78 a): metals.out and
-	   molecules.out, which Background(analyze = TRUE) used to write
-	   itself, and (c) the copy of the index of its records, brs.out. The program sets this (rhAttachAnalysisWriter, rh_io): write
-	   is called by the core at the end of the background loop, after the
-	   index of the store was saved, and writes the files whose flag is
-	   set; a state whose program set none (a library client) writes no
-	   file --                                          -------------- */
+/* --- The analysis files of the background (Q-78 a): the copy of the index of its records, brs.out, and the snapshot of the
+	   molecules for state.h5; metals.out and molecules.out, which Background(analyze = TRUE) used to write itself, are not
+	   written any more (Q-123). The program sets this (rhAttachAnalysisWriter, rh_io): write is called by the core at the
+	   end of the background loop, after the index of the store was saved, and writes the files whose flag is set; a state
+	   whose program set none (a library client) writes no file --  -------------- */
 
 typedef struct {
 	rh_status (*write)(struct RHState *rh);
-	bool_t brs, metals, molecules;
+	bool_t brs;
+
+	/* --- What write kept for the HDF5 files of a TOML run (Q-99): the
+		   densities of the molecules and of H^- that only the background
+		   has (it frees those of the passive molecules when it is done),
+		   as molecules.out has them. The program's, freed with the
+		   solver by snapshot_free -- ------------------------------- */
+
+	void *snapshot;
+	void (*snapshot_free)(void *snapshot);
+
+	/* --- What the HDF5 files record of the run (/provenance), computed
+		   at the first file and used for all of them (Q-99) -- ------- */
+
+	void *provenance;
+	void (*provenance_free)(void *provenance);
 } RHAnalysisWriter;
 
 RH_NODISCARD rh_status rhAttachAnalysisWriter(struct RHState *rh);
@@ -92,9 +105,22 @@ RH_NODISCARD rh_status rhAttachAnalysisWriter(struct RHState *rh);
 /* --- The state of the background opacities between calls, their
 	   parts of the solver, rh->solver (Q-46, Q-68) --  -------------- */
 
-/* --- rh->solver.background (background.c): the ne solves so far (with
+/* --- rh->solver->background (background.c): the ne solves so far (with
 	   SOLVE_NE = ITERATION the first starts from scratch). Whether the
-	   Kurucz lines have been read is rh->model.kurucz.rlk_read -- - */
+	   Kurucz lines have been read is rh->model->kurucz.rlk_read: the
+	   model build reads them (buildBackgroundLines), no Background() does -- */
+
+/* --- rh->solver->background.rlk_tab (kurucz.c; Q-85 a3: the solver's, they
+	   are per atmosphere): per-point tables that depend only on
+	   the atmosphere, the element or the ionization stage, and not on
+	   wavelength. They are filled by rlk_prepare, are read-only
+	   afterwards, and are released by rlk_cleanup -- -------------- */
+
+typedef struct {
+	double ***lnU;    /* [element][stage][k], only for (element, stage) used */
+	double  **vbroad; /* [element][k], only for elements used                */
+	double   *T03;    /* [k], pow(T, 0.3), only if Unsold lines are present  */
+} RLK_Tables;
 
 typedef struct {
 	int ne_iter;
@@ -115,25 +141,16 @@ typedef struct {
 	flags   *backgrflags;
 	int     *backgrrecno;
 	RHStore *store;
+
+	RLK_Tables rlk_tab; /* of the Kurucz lines, made and freed by every Background() */
 } BackgroundState;
 
-/* --- rh->model.kurucz (kurucz.c): per-point tables that depend only on
-	   the atmosphere, the element or the ionization stage, and not on
-	   wavelength. They are filled by rlk_prepare, are read-only
-	   afterwards, and are released by rlk_cleanup -- -------------- */
-
 typedef struct {
-	double ***lnU;    /* [element][stage][k], only for (element, stage) used */
-	double  **vbroad; /* [element][k], only for elements used                */
-	double   *T03;    /* [k], pow(T, 0.3), only if Unsold lines are present  */
-} RLK_Tables;
-
-typedef struct {
-	RLK_Tables rlk_tab;
-	bool_t     rlk_read; /* the Kurucz lines have been read (Q-64, Q-68) */
+	bool_t rlk_read;    /* the Kurucz lines have been read (Q-64, Q-68, Q-85 a3) */
+	bool_t lines_built; /* buildBackgroundLines has run: Background() needs it (Q-85 a3) */
 } KuruczState;
 
-/* --- rh->solver.hydrogen (hydrogen.c): per depth point, the fractional
+/* --- rh->solver->hydrogen (hydrogen.c): per depth point, the fractional
 	   index into the theta table of H2- free-free and into the
 	   temperature table of H2+ free-free, made by hydrogenPrepare from
 	   atmos.T; and whether the note that a table ends has been
@@ -147,7 +164,7 @@ typedef struct {
 	bool_t      hminus_join_checked; /* the H- join warning is given once per state (not cleared) */
 } HydrogenState;
 
-/* --- rh->solver.chemequil (chemequil.c): the largest change of a log
+/* --- rh->solver->chemequil (chemequil.c): the largest change of a log
 	   density in the last Newton step of the chemical equilibrium of
 	   state, since chemLastChangeReset --             -------------- */
 
@@ -167,11 +184,29 @@ RHStore               *backgroundEnsureStore(RHState *rh);
 rh_status              backgroundNoStore(RHState *rh, const char *who);
 RH_NODISCARD rh_status readBackground(RHState *rh, int nspect, int mu, bool_t top_to_bottom);
 int                    backgroundRecords(RHState *rh, int nspect);
+int                    backgroundRecordsOf(const RHState *rh, flags f);
+
+/* --- The layout of the blocks of a headed store (Q-98): from the flags
+	   of the Nspect wavelengths (fl), fills recno (the table of the
+	   state, backgrrecno: 2 Nspect Nrays entries if the atmosphere is
+	   moving or polarized, Nspect otherwise) with the record number each
+	   entry starts at, as a sequential run numbers them (the blocks in
+	   the order of wavelength, ray and direction; an entry that is not
+	   written points to the next block of its wavelength), and gives the
+	   blocks in lay (free with backgroundLayoutFree). Used by the core
+	   to make the layout of a run and by the file store to rebuild it
+	   from the flags of a header -- ---------------------------- */
+
+RH_NODISCARD rh_status backgroundLayout(RHState *rh, const flags *fl, int *recno, RHBackgroundLayout *lay);
+void                   backgroundLayoutFree(RHBackgroundLayout *lay);
+RH_NODISCARD rh_status backgroundFlagsPrepass(RHState *rh, flags *out);
 RH_NODISCARD rh_status writeBackground(RHState *rh, int nspect, int mu, bool_t to_obs,
 									   double *chi_c, double *eta_c, double *sca_c,
 									   double *chip_c, int *Nwritten);
 
 RH_NODISCARD rh_status readKuruczLines(RHState *rh);
+RH_NODISCARD rh_status readKurucz(RHState *rh);
+RH_NODISCARD rh_status buildBackgroundLines(RHState *rh);
 int                    rlk_ascend(const void *v1, const void *v2);
 void                   rlk_locate(int N, RLK_Line *lines, double lambda, int *low);
 RH_NODISCARD rh_status rlk_prepare(RHState *rh);

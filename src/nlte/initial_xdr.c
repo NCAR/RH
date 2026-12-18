@@ -24,6 +24,7 @@
 
 	   --                                              -------------- */
 
+#include <errno.h>
 #include <fcntl.h>
 #include <math.h>
 #include <stdlib.h>
@@ -60,16 +61,16 @@ void threadSlots(RHState *rh)
 	/* --- The per-thread buffers of the active atoms and molecules
 		   for the thread count of this solve (Q-67) --  -------------- */
 
-	for (n = 0; n < rh->model.Nactiveatom; n++) {
-		atom = rh->model.activeatoms[n];
+	for (n = 0; n < rh->model->Nactiveatom; n++) {
+		atom = rh->model->activeatoms[n];
 		if (atomState(rh, atom)->Nrhth == rh->run.Nthreads) continue;
 		freeThreadBuffers(rh, atomState(rh, atom)->rhth, atomState(rh, atom)->Nrhth, atom->Nlevel);
 		free(atomState(rh, atom)->rhth);
 		atomState(rh, atom)->rhth  = (rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
 		atomState(rh, atom)->Nrhth = rh->run.Nthreads;
 	}
-	for (n = 0; n < rh->model.Nactivemol; n++) {
-		molecule = rh->model.activemols[n];
+	for (n = 0; n < rh->model->Nactivemol; n++) {
+		molecule = rh->model->activemols[n];
 		if (moleculeState(rh, molecule)->Nrhth == rh->run.Nthreads) continue;
 		freeThreadBuffers(rh, moleculeState(rh, molecule)->rhth, moleculeState(rh, molecule)->Nrhth, 0);
 		free(moleculeState(rh, molecule)->rhth);
@@ -88,16 +89,27 @@ static void freeSolveArrays(RHState *rh)
 		   starts from scratch: they are made new below either way -- */
 
 	releaseJ(rh);
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas);
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.v_los);
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.I);
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Stokes_Q);
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Stokes_U);
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Stokes_V);
+	freeMatrixClear(rh, (void ***) &rh->solver->radiation.Jgas);
+	freeMatrixClear(rh, (void ***) &rh->solver->radiation.v_los);
+	freeMatrixClear(rh, (void ***) &rh->solver->radiation.I);
+	freeMatrixClear(rh, (void ***) &rh->solver->radiation.Stokes_Q);
+	freeMatrixClear(rh, (void ***) &rh->solver->radiation.Stokes_U);
+	freeMatrixClear(rh, (void ***) &rh->solver->radiation.Stokes_V);
 	freeJgasLocks(rh);
+
+	/* --- The rate matrices of the active atoms and molecules (Q-103):
+		   made below for every solve, and not freed by the solvers when
+		   an earlier rhInit failed or was repeated -- ---------------- */
+
+	if (rh->solver->species.atoms != NULL) {
+		register int n;
+
+		for (n = 0; n < rh->model->Nactiveatom; n++) freeMatrixClear(rh, (void ***) &atomState(rh, rh->model->activeatoms[n])->Gamma);
+		for (n = 0; n < rh->model->Nactivemol; n++) freeMatrixClear(rh, (void ***) &moleculeState(rh, rh->model->activemols[n])->Gamma);
+	}
 }
 
-static rh_status freshSolve(RHState *rh)
+static rh_status freshSolve(RHState *rh, bool_t warm)
 {
 	register int kr, la, k, nact;
 
@@ -108,51 +120,79 @@ static rh_status freshSolve(RHState *rh)
 
 	/* --- A solve starts from scratch (Q-67): what an earlier solve on
 		   this instance left is set back to what a new process has.
-		   With rh->solver.warmStart (a client's choice) the state is
-		   kept; the buffers sized by the thread count and the
+		   With warm (rhInit(RH_INIT_WARM), Q-86) the state is kept:
+		   the counters, the background scattering's memory and the PRD
+		   ng history; the buffers sized by the thread count and the
 		   atmosphere and the configured Stokes mode are not state and
 		   are made again anyway --                      -------------- */
 
+	solverIterRelease(rh); /* the state of a solve that stopped (Q-111) */
 	RH_TRY(restoreStokesMode(rh));
 	freeOpacityPool(rh);
 	threadSlots(rh);
-	if (rh->solver.outer.warmStart) return RH_OK;
+	if (warm) {
+		/* --- Kept: J, J20 and the PRD rho (the starting point). Reset: the
+			   acceleration history of the solve before, which belongs to
+			   other populations: the PRD Ng history, and the background
+			   scattering's memory (every wavelength iterates again on the
+			   first sweep, no wavelength is on the linear fallback) -- */
+
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+			atom = rh->model->activeatoms[nact];
+			for (kr = 0; kr < atom->Nline; kr++) {
+				line = &atom->line[kr];
+				if (!line->PRD) continue;
+				ls = lineState(rh, line);
+				if (ls->Ng_prd != NULL) {
+					NgFree(rh, ls->Ng_prd);
+					ls->Ng_prd = NULL;
+				}
+			}
+		}
+		if (rh->solver->bgscatter.pending != NULL) {
+			memset(rh->solver->bgscatter.pending, 1, rh->model->spectrum.Nspect);
+			memset(rh->solver->bgscatter.kappa, 0, rh->model->spectrum.Nspect * sizeof(float));
+		}
+		if (rh->solver->bgscatter.linear != NULL) memset(rh->solver->bgscatter.linear, 0, rh->model->spectrum.Nspect);
+		rh->solver->bgscatter.Nlinear = 0;
+		return RH_OK;
+	}
 
 	/* --- Counters and notes of the run --          -------------- */
 
-	rh->solver.outer.Gcount = 0;
+	rh->solver->outer.Gcount = 0;
 	resetWork(rh);
-	rh->error.exitFlags                  = 0;
-	rh->solver.chemequil.chemLastChange  = 0.0;
-	rh->solver.redistribute.dampingNoted = FALSE;
+	rh->error.exitFlags                   = 0;
+	rh->solver->chemequil.chemLastChange  = 0.0;
+	rh->solver->redistribute.dampingNoted = FALSE;
 
 	/* --- The background scattering's memory per wavelength (made
 		   again by bgScatterSetup in initScatter) --    -------------- */
 
-	free(rh->solver.bgscatter.pending);
-	free(rh->solver.bgscatter.linear);
-	free(rh->solver.bgscatter.kappa);
-	rh->solver.bgscatter.pending = NULL;
-	rh->solver.bgscatter.linear  = NULL;
-	rh->solver.bgscatter.kappa   = NULL;
-	rh->solver.bgscatter.Nlinear = 0;
-	memset(&rh->solver.bgscatter.stats, 0, sizeof(rh->solver.bgscatter.stats));
+	free(rh->solver->bgscatter.pending);
+	free(rh->solver->bgscatter.linear);
+	free(rh->solver->bgscatter.kappa);
+	rh->solver->bgscatter.pending = NULL;
+	rh->solver->bgscatter.linear  = NULL;
+	rh->solver->bgscatter.kappa   = NULL;
+	rh->solver->bgscatter.Nlinear = 0;
+	memset(&rh->solver->bgscatter.stats, 0, sizeof(rh->solver->bgscatter.stats));
 
 	/* --- PRD: rho back to 1 (CRD), as Profile() starts it, and no Ng
 		   history; the weights stay with the atmosphere -- ------- */
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 		for (kr = 0; kr < atom->Nline; kr++) {
 			line = &atom->line[kr];
 			if (!line->PRD) continue;
 			ls = lineState(rh, line);
 			if (ls->rho_prd != NULL) {
-				Nlamu = (rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP)
-							? 2 * rh->model.rays.Nrays * line->Nlambda
+				Nlamu = (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
+							? 2 * rh->model->rays.Nrays * line->Nlambda
 							: line->Nlambda;
 				for (la = 0; la < Nlamu; la++)
-					for (k = 0; k < rh->atmos.Nspace; k++) ls->rho_prd[la][k] = 1.0;
+					for (k = 0; k < rh->atmos->Nspace; k++) ls->rho_prd[la][k] = 1.0;
 			}
 			if (ls->Ng_prd != NULL) {
 				NgFree(rh, ls->Ng_prd);
@@ -175,9 +215,9 @@ bool_t imuRestartFills(RHState *rh)
 		   from (that file stays untouched), and not in ray mode, which
 		   writes no Imu and reads the restart file in place -- ------- */
 
-	if (rh->model.input.startJ != OLD_J) return FALSE;
-	if (rh->model.input.imu_store == IMU_STORE_MEMORY) return TRUE;
-	return rh->solver.radiation.updateJ && strcmp(rh->model.input.ImuRestartFile, IMU_FILENAME) != 0;
+	if (rh->options->input.startJ != OLD_J) return FALSE;
+	if (rh->options->input.imu_store == IMU_STORE_MEMORY) return TRUE;
+	return rh->solver->radiation.updateJ && strcmp(rh->options->input.ImuRestartFile, IMU_FILENAME) != 0;
 }
 /* ------- end ---------------------------- imuRestartFills.c ------- */
 
@@ -190,18 +230,163 @@ long imuRowCount(RHState *rh)
 	long Nrows = 0;
 	int  nspect;
 
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-		if (containsPRDline(rh, &rh->model.spectrum.as[nspect])) Nrows += 2L * rh->model.rays.Nrays;
+	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
+		if (containsPRDline(rh, &rh->model->spectrum.as[nspect])) Nrows += 2L * rh->model->rays.Nrays;
 	return Nrows;
 }
 /* ------- end ---------------------------- imuRowCount.c ----------- */
 
 /* ------- begin -------------------------- initSolution.c ---------- */
 
+/* ------- begin -------------------------- warmCapture.c ----------- */
+
+static int prdRows(RHState *rh, const AtomicLine *line)
+{
+	return (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP) ? 2 * rh->model->rays.Nrays * line->Nlambda : line->Nlambda;
+}
+
+static rh_status captureOne(RHState *rh, double ***b, double **n, double **nstar, int Nlevel, int Nspace)
+{
+	register int i, k;
+
+	double bik;
+
+	freeMatrixClear(rh, (void ***) b);
+	RH_TRY(allocMatrixDouble(rh, Nlevel, Nspace, b));
+	for (i = 0; i < Nlevel; i++) {
+		for (k = 0; k < Nspace; k++) {
+			bik = (nstar[i][k] > 0.0) ? n[i][k] / nstar[i][k] : 1.0;
+			if (!isfinite(bik)) bik = 1.0;
+			(*b)[i][k] = bik;
+		}
+	}
+	return RH_OK;
+}
+
+void warmFreeAtom(RHState *rh, AtomState *ast, int Nline)
+{
+	register int kr;
+
+	if (ast->b_warm != NULL) freeMatrix(rh, (void **) ast->b_warm);
+	ast->b_warm = NULL;
+	if (ast->rho_warm != NULL) {
+		for (kr = 0; kr < Nline; kr++)
+			if (ast->rho_warm[kr] != NULL) freeMatrix(rh, (void **) ast->rho_warm[kr]);
+		free(ast->rho_warm);
+	}
+	ast->rho_warm = NULL;
+}
+
+void warmRelease(RHState *rh)
+{
+	register int n;
+
+	for (n = 0; n < rh->model->Natom; n++) warmFreeAtom(rh, atomState(rh, &rh->model->atoms[n]), rh->model->atoms[n].Nline);
+	for (n = 0; n < rh->model->Nmolecule; n++) {
+		MoleculeState *mst = moleculeState(rh, &rh->model->molecules[n]);
+
+		if (mst->b_warm != NULL) freeMatrix(rh, (void **) mst->b_warm);
+		mst->b_warm = NULL;
+	}
+	rh->solver->warm.captured = FALSE;
+	rh->solver->warm.Nspace   = 0;
+}
+
+rh_status warmCapture(RHState *rh)
+{
+	register int nact, kr;
+
+	int       Nspace = rh->atmos->Nspace;
+	rh_status status = RH_OK;
+
+	rh->solver->warm.captured = FALSE; /* complete or not at all (Q-103: a failure drops what was kept) */
+
+	/* --- The departure coefficients b = n/nstar of the last solve, of
+		   the ACTIVE atoms and molecules (a passive atom's n aliases nstar,
+		   or comes from a file), and the PRD rho of their lines: a new
+		   atmosphere starts its rho from 1 (Profile) -- ------------- */
+
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		const Atom *atom = rh->model->activeatoms[nact];
+		AtomState  *ast  = atomState(rh, atom);
+
+		RH_TRY_GOTO(status, failed, captureOne(rh, &ast->b_warm, ast->n, ast->nstar, atom->Nlevel, Nspace));
+		if (ast->rho_warm != NULL) {
+			for (kr = 0; kr < atom->Nline; kr++)
+				if (ast->rho_warm[kr] != NULL) freeMatrix(rh, (void **) ast->rho_warm[kr]);
+			free(ast->rho_warm);
+		}
+		ast->rho_warm = (double ***) callocOrAbort(atom->Nline > 0 ? atom->Nline : 1, sizeof(double **));
+		for (kr = 0; kr < atom->Nline; kr++) {
+			const AtomicLine *line = &atom->line[kr];
+			TransitionState  *ls   = lineState(rh, line);
+			int               rows = prdRows(rh, line);
+
+			if (!line->PRD || ls->rho_prd == NULL) continue;
+			RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, rows, Nspace, &ast->rho_warm[kr]));
+			memcpy(ast->rho_warm[kr][0], ls->rho_prd[0], (size_t) rows * (size_t) Nspace * sizeof(double));
+		}
+	}
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		const Molecule *mol = rh->model->activemols[nact];
+		MoleculeState  *mst = moleculeState(rh, mol);
+
+		RH_TRY_GOTO(status, failed, captureOne(rh, &mst->b_warm, mst->nv, mst->nvstar, mol->Nv, Nspace));
+	}
+	rh->solver->warm.captured = TRUE;
+	rh->solver->warm.Nspace   = Nspace;
+	return RH_OK;
+
+failed:
+	warmRelease(rh);
+	return status;
+}
+/* ------- end ---------------------------- warmCapture.c ----------- */
+
+/* --- The populations of a warm start (rhInit(RH_INIT_WARM)): the departure
+	   coefficients b of the last solve (kept by rhSetAtmos), times the LTE
+	   populations of the new atmosphere, normalised at each depth to the
+	   total of the new atmosphere (the sum of the LTE populations for a
+	   molecule, as its levels do not exhaust it) -- ------------------ */
+
+static void warmPops(double **n, double **nstar, double **b, const double *ntotal, int Nlevel, int Nspace)
+{
+	register int i, k;
+
+	double sum, sumstar;
+
+	for (k = 0; k < Nspace; k++) {
+		sum = sumstar = 0.0;
+		for (i = 0; i < Nlevel; i++) {
+			n[i][k] = b[i][k] * nstar[i][k];
+			sum += n[i][k];
+			sumstar += nstar[i][k];
+		}
+		if (sum > 0.0 && isfinite(sum)) {
+			sum = ((ntotal != NULL) ? ntotal[k] : sumstar) / sum;
+			for (i = 0; i < Nlevel; i++) n[i][k] *= sum;
+		} else {
+			for (i = 0; i < Nlevel; i++) n[i][k] = nstar[i][k];
+		}
+	}
+}
+
+static rh_status initSolutionMode(RHState *rh, bool_t warm);
+
 rh_status initSolution(RHState *rh)
 {
+	return initSolutionMode(rh, FALSE);
+}
+
+rh_status initSolutionWarm(RHState *rh)
+{
+	return initSolutionMode(rh, TRUE);
+}
+
+static rh_status initSolutionMode(RHState *rh, bool_t warm)
+{
 	const char   routineName[] = "initSolution";
-	register int k, i, ij, nspect, n, nact, mu;
+	register int k, i, ij, nspect, n, nact, mu, kr;
 
 	char             permission[3];
 	int              la, j, Nsr, Nplane, index;
@@ -215,8 +400,22 @@ rh_status initSolution(RHState *rh)
 
 	stageTimer(rh, 2, STAGE_START, NULL);
 
-	RH_TRY(freshSolve(rh));
-	freeSolveArrays(rh);
+	if (warm && rh->solver->radiation.J == NULL)
+		return Fail(rh, RH_E_STATE, routineName, "A warm start needs the mean intensity of an earlier solve: there is none");
+	RH_TRY(freshSolve(rh, warm));
+	if (warm) {
+		/* --- J is kept (the mean intensity of the last solve); the
+			   rest is made again for this atmosphere as below -- ----- */
+
+		double **J = rh->solver->radiation.J, **J20 = rh->solver->radiation.J20;
+
+		rh->solver->radiation.J = rh->solver->radiation.J20 = NULL;
+		freeSolveArrays(rh);
+		rh->solver->radiation.J   = J;
+		rh->solver->radiation.J20 = J20;
+	} else {
+		freeSolveArrays(rh);
+	}
 
 	/* --- Space for angle-averaged mean intensity, and for the
 		   anisotropy if we do background polarization. A restart
@@ -224,39 +423,42 @@ rh_status initSolution(RHState *rh)
 		   from the files of the earlier run (rhReadRestart, Q-77 b):
 		   adopted, not copied -- ------------------------------------- */
 
-	if (rh->model.input.startJ == OLD_J) {
-		if (rh->solver.radiation.J_restart == NULL || (rh->model.input.backgr_pol && rh->solver.radiation.J20_restart == NULL))
+	if (warm) {
+		if (rh->options->input.backgr_pol && rh->solver->radiation.J20 == NULL)
+			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J20));
+	} else if (rh->options->input.startJ == OLD_J && !rh->solver->restoring) { /* (a restore: the checkpoint has the state, J is made below) */
+		if (rh->solver->radiation.J_restart == NULL || (rh->options->input.backgr_pol && rh->solver->radiation.J20_restart == NULL))
 			return Fail(rh, RH_E_STATE, routineName,
 						"The mean intensity of an earlier run (STARTING_J = OLD_J) was not read: the program reads"
 						" it before initSolution (rhReadRestart)");
-		rh->solver.radiation.J         = rh->solver.radiation.J_restart;
-		rh->solver.radiation.J_restart = NULL;
-		if (rh->model.input.backgr_pol) {
-			rh->solver.radiation.J20         = rh->solver.radiation.J20_restart;
-			rh->solver.radiation.J20_restart = NULL;
+		rh->solver->radiation.J         = rh->solver->radiation.J_restart;
+		rh->solver->radiation.J_restart = NULL;
+		if (rh->options->input.backgr_pol) {
+			rh->solver->radiation.J20         = rh->solver->radiation.J20_restart;
+			rh->solver->radiation.J20_restart = NULL;
 		}
 	} else {
-		rh->solver.radiation.J_lent = FALSE; /* a J of its own */
-		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J));
-		if (rh->model.input.backgr_pol)
-			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.J20));
+		rh->solver->radiation.J_lent = FALSE; /* a J of its own */
+		RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J));
+		if (rh->options->input.backgr_pol)
+			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.J20));
 	}
 
 	/* --- For the PRD angle approximation we need to store J in
 		   the gas frame --                              -------------- */
 
-	if (rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX &&
-		rh->model.NPRDactive > 0) {
+	if (rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX &&
+		rh->model->NPRDactive > 0) {
 
-		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->atmos.Nspace, &rh->solver.radiation.Jgas));
+		RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->atmos->Nspace, &rh->solver->radiation.Jgas));
 		RH_TRY(initJgasLocks(rh));
-		RH_TRY(allocMatrixDouble(rh, rh->model.rays.Nrays, rh->atmos.Nspace, &rh->solver.radiation.v_los));
+		RH_TRY(allocMatrixDouble(rh, rh->model->rays.Nrays, rh->atmos->Nspace, &rh->solver->radiation.v_los));
 
 		/* --- Calculate line of sight velocity --         -------------- */
 
-		for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
-				rh->solver.radiation.v_los[mu][k] = rh->ops->vproject(rh, k, mu); // / vbroad[k];
+		for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
+				rh->solver->radiation.v_los[mu][k] = rh->ops->vproject(rh, k, mu); // / vbroad[k];
 			}
 		}
 
@@ -268,49 +470,49 @@ rh_status initSolution(RHState *rh)
 
 	/* --- Allocate space for the emergent intensity --  -------------- */
 
-	switch (rh->model.topology) {
+	switch (rh->model->topology) {
 	case ONE_D_PLANE:
-		RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->solver.radiation.I));
-		if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
-			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->solver.radiation.Stokes_Q));
-			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->solver.radiation.Stokes_U));
-			RH_TRY(allocMatrixDouble(rh, rh->model.spectrum.Nspect, rh->model.rays.Nrays, &rh->solver.radiation.Stokes_V));
+		RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->model->rays.Nrays, &rh->solver->radiation.I));
+		if (rh->atmos->Stokes || rh->options->input.backgr_pol) {
+			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->model->rays.Nrays, &rh->solver->radiation.Stokes_Q));
+			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->model->rays.Nrays, &rh->solver->radiation.Stokes_U));
+			RH_TRY(allocMatrixDouble(rh, rh->model->spectrum.Nspect, rh->model->rays.Nrays, &rh->solver->radiation.Stokes_V));
 		}
 		break;
 	case TWO_D_PLANE:
-		Nsr = rh->model.spectrum.Nspect * rh->model.rays.Nrays;
-		RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->solver.radiation.I));
-		if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
-			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->solver.radiation.Stokes_Q));
-			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->solver.radiation.Stokes_U));
-			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos.N[0], &rh->solver.radiation.Stokes_V));
+		Nsr = rh->model->spectrum.Nspect * rh->model->rays.Nrays;
+		RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos->N[0], &rh->solver->radiation.I));
+		if (rh->atmos->Stokes || rh->options->input.backgr_pol) {
+			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos->N[0], &rh->solver->radiation.Stokes_Q));
+			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos->N[0], &rh->solver->radiation.Stokes_U));
+			RH_TRY(allocMatrixDouble(rh, Nsr, rh->atmos->N[0], &rh->solver->radiation.Stokes_V));
 		}
 		break;
 	case THREE_D_PLANE:
-		Nsr    = rh->model.spectrum.Nspect * rh->model.rays.Nrays;
-		Nplane = rh->atmos.N[0] * rh->atmos.N[1];
-		RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver.radiation.I));
-		if (rh->atmos.Stokes || rh->model.input.backgr_pol) {
-			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver.radiation.Stokes_Q));
-			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver.radiation.Stokes_U));
-			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver.radiation.Stokes_V));
+		Nsr    = rh->model->spectrum.Nspect * rh->model->rays.Nrays;
+		Nplane = rh->atmos->N[0] * rh->atmos->N[1];
+		RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver->radiation.I));
+		if (rh->atmos->Stokes || rh->options->input.backgr_pol) {
+			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver->radiation.Stokes_Q));
+			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver->radiation.Stokes_U));
+			RH_TRY(allocMatrixDouble(rh, Nsr, Nplane, &rh->solver->radiation.Stokes_V));
 		}
 		break;
 	default:
-		RH_ASSERT(rh, FALSE, routineName, "Unknown topology (%d)", rh->model.topology);
+		RH_ASSERT(rh, FALSE, routineName, "Unknown topology (%d)", rh->model->topology);
 	}
 	/* --- Look for Jgas and read, otherwise use spectrum.J --- ------- */
 
-	if (rh->model.NPRDactive > 0 &&
-		rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX) {
+	if (rh->model->NPRDactive > 0 &&
+		rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX) {
 
-		if (rh->solver.radiation.Jgas_restart != NULL) {
+		if (rh->solver->radiation.Jgas_restart != NULL) {
 
 			/* --- The program read Jgas.dat (jgasReadRestart, Q-76 d) -- */
 
-			memcpy(&(rh->solver.radiation.Jgas[0][0]), &(rh->solver.radiation.Jgas_restart[0][0]),
-				   (size_t) rh->model.spectrum.Nspect * rh->atmos.Nspace * sizeof(double));
-			freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
+			memcpy(&(rh->solver->radiation.Jgas[0][0]), &(rh->solver->radiation.Jgas_restart[0][0]),
+				   (size_t) rh->model->spectrum.Nspect * rh->atmos->Nspace * sizeof(double));
+			freeMatrixClear(rh, (void ***) &rh->solver->radiation.Jgas_restart);
 			Message(rh, "Read spectrum.Jgas from file.");
 		} else {
 
@@ -319,9 +521,9 @@ rh_status initSolution(RHState *rh)
 			if (rh->commandline.restartJgas)
 				Warning(rh, routineName, "Jgas.dat does not exist,setting spectrum.Jgas spectrum.J.");
 
-			for (k = 0; k < rh->atmos.Nspace; k++) {
-				for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
-					rh->solver.radiation.Jgas[nspect][k] = rh->solver.radiation.J[nspect][k];
+			for (k = 0; k < rh->atmos->Nspace; k++) {
+				for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
+					rh->solver->radiation.Jgas[nspect][k] = rh->solver->radiation.J[nspect][k];
 				}
 			}
 		}
@@ -330,8 +532,8 @@ rh_status initSolution(RHState *rh)
 	/* --- Need storage for angle-dependent specific intensities for
 		   angle-dependent PRD --                        -------------- */
 
-	if (rh->model.NPRDactive > 0 &&
-		rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP) {
+	if (rh->model->NPRDactive > 0 &&
+		rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP) {
 
 		RHImuStore *ist;
 		const char *imuFile;
@@ -344,31 +546,31 @@ rh_status initSolution(RHState *rh)
 			   the program's: it made the store and filled it from the
 			   file of the earlier run (rhReadRestart, Q-77 b) -- ------ */
 
-		if (rh->solver.radiation.imu_store == NULL) {
-			if (rh->model.input.imu_store == IMU_STORE_MEMORY)
-				rh->solver.radiation.imu_store = memoryImuStoreCreate();
-			else if (rh->solver.factories.imu != NULL)
-				rh->solver.radiation.imu_store = rh->solver.factories.imu();
+		if (rh->solver->radiation.imu_store == NULL) {
+			if (rh->options->input.imu_store == IMU_STORE_MEMORY)
+				rh->solver->radiation.imu_store = memoryImuStoreCreate();
+			else if (rh->solver->factories.imu != NULL)
+				rh->solver->radiation.imu_store = rh->solver->factories.imu();
 			else {
 				status = Fail(rh, RH_E_STATE, routineName,
 							  "The Imu has no file store: the program makes it (rhAttachStores)");
 				goto failed;
 			}
 		}
-		ist   = rh->solver.radiation.imu_store;
+		ist   = rh->solver->radiation.imu_store;
 		Nrows = imuRowCount(rh);
 		if (imuRestartFills(rh)) {
-			if (!rh->solver.radiation.imu_restored) {
+			if (!rh->solver->radiation.imu_restored) {
 				status = Fail(rh, RH_E_STATE, routineName,
 							  "The Imu of an earlier run (STARTING_J = OLD_J) was not read into the store: the program"
 							  " fills it before initSolution (rhReadRestart)");
 				goto failed;
 			}
-			rh->solver.radiation.imu_restored = FALSE;
+			rh->solver->radiation.imu_restored = FALSE;
 		} else {
 			ist->ops->reset(ist);
-			if (rh->model.input.startJ == OLD_J) {
-				if (rh->solver.radiation.updateJ) {
+			if (rh->options->input.startJ == OLD_J) {
+				if (rh->solver->radiation.updateJ) {
 					strcpy(permission, "r+");
 					mode = IMU_OPEN_UPDATE;
 				} else {
@@ -382,16 +584,21 @@ rh_status initSolution(RHState *rh)
 			/* --- The rows: 2 Nrays per PRD wavelength. A restart opens the
 				   file of the earlier run (restart.imu_file), a new run its own -- */
 
-			imuFile = (mode == IMU_OPEN_NEW) ? IMU_FILENAME : rh->model.input.ImuRestartFile;
+			imuFile = (mode == IMU_OPEN_NEW) ? IMU_FILENAME : rh->options->input.ImuRestartFile;
 			if (imuFile[0] == '\0') {
 				status = Fail(rh, RH_E_STATE, routineName,
 							  "The Imu of an earlier run (STARTING_J = OLD_J) has no file name: the front end sets it"
 							  " (restart.imu_file)");
 				goto failed;
 			}
-			if (!ist->ops->open(rh, ist, imuFile, mode, Nrows, rh->atmos.Nspace)) {
-				status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
-							  (rh->solver.radiation.updateJ) ? "update" : "input", imuFile, permission);
+			errno = 0;
+			if (!ist->ops->open(rh, ist, imuFile, mode, Nrows, rh->atmos->Nspace)) {
+				if (errno == ENOMEM) /* the memory store: no room for the rows (Q-103) */
+					status = Fail(rh, RH_E_NOMEM, routineName, "Imu rows in memory: %zu bytes (%ld rows of %d depth points)",
+								  (size_t) Nrows * rh->atmos->Nspace * sizeof(double), Nrows, rh->atmos->Nspace);
+				else
+					status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
+								  (rh->solver->radiation.updateJ) ? "update" : "input", imuFile, permission);
 				goto failed;
 			}
 		}
@@ -399,41 +606,52 @@ rh_status initSolution(RHState *rh)
 			   of intensity Imu in file spectrum.fd_Imu at wavelength
 			   corresponding to nspect. --                 -------------- */
 
-		free(rh->solver.radiation.PRDindex); /* an earlier solve's (Q-68) */
-		rh->solver.radiation.PRDindex = (int *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(int));
-		index                         = 0;
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
-			if (containsPRDline(rh, &rh->model.spectrum.as[nspect])) {
-				rh->solver.radiation.PRDindex[nspect] = index;
+		free(rh->solver->radiation.PRDindex); /* an earlier solve's (Q-68) */
+		rh->solver->radiation.PRDindex = (int *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(int));
+		index                          = 0;
+		for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
+			if (containsPRDline(rh, &rh->model->spectrum.as[nspect])) {
+				rh->solver->radiation.PRDindex[nspect] = index;
 				index++;
 			}
 		}
 	}
-	if (rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX && rh->model.NPRDactive > 0) {
+	if (rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX && rh->model->NPRDactive > 0) {
 
 		/* --- Which wavelengths the PRD sub-iterations re-solve, and the
 			   rows of Jgas_fixed (N-27) --                  -------------- */
 
-		char *isPRD = (char *) mallocOrAbort(rh->model.spectrum.Nspect);
+		char *isPRD = (char *) mallocOrAbort(rh->model->spectrum.Nspect);
 
-		for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++)
-			isPRD[nspect] = containsPRDline(rh, &rh->model.spectrum.as[nspect]);
+		for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
+			isPRD[nspect] = containsPRDline(rh, &rh->model->spectrum.as[nspect]);
 		status = initJgasRows(rh, isPRD);
 		free(isPRD);
 		if (status != RH_OK) goto failed;
 	}
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++) {
-		atom = rh->model.activeatoms[nact];
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		atom = rh->model->activeatoms[nact];
 
-		/* --- Allocate memory for the rate equation matrix -- ---------- */
+		if (warm) {
+			warmPops(atomState(rh, atom)->n, atomState(rh, atom)->nstar, atomState(rh, atom)->b_warm,
+					 atomState(rh, atom)->ntotal, atom->Nlevel, rh->atmos->Nspace);
+			for (kr = 0; kr < atom->Nline; kr++) {
+				/* --- the PRD rho of the last solve, where this atmosphere has the lines' arrays -- */
 
-		RH_TRY_GOTO(status, failed,
-					allocMatrixDouble(rh, SQ(atom->Nlevel), rh->atmos.Nspace, &atomState(rh, atom)->Gamma));
-
-		switch (atom->initial_solution) {
+				if (atomState(rh, atom)->rho_warm == NULL || atomState(rh, atom)->rho_warm[kr] == NULL) continue;
+				if (lineState(rh, &atom->line[kr])->rho_prd == NULL) continue;
+				memcpy(lineState(rh, &atom->line[kr])->rho_prd[0], atomState(rh, atom)->rho_warm[kr][0],
+					   (size_t) ((rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP) ? 2 * rh->model->rays.Nrays * atom->line[kr].Nlambda
+																					 : atom->line[kr].Nlambda) *
+						   (size_t) rh->atmos->Nspace * sizeof(double));
+			}
+			atomState(rh, atom)->popsInit = TRUE;
+			continue;
+		}
+		switch (atomState(rh, atom)->restartPops ? OLD_POPULATIONS : atom->initial_solution) {
 		case LTE_POPULATIONS:
 			for (i = 0; i < atom->Nlevel; i++) {
-				for (k = 0; k < rh->atmos.Nspace; k++)
+				for (k = 0; k < rh->atmos->Nspace; k++)
 					atomState(rh, atom)->n[i][k] = atomState(rh, atom)->nstar[i][k];
 			}
 			break;
@@ -443,12 +661,17 @@ rh_status initSolution(RHState *rh)
 			twoc   = 2.0 * CLIGHT / CUBE(NM_TO_M);
 			fourPI = 4.0 * PI;
 
+			/* --- The rate matrix lives here only: the solvers make their own
+				   for the length of a solve (Iterate, Q-111) -- ----------- */
+
+			RH_TRY_GOTO(status, failed,
+						allocMatrixDouble(rh, SQ(atom->Nlevel), rh->atmos->Nspace, &atomState(rh, atom)->Gamma));
 			initGammaAtom(rh, atom, 1);
 
 			/* --- Then add radiative contributions of active transitions --  */
 
-			for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
-				as = rh->model.spectrum.as + nspect;
+			for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
+				as = rh->model->spectrum.as + nspect;
 
 				for (n = 0; n < as->Nactiveatomrt[nact]; n++) {
 					switch (as->art[nact][n].type) {
@@ -460,7 +683,7 @@ rh_status initSolution(RHState *rh)
 						ij   = i * atom->Nlevel + j;
 
 						if (la == 0) {
-							for (k = 0; k < rh->atmos.Nspace; k++)
+							for (k = 0; k < rh->atmos->Nspace; k++)
 								atomState(rh, atom)->Gamma[ij][k] += line->Aji;
 						}
 						break;
@@ -475,9 +698,9 @@ rh_status initSolution(RHState *rh)
 						wla = fourPI * getwlambda_cont(continuum, la) /
 							  continuum->lambda[la];
 						twohnu3_c2 = twoc / CUBE(continuum->lambda[la]);
-						for (k = 0; k < rh->atmos.Nspace; k++) {
+						for (k = 0; k < rh->atmos->Nspace; k++) {
 							gijk = atomState(rh, atom)->nstar[i][k] / atomState(rh, atom)->nstar[j][k] *
-								   exp(-hc_k / (continuum->lambda[la] * rh->atmos.T[k]));
+								   exp(-hc_k / (continuum->lambda[la] * rh->atmos->T[k]));
 							atomState(rh, atom)->Gamma[ij][k] += gijk * twohnu3_c2 *
 																 continuum->alpha[la] * wla;
 						}
@@ -490,11 +713,14 @@ rh_status initSolution(RHState *rh)
 			/* --- Solve statistical equilibrium equations --  ------------ */
 
 			RH_TRY_GOTO(status, failed,
-						statEquil(rh, atom, (rh->model.input.isum == -1) ? 0 : rh->model.input.isum));
+						statEquil(rh, atom, (rh->options->input.isum == -1) ? 0 : rh->options->input.isum));
+			freeMatrixClear(rh, (void ***) &atomState(rh, atom)->Gamma);
 			break;
 
 		case OLD_POPULATIONS:
-			RH_TRY_GOTO(status, failed, restorePopulations(rh, atom));
+			if (!rh->solver->restoring) { /* (a restore: from the checkpoint) */
+				RH_TRY_GOTO(status, failed, restorePopulations(rh, atom));
+			}
 			break;
 
 		default:;
@@ -508,34 +734,37 @@ rh_status initSolution(RHState *rh)
 	}
 	/* --- Now the molecules that are active --          -------------- */
 
-	for (nact = 0; nact < rh->model.Nactivemol; nact++) {
-		molecule = rh->model.activemols[nact];
+	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
+		molecule = rh->model->activemols[nact];
 
 		/* --- Calculate the LTE vibration level populations here. They
 			   cannot be calculated yet in readMolecule since chemical
 			   equilibrium has to be established first --  -------------- */
 
 		for (i = 0; i < molecule->Nv; i++) {
-			for (k = 0; k < rh->atmos.Nspace; k++)
+			for (k = 0; k < rh->atmos->Nspace; k++)
 				moleculeState(rh, molecule)->nvstar[i][k] = moleculeState(rh, molecule)->n[k] *
 															moleculeState(rh, molecule)->pfv[i][k] / moleculeState(rh, molecule)->pf[k];
 		}
-		/* --- Allocate memory for the rate equation matrix -- ---------- */
-
-		RH_TRY_GOTO(status, failed,
-					allocMatrixDouble(rh, SQ(molecule->Nv), rh->atmos.Nspace, &moleculeState(rh, molecule)->Gamma));
-
-		switch (molecule->initial_solution) {
+		if (warm) {
+			warmPops(moleculeState(rh, molecule)->nv, moleculeState(rh, molecule)->nvstar, moleculeState(rh, molecule)->b_warm,
+					 NULL, molecule->Nv, rh->atmos->Nspace);
+			COcollisions(rh, molecule);
+			continue;
+		}
+		switch (moleculeState(rh, molecule)->restartPops ? OLD_POPULATIONS : molecule->initial_solution) {
 
 		case LTE_POPULATIONS:
 			for (i = 0; i < molecule->Nv; i++) {
-				for (k = 0; k < rh->atmos.Nspace; k++)
+				for (k = 0; k < rh->atmos->Nspace; k++)
 					moleculeState(rh, molecule)->nv[i][k] = moleculeState(rh, molecule)->nvstar[i][k];
 			}
 			break;
 
 		case OLD_POPULATIONS:
-			RH_TRY_GOTO(status, failed, restoreMolPops(rh, molecule));
+			if (!rh->solver->restoring) {
+				RH_TRY_GOTO(status, failed, restoreMolPops(rh, molecule));
+			}
 			break;
 
 		default:;
@@ -554,10 +783,10 @@ failed:
 	/* --- The files opened here are closed; the arrays made here
 		   belong to the run (phase 4) --                -------------- */
 
-	freeMatrixClear(rh, (void ***) &rh->solver.radiation.Jgas_restart);
+	freeMatrixClear(rh, (void ***) &rh->solver->radiation.Jgas_restart);
 	releaseJRestart(rh);
-	rh->solver.radiation.imu_restored = FALSE;
-	if (rh->solver.radiation.imu_store != NULL) rh->solver.radiation.imu_store->ops->reset(rh->solver.radiation.imu_store);
+	rh->solver->radiation.imu_restored = FALSE;
+	if (rh->solver->radiation.imu_store != NULL) rh->solver->radiation.imu_store->ops->reset(rh->solver->radiation.imu_store);
 	return status;
 }
 /* ------- end ---------------------------- initSolution.c ---------- */

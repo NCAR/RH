@@ -21,7 +21,7 @@ rh_status rhSelectGeometry(RHState *rh, const GeometryProgram **program)
 
 	const GeometryProgram *gp = NULL;
 
-	switch (rh->model.topology) {
+	switch (rh->model->topology) {
 	case ONE_D_PLANE:
 		gp = &geometryProgram1D;
 		break;
@@ -34,11 +34,12 @@ rh_status rhSelectGeometry(RHState *rh, const GeometryProgram **program)
 	default:
 		break;
 	}
-	rh->ops = (gp) ? gp->ops : NULL;
+	rh->ops           = (gp) ? gp->ops : NULL;
+	rh->solver->gprog = gp;
 	if (program) *program = gp;
 	if (gp == NULL) {
 		return Fail(rh, RH_E_INPUT, routineName,
-					"No geometry for topology %d", (int) rh->model.topology);
+					"No geometry for topology %d", (int) rh->model->topology);
 	}
 	return RH_OK;
 }

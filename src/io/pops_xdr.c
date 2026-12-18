@@ -39,15 +39,15 @@ static rh_status restoreFromPops(RHState *rh, const char *routineName, const cha
 		return Fail(rh, RH_E_STATE, routineName, "The populations file %s of %s %s was not read: the program reads"
 												 " it before the model is built (rhReadPopsRestart)",
 					file, kind, ID);
-	if (strcmp(restart->atmosID, rh->atmos.ID) != 0)
+	if (strcmp(restart->atmosID, rh->atmos->ID) != 0)
 		return Fail(rh, RH_E_DATA, "xdr_populations", "Populations were computed with atmosphere \"%s\",\n"
 													  " not with the current one, \"%s\"",
-					restart->atmosID, rh->atmos.ID);
-	if (restart->Nlevel != Nlevel || restart->Nspace != rh->atmos.Nspace)
+					restart->atmosID, rh->atmos->ID);
+	if (restart->Nlevel != Nlevel || restart->Nspace != rh->atmos->Nspace)
 		return Fail(rh, RH_E_DATA, "xdr_populations", "Populations have %d levels at %d depths, the model and\n"
 													  " atmosphere %d levels at %d depths",
-					restart->Nlevel, restart->Nspace, Nlevel, rh->atmos.Nspace);
-	memcpy(n, restart->n, (size_t) Nlevel * rh->atmos.Nspace * sizeof(double));
+					restart->Nlevel, restart->Nspace, Nlevel, rh->atmos->Nspace);
+	memcpy(n, restart->n, (size_t) Nlevel * rh->atmos->Nspace * sizeof(double));
 	return RH_OK;
 }
 
@@ -69,7 +69,7 @@ rh_status restorePopulations(RHState *rh, Atom *atom)
 		   electron density, SetLTEQuantities: nstar of the file was
 		   never read, B-60) --                           -------------- */
 
-	return restoreFromPops(rh, "restorePopulations", "atom", atom->ID, atom->popsinFile, atom->pops_restart,
+	return restoreFromPops(rh, "restorePopulations", "atom", atom->ID, atom->popsinFile, atomState(rh, atom)->pops_restart,
 						   atom->Nlevel, atomState(rh, atom)->n[0]);
 }
 /* ------- end ---------------------------- restorePopulations.c ---- */
@@ -81,7 +81,7 @@ rh_status restoreMolPops(RHState *rh, struct Molecule *molecule)
 	/* --- Molecular (vibration) populations of an earlier run: the
 		   true populations only, as for atoms -- ---------------------- */
 
-	return restoreFromPops(rh, "restoreMolPops", "molecule", molecule->ID, molecule->popsFile, molecule->pops_restart,
+	return restoreFromPops(rh, "restoreMolPops", "molecule", molecule->ID, molecule->popsinFile, moleculeState(rh, molecule)->pops_restart,
 						   molecule->Nv, moleculeState(rh, molecule)->nv[0]);
 }
 /* ------- end ---------------------------- restoreMolPops.c -------- */

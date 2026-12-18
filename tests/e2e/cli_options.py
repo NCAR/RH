@@ -7,10 +7,10 @@ rh in plane_1d (also in gcheck and ray mode), run in a directory with the
 0), --version and -V (exit 0), the usage errors (unknown option, missing
 argument, a second input file: getopt's message and
 "Try '... --help'" on stderr, exit 64), a log file that cannot be opened and
-a keyword file that does not exist (TERMINATING_ERROR, exit 70; B-88: no
+an input file that does not exist (TERMINATING_ERROR, exit 70; B-88: no
 crash before the log file is open), the old single-hyphen form -input (the
-keyword file "nput", exit 70), --show-keywords and -s (the keyword table,
-exit 0), and the gcheck options (--help lists them; --lag 0 exits 70 with
+file "nput", exit 70), --show-keywords, -s, --convert, --to-state and --force (options of
+rh-convert since Q-120 and Q-123: a usage error, exit 64), and the gcheck options (--help lists them; --lag 0 exits 70 with
 its message; --steps without its argument exits 64; a gcheck option outside
 gcheck mode exits 64). Also: the help lists the exit statuses and says that
 ray mode returns 0, 64 or 70; the version is "rh (RH) <version>" with "(git ...)" in a git
@@ -26,18 +26,17 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import cli
+from rhtest import cli, tomlcases
 from rhtest.check import Checker
 from rhtest.cli import parse
-from rhtest.run import EXIT_FATAL, EXIT_USAGE, prepare
+from rhtest.run import EXIT_FATAL, EXIT_USAGE
 from rhtest.workdir import WorkDir
 
 a = parse(required=("rhf1d", "gcheck1d", "solveray1d"), verbose=True)  # rh with a geometry and a mode
 work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 
-d = prepare(work, "cli", "rhf1d", [("KURUCZ_DATA", "none"), ("PRINT_CPU", "FALSE")],
-            [("../../Atoms/H_6.atom", "PASSIVE", "LTE_POPULATIONS")])
+d = tomlcases.setup(work, "cli", "1d", "toml")   # run.toml, the default input of rh (Q-123)
 
 
 def run(program, *args):
@@ -57,7 +56,7 @@ def check(what, got, want_status, out=(), err=(), out_empty=False, err_empty=Fal
 
 for opt in ("--help", "-h"):
     check(f"rh {opt}: usage on stdout, exit 0", run(a.rhf1d, opt), 0,
-          out=("Usage:", "--input=FILE", "--show-keywords", "--show-config", "--convert", ".toml", "Exit status",
+          out=("Usage:", "--input=FILE", "--show-config", "run.toml", "rh-convert", "Exit status",
                "1 to 63 completed with problems"), err_empty=True)
 r = run(a.solveray1d, "--help")
 check("rh --mode=ray --help: exit 0, the status of ray mode", r, 0,
@@ -95,9 +94,10 @@ check("rh --input=missing.input: TERMINATING_ERROR, exit 70",
       err=("TERMINATING_ERROR", "missing.input"))
 check("rh -input: the keyword file 'nput', exit 70", run(a.rhf1d, "-input"), EXIT_FATAL,
       err=("TERMINATING_ERROR", "nput"))
-for opt in ("--show-keywords", "-s"):
-    check(f"rh {opt}: the keyword table, exit 0", run(a.rhf1d, opt), 0,
-          err=("ATMOS_FILE", "KEYWORD"))
+for opt in ("--show-keywords", "-s", "--convert", "--to-state", "--to-state=x.h5", "--force"):
+    # (moved to rh-convert, Q-120, Q-123: tests/e2e/convert_program.py prints the table)
+    check(f"rh {opt}: no longer an option of rh, usage error 64", run(a.rhf1d, opt), EXIT_USAGE,
+          err=("Try '",))
 check("gcheck --help lists the gcheck options", run(a.gcheck1d, "--help"), 0,
       out=("--steps=N", "--lag=N", "--perturb=NAME"), err_empty=True)
 check("gcheck --lag 0: its message, exit 70", run(a.gcheck1d, "--lag", "0"), EXIT_FATAL,

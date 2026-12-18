@@ -46,8 +46,8 @@ enum { MET_ANDERSON = 1,
 	   kept in m/s, the file's km/s is the value string; KF_SPECIAL:
 	   the reader and --show-config treat the key in code, it has no
 	   legacy keyword of its own (or more than one); KF_ABSENT_EMPTY:
-	   the empty value is the key that is not there (output.j_file,
-	   Q-78 c) -- ------------------------------------------------ */
+	   the empty value is the key that is not there (none of the keys now;
+	   was output.j_file, Q-78 c) -- ------------------------------------------------ */
 
 enum { KF_ABSENT_NONE  = 1,
 	   KF_KMS          = 2,

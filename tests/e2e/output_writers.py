@@ -9,8 +9,8 @@ are written by a writer the program attaches (rhAttachAnalysisWriter).
 
  - a library client that attaches no writer and calls none (the driver
    twosolves with RH_TWO_SOLVES_WRITERS=none and the memory stores) leaves
-   nothing in the run directory but its inputs: not metals.out,
-   molecules.out, spectrum.out, J.dat, nor any of the files of the end of
+   nothing in the run directory but its inputs: not result.h5,
+   state.h5, nor any of the files of the end of
    the run, nor time.out or stats.toml (Q-79: the statistics are kept in
    memory and the program writes them);
  - the same run with the writers writes them (the positive control);
@@ -18,19 +18,21 @@ are written by a writer the program attaches (rhAttachAnalysisWriter).
    its errors as routine writeSpectrum, as before: a run whose J.dat is a
    directory stops with status 70 and "TERMINATING_ERROR in routine
    writeSpectrum", "Unable to open output file J.dat".
+   (Dropped in Q-122 with the XDR writers' keyword runs.)
 
-Q-78 c: outputs on request, in [output] dir (the TOML twin of the 1-D case, run by rh):
- - dir = "out": every output file lands in out/ with the bytes of the run without a
+Q-78 c: outputs on request, in [output] dir (the TOML twin of the 1-D case, run by rh; a TOML run
+writes the HDF5 files and no XDR file, Q-100):
+ - dir = "out": every output file lands in out/ with the values of the run without a
    directory, inputs are read from the working directory, and the store scratch files
-   (background.dat, brs.out of the file store, PRD_*.dat) stay where they were;
+   (background.dat, PRD_*.dat) go to dir as well (storage.dir, which defaults to it, Q-98);
  - a dir that does not exist, is a file or cannot be written stops the run before anything
    is read or computed (status 70) with a text that names it (output.dir "nodir" does not
    exist / is not a directory / is not writable), and makes no directory;
- - output.j_file absent: no J.dat (and the run does not need it);
- - metals, molecules and brs on and off: metals.out, molecules.out and the copy of the index
-   brs.out in dir only when asked, the file store's own brs.out regardless; with the memory
-   store brs = true writes the index the file store writes, byte for byte;
- - ray mode (restart.j_file, no output.j_file) runs and writes its spectrum in dir.
+ - output.j off: no /radiation/J in state.h5 (and the run does not need it);
+ - metals and background on and off: the copy of the index brs.out in dir only when asked (the headed
+   file store has none of its own); with the memory store background = true writes the index the file
+   store writes, byte for byte;
+ - ray mode (restart.state_file, no output.j) runs and writes its rays.h5.
 
 Python 3 standard library only. Exit status 0 = pass.
 """
@@ -39,7 +41,7 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rhtest import tomlcases
+from rhtest import h5cmp, tomlcases
 from rhtest.check import Checker
 from rhtest import run
 from rhtest.cli import parse
@@ -66,8 +68,8 @@ def produced(d):
 
 
 def twosolves(name):
-    d = tomlcases.setup(work, name, "1d_nofield", "legacy")
-    r = run.execute(a.twosolves, d, [])
+    d = tomlcases.setup(work, name, "1d_nofield", "toml")
+    r = run.execute(a.twosolves, d, ["-i", "run.toml"])
     ck.check(r.ran, f"{name}: twosolves ran", f"(status {r.returncode})\n{r.stdout[-600:]}")
     return d
 
@@ -81,20 +83,12 @@ ck.check(not left, "a client with no writer attached leaves no output file",
 os.environ["RH_TWO_SOLVES_WRITERS"] = "all"
 d = twosolves("writers")
 there = produced(d)
-want = {"metals.out", "molecules.out", "spectrum.out", "J.dat", "atmos.out", "input.out", "flux.out",
-        "geometry.out", "atom.CA.out", "pops.CA.out", "opacity.out", "asrs.out"}
+want = {"result.h5", "state.h5", "diagnostics.h5"}
 ck.check(want <= there, "the same run with the writers attached writes them",
          "missing: " + ", ".join(sorted(want - there)))
 
-# --- writeJ keeps the routine name of its messages (a J.dat that cannot be opened)
-d = tomlcases.setup(work, "j_is_dir", "1d_nofield", "legacy")
-os.mkdir(os.path.join(d, "J.dat"))
-r = run.execute(a.rhf1d, d, [])
-text = " ".join(r.stdout.split())
-ck.check(r.returncode == run.EXIT_FATAL and "TERMINATING_ERROR in routine writeSpectrum" in text
-         and "Unable to open output file J.dat" in text,
-         "a J.dat that cannot be opened stops the run in routine writeSpectrum (status 70)",
-         f"(status {r.returncode})\n{r.stdout[-600:]}")
+# (dropped in Q-122: "a J.dat that is a directory stops the run in routine writeSpectrum", a check of the XDR writer
+# of keyword runs; the HDF5 writers' failures are covered by hdf5_writers.py and the Q-99 tests)
 
 # --- Q-78 c: [output] dir and the files on request (TOML twin of the 1-D case)
 def rep(old, new):
@@ -115,9 +109,7 @@ def listing(d):
     return {f for f in os.listdir(d) if os.path.isfile(os.path.join(d, f))}
 
 
-OUTPUTS = {"spectrum.out", "J.dat", "atmos.out", "input.out", "flux.out", "geometry.out", "atom.CA.out",
-           "pops.CA.out", "radrate.CA.out", "collrate.CA.out", "damping.CA.out", "opacity.out", "asrs.out",
-           "metals.out", "molecules.out", "brs.out"}
+OUTPUTS = {"result.h5", "state.h5", "diagnostics.h5", "brs.out"}
 SCRATCH = {"background.dat"}
 
 ref, r = toml_run("c_ref")
@@ -133,10 +125,16 @@ ck.check(OUTPUTS <= inside, "c: dir = \"out\": the output files are in out/", "m
 here = (OUTPUTS - {"brs.out"}) & outside
 ck.check(not here, "c: dir = \"out\": none of them in the working directory (brs.out is the file store's)",
          "found: " + ", ".join(sorted(here)))
-ck.check({"background.dat", "brs.out"} <= outside and "time.out" not in outside,
-         "c: dir = \"out\": the store files stay in the working directory, and there is no time.out")
-same = [f for f in sorted(OUTPUTS) if os.path.exists(os.path.join(ref, f)) and os.path.exists(os.path.join(d, "out", f)) and
-        open(os.path.join(ref, f), "rb").read() != open(os.path.join(d, "out", f), "rb").read()]
+ck.check("background.dat" in inside and "background.dat" not in outside and "time.out" not in outside,
+         "c: dir = \"out\": the store files go to dir too (storage.dir defaults to it, Q-98), and there is no time.out")
+def same_file(x, y):
+    if x.endswith(".h5"):
+        return h5cmp.same(x, y)
+    return open(x, "rb").read() == open(y, "rb").read()
+
+
+same = [f for f in sorted(OUTPUTS) if not (os.path.exists(os.path.join(ref, f)) and os.path.exists(os.path.join(d, "out", f)) and
+                                           same_file(os.path.join(ref, f), os.path.join(d, "out", f)))]
 ck.check(not same, "c: dir = \"out\": the files are those of the run without a directory", "differ: " + ", ".join(same))
 
 # a directory that is not there, is a file, cannot be written: stopped before anything is computed
@@ -171,34 +169,37 @@ else:
              f"found {sorted(listing(d))}")
 
 # no J
-d, r = toml_run("c_noj", [rep('j_file = "J.dat"\n', "")])
-ck.check(r.ran and "J.dat" not in listing(d) and "spectrum.out" in listing(d), "c: output.j_file absent: no J.dat, the run ran",
+d, r = toml_run("c_noj", [rep('j = true\n', "")])
+import h5py
+with h5py.File(os.path.join(d, "state.h5")) as h:
+    no_j = "radiation/J" not in h
+ck.check(r.ran and no_j and "result.h5" in listing(d), "c: output.j off: no J in state.h5, the run ran",
          f"(status {r.returncode})\n{r.stdout[-400:]}")
 mem = [rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', ""),
        rep('[storage.prd_weights]\nstore = "file"\n', ""), rep('[storage.imu]\nstore = "file"\n', "")]
 
 # the analysis files off, on
-d, r = toml_run("c_off", [rep("metals = true\nmolecules = true\nbrs = true\n", "")])
-ck.check(r.ran and not ({"metals.out", "molecules.out"} & listing(d)) and "brs.out" in listing(d),
-         "c: metals and molecules off: not written; the file store keeps its own brs.out",
+d, r = toml_run("c_off", [rep("metals = true\nbackground = true\n", "")])
+ck.check(r.ran and "brs.out" not in listing(d) and "result.h5" in listing(d),
+         "c: metals and background off: no brs.out; the headed file store has none of its own (Q-98)",
          f"(status {r.returncode}) {sorted(listing(d))}")
-d, r = toml_run("c_mem_off", mem + [rep("metals = true\nmolecules = true\nbrs = true\n", "")])
-ck.check(r.ran and not ({"metals.out", "molecules.out", "brs.out", "background.dat"} & listing(d)),
+d, r = toml_run("c_mem_off", mem + [rep("metals = true\nbackground = true\n", "")])
+ck.check(r.ran and not ({"metals.out", "brs.out", "background.dat"} & listing(d)) and "result.h5" in listing(d),
          "c: memory store, nothing asked for: no analysis file, no brs.out", f"(status {r.returncode}) {sorted(listing(d))}")
 d, r = toml_run("c_mem_on", mem + [rep("[output]\n", '[output]\ndir = "out"\n')], mkdir=["out"])
-ck.check(r.ran and {"metals.out", "molecules.out", "brs.out"} <= listing(os.path.join(d, "out")) and "brs.out" not in listing(d),
-         "c: memory store, brs = true: the index copy is in dir", f"(status {r.returncode}) {sorted(listing(os.path.join(d, 'out')))}")
+ck.check(r.ran and {"brs.out"} <= listing(os.path.join(d, "out")) and "brs.out" not in listing(d),
+         "c: memory store, background = true: the index copy is in dir", f"(status {r.returncode}) {sorted(listing(os.path.join(d, 'out')))}")
 ck.check(open(os.path.join(d, "out", "brs.out"), "rb").read() == open(os.path.join(ref, "brs.out"), "rb").read(),
          "c: the index copy of the memory store is the file store's brs.out, byte for byte")
 
-# ray mode: restart.j_file, no output.j_file
+# ray mode: restart.state_file, no output.j
 main, r = toml_run("c_ray_main")
 ray = tomlcases.setup(work, "c_ray", "1d_nofield", "toml", variant=tomlcases.restart("toml"), copy_from=main,
-                      copy_names=("J.dat", "pops.CA.out", "radrate.CA.out", "background.dat", "*.ray", "brs.out"),
-                      edits=[rep('damping = true\nj_file = "J.dat"\n', 'damping = true\n'), rep("[output]\n", '[ray]\nmuz = 0.5\n\n[output]\n')])
+                      copy_names=("state.h5", "background.dat", "*.ray", "brs.out"),
+                      edits=[rep('damping = true\nj = true\n', 'damping = true\n'), rep("[output]\n", '[ray]\nmuz = 0.5\n\n[output]\n')])
 r = run.execute(a.solveray1d, ray, ["-i", "run.toml"])
-ck.check(r.ran and any(f.startswith("spectrum_") for f in listing(ray)),
-         "c: ray mode with restart.j_file and no output.j_file runs and writes its spectrum",
+ck.check(r.ran and "rays.h5" in listing(ray),
+         "c: ray mode with restart.state_file and no output.j runs and writes its rays.h5",
          f"(status {r.returncode})\n{r.stdout[-600:]}")
 
 ck.finish("output_writers", work)

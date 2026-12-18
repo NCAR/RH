@@ -131,6 +131,80 @@
 
 /* --- Global variables --                             -------------- */
 
+/* ------- begin -------------------------- backgroundLayout.c ------ */
+
+void backgroundLayoutFree(RHBackgroundLayout *lay)
+{
+	free(lay->first);
+	free(lay->nrec);
+	memset(lay, 0, sizeof(*lay));
+}
+
+rh_status backgroundLayout(RHState *rh, const flags *fl, int *recno, RHBackgroundLayout *lay)
+{
+	const char routineName[] = "backgroundLayout";
+
+	int       Nspect  = rh->model->spectrum.Nspect;
+	int       Nrays   = rh->model->rays.Nrays;
+	bool_t    angular = rh->atmos->moving || rh->atmos->Stokes;
+	long long rec     = 0;
+	int       Nmax, nspect, mu, to_obs, n, Npending, *pending;
+
+	/* --- Number the blocks as the sequential loop of backgroundRange
+		   does (and the one-worker layout of the file before Q-98): in
+		   a moving or polarized atmosphere a wavelength with a line
+		   writes a block for each ray and direction, one without writes
+		   one, with the last entry, and the entries before it point to
+		   it. In a static unpolarized one every wavelength has a block --- */
+
+	Nmax = angular ? 2 * Nspect * Nrays : Nspect;
+	memset(lay, 0, sizeof(*lay));
+	lay->first  = (int *) callocOrAbort((size_t) Nmax + 1, sizeof(int));
+	lay->nrec   = (int *) callocOrAbort((size_t) Nmax + 1, sizeof(int));
+	lay->Nspect = Nspect;
+	lay->fl     = fl;
+	pending     = (int *) mallocOrAbort((size_t) (2 * Nrays + 1) * sizeof(int));
+
+	for (nspect = 0; nspect < Nspect; nspect++) {
+		int Nrec = backgroundRecordsOf(rh, fl[nspect]);
+
+		if (!angular) {
+			recno[nspect]            = (int) rec;
+			lay->first[lay->Nblock]  = (int) rec;
+			lay->nrec[lay->Nblock++] = Nrec;
+			rec += Nrec;
+			if (rec > INT_MAX) goto toolong;
+			continue;
+		}
+		Npending = 0;
+		for (mu = 0; mu < Nrays; mu++) {
+			for (to_obs = 0; to_obs <= 1; to_obs++) {
+				int index = 2 * (nspect * Nrays + mu) + to_obs;
+
+				if ((mu == Nrays - 1 && to_obs) || (fl[nspect].hasline && (rh->atmos->moving || fl[nspect].ispolarized))) {
+					for (n = 0; n < Npending; n++) recno[pending[n]] = (int) rec;
+					Npending                 = 0;
+					recno[index]             = (int) rec;
+					lay->first[lay->Nblock]  = (int) rec;
+					lay->nrec[lay->Nblock++] = Nrec;
+					rec += Nrec;
+					if (rec > INT_MAX) goto toolong;
+				} else
+					pending[Npending++] = index;
+			}
+		}
+	}
+	free(pending);
+	lay->Nrec = rec;
+	return RH_OK;
+
+toolong:
+	free(pending);
+	backgroundLayoutFree(lay);
+	return Fail(rh, RH_E_INPUT, routineName, "Record number of background data exceeds INT_MAX");
+}
+/* ------- end ---------------------------- backgroundLayout.c ------ */
+
 /* ------- begin -------------------------- backgroundRange.c ------- */
 
 /* --- Per-worker scratch space of the main loop in Background(). The
@@ -160,6 +234,8 @@ typedef struct {
 	double             *lambda_fudge, **fudge, *thomson;
 	Atom               *He;
 	atomic_llong        backgrrecno;
+	const flags        *prepass; /* flags of every wavelength (Q-98 A) */
+	bool_t              headed;  /* the record numbers are the layout's, in backgrrecno before the workers start (Q-98 B) */
 } BackgroundJob;
 
 static BackgroundScratch *backgroundScratchCreate(RHState *rh)
@@ -170,39 +246,39 @@ static BackgroundScratch *backgroundScratchCreate(RHState *rh)
 	/* --- Allocate the temporary storage space of one worker. See
 		   Background() for what the quantities are used for -- ------- */
 
-	NrecStokes = (rh->atmos.Stokes) ? 4 : 1;
+	NrecStokes = (rh->atmos->Stokes) ? 4 : 1;
 
 	sc = (BackgroundScratch *) mallocOrAbort(sizeof(BackgroundScratch));
 
-	sc->chi_c = (double *) mallocOrAbort(NrecStokes * rh->atmos.Nspace * sizeof(double));
-	sc->eta_c = (double *) mallocOrAbort(NrecStokes * rh->atmos.Nspace * sizeof(double));
-	sc->sca_c = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	sc->chi_c = (double *) mallocOrAbort(NrecStokes * rh->atmos->Nspace * sizeof(double));
+	sc->eta_c = (double *) mallocOrAbort(NrecStokes * rh->atmos->Nspace * sizeof(double));
+	sc->sca_c = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
-	sc->chi   = (double *) mallocOrAbort(NrecStokes * rh->atmos.Nspace * sizeof(double));
-	sc->eta   = (double *) mallocOrAbort(NrecStokes * rh->atmos.Nspace * sizeof(double));
-	sc->scatt = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	sc->chi   = (double *) mallocOrAbort(NrecStokes * rh->atmos->Nspace * sizeof(double));
+	sc->eta   = (double *) mallocOrAbort(NrecStokes * rh->atmos->Nspace * sizeof(double));
+	sc->scatt = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
-	if (rh->atmos.Stokes && rh->model.input.magneto_optical) {
-		sc->chip   = (double *) mallocOrAbort(3 * rh->atmos.Nspace * sizeof(double));
-		sc->chip_c = (double *) mallocOrAbort(3 * rh->atmos.Nspace * sizeof(double));
+	if (rh->atmos->Stokes && rh->options->input.magneto_optical) {
+		sc->chip   = (double *) mallocOrAbort(3 * rh->atmos->Nspace * sizeof(double));
+		sc->chip_c = (double *) mallocOrAbort(3 * rh->atmos->Nspace * sizeof(double));
 	} else {
 		sc->chip   = NULL;
 		sc->chip_c = NULL;
 	}
 
-	if (rh->atmos.moving || rh->atmos.Stokes) {
-		sc->chi_ai = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-		sc->eta_ai = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-		sc->sca_ai = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	if (rh->atmos->moving || rh->atmos->Stokes) {
+		sc->chi_ai = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		sc->eta_ai = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		sc->sca_ai = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 	} else {
 		sc->chi_ai = sc->chi_c;
 		sc->eta_ai = sc->eta_c;
 		sc->sca_ai = sc->sca_c;
 	}
-	sc->Bnu = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	sc->Bnu = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
 	sc->passivecache = passiveBBCacheCreate();
-	sc->pending      = (int *) mallocOrAbort(2 * rh->model.rays.Nrays * sizeof(int));
+	sc->pending      = (int *) mallocOrAbort(2 * rh->model->rays.Nrays * sizeof(int));
 	sc->Npending     = 0;
 
 	return sc;
@@ -218,12 +294,12 @@ static void backgroundScratchFree(RHState *rh, BackgroundScratch *sc)
 	free(sc->eta_c);
 	free(sc->sca_c);
 
-	if (rh->atmos.moving || rh->atmos.Stokes) {
+	if (rh->atmos->moving || rh->atmos->Stokes) {
 		free(sc->chi_ai);
 		free(sc->eta_ai);
 		free(sc->sca_ai);
 	}
-	if (rh->atmos.Stokes && rh->model.input.magneto_optical) {
+	if (rh->atmos->Stokes && rh->options->input.magneto_optical) {
 		free(sc->chip);
 		free(sc->chip_c);
 	}
@@ -254,6 +330,63 @@ static rh_status reserveRecords(RHState *rh, BackgroundJob *job, int nspect, int
 	return RH_OK;
 }
 
+/* ------- begin -------------------------- backgroundFlagsPrepass.c  */
+
+/* --- The flags hasline and ispolarized of every wavelength, before
+	   the background is computed (Q-98). Both depend on the wavelength
+	   alone, never on the direction: the window tests of passive_bb,
+	   rlk_opacity and MolecularOpacity are unshifted and set the flags
+	   before any profile work (evidence/bg-latch). The flag-only entry
+	   points (passive_bb_flags, rlk_flags, MolecularFlags) share those
+	   tests with the routines, and the flags are combined here as in
+	   backgroundRange: in the static unpolarized case ispolarized is
+	   never set (no Stokes, not moving). With these the number of
+	   records of every wavelength, and so every record offset, is known
+	   in advance (a prefix sum over the blocks). --   -------------- */
+
+static void flagsRange(RHState *rh, int begin, int end, int nt, void *arg)
+{
+	flags *out = (flags *) arg;
+	int    nspect;
+	bool_t angular = rh->atmos->moving || rh->atmos->Stokes;
+
+	(void) nt;
+	for (nspect = begin; nspect < end; nspect++) {
+		double wavelength = rh->model->spectrum.lambda[nspect];
+		flags  f, c;
+
+		f.hasline     = FALSE;
+		f.ispolarized = FALSE;
+
+		if (rh->options->input.allow_passive_bb) {
+			c = passive_bb_flags(rh, wavelength);
+			if (c.hasline) f.hasline = TRUE;
+			if (c.hasline && angular && c.ispolarized) f.ispolarized = TRUE;
+		}
+		if (rh->model->Nrlk > 0) {
+			c = rlk_flags(rh, wavelength);
+			if (c.hasline) f.hasline = TRUE;
+			if (c.hasline && angular && c.ispolarized) f.ispolarized = TRUE;
+		}
+		if (MolecularFlags(rh, wavelength, &c) != RH_OK) return;
+		if (c.hasline) f.hasline = TRUE;
+		if (c.hasline && angular && c.ispolarized) f.ispolarized = TRUE;
+
+		out[nspect] = f;
+	}
+}
+
+rh_status backgroundFlagsPrepass(RHState *rh, flags *out)
+{
+	int Nworker = (rh->run.Nthreads > 1) ? rh->run.Nthreads : 1;
+	int chunk   = rh->model->spectrum.Nspect / (8 * Nworker);
+
+	if (chunk > 32) chunk = 32;
+	if (chunk < 1) chunk = 1;
+	return parallelForDynamic(rh, rh->model->spectrum.Nspect, chunk, Nworker, flagsRange, out);
+}
+/* ------- end ---------------------------- backgroundFlagsPrepass.c  */
+
 static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 {
 	const char   routineName[] = "backgroundRange";
@@ -280,20 +413,20 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 
 	for (nspect = begin; nspect < end; nspect++) {
 		sc->Npending = 0;
-		wavelength   = rh->model.spectrum.lambda[nspect];
+		wavelength   = rh->model->spectrum.lambda[nspect];
 
 		/* --- The Planck function at this wavelength --   -------------- */
 
-		Planck(rh->atmos.Nspace, rh->atmos.T, wavelength, Bnu);
+		Planck(rh->atmos->Nspace, rh->atmos->T, wavelength, Bnu);
 
 		/* --- Initialize the flags for this wavelength -- -------------- */
 
-		rh->solver.background.backgrflags[nspect].hasline     = FALSE;
-		rh->solver.background.backgrflags[nspect].ispolarized = FALSE;
+		rh->solver->background.backgrflags[nspect].hasline     = FALSE;
+		rh->solver->background.backgrflags[nspect].ispolarized = FALSE;
 
 		/* --- Initialize angle-independent quantities --  -------------- */
 
-		for (k = 0; k < rh->atmos.Nspace; k++) {
+		for (k = 0; k < rh->atmos->Nspace; k++) {
 			chi_ai[k] = 0.0;
 			eta_ai[k] = 0.0;
 			sca_ai[k] = thomson[k];
@@ -301,13 +434,13 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 		/* --- Negative hydrogen ion, bound-free and free-free -- ------- */
 
 		if (Hminus_bf(rh, wavelength, chi, eta)) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				chi_ai[k] += chi[k];
 				eta_ai[k] += eta[k];
 			}
 		}
 		if (Hminus_ff(rh, wavelength, chi)) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				chi_ai[k] += chi[k];
 				eta_ai[k] += chi[k] * Bnu[k];
 			}
@@ -317,7 +450,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 		if (do_fudge) {
 			Linear(Nfudge, lambda_fudge, fudge[0],
 				   1, &wavelength, &Hmin_fudge, FALSE);
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				chi_ai[k] *= Hmin_fudge;
 				eta_ai[k] *= Hmin_fudge;
 			}
@@ -325,13 +458,13 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 		/* --- Opacities from bound-free transitions in OH and CH -- ---- */
 
 		if (OH_bf_opac(rh, wavelength, chi, eta)) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				chi_ai[k] += chi[k];
 				eta_ai[k] += eta[k];
 			}
 		}
 		if (CH_bf_opac(rh, wavelength, chi, eta)) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				chi_ai[k] += chi[k];
 				eta_ai[k] += eta[k];
 			}
@@ -339,34 +472,34 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 		/* --- Neutral Hydrogen Bound-Free and Free-Free --  ------------ */
 
 		if (Hydrogen_bf(rh, wavelength, chi, eta)) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				chi_ai[k] += chi[k];
 				eta_ai[k] += eta[k];
 			}
 		}
 		if (Hydrogen_ff(rh, wavelength, chi) != RH_OK) return;
-		for (k = 0; k < rh->atmos.Nspace; k++) {
+		for (k = 0; k < rh->atmos->Nspace; k++) {
 			chi_ai[k] += chi[k];
 			eta_ai[k] += chi[k] * Bnu[k];
 		}
 		/* --- Rayleigh scattering by neutral hydrogen --  -------------- */
 
-		if (Rayleigh(rh, wavelength, rh->model.H, scatt)) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+		if (Rayleigh(rh, wavelength, rh->model->H, scatt)) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				sca_ai[k] += scatt[k];
 			}
 		}
 		/* --- Rayleigh scattering by neutral helium --    -------------- */
 
 		if (He && Rayleigh(rh, wavelength, He, scatt)) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				sca_ai[k] += scatt[k];
 			}
 		}
 		/* --- Absorption by H + H^+ (referred to as H2plus free-free) -- */
 
 		if (H2plus_ff(rh, wavelength, chi)) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				chi_ai[k] += chi[k];
 				eta_ai[k] += chi[k] * Bnu[k];
 			}
@@ -375,12 +508,12 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 			   molecular hydrogen --                       -------------- */
 
 		if (Rayleigh_H2(rh, wavelength, scatt)) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				sca_ai[k] += scatt[k];
 			}
 		}
 		if (H2minus_ff(rh, wavelength, chi)) {
-			for (k = 0; k < rh->atmos.Nspace; k++) {
+			for (k = 0; k < rh->atmos->Nspace; k++) {
 				chi_ai[k] += chi[k];
 				eta_ai[k] += chi[k] * Bnu[k];
 			}
@@ -396,8 +529,8 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 		/* --- Note: Hydrogen bound-free opacities are calculated in
 			   routine Hydrogen_bf --                      -------------- */
 
-		Metal_bf(rh, wavelength, rh->model.Natom - 1, rh->model.atoms + 1, chi, eta);
-		for (k = 0; k < rh->atmos.Nspace; k++) {
+		Metal_bf(rh, wavelength, rh->model->Natom - 1, rh->model->atoms + 1, chi, eta);
+		for (k = 0; k < rh->atmos->Nspace; k++) {
 			chi_ai[k] += chi[k] * metal_fudge;
 			eta_ai[k] += eta[k] * metal_fudge;
 		}
@@ -410,21 +543,21 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 		} else {
 			scatt_fudge = 1.0;
 		}
-		for (k = 0; k < rh->atmos.Nspace; k++) {
+		for (k = 0; k < rh->atmos->Nspace; k++) {
 			sca_ai[k] *= scatt_fudge;
 			chi_ai[k] += sca_ai[k];
 		}
 		/* --- Now the contributions that may be angle-dependent due to the
 			   presence of atomic or molecular lines --    -------------- */
 
-		if (rh->atmos.moving || rh->atmos.Stokes) {
-			for (mu = 0; mu < rh->model.rays.Nrays; mu++) {
+		if (rh->atmos->moving || rh->atmos->Stokes) {
+			for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
-					index = 2 * (nspect * rh->model.rays.Nrays + mu) + to_obs;
+					index = 2 * (nspect * rh->model->rays.Nrays + mu) + to_obs;
 
 					/* --- First, copy the angle-independent parts -- --------- */
 
-					for (k = 0; k < rh->atmos.Nspace; k++) {
+					for (k = 0; k < rh->atmos->Nspace; k++) {
 						chi_c[k] = chi_ai[k];
 						eta_c[k] = eta_ai[k];
 						sca_c[k] = sca_ai[k];
@@ -432,34 +565,34 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 
 					/* --- Zero the polarized quantities, if necessary -- ----- */
 
-					if (rh->atmos.Stokes) {
-						for (k = rh->atmos.Nspace; k < 4 * rh->atmos.Nspace; k++) {
+					if (rh->atmos->Stokes) {
+						for (k = rh->atmos->Nspace; k < 4 * rh->atmos->Nspace; k++) {
 							chi_c[k] = 0.0;
 							eta_c[k] = 0.0;
 						}
-						if (rh->model.input.magneto_optical)
-							for (k = 0; k < 3 * rh->atmos.Nspace; k++) chip_c[k] = 0.0;
+						if (rh->options->input.magneto_optical)
+							for (k = 0; k < 3 * rh->atmos->Nspace; k++) chip_c[k] = 0.0;
 					}
 					/* --- Add opacity from passive atomic lines (including
 						   hydrogen) --                          -------------- */
 
-					if (rh->model.input.allow_passive_bb) {
+					if (rh->options->input.allow_passive_bb) {
 						if (passive_bb(rh, sc->passivecache, wavelength, nspect, mu, to_obs, chi, eta,
 									   chip, &backgrflags) != RH_OK)
 							return;
 						if (backgrflags.hasline) {
-							rh->solver.background.backgrflags[nspect].hasline = TRUE;
+							rh->solver->background.backgrflags[nspect].hasline = TRUE;
 							if (backgrflags.ispolarized) {
-								NrecStokes                                            = 4;
-								rh->solver.background.backgrflags[nspect].ispolarized = TRUE;
-								if (rh->model.input.magneto_optical) {
-									for (k = 0; k < 3 * rh->atmos.Nspace; k++)
+								NrecStokes                                             = 4;
+								rh->solver->background.backgrflags[nspect].ispolarized = TRUE;
+								if (rh->options->input.magneto_optical) {
+									for (k = 0; k < 3 * rh->atmos->Nspace; k++)
 										chip_c[k] += chip[k];
 								}
 							} else
 								NrecStokes = 1;
 
-							for (k = 0; k < NrecStokes * rh->atmos.Nspace; k++) {
+							for (k = 0; k < NrecStokes * rh->atmos->Nspace; k++) {
 								chi_c[k] += chi[k];
 								eta_c[k] += eta[k];
 							}
@@ -467,27 +600,27 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 					}
 					/* --- Add opacity from Kurucz line list --  -------------- */
 
-					if (rh->model.Nrlk > 0) {
+					if (rh->model->Nrlk > 0) {
 						backgrflags = rlk_opacity(rh, wavelength, nspect, mu, to_obs,
 												  chi, eta, scatt, chip);
 						if (backgrflags.hasline) {
-							rh->solver.background.backgrflags[nspect].hasline = TRUE;
+							rh->solver->background.backgrflags[nspect].hasline = TRUE;
 							if (backgrflags.ispolarized) {
-								NrecStokes                                            = 4;
-								rh->solver.background.backgrflags[nspect].ispolarized = TRUE;
-								if (rh->model.input.magneto_optical) {
-									for (k = 0; k < 3 * rh->atmos.Nspace; k++)
+								NrecStokes                                             = 4;
+								rh->solver->background.backgrflags[nspect].ispolarized = TRUE;
+								if (rh->options->input.magneto_optical) {
+									for (k = 0; k < 3 * rh->atmos->Nspace; k++)
 										chip_c[k] += chip[k];
 								}
 							} else
 								NrecStokes = 1;
 
-							for (k = 0; k < NrecStokes * rh->atmos.Nspace; k++) {
+							for (k = 0; k < NrecStokes * rh->atmos->Nspace; k++) {
 								chi_c[k] += chi[k];
 								eta_c[k] += eta[k];
 							}
-							if (rh->model.input.rlkscatter) {
-								for (k = 0; k < rh->atmos.Nspace; k++) {
+							if (rh->options->input.rlkscatter) {
+								for (k = 0; k < rh->atmos->Nspace; k++) {
 									sca_c[k] += scatt[k];
 									chi_c[k] += scatt[k];
 								}
@@ -500,18 +633,18 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 										 &backgrflags) != RH_OK)
 						return;
 					if (backgrflags.hasline) {
-						rh->solver.background.backgrflags[nspect].hasline = TRUE;
+						rh->solver->background.backgrflags[nspect].hasline = TRUE;
 						if (backgrflags.ispolarized) {
-							NrecStokes                                            = 4;
-							rh->solver.background.backgrflags[nspect].ispolarized = TRUE;
-							if (rh->model.input.magneto_optical) {
-								for (k = 0; k < 3 * rh->atmos.Nspace; k++)
+							NrecStokes                                             = 4;
+							rh->solver->background.backgrflags[nspect].ispolarized = TRUE;
+							if (rh->options->input.magneto_optical) {
+								for (k = 0; k < 3 * rh->atmos->Nspace; k++)
 									chip_c[k] += chip[k];
 							}
 						} else
 							NrecStokes = 1;
 
-						for (k = 0; k < NrecStokes * rh->atmos.Nspace; k++) {
+						for (k = 0; k < NrecStokes * rh->atmos->Nspace; k++) {
 							chi_c[k] += chi[k];
 							eta_c[k] += eta[k];
 						}
@@ -519,9 +652,9 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 					/* --- Store angle-dependent results only if at least one
 							   line was found at this wavelength --  -------------- */
 
-					if ((mu == rh->model.rays.Nrays - 1 && to_obs) ||
-						(rh->solver.background.backgrflags[nspect].hasline &&
-						 (rh->atmos.moving || rh->solver.background.backgrflags[nspect].ispolarized))) {
+					if ((mu == rh->model->rays.Nrays - 1 && to_obs) ||
+						(rh->solver->background.backgrflags[nspect].hasline &&
+						 (rh->atmos->moving || rh->solver->background.backgrflags[nspect].ispolarized))) {
 
 						/* --- Reserve the records of this block. Entries
 							   that were not written since the previous
@@ -529,11 +662,13 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 							   as they did when the counter ran in
 							   wavelength order -- --------------------- */
 
-						if (reserveRecords(rh, job, nspect, &recno) != RH_OK) return;
-						for (n = 0; n < sc->Npending; n++)
-							rh->solver.background.backgrrecno[sc->pending[n]] = recno;
-						sc->Npending                             = 0;
-						rh->solver.background.backgrrecno[index] = recno;
+						if (!job->headed) {
+							if (reserveRecords(rh, job, nspect, &recno) != RH_OK) return;
+							for (n = 0; n < sc->Npending; n++)
+								rh->solver->background.backgrrecno[sc->pending[n]] = recno;
+							sc->Npending                              = 0;
+							rh->solver->background.backgrrecno[index] = recno;
+						}
 						if (writeBackground(rh, nspect, mu, to_obs, chi_c, eta_c, sca_c, chip_c,
 											&Nwrite) != RH_OK)
 							return;
@@ -547,13 +682,13 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 			/* --- Angle-independent case. First, add opacity from passive
 			   atomic lines (including hydrogen) --      -------------- */
 
-			if (rh->model.input.allow_passive_bb) {
+			if (rh->options->input.allow_passive_bb) {
 				if (passive_bb(rh, sc->passivecache, wavelength, nspect, 0, TRUE, chi, eta, NULL,
 							   &backgrflags) != RH_OK)
 					return;
 				if (backgrflags.hasline) {
-					rh->solver.background.backgrflags[nspect].hasline = TRUE;
-					for (k = 0; k < rh->atmos.Nspace; k++) {
+					rh->solver->background.backgrflags[nspect].hasline = TRUE;
+					for (k = 0; k < rh->atmos->Nspace; k++) {
 						chi_c[k] += chi[k];
 						eta_c[k] += eta[k];
 					}
@@ -561,17 +696,17 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 			}
 			/* --- Add opacity from Kurucz line list --      -------------- */
 
-			if (rh->model.Nrlk > 0) {
+			if (rh->model->Nrlk > 0) {
 				backgrflags = rlk_opacity(rh, wavelength, nspect, 0, TRUE,
 										  chi, eta, scatt, NULL);
 				if (backgrflags.hasline) {
-					rh->solver.background.backgrflags[nspect].hasline = TRUE;
-					for (k = 0; k < rh->atmos.Nspace; k++) {
+					rh->solver->background.backgrflags[nspect].hasline = TRUE;
+					for (k = 0; k < rh->atmos->Nspace; k++) {
 						chi_c[k] += chi[k];
 						eta_c[k] += eta[k];
 					}
-					if (rh->model.input.rlkscatter) {
-						for (k = 0; k < rh->atmos.Nspace; k++) {
+					if (rh->options->input.rlkscatter) {
+						for (k = 0; k < rh->atmos->Nspace; k++) {
 							sca_c[k] += scatt[k];
 							chi_c[k] += scatt[k];
 						}
@@ -584,21 +719,30 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 								 &backgrflags) != RH_OK)
 				return;
 			if (backgrflags.hasline) {
-				rh->solver.background.backgrflags[nspect].hasline = TRUE;
-				for (k = 0; k < rh->atmos.Nspace; k++) {
+				rh->solver->background.backgrflags[nspect].hasline = TRUE;
+				for (k = 0; k < rh->atmos->Nspace; k++) {
 					chi_c[k] += chi[k];
 					eta_c[k] += eta[k];
 				}
 			}
 			/* --- Store results --                          -------------- */
 
-			if (reserveRecords(rh, job, nspect, &recno) != RH_OK) return;
-			rh->solver.background.backgrrecno[nspect] = recno;
+			if (!job->headed) {
+				if (reserveRecords(rh, job, nspect, &recno) != RH_OK) return;
+				rh->solver->background.backgrrecno[nspect] = recno;
+			}
 			if (writeBackground(rh, nspect, 0, 0, chi_c, eta_c, sca_c, NULL, &Nwrite) != RH_OK)
 				return;
 			RH_ASSERT(rh, Nwrite == backgroundRecords(rh, nspect), routineName,
 					  "Reserved and written number of records differ");
 		}
+		/* --- The flags found by the computation are the ones of the
+			   pre-pass (Q-98): the record offsets rest on them -- ---- */
+
+		RH_ASSERT(rh,
+				  rh->solver->background.backgrflags[nspect].hasline == job->prepass[nspect].hasline &&
+					  rh->solver->background.backgrflags[nspect].ispolarized == job->prepass[nspect].ispolarized,
+				  routineName, "Flags of wavelength %d differ between the pre-pass and the computation", nspect);
 	}
 }
 /* ------- end ---------------------------- backgroundRange.c ------- */
@@ -614,7 +758,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze);
 
 static void closeBackgroundFile(RHState *rh)
 {
-	RHStore *st = rh->solver.background.store;
+	RHStore *st = rh->solver->background.store;
 
 	if (st != NULL) st->ops->reset(st);
 }
@@ -627,9 +771,9 @@ static void closeBackgroundFile(RHState *rh)
 
 RHStore *backgroundEnsureStore(RHState *rh)
 {
-	if (rh->solver.background.store == NULL && rh->model.input.background_store == BG_STORE_MEMORY)
-		rh->solver.background.store = memoryStoreCreate();
-	return rh->solver.background.store;
+	if (rh->solver->background.store == NULL && rh->options->input.background_store == BG_STORE_MEMORY)
+		rh->solver->background.store = memoryStoreCreate();
+	return rh->solver->background.store;
 }
 
 rh_status backgroundNoStore(RHState *rh, const char *who)
@@ -655,28 +799,28 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 
 	RH_TRY(atmosArraysCurrent(rh));
 
-	for (n = 1; n < rh->model.Natom; n++)
-		if (!rh->model.atoms[n].active)
-			RH_TRY(atomAtmosArrays(rh, &rh->model.atoms[n], FALSE));
-	for (n = 1; n < rh->model.Nmolecule; n++)
-		if (!rh->model.molecules[n].active)
-			moleculeAtmosArrays(rh, &rh->model.molecules[n], FALSE);
+	for (n = 1; n < rh->model->Natom; n++)
+		if (!rh->model->atoms[n].active)
+			RH_TRY(atomAtmosArrays(rh, &rh->model->atoms[n], FALSE));
+	for (n = 1; n < rh->model->Nmolecule; n++)
+		if (!rh->model->molecules[n].active)
+			moleculeAtmosArrays(rh, &rh->model->molecules[n], FALSE);
 
-	if (rh->model.input.solve_ne == ONCE || rh->model.input.solve_ne == ITERATION) {
-		if (rh->solver.background.ne_generation != rh->atmos.generation) {
-			rh->solver.background.ne_generation = rh->atmos.generation;
-			rh->solver.background.ne_iter       = 0; /* a new atmosphere (Q-67) */
+	if (rh->options->input.solve_ne == ONCE || rh->options->input.solve_ne == ITERATION) {
+		if (rh->solver->background.ne_generation != rh->atmos->generation) {
+			rh->solver->background.ne_generation = rh->atmos->generation;
+			rh->solver->background.ne_iter       = 0; /* a new atmosphere (Q-67) */
 		}
-		fromscratch = (rh->model.input.solve_ne == ONCE ||
-					   (rh->model.input.solve_ne == ITERATION && rh->solver.background.ne_iter == 0))
+		fromscratch = (rh->options->input.solve_ne == ONCE ||
+					   (rh->options->input.solve_ne == ITERATION && rh->solver->background.ne_iter == 0))
 						  ? TRUE
 						  : FALSE;
-		Solve_ne(rh, rh->atmos.ne, fromscratch);
-		rh->solver.background.ne_iter++;
+		Solve_ne(rh, rh->atmos->ne, fromscratch);
+		rh->solver->background.ne_iter++;
 	}
 	RH_TRY(SetLTEQuantities(rh));
 
-	if (rh->model.input.NonICE)
+	if (rh->options->input.NonICE)
 		RH_TRY(applyNonIce(rh));
 	else
 		RH_TRY(ChemicalEquilibrium(rh, N_MAX_CHEM_ITER, CHEM_ITER_LIMIT));
@@ -696,11 +840,11 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 
 	closeBackgroundFile(rh);
 
-	if (rh->model.input.old_background) {
+	if (rh->options->input.old_background) {
 		RHStore *st = backgroundEnsureStore(rh);
 
 		if (st == NULL) return backgroundNoStore(rh, routineName);
-		return st->ops->attach_reuse(rh, st, rh->model.input.background_File, routineName, FALSE);
+		return st->ops->attach_reuse(rh, st, rh->solver->background_File, routineName, FALSE);
 	}
 
 	return backgroundOpacities(rh, analyze);
@@ -713,18 +857,31 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	const char   routineName[] = "Background";
 	register int nspect, n;
 
-	bool_t            do_fudge;
-	int               Nfudge = 0, Nworker = 0, chunk;
-	double           *thomson = NULL, *lambda_fudge = NULL, **fudge = NULL;
-	Atom             *He;
-	const FudgeTable *ft = &rh->model.files.fudge;
-	BackgroundJob     job;
-	rh_status         result = RH_OK;
-	RHStore          *st;
+	bool_t             do_fudge;
+	int                Nfudge = 0, Nworker = 0, chunk;
+	double            *thomson = NULL, *lambda_fudge = NULL, **fudge = NULL;
+	Atom              *He;
+	const FudgeTable  *ft = &rh->model->files.fudge;
+	BackgroundJob      job;
+	rh_status          result = RH_OK;
+	RHStore           *st;
+	flags             *prepass = NULL;
+	RHBackgroundLayout lay     = {0};
 
 	/* --- The opacities, emissivities and scattering of the background
 		   at every wavelength, from the current ne, LTE populations and
 		   chemical equilibrium, into background.dat --  -------------- */
+
+	/* --- The lines of the background belong to the model build
+		   (buildBackgroundLines, after SortLambda): a client that did
+		   not call it would have no Kurucz lines and no cross-section
+		   tables, and fail in a worker thread. Checked before any
+		   thread starts -- ---------------------------------------- */
+
+	if (!rh->model->kurucz.lines_built)
+		return Fail(rh, RH_E_STATE, routineName,
+					"The lines of the background were not built: the model build makes them"
+					" (call buildBackgroundLines after SortLambda, before Background)");
 
 	if ((st = backgroundEnsureStore(rh)) == NULL) return backgroundNoStore(rh, routineName);
 	closeBackgroundFile(rh);
@@ -781,25 +938,13 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	/* --- Thomson scattering by free electrons is wavelength independent
 		   in non-relativistic limit so we compute it only once -- ---- */
 
-	thomson = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	thomson = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 	Thomson(rh, thomson);
 
 	/* --- Check whether an atomic model is present for He -- --------- */
 
-	He = (rh->model.elements[1].model) ? rh->model.elements[1].model : NULL;
+	He = (rh->model->elements[1].model) ? rh->model->elements[1].model : NULL;
 
-	/* --- Read background files from Kurucz data file. The list does
-		   not depend on the atmosphere: when Background() is called
-		   again it is kept from the first call (B-39) -- -------------- */
-
-	if (!rh->model.kurucz.rlk_read) {
-		rh->model.Nrlk = 0;
-		RH_TRY_GOTO(result, failed, readKuruczLines(rh));
-		if (rh->model.Nrlk > 0) {
-			qsort(rh->model.rlk_lines, rh->model.Nrlk, sizeof(RLK_Line), rlk_ascend);
-		}
-		rh->model.kurucz.rlk_read = TRUE;
-	}
 	/* --- Allocate memory for the boolean array that stores whether
 		   a wavelength overlaps with a Bound-Bound transition in the
 		   background, or whether it is polarized --     -------------- */
@@ -808,22 +953,36 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		   and in hydrostatic equilibrium: free the arrays of the
 		   previous call (B-11) --                        -------------- */
 
-	free(rh->solver.background.backgrflags);
-	free(rh->solver.background.backgrrecno);
-	rh->solver.background.backgrflags = (flags *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(flags));
-	for (nspect = 0; nspect < rh->model.spectrum.Nspect; nspect++) {
-		rh->solver.background.backgrflags[nspect].hasline     = FALSE;
-		rh->solver.background.backgrflags[nspect].ispolarized = FALSE;
+	free(rh->solver->background.backgrflags);
+	free(rh->solver->background.backgrrecno);
+	rh->solver->background.backgrflags = (flags *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(flags));
+	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
+		rh->solver->background.backgrflags[nspect].hasline     = FALSE;
+		rh->solver->background.backgrflags[nspect].ispolarized = FALSE;
 	}
 	/* --- Allocate memory for the list of record numbers that specifies
 		   for each wavelength where to find the background opacity,
 		   scattering opacity, and emissivity --         -------------- */
 
-	if (rh->atmos.moving || rh->atmos.Stokes) {
-		rh->solver.background.backgrrecno =
-			(int *) mallocOrAbort(2 * rh->model.spectrum.Nspect * rh->model.rays.Nrays * sizeof(int));
+	if (rh->atmos->moving || rh->atmos->Stokes) {
+		rh->solver->background.backgrrecno = NULL;
+		RH_TRY_GOTO(result, failed, RH_MALLOC(rh, rh->solver->background.backgrrecno, 2 * (size_t) rh->model->spectrum.Nspect * rh->model->rays.Nrays));
 	} else
-		rh->solver.background.backgrrecno = (int *) mallocOrAbort(rh->model.spectrum.Nspect * sizeof(int));
+		rh->solver->background.backgrrecno = (int *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(int));
+
+	/* --- The flags of every wavelength, before any background is
+		   computed (Q-98): backgroundRange checks that the computation
+		   finds the same. For a headed store they give the layout of
+		   the records, which the store needs to begin the file -- --- */
+
+	prepass = (flags *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(flags));
+	RH_TRY_GOTO(result, failed, backgroundFlagsPrepass(rh, prepass));
+	job.prepass = prepass;
+	job.headed  = st->headed;
+	if (st->headed) {
+		RH_TRY_GOTO(result, failed, backgroundLayout(rh, prepass, rh->solver->background.backgrrecno, &lay));
+		st->layout = &lay;
+	}
 
 	/* --- Open output file for background opacity, emissivity,
 		   scattering. The values are stored as float (M-1); truncate,
@@ -835,7 +994,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		   the float rounding is noise when Background() runs inside
 		   the iteration) --                              -------------- */
 
-	if (rh->model.input.background_double)
+	if (rh->options->input.background_double)
 		st->ops->set_format(st, sizeof(double), 0);
 	else
 		st->ops->set_format(st, sizeof(float), BACKGR_ETA_EXP);
@@ -843,13 +1002,13 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		/* --- The largest number of records the blocks can take: up
 			   to 12 per entry of backgrrecno -- ------------------- */
 
-		long long Nentries = (rh->atmos.moving || rh->atmos.Stokes)
-								 ? 2LL * rh->model.spectrum.Nspect * rh->model.rays.Nrays
-								 : rh->model.spectrum.Nspect;
+		long long Nentries = (rh->atmos->moving || rh->atmos->Stokes)
+								 ? 2LL * rh->model->spectrum.Nspect * rh->model->rays.Nrays
+								 : rh->model->spectrum.Nspect;
 		long long Nrecmax  = 12 * Nentries;
 
 		RH_TRY_GOTO(result, failed,
-					st->ops->begin_write(rh, st, rh->model.input.background_File,
+					st->ops->begin_write(rh, st, rh->solver->background_File,
 										 (int) MIN(Nrecmax, (long long) INT_MAX)));
 	}
 
@@ -857,7 +1016,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		   loop, and the cache for passive_bb --         -------------- */
 
 	RH_TRY_GOTO(result, failed, backgroundPrepare(rh));
-	if (rh->model.Nrlk > 0) RH_TRY_GOTO(result, failed, rlk_prepare(rh));
+	if (rh->model->Nrlk > 0) RH_TRY_GOTO(result, failed, rlk_prepare(rh));
 
 	/* --- Go through the spectrum and add the different opacity and
 		   emissivity contributions. This is the main loop, over
@@ -874,7 +1033,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		   through atmos.backgrrecno. --                 -------------- */
 
 	Nworker = (rh->run.Nthreads > 1) ? rh->run.Nthreads : 1;
-	chunk   = rh->model.spectrum.Nspect / (8 * Nworker);
+	chunk   = rh->model->spectrum.Nspect / (8 * Nworker);
 	if (chunk > 32) chunk = 32;
 	if (chunk < 1) chunk = 1;
 
@@ -889,9 +1048,9 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	for (n = 0; n < Nworker; n++) job.scratch[n] = backgroundScratchCreate(rh);
 
 	RH_TRY_GOTO(result, failed,
-				parallelForDynamic(rh, rh->model.spectrum.Nspect, chunk, Nworker, backgroundRange, &job));
+				parallelForDynamic(rh, rh->model->spectrum.Nspect, chunk, Nworker, backgroundRange, &job));
 
-	if (rh->model.Nrlk > 0) rlk_cleanup(rh);
+	if (rh->model->Nrlk > 0) rlk_cleanup(rh);
 
 	if (analyze) {
 		/* --- Write background record structure --          ------------ */
@@ -899,10 +1058,10 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		RH_TRY_GOTO(result, failed, st->ops->save_index(rh, st));
 
 		/* --- The analysis files, metals.out and molecules.out: the
-			   program's writer (Q-78 a, rh->solver.analysis); a state
+			   program's writer (Q-78 a, rh->solver->analysis); a state
 			   with none writes nothing -- ------------------------- */
 
-		if (rh->solver.analysis.write != NULL) RH_TRY_GOTO(result, failed, rh->solver.analysis.write(rh));
+		if (rh->solver->analysis.write != NULL) RH_TRY_GOTO(result, failed, rh->solver->analysis.write(rh));
 	}
 	/* --- The passive atoms and molecules (all but H and H2), the
 		   partition functions and the Kurucz lines are model data:
@@ -925,11 +1084,15 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	for (n = 0; n < Nworker; n++) backgroundScratchFree(rh, job.scratch[n]);
 	free(job.scratch);
 	free(thomson);
+	free(prepass);
 
 	/* --- The formal solutions read the records from the store's
 		   memory where it has them (the file through a mapping, P-18) */
 
-	if ((result = st->ops->finish(rh, st)) != RH_OK) {
+	result     = st->ops->finish(rh, st);
+	st->layout = NULL;
+	backgroundLayoutFree(&lay);
+	if (result != RH_OK) {
 		closeBackgroundFile(rh);
 		return result;
 	}
@@ -947,6 +1110,9 @@ failed:
 		free(job.scratch);
 	}
 	free(thomson);
+	free(prepass);
+	st->layout = NULL;
+	backgroundLayoutFree(&lay);
 	closeBackgroundFile(rh);
 	return result;
 }
@@ -965,17 +1131,17 @@ static void freePassiveDepthArrays(RHState *rh)
 		   whole species were before Q-64; computeBackground makes them
 		   again --                                      -------------- */
 
-	if (rh->model.hydrostatic || rh->model.input.solve_ne >= ITERATION) return;
+	if (rh->model->hydrostatic || rh->options->input.solve_ne >= ITERATION) return;
 
-	for (n = 1; n < rh->model.Natom; n++)
-		if (!rh->model.atoms[n].active) freeAtomDepthArrays(rh, &rh->model.atoms[n]);
-	for (n = 1; n < rh->model.Nmolecule; n++)
-		if (!rh->model.molecules[n].active && &rh->model.molecules[n] != rh->model.H2)
-			freeMoleculeDepthArrays(rh, &rh->model.molecules[n]);
-	if (rh->options.kurucz.named) {
-		for (n = 0; n < rh->model.Nelem; n++) {
-			if (elementState(rh, &rh->model.elements[n])->n) freeMatrix(rh, (void **) elementState(rh, &rh->model.elements[n])->n);
-			elementState(rh, &rh->model.elements[n])->n = NULL;
+	for (n = 1; n < rh->model->Natom; n++)
+		if (!rh->model->atoms[n].active) freeAtomDepthArrays(rh, &rh->model->atoms[n]);
+	for (n = 1; n < rh->model->Nmolecule; n++)
+		if (!rh->model->molecules[n].active && &rh->model->molecules[n] != rh->model->H2)
+			freeMoleculeDepthArrays(rh, &rh->model->molecules[n]);
+	if (rh->options->kurucz.named) {
+		for (n = 0; n < rh->model->Nelem; n++) {
+			if (elementState(rh, &rh->model->elements[n])->n) freeMatrix(rh, (void **) elementState(rh, &rh->model->elements[n])->n);
+			elementState(rh, &rh->model->elements[n])->n = NULL;
 		}
 	}
 }
@@ -999,10 +1165,10 @@ rh_status BackgroundOfState(RHState *rh, bool_t analyze)
 	Atom  *atom;
 
 	stageTimer(rh, 2, STAGE_START, NULL);
-	for (n = 0; n < rh->model.Natom; n++) {
-		atom = &rh->model.atoms[n];
-		for (k = 0; k < rh->atmos.Nspace; k++)
-			atomState(rh, atom)->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
+	for (n = 0; n < rh->model->Natom; n++) {
+		atom = &rh->model->atoms[n];
+		for (k = 0; k < rh->atmos->Nspace; k++)
+			atomState(rh, atom)->ntotal[k] = atom->abundance * rh->atmos->nHtot[k];
 	}
 	RH_TRY(SetLTEQuantities(rh));
 	RH_TRY(ChemicalEquilibriumOfState(rh, N_MAX_CHEM_ITER, CHEM_ITER_LIMIT));
@@ -1032,6 +1198,33 @@ rh_status Background(RHState *rh, bool_t analyze, bool_t equilibria_only)
 }
 /* ------- end ---------------------------- Background.c ------------ */
 
+/* ------- begin -------------------------- buildBackgroundLines.c - */
+
+rh_status buildBackgroundLines(RHState *rh)
+{
+	/* --- The lines of the background that belong to the model (Q-85
+		   a3), built once after the wavelength grid: the Kurucz lines,
+		   the interpolation tables of the tabulated bound-free
+		   cross-sections of the passive atoms (metalPrepare: made in
+		   the first Background() before, a write into the model's
+		   continua that the survey had missed) and the Zeeman
+		   multiplets of the polarizable lines of the passive molecules
+		   (they need the spectrum range). The background itself only
+		   reads them -- ------------------------------------------ */
+
+	/* --- A reused background (old_background) needs none of it: the
+		   files are not read, as when Background() made them -- ----- */
+
+	if (rh->options->input.old_background) return RH_OK;
+
+	RH_TRY(readKurucz(rh));
+	RH_TRY(metalPrepare(rh));
+	RH_TRY(molecularZeeman(rh));
+	rh->model->kurucz.lines_built = TRUE;
+	return RH_OK;
+}
+/* ------- end ---------------------------- buildBackgroundLines.c - */
+
 /* ------- begin -------------------------- backgroundPrepare.c ----- */
 
 rh_status backgroundPrepare(RHState *rh)
@@ -1044,14 +1237,12 @@ rh_status backgroundPrepare(RHState *rh)
 		   molecules are in place. --                  -------------- */
 
 	RH_TRY(hydrogenPrepare(rh));
-	RH_TRY(metalPrepare(rh));
-	RH_TRY(molecularPrepare(rh));
 
 	/* --- Rayleigh scattering by H and He needs their ground level in
 		   the neutral stage --                          -------------- */
 
-	RH_TRY(RayleighCheck(rh, rh->model.H));
-	if (rh->model.elements[1].model != NULL) RH_TRY(RayleighCheck(rh, rh->model.elements[1].model));
+	RH_TRY(RayleighCheck(rh, rh->model->H));
+	if (rh->model->elements[1].model != NULL) RH_TRY(RayleighCheck(rh, rh->model->elements[1].model));
 	return RH_OK;
 }
 /* ------- end ---------------------------- backgroundPrepare.c ----- */

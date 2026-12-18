@@ -4,7 +4,7 @@
 	   the atmosphere (Q-74 a, layer 2, library rh_io): the abundance
 	   file, the wavelength table, the opacity fudge file and the
 	   Kurucz line lists, parsed before the model is built into
-	   rh->model.files (modelfiles.h). The formats and the parsing code
+	   rh->model->files (modelfiles.h). The formats and the parsing code
 	   are those of the readers that were in the core (abundance.c,
 	   sortlambda.c, background.c, kurucz.c); the core now does what it
 	   did with the values.
@@ -289,7 +289,11 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 		if (*inputLine != *commentChar && *inputLine != '\n') Nline++;
 	rewind(fp_linelist);
 
-	file->record = (KuruczRecord *) mallocOrAbort((Nline > 0 ? Nline : 1) * sizeof(KuruczRecord));
+	file->record = NULL;
+	if ((status = RH_MALLOC(rh, file->record, Nline > 0 ? Nline : 1)) != RH_OK) {
+		fclose(fp_linelist);
+		return status;
+	}
 
 	rec = file->record;
 	while (fgets(inputLine, KURUCZ_RECORD_LENGTH + 1, fp_linelist) != NULL) {
@@ -370,8 +374,8 @@ rh_status rhReadModelFiles(RHState *rh)
 		   an earlier call is freed first. The line lists are read in
 		   the order of the list file -- ----------------------------- */
 
-	const InputData *in = &rh->model.input;
-	ModelFiles      *f  = &rh->model.files;
+	const InputData *in = &rh->options->input;
+	ModelFiles      *f  = &rh->model->files;
 	char             inputLine[KURUCZ_RECORD_LENGTH + 1];
 	int              n;
 
@@ -381,12 +385,12 @@ rh_status rhReadModelFiles(RHState *rh)
 	RH_TRY(readWaveTable(rh, named(in->wavetable_input), &f->wave));
 	RH_TRY(readFudgeTable(rh, named(in->fudgeData), &f->fudge));
 
-	if (rh->options.kurucz.named && rh->options.kurucz.count > 0) {
+	if (rh->options->kurucz.named && rh->options->kurucz.count > 0) {
 		memset(inputLine, 0, sizeof(inputLine));
-		f->kurucz.file = (KuruczFile *) callocOrAbort(rh->options.kurucz.count, sizeof(KuruczFile));
-		for (n = 0; n < rh->options.kurucz.count; n++) {
+		f->kurucz.file = (KuruczFile *) callocOrAbort(rh->options->kurucz.count, sizeof(KuruczFile));
+		for (n = 0; n < rh->options->kurucz.count; n++) {
 			f->kurucz.Nfile = n + 1; /* what freeModelFiles frees after a failure */
-			RH_TRY(readKuruczFile(rh, rh->options.kurucz.file[n], inputLine, &f->kurucz.file[n]));
+			RH_TRY(readKuruczFile(rh, rh->options->kurucz.file[n], inputLine, &f->kurucz.file[n]));
 		}
 	}
 	return RH_OK;

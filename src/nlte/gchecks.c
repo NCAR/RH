@@ -205,10 +205,13 @@ rh_status gcheckRun(RHState *rh, const GCheckOptions *opt)
 				" before the end; PRD sub-iterations per G: %d;"
 				" threads: %d\n",
 			opt->Nsteps, opt->lag,
-			(rh->model.NPRDactive > 0) ? rh->model.input.PRD_NmaxIter : 0, rh->run.Nthreads);
+			(rh->model->NPRDactive > 0) ? rh->options->input.PRD_NmaxIter : 0, rh->run.Nthreads);
 
 	/* --- Iterate plain G to x_a, keep x_b --          -------------- */
 
+	/* --- G evaluated without Iterate: the rate matrices of a solve -- */
+
+	RH_TRY_GOTO(status, cleanup, solverGammaAlloc(rh));
 	stateGather(rh, x);
 	t_start = wallClock();
 	for (i = 1; i <= opt->Nsteps; i++) {
@@ -328,6 +331,7 @@ rh_status gcheckRun(RHState *rh, const GCheckOptions *opt)
 			G_count(rh), (wallClock() - t_start) / G_count(rh));
 
 cleanup:
+	solverGammaFree(rh);
 	free(p);
 	free(col);
 	if (f != NULL) freeMatrix(rh, (void **) f);

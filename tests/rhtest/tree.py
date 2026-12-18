@@ -16,6 +16,7 @@ has both).
 """
 import os
 import re
+import subprocess
 
 from . import cli
 
@@ -103,3 +104,63 @@ def missing_programs(bin_dir, kind="auto"):
         return [] if has_rh(bin_dir) else [os.path.join(bin_dir, "rh")]
     return [os.path.join(bin_dir, p, p) for p in PROGRAMS
             if not os.access(os.path.join(bin_dir, p, p), os.X_OK)]
+
+
+def has_convert_program(bin_dir):
+    """bin_dir/rh-convert is an executable (Q-120)."""
+    p = os.path.join(bin_dir, "rh-convert")
+    return os.access(p, os.X_OK) and not os.path.isdir(p)
+
+
+def rh_help(bin_dir):
+    """The --help text of bin_dir/rh ("" when it does not run)."""
+    try:
+        r = subprocess.run([os.path.join(bin_dir, "rh"), "--help"], stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.decode(errors="replace")
+
+
+def converter_kind(bin_dir):
+    """The program of the tree that converts a keyword file to TOML (Q-121): "rh-convert"
+    (Q-120), else "rh --convert" (an rh that says so in its --help), else "none"."""
+    if has_convert_program(bin_dir):
+        return "rh-convert"
+    if has_rh(bin_dir) and "--convert" in rh_help(bin_dir):
+        return "rh --convert"
+    return "none"
+
+
+def reads_toml(bin_dir):
+    """The rh of the tree reads TOML configurations (-i FILE.toml): its --help says so. The old
+    programs (rhf1d, ...) and upstream do not."""
+    return has_rh(bin_dir) and "TOML" in rh_help(bin_dir)
+
+
+def runs_keyword(bin_dir, kind="auto"):
+    """The programs of the tree (kind as for program_kind) run a keyword file (Q-123): the old programs
+    (upstream, builds before Q-73 c) do; an rh does when its --help names keyword.input (the default
+    input of rh until Q-123, which made it run.toml and says nothing of keyword.input)."""
+    if program_kind(bin_dir, kind) == "old":
+        return True
+    return has_rh(bin_dir) and "keyword.input" in rh_help(bin_dir)
+
+
+def converter_argv(bin_dir, geom, mode=None, to_state=None):
+    """The command line (a list) with which the tree converts the keyword file of the current
+    directory (TOML on standard output; mode "ray": the ray part; to_state: also the files of the
+    run, into the state file of that name); None when the tree has no converter."""
+    kind = converter_kind(bin_dir)
+    if kind == "none":
+        return None
+    if kind == "rh-convert":
+        argv = [os.path.join(bin_dir, "rh-convert"), "--geometry=" + cli.GEOMETRY[geom]]
+        if mode:
+            argv.append("--mode=" + mode)
+    else:
+        argv = cli.argv(cli.Prog(os.path.join(bin_dir, "rh"), geom, mode))
+        argv.append("--convert")
+    if to_state:
+        argv.append("--to-state=" + to_state)
+    return argv

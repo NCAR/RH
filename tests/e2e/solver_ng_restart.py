@@ -7,8 +7,9 @@ SOLVER = NG with SOLVE_NE = ITERATION on FAL-C, Ng acceleration on:
 
  1. Fresh and restarted run reach the same converged state. H_6_CRD active,
     ITER_LIMIT 1e-8. A fresh run converges (about 95 iterations); a restart
-    from its populations and mean intensities (STARTING_J = OLD_J, which
-    makes the populations OLD_POPULATIONS) converges again (about 70
+    its state.h5 (populations and mean intensities: OLD_POPULATIONS and
+    STARTING_J = OLD_J of the keyword file, which rh-convert turns into
+    restart.state_file) converges again (about 70
     iterations; the first Background() solves ne from the atmosphere file,
     so the restart starts a few per cent away). The two populations must
     agree to 2e-6 (relative, every level and depth point). They do when the
@@ -35,9 +36,9 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from rhtest import h5out
 from rhtest.check import Checker
 from rhtest.cli import parse
-from rhtest.output import read_pops
 from rhtest.run import EXIT_OK, RAN, execute, prepare
 from rhtest.workdir import WorkDir
 
@@ -63,8 +64,7 @@ def run(name, init, startj, from_dir=None, atoms=None, extra=(), nmax="300",
                 atoms or [("../../Atoms/H_6_CRD.atom", "ACTIVE", init, "pops.H.out")],
                 copy=(), required=("molecules.input", "ray.input"))
     if from_dir:
-        for f in ("pops.H.out", "J.dat"):
-            shutil.copy(os.path.join(from_dir, f), d)
+        shutil.copy(os.path.join(from_dir, "state.h5"), d)
     r = execute(a.rhf1d, d)
     n = len(re.findall(r"^ -- Iteration +\d+", r.stdout, re.M))
     r.require(ok=(EXIT_OK,) if converge else RAN)      # 1: not converged, fine if not converge
@@ -73,7 +73,7 @@ def run(name, init, startj, from_dir=None, atoms=None, extra=(), nmax="300",
 
 d1, n1, _ = run("fresh", "ZERO_RADIATION", "NEW_J")
 d2, n2, _ = run("restart", "OLD_POPULATIONS", "OLD_J", from_dir=d1)
-p1, p2 = read_pops(os.path.join(d1, "pops.H.out")), read_pops(os.path.join(d2, "pops.H.out"))
+p1, p2 = h5out.pops(d1, "H"), h5out.pops(d2, "H")
 if len(p1) != len(p2) or not p1:
     sys.exit(f"population files differ in size: {len(p1)} and {len(p2)} values")
 err = max(abs(x - y) / max(abs(x), 1e-300) for x, y in zip(p1, p2))

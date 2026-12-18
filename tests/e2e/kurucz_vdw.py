@@ -12,11 +12,13 @@ the heap). The line has no van der Waals broadening then: GvdWaals = 0, with
 one warning naming the line.
 
 The list is one Fe I line with levels above the Fe I ionization limit and
-Gamma_vdW = 250.25, at its line centre (LAMBDA_REF). The spectrum must be byte-identical when the heap is
+Gamma_vdW = 250.25, at its line centre (LAMBDA_REF). The spectrum must be bit-identical when the heap is
 filled with different bytes (MALLOC_PERTURB_ = 0 and 0xbd), the warning must
 appear, and a line with a normal log Gamma_vdW (-7.59) must give no warning.
 
-Python 3 standard library only. Exit status 0 = pass.
+The runs are keyword files converted by rh-convert (the list file becomes
+background.kurucz.line_lists); the spectrum is the one of result.h5.
+Exit status 0 = pass.
 """
 import hashlib
 import os
@@ -24,6 +26,7 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from rhtest import h5out
 from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.run import EXIT_OK, execute_to_log, prepare
@@ -52,7 +55,7 @@ def run(name, vdw, perturb):
     env = dict(os.environ, MALLOC_PERTURB_=str(perturb))
     st = execute_to_log(a.rhf1d, d, env=env, time_file=None)
     log = open(os.path.join(d, "log.log"), errors="replace").read()
-    spec = open(os.path.join(d, "spectrum.out"), "rb").read() if st == EXIT_OK else b""
+    spec = h5out.array(d, "result/spectrum/I").tobytes() if st == EXIT_OK else b""
     return st, " ".join(log.split()), hashlib.sha1(spec).hexdigest()
 
 

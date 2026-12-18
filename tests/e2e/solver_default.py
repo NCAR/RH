@@ -13,10 +13,11 @@ Each program runs its shipped example (run/) for one or two iterations:
     Without PRD lines (PRD_N_MAX_ITER = 0) rh (plane_2d)'s default runs as
     POPULATIONS without the warning that a keyword file setting
     POPULATIONS_RHO gets.
- 2. A 1-D keyword file written for the old default (Ng keywords, no SOLVER)
-    stops at input (status 70) with messages that name the default and
-    SOLVER = NG as a fix; with SOLVER = NG added it runs, and the banner
-    does not call NG the default.
+ 2. A 1-D keyword file written for the old default (Ng keywords) with
+    SOLVER = NG added runs, and the banner does not call NG the default.
+    (Without SOLVER such a file stops at input with messages that name the
+    default and SOLVER = NG as a fix: a check of the keyword reader of rh,
+    which left with it, Q-122.)
 Exit status 0 = pass.
 """
 import os
@@ -27,7 +28,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.keywords import edit_file
-from rhtest.run import EXIT_FATAL, copy_dir, execute, template
+from rhtest.run import copy_dir, execute, template
 from rhtest.workdir import WorkDir
 
 a = parse(required=("rhf1d", "rhsc2d", "rhsc3d"))
@@ -71,10 +72,6 @@ for label, extra, warn in (("default", [], False),
 # --- 2. A keyword file written for the old default
 OLD = [("NG_ORDER", "2"), ("NG_DELAY", "10"), ("NG_PERIOD", "3"),
        ("PRD_ITER_LIMIT", "1.0E-2")]
-r = run("old_file", a.rhf1d, "rhf1d", OLD)
-ok = r.returncode == EXIT_FATAL and "SOLVER = ANDERSON (the default)" in r.stdout and \
-    "Set SOLVER = NG" in r.stdout and "4 keyword settings conflict" in r.stdout
-report_run("rh (1-D), old keyword file without SOLVER stops at input", ok, r)
 r = run("old_file_ng", a.rhf1d, "rhf1d", OLD + [("SOLVER", "NG"), ("N_MAX_ITER", "2")])
 ok = r.ran and " -- SOLVER = NG\n" in r.stdout
 report_run("rh (1-D), old keyword file with SOLVER = NG runs with NG", ok, r)

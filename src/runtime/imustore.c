@@ -52,11 +52,8 @@ static bool_t memOpen(RHState *rh, RHImuStore *st, const char *path, int mode, l
 		errno = ENOENT; /* no file of an earlier run */
 		return FALSE;
 	}
-	m->rows = (double *) calloc((size_t) Nrows * Nspace + 1, sizeof(double));
-	if (m->rows == NULL) {
-		errno = ENOMEM;
-		return FALSE;
-	}
+	m->rows = (double *) callocOrNull((size_t) Nrows * Nspace + 1, sizeof(double), "memOpen", "Imu rows"); /* errno = ENOMEM on failure */
+	if (m->rows == NULL) return FALSE;
 	m->Nrows  = Nrows;
 	m->Nspace = Nspace;
 	if (!m->reported) {

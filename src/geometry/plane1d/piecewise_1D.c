@@ -46,7 +46,7 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 							 double *chi, double *S, double *I, double *Psi,
 							 double *Tri)
 {
-	const Grid *grid = rh->atmos.grid;
+	const Grid *grid = rh->atmos->grid;
 	/* --- Tri (N-51): the row of the operator of this ray,
 		   Tri[3k] = dI_k/dS_k-dk (upwind), Tri[3k + 1] = dI_k/dS_k,
 		   Tri[3k + 2] = 0 (no downwind dependence) -- -------------- */
@@ -57,7 +57,7 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 	int    k_start, k_end, dk, Ndep = grid->Ndep;
 	double dtau_uw, dS_uw, I_uw = 0.0, w[2], zmu, Bnu[2], T0 = 0.0;
 
-	zmu = 0.5 / rh->model.rays.muz[mu];
+	zmu = 0.5 / rh->model->rays.muz[mu];
 
 	/* --- Distinguish between rays going from BOTTOM to TOP
 		   (to_obs == TRUE), and vice versa --      -------------- */
@@ -83,7 +83,7 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_uw = 0.0;
 			break;
 		case THERMALIZED:
-			Planck(2, &rh->atmos.T[Ndep - 2], rh->model.spectrum.lambda[nspect], Bnu);
+			Planck(2, &rh->atmos->T[Ndep - 2], rh->model->spectrum.lambda[nspect], Bnu);
 			I_uw = Bnu[1] - (Bnu[0] - Bnu[1]) / dtau_uw;
 			break;
 		case IRRADIATED:
@@ -99,7 +99,7 @@ void Piecewise_Linear_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			I_uw = 0.0;
 			break;
 		case THERMALIZED:
-			Planck(2, &rh->atmos.T[0], rh->model.spectrum.lambda[nspect], Bnu);
+			Planck(2, &rh->atmos->T[0], rh->model->spectrum.lambda[nspect], Bnu);
 			I_uw = Bnu[0] - (Bnu[1] - Bnu[0]) / dtau_uw;
 			break;
 		case IRRADIATED:

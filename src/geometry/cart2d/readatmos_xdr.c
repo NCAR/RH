@@ -72,7 +72,7 @@
 rh_status buildAtmos_2D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 {
 	const char   routineName[] = "readAtmos";
-	Grid        *grid          = rh->atmos.grid;
+	Grid        *grid          = rh->atmos->grid;
 	Atmos2DData *d             = &ad->u.d2;
 	register int n, k, l;
 
@@ -84,38 +84,38 @@ rh_status buildAtmos_2D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 		   earlier one are never taken for it, also when reading it
 		   fails or it is refused (Q-65) --              -------------- */
 
-	rh->atmos.generation++;
+	rh->atmos->generation++;
 
 	/* --- What an atmosphere read before holds is freed first: its
 		   input and the geometry built for it. The rays are the
 		   model's (initRays_2D) and stay (Q-68) --          -------------- */
 
 	freeAtmosphere(rh);
-	freeGeometry_2D(rh, rh->solver.geometry);
+	freeGeometry_2D(rh, rh->solver->geometry);
 	freeGrid_2D(rh);
 
-	memcpy(rh->atmos.ID, d->ID, sizeof(rh->atmos.ID));
-	rh->atmos.NHydr = d->NHydr;
+	memcpy(rh->atmos->ID, d->ID, sizeof(rh->atmos->ID));
+	rh->atmos->NHydr = d->NHydr;
 
 	/* --- Keep duplicates of some of the geometrical dimensions in
 		   Atmos structure --                            -------------- */
 
-	rh->atmos.Ndim = 2;
-	rh->atmos.N    = (int *) mallocOrAbort(rh->atmos.Ndim * sizeof(int));
-	rh->atmos.N[0] = grid->Nx = Nx;
-	rh->atmos.N[1] = grid->Nz = Nz;
-	rh->atmos.Nspace          = Nspace;
+	rh->atmos->Ndim = 2;
+	rh->atmos->N    = (int *) mallocOrAbort(rh->atmos->Ndim * sizeof(int));
+	rh->atmos->N[0] = grid->Nx = Nx;
+	rh->atmos->N[1] = grid->Nz = Nz;
+	rh->atmos->Nspace          = Nspace;
 
 	/* --- Adopt the arrays of the parse --                -------------- */
 
-	grid->dx        = d->dx;
-	grid->z         = d->z;
-	rh->atmos.T     = d->T;
-	rh->atmos.ne    = d->ne;
-	rh->atmos.vturb = d->vturb;
-	grid->vx        = d->vx;
-	grid->vz        = d->vz;
-	rh->atmos.nH    = d->nH;
+	grid->dx         = d->dx;
+	grid->z          = d->z;
+	rh->atmos->T     = d->T;
+	rh->atmos->ne    = d->ne;
+	rh->atmos->vturb = d->vturb;
+	grid->vx         = d->vx;
+	grid->vz         = d->vz;
+	rh->atmos->nH    = d->nH;
 	d->dx = d->z = d->T = d->ne = d->vturb = d->vx = d->vz = NULL;
 	d->nH                                                  = NULL;
 
@@ -202,36 +202,36 @@ rh_status buildAtmos_2D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 	/* --- Convert input velocities from km/s to m/s --    ------------ */
 
 	for (k = 0; k < Nspace; k++) {
-		rh->atmos.vturb[k] *= KM_TO_M;
+		rh->atmos->vturb[k] *= KM_TO_M;
 		grid->vx[k] *= KM_TO_M;
 		grid->vz[k] *= KM_TO_M;
 	}
 	/* --- Determine whether line profiles should account for shift due
 		   to macroscopic velocities --                    ------------ */
 
-	rh->atmos.moving = FALSE;
+	rh->atmos->moving = FALSE;
 	for (k = 0; k < Nspace; k++) {
-		if ((fabs(grid->vx[k]) > rh->model.vmacro_tresh) ||
-			(fabs(grid->vz[k]) > rh->model.vmacro_tresh)) {
-			rh->atmos.moving = TRUE;
+		if ((fabs(grid->vx[k]) > rh->model->vmacro_tresh) ||
+			(fabs(grid->vz[k]) > rh->model->vmacro_tresh)) {
+			rh->atmos->moving = TRUE;
 			break;
 		}
 	}
 	/* --- The hydrogen densities --                     -------------- */
 
-	rh->atmos.nHtot = (double *) callocOrAbort(Nspace, sizeof(double));
-	for (n = 0; n < rh->atmos.NHydr; n++) {
+	rh->atmos->nHtot = (double *) callocOrAbort(Nspace, sizeof(double));
+	for (n = 0; n < rh->atmos->NHydr; n++) {
 		for (k = 0; k < Nspace; k++) {
-			rh->atmos.nHtot[k] += rh->atmos.nH[n][k];
+			rh->atmos->nHtot[k] += rh->atmos->nH[n][k];
 		}
 	}
 	/* --- The magnetic field, parsed after the atmosphere -- --------- */
 
-	rh->atmos.Stokes = ad->field.present;
+	rh->atmos->Stokes = ad->field.present;
 	if (ad->field.present) {
-		rh->atmos.B       = ad->field.B;
-		rh->atmos.gamma_B = ad->field.gamma_B;
-		rh->atmos.chi_B   = ad->field.chi_B;
+		rh->atmos->B       = ad->field.B;
+		rh->atmos->gamma_B = ad->field.gamma_B;
+		rh->atmos->chi_B   = ad->field.chi_B;
 		ad->field.B = ad->field.gamma_B = ad->field.chi_B = NULL;
 	}
 	return atmosGridFlags(rh);
@@ -247,7 +247,7 @@ rh_status buildAtmos_2D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 
 rh_status assignBoundary_2D(RHState *rh, BoundaryData *bd)
 {
-	Grid *grid = rh->atmos.grid;
+	Grid *grid = rh->atmos->grid;
 
 	grid->Itop    = bd->Itop;
 	grid->Ibottom = bd->Ibottom;
@@ -306,10 +306,10 @@ void freeGeometry_2D(RHState *rh, Geometry *geometry)
 
 void freeGrid_2D(RHState *rh)
 {
-	Grid *grid = rh->atmos.grid;
+	Grid *grid = rh->atmos->grid;
 
 	if (grid == NULL) return;
-	RH_ASSERT(rh, rh->solver.geometry == NULL || (rh->solver.geometry->longchar == NULL && rh->solver.geometry->stencil == NULL),
+	RH_ASSERT(rh, rh->solver->geometry == NULL || (rh->solver->geometry->longchar == NULL && rh->solver->geometry->stencil == NULL),
 			  "freeGrid", "freeGeometry must run before freeGrid");
 	freeVector(&grid->x);
 	freeVector(&grid->dx);

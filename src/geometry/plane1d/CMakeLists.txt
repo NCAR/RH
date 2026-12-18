@@ -6,3 +6,5 @@
 rh_program(rhf1d_twosolves twosolves CLI NOINSTALL GEOMETRY ATMOS twosolves.c)
 # Test driver of the stop path (Q-52, tests/e2e/stop_path.py)
 rh_program(rhf1d_stoptest stoptest CLI NOINSTALL GEOMETRY ATMOS stoptest.c)
+# Test driver of two solvers on one model, interleaved (Q-87 a, tests/e2e/shared_model.py)
+rh_program(rhf1d_sharedmodel sharedmodel CLI NOINSTALL GEOMETRY ATMOS sharedmodel.c)

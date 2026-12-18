@@ -4,8 +4,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- rhf1d up to the end of Iterate, with a poll function of its own
-	   in place of the file STOP_RH, chosen by the environment variable
+/* --- rh up to the end of Iterate, with a poll function of its own
+	   in place of the file named by run.stop_file, chosen by the environment variable
 	   RH_STOP_TEST:
 
 		 boundary:K  stop at the K-th iteration boundary
@@ -23,10 +23,12 @@
 		 unset       no stop.
 
 	   It prints what Iterate returned and how often each point was
-	   polled, then writes the populations of the active atoms
-	   (pops.*.out) and the spectrum (spectrum.out, J.dat) as Iterate
-	   left them, without a final formal solution. Exit status 0 when
-	   Iterate returned RH_OK or RH_E_STOPPED. --      -------------- */
+	   polled, then writes the HDF5 files (result.h5, state.h5: the
+	   populations of the active atoms, J and the spectrum as Iterate
+	   left them, without a final formal solution; rhWriteOutputsH5).
+	   Exit status 0 when Iterate returned RH_OK or RH_E_STOPPED. The
+	   run is that of the TOML configuration named by -i (Q-122:
+	   run.toml; the driver no longer reads keyword files). --  -------------- */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,6 +49,7 @@
 #include "state.h"
 #include "atmosio.h"
 #include "atmosread.h"
+#include "solver.h"
 
 enum StopMode { MODE_NONE,
 				MODE_BOUNDARY,
@@ -62,8 +65,7 @@ typedef struct {
 
 static Grid                   grid_data;
 static Geometry               geometry_data;
-static RHState                rh_state = RH_STATE_INIT(ONE_D_PLANE, &grid_data, &geometry_data);
-static RHState *const         rh       = &rh_state;
+static RHState               *rh;     /* rhStateCreate, in main */
 static const GeometryProgram *gp;     /* of the topology of rh (rhSelectGeometry) */
 static AtmosReader            reader; /* the atmosphere file between the atmosphere and the boundary (Q-74 c) */
 
@@ -97,7 +99,6 @@ static rh_stop_request testPoll(void *data, rh_stop_point where)
 int main(int argc, char *argv[])
 {
 	bool_t      analyze, equilibria_only;
-	int         nact;
 	const char *spec = getenv("RH_STOP_TEST");
 	char        mode[16];
 	rh_status   status;
@@ -117,12 +118,14 @@ int main(int argc, char *argv[])
 		return RH_EXIT_USAGE;
 	}
 
+	rh = rhStateCreate(ONE_D_PLANE, &grid_data, &geometry_data);
+	rhIoWriteInstallHooks(rh);
 	ExitOnError(rh, rhSelectGeometry(rh, &gp));
 	gp->link_geometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));
 	SetFPEtraps(rh);
-	ExitOnError(rh, readInput(rh));
-	rh->solver.radiation.updateJ = TRUE;
+	ExitOnError(rh, readInput(rh)); /* -i run.toml (Q-122: the drivers read TOML) */
+	rh->solver->radiation.updateJ = TRUE;
 
 	ExitOnError(rh, rhReadData(rh));
 	ExitOnError(rh, rhAttachStores(rh));
@@ -131,14 +134,18 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, readAbundance(rh));
 	atmosReaderInit(&reader);
 	ExitOnError(rh, rhReadAtmosphere(rh, gp, &reader)); /* parsed, built, NON_ICE decoded (Q-74 b, c) */
-	if (rh->atmos.Stokes) gp->Bproject(rh);
+	if (rh->atmos->Stokes) gp->Bproject(rh);
 	ExitOnError(rh, rhReadPopsRestart(rh));
 	ExitOnError(rh, readAtomicModels(rh));
 	ExitOnError(rh, readMolecularModels(rh));
 	ExitOnError(rh, SortLambda(rh));
+	ExitOnError(rh, buildBackgroundLines(rh));
+	rh->model->built = TRUE;          /* the sequence of rhModelBuildEnd, with the restart reader between the steps */
+	ExitOnError(rh, solverSetup(rh)); /* the model is built: the state's records and the arrays of its atmosphere (Q-85 a4) */
+	ExitOnError(rh, atmosArrays(rh));
 	ExitOnError(rh, rhReadBoundary(rh, gp, &reader));
 	ExitOnError(rh, Background(rh, analyze = TRUE, equilibria_only = FALSE));
-	ExitOnError(rh, gp->convert_scales(rh, rh->solver.geometry));
+	ExitOnError(rh, gp->convert_scales(rh, rh->solver->geometry));
 	ExitOnError(rh, getProfiles(rh));
 	ExitOnError(rh, rhReadRestart(rh));
 	ExitOnError(rh, initSolution(rh));
@@ -148,12 +155,21 @@ int main(int argc, char *argv[])
 	/* --- This driver's poll in place of STOP_RH --  -------------- */
 
 	SetStopPoll(rh, testPoll, &test);
-	status = Iterate(rh, rh->model.input.NmaxIter, rh->model.input.iterLimit);
+	status = Iterate(rh, rh->options->input.NmaxIter, rh->options->input.iterLimit);
 	printf("stoptest: Iterate returned %s; polls: boundary %ld, between G %ld,"
 		   " in sweep %ld; Nspect %d\n",
 		   (status == RH_OK) ? "RH_OK" : (status == RH_E_STOPPED) ? "RH_E_STOPPED"
 																  : "another status",
-		   test.Nboundary, test.Ng, test.Nsweep, rh->model.spectrum.Nspect);
+		   test.Nboundary, test.Ng, test.Nsweep, rh->model->spectrum.Nspect);
+	{
+		/* --- How Iterate ended (the solve info, Q-87 a), for the test to read against the log -- */
+
+		static const char *const outcome[] = {"NOT_RUN", "CONVERGED", "LIMIT", "STOPPED", "FAILED"};
+		const SolveInfo         *info      = &rh->solver->outer.info;
+
+		printf("stoptest: solve info: outcome=%s converged=%d niter=%d change=%.4E\n", outcome[info->outcome], (int) info->converged,
+			   info->niter, info->lastChange);
+	}
 	if (status == RH_E_STOPPED) {
 		printf("stoptest: recorded by %s: %s\n", rh->error.routine, rh->error.message);
 		ClearError(rh);
@@ -161,18 +177,14 @@ int main(int argc, char *argv[])
 		ExitOnError(rh, status);
 	fflush(stdout);
 
-	for (nact = 0; nact < rh->model.Nactiveatom; nact++)
-		ExitOnError(rh, writePopulations(rh, rh->model.activeatoms[nact]));
-	ExitOnError(rh, writeSpectrum(rh));
-	ExitOnError(rh, writeJ(rh));
-	ExitOnError(rh, jgasWrite(rh));
+	ExitOnError(rh, rhWriteOutputsH5(rh));
 	/* --- Everything freed, as a client of the library would (Q-68) */
 
 	atmosReaderClose(&reader);
-	gp->free_geometry(rh, rh->solver.geometry);
+	gp->free_geometry(rh, rh->solver->geometry);
 
 	gp->free_grid(rh);
-	freeRun(rh);
+	rhStateDestroy(rh);
 	freeTables();
 	return 0;
 }

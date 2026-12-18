@@ -85,7 +85,7 @@ static void writeGrid(FILE *fp, const char *name, const char *comment, const lon
 
 void rhWriteStats(RHState *rh, const char *path)
 {
-	const WorkCounters *w = &rh->solver.work;
+	const WorkCounters *w = &rh->solver->work;
 	FILE               *fp;
 	RunTimes            t;
 	char                text[STAGE_LABEL_LENGTH * 6 + 8];
@@ -93,7 +93,7 @@ void rhWriteStats(RHState *rh, const char *path)
 	bool_t              ok;
 
 	if ((fp = fopen(path, "w")) == NULL) {
-		Warning(rh, "rhWriteStats", "Unable to open %s: %s", path, strerror(errno));
+		Warning(rh, "rhWriteStats", "Unable to open %s: %s", path, RH_STRERROR(errno));
 		return;
 	}
 	runTimes(rh, &t);

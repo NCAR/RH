@@ -90,7 +90,7 @@ rh_status getBarklemTable(RHState *rh, enum Barklemtype type, const char *routin
 
 	static const char *const what[3] = {"Barklem s-p table", "Barklem p-d table", "Barklem d-f table"};
 	static const char *const key[3]  = {"data.barklem_sp", "data.barklem_pd", "data.barklem_df"};
-	const BarklemTable      *t       = &rh->tables.barklem[type];
+	const BarklemTable      *t       = &rh->tables->barklem[type];
 
 	if (!t->file.present)
 		return tableAbsent(rh, routineName, &t->file, what[type], key[type], "Unable to open input file", "");
@@ -108,7 +108,7 @@ bool_t getBarklemcross(RHState *rh, const Barklemstruct *bs, RLK_Line *rlk)
 		crossmean, E_Rydberg, deltaEi, deltaEj;
 	Element *element;
 
-	element = &rh->model.elements[rlk->pt_index - 1];
+	element = &rh->model->elements[rlk->pt_index - 1];
 
 	/* --- Note: ABO tabulations are valid only for neutral atoms -- -- */
 
@@ -148,7 +148,7 @@ bool_t getBarklemcross(RHState *rh, const Barklemstruct *bs, RLK_Line *rlk)
 								bs->alpha[0], findex2, findex1);
 	}
 
-	reducedmass  = AMU / (1.0 / rh->model.H->weight + 1.0 / element->weight);
+	reducedmass  = AMU / (1.0 / rh->model->H->weight + 1.0 / element->weight);
 	meanvelocity = sqrt(8.0 * KBOLTZMANN / (PI * reducedmass));
 	crossmean    = SQ(RBOHR) * pow(meanvelocity / 1.0E4, -rlk->alpha);
 
@@ -241,7 +241,7 @@ rh_status getBarklemactivecross(RHState *rh, AtomicLine *line, bool_t *found)
 	line->cvdWaals[1] = cubeconvol(bs->N2, bs->N1,
 								   bs->alpha[0], findex2, findex1);
 
-	reducedmass  = AMU / (1.0 / rh->model.atoms[0].weight + 1.0 / atom->weight);
+	reducedmass  = AMU / (1.0 / rh->model->atoms[0].weight + 1.0 / atom->weight);
 	meanvelocity = sqrt(8.0 * KBOLTZMANN / (PI * reducedmass));
 	crossmean    = SQ(RBOHR) * pow(meanvelocity / 1.0E4, -line->cvdWaals[1]);
 
@@ -267,7 +267,7 @@ bool_t getBarklemExplicit(RHState *rh, AtomicLine *line)
 
 	atom = line->atom;
 
-	reducedmass  = AMU / (1.0 / rh->model.atoms[0].weight + 1.0 / atom->weight);
+	reducedmass  = AMU / (1.0 / rh->model->atoms[0].weight + 1.0 / atom->weight);
 	meanvelocity = sqrt(8.0 * KBOLTZMANN / (PI * reducedmass));
 	crossmean    = SQ(RBOHR) * pow(meanvelocity / 1.0E4, -line->cvdWaals[1]);
 

@@ -45,18 +45,18 @@
 
 /* --- Function prototypes --                          -------------- */
 
-double Bessel_K0(double x);
-double Bessel_K1(double x);
-void   crossSection(Atom *atom, int Ntemp, double *temp, FILE *fp_out);
-double findbeta1(double righthand, double *zeta1);
-double GaussLaguerre(double (*function)(double x));
-char **getWords(char *label, char *separator, int *count);
-void   impactParam(AtomicLine *line, bool_t flag,
-				   int Ntemp, double *temp, double *CE);
-double phiImpact(double x);
-void   quantumNumbers(Atom *atom);
-void   rawAtom(Atom *atom, char *atomFileName);
-double square(double x)
+double        Bessel_K0(double x);
+double        Bessel_K1(double x);
+void          crossSection(Atom *atom, int Ntemp, double *temp, FILE *fp_out);
+double        findbeta1(double righthand, double *zeta1);
+double        GaussLaguerre(double (*function)(double x));
+static char **impactWords(char *label, char *separator, int *count);
+void          impactParam(AtomicLine *line, bool_t flag,
+						  int Ntemp, double *temp, double *CE);
+double        phiImpact(double x);
+void          quantumNumbers(Atom *atom);
+void          rawAtom(Atom *atom, char *atomFileName);
+double        square(double x)
 {
 	return x * x;
 }
@@ -66,13 +66,13 @@ double square(double x)
 int    *n, *l;
 double *n_eff, E_Rydberg, f, deltaE, R0, x0, ERkT, PIa0square;
 
-static RHState rh_state = RH_STATE_INIT(ONE_D_PLANE, NULL, NULL);
-RHState *const rh       = &rh_state;
+RHState *rh; /* rhStateCreate, first in main */
 
 /* ------- begin -------------------------- impact.c ---------------- */
 
 int main(int argc, char *argv[])
 {
+	rh        = rhStateCreate(ONE_D_PLANE, NULL, NULL);
 	int Ntemp = NTEMP;
 	/*  double temp[NTEMP] = {3.0E+3, 5.0E+3, 7.0E+3, 1.0E+4, 2.0E+4,
 		3.0E+4, 1.0E+5}; */
@@ -136,7 +136,7 @@ void quantumNumbers(Atom *atom)
 				  atom->label[i]);
 		}
 
-		words = getWords(multiplet, " ", &count);
+		words = impactWords(multiplet, " ", &count);
 		n[i]  = (int) (words[count - 2][0] - '0');
 		switch (words[count - 1][1]) {
 		case 'S': l[i] = 0; break;
@@ -175,9 +175,9 @@ void quantumNumbers(Atom *atom)
 }
 /* ------- end ---------------------------- quantunNumbers.c -------- */
 
-/* ------- begin -------------------------- getWords.c -------------- */
+/* ------- begin -------------------------- impactWords.c -------------- */
 
-char **getWords(char *label, char *separator, int *count)
+static char **impactWords(char *label, char *separator, int *count)
 {
 	char **theWords;
 	int    length = strlen(label);
@@ -192,7 +192,7 @@ char **getWords(char *label, char *separator, int *count)
 
 	return (char **) realloc(theWords, *count * sizeof(char *));
 }
-/* ------- end ---------------------------- getWords.c -------------- */
+/* ------- end ---------------------------- impactWords.c -------------- */
 
 /* ------- begin -------------------------- crossSection.c ---------- */
 

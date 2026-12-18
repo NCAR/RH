@@ -3,7 +3,7 @@
 	   The model files of a run that are not atoms, molecules or the
 	   atmosphere (Q-74 a, layer 2): the abundance file, the wavelength
 	   table, the opacity fudge file and the Kurucz line lists, read by
-	   the program (src/io/readmodelfiles.c) into rh->model.files and
+	   the program (src/io/readmodelfiles.c) into rh->model->files and
 	   used by the core from there; the core opens none of them. They
 	   are parsed as they are in the file; what the core does with the
 	   entries (the DEX rule, the metallicity, the physics of a Kurucz
@@ -109,7 +109,7 @@ void freeModelFiles(RHState *rh);
 void freeKuruczRaw(RHState *rh);
 
 /* --- rh_io side (src/io/readmodelfiles.c): rhReadModelFiles reads the
-	   files the options name into rh->model.files (those of an earlier
+	   files the options name into rh->model->files (those of an earlier
 	   read are freed first); rhReadData calls it after the tables. The
 	   parsers of the single files are exported for the unit tests: each
 	   fills its argument and leaves a file that cannot be opened as

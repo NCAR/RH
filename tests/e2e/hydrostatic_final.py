@@ -8,15 +8,16 @@ H_6 and Ca II active on FAL-C, SOLVE_NE = ITERATION. The hydrostatic step
 written right after it has the other active atoms off by the last change of
 nHtot. The output of a run must be consistent at every depth point: sum of
 the populations of Ca II = abundance(Ca) * nHtot, with the abundance from the
-element list of atmos.out and nHtot the hydrogen nuclei: the sum of the H
-populations in atmos.out (atoms and protons), H- and the hydrogen in the
-molecules of molecules.out (2 per H2). Up to 6.2e-4 of nHtot is in H2 on
+element list of result.h5 and nHtot the hydrogen nuclei: the sum of the H
+populations in result.h5 (atoms and protons), H- and the hydrogen in the
+molecules of state.h5 (2 per H2). Up to 6.2e-4 of nHtot is in H2 on
 FAL-C, about 1e-6 in H- and the other molecules.
  1. A run that stops at N_MAX_ITER = 3 (exit status 1, NOT CONVERGED) is
     consistent to 5e-7 (6e-16 measured). Without the N-16 fix the last
     hydrostatic step leaves it off by 0.1.
  2. A run that converges (ITER_LIMIT = 5e-2) is consistent to 5e-7.
- 3. A run stopped with STOP_RH during iteration 3 ends after 3 iterations
+ 3. A run stopped with STOP_RH during iteration 3 ends after that iteration
+    (or, when the test falls behind the log under load, a later one: B-127)
     and is consistent to 5e-7. With STOP_RH present at the start no iteration
     runs ("after 0 iterations").
 """
@@ -27,9 +28,9 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from rhtest import h5out
 from rhtest.check import Checker
 from rhtest.cli import parse
-from rhtest.output import read_atmos_out, read_molecules, read_pops_array
 from rhtest.run import EXIT_NOT_CONVERGED, EXIT_OK, execute_streaming, prepare
 from rhtest.workdir import WorkDir
 
@@ -78,22 +79,22 @@ def hydrogen_count(ident):
 
 def inconsistency(d):
     """max over the depth points of |sum_i n_CaII,i / (abund_Ca nHtot) - 1|,
-    nHtot = the hydrogen nuclei: the sum of the H populations of atmos.out
-    (atoms and protons) + those in H- and in the molecules (molecules.out)."""
-    nl, ns, n = read_pops_array(os.path.join(d, "pops.CA.out"))
-    T, nh, ab = read_atmos_out(os.path.join(d, "atmos.out"), ns)
-    path = os.path.join(d, "molecules.out")
-    try:
-        mols, nhmin = read_molecules(path, ns)
-    except ValueError as e:
-        sys.exit(str(e))
-    h2 = [m for m in mols if m[0] == "H2"]
-    if not h2 or max(h2[0][3][k] / nh[k] for k in range(ns)) < 1e-4:
+    nHtot = the hydrogen nuclei: the sum of the H populations of result.h5
+    (atoms and protons) + those in H- and in the molecules (state.h5)."""
+    nl, ns, n = h5out.pops_array(d, "CA")
+    nh = h5out.array(d, "result/atmosphere/hydrogen_populations").sum(axis=0)
+    ids = [str(x).strip().upper() for x in
+           (e.decode() if isinstance(e, bytes) else e
+            for e in h5out.array(d, "result/atmosphere/element_id"))]
+    abund = float(h5out.array(d, "result/atmosphere/abundance")[ids.index("CA")])
+    nhmin = h5out.array(d, "state/molecules/nHmin")
+    mols = {k.split("/")[2]: h5out.array(d, k) for k in h5out.keys(d)
+            if k.startswith("state/molecules/") and k.endswith("/n") and k.count("/") == 3}
+    if "H2" not in mols or max(mols["H2"] / nh) < 1e-4:
         sys.exit("less than 1e-4 of the hydrogen in H2 at every depth point:"
                  " the test cannot see N-44")
-    nHtot = [nh[k] + nhmin[k] + sum(hydrogen_count(m[0]) * m[3][k] for m in mols)
-             for k in range(ns)]
-    return max(abs(sum(n[i * ns + k] for i in range(nl)) / (ab["CA"] * nHtot[k]) - 1.0)
+    nHtot = nh + nhmin + sum(hydrogen_count(m) * x for m, x in mols.items())
+    return max(abs(sum(n[i * ns + k] for i in range(nl)) / (abund * nHtot[k]) - 1.0)
                for k in range(ns))
 
 
@@ -117,15 +118,18 @@ ck.report(ok, f"converged: status {rc}, Ca II vs nHtot of the output {c:.2E}"
               f" ({'ok' if ok else 'FAIL'})",
           f"converged run: status {rc}, inconsistency {c:.2E}")
 
-# STOP_RH created during iteration 3: the run ends after 3 iterations, like
-# N_MAX_ITER = 3, and must be as consistent
+# STOP_RH created during iteration 3: the run ends after that iteration, like
+# N_MAX_ITER = 3, and must be as consistent. Under load the reader of the
+# log can fall behind the run, which then reads the request only at the end
+# of a later iteration (B-127): any iteration from 3 on is a stop in the run
 d, out, rc = run("stopped", [("N_MAX_ITER", "100"), ("ITER_LIMIT", "1e-3")], stop_at=3)
 c = inconsistency(d)
-ok = rc == EXIT_NOT_CONVERGED and "Stopped on request (STOP_RH) after 3 iterations" in out \
-    and c < TOL
-ck.report(ok, f"STOP_RH in iteration 3: status {rc}, Ca II vs nHtot of the output {c:.2E}"
-              f" ({'ok' if ok else 'FAIL'})",
-          f"stopped run: status {rc}, inconsistency {c:.2E}")
+m = re.search(r"Stopped on request \(STOP_RH\) after (\d+) iterations", out)
+k = int(m.group(1)) if m else -1
+ok = rc == EXIT_NOT_CONVERGED and 3 <= k < 100 and c < TOL
+ck.report(ok, f"STOP_RH in iteration 3: stopped after {k} iterations, status {rc},"
+              f" Ca II vs nHtot of the output {c:.2E} ({'ok' if ok else 'FAIL'})",
+          f"stopped run: after {k} iterations, status {rc}, inconsistency {c:.2E}")
 
 # STOP_RH present at the start: no iteration runs
 d, out, rc = run("stopped0", [("N_MAX_ITER", "100"), ("ITER_LIMIT", "1e-3")], stop_at=0)

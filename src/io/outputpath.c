@@ -20,7 +20,7 @@
 
 rh_status rhOutputPath(RHState *rh, const char *who, const char *name, char *path, size_t size)
 {
-	const char *dir = rh->model.input.outputDir;
+	const char *dir = rh->options->input.outputDir;
 	int         n;
 
 	/* --- No directory, or the working directory itself ("." and "./"):
@@ -45,7 +45,7 @@ rh_status rhCheckOutputDir(RHState *rh)
 {
 	const char routineName[] = "rhCheckOutputDir";
 
-	const char *dir = rh->model.input.outputDir;
+	const char *dir = rh->options->input.outputDir;
 	struct stat st;
 
 	/* --- No directory: the working directory, which a run that cannot
@@ -70,7 +70,7 @@ rh_status rhJ20Path(RHState *rh, const char *who, const char *jpath, char *path,
 	const char *slash;
 	int         n;
 
-	if (!rh->options.toml || (slash = strrchr(jpath, '/')) == NULL)
+	if (!rh->options->toml || (slash = strrchr(jpath, '/')) == NULL)
 		n = snprintf(path, size, "%s", J20_DOT_OUT);
 	else
 		n = snprintf(path, size, "%.*s%s", (int) (slash - jpath + 1), jpath, J20_DOT_OUT);
@@ -81,19 +81,44 @@ rh_status rhJ20Path(RHState *rh, const char *who, const char *jpath, char *path,
 }
 /* ------- end ---------------------------- rhJ20Path.c ------------ */
 
-/* ------- begin -------------------------- legacyOutputNames.c ---- */
+/* ------- begin -------------------------- rhStoragePath.c -------- */
 
-void legacyOutputNames(RHState *rh)
+rh_status rhStoragePath(RHState *rh, const char *who, const char *name, char *path, size_t size)
 {
-	/* --- What the keyword file front end writes: in the working
-		   directory, the analysis files in every run, Jgas.dat for the
-		   hybrid PRD (J_FILE is required). A TOML configuration says it
-		   in [output] -- ------------------------------------------- */
+	const char *dir = rh->options->input.storageDir;
+	int         n;
 
-	rh->model.input.outputDir[0] = '\0';
-	snprintf(rh->model.input.JgasFile, sizeof(rh->model.input.JgasFile), "%s", "Jgas.dat");
-	rh->model.input.outputMetals    = TRUE;
-	rh->model.input.outputMolecules = TRUE;
-	rh->model.input.outputBRS       = TRUE;
+	if (dir[0] == '\0' || !strcmp(dir, ".") || !strcmp(dir, "./") || name[0] == '/')
+		n = snprintf(path, size, "%s", name);
+	else
+		n = snprintf(path, size, "%s%s%s", dir, (dir[strlen(dir) - 1] == '/') ? "" : "/", name);
+	if (n < 0 || (size_t) n >= size)
+		return Fail(rh, RH_E_DATA, who, "The path of the scratch file %s in %s is longer than %d characters", name, dir,
+					(int) size - 1);
+	return RH_OK;
 }
-/* ------- end ---------------------------- legacyOutputNames.c ---- */
+/* ------- end ---------------------------- rhStoragePath.c -------- */
+
+/* ------- begin -------------------------- rhCheckStorageDir.c ---- */
+
+rh_status rhCheckStorageDir(RHState *rh)
+{
+	const char routineName[] = "rhCheckStorageDir";
+
+	const char *dir = rh->options->input.storageDir;
+	struct stat st;
+
+	/* --- Only a run with a file store has scratch files; no directory
+		   or the working directory is what the run could not write to
+		   anyway -- ------------------------------------------------ */
+
+	if (rh->options->input.background_store != BG_STORE_FILE && rh->options->input.prd_store != PRD_STORE_FILE &&
+		rh->options->input.imu_store != IMU_STORE_FILE)
+		return RH_OK;
+	if (dir[0] == '\0' || !strcmp(dir, ".") || !strcmp(dir, "./")) return RH_OK;
+	if (stat(dir, &st) != 0) return Fail(rh, RH_E_INPUT, routineName, "storage.dir \"%s\" does not exist", dir);
+	if (!S_ISDIR(st.st_mode)) return Fail(rh, RH_E_INPUT, routineName, "storage.dir \"%s\" is not a directory", dir);
+	if (access(dir, W_OK | X_OK) != 0) return Fail(rh, RH_E_INPUT, routineName, "storage.dir \"%s\" is not writable", dir);
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhCheckStorageDir.c ---- */

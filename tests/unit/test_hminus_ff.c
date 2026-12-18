@@ -118,10 +118,10 @@ int main(void)
 		double         want, lambdas[] = {150.0, 300.0, 500.0, 2000.0, 2.0E5};
 
 		atomState(rh, &H)->n = n;
-		rh->model.H          = &H;
-		rh->atmos.Nspace     = NSPACE;
-		rh->atmos.T          = T;
-		rh->atmos.ne         = ne;
+		rh->model->H         = &H;
+		rh->atmos->Nspace    = NSPACE;
+		rh->atmos->T         = T;
+		rh->atmos->ne        = ne;
 		for (i = 0; i < 5; i++) {
 			CHECK(Hminus_ff(rh, lambdas[i], chi), "%s", "Hminus_ff returns FALSE");
 			for (k = 0; k < NSPACE; k++) {

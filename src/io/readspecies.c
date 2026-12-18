@@ -4,7 +4,7 @@
 	   library rh_io): the model atom files with their collision
 	   sections, the molecule files with their line lists, and the
 	   molecular concentrations of a previous run, parsed before the
-	   model is built into rh->model.files.species (species.h). The
+	   model is built into rh->model->files.species (species.h). The
 	   formats and the parsing code are those of the readers that were
 	   in the core (readatom.c, readmolecule.c, collision.c,
 	   writemolec_xdr.c); the builders of the core make the model from
@@ -35,6 +35,8 @@
 #include "species.h"
 #include "options.h"
 #include "xdr.h"
+#include "sha256.h"
+#include "scratchfile.h"
 
 #define COMMENT_CHAR "#"
 #define MSHELL       5
@@ -56,15 +58,15 @@ static void setFile(SpeciesFile *file, const char *path)
 	   format) into records in the order of the file. The structure of
 	   the records is checked here; the values (finite, signs) and the
 	   interpolants of the tables are the builder's
-	   (buildCollisionData). B-80 (records that are not validated) is
-	   unchanged. -- ------------------------------------------------ */
+	   (buildCollisionData); the level indices are range-checked there
+	   (B-80). -- ------------------------------------------------ */
 
 rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, FILE *fp_atom, ParsedCollision *pc)
 {
 	const char   routineName[] = "readCollisionData";
 	register int n, m;
 
-	char inputLine[MAX_LINE_SIZE], keyword[MAX_LINE_SIZE], *pointer;
+	char inputLine[MAX_LINE_SIZE], keyword[MAX_LINE_SIZE], *pointer, *saveptr;
 	int  nitem = 0, i1 = 0, i2 = 0, Nitem = 0, Ntemp = 0, status,
 		Ncoll = 0, Nalloc = 0, Ncoef = 0, Nrow = 0;
 	double           *T = NULL, *coeff = NULL, sumscl, **cdi = NULL, **badi = NULL;
@@ -76,7 +78,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 
 #define NEXT_FIELD(var)                                                                        \
 	do {                                                                                       \
-		if (((var) = strtok(NULL, " ")) == NULL) {                                             \
+		if (((var) = strtok_r(NULL, " ", &saveptr)) == NULL) {                                 \
 			result = Fail(rh, RH_E_DATA, routineName,                                          \
 						  "Atom %s: the %s collision record is cut short: a field is missing", \
 						  atomID, keyword);                                                    \
@@ -95,7 +97,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 	for (;;) {
 		RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atom, file, COMMENT_CHAR, inputLine, &status));
 		if (status == EOF) break;
-		strcpy(keyword, strtok(inputLine, " "));
+		strcpy(keyword, strtok_r(inputLine, " ", &saveptr));
 
 		if (!strcmp(keyword, "TEMP")) {
 
@@ -103,9 +105,15 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 
 			NEXT_FIELD(pointer);
 			Nitem = Ntemp = atoi(pointer);
-			T             = (double *) reallocOrAbort(T, Nitem * sizeof(double));
+			if (Nitem < 1 || Nitem > MAX_LINE_SIZE / 2) {
+				result = Fail(rh, RH_E_DATA, routineName,
+							  "Atom %s: the TEMP line gives %d temperatures; between 1 and %d (what a line holds) are needed",
+							  atomID, Nitem, MAX_LINE_SIZE / 2);
+				goto failed;
+			}
+			T = (double *) reallocOrAbort(T, Nitem * sizeof(double));
 			for (n = 0, nitem = 0; n < Nitem; n++) {
-				if ((pointer = strtok(NULL, " ")) == NULL) break;
+				if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 				nitem += sscanf(pointer, "%lf", T + n);
 			}
 		} else if (!strcmp(keyword, "OMEGA") || !strcmp(keyword, "CE") ||
@@ -131,7 +139,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			coeff = (double *) reallocOrAbort(coeff, Nitem * sizeof(double));
 
 			for (n = 0, nitem = 0; n < Nitem; n++) {
-				if ((pointer = strtok(NULL, " ")) == NULL) break;
+				if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 				nitem += sscanf(pointer, "%lf", coeff + n);
 			}
 
@@ -146,7 +154,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			coeff = (double *) reallocOrAbort(coeff, Nitem * sizeof(double));
 
 			for (n = 0, nitem = 0; n < Nitem; n++) {
-				if ((pointer = strtok(NULL, " ")) == NULL) break;
+				if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 				nitem += sscanf(pointer, "%lf", coeff + n);
 			}
 
@@ -175,7 +183,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			coeff = (double *) reallocOrAbort(coeff, Nitem * sizeof(double));
 
 			for (n = 0, nitem = 0; n < Nitem; n++) {
-				if ((pointer = strtok(NULL, " ")) == NULL) break;
+				if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 				nitem += sscanf(pointer, "%lf", coeff + n);
 			}
 
@@ -192,10 +200,10 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			NEXT_FIELD(pointer);
 			Ncoef = atoi(pointer);
 
-			if (Ncoef < 1) {
+			if (Ncoef < 1 || Ncoef > MAX_LINE_SIZE / 2) {
 				result = Fail(rh, RH_E_DATA, routineName, "Atom %s: collision record BADNELL %d %d: the"
-														  " number of coefficients must be positive (%d)",
-							  atomID, i1, i2, Ncoef);
+														  " number of coefficients must be between 1 and %d (what a line holds), read %d",
+							  atomID, i1, i2, MAX_LINE_SIZE / 2, Ncoef);
 				goto failed;
 			}
 			Nrow  = 2;
@@ -204,11 +212,16 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 
 			for (m = 0, nitem = 0; m < Nrow; m++) {
 				RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atom, file, COMMENT_CHAR, inputLine, &status));
-
-				badi[m][0] = atof(strtok(inputLine, " "));
+				if (status == EOF || (pointer = strtok_r(inputLine, " ", &saveptr)) == NULL) {
+					result = Fail(rh, RH_E_DATA, routineName,
+								  "Atom %s: the %s collision record %d %d is cut short: row %d of %d is missing",
+								  atomID, keyword, i1, i2, m + 1, Nrow);
+					goto failed;
+				}
+				badi[m][0] = atof(pointer);
 				nitem++;
 				for (n = 1; n < Ncoef; n++) {
-					if ((pointer = strtok(NULL, " ")) == NULL) break;
+					if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 					nitem += sscanf(pointer, "%lf", badi[m] + n);
 				}
 			}
@@ -265,11 +278,16 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 
 			for (m = 0, nitem = 0; m < Nrow; m++) {
 				RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atom, file, COMMENT_CHAR, inputLine, &status));
-
-				cdi[m][0] = atof(strtok(inputLine, " "));
+				if (status == EOF || (pointer = strtok_r(inputLine, " ", &saveptr)) == NULL) {
+					result = Fail(rh, RH_E_DATA, routineName,
+								  "Atom %s: the %s collision record %d %d is cut short: row %d of %d is missing",
+								  atomID, keyword, i1, i2, m + 1, Nrow);
+					goto failed;
+				}
+				cdi[m][0] = atof(pointer);
 				nitem++;
 				for (n = 1; n < MSHELL; n++) {
-					if ((pointer = strtok(NULL, " ")) == NULL) break;
+					if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 					nitem += sscanf(pointer, "%lf", cdi[m] + n);
 				}
 			}
@@ -353,6 +371,17 @@ failed:
 
 /* ------- begin -------------------------- parseAtomFile.c --------- */
 
+/* --- The length of a line of input without its trailing white space,
+	   for messages (%.*s) --                           -------------- */
+
+static int trimmedLength(const char *line)
+{
+	int n = (int) strlen(line);
+
+	while (n > 0 && isspace((unsigned char) line[n - 1])) n--;
+	return n;
+}
+
 rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, ParsedAtom *pa)
 {
 	const char   routineName[] = "readAtom";
@@ -401,6 +430,25 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 	Ncont  = pa->Ncont;
 	Nfixed = pa->Nfixed;
 
+	/* --- The counts size the arrays and the loops below, and the
+		   overlying-continuum test reads the two last levels: a model
+		   atom needs a level and its continuum (B-79) -- ------------ */
+
+	if (Nlevel < 2) {
+		result = Fail(rh, RH_E_DATA, routineName,
+					  "Atomic model %s in file %s has %d level%s: at least two are needed "
+					  "(a bound level and the overlying continuum)",
+					  pa->ID, atom_file, Nlevel, (Nlevel == 1) ? "" : "s");
+		goto failed;
+	}
+	if (Nline < 0 || Ncont < 0 || Nfixed < 0) {
+		result = Fail(rh, RH_E_DATA, routineName,
+					  "Atomic model %s in file %s: the numbers of lines, continua and fixed transitions "
+					  "must not be negative (read %d, %d, %d)",
+					  pa->ID, atom_file, Nline, Ncont, Nfixed);
+		goto failed;
+	}
+
 	pa->E     = (double *) mallocOrAbort(Nlevel * sizeof(double));
 	pa->g     = (double *) mallocOrAbort(Nlevel * sizeof(double));
 	pa->stage = (int *) mallocOrAbort(Nlevel * sizeof(int));
@@ -442,6 +490,12 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, atom_file, "line-symmetry string", line->symm, sizeof(line->symm), symmTok));
 		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, atom_file, "van der Waals string", line->vdW, sizeof(line->vdW), vdWTok));
 		if (Nread == 15) line->g_Lande_eff = 0.0;
+		if (line->Nlambda < 1) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Line %d of file %s: the number of wavelengths must be positive, read %d",
+						  kr, atom_file, line->Nlambda);
+			goto failed;
+		}
 
 		/* --- Parse the shape string --                   -------------- */
 
@@ -459,7 +513,14 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 			RH_TRY_GOTO(result, failed, getLine(rh, fp_atom, atom_file, COMMENT_CHAR, inputLine));
 			line->Ncomponent = 0;
 			Nread            = sscanf(inputLine, "%d", &line->Ncomponent);
-			line->c_shift    = (double *) mallocOrAbort(line->Ncomponent * sizeof(double));
+			if (Nread != 1 || line->Ncomponent < 1) {
+				result = Fail(rh, RH_E_DATA, routineName,
+							  "Line %d -> %d (record %d) of file %s: the COMPOSIT block must start with "
+							  "the number of components (at least 1), read \"%.*s\"",
+							  line->j, line->i, kr, atom_file, trimmedLength(inputLine), inputLine);
+				goto failed;
+			}
+			line->c_shift = (double *) mallocOrAbort(line->Ncomponent * sizeof(double));
 			line->c_fraction =
 				(double *) mallocOrAbort(line->Ncomponent * sizeof(double));
 
@@ -468,12 +529,29 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 				line->c_shift[n] = line->c_fraction[n] = 0.0;
 				Nread                                  = sscanf(inputLine, "%lf %lf",
 																&line->c_shift[n], &line->c_fraction[n]);
+				if (Nread != 2) {
+					result = Fail(rh, RH_E_DATA, routineName,
+								  "Line %d -> %d (record %d) of file %s: component %d of %d of the COMPOSIT "
+								  "block needs a shift and a fraction, read \"%.*s\"",
+								  line->j, line->i, kr, atom_file, n, line->Ncomponent, trimmedLength(inputLine), inputLine);
+					goto failed;
+				}
 			}
 		}
 
 		if (!strstr(line->vdW, "PARAMTR") && !strstr(line->vdW, "UNSOLD") &&
 			!strstr(line->vdW, "BARKLEM") && !strstr(line->vdW, "ABO_EXPL")) {
 			result = Fail(rh, RH_E_DATA, routineName, "Invalid value for vd Waals string: %s", line->vdW);
+			goto failed;
+		}
+
+		/* --- The levels of the line must exist (the stages and
+			   energies are read at these indices) -- ------------------ */
+
+		if (line->i < 0 || line->i >= Nlevel || line->j < 0 || line->j >= Nlevel) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Line %d of file %s: level %d or %d is not one of the %d levels of the atom (0 to %d)",
+						  kr, atom_file, line->j, line->i, Nlevel, Nlevel - 1);
 			goto failed;
 		}
 	}
@@ -489,6 +567,20 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 					   nuDepTok, &continuum->lambdamin);
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 6, routineName, checkPoint = 5));
 		RH_TRY_GOTO(result, failed, copyToken(rh, routineName, atom_file, "wavelength dependence string", continuum->nuDep, sizeof(continuum->nuDep), nuDepTok));
+
+		if (continuum->Nlambda < 1) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Continuum %d of file %s: the number of wavelengths must be positive, read %d",
+						  kr, atom_file, continuum->Nlambda);
+			goto failed;
+		}
+
+		if (i < 0 || i >= Nlevel || j < 0 || j >= Nlevel) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Continuum %d of file %s: level %d or %d is not one of the %d levels of the atom (0 to %d)",
+						  kr, atom_file, j, i, Nlevel, Nlevel - 1);
+			goto failed;
+		}
 
 		continuum->j = MAX(i, j);
 		continuum->i = MIN(i, j);
@@ -563,6 +655,13 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 						   &fixed->Trad, optionTok);
 			RH_TRY_GOTO(result, failed, checkNread(rh, Nread, Nrequired = 5, routineName, checkPoint = 6));
 			RH_TRY_GOTO(result, failed, copyToken(rh, routineName, atom_file, "option string of a fixed transition", fixed->option, sizeof(fixed->option), optionTok));
+
+			if (i < 0 || i >= Nlevel || j < 0 || j >= Nlevel) {
+				result = Fail(rh, RH_E_DATA, routineName,
+							  "Fixed transition %d of file %s: level %d or %d is not one of the %d levels of the atom (0 to %d)",
+							  kf, atom_file, j, i, Nlevel, Nlevel - 1);
+				goto failed;
+			}
 
 			fixed->j = MAX(i, j);
 			fixed->i = MIN(i, j);
@@ -691,7 +790,7 @@ rh_status parseMolecularLines(RHState *rh, const char *line_data, ParsedMolLines
 		goto failed;
 	}
 	snprintf(list->type, sizeof(list->type), "%s", type_string);
-	lines = (MolecularLine *) callocOrAbort(Nrt > 0 ? Nrt : 1, sizeof(MolecularLine));
+	RH_TRY_GOTO(result, failed, RH_CALLOC(rh, lines, Nrt > 0 ? Nrt : 1));
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_lines, line_data, COMMENT_CHAR, inputLine));
 	Nread = sscanf(inputLine, "%d %lf", &Nlambda, &qwing);
@@ -988,7 +1087,7 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	register int n;
 
 	char inputLine[MAX_LINE_SIZE], fitStr[FIT_SIZE], fitTok[FIELD_SCRATCH_SIZE], IDTok[FIELD_SCRATCH_SIZE],
-		line_data[MAX_LINE_SIZE + 1], elementID[PARSED_ELEMENT_ID], elementTok[FIELD_SCRATCH_SIZE], *token;
+		line_data[MAX_LINE_SIZE + 1], elementID[PARSED_ELEMENT_ID], elementTok[FIELD_SCRATCH_SIZE], *token, *saveptr;
 	int       Nread, Nrequired, checkPoint, Nalloc = 0;
 	FILE     *fp_molecule;
 	Molecule *molecule = &pm->mol;
@@ -1039,7 +1138,7 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	pm->element       = (char(*)[PARSED_ELEMENT_ID]) callocOrAbort(molecule->Nelement, PARSED_ELEMENT_ID);
 	molecule->Nnuclei = 0;
 
-	token = strtok(inputLine, " ,");
+	token = strtok_r(inputLine, " ,", &saveptr);
 	for (n = 0; n < molecule->Nelement; n++) {
 		if (token == NULL) {
 			result = Fail(rh, RH_E_DATA, routineName, "%s: the constituents of molecule %s: %d expected, %d found",
@@ -1058,7 +1157,7 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 		snprintf(pm->element[n], PARSED_ELEMENT_ID, "%s", elementID);
 
 		molecule->Nnuclei += molecule->pt_count[n];
-		token = strtok(NULL, " ,");
+		token = strtok_r(NULL, " ,", &saveptr);
 	}
 
 	/* --- Read dissociation energy in eV, convert to Joule -- ------- */
@@ -1109,12 +1208,12 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	/* --- Get fit parameters for partition function --  -------------- */
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, fileName, COMMENT_CHAR, inputLine));
-	token = strtok(inputLine, " ");
+	token = strtok_r(inputLine, " ", &saveptr);
 	Nread = (token != NULL) ? sscanf(token, "%d", &molecule->Npf) : 0;
 	if (molecule->Npf > 0) {
 		molecule->pf_coef = (double *) mallocOrAbort(molecule->Npf * sizeof(double));
 		for (n = molecule->Npf - 1; n >= 0; n--) {
-			if ((token = strtok(NULL, " ")) == NULL) break; /* checkNread fails below */
+			if ((token = strtok_r(NULL, " ", &saveptr)) == NULL) break; /* checkNread fails below */
 			Nread += sscanf(token, "%lf", molecule->pf_coef + n);
 		}
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, molecule->Npf + 1, routineName, checkPoint = 6));
@@ -1123,12 +1222,12 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	/* --- Get fit parameters for equilibrium constant -- ------------- */
 
 	RH_TRY_GOTO(result, failed, getLine(rh, fp_molecule, fileName, COMMENT_CHAR, inputLine));
-	token = strtok(inputLine, " ");
+	token = strtok_r(inputLine, " ", &saveptr);
 	Nread = (token != NULL) ? sscanf(token, "%d", &molecule->Neqc) : 0;
 	if (molecule->Neqc > 0) {
 		molecule->eqc_coef = (double *) mallocOrAbort(molecule->Neqc * sizeof(double));
 		for (n = molecule->Neqc - 1; n >= 0; n--) {
-			if ((token = strtok(NULL, " ")) == NULL) break; /* checkNread fails below */
+			if ((token = strtok_r(NULL, " ", &saveptr)) == NULL) break; /* checkNread fails below */
 			Nread += sscanf(token, "%lf", molecule->eqc_coef + n);
 		}
 		RH_TRY_GOTO(result, failed, checkNread(rh, Nread, molecule->Neqc + 1, routineName, checkPoint = 7));
@@ -1246,12 +1345,26 @@ rh_status parseNonIce(RHState *rh)
 		   decoded again from the same bytes. One that is absent is
 		   the core's error, where the background needs it -- ------ */
 
-	ParsedSpecies *ps = &rh->model.files.species;
+	ParsedSpecies *ps = &rh->model->files.species;
 
-	freeNonIce(&ps->nonIce);
-	if (!rh->model.input.NonICE || !ps->nonIceFile.file.present) return RH_OK;
+	freeNonIce(&rh->solver->nonIce);
+	if (!rh->options->input.NonICE || !ps->nonIceFile.file.present) return RH_OK;
+	if (ps->nonIceFile.from_h5) {
+		/* the file of a TOML run: the points and the atmosphere (Q-100) */
+		if (rh->readHooks.checkNonIceState == NULL)
+			return Fail(rh, RH_E_INPUT, "rhCheckNonIceState", "The state file of an earlier run is not read by this program");
+		RH_TRY(rh->readHooks.checkNonIceState(rh, &ps->nonIceFile));
+	}
 	return parseNonIceBytes(rh, ps->nonIceFile.bytes, ps->nonIceFile.size, ps->nonIceFile.file.path,
-							rh->atmos.Nspace, &ps->nonIce);
+							rh->atmos->Nspace, &rh->solver->nonIce);
+}
+
+/* --- The same as the hook of RHSetAtmosParams (user is not used) -- */
+
+rh_status parseNonIceHook(RHState *rh, void *user)
+{
+	(void) user;
+	return parseNonIce(rh);
 }
 /* ------- end ---------------------------- parseNonIce.c ----------- */
 
@@ -1262,7 +1375,7 @@ static rh_status readNonIceFile(RHState *rh, NonIceFile *nf)
 	/* --- The bytes of the file; not named, or one that cannot be
 		   opened, is recorded as absent -- ------------------------- */
 
-	const char *path = rh->model.input.nonIceFile;
+	const char *path = rh->options->input.nonIceFile;
 	FILE       *fp;
 	size_t      Nalloc = 0, nread;
 
@@ -1270,6 +1383,16 @@ static rh_status readNonIceFile(RHState *rh, NonIceFile *nf)
 	if (path[0] == '\0') return RH_OK;
 	if ((fp = fopen(path, "rb")) == NULL) {
 		nf->file.err = errno;
+		return RH_OK;
+	}
+	if (rh->options->toml) {
+		/* --- The state.h5 of an earlier run: its /molecules, made into the bytes of molecules.out (Q-100) -- */
+
+		fclose(fp);
+		if (rh->readHooks.readNonIceState == NULL)
+			return Fail(rh, RH_E_INPUT, "rhReadNonIceState", "The state file of an earlier run is not read by this program");
+		RH_TRY(rh->readHooks.readNonIceState(rh, nf));
+		nf->file.present = TRUE;
 		return RH_OK;
 	}
 	for (;;) {
@@ -1297,27 +1420,47 @@ rh_status rhReadSpecies(RHState *rh)
 		   earlier call read is freed first. The collision sections of
 		   the active atoms are parsed with them -- ----------------- */
 
-	ParsedSpecies      *ps = &rh->model.files.species;
+	ParsedSpecies      *ps = &rh->model->files.species;
 	const SpeciesEntry *entry;
 	int                 n;
 
 	freeParsedSpecies(rh);
 
-	ps->Natom = rh->options.atoms.count;
+	ps->Natom = rh->options->atoms.count;
 	if (ps->Natom > 0) ps->atom = (ParsedAtom *) callocOrAbort(ps->Natom, sizeof(ParsedAtom));
 	for (n = 0; n < ps->Natom; n++) {
-		entry = &rh->options.atoms.entry[n];
+		entry = &rh->options->atoms.entry[n];
 		RH_TRY(parseAtomFile(rh, entry->file, entry->active, &ps->atom[n]));
 	}
 
-	ps->Nmolecule = rh->options.molecules.count;
+	ps->Nmolecule = rh->options->molecules.count;
 	if (ps->Nmolecule > 0) ps->molecule = (ParsedMolecule *) callocOrAbort(ps->Nmolecule, sizeof(ParsedMolecule));
 	for (n = 0; n < ps->Nmolecule; n++) {
-		entry = &rh->options.molecules.entry[n];
+		entry = &rh->options->molecules.entry[n];
 		RH_TRY(parseMoleculeFile(rh, entry->file, &ps->molecule[n]));
 	}
 
-	if (rh->model.input.NonICE) RH_TRY(readNonIceFile(rh, &ps->nonIceFile));
+	/* --- The bytes of the molecule line lists, for the key of a scratch
+		   file: what the molecules parsed is freed when they are built -- */
+
+	{
+		SHA256_CTX c;
+		int        m;
+
+		sha256_init(&c);
+		for (n = 0; n < ps->Nmolecule; n++)
+			for (m = 0; m < ps->molecule[n].Nlist; m++) {
+				unsigned char d[32];
+				bool_t        unhashed;
+				char          tag = scratchHashFile(ps->molecule[n].list[m].file.path, d, &unhashed) ? 'f' : 'a';
+
+				sha256_update(&c, (const BYTE *) &tag, 1);
+				if (tag == 'f') sha256_update(&c, d, sizeof d);
+			}
+		sha256_final(&c, ps->lists_sha256);
+	}
+
+	if (rh->options->input.NonICE) RH_TRY(readNonIceFile(rh, &ps->nonIceFile));
 	return RH_OK;
 }
 /* ------- end ---------------------------- rhReadSpecies.c --------- */

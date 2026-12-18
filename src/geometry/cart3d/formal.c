@@ -62,7 +62,7 @@ static rh_status solve_3D(RHState *rh, int nspect, int mu, bool_t to_obs, double
 {
 	(void) Tri;
 	(void) lin;
-	ShortChar(rh, rh->solver.geometry, nspect, mu, to_obs, chi, S, I, Psi);
+	ShortChar(rh, rh->solver->geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	return RH_OK;
 }
 /* ------- end ---------------------------- solve_3D.c -------------- */
@@ -72,7 +72,7 @@ static rh_status solve_3D(RHState *rh, int nspect, int mu, bool_t to_obs, double
 static rh_status solveStokes_3D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
 								double **S, double **I, double *Psi)
 {
-	ShortChar_Stokes(rh, rh->solver.geometry, nspect, mu, to_obs, chi, S, I, Psi);
+	ShortChar_Stokes(rh, rh->solver->geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	return RH_OK;
 }
 /* ------- end ---------------------------- solveStokes_3D.c -------- */
@@ -82,10 +82,10 @@ static rh_status solveStokes_3D(RHState *rh, int nspect, int mu, bool_t to_obs, 
 static bool_t checkTau_3D(RHState *rh, int nspect, int mu, int to_obs, const double *chi,
 						  enum negtau_quadrature quad)
 {
-	const Grid *grid = rh->atmos.grid;
+	const Grid *grid = rh->atmos->grid;
 
 	return negTauColumns(rh, nspect, mu, to_obs, grid->Nz, grid->Nplane, chi, grid->z,
-						 rh->model.rays.muz[mu], quad);
+						 rh->model->rays.muz[mu], quad);
 }
 /* ------- end ---------------------------- checkTau_3D.c ----------- */
 
@@ -97,16 +97,16 @@ static void emergent_3D(RHState *rh, int nspect, int mu, const double *I, double
 {
 	register int l;
 
-	const Grid *grid = rh->atmos.grid;
-	int         n    = nspect * rh->model.rays.Nrays + mu;
+	const Grid *grid = rh->atmos->grid;
+	int         n    = nspect * rh->model->rays.Nrays + mu;
 
 	for (l = 0; l < grid->Nplane; l++)
-		rh->solver.radiation.I[n][l] = I[l];
+		rh->solver->radiation.I[n][l] = I[l];
 	if (Ipol) {
 		for (l = 0; l < grid->Nplane; l++) {
-			rh->solver.radiation.Stokes_Q[n][l] = Ipol[1][l];
-			rh->solver.radiation.Stokes_U[n][l] = Ipol[2][l];
-			rh->solver.radiation.Stokes_V[n][l] = Ipol[3][l];
+			rh->solver->radiation.Stokes_Q[n][l] = Ipol[1][l];
+			rh->solver->radiation.Stokes_U[n][l] = Ipol[2][l];
+			rh->solver->radiation.Stokes_V[n][l] = Ipol[3][l];
 		}
 	}
 }
@@ -114,11 +114,11 @@ static void emergent_3D(RHState *rh, int nspect, int mu, const double *I, double
 
 static double muz_3D(RHState *rh, int mu)
 {
-	return rh->model.rays.muz[mu];
+	return rh->model->rays.muz[mu];
 }
 static double wmu_3D(RHState *rh, int mu)
 {
-	return rh->model.rays.wmu[mu];
+	return rh->model->rays.wmu[mu];
 }
 
 /* --- The hydrostatic equilibrium iteration of a model atmosphere:
@@ -131,7 +131,7 @@ static rh_status hydrostatic_3D(RHState *rh, int NmaxIter, double iterLimit)
 	(void) NmaxIter;
 	(void) iterLimit;
 
-	if (rh->model.hydrostatic) {
+	if (rh->model->hydrostatic) {
 		RH_ASSERT(rh, FALSE, routineName, "Can only establish hydrostatic equilibrium in 1-D geometry");
 	}
 	return RH_OK;

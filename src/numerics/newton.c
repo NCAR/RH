@@ -33,6 +33,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <math.h>
 
 #include "newton.h"
@@ -47,8 +48,17 @@ Gmres *gmresInit(long N, int k)
 
 	gm->N = N;
 	gm->k = (k > 0) ? k : 1;
-	gm->V = (double **) mallocOrAbort((gm->k + 1) * sizeof(double *));
-	for (j = 0; j <= gm->k; j++) gm->V[j] = (double *) callocOrAbort(N, sizeof(double));
+	gm->V = (double **) callocOrAbort(gm->k + 1, sizeof(double *));
+	for (j = 0; j <= gm->k; j++) {
+		/* --- NULL (errno = ENOMEM) when a vector cannot be made: the
+			   caller reports RH_E_NOMEM (Q-103) --       -------------- */
+
+		if ((gm->V[j] = (double *) callocOrNull(N, sizeof(double), "gmresInit", "gm->V[j]")) == NULL && N > 0) {
+			gmresFree(gm);
+			errno = ENOMEM;
+			return NULL;
+		}
+	}
 	gm->H     = (double *) callocOrAbort((size_t) (gm->k + 1) * gm->k, sizeof(double));
 	gm->cs    = (double *) callocOrAbort(gm->k, sizeof(double));
 	gm->sn    = (double *) callocOrAbort(gm->k, sizeof(double));

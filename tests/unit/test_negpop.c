@@ -130,7 +130,7 @@ int main(void)
 {
 	rh->commandline.logfile = fopen("/dev/null", "w");
 	rh->run.Nthreads        = 1;
-	rh->atmos.Nspace        = NSPACE;
+	rh->atmos->Nspace       = NSPACE;
 	memset(&atom, 0, sizeof(atom));
 	strcpy(atom.ID, "XX");
 	atom.Nlevel                  = N;

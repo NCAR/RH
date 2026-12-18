@@ -23,8 +23,9 @@ solver_anderson.py:
     1.5e-4 of the reference; with ITER_LIMIT as well the message names both;
     a run that reaches N_MAX_ITER reports the estimated error of its output.
     The runs of 1 (no ERROR_LIMIT) print none of the ERROR_LIMIT lines.
- 5. Keyword checks: ERROR_LIMIT with NG or FIXED_POINT, ERROR_LIMIT <= 0,
-    ANDERSON with neither limit, NG without ITER_LIMIT stop at input.
+ (The keyword-reader checks that ERROR_LIMIT with NG or FIXED_POINT, ERROR_LIMIT <= 0,
+    ANDERSON with neither limit and NG without ITER_LIMIT stop at input, 5 of
+    this script, left with the keyword reader of rh: Q-122.)
 That the reporting leaves the results alone is checked by run_tests.py
 --exact against a build without it.
 """
@@ -35,11 +36,11 @@ import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from rhtest import h5out
 from rhtest.check import Checker
 from rhtest.cli import parse
 from rhtest.keywords import H6_CAII
-from rhtest.output import read_pops
-from rhtest.run import EXIT_FATAL, execute, prepare
+from rhtest.run import execute, prepare
 from rhtest.workdir import WorkDir
 
 a = parse(required=("rhf1d",))
@@ -115,10 +116,9 @@ ck.report(ok, f"two iterations: {'no estimate' if ok else 'WRONG'}",
 
 # --- 3. The estimate against the actual difference to a tight run
 def err(d1, d2):
-    n1, n2 = read_pops(os.path.join(d1, "pops.CA.out")), \
-        read_pops(os.path.join(d2, "pops.CA.out"))
+    n1, n2 = h5out.pops(d1, "CA"), h5out.pops(d2, "CA")
     if len(n1) != len(n2):
-        raise ValueError(f"pops.CA.out of {d1} and {d2} differ in size")
+        raise ValueError(f"the populations of {d1} and {d2} differ in size")
     return max(abs((x - y) / y) for x, y in zip(n1, n2) if y != 0)
 
 
@@ -184,25 +184,5 @@ ok = re.search(r"NOT CONVERGED after 5 iterations: max change [0-9.E+-]+, estima
     cnt.group(1) == "1" and cnt.group(2) == "6"
 ck.check(bool(ok), "N_MAX_ITER reached with ERROR_LIMIT: the estimated error of the output",
          cnt.group(0).strip() if cnt else "(no count line)")
-
-# --- 5. Keyword checks at input
-for label, kws, text in [
-        ("ERROR_LIMIT with NG", [("SOLVER", "NG"), ("ERROR_LIMIT", "1e-4")],
-         "ERROR_LIMIT is set, but SOLVER = NG has no error"),
-        ("ERROR_LIMIT with FIXED_POINT", [("SOLVER", "FIXED_POINT"), ("ERROR_LIMIT", "1e-4")],
-         "ERROR_LIMIT is set, but SOLVER = FIXED_POINT has no error"),
-        ("ERROR_LIMIT = 0", [("SOLVER", "ANDERSON"), ("ERROR_LIMIT", "0")],
-         "ERROR_LIMIT = 0: must be positive"),
-        ("ANDERSON without limits", [("SOLVER", "ANDERSON"), ("ITER_LIMIT", None)],
-         "SOLVER = ANDERSON: set ITER_LIMIT (the residual of the populations),"),
-        ("NG without ITER_LIMIT", [("SOLVER", "NG"), ("ITER_LIMIT", None)],
-         "Missing input value for required keyword ITER_LIMIT (SOLVER = NG)")]:
-    base = [("ITER_LIMIT", "1e-3"), ("N_MAX_ITER", "5")]
-    keys = {k for k, _ in kws}
-    d, r = run("kw_" + re.sub(r"\W+", "_", label),
-               [kv for kv in MAP if kv[0] not in keys] +
-               [kv for kv in base if kv[0] not in keys] + kws, require=False)
-    ok = r.returncode == EXIT_FATAL and text in r.stdout
-    ck.check(ok, f"{label}: stops at input", f"(status {r.returncode})")
 
 ck.finish("convergence_report", work)

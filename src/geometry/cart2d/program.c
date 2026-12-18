@@ -22,7 +22,7 @@
 
 static int rayColumns_2D(RHState *rh)
 {
-	return rh->atmos.N[0];
+	return rh->atmos->N[0];
 }
 
 static void rayFileName_2D(const RayOptions *ray, char *name, size_t size)
@@ -34,6 +34,13 @@ static int rayHeader_2D(const RayOptions *ray, double value[2])
 {
 	value[0] = ray->mux;
 	value[1] = ray->muz;
+	return 2;
+}
+
+static int velocities_2D(RHState *rh, const double *v[3])
+{
+	v[0] = rh->atmos->grid->vx;
+	v[1] = rh->atmos->grid->vz;
 	return 2;
 }
 
@@ -51,6 +58,7 @@ const GeometryProgram geometryProgram2D = {.name               = "2-D Cartesian"
 										   .convert_scales     = NULL,
 										   .free_geometry      = freeGeometry_2D,
 										   .free_grid          = freeGrid_2D,
+										   .velocities         = velocities_2D,
 										   .ray_reads_boundary = TRUE,
 										   .ray_columns        = rayColumns_2D,
 										   .ray_file_name      = rayFileName_2D,

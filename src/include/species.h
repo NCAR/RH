@@ -7,7 +7,7 @@
 	   model is built (rhReadData); the builders in the core
 	   (readatom.c, readmolecule.c, collision.c, background.c) make the
 	   model from them where the model was built before, and open no
-	   file. The parsed data are the model's (rh->model.files): each
+	   file. The parsed data are the model's (rh->model->files): each
 	   atom and molecule is freed as soon as it is built, the rest by
 	   freeModel.
 
@@ -127,8 +127,10 @@ typedef struct {
 } ParsedMolecule;
 
 /* --- The NON_ICE file (molecules.out, B-105): the bytes the program
-	   read (absent if it cannot be opened), and what parseNonIce
-	   decoded from them for an atmosphere of Nspace points: per
+	   read (absent if it cannot be opened, in the model's files), and
+	   what parseNonIce decoded from them for an atmosphere of Nspace
+	   points (rh->solver->nonIce, Q-85 a3: the solver's, per
+	   atmosphere; applyNonIce reads it): per
 	   molecule Nv, NJ, Ediss, Tmin, Tmax and the populations n, and
 	   nHmin. The identifiers and energy tables of the file are
 	   dropped, as they always were -- ------------------------------- */
@@ -137,6 +139,15 @@ typedef struct {
 	SpeciesFile    file;
 	unsigned char *bytes;
 	size_t         size;
+
+	/* --- From a state.h5 (a TOML run, Q-100): the bytes are made from
+		   /molecules in the layout of molecules.out; Nspace is that of the
+		   file's concentrations, and the atmosphere they are for, checked
+		   when an atmosphere is read (rhCheckNonIceState) -- ---------- */
+
+	bool_t from_h5;
+	int    Nspace;
+	char   atmosphere_sha256[65], atmosphere_id[201];
 } NonIceFile;
 
 typedef struct {
@@ -156,7 +167,8 @@ typedef struct {
 	ParsedAtom     *atom;
 	ParsedMolecule *molecule;
 	NonIceFile      nonIceFile;
-	NonIce          nonIce;
+	unsigned char   lists_sha256[32]; /* SHA-256 over the bytes of the molecule line lists, made when they were parsed: the
+										 parsed lists are freed when the molecules are built (Q-98, the key of the background file) */
 } ParsedSpecies;
 
 /* --- Core side (model/modelfiles.c, readatom.c, readmolecule.c,
@@ -174,7 +186,7 @@ RH_NODISCARD rh_status applyNonIce(RHState *rh);
 
 /* --- rh_io side (src/io/readspecies.c): rhReadSpecies reads the atom
 	   and molecule files of the lists of the options and the bytes of
-	   the NON_ICE file into rh->model.files.species (rhReadData calls
+	   the NON_ICE file into rh->model->files.species (rhReadData calls
 	   it after the model files); parseNonIce decodes the bytes for the
 	   atmosphere just read and is called by the program after every
 	   atmosphere read. The parsers of the single files are exported
@@ -183,6 +195,37 @@ RH_NODISCARD rh_status applyNonIce(RHState *rh);
 
 RH_NODISCARD rh_status rhReadSpecies(RHState *rh);
 RH_NODISCARD rh_status parseNonIce(RHState *rh);
+RH_NODISCARD rh_status parseNonIceHook(RHState *rh, void *user); /* parseNonIce as an RHSetAtmosParams hook */
+
+/* --- NON_ICE from a state.h5 (a TOML run, Q-100, staterestart.c): the bytes of molecules.out
+	   made from /molecules of the file (rhReadNonIceState, as rhReadSpecies reads the file), and
+	   the check of its concentrations against the atmosphere, after it is read -- ---------- */
+
+RH_NODISCARD rh_status rhReadNonIceState(RHState *rh, NonIceFile *nf);
+RH_NODISCARD rh_status rhCheckNonIceState(RHState *rh, const NonIceFile *nf);
+
+/* --- rh_io_read does not link the HDF5 reader above (Q-87 c): rhReadSpecies and parseNonIce call
+	   it through rh->readHooks, which a program sets with rhIoWriteInstallHooks (rh_io_write,
+	   staterestart.c) after rhStateCreate. Zero (no hook, the state of the shared library) makes a
+	   configured state.h5 an error RH_E_INPUT -- ------------------------------------------- */
+
+typedef struct RHReadHooks {
+	rh_status (*readNonIceState)(RHState *rh, NonIceFile *nf);
+	rh_status (*checkNonIceState)(RHState *rh, const NonIceFile *nf);
+
+	/* --- The keyword branches of the restart readers (Q-120): the files of an earlier keyword run (the
+		   populations, J and J20, Jgas.dat, radrate.XX.out). rhReadPopsRestart, rhReadRestart, jgasReadRestart
+		   and rhReadRadrateRestart call them for a state whose options are not those of a TOML file; they are
+		   set by the keyword reader (src/convert/legacyrestart.c, rhLegacyInstallHooks), so a program that never
+		   read a keyword file has none and a keyword state without them is an error RH_E_STATE -- ----------- */
+
+	rh_status (*legacyPops)(RHState *rh);
+	rh_status (*legacyJ)(RHState *rh);
+	rh_status (*legacyJgas)(RHState *rh);
+	rh_status (*legacyRadrate)(RHState *rh);
+} RHReadHooks;
+
+void                   rhIoWriteInstallHooks(RHState *rh);
 RH_NODISCARD rh_status parseAtomFile(RHState *rh, const char *path, bool_t active, ParsedAtom *pa);
 RH_NODISCARD rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, FILE *fp,
 										  ParsedCollision *pc);

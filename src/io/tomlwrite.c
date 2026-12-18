@@ -99,11 +99,11 @@ enum marker tomlMarkerOf(const RHState *rh, const char *legacy)
 {
 	int n;
 
-	for (n = 0; n < rh->options.Nkeyword; n++)
-		if (!strcmp(rh->options.keyword[n].keyword, legacy))
-			return (!rh->options.keyword[n].set)  ? M_DEFAULT
-				   : (rh->options.synthesised[n]) ? M_DERIVED
-												  : M_SET;
+	for (n = 0; n < rh->options->Nkeyword; n++)
+		if (!strcmp(rh->options->keyword[n].keyword, legacy))
+			return (!rh->options->keyword[n].set)  ? M_DEFAULT
+				   : (rh->options->synthesised[n]) ? M_DERIVED
+												   : M_SET;
 	return M_DEFAULT;
 }
 
@@ -122,14 +122,14 @@ void tomlDescribeSimple(const RHState *rh, const RHState *dflt, const KeyDef *kd
 
 	switch (kd->type) {
 	case K_BOOL: {
-		bool_t v = *(const bool_t *) kw->pointer, v0 = (strstr(kd0->value, "TRUE") != NULL);
+		bool_t v = *(const bool_t *) keywordTargetConst(rh->options, kw), v0 = (strstr(kd0->value, "TRUE") != NULL);
 
 		tomlFmtBool(s->text, sizeof(s->text), v);
 		same = (v == v0) || (!strcmp(kd->legacy, "VACUUM_TO_AIR") && !v && !strcmp(kd0->value, "0"));
 		break;
 	}
 	case K_INT: {
-		int v = *(const int *) kw->pointer, v0 = atoi(kd0->value);
+		int v = *(const int *) keywordTargetConst(rh->options, kw), v0 = atoi(kd0->value);
 
 		if (!strcmp(kd->legacy, "N_THREADS") && v0 < 1) v0 = 1;
 		tomlFmtInt(s->text, sizeof(s->text), v);
@@ -137,7 +137,7 @@ void tomlDescribeSimple(const RHState *rh, const RHState *dflt, const KeyDef *kd
 		break;
 	}
 	case K_FLOAT: {
-		double v  = (kd->flags & KF_KMS) ? atof(kw->value) : *(const double *) kw->pointer,
+		double v  = (kd->flags & KF_KMS) ? atof(kw->value) : *(const double *) keywordTargetConst(rh->options, kw),
 			   v0 = atof(kd0->value);
 
 		tomlFmtFloat(s->text, sizeof(s->text), v);
@@ -145,7 +145,7 @@ void tomlDescribeSimple(const RHState *rh, const RHState *dflt, const KeyDef *kd
 		break;
 	}
 	case K_STRING: {
-		const char *v = (const char *) kw->pointer;
+		const char *v = (const char *) keywordTargetConst(rh->options, kw);
 
 		if (((kd->flags & KF_ABSENT_NONE) && !strcmp(v, "none")) || ((kd->flags & KF_ABSENT_EMPTY) && v[0] == '\0')) {
 			s->present = FALSE;
@@ -156,7 +156,7 @@ void tomlDescribeSimple(const RHState *rh, const RHState *dflt, const KeyDef *kd
 		break;
 	}
 	default: { /* K_ENUM */
-		int            code = *(const int *) kw->pointer;
+		int            code = *(const int *) keywordTargetConst(rh->options, kw);
 		const EnumVal *e    = tomlEnumByCode(kd, code);
 
 		tomlFmtString(s->text, sizeof(s->text), e ? e->toml : "unknown");
@@ -174,7 +174,7 @@ void tomlDescribeSimple(const RHState *rh, const RHState *dflt, const KeyDef *kd
 
 int tomlMethodMask(const RHState *rh)
 {
-	switch (rh->model.input.solver) {
+	switch (rh->options->input.solver) {
 	case SOLVER_NG: return MET_NG;
 	case SOLVER_FIXED_POINT: return MET_FIXED;
 	case SOLVER_NEWTON_KRYLOV: return MET_NEWTON;
@@ -184,7 +184,7 @@ int tomlMethodMask(const RHState *rh)
 
 unsigned tomlGeomMask(const RHState *rh)
 {
-	switch (rh->model.topology) {
+	switch (rh->model->topology) {
 	case TWO_D_PLANE: return G2;
 	case THREE_D_PLANE: return G3;
 	default: return G1;
@@ -258,7 +258,7 @@ void tomlPrintSpecies(FILE *out, const char *name, const SpeciesList *list,
 	for (n = 0; n < list->count; n++) {
 		const SpeciesEntry *e = &list->entry[n];
 		char                q[MAX_LINE_SIZE], text[3 * MAX_LINE_SIZE];
-		bool_t              plain = (!e->active && e->initial == LTE_POPULATIONS && e->populations_file == NULL);
+		bool_t              plain = (!e->active && e->initial == LTE_POPULATIONS);
 
 		tomlFmtString(q, sizeof(q), e->file);
 		snprintf(text, sizeof(text), "{ file = %s", q);
@@ -267,16 +267,6 @@ void tomlPrintSpecies(FILE *out, const char *name, const SpeciesList *list,
 			strcat(text, (e->initial == ZERO_RADIATION)    ? ", initial = \"zero_radiation\""
 						 : (e->initial == OLD_POPULATIONS) ? ", initial = \"old_populations\""
 														   : ", initial = \"unknown\"");
-		if (e->populations_file) {
-			tomlFmtString(q, sizeof(q), e->populations_file);
-			strcat(text, ", populations_file = ");
-			strcat(text, q);
-		}
-		if (e->radrate_file) {
-			tomlFmtString(q, sizeof(q), e->radrate_file);
-			strcat(text, ", radrate_file = ");
-			strcat(text, q);
-		}
 		strcat(text, " }");
 
 		/* --- An entry with a comment is on a line of its own, the

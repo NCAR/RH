@@ -51,9 +51,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.dirname(HERE))
 
+from rhtest import h5out
 from rhtest.check import Checker, maxabs, maxdiff
 from rhtest.cli import parse
-from rhtest.output import read_stokes_spectrum
 from rhtest.run import EXIT_OK, execute, fresh_dir, setup_dir
 from rhtest.workdir import WorkDir
 
@@ -173,7 +173,7 @@ def run(name, atmos_text, ndep, field, vertical=False, solve_ne=False, mo="TRUE"
                ("TI_fict.atom", "ACTIVE", "LTE_POPULATIONS", "pops.TI.out")],
               copy=(), required=("molecules.input",))
     execute(rhf1d, d, timeout=None).require(ok=(EXIT_OK,), bad_text="ERROR")
-    return read_stokes_spectrum(os.path.join(d, "spectrum.out"), 1 if vertical else NRAYS)
+    return h5out.stokes_spectrum(d, 1 if vertical else NRAYS)
 
 
 def field(n):

@@ -52,8 +52,9 @@
 /* ------- begin -------------------------- buildAtom.c ------------- */
 
 /* --- Precondition (Q-66): an ACTIVE atom must have its solver record,
-	   atom->index valid in rh->solver.species (readAtomicModels sets it), since
-	   buildAtom allocates the per-thread accumulators there. The atom
+	   atom->index valid in rh->solver->species (readAtomicModels sets it).
+	   The model build writes no solver record (Q-85 a4: solverSetup makes
+	   them, with the per-thread accumulators). The atom
 	   is made from what the program parsed (pa, rh_io): the parsed arrays
 	   are adopted, and what is adopted is NULL in pa afterwards -- ----- */
 
@@ -95,12 +96,12 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 		   See: abundance.c --                          -------------- */
 
 	match = FALSE;
-	for (n = 0; n < rh->model.Nelem; n++) {
-		if (strstr(rh->model.elements[n].ID, atom->ID)) {
-			if (rh->model.elements[n].abundance_set) {
+	for (n = 0; n < rh->model->Nelem; n++) {
+		if (strstr(rh->model->elements[n].ID, atom->ID)) {
+			if (rh->model->elements[n].abundance_set) {
 				atom->periodic_table = n;
-				atom->abundance      = rh->model.elements[n].abund;
-				atom->weight         = rh->model.elements[n].weight;
+				atom->abundance      = rh->model->elements[n].abund;
+				atom->weight         = rh->model->elements[n].weight;
 				match                = TRUE;
 			}
 			break;
@@ -133,9 +134,9 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 	/* --- Check validity of input.isum for active atom -- ------------ */
 
-	if (atom->active && (rh->model.input.isum < -1 || rh->model.input.isum >= Nlevel)) {
+	if (atom->active && (rh->options->input.isum < -1 || rh->options->input.isum >= Nlevel)) {
 		result = Fail(rh, RH_E_INPUT, routineName, "Invalid value for ISUM = %d, Nlevel = %d",
-					  rh->model.input.isum, Nlevel);
+					  rh->options->input.isum, Nlevel);
 		goto failed;
 	}
 
@@ -144,8 +145,6 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 	atom->Nprd = 0;
 	atom->line = (AtomicLine *) mallocOrAbort(Nline * sizeof(AtomicLine));
 	for (kr = 0; kr < Nline; kr++) initAtomicLine(atom->line + kr);
-	free(atomState(rh, atom)->line); /* the records of its lines (Q-66) */
-	atomState(rh, atom)->line = (TransitionState *) callocOrAbort(Nline > 0 ? Nline : 1, sizeof(TransitionState));
 
 	for (kr = 0; kr < Nline; kr++) {
 		line  = atom->line + kr;
@@ -181,7 +180,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 		/* --- Parse the shape string --                   -------------- */
 
-		if (strstr(pline->shape, "PRD") && rh->model.input.PRD_NmaxIter > 0) {
+		if (strstr(pline->shape, "PRD") && rh->options->input.PRD_NmaxIter > 0) {
 			atom->Nprd++;
 			line->PRD = TRUE;
 		}
@@ -245,6 +244,29 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 			goto failed;
 		}
 
+		/* --- Damping looks for the overlying continuum of the upper
+			   level (van der Waals, when it is computed for this line)
+			   and of the lower level (quadratic Stark): a line whose
+			   level has none is refused here (B-78), as the damping
+			   would read past the stages -- ----------------------- */
+
+		if (((line->vdWaals == UNSOLD || line->vdWaals == BARKLEM) &&
+			 (line->cvdWaals[0] > 0.0 || line->cvdWaals[2] > 0.0)) &&
+			overlyingContinuum(atom, j) < 0) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Line %d -> %d in file %s: the van der Waals broadening needs a level of a higher "
+						  "ionization stage after the upper level %d (stage %d), and there is none",
+						  j, i, atom_file, j, atom->stage[j]);
+			goto failed;
+		}
+		if (line->cStark > 0.0 && overlyingContinuum(atom, i) < 0) {
+			result = Fail(rh, RH_E_DATA, routineName,
+						  "Line %d -> %d in file %s: Cannot find overlying continuum for the Stark broadening: "
+						  "no level of a higher ionization stage follows the lower level %d (stage %d)",
+						  j, i, atom_file, i, atom->stage[i]);
+			goto failed;
+		}
+
 		line->symmetric   = (strstr(pline->symm, "ASYMM")) ? FALSE : TRUE;
 		line->polarizable = FALSE;
 
@@ -253,7 +275,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 			/* --- The radiative rates are made per atmosphere
 				   (atomAtmosArrays, Q-65) --       -------------- */
 
-			if (rh->model.input.grid_polarized) {
+			if (rh->model->grid_polarized) {
 				if (zeemanPolarizable(rh, atom, i, j, line->g_Lande_eff)) {
 
 					line->polarizable = TRUE;
@@ -270,9 +292,6 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 	atom->continuum =
 		(AtomicContinuum *) mallocOrAbort(Ncont * sizeof(AtomicContinuum));
 	for (kr = 0; kr < Ncont; kr++) initAtomicContinuum(atom->continuum + kr);
-	free(atomState(rh, atom)->continuum); /* the records of its continua (Q-66) */
-	atomState(rh, atom)->continuum =
-		(TransitionState *) callocOrAbort(Ncont > 0 ? Ncont : 1, sizeof(TransitionState));
 	for (kr = 0; kr < Ncont; kr++) {
 		continuum = atom->continuum + kr;
 		pcont     = pa->cont + kr;
@@ -359,14 +378,14 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 		sprintf(atom->popsoutFile, (atom->ID[1] == ' ') ? "pops.%.1s.out" : "pops.%.2s.out", atom->ID);
 
 		if (atom->Nprd > 0) {
-			if (rh->model.input.grid_moving && rh->model.input.PRD_angle_dep == PRD_ANGLE_AVER) {
+			if (rh->model->grid_moving && rh->options->input.PRD_angle_dep == PRD_ANGLE_AVER) {
 				Warning(rh, routineName, "Using angle-averaged PRD in moving atmosphere for "
 										 "atom %2s\n",
 						atom->ID);
 			}
-			if (!rh->model.input.grid_moving &&
-				(rh->model.input.PRD_angle_dep == PRD_ANGLE_DEP ||
-				 rh->model.input.PRD_angle_dep == PRD_ANGLE_APPROX)) {
+			if (!rh->model->grid_moving &&
+				(rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP ||
+				 rh->options->input.PRD_angle_dep == PRD_ANGLE_APPROX)) {
 				Warning(rh, routineName, "Using angle-dependent PRD in static atmosphere for "
 										 "atom %2s\n",
 						atom->ID);
@@ -374,7 +393,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 			/* --- Create the array to store cross redistribution lines - - */
 
-			if (rh->model.input.XRD) {
+			if (rh->options->input.XRD) {
 				for (kr = 0; kr < Nline; kr++) {
 					line      = &atom->line[kr];
 					line->xrd = (AtomicLine **) mallocOrAbort(Nline * sizeof(AtomicLine *));
@@ -410,11 +429,6 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 		for (kr = 0; kr < Nline; kr++) RH_TRY_GOTO(result, failed, getLambda(rh, atom->line + kr));
 
-		/* --- Allocate space for thread dependent quantities -- -------- */
-
-		atomState(rh, atom)->rhth  = (rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
-		atomState(rh, atom)->Nrhth = rh->run.Nthreads;
-
 		/* --- The collisional data (MULTI's GENCOL format) were parsed
 			   with the atom's file; the records are made here, once (Q-63);
 			   the rates are computed from them in SetLTEQuantities, after
@@ -444,7 +458,7 @@ void atomDepthArrays(RHState *rh, Atom *atom)
 {
 	register int k;
 
-	int    Nspace = rh->atmos.Nspace;
+	int    Nspace = rh->atmos->Nspace;
 	double vtherm;
 
 	/* --- The arrays of an atom that depend on the atmosphere: its LTE
@@ -458,7 +472,7 @@ void atomDepthArrays(RHState *rh, Atom *atom)
 	atomState(rh, atom)->ntotal = (double *) mallocOrAbort(Nspace * sizeof(double));
 
 	for (k = 0; k < Nspace; k++)
-		atomState(rh, atom)->ntotal[k] = atom->abundance * rh->atmos.nHtot[k];
+		atomState(rh, atom)->ntotal[k] = atom->abundance * rh->atmos->nHtot[k];
 
 	/* --- Ratio of thermal velocity and speed of light for use in
 		   Doppler width for this particular atomic weight --  -------- */
@@ -467,7 +481,7 @@ void atomDepthArrays(RHState *rh, Atom *atom)
 		atomState(rh, atom)->vbroad = (double *) mallocOrAbort(Nspace * sizeof(double));
 		vtherm                      = 2.0 * KBOLTZMANN / (AMU * atom->weight);
 		for (k = 0; k < Nspace; k++)
-			atomState(rh, atom)->vbroad[k] = sqrt(vtherm * rh->atmos.T[k] + SQ(rh->atmos.vturb[k]));
+			atomState(rh, atom)->vbroad[k] = sqrt(vtherm * rh->atmos->T[k] + SQ(rh->atmos->vturb[k]));
 	}
 }
 /* ------- end ---------------------------- atomDepthArrays.c ------- */
@@ -478,7 +492,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 {
 	register int kr;
 
-	int              Nspace = rh->atmos.Nspace;
+	int              Nspace = rh->atmos->Nspace;
 	rh_status        status;
 	AtomicLine      *line;
 	AtomicContinuum *continuum;
@@ -490,7 +504,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 		   passive one its NLTE populations, read from its populations
 		   file with OLD_POPULATIONS, or else n aliased to nstar. Kept
 		   when they were made for the current atmosphere
-		   (rh->atmos.generation), made again otherwise, so that a
+		   (rh->atmos->generation), made again otherwise, so that a
 		   later atmosphere of another size gets arrays of its own.
 		   Called by readAtomicModels after each atom when an
 		   atmosphere has been read, by atmosArrays for a later
@@ -498,14 +512,17 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 		   arrays the previous Background() freed (Q-64); announce
 		   prints the message about the NLTE populations -- -------- */
 
-	if (atomState(rh, atom)->atmos_generation == rh->atmos.generation) return RH_OK;
+	if (atomState(rh, atom)->atmos_generation == rh->atmos->generation) return RH_OK;
 
 	freeAtomAtmosArrays(rh, atom);
 	atomDepthArrays(rh, atom);
 
 	if (atom->active) {
 		atomState(rh, atom)->n = matrix_double(rh, atom->Nlevel, Nspace);
-		atomState(rh, atom)->C = matrix_double(rh, SQ(atom->Nlevel), Nspace);
+		if ((status = allocMatrixDouble(rh, SQ(atom->Nlevel), Nspace, &atomState(rh, atom)->C)) != RH_OK) {
+			freeAtomAtmosArrays(rh, atom); /* so that a retry makes them again */
+			return status;
+		}
 
 		/* --- Up- and downward radiative rates, with per-thread
 			   accumulators for the shared addtoRates() (no lock), in the
@@ -536,7 +553,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 			}
 		}
 	} else if (atom->popsinFile && atom->initial_solution == OLD_POPULATIONS) {
-		atom->NLTEpops = TRUE;
+		atomState(rh, atom)->NLTEpops = TRUE;
 
 		/* --- Allocate memory for Non-LTE populations -- ------------- */
 
@@ -549,13 +566,13 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 			Message(rh, " --- Read input file: %s with NLTE populations for atom %s\n",
 					atom->popsinFile, atom->ID);
 	} else {
-		atom->NLTEpops = FALSE;
+		atomState(rh, atom)->NLTEpops = FALSE;
 
 		/* --- Save some memory by aliasing n to nstar if passive -- -- */
 
 		atomState(rh, atom)->n = atomState(rh, atom)->nstar;
 	}
-	atomState(rh, atom)->atmos_generation = rh->atmos.generation;
+	atomState(rh, atom)->atmos_generation = rh->atmos->generation;
 	return RH_OK;
 }
 /* ------- end ---------------------------- atomAtmosArrays.c ------- */
@@ -702,11 +719,8 @@ void initAtom(Atom *atom)
 	atom->label            = NULL;
 	atom->popsinFile       = NULL;
 	atom->popsoutFile      = NULL;
-	atom->pops_restart     = NULL;
-	atom->radrate_restart  = NULL;
 	atom->initial_solution = UNKNOWN;
 	atom->active           = FALSE;
-	atom->NLTEpops         = FALSE;
 	atom->Nfixed = atom->Ncont = atom->Nline = atom->Nlevel = 0;
 	atom->Nprd                                              = 0;
 	atom->stage                                             = NULL;
@@ -719,7 +733,6 @@ void initAtom(Atom *atom)
 	atom->Ncoll       = 0;
 	atom->coll        = NULL;
 	atom->index       = -1; /* set by readAtomicModels (Q-66) */
-	atom->rateReports = NULL;
 }
 /* ------- end ---------------------------- initAtom.c -------------- */
 
@@ -768,7 +781,7 @@ void initAtomicContinuum(AtomicContinuum *continuum)
 	continuum->alpha0                            = 0.0;
 	continuum->alpha                             = NULL;
 	continuum->atom                              = NULL;
-	continuum->bftable.x                         = NULL;
+	memset(&continuum->bftable, 0, sizeof(continuum->bftable)); /* made by metalPrepare for passive metals */
 }
 /* ------- end ---------------------------- initAtomicContinuum.c --- */
 
@@ -781,11 +794,11 @@ static bool_t ownLambda(RHState *rh, const double *lambda)
 		   spectrum, which a program without a solver (a library client) never
 		   makes (Q-68) --                              -------------- */
 
-	uintptr_t p = (uintptr_t) lambda, s = (uintptr_t) rh->model.spectrum.lambda;
+	uintptr_t p = (uintptr_t) lambda, s = (uintptr_t) rh->model->spectrum.lambda;
 
 	if (lambda == NULL) return FALSE;
-	return (rh->model.spectrum.lambda == NULL || p < s ||
-			p >= s + (uintptr_t) rh->model.spectrum.Nspect * sizeof(double));
+	return (rh->model->spectrum.lambda == NULL || p < s ||
+			p >= s + (uintptr_t) rh->model->spectrum.Nspect * sizeof(double));
 }
 /* ------- end ---------------------------- ownLambda.c ------------- */
 
@@ -805,9 +818,6 @@ void freeAtom(RHState *rh, Atom *atom)
 	atom->g = atom->E = NULL;
 	atom->stage       = NULL;
 	atom->popsinFile = atom->popsoutFile = NULL;
-	atom->pops_restart                   = NULL;
-	free(atom->radrate_restart);
-	atom->radrate_restart = NULL;
 
 	if (atom->label != NULL)
 		for (i = 0; i < atom->Nlevel; i++) free(atom->label[i]);
@@ -818,7 +828,11 @@ void freeAtom(RHState *rh, Atom *atom)
 		   the records exist: after freeSolver (Q-68) they are gone and
 		   it has been freed there --                     -------------- */
 
-	if (rh->solver.species.atoms == NULL) {
+	if (rh->solver->species.atoms != NULL) {
+		free(atomState(rh, atom)->radrate_restart);
+		atomState(rh, atom)->radrate_restart = NULL;
+	}
+	if (rh->solver->species.atoms == NULL) {
 		freeCollisionData(rh, atom);
 	} else if (atom->active) {
 		if (atomState(rh, atom)->C != NULL) freeMatrix(rh, (void **) atomState(rh, atom)->C); /* made per atmosphere */
@@ -836,7 +850,7 @@ void freeAtom(RHState *rh, Atom *atom)
 	/* --- Be careful here because atom->n points to atom->nstar in
 		   the case of LTE populations (see readAtom.c) -- ------------ */
 
-	if (rh->solver.species.atoms != NULL) freeAtomDepthArrays(rh, atom);
+	if (rh->solver->species.atoms != NULL) freeAtomDepthArrays(rh, atom);
 
 	if (atom->line != NULL) {
 		for (kr = 0; kr < atom->Nline; kr++)
@@ -852,7 +866,7 @@ void freeAtom(RHState *rh, Atom *atom)
 	free(atom->continuum);
 	atom->continuum = NULL;
 
-	if (rh->solver.species.atoms != NULL) {
+	if (rh->solver->species.atoms != NULL) {
 		free(atomState(rh, atom)->line);
 		free(atomState(rh, atom)->continuum);
 		atomState(rh, atom)->line = atomState(rh, atom)->continuum = NULL;
@@ -860,7 +874,7 @@ void freeAtom(RHState *rh, Atom *atom)
 
 	free(atom->ft);
 	atom->ft = NULL;
-	freeRateReports(atom);
+	if (rh->solver->species.atoms != NULL) freeRateReports(atomState(rh, atom));
 }
 /* ------- end ---------------------------- freeAtom.c -------------- */
 
@@ -872,7 +886,7 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 
 	Atom *atom = line->atom;
 
-	bool_t records = (rh->solver.species.atoms != NULL && atomState(rh, atom)->line != NULL);
+	bool_t records = (rh->solver->species.atoms != NULL && atomState(rh, atom)->line != NULL);
 
 	if (atom->active) {
 		if (records) {
@@ -890,7 +904,7 @@ void freeAtomicLine(RHState *rh, AtomicLine *line)
 
 		if (records) freeLineAtmosState(rh, lineState(rh, line));
 		free(line->wquad);
-		if (line->PRD && rh->model.input.XRD) free(line->xrd);
+		if (line->PRD && rh->options->input.XRD) free(line->xrd);
 		line->wquad = NULL;
 		line->xrd   = NULL;
 	}
@@ -918,7 +932,7 @@ void freeAtomicContinuum(RHState *rh, AtomicContinuum *continuum)
 	if (atom->active) {
 		free(continuum->wquad);
 		continuum->wquad = NULL;
-		if (rh->solver.species.atoms != NULL && atomState(rh, atom)->continuum != NULL) {
+		if (rh->solver->species.atoms != NULL && atomState(rh, atom)->continuum != NULL) {
 			free(continuumState(rh, continuum)->Rij);
 			free(continuumState(rh, continuum)->Rji);
 			if (continuumState(rh, continuum)->Rij_thread != NULL) {
@@ -947,7 +961,7 @@ rh_status readAtomicModels(RHState *rh)
 
 	const char         *atomID;
 	const SpeciesEntry *entry;
-	ParsedSpecies      *ps = &rh->model.files.species;
+	ParsedSpecies      *ps = &rh->model->files.species;
 	ParsedAtom         *pa;
 	Atom               *atom;
 	rh_status           result = RH_OK;
@@ -957,29 +971,26 @@ rh_status readAtomicModels(RHState *rh)
 	/* --- The atomic models to be read: the list of the options, which
 		   the front end filled (readSpeciesLists, Q-72) -- ----------- */
 
-	rh->model.Natom = rh->options.atoms.count;
+	rh->model->Natom = rh->options->atoms.count;
 
 	/* --- The files of the lists were parsed by the program (rhReadData,
 		   Q-74 b): without them the call is in the wrong state -- ---- */
 
-	if (ps->Natom != rh->model.Natom)
+	if (ps->Natom != rh->model->Natom)
 		return Fail(rh, RH_E_STATE, routineName, "The atom files of the list were not read: call"
 												 " rhReadData after the options are final, before the model is"
 												 " built (%d atoms in the list, %d read)",
-					rh->model.Natom, ps->Natom);
-	rh->model.atoms = (Atom *) callocOrAbort(rh->model.Natom > 0 ? rh->model.Natom : 1, sizeof(Atom));
+					rh->model->Natom, ps->Natom);
+	rh->model->atoms = (Atom *) callocOrAbort(rh->model->Natom > 0 ? rh->model->Natom : 1, sizeof(Atom));
 
-	/* --- Their solver records (Q-66), zeroed: no depth arrays yet - */
-
-	free(rh->solver.species.atoms);
-	rh->solver.species.atoms = (AtomState *) callocOrAbort(rh->model.Natom, sizeof(AtomState));
-	rh->solver.species.Natom = rh->model.Natom;
+	/* --- The solver's records of the atoms (Q-66) are not made here:
+		   they belong to a state, solverSetup makes them (Q-85 a4) -- */
 
 	/* --- Read atomic data for the various model atoms -- ------------ */
 
-	for (n = 0; n < rh->model.Natom; n++) {
+	for (n = 0; n < rh->model->Natom; n++) {
 
-		entry = &rh->options.atoms.entry[n];
+		entry = &rh->options->atoms.entry[n];
 		pa    = &ps->atom[n];
 
 		if (pa->file.path == NULL) {
@@ -1003,7 +1014,7 @@ rh_status readAtomicModels(RHState *rh)
 		/* --- Check for duplicate atomic ID --            -------------- */
 
 		for (m = 0; m < n; m++) {
-			if (strstr(atomID, rh->model.atoms[m].ID)) {
+			if (strstr(atomID, rh->model->atoms[m].ID)) {
 				result = Fail(rh, RH_E_INPUT, routineName, "Aready read atomic model for element %s\n", atomID);
 				goto failed;
 			}
@@ -1021,7 +1032,7 @@ rh_status readAtomicModels(RHState *rh)
 		/* --- Set active flag. Active set to TRUE means atom will be
 			   treated in Non-LTE --                       -------------- */
 
-		atom = &rh->model.atoms[n];
+		atom = &rh->model->atoms[n];
 		initAtom(atom);
 		atom->index = n;
 
@@ -1072,7 +1083,7 @@ rh_status readAtomicModels(RHState *rh)
 			   its old populations. The legacy front end makes it so
 			   (popsRestartForce), the TOML one demands it (Q-77) --- */
 
-		if (atom->active && rh->model.input.startJ == OLD_J && atom->initial_solution != OLD_POPULATIONS) {
+		if (atom->active && rh->options->input.startJ == OLD_J && atom->initial_solution != OLD_POPULATIONS) {
 			result = Fail(rh, RH_E_INPUT, routineName, "ACTIVE atom %s: a restart (STARTING_J = OLD_J) starts it from its"
 													   " old populations, but its initial solution is not"
 													   " OLD_POPULATIONS (with a populations file)",
@@ -1091,37 +1102,27 @@ rh_status readAtomicModels(RHState *rh)
 			atom->popsinFile =
 				(char *) mallocOrAbort((strlen(entry->populations_file) + 1) * sizeof(char));
 			strcpy(atom->popsinFile, entry->populations_file);
-			atom->pops_restart = entry->restart;
 		}
 		RH_TRY_GOTO(result, failed, buildAtom(rh, atom, pa));
-		freeParsedAtom(rh, pa); /* built: what it parsed is the atom's now */
-
-		/* --- Its arrays for the atmosphere, when one has been read
-			   (the programs read it first, for the grid flags) -- --- */
-
-		if (rh->atmos.generation > 0)
-			RH_TRY_GOTO(result, failed, atomAtmosArrays(rh, atom, TRUE));
+		freeParsedAtom(rh, pa);                            /* built: what it parsed is the atom's now */
+		RH_TRY_GOTO(result, failed, atomZeeman(rh, atom)); /* the multiplets of the polarizable lines (Q-85 a3) */
 	}
 
 	/* --- The model is built: its grid flags are fixed. Without an
 		   atmosphere read before it, they stay as the client set them,
 		   and the first atmosphere is checked against them (Q-65) -- */
 
-	rh->model.input.grid_set = TRUE;
+	rh->model->grid_set = TRUE;
 
 	/* --- Create an alias to the hydrogen atom structure -- ---------- */
 
-	rh->model.H = &rh->model.atoms[0];
+	rh->model->H = &rh->model->atoms[0];
 
 	/* --- Store pointers to models in element structures -- ---------- */
 
-	for (n = 0; n < rh->model.Natom; n++)
-		rh->model.elements[rh->model.atoms[n].periodic_table].model = &rh->model.atoms[n];
+	for (n = 0; n < rh->model->Natom; n++)
+		rh->model->elements[rh->model->atoms[n].periodic_table].model = &rh->model->atoms[n];
 
-	/* --- Redistribute the hydrogen populations read in with the
-		   atmosphere over the atmospheric Hydrogen model -- ---------- */
-
-	if (rh->atmos.generation > 0) distribute_nH(rh);
 	stageTimer(rh, 2, STAGE_POLL, "Read atomic input");
 	return RH_OK;
 

@@ -148,7 +148,7 @@ flowchart TB
     INV["inversion code"]
     PY["Python package"]
   end
-  IO["librh_io: configuration (TOML), atom / molecule / line-list readers,\natmosphere readers, XDR writers, checkpoints"]
+  IO["librh_io: configuration (TOML), atom / molecule / line-list readers,\natmosphere readers, checkpoints (the XDR writers: `rh_convert`, Q-123)"]
   API["rh.h: public C API (opaque handles, status codes)"]
   subgraph Core["librh (no files, no globals)"]
     MOD["model builder:\natoms, molecules, wavelength grid, active sets"]
@@ -256,7 +256,10 @@ flowchart LR
 4. **`synthesize`**: the final formal solution with populations fixed,
    iterating the background scattering as stage H does today, at the rays
    the request names (the model's rays, or any μ as ray mode of `rh` does), with
-   or without Stokes. **Open:** synthesis on wavelengths outside the model's
+   or without Stokes. The request's `mu`, `n_mu` and the client's buffers
+   `I`, `Q`, `U`, `V` (`[nspect][n_mu]`, row-major) select the client's
+   directions (Q-125; `Solver.synthesize(mu=...)` in Python, Q-126); `n_mu = 0`
+   is the model's rays. **Open:** synthesis on wavelengths outside the model's
    grid (the observed grid of an inversion) needs active opacity from
    populations at new wavelengths; it is possible but not part of the first
    version.
@@ -603,7 +606,7 @@ so far has been local and has changed a format: the format ints of
 `brs.out` (M-1), its layout record (B-111). A reused or restarted file
 that was computed on another wavelength grid or atmosphere of the same
 size is accepted silently (B-113). Readers break on every such change
-(the IDL readers are deprecated; `rhanalyze` needs work anyway).
+(the IDL readers were retired with `idl/` in Q-102; `rhanalyze` needs work anyway).
 
 **How (proposed, decided in phase 6).**
 - **One container format** for every file `rh` writes or reads back:
@@ -714,13 +717,30 @@ size is accepted silently (B-113). Readers break on every such change
 - **Versioned schema:** readers refuse an unknown major version and accept
   additions; a change of a file is a schema change, documented in one place
   (a `docs/` page listing every file, its fields and units).
-- **Readers:** `rhanalyze` is reworked against the schema; the IDL readers
-  are retired, not ported. The regression harness compares values through
+- **Readers:** `rhanalyze` is reworked against the schema (Q-101:
+  `rhanalyze.rhout` reads the HDF5 files into the objects it builds from the
+  XDR files, `format='auto'` choosing by the presence of `result.h5`; the XDR
+  readers stay while keyword runs exist, see `docs/OUTPUT.md`); the IDL readers
+  are retired, not ported (Q-102 ported the input generators and two utilities to
+  `rhanalyze` and deleted `idl/`). The regression harness compares values through
   the reader (exactly, or at a tolerance), not bytes, once the formats
   change.
 - **Byte identity:** phase 5 keeps today's XDR files byte for byte; the
   switch is one breaking change in phase 6 (§7), checked by reading the new
   files and comparing the values with the old ones on every regression case.
+
+*As built (Q-99, Q-100):* a TOML run writes `result.h5`, `state.h5`, `diagnostics.h5` and `rays.h5`
+(docs/OUTPUT.md) and, since Q-100, no XDR file; a keyword run is unchanged, byte for byte. Where this section's
+proposal departs: the restart reads **one file**, `restart.state_file`, the `state.h5` of the earlier run (J, J20, Jgas,
+the populations and PRD rates of atoms and molecules, and the NON_ICE concentrations from `/molecules`), not one file
+per quantity; the per-quantity keys (`restart.j_file`, `restart.jgas_file`, `populations_file`, `radrate_file`) are
+removed. The provenance that a restart compares is the hash of the wavelength grid and of the atmosphere as read
+(`/provenance@grid_sha256`, `@atmosphere_sha256`), not a hash of the configuration or the models: J, J20 and Jgas need
+both to match (an error), populations, rates and concentrations need matching dimensions and level structure and
+only warn about another atmosphere, since they are starting values. The reader opens, reads and closes the file
+before the run writes any output, so `state_file` may be the file the run rewrites. Not done (it stays with the keyword
+path, which has no provenance to compare): B-70, B-113 and B-115 for keyword runs, the reuse check of a background
+(`brs.out` has no hash), and a check of the configuration or of the atomic data hash on a restart.
 
 ---
 
@@ -782,9 +802,9 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
 - The descriptors (`rh_atmos_desc`, `rh_model_desc`, `rh_atom_data`, ...)
   are plain structs of sizes and pointers to arrays; the library copies what
   it keeps. The I/O library fills them from files.
-- Python: a thin binding over this API (Cython or cffi, decided in phase 6),
-  with classes `Tables`, `Model`, `Atmosphere`, `Solver`; result views
-  become read-only numpy arrays that keep the solver alive.
+- Python: a thin binding over this API (`ctypes` and numpy, Q-90, `docs/PYTHON.md`),
+  with classes `Tables`, `Model`, `Atmosphere`, `Solver`; results are copies
+  (a view into the library is valid only until the next call on the solver).
 - A convenience call for inversions may come later: solve a batch of
   columns on the env's threads, one solver per thread.
 - The client's math library can end up inside `librh.so`. The library
@@ -813,7 +833,7 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
 | `spectrum`: λ, active sets | `rh_model` |
 | `spectrum`: J, J20, Jgas, I, Stokes, file descriptors | solver |
 | `geometry` | the solver's geometry object, built by the geometry's `setup` |
-| `stats`, work counters, CPU timers | solver statistics, returned in `rh_solve_info`; the program writes `stats.toml` (Q-79) |
+| `stats`, work counters, CPU timers | solver statistics, returned in `rh_solve_info` and `rh_solver_stats` (Q-131); the program writes `stats.toml` (Q-79) |
 | `messageStr` | error records and stack buffers |
 | `topology` | the geometry operations table |
 | statics: tables loaded once (Gaunt, H⁻, OH/CH, Wigner, PRD trig tables) | `rh_tables` or constant data, with thread-safe initialization |
@@ -915,13 +935,13 @@ src/
                Γ accumulation, initial solution, the G checks
   model/       wavelength grid and active sets (the model builder of phase 4)
   io/          configuration and atom/molecule readers, B field, scratch-file
-               I/O, XDR writers
+               I/O (the XDR writers are in `convert/`, Q-123)
   geometry/
     plane1d/   today's rhf1d/ (the main programs went to `src/program/` in Q-73)
     cart2d/    rhsc2d/
     cart3d/    rhsc3d/
     sphere/    rhsphere/ (retired in phase 1, Q-43)
-tools/, tests/, docs/, python/, idl/   unchanged
+tools/, tests/, docs/, python/             unchanged (idl/ deleted, Q-102)
 Atoms/, Molecules/, Atmos/             unchanged until runs are self-contained
 ```
 
@@ -1134,7 +1154,7 @@ flowchart TB
    I/O, with an allow-list that only shrinks (Q-70); the keyword schema as
    an options object in the core, `librh_io` begun with the `keyword.input`
    reader (Q-71); TOML (`tomlc17`), the key mapping first as a docs PR, and
-   `rh --convert` (Q-72); one `rh` program, the geometry operations a
+   `rh --convert` (Q-72; the program `rh-convert` since Q-120); one `rh` program, the geometry operations a
    table chosen at run time, modes run, ray and gcheck (Q-73); the data
    readers out of the core, every path from the configuration (Q-74); the
    store interface and the background (Q-75); PRD weights, Imu and Jgas,
@@ -1143,7 +1163,7 @@ flowchart TB
    signals and the thread count (Q-79). In phase 5 `librh_io` fills the
    internal structs; the descriptor structs come with the API of phase 6.
    A file moves to `librh_io` only when the core no longer uses it. The
-   legacy `keyword.input` front end converts in memory and keeps today's
+   legacy `keyword.input` front end (until Q-123) converts in memory and keeps today's
    behaviour and files exactly, quirks included; the new defaults apply to
    TOML runs. The background file keeps today's record order
    (byte-identical at 1 thread); the in-memory stores are indexed directly.
@@ -1200,7 +1220,7 @@ flowchart TB
    (`rhAttachAnalysisWriter`); (b) the geometry writers leave the geometry
    libraries for `rh_io_geom1d/2d/3d`, chosen by `rh_io_geometry`; (c)
    outputs on request and in a directory (`[output] dir`, `metals`,
-   `molecules`, `brs`, `jgas_file`, an optional `j_file`).
+   `molecules`, `brs`, `jgas_file`, an optional `j_file`; Q-99 turned them into the booleans `j`, `jgas`, `opacity`, `background` and dropped `molecules`, see CONFIG.md `[output]`).
    *Q-79 done 2026-12-10 (#826, #827).* As built, in two parts instead of
    three: (a) the stage timer in memory, aggregated per label, and
    `stats.toml` written by the program on request for TOML runs (always for
@@ -1215,6 +1235,11 @@ flowchart TB
    restart in `rh` (§3.8, tested by bit-identical continuation);
    self-describing,
    versioned output files with provenance, and `rhanalyze` on them (§3.11).
+   *Q-90 done 2026-12-15 (#860).* As built: the Python binding is `ctypes` (`CDLL`, so
+   the GIL is released) and numpy on `rh.h`, pure Python in `python/rh/`, no
+   compiler; results are copies, Ctrl-C goes through `rh_env_request_stop` with
+   the solve on a worker thread, and the tests include a bit-for-bit comparison
+   with `api_test dump`. See `docs/PYTHON.md`.
 
 Why this order:
 
@@ -1287,17 +1312,17 @@ on review (user, 2026-11-24).
 | `STOP_RH` | **Decided:** replaced by signals, which stop with a checkpoint (§3.8) | process-level behaviour |
 | `PRINT_CPU`, `time.out` | **Decided:** always-on stage statistics, finer probes switched at run time (§3.9) | the current timer is CPU time summed over threads |
 | `METALLICITY` | **Decided:** no longer scales helium; helium is its own parameter (§3.10, A2) | a solar mixture assumed |
-| `brs.out`, `metals.out`, `molecules.out` | **Decided:** written only when asked | analysis output, written in every run today |
+| `brs.out`, `metals.out`, `molecules.out` | **Decided:** `brs.out` and `metals.out` written only when asked (`output.background`, `output.metals`); `molecules.out` always (Q-99) | analysis output, written in every run today |
 | 2-D `ANGLE_SET = SET_EDDINGTON` | **Decided:** retire (before phase 1, Q-41); 1-D keeps it | each column solved alone as 1-D two-stream, which a loop over columns gives |
 | `rhsphere` | **Decided:** retire (phase 1, Q-43); it does not fit the shared driver cleanly | static, unpolarized, angle-averaged PRD only; six special paths in the driver |
 | `HYDROSTATIC` | **Decided:** a 1-D step of the NG solver | changes the atmosphere; a block in G is a later question |
 | `N_THREADS` | **Decided:** an env setting; the configuration sets it for `rh` | threads are a runtime property |
 | `J.dat` | **Decided 2026-12-02:** written only when asked (TOML runs) | 420 GB at 256² × 200; restarts name it explicitly |
 | `chartflow`, `backgrcontr` | **Decided 2026-12-02:** retire (phase 5) | no tests; `chartflow` 2-D only |
-| XDR output files and their readers | **Agreed in direction 2026-12-08 (format decided in phase 6):** one self-describing, versioned container format with provenance for every file (§3.11); `rhanalyze` reworked, IDL readers retired | layouts implicit, readers coupled to other files, no check of what a reused or restarted file was computed from (B-111, B-113) |
-| `keyword.input` and its companion files | **Decided 2026-12-02:** read by `rh` through phase 5 (converted in memory); retired in phase 6. *Decided 2026-12-07:* phase 6 keeps a small, self-contained conversion program next to `rh`, in the tree and built by CI (see below the table) | one configuration format |
+| XDR output files and their readers | **Agreed in direction 2026-12-08 (format decided in phase 6):** one self-describing, versioned container format with provenance for every file (§3.11); `rhanalyze` reworked, IDL readers retired. *As built:* `rh` writes HDF5 only (Q-100) and holds no XDR writer (Q-123: they are in `rh_convert`, linked by `rh-convert --to-state` and the unit tests); the XDR readers of `rhanalyze` stay for old runs (`keyword-final` or earlier, upstream), decided 2026-12-16 | layouts implicit, readers coupled to other files, no check of what a reused or restarted file was computed from (B-111, B-113) |
+| `keyword.input` and its companion files | **Decided 2026-12-02:** read by `rh` through phase 5 (converted in memory); retired in phase 6. *Decided 2026-12-07:* phase 6 keeps a small, self-contained conversion program next to `rh`, in the tree and built by CI (see below the table). *As built (Q-116; Q-120 to Q-123, 2026-12-17):* `rh` reads TOML only and refuses a keyword file with the hint to convert it; `rh-convert` is the conversion program; the git tag `keyword-final` is the last commit whose `rh` runs keyword files | one configuration format |
 
-**The conversion program (phase 6, decided 2026-12-07).** When `rh` drops the legacy front end, the code that reads it moves into a separate program (working name `rh-convert`) instead of being deleted: the keyword reader and the legacy setters (`readkeywords.c`, `readvalue.c`), the list readers (`readlists.c`), the converter (`convert.c`, Q-72 c) and the legacy half of `optionsFinish` (the keyword table, its cross-checks and derived defaults, which decide the `set` flags and how quirks such as `NOT_TRUE` are read). So the core keeps no legacy code. The program links `rh_io` for the TOML writer and reader, and reads its output back before printing it (the self-check of Q-72 c), so a converter that has fallen behind the schema fails instead of writing a wrong file; each schema change after phase 6 updates it. It stays in the tree and in CI because the regression cases can then keep their `keyword.input` files: the harness converts them on the fly (`run_tests.py --via-toml`, Q-72 c), so the test inputs need not be rewritten, and every case also tests the converter.
+**The conversion program (phase 6, decided 2026-12-07; built as Q-120 to Q-123).** When `rh` drops the legacy front end, the code that reads it moves into a separate program (working name `rh-convert`) instead of being deleted: the keyword reader and the legacy setters (`readkeywords.c`, `readvalue.c`), the list readers (`readlists.c`), the converter (`convert.c`, Q-72 c) and the legacy half of `optionsFinish` (the keyword table, its cross-checks and derived defaults, which decide the `set` flags and how quirks such as `NOT_TRUE` are read). So the core keeps no legacy code. The program links `rh_io` for the TOML writer and reader, and reads its output back before printing it (the self-check of Q-72 c), so a converter that has fallen behind the schema fails instead of writing a wrong file; each schema change after phase 6 updates it. It stays in the tree and in CI because the regression cases can then keep their `keyword.input` files: the harness converts them on the fly (`run_tests.py`, Q-72 c, with `--via-toml` before Q-123), so the test inputs need not be rewritten, and every case also tests the converter. Since Q-123 `run_tests.py` converts the candidate by default (`--exact-all` is what `--exact-all --via-toml` was; `--via-toml` stays and does nothing), and `rh` itself no longer runs keyword files.
 
 ---
 
@@ -1308,18 +1333,18 @@ on review (user, 2026-11-24).
 2. *Settled 2026-12-10:* block-ordered reductions (§3.5) dropped (§3.11).
 3. Synthesis on wavelengths outside the model's grid (§3.3): when, and with
    which opacities.
-4. Cython or cffi for the Python binding.
+4. Cython or cffi for the Python binding (decided: `ctypes`, Q-90).
 5. *Settled 2026-11-30:* the documented rule that a model outlives its
    solvers, from phase 4; reference counting of tables and models, if
    wanted, with the API of phase 6.
 6. *Settled 2026-12-02:* XDR through phase 5 (byte-identical files, read
-   by `rhanalyze` and the IDL procedures); an HDF5 writer and the
+   by `rhanalyze`; the IDL procedures were deleted in Q-102); an HDF5 writer and the
    checkpoint format are decided in phase 6. *Widened 2026-12-08:* the phase-6
    decision covers every file (outputs, store files, checkpoints) and
    makes them self-describing, versioned and recorded with their
    provenance (§3.11).
 7. *Settled 2026-12-02:* `tomlc17` (C. K. Tan, MIT) vendored into
-   `librh_io`; the converter is in C (`rh --convert`), sharing the
+   `librh_io`; the converter is in C (`rh --convert`, now `rh-convert`), sharing the
    `keyword.input` reader. Built as Q-72 c (#762); in phase 6 it becomes
    the conversion program of §7.
 8. *Settled 2026-12-02:* `Atoms/`, `Molecules/` and `Atmos/` stay where they

@@ -13,6 +13,7 @@
 	   (eXternal Data Representation) format to read/write data.
 	   --                                              -------------- */
 
+#include <math.h>
 #include <rpc/xdr.h>
 
 #include "atom.h"
@@ -43,6 +44,27 @@ static inline bool_t rh_xdr_bool(XDR *xdrs, void *p, unsigned int n)
 {
 	(void) n;
 	return xdr_bool(xdrs, (bool_t *) p);
+}
+
+/* --- Doubles of two XDR files compared by value (B-150): a == b, or both NaN, or |a - b| <= rtol max(|a|, |b|). *maxRel
+	   (if not NULL) is raised to the largest relative difference seen (not reset here); the whole vector is looked at, so it
+	   is the largest of all the numbers, not of the first that fails. Numbers that two machines compute (FMA, libm) differ
+	   in the last bits: the files of a run made on Linux/x86 are not those of macOS/arm64 byte for byte.
+	   --                                              -------------- */
+
+static inline bool_t rh_close_doubles(const double *a, const double *b, size_t n, double rtol, double *maxRel)
+{
+	bool_t ok = TRUE;
+
+	for (size_t i = 0; i < n; i++) {
+		double rel;
+
+		if (a[i] == b[i] || (isnan(a[i]) && isnan(b[i]))) continue;
+		rel = fabs(a[i] - b[i]) / fmax(fabs(a[i]), fabs(b[i]));
+		if (!(rel <= rtol)) ok = FALSE;
+		if (maxRel != NULL && isfinite(rel) && rel > *maxRel) *maxRel = rel;
+	}
+	return ok;
 }
 
 /* --- Associated function prototypes --               -------------- */

@@ -6,6 +6,8 @@ Four tiers:
   problems with known answers. Fast, no input files.
 - **End-to-end tests** (`tests/e2e/`, run by `ctest`): whole runs of a
   program on problems with exact properties.
+- **Python bindings** (`tests/python/`, `ctest -L python`; layout test `tests/api/layout.c`): the ctypes mirror of
+  `rh.h`, and the classes of `python/rh` against `librh.so`; see `docs/PYTHON.md`. Skipped without numpy.
 - **Regression** (`run_tests.py`, below): whole runs of a candidate build
   against a baseline build. Must pass on every pull request.
 - **Stress** (`run_stress.py`, further below): convergence and performance
@@ -47,6 +49,23 @@ accuracy fails.
 
 ## End-to-end tests
 
+**`rh` reads no keyword file (Q-123); no test makes it.** `run.execute()` converts a
+`keyword.input` in the run directory with `rh-convert` (geometry and mode from the
+`Prog`; `run.toml` and `convert.log`, cached by a hash of `keyword.input`, the list
+files and `ray.input`) and runs `rh -i run.toml`; the scripts that edit a few
+keywords of a shipped example keep doing so, and the ones whose subject is a TOML
+key write TOML. The drivers `twosolves`, `stoptest` and `sharedmodel` read
+`run.toml` (`readInput`) and write HDF5 (`rhWriteOutputsH5`). Oracles read
+`result.h5`, `state.h5`, `diagnostics.h5` (`rhtest/h5out.py`). The tests of
+the converter itself (`convert*.py`, `convert_to_*.py`) run `rh-convert` on keyword
+files, which they build or take from `tests/fixtures/`. `rh` refuses a keyword file
+with a hint to `rh-convert` (`toml_errors`); the unit tests `test_config` and
+`test_longlines` test the keyword reader, which is in `rh_convert` (`readInputKeywords`),
+and `rh_no_xdr_writers` checks that the `rh` executable holds none of the XDR writers
+(they are in `rh_convert`, which only `rh-convert` and the unit tests link).
+`run_tests.py` converts the candidate's keyword cases by default (below);
+`--via-xdr` is gone, and the restart cases restart from the `state.h5` of the first run.
+
 ```
 ctest --test-dir build -L e2e --output-on-failure
 tests/e2e/stokes_1d.py --rh build/rh --work DIR -v   # keep the runs, print the errors
@@ -63,8 +82,11 @@ the CI build jobs have none), which a script finds with a two-line
 | `keywords.py` | `setkw()` (value `None` comments the key out), `unsetkw()` (every setting commented out, the line kept), `apply()`, `edit_file()`, `atoms_input()`, the `H6_CAII` atom set, `has_stokes_input()` |
 | `run.py` | `prepare()` a run directory from `examples/<dir>` (the shipped example of a geometry: `rhf1d`, `rhsc2d`, `rhsc3d`, names of directories now), `copy_dir()` (a failed removal of an old directory raises), `execute()` with a timeout and `out.log`, `execute_streaming()` (line by line, with a callback, e.g. to create `STOP_RH`), `make_field()`, `Result.require()` (exit status and error text; 1 = not converged is expected after a few iterations), `RAN`, `EXIT_*`; for the regression suite `execute_to_log()` (output straight to a log, run under `/usr/bin/time -v -o time.txt` as the shell did, status as a shell reports it: 128 + signal), `peak_rss_mb()` (from `time.txt`), `completed()` (0-63), `log_problem()` (the reason a log shows a failed run: fatal error, sanitizer report, NaN) |
 | `output.py` | readers (arrays of doubles come back as `array('d')` in native order, which numpy wraps with `np.frombuffer` without a copy) of `pops.*.out` (`read_pops_array(path, lte=True)`: the LTE populations), `atmos.out`, the first molecule of `molecules.out`, `J.dat`, `spectrum.out` (polarized or not; `read_spectrum_file` finds the layout) and the ray-mode output; `xdr_counted_string` (the binary formats live here) |
-| `compare.py` | `compare_spectra()`: two `spectrum.out` files compared per wavelength relative to the peak, or byte-identical, without numpy; `compare_spectra.py` is a command line over it |
+| `compare.py` | `compare_spectra()`: two `spectrum.out` files compared per wavelength relative to the peak, or byte-identical, without numpy; `compare_spectra.py` is a command line over it; `compare_dirs()`, the byte comparison of two run directories (`--exact-all`), and with `by_value` the comparison of the quantities of `quantities.py` (`compare_quantities()`, numpy, imported only then) |
+| `schema.py`, `quantities.py` | (Q-97) the schema of the HDF5 output files as data (`docs/OUTPUT.md` is generated from it) and `read_run(dirpath)`: the quantities of a run directory by the names, dimensions and units of the schema, from the XDR files now and from HDF5 (the hook `read_h5_run`) with the writers; needs numpy |
 | `tree.py` | `tree_bin()`, `tree_src()`, `tree_sanitized()`, `program_kind()`, `program()`, `missing_programs()`: where the programs and data of a build are (a CMake build directory, a source tree with `build/`, or one built in place with the old makefiles) and which programs it has: `rh`, or the old `rhf1d/rhf1d`, ... (`auto`: `rh` if there is one); `tree.sh` is the same for the shell script that still sources it (`make_references.sh`) |
+| `h5out.py` | (Q-122) the oracles of the e2e tests on the HDF5 files of a TOML run: `J`, `Jgas`, `pops`, `pops_array`, `spectrum`, `stokes_spectrum`, `ray`, `array`, `keys`, `same_outputs(d, e, xdr_names)`, `same_run`; needs numpy and h5py, and a script that imports it exits 77 (ctest: skipped) where they are missing |
+| `fixtures.py` | (Q-122) `copy_fixture`, `make_dir`, `variant`: run directories built from the checked-in outputs of keyword runs in `tests/fixtures/` (see its README), for the converter tests |
 | `check.py` | `Checker` (record, summary, exit status), `maxabs`, `maxdiff`, `maxrel`, `same_file` |
 
 `tests/unit/test_rhtest.py` (ctest `unit_rhtest`, label `unit`) checks the readers (pops with the LTE block, `spectrum.out` of both layouts and the Q-21 size trap, ray-mode output), `compare_spectra()`, the command line of `compare_spectra.py` and the helpers of `run_tests.py` on synthetic files written with `struct`.
@@ -74,10 +96,12 @@ A new e2e script: `cli.parse`, `WorkDir`, `Checker`, then `prepare` and
 
 | Test | What it covers |
 |---|---|
+| `quantities.py` | (Q-97) the quantity reader and the comparison by value against the files of real runs: `rh` on 1-D (H and Ca II active, three passive atoms, molecules, opacity, rates, collision rates and damping on), 1-D with a field and 2-D (3-D is 50 s: left to `run_tests.py --by-value`); `read_run_files` reads the files and `check_schema` finds nothing; two runs of the same input agree in byte mode and by value; copies with one change each (a bit of one population, one wavelength, `+0.0` against `-0.0`, the `Nlambda` of a line, the byte-order flag of `input.out`) fail in both modes and the value mode names the quantity. Skipped (exit 77) without numpy. About 15 s |
 | `stokes_1d.py` | `rh` (plane_1d) with a fictional atom (`TI_fict.atom`: two lines with anomalous Zeeman patterns, g_eff 4/3 and 7/6) in LTE, one formal solution with J = 0 in the background scattering, so every run solves the same linear problem: no field gives Q = U = V = 0; parity (mirror in the plane of the rays) gives (I, Q, -U, -V) to 1e-12, with and without magneto-optical effects; without them B -> -B gives (I, Q, U, -V); turning the field azimuth for a vertical ray turns (Q, U), up to a discretization error from the polarized solver's componentwise limiter that must vanish at third order; the weak-field V against the derivative of I with respect to a uniform velocity (no wavelength derivative), which must converge at fourth order on a grey atmosphere. Python 3 standard library only, about 10 s |
-| `rh_program.py` | The one program `rh` (Q-73): run mode in 1-D, 2-D and 3-D (the smallest atmosphere) on the keyword file and on the TOML twin, which write every file byte for byte alike; gcheck mode in 1-D and 2-D likewise; `--show-config` and `--convert`; the usage and input errors; and ray mode (Q-73 c) after a main run, in 1-D with a field (the background is recomputed for the ray), 1-D without one (the ASCII table; no wavelengths), 2-D and 3-D: `rh --mode=ray` on `ray.input` and on the `[ray]` twin that `--convert` writes write every file byte for byte alike; the errors of `ray.input` and of `[ray]`. That `rh` gives what the old programs gave was shown once, by `run_tests.py --exact-all --baseline-program=old` against the build of Q-73 c1. `--config-only-3d` (the sanitizer builds) leaves out the 3-D runs. About 2.5 min with the 3-D runs, 1 min without |
+| `rh_program.py` | The one program `rh` (Q-73): run mode in 1-D, 2-D and 3-D (the smallest atmosphere) on the TOML that `rh-convert` writes from the keyword file and on the hand-written TOML twin, which write the same files; gcheck mode in 1-D and 2-D likewise; `--show-config`; the usage and input errors; and ray mode (Q-73 c) after a main run, in 1-D with a field (the background is recomputed for the ray), 1-D without one (the ASCII table; no wavelengths), 2-D and 3-D: `rh --mode=ray` on the `[ray]` that `rh-convert --mode=ray` writes from `ray.input` and on the hand-written `[ray]` twin write the same files; the errors of `[ray]`. That `rh` gives what the old programs gave was shown once, by `run_tests.py --exact-all --baseline-program=old` against the build of Q-73 c1. `--config-only-3d` (the sanitizer builds) leaves out the 3-D runs. About 2.5 min with the 3-D runs, 1 min without |
 | `prd_hybrid.py` | Ca II PRD, three iterations: plane_1d on FAL-C with one and three rays, plane_2d on three FAL-C columns with one and six rays. In a static atmosphere the gas-frame mean intensity of hybrid PRD (`PRD_ANGLE_APPROX`) must equal J, and hybrid J must equal angle-averaged J, to 1e-12 and 1e-9 (B-31: with one ray Jgas was never reset; in 2-D and 3-D it was 2 J at wavelengths without PRD lines). About 20 s |
 | `solveray_cosines.py` | ray mode (`--mode=ray`) in plane_2d and plane_3d after a short FAL-C run with a field: the third direction cosine comes from the other two (B-34). 2-D: a pair with mux^2 + muz^2 = 1 + 6e-11 (mux written to 10 decimals) gives finite I, Q, U, V, equal to the ray with mux rounded down to 2e-4 of the peak (muy = 0 against 5e-6); mux = muz = 0.9 is an error that names the sum. 3-D (no main run: the checks stop before its results are read): sums of squares above 1 and equal to 1 (muz = 0) are errors. Before the fix the 2-D polarized output was all NaN and 3-D crashed. Python 3 standard library only, about 3 s |
+| `two_solves.py` | `rhf1d_twosolves` (`src/geometry/plane1d/twosolves.c`), two solves in one process on the 1-D example, compared with `rh` byte for byte (files, log from the solve on, exit status) and, under AddressSanitizer, for leaks and the heap: a second state (`fresh`, `freshmem`), the same state again (`solve`, `atmos`, `other`, `grow`, `iterate`, `approx`, `threads`), an atmosphere the model was not built for (`refuse`), and since Q-85 a4 two states on one model (`shared`: `rhStateCreateOn`; the model, the options and the tables are shared and reference counted, the last reference frees them) and a client that skipped `buildBackgroundLines` (`lines`: `Background()` returns `RH_E_STATE` naming it, then succeeds once it is built), the same with an active CO that has lines (`sharedmol`) and with the states freed in the other order (`sharedrev`). `--modes` chooses; about 1.5 min for all (90 s, Release build, shared loaded host) |
 
 Derivations: `docs/unit-tests`, section "End to end".
 
@@ -135,6 +159,7 @@ the suite's own memory would be a floor under every measurement.
 | `1d/nostokes`, `fieldfree`, `fullstokes` | all Stokes modes (FIELD_FREE iterates in 1 record then solves in 4) |
 | `1d/crd` | no PRD lines |
 | `1d/twoactive` | two active atoms |
+| `1d/hydrostatic` | `HYDROSTATIC = TRUE` (needs `SOLVER = NG` and active hydrogen: `@H6_ACTIVE`) with Ng, `NG_ORDER = 2`: reaches `SolveLinearEq` (LU) from the hydrostatic equilibrium (534 calls) and from the Ng step of the 4th iteration (4 calls) (Q-95). About 1.7 s |
 | `2d/small`, `3d/small`, `sph/small` | the other geometries, from the shipped examples |
 | `2d/fieldfree`, `3d/fieldfree` | the polarized 2-D and 3-D formal solvers, with the long characteristics, on the `small` atmospheres with a field that varies across the columns (written by `make_field.py` into the work directory): field-free iterations, then polarized final solutions (`N_MAX_SCATTER`) |
 | `2d/lcbezier` | `2d/fieldfree` with Bézier long characteristics (`S_INTERPOLATION_LONGCHAR = S_BEZIER3`), unpolarized in the iterations and polarized in the final solutions |
@@ -153,8 +178,10 @@ itself (about 1e-11 in 1-D and 3-D, 2e-9 in the ill-conditioned 2-D
 example), since floating-point sums depend on thread count. Use `--exact`
 for changes that must not alter a single bit (memory management).
 `--exact-all` (Q-70, phase 5 of the library track) also compares **every
-regular file** of the 1-thread run directories with the baseline's, byte for
-byte, so that a change of any output file shows: the cases and `2d/mem`, not the
+regular file** of the 1-thread run directories with the baseline's, so that a change
+of any output file shows (since Q-123 the candidate always runs converted TOML and writes
+HDF5, so the output files are compared by value against the baseline's XDR files or HDF5
+files, see `--via-toml` below; the scratch files and text files byte for byte): the cases and `2d/mem`, not the
 files the harness writes (`log.log`, `time.txt`) nor `time.out` and `stats.toml` (excluded at the top of the run directory only).
 The comparison fails when a run directory is missing or empty, or lacks `spectrum.out`; symlinks are
 counted, not followed, and differ when on one side only or with other targets.
@@ -168,14 +195,65 @@ line per case (files compared, identical, differing, missing) and, under a
 failure, each differing file with its size on both sides and the first
 differing offset.
 
-`--via-toml` (Q-72 c) makes the candidate side run each case from the TOML
-document its own converter writes: the candidate program is run with
-`--convert` in the run directory (`converted.toml`, with the messages in
-`convert.log`), then with `-i converted.toml`; the baseline runs
-`keyword.input`. With `--exact-all` that is "each regression case from
-converted TOML, byte-identical to the same case from `keyword.input`"; both
-files are excluded from the comparison, and a conversion that fails fails the
-case. It takes as long as the suite and is not part of CI.
+`--by-value` (Q-97, with `--exact-all`; needs numpy) compares by **value** every
+file that `rhtest.quantities` reads, instead of byte for byte: `read_run()` turns a
+run directory into `{key: Quantity}` (the HDF5 path of the schema in `docs/OUTPUT.md`,
+e.g. `result/spectrum/I`, `state/atoms/CA/n`; an ndarray in the schema's dimension order
+with its dimension names and units) from the XDR and raw files of a keyword run (geometry,
+input, atmos, spectrum, flux, J, atom, pops, radrate, collrate, damping, opacity, metals,
+molecules, pops_mol), and `compare_quantities()` compares two such dicts (names, dimension
+names, shape, values with `np.array_equal`, NaN in the same places; the keys one side only
+has are listed as *not compared* when the schema says so, else they fail). A failure names
+the quantity and the first index by dimension name (`state/atoms/CA/n: 1 of 492 values
+differ, first at [level_CA=2, depth=7]`). Scratch files (`background.dat`, `brs.out`,
+`PRD_*.dat`, `Imu.dat`), the ray files and the text files stay byte-compared (their readers
+are Q-98's and step 3's). Without the option the files of the same format are compared as
+bytes as before, and a directory with `*.h5` files (HDF5, `/provenance` ignored) and the
+pairs of different formats are compared by value; the HDF5 reader (`read_h5_run`) comes
+with the writers (Q-99). On an unchanged build `--exact-all` and `--exact-all --by-value`
+must agree: that is the self-test of the reader. A file that is there and does not parse
+fails the comparison; a file that cannot be shaped because the file it needs is missing
+(`geometry.out`, `atom.XX.out`, `atoms.input` for `metals.out`) stays byte-compared.
+`tests/unit/test_quantities.py` (ctest `unit_quantities`, skipped without numpy) checks the
+shapes against the schema on synthetic run directories of the three geometries, the
+comparison and its failures, and that `docs/OUTPUT.md` is current (`python3 -m rhtest.schema`
+in `tests/` prints the tables from `tests/rhtest/schema.py`).
+
+**The candidate converts (Q-123).** `rh` reads no keyword file, so the candidate side of
+`run_tests.py` always runs each case from the TOML document that its own converter writes
+from the case's `keyword.input`: `rh-convert` of the candidate's build (Q-120; else
+`rh --convert` of an earlier build) in the run directory (`converted.toml`, with the
+messages in `convert.log`), then `rh -i converted.toml`. Both files are excluded from
+the comparison, and a conversion that fails fails the case. A candidate without a
+converter, or that is not `rh`, is refused. `--via-toml` (Q-72 c) is what this was
+called when it was optional; it stays as a flag that does nothing.
+
+What the baseline does depends on its build (`rhtest.tree.runs_keyword`). A baseline that
+runs keyword files (upstream, the old programs, a build of `chrysalis` before Q-123) runs
+`keyword.input` directly, as before: **`--exact-all` is then "each regression case from
+converted TOML, identical by value to the same case from `keyword.input`"** (HDF5 of the
+candidate against the XDR files of the baseline, the quantities of the output schema bit
+for bit; the files with no quantity byte for byte). This is what `--exact-all --via-toml`
+was; the cross-format comparison needs numpy. A baseline from Q-123 on cannot run a
+keyword file: its inputs are converted too, with the **candidate's** converter, and run
+with `-i converted.toml` (in ray mode `converted_ray.toml`), so both sides write HDF5 and
+`compare_dirs` compares HDF5 with HDF5 (`result.h5` counts as the required spectrum).
+`--baseline-converted` (Q-121) does that for a baseline that runs keyword files too (a
+`chrysalis` before Q-123 can read TOML); a baseline that cannot read TOML (upstream, the
+old programs, a build from before Q-72) is refused with the reason. With
+`--reuse-baseline` the key of a saved baseline call has the sha256 of the converter binary
+and its arguments in it, so a changed converter runs the baseline again (for
+`rh --convert` that is the candidate's `rh`, so every change of the candidate does). The
+`non_ice` case, whose generating run needs an XDR `molecules.out` for a keyword side, takes
+the perturbed `state.h5` for both sides. Against an upstream baseline (a build without
+`CMakeCache.txt`) the `non_ice` case is not run (Q-127): upstream segfaults in it, so there
+is nothing to compare. Self-test: a build of the same tree as baseline and candidate passes
+`--exact-all` (the baseline is converted too, as `--baseline-converted` does).
+
+`run_stress.py` runs keyword files and reads the XDR outputs (`analyze_run.py`), and
+`make_references.sh` and `se_residual.py` read them too: they need a build that runs
+keyword files (upstream, or the tag `keyword-final`); `run_stress.py` stops with a message
+for a build that does not.
 
 The log, `keyword.input` and timing of the runs behind every failure (both
 sides of a comparison, in subdirectories named like the run directories; for
@@ -214,7 +292,8 @@ corrugated transition region and velocity field); `atmos/` holds two dynamic
 residual of the plain rate equations, with the radiative rates RH wrote for
 the final formal solution, at every point and level. It should be of order
 `ITER_LIMIT` after convergence (needs `RADRATE_OUTPUT`, `COLLRATE_OUTPUT` and
-`STOKES_MODE = NO_STOKES`).
+`STOKES_MODE = NO_STOKES`). It reads XDR files, so the run is one of upstream or of
+the tag `keyword-final`; `make_references.sh` likewise.
 Use a `--work` directory on a large filesystem: PRD runs write GB-sized
 scratch files.
 

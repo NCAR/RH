@@ -24,7 +24,7 @@ enum vertical { TOP = 0,
 				BOTTOM };
 
 /* --- The atmosphere's grid (Q-68, part 3): what the atmosphere reader
-	   reads and the program's boundary files give (rh->atmos.grid).
+	   reads and the program's boundary files give (rh->atmos->grid).
 	   Geometry, below, is what is built for it and the pointers to the
 	   grid and the rays -- ---------------------------------------- */
 
@@ -36,8 +36,8 @@ typedef struct Grid {
 } Grid;
 
 typedef struct Geometry {
-	Grid *grid; /* rh->atmos.grid (linkGeometry_1D) */
-	Rays *rays; /* rh->model.rays (linkGeometry_1D) */
+	Grid *grid; /* rh->atmos->grid (linkGeometry_1D) */
+	Rays *rays; /* rh->model->rays (linkGeometry_1D) */
 } Geometry;
 
 /* --- Associated function prototypes --               -------------- */

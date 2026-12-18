@@ -30,9 +30,11 @@
 #ifndef __ATMOSIO_H__
 #define __ATMOSIO_H__
 
+#include <math.h>
 #include <stdio.h>
 
 #include "rh.h"
+#include "constant.h"
 #include "atmos.h"
 #include "xdr.h"
 
@@ -89,7 +91,36 @@ typedef struct {
 		Atmos3DData d3;
 	} u;
 	FieldData field;
+
+	/* --- 1-D, rhSetAtmos (Q-86): the boundary radiation is given with
+		   the atmosphere, so that the top is IRRADIATED when it holds
+		   one (topIrradiated); without boundaryGiven (the programs that
+		   read the file of the boundary after the model, ray mode) the
+		   option Itop says -- --------------------------------------- */
+
+	bool_t boundaryGiven, topIrradiated;
 } AtmosData;
+
+/* --- Whether a 1-D atmosphere is moving: one of its velocities, in
+	   m/s, is above the threshold of the model. The one test of the
+	   build (buildAtmos_1D, on the converted velocities) and of the
+	   grid flags that the model is built with (rhSetModelGridFlags, on
+	   the velocities of the file in km/s, converted by the same product),
+	   so that the two agree to the last bit -- ---------------------- */
+
+static inline bool_t velocityMoves(double v_ms, double vmacro_tresh)
+{
+	return fabs(v_ms) > vmacro_tresh;
+}
+
+static inline bool_t atmosMoving1D(const double *vel_kms, int Ndep, double vmacro_tresh)
+{
+	int k;
+
+	for (k = 0; k < Ndep; k++)
+		if (velocityMoves(vel_kms[k] * KM_TO_M, vmacro_tresh)) return TRUE;
+	return FALSE;
+}
 
 /* --- Which boundary radiation the atmosphere's file holds, written
 	   by the geometry's build_atmos: top and bottom irradiated
@@ -125,10 +156,10 @@ void atmosReaderClose(AtmosReader *ctx); /* idempotent */
 /* --- rh_io: the parsers. The atmosphere parsers close an older
 	   context first and leave the new one open (2-D, 3-D); every
 	   failure is an RH_E_DATA error with the message of the reader of
-	   old. readB parses the file named by rh->model.input.Stokes_input
+	   old. readB parses the file named by rh->options->input.Stokes_input
 	   for Nspace points (field->present is FALSE for "none"); the
 	   boundary parsers take Nspect, and Nrays for 1-D, from the
-	   caller and the name of the file from rh->model.input (Itop for
+	   caller and the name of the file from rh->options->input (Itop for
 	   1-D, atmos_input for the messages of 2-D and 3-D) -- ------------ */
 
 RH_NODISCARD rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d);

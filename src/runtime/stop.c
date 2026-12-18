@@ -36,8 +36,16 @@
 	   a stop now waits for the next boundary). In a sweep with several
 	   threads only the thread of the first slice polls; the others stop
 	   at their next wavelength once the stop is recorded, as after a
-	   failure. So the poll is never called by two threads at once, but
-	   it may be called from a thread other than the client's.
+	   failure. So one solver never calls the poll from two threads at
+	   once, but it may call it from a thread other than the client's,
+	   and solvers that share an env (Q-88) call it concurrently.
+
+	   The env also has an atomic request (rh_env_request_stop, set from
+	   any thread or a signal handler until the client clears it). It is
+	   read before the poll at every point: at a boundary any request
+	   stops and the poll is not asked; in a sweep or between G
+	   evaluations the poll is asked unless the request is RH_STOP_NOW,
+	   and the stronger answer wins.
 
 	   What a stop now leaves besides the iterate (none of it is part of
 	   the iterate): the radiative rates Rij/Rji partly accumulated (one
@@ -89,12 +97,34 @@ void SetStopPoll(RHState *rh, rh_stop_poll poll, void *data)
 }
 /* ------- end ---------------------------- SetStopPoll.c ----------- */
 
+/* ------- begin -------------------------- SetStopRequest.c ------- */
+
+void SetStopRequest(RHState *rh, const atomic_int *request)
+{
+	rh->stop.request = request;
+}
+/* ------- end ---------------------------- SetStopRequest.c ------- */
+
+/* ------- begin -------------------------- StopRequested.c --------- */
+
+static rh_stop_request stopRequested(const RHState *rh)
+{
+	/* --- The env's atomic request (Q-88): set by any thread, or a
+		   signal handler, until the client clears it -- ----------- */
+
+	if (rh->stop.request == NULL) return RH_RUN;
+	return (rh_stop_request) atomic_load_explicit(rh->stop.request, memory_order_relaxed);
+}
+/* ------- end ---------------------------- StopRequested.c --------- */
+
 /* ------- begin -------------------------- StopAtBoundary.c -------- */
 
 bool_t StopAtBoundary(RHState *rh)
 {
-	/* --- Between iterations: any stop request ends them -- -------- */
+	/* --- Between iterations: any stop request ends them. The env's
+		   request first: the poll is called only if it is RH_RUN -- */
 
+	if (stopRequested(rh) != RH_RUN) return TRUE;
 	if (rh->stop.poll == NULL) return FALSE;
 	return rh->stop.poll(rh->stop.data, RH_STOP_BOUNDARY) != RH_RUN;
 }
@@ -126,8 +156,18 @@ rh_status StopPoll(RHState *rh, rh_stop_point where, const char *routineName)
 		   poll asks to stop now and the running solver can go back to
 		   its last completed iterate --                -------------- */
 
-	if (!rh->stop.armed || rh->stop.poll == NULL) return RH_OK;
-	if (rh->stop.poll(rh->stop.data, where) != RH_STOP_NOW) return RH_OK;
+	rh_stop_request req;
+
+	if (!rh->stop.armed) return RH_OK;
+	req = stopRequested(rh);
+	if (req != RH_STOP_NOW) {
+		/* --- The poll is asked unless the request is already the
+			   strongest; the stronger answer wins -- ------------- */
+
+		if (rh->stop.poll == NULL) return RH_OK;
+		if (rh->stop.poll(rh->stop.data, where) == RH_STOP_NOW) req = RH_STOP_NOW;
+	}
+	if (req != RH_STOP_NOW) return RH_OK;
 
 	return Fail(rh, RH_E_STOPPED, routineName, "Stopped on request %s",
 				(where == RH_STOP_IN_SWEEP) ? "in the formal solution"

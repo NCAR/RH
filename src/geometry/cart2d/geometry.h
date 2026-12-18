@@ -60,7 +60,7 @@ typedef struct {
 } LongChar;
 
 /* --- The atmosphere's grid (Q-68, part 3): what the atmosphere reader
-	   reads and the program's boundary files give (rh->atmos.grid).
+	   reads and the program's boundary files give (rh->atmos->grid).
 	   Geometry, below, is what is built for it and the pointers to the
 	   grid and the rays -- ---------------------------------------- */
 
@@ -74,13 +74,13 @@ typedef struct Grid {
 typedef struct Geometry {
 	Stencil  **stencil;
 	LongChar **longchar;
-	Grid      *grid; /* rh->atmos.grid (linkGeometry_2D) */
-	Rays      *rays; /* rh->model.rays (linkGeometry_2D) */
+	Grid      *grid; /* rh->atmos->grid (linkGeometry_2D) */
+	Rays      *rays; /* rh->model->rays (linkGeometry_2D) */
 } Geometry;
 
 /* --- Associated function prototypes --               -------------- */
 
-/* --- The rays of the model (rh->model.rays) from the angle set and
+/* --- The rays of the model (rh->model->rays) from the angle set and
 	   NRAYS that readInput read; call once, before the atmosphere
 	   reader. Call-once: a later call returns at once, so a changed
 	   angle set or NRAYS has no effect until freeModel (Q-68) -- -- */

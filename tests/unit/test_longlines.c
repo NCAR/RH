@@ -25,6 +25,7 @@
 #include "error.h"
 #include "state.h"
 #include "options.h"
+#include "readkeywords.h"
 #include "atmosio.h"
 #include "check.h"
 
@@ -300,8 +301,8 @@ static void testReaders(void)
 
 	snprintf(text, 8000, "NRAYS = 3\nATMOS_FILE = %s\nI_SUM = 0\n", x600);
 	writeFile(path, text);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
-	expectLong(readInput(rh), "getLine", path, 2, nopen, "keyword file, a value of 600 characters");
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
+	expectLong(readInputKeywords(rh), "getLine", path, 2, nopen, "keyword file, a value of 600 characters");
 	remove(path);
 
 	/* --- A comment tail of 600 characters on a line of its own is
@@ -310,9 +311,9 @@ static void testReaders(void)
 	strcpy(path, "test_longlines_XXXXXX");
 	snprintf(text, 8000, "NRAYS = 3\n# %s\nNO_SUCH_KEYWORD = 1\n", x600);
 	writeFile(path, text);
-	snprintf(rh->commandline.keyword_input, sizeof(rh->commandline.keyword_input), "%s", path);
+	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
 	{
-		rh_status st = readInput(rh);
+		rh_status st = readInputKeywords(rh);
 
 		CHECK(!(Failed(rh) && rh->error.message && strstr(rh->error.message, "longer than")),
 			  "keyword file, a comment of 600 characters is not an error: %s",
@@ -328,30 +329,30 @@ static void testReaders(void)
 	strcpy(path, "test_longlines_XXXXXX");
 	snprintf(text, 8000, "1\n%s ACTIVE LTE_POPULATIONS\n", x600);
 	writeFile(path, text);
-	strcpy(rh->model.input.atoms_input, path);
-	strcpy(rh->model.input.molecules_input, zero);
-	strcpy(rh->model.input.KuruczData, "none");
+	strcpy(rh->options->input.atoms_input, path);
+	strcpy(rh->options->input.molecules_input, zero);
+	strcpy(rh->options->input.KuruczData, "none");
 	expectLong(readSpeciesLists(rh), "getLine", path, 2, nopen, "atoms.input, a line of 600 characters");
 	remove(path);
 
 	strcpy(path, "test_longlines_XXXXXX");
 	snprintf(text, 8000, "1\n%s PASSIVE LTE_POPULATIONS\n", x600);
 	writeFile(path, text);
-	strcpy(rh->model.input.atoms_input, zero);
-	strcpy(rh->model.input.molecules_input, path);
+	strcpy(rh->options->input.atoms_input, zero);
+	strcpy(rh->options->input.molecules_input, path);
 	expectLong(readSpeciesLists(rh), "getLine", path, 2, nopen, "molecules.input, a line of 600 characters");
 	remove(path);
 
 	strcpy(path, "test_longlines_XXXXXX");
 	snprintf(text, 8000, "a.kur\n%s\n", x600);
 	writeFile(path, text);
-	strcpy(rh->model.input.atoms_input, zero);
-	strcpy(rh->model.input.molecules_input, zero);
-	strcpy(rh->model.input.KuruczData, path);
+	strcpy(rh->options->input.atoms_input, zero);
+	strcpy(rh->options->input.molecules_input, zero);
+	strcpy(rh->options->input.KuruczData, path);
 	expectLong(readSpeciesLists(rh), "getLine", path, 2, nopen, "Kurucz list, a line of 600 characters");
 	remove(path);
-	strcpy(rh->model.input.KuruczData, "none");
-	optionsFree(rh);
+	strcpy(rh->options->input.KuruczData, "none");
+	optionsFree(rh->options);
 
 	/* --- ray.input (in the working directory) -- ------------------- */
 
@@ -359,7 +360,7 @@ static void testReaders(void)
 	if ((fp = fopen("ray.input", "w")) != NULL) {
 		fputs(text, fp);
 		fclose(fp);
-		rh->model.topology = ONE_D_PLANE;
+		rh->model->topology = ONE_D_PLANE;
 		expectLong(readRayInput(rh), "getLine", "ray.input", 2, nopen, "ray.input, a line of 600 characters");
 		remove("ray.input");
 	} else
@@ -452,7 +453,7 @@ static void testReaders(void)
 		strcpy(path, "test_longlines_XXXXXX");
 		snprintf(text, 8000, "TEST\nMass\n4.44\n2\n-4.0 9000.0 1.0e10 0.0 1.0\n%s\n", x600);
 		writeFile(path, text);
-		snprintf(rh->model.input.atmos_input, sizeof(rh->model.input.atmos_input), "%s", path);
+		snprintf(rh->options->input.atmos_input, sizeof(rh->options->input.atmos_input), "%s", path);
 		expectLong(parseAtmos1D(rh, &ctx, &d), "getLine", path, 6, nopen, "1-D atmosphere, a long depth line");
 		remove(path);
 		atmosReaderClose(&ctx);
@@ -470,7 +471,7 @@ int main(void)
 
 	testGetLine();
 	testReaders();
-	optionsFree(rh);
+	optionsFree(rh->options);
 
 	return check_summary("test_longlines");
 }

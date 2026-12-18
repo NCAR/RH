@@ -69,6 +69,22 @@ const KeyDef tomlKeys[] = {
 	{"run.mode", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"run.threads", K_INT, "N_THREADS", NULL, 0, 0},
 	{"run.stop_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+
+	/* --- [columns]: the geometry "columns" only (Q-89); the order of COLUMNS_KEY_* of inputs.h --- */
+	{"columns.snapshot", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.x_start", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.x_end", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.x_step", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.y_start", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.y_end", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.y_step", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.gravity", K_FLOAT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.vturb_multiplier", K_FLOAT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.warm_start", K_BOOL, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.precision", K_STRING, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.write_populations", K_BOOL, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.max_failures", K_INT, NULL, NULL, G1, KF_SPECIAL},
+	{"columns.rerun", K_BOOL, NULL, NULL, G1, KF_SPECIAL},
 	/* [ray]: the table of ray mode, written after [run] (Q-73 c); the order of ray.input */
 	{"ray.mux", K_FLOAT, NULL, NULL, G2 | G3, KF_SPECIAL},
 	{"ray.muy", K_FLOAT, NULL, NULL, G3, KF_SPECIAL},
@@ -175,6 +191,8 @@ const KeyDef tomlKeys[] = {
 	/* [solver.ng.collisional_relaxation] */
 	{"solver.ng.collisional_relaxation.n_step", K_INT, "COLL_RELAX_NSTEP", NULL, 0, 0},
 	{"solver.ng.collisional_relaxation.factor", K_FLOAT, "COLL_RELAX_FACTOR", NULL, 0, 0},
+	/* [storage]: the directory of the scratch files (Q-98) */
+	{"storage.dir", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [storage.background] */
 	{"storage.background.store", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"storage.background.file", K_STRING, "BACKGROUND_FILE", NULL, 0, 0},
@@ -184,23 +202,30 @@ const KeyDef tomlKeys[] = {
 	{"storage.prd_weights.store", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	{"storage.imu.store", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [restart] */
-	{"restart.j_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"restart.state_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"restart.j", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
+	{"restart.jgas", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"restart.imu_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
-	{"restart.jgas_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	/* [checkpoint] (Q-113, level and level_on_stop Q-115) */
+	{"checkpoint.file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"checkpoint.every_iterations", K_INT, NULL, NULL, 0, KF_SPECIAL},
+	{"checkpoint.level", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"checkpoint.level_on_stop", K_STRING, NULL, NULL, 0, KF_SPECIAL},
 	/* [output] */
 	{"output.dir", K_STRING, NULL, NULL, 0, KF_SPECIAL},
-	{"output.atmos_file", K_STRING, "ATMOS_OUTPUT", NULL, 0, 0},
-	{"output.geometry_file", K_STRING, "GEOMETRY_OUTPUT", NULL, 0, 0},
-	{"output.spectrum_file", K_STRING, "SPECTRUM_OUTPUT", NULL, 0, 0},
-	{"output.opacity_file", K_STRING, "OPACITY_OUTPUT", NULL, 0, KF_ABSENT_NONE},
+	{"output.result_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.state_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.diagnostics_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.rays_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.columns_file", K_STRING, NULL, NULL, G1, KF_SPECIAL}, /* the geometry "columns" only (Q-89) */
+	{"output.j", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
+	{"output.jgas", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
+	{"output.opacity", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.radrate", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.collrate", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.damping", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.metals", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
-	{"output.molecules", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
-	{"output.brs", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
-	{"output.j_file", K_STRING, "J_FILE", NULL, 0, KF_ABSENT_EMPTY},
-	{"output.jgas_file", K_STRING, NULL, NULL, 0, KF_SPECIAL},
+	{"output.background", K_BOOL, NULL, NULL, 0, KF_SPECIAL},
 	{"output.stats", K_BOOL, NULL, NULL, 0, KF_SPECIAL}};
 
 const int tomlNkeys = (int) (sizeof(tomlKeys) / sizeof(tomlKeys[0]));
@@ -234,8 +259,10 @@ const TableDef tomlTables[] = {{"run", 0, 0},
 							   {"storage.prd_weights", 0, 0},
 							   {"storage.imu", 0, 0},
 							   {"restart", 0, 0},
+							   {"checkpoint", 0, 0},
 							   {"output", 0, 0},
-							   {"species", 0, 0}};
+							   {"species", 0, 0},
+							   {"columns", G1, 0}};
 
 const int tomlNtables = (int) (sizeof(tomlTables) / sizeof(tomlTables[0]));
 

@@ -93,9 +93,9 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 			for (l = 0; l < grid->Nx; l++) {
 				st = &geometry->stencil[mu][local];
 
-				T_uw = Interp_2D(rh->atmos.T, st, UPWIND);
-				Planck(1, &T_uw, rh->model.spectrum.lambda[nspect], &Bnu_uw);
-				Planck(1, &rh->atmos.T[local], rh->model.spectrum.lambda[nspect], &Bnu);
+				T_uw = Interp_2D(rh->atmos->T, st, UPWIND);
+				Planck(1, &T_uw, rh->model->spectrum.lambda[nspect], &Bnu_uw);
+				Planck(1, &rh->atmos->T[local], rh->model->spectrum.lambda[nspect], &Bnu);
 
 				chi_uw  = Interp_2D(chi, st, UPWIND);
 				dtau_uw = 0.5 * (chi_uw + chi[local]) * st->ds[UPWIND];
@@ -149,7 +149,7 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 	/* --- Grid arrays of the cone-preserving interpolation (B-63),
 		   with the boundary values of I set -- ------------------------ */
 
-	StokesGrid_init(rh, &sg, nspect, rh->atmos.Nspace, chi, S, I);
+	StokesGrid_init(rh, &sg, nspect, rh->atmos->Nspace, chi, S, I);
 
 	/* --- Finally, go through the grid to solve the non-local transfer
 		   equation --                                   -------------- */
@@ -338,9 +338,9 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 			for (l = 0; l < Nx; l++) {
 				st = &geometry->stencil[mu][local];
 
-				T_uw = Interp_2D(rh->atmos.T, st, UPWIND);
-				Planck(1, &T_uw, rh->model.spectrum.lambda[nspect], &Bnu_uw);
-				Planck(1, &rh->atmos.T[local], rh->model.spectrum.lambda[nspect], &Bnu);
+				T_uw = Interp_2D(rh->atmos->T, st, UPWIND);
+				Planck(1, &T_uw, rh->model->spectrum.lambda[nspect], &Bnu_uw);
+				Planck(1, &rh->atmos->T[local], rh->model->spectrum.lambda[nspect], &Bnu);
 
 				chi_uw  = Interp_2D(chi, st, UPWIND);
 				dtau_uw = 0.5 * (chi_uw + chi[local]) * st->ds[UPWIND];

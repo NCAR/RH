@@ -67,9 +67,9 @@ void COcollisions(RHState *rh, struct Molecule *molecule)
 	C_0 = KBOLTZMANN / ATM_TO_PA;
 
 	hcomega_k = HPLANCK * CLIGHT * OMEGA0 / KBOLTZMANN;
-	beta      = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
-	for (k = 0; k < rh->atmos.Nspace; k++)
-		beta[k] = hcomega_k / rh->atmos.T[k];
+	beta      = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	for (k = 0; k < rh->atmos->Nspace; k++)
+		beta[k] = hcomega_k / rh->atmos->T[k];
 
 	/* --- For now only calculate a v-independent collisional
 		   de-excitation rate C_ul. The upward rate is then given by:
@@ -78,36 +78,36 @@ void COcollisions(RHState *rh, struct Molecule *molecule)
 
 	   --                                            -------------- */
 
-	moleculeState(rh, molecule)->C_ul = (double *) mallocOrAbort(rh->atmos.Nspace * sizeof(double));
+	moleculeState(rh, molecule)->C_ul = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
-	for (k = 0; k < rh->atmos.Nspace; k++) {
+	for (k = 0; k < rh->atmos->Nspace; k++) {
 		if (moleculeState(rh, molecule)->n[k]) {
 
 			/* --- Neutral hydrogen contribution --          -------------- */
 
-			moleculeState(rh, molecule)->C_ul[k] = C_0 * rh->atmos.T[k] *
-												   exp(B_H - A_H * pow(rh->atmos.T[k], -0.33333333)) /
-												   (1.0 - exp(-beta[k])) * atomState(rh, rh->model.H)->n[0][k];
+			moleculeState(rh, molecule)->C_ul[k] = C_0 * rh->atmos->T[k] *
+												   exp(B_H - A_H * pow(rh->atmos->T[k], -0.33333333)) /
+												   (1.0 - exp(-beta[k])) * atomState(rh, rh->model->H)->n[0][k];
 
 			/* --- Neutral helium contribution
 			   (assuming all helium is neutral) --       -------------- */
 
-			moleculeState(rh, molecule)->C_ul[k] += C_0 * rh->atmos.T[k] *
-													exp(B_HE - A_HE * pow(rh->atmos.T[k], -0.33333333)) /
-													(1.0 - exp(-beta[k])) * rh->model.elements[1].abund * rh->atmos.nHtot[k];
+			moleculeState(rh, molecule)->C_ul[k] += C_0 * rh->atmos->T[k] *
+													exp(B_HE - A_HE * pow(rh->atmos->T[k], -0.33333333)) /
+													(1.0 - exp(-beta[k])) * rh->model->elements[1].abund * rh->atmos->nHtot[k];
 
 			/* --- H2 contribution --                        -------------- */
 
-			moleculeState(rh, molecule)->C_ul[k] += C_0 * rh->atmos.T[k] *
-													exp(B_H2 - A_H2 * pow(rh->atmos.T[k], -0.33333333)) /
-													(1.0 - exp(-beta[k])) * moleculeState(rh, rh->model.H2)->n[k];
+			moleculeState(rh, molecule)->C_ul[k] += C_0 * rh->atmos->T[k] *
+													exp(B_H2 - A_H2 * pow(rh->atmos->T[k], -0.33333333)) /
+													(1.0 - exp(-beta[k])) * moleculeState(rh, rh->model->H2)->n[k];
 
 			/* --- Electronic contribution --                -------------- */
 
 			moleculeState(rh, molecule)->C_ul[k] += (1.4E-09 * CUBE(CM_TO_M)) / sqrt(beta[k]) *
 													((1.0 + beta[k]) + 19.0 * exp(-3.22 * beta[k]) *
 																		   (1.0 + 4.22 * beta[k])) *
-													rh->atmos.ne[k];
+													rh->atmos->ne[k];
 		}
 	}
 	free(beta);
