@@ -651,6 +651,8 @@ endforeach()
 # make up librh and over librh.so; every writable data or bss symbol is in the allow-list with the
 # reason it is safe. A stale entry fails on Linux with GCC (see librh_no_files). The control runs
 # the same script on an archive with a writable global and expects the failure to name it.
+# Not registered in a sanitizer build, which turns const data into writable data.
+if(NOT RH_SANITIZE)
 set(RH_GLOBALS_DEFINES)
 if(RH_ALLOC_FAULTS)
   list(APPEND RH_GLOBALS_DEFINES RH_ALLOC_FAULTS)
@@ -670,6 +672,7 @@ add_test(NAME librh_no_globals_control
                  -DMIN_SYMBOLS=1 -P ${PROJECT_SOURCE_DIR}/tests/check_no_globals.cmake)
 set_tests_properties(librh_no_globals_control PROPERTIES LABELS unit
   PASS_REGULAR_EXPRESSION "globals_control.c.o controlCounter")
+endif()
 
 # --- Tests of the public API (Q-87 b) -----------------------------------------
 # tests/api/api_test.c is a client of <rh/rh.h> only: it is compiled with -I include

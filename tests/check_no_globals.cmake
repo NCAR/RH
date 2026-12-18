@@ -11,6 +11,11 @@
 # not listed fails the test; a listed line that is not found is stale (fails with -DSTRICT_STALE=ON,
 # which CMake sets on Linux with GCC, where the list was made; else it is only printed).
 #
+# The shared library is checked only for the names that the archives define: it is built from the
+# same sources, and the rest is the toolchain's (icx links libirc and svml statically: __libirc_*,
+# __svml_*, message_catalog...). A sanitizer build instruments the const data into writable data, so
+# CMake does not register the test then.
+#
 # Read-only data (R, r, and in a shared library the const tables with pointers that nm shows as
 # d in .data.rel.ro) is not state. A shared library is therefore checked for the letters B b D C G S
 # only (not d); its writable d symbols are the same objects as in the archives, which are built
@@ -34,9 +39,20 @@ if(NOT MIN_SYMBOLS)
   set(MIN_SYMBOLS 100)
 endif()
 
-set(found "")
-set(nsymbols 0)
+# archives first, the shared library after them (it needs the names the archives define)
+set(ordered "")
 foreach(lib IN LISTS LIBS)
+  get_filename_component(base "${lib}" NAME)
+  if(base MATCHES "\\.a$")
+    list(PREPEND ordered "${lib}")
+  else()
+    list(APPEND ordered "${lib}")
+  endif()
+endforeach()
+set(found "")
+set(defined "")
+set(nsymbols 0)
+foreach(lib IN LISTS ordered)
   execute_process(COMMAND ${NM} ${lib} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(NOT rc EQUAL 0)
     message(FATAL_ERROR "${NM} ${lib} failed (${rc}): ${err}")
@@ -62,6 +78,14 @@ foreach(lib IN LISTS LIBS)
       set(letter "${CMAKE_MATCH_1}")
       set(sym "${CMAKE_MATCH_2}")
       math(EXPR nsymbols "${nsymbols} + 1")
+      if(NOT shared AND NOT letter STREQUAL "U")
+        set(dsym "${sym}")
+        if(dsym MATCHES "^_(.+)$" AND APPLE)
+          set(dsym "${CMAKE_MATCH_1}")
+        endif()
+        string(REGEX REPLACE "\\.[0-9]+$" "" dsym "${dsym}")
+        list(APPEND defined "${dsym}")
+      endif()
       if(shared)
         set(pattern "[BbDCGS]")
       else()
@@ -73,7 +97,9 @@ foreach(lib IN LISTS LIBS)
         endif()
         string(REGEX REPLACE "\\.[0-9]+$" "" sym "${sym}")
         if(NOT sym MATCHES "^(__bss_start|_edata|_end|_bss_end__|completed)$")
-          list(APPEND found "${member} ${sym}")
+          if(NOT shared OR sym IN_LIST defined)
+            list(APPEND found "${member} ${sym}")
+          endif()
         endif()
       endif()
     endif()
