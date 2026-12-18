@@ -96,9 +96,9 @@ Each requirement is a test the design and the finished library must pass.
 | C4 | **Repeatable.** Create, solve, destroy, any number of times in one process, with no leaks and no state carried over (valgrind and ASan clean). |
 | C5 | **Errors return.** Every failure comes back to the caller as a status code and a message; non-convergence is a result, not an error. Warnings go to a callback. |
 | C6 | **One library for all geometries.** The geometry is chosen at run time. One per-wavelength transfer driver serves all geometries; geometry-specific code is limited to grids, rays, boundary conditions and ray solvers. |
-| C7 | **Deterministic.** The map G stays bit-reproducible at a fixed thread count (as now). Goal: the same results for any thread count. |
+| C7 | **Deterministic.** The map G stays bit-reproducible at a fixed thread count (as now). Deterministic at equal provenance (§3.11); the thread count is part of the provenance. Not a goal: the same bits for any thread count (*revised 2026-12-10, user*). |
 | C8 | **Memory trade-offs stay open.** Nothing in the design forces per-thread copies of large arrays or storage of quantities that can be recomputed; plan steps 5 and 6 plug in here. |
-| C9 | **C17 with a stable C API.** Opaque handles, a version number, no dependencies beyond libm and POSIX threads in the core (XDR only in the I/O library). |
+| C9 | **C11 with a stable C API** (*was C17; the build is C11, and C17 adds no feature, 2026-12-17*). Opaque handles, a version number, no dependencies beyond libm and POSIX threads in the core (XDR only in the I/O library). |
 | C10 | **Testable in pieces.** Every module can be unit-tested without globals. |
 | C11 | **Prompt stop.** A stop request ends a solve within seconds (one block of wavelengths) and leaves the solver at its last completed iterate, from which it can continue or be checkpointed. |
 | C12 | **Timing built in.** Every solve reports wall-clock and CPU time per stage and its work counts; finer profiling is a compile-time option. |
@@ -329,19 +329,16 @@ operations:
 - Each worker has a workspace allocated once at `set_atmos` (opacity,
   source function, intensity, operator buffers), so the hot loops do not
   allocate (M-8).
-- **Proposed: deterministic reductions.** Γ and the rates are accumulated
-  per block of wavelengths and merged in block order. With a fixed block
-  count the result is the same for any number of threads (C7 goal) and the
-  scheduling can be dynamic (P-4). Memory is one accumulator per block in
-  flight, the same as today's per-thread copies (M-3). **Open:** the cost of
-  the merges for large atoms; measure in phase 6 before making it the
-  default.
+- **Dropped: block-ordered reductions** (*revised 2026-12-10, user*). No
+  summation order is more correct than another, so Γ and the rates may be
+  added in any order (§3.11), and scheduling can be dynamic (P-4).
 - **Inversions:** one solver per client thread with a single-threaded env.
   The model is shared read-only, so columns never contend.
 - No nested parallelism: a solver's tasks do not start tasks. No
   `pthread_setconcurrency`, no thread attributes in the options. *Done
-  2026-12-10 (Q-79 b, #827): the count is `rh->run.Nthreads`, the threads
-  have the default attributes, and the thread warnings of keyword file runs
+  2026-12-10 (Q-79 b, #827): the count is `rh->run.Nthreads` (since Q-85
+  part 2, #878, copied there from the option `input.Nthreads` by
+  `optionsApply`), the threads have the default attributes, and the thread warnings of keyword file runs
   are gone.*
 
 ### 3.6 Errors, warnings, stopping
@@ -615,8 +612,63 @@ size is accepted silently (B-113). Readers break on every such change
 - **One container format** for every file `rh` writes or reads back:
   outputs (spectrum, J, populations, rates, opacities, atmosphere and
   geometry, the background index), the file flavour of the stores (§3.7)
-  and checkpoints (§3.8). HDF5 is the candidate (§8, item 6); the choice,
-  and whether XDR stays as an export, is part of the phase-6 decision.
+  and checkpoints (§3.8).
+  *Decided 2026-12-10 (user):* HDF5 for the self-describing output files and
+  the checkpoints (§3.8, §3.11). The build finds HDF5 through the environment
+  (the sundogs have no system HDF5; the micromamba environment has it); the
+  build details (how it is found, whether it is optional, the minimum
+  version, XDR as an export) are to settle in phase 6.
+  *Decided 2026-12-11 (user), for the Q-94 proposal:*
+  - HDF5 is a **required** dependency of `rh_io` (not of the core library).
+    TOML runs write HDF5 only; keyword-file runs keep today's XDR files
+    until keyword files are retired, and XDR goes with them. No build
+    without HDF5, so no third output mode.
+  - The files are **netCDF-4 compatible**: written with the HDF5 C API to
+    the netCDF-4 data model (named dimensions as dimension scales, a
+    `units` attribute on every array), and a test opens every file through
+    a netCDF reader (h5netcdf/xarray). The writer sets
+    `track_times = false` and fixed library-version bounds: measured
+    2026-12-11 (h5py 3.16, HDF5 2.2), the same data written twice gives
+    different bytes with the default timestamps and identical bytes
+    without.
+  - **Three files** by reader: a *result* file (spectrum, flux, rays, the
+    grids needed to use them, provenance), a *state* file (populations,
+    J, rates, PRD ρ, n_e, the LTE populations of passive atoms and
+    molecules: what a restart or reuse reads, with the provenance hashes
+    it compares), and an opt-in *diagnostics* file (opacities, background,
+    collision rates, damping, atom echoes). Arrays may take a leading
+    `column` dimension, chunked by column, for the many-column driver
+    (Q-89).
+  - **Scratch files are not HDF5.** The file flavour of the stores (§3.7:
+    background, PRD weights, intensities) is a cache that worker threads
+    write concurrently and nobody reads after the run: raw records
+    addressed by number (`pwrite`/`pread` at computed offsets, no lock),
+    with a header (magic, format version, byte order, record size and
+    count, the provenance hash of what the records were computed from),
+    records aligned (4 KiB or the file system block), offsets fixed by
+    the record's key instead of the order the workers finish wherever the
+    record counts are known in advance (then the bytes are deterministic
+    and the `brs.out` index goes), and a configurable directory (default
+    `$TMPDIR` if set, else the output directory; on a supercomputer,
+    node-local storage). Measured 2026-12-11 on the NFS scratch: 256
+    records of 1 MiB written at fixed offsets by 1 or 8 threads give the
+    bytes of an in-order write; throughput 250-400 MiB/s either way
+    (bandwidth-bound). MPI-IO, parallel HDF5, ADIOS2 and SIONlib solve
+    many processes writing one shared file on a parallel file system,
+    not threads of one process: not needed unless RH gets an MPI
+    decomposition (then one scratch file per rank).
+  *Settled 2026-12-11 (user, after the builder check of the Q-94 proposal,
+  `claude/RH/evidence/q94/`):* restarts of TOML runs read one state file
+  (`restart.state_file`); J, J20, Jgas and background reuse refuse a
+  different wavelength grid or atmosphere, populations and rates need equal
+  dimensions and levels and only warn when the atmosphere differs (seeding
+  from a similar atmosphere is legitimate). Ray outputs (ray mode and
+  `[[output.rays]]`) go to a fourth file, `rays.h5`, so `result.h5` is
+  complete before any ray runs. No converter of old XDR outputs for now.
+  Scratch files are not deleted after a run (ray mode and restarts read
+  them) and `storage.dir` defaults to `output.dir`. Steps: Q-97 (harness
+  compares values), Q-98 (scratch files), Q-99 and Q-100 (HDF5 writers and
+  restart readers, merged together), Q-101 (`rhanalyze`).
 - **Self-describing:** each file names its format and schema version and
   the writer (RH version, commit), and carries the dimensions and layout a
   reader needs, so no file is read through another.
@@ -642,7 +694,9 @@ size is accepted silently (B-113). Readers break on every such change
   result within the regression tolerance. Measured 2026-12-10 (1-D and 2-D
   examples, three runs each at 1 and 8 threads): at a fixed thread count the
   results (`spectrum.out`, `J.dat`, populations) are bit-identical from run
-  to run, since the per-thread sums go to slots fixed by the wavelength
+  to run (hybrid PRD, `PRD_ANGLE_APPROX`, with velocities is the exception: at
+  4 and 8 threads its populations differ from run to run by up to 8e-14,
+  B-125), since the per-thread sums go to slots fixed by the wavelength
   index (`nspect % Nthreads`), not by which worker ran; they differ between
   thread counts (the 1e-9 level the harness allows), and the file store's
   `background.dat` differs from run to run in its bytes (same size; the
@@ -651,7 +705,8 @@ size is accepted silently (B-113). Readers break on every such change
   index, not by bytes. The harness checks the claim: two runs with equal
   provenance must compare equal, which also catches non-determinism (an
   uninitialised read, a race), within the tolerance: bit-identity at a
-  fixed thread count is what today's code happens to give (PRD,
+  fixed thread count is what today's code happens to give in the cases
+  measured (not for hybrid PRD with velocities at more than one thread, B-125;
   hydrostatic and 3-D cases not measured), not a requirement. A future
   dynamic schedule or worker pool may add in any order (user, 2026-12-10);
   bit-identical runs then need one thread.
@@ -752,6 +807,15 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
   (a view into the library is valid only until the next call on the solver).
 - A convenience call for inversions may come later: solve a batch of
   columns on the env's threads, one solver per thread.
+- The client's math library can end up inside `librh.so`. The library
+  takes `pow`, `exp`, `sin`, ... from libm through the dynamic linker, and
+  an executable comes first in the symbol lookup: a C client built with icx
+  links Intel's libimf statically and exports `pow`, `sin` and `cos`, so
+  `librh.so`'s calls bind to Intel's versions in that process (measured with
+  `LD_DEBUG=bindings`, Q-90). Results then differ from a gcc-built client or
+  Python at the 1e-13 level (relative; 4e-13 in the FAL-C Ca II test). Not a
+  library error, but bit-for-bit comparisons across clients need the same
+  libm; the `py_api` test allows `--rtol 1e-10` under icx for this reason.
 
 ---
 
@@ -839,7 +903,8 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
   notes then reach the changelog with the next log sync. The library work
   of phase 6 continues on `chrysalis` (it will still change the code
   invasively), with the syncing above in both directions; the end remains
-  as described.
+  as described. *Done 2026-12-11:* sync #847, merge-back #869 (22
+  `fixed-on-chrysalis` issues closed).
 - This document stays on `modernize`, where the design is reviewed; changes
   to it are docs pull requests there.
 
@@ -1168,7 +1233,7 @@ flowchart TB
    bindings; an inversion-style test driver (many columns, one solver per
    thread, shared model) that exercises C3, C4 and I1 to I5; checkpoint and
    restart in `rh` (§3.8, tested by bit-identical continuation);
-   block-ordered reductions (`changes-results`); self-describing,
+   self-describing,
    versioned output files with provenance, and `rhanalyze` on them (§3.11).
    *Q-90 done 2026-12-15 (#860).* As built: the Python binding is `ctypes` (`CDLL`, so
    the GIL is released) and numpy on `rh.h`, pure Python in `python/rh/`, no
@@ -1200,10 +1265,26 @@ After phase 5 (decided 2026-12-07): rays as the last step of a run,
 with ray mode a restart followed by the same step (Q-80); it removes the
 coupling of a ray run to the `background.dat` record index and to a re-run
 of `SortLambda`. It needs the stores and restarts of Q-75 to Q-77.
+*Done 2026-12-10 (#837, #840).* As built: `[[output.rays]]` (also in ray mode); a fresh ray state per direction, fed from the main state in memory (design C), with the converged n_e; full angle-dependent PRD is refused with rays in run mode until N-78; each ray recomputes the background.
 Then (decided 2026-12-10): the intermediate merge of `chrysalis` into
-`modernize` (§6.1), phase 6, and plan step 8 (N-78) after phase 6. Since
+`modernize` (§6.1; *done 2026-12-11, #869*), phase 6, and plan step 8
+(N-78) after phase 6. Since
 Q-80 an in-run ray has the main run's Imu and quadrature in memory, so N-78
 can start from in-run rays.
+
+*Agreed 2026-12-10 (user):* phase 6 = Q-85 (a) separate objects and a
+read-only model, Q-86 (b) `set_atmos`, Q-87 (c) the public API, Q-88 (d) the
+env thread pool, Q-89 (g) the inversion-style driver and Q-90 (f) Python, in the order
+Q-85, Q-86, Q-87, Q-91, Q-88, Q-89, Q-90 (user, 2026-12-11), with
+Q-91 (re-entrant string functions) after Q-87, before Q-88 (user, 2026-12-11); then Q-93 (h) and
+Q-94 (i) as their own rows, Q-94 free to start in parallel. *Progress (2026-12-15):* Q-85 done (#874, #878, #882, #885); Q-94 done
+(Q-97 to Q-102, #894 to #936); Q-86 done (#939: `rhSetAtmos`, `rhInit`
+cold and warm, `rhSolve`, `rhSynthesize`); Q-87 done (#942,
+#945: the entry points in the core, `<rh/rh.h>` with SI descriptors and
+in-memory options; #951: `librh.so`); Q-91 done (#946); Q-103 done (#956). Q-88 shrunk to atomic reference counts, an atomic stop flag and owned Jgas buffers; the persistent pool is wishlist item F-20 (user, 2026-12-14). *Q-88 done (#961).* *Q-89 done (#962, #963, #964, #965).* As built: the column mode is a geometry (`run.geometry = "columns"`, user 2026-12-14), not a run mode: part 1 the cube reader, the loop and `columns.h5` (f4 by default, `columns.precision = "double"` for f8); part 2 T solvers of one thread each on one model, static snake/blocks assignment, an optional warm chain (`columns.warm_start`, off by default; configurable chains are wishlist F-21), a shared stop; part 3 the inversion-style API test; part 4 `columns.rerun` with a whitelist of solver keys and resume from `.tmp`. *Q-90 done (#978, #979).* As built: ctypes on `librh.so` (CDLL), results always copies, Ctrl-C only around `solve` (first press stops at the next boundary, second at once, `KeyboardInterrupt` with the info; `init` needed afterwards), `Env(nthreads=0)` by default; a client built with icx brings Intel's libm into the library (§4). *Q-107 done (#980, #981):* `rh --convert --to-state` writes `converted_state.h5` and `converted_result.h5` from a keyword run (checks refuse on a mismatch, `--force` recorded as not vouched for); it moves into `rh-convert` with the legacy front end. *Reader blockers fixed on chrysalis (B-78 to B-81, B-93, B-143: #1000, #1005, #1006, #1010 to #1012).* Q-93 in five layers (design `claude/RH/evidence/q93/`, user 2026-12-15/16): *Done (Q-111 #999, Q-112 #1013, Q-113 #1015, Q-114 #1016, Q-115 #1021, Q-117 #1022; B-145 #1025).* *Q-110 done (#1043).* Q-109: *Q-118 done (#1044), Q-125 done (#1049)*, Q-126 next. Q-116: *Q-119 done (#1047)*, Q-120 next. Q-92 (block-ordered
+reductions) dropped (user, 2026-12-10, §3.11). Python via
+ctypes; `synthesize` at any mu as the slow ray-state version; out-of-memory
+returns `RH_E_NOMEM` for the large allocations and still aborts for the small ones (Q-103, user 2026-12-13/14, scope: the large sites).
 
 After phase 6, separately: N-67 and N-68 on the shared driver, response
 functions, synthesis on other wavelength grids, then plan steps 5 and 6.
@@ -1249,8 +1330,7 @@ on review (user, 2026-11-24).
 
 1. *Settled 2026-11-24:* `rhsphere` does not join the shared transfer
    driver cleanly and is retired (Q-43, §3.4).
-2. Block-ordered reductions (§3.5): default, option, or dropped, after
-   measuring the merge cost for large atoms.
+2. *Settled 2026-12-10:* block-ordered reductions (§3.5) dropped (§3.11).
 3. Synthesis on wavelengths outside the model's grid (§3.3): when, and with
    which opacities.
 4. Cython or cffi for the Python binding (decided: `ctypes`, Q-90).
