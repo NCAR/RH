@@ -59,57 +59,6 @@ static rh_status readJRestart(RHState *rh)
 }
 /* ------- end ---------------------------- readJRestart.c ---------- */
 
-/* ------- begin -------------------------- checkImuRays.c --------- */
-
-static rh_status checkImuRays(RHState *rh)
-{
-	/* --- Ray mode with full angle-dependent PRD (B-114): the main run
-		   wrote its Imu at the rows 2 (PRDindex R + mu) + to_obs, R its
-		   rays, but the ray run (Nrays = 1) reads 2 PRDindex + to_obs:
-		   the wrong wavelength and ray for every PRD wavelength but the
-		   first, silently. R follows from the size of the file; more than
-		   one ray stops the run (N-78 is the proper treatment), for the
-		   file store and the memory store alike, before anything reads
-		   the file. A file that cannot be examined is left to the reader
-		   that opens it -- ----------------------------------------- */
-
-	const char routineName[] = "rhReadRestart";
-
-	struct stat st;
-	long        Nrows = imuRowCount(rh); /* Nrays = 1 here: 2 per PRD wavelength */
-	long long   set   = (long long) Nrows * (long long) rh->atmos->Nspace * (long long) sizeof(double);
-
-	if (rh->commandline.mode != RUN_MODE_RAY || Nrows == 0) return RH_OK;
-	if (stat(rh->options->input.ImuRestartFile, &st) != 0) return RH_OK;
-	{
-		/* --- The rows of a TOML run's file follow its header (Q-98) -- */
-
-		off_t     base = 0;
-		int       fd   = open(rh->options->input.ImuRestartFile, O_RDONLY);
-		rh_status status;
-
-		if (fd >= 0) {
-			status = rhImuFileBase(rh, routineName, rh->options->input.ImuRestartFile, fd, -1, rh->atmos->Nspace, &base);
-			close(fd);
-			if (status != RH_OK) return status;
-		}
-		st.st_size -= base;
-	}
-	if ((long long) st.st_size % set != 0 || st.st_size == 0)
-		return Fail(rh, RH_E_DATA, routineName,
-					"Error reading file: %s has %lld bytes, not a whole number of the %lld bytes that the Imu of one ray"
-					" of this run takes (%ld rows of %zu bytes; ray mode, B-114)",
-					rh->options->input.ImuRestartFile, (long long) st.st_size, set, Nrows,
-					(size_t) rh->atmos->Nspace * sizeof(double));
-	if ((long long) st.st_size / set > 1)
-		return Fail(rh, RH_E_INPUT, routineName,
-					"Ray mode with full angle-dependent PRD cannot use the Imu of a main run with %lld rays (%s); use a"
-					" main run with one ray or prd.angle_dependence = \"averaged\"/\"approximate\" (B-114)",
-					(long long) st.st_size / set, rh->options->input.ImuRestartFile);
-	return RH_OK;
-}
-/* ------- end ---------------------------- checkImuRays.c --------- */
-
 /* ------- begin -------------------------- readImuRestart.c -------- */
 
 static rh_status readImuRestart(RHState *rh)
@@ -136,6 +85,7 @@ static rh_status readImuRestart(RHState *rh)
 	int         fd;
 	off_t       base   = 0;
 	rh_status   status = RH_OK;
+	char        hint[512];
 
 	rh->solver->radiation.imu_restored = FALSE;
 	if (rh->options->input.startJ != OLD_J || rh->model->NPRDactive <= 0 || rh->options->input.PRD_angle_dep != PRD_ANGLE_DEP)
@@ -144,7 +94,6 @@ static rh_status readImuRestart(RHState *rh)
 		return Fail(rh, RH_E_INPUT, routineName,
 					"A restart with prd.angle_dependence = \"full\" and active PRD lines needs the angle-dependent"
 					" intensities of the earlier run (restart.imu_file)");
-	RH_TRY(checkImuRays(rh));
 	if (!imuRestartFills(rh)) return RH_OK; /* the file store opens it (initSolution) */
 
 	memory = (rh->options->input.imu_store == IMU_STORE_MEMORY);
@@ -178,7 +127,7 @@ static rh_status readImuRestart(RHState *rh)
 					  "Error reading file: %s has %lld bytes, the %s store holds %ld rows of %zu bytes (%lld bytes)%s",
 					  rh->options->input.ImuRestartFile, (long long) st.st_size, ist->ops->name, Nrows, recordsize,
 					  (long long) Nrows * (long long) recordsize,
-					  (rh->commandline.mode == RUN_MODE_RAY) ? " (ray mode: the main run had more rays; B-114)" : "");
+					  (rh->commandline.mode == RUN_MODE_RAY) ? rhImuRowsHint(rh, hint, sizeof hint) : "");
 		goto done;
 	}
 	if (!ist->ops->open(rh, ist, IMU_FILENAME, IMU_OPEN_NEW, Nrows, rh->atmos->Nspace)) {

@@ -84,10 +84,24 @@ static void fileRelease(RHImuStore *st)
 
 /* ------- begin -------------------------- rhImuFileBase.c --------- */
 
+const char *rhImuRowsHint(RHState *rh, char *buf, size_t size)
+{
+	PRDQuadrature q = prdIncoming(rh);
+
+	buf[0] = '\0';
+	if (rh->commandline.mode == RUN_MODE_RAY)
+		snprintf(buf, size,
+				 " (ray mode: the incoming directions of the angle-dependent PRD integral are the %d of the main run in"
+				 " %s, so the Imu of that run has 2 x %d rows per PRD wavelength; %s is not that run's Imu file)",
+				 q.N, rh->options->input.stateRestartFile, q.N, rh->options->input.ImuRestartFile);
+	return buf;
+}
+
 rh_status rhImuFileBase(RHState *rh, const char *who, const char *path, int fd, long Nrows, int Nspace, off_t *base)
 {
 	ScratchHeader h;
 	rh_status     status;
+	char          hint[512];
 
 	/* --- The Imu file of a keyword file run has no header and its rows
 		   start at 0. A TOML run reads and writes headed files only: a
@@ -107,8 +121,8 @@ rh_status rhImuFileBase(RHState *rh, const char *who, const char *path, int fd, 
 		status = Fail(rh, RH_E_DATA, who,
 					  "%s has a record count of 0 in its header: the run that wrote it did not finish it. Do not use it", path);
 	else if (Nrows >= 0 && h.reccount != (uint64_t) Nrows)
-		status = Fail(rh, RH_E_DATA, who, "%s holds %llu rows, this run needs %ld", path, (unsigned long long) h.reccount,
-					  Nrows);
+		status = Fail(rh, RH_E_DATA, who, "%s holds %llu rows, this run needs %ld%s", path, (unsigned long long) h.reccount,
+					  Nrows, rhImuRowsHint(rh, hint, sizeof hint));
 	*base = (off_t) h.headersize;
 	scratchHeaderFree(&h);
 	return status;

@@ -212,6 +212,13 @@ void freeSolver(RHState *rh)
 	releaseJRestart(rh);
 	freeMatrixNull(rh, &rh->solver->radiation.I);
 	freeMatrixNull(rh, &rh->solver->radiation.Ilast);
+	if (rh->solver->radiation.prd_in.owned) { /* rhRestartPrdRays (N-78) */
+		free(rh->solver->radiation.prd_in.mux);
+		free(rh->solver->radiation.prd_in.muy);
+		free(rh->solver->radiation.prd_in.muz);
+		free(rh->solver->radiation.prd_in.wmu);
+	}
+	memset(&rh->solver->radiation.prd_in, 0, sizeof rh->solver->radiation.prd_in);
 	free(rh->solver->radiation.PRDindex); /* initSolution, initJgasRows */
 	free(rh->solver->radiation.PRDrow);
 	rh->solver->radiation.PRDindex = NULL;

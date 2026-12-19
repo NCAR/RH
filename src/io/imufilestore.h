@@ -20,4 +20,9 @@
 RH_NODISCARD rh_status rhImuFileBase(RHState *rh, const char *who, const char *path, int fd, long Nrows, int Nspace,
 									 off_t *base);
 
+/* What a ray run adds to the message of an Imu file with the wrong number of rows: the incoming directions
+   of its PRD integral are those of the main run in the state file, and this file is not that run's (N-78);
+   "" outside ray mode. Written into buf. */
+const char *rhImuRowsHint(RHState *rh, char *buf, size_t size);
+
 #endif /* !__IMUFILESTORE_H__ */

@@ -580,6 +580,7 @@ void                   popsRestartForce(RHState *rh);
 RH_NODISCARD rh_status rhReadStatePopsRestart(RHState *rh);
 RH_NODISCARD rh_status rhReadStateJ(RHState *rh);
 RH_NODISCARD rh_status rhReadStateJgas(RHState *rh);
+RH_NODISCARD rh_status rhRestartPrdRays(RHState *rh); /* ray mode, full angle-dependent PRD: prd_in from /radiation/prd_rays (N-78) */
 RH_NODISCARD rh_status rhReadStateRates(RHState *rh);
 RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const char *file,
 									RHPopsRestart **restart);
