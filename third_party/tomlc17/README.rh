@@ -7,8 +7,11 @@ tomlc17, a TOML parser in C (used by src/io/readtoml.c, library rh_io)
   licence    MIT (LICENSE, Copyright (c) 2024-2026, CK Tan)
   files      tomlc17.c, tomlc17.h (src/ of the release) and LICENSE
 
-The files are unmodified. They are not formatted by clang-format (.clang-format
-here disables it) and are built without the warning flags of the rest of RH.
+The files are unmodified except for one guard (Q-146): the three functions that open or read a
+FILE (toml_parse_file_ex, toml_parse_file, toml_parse_file_named) are inside #ifndef TOML_NO_FILE,
+and librh.so is built with TOML_NO_FILE, so that it has no fopen or fread of its own. Re-apply the
+guard when updating (the programs' static library is built without the define). The files are
+not formatted by clang-format (.clang-format here disables it) and are built without the warning flags of the rest of RH.
 To update: replace the three files from a newer release (at least two weeks old),
 change this file, and run the TOML tests (e2e_toml_errors, e2e_toml_equivalence,
 e2e_show_config).

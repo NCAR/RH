@@ -986,6 +986,7 @@ void toml_free(toml_result_t result) {
   pool_destroy((pool_t *)result.__internal);
 }
 
+#ifndef TOML_NO_FILE /* RH: librh.so opens no file (Q-146); it is built with TOML_NO_FILE */
 /**
  *  Parse a toml document.
  */
@@ -1062,6 +1063,7 @@ toml_result_t toml_parse_file_named(FILE *fp, const char *name) {
   cell_free(buf);
   return result;
 }
+#endif /* TOML_NO_FILE */
 
 static void set_source_recursive(toml_datum_t *datum, const char *source) {
   datum->source = source;

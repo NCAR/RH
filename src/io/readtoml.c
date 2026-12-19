@@ -2101,6 +2101,11 @@ done:
 	return status;
 }
 
+/* --- The functions that open the file (readConfigToml, readRunTable): not in librh.so (RH_NO_FILES, Q-146), which
+	   reads a TOML document from the text the client gives (readConfigTomlText below) -- ---- */
+
+#ifndef RH_NO_FILES
+
 /* --- A file that is not TOML: rh reads no keyword file (Q-123), and says what to do when the file looks like one. The
 	   file is looked at only now that the parse has failed, never to choose how to read it: its first line that is
 	   neither empty nor a comment is KEYWORD = value, the keyword in capitals (the keys of the TOML schema are in
@@ -2246,6 +2251,8 @@ rh_status readRunTable(RHState *rh, const char *file, RunTable *run)
 	return status;
 }
 /* ------- end ---------------------------- readRunTable ------------ */
+
+#endif /* RH_NO_FILES */
 
 /* A document in memory (text, length bytes) named name in the messages:
    what the converter (convert.c) checks its output with -- ---------- */

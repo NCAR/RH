@@ -109,6 +109,15 @@ static void relay(void *data, int level, const char *tag, const char *fragment)
 				 tag, fragment);
 }
 
+void apiSetLoader(RHState *rh, const rh_env *env)
+{
+	/* --- Copied, not pointed to: the env is the caller's for the length of a create call -- */
+
+	rh->loader.load    = (env != NULL) ? env->load : NULL;
+	rh->loader.release = (env != NULL) ? env->release : NULL;
+	rh->loader.user    = (env != NULL) ? env->load_data : NULL;
+}
+
 void apiSetLog(RHState *rh, const rh_env *env)
 {
 	rh->logHook.fn   = relay;

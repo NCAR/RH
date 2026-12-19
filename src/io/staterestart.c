@@ -31,6 +31,7 @@
 
 	   --------------------------                      ----------RH-- */
 
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -675,6 +676,17 @@ rh_status rhReadNonIceState(RHState *rh, NonIceFile *nf)
 	free(nf->bytes);
 	nf->bytes = NULL;
 	nf->size  = 0;
+
+	/* --- A file that is not there is recorded as absent, not an error (rule R: the core fails
+		   where it first needs it). This is the reader that has files: the loader is for the bytes
+		   of the model files, readNonIceFile (readspecies.c) leaves this one to the hook -- ---- */
+
+	if ((fp = fopen(nf->file.path, "r")) == NULL) {
+		nf->file.err = errno;
+		return RH_OK;
+	}
+	fclose(fp);
+	fp = NULL;
 	RH_TRY(h5inOpen(rh, routineName, nf->file.path, &in));
 	if ((status = h5inGroups(rh, routineName, in, "molecules", &groups, &Ngroup)) != RH_OK) goto done;
 	if (Ngroup != Nmol) {

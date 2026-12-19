@@ -16,6 +16,7 @@
 	   --------------------------                      ----------RH-- */
 
 #include <dirent.h>
+#include <errno.h>
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
@@ -31,6 +32,7 @@
 #include <string.h>
 
 #include <rh/rh.h>
+#include <rh/fileloader.h>
 
 static const char *srcdir;
 static int         failures;
@@ -248,6 +250,28 @@ typedef struct Setup {
 	rh_model_info info;
 } Setup;
 
+/* --- The library opens no file (Q-146): the clients give it a loader. The env that
+	   the tests pass when they want none of their own reads files (rh/fileloader.h);
+	   made once, kept to the end -- --------------------------------- */
+
+static rh_env *fileEnv(void)
+{
+	static rh_env *env;
+	rh_error       e;
+	rh_env_desc    d;
+
+	if (env == NULL) {
+		memset(&d, 0, sizeof d);
+		d.size = sizeof d;
+		memset(&e, 0, sizeof e);
+		if (rh_env_create(&d, &env, &e) != RH_OK || rh_env_set_loader(env, rh_file_load, rh_file_release, NULL) != RH_OK) {
+			fprintf(stderr, "FAIL: env with the file loader\n");
+			exit(1);
+		}
+	}
+	return env;
+}
+
 static void setup(Setup *s, int prd, int nrays, unsigned flags, const rh_env_desc *envdesc)
 {
 	rh_env_desc d;
@@ -257,9 +281,10 @@ static void setup(Setup *s, int prd, int nrays, unsigned flags, const rh_env_des
 	if (envdesc != NULL) {
 		d = *envdesc;
 		MUST_(rh_env_create(&d, &s->env, &e_));
+		MUST_(rh_env_set_loader(s->env, rh_file_load, rh_file_release, NULL));
 	}
-	MUST_(rh_tables_create_from_files(s->opt, s->env, &s->tables, &e_));
-	MUST_(rh_model_create(s->opt, s->tables, s->env, flags, &s->model, &e_));
+	MUST_(rh_tables_create_from_files(s->opt, s->env ? s->env : fileEnv(), &s->tables, &e_));
+	MUST_(rh_model_create(s->opt, s->tables, s->env ? s->env : fileEnv(), flags, &s->model, &e_));
 	s->info.size = sizeof s->info;
 	MUST_(rh_model_info_get(s->model, &s->info, &e_));
 }
@@ -552,14 +577,14 @@ static void testNomem(const char *outfile, const char *variant)
 	options(&s.opt, 3, 5);
 	for (attempt = 0; attempt < 2; attempt++) {
 		memset(&e, 0, sizeof e);
-		st = rh_tables_create_from_files(s.opt, s.env, &s.tables, &e);
+		st = rh_tables_create_from_files(s.opt, fileEnv(), &s.tables, &e);
 		if (!nomemReport("tables", st, &e)) break;
 	}
 	CHECK(st == RH_OK, "tables: %s", rh_status_name(st));
 	if (st != RH_OK) exit(1);
 	for (attempt = 0; attempt < 2; attempt++) {
 		memset(&e, 0, sizeof e);
-		st = rh_model_create(s.opt, s.tables, s.env, moving ? RH_MODEL_MOVING : 0u, &s.model, &e);
+		st = rh_model_create(s.opt, s.tables, fileEnv(), moving ? RH_MODEL_MOVING : 0u, &s.model, &e);
 		if (!nomemReport("model", st, &e)) break;
 	}
 	CHECK(st == RH_OK, "model: %s", rh_status_name(st));
@@ -1643,8 +1668,8 @@ static void testOptions(const char *which)
 		options(&o, 0, 3);
 		MUST_(rh_options_load_toml(o, good, strlen(good), &e_));
 		REFUSED(RH_E_INPUT, rh_options_load_toml(o, bad, strlen(bad), &e_));
-		MUST_(rh_tables_create_from_files(o, NULL, &t4, &e_));
-		MUST_(rh_model_create(o, t4, NULL, 0, &m4, &e_));
+		MUST_(rh_tables_create_from_files(o, fileEnv(), &t4, &e_));
+		MUST_(rh_model_create(o, t4, fileEnv(), 0, &m4, &e_));
 		mi.size = sizeof mi;
 		MUST_(rh_model_info_get(m4, &mi, &e_));
 		CHECK(mi.nrays == 3, "n_rays of the refused document was taken: %d rays", mi.nrays);
@@ -1695,19 +1720,19 @@ static void testOptions(const char *which)
 
 		rh_options_destroy(o);
 		options(&o, 0, 3);
-		MUST_(rh_tables_create_from_files(o, NULL, &t, &e_));
+		MUST_(rh_tables_create_from_files(o, fileEnv(), &t, &e_));
 		if (!strcmp(which, "opt_set_replaces")) {
 			const char two[] = "[storage.prd_weights]\nstore = \"memory\"\n";
 
 			MUST_(rh_options_set(o, "storage.prd_weights.store", "\"file\"", &e_));
-			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+			REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 			MUST_(rh_options_load_toml(o, two, strlen(two), &e_)); /* replaces the set */
-			MUST_(rh_model_create(o, t, NULL, 0, &m, &e_));
+			MUST_(rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 			rh_model_release(m);
 			MUST_(rh_options_set(o, "storage.prd_weights.store", "\"file\"", &e_)); /* and the set replaces the loaded */
-			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+			REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 			MUST_(rh_options_set(o, "storage.prd_weights.store", "\"memory\"", &e_));
-			MUST_(rh_model_create(o, t, NULL, 0, &m, &e_)); /* the options stay usable for more models */
+			MUST_(rh_model_create(o, t, fileEnv(), 0, &m, &e_)); /* the options stay usable for more models */
 			rh_model_release(m);
 			m = NULL;
 		} else if (!strcmp(which, "opt_refused_stores")) {
@@ -1716,15 +1741,15 @@ static void testOptions(const char *which)
 
 			for (i = 0; i < 3; i++) {
 				MUST_(rh_options_set(o, keys[i], "\"file\"", &e_));
-				REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+				REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 				MUST_(rh_options_set(o, keys[i], "\"memory\"", &e_));
 			}
 			MUST_(rh_options_set(o, "storage.background.reuse", "true", &e_));
-			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+			REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 			{
 				rh_tables *t3 = NULL;
 
-				REFUSED(RH_E_INPUT, rh_tables_create_from_files(o, NULL, &t3, &e_)); /* the same options, the same refusal */
+				REFUSED(RH_E_INPUT, rh_tables_create_from_files(o, fileEnv(), &t3, &e_)); /* the same options, the same refusal */
 			}
 		} else if (!strcmp(which, "opt_refused_output")) {
 			static const char *keys[] = {"output.opacity", "output.j", "output.metals", "output.background", "output.radrate", "output.collrate",
@@ -1733,52 +1758,52 @@ static void testOptions(const char *which)
 
 			for (i = 0; i < sizeof keys / sizeof *keys; i++) {
 				MUST_(rh_options_set(o, keys[i], "false", &e_)); /* "no output" is allowed */
-				MUST_(rh_model_create(o, t, NULL, 0, &m, &e_));
+				MUST_(rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 				rh_model_release(m);
 				MUST_(rh_options_set(o, keys[i], "true", &e_));
-				REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+				REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 				MUST_(rh_options_set(o, keys[i], "false", &e_));
 			}
 			MUST_(rh_options_set(o, "output.result_file", "\"none\"", &e_));
 			MUST_(rh_options_set(o, "output.result_file", "\"result.h5\"", &e_));
-			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+			REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 			MUST_(rh_options_set(o, "output.result_file", "\"none\"", &e_));
 			MUST_(rh_options_set(o, "restart.state_file", "\"state.h5\"", &e_));
-			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+			REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 		} else if (!strcmp(which, "opt_refused_other")) {
 			MUST_(rh_options_set(o, "run.geometry", "\"plane_2d\"", &e_));
-			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+			REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 			MUST_(rh_options_set(o, "run.geometry", "\"plane_1d\"", &e_));
 			MUST_(rh_options_set(o, "run.mode", "\"ray\"", &e_));
-			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+			REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 			MUST_(rh_options_set(o, "run.mode", "\"run\"", &e_));
 			MUST_(rh_options_set(o, "ray.muz", "0.5", &e_));
-			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+			REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 		} else if (!strcmp(which, "opt_caps")) {
 			rh_error  e = {0};
 			rh_status st;
 
 			MUST_(rh_options_set(o, "run.threads", "4097", &e_));
-			st = rh_model_create(o, t, NULL, 0, &m, &e);
+			st = rh_model_create(o, t, fileEnv(), 0, &m, &e);
 			CHECK(st == RH_E_INPUT && strstr(e.message, "run.threads") != NULL && strstr(e.message, "4096") != NULL, "threads: %s \"%s\"", rh_status_name(st), e.message);
-			st = rh_tables_create_from_files(o, NULL, &(rh_tables *) {NULL}, &e);
+			st = rh_tables_create_from_files(o, fileEnv(), &(rh_tables *) {NULL}, &e);
 			CHECK(st == RH_E_INPUT, "tables with run.threads = 4097: %s", rh_status_name(st));
 			MUST_(rh_options_set(o, "run.threads", "1", &e_));
 			MUST_(rh_options_set(o, "angles.n_rays", "1001", &e_));
-			st = rh_model_create(o, t, NULL, 0, &m, &e);
+			st = rh_model_create(o, t, fileEnv(), 0, &m, &e);
 			CHECK(st == RH_E_INPUT && strstr(e.message, "angles.n_rays") != NULL && strstr(e.message, "1000") != NULL, "rays: %s \"%s\"", rh_status_name(st), e.message);
 			MUST_(rh_options_set(o, "angles.n_rays", "3", &e_));
-			MUST_(rh_model_create(o, t, NULL, 0, &m, &e_));
+			MUST_(rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 			rh_model_release(m);
 			m = NULL;
 		} else if (!strcmp(which, "opt_polarized_mode")) {
 			/* a polarized model needs a polarization mode: with "none" no Stokes parameter would come out */
 			rh_error  e  = {0};
-			rh_status st = rh_model_create(o, t, NULL, RH_MODEL_POLARIZED, &m, &e);
+			rh_status st = rh_model_create(o, t, fileEnv(), RH_MODEL_POLARIZED, &m, &e);
 
 			CHECK(st == RH_E_INPUT && strstr(e.message, "polarization.mode") != NULL, "%s \"%s\"", rh_status_name(st), e.message);
 			MUST_(rh_options_set(o, "polarization.mode", "\"field_free\"", &e_));
-			MUST_(rh_model_create(o, t, NULL, RH_MODEL_POLARIZED, &m, &e_));
+			MUST_(rh_model_create(o, t, fileEnv(), RH_MODEL_POLARIZED, &m, &e_));
 			rh_model_release(m);
 			m = NULL;
 		} else if (!strcmp(which, "opt_literal_string")) {
@@ -1786,25 +1811,25 @@ static void testOptions(const char *which)
 			MUST_(rh_options_set(o, "storage.background.store", "'memory'", &e_));
 			MUST_(rh_options_set(o, "storage.imu.store", "'memory'", &e_));
 			MUST_(rh_options_set(o, "storage.prd_weights.store", "'memory'", &e_));
-			MUST_(rh_model_create(o, t, NULL, 0, &m, &e_));
+			MUST_(rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 			rh_model_release(m);
 			m = NULL;
 			MUST_(rh_options_set(o, "storage.imu.store", "'file'", &e_));
-			REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, &m, &e_));
+			REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 		} else if (!strcmp(which, "opt_bad_enum")) {
 			rh_error  e = {0};
 			rh_status st;
 
 			MUST_(rh_options_set(o, "solver.method", "\"quasi_newton\"", &e_));
-			st = rh_model_create(o, t, NULL, 0, &m, &e);
+			st = rh_model_create(o, t, fileEnv(), 0, &m, &e);
 			CHECK(st == RH_E_INPUT && strstr(e.message, "solver.method") != NULL, "status %s message \"%s\"", rh_status_name(st), e.message);
 			MUST_(rh_options_set(o, "solver.method", "\"ng\"", &e_));
 			MUST_(rh_options_set(o, "solver.anderson.depth", "3", &e_)); /* a table of another method */
-			st = rh_model_create(o, t, NULL, 0, &m, &e);
+			st = rh_model_create(o, t, fileEnv(), 0, &m, &e);
 			CHECK(st == RH_E_INPUT && strstr(e.message, "solver") != NULL, "status %s message \"%s\"", rh_status_name(st), e.message);
 		} else if (!strcmp(which, "opt_missing_files")) {
 			MUST_(rh_options_set(o, "abundances.file", "\"/no/such/abundance.input\"", &e_));
-			REFUSED(RH_E_DATA, rh_model_create(o, t, NULL, 0, &m, &e_));
+			REFUSED(RH_E_DATA, rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 		} else if (!strcmp(which, "tables_missing_file")) {
 			rh_tables *t2 = NULL;
 
@@ -1812,11 +1837,200 @@ static void testOptions(const char *which)
 
 			snprintf(lit, sizeof lit, "\"%s\"", path("CMakeLists.txt")); /* a file that opens and is not a table */
 			MUST_(rh_options_set(o, "data.gaunt_ff", lit, &e_));
-			REFUSED(RH_E_DATA, rh_tables_create_from_files(o, NULL, &t2, &e_));
+			REFUSED(RH_E_DATA, rh_tables_create_from_files(o, fileEnv(), &t2, &e_));
 			CHECK(t2 == NULL, "tables were made");
 		}
 		CHECK(m == NULL, "a model was left");
 		rh_tables_release(t);
+	}
+	rh_options_destroy(o);
+}
+
+/* --- Q-146: the loader. The library opens no file; the client's loader gives the bytes of every
+	   name. loader_memory: one atom (CaII) comes from memory under a name that exists on no disk,
+	   the rest from files; every load is released. loader_missing: a loader that says a name is
+	   not there (ENOENT) gives the error of a missing file. loader_none: an env without a loader,
+	   and no env, give RH_E_STATE ("no loader") -- --------------------------------------------- */
+
+#define MEMORY_ATOM "in-memory/CaII-from-bytes.atom"
+
+typedef struct LoaderLog {
+	int            loads, releases, served, refused;
+	unsigned char *mem; /* the bytes of MEMORY_ATOM, owned by the test */
+	size_t         memSize;
+	const char    *missing; /* a name the loader does not have */
+	int            missingErr;
+} LoaderLog;
+
+static int logLoad(void *user, const char *name, const void **data, size_t *size)
+{
+	LoaderLog *l = (LoaderLog *) user;
+
+	l->loads++;
+	if (!strcmp(name, MEMORY_ATOM)) {
+		*data = l->mem;
+		*size = l->memSize;
+		l->served++;
+		return 0;
+	}
+	if (l->missing != NULL && !strcmp(name, l->missing)) {
+		l->refused++;
+		return l->missingErr;
+	}
+	return rh_file_load(NULL, name, data, size);
+}
+
+static void logRelease(void *user, const void *data, size_t size)
+{
+	LoaderLog *l = (LoaderLog *) user;
+
+	l->releases++;
+	if (data != (const void *) l->mem) rh_file_release(NULL, data, size); /* what the memory loader keeps is its own */
+}
+
+static void testLoader(const char *which)
+{
+	LoaderLog   l;
+	rh_options *o;
+	rh_env     *env = NULL;
+	rh_env_desc d;
+	rh_tables  *t = NULL;
+	rh_model   *m = NULL;
+	rh_error    e;
+	rh_status   st;
+
+	memset(&l, 0, sizeof l);
+	memset(&d, 0, sizeof d);
+	d.size = sizeof d;
+	options(&o, 0, 3);
+	if (!strcmp(which, "loader_none")) {
+		/* an env without a loader, and no env at all: the library opens no file */
+		MUST_(rh_env_create(&d, &env, &e_));
+		memset(&e, 0, sizeof e);
+		st = rh_tables_create_from_files(o, env, &t, &e);
+		CHECK(st == RH_E_STATE && strstr(e.message, "no loader") != NULL && t == NULL, "tables, env without loader: %s \"%s\"", rh_status_name(st), e.message);
+		memset(&e, 0, sizeof e);
+		st = rh_tables_create_from_files(o, NULL, &t, &e);
+		CHECK(st == RH_E_STATE && strstr(e.message, "no loader") != NULL && t == NULL, "tables, no env: %s \"%s\"", rh_status_name(st), e.message);
+		MUST_(rh_tables_create_from_files(o, fileEnv(), &t, &e_));
+		memset(&e, 0, sizeof e);
+		st = rh_model_create(o, t, env, 0, &m, &e);
+		CHECK(st == RH_E_STATE && strstr(e.message, "no loader") != NULL && m == NULL, "model, env without loader: %s \"%s\"", rh_status_name(st), e.message);
+		CHECK(rh_env_set_loader(NULL, rh_file_load, rh_file_release, NULL) == RH_E_INPUT, "NULL env");
+		MUST_(rh_env_set_loader(env, rh_file_load, rh_file_release, NULL));
+		MUST_(rh_model_create(o, t, env, 0, &m, &e_));
+		rh_model_release(m);
+		MUST_(rh_env_set_loader(env, NULL, NULL, NULL)); /* removed again */
+		memset(&e, 0, sizeof e);
+		m  = NULL;
+		st = rh_model_create(o, t, env, 0, &m, &e);
+		CHECK(st == RH_E_STATE && m == NULL, "model, loader removed: %s", rh_status_name(st));
+		rh_tables_release(t);
+		rh_env_release(env);
+		rh_options_destroy(o);
+		return;
+	}
+
+	/* --- The rest of the cases: the options name the atom under MEMORY_ATOM, the loader serves it -- */
+	{
+		static const char *atoms[] = {"H_6", "C", "O", "Si", "Al", "CaII", "Fe", "He", "Mg", "N", "Na", "S"};
+		char               lit[4096], *p = lit;
+		const void        *bytes;
+		size_t             i, size;
+		rh_model_info      ref, got;
+		rh_options        *o2;
+		rh_model          *mf;
+		rh_tables         *tf;
+
+		p += sprintf(p, "[\n");
+		for (i = 0; i < sizeof atoms / sizeof *atoms; i++) {
+			if (!strcmp(atoms[i], "CaII"))
+				p += sprintf(p, "  { file = \"%s\", active = true, initial = \"%s\" },\n", MEMORY_ATOM, optCaInitial);
+			else
+				p += sprintf(p, "  { file = \"%s/Atoms/%s.atom\" },\n", srcdir, atoms[i]);
+		}
+		p += sprintf(p, "]");
+		MUST_(rh_options_set(o, "species.atoms", lit, &e_));
+		MUST_(rh_env_create(&d, &env, &e_));
+		MUST_(rh_env_set_loader(env, logLoad, logRelease, &l));
+
+		/* the bytes of the atom: the file's, read here, kept by the test (they are on no disk under the name) */
+		snprintf(lit, sizeof lit, "%s/Atoms/CaII.atom", srcdir);
+		CHECK(rh_file_load(NULL, lit, &bytes, &size) == 0, "reading CaII.atom");
+		l.mem = (unsigned char *) malloc(size);
+		memcpy(l.mem, bytes, size);
+		l.memSize = size;
+		rh_file_release(NULL, bytes, size);
+
+		if (!strcmp(which, "loader_memory")) {
+			MUST_(rh_tables_create_from_files(o, env, &t, &e_));
+			CHECK(l.loads == 6 && l.releases == 6, "six tables: %d loads, %d releases", l.loads, l.releases);
+			MUST_(rh_model_create(o, t, env, 0, &m, &e_));
+			CHECK(l.served == 1, "the memory atom was served %d times", l.served);
+			CHECK(l.loads == l.releases && l.loads > 6 + 12 + 12, "%d loads, %d releases", l.loads, l.releases);
+			memset(&got, 0, sizeof got);
+			got.size = sizeof got;
+			MUST_(rh_model_info_get(m, &got, &e_));
+
+			/* the same model from the files: the same shape */
+
+			options(&o2, 0, 3);
+			MUST_(rh_tables_create_from_files(o2, fileEnv(), &tf, &e_));
+			MUST_(rh_model_create(o2, tf, fileEnv(), 0, &mf, &e_));
+			memset(&ref, 0, sizeof ref);
+			ref.size = sizeof ref;
+			MUST_(rh_model_info_get(mf, &ref, &e_));
+			CHECK(got.nspect == ref.nspect && got.nrays == ref.nrays && got.nactive == ref.nactive && got.nactive == 1, "model from memory: %d %d %d, from files: %d %d %d",
+				  got.nspect, got.nrays, got.nactive, ref.nspect, ref.nrays, ref.nactive);
+			rh_model_release(mf);
+			rh_tables_release(tf);
+			rh_options_destroy(o2);
+			rh_model_release(m);
+			rh_tables_release(t);
+		} else if (!strcmp(which, "loader_missing")) {
+			char abund[1100];
+
+			MUST_(rh_tables_create_from_files(o, env, &t, &e_));
+			/* a name that the loader does not have: the error of a file that is not there, as for the files
+			   of opt_missing_files; the options name it, the loader says ENOENT */
+			snprintf(abund, sizeof abund, "\"%s\"", "in-memory/no-such-abundance.input");
+			MUST_(rh_options_set(o, "abundances.file", abund, &e_));
+			l.missing    = "in-memory/no-such-abundance.input";
+			l.missingErr = ENOENT;
+			memset(&e, 0, sizeof e);
+			st = rh_model_create(o, t, env, 0, &m, &e);
+			CHECK(st == RH_E_DATA && m == NULL && l.refused == 1 && strstr(e.message, "Unable to open input file") != NULL && strstr(e.message, l.missing) != NULL,
+				  "missing abundance file: %s \"%s\" (refused %d)", rh_status_name(st), e.message, l.refused);
+			CHECK(l.loads == l.releases + 1, "a load that failed is not released: %d loads, %d releases", l.loads, l.releases);
+
+			/* another error of the loader is the same failure; a table that is not there is the error of a missing table */
+			l.missing    = "in-memory/no-such-abundance.input";
+			l.missingErr = EACCES;
+			memset(&e, 0, sizeof e);
+			st = rh_model_create(o, t, env, 0, &m, &e);
+			CHECK(st == RH_E_DATA && m == NULL, "loader error EACCES: %s \"%s\"", rh_status_name(st), e.message);
+			rh_tables_release(t);
+			t         = NULL;
+			l.refused = 2; /* (the two refusals of the abundance file) */
+			{
+				char gaunt[1100];
+
+				snprintf(gaunt, sizeof gaunt, "\"%s\"", "in-memory/no-such-pf.input");
+				MUST_(rh_options_set(o, "data.kurucz_pf", gaunt, &e_));
+				snprintf(abund, sizeof abund, "\"%s\"", path("Atoms/abundance.input"));
+				MUST_(rh_options_set(o, "abundances.file", abund, &e_)); /* the file again: the loader has it */
+				l.missing    = "in-memory/no-such-pf.input";
+				l.missingErr = ENOENT;
+				memset(&e, 0, sizeof e);
+				st = rh_tables_create_from_files(o, env, &t, &e);
+				CHECK(st == RH_OK && t != NULL && l.refused == 3, "a table that the loader does not have is recorded as absent: %s (refused %d)", rh_status_name(st), l.refused);
+				memset(&e, 0, sizeof e);
+				st = rh_model_create(o, t, env, 0, &m, &e); /* rule R: it fails where the table is first needed */
+				CHECK(st == RH_E_DATA && m == NULL && strstr(e.message, "in-memory/no-such-pf.input") != NULL, "missing table: %s \"%s\"", rh_status_name(st), e.message);
+			}
+		}
+		free(l.mem);
+		rh_env_release(env);
 	}
 	rh_options_destroy(o);
 }
@@ -1849,13 +2063,13 @@ static void testArgs(const char *which)
 		rh_model_info info;
 
 		options(&o, 0, 3);
-		MUST_(rh_tables_create_from_files(o, NULL, &t, &e_));
-		REFUSED(RH_E_INPUT, rh_model_create(NULL, t, NULL, 0, &m, &e_));
-		REFUSED(RH_E_INPUT, rh_model_create(o, NULL, NULL, 0, &m, &e_));
-		REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 0, NULL, &e_));
-		REFUSED(RH_E_INPUT, rh_model_create(o, t, NULL, 4u, &m, &e_)); /* a flag that is not there */
-		REFUSED(RH_E_INPUT, rh_tables_create_from_files(NULL, NULL, &t, &e_));
-		MUST_(rh_model_create(o, t, NULL, 0, &m, &e_));
+		MUST_(rh_tables_create_from_files(o, fileEnv(), &t, &e_));
+		REFUSED(RH_E_INPUT, rh_model_create(NULL, t, fileEnv(), 0, &m, &e_));
+		REFUSED(RH_E_INPUT, rh_model_create(o, NULL, fileEnv(), 0, &m, &e_));
+		REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 0, NULL, &e_));
+		REFUSED(RH_E_INPUT, rh_model_create(o, t, fileEnv(), 4u, &m, &e_)); /* a flag that is not there */
+		REFUSED(RH_E_INPUT, rh_tables_create_from_files(NULL, fileEnv(), &t, &e_));
+		MUST_(rh_model_create(o, t, fileEnv(), 0, &m, &e_));
 		memset(&info, 0, sizeof info);
 		REFUSED(RH_E_INPUT, rh_model_info_get(m, &info, &e_)); /* size 0 */
 		info.size = sizeof info;
@@ -3704,9 +3918,9 @@ static void testSynthMuRefuse(void)
 		options(&o, 0, 3);
 		MUST_(rh_options_set(o, "solver.method", "\"ng\"", &e_));
 		MUST_(rh_options_set(o, "atmosphere.hydrostatic", "true", &e_));
-		MUST_(rh_tables_create_from_files(o, NULL, &t, &e_));
+		MUST_(rh_tables_create_from_files(o, fileEnv(), &t, &e_));
 		memset(&e, 0, sizeof e);
-		st = rh_model_create(o, t, NULL, 0, &m, &e);
+		st = rh_model_create(o, t, fileEnv(), 0, &m, &e);
 		if (st != RH_OK) {
 			fprintf(stderr, "synthmu_refuse: atmosphere.hydrostatic = true is refused at the model (%s): nothing to refuse at the synthesis\n", e.message);
 		} else {
@@ -4160,8 +4374,8 @@ static void testSynthMuToml(const char *tomlfile, const char *atmosfile, const c
 	MUST_(rh_options_create(&opt, &e_));
 	MUST_(rh_options_load_toml(opt, doc, (size_t) len, &e_));
 	free(doc);
-	MUST_(rh_tables_create_from_files(opt, NULL, &tables, &e_));
-	MUST_(rh_model_create(opt, tables, NULL, 0, &model, &e_));
+	MUST_(rh_tables_create_from_files(opt, fileEnv(), &tables, &e_));
+	MUST_(rh_model_create(opt, tables, fileEnv(), 0, &model, &e_));
 	MUST_(rh_model_info_get(model, &info, &e_));
 	readColumn(&c, atmosfile);
 	a = newAtmos(&c, 1.0);
@@ -4251,7 +4465,9 @@ int main(int argc, char *argv[])
 			fprintf(stderr, "FAIL: no test %s\n", name);
 			return 64;
 		}
-	} else if (!strncmp(name, "opt_", 4) || !strcmp(name, "tables_missing_file"))
+	} else if (!strncmp(name, "loader_", 7))
+		testLoader(name);
+	else if (!strncmp(name, "opt_", 4) || !strcmp(name, "tables_missing_file"))
 		testOptions(name);
 	else if (!strncmp(name, "args_", 5))
 		testArgs(name);

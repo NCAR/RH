@@ -50,6 +50,15 @@ void rh_env_release(rh_env *env)
 	free(env);
 }
 
+rh_status rh_env_set_loader(rh_env *env, rh_load_fn load, rh_release_fn release, void *user)
+{
+	if (env == NULL) return RH_E_INPUT;
+	env->load      = load;
+	env->release   = (load != NULL) ? release : NULL;
+	env->load_data = (load != NULL) ? user : NULL;
+	return RH_OK;
+}
+
 rh_status rh_env_request_stop(rh_env *env, rh_stop_request req)
 {
 	/* --- No allocation, no locks, no errno: callable from a signal
@@ -176,6 +185,7 @@ rh_status apiStateFromOptions(const rh_options *opt, const rh_env *env, RHState 
 
 	rh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
 	apiSetLog(rh, env);
+	apiSetLoader(rh, env);
 	status = readConfigTomlText(rh, "the options", full, strlen(full));
 	free(full);
 	if (status == RH_OK) status = optionsApply(rh);
@@ -219,6 +229,7 @@ static rh_status tablesCreate(const rh_options *opt, const rh_env *env, rh_table
 		return status;
 	}
 	apiSetLog(rh, NULL);
+	apiSetLoader(rh, NULL);
 	*tables = (rh_tables *) calloc(1, sizeof(rh_tables));
 	if (*tables == NULL) {
 		rhStateDestroy(rh);
@@ -312,6 +323,7 @@ static rh_status modelCreate(const rh_options *opt, rh_tables *tables, const rh_
 		return status;
 	}
 	apiSetLog(b, NULL); /* the env is the caller's for this call only */
+	apiSetLoader(b, NULL);
 	*model = m;
 	return apiOk(err);
 }

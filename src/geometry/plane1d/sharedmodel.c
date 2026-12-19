@@ -52,6 +52,7 @@
 #include "atmosinput.h"
 #include "modelbuild.h"
 #include "options.h"
+#include "fileloader.h"
 
 #define NSTATE 4
 
@@ -184,6 +185,7 @@ int main(int argc, char *argv[])
 
 	builder = rhStateCreate(ONE_D_PLANE, &grid[0], &geometry[0]);
 	rhIoWriteInstallHooks(builder);
+	rhUseFileLoader(builder);
 	state[0] = builder;
 	ExitOnError(builder, rhSelectGeometry(builder, &gp));
 	gp->link_geometry(builder);

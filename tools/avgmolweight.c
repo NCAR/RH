@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fileloader.h"
 #include "rh.h"
 #include "atom.h"
 #include "atmos.h"
@@ -31,7 +32,8 @@ RHState *rh; /* rhStateCreate, first in main */
 
 int main(int argc, char *argv[])
 {
-	rh                      = rhStateCreate(ONE_D_PLANE, NULL, NULL);
+	rh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
+	rhUseFileLoader(rh);
 	rh->commandline.quiet   = FALSE;
 	rh->commandline.logfile = stderr;
 

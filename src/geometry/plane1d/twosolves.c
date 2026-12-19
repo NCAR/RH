@@ -170,6 +170,7 @@ size_t __sanitizer_get_current_allocated_bytes(void); /* <sanitizer/allocator_in
 #include "setatmos.h"
 #include "atmosinput.h"
 #include "options.h"
+#include "fileloader.h"
 
 /* --- Two instances, for the mode fresh --          -------------- */
 
@@ -933,6 +934,8 @@ int main(int argc, char *argv[])
 	state_b = rhStateCreate(ONE_D_PLANE, &grid_b, &geometry_b);
 	rhIoWriteInstallHooks(state_a);
 	rhIoWriteInstallHooks(state_b);
+	rhUseFileLoader(state_a);
+	rhUseFileLoader(state_b);
 	rh = state_a;
 	ExitOnError(state_a, rhSelectGeometry(state_a, &gp));
 	ExitOnError(state_b, rhSelectGeometry(state_b, &gp));

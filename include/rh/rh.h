@@ -190,6 +190,23 @@ typedef rh_stop_request (*rh_stop_poll)(void *data, rh_stop_point where);
 #define RH_LOG_ERROR   2
 typedef void (*rh_log_fn)(void *data, int level, const char *tag, const char *fragment);
 
+/* --- Loader (Q-146): the library opens no file. The files that the options
+	   name (the tables of data.*, abundances, atoms, molecules and their line
+	   lists, wavelength table, Kurucz line lists, ...) are asked for from the
+	   loader of the env, by name, as the library resolves it: the string of the
+	   options (relative to the client's working directory), the file of data.dir
+	   for the tables. rh_load_fn gives the bytes of name in *data and their
+	   number in *size and returns 0, or an errno value (ENOENT for a name that
+	   does not exist: the library then says so as for a missing file). The
+	   bytes need no terminating NUL and stay valid until rh_release_fn(user,
+	   data, size) is called, which the library does when it has parsed them
+	   (release may be NULL: the client keeps them). The loader is called from
+	   the thread of the rh_tables_create_from_files or rh_model_create call, and
+	   never after it returns. */
+
+typedef int (*rh_load_fn)(void *user, const char *name, const void **data, size_t *size);
+typedef void (*rh_release_fn)(void *user, const void *data, size_t size);
+
 /* --- Opaque objects -- ----------------------------------------- */
 
 typedef struct rh_options rh_options;
@@ -219,6 +236,14 @@ typedef struct rh_env_desc {
 
 RH_API RH_NODISCARD rh_status rh_env_create(const rh_env_desc *desc, rh_env **env, rh_error *err);
 RH_API void                   rh_env_release(rh_env *env);
+
+/* Sets the loader of the env (see rh_load_fn); NULL load removes it. Without a
+   loader rh_tables_create_from_files and rh_model_create fail with RH_E_STATE
+   ("no loader"): the library does not open files itself. The loader is used by
+   the create calls that get the env, and must be set before them (not while
+   one runs on another thread). The C helper of rh_io (rh/fileloader.h) is a
+   loader that reads files. RH_E_INPUT for a NULL env. */
+RH_API RH_NODISCARD rh_status rh_env_set_loader(rh_env *env, rh_load_fn load, rh_release_fn release, void *user);
 
 /* Ask every solver made with the env to stop (rh_stop_request: RH_RUN
    clears the request, RH_STOP_AT_BOUNDARY and RH_STOP_NOW as the
@@ -275,8 +300,9 @@ RH_API RH_NODISCARD rh_status rh_options_load_toml(rh_options *opt, const char *
    minus, Gaunt), read once, shared by models
    ================================================================ */
 
-/* Reads the six files that the options name (data.*); env may be NULL
-   (silent) */
+/* Reads the six files that the options name (data.*), through the loader of
+   the env (rh_env_set_loader): an env without a loader, or NULL, is RH_E_STATE.
+   The env is not kept */
 RH_API RH_NODISCARD rh_status rh_tables_create_from_files(const rh_options *opt, const rh_env *env, rh_tables **tables,
 														  rh_error *err);
 RH_API void                   rh_tables_release(rh_tables *tables);
@@ -290,11 +316,12 @@ RH_API void                   rh_tables_release(rh_tables *tables);
 								  (and polarization.b_char_tesla, the largest field, for the line grids) */
 
 /* Reads the files that the options name (abundances, species, wavelength
-   table, Kurucz lists, ...) and builds the model for 1-D atmospheres.
+   table, Kurucz lists, ...), through the loader of the env, and builds the
+   model for 1-D atmospheres.
    The flags say what the atmospheres of its solvers are: the wavelength
    grid has room for velocities and for the Zeeman splitting only if they
    are set. The options are parsed as a copy, and may be changed and
-   used again. env may be NULL (silent) and is not kept. The tables are
+   used again. env needs a loader (RH_E_STATE without) and is not kept. The tables are
    those of the model, whatever data.* says */
 RH_API RH_NODISCARD rh_status rh_model_create(const rh_options *opt, rh_tables *tables, const rh_env *env, unsigned flags,
 											  rh_model **model, rh_error *err);
