@@ -4,6 +4,12 @@ library track, docs/LIBRARY.md 6.3).
 
 usage: two_solves.py --twosolves PATH --rh PATH [--modes M[,M...]|all]
                      [--src DIR] [--work DIR]
+       two_solves.py --check-groups "M,M,...|M,...|..."
+
+--check-groups (Q-137) runs nothing: it exits nonzero, naming the modes, unless
+the groups (separated by | or ;) partition the default set of modes (all but
+background) exactly; CMakeLists.txt registers the script once per group and
+this check as the ctest e2e_two_solves_groups.
 
 twosolves (src/geometry/plane1d/twosolves.c) runs the rh (plane_1d) sequence twice
 in one process; RH_TWO_SOLVES chooses what the second run reuses:
@@ -250,6 +256,21 @@ HEAP_RESIDUE = 4096
 
 argv = sys.argv[1:]
 modes = [m for m in MODES if m != "background"]
+if "--check-groups" in argv:
+    i = argv.index("--check-groups")
+    spec = argv[i + 1] if i + 1 < len(argv) else ""
+    groups = re.split(r"[|;]", spec)
+    listed = [m for g in groups for m in g.split(",") if m]
+    missing = [m for m in modes if m not in listed]
+    duplicated = sorted({m for m in listed if listed.count(m) > 1})
+    unknown = [m for m in dict.fromkeys(listed) if m not in modes]
+    if missing or duplicated or unknown:
+        sys.exit("--check-groups: the groups are not a partition of the default modes:"
+                 + (f" missing {', '.join(missing)};" if missing else "")
+                 + (f" duplicated {', '.join(duplicated)};" if duplicated else "")
+                 + (f" unknown {', '.join(unknown)};" if unknown else ""))
+    print("two_solves groups: ok, " + str(len(listed)) + " modes in " + str(len(groups)) + " groups")
+    sys.exit(0)
 if "--modes" in argv:
     i = argv.index("--modes")
     value = argv[i + 1] if i + 1 < len(argv) else ""
@@ -819,8 +840,10 @@ for mode in modes:
                                     if ok else "\n    " + "\n    ".join(notes)), mode)
         continue
     os.environ["RH_TWO_SOLVES"] = driver
-    os.environ.pop("RH_TWO_SOLVES_STORE", None)
-    os.environ.pop("RH_TWO_SOLVES_FREE", None)
+    # nothing a mode sets may reach the next one (Q-137: the modes run in groups, in any order)
+    for k in ("RH_TWO_SOLVES_STORE", "RH_TWO_SOLVES_FREE", "RH_TWO_SOLVES_ATMOS", "RH_TWO_SOLVES_STOKES",
+              "RH_TWO_SOLVES_REFUSED", "RH_TWO_SOLVES_REFUSED_STOKES"):
+        os.environ.pop(k, None)
     if mode == "sharedrev":
         os.environ["RH_TWO_SOLVES_FREE"] = "reverse"
     if mode == "freshmem":

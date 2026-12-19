@@ -804,8 +804,24 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(solver_failure_2d solver_failure_2d --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(stop_path stop_path
       --stoptest $<TARGET_FILE:rhf1d_stoptest> --rhconvert $<TARGET_FILE:rh_convert_main>)
-  rh_add_e2e(two_solves two_solves
-      --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
+  # two_solves runs in groups of its modes (Q-137), each its own ctest, so that none runs long enough to
+  # time out on a loaded host; e2e_two_solves_groups fails unless the groups together are exactly the
+  # default modes of the script (a new mode must be put in a group)
+  set(RH_TWO_SOLVES_GROUP_shared shared sharedmol sharedrev lines)
+  set(RH_TWO_SOLVES_GROUP_reuse fresh freshmem solve atmos threads itop)
+  set(RH_TWO_SOLVES_GROUP_other other grow refuse refusethenother iterate approx)
+  set(RH_TWO_SOLVES_GROUP_warm warmsame warmt warmcold warmrules)
+  set(RH_TWO_SOLVES_GROUP_solveinfo solveinfo)
+  set(RH_TWO_SOLVES_GROUPS shared reuse other warm solveinfo)
+  set(_two_solves_spec "")
+  foreach(_g IN LISTS RH_TWO_SOLVES_GROUPS)
+    list(JOIN RH_TWO_SOLVES_GROUP_${_g} "," _modes)
+    string(APPEND _two_solves_spec "${_modes}|")
+    rh_add_e2e(two_solves_${_g} two_solves --modes ${_modes}
+        --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
+  endforeach()
+  string(REGEX REPLACE "[|]$" "" _two_solves_spec "${_two_solves_spec}")
+  rh_add_e2e(two_solves_groups two_solves --check-groups "${_two_solves_spec}")
   rh_add_e2e(jgas_buffer jgas_buffer --twosolves $<TARGET_FILE:rhf1d_twosolves>
       --rhconvert $<TARGET_FILE:rh_convert_main>)
   rh_add_e2e(shared_model shared_model --sharedmodel $<TARGET_FILE:rhf1d_sharedmodel>
