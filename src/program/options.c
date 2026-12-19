@@ -34,6 +34,7 @@ enum {
 	OPT_FDMAX,
 	OPT_PERTURB,
 	OPT_SHOW_CONFIG,
+	OPT_LIST_KEYS,
 	OPT_GEOMETRY,
 	OPT_MODE,
 	OPT_TO_STATE,
@@ -74,6 +75,7 @@ static const struct option rhOptions[] = {
 	{"geometry", required_argument, NULL, OPT_GEOMETRY},
 	{"mode", required_argument, NULL, OPT_MODE},
 	{"restart", optional_argument, NULL, OPT_RESTART},
+	{"list-keys", no_argument, NULL, OPT_LIST_KEYS},
 	GCHECK_OPTIONS,
 	{NULL, 0, NULL, 0}};
 
@@ -187,6 +189,9 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			return CL_HELP;
 		case 'V':
 			return CL_VERSION;
+		case OPT_LIST_KEYS:
+			/* --- like --help: ends the command line (the option is in the table of the one program only) -- */
+			return CL_LIST_KEYS;
 		case 'i':
 			inputGiven = TRUE;
 			if (strlen(optarg) >= sizeof(rh->commandline.inputFile)) {
@@ -436,9 +441,13 @@ static void showUsage(const char *programName, enum OptionTable table,
 		"      --show-config      print the configuration read as TOML, with the default\n"
 		"                         and derived values as comments, then exit (for reading:\n"
 		"                         with the # of the comments removed the keys may not be\n"
-		"                         valid together)\n"
-		"  -h, --help             display this help and exit\n"
-		"  -V, --version          output version information and exit\n");
+		"                         valid together)\n");
+	if (one)
+		printf("      --list-keys        print every key of the TOML configuration as JSON (type,\n"
+			   "                         default, geometries, solver methods; docs/user/keys.json),\n"
+			   "                         then exit\n");
+	printf("  -h, --help             display this help and exit\n"
+		   "  -V, --version          output version information and exit\n");
 	if (gcheck)
 		printf("\nChecks of the map G (docs/SOLVER.md, S-2%s):\n"
 			   "      --steps=N          plain steps of G from the starting"
@@ -476,7 +485,7 @@ static void showUsage(const char *programName, enum OptionTable table,
 	   report it and fail: status 70, since 1 to 63 are the flags of a
 	   run --                                          -------------- */
 
-static void closeStdout(const char *programName)
+void closeStdout(const char *programName)
 {
 	if (fflush(stdout) != 0 || ferror(stdout) || fclose(stdout) != 0) {
 		fprintf(stderr, "%s: write error: %s\n", programName, RH_STRERROR(errno));
@@ -516,6 +525,7 @@ void exitUnlessRun(enum CommandLineAction action, char *argv[], enum OptionTable
 		exit(RH_EXIT_USAGE);
 	case CL_BAD_VALUE:
 		exit(RH_EXIT_FATAL);
+	case CL_LIST_KEYS: /* (rhProgramMain prints the keys; no other program has the option) */
 	case CL_RUN:
 		break;
 	}

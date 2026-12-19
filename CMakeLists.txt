@@ -262,7 +262,7 @@ endif()
 # (The I/O sources of the core, rh_io_srcs, move here in the next steps. The XDR
 # writers of the output files of a keyword run moved here in Q-78 a and to rh_convert
 # in Q-123: rh writes no XDR file.)
-set(rh_io_read_srcs readinput readtoml showconfig tomlkeys tomlwrite
+set(rh_io_read_srcs readinput readtoml showconfig listkeys tomlkeys tomlwrite
   readray readtables readmodelfiles datapaths readspecies atmosio readlines
   legacynames filehash)
 set(rh_io_write_srcs filestore scratchfile prdfilestore imufilestore jgasfile
@@ -801,6 +801,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(active_molecules active_molecules --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(formal_failure formal_failure --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(cli_options cli_options --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(list_keys list_keys --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_failure_2d solver_failure_2d --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(stop_path stop_path
       --stoptest $<TARGET_FILE:rhf1d_stoptest> --rhconvert $<TARGET_FILE:rh_convert_main>)

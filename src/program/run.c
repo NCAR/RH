@@ -317,8 +317,21 @@ int rhProgramMainWith(int argc, char                                            
 	/* --- The command line, then the geometry and the mode, then the
 		   state --                                      -------------- */
 
-	exitUnlessRun(parseCommandLine(rh, argc, argv, OPTIONS_RH, &opt, &logfileName),
-				  argv, OPTIONS_RH, STATUS_RUN);
+	{
+		enum CommandLineAction action = parseCommandLine(rh, argc, argv, OPTIONS_RH, &opt, &logfileName);
+
+		if (action == CL_LIST_KEYS) {
+			/* --- The keys as JSON on stdout (Q-136): no input, no state of the run; a write error fails as for --help -- */
+
+			rh_status listed = tomlListKeys(stdout);
+
+			rhStateDestroy(rh);
+			if (listed != RH_OK) exit(RH_EXIT_FATAL);
+			closeStdout(argv[0]);
+			exit(EXIT_SUCCESS);
+		}
+		exitUnlessRun(action, argv, OPTIONS_RH, STATUS_RUN);
+	}
 	settleRun(rh, &topology, &mode, &columns);
 	if (mode == RUN_MODE_GCHECK && checkGCheckOptions(&opt) != CL_RUN) exit(RH_EXIT_FATAL);
 	{

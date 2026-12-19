@@ -14,7 +14,7 @@ rh-convert since Q-120 and Q-123: a usage error, exit 64), and the gcheck option
 its message; --steps without its argument exits 64; a gcheck option outside
 gcheck mode exits 64). Also: the help lists the exit statuses and says that
 ray mode returns 0, 64 or 70; the version is "rh (RH) <version>" with "(git ...)" in a git
-checkout; --help and --version with stdout on /dev/full (where it exists)
+checkout; --help, --version and --list-keys with stdout on /dev/full (where it exists)
 report the write error and exit 70; an --input longer than its field is a
 usage error that names -i/--input.
 
@@ -56,7 +56,7 @@ def check(what, got, want_status, out=(), err=(), out_empty=False, err_empty=Fal
 
 for opt in ("--help", "-h"):
     check(f"rh {opt}: usage on stdout, exit 0", run(a.rhf1d, opt), 0,
-          out=("Usage:", "--input=FILE", "--show-config", "run.toml", "rh-convert", "Exit status",
+          out=("Usage:", "--input=FILE", "--show-config", "--list-keys", "run.toml", "rh-convert", "Exit status",
                "1 to 63 completed with problems"), err_empty=True)
 r = run(a.solveray1d, "--help")
 check("rh --mode=ray --help: exit 0, the status of ray mode", r, 0,
@@ -69,13 +69,15 @@ for opt in ("--version", "-V"):
              and (len(words) == 3 or r[1].rstrip().endswith(")")),
              f"rh {opt}: '<program> (RH) <version> [(git ...)]'", repr(r[1]))
 if os.path.exists("/dev/full"):
-    for opt in ("--help", "--version"):
+    for opt in ("--help", "--version", "--list-keys"):
         with open("/dev/full", "w") as full:
             p = subprocess.run(cli.argv(a.rhf1d, opt), cwd=d, stdout=full,
                                stderr=subprocess.PIPE, text=True, timeout=60)
         ck.check(p.returncode == EXIT_FATAL and "write error" in p.stderr,
                  f"rh {opt} > /dev/full: write error, exit 70",
                  f"(status {p.returncode}; stderr {p.stderr[:200]!r})")
+check("rh --list-keys: the keys as JSON on stdout, exit 0 (tests/e2e/list_keys.py checks them)", run(a.rhf1d, "--list-keys"), 0,
+      out=('"format": 1', '"key": "solver.method"'), err_empty=True)
 check("rh -i <too long>: usage error naming -i/--input", run(a.rhf1d, "-i", "x" * 400),
       EXIT_USAGE, err=("-i/--input", "too long", "Try '"), out_empty=True)
 check("rh --bogus: usage error, exit 64", run(a.rhf1d, "--bogus"), EXIT_USAGE,
