@@ -197,4 +197,5 @@ const GeometryOps geometryOps1D = {
 	.bg_add_operator    = addTri,
 	.rii                = RII_1D,
 	.vproject           = vproject_1D,
+	.vproject_dir       = vprojectDir_1D,
 	.hydrostatic        = Hydrostatic_1D};

@@ -81,7 +81,9 @@ void Bproject_1D(RHState *rh);
 	   hydrostatic equilibrium iteration -- ------- */
 
 double                 vproject_1D(RHState *rh, int k, int mu);
-double                 RII_1D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2);
+double                 vprojectDir_1D(RHState *rh, int k, const RayDir *n);
+double                 RII_1D(RHState *rh, double v_emit, double v_abs, double adamp, const RayDir *n1, const RayDir *n2,
+							  bool_t same);
 RH_NODISCARD rh_status Hydrostatic_1D(RHState *rh, int NmaxIter, double iterLimit);
 
 /* --- Formal solution related --                      -------------- */

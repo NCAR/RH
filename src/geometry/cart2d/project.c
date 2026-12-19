@@ -27,6 +27,11 @@ double vproject_2D(RHState *rh, int k, int mu)
 	return rh->model->rays.mux[mu] * rh->atmos->grid->vx[k] +
 		   rh->model->rays.muz[mu] * rh->atmos->grid->vz[k];
 }
+
+double vprojectDir_2D(RHState *rh, int k, const RayDir *n)
+{
+	return n->mux * rh->atmos->grid->vx[k] + n->muz * rh->atmos->grid->vz[k];
+}
 /* ------- end ---------------------------- vproject.c -------------- */
 
 /* ------- begin -------------------------- Bproject.c -------------- */

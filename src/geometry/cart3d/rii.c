@@ -20,7 +20,8 @@
 		 v_abs  -- Frequency absorbed photon (Doppler units).
 		 v_emit -- Frequency emitted photon (Doppler units).
 		 adamp  -- Damping parameter line.
-		 mu1,2  -- Index of incoming and outgoing ray, respectively.
+		 n1, n2 -- Directions of the emitted and the absorbed photon (cosines).
+		 same   -- The two are the same direction: the singular theta = 0 term, left out.
 
 	   Note: The dipole phase function is used:
 
@@ -44,19 +45,18 @@
 
 /* ------- begin -------------------------- RII.c ------------------- */
 
-double RII_3D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2)
+double RII_3D(RHState *rh, double v_emit, double v_abs, double adamp, const RayDir *n1, const RayDir *n2, bool_t same)
 {
 	double vmin, vplus, rii,
 		sin_theta, cos_theta, sec_theta, csc_theta2;
 
-	if (mu1 == mu2) return 0.0;
+	(void) rh;
+	if (same) return 0.0;
 
 	/* --- cos_theta is the cosine of the acute angle between incoming
 		   and outgoing photons. --                      -------------- */
 
-	cos_theta = rh->model->rays.mux[mu1] * rh->model->rays.mux[mu2] +
-				rh->model->rays.muy[mu1] * rh->model->rays.muy[mu2] +
-				rh->model->rays.muz[mu1] * rh->model->rays.muz[mu2];
+	cos_theta = n1->mux * n2->mux + n1->muy * n2->muy + n1->muz * n2->muz;
 	if (cos_theta < 0.0) cos_theta = -cos_theta;
 
 	sin_theta  = sqrt(1.0 - SQ(cos_theta));

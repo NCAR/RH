@@ -72,11 +72,26 @@ typedef struct {
 	int     brN;
 } JgasWork;
 
+/* --- The incoming directions of the angle-dependent PRD integral
+	   (N-78): N directions with weights wmu, whose intensities are
+	   the rows of the Imu. In a run these are the model's rays (the
+	   solver's prd_in is empty and prdIncoming gives them, borrowed);
+	   a ray run takes the directions of the main run's rays, an
+	   owned copy -- --------------------------------------------- */
+
+typedef struct {
+	int     N;
+	double *mux, *muy, *muz, *wmu;
+	bool_t  owned; /* the arrays are the solver's, freed with it */
+} PRDQuadrature;
+
 typedef struct {
 	bool_t updateJ;
 	bool_t stokesFull; /* adjustStokesMode switched this solve to full
 						  Stokes; stokesMode() (state.h), Q-67 */
-	int               *PRDindex;
+	int          *PRDindex;
+	PRDQuadrature prd_in;         /* the incoming directions of the angle-dependent PRD integral, when they are not
+									 the model's rays (N-78); N = 0: the model's rays (prdIncoming, state.h) */
 	struct RHImuStore *imu_store; /* Imu of PRD_ANGLE_DEP = full (store.h, Q-76 c): made by initSolution */
 	double           **J, **I, **Stokes_Q, **Stokes_U, **Stokes_V, **J20, **Jgas, **Jgas_fixed, **Ilast,
 		**v_los;
@@ -165,7 +180,7 @@ void                   initSpectrum(void);
 RH_NODISCARD rh_status Opacity(RHState *rh, int nspect, int mu, bool_t top_to_bottom, bool_t activate);
 void                   Planck(int Nspace, double *T, double lambda0, double *Bnu);
 
-long                   imuRowCount(RHState *rh);              /* rows of the Imu store: 2 Nrays per PRD wavelength */
+long                   imuRowCount(RHState *rh);              /* rows of the Imu store: 2 N per PRD wavelength, N the incoming directions (prdIncoming) */
 bool_t                 imuRestartFills(RHState *rh);          /* the Imu of a restart is put into the store by the program (Q-77 c) */
 RH_NODISCARD rh_status writeJgas(RHState *rh, double **Jgas); /* rh_io (io/jgasfile.c) */
 RH_NODISCARD rh_status jgasWrite(RHState *rh);                /* writeJgas where writeSpectrum wrote it before (Q-76 d) */

@@ -44,7 +44,7 @@
 
 static long imuRecord(RHState *rh, int nspect, int mu, bool_t to_obs)
 {
-	return 2L * ((long) rh->solver->radiation.PRDindex[nspect] * rh->model->rays.Nrays + mu) + (to_obs ? 1 : 0);
+	return 2L * ((long) rh->solver->radiation.PRDindex[nspect] * prdIncoming(rh).N + mu) + (to_obs ? 1 : 0);
 }
 
 rh_status readImu(RHState *rh, int nspect, int mu, bool_t to_obs, double *I)

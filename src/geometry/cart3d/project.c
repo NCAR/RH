@@ -32,6 +32,11 @@ double vproject_3D(RHState *rh, int k, int mu)
 		   rh->model->rays.muy[mu] * rh->atmos->grid->vy[k] +
 		   rh->model->rays.muz[mu] * rh->atmos->grid->vz[k];
 }
+
+double vprojectDir_3D(RHState *rh, int k, const RayDir *n)
+{
+	return n->mux * rh->atmos->grid->vx[k] + n->muy * rh->atmos->grid->vy[k] + n->muz * rh->atmos->grid->vz[k];
+}
 /* ------- end ---------------------------- vproject.c -------------- */
 
 /* ------- begin -------------------------- Bproject.c -------------- */

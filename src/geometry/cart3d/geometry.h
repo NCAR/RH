@@ -109,7 +109,9 @@ void                   Bproject_3D(RHState *rh);
 	   of a line between the rays mu1 and mu2 -- ------- */
 
 double                 vproject_3D(RHState *rh, int k, int mu);
-double                 RII_3D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2);
+double                 vprojectDir_3D(RHState *rh, int k, const RayDir *n);
+double                 RII_3D(RHState *rh, double v_emit, double v_abs, double adamp, const RayDir *n1, const RayDir *n2,
+							  bool_t same);
 RH_NODISCARD rh_status writeGeometry_3D(RHState *rh, Geometry *geometry);
 double                 Interpolate_3D(RHState *rh, double *f, Geometry *geometry, Stencil *st,
 									  int l, int m);

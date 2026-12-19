@@ -63,6 +63,14 @@ typedef struct {
 	double  *mux, *muy, *muz, *wmu;
 } Rays;
 
+/* --- A direction by its cosines (N-78): what the redistribution
+	   function and the projection of a velocity take, so that a
+	   direction need not be one of the model's rays -- ------------- */
+
+typedef struct {
+	double mux, muy, muz;
+} RayDir;
+
 /* --- The atmosphere: what is read for a column (Q-68, part 3). The
 	   model's fields (the species, the Kurucz lines, the angle set) are
 	   in RHModel, rh->model, and what is derived from the atmosphere
