@@ -815,7 +815,7 @@ rh_status buildCollisionData(RHState *rh, Atom *atom, ParsedCollision *pc)
 	RH_ASSERT(rh, atom->coll == NULL && atom->Ncoll == 0, routineName,
 			  "the collision records of atom %s are already built", atom->ID);
 
-	coll = (CollisionRecord *) callocOrAbort(pc->N > 0 ? pc->N : 1, sizeof(CollisionRecord));
+	RH_TRY_GOTO(result, failed, RH_CALLOC(rh, coll, pc->N > 0 ? pc->N : 1));
 
 	for (n = 0; n < pc->N; n++) {
 		pr      = &pc->rec[n];
@@ -978,7 +978,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 			atomState(rh, atom)->C[ij][k] = 0.0;
 		}
 	}
-	C = (double *) mallocOrAbort(Nspace * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, C, Nspace));
 
 	for (nc = 0; nc < atom->Ncoll; nc++) {
 		cr      = &atom->coll[nc];

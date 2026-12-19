@@ -265,8 +265,8 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 	register int la, k, lap;
 	int          Np, m0, len, m;
 	long         pos;
-	double       q_emit, q0, qN, *q_abs, *qp = NULL, *qu = NULL, *gw = NULL, *W, *J_k,
-								   gnorm, g, scatInt, wsum;
+	double       q_emit, q0, qN, *q_abs = NULL, *qp = NULL, *qu = NULL, *gw = NULL, *W = NULL, *J_k = NULL,
+						   gnorm, g, scatInt, wsum;
 	prdw_t       *wbuf;
 	RHBlockStore *st     = lineState(rh, job->PRDline)->prd_store;
 	RHBlockRange *range  = NULL;
@@ -274,9 +274,9 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 
 	(void) nt;
 
-	J_k   = (double *) mallocOrAbort(XRDline->Nlambda * sizeof(double));
-	q_abs = (double *) mallocOrAbort(XRDline->Nlambda * sizeof(double));
-	W     = (double *) mallocOrAbort(XRDline->Nlambda * sizeof(double));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, J_k, XRDline->Nlambda));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, q_abs, XRDline->Nlambda));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, W, XRDline->Nlambda));
 	RH_TRY_GOTO(result, cleanup,
 				st->ops->open_range(rh, st, job->sub, kbeg, kend, job->initialize, &range));
 
@@ -311,9 +311,9 @@ static rh_status prdIntegrateRange(RHState *rh, int kbeg, int kend, int nt, void
 					   prdfold.c), folded with the interpolation
 					   coefficients and normalized -- ----------------- */
 
-				gw = (double *) reallocOrAbort(gw, Np * sizeof(double));
-				qp = (double *) reallocOrAbort(qp, Np * sizeof(double));
-				qu = (double *) reallocOrAbort(qu, Np * sizeof(double));
+				RH_TRY_GOTO(result, cleanup, RH_REALLOC(rh, gw, Np));
+				RH_TRY_GOTO(result, cleanup, RH_REALLOC(rh, qp, Np));
+				RH_TRY_GOTO(result, cleanup, RH_REALLOC(rh, qu, Np));
 				prdFineGrid(q0, Np, XRDline->symmetric, qp);
 				prdFineGrid(q0, Np, FALSE, qu); /* GII: unfolded grid */
 				gnorm = 0.0;
@@ -372,11 +372,13 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 	register int la, k, kxrd;
 	char         label[MAX_MESSAGE_LENGTH];
 	int          Nsubordinate;
-	double       cDop, *adamp, *Yj, *denom;
+	double       cDop, *adamp = NULL, *Yj = NULL, *denom = NULL;
 	Atom        *atom;
-	AtomicLine **XRD;
+	AtomicLine **XRD = NULL;
 	PRDjob       job;
 	rh_status    result = RH_OK;
+
+	job.initialize = FALSE; /* until prdEnsureStore says: cleanup reads it */
 
 	/* --- Routine for angle-averaged and hybrid angle-dependent
 		   approximation. In the latter Jgas is used instead of J -- -- */
@@ -393,7 +395,7 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 	else
 		Nsubordinate = 1;
 
-	XRD    = (AtomicLine **) mallocOrAbort(Nsubordinate * sizeof(AtomicLine *));
+	RH_TRY(RH_MALLOC(rh, XRD, Nsubordinate));
 	XRD[0] = PRDline;
 	if (rh->options->input.XRD) {
 		for (kxrd = 0; kxrd < PRDline->Nxrd; kxrd++)
@@ -407,10 +409,10 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 			lineState(rh, PRDline)->rho_prd[la][k] = 1.0;
 		}
 	}
-	Yj    = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	denom = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	adamp = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	cDop  = (NM_TO_M * PRDline->lambda0) / (4.0 * PI);
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, Yj, rh->atmos->Nspace));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, denom, rh->atmos->Nspace));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, adamp, rh->atmos->Nspace));
+	cDop = (NM_TO_M * PRDline->lambda0) / (4.0 * PI);
 
 	prdInflow(rh, atom, PRDline, XRD, Nsubordinate, Yj);
 	for (k = 0; k < rh->atmos->Nspace; k++) {
@@ -435,7 +437,7 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 
 	if (job.initialize) {
 		free(lineState(rh, PRDline)->prd_block);
-		lineState(rh, PRDline)->prd_block = (long *) mallocOrAbort((size_t) Nsubordinate * rh->atmos->Nspace * sizeof(long));
+		RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, lineState(rh, PRDline)->prd_block, (size_t) Nsubordinate * rh->atmos->Nspace));
 	}
 
 	/* --- Loop over subordinate lines --                -------------- */
@@ -562,10 +564,10 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 
 	PRDAngleJob *job  = (PRDAngleJob *) arg;
 	AtomicLine  *line = job->PRDline;
-	int          Nl   = line->Nlambda, k, la, mu, mup, to_obs, d, lap, lamu, Np, m, *m0, *len,
+	int          Nl = line->Nlambda, k, la, mu, mup, to_obs, d, lap, lamu, Np, m, *m0 = NULL, *len = NULL,
 		Nrow;
 	long   pos, start;
-	double v_emit, v0, vN, *vp = NULL, *v_abs, *rii = NULL, *W, norm, wmup, s, wsum,
+	double v_emit, v0, vN, *vp = NULL, *v_abs = NULL, *rii = NULL, *W = NULL, norm, wmup, s, wsum,
 						   *I_d, phi;
 	prdw_t       *wbuf;
 	RHBlockStore *st     = lineState(rh, job->PRDline)->prd_store;
@@ -574,10 +576,10 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 
 	(void) nt;
 
-	v_abs = (double *) mallocOrAbort((size_t) job->Ndir * Nl * sizeof(double));
-	W     = (double *) mallocOrAbort((size_t) job->Ndir * Nl * sizeof(double));
-	m0    = (int *) mallocOrAbort(job->Ndir * sizeof(int));
-	len   = (int *) mallocOrAbort(job->Ndir * sizeof(int));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, v_abs, (size_t) job->Ndir * Nl));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, W, (size_t) job->Ndir * Nl));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, m0, job->Ndir));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, len, job->Ndir));
 	RH_TRY_GOTO(result, cleanup, st->ops->open_range(rh, st, 0, kbeg, kend, job->initialize, &range));
 
 	for (k = kbeg; k < kend; k++) {
@@ -610,8 +612,8 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 						phi = (rh->atmos->moving || (line->polarizable && stokesMode(rh) == FULL_STOKES))
 								  ? lineState(rh, line)->phi[lamu][k]
 								  : lineState(rh, line)->phi[la][k];
-						rii = (double *) reallocOrAbort(rii, Np * sizeof(double));
-						vp  = (double *) reallocOrAbort(vp, Np * sizeof(double));
+						RH_TRY_GOTO(result, cleanup, RH_REALLOC(rh, rii, Np));
+						RH_TRY_GOTO(result, cleanup, RH_REALLOC(rh, vp, Np));
 						prdFineGrid(v0, Np, FALSE, vp);
 						norm = 0.0;
 						for (m = 0; m < Nrow; m++) W[m] = 0.0;
@@ -675,7 +677,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	const char   routineName[] = "PRDAngleScatter";
 	register int k, mu, lap, d;
 	char         label[MAX_MESSAGE_LENGTH];
-	double       cDop, Jbar, *Yj, *Irow;
+	double       cDop, Jbar, *Yj = NULL, *Irow;
 	Atom        *atom;
 	PRDAngleJob  job;
 	rh_status    result = RH_OK;
@@ -695,17 +697,23 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	RH_TRY(prdEnsureStore(rh, PRDline, routineName, 1, &job.initialize));
 	job.PRDline = PRDline;
 	job.Ndir    = 2 * rh->model->rays.Nrays;
-	job.g       = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	job.denom   = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	job.adamp   = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	job.sv      = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	job.v_los   = matrix_double(rh, rh->model->rays.Nrays, rh->atmos->Nspace);
+	job.Iall    = NULL;
+	job.g       = NULL;
+	job.denom   = NULL;
+	job.adamp   = NULL;
+	job.sv      = NULL;
+	job.v_los   = NULL;
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.g, rh->atmos->Nspace));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.denom, rh->atmos->Nspace));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.adamp, rh->atmos->Nspace));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.sv, rh->atmos->Nspace));
+	job.v_los = matrix_double(rh, rh->model->rays.Nrays, rh->atmos->Nspace);
 	if (job.initialize) {
 		free(lineState(rh, PRDline)->prd_block);
-		lineState(rh, PRDline)->prd_block = (long *) mallocOrAbort(rh->atmos->Nspace * sizeof(long));
+		RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, lineState(rh, PRDline)->prd_block, rh->atmos->Nspace));
 	}
 	job.blocksize = lineState(rh, PRDline)->prd_block;
-	Yj            = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, Yj, rh->atmos->Nspace));
 
 	/* --- Inflow Yj into the upper level and the weight g of the
 		   scattering integral (see prdInflow) --         -------------- */
@@ -733,7 +741,6 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 		   old code held (one direction at a time), the same order as
 		   the line's per-ray profiles --                 -------------- */
 
-	job.Iall = NULL;
 	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.Iall, (size_t) job.Ndir * PRDline->Nlambda * rh->atmos->Nspace));
 	Irow = (double *) malloc(rh->atmos->Nspace * sizeof(double));
 	if (Irow == NULL) {
@@ -775,7 +782,7 @@ cleanup:
 	free(job.denom);
 	free(job.adamp);
 	free(job.sv);
-	freeMatrix(rh, (void **) job.v_los);
+	freeMatrixClear(rh, (void ***) &job.v_los);
 	free(Yj);
 	return result;
 }
