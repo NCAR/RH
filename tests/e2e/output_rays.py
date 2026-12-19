@@ -21,9 +21,13 @@ the design of Q-80):
  5. a TOML run with the memory stores and no J in the state leaves no Imu.dat, background.dat or PRD weights files
     and has its rays;
  6. ray mode with [[output.rays]] (two directions) equals two ray runs with [ray];
- 7. the errors: at read time (both [ray] and [[output.rays]], prd.angle_dependence = "full", a bad name, a bad
+ 7. the errors: at read time (both [ray] and [[output.rays]], a bad name, a bad
     direction, gcheck mode, unknown and misplaced keys) and before the run's work (the same resulting file
     twice, a name that is an output derived from a species) each with its message and no iteration run;
+ 7b. prd.angle_dependence = "full" (N-78, Q-152): the rays of a run take the main run's angle quadrature as the
+    incoming directions of the PRD integral and read its Imu store (1-D, and 2-D with SET_A2): each is the ray of
+    a separate ray run from the state.h5 and the Imu.dat of the same main run, value for value, and is
+    close to the main run's own ray at its directions (the largest relative difference is printed);
  8. a ray that fails (a wavelength index outside the grid): the run's outputs are complete, the ray's error is
     reported, stats.toml is written and the status is 70, the next rays are not run.
 
@@ -94,7 +98,7 @@ def with_rays(text, tables):
     return text.rstrip("\n") + "\n\n" + "\n".join(tables)
 
 
-def ray_ref_edits(case, mu, outdir, ascii_=False, store=None):
+def ray_ref_edits(case, mu, outdir, ascii_=False, store=None, imu=False):
     """The TOML of the main run as a ray run of the direction mu from the files of the main run."""
     if case == "1d_nofield":
         ray = f"muz = {mu}"
@@ -103,8 +107,9 @@ def ray_ref_edits(case, mu, outdir, ascii_=False, store=None):
         ray = f"mux = {mux}\nmuz = {muz}"
     if ascii_:
         ray += "\nascii_table = true"
+    imu_file = 'imu_file = "Imu.dat"\n' if imu else ""
     e = [("[run]\n", '[run]\nmode = "ray"\n'),
-         ("[output]\n", f'[restart]\nstate_file = "state.h5"\nj = true\n\n[ray]\n{ray}\n\n[output]\ndir = "{outdir}"\n')]
+         ("[output]\n", f'[restart]\nstate_file = "state.h5"\n{imu_file}j = true\n\n[ray]\n{ray}\n\n[output]\ndir = "{outdir}"\n')]
     return edits(*e)
 
 
@@ -115,12 +120,14 @@ def old_pops(text):
     return text.replace(old, '{ file = "../../Atoms/CaII.atom", active = true, initial = "old_populations" }')
 
 
-def ref_run(case, main, rh, tag, mu, ascii_=False):
+def ref_run(case, main, rh, tag, mu, ascii_=False, imu=False):
     """The separate ray run of the direction mu from the files of main: its output directory."""
     rd = copy_dir(work, f"ref_{tag}_{mu.replace(':', '_')}", main)
     os.makedirs(os.path.join(rd, "rayfile"))
     text = open(os.path.join(rd, "run.toml")).read()
-    text = old_pops(ray_ref_edits(case, mu, "rayfile", ascii_)(text))
+    if "[[output.rays]]" in text:  # a main run with in-run rays: the ray run has its own [ray]
+        text = text[:text.index("[[output.rays]]")]
+    text = old_pops(ray_ref_edits(case, mu, "rayfile", ascii_, imu=imu)(text))
     with open(os.path.join(rd, "run.toml"), "w") as f:
         f.write(text)
     rr = execute(rh, rd, ["run.toml"])
@@ -347,8 +354,6 @@ def error_cases(rh):
     failed_run("e_both", case, [edits(("[run]\n", '[run]\nmode = "ray"\n'),
                                       ("[output]\n", '[restart]\nstate_file = "state.h5"\nj = true\n\n[ray]\nmuz = 0.5\n\n[output]\n')), one], rh,
                "[ray] and [[output.rays]] are both given", "error: [ray] with [[output.rays]]")
-    failed_run("e_full", case, [edits(('angle_dependence = "averaged"', 'angle_dependence = "full"')), one], rh,
-               ["prd.angle_dependence = \"full\"", "N-78"], "error: [[output.rays]] with prd.angle_dependence = full")
     for tag, nm, text in (("empty", "", "is an empty string"), ("long", "x" * 64, "longer than 63"),
                           ("slash", "a/b", "has a '/'"), ("fixed", "spectrum.out", "is the name of an output of the run"),
                           ("jfile", "J.dat", "is the name of an output of the run"),
@@ -479,6 +484,54 @@ def failing_ray(rh):
              "failing ray: no rays.h5 is left (an incomplete file is not published)", str(sorted(os.listdir(d))))
 
 
+def full_edits(case, limit):
+    """The main run of 7b: full angle-dependent PRD, the stores of main_edits but the Imu in a file (a separate ray
+    run reads Imu.dat), 3 Gauss-Legendre rays (1-D) or SET_A2 (2-D), solver.iter_limit limit."""
+    e = [('angle_dependence = "averaged"', 'angle_dependence = "full"'),
+         ('[storage.background]\nstore = "file"\nfile = "background.dat"', '[storage.background]\nstore = "memory"'),
+         ('[storage.prd_weights]\nstore = "file"', '[storage.prd_weights]\nstore = "memory"'),
+         ("[data]", '[chemistry]\nsolve_ne = "once"\n\n[data]')]
+    if case == "1d_nofield":
+        e += [("[angles]\nn_rays = 5", "[angles]\nn_rays = 3"),
+              ("[solver]\nn_max_iter = 3\niter_limit = 1.0e-2", f"[solver]\nn_max_iter = 400\niter_limit = {limit}")]
+    else:
+        e += [('[angles]\nset = "gl"\nn_inclination = 3\nn_azimuth = 2', '[angles]\nset = "a2"'),
+              ("[solver]\nn_max_iter = 2\niter_limit = 1.0e-2", f"[solver]\nn_max_iter = 400\niter_limit = {limit}")]
+    return edits(*e)
+
+
+def full_case(case, rh):
+    """7b: [[output.rays]] with prd.angle_dependence = "full"."""
+    import h5py
+    import numpy as np
+    if case == "1d_nofield":
+        dirs = ["0.1127016653792583", "0.3", "0.5", "0.8872983346207417"]  # three Gauss-Legendre nodes and one between
+        nodes = {0: 0, 2: 1, 3: 2}                                          # direction -> the ray of the main run
+    else:
+        dirs = ["0.57735026:0.5773502875688769", "-0.57735026:0.5773502875688769"]   # the two rays of SET_A2
+        nodes = {0: 0, 1: 1}
+    tables = [entry(case, mu) for mu in dirs]
+    d, r = new_run(f"{case}_full", case, [full_edits(case, "1.0e-4"), lambda t: with_rays(t, tables)], rh)
+    ck.check(r.returncode in RAN and f"Ray {len(dirs)} of" in r.stdout and len(spectra(d)) == len(dirs),
+             f"{case}, full: the run with {len(dirs)} rays ran and wrote them", f"(status {r.returncode})\n{r.tail(15)}")
+    if len(spectra(d)) != len(dirs):
+        return
+    with h5py.File(os.path.join(d, "result.h5")) as f:
+        I = f["spectrum/I"][()]
+    worst = 0.0
+    for i, mu in enumerate(dirs):
+        refd = ref_run(case, d, rh, f"{case}_full", mu, imu=True)
+        rname = spectra(refd)[0]
+        ck.check(ray_same(d, rname, refd, rname),
+                 f"{case}, full: mu = {mu}: the ray of the run is the separate ray run's {rname} (from state.h5 and Imu.dat), value for value")
+        if i in nodes:
+            ray = ray_intensity(d, rname).reshape(I[:, nodes[i]].shape)
+            worst = max(worst, float(np.max(np.abs(ray - I[:, nodes[i]]) / np.abs(I[:, nodes[i]]))))
+    print(f"measure: {case}, full, iter_limit 1e-4: a ray at a direction of the main run against the main run's own ray: "
+          f"largest relative difference {worst:.3e}")
+    ck.check(worst < 1e-3, f"{case}, full: the in-run ray at a direction of the main run is its ray, to the convergence of the main run ({worst:.2e})")
+
+
 def measure_iteration(rh):
     """B-112: a main with solve_ne = iteration, its in-run ray against a separate ray run (file store)."""
     case = "1d_nofield"
@@ -525,6 +578,9 @@ if "2d" in res:
 if "1d_nofield" in res:
     overwrite_cases(prog(a.rh, "1d"), res["1d_nofield"][0])
     ray_mode_failures(prog(a.rh, "1d"), res["1d_nofield"][0])
+full_case("1d_nofield", prog(a.rh, "1d"))
+if "2d" in res:
+    full_case("2d", prog(a.rh, "2d"))
 stop_case(prog(a.rh, "1d"))
 lean_case(prog(a.rh, "1d"))
 error_cases(prog(a.rh, "1d"))

@@ -28,9 +28,8 @@
 
 rh_status apiSynthMuChecks(const rh_solver *s, const MuRequest *m, rh_error *err)
 {
-	const char      *where = "rh_solver_synthesize";
-	const RHState   *rh    = s->rh;
-	const InputData *in    = &rh->options->input;
+	const char    *where = "rh_solver_synthesize";
+	const RHState *rh    = s->rh;
 
 	if (rh->model->topology != ONE_D_PLANE)
 		return apiFail(err, RH_E_INPUT, where, "n_mu = %d: a synthesis at a client's mu is for 1-D atmospheres only for now", m->n_mu);
@@ -39,8 +38,6 @@ rh_status apiSynthMuChecks(const rh_solver *s, const MuRequest *m, rh_error *err
 	if (!rh->solver->initDone) return apiFail(err, RH_E_STATE, where, "the solution is not initialized: rh_solver_init (or rh_solver_restore) first");
 	if (rh->model->hydrostatic)
 		return apiFail(err, RH_E_INPUT, where, "n_mu = %d: not for a hydrostatic run (the depth scale of the solver is rescaled after the synthesis; F-23)", m->n_mu);
-	if (rh->model->NPRDactive > 0 && in->PRD_angle_dep == PRD_ANGLE_DEP)
-		return apiFail(err, RH_E_INPUT, where, "n_mu = %d: not with prd.angle_dependence = \"full\" and PRD lines (the angle-dependent intensities are not taken from the state yet; N-78)", m->n_mu);
 	return RH_OK;
 }
 /* ------- end ---------------------------- apiSynthMuChecks.c ---- */

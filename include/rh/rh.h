@@ -523,7 +523,7 @@ RH_API RH_NODISCARD rh_status rh_solver_stats(const rh_solver *solver, rh_solve_
 
    Refused with RH_E_INPUT before anything is changed: n_mu < 0, mu not
    finite or outside (0, 1], I (or Q, U, V as above) NULL, a model that is not
-   1-D, PRD_ANGLE_DEP = full with PRD lines (N-78), a hydrostatic run (F-23).
+   1-D, a hydrostatic run (F-23).
    RH_E_STATE as the synthesis, and when the atmosphere was not given to this
    solver by rh_solver_set_atmos (or its last set failed). RH_E_STOPPED: a
    stop in the synthesis or the sweep; the buffers are then undefined. RH_E_NOMEM.

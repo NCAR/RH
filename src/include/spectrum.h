@@ -93,6 +93,7 @@ typedef struct {
 	bool_t        prd_near_warned; /* the warning of nearly parallel directions of the PRD integral was given (N-86) */
 	PRDQuadrature prd_in;          /* the incoming directions of the angle-dependent PRD integral, when they are not
 									  the model's rays (N-78); N = 0: the model's rays (prdIncoming, state.h) */
+	bool_t             imu_lent;   /* imu_store and prd_in are the main state's (a ray state, Q-152): nothing here resets, fills or frees them */
 	struct RHImuStore *imu_store;  /* Imu of PRD_ANGLE_DEP = full (store.h, Q-76 c): made by initSolution */
 	double           **J, **I, **Stokes_Q, **Stokes_U, **Stokes_V, **J20, **Jgas, **Jgas_fixed, **Ilast,
 		**v_los;

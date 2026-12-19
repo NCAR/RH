@@ -662,8 +662,7 @@ static const char *const rayEntryKeys[] = {"mux", "muy", "muz", "wavelengths", "
    in 1-D) and name. The rules of the direction are those of ray.input
    (rayCosineFaults); the file names are checked against each other and the
    outputs of the run (rayNameProblem). Run mode and ray mode only; not with
-   [ray]; in run mode not with prd.angle_dependence = "full" (the ray of a
-   state has no Imu, N-78) -- ------------------------------------- */
+   [ray] -- ------------------------------------------------------ */
 
 static void rayEntryProblem(Doc *D, const toml_datum_t *at, int n, const char *key, const char *fmt, ...)
 	__attribute__((format(printf, 5, 6)));
@@ -704,14 +703,6 @@ static void readOutputRays(Doc *D)
 	if (rayTablePresent(D))
 		problem(D, arr, "[ray] and [[output.rays]] are both given: [ray] is the one direction of a ray run, [[output.rays]]"
 						" the directions of a run (or several of a ray run): give one of them");
-	{
-		const toml_datum_t *dPrd = get(D, "prd.angle_dependence");
-
-		if (mode == RUN_MODE_RUN && dPrd != NULL && !strcmp(dPrd->u.s, "full"))
-			problem(D, arr,
-					"[[output.rays]] with prd.angle_dependence = \"full\" in run mode: a ray of the state of the run needs"
-					" the angle-dependent intensities of the run, which are not taken from the state yet (N-78)");
-	}
 
 	D->Nrays     = arr->u.arr.size;
 	D->rays      = (RayOptions *) callocOrAbort(D->Nrays, sizeof(RayOptions));

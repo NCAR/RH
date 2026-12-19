@@ -14,7 +14,8 @@
 	   made. rhRestartPops: the converged populations of the ACTIVE
 	   species (and the main entries' own for passive ones), into the
 	   solver's records, before the arrays of the species are made.
-	   rhRestartJ: J and J20 lent, Jgas copied (before initSolution).
+	   rhRestartJ: J and J20 lent, Jgas copied, the Imu store and the
+	   angle quadrature of full angle-dependent PRD lent (before initSolution).
 	   rhRestartRates: the radiative rates (between initSolution and
 	   initScatter). rhRayAfterBuild and rhRayBeforeArrays are the first
 	   and second as hooks of RHSetAtmosParams, with .user the main state.

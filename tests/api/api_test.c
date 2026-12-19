@@ -3143,14 +3143,15 @@ static double nodesDiff(const char *which, const char *limit, int check)
 	MuBuf         b, b2;
 	size_t        nspect, nrays, k, jn0, jn1;
 	double       *mainI, *mainI2, *J, *J2, d = 0.0, lim = atof(limit);
-	int           moving = (strstr(which, "moving") != NULL), hybrid = (strstr(which, "hybrid") != NULL), n;
+	int           moving = (strstr(which, "moving") != NULL), hybrid = (strstr(which, "hybrid") != NULL), full = (strstr(which, "full") != NULL), n;
 
 	optIterLimit = limit;
 	optIter      = 200;
 	optScatter   = 100;
 	if (hybrid) optAngle = "approximate";
+	if (full) optAngle = "full"; /* the rays take the quadrature and the Imu of the solver (N-78, Q-152) */
 	readColumn(&c, "Atmos/FALC_82.atmos");
-	setup(&s, hybrid ? 3 : 0, 3, moving ? RH_MODEL_MOVING : 0u, NULL);
+	setup(&s, (hybrid || full) ? 3 : 0, 3, moving ? RH_MODEL_MOVING : 0u, NULL);
 	a  = moving ? newAtmosMoving(&c) : newAtmos(&c, 1.0);
 	sv = newSolver(&s);
 	run(sv, a, &info, 0, RH_START_COLD);
@@ -3196,9 +3197,11 @@ static double nodesDiff(const char *which, const char *limit, int check)
 
 static void testSynthMuNodes(const char *which)
 {
-	double d6 = nodesDiff(which, "1e-6", 1), d8 = nodesDiff(which, "1e-8", 1);
+	const int   full = (strstr(which, "full") != NULL); /* the full angle-dependent PRD solve is slower: looser limits */
+	const char *l6 = full ? "1e-4" : "1e-6", *l8 = full ? "1e-6" : "1e-8";
+	double      d6 = nodesDiff(which, l6, 1), d8 = nodesDiff(which, l8, 1);
 
-	CHECK(d8 < d6, "%s: the difference does not shrink with iter_limit: %.3e at 1e-6, %.3e at 1e-8", which, d6, d8);
+	CHECK(d8 < d6, "%s: the difference does not shrink with iter_limit: %.3e at %s, %.3e at %s", which, d6, l6, d8, l8);
 }
 
 /* --- Many mu in one call are one call per mu (to the bit), in any order; the
@@ -3674,22 +3677,6 @@ static void testSynthMuRefuse(void)
 	rh_atmos_destroy(a);
 	teardown(&s);
 
-	/* --- PRD with angle_dependence "full": refused with N-78 (the model's rays still synthesize) -- */
-
-	optAngle = "full";
-	optIter  = 2;
-	setup(&s, 3, 3, 0, NULL);
-	sv = newSolver(&s);
-	muAlloc(&b, (size_t) s.info.nspect, 0);
-	MUST_(rh_solver_set_atmos(sv, a = newAtmos(&c, 1.0), 0, &e_));
-	MUST_(rh_solver_init(sv, RH_START_COLD, &e_));
-	memset(&e, 0, sizeof e);
-	CHECK(muCall(sv, 0, one, 1, &b, &sp, &e) == RH_E_INPUT && strstr(e.message, "N-78") != NULL, "PRD full: %s", e.message);
-	REFUSED(RH_E_STATE, rh_solver_view(sv, RH_Q_INTENSITY, 0, &v, &e_)); /* refused before the synthesis */
-	muFree(&b);
-	rh_solver_destroy(sv);
-	rh_atmos_destroy(a);
-	teardown(&s);
 	optAngle = "averaged";
 	optIter  = 25;
 

@@ -1268,7 +1268,7 @@ After phase 5 (decided 2026-12-07): rays as the last step of a run,
 with ray mode a restart followed by the same step (Q-80); it removes the
 coupling of a ray run to the `background.dat` record index and to a re-run
 of `SortLambda`. It needs the stores and restarts of Q-75 to Q-77.
-*Done 2026-12-10 (#837, #840).* As built: `[[output.rays]]` (also in ray mode); a fresh ray state per direction, fed from the main state in memory (design C), with the converged n_e; full angle-dependent PRD is refused with rays in run mode until N-78; each ray recomputes the background.
+*Done 2026-12-10 (#837, #840).* As built: `[[output.rays]]` (also in ray mode); a fresh ray state per direction, fed from the main state in memory (design C), with the converged n_e; full angle-dependent PRD works since Q-152 (the ray lends the main state's quadrature and Imu store); each ray recomputes the background.
 Then (decided 2026-12-10): the intermediate merge of `chrysalis` into
 `modernize` (§6.1; *done 2026-12-11, #869*), phase 6, and plan step 8
 (N-78) after phase 6. Since

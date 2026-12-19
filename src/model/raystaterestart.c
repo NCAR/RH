@@ -243,7 +243,8 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 	   frees them, the ray's formal solution does not write them,
 	   updateJ is FALSE), Jgas copied: initSolution copies Jgas_restart
 	   into the Jgas of the state and frees it. The Imu of full
-	   angle-dependent PRD is not taken from a state: N-78 -- --------- */
+	   angle-dependent PRD is the main run's store, lent with its
+	   quadrature (prd_in, imu_lent): Q-152 -- --------------------- */
 
 rh_status rhRestartJ(RHState *ray, const RHState *from)
 {
@@ -252,10 +253,6 @@ rh_status rhRestartJ(RHState *ray, const RHState *from)
 	const Radiation *f             = &from->solver->radiation;
 	size_t           Nvalues       = (size_t) ray->model->spectrum.Nspect * (size_t) ray->atmos->Nspace;
 
-	if (ray->model->NPRDactive > 0 && ray->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
-		return Fail(ray, RH_E_INPUT, routineName,
-					"A ray from the state of a main run with prd.angle_dependence = \"full\" and active PRD lines needs its"
-					" angle-dependent intensities, which are not taken from the state yet (N-78)");
 	if (from->model->spectrum.Nspect != ray->model->spectrum.Nspect || from->atmos->Nspace != ray->atmos->Nspace)
 		return Fail(ray, RH_E_STATE, routineName,
 					"The wavelength grid (%d) or the atmosphere (%d points) of the main run is not that of the ray state"
@@ -263,6 +260,18 @@ rh_status rhRestartJ(RHState *ray, const RHState *from)
 					from->model->spectrum.Nspect, from->atmos->Nspace, ray->model->spectrum.Nspect, ray->atmos->Nspace);
 	if (f->J == NULL || (ray->options->input.backgr_pol && f->J20 == NULL))
 		return Fail(ray, RH_E_STATE, routineName, "The main run has no mean intensity (J, J20) to lend");
+
+	/* --- Full angle-dependent PRD (N-78, Q-152): the ray's direction is the outgoing one; the incoming ones are
+		   the main run's, and their intensities its Imu store, which the ray state reads and does not touch -- */
+
+	if (ray->model->NPRDactive > 0 && ray->options->input.PRD_angle_dep == PRD_ANGLE_DEP) {
+		if (f->imu_store == NULL)
+			return Fail(ray, RH_E_STATE, routineName, "The main run has no Imu (prd.angle_dependence = \"full\") to read");
+		r->prd_in       = prdIncoming(from);
+		r->prd_in.owned = FALSE;
+		r->imu_store    = f->imu_store;
+		r->imu_lent     = TRUE;
+	}
 
 	releaseJRestart(ray);
 	r->J_lent      = TRUE;
