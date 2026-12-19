@@ -658,6 +658,10 @@ RH_NODISCARD rh_status readRunTable(RHState *rh, const char *file, RunTable *run
 RH_NODISCARD rh_status readConfigTomlText(RHState *rh, const char *name, const char *text,
 										  size_t length);
 RH_NODISCARD rh_status printConfig(RHState *rh, FILE *out);
+
+/* --list-keys (Q-136, listkeys.c): every key of the configuration as JSON, with its type, default, geometries and
+   solver methods; the output is docs/user/keys.json. The caller checks out for a write error */
+RH_NODISCARD rh_status tomlListKeys(FILE *out);
 RH_NODISCARD rh_status convertConfig(RHState *rh, FILE *out);
 
 RH_NODISCARD rh_status setAngleSet(RHState *rh, char *value, void *pointer);

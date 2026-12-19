@@ -87,7 +87,8 @@ enum CommandLineAction { CL_RUN,
 						 CL_HELP,
 						 CL_VERSION,
 						 CL_USAGE,
-						 CL_BAD_VALUE };
+						 CL_BAD_VALUE,
+						 CL_LIST_KEYS }; /* --list-keys (the one program rh only): rhProgramMain prints the keys */
 
 RH_NODISCARD rh_status setOptions(RHState *rh, int argc, char *argv[],
 								  enum ProgramStatuses statuses);
@@ -95,6 +96,7 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 										enum OptionTable table, struct GCheckOptions *gcheck,
 										const char **logfileName);
 enum CommandLineAction checkGCheckOptions(const struct GCheckOptions *gcheck);
+void                   closeStdout(const char *programName);
 void                   exitUnlessRun(enum CommandLineAction action, char *argv[],
 									 enum OptionTable table, enum ProgramStatuses statuses);
 RH_NODISCARD rh_status openProgram(RHState *rh, const char *logfileName);

@@ -1,0 +1,1292 @@
+{
+  "format": 1,
+  "keys": [
+    {
+      "key": "run.geometry",
+      "type": "enum",
+      "values": ["plane_1d", "plane_2d", "plane_3d", "columns"],
+      "default": null,
+      "default_note": "from --geometry or this key",
+      "required": true,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "run.mode",
+      "type": "enum",
+      "values": ["run", "ray", "gcheck"],
+      "default": "run",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "run.threads",
+      "type": "int",
+      "default": 1,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "N_THREADS"
+    },
+    {
+      "key": "run.stop_file",
+      "type": "string",
+      "default": null,
+      "default_note": "absent: no polling",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "columns.snapshot",
+      "type": "int",
+      "default": 0,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.x_start",
+      "type": "int",
+      "default": 0,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.x_end",
+      "type": "int",
+      "default": null,
+      "default_note": "absent: all",
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.x_step",
+      "type": "int",
+      "default": 1,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.y_start",
+      "type": "int",
+      "default": 0,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.y_end",
+      "type": "int",
+      "default": null,
+      "default_note": "absent: all",
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.y_step",
+      "type": "int",
+      "default": 1,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.gravity",
+      "type": "float",
+      "default": 4.44,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.vturb_multiplier",
+      "type": "float",
+      "default": 1.0,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.warm_start",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.precision",
+      "type": "enum",
+      "values": ["single", "double"],
+      "default": "single",
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.write_populations",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.max_failures",
+      "type": "int",
+      "default": 0,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "columns.rerun",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "ray.mux",
+      "type": "float",
+      "default": null,
+      "default_note": "required in ray mode",
+      "required": false,
+      "geometries": ["2d", "3d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.mode = \"ray\""
+    },
+    {
+      "key": "ray.muy",
+      "type": "float",
+      "default": null,
+      "default_note": "required in ray mode",
+      "required": false,
+      "geometries": ["3d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.mode = \"ray\""
+    },
+    {
+      "key": "ray.muz",
+      "type": "float",
+      "default": null,
+      "default_note": "required in ray mode",
+      "required": false,
+      "geometries": ["1d", "2d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.mode = \"ray\""
+    },
+    {
+      "key": "ray.wavelengths",
+      "type": "int_list",
+      "default": [],
+      "default_note": "empty: every wavelength",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.mode = \"ray\""
+    },
+    {
+      "key": "ray.background_file",
+      "type": "string",
+      "default": "background.ray",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "BACKGROUND_RAY_FILE",
+      "applies_when": "run.mode = \"ray\""
+    },
+    {
+      "key": "ray.ascii_table",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.mode = \"ray\""
+    },
+    {
+      "key": "atmosphere.file",
+      "type": "string",
+      "default": null,
+      "default_note": "required",
+      "required": true,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "ATMOS_FILE"
+    },
+    {
+      "key": "atmosphere.itop_file",
+      "type": "string",
+      "default": null,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": "ATMOS_ITOP"
+    },
+    {
+      "key": "atmosphere.hydrostatic",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "HYDROSTATIC"
+    },
+    {
+      "key": "abundances.file",
+      "type": "string",
+      "default": null,
+      "default_note": "required",
+      "required": true,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "ABUND_FILE"
+    },
+    {
+      "key": "abundances.metallicity_dex",
+      "type": "float",
+      "default": 0.0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "METALLICITY"
+    },
+    {
+      "key": "angles.set",
+      "type": "enum",
+      "values": {"1d": ["gauss_legendre", "vertical", "gauss_lobatto", "eddington"], "2d": ["a2", "a4", "a6", "a8", "b4", "b6", "b8", "vertical", "gl"], "3d": ["a2", "a4", "a6", "a8", "b4", "b6", "b8", "vertical", "gl"]},
+      "default": {"1d": "gauss_legendre", "2d": null, "3d": null},
+      "default_note": "required in 2-D and 3-D",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "angles.n_rays",
+      "type": "int",
+      "default": null,
+      "default_note": "required with angles.set = \"gauss_legendre\" or \"gauss_lobatto\"",
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "angles.n_inclination",
+      "type": "int",
+      "default": null,
+      "default_note": "required with angles.set = \"gl\"",
+      "required": false,
+      "geometries": ["2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "angles.n_azimuth",
+      "type": "int",
+      "default": null,
+      "default_note": "required with angles.set = \"gl\"",
+      "required": false,
+      "geometries": ["2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "wavelengths.table_file",
+      "type": "string",
+      "default": null,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "WAVETABLE"
+    },
+    {
+      "key": "wavelengths.reference_nm",
+      "type": "float",
+      "default": 500.0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "LAMBDA_REF"
+    },
+    {
+      "key": "wavelengths.vacuum_to_air",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "VACUUM_TO_AIR"
+    },
+    {
+      "key": "lines.vmicro_kms",
+      "type": "float",
+      "default": null,
+      "default_note": "required",
+      "required": true,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "VMICRO_CHAR"
+    },
+    {
+      "key": "lines.vmacro_threshold_kms",
+      "type": "float",
+      "default": 0.0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "VMACRO_TRESH"
+    },
+    {
+      "key": "chemistry.solve_ne",
+      "type": "enum",
+      "values": ["none", "once", "iteration"],
+      "default": "none",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "SOLVE_NE"
+    },
+    {
+      "key": "chemistry.non_ice",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "NON_ICE"
+    },
+    {
+      "key": "chemistry.non_ice_file",
+      "type": "string",
+      "default": null,
+      "default_note": "required with chemistry.non_ice = true",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "chemistry.non_ice = true"
+    },
+    {
+      "key": "background.hydrogen_lte",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "HYDROGEN_LTE"
+    },
+    {
+      "key": "background.allow_passive_bb",
+      "type": "bool",
+      "default": true,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "ALLOW_PASSIVE_BB"
+    },
+    {
+      "key": "background.opacity_fudge_file",
+      "type": "string",
+      "default": null,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "OPACITY_FUDGE"
+    },
+    {
+      "key": "background.kurucz.line_lists",
+      "type": "string_list",
+      "default": [],
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "background.kurucz.scatter",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "RLK_SCATTER"
+    },
+    {
+      "key": "background.kurucz.explicit_labels",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "RLK_EXPLICIT"
+    },
+    {
+      "key": "background.scattering.n_max_scatter",
+      "type": "int",
+      "default": 5,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "N_MAX_SCATTER"
+    },
+    {
+      "key": "background.scattering.n_max_iter",
+      "type": "int",
+      "default": 50,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "BACKGROUND_N_MAX_ITER"
+    },
+    {
+      "key": "background.scattering.iter_limit",
+      "type": "float",
+      "default": null,
+      "default_note": "derived: 0.1 times the tighter of solver.iter_limit and solver.error_limit, at most solver.newton.noise with solver.method = \"newton_krylov\"",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "BACKGROUND_ITER_LIMIT"
+    },
+    {
+      "key": "background.scattering.anderson_depth",
+      "type": "int",
+      "default": 3,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "BACKGROUND_ANDERSON_DEPTH"
+    },
+    {
+      "key": "background.scattering.operator",
+      "type": "enum",
+      "values": ["tridiagonal", "diagonal"],
+      "default": "tridiagonal",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "BACKGROUND_OPERATOR"
+    },
+    {
+      "key": "background.scattering.linear_albedo",
+      "type": "float",
+      "default": 0.9,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "BACKGROUND_LINEAR_ALBEDO"
+    },
+    {
+      "key": "background.scattering.linear_tau",
+      "type": "float",
+      "default": 1.0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "BACKGROUND_LINEAR_TAU"
+    },
+    {
+      "key": "data.dir",
+      "type": "string",
+      "default": null,
+      "default_note": "the installed data directory (share/rh)",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "data.kurucz_pf",
+      "type": "string",
+      "default": null,
+      "default_note": "data.dir/pf_Kurucz.input",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "KURUCZ_PF_DATA"
+    },
+    {
+      "key": "data.hminus_bf",
+      "type": "string",
+      "default": null,
+      "default_note": "data.dir/Hminus_bf.ecsv",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "HMINUS_BF_DATA"
+    },
+    {
+      "key": "data.gaunt_ff",
+      "type": "string",
+      "default": null,
+      "default_note": "data.dir/gauntff.dat",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "GAUNT_FF_DATA"
+    },
+    {
+      "key": "data.barklem_sp",
+      "type": "string",
+      "default": null,
+      "default_note": "data.dir/Barklem_spdata.dat",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "data.barklem_pd",
+      "type": "string",
+      "default": null,
+      "default_note": "data.dir/Barklem_pddata.dat",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "data.barklem_df",
+      "type": "string",
+      "default": null,
+      "default_note": "data.dir/Barklem_dfdata.dat",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "formal_solution.source",
+      "type": "enum",
+      "values": ["linear", "bezier3"],
+      "default": "bezier3",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "S_INTERPOLATION"
+    },
+    {
+      "key": "formal_solution.source_stokes",
+      "type": "enum",
+      "values": ["delo_bezier3"],
+      "default": "delo_bezier3",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "S_INTERPOLATION_STOKES"
+    },
+    {
+      "key": "formal_solution.source_longchar",
+      "type": "enum",
+      "values": ["linear", "bezier3"],
+      "default": "linear",
+      "required": false,
+      "geometries": ["2d", "3d"],
+      "methods": "all",
+      "legacy": "S_INTERPOLATION_LONGCHAR"
+    },
+    {
+      "key": "formal_solution.interp_2d",
+      "type": "enum",
+      "values": ["linear", "bezier"],
+      "default": "bezier",
+      "required": false,
+      "geometries": ["2d"],
+      "methods": "all",
+      "legacy": "INTERPOLATE_2D"
+    },
+    {
+      "key": "formal_solution.interp_3d",
+      "type": "enum",
+      "values": ["linear", "bicubic"],
+      "default": "bicubic",
+      "required": false,
+      "geometries": ["3d"],
+      "methods": "all",
+      "legacy": "INTERPOLATE_3D"
+    },
+    {
+      "key": "polarization.mode",
+      "type": "enum",
+      "values": ["none", "field_free", "full_stokes"],
+      "default": "none",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "STOKES_MODE"
+    },
+    {
+      "key": "polarization.field_file",
+      "type": "string",
+      "default": null,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "STOKES_INPUT"
+    },
+    {
+      "key": "polarization.field_format",
+      "type": "enum",
+      "values": ["xdr", "native"],
+      "default": "xdr",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "polarization.b_char_tesla",
+      "type": "float",
+      "default": 0.0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "B_STRENGTH_CHAR"
+    },
+    {
+      "key": "polarization.magneto_optical",
+      "type": "bool",
+      "default": true,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "MAGNETO_OPTICAL"
+    },
+    {
+      "key": "polarization.background_polarization",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "BACKGROUND_POLARIZATION"
+    },
+    {
+      "key": "prd.n_max_iter",
+      "type": "int",
+      "default": 3,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "PRD_N_MAX_ITER"
+    },
+    {
+      "key": "prd.damping",
+      "type": "float",
+      "default": 0.7,
+      "default_note": "1.0 with solver.method = \"ng\" when not set",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "PRD_DAMPING"
+    },
+    {
+      "key": "prd.angle_dependence",
+      "type": "enum",
+      "values": ["averaged", "approximate", "full"],
+      "default": "averaged",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "PRD_ANGLE_DEP"
+    },
+    {
+      "key": "prd.xrd",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "XRD"
+    },
+    {
+      "key": "prd.hybrid_limit_memory",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "PRDH_LIMIT_MEM"
+    },
+    {
+      "key": "solver.method",
+      "type": "enum",
+      "values": ["anderson", "ng", "fixed_point", "newton_krylov"],
+      "default": "anderson",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "SOLVER"
+    },
+    {
+      "key": "solver.n_max_iter",
+      "type": "int",
+      "default": null,
+      "default_note": "required",
+      "required": true,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "N_MAX_ITER"
+    },
+    {
+      "key": "solver.iter_limit",
+      "type": "float",
+      "default": null,
+      "default_note": "at least one of solver.iter_limit and solver.error_limit is required; with only solver.error_limit set, iter_limit takes its value",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "ITER_LIMIT"
+    },
+    {
+      "key": "solver.error_limit",
+      "type": "float",
+      "default": null,
+      "default_note": "absent: no error limit (see solver.iter_limit)",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "ERROR_LIMIT"
+    },
+    {
+      "key": "solver.i_sum",
+      "type": "int",
+      "default": -1,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "I_SUM"
+    },
+    {
+      "key": "solver.anderson.depth",
+      "type": "int",
+      "default": 10,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["anderson"],
+      "legacy": "ANDERSON_DEPTH"
+    },
+    {
+      "key": "solver.anderson.delay",
+      "type": "int",
+      "default": 2,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["anderson"],
+      "legacy": "ANDERSON_DELAY"
+    },
+    {
+      "key": "solver.anderson.cond_max",
+      "type": "float",
+      "default": 100000000.0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["anderson"],
+      "legacy": "ANDERSON_COND_MAX"
+    },
+    {
+      "key": "solver.anderson.safeguard",
+      "type": "float",
+      "default": 1.0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["anderson"],
+      "legacy": "ANDERSON_SAFEGUARD"
+    },
+    {
+      "key": "solver.anderson.safeguard_window",
+      "type": "int",
+      "default": 10,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["anderson"],
+      "legacy": "ANDERSON_SAFEGUARD_WINDOW"
+    },
+    {
+      "key": "solver.anderson.variables",
+      "type": "enum",
+      "values": ["log", "relative"],
+      "default": "log",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["anderson"],
+      "legacy": "ANDERSON_VARIABLES"
+    },
+    {
+      "key": "solver.anderson.coefficients",
+      "type": "enum",
+      "values": ["global", "per_block"],
+      "default": "global",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["anderson"],
+      "legacy": "ANDERSON_COEFFICIENTS"
+    },
+    {
+      "key": "solver.anderson.extrapolate",
+      "type": "enum",
+      "values": ["all", "populations", "populations_rho"],
+      "default": {"1d": "all", "2d": "populations_rho", "3d": "populations_rho"},
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["anderson"],
+      "legacy": "ANDERSON_EXTRAPOLATE"
+    },
+    {
+      "key": "solver.newton.noise",
+      "type": "float",
+      "default": 1e-10,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["newton_krylov"],
+      "legacy": "NEWTON_NOISE"
+    },
+    {
+      "key": "solver.newton.krylov_max",
+      "type": "int",
+      "default": 20,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["newton_krylov"],
+      "legacy": "NEWTON_KRYLOV_MAX"
+    },
+    {
+      "key": "solver.newton.eta_max",
+      "type": "float",
+      "default": 0.9,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["newton_krylov"],
+      "legacy": "NEWTON_ETA_MAX"
+    },
+    {
+      "key": "solver.newton.variables",
+      "type": "enum",
+      "values": ["log", "relative"],
+      "default": "log",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["newton_krylov"],
+      "legacy": "NEWTON_VARIABLES"
+    },
+    {
+      "key": "solver.ng.delay",
+      "type": "int",
+      "default": 0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["ng", "fixed_point"],
+      "legacy": "NG_DELAY"
+    },
+    {
+      "key": "solver.ng.order",
+      "type": "int",
+      "default": 0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["ng", "fixed_point"],
+      "legacy": "NG_ORDER"
+    },
+    {
+      "key": "solver.ng.period",
+      "type": "int",
+      "default": 1,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["ng", "fixed_point"],
+      "legacy": "NG_PERIOD"
+    },
+    {
+      "key": "solver.ng.molecules",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["ng", "fixed_point"],
+      "legacy": "NG_MOLECULES"
+    },
+    {
+      "key": "solver.ng.prd.iter_limit",
+      "type": "float",
+      "default": 0.01,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["ng"],
+      "legacy": "PRD_ITER_LIMIT"
+    },
+    {
+      "key": "solver.ng.prd.ng_delay",
+      "type": "int",
+      "default": 0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["ng"],
+      "legacy": "PRD_NG_DELAY"
+    },
+    {
+      "key": "solver.ng.prd.ng_order",
+      "type": "int",
+      "default": 0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["ng"],
+      "legacy": "PRD_NG_ORDER"
+    },
+    {
+      "key": "solver.ng.prd.ng_period",
+      "type": "int",
+      "default": 1,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["ng"],
+      "legacy": "PRD_NG_PERIOD"
+    },
+    {
+      "key": "solver.ng.collisional_relaxation.n_step",
+      "type": "int",
+      "default": 0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["ng"],
+      "legacy": "COLL_RELAX_NSTEP"
+    },
+    {
+      "key": "solver.ng.collisional_relaxation.factor",
+      "type": "float",
+      "default": 1.0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": ["ng"],
+      "legacy": "COLL_RELAX_FACTOR"
+    },
+    {
+      "key": "storage.dir",
+      "type": "string",
+      "default": ".",
+      "default_note": "the value of output.dir",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "storage.background.store",
+      "type": "enum",
+      "values": ["memory", "file"],
+      "default": "memory",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "storage.background.file",
+      "type": "string",
+      "default": "background.dat",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "BACKGROUND_FILE",
+      "applies_when": "storage.background.store = \"file\""
+    },
+    {
+      "key": "storage.background.reuse",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "OLD_BACKGROUND",
+      "applies_when": "storage.background.store = \"file\""
+    },
+    {
+      "key": "storage.background.double_precision",
+      "type": "bool",
+      "default": false,
+      "default_note": "true with chemistry.solve_ne = \"iteration\" and a solver other than \"ng\"",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "BACKGROUND_DOUBLE"
+    },
+    {
+      "key": "storage.prd_weights.store",
+      "type": "enum",
+      "values": ["memory", "file"],
+      "default": "memory",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "storage.imu.store",
+      "type": "enum",
+      "values": ["memory", "file"],
+      "default": "memory",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "restart.state_file",
+      "type": "string",
+      "default": null,
+      "default_note": "absent: no restart",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "restart.j",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "restart.jgas",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "restart.imu_file",
+      "type": "string",
+      "default": null,
+      "default_note": "absent: no restart of the intensities",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "checkpoint.file",
+      "type": "string",
+      "default": "checkpoint.h5",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "checkpoint.every_iterations",
+      "type": "int",
+      "default": 0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "checkpoint.level",
+      "type": "enum",
+      "values": ["exact", "compact"],
+      "default": "exact",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "checkpoint.level_on_stop",
+      "type": "enum",
+      "values": ["exact", "compact"],
+      "default": "exact",
+      "default_note": "the value of checkpoint.level",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.dir",
+      "type": "string",
+      "default": ".",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.result_file",
+      "type": "string",
+      "default": "result.h5",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.state_file",
+      "type": "string",
+      "default": "state.h5",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.diagnostics_file",
+      "type": "string",
+      "default": "diagnostics.h5",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.rays_file",
+      "type": "string",
+      "default": "rays.h5",
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.columns_file",
+      "type": "string",
+      "default": "columns.h5",
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null,
+      "applies_when": "run.geometry = \"columns\""
+    },
+    {
+      "key": "output.j",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.jgas",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.opacity",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.radrate",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.collrate",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.damping",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.metals",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.background",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "output.stats",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": null
+    }
+  ]
+}
