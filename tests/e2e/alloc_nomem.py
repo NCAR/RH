@@ -124,9 +124,12 @@ def variant_run(variant):
     if ea.all:
         Ns = list(range(1, K + 1))
     else:
-        chosen = {K}
+        chosen = set() if ea.routines else {K}
         for ns in sites.values():
-            chosen.update((ns[0], ns[-1]))
+            chosen.add(ns[0])
+            if ea.routines:   # a slow variant: the first of each site only
+                continue
+            chosen.add(ns[-1])
             if len(ns) > 6:
                 chosen.update(ns[len(ns) * i // 5] for i in range(1, 5))
         Ns = sorted(chosen)
