@@ -819,7 +819,11 @@ void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
   archive or a database, and the formats stay parsed in the core (C2). The TOML of the
   options is already in memory (`rh_options_load_toml`); the functions of `tomlc17` and of
   `readtoml.c` that open a file are compiled out of `librh.so` (`TOML_NO_FILE`, `RH_NO_FILES`).
-  What still links libtirpc into `librh.so` is the XDR decoding of three inputs (Q-147).
+  `librh.so` links no libtirpc (Q-147): the three binary inputs (the Kurucz partition functions, the
+  wavelength table, NON_ICE) are decoded by an own XDR decoder (`src/io/xdrdecode.c`: big-endian
+  4-byte integers and 8-byte doubles, the counted string of the IDL writer), checked against
+  libtirpc on the shipped files by `test_xdrdecode`. The programs and `rh-convert` still link it,
+  for their writers and the legacy readers.
 - The descriptors (`rh_atmos_desc`, `rh_model_desc`, `rh_atom_data`, ...)
   are plain structs of sizes and pointers to arrays; the library copies what
   it keeps. The I/O library fills them from files.

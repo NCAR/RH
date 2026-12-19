@@ -157,12 +157,16 @@ message(STATUS "HDF5: ${HDF5_VERSION}")
 # XDR: newer glibc no longer provides Sun RPC, so Linux systems use
 # libtirpc; macOS and some other systems still have XDR in the C library.
 add_library(rh_xdr INTERFACE)
+# The headers only (rh.h includes <rpc/types.h>): librh.so decodes the XDR of its inputs with
+# its own decoder (src/io/xdrdecode.c, Q-147) and links no XDR library
+add_library(rh_xdr_headers INTERFACE)
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
   pkg_check_modules(TIRPC QUIET IMPORTED_TARGET libtirpc)
 endif()
 if(TIRPC_FOUND)
   target_link_libraries(rh_xdr INTERFACE PkgConfig::TIRPC)
+  target_include_directories(rh_xdr_headers SYSTEM INTERFACE $<TARGET_PROPERTY:PkgConfig::TIRPC,INTERFACE_INCLUDE_DIRECTORIES>)
   message(STATUS "XDR: libtirpc ${TIRPC_VERSION}")
 else()
   find_path(TIRPC_INCLUDE_DIR tirpc/rpc/xdr.h)
@@ -172,6 +176,7 @@ else()
   find_library(TIRPC_LIBRARY tirpc)
   if(TIRPC_INCLUDE_DIR AND TIRPC_LIBRARY)
     target_include_directories(rh_xdr INTERFACE ${TIRPC_INCLUDE_DIR})
+    target_include_directories(rh_xdr_headers INTERFACE ${TIRPC_INCLUDE_DIR})
     target_link_libraries(rh_xdr INTERFACE ${TIRPC_LIBRARY})
     message(STATUS "XDR: libtirpc (${TIRPC_LIBRARY})")
   else()
@@ -215,7 +220,7 @@ set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate redistr
   solver statequil)
 set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options raystaterestart readonlysum rhstate setatmos sortlambda tables modelfiles)
 set(rh_io_srcs abundance getline loadbuf pops_xdr
-  radrate_xdr readatom readj readmolecule readvalue xdrutil)
+  radrate_xdr readatom readj readmolecule readvalue xdrdecode xdrutil)
 
 set(rh_sources)
 foreach(dir runtime numerics physics transfer nlte model)
@@ -454,6 +459,8 @@ target_link_libraries(rh_io_read PRIVATE tomlc17)
 set(librh_io_read_srcs readtoml showconfig listkeys tomlkeys tomlwrite readray readtables
   readmodelfiles datapaths readspecies legacynames)
 set(librh_sources ${rh_sources})
+# xdrutil.c is the XDR writers' string (libtirpc): the library decodes its inputs itself (Q-147)
+list(REMOVE_ITEM librh_sources ${RH_SRC}/io/xdrutil.c)
 foreach(name ${librh_io_read_srcs})
   list(APPEND librh_sources ${RH_SRC}/io/${name}.c)
 endforeach()
@@ -475,7 +482,7 @@ target_include_directories(rh_shared PRIVATE third_party/tomlc17 third_party/sha
 target_compile_definitions(rh_shared PRIVATE RH_NO_FILES TOML_NO_FILE)
 target_include_directories(rh_shared PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
                            $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-target_link_libraries(rh_shared PRIVATE rh_options rh_xdr Threads::Threads)
+target_link_libraries(rh_shared PRIVATE rh_options rh_xdr_headers Threads::Threads)
 if(RH_MATH_LIBRARY)
   target_link_libraries(rh_shared PRIVATE ${RH_MATH_LIBRARY})
 endif()
