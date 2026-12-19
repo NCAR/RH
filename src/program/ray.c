@@ -17,9 +17,7 @@
 
 	   What differs per geometry is in the GeometryProgram: the mesh
 	   (fill_mesh: 2-D and 3-D), the depth scales (convert_scales: 1-D),
-	   whether the boundary condition is read (ray_reads_boundary: not
-	   in 3-D, as the 3-D solveray did not, B-102), and the file names
-	   and sizes. Messages, files and statuses are those of the
+	   and the file names and sizes. Messages, files and statuses are those of the
 	   solveray programs, with the inputs checked earlier (readray.c).
 
 	   What ray mode reads from the files of the main run it can take
@@ -218,7 +216,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	RH_TRY(atmosArrays(rh));
 	RH_TRY(checkWavelengths(rh, who));
 
-	if (gp->ray_reads_boundary) RH_TRY(rhReadBoundary(rh, gp, ctx));
+	RH_TRY(rhReadBoundary(rh, gp, ctx));
 
 	/* --- The background opacities. A moving or polarized atmosphere
 		   has an angle-dependent background of the one ray, which the

@@ -82,10 +82,7 @@ typedef struct GeometryProgram {
 	void (*free_grid)(RHState *rh);
 
 	/* --- Ray mode (Q-73 c, ray.c), the steps in which the three
-		   solveray programs differed. ray_reads_boundary: the boundary
-		   condition is read after the models, as in a run (1-D and 2-D;
-		   the 3-D solveray did not call getBoundary, B-102, which is kept);
-		   ray_columns: the number of columns of the emergent intensity
+		   solveray programs differed. ray_columns: the number of columns of the emergent intensity
 		   (1 in 1-D, atmos.N[0] in 2-D, the number of columns of the
 		   plane in 3-D); ray_file_name: the name of the file of the
 		   spectrum, from the direction; ray_header: the doubles that
@@ -99,7 +96,6 @@ typedef struct GeometryProgram {
 	   returns how many it points to in v */
 	int (*velocities)(RHState *rh, const double *v[3]);
 
-	bool_t ray_reads_boundary;
 	int (*ray_columns)(RHState *rh);
 	void (*ray_file_name)(const RayOptions *ray, char *name, size_t size);
 	int (*ray_header)(const RayOptions *ray, double value[2]);
