@@ -1,4 +1,4 @@
-/* ------- file: -------------------------- wigner.c ----------------
+/* ------- file: -------------------------- wigner_ref.c ------------
 
 	   Version:       rh2.0
 	   Author:        Han Uitenbroek (huitenbroek@nso.edu)
@@ -6,7 +6,11 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Functions for evaluation of the Wigner 3-J, 6-J symbols -- --- */
+/* --- Functions for evaluation of the Wigner 3-J, 6-J symbols -- ---
+
+	   Moved here from src/physics/wigner.c (Q-145): the library does
+	   not call them. They are the reference of the unit tests
+	   test_functions and test_zeeman, and linked only into those --  */
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -14,15 +18,12 @@
 #include <pthread.h>
 
 #include "rh.h"
-#include "atom.h"
+#include "wigner_ref.h"
 #include "error.h"
 
 #define NFACT 171 /* --- 170! is the largest finite factorial -- */
 
 /* --- Function prototypes --                          -------------- */
-
-double fact(RHState *rh, double xi);
-double triangleCoefficient(RHState *rh, double a, double b, double c);
 
 /* --- Global variables --                             -------------- */
 
