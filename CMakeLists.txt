@@ -453,6 +453,15 @@ list(APPEND librh_sources ${RH_SRC}/api/select1d.c
      ${RH_SRC}/api/version.c ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
      ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c ${RH_SRC}/api/synthmu.c ${RH_SRC}/api/interpitop.c
      third_party/tomlc17/tomlc17.c third_party/sha256/sha256.c)
+# the sources of the shared library, relative to the source tree, for the scan of the abort sites
+# (ctest librh_no_abort_growth)
+set(RH_LIBRH_SOURCE_LIST "")
+foreach(src ${librh_sources})
+  cmake_path(ABSOLUTE_PATH src BASE_DIRECTORY ${PROJECT_SOURCE_DIR} NORMALIZE OUTPUT_VARIABLE abs)
+  file(RELATIVE_PATH rel ${PROJECT_SOURCE_DIR} ${abs})
+  string(APPEND RH_LIBRH_SOURCE_LIST "${rel}\n")
+endforeach()
+file(WRITE ${CMAKE_BINARY_DIR}/librh_sources.txt "${RH_LIBRH_SOURCE_LIST}")
 add_library(rh_shared SHARED ${librh_sources})
 set_target_properties(rh_shared PROPERTIES OUTPUT_NAME rh C_VISIBILITY_PRESET hidden
   POSITION_INDEPENDENT_CODE ON VERSION ${PROJECT_VERSION} SOVERSION ${RH_VERSION_MAJOR})
@@ -694,6 +703,22 @@ add_test(NAME librh_no_globals_control
 set_tests_properties(librh_no_globals_control PROPERTIES LABELS unit
   PASS_REGULAR_EXPRESSION "globals_control.c.o controlCounter")
 endif()
+
+# The process-ending sites of librh do not grow unnoticed (Q-140, Q-134): the calls of the checked
+# allocators (*OrAbort) and the RH_ASSERTs of each source file of librh.so, counted and compared with
+# tests/librh_abort_allowlist.txt (see the header of the script). The control checks the script
+# against an allow-list that is wrong on purpose.
+add_test(NAME librh_no_abort_growth
+         COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DSOURCES=${CMAKE_BINARY_DIR}/librh_sources.txt
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/librh_abort_allowlist.txt
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_abort_sites.cmake)
+set_tests_properties(librh_no_abort_growth PROPERTIES LABELS unit)
+add_test(NAME librh_no_abort_growth_control
+         COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DSOURCES=${CMAKE_BINARY_DIR}/librh_sources.txt
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/data/abort_allowlist_control.txt
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_abort_sites.cmake)
+set_tests_properties(librh_no_abort_growth_control PROPERTIES LABELS unit
+  PASS_REGULAR_EXPRESSION "src/runtime/stagetimer.c: [0-9]+ \\*OrAbort calls, allow-list has 0")
 
 # --- Tests of the public API (Q-87 b) -----------------------------------------
 # tests/api/api_test.c is a client of <rh/rh.h> only: it is compiled with -I include
