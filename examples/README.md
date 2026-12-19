@@ -10,8 +10,10 @@ checkout from its directory (the paths in `run.toml` are relative to it: `../../
 
 `rh` reads `run.toml` by default; the output files (`result.h5`, `state.h5`, `stats.toml`,
 `background.dat`, ...) are written into the directory you run in. To keep the source tree clean,
-copy the directory next to `Atmos/`, `Atoms/` and `Molecules/` first (e.g. into `examples-run/`
-at the top level) and run there. `rh --show-config` prints the configuration as `rh` read it.
+copy the example into another directory two levels below the top of the checkout, so that the
+relative paths still hold, and run there:
+
+    mkdir -p runs && cp -r examples/rhf1d runs/ && cd runs/rhf1d && ../../build/rh `rh --show-config` prints the configuration as `rh` read it.
 
 | Directory | Geometry | Atmosphere | Active | `run.toml` threads | Run time (iterations) |
 |---|---|---|---|---|---|
