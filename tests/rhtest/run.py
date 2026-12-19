@@ -186,7 +186,7 @@ _H5_SEEN = set()        # layouts that check_h5 has passed in this process
 
 
 def h5_layout(path):
-    """A hashable summary of the layout of an HDF5 file, read with h5py (about 0.1 s for a
+    """A hashable summary of the layout of an HDF5 file, read with h5py (about 0.4 s for a
     diagnostics.h5): the base name; every group path with its attribute names; every dataset path with
     shape, dtype, attribute names and the datasets its dimensions are attached to (dimension scales).
     None without h5py. Values are not in it."""
