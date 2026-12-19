@@ -63,6 +63,16 @@ with a hint to `rh-convert` (`toml_errors`); the unit tests `test_config` and
 `test_longlines` test the keyword reader, which is in `rh_convert` (`readInputKeywords`),
 and `rh_no_xdr_writers` checks that the `rh` executable holds none of the XDR writers
 (they are in `rh_convert`, which only `rh-convert` and the unit tests link).
+**The netCDF check of the HDF5 files (Q-99, Q-138).** ctest sets `RH_H5_CHECK=1` for every e2e
+test; `rhtest.run` then opens the HDF5 files of each run (`result.h5`, `state.h5`, `diagnostics.h5`,
+`rays.h5`, `columns.h5`) with netCDF4, h5netcdf and xarray (`rhtest/h5check.py`: dimensions, units and
+long_name, every variable read and compared with h5py) and ends the test on a problem. That costs 1 s
+(1-D `result.h5`) to 10 s (`diagnostics.h5`) a file, so a file is checked only if its layout (base name,
+groups, datasets with shape and dtype, attribute names, dimension scales: `run.h5_layout`, 0.3 s) has not
+been checked before in the same test process. `RH_H5_CHECK=all` checks every file (a deliberate full
+check); without h5py every file is checked. `tests/unit/test_h5check_cache.py` (ctest
+`unit_h5check_cache`, skipped without h5py) tests the cache.
+
 `run_tests.py` converts the candidate's keyword cases by default (below);
 `--via-xdr` is gone, and the restart cases restart from the `state.h5` of the first run.
 

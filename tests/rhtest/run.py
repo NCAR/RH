@@ -182,16 +182,55 @@ def _args(program, d, args):
     return args
 
 
+_H5_SEEN = set()        # layouts that check_h5 has passed in this process
+
+
+def h5_layout(path):
+    """A hashable summary of the layout of an HDF5 file, read with h5py (about 0.1 s for a
+    diagnostics.h5): the base name; every group path with its attribute names; every dataset path with
+    shape, dtype, attribute names and the datasets its dimensions are attached to (dimension scales).
+    None without h5py. Values are not in it."""
+    try:
+        import h5py
+    except ImportError:
+        return None
+    items = []
+    with h5py.File(path, "r") as f:
+        def visit(name, obj):
+            attrs = tuple(sorted(obj.attrs.keys()))
+            if isinstance(obj, h5py.Dataset):
+                scales = tuple(tuple(sorted(sc.name for sc in dim.values())) for dim in obj.dims
+                               ) if "DIMENSION_LIST" in obj.attrs else ()
+                items.append(("D", name, obj.shape, str(obj.dtype), attrs, scales))
+            else:
+                items.append(("G", name, attrs))
+        items.append(("root", tuple(sorted(f.attrs.keys()))))
+        f.visititems(visit)
+    return (os.path.basename(path), tuple(sorted(items, key=repr)))
+
+
 def check_h5(d):
-    """With RH_H5_CHECK set in the environment (ctest sets it for the e2e tests, Q-99): the HDF5 files
-    that a run left in d are opened with the netCDF readers that are installed (rhtest.h5check); a
-    problem ends the test. Nothing happens without the variable or the modules."""
-    if not os.environ.get("RH_H5_CHECK"):
+    """With RH_H5_CHECK set in the environment (ctest sets it to 1 for the e2e tests, Q-99): the HDF5
+    files that a run left in d are opened with the netCDF readers that are installed (rhtest.h5check);
+    a problem ends the test. A file whose layout (h5_layout) was checked before in this process is not
+    checked again (Q-138: the check costs 1 to 10 s a file); RH_H5_CHECK=all checks every file. Nothing
+    happens without the variable or the modules."""
+    mode = os.environ.get("RH_H5_CHECK")
+    if not mode:
         return
     for name in ("result.h5", "state.h5", "diagnostics.h5", "rays.h5", "columns.h5"):
         path = os.path.join(d, name)
         if os.path.isfile(path):
             from . import h5check
+            if mode != "all":
+                try:
+                    layout = h5_layout(path)
+                except Exception:           # noqa: BLE001 - a file h5py cannot read: the full check reports it
+                    layout = None
+                if layout is not None:
+                    if layout in _H5_SEEN:
+                        continue
+                    _H5_SEEN.add(layout)
             problems, _ = h5check.check_file(path)
             if problems:
                 sys.exit("%s of the run in %s is not readable as netCDF:\n  %s" % (name, d, "\n  ".join(problems[:6])))

@@ -920,6 +920,12 @@ if(Python3_Interpreter_FOUND)
            COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/unit/test_rhtest.py)
   set_tests_properties(unit_rhtest PROPERTIES LABELS unit TIMEOUT 120)
 
+  # The once-per-layout cache of the netCDF check of the HDF5 files (Q-138); needs h5py, skipped
+  # (exit status 77) without it
+  add_test(NAME unit_h5check_cache
+           COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/unit/test_h5check_cache.py)
+  set_tests_properties(unit_h5check_cache PROPERTIES LABELS unit TIMEOUT 120 SKIP_RETURN_CODE 77)
+
   # The quantity reader, the schema of docs/OUTPUT.md and the comparison by value (Q-97); needs
   # numpy and is skipped (exit status 77) without it
   add_test(NAME unit_quantities
