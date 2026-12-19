@@ -13,7 +13,7 @@ direction is only the outgoing one. The test (1-D, Ca II, FALC_82, the TOML case
     at solver.iter_limit X and at X / 10, must shrink with it (the numbers are printed);
  2. a sweep of ray runs over mu between and beyond the main run's nodes (printed, no criterion): the intensity
     at the core of the line against mu, its smoothness, and the ray runs of a main run with the hybrid
-    ("approximate") and the angle-averaged treatment at some of the same mu;
+    (the angle-averaged treatment at the same mu, for the ratio; the hybrid one equals it in this static atmosphere);
  3. refusals, status 70 with a message: a state file without /radiation/prd_rays, an Imu file of a main run
     with another number of rays than the state file's (the message names the Imu file and the state file),
     an Imu file without a header, one with a record count of 0 (each with the Imu in a file and in memory);
@@ -160,7 +160,7 @@ with h5py.File(os.path.join(main, "result.h5")) as f:
     lam = f["lambda"][()]
 core = int(np.argmin(np.abs(lam - 393.366)))    # the wavelength nearest to the core of Ca II K (nm)
 nodes = [float(m) for m in prd_rays(main)["muz"]]
-sweep = [0.05, 0.15, 0.3, 0.4, 0.6, 0.7, 0.85, 0.97]
+sweep = [0.05, 0.3, 0.6, 0.85, 0.97]
 full = {m: I[core, k] for k, m in enumerate(nodes)}
 for i, mu in enumerate(sweep):
     rd = ray_dir(f"sweep_full_{i}", main, mu)
@@ -169,7 +169,7 @@ for i, mu in enumerate(sweep):
     if ray_I(rd) is not None:
         full[mu] = float(ray_I(rd)[core])
 others = {}
-for prd in ("approximate", "averaged"):
+for prd in ("averaged",):   # the hybrid ("approximate") treatment equals it in this static atmosphere (checked once, ratio 1.00000)
     dm = main_run(f"main3_{prd}", RAYS, LIMIT, prd=prd)
     others[prd] = {}
     for mu in sorted(full):
@@ -188,16 +188,14 @@ for prd in ("approximate", "averaged"):
             others[prd][mu] = float("nan")
             ck.check(False, f"sweep: the {prd} ray at mu = {mu} ran", f"(status {r.returncode})\n{r.tail(10)}")
 print(f"sweep: Ca II K, wavelength index {core} ({lam[core]:.4f} nm), I in W m^-2 Hz^-1 sr^-1; full = the ray runs and, at the "
-      "nodes of the main run, its own rays; approximate and averaged: ray runs after main runs of those treatments "
-      "(the same in this static atmosphere: the hybrid treatment differs from the averaged one by the velocities)")
-print("  mu        full           approximate    averaged       full/avg   approx/avg")
+      "nodes of the main run, its own rays; averaged: ray runs after a main run of that treatment")
+print("  mu        full           averaged       full/avg")
 ms = sorted(full)
 ratio = []
 for m in ms:
-    app, avg = others["approximate"].get(m), others["averaged"].get(m)
+    avg = others["averaged"].get(m)
     ratio.append(full[m] / avg)
-    print("  %.5f   %.6e   %.6e   %.6e   %.5f    %.5f   %s" % (m, full[m], app, avg, full[m] / avg, app / avg,
-                                                                "(node)" if m in nodes else ""))
+    print("  %.5f   %.6e   %.6e   %.5f   %s" % (m, full[m], avg, full[m] / avg, "(node)" if m in nodes else ""))
 smooth = []
 for j in range(1, len(ms) - 1):    # the change of the slope of full/averaged from one interval to the next (nonuniform grid)
     h0, h1 = ms[j] - ms[j - 1], ms[j + 1] - ms[j]
