@@ -16,6 +16,9 @@ Run RH in one of its geometries and modes, with the configuration of a TOML file
                          and derived values as comments, then exit (for reading:
                          with the # of the comments removed the keys may not be
                          valid together)
+      --list-keys        print every key of the TOML configuration as JSON (type,
+                         default, geometries, solver methods; docs/user/keys.json),
+                         then exit
   -h, --help             display this help and exit
   -V, --version          output version information and exit
 
