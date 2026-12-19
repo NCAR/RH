@@ -156,7 +156,7 @@ The characteristic microturbulent velocity in km/s. It sets the wavelength grid 
 
 ## lines.vmacro_threshold_kms
 
-The macroscopic velocity, in km/s, above which the line opacity is computed separately for each direction. Below the threshold one opacity is used for all directions. At the default 0 every non-zero macroscopic velocity counts as above it; raise it to save time when the flows are small.
+The macroscopic velocity, in km/s, that decides whether the atmosphere counts as moving. If the velocity exceeds it at any depth point, the line opacity is computed separately for each direction; if it exceeds it nowhere, the atmosphere is treated as static and one opacity serves all directions. At the default 0 any non-zero velocity makes the atmosphere moving; raise it to save time when the flows are negligibly small.
 
 ## chemistry.solve_ne
 
@@ -172,7 +172,7 @@ The state file (the `state.h5` of an earlier run) from which the molecular conce
 
 ## background.hydrogen_lte
 
-Treat hydrogen in the background opacity in LTE. Use it when hydrogen is not an active atom of the run and you want its populations in LTE for the background.
+Use LTE populations, computed from the total hydrogen density, for hydrogen in the background opacity when hydrogen is not an active atom. Without it, passive hydrogen takes its populations from the atmosphere file, which must then give the populations of every level. Set it when the atmosphere gives only the total hydrogen density (for example a `columns` cube with `nhydr = 1`). A 1-D atmosphere without hydrogen populations uses LTE populations either way.
 
 ## background.allow_passive_bb
 
@@ -180,7 +180,7 @@ Include the bound-bound opacity of the lines of passive atoms (hydrogen included
 
 ## background.opacity_fudge_file
 
-Optional file with an opacity fudge table: a count N, then N rows of `lambda f1 f2 f3`, which scale the background opacity. Omit the key for no fudge. An empty string or `"none"` is an error.
+Optional file with an opacity fudge table: a count N, then N rows of `lambda f1 f2 f3`. The factors, interpolated linearly in wavelength, scale three parts of the background opacity: f1 the H⁻ opacity, f2 the scattering opacity, f3 the bound-free opacity of the metals. Omit the key for no fudge. An empty string or `"none"` is an error.
 
 ## background.kurucz.line_lists
 
@@ -306,7 +306,7 @@ Fraction of the change of the PRD ratio rho that is applied in each PRD sub-iter
 
 ## prd.angle_dependence
 
-Treatment of the angle dependence of PRD scattering. `"averaged"` uses angle-averaged redistribution, `"approximate"` the hybrid approximation, and `"full"` the fully angle-dependent redistribution. `"full"` is not available with `[[output.rays]]` in run mode or with checkpoints.
+Treatment of the angle dependence of PRD scattering. `"averaged"` uses angle-averaged redistribution, `"approximate"` the hybrid approximation (angle-averaged redistribution in the frame of the moving gas), and `"full"` the fully angle-dependent redistribution. `"full"` is not available with `[[output.rays]]` in run mode or with checkpoints.
 
 ## prd.xrd
 
@@ -340,7 +340,7 @@ It works only with `"anderson"` and `"newton_krylov"`; with `"ng"` or `"fixed_po
 
 ## solver.i_sum
 
-Chooses which row of the statistical-equilibrium equations is replaced by the particle-conservation equation when the rate equations are solved for an active atom. `-1` takes the level with the largest population at each depth. Otherwise give a level index, which must be valid for every active atom; RH checks it against the number of levels of each one. The default is right for almost every run.
+The reference level of the statistical-equilibrium solution for an active atom: the GTH solver eliminates it last, and the LU solver replaces its equation by particle conservation. `-1` takes the level with the largest population (from the previous iteration) at each depth. Otherwise give a level index, which must be valid for every active atom; RH checks it against the number of levels of each one. The default is right for almost every run.
 
 ## solver.anderson.depth
 
