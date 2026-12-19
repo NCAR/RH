@@ -37,9 +37,9 @@ There is one program, `build/rh`. It runs one of the three geometries
 by `--geometry=` and `--mode=` or by `run.geometry` and `run.mode` of a TOML
 configuration. `rh` reads TOML only: a legacy `keyword.input` is converted first, with
 `rh-convert --geometry=plane_1d -o run.toml`. The atomic-data tools
-are in `build/tools/`. Run it from a run directory, e.g.
-`cd examples/rhf1d && ../../build/rh-convert --geometry=plane_1d -o run.toml && ../../build/rh run.toml`
-(`../../build/rh` reads `run.toml` by default).
+are in `build/tools/`. Run it from a run directory; the examples
+(`examples/README.md`) have their `run.toml`: `cd examples/rhf1d && ../../build/rh`
+(`rh` reads `run.toml` by default).
 The earlier programs `rhf1d`, `rhsc2d`, `rhsc3d`, `gcheck_*d` and `solveray_*d`
 are gone (the example directories keep their names); `chartflow` and
 `backgrcontr` were retired with them.

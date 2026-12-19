@@ -1,0 +1,93 @@
+# Made with rh-convert from keyword.input (and the atoms.input, molecules.input
+# and kurucz.input of this directory):
+#     rh-convert --geometry=plane_3d -o run.toml
+# Run it from this directory, in a source checkout (the paths are relative to it):
+#     <build>/rh            (reads run.toml; the output files land here)
+# Only run.toml is read by rh; the keyword and list files stay for the conversion.
+#
+# RH configuration for plane_3d, converted by rh-convert from keyword.input,
+# atoms.input, molecules.input.
+
+[run]
+geometry = "plane_3d"
+threads = 4
+stop_file = "STOP_RH"
+
+[atmosphere]
+file = "../../Atmos/FALC_04x04x82.atmos"
+
+[abundances]
+file = "../../Atoms/abundance.input"
+
+[angles]
+set = "gl"
+n_inclination = 3
+n_azimuth = 2
+
+[wavelengths]
+reference_nm = 0.0
+vacuum_to_air = true
+
+[lines]
+vmicro_kms = 2.5
+vmacro_threshold_kms = 0.1
+
+[background.scattering]
+n_max_scatter = 3
+
+[data]
+dir = "../../Atoms"
+
+[formal_solution]
+source_longchar = "linear"
+interp_3d = "bicubic"
+
+[prd]
+n_max_iter = 3
+angle_dependence = "averaged"
+xrd = false
+
+[solver]
+n_max_iter = 25
+iter_limit = 0.01
+i_sum = -1
+
+[storage.background]
+store = "file"
+file = "background.dat"
+
+[storage.prd_weights]
+store = "file"
+
+[storage.imu]
+store = "file"
+
+[output]
+j = true
+opacity = true
+radrate = true
+collrate = true
+damping = true
+metals = true
+background = true
+stats = true
+
+[species]
+atoms = [
+  { file = "../../Atoms/H.atom" }, { file = "../../Atoms/C.atom" }, { file = "../../Atoms/O.atom" },
+  { file = "../../Atoms/Si.atom" }, { file = "../../Atoms/Al.atom" },
+  # atoms.input also names pops.CA.out (an output name; ignored)
+  { file = "../../Atoms/CaII.atom", active = true, initial = "zero_radiation" },
+  { file = "../../Atoms/Fe.atom" }, { file = "../../Atoms/He.atom" },
+  { file = "../../Atoms/Mg.atom" }, { file = "../../Atoms/N.atom" },
+  { file = "../../Atoms/Na.atom" }, { file = "../../Atoms/S.atom" },
+]
+molecules = [
+  { file = "../../Molecules/H2.molecule" }, { file = "../../Molecules/H2+.molecule" },
+  { file = "../../Molecules/C2.molecule" }, { file = "../../Molecules/N2.molecule" },
+  { file = "../../Molecules/O2.molecule" }, { file = "../../Molecules/CH.molecule" },
+  { file = "../../Molecules/CO.molecule" }, { file = "../../Molecules/CN.molecule" },
+  { file = "../../Molecules/NH.molecule" }, { file = "../../Molecules/NO.molecule" },
+  { file = "../../Molecules/OH.molecule" }, { file = "../../Molecules/H2O.molecule" },
+  { file = "../../Molecules/MgH.molecule" },
+]
