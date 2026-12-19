@@ -267,7 +267,7 @@ Partial redistribution, for all solvers. The settings that only the NG solver ho
 |---|---|---|---|---|---|
 | `n_max_iter` | integer | `3` | >= 0 (0: all lines CRD) | `PRD_N_MAX_ITER` | Sub-iterations per main iteration (with `"ng"` the maximum). |
 | `damping` | float | `0.7`; `1.0` with `solver.method = "ng"` when not set | (0, 1] | `PRD_DAMPING` | Fraction of the change of rho applied per sub-iteration (N-38). Default depends on the solver; check kept. |
-| `angle_dependence` | string | `"averaged"` | `"averaged"`, `"approximate"`, `"full"` | `PRD_ANGLE_DEP` | Legacy `PRD_ANGLE_AVER` and `FALSE` -> `averaged`, `PRD_ANGLE_APPROX` -> `approximate`, `PRD_ANGLE_DEP` -> `full`. |
+| `angle_dependence` | string | `"averaged"` | `"averaged"`, `"approximate"`, `"full"` | `PRD_ANGLE_DEP` | Legacy `PRD_ANGLE_AVER` and `FALSE` -> `averaged`, `PRD_ANGLE_APPROX` -> `approximate`, `PRD_ANGLE_DEP` -> `full`. `full` with `angles.set = "vertical"` (one ray) in `plane_2d` and `plane_3d` is an error at the start (B-121): the redistribution is summed over the other rays, and there are none. |
 | `xrd` | boolean | `false` | `true`, `false` | `XRD` | Cross redistribution for lines sharing an upper level. |
 | `hybrid_limit_memory` | boolean | `false` | `true`, `false` | `PRDH_LIMIT_MEM` | Hybrid PRD (`angle_dependence = "approximate"`) without interpolation tables (P-17). Legacy does not check the combination; neither does TOML. |
 

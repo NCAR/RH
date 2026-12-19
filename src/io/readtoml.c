@@ -970,6 +970,30 @@ static void checkAngles(Doc *D)
 }
 /* ------- end ---------------------------- checkAngles ------------- */
 
+/* ------- begin -------------------------- checkFullPrdRays -------- */
+
+/* prd.angle_dependence = "full" in 2-D and 3-D sums the redistribution
+   over the other rays (RII_2D and RII_3D return 0 for two equal
+   directions), so the vertical set, one ray, gives 0/0 in
+   prdAngleIntegrateRange (B-121). Every other set has at least two rays
+   (gl: 2 n_inclination n_azimuth in 2-D, 4 in 3-D). Ray mode replaces the
+   quadrature by its ray, so the set does not matter there -- ------- */
+
+static void checkFullPrdRays(Doc *D)
+{
+	const toml_datum_t *dPrd = get(D, "prd.angle_dependence"), *dSet = get(D, "angles.set");
+
+	if (D->geom == G1 || dPrd == NULL || strcmp(dPrd->u.s, "full") != 0) return;
+	if (dSet == NULL || strcmp(dSet->u.s, "vertical") != 0) return;
+	if (D->rh->commandline.mode == RUN_MODE_RAY) return;
+	problem(D, dSet,
+			"angles.set = \"vertical\" is one ray, and prd.angle_dependence = \"full\" in %s integrates the"
+			" redistribution over the other rays: use an angle set with more rays (for example \"gl\" or \"a4\"),"
+			" or prd.angle_dependence = \"averaged\" or \"approximate\"",
+			geomName(D->geom));
+}
+/* ------- end ---------------------------- checkFullPrdRays -------- */
+
 /* ------- begin -------------------------- checkSolver ------------- */
 
 /* The checks of the solver, its limits and its sub-tables (CONFIG.md
@@ -1402,6 +1426,7 @@ static void checkRest(Doc *D)
 	}
 
 	checkAngles(D);
+	checkFullPrdRays(D);
 	checkRay(D);
 
 	if ((d = get(D, "wavelengths.reference_nm")) != NULL) {
