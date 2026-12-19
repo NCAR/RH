@@ -199,6 +199,7 @@ keep = [r for i, r in enumerate(rows) if (i // 2) % 2 == 0]
 struct.pack_into("<Q", head, 48, len(keep))
 with open(path, "wb") as f:
     f.write(bytes(head) + b"".join(keep))
+os.environ.pop("RH_H5_CHECK", None)    # the forged state.h5 (datasets cut with h5py) is not a netCDF file any more
 rd = ray_dir("one_same", one, float(q["mux"][0]), float(q["muz"][0]))
 text = squash(run_ray(rd).stdout)
 ck.check("No incoming direction of the angle-dependent PRD integral differs from the outgoing direction" in text,
