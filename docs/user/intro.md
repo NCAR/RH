@@ -3,8 +3,8 @@
 ## What RH computes
 
 RH computes radiative transfer in a stellar or solar atmosphere that is given as input:
-temperature, electron density, velocity, magnetic field and so on as a function of
-position. For multi-level atoms and molecules it solves the statistical equilibrium
+temperature, electron density, velocity, microturbulence and hydrogen density as a
+function of position, and optionally a magnetic field. For multi-level atoms and molecules it solves the statistical equilibrium
 equations together with the transfer equation, without assuming local thermodynamic
 equilibrium (NLTE). It handles partial redistribution (PRD) of the scattered photons in
 lines and the transfer of polarized light. The results are the emergent spectrum, and
@@ -13,8 +13,8 @@ optionally the level populations, the radiation field and the opacities.
 The geometry of the atmosphere is one of
 
 - `plane_1d`: a plane-parallel atmosphere;
-- `plane_2d`: a 2-D atmosphere, periodic in the horizontal direction or with other boundary conditions;
-- `plane_3d`: a 3-D atmosphere;
+- `plane_2d`: a 2-D atmosphere; the horizontal boundary, periodic or fixed, is set in the atmosphere file;
+- `plane_3d`: a 3-D atmosphere, periodic in both horizontal directions;
 - `columns`: a 3-D cube, solved as an independent plane-parallel atmosphere for each column.
 
 The physics is described in the papers, not in this manual; the canonical reference is
