@@ -12,12 +12,14 @@ plane-parallel 1-D atmospheres, in 2-D and 3-D atmospheres, and column by column
 
 intro
 install
+running
+config
+config-reference
 ```
 
 ## Status of this manual
 
-This manual is being written. More pages follow: a tutorial, the running of `rh`, the
-configuration reference, the input files, the output files, the Python package and the C
+This manual is being written. More pages follow: a tutorial, the input files, the output files, the Python package and the C
 library.
 
 The design documents of the code are not part of this manual. They are in the `docs/`
