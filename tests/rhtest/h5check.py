@@ -32,7 +32,9 @@ def check_file(path):
 
     if nc is not None:
         readers.append("netCDF4")
+        hf = None
         try:
+            hf = h5py.File(path, "r") if h5py is not None else None     # once per file
             with nc.Dataset(path) as ds:
                 roots = set(ds.dimensions)
                 for gpath, g in _walk(ds):
@@ -45,12 +47,14 @@ def check_file(path):
                                 problems.append("netCDF4: %s has no attribute %s" % (where, attr))
                         data = var[:]
                         if h5py is not None:
-                            with h5py.File(path, "r") as f:
-                                ref = f[where][()]
+                            ref = hf[where][()]
                             if not np.array_equal(np.ma.getdata(data), ref, equal_nan=ref.dtype.kind == "f"):  # (NaN: columns.h5)
                                 problems.append("netCDF4: %s: the values differ from the HDF5 ones" % where)
         except Exception as e:                                      # noqa: BLE001 - any failure is the report
             problems.append("netCDF4 cannot read %s: %s: %s" % (path, type(e).__name__, e))
+        finally:
+            if hf is not None:
+                hf.close()
     if h5n is not None:
         readers.append("h5netcdf")
         try:
