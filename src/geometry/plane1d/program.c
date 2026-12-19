@@ -32,6 +32,16 @@ static rh_status rescaleColumnMass_1D(RHState *rh)
 	   main's, and the scale COLUMN_MASS, from which convertScales makes the
 	   others -- ----------------------------------------------------- */
 
+static rh_status adoptColumnMass_1D(RHState *to, const double *cmass)
+{
+	Grid *gto = to->atmos->grid;
+
+	if (cmass == NULL || gto->cmass == NULL) return Fail(to, RH_E_STATE, "adoptColumnMass", "There is no column mass to adopt");
+	memcpy(gto->cmass, cmass, (size_t) gto->Ndep * sizeof(double));
+	gto->scale = COLUMN_MASS;
+	return RH_OK;
+}
+
 static rh_status adoptDepthScale_1D(RHState *to, const RHState *from)
 {
 	const Grid *gfrom = from->atmos->grid;
@@ -41,9 +51,7 @@ static rh_status adoptDepthScale_1D(RHState *to, const RHState *from)
 		return Fail(to, RH_E_STATE, "adoptDepthScale",
 					"The depth scale of the main run (%d points) does not fit that of the ray state (%d points)",
 					gfrom->Ndep, gto->Ndep);
-	memcpy(gto->cmass, gfrom->cmass, (size_t) gto->Ndep * sizeof(double));
-	gto->scale = COLUMN_MASS;
-	return RH_OK;
+	return adoptColumnMass_1D(to, gfrom->cmass);
 }
 
 /* --- Ray mode: one column, the file is named by muz, which heads it
@@ -86,6 +94,7 @@ const GeometryProgram geometryProgram1D = {.name                = "1-D plane-par
 										   .convert_scales      = convertScales,
 										   .rescale_column_mass = rescaleColumnMass_1D,
 										   .adopt_depth_scale   = adoptDepthScale_1D,
+										   .adopt_column_mass   = adoptColumnMass_1D,
 										   .free_geometry       = freeGeometry_1D,
 										   .free_grid           = freeGrid_1D,
 										   .velocities          = velocities_1D,

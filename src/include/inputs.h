@@ -579,6 +579,13 @@ void                   popsRestartForce(RHState *rh);
 
 RH_NODISCARD rh_status rhReadStatePopsRestart(RHState *rh);
 RH_NODISCARD rh_status rhReadStateJ(RHState *rh);
+
+/* A ray run (run.mode = "ray") whose main run changed the atmosphere (chemistry.solve_ne "once" or "iteration", or
+   atmosphere.hydrostatic) takes n_e and n_Htot of the main run from restart.state_file, and the column mass of a
+   hydrostatic one into *cmass (to be freed; NULL otherwise), and has Background() leave n_e alone (solver->background.ne_given; input.solve_ne stays, it is part of the key of the
+   background file): after the atmosphere is read,
+   before anything uses n_e (B-112, staterestart.c). Nothing for a keyword file or without a state file */
+RH_NODISCARD rh_status rhReadStateAtmosphere(RHState *rh, double **cmass);
 RH_NODISCARD rh_status rhReadStateJgas(RHState *rh);
 RH_NODISCARD rh_status rhReadStateRates(RHState *rh);
 RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const char *file,

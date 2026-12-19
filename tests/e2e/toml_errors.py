@@ -170,15 +170,6 @@ case("imu_store_unknown", "1d", [rep('[storage.imu]\nstore = "file"', '[storage.
 case("ray_file_needs_file_store", "1d", [rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', ""),
                                          rep("[output]", '[ray]\nbackground_file = "bg.ray"\n\n[output]')],
      'background_file = "bg.ray"', 'ray.background_file needs storage.background.store = "file"')
-# ray mode with the memory store recomputes the background: with solve_ne = "iteration" the
-# electron density of the main run is not reproduced (B-112 asks for it to work)
-_ne_iter = rep("[wavelengths]", '[chemistry]\nsolve_ne = "iteration"\n[wavelengths]')
-_memory = rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', "")
-_ray_msg = ('run.mode = "ray" with the memory store recomputes the background', "the electron density of the main run is not reproduced",
-            'use storage.background.store = "file"')
-case("ray_memory_iteration_cli", "1d", [_ne_iter, _memory], "solve_ne = \"iteration\"", *_ray_msg, args=["--mode=ray"])
-case("ray_memory_iteration_toml", "1d", [_ne_iter, _memory, add('geometry = "plane_1d"', 'mode = "ray"')],
-     "solve_ne = \"iteration\"", *_ray_msg)
 # output.j_file is optional since Q-78 c; the new keys of [output] are checked as the others
 case("output_dir_empty", "1d", [rep('j = true\n', 'j = true\ndir = ""\n')], 'dir = ""',
      "output.dir is an empty string")

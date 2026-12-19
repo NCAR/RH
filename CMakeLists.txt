@@ -838,6 +838,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(kurucz_vdw kurucz_vdw --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_imu ray_imu --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(ray_ne_state ray_ne_state --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_state ray_state
       --rh $<TARGET_FILE:rh_main> --raystate $<TARGET_FILE:rh_raystatetest>)
   rh_add_e2e(readonly readonly

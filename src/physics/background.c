@@ -806,7 +806,7 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 		if (!rh->model->molecules[n].active)
 			moleculeAtmosArrays(rh, &rh->model->molecules[n], FALSE);
 
-	if (rh->options->input.solve_ne == ONCE || rh->options->input.solve_ne == ITERATION) {
+	if (!rh->solver->background.ne_given && (rh->options->input.solve_ne == ONCE || rh->options->input.solve_ne == ITERATION)) {
 		if (rh->solver->background.ne_generation != rh->atmos->generation) {
 			rh->solver->background.ne_generation = rh->atmos->generation;
 			rh->solver->background.ne_iter       = 0; /* a new atmosphere (Q-67) */

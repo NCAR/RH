@@ -31,6 +31,16 @@ void h5Coordinates_1D(RHState *rh, Geometry *geometry, H5Out *out)
 }
 /* ------- end ---------------------------- h5Coordinates_1D ------ */
 
+/* ------- begin -------------------------- h5StateGeometry_1D ----- */
+
+/* state.h5: the column mass of a hydrostatic run, which a ray run from the state takes as its depth scale (B-112) */
+void h5StateGeometry_1D(RHState *rh, Geometry *geometry, H5Out *out)
+{
+	if (rh->model->hydrostatic)
+		h5outF64(out, "atmosphere/cmass", "depth", geometry->grid->cmass, "kg m^-2", "column mass of the hydrostatic atmosphere");
+}
+/* ------- end ---------------------------- h5StateGeometry_1D ----- */
+
 /* ------- begin -------------------------- h5ResultGeometry_1D ---- */
 
 void h5ResultGeometry_1D(RHState *rh, Geometry *geometry, H5Out *out)
