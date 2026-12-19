@@ -4,8 +4,9 @@ RH is a code for radiative transfer in stellar and solar atmospheres. It solves 
 statistical equilibrium of multi-level atoms and molecules together with the transfer
 equation (NLTE), with partial redistribution (PRD) in lines and with polarization, in
 plane-parallel 1-D atmospheres, in 2-D and 3-D atmospheres, and column by column in a
-3-D cube. It was written by Han Uitenbroek; this version is maintained at
-[NCAR/RH](https://github.com/NCAR/RH).
+3-D cube. This version of RH builds on the original RH written by Han Uitenbroek and
+with contributions from several co-authors, notably Jaime de la Cruz and Tiago Pereira,
+and is maintained at [NCAR/RH](https://github.com/NCAR/RH) by Alfred de Wijn.
 
 ```{toctree}
 :maxdepth: 2
