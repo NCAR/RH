@@ -157,12 +157,16 @@ message(STATUS "HDF5: ${HDF5_VERSION}")
 # XDR: newer glibc no longer provides Sun RPC, so Linux systems use
 # libtirpc; macOS and some other systems still have XDR in the C library.
 add_library(rh_xdr INTERFACE)
+# The headers only (rh.h includes <rpc/types.h>): librh.so decodes the XDR of its inputs with
+# its own decoder (src/io/xdrdecode.c, Q-147) and links no XDR library
+add_library(rh_xdr_headers INTERFACE)
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
   pkg_check_modules(TIRPC QUIET IMPORTED_TARGET libtirpc)
 endif()
 if(TIRPC_FOUND)
   target_link_libraries(rh_xdr INTERFACE PkgConfig::TIRPC)
+  target_include_directories(rh_xdr_headers SYSTEM INTERFACE $<TARGET_PROPERTY:PkgConfig::TIRPC,INTERFACE_INCLUDE_DIRECTORIES>)
   message(STATUS "XDR: libtirpc ${TIRPC_VERSION}")
 else()
   find_path(TIRPC_INCLUDE_DIR tirpc/rpc/xdr.h)
@@ -172,6 +176,7 @@ else()
   find_library(TIRPC_LIBRARY tirpc)
   if(TIRPC_INCLUDE_DIR AND TIRPC_LIBRARY)
     target_include_directories(rh_xdr INTERFACE ${TIRPC_INCLUDE_DIR})
+    target_include_directories(rh_xdr_headers INTERFACE ${TIRPC_INCLUDE_DIR})
     target_link_libraries(rh_xdr INTERFACE ${TIRPC_LIBRARY})
     message(STATUS "XDR: libtirpc (${TIRPC_LIBRARY})")
   else()
@@ -209,13 +214,13 @@ set(rh_numerics accelerate anderson cubeconvol expint gaussleg gth
 set(rh_physics background barklem broad chemequil cocollisions collision
   fixedrate giigen hydrogen jgas kurucz ltepops metal molzeeman nemetals ohchbf
   planck prdfold prdh prdrho profile rayleigh scatter solvene thomson
-  vacuumtoair voigt wigner zeeman)
+  vacuumtoair voigt zeeman)
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
 set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
 set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options raystaterestart readonlysum rhstate setatmos sortlambda tables modelfiles)
-set(rh_io_srcs abundance getline pops_xdr
-  radrate_xdr readatom readj readmolecule readvalue xdrutil)
+set(rh_io_srcs abundance getline loadbuf pops_xdr
+  radrate_xdr readatom readj readmolecule readvalue xdrdecode xdrutil)
 
 set(rh_sources)
 foreach(dir runtime numerics physics transfer nlte model)
@@ -276,7 +281,7 @@ foreach(part read write)
   endforeach()
   add_library(rh_io_${part} STATIC ${sources})
 endforeach()
-target_link_libraries(rh_io_read PUBLIC rh)
+target_link_libraries(rh_io_read PUBLIC rh rh_fileloader)
 target_link_libraries(rh_io_write PUBLIC rh rh_io_read rh_io_geometry)
 # (h5result.c and the other HDF5 writers call rhCoordinatesH5 and the like of
 # rh_io_geometry (geomwriters.c), which calls back into rh_io_write: a cycle of static
@@ -287,6 +292,14 @@ target_link_libraries(rh_io_write PUBLIC rh rh_io_read rh_io_geometry)
 target_link_libraries(rh_io_write PRIVATE rh_hdf5)
 add_library(rh_io INTERFACE)
 target_link_libraries(rh_io INTERFACE rh_io_write rh_io_read)
+
+# The loader that reads files (Q-146): the core opens no file, it asks the loader of the
+# state (src/include/loader.h). The programs and the C tests install this one
+# (rhUseFileLoader, src/io/fileloader.h); a C client of librh.so links it (and
+# rh/fileloader.h) or writes its own. Outside librh.so, standard C, nothing else.
+add_library(rh_fileloader STATIC ${RH_SRC}/io/fileloader.c)
+target_include_directories(rh_fileloader PUBLIC ${PROJECT_SOURCE_DIR}/include ${RH_SRC}/io)
+install(TARGETS rh_fileloader ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 # The physics tables (Q-74 a): the files of Atoms/ that the core needs are
 # installed in share/rh, the default of [data] dir (a TOML run without
@@ -440,11 +453,16 @@ target_link_libraries(rh_io_read PRIVATE tomlc17)
 # -fvisibility=hidden, so that the static libraries of the programs are not
 # touched. Only the calls of include/rh/rh.h (RH_API) are exported, and a
 # version script (src/api/librh.map) says rh_* and nothing else on Linux.
+# The readers of rh_io_read that read from the loader's bytes (Q-146); what opens files is
+# not in the library: readinput (the file named by -i), atmosio and readlines (FILE readers
+# of the programs), filehash (the hash of a file, for the scratch files).
+set(librh_io_read_srcs readtoml showconfig listkeys tomlkeys tomlwrite readray readtables
+  readmodelfiles datapaths readspecies legacynames)
 set(librh_sources ${rh_sources})
-foreach(part read)
-  foreach(name ${rh_io_${part}_srcs})
-    list(APPEND librh_sources ${RH_SRC}/io/${name}.c)
-  endforeach()
+# xdrutil.c is the XDR writers' string (libtirpc): the library decodes its inputs itself (Q-147)
+list(REMOVE_ITEM librh_sources ${RH_SRC}/io/xdrutil.c)
+foreach(name ${librh_io_read_srcs})
+  list(APPEND librh_sources ${RH_SRC}/io/${name}.c)
 endforeach()
 foreach(name ${rh_geometry_plane1d})
   list(APPEND librh_sources ${RH_SRC}/geometry/plane1d/${name}.c)
@@ -453,6 +471,15 @@ list(APPEND librh_sources ${RH_SRC}/api/select1d.c
      ${RH_SRC}/api/version.c ${RH_SRC}/api/error.c ${RH_SRC}/api/options.c ${RH_SRC}/api/objects.c
      ${RH_SRC}/api/atmos.c ${RH_SRC}/api/solver.c ${RH_SRC}/api/synthmu.c ${RH_SRC}/api/interpitop.c
      third_party/tomlc17/tomlc17.c third_party/sha256/sha256.c)
+# the sources of the shared library, relative to the source tree, for the scan of the abort sites
+# (ctest librh_no_abort_growth)
+set(RH_LIBRH_SOURCE_LIST "")
+foreach(src ${librh_sources})
+  cmake_path(ABSOLUTE_PATH src BASE_DIRECTORY ${PROJECT_SOURCE_DIR} NORMALIZE OUTPUT_VARIABLE abs)
+  file(RELATIVE_PATH rel ${PROJECT_SOURCE_DIR} ${abs})
+  string(APPEND RH_LIBRH_SOURCE_LIST "${rel}\n")
+endforeach()
+file(WRITE ${CMAKE_BINARY_DIR}/librh_sources.txt "${RH_LIBRH_SOURCE_LIST}")
 add_library(rh_shared SHARED ${librh_sources})
 set_target_properties(rh_shared PROPERTIES OUTPUT_NAME rh C_VISIBILITY_PRESET hidden
   POSITION_INDEPENDENT_CODE ON VERSION ${PROJECT_VERSION} SOVERSION ${RH_VERSION_MAJOR})
@@ -460,9 +487,11 @@ foreach(dir include runtime numerics physics transfer nlte model io geometry pro
   target_include_directories(rh_shared PRIVATE ${RH_SRC}/${dir})
 endforeach()
 target_include_directories(rh_shared PRIVATE third_party/tomlc17 third_party/sha256)
+# no file functions of readtoml.c and tomlc17.c in the library (Q-146)
+target_compile_definitions(rh_shared PRIVATE RH_NO_FILES TOML_NO_FILE)
 target_include_directories(rh_shared PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
                            $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-target_link_libraries(rh_shared PRIVATE rh_options rh_xdr Threads::Threads)
+target_link_libraries(rh_shared PRIVATE rh_options rh_xdr_headers Threads::Threads)
 if(RH_MATH_LIBRARY)
   target_link_libraries(rh_shared PRIVATE ${RH_MATH_LIBRARY})
 endif()
@@ -695,6 +724,22 @@ set_tests_properties(librh_no_globals_control PROPERTIES LABELS unit
   PASS_REGULAR_EXPRESSION "globals_control.c.o controlCounter")
 endif()
 
+# The process-ending sites of librh do not grow unnoticed (Q-140, Q-134): the calls of the checked
+# allocators (*OrAbort) and the RH_ASSERTs of each source file of librh.so, counted and compared with
+# tests/librh_abort_allowlist.txt (see the header of the script). The control checks the script
+# against an allow-list that is wrong on purpose.
+add_test(NAME librh_no_abort_growth
+         COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DSOURCES=${CMAKE_BINARY_DIR}/librh_sources.txt
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/librh_abort_allowlist.txt
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_abort_sites.cmake)
+set_tests_properties(librh_no_abort_growth PROPERTIES LABELS unit)
+add_test(NAME librh_no_abort_growth_control
+         COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DSOURCES=${CMAKE_BINARY_DIR}/librh_sources.txt
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/data/abort_allowlist_control.txt
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_abort_sites.cmake)
+set_tests_properties(librh_no_abort_growth_control PROPERTIES LABELS unit
+  PASS_REGULAR_EXPRESSION "src/runtime/stagetimer.c: [0-9]+ \\*OrAbort calls, allow-list has 0")
+
 # --- Tests of the public API (Q-87 b) -----------------------------------------
 # tests/api/api_test.c is a client of <rh/rh.h> only: it is compiled with -I include
 # and nothing else of the tree (an object library: a target that links the library
@@ -704,13 +749,13 @@ add_library(api_test_client OBJECT tests/api/api_test.c)
 target_include_directories(api_test_client PRIVATE ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(api_test_client PRIVATE rh_options)
 add_executable(api_test $<TARGET_OBJECTS:api_test_client>)
-target_link_libraries(api_test PRIVATE rh_api)
+target_link_libraries(api_test PRIVATE rh_api rh_fileloader)
 # The same client against librh.so only (Q-87 c): linked with the shared library and
 # nothing else of the tree (no static library), so that a symbol the client needs
 # that the library hides fails the link; a few cases that run the model and a solve.
 add_executable(api_test_so $<TARGET_OBJECTS:api_test_client>)
-target_link_libraries(api_test_so PRIVATE rh_shared rh_options Threads::Threads ${RH_MATH_LIBRARY})
-set(api_so_tests version good_descriptor compare opt_unknown_key opt_refused_stores state_views threads interleaved log_stop shared_solvers stop_shared inversion)
+target_link_libraries(api_test_so PRIVATE rh_shared rh_fileloader rh_options Threads::Threads ${RH_MATH_LIBRARY})
+set(api_so_tests version good_descriptor compare loader_memory loader_none opt_unknown_key opt_refused_stores state_views threads interleaved log_stop shared_solvers stop_shared inversion)
 set(api_tests
   status_names version good_descriptor compare
   bad_size bad_ndep_one bad_ndep_two bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
@@ -724,6 +769,7 @@ set(api_tests
   opt_unknown_key opt_bad_literal opt_null_args opt_load_invalid opt_set_replaces opt_refused_stores
   opt_refused_output opt_refused_other opt_ignored_keys opt_load_atomic opt_locale opt_caps opt_polarized_mode opt_literal_string opt_bad_enum opt_missing_files tables_missing_file
   args_env args_model args_solver
+  loader_memory loader_missing loader_none
   state_init_without_atmos state_solve_without_atmos state_solve_without_init
   state_synthesize_without_init state_second_solve state_warm_without_kept state_views
   state_itop_size state_stale_intensity state_failed_solve state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
@@ -788,6 +834,8 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(convergence_report convergence_report --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_default solver_default --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solveray_cosines solveray_cosines --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(ray3d_boundary ray3d_boundary --rh $<TARGET_FILE:rh_main>)
+  set_tests_properties(e2e_ray3d_boundary PROPERTIES SKIP_RETURN_CODE 77)
   rh_add_e2e(solver_newton solver_newton --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_ng_restart solver_ng_restart --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(hydrostatic_final hydrostatic_final --rh $<TARGET_FILE:rh_main>)
@@ -831,6 +879,9 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(api_vs_rh api_vs_rh --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
   if(RH_ALLOC_FAULTS)
     rh_add_e2e(alloc_nomem alloc_nomem --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
+    # One run per converted routine and variant: 323 s alone on hazel, 893 s
+    # under ASan (Q-142), and it grows with each conversion (Q-144)
+    set_tests_properties(e2e_alloc_nomem PROPERTIES TIMEOUT 1800)
   endif()
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
@@ -839,6 +890,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(kurucz_vdw kurucz_vdw --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_imu ray_imu --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_prd_angles ray_prd_angles --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(ray_ne_state ray_ne_state --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(ray_state ray_state
       --rh $<TARGET_FILE:rh_main> --raystate $<TARGET_FILE:rh_raystatetest>)
   rh_add_e2e(readonly readonly
@@ -931,6 +983,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_py(threads test_threads)
   rh_add_py(interrupt test_interrupt)
   rh_add_py(logging test_logging)
+  rh_add_py(loader test_loader)
 
   # The readers and comparisons of tests/rhtest, on synthetic files
   add_test(NAME unit_rhtest

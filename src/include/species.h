@@ -27,6 +27,7 @@
 #include "rh.h"
 #include "atom.h"
 #include "inputs.h"
+#include "loader.h"
 
 /* --- A file that is named: its path as the list gave it, present
 	   when it was opened and parsed, err the errno of the open that
@@ -116,6 +117,7 @@ typedef struct {
 	int            N; /* lines */
 	char           type[PARSED_TYPE_SIZE];
 	MolecularLine *mrt;
+	unsigned char  sha256[32]; /* of the bytes of the list, as loaded: the key of a scratch file (rhReadSpecies) */
 } ParsedMolLines;
 
 typedef struct {
@@ -227,7 +229,7 @@ typedef struct RHReadHooks {
 
 void                   rhIoWriteInstallHooks(RHState *rh);
 RH_NODISCARD rh_status parseAtomFile(RHState *rh, const char *path, bool_t active, ParsedAtom *pa);
-RH_NODISCARD rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, FILE *fp,
+RH_NODISCARD rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, RHBuf *fp,
 										  ParsedCollision *pc);
 RH_NODISCARD rh_status parseMoleculeFile(RHState *rh, const char *path, ParsedMolecule *pm);
 RH_NODISCARD rh_status parseMolecularLines(RHState *rh, const char *path, ParsedMolLines *list);

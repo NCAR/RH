@@ -47,6 +47,7 @@
 
 #include "rh.h"
 #include "atom.h"
+#include "wigner_ref.h"
 #include "atmos.h"
 #include "geometry.h"
 #include "spectrum.h"

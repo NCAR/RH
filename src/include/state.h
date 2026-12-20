@@ -79,6 +79,7 @@
 #include <stdint.h>
 
 #include "rh.h"
+#include "loader.h"
 #include "atom.h"
 #include "atmos.h"
 #include "spectrum.h"
@@ -276,6 +277,7 @@ typedef struct RHState {
 	ProgramStats stats;
 	CommandLine  commandline;
 	RHLogHook    logHook;   /* error.h: where Log writes when set (Q-87 a) */
+	RHLoader     loader;    /* loader.h: where the readers get the bytes of a named input (Q-146); zero: none, they fail with RH_E_STATE */
 	RHReadHooks  readHooks; /* species.h: the readers of rh_io_write that rh_io_read calls (Q-87 c); zero in the API */
 	Options     *options;   /* the keyword schema (model/options.c, Q-71); shared and reference counted (Q-85 a4) */
 

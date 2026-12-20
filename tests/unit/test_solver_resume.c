@@ -34,6 +34,7 @@
 #include <string.h>
 
 #include "rh.h"
+#include "rh/fileloader.h"
 #include "api.h"
 #include "state.h"
 #include "setatmos.h"
@@ -239,6 +240,7 @@ static void caseOpen(Case *c, const Column *col, const char *method)
 	d.stop      = poll;
 	d.stop_data = &c->poll;
 	MUST(rh_env_create(&d, &c->env, &e));
+	MUST(rh_env_set_loader(c->env, rh_file_load, rh_file_release, NULL));
 	MUST(rh_tables_create_from_files(c->opt, c->env, &c->tables, &e));
 	MUST(rh_model_create(c->opt, c->tables, c->env, 0, &c->model, &e));
 	MUST(rh_solver_create(c->model, c->env, &c->sv, &e));

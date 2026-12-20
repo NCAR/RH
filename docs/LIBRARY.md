@@ -759,6 +759,11 @@ rh_status rh_options_create(rh_options **opt, rh_error *err);
 rh_status rh_options_set(rh_options *opt, const char *key, const char *value,
                          rh_error *err);
 
+/* The loader (Q-146, built): how the readers get their bytes. The core opens no file */
+typedef int  (*rh_load_fn)(void *user, const char *name, const void **data, size_t *size);
+typedef void (*rh_release_fn)(void *user, const void *data, size_t size);
+rh_status rh_env_set_loader(rh_env *e, rh_load_fn load, rh_release_fn release, void *user);
+
 /* Shared, immutable, reference-counted */
 rh_status rh_tables_create(const rh_tables_desc *d, rh_tables **t, rh_error *err);
 rh_status rh_model_create(const rh_options *opt, const rh_tables *t,
@@ -799,6 +804,26 @@ rh_status rh_solver_restore(rh_solver *s, rh_read_fn read, void *user,
 void rh_solver_destroy(rh_solver *s);   /* and the matching destroy calls */
 ```
 
+- **The loader (Q-146, built).** `rh_tables_create_from_files` and `rh_model_create` read
+  no file: every name the options give (the six `data.*` tables, abundances, atom and molecule
+  files and the line lists a molecule file names, wavelength table, opacity fudge, Kurucz lists)
+  is asked for from the loader of the env, by the name as the library resolves it (the string of
+  the options, relative to the client's working directory; `data.dir` for the tables), and the
+  bytes are parsed from memory, then released (`rh_release_fn`; they need no NUL). A loader returns
+  0 or an `errno` value; a name it does not have is a missing file (rule R: recorded as absent,
+  the error where it is first needed, the old message). An env without a loader, or no env, is
+  `RH_E_STATE` ("no loader"). The loader that reads files is outside `librh.so`: `rh_file_load` and
+  `rh_file_release` of `<rh/fileloader.h>` (`src/io/fileloader.c`, the static library
+  `librh_fileloader`), which the programs and the C tests use; the Python package installs its own
+  (`rh.Env(loader=f)`, `docs/PYTHON.md`). So a client can serve the model data from memory, an
+  archive or a database, and the formats stay parsed in the core (C2). The TOML of the
+  options is already in memory (`rh_options_load_toml`); the functions of `tomlc17` and of
+  `readtoml.c` that open a file are compiled out of `librh.so` (`TOML_NO_FILE`, `RH_NO_FILES`).
+  `librh.so` links no libtirpc (Q-147): the three binary inputs (the Kurucz partition functions, the
+  wavelength table, NON_ICE) are decoded by an own XDR decoder (`src/io/xdrdecode.c`: big-endian
+  4-byte integers and 8-byte doubles, the counted string of the IDL writer), checked against
+  libtirpc on the shipped files by `test_xdrdecode`. The programs and `rh-convert` still link it,
+  for their writers and the legacy readers.
 - The descriptors (`rh_atmos_desc`, `rh_model_desc`, `rh_atom_data`, ...)
   are plain structs of sizes and pointers to arrays; the library copies what
   it keeps. The I/O library fills them from files.
@@ -1180,8 +1205,8 @@ flowchart TB
    removed, not ported (as decided). In `[ray]` the cosines come first
    (`mux`, `muy`, `muz`), the order of `ray.input`. Ray mode has three
    regression cases in `run_tests.py` (`1d/ray_field`, `1d/ray_ascii`,
-   `2d/ray_negmux`; 3-D stays out for its cost), and the 3-D ray run keeps
-   the missing boundary read (B-102). Malformed `ray.input` files that the
+   `2d/ray_negmux`; 3-D stays out for its cost); the 3-D ray run reads the
+   boundary condition as 1-D and 2-D do (B-102, fixed). Malformed `ray.input` files that the
    old programs accepted or looped on are errors now.
    *Q-74 done 2026-12-08 (#773, #774, #775, #780).* As built: the files
    are parsed by `rh_io` and the core builds from what was parsed. (a) the

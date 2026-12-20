@@ -116,7 +116,7 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 				line = &atom->line[kr];
 				if (line->PRD) {
 					if (rh->options->input.PRD_damping != 1.0) {
-						old = (double *) reallocOrAbort(old, (size_t) lineState(rh, line)->Ng_prd->N * sizeof(double));
+						RH_TRY_GOTO(result, cleanup, RH_REALLOC(rh, old, lineState(rh, line)->Ng_prd->N));
 						memcpy(old, lineState(rh, line)->rho_prd[0], (size_t) lineState(rh, line)->Ng_prd->N * sizeof(double));
 					}
 					if (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)

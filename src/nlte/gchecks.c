@@ -184,16 +184,16 @@ rh_status gcheckRun(RHState *rh, const GCheckOptions *opt)
 	int       Nb, nf, inform, Nnoise, Nsmall, Nlarge, ne;
 	long      N, off;
 	bool_t    valid;
-	double   *x, *xb, *y1, *y2, fn, rel, nmax, nsum, t_start, eps, num, den, dmax;
+	double   *x = NULL, *xb = NULL, *y1 = NULL, *y2 = NULL, fn, rel, nmax, nsum, t_start, eps, num, den, dmax;
 	double   *p = NULL, **f = NULL, *col = NULL, *D[2] = {NULL, NULL};
 	rh_status status = RH_OK;
 
 	N  = stateInit(rh);
 	Nb = stateNblocks(rh);
-	x  = (double *) mallocOrAbort(N * sizeof(double));
-	xb = (double *) mallocOrAbort(N * sizeof(double));
-	y1 = (double *) mallocOrAbort(N * sizeof(double));
-	y2 = (double *) mallocOrAbort(N * sizeof(double));
+	RH_TRY_GOTO(status, freeVectors, RH_MALLOC(rh, x, N));
+	RH_TRY_GOTO(status, freeVectors, RH_MALLOC(rh, xb, N));
+	RH_TRY_GOTO(status, freeVectors, RH_MALLOC(rh, y1, N));
+	RH_TRY_GOTO(status, freeVectors, RH_MALLOC(rh, y2, N));
 
 	Message(rh, "\ngcheck: state vector of %ld values in %d blocks:",
 			N, Nb);
@@ -241,8 +241,8 @@ rh_status gcheckRun(RHState *rh, const GCheckOptions *opt)
 
 	if (opt->hEcnoise > 0.0) {
 		nf = opt->Necn + 1;
-		p  = (double *) mallocOrAbort(N * sizeof(double));
-		f  = matrix_double(rh, nf, N);
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, p, N));
+		f = matrix_double(rh, nf, N);
 		randomDirection(x, p, N, GCHECK_SEED_P);
 		restrictDirection(rh, p, opt->perturb);
 		for (i = 0; i < nf; i++) {
@@ -250,7 +250,7 @@ rh_status gcheckRun(RHState *rh, const GCheckOptions *opt)
 				y2[k] = x[k] + (i - opt->Necn / 2) * opt->hEcnoise * p[k];
 			RH_TRY_GOTO(status, cleanup, G_eval(rh, y2, f[i], &valid));
 		}
-		col = (double *) mallocOrAbort(nf * sizeof(double));
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, col, nf));
 		Message(rh, "gcheck: ecnoise, %d points, relative step %.1E:"
 					" per block max and RMS of delta / |G|, components"
 					" with noise / step too small / too large\n",
@@ -288,9 +288,9 @@ rh_status gcheckRun(RHState *rh, const GCheckOptions *opt)
 	/* --- Finite-difference Jacobian products --       -------------- */
 
 	if (opt->fd) {
-		p    = (double *) mallocOrAbort(N * sizeof(double));
-		D[0] = (double *) mallocOrAbort(N * sizeof(double));
-		D[1] = (double *) mallocOrAbort(N * sizeof(double));
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, p, N));
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, D[0], N));
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, D[1], N));
 		randomDirection(x, p, N, GCHECK_SEED_V);
 		restrictDirection(rh, p, opt->perturb);
 		Message(rh, "gcheck: fd, |D(eps) - D(10 eps)| / |D(eps)| per block\n");
@@ -337,6 +337,8 @@ cleanup:
 	if (f != NULL) freeMatrix(rh, (void **) f);
 	free(D[0]);
 	free(D[1]);
+
+freeVectors:
 	free(x);
 	free(xb);
 	free(y1);

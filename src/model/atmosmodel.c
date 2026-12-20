@@ -490,8 +490,7 @@ void freeModel(RHState *rh)
 
 void freeTables(void)
 {
-	/* --- What is left per process: the factorials of the Wigner
-		   symbols are a static array (fact, wigner.c). The physics
+	/* --- What is left per process: the physics
 		   tables are the state's (rh->tables, freed by freeRun, Q-74).
 		   The background file map and the per-thread Jgas buffers of
 		   readj.c stay until phase 5, which takes the scratch files

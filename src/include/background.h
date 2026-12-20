@@ -123,8 +123,10 @@ typedef struct {
 } RLK_Tables;
 
 typedef struct {
-	int ne_iter;
-	int ne_generation; /* the atmosphere ne_iter counts (Q-67) */
+	int    ne_iter;
+	int    ne_generation; /* the atmosphere ne_iter counts (Q-67) */
+	bool_t ne_given;      /* n_e is that of a main run (a ray run from its state.h5, B-112): Background() does not solve it,
+							 whatever input.solve_ne says (the options of the background file are those of the main run) */
 
 	/* --- The background records (Q-68, part 4: from the atmosphere,
 		   whose derived fields they are): which record each block of

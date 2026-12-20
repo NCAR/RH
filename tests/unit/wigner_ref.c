@@ -1,4 +1,4 @@
-/* ------- file: -------------------------- wigner.c ----------------
+/* ------- file: -------------------------- wigner_ref.c ------------
 
 	   Version:       rh2.0
 	   Author:        Han Uitenbroek (huitenbroek@nso.edu)
@@ -6,7 +6,19 @@
 
 	   --------------------------                      ----------RH-- */
 
-/* --- Functions for evaluation of the Wigner 3-J, 6-J symbols -- --- */
+/* --- Functions for evaluation of the Wigner 3-J, 6-J symbols -- ---
+
+	   Moved here from src/physics/wigner.c (Q-145): the library does
+	   not call them. They are the reference of the unit tests
+	   test_functions and test_zeeman, and linked only into those.
+
+	   KEPT ON PURPOSE, DO NOT DELETE AS UNUSED. w3js, w6js and fact are
+	   (1) an independent reference for the unit tests, and (2) needed
+	   again by F-3 (incomplete Paschen-Back, NCAR/RH#206): upstream's
+	   only library caller of the Wigner symbols was the Paschen-Back
+	   code that Q-54 removed (8f50ebd). When F-3 is implemented, move
+	   them back into src/physics (and their prototypes into atom.h,
+	   the CMake source list and the globals allow-list) --       */
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -14,15 +26,12 @@
 #include <pthread.h>
 
 #include "rh.h"
-#include "atom.h"
+#include "wigner_ref.h"
 #include "error.h"
 
 #define NFACT 171 /* --- 170! is the largest finite factorial -- */
 
 /* --- Function prototypes --                          -------------- */
-
-double fact(RHState *rh, double xi);
-double triangleCoefficient(RHState *rh, double a, double b, double c);
 
 /* --- Global variables --                             -------------- */
 

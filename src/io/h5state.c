@@ -426,7 +426,9 @@ rh_status rhWriteStateH5(RHState *rh, H5Pending *pending)
 	stateAtoms(rh, out, space);
 	stateMolecules(rh, out, space);
 	stateRadiation(rh, out, space);
-	h5outF64(out, "atmosphere/ne", space, rh->atmos->ne, "m^-3", "electron density (data only, no restart)");
+	h5outF64(out, "atmosphere/ne", space, rh->atmos->ne, "m^-3", "electron density of the run (a ray run from this state takes it)");
+	h5outF64(out, "atmosphere/nHtot", space, rh->atmos->nHtot, "m^-3", "total hydrogen density of the run (a ray run from this state takes it)");
+	rhStateGeometryH5(rh, out);
 	h5WriteProvenance(rh, out);
 	RH_TRY(h5outClose(rh, routineName, out));
 	h5PendingAdd(pending, path);

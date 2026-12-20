@@ -15,7 +15,7 @@ import threading
 
 import numpy as np
 
-from . import _capi, _log
+from . import _capi, _loader, _log
 from .errors import RHError, input_error, state_error
 from .options import Options
 
@@ -58,6 +58,7 @@ def _call(f, *args):
     finally:
         _log.flush()
     _log.raise_pending()
+    _loader.raise_pending()
     _capi.check(st, err)
 
 
@@ -105,13 +106,23 @@ class Env(_Handle):
     goes to `logger` (default logging.getLogger("rh")): complete lines at INFO, library warnings and errors at WARNING
     and ERROR, with the routine in the record's `rh_where`. logger=False drops the log.
 
+    The library opens no file: the files that the options name (atoms, molecules, abundances, tables, ...) are asked
+    for from the loader of the Env. loader=None (the default) reads them from disk, by the name the options give
+    (relative to the working directory); loader=f is a callable f(name: str) -> bytes (or any buffer) that gives the
+    bytes of the name, from memory, a database, an archive; it raises OSError (FileNotFoundError for a name that does
+    not exist: the library then reports a missing file) when it cannot. It is called from the thread of the Tables(...)
+    or Model(...) call that needs the file.
+
     A Ctrl-C reaches only a Solver.solve that runs on the main thread. A solve in a thread pool is stopped with
     request_stop().
     """
     _what = "Env"
 
-    def __init__(self, nthreads=0, logger=None):
+    def __init__(self, nthreads=0, logger=None, loader=None):
         self._key = None
+        self._lkey = None
+        if loader is not None and not callable(loader):
+            raise input_error(f"loader must be a callable name -> bytes, not {type(loader).__name__}")
         L = _capi.lib()
         if logger is None:
             logger = logging.getLogger("rh")
@@ -123,16 +134,23 @@ class Env(_Handle):
         d.log = _log.CALLBACK
         d.log_data = self._key
         h = _capi.handle()
+        self._lkey = _loader.register(loader if loader is not None else _loader.file_loader)
         try:
             _call(L.rh_env_create, _capi.byref(d), _capi.byref(h))
+            status = L.rh_env_set_loader(h, _loader.LOAD, _loader.RELEASE, self._lkey)
+            if status != _capi.RH_OK:
+                L.rh_env_release(h)
+                raise input_error("rh_env_set_loader failed")
         except BaseException:
             _log.unregister(self._key)
+            _loader.unregister(self._lkey)
             raise
         self._h = h
 
     def _free(self, h):
         _capi.lib().rh_env_release(h)
         _log.unregister(self._key)
+        _loader.unregister(self._lkey)
 
     def request_stop(self, now=False):
         """Ask every solver of this env to stop: at the next iteration boundary, or now (the sweep in flight is
@@ -151,6 +169,20 @@ def _opt_handle(opt):
     return opt._handle()
 
 
+@contextlib.contextmanager
+def _create_env(env):
+    """The env of a create call: the one given, or (the library has no loader without an env) a private one that reads
+    files and does not log, closed after the call."""
+    if env is not None:
+        yield env
+        return
+    tmp = Env(logger=False)
+    try:
+        yield tmp
+    finally:
+        tmp.close()
+
+
 def _env_handle(env):
     if env is None:
         return None
@@ -167,7 +199,8 @@ class Tables(_Handle):
     def __init__(self, opt, env=None):
         L = _capi.lib()
         h = _capi.handle()
-        _call(L.rh_tables_create_from_files, _opt_handle(opt), _env_handle(env), _capi.byref(h))
+        with _create_env(env) as e:  # no env: one that reads files and logs nothing, for this call
+            _call(L.rh_tables_create_from_files, _opt_handle(opt), _env_handle(e), _capi.byref(h))
         self._h = h
         self._env = env
 
@@ -189,7 +222,8 @@ class Model(_Handle):
             raise input_error(f"expected an rh.Tables, got {type(tables).__name__}")
         flags = (_capi.RH_MODEL_MOVING if moving else 0) | (_capi.RH_MODEL_POLARIZED if polarized else 0)
         h = _capi.handle()
-        _call(L.rh_model_create, _opt_handle(opt), tables._handle(), _env_handle(env), flags, _capi.byref(h))
+        with _create_env(env) as e:
+            _call(L.rh_model_create, _opt_handle(opt), tables._handle(), _env_handle(e), flags, _capi.byref(h))
         self._h = h
         self._tables, self._env = tables, env
         info = _capi.ModelInfo()
