@@ -506,6 +506,61 @@ typedef struct {
 	long         *blocksize;
 } PRDAngleJob;
 
+/* --- Two directions that are numerically the same, or opposite, which
+	   2-D and 3-D leave out of the integral as the singular theta = 0 pair
+	   (a ray run: its direction is one of the main run's, to the digits
+	   of its input) -- ------------------------------------------- */
+
+#define PRD_SAME_LIMIT 1.0e-12
+
+static bool_t prdParallel(const RayDir *a, const RayDir *b)
+{
+	double c = a->mux * b->mux + a->muy * b->muy + a->muz * b->muz;
+
+	return 1.0 - fabs(c) < PRD_SAME_LIMIT;
+}
+
+/* --- Pairs of outgoing and incoming directions that are nearly
+	   parallel (2-D and 3-D; 1-D RII is azimuth averaged and handles
+	   theta = 0): the kernel of RII is, in absorption frequency, a
+	   Gaussian of sigma = sqrt(1 - |cos theta|) Doppler widths, which
+	   the fine grid of spacing PRD_DQ resolves only for sigma > PRD_DQ / 2
+	   (theta of about 10 degrees; the trapezoid error grows like
+	   exp(-2 pi^2 sigma^2 / PRD_DQ^2), N-86). A WARNING, once per run,
+	   naming the closest pair -- --------------------------------- */
+
+static void prdWarnNearParallel(RHState *rh, const PRDAngleJob *job)
+{
+	const char routineName[] = "PRDAngleScatter";
+	int        mu, mup, bmu = -1, bmup = -1;
+	double     c, best = 2.0, limit = 0.25 * PRD_DQ * PRD_DQ;
+
+	if (rh->atmos->Ndim < 2 || rh->solver->radiation.prd_near_warned) return;
+	for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
+		for (mup = 0; mup < job->in.N; mup++) {
+			if (job->borrowed ? (mu == mup) : prdParallel(&job->dir_out[mu], &job->dir_in[mup])) continue;
+			c = fabs(job->dir_out[mu].mux * job->dir_in[mup].mux + job->dir_out[mu].muy * job->dir_in[mup].muy +
+					 job->dir_out[mu].muz * job->dir_in[mup].muz);
+			if (1.0 - c < best) {
+				best = 1.0 - c;
+				bmu  = mu;
+				bmup = mup;
+			}
+		}
+	}
+	if (bmu < 0 || best >= limit) return;
+	rh->solver->radiation.prd_near_warned = TRUE;
+	Warning(rh, routineName,
+			"Angle-dependent PRD (prd.angle_dependence = \"full\"): the outgoing direction %d (mux = %g, muy = %g,"
+			" muz = %g) and the incoming direction %d (mux = %g, muy = %g, muz = %g) of the quadrature are only"
+			" %.2f degrees apart (1 - |cos| = %.3g < PRD_DQ^2 / 4 = %.3g). The angle-dependent redistribution of"
+			" nearly parallel directions (about 10 degrees or less) is not resolved by the frequency grid of the"
+			" integral (spacing PRD_DQ = %g Doppler widths) and is inaccurate for such pairs (N-86)",
+			bmu, job->dir_out[bmu].mux, job->dir_out[bmu].muy, job->dir_out[bmu].muz, bmup, job->dir_in[bmup].mux,
+			job->dir_in[bmup].muy, job->dir_in[bmup].muz, acos(fmin(1.0, 1.0 - best)) * 180.0 / PI, best, limit,
+			PRD_DQ);
+}
+
 /* --- Emission wavelength in Doppler units for (la, mu, to_obs), and
 	   absorption grid of direction d = 2 mup + to_obs_p, at location k */
 
@@ -624,7 +679,7 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 						for (d = 0, start = 0; d < job->Ndir; start += len[d], d++) {
 							mup  = d / 2;
 							wmup = 0.5 * job->in.wmu[mup];
-							same = (mu == mup); /* in a run: the singular theta = 0 pair */
+							same = (job->borrowed) ? (mu == mup) : prdParallel(&job->dir_out[mu], &job->dir_in[mup]);
 							for (lap = 0; lap < Np; lap++) {
 								rii[lap] = rh->ops->rii(rh, v_emit, vp[lap], job->adamp[k], &job->dir_out[mu],
 														&job->dir_in[mup], same) *
@@ -632,6 +687,15 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 								norm += rii[lap];
 							}
 							prdFold(rh, Nl, v_abs + d * Nl, Np, vp, rii, m0[d], len[d], W + start);
+						}
+						if (norm == 0.0) {
+							result = Fail(rh, RH_E_INPUT, routineName,
+										  "No incoming direction of the angle-dependent PRD integral differs from the"
+										  " outgoing direction %d (mux = %g, muy = %g, muz = %g): the quadrature of the main"
+										  " run has this direction only. Use a main run with more directions, or"
+										  " prd.angle_dependence = \"averaged\" or \"approximate\"",
+										  mu, job->dir_out[mu].mux, job->dir_out[mu].muy, job->dir_out[mu].muz);
+							goto cleanup;
 						}
 						for (m = 0; m < Nrow; m++) wbuf[pos + m] = (prdw_t) (W[m] / norm);
 					}
@@ -786,6 +850,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	/* --- RII is called from several threads; a geometry that does not
 		   implement it stops here, in this thread --     -------------- */
 
+	if (job.initialize) prdWarnNearParallel(rh, &job);
 	if (job.initialize) (void) rh->ops->rii(rh, 0.0, 0.0, job.adamp[0], &job.dir_out[0], &job.dir_out[0], TRUE);
 
 	if (job.initialize)

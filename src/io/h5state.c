@@ -392,6 +392,19 @@ static void stateRadiation(RHState *rh, H5Out *out, const char *space)
 	}
 	if (in->JgasFile[0] != '\0' && rh->model->NPRDactive > 0 && in->PRD_angle_dep == PRD_ANGLE_APPROX && rad->Jgas != NULL)
 		h5outF64(out, "radiation/Jgas", dims, rad->Jgas[0], RADIANCE, "mean intensity of the gas (hybrid PRD)");
+
+	/* --- The directions and weights of the quadrature that made the Imu of full angle-dependent PRD: a ray
+		   run needs them as its incoming directions (N-78) -- ------- */
+
+	if (rh->model->NPRDactive > 0 && in->PRD_angle_dep == PRD_ANGLE_DEP) {
+		PRDQuadrature q = prdIncoming(rh);
+
+		h5outDim(out, "prd_ray", (size_t) q.N);
+		h5outF64(out, "radiation/prd_rays/mux", "prd_ray", q.mux, "1", "direction cosine along x of the angle quadrature of the Imu");
+		h5outF64(out, "radiation/prd_rays/muy", "prd_ray", q.muy, "1", "direction cosine along y of the angle quadrature of the Imu");
+		h5outF64(out, "radiation/prd_rays/muz", "prd_ray", q.muz, "1", "direction cosine along z of the angle quadrature of the Imu");
+		h5outF64(out, "radiation/prd_rays/wmu", "prd_ray", q.wmu, "1", "weight of the angle quadrature of the Imu");
+	}
 }
 /* ------- end ---------------------------- stateRadiation --------- */
 

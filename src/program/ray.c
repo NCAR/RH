@@ -222,6 +222,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	RH_TRY(readMolecularModels(rh));
 	if (!fromState) RH_TRY(rhReadStatePopsRestart(rh)); /* a TOML run: the populations from state.h5 (Q-100) */
 	RH_TRY(SortLambda(rh));
+	if (!fromState) RH_TRY(rhRestartPrdRays(rh)); /* the main run's directions, the incoming ones of the PRD integral (N-78) */
 
 	/* --- A static, unpolarized atmosphere with the file store reads
 		   the background of the main run and computes none (the

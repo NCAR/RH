@@ -209,6 +209,14 @@ ROWS = [
      "component J20", "`output.j` and `backgr_pol`", "`J20.out`", "both"),
     ("state/radiation/Jgas", "lambda, <space>", "f8", "W m^-2 Hz^-1 sr^-1", "mean intensity of the gas "
      "(hybrid PRD)", "when the Jgas file would be written", "`Jgas.dat`", "both"),
+    ("state/radiation/prd_rays/mux", "prd_ray", "f8", "1", "direction cosine along x of the angle quadrature of the "
+     "Imu", "main run with full angle-dependent PRD and PRD lines", "", "h5"),
+    ("state/radiation/prd_rays/muy", "prd_ray", "f8", "1", "direction cosine along y of the angle quadrature of the "
+     "Imu", "main run with full angle-dependent PRD and PRD lines", "", "h5"),
+    ("state/radiation/prd_rays/muz", "prd_ray", "f8", "1", "direction cosine along z of the angle quadrature of the "
+     "Imu", "main run with full angle-dependent PRD and PRD lines", "", "h5"),
+    ("state/radiation/prd_rays/wmu", "prd_ray", "f8", "1", "weight of the angle quadrature of the Imu",
+     "main run with full angle-dependent PRD and PRD lines", "", "h5"),
     ("state/atmosphere/ne", "<space>", "f8", "m^-3", "electron density of the run (a ray run from this state takes it)",
      "always", "`atmos.out`: ne", "both"),
     ("state/atmosphere/nHtot", "<space>", "f8", "m^-3", "total hydrogen density of the run (a ray run from this "

@@ -634,6 +634,63 @@ rh_status rhReadStateJgas(RHState *rh)
 }
 /* ------- end ---------------------------- rhReadStateJgas -------- */
 
+/* ------- begin -------------------------- rhRestartPrdRays ------- */
+
+rh_status rhRestartPrdRays(RHState *rh)
+{
+	/* --- Ray mode with full angle-dependent PRD (N-78): the incoming
+		   directions of the PRD integral are those of the main run, whose
+		   Imu the run reads: /radiation/prd_rays of the state file, an
+		   owned copy that prd_in holds (freed with the run). The ray's own
+		   direction replaces the model's rays, which these are not -- -- */
+
+	static const char *const names[4] = {"radiation/prd_rays/mux", "radiation/prd_rays/muy", "radiation/prd_rays/muz",
+										 "radiation/prd_rays/wmu"};
+
+	const char    routineName[] = "rhRestartPrdRays";
+	H5In         *in            = NULL;
+	Radiation    *rad           = &rh->solver->radiation;
+	PRDQuadrature q;
+	double       *data[4] = {NULL, NULL, NULL, NULL};
+	int           rank, n;
+	size_t        dims[8], N = 0;
+	rh_status     status;
+
+	if (rh->options->input.startJ != OLD_J || rh->model->NPRDactive <= 0 || rh->options->input.PRD_angle_dep != PRD_ANGLE_DEP)
+		return RH_OK;
+	if (rad->prd_in.N > 0) return RH_OK;
+	RH_TRY(openState(rh, routineName, &in));
+	status = RH_OK;
+	for (n = 0; n < 4 && status == RH_OK; n++) {
+		if (!h5inDims(in, names[n], &rank, dims)) {
+			status = Fail(rh, RH_E_DATA, routineName,
+						  "Cannot restart from %s: it has no /%s, the directions of the angle quadrature of the main run that"
+						  " ray mode with prd.angle_dependence = \"full\" needs as its incoming directions. Run the main run again with"
+						  " this version, or use prd.angle_dependence = \"averaged\" or \"approximate\"",
+						  h5inPath(in), names[n]);
+		} else if (rank != 1 || dims[0] == 0 || (n > 0 && dims[0] != N)) {
+			status = Fail(rh, RH_E_DATA, routineName, "Cannot restart from %s: /%s has the dimensions of another layout", h5inPath(in), names[n]);
+		} else {
+			N      = dims[0];
+			status = h5inReadF64(rh, routineName, in, names[n], N, &data[n]);
+		}
+	}
+	h5inClose(in);
+	if (status != RH_OK) {
+		for (n = 0; n < 4; n++) free(data[n]);
+		return status;
+	}
+	q.N         = (int) N;
+	q.mux       = data[0];
+	q.muy       = data[1];
+	q.muz       = data[2];
+	q.wmu       = data[3];
+	q.owned     = TRUE;
+	rad->prd_in = q;
+	return RH_OK;
+}
+/* ------- end ---------------------------- rhRestartPrdRays ------- */
+
 /* ------- begin -------------------------- rhReadStateRates ------- */
 
 static rh_status readRates(RHState *rh, const char *who, H5In *in, const char *group, const Atom *atom, double *rates)

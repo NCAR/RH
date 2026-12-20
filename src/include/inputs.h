@@ -587,6 +587,7 @@ RH_NODISCARD rh_status rhReadStateJ(RHState *rh);
    before anything uses n_e (B-112, staterestart.c). Nothing for a keyword file or without a state file */
 RH_NODISCARD rh_status rhReadStateAtmosphere(RHState *rh, double **cmass);
 RH_NODISCARD rh_status rhReadStateJgas(RHState *rh);
+RH_NODISCARD rh_status rhRestartPrdRays(RHState *rh); /* ray mode, full angle-dependent PRD: prd_in from /radiation/prd_rays (N-78) */
 RH_NODISCARD rh_status rhReadStateRates(RHState *rh);
 RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const char *file,
 									RHPopsRestart **restart);

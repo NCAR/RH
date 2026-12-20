@@ -259,6 +259,10 @@ compared* (expected) when the other side is HDF5:
 | `state/radiation/J` | lambda, <space> | f8 | W m^-2 Hz^-1 sr^-1 | mean intensity | `output.j` | `J.dat` | both |
 | `state/radiation/J20` | lambda, <space> | f8 | W m^-2 Hz^-1 sr^-1 | radiation anisotropy tensor component J20 | `output.j` and `backgr_pol` | `J20.out` | both |
 | `state/radiation/Jgas` | lambda, <space> | f8 | W m^-2 Hz^-1 sr^-1 | mean intensity of the gas (hybrid PRD) | when the Jgas file would be written | `Jgas.dat` | both |
+| `state/radiation/prd_rays/mux` | prd_ray | f8 | 1 | direction cosine along x of the angle quadrature of the Imu | main run with full angle-dependent PRD and PRD lines | - | HDF5 only |
+| `state/radiation/prd_rays/muy` | prd_ray | f8 | 1 | direction cosine along y of the angle quadrature of the Imu | main run with full angle-dependent PRD and PRD lines | - | HDF5 only |
+| `state/radiation/prd_rays/muz` | prd_ray | f8 | 1 | direction cosine along z of the angle quadrature of the Imu | main run with full angle-dependent PRD and PRD lines | - | HDF5 only |
+| `state/radiation/prd_rays/wmu` | prd_ray | f8 | 1 | weight of the angle quadrature of the Imu | main run with full angle-dependent PRD and PRD lines | - | HDF5 only |
 | `state/atmosphere/ne` | <space> | f8 | m^-3 | electron density of the run (a ray run from this state takes it) | always | `atmos.out`: ne | both |
 | `state/atmosphere/nHtot` | <space> | f8 | m^-3 | total hydrogen density of the run (a ray run from this state takes it) | always | - | HDF5 only |
 | `state/atmosphere/cmass` | depth | f8 | kg m^-2 | column mass of the hydrostatic atmosphere (a ray run from this state takes it as its depth scale) | `atmosphere.hydrostatic` (1-D) | - | HDF5 only |
@@ -283,6 +287,7 @@ file may be the one the run rewrites. It checks the root first: `rh_file` must b
 | Jgas | `/radiation/Jgas` | `restart.jgas` | as J |
 | populations of an atom | `/atoms/<ID>/n` | `initial = "old_populations"` | the dimensions (levels, depth points) and the level structure (number of levels, `E`, `g`, `stage`, `label`); the atom must have been active in the earlier run |
 | PRD rates of an atom | `/atoms/<ID>/Rij`, `Rji` | an active atom with PRD lines that restarts | the dimensions and the transitions (the numbers and the levels they join); the earlier run wrote them (`output.radrate`, or whenever the atom has PRD lines) |
+| angle quadrature of the main run | `/radiation/prd_rays/{mux,muy,muz,wmu}` | ray mode with `prd.angle_dependence = "full"`, active PRD lines and `restart.j` (N-78) | the datasets are there (written by a main run with `"full"` and PRD lines, the final state; else an error naming the file and the dataset: run the main run again, or use `"averaged"` or `"approximate"`) and have the same length; the Imu file must have the rows of that many directions (`2 N` per PRD wavelength), else an error naming the Imu file and the state file |
 | populations of an active molecule | `/molecules/<ID>/nv` | `initial = "old_populations"` | the dimensions and `Nv` |
 | concentrations of NON_ICE | `/molecules/<ID>/n`, `/molecules/nHmin` | `chemistry.non_ice_file` | every molecule of the run is there, the number of depth points |
 | n_e and n_Htot of the main run | `/atmosphere/ne`, `/atmosphere/nHtot` | `run.mode = "ray"` with `chemistry.solve_ne` `"once"` or `"iteration"`, or `atmosphere.hydrostatic` (B-112): the ray run uses them and does not solve n_e again, as the rays of `[[output.rays]]` use those of their run | the atmosphere (`atmosphere_sha256`: a difference is an error here, not a warning), the dimensions; a file without `nHtot` (written before B-112) is an error that says to run the main run again |
