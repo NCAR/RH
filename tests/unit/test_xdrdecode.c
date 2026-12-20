@@ -152,6 +152,7 @@ static int cString(const Dec *d, Trace *t)
 	t->calls++;
 	if (!d->s(d->h, &s)) {
 		t->failedAt = t->calls;
+		free(s); /* (libtirpc side: the buffer is allocated before the read fails) */
 		return 0;
 	}
 	for (k = 0; s[k] != '\0'; k++) put(t, (double) (unsigned char) s[k]);
