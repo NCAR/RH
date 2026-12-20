@@ -209,7 +209,7 @@ set(rh_numerics accelerate anderson cubeconvol expint gaussleg gth
 set(rh_physics background barklem broad chemequil cocollisions collision
   fixedrate giigen hydrogen jgas kurucz ltepops metal molzeeman nemetals ohchbf
   planck prdfold prdh prdrho profile rayleigh scatter solvene thomson
-  vacuumtoair voigt wigner zeeman)
+  vacuumtoair voigt zeeman)
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
 set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)

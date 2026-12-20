@@ -1,7 +1,7 @@
 /* ------- file: -------------------------- test_functions.c -------
 
 	   Special functions: expint.c (E1, E2), planck.c (Planck) and
-	   wigner.c (w3js, w6js).
+	   wigner_ref.c (w3js, w6js).
 
 	   -- E1, E2 against mpmath (kernels_reference.h, from
 		  make_kernels_reference.py) for 1e-6 <= x <= 80; the routines
@@ -33,6 +33,7 @@
 
 #include "rh.h"
 #include "atom.h"
+#include "wigner_ref.h"
 #include "spectrum.h"
 #include "constant.h"
 #include "inputs.h"
