@@ -975,7 +975,10 @@ rh_status readAtomicModels(RHState *rh)
 												 " rhReadData after the options are final, before the model is"
 												 " built (%d atoms in the list, %d read)",
 					rh->model->Natom, ps->Natom);
-	RH_TRY_GOTO(result, failed, RH_CALLOC(rh, rh->model->atoms, rh->model->Natom > 0 ? rh->model->Natom : 1));
+	if ((result = RH_CALLOC(rh, rh->model->atoms, rh->model->Natom > 0 ? rh->model->Natom : 1)) != RH_OK) {
+		rh->model->Natom = 0; /* no count for a missing array: the teardown loops over it */
+		goto failed;
+	}
 
 	/* --- The solver's records of the atoms (Q-66) are not made here:
 		   they belong to a state, solverSetup makes them (Q-85 a4) -- */

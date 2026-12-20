@@ -636,7 +636,10 @@ rh_status readMolecularModels(RHState *rh)
 					  rh->model->Nmolecule, ps->Nmolecule);
 		goto failed;
 	}
-	RH_TRY_GOTO(result, failed, RH_CALLOC(rh, rh->model->molecules, rh->model->Nmolecule));
+	if ((result = RH_CALLOC(rh, rh->model->molecules, rh->model->Nmolecule)) != RH_OK) {
+		rh->model->Nmolecule = 0; /* no count for a missing array: the teardown loops over it */
+		goto failed;
+	}
 
 	/* --- The solver's records of the molecules (Q-66) are made by
 		   solverSetup, not here (Q-85 a4) -- ------------------------ */
