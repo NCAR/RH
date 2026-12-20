@@ -36,7 +36,10 @@
 	   overcommit the system's out-of-memory handling acts long before
 	   one does), or a mutex that cannot be made; and a broken internal
 	   invariant (an assertion: a bug in RH, not something the input or
-	   the caller can cause). After RH_E_NOMEM the process goes on: no
+	   the caller can cause). Not yet so: the two-dimensional arrays that
+	   the core makes with matrix_double, matrix_float and matrix_int
+	   (populations, rate matrices, projections, boundaries) still abort
+	   when they cannot be allocated. After RH_E_NOMEM the process goes on: no
 	   crash, no leak, the error in err, and the object as after any
 	   failure of that call: a failed rh_*_create gives no object and
 	   may be called again; a failed rh_options_set or
