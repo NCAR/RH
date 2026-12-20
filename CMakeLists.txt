@@ -858,6 +858,9 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(api_vs_rh api_vs_rh --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
   if(RH_ALLOC_FAULTS)
     rh_add_e2e(alloc_nomem alloc_nomem --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
+    # One run per converted routine and variant: 323 s alone on hazel, 893 s
+    # under ASan (Q-142), and it grows with each conversion (Q-144)
+    set_tests_properties(e2e_alloc_nomem PROPERTIES TIMEOUT 1800)
   endif()
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
