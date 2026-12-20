@@ -424,6 +424,22 @@ void freeMoleculeDepthArrays(RHState *rh, Molecule *molecule)
 	if (moleculeState(rh, molecule)->pfv != NULL) freeMatrixNULL(moleculeState(rh, molecule)->pfv);
 	if (molecule->active && moleculeState(rh, molecule)->rhth != NULL)
 		freeThreadBuffers(rh, moleculeState(rh, molecule)->rhth, moleculeState(rh, molecule)->Nrhth, 0);
+
+	/* --- The profiles of an active molecule's lines are of the
+		   atmosphere too (getProfiles makes them for the next one), as
+		   freeLineAtmosState frees an atom's: kept, a retry after a
+		   failed rhSetAtmos or the next atmosphere wrote over them (B-154) -- */
+
+	if (molecule->active && moleculeState(rh, molecule)->line != NULL) {
+		for (int kr = 0; kr < molecule->Nrt; kr++) {
+			MolLineState *ls = &moleculeState(rh, molecule)->line[kr];
+
+			if (ls->phi != NULL) freeMatrix(rh, (void **) ls->phi);
+			free(ls->wphi);
+			ls->phi  = NULL;
+			ls->wphi = NULL;
+		}
+	}
 	moleculeState(rh, molecule)->atmos_generation = 0;
 }
 /* ------- end ---------------------------- freeMoleculeDepthArrays.c */
