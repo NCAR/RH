@@ -111,7 +111,11 @@ rh_status SortLambda(RHState *rh)
 		   enumerated --                                 -------------- */
 
 	if (rh->model->Nactiveatom > 0) {
-		RH_TRY(RH_MALLOC(rh, rh->model->activeatoms, rh->model->Nactiveatom)); /* freeModel frees it */
+		status = RH_MALLOC(rh, rh->model->activeatoms, rh->model->Nactiveatom); /* freeModel frees it */
+		if (status != RH_OK) {
+			rh->model->Nactiveatom = 0; /* the teardown loops over the activeatoms */
+			return status;
+		}
 		for (n = 0; n < rh->model->Natom; n++) {
 			atom = &rh->model->atoms[n];
 			if (atom->active)
@@ -137,7 +141,11 @@ rh_status SortLambda(RHState *rh)
 		  enumerated --                                  -------------- */
 
 	if (rh->model->Nactivemol > 0) {
-		RH_TRY(RH_MALLOC(rh, rh->model->activemols, rh->model->Nactivemol)); /* freeModel frees it */
+		status = RH_MALLOC(rh, rh->model->activemols, rh->model->Nactivemol); /* freeModel frees it */
+		if (status != RH_OK) {
+			rh->model->Nactivemol = 0; /* the teardown loops over the activemols */
+			return status;
+		}
 		for (n = 0; n < rh->model->Nmolecule; n++) {
 			molecule = &rh->model->molecules[n];
 			if (molecule->active)
