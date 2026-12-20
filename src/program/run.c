@@ -151,7 +151,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		if (mode == RUN_MODE_RUN) rhCheckpointFresh(rh);
 	}
 
-	stageTimer(rh, 1, STAGE_POLL, "Total initialize");
+	RH_TRY(stageTimer(rh, 1, STAGE_POLL, "Total initialize"));
 
 	if (mode == RUN_MODE_GCHECK) return gcheckRun(rh, opt);
 
@@ -176,9 +176,9 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	/* --- Write output files: the HDF5 files, written to .tmp and renamed together when every output is
 		   written; a failure leaves none of them (their .tmp are removed) -- ----------------------- */
 
-	stageTimer(rh, 1, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 1, STAGE_START, NULL));
 	RH_TRY(rhWriteOutputsH5(rh));
-	stageTimer(rh, 1, STAGE_POLL, "Write output");
+	RH_TRY(stageTimer(rh, 1, STAGE_POLL, "Write output"));
 	printWork(rh);
 	rhReadOnlyReport(rh, "solved");
 
@@ -304,7 +304,7 @@ int rhProgramMain(int argc, char *argv[])
 int rhProgramMainWith(int argc, char                                                              *argv[],
 					  rh_status (*after)(RHState *rh, const GeometryProgram *gp, void *arg), void *arg)
 {
-	RHState               *rh = rhStateCreate(ONE_D_PLANE, NULL, NULL); /* the topology is settled below */
+	RHState               *rh = NULL; /* made below: the topology is settled later */
 	const GeometryProgram *gp;
 	GCheckOptions          opt;
 	enum Topology          topology = ONE_D_PLANE; /* settled below */
@@ -313,6 +313,11 @@ int rhProgramMainWith(int argc, char                                            
 	const char            *logfileName;
 	const double           startWall = wallClock();
 	rh_status              made;
+
+	if (rhStateCreate(ONE_D_PLANE, NULL, NULL, &rh) != RH_OK) {
+		fprintf(stderr, "%s: no memory for the state\n", argv[0]);
+		exit(RH_EXIT_FATAL);
+	}
 
 	/* --- The command line, then the geometry and the mode, then the
 		   state --                                      -------------- */
@@ -342,12 +347,16 @@ int rhProgramMainWith(int argc, char                                            
 		cl.columns = columns;
 		cl.program = argv[0];
 		rh         = rhProgramStateMake(topology, &cl, &gp, &made);
+		if (rh == NULL) {
+			fprintf(stderr, "%s: no memory for the state\n", argv[0]);
+			exit(RH_EXIT_FATAL);
+		}
 		ExitOnError(rh, made);
 		rh->stats.startWall = startWall;
 	}
 
 	ExitOnError(rh, openProgram(rh, logfileName));
-	stageTimer(rh, 0, STAGE_START, NULL);
+	ExitOnError(rh, stageTimer(rh, 0, STAGE_START, NULL));
 	SetFPEtraps(rh);
 
 	/* --- Read input data and initialize --             -------------- */

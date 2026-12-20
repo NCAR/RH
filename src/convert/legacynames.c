@@ -63,33 +63,41 @@ void legacyOutputNames(RHState *rh)
 
 /* ------- begin -------------------------- toState.c ------------- */
 
-static char *legacyPopsFile(RHState *rh, const char *atomFile)
+RH_NODISCARD static rh_status legacyPopsFile(RHState *rh, const char *atomFile, char **popsFile)
 {
 	/* --- pops.<ID>.out of the atom file, as writePopulations names it (readatom.c); NULL if the file cannot be
-		   parsed, with the error cleared -- ---------------------------------------------------- */
+		   parsed, with the error cleared (any status but an allocation failure: the file is not an atom file); RH_E_NOMEM is
+		   returned with its error kept -- ---------------------------------------------------- */
 
 	ParsedAtom pa;
 	char       name[32];
-	char      *copy = NULL;
+	rh_status  status;
 
-	if (parseAtomFile(rh, atomFile, FALSE, &pa) == RH_OK && pa.file.present) {
+	*popsFile = NULL;
+	status    = parseAtomFile(rh, atomFile, FALSE, &pa);
+	if (status == RH_E_NOMEM) {
+		freeParsedAtom(rh, &pa);
+		return status;
+	}
+	if (status == RH_OK && pa.file.present) {
 		snprintf(name, sizeof(name), (pa.ID[1] == ' ') ? "pops.%.1s.out" : "pops.%.2s.out", pa.ID);
-		copy = (char *) mallocOrAbort(strlen(name) + 1);
-		strcpy(copy, name);
+		*popsFile = (char *) mallocOrAbort(strlen(name) + 1);
+		strcpy(*popsFile, name);
 	}
 	ClearError(rh);
 	freeParsedAtom(rh, &pa);
-	return copy;
+	return RH_OK;
 }
 
-void toStateLists(RHState *rh)
+rh_status toStateLists(RHState *rh)
 {
 	int n;
 
 	for (n = 0; n < rh->options->atoms.count; n++) {
 		SpeciesEntry *e = &rh->options->atoms.entry[n];
 
-		if (e->active && e->initial != UNKNOWN && e->populations_file == NULL) e->populations_file = legacyPopsFile(rh, e->file);
+		if (e->active && e->initial != UNKNOWN && e->populations_file == NULL)
+			RH_TRY(legacyPopsFile(rh, e->file, &e->populations_file));
 		if (!e->active && e->initial == OLD_POPULATIONS) {
 			Warning(rh, "toStateLists",
 					"%s is a passive atom with OLD_POPULATIONS: state.h5 holds the populations of the active species only, so it starts"
@@ -100,6 +108,7 @@ void toStateLists(RHState *rh)
 			e->populations_file = NULL;
 		}
 	}
+	return RH_OK;
 }
 
 void toStateOptions(RHState *rh)

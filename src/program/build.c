@@ -33,8 +33,9 @@
 RHState *rhProgramStateMake(enum Topology topology, const CommandLine *cl, const GeometryProgram **gp,
 							rh_status *status)
 {
-	RHState *rh = rhStateCreate(topology, NULL, NULL);
+	RHState *rh;
 
+	if ((*status = rhStateCreate(topology, NULL, NULL, &rh)) != RH_OK) return NULL; /* no state to say it in: the caller reports */
 	rhIoWriteInstallHooks(rh);
 	rhUseFileLoader(rh);
 	rh->commandline = *cl;
@@ -110,7 +111,7 @@ rh_status rhProgramBuild(RHState *rh, const GeometryProgram *gp, AtmosReader *ct
 		   atmosphere (rhReadAtmosphere) before the model, and
 		   rhSetAtmos does the rest -- ---------------------------- */
 
-	stageTimer(rh, 1, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 1, STAGE_START, NULL));
 	RH_TRY(rhModelBuildBegin(rh)); /* the rays and the abundances */
 	if (oneD) {
 		RH_TRY(rhParseAtmosInput(rh, ctx, input)); /* the file and the field, in the units of the file */

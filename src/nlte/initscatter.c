@@ -55,7 +55,7 @@ rh_status initScatter(RHState *rh)
 	/* --- Whether the background scattering is iterated at each
 		   wavelength (N-51) --                         -------------- */
 
-	bgScatterSetup(rh);
+	RH_TRY(bgScatterSetup(rh));
 
 	/* --- Iterate the scattering in the background. Only iterate
 		   when we are also planning to do main iterations -- --------- */
@@ -71,7 +71,7 @@ rh_status initScatter(RHState *rh)
 			niter++;
 		}
 	}
-	stageTimer(rh, 2, STAGE_POLL, "Initial solution");
+	RH_TRY(stageTimer(rh, 2, STAGE_POLL, "Initial solution"));
 	return RH_OK;
 }
 /* ------- end ---------------------------- initScatter.c ----------- */

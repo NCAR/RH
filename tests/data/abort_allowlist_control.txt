@@ -1,2 +1,2 @@
 # Control of ctest librh_no_abort_growth_control: an empty allow-list, so that the script has to
-# fail and name the files with sites (the control expects src/runtime/stagetimer.c).
+# fail and name the files with sites (the control expects src/runtime/parallel.c; stagetimer.c has none since Q-144).

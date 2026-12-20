@@ -33,7 +33,7 @@ class NumericError(RHError):
 
 
 class NoMemory(RHError, MemoryError):
-    """The API's own allocation failed (RH_E_NOMEM). The core aborts the process instead for most cases."""
+    """An allocation sized by the model or the atmosphere failed (RH_E_NOMEM); small fixed ones abort (rh.h)."""
     status = _capi.RH_E_NOMEM
 
 

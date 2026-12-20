@@ -36,7 +36,10 @@ RHState *rh; /* rhStateCreate, first in main */
 
 int main(int argc, char *argv[])
 {
-	rh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
+	if (rhStateCreate(ONE_D_PLANE, NULL, NULL, &rh) != RH_OK) {
+		fprintf(stderr, "%s: no memory for the state\n", argv[0]);
+		return EXIT_FAILURE;
+	}
 	register int n, k;
 
 	char   line[MAX_LINE_SIZE], *sread;

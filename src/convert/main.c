@@ -48,12 +48,17 @@ static const char *modeName(enum RunMode m)
 
 int main(int argc, char *argv[])
 {
-	RHState               *rh = rhStateCreate(ONE_D_PLANE, NULL, NULL); /* the topology is settled below */
+	RHState               *rh = NULL; /* made below: the topology is settled later */
 	const GeometryProgram *gp;
 	const char            *logfileName;
 	CommandLine            cl;
 	rh_status              made;
 	const double           startWall = wallClock();
+
+	if (rhStateCreate(ONE_D_PLANE, NULL, NULL, &rh) != RH_OK) {
+		fprintf(stderr, "%s: no memory for the state\n", argv[0]);
+		exit(RH_EXIT_FATAL);
+	}
 
 	/* --- The command line, then the geometry and the mode -- ------- */
 
@@ -79,10 +84,14 @@ int main(int argc, char *argv[])
 	/* --- The state of the geometry, the log, the input -- ----------- */
 
 	rh = rhProgramStateMake(cl.geometry, &cl, &gp, &made);
+	if (rh == NULL) {
+		fprintf(stderr, "%s: no memory for the state\n", argv[0]);
+		exit(RH_EXIT_FATAL);
+	}
 	ExitOnError(rh, made);
 	rh->stats.startWall = startWall;
 	ExitOnError(rh, openProgram(rh, logfileName));
-	stageTimer(rh, 0, STAGE_START, NULL);
+	ExitOnError(rh, stageTimer(rh, 0, STAGE_START, NULL));
 	SetFPEtraps(rh);
 
 	if (cl.outputFile[0] != '\0') {

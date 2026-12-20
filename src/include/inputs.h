@@ -568,7 +568,7 @@ RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 
 RH_NODISCARD rh_status rhReadPopsRestart(RHState *rh);
 RH_NODISCARD rh_status rhRereadPopsRestart(RHState *rh);  /* ACTIVE entries again: before a second solve */
-void                   rhMakeSpeciesRecords(RHState *rh); /* the solver's records of the lists' species, if there are none */
+RH_NODISCARD rh_status rhMakeSpeciesRecords(RHState *rh); /* the solver's records of the lists' species, if there are none */
 void                   popsRestartForce(RHState *rh);
 
 /* --- A TOML run reads all of it from the state.h5 of restart.state_file (Q-100, staterestart.c):
@@ -600,10 +600,10 @@ RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const 
 	   writeRadRate writes; preadFull (filestore.c) reads count bytes
 	   at offset, in pieces, retrying: count, or 0 with errno set -- --- */
 
-void  legacyRestartNames(RHState *rh);
-void  legacyOutputNames(RHState *rh); /* rh_io, outputpath.c (Q-78 c) */
-char *legacyRadrateFile(RHState *rh, const char *atomFile);
-void  legacyRadrateFiles(RHState *rh);
+void                   legacyRestartNames(RHState *rh);
+void                   legacyOutputNames(RHState *rh); /* rh_io, outputpath.c (Q-78 c) */
+RH_NODISCARD rh_status legacyRadrateFile(RHState *rh, const char *atomFile, char **radrateFile);
+RH_NODISCARD rh_status legacyRadrateFiles(RHState *rh);
 
 /* --- rh --convert --to-state (Q-107): what the front end of a keyword file sets for it. toStateLists (after the
 	   lists are read, before --convert prints): an ACTIVE atom's line without a populations file names
@@ -611,7 +611,7 @@ void  legacyRadrateFiles(RHState *rh);
 	   species only). toStateOptions (after the names of a keyword run): the state file named, nothing written into the
 	   directory of the old run (the analysis files, the stores, the statistics, a reuse of the background) -- */
 
-void                   toStateLists(RHState *rh);
+RH_NODISCARD rh_status toStateLists(RHState *rh);
 void                   toStateOptions(RHState *rh);
 RH_NODISCARD rh_status rhReadRestart(RHState *rh);
 RH_NODISCARD rh_status rhReadRadrateRestart(RHState *rh);

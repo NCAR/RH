@@ -72,7 +72,10 @@ RHState *rh; /* rhStateCreate, first in main */
 
 int main(int argc, char *argv[])
 {
-	rh        = rhStateCreate(ONE_D_PLANE, NULL, NULL);
+	if (rhStateCreate(ONE_D_PLANE, NULL, NULL, &rh) != RH_OK) {
+		fprintf(stderr, "%s: no memory for the state\n", argv[0]);
+		return EXIT_FAILURE;
+	}
 	int Ntemp = NTEMP;
 	/*  double temp[NTEMP] = {3.0E+3, 5.0E+3, 7.0E+3, 1.0E+4, 2.0E+4,
 		3.0E+4, 1.0E+5}; */

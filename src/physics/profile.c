@@ -98,7 +98,8 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 		/* --- Angle-dependent case, with a ray (mu) and direction
 			   (to_obs) dependent profile --               -------------- */
 
-		v = (double *) mallocOrAbort((kend - kbeg) * line->Ncomponent * sizeof(double));
+		if (RH_MALLOC(rh, v, (size_t) (kend - kbeg) * line->Ncomponent) != RH_OK)
+			return; /* recorded by RH_MALLOC; parallelFor returns it */
 		for (la = 0; la < line->Nlambda; la++) {
 			for (n = 0; n < line->Ncomponent; n++) {
 				for (k = kbeg; k < kend; k++) {
@@ -260,7 +261,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 	ProfileJob job;
 	rh_status  result = RH_OK;
 
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	/* --- Initialize the ratio of PRD to CRD profiles to 1.0, and
 		   allocate memory for the elastic collisions in Qelast. This
@@ -286,7 +287,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 
 	vbroad = atomState(rh, atom)->vbroad;
 	RH_TRY(RH_CALLOC(rh, adamp, rh->atmos->Nspace));
-	if (line->Voigt) Damping(rh, line, adamp);
+	if (line->Voigt) RH_TRY_GOTO(result, cleanup, Damping(rh, line, adamp));
 
 	RH_TRY_GOTO(result, cleanup, RH_CALLOC(rh, lineState(rh, line)->wphi, rh->atmos->Nspace));
 
@@ -369,7 +370,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 		snprintf(label, sizeof(label), "Stokes prof %7.1f", line->lambda0);
 	else
 		snprintf(label, sizeof(label), "Profile %7.1f", line->lambda0);
-	stageTimer(rh, 3, STAGE_POLL, label);
+	RH_TRY_GOTO(result, cleanup, stageTimer(rh, 3, STAGE_POLL, label));
 
 	/* --- Clean up, also after a failure (v_los only in a moving
 		   atmosphere, vB and sv only with full Stokes; NULL
@@ -396,7 +397,7 @@ rh_status MolecularProfile(RHState *rh, MolecularLine *mrt)
 	Molecule *molecule = mrt->molecule;
 	rh_status status   = RH_OK;
 
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	RH_TRY(RH_CALLOC(rh, molLineState(rh, mrt)->wphi, rh->atmos->Nspace));
 	RH_TRY(RH_CALLOC(rh, adamp, rh->atmos->Nspace));
@@ -470,7 +471,7 @@ rh_status MolecularProfile(RHState *rh, MolecularLine *mrt)
 	for (k = 0; k < rh->atmos->Nspace; k++) molLineState(rh, mrt)->wphi[k] = 1.0 / molLineState(rh, mrt)->wphi[k];
 
 	snprintf(label, sizeof(label), "Profile %7.1f", mrt->lambda0);
-	stageTimer(rh, 3, STAGE_POLL, label);
+	RH_TRY_GOTO(status, cleanup, stageTimer(rh, 3, STAGE_POLL, label));
 
 	/* --- Clean up, also after a failure (Q-103) --       ------------ */
 
@@ -497,7 +498,7 @@ rh_status getProfiles(RHState *rh)
 	/* --- Calculate profiles for Non-LTE after all necessary ingredients
 		   like Hydrogen poulation fro broadening are available -- ---- */
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];
@@ -515,7 +516,7 @@ rh_status getProfiles(RHState *rh)
 		}
 	}
 
-	stageTimer(rh, 2, STAGE_POLL, "Profiles");
+	RH_TRY(stageTimer(rh, 2, STAGE_POLL, "Profiles"));
 	return RH_OK;
 }
 /* ------- end ---------------------------- getProfiles.c ----------- */

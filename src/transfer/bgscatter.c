@@ -137,7 +137,7 @@ int bgScatterActive(RHState *rh)
 
 /* ------- begin -------------------------- bgScatterSetup.c -------- */
 
-void bgScatterSetup(RHState *rh)
+rh_status bgScatterSetup(RHState *rh)
 {
 	const char  routineName[] = "bgScatterSetup";
 	const char *why;
@@ -147,7 +147,7 @@ void bgScatterSetup(RHState *rh)
 		   background scattering keeps the lambda iteration, with a
 		   warning if BACKGROUND_N_MAX_ITER was set -- -------------- */
 
-	if (rh->options->input.bg_NmaxIter == 0) return;
+	if (rh->options->input.bg_NmaxIter == 0) return RH_OK;
 	rh->solver->bgscatter.unsupported = FALSE;
 	if ((why = rh->ops->bg_supported(rh)) != NULL) {
 		if (rh->options->input.bg_NmaxIter_set) {
@@ -156,7 +156,7 @@ void bgScatterSetup(RHState *rh)
 					rh->options->input.bg_NmaxIter, why);
 		}
 		rh->solver->bgscatter.unsupported = TRUE;
-		return;
+		return RH_OK;
 	}
 	Message(rh, " Background scattering iterated at each wavelength (N-51):"
 				" BACKGROUND_OPERATOR = %s,\n  BACKGROUND_ANDERSON_DEPTH = %d,"
@@ -168,25 +168,38 @@ void bgScatterSetup(RHState *rh)
 	/* --- The first sweep iterates every wavelength first -- ------ */
 
 	if (rh->solver->bgscatter.pending == NULL) {
-		rh->solver->bgscatter.pending = (unsigned char *) mallocOrAbort(rh->model->spectrum.Nspect);
-		memset(rh->solver->bgscatter.pending, 1, rh->model->spectrum.Nspect);
-		rh->solver->bgscatter.kappa = (float *) callocOrAbort(rh->model->spectrum.Nspect, sizeof(float));
+		unsigned char *pending = NULL;
+		float         *kappa   = NULL;
+		rh_status      status;
+
+		/* --- Both or neither: pending is the "made" flag -- ------- */
+
+		RH_TRY(RH_MALLOC(rh, pending, rh->model->spectrum.Nspect));
+		if ((status = RH_CALLOC(rh, kappa, rh->model->spectrum.Nspect)) != RH_OK) {
+			free(pending);
+			return status;
+		}
+		memset(pending, 1, rh->model->spectrum.Nspect);
+		rh->solver->bgscatter.pending = pending;
+		rh->solver->bgscatter.kappa   = kappa;
 	}
 
 	if (rh->ops->bg_linear_fallback(rh) && rh->solver->bgscatter.linear == NULL) {
-		rh->solver->bgscatter.linear = (unsigned char *) callocOrAbort(rh->model->spectrum.Nspect, 1);
+		RH_TRY(RH_CALLOC(rh, rh->solver->bgscatter.linear, rh->model->spectrum.Nspect));
 		Message(rh, "  with S_INTERPOLATION = S_BEZIER3: wavelengths whose albedo"
 					" exceeds BACKGROUND_LINEAR_ALBEDO = %.2f\n  below vertical"
 					" optical depth BACKGROUND_LINEAR_TAU = %.2f use S_LINEAR"
 					" (N-52)\n",
 				rh->options->input.bg_linearAlbedo, rh->options->input.bg_linearTau);
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- bgScatterSetup.c -------- */
 
 /* ------- begin -------------------------- tridiagSolve.c ---------- */
 
-static int tridiagSolve(int N, double *lo, double *d, double *up, double *x)
+static rh_status tridiagSolve(RHState *rh, int N, double *lo, double *d, double *up,
+							  double *x, bool_t *ok)
 {
 	register int k;
 
@@ -195,14 +208,15 @@ static int tridiagSolve(int N, double *lo, double *d, double *up, double *x)
 	/* --- Solve the tridiagonal system (lo[k] x_k-1 + d[k] x_k + up[k]
 		   x_k+1 = b_k, b in x on entry) by Gaussian elimination with
 		   partial pivoting (as LAPACK dgtsv). Overwrites lo, d, up.
-		   Returns FALSE when singular or not finite -- ------------ */
+		   *ok is FALSE when singular or not finite -- ------------ */
 
-	up2 = (double *) callocOrAbort(N, sizeof(double));
+	*ok = FALSE;
+	RH_TRY(RH_CALLOC(rh, up2, N));
 	for (k = 0; k < N - 1; k++) {
 		if (fabs(d[k]) >= fabs(lo[k + 1])) {
 			if (d[k] == 0.0) {
 				free(up2);
-				return FALSE;
+				return RH_OK;
 			}
 			f = lo[k + 1] / d[k];
 			d[k + 1] -= f * up[k];
@@ -225,7 +239,7 @@ static int tridiagSolve(int N, double *lo, double *d, double *up, double *x)
 	}
 	if (d[N - 1] == 0.0) {
 		free(up2);
-		return FALSE;
+		return RH_OK;
 	}
 	x[N - 1] /= d[N - 1];
 	if (N > 1) x[N - 2] = (x[N - 2] - up[N - 2] * x[N - 1]) / d[N - 2];
@@ -233,18 +247,20 @@ static int tridiagSolve(int N, double *lo, double *d, double *up, double *x)
 		x[k] = (x[k] - up[k] * x[k + 1] - up2[k] * x[k + 2]) / d[k];
 	free(up2);
 	for (k = 0; k < N; k++)
-		if (!isfinite(x[k])) return FALSE;
-	return TRUE;
+		if (!isfinite(x[k])) return RH_OK;
+	*ok = TRUE;
+	return RH_OK;
 }
 /* ------- end ---------------------------- tridiagSolve.c ---------- */
 
 /* ------- begin -------------------------- precondStep.c ----------- */
 
-static void precondStep(RHState *rh, int N, const double *u, const double *Jfs,
-						const double *A, double *g, double *work)
+static RH_NODISCARD rh_status precondStep(RHState *rh, int N, const double *u, const double *Jfs,
+										  const double *A, double *g, double *work)
 {
 	register int k;
 
+	bool_t ok;
 	double l, *lo = work, *d = work + N, *up = work + 2 * N, *x = work + 3 * N;
 
 	/* --- g = u + M^-1 (Jfs - u): M = I - A with A the tridiagonal of
@@ -260,12 +276,13 @@ static void precondStep(RHState *rh, int N, const double *u, const double *Jfs,
 			up[k] = (k < N - 1) ? -A[3 * k + 2] : 0.0;
 			x[k]  = Jfs[k] - u[k];
 		}
-		if (tridiagSolve(N, lo, d, up, x)) {
+		RH_TRY(tridiagSolve(rh, N, lo, d, up, x, &ok));
+		if (ok) {
 			for (k = 0; k < N; k++) {
 				g[k] = u[k] + x[k];
 				if (!(g[k] >= 0.0)) g[k] = Jfs[k];
 			}
-			return;
+			return RH_OK;
 		}
 	}
 	for (k = 0; k < N; k++) {
@@ -275,6 +292,7 @@ static void precondStep(RHState *rh, int N, const double *u, const double *Jfs,
 		g[k] = u[k] + (Jfs[k] - u[k]) / (1.0 - l);
 		if (!(g[k] >= 0.0)) g[k] = Jfs[k];
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- precondStep.c ----------- */
 
@@ -472,7 +490,7 @@ rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const do
 	g    = u + Nspace;
 	work = g + Nspace;
 	memcpy(u, Jdag, Nspace * sizeof(double));
-	precondStep(rh, Nspace, u, Jfs, A, g, work);
+	RH_TRY_GOTO(status, failed, precondStep(rh, Nspace, u, Jfs, A, g, work));
 	amax = maxAlbedo(Nspace, albedo);
 	r    = relChange(Nspace, u, g);
 
@@ -546,7 +564,7 @@ rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const do
 		memcpy(u, un, Nspace * sizeof(double));
 
 		RH_TRY_GOTO(status, failed, sweep(rh, ctx, u, Jn, An, NULL));
-		precondStep(rh, Nspace, u, Jn, An, g, work);
+		RH_TRY_GOTO(status, failed, precondStep(rh, Nspace, u, Jn, An, g, work));
 		niter++;
 		r = relChange(Nspace, u, g);
 		pushPair(Nspace, &Npairs, &inew, u, g, hu, hf);
@@ -643,19 +661,25 @@ failed:
 
 /* ------- begin -------------------------- bgScatterAfter.c -------- */
 
-void bgScatterAfter(RHState *rh, int nspect, int Nspace, const double *u,
-					const double *Jfs, const double *A, const double *albedo)
+rh_status bgScatterAfter(RHState *rh, int nspect, int Nspace, const double *u,
+						 const double *Jfs, const double *A, const double *albedo)
 {
-	double *g;
+	double   *g;
+	rh_status status;
 
-	if (rh->solver->bgscatter.pending == NULL) return;
-	g = (double *) mallocOrAbort(5 * Nspace * sizeof(double)); /* g, work */
-	precondStep(rh, Nspace, u, Jfs, A, g, g + Nspace);
+	if (rh->solver->bgscatter.pending == NULL) return RH_OK;
+	RH_TRY(RH_MALLOC(rh, g, 5 * Nspace)); /* g, work */
+	status = precondStep(rh, Nspace, u, Jfs, A, g, g + Nspace);
+	if (status != RH_OK) {
+		free(g);
+		return status;
+	}
 	if (errFactor(rh->solver->bgscatter.kappa[nspect], maxAlbedo(Nspace, albedo)) *
 			relChange(Nspace, u, g) >
 		rh->options->input.bg_iterLimit)
 		rh->solver->bgscatter.pending[nspect] = 1;
 	free(g);
+	return RH_OK;
 }
 /* ------- end ---------------------------- bgScatterAfter.c -------- */
 

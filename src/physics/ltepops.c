@@ -91,7 +91,7 @@ rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye)
 						atom->ID, k, rh->atmos->ne[k]);
 		}
 	}
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	/* --- Depth-independent constants --               --------------- */
 
@@ -141,7 +141,7 @@ rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye)
 	}
 
 	sprintf(labelStr, "LTEpops %2s", atom->ID);
-	stageTimer(rh, 3, STAGE_POLL, labelStr);
+	RH_TRY_GOTO(status, cleanup, stageTimer(rh, 3, STAGE_POLL, labelStr));
 
 cleanup:
 	free(nDebeye);
@@ -170,7 +170,7 @@ rh_status LTEpops_elem(RHState *rh, Element *element)
 						element->ID, k, rh->atmos->ne[k]);
 		}
 	}
-	stageTimer(rh, 4, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 4, STAGE_START, NULL));
 
 	C1 = (HPLANCK / (2.0 * PI * M_ELECTRON)) * (HPLANCK / KBOLTZMANN);
 
@@ -221,7 +221,7 @@ cleanup:
 
 /* ------- begin -------------------------- LTEmolecule.c ----------- */
 
-void LTEmolecule(RHState *rh, Molecule *molecule)
+rh_status LTEmolecule(RHState *rh, Molecule *molecule)
 {
 	/* --- Calculate partition functions for each molecular vibrational
 		   state v of the molecule. LTE populations are then given by:
@@ -243,7 +243,7 @@ void LTEmolecule(RHState *rh, Molecule *molecule)
 	/* --- Its only caller, readMolecule, tests this -- ------------- */
 
 	RH_ASSERT(rh, molecule->active, "LTEmolecule", "Molecule must be active: %s\n", molecule->ID);
-	stageTimer(rh, 4, STAGE_START, NULL); /* its own start: the poll below was the element's (Q-79) */
+	RH_TRY(stageTimer(rh, 4, STAGE_START, NULL)); /* its own start: the poll below was the element's (Q-79) */
 
 	/* --- Fill energy matrix --                         -------------- */
 
@@ -274,7 +274,7 @@ void LTEmolecule(RHState *rh, Molecule *molecule)
 	freeMatrix(rh, (void **) E);
 
 	sprintf(labelStr, "LTEpops %3s", molecule->ID);
-	stageTimer(rh, 4, STAGE_POLL, labelStr);
+	return stageTimer(rh, 4, STAGE_POLL, labelStr);
 }
 /* ------- end ---------------------------- LTEmolecule.c ----------- */
 

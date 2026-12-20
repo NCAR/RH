@@ -179,7 +179,8 @@ void                   LUbacksubst(int N, double **A, int *index, double *b);
 enum GTHStatus { GTH_OK,
 				 GTH_NEGATIVE,
 				 GTH_NONFINITE,
-				 GTH_REDUCIBLE };
+				 GTH_REDUCIBLE,
+				 GTH_NOMEM }; /* the work arrays could not be allocated; n untouched */
 
 enum GTHStatus SolveGTH(int N, double **R, int root, double ntotal, double *n,
 						int *i_bad, int *j_bad);

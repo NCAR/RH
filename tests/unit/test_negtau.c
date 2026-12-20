@@ -100,6 +100,19 @@ static void check_threshold(void)
 	CHECK(!negTauFound(rh), "reset");
 }
 
+/* --- negTauColumns with its status checked -- ----------------- */
+
+static bool_t columns(RHState *rh, int nspect, int mu, int to_obs, int Nz, long Ncol,
+					  const double *chi, const double *z, double muz,
+					  enum negtau_quadrature quad)
+{
+	bool_t negative = FALSE;
+
+	CHECK(negTauColumns(rh, nspect, mu, to_obs, Nz, Ncol, chi, z, muz, quad, &negative) == RH_OK,
+		  "negTauColumns failed");
+	return negative;
+}
+
 static void check_columns(void)
 {
 	/* --- 2 columns, 4 heights 1 apart, muz = 0.5: column 1 is
@@ -112,7 +125,7 @@ static void check_columns(void)
 	char         msg[256];
 
 	negTauReset(rh);
-	CHECK(negTauColumns(rh, 4, 1, TRUE, 4, 2, chi, z, 0.5, NEGTAU_LINEAR), "column bound did not fire");
+	CHECK(columns(rh, 4, 1, TRUE, 4, 2, chi, z, 0.5, NEGTAU_LINEAR), "column bound did not fire");
 	negTauMessage(rh, msg, sizeof(msg));
 	CHECK(strstr(msg, "-118") && strstr(msg, "column 1"), "column message: %s", msg);
 
@@ -120,10 +133,10 @@ static void check_columns(void)
 		   positive opacity everywhere never does --      -------------- */
 
 	negTauReset(rh);
-	CHECK(negTauColumns(rh, 4, 0, TRUE, 4, 2, chi, z, 1.0, NEGTAU_LINEAR), "vertical: -59 did not fire");
+	CHECK(columns(rh, 4, 0, TRUE, 4, 2, chi, z, 1.0, NEGTAU_LINEAR), "vertical: -59 did not fire");
 	for (int n = 0; n < 8; n++) chi[n] = fabs(chi[n]);
 	negTauReset(rh);
-	CHECK(!negTauColumns(rh, 4, 0, TRUE, 4, 2, chi, z, 0.1, NEGTAU_LINEAR) && !negTauFound(rh),
+	CHECK(!columns(rh, 4, 0, TRUE, 4, 2, chi, z, 0.1, NEGTAU_LINEAR) && !negTauFound(rh),
 		  "positive opacity fired");
 
 	/* --- Each column checked on its own (code review): negative
@@ -134,7 +147,7 @@ static void check_columns(void)
 		double c2[8] = {-14.5, 1.0, -14.5, 1.0, 1.0, -14.5, 1.0, -14.5};
 
 		negTauReset(rh);
-		CHECK(!negTauColumns(rh, 4, 0, TRUE, 4, 2, c2, z, 0.5, NEGTAU_LINEAR) && !negTauFound(rh),
+		CHECK(!columns(rh, 4, 0, TRUE, 4, 2, c2, z, 0.5, NEGTAU_LINEAR) && !negTauFound(rh),
 			  "patches in different columns fired");
 	}
 	negTauReset(rh);
@@ -164,13 +177,13 @@ static void check_bezier(void)
 		  dtau[3]);
 
 	negTauReset(rh);
-	CHECK(!negTauColumns(rh, 141, 0, FALSE, 8, 1, chi, z, muz, NEGTAU_LINEAR) && !negTauFound(rh),
+	CHECK(!columns(rh, 141, 0, FALSE, 8, 1, chi, z, muz, NEGTAU_LINEAR) && !negTauFound(rh),
 		  "trapezoid fired on the B-68 column");
 	negTauReset(rh);
-	CHECK(negTauColumns(rh, 141, 0, FALSE, 8, 1, chi, z, muz, NEGTAU_BEZIER3_1D),
+	CHECK(columns(rh, 141, 0, FALSE, 8, 1, chi, z, muz, NEGTAU_BEZIER3_1D),
 		  "cubic Bezier did not fire on the B-68 column");
 	negTauReset(rh);
-	CHECK(negTauColumns(rh, 141, 0, FALSE, 8, 1, chi, z, muz, NEGTAU_BEZIER_SC),
+	CHECK(columns(rh, 141, 0, FALSE, 8, 1, chi, z, muz, NEGTAU_BEZIER_SC),
 		  "quadratic Bezier did not fire on the B-68 column");
 	negTauReset(rh);
 

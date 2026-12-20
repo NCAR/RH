@@ -626,7 +626,7 @@ static rh_status restoreCompact(RHState *rh, CkIO *io, const int64_t *hi, const 
 
 	if (Nsect != 1 || memcmp(tag, secTag[S_COMPACT], 4)) return Fail(rh, RH_E_DATA, routineName, "The compact checkpoint does not hold exactly the section COMP");
 	if ((status = rhInit(rh, RH_INIT_RESTORE)) != RH_OK) return restoreFail(rh, status);
-	(void) stateInit(rh);
+	if ((status = stateInit(rh, NULL)) != RH_OK) return restoreFail(rh, status);
 	headerOf(rh, now, nowd);
 	if ((status = headerDiffers(rh, hi, hd, now, nowd)) != RH_OK) return restoreFail(rh, status);
 	if (Nblocks != rh->solver->outer.Nblocks) return restoreFail(rh, Fail(rh, RH_E_DATA, routineName, "The checkpoint is of another run: it has %ld blocks of x, here %d", Nblocks, rh->solver->outer.Nblocks));

@@ -62,12 +62,15 @@ static rh_status noAtmosphere(RHState *rh, const char *routineName)
 
 /* ------- begin -------------------------- rhSetAtmos.c ------------ */
 
-static double *dupVector(const double *v, int N)
+static rh_status dupVector(RHState *rh, const double *v, int N, double **out)
 {
-	double *d = (double *) mallocOrAbort((size_t) N * sizeof(double));
+	double *d = NULL;
 
+	*out = NULL;
+	RH_TRY(RH_MALLOC(rh, d, N));
 	memcpy(d, v, (size_t) N * sizeof(double));
-	return d;
+	*out = d;
+	return RH_OK;
 }
 
 static rh_status checkInput(RHState *rh, const RHAtmosInput *in)
@@ -97,14 +100,16 @@ static rh_status checkInput(RHState *rh, const RHAtmosInput *in)
 	return atmosCheckFlags(rh, d->ID, atmosMoving1D(d->vel, d->Ndep, rh->model->vmacro_tresh), in->field.present);
 }
 
-static void copyInput(RHState *rh, const RHAtmosInput *in, AtmosData *ad, BoundaryData *bd)
+static rh_status copyInput(RHState *rh, const RHAtmosInput *in, AtmosData *ad, BoundaryData *bd)
 {
 	const Atmos1DData *s = &in->atmos;
 	Atmos1DData       *d = &ad->u.d1;
 	int                N = s->Ndep;
 
 	/* --- A deep copy of every array, so that the build, which converts
-		   in place and adopts, never touches the caller's -- --------- */
+		   in place and adopts, never touches the caller's. A failure
+		   leaves ad and bd holding what was copied so far (NULL for the
+		   rest): the caller frees them (freeAtmosData, freeBoundaryData) -- */
 
 	memset(ad, 0, sizeof(*ad));
 	memset(bd, 0, sizeof(*bd));
@@ -114,25 +119,26 @@ static void copyInput(RHState *rh, const RHAtmosInput *in, AtmosData *ad, Bounda
 	d->gravity = s->gravity;
 	d->Ndep    = N;
 	d->NnH     = s->NnH;
-	d->dscale  = dupVector(s->dscale, N);
-	d->T       = dupVector(s->T, N);
-	d->ne      = dupVector(s->ne, N);
-	d->vel     = dupVector(s->vel, N);
-	d->vturb   = dupVector(s->vturb, N);
-	d->nH      = matrix_double(rh, N_HYDROGEN_MULTI, N);
+	RH_TRY(dupVector(rh, s->dscale, N, &d->dscale));
+	RH_TRY(dupVector(rh, s->T, N, &d->T));
+	RH_TRY(dupVector(rh, s->ne, N, &d->ne));
+	RH_TRY(dupVector(rh, s->vel, N, &d->vel));
+	RH_TRY(dupVector(rh, s->vturb, N, &d->vturb));
+	RH_TRY(allocMatrixDouble(rh, N_HYDROGEN_MULTI, N, &d->nH));
 	if (s->nH != NULL) memcpy(d->nH[0], s->nH[0], (size_t) N_HYDROGEN_MULTI * (size_t) N * sizeof(double));
 	if (in->field.present) {
 		ad->field.present = TRUE;
-		ad->field.B       = dupVector(in->field.B, N);
-		ad->field.gamma_B = dupVector(in->field.gamma_B, N);
-		ad->field.chi_B   = dupVector(in->field.chi_B, N);
+		RH_TRY(dupVector(rh, in->field.B, N, &ad->field.B));
+		RH_TRY(dupVector(rh, in->field.gamma_B, N, &ad->field.gamma_B));
+		RH_TRY(dupVector(rh, in->field.chi_B, N, &ad->field.chi_B));
 	}
 	ad->boundaryGiven = TRUE;
 	ad->topIrradiated = (in->Itop != NULL);
 	if (in->Itop != NULL) {
-		bd->Itop = matrix_double(rh, in->NspectItop, in->NraysItop);
+		RH_TRY(allocMatrixDouble(rh, in->NspectItop, in->NraysItop, &bd->Itop));
 		memcpy(bd->Itop[0], in->Itop[0], (size_t) in->NspectItop * (size_t) in->NraysItop * sizeof(double));
 	}
+	return RH_OK;
 }
 
 /* --- Everything that depends on the atmosphere is freed and the
@@ -191,16 +197,19 @@ static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSe
 	AtmosData              ad;
 	rh_status              status;
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 	memset(&reader, 0, sizeof(reader)); /* atmosReaderInit is rh_io's */
-	copyInput(rh, in, &ad, &bd);
-	status = gp->build_atmos(rh, &ad, &reader);
+	status = copyInput(rh, in, &ad, &bd);
+	if (status == RH_OK) status = gp->build_atmos(rh, &ad, &reader);
 	freeAtmosData(rh, &ad);
 	if (status != RH_OK) {
 		freeBoundaryData(rh, &bd);
 		return status;
 	}
-	stageTimer(rh, 2, STAGE_POLL, "Read Atmosphere");
+	if ((status = stageTimer(rh, 2, STAGE_POLL, "Read Atmosphere")) != RH_OK) {
+		freeBoundaryData(rh, &bd);
+		return status;
+	}
 	if (params != NULL && params->afterBuild != NULL && (status = params->afterBuild(rh, params->user)) != RH_OK) {
 		freeBoundaryData(rh, &bd);
 		return status;
@@ -358,7 +367,7 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 		status                = initSolution(rh);
 		rh->solver->restoring = FALSE;
 		RH_TRY(status);
-		bgScatterSetup(rh);
+		RH_TRY(bgScatterSetup(rh));
 	} else {
 		RH_TRY(initSolutionWarm(rh));
 	}

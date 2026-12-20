@@ -72,7 +72,12 @@ typedef struct {
 
 static RHState *makeState(int i, RHState *builder)
 {
-	RHState *rh = rhStateCreateOn(builder->model);
+	RHState *rh;
+
+	if (rhStateCreateOn(builder->model, &rh) != RH_OK) {
+		fprintf(stderr, "sharedmodel: no memory for the state\n");
+		exit(RH_EXIT_FATAL);
+	}
 
 	state[i]             = rh;
 	rh->atmos->grid      = &grid[i];
@@ -183,7 +188,10 @@ int main(int argc, char *argv[])
 		   from atmosphere 1, the model; then the descriptor of
 		   atmosphere 2 (the options of the builder are its own copy) -- */
 
-	builder = rhStateCreate(ONE_D_PLANE, &grid[0], &geometry[0]);
+	if (rhStateCreate(ONE_D_PLANE, &grid[0], &geometry[0], &builder) != RH_OK) {
+		fprintf(stderr, "sharedmodel: no memory for the state\n");
+		return RH_EXIT_FATAL;
+	}
 	rhIoWriteInstallHooks(builder);
 	rhUseFileLoader(builder);
 	state[0] = builder;
@@ -207,7 +215,7 @@ int main(int argc, char *argv[])
 	ExitOnError(builder, rhModelBuildEnd(builder));
 	ExitOnError(builder, rhParseBoundaryInput(builder, &input[0]));
 
-	rhStateOwnOptions(builder);
+	ExitOnError(builder, rhStateOwnOptions(builder));
 	strcpy(atmos1, builder->options->input.atmos_input);
 	strcpy(stokes1, builder->options->input.Stokes_input);
 	strcpy(builder->options->input.atmos_input, atmos2);

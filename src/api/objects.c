@@ -183,7 +183,10 @@ rh_status apiStateFromOptions(const rh_options *opt, const rh_env *env, RHState 
 	if (polarized) memcpy(full + strlen(full), fldfile, sizeof fldfile);
 	free(text);
 
-	rh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
+	if ((status = rhStateCreate(ONE_D_PLANE, NULL, NULL, &rh)) != RH_OK) {
+		free(full);
+		return apiFail(err, status, where, "no memory for the state");
+	}
 	apiSetLog(rh, env);
 	apiSetLoader(rh, env);
 	status = readConfigTomlText(rh, "the options", full, strlen(full));

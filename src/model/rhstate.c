@@ -52,7 +52,7 @@ static RHState *newState(void *grid, void *geometry)
 	return rh;
 }
 
-RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry)
+rh_status rhStateCreate(enum Topology topology, void *grid, void *geometry, RHState **out)
 {
 	RHState *rh = newState(grid, geometry);
 
@@ -70,13 +70,14 @@ RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry)
 	rh->model->options  = optionsRetain(rh->options);
 	rh->model->tables   = tablesRetain(rh->tables);
 	rh->model->topology = topology;
-	return rh;
+	*out                = rh;
+	return RH_OK;
 }
 /* ------- end ---------------------------- rhStateCreate.c --------- */
 
 /* ------- begin -------------------------- rhStateCreateOn.c ------- */
 
-RHState *rhStateCreateOn(RHModel *model)
+rh_status rhStateCreateOn(RHModel *model, RHState **out)
 {
 	RHState *rh;
 
@@ -86,21 +87,40 @@ RHState *rhStateCreateOn(RHModel *model)
 	rh->model   = modelRetain(model);
 	rh->options = optionsRetain(model->options);
 	rh->tables  = tablesRetain(model->tables);
-	return rh;
+	*out        = rh;
+	return RH_OK;
 }
 /* ------- end ---------------------------- rhStateCreateOn.c ------- */
 
 /* ------- begin -------------------------- rhStateCreateOnRays.c --- */
 
-RHState *rhStateCreateOnRays(RHModel *parent, int Nrays, const double *mux, const double *muy, const double *muz,
-							 const double *wmu)
+rh_status rhStateCreateOnRays(RHModel *parent, int Nrays, const double *mux, const double *muy, const double *muz,
+							  const double *wmu, RHState **out)
 {
 	RHState *rh;
 	RHModel *clone;
 	size_t   n = (size_t) Nrays, k;
+	double  *rmux, *rmuy, *rmuz, *rwmu;
 
 	RH_ASSERT(NULL, parent != NULL && parent->options != NULL && parent->tables != NULL && Nrays > 0 && muz != NULL,
 			  "rhStateCreateOnRays", "no model, or one that was not made by a state, or no rays");
+
+	/* --- The four arrays of the rays are the model-sized part: they come
+		   first, before the clone takes references; there is no state yet
+		   to record a message in, so the caller reports (RH_E_NOMEM) -- */
+
+	*out = NULL;
+	rmux = (double *) callocOrNull(n, sizeof(double), "rhStateCreateOnRays", "mux");
+	rmuy = (double *) callocOrNull(n, sizeof(double), "rhStateCreateOnRays", "muy");
+	rmuz = (double *) callocOrNull(n, sizeof(double), "rhStateCreateOnRays", "muz");
+	rwmu = (double *) callocOrNull(n, sizeof(double), "rhStateCreateOnRays", "wmu");
+	if (rmux == NULL || rmuy == NULL || rmuz == NULL || rwmu == NULL) {
+		free(rmux);
+		free(rmuy);
+		free(rmuz);
+		free(rwmu);
+		return RH_E_NOMEM;
+	}
 
 	/* --- The shallow copy: everything is the parent's but the rays and
 		   the count; the parent's pointers are borrowed and the clone
@@ -116,10 +136,10 @@ RHState *rhStateCreateOnRays(RHModel *parent, int Nrays, const double *mux, cons
 	clone->tables  = tablesRetain(parent->tables);
 
 	clone->rays.Nrays = Nrays;
-	clone->rays.mux   = (double *) callocOrAbort(n, sizeof(double));
-	clone->rays.muy   = (double *) callocOrAbort(n, sizeof(double));
-	clone->rays.muz   = (double *) callocOrAbort(n, sizeof(double));
-	clone->rays.wmu   = (double *) callocOrAbort(n, sizeof(double));
+	clone->rays.mux   = rmux;
+	clone->rays.muy   = rmuy;
+	clone->rays.muz   = rmuz;
+	clone->rays.wmu   = rwmu;
 	for (k = 0; k < n; k++) {
 		clone->rays.mux[k] = (mux != NULL) ? mux[k] : 0.0;
 		clone->rays.muy[k] = (muy != NULL) ? muy[k] : 0.0;
@@ -131,7 +151,8 @@ RHState *rhStateCreateOnRays(RHModel *parent, int Nrays, const double *mux, cons
 	rh->model   = clone; /* the clone's one reference is the state's */
 	rh->options = optionsRetain(clone->options);
 	rh->tables  = tablesRetain(clone->tables);
-	return rh;
+	*out        = rh;
+	return RH_OK;
 }
 /* ------- end ---------------------------- rhStateCreateOnRays.c --- */
 
@@ -176,21 +197,27 @@ void modelRelease(RHState *rh)
 
 /* ------- begin -------------------------- rhStateOwnOptions.c ----- */
 
-void rhStateOwnOptions(RHState *rh)
+rh_status rhStateOwnOptions(RHState *rh)
 {
-	Options *own;
+	Options  *own;
+	rh_status status;
 
 	/* --- A state that wants to change its options (the next column of
 		   an inversion reads another atmosphere file) has a copy of
 		   its own: the model keeps the options it was built with, and
 		   so does every other state that shares them -- ------------ */
 
-	if (rh->options->refs == 1) return; /* the state's alone */
+	if (rh->options->refs == 1) return RH_OK; /* the state's alone */
 	own       = (Options *) callocOrAbort(1, sizeof(Options));
 	own->refs = 1;
-	optionsCopy(own, rh->options);
+	if ((status = optionsCopy(rh, own, rh->options)) != RH_OK) {
+		optionsFree(own); /* the partial copy; the state keeps its options */
+		free(own);
+		return status;
+	}
 	optionsRelease(rh->options);
 	rh->options = own;
+	return RH_OK;
 }
 /* ------- end ---------------------------- rhStateOwnOptions.c ----- */
 

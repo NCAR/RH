@@ -157,8 +157,8 @@ RH_NODISCARD rh_status rhReadData(RHState *rh);
 RH_NODISCARD rh_status readBarklemTable(RHState *rh, enum Barklemtype type, const char *filename,
 										BarklemTable *table);
 RH_NODISCARD rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *table);
-int                    Gaunt_ff_readTable(const RHLoader *loader, const char *fileName, GauntFfTable *table, char *errmsg, size_t len);
-int                    Hminus_bf_readTable(const RHLoader *loader, const char *fileName, HminusBfTable *table, char *errmsg, size_t len);
+RH_NODISCARD rh_status Gaunt_ff_readTable(const RHLoader *loader, const char *fileName, GauntFfTable *table, char *errmsg, size_t len, int *outcome);
+RH_NODISCARD rh_status Hminus_bf_readTable(const RHLoader *loader, const char *fileName, HminusBfTable *table, char *errmsg, size_t len, int *outcome);
 
 /* --- Barklem tables for the core: the table of the type, or the
 	   failure (barklem.c) -- ------------------------------------ */

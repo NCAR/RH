@@ -29,8 +29,10 @@ static int refsOf(const RHState *st)
 
 static RHState *makeParent(int Nrays)
 {
-	RHState *p = rhStateCreate(ONE_D_PLANE, NULL, NULL);
+	RHState *p = NULL;
 	int      k;
+
+	CHECK_OK(rhStateCreate(ONE_D_PLANE, NULL, NULL, &p));
 
 	p->model->rays.Nrays = Nrays;
 	p->model->rays.mux   = (double *) calloc((size_t) Nrays, sizeof(double));
@@ -61,7 +63,7 @@ int main(void)
 
 	/* --- A clone with its own rays, sharing the rest -- -------------- */
 
-	C = rhStateCreateOnRays(P->model, 2, mux, NULL, muz, wmu);
+	CHECK_OK(rhStateCreateOnRays(P->model, 2, mux, NULL, muz, wmu, &C));
 	CHECK(C->model != P->model && C->model->parent == P->model, "clone and parent");
 	CHECK(refsOf(P) == m0 + 1, "the parent model has %d references after one clone", refsOf(P));
 	CHECK(refsOf(C) == 1, "the clone has one reference (the state's): %d", refsOf(C));
@@ -87,7 +89,7 @@ int main(void)
 
 	/* --- A clone of a clone is a clone of the one that owns; wmu NULL is 1 -- */
 
-	C2 = rhStateCreateOnRays(C->model, 1, NULL, NULL, muz, NULL);
+	CHECK_OK(rhStateCreateOnRays(C->model, 1, NULL, NULL, muz, NULL, &C2));
 	CHECK(C2->model->parent == P->model && refsOf(P) == m0 + 2 && refsOf(C) == 1, "clone of a clone: parent refs %d",
 		  refsOf(P));
 	CHECK(C2->model->rays.Nrays == 1 && C2->model->rays.wmu[0] == 1.0, "one ray, weight 1");
@@ -127,7 +129,7 @@ int main(void)
 
 	/* --- A clone outlives the state of the parent: the last holder frees it -- */
 
-	C3 = rhStateCreateOnRays(P->model, 2, mux, NULL, muz, wmu);
+	CHECK_OK(rhStateCreateOnRays(P->model, 2, mux, NULL, muz, wmu, &C3));
 	rhStateDestroy(P);
 	CHECK(refsOf(C2) == 1 && C2->model->parent != NULL && C2->model->parent->refs == 2,
 		  "the parent model is kept alive by its clones: %d", (int) atomic_load(&C2->model->parent->refs));

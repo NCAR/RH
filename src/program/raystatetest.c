@@ -178,7 +178,10 @@ static rh_status rays(RHState *main, const GeometryProgram *gp, void *arg)
 
 	for (n = 0; n < Nray; n++) ray[n] = NULL;
 	for (n = 0; n < Nray; n++) {
-		ray[n] = rhStateCreate(main->model->topology, NULL, NULL);
+		if (rhStateCreate(main->model->topology, NULL, NULL, &ray[n]) != RH_OK) {
+			fprintf(stderr, "raystate: no memory for a ray state\n");
+			exit(RH_EXIT_FATAL);
+		}
 		status = rhRayStateFrom(ray[n], main, gp, &dir[n]);
 		if (status != RH_OK && !expectFail) ExitOnError(ray[n], status);
 		if (status == RH_OK && outdir != NULL)

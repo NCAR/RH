@@ -53,8 +53,9 @@ typedef struct GeometryOps {
 		   the columns of the geometry; and the quadrature with which
 		   its Bezier solvers integrate chi (B-68) -- ------------ */
 
-	bool_t (*check_tau)(RHState *rh, int nspect, int mu, int to_obs,
-						const double *chi, enum negtau_quadrature quad);
+	rh_status (*check_tau)(RHState *rh, int nspect, int mu, int to_obs,
+						   const double *chi, enum negtau_quadrature quad,
+						   bool_t *negative);
 	enum negtau_quadrature negtau_bezier;
 
 	/* --- Store the emergent intensity of ray mu in spectrum: I, and

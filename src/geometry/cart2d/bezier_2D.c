@@ -149,7 +149,7 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 	/* --- Grid arrays of the cone-preserving interpolation (B-63),
 		   with the boundary values of I set -- ------------------------ */
 
-	StokesGrid_init(rh, &sg, nspect, rh->atmos->Nspace, chi, S, I);
+	RH_TRY(StokesGrid_init(rh, &sg, nspect, rh->atmos->Nspace, chi, S, I)); /* a failure leaves no buffer */
 
 	/* --- Finally, go through the grid to solve the non-local transfer
 		   equation --                                   -------------- */

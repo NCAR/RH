@@ -365,22 +365,27 @@ static char *copyText(const char *s)
 	return c;
 }
 
-static int *copyIndices(const int *w, int N)
+static rh_status copyIndices(RHState *rh, const int *w, int N, int **out)
 {
-	int *c;
+	int *indices = NULL;
 
-	if (w == NULL || N <= 0) return NULL;
-	c = (int *) mallocOrAbort((size_t) N * sizeof(int));
-	memcpy(c, w, (size_t) N * sizeof(int));
-	return c;
+	*out = NULL;
+	if (w == NULL || N <= 0) return RH_OK;
+	RH_TRY(RH_MALLOC(rh, indices, N));
+	memcpy(indices, w, (size_t) N * sizeof(int));
+	*out = indices;
+	return RH_OK;
 }
 
-static void copySpecies(SpeciesList *to, const SpeciesList *from)
+static rh_status copySpecies(RHState *rh, SpeciesList *to, const SpeciesList *from)
 {
 	int n;
 
-	to->entry = (from->count > 0) ? (SpeciesEntry *) callocOrAbort((size_t) from->count, sizeof(SpeciesEntry)) : NULL;
-	to->count = (from->count > 0) ? from->count : 0;
+	to->entry = NULL;
+	to->count = 0;
+	if (from->count <= 0) return RH_OK;
+	RH_TRY(RH_CALLOC(rh, to->entry, from->count));
+	to->count = from->count; /* the entries are zeroed: a partly filled list is freeable */
 	for (n = 0; n < to->count; n++) {
 		const SpeciesEntry *f = &from->entry[n];
 		SpeciesEntry       *t = &to->entry[n];
@@ -390,9 +395,14 @@ static void copySpecies(SpeciesList *to, const SpeciesList *from)
 		t->populations_file = copyText(f->populations_file);
 		t->radrate_file     = copyText(f->radrate_file);
 	}
+	return RH_OK;
 }
 
-void optionsCopy(Options *dst, const Options *src)
+/* --- rh: the state that records a failure (RH_E_NOMEM); on failure dst
+	   is partly built and freeable by optionsFree (no pointer of src
+	   is left in it, no count claims an entry that does not exist) -- */
+
+rh_status optionsCopy(RHState *rh, Options *dst, const Options *src)
 {
 	int n;
 
@@ -404,26 +414,48 @@ void optionsCopy(Options *dst, const Options *src)
 		*dst      = *src;
 		dst->refs = refs;
 	}
-	copySpecies(&dst->atoms, &src->atoms);
-	copySpecies(&dst->molecules, &src->molecules);
+
+	/* --- What dst took from src by the struct copy belongs to src -- */
+
+	dst->atoms.entry = dst->molecules.entry = NULL;
+	dst->atoms.count = dst->molecules.count = 0;
 	dst->kurucz.file = dst->kurucz.line = NULL;
+	dst->kurucz.count                   = 0;
+	dst->ray.wave_index                 = NULL;
+	dst->outputRays.entry               = NULL;
+	dst->outputRays.count               = 0;
+
+	RH_TRY(copySpecies(rh, &dst->atoms, &src->atoms));
+	RH_TRY(copySpecies(rh, &dst->molecules, &src->molecules));
 	if (src->kurucz.count > 0) {
-		if (src->kurucz.file != NULL) dst->kurucz.file = (char **) callocOrAbort((size_t) src->kurucz.count, sizeof(char *));
-		if (src->kurucz.line != NULL) dst->kurucz.line = (char **) callocOrAbort((size_t) src->kurucz.count, sizeof(char *));
+		if (src->kurucz.file != NULL) RH_TRY(RH_CALLOC(rh, dst->kurucz.file, src->kurucz.count));
+		if (src->kurucz.line != NULL) {
+			rh_status status = RH_CALLOC(rh, dst->kurucz.line, src->kurucz.count);
+
+			if (status != RH_OK) {
+				free(dst->kurucz.file);
+				dst->kurucz.file = NULL;
+				return status;
+			}
+		}
+		dst->kurucz.count = src->kurucz.count; /* the arrays are zeroed: the loop may stop anywhere */
 		for (n = 0; n < src->kurucz.count; n++) {
 			if (dst->kurucz.file != NULL) dst->kurucz.file[n] = copyText(src->kurucz.file[n]);
 			if (dst->kurucz.line != NULL) dst->kurucz.line[n] = copyText(src->kurucz.line[n]);
 		}
-	} else
-		dst->kurucz.count = 0;
-	dst->ray.wave_index   = copyIndices(src->ray.wave_index, src->ray.Nspect);
-	dst->outputRays.entry = (src->outputRays.count > 0)
-								? (RayOptions *) callocOrAbort((size_t) src->outputRays.count, sizeof(RayOptions))
-								: NULL;
-	for (n = 0; n < src->outputRays.count; n++) {
-		dst->outputRays.entry[n]            = src->outputRays.entry[n];
-		dst->outputRays.entry[n].wave_index = copyIndices(src->outputRays.entry[n].wave_index, src->outputRays.entry[n].Nspect);
 	}
+	RH_TRY(copyIndices(rh, src->ray.wave_index, src->ray.Nspect, &dst->ray.wave_index));
+	if (src->outputRays.count > 0) {
+		RH_TRY(RH_CALLOC(rh, dst->outputRays.entry, src->outputRays.count));
+		dst->outputRays.count = src->outputRays.count; /* zeroed entries: freeable at any point */
+		for (n = 0; n < src->outputRays.count; n++) {
+			dst->outputRays.entry[n]            = src->outputRays.entry[n];
+			dst->outputRays.entry[n].wave_index = NULL;
+			RH_TRY(copyIndices(rh, src->outputRays.entry[n].wave_index, src->outputRays.entry[n].Nspect,
+							   &dst->outputRays.entry[n].wave_index));
+		}
+	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- optionsCopy ------------- */
 

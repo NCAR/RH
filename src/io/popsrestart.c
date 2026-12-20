@@ -39,7 +39,7 @@ rh_status rhReadPopsRestart(RHState *rh)
 
 	int n;
 
-	rhMakeSpeciesRecords(rh);
+	RH_TRY(rhMakeSpeciesRecords(rh));
 	for (n = 0; n < rh->options->atoms.count && n < rh->solver->species.Natom; n++) {
 		freePopsRestart(rh->solver->species.atoms[n].pops_restart);
 		rh->solver->species.atoms[n].pops_restart = NULL;

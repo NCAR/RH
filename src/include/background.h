@@ -176,7 +176,7 @@ typedef struct {
 
 double                 Gaunt_bf(double lambda, double n_eff, int charge);
 RH_NODISCARD rh_status Gaunt_ff(RHState *rh, double lambda, int charge, double T, double *gff);
-void                   FMetals(RHState *rh, double *Fmetal);
+RH_NODISCARD rh_status FMetals(RHState *rh, double *Fmetal);
 RH_NODISCARD rh_status dFMetals(RHState *rh, double *dFdne);
 
 RH_NODISCARD rh_status Background(RHState *rh, bool_t analyze, bool_t equilibria_only);
@@ -229,8 +229,8 @@ RH_NODISCARD rh_status RayleighCheck(RHState *rh, const Atom *atom);
 bool_t                 Rayleigh(RHState *rh, double lambda, Atom *atom, double *chi);
 bool_t                 Rayleigh_H2(RHState *rh, double lambda, double *chi);
 void                   Thomson(RHState *rh, double *chi);
-bool_t                 Metal_bf(RHState *rh, double lambda, int Nmetal, Atom *metals,
-								double *chi, double *eta);
+RH_NODISCARD rh_status Metal_bf(RHState *rh, double lambda, int Nmetal, Atom *metals,
+								double *chi, double *eta, bool_t *added);
 RH_NODISCARD rh_status metalPrepare(RHState *rh);
 bool_t                 OH_bf_opac(RHState *rh, double lambda, double *chi, double *eta);
 bool_t                 CH_bf_opac(RHState *rh, double lambda, double *chi, double *eta);

@@ -41,7 +41,7 @@ __attribute__((constructor)) static void testSpeciesRecords(void)
 	/* the geometry's pointers to the atmosphere's grid and the model's
 	   rays, as linkGeometry sets them (the tests do not link the
 	   geometry's anglequad.c) */
-	rh = rhStateCreate(RH_TOPOLOGY, &grid_data, &geometry_data);
+	if (rhStateCreate(RH_TOPOLOGY, &grid_data, &geometry_data, &rh) != RH_OK) abort();
 	rhUseFileLoader(rh); /* the readers under test read files (the core opens none, Q-146) */
 	geometry_data.grid = &grid_data;
 	geometry_data.rays = &rh->model->rays;

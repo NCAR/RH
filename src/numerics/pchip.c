@@ -75,18 +75,19 @@ static double endSlope(double h0, double h1, double del0, double del1)
 	   the weighted harmonic mean of the secants inside, zero where they
 	   change sign, endSlope at the ends --          -------------- */
 
-static void pchipSlopes(int N, const double *x, const double *y, double *d)
+static RH_NODISCARD rh_status pchipSlopes(RHState *rh, int N, const double *x, const double *y, double *d)
 {
 	register int k;
 
-	double *h, *del, w1, w2;
+	double   *h = NULL, *del = NULL, w1, w2;
+	rh_status status = RH_OK;
 
 	if (N < 2) {
 		if (N == 1) d[0] = 0.0;
-		return;
+		return RH_OK;
 	}
-	h   = (double *) mallocOrAbort((N - 1) * sizeof(double));
-	del = (double *) mallocOrAbort((N - 1) * sizeof(double));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, h, N - 1));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, del, N - 1));
 	for (k = 0; k < N - 1; k++) {
 		h[k]   = x[k + 1] - x[k];
 		del[k] = (y[k + 1] - y[k]) / h[k];
@@ -105,8 +106,10 @@ static void pchipSlopes(int N, const double *x, const double *y, double *d)
 		d[0]     = endSlope(h[0], h[1], del[0], del[1]);
 		d[N - 1] = endSlope(h[N - 2], h[N - 3], del[N - 2], del[N - 3]);
 	}
+cleanup:
 	free(h);
 	free(del);
+	return status;
 }
 /* ------- end ---------------------------- pchipSlopes.c ----------- */
 
@@ -171,7 +174,10 @@ rh_status pchipTableInit(RHState *rh, PchipTable *pt, int N, const double *x,
 		}
 	}
 	if (!mixed) {
-		pchipSlopes(N, pt->x, pt->y, pt->d);
+		if ((status = pchipSlopes(rh, N, pt->x, pt->y, pt->d)) != RH_OK) {
+			pchipTableFree(pt);
+			return status;
+		}
 		return RH_OK;
 	}
 
@@ -180,14 +186,20 @@ rh_status pchipTableInit(RHState *rh, PchipTable *pt, int N, const double *x,
 		   of positive nodes, as a table of its own, for the intervals
 		   within it --                                   -------------- */
 
-	pchipSlopes(N, pt->x, pt->ylin, pt->dlin);
+	if ((status = pchipSlopes(rh, N, pt->x, pt->ylin, pt->dlin)) != RH_OK) {
+		pchipTableFree(pt);
+		return status;
+	}
 	for (a = 0; a < N;) {
 		if (!(pt->ylin[a] > 0.0)) {
 			a++;
 			continue;
 		}
 		for (k = a; k + 1 < N && pt->ylin[k + 1] > 0.0; k++);
-		pchipSlopes(k - a + 1, pt->x + a, pt->y + a, pt->d + a);
+		if ((status = pchipSlopes(rh, k - a + 1, pt->x + a, pt->y + a, pt->d + a)) != RH_OK) {
+			pchipTableFree(pt);
+			return status;
+		}
 		a = k + 1;
 	}
 	return RH_OK;

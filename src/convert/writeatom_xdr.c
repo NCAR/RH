@@ -200,9 +200,12 @@ bool_t xdr_adamp(RHState *rh, XDR *xdrs, Atom *atom)
 
 	for (kr = 0; kr < atom->Nline; kr++) {
 		line = atom->line + kr;
-		if (line->Voigt)
-			Damping(rh, line, adamp);
-		else
+		if (line->Voigt) {
+			if (Damping(rh, line, adamp) != RH_OK) {
+				free(adamp);
+				return FALSE; /* the status is recorded in rh->error */
+			}
+		} else
 			for (k = 0; k < rh->atmos->Nspace; k++) adamp[k] = 0.0;
 
 		result &= xdr_vector(xdrs, (char *) adamp, rh->atmos->Nspace,

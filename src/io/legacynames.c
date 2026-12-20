@@ -21,28 +21,37 @@
 
 /* ------- begin -------------------------- legacyRadrateFile.c ---- */
 
-char *legacyRadrateFile(RHState *rh, const char *atomFile)
+rh_status legacyRadrateFile(RHState *rh, const char *atomFile, char **radrateFile)
 {
 	/* --- radrate.<ID>.out of the atom file, as the legacy program names
 		   the rates of an atom (writeRadRate): the atom ID is its first
 		   token, which parseAtomFile reads (passive: no collision data).
-		   NULL, with the error cleared, if the file cannot be parsed -- */
+		   *radrateFile is that name, or NULL, with the error cleared, if the
+		   file is not an atom file (does not open, or does not parse: any
+		   status but an allocation failure). RH_E_NOMEM is returned, its
+		   error kept: that says nothing about the file -- ----------- */
 
 	ParsedAtom pa;
 	char       name[32];
-	char      *copy = NULL;
+	rh_status  status;
 
-	if (parseAtomFile(rh, atomFile, FALSE, &pa) == RH_OK && pa.file.present) {
+	*radrateFile = NULL;
+	status       = parseAtomFile(rh, atomFile, FALSE, &pa);
+	if (status == RH_E_NOMEM) {
+		freeParsedAtom(rh, &pa);
+		return status;
+	}
+	if (status == RH_OK && pa.file.present) {
 		snprintf(name, sizeof(name), (pa.ID[1] == ' ') ? "radrate.%.1s.out" : "radrate.%.2s.out", pa.ID);
-		copy = (char *) mallocOrAbort(strlen(name) + 1);
-		strcpy(copy, name);
+		*radrateFile = (char *) mallocOrAbort(strlen(name) + 1);
+		strcpy(*radrateFile, name);
 	}
 	ClearError(rh);
 	freeParsedAtom(rh, &pa);
-	return copy;
+	return RH_OK;
 }
 
-void legacyRadrateFiles(RHState *rh)
+rh_status legacyRadrateFiles(RHState *rh)
 {
 	/* --- For --show-config of a keyword file with STARTING_J = OLD_J:
 		   the names the restart reads, in the list that is printed.
@@ -50,11 +59,12 @@ void legacyRadrateFiles(RHState *rh)
 
 	int n;
 
-	if (rh->options->toml || rh->options->input.startJ != OLD_J) return;
+	if (rh->options->toml || rh->options->input.startJ != OLD_J) return RH_OK;
 	for (n = 0; n < rh->options->atoms.count; n++) {
 		SpeciesEntry *e = &rh->options->atoms.entry[n];
 
-		if (e->active && e->radrate_file == NULL) e->radrate_file = legacyRadrateFile(rh, e->file);
+		if (e->active && e->radrate_file == NULL) RH_TRY(legacyRadrateFile(rh, e->file, &e->radrate_file));
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- legacyRadrateFile.c ---- */

@@ -118,18 +118,18 @@ double                 Interpolate_3D(RHState *rh, double *f, Geometry *geometry
 double                 Interpolate_3D_linear(RHState *rh, double *f, Geometry *geometry, Stencil *st,
 											 int l, int m);
 
-void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
-			   bool_t to_observer, double *chi, double *S, double *I,
-			   double *Psi);
-void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
-					  bool_t to_observer, double *chi,
-					  double **S, double **I, double *Psi);
-void Piecewise_Linear_3D(RHState *rh, Geometry *geometry, Stencil *st_uw, Stencil *st_dw,
-						 int k, int kend, int l, int m, double I_uw,
-						 double *chi, double *S, double *I, double *Psi);
-void Piecewise_Bezier3_3D(RHState *rh, Geometry *geometry, Stencil *st_uw, Stencil *st_dw,
-						  int k, int kend, int l, int m, double I_uw,
-						  double *chi, double *S, double *I, double *Psi);
+void                   ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
+								 bool_t to_observer, double *chi, double *S, double *I,
+								 double *Psi);
+RH_NODISCARD rh_status ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
+										bool_t to_observer, double *chi,
+										double **S, double **I, double *Psi);
+void                   Piecewise_Linear_3D(RHState *rh, Geometry *geometry, Stencil *st_uw, Stencil *st_dw,
+										   int k, int kend, int l, int m, double I_uw,
+										   double *chi, double *S, double *I, double *Psi);
+void                   Piecewise_Bezier3_3D(RHState *rh, Geometry *geometry, Stencil *st_uw, Stencil *st_dw,
+											int k, int kend, int l, int m, double I_uw,
+											double *chi, double *S, double *I, double *Psi);
 
 void Piece_Stokes_Bezier3_3D(RHState *rh, Geometry *geometry, Stencil *st_uw,
 							 Stencil *st_dw, StokesGrid *sg,

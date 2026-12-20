@@ -335,7 +335,7 @@ void                   freeCollisionData(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status fone(RHState *rh, double x, double *f);
 RH_NODISCARD rh_status summers(RHState *rh, int i, int j, double nne, Atom *atom,
 							   double *factor);
-void                   Damping(RHState *rh, AtomicLine *line, double *adamp);
+RH_NODISCARD rh_status Damping(RHState *rh, AtomicLine *line, double *adamp);
 RH_NODISCARD rh_status FixedRate(RHState *rh, Atom *atom);
 void                   freeAtom(RHState *rh, Atom *atom);
 void                   freeRateReports(AtomState *ast);
@@ -345,7 +345,7 @@ void                   getfjk(RHState *rh, Element *element, double ne, int k, d
 RH_NODISCARD rh_status getLambda(RHState *rh, AtomicLine *line);
 RH_NODISCARD rh_status asymmetricBlends(RHState *rh, const double *extra, int Nextra,
 										int *Nchanged);
-int                    mirrorQuadrature(RHState *rh);
+RH_NODISCARD rh_status mirrorQuadrature(RHState *rh, int *Npairs);
 void                   getLambdaCont(AtomicContinuum *continuum, double lambdamin);
 double                 getwlambda_line(AtomicLine *line, int la);
 double                 getwlambda_cont(AtomicContinuum *continuum, int la);
@@ -371,16 +371,16 @@ RH_NODISCARD rh_status getProfiles(RHState *rh);
 RH_NODISCARD rh_status Profile(RHState *rh, AtomicLine *line);
 RH_NODISCARD rh_status restorePopulations(RHState *rh, Atom *atom);
 void                   freePopsRestart(RHPopsRestart *restart);
-void                   atomDepthArrays(RHState *rh, Atom *atom);
+RH_NODISCARD rh_status atomDepthArrays(RHState *rh, Atom *atom);
 RH_NODISCARD rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce);
 void                   freeAtomDepthArrays(RHState *rh, Atom *atom);
 void                   freeAtomAtmosArrays(RHState *rh, Atom *atom);
-void                   moleculeDepthArrays(RHState *rh, Molecule *molecule);
+RH_NODISCARD rh_status moleculeDepthArrays(RHState *rh, Molecule *molecule);
 void                   passiveMoleculePf(RHState *rh, Molecule *molecule);
-void                   moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce);
+RH_NODISCARD rh_status moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce);
 void                   freeMoleculeDepthArrays(RHState *rh, Molecule *molecule);
-void                   molecularAtmosArrays(RHState *rh);
-void                   distribute_nH(RHState *rh);
+RH_NODISCARD rh_status molecularAtmosArrays(RHState *rh);
+RH_NODISCARD rh_status distribute_nH(RHState *rh);
 RH_NODISCARD rh_status atmosArrays(RHState *rh);
 
 /* --- What a state needs of the built model before it gets an atmosphere
@@ -418,7 +418,7 @@ bool_t                 determinate_abo(RHState *rh, char *label, int *l);
 
 RH_NODISCARD rh_status statEquilMolecule(RHState *rh, Molecule *molecule, int isum);
 
-void                   COcollisions(RHState *rh, Molecule *molecule);
+RH_NODISCARD rh_status COcollisions(RHState *rh, Molecule *molecule);
 void                   MolecularDamping(RHState *rh, MolecularLine *mrt, double *adamp);
 double                 equilconstant(RHState *rh, Molecule *molecule, double T);
 void                   freeMolecule(RHState *rh, Molecule *molecule);
@@ -428,7 +428,7 @@ void                   initMolecule(Molecule *molecule);
 void                   initMolLine(MolecularLine *mrt, enum type line_type);
 RH_NODISCARD rh_status MolecularProfile(RHState *rh, MolecularLine *mrt);
 void                   mrt_locate(int N, MolecularLine *lines, double lambda, int *low);
-void                   LTEmolecule(RHState *rh, Molecule *molecule);
+RH_NODISCARD rh_status LTEmolecule(RHState *rh, Molecule *molecule);
 double                 partfunction(RHState *rh, Molecule *molecule, double T);
 RH_NODISCARD rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName,
 									bool_t active);

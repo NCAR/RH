@@ -81,7 +81,7 @@ rh_status fillMesh_2D(RHState *rh, Geometry *geometry)
 	Stencil  *st;
 	LongChar *lc;
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 
 	/* --- Allocate space for interpolation stencils --  -------------- */
 
@@ -350,7 +350,7 @@ rh_status fillMesh_2D(RHState *rh, Geometry *geometry)
 	}
 
 	Message(rh, "\n-Used %d Long Characteristics\n\n", Nlongchar);
-	stageTimer(rh, 2, STAGE_POLL, "Geometry");
+	RH_TRY(stageTimer(rh, 2, STAGE_POLL, "Geometry"));
 	return RH_OK;
 }
 /* ------- end ---------------------------- fillMesh.c -------------- */

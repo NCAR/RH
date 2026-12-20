@@ -101,6 +101,12 @@ static rh_status solveRates(RHState *rh, int N, double **Gamma, int k, int isum,
 
 	status = SolveGTH(N, R, root, ntotal, n, &i_bad, &j_bad);
 	if (status == GTH_OK) return RH_OK;
+	if (status == GTH_NOMEM) {
+		size_t bytes = (size_t) N * (sizeof(int) + sizeof(double));
+
+		return Fail(rh, RH_E_NOMEM, "SolveGTH",
+					"no memory for the GTH elimination of %d levels (%zu bytes)", N, bytes);
+	}
 
 	if (fb->Nlu++ == 0) {
 		fb->k      = k;
@@ -221,7 +227,7 @@ rh_status statEquil(RHState *rh, Atom *atom, int isum)
 	rh_status  status = RH_OK;
 	SEFallback fb     = SE_FALLBACK_INIT;
 
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	Nlevel = atom->Nlevel;
 
@@ -255,7 +261,7 @@ cleanup:
 	freeMatrixClear(rh, (void ***) &R);
 	freeMatrixClear(rh, (void ***) &A);
 
-	stageTimer(rh, 3, STAGE_POLL, "Stat Equil");
+	if (status == RH_OK) status = stageTimer(rh, 3, STAGE_POLL, "Stat Equil");
 	return status;
 }
 /* ------- end ---------------------------- statEquil.c ------------- */
@@ -271,7 +277,7 @@ rh_status statEquilMolecule(RHState *rh, struct Molecule *molecule, int isum)
 	rh_status  status = RH_OK;
 	SEFallback fb     = SE_FALLBACK_INIT;
 
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	Nlevel = molecule->Nv;
 
@@ -300,7 +306,7 @@ cleanup:
 	freeMatrixClear(rh, (void ***) &R);
 	freeMatrixClear(rh, (void ***) &A);
 
-	stageTimer(rh, 3, STAGE_POLL, "Stat Equil");
+	if (status == RH_OK) status = stageTimer(rh, 3, STAGE_POLL, "Stat Equil");
 	return status;
 }
 /* ------- end ---------------------------- statEquilMolecule.c ----- */

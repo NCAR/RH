@@ -150,11 +150,11 @@ static rh_status solveStokes_1D(RHState *rh, int nspect, int mu, bool_t to_obs, 
 
 /* ------- begin -------------------------- checkTau_1D.c ----------- */
 
-static bool_t checkTau_1D(RHState *rh, int nspect, int mu, int to_obs, const double *chi,
-						  enum negtau_quadrature quad)
+static rh_status checkTau_1D(RHState *rh, int nspect, int mu, int to_obs, const double *chi,
+							 enum negtau_quadrature quad, bool_t *negative)
 {
 	return negTauColumns(rh, nspect, mu, to_obs, rh->atmos->Nspace, 1, chi,
-						 rh->atmos->grid->height, rh->model->rays.muz[mu], quad);
+						 rh->atmos->grid->height, rh->model->rays.muz[mu], quad, negative);
 }
 /* ------- end ---------------------------- checkTau_1D.c ----------- */
 

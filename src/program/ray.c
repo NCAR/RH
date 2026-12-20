@@ -182,7 +182,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 
 	/* --- Read input data for atmosphere --             -------------- */
 
-	stageTimer(rh, 1, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 1, STAGE_START, NULL));
 	RH_TRY(gp->init_rays(rh));
 	RH_TRY(readAbundance(rh));
 	RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
@@ -285,7 +285,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 		RH_TRY(rhReadRadrateRestart(rh));
 	RH_TRY(initScatter(rh));
 
-	stageTimer(rh, 1, STAGE_POLL, "Total initialize");
+	RH_TRY(stageTimer(rh, 1, STAGE_POLL, "Total initialize"));
 
 	/* --- Solve radiative transfer equations --         -------------- */
 

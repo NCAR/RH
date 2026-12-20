@@ -38,7 +38,7 @@ static rh_status finishInput(RHState *rh)
 		return RH_OK;
 	}
 	RH_TRY(readSpeciesLists(rh));
-	if (rh->commandline.toState) toStateLists(rh);
+	if (rh->commandline.toState) RH_TRY(toStateLists(rh));
 
 	/* --- Ray mode: ray.input is part of the input (a TOML file has
 		   [ray]) -- ---------------------------------------------- */

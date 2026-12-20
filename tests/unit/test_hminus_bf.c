@@ -30,6 +30,15 @@
 
 static const RHLoader fileLoader = RH_FILE_LOADER; /* the loader that reads files (Q-146) */
 
+/* The outcome of Hminus_bf_readTable (0, 1, -1), or -99 if its status is not RH_OK */
+static int read_table(const RHLoader *loader, const char *fileName, HminusBfTable *table, char *errmsg, size_t len)
+{
+	int outcome = -99;
+
+	if (Hminus_bf_readTable(loader, fileName, table, errmsg, len, &outcome) != RH_OK) return -99;
+	return outcome;
+}
+
 #define MB 1.0E-22
 
 static HminusBfTable table; /* what the program's reader (rhReadData) fills in rh->tables */
@@ -65,8 +74,8 @@ static void refuse(const char *what, const char *text)
 	char file[64];
 
 	snprintf(file, sizeof(file), "hmbf_%s.ecsv", what);
-	CHECK(Hminus_bf_readTable(&fileLoader, write_file(file, text), &table, errmsg,
-							  sizeof(errmsg)) == -1,
+	CHECK(read_table(&fileLoader, write_file(file, text), &table, errmsg,
+					 sizeof(errmsg)) == -1,
 		  "%s: table accepted", what);
 	CHECK(strlen(errmsg) > 0, "%s: no message", what);
 	remove(file);
@@ -80,8 +89,8 @@ int main(void)
 
 	/* --- The table of the distribution --          -------------- */
 
-	CHECK(Hminus_bf_readTable(&fileLoader, RH_SOURCE_DIR "/Atoms/Hminus_bf.ecsv", &table, errmsg,
-							  sizeof(errmsg)) == 0,
+	CHECK(read_table(&fileLoader, RH_SOURCE_DIR "/Atoms/Hminus_bf.ecsv", &table, errmsg,
+					 sizeof(errmsg)) == 0,
 		  "reading Atoms/Hminus_bf.ecsv: %s", errmsg);
 
 	Hminus_bf_joins(&table, &short_ratio, &long_ratio);
@@ -127,8 +136,8 @@ int main(void)
 
 	snprintf(text, sizeof(text), "%slambda sigma\n70.0 2.0\n100.0 8.0\n130.0 5.0\n",
 			 header);
-	CHECK(Hminus_bf_readTable(&fileLoader, write_file("hmbf_ok.ecsv", text), &table, errmsg,
-							  sizeof(errmsg)) == 0,
+	CHECK(read_table(&fileLoader, write_file("hmbf_ok.ecsv", text), &table, errmsg,
+					 sizeof(errmsg)) == 0,
 		  "synthetic table: %s", errmsg);
 	remove("hmbf_ok.ecsv");
 	CHECK_CLOSE(Hminus_bf_sigma(&table, 85.0), 5.0 * MB, 1.0E-12, 0.0, "%s", "interpolation at 85 nm");
@@ -141,8 +150,8 @@ int main(void)
 
 	/* --- Refused tables; the synthetic table stays in use -- --- */
 
-	CHECK(Hminus_bf_readTable(&fileLoader, "hmbf_no_such_file.ecsv", &table, errmsg,
-							  sizeof(errmsg)) == 1,
+	CHECK(read_table(&fileLoader, "hmbf_no_such_file.ecsv", &table, errmsg,
+					 sizeof(errmsg)) == 1,
 		  "a missing file is not recorded as absent");
 	CHECK(strstr(errmsg, "Unable to open H-minus bound-free table hmbf_no_such_file.ecsv") != NULL,
 		  "message of a missing file: %s", errmsg);

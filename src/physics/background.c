@@ -244,54 +244,9 @@ typedef struct {
 	bool_t              headed;  /* the record numbers are the layout's, in backgrrecno before the workers start (Q-98 B) */
 } BackgroundJob;
 
-static BackgroundScratch *backgroundScratchCreate(RHState *rh)
-{
-	int                NrecStokes;
-	BackgroundScratch *sc;
-
-	/* --- Allocate the temporary storage space of one worker. See
-		   Background() for what the quantities are used for -- ------- */
-
-	NrecStokes = (rh->atmos->Stokes) ? 4 : 1;
-
-	sc = (BackgroundScratch *) mallocOrAbort(sizeof(BackgroundScratch));
-
-	sc->chi_c = (double *) mallocOrAbort(NrecStokes * rh->atmos->Nspace * sizeof(double));
-	sc->eta_c = (double *) mallocOrAbort(NrecStokes * rh->atmos->Nspace * sizeof(double));
-	sc->sca_c = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-
-	sc->chi   = (double *) mallocOrAbort(NrecStokes * rh->atmos->Nspace * sizeof(double));
-	sc->eta   = (double *) mallocOrAbort(NrecStokes * rh->atmos->Nspace * sizeof(double));
-	sc->scatt = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-
-	if (rh->atmos->Stokes && rh->options->input.magneto_optical) {
-		sc->chip   = (double *) mallocOrAbort(3 * rh->atmos->Nspace * sizeof(double));
-		sc->chip_c = (double *) mallocOrAbort(3 * rh->atmos->Nspace * sizeof(double));
-	} else {
-		sc->chip   = NULL;
-		sc->chip_c = NULL;
-	}
-
-	if (rh->atmos->moving || rh->atmos->Stokes) {
-		sc->chi_ai = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-		sc->eta_ai = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-		sc->sca_ai = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	} else {
-		sc->chi_ai = sc->chi_c;
-		sc->eta_ai = sc->eta_c;
-		sc->sca_ai = sc->sca_c;
-	}
-	sc->Bnu = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-
-	sc->passivecache = passiveBBCacheCreate();
-	sc->pending      = (int *) mallocOrAbort(2 * rh->model->rays.Nrays * sizeof(int));
-	sc->Npending     = 0;
-
-	return sc;
-}
-
 static void backgroundScratchFree(RHState *rh, BackgroundScratch *sc)
 {
+	if (sc == NULL) return;
 	free(sc->chi);
 	free(sc->eta);
 	free(sc->scatt);
@@ -299,6 +254,9 @@ static void backgroundScratchFree(RHState *rh, BackgroundScratch *sc)
 	free(sc->chi_c);
 	free(sc->eta_c);
 	free(sc->sca_c);
+
+	/* --- chi_ai, eta_ai, and sca_ai alias chi_c, eta_c, and sca_c
+		   unless the atmosphere is moving or polarized --  ----------- */
 
 	if (rh->atmos->moving || rh->atmos->Stokes) {
 		free(sc->chi_ai);
@@ -312,6 +270,57 @@ static void backgroundScratchFree(RHState *rh, BackgroundScratch *sc)
 	passiveBBCacheFree(sc->passivecache);
 	free(sc->pending);
 	free(sc);
+}
+
+static rh_status backgroundScratchCreate(RHState *rh, BackgroundScratch **out)
+{
+	int                NrecStokes;
+	rh_status          status = RH_OK;
+	BackgroundScratch *sc;
+
+	/* --- Allocate the temporary storage space of one worker. See
+		   Background() for what the quantities are used for. The struct
+		   starts all NULL, so that a failure frees what exists -- ---- */
+
+	*out       = NULL;
+	NrecStokes = (rh->atmos->Stokes) ? 4 : 1;
+
+	sc = (BackgroundScratch *) callocOrAbort(1, sizeof(BackgroundScratch));
+
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->chi_c, NrecStokes * rh->atmos->Nspace));
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->eta_c, NrecStokes * rh->atmos->Nspace));
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->sca_c, rh->atmos->Nspace));
+
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->chi, NrecStokes * rh->atmos->Nspace));
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->eta, NrecStokes * rh->atmos->Nspace));
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->scatt, rh->atmos->Nspace));
+
+	if (rh->atmos->Stokes && rh->options->input.magneto_optical) {
+		RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->chip, 3 * rh->atmos->Nspace));
+		RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->chip_c, 3 * rh->atmos->Nspace));
+	}
+
+	if (rh->atmos->moving || rh->atmos->Stokes) {
+		RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->chi_ai, rh->atmos->Nspace));
+		RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->eta_ai, rh->atmos->Nspace));
+		RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->sca_ai, rh->atmos->Nspace));
+	} else {
+		sc->chi_ai = sc->chi_c;
+		sc->eta_ai = sc->eta_c;
+		sc->sca_ai = sc->sca_c;
+	}
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->Bnu, rh->atmos->Nspace));
+
+	sc->passivecache = passiveBBCacheCreate();
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->pending, 2 * rh->model->rays.Nrays));
+	sc->Npending = 0;
+
+	*out = sc;
+	return RH_OK;
+
+failed:
+	backgroundScratchFree(rh, sc);
+	return status;
 }
 
 static rh_status reserveRecords(RHState *rh, BackgroundJob *job, int nspect, int *first)
@@ -401,6 +410,7 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 	int                index, recno = 0, Nwrite, NrecStokes;
 	double             wavelength, Hmin_fudge, scatt_fudge, metal_fudge;
 	flags              backgrflags;
+	bool_t             added;
 	BackgroundJob     *job = (BackgroundJob *) arg;
 	BackgroundScratch *sc  = job->scratch[nt];
 
@@ -535,7 +545,8 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 		/* --- Note: Hydrogen bound-free opacities are calculated in
 			   routine Hydrogen_bf --                      -------------- */
 
-		Metal_bf(rh, wavelength, rh->model->Natom - 1, rh->model->atoms + 1, chi, eta);
+		if (Metal_bf(rh, wavelength, rh->model->Natom - 1, rh->model->atoms + 1, chi, eta,
+					 &added) != RH_OK) return;
 		for (k = 0; k < rh->atmos->Nspace; k++) {
 			chi_ai[k] += chi[k] * metal_fudge;
 			eta_ai[k] += eta[k] * metal_fudge;
@@ -795,7 +806,7 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 	bool_t fromscratch;
 	int    n;
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 
 	/* --- The arrays of hydrogen, the active species, H2 and the H^-
 		   densities must have been made for the current atmosphere
@@ -810,7 +821,7 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 			RH_TRY(atomAtmosArrays(rh, &rh->model->atoms[n], FALSE));
 	for (n = 1; n < rh->model->Nmolecule; n++)
 		if (!rh->model->molecules[n].active)
-			moleculeAtmosArrays(rh, &rh->model->molecules[n], FALSE);
+			RH_TRY(moleculeAtmosArrays(rh, &rh->model->molecules[n], FALSE));
 
 	if (!rh->solver->background.ne_given && (rh->options->input.solve_ne == ONCE || rh->options->input.solve_ne == ITERATION)) {
 		if (rh->solver->background.ne_generation != rh->atmos->generation) {
@@ -821,7 +832,7 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 					   (rh->options->input.solve_ne == ITERATION && rh->solver->background.ne_iter == 0))
 						  ? TRUE
 						  : FALSE;
-		Solve_ne(rh, rh->atmos->ne, fromscratch);
+		RH_TRY(Solve_ne(rh, rh->atmos->ne, fromscratch));
 		rh->solver->background.ne_iter++;
 	}
 	RH_TRY(SetLTEQuantities(rh));
@@ -836,7 +847,7 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 		/* --- If we only need ne, LTE populations and collisions, and
 			   chemical equilibrium leave here --          -------------- */
 
-		stageTimer(rh, 2, STAGE_POLL, "Total Background");
+		RH_TRY(stageTimer(rh, 2, STAGE_POLL, "Total Background"));
 		return RH_OK;
 	}
 
@@ -891,7 +902,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 
 	if ((st = backgroundEnsureStore(rh)) == NULL) return backgroundNoStore(rh, routineName);
 	closeBackgroundFile(rh);
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	job.scratch = NULL;
 	do_fudge    = FALSE;
@@ -1047,7 +1058,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	if (chunk > 32) chunk = 32;
 	if (chunk < 1) chunk = 1;
 
-	job.scratch      = (BackgroundScratch **) mallocOrAbort(Nworker * sizeof(BackgroundScratch *));
+	job.scratch      = (BackgroundScratch **) callocOrAbort(Nworker, sizeof(BackgroundScratch *));
 	job.do_fudge     = do_fudge;
 	job.Nfudge       = Nfudge;
 	job.lambda_fudge = lambda_fudge;
@@ -1055,7 +1066,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	job.thomson      = thomson;
 	job.He           = He;
 	atomic_init(&job.backgrrecno, 0);
-	for (n = 0; n < Nworker; n++) job.scratch[n] = backgroundScratchCreate(rh);
+	for (n = 0; n < Nworker; n++) RH_TRY_GOTO(result, failed, backgroundScratchCreate(rh, &job.scratch[n]));
 
 	RH_TRY_GOTO(result, failed,
 				parallelForDynamic(rh, rh->model->spectrum.Nspect, chunk, Nworker, backgroundRange, &job));
@@ -1085,7 +1096,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 
 	freePassiveDepthArrays(rh);
 
-	stageTimer(rh, 3, STAGE_POLL, "Background Opacity");
+	RH_TRY_GOTO(result, failed, stageTimer(rh, 3, STAGE_POLL, "Background Opacity"));
 
 	/* --- Free the temporary space set up by backgroundPrepare -- --- */
 
@@ -1107,7 +1118,11 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 		return result;
 	}
 
-	stageTimer(rh, 2, STAGE_POLL, "Total Background");
+	result = stageTimer(rh, 2, STAGE_POLL, "Total Background");
+	if (result != RH_OK) {
+		closeBackgroundFile(rh);
+		return result;
+	}
 	return RH_OK;
 
 	/* --- After a failure: free and close what this call holds -- -- */
@@ -1174,7 +1189,7 @@ rh_status BackgroundOfState(RHState *rh, bool_t analyze)
 	double t_start = wallClock();
 	Atom  *atom;
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 	for (n = 0; n < rh->model->Natom; n++) {
 		atom = &rh->model->atoms[n];
 		for (k = 0; k < rh->atmos->Nspace; k++)

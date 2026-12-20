@@ -297,7 +297,7 @@ void StarkLinear(RHState *rh, AtomicLine *line, double *GStark)
 
 /* ------- begin -------------------------- Damping.c --------------- */
 
-void Damping(RHState *rh, AtomicLine *line, double *adamp)
+rh_status Damping(RHState *rh, AtomicLine *line, double *adamp)
 {
 	register int k;
 
@@ -306,8 +306,8 @@ void Damping(RHState *rh, AtomicLine *line, double *adamp)
 
 	cDop = (NM_TO_M * line->lambda0) / (4.0 * PI);
 
-	atom   = line->atom;
-	Qelast = (double *) callocOrAbort(rh->atmos->Nspace, sizeof(double));
+	atom = line->atom;
+	RH_TRY(RH_CALLOC(rh, Qelast, rh->atmos->Nspace));
 
 	/* --- Add van der Waals broadening --             -------------- */
 
@@ -337,6 +337,7 @@ void Damping(RHState *rh, AtomicLine *line, double *adamp)
 		adamp[k] = (line->Grad + Qelast[k]) * cDop / atomState(rh, atom)->vbroad[k];
 
 	free(Qelast);
+	return RH_OK;
 }
 /* ------- end ---------------------------- Damping.c --------------- */
 

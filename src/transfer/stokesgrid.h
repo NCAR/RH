@@ -56,12 +56,12 @@ typedef struct {
 	double *buffer;
 } StokesGrid;
 
-void StokesGrid_init(RHState *rh, StokesGrid *sg, int nspect, int Nspace, double *chi,
-					 double **S, double **I);
-void StokesGrid_update_I(StokesGrid *sg, int k);
-void StokesGrid_free(StokesGrid *sg);
-void Stokes_to_rapidity(double I, double Q, double U, double V, double w[3]);
-void Stokes_from_rapidity(double I, const double w[3], double v[4]);
+RH_NODISCARD rh_status StokesGrid_init(RHState *rh, StokesGrid *sg, int nspect, int Nspace, double *chi,
+									   double **S, double **I);
+void                   StokesGrid_update_I(StokesGrid *sg, int k);
+void                   StokesGrid_free(StokesGrid *sg);
+void                   Stokes_to_rapidity(double I, double Q, double U, double V, double w[3]);
+void                   Stokes_from_rapidity(double I, const double w[3], double v[4]);
 
 #endif /* !__STOKESGRID_H__ */
 

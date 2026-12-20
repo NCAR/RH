@@ -61,8 +61,11 @@ rh_status apiSynthesizeMu(rh_solver *s, const MuRequest *m, int *stokes, rh_erro
 	mux     = (double *) malloc(n * sizeof(double));
 	if (mux == NULL) return apiFail(err, RH_E_NOMEM, where, "no memory");
 	for (k = 0; k < n; k++) mux[k] = sqrt(fmax(0.0, 1.0 - m->mu[k] * m->mu[k])); /* rayDeriveCosines, 1-D */
-	ray = rhStateCreateOnRays(mst->model, m->n_mu, mux, NULL, m->mu, NULL);
+	status = rhStateCreateOnRays(mst->model, m->n_mu, mux, NULL, m->mu, NULL, &ray);
 	free(mux);
+	if (status != RH_OK)
+		return apiFail(err, status, where, "no memory for the %d rays of the synthesis (%zu bytes)", m->n_mu,
+					   4 * n * sizeof(double));
 
 	/* --- As rh_solver_create makes a solver: the geometry, the options (a copy
 		   of the solver's, patched as a ray from a state needs, never the
@@ -76,7 +79,7 @@ rh_status apiSynthesizeMu(rh_solver *s, const MuRequest *m, int *stokes, rh_erro
 	}
 	if ((status = rhSelectGeometry(ray, &selected)) != RH_OK) goto failedState; /* the solver's: the clone is of its model */
 	gp->link_geometry(ray);
-	rhStateOwnOptions(ray);
+	if ((status = rhStateOwnOptions(ray)) != RH_OK) goto failedState;
 	if ((status = rhRayOptionsFrom(ray, mst, RESTART_STATE)) != RH_OK) goto failedState;
 	if ((status = optionsApplyState(ray)) != RH_OK) goto failedState;
 	ray->run.Nthreads              = mst->run.Nthreads;
@@ -108,7 +111,15 @@ rh_status apiSynthesizeMu(rh_solver *s, const MuRequest *m, int *stokes, rh_erro
 			status = apiFail(err, RH_E_NOMEM, where, "no memory");
 			goto failed;
 		}
-		clamped = apiInterpItop(mst->model->rays.muz, mst->model->rays.Nrays, m->mu, m->n_mu, in.Itop[0], (int) nspect, itop);
+		if ((status = apiInterpItop(mst->model->rays.muz, mst->model->rays.Nrays, m->mu, m->n_mu, in.Itop[0], (int) nspect, itop,
+									&clamped)) != RH_OK) {
+			free(itop);
+			free(itopRows);
+			apiAtmosScratchFree(&sc);
+			status = apiFail(err, RH_E_NOMEM, where, "no memory for the interpolation of I_top to the %d mu (%zu bytes)", m->n_mu,
+							 (size_t) (mst->model->rays.Nrays + 3 * m->n_mu) * sizeof(double));
+			goto failed;
+		}
 		for (k = 0; k < nspect; k++) itopRows[k] = itop + k * n;
 		in.Itop      = itopRows;
 		in.NraysItop = m->n_mu;

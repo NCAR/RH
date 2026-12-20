@@ -9,6 +9,7 @@
 #include <stdlib.h>
 
 #include "rh.h"
+#include "error.h"
 #include "atom.h"
 #include "atmos.h"
 #include "spectrum.h"
@@ -67,8 +68,8 @@ void Stokes_from_rapidity(double I, const double w[3], double v[4])
 
 /* ------- begin -------------------------- StokesGrid_init.c ------- */
 
-void StokesGrid_init(RHState *rh, StokesGrid *sg, int nspect, int Nspace, double *chi,
-					 double **S, double **I)
+rh_status StokesGrid_init(RHState *rh, StokesGrid *sg, int nspect, int Nspace, double *chi,
+						  double **S, double **I)
 {
 	/* --- The grid arrays of one formal solution: the rapidities of S
 		   and I, and eta' and rho' from StokesK, at every grid point.
@@ -87,7 +88,8 @@ void StokesGrid_init(RHState *rh, StokesGrid *sg, int nspect, int Nspace, double
 	sg->polarizedK      = containsPolarized(rh, as) || rh->solver->background.backgrflags[nspect].ispolarized;
 	sg->magneto_optical = sg->polarizedK && rh->options->input.magneto_optical;
 
-	sg->buffer = (double *) mallocOrAbort(12 * (size_t) Nspace * sizeof(double));
+	sg->buffer = NULL; /* StokesGrid_free is safe after a failure */
+	RH_TRY(RH_MALLOC(rh, sg->buffer, 12 * (size_t) Nspace));
 	for (int n = 0; n < 3; n++) {
 		sg->wS[n] = sg->buffer + n * Nspace;
 		sg->wI[n] = sg->buffer + (3 + n) * Nspace;
@@ -114,6 +116,7 @@ void StokesGrid_init(RHState *rh, StokesGrid *sg, int nspect, int Nspace, double
 			for (int n = 0; n < 3; n++) sg->wK[n][k] = sg->rK[n][k] = 0.0;
 		}
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- StokesGrid_init.c ------- */
 
@@ -132,7 +135,7 @@ void StokesGrid_update_I(StokesGrid *sg, int k)
 
 void StokesGrid_free(StokesGrid *sg)
 {
-	free(sg->buffer);
+	free(sg->buffer); /* NULL after a failed StokesGrid_init */
 	sg->buffer = NULL;
 }
 /* ------- end ---------------------------- StokesGrid_free.c ------- */

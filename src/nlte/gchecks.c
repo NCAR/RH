@@ -188,7 +188,8 @@ rh_status gcheckRun(RHState *rh, const GCheckOptions *opt)
 	double   *p = NULL, **f = NULL, *col = NULL, *D[2] = {NULL, NULL};
 	rh_status status = RH_OK;
 
-	N  = stateInit(rh);
+	N = 0;
+	RH_TRY_GOTO(status, freeVectors, stateInit(rh, &N));
 	Nb = stateNblocks(rh);
 	RH_TRY_GOTO(status, freeVectors, RH_MALLOC(rh, x, N));
 	RH_TRY_GOTO(status, freeVectors, RH_MALLOC(rh, xb, N));

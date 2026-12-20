@@ -24,9 +24,9 @@
 
 /* ------- begin -------------------------- ShortChar_Stokes.c ------ */
 
-void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
-					  bool_t  to_observer,
-					  double *chi, double **S, double **I, double *Psi)
+rh_status ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
+						   bool_t  to_observer,
+						   double *chi, double **S, double **I, double *Psi)
 {
 	const Grid  *grid          = geometry->grid;
 	const char   routineName[] = "ShortChar_Stokes";
@@ -132,7 +132,7 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 	/* --- Grid arrays of the cone-preserving interpolation (B-63),
 		   with the boundary values of I set -- ------------------------ */
 
-	StokesGrid_init(rh, &sg, nspect, rh->atmos->Nspace, chi, S, I);
+	RH_TRY(StokesGrid_init(rh, &sg, nspect, rh->atmos->Nspace, chi, S, I)); /* a failure leaves no buffer */
 
 	/* --- Figure out in which direction the grids have to be crossed - */
 
@@ -204,6 +204,7 @@ void ShortChar_Stokes(RHState *rh, Geometry *geometry, int nspect, int mu,
 		}
 	}
 	StokesGrid_free(&sg);
+	return RH_OK;
 }
 /* ------- end ---------------------------- ShortChar_Stokes.c ------ */
 

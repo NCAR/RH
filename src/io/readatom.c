@@ -77,7 +77,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 	AtomicContinuum *continuum;
 	FixedTransition *fixed;
 
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	C = 2 * PI * (Q_ELECTRON / EPSILON_0) * (Q_ELECTRON / M_ELECTRON) / CLIGHT;
 
@@ -438,7 +438,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 	sprintf(labelStr, "Read %s %2s",
 			(atom->active) ? "Active" : "Atom", atom->ID);
-	stageTimer(rh, 3, STAGE_POLL, labelStr);
+	RH_TRY_GOTO(result, failed, stageTimer(rh, 3, STAGE_POLL, labelStr));
 	return RH_OK;
 
 failed:
@@ -452,7 +452,7 @@ failed:
 
 /* ------- begin -------------------------- atomDepthArrays.c ------- */
 
-void atomDepthArrays(RHState *rh, Atom *atom)
+rh_status atomDepthArrays(RHState *rh, Atom *atom)
 {
 	register int k;
 
@@ -466,8 +466,8 @@ void atomDepthArrays(RHState *rh, Atom *atom)
 		   Background() freed (Q-64; Q-65 makes them per atmosphere for
 		   every atom) --                                -------------- */
 
-	atomState(rh, atom)->nstar  = matrix_double(rh, atom->Nlevel, Nspace);
-	atomState(rh, atom)->ntotal = (double *) mallocOrAbort(Nspace * sizeof(double));
+	RH_TRY(allocMatrixDouble(rh, atom->Nlevel, Nspace, &atomState(rh, atom)->nstar));
+	RH_TRY(RH_MALLOC(rh, atomState(rh, atom)->ntotal, Nspace));
 
 	for (k = 0; k < Nspace; k++)
 		atomState(rh, atom)->ntotal[k] = atom->abundance * rh->atmos->nHtot[k];
@@ -476,11 +476,12 @@ void atomDepthArrays(RHState *rh, Atom *atom)
 		   Doppler width for this particular atomic weight --  -------- */
 
 	if (atom->Nline > 0) {
-		atomState(rh, atom)->vbroad = (double *) mallocOrAbort(Nspace * sizeof(double));
-		vtherm                      = 2.0 * KBOLTZMANN / (AMU * atom->weight);
+		RH_TRY(RH_MALLOC(rh, atomState(rh, atom)->vbroad, Nspace));
+		vtherm = 2.0 * KBOLTZMANN / (AMU * atom->weight);
 		for (k = 0; k < Nspace; k++)
 			atomState(rh, atom)->vbroad[k] = sqrt(vtherm * rh->atmos->T[k] + SQ(rh->atmos->vturb[k]));
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- atomDepthArrays.c ------- */
 
@@ -513,7 +514,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 	if (atomState(rh, atom)->atmos_generation == rh->atmos->generation) return RH_OK;
 
 	freeAtomAtmosArrays(rh, atom);
-	atomDepthArrays(rh, atom);
+	RH_TRY_GOTO(status, failed, atomDepthArrays(rh, atom));
 
 	if (atom->active) {
 		atomState(rh, atom)->n = matrix_double(rh, atom->Nlevel, Nspace);
@@ -960,7 +961,7 @@ rh_status readAtomicModels(RHState *rh)
 	Atom               *atom;
 	rh_status           result = RH_OK;
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 
 	/* --- The atomic models to be read: the list of the options, which
 		   the front end filled (readSpeciesLists, Q-72) -- ----------- */
@@ -1119,7 +1120,7 @@ rh_status readAtomicModels(RHState *rh)
 	for (n = 0; n < rh->model->Natom; n++)
 		rh->model->elements[rh->model->atoms[n].periodic_table].model = &rh->model->atoms[n];
 
-	stageTimer(rh, 2, STAGE_POLL, "Read atomic input");
+	RH_TRY_GOTO(result, failed, stageTimer(rh, 2, STAGE_POLL, "Read atomic input"));
 	return RH_OK;
 
 failed:
