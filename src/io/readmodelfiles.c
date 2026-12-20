@@ -31,7 +31,7 @@
 #include "state.h"
 #include "modelfiles.h"
 #include "options.h"
-#include "xdr.h"
+#include "xdrdecode.h"
 
 #define COMMENT_CHAR "#"
 
@@ -123,7 +123,7 @@ rh_status readWaveTable(RHState *rh, const char *filename, WaveTable *table)
 	double    *wavetable = NULL;
 	RHBuf      fp_wavetable;
 	int        openErr;
-	XDR        xdrs;
+	RHXdr      xdrs;
 
 	setFile(&table->file, filename);
 	table->N      = 0;
@@ -133,20 +133,18 @@ rh_status readWaveTable(RHState *rh, const char *filename, WaveTable *table)
 		table->file.err = openErr;
 		return RH_OK;
 	}
-	xdrmem_create(&xdrs, (char *) fp_wavetable.data, (unsigned int) fp_wavetable.size, XDR_DECODE);
+	rhXdrInit(&xdrs, fp_wavetable.data, fp_wavetable.size);
 
-	result = xdr_int(&xdrs, &Nwave);
+	result = rhXdrInt(&xdrs, &Nwave);
 	if (result && Nwave < 0) {
-		xdr_destroy(&xdrs);
 		bufClose(&fp_wavetable);
 		return Fail(rh, RH_E_DATA, routineName, "Wavelength table %s: negative number of wavelengths (%d)",
 					filename, Nwave);
 	}
 	if (result) {
 		wavetable = (double *) mallocOrAbort(Nwave * sizeof(double));
-		result    = xdr_vector(&xdrs, (char *) wavetable, Nwave, sizeof(double), (xdrproc_t) rh_xdr_double);
+		result    = rhXdrDoubles(&xdrs, wavetable, (size_t) Nwave);
 	}
-	xdr_destroy(&xdrs);
 	bufClose(&fp_wavetable);
 	if (!result) {
 		free(wavetable);

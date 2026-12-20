@@ -33,7 +33,7 @@
 #include "tables.h"
 #include "modelfiles.h"
 #include "options.h"
-#include "xdr.h"
+#include "xdrdecode.h"
 #include "atomweights.h"
 
 /* ------- begin -------------------------- readBarklemTable.c ------ */
@@ -183,7 +183,7 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 	char       why[MAX_MESSAGE_LENGTH];
 	RHBuf      fp_pf;
 	int        openErr;
-	XDR        xdrs;
+	RHXdr      xdrs;
 
 	snprintf(table->file.path, sizeof(table->file.path), "%s", filename);
 	table->file.present = FALSE;
@@ -193,7 +193,7 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 		table->file.err = openErr;
 		return RH_OK;
 	}
-	xdrmem_create(&xdrs, (char *) fp_pf.data, (unsigned int) fp_pf.size, XDR_DECODE);
+	rhXdrInit(&xdrs, fp_pf.data, fp_pf.size);
 
 	/* --- The counts size the arrays before the data are read, so a
 		   count that needs more bytes than the file has is a truncated or
@@ -210,7 +210,7 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 	table->pf     = (double ***) callocOrAbort(Nelem, sizeof(double **));
 	table->ionpot = (double **) callocOrAbort(Nelem, sizeof(double *));
 
-	result &= xdr_int(&xdrs, &table->Npf);
+	result &= rhXdrInt(&xdrs, &table->Npf);
 	if (!result) {
 		snprintf(why, sizeof(why), "the file ends before the number of temperatures");
 		goto bad;
@@ -222,22 +222,22 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 		goto bad;
 	}
 	table->Tpf = (double *) mallocOrAbort(table->Npf * sizeof(double));
-	result &= xdr_vector(&xdrs, (char *) table->Tpf, table->Npf, sizeof(double), (xdrproc_t) rh_xdr_double);
+	result &= rhXdrDoubles(&xdrs, table->Tpf, table->Npf);
 	if (!result) {
 		snprintf(why, sizeof(why), "the file ends within the %d temperatures", table->Npf);
 		goto bad;
 	}
 
 	for (n = 0; n < Nelem; n++) {
-		result &= xdr_int(&xdrs, &pti);
-		result &= xdr_int(&xdrs, &table->Nstage[n]);
+		result &= rhXdrInt(&xdrs, &pti);
+		result &= rhXdrInt(&xdrs, &table->Nstage[n]);
 		if (!result) {
 			snprintf(why, sizeof(why), "the file ends before the table of element %d of %d", n + 1, Nelem);
 			goto bad;
 		}
 		if (table->Nstage[n] < 1 ||
 			(long long) table->Nstage[n] * ((long long) table->Npf + 1) * (long long) sizeof(double) >
-				(long long) size - (long long) xdr_getpos(&xdrs)) {
+				(long long) size - (long long) rhXdrPos(&xdrs)) {
 			snprintf(why, sizeof(why),
 					 "element %d of %d has %d stages, which is below 1 or needs more data than the %ld bytes of the file hold",
 					 n + 1, Nelem, table->Nstage[n], size);
@@ -247,22 +247,18 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 		table->pf[n]     = matrix_double(rh, table->Nstage[n], table->Npf);
 		table->ionpot[n] = (double *) mallocOrAbort(table->Nstage[n] * sizeof(double));
 
-		result &= xdr_vector(&xdrs, (char *) table->pf[n][0], table->Nstage[n] * table->Npf,
-							 sizeof(double), (xdrproc_t) rh_xdr_double);
-		result &= xdr_vector(&xdrs, (char *) table->ionpot[n], table->Nstage[n], sizeof(double),
-							 (xdrproc_t) rh_xdr_double);
+		result &= rhXdrDoubles(&xdrs, table->pf[n][0], (size_t) table->Nstage[n] * (size_t) table->Npf);
+		result &= rhXdrDoubles(&xdrs, table->ionpot[n], table->Nstage[n]);
 		if (!result) {
 			snprintf(why, sizeof(why), "the file ends within the table of element %d of %d", n + 1, Nelem);
 			goto bad;
 		}
 	}
-	xdr_destroy(&xdrs);
 	bufClose(&fp_pf);
 	table->file.present = TRUE;
 	return RH_OK;
 
 bad:
-	xdr_destroy(&xdrs);
 	bufClose(&fp_pf);
 	for (n = 0; n < Nelem; n++) {
 		if (table->pf[n] != NULL) freeMatrix(rh, (void **) table->pf[n]);

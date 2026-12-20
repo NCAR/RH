@@ -19,7 +19,6 @@
 	   --------------------------                      ----------RH-- */
 
 #include <ctype.h>
-#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,7 +33,7 @@
 #include "state.h"
 #include "species.h"
 #include "options.h"
-#include "xdr.h"
+#include "xdrdecode.h"
 #include "sha256.h"
 
 #define COMMENT_CHAR "#"
@@ -1281,7 +1280,7 @@ rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size,
 {
 	const char routineName[] = "readMolecules";
 
-	XDR             xdrs;
+	RHXdr           xdrs;
 	bool_t          ok = TRUE;
 	int             n, Nmolecule = 0;
 	char           *molecID = NULL;
@@ -1289,11 +1288,11 @@ rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size,
 	NonIceMolecule *mol;
 
 	freeNonIce(ni);
-	if (size == 0 || size > UINT_MAX)
+	if (size == 0)
 		return Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s", path);
-	xdrmem_create(&xdrs, (char *) bytes, (unsigned int) size, XDR_DECODE);
+	rhXdrInit(&xdrs, bytes, size);
 
-	ok = xdr_int(&xdrs, &Nmolecule);
+	ok = rhXdrInt(&xdrs, &Nmolecule);
 	if (ok && (Nmolecule < 0 || (size_t) Nmolecule > size)) ok = FALSE; /* every molecule needs bytes */
 	if (ok) {
 		ni->Nmolecule = Nmolecule;
@@ -1303,33 +1302,32 @@ rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size,
 		mol = &ni->mol[n];
 
 		molecID = NULL;
-		ok      = xdr_counted_string(&xdrs, &molecID);
+		ok      = rhXdrCountedString(&xdrs, &molecID, NULL);
 		free(molecID);
-		ok = ok && xdr_int(&xdrs, &mol->Nv);
-		ok = ok && xdr_int(&xdrs, &mol->NJ);
-		ok = ok && xdr_double(&xdrs, &mol->Ediss);
-		ok = ok && xdr_double(&xdrs, &mol->Tmin);
-		ok = ok && xdr_double(&xdrs, &mol->Tmax);
+		ok = ok && rhXdrInt(&xdrs, &mol->Nv);
+		ok = ok && rhXdrInt(&xdrs, &mol->NJ);
+		ok = ok && rhXdrDouble(&xdrs, &mol->Ediss);
+		ok = ok && rhXdrDouble(&xdrs, &mol->Tmin);
+		ok = ok && rhXdrDouble(&xdrs, &mol->Tmax);
 		if (!ok) break;
 
 		mol->n = (double *) mallocOrAbort((Nspace > 0 ? Nspace : 1) * sizeof(double));
-		ok     = xdr_vector(&xdrs, (char *) mol->n, Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
+		ok     = rhXdrDoubles(&xdrs, mol->n, (size_t) Nspace);
 
 		if (ok && mol->Nv > 0 && mol->NJ > 0) {
 			if ((double) mol->Nv * (double) mol->NJ * 8.0 > (double) size) {
 				ok = FALSE; /* more than the file holds */
 			} else {
 				E  = matrix_double(rh, mol->Nv, mol->NJ);
-				ok = xdr_vector(&xdrs, (char *) E[0], mol->Nv * mol->NJ, sizeof(double), (xdrproc_t) rh_xdr_double);
+				ok = rhXdrDoubles(&xdrs, E[0], (size_t) mol->Nv * (size_t) mol->NJ);
 				freeMatrix(rh, (void **) E);
 			}
 		}
 	}
 	if (ok) {
 		ni->nHmin = (double *) mallocOrAbort((Nspace > 0 ? Nspace : 1) * sizeof(double));
-		ok        = xdr_vector(&xdrs, (char *) ni->nHmin, Nspace, sizeof(double), (xdrproc_t) rh_xdr_double);
+		ok        = rhXdrDoubles(&xdrs, ni->nHmin, (size_t) Nspace);
 	}
-	xdr_destroy(&xdrs);
 	if (!ok) {
 		freeNonIce(ni);
 		return Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s", path);
