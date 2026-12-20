@@ -16,6 +16,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 
 #include "rh.h"
@@ -534,6 +535,17 @@ void initMolLine(MolecularLine *mrt, enum type line_type)
 
 /* ------- begin -------------------------- freeMolLine.c ----------- */
 
+static bool_t molOwnLambda(RHState *rh, const double *lambda)
+{
+	/* --- As ownLambda (readatom.c): not a pointer into the spectrum -- */
+
+	uintptr_t p = (uintptr_t) lambda, s = (uintptr_t) rh->model->spectrum.lambda;
+
+	if (lambda == NULL) return FALSE;
+	return (rh->model->spectrum.lambda == NULL || p < s ||
+			p >= s + (uintptr_t) rh->model->spectrum.Nspect * sizeof(double));
+}
+
 void freeMolLine(RHState *rh, MolecularLine *mrt)
 {
 	/* --- Free allocated memory for active transition structure line - */
@@ -555,6 +567,14 @@ void freeMolLine(RHState *rh, MolecularLine *mrt)
 		}
 		free(mrt->wquad);
 		mrt->wquad = NULL;
+
+		/* --- The wavelengths are the line's own until SortLambda points
+			   them into the spectrum: a model build that failed before
+			   that (RH_E_NOMEM) leaves them to be freed here, as
+			   freeAtomicLine does for the atoms -- ----------------- */
+
+		if (molOwnLambda(rh, mrt->lambda)) free(mrt->lambda);
+		mrt->lambda = NULL;
 	}
 
 	freeZeeman(mrt->zm); /* whatever the atmosphere's field (Q-65) */
