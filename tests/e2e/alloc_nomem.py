@@ -71,7 +71,7 @@ EXPECT = {
 }
 
 
-# The routines converted from the aborting allocators to RH_E_NOMEM (Q-141, src/physics; Q-142, src/transfer and src/nlte): every one of them that a
+# The routines converted from the aborting allocators to RH_E_NOMEM (Q-141, src/physics; Q-142, src/transfer and src/nlte; Q-143, model, io, numerics, plane1d): every one of them that a
 # variant's count run reaches gets at least one injected failure (checked below, whatever the sampling picks), and the
 # ones no variant reached are listed at the end.
 CONVERTED = {
@@ -82,6 +82,12 @@ CONVERTED = {
     "gcheckRun", "warmCapture", "initSolutionMode", "Redistribute", "prdSubIterations", "iterateFixedPoint",
     "setupVariables", "errorEstimate", "andersonAlloc", "newtonAlloc", "statEquil", "statEquilMolecule",
     "bgScatterIterate", "bgScatterBefore", "Formal", "alloc_as",
+    # Q-143: src/model, src/io (the readers), src/numerics, src/geometry/plane1d
+    "SortLambda", "getLambda", "solverSetup", "rhRestartRates", "Accelerate", "SolveLinearEq", "pchipTableInit",
+    "parseCollisionData", "parseAtomFile", "parseMoleculeFile", "parseNonIceBytes", "readNonIceFile", "rhReadSpecies",
+    "apply", "readPartitionTable", "buildAtom", "atomAtmosArrays", "readAtomicModels", "buildMolecule",
+    "readMolecularModels", "readAbundance", "readAbundTable", "readWaveTable", "readFudgeTable", "readKuruczFile",
+    "rhReadModelFiles", "solveHydrostatic", "buildAtmos_1D", "convertScales",
 }
 
 
@@ -188,8 +194,8 @@ routines = set()
 for v in VARIANTS:
     routines |= variant_run(v)
 print(f"alloc_nomem: {len(routines)} allocation routines failed and recovered: " + ", ".join(sorted(routines)))
-print("alloc_nomem: converted routines (Q-141, Q-142) reached by these variants: " + ", ".join(sorted(CONVERTED & routines)))
-print("alloc_nomem: converted routines (Q-141, Q-142) not reached by these variants: " + (", ".join(sorted(CONVERTED - routines)) or "none"))
+print("alloc_nomem: converted routines (Q-141, Q-142, Q-143) reached by these variants: " + ", ".join(sorted(CONVERTED & routines)))
+print("alloc_nomem: converted routines (Q-141, Q-142, Q-143) not reached by these variants: " + (", ".join(sorted(CONVERTED - routines)) or "none"))
 
 # --- the program ---------------------------------------------------------------------------------------
 

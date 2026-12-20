@@ -43,7 +43,8 @@ rh_status SortLambda(RHState *rh)
 	bool_t unique;
 	int    Nred, Nspectrum, Nlambda_original, Z, i = 0, j = 0, Nwave,
 											  Nchanged;
-	double          *alpha_original, gbf_0, n_eff;
+	double          *alpha_original, *alpha_new = NULL, gbf_0, n_eff;
+	rh_status        status;
 	const double    *wavetable = NULL;
 	const WaveTable *wt        = &rh->model->files.wave;
 	PchipTable       bftable;
@@ -75,9 +76,9 @@ rh_status SortLambda(RHState *rh)
 		   full profiles (N-55) --                       -------------- */
 
 	if (rh->model->Natom > 0) {
-		double   *extra = (double *) mallocOrAbort((Nwave + 1) * sizeof(double));
-		rh_status status;
+		double *extra = NULL;
 
+		RH_TRY(RH_MALLOC(rh, extra, Nwave + 1));
 		for (kr = 0; kr < Nwave; kr++) extra[kr] = wavetable[kr];
 		if (rh->model->lambda_ref > 0.0) extra[Nwave] = rh->model->lambda_ref;
 		status = asymmetricBlends(rh, extra, Nspectrum, &Nchanged);
@@ -110,8 +111,7 @@ rh_status SortLambda(RHState *rh)
 		   enumerated --                                 -------------- */
 
 	if (rh->model->Nactiveatom > 0) {
-		rh->model->activeatoms = (Atom **) mallocOrAbort(rh->model->Nactiveatom *
-														 sizeof(Atom *));
+		RH_TRY(RH_MALLOC(rh, rh->model->activeatoms, rh->model->Nactiveatom)); /* freeModel frees it */
 		for (n = 0; n < rh->model->Natom; n++) {
 			atom = &rh->model->atoms[n];
 			if (atom->active)
@@ -137,8 +137,7 @@ rh_status SortLambda(RHState *rh)
 		  enumerated --                                  -------------- */
 
 	if (rh->model->Nactivemol > 0) {
-		rh->model->activemols = (Molecule **) mallocOrAbort(rh->model->Nactivemol *
-															sizeof(Molecule *));
+		RH_TRY(RH_MALLOC(rh, rh->model->activemols, rh->model->Nactivemol)); /* freeModel frees it */
 		for (n = 0; n < rh->model->Nmolecule; n++) {
 			molecule = &rh->model->molecules[n];
 			if (molecule->active)
@@ -164,8 +163,8 @@ rh_status SortLambda(RHState *rh)
 
 	/* --- Fill the wavelength array --                  -------------- */
 
-	nspect                     = 0;
-	rh->model->spectrum.lambda = (double *) mallocOrAbort(Nspectrum * sizeof(double));
+	nspect = 0;
+	RH_TRY(RH_MALLOC(rh, rh->model->spectrum.lambda, Nspectrum));
 
 	/* --- First the referenece wavelength if specified -- ------------ */
 
@@ -236,8 +235,7 @@ rh_status SortLambda(RHState *rh)
 	}
 	/* --- Allocate space for wavelength array and active sets -- ----- */
 
-	rh->model->spectrum.lambda = (double *) reallocOrAbort(rh->model->spectrum.lambda,
-														   rh->model->spectrum.Nspect * sizeof(double));
+	RH_TRY(RH_REALLOC(rh, rh->model->spectrum.lambda, rh->model->spectrum.Nspect));
 	RH_TRY(RH_CALLOC(rh, rh->model->spectrum.as, rh->model->spectrum.Nspect)); /* all that the function holds belongs to the model */
 
 	/* --- Go through each established wavelength and gather active
@@ -251,15 +249,16 @@ rh_status SortLambda(RHState *rh)
 			   and molecule at this wavelength seperately -- ------------ */
 
 		if (rh->model->Nactiveatom > 0) {
-			as->Nactiveatomrt =
-				(int *) mallocOrAbort(rh->model->Nactiveatom * sizeof(int));
-			as->art = (AtomicTransition **)
-				mallocOrAbort(rh->model->Nactiveatom * sizeof(AtomicTransition *));
+			/* --- freeModel frees what is in as; a failure leaves the
+				   entries not yet allocated NULL --         -------------- */
+
+			RH_TRY(RH_MALLOC(rh, as->Nactiveatomrt, rh->model->Nactiveatom));
+			RH_TRY(RH_MALLOC(rh, as->art, rh->model->Nactiveatom));
+			for (nact = 0; nact < rh->model->Nactiveatom; nact++) as->art[nact] = NULL;
 
 			for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 				as->Nactiveatomrt[nact] = 0;
-				as->art[nact]           = (AtomicTransition *)
-					mallocOrAbort(N_MAX_OVERLAP * sizeof(AtomicTransition));
+				RH_TRY(RH_MALLOC(rh, as->art[nact], N_MAX_OVERLAP));
 			}
 		} else {
 			as->Nactiveatomrt = NULL;
@@ -267,15 +266,13 @@ rh_status SortLambda(RHState *rh)
 		}
 
 		if (rh->model->Nactivemol > 0) {
-			as->Nactivemolrt = (int *)
-				mallocOrAbort(rh->model->Nactivemol * sizeof(int));
-			as->mrt = (MolTransition **)
-				mallocOrAbort(rh->model->Nactivemol * sizeof(MolTransition *));
+			RH_TRY(RH_MALLOC(rh, as->Nactivemolrt, rh->model->Nactivemol));
+			RH_TRY(RH_MALLOC(rh, as->mrt, rh->model->Nactivemol));
+			for (nact = 0; nact < rh->model->Nactivemol; nact++) as->mrt[nact] = NULL;
 
 			for (nact = 0; nact < rh->model->Nactivemol; nact++) {
 				as->Nactivemolrt[nact] = 0;
-				as->mrt[nact]          = (MolTransition *)
-					mallocOrAbort(N_MAX_OVERLAP * sizeof(MolTransition));
+				RH_TRY(RH_MALLOC(rh, as->mrt[nact], N_MAX_OVERLAP));
 			}
 		} else {
 			as->Nactivemolrt = NULL;
@@ -336,9 +333,7 @@ rh_status SortLambda(RHState *rh)
 			if (continuum->hydrogenic) {
 				free(continuum->lambda);
 				continuum->lambda = rh->model->spectrum.lambda + continuum->Nblue;
-				continuum->alpha =
-					(double *) reallocOrAbort(continuum->alpha,
-											  continuum->Nlambda * sizeof(double));
+				RH_TRY(RH_REALLOC(rh, continuum->alpha, continuum->Nlambda));
 
 				Z     = atom->stage[continuum->j];
 				n_eff = Z * sqrt(E_RYDBERG /
@@ -359,8 +354,15 @@ rh_status SortLambda(RHState *rh)
 				RH_TRY(pchipTableInit(rh, &bftable, Nlambda_original, continuum->lambda,
 									  alpha_original, PCHIP_LOGLOG));
 
-				continuum->alpha =
-					(double *) mallocOrAbort(continuum->Nlambda * sizeof(double));
+				/* --- A failure keeps alpha_original in the continuum,
+					   which its teardown frees --           -------------- */
+
+				status = RH_MALLOC(rh, alpha_new, continuum->Nlambda);
+				if (status != RH_OK) {
+					pchipTableFree(&bftable);
+					return status;
+				}
+				continuum->alpha = alpha_new;
 				pchipTableEval(&bftable, continuum->Nlambda,
 							   rh->model->spectrum.lambda + continuum->Nblue, continuum->alpha);
 				pchipTableFree(&bftable);
@@ -464,13 +466,13 @@ rh_status SortLambda(RHState *rh)
 			   wavelength. These are needed in the calculation of the cross
 			   coupling coefficients in the approximate lambda iteration -- */
 
-		as->Nlower = (int *) mallocOrAbort(rh->model->Nactiveatom * sizeof(int));
-		as->Nupper = (int *) mallocOrAbort(rh->model->Nactiveatom * sizeof(int));
+		RH_TRY(RH_MALLOC(rh, as->Nlower, rh->model->Nactiveatom));
+		RH_TRY(RH_MALLOC(rh, as->Nupper, rh->model->Nactiveatom));
 
-		as->upper_levels =
-			(int **) mallocOrAbort(rh->model->Nactiveatom * sizeof(int *));
-		as->lower_levels =
-			(int **) mallocOrAbort(rh->model->Nactiveatom * sizeof(int *));
+		RH_TRY(RH_MALLOC(rh, as->upper_levels, rh->model->Nactiveatom));
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) as->upper_levels[nact] = NULL; /* for freeModel */
+		RH_TRY(RH_MALLOC(rh, as->lower_levels, rh->model->Nactiveatom));
+		for (nact = 0; nact < rh->model->Nactiveatom; nact++) as->lower_levels[nact] = NULL;
 
 		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 			atom = rh->model->activeatoms[nact];
@@ -482,10 +484,8 @@ rh_status SortLambda(RHState *rh)
 			as->Nlower[nact] = 0;
 			as->Nupper[nact] = 0;
 			if (as->Nactiveatomrt[nact] > 0) {
-				as->lower_levels[nact] =
-					(int *) mallocOrAbort(as->Nactiveatomrt[nact] * sizeof(int));
-				as->upper_levels[nact] =
-					(int *) mallocOrAbort(as->Nactiveatomrt[nact] * sizeof(int));
+				RH_TRY(RH_MALLOC(rh, as->lower_levels[nact], as->Nactiveatomrt[nact]));
+				RH_TRY(RH_MALLOC(rh, as->upper_levels[nact], as->Nactiveatomrt[nact]));
 			} else {
 				as->lower_levels[nact] = NULL;
 				as->upper_levels[nact] = NULL;
@@ -534,25 +534,16 @@ rh_status SortLambda(RHState *rh)
 
 		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 			if (as->Nactiveatomrt[nact] > 0) {
-				as->art[nact] = (AtomicTransition *)
-					reallocOrAbort(as->art[nact],
-								   as->Nactiveatomrt[nact] * sizeof(AtomicTransition));
-
-				as->lower_levels[nact] =
-					(int *) reallocOrAbort(as->lower_levels[nact],
-										   as->Nlower[nact] * sizeof(int));
-				as->upper_levels[nact] =
-					(int *) reallocOrAbort(as->upper_levels[nact],
-										   as->Nupper[nact] * sizeof(int));
+				RH_TRY(RH_REALLOC(rh, as->art[nact], as->Nactiveatomrt[nact]));
+				RH_TRY(RH_REALLOC(rh, as->lower_levels[nact], as->Nlower[nact]));
+				RH_TRY(RH_REALLOC(rh, as->upper_levels[nact], as->Nupper[nact]));
 			}
 		}
 		/* --- Reallocate space for the molecular transition arrays -- -- */
 
 		for (nact = 0; nact < rh->model->Nactivemol; nact++) {
 			if (as->Nactivemolrt[nact] > 0) {
-				as->mrt[nact] = (MolTransition *)
-					reallocOrAbort(as->mrt[nact],
-								   as->Nactivemolrt[nact] * sizeof(MolTransition));
+				RH_TRY(RH_REALLOC(rh, as->mrt[nact], as->Nactivemolrt[nact]));
 			}
 		}
 	}

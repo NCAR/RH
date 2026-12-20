@@ -72,7 +72,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 	molecule->Nnuclei  = pm->mol.Nnuclei;
 	molecule->pt_count = pm->mol.pt_count;
 	pm->mol.pt_count   = NULL;
-	molecule->pt_index = (int *) mallocOrAbort(molecule->Nelement * sizeof(int));
+	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, molecule->pt_index, molecule->Nelement));
 
 	/* --- The constituent atoms in the table of elements -- ---------- */
 
@@ -254,7 +254,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 			dlambda_wing = mrt->qwing * rh->model->vmicro_char / CLIGHT;
 			dlambda      = 2.0 * dlambda_wing * mrt->lambda0 / (mrt->Nlambda - 1);
 
-			mrt->lambda = (double *) mallocOrAbort(mrt->Nlambda * sizeof(double));
+			RH_TRY_GOTO(result, failed, RH_MALLOC(rh, mrt->lambda, mrt->Nlambda));
 
 			lambda = mrt->lambda0 * (1.0 - dlambda_wing);
 			for (la = 0; la < mrt->Nlambda; la++) {
@@ -636,8 +636,7 @@ rh_status readMolecularModels(RHState *rh)
 					  rh->model->Nmolecule, ps->Nmolecule);
 		goto failed;
 	}
-	rh->model->molecules =
-		(Molecule *) callocOrAbort(rh->model->Nmolecule, sizeof(Molecule));
+	RH_TRY_GOTO(result, failed, RH_CALLOC(rh, rh->model->molecules, rh->model->Nmolecule));
 
 	/* --- The solver's records of the molecules (Q-66) are made by
 		   solverSetup, not here (Q-85 a4) -- ------------------------ */
@@ -718,8 +717,7 @@ rh_status readMolecularModels(RHState *rh)
 			}
 			/* the file to restart from; popsFile stays the name of the output (buildMolecule), B-131 */
 			free(molecule->popsinFile);
-			molecule->popsinFile =
-				(char *) mallocOrAbort((strlen(entry->populations_file) + 1) * sizeof(char));
+			RH_TRY_GOTO(result, failed, RH_MALLOC(rh, molecule->popsinFile, strlen(entry->populations_file) + 1));
 			strcpy(molecule->popsinFile, entry->populations_file);
 		} else if (entry->initial == LTE_POPULATIONS) {
 			molecule->initial_solution = LTE_POPULATIONS;
@@ -753,7 +751,7 @@ rh_status readMolecularModels(RHState *rh)
 	for (n = 0; n < rh->model->Nelem; n++) {
 		element            = &rh->model->elements[n];
 		element->Nmolecule = 0;
-		element->mol_index = (int *) mallocOrAbort(rh->model->Nmolecule * sizeof(int));
+		RH_TRY_GOTO(result, failed, RH_MALLOC(rh, element->mol_index, rh->model->Nmolecule));
 
 		for (m = 0; m < rh->model->Nmolecule; m++) {
 			molecule = &rh->model->molecules[m];
@@ -768,8 +766,7 @@ rh_status readMolecularModels(RHState *rh)
 			free(element->mol_index);
 			element->mol_index = NULL;
 		} else
-			element->mol_index = (int *)
-				reallocOrAbort(element->mol_index, element->Nmolecule * sizeof(int));
+			RH_TRY_GOTO(result, failed, RH_REALLOC(rh, element->mol_index, element->Nmolecule));
 	}
 	stageTimer(rh, 2, STAGE_POLL, "Read molecular input");
 	return RH_OK;

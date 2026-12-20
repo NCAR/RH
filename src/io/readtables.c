@@ -179,6 +179,7 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 	const int  Nelem         = sizeof(atomweight) / sizeof(struct AtomWeight);
 	int        n, pti;
 	bool_t     result = TRUE;
+	rh_status  status = RH_OK;
 	long       size;
 	char       why[MAX_MESSAGE_LENGTH];
 	RHBuf      fp_pf;
@@ -221,7 +222,7 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 		table->Npf = 0;
 		goto bad;
 	}
-	table->Tpf = (double *) mallocOrAbort(table->Npf * sizeof(double));
+	RH_TRY_GOTO(status, release, RH_MALLOC(rh, table->Tpf, table->Npf));
 	result &= rhXdrDoubles(&xdrs, table->Tpf, table->Npf);
 	if (!result) {
 		snprintf(why, sizeof(why), "the file ends within the %d temperatures", table->Npf);
@@ -244,8 +245,8 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 			table->Nstage[n] = 0;
 			goto bad;
 		}
-		table->pf[n]     = matrix_double(rh, table->Nstage[n], table->Npf);
-		table->ionpot[n] = (double *) mallocOrAbort(table->Nstage[n] * sizeof(double));
+		table->pf[n] = matrix_double(rh, table->Nstage[n], table->Npf);
+		RH_TRY_GOTO(status, release, RH_MALLOC(rh, table->ionpot[n], table->Nstage[n]));
 
 		result &= rhXdrDoubles(&xdrs, table->pf[n][0], (size_t) table->Nstage[n] * (size_t) table->Npf);
 		result &= rhXdrDoubles(&xdrs, table->ionpot[n], table->Nstage[n]);
@@ -259,6 +260,13 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 	return RH_OK;
 
 bad:
+	status = Fail(rh, RH_E_DATA, routineName, "Unable to read partition function data from %s: %s", filename,
+				  why[0] != '\0' ? why : "not a table");
+
+	/* --- Also after a failed allocation: the file closed, the
+		   arrays freed (status holds the error) -- ------------------ */
+
+release:
 	bufClose(&fp_pf);
 	for (n = 0; n < Nelem; n++) {
 		if (table->pf[n] != NULL) freeMatrix(rh, (void **) table->pf[n]);
@@ -273,8 +281,7 @@ bad:
 	table->Nstage = NULL;
 	table->Tpf    = NULL;
 	table->Npf = table->Nelem = 0;
-	return Fail(rh, RH_E_DATA, routineName, "Unable to read partition function data from %s: %s", filename,
-				why[0] != '\0' ? why : "not a table");
+	return status;
 }
 /* ------- end ---------------------------- readPartitionTable.c ---- */
 

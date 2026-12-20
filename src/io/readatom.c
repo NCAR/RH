@@ -143,7 +143,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 	/* --- Go through the bound-bound transitions --     -------------- */
 
 	atom->Nprd = 0;
-	atom->line = (AtomicLine *) mallocOrAbort(Nline * sizeof(AtomicLine));
+	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, atom->line, Nline));
 	for (kr = 0; kr < Nline; kr++) initAtomicLine(atom->line + kr);
 
 	for (kr = 0; kr < Nline; kr++) {
@@ -289,8 +289,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 	}
 	/* --- Go through the bound-free transitions --      -------------- */
 
-	atom->continuum =
-		(AtomicContinuum *) mallocOrAbort(Ncont * sizeof(AtomicContinuum));
+	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, atom->continuum, Ncont));
 	for (kr = 0; kr < Ncont; kr++) initAtomicContinuum(atom->continuum + kr);
 	for (kr = 0; kr < Ncont; kr++) {
 		continuum = atom->continuum + kr;
@@ -335,7 +334,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 	/* --- Go through fixed transitions --               -------------- */
 
 	if (atom->Nfixed > 0) {
-		atom->ft = (FixedTransition *) mallocOrAbort(Nfixed * sizeof(FixedTransition));
+		RH_TRY_GOTO(result, failed, RH_MALLOC(rh, atom->ft, Nfixed));
 
 		for (kf = 0; kf < Nfixed; kf++) {
 			fixed       = atom->ft + kf;
@@ -395,8 +394,8 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 			if (rh->options->input.XRD) {
 				for (kr = 0; kr < Nline; kr++) {
-					line      = &atom->line[kr];
-					line->xrd = (AtomicLine **) mallocOrAbort(Nline * sizeof(AtomicLine *));
+					line = &atom->line[kr];
+					RH_TRY_GOTO(result, failed, RH_MALLOC(rh, line->xrd, Nline));
 					if (line->PRD) {
 						for (krp = 0; krp < Nline; krp++) {
 							if (atom->line[krp].PRD &&
@@ -414,8 +413,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 								}
 							}
 						}
-						line->xrd =
-							reallocOrAbort(line->xrd, line->Nxrd * sizeof(AtomicLine *));
+						RH_TRY_GOTO(result, failed, RH_REALLOC(rh, line->xrd, line->Nxrd));
 
 						Message(rh, "Found %d subordinate PRD lines for line %d-%d of "
 									"atom %2s\n",
@@ -519,34 +517,29 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 
 	if (atom->active) {
 		atomState(rh, atom)->n = matrix_double(rh, atom->Nlevel, Nspace);
-		if ((status = allocMatrixDouble(rh, SQ(atom->Nlevel), Nspace, &atomState(rh, atom)->C)) != RH_OK) {
-			freeAtomAtmosArrays(rh, atom); /* so that a retry makes them again */
-			return status;
-		}
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, SQ(atom->Nlevel), Nspace, &atomState(rh, atom)->C));
 
 		/* --- Up- and downward radiative rates, with per-thread
 			   accumulators for the shared addtoRates() (no lock), in the
 			   records of the lines and continua (Q-66) -- -- */
 
 		if (atomState(rh, atom)->line == NULL && atom->Nline > 0)
-			atomState(rh, atom)->line =
-				(TransitionState *) callocOrAbort(atom->Nline, sizeof(TransitionState));
+			RH_TRY_GOTO(status, failed, RH_CALLOC(rh, atomState(rh, atom)->line, atom->Nline));
 		if (atomState(rh, atom)->continuum == NULL && atom->Ncont > 0)
-			atomState(rh, atom)->continuum =
-				(TransitionState *) callocOrAbort(atom->Ncont, sizeof(TransitionState));
+			RH_TRY_GOTO(status, failed, RH_CALLOC(rh, atomState(rh, atom)->continuum, atom->Ncont));
 		for (kr = 0; kr < atom->Nline; kr++) {
-			line                     = atom->line + kr;
-			lineState(rh, line)->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
-			lineState(rh, line)->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
+			line = atom->line + kr;
+			RH_TRY_GOTO(status, failed, RH_MALLOC(rh, lineState(rh, line)->Rij, Nspace));
+			RH_TRY_GOTO(status, failed, RH_MALLOC(rh, lineState(rh, line)->Rji, Nspace));
 			if (rh->run.Nthreads > 1) {
 				lineState(rh, line)->Rij_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
 				lineState(rh, line)->Rji_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
 			}
 		}
 		for (kr = 0; kr < atom->Ncont; kr++) {
-			continuum                          = atom->continuum + kr;
-			continuumState(rh, continuum)->Rij = (double *) mallocOrAbort(Nspace * sizeof(double));
-			continuumState(rh, continuum)->Rji = (double *) mallocOrAbort(Nspace * sizeof(double));
+			continuum = atom->continuum + kr;
+			RH_TRY_GOTO(status, failed, RH_MALLOC(rh, continuumState(rh, continuum)->Rij, Nspace));
+			RH_TRY_GOTO(status, failed, RH_MALLOC(rh, continuumState(rh, continuum)->Rji, Nspace));
 			if (rh->run.Nthreads > 1) {
 				continuumState(rh, continuum)->Rij_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
 				continuumState(rh, continuum)->Rji_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
@@ -558,10 +551,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 		/* --- Allocate memory for Non-LTE populations -- ------------- */
 
 		atomState(rh, atom)->n = matrix_double(rh, atom->Nlevel, Nspace);
-		if ((status = restorePopulations(rh, atom)) != RH_OK) {
-			freeAtomAtmosArrays(rh, atom); /* so that a retry makes them again */
-			return status;
-		}
+		RH_TRY_GOTO(status, failed, restorePopulations(rh, atom));
 		if (announce)
 			Message(rh, " --- Read input file: %s with NLTE populations for atom %s\n",
 					atom->popsinFile, atom->ID);
@@ -574,6 +564,10 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 	}
 	atomState(rh, atom)->atmos_generation = rh->atmos->generation;
 	return RH_OK;
+
+failed:
+	freeAtomAtmosArrays(rh, atom); /* so that a retry makes them again */
+	return status;
 }
 /* ------- end ---------------------------- atomAtmosArrays.c ------- */
 
@@ -981,7 +975,7 @@ rh_status readAtomicModels(RHState *rh)
 												 " rhReadData after the options are final, before the model is"
 												 " built (%d atoms in the list, %d read)",
 					rh->model->Natom, ps->Natom);
-	rh->model->atoms = (Atom *) callocOrAbort(rh->model->Natom > 0 ? rh->model->Natom : 1, sizeof(Atom));
+	RH_TRY_GOTO(result, failed, RH_CALLOC(rh, rh->model->atoms, rh->model->Natom > 0 ? rh->model->Natom : 1));
 
 	/* --- The solver's records of the atoms (Q-66) are not made here:
 		   they belong to a state, solverSetup makes them (Q-85 a4) -- */
@@ -1099,8 +1093,7 @@ rh_status readAtomicModels(RHState *rh)
 							  atomID);
 				goto failed;
 			}
-			atom->popsinFile =
-				(char *) mallocOrAbort((strlen(entry->populations_file) + 1) * sizeof(char));
+			RH_TRY_GOTO(result, failed, RH_MALLOC(rh, atom->popsinFile, strlen(entry->populations_file) + 1));
 			strcpy(atom->popsinFile, entry->populations_file);
 		}
 		RH_TRY_GOTO(result, failed, buildAtom(rh, atom, pa));

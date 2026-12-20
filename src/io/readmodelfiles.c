@@ -97,8 +97,14 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 		if (strlen(ID) == 1) strcat(ID, " ");
 
 		if (table->N == Nalloc) {
-			Nalloc       = (Nalloc == 0) ? 128 : 2 * Nalloc;
-			table->entry = (AbundEntry *) reallocOrAbort(table->entry, Nalloc * sizeof(AbundEntry));
+			Nalloc = (Nalloc == 0) ? 128 : 2 * Nalloc;
+			if ((status = RH_REALLOC(rh, table->entry, Nalloc)) != RH_OK) {
+				bufClose(&fp_abund);
+				free(table->entry);
+				table->entry = NULL;
+				table->N     = 0;
+				return status;
+			}
 		}
 		strcpy(table->entry[table->N].ID, ID);
 		table->entry[table->N].value = abund;
@@ -124,6 +130,7 @@ rh_status readWaveTable(RHState *rh, const char *filename, WaveTable *table)
 	RHBuf      fp_wavetable;
 	int        openErr;
 	RHXdr      xdrs;
+	rh_status  status;
 
 	setFile(&table->file, filename);
 	table->N      = 0;
@@ -142,8 +149,11 @@ rh_status readWaveTable(RHState *rh, const char *filename, WaveTable *table)
 					filename, Nwave);
 	}
 	if (result) {
-		wavetable = (double *) mallocOrAbort(Nwave * sizeof(double));
-		result    = rhXdrDoubles(&xdrs, wavetable, (size_t) Nwave);
+		if ((status = RH_MALLOC(rh, wavetable, Nwave)) != RH_OK) {
+			bufClose(&fp_wavetable);
+			return status;
+		}
+		result = rhXdrDoubles(&xdrs, wavetable, (size_t) Nwave);
 	}
 	bufClose(&fp_wavetable);
 	if (!result) {
@@ -198,8 +208,8 @@ rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table)
 					  filename, inputLine);
 		goto failed;
 	}
-	lambda_fudge = (double *) mallocOrAbort(Nfudge * sizeof(double));
-	fudge        = matrix_double(rh, 3, Nfudge);
+	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, lambda_fudge, Nfudge));
+	fudge = matrix_double(rh, 3, Nfudge);
 	for (n = 0; n < Nfudge; n++) {
 		RH_TRY_GOTO(result, failed, bufGetLine(rh, &fp_fudge, filename, COMMENT_CHAR, inputLine));
 		if (sscanf(inputLine, "%lf %lf %lf %lf", &lambda_fudge[n],
@@ -273,7 +283,7 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 	int           openErr;
 	rh_status     status;
 
-	file->path = (char *) mallocOrAbort(strlen(filename) + 1);
+	RH_TRY(RH_MALLOC(rh, file->path, strlen(filename) + 1));
 	strcpy(file->path, filename);
 	file->present = FALSE;
 	file->err     = 0;
@@ -390,7 +400,7 @@ rh_status rhReadModelFiles(RHState *rh)
 
 	if (rh->options->kurucz.named && rh->options->kurucz.count > 0) {
 		memset(inputLine, 0, sizeof(inputLine));
-		f->kurucz.file = (KuruczFile *) callocOrAbort(rh->options->kurucz.count, sizeof(KuruczFile));
+		RH_TRY(RH_CALLOC(rh, f->kurucz.file, rh->options->kurucz.count));
 		for (n = 0; n < rh->options->kurucz.count; n++) {
 			f->kurucz.Nfile = n + 1; /* what freeModelFiles frees after a failure */
 			RH_TRY(readKuruczFile(rh, rh->options->kurucz.file[n], inputLine, &f->kurucz.file[n]));

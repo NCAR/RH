@@ -109,7 +109,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 							  atomID, Nitem, MAX_LINE_SIZE / 2);
 				goto failed;
 			}
-			T = (double *) reallocOrAbort(T, Nitem * sizeof(double));
+			RH_TRY_GOTO(result, failed, RH_REALLOC(rh, T, Nitem));
 			for (n = 0, nitem = 0; n < Nitem; n++) {
 				if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
 				nitem += sscanf(pointer, "%lf", T + n);
@@ -134,7 +134,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 				goto failed;
 			}
 			Nitem = Ntemp;
-			coeff = (double *) reallocOrAbort(coeff, Nitem * sizeof(double));
+			RH_TRY_GOTO(result, failed, RH_REALLOC(rh, coeff, Nitem));
 
 			for (n = 0, nitem = 0; n < Nitem; n++) {
 				if ((pointer = strtok_r(NULL, " ", &saveptr)) == NULL) break;
@@ -309,7 +309,7 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 
 		if (Ncoll == Nalloc) {
 			Nalloc = (Nalloc == 0) ? 32 : 2 * Nalloc;
-			coll   = (ParsedCollRecord *) reallocOrAbort(coll, Nalloc * sizeof(ParsedCollRecord));
+			RH_TRY_GOTO(result, failed, RH_REALLOC(rh, coll, Nalloc));
 		}
 		cr = &coll[Ncoll++];
 		memset(cr, 0, sizeof(*cr));
@@ -329,14 +329,14 @@ rh_status parseCollisionData(RHState *rh, const char *atomID, const char *file, 
 			cdi      = NULL;
 		} else {
 			cr->Nitem = Nitem;
-			cr->coeff = (double *) mallocOrAbort(Nitem * sizeof(double));
+			RH_TRY_GOTO(result, failed, RH_MALLOC(rh, cr->coeff, Nitem));
 			memcpy(cr->coeff, coeff, Nitem * sizeof(double));
 
 			if (!strcmp(keyword, "OMEGA") || !strcmp(keyword, "CE") || !strcmp(keyword, "CI") ||
 				!strcmp(keyword, "CP") || !strcmp(keyword, "CH0") || !strcmp(keyword, "CH+") ||
 				!strcmp(keyword, "CH")) {
 				cr->table = TRUE;
-				cr->T     = (double *) mallocOrAbort(Nitem * sizeof(double));
+				RH_TRY_GOTO(result, failed, RH_MALLOC(rh, cr->T, Nitem));
 				memcpy(cr->T, T, Nitem * sizeof(double));
 			}
 		}
@@ -448,16 +448,16 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 		goto failed;
 	}
 
-	pa->E     = (double *) mallocOrAbort(Nlevel * sizeof(double));
-	pa->g     = (double *) mallocOrAbort(Nlevel * sizeof(double));
-	pa->stage = (int *) mallocOrAbort(Nlevel * sizeof(int));
-	pa->label = (char **) callocOrAbort(Nlevel > 0 ? Nlevel : 1, sizeof(char *));
+	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, pa->E, Nlevel));
+	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, pa->g, Nlevel));
+	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, pa->stage, Nlevel));
+	RH_TRY_GOTO(result, failed, RH_CALLOC(rh, pa->label, Nlevel > 0 ? Nlevel : 1));
 
 	/* --- Read in the level energies, statistical weights, labels,
 		   and ionization stage --                       -------------- */
 
 	for (i = 0; i < Nlevel; i++) {
-		pa->label[i] = (char *) callocOrAbort((ATOM_LABEL_WIDTH + 1), sizeof(char));
+		RH_TRY_GOTO(result, failed, RH_CALLOC(rh, pa->label[i], ATOM_LABEL_WIDTH + 1));
 		RH_TRY_GOTO(result, failed, bufGetLine(rh, &fp_atom, atom_file, COMMENT_CHAR, inputLine));
 		Nread = sscanf(inputLine, "%lf %lf '%20c' %d",
 					   &pa->E[i], &pa->g[i], pa->label[i], &pa->stage[i]);
@@ -471,7 +471,7 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 
 	/* --- Go through the bound-bound transitions --     -------------- */
 
-	pa->line = (ParsedLine *) callocOrAbort(Nline > 0 ? Nline : 1, sizeof(ParsedLine));
+	RH_TRY_GOTO(result, failed, RH_CALLOC(rh, pa->line, Nline > 0 ? Nline : 1));
 
 	for (kr = 0; kr < Nline; kr++) {
 		line = pa->line + kr;
@@ -519,9 +519,8 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 							  line->j, line->i, kr, atom_file, trimmedLength(inputLine), inputLine);
 				goto failed;
 			}
-			line->c_shift = (double *) mallocOrAbort(line->Ncomponent * sizeof(double));
-			line->c_fraction =
-				(double *) mallocOrAbort(line->Ncomponent * sizeof(double));
+			RH_TRY_GOTO(result, failed, RH_MALLOC(rh, line->c_shift, line->Ncomponent));
+			RH_TRY_GOTO(result, failed, RH_MALLOC(rh, line->c_fraction, line->Ncomponent));
 
 			for (n = 0; n < line->Ncomponent; n++) {
 				RH_TRY_GOTO(result, failed, bufGetLine(rh, &fp_atom, atom_file, COMMENT_CHAR, inputLine));
@@ -556,7 +555,7 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 	}
 	/* --- Go through the bound-free transitions --      -------------- */
 
-	pa->cont = (ParsedContinuum *) callocOrAbort(Ncont > 0 ? Ncont : 1, sizeof(ParsedContinuum));
+	RH_TRY_GOTO(result, failed, RH_CALLOC(rh, pa->cont, Ncont > 0 ? Ncont : 1));
 	for (kr = 0; kr < Ncont; kr++) {
 		continuum = pa->cont + kr;
 
@@ -586,10 +585,8 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 		j            = continuum->j;
 		i            = continuum->i;
 
-		continuum->lambda =
-			(double *) mallocOrAbort(continuum->Nlambda * sizeof(double));
-		continuum->alpha =
-			(double *) mallocOrAbort(continuum->Nlambda * sizeof(double));
+		RH_TRY_GOTO(result, failed, RH_MALLOC(rh, continuum->lambda, continuum->Nlambda));
+		RH_TRY_GOTO(result, failed, RH_MALLOC(rh, continuum->alpha, continuum->Nlambda));
 
 		if (strstr(continuum->nuDep, "EXPLICIT")) {
 			continuum->hydrogenic = FALSE;
@@ -643,7 +640,7 @@ rh_status parseAtomFile(RHState *rh, const char *atom_file, bool_t active, Parse
 	/* --- Go through fixed transitions --               -------------- */
 
 	if (Nfixed > 0) {
-		pa->fixed = (ParsedFixed *) mallocOrAbort(Nfixed * sizeof(ParsedFixed));
+		RH_TRY_GOTO(result, failed, RH_MALLOC(rh, pa->fixed, Nfixed));
 
 		for (kf = 0; kf < Nfixed; kf++) {
 			fixed = pa->fixed + kf;
@@ -1138,9 +1135,8 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 					  molecule->ID);
 		goto failed;
 	}
-	molecule->pt_count =
-		(int *) mallocOrAbort(molecule->Nelement * sizeof(int));
-	pm->element       = (char(*)[PARSED_ELEMENT_ID]) callocOrAbort(molecule->Nelement, PARSED_ELEMENT_ID);
+	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, molecule->pt_count, molecule->Nelement));
+	RH_TRY_GOTO(result, failed, callocOrNomem(rh, &pm->element, molecule->Nelement, PARSED_ELEMENT_ID, __func__, "pm->element"));
 	molecule->Nnuclei = 0;
 
 	token = strtok_r(inputLine, " ,", &saveptr);
@@ -1216,7 +1212,7 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	token = strtok_r(inputLine, " ", &saveptr);
 	Nread = (token != NULL) ? sscanf(token, "%d", &molecule->Npf) : 0;
 	if (molecule->Npf > 0) {
-		molecule->pf_coef = (double *) mallocOrAbort(molecule->Npf * sizeof(double));
+		RH_TRY_GOTO(result, failed, RH_MALLOC(rh, molecule->pf_coef, molecule->Npf));
 		for (n = molecule->Npf - 1; n >= 0; n--) {
 			if ((token = strtok_r(NULL, " ", &saveptr)) == NULL) break; /* checkNread fails below */
 			Nread += sscanf(token, "%lf", molecule->pf_coef + n);
@@ -1230,7 +1226,7 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 	token = strtok_r(inputLine, " ", &saveptr);
 	Nread = (token != NULL) ? sscanf(token, "%d", &molecule->Neqc) : 0;
 	if (molecule->Neqc > 0) {
-		molecule->eqc_coef = (double *) mallocOrAbort(molecule->Neqc * sizeof(double));
+		RH_TRY_GOTO(result, failed, RH_MALLOC(rh, molecule->eqc_coef, molecule->Neqc));
 		for (n = molecule->Neqc - 1; n >= 0; n--) {
 			if ((token = strtok_r(NULL, " ", &saveptr)) == NULL) break; /* checkNread fails below */
 			Nread += sscanf(token, "%lf", molecule->eqc_coef + n);
@@ -1249,8 +1245,8 @@ rh_status parseMoleculeFile(RHState *rh, const char *fileName, ParsedMolecule *p
 		if (length == EOF) break;
 		Nread = sscanf(inputLine, SCAN_TOKEN(MAX_LINE_SIZE), line_data);
 		if (pm->Nlist == Nalloc) {
-			Nalloc   = (Nalloc == 0) ? 4 : 2 * Nalloc;
-			pm->list = (ParsedMolLines *) reallocOrAbort(pm->list, Nalloc * sizeof(ParsedMolLines));
+			Nalloc = (Nalloc == 0) ? 4 : 2 * Nalloc;
+			RH_TRY_GOTO(result, failed, RH_REALLOC(rh, pm->list, Nalloc));
 		}
 		pm->Nlist++;
 		RH_TRY_GOTO(result, failed, parseMolecularLines(rh, line_data, &pm->list[pm->Nlist - 1]));
@@ -1286,6 +1282,7 @@ rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size,
 	char           *molecID = NULL;
 	double        **E;
 	NonIceMolecule *mol;
+	rh_status       status;
 
 	freeNonIce(ni);
 	if (size == 0)
@@ -1295,8 +1292,8 @@ rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size,
 	ok = rhXdrInt(&xdrs, &Nmolecule);
 	if (ok && (Nmolecule < 0 || (size_t) Nmolecule > size)) ok = FALSE; /* every molecule needs bytes */
 	if (ok) {
+		RH_TRY_GOTO(status, nomem, RH_CALLOC(rh, ni->mol, Nmolecule > 0 ? Nmolecule : 1));
 		ni->Nmolecule = Nmolecule;
-		ni->mol       = (NonIceMolecule *) callocOrAbort(Nmolecule > 0 ? Nmolecule : 1, sizeof(NonIceMolecule));
 	}
 	for (n = 0; ok && n < Nmolecule; n++) {
 		mol = &ni->mol[n];
@@ -1311,8 +1308,8 @@ rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size,
 		ok = ok && rhXdrDouble(&xdrs, &mol->Tmax);
 		if (!ok) break;
 
-		mol->n = (double *) mallocOrAbort((Nspace > 0 ? Nspace : 1) * sizeof(double));
-		ok     = rhXdrDoubles(&xdrs, mol->n, (size_t) Nspace);
+		RH_TRY_GOTO(status, nomem, RH_MALLOC(rh, mol->n, Nspace > 0 ? Nspace : 1));
+		ok = rhXdrDoubles(&xdrs, mol->n, (size_t) Nspace);
 
 		if (ok && mol->Nv > 0 && mol->NJ > 0) {
 			if ((double) mol->Nv * (double) mol->NJ * 8.0 > (double) size) {
@@ -1325,8 +1322,8 @@ rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size,
 		}
 	}
 	if (ok) {
-		ni->nHmin = (double *) mallocOrAbort((Nspace > 0 ? Nspace : 1) * sizeof(double));
-		ok        = rhXdrDoubles(&xdrs, ni->nHmin, (size_t) Nspace);
+		RH_TRY_GOTO(status, nomem, RH_MALLOC(rh, ni->nHmin, Nspace > 0 ? Nspace : 1));
+		ok = rhXdrDoubles(&xdrs, ni->nHmin, (size_t) Nspace);
 	}
 	if (!ok) {
 		freeNonIce(ni);
@@ -1335,6 +1332,10 @@ rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size,
 	ni->parsed = TRUE;
 	ni->Nspace = Nspace;
 	return RH_OK;
+
+nomem:
+	freeNonIce(ni); /* what was decoded; status holds the error */
+	return status;
 }
 /* ------- end ---------------------------- parseNonIceBytes.c ------ */
 
@@ -1398,7 +1399,12 @@ static rh_status readNonIceFile(RHState *rh, NonIceFile *nf)
 		nf->file.err = openErr;
 		return RH_OK;
 	}
-	nf->bytes = (unsigned char *) mallocOrAbort(buf.size > 0 ? buf.size : 1);
+	rh_status status = RH_MALLOC(rh, nf->bytes, buf.size > 0 ? buf.size : 1);
+
+	if (status != RH_OK) {
+		bufClose(&buf);
+		return status;
+	}
 	if (buf.size > 0) memcpy(nf->bytes, buf.data, buf.size);
 	nf->size = buf.size;
 	bufClose(&buf);
@@ -1421,15 +1427,17 @@ rh_status rhReadSpecies(RHState *rh)
 		return Fail(rh, RH_E_STATE, "rhReadSpecies", "no loader: the library opens no file, the client sets one (rh_env_set_loader)");
 	freeParsedSpecies(rh);
 
+	ps->Natom = 0;
+	if (rh->options->atoms.count > 0) RH_TRY(RH_CALLOC(rh, ps->atom, rh->options->atoms.count));
 	ps->Natom = rh->options->atoms.count;
-	if (ps->Natom > 0) ps->atom = (ParsedAtom *) callocOrAbort(ps->Natom, sizeof(ParsedAtom));
 	for (n = 0; n < ps->Natom; n++) {
 		entry = &rh->options->atoms.entry[n];
 		RH_TRY(parseAtomFile(rh, entry->file, entry->active, &ps->atom[n]));
 	}
 
+	ps->Nmolecule = 0;
+	if (rh->options->molecules.count > 0) RH_TRY(RH_CALLOC(rh, ps->molecule, rh->options->molecules.count));
 	ps->Nmolecule = rh->options->molecules.count;
-	if (ps->Nmolecule > 0) ps->molecule = (ParsedMolecule *) callocOrAbort(ps->Nmolecule, sizeof(ParsedMolecule));
 	for (n = 0; n < ps->Nmolecule; n++) {
 		entry = &rh->options->molecules.entry[n];
 		RH_TRY(parseMoleculeFile(rh, entry->file, &ps->molecule[n]));
