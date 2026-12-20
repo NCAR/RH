@@ -36,21 +36,28 @@
 
 static const char *srcdir;
 static int         failures;
-static int         optThreads   = 1;                /* run.threads of options() */
-static const char *optMode      = NULL;             /* polarization.mode of options(): NULL for the default */
-static const char *optAngle     = "averaged";       /* prd.angle_dependence */
-static const char *optMethod    = NULL;             /* solver.method: NULL for the default */
-static int         optIter      = 25;               /* solver.n_max_iter */
-static const char *optKurucz    = NULL;             /* background.kurucz.line_lists: a file of the data folder, or NULL */
-static const char *optSource    = "bezier3";        /* formal_solution.source */
-static const char *optAnderson  = NULL;             /* lines of [solver.anderson], or NULL */
-static const char *optIterLimit = "0.01";           /* solver.iter_limit */
-static const char *optSolveNe   = NULL;             /* chemistry.solve_ne, or NULL */
-static const char *optErrLimit  = NULL;             /* solver.error_limit, or NULL */
-static int         optScatter   = 2;                /* background.scattering.n_max_scatter */
-static const char *optCaInitial = "zero_radiation"; /* the start of the Ca II populations: "zero_radiation" or "lte" */
-static const char *optMolFile   = NULL;             /* the file for the CO molecule instead of Molecules/CO.molecule, or NULL */
-static int         optActiveCO  = 0;                /* CO is an active molecule (initial = "lte") */
+static int         optThreads    = 1;                /* run.threads of options() */
+static const char *optMode       = NULL;             /* polarization.mode of options(): NULL for the default */
+static const char *optAngle      = "averaged";       /* prd.angle_dependence */
+static const char *optMethod     = NULL;             /* solver.method: NULL for the default */
+static int         optIter       = 25;               /* solver.n_max_iter */
+static const char *optKurucz     = NULL;             /* background.kurucz.line_lists: a file of the data folder, or NULL */
+static const char *optSource     = "bezier3";        /* formal_solution.source */
+static const char *optAnderson   = NULL;             /* lines of [solver.anderson], or NULL */
+static const char *optIterLimit  = "0.01";           /* solver.iter_limit */
+static const char *optSolveNe    = NULL;             /* chemistry.solve_ne, or NULL */
+static const char *optErrLimit   = NULL;             /* solver.error_limit, or NULL */
+static int         optScatter    = 2;                /* background.scattering.n_max_scatter */
+static const char *optCaInitial  = "zero_radiation"; /* the start of the Ca II populations: "zero_radiation" or "lte" */
+static const char *optMolFile    = NULL;             /* the file for the CO molecule instead of Molecules/CO.molecule, or NULL */
+static int         optActiveCO   = 0;                /* CO is an active molecule (initial = "lte") */
+static const char *optNg         = NULL;             /* lines of [solver.ng], or NULL */
+static const char *optBgScatter  = NULL;             /* more lines of [background.scattering], or NULL */
+static const char *optFudge      = NULL;             /* background.opacity_fudge_file: a file of the source tree, or NULL */
+static const char *optWaveTable  = NULL;             /* wavelengths.table_file: a file of the source tree, or NULL */
+static int         optActiveH    = 0;                /* hydrogen (H_6) is an active atom (initial = "lte") */
+static const char *optPrdDamping = NULL;             /* prd.damping, or NULL */
+static int         optHydro      = 0;                /* atmosphere.hydrostatic */
 
 #define CHECK(cond, ...)                                          \
 	do {                                                          \
@@ -216,17 +223,26 @@ static void options(rh_options **opt, int prd, int nrays)
 
 	p += sprintf(p, "[run]\nthreads = %d\n[abundances]\nfile = \"%s\"\n[angles]\nn_rays = %d\n", optThreads, path("Atoms/abundance.input"), nrays);
 	p += sprintf(p, "[data]\ndir = \"%s\"\n[lines]\nvmicro_kms = 3.0\nvmacro_threshold_kms = 0.0\n[wavelengths]\nvacuum_to_air = false\n", path("Atoms"));
-	p += sprintf(p, "[background.scattering]\nn_max_scatter = %d\n[formal_solution]\nsource = \"%s\"\n", optScatter, optSource);
-	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"%s\"\n[solver]\nn_max_iter = %d\niter_limit = %s\ni_sum = -1\n", prd, optAngle, optIter, optIterLimit);
+	if (optWaveTable != NULL) p += sprintf(p, "table_file = \"%s\"\n", path(optWaveTable));
+	if (optHydro) p += sprintf(p, "[atmosphere]\nhydrostatic = true\n");
+	if (optFudge != NULL) p += sprintf(p, "[background]\nopacity_fudge_file = \"%s\"\n", path(optFudge));
+	p += sprintf(p, "[background.scattering]\nn_max_scatter = %d\n", optScatter);
+	if (optBgScatter != NULL) p += sprintf(p, "%s\n", optBgScatter);
+	p += sprintf(p, "[formal_solution]\nsource = \"%s\"\n", optSource);
+	p += sprintf(p, "[prd]\nn_max_iter = %d\nangle_dependence = \"%s\"\n", prd, optAngle);
+	if (optPrdDamping != NULL) p += sprintf(p, "damping = %s\n", optPrdDamping);
+	p += sprintf(p, "[solver]\nn_max_iter = %d\niter_limit = %s\ni_sum = -1\n", optIter, optIterLimit);
 	if (optMethod != NULL) p += sprintf(p, "method = \"%s\"\n", optMethod);
 	if (optErrLimit != NULL) p += sprintf(p, "error_limit = %s\n", optErrLimit);
 	if (optSolveNe != NULL) p += sprintf(p, "[chemistry]\nsolve_ne = \"%s\"\n", optSolveNe);
 	if (optAnderson != NULL) p += sprintf(p, "[solver.anderson]\n%s\n", optAnderson);
+	if (optNg != NULL) p += sprintf(p, "[solver.ng]\n%s\n", optNg);
 	if (optKurucz != NULL) p += sprintf(p, "[background.kurucz]\nline_lists = [\"%s\"]\n", path(optKurucz));
 	if (optMode != NULL) p += sprintf(p, "[polarization]\nmode = \"%s\"\nb_char_tesla = 0.05\n", optMode);
 	p += sprintf(p, "[species]\natoms = [\n");
 	for (i = 0; i < sizeof atoms / sizeof *atoms; i++) {
 		p += sprintf(p, "  { file = \"%s/Atoms/%s.atom\"", srcdir, atoms[i]);
+		if (optActiveH && !strcmp(atoms[i], "H_6")) p += sprintf(p, ", active = true, initial = \"lte\"");
 		if (!strcmp(atoms[i], "CaII")) p += sprintf(p, ", active = true, initial = \"%s\"", optCaInitial);
 		p += sprintf(p, " },\n");
 	}
@@ -484,6 +500,29 @@ static void testCompare(const char *outfile)
 
 static int nomemFailures;
 
+typedef struct MuBuf {
+	double *I, *Q, *U, *V;
+	size_t  count;
+} MuBuf;
+
+static void muAlloc(MuBuf *b, size_t count, int stokes)
+{
+	b->count = count;
+	b->I     = (double *) calloc(count, sizeof(double));
+	b->Q     = stokes ? (double *) calloc(count, sizeof(double)) : NULL;
+	b->U     = stokes ? (double *) calloc(count, sizeof(double)) : NULL;
+	b->V     = stokes ? (double *) calloc(count, sizeof(double)) : NULL;
+}
+
+static void muFree(MuBuf *b)
+{
+	free(b->I);
+	free(b->Q);
+	free(b->U);
+	free(b->V);
+	memset(b, 0, sizeof *b);
+}
+
 /* --- The atmosphere of the moving variant: a velocity ramp -- ---- */
 
 static rh_atmos *newAtmosMoving(const Column *c)
@@ -522,6 +561,52 @@ static void writeCoMolecule(const char *file)
 	fclose(out);
 }
 
+/* --- The atmosphere of the polarized variants: a field that is not along the line of sight -- */
+
+static rh_atmos *newAtmosField(const Column *c)
+{
+	rh_atmos_desc d;
+	rh_atmos     *a;
+	double       *B   = (double *) malloc((size_t) c->ndep * sizeof(double));
+	double       *gam = (double *) malloc((size_t) c->ndep * sizeof(double));
+	double       *chi = (double *) malloc((size_t) c->ndep * sizeof(double));
+	int           k;
+
+	for (k = 0; k < c->ndep; k++) {
+		B[k]   = 0.05;
+		gam[k] = 0.7;
+		chi[k] = 0.3;
+	}
+	describe(c, &d);
+	d.B     = B;
+	d.gamma = gam;
+	d.chi   = chi;
+	MUST_(rh_atmos_create(&d, &a, &e_));
+	free(B);
+	free(gam);
+	free(chi);
+	return a;
+}
+
+/* --- An atmosphere with radiation incident at the top (the synthmu variant: interpolated in mu to the client's) -- */
+
+static rh_atmos *newAtmosItop(const Column *c, const rh_model_info *info)
+{
+	rh_atmos_desc d;
+	rh_atmos     *a;
+	size_t        n    = (size_t) info->nspect * (size_t) info->nrays, i;
+	double       *itop = (double *) malloc(n * sizeof(double));
+
+	for (i = 0; i < n; i++) itop[i] = 1.0e-9 * (1.0 + 0.1 * (double) (i % 5));
+	describe(c, &d);
+	d.itop        = itop;
+	d.itop_nspect = info->nspect;
+	d.itop_nrays  = info->nrays;
+	MUST_(rh_atmos_create(&d, &a, &e_));
+	free(itop);
+	return a;
+}
+
 static int nomemReport(const char *stage, rh_status st, const rh_error *e)
 {
 	if (st == RH_OK) return 0;
@@ -532,22 +617,24 @@ static int nomemReport(const char *stage, rh_status st, const rh_error *e)
 
 static void testNomem(const char *outfile, const char *variant)
 {
-	Setup            s;
-	Column           c;
-	rh_atmos        *a, *a2 = NULL;
-	rh_solver       *sv   = NULL;
-	int              warm = 0, pass, moving = 0;
-	char             molfile[1100];
-	rh_solve_info    info = newInfo();
-	rh_solve_params  p    = defaults();
-	rh_synth_request rq   = {.size = sizeof rq};
-	rh_spectrum      sp   = newSpectrum();
-	rh_array         I, n, lam;
-	rh_error         e;
-	rh_status        st;
-	int              attempt;
-	FILE            *f;
-	int              hdr[4];
+	Setup               s;
+	Column              c;
+	rh_atmos           *a, *a2 = NULL;
+	rh_solver          *sv   = NULL;
+	int                 warm = 0, pass, moving = 0, polarized = 0, nmu = 0, nrays = 5, itop = 0;
+	static const double muClient[2] = {0.35, 0.8};
+	MuBuf               mub         = {0};
+	char                molfile[1100];
+	rh_solve_info       info = newInfo();
+	rh_solve_params     p    = defaults();
+	rh_synth_request    rq   = {.size = sizeof rq};
+	rh_spectrum         sp   = newSpectrum();
+	rh_array            I, n, lam;
+	rh_error            e;
+	rh_status           st;
+	int                 attempt;
+	FILE               *f;
+	int                 hdr[4];
 
 	if (variant == NULL || !strcmp(variant, "default")) {
 	} else if (!strcmp(variant, "newton"))
@@ -559,6 +646,13 @@ static void testNomem(const char *outfile, const char *variant)
 	else if (!strcmp(variant, "full")) { /* the Imu in memory; angle-dependent PRD is slow: a few iterations only */
 		optAngle = "full";
 		optIter  = 2;
+		nrays    = 3;
+	} else if (!strcmp(variant, "fullng")) { /* the same with Ng acceleration and a damped PRD iteration: Redistribute */
+		optAngle      = "full";
+		optIter       = 2;
+		nrays         = 3;
+		optMethod     = "ng";
+		optPrdDamping = "0.8";
 	} else if (!strcmp(variant, "warm"))
 		warm = 1;
 	else if (!strcmp(variant, "moving")) /* backgrrecno of a moving atmosphere */
@@ -571,13 +665,44 @@ static void testNomem(const char *outfile, const char *variant)
 		optMolFile = molfile;
 	} else if (!strcmp(variant, "errlim")) /* the error estimate of the stop test */
 		optErrLimit = "0.01";
-	else {
+	else if (!strcmp(variant, "ng")) { /* Ng acceleration of the populations, the PRD and the molecules from the first iterations */
+		optMethod     = "ng";
+		optPrdDamping = "0.8";
+		optNg         = "delay = 2\norder = 2\nperiod = 2\nmolecules = true\n[solver.ng.prd]\nng_delay = 1\nng_order = 2\nng_period = 2\niter_limit = 0.0";
+	} else if (!strcmp(variant, "synthmu")) { /* a synthesis at the client's mu, with incident radiation at the top */
+		nmu  = 2;
+		itop = 1;
+	} else if (!strcmp(variant, "stokes")) { /* a Zeeman atom in a field, the full Stokes equations, and a synthesis at the client's mu */
+		optMode   = "full_stokes";
+		polarized = 1;
+		nmu       = 2;
+		optIter   = 2;
+	} else if (!strcmp(variant, "actmol")) { /* CO active, with lines (the file of the mol variant) */
+		snprintf(molfile, sizeof molfile, "%s.co.molecule", outfile != NULL ? outfile : "nomem");
+		writeCoMolecule(molfile);
+		optMolFile  = molfile;
+		optActiveCO = 1;
+		optIter     = 3;
+	} else if (!strcmp(variant, "bgscat")) { /* the iteration of the background scattering, with the Kurucz line scattering */
+		optBgScatter = "n_max_iter = 20\niter_limit = 1e-4\nanderson_depth = 3";
+		optKurucz    = "Atoms/Kurucz/gf06302_1564.kur";
+		optSource    = "linear"; /* the iteration needs the linear solver, or albedos below linear_albedo */
+		optIter      = 3;
+	} else if (!strcmp(variant, "tables")) { /* the tables of the model: an opacity fudge, a table of wavelengths */
+		optFudge     = "Atmos/opacity_fudge.input";
+		optWaveTable = "Atoms/wave_files/CaH+K.wave";
+	} else if (!strcmp(variant, "hydro")) { /* the hydrostatic equilibrium of the column */
+		optHydro   = 1;
+		optActiveH = 1;
+		optMethod  = "ng";
+		optIter    = 4;
+	} else {
 		fprintf(stderr, "FAIL: nomem variant %s\n", variant);
 		exit(64);
 	}
 	readColumn(&c, "Atmos/FALC_82.atmos");
 	memset(&s, 0, sizeof s);
-	options(&s.opt, 3, 5);
+	options(&s.opt, 3, nrays);
 	for (attempt = 0; attempt < 2; attempt++) {
 		memset(&e, 0, sizeof e);
 		st = rh_tables_create_from_files(s.opt, fileEnv(), &s.tables, &e);
@@ -587,11 +712,23 @@ static void testNomem(const char *outfile, const char *variant)
 	if (st != RH_OK) exit(1);
 	for (attempt = 0; attempt < 2; attempt++) {
 		memset(&e, 0, sizeof e);
-		st = rh_model_create(s.opt, s.tables, fileEnv(), moving ? RH_MODEL_MOVING : 0u, &s.model, &e);
+		st = rh_model_create(s.opt, s.tables, fileEnv(), (moving ? RH_MODEL_MOVING : 0u) | (polarized ? RH_MODEL_POLARIZED : 0u), &s.model, &e);
 		if (!nomemReport("model", st, &e)) break;
 	}
 	CHECK(st == RH_OK, "model: %s", rh_status_name(st));
 	if (st != RH_OK) exit(1);
+	s.info.size = sizeof s.info;
+	MUST_(rh_model_info_get(s.model, &s.info, &e_));
+	rq.stokes_full = polarized;
+	if (nmu > 0) {
+		muAlloc(&mub, (size_t) s.info.nspect * (size_t) nmu, polarized);
+		rq.mu   = muClient;
+		rq.n_mu = nmu;
+		rq.I    = mub.I;
+		rq.Q    = mub.Q;
+		rq.U    = mub.U;
+		rq.V    = mub.V;
+	}
 	for (attempt = 0; attempt < 2; attempt++) {
 		memset(&e, 0, sizeof e);
 		st = rh_solver_create(s.model, s.env, &sv, &e);
@@ -599,7 +736,9 @@ static void testNomem(const char *outfile, const char *variant)
 	}
 	CHECK(st == RH_OK, "solver: %s", rh_status_name(st));
 	if (st != RH_OK) exit(1);
-	a = moving ? newAtmosMoving(&c) : newAtmos(&c, 1.0);
+	a = moving ? newAtmosMoving(&c) : polarized ? newAtmosField(&c)
+								  : itop        ? newAtmosItop(&c, &s.info)
+												: newAtmos(&c, 1.0);
 	if (warm) a2 = newAtmos(&c, 1.01);
 	for (attempt = 0; attempt < 2; attempt++) {
 		const char *stage = "set_atmos";
@@ -646,6 +785,20 @@ static void testNomem(const char *outfile, const char *variant)
 				fwrite(lam.data, sizeof(double), lam.shape[0], f);
 				fwrite(I.data, sizeof(double), I.shape[0] * I.shape[1], f);
 				fwrite(n.data, sizeof(double), n.shape[0] * n.shape[1], f);
+				fwrite(&sp.stokes, sizeof(int), 1, f);
+				if (sp.stokes) {
+					fwrite(sp.Q, sizeof(double), (size_t) sp.nspect * (size_t) sp.nrays, f);
+					fwrite(sp.U, sizeof(double), (size_t) sp.nspect * (size_t) sp.nrays, f);
+					fwrite(sp.V, sizeof(double), (size_t) sp.nspect * (size_t) sp.nrays, f);
+				}
+				if (nmu > 0) { /* the synthesis at the client's mu */
+					fwrite(mub.I, sizeof(double), mub.count, f);
+					if (polarized) {
+						fwrite(mub.Q, sizeof(double), mub.count, f);
+						fwrite(mub.U, sizeof(double), mub.count, f);
+						fwrite(mub.V, sizeof(double), mub.count, f);
+					}
+				}
 				fclose(f);
 			}
 		}
@@ -654,6 +807,7 @@ static void testNomem(const char *outfile, const char *variant)
 	rh_solver_destroy(sv);
 	rh_atmos_destroy(a);
 	if (a2 != NULL) rh_atmos_destroy(a2);
+	muFree(&mub);
 	teardown(&s);
 	freeColumn(&c);
 }
@@ -3276,29 +3430,6 @@ static void testCheckpointIdentity(void)
 	   clone of the model, from the state of the solver, in memory. The tests
 	   (K = 1: |I_ray - I_main| / |I_main| <= iter_limit at a mu of the model's
 	   rays, measured by the study of Q-109) -- ----------------------------- */
-
-typedef struct MuBuf {
-	double *I, *Q, *U, *V;
-	size_t  count;
-} MuBuf;
-
-static void muAlloc(MuBuf *b, size_t count, int stokes)
-{
-	b->count = count;
-	b->I     = (double *) calloc(count, sizeof(double));
-	b->Q     = stokes ? (double *) calloc(count, sizeof(double)) : NULL;
-	b->U     = stokes ? (double *) calloc(count, sizeof(double)) : NULL;
-	b->V     = stokes ? (double *) calloc(count, sizeof(double)) : NULL;
-}
-
-static void muFree(MuBuf *b)
-{
-	free(b->I);
-	free(b->Q);
-	free(b->U);
-	free(b->V);
-	memset(b, 0, sizeof *b);
-}
 
 static rh_status muCall(rh_solver *sv, int stokes, const double *mu, int n, MuBuf *b, rh_spectrum *sp, rh_error *e)
 {

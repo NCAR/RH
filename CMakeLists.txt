@@ -908,10 +908,27 @@ if(Python3_Interpreter_FOUND)
   if(RH_ALLOC_FAULTS)
     # One test per variant (e2e_alloc_nomem_<variant>), so ctest runs them side by side and
     # each stays under its timeout: the whole set took 323 s on hazel and more than 1800 s
-    # under ASan after Q-143, and it grows with each conversion (Q-144)
-    foreach(v default newton fixed approx warm moving kurucz mol errlim)
+    # under ASan after Q-143, and it grows with each conversion (Q-144). The variants with
+    # a p run the rh program (2-D, 3-D, 2-D Stokes, gcheck, non-ICE, [[output.rays]], the Stokes run with
+    # the files of the stores, a configuration with a problem); the slow ones (the angle-dependent PRD, a minute a run;
+    # the tables, 8 s a run) take only the first failure of the routines they exist for,
+    # p3d, stokes and actmol (6 s a run, many allocations) the first of each allocation site. Only default also runs the program with one
+    # failure (the part after the variants)
+    set(RH_NOMEM_VARIANTS default newton fixed approx warm moving kurucz mol errlim ng synthmu stokes actmol bgscat
+        tables hydro full fullng p2d p3d p2dstokes pgcheck pnonice prays pstokes1d pbad)
+    set(RH_NOMEM_ARGS_full --routines PRDAngleScatter,prdAngleIntegrateRange)
+    set(RH_NOMEM_ARGS_fullng --routines Redistribute,PRDAngleScatter)
+    set(RH_NOMEM_ARGS_tables --routines readFudgeTable,readWaveTable)
+    set(RH_NOMEM_ARGS_p3d --first-only)
+    set(RH_NOMEM_ARGS_stokes --first-only)
+    set(RH_NOMEM_ARGS_actmol --first-only)
+    foreach(v IN LISTS RH_NOMEM_VARIANTS)
+      set(_nomem_args ${RH_NOMEM_ARGS_${v}})
+      if(NOT v STREQUAL "default")
+        list(APPEND _nomem_args --no-program)
+      endif()
       rh_add_e2e(alloc_nomem_${v} alloc_nomem --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>
-          --variants ${v} --jobs 4)
+          --variants ${v} --jobs 4 ${_nomem_args})
       set_tests_properties(e2e_alloc_nomem_${v} PROPERTIES TIMEOUT 1800 PROCESSORS 4)
     endforeach()
   endif()
