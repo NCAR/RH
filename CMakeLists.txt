@@ -902,10 +902,14 @@ if(Python3_Interpreter_FOUND)
       --rhconvert $<TARGET_FILE:rh_convert_main>)
   rh_add_e2e(api_vs_rh api_vs_rh --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
   if(RH_ALLOC_FAULTS)
-    rh_add_e2e(alloc_nomem alloc_nomem --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
-    # One run per converted routine and variant: 323 s alone on hazel, 893 s
-    # under ASan (Q-142), and it grows with each conversion (Q-144)
-    set_tests_properties(e2e_alloc_nomem PROPERTIES TIMEOUT 1800)
+    # One test per variant (e2e_alloc_nomem_<variant>), so ctest runs them side by side and
+    # each stays under its timeout: the whole set took 323 s on hazel and more than 1800 s
+    # under ASan after Q-143, and it grows with each conversion (Q-144)
+    foreach(v default newton fixed approx warm moving kurucz mol errlim)
+      rh_add_e2e(alloc_nomem_${v} alloc_nomem --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>
+          --variants ${v} --jobs 4)
+      set_tests_properties(e2e_alloc_nomem_${v} PROPERTIES TIMEOUT 1800 PROCESSORS 4)
+    endforeach()
   endif()
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)

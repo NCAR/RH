@@ -85,8 +85,9 @@ rh_status readAbundance(RHState *rh)
 	const AbundTable     *abt = &rh->model->files.abund;
 	const AbundEntry     *entry;
 
-	rh->model->Nelem    = sizeof(atomweight) / sizeof(struct AtomWeight);
-	rh->model->elements = (Element *) mallocOrAbort(rh->model->Nelem * sizeof(Element));
+	rh->model->Nelem = 0; /* set once the elements exist */
+	RH_TRY(RH_MALLOC(rh, rh->model->elements, sizeof(atomweight) / sizeof(struct AtomWeight)));
+	rh->model->Nelem = sizeof(atomweight) / sizeof(struct AtomWeight);
 
 	/* --- (Their solver records, Q-66, are made by solverSetup, Q-85 a4) */
 
@@ -148,8 +149,9 @@ rh_status readAbundance(RHState *rh)
 			  "the partition function table has %d elements, the periodic table %d", pft->Nelem,
 			  rh->model->Nelem);
 
+	rh->model->Npf = 0; /* set once the table exists */
+	RH_TRY(RH_MALLOC(rh, rh->model->Tpf, pft->Npf));
 	rh->model->Npf = pft->Npf;
-	rh->model->Tpf = (double *) mallocOrAbort(rh->model->Npf * sizeof(double));
 	memcpy(rh->model->Tpf, pft->Tpf, rh->model->Npf * sizeof(double));
 
 	totalAbund = avgWeight = 0.0;
@@ -178,7 +180,7 @@ rh_status readAbundance(RHState *rh)
 
 		element->Nstage = pft->Nstage[n];
 		element->pf     = matrix_double(rh, element->Nstage, rh->model->Npf);
-		element->ionpot = (double *) mallocOrAbort(element->Nstage * sizeof(double));
+		RH_TRY(RH_MALLOC(rh, element->ionpot, element->Nstage));
 		memcpy(element->pf[0], pft->pf[n][0], (size_t) element->Nstage * rh->model->Npf * sizeof(double));
 		memcpy(element->ionpot, pft->ionpot[n], element->Nstage * sizeof(double));
 

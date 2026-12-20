@@ -121,8 +121,9 @@ rh_status pchipTableInit(RHState *rh, PchipTable *pt, int N, const double *x,
 	const char   routineName[] = "pchipTableInit";
 	register int k;
 
-	bool_t ascend, mixed = FALSE;
-	int    kk, a;
+	bool_t    ascend, mixed = FALSE;
+	int       kk, a;
+	rh_status status;
 
 	pt->x = pt->y = pt->d = pt->ylin = pt->dlin = NULL;
 	pt->N                                       = 0;
@@ -136,11 +137,14 @@ rh_status pchipTableInit(RHState *rh, PchipTable *pt, int N, const double *x,
 		for (k = 0; k < N; k++)
 			if (!(y[k] > 0.0)) mixed = TRUE;
 	}
-	pt->x    = (double *) mallocOrAbort(N * sizeof(double));
-	pt->y    = (double *) mallocOrAbort(N * sizeof(double));
-	pt->d    = (double *) callocOrAbort(N, sizeof(double));
-	pt->ylin = (mixed) ? (double *) mallocOrAbort(N * sizeof(double)) : NULL;
-	pt->dlin = (mixed) ? (double *) callocOrAbort(N, sizeof(double)) : NULL;
+	if ((status = RH_MALLOC(rh, pt->x, N)) != RH_OK ||
+		(status = RH_MALLOC(rh, pt->y, N)) != RH_OK ||
+		(status = RH_CALLOC(rh, pt->d, N)) != RH_OK ||
+		(mixed && ((status = RH_MALLOC(rh, pt->ylin, N)) != RH_OK ||
+				   (status = RH_CALLOC(rh, pt->dlin, N)) != RH_OK))) {
+		pchipTableFree(pt);
+		return status;
+	}
 
 	/* --- Store ascending in x, transformed. With log y and a node
 		   <= 0 (N-49), y is kept in log y at the positive nodes and as

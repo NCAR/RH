@@ -111,7 +111,10 @@ rh_status Accelerate(RHState *rh, struct Ng *Ngs, double *solution, bool_t *acce
 		stageTimer(rh, 4, STAGE_START, NULL);
 
 		RH_TRY(allocMatrixDouble(rh, Norder + 1, Ngs->N, &Delta));
-		weight = (double *) mallocOrAbort(Ngs->N * sizeof(double));
+		if ((status = RH_MALLOC(rh, weight, Ngs->N)) != RH_OK) {
+			freeMatrix(rh, (void **) Delta);
+			return status;
+		}
 
 		for (i = 0; i <= Norder; i++) {
 			ip  = (Ngs->count - 1 - i) % (Norder + 2);

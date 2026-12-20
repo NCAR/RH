@@ -1963,9 +1963,10 @@ static rh_status apply(Doc *D)
 			int n;
 
 			ray->wavelengthsInFile = TRUE;
-			ray->Nspect            = d->u.arr.size;
-			if (ray->Nspect > 0) {
-				ray->wave_index = (int *) mallocOrAbort(ray->Nspect * sizeof(int));
+			ray->Nspect            = 0;
+			if (d->u.arr.size > 0) {
+				RH_TRY(RH_MALLOC(rh, ray->wave_index, d->u.arr.size));
+				ray->Nspect = d->u.arr.size;
 				for (n = 0; n < ray->Nspect; n++) ray->wave_index[n] = intOf(&d->u.arr.elem[n]);
 			}
 		}
@@ -1992,8 +1993,8 @@ static rh_status apply(Doc *D)
 		int n;
 
 		rh->options->kurucz.named = TRUE;
+		RH_TRY(RH_CALLOC(rh, rh->options->kurucz.file, d->u.arr.size));
 		rh->options->kurucz.count = d->u.arr.size;
-		rh->options->kurucz.file  = (char **) callocOrAbort(d->u.arr.size, sizeof(char *));
 		for (n = 0; n < d->u.arr.size; n++)
 			rh->options->kurucz.file[n] = copyString(d->u.arr.elem[n].u.s);
 	}

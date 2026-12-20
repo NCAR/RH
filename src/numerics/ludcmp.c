@@ -53,16 +53,16 @@ rh_status SolveLinearEq(RHState *rh, int N, double **A, double *b, bool_t improv
 		   x + dx replaces x (Golub and Van Loan, Sect. 3.5, "iterative
 		   improvement") -- -------------------------------------- */
 
-	int      *index;
+	int      *index = NULL;
 	double    d, **A_orig = NULL, *b_orig = NULL, *residual = NULL;
 	rh_status status;
 
-	index = (int *) mallocOrAbort(N * sizeof(int));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, index, N));
 
 	if (improve) {
-		residual = (double *) mallocOrAbort(N * sizeof(double));
-		b_orig   = (double *) mallocOrAbort(N * sizeof(double));
-		A_orig   = matrix_double(rh, N, N);
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, residual, N));
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, b_orig, N));
+		RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, N, N, &A_orig));
 
 		for (int i = 0; i < N; i++) {
 			b_orig[i] = b[i];
@@ -86,11 +86,10 @@ rh_status SolveLinearEq(RHState *rh, int N, double **A, double *b, bool_t improv
 		}
 	}
 
-	if (improve) {
-		free(residual);
-		free(b_orig);
-		freeMatrix(rh, (void **) A_orig);
-	}
+cleanup:
+	free(residual);
+	free(b_orig);
+	freeMatrixClear(rh, (void ***) &A_orig);
 	free(index);
 	return status;
 }

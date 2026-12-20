@@ -97,8 +97,9 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 	/* --- Keep duplicates of some of the geometrical quantities in
 		   Atmos structure --                            -------------- */
 
+	rh->atmos->Ndim = 0; /* set once N exists */
+	RH_TRY(RH_MALLOC(rh, rh->atmos->N, 1));
 	rh->atmos->Ndim   = 1;
-	rh->atmos->N      = (int *) mallocOrAbort(rh->atmos->Ndim * sizeof(int));
 	rh->atmos->Nspace = Ndep = grid->Ndep;
 	rh->atmos->N[0]          = Ndep;
 
@@ -107,9 +108,9 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 	/* --- Allocate space for arrays that define structure, and adopt
 		   the columns of the parse -- ------------------------------ */
 
-	grid->tau_ref    = (double *) mallocOrAbort(Ndep * sizeof(double));
-	grid->cmass      = (double *) mallocOrAbort(Ndep * sizeof(double));
-	grid->height     = (double *) mallocOrAbort(Ndep * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, grid->tau_ref, Ndep));
+	RH_TRY(RH_MALLOC(rh, grid->cmass, Ndep));
+	RH_TRY(RH_MALLOC(rh, grid->height, Ndep));
 	rh->atmos->T     = d->T;
 	rh->atmos->ne    = d->ne;
 	rh->atmos->vturb = d->vturb;
@@ -174,7 +175,7 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 													"File %s",
 						rh->options->input.atmos_input);
 		}
-		rh->atmos->nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
+		RH_TRY(RH_CALLOC(rh, rh->atmos->nHtot, Ndep));
 
 		rh->atmos->H_LTE = TRUE;
 		meanweight       = rh->model->avgMolWght * AMU;
@@ -196,7 +197,7 @@ rh_status buildAtmos_1D(RHState *rh, AtmosData *ad, AtmosReader *ctx)
 								  (rh->model->totalAbund * (KBOLTZMANN * rh->atmos->T[k] + turbpress));
 		}
 	} else {
-		rh->atmos->nHtot = (double *) callocOrAbort(Ndep, sizeof(double));
+		RH_TRY(RH_CALLOC(rh, rh->atmos->nHtot, Ndep));
 		for (n = 0; n < rh->atmos->NHydr; n++) {
 			for (k = 0; k < Ndep; k++) {
 				rh->atmos->nH[n][k] /= CUBE(CM_TO_M);
@@ -226,7 +227,7 @@ rh_status convertScales(RHState *rh, Geometry *geometry)
 	cmass   = geometry->grid->cmass;
 	tau_ref = geometry->grid->tau_ref;
 
-	rho = (double *) mallocOrAbort(Ndep * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, rho, Ndep));
 	for (k = 0; k < Ndep; k++)
 		rho[k] = (AMU * rh->model->wght_per_H) * rh->atmos->nHtot[k];
 

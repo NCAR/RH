@@ -246,10 +246,14 @@ rh_status solverSetup(RHState *rh)
 		   nothing. The depth arrays are not made here (atmosArrays) -- */
 
 	if (rh->solver->species.atoms == NULL || rh->solver->species.Natom != rh->model->Natom) {
-		AtomState *old  = rh->solver->species.atoms;
-		int        Nold = rh->solver->species.Natom;
+		AtomState *old   = rh->solver->species.atoms;
+		AtomState *fresh = NULL;
+		int        Nold  = rh->solver->species.Natom;
 
-		rh->solver->species.atoms = (AtomState *) callocOrAbort(rh->model->Natom > 0 ? rh->model->Natom : 1, sizeof(AtomState));
+		/* --- The new records first: a failure leaves the old ones --- */
+
+		RH_TRY(RH_CALLOC(rh, fresh, rh->model->Natom > 0 ? rh->model->Natom : 1));
+		rh->solver->species.atoms = fresh;
 		rh->solver->species.Natom = rh->model->Natom;
 		for (n = 0; n < Nold; n++) {
 			if (n < rh->model->Natom)
@@ -260,11 +264,12 @@ rh_status solverSetup(RHState *rh)
 		free(old);
 	}
 	if (rh->solver->species.molecules == NULL || rh->solver->species.Nmolecule != rh->model->Nmolecule) {
-		MoleculeState *old  = rh->solver->species.molecules;
-		int            Nold = rh->solver->species.Nmolecule;
+		MoleculeState *old   = rh->solver->species.molecules;
+		MoleculeState *fresh = NULL;
+		int            Nold  = rh->solver->species.Nmolecule;
 
-		rh->solver->species.molecules =
-			(MoleculeState *) callocOrAbort(rh->model->Nmolecule > 0 ? rh->model->Nmolecule : 1, sizeof(MoleculeState));
+		RH_TRY(RH_CALLOC(rh, fresh, rh->model->Nmolecule > 0 ? rh->model->Nmolecule : 1));
+		rh->solver->species.molecules = fresh;
 		rh->solver->species.Nmolecule = rh->model->Nmolecule;
 		for (m = 0; m < Nold; m++) {
 			if (m < rh->model->Nmolecule)
@@ -276,19 +281,19 @@ rh_status solverSetup(RHState *rh)
 	}
 	if (rh->solver->species.elements == NULL || rh->solver->species.Nelem != rh->model->Nelem) {
 		free(rh->solver->species.elements);
-		rh->solver->species.elements = (ElementState *) callocOrAbort(rh->model->Nelem > 0 ? rh->model->Nelem : 1, sizeof(ElementState));
-		rh->solver->species.Nelem    = rh->model->Nelem;
+		rh->solver->species.elements = NULL;
+		rh->solver->species.Nelem    = 0; /* no count for records that failed to come */
+		RH_TRY(RH_CALLOC(rh, rh->solver->species.elements, rh->model->Nelem > 0 ? rh->model->Nelem : 1));
+		rh->solver->species.Nelem = rh->model->Nelem;
 	}
 	for (n = 0; n < rh->model->Natom; n++) {
 		const Atom *atom = &rh->model->atoms[n];
 		AtomState  *ast  = atomState(rh, atom);
 
-		if (ast->line == NULL)
-			ast->line = (TransitionState *) callocOrAbort(atom->Nline > 0 ? atom->Nline : 1, sizeof(TransitionState));
-		if (ast->continuum == NULL)
-			ast->continuum = (TransitionState *) callocOrAbort(atom->Ncont > 0 ? atom->Ncont : 1, sizeof(TransitionState));
+		if (ast->line == NULL) RH_TRY(RH_CALLOC(rh, ast->line, atom->Nline > 0 ? atom->Nline : 1));
+		if (ast->continuum == NULL) RH_TRY(RH_CALLOC(rh, ast->continuum, atom->Ncont > 0 ? atom->Ncont : 1));
 		if (atom->active && ast->rhth == NULL) {
-			ast->rhth  = (rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
+			RH_TRY(RH_CALLOC(rh, ast->rhth, rh->run.Nthreads));
 			ast->Nrhth = rh->run.Nthreads;
 		}
 	}
@@ -299,10 +304,9 @@ rh_status solverSetup(RHState *rh)
 		/* --- The records of its lines, in the sorted order (Q-66), and
 			   for an active molecule the per-thread slots -- -------- */
 
-		if (mst->line == NULL && molecule->Nrt > 0)
-			mst->line = (MolLineState *) callocOrAbort(molecule->Nrt, sizeof(MolLineState));
+		if (mst->line == NULL && molecule->Nrt > 0) RH_TRY(RH_CALLOC(rh, mst->line, molecule->Nrt));
 		if (molecule->active && mst->rhth == NULL) {
-			mst->rhth  = (rhthread *) callocOrAbort(rh->run.Nthreads, sizeof(rhthread));
+			RH_TRY(RH_CALLOC(rh, mst->rhth, rh->run.Nthreads));
 			mst->Nrhth = rh->run.Nthreads;
 		}
 	}

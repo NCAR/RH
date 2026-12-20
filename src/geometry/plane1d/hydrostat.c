@@ -41,7 +41,7 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	char    label[MAX_MESSAGE_LENGTH];
 	bool_t  Debeye, quiet, accelerated;
 	int     niter, Ngdelay, Ngperiod, Ngorder, Nhse;
-	double *n_k = NULL, **dfdn = NULL, C1, C2, C3, beta, Phi_H, Phi_H2, *F, *dFdne, *f = NULL,
+	double *n_k = NULL, **dfdn = NULL, C1, C2, C3, beta, Phi_H, Phi_H2, *F = NULL, *dFdne = NULL, *f = NULL,
 		   dnmax      = 0.0, nHtot_old, *np, *nH2, fH;
 	struct Ng  *Nghse = NULL;
 	rh_status   status;
@@ -52,8 +52,8 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	C2 = rh->atmos->gravity / KBOLTZMANN;
 	if (rh->atmos->Stokes) C3 = 1.0 / (2.0 * MU_0 * KBOLTZMANN);
 
-	F     = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	dFdne = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, F, rh->atmos->Nspace));
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, dFdne, rh->atmos->Nspace));
 
 	/* --- Get the electron fraction F and its numerical derivative.
 		   ne^{met} = F(T, ne) n_H^{tot} --              -------------- */
@@ -74,8 +74,8 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 			   is small but nonzero (N-53) --              -------------- */
 
 		Nhse = 5;
-		f    = (double *) mallocOrAbort(Nhse * sizeof(double));
-		n_k  = (double *) mallocOrAbort(Nhse * sizeof(double));
+		RH_TRY_GOTO(status, failed, RH_MALLOC(rh, f, Nhse));
+		RH_TRY_GOTO(status, failed, RH_MALLOC(rh, n_k, Nhse));
 		dfdn = matrix_double(rh, Nhse, Nhse);
 
 		/* --- Get the equilibrium constants for hydrogen ionization and

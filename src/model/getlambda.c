@@ -41,9 +41,10 @@ rh_status getLambda(RHState *rh, AtomicLine *line)
 	const char   routineName[] = "getLambda";
 	register int la, n;
 
-	int    Nlambda, NB = 0, Nmid;
-	double beta, a, b, y, q_to_lambda, *q, qB_char, qB_shift, dlambda,
-		g_Lande_eff, lambda0;
+	int    Nlambda, NB = 0, Nmid, Nline;
+	double beta, a, b, y, q_to_lambda, *q = NULL, qB_char, qB_shift, dlambda,
+									   g_Lande_eff, lambda0;
+	rh_status status = RH_OK;
 
 	/* --- First some sanity checks on qcore and qwing -- ------------- */
 
@@ -92,7 +93,7 @@ rh_status getLambda(RHState *rh, AtomicLine *line)
 	b = 2.0 * log(y) / (Nlambda - 1);
 	a = line->qwing / (Nlambda - 2.0 + SQ(y));
 
-	q = (double *) mallocOrAbort(Nlambda * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, q, Nlambda));
 	for (la = 0; la < Nlambda; la++)
 		q[la] = a * (la + (exp(b * la) - 1.0));
 
@@ -115,7 +116,7 @@ rh_status getLambda(RHState *rh, AtomicLine *line)
 		Locate(Nlambda, q, qB_char / 2.0, &NB);
 		qB_shift = 2 * q[NB];
 
-		q = reallocOrAbort(q, (Nlambda + 2 * NB) * sizeof(double));
+		RH_TRY_GOTO(status, cleanup, RH_REALLOC(rh, q, Nlambda + 2 * NB));
 		for (la = NB + 1; la <= 2 * NB; la++)
 			q[la] = qB_shift - a * (2 * NB - la + (exp(b * (2 * NB - la)) - 1.0));
 
@@ -129,13 +130,16 @@ rh_status getLambda(RHState *rh, AtomicLine *line)
 	q_to_lambda = line->lambda0 * (rh->model->vmicro_char / CLIGHT);
 
 	if (line->symmetric) {
+		line->Nlambda = 0; /* no count for a buffer that failed to come */
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, line->lambda, Nlambda));
 		line->Nlambda = Nlambda;
-		line->lambda  = (double *) mallocOrAbort(line->Nlambda * sizeof(double));
 		for (la = 0; la < line->Nlambda; la++)
 			line->lambda[la] = line->lambda0 + q_to_lambda * q[la];
 	} else {
-		line->Nlambda = (2 * Nlambda - 1) * line->Ncomponent;
-		line->lambda  = (double *) mallocOrAbort(line->Nlambda * sizeof(double));
+		Nline         = (2 * Nlambda - 1) * line->Ncomponent;
+		line->Nlambda = 0;
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, line->lambda, Nline));
+		line->Nlambda = Nline;
 
 		for (n = 0; n < line->Ncomponent; n++) {
 			Nmid    = n * (2 * Nlambda - 1) + Nlambda - 1;
@@ -151,8 +155,9 @@ rh_status getLambda(RHState *rh, AtomicLine *line)
 		if (line->Ncomponent > 1)
 			qsort(line->lambda, line->Nlambda, sizeof(double), qsascend);
 	}
+cleanup:
 	free(q);
-	return RH_OK;
+	return status;
 }
 /* ------- end ---------------------------- getLambda.c ------------- */
 
