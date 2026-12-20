@@ -111,6 +111,7 @@ typedef struct {
 	char  *errors; /* the problems found, one per line */
 	size_t errorsLen;
 	int    Nerrors;
+	bool_t nomem; /* the list of problems could not grow: the status is RH_E_NOMEM (recorded by RH_REALLOC) */
 } Doc;
 
 /* --- Function prototypes --                          -------------- */
@@ -135,8 +136,12 @@ static void problem(Doc *D, const toml_datum_t *at, const char *fmt, ...)
 	vsnprintf(text, sizeof(text), fmt, ap);
 	va_end(ap);
 
-	n         = strlen(where) + strlen(text) + 4;
-	D->errors = (char *) reallocOrAbort(D->errors, D->errorsLen + n);
+	n = strlen(where) + strlen(text) + 4;
+	if (RH_REALLOC(D->rh, D->errors, D->errorsLen + n) != RH_OK) {
+		D->nomem = TRUE;
+		D->Nerrors++; /* the checks that follow stop where they would have */
+		return;
+	}
 	D->errorsLen += (size_t) sprintf(D->errors + D->errorsLen, "\n  %s%s", where, text);
 	D->Nerrors++;
 }
@@ -554,19 +559,20 @@ static const char *const atomKeys[]    = {"file", "active", "initial", NULL};
    run are read from restart.state_file (Q-100): populations_file and
    radrate_file are refused -- ------------------------------------ */
 
-static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTmp **list)
+RH_NODISCARD static rh_status readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTmp **list, int *count)
 {
 	const char *what = isAtom ? "species.atoms" : "species.molecules";
 	int         n, i;
 	char        keys[MAX_LINE_SIZE];
 
-	*list = NULL;
-	if (arr == NULL) return 0;
+	*list  = NULL;
+	*count = 0;
+	if (arr == NULL) return RH_OK;
 	if (arr->type != TOML_ARRAY) {
 		problem(D, arr, "%s must be an array of tables, not %s", what, typeName(arr));
-		return 0;
+		return RH_OK;
 	}
-	*list = (SpeciesTmp *) callocOrAbort(arr->u.arr.size + 1, sizeof(SpeciesTmp));
+	RH_TRY(RH_CALLOC(D->rh, *list, arr->u.arr.size + 1));
 
 	for (n = 0; n < arr->u.arr.size; n++) {
 		const toml_datum_t *e     = &arr->u.arr.elem[n];
@@ -640,7 +646,8 @@ static int readSpecies(Doc *D, const toml_datum_t *arr, bool_t isAtom, SpeciesTm
 						  " restart.state_file",
 					what, n + 1, s->file ? s->file : "?");
 	}
-	return arr->u.arr.size;
+	*count = arr->u.arr.size;
+	return RH_OK;
 }
 /* ------- end ---------------------------- readSpecies ------------- */
 
@@ -678,7 +685,7 @@ static void rayEntryProblem(Doc *D, const toml_datum_t *at, int n, const char *k
 	problem(D, at, "output.rays[%d].%s %s", n + 1, key, text);
 }
 
-static void readOutputRays(Doc *D)
+RH_NODISCARD static rh_status readOutputRays(Doc *D)
 {
 	const toml_datum_t *arr  = D->raysAt;
 	const int           mode = D->rh->commandline.mode;
@@ -687,25 +694,25 @@ static void readOutputRays(Doc *D)
 	const char         *configured[8];
 	int                 n, i, m;
 
-	if (arr == NULL) return;
+	if (arr == NULL) return RH_OK;
 	if (arr->type != TOML_ARRAY) {
 		problem(D, arr, "%s must be an array of tables, not %s", what, typeName(arr));
-		return;
+		return RH_OK;
 	}
 	if (arr->u.arr.size == 0) {
 		problem(D, arr, "%s is an empty array: omit it for no rays", what);
-		return;
+		return RH_OK;
 	}
 	if (mode == RUN_MODE_GCHECK) {
 		problem(D, arr, "[[output.rays]] is for run.mode = \"run\" and \"ray\" (this run's mode is \"gcheck\")");
-		return;
+		return RH_OK;
 	}
 	if (rayTablePresent(D))
 		problem(D, arr, "[ray] and [[output.rays]] are both given: [ray] is the one direction of a ray run, [[output.rays]]"
 						" the directions of a run (or several of a ray run): give one of them");
 
+	RH_TRY(RH_CALLOC(D->rh, D->rays, arr->u.arr.size));
 	D->Nrays     = arr->u.arr.size;
-	D->rays      = (RayOptions *) callocOrAbort(D->Nrays, sizeof(RayOptions));
 	D->raysFirst = &arr->u.arr.elem[0];
 
 	{
@@ -836,7 +843,7 @@ static void readOutputRays(Doc *D)
 					r->wavelengthsInFile = TRUE;
 					r->Nspect            = dWaves->u.arr.size;
 					if (r->Nspect > 0) {
-						r->wave_index = (int *) mallocOrAbort(r->Nspect * sizeof(int));
+						RH_TRY(RH_MALLOC(D->rh, r->wave_index, r->Nspect));
 						for (i = 0; i < r->Nspect; i++) r->wave_index[i] = intOf(&dWaves->u.arr.elem[i]);
 					}
 				}
@@ -872,6 +879,7 @@ static void readOutputRays(Doc *D)
 		}
 		r->read = TRUE;
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- readOutputRays ---------- */
 
@@ -1717,12 +1725,14 @@ static char *copyString(const char *s)
 	return copy;
 }
 
-static void fillList(SpeciesList *list, const SpeciesTmp *tmp, int count, const char *stateFile)
+RH_NODISCARD static rh_status fillList(RHState *rh, SpeciesList *list, const SpeciesTmp *tmp, int count, const char *stateFile)
 {
 	int n;
 
+	list->count = 0;
+	list->entry = NULL;
+	RH_TRY(RH_CALLOC(rh, list->entry, count));
 	list->count = count;
-	list->entry = (SpeciesEntry *) callocOrAbort(count, sizeof(SpeciesEntry));
 	for (n = 0; n < count; n++) {
 		list->entry[n].file    = copyString(tmp[n].file);
 		list->entry[n].active  = tmp[n].active;
@@ -1735,6 +1745,7 @@ static void fillList(SpeciesList *list, const SpeciesTmp *tmp, int count, const 
 		list->entry[n].populations_file = (tmp[n].initial == OLD_POPULATIONS && stateFile != NULL) ? copyString(stateFile) : NULL;
 		list->entry[n].radrate_file     = NULL;
 	}
+	return RH_OK;
 }
 
 /* [data] (Q-74 a): the directory of the tables (the compiled-in default
@@ -1986,8 +1997,8 @@ static rh_status apply(Doc *D)
 	{
 		const char *stateFile = (get(D, "restart.state_file") != NULL) ? stringOf(D, "restart.state_file", "") : NULL;
 
-		fillList(&rh->options->atoms, D->atoms, D->Natoms, stateFile);
-		fillList(&rh->options->molecules, D->molecules, D->Nmolecules, stateFile);
+		RH_TRY(fillList(rh, &rh->options->atoms, D->atoms, D->Natoms, stateFile));
+		RH_TRY(fillList(rh, &rh->options->molecules, D->molecules, D->Nmolecules, stateFile));
 	}
 	if ((d = get(D, "background.kurucz.line_lists")) != NULL && d->u.arr.size > 0) {
 		int n;
@@ -2006,6 +2017,7 @@ static rh_status apply(Doc *D)
 
 static rh_status failWith(Doc *D, const char *what)
 {
+	if (D->nomem) return RH_E_NOMEM; /* recorded by problem() */
 	return Fail(D->rh, RH_E_INPUT, "readConfigToml", "%s: %s (%d problem%s):%s", D->file, what, D->Nerrors,
 				(D->Nerrors > 1) ? "s" : "", D->errors);
 }
@@ -2076,9 +2088,9 @@ static rh_status readDocument(RHState *rh, const char *file, toml_result_t res)
 		}
 		convert(&D, k);
 	}
-	D.Natoms     = readSpecies(&D, D.atomsAt, TRUE, &D.atoms);
-	D.Nmolecules = readSpecies(&D, D.moleculesAt, FALSE, &D.molecules);
-	readOutputRays(&D);
+	RH_TRY_GOTO(status, done, readSpecies(&D, D.atomsAt, TRUE, &D.atoms, &D.Natoms));
+	RH_TRY_GOTO(status, done, readSpecies(&D, D.moleculesAt, FALSE, &D.molecules, &D.Nmolecules));
+	RH_TRY_GOTO(status, done, readOutputRays(&D));
 	if (D.Nerrors > 0) {
 		status = failWith(&D, "invalid configuration");
 		goto done;

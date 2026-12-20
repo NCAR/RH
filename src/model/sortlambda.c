@@ -559,7 +559,11 @@ rh_status SortLambda(RHState *rh)
 	/* --- Transitions that span the blue half of a symmetric line
 		   integrate across it with the red half mirrored (N-62) -- */
 
-	mirrorQuadrature(rh);
+	{
+		int Npairs; /* (only the message of mirrorQuadrature uses it) */
+
+		RH_TRY(mirrorQuadrature(rh, &Npairs));
+	}
 
 	stageTimer(rh, 2, STAGE_POLL, "SortLambda");
 	return RH_OK;

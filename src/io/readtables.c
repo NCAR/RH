@@ -287,25 +287,30 @@ release:
 
 /* ------- begin -------------------------- Gaunt_ff_readTable.c ---- */
 
-int Gaunt_ff_readTable(const RHLoader *loader, const char *fileName, GauntFfTable *table, char *errmsg, size_t len)
+RH_NODISCARD rh_status Gaunt_ff_readTable(const RHLoader *loader, const char *fileName, GauntFfTable *table, char *errmsg, size_t len,
+										  int *outcome)
 {
 	/* --- Read the thermally averaged table of van Hoof et al. (2014)
 		   (gauntff.dat: comment lines start with '#'; the magic number
 		   20140210; the numbers of points in log gamma^2 and log u;
 		   the first log gamma^2, the first log u, the step in dex;
 		   then the Gaunt factors, one row per log u. A second block
-		   of the same size, the uncertainties, is not read.) Returns
-		   0 and the table filled, 1 if the file could not be opened
+		   of the same size, the uncertainties, is not read.) *outcome
+		   is 0 and the table filled, 1 if the file could not be opened
 		   (errno in table->file.err; the message of the old reader in
-		   errmsg), or -1 with a message in errmsg. Replaces a table
-		   read before. --                               -------------- */
+		   errmsg), or -1 with a message in errmsg (a table that is not
+		   what it says). Replaces a table read before. The return is
+		   RH_OK, or RH_E_NOMEM (not recorded: no state here, the
+		   message with the bytes is in errmsg, the caller fails with
+		   it; *outcome is -1 and the table is unchanged). --  ------ */
 
-	char   line[GFF_MAX_LINE], *p, *end;
-	int    Ng = 0, Nu = 0, n = 0, Ntot = 0, field = 0, lineNo = 0, status = -1;
-	long   magic;
-	double lg0 = 0.0, lu0 = 0.0, step = 0.0, v, *lng = NULL;
-	RHBuf  fp;
-	int    openErr;
+	char      line[GFF_MAX_LINE], *p, *end;
+	int       Ng = 0, Nu = 0, n = 0, Ntot = 0, field = 0, lineNo = 0, status = -1;
+	rh_status rc = RH_OK;
+	long      magic;
+	double    lg0 = 0.0, lu0 = 0.0, step = 0.0, v, *lng = NULL;
+	RHBuf     fp;
+	int       openErr;
 
 	snprintf(table->file.path, sizeof(table->file.path), "%s", fileName);
 	if ((openErr = bufOpen(loader, fileName, &fp)) != 0) {
@@ -313,7 +318,8 @@ int Gaunt_ff_readTable(const RHLoader *loader, const char *fileName, GauntFfTabl
 		table->file.present = FALSE;
 		snprintf(errmsg, len, "Unable to open free-free Gaunt factor table %s",
 				 fileName);
-		return 1;
+		*outcome = 1;
+		return RH_OK;
 	}
 	while (bufGets(line, sizeof(line), &fp) != NULL) {
 		lineNo++;
@@ -342,7 +348,12 @@ int Gaunt_ff_readTable(const RHLoader *loader, const char *fileName, GauntFfTabl
 				goto done;
 			}
 			Ntot = Ng * Nu;
-			lng  = (double *) mallocOrAbort(Ntot * sizeof(double));
+			lng  = (double *) mallocOrNull((size_t) Ntot * sizeof(double), "Gaunt_ff_readTable", "lng");
+			if (lng == NULL) {
+				snprintf(errmsg, len, "Gaunt_ff_readTable: out of memory for lng (%zu bytes)", (size_t) Ntot * sizeof(double));
+				rc = RH_E_NOMEM;
+				goto done;
+			}
 			field++;
 			continue;
 		case 2:
@@ -403,7 +414,8 @@ int Gaunt_ff_readTable(const RHLoader *loader, const char *fileName, GauntFfTabl
 done:
 	bufClose(&fp);
 	free(lng);
-	return status;
+	*outcome = status;
+	return rc;
 }
 /* ------- end ---------------------------- Gaunt_ff_readTable.c ---- */
 
@@ -429,7 +441,8 @@ static bool_t Hmbf_column(const char *line, const char *name,
 
 /* ------- begin -------------------------- Hminus_bf_readTable.c --- */
 
-int Hminus_bf_readTable(const RHLoader *loader, const char *fileName, HminusBfTable *table, char *errmsg, size_t len)
+RH_NODISCARD rh_status Hminus_bf_readTable(const RHLoader *loader, const char *fileName, HminusBfTable *table, char *errmsg, size_t len,
+										   int *outcome)
 {
 	/* --- Read the table of Hminus_bf from an ECSV file (the subset
 		   written by docs/opacity/hminus_bf_table.py: space-delimited,
@@ -439,12 +452,13 @@ int Hminus_bf_readTable(const RHLoader *loader, const char *fileName, HminusBfTa
 		   or -1 with a message in errmsg. Replaces a table read
 		   before. --                                    -------------- */
 
-	char    line[HMBF_MAX_LINE], first[64], second[64], extra[2];
-	bool_t  header = TRUE, has_lambda = FALSE, has_sigma = FALSE;
-	int     N = 0, Nmax = 0, lineNo = 0, status = -1;
-	double *lambda = NULL, *sigma = NULL, l, s;
-	RHBuf   fp;
-	int     openErr;
+	char      line[HMBF_MAX_LINE], first[64], second[64], extra[2];
+	bool_t    header = TRUE, has_lambda = FALSE, has_sigma = FALSE;
+	int       N = 0, Nmax = 0, lineNo = 0, status = -1;
+	rh_status rc     = RH_OK;
+	double   *lambda = NULL, *sigma = NULL, l, s;
+	RHBuf     fp;
+	int       openErr;
 
 	snprintf(table->file.path, sizeof(table->file.path), "%s", fileName);
 	if ((openErr = bufOpen(loader, fileName, &fp)) != 0) {
@@ -452,7 +466,8 @@ int Hminus_bf_readTable(const RHLoader *loader, const char *fileName, HminusBfTa
 		table->file.present = FALSE;
 		snprintf(errmsg, len, "Unable to open H-minus bound-free table %s",
 				 fileName);
-		return 1;
+		*outcome = 1;
+		return RH_OK;
 	}
 	while (bufGets(line, sizeof(line), &fp) != NULL) {
 		lineNo++;
@@ -507,9 +522,27 @@ int Hminus_bf_readTable(const RHLoader *loader, const char *fileName, HminusBfTa
 			goto done;
 		}
 		if (N == Nmax) {
-			Nmax   = (Nmax == 0) ? 64 : 2 * Nmax;
-			lambda = (double *) reallocOrAbort(lambda, Nmax * sizeof(double));
-			sigma  = (double *) reallocOrAbort(sigma, Nmax * sizeof(double));
+			int     NmaxNew = (Nmax == 0) ? 64 : 2 * Nmax;
+			double *lNew    = (double *) mallocOrNull((size_t) NmaxNew * sizeof(double), "Hminus_bf_readTable", "lambda");
+			double *sNew    = (double *) mallocOrNull((size_t) NmaxNew * sizeof(double), "Hminus_bf_readTable", "sigma");
+
+			if (lNew == NULL || sNew == NULL) {
+				free(lNew);
+				free(sNew);
+				snprintf(errmsg, len, "Hminus_bf_readTable: out of memory for lambda and sigma (%zu bytes each)",
+						 (size_t) NmaxNew * sizeof(double));
+				rc = RH_E_NOMEM;
+				goto done;
+			}
+			if (N > 0) {
+				memcpy(lNew, lambda, (size_t) N * sizeof(double));
+				memcpy(sNew, sigma, (size_t) N * sizeof(double));
+			}
+			free(lambda);
+			free(sigma);
+			lambda = lNew;
+			sigma  = sNew;
+			Nmax   = NmaxNew;
 		}
 		lambda[N] = l;
 		sigma[N]  = s;
@@ -537,15 +570,17 @@ done:
 	bufClose(&fp);
 	free(lambda);
 	free(sigma);
-	return status;
+	*outcome = status;
+	return rc;
 }
 /* ------- end ---------------------------- Hminus_bf_readTable.c --- */
 
 /* ------- begin -------------------------- rhReadData.c ----------- */
 
-static rh_status failedTable(RHState *rh, int status, const char *message)
+static rh_status failedTable(RHState *rh, rh_status status, int outcome, const char *message)
 {
-	return (status < 0) ? Fail(rh, RH_E_DATA, "rhReadData", "%s", message) : RH_OK;
+	if (status != RH_OK) return Fail(rh, status, "rhReadTables", "%s", message); /* RH_E_NOMEM, the message has the bytes */
+	return (outcome < 0) ? Fail(rh, RH_E_DATA, "rhReadData", "%s", message) : RH_OK;
 }
 
 rh_status rhReadTables(RHState *rh)
@@ -572,13 +607,19 @@ rh_status rhReadTables(RHState *rh)
 
 	RH_TRY(readPartitionTable(rh, in->pfData, &t->pf));
 	msg[0] = '\0';
-	if (in->HminusBfData[0] != '\0')
-		RH_TRY(failedTable(rh, Hminus_bf_readTable(&rh->loader, in->HminusBfData, &t->hminus_bf, msg, sizeof(msg)), msg));
-	else
+	if (in->HminusBfData[0] != '\0') {
+		int       outcome;
+		rh_status st = Hminus_bf_readTable(&rh->loader, in->HminusBfData, &t->hminus_bf, msg, sizeof(msg), &outcome);
+
+		RH_TRY(failedTable(rh, st, outcome, msg));
+	} else
 		t->hminus_bf.file.path[0] = '\0';
-	if (in->GauntFfData[0] != '\0')
-		RH_TRY(failedTable(rh, Gaunt_ff_readTable(&rh->loader, in->GauntFfData, &t->gaunt_ff, msg, sizeof(msg)), msg));
-	else
+	if (in->GauntFfData[0] != '\0') {
+		int       outcome;
+		rh_status st = Gaunt_ff_readTable(&rh->loader, in->GauntFfData, &t->gaunt_ff, msg, sizeof(msg), &outcome);
+
+		RH_TRY(failedTable(rh, st, outcome, msg));
+	} else
 		t->gaunt_ff.file.path[0] = '\0';
 	for (n = 0; n < 3; n++) RH_TRY(readBarklemTable(rh, (enum Barklemtype) n, in->BarklemData[n], &t->barklem[n]));
 

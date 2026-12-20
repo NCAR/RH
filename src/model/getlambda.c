@@ -297,7 +297,9 @@ rh_status asymmetricBlends(RHState *rh, const double *extra, int Nextra, int *Nc
 	   weights of the other transitions stay the trapezoid. Call at the
 	   end of SortLambda, when the transitions point into the merged
 	   grid and the continua have their cross sections on it. Returns
-	   the number of (T, A) pairs --                   -------------- */
+	   the number of (T, A) pairs in *Npairs (RH_E_NOMEM, recorded,
+	   if a weight array cannot be allocated: the transitions done
+	   keep theirs, the others the trapezoid, and SortLambda fails) -- */
 
 typedef double (*IntegrandRatio)(const void *T, int b, int r, double v);
 
@@ -356,20 +358,22 @@ static double molLineRatio(const void *T, int b, int r, double v)
 	return lineRatio(mrt->lambda0, mrt->lambda[r], v);
 }
 
-static int mirrorTransition(QuadTransition *T, const SymmetricLine *A, int NA)
+RH_NODISCARD static rh_status mirrorTransition(RHState *rh, QuadTransition *T, const SymmetricLine *A, int NA, int *Npairs)
 {
 	int           a, m, r, b, i0, rlast, Ngap = 0, N = T->Nlambda;
+	rh_status     status;
 	const double *L = T->lambda;
 	double       *w, *gap, x, s, s_prev, h;
 	int           idx_prev;
 
 	free(*T->wquad);
 	*T->wquad = NULL;
+	*Npairs   = 0;
 
 	/* --- The intervals [b, b + 1] that end at the center of a
 		   symmetric line inside T's range --        -------------- */
 
-	gap = (double *) callocOrAbort(N, sizeof(double));
+	RH_TRY(RH_CALLOC(rh, gap, N));
 	for (a = 0; a < NA; a++) {
 		i0 = A[a].Nblue - T->Nblue;
 		if (i0 >= 1 && i0 <= N - 1) {
@@ -379,12 +383,15 @@ static int mirrorTransition(QuadTransition *T, const SymmetricLine *A, int NA)
 	}
 	if (Ngap == 0) {
 		free(gap);
-		return 0;
+		return RH_OK;
 	}
 
 	/* --- Trapezoid over the other intervals --      -------------- */
 
-	w = (double *) callocOrAbort(N, sizeof(double));
+	if ((status = RH_CALLOC(rh, w, N)) != RH_OK) {
+		free(gap);
+		return status;
+	}
 	for (m = 0; m < N - 1; m++) {
 		if (gap[m]) continue;
 		h = L[m + 1] - L[m];
@@ -421,21 +428,24 @@ static int mirrorTransition(QuadTransition *T, const SymmetricLine *A, int NA)
 	}
 	free(gap);
 	*T->wquad = w;
-
-	return Ngap;
+	*Npairs   = Ngap;
+	return RH_OK;
 }
 
-int mirrorQuadrature(RHState *rh)
+RH_NODISCARD rh_status mirrorQuadrature(RHState *rh, int *Npairs)
 {
 	int            n, kr, NA = 0, NT = 0, Npair = 0, Nmax = 0, Ngap;
-	SymmetricLine *A;
+	SymmetricLine *A = NULL;
 	QuadTransition T;
+	rh_status      status = RH_OK;
+
+	*Npairs = 0;
 
 	for (n = 0; n < rh->model->Nactiveatom; n++) Nmax += rh->model->activeatoms[n]->Nline;
 	for (n = 0; n < rh->model->Nactivemol; n++) Nmax += rh->model->activemols[n]->Nrt;
-	if (Nmax == 0) return 0;
+	if (Nmax == 0) return RH_OK;
 
-	A = (SymmetricLine *) mallocOrAbort(Nmax * sizeof(SymmetricLine));
+	RH_TRY(RH_MALLOC(rh, A, Nmax));
 	for (n = 0; n < rh->model->Nactiveatom; n++) {
 		Atom *atom = rh->model->activeatoms[n];
 
@@ -468,18 +478,18 @@ int mirrorQuadrature(RHState *rh)
 			for (kr = 0; kr < atom->Nline; kr++) {
 				AtomicLine *line = &atom->line[kr];
 
-				T    = (QuadTransition) {line->Nblue, line->Nlambda, line->lambda,
-										 &line->wquad, atomicLineRatio, line};
-				Ngap = mirrorTransition(&T, A, NA);
+				T = (QuadTransition) {line->Nblue, line->Nlambda, line->lambda,
+									  &line->wquad, atomicLineRatio, line};
+				RH_TRY_GOTO(status, done, mirrorTransition(rh, &T, A, NA, &Ngap));
 				Npair += Ngap;
 				NT += (Ngap > 0);
 			}
 			for (kr = 0; kr < atom->Ncont; kr++) {
 				AtomicContinuum *cont = &atom->continuum[kr];
 
-				T    = (QuadTransition) {cont->Nblue, cont->Nlambda, cont->lambda,
-										 &cont->wquad, contRatio, cont};
-				Ngap = mirrorTransition(&T, A, NA);
+				T = (QuadTransition) {cont->Nblue, cont->Nlambda, cont->lambda,
+									  &cont->wquad, contRatio, cont};
+				RH_TRY_GOTO(status, done, mirrorTransition(rh, &T, A, NA, &Ngap));
 				Npair += Ngap;
 				NT += (Ngap > 0);
 			}
@@ -490,15 +500,17 @@ int mirrorQuadrature(RHState *rh)
 			for (kr = 0; kr < molecule->Nrt; kr++) {
 				MolecularLine *mrt = &molecule->mrt[kr];
 
-				T    = (QuadTransition) {mrt->Nblue, mrt->Nlambda, mrt->lambda,
-										 &mrt->wquad, molLineRatio, mrt};
-				Ngap = mirrorTransition(&T, A, NA);
+				T = (QuadTransition) {mrt->Nblue, mrt->Nlambda, mrt->lambda,
+									  &mrt->wquad, molLineRatio, mrt};
+				RH_TRY_GOTO(status, done, mirrorTransition(rh, &T, A, NA, &Ngap));
 				Npair += Ngap;
 				NT += (Ngap > 0);
 			}
 		}
 	}
+done:
 	free(A);
+	if (status != RH_OK) return status;
 
 	if (Npair > 0) {
 		Message(rh, " -- %d transitions span the blue half of symmetric lines"
@@ -506,7 +518,8 @@ int mirrorQuadrature(RHState *rh)
 					" (N-62)\n",
 				NT, Npair);
 	}
-	return Npair;
+	*Npairs = Npair;
+	return RH_OK;
 }
 /* ------- end ---------------------------- mirrorQuadrature.c ------ */
 

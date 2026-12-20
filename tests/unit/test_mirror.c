@@ -155,7 +155,7 @@ int main(void)
 	rh->model->Nmolecule   = 0;
 	rh->model->Nactivemol  = 0;
 
-	Npair = mirrorQuadrature(rh);
+	CHECK(mirrorQuadrature(rh, &Npair) == RH_OK, "%s", "mirrorQuadrature failed");
 	CHECK(Npair == 4, "%d (transition, line) pairs, want 4", Npair);
 	CHECK(lines[0].wquad == NULL, "the symmetric line itself has new weights");
 	CHECK(lines[1].wquad != NULL, "the line spanning A keeps the trapezoid");
@@ -214,9 +214,10 @@ int main(void)
 
 	{
 		double w0[NG];
+		int    Npair2 = -1;
 
 		memcpy(w0, conts[0].wquad, NG * sizeof(double));
-		CHECK(mirrorQuadrature(rh) == Npair, "second call: different number of pairs");
+		CHECK(mirrorQuadrature(rh, &Npair2) == RH_OK && Npair2 == Npair, "second call: different number of pairs");
 		CHECK(memcmp(w0, conts[0].wquad, NG * sizeof(double)) == 0,
 			  "second call: different weights");
 	}

@@ -310,10 +310,11 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 
 rh_status printConfig(RHState *rh, FILE *out)
 {
-	RHState *dflt                   = rhStateCreate(rh->model->topology, NULL, NULL);
-	char     current[MAX_LINE_SIZE] = "";
-	int      k, method = tomlMethodMask(rh);
-	unsigned geom = tomlGeomMask(rh);
+	RHState  *dflt                   = rhStateCreate(rh->model->topology, NULL, NULL);
+	char      current[MAX_LINE_SIZE] = "";
+	int       k, method = tomlMethodMask(rh);
+	unsigned  geom = tomlGeomMask(rh);
+	rh_status status;
 
 	/* --- The defaults of this geometry, to tell them from derived
 		   values -- ------------------------------------------------- */
@@ -383,12 +384,13 @@ rh_status printConfig(RHState *rh, FILE *out)
 	}
 	tomlPrintRays(out, &rh->options->outputRays, rh->model->topology);
 	fprintf(out, "\n[species]\n");
-	legacyRadrateFiles(rh); /* a keyword file's restart reads radrate.<ID>.out of every active atom */
-	tomlPrintSpecies(out, "atoms", &rh->options->atoms, NULL);
-	tomlPrintSpecies(out, "molecules", &rh->options->molecules, NULL);
-
+	status = legacyRadrateFiles(rh); /* a keyword file's restart reads radrate.<ID>.out of every active atom */
+	if (status == RH_OK) {
+		tomlPrintSpecies(out, "atoms", &rh->options->atoms, NULL);
+		tomlPrintSpecies(out, "molecules", &rh->options->molecules, NULL);
+	}
 	rhStateDestroy(dflt);
 	fflush(out);
-	return RH_OK;
+	return status;
 }
 /* ------- end ---------------------------- printConfig.c ----------- */

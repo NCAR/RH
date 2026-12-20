@@ -345,7 +345,7 @@ void                   getfjk(RHState *rh, Element *element, double ne, int k, d
 RH_NODISCARD rh_status getLambda(RHState *rh, AtomicLine *line);
 RH_NODISCARD rh_status asymmetricBlends(RHState *rh, const double *extra, int Nextra,
 										int *Nchanged);
-int                    mirrorQuadrature(RHState *rh);
+RH_NODISCARD rh_status mirrorQuadrature(RHState *rh, int *Npairs);
 void                   getLambdaCont(AtomicContinuum *continuum, double lambdamin);
 double                 getwlambda_line(AtomicLine *line, int la);
 double                 getwlambda_cont(AtomicContinuum *continuum, int la);
