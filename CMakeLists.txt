@@ -916,7 +916,7 @@ if(Python3_Interpreter_FOUND)
     # failure (the part after the variants)
     set(RH_NOMEM_VARIANTS default newton fixed approx warm moving kurucz mol errlim ng synthmu stokes actmol bgscat
         tables hydro full fullng p2d p3d p2dstokes pgcheck pnonice prays pstokes1d pbad)
-    set(RH_NOMEM_ARGS_full --routines PRDAngleScatter,prdAngleIntegrateRange)
+    set(RH_NOMEM_ARGS_full --routines PRDAngleScatter,prdAngleIntegrateRange,prdAngleBlockSizes)
     set(RH_NOMEM_ARGS_fullng --routines Redistribute,PRDAngleScatter)
     set(RH_NOMEM_ARGS_tables --routines readFudgeTable,readWaveTable)
     set(RH_NOMEM_ARGS_p3d --first-only)

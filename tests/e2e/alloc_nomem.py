@@ -93,6 +93,7 @@ EXPECT = {
     "pnonice": ("parseNonIceBytes",),
     "prays": ("rhRestartRates",),
     "pstokes1d": ("backgroundLayout",),
+    "pbad": ("problem",),
 }
 
 
