@@ -154,4 +154,5 @@ const GeometryOps geometryOps3D = {
 	.bg_add_operator    = NULL,
 	.rii                = RII_3D,
 	.vproject           = vproject_3D,
+	.vproject_dir       = vprojectDir_3D,
 	.hydrostatic        = hydrostatic_3D};

@@ -359,6 +359,24 @@ static inline enum StokesMode stokesMode(const RHState *rh)
 	return (rh->solver->radiation.stokesFull) ? FULL_STOKES : rh->solver->StokesMode;
 }
 
+/* --- The incoming directions of the angle-dependent PRD integral (N-78):
+	   the solver's prd_in where it has one, else the model's rays, which
+	   are borrowed (valid while the model's rays are not replaced) -- - */
+
+static inline PRDQuadrature prdIncoming(const RHState *rh)
+{
+	PRDQuadrature q;
+
+	if (rh->solver->radiation.prd_in.N > 0) return rh->solver->radiation.prd_in;
+	q.N     = rh->model->rays.Nrays;
+	q.mux   = rh->model->rays.mux;
+	q.muy   = rh->model->rays.muy;
+	q.muz   = rh->model->rays.muz;
+	q.wmu   = rh->model->rays.wmu;
+	q.owned = FALSE;
+	return q;
+}
+
 /* --- The making of a state (Q-85): rhStateCreate allocates the state
 	   and its parts and gives every field its initial value: the
 	   topology of the program, the addresses of its grid and geometry

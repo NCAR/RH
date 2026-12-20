@@ -78,16 +78,20 @@ typedef struct GeometryOps {
 							const double *chi, double *A);
 
 	/* --- What the physics asks of the geometry: the redistribution
-		   function of a line between the rays mu1 and mu2 (RII; called
-		   once with v 0 to initialize), the projection of the velocity
-		   of depth point k on ray mu (vproject), and the hydrostatic
+		   function of a line between the directions n1 (emitted) and n2
+		   (absorbed) (RII; called once with v 0 to initialize; same: the
+		   pair is the same direction, which 2-D and 3-D leave out as the
+		   singular theta = 0 term, 1-D ignores it), the projection of the
+		   velocity of depth point k on ray mu (vproject) or on a direction
+		   (vproject_dir), and the hydrostatic
 		   equilibrium iteration of a model atmosphere (all three
 		   geometries have one; those of 2-D and 3-D only reject the
 		   request) -- ------------------------------------------- */
 
-	double (*rii)(RHState *rh, double v_emit, double v_abs, double adamp, int mu1,
-				  int mu2);
+	double (*rii)(RHState *rh, double v_emit, double v_abs, double adamp, const RayDir *n1,
+				  const RayDir *n2, bool_t same);
 	double (*vproject)(RHState *rh, int k, int mu);
+	double (*vproject_dir)(RHState *rh, int k, const RayDir *n);
 	rh_status (*hydrostatic)(RHState *rh, int NmaxIter, double iterLimit);
 } GeometryOps;
 

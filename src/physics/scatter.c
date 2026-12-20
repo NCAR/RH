@@ -495,12 +495,15 @@ cleanup:
 	   locations is threaded. --                        -------------- */
 
 typedef struct {
-	Atom       *atom;
-	AtomicLine *PRDline;
-	bool_t      initialize;
-	int         Ndir;
-	double     *g, *denom, *adamp, *sv, **v_los, *Iall;
-	long       *blocksize;
+	Atom         *atom;
+	AtomicLine   *PRDline;
+	bool_t        initialize;
+	int           Ndir;
+	double       *g, *denom, *adamp, *sv, **v_los, **v_in, *Iall;
+	RayDir       *dir_out, *dir_in; /* cosines of the outgoing (rays) and incoming (prd_in) directions */
+	PRDQuadrature in;               /* the incoming directions (N-78); Ndir = 2 in.N */
+	bool_t        borrowed;         /* in is the model's rays: v_in is v_los, a pair is the same by index */
+	long         *blocksize;
 } PRDAngleJob;
 
 /* --- Emission wavelength in Doppler units for (la, mu, to_obs), and
@@ -524,7 +527,7 @@ static void prdAngleAbsGrid(RHState *rh, PRDAngleJob *job, int k, int d, double 
 	for (lap = 0; lap < line->Nlambda; lap++) {
 		v_abs[lap] = (line->lambda[lap] - line->lambda0) * CLIGHT /
 					 (line->lambda0 * atomState(rh, job->atom)->vbroad[k]);
-		v_abs[lap] += (to_obs_p) ? job->v_los[mup][k] : -job->v_los[mup][k];
+		v_abs[lap] += (to_obs_p) ? job->v_in[mup][k] : -job->v_in[mup][k];
 	}
 }
 
@@ -569,6 +572,7 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 	long   pos, start;
 	double v_emit, v0, vN, *vp = NULL, *v_abs = NULL, *rii = NULL, *W = NULL, norm, wmup, s, wsum,
 						   *I_d, phi;
+	bool_t        same;
 	prdw_t       *wbuf;
 	RHBlockStore *st     = lineState(rh, job->PRDline)->prd_store;
 	RHBlockRange *range  = NULL;
@@ -619,9 +623,11 @@ static rh_status prdAngleIntegrateRange(RHState *rh, int kbeg, int kend, int nt,
 						for (m = 0; m < Nrow; m++) W[m] = 0.0;
 						for (d = 0, start = 0; d < job->Ndir; start += len[d], d++) {
 							mup  = d / 2;
-							wmup = 0.5 * rh->model->rays.wmu[mup];
+							wmup = 0.5 * job->in.wmu[mup];
+							same = (mu == mup); /* in a run: the singular theta = 0 pair */
 							for (lap = 0; lap < Np; lap++) {
-								rii[lap] = rh->ops->rii(rh, v_emit, vp[lap], job->adamp[k], mu, mup) *
+								rii[lap] = rh->ops->rii(rh, v_emit, vp[lap], job->adamp[k], &job->dir_out[mu],
+														&job->dir_in[mup], same) *
 										   (job->sv[k] / phi) * prdQuadWeight(lap, Np) * wmup;
 								norm += rii[lap];
 							}
@@ -695,19 +701,25 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 
 	job.atom = atom;
 	RH_TRY(prdEnsureStore(rh, PRDline, routineName, 1, &job.initialize));
-	job.PRDline = PRDline;
-	job.Ndir    = 2 * rh->model->rays.Nrays;
-	job.Iall    = NULL;
-	job.g       = NULL;
-	job.denom   = NULL;
-	job.adamp   = NULL;
-	job.sv      = NULL;
-	job.v_los   = NULL;
+	job.PRDline  = PRDline;
+	job.in       = prdIncoming(rh);
+	job.borrowed = (job.in.mux == rh->model->rays.mux);
+	job.Ndir     = 2 * job.in.N;
+	job.Iall     = NULL;
+	job.g        = NULL;
+	job.denom    = NULL;
+	job.adamp    = NULL;
+	job.sv       = NULL;
+	job.v_los    = NULL;
+	job.v_in     = NULL;
+	job.dir_out  = NULL;
+	job.dir_in   = NULL;
 	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.g, rh->atmos->Nspace));
 	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.denom, rh->atmos->Nspace));
 	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.adamp, rh->atmos->Nspace));
 	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.sv, rh->atmos->Nspace));
 	job.v_los = matrix_double(rh, rh->model->rays.Nrays, rh->atmos->Nspace);
+	job.v_in  = (job.borrowed) ? job.v_los : matrix_double(rh, job.in.N, rh->atmos->Nspace);
 	if (job.initialize) {
 		free(lineState(rh, PRDline)->prd_block);
 		RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, lineState(rh, PRDline)->prd_block, rh->atmos->Nspace));
@@ -729,9 +741,22 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 
 	/* --- Line-of-sight velocity in Doppler units --    -------------- */
 
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.dir_out, (size_t) rh->model->rays.Nrays));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.dir_in, (size_t) job.in.N));
 	for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
+		job.dir_out[mu].mux = rh->model->rays.mux[mu];
+		job.dir_out[mu].muy = rh->model->rays.muy[mu];
+		job.dir_out[mu].muz = rh->model->rays.muz[mu];
 		for (k = 0; k < rh->atmos->Nspace; k++)
-			job.v_los[mu][k] = rh->ops->vproject(rh, k, mu) / atomState(rh, atom)->vbroad[k];
+			job.v_los[mu][k] = rh->ops->vproject_dir(rh, k, &job.dir_out[mu]) / atomState(rh, atom)->vbroad[k];
+	}
+	for (mu = 0; mu < job.in.N; mu++) {
+		job.dir_in[mu].mux = job.in.mux[mu];
+		job.dir_in[mu].muy = job.in.muy[mu];
+		job.dir_in[mu].muz = job.in.muz[mu];
+		if (!job.borrowed)
+			for (k = 0; k < rh->atmos->Nspace; k++)
+				job.v_in[mu][k] = rh->ops->vproject_dir(rh, k, &job.dir_in[mu]) / atomState(rh, atom)->vbroad[k];
 	}
 
 	/* --- Specific intensity of every absorption direction d = 2 mup
@@ -761,7 +786,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	/* --- RII is called from several threads; a geometry that does not
 		   implement it stops here, in this thread --     -------------- */
 
-	if (job.initialize) (void) rh->ops->rii(rh, 0.0, 0.0, job.adamp[0], 0, 0);
+	if (job.initialize) (void) rh->ops->rii(rh, 0.0, 0.0, job.adamp[0], &job.dir_out[0], &job.dir_out[0], TRUE);
 
 	if (job.initialize)
 		RH_TRY_GOTO(result, cleanup,
@@ -782,7 +807,10 @@ cleanup:
 	free(job.denom);
 	free(job.adamp);
 	free(job.sv);
+	if (!job.borrowed && job.v_in != NULL) freeMatrix(rh, (void **) job.v_in);
 	freeMatrixClear(rh, (void ***) &job.v_los);
+	free(job.dir_out);
+	free(job.dir_in);
 	free(Yj);
 	return result;
 }

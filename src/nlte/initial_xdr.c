@@ -225,13 +225,15 @@ bool_t imuRestartFills(RHState *rh)
 
 long imuRowCount(RHState *rh)
 {
-	/* --- The rows of the Imu store: 2 Nrays per PRD wavelength --- */
+	/* --- The rows of the Imu store: 2 N per PRD wavelength, N the
+		   incoming directions of the PRD integral (prdIncoming: the
+		   rays of the run) --                           -------------- */
 
 	long Nrows = 0;
 	int  nspect;
 
 	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
-		if (containsPRDline(rh, &rh->model->spectrum.as[nspect])) Nrows += 2L * rh->model->rays.Nrays;
+		if (containsPRDline(rh, &rh->model->spectrum.as[nspect])) Nrows += 2L * prdIncoming(rh).N;
 	return Nrows;
 }
 /* ------- end ---------------------------- imuRowCount.c ----------- */

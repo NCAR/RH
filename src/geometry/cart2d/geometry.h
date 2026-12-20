@@ -101,7 +101,9 @@ void                   Bproject_2D(RHState *rh);
 	   of a line between the rays mu1 and mu2 -- ------- */
 
 double                 vproject_2D(RHState *rh, int k, int mu);
-double                 RII_2D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2);
+double                 vprojectDir_2D(RHState *rh, int k, const RayDir *n);
+double                 RII_2D(RHState *rh, double v_emit, double v_abs, double adamp, const RayDir *n1, const RayDir *n2,
+							  bool_t same);
 RH_NODISCARD rh_status writeGeometry_2D(RHState *rh, Geometry *geometry);
 /* --- The atmosphere and the boundary radiation the program parsed (atmosio.h),
 	   built into rh->atmos and the grid (Q-74 c) -- ---------------------------- */

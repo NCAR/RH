@@ -28,7 +28,8 @@
 		 v_abs  -- Frequency absorbed photon (Doppler units).
 		 v_emit -- Frequency emitted photon (Doppler units).
 		 adamp  -- Damping parameter line.
-		 mu1,2  -- Index of incoming and outgoing ray, respectively.
+		 n1, n2 -- Directions of the emitted and the absorbed photon (cosines).
+		 same   -- Ignored here (theta = 0 is handled).
 
 	   Note: The dipole phase function is used:
 
@@ -66,7 +67,7 @@ static void riiNodes(void)
 	GaussLeg(0.0, 1.0, xg0, wg0, N_GAUSS_QUADR);
 }
 
-double RII_1D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, int mu2)
+double RII_1D(RHState *rh, double v_emit, double v_abs, double adamp, const RayDir *n1, const RayDir *n2, bool_t same)
 {
 	register int n;
 
@@ -74,8 +75,10 @@ double RII_1D(RHState *rh, double v_emit, double v_abs, double adamp, int mu1, i
 		xg[N_GAUSS_QUADR], wg[N_GAUSS_QUADR], rii, mu12, muz1, muz2,
 		sin_theta, cos_theta, sec_theta, csc_theta2, theta, thetap;
 
-	muz1 = rh->model->rays.muz[mu1];
-	muz2 = rh->model->rays.muz[mu2];
+	(void) rh;
+	(void) same; /* handles theta = 0 itself */
+	muz1 = n1->muz;
+	muz2 = n2->muz;
 	mu12 = 1.0 - SQ(muz1) - SQ(muz2);
 
 	theta1     = acos(muz1);

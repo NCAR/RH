@@ -170,4 +170,5 @@ const GeometryOps geometryOps2D = {
 	.bg_add_operator    = NULL,
 	.rii                = RII_2D,
 	.vproject           = vproject_2D,
+	.vproject_dir       = vprojectDir_2D,
 	.hydrostatic        = hydrostatic_2D};
