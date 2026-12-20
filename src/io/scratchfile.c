@@ -195,7 +195,7 @@ rh_status scratchHeaderRead(RHState *rh, const char *who, int fd, const char *pa
 
 /* ------- begin -------------------------- scratchHash.c ----------- */
 
-/* scratchHashFile is in filehash.c (rh_io_read: readSpecies hashes the list files) */
+/* scratchHashFile is in filehash.c (the same library, rh_io_write) */
 
 /* --- sha256_update of the vendored file counts its length in a 32-bit
 	   WORD and does not end for 4 GiB or more: feed it at most 1 GiB at

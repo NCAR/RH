@@ -220,7 +220,7 @@ set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate redistr
   solver statequil)
 set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options raystaterestart readonlysum rhstate setatmos sortlambda tables modelfiles)
 set(rh_io_srcs abundance getline loadbuf pops_xdr
-  radrate_xdr readatom readj readmolecule readvalue xdrdecode xdrutil)
+  radrate_xdr readatom readj readmolecule readvalue xdrdecode)
 
 set(rh_sources)
 foreach(dir runtime numerics physics transfer nlte model)
@@ -269,8 +269,8 @@ endif()
 # in Q-123: rh writes no XDR file.)
 set(rh_io_read_srcs readinput readtoml showconfig listkeys tomlkeys tomlwrite
   readray readtables readmodelfiles datapaths readspecies atmosio readlines
-  legacynames filehash)
-set(rh_io_write_srcs filestore scratchfile prdfilestore imufilestore jgasfile
+  legacynames)
+set(rh_io_write_srcs filestore scratchfile filehash xdrutil prdfilestore imufilestore jgasfile
   popsrestart restartfiles brs_xdr outputpath opacitystream writestats
   writeanalysis h5out h5provenance h5result h5snapshot h5state h5diag h5rays h5in
   staterestart h5cube h5columns)
@@ -455,12 +455,11 @@ target_link_libraries(rh_io_read PRIVATE tomlc17)
 # version script (src/api/librh.map) says rh_* and nothing else on Linux.
 # The readers of rh_io_read that read from the loader's bytes (Q-146); what opens files is
 # not in the library: readinput (the file named by -i), atmosio and readlines (FILE readers
-# of the programs), filehash (the hash of a file, for the scratch files).
+# of the programs). filehash (the hash of a file, for the scratch files) and xdrutil (the XDR
+# writers' string) are in rh_io_write (Q-148).
 set(librh_io_read_srcs readtoml showconfig listkeys tomlkeys tomlwrite readray readtables
   readmodelfiles datapaths readspecies legacynames)
 set(librh_sources ${rh_sources})
-# xdrutil.c is the XDR writers' string (libtirpc): the library decodes its inputs itself (Q-147)
-list(REMOVE_ITEM librh_sources ${RH_SRC}/io/xdrutil.c)
 foreach(name ${librh_io_read_srcs})
   list(APPEND librh_sources ${RH_SRC}/io/${name}.c)
 endforeach()

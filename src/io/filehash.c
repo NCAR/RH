@@ -1,7 +1,7 @@
 /* ------- file: -------------------------- filehash.c --------------
-	   The hash of an input file (scratchfile.h, Q-98; rh_io_read, Q-87 c).
-	   It was in scratchfile.c; readSpecies hashes the molecule list files
-	   for the key of the scratch files, so it goes with the readers.
+	   The hash of an input file (scratchfile.h, Q-98). It was in scratchfile.c, then in
+	   rh_io_read (Q-87 c); the only caller is the file store (scratchfile.c),
+	   and librh.so reads no file, so it is in rh_io_write (Q-148).
 	   --------------------------                      ----------RH-- */
 
 #include <stdio.h>

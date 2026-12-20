@@ -134,6 +134,8 @@ target_link_libraries(test_loadbuf PRIVATE rh_io)
 # the own XDR decoder against libtirpc (Q-147): the test links libtirpc, librh.so does not
 rh_unit_test(test_xdrdecode test_xdrdecode.c)
 target_link_libraries(test_xdrdecode PRIVATE rh_xdr)
+# xdr_counted_string, the reference, is the XDR writers' string (xdrutil.c, rh_io_write)
+target_sources(test_xdrdecode PRIVATE ${RH_SRC}/io/xdrutil.c)
 target_compile_definitions(test_xdrdecode PRIVATE RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 rh_unit_test(test_xdrio test_xdrio.c)
 rh_unit_test(test_atmosio test_atmosio.c)
