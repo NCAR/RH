@@ -2027,6 +2027,7 @@ static void testLoader(const char *which)
 				memset(&e, 0, sizeof e);
 				st = rh_model_create(o, t, env, 0, &m, &e); /* rule R: it fails where the table is first needed */
 				CHECK(st == RH_E_DATA && m == NULL && strstr(e.message, "in-memory/no-such-pf.input") != NULL, "missing table: %s \"%s\"", rh_status_name(st), e.message);
+				rh_tables_release(t);
 			}
 		}
 		free(l.mem);
