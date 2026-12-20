@@ -50,6 +50,10 @@ RH_STATS_MAX_STAGES = 32
 
 LOG_FN = C.CFUNCTYPE(None, C.c_void_p, C.c_int, C.c_char_p, C.c_char_p)
 STOP_POLL = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_int)
+# int load(void *user, const char *name, const void **data, size_t *size) and void release(void *user, const void *data,
+# size_t size) of the loader (Q-146)
+LOAD_FN = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_char_p, C.POINTER(C.c_void_p), C.POINTER(C.c_size_t))
+RELEASE_FN = C.CFUNCTYPE(None, C.c_void_p, C.c_void_p, C.c_size_t)
 # int write(void *user, const void *buf, size_t n) and int read(void *user, void *buf, size_t n) of the checkpoint (Q-112):
 # declared for the prototypes, the bindings do not use them yet
 CK_WRITE_FN = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p, C.c_size_t)
@@ -179,6 +183,7 @@ def _prototypes(L):
     d("rh_env_release", None, vp)
     d("rh_env_request_stop", C.c_int, vp, C.c_int)
     d("rh_env_clear_stop", C.c_int, vp)
+    d("rh_env_set_loader", C.c_int, vp, LOAD_FN, RELEASE_FN, vp)
     d("rh_options_create", C.c_int, pvp, pe)
     d("rh_options_destroy", None, vp)
     d("rh_options_set", C.c_int, vp, C.c_char_p, C.c_char_p, pe)
@@ -203,7 +208,7 @@ def _prototypes(L):
 
 
 FUNCTIONS = (
-    "rh_status_name rh_version rh_version_string rh_env_create rh_env_release rh_env_request_stop rh_env_clear_stop rh_options_create "
+    "rh_status_name rh_version rh_version_string rh_env_create rh_env_release rh_env_request_stop rh_env_clear_stop rh_env_set_loader rh_options_create "
     "rh_options_destroy rh_options_set rh_options_load_toml rh_tables_create_from_files rh_tables_release "
     "rh_model_create rh_model_release rh_model_info_get rh_atmos_create rh_atmos_destroy rh_solver_create "
     "rh_solver_destroy rh_solver_set_atmos rh_solver_init rh_solver_solve rh_solver_stats rh_solver_synthesize rh_solver_view rh_solver_save rh_solver_restore"
@@ -211,7 +216,7 @@ FUNCTIONS = (
 
 
 def lib():
-    """The loaded library with the prototypes of its 28 functions set (loaded once, on first use)."""
+    """The loaded library with the prototypes of its 29 functions set (loaded once, on first use)."""
     global _lib
     if _lib is None:
         L = _open()

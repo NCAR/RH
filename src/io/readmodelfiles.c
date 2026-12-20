@@ -18,7 +18,6 @@
 	   --------------------------                      ----------RH-- */
 
 #include <ctype.h>
-#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,22 +60,23 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 	char       ID[ABUND_ID_LENGTH], IDTok[FIELD_SCRATCH_SIZE], line[MAX_LINE_SIZE];
 	int        Nalloc = 0, length;
 	double     abund;
-	FILE      *fp_abund;
+	RHBuf      fp_abund;
+	int        openErr;
 	rh_status  status;
 
 	setFile(&table->file, filename);
 	table->N     = 0;
 	table->entry = NULL;
 	if (filename[0] == '\0') return RH_OK;
-	if ((fp_abund = fopen(filename, "r")) == NULL) {
-		table->file.err = errno;
+	if ((openErr = bufOpen(&rh->loader, filename, &fp_abund)) != 0) {
+		table->file.err = openErr;
 		return RH_OK;
 	}
 	for (;;) {
-		status = getLineOrEOF(rh, fp_abund, filename, COMMENT_CHAR, line, &length);
+		status = bufGetLineOrEOF(rh, &fp_abund, filename, COMMENT_CHAR, line, &length);
 		if (status == RH_OK && length == EOF) break;
 		if (status != RH_OK) {
-			fclose(fp_abund);
+			bufClose(&fp_abund);
 			free(table->entry);
 			table->entry = NULL;
 			table->N     = 0;
@@ -87,7 +87,7 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 		else
 			status = copyToken(rh, routineName, filename, "element symbol", ID, sizeof(ID), IDTok);
 		if (status != RH_OK) {
-			fclose(fp_abund);
+			bufClose(&fp_abund);
 			free(table->entry);
 			table->entry = NULL;
 			table->N     = 0;
@@ -104,7 +104,7 @@ rh_status readAbundTable(RHState *rh, const char *filename, AbundTable *table)
 		table->entry[table->N].value = abund;
 		table->N++;
 	}
-	fclose(fp_abund);
+	bufClose(&fp_abund);
 	table->file.present = TRUE;
 	return RH_OK;
 }
@@ -121,23 +121,24 @@ rh_status readWaveTable(RHState *rh, const char *filename, WaveTable *table)
 	bool_t     result;
 	int        Nwave;
 	double    *wavetable = NULL;
-	FILE      *fp_wavetable;
+	RHBuf      fp_wavetable;
+	int        openErr;
 	XDR        xdrs;
 
 	setFile(&table->file, filename);
 	table->N      = 0;
 	table->lambda = NULL;
 	if (filename[0] == '\0') return RH_OK;
-	if ((fp_wavetable = fopen(filename, "r")) == NULL) {
-		table->file.err = errno;
+	if ((openErr = bufOpen(&rh->loader, filename, &fp_wavetable)) != 0) {
+		table->file.err = openErr;
 		return RH_OK;
 	}
-	xdrstdio_create(&xdrs, fp_wavetable, XDR_DECODE);
+	xdrmem_create(&xdrs, (char *) fp_wavetable.data, (unsigned int) fp_wavetable.size, XDR_DECODE);
 
 	result = xdr_int(&xdrs, &Nwave);
 	if (result && Nwave < 0) {
 		xdr_destroy(&xdrs);
-		fclose(fp_wavetable);
+		bufClose(&fp_wavetable);
 		return Fail(rh, RH_E_DATA, routineName, "Wavelength table %s: negative number of wavelengths (%d)",
 					filename, Nwave);
 	}
@@ -146,7 +147,7 @@ rh_status readWaveTable(RHState *rh, const char *filename, WaveTable *table)
 		result    = xdr_vector(&xdrs, (char *) wavetable, Nwave, sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 	xdr_destroy(&xdrs);
-	fclose(fp_wavetable);
+	bufClose(&fp_wavetable);
 	if (!result) {
 		free(wavetable);
 		return Fail(rh, RH_E_DATA, routineName, "Unable to read from input file %s", filename);
@@ -178,7 +179,8 @@ rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table)
 	char       inputLine[MAX_LINE_SIZE];
 	int        n, Nfudge;
 	double    *lambda_fudge = NULL, **fudge = NULL;
-	FILE      *fp_fudge;
+	RHBuf      fp_fudge;
+	int        openErr;
 	rh_status  result;
 
 	setFile(&table->file, filename);
@@ -186,12 +188,12 @@ rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table)
 	table->lambda = NULL;
 	table->fudge  = NULL;
 	if (filename[0] == '\0') return RH_OK;
-	if ((fp_fudge = fopen(filename, "r")) == NULL) {
-		table->file.err = errno;
+	if ((openErr = bufOpen(&rh->loader, filename, &fp_fudge)) != 0) {
+		table->file.err = openErr;
 		return RH_OK;
 	}
 
-	RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, filename, COMMENT_CHAR, inputLine));
+	RH_TRY_GOTO(result, failed, bufGetLine(rh, &fp_fudge, filename, COMMENT_CHAR, inputLine));
 	if (sscanf(inputLine, "%d", &Nfudge) != 1 || Nfudge < 2) {
 		result = Fail(rh, RH_E_DATA, routineName, "Opacity fudge file %.200s: the first line must give the number"
 												  " of wavelengths, at least 2 (read \"%.40s\")",
@@ -201,7 +203,7 @@ rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table)
 	lambda_fudge = (double *) mallocOrAbort(Nfudge * sizeof(double));
 	fudge        = matrix_double(rh, 3, Nfudge);
 	for (n = 0; n < Nfudge; n++) {
-		RH_TRY_GOTO(result, failed, getLine(rh, fp_fudge, filename, COMMENT_CHAR, inputLine));
+		RH_TRY_GOTO(result, failed, bufGetLine(rh, &fp_fudge, filename, COMMENT_CHAR, inputLine));
 		if (sscanf(inputLine, "%lf %lf %lf %lf", &lambda_fudge[n],
 				   &fudge[0][n], &fudge[1][n], &fudge[2][n]) != 4 ||
 			!isfinite(lambda_fudge[n]) || !isfinite(fudge[0][n]) ||
@@ -236,7 +238,7 @@ rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table)
 		goto failed;
 	}
 	for (n = 0; n < 3 * Nfudge; n++) fudge[0][n] += 1.0;
-	fclose(fp_fudge);
+	bufClose(&fp_fudge);
 
 	table->N            = Nfudge;
 	table->lambda       = lambda_fudge;
@@ -245,7 +247,7 @@ rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table)
 	return RH_OK;
 
 failed:
-	fclose(fp_fudge);
+	bufClose(&fp_fudge);
 	free(lambda_fudge);
 	if (fudge != NULL) freeMatrix(rh, (void **) fudge);
 	return result;
@@ -269,7 +271,8 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 	char          Gvalues[20 + 1], elem_code[KURUCZ_CODE_SIZE], codeTok[FIELD_SCRATCH_SIZE];
 	int           Nline, Nread, Nrequired, checkPoint;
 	KuruczRecord *rec;
-	FILE         *fp_linelist;
+	RHBuf         fp_linelist;
+	int           openErr;
 	rh_status     status;
 
 	file->path = (char *) mallocOrAbort(strlen(filename) + 1);
@@ -278,25 +281,25 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 	file->err     = 0;
 	file->N       = 0;
 	file->record  = NULL;
-	if ((fp_linelist = fopen(filename, "r")) == NULL) {
-		file->err = errno;
+	if ((openErr = bufOpen(&rh->loader, filename, &fp_linelist)) != 0) {
+		file->err = openErr;
 		return RH_OK;
 	}
 	/* --- Count the number of lines in this file --       -------------- */
 
 	Nline = 0;
-	while (fgets(inputLine, KURUCZ_RECORD_LENGTH + 1, fp_linelist) != NULL)
+	while (bufGets(inputLine, KURUCZ_RECORD_LENGTH + 1, &fp_linelist) != NULL)
 		if (*inputLine != *commentChar && *inputLine != '\n') Nline++;
-	rewind(fp_linelist);
+	bufRewind(&fp_linelist);
 
 	file->record = NULL;
 	if ((status = RH_MALLOC(rh, file->record, Nline > 0 ? Nline : 1)) != RH_OK) {
-		fclose(fp_linelist);
+		bufClose(&fp_linelist);
 		return status;
 	}
 
 	rec = file->record;
-	while (fgets(inputLine, KURUCZ_RECORD_LENGTH + 1, fp_linelist) != NULL) {
+	while (bufGets(inputLine, KURUCZ_RECORD_LENGTH + 1, &fp_linelist) != NULL) {
 		if (*inputLine != *commentChar && *inputLine != '\n') {
 			memset(rec, 0, sizeof(*rec));
 
@@ -305,7 +308,7 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 								&rec->gf, codeTok, &rec->Ei);
 			if ((status = copyToken(rh, routineName, filename, "element code", elem_code, sizeof(elem_code),
 									codeTok)) != RH_OK) {
-				fclose(fp_linelist);
+				bufClose(&fp_linelist);
 				free(file->record);
 				file->record = NULL;
 				return status;
@@ -345,7 +348,7 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 
 			if ((status = checkNread(rh, Nread, Nrequired = 17, routineName,
 									 checkPoint = 1)) != RH_OK) {
-				fclose(fp_linelist);
+				bufClose(&fp_linelist);
 				free(file->record);
 				file->record = NULL;
 				return status;
@@ -353,7 +356,7 @@ rh_status readKuruczFile(RHState *rh, const char *filename, char *inputLine, Kur
 			rec++;
 		}
 	}
-	fclose(fp_linelist);
+	bufClose(&fp_linelist);
 	file->N       = Nline;
 	file->present = TRUE;
 	return RH_OK;
@@ -379,6 +382,8 @@ rh_status rhReadModelFiles(RHState *rh)
 	char             inputLine[KURUCZ_RECORD_LENGTH + 1];
 	int              n;
 
+	if (rh->loader.load == NULL)
+		return Fail(rh, RH_E_STATE, "rhReadModelFiles", "no loader: the library opens no file, the client sets one (rh_env_set_loader)");
 	freeModelFiles(rh);
 
 	RH_TRY(readAbundTable(rh, in->abund_input, &f->abund));

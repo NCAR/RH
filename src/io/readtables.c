@@ -19,7 +19,6 @@
 	   --------------------------                      ----------RH-- */
 
 #include <ctype.h>
-#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,7 +53,8 @@ rh_status readBarklemTable(RHState *rh, enum Barklemtype type, const char *filen
 	char           inputLine[MAX_LINE_SIZE], *charptr;
 	int            nread;
 	double         neff1_0 = 0.0, neff2_0 = 0.0;
-	FILE          *fp_Barklem;
+	RHBuf          fp_Barklem;
+	int            openErr;
 	rh_status      result;
 	Barklemstruct *bs = &table->bs;
 
@@ -91,8 +91,8 @@ rh_status readBarklemTable(RHState *rh, enum Barklemtype type, const char *filen
 
 	bs->neff1 = bs->neff2 = NULL;
 	bs->cross = bs->alpha = NULL;
-	if ((fp_Barklem = fopen(filename, "r")) == NULL) {
-		table->file.err = errno;
+	if ((openErr = bufOpen(&rh->loader, filename, &fp_Barklem)) != 0) {
+		table->file.err = openErr;
 		bs->N1 = bs->N2 = 0;
 		return RH_OK;
 	}
@@ -109,7 +109,7 @@ rh_status readBarklemTable(RHState *rh, enum Barklemtype type, const char *filen
 	bs->alpha = matrix_double(rh, bs->N1, bs->N2);
 
 	for (n = 0; n < 3; n++) {
-		charptr = fgets(inputLine, MAX_LINE_SIZE, fp_Barklem);
+		charptr = bufGets(inputLine, MAX_LINE_SIZE, &fp_Barklem);
 		if (charptr == NULL) {
 			result = Fail(rh, RH_E_DATA, routineName, "Unable to read header of Barklem table %s",
 						  filename);
@@ -119,7 +119,7 @@ rh_status readBarklemTable(RHState *rh, enum Barklemtype type, const char *filen
 
 	for (i = 0; i < bs->N1; i++)
 		for (j = 0; j < bs->N2; j++) {
-			nread = fscanf(fp_Barklem, "%lf", &bs->cross[i][j]);
+			nread = bufScanDouble(&fp_Barklem, &bs->cross[i][j]);
 			if (nread != 1) {
 				result = Fail(rh, RH_E_DATA, routineName,
 							  "Unable to read cross[%d][%d] from Barklem table %s", i, j, filename);
@@ -127,7 +127,7 @@ rh_status readBarklemTable(RHState *rh, enum Barklemtype type, const char *filen
 			}
 		}
 	for (n = 0; n < 2; n++) {
-		charptr = fgets(inputLine, MAX_LINE_SIZE, fp_Barklem);
+		charptr = bufGets(inputLine, MAX_LINE_SIZE, &fp_Barklem);
 		if (charptr == NULL) {
 			result = Fail(rh, RH_E_DATA, routineName, "Unable to read header of Barklem table %s",
 						  filename);
@@ -137,7 +137,7 @@ rh_status readBarklemTable(RHState *rh, enum Barklemtype type, const char *filen
 
 	for (i = 0; i < bs->N1; i++)
 		for (j = 0; j < bs->N2; j++) {
-			nread = fscanf(fp_Barklem, "%lf", &bs->alpha[i][j]);
+			nread = bufScanDouble(&fp_Barklem, &bs->alpha[i][j]);
 			if (nread != 1) {
 				result = Fail(rh, RH_E_DATA, routineName,
 							  "Unable to read alpha[%d][%d] from Barklem table %s", i, j, filename);
@@ -145,14 +145,14 @@ rh_status readBarklemTable(RHState *rh, enum Barklemtype type, const char *filen
 			}
 		}
 
-	fclose(fp_Barklem);
+	bufClose(&fp_Barklem);
 	table->file.present = TRUE;
 	return RH_OK;
 
 	/* --- After a failure: the file closed, the arrays freed -- ----- */
 
 failed:
-	fclose(fp_Barklem);
+	bufClose(&fp_Barklem);
 	free(bs->neff1);
 	free(bs->neff2);
 	freeMatrix(rh, (void **) bs->cross);
@@ -181,27 +181,26 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 	bool_t     result = TRUE;
 	long       size;
 	char       why[MAX_MESSAGE_LENGTH];
-	FILE      *fp_pf;
+	RHBuf      fp_pf;
+	int        openErr;
 	XDR        xdrs;
 
 	snprintf(table->file.path, sizeof(table->file.path), "%s", filename);
 	table->file.present = FALSE;
 	table->file.err     = 0;
 	if (filename[0] == '\0') return RH_OK;
-	if ((fp_pf = fopen(filename, "r")) == NULL) {
-		table->file.err = errno;
+	if ((openErr = bufOpen(&rh->loader, filename, &fp_pf)) != 0) {
+		table->file.err = openErr;
 		return RH_OK;
 	}
-	xdrstdio_create(&xdrs, fp_pf, XDR_DECODE);
+	xdrmem_create(&xdrs, (char *) fp_pf.data, (unsigned int) fp_pf.size, XDR_DECODE);
 
 	/* --- The counts size the arrays before the data are read, so a
 		   count that needs more bytes than the file has is a truncated or
 		   corrupt file: refused before anything is allocated (B-81). The
-		   size of the file bounds them; it is 0 for a stream that cannot
-		   be sized, which then fails at the first count -- ------------- */
+		   size of the file bounds them -- ----------------------------- */
 
-	size = (fseek(fp_pf, 0L, SEEK_END) == 0) ? ftell(fp_pf) : 0;
-	rewind(fp_pf);
+	size   = (long) fp_pf.size;
 	why[0] = '\0';
 
 	table->Nelem  = Nelem;
@@ -258,13 +257,13 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 		}
 	}
 	xdr_destroy(&xdrs);
-	fclose(fp_pf);
+	bufClose(&fp_pf);
 	table->file.present = TRUE;
 	return RH_OK;
 
 bad:
 	xdr_destroy(&xdrs);
-	fclose(fp_pf);
+	bufClose(&fp_pf);
 	for (n = 0; n < Nelem; n++) {
 		if (table->pf[n] != NULL) freeMatrix(rh, (void **) table->pf[n]);
 		free(table->ionpot[n]);
@@ -285,7 +284,7 @@ bad:
 
 /* ------- begin -------------------------- Gaunt_ff_readTable.c ---- */
 
-int Gaunt_ff_readTable(const char *fileName, GauntFfTable *table, char *errmsg, size_t len)
+int Gaunt_ff_readTable(const RHLoader *loader, const char *fileName, GauntFfTable *table, char *errmsg, size_t len)
 {
 	/* --- Read the thermally averaged table of van Hoof et al. (2014)
 		   (gauntff.dat: comment lines start with '#'; the magic number
@@ -302,19 +301,20 @@ int Gaunt_ff_readTable(const char *fileName, GauntFfTable *table, char *errmsg, 
 	int    Ng = 0, Nu = 0, n = 0, Ntot = 0, field = 0, lineNo = 0, status = -1;
 	long   magic;
 	double lg0 = 0.0, lu0 = 0.0, step = 0.0, v, *lng = NULL;
-	FILE  *fp;
+	RHBuf  fp;
+	int    openErr;
 
 	snprintf(table->file.path, sizeof(table->file.path), "%s", fileName);
-	if ((fp = fopen(fileName, "r")) == NULL) {
-		table->file.err     = errno;
+	if ((openErr = bufOpen(loader, fileName, &fp)) != 0) {
+		table->file.err     = openErr;
 		table->file.present = FALSE;
 		snprintf(errmsg, len, "Unable to open free-free Gaunt factor table %s",
 				 fileName);
 		return 1;
 	}
-	while (fgets(line, sizeof(line), fp) != NULL) {
+	while (bufGets(line, sizeof(line), &fp) != NULL) {
 		lineNo++;
-		if (strchr(line, '\n') == NULL && !feof(fp)) {
+		if (strchr(line, '\n') == NULL && !bufEof(&fp)) {
 			snprintf(errmsg, len, "%s:%d: line too long", fileName, lineNo);
 			goto done;
 		}
@@ -398,7 +398,7 @@ int Gaunt_ff_readTable(const char *fileName, GauntFfTable *table, char *errmsg, 
 	status              = 0;
 
 done:
-	fclose(fp);
+	bufClose(&fp);
 	free(lng);
 	return status;
 }
@@ -426,7 +426,7 @@ static bool_t Hmbf_column(const char *line, const char *name,
 
 /* ------- begin -------------------------- Hminus_bf_readTable.c --- */
 
-int Hminus_bf_readTable(const char *fileName, HminusBfTable *table, char *errmsg, size_t len)
+int Hminus_bf_readTable(const RHLoader *loader, const char *fileName, HminusBfTable *table, char *errmsg, size_t len)
 {
 	/* --- Read the table of Hminus_bf from an ECSV file (the subset
 		   written by docs/opacity/hminus_bf_table.py: space-delimited,
@@ -440,19 +440,20 @@ int Hminus_bf_readTable(const char *fileName, HminusBfTable *table, char *errmsg
 	bool_t  header = TRUE, has_lambda = FALSE, has_sigma = FALSE;
 	int     N = 0, Nmax = 0, lineNo = 0, status = -1;
 	double *lambda = NULL, *sigma = NULL, l, s;
-	FILE   *fp;
+	RHBuf   fp;
+	int     openErr;
 
 	snprintf(table->file.path, sizeof(table->file.path), "%s", fileName);
-	if ((fp = fopen(fileName, "r")) == NULL) {
-		table->file.err     = errno;
+	if ((openErr = bufOpen(loader, fileName, &fp)) != 0) {
+		table->file.err     = openErr;
 		table->file.present = FALSE;
 		snprintf(errmsg, len, "Unable to open H-minus bound-free table %s",
 				 fileName);
 		return 1;
 	}
-	while (fgets(line, sizeof(line), fp) != NULL) {
+	while (bufGets(line, sizeof(line), &fp) != NULL) {
 		lineNo++;
-		if (strchr(line, '\n') == NULL && !feof(fp)) {
+		if (strchr(line, '\n') == NULL && !bufEof(&fp)) {
 			snprintf(errmsg, len, "%s:%d: line too long", fileName, lineNo);
 			goto done;
 		}
@@ -530,7 +531,7 @@ int Hminus_bf_readTable(const char *fileName, HminusBfTable *table, char *errmsg
 	status         = 0;
 
 done:
-	fclose(fp);
+	bufClose(&fp);
 	free(lambda);
 	free(sigma);
 	return status;
@@ -562,16 +563,18 @@ rh_status rhReadTables(RHState *rh)
 		return Fail(rh, RH_E_STATE, "rhReadTables",
 					"The tables are shared with another state or model and are not read again: they are read once,"
 					" by the state that made them");
+	if (rh->loader.load == NULL)
+		return Fail(rh, RH_E_STATE, "rhReadTables", "no loader: the library opens no file, the client sets one (rh_env_set_loader)");
 	freeTablesData(rh);
 
 	RH_TRY(readPartitionTable(rh, in->pfData, &t->pf));
 	msg[0] = '\0';
 	if (in->HminusBfData[0] != '\0')
-		RH_TRY(failedTable(rh, Hminus_bf_readTable(in->HminusBfData, &t->hminus_bf, msg, sizeof(msg)), msg));
+		RH_TRY(failedTable(rh, Hminus_bf_readTable(&rh->loader, in->HminusBfData, &t->hminus_bf, msg, sizeof(msg)), msg));
 	else
 		t->hminus_bf.file.path[0] = '\0';
 	if (in->GauntFfData[0] != '\0')
-		RH_TRY(failedTable(rh, Gaunt_ff_readTable(in->GauntFfData, &t->gaunt_ff, msg, sizeof(msg)), msg));
+		RH_TRY(failedTable(rh, Gaunt_ff_readTable(&rh->loader, in->GauntFfData, &t->gaunt_ff, msg, sizeof(msg)), msg));
 	else
 		t->gaunt_ff.file.path[0] = '\0';
 	for (n = 0; n < 3; n++) RH_TRY(readBarklemTable(rh, (enum Barklemtype) n, in->BarklemData[n], &t->barklem[n]));

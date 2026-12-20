@@ -214,7 +214,7 @@ set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac
 set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate redistribute
   solver statequil)
 set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options raystaterestart readonlysum rhstate setatmos sortlambda tables modelfiles)
-set(rh_io_srcs abundance getline pops_xdr
+set(rh_io_srcs abundance getline loadbuf pops_xdr
   radrate_xdr readatom readj readmolecule readvalue xdrutil)
 
 set(rh_sources)
@@ -276,7 +276,7 @@ foreach(part read write)
   endforeach()
   add_library(rh_io_${part} STATIC ${sources})
 endforeach()
-target_link_libraries(rh_io_read PUBLIC rh)
+target_link_libraries(rh_io_read PUBLIC rh rh_fileloader)
 target_link_libraries(rh_io_write PUBLIC rh rh_io_read rh_io_geometry)
 # (h5result.c and the other HDF5 writers call rhCoordinatesH5 and the like of
 # rh_io_geometry (geomwriters.c), which calls back into rh_io_write: a cycle of static
@@ -287,6 +287,14 @@ target_link_libraries(rh_io_write PUBLIC rh rh_io_read rh_io_geometry)
 target_link_libraries(rh_io_write PRIVATE rh_hdf5)
 add_library(rh_io INTERFACE)
 target_link_libraries(rh_io INTERFACE rh_io_write rh_io_read)
+
+# The loader that reads files (Q-146): the core opens no file, it asks the loader of the
+# state (src/include/loader.h). The programs and the C tests install this one
+# (rhUseFileLoader, src/io/fileloader.h); a C client of librh.so links it (and
+# rh/fileloader.h) or writes its own. Outside librh.so, standard C, nothing else.
+add_library(rh_fileloader STATIC ${RH_SRC}/io/fileloader.c)
+target_include_directories(rh_fileloader PUBLIC ${PROJECT_SOURCE_DIR}/include ${RH_SRC}/io)
+install(TARGETS rh_fileloader ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 # The physics tables (Q-74 a): the files of Atoms/ that the core needs are
 # installed in share/rh, the default of [data] dir (a TOML run without
@@ -440,11 +448,14 @@ target_link_libraries(rh_io_read PRIVATE tomlc17)
 # -fvisibility=hidden, so that the static libraries of the programs are not
 # touched. Only the calls of include/rh/rh.h (RH_API) are exported, and a
 # version script (src/api/librh.map) says rh_* and nothing else on Linux.
+# The readers of rh_io_read that read from the loader's bytes (Q-146); what opens files is
+# not in the library: readinput (the file named by -i), atmosio and readlines (FILE readers
+# of the programs), filehash (the hash of a file, for the scratch files).
+set(librh_io_read_srcs readtoml showconfig listkeys tomlkeys tomlwrite readray readtables
+  readmodelfiles datapaths readspecies legacynames)
 set(librh_sources ${rh_sources})
-foreach(part read)
-  foreach(name ${rh_io_${part}_srcs})
-    list(APPEND librh_sources ${RH_SRC}/io/${name}.c)
-  endforeach()
+foreach(name ${librh_io_read_srcs})
+  list(APPEND librh_sources ${RH_SRC}/io/${name}.c)
 endforeach()
 foreach(name ${rh_geometry_plane1d})
   list(APPEND librh_sources ${RH_SRC}/geometry/plane1d/${name}.c)
@@ -469,6 +480,8 @@ foreach(dir include runtime numerics physics transfer nlte model io geometry pro
   target_include_directories(rh_shared PRIVATE ${RH_SRC}/${dir})
 endforeach()
 target_include_directories(rh_shared PRIVATE third_party/tomlc17 third_party/sha256)
+# no file functions of readtoml.c and tomlc17.c in the library (Q-146)
+target_compile_definitions(rh_shared PRIVATE RH_NO_FILES TOML_NO_FILE)
 target_include_directories(rh_shared PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
                            $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(rh_shared PRIVATE rh_options rh_xdr Threads::Threads)
@@ -729,13 +742,13 @@ add_library(api_test_client OBJECT tests/api/api_test.c)
 target_include_directories(api_test_client PRIVATE ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(api_test_client PRIVATE rh_options)
 add_executable(api_test $<TARGET_OBJECTS:api_test_client>)
-target_link_libraries(api_test PRIVATE rh_api)
+target_link_libraries(api_test PRIVATE rh_api rh_fileloader)
 # The same client against librh.so only (Q-87 c): linked with the shared library and
 # nothing else of the tree (no static library), so that a symbol the client needs
 # that the library hides fails the link; a few cases that run the model and a solve.
 add_executable(api_test_so $<TARGET_OBJECTS:api_test_client>)
-target_link_libraries(api_test_so PRIVATE rh_shared rh_options Threads::Threads ${RH_MATH_LIBRARY})
-set(api_so_tests version good_descriptor compare opt_unknown_key opt_refused_stores state_views threads interleaved log_stop shared_solvers stop_shared inversion)
+target_link_libraries(api_test_so PRIVATE rh_shared rh_fileloader rh_options Threads::Threads ${RH_MATH_LIBRARY})
+set(api_so_tests version good_descriptor compare loader_memory loader_none opt_unknown_key opt_refused_stores state_views threads interleaved log_stop shared_solvers stop_shared inversion)
 set(api_tests
   status_names version good_descriptor compare
   bad_size bad_ndep_one bad_ndep_two bad_ndep_zero bad_ndep_negative bad_ndep_absurd bad_id_unterminated
@@ -749,6 +762,7 @@ set(api_tests
   opt_unknown_key opt_bad_literal opt_null_args opt_load_invalid opt_set_replaces opt_refused_stores
   opt_refused_output opt_refused_other opt_ignored_keys opt_load_atomic opt_locale opt_caps opt_polarized_mode opt_literal_string opt_bad_enum opt_missing_files tables_missing_file
   args_env args_model args_solver
+  loader_memory loader_missing loader_none
   state_init_without_atmos state_solve_without_atmos state_solve_without_init
   state_synthesize_without_init state_second_solve state_warm_without_kept state_views
   state_itop_size state_stale_intensity state_failed_solve state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
@@ -961,6 +975,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_py(threads test_threads)
   rh_add_py(interrupt test_interrupt)
   rh_add_py(logging test_logging)
+  rh_add_py(loader test_loader)
 
   # The readers and comparisons of tests/rhtest, on synthetic files
   add_test(NAME unit_rhtest

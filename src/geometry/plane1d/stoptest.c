@@ -50,6 +50,7 @@
 #include "atmosio.h"
 #include "atmosread.h"
 #include "solver.h"
+#include "fileloader.h"
 
 enum StopMode { MODE_NONE,
 				MODE_BOUNDARY,
@@ -120,6 +121,7 @@ int main(int argc, char *argv[])
 
 	rh = rhStateCreate(ONE_D_PLANE, &grid_data, &geometry_data);
 	rhIoWriteInstallHooks(rh);
+	rhUseFileLoader(rh);
 	ExitOnError(rh, rhSelectGeometry(rh, &gp));
 	gp->link_geometry(rh);
 	ExitOnError(rh, setOptions(rh, argc, argv, STATUS_PLAIN));

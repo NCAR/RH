@@ -26,6 +26,7 @@
 #include "atmosinput.h"
 #include "modelbuild.h"
 #include "build.h"
+#include "fileloader.h"
 
 /* ------- begin -------------------------- rhProgramStateMake.c ---- */
 
@@ -35,6 +36,7 @@ RHState *rhProgramStateMake(enum Topology topology, const CommandLine *cl, const
 	RHState *rh = rhStateCreate(topology, NULL, NULL);
 
 	rhIoWriteInstallHooks(rh);
+	rhUseFileLoader(rh);
 	rh->commandline = *cl;
 	*status         = rhSelectGeometry(rh, gp);
 	if (*status != RH_OK) return rh;
