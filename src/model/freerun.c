@@ -230,7 +230,10 @@ void freeSolver(RHState *rh)
 	freePRDhTables(rh); /* before the records it reaches through */
 	freeJgasLocks(rh);
 	freeJgasWork(rh);
+	if (rh->solver->radiation.imu_lent) /* the main state's (Q-152) */
+		rh->solver->radiation.imu_store = NULL;
 	imuStoreDestroy(&rh->solver->radiation.imu_store);
+	rh->solver->radiation.imu_lent = FALSE;
 
 	/* --- The background of this atmosphere --      -------------- */
 

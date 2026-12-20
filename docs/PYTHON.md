@@ -64,7 +64,7 @@ inside the one of level L - 1, so do not add across levels). The stages start fr
 model.nrays]`). With `mu` a non-empty 1-D sequence or array of cosines in (0, 1] (any order, converted to float64) the
 `Spectrum` has one column per mu, in the order given: `I` of shape `[nspect, len(mu)]`, in arrays of Python's own
 (`rh_solver_synthesize` with `n_mu > 0`, Q-125, whose rules apply: 1-D models only, the incident radiation at the top
-interpolated in mu, `prd.angle_dependence = "full"` and hydrostatic models refused). An empty or non-1-D `mu` is an
+interpolated in mu, hydrostatic models refused; `prd.angle_dependence = "full"` works since Q-152). An empty or non-1-D `mu` is an
 `InputError` raised before the library is called; a value outside (0, 1] or not finite is the library's `InputError`.
 `Q`, `U`, `V` are arrays of the same shape only when the call was made with `stokes=True` and the library solved the
 full Stokes equations (the atmosphere has a field); otherwise they are `None`, as for `mu=None`. At a mu of one of the

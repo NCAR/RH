@@ -548,62 +548,68 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 			   the program's: it made the store and filled it from the
 			   file of the earlier run (rhReadRestart, Q-77 b) -- ------ */
 
-		if (rh->solver->radiation.imu_store == NULL) {
-			if (rh->options->input.imu_store == IMU_STORE_MEMORY)
-				rh->solver->radiation.imu_store = memoryImuStoreCreate();
-			else if (rh->solver->factories.imu != NULL)
-				rh->solver->radiation.imu_store = rh->solver->factories.imu();
-			else {
-				status = Fail(rh, RH_E_STATE, routineName,
-							  "The Imu has no file store: the program makes it (rhAttachStores)");
-				goto failed;
-			}
-		}
-		ist   = rh->solver->radiation.imu_store;
-		Nrows = imuRowCount(rh);
-		if (imuRestartFills(rh)) {
-			if (!rh->solver->radiation.imu_restored) {
-				status = Fail(rh, RH_E_STATE, routineName,
-							  "The Imu of an earlier run (STARTING_J = OLD_J) was not read into the store: the program"
-							  " fills it before initSolution (rhReadRestart)");
-				goto failed;
-			}
-			rh->solver->radiation.imu_restored = FALSE;
-		} else {
-			ist->ops->reset(ist);
-			if (rh->options->input.startJ == OLD_J) {
-				if (rh->solver->radiation.updateJ) {
-					strcpy(permission, "r+");
-					mode = IMU_OPEN_UPDATE;
-				} else {
-					strcpy(permission, "r");
-					mode = IMU_OPEN_INPUT;
+		/* --- A ray state of full angle-dependent PRD reads the store of the main state (imu_lent, Q-152): it
+			   makes, resets and opens nothing -- */
+
+		if (!rh->solver->radiation.imu_lent) {
+			if (rh->solver->radiation.imu_store == NULL) {
+				if (rh->options->input.imu_store == IMU_STORE_MEMORY)
+					rh->solver->radiation.imu_store = memoryImuStoreCreate();
+				else if (rh->solver->factories.imu != NULL)
+					rh->solver->radiation.imu_store = rh->solver->factories.imu();
+				else {
+					status = Fail(rh, RH_E_STATE, routineName,
+								  "The Imu has no file store: the program makes it (rhAttachStores)");
+					goto failed;
 				}
+			}
+			ist   = rh->solver->radiation.imu_store;
+			Nrows = imuRowCount(rh);
+			if (imuRestartFills(rh)) {
+				if (!rh->solver->radiation.imu_restored) {
+					status = Fail(rh, RH_E_STATE, routineName,
+								  "The Imu of an earlier run (STARTING_J = OLD_J) was not read into the store: the program"
+								  " fills it before initSolution (rhReadRestart)");
+					goto failed;
+				}
+				rh->solver->radiation.imu_restored = FALSE;
 			} else {
-				strcpy(permission, "w+");
-			}
+				ist->ops->reset(ist);
+				if (rh->options->input.startJ == OLD_J) {
+					if (rh->solver->radiation.updateJ) {
+						strcpy(permission, "r+");
+						mode = IMU_OPEN_UPDATE;
+					} else {
+						strcpy(permission, "r");
+						mode = IMU_OPEN_INPUT;
+					}
+				} else {
+					strcpy(permission, "w+");
+				}
 
-			/* --- The rows: 2 Nrays per PRD wavelength. A restart opens the
-				   file of the earlier run (restart.imu_file), a new run its own -- */
+				/* --- The rows: 2 Nrays per PRD wavelength. A restart opens the
+					   file of the earlier run (restart.imu_file), a new run its own -- */
 
-			imuFile = (mode == IMU_OPEN_NEW) ? IMU_FILENAME : rh->options->input.ImuRestartFile;
-			if (imuFile[0] == '\0') {
-				status = Fail(rh, RH_E_STATE, routineName,
-							  "The Imu of an earlier run (STARTING_J = OLD_J) has no file name: the front end sets it"
-							  " (restart.imu_file)");
-				goto failed;
-			}
-			errno = 0;
-			if (!ist->ops->open(rh, ist, imuFile, mode, Nrows, rh->atmos->Nspace)) {
-				if (errno == ENOMEM) /* the memory store: no room for the rows (Q-103) */
-					status = Fail(rh, RH_E_NOMEM, routineName, "Imu rows in memory: %zu bytes (%ld rows of %d depth points)",
-								  (size_t) Nrows * rh->atmos->Nspace * sizeof(double), Nrows, rh->atmos->Nspace);
-				else
-					status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
-								  (rh->solver->radiation.updateJ) ? "update" : "input", imuFile, permission);
-				goto failed;
+				imuFile = (mode == IMU_OPEN_NEW) ? IMU_FILENAME : rh->options->input.ImuRestartFile;
+				if (imuFile[0] == '\0') {
+					status = Fail(rh, RH_E_STATE, routineName,
+								  "The Imu of an earlier run (STARTING_J = OLD_J) has no file name: the front end sets it"
+								  " (restart.imu_file)");
+					goto failed;
+				}
+				errno = 0;
+				if (!ist->ops->open(rh, ist, imuFile, mode, Nrows, rh->atmos->Nspace)) {
+					if (errno == ENOMEM) /* the memory store: no room for the rows (Q-103) */
+						status = Fail(rh, RH_E_NOMEM, routineName, "Imu rows in memory: %zu bytes (%ld rows of %d depth points)",
+									  (size_t) Nrows * rh->atmos->Nspace * sizeof(double), Nrows, rh->atmos->Nspace);
+					else
+						status = Fail(rh, RH_E_DATA, routineName, "Unable to open %s file %s with permission %s",
+									  (rh->solver->radiation.updateJ) ? "update" : "input", imuFile, permission);
+					goto failed;
+				}
 			}
 		}
+
 		/* --- Fill the index list that keeps track of the location
 			   of intensity Imu in file spectrum.fd_Imu at wavelength
 			   corresponding to nspect. --                 -------------- */
@@ -790,7 +796,8 @@ failed:
 	freeMatrixClear(rh, (void ***) &rh->solver->radiation.Jgas_restart);
 	releaseJRestart(rh);
 	rh->solver->radiation.imu_restored = FALSE;
-	if (rh->solver->radiation.imu_store != NULL) rh->solver->radiation.imu_store->ops->reset(rh->solver->radiation.imu_store);
+	if (rh->solver->radiation.imu_store != NULL && !rh->solver->radiation.imu_lent)
+		rh->solver->radiation.imu_store->ops->reset(rh->solver->radiation.imu_store);
 	return status;
 }
 /* ------- end ---------------------------- initSolution.c ---------- */

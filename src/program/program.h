@@ -153,7 +153,7 @@ RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *g
 	   species lists, before the models are built), J, J20 and Jgas
 	   (radiation.*_restart, before initSolution), the radiative rates
 	   (radrate_restart of the atom's solver record, between initSolution and initScatter); the
-	   Imu is not filled from a state (angle-dependent PRD, N-78). The
+	   Imu of full angle-dependent PRD is the main state's (lent, Q-152). The
 	   static background is recomputed in both, into the memory store.
 	   A state source also gives the ray its n_e and n_Htot (and the depth
 	   scale of a hydrostatic run), which a ray run from files makes anew.
