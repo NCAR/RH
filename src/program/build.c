@@ -118,7 +118,7 @@ rh_status rhProgramBuild(RHState *rh, const GeometryProgram *gp, AtmosReader *ct
 		rhSetModelGridFlags(rh, input);            /* the model is built for this atmosphere */
 	} else {
 		RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
-		if (rh->atmos->Stokes) gp->Bproject(rh);
+		if (rh->atmos->Stokes) RH_TRY(gp->Bproject(rh));
 		if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver->geometry));
 	}
 

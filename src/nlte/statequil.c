@@ -236,8 +236,8 @@ rh_status statEquil(RHState *rh, Atom *atom, int isum)
 		   running index --                              -------------- */
 
 	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, n_k, Nlevel));
-	R = matrix_double(rh, Nlevel, Nlevel);
-	A = matrix_double(rh, Nlevel, Nlevel);
+	RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, Nlevel, Nlevel, &R));
+	RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, Nlevel, Nlevel, &A));
 
 	for (k = 0; k < rh->atmos->Nspace; k++) {
 		for (i = 0; i < Nlevel; i++) n_k[i] = atomState(rh, atom)->n[i][k];
@@ -282,8 +282,8 @@ rh_status statEquilMolecule(RHState *rh, struct Molecule *molecule, int isum)
 	Nlevel = molecule->Nv;
 
 	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, n_k, Nlevel));
-	R = matrix_double(rh, Nlevel, Nlevel);
-	A = matrix_double(rh, Nlevel, Nlevel);
+	RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, Nlevel, Nlevel, &R));
+	RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, Nlevel, Nlevel, &A));
 
 	for (k = 0; k < rh->atmos->Nspace; k++) {
 		if (moleculeState(rh, molecule)->n[k] > 0.0) {

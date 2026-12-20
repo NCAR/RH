@@ -164,8 +164,7 @@ limit is **not** an exception: `info.converged` is False, `info.outcome == Outco
 
 Out of memory for anything sized by the model or the atmosphere raises `NoMemory`, and the object can be used again as
 after any failure of that call (`rh.h`, Q-134). The core still **aborts the process** when a small, fixed-size
-allocation fails, when an internal assertion fails (a bug in RH), and for now when one of the two-dimensional arrays
-made by `matrix_double` cannot be allocated: Python cannot catch that.
+allocation fails and when an internal assertion fails (a bug in RH): Python cannot catch that.
 
 ## Logging
 

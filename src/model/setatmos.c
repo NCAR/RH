@@ -214,7 +214,10 @@ static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSe
 		freeBoundaryData(rh, &bd);
 		return status;
 	}
-	if (rh->atmos->Stokes) gp->Bproject(rh);
+	if (rh->atmos->Stokes && (status = gp->Bproject(rh)) != RH_OK) {
+		freeBoundaryData(rh, &bd);
+		return status;
+	}
 	if (gp->fill_mesh) {
 		if ((status = gp->fill_mesh(rh, rh->solver->geometry)) != RH_OK) {
 			freeBoundaryData(rh, &bd);

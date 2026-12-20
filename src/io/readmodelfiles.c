@@ -209,7 +209,7 @@ rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table)
 		goto failed;
 	}
 	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, lambda_fudge, Nfudge));
-	fudge = matrix_double(rh, 3, Nfudge);
+	RH_TRY_GOTO(result, failed, allocMatrixDouble(rh, 3, Nfudge, &fudge));
 	for (n = 0; n < Nfudge; n++) {
 		RH_TRY_GOTO(result, failed, bufGetLine(rh, &fp_fudge, filename, COMMENT_CHAR, inputLine));
 		if (sscanf(inputLine, "%lf %lf %lf %lf", &lambda_fudge[n],

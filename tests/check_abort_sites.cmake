@@ -1,8 +1,12 @@
 # Q-140 (Q-134): the process-ending sites of librh do not grow unnoticed. Every call of the checked
-# allocators mallocOrAbort, callocOrAbort, reallocOrAbort and strdupOrAbort, and every RH_ASSERT,
-# in the source files that librh.so is built from, is counted per file and compared with the
+# allocators mallocOrAbort, callocOrAbort, reallocOrAbort and strdupOrAbort, every RH_ASSERT, and (Q-153)
+# every call of the matrices matrix_double, matrix_float, matrix_int and matrix_char (which end the
+# process when an allocation fails; the ones sized by the model are allocMatrix* and return
+# RH_E_NOMEM), in the source files that librh.so is built from, is counted per file and compared with the
 # allow-list tests/librh_abort_allowlist.txt, one line per file:
-#     <path> <OrAbort count> <RH_ASSERT count> # <reason>
+#     <path> <OrAbort count> <RH_ASSERT count> [<matrix_* count>] # <reason>
+# (the matrix count may be left out when it is 0). The definitions of the four in src/runtime/matrix.c
+# are counted, and listed there.
 # path is relative to the source tree. A file that is not in the list has no such site. The test
 # fails on any difference and names the file and both counts: more is a new site (list it with its
 # reason, or, for an allocation whose size grows with the model, return RH_E_NOMEM instead: see
@@ -36,8 +40,8 @@ foreach(line IN LISTS allow_lines)
   if(line MATCHES "^[ \t]*(#|$)")
     continue()
   endif()
-  if(NOT line MATCHES "^([^ \t]+)[ \t]+([0-9]+)[ \t]+([0-9]+)[ \t]+#[ \t]*(.+)$")
-    message(FATAL_ERROR "${ALLOWLIST}: cannot read the line \"${line}\" (expected: path n_orabort n_assert # reason)")
+  if(NOT line MATCHES "^([^ \t]+)[ \t]+([0-9]+)[ \t]+([0-9]+)[ \t]+(([0-9]+)[ \t]+)?#[ \t]*(.+)$")
+    message(FATAL_ERROR "${ALLOWLIST}: cannot read the line \"${line}\" (expected: path n_orabort n_assert [n_matrix] # reason)")
   endif()
   set(f "${CMAKE_MATCH_1}")
   if(DEFINED want_abort_${f})
@@ -45,6 +49,11 @@ foreach(line IN LISTS allow_lines)
   endif()
   set(want_abort_${f} ${CMAKE_MATCH_2})
   set(want_assert_${f} ${CMAKE_MATCH_3})
+  if("${CMAKE_MATCH_5}" STREQUAL "")
+    set(want_matrix_${f} 0)
+  else()
+    set(want_matrix_${f} ${CMAKE_MATCH_5})
+  endif()
   list(APPEND expect_files ${f})
 endforeach()
 
@@ -65,12 +74,16 @@ foreach(f IN LISTS sources)
   list(LENGTH m n_abort)
   string(REGEX MATCHALL "(^|[^A-Za-z0-9_])RH_ASSERT[ \t]*\\(" m "${text}")
   list(LENGTH m n_assert)
-  math(EXPR total "${total} + ${n_abort} + ${n_assert}")
+  string(REGEX MATCHALL "(^|[^A-Za-z0-9_])matrix_(double|float|int|char)[ \t]*\\(" m "${text}")
+  list(LENGTH m n_matrix)
+  math(EXPR total "${total} + ${n_abort} + ${n_assert} + ${n_matrix}")
   set(w_abort 0)
   set(w_assert 0)
+  set(w_matrix 0)
   if(DEFINED want_abort_${f})
     set(w_abort ${want_abort_${f}})
     set(w_assert ${want_assert_${f}})
+    set(w_matrix ${want_matrix_${f}})
     list(REMOVE_ITEM expect_files ${f})
   endif()
   if(NOT n_abort EQUAL w_abort)
@@ -78,6 +91,9 @@ foreach(f IN LISTS sources)
   endif()
   if(NOT n_assert EQUAL w_assert)
     list(APPEND problems "${f}: ${n_assert} RH_ASSERT, allow-list has ${w_assert}")
+  endif()
+  if(NOT n_matrix EQUAL w_matrix)
+    list(APPEND problems "${f}: ${n_matrix} matrix_* calls, allow-list has ${w_matrix}")
   endif()
 endforeach()
 foreach(f IN LISTS expect_files)

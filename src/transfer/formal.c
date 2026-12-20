@@ -211,10 +211,10 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 	if (eval_operator) RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, Psi, Nspace));
 
 	if (solveStokes) {
-		Ipol = matrix_double(rh, 4, Nspace);
-		I    = Ipol[0];
-		Spol = matrix_double(rh, 4, Nspace);
-		S    = Spol[0];
+		RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, 4, Nspace, &Ipol));
+		I = Ipol[0];
+		RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, 4, Nspace, &Spol));
+		S = Spol[0];
 	} else {
 		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, I, Nspace));
 		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, S, Nspace));

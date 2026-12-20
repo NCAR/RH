@@ -1315,7 +1315,7 @@ rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size,
 			if ((double) mol->Nv * (double) mol->NJ * 8.0 > (double) size) {
 				ok = FALSE; /* more than the file holds */
 			} else {
-				E  = matrix_double(rh, mol->Nv, mol->NJ);
+				RH_TRY_GOTO(status, nomem, allocMatrixDouble(rh, mol->Nv, mol->NJ, &E));
 				ok = rhXdrDoubles(&xdrs, E[0], (size_t) mol->Nv * (size_t) mol->NJ);
 				freeMatrix(rh, (void **) E);
 			}

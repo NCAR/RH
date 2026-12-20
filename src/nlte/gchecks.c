@@ -243,7 +243,7 @@ rh_status gcheckRun(RHState *rh, const GCheckOptions *opt)
 	if (opt->hEcnoise > 0.0) {
 		nf = opt->Necn + 1;
 		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, p, N));
-		f = matrix_double(rh, nf, N);
+		RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, nf, N, &f));
 		randomDirection(x, p, N, GCHECK_SEED_P);
 		restrictDirection(rh, p, opt->perturb);
 		for (i = 0; i < nf; i++) {

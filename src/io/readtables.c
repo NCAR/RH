@@ -105,8 +105,8 @@ rh_status readBarklemTable(RHState *rh, enum Barklemtype type, const char *filen
 	for (n = 0; n < bs->N2; n++)
 		bs->neff2[n] = neff2_0 + n * BARKLEM_DELTA_NEFF;
 
-	bs->cross = matrix_double(rh, bs->N1, bs->N2);
-	bs->alpha = matrix_double(rh, bs->N1, bs->N2);
+	RH_TRY_GOTO(result, failed, allocMatrixDouble(rh, bs->N1, bs->N2, &bs->cross));
+	RH_TRY_GOTO(result, failed, allocMatrixDouble(rh, bs->N1, bs->N2, &bs->alpha));
 
 	for (n = 0; n < 3; n++) {
 		charptr = bufGets(inputLine, MAX_LINE_SIZE, &fp_Barklem);
@@ -155,10 +155,9 @@ failed:
 	bufClose(&fp_Barklem);
 	free(bs->neff1);
 	free(bs->neff2);
-	freeMatrix(rh, (void **) bs->cross);
-	freeMatrix(rh, (void **) bs->alpha);
+	freeMatrixClear(rh, (void ***) &bs->cross); /* NULL after a failed allocation (Q-153) */
+	freeMatrixClear(rh, (void ***) &bs->alpha);
 	bs->neff1 = bs->neff2 = NULL;
-	bs->cross = bs->alpha = NULL;
 	bs->N1 = bs->N2 = 0;
 	return result;
 }
@@ -245,7 +244,7 @@ rh_status readPartitionTable(RHState *rh, const char *filename, PartitionTable *
 			table->Nstage[n] = 0;
 			goto bad;
 		}
-		table->pf[n] = matrix_double(rh, table->Nstage[n], table->Npf);
+		RH_TRY_GOTO(status, release, allocMatrixDouble(rh, table->Nstage[n], table->Npf, &table->pf[n]));
 		RH_TRY_GOTO(status, release, RH_MALLOC(rh, table->ionpot[n], table->Nstage[n]));
 
 		result &= rhXdrDoubles(&xdrs, table->pf[n][0], (size_t) table->Nstage[n] * (size_t) table->Npf);

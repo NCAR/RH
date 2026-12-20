@@ -57,9 +57,9 @@
 #include "stokes_exact.h"
 #include "state.h"
 
-void Bproject_1D(RHState *rh);
-void Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
-							 double **S, double **I, double *Psi);
+rh_status Bproject_1D(RHState *rh);
+void      Piece_Stokes_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
+								  double **S, double **I, double *Psi);
 
 /* --- Line configurations: labels (parsed by determinate() for S
 	   and L), statistical weights (giving J), and the quantum numbers
@@ -323,7 +323,7 @@ static void setup_atmosphere(void)
 		rh->atmos->chi_B[k]             = points[k].chi;
 		atomState(rh, &atom)->vbroad[k] = points[k].vbroad;
 	}
-	Bproject_1D(rh);
+	CHECK(Bproject_1D(rh) == RH_OK, "Bproject_1D failed: %s", rh->error.message);
 
 	rh->solver->StokesMode             = FULL_STOKES;
 	rh->options->input.magneto_optical = TRUE;

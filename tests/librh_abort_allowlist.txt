@@ -1,6 +1,9 @@
 # Allow-list of tests/check_abort_sites.cmake (ctest librh_no_abort_growth, Q-140, Q-134): per source file of librh.so, the
-# number of calls of the checked allocators (mallocOrAbort, callocOrAbort, reallocOrAbort, strdupOrAbort) and of RH_ASSERT
-#     <path> <OrAbort count> <RH_ASSERT count> # <reason>
+# number of calls of the checked allocators (mallocOrAbort, callocOrAbort, reallocOrAbort, strdupOrAbort), of RH_ASSERT and
+# (Q-153) of the matrices matrix_double, matrix_float, matrix_int and matrix_char (a failed allocation ends the process)
+#     <path> <OrAbort count> <RH_ASSERT count> [<matrix_* count>] # <reason>
+# The matrix count is left out when it is 0. Matrices sized by the model are allocMatrixDouble, allocMatrixFloat and
+# allocMatrixInt (RH_E_NOMEM), not listed here.
 # A file that is not listed has none. Under the contract of Q-134 only an allocation of fixed or small size and a broken
 # internal invariant (RH_ASSERT) end the process; an allocation sized by the model returns RH_E_NOMEM. A new site fails the test
 # until it is listed with its reason; a conversion lowers the counts (Q-141 to Q-144 converted every site sized by the model).
@@ -10,7 +13,7 @@ src/geometry/plane1d/anglequad.c 4 0 # small allocations and internal asserts (c
 src/geometry/plane1d/bezier_1D.c 0 4 # small allocations and internal asserts (contract, Q-134)
 src/geometry/plane1d/feautrier.c 0 1 # small allocations and internal asserts (contract, Q-134)
 src/geometry/plane1d/formal.c 0 2 # small allocations and internal asserts (contract, Q-134)
-src/geometry/plane1d/hydrostat.c 0 0 # small allocations and internal asserts (contract, Q-134)
+src/geometry/plane1d/hydrostat.c 0 0 1 # the 5 x 5 Jacobian of the hydrostatic equilibrium of one depth point (fixed size, Q-153)
 src/geometry/plane1d/multiatmos.c 0 3 # small allocations and internal asserts (contract, Q-134)
 src/geometry/plane1d/piecewise_1D.c 0 2 # small allocations and internal asserts (contract, Q-134)
 src/io/abundance.c 0 1 # small allocations and internal asserts (contract, Q-134)
@@ -19,7 +22,7 @@ src/io/readatom.c 3 0 # small allocations and internal asserts (contract, Q-134)
 src/io/readj.c 0 2 # small allocations and internal asserts (contract, Q-134)
 src/io/readmodelfiles.c 0 0 # small allocations and internal asserts (contract, Q-134)
 src/io/readmolecule.c 4 0 # small allocations and internal asserts (contract, Q-134)
-src/io/readspecies.c 4 1 # small allocations and internal asserts (contract, Q-134)
+src/io/readspecies.c 4 1 2 # the two small collision coefficient tables of one record, at most one line of the file wide (BADNELL, AR85-CDI: Q-153), and small allocations and internal asserts (contract, Q-134)
 src/io/readtables.c 5 0 # small allocations and internal asserts (contract, Q-134)
 src/io/readtoml.c 6 0 # small allocations and internal asserts (contract, Q-134)
 src/model/atmosmodel.c 0 0 # small allocations and internal asserts (contract, Q-134)
@@ -64,7 +67,7 @@ src/physics/solvene.c 2 0 # small allocations and internal asserts (contract, Q-
 src/physics/zeeman.c 9 2 # small allocations and internal asserts (contract, Q-134)
 src/runtime/blockstore.c 2 0 # small allocations and internal asserts (contract, Q-134)
 src/runtime/imustore.c 2 0 # small allocations and internal asserts (contract, Q-134)
-src/runtime/matrix.c 0 1 # small allocations and internal asserts (contract, Q-134)
+src/runtime/matrix.c 0 1 4 # the definitions of matrix_double, matrix_float, matrix_int and matrix_char (Q-153), and an internal assert
 src/runtime/memstore.c 2 0 # small allocations and internal asserts (contract, Q-134)
 src/runtime/parallel.c 6 0 # small allocations and internal asserts (contract, Q-134)
 src/runtime/stagetimer.c 0 1 # small allocations and internal asserts (contract, Q-134)
