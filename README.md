@@ -1,8 +1,12 @@
 # RH radiative transfer code
 
-See the installation and other documentation in the
-[PDF manual](docs/rhmanual.pdf). A [changelog](docs/changelog) is also
-available.
+RH is a code for radiative transfer in stellar and solar atmospheres. It solves the
+statistical equilibrium of multi-level atoms and molecules together with the transfer
+equation (NLTE), with partial redistribution (PRD) in lines and with polarization, in
+plane-parallel 1-D atmospheres, in 2-D and 3-D atmospheres, and column by column in a
+3-D cube. This version of RH builds on the original RH written by Han Uitenbroek and
+with contributions from several co-authors, notably Jaime de la Cruz and Tiago Pereira,
+and is maintained at [NCAR/RH](https://github.com/NCAR/RH) by Alfred de Wijn.
 
 The canonical reference for RH is Uitenbroek, H. 2001, ApJ,
 557, 389 (ADS: [2001ApJ...557..389U](https://ui.adsabs.harvard.edu/abs/2001ApJ...557..389U/abstract),
@@ -61,21 +65,6 @@ The default build type is `RelWithDebInfo` (`-O3 -g`). Options, given as
 Intel compilers are run with `-fp-model=precise`: RH needs IEEE
 floating-point semantics.
 
-## Code style
-
-C code follows `.clang-format`: K&R braces, one tab per indentation level
-(shown as 4 columns; `.editorconfig` tells editors and GitHub), spaces for
-alignment. Format before committing with clang-format 19 (`pip install
-clang-format==19.1.7`, or your package manager):
-
-```
-git ls-files '*.c' '*.h' | grep -v '_reference\.h$' | xargs clang-format -i
-```
-
-CI rejects unformatted code. `git config blame.ignoreRevsFile
-.git-blame-ignore-revs` makes `git blame` skip the commit that reformatted
-the whole tree.
-
 ## Command line
 
 `rh [OPTION]... [INPUT]` takes GNU-style options:
@@ -123,3 +112,19 @@ for a keyword file) or by SIGINT, SIGTERM or SIGUSR1 (the first signal asks for
 the stop and is acknowledged on stderr; a second one kills the run). The PRD, chemical-equilibrium and
 hydrostatic sub-iterations still stop at their own limits without setting
 a bit. A run with `N_MAX_ITER = 0` (formal solution only) exits with 0.
+
+## Code style
+
+C code follows `.clang-format`: K&R braces, one tab per indentation level
+(shown as 4 columns; `.editorconfig` tells editors and GitHub), spaces for
+alignment. Format before committing with clang-format 19 (`pip install
+clang-format==19.1.7`, or your package manager):
+
+```
+git ls-files '*.c' '*.h' | grep -v '_reference\.h$' | xargs clang-format -i
+```
+
+CI rejects unformatted code. `git config blame.ignoreRevsFile
+.git-blame-ignore-revs` makes `git blame` skip the commit that reformatted
+the whole tree.
+
