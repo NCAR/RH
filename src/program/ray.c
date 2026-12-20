@@ -151,6 +151,25 @@ done:
 
 /* ------- begin -------------------------- rhRunRay.c -------------- */
 
+/* --- A standalone ray run (run.mode = "ray", B-112) takes n_e and n_Htot of the main run from its state.h5 (and the
+	   column mass of a hydrostatic one, which the geometry adopts), as a ray of [[output.rays]] takes them from the
+	   state in memory (rhRestartAtmosphere) -- ----------------------------------------------------------- */
+
+static rh_status readAtmosphereOfState(RHState *rh, const GeometryProgram *gp)
+{
+	double   *cmass = NULL;
+	rh_status status;
+
+	RH_TRY(rhReadStateAtmosphere(rh, &cmass));
+	if (cmass == NULL) return RH_OK;
+	if (gp->adopt_column_mass == NULL)
+		status = Fail(rh, RH_E_INPUT, "rhRunRay", "A hydrostatic atmosphere is not available in this geometry");
+	else
+		status = gp->adopt_column_mass(rh, cmass);
+	free(cmass);
+	return status;
+}
+
 rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, const RestartSource *src)
 {
 	const char       *who = (rh->commandline.program) ? rh->commandline.program : "rhRunRay";
@@ -171,7 +190,10 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	/* --- A ray from the state of a main run has its n_e and n_Htot (and a
 		   hydrostatic run's depth scale), before the models take n_Htot -- */
 
-	if (fromState) RH_TRY(rhRestartAtmosphere(rh, src->from));
+	if (fromState)
+		RH_TRY(rhRestartAtmosphere(rh, src->from));
+	else
+		RH_TRY(readAtmosphereOfState(rh, gp)); /* a TOML ray run: n_e, n_Htot (and the depth scale) from state.h5 (B-112) */
 
 	if ((rh->atmos->Stokes && rh->solver->StokesMode == FIELD_FREE) || rh->options->input.backgr_pol) {
 

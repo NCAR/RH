@@ -77,6 +77,10 @@ typedef struct GeometryProgram {
 	   from is hydrostatic. NULL in 2-D and 3-D, which have no hydrostatic equilibrium */
 	RH_NODISCARD rh_status (*adopt_depth_scale)(RHState *to, const RHState *from);
 
+	/* the same from a column mass that a standalone ray run read from the state.h5 of a hydrostatic main run
+	   (B-112, /atmosphere/cmass): Ndep values; NULL in 2-D and 3-D */
+	RH_NODISCARD rh_status (*adopt_column_mass)(RHState *to, const double *cmass);
+
 	/* freeGeometry, then freeGrid, then freeRun; both NULL-safe */
 	void (*free_geometry)(RHState *rh, struct Geometry *geometry);
 	void (*free_grid)(RHState *rh);

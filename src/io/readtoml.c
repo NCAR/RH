@@ -1561,11 +1561,6 @@ static void checkRest(Doc *D)
 			if ((d = get(D, "ray.background_file")) != NULL)
 				problem(D, d, "ray.background_file needs storage.background.store = \"file\": the memory store"
 							  " has no file");
-			if (D->rh->commandline.mode == RUN_MODE_RAY && !strcmp(stringOf(D, "chemistry.solve_ne", "none"), "iteration"))
-				problem(D, get(D, "chemistry.solve_ne"),
-						"run.mode = \"ray\" with the memory store recomputes the background, and with"
-						" chemistry.solve_ne = \"iteration\" the electron density of the main run is not"
-						" reproduced: use storage.background.store = \"file\" (and the file of the main run)");
 		}
 	}
 
