@@ -93,7 +93,7 @@ RH_NODISCARD rh_status setStencil_2D(RHState *rh, Geometry *geometry, Stencil *s
 									 double ds, double fraction, int l, int k,
 									 enum SC_order order, enum sweep sweep);
 RH_NODISCARD rh_status writeFlux_2D(RHState *rh, char *fileName);
-void                   Bproject_2D(RHState *rh);
+RH_NODISCARD rh_status Bproject_2D(RHState *rh);
 
 /* --- Entries of this geometry's GeometryOps (geometryops.h) that are
 	   defined in files of their own: the projection of the velocity

@@ -517,7 +517,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 	RH_TRY_GOTO(status, failed, atomDepthArrays(rh, atom));
 
 	if (atom->active) {
-		atomState(rh, atom)->n = matrix_double(rh, atom->Nlevel, Nspace);
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, atom->Nlevel, Nspace, &atomState(rh, atom)->n));
 		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, SQ(atom->Nlevel), Nspace, &atomState(rh, atom)->C));
 
 		/* --- Up- and downward radiative rates, with per-thread
@@ -533,8 +533,8 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 			RH_TRY_GOTO(status, failed, RH_MALLOC(rh, lineState(rh, line)->Rij, Nspace));
 			RH_TRY_GOTO(status, failed, RH_MALLOC(rh, lineState(rh, line)->Rji, Nspace));
 			if (rh->run.Nthreads > 1) {
-				lineState(rh, line)->Rij_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
-				lineState(rh, line)->Rji_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
+				RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, rh->run.Nthreads, Nspace, &lineState(rh, line)->Rij_thread));
+				RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, rh->run.Nthreads, Nspace, &lineState(rh, line)->Rji_thread));
 			}
 		}
 		for (kr = 0; kr < atom->Ncont; kr++) {
@@ -542,8 +542,8 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 			RH_TRY_GOTO(status, failed, RH_MALLOC(rh, continuumState(rh, continuum)->Rij, Nspace));
 			RH_TRY_GOTO(status, failed, RH_MALLOC(rh, continuumState(rh, continuum)->Rji, Nspace));
 			if (rh->run.Nthreads > 1) {
-				continuumState(rh, continuum)->Rij_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
-				continuumState(rh, continuum)->Rji_thread = matrix_double(rh, rh->run.Nthreads, Nspace);
+				RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, rh->run.Nthreads, Nspace, &continuumState(rh, continuum)->Rij_thread));
+				RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, rh->run.Nthreads, Nspace, &continuumState(rh, continuum)->Rji_thread));
 			}
 		}
 	} else if (atom->popsinFile && atom->initial_solution == OLD_POPULATIONS) {
@@ -551,7 +551,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 
 		/* --- Allocate memory for Non-LTE populations -- ------------- */
 
-		atomState(rh, atom)->n = matrix_double(rh, atom->Nlevel, Nspace);
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, atom->Nlevel, Nspace, &atomState(rh, atom)->n));
 		RH_TRY_GOTO(status, failed, restorePopulations(rh, atom));
 		if (announce)
 			Message(rh, " --- Read input file: %s with NLTE populations for atom %s\n",
@@ -661,12 +661,9 @@ void freeAtomAtmosArrays(RHState *rh, Atom *atom)
 			line = atom->line + kr;
 			free(lineState(rh, line)->Rij);
 			free(lineState(rh, line)->Rji);
-			if (lineState(rh, line)->Rij_thread != NULL) {
-				freeMatrix(rh, (void **) lineState(rh, line)->Rij_thread);
-				freeMatrix(rh, (void **) lineState(rh, line)->Rji_thread);
-			}
+			freeMatrixClear(rh, (void ***) &lineState(rh, line)->Rij_thread); /* either may be NULL after a failed allocation (Q-153) */
+			freeMatrixClear(rh, (void ***) &lineState(rh, line)->Rji_thread);
 			lineState(rh, line)->Rij = lineState(rh, line)->Rji = NULL;
-			lineState(rh, line)->Rij_thread = lineState(rh, line)->Rji_thread = NULL;
 			freeLineAtmosState(rh, lineState(rh, line));
 		}
 	}
@@ -675,12 +672,9 @@ void freeAtomAtmosArrays(RHState *rh, Atom *atom)
 			continuum = atom->continuum + kr;
 			free(continuumState(rh, continuum)->Rij);
 			free(continuumState(rh, continuum)->Rji);
-			if (continuumState(rh, continuum)->Rij_thread != NULL) {
-				freeMatrix(rh, (void **) continuumState(rh, continuum)->Rij_thread);
-				freeMatrix(rh, (void **) continuumState(rh, continuum)->Rji_thread);
-			}
+			freeMatrixClear(rh, (void ***) &continuumState(rh, continuum)->Rij_thread);
+			freeMatrixClear(rh, (void ***) &continuumState(rh, continuum)->Rji_thread);
 			continuumState(rh, continuum)->Rij = continuumState(rh, continuum)->Rji = NULL;
-			continuumState(rh, continuum)->Rij_thread = continuumState(rh, continuum)->Rji_thread = NULL;
 		}
 	}
 }

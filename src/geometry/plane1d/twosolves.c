@@ -364,7 +364,7 @@ static void freeAll(RHState *rh)
 static void readAtmosphere(RHState *rh)
 {
 	ExitOnError(rh, rhReadAtmosphere(rh, gp, &reader)); /* parsed, built, NON_ICE decoded (Q-74 b, c) */
-	if (rh->atmos->Stokes) gp->Bproject(rh);
+	if (rh->atmos->Stokes) ExitOnError(rh, gp->Bproject(rh));
 }
 /* ------- end ---------------------------- readAtmosphere.c -------- */
 

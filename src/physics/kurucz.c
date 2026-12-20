@@ -526,7 +526,7 @@ rh_status rlk_prepare(RHState *rh)
 			/* --- Made per atmosphere (Q-65): again for a later one -- */
 
 			if (elementState(rh, element)->n != NULL) freeMatrix(rh, (void **) elementState(rh, element)->n);
-			elementState(rh, element)->n            = matrix_double(rh, element->Nstage, rh->atmos->Nspace);
+			RH_TRY(allocMatrixDouble(rh, element->Nstage, rh->atmos->Nspace, &elementState(rh, element)->n));
 			elementState(rh, element)->n_generation = rh->atmos->generation;
 			RH_TRY(LTEpops_elem(rh, element));
 		}

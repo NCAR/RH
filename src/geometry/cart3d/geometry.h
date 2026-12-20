@@ -101,7 +101,7 @@ RH_NODISCARD rh_status initRays_3D(RHState *rh);
 void                   linkGeometry_3D(RHState *rh);
 RH_NODISCARD rh_status fillMesh_3D(RHState *rh, Geometry *geometry);
 RH_NODISCARD rh_status writeFlux_3D(RHState *rh, char *fileName);
-void                   Bproject_3D(RHState *rh);
+RH_NODISCARD rh_status Bproject_3D(RHState *rh);
 
 /* --- Entries of this geometry's GeometryOps (geometryops.h) that are
 	   defined in files of their own: the projection of the velocity

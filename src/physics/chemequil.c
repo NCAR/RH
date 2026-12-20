@@ -387,8 +387,8 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 
 	cs.Nn = Nnuclei;
 	cs.Ns = Nnuclei + 1 + rh->model->Nmolecule;
-	cs.nu = matrix_double(rh, cs.Ns, Nnuclei);
-	cs.H  = matrix_double(rh, Nnuclei, Nnuclei);
+	RH_TRY_GOTO(result, cleanup, allocMatrixDouble(rh, cs.Ns, Nnuclei, &cs.nu));
+	RH_TRY_GOTO(result, cleanup, allocMatrixDouble(rh, Nnuclei, Nnuclei, &cs.H));
 	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, cs.lnc, cs.Ns));
 	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, cs.n, cs.Ns));
 	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, cs.g, Nnuclei));

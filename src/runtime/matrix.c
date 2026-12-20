@@ -128,34 +128,34 @@ float **matrix_float(RHState *rh, int Nrow, int Ncol)
 /* --- The three share the body; Q-103: the message has the byte count,
 	   and the injection point is here -- ---------------------------- */
 
-#define ALLOC_MATRIX(NAME, TYPE)                                                                        \
-	rh_status NAME(RHState *rh, int Nrow, int Ncol, TYPE ***matrix)                                     \
-	{                                                                                                   \
-		register int i;                                                                                 \
-                                                                                                        \
-		TYPE  *theMatrix = NULL, **Matrix = NULL;                                                       \
-		size_t bytes = (size_t) Nrow * Ncol * sizeof(TYPE) + (size_t) Nrow * sizeof(TYPE *);            \
-                                                                                                        \
-		*matrix = NULL;                                                                                 \
-		if (!allocFaultHit(#NAME, "matrix", bytes)) {                                                   \
-			theMatrix = (TYPE *) calloc((size_t) Nrow * Ncol, sizeof(TYPE));                            \
-			Matrix    = (TYPE **) malloc((size_t) Nrow * sizeof(TYPE *));                               \
-		}                                                                                               \
-		if ((theMatrix == NULL && (size_t) Nrow * Ncol > 0) || (Matrix == NULL && Nrow > 0)) {          \
-			free(theMatrix);                                                                            \
-			free(Matrix);                                                                               \
-			return Fail(rh, RH_E_NOMEM, #NAME, "Could not allocate a %d x %d matrix (%zu bytes)", Nrow, \
-						Ncol, bytes);                                                                   \
-		}                                                                                               \
-		for (i = 0; i < Nrow; i++, theMatrix += Ncol)                                                   \
-			Matrix[i] = theMatrix;                                                                      \
-		*matrix = Matrix;                                                                               \
-		return RH_OK;                                                                                   \
+#define ALLOC_MATRIX(NAME, TYPE)                                                                              \
+	rh_status NAME(RHState *rh, const char *routineName, int Nrow, int Ncol, TYPE ***matrix)                  \
+	{                                                                                                         \
+		register int i;                                                                                       \
+                                                                                                              \
+		TYPE  *theMatrix = NULL, **Matrix = NULL;                                                             \
+		size_t bytes = (size_t) Nrow * Ncol * sizeof(TYPE) + (size_t) Nrow * sizeof(TYPE *);                  \
+                                                                                                              \
+		*matrix = NULL;                                                                                       \
+		if (!allocFaultHit(routineName, "matrix", bytes)) {                                                   \
+			theMatrix = (TYPE *) calloc((size_t) Nrow * Ncol, sizeof(TYPE));                                  \
+			Matrix    = (TYPE **) malloc((size_t) Nrow * sizeof(TYPE *));                                     \
+		}                                                                                                     \
+		if ((theMatrix == NULL && (size_t) Nrow * Ncol > 0) || (Matrix == NULL && Nrow > 0)) {                \
+			free(theMatrix);                                                                                  \
+			free(Matrix);                                                                                     \
+			return Fail(rh, RH_E_NOMEM, routineName, "Could not allocate a %d x %d matrix (%zu bytes)", Nrow, \
+						Ncol, bytes);                                                                         \
+		}                                                                                                     \
+		for (i = 0; i < Nrow; i++, theMatrix += Ncol)                                                         \
+			Matrix[i] = theMatrix;                                                                            \
+		*matrix = Matrix;                                                                                     \
+		return RH_OK;                                                                                         \
 	}
 
-ALLOC_MATRIX(allocMatrixDouble, double)
-ALLOC_MATRIX(allocMatrixInt, int)
-ALLOC_MATRIX(allocMatrixFloat, float)
+ALLOC_MATRIX(allocMatrixDoubleAt, double)
+ALLOC_MATRIX(allocMatrixIntAt, int)
+ALLOC_MATRIX(allocMatrixFloatAt, float)
 /* ------- end ---------------------------- allocMatrix.c ----------- */
 
 /* ------- begin -------------------------- freeMatrix.c ------------ */

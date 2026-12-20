@@ -763,6 +763,13 @@ add_test(NAME librh_no_abort_growth_control
                  -P ${PROJECT_SOURCE_DIR}/tests/check_abort_sites.cmake)
 set_tests_properties(librh_no_abort_growth_control PROPERTIES LABELS unit
   PASS_REGULAR_EXPRESSION "src/runtime/parallel.c: [0-9]+ \\*OrAbort calls, allow-list has 0")
+# the same control for the matrices (Q-153): the scan counts the calls of matrix_double, matrix_float, matrix_int, matrix_char
+add_test(NAME librh_no_abort_growth_control_matrix
+         COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DSOURCES=${CMAKE_BINARY_DIR}/librh_sources.txt
+                 -DALLOWLIST=${PROJECT_SOURCE_DIR}/tests/data/abort_allowlist_control.txt
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_abort_sites.cmake)
+set_tests_properties(librh_no_abort_growth_control_matrix PROPERTIES LABELS unit
+  PASS_REGULAR_EXPRESSION "src/io/readspecies.c: [0-9]+ matrix_\\* calls, allow-list has 0")
 
 # --- Tests of the public API (Q-87 b) -----------------------------------------
 # tests/api/api_test.c is a client of <rh/rh.h> only: it is compiled with -I include

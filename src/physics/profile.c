@@ -344,7 +344,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 		   The loop over grid points is split between the threads. -- --- */
 
 	if (rh->atmos->moving) {
-		v_los = matrix_double(rh, rh->model->rays.Nrays, rh->atmos->Nspace);
+		RH_TRY_GOTO(result, cleanup, allocMatrixDouble(rh, rh->model->rays.Nrays, rh->atmos->Nspace, &v_los));
 		for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 			for (k = 0; k < rh->atmos->Nspace; k++) {
 				v_los[mu][k] = rh->ops->vproject(rh, k, mu) / vbroad[k];
@@ -409,7 +409,7 @@ rh_status MolecularProfile(RHState *rh, MolecularLine *mrt)
 		/* --- Store line-of-sight velocity in Doppler units to avoid
 			   having to recompute it for every wavelength -- ----------- */
 
-		v_los = matrix_double(rh, rh->model->rays.Nrays, rh->atmos->Nspace);
+		RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, rh->model->rays.Nrays, rh->atmos->Nspace, &v_los));
 		for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 			for (k = 0; k < rh->atmos->Nspace; k++)
 				v_los[mu][k] = rh->ops->vproject(rh, k, mu) / moleculeState(rh, molecule)->vbroad[k];

@@ -145,13 +145,23 @@ char                 **getWords(char *label, char *separator, int *count);
 
 /* --- Matrix manipulation --                          -------------- */
 
-char                 **matrix_char(RHState *rh, int Nrow, int Ncol);
-int                  **matrix_int(RHState *rh, int Nrow, int Ncol);
-double               **matrix_double(RHState *rh, int Nrow, int Ncol);
-float                **matrix_float(RHState *rh, int Nrow, int Ncol);
-RH_NODISCARD rh_status allocMatrixDouble(RHState *rh, int Nrow, int Ncol, double ***matrix);
-RH_NODISCARD rh_status allocMatrixInt(RHState *rh, int Nrow, int Ncol, int ***matrix);
-RH_NODISCARD rh_status allocMatrixFloat(RHState *rh, int Nrow, int Ncol, float ***matrix);
+char   **matrix_char(RHState *rh, int Nrow, int Ncol);
+int    **matrix_int(RHState *rh, int Nrow, int Ncol);
+double **matrix_double(RHState *rh, int Nrow, int Ncol);
+float  **matrix_float(RHState *rh, int Nrow, int Ncol);
+
+/* --- The matrices of a size that grows with the model: a failed
+	   allocation returns RH_E_NOMEM, recorded with the calling routine
+	   (__func__, as RH_MALLOC does) and the bytes, and leaves *matrix
+	   NULL. Q-153: matrix_* above are for the small, fixed sizes. -- */
+
+RH_NODISCARD rh_status allocMatrixDoubleAt(RHState *rh, const char *routineName, int Nrow, int Ncol, double ***matrix);
+RH_NODISCARD rh_status allocMatrixIntAt(RHState *rh, const char *routineName, int Nrow, int Ncol, int ***matrix);
+RH_NODISCARD rh_status allocMatrixFloatAt(RHState *rh, const char *routineName, int Nrow, int Ncol, float ***matrix);
+
+#define allocMatrixDouble(rh, Nrow, Ncol, matrix) allocMatrixDoubleAt((rh), __func__, (Nrow), (Ncol), (matrix))
+#define allocMatrixInt(rh, Nrow, Ncol, matrix)    allocMatrixIntAt((rh), __func__, (Nrow), (Ncol), (matrix))
+#define allocMatrixFloat(rh, Nrow, Ncol, matrix)  allocMatrixFloatAt((rh), __func__, (Nrow), (Ncol), (matrix))
 
 /* --- Problem-sized allocations that return RH_E_NOMEM (Q-103,
 	   alloc.c). out is the address of the pointer (passed as void *);

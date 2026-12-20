@@ -247,7 +247,7 @@ rh_status LTEmolecule(RHState *rh, Molecule *molecule)
 
 	/* --- Fill energy matrix --                         -------------- */
 
-	E = matrix_double(rh, molecule->Nv, molecule->NJ);
+	RH_TRY(allocMatrixDouble(rh, molecule->Nv, molecule->NJ, &E));
 	for (kr = 0; kr < molecule->Nrt; kr++) {
 		mrt = molecule->mrt + kr;
 

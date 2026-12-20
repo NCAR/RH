@@ -179,7 +179,7 @@ rh_status readAbundance(RHState *rh)
 			   prevent complications in the PF input file processing -- */
 
 		element->Nstage = pft->Nstage[n];
-		element->pf     = matrix_double(rh, element->Nstage, rh->model->Npf);
+		RH_TRY(allocMatrixDouble(rh, element->Nstage, rh->model->Npf, &element->pf));
 		RH_TRY(RH_MALLOC(rh, element->ionpot, element->Nstage));
 		memcpy(element->pf[0], pft->pf[n][0], (size_t) element->Nstage * rh->model->Npf * sizeof(double));
 		memcpy(element->ionpot, pft->ionpot[n], element->Nstage * sizeof(double));

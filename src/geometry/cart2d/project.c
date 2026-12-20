@@ -36,7 +36,7 @@ double vprojectDir_2D(RHState *rh, int k, const RayDir *n)
 
 /* ------- begin -------------------------- Bproject.c -------------- */
 
-void Bproject_2D(RHState *rh)
+rh_status Bproject_2D(RHState *rh)
 {
 	/* --- Compute the cosine of gamma, the angle of B with the line of
 		   sight, and the sine and cosine of 2*chi, the angle of B
@@ -49,9 +49,9 @@ void Bproject_2D(RHState *rh)
 	freeMatrixClear(rh, (void ***) &rh->solver->cos_gamma); /* an earlier atmosphere's (Q-68) */
 	freeMatrixClear(rh, (void ***) &rh->solver->cos_2chi);
 	freeMatrixClear(rh, (void ***) &rh->solver->sin_2chi);
-	rh->solver->cos_gamma = matrix_double(rh, rh->model->rays.Nrays, rh->atmos->Nspace);
-	rh->solver->cos_2chi  = matrix_double(rh, rh->model->rays.Nrays, rh->atmos->Nspace);
-	rh->solver->sin_2chi  = matrix_double(rh, rh->model->rays.Nrays, rh->atmos->Nspace);
+	RH_TRY(allocMatrixDouble(rh, rh->model->rays.Nrays, rh->atmos->Nspace, &rh->solver->cos_gamma));
+	RH_TRY(allocMatrixDouble(rh, rh->model->rays.Nrays, rh->atmos->Nspace, &rh->solver->cos_2chi));
+	RH_TRY(allocMatrixDouble(rh, rh->model->rays.Nrays, rh->atmos->Nspace, &rh->solver->sin_2chi));
 
 	for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 		if (rh->model->rays.muz[mu] == 1.0) {
@@ -88,5 +88,6 @@ void Bproject_2D(RHState *rh)
 			}
 		}
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- Bproject.c -------------- */

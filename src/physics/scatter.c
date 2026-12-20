@@ -783,8 +783,11 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.denom, rh->atmos->Nspace));
 	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.adamp, rh->atmos->Nspace));
 	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, job.sv, rh->atmos->Nspace));
-	job.v_los = matrix_double(rh, rh->model->rays.Nrays, rh->atmos->Nspace);
-	job.v_in  = (job.borrowed) ? job.v_los : matrix_double(rh, job.in.N, rh->atmos->Nspace);
+	RH_TRY_GOTO(result, cleanup, allocMatrixDouble(rh, rh->model->rays.Nrays, rh->atmos->Nspace, &job.v_los));
+	if (job.borrowed)
+		job.v_in = job.v_los;
+	else
+		RH_TRY_GOTO(result, cleanup, allocMatrixDouble(rh, job.in.N, rh->atmos->Nspace, &job.v_in));
 	if (job.initialize) {
 		free(lineState(rh, PRDline)->prd_block);
 		RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, lineState(rh, PRDline)->prd_block, rh->atmos->Nspace));

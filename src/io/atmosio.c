@@ -127,7 +127,7 @@ rh_status parseAtmos1D(RHState *rh, AtmosReader *ctx, Atmos1DData *d)
 
 	/* --- Read Hydrogen populations if present --       -------------- */
 
-	d->nH = matrix_double(rh, N_HYDROGEN_MULTI, Ndep);
+	RH_TRY_GOTO(result, failed, allocMatrixDouble(rh, N_HYDROGEN_MULTI, Ndep, &d->nH));
 	for (k = 0; k < Ndep; k++) {
 		RH_TRY_GOTO(result, failed, getLineOrEOF(rh, fp_atmos, rh->options->input.atmos_input, MULTI_COMMENT_CHAR, inputLine, &length));
 		if (length == EOF) break;
@@ -301,7 +301,7 @@ rh_status parseAtmos2D(RHState *rh, AtmosReader *ctx, Atmos2DData *d)
 
 	/* --- Finally, the hydrogen densities --            -------------- */
 
-	d->nH  = matrix_double(rh, d->NHydr, Nspace);
+	RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, d->NHydr, Nspace, &d->nH));
 	result = xdr_vector(xdrs, (char *) d->nH[0], d->NHydr * Nspace,
 						sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
@@ -442,7 +442,7 @@ rh_status parseAtmos3D(RHState *rh, AtmosReader *ctx, Atmos3DData *d)
 
 	/* --- Finally, get the hydrogen density --          -------------- */
 
-	d->nH  = matrix_double(rh, d->NHydr, Nspace);
+	RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, d->NHydr, Nspace, &d->nH));
 	result = xdr_vector(xdrs, (char *) d->nH[0], d->NHydr * Nspace,
 						sizeof(double), (xdrproc_t) rh_xdr_double);
 	if (!result) {
@@ -592,6 +592,7 @@ rh_status parseBoundary2D(RHState *rh, AtmosReader *ctx, int Nspect, BoundaryDat
 	const char routineName[] = "getBoundary";
 
 	bool_t        result = TRUE;
+	rh_status     status;
 	int           Nx = ctx->plan.Nhoriz, Nz = ctx->plan.Nvert;
 	XDR          *xdrs = &ctx->xdrs;
 	BoundaryPlan *plan = &ctx->plan;
@@ -603,20 +604,20 @@ rh_status parseBoundary2D(RHState *rh, AtmosReader *ctx, int Nspect, BoundaryDat
 		   boundary conditions --                        -------------- */
 
 	if (plan->top) {
-		bd->Itop = matrix_double(rh, Nspect, Nx);
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, Nspect, Nx, &bd->Itop));
 		result &= xdr_vector(xdrs, (char *) bd->Itop[0], Nspect * Nx,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 	if (plan->bottom) {
-		bd->Ibottom = matrix_double(rh, Nspect, Nx);
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, Nspect, Nx, &bd->Ibottom));
 		result &= xdr_vector(xdrs, (char *) bd->Ibottom[0], Nspect * Nx,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
 	}
 	/* --- Get the HORIZONTAL boundary conditions --        ----------- */
 
 	if (plan->left_right) {
-		bd->Ileft  = matrix_double(rh, Nspect, Nz);
-		bd->Iright = matrix_double(rh, Nspect, Nz);
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, Nspect, Nz, &bd->Ileft));
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, Nspect, Nz, &bd->Iright));
 
 		result &= xdr_vector(xdrs, (char *) bd->Ileft[0], Nspect * Nz,
 							 sizeof(double), (xdrproc_t) rh_xdr_double);
@@ -629,6 +630,11 @@ rh_status parseBoundary2D(RHState *rh, AtmosReader *ctx, int Nspect, BoundaryDat
 		return Fail(rh, RH_E_DATA, routineName, "Unable to read proper amount from input atmosphere");
 	}
 	return RH_OK;
+
+failed:
+	atmosReaderClose(ctx);
+	freeBoundaryData(rh, bd);
+	return status;
 }
 
 rh_status parseBoundary3D(RHState *rh, AtmosReader *ctx, int Nspect, BoundaryData *bd)
@@ -636,6 +642,7 @@ rh_status parseBoundary3D(RHState *rh, AtmosReader *ctx, int Nspect, BoundaryDat
 	const char routineName[] = "getBoundary";
 
 	bool_t        result = TRUE;
+	rh_status     status;
 	int           Nplane = ctx->plan.Nhoriz;
 	XDR          *xdrs   = &ctx->xdrs;
 	BoundaryPlan *plan   = &ctx->plan;
@@ -644,13 +651,13 @@ rh_status parseBoundary3D(RHState *rh, AtmosReader *ctx, int Nspect, BoundaryDat
 	if (!ctx->xdrOpen) return noOpenAtmosphere(rh, routineName);
 
 	if (plan->top) {
-		bd->Itop = matrix_double(rh, Nspect, Nplane);
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, Nspect, Nplane, &bd->Itop));
 		result &= xdr_vector(xdrs, (char *) bd->Itop[0],
 							 Nspect * Nplane, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
 	}
 	if (plan->bottom) {
-		bd->Ibottom = matrix_double(rh, Nspect, Nplane);
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, Nspect, Nplane, &bd->Ibottom));
 		result &= xdr_vector(xdrs, (char *) bd->Ibottom[0],
 							 Nspect * Nplane, sizeof(double),
 							 (xdrproc_t) rh_xdr_double);
@@ -662,5 +669,10 @@ rh_status parseBoundary3D(RHState *rh, AtmosReader *ctx, int Nspect, BoundaryDat
 					rh->options->input.atmos_input);
 	}
 	return RH_OK;
+
+failed:
+	atmosReaderClose(ctx);
+	freeBoundaryData(rh, bd);
+	return status;
 }
 /* ------- end ---------------------------- parseBoundary.c --------- */

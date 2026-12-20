@@ -62,7 +62,10 @@ rh_status NgInit(RHState *rh, int N, int Ndelay, int Norder, int Nperiod,
 	Ngs->b               = NULL;
 
 	if (Norder > 0) {
-		Ngs->A = matrix_double(rh, Norder, Norder);
+		if ((status = allocMatrixDouble(rh, Norder, Norder, &Ngs->A)) != RH_OK) {
+			free(Ngs);
+			return status;
+		}
 		Ngs->b = (double *) mallocOrAbort(Norder * sizeof(double));
 	}
 	if ((status = allocMatrixDouble(rh, Norder + 2, N, &Ngs->previous)) != RH_OK) {

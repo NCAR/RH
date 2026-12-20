@@ -5,7 +5,7 @@ usage: alloc_nomem.py --rh PATH --apitest PATH [--src DIR] [--work DIR] [--all] 
 
 Needs a build with RH_ALLOC_FAULTS (cmake -DRH_ALLOC_FAULTS=ON; the default is OFF, and the test is not registered without it).
 
-The library counts its problem-sized allocations (the helpers of src/runtime/alloc.c and allocMatrix*) and can
+The library counts its problem-sized allocations (the helpers of src/runtime/alloc.c and allocMatrix*, which name their caller, what = matrix) and can
 fail one: RH_ALLOC_FAIL_AT=N makes the N-th of the process fail, once; RH_ALLOC_COUNT=2 prints the count and
 one line per allocation. The API test client (mode nomem, tests/api/api_test.c, one thread, FAL-C, Ca II active
 with PRD) runs the whole chain; a step that fails is reported ("NOMEM stage=...") and made again, from
@@ -122,6 +122,12 @@ CONVERTED = {
     "Damping", "COcollisions", "firstReport", "distribute_nH", "H2minus_ff_prepare", "H2plus_ff_prepare", "Metal_bf",
     "FMetals", "profileWorker", "prdBlockSizes", "prdAngleBlockSizes", "bgScatterSetup", "tridiagSolve",
     "bgScatterAfter", "negTauColumns", "StokesGrid_init", "Feautrier", "apiInterpItop", "stageTimer",
+    # Q-153: the matrices (allocMatrix* name their caller): the functions converted from matrix_*, and the callers that
+    # made them with allocMatrix* before
+    "Bproject_1D", "Bproject_2D", "Bproject_3D", "parseAtmos1D", "parseAtmos2D", "parseAtmos3D", "parseBoundary2D",
+    "parseBoundary3D", "readBarklemTable", "LTEmolecule", "NgInit",
+    "solverGammaAlloc", "copyInput", "allocVijSet", "captureOne", "initPRDhTables", "legacyJ", "legacyJgas", "initJgasRows",
+    "parseBoundary1D", "assignBoundary_1D", "rhRestartJ", "rhReadStateJ", "rhReadStateJgas",
 }
 
 REACHED = set()   # the converted routines that got an injected failure, over the variants
@@ -376,7 +382,7 @@ def program_variant(variant):
         problems = []
         if rc != EXIT_FATAL:
             problems.append(f"status {rc}, not {EXIT_FATAL}")
-        # a converted routine names itself; the helpers (andersonInit, allocMatrix*) fail in the message of their caller
+        # a converted routine names itself; the helpers (andersonInit) fail in the message of their caller; allocMatrix* names its caller (Q-153)
         if not re.search(r"TERMINATING_ERROR in routine \S+", flat) or (routine in CONVERTED and routine not in flat):
             problems.append(f"the message does not name the routine {routine}")
         if not re.search(r"\d+ bytes", flat):
@@ -427,16 +433,17 @@ if not ea.no_program:
 
 
     r0 = program("count", {"RH_ALLOC_COUNT": "2", "RH_ALLOC_FAIL_AT": "0"})
-    ptrace = [(int(m.group(1)), m.group(2)) for m in re.finditer(r"^RH_ALLOC (\d+) (\S+) ", r0.stdout, re.M)]
+    ptrace = [(int(m.group(1)), m.group(2), m.group(3)) for m in re.finditer(r"^RH_ALLOC (\d+) (\S+) (\S+) ", r0.stdout, re.M)]
     ck.check(r0.returncode in (0, 1) and len(ptrace) > 10, "the program's count run runs to its end (status 1: two iterations do not converge)", f"(status {r0.returncode}, {len(ptrace)} allocations)")
     # the first mean-intensity matrix of initSolution: a large array of a run
-    target = next((n for n, routine in ptrace if routine == "allocMatrixDouble"), None)
-    ck.check(target is not None, "the program's count run has an allocMatrixDouble")
+    # (Q-153: a matrix of the allocMatrix* family fails in the routine that calls it, with what = "matrix")
+    target, troutine = next(((n, routine) for n, routine, what in ptrace if what == "matrix"), (None, None))
+    ck.check(target is not None, "the program's count run has an allocMatrix* (what = matrix)")
     if target is not None:
         r1 = program("fail", {"RH_ALLOC_FAIL_AT": str(target)})
         flat = " ".join(r1.stdout.split())
         ck.check(r1.returncode == EXIT_FATAL, "the program ends with status 70 (a fatal error, no abort)", f"(status {r1.returncode})")
-        ck.check("allocMatrixDouble" in flat and re.search(r"\d+ bytes", flat) is not None and "Could not allocate" in flat,
+        ck.check(troutine in flat and re.search(r"\d+ bytes", flat) is not None and "Could not allocate" in flat,
                  "its message names the routine and the bytes", flat[-300:])
         ck.check("Aborting" not in flat and "OUT_OF_MEMORY" not in flat, "the abort path of the small allocations is not taken")
 

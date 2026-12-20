@@ -72,7 +72,7 @@ RH_NODISCARD rh_status writeFlux_1D(RHState *rh, char *fileName);
 /* --- The magnetic field projected on the rays of the model (if the
 	   atmosphere has a field) -- ----------------------------- */
 
-void Bproject_1D(RHState *rh);
+RH_NODISCARD rh_status Bproject_1D(RHState *rh);
 
 /* --- Entries of this geometry's GeometryOps (geometryops.h) that are
 	   defined in files of their own: the projection of the velocity

@@ -211,7 +211,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	rh->model->rays.muz[0] = ray->muz;
 	rh->model->rays.wmu[0] = 1.0;
 
-	if (rh->atmos->Stokes) gp->Bproject(rh);
+	if (rh->atmos->Stokes) RH_TRY(gp->Bproject(rh));
 	if (gp->fill_mesh) RH_TRY(gp->fill_mesh(rh, rh->solver->geometry));
 
 	if (fromState)
