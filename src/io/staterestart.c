@@ -31,6 +31,7 @@
 
 	   --------------------------                      ----------RH-- */
 
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -482,6 +483,98 @@ rh_status rhReadStatePopsRestart(RHState *rh)
 }
 /* ------- end ---------------------------- rhReadStatePopsRestart -- */
 
+/* ------- begin -------------------------- rhReadStateAtmosphere --- */
+
+/* a dataset of the file that has the space dimensions of the run and nothing else (rank 1 in 1-D) */
+static rh_status checkSpaceShape(RHState *rh, const char *who, H5In *in, const char *path, const char *quantity)
+{
+	int    rank = 0, k, nspace, ok = 1;
+	size_t dims[8], want[8];
+	char   haveText[96], wantText[96];
+
+	if (!h5inDims(in, path, &rank, dims))
+		return Fail(rh, RH_E_DATA, who, "Cannot take %s from %s: it has no %s (/%s)", quantity, h5inPath(in), quantity, path);
+	nspace = runSpaceDims(rh, want);
+	if (rank != nspace) ok = 0;
+	for (k = 0; ok && k < nspace; k++)
+		if (dims[k] != want[k]) ok = 0;
+	if (ok) return RH_OK;
+	shapeText(haveText, sizeof haveText, -1, dims, rank);
+	shapeText(wantText, sizeof wantText, -1, want, nspace);
+	return Fail(rh, RH_E_DATA, who, "Cannot take %s from %s: /%s has the dimensions %s, this run needs %s (the dimensions differ)", quantity,
+				h5inPath(in), path, haveText, wantText);
+}
+
+static rh_status noDensity(RHState *rh, const char *who, H5In *in, const char *path)
+{
+	return Fail(rh, RH_E_DATA, who,
+				"Cannot take the electron density of the main run from %s: it has no /%s (the file was written before"
+				" B-112, or by a run that did not write it): run the main run again",
+				h5inPath(in), path);
+}
+
+rh_status rhReadStateAtmosphere(RHState *rh, double **cmass)
+{
+	/* --- A ray run in the TOML front end (run.mode = "ray") of a main run that changed the atmosphere (the
+		   electron density it solved, chemistry.solve_ne "once" or "iteration", or the hydrostatic equilibrium)
+		   takes the converged n_e and n_Htot (and the column mass of a hydrostatic run) from the state.h5 of the
+		   main run, as the rays of the run do from the state in memory (B-112), and does not solve n_e again.
+		   The atmosphere must be the main run's: n_e of another one means nothing here. Called after the
+		   atmosphere is read, before anything uses n_e -- --------------------------------------------------- */
+
+	const char routineName[] = "rhReadStateAtmosphere";
+	InputData *input         = &rh->options->input;
+	H5In      *in            = NULL;
+	double    *ne = NULL, *nHtot = NULL;
+	size_t     Nspace = (size_t) rh->atmos->Nspace;
+	rh_status  status;
+
+	*cmass = NULL;
+	if (!takesState(rh) || (input->solve_ne == NONE && !input->hydrostatic)) return RH_OK;
+	RH_TRY(openState(rh, routineName, &in));
+	if ((status = checkAtmosphere(rh, routineName, in, "electron density", TRUE, NULL)) != RH_OK) goto done;
+	if (!h5inHas(in, "atmosphere/ne")) {
+		status = noDensity(rh, routineName, in, "atmosphere/ne");
+		goto done;
+	}
+	if (!h5inHas(in, "atmosphere/nHtot")) {
+		status = noDensity(rh, routineName, in, "atmosphere/nHtot");
+		goto done;
+	}
+	if (input->hydrostatic && !h5inHas(in, "atmosphere/cmass")) {
+		status = noDensity(rh, routineName, in, "atmosphere/cmass");
+		goto done;
+	}
+	if ((status = checkSpaceShape(rh, routineName, in, "atmosphere/ne", "the electron density")) != RH_OK) goto done;
+	if ((status = checkSpaceShape(rh, routineName, in, "atmosphere/nHtot", "the total hydrogen density")) != RH_OK) goto done;
+	if ((status = h5inReadF64(rh, routineName, in, "atmosphere/ne", Nspace, &ne)) != RH_OK) goto done;
+	if ((status = h5inReadF64(rh, routineName, in, "atmosphere/nHtot", Nspace, &nHtot)) != RH_OK) goto done;
+	if (input->hydrostatic) {
+		int    rank = 0;
+		size_t dims[8];
+
+		if (!h5inDims(in, "atmosphere/cmass", &rank, dims) || rank != 1 || dims[0] != Nspace) {
+			status = Fail(rh, RH_E_DATA, routineName, "Cannot take the column mass of the main run from %s: /atmosphere/cmass does not have the %zu depth points of this run",
+						  h5inPath(in), Nspace);
+			goto done;
+		}
+		if ((status = h5inReadF64(rh, routineName, in, "atmosphere/cmass", Nspace, cmass)) != RH_OK) goto done;
+	}
+	memcpy(rh->atmos->ne, ne, Nspace * sizeof(double));
+	memcpy(rh->atmos->nHtot, nHtot, Nspace * sizeof(double));
+	rh->solver->background.ne_given = TRUE; /* n_e is the main run's: Background() does not solve it */
+done:
+	free(ne);
+	free(nHtot);
+	h5inClose(in);
+	if (status != RH_OK) {
+		free(*cmass);
+		*cmass = NULL;
+	}
+	return status;
+}
+/* ------- end ---------------------------- rhReadStateAtmosphere --- */
+
 /* ------- begin -------------------------- rhReadStateJ ----------- */
 
 rh_status rhReadStateJ(RHState *rh)
@@ -675,6 +768,17 @@ rh_status rhReadNonIceState(RHState *rh, NonIceFile *nf)
 	free(nf->bytes);
 	nf->bytes = NULL;
 	nf->size  = 0;
+
+	/* --- A file that is not there is recorded as absent, not an error (rule R: the core fails
+		   where it first needs it). This is the reader that has files: the loader is for the bytes
+		   of the model files, readNonIceFile (readspecies.c) leaves this one to the hook -- ---- */
+
+	if ((fp = fopen(nf->file.path, "r")) == NULL) {
+		nf->file.err = errno;
+		return RH_OK;
+	}
+	fclose(fp);
+	fp = NULL;
 	RH_TRY(h5inOpen(rh, routineName, nf->file.path, &in));
 	if ((status = h5inGroups(rh, routineName, in, "molecules", &groups, &Ngroup)) != RH_OK) goto done;
 	if (Ngroup != Nmol) {

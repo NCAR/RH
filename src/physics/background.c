@@ -148,7 +148,8 @@ rh_status backgroundLayout(RHState *rh, const flags *fl, int *recno, RHBackgroun
 	int       Nrays   = rh->model->rays.Nrays;
 	bool_t    angular = rh->atmos->moving || rh->atmos->Stokes;
 	long long rec     = 0;
-	int       Nmax, nspect, mu, to_obs, n, Npending, *pending;
+	int       Nmax, nspect, mu, to_obs, n, Npending, *pending = NULL;
+	rh_status status;
 
 	/* --- Number the blocks as the sequential loop of backgroundRange
 		   does (and the one-worker layout of the file before Q-98): in
@@ -159,11 +160,11 @@ rh_status backgroundLayout(RHState *rh, const flags *fl, int *recno, RHBackgroun
 
 	Nmax = angular ? 2 * Nspect * Nrays : Nspect;
 	memset(lay, 0, sizeof(*lay));
-	lay->first  = (int *) callocOrAbort((size_t) Nmax + 1, sizeof(int));
-	lay->nrec   = (int *) callocOrAbort((size_t) Nmax + 1, sizeof(int));
+	RH_TRY_GOTO(status, nomem, RH_CALLOC(rh, lay->first, (size_t) Nmax + 1));
+	RH_TRY_GOTO(status, nomem, RH_CALLOC(rh, lay->nrec, (size_t) Nmax + 1));
 	lay->Nspect = Nspect;
 	lay->fl     = fl;
-	pending     = (int *) mallocOrAbort((size_t) (2 * Nrays + 1) * sizeof(int));
+	RH_TRY_GOTO(status, nomem, RH_MALLOC(rh, pending, (size_t) (2 * Nrays + 1)));
 
 	for (nspect = 0; nspect < Nspect; nspect++) {
 		int Nrec = backgroundRecordsOf(rh, fl[nspect]);
@@ -202,6 +203,11 @@ toolong:
 	free(pending);
 	backgroundLayoutFree(lay);
 	return Fail(rh, RH_E_INPUT, routineName, "Record number of background data exceeds INT_MAX");
+
+nomem:
+	free(pending);
+	backgroundLayoutFree(lay);
+	return status;
 }
 /* ------- end ---------------------------- backgroundLayout.c ------ */
 
@@ -806,7 +812,7 @@ static rh_status computeBackground(RHState *rh, bool_t analyze, bool_t equilibri
 		if (!rh->model->molecules[n].active)
 			moleculeAtmosArrays(rh, &rh->model->molecules[n], FALSE);
 
-	if (rh->options->input.solve_ne == ONCE || rh->options->input.solve_ne == ITERATION) {
+	if (!rh->solver->background.ne_given && (rh->options->input.solve_ne == ONCE || rh->options->input.solve_ne == ITERATION)) {
 		if (rh->solver->background.ne_generation != rh->atmos->generation) {
 			rh->solver->background.ne_generation = rh->atmos->generation;
 			rh->solver->background.ne_iter       = 0; /* a new atmosphere (Q-67) */
@@ -938,7 +944,7 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	/* --- Thomson scattering by free electrons is wavelength independent
 		   in non-relativistic limit so we compute it only once -- ---- */
 
-	thomson = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, thomson, rh->atmos->Nspace));
 	Thomson(rh, thomson);
 
 	/* --- Check whether an atomic model is present for He -- --------- */
@@ -955,7 +961,9 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 
 	free(rh->solver->background.backgrflags);
 	free(rh->solver->background.backgrrecno);
-	rh->solver->background.backgrflags = (flags *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(flags));
+	rh->solver->background.backgrrecno = NULL;
+	rh->solver->background.backgrflags = NULL;
+	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, rh->solver->background.backgrflags, rh->model->spectrum.Nspect));
 	for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
 		rh->solver->background.backgrflags[nspect].hasline     = FALSE;
 		rh->solver->background.backgrflags[nspect].ispolarized = FALSE;
@@ -967,15 +975,17 @@ static rh_status backgroundOpacities(RHState *rh, bool_t analyze)
 	if (rh->atmos->moving || rh->atmos->Stokes) {
 		rh->solver->background.backgrrecno = NULL;
 		RH_TRY_GOTO(result, failed, RH_MALLOC(rh, rh->solver->background.backgrrecno, 2 * (size_t) rh->model->spectrum.Nspect * rh->model->rays.Nrays));
-	} else
-		rh->solver->background.backgrrecno = (int *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(int));
+	} else {
+		rh->solver->background.backgrrecno = NULL;
+		RH_TRY_GOTO(result, failed, RH_MALLOC(rh, rh->solver->background.backgrrecno, rh->model->spectrum.Nspect));
+	}
 
 	/* --- The flags of every wavelength, before any background is
 		   computed (Q-98): backgroundRange checks that the computation
 		   finds the same. For a headed store they give the layout of
 		   the records, which the store needs to begin the file -- --- */
 
-	prepass = (flags *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(flags));
+	RH_TRY_GOTO(result, failed, RH_MALLOC(rh, prepass, rh->model->spectrum.Nspect));
 	RH_TRY_GOTO(result, failed, backgroundFlagsPrepass(rh, prepass));
 	job.prepass = prepass;
 	job.headed  = st->headed;

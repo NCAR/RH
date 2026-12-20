@@ -259,7 +259,9 @@ compared* (expected) when the other side is HDF5:
 | `state/radiation/J` | lambda, <space> | f8 | W m^-2 Hz^-1 sr^-1 | mean intensity | `output.j` | `J.dat` | both |
 | `state/radiation/J20` | lambda, <space> | f8 | W m^-2 Hz^-1 sr^-1 | radiation anisotropy tensor component J20 | `output.j` and `backgr_pol` | `J20.out` | both |
 | `state/radiation/Jgas` | lambda, <space> | f8 | W m^-2 Hz^-1 sr^-1 | mean intensity of the gas (hybrid PRD) | when the Jgas file would be written | `Jgas.dat` | both |
-| `state/atmosphere/ne` | <space> | f8 | m^-3 | electron density (data only, no restart) | always | `atmos.out`: ne | both |
+| `state/atmosphere/ne` | <space> | f8 | m^-3 | electron density of the run (a ray run from this state takes it) | always | `atmos.out`: ne | both |
+| `state/atmosphere/nHtot` | <space> | f8 | m^-3 | total hydrogen density of the run (a ray run from this state takes it) | always | - | HDF5 only |
+| `state/atmosphere/cmass` | depth | f8 | kg m^-2 | column mass of the hydrostatic atmosphere (a ray run from this state takes it as its depth scale) | `atmosphere.hydrostatic` (1-D) | - | HDF5 only |
 | `state@rh_file` | (scalar) | str | - | kind of file: state | always | - | HDF5 only |
 | `state@rh_schema` | (scalar) | str | - | schema version, major.minor | always | - | HDF5 only |
 | `state@rh_version` | (scalar) | str | - | RH_GIT_DESCRIBE of the build that wrote the file | always | - | HDF5 only |
@@ -283,6 +285,8 @@ file may be the one the run rewrites. It checks the root first: `rh_file` must b
 | PRD rates of an atom | `/atoms/<ID>/Rij`, `Rji` | an active atom with PRD lines that restarts | the dimensions and the transitions (the numbers and the levels they join); the earlier run wrote them (`output.radrate`, or whenever the atom has PRD lines) |
 | populations of an active molecule | `/molecules/<ID>/nv` | `initial = "old_populations"` | the dimensions and `Nv` |
 | concentrations of NON_ICE | `/molecules/<ID>/n`, `/molecules/nHmin` | `chemistry.non_ice_file` | every molecule of the run is there, the number of depth points |
+| n_e and n_Htot of the main run | `/atmosphere/ne`, `/atmosphere/nHtot` | `run.mode = "ray"` with `chemistry.solve_ne` `"once"` or `"iteration"`, or `atmosphere.hydrostatic` (B-112): the ray run uses them and does not solve n_e again, as the rays of `[[output.rays]]` use those of their run | the atmosphere (`atmosphere_sha256`: a difference is an error here, not a warning), the dimensions; a file without `nHtot` (written before B-112) is an error that says to run the main run again |
+| column mass of the main run | `/atmosphere/cmass` | as the line above, with `atmosphere.hydrostatic` | as the line above; it becomes the depth scale of the ray run |
 
 The grid and the atmosphere are identified by the hashes of `/provenance` (SHA-256 of Nspect and the wavelengths, and of the
 atmosphere as read). Populations, rates and concentrations are only starting values, so for them a different atmosphere is
@@ -507,7 +511,7 @@ every attribute exactly (but `lambda0` of the atoms' transitions, air wavelength
    dimensions, not by the size.
 5. **Units** are SI except wavelengths (nm); `fixed_strength` and `adamp` are dimensionless, `vbroad` is the Doppler
    width as a velocity in m s^-1, the continuum cross sections are in m^2.
-6. **`state/atmosphere/ne` and `result/atmosphere/ne`** are the same array, as in `atmos.out`.
+6. **`state/atmosphere/ne` and `result/atmosphere/ne`** are the same array, as in `atmos.out`. `state/atmosphere/nHtot` and, for a hydrostatic run, `state/atmosphere/cmass` are what a ray run needs of an atmosphere that the main run changed (B-112).
 7. **`diagnostics/background`** is copied from the store at the end of the run (`output.background`): `chi_c`,
    `eta_c`, `sca_c` of the Stokes I part, `[lambda, <space>]` for a static atmosphere and `[lambda, ray, to_obs,
    <space>]` for a moving or polarized one (the record of every ray and direction as the solver reads it), and the

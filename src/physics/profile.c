@@ -281,14 +281,14 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 			for (k = 0; k < rh->atmos->Nspace; k++)
 				lineState(rh, line)->rho_prd[la][k] = 1.0;
 		}
-		lineState(rh, line)->Qelast = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		RH_TRY(RH_MALLOC(rh, lineState(rh, line)->Qelast, rh->atmos->Nspace));
 	}
 
 	vbroad = atomState(rh, atom)->vbroad;
-	adamp  = (double *) callocOrAbort(rh->atmos->Nspace, sizeof(double));
+	RH_TRY(RH_CALLOC(rh, adamp, rh->atmos->Nspace));
 	if (line->Voigt) Damping(rh, line, adamp);
 
-	lineState(rh, line)->wphi = (double *) callocOrAbort(rh->atmos->Nspace, sizeof(double));
+	RH_TRY_GOTO(result, cleanup, RH_CALLOC(rh, lineState(rh, line)->wphi, rh->atmos->Nspace));
 
 	if (line->polarizable && (stokesMode(rh) > FIELD_FREE)) {
 		Larmor = (Q_ELECTRON / (4.0 * PI * M_ELECTRON)) * (line->lambda0 * NM_TO_M);
@@ -330,8 +330,8 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 		/* --- Temporary storage for inner loop variables, vB is the
 			   Zeeman splitting due to the local magnetic field -- ------ */
 
-		vB = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-		sv = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, vB, rh->atmos->Nspace));
+		RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, sv, rh->atmos->Nspace));
 
 		for (k = 0; k < rh->atmos->Nspace; k++) {
 			vB[k] = Larmor * rh->atmos->B[k] / vbroad[k];
@@ -398,12 +398,12 @@ rh_status MolecularProfile(RHState *rh, MolecularLine *mrt)
 
 	stageTimer(rh, 3, STAGE_START, NULL);
 
-	molLineState(rh, mrt)->wphi = (double *) callocOrAbort(rh->atmos->Nspace, sizeof(double));
-	adamp                       = (double *) callocOrAbort(rh->atmos->Nspace, sizeof(double));
+	RH_TRY(RH_CALLOC(rh, molLineState(rh, mrt)->wphi, rh->atmos->Nspace));
+	RH_TRY(RH_CALLOC(rh, adamp, rh->atmos->Nspace));
 	if (mrt->Voigt) MolecularDamping(rh, mrt, adamp);
 
 	if (rh->atmos->moving) {
-		v = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, v, rh->atmos->Nspace));
 
 		/* --- Store line-of-sight velocity in Doppler units to avoid
 			   having to recompute it for every wavelength -- ----------- */
@@ -421,7 +421,7 @@ rh_status MolecularProfile(RHState *rh, MolecularLine *mrt)
 
 	/* --- Temporary storage for Doppler width scaling -- ------------- */
 
-	sv = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, sv, rh->atmos->Nspace));
 	for (k = 0; k < rh->atmos->Nspace; k++)
 		sv[k] = 1.0 / (SQRTPI * moleculeState(rh, molecule)->vbroad[k]);
 

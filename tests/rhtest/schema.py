@@ -209,8 +209,12 @@ ROWS = [
      "component J20", "`output.j` and `backgr_pol`", "`J20.out`", "both"),
     ("state/radiation/Jgas", "lambda, <space>", "f8", "W m^-2 Hz^-1 sr^-1", "mean intensity of the gas "
      "(hybrid PRD)", "when the Jgas file would be written", "`Jgas.dat`", "both"),
-    ("state/atmosphere/ne", "<space>", "f8", "m^-3", "electron density (data only, no restart)", "always",
-     "`atmos.out`: ne", "both"),
+    ("state/atmosphere/ne", "<space>", "f8", "m^-3", "electron density of the run (a ray run from this state takes it)",
+     "always", "`atmos.out`: ne", "both"),
+    ("state/atmosphere/nHtot", "<space>", "f8", "m^-3", "total hydrogen density of the run (a ray run from this "
+     "state takes it)", "always", "", "h5"),
+    ("state/atmosphere/cmass", "depth", "f8", "kg m^-2", "column mass of the hydrostatic atmosphere (a ray run from "
+     "this state takes it as its depth scale)", "`atmosphere.hydrostatic` (1-D)", "", "h5"),
     # --- XDR only: fields of the keyword run's files with no HDF5 counterpart ---------
     ("xdr/geometry@topology", "", "i4", "1", "enum Topology of the geometry", "(keyword run)",
      "`geometry.out`: topology", "xdr"),

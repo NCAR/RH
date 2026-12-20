@@ -73,9 +73,12 @@ rh_status dFMetals(RHState *rh, double *dFdne)
 
 	/* --- Numerically evaluate the derivative dF/dne -- -------------- */
 
-	neold = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	Fmin  = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	Fplus = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	neold = NULL;
+	Fmin  = NULL;
+	Fplus = NULL;
+	RH_TRY_GOTO(result, nomem, RH_MALLOC(rh, neold, rh->atmos->Nspace));
+	RH_TRY_GOTO(result, nomem, RH_MALLOC(rh, Fmin, rh->atmos->Nspace));
+	RH_TRY_GOTO(result, nomem, RH_MALLOC(rh, Fplus, rh->atmos->Nspace));
 
 	/* --- Store electron densities, evaluate LTE populations for reduced
 		   electron density --                           -------------- */
@@ -122,6 +125,7 @@ rh_status dFMetals(RHState *rh, double *dFdne)
 
 failed:
 	for (k = 0; k < rh->atmos->Nspace; k++) rh->atmos->ne[k] = neold[k];
+nomem: /* before ne was touched: nothing to restore */
 	free(neold);
 	free(Fmin);
 	free(Fplus);

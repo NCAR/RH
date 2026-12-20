@@ -140,8 +140,7 @@ typedef struct {
 /* --- The reader context: owned by the program (rhRunProgram, rhRunRay,
 	   the test drivers), not by RHState. A 2-D or 3-D atmosphere file
 	   stays open in it, positioned after the atmosphere data, until the
-	   boundary parser has read the rest of it or the context is closed
-	   (3-D ray mode never reads the boundary, B-102) -- ---------------- */
+	   boundary parser has read the rest of it or the context is closed -- */
 
 typedef struct {
 	FILE        *fp;

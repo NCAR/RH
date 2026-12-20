@@ -364,8 +364,8 @@ static rh_status prdSubIterations(RHState *rh, int Nsub, double *drhomax_out)
 				line = atom->line + kr;
 				if (!line->PRD) continue;
 
-				N   = PRDRhoSize(rh, line);
-				old = (double *) reallocOrAbort(old, N * sizeof(double));
+				N = PRDRhoSize(rh, line);
+				RH_TRY_GOTO(status, cleanup, RH_REALLOC(rh, old, N));
 				memcpy(old, lineState(rh, line)->rho_prd[0], N * sizeof(double));
 
 				if (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
@@ -789,8 +789,8 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 
 		it->niter = 1;
 	}
-	x     = it->x;
-	saved = (double *) mallocOrAbort(rhoNeSize(rh) * sizeof(double) + 1); /* after stateInit: it sizes from the blocks */
+	x = it->x;
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, saved, rhoNeSize(rh) + 1)); /* after stateInit: it sizes from the blocks */
 
 	/* --- A stop now (Q-52) in an evaluation of G leaves x, the last
 		   completed iterate (G writes x only when it completes) -- --- */
@@ -1071,9 +1071,9 @@ static rh_status setupVariables(RHState *rh, enum solver_variables kind,
 	rh->solver->outer.offJ = -1;
 	for (n = 0; n < rh->solver->outer.Nblocks; n++)
 		if (rh->solver->outer.blocks[n].kind == BLOCK_J) rh->solver->outer.offJ = rh->solver->outer.blockStart[n];
-	rh->solver->outer.packBlock    = (int *) reallocOrAbort(rh->solver->outer.packBlock, rh->solver->outer.Nblocks * sizeof(int));
-	rh->solver->outer.carryBlock   = (int *) reallocOrAbort(rh->solver->outer.carryBlock, rh->solver->outer.Nblocks * sizeof(int));
-	rh->solver->outer.packStart    = (long *) reallocOrAbort(rh->solver->outer.packStart, (rh->solver->outer.Nblocks + 1) * sizeof(long));
+	RH_TRY(RH_REALLOC(rh, rh->solver->outer.packBlock, rh->solver->outer.Nblocks));
+	RH_TRY(RH_REALLOC(rh, rh->solver->outer.carryBlock, rh->solver->outer.Nblocks));
+	RH_TRY(RH_REALLOC(rh, rh->solver->outer.packStart, rh->solver->outer.Nblocks + 1));
 	rh->solver->outer.Npack        = 0;
 	rh->solver->outer.Ncarry       = 0;
 	rh->solver->outer.packStart[0] = 0;
@@ -1346,7 +1346,7 @@ static rh_status errorEstimate(RHState *rh, ErrorTest *t, const double *gx, doub
 	for (j = 0; j < ERROR_STEPS; j++) D[j] = NULL;
 	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, y, rh->solver->outer.Nstate));
 	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, gy, rh->solver->outer.Nstate));
-	for (j = 0; j < ERROR_STEPS; j++) D[j] = (double *) mallocOrAbort(N * sizeof(double));
+	for (j = 0; j < ERROR_STEPS; j++) RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, D[j], N));
 
 	memcpy(y, gx, rh->solver->outer.Nstate * sizeof(double));
 	for (j = 0; j < ERROR_STEPS && Gok; j++) {
@@ -1522,11 +1522,11 @@ static rh_status andersonAlloc(RHState *rh)
 	RH_TRY(RH_MALLOC(rh, an->u, rh->solver->outer.Npacked));
 	RH_TRY(RH_MALLOC(rh, an->gu, rh->solver->outer.Npacked));
 	RH_TRY(RH_MALLOC(rh, an->un, rh->solver->outer.Npacked));
-	an->valid  = (unsigned char *) mallocOrAbort(rh->solver->outer.Npacked);
-	an->validg = (unsigned char *) mallocOrAbort(rh->solver->outer.Npacked);
-	Nsolve     = (rh->options->input.Anderson_coefficients == ANDERSON_PER_BLOCK) ? rh->solver->outer.Npack : 1; /* after setupVariables */
+	RH_TRY(RH_MALLOC(rh, an->valid, rh->solver->outer.Npacked));
+	RH_TRY(RH_MALLOC(rh, an->validg, rh->solver->outer.Npacked));
+	Nsolve = (rh->options->input.Anderson_coefficients == ANDERSON_PER_BLOCK) ? rh->solver->outer.Npack : 1; /* after setupVariables */
 	RH_TRY(RH_CALLOC(rh, an->gamma, (size_t) Nsolve * (m > 0 ? m : 1)));
-	an->info = (AndersonSolve *) callocOrAbort(Nsolve, sizeof(AndersonSolve));
+	RH_TRY(RH_CALLOC(rh, an->info, Nsolve));
 	if ((an->a = andersonInit(rh->solver->outer.Npacked, m)) == NULL) {
 		return Fail(rh, RH_E_NOMEM, routineName, "Anderson history of %ld values, depth %d: about %zu bytes", rh->solver->outer.Npacked, m,
 					(size_t) rh->solver->outer.Npacked * (17 * (size_t) (m + 1) + 8 * (size_t) m + 9));
@@ -1936,10 +1936,10 @@ static rh_status newtonAlloc(RHState *rh)
 	RH_TRY(RH_MALLOC(rh, nw->gut, rh->solver->outer.Nstate));
 	RH_TRY(RH_MALLOC(rh, nw->rt, rh->solver->outer.Nstate));
 	RH_TRY(setupVariables(rh, rh->options->input.Newton_variables, EXTRAPOLATE_ALL, it->x, &nw->w));
-	nw->valid   = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
-	nw->validg  = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
-	nw->validt  = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
-	nw->validgt = (unsigned char *) mallocOrAbort(rh->solver->outer.Nstate);
+	RH_TRY(RH_MALLOC(rh, nw->valid, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->validg, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->validt, rh->solver->outer.Nstate));
+	RH_TRY(RH_MALLOC(rh, nw->validgt, rh->solver->outer.Nstate));
 	if ((nw->gm = gmresInit(rh->solver->outer.Nstate, k)) == NULL) {
 		return Fail(rh, RH_E_NOMEM, routineName, "GMRES basis of %ld values, %d vectors: %zu bytes", rh->solver->outer.Nstate, k + 1,
 					(size_t) rh->solver->outer.Nstate * (size_t) (k + 1) * sizeof(double));

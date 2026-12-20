@@ -114,6 +114,11 @@ void h5Lambda(RHState *rh, H5Out *out);
 const char *h5SpaceDims(RHState *rh);
 void        rhResultFluxH5(RHState *rh, H5Out *out);
 
+/* What state.h5 holds of the geometry besides the coordinates (geomwriters.c, by topology): the column mass of a
+   hydrostatic 1-D run, /atmosphere/cmass, the depth scale that the hydrostatic equilibrium leaves and a ray run
+   from the state takes (B-112). The other topologies write nothing. */
+void rhStateGeometryH5(RHState *rh, H5Out *out);
+
 /* --- state.h5 and diagnostics.h5 (h5state.c, h5diag.c) -------------- */
 
 /* state.h5: the active atoms (structure, populations, rates), the

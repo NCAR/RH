@@ -318,7 +318,7 @@ rh_status warmCapture(RHState *rh)
 				if (ast->rho_warm[kr] != NULL) freeMatrix(rh, (void **) ast->rho_warm[kr]);
 			free(ast->rho_warm);
 		}
-		ast->rho_warm = (double ***) callocOrAbort(atom->Nline > 0 ? atom->Nline : 1, sizeof(double **));
+		RH_TRY_GOTO(status, failed, RH_CALLOC(rh, ast->rho_warm, atom->Nline > 0 ? atom->Nline : 1));
 		for (kr = 0; kr < atom->Nline; kr++) {
 			const AtomicLine *line = &atom->line[kr];
 			TransitionState  *ls   = lineState(rh, line);
@@ -609,8 +609,8 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 			   corresponding to nspect. --                 -------------- */
 
 		free(rh->solver->radiation.PRDindex); /* an earlier solve's (Q-68) */
-		rh->solver->radiation.PRDindex = (int *) mallocOrAbort(rh->model->spectrum.Nspect * sizeof(int));
-		index                          = 0;
+		RH_TRY_GOTO(status, failed, RH_MALLOC(rh, rh->solver->radiation.PRDindex, rh->model->spectrum.Nspect));
+		index = 0;
 		for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++) {
 			if (containsPRDline(rh, &rh->model->spectrum.as[nspect])) {
 				rh->solver->radiation.PRDindex[nspect] = index;
@@ -623,7 +623,9 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 		/* --- Which wavelengths the PRD sub-iterations re-solve, and the
 			   rows of Jgas_fixed (N-27) --                  -------------- */
 
-		char *isPRD = (char *) mallocOrAbort(rh->model->spectrum.Nspect);
+		char *isPRD = NULL;
+
+		RH_TRY_GOTO(status, failed, RH_MALLOC(rh, isPRD, rh->model->spectrum.Nspect));
 
 		for (nspect = 0; nspect < rh->model->spectrum.Nspect; nspect++)
 			isPRD[nspect] = containsPRDline(rh, &rh->model->spectrum.as[nspect]);
