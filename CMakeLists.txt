@@ -704,7 +704,7 @@ add_test(NAME librh_so_no_files_control
 set_tests_properties(librh_so_no_files librh_so_no_files_control PROPERTIES LABELS unit
   SKIP_REGULAR_EXPRESSION "SKIP:")
 set_tests_properties(librh_so_no_files_control PROPERTIES
-  PASS_REGULAR_EXPRESSION "functions: fmemopen fopen open stat xdr_int xdrmem_create")
+  PASS_REGULAR_EXPRESSION "functions:[ \n]+fmemopen fopen open stat xdr_int xdrmem_create")
 
 # The geometry archives are core too for phase 5 (Q-74 c): the same check on each,
 # with its allow-list. POSITIVE is a symbol every geometry archive uses (nm cannot

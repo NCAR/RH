@@ -135,7 +135,7 @@ list(REMOVE_DUPLICATES found)
 list(SORT found)
 if(found)
   list(JOIN found " " text)
-  message(FATAL_ERROR "${LIB} references the file or XDR functions: ${text}\n"
+  message(FATAL_ERROR "${LIB} references the file or XDR functions:\n  ${text}\n"
                       "librh.so opens no file and links no XDR library (Q-133); the client's "
                       "loader gives the bytes")
 endif()
