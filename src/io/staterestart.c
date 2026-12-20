@@ -419,7 +419,7 @@ rh_status rhReadStatePopsRestart(RHState *rh)
 	int        n;
 
 	if (!takesState(rh)) return RH_OK;
-	rhMakeSpeciesRecords(rh);
+	RH_TRY(rhMakeSpeciesRecords(rh));
 	for (n = 0; n < rh->options->atoms.count && status == RH_OK; n++) {
 		const SpeciesEntry *entry = &rh->options->atoms.entry[n];
 		const Atom         *atom;

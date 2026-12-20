@@ -703,7 +703,10 @@ static void sharedRun(RHState *rh, int run)
 		   (the log file is shared), the state's own values derived
 		   from the options are set (optionsApplyState) -- ------------- */
 
-	state_c                   = rhStateCreateOn(rh->model);
+	if (rhStateCreateOn(rh->model, &state_c) != RH_OK) {
+		fprintf(stderr, "twosolves: no memory for the state\n");
+		exit(RH_EXIT_FATAL);
+	}
 	state_c->atmos->grid      = &grid_c;
 	state_c->solver->geometry = &geometry_c;
 	ExitOnError(state_c, rhSelectGeometry(state_c, &gp));
@@ -815,7 +818,7 @@ static void warmRules(RHState *rh)
 	char          atmos1[MAX_VALUE_LENGTH], stokes1[MAX_VALUE_LENGTH];
 	RHSolveParams solve;
 
-	rhStateOwnOptions(rh);
+	ExitOnError(rh, rhStateOwnOptions(rh));
 	strcpy(atmos1, rh->options->input.atmos_input);
 	strcpy(stokes1, rh->options->input.Stokes_input);
 	solve.NmaxIter  = rh->options->input.NmaxIter;
@@ -930,8 +933,11 @@ int main(int argc, char *argv[])
 	fd0_at_start = (fcntl(0, F_GETFD) != -1);
 	fprintf(stderr, "twosolves: descriptor 0 %s at the start\n", fd0_at_start ? "open" : "closed");
 	reportHeapAt("before run 1");
-	state_a = rhStateCreate(ONE_D_PLANE, &grid_a, &geometry_a);
-	state_b = rhStateCreate(ONE_D_PLANE, &grid_b, &geometry_b);
+	if (rhStateCreate(ONE_D_PLANE, &grid_a, &geometry_a, &state_a) != RH_OK ||
+		rhStateCreate(ONE_D_PLANE, &grid_b, &geometry_b, &state_b) != RH_OK) {
+		fprintf(stderr, "twosolves: no memory for the states\n");
+		return RH_EXIT_FATAL;
+	}
 	rhIoWriteInstallHooks(state_a);
 	rhIoWriteInstallHooks(state_b);
 	rhUseFileLoader(state_a);
@@ -989,7 +995,7 @@ int main(int argc, char *argv[])
 		char atmos1[MAX_VALUE_LENGTH], stokes1[MAX_VALUE_LENGTH];
 
 		snapshotB(rh);
-		rhStateOwnOptions(rh);
+		ExitOnError(rh, rhStateOwnOptions(rh));
 		strcpy(atmos1, rh->options->input.atmos_input);
 		strcpy(stokes1, rh->options->input.Stokes_input);
 		if (getenv("RH_TWO_SOLVES_ATMOS") != NULL) setFile(rh->options->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
@@ -1021,7 +1027,7 @@ int main(int argc, char *argv[])
 
 		rh_status status;
 
-		rhStateOwnOptions(rh);
+		ExitOnError(rh, rhStateOwnOptions(rh));
 		setFile(rh->options->input.atmos_input, "RH_TWO_SOLVES_REFUSED");
 		setFile(rh->options->input.Stokes_input, "RH_TWO_SOLVES_REFUSED_STOKES");
 		parseAtmosphere(rh);
@@ -1041,7 +1047,7 @@ int main(int argc, char *argv[])
 		solveAndWrite(rh, 2, RH_INIT_COLD);
 	} else {
 		if (!strcmp(mode, "other")) {
-			rhStateOwnOptions(rh); /* the options are the model's too: the state edits a copy of its own (Q-85 a4) */
+			ExitOnError(rh, rhStateOwnOptions(rh)); /* the options are the model's too: the state edits a copy of its own (Q-85 a4) */
 			setFile(rh->options->input.atmos_input, "RH_TWO_SOLVES_ATMOS");
 			setFile(rh->options->input.Stokes_input, "RH_TWO_SOLVES_STOKES");
 		}

@@ -607,10 +607,12 @@ static rh_status convertSpecies(Conv *C, bool_t isAtom, const char *name, const 
 
 static rh_status checkDocument(RHState *rh, const char *text, size_t length)
 {
-	RHState  *probe = rhStateCreate(rh->model->topology, NULL, NULL);
-	FILE     *null  = fopen("/dev/null", "w");
+	RHState  *probe;
+	FILE     *null;
 	rh_status status;
 
+	RH_TRY(rhStateCreate(rh->model->topology, NULL, NULL, &probe));
+	null                       = fopen("/dev/null", "w");
 	probe->commandline.mode    = rh->commandline.mode;
 	probe->commandline.logfile = null;
 	status                     = readConfigTomlText(probe, "the converted document", text, length);
@@ -681,7 +683,13 @@ rh_status convertConfig(RHState *rh, FILE *out)
 
 	/* --- The defaults of this geometry, for the values -- ----------- */
 
-	dflt = rhStateCreate(rh->model->topology, NULL, NULL);
+	if ((status = rhStateCreate(rh->model->topology, NULL, NULL, &dflt)) != RH_OK) {
+		fclose(C.doc);
+		fclose(C.notes);
+		free(C.docBuf);
+		free(C.notesBuf);
+		return status;
+	}
 	optionsInit(dflt);
 	dataLegacyDefaults(dflt);
 

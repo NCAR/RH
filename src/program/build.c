@@ -33,8 +33,9 @@
 RHState *rhProgramStateMake(enum Topology topology, const CommandLine *cl, const GeometryProgram **gp,
 							rh_status *status)
 {
-	RHState *rh = rhStateCreate(topology, NULL, NULL);
+	RHState *rh;
 
+	if ((*status = rhStateCreate(topology, NULL, NULL, &rh)) != RH_OK) return NULL; /* no state to say it in: the caller reports */
 	rhIoWriteInstallHooks(rh);
 	rhUseFileLoader(rh);
 	rh->commandline = *cl;

@@ -74,7 +74,10 @@ static double e2(double x)
 
 int main(int argc, char *argv[])
 {
-	rh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
+	if (rhStateCreate(ONE_D_PLANE, NULL, NULL, &rh) != RH_OK) {
+		fprintf(stderr, "%s: no memory for the state\n", argv[0]);
+		return EXIT_FAILURE;
+	}
 	register int i;
 
 	char labels[N_MAX_LEVEL][ATOM_LABEL_WIDTH + 1] =

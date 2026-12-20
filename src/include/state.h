@@ -382,13 +382,15 @@ static inline PRDQuadrature prdIncoming(const RHState *rh)
 	   topology of the program, the addresses of its grid and geometry
 	   (NULL in the tools), one thread, and the initial values of the
 	   modules (<MODULE>_STATE_INIT, and the mutexes, which are made
-	   by pthread_mutex_init). The library aborts on out-of-memory.
+	   by pthread_mutex_init). The state is returned through out; the
+	   allocations are small (structs) and abort on out-of-memory, so
+	   the status is RH_OK (the same holds for rhStateCreateOn).
 	   rhStateDestroy is the free path of a run (freeRun, below), then
 	   the mutexes and the blocks; it is NULL-safe. The geometry and
 	   the grid are the program's: it frees them before freeRun --  */
 
-RHState *rhStateCreate(enum Topology topology, void *grid, void *geometry);
-void     rhStateDestroy(RHState *rh);
+RH_NODISCARD rh_status rhStateCreate(enum Topology topology, void *grid, void *geometry, RHState **out);
+void                   rhStateDestroy(RHState *rh);
 
 /* --- Sharing (Q-85 a4). The options, the tables and the model are
 	   shared by reference count: a state holds one reference on each
@@ -428,15 +430,19 @@ void     rhStateDestroy(RHState *rh);
 	   The state holds the clone's one reference, so destroying the state
 	   frees the clone's rays and drops the references. Like rhStateCreateOn
 	   the caller sets the grid and geometry pointers and calls
-	   optionsApplyState; the geometry's rays are the clone's -- ----- */
+	   optionsApplyState; the geometry's rays are the clone's. The arrays of
+	   the rays are model-sized: a failure to allocate them gives
+	   RH_E_NOMEM with *out NULL and no message (there is no state to hold
+	   it: the caller reports). rhStateOwnOptions: RH_E_NOMEM (recorded
+	   in rh) leaves the state its old options -- ----- */
 
-RHState *rhStateCreateOn(RHModel *model);
-RHState *rhStateCreateOnRays(RHModel *parent, int Nrays, const double *mux, const double *muy, const double *muz,
-							 const double *wmu);
-RHModel *modelRetain(RHModel *model);
-void     modelRelease(RHState *rh);
-void     rhStateUseTables(RHState *rh, RHTables *tables);
-void     rhStateOwnOptions(RHState *rh);
+RH_NODISCARD rh_status rhStateCreateOn(RHModel *model, RHState **out);
+RH_NODISCARD rh_status rhStateCreateOnRays(RHModel *parent, int Nrays, const double *mux, const double *muy, const double *muz,
+										   const double *wmu, RHState **out);
+RHModel               *modelRetain(RHModel *model);
+void                   modelRelease(RHState *rh);
+void                   rhStateUseTables(RHState *rh, RHTables *tables);
+RH_NODISCARD rh_status rhStateOwnOptions(RHState *rh);
 
 /* --- The free path of a run (model/freerun.c, Q-68): the solver,
 	   the atmosphere and the model in that order (a model outlives

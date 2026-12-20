@@ -310,7 +310,7 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 
 rh_status printConfig(RHState *rh, FILE *out)
 {
-	RHState  *dflt                   = rhStateCreate(rh->model->topology, NULL, NULL);
+	RHState  *dflt;
 	char      current[MAX_LINE_SIZE] = "";
 	int       k, method = tomlMethodMask(rh);
 	unsigned  geom = tomlGeomMask(rh);
@@ -319,6 +319,7 @@ rh_status printConfig(RHState *rh, FILE *out)
 	/* --- The defaults of this geometry, to tell them from derived
 		   values -- ------------------------------------------------- */
 
+	RH_TRY(rhStateCreate(rh->model->topology, NULL, NULL, &dflt));
 	optionsInit(dflt);
 	dataLegacyDefaults(dflt);
 

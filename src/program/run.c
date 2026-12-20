@@ -304,7 +304,7 @@ int rhProgramMain(int argc, char *argv[])
 int rhProgramMainWith(int argc, char                                                              *argv[],
 					  rh_status (*after)(RHState *rh, const GeometryProgram *gp, void *arg), void *arg)
 {
-	RHState               *rh = rhStateCreate(ONE_D_PLANE, NULL, NULL); /* the topology is settled below */
+	RHState               *rh = NULL; /* made below: the topology is settled later */
 	const GeometryProgram *gp;
 	GCheckOptions          opt;
 	enum Topology          topology = ONE_D_PLANE; /* settled below */
@@ -313,6 +313,11 @@ int rhProgramMainWith(int argc, char                                            
 	const char            *logfileName;
 	const double           startWall = wallClock();
 	rh_status              made;
+
+	if (rhStateCreate(ONE_D_PLANE, NULL, NULL, &rh) != RH_OK) {
+		fprintf(stderr, "%s: no memory for the state\n", argv[0]);
+		exit(RH_EXIT_FATAL);
+	}
 
 	/* --- The command line, then the geometry and the mode, then the
 		   state --                                      -------------- */
@@ -342,6 +347,10 @@ int rhProgramMainWith(int argc, char                                            
 		cl.columns = columns;
 		cl.program = argv[0];
 		rh         = rhProgramStateMake(topology, &cl, &gp, &made);
+		if (rh == NULL) {
+			fprintf(stderr, "%s: no memory for the state\n", argv[0]);
+			exit(RH_EXIT_FATAL);
+		}
 		ExitOnError(rh, made);
 		rh->stats.startWall = startWall;
 	}

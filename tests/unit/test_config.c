@@ -394,7 +394,7 @@ static void testOptionsCopy(void)
 
 	/* --- The deep copy -- ------------------------------------------- */
 
-	optionsCopy(copy, src);
+	CHECK_OK(optionsCopy(rh, copy, src));
 	CHECK(copy->finished && copy->Nkeyword == src->Nkeyword && copy->input.iterLimit == src->input.iterLimit &&
 			  copy->outputRays.entry[1].muz == src->outputRays.entry[1].muz,
 		  "optionsCopy: the values are not those of the source");
@@ -438,7 +438,7 @@ static void testOptionsCopy(void)
 
 	/* --- A copy into an object that holds a list: that is freed first (LeakSanitizer) -- */
 
-	optionsCopy(copy, src);
+	CHECK_OK(optionsCopy(rh, copy, src));
 	CHECK(sameSpecies(&copy->atoms, &src->atoms), "optionsCopy into a filled object: not a deep copy");
 
 	/* --- Freeing the copy, then the source, is clean (the san build's unit tests check it) -- */
@@ -577,8 +577,9 @@ static void testShowKeywords(void)
 
 static void testFreshThreads(void)
 {
-	RHState *fresh = rhStateCreate(ONE_D_PLANE, NULL, NULL);
+	RHState *fresh = NULL;
 
+	CHECK_OK(rhStateCreate(ONE_D_PLANE, NULL, NULL, &fresh));
 	CHECK(fresh->run.Nthreads == 1, "rhStateCreate: Nthreads is %d", fresh->run.Nthreads);
 	rhStateDestroy(fresh);
 	CHECK(rh->run.Nthreads >= 0, "the test state has a thread count");

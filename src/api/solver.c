@@ -35,7 +35,10 @@ rh_status rh_solver_create(rh_model *model, rh_env *env, rh_solver **out, rh_err
 	if (model == NULL || out == NULL) return apiFail(err, RH_E_INPUT, where, "model and solver must not be NULL");
 	*out = NULL;
 	if ((s = (rh_solver *) calloc(1, sizeof(rh_solver))) == NULL) return apiFail(err, RH_E_NOMEM, where, "no memory");
-	rh                   = rhStateCreateOn(model->b->model);
+	if ((status = rhStateCreateOn(model->b->model, &rh)) != RH_OK) {
+		free(s);
+		return apiFail(err, status, where, "no memory for the state");
+	}
 	rh->atmos->grid      = (struct Grid *) calloc(1, model->gp->grid_size);
 	rh->solver->geometry = (struct Geometry *) calloc(1, model->gp->geometry_size);
 	if (rh->atmos->grid == NULL || rh->solver->geometry == NULL) {

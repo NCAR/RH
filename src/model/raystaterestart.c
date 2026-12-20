@@ -32,7 +32,7 @@
 
 /* ------- begin -------------------------- rhMakeSpeciesRecords.c - */
 
-void rhMakeSpeciesRecords(RHState *rh)
+rh_status rhMakeSpeciesRecords(RHState *rh)
 {
 	/* --- The solver's records of the species of the lists, zeroed, if
 		   there are none yet: the populations of an earlier run are read
@@ -43,14 +43,14 @@ void rhMakeSpeciesRecords(RHState *rh)
 		   a state's arrays -- ----------------------------------------- */
 
 	if (rh->solver->species.atoms == NULL && rh->options->atoms.count > 0) {
-		rh->solver->species.atoms = (AtomState *) callocOrAbort((size_t) rh->options->atoms.count, sizeof(AtomState));
-		rh->solver->species.Natom = rh->options->atoms.count;
+		RH_TRY(RH_CALLOC(rh, rh->solver->species.atoms, rh->options->atoms.count));
+		rh->solver->species.Natom = rh->options->atoms.count; /* after the array */
 	}
 	if (rh->solver->species.molecules == NULL && rh->options->molecules.count > 0) {
-		rh->solver->species.molecules =
-			(MoleculeState *) callocOrAbort((size_t) rh->options->molecules.count, sizeof(MoleculeState));
+		RH_TRY(RH_CALLOC(rh, rh->solver->species.molecules, rh->options->molecules.count));
 		rh->solver->species.Nmolecule = rh->options->molecules.count;
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- rhMakeSpeciesRecords.c - */
 
@@ -66,22 +66,27 @@ static char *copyString(const char *s)
 	return c;
 }
 
-static RHPopsRestart *copyPopsRestart(const RHPopsRestart *r)
+static rh_status copyPopsRestart(RHState *rh, const RHPopsRestart *r, RHPopsRestart **out)
 {
 	RHPopsRestart *c;
 	size_t         Npop;
 
-	if (r == NULL) return NULL;
+	*out = NULL;
+	if (r == NULL) return RH_OK;
 	c          = (RHPopsRestart *) callocOrAbort(1, sizeof(RHPopsRestart));
 	c->atmosID = copyString(r->atmosID);
 	c->Nlevel  = r->Nlevel;
 	c->Nspace  = r->Nspace;
 	if (r->n != NULL) {
 		Npop = (size_t) r->Nlevel * (size_t) r->Nspace;
-		c->n = (double *) mallocOrAbort(Npop * sizeof(double));
+		if (RH_MALLOC(rh, c->n, Npop) != RH_OK) {
+			freePopsRestart(c);
+			return RH_E_NOMEM;
+		}
 		memcpy(c->n, r->n, Npop * sizeof(double));
 	}
-	return c;
+	*out = c;
+	return RH_OK;
 }
 
 /* --- An ACTIVE entry of the lists of a ray state starts from
@@ -117,7 +122,7 @@ rh_status rhRayOptionsFrom(RHState *ray, const RHState *mstate, enum RestartKind
 	if (mstate->options->kurucz.count > 0 && mstate->options->kurucz.file == NULL)
 		return Fail(ray, RH_E_STATE, routineName, "The main run has %d Kurucz line lists but no file names",
 					mstate->options->kurucz.count);
-	optionsCopy(o, mstate->options);
+	RH_TRY(optionsCopy(ray, o, mstate->options));
 
 	/* --- The rays of the main run are not those of a ray (Q-80 b) -- */
 
@@ -182,17 +187,22 @@ rh_status rhRestartAtmosphere(RHState *ray, const RHState *from)
 	   involved), a passive atom from the main entry's own, which was
 	   read -- ---------------------------------------------------- */
 
-static RHPopsRestart *popsOf(const RHState *from, const double *n, int Nlevel)
+static rh_status popsOf(RHState *rh, const RHState *from, const double *n, int Nlevel, RHPopsRestart **out)
 {
 	RHPopsRestart *r    = (RHPopsRestart *) callocOrAbort(1, sizeof(RHPopsRestart));
 	size_t         Npop = (size_t) Nlevel * (size_t) from->atmos->Nspace;
 
+	*out       = NULL;
 	r->atmosID = copyString(from->atmos->ID);
 	r->Nlevel  = Nlevel;
 	r->Nspace  = from->atmos->Nspace;
-	r->n       = (double *) mallocOrAbort(Npop * sizeof(double));
+	if (RH_MALLOC(rh, r->n, Npop) != RH_OK) {
+		freePopsRestart(r);
+		return RH_E_NOMEM;
+	}
 	memcpy(r->n, n, Npop * sizeof(double));
-	return r;
+	*out = r;
+	return RH_OK;
 }
 
 rh_status rhRestartPops(RHState *ray, const RHState *from)
@@ -202,7 +212,7 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 	SpeciesEntry *entry;
 	RHState      *mstate = (RHState *) from; /* read only: the accessors take a non-const state */
 
-	rhMakeSpeciesRecords(ray);
+	RH_TRY(rhMakeSpeciesRecords(ray));
 	for (n = 0; n < ray->options->atoms.count; n++) {
 		entry = &ray->options->atoms.entry[n];
 		freePopsRestart(ray->solver->species.atoms[n].pops_restart);
@@ -214,10 +224,10 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 
 			if (atom == NULL || !atom->active || atomState(mstate, atom)->n == NULL)
 				return Fail(ray, RH_E_STATE, routineName, "Atom %d of the ray state is ACTIVE, but not in the main run", n);
-			ray->solver->species.atoms[n].pops_restart = popsOf(from, atomState(mstate, atom)->n[0], atom->Nlevel);
-			ray->solver->species.atoms[n].restartPops  = TRUE; /* the model's atom starts from its own initial_solution: not this state */
+			RH_TRY(popsOf(ray, from, atomState(mstate, atom)->n[0], atom->Nlevel, &ray->solver->species.atoms[n].pops_restart));
+			ray->solver->species.atoms[n].restartPops = TRUE; /* the model's atom starts from its own initial_solution: not this state */
 		} else if (n < mstate->solver->species.Natom)
-			ray->solver->species.atoms[n].pops_restart = copyPopsRestart(mstate->solver->species.atoms[n].pops_restart);
+			RH_TRY(copyPopsRestart(ray, mstate->solver->species.atoms[n].pops_restart, &ray->solver->species.atoms[n].pops_restart));
 	}
 	for (n = 0; n < ray->options->molecules.count; n++) {
 		entry = &ray->options->molecules.entry[n];
@@ -229,8 +239,9 @@ rh_status rhRestartPops(RHState *ray, const RHState *from)
 
 			if (molecule == NULL || !molecule->active || moleculeState(mstate, molecule)->nv == NULL)
 				return Fail(ray, RH_E_STATE, routineName, "Molecule %d of the ray state is ACTIVE, but not in the main run", n);
-			ray->solver->species.molecules[n].pops_restart = popsOf(from, moleculeState(mstate, molecule)->nv[0], molecule->Nv);
-			ray->solver->species.molecules[n].restartPops  = TRUE;
+			RH_TRY(popsOf(ray, from, moleculeState(mstate, molecule)->nv[0], molecule->Nv,
+						  &ray->solver->species.molecules[n].pops_restart));
+			ray->solver->species.molecules[n].restartPops = TRUE;
 		}
 	}
 	return RH_OK;

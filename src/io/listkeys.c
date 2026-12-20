@@ -281,10 +281,7 @@ rh_status tomlListKeys(FILE *out)
 	int                        k, g, m;
 
 	for (g = 0; g < 3; g++) {
-		if ((st[g] = rhStateCreate(topology[g], NULL, NULL)) == NULL) {
-			status = RH_E_NOMEM;
-			break;
-		}
+		if ((status = rhStateCreate(topology[g], NULL, NULL, &st[g])) != RH_OK) break;
 		optionsInit(st[g]);
 	}
 	fprintf(out, "{\n  \"format\": 1,\n  \"keys\": [\n");

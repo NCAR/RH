@@ -568,7 +568,7 @@ RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 
 RH_NODISCARD rh_status rhReadPopsRestart(RHState *rh);
 RH_NODISCARD rh_status rhRereadPopsRestart(RHState *rh);  /* ACTIVE entries again: before a second solve */
-void                   rhMakeSpeciesRecords(RHState *rh); /* the solver's records of the lists' species, if there are none */
+RH_NODISCARD rh_status rhMakeSpeciesRecords(RHState *rh); /* the solver's records of the lists' species, if there are none */
 void                   popsRestartForce(RHState *rh);
 
 /* --- A TOML run reads all of it from the state.h5 of restart.state_file (Q-100, staterestart.c):

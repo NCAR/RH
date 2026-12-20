@@ -8,19 +8,28 @@
 
 #include <stdlib.h>
 
+#include "alloc.h"
 #include "interpitop.h"
 
 /* ------- begin -------------------------- apiInterpItop.c ------ */
 
-int apiInterpItop(const double *node, int nn, const double *mu, int n, const double *src, int nspect, double *dst)
+rh_status apiInterpItop(const double *node, int nn, const double *mu, int n, const double *src, int nspect, double *dst,
+						int *clamped_out)
 {
-	int    *order = (int *) malloc((size_t) nn * sizeof(int));
-	int    *lo    = (int *) malloc((size_t) n * sizeof(int));
-	int    *hi    = (int *) malloc((size_t) n * sizeof(int));
-	double *w     = (double *) malloc((size_t) n * sizeof(double));
+	int    *order = (int *) mallocOrNull((size_t) nn * sizeof(int), "apiInterpItop", "order");
+	int    *lo    = (int *) mallocOrNull((size_t) n * sizeof(int), "apiInterpItop", "lo");
+	int    *hi    = (int *) mallocOrNull((size_t) n * sizeof(int), "apiInterpItop", "hi");
+	double *w     = (double *) mallocOrNull((size_t) n * sizeof(double), "apiInterpItop", "w");
 	int     i, j, k, clamped = 0;
 
-	if (order == NULL || lo == NULL || hi == NULL || w == NULL) abort();
+	*clamped_out = 0;
+	if (order == NULL || lo == NULL || hi == NULL || w == NULL) {
+		free(order);
+		free(lo);
+		free(hi);
+		free(w);
+		return RH_E_NOMEM;
+	}
 	for (i = 0; i < nn; i++) {
 		for (j = i; j > 0 && node[order[j - 1]] > node[i]; j--) order[j] = order[j - 1];
 		order[j] = i;
@@ -58,6 +67,7 @@ int apiInterpItop(const double *node, int nn, const double *mu, int n, const dou
 	free(lo);
 	free(hi);
 	free(w);
-	return clamped;
+	*clamped_out = clamped;
+	return RH_OK;
 }
 /* ------- end ---------------------------- apiInterpItop.c ------ */

@@ -36,7 +36,7 @@ int main(void)
 	int          clamped, k;
 	double       expect;
 
-	clamped = apiInterpItop(node, 4, mu, 9, &src[0][0], 2, &dst[0][0]);
+	CHECK(apiInterpItop(node, 4, mu, 9, &src[0][0], 2, &dst[0][0], &clamped) == RH_OK, "apiInterpItop failed");
 	CHECK(clamped == 2, "outside the nodes: %d, expected 2 (0.1 and 0.2 - 1e-12)", clamped);
 
 	/* --- At a node: exactly the given value -- */
@@ -65,7 +65,7 @@ int main(void)
 		const double n1[1] = {0.6}, s1[1] = {3.5}, m1[3] = {0.6, 0.3, 1.0};
 		double       d1[3];
 
-		clamped = apiInterpItop(n1, 1, m1, 3, s1, 1, d1);
+		CHECK(apiInterpItop(n1, 1, m1, 3, s1, 1, d1, &clamped) == RH_OK, "apiInterpItop failed");
 		CHECK(clamped == 2 && d1[0] == 3.5 && d1[1] == 3.5 && d1[2] == 3.5, "one node: %d, %g %g %g", clamped, d1[0], d1[1], d1[2]);
 	}
 
@@ -75,7 +75,7 @@ int main(void)
 		const double n2[2] = {0.3, 0.6}, s2[2] = {1.0, 2.0}, m2[2] = {0.9, 1.0};
 		double       d2[2];
 
-		clamped = apiInterpItop(n2, 2, m2, 2, s2, 1, d2);
+		CHECK(apiInterpItop(n2, 2, m2, 2, s2, 1, d2, &clamped) == RH_OK, "apiInterpItop failed");
 		CHECK(clamped == 2 && d2[0] == 2.0 && d2[1] == 2.0, "above the largest node: %d, %g %g", clamped, d2[0], d2[1]);
 	}
 

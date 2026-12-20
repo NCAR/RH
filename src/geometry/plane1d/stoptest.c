@@ -119,7 +119,10 @@ int main(int argc, char *argv[])
 		return RH_EXIT_USAGE;
 	}
 
-	rh = rhStateCreate(ONE_D_PLANE, &grid_data, &geometry_data);
+	if (rhStateCreate(ONE_D_PLANE, &grid_data, &geometry_data, &rh) != RH_OK) {
+		fprintf(stderr, "stoptest: no memory for the state\n");
+		return RH_EXIT_FATAL;
+	}
 	rhIoWriteInstallHooks(rh);
 	rhUseFileLoader(rh);
 	ExitOnError(rh, rhSelectGeometry(rh, &gp));

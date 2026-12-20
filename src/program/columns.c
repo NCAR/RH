@@ -187,8 +187,8 @@ static rh_status makeColumnState(RHState *builder, const GeometryProgram *gp, at
 	const GeometryProgram *g;
 	rh_status              status;
 
-	*out                 = NULL;
-	cs                   = rhStateCreateOn(builder->model);
+	*out = NULL;
+	RH_TRY(rhStateCreateOn(builder->model, &cs));
 	cs->atmos->grid      = (struct Grid *) calloc(1, gp->grid_size);
 	cs->solver->geometry = (struct Geometry *) calloc(1, gp->geometry_size);
 	if (cs->atmos->grid == NULL || cs->solver->geometry == NULL) {
