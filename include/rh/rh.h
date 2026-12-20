@@ -26,11 +26,25 @@
 	   asked for. After a failed call the object is as it was before it,
 	   except where a call says otherwise.
 
-	   MEMORY AND ABORTS. RH_E_NOMEM is returned only for the API's own
-	   allocations. The core of the library aborts the process (it does
-	   not return) when it runs out of memory and when an internal
-	   assertion fails; Q-103 will change the first. Do not rely on an
-	   error return for either.
+	   MEMORY AND ABORTS (Q-134). An allocation whose size grows with the
+	   model or the atmosphere (arrays over depth points, wavelengths,
+	   rays, levels, lines, species, the rows of a file, the entries of a
+	   configuration) returns RH_E_NOMEM when it fails, with the routine
+	   and the number of bytes in err. Two things end the process (abort;
+	   the call does not return): an allocation of a small, fixed size
+	   that fails (a struct, a handful of pointers, a short string; with
+	   overcommit the system's out-of-memory handling acts long before
+	   one does), or a mutex that cannot be made; and a broken internal
+	   invariant (an assertion: a bug in RH, not something the input or
+	   the caller can cause). After RH_E_NOMEM the process goes on: no
+	   crash, no leak, the error in err, and the object as after any
+	   failure of that call: a failed rh_*_create gives no object and
+	   may be called again; a failed rh_options_set or
+	   rh_options_load_toml leaves the options to be set again; a
+	   failed rh_solver_set_atmos, rh_solver_init, rh_solver_solve or
+	   rh_solver_synthesize leaves the solver to be set up again from
+	   rh_solver_set_atmos, which then gives, at the same thread count,
+	   the same results bit for bit as a solver that never failed.
 
 	   Every descriptor struct starts with its size, which the caller
 	   sets to sizeof the struct; a descriptor with a smaller size is

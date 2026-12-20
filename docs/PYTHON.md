@@ -162,8 +162,9 @@ A non-OK status of the library raises a subclass of `rh.RHError(status, where, m
 `StateError`, `InternalError`. A failed solve has the filled `SolveInfo` as `.info`. A solve that reaches its iteration
 limit is **not** an exception: `info.converged` is False, `info.outcome == Outcome.LIMIT`, and a warning goes to the log.
 
-The core of the library still **aborts the process** for most out-of-memory cases and for a failed internal assertion
-(`rh.h`, Q-103): Python cannot catch that.
+Out of memory for anything sized by the model or the atmosphere raises `NoMemory`, and the object can be used again as
+after any failure of that call (`rh.h`, Q-134). The core still **aborts the process** when a small, fixed-size
+allocation fails and when an internal assertion fails (a bug in RH): Python cannot catch that.
 
 ## Logging
 
