@@ -71,13 +71,17 @@ EXPECT = {
 }
 
 
-# The routines converted from the aborting allocators to RH_E_NOMEM (Q-141, src/physics): every one of them that a
+# The routines converted from the aborting allocators to RH_E_NOMEM (Q-141, src/physics; Q-142, src/transfer and src/nlte): every one of them that a
 # variant's count run reaches gets at least one injected failure (checked below, whatever the sampling picks), and the
 # ones no variant reached are listed at the end.
 CONVERTED = {
     "backgroundLayout", "backgroundOpacities", "chemicalEquilibrium", "buildCollisionData", "CollisionRate",
     "addJgasRay", "rlk_prepare", "LTEpops", "LTEpops_elem", "passive_bb", "dFMetals", "Profile", "MolecularProfile",
     "prdIntegrateRange", "PRDScatter", "prdAngleIntegrateRange", "PRDAngleScatter",
+    # Q-142: src/transfer and src/nlte
+    "gcheckRun", "warmCapture", "initSolutionMode", "Redistribute", "prdSubIterations", "iterateFixedPoint",
+    "setupVariables", "errorEstimate", "andersonAlloc", "newtonAlloc", "statEquil", "statEquilMolecule",
+    "bgScatterIterate", "bgScatterBefore", "Formal", "alloc_as",
 }
 
 
@@ -184,8 +188,8 @@ routines = set()
 for v in VARIANTS:
     routines |= variant_run(v)
 print(f"alloc_nomem: {len(routines)} allocation routines failed and recovered: " + ", ".join(sorted(routines)))
-print("alloc_nomem: converted routines (Q-141) reached by these variants: " + ", ".join(sorted(CONVERTED & routines)))
-print("alloc_nomem: converted routines (Q-141) not reached by these variants: " + (", ".join(sorted(CONVERTED - routines)) or "none"))
+print("alloc_nomem: converted routines (Q-141, Q-142) reached by these variants: " + ", ".join(sorted(CONVERTED & routines)))
+print("alloc_nomem: converted routines (Q-141, Q-142) not reached by these variants: " + (", ".join(sorted(CONVERTED - routines)) or "none"))
 
 # --- the program ---------------------------------------------------------------------------------------
 
