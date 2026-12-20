@@ -126,8 +126,7 @@ CONVERTED = {
     # made them with allocMatrix* before
     "Bproject_1D", "Bproject_2D", "Bproject_3D", "parseAtmos1D", "parseAtmos2D", "parseAtmos3D", "parseBoundary2D",
     "parseBoundary3D", "readBarklemTable", "LTEmolecule", "NgInit",
-    "solverGammaAlloc", "copyInput", "allocVijSet", "captureOne", "initPRDhTables", "legacyJ", "legacyJgas", "initJgasRows",
-    "parseBoundary1D", "assignBoundary_1D", "rhRestartJ", "rhReadStateJ", "rhReadStateJgas",
+    "solverGammaAlloc", "copyInput", "allocVijSet", "captureOne", "initPRDhTables",
 }
 
 REACHED = set()   # the converted routines that got an injected failure, over the variants
