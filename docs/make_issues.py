@@ -105,7 +105,7 @@ MILESTONE = {
     ).split(),
     'Upstream bugs and input validation': (
         'B-101 B-115 B-116 B-118 B-123 B-132 B-133 B-134 B-135 B-137 B-138 B-139 B-82 B-83 '
-        'B-87 B-89 B-91 B-96'
+        'B-87 B-89 B-91 B-96 B-153'
     ).split(),
     'Wishlist': (
         'B-58 F-1 F-10 F-11 F-12 F-13 F-14 F-15 F-16 F-17 F-18 F-19 F-2 F-20 F-21 F-22 F-23 '
