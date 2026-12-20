@@ -797,7 +797,7 @@ set(api_tests
   state_init_without_atmos state_solve_without_atmos state_solve_without_init
   state_synthesize_without_init state_second_solve state_warm_without_kept state_views
   state_itop_size state_stale_intensity state_failed_solve state_refusals_keep state_moving_atmosphere state_polarized_atmosphere
-  interleaved threads warm repeat log_stop shared_solvers stop_shared inversion jgas_thread_exit
+  interleaved threads warm repeat mol_atmos_repeat log_stop shared_solvers stop_shared inversion jgas_thread_exit
   ckpt_anderson ckpt_newton ckpt_fixed ckpt_errlimit ckpt_crd ckpt_t2 ckpt_t4 ckpt_ring ckpt_reject ckpt_dropped ckpt_relative ckpt_per_block ckpt_bg ckpt_bg_newton ckpt_now ckpt_refuse ckpt_corrupt ckpt_identity
   ckpt_compact_anderson ckpt_compact_newton ckpt_compact_fixed ckpt_compact_ne ckpt_compact_refuse
   stats synthmu_nodes synthmu_nodes_hybrid synthmu_nodes_full synthmu_nodes_moving synthmu_many synthmu_lte synth_repeat synthmu_refuse synthmu_itop synthmu_stokes synthmu_threads synthmu_restore)
@@ -812,6 +812,10 @@ foreach(t ${api_tests})
     set_property(TEST api_${t} APPEND PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:exitcode=99")
   endif()
 endforeach()
+# mol_atmos_repeat writes its CO molecule file into the working directory: its own, so that
+# api_compare, which lists api-tmp, does not see it when the tests run in parallel
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp-mol)
+set_tests_properties(api_mol_atmos_repeat PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp-mol)
 foreach(t ${api_so_tests})
   add_test(NAME api_so_${t} COMMAND api_test_so ${t} ${PROJECT_SOURCE_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api-tmp)

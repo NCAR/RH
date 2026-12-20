@@ -78,6 +78,11 @@ void COcollisions(RHState *rh, struct Molecule *molecule)
 
 	   --                                            -------------- */
 
+	/* --- Made again at every initialization (the atmosphere may have
+		   changed): the earlier one goes first (B-154) -- ----------- */
+
+	free(moleculeState(rh, molecule)->C_ul);
+	moleculeState(rh, molecule)->C_ul = NULL;
 	moleculeState(rh, molecule)->C_ul = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
 	for (k = 0; k < rh->atmos->Nspace; k++) {

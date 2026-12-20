@@ -50,6 +50,7 @@ static const char *optErrLimit  = NULL;             /* solver.error_limit, or NU
 static int         optScatter   = 2;                /* background.scattering.n_max_scatter */
 static const char *optCaInitial = "zero_radiation"; /* the start of the Ca II populations: "zero_radiation" or "lte" */
 static const char *optMolFile   = NULL;             /* the file for the CO molecule instead of Molecules/CO.molecule, or NULL */
+static int         optActiveCO  = 0;                /* CO is an active molecule (initial = "lte") */
 
 #define CHECK(cond, ...)                                          \
 	do {                                                          \
@@ -231,10 +232,12 @@ static void options(rh_options **opt, int prd, int nrays)
 	}
 	p += sprintf(p, "]\nmolecules = [\n");
 	for (i = 0; i < sizeof mols / sizeof *mols; i++) {
+		const char *active = optActiveCO && !strcmp(mols[i], "CO") ? ", active = true, initial = \"lte\"" : "";
+
 		if (optMolFile != NULL && !strcmp(mols[i], "CO"))
-			p += sprintf(p, "  { file = \"%s\" },\n", optMolFile);
+			p += sprintf(p, "  { file = \"%s\"%s },\n", optMolFile, active);
 		else
-			p += sprintf(p, "  { file = \"%s/Molecules/%s.molecule\" },\n", srcdir, mols[i]);
+			p += sprintf(p, "  { file = \"%s/Molecules/%s.molecule\"%s },\n", srcdir, mols[i], active);
 	}
 	p += sprintf(p, "]\n");
 	MUST_(rh_options_create(opt, &e_));
@@ -3583,6 +3586,14 @@ static long repeatHeap(const char **how, long *tolerance)
 	*how       = "mallinfo2 (bytes in use)";
 	*tolerance = 64 * 1024;
 	return (long) (m.uordblks + m.hblkhd);
+#else
+	{
+		struct mallinfo m = mallinfo(); /* glibc before 2.33: int fields, exact below 2 GiB */
+
+		*how       = "mallinfo (bytes in use)";
+		*tolerance = 64 * 1024;
+		return (long) m.uordblks + (long) m.hblkhd;
+	}
 #endif
 #endif
 #ifdef __linux__
@@ -3640,6 +3651,67 @@ static void testRepeat(void)
 	} else
 		fprintf(stderr, "repeat: %d cycles, no growth check: %s\n", NCYCLES, how);
 	freeColumn(&c);
+}
+
+/* --- B-154: an active molecule's line profiles (phi, wphi) and CO collision
+	   rates (C_ul) belong to the atmosphere: one solver is given an atmosphere
+	   many times (init and solve each time, so that getProfiles and COcollisions
+	   run), alternating between two. Each atmosphere left them behind for the next
+	   to write over. Under LeakSanitizer a leak fails the test; without it the
+	   heap in use must not grow after the first cycles. The same atmosphere gives
+	   the same numbers at the first and the last cycle -- ------------------ */
+
+static void testMolAtmosRepeat(void)
+{
+	enum { NCYCLES = 9,
+		   NSETTLE = 3 };
+	Setup       s;
+	Column      c;
+	rh_atmos   *a[2];
+	rh_solver  *sv;
+	Result      first = {0}, last = {0};
+	char        molfile[64];
+	const char *how;
+	long        tol, before = -1, after = -1;
+	int         cycle;
+
+	snprintf(molfile, sizeof molfile, "b154.co.molecule");
+	writeCoMolecule(molfile);
+	optMolFile  = molfile;
+	optActiveCO = 1;
+	optIter     = 1;
+	readColumn(&c, "Atmos/FALC_82.atmos");
+	setup(&s, 0, 3, 0, NULL);
+	a[0] = newAtmos(&c, 1.0);
+	a[1] = newAtmos(&c, 1.01);
+	sv   = newSolver(&s);
+	for (cycle = 0; cycle < NCYCLES; cycle++) {
+		rh_solve_info info = newInfo();
+
+		run(sv, a[cycle % 2], &info, 0, RH_START_COLD);
+		CHECK(info.niter > 0, "cycle %d: no iteration ran", cycle);
+		if (cycle == 0) copy(sv, &first);
+		if (cycle == NSETTLE - 1) before = repeatHeap(&how, &tol);
+		if (cycle == NCYCLES - 1) copy(sv, &last); /* an even cycle: the atmosphere of cycle 0 */
+	}
+	CHECK(same(&first, &last), "the same atmosphere gave different numbers at cycle 0 and %d", NCYCLES - 1);
+	freeResult(&last);
+	after = repeatHeap(&how, &tol);
+	if (before >= 0 && after >= 0) {
+		CHECK(after - before <= tol, "the heap grew by %ld bytes in %d cycles after the first %d (limit %ld, %s)", after - before, NCYCLES - NSETTLE, NSETTLE, tol, how);
+		fprintf(stderr, "mol_atmos_repeat: %d atmospheres, heap (%s) %ld to %ld bytes after cycle %d and the last\n", NCYCLES, how, before, after, NSETTLE);
+	} else
+		fprintf(stderr, "mol_atmos_repeat: %d atmospheres, no growth check: %s\n", NCYCLES, how);
+	freeResult(&first);
+	rh_solver_destroy(sv);
+	rh_atmos_destroy(a[0]);
+	rh_atmos_destroy(a[1]);
+	teardown(&s);
+	freeColumn(&c);
+	remove(molfile);
+	optMolFile  = NULL;
+	optActiveCO = 0;
+	optIter     = 25;
 }
 
 /* --- B-147: a repeated synthesis at the model's rays gives the same numbers bit
@@ -4469,6 +4541,8 @@ int main(int argc, char *argv[])
 		testSynthMuLte();
 	else if (!strcmp(name, "repeat"))
 		testRepeat();
+	else if (!strcmp(name, "mol_atmos_repeat"))
+		testMolAtmosRepeat();
 	else if (!strcmp(name, "synth_repeat"))
 		testSynthRepeat();
 	else if (!strcmp(name, "stats"))
