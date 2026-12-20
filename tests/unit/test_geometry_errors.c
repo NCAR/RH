@@ -687,8 +687,8 @@ static void testTail(void)
 	CHECK(GRID.Ileft == NULL, "%s", "side radiation of PERIODIC boundaries was read");
 #endif
 
-	/* --- Ray mode of 3-D reads no boundary: the file stays open in the
-		   context until it is closed (B-102); it holds none here --- */
+	/* --- The file stays open in the context until the boundary is read
+		   or the context is closed; it holds none here --- */
 
 	fresh();
 	CHECK_OK(rhReadAtmosphere(rh, GP, &ctx));

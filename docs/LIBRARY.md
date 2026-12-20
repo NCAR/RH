@@ -1180,8 +1180,8 @@ flowchart TB
    removed, not ported (as decided). In `[ray]` the cosines come first
    (`mux`, `muy`, `muz`), the order of `ray.input`. Ray mode has three
    regression cases in `run_tests.py` (`1d/ray_field`, `1d/ray_ascii`,
-   `2d/ray_negmux`; 3-D stays out for its cost), and the 3-D ray run keeps
-   the missing boundary read (B-102). Malformed `ray.input` files that the
+   `2d/ray_negmux`; 3-D stays out for its cost); the 3-D ray run reads the
+   boundary condition as 1-D and 2-D do (B-102, fixed). Malformed `ray.input` files that the
    old programs accepted or looped on are errors now.
    *Q-74 done 2026-12-08 (#773, #774, #775, #780).* As built: the files
    are parsed by `rh_io` and the core builds from what was parsed. (a) the

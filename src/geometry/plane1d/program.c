@@ -89,7 +89,6 @@ const GeometryProgram geometryProgram1D = {.name                = "1-D plane-par
 										   .free_geometry       = freeGeometry_1D,
 										   .free_grid           = freeGrid_1D,
 										   .velocities          = velocities_1D,
-										   .ray_reads_boundary  = TRUE,
 										   .ray_columns         = rayColumns_1D,
 										   .ray_file_name       = rayFileName_1D,
 										   .ray_header          = rayHeader_1D};

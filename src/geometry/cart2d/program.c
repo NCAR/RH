@@ -44,24 +44,23 @@ static int velocities_2D(RHState *rh, const double *v[3])
 	return 2;
 }
 
-const GeometryProgram geometryProgram2D = {.name               = "2-D Cartesian",
-										   .topology           = TWO_D_PLANE,
-										   .ops                = &geometryOps2D,
-										   .geometry_size      = sizeof(Geometry),
-										   .grid_size          = sizeof(Grid),
-										   .link_geometry      = linkGeometry_2D,
-										   .init_rays          = initRays_2D,
-										   .build_atmos        = buildAtmos_2D,
-										   .Bproject           = Bproject_2D,
-										   .fill_mesh          = fillMesh_2D,
-										   .assign_boundary    = assignBoundary_2D,
-										   .convert_scales     = NULL,
-										   .free_geometry      = freeGeometry_2D,
-										   .free_grid          = freeGrid_2D,
-										   .velocities         = velocities_2D,
-										   .ray_reads_boundary = TRUE,
-										   .ray_columns        = rayColumns_2D,
-										   .ray_file_name      = rayFileName_2D,
-										   .ray_header         = rayHeader_2D};
+const GeometryProgram geometryProgram2D = {.name            = "2-D Cartesian",
+										   .topology        = TWO_D_PLANE,
+										   .ops             = &geometryOps2D,
+										   .geometry_size   = sizeof(Geometry),
+										   .grid_size       = sizeof(Grid),
+										   .link_geometry   = linkGeometry_2D,
+										   .init_rays       = initRays_2D,
+										   .build_atmos     = buildAtmos_2D,
+										   .Bproject        = Bproject_2D,
+										   .fill_mesh       = fillMesh_2D,
+										   .assign_boundary = assignBoundary_2D,
+										   .convert_scales  = NULL,
+										   .free_geometry   = freeGeometry_2D,
+										   .free_grid       = freeGrid_2D,
+										   .velocities      = velocities_2D,
+										   .ray_columns     = rayColumns_2D,
+										   .ray_file_name   = rayFileName_2D,
+										   .ray_header      = rayHeader_2D};
 
 /* ------- end ---------------------------- program.c --------------- */
