@@ -41,13 +41,16 @@ struct rh_options {
 };
 
 struct rh_env {
-	atomic_int   refs;
-	atomic_int   stop_request; /* rh_stop_request, set by rh_env_request_stop (Q-88) */
-	int          nthreads;
-	rh_log_fn    log;
-	void        *log_data;
-	rh_stop_poll stop;
-	void        *stop_data;
+	atomic_int    refs;
+	atomic_int    stop_request; /* rh_stop_request, set by rh_env_request_stop (Q-88) */
+	int           nthreads;
+	rh_log_fn     log;
+	void         *log_data;
+	rh_stop_poll  stop;
+	void         *stop_data;
+	rh_load_fn    load; /* the loader (Q-146), set by rh_env_set_loader */
+	rh_release_fn release;
+	void         *load_data;
 };
 
 struct rh_tables {
@@ -127,6 +130,7 @@ void apiLocaleLeave(ApiLocale *l);
 
 /* The log hook of an env (the library is silent when there is none) */
 void apiSetLog(RHState *rh, const rh_env *env);
+void apiSetLoader(RHState *rh, const rh_env *env); /* the env's loader (none for a NULL env) for the length of a create call */
 
 /* --- options.c -- ---------------------------------------------- */
 

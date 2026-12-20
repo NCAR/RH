@@ -77,15 +77,16 @@ typedef struct GeometryProgram {
 	   from is hydrostatic. NULL in 2-D and 3-D, which have no hydrostatic equilibrium */
 	RH_NODISCARD rh_status (*adopt_depth_scale)(RHState *to, const RHState *from);
 
+	/* the same from a column mass that a standalone ray run read from the state.h5 of a hydrostatic main run
+	   (B-112, /atmosphere/cmass): Ndep values; NULL in 2-D and 3-D */
+	RH_NODISCARD rh_status (*adopt_column_mass)(RHState *to, const double *cmass);
+
 	/* freeGeometry, then freeGrid, then freeRun; both NULL-safe */
 	void (*free_geometry)(RHState *rh, struct Geometry *geometry);
 	void (*free_grid)(RHState *rh);
 
 	/* --- Ray mode (Q-73 c, ray.c), the steps in which the three
-		   solveray programs differed. ray_reads_boundary: the boundary
-		   condition is read after the models, as in a run (1-D and 2-D;
-		   the 3-D solveray did not call getBoundary, B-102, which is kept);
-		   ray_columns: the number of columns of the emergent intensity
+		   solveray programs differed. ray_columns: the number of columns of the emergent intensity
 		   (1 in 1-D, atmos.N[0] in 2-D, the number of columns of the
 		   plane in 3-D); ray_file_name: the name of the file of the
 		   spectrum, from the direction; ray_header: the doubles that
@@ -99,7 +100,6 @@ typedef struct GeometryProgram {
 	   returns how many it points to in v */
 	int (*velocities)(RHState *rh, const double *v[3]);
 
-	bool_t ray_reads_boundary;
 	int (*ray_columns)(RHState *rh);
 	void (*ray_file_name)(const RayOptions *ray, char *name, size_t size);
 	int (*ray_header)(const RayOptions *ray, double value[2]);

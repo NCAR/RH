@@ -152,6 +152,13 @@ case("gl_azimuth_missing", "2d", [rep("n_azimuth = 2\n", "")], None,
      'angles.set = "gl" needs angles.n_inclination and angles.n_azimuth')
 case("gl_inclination_missing", "2d", [rep("n_inclination = 3\n", "")], None,
      'angles.set = "gl" needs angles.n_inclination and angles.n_azimuth')
+# B-121: one ray (vertical) with full angle-dependent PRD is 0/0 in 2-D and 3-D; 1-D has no such problem, and an
+# angle set with more rays is fine
+for g in ("2d", "3d"):
+    case(f"vertical_full_prd_{g}", g, [rep('set = "gl"\nn_inclination = 3\nn_azimuth = 2', 'set = "vertical"'),
+                                       rep('angle_dependence = "averaged"', 'angle_dependence = "full"')],
+         'set = "vertical"', 'angles.set = "vertical" is one ray', 'prd.angle_dependence = "full" in plane_%s' % g,
+         'or prd.angle_dependence = "averaged" or "approximate"')
 case("inclination_without_gl", "2d", [rep('set = "gl"', 'set = "a4"')], "n_inclination = 3",
      'angles.n_inclination is used only with angles.set = "gl"')
 
@@ -170,15 +177,6 @@ case("imu_store_unknown", "1d", [rep('[storage.imu]\nstore = "file"', '[storage.
 case("ray_file_needs_file_store", "1d", [rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', ""),
                                          rep("[output]", '[ray]\nbackground_file = "bg.ray"\n\n[output]')],
      'background_file = "bg.ray"', 'ray.background_file needs storage.background.store = "file"')
-# ray mode with the memory store recomputes the background: with solve_ne = "iteration" the
-# electron density of the main run is not reproduced (B-112 asks for it to work)
-_ne_iter = rep("[wavelengths]", '[chemistry]\nsolve_ne = "iteration"\n[wavelengths]')
-_memory = rep('[storage.background]\nstore = "file"\nfile = "background.dat"\n', "")
-_ray_msg = ('run.mode = "ray" with the memory store recomputes the background', "the electron density of the main run is not reproduced",
-            'use storage.background.store = "file"')
-case("ray_memory_iteration_cli", "1d", [_ne_iter, _memory], "solve_ne = \"iteration\"", *_ray_msg, args=["--mode=ray"])
-case("ray_memory_iteration_toml", "1d", [_ne_iter, _memory, add('geometry = "plane_1d"', 'mode = "ray"')],
-     "solve_ne = \"iteration\"", *_ray_msg)
 # output.j_file is optional since Q-78 c; the new keys of [output] are checked as the others
 case("output_dir_empty", "1d", [rep('j = true\n', 'j = true\ndir = ""\n')], 'dir = ""',
      "output.dir is an empty string")
@@ -427,6 +425,16 @@ r = subprocess.run(cli.argv(a.rhf1d, "-i", "run.toml", "--show-config"), cwd=d, 
                    stderr=subprocess.PIPE, text=True, timeout=120)
 ck.check(r.returncode == 0 and "vmicro_kms = 3.0" in r.stdout,
          "an integer is accepted for a float", f"(status {r.returncode}) {r.stderr[-400:]}")
+
+# B-121: "full" PRD with the vertical set is accepted in 1-D, and in 2-D and 3-D with a set of more rays
+for label, g, edits in (("vertical in 1-D", "1d", [rep("n_rays = 5", 'set = "vertical"'),
+                                                   rep('angle_dependence = "averaged"', 'angle_dependence = "full"')]),
+                        ("gl in 2-D", "2d", [rep('angle_dependence = "averaged"', 'angle_dependence = "full"')]),
+                        ("gl in 3-D", "3d", [rep('angle_dependence = "averaged"', 'angle_dependence = "full"')])):
+    d = tomlcases.setup(work, "full_prd_ok_" + label.replace(" ", "_"), g, "toml", edits)
+    r = subprocess.run(cli.argv(PROGRAM[g], "-i", "run.toml", "--show-config"), cwd=d, stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, text=True, timeout=120)
+    ck.check(r.returncode == 0, f'"full" PRD with {label} is accepted', f"(status {r.returncode}) {r.stderr[-400:]}")
 
 # --- rh reads no keyword file (Q-123): it parses the file as TOML whatever its name, and a parse error of a file that
 # looks like a keyword.input (its first line that is neither empty nor a comment is KEYWORD = value, in capitals) says

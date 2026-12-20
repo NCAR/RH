@@ -115,6 +115,7 @@ static rh_status rayStateWith(RHState *ray, const RHState *mstate, const Geometr
 	ray->model->topology         = mstate->model->topology; /* ray is a fresh state (rhStateCreate) */
 	ray->commandline             = mstate->commandline;     /* by value; the log file is shared */
 	ray->readHooks               = mstate->readHooks;
+	ray->loader                  = mstate->loader;
 	ray->commandline.mode        = RUN_MODE_RAY;
 	ray->commandline.restartJgas = FALSE;
 	ray->stats.startWall         = wallClock();

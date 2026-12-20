@@ -20,10 +20,6 @@ error.c.o fallbackMessage # a constant text for the out-of-memory case, only rea
 error.c.o fallbackRoutine # same
 
 # Caches that are filled once
-wigner.c.o factorial # the factorials 0! to 170!, filled once under factorial_once (pthread_once), read-only after that
-wigner.c.o factorial_once # the pthread_once control of factorial
-librh.so factorial # as in wigner.c.o
-librh.so factorial_once # as in wigner.c.o
 riiplane.c.o xg0 # the Gauss-Legendre nodes on [0,1], filled once under rii_once (pthread_once), read-only after that
 riiplane.c.o wg0 # the weights belonging to xg0, same
 riiplane.c.o rii_once # the pthread_once control of xg0 and wg0

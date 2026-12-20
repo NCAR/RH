@@ -452,8 +452,8 @@ rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const do
 	int m = rh->options->input.bg_depth, niter = 0, converged = FALSE,
 		Npairs = 0, inew = 0, fresh = FALSE;
 	long    start[2] = {0, Nspace};
-	double *u, *g, *un, *Jn, *An, *w, *gamma, *work, *hu, *hf, r,
-		amax, kn = 0.0;
+	double *u = NULL, *g, *un = NULL, *Jn, *An, *w, *gamma = NULL, *work, *hu, *hf, r,
+		   amax, kn = 0.0;
 	enum AndersonAction action;
 	AndersonOptions     opt;
 	AndersonSolve       info;
@@ -468,7 +468,7 @@ rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const do
 		   the formal solutions it took (sweep). A failure of sweep is
 		   returned at once --                          ---- */
 
-	u    = (double *) mallocOrAbort(6 * Nspace * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, u, 6 * Nspace));
 	g    = u + Nspace;
 	work = g + Nspace;
 	memcpy(u, Jdag, Nspace * sizeof(double));
@@ -485,7 +485,7 @@ rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag, const do
 		*Niter = 0;
 		return RH_OK;
 	}
-	un    = (double *) mallocOrAbort((6 + 4 * KAPPA_PAIRS) * Nspace * sizeof(double));
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, un, (6 + 4 * KAPPA_PAIRS) * Nspace));
 	Jn    = un + Nspace;
 	An    = Jn + Nspace;
 	w     = An + 3 * Nspace;
@@ -611,7 +611,7 @@ rh_status bgScatterBefore(RHState *rh, int nspect, int Nspace, const double *Jda
 		   wavelength is solved by one thread at a time, so its flag
 		   and kappa need no lock --                     -------------- */
 
-	Jfs    = (double *) mallocOrAbort(5 * Nspace * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, Jfs, 5 * Nspace));
 	A      = Jfs + Nspace;
 	albedo = A + 3 * Nspace;
 	RH_TRY_GOTO(status, failed, sweep(rh, ctx, Jdag, Jfs, A, albedo));

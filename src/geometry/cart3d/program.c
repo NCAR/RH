@@ -18,8 +18,7 @@
 #include "geometryprogram.h"
 
 /* --- Ray mode: the columns of the plane, the file is named by mux
-	   and muy, which head it. The 3-D solveray did not read the
-	   boundary condition (B-102); ray_reads_boundary keeps that -- - */
+	   and muy, which head it -- ------------------------------------ */
 
 static int rayColumns_3D(RHState *rh)
 {
@@ -47,24 +46,23 @@ static int velocities_3D(RHState *rh, const double *v[3])
 	return 3;
 }
 
-const GeometryProgram geometryProgram3D = {.name               = "3-D Cartesian",
-										   .topology           = THREE_D_PLANE,
-										   .ops                = &geometryOps3D,
-										   .geometry_size      = sizeof(Geometry),
-										   .grid_size          = sizeof(Grid),
-										   .link_geometry      = linkGeometry_3D,
-										   .init_rays          = initRays_3D,
-										   .build_atmos        = buildAtmos_3D,
-										   .Bproject           = Bproject_3D,
-										   .fill_mesh          = fillMesh_3D,
-										   .assign_boundary    = assignBoundary_3D,
-										   .convert_scales     = NULL,
-										   .free_geometry      = freeGeometry_3D,
-										   .free_grid          = freeGrid_3D,
-										   .velocities         = velocities_3D,
-										   .ray_reads_boundary = FALSE,
-										   .ray_columns        = rayColumns_3D,
-										   .ray_file_name      = rayFileName_3D,
-										   .ray_header         = rayHeader_3D};
+const GeometryProgram geometryProgram3D = {.name            = "3-D Cartesian",
+										   .topology        = THREE_D_PLANE,
+										   .ops             = &geometryOps3D,
+										   .geometry_size   = sizeof(Geometry),
+										   .grid_size       = sizeof(Grid),
+										   .link_geometry   = linkGeometry_3D,
+										   .init_rays       = initRays_3D,
+										   .build_atmos     = buildAtmos_3D,
+										   .Bproject        = Bproject_3D,
+										   .fill_mesh       = fillMesh_3D,
+										   .assign_boundary = assignBoundary_3D,
+										   .convert_scales  = NULL,
+										   .free_geometry   = freeGeometry_3D,
+										   .free_grid       = freeGrid_3D,
+										   .velocities      = velocities_3D,
+										   .ray_columns     = rayColumns_3D,
+										   .ray_file_name   = rayFileName_3D,
+										   .ray_header      = rayHeader_3D};
 
 /* ------- end ---------------------------- program.c --------------- */

@@ -17,9 +17,7 @@
 
 	   What differs per geometry is in the GeometryProgram: the mesh
 	   (fill_mesh: 2-D and 3-D), the depth scales (convert_scales: 1-D),
-	   whether the boundary condition is read (ray_reads_boundary: not
-	   in 3-D, as the 3-D solveray did not, B-102), and the file names
-	   and sizes. Messages, files and statuses are those of the
+	   and the file names and sizes. Messages, files and statuses are those of the
 	   solveray programs, with the inputs checked earlier (readray.c).
 
 	   What ray mode reads from the files of the main run it can take
@@ -153,6 +151,25 @@ done:
 
 /* ------- begin -------------------------- rhRunRay.c -------------- */
 
+/* --- A standalone ray run (run.mode = "ray", B-112) takes n_e and n_Htot of the main run from its state.h5 (and the
+	   column mass of a hydrostatic one, which the geometry adopts), as a ray of [[output.rays]] takes them from the
+	   state in memory (rhRestartAtmosphere) -- ----------------------------------------------------------- */
+
+static rh_status readAtmosphereOfState(RHState *rh, const GeometryProgram *gp)
+{
+	double   *cmass = NULL;
+	rh_status status;
+
+	RH_TRY(rhReadStateAtmosphere(rh, &cmass));
+	if (cmass == NULL) return RH_OK;
+	if (gp->adopt_column_mass == NULL)
+		status = Fail(rh, RH_E_INPUT, "rhRunRay", "A hydrostatic atmosphere is not available in this geometry");
+	else
+		status = gp->adopt_column_mass(rh, cmass);
+	free(cmass);
+	return status;
+}
+
 rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, const RestartSource *src)
 {
 	const char       *who = (rh->commandline.program) ? rh->commandline.program : "rhRunRay";
@@ -173,7 +190,10 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	/* --- A ray from the state of a main run has its n_e and n_Htot (and a
 		   hydrostatic run's depth scale), before the models take n_Htot -- */
 
-	if (fromState) RH_TRY(rhRestartAtmosphere(rh, src->from));
+	if (fromState)
+		RH_TRY(rhRestartAtmosphere(rh, src->from));
+	else
+		RH_TRY(readAtmosphereOfState(rh, gp)); /* a TOML ray run: n_e, n_Htot (and the depth scale) from state.h5 (B-112) */
 
 	if ((rh->atmos->Stokes && rh->solver->StokesMode == FIELD_FREE) || rh->options->input.backgr_pol) {
 
@@ -219,7 +239,7 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 	RH_TRY(atmosArrays(rh));
 	RH_TRY(checkWavelengths(rh, who));
 
-	if (gp->ray_reads_boundary) RH_TRY(rhReadBoundary(rh, gp, ctx));
+	RH_TRY(rhReadBoundary(rh, gp, ctx));
 
 	/* --- The background opacities. A moving or polarized atmosphere
 		   has an angle-dependent background of the one ray, which the

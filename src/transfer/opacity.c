@@ -570,7 +570,7 @@ rh_status alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 
 		if (rh->options->input.magneto_optical) {
 			if (pool->chip_c == NULL)
-				pool->chip_c = (double *) mallocOrAbort(3 * rh->atmos->Nspace * sizeof(double));
+				RH_TRY(RH_MALLOC(rh, pool->chip_c, 3 * rh->atmos->Nspace));
 			ab->chip_c = pool->chip_c;
 		}
 	} else
@@ -579,12 +579,15 @@ rh_status alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 	if (NrecStokes > pool->Nrec_c) {
 		free(pool->chi_c);
 		free(pool->eta_c);
-		pool->chi_c  = (double *) mallocOrAbort(NrecStokes * rh->atmos->Nspace * sizeof(double));
-		pool->eta_c  = (double *) mallocOrAbort(NrecStokes * rh->atmos->Nspace * sizeof(double));
+		pool->chi_c  = NULL;
+		pool->eta_c  = NULL;
+		pool->Nrec_c = 0; /* the buffers are gone: a failure below must not leave a count that vouches for them */
+		RH_TRY(RH_MALLOC(rh, pool->chi_c, NrecStokes * rh->atmos->Nspace));
+		RH_TRY(RH_MALLOC(rh, pool->eta_c, NrecStokes * rh->atmos->Nspace));
 		pool->Nrec_c = NrecStokes;
 	}
 	if (pool->sca_c == NULL)
-		pool->sca_c = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		RH_TRY(RH_MALLOC(rh, pool->sca_c, rh->atmos->Nspace));
 
 	ab->chi_c = pool->chi_c;
 	ab->eta_c = pool->eta_c;
@@ -597,7 +600,7 @@ rh_status alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 
 		if (rh->options->input.magneto_optical) {
 			if (pool->chip == NULL)
-				pool->chip = (double *) mallocOrAbort(3 * rh->atmos->Nspace * sizeof(double));
+				RH_TRY(RH_MALLOC(rh, pool->chip, 3 * rh->atmos->Nspace));
 			ab->chip = pool->chip;
 		}
 	} else
@@ -606,8 +609,11 @@ rh_status alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 	if (NrecStokes_as > pool->Nrec_as) {
 		free(pool->chi);
 		free(pool->eta);
-		pool->chi     = (double *) mallocOrAbort(NrecStokes_as * rh->atmos->Nspace * sizeof(double));
-		pool->eta     = (double *) mallocOrAbort(NrecStokes_as * rh->atmos->Nspace * sizeof(double));
+		pool->chi     = NULL;
+		pool->eta     = NULL;
+		pool->Nrec_as = 0; /* as for Nrec_c */
+		RH_TRY(RH_MALLOC(rh, pool->chi, NrecStokes_as * rh->atmos->Nspace));
+		RH_TRY(RH_MALLOC(rh, pool->eta, NrecStokes_as * rh->atmos->Nspace));
 		pool->Nrec_as = NrecStokes_as;
 	}
 	ab->chi = pool->chi;
@@ -628,9 +634,7 @@ rh_status alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 				   --                                         -------------- */
 
 			if (atomState(rh, atom)->rhth[nt].eta == NULL)
-				atomState(rh, atom)->rhth[nt].eta =
-					(double *) mallocOrAbort((rh->atmos->Stokes ? 4 : 1) * rh->atmos->Nspace *
-											 sizeof(double));
+				RH_TRY(RH_MALLOC(rh, atomState(rh, atom)->rhth[nt].eta, (rh->atmos->Stokes ? 4 : 1) * rh->atmos->Nspace));
 
 			/* --- Per-thread rate-matrix accumulator. addtoGamma() writes
 				   only here (no locking needed, each thread owns its own
@@ -662,12 +666,23 @@ rh_status alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 				   never needs to grow or be freed again --     -------------- */
 
 			if (crosscoupling && atomState(rh, atom)->rhth[nt].Uji_down == NULL) {
-				atomState(rh, atom)->rhth[nt].Uji_down =
-					(double **) callocOrAbort(atom->Nlevel, sizeof(double *));
+				rh_status status = RH_CALLOC(rh, atomState(rh, atom)->rhth[nt].Uji_down, atom->Nlevel);
+
+				if (status != RH_OK) return status;
 
 				for (i = 0; i < atom->Nlevel; i++) {
-					atomState(rh, atom)->rhth[nt].Uji_down[i] =
-						(double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+					status = RH_MALLOC(rh, atomState(rh, atom)->rhth[nt].Uji_down[i], rh->atmos->Nspace);
+
+					if (status != RH_OK) {
+
+						/* --- Not left half-made: the non-NULL test above
+							   would skip it on a retry --  ------------ */
+
+						while (i-- > 0) free(atomState(rh, atom)->rhth[nt].Uji_down[i]);
+						free(atomState(rh, atom)->rhth[nt].Uji_down);
+						atomState(rh, atom)->rhth[nt].Uji_down = NULL;
+						return status;
+					}
 				}
 			}
 		}
@@ -677,8 +692,7 @@ rh_status alloc_as(RHState *rh, int nspect, bool_t crosscoupling)
 
 		if (as->Nactivemolrt[nact] > 0) {
 			if (moleculeState(rh, molecule)->rhth[nt].eta == NULL)
-				moleculeState(rh, molecule)->rhth[nt].eta =
-					(double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+				RH_TRY(RH_MALLOC(rh, moleculeState(rh, molecule)->rhth[nt].eta, rh->atmos->Nspace));
 
 			if (rh->run.Nthreads > 1 && moleculeState(rh, molecule)->rhth[nt].Gamma == NULL)
 				RH_TRY(allocMatrixDouble(rh, SQ(molecule->Nv), rh->atmos->Nspace, &moleculeState(rh, molecule)->rhth[nt].Gamma));

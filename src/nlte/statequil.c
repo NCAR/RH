@@ -217,7 +217,7 @@ rh_status statEquil(RHState *rh, Atom *atom, int isum)
 	register int i, k;
 
 	int        Nlevel;
-	double    *n_k, **R, **A;
+	double    *n_k = NULL, **R = NULL, **A = NULL;
 	rh_status  status = RH_OK;
 	SEFallback fb     = SE_FALLBACK_INIT;
 
@@ -229,9 +229,9 @@ rh_status statEquil(RHState *rh, Atom *atom, int isum)
 		   point by spatial point while depth is normally the fastest
 		   running index --                              -------------- */
 
-	n_k = (double *) mallocOrAbort(Nlevel * sizeof(double));
-	R   = matrix_double(rh, Nlevel, Nlevel);
-	A   = matrix_double(rh, Nlevel, Nlevel);
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, n_k, Nlevel));
+	R = matrix_double(rh, Nlevel, Nlevel);
+	A = matrix_double(rh, Nlevel, Nlevel);
 
 	for (k = 0; k < rh->atmos->Nspace; k++) {
 		for (i = 0; i < Nlevel; i++) n_k[i] = atomState(rh, atom)->n[i][k];
@@ -252,8 +252,8 @@ rh_status statEquil(RHState *rh, Atom *atom, int isum)
 
 cleanup:
 	free(n_k);
-	freeMatrix(rh, (void **) R);
-	freeMatrix(rh, (void **) A);
+	freeMatrixClear(rh, (void ***) &R);
+	freeMatrixClear(rh, (void ***) &A);
 
 	stageTimer(rh, 3, STAGE_POLL, "Stat Equil");
 	return status;
@@ -267,7 +267,7 @@ rh_status statEquilMolecule(RHState *rh, struct Molecule *molecule, int isum)
 	register int vi, k;
 
 	int        Nlevel, Nsolved = 0;
-	double    *n_k, **R, **A;
+	double    *n_k = NULL, **R = NULL, **A = NULL;
 	rh_status  status = RH_OK;
 	SEFallback fb     = SE_FALLBACK_INIT;
 
@@ -275,9 +275,9 @@ rh_status statEquilMolecule(RHState *rh, struct Molecule *molecule, int isum)
 
 	Nlevel = molecule->Nv;
 
-	n_k = (double *) mallocOrAbort(Nlevel * sizeof(double));
-	R   = matrix_double(rh, Nlevel, Nlevel);
-	A   = matrix_double(rh, Nlevel, Nlevel);
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, n_k, Nlevel));
+	R = matrix_double(rh, Nlevel, Nlevel);
+	A = matrix_double(rh, Nlevel, Nlevel);
 
 	for (k = 0; k < rh->atmos->Nspace; k++) {
 		if (moleculeState(rh, molecule)->n[k] > 0.0) {
@@ -297,8 +297,8 @@ rh_status statEquilMolecule(RHState *rh, struct Molecule *molecule, int isum)
 
 cleanup:
 	free(n_k);
-	freeMatrix(rh, (void **) R);
-	freeMatrix(rh, (void **) A);
+	freeMatrixClear(rh, (void ***) &R);
+	freeMatrixClear(rh, (void ***) &A);
 
 	stageTimer(rh, 3, STAGE_POLL, "Stat Equil");
 	return status;

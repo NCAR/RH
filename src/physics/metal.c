@@ -340,8 +340,17 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 							   here and can run concurrently. --   ----------- */
 
 						if (line->Voigt) {
-							linelist[entry]->adamp =
-								(double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+							rh_status status = RH_MALLOC(rh, linelist[entry]->adamp, rh->atmos->Nspace);
+
+							if (status != RH_OK) {
+
+								/* --- Take the new entry out of the list -- */
+
+								free(linelist[entry]);
+								linelist[entry] = NULL;
+								(*Nlist)--;
+								return status;
+							}
 							Damping(rh, line, linelist[entry]->adamp);
 						} else
 							linelist[entry]->adamp = NULL;

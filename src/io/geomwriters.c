@@ -27,6 +27,7 @@ void h5Coordinates_3D(RHState *rh, struct Geometry *geometry, H5Out *out);
 void h5ResultGeometry_1D(RHState *rh, struct Geometry *geometry, H5Out *out);
 void h5ResultGeometry_2D(RHState *rh, struct Geometry *geometry, H5Out *out);
 void h5ResultGeometry_3D(RHState *rh, struct Geometry *geometry, H5Out *out);
+void h5StateGeometry_1D(RHState *rh, struct Geometry *geometry, H5Out *out);
 void h5ResultFlux_1D(RHState *rh, H5Out *out);
 void h5ResultFlux_2D(RHState *rh, H5Out *out);
 void h5ResultFlux_3D(RHState *rh, H5Out *out);
@@ -72,6 +73,11 @@ void rhResultGeometryH5(RHState *rh, H5Out *out)
 	default:
 		break; /* (rhWriteResultH5 is not called for another topology: the sphere has no writer) */
 	}
+}
+
+void rhStateGeometryH5(RHState *rh, H5Out *out)
+{
+	if (rh->model->topology == ONE_D_PLANE) h5StateGeometry_1D(rh, rh->solver->geometry, out);
 }
 
 void rhResultFluxH5(RHState *rh, H5Out *out)

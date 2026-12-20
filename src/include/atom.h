@@ -472,11 +472,6 @@ RH_NODISCARD rh_status MolZeeman(RHState *rh, MolecularLine *mrt);
 int                    getOrbital(RHState *rh, char orbit);
 double                 ZeemanStrength(RHState *rh, double Ju, double Mu, double Jl, double Ml);
 
-RH_NODISCARD rh_status w3js(RHState *rh, double j1, double j2, double j3, double m1,
-							double m2, double m3, double *w);
-RH_NODISCARD rh_status w6js(RHState *rh, double j1, double j2, double j3, double J1,
-							double J2, double J3, double *w);
-
 #endif /* !__ATOM_H__ */
 
 /* ------- end ---------------------------- atom.h ------------------ */

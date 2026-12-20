@@ -142,8 +142,7 @@ RH_NODISCARD rh_status rhRunProgram(RHState *rh, const struct GeometryProgram *g
 	   the model of an earlier run, one ray, the spectrum written to the
 	   file of the ray. rhRunProgram calls runRayBody for the mode ray
 	   with its reader context (Q-74 c: the atmosphere file of 2-D and
-	   3-D, which a run closes at its end; ray mode in 3-D never reads
-	   the boundary, so the file stays open until then); rhRunRay is
+	   3-D, which the boundary parser closes); rhRunRay is
 	   the same with a context of its own -- ----------------------- */
 
 /* --- Where ray mode takes what it restarts from (Q-80 a): the files of an

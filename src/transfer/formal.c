@@ -127,10 +127,10 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 		PRD_angle_dep, to_obs, solveStokes, angle_dep;
 	int                    Nspace = rh->atmos->Nspace, Nrays = rh->model->rays.Nrays, muslant;
 	enum negtau_quadrature quad, quad_ray;
-	double                *I, *chi, *S, **Ipol = NULL, **Spol = NULL, *Psi, *Jdag, wmu,
-						 dJmax = 0.0, dJ, *J20dag = NULL, musq, threemu1 = 0.0, threemu2 = 0.0,
-						 *J, *J20 = NULL, *Abg = NULL, *albedo = NULL, *Tri = NULL,
-						 *Jsrc, *Jstar = NULL;
+	double                *I = NULL, *chi = NULL, *S = NULL, **Ipol = NULL, **Spol = NULL, *Psi = NULL, *Jdag = NULL, wmu,
+		   dJmax = 0.0, dJ, *J20dag = NULL, musq, threemu1 = 0.0, threemu2 = 0.0,
+		   *J, *J20 = NULL, *Abg = NULL, *albedo = NULL, *Tri = NULL,
+		   *Jsrc, *Jstar       = NULL;
 	bool_t         bg, pending = FALSE, lin = FALSE;
 	BgCtx          bgc;
 	ActiveSet     *as;
@@ -203,14 +203,11 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 	/* --- Allocate temporary space --                   -------------- */
 
 	if (bg) {
-		Abg    = (double *) callocOrAbort(7 * Nspace, sizeof(double));
+		RH_TRY_GOTO(status, cleanup, RH_CALLOC(rh, Abg, 7 * Nspace));
 		albedo = Abg + 3 * Nspace;
 		Tri    = albedo + Nspace;
 	}
-	if (eval_operator)
-		Psi = (double *) mallocOrAbort(Nspace * sizeof(double));
-	else
-		Psi = NULL;
+	if (eval_operator) RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, Psi, Nspace));
 
 	if (solveStokes) {
 		Ipol = matrix_double(rh, 4, Nspace);
@@ -218,15 +215,15 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 		Spol = matrix_double(rh, 4, Nspace);
 		S    = Spol[0];
 	} else {
-		I = (double *) mallocOrAbort(Nspace * sizeof(double));
-		S = (double *) mallocOrAbort(Nspace * sizeof(double));
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, I, Nspace));
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, S, Nspace));
 	}
-	chi = (double *) mallocOrAbort(Nspace * sizeof(double));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, chi, Nspace));
 
 	/* --- Store current mean intensity, initialize new one to zero - - */
 
-	Jdag = (double *) mallocOrAbort(Nspace * sizeof(double));
-	J    = rh->solver->radiation.J[nspect];
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, Jdag, Nspace));
+	J = rh->solver->radiation.J[nspect];
 	for (k = 0; k < Nspace; k++) Jdag[k] = J[k];
 	if (rh->solver->radiation.updateJ)
 		for (k = 0; k < Nspace; k++) J[k] = 0.0;
@@ -260,7 +257,7 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 		lin = linearChoice(rh, nspect, &bg, &Tri, ab);
 	}
 	if (bg && pending && angle_dep) {
-		Jstar = (double *) mallocOrAbort(Nspace * sizeof(double));
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, Jstar, Nspace));
 		RH_TRY_GOTO(status, cleanup, bgScatterBefore(rh, nspect, Nspace, Jdag, Jstar, bgSweep, &bgc));
 		Jsrc = Jstar;
 	}
@@ -268,8 +265,8 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 	/* --- Store current anisotropy, initialize new one to zero ---- -- */
 
 	if (rh->options->input.backgr_pol) {
-		J20dag = (double *) mallocOrAbort(Nspace * sizeof(double));
-		J20    = rh->solver->radiation.J20[nspect];
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, J20dag, Nspace));
+		J20 = rh->solver->radiation.J20[nspect];
 		for (k = 0; k < Nspace; k++)
 			J20dag[k] = J20[k];
 		if (rh->solver->radiation.updateJ)
@@ -414,7 +411,7 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 		if (rh->ops->check_tau(rh, nspect, muslant, -1, chi, quad))
 			goto cleanup;
 		if (bg && pending) {
-			Jstar = (double *) mallocOrAbort(Nspace * sizeof(double));
+			RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, Jstar, Nspace));
 			RH_TRY_GOTO(status, cleanup, bgScatterBefore(rh, nspect, Nspace, Jdag, Jstar, bgSweep, &bgc));
 			Jsrc = Jstar;
 		}
@@ -483,8 +480,8 @@ cleanup:
 
 	free(chi);
 	if (solveStokes) {
-		freeMatrix(rh, (void **) Ipol);
-		freeMatrix(rh, (void **) Spol);
+		if (Ipol != NULL) freeMatrix(rh, (void **) Ipol);
+		if (Spol != NULL) freeMatrix(rh, (void **) Spol);
 	} else {
 		free(I);
 		free(S);

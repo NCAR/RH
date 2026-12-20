@@ -84,6 +84,13 @@ Anything else is an `InputError`. There is no read-back (`opt[key]`): the C API 
 
 - Relative file names inside the options resolve against the **working directory of the process**, also for
   `from_file` (it reads the text; it does not tell the library where the file was). Give absolute paths when in doubt.
+- The library opens no file: the files the options name are asked for from the **loader** of the `Env` (Q-146).
+  `rh.Env()` reads them from disk; `rh.Env(loader=f)` takes a callable `f(name: str) -> bytes` (any buffer) that is
+  called with the name as the options give it, from the thread of the `Tables(...)` or `Model(...)` call. It serves
+  a name from memory, an archive or a database, e.g. an atom file made in memory, under a name that exists on no disk:
+  `opt["species.atoms"] = [{"file": "mem/H.atom"}, ...]` and `f` returns the bytes of "mem/H.atom". It raises
+  `OSError` (`FileNotFoundError` for a name it does not have) when it cannot: the library then reports a missing file
+  (`DataError`, with the name). `Tables` and `Model` made without an `Env` use a private one that reads files.
 - A solve needs `abundances.file`, `lines.vmicro_kms`, `solver.n_max_iter` and a non-empty `species.atoms`; the data
   tables are named by `data.dir` (the tests set it explicitly). The atom, molecule and abundance **files** are not
   installed with the library: the options point at a source tree or your own copies. They cannot be given as arrays.
@@ -171,10 +178,10 @@ to see the iteration log.
 `ctest -L python` (needs `numpy` and the shared library; they skip, exit status 77, without): `py_layout` (the ctypes
 mirror against the compiler, no numpy), `py_options` (the TOML encoder), `py_version` (`rh.version()` against `rh.h` and `pyproject.toml`), `py_reference` and `py_api` (the FAL-C Ca II run
 from Python against `api_test_so dump`, the same `librh.so`: intensity, wavelengths and populations equal bit for bit),
-`py_synthmu` (`synthesize(mu=...)`), `py_threads` (four solvers in a thread pool equal one solver in sequence),
+`py_loader` (`Env(loader=...)`: an atom from memory, a loader that fails), `py_synthmu` (`synthesize(mu=...)`), `py_threads` (four solvers in a thread pool equal one solver in sequence),
 `py_interrupt` (SIGINT in a child process, a stop request from a thread), `py_logging`.
 
 ## What the bindings do not do
 
-Atoms, molecules and abundances from arrays (the API reads files); the RH output
+Atoms, molecules and abundances from arrays (the API reads the formats of the files, from bytes the loader gives); the RH output
 files (`rhanalyze`); a Python stop-poll callback; packaging of `rhanalyze`; wheels.

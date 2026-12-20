@@ -340,7 +340,9 @@ rh_status addJgasRay(RHState *rh, int nt, int nspect, int mu, int to_obs, double
 
 		/* --- The target row of each index is resolved on first use -- */
 
-		double **rowp = (double **) callocOrAbort(Nrow, sizeof(double *));
+		double **rowp = NULL;
+
+		RH_TRY(RH_CALLOC(rh, rowp, Nrow));
 
 		for (k = 0; k < Nspace; k++) {
 			n1 = jgasLast(rh, br, lamuk0, k);
