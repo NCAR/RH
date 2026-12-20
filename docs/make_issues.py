@@ -95,7 +95,7 @@ MILESTONE = {
         'B-10 M-1 M-2 M-3 M-4 M-5 M-6 M-7 M-8 M-9'
     ).split(),
     'Physics and numerics': (
-        'B-128 B-140 B-98 N-69 N-70 N-71 N-72 N-73 N-74 N-75 N-76 N-77 N-85 N-86'
+        'B-128 B-140 B-98 N-69 N-70 N-71 N-72 N-73 N-74 N-75 N-76 N-77 N-85 N-86 N-87'
     ).split(),
     'RH 1.5D': (
         'N-79 N-80 N-81 N-82 N-83 N-84 Q-104 Q-105 Q-106 Q-108'
@@ -132,7 +132,7 @@ MILESTONE_OF = {i: m for m, ids in MILESTONE.items() for i in ids}
 # this fork's; B-126: the error record and its assert; Q-83: the model's
 # immutability is a rule of the library design; Q-85 to Q-94: the phase 6 steps;
 # B-141: the CMake build is this fork's; B-142: a test of the column mode)
-NOT_UPSTREAM = {"M-3", "M-9", "P-5", "Q-2", "Q-12", "B-39", "N-33", "Q-21", "Q-22",
+NOT_UPSTREAM = {"N-87", "M-3", "M-9", "P-5", "Q-2", "Q-12", "B-39", "N-33", "Q-21", "Q-22",
                 "N-36", "B-46", "B-47", "Q-23", "Q-28", "P-19", "N-42", "Q-31", "Q-32",
                 "Q-33", "N-49", "Q-34", "B-68",
                 "N-56", "Q-35", "N-63", "N-65", "N-66", "Q-36", "Q-37",
