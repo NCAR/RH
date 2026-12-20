@@ -308,6 +308,8 @@ Fraction of the change of the PRD ratio rho that is applied in each PRD sub-iter
 
 Treatment of the angle dependence of PRD scattering. `"averaged"` uses angle-averaged redistribution, `"approximate"` the hybrid approximation (angle-averaged redistribution in the frame of the moving gas), and `"full"` the fully angle-dependent redistribution. `"full"` is not available with `[[output.rays]]` in run mode or with checkpoints.
 
+In all three treatments the scattering integral interpolates the radiation field linearly in wavelength between the wavelength points of the line, so its accuracy is set by how finely the line core is sampled (`Nlambda` and `qcore` of the line in the atom file). In a test with FAL-C and the Ca II H and K lines at about 1.2 to 1.7 Doppler widths between points in the core, the interpolation changed the scattering integral by up to 7% near optical depth 1e-5 at 500 nm and the PRD ratio rho by at most 2%, and by less than 1e-5 deeper than optical depth 0.05; that is about the size of the change that four times as many wavelength points make in the mean intensity itself. If the line core matters, sample it more finely: the error of linear interpolation falls with the square of the spacing.
+
 ## prd.xrd
 
 Turns on cross redistribution (XRD) for lines that share an upper level.
