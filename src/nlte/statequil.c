@@ -104,7 +104,7 @@ static rh_status solveRates(RHState *rh, int N, double **Gamma, int k, int isum,
 	if (status == GTH_NOMEM) {
 		size_t bytes = (size_t) N * (sizeof(int) + sizeof(double));
 
-		return Fail(rh, RH_E_NOMEM, "solveRates",
+		return Fail(rh, RH_E_NOMEM, "SolveGTH",
 					"no memory for the GTH elimination of %d levels (%zu bytes)", N, bytes);
 	}
 
