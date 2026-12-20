@@ -60,14 +60,15 @@ enum negtau_quadrature { NEGTAU_LINEAR,
 						 NEGTAU_BEZIER3_1D,
 						 NEGTAU_BEZIER_SC };
 
-double negTauRun(int Ninterval, const double *dtau, int *kfirst, int *klast);
-bool_t negTauCheck(RHState *rh, int nspect, int mu, int to_obs, int Ninterval,
-				   const double *dtau, long column);
-void   negTauIntervals(enum negtau_quadrature quad, int Nz, long Ncol, long c,
-					   const double *chi, const double *z, double muz, double *dtau);
-bool_t negTauColumns(RHState *rh, int nspect, int mu, int to_obs, int Nz, long Ncol,
-					 const double *chi, const double *z, double muz,
-					 enum negtau_quadrature quad);
+double                 negTauRun(int Ninterval, const double *dtau, int *kfirst, int *klast);
+bool_t                 negTauCheck(RHState *rh, int nspect, int mu, int to_obs, int Ninterval,
+								   const double *dtau, long column);
+void                   negTauIntervals(enum negtau_quadrature quad, int Nz, long Ncol, long c,
+									   const double *chi, const double *z, double muz, double *dtau);
+RH_NODISCARD rh_status negTauColumns(RHState *rh, int nspect, int mu, int to_obs, int Nz,
+									 long Ncol, const double *chi, const double *z,
+									 double muz, enum negtau_quadrature quad,
+									 bool_t *negative);
 
 void                   negTauTrial(RHState *rh, bool_t trial);
 bool_t                 negTauInTrial(RHState *rh);

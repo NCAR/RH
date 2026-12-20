@@ -136,6 +136,7 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 	ActiveSet     *as;
 	ActiveBuffers *ab;
 	rh_status      status = RH_OK;
+	bool_t         negative;
 
 	/* --- The largest relative change of J goes to *dJmax_out; a
 		   failure frees what the solution holds and is returned -- */
@@ -297,8 +298,8 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 					chi[k] = ab->chi[k] + ab->chi_c[k];
 					S[k]   = ab->eta[k] + ab->eta_c[k] + ab->sca_c[k] * Jsrc[k];
 				}
-				if (rh->ops->check_tau(rh, nspect, mu, to_obs, chi, quad_ray))
-					goto cleanup;
+				RH_TRY_GOTO(status, cleanup, rh->ops->check_tau(rh, nspect, mu, to_obs, chi, quad_ray, &negative));
+				if (negative) goto cleanup;
 				if (rh->options->input.backgr_pol) {
 					for (k = 0; k < Nspace; k++) {
 						S[k] += threemu1 * ab->sca_c[k] * J20dag[k];
@@ -408,8 +409,8 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 		for (k = 0; k < Nspace; k++) chi[k] = ab->chi[k] + ab->chi_c[k];
 		for (mu = 1, muslant = 0; mu < Nrays; mu++) /* the most slanted ray */
 			if (rh->ops->muz(rh, mu) < rh->ops->muz(rh, muslant)) muslant = mu;
-		if (rh->ops->check_tau(rh, nspect, muslant, -1, chi, quad))
-			goto cleanup;
+		RH_TRY_GOTO(status, cleanup, rh->ops->check_tau(rh, nspect, muslant, -1, chi, quad, &negative));
+		if (negative) goto cleanup;
 		if (bg && pending) {
 			RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, Jstar, Nspace));
 			RH_TRY_GOTO(status, cleanup, bgScatterBefore(rh, nspect, Nspace, Jdag, Jstar, bgSweep, &bgc));
@@ -466,7 +467,8 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 		/* --- Whether the next sweep iterates the background
 			   scattering at this wavelength first (N-51) -- -------- */
 
-		if (bg && !pending) bgScatterAfter(rh, nspect, Nspace, Jsrc, J, Abg, albedo);
+		if (bg && !pending)
+			RH_TRY_GOTO(status, cleanup, bgScatterAfter(rh, nspect, Nspace, Jsrc, J, Abg, albedo));
 	}
 	/* --- Clean up; the formal solution of this wavelength stops here
 		   when the opacity is negative enough to overflow it (N-40;

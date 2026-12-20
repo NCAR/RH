@@ -346,7 +346,7 @@ static void check_stokes(bool_t verbose)
 				for (int mu = 0; mu < NRAYS; mu++)
 					for (int to_obs = 0; to_obs <= 1; to_obs++) {
 						set_boundary(slab, cub, mu);
-						ShortChar_Stokes(rh, &slab->geo, 0, mu, to_obs, slab->chi, Sv, I, NULL);
+						CHECK(ShortChar_Stokes(rh, &slab->geo, 0, mu, to_obs, slab->chi, Sv, I, NULL) == RH_OK, "ShortChar_Stokes failed");
 						ShortChar(rh, &slab->geo, 0, mu, to_obs, slab->chi, slab->S, slab->I, NULL);
 						for (int n = 0; n < Nspace; n++) {
 							unpol = MAX(unpol, fabs(I[0][n] - slab->I[n]) / fabs(slab->I[n]));
@@ -360,7 +360,7 @@ static void check_stokes(bool_t verbose)
 				full_K(K_ELEMENTS, 1.0, K);
 				for (int mu = 0; mu < NRAYS; mu++) {
 					set_boundary(slab, lin, mu);
-					ShortChar_Stokes(rh, &slab->geo, 0, mu, TRUE, slab->chi, Sv, I, NULL);
+					CHECK(ShortChar_Stokes(rh, &slab->geo, 0, mu, TRUE, slab->chi, Sv, I, NULL) == RH_OK, "ShortChar_Stokes failed");
 					for (int k = 0; k < slab->Nz && slab->tau[k] <= 10.0; k++) {
 						Vec want;
 						I_exact_pol(lin, K, slab->tau[k], slab->tau[0], ray_mu[mu][2], TRUE, want);
@@ -598,7 +598,7 @@ static void check_cone(bool_t verbose)
 						slab->geo.grid->Itop[0][n]    = 0.0;
 						slab->geo.grid->Ibottom[0][n] = 1.0;
 					}
-					ShortChar_Stokes(rh, &slab->geo, 0, mu, to_obs, chi, Sv, I, NULL);
+					CHECK(ShortChar_Stokes(rh, &slab->geo, 0, mu, to_obs, chi, Sv, I, NULL) == RH_OK, "ShortChar_Stokes failed");
 					for (int n = 0; n < Nspace; n++) {
 						double p = sqrt(SQ(I[1][n]) + SQ(I[2][n]) + SQ(I[3][n]));
 

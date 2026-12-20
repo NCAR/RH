@@ -170,9 +170,9 @@ void negTauIntervals(enum negtau_quadrature quad, int Nz, long Ncol, long c,
 
 /* ------- begin -------------------------- negTauColumns.c --------- */
 
-bool_t negTauColumns(RHState *rh, int nspect, int mu, int to_obs, int Nz, long Ncol,
-					 const double *chi, const double *z, double muz,
-					 enum negtau_quadrature quad)
+rh_status negTauColumns(RHState *rh, int nspect, int mu, int to_obs, int Nz, long Ncol,
+						const double *chi, const double *z, double muz,
+						enum negtau_quadrature quad, bool_t *negative)
 {
 	register long c, n;
 	register int  k;
@@ -181,7 +181,8 @@ bool_t negTauColumns(RHState *rh, int nspect, int mu, int to_obs, int Nz, long N
 	long    cmin = -1;
 	double *dtau = NULL, tau, taumin = 0.0;
 
-	/* --- Plane-parallel geometries: chi[k * Ncol + c] at height z[k]
+	/* --- *negative is TRUE where a stretch below NEG_TAU_LIMIT was
+		   recorded. Plane-parallel geometries: chi[k * Ncol + c] at height z[k]
 		   in column c (1-D: Ncol = 1). Each column is
 		   checked along the vertical scaled by 1 / muz. A ray in 2-D or
 		   3-D crosses columns, but the threshold is more than ten times
@@ -196,9 +197,10 @@ bool_t negTauColumns(RHState *rh, int nspect, int mu, int to_obs, int Nz, long N
 
 	for (n = 0; n < Nz * Ncol; n++)
 		if (chi[n] < 0.0) break;
-	if (n == Nz * Ncol) return FALSE;
+	*negative = FALSE;
+	if (n == Nz * Ncol) return RH_OK;
 
-	dtau = (double *) mallocOrAbort((Nz - 1) * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, dtau, Nz - 1));
 	for (c = 0; c < Ncol; c++) {
 		for (k = 0; k < Nz; k++)
 			if (chi[k * Ncol + c] < 0.0) break;
@@ -213,13 +215,14 @@ bool_t negTauColumns(RHState *rh, int nspect, int mu, int to_obs, int Nz, long N
 	}
 	if (!(taumin < NEG_TAU_LIMIT)) {
 		free(dtau);
-		return FALSE;
+		return RH_OK;
 	}
 	negTauIntervals(quad, Nz, Ncol, cmin, chi, z, muz, dtau);
 	negTauCheck(rh, nspect, mu, to_obs, Nz - 1, dtau, (Ncol > 1) ? cmin : -1);
 	free(dtau);
 
-	return TRUE;
+	*negative = TRUE;
+	return RH_OK;
 }
 /* ------- end ---------------------------- negTauColumns.c --------- */
 

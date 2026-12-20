@@ -481,7 +481,7 @@ static void check_before_after(void)
 	rh->options->input.bg_depth        = 3;
 	rh->options->input.bg_iterLimit    = 1.0e-10;
 	rh->options->input.bg_NmaxIter     = 1000;
-	bgScatterSetup(rh);
+	CHECK(bgScatterSetup(rh) == RH_OK, "bgScatterSetup failed");
 	CHECK(bgScatterPending(rh, 0) && bgScatterPending(rh, 1),
 		  "the first sweep does not iterate first");
 
@@ -496,11 +496,11 @@ static void check_before_after(void)
 	CHECK(bgScatterPending(rh, 1), "wavelength 1 was dropped");
 
 	sweep(rh, &s, Jx, Jfs, A, alb);
-	bgScatterAfter(rh, 0, N, Jx, Jfs, A, alb);
+	CHECK(bgScatterAfter(rh, 0, N, Jx, Jfs, A, alb) == RH_OK, "bgScatterAfter failed");
 	CHECK(!bgScatterPending(rh, 0), "bgScatterAfter: converged J made it pending");
 	for (int k = 0; k < N; k++) u[k] = 0.5 * Jx[k];
 	sweep(rh, &s, u, Jfs, A, alb);
-	bgScatterAfter(rh, 0, N, u, Jfs, A, alb);
+	CHECK(bgScatterAfter(rh, 0, N, u, Jfs, A, alb) == RH_OK, "bgScatterAfter failed");
 	CHECK(bgScatterPending(rh, 0), "bgScatterAfter: J off by 2 did not make it pending");
 
 	slab_free(&s);
@@ -541,7 +541,7 @@ static void check_sweep_fails(void)
 	ClearError(rh);
 
 	rh->model->spectrum.Nspect = 1;
-	bgScatterSetup(rh);
+	CHECK(bgScatterSetup(rh) == RH_OK, "bgScatterSetup failed");
 	for (int fail = 1; fail <= 2; fail++) {
 		s.fail_at = fail;
 		CHECK(bgScatterBefore(rh, 0, N, Jdag, J, sweep, &s) == RH_E_DATA && Failed(rh),
@@ -571,7 +571,7 @@ static void check_linear_choice(void)
 	rh->options->input.bg_NmaxIter     = 50;
 	rh->options->input.bg_linearAlbedo = 0.9;
 	rh->options->input.bg_linearTau    = 1.0;
-	bgScatterSetup(rh);
+	CHECK(bgScatterSetup(rh) == RH_OK, "bgScatterSetup failed");
 
 	CHECK(!bgScatterLinear(rh, 0, -1.0), "query set the flag");
 	CHECK(!bgScatterLinear(rh, 0, 0.9), "albedo = threshold chose linear");

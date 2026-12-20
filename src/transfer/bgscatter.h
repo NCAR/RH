@@ -37,7 +37,7 @@ typedef struct {
 	   (bg_supported, bg_linear_fallback; geometryops.h) -- ------- */
 
 int                    bgScatterActive(RHState *rh);
-void                   bgScatterSetup(RHState *rh);
+RH_NODISCARD rh_status bgScatterSetup(RHState *rh);
 RH_NODISCARD rh_status bgScatterIterate(RHState *rh, int Nspace, const double *Jdag,
 										const double *Jfs, const double *A,
 										const double *albedo, double *J, double *kappa,
@@ -72,7 +72,7 @@ bool_t                 bgScatterPending(RHState *rh, int nspect);
 RH_NODISCARD rh_status bgScatterBefore(RHState *rh, int nspect, int Nspace,
 									   const double *Jdag, double *Jstar, BgSweep sweep,
 									   void *ctx);
-void                   bgScatterAfter(RHState *rh, int nspect, int Nspace, const double *u,
+RH_NODISCARD rh_status bgScatterAfter(RHState *rh, int nspect, int Nspace, const double *u,
 									  const double *Jfs, const double *A, const double *albedo);
 /* --- With S_BEZIER3, whether wavelength nspect is solved with the
 	   linear solver (N-52): where albedo exceeds

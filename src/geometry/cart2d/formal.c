@@ -95,13 +95,13 @@ static rh_status solveStokes_2D(RHState *rh, int nspect, int mu, bool_t to_obs, 
 
 /* ------- begin -------------------------- checkTau_2D.c ----------- */
 
-static bool_t checkTau_2D(RHState *rh, int nspect, int mu, int to_obs, const double *chi,
-						  enum negtau_quadrature quad)
+static rh_status checkTau_2D(RHState *rh, int nspect, int mu, int to_obs, const double *chi,
+							 enum negtau_quadrature quad, bool_t *negative)
 {
 	const Grid *grid = rh->atmos->grid;
 
 	return negTauColumns(rh, nspect, mu, to_obs, grid->Nz, grid->Nx, chi, grid->z,
-						 rh->model->rays.muz[mu], quad);
+						 rh->model->rays.muz[mu], quad, negative);
 }
 /* ------- end ---------------------------- checkTau_2D.c ----------- */
 
