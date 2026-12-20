@@ -681,6 +681,31 @@ add_test(NAME librh_no_files
                  -P ${PROJECT_SOURCE_DIR}/tests/check_no_files.cmake)
 set_tests_properties(librh_no_files PROPERTIES LABELS unit)
 
+# librh.so as a whole (Q-149): the undefined symbols, the larger set (fopen, fmemopen, open, stat, every
+# xdr*), no allow-list (see the header of the script). nm -D on Linux, nm -u on macOS, skipped there if nm
+# fails. The control is a shared library that uses fopen, fmemopen, stat, open and xdr*: the script must
+# fail on it and name them.
+if(APPLE)
+  set(RH_NM_UNDEF "-u")
+  set(RH_NM_SKIP ON)
+else()
+  set(RH_NM_UNDEF "-D --undefined-only")
+  set(RH_NM_SKIP OFF)
+endif()
+add_test(NAME librh_so_no_files
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} "-DNMFLAGS=${RH_NM_UNDEF}" -DLIB=$<TARGET_FILE:rh_shared>
+                 -DSKIP_IF_NM_FAILS=${RH_NM_SKIP} -P ${PROJECT_SOURCE_DIR}/tests/check_so_no_files.cmake)
+add_library(so_files_control SHARED tests/so_files_control.c)
+target_compile_options(so_files_control PRIVATE -w)
+add_test(NAME librh_so_no_files_control
+         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} "-DNMFLAGS=${RH_NM_UNDEF}" -DLIB=$<TARGET_FILE:so_files_control>
+                 -DPOSITIVE=fopen -DMIN_SYMBOLS=3 -DSKIP_IF_NM_FAILS=${RH_NM_SKIP}
+                 -P ${PROJECT_SOURCE_DIR}/tests/check_so_no_files.cmake)
+set_tests_properties(librh_so_no_files librh_so_no_files_control PROPERTIES LABELS unit
+  SKIP_REGULAR_EXPRESSION "SKIP:")
+set_tests_properties(librh_so_no_files_control PROPERTIES
+  PASS_REGULAR_EXPRESSION "functions:[ \n]+fmemopen fopen open stat xdr_int xdrmem_create")
+
 # The geometry archives are core too for phase 5 (Q-74 c): the same check on each,
 # with its allow-list. POSITIVE is a symbol every geometry archive uses (nm cannot
 # see builtins; abort is not called by the geometries themselves). rh_geometry_select
