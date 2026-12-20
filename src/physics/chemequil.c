@@ -296,9 +296,9 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 
 	char    tmpStr[13], msg[MAX_MESSAGE_LENGTH];
 	int     Nequation, **nucl_index, niter, Nnuclei, Nmaxstage, s;
-	double *a, *n, *u, *Phi, PhiHmin, fHmin, CI, res = 0.0, step = 0.0, sum, lnc,
-												 *fn0, fraction, *fjk = NULL, *dfjk = NULL;
-	ChemSystem cs;
+	double *a = NULL, *n = NULL, *u = NULL, *Phi = NULL, PhiHmin, fHmin, CI, res = 0.0, step = 0.0, sum, lnc,
+		   *fn0 = NULL, fraction, *fjk = NULL, *dfjk = NULL;
+	ChemSystem cs     = {0};
 	rh_status  result = RH_OK;
 	Atom      *atom;
 	Molecule  *molecule;
@@ -316,14 +316,16 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 
 	/* --- Collect pointers to elements that can be bound in molecules. */
 
-	Nnuclei = 0;
-	nuclei  = (Element **) mallocOrAbort(rh->model->Nelem * sizeof(Element *));
+	Nnuclei    = 0;
+	nucl_index = NULL;
+	nuclei     = NULL;
+	RH_TRY(RH_MALLOC(rh, nuclei, rh->model->Nelem));
 	for (i = 0; i < rh->model->Nelem; i++) {
 		if (rh->model->elements[i].Nmolecule > 0) {
 			nuclei[Nnuclei++] = &rh->model->elements[i];
 		}
 	}
-	nuclei = (Element **) reallocOrAbort(nuclei, Nnuclei * sizeof(Element *));
+	RH_TRY_GOTO(result, cleanup, RH_REALLOC(rh, nuclei, Nnuclei));
 
 	/* --- Check that first Nucleus is hydrogen --       -------------- */
 
@@ -349,17 +351,17 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 			Nmaxstage = MAX(Nmaxstage, nuclei[j]->Nstage);
 	}
 	if (Nmaxstage) {
-		fjk  = (double *) mallocOrAbort(Nmaxstage * sizeof(double));
-		dfjk = (double *) mallocOrAbort(Nmaxstage * sizeof(double));
+		RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, fjk, Nmaxstage));
+		RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, dfjk, Nmaxstage));
 	}
 
 	/* --- Quantity nucl_index[i][j] stores the index (in array nuclei)
 		   of the jth element bound in molecule i --     -------------- */
 
-	nucl_index = (int **) mallocOrAbort(rh->model->Nmolecule * sizeof(int *));
+	RH_TRY_GOTO(result, cleanup, RH_CALLOC(rh, nucl_index, rh->model->Nmolecule));
 	for (i = 0; i < rh->model->Nmolecule; i++) {
-		molecule      = &rh->model->molecules[i];
-		nucl_index[i] = (int *) mallocOrAbort(molecule->Nelement * sizeof(int));
+		molecule = &rh->model->molecules[i];
+		RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, nucl_index[i], molecule->Nelement));
 		for (j = 0; j < molecule->Nelement; j++) {
 			for (nu = 0; nu < Nnuclei; nu++) {
 				if (nuclei[nu] == &rh->model->elements[molecule->pt_index[j]]) {
@@ -376,23 +378,23 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 	/* --- Allocate temporary storage space.
 		   Quantities for the Newton Raphson --          -------------- */
 
-	n = (double *) callocOrAbort(Nequation, sizeof(double));
-	a = (double *) callocOrAbort(Nequation, sizeof(double));
-	u = (double *) callocOrAbort(Nnuclei, sizeof(double));
+	RH_TRY_GOTO(result, cleanup, RH_CALLOC(rh, n, Nequation));
+	RH_TRY_GOTO(result, cleanup, RH_CALLOC(rh, a, Nequation));
+	RH_TRY_GOTO(result, cleanup, RH_CALLOC(rh, u, Nnuclei));
 
 	/* --- Species of the log-density solver: the free nuclei, H- and
 		   the molecules, with their stoichiometry (N-61) -- -------- */
 
-	cs.Nn  = Nnuclei;
-	cs.Ns  = Nnuclei + 1 + rh->model->Nmolecule;
-	cs.nu  = matrix_double(rh, cs.Ns, Nnuclei);
-	cs.H   = matrix_double(rh, Nnuclei, Nnuclei);
-	cs.lnc = (double *) mallocOrAbort(cs.Ns * sizeof(double));
-	cs.n   = (double *) mallocOrAbort(cs.Ns * sizeof(double));
-	cs.g   = (double *) mallocOrAbort(Nnuclei * sizeof(double));
-	cs.du  = (double *) mallocOrAbort(Nnuclei * sizeof(double));
-	cs.ut  = (double *) mallocOrAbort(Nnuclei * sizeof(double));
-	cs.sc  = (double *) mallocOrAbort(Nnuclei * sizeof(double));
+	cs.Nn = Nnuclei;
+	cs.Ns = Nnuclei + 1 + rh->model->Nmolecule;
+	cs.nu = matrix_double(rh, cs.Ns, Nnuclei);
+	cs.H  = matrix_double(rh, Nnuclei, Nnuclei);
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, cs.lnc, cs.Ns));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, cs.n, cs.Ns));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, cs.g, Nnuclei));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, cs.du, Nnuclei));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, cs.ut, Nnuclei));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, cs.sc, Nnuclei));
 	for (s = 0; s < cs.Ns; s++)
 		for (i = 0; i < Nnuclei; i++) cs.nu[s][i] = 0.0;
 	for (i = 0; i < Nnuclei; i++) cs.nu[i][i] = 1.0;
@@ -406,8 +408,8 @@ static rh_status chemicalEquilibrium(RHState *rh, int NmaxIter, double iterLimit
 	/* --- Equilibrium constant for each molecule, and neutral
 		   fraction for each nucleus --                  -------------- */
 
-	Phi = (double *) mallocOrAbort(rh->model->Nmolecule * sizeof(double));
-	fn0 = (double *) mallocOrAbort(Nnuclei * sizeof(double));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, Phi, rh->model->Nmolecule));
+	RH_TRY_GOTO(result, cleanup, RH_MALLOC(rh, fn0, Nnuclei));
 
 	/* --- Go through spatial grid and solve (local) equations -- ----- */
 
@@ -562,8 +564,8 @@ cleanup:
 	free(u);
 	free(Phi);
 	free(fn0);
-	freeMatrix(rh, (void **) cs.nu);
-	freeMatrix(rh, (void **) cs.H);
+	if (cs.nu != NULL) freeMatrix(rh, (void **) cs.nu);
+	if (cs.H != NULL) freeMatrix(rh, (void **) cs.H);
 	free(cs.lnc);
 	free(cs.n);
 	free(cs.g);
@@ -572,13 +574,12 @@ cleanup:
 	free(cs.sc);
 
 	free(nuclei);
-	for (i = 0; i < rh->model->Nmolecule; i++) free(nucl_index[i]);
+	if (nucl_index != NULL)
+		for (i = 0; i < rh->model->Nmolecule; i++) free(nucl_index[i]);
 	free(nucl_index);
 
-	if (Nmaxstage) {
-		free(fjk);
-		free(dfjk);
-	}
+	free(fjk);
+	free(dfjk);
 	return result;
 }
 /* ------- end ---------------------------- ChemicalEquilibrium.c --- */

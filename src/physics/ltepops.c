@@ -61,9 +61,10 @@ rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye)
 {
 	register int k, i, m;
 
-	char   labelStr[MAX_LINE_SIZE];
-	int    Z, *dZ, *nDebeye, Nspace = rh->atmos->Nspace;
-	double lcNe_T, dE_kT, dEion = 0.0, c1, c2 = 0.0, *lgi0, *dE;
+	char      labelStr[MAX_LINE_SIZE];
+	int       Z, *dZ, *nDebeye, Nspace = rh->atmos->Nspace;
+	double    lcNe_T, dE_kT, dEion = 0.0, c1, c2 = 0.0, *lgi0, *dE;
+	rh_status status = RH_OK;
 
 	/* --- Computes LTE populations of a given atom.
 		   Takes account of Debeye shielding and lowering of the ionization
@@ -104,10 +105,14 @@ rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye)
 		c2 = sqrt(8.0 * PI / KBOLTZMANN) *
 			 pow(SQ(Q_ELECTRON) / (4.0 * PI * EPSILON_0), 1.5);
 
-	nDebeye = (int *) callocOrAbort(atom->Nlevel, sizeof(int));
-	dZ      = (int *) mallocOrAbort(atom->Nlevel * sizeof(int));
-	lgi0    = (double *) mallocOrAbort(atom->Nlevel * sizeof(double));
-	dE      = (double *) mallocOrAbort(atom->Nlevel * sizeof(double));
+	nDebeye = NULL;
+	dZ      = NULL;
+	lgi0    = NULL;
+	dE      = NULL;
+	RH_TRY_GOTO(status, cleanup, RH_CALLOC(rh, nDebeye, atom->Nlevel));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, dZ, atom->Nlevel));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, lgi0, atom->Nlevel));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, dE, atom->Nlevel));
 	for (i = 0; i < atom->Nlevel; i++) {
 		dZ[i]   = atom->stage[i] - atom->stage[0];
 		dE[i]   = atom->E[i] - atom->E[0];
@@ -135,14 +140,15 @@ rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye)
 		lognormalize(atomState(rh, atom)->nstar, atom->Nlevel, k, atomState(rh, atom)->ntotal[k], TRUE);
 	}
 
+	sprintf(labelStr, "LTEpops %2s", atom->ID);
+	stageTimer(rh, 3, STAGE_POLL, labelStr);
+
+cleanup:
 	free(nDebeye);
 	free(dZ);
 	free(lgi0);
 	free(dE);
-
-	sprintf(labelStr, "LTEpops %2s", atom->ID);
-	stageTimer(rh, 3, STAGE_POLL, labelStr);
-	return RH_OK;
+	return status;
 }
 /* ------- end ---------------------------- LTEpops.c --------------- */
 
@@ -152,8 +158,9 @@ rh_status LTEpops_elem(RHState *rh, Element *element)
 {
 	register int k, i;
 
-	bool_t  hunt;
-	double *Uk, *Ukp1, C1, *lCT_ne, ln2 = log(2.0);
+	bool_t    hunt;
+	double   *Uk, *Ukp1, C1, *lCT_ne, ln2 = log(2.0);
+	rh_status status = RH_OK;
 
 	for (k = 0; k < rh->atmos->Nspace; k++) {
 		if (rh->atmos->ne[k] <= 0.0) {
@@ -167,9 +174,12 @@ rh_status LTEpops_elem(RHState *rh, Element *element)
 
 	C1 = (HPLANCK / (2.0 * PI * M_ELECTRON)) * (HPLANCK / KBOLTZMANN);
 
-	lCT_ne = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	Uk     = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	Ukp1   = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	lCT_ne = NULL;
+	Uk     = NULL;
+	Ukp1   = NULL;
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, lCT_ne, rh->atmos->Nspace));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, Uk, rh->atmos->Nspace));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, Ukp1, rh->atmos->Nspace));
 
 	for (k = 0; k < rh->atmos->Nspace; k++) {
 		/* --- ln(CT_ne) of the Saha equation; n[i] holds ln(n_i/n_0) -- */
@@ -201,10 +211,11 @@ rh_status LTEpops_elem(RHState *rh, Element *element)
 		lognormalize(elementState(rh, element)->n, element->Nstage, k,
 					 element->abund * rh->atmos->nHtot[k], FALSE);
 
+cleanup:
 	free(lCT_ne);
 	free(Uk);
 	free(Ukp1);
-	return RH_OK;
+	return status;
 }
 /* ------- end ---------------------------- LTEpops_elem.c ---------- */
 

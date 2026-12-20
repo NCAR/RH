@@ -506,9 +506,11 @@ rh_status rlk_prepare(RHState *rh)
 		   are only allocated for the (element, stage) combinations
 		   that occur in the line list. --              -------------- */
 
-	rh->solver->background.rlk_tab.lnU    = (double ***) callocOrAbort(Nelem, sizeof(double **));
-	rh->solver->background.rlk_tab.vbroad = (double **) callocOrAbort(Nelem, sizeof(double *));
+	rh->solver->background.rlk_tab.lnU    = NULL;
+	rh->solver->background.rlk_tab.vbroad = NULL;
 	rh->solver->background.rlk_tab.T03    = NULL;
+	RH_TRY(RH_CALLOC(rh, rh->solver->background.rlk_tab.lnU, Nelem));
+	RH_TRY(RH_CALLOC(rh, rh->solver->background.rlk_tab.vbroad, Nelem));
 
 	for (n = 0; n < rh->model->Nrlk; n++) {
 		rlk     = &rh->model->rlk_lines[n];
@@ -529,17 +531,20 @@ rh_status rlk_prepare(RHState *rh)
 			RH_TRY(LTEpops_elem(rh, element));
 		}
 		if (rh->solver->background.rlk_tab.lnU[rlk->pt_index - 1] == NULL)
-			rh->solver->background.rlk_tab.lnU[rlk->pt_index - 1] =
-				(double **) callocOrAbort(element->Nstage, sizeof(double *));
+			RH_TRY(RH_CALLOC(rh, rh->solver->background.rlk_tab.lnU[rlk->pt_index - 1], element->Nstage));
 
 		if (rh->solver->background.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage] == NULL) {
-			double *pf = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+			double *pf = NULL;
+
+			RH_TRY(RH_MALLOC(rh, pf, rh->atmos->Nspace));
 			Linear(rh->model->Npf, rh->model->Tpf, element->pf[rlk->stage],
 				   rh->atmos->Nspace, rh->atmos->T, pf, hunt = TRUE);
 			rh->solver->background.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage] = pf;
 		}
 		if (rh->solver->background.rlk_tab.vbroad[rlk->pt_index - 1] == NULL) {
-			double *vb = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+			double *vb = NULL;
+
+			RH_TRY(RH_MALLOC(rh, vb, rh->atmos->Nspace));
 
 			vtherm = 2.0 * KBOLTZMANN / (AMU * element->weight);
 			for (k = 0; k < rh->atmos->Nspace; k++)
@@ -549,7 +554,7 @@ rh_status rlk_prepare(RHState *rh)
 		if (rlk->Grad && rlk->vdwaals == UNSOLD) unsold = TRUE;
 	}
 	if (unsold) {
-		rh->solver->background.rlk_tab.T03 = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+		RH_TRY(RH_MALLOC(rh, rh->solver->background.rlk_tab.T03, rh->atmos->Nspace));
 		for (k = 0; k < rh->atmos->Nspace; k++)
 			rh->solver->background.rlk_tab.T03[k] = pow(rh->atmos->T[k], 0.3);
 	}

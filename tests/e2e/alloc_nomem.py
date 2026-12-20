@@ -50,6 +50,7 @@ from rhtest.workdir import WorkDir
 
 extra = argparse.ArgumentParser(add_help=False)
 extra.add_argument("--all", action="store_true")
+extra.add_argument("--routines", default="", help="only the failures in these allocation routines (comma list), for a slow variant")
 extra.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
 extra.add_argument("--variants", default="default,newton,fixed,approx,warm,moving,kurucz,mol,errlim")
 ea, rest = extra.parse_known_args()
@@ -67,6 +68,16 @@ EXPECT = {
     "kurucz": ("rh->model->rlk_lines", "file->record"),
     "mol": ("molecule->mrt", "lines"),
     "errlim": ("y", "gy"),
+}
+
+
+# The routines converted from the aborting allocators to RH_E_NOMEM (Q-141, src/physics): every one of them that a
+# variant's count run reaches gets at least one injected failure (checked below, whatever the sampling picks), and the
+# ones no variant reached are listed at the end.
+CONVERTED = {
+    "backgroundLayout", "backgroundOpacities", "chemicalEquilibrium", "buildCollisionData", "CollisionRate",
+    "addJgasRay", "rlk_prepare", "LTEpops", "LTEpops_elem", "passive_bb", "dFMetals", "Profile", "MolecularProfile",
+    "prdIntegrateRange", "PRDScatter", "prdAngleIntegrateRange", "PRDAngleScatter",
 }
 
 
@@ -113,12 +124,22 @@ def variant_run(variant):
     if ea.all:
         Ns = list(range(1, K + 1))
     else:
-        chosen = {K}
+        chosen = set() if ea.routines else {K}
         for ns in sites.values():
-            chosen.update((ns[0], ns[-1]))
+            chosen.add(ns[0])
+            if ea.routines:   # a slow variant: the first of each site only
+                continue
+            chosen.add(ns[-1])
             if len(ns) > 6:
                 chosen.update(ns[len(ns) * i // 5] for i in range(1, 5))
         Ns = sorted(chosen)
+    if ea.routines:
+        only = set(ea.routines.split(","))
+        rof = {tn: tr for tn, tr, tw, tb in trace}
+        Ns  = [n for n in Ns if rof.get(n) in only]
+    hit = {r for n, r, w, b in trace if n in Ns}
+    for routine in sorted(CONVERTED & {r for r, w in sites} & (set(ea.routines.split(",")) if ea.routines else CONVERTED)):
+        ck.check(routine in hit, f"{variant}: an injected failure in the converted routine {routine}")
     for what in EXPECT.get(variant, ()):
         ck.check(any(w == what or r == what for r, w in sites), f"{variant}: the count run has the allocation {what}")
     print(f"alloc_nomem: {variant}: K = {K}, {len(sites)} allocation sites, {len(Ns)} runs with a failure")
@@ -163,6 +184,8 @@ routines = set()
 for v in VARIANTS:
     routines |= variant_run(v)
 print(f"alloc_nomem: {len(routines)} allocation routines failed and recovered: " + ", ".join(sorted(routines)))
+print("alloc_nomem: converted routines (Q-141) reached by these variants: " + ", ".join(sorted(CONVERTED & routines)))
+print("alloc_nomem: converted routines (Q-141) not reached by these variants: " + (", ".join(sorted(CONVERTED - routines)) or "none"))
 
 # --- the program ---------------------------------------------------------------------------------------
 
