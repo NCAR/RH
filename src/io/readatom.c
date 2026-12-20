@@ -77,7 +77,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 	AtomicContinuum *continuum;
 	FixedTransition *fixed;
 
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	C = 2 * PI * (Q_ELECTRON / EPSILON_0) * (Q_ELECTRON / M_ELECTRON) / CLIGHT;
 
@@ -438,7 +438,7 @@ rh_status buildAtom(RHState *rh, Atom *atom, ParsedAtom *pa)
 
 	sprintf(labelStr, "Read %s %2s",
 			(atom->active) ? "Active" : "Atom", atom->ID);
-	stageTimer(rh, 3, STAGE_POLL, labelStr);
+	RH_TRY_GOTO(result, failed, stageTimer(rh, 3, STAGE_POLL, labelStr));
 	return RH_OK;
 
 failed:
@@ -961,7 +961,7 @@ rh_status readAtomicModels(RHState *rh)
 	Atom               *atom;
 	rh_status           result = RH_OK;
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 
 	/* --- The atomic models to be read: the list of the options, which
 		   the front end filled (readSpeciesLists, Q-72) -- ----------- */
@@ -1120,7 +1120,7 @@ rh_status readAtomicModels(RHState *rh)
 	for (n = 0; n < rh->model->Natom; n++)
 		rh->model->elements[rh->model->atoms[n].periodic_table].model = &rh->model->atoms[n];
 
-	stageTimer(rh, 2, STAGE_POLL, "Read atomic input");
+	RH_TRY_GOTO(result, failed, stageTimer(rh, 2, STAGE_POLL, "Read atomic input"));
 	return RH_OK;
 
 failed:

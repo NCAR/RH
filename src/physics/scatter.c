@@ -386,7 +386,7 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 	atom = PRDline->atom;
 	RH_ASSERT(rh, PRDline->PRD, routineName, "Line %d -> %d of %2s is not a PRD line",
 			  PRDline->j, PRDline->i, atom->ID);
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	/* --- Set XRD line array --                         -------------- */
 
@@ -467,7 +467,7 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 	}
 
 	snprintf(label, sizeof(label), "Scatter Int %5.1f", PRDline->lambda0);
-	stageTimer(rh, 3, STAGE_POLL, label);
+	RH_TRY_GOTO(result, cleanup, stageTimer(rh, 3, STAGE_POLL, label));
 
 cleanup:
 	if (result != RH_OK && job.initialize) prdDropStore(rh, PRDline);
@@ -760,7 +760,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 
 	RH_ASSERT(rh, PRDline->PRD, routineName, "Line %d -> %d of %2s is not a PRD line",
 			  PRDline->j, PRDline->i, atom->ID);
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	cDop = (NM_TO_M * PRDline->lambda0) / (4.0 * PI);
 
@@ -864,7 +864,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 		lineState(rh, PRDline)->prd_store->ops->finish(rh, lineState(rh, PRDline)->prd_store);
 
 	snprintf(label, sizeof(label), "Scatter Int %5.1f", PRDline->lambda0);
-	stageTimer(rh, 3, STAGE_POLL, label);
+	RH_TRY_GOTO(result, cleanup, stageTimer(rh, 3, STAGE_POLL, label));
 
 cleanup:
 	if (result != RH_OK && job.initialize) prdDropStore(rh, PRDline);

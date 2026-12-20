@@ -111,7 +111,7 @@ rh_status rhProgramBuild(RHState *rh, const GeometryProgram *gp, AtmosReader *ct
 		   atmosphere (rhReadAtmosphere) before the model, and
 		   rhSetAtmos does the rest -- ---------------------------- */
 
-	stageTimer(rh, 1, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 1, STAGE_START, NULL));
 	RH_TRY(rhModelBuildBegin(rh)); /* the rays and the abundances */
 	if (oneD) {
 		RH_TRY(rhParseAtmosInput(rh, ctx, input)); /* the file and the field, in the units of the file */

@@ -400,7 +400,7 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 	AtomicContinuum *continuum;
 	rh_status        status = RH_OK;
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 
 	if (warm && rh->solver->radiation.J == NULL)
 		return Fail(rh, RH_E_STATE, routineName, "A warm start needs the mean intensity of an earlier solve: there is none");

@@ -50,11 +50,14 @@ double getKuruczpf(RHState *rh, Element *element, int stage, int k);
 
 /* ------- begin -------------------------- Solve_ne.c -------------- */
 
-static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed);
+static rh_status solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed,
+						 double *neChange);
 
-void Solve_ne(RHState *rh, double *ne, bool_t fromscratch)
+rh_status Solve_ne(RHState *rh, double *ne, bool_t fromscratch)
 {
-	solveNe(rh, ne, fromscratch, 0);
+	double neChange;
+
+	return solveNe(rh, ne, fromscratch, 0, &neChange);
 }
 
 /* --- For the map G with ne in the state (S-2b, docs/SOLVER.md): the
@@ -63,12 +66,13 @@ void Solve_ne(RHState *rh, double *ne, bool_t fromscratch)
 	   the state). Returns the largest relative change of the last
 	   step --                                         -------------- */
 
-double Solve_ne_OfState(RHState *rh, double *ne, int Niter)
+rh_status Solve_ne_OfState(RHState *rh, double *ne, int Niter, double *neChange)
 {
-	return solveNe(rh, ne, FALSE, Niter);
+	return solveNe(rh, ne, FALSE, Niter, neChange);
 }
 
-static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
+static rh_status solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed,
+						 double *neChange)
 {
 	const char   routineName[] = "Solvene";
 	register int k, n, j;
@@ -77,7 +81,8 @@ static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
 	double *fjk, *dfjk, error, ne_old, akj, sum, PhiH, C1, Uk,
 		dne = 0.0, *np, PhiHmin, dnemax = 0.0;
 
-	stageTimer(rh, 3, STAGE_START, NULL);
+	*neChange = 0.0;
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	C1 = (HPLANCK / (2.0 * PI * M_ELECTRON)) * (HPLANCK / KBOLTZMANN);
 
@@ -158,9 +163,10 @@ static double solveNe(RHState *rh, double *ne, bool_t fromscratch, int Nfixed)
 	free(fjk);
 	free(dfjk);
 
-	stageTimer(rh, 3, STAGE_POLL, "Electron density");
+	RH_TRY(stageTimer(rh, 3, STAGE_POLL, "Electron density"));
 
-	return dnemax;
+	*neChange = dnemax;
+	return RH_OK;
 }
 /* ------- end ---------------------------- Solve_ne.c -------------- */
 

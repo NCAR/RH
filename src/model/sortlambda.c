@@ -55,7 +55,7 @@ rh_status SortLambda(RHState *rh)
 	AtomicContinuum *continuum;
 	MolecularLine   *mrt;
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 
 	/* --- The wavelength table, if specified, as the program read it
 		   (rhReadData). Named and not there: this is where it is
@@ -565,7 +565,7 @@ rh_status SortLambda(RHState *rh)
 		RH_TRY(mirrorQuadrature(rh, &Npairs));
 	}
 
-	stageTimer(rh, 2, STAGE_POLL, "SortLambda");
+	RH_TRY(stageTimer(rh, 2, STAGE_POLL, "SortLambda"));
 	return RH_OK;
 }
 /* ------- end ---------------------------- SortLambda.c ------------ */

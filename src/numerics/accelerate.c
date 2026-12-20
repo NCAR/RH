@@ -108,7 +108,7 @@ rh_status Accelerate(RHState *rh, struct Ng *Ngs, double *solution, bool_t *acce
 
 	if ((Norder > 0) && (Ngs->count >= Ngs->Ndelay) &&
 		!((Ngs->count - Ngs->Ndelay) % Ngs->Nperiod)) {
-		stageTimer(rh, 4, STAGE_START, NULL);
+		RH_TRY(stageTimer(rh, 4, STAGE_START, NULL));
 
 		RH_TRY(allocMatrixDouble(rh, Norder + 1, Ngs->N, &Delta));
 		if ((status = RH_MALLOC(rh, weight, Ngs->N)) != RH_OK) {
@@ -162,7 +162,7 @@ rh_status Accelerate(RHState *rh, struct Ng *Ngs, double *solution, bool_t *acce
 					Ngs->singular_warned = TRUE;
 				}
 				Ngs->rejected = 0;
-				stageTimer(rh, 4, STAGE_POLL, "Accelerate");
+				RH_TRY(stageTimer(rh, 4, STAGE_POLL, "Accelerate"));
 				return RH_OK;
 			}
 			return status;
@@ -207,7 +207,7 @@ rh_status Accelerate(RHState *rh, struct Ng *Ngs, double *solution, bool_t *acce
 		free(weight);
 		freeMatrix(rh, (void **) Delta);
 
-		stageTimer(rh, 4, STAGE_POLL, "Accelerate");
+		RH_TRY(stageTimer(rh, 4, STAGE_POLL, "Accelerate"));
 		*accelerated = (Ngs->rejected == 0);
 	} else {
 		Ngs->rejected = 0;

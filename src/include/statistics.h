@@ -58,7 +58,7 @@ typedef struct {
    if the system cannot say */
 double cpuClock(void);
 
-void stageTimer(RHState *rh, int level, enum StageAction action, const char *label);
+RH_NODISCARD rh_status stageTimer(RHState *rh, int level, enum StageAction action, const char *label);
 
 /* --- Work counters (work.c): wavelength solves per phase of the run
 	   and kind of sweep, calls and wall time of Background() and

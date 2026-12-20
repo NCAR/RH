@@ -114,8 +114,8 @@ RH_NODISCARD rh_status atmosGridFlags(RHState *rh);
 RH_NODISCARD rh_status atmosCheckFlags(RHState *rh, const char *ID, bool_t moving, bool_t polarized);
 RH_NODISCARD rh_status atmosArraysCurrent(RHState *rh);
 RH_NODISCARD rh_status writeAtmos(RHState *rh);
-void                   Solve_ne(RHState *rh, double *ne, bool_t fromscratch);
-double                 Solve_ne_OfState(RHState *rh, double *ne, int Niter);
+RH_NODISCARD rh_status Solve_ne(RHState *rh, double *ne, bool_t fromscratch);
+RH_NODISCARD rh_status Solve_ne_OfState(RHState *rh, double *ne, int Niter, double *neChange);
 void                   initAngleSet(AngleSet *angleSet);
 
 /* --- Background opacities due to various lines --    -------------- */

@@ -36,7 +36,7 @@ double cpuClock(void)
 
 /* ------- begin -------------------------- stageTimer.c ------------ */
 
-void stageTimer(RHState *rh, int level, enum StageAction action, const char *label)
+RH_NODISCARD rh_status stageTimer(RHState *rh, int level, enum StageAction action, const char *label)
 {
 	ProgramStats *stats = &rh->stats;
 	StageEntry   *entry = NULL;
@@ -50,7 +50,7 @@ void stageTimer(RHState *rh, int level, enum StageAction action, const char *lab
 	if (action == STAGE_START) {
 		stats->levelWall[level] = wall;
 		stats->levelCPU[level]  = cpu;
-		return;
+		return RH_OK;
 	}
 
 	/* --- The entry of this level and label, in first-seen order (a
@@ -65,8 +65,10 @@ void stageTimer(RHState *rh, int level, enum StageAction action, const char *lab
 	}
 	if (entry == NULL) {
 		if (stats->Nstage == stats->capacity) {
-			stats->capacity = (stats->capacity == 0) ? 256 : 2 * stats->capacity;
-			stats->stage    = (StageEntry *) reallocOrAbort(stats->stage, stats->capacity * sizeof(StageEntry));
+			int newCapacity = (stats->capacity == 0) ? 256 : 2 * stats->capacity;
+
+			RH_TRY(RH_REALLOC(rh, stats->stage, newCapacity));
+			stats->capacity = newCapacity;
 		}
 		entry = &stats->stage[stats->Nstage++];
 		memset(entry, 0, sizeof(StageEntry));
@@ -76,5 +78,6 @@ void stageTimer(RHState *rh, int level, enum StageAction action, const char *lab
 	entry->count++;
 	entry->wall += wall - stats->levelWall[level];
 	entry->cpu += cpu - stats->levelCPU[level];
+	return RH_OK;
 }
 /* ------- end ---------------------------- stageTimer.c ------------ */

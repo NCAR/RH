@@ -75,7 +75,7 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 	Message(rh, " -- SOLVER = %s%s\n", solverName(rh->options->input.solver),
 			rh->options->input.solver_default ? " (the default)" : "");
 
-	stageTimer(rh, 1, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 1, STAGE_START, NULL));
 	workPhase(rh, WORK_ITERATE);
 	t_start = wallClock();
 
@@ -108,7 +108,7 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 
 	workAdd(rh, WORK_ITERATION, wallClock() - t_start);
 	workPhase(rh, WORK_FINAL);
-	stageTimer(rh, 1, STAGE_POLL, "Iteration Total");
+	RH_TRY(stageTimer(rh, 1, STAGE_POLL, "Iteration Total"));
 	return RH_OK;
 }
 /* ------- end ---------------------------- Iterate.c --------------- */
@@ -158,7 +158,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			break;
 		}
 
-		stageTimer(rh, 2, STAGE_START, NULL);
+		RH_TRY_GOTO(status, cleanup, stageTimer(rh, 2, STAGE_START, NULL));
 
 		for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 			initGammaAtom(rh, rh->model->activeatoms[nact], niter);
@@ -216,7 +216,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			RH_TRY_GOTO(status, cleanup, Redistribute(rh, rh->options->input.PRD_NmaxIter, PRDiterlimit));
 		}
 
-		stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
+		RH_TRY_GOTO(status, cleanup, stageTimer(rh, 2, STAGE_POLL, "Total Iteration"));
 
 		/* --- With collisional relaxation the collision rates are scaled
 			   up until iteration CR_Nstep, so populations close to LTE
@@ -376,7 +376,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 
 	RH_ASSERT(rh, !Failed(rh), "solveSpectrum", "called with an error recorded");
 
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	/* --- First zero the radiative rates --             -------------- */
 
@@ -523,8 +523,8 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 		}
 	}
 
-	stageTimer(rh, 3, STAGE_POLL,
-			   (eval_operator) ? "Spectrum & Operator" : "Solve Spectrum");
+	RH_TRY(stageTimer(rh, 3, STAGE_POLL,
+					  (eval_operator) ? "Spectrum & Operator" : "Solve Spectrum"));
 
 	if (dJmax_out != NULL) *dJmax_out = dJmax;
 	return RH_OK;

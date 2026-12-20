@@ -333,7 +333,7 @@ rh_status atmosArrays(RHState *rh)
 		return Fail(rh, RH_E_STATE, "atmosArrays", "The solver has no records of the species of the model: call solverSetup first");
 	if (rh->atmos->generation == 0)
 		return Fail(rh, RH_E_STATE, "atmosArrays", "No atmosphere has been read");
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 	rh->solver->radiation.stokesFull = FALSE;
 	for (n = 0; n < rh->model->Natom; n++)
 		RH_TRY(atomAtmosArrays(rh, &rh->model->atoms[n], TRUE));
@@ -343,7 +343,7 @@ rh_status atmosArrays(RHState *rh)
 		RH_TRY(moleculeAtmosArrays(rh, &rh->model->molecules[n], TRUE));
 	RH_TRY(molecularAtmosArrays(rh));
 
-	stageTimer(rh, 3, STAGE_POLL, "Atmosphere arrays");
+	RH_TRY(stageTimer(rh, 3, STAGE_POLL, "Atmosphere arrays"));
 	return RH_OK;
 }
 /* ------- end ---------------------------- atmosArrays.c ----------- */

@@ -982,7 +982,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 
 	const CollisionRecord *cr;
 
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	memset(tabrange, 0, sizeof(tabrange));
 	C0 = ((E_RYDBERG / sqrt(M_ELECTRON)) * PI * SQ(RBOHR)) *
@@ -1328,7 +1328,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 		RH_TRY_GOTO(result, cleanup, tableRangeReport(rh, &tabrange[n], atom, n, Nspace));
 
 	sprintf(labelStr, "Collision Rate %2s", atom->ID);
-	stageTimer(rh, 3, STAGE_POLL, labelStr);
+	RH_TRY_GOTO(result, cleanup, stageTimer(rh, 3, STAGE_POLL, labelStr));
 
 	/* --- Clean up, also after a failure --             -------------- */
 

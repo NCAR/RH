@@ -91,7 +91,7 @@ int main(int argc, char *argv[])
 	ExitOnError(rh, made);
 	rh->stats.startWall = startWall;
 	ExitOnError(rh, openProgram(rh, logfileName));
-	stageTimer(rh, 0, STAGE_START, NULL);
+	ExitOnError(rh, stageTimer(rh, 0, STAGE_START, NULL));
 	SetFPEtraps(rh);
 
 	if (cl.outputFile[0] != '\0') {

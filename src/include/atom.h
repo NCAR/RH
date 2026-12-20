@@ -428,7 +428,7 @@ void                   initMolecule(Molecule *molecule);
 void                   initMolLine(MolecularLine *mrt, enum type line_type);
 RH_NODISCARD rh_status MolecularProfile(RHState *rh, MolecularLine *mrt);
 void                   mrt_locate(int N, MolecularLine *lines, double lambda, int *low);
-void                   LTEmolecule(RHState *rh, Molecule *molecule);
+RH_NODISCARD rh_status LTEmolecule(RHState *rh, Molecule *molecule);
 double                 partfunction(RHState *rh, Molecule *molecule, double T);
 RH_NODISCARD rh_status readMolecule(RHState *rh, Molecule *molecule, char *fileName,
 									bool_t active);

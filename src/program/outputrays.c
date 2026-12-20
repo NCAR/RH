@@ -339,7 +339,10 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 		}
 		if ((status = rhStateCreate(main->model->topology, NULL, NULL, &ray)) != RH_OK) return status;
 
-		stageTimer(main, 1, STAGE_START, NULL);
+		if ((status = stageTimer(main, 1, STAGE_START, NULL)) != RH_OK) {
+			rhStateDestroy(ray);
+			return status;
+		}
 		Message(main, "\nRay %d of %d\n", n + 1, list->count);
 		if (fromState) {
 			status = rhRayStateFrom(ray, main, gp, &list->entry[n]);
@@ -365,7 +368,7 @@ static rh_status runRays(RHState *main, const GeometryProgram *gp, bool_t fromSt
 		}
 		rhRayStateFree(ray, gp);
 		rhStateDestroy(ray);
-		stageTimer(main, 1, STAGE_POLL, "Ray");
+		RH_TRY(stageTimer(main, 1, STAGE_POLL, "Ray"));
 	}
 	return rhRaysH5End(main, TRUE);
 }

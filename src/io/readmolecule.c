@@ -58,7 +58,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 	rh_status       result   = RH_OK;
 	const char     *fileName = pm->file.path;
 
-	stageTimer(rh, 3, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
 	Message(rh, " -- reading input file: %s %s",
 			fileName, (active) ? "(active)\n\n" : "(passive)\n");
@@ -267,7 +267,7 @@ rh_status buildMolecule(RHState *rh, Molecule *molecule, ParsedMolecule *pm, boo
 
 	sprintf(labelStr, "Read %s %3s",
 			(molecule->active) ? "Active" : "Molecule", molecule->ID);
-	stageTimer(rh, 3, STAGE_POLL, labelStr);
+	RH_TRY_GOTO(result, failed, stageTimer(rh, 3, STAGE_POLL, labelStr));
 	return RH_OK;
 
 failed:
@@ -372,7 +372,7 @@ rh_status moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce)
 		/* --- Vibrational partition functions of the molecule and each
 			   of its vibrational states --               -------------- */
 
-		LTEmolecule(rh, molecule);
+		RH_TRY_GOTO(status, failed, LTEmolecule(rh, molecule));
 	} else
 		passiveMoleculePf(rh, molecule);
 
@@ -651,7 +651,7 @@ rh_status readMolecularModels(RHState *rh)
 	Element            *element;
 	rh_status           result = RH_OK;
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 
 	/* --- The molecular models to be read: the list of the options,
 		   which the front end filled (readSpeciesLists, Q-72) -- ----- */
@@ -814,7 +814,7 @@ rh_status readMolecularModels(RHState *rh)
 		} else
 			RH_TRY_GOTO(result, failed, RH_REALLOC(rh, element->mol_index, element->Nmolecule));
 	}
-	stageTimer(rh, 2, STAGE_POLL, "Read molecular input");
+	RH_TRY_GOTO(result, failed, stageTimer(rh, 2, STAGE_POLL, "Read molecular input"));
 	return RH_OK;
 
 failed:

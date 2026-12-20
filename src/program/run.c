@@ -151,7 +151,7 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		if (mode == RUN_MODE_RUN) rhCheckpointFresh(rh);
 	}
 
-	stageTimer(rh, 1, STAGE_POLL, "Total initialize");
+	RH_TRY(stageTimer(rh, 1, STAGE_POLL, "Total initialize"));
 
 	if (mode == RUN_MODE_GCHECK) return gcheckRun(rh, opt);
 
@@ -176,9 +176,9 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 	/* --- Write output files: the HDF5 files, written to .tmp and renamed together when every output is
 		   written; a failure leaves none of them (their .tmp are removed) -- ----------------------- */
 
-	stageTimer(rh, 1, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 1, STAGE_START, NULL));
 	RH_TRY(rhWriteOutputsH5(rh));
-	stageTimer(rh, 1, STAGE_POLL, "Write output");
+	RH_TRY(stageTimer(rh, 1, STAGE_POLL, "Write output"));
 	printWork(rh);
 	rhReadOnlyReport(rh, "solved");
 
@@ -356,7 +356,7 @@ int rhProgramMainWith(int argc, char                                            
 	}
 
 	ExitOnError(rh, openProgram(rh, logfileName));
-	stageTimer(rh, 0, STAGE_START, NULL);
+	ExitOnError(rh, stageTimer(rh, 0, STAGE_START, NULL));
 	SetFPEtraps(rh);
 
 	/* --- Read input data and initialize --             -------------- */

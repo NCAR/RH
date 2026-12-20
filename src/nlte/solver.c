@@ -515,7 +515,7 @@ rh_status G_eval(RHState *rh, const double *x_in, double *x_out, bool_t *valid)
 		   the new populations, Newton from the ne of x_in -- ------- */
 
 	if (rh->options->input.solve_ne == ITERATION) {
-		rh->solver->outer.neChange   = Solve_ne_OfState(rh, rh->atmos->ne, N_NE_ITER_OF_STATE);
+		RH_TRY(Solve_ne_OfState(rh, rh->atmos->ne, N_NE_ITER_OF_STATE, &rh->solver->outer.neChange));
 		rh->solver->outer.chemChange = chemLastChangeReset(rh);
 	}
 	stateGather(rh, x_out);
@@ -814,7 +814,7 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 			stopped = TRUE;
 			break;
 		}
-		stageTimer(rh, 2, STAGE_START, NULL);
+		RH_TRY_GOTO(result, cleanup, stageTimer(rh, 2, STAGE_START, NULL));
 
 		rhoNeSave(rh, x, saved);
 		RH_TRY_GOTO(result, cleanup, G_eval(rh, x, x, &valid));
@@ -854,7 +854,7 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 
 		stateGather(rh, x);
 
-		stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
+		RH_TRY_GOTO(result, cleanup, stageTimer(rh, 2, STAGE_POLL, "Total Iteration"));
 
 		if (it->dpopsmax < iterLimit) {
 			converged = TRUE;
@@ -1657,7 +1657,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			stopped = TRUE;
 			break;
 		}
-		stageTimer(rh, 2, STAGE_START, NULL);
+		RH_TRY_GOTO(status, cleanup, stageTimer(rh, 2, STAGE_START, NULL));
 
 		/* --- The carried blocks of every point are those of G at the
 			   last accepted point (S-11), checked bit for bit -- ---- */
@@ -1688,7 +1688,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			negTauReset(rh);
 			andersonRejectTrial(a);
 			memcpy(x, gacc, rh->solver->outer.Nstate * sizeof(double));
-			stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
+			RH_TRY_GOTO(status, cleanup, stageTimer(rh, 2, STAGE_POLL, "Total Iteration"));
 			it->niter++;
 			continue;
 		}
@@ -1698,7 +1698,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 		it->lastChange = it->dpopsmax;
 		RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &it->et, it->niter, x, gx, it->dpopsmax, iterLimit, &stop));
 		if (stop) converged = TRUE;
-		stageTimer(rh, 2, STAGE_POLL, "Total Iteration");
+		RH_TRY_GOTO(status, cleanup, stageTimer(rh, 2, STAGE_POLL, "Total Iteration"));
 		if (converged) break;
 		/* --- The next point --                          -------------- */
 
@@ -2083,7 +2083,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 		/* --- Newton step: J d = -R by GMRES, at most k products and
 			   one evaluation left for the line search -- ---------- */
 
-		stageTimer(rh, 2, STAGE_START, NULL);
+		RH_TRY_GOTO(status, cleanup, stageTimer(rh, 2, STAGE_START, NULL));
 		rnorm     = residualOf(rh, x, gx, u, gu, valid, validg, r, w);
 		nw->s.eta = newtonForcing(nw->s.Nsteps == 0, nw->s.eta, rnorm, nw->s.rnorm_prev,
 								  rh->options->input.Newton_eta_max,
@@ -2210,7 +2210,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 				RH_TRY_GOTO(status, cleanup, G_eval(rh, x, gx, &Gok));
 				nw->s.Neval++;
 				nw->s.Nrestore++;
-				stageTimer(rh, 2, STAGE_POLL, "Newton step");
+				RH_TRY_GOTO(status, cleanup, stageTimer(rh, 2, STAGE_POLL, "Newton step"));
 				break;
 			}
 			/* --- The new base point is G at the old one: G of it is evaluated
@@ -2224,7 +2224,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 			nw->s.Nbase++;
 		}
 		nw->s.rnorm_prev = rnorm;
-		stageTimer(rh, 2, STAGE_POLL, "Newton step");
+		RH_TRY_GOTO(status, cleanup, stageTimer(rh, 2, STAGE_POLL, "Newton step"));
 		nw->s.headDone = FALSE;
 		it->niter++;
 	}

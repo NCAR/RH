@@ -33,7 +33,7 @@ rh_status rhReadAtmosphere(RHState *rh, const GeometryProgram *gp, AtmosReader *
 	int       Nspace = 0;
 	rh_status status;
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 
 	/* --- Parse the atmosphere (an older reader context is closed)
 		   and then the magnetic field, which needs Nspace -- -------- */
@@ -80,7 +80,10 @@ rh_status rhReadAtmosphere(RHState *rh, const GeometryProgram *gp, AtmosReader *
 		atmosReaderClose(ctx);
 		return status;
 	}
-	stageTimer(rh, 2, STAGE_POLL, "Read Atmosphere");
+	if ((status = stageTimer(rh, 2, STAGE_POLL, "Read Atmosphere")) != RH_OK) {
+		atmosReaderClose(ctx);
+		return status;
+	}
 
 	/* --- The NON_ICE file, for this atmosphere (Q-74 b) -- ---------- */
 

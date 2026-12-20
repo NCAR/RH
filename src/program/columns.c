@@ -553,7 +553,7 @@ rh_status rhRunColumns(RHState *rh, const GeometryProgram *gp)
 	in->Nthreads                  = 1;
 	rh->run.Nthreads              = 1;
 	rh->solver->radiation.updateJ = TRUE;
-	stageTimer(rh, 1, STAGE_START, NULL);
+	RH_TRY_GOTO(status, done, stageTimer(rh, 1, STAGE_START, NULL));
 
 	/* --- The cube, checked, and what the model needs to know of its atmospheres: whether any of them moves
 		   (one pass over the velocities of the selection) and whether they have a field -- ------- */
@@ -673,7 +673,7 @@ done:
 	pthread_mutex_destroy(&S.ioLock);
 	pthread_mutex_destroy(&S.logLock);
 	if (status == RH_OK) {
-		stageTimer(rh, 1, STAGE_POLL, "Columns");
+		RH_TRY(stageTimer(rh, 1, STAGE_POLL, "Columns"));
 		rhFinishStats(rh);
 	}
 	return status;

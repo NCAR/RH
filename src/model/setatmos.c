@@ -197,7 +197,7 @@ static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSe
 	AtmosData              ad;
 	rh_status              status;
 
-	stageTimer(rh, 2, STAGE_START, NULL);
+	RH_TRY(stageTimer(rh, 2, STAGE_START, NULL));
 	memset(&reader, 0, sizeof(reader)); /* atmosReaderInit is rh_io's */
 	status = copyInput(rh, in, &ad, &bd);
 	if (status == RH_OK) status = gp->build_atmos(rh, &ad, &reader);
@@ -206,7 +206,10 @@ static rh_status setAtmosSteps1D(RHState *rh, const RHAtmosInput *in, const RHSe
 		freeBoundaryData(rh, &bd);
 		return status;
 	}
-	stageTimer(rh, 2, STAGE_POLL, "Read Atmosphere");
+	if ((status = stageTimer(rh, 2, STAGE_POLL, "Read Atmosphere")) != RH_OK) {
+		freeBoundaryData(rh, &bd);
+		return status;
+	}
 	if (params != NULL && params->afterBuild != NULL && (status = params->afterBuild(rh, params->user)) != RH_OK) {
 		freeBoundaryData(rh, &bd);
 		return status;
