@@ -121,7 +121,8 @@ static rh_status diagAtoms(RHState *rh, H5Out *out, const char *space)
 		}
 		if (strcmp(in->dampingFile, "none") != 0) {
 			H5OutStream *sA;
-			double      *a = (double *) mallocOrAbort(Nspace * sizeof(double));
+			rh_status    dstatus = RH_OK;
+			double      *a       = (double *) mallocOrAbort(Nspace * sizeof(double));
 
 			/* --- As xdr_damping: the damping parameter of the Voigt lines, 0 for the others -- */
 
@@ -132,14 +133,15 @@ static rh_status diagAtoms(RHState *rh, H5Out *out, const char *space)
 			snprintf(path, sizeof path, "%s/adamp", group);
 			sA = h5outF64Stream(out, path, dims, 1, "1", "damping parameter");
 			for (kr = 0; kr < atom->Nline; kr++) {
-				if (atom->line[kr].Voigt)
-					Damping(rh, &atom->line[kr], a);
-				else
+				if (atom->line[kr].Voigt) {
+					if ((dstatus = Damping(rh, &atom->line[kr], a)) != RH_OK) break;
+				} else
 					memset(a, 0, Nspace * sizeof(double));
 				h5outStreamWrite(sA, (size_t) kr, a);
 			}
 			h5outStreamClose(sA);
 			free(a);
+			if (dstatus != RH_OK) return dstatus;
 		}
 	}
 	return RH_OK;

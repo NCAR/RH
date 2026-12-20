@@ -59,14 +59,15 @@
 
 /* ------- begin -------------------------- distribute_nH.c --------- */
 
-void distribute_nH(RHState *rh)
+rh_status distribute_nH(RHState *rh)
 {
 	const char   routineName[] = "distribute_nH";
 	register int k, i;
 
-	char    config[ATOM_LABEL_SIZE + 1], *ptr; /* a label is at most ATOM_LABEL_WIDTH characters (B-95: four) */
-	int    *quantumNo, Nspace = rh->atmos->Nspace, iq;
-	double *g_total, g_i;
+	char      config[ATOM_LABEL_SIZE + 1], *ptr; /* a label is at most ATOM_LABEL_WIDTH characters (B-95: four) */
+	int      *quantumNo = NULL, Nspace = rh->atmos->Nspace, iq;
+	double   *g_total = NULL, g_i;
+	rh_status status;
 
 	/* --- Redistribute the hydrogen levels for use in the background
 		   opacity package.
@@ -89,7 +90,7 @@ void distribute_nH(RHState *rh)
 	/* --- The atmosphere's hydrogen populations are distributed once
 		   per atmosphere read, and then freed (Q-65) -- ------------ */
 
-	if (rh->atmos->nH == NULL) return;
+	if (rh->atmos->nH == NULL) return RH_OK;
 
 	if (rh->atmos->H_LTE) {
 		atomState(rh, rh->model->H)->NLTEpops = FALSE;
@@ -103,12 +104,12 @@ void distribute_nH(RHState *rh)
 	} else {
 		atomState(rh, rh->model->H)->NLTEpops = TRUE;
 		if (!rh->model->H->active)
-			atomState(rh, rh->model->H)->n = matrix_double(rh, rh->model->H->Nlevel, rh->atmos->Nspace);
+			RH_TRY(allocMatrixDouble(rh, rh->model->H->Nlevel, rh->atmos->Nspace, &atomState(rh, rh->model->H)->n));
 
 		/* --- Find principal quantum number from label --   ------------ */
 
-		quantumNo = (int *) mallocOrAbort((rh->model->H->Nlevel - 1) * sizeof(int));
-		g_total   = (double *) callocOrAbort(rh->atmos->NHydr - 1, sizeof(double));
+		RH_TRY_GOTO(status, nomem, RH_MALLOC(rh, quantumNo, rh->model->H->Nlevel - 1));
+		RH_TRY_GOTO(status, nomem, RH_CALLOC(rh, g_total, rh->atmos->NHydr - 1));
 
 		for (i = 0; i < rh->model->H->Nlevel - 1; i++) {
 			config[0] = '\0';
@@ -148,6 +149,12 @@ void distribute_nH(RHState *rh)
 
 	freeMatrix(rh, (void **) rh->atmos->nH);
 	rh->atmos->nH = NULL; /* distributed: once per atmosphere read (Q-65) */
+	return RH_OK;
+
+nomem:
+	free(quantumNo);
+	free(g_total);
+	return status;
 }
 /* ------- end ---------------------------- distribute_nH.c --------- */
 
@@ -637,7 +644,7 @@ bool_t Hminus_ff(RHState *rh, double lambda, double *chi)
 static const double thetaFF_H2m[NTHETA_H2] = {
 	0.5, 0.8, 1.0, 1.2, 1.6, 2.0, 2.8, 3.6};
 
-static void H2minus_ff_prepare(RHState *rh)
+static rh_status H2minus_ff_prepare(RHState *rh)
 {
 	register int k;
 
@@ -645,7 +652,7 @@ static void H2minus_ff_prepare(RHState *rh)
 	double theta;
 
 	atomic_flag_clear(&rh->solver->hydrogen.H2mff_beyond_told);
-	rh->solver->hydrogen.H2mff_theta_index = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, rh->solver->hydrogen.H2mff_theta_index, rh->atmos->Nspace));
 	for (k = 0; k < rh->atmos->Nspace; k++) {
 		theta = THETA0 / rh->atmos->T[k];
 		if (theta <= thetaFF_H2m[0])
@@ -658,6 +665,7 @@ static void H2minus_ff_prepare(RHState *rh)
 																	(thetaFF_H2m[index + 1] - thetaFF_H2m[index]);
 		}
 	}
+	return RH_OK;
 }
 
 bool_t H2minus_ff(RHState *rh, double lambda, double *chi)
@@ -791,7 +799,7 @@ static const double tempFF_H2p[NTEMP_H2P] = {
 	2.5E+03, 3.0E+03, 3.5E+03, 4.0E+03, 5.0E+03,
 	6.0E+03, 7.0E+03, 8.0E+03, 1.0E+04, 1.2E+04};
 
-static void H2plus_ff_prepare(RHState *rh)
+static rh_status H2plus_ff_prepare(RHState *rh)
 {
 	register int k;
 
@@ -799,7 +807,7 @@ static void H2plus_ff_prepare(RHState *rh)
 	double T;
 
 	atomic_flag_clear(&rh->solver->hydrogen.H2pff_beyond_told);
-	rh->solver->hydrogen.H2pff_temp_index = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, rh->solver->hydrogen.H2pff_temp_index, rh->atmos->Nspace));
 	for (k = 0; k < rh->atmos->Nspace; k++) {
 		T = rh->atmos->T[k];
 		if (T <= tempFF_H2p[0])
@@ -812,6 +820,7 @@ static void H2plus_ff_prepare(RHState *rh)
 																   (tempFF_H2p[index + 1] - tempFF_H2p[index]);
 		}
 	}
+	return RH_OK;
 }
 
 bool_t H2plus_ff(RHState *rh, double lambda, double *chi)
@@ -1039,9 +1048,8 @@ rh_status hydrogenPrepare(RHState *rh)
 					hm->lambda[hm->N - 1]);
 		}
 	}
-	H2minus_ff_prepare(rh);
-	H2plus_ff_prepare(rh);
-	return RH_OK;
+	RH_TRY(H2minus_ff_prepare(rh));
+	return H2plus_ff_prepare(rh);
 }
 /* ------- end ---------------------------- hydrogenPrepare.c ------- */
 

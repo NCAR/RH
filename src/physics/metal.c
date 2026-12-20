@@ -99,8 +99,8 @@ rh_status metalPrepare(RHState *rh)
 
 /* ------- begin -------------------------- Metal_bf.c -------------- */
 
-bool_t Metal_bf(RHState *rh, double lambda, int Nmetal, struct Atom *metals,
-				double *chi, double *eta)
+rh_status Metal_bf(RHState *rh, double lambda, int Nmetal, struct Atom *metals,
+				   double *chi, double *eta, bool_t *added)
 {
 	const char   routineName[] = "Metal_bf";
 	register int m, k, kr;
@@ -111,8 +111,9 @@ bool_t Metal_bf(RHState *rh, double lambda, int Nmetal, struct Atom *metals,
 	Atom            *metal;
 	AtomicContinuum *continuum;
 
-	twohc = (2.0 * HPLANCK * CLIGHT) / CUBE(NM_TO_M);
-	hc_k  = (HPLANCK * CLIGHT) / (KBOLTZMANN * NM_TO_M);
+	*added = FALSE;
+	twohc  = (2.0 * HPLANCK * CLIGHT) / CUBE(NM_TO_M);
+	hc_k   = (HPLANCK * CLIGHT) / (KBOLTZMANN * NM_TO_M);
 	for (k = 0; k < rh->atmos->Nspace; k++) {
 		chi[k] = 0.0;
 		eta[k] = 0.0;
@@ -145,7 +146,7 @@ bool_t Metal_bf(RHState *rh, double lambda, int Nmetal, struct Atom *metals,
 					   not for each transition seperately -- ------------ */
 
 					if (expla == NULL) {
-						expla = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+						RH_TRY(RH_MALLOC(rh, expla, rh->atmos->Nspace));
 						for (k = 0; k < rh->atmos->Nspace; k++)
 							expla[k] = exp(-hc_kla / rh->atmos->T[k]);
 					}
@@ -175,9 +176,9 @@ bool_t Metal_bf(RHState *rh, double lambda, int Nmetal, struct Atom *metals,
 	}
 	if (expla != NULL) {
 		free(expla);
-		return TRUE;
-	} else
-		return FALSE;
+		*added = TRUE;
+	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- Metal_bf.c -------------- */
 
@@ -342,16 +343,17 @@ rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lambda, int nspe
 						if (line->Voigt) {
 							rh_status status = RH_MALLOC(rh, linelist[entry]->adamp, rh->atmos->Nspace);
 
+							if (status == RH_OK) status = Damping(rh, line, linelist[entry]->adamp);
 							if (status != RH_OK) {
 
 								/* --- Take the new entry out of the list -- */
 
+								free(linelist[entry]->adamp);
 								free(linelist[entry]);
 								linelist[entry] = NULL;
 								(*Nlist)--;
 								return status;
 							}
-							Damping(rh, line, linelist[entry]->adamp);
 						} else
 							linelist[entry]->adamp = NULL;
 					}

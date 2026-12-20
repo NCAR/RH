@@ -302,7 +302,7 @@ void initMolecule(Molecule *molecule)
 
 /* ------- begin -------------------------- moleculeDepthArrays.c --- */
 
-void moleculeDepthArrays(RHState *rh, Molecule *molecule)
+rh_status moleculeDepthArrays(RHState *rh, Molecule *molecule)
 {
 	register int k;
 
@@ -312,12 +312,13 @@ void moleculeDepthArrays(RHState *rh, Molecule *molecule)
 		   current atmosphere (readMolecule; Background() again for a
 		   passive molecule, Q-64) --                     -------------- */
 
-	moleculeState(rh, molecule)->n      = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	moleculeState(rh, molecule)->vbroad = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, moleculeState(rh, molecule)->n, rh->atmos->Nspace));
+	RH_TRY(RH_MALLOC(rh, moleculeState(rh, molecule)->vbroad, rh->atmos->Nspace));
 
 	vtherm = 2.0 * KBOLTZMANN / (AMU * molecule->weight);
 	for (k = 0; k < rh->atmos->Nspace; k++)
 		moleculeState(rh, molecule)->vbroad[k] = sqrt(vtherm * rh->atmos->T[k] + SQ(rh->atmos->vturb[k]));
+	return RH_OK;
 }
 /* ------- end ---------------------------- moleculeDepthArrays.c --- */
 
@@ -340,10 +341,12 @@ void passiveMoleculePf(RHState *rh, Molecule *molecule)
 
 /* ------- begin -------------------------- moleculeAtmosArrays.c --- */
 
-void moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce)
+rh_status moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce)
 {
 	const char   routineName[] = "readMolecule";
 	register int k;
+
+	rh_status status;
 
 	/* --- Every array of a molecule that depends on the atmosphere
 		   (Q-65): its partition function, population numbers and
@@ -355,19 +358,16 @@ void moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce)
 		   molecule's fits (N-53), with readMolecule's routine name as
 		   before --                                     -------------- */
 
-	if (moleculeState(rh, molecule)->atmos_generation == rh->atmos->generation) return;
+	if (moleculeState(rh, molecule)->atmos_generation == rh->atmos->generation) return RH_OK;
 
 	freeMoleculeDepthArrays(rh, molecule);
-	moleculeState(rh, molecule)->pf = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
-	moleculeDepthArrays(rh, molecule);
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, moleculeState(rh, molecule)->pf, rh->atmos->Nspace));
+	RH_TRY_GOTO(status, failed, moleculeDepthArrays(rh, molecule));
 
 	if (molecule->active) {
-		moleculeState(rh, molecule)->nv     = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-															rh->atmos->Nspace);
-		moleculeState(rh, molecule)->nvstar = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-															rh->atmos->Nspace);
-		moleculeState(rh, molecule)->pfv    = matrix_double(rh, molecule->Nv * molecule->Nconfig,
-															rh->atmos->Nspace);
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, molecule->Nv * molecule->Nconfig, rh->atmos->Nspace, &moleculeState(rh, molecule)->nv));
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, molecule->Nv * molecule->Nconfig, rh->atmos->Nspace, &moleculeState(rh, molecule)->nvstar));
+		RH_TRY_GOTO(status, failed, allocMatrixDouble(rh, molecule->Nv * molecule->Nconfig, rh->atmos->Nspace, &moleculeState(rh, molecule)->pfv));
 
 		/* --- Vibrational partition functions of the molecule and each
 			   of its vibrational states --               -------------- */
@@ -401,6 +401,11 @@ void moleculeAtmosArrays(RHState *rh, Molecule *molecule, bool_t announce)
 		}
 	}
 	moleculeState(rh, molecule)->atmos_generation = rh->atmos->generation;
+	return RH_OK;
+
+failed:
+	freeMoleculeDepthArrays(rh, molecule); /* so that a retry makes them again */
+	return status;
 }
 /* ------- end ---------------------------- moleculeAtmosArrays.c --- */
 
@@ -447,20 +452,22 @@ void freeMoleculeDepthArrays(RHState *rh, Molecule *molecule)
 
 /* ------- begin -------------------------- molecularAtmosArrays.c -- */
 
-void molecularAtmosArrays(RHState *rh)
+rh_status molecularAtmosArrays(RHState *rh)
 {
 	/* --- What the molecules need per atmosphere besides their own
 		   arrays (Q-65): the report when the atmosphere leaves the
 		   temperature range of the OH and CH bound-free tables (N-53),
 		   and the H^- number densities --                -------------- */
 
-	if (rh->solver->nHmin_generation == rh->atmos->generation) return;
+	if (rh->solver->nHmin_generation == rh->atmos->generation) return RH_OK;
 
 	OHCH_bf_check(rh);
 
 	free(rh->solver->nHmin);
-	rh->solver->nHmin            = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	rh->solver->nHmin = NULL;
+	RH_TRY(RH_MALLOC(rh, rh->solver->nHmin, rh->atmos->Nspace));
 	rh->solver->nHmin_generation = rh->atmos->generation;
+	return RH_OK;
 }
 /* ------- end ---------------------------- molecularAtmosArrays.c -- */
 

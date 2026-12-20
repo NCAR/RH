@@ -759,7 +759,7 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 		if (warm) {
 			warmPops(moleculeState(rh, molecule)->nv, moleculeState(rh, molecule)->nvstar, moleculeState(rh, molecule)->b_warm,
 					 NULL, molecule->Nv, rh->atmos->Nspace);
-			COcollisions(rh, molecule);
+			RH_TRY_GOTO(status, failed, COcollisions(rh, molecule));
 			continue;
 		}
 		switch (moleculeState(rh, molecule)->restartPops ? OLD_POPULATIONS : molecule->initial_solution) {
@@ -785,7 +785,7 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 			   H2 collisions for which chemical equilibrium needs to be
 			   established first --                        -------------- */
 
-		COcollisions(rh, molecule); /* only CO can be active (readMolecule, B-69) */
+		RH_TRY_GOTO(status, failed, COcollisions(rh, molecule)); /* only CO can be active (readMolecule, B-69) */
 	}
 	return RH_OK;
 

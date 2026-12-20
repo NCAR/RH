@@ -452,7 +452,7 @@ failed:
 
 /* ------- begin -------------------------- atomDepthArrays.c ------- */
 
-void atomDepthArrays(RHState *rh, Atom *atom)
+rh_status atomDepthArrays(RHState *rh, Atom *atom)
 {
 	register int k;
 
@@ -466,8 +466,8 @@ void atomDepthArrays(RHState *rh, Atom *atom)
 		   Background() freed (Q-64; Q-65 makes them per atmosphere for
 		   every atom) --                                -------------- */
 
-	atomState(rh, atom)->nstar  = matrix_double(rh, atom->Nlevel, Nspace);
-	atomState(rh, atom)->ntotal = (double *) mallocOrAbort(Nspace * sizeof(double));
+	RH_TRY(allocMatrixDouble(rh, atom->Nlevel, Nspace, &atomState(rh, atom)->nstar));
+	RH_TRY(RH_MALLOC(rh, atomState(rh, atom)->ntotal, Nspace));
 
 	for (k = 0; k < Nspace; k++)
 		atomState(rh, atom)->ntotal[k] = atom->abundance * rh->atmos->nHtot[k];
@@ -476,11 +476,12 @@ void atomDepthArrays(RHState *rh, Atom *atom)
 		   Doppler width for this particular atomic weight --  -------- */
 
 	if (atom->Nline > 0) {
-		atomState(rh, atom)->vbroad = (double *) mallocOrAbort(Nspace * sizeof(double));
-		vtherm                      = 2.0 * KBOLTZMANN / (AMU * atom->weight);
+		RH_TRY(RH_MALLOC(rh, atomState(rh, atom)->vbroad, Nspace));
+		vtherm = 2.0 * KBOLTZMANN / (AMU * atom->weight);
 		for (k = 0; k < Nspace; k++)
 			atomState(rh, atom)->vbroad[k] = sqrt(vtherm * rh->atmos->T[k] + SQ(rh->atmos->vturb[k]));
 	}
+	return RH_OK;
 }
 /* ------- end ---------------------------- atomDepthArrays.c ------- */
 
@@ -513,7 +514,7 @@ rh_status atomAtmosArrays(RHState *rh, Atom *atom, bool_t announce)
 	if (atomState(rh, atom)->atmos_generation == rh->atmos->generation) return RH_OK;
 
 	freeAtomAtmosArrays(rh, atom);
-	atomDepthArrays(rh, atom);
+	RH_TRY_GOTO(status, failed, atomDepthArrays(rh, atom));
 
 	if (atom->active) {
 		atomState(rh, atom)->n = matrix_double(rh, atom->Nlevel, Nspace);

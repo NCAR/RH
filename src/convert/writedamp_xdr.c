@@ -34,10 +34,11 @@ rh_status writeDamping(RHState *rh, Atom *atom)
 {
 	const char routineName[] = "writeDamping";
 
-	char  dampfile[15];
-	char  path[OUTPUT_PATH_LENGTH];
-	FILE *fp_damp;
-	XDR   xdrs;
+	rh_status status;
+	char      dampfile[15];
+	char      path[OUTPUT_PATH_LENGTH];
+	FILE     *fp_damp;
+	XDR       xdrs;
 
 	/* --- Write broadening velocity and damping parameter -- --------- */
 
@@ -51,6 +52,12 @@ rh_status writeDamping(RHState *rh, Atom *atom)
 	xdrstdio_create(&xdrs, fp_damp, XDR_ENCODE);
 
 	if (!xdr_damping(rh, &xdrs, atom)) {
+		if (Failed(rh)) { /* an allocation failed (RH_E_NOMEM, recorded): not a write error */
+			status = rh->error.code;
+			xdr_destroy(&xdrs);
+			fclose(fp_damp);
+			return status;
+		}
 		Warning(rh, routineName, "Unable to write to output file %s", path);
 	}
 	xdr_destroy(&xdrs);
@@ -78,9 +85,12 @@ bool_t xdr_damping(RHState *rh, XDR *xdrs, Atom *atom)
 		adamp = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
 
 		for (kr = 0; kr < atom->Nline; kr++) {
-			if (atom->line[kr].Voigt)
-				Damping(rh, &atom->line[kr], adamp);
-			else
+			if (atom->line[kr].Voigt) {
+				if (Damping(rh, &atom->line[kr], adamp) != RH_OK) {
+					free(adamp);
+					return FALSE; /* the status is recorded in rh->error */
+				}
+			} else
 				for (k = 0; k < rh->atmos->Nspace; k++) adamp[k] = 0.0;
 
 			result += xdr_vector(xdrs, (char *) adamp, rh->atmos->Nspace,

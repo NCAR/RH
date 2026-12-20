@@ -54,12 +54,13 @@
 
 /* ------- begin -------------------------- COcollisions.c ---------- */
 
-void COcollisions(RHState *rh, struct Molecule *molecule)
+rh_status COcollisions(RHState *rh, struct Molecule *molecule)
 {
 	const char   routineName[] = "COcollisions";
 	register int k;
 
-	double hcomega_k, *beta, C_0;
+	double    hcomega_k, *beta = NULL, *C_ul = NULL, C_0;
+	rh_status status;
 
 	RH_ASSERT(rh, strcmp(molecule->ID, "CO") == 0, routineName, "Molecule is not CO: %s\n",
 			  molecule->ID);
@@ -67,7 +68,7 @@ void COcollisions(RHState *rh, struct Molecule *molecule)
 	C_0 = KBOLTZMANN / ATM_TO_PA;
 
 	hcomega_k = HPLANCK * CLIGHT * OMEGA0 / KBOLTZMANN;
-	beta      = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	RH_TRY(RH_MALLOC(rh, beta, rh->atmos->Nspace));
 	for (k = 0; k < rh->atmos->Nspace; k++)
 		beta[k] = hcomega_k / rh->atmos->T[k];
 
@@ -83,7 +84,8 @@ void COcollisions(RHState *rh, struct Molecule *molecule)
 
 	free(moleculeState(rh, molecule)->C_ul);
 	moleculeState(rh, molecule)->C_ul = NULL;
-	moleculeState(rh, molecule)->C_ul = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, C_ul, rh->atmos->Nspace));
+	moleculeState(rh, molecule)->C_ul = C_ul;
 
 	for (k = 0; k < rh->atmos->Nspace; k++) {
 		if (moleculeState(rh, molecule)->n[k]) {
@@ -116,5 +118,10 @@ void COcollisions(RHState *rh, struct Molecule *molecule)
 		}
 	}
 	free(beta);
+	return RH_OK;
+
+failed:
+	free(beta);
+	return status;
 }
 /* ------- end ---------------------------- COcollisions.c ---------- */

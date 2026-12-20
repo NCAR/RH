@@ -58,7 +58,7 @@ static rh_status solveHydrostatic(RHState *rh, int NmaxIter, double iterLimit)
 	/* --- Get the electron fraction F and its numerical derivative.
 		   ne^{met} = F(T, ne) n_H^{tot} --              -------------- */
 
-	FMetals(rh, F);
+	RH_TRY_GOTO(status, failed, FMetals(rh, F));
 	RH_TRY_GOTO(status, failed, dFMetals(rh, dFdne));
 
 	/* --- Go through all depth points and iterate on the number

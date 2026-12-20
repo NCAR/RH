@@ -22,7 +22,7 @@
 
 /* ------- begin -------------------------- neMetals.c -------------- */
 
-void FMetals(RHState *rh, double *F)
+rh_status FMetals(RHState *rh, double *F)
 {
 	/* --- Calculates the effective ionization fraction F_met for all
 		   background metals (i.e. excluding hydrogen) under the
@@ -39,7 +39,8 @@ void FMetals(RHState *rh, double *F)
 	double *f_n;
 	Atom   *metal;
 
-	f_n = (double *) mallocOrAbort(rh->atmos->Nspace * sizeof(double));
+	f_n = NULL;
+	RH_TRY(RH_MALLOC(rh, f_n, rh->atmos->Nspace));
 	for (k = 0; k < rh->atmos->Nspace; k++) F[k] = 0.0;
 
 	for (n = 1; n < rh->model->Natom; n++) {
@@ -58,6 +59,7 @@ void FMetals(RHState *rh, double *F)
 	}
 
 	free(f_n);
+	return RH_OK;
 }
 /* ------- end ---------------------------- neMetals.c -------------- */
 
@@ -92,7 +94,7 @@ rh_status dFMetals(RHState *rh, double *dFdne)
 
 	/* --- Get reduced ionization fraction F --          -------------- */
 
-	FMetals(rh, Fmin);
+	RH_TRY_GOTO(result, failed, FMetals(rh, Fmin));
 
 	/* --- evaluate LTE populations for enhanced electron density -- -- */
 
@@ -103,7 +105,7 @@ rh_status dFMetals(RHState *rh, double *dFdne)
 
 	/* --- Get enhanced ionization fraction F --         -------------- */
 
-	FMetals(rh, Fplus);
+	RH_TRY_GOTO(result, failed, FMetals(rh, Fplus));
 
 	/* --- get the numerical derivative, restore electron densities - - */
 

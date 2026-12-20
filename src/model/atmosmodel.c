@@ -337,11 +337,11 @@ rh_status atmosArrays(RHState *rh)
 	rh->solver->radiation.stokesFull = FALSE;
 	for (n = 0; n < rh->model->Natom; n++)
 		RH_TRY(atomAtmosArrays(rh, &rh->model->atoms[n], TRUE));
-	distribute_nH(rh);
+	RH_TRY(distribute_nH(rh));
 
 	for (n = 0; n < rh->model->Nmolecule; n++)
-		moleculeAtmosArrays(rh, &rh->model->molecules[n], TRUE);
-	molecularAtmosArrays(rh);
+		RH_TRY(moleculeAtmosArrays(rh, &rh->model->molecules[n], TRUE));
+	RH_TRY(molecularAtmosArrays(rh));
 
 	stageTimer(rh, 3, STAGE_POLL, "Atmosphere arrays");
 	return RH_OK;

@@ -286,7 +286,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 
 	vbroad = atomState(rh, atom)->vbroad;
 	RH_TRY(RH_CALLOC(rh, adamp, rh->atmos->Nspace));
-	if (line->Voigt) Damping(rh, line, adamp);
+	if (line->Voigt) RH_TRY_GOTO(result, cleanup, Damping(rh, line, adamp));
 
 	RH_TRY_GOTO(result, cleanup, RH_CALLOC(rh, lineState(rh, line)->wphi, rh->atmos->Nspace));
 
