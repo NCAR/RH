@@ -70,26 +70,34 @@
 
 /* ------- begin -------------------------- addBlock.c -------------- */
 
-static void addBlock(RHState *rh, const char *name, double *data, long N,
-					 enum BlockKind kind, void *owner)
+static RH_NODISCARD rh_status addBlock(RHState *rh, const char *name, double *data, long N,
+									   enum BlockKind kind, void *owner)
 {
-	rh->solver->outer.blocks = (StateBlock *) reallocOrAbort(rh->solver->outer.blocks, (rh->solver->outer.Nblocks + 1) * sizeof(StateBlock));
-	snprintf(rh->solver->outer.blocks[rh->solver->outer.Nblocks].name, MAX_MESSAGE_LENGTH, "%s", name);
-	rh->solver->outer.blocks[rh->solver->outer.Nblocks].data    = data;
-	rh->solver->outer.blocks[rh->solver->outer.Nblocks].N       = N;
-	rh->solver->outer.blocks[rh->solver->outer.Nblocks].kind    = kind;
-	rh->solver->outer.blocks[rh->solver->outer.Nblocks].owner   = owner;
-	rh->solver->outer.blockStart                                = (long *) reallocOrAbort(rh->solver->outer.blockStart, (rh->solver->outer.Nblocks + 2) * sizeof(long));
-	rh->solver->outer.blockStart[0]                             = 0;
-	rh->solver->outer.blockStart[rh->solver->outer.Nblocks + 1] = rh->solver->outer.blockStart[rh->solver->outer.Nblocks] + N;
+	StateBlock *blk;
+	long        Nb = rh->solver->outer.Nblocks;
+
+	/* --- Both arrays grow first; Nblocks counts an entry only once
+		   both have room, so a failure leaves the list as it was -- -- */
+
+	RH_TRY(RH_REALLOC(rh, rh->solver->outer.blocks, Nb + 1));
+	RH_TRY(RH_REALLOC(rh, rh->solver->outer.blockStart, Nb + 2));
+	blk = &rh->solver->outer.blocks[Nb];
+	snprintf(blk->name, MAX_MESSAGE_LENGTH, "%s", name);
+	blk->data                            = data;
+	blk->N                               = N;
+	blk->kind                            = kind;
+	blk->owner                           = owner;
+	rh->solver->outer.blockStart[0]      = 0;
+	rh->solver->outer.blockStart[Nb + 1] = rh->solver->outer.blockStart[Nb] + N;
 	rh->solver->outer.Nblocks++;
 	rh->solver->outer.Nstate += N;
+	return RH_OK;
 }
 /* ------- end ---------------------------- addBlock.c -------------- */
 
 /* ------- begin -------------------------- stateInit.c ------------- */
 
-long stateInit(RHState *rh)
+rh_status stateInit(RHState *rh, long *Nstate)
 {
 	register int nact, kr;
 
@@ -98,9 +106,11 @@ long stateInit(RHState *rh)
 	Molecule   *molecule;
 	AtomicLine *line;
 
+	if (Nstate != NULL) *Nstate = 0;
+
 	/* --- Set up the list of blocks of the state vector. Call after
 		   initSolution() (populations, rho) and the allocation of J,
-		   before the first G_eval. Returns the length of x -- ------- */
+		   before the first G_eval. Nstate (may be NULL) receives the length of x -- ------- */
 
 	free(rh->solver->outer.blocks);
 	rh->solver->outer.blocks  = NULL;
@@ -110,14 +120,14 @@ long stateInit(RHState *rh)
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];
 		sprintf(name, "populations %s", atom->ID);
-		addBlock(rh, name, atomState(rh, atom)->n[0], (long) atom->Nlevel * rh->atmos->Nspace,
-				 BLOCK_ATOM, atom);
+		RH_TRY(addBlock(rh, name, atomState(rh, atom)->n[0], (long) atom->Nlevel * rh->atmos->Nspace,
+						BLOCK_ATOM, atom));
 	}
 	for (nact = 0; nact < rh->model->Nactivemol; nact++) {
 		molecule = rh->model->activemols[nact];
 		sprintf(name, "populations %s", molecule->ID);
-		addBlock(rh, name, moleculeState(rh, molecule)->nv[0], (long) molecule->Nv * rh->atmos->Nspace,
-				 BLOCK_MOLECULE, molecule);
+		RH_TRY(addBlock(rh, name, moleculeState(rh, molecule)->nv[0], (long) molecule->Nv * rh->atmos->Nspace,
+						BLOCK_MOLECULE, molecule));
 	}
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
 		atom = rh->model->activeatoms[nact];
@@ -125,20 +135,21 @@ long stateInit(RHState *rh)
 			line = atom->line + kr;
 			if (line->PRD) {
 				sprintf(name, "rho %s %d-%d", atom->ID, line->j, line->i);
-				addBlock(rh, name, lineState(rh, line)->rho_prd[0], PRDRhoSize(rh, line), BLOCK_RHO, atom);
+				RH_TRY(addBlock(rh, name, lineState(rh, line)->rho_prd[0], PRDRhoSize(rh, line), BLOCK_RHO, atom));
 			}
 		}
 	}
-	addBlock(rh, "J", rh->solver->radiation.J[0], (long) rh->model->spectrum.Nspect * rh->atmos->Nspace, BLOCK_J,
-			 NULL);
+	RH_TRY(addBlock(rh, "J", rh->solver->radiation.J[0], (long) rh->model->spectrum.Nspect * rh->atmos->Nspace, BLOCK_J,
+					NULL));
 	if (rh->solver->radiation.J20 != NULL)
-		addBlock(rh, "J20", rh->solver->radiation.J20[0], (long) rh->model->spectrum.Nspect * rh->atmos->Nspace,
-				 BLOCK_J20, NULL);
+		RH_TRY(addBlock(rh, "J20", rh->solver->radiation.J20[0], (long) rh->model->spectrum.Nspect * rh->atmos->Nspace,
+						BLOCK_J20, NULL));
 
 	if (rh->options->input.solve_ne == ITERATION)
-		addBlock(rh, "ne", rh->atmos->ne, rh->atmos->Nspace, BLOCK_NE, NULL);
+		RH_TRY(addBlock(rh, "ne", rh->atmos->ne, rh->atmos->Nspace, BLOCK_NE, NULL));
 
-	return rh->solver->outer.Nstate;
+	if (Nstate != NULL) *Nstate = rh->solver->outer.Nstate;
+	return RH_OK;
 }
 /* ------- end ---------------------------- stateInit.c ------------- */
 
@@ -740,7 +751,7 @@ static rh_status fixedAlloc(RHState *rh)
 
 	solverIterRelease(rh);
 	it->kind = SOLVER_FIXED_POINT;
-	stateInit(rh);
+	RH_TRY(stateInit(rh, NULL));
 	RH_TRY(RH_MALLOC(rh, it->x, rh->solver->outer.Nstate));
 	resHistReset(rh);
 
@@ -1510,7 +1521,7 @@ static rh_status andersonAlloc(RHState *rh)
 
 	solverIterRelease(rh);
 	it->kind = SOLVER_ANDERSON;
-	stateInit(rh);
+	RH_TRY(stateInit(rh, NULL));
 	/* --- x, G(x) and G of the last accepted point are full states;
 		   the variables and the history cover the extrapolated blocks
 		   only (ANDERSON_EXTRAPOLATE, S-11) --         -------------- */
@@ -1923,7 +1934,7 @@ static rh_status newtonAlloc(RHState *rh)
 
 	solverIterRelease(rh);
 	it->kind = SOLVER_NEWTON_KRYLOV;
-	stateInit(rh);
+	RH_TRY(stateInit(rh, NULL));
 	RH_TRY(RH_MALLOC(rh, it->x, rh->solver->outer.Nstate));
 	RH_TRY(RH_MALLOC(rh, nw->gx, rh->solver->outer.Nstate));
 	RH_TRY(RH_MALLOC(rh, nw->u, rh->solver->outer.Nstate));

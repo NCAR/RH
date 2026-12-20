@@ -234,10 +234,10 @@ static void prdBlockSizes(RHState *rh, int kbeg, int kend, int nt, void *arg)
 	long        n;
 	double      q_emit, q0, qN, *q_abs;
 
-	(void) rh;
 	(void) nt;
 
-	q_abs = (double *) mallocOrAbort(XRDline->Nlambda * sizeof(double));
+	if (RH_MALLOC(rh, q_abs, XRDline->Nlambda) != RH_OK)
+		return; /* recorded by RH_MALLOC; parallelFor returns it */
 	for (k = kbeg; k < kend; k++) {
 		prdAbsGrid(rh, job->atom, XRDline, k, q_abs);
 		n = 0;
@@ -596,7 +596,8 @@ static void prdAngleBlockSizes(RHState *rh, int kbeg, int kend, int nt, void *ar
 
 	(void) nt;
 
-	v_abs = (double *) mallocOrAbort((size_t) job->Ndir * line->Nlambda * sizeof(double));
+	if (RH_MALLOC(rh, v_abs, (size_t) job->Ndir * line->Nlambda) != RH_OK)
+		return; /* recorded by RH_MALLOC; parallelFor returns it */
 	for (k = kbeg; k < kend; k++) {
 		for (d = 0; d < job->Ndir; d++) prdAngleAbsGrid(rh, job, k, d, v_abs + d * line->Nlambda);
 		n = 0;

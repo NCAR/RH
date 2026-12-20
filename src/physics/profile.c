@@ -98,7 +98,8 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 		/* --- Angle-dependent case, with a ray (mu) and direction
 			   (to_obs) dependent profile --               -------------- */
 
-		v = (double *) mallocOrAbort((kend - kbeg) * line->Ncomponent * sizeof(double));
+		if (RH_MALLOC(rh, v, (size_t) (kend - kbeg) * line->Ncomponent) != RH_OK)
+			return; /* recorded by RH_MALLOC; parallelFor returns it */
 		for (la = 0; la < line->Nlambda; la++) {
 			for (n = 0; n < line->Ncomponent; n++) {
 				for (k = kbeg; k < kend; k++) {

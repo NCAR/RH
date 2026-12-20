@@ -35,12 +35,12 @@
 
 /* --- The solvers under test (src/geometry/plane1d/) -- ---------- */
 
-void   Piecewise_Linear_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
-						   double *S, double *I, double *Psi);
-void   Piecewise_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
-							double *S, double *I, double *Psi);
-double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
-				 enum FeautrierOrder F_order, double *P, double *Psi);
+void      Piecewise_Linear_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
+							  double *S, double *I, double *Psi);
+void      Piecewise_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs, double *chi,
+							   double *S, double *I, double *Psi);
+rh_status Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
+					enum FeautrierOrder F_order, double *P, double *Psi, double *Iplus);
 
 #define NMU 3
 static double mus[NMU] = {0.1, 0.5, 1.0};
@@ -156,7 +156,9 @@ static void sc_errors(Errors *e, ShortChar solver, Slab *slab,
 static void feautrier_errors(Errors *e, Slab *slab, const double s[NPOLY],
 							 int mu, enum FeautrierOrder order)
 {
-	double Iplus = Feautrier(rh, 0, mu, slab->chi, slab->S, order, slab->P, NULL);
+	double Iplus = 0.0;
+
+	CHECK_OK(Feautrier(rh, 0, mu, slab->chi, slab->S, order, slab->P, NULL, &Iplus));
 
 	for (int k = 0; k < slab->Ndep; k++)
 		slab->dI[k] = 0.5 * (I_exact(s, slab->tau[k], 0.0, mus[mu], TRUE) +
@@ -307,13 +309,13 @@ static void check_convergence(const Method *m, bool_t exp_chi, bool_t verbose)
 
 static double psi_error(const Method *m, Slab *slab, int mu, bool_t to_obs)
 {
-	double  err = 0.0, *Psi = malloc(slab->Ndep * sizeof(double));
+	double  err = 0.0, Iem, *Psi = malloc(slab->Ndep * sizeof(double));
 	double *S1 = malloc(slab->Ndep * sizeof(double));
 
 	if (m->solver)
 		m->solver(rh, 0, mu, to_obs, slab->chi, slab->S, slab->I, Psi);
 	else
-		Feautrier(rh, 0, mu, slab->chi, slab->S, m->order, slab->P, Psi);
+		CHECK_OK(Feautrier(rh, 0, mu, slab->chi, slab->S, m->order, slab->P, Psi, &Iem));
 
 	for (int k = 0; k < slab->Ndep; k++) {
 		double dIdS;
@@ -337,7 +339,7 @@ static double psi_error(const Method *m, Slab *slab, int mu, bool_t to_obs)
 				m->solver(rh, 0, mu, to_obs, slab->chi, S1, slab->I, NULL);
 				dIdS = slab->I[k];
 			} else {
-				Feautrier(rh, 0, mu, slab->chi, S1, m->order, slab->P, NULL);
+				CHECK_OK(Feautrier(rh, 0, mu, slab->chi, S1, m->order, slab->P, NULL, &Iem));
 				dIdS = slab->P[k];
 			}
 			rh->solver->geometry->grid->Itop[0][mu]    = Itop;

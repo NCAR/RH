@@ -14,7 +14,7 @@
 /* --- State vector x (populations, molecular populations, PRD rho, J)
 	   and the map G, see solver.c --                 -------------- */
 
-long                   stateInit(RHState *rh);
+RH_NODISCARD rh_status stateInit(RHState *rh, long *Nstate); /* Nstate (may be NULL): the length of x */
 void                   stateGather(RHState *rh, double *x);
 void                   stateScatter(RHState *rh, const double *x);
 int                    stateNblocks(RHState *rh);

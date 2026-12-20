@@ -536,25 +536,31 @@ void freeRateReports(AtomState *ast)
 
 /* --- TRUE the first time that a record is reported for the atom -- */
 
-static bool_t firstReport(AtomState *ast, const char *keyword, int i1, int i2,
-						  const char *what)
+static rh_status firstReport(RHState *rh, AtomState *ast, const char *keyword, int i1, int i2,
+							 const char *what, bool_t *first)
 {
 	struct RateReports *rr;
 	char                key[96];
 	int                 n;
 
+	*first = FALSE;
 	snprintf(key, sizeof(key), "%.20s %d %d %.20s", keyword, i1, i2, what);
 	if (ast->rateReports == NULL)
 		ast->rateReports = (struct RateReports *) callocOrAbort(1, sizeof(struct RateReports));
 	rr = ast->rateReports;
 	for (n = 0; n < rr->N; n++)
-		if (!strcmp(rr->key[n], key)) return FALSE;
+		if (!strcmp(rr->key[n], key)) return RH_OK;
 	if (rr->N == rr->Nalloc) {
-		rr->Nalloc = (rr->Nalloc == 0) ? 8 : 2 * rr->Nalloc;
-		rr->key    = (char **) reallocOrAbort(rr->key, rr->Nalloc * sizeof(char *));
+		int Nnew = (rr->Nalloc == 0) ? 8 : 2 * rr->Nalloc;
+
+		/* --- Nalloc follows the buffer: only after the realloc --- */
+
+		RH_TRY(reallocOrNomem(rh, &rr->key, (size_t) Nnew, sizeof(char *), __func__, "rr->key"));
+		rr->Nalloc = Nnew;
 	}
 	rr->key[rr->N++] = strdupOrAbort(key);
-	return TRUE;
+	*first           = TRUE;
+	return RH_OK;
 }
 
 /* --- Stop at the first value that is not finite, in a table
@@ -631,13 +637,18 @@ static void rateCheckOutside(RateCheck *rc, double T)
 	rc->Nout++;
 }
 
-static void rateCheckReport(RHState *rh, const RateCheck *rc, Atom *atom,
-							const char *keyword, int i1, int i2, long Nspace,
-							double T1, double T2)
+static RH_NODISCARD rh_status rateCheckReport(RHState *rh, const RateCheck *rc, Atom *atom,
+											  const char *keyword, int i1, int i2, long Nspace,
+											  double T1, double T2)
 {
-	char msg[MAX_MESSAGE_LENGTH];
+	char   msg[MAX_MESSAGE_LENGTH];
+	bool_t first;
 
-	if (rc->Nneg > 0 && firstReport(atomState(rh, atom), keyword, i1, i2, "negative")) {
+	if (rc->Nneg > 0) {
+		RH_TRY(firstReport(rh, atomState(rh, atom), keyword, i1, i2, "negative", &first));
+	} else
+		first = FALSE;
+	if (first) {
 		snprintf(msg, sizeof(msg),
 				 "Atom %s: collision record %.20s %d %d gives a negative"
 				 " contribution to the collision rate C at %ld of %ld locations"
@@ -647,7 +658,11 @@ static void rateCheckReport(RHState *rh, const RateCheck *rc, Atom *atom,
 				 rc->Tneg);
 		Warning(rh, "CollisionRate", "%s", msg);
 	}
-	if (rc->Nout > 0 && firstReport(atomState(rh, atom), keyword, i1, i2, "range")) {
+	if (rc->Nout > 0) {
+		RH_TRY(firstReport(rh, atomState(rh, atom), keyword, i1, i2, "range", &first));
+	} else
+		first = FALSE;
+	if (first) {
 		snprintf(msg, sizeof(msg),
 				 "Atom %s: collision record %.20s %d %d is only defined for"
 				 " T = %g to %g K; its rate is zero at %ld of %ld locations"
@@ -656,6 +671,7 @@ static void rateCheckReport(RHState *rh, const RateCheck *rc, Atom *atom,
 				 rc->Tout[0], rc->Tout[1]);
 		Warning(rh, "CollisionRate", "%s", msg);
 	}
+	return RH_OK;
 }
 /* --- Tables (OMEGA, CE, CI, CP, CH0, CH+, CH) hold their end value
 	   outside their temperature range. How often that happens is
@@ -720,13 +736,15 @@ static void tableRangeCount(RHState *rh, TableRange *tr, const double *T, int N,
 	tr->Npoints += nlo + nhi;
 }
 
-static void tableRangeReport(RHState *rh, const TableRange *tr, Atom *atom, int type, long Nspace)
+static RH_NODISCARD rh_status tableRangeReport(RHState *rh, const TableRange *tr, Atom *atom, int type, long Nspace)
 {
 	char        msg[MAX_MESSAGE_LENGTH];
 	const char *rule;
+	bool_t      first;
 
-	if (tr->Nout == 0 || !firstReport(atomState(rh, atom), tableKeyword[type], 0, 0, "table range"))
-		return;
+	if (tr->Nout == 0) return RH_OK;
+	RH_TRY(firstReport(rh, atomState(rh, atom), tableKeyword[type], 0, 0, "table range", &first));
+	if (!first) return RH_OK;
 	if (type == 1)
 		rule = "the end value of C is held, so the effective collision"
 			   " strength grows as T and the rate as sqrt(T)";
@@ -743,6 +761,7 @@ static void tableRangeReport(RHState *rh, const TableRange *tr, Atom *atom, int 
 			 tr->Nabove, tr->Npoints, tr->Nrec * Nspace, tr->Ttab[0], tr->Ttab[1],
 			 tr->Tatm[0], tr->Tatm[1], rule);
 	Warning(rh, "CollisionRate", "%s", msg);
+	return RH_OK;
 }
 
 /* ------- end ---------------------------- RateCheck.c ----------- */
@@ -1125,7 +1144,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 				atomState(rh, atom)->C[ij][k] += cdn;
 				atomState(rh, atom)->C[ji][k] += cup;
 			}
-			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
+			RH_TRY_GOTO(result, cleanup, rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0));
 		} else if (!strcmp(keyword, "BADNELL")) {
 
 			/* --- Fit for dielectronic recombination from Badnell
@@ -1161,7 +1180,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 				atomState(rh, atom)->C[ij][k] += cdn;
 				atomState(rh, atom)->C[ji][k] += cup;
 			}
-			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
+			RH_TRY_GOTO(result, cleanup, rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0));
 
 		} else if (!strcmp(keyword, "AR85-CDI")) {
 
@@ -1195,7 +1214,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 				atomState(rh, atom)->C[ij][k] += cdn;
 				atomState(rh, atom)->C[ji][k] += cup;
 			}
-			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
+			RH_TRY_GOTO(result, cleanup, rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0));
 
 		} else if (!strcmp(keyword, "AR85-CEA")) {
 
@@ -1208,7 +1227,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 				RH_TRY_GOTO(result, cleanup, rateChecked(rh, &cup, &rc, atom, keyword, i1, i2, rh->atmos->T[k]));
 				atomState(rh, atom)->C[ji][k] += cup;
 			}
-			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
+			RH_TRY_GOTO(result, cleanup, rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0));
 
 		} else if (!strcmp(keyword, "AR85-CHP")) {
 
@@ -1242,7 +1261,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 					rateCheckOutside(&rc, rh->atmos->T[k]);
 				}
 			}
-			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, ar85t1, ar85t2);
+			RH_TRY_GOTO(result, cleanup, rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, ar85t1, ar85t2));
 		} else if (!strcmp(keyword, "AR85-CHH")) {
 
 			/* --- Charge transfer with neutral hydrogen --  -------------- */
@@ -1269,7 +1288,7 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 					rateCheckOutside(&rc, rh->atmos->T[k]);
 				}
 			}
-			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, ar85t1, ar85t2);
+			RH_TRY_GOTO(result, cleanup, rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, ar85t1, ar85t2));
 		} else if (!strcmp(keyword, "BURGESS")) {
 
 			/* --- Electron impact ionzation following Burgess & Chidichimo 1982,
@@ -1301,12 +1320,12 @@ rh_status CollisionRate(RHState *rh, struct Atom *atom)
 				atomState(rh, atom)->C[ji][k] += cup;
 				atomState(rh, atom)->C[ij][k] += cdn;
 			}
-			rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0);
+			RH_TRY_GOTO(result, cleanup, rateCheckReport(rh, &rc, atom, keyword, i1, i2, Nspace, 0.0, 0.0));
 		}
 	}
 
 	for (n = 0; n < NTABLE_TYPES; n++)
-		tableRangeReport(rh, &tabrange[n], atom, n, Nspace);
+		RH_TRY_GOTO(result, cleanup, tableRangeReport(rh, &tabrange[n], atom, n, Nspace));
 
 	sprintf(labelStr, "Collision Rate %2s", atom->ID);
 	stageTimer(rh, 3, STAGE_POLL, labelStr);

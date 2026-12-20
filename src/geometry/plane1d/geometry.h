@@ -88,8 +88,8 @@ RH_NODISCARD rh_status Hydrostatic_1D(RHState *rh, int NmaxIter, double iterLimi
 
 /* --- Formal solution related --                      -------------- */
 
-double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
-				 enum FeautrierOrder order, double *P, double *Psi);
+RH_NODISCARD rh_status Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
+								 enum FeautrierOrder order, double *P, double *Psi, double *Iplus);
 
 void Piecewise_Linear_1D(RHState *rh, int nspect, int mu, bool_t to_obs,
 						 double *chi, double *S, double *I, double *Psi);

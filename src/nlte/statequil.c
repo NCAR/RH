@@ -101,6 +101,12 @@ static rh_status solveRates(RHState *rh, int N, double **Gamma, int k, int isum,
 
 	status = SolveGTH(N, R, root, ntotal, n, &i_bad, &j_bad);
 	if (status == GTH_OK) return RH_OK;
+	if (status == GTH_NOMEM) {
+		size_t bytes = (size_t) N * (sizeof(int) + sizeof(double));
+
+		return Fail(rh, RH_E_NOMEM, "solveRates",
+					"no memory for the GTH elimination of %d levels (%zu bytes)", N, bytes);
+	}
 
 	if (fb->Nlu++ == 0) {
 		fb->k      = k;

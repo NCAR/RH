@@ -46,8 +46,8 @@
 
 /* ------- begin -------------------------- Feautrier.c ------------- */
 
-double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
-				 enum FeautrierOrder F_order, double *P, double *Psi)
+rh_status Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
+					enum FeautrierOrder F_order, double *P, double *Psi, double *Iplus)
 {
 	const Grid  *grid          = rh->atmos->grid;
 	const char   routineName[] = "Feautrier";
@@ -55,18 +55,21 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 
 	int    Ndep = grid->Ndep;
 	double r0 = 0.0, h0 = 0.0, rN = 0.0, hN = 0.0, f0, fN, Ak, Ck,
-		   tau0 = 0.0, Bnu[2], zmu, dtau_mid, Iplus, *dtau, *abc, *A1, *C1,
-		   *F, *G, *Q, *Stmp, *ztmp;
+		   tau0 = 0.0, Bnu[2], zmu, dtau_mid, Iem, *dtau = NULL, *abc = NULL, *A1 = NULL,
+		   *C1 = NULL, *F = NULL, *G = NULL, *Q = NULL, *Stmp = NULL, *ztmp = NULL;
+	rh_status status = RH_OK;
 
-	dtau = (double *) mallocOrAbort(Ndep * sizeof(double));
-	abc  = (double *) mallocOrAbort(Ndep * sizeof(double));
-	Q    = (double *) mallocOrAbort(Ndep * sizeof(double));
-	A1   = (double *) mallocOrAbort(Ndep * sizeof(double));
-	C1   = (double *) mallocOrAbort(Ndep * sizeof(double));
-	F    = (double *) mallocOrAbort(Ndep * sizeof(double));
-	G    = (double *) mallocOrAbort(Ndep * sizeof(double));
-	ztmp = (double *) mallocOrAbort(Ndep * sizeof(double));
-	Stmp = (double *) mallocOrAbort(Ndep * sizeof(double));
+	*Iplus = 0.0;
+
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, dtau, Ndep));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, abc, Ndep));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, Q, Ndep));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, A1, Ndep));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, C1, Ndep));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, F, Ndep));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, G, Ndep));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, ztmp, Ndep));
+	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, Stmp, Ndep));
 
 	zmu = 0.5 / rh->model->rays.muz[mu];
 	for (k = 0; k < Ndep - 1; k++) {
@@ -179,6 +182,12 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 			1.0 / (abc[Ndep - 1] + A1[Ndep - 1] * F[Ndep - 2] / (1.0 + F[Ndep - 2]));
 	}
 
+	/* --- Return emergent intensity --                   ------------- */
+
+	Iem    = (1.0 + f0) * P[0] - h0 / (1.0 + r0);
+	*Iplus = (tau0) ? (Iem - S[0]) * exp(-tau0) + S[0] : Iem;
+
+cleanup:
 	free(dtau);
 	free(abc);
 	free(Q);
@@ -188,14 +197,6 @@ double Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 	free(G);
 	free(ztmp);
 	free(Stmp);
-
-	/* --- Return emergent intensity --                   ------------- */
-
-	Iplus = (1.0 + f0) * P[0] - h0 / (1.0 + r0);
-
-	if (tau0)
-		return (Iplus - S[0]) * exp(-tau0) + S[0];
-	else
-		return Iplus;
+	return status;
 }
 /* ------- end ---------------------------- Feautrier.c ------------- */
