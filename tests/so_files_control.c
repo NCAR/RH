@@ -7,7 +7,7 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 
-int xdr_int(void *xdrs, int *ip);
+int  xdr_int(void *xdrs, int *ip);
 void xdrmem_create(void *xdrs, char *addr, unsigned size, int op);
 
 int controlUse(const char *path)
