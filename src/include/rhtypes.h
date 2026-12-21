@@ -14,6 +14,14 @@
 #ifndef RH_RHTYPES_H
 #define RH_RHTYPES_H
 
+/* Apple's <rpc/types.h> defines bool_t as a macro (#define bool_t int),
+   which would turn the typedef into "typedef int int" in a unit that
+   included it first (xdr.h does). Dropping the macro leaves the typedef
+   to name the type, with the same meaning. */
+#ifdef bool_t
+#undef bool_t
+#endif
+
 typedef int bool_t;
 
 #ifndef TRUE
