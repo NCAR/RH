@@ -285,6 +285,22 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 		RH_TRY(rhReadRadrateRestart(rh));
 	RH_TRY(initScatter(rh));
 
+	/* --- B-152: the background that a main run with SOLVE_NE = ITERATION
+		   ends with is BackgroundOfState (the chemical equilibrium, H-, H2
+		   and the LTE populations from the populations of the solution and
+		   the final n_e). The Background() above has only those restored
+		   later by initSolution, so its chemistry has LTE hydrogen: make
+		   the one of the state now. What counts is the SOLVE_NE of the main
+		   run: a ray from the state in memory has it from rhRayOptionsFrom
+		   (ITERATION stays, ONCE becomes NONE), a ray run reads that of
+		   its configuration, the main run's (rhReadStateAtmosphere takes
+		   n_e on it as well). With ONCE or NONE the main run's background
+		   is the one of its setup, with LTE hydrogen, and the ray's is the
+		   same. The file store reads the main run's own background
+		   (equilibria_only) --                           -------------- */
+
+	if (rh->options->input.solve_ne == ITERATION && !equilibria_only) RH_TRY(BackgroundOfState(rh, FALSE));
+
 	RH_TRY(stageTimer(rh, 1, STAGE_POLL, "Total initialize"));
 
 	/* --- Solve radiative transfer equations --         -------------- */

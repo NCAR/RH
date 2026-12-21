@@ -15,7 +15,7 @@
 	   The options are those of the main run, copied and patched (not
 	   read again: the configuration is not kept, and a ray configuration
 	   has its own rules): mode ray, STARTING_J = OLD_J, SOLVE_NE = NONE
-	   (the atmosphere has the n_e of the main run), every ACTIVE species
+	   (the atmosphere has the n_e of the main run; ITERATION stays, B-152), every ACTIVE species
 	   OLD_POPULATIONS from the state, the stores in memory, nothing
 	   written but the ray.
 
