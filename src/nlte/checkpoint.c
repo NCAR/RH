@@ -657,6 +657,7 @@ static rh_status restoreCompact(RHState *rh, CkIO *io, const int64_t *hi, const 
 	}
 	free(buf);
 	if (rh->options->input.solve_ne == ITERATION && (status = BackgroundOfState(rh, FALSE)) != RH_OK) return restoreFail(rh, status);
+	if ((status = refreshProfiles(rh)) != RH_OK) return restoreFail(rh, status); /* B-155: the profiles of the restored state */
 	if (rh->solver->radiation.updateJ && (status = solveSpectrum(rh, FALSE, FALSE, &dJmax)) != RH_OK) return restoreFail(rh, status);
 	Message(rh, " -- Compact checkpoint: populations, rho and ne restored, one scattering pass (dJ = %.3E); the solve starts afresh\n", dJmax);
 	rh->solver->initDone      = TRUE;

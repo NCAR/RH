@@ -34,6 +34,7 @@
 #include <fcntl.h>
 #include <stdlib.h>
 #include <math.h>
+#include <string.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -246,6 +247,17 @@ static void profileWorker(RHState *rh, int kbeg, int kend, int nt, void *arg)
 
 /* ------- begin -------------------------- Profile.c --------------- */
 
+/* --- A profile matrix is allocated once: a second call of Profile (a
+	   refresh of the line's profile, B-155) writes into it. The sizes
+	   cannot change during a run, apart from the change of the Stokes
+	   mode, which frees the matrices first (zeeman.c) --  ---------- */
+
+static rh_status profileMatrix(RHState *rh, int Nlamu, float ***phi)
+{
+	if (*phi != NULL) return RH_OK;
+	return allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, phi);
+}
+
 rh_status Profile(RHState *rh, AtomicLine *line)
 {
 	register int la, k, mu;
@@ -258,6 +270,7 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 	Atom      *atom      = line->atom;
 	bool_t     polarized = (line->polarizable &&
                         stokesMode(rh) == FULL_STOKES);
+	bool_t     first     = (lineState(rh, line)->phi == NULL); /* no profile yet: not a refresh (B-155) */
 	ProfileJob job;
 	rh_status  result = RH_OK;
 
@@ -289,7 +302,14 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 	RH_TRY(RH_CALLOC(rh, adamp, rh->atmos->Nspace));
 	if (line->Voigt) RH_TRY_GOTO(result, cleanup, Damping(rh, line, adamp));
 
-	RH_TRY_GOTO(result, cleanup, RH_CALLOC(rh, lineState(rh, line)->wphi, rh->atmos->Nspace));
+	/* --- wphi is summed by the workers and inverted below: it starts at
+		   zero in every call, and a second call (refreshProfiles, B-155)
+		   reuses the array, as it does the profiles --   -------------- */
+
+	if (lineState(rh, line)->wphi == NULL)
+		RH_TRY_GOTO(result, cleanup, RH_CALLOC(rh, lineState(rh, line)->wphi, rh->atmos->Nspace));
+	else
+		memset(lineState(rh, line)->wphi, 0, (size_t) rh->atmos->Nspace * sizeof(double));
 
 	if (line->polarizable && (stokesMode(rh) > FIELD_FREE)) {
 		Larmor = (Q_ELECTRON / (4.0 * PI * M_ELECTRON)) * (line->lambda0 * NM_TO_M);
@@ -301,8 +321,9 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 						  atom->ID, line->j, line->i);
 			goto cleanup;
 		}
-		Message(rh, " -- Atom %2s, line %3d -> %3d has %2d Zeeman components\n",
-				atom->ID, line->j, line->i, line->zm->Ncomponent);
+		if (first)
+			Message(rh, " -- Atom %2s, line %3d -> %3d has %2d Zeeman components\n",
+					atom->ID, line->j, line->i, line->zm->Ncomponent);
 	}
 
 	/* --- Initialize permanent storage for line profiles -- ---------- */
@@ -310,21 +331,21 @@ rh_status Profile(RHState *rh, AtomicLine *line)
 	if (rh->atmos->moving ||
 		(line->polarizable && (stokesMode(rh) == FULL_STOKES))) {
 		Nlamu = 2 * rh->model->rays.Nrays * line->Nlambda;
-		RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->phi));
+		RH_TRY_GOTO(result, cleanup, profileMatrix(rh, Nlamu, &lineState(rh, line)->phi));
 
 		if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
-			RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->phi_Q));
-			RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->phi_U));
-			RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->phi_V));
+			RH_TRY_GOTO(result, cleanup, profileMatrix(rh, Nlamu, &lineState(rh, line)->phi_Q));
+			RH_TRY_GOTO(result, cleanup, profileMatrix(rh, Nlamu, &lineState(rh, line)->phi_U));
+			RH_TRY_GOTO(result, cleanup, profileMatrix(rh, Nlamu, &lineState(rh, line)->phi_V));
 
 			if (rh->options->input.magneto_optical) {
-				RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->psi_Q));
-				RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->psi_U));
-				RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, Nlamu, rh->atmos->Nspace, &lineState(rh, line)->psi_V));
+				RH_TRY_GOTO(result, cleanup, profileMatrix(rh, Nlamu, &lineState(rh, line)->psi_Q));
+				RH_TRY_GOTO(result, cleanup, profileMatrix(rh, Nlamu, &lineState(rh, line)->psi_U));
+				RH_TRY_GOTO(result, cleanup, profileMatrix(rh, Nlamu, &lineState(rh, line)->psi_V));
 			}
 		}
 	} else
-		RH_TRY_GOTO(result, cleanup, allocMatrixFloat(rh, line->Nlambda, rh->atmos->Nspace, &lineState(rh, line)->phi));
+		RH_TRY_GOTO(result, cleanup, profileMatrix(rh, line->Nlambda, &lineState(rh, line)->phi));
 
 	if (line->polarizable && (stokesMode(rh) == FULL_STOKES)) {
 
@@ -520,3 +541,59 @@ rh_status getProfiles(RHState *rh)
 	return RH_OK;
 }
 /* ------- end ---------------------------- getProfiles.c ----------- */
+
+/* ------- begin -------------------------- refreshProfiles.c ------- */
+
+/* --- Whether the damping of a line can have changed since its profile
+	   was made (B-155). Damping reads the hydrogen ground level
+	   population (van der Waals broadening by hydrogen, which changes
+	   with the populations when hydrogen is active, and with n_e when it
+	   is not and n_e is solved) and n_e (Stark broadening, linear for
+	   hydrogen lines). n_e changes with SOLVE_NE = ITERATION and in a
+	   hydrostatic run. A line whose inputs do not change keeps its
+	   profile, so that a run without such a line is unchanged -- ---- */
+
+static bool_t dampingChanges(RHState *rh, const AtomicLine *line)
+{
+	bool_t neChanges = (rh->options->input.solve_ne == ITERATION || rh->model->hydrostatic);
+	bool_t vdW       = (line->cvdWaals[0] > 0.0 || line->cvdWaals[2] > 0.0);
+	bool_t stark     = (line->cStark != 0.0 || strstr(line->atom->ID, "H ") != NULL);
+
+	if (!line->Voigt) return FALSE;
+	if (vdW && (rh->model->H->active || neChanges)) return TRUE;
+	return stark && neChanges;
+}
+
+rh_status refreshProfiles(RHState *rh)
+{
+	register int nact, kr;
+
+	AtomicLine *line;
+	double      t_start    = wallClock();
+	int         Nrefreshed = 0;
+
+	/* --- The profiles of the active atoms' lines follow the populations
+		   and n_e of the solution (B-155): before, they were made once
+		   at the setup, from the hydrogen populations of the atmosphere
+		   file and its n_e, and kept. Profile() recomputes the damping
+		   (and Qelast of a PRD line) and the profile and its
+		   normalization in place. The redistribution weights of a PRD
+		   line are built from Qelast and the profile, so they are
+		   dropped here and the next PRDScatter builds them again from the new
+		   ones; rho_prd is the ratio of the PRD to the CRD profile and
+		   stays, as the starting point of that. No level-2 stage timer:
+		   it would restart the clock of the iteration --  ----------- */
+
+	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
+		for (kr = 0; kr < rh->model->activeatoms[nact]->Nline; kr++) {
+			line = &rh->model->activeatoms[nact]->line[kr];
+			if (!dampingChanges(rh, line)) continue;
+			RH_TRY(Profile(rh, line));
+			if (line->PRD) PRDWeightsDrop(rh, line);
+			Nrefreshed++;
+		}
+	}
+	if (Nrefreshed > 0) workAdd(rh, WORK_PROFILES, wallClock() - t_start);
+	return RH_OK;
+}
+/* ------- end ---------------------------- refreshProfiles.c ------- */

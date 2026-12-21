@@ -121,7 +121,8 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 	register int niter, nact;
 
 	bool_t eval_operator, analyze, equilibria_only,
-		converged = FALSE, stopped = FALSE, more;
+		converged = FALSE, stopped = FALSE, more,
+		profilesStale = FALSE; /* populations updated since the last refreshProfiles (B-155) */
 	int       Ngorder;
 	double    dpopsmax   = 0.0, PRDiterlimit;
 	int       measured   = 0; /* the iteration whose change measure lastChange is (for solveInfoEnd) */
@@ -201,8 +202,9 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 
 		Message(rh, "\n -- Iteration %3d\n", niter);
 		RH_TRY_GOTO(status, cleanup, updatePopulations(rh, niter, &dpopsmax));
-		measured   = niter;
-		lastChange = dpopsmax;
+		profilesStale = TRUE; /* B-155 */
+		measured      = niter;
+		lastChange    = dpopsmax;
 
 		if (rh->model->NPRDactive > 0) {
 
@@ -274,7 +276,23 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			if (more) RH_TRY_GOTO(status, cleanup, rh->ops->hydrostatic(rh, N_MAX_HSE_ITER, HSE_ITER_LIMIT));
 		}
 		if (stopped) break;
+
+		/* --- B-155: the profiles of the lines follow the populations
+			   (and n_e, nHtot) of this iteration, for the next formal
+			   solution --                                 -------------- */
+
+		if (more) {
+			RH_TRY_GOTO(status, cleanup, refreshProfiles(rh));
+			profilesStale = FALSE;
+		}
 	}
+
+	/* --- B-155: the iterations that ended without the refresh above
+		   (converged, at the limit, stopped) leave the profiles of the
+		   populations before the last update: for the final formal
+		   solution and the output they follow the final state -- ----- */
+
+	if (profilesStale) RH_TRY_GOTO(status, cleanup, refreshProfiles(rh));
 
 	/* --- Say whether the populations converged. A run that stops at
 		   N_MAX_ITER still writes its output, so make it clear that

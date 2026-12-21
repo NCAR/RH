@@ -199,6 +199,23 @@ void stateScatter(RHState *rh, const double *x)
 }
 /* ------- end ---------------------------- stateScatter.c ---------- */
 
+/* ------- begin -------------------------- refreshFinal.c ---------- */
+
+/* --- B-155: at the end of a solver the profiles of the lines follow
+	   the state it leaves (the final iterate, or that of a stop after
+	   the rollback), for the final formal solution and the output. The
+	   status of the solver stays unless it was RH_OK -- ------------- */
+
+static rh_status refreshFinal(RHState *rh, rh_status status)
+{
+	rh_status refreshed;
+
+	if (status != RH_OK && status != RH_E_STOPPED) return status;
+	refreshed = refreshProfiles(rh);
+	return (status == RH_OK) ? refreshed : status;
+}
+/* ------- end ---------------------------- refreshFinal.c ---------- */
+
 /* ------- begin -------------------------- relChange.c ------------- */
 
 static double relChange(const double *old, const double *new, long N)
@@ -463,6 +480,14 @@ rh_status G_eval(RHState *rh, const double *x_in, double *x_out, bool_t *valid)
 		   equilibrium, background opacities --        -------------- */
 
 	if (rh->options->input.solve_ne == ITERATION) RH_TRY(BackgroundOfState(rh, FALSE));
+
+	/* --- B-155: and the profiles of the lines, from the populations and
+		   n_e of x_in, so that G is a function of x_in alone (an
+		   Anderson trial point, a Newton probe, a resumed checkpoint).
+		   Redistribution weights of the PRD lines are rebuilt by the
+		   sub-iterations below --                      -------------- */
+
+	RH_TRY(refreshProfiles(rh));
 
 	/* --- 1. Collisional and fixed rates into Gamma -- -------------- */
 
@@ -901,6 +926,7 @@ cleanup:
 	if (it->active && result == RH_E_STOPPED) snapshotRollback(rh, it);
 	solveInfoEnd(rh, result, it->measured, it->lastChange);
 	if (result == RH_E_STOPPED) stateScatter(rh, x);
+	result = refreshFinal(rh, result);
 
 	/* --- A solve that stopped keeps x and the Ng histories, one that
 		   ended or failed frees them -- ---------------------------- */
@@ -1808,6 +1834,7 @@ cleanup:
 	if (it->active && status == RH_E_STOPPED) snapshotRollback(rh, it);
 	solveInfoEnd(rh, status, it->measured, it->lastChange);
 	if (status == RH_E_STOPPED) stateScatter(rh, an->haveGacc ? gacc : x);
+	status = refreshFinal(rh, status);
 
 	/* --- A solve that stopped keeps its state, one that ended or
 		   failed frees it -- --------------------------------------- */
@@ -2289,6 +2316,7 @@ cleanup:
 	}
 	solveInfoEnd(rh, status, it->niter, it->dpopsmax);
 	if (status == RH_E_STOPPED) stateScatter(rh, (nw->s.Nbase > 0) ? gx : x);
+	status = refreshFinal(rh, status);
 
 	/* --- A solve that stopped keeps its state, one that ended or
 		   failed frees it -- --------------------------------------- */

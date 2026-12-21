@@ -368,6 +368,8 @@ RH_NODISCARD rh_status LTEpops(RHState *rh, Atom *atom, bool_t Debeye);
 RH_NODISCARD rh_status LTEpops_elem(RHState *rh, Element *element);
 RH_NODISCARD rh_status SetLTEQuantities(RHState *rh);
 RH_NODISCARD rh_status getProfiles(RHState *rh);
+RH_NODISCARD rh_status refreshProfiles(RHState *rh);
+void                   PRDWeightsDrop(RHState *rh, AtomicLine *PRDline);
 RH_NODISCARD rh_status Profile(RHState *rh, AtomicLine *line);
 RH_NODISCARD rh_status restorePopulations(RHState *rh, Atom *atom);
 void                   freePopsRestart(RHPopsRestart *restart);
