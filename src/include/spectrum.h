@@ -6,8 +6,12 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __SPECTRUM_H__
-#define __SPECTRUM_H__
+#ifndef RH_SPECTRUM_H
+#define RH_SPECTRUM_H
+
+#include <pthread.h>
+#include "rh.h"
+#include "atom.h"
 
 /* --- Defines structure containing the overall set of wavelengths,
 	   and the transitions that are active at each of the wavelengths.
@@ -211,6 +215,6 @@ RH_NODISCARD rh_status writeOpacity(RHState *rh); /* rh_io (io/writeopac_xdr.c) 
 void vacuum_to_air(int Nlambda, double *lambda_vac, double *lambda_air);
 void air_to_vacuum(int Nlambda, double *lambda_air, double *lambda_vac);
 
-#endif /* !__SPECTRUM_H__ */
+#endif /* RH_SPECTRUM_H */
 
 /* ------- end ---------------------------- spectrum.h -------------- */

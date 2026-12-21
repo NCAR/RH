@@ -21,8 +21,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __SPECIES_H__
-#define __SPECIES_H__
+#ifndef RH_SPECIES_H
+#define RH_SPECIES_H
 
 #include "rh.h"
 #include "atom.h"
@@ -236,4 +236,4 @@ RH_NODISCARD rh_status parseMolecularLines(RHState *rh, const char *path, Parsed
 RH_NODISCARD rh_status parseNonIceBytes(RHState *rh, const unsigned char *bytes, size_t size, const char *path,
 										int Nspace, NonIce *ni);
 
-#endif /* !__SPECIES_H__ */
+#endif /* RH_SPECIES_H */

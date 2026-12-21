@@ -10,21 +10,19 @@
 	   transfer codes. --                              -------------- */
 
 /* --- Include stdio.h here because it defines NULL
-	 - Include rpc/types.h here because it defines bool_t
-	 - Include pthread.h for POSIX threads
+	 - bool_t and TRUE/FALSE come from rhtypes.h (Q-9)
 	   --                                              -------------- */
 
-#ifndef __RH_H__
-#define __RH_H__
+#ifndef RH_CORE_RH_H
+#define RH_CORE_RH_H
 
 #include <stdatomic.h>
 #include <stdio.h>
-#include <rpc/types.h>
-#include <pthread.h>
 
 #include <rh/rh.h>
 
 #include "alloc.h"
+#include "rhtypes.h"
 
 /* --- The state of a run (state.h); a parameter of most functions
 	   (Q-49) --                                       -------------- */
@@ -253,6 +251,6 @@ void w3(double dtau, double *w);
 
 void U3(double dtau, double *U);
 
-#endif /* !__RH_H__ */
+#endif /* RH_CORE_RH_H */
 
 /* ------- end ---------------------------- rh.h -------------------- */

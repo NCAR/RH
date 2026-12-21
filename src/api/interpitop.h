@@ -10,12 +10,12 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __INTERPITOP_H__
-#define __INTERPITOP_H__
+#ifndef RH_INTERPITOP_H
+#define RH_INTERPITOP_H
 
 #include <rh/rh.h>
 
 RH_NODISCARD rh_status apiInterpItop(const double *node, int nn, const double *mu, int n, const double *src, int nspect, double *dst,
 									 int *clamped);
 
-#endif /* !__INTERPITOP_H__ */
+#endif /* RH_INTERPITOP_H */

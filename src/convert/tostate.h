@@ -20,8 +20,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __TOSTATE_H__
-#define __TOSTATE_H__
+#ifndef RH_TOSTATE_H
+#define RH_TOSTATE_H
 
 #include "rh.h"
 #include "h5writers.h"
@@ -83,6 +83,6 @@ RH_NODISCARD rh_status rhToRaysCheck(RHState *rh, const GeometryProgram *gp, ToS
 RH_NODISCARD rh_status rhToRaysWrite(RHState *rh, const GeometryProgram *gp, ToState *ts, H5Pending *h5set);
 void                   rhToRaysFree(ToState *ts);
 
-#endif /* !__TOSTATE_H__ */
+#endif /* RH_TOSTATE_H */
 
 /* ------- end ---------------------------- tostate.h ----------------- */

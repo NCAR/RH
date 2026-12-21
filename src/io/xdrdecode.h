@@ -12,8 +12,8 @@
 	   libtirpc on the shipped files.
 	   --                                              -------------- */
 
-#ifndef __XDRDECODE_H__
-#define __XDRDECODE_H__
+#ifndef RH_XDRDECODE_H
+#define RH_XDRDECODE_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -33,4 +33,4 @@ bool_t rhXdrDouble(RHXdr *x, double *v);                       /* xdr_double: 8 
 bool_t rhXdrDoubles(RHXdr *x, double *v, size_t n);            /* xdr_vector of n doubles */
 bool_t rhXdrCountedString(RHXdr *x, char **s, size_t *length); /* xdr_counted_string: malloc'ed, NUL terminated; the caller frees */
 
-#endif
+#endif /* RH_XDRDECODE_H */

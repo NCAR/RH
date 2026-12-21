@@ -6,10 +6,11 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __STATISTICS_H__
-#define __STATISTICS_H__
+#ifndef RH_STATISTICS_H
+#define RH_STATISTICS_H
 
 #include <time.h>
+#include "rh.h"
 
 /* --- Run statistics, kept in memory (Q-79): the stage timer sums
 	   the time of each stage of a run, per label, for the program to
@@ -106,6 +107,6 @@ void   workBgScatter(RHState *rh, long Nsolved);
 void   printWork(RHState *rh);
 void   resetWork(RHState *rh);
 
-#endif /* !__STATISTICS_H__ */
+#endif /* RH_STATISTICS_H */
 
 /* ------- end ---------------------------- statistics.h ------------ */

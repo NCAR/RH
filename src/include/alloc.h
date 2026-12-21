@@ -8,8 +8,8 @@
 	   newton.c) can use them; rh.h includes it for everything else.
 	   --                                              -------------- */
 
-#ifndef __ALLOC_H__
-#define __ALLOC_H__
+#ifndef RH_ALLOC_H
+#define RH_ALLOC_H
 
 #include <stddef.h>
 
@@ -44,6 +44,6 @@ int allocFaultHit(const char *routineName, const char *what, size_t bytes);
 #define reallocOrAbort(ptr, size) checkedRealloc((ptr), (size), __func__, #size)
 #define strdupOrAbort(s)          checkedStrdup((s), __func__)
 
-#endif /* !__ALLOC_H__ */
+#endif /* RH_ALLOC_H */
 
 /* ------- end ---------------------------- alloc.h ----------------- */

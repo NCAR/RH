@@ -7,8 +7,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __ALLOC_STUB_H__
-#define __ALLOC_STUB_H__
+#ifndef RH_TEST_ALLOC_H
+#define RH_TEST_ALLOC_H
 
 #include <stdlib.h>
 
@@ -19,4 +19,4 @@ static inline void *mallocOrNull(size_t size, const char *routineName, const cha
 	return malloc(size);
 }
 
-#endif /* !__ALLOC_STUB_H__ */
+#endif /* RH_TEST_ALLOC_H */

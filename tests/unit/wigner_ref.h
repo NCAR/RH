@@ -1,5 +1,5 @@
-#ifndef __WIGNER_REF_H__
-#define __WIGNER_REF_H__
+#ifndef RH_TEST_WIGNER_REF_H
+#define RH_TEST_WIGNER_REF_H
 
 /* --- Wigner 3-J and 6-J symbols for the unit tests (wigner_ref.c, Q-145):
 	   the reference of test_functions and test_zeeman. Not part of
@@ -15,4 +15,4 @@ RH_NODISCARD rh_status w6js(RHState *rh, double j1, double j2, double j3, double
 double                 fact(RHState *rh, double xi);
 double                 triangleCoefficient(RHState *rh, double a, double b, double c);
 
-#endif /* !__WIGNER_REF_H__ */
+#endif /* RH_TEST_WIGNER_REF_H */

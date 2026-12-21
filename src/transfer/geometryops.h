@@ -9,12 +9,13 @@
 
 	   --                                              -------------- */
 
-#ifndef __GEOMETRYOPS_H__
-#define __GEOMETRYOPS_H__
+#ifndef RH_GEOMETRYOPS_H
+#define RH_GEOMETRYOPS_H
 
 #include "rh.h"
 #include "spectrum.h"
 #include "negtau.h"
+#include "atmos.h"
 
 /* --- Each geometry (src/geometry/<name>/formal.c) defines one table
 	   (geometryOps1D, geometryOps2D, geometryOps3D), through which the
@@ -103,6 +104,6 @@ extern const GeometryOps geometryOps1D;
 extern const GeometryOps geometryOps2D;
 extern const GeometryOps geometryOps3D;
 
-#endif /* !__GEOMETRYOPS_H__ */
+#endif /* RH_GEOMETRYOPS_H */
 
 /* ------- end ---------------------------- geometryops.h ----------- */

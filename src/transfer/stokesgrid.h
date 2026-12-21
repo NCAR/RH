@@ -34,8 +34,10 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __STOKESGRID_H__
-#define __STOKESGRID_H__
+#ifndef RH_STOKESGRID_H
+#define RH_STOKESGRID_H
+
+#include "rh.h"
 
 /* --- Which Stokes vector on the grid to interpolate -- ----------- */
 
@@ -63,6 +65,6 @@ void                   StokesGrid_free(StokesGrid *sg);
 void                   Stokes_to_rapidity(double I, double Q, double U, double V, double w[3]);
 void                   Stokes_from_rapidity(double I, const double w[3], double v[4]);
 
-#endif /* !__STOKESGRID_H__ */
+#endif /* RH_STOKESGRID_H */
 
 /* ---------------------------------------- stokesgrid.h ------------ */

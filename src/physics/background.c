@@ -121,7 +121,6 @@
 #include "error.h"
 #include "statistics.h"
 #include "inputs.h"
-#include "xdr.h"
 #include "parallel.h"
 #include "state.h"
 

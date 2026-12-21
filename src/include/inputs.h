@@ -6,8 +6,11 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __INPUTS_H__
-#define __INPUTS_H__
+#ifndef RH_INPUTS_H
+#define RH_INPUTS_H
+
+#include "rh.h"
+#include <sys/types.h>
 
 /* --- Include file for command line options and keyword input
 	   parameters. --                                  -------------- */
@@ -700,6 +703,6 @@ void UpperCase(char *string);
 
 RH_NODISCARD rh_status writeInput(RHState *rh);
 
-#endif /* !__INPUTS_H__ */
+#endif /* RH_INPUTS_H */
 
 /* ------- end ---------------------------- inputs.h ---------------- */

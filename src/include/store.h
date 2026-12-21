@@ -57,8 +57,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __STORE_H__
-#define __STORE_H__
+#ifndef RH_STORE_H
+#define RH_STORE_H
 
 #include "rh.h"
 #include "atmos.h" /* flags */
@@ -298,6 +298,6 @@ typedef struct {
 	RHImuStore *(*imu)(void);
 } RHStoreFactories;
 
-#endif /* !__STORE_H__ */
+#endif /* RH_STORE_H */
 
 /* ------- end ---------------------------- store.h ----------------- */

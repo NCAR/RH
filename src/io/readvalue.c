@@ -189,7 +189,7 @@ rh_status setStokesMode(RHState *rh, char *value, void *pointer)
 	else {
 		return Fail(rh, RH_E_INPUT, routineName, "Invalid value for keyword STOKES_MODE: %s", value);
 	}
-	memcpy(pointer, &StokesMode, sizeof(enum_t));
+	memcpy(pointer, &StokesMode, sizeof(StokesMode));
 	return RH_OK;
 }
 /* ------- end ---------------------------- setStokesMode.c --------- */
@@ -346,7 +346,7 @@ rh_status setPRDangle(RHState *rh, char *value, void *pointer)
 	else {
 		return Fail(rh, RH_E_INPUT, routineName, "Invalid value for keyword PRD_ANGLE_DEP: %s", value);
 	}
-	memcpy(pointer, &PRD_angle_dep, sizeof(enum_t));
+	memcpy(pointer, &PRD_angle_dep, sizeof(PRD_angle_dep));
 	return RH_OK;
 }
 /* ------- end ---------------------------- setPRDangle.c ----------- */
@@ -367,7 +367,7 @@ rh_status setstartValue(RHState *rh, char *value, void *pointer)
 		return Fail(rh, RH_E_INPUT, routineName, "Invalid value for keyword STARTING_J: %s", value);
 	}
 
-	memcpy(pointer, &startvalue, sizeof(enum_t));
+	memcpy(pointer, &startvalue, sizeof(startvalue));
 	return RH_OK;
 }
 /* ------- end ---------------------------- setstartValue.c --------- */
@@ -390,7 +390,7 @@ rh_status setnesolution(RHState *rh, char *value, void *pointer)
 		return Fail(rh, RH_E_INPUT, routineName, "Invalid value for keyword SOLVE_NE: %s", value);
 	}
 
-	memcpy(pointer, &nesolution, sizeof(enum_t));
+	memcpy(pointer, &nesolution, sizeof(nesolution));
 	return RH_OK;
 }
 /* ------- end ---------------------------- setnesolution.c --------- */
@@ -418,7 +418,7 @@ rh_status setsolver(RHState *rh, char *value, void *pointer)
 					value);
 	}
 
-	memcpy(pointer, &solver, sizeof(enum_t));
+	memcpy(pointer, &solver, sizeof(solver));
 	return RH_OK;
 }
 /* ------- end ---------------------------- setsolver.c ------------- */
@@ -459,7 +459,7 @@ rh_status setSolverVariables(RHState *rh, char *value, void *pointer)
 												 " NEWTON_VARIABLES: %s\n Valid options are LOG and RELATIVE",
 					value);
 	}
-	memcpy(pointer, &variables, sizeof(enum_t));
+	memcpy(pointer, &variables, sizeof(variables));
 	return RH_OK;
 }
 /* ------- end ---------------------------- setSolverVariables.c ---- */
@@ -481,7 +481,7 @@ rh_status setAndersonCoefficients(RHState *rh, char *value, void *pointer)
 												 " Valid options are GLOBAL and PER_BLOCK",
 					value);
 	}
-	memcpy(pointer, &coefficients, sizeof(enum_t));
+	memcpy(pointer, &coefficients, sizeof(coefficients));
 	return RH_OK;
 }
 /* ------- end ---------------------------- setAndersonCoefficients.c */
@@ -503,7 +503,7 @@ rh_status setBgOperator(RHState *rh, char *value, void *pointer)
 												 " Valid options are TRIDIAGONAL and DIAGONAL",
 					value);
 	}
-	memcpy(pointer, &op, sizeof(enum_t));
+	memcpy(pointer, &op, sizeof(op));
 	return RH_OK;
 }
 /* ------- end ---------------------------- setBgOperator.c --------- */
@@ -530,7 +530,7 @@ rh_status setAndersonExtrapolate(RHState *rh, char *value, void *pointer)
 												 " Valid options are ALL, POPULATIONS and POPULATIONS_RHO",
 					value);
 	}
-	memcpy(pointer, &extrapolate, sizeof(enum_t));
+	memcpy(pointer, &extrapolate, sizeof(extrapolate));
 	return RH_OK;
 }
 /* ------- end ---------------------------- setAndersonExtrapolate.c - */

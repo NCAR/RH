@@ -5,8 +5,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __ANDERSON_H__
-#define __ANDERSON_H__
+#ifndef RH_ANDERSON_H
+#define RH_ANDERSON_H
 
 /* --- Longest safeguard window (ANDERSON_SAFEGUARD_WINDOW) -- ----- */
 
@@ -90,6 +90,6 @@ void                 andersonDamp(const Anderson *a, const AndersonOptions *opt,
 void                 andersonAbandon(Anderson *a, double *u_next);
 void                 andersonRejectTrial(Anderson *a);
 
-#endif /* !__ANDERSON_H__ */
+#endif /* RH_ANDERSON_H */
 
 /* ------- end ---------------------------- anderson.h -------------- */

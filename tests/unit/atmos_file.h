@@ -15,8 +15,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __ATMOS_FILE_H__
-#define __ATMOS_FILE_H__
+#ifndef RH_TEST_ATMOS_FILE_H
+#define RH_TEST_ATMOS_FILE_H
 
 #include <stdio.h>
 #include <string.h>
@@ -224,6 +224,6 @@ static inline void writeField(const char *path, int Nspace)
 	fclose(fp);
 }
 
-#endif /* !__ATMOS_FILE_H__ */
+#endif /* RH_TEST_ATMOS_FILE_H */
 
 /* ------- end ---------------------------- atmos_file.h ------------- */

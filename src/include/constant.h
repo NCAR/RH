@@ -6,8 +6,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __CONSTANT_H__
-#define __CONSTANT_H__
+#ifndef RH_CONSTANT_H
+#define RH_CONSTANT_H
 
 /* --- Defines physical constants.
 	   The code uses SI definitions throughout the program.
@@ -68,6 +68,6 @@
 
 #define E_ION_HMIN 0.754 * EV
 
-#endif /* !__CONSTANT_H__ */
+#endif /* RH_CONSTANT_H */
 
 /* ------- end ---------------------------- constant.h -------------- */

@@ -6,8 +6,10 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __ACCELERATE_H__
-#define __ACCELERATE_H__
+#ifndef RH_ACCELERATE_H
+#define RH_ACCELERATE_H
+
+#include "rh.h"
 
 /* --- Defines structure and prototypes for Ng acceleration -- ------ */
 
@@ -31,6 +33,6 @@ RH_NODISCARD rh_status NgInit(RHState *rh, int N, int Ndelay, int Norder, int Np
 double                 MaxChange(RHState *rh, struct Ng *Ngs, char *text, bool_t quiet);
 const char            *NgStatus(const struct Ng *Ngs, bool_t accel, char *buf, size_t size);
 
-#endif /* !__ACCELERATE_H__ */
+#endif /* RH_ACCELERATE_H */
 
 /* ------- end ---------------------------- Accelerate.h ------------ */

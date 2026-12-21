@@ -8,8 +8,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __STATSIO_H__
-#define __STATSIO_H__
+#ifndef RH_STATSIO_H
+#define RH_STATSIO_H
 
 #include "rh.h"
 
@@ -25,6 +25,6 @@ void rhPrintTime(RHState *rh);
    warning, not an error: the results of the run are written. */
 void rhWriteStats(RHState *rh, const char *path);
 
-#endif /* !__STATSIO_H__ */
+#endif /* RH_STATSIO_H */
 
 /* ------- end ---------------------------- statsio.h ---------------- */

@@ -14,12 +14,13 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __H5WRITERS_H__
-#define __H5WRITERS_H__
+#ifndef RH_H5WRITERS_H
+#define RH_H5WRITERS_H
 
 #include "rh.h"
 #include "h5out.h"
 #include "outputpath.h"
+#include "atom.h"
 
 /* The files of a run that are written to <path>.tmp and are renamed together
    when all of them are complete (result.h5, state.h5, diagnostics.h5): each
@@ -189,6 +190,6 @@ RH_NODISCARD rh_status rhRaysH5AddData(RHState *ray, const char *name, const dou
 									   const double *U, const double *V, int Nwave, const int *wave_index, const double *chi,
 									   const double *S);
 
-#endif /* !__H5WRITERS_H__ */
+#endif /* RH_H5WRITERS_H */
 
 /* ------- end ---------------------------- h5writers.h --------------- */

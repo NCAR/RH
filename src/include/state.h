@@ -5,8 +5,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __STATE_H__
-#define __STATE_H__
+#ifndef RH_STATE_H
+#define RH_STATE_H
 
 /* --- What the programs used to define as separate globals. Each
 	   program (and tests/unit/globals.c) makes the one instance
@@ -479,6 +479,6 @@ uint64_t rhOptionsChecksum(const RHState *rh);
 uint64_t rhModelChecksum(const RHState *rh);
 void     freeTables(void); /* what is left per process: the Jgas buffer of the calling thread */
 
-#endif /* !__STATE_H__ */
+#endif /* RH_STATE_H */
 
 /* ------- end ---------------------------- state.h ----------------- */

@@ -6,8 +6,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __BACKGROUND_H__
-#define __BACKGROUND_H__
+#ifndef RH_BACKGROUND_H
+#define RH_BACKGROUND_H
 
 #include <stdatomic.h>
 
@@ -235,6 +235,6 @@ RH_NODISCARD rh_status metalPrepare(RHState *rh);
 bool_t                 OH_bf_opac(RHState *rh, double lambda, double *chi, double *eta);
 bool_t                 CH_bf_opac(RHState *rh, double lambda, double *chi, double *eta);
 
-#endif /* !__BACKGROUND_H__ */
+#endif /* RH_BACKGROUND_H */
 
 /* ------- end ---------------------------- background.h ------------ */

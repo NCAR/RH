@@ -13,8 +13,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __API_H__
-#define __API_H__
+#ifndef RH_API_H
+#define RH_API_H
 
 #include <rh/rh.h>
 
@@ -147,6 +147,6 @@ rh_status apiStateFromOptions(const rh_options *opt, const rh_env *env, RHState 
 /* A state on the builder's model, with its geometry (solver.c) */
 void apiFreeProgramState(RHState *rh, const GeometryProgram *gp);
 
-#endif /* !__API_H__ */
+#endif /* RH_API_H */
 
 /* ------- end ---------------------------- api.h ------------------ */

@@ -8,8 +8,8 @@
 
 	   --------------------------                     -----------RH-- */
 
-#ifndef __GEOMETRY_H__
-#define __GEOMETRY_H__
+#ifndef RH_CART3D_GEOMETRY_H
+#define RH_CART3D_GEOMETRY_H
 
 #include "stokesgrid.h"
 #include "atmosio.h"
@@ -147,6 +147,6 @@ void Interpolate_Stokes_3D(RHState *rh, StokesGrid *sg, enum stokes_vector v,
 						   Geometry *geometry, Stencil *st, int l, int m,
 						   double out[4]);
 
-#endif /* !__GEOMETRY_H__ */
+#endif /* RH_CART3D_GEOMETRY_H */
 
 /* ---------------------------------------- geometry.h -------------- */

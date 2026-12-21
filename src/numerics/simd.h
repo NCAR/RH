@@ -10,8 +10,8 @@
 	   where the compiler fuses multiply-adds differently (FMA).
 	   --                                              -------------- */
 
-#ifndef SIMD_H
-#define SIMD_H
+#ifndef RH_SIMD_H
+#define RH_SIMD_H
 
 #ifdef RH_OPENMP_SIMD
 #define RH_SIMD _Pragma("omp simd")
@@ -19,4 +19,4 @@
 #define RH_SIMD
 #endif
 
-#endif /* !SIMD_H */
+#endif /* RH_SIMD_H */

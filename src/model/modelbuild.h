@@ -21,14 +21,14 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __MODELBUILD_H__
-#define __MODELBUILD_H__
+#ifndef RH_MODELBUILD_H
+#define RH_MODELBUILD_H
 
 #include "rh.h"
 
 RH_NODISCARD rh_status rhModelBuildBegin(RHState *rh);
 RH_NODISCARD rh_status rhModelBuildEnd(RHState *rh);
 
-#endif /* !__MODELBUILD_H__ */
+#endif /* RH_MODELBUILD_H */
 
 /* ------- end ---------------------------- modelbuild.h ------------ */

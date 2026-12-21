@@ -12,8 +12,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __TOMLKEYS_H__
-#define __TOMLKEYS_H__
+#ifndef RH_TOMLKEYS_H
+#define RH_TOMLKEYS_H
 
 typedef enum { K_BOOL,
 			   K_INT,
@@ -91,6 +91,6 @@ const TableDef *tomlTable(const char *name);
 const EnumVal *tomlEnumByCode(const KeyDef *key, int code);
 int            tomlEnumLegacyCode(const KeyDef *key, const char *legacy);
 
-#endif /* !__TOMLKEYS_H__ */
+#endif /* RH_TOMLKEYS_H */
 
 /* ------- end ---------------------------- tomlkeys.h -------------- */

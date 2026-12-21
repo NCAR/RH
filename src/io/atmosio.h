@@ -27,8 +27,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __ATMOSIO_H__
-#define __ATMOSIO_H__
+#ifndef RH_ATMOSIO_H
+#define RH_ATMOSIO_H
 
 #include <math.h>
 #include <stdio.h>
@@ -173,6 +173,6 @@ void freeAtmosData(RHState *rh, AtmosData *ad);
 void freeBoundaryData(RHState *rh, BoundaryData *bd);
 void freeFieldData(FieldData *field);
 
-#endif /* !__ATMOSIO_H__ */
+#endif /* RH_ATMOSIO_H */
 
 /* ------- end ---------------------------- atmosio.h --------------- */

@@ -18,8 +18,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __H5CUBE_H__
-#define __H5CUBE_H__
+#ifndef RH_H5CUBE_H
+#define RH_H5CUBE_H
 
 #include "rh.h"
 #include "inputs.h"
@@ -69,6 +69,6 @@ void                   cubeColumnFree(CubeColumn *col);
 int cubeIndexX(const CubeReader *cube, int cx);
 int cubeIndexY(const CubeReader *cube, int cy);
 
-#endif /* !__H5CUBE_H__ */
+#endif /* RH_H5CUBE_H */
 
 /* ------- end ---------------------------- h5cube.h ---------------- */

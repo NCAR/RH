@@ -8,8 +8,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __COLLISION_FILE_H__
-#define __COLLISION_FILE_H__
+#ifndef RH_TEST_COLLISION_FILE_H
+#define RH_TEST_COLLISION_FILE_H
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,4 +46,4 @@ static rh_status readCollisionData(RHState *rh, Atom *atom, FILE *fp)
 	return status;
 }
 
-#endif /* !__COLLISION_FILE_H__ */
+#endif /* RH_TEST_COLLISION_FILE_H */

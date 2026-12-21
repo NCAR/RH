@@ -5,8 +5,8 @@
 	   core opens no file; whoever makes a state that reads must say how.
 	   --                                              -------------- */
 
-#ifndef __FILELOADER_H__
-#define __FILELOADER_H__
+#ifndef RH_IO_FILELOADER_H
+#define RH_IO_FILELOADER_H
 
 #include "loader.h"
 #include "rh/fileloader.h"
@@ -21,4 +21,4 @@ static inline void rhUseFileLoader(RHState *rh)
 	rh->loader = files;
 }
 
-#endif
+#endif /* RH_IO_FILELOADER_H */

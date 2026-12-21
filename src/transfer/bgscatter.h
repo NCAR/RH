@@ -6,8 +6,11 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __BGSCATTER_H__
-#define __BGSCATTER_H__
+#ifndef RH_BGSCATTER_H
+#define RH_BGSCATTER_H
+
+#include <pthread.h>
+#include "rh.h"
 
 /* --- One formal solution of all rays at the wavelength, with the
 	   background scattering source sca_c u: returns the new mean
@@ -80,6 +83,6 @@ RH_NODISCARD rh_status bgScatterAfter(RHState *rh, int nspect, int Nspace, const
 
 bool_t bgScatterLinear(RHState *rh, int nspect, double albedo);
 
-#endif /* !__BGSCATTER_H__ */
+#endif /* RH_BGSCATTER_H */
 
 /* ------- end ---------------------------- bgscatter.h ------------- */

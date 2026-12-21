@@ -6,8 +6,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __XDR_H__
-#define __XDR_H__
+#ifndef RH_XDR_H
+#define RH_XDR_H
 
 /* --- To be included in routines that use the XDR (see ``man xdr'').
 	   (eXternal Data Representation) format to read/write data.
@@ -75,6 +75,6 @@ bool_t                 xdr_atom(RHState *rh, XDR *xdrs, Atom *atom);
 bool_t                 xdr_counted_string(XDR *xdrs, char **p);
 RH_NODISCARD rh_status xdr_BRS(RHState *rh, XDR *xdrs, bool_t *ok);
 
-#endif /* !__XDR_H__ */
+#endif /* RH_XDR_H */
 
 /* ------- end ---------------------------- xdr.h ------------------- */

@@ -15,8 +15,8 @@
 	   returns the exit status for ctest (0 = all passed).
 	   --                                              -------------- */
 
-#ifndef CHECK_H
-#define CHECK_H
+#ifndef RH_TEST_CHECK_H
+#define RH_TEST_CHECK_H
 
 #include <math.h>
 #include <stdarg.h>
@@ -82,4 +82,4 @@ static inline int check_summary(const char *name)
 	return check_failed ? 1 : 0;
 }
 
-#endif /* !CHECK_H */
+#endif /* RH_TEST_CHECK_H */

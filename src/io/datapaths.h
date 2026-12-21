@@ -12,8 +12,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __DATAPATHS_H__
-#define __DATAPATHS_H__
+#ifndef RH_DATAPATHS_H
+#define RH_DATAPATHS_H
 
 #include "rh.h"
 #include "inputs.h"
@@ -57,6 +57,6 @@ typedef struct {
 
 void dataPlanConvert(const RHState *rh, DataPlan *plan);
 
-#endif /* !__DATAPATHS_H__ */
+#endif /* RH_DATAPATHS_H */
 
 /* ------- end ---------------------------- datapaths.h ------------- */

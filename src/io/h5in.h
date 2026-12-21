@@ -12,8 +12,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __H5IN_H__
-#define __H5IN_H__
+#ifndef RH_H5IN_H
+#define RH_H5IN_H
 
 #include <stddef.h>
 
@@ -57,6 +57,6 @@ RH_NODISCARD rh_status h5inReadF64Into(RHState *rh, const char *who, H5In *in, c
 /* The strings of a char array [n][width] (h5outStrings): n pointers, freed by h5inFreeNames */
 RH_NODISCARD rh_status h5inReadStrings(RHState *rh, const char *who, H5In *in, const char *path, size_t n, char ***str);
 
-#endif /* !__H5IN_H__ */
+#endif /* RH_H5IN_H */
 
 /* ------- end ---------------------------- h5in.h ------------------ */

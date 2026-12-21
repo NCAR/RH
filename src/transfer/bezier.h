@@ -9,8 +9,10 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef BEZIER_H
-#define BEZIER_H
+#ifndef RH_BEZIER_H
+#define RH_BEZIER_H
+
+#include "rh.h"
 
 /* --- Macros --                                       -------------- */
 
@@ -103,6 +105,6 @@ void LongChar_Stokes_Linear(double ds_uw, double chi_uw, double chi_loc,
 							double S_uw[4], double S_loc[4],
 							double I_uw[4], double I_loc[4]);
 
-#endif /* !__BEZIER_H__ */
+#endif /* RH_BEZIER_H */
 
 /* ---------------------------------------- bezier.h ---------------- */

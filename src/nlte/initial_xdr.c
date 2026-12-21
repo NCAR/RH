@@ -40,7 +40,6 @@
 #include "statistics.h"
 #include "error.h"
 #include "inputs.h"
-#include "xdr.h"
 #include "prdh.h"
 #include "geometryops.h"
 #include "state.h"

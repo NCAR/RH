@@ -7,12 +7,15 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __TOMLWRITE_H__
-#define __TOMLWRITE_H__
+#ifndef RH_TOMLWRITE_H
+#define RH_TOMLWRITE_H
 
 #include <stdio.h>
 
 #include "tomlkeys.h"
+#include "rh.h"
+#include "atmos.h"
+#include "inputs.h"
 
 /* --- Whether a value was set in the input, is the default, or follows
 	   from other keys or was synthesised by the reader -- ---------- */
@@ -65,6 +68,6 @@ void tomlPrintSpecies(FILE *out, const char *name, const SpeciesList *list,
 void tomlPrintRays(FILE *out, const RayList *list, enum Topology topology);
 void tomlPrintList(FILE *out, const char *name, const KuruczList *kl, enum marker marker);
 
-#endif /* !__TOMLWRITE_H__ */
+#endif /* RH_TOMLWRITE_H */
 
 /* ------- end ---------------------------- tomlwrite.h ------------- */
