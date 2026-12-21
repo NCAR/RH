@@ -109,9 +109,10 @@ void rhWriteStats(RHState *rh, const char *path)
 	fprintf(fp, "\n[work]  # the counters of printWork; phase: initial, iterate, final; kind: operator, plain, PRD\n");
 	writeGrid(fp, "sweeps", "[phase][kind]", w->sweeps);
 	writeGrid(fp, "lambda", "wavelength solves, [phase][kind]", w->lambda);
-	writeLongs(fp, "calls", "Background, Hydrostatic, Iterate", w->calls, WORK_NTIMER);
+	/* --- The three timers of the format (B-155: the profile refresh and the PRD weights are in the work message only) -- */
+	writeLongs(fp, "calls", "Background, Hydrostatic, Iterate", w->calls, WORK_ITERATION + 1);
 	fprintf(fp, "seconds = [");
-	for (n = 0; n < WORK_NTIMER; n++) fprintf(fp, "%s%.6f", (n > 0) ? ", " : "", w->seconds[n]);
+	for (n = 0; n < WORK_ITERATION + 1; n++) fprintf(fp, "%s%.6f", (n > 0) ? ", " : "", w->seconds[n]);
 	fprintf(fp, "]  # wall time: Background, Hydrostatic, Iterate\n");
 	fprintf(fp, "Nrates = %ld\n", w->Nrates);
 	fprintf(fp, "Nrates_lu = %ld\n", w->Nrates_lu);
