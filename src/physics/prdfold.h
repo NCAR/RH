@@ -3,8 +3,10 @@
 /* --- Fine absorption grid of the PRD scattering integrals and the
 	   folding of linear interpolation into the weights (prdfold.c) -- */
 
-#ifndef PRDFOLD_H
-#define PRDFOLD_H
+#ifndef RH_PRDFOLD_H
+#define RH_PRDFOLD_H
+
+#include "rh.h"
 
 /* --- Needs rh.h (bool_t) included first, like RH's other headers -- */
 
@@ -16,4 +18,4 @@ int    prdFoldRange(int N, double *qtab, double q0, int Np, bool_t symmetric, in
 void   prdFold(RHState *rh, int N, double *qtab, int Np, double *qp, double *gw, int m0, int len,
 			   double *W);
 
-#endif /* !PRDFOLD_H */
+#endif /* RH_PRDFOLD_H */

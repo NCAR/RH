@@ -11,10 +11,11 @@
 	   so that both give the same results to the bit.
 	   --                                              -------------- */
 
-#ifndef PRDH_H
-#define PRDH_H
+#ifndef RH_PRDH_H
+#define RH_PRDH_H
 
 #include "atom.h"
+#include "rh.h"
 
 /* --- Grid points that wavelength nspect, shifted to the gas frame by
 	   the factor fac, contributes to: the gas-frame wavelengths of its
@@ -38,4 +39,4 @@ void                   prdhRhoWeights(const AtomicLine *line, double lag, int *i
 RH_NODISCARD rh_status initPRDhTables(RHState *rh);
 void                   freePRDhTables(RHState *rh);
 
-#endif /* !PRDH_H */
+#endif /* RH_PRDH_H */

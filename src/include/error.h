@@ -6,12 +6,13 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __ERROR_H__
-#define __ERROR_H__
+#ifndef RH_ERROR_H
+#define RH_ERROR_H
 
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stddef.h>
+#include "rh.h"
 
 /* --- Defines error numbers, messages and associated actions -- ---- */
 
@@ -220,6 +221,6 @@ typedef struct {
 	char      *message; /* any length (argv[0] is a routine name) */
 } ErrorState;
 
-#endif /* !__ERROR_H__ */
+#endif /* RH_ERROR_H */
 
 /* ------- end ---------------------------- error.h ----------------- */

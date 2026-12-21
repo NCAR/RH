@@ -8,8 +8,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __PROGRAM_H__
-#define __PROGRAM_H__
+#ifndef RH_PROGRAM_H
+#define RH_PROGRAM_H
 
 #include <signal.h>
 
@@ -283,6 +283,6 @@ RH_NODISCARD rh_status rhRunColumns(RHState *rh, const struct GeometryProgram *g
 
 void SetFPEtraps(RHState *rh);
 
-#endif /* !__PROGRAM_H__ */
+#endif /* RH_PROGRAM_H */
 
 /* ------- end ---------------------------- program.h --------------- */

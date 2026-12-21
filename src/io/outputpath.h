@@ -11,8 +11,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __OUTPUTPATH_H__
-#define __OUTPUTPATH_H__
+#ifndef RH_OUTPUTPATH_H
+#define RH_OUTPUTPATH_H
 
 #include "rh.h"
 #include "inputs.h"
@@ -51,6 +51,6 @@ RH_NODISCARD rh_status rhCheckStorageDir(RHState *rh);
    for the keyword file front end, as before. */
 RH_NODISCARD rh_status rhJ20Path(RHState *rh, const char *who, const char *jpath, char *path, size_t size);
 
-#endif /* !__OUTPUTPATH_H__ */
+#endif /* RH_OUTPUTPATH_H */
 
 /* ------- end ---------------------------- outputpath.h ------------ */

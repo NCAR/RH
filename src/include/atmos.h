@@ -6,8 +6,10 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __ATMOS_H__
-#define __ATMOS_H__
+#ifndef RH_ATMOS_H
+#define RH_ATMOS_H
+
+#include "rh.h"
 
 /* --- Define structure to hold geometry-independent
 	   atmospheric quantities. --                      -------------- */
@@ -151,6 +153,6 @@ RH_NODISCARD rh_status MolecularOpacity(RHState *rh, double lambda, int nspect, 
 
 RH_NODISCARD rh_status writeMolecules(RHState *rh, char *fileName);
 
-#endif /* !__ATMOS_H__ */
+#endif /* RH_ATMOS_H */
 
 /* ---------------------------------------- atmos.h ----------------- */

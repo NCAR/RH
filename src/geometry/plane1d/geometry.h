@@ -6,8 +6,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __GEOMETRY_H__
-#define __GEOMETRY_H__
+#ifndef RH_PLANE1D_GEOMETRY_H
+#define RH_PLANE1D_GEOMETRY_H
 
 #include "atmosio.h"
 
@@ -112,6 +112,6 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 							  double *chi, double *S, double *I, double *Psi,
 							  double *Tri);
 
-#endif /* !__GEOMETRY_H__ */
+#endif /* RH_PLANE1D_GEOMETRY_H */
 
 /* ---------------------------------------- geometry.h -------------- */

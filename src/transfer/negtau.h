@@ -24,10 +24,12 @@
 	   says which.
 	   --                                              -------------- */
 
-#ifndef NEGTAU_H
-#define NEGTAU_H
+#ifndef RH_NEGTAU_H
+#define RH_NEGTAU_H
 
-#include <stddef.h> /* size_t; bool_t comes from rh.h, included first */
+#include <stddef.h> /* size_t */
+#include <pthread.h>
+#include "rh.h"
 
 /* --- Ten times short of where exp overflows: the threshold only has
 	   to separate the harmless negative opacities of converged and
@@ -103,6 +105,6 @@ typedef struct {
 						   .invalid  = FALSE,                                \
 						   .trial    = FALSE}
 
-#endif /* !NEGTAU_H */
+#endif /* RH_NEGTAU_H */
 
 /* ------- end ---------------------------- negtau.h ---------------- */

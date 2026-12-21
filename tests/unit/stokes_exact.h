@@ -14,8 +14,8 @@
 	   Used by the polarized formal-solver unit tests.
 	   --                                              -------------- */
 
-#ifndef STOKES_EXACT_H
-#define STOKES_EXACT_H
+#ifndef RH_TEST_STOKES_EXACT_H
+#define RH_TEST_STOKES_EXACT_H
 
 #include <math.h>
 #include <string.h>
@@ -194,4 +194,4 @@ static inline void I_exact_pol(const double s[NPOLY], const Mat K, double tau,
 	}
 }
 
-#endif /* !STOKES_EXACT_H */
+#endif /* RH_TEST_STOKES_EXACT_H */

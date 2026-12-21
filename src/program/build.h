@@ -14,8 +14,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __BUILD_H__
-#define __BUILD_H__
+#ifndef RH_BUILD_H
+#define RH_BUILD_H
 
 #include "rh.h"
 #include "inputs.h"
@@ -63,6 +63,6 @@ typedef struct RHBuildParams {
 RH_NODISCARD rh_status rhProgramBuild(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, RHAtmosInput *input,
 									  const RHBuildParams *params);
 
-#endif /* !__BUILD_H__ */
+#endif /* RH_BUILD_H */
 
 /* ------- end ---------------------------- build.h ----------------- */

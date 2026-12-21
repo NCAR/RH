@@ -15,8 +15,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __H5COLUMNS_H__
-#define __H5COLUMNS_H__
+#ifndef RH_H5COLUMNS_H
+#define RH_H5COLUMNS_H
 
 #include "rh.h"
 #include "inputs.h"
@@ -83,6 +83,6 @@ RH_NODISCARD rh_status columnsFileClose(RHState *rh, ColumnsFile *f, bool_t comp
 /* Close and remove the file (a run that fails for a reason of its own) */
 void columnsFileDiscard(ColumnsFile *f);
 
-#endif /* !__H5COLUMNS_H__ */
+#endif /* RH_H5COLUMNS_H */
 
 /* ------- end ---------------------------- h5columns.h ------------- */

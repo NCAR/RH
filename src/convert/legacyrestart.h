@@ -8,12 +8,12 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __LEGACYRESTART_H__
-#define __LEGACYRESTART_H__
+#ifndef RH_LEGACYRESTART_H
+#define RH_LEGACYRESTART_H
 
 #include "rh.h"
 #include "inputs.h"
 
 void rhLegacyInstallHooks(RHState *rh);
 
-#endif /* !__LEGACYRESTART_H__ */
+#endif /* RH_LEGACYRESTART_H */

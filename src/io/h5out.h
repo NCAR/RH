@@ -31,8 +31,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __H5OUT_H__
-#define __H5OUT_H__
+#ifndef RH_H5OUT_H
+#define RH_H5OUT_H
 
 #include <stddef.h>
 
@@ -162,6 +162,6 @@ void h5outAttrF64(H5Out *out, const char *path, const char *name, double value);
 void h5outAttrI32(H5Out *out, const char *path, const char *name, int value);
 void h5outAttrBool(H5Out *out, const char *path, const char *name, bool_t value); /* int8, 0 or 1 */
 
-#endif /* !__H5OUT_H__ */
+#endif /* RH_H5OUT_H */
 
 /* ------- end ---------------------------- h5out.h ------------------ */

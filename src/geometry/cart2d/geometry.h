@@ -6,8 +6,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __GEOMETRY_H__
-#define __GEOMETRY_H__
+#ifndef RH_CART2D_GEOMETRY_H
+#define RH_CART2D_GEOMETRY_H
 
 #include <math.h>
 
@@ -287,6 +287,6 @@ RH_NODISCARD rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, 
 											   bool_t to_observer, double *chi, double **S,
 											   double **I, double *Psi);
 
-#endif /* !__GEOMETRY_H__ */
+#endif /* RH_CART2D_GEOMETRY_H */
 
 /* ---------------------------------------- geometry.h -------------- */

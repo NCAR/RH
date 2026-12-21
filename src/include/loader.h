@@ -12,8 +12,8 @@
 	   readers of lines, tokens and bytes (loadbuf.c). No FILE, no fmemopen.
 	   --                                              -------------- */
 
-#ifndef __LOADER_H__
-#define __LOADER_H__
+#ifndef RH_LOADER_H
+#define RH_LOADER_H
 
 #include <stddef.h>
 
@@ -61,4 +61,4 @@ RH_NODISCARD rh_status bufGetLineOrEOF(struct RHState *rh, RHBuf *b, const char 
 RH_NODISCARD rh_status bufGetLine(struct RHState *rh, RHBuf *b, const char *file, const char *commentChar,
 								  char *line);
 
-#endif
+#endif /* RH_LOADER_H */

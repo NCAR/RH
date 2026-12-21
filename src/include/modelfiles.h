@@ -18,8 +18,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __MODELFILES_H__
-#define __MODELFILES_H__
+#ifndef RH_MODELFILES_H
+#define RH_MODELFILES_H
 
 #include "rh.h"
 #include "atom.h"
@@ -121,6 +121,6 @@ RH_NODISCARD rh_status readWaveTable(RHState *rh, const char *filename, WaveTabl
 RH_NODISCARD rh_status readFudgeTable(RHState *rh, const char *filename, FudgeTable *table);
 RH_NODISCARD rh_status readKuruczFile(RHState *rh, const char *filename, char *buffer, KuruczFile *file);
 
-#endif /* !__MODELFILES_H__ */
+#endif /* RH_MODELFILES_H */
 
 /* ------- end ---------------------------- modelfiles.h ------------ */

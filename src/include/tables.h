@@ -17,8 +17,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __TABLES_H__
-#define __TABLES_H__
+#ifndef RH_TABLES_H
+#define RH_TABLES_H
 
 #include <stdatomic.h>
 
@@ -166,6 +166,6 @@ RH_NODISCARD rh_status Hminus_bf_readTable(const RHLoader *loader, const char *f
 RH_NODISCARD rh_status getBarklemTable(RHState *rh, enum Barklemtype type, const char *routineName,
 									   const Barklemstruct **bs);
 
-#endif /* !__TABLES_H__ */
+#endif /* RH_TABLES_H */
 
 /* ------- end ---------------------------- tables.h ---------------- */

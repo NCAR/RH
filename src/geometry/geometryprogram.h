@@ -17,8 +17,8 @@
 
 	   --                                              -------------- */
 
-#ifndef __GEOMETRYPROGRAM_H__
-#define __GEOMETRYPROGRAM_H__
+#ifndef RH_GEOMETRYPROGRAM_H
+#define RH_GEOMETRYPROGRAM_H
 
 #include <stddef.h>
 
@@ -117,6 +117,6 @@ extern const GeometryProgram geometryProgram3D;
 
 RH_NODISCARD rh_status rhSelectGeometry(RHState *rh, const GeometryProgram **program);
 
-#endif /* !__GEOMETRYPROGRAM_H__ */
+#endif /* RH_GEOMETRYPROGRAM_H */
 
 /* ------- end ---------------------------- geometryprogram.h ------- */

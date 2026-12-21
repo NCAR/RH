@@ -157,8 +157,10 @@ message(STATUS "HDF5: ${HDF5_VERSION}")
 # XDR: newer glibc no longer provides Sun RPC, so Linux systems use
 # libtirpc; macOS and some other systems still have XDR in the C library.
 add_library(rh_xdr INTERFACE)
-# The headers only (rh.h includes <rpc/types.h>): librh.so decodes the XDR of its inputs with
-# its own decoder (src/io/xdrdecode.c, Q-147) and links no XDR library
+# The headers only: librh.so decodes the XDR of its inputs with its own decoder
+# (src/io/xdrdecode.c, Q-147) and links no XDR library. It still needs the headers for the
+# member `XDR xdrs` of AtmosReader (src/io/atmosio.h), which setatmos.c, atmosdata.c and
+# api/atmos.c see; nothing else of the core does (bool_t is rhtypes.h, Q-9).
 add_library(rh_xdr_headers INTERFACE)
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
@@ -645,6 +647,7 @@ endforeach()
 # --- Unit tests --------------------------------------------------------------
 
 add_subdirectory(tests/unit)
+include(tests/header_check.cmake)
 
 # librh.a ends no process (Q-60, Q-7): no undefined reference to exit and its
 # relatives, nor to the program side (src/program). abort is allowed

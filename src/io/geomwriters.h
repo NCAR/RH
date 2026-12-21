@@ -14,8 +14,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __GEOMWRITERS_H__
-#define __GEOMWRITERS_H__
+#ifndef RH_GEOMWRITERS_H
+#define RH_GEOMWRITERS_H
 
 #include "rh.h"
 #include "inputs.h"
@@ -41,6 +41,6 @@ RH_NODISCARD rh_status rhWriteFlux(RHState *rh, char *fileName);
    file, in the other geometries) */
 RH_NODISCARD rh_status rhWriteRayTable(RHState *rh, const RayOptions *ray);
 
-#endif /* !__GEOMWRITERS_H__ */
+#endif /* RH_GEOMWRITERS_H */
 
 /* ------- end ---------------------------- geomwriters.h ----------- */

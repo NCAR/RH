@@ -17,8 +17,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __ATMOSINPUT_H__
-#define __ATMOSINPUT_H__
+#ifndef RH_ATMOSINPUT_H
+#define RH_ATMOSINPUT_H
 
 #include "rh.h"
 #include "atmosio.h"
@@ -33,6 +33,6 @@ void                   rhFreeAtmosInput(RHState *rh, RHAtmosInput *in);
 RH_NODISCARD rh_status rhSetAtmosReader(RHState *rh, const struct GeometryProgram *gp, AtmosReader *ctx,
 										const RHSetAtmosParams *params);
 
-#endif /* !__ATMOSINPUT_H__ */
+#endif /* RH_ATMOSINPUT_H */
 
 /* ------- end ---------------------------- atmosinput.h ------------ */

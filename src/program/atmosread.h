@@ -10,8 +10,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __ATMOSREAD_H__
-#define __ATMOSREAD_H__
+#ifndef RH_ATMOSREAD_H
+#define RH_ATMOSREAD_H
 
 #include "rh.h"
 #include "atmosio.h"
@@ -34,6 +34,6 @@ RH_NODISCARD rh_status rhReadAtmosphere(RHState *rh, const struct GeometryProgra
 
 RH_NODISCARD rh_status rhReadBoundary(RHState *rh, const struct GeometryProgram *gp, AtmosReader *ctx);
 
-#endif /* !__ATMOSREAD_H__ */
+#endif /* RH_ATMOSREAD_H */
 
 /* ------- end ---------------------------- atmosread.h ------------- */

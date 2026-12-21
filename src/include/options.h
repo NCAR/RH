@@ -8,8 +8,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __OPTIONS_H__
-#define __OPTIONS_H__
+#ifndef RH_OPTIONS_H
+#define RH_OPTIONS_H
 
 #include "state.h"
 
@@ -70,6 +70,6 @@ static inline const void *keywordTargetConst(const Options *o, const Keyword *kw
 	return (const char *) o + kw->offset;
 }
 
-#endif /* !__OPTIONS_H__ */
+#endif /* RH_OPTIONS_H */
 
 /* ------- end ---------------------------- options.h ---------------- */

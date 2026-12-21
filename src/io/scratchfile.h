@@ -44,8 +44,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __SCRATCHFILE_H__
-#define __SCRATCHFILE_H__
+#ifndef RH_SCRATCHFILE_H
+#define RH_SCRATCHFILE_H
 
 #include <stdint.h>
 
@@ -123,6 +123,6 @@ bool_t scratchHashFile(const char *path, uint8_t out[SCRATCH_HASH], bool_t *unha
 
 char scratchInputDigest(ScratchHashCache *cache, const char *path, uint8_t d[SCRATCH_HASH]);
 
-#endif /* !__SCRATCHFILE_H__ */
+#endif /* RH_SCRATCHFILE_H */
 
 /* ------- end ---------------------------- scratchfile.h ------------ */

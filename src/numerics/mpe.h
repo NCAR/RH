@@ -5,13 +5,15 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __MPE_H__
-#define __MPE_H__
+#ifndef RH_MPE_H
+#define RH_MPE_H
+
+#include "rh.h"
 
 /* --- Needs rh.h (bool_t) --                      -------------- */
 
 bool_t mpeExtrapolate(int K, long N, double **D);
 
-#endif /* !__MPE_H__ */
+#endif /* RH_MPE_H */
 
 /* ------- end ---------------------------- mpe.h ------------------- */

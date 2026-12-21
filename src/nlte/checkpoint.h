@@ -6,12 +6,14 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __CHECKPOINT_H__
-#define __CHECKPOINT_H__
+#ifndef RH_CHECKPOINT_H
+#define RH_CHECKPOINT_H
+
+#include "rh.h"
 
 RH_NODISCARD rh_status rhSolverSave(RHState *rh, rh_checkpoint_level level, rh_write_fn write_fn, void *user);
 RH_NODISCARD rh_status rhSolverRestore(RHState *rh, rh_read_fn read_fn, void *user);
 
-#endif /* !__CHECKPOINT_H__ */
+#endif /* RH_CHECKPOINT_H */
 
 /* ------- end ---------------------------- checkpoint.h ------------ */

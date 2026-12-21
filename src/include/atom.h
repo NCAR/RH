@@ -6,8 +6,10 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __ATOM_H__
-#define __ATOM_H__
+#ifndef RH_ATOM_H
+#define RH_ATOM_H
+
+#include "rh.h"
 
 /* --- Defines atomic data structures. --              -------------- */
 
@@ -472,6 +474,6 @@ RH_NODISCARD rh_status MolZeeman(RHState *rh, MolecularLine *mrt);
 int                    getOrbital(RHState *rh, char orbit);
 double                 ZeemanStrength(RHState *rh, double Ju, double Mu, double Jl, double Ml);
 
-#endif /* !__ATOM_H__ */
+#endif /* RH_ATOM_H */
 
 /* ------- end ---------------------------- atom.h ------------------ */

@@ -44,8 +44,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __SETATMOS_H__
-#define __SETATMOS_H__
+#ifndef RH_SETATMOS_H
+#define RH_SETATMOS_H
 
 #include "rh.h"
 #include "atmosio.h"
@@ -154,6 +154,6 @@ typedef struct RHSynthRequest {
 
 RH_NODISCARD rh_status rhSynthesize(RHState *rh, const RHSynthRequest *req);
 
-#endif /* !__SETATMOS_H__ */
+#endif /* RH_SETATMOS_H */
 
 /* ------- end ---------------------------- setatmos.h -------------- */

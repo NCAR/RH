@@ -6,8 +6,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __NEWTON_H__
-#define __NEWTON_H__
+#ifndef RH_NEWTON_H
+#define RH_NEWTON_H
 
 /* --- Constants of the forcing term (Eisenstat & Walker 1996,
 	   choice 2) and of the backtracking line search --  ------------ */
@@ -49,6 +49,6 @@ GmresResult gmresSolve(Gmres *gm, GmresProduct A, void *ctx, const double *b,
 double      newtonForcing(int first, double eta_prev, double rnorm,
 						  double rnorm_prev, double eta_max, double floor_abs);
 
-#endif /* !__NEWTON_H__ */
+#endif /* RH_NEWTON_H */
 
 /* ------- end ---------------------------- newton.h ---------------- */

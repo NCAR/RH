@@ -15,8 +15,8 @@
 	   formal-solver unit tests.
 	   --                                              -------------- */
 
-#ifndef SLAB_EXACT_H
-#define SLAB_EXACT_H
+#ifndef RH_TEST_SLAB_EXACT_H
+#define RH_TEST_SLAB_EXACT_H
 
 #include <math.h>
 
@@ -77,4 +77,4 @@ static inline double I_exact(const double s[NPOLY], double tau, double tau_top,
 	}
 }
 
-#endif /* !SLAB_EXACT_H */
+#endif /* RH_TEST_SLAB_EXACT_H */

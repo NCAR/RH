@@ -6,8 +6,10 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __ATOMWEIGHTS_H__
-#define __ATOMWEIGHTS_H__
+#ifndef RH_ATOMWEIGHTS_H
+#define RH_ATOMWEIGHTS_H
+
+#include "atom.h"
 
 struct AtomWeight {
 	char   ID[ATOM_ID_WIDTH + 1];
@@ -22,6 +24,6 @@ static const struct AtomWeight atomweight[] = {
 
 /* --- Associated function prototypes --               -------------- */
 
-#endif /* !__ATOMWEIGHTS_H__ */
+#endif /* RH_ATOMWEIGHTS_H */
 
 /* ------- end ----------------------------             ------------- */

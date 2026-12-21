@@ -5,8 +5,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __IMUFILESTORE_H__
-#define __IMUFILESTORE_H__
+#ifndef RH_IMUFILESTORE_H
+#define RH_IMUFILESTORE_H
 
 #include <sys/types.h>
 
@@ -25,4 +25,4 @@ RH_NODISCARD rh_status rhImuFileBase(RHState *rh, const char *who, const char *p
    "" outside ray mode. Written into buf. */
 const char *rhImuRowsHint(RHState *rh, char *buf, size_t size);
 
-#endif /* !__IMUFILESTORE_H__ */
+#endif /* RH_IMUFILESTORE_H */

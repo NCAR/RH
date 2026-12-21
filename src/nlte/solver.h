@@ -4,8 +4,8 @@
 
 	   --------------------------                      ----------RH-- */
 
-#ifndef __SOLVER_H__
-#define __SOLVER_H__
+#ifndef RH_SOLVER_H
+#define RH_SOLVER_H
 
 #include "inputs.h" /* enum solver_variables; needs rh.h first */
 #include "anderson.h"
@@ -226,6 +226,6 @@ typedef struct GCheckOptions {
 
 RH_NODISCARD rh_status gcheckRun(RHState *rh, const GCheckOptions *opt);
 
-#endif /* !__SOLVER_H__ */
+#endif /* RH_SOLVER_H */
 
 /* ------- end ---------------------------- solver.h ---------------- */
