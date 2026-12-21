@@ -22,7 +22,10 @@ with run.mode = "ray", [ray] muz = 0.5, the active atoms from old_populations) m
  4. the ray run with the n_e of the main run: the n_e of the state differs from the atmosphere file's solution
     (the test has that n_e move by more than 1e-3, so that the comparison tests something);
  5. a state.h5 of another atmosphere, or without nHtot, is refused with a message that says so;
- 6. a hydrostatic main run (solver.method = "ng"): the same comparison.
+ 6. B-152: the memory-store ray reproduces the main run's own intensity at 125-200 nm (1e-5 with "iteration", where the
+    main run ends with the background of its populations; 1e-7 with chemistry.solve_ne = "once", where it is the
+    background of its setup: a second main run);
+ 7. a hydrostatic main run (solver.method = "ng"): the same comparison.
 
 With --measure the largest relative differences are printed (and the case against the main run's own
 spectrum at a quadrature direction).
@@ -62,11 +65,11 @@ def edits(*pairs):
     return apply
 
 
-def main_edits(extra=()):
-    """H_6 and Ca II active, n_e iterated, one ray of the run."""
+def main_edits(extra=(), solve_ne="iteration"):
+    """H_6 and Ca II active, n_e solved as solve_ne says, one ray of the run."""
     return [edits(('[storage.prd_weights]\nstore = "file"', '[storage.prd_weights]\nstore = "memory"'),
                   ('[storage.imu]\nstore = "file"', '[storage.imu]\nstore = "memory"'),
-                  ("[data]", '[chemistry]\nsolve_ne = "iteration"\n\n[data]'),
+                  ("[data]", f'[chemistry]\nsolve_ne = "{solve_ne}"\n\n[data]'),
                   (HYDROGEN, '{ file = "../../Atoms/H_6.atom", active = true, initial = "zero_radiation" }'),
                   ("[solver]\nn_max_iter = 3\niter_limit = 1.0e-2", "[solver]\nn_max_iter = 40\niter_limit = 1.0e-4"),
                   *extra),
@@ -127,8 +130,8 @@ def against_main(maind, rayd):
     return max(abs(I[s] - R[s]) / abs(I[s]))
 
 
-def case(label, main_extra=(), atmos_change=None):
-    d = tomlcases.setup(work, f"{label}_main", "1d_nofield", "toml", edits=main_edits(main_extra))
+def case(label, main_extra=(), solve_ne="iteration"):
+    d = tomlcases.setup(work, f"{label}_main", "1d_nofield", "toml", edits=main_edits(main_extra, solve_ne))
     r = execute(rh, d, ["run.toml"])
     ck.check(r.ran, f"{label}: the main run with its ray ran", f"(status {r.returncode})\n{r.tail(15)}")
     if not r.ran:
@@ -155,6 +158,16 @@ def case(label, main_extra=(), atmos_change=None):
             ck.check(w < 1e-5, f"{label}: the separate ray (file store) is the main run's intensity at 125-200 nm (largest relative difference {w:.2e})")
             if measure:
                 print(f"measure: {label}: file store: separate ray against the main run at 125-200 nm: {w:.3e}")
+        if store == "memory":
+            # B-152: the ray that computes its own background reproduces the final background of the main run. With
+            # "iteration" that is BackgroundOfState (the populations of the solution in the chemistry: the base, with
+            # LTE hydrogen, differs by 1.9e-4 here, measured 7e-7 now); with "once" it is the one of the setup (4e-9)
+            w = against_main(d, os.path.join(rd, "rayfile"))
+            if not main_extra:
+                limit = 1e-5 if solve_ne == "iteration" else 1e-7
+                ck.check(w < limit, f"{label}: the separate ray (memory store) is the main run's intensity at 125-200 nm (largest relative difference {w:.2e}, limit {limit:.0e})")
+            if measure:
+                print(f"measure: {label}: memory store: separate ray against the main run at 125-200 nm: {w:.3e}")
         if measure:
             print(f"measure: {label}: {store} store: separate ray against in-run ray: {rel:.3e}")
     return d
@@ -194,6 +207,8 @@ def errors(d):
 d = case("iteration")
 if d is not None:
     errors(d)
+# n_e solved once: the main run's background is that of its setup, with LTE hydrogen, and the ray's stays the same (B-152)
+case("once", solve_ne="once")
 # a hydrostatic main run (solver.method = "ng"): n_e, n_Htot and the column mass of the run
 case("hydrostatic", main_extra=(('[solver]\nn_max_iter = 40', '[solver]\nmethod = "ng"\nn_max_iter = 12'),
                                 ("[atmosphere]\n", "[atmosphere]\nhydrostatic = true\n")))

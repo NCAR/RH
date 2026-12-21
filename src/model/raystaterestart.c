@@ -107,7 +107,7 @@ static void patchSpeciesList(SpeciesList *list)
 	   the table holds offsets, the lists and strings are copied), then
 	   the patches. The ray's own direction (options->ray, which the
 	   program's ray mode reads) is the caller's. fromState: the patches
-	   of a ray from the state of main (STARTING_J OLD_J, SOLVE_NE NONE,
+	   of a ray from the state of main (STARTING_J OLD_J, SOLVE_NE NONE (ITERATION stays),
 	   ACTIVE entries OLD_POPULATIONS, the stores in memory, no restart
 	   files); a ray of files (RESTART_FILES) keeps what the configuration
 	   says -- --------------------------------------------------------- */
@@ -140,8 +140,12 @@ rh_status rhRayOptionsFrom(RHState *ray, const RHState *mstate, enum RestartKind
 	{
 		InputData *in = &ray->options->input;
 
-		in->startJ           = OLD_J;
-		in->solve_ne         = NONE; /* n_e is the main run's (rhRestartAtmosphere) */
+		in->startJ = OLD_J;
+		/* n_e is the main run's (rhRestartAtmosphere: ne_given), solved no more. With ITERATION the ray keeps the
+		   setting, which says that the main run's background is the one of its populations (BackgroundOfState,
+		   B-152: runRayBody) and keeps the depth arrays of the passive species for it (freePassiveDepthArrays);
+		   ONCE and NONE have the background of the main run's setup, and are NONE here */
+		if (in->solve_ne != ITERATION) in->solve_ne = NONE;
 		in->old_background   = FALSE;
 		in->background_store = BG_STORE_MEMORY;
 		in->prd_store        = PRD_STORE_MEMORY; /* a file store of the PRD weights has file-level state per line (S7) */
@@ -173,6 +177,7 @@ rh_status rhRestartAtmosphere(RHState *ray, const RHState *from)
 					ray->atmos->ID, from->atmos->ID);
 	memcpy(ray->atmos->ne, from->atmos->ne, Nspace * sizeof(double));
 	memcpy(ray->atmos->nHtot, from->atmos->nHtot, Nspace * sizeof(double));
+	ray->solver->background.ne_given = TRUE; /* as rhReadStateAtmosphere: Background() does not solve it */
 	if (from->model->hydrostatic && gp != NULL && gp->adopt_depth_scale != NULL) RH_TRY(gp->adopt_depth_scale(ray, from));
 	return RH_OK;
 }
