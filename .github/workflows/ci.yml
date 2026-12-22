@@ -120,13 +120,13 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update && sudo apt-get install -y libtirpc-dev libhdf5-dev ninja-build
-          pip install numpy h5py netCDF4 h5netcdf xarray
+          pip install numpy h5py netCDF4 h5netcdf xarray lizard==1.26.2
       - name: Dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
           brew install ninja hdf5
           echo "CMAKE_PREFIX_PATH=$(brew --prefix hdf5)" >> "$GITHUB_ENV"
-          pip install numpy h5py netCDF4 h5netcdf xarray
+          pip install numpy h5py netCDF4 h5netcdf xarray lizard==1.26.2
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_C_COMPILER=${{ matrix.cc }} -DRH_WARNINGS=ON -DRH_WERROR=ON -DRH_ALLOC_FAULTS=ON
       - name: Build
@@ -146,6 +146,8 @@ jobs:
             sysctl -n machdep.cpu.brand_string; sw_vers -productVersion
           fi
       - name: Unit and smoke tests
+        env:
+          RH_REQUIRE_LIZARD: "1"   # the function-length guard (Q-6) must run, not skip
         run: ctest --test-dir build --output-on-failure
 
   regression:
