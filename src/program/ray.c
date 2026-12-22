@@ -301,6 +301,12 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 
 	if (rh->options->input.solve_ne == ITERATION && !equilibria_only) RH_TRY(BackgroundOfState(rh, FALSE));
 
+	/* --- B-155: and the profiles of the main run's final state, which
+		   its final formal solution used: the restored populations
+		   (initSolution) and this n_e --                 ---------- */
+
+	RH_TRY(refreshProfiles(rh));
+
 	RH_TRY(stageTimer(rh, 1, STAGE_POLL, "Total initialize"));
 
 	/* --- Solve radiative transfer equations --         -------------- */

@@ -76,6 +76,8 @@ enum WorkKind { WORK_OPERATOR,
 enum WorkTimer { WORK_BACKGROUND,
 				 WORK_HYDROSTATIC,
 				 WORK_ITERATION,
+				 WORK_PROFILES,   /* refreshProfiles (B-155) */
+				 WORK_PRDWEIGHTS, /* the builds of the PRD weights (B-155) */
 				 WORK_NTIMER };
 
 typedef struct {

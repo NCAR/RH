@@ -197,6 +197,16 @@ static void prdDropStore(RHState *rh, AtomicLine *PRDline)
 	lineState(rh, PRDline)->prd_block = NULL;
 }
 
+/* --- The weights of PRDline are stale: its profile and Qelast were
+	   made again (refreshProfiles, B-155). The store is reset and begun
+	   again by the next PRDScatter or PRDAngleScatter, which builds them
+	   from the new damping and profile; nothing else reads them -- -- */
+
+void PRDWeightsDrop(RHState *rh, AtomicLine *PRDline)
+{
+	prdDropStore(rh, PRDline);
+}
+
 /* --- Angle-averaged and hybrid (PRD_ANGLE_APPROX) PRD. The loop over
 	   locations is threaded: the integral at one location uses only
 	   that location's data and writes only rho_prd[.][k]. The file holds
@@ -376,7 +386,8 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 	Atom        *atom;
 	AtomicLine **XRD = NULL;
 	PRDjob       job;
-	rh_status    result = RH_OK;
+	rh_status    result  = RH_OK;
+	double       t_start = wallClock();
 
 	job.initialize = FALSE; /* until prdEnsureStore says: cleanup reads it */
 
@@ -466,6 +477,7 @@ rh_status PRDScatter(RHState *rh, AtomicLine *PRDline)
 		for (k = 0; k < rh->atmos->Nspace; k++) lineState(rh, PRDline)->rho_prd[la][k] /= denom[k];
 	}
 
+	if (job.initialize) workAdd(rh, WORK_PRDWEIGHTS, wallClock() - t_start); /* a call that builds the weights (B-155) */
 	snprintf(label, sizeof(label), "Scatter Int %5.1f", PRDline->lambda0);
 	RH_TRY_GOTO(result, cleanup, stageTimer(rh, 3, STAGE_POLL, label));
 
@@ -751,7 +763,8 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	double       cDop, Jbar, *Yj = NULL, *Irow;
 	Atom        *atom;
 	PRDAngleJob  job;
-	rh_status    result = RH_OK;
+	rh_status    result  = RH_OK;
+	double       t_start = wallClock();
 
 	/* --- Calculate the angle-dependent scattering integral when
 		   angle-dependent scattering is requested. --   -------------- */
@@ -866,6 +879,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	if (job.initialize)
 		lineState(rh, PRDline)->prd_store->ops->finish(rh, lineState(rh, PRDline)->prd_store);
 
+	if (job.initialize) workAdd(rh, WORK_PRDWEIGHTS, wallClock() - t_start); /* a call that builds the weights (B-155) */
 	snprintf(label, sizeof(label), "Scatter Int %5.1f", PRDline->lambda0);
 	RH_TRY_GOTO(result, cleanup, stageTimer(rh, 3, STAGE_POLL, label));
 

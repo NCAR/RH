@@ -163,6 +163,11 @@ void printWork(RHState *rh)
 			rh->solver->work.calls[WORK_BACKGROUND], rh->solver->work.seconds[WORK_BACKGROUND],
 			rh->solver->work.calls[WORK_HYDROSTATIC], rh->solver->work.seconds[WORK_HYDROSTATIC],
 			rh->solver->work.seconds[WORK_ITERATION], rh->run.Nthreads);
+	if (rh->solver->work.calls[WORK_PROFILES] > 0) {
+		Message(rh, "    Profile refresh %ld calls %.3f s;  PRD weights %ld builds %.3f s\n",
+				rh->solver->work.calls[WORK_PROFILES], rh->solver->work.seconds[WORK_PROFILES],
+				rh->solver->work.calls[WORK_PRDWEIGHTS], rh->solver->work.seconds[WORK_PRDWEIGHTS]);
+	}
 	if (rh->solver->work.bg_lambda[WORK_INITIAL] + rh->solver->work.bg_lambda[WORK_ITERATE] +
 			rh->solver->work.bg_lambda[WORK_FINAL] >
 		0) {

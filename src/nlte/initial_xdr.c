@@ -786,6 +786,12 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 
 		RH_TRY_GOTO(status, failed, COcollisions(rh, molecule)); /* only CO can be active (readMolecule, B-69) */
 	}
+
+	/* --- B-155: the profiles of the lines from the starting populations
+		   (getProfiles made them at the setup, from those of the
+		   atmosphere file), before initScatter reads them -- -------- */
+
+	RH_TRY_GOTO(status, failed, refreshProfiles(rh));
 	return RH_OK;
 
 failed:

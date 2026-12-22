@@ -25,7 +25,15 @@ with run.mode = "ray", [ray] muz = 0.5, the active atoms from old_populations) m
  6. B-152: the memory-store ray reproduces the main run's own intensity at 125-200 nm (1e-5 with "iteration", where the
     main run ends with the background of its populations; 1e-7 with chemistry.solve_ne = "once", where it is the
     background of its setup: a second main run);
- 7. a hydrostatic main run (solver.method = "ng"): the same comparison.
+ 7. a hydrostatic main run (solver.method = "ng"): the same comparison;
+ 8. B-155: the profiles of the lines follow the solution. With "iteration" the memory-store ray equals the main run's
+    own intensity in the Lyman alpha wings (118-125 nm), at H gamma (430-440 nm) and at Ca II H and K (390-400 nm):
+    the main run used the profiles of its setup, made with the n_e of the atmosphere file (the base: 8.9e-2, 1.7e-3 and
+    1.1e-4), and the redistribution weights of the PRD lines were built from them;
+ 9. B-155: with "once" and H_6 active the van der Waals broadening of the Ca II lines is that of the populations of
+    the solution, not of the atmosphere file's hydrogen. The main run and its ray agree in the base too (both used the
+    file's), so the test changes the hydrogen ground level population of the state the ray starts from by a factor 0.7:
+    the Ca II H and K wings of the ray must follow (they change by 0.14; the base ignores it: 0).
 
 With --measure the largest relative differences are printed (and the case against the main run's own
 spectrum at a quadrature direction).
@@ -50,6 +58,10 @@ work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 rh = prog(a.rh, "1d")
 
+# B-155: the limits are set from the measurements (largest relative differences, 1 thread, hazel): Lyman alpha wings
+# 3.6e-6 (the base 8.9e-2), Ca II H and K 2.1e-7 (1.1e-4), H gamma 5.4e-12 (1.7e-3); the ray from the state with
+# 0.7 of the hydrogen ground level changes the Ca II H and K wings by 0.14 (the base: 0)
+LYA_LIMIT, CAHK_LIMIT, HGAMMA_LIMIT, VDW_MIN = 1e-4, 5e-6, 1e-8, 1e-2
 MU = "0.5"
 GROUP = "spectrum_0.50"
 HYDROGEN = '{ file = "../../Atoms/H_6.atom" }'
@@ -85,7 +97,7 @@ def old_pops(text):
     return text
 
 
-def ray_run(tag, main, store="file", extra=(), state="state.h5"):
+def ray_run(tag, main, store="file", extra=(), state="state.h5", prepare=None):
     """The separate ray run of mu = MU from the state of main: (directory of the files, result)."""
     rd = copy_dir(work, tag, main)
     text = open(os.path.join(rd, "run.toml")).read()
@@ -101,6 +113,8 @@ def ray_run(tag, main, store="file", extra=(), state="state.h5"):
     text = edits(*e, *extra)(old_pops(text))
     with open(os.path.join(rd, "run.toml"), "w") as f:
         f.write(text)
+    if prepare is not None:
+        prepare(rd)
     return rd, execute(rh, rd, ["run.toml"])
 
 
@@ -128,6 +142,23 @@ def against_main(maind, rayd):
         R = f[GROUP]["I"][()].reshape(-1)
     s = (lam >= 125) & (lam < 200)
     return max(abs(I[s] - R[s]) / abs(I[s]))
+
+
+def band_against_main(maind, rayd, lo, hi):
+    """As against_main, between lo and hi nm (B-155)."""
+    import h5py
+    with h5py.File(os.path.join(maind, "result.h5")) as f:
+        k = [i for i, m in enumerate(f["rays/mu_z"][()]) if abs(m - float(MU)) < 1e-12][0]
+        lam, I = f["lambda"][()], f["spectrum/I"][()][:, k]
+    with h5py.File(os.path.join(rayd, "rays.h5")) as f:
+        R = f[GROUP]["I"][()].reshape(-1)
+    s = (lam >= lo) & (lam < hi)
+    return max(abs(I[s] - R[s]) / abs(I[s]))
+
+
+# B-155: the bands where the profiles of the lines mattered: Lyman alpha wings, Ca II H and K, H gamma (largest
+# relative differences of the ray and the main run: base 8.9e-2, 1.1e-4, 1.7e-3)
+BANDS = (("Lyman alpha wings", 118, 125, LYA_LIMIT), ("Ca II H and K", 390, 400, CAHK_LIMIT), ("H gamma", 430, 440, HGAMMA_LIMIT))
 
 
 def case(label, main_extra=(), solve_ne="iteration"):
@@ -168,9 +199,43 @@ def case(label, main_extra=(), solve_ne="iteration"):
                 ck.check(w < limit, f"{label}: the separate ray (memory store) is the main run's intensity at 125-200 nm (largest relative difference {w:.2e}, limit {limit:.0e})")
             if measure:
                 print(f"measure: {label}: memory store: separate ray against the main run at 125-200 nm: {w:.3e}")
+            if not main_extra and solve_ne == "iteration":
+                for name, lo, hi, limit in BANDS:
+                    w = band_against_main(d, os.path.join(rd, "rayfile"), lo, hi)
+                    ck.check(w < limit, f"{label}: the separate ray (memory store) is the main run's intensity in {name}, {lo}-{hi} nm (largest relative difference {w:.2e}, limit {limit:.0e})")
+                    if measure:
+                        print(f"measure: {label}: memory store: separate ray against the main run, {name}: {w:.3e}")
         if measure:
             print(f"measure: {label}: {store} store: separate ray against in-run ray: {rel:.3e}")
     return d
+
+
+def vdw_follows_h(d):
+    """B-155 (9): a ray from the state of the main run ("once", H_6 and Ca II active) with the ground level population of
+    hydrogen in state.h5 scaled by 0.7 has the van der Waals broadening of the Ca II lines of that population."""
+    import h5py
+
+    def scale_ground(rd):
+        with h5py.File(os.path.join(rd, "state.h5"), "r+") as f:
+            n = f["atoms/H/n"]
+            x = n[()]
+            x[0] *= 0.7
+            n[...] = x
+
+    rd0, r0 = ray_run("vdw_ray0", d, "memory")
+    rd1, r1 = ray_run("vdw_ray1", d, "memory", prepare=scale_ground)
+    ck.check(r0.ran and r1.ran, "the two rays of the van der Waals test ran", f"{r0.tail(8)}\n{r1.tail(8)}")
+    if not (r0.ran and r1.ran):
+        return
+    I0 = intensity(os.path.join(rd0, "rayfile"))
+    I1 = intensity(os.path.join(rd1, "rayfile"))
+    with h5py.File(os.path.join(d, "result.h5")) as f:
+        lam = f["lambda"][()]
+    s = (lam >= 390) & (lam < 400)
+    w = max(abs(I1[s] - I0[s]) / abs(I0[s]))
+    if measure:
+        print(f"measure: van der Waals: Ca II H and K, 0.7 of the hydrogen ground level: ray against ray {w:.3e}")
+    ck.check(w > VDW_MIN, f"the Ca II H and K wings of the ray follow the hydrogen ground level population of its state (changes by {w:.2e}, at least {VDW_MIN:.0e})")
 
 
 def errors(d):
@@ -208,7 +273,9 @@ d = case("iteration")
 if d is not None:
     errors(d)
 # n_e solved once: the main run's background is that of its setup, with LTE hydrogen, and the ray's stays the same (B-152)
-case("once", solve_ne="once")
+d = case("once", solve_ne="once")
+if d is not None:
+    vdw_follows_h(d)
 # a hydrostatic main run (solver.method = "ng"): n_e, n_Htot and the column mass of the run
 case("hydrostatic", main_extra=(('[solver]\nn_max_iter = 40', '[solver]\nmethod = "ng"\nn_max_iter = 12'),
                                 ("[atmosphere]\n", "[atmosphere]\nhydrostatic = true\n")))
