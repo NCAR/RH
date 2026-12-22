@@ -86,7 +86,7 @@ MILESTONE_DESC = {
 }
 MILESTONE = {
     '3.1: ray mode and library': (
-        'B-102 B-112 B-151 B-152 B-154 B-156 Q-145 Q-140 Q-141 Q-142 Q-143 Q-144 Q-146 Q-147 Q-148 Q-149 Q-153 Q-154 Q-155 B-113 B-120 B-121 B-122 N-78 Q-151 Q-152 Q-133 Q-134 Q-6 Q-9'
+        'B-102 B-112 B-151 B-152 B-154 B-156 Q-145 Q-140 Q-141 Q-142 Q-143 Q-144 Q-146 Q-147 Q-148 Q-149 Q-153 Q-154 Q-155 Q-156 Q-157 B-113 B-120 B-121 B-122 N-78 Q-151 Q-152 Q-133 Q-134 Q-6 Q-9'
     ).split(),
     'Docs and licence': (
         'Q-135 Q-136 Q-137 Q-138 Q-139 Q-150 Q-19 Q-30'
@@ -132,7 +132,7 @@ MILESTONE_OF = {i: m for m, ids in MILESTONE.items() for i in ids}
 # this fork's; B-126: the error record and its assert; Q-83: the model's
 # immutability is a rule of the library design; Q-85 to Q-94: the phase 6 steps;
 # B-141: the CMake build is this fork's; B-142: a test of the column mode)
-NOT_UPSTREAM = {"N-87", "Q-153", "Q-154", "Q-155", "B-154", "B-156", "M-3", "M-9", "P-5", "Q-2", "Q-12", "B-39", "N-33", "Q-21", "Q-22",
+NOT_UPSTREAM = {"N-87", "Q-153", "Q-154", "Q-155", "Q-156", "Q-157", "B-154", "B-156", "M-3", "M-9", "P-5", "Q-2", "Q-12", "B-39", "N-33", "Q-21", "Q-22",
                 "N-36", "B-46", "B-47", "Q-23", "Q-28", "P-19", "N-42", "Q-31", "Q-32",
                 "Q-33", "N-49", "Q-34", "B-68",
                 "N-56", "Q-35", "N-63", "N-65", "N-66", "Q-36", "Q-37",
