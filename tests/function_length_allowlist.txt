@@ -45,7 +45,7 @@ src/nlte/checkpoint.c rhSolverRestore 141 56 pending # not yet split (Q-6 step 3
 src/nlte/initial_xdr.c initSolutionMode 304 88 pending # not yet split (Q-6 step 5); 304, not today's 303: B-155 (#1179) adds a line
 src/nlte/solver.c iterateAnderson 228 62 driver # Anderson-accelerated outer iteration: the loop (history, guards, resume state) is the algorithm and shares its state
 src/nlte/solver.c iterateNewton 281 65 driver # Newton-Krylov outer iteration: the loop (trial steps, line search, guards, resume state) is the algorithm and shares its state
-src/physics/background.c backgroundRange 279 88 pending # not yet split (Q-6 step 7, with a timing check)
+src/physics/background.c backgroundRange 286 91 pending # not yet split (Q-6 step 7, with a timing check); 286/91 since P-15 (#1190)
 src/physics/chemequil.c chemicalEquilibrium 200 61 pending # not yet split (Q-6 step 5)
 src/physics/collision.c CollisionRate 246 44 pending # not yet split (Q-6 step 3)
 src/physics/kurucz.c readKuruczLines 166 42 pending # not yet split (Q-6 step 4)
