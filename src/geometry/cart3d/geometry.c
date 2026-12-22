@@ -578,6 +578,21 @@ int sascend(const void *vis1, const void *vis2)
 
 /* ------- begin -------------------------- Interpolate_3D.c -------- */
 
+/* --- P-3: periodic wrap of a stencil index into [0, N). The index is
+	   nearly always inside the range or a period or two outside it, so
+	   add or subtract N in a loop instead of dividing (MODULO costs one
+	   or two integer divisions per index, eight per call). A single
+	   conditional add or subtract is not enough: the stencil offsets are
+	   not bounded by N (ray intersections can lie several periods away
+	   on a small grid, 4x4 for example), the loop stays exact for any
+	   offset. Same result as MODULO -- -- --------------------------- */
+static inline int wrapIndex(int n, int N)
+{
+	while (n < 0) n += N;
+	while (n >= N) n -= N;
+	return n;
+}
+
 static double interpolate3D(RHState *rh, double *f, Geometry *geometry, Stencil *st,
 							int l, int m, bool_t monotonic)
 {
@@ -596,8 +611,8 @@ static double interpolate3D(RHState *rh, double *f, Geometry *geometry, Stencil 
 		switch (rh->options->input.interpolate_3D) {
 		case LINEAR_3D:
 			for (i = 0; i < 2; i++) {
-				xbase[i] = MODULO(l + st->xbase[i], grid->Nx);
-				ybase[i] = MODULO(m + st->ybase[i], grid->Ny);
+				xbase[i] = wrapIndex(l + st->xbase[i], grid->Nx);
+				ybase[i] = wrapIndex(m + st->ybase[i], grid->Ny);
 			}
 			for (j = 0; j < 2; j++) {
 				offset2 = offset1 + ybase[j] * grid->Nx;
@@ -609,8 +624,8 @@ static double interpolate3D(RHState *rh, double *f, Geometry *geometry, Stencil 
 
 		case BICUBIC_3D:
 			for (i = 0; i < NCC; i++) {
-				xbase[i] = MODULO(l + st->xbase[i], grid->Nx);
-				ybase[i] = MODULO(m + st->ybase[i], grid->Ny);
+				xbase[i] = wrapIndex(l + st->xbase[i], grid->Nx);
+				ybase[i] = wrapIndex(m + st->ybase[i], grid->Ny);
 			}
 			value = cubicconvol(f + offset1, grid->Nx, xbase, ybase,
 								st->xkernel, st->ykernel, monotonic);
@@ -619,8 +634,8 @@ static double interpolate3D(RHState *rh, double *f, Geometry *geometry, Stencil 
 
 	case XZ:
 		for (i = 0; i < 2; i++)
-			xbase[i] = MODULO(l + st->xbase[i], grid->Nx);
-		offset1 = MODULO(m + st->ybase[0], grid->Ny) * grid->Nx;
+			xbase[i] = wrapIndex(l + st->xbase[i], grid->Nx);
+		offset1 = wrapIndex(m + st->ybase[0], grid->Ny) * grid->Nx;
 
 		for (j = 0; j < 2; j++) {
 			offset2 = offset1 + st->zbase[j] * grid->Nplane;
@@ -630,9 +645,9 @@ static double interpolate3D(RHState *rh, double *f, Geometry *geometry, Stencil 
 		break;
 
 	case YZ:
-		offset1 = MODULO(l + st->xbase[0], grid->Nx);
+		offset1 = wrapIndex(l + st->xbase[0], grid->Nx);
 		for (i = 0; i < 2; i++)
-			ybase[i] = MODULO(m + st->ybase[i], grid->Ny);
+			ybase[i] = wrapIndex(m + st->ybase[i], grid->Ny);
 
 		for (j = 0; j < 2; j++) {
 			offset2 = st->zbase[j] * grid->Nplane + offset1;
