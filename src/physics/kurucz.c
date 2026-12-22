@@ -594,6 +594,140 @@ void rlk_cleanup(RHState *rh)
 }
 /* ------- end ---------------------------- rlk_cleanup.c ---------- */
 
+/* ------- begin -------------------------- RLKProfile.c ------------ */
+
+/* --- The profile quantities of one line at one depth that do not depend
+	   on the ray (P-15): the damping parameter, the Zeeman sums of the
+	   Voigt and Faraday-Voigt functions, and the normalization sv. For a
+	   line that is not polarizable, or has no radiation damping (a
+	   Gaussian), only the profile phi (including sv) is set and pol is
+	   FALSE. Otherwise (pol) the profile of the ray is
+		   phi   = (pd * sin2_gamma + 0.5 * ps) * sv
+		   phi_Q = sign * pd * sin2_gamma * cos_2chi * sv
+		   phi_U =        pd * sin2_gamma * sin_2chi * sv
+		   phi_V = sign * 0.5 * pa * cos_gamma * sv
+	   and psi_Q, psi_U, psi_V likewise with qd and qa (magneto-optical
+	   only). vdop is the velocity projection (towards the observer
+	   positive) of a moving atmosphere, ignored if it is static. -- -- */
+
+typedef struct {
+	bool_t pol;
+	double phi, sv, ps, pd, pa, qd, qa;
+} RLKPoint;
+
+static void rlk_point(RHState *rh, const RLK_Line *rlk, int k, double lambda, double vdop,
+					  RLKPoint *pt)
+{
+	register int nz;
+
+	double v, phi_sm, phi_sp, phi_pi, psi_sm, psi_sp, psi_pi, adamp,
+		vB, H, F, sv, phi, vbroad, GvdW, *np, psi_sigma;
+
+	vbroad = rh->solver->background.rlk_tab.vbroad[rlk->pt_index - 1][k];
+
+	v = (lambda / rlk->lambda0 - 1.0) * CLIGHT / vbroad;
+	if (rh->atmos->moving) v += vdop / vbroad;
+	sv      = 1.0 / (SQRTPI * vbroad);
+	pt->sv  = sv;
+	pt->pol = FALSE;
+
+	if (rlk->Grad) {
+		switch (rlk->vdwaals) {
+		case UNSOLD:
+			GvdW = rlk->cross * rh->solver->background.rlk_tab.T03[k];
+			break;
+
+		case BARKLEM:
+			GvdW = rlk->cross * pow(rh->atmos->T[k], (1.0 - rlk->alpha) / 2.0);
+			break;
+
+		default:
+			GvdW = rlk->GvdWaals;
+			break;
+		}
+		np    = atomState(rh, rh->model->H)->n[rh->model->H->Nlevel - 1];
+		adamp = (rlk->Grad + rlk->GStark * rh->atmos->ne[k] +
+				 GvdW * (rh->atmos->nHtot[k] - np[k])) *
+				(rlk->lambda0 * NM_TO_M) / (4.0 * PI * vbroad);
+	} else {
+		phi     = (fabs(v) <= MAX_GAUSS_DOPPLER) ? exp(-v * v) : 0.0;
+		pt->phi = phi * sv;
+		return;
+	}
+
+	if (rlk->polarizable) {
+		vB = (LARMOR * rlk->lambda0) * rh->atmos->B[k] / vbroad;
+
+		phi_sm = phi_pi = phi_sp = 0.0;
+		psi_sm = psi_pi = psi_sp = 0.0;
+
+		for (nz = 0; nz < rlk->zm->Ncomponent; nz++) {
+			H = Voigt(adamp, v - rlk->zm->shift[nz] * vB, &F);
+
+			switch (rlk->zm->q[nz]) {
+			case -1:
+				phi_sm += rlk->zm->strength[nz] * H;
+				psi_sm += rlk->zm->strength[nz] * F;
+				break;
+			case 0:
+				phi_pi += rlk->zm->strength[nz] * H;
+				psi_pi += rlk->zm->strength[nz] * F;
+				break;
+			case 1:
+				phi_sp += rlk->zm->strength[nz] * H;
+				psi_sp += rlk->zm->strength[nz] * F;
+			}
+		}
+		pt->pol = TRUE;
+		pt->ps  = phi_sp + phi_sm;
+		pt->pd  = 0.5 * phi_pi - 0.25 * pt->ps;
+		pt->pa  = phi_sp - phi_sm;
+
+		if (rh->options->input.magneto_optical) {
+			psi_sigma = psi_sp + psi_sm;
+			pt->qd    = 0.5 * psi_pi - 0.25 * psi_sigma;
+			pt->qa    = psi_sp - psi_sm;
+		}
+	} else
+		pt->phi = Voigt(adamp, v, NULL) * sv;
+}
+
+double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
+				  double  lambda,
+				  double *phi_Q, double *phi_U, double *phi_V,
+				  double *psi_Q, double *psi_U, double *psi_V)
+{
+	double   vdop = 0.0, sign, sin2_gamma, phi;
+	RLKPoint pt;
+
+	/* --- Returns the normalized profile for a Kurucz line
+		   and calculates the Stokes profile components if necessary -- */
+
+	if (rh->atmos->moving) {
+		vdop = rh->ops->vproject(rh, k, mu);
+		if (!to_obs) vdop = -vdop;
+	}
+	rlk_point(rh, rlk, k, lambda, vdop, &pt);
+	if (!pt.pol) return pt.phi;
+
+	sin2_gamma = 1.0 - SQ(rh->solver->cos_gamma[mu][k]);
+	sign       = (to_obs) ? 1.0 : -1.0;
+
+	phi = (pt.pd * sin2_gamma + 0.5 * pt.ps) * pt.sv;
+
+	*phi_Q = sign * pt.pd * sin2_gamma * rh->solver->cos_2chi[mu][k] * pt.sv;
+	*phi_U = pt.pd * sin2_gamma * rh->solver->sin_2chi[mu][k] * pt.sv;
+	*phi_V = sign * 0.5 * pt.pa * rh->solver->cos_gamma[mu][k] * pt.sv;
+
+	if (rh->options->input.magneto_optical) {
+		*psi_Q = sign * pt.qd * sin2_gamma * rh->solver->cos_2chi[mu][k] * pt.sv;
+		*psi_U = pt.qd * sin2_gamma * rh->solver->sin_2chi[mu][k] * pt.sv;
+		*psi_V = sign * 0.5 * pt.qa * rh->solver->cos_gamma[mu][k] * pt.sv;
+	}
+	return phi;
+}
+/* ------- end ---------------------------- RLKProfile.c ------------ */
+
 /* ------- begin -------------------------- rlk_opacity.c ----------- */
 
 /* --- The window tests of rlk_opacity and rlk_flags (Q-98 stage A).
@@ -692,7 +826,7 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 		*eta_Q = NULL, *eta_U = NULL, *eta_V = NULL, eta_l,
 		*chi_Q = NULL, *chi_U = NULL, *chi_V = NULL, chi_l,
 		*chip_Q = NULL, *chip_U = NULL, *chip_V = NULL,
-		phi, phi_Q, phi_U, phi_V, psi_Q, psi_U, psi_V,
+		phi, phi_Q = 0.0, phi_U = 0.0, phi_V = 0.0, psi_Q = 0.0, psi_U = 0.0, psi_V = 0.0,
 		epsilon, C, C2_atom, C2_ion, C3 = 0.0, dE = 0.0, x = 0.0;
 	Element  *element;
 	RLK_Line *rlk;
@@ -846,106 +980,228 @@ flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 
 	return backgrflags;
 }
-/* ------- end ---------------------------- rlk_opacity.c ----------- */
 
-/* ------- begin -------------------------- RLKProfile.c ------------ */
+/* --- P-15: the Kurucz-line opacity of a static atmosphere with Stokes
+	   parameters, in two steps. The profile, the populations and the
+	   scattering weight of a line at a depth depend on the wavelength
+	   and not on the ray: rlk_sums adds them, once per wavelength, into
+	   the depth arrays of RLKSums (the sums of the profile terms of
+	   section 2 of the P-15 plan, with the line's weights), and rlk_ray
+	   makes chi, eta, scatt and chip of one ray and direction from them
+	   with the geometry factors, with no Voigt function. Lines with
+	   polarizable && Grad go to the arrays D, S, A (and P, magneto-
+	   optical), all others (unpolarized lines, Gaussian lines) to U.
+	   rlk_sums allocates nothing: s is the worker's. -- ------------- */
 
-double RLKProfile(RHState *rh, RLK_Line *rlk, int k, int mu, bool_t to_obs,
-				  double  lambda,
-				  double *phi_Q, double *phi_U, double *phi_V,
-				  double *psi_Q, double *psi_U, double *psi_V)
+void rlk_sums_bind(RLKSums *s, double *block, int Nspace)
 {
-	register int nz;
+	double **p[RLK_SUMS_N] = {&s->cU, &s->eU, &s->cD, &s->eD, &s->cS, &s->eS, &s->cA,
+							  &s->eA, &s->pD, &s->pA, &s->sU, &s->sD, &s->sS};
+	int      i;
 
-	double v, phi_sm, phi_sp, phi_pi, psi_sm, psi_sp, psi_pi, adamp,
-		vB, H, F, sv, phi_sigma, phi_delta, sign, sin2_gamma, phi,
-		psi_sigma, psi_delta, vbroad, GvdW, *np;
+	s->block = block;
+	for (i = 0; i < RLK_SUMS_N; i++) *p[i] = block + (size_t) i * Nspace;
+}
 
-	/* --- Returns the normalized profile for a Kurucz line
-		   and calculates the Stokes profile components if necessary -- */
+flags rlk_sums(RHState *rh, double lambda, RLKSums *s)
+{
+	register int k, n;
 
-	vbroad = rh->solver->background.rlk_tab.vbroad[rlk->pt_index - 1][k];
+	bool_t  contributes, mo = rh->options->input.magneto_optical;
+	bool_t  rlkscatter = rh->options->input.rlkscatter;
+	int     Nblue = 0, Nred = 0, Nspace = rh->atmos->Nspace;
+	double *pf, dlamb_char, hc_la, ni_gi, nj_gj, kT,
+		Bijhc_4PI, twohnu3_c2, hc, fourPI, hc_4PI, chi_l, eta_l, wsc, w, we,
+		epsilon, C = 0.0, C2_atom = 0.0, C2_ion = 0.0, C3 = 0.0, dE = 0.0, x = 0.0;
+	Element  *element;
+	RLK_Line *rlk;
+	RLKPoint  pt;
+	flags     backgrflags;
 
-	v = (lambda / rlk->lambda0 - 1.0) * CLIGHT / vbroad;
-	if (rh->atmos->moving) {
-		if (to_obs)
-			v += rh->ops->vproject(rh, k, mu) / vbroad;
-		else
-			v -= rh->ops->vproject(rh, k, mu) / vbroad;
+	backgrflags.hasline     = FALSE;
+	backgrflags.ispolarized = FALSE;
+	s->lambda               = lambda;
+	s->hasline              = FALSE;
+	s->Npol = s->Nunpol = s->Nscat = 0;
+
+	if (!rlk_window(rh, lambda, &dlamb_char, &Nblue, &Nred)) return backgrflags;
+
+	hc     = HPLANCK * CLIGHT;
+	fourPI = 4.0 * PI;
+	hc_4PI = hc / fourPI;
+
+	if (rlkscatter) {
+		C = 2 * PI * (Q_ELECTRON / EPSILON_0) *
+			(Q_ELECTRON / M_ELECTRON) / CLIGHT;
+		C2_atom = 2.15E-6;
+		C2_ion  = 3.96E-6;
 	}
-	sv = 1.0 / (SQRTPI * vbroad);
+	for (k = 0; k < RLK_SUMS_N * Nspace; k++) s->block[k] = 0.0;
 
-	if (rlk->Grad) {
-		switch (rlk->vdwaals) {
-		case UNSOLD:
-			GvdW = rlk->cross * rh->solver->background.rlk_tab.T03[k];
-			break;
+	for (n = Nblue; n <= Nred; n++) {
+		rlk = &rh->model->rlk_lines[n];
+		if (fabs(rlk->lambda0 - lambda) > dlamb_char) continue;
+		element     = &rh->model->elements[rlk->pt_index - 1];
+		contributes = rlk_contributes(rh, rlk, lambda);
+		if (!contributes) continue;
 
-		case BARKLEM:
-			GvdW = rlk->cross * pow(rh->atmos->T[k], (1.0 - rlk->alpha) / 2.0);
-			break;
+		hc_la     = (HPLANCK * CLIGHT) / (rlk->lambda0 * NM_TO_M);
+		Bijhc_4PI = hc_4PI * rlk->Bij * rlk->isotope_frac *
+					rlk->hyperfine_frac * rlk->level_i.g;
+		twohnu3_c2 = rlk->Aji / rlk->Bji;
 
-		default:
-			GvdW = rlk->GvdWaals;
-			break;
+		if (rlkscatter) {
+			if (rlk->stage == 0) {
+				x  = 0.68;
+				C3 = C / (C2_atom * SQ(rlk->lambda0 * NM_TO_M));
+			} else {
+				x  = 0.0;
+				C3 = C / (C2_ion * SQ(rlk->lambda0 * NM_TO_M));
+			}
+			dE = rlk->level_j.E - rlk->level_i.E;
+			s->Nscat++;
 		}
-		np    = atomState(rh, rh->model->H)->n[rh->model->H->Nlevel - 1];
-		adamp = (rlk->Grad + rlk->GStark * rh->atmos->ne[k] +
-				 GvdW * (rh->atmos->nHtot[k] - np[k])) *
-				(rlk->lambda0 * NM_TO_M) / (4.0 * PI * vbroad);
-	} else {
-		phi = (fabs(v) <= MAX_GAUSS_DOPPLER) ? exp(-v * v) : 0.0;
-		return phi * sv;
-	}
+		backgrflags.hasline = TRUE;
+		if (rlk->polarizable) backgrflags.ispolarized = TRUE;
 
-	if (rlk->polarizable) {
-		sin2_gamma = 1.0 - SQ(rh->solver->cos_gamma[mu][k]);
-		vB         = (LARMOR * rlk->lambda0) * rh->atmos->B[k] / vbroad;
-		sign       = (to_obs) ? 1.0 : -1.0;
+		pf = rh->solver->background.rlk_tab.lnU[rlk->pt_index - 1][rlk->stage];
+		if (rlk->polarizable && rlk->Grad)
+			s->Npol++;
+		else
+			s->Nunpol++;
 
-		phi_sm = phi_pi = phi_sp = 0.0;
-		psi_sm = psi_pi = psi_sp = 0.0;
+		for (k = 0; k < Nspace; k++) {
+			rlk_point(rh, rlk, k, lambda, 0.0, &pt);
 
-		for (nz = 0; nz < rlk->zm->Ncomponent; nz++) {
-			H = Voigt(adamp, v - rlk->zm->shift[nz] * vB, &F);
+			/* --- (as in rlk_opacity, a line with a profile that is
+				   exactly zero adds nothing) --              -------------- */
 
-			switch (rlk->zm->q[nz]) {
-			case -1:
-				phi_sm += rlk->zm->strength[nz] * H;
-				psi_sm += rlk->zm->strength[nz] * F;
-				break;
-			case 0:
-				phi_pi += rlk->zm->strength[nz] * H;
-				psi_pi += rlk->zm->strength[nz] * F;
-				break;
-			case 1:
-				phi_sp += rlk->zm->strength[nz] * H;
-				psi_sp += rlk->zm->strength[nz] * F;
+			if (!pt.pol && pt.phi == 0.0) continue;
+
+			kT    = 1.0 / (KBOLTZMANN * rh->atmos->T[k]);
+			ni_gi = elementState(rh, element)->n[rlk->stage][k] *
+					exp(-rlk->level_i.E * kT - pf[k]);
+			nj_gj = ni_gi * exp(-hc_la * kT);
+
+			chi_l = Bijhc_4PI * (ni_gi - nj_gj);
+			eta_l = Bijhc_4PI * twohnu3_c2 * nj_gj;
+
+			/* --- the weight of the scattering part is taken before
+				   the epsilon reduction --                   -------------- */
+
+			wsc = 0.0;
+			if (rlkscatter) {
+				epsilon = 1.0 / (1.0 + C3 * pow(rh->atmos->T[k], 1.5) /
+										   (rh->atmos->ne[k] *
+											pow(KBOLTZMANN * rh->atmos->T[k] / dE, 1 + x)));
+				wsc     = (1.0 - epsilon) * chi_l;
+				chi_l *= epsilon;
+				eta_l *= epsilon;
+			}
+			if (!pt.pol) {
+				if (rlkscatter) s->sU[k] += wsc * pt.phi;
+				s->cU[k] += chi_l * pt.phi;
+				s->eU[k] += eta_l * pt.phi;
+			} else {
+				w  = chi_l * pt.sv;
+				we = eta_l * pt.sv;
+				if (rlkscatter) {
+					wsc *= pt.sv;
+					s->sD[k] += wsc * pt.pd;
+					s->sS[k] += wsc * pt.ps;
+				}
+				s->cD[k] += w * pt.pd;
+				s->cS[k] += w * pt.ps;
+				s->cA[k] += w * pt.pa;
+				s->eD[k] += we * pt.pd;
+				s->eS[k] += we * pt.ps;
+				s->eA[k] += we * pt.pa;
+				if (mo) {
+					s->pD[k] += w * pt.qd;
+					s->pA[k] += w * pt.qa;
+				}
 			}
 		}
-		phi_sigma = phi_sp + phi_sm;
-		phi_delta = 0.5 * phi_pi - 0.25 * phi_sigma;
-
-		phi = (phi_delta * sin2_gamma + 0.5 * phi_sigma) * sv;
-
-		*phi_Q = sign * phi_delta * sin2_gamma * rh->solver->cos_2chi[mu][k] * sv;
-		*phi_U = phi_delta * sin2_gamma * rh->solver->sin_2chi[mu][k] * sv;
-		*phi_V = sign * 0.5 * (phi_sp - phi_sm) * rh->solver->cos_gamma[mu][k] * sv;
-
-		if (rh->options->input.magneto_optical) {
-			psi_sigma = psi_sp + psi_sm;
-			psi_delta = 0.5 * psi_pi - 0.25 * psi_sigma;
-
-			*psi_Q = sign * psi_delta * sin2_gamma * rh->solver->cos_2chi[mu][k] * sv;
-			*psi_U = psi_delta * sin2_gamma * rh->solver->sin_2chi[mu][k] * sv;
-			*psi_V = sign * 0.5 * (psi_sp - psi_sm) * rh->solver->cos_gamma[mu][k] * sv;
-		}
-	} else
-		phi = Voigt(adamp, v, NULL) * sv;
-
-	return phi;
+	}
+	s->hasline     = backgrflags.hasline;
+	s->ispolarized = backgrflags.ispolarized;
+	return backgrflags;
 }
-/* ------- end ---------------------------- RLKProfile.c ------------ */
+
+/* --- The outputs of rlk_opacity for one ray and direction, from the
+	   sums of rlk_sums at the same wavelength: chi and eta (4 Nspace
+	   with Stokes), scatt (rlkscatter) and chip (magneto-optical, 3
+	   Nspace). Does nothing if no line contributed. -- -------------- */
+
+void rlk_ray(RHState *rh, const RLKSums *s, int mu, bool_t to_obs,
+			 double *chi, double *eta, double *scatt, double *chip)
+{
+	register int k;
+
+	int     Nspace = rh->atmos->Nspace;
+	bool_t  Stokes = rh->atmos->Stokes, mo = rh->options->input.magneto_optical;
+	double  sign  = (to_obs) ? 1.0 : -1.0, s2g, cg, c2x, s2x, sg;
+	double *chi_Q = NULL, *chi_U = NULL, *chi_V = NULL,
+		   *eta_Q = NULL, *eta_U = NULL, *eta_V = NULL,
+		   *chip_Q = NULL, *chip_U = NULL, *chip_V = NULL;
+
+	if (!s->hasline) return;
+
+	if (Stokes) {
+		chi_Q = chi + Nspace;
+		chi_U = chi + 2 * Nspace;
+		chi_V = chi + 3 * Nspace;
+		eta_Q = eta + Nspace;
+		eta_U = eta + 2 * Nspace;
+		eta_V = eta + 3 * Nspace;
+		if (mo) {
+			chip_Q = chip;
+			chip_U = chip + Nspace;
+			chip_V = chip + 2 * Nspace;
+			for (k = 0; k < 3 * Nspace; k++) chip[k] = 0.0;
+		}
+		for (k = Nspace; k < 4 * Nspace; k++) {
+			chi[k] = 0.0;
+			eta[k] = 0.0;
+		}
+	}
+	if (s->Npol == 0) {
+		for (k = 0; k < Nspace; k++) {
+			chi[k] = s->cU[k];
+			eta[k] = s->eU[k];
+		}
+		if (rh->options->input.rlkscatter)
+			for (k = 0; k < Nspace; k++) scatt[k] = s->sU[k];
+		return;
+	}
+	for (k = 0; k < Nspace; k++) {
+		cg  = rh->solver->cos_gamma[mu][k];
+		s2g = 1.0 - SQ(cg);
+		c2x = rh->solver->cos_2chi[mu][k];
+		s2x = rh->solver->sin_2chi[mu][k];
+
+		chi[k] = s->cU[k] + (s2g * s->cD[k] + 0.5 * s->cS[k]);
+		eta[k] = s->eU[k] + (s2g * s->eD[k] + 0.5 * s->eS[k]);
+		if (rh->options->input.rlkscatter)
+			scatt[k] = s->sU[k] + (s2g * s->sD[k] + 0.5 * s->sS[k]);
+
+		if (Stokes) {
+			sg       = sign * s2g;
+			chi_Q[k] = sg * c2x * s->cD[k];
+			chi_U[k] = s2g * s2x * s->cD[k];
+			chi_V[k] = sign * 0.5 * cg * s->cA[k];
+			eta_Q[k] = sg * c2x * s->eD[k];
+			eta_U[k] = s2g * s2x * s->eD[k];
+			eta_V[k] = sign * 0.5 * cg * s->eA[k];
+			if (mo) {
+				chip_Q[k] = sg * c2x * s->pD[k];
+				chip_U[k] = s2g * s2x * s->pD[k];
+				chip_V[k] = sign * 0.5 * cg * s->pA[k];
+			}
+		}
+	}
+}
+/* ------- end ---------------------------- rlk_opacity.c ----------- */
 
 /* ------- begin -------------------------- RLKZeeman.c ------------- */
 

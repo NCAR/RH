@@ -219,14 +219,17 @@ nomem:
 	   (mu, to_obs) entries of the current wavelength that have not been
 	   written yet. Memory per worker, in units of Nspace doubles:
 	   7 for a static unpolarized atmosphere, 10 if it is moving, 22 with
-	   Stokes (28 with magneto-optical effects), plus the PassiveBBCache
-	   and 2 * Nrays ints. --                          -------------- */
+	   Stokes (28 with magneto-optical effects), plus 13 for the sums of
+	   the Kurucz lines (rlk_sums, P-15) of a static atmosphere with
+	   Stokes and Kurucz lines, plus the PassiveBBCache and 2 * Nrays
+	   ints. --                                        -------------- */
 
 typedef struct {
 	double *chi, *eta, *scatt, *chip, *chi_c, *eta_c, *sca_c, *chip_c,
 		*chi_ai, *eta_ai, *sca_ai, *Bnu;
 	PassiveBBCache *passivecache;
 	int            *pending, Npending;
+	RLKSums         rlk; /* block allocated only with Stokes, no motion, Kurucz lines (P-15) */
 } BackgroundScratch;
 
 /* --- Data shared by the workers: read-only inputs, the scratch space
@@ -266,6 +269,7 @@ static void backgroundScratchFree(RHState *rh, BackgroundScratch *sc)
 		free(sc->chip);
 		free(sc->chip_c);
 	}
+	if (rh->atmos->Stokes && !rh->atmos->moving && rh->model->Nrlk > 0) free(sc->rlk.block);
 	passiveBBCacheFree(sc->passivecache);
 	free(sc->pending);
 	free(sc);
@@ -309,6 +313,11 @@ static rh_status backgroundScratchCreate(RHState *rh, BackgroundScratch **out)
 		sc->sca_ai = sc->sca_c;
 	}
 	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->Bnu, rh->atmos->Nspace));
+	if (rh->atmos->Stokes && !rh->atmos->moving && rh->model->Nrlk > 0) {
+		double *block;
+		RH_TRY_GOTO(status, failed, RH_MALLOC(rh, block, RLK_SUMS_N * rh->atmos->Nspace));
+		rlk_sums_bind(&sc->rlk, block, rh->atmos->Nspace);
+	}
 
 	sc->passivecache = passiveBBCacheCreate();
 	RH_TRY_GOTO(status, failed, RH_MALLOC(rh, sc->pending, 2 * rh->model->rays.Nrays));
@@ -567,6 +576,13 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 			   presence of atomic or molecular lines --    -------------- */
 
 		if (rh->atmos->moving || rh->atmos->Stokes) {
+			/* --- A static atmosphere: what the Kurucz lines add does not depend
+				   on the ray except through the geometry factors, so the line
+				   sums are made once per wavelength (P-15) --  -------------- */
+
+			bool_t rlk_once = (!rh->atmos->moving && rh->model->Nrlk > 0);
+			if (rlk_once) (void) rlk_sums(rh, wavelength, &sc->rlk);
+
 			for (mu = 0; mu < rh->model->rays.Nrays; mu++) {
 				for (to_obs = 0; to_obs <= 1; to_obs++) {
 					index = 2 * (nspect * rh->model->rays.Nrays + mu) + to_obs;
@@ -617,8 +633,13 @@ static void backgroundRange(RHState *rh, int begin, int end, int nt, void *arg)
 					/* --- Add opacity from Kurucz line list --  -------------- */
 
 					if (rh->model->Nrlk > 0) {
-						backgrflags = rlk_opacity(rh, wavelength, nspect, mu, to_obs,
-												  chi, eta, scatt, chip);
+						if (rlk_once) {
+							rlk_ray(rh, &sc->rlk, mu, to_obs, chi, eta, scatt, chip);
+							backgrflags.hasline     = sc->rlk.hasline;
+							backgrflags.ispolarized = sc->rlk.ispolarized;
+						} else
+							backgrflags = rlk_opacity(rh, wavelength, nspect, mu, to_obs,
+													  chi, eta, scatt, chip);
 						if (backgrflags.hasline) {
 							rh->solver->background.backgrflags[nspect].hasline = TRUE;
 							if (backgrflags.ispolarized) {

@@ -134,6 +134,29 @@ RH_NODISCARD rh_status passive_bb(RHState *rh, PassiveBBCache *cache, double lam
 flags rlk_opacity(RHState *rh, double lambda, int nspect, int mu, bool_t to_obs,
 				  double *chi, double *eta, double *scatt, double *chip);
 
+/* --- P-15: rlk_opacity of a static atmosphere with Stokes parameters in
+	   two steps. rlk_sums adds the ray-independent part of the Kurucz
+	   lines at one wavelength into depth arrays (13 of Nspace doubles in
+	   one block, however many lines: U for the lines without polarized
+	   profile terms, D, S, A for the others, P for the magneto-optical
+	   terms, s for the scattering), and rlk_ray makes the outputs of
+	   rlk_opacity for one ray and direction from them. rlk_sums_bind
+	   sets the pointers into a block of RLK_SUMS_N * Nspace doubles. -- */
+
+#define RLK_SUMS_N 13
+
+typedef struct {
+	double *block, *cU, *eU, *cD, *eD, *cS, *eS, *cA, *eA, *pD, *pA, *sU, *sD, *sS;
+	double  lambda;
+	bool_t  hasline, ispolarized;
+	int     Npol, Nunpol, Nscat; /* contributing lines: with polarized terms, without; with rlkscatter */
+} RLKSums;
+
+void  rlk_sums_bind(RLKSums *s, double *block, int Nspace);
+flags rlk_sums(RHState *rh, double lambda, RLKSums *s);
+void  rlk_ray(RHState *rh, const RLKSums *s, int mu, bool_t to_obs,
+			  double *chi, double *eta, double *scatt, double *chip);
+
 /* --- Flag-only entry points (Q-98): the flags the corresponding
 	   opacity routine would return at this wavelength, without any
 	   profile work. They share the window tests with the routines
