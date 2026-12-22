@@ -1,0 +1,57 @@
+# Allow-list of tests/check_function_length.py (ctest function_length_no_growth, Q-6): the functions of src/*.c that are
+# over the limits, NLOC > 150 or CCN > 50, each with a kind and a reason. A function over the limits is either split along
+# a natural seam or listed here with a reason that counts; the guard fails on an unlisted one.
+#     <path> <name> <nloc> <ccn> <kind> # <reason>
+# NLOC is lizard's count of non-blank, non-comment lines, CCN its cyclomatic complexity (lizard 1.26.2, `-l c`, src/**/*.c,
+# third_party excluded, headers not counted). CCN is lizard's unexpanded count: macros such as RH_TRY hide their `if`, so
+# the real number of branches is higher. Key = path + name; a duplicate key fails (rename one function); a renamed or moved
+# function fails as "listed but not found" plus "unlisted": move the line.
+# Kinds:
+#   data      an embedded data table; only CCN is gated (NLOC may grow)
+#   kernel    a numerical kernel whose loop body stays together (performance or readability, argued or measured)
+#   dispatch  a flat dispatch: one case per keyword or option, each a few lines
+#   driver    a driver whose loop is the algorithm
+#   check     a list of independent validity checks that cannot be table-driven
+#   pending   to be split by the Q-6 step named in the reason; no growth allowed; the step's PR removes the line
+# Growth: a metric above floor(listed * 1.10) fails (kind pending: any growth). A function that fell under both limits
+# fails ("remove the line"); one that shrank but is still over passes (lower the numbers: tests/check_function_length.py
+# --update prints the current numbers, never reasons).
+
+src/api/atmos.c rh_atmos_create 71 54 pending # not yet split (Q-6 step 3)
+src/convert/convert.c convertSpecial 136 75 pending # not yet split (Q-6 step 3)
+src/geometry/cart2d/anglequad.c initRays_2D 167 34 pending # not yet split (Q-6 step 6)
+src/geometry/cart2d/bezier_2D.c Piece_Stokes_Bezier3_2D 160 33 kernel # 2-D cubic DELO-Bezier sweep for polarized light: one loop over the grid with the stencil, 4x4 matrices and upwind/downwind state shared across the body
+src/geometry/cart2d/bezier_2D.c Piecewise_Bezier3_2D 162 47 kernel # 2-D cubic short-characteristics Bezier sweep: one loop over the grid with the stencil and upwind/downwind state shared across the body
+src/geometry/cart2d/geometry.c fillMesh_2D 207 42 pending # not yet split (Q-6 step 6)
+src/geometry/cart3d/anglequad.c initRays_3D 173 35 pending # not yet split (Q-6 step 6)
+src/geometry/cart3d/geometry.c setStencil_3D 197 37 pending # not yet split (Q-6 step 6)
+src/io/h5columns.c columnsFileReopen 155 64 pending # not yet split (Q-6 step 4)
+src/io/h5cube.c openCube 161 63 pending # not yet split (Q-6 step 4)
+src/io/h5state.c h5WriteAtomStructure 177 11 pending # not yet split (Q-6 step 4)
+src/io/readatom.c buildAtom 294 66 pending # not yet split (Q-6 step 4)
+src/io/readmolecule.c buildMolecule 171 30 pending # not yet split (Q-6 step 4)
+src/io/readspecies.c parseAtomFile 262 64 pending # not yet split (Q-6 step 4)
+src/io/readspecies.c parseCollisionData 225 65 pending # not yet split (Q-6 step 4)
+src/io/readspecies.c parseMolecularLines 237 44 pending # not yet split (Q-6 step 4)
+src/io/readtoml.c apply 178 55 pending # not yet split (Q-6 step 3)
+src/io/readtoml.c checkRest 231 119 pending # not yet split (Q-6 step 3)
+src/io/readtoml.c checkSolver 95 62 pending # not yet split (Q-6 step 3)
+src/io/readtoml.c readOutputRays 173 51 pending # not yet split (Q-6 step 3)
+src/io/showconfig.c describeSpecial 214 159 pending # not yet split (Q-6 step 3)
+src/model/options.c optionsCheckLegacy 318 111 pending # not yet split (Q-6 step 3)
+src/model/options.c optionsInit 193 2 data # the table of keywords (name, default, required, offset, setter), one entry per keyword; no logic
+src/model/sortlambda.c SortLambda 348 78 pending # not yet split (Q-6 step 5)
+src/nlte/checkpoint.c rhSolverRestore 141 56 pending # not yet split (Q-6 step 3)
+src/nlte/initial_xdr.c initSolutionMode 304 88 pending # not yet split (Q-6 step 5); 304, not today's 303: B-155 (#1179) adds a line
+src/nlte/solver.c iterateAnderson 228 62 driver # Anderson-accelerated outer iteration: the loop (history, guards, resume state) is the algorithm and shares its state
+src/nlte/solver.c iterateNewton 281 65 driver # Newton-Krylov outer iteration: the loop (trial steps, line search, guards, resume state) is the algorithm and shares its state
+src/physics/background.c backgroundRange 279 88 pending # not yet split (Q-6 step 7, with a timing check)
+src/physics/chemequil.c chemicalEquilibrium 200 61 pending # not yet split (Q-6 step 5)
+src/physics/collision.c CollisionRate 246 44 pending # not yet split (Q-6 step 3)
+src/physics/kurucz.c readKuruczLines 166 42 pending # not yet split (Q-6 step 4)
+src/physics/ohchbf.c CH_bf_opac 256 7 pending # not yet split (Q-6 step 2: table to static const arrays)
+src/physics/ohchbf.c OH_bf_opac 308 7 pending # not yet split (Q-6 step 2: table to static const arrays)
+src/program/columns.c rhRunColumns 141 61 pending # not yet split (Q-6 step 3)
+src/program/options.c parseCommandLine 212 69 dispatch # flat getopt switch, one case per option, each a few lines (defaults and post-checks may come out)
+src/transfer/formal.c Formal 249 107 pending # not yet split (Q-6 step 7, with a timing check)
+src/transfer/opacity.c Opacity 235 51 pending # not yet split (Q-6 step 7, with a timing check)

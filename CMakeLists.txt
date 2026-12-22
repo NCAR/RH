@@ -774,6 +774,24 @@ add_test(NAME librh_no_abort_growth_control_matrix
 set_tests_properties(librh_no_abort_growth_control_matrix PROPERTIES LABELS unit
   PASS_REGULAR_EXPRESSION "src/io/readspecies.c: [0-9]+ matrix_\\* calls, allow-list has 0")
 
+# No function of src/ grows past the limits unnoticed (Q-6): NLOC > 150 or CCN > 50, per function, compared with
+# tests/function_length_allowlist.txt (see the header of the script; needs lizard, pip install lizard==1.26.2).
+# Skipped (77) without lizard unless RH_REQUIRE_LIZARD=1 (CI, rh-verify). The control scans two synthetic functions
+# (tests/data/function_length_control, one over each limit) against an empty list and must report both.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME function_length_no_growth
+           COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/check_function_length.py
+                   --root ${PROJECT_SOURCE_DIR})
+  set_tests_properties(function_length_no_growth PROPERTIES LABELS unit SKIP_RETURN_CODE 77)
+  add_test(NAME function_length_control
+           COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/check_function_length.py
+                   --root ${PROJECT_SOURCE_DIR} --src tests/data/function_length_control
+                   --allowlist ${PROJECT_SOURCE_DIR}/tests/data/function_length_allowlist_control.txt --min-functions 1)
+  set_tests_properties(function_length_control PROPERTIES LABELS unit SKIP_RETURN_CODE 77
+    PASS_REGULAR_EXPRESSION "controlComplexFunction: NLOC [0-9]+, CCN [0-9]+ .*controlLongFunction: NLOC [0-9]+, CCN")
+endif()
+
 # --- Tests of the public API (Q-87 b) -----------------------------------------
 # tests/api/api_test.c is a client of <rh/rh.h> only: it is compiled with -I include
 # and nothing else of the tree (an object library: a target that links the library

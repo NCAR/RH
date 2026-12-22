@@ -1,0 +1,62 @@
+/* Synthetic control for tests/check_function_length.py (ctest function_length_control): one function over the CCN limit. Not compiled. */
+
+int controlComplexFunction(int x)
+{
+	int s = 0;
+	if (x == 0) s += 0;
+	if (x == 1) s += 1;
+	if (x == 2) s += 2;
+	if (x == 3) s += 3;
+	if (x == 4) s += 4;
+	if (x == 5) s += 5;
+	if (x == 6) s += 6;
+	if (x == 7) s += 7;
+	if (x == 8) s += 8;
+	if (x == 9) s += 9;
+	if (x == 10) s += 10;
+	if (x == 11) s += 11;
+	if (x == 12) s += 12;
+	if (x == 13) s += 13;
+	if (x == 14) s += 14;
+	if (x == 15) s += 15;
+	if (x == 16) s += 16;
+	if (x == 17) s += 17;
+	if (x == 18) s += 18;
+	if (x == 19) s += 19;
+	if (x == 20) s += 20;
+	if (x == 21) s += 21;
+	if (x == 22) s += 22;
+	if (x == 23) s += 23;
+	if (x == 24) s += 24;
+	if (x == 25) s += 25;
+	if (x == 26) s += 26;
+	if (x == 27) s += 27;
+	if (x == 28) s += 28;
+	if (x == 29) s += 29;
+	if (x == 30) s += 30;
+	if (x == 31) s += 31;
+	if (x == 32) s += 32;
+	if (x == 33) s += 33;
+	if (x == 34) s += 34;
+	if (x == 35) s += 35;
+	if (x == 36) s += 36;
+	if (x == 37) s += 37;
+	if (x == 38) s += 38;
+	if (x == 39) s += 39;
+	if (x == 40) s += 40;
+	if (x == 41) s += 41;
+	if (x == 42) s += 42;
+	if (x == 43) s += 43;
+	if (x == 44) s += 44;
+	if (x == 45) s += 45;
+	if (x == 46) s += 46;
+	if (x == 47) s += 47;
+	if (x == 48) s += 48;
+	if (x == 49) s += 49;
+	if (x == 50) s += 50;
+	if (x == 51) s += 51;
+	if (x == 52) s += 52;
+	if (x == 53) s += 53;
+	if (x == 54) s += 54;
+	return s;
+}
