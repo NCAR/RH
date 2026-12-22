@@ -437,6 +437,8 @@ class Suite:
                 self.h6_active(os.path.join(d, "atoms.input"))
             elif m == "@CAII_XRD":
                 self.caii_xrd(os.path.join(d, "atoms.input"))
+            elif m == "@KURUCZ_CAII_K":
+                self.kurucz_caii_k(d)
             elif "=" in m[1:]:
                 pairs.append(tuple(m.split("=", 1)))
         keywords.edit_file(os.path.join(d, "keyword.input"), pairs)
@@ -462,6 +464,24 @@ class Suite:
         assert text.count("CaII.atom") == 1, "%s: no CaII.atom line to replace" % path
         with open(path, "w", newline="", errors="surrogateescape") as f:
             f.write(text.replace("CaII.atom", "CaII_XRD.atom"))
+
+    @staticmethod
+    def kurucz_caii_k(d):
+        """P-15: the Kurucz list Atoms/Kurucz/gf0400.10 (5235 lines; kurucz.input of the run
+        directory) and a table of 64 additional wavelengths, 393.0 to 394.0 nm (XDR: the count,
+        then the wavelengths in nm; wave_caiik.xdr), around the Ca II K line; with Kurucz-line
+        scattering (RLK_SCATTER) and magneto-optical terms. With a Stokes mode the background of
+        every ray goes through the polarized Kurucz-line opacity (rlk_opacity)."""
+        n = 64
+        with open(os.path.join(d, "wave_caiik.xdr"), "wb") as f:
+            f.write(struct.pack(">i", n))
+            for i in range(n):
+                f.write(struct.pack(">d", 393.0 + i * (1.0 / (n - 1))))
+        with open(os.path.join(d, "kurucz.input"), "w") as f:
+            f.write("../../Atoms/Kurucz/gf0400.10\n")
+        keywords.edit_file(os.path.join(d, "keyword.input"),
+                           [("WAVETABLE", "wave_caiik.xdr"), ("RLK_SCATTER", "TRUE"),
+                            ("MAGNETO_OPTICAL", "TRUE")])
 
     def is_toml(self, label):
         """The side ("base" or "cand") runs the TOML the candidate's converter wrote from the keyword
@@ -1385,6 +1405,9 @@ class Suite:
             ("1d", "nostokes", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none"]),
             ("1d", "fieldfree", ["STOKES_MODE=FIELD_FREE"]),
             ("1d", "fullstokes", ["STOKES_MODE=FULL_STOKES"]),
+            # P-15: the polarized Kurucz-line background (Ca II K region, 500 G field)
+            ("1d", "fullstokes_kurucz", ["STOKES_MODE=FULL_STOKES", "@KURUCZ_CAII_K"]),
+            ("1d", "fieldfree_kurucz", ["STOKES_MODE=FIELD_FREE", "@KURUCZ_CAII_K"]),
             ("1d", "crd", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "PRD_N_MAX_ITER=0"]),
             ("1d", "twoactive", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "@H6_ACTIVE"]),
             ("2d", "small", []),
