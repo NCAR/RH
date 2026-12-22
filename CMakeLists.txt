@@ -1081,6 +1081,69 @@ if(Python3_Interpreter_FOUND)
     ENVIRONMENT TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
 endif()
 
+# --- Test labels and cost (Q-156) ---------------------------------------------
+# Labels: every test has a family label (unit, api, e2e, python; smoke for the
+# program start-up test), and the tests that check the source or the built
+# artifacts (no exit, no files, no globals, header and function-length checks,
+# the symbol count of the shared library) carry `check` besides their family.
+# `slow` marks the tests that take 60 s or more (measured; column "cost"
+# below), so `ctest -LE slow` is a quick broad run.
+set_tests_properties(start_rh_main PROPERTIES LABELS smoke)
+get_property(RH_ALL_TESTS DIRECTORY PROPERTY TESTS)
+foreach(t ${RH_ALL_TESTS})
+  if(t MATCHES "_no_(exit|files|globals|abort_growth|xdr_writers)|^function_length_|^headers_self_contained$|^api_so_symbols$")
+    set_property(TEST ${t} APPEND PROPERTY LABELS check)
+  endif()
+endforeach()
+
+# Cost: ctest starts the tests with the highest COST first. Without it, ctest
+# orders by the times of an earlier run (Testing/Temporary/CTestCostData.txt),
+# which a fresh build directory (CI, rh-verify) does not have; the long tests
+# then start in registration order, late, and set the end of the run. One table
+# for all tests, not a number at each add_test: "regex cost", the cost in
+# seconds as measured on a loaded 48-thread host (rounded; they need to order
+# the tests, not predict them); the first row that matches a test name decides;
+# a test no row matches keeps cost 0 and goes after these. A cost of 60 or more
+# also gives the label `slow`. When a test gets slower than 60 s, add a row.
+set(RH_TEST_COST_TABLE
+  "^e2e_alloc_nomem_(pbad|tables|p3d|pgcheck)$|20"
+  "^e2e_alloc_nomem_(errlim|hydro|actmol)$|290"
+  "^e2e_alloc_nomem_(warm|prays)$|235"
+  "^e2e_alloc_nomem_(fixed|newton)$|190"
+  "^e2e_alloc_nomem_(approx|moving|synthmu|stokes|ng|mol|default|kurucz|full)$|150"
+  "^e2e_alloc_nomem_|90"
+  "^e2e_ray_imu$|280"
+  "^e2e_restart_files$|200"
+  "^e2e_output_rays$|190"
+  "^e2e_rh_program$|185"
+  "^e2e_hdf5_files$|170"
+  "^e2e_checkpoint$|155"
+  "^e2e_columns$|150"
+  "^e2e_ray_state$|130"
+  "^api_synthmu_nodes_full$|130"
+  "^e2e_(columns_rerun|hdf5_writers)$|115"
+  "^e2e_state_restart$|110"
+  "^e2e_columns_threads$|100"
+  "^e2e_(solver_default|rhanalyze_hdf5|stokes_1d)$|90"
+  "^e2e_two_solves_(other|shared)$|70"
+  "^e2e_(prd_hybrid|convert_to_rays|api_vs_rh|atmos_generators)$|65"
+  "^e2e_(toml_equivalence|ray_ne_state|readonly)$|60")
+foreach(t ${RH_ALL_TESTS})
+  foreach(row ${RH_TEST_COST_TABLE})
+    string(FIND "${row}" "|" bar REVERSE)
+    string(SUBSTRING "${row}" 0 ${bar} re)
+    math(EXPR bar1 "${bar} + 1")
+    string(SUBSTRING "${row}" ${bar1} -1 cost)
+    if(t MATCHES "${re}")
+      set_tests_properties(${t} PROPERTIES COST ${cost})
+      if(cost GREATER_EQUAL 60)
+        set_property(TEST ${t} APPEND PROPERTY LABELS slow)
+      endif()
+      break()
+    endif()
+  endforeach()
+endforeach()
+
 message(STATUS "RH ${PROJECT_VERSION}: build type ${CMAKE_BUILD_TYPE}, "
                "O3=${RH_O3}, native=${RH_NATIVE}, sanitize='${RH_SANITIZE}', "
                "warnings=${RH_WARNINGS}, werror=${RH_WERROR}")

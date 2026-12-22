@@ -13,6 +13,32 @@ Four tiers:
 - **Stress** (`run_stress.py`, further below): convergence and performance
   on hard and large problems.
 
+## Labels and quick loops
+
+Every ctest test has a family label: `unit`, `api` (C API tests, `api_*`, and
+the layout test), `e2e`, `python` (`py_*`), or `smoke` (`start_rh_main`, the
+program started without input). Two more labels cut across the families:
+
+- `check`: the tests that check the source or the built artifacts rather than
+  the physics (no exit, no files, no globals, no abort growth, headers
+  self-contained, function length, symbols of `librh.so`; the `*_control` tests
+  that make each of them fail on purpose). They keep their family label
+  (`unit`, or `api` for `api_so_symbols`), so `-L unit` selects them as before.
+- `slow`: 60 s or more (measured; the 47 tests listed by `ctest -N -L slow`,
+  mostly `e2e_alloc_nomem_*` and the long `e2e_*` runs).
+
+```
+ctest --test-dir build -j10 -L unit          # seconds: routines and source checks
+ctest --test-dir build -j10 -LE slow         # quick broad run: all families, no long test
+ctest --test-dir build -j10                  # everything
+```
+
+Cost: the long tests have a `COST` (the table `RH_TEST_COST_TABLE` at the end
+of the top-level `CMakeLists.txt`, the one place to edit), so that ctest starts
+them first even in a fresh build directory; ctest otherwise orders by the
+times of an earlier run (`Testing/Temporary/CTestCostData.txt`) and, without
+those, in registration order. A test that becomes slower than 60 s gets a row.
+
 ## Unit tests
 
 ```
