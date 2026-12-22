@@ -167,6 +167,7 @@ the suite's own memory would be a floor under every measurement.
 | Case | What it covers |
 |---|---|
 | `1d/nostokes`, `fieldfree`, `fullstokes` | all Stokes modes (FIELD_FREE iterates in 1 record then solves in 4) |
+| `1d/fullstokes_kurucz`, `fieldfree_kurucz` | the polarized Kurucz-line background of a Stokes run (P-15): the 500 G field, the list `Atoms/Kurucz/gf0400.10` through the run's own `kurucz.input`, `RLK_SCATTER`, `MAGNETO_OPTICAL`, 64 wavelengths 393.0-394.0 nm (written by the case) |
 | `1d/crd` | no PRD lines |
 | `1d/twoactive` | two active atoms |
 | `1d/hydrostatic` | `HYDROSTATIC = TRUE` (needs `SOLVER = NG` and active hydrogen: `@H6_ACTIVE`) with Ng, `NG_ORDER = 2`: reaches `SolveLinearEq` (LU) from the hydrostatic equilibrium (534 calls) and from the Ng step of the 4th iteration (4 calls) (Q-95). About 1.7 s |
