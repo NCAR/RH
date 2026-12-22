@@ -42,7 +42,7 @@ src/model/options.c optionsCheckLegacy 318 111 pending # not yet split (Q-6 step
 src/model/options.c optionsInit 193 2 data # the table of keywords (name, default, required, offset, setter), one entry per keyword; no logic
 src/model/sortlambda.c SortLambda 348 78 pending # not yet split (Q-6 step 5)
 src/nlte/checkpoint.c rhSolverRestore 141 56 pending # not yet split (Q-6 step 3)
-src/nlte/initial_xdr.c initSolutionMode 303 88 pending # not yet split (Q-6 step 5)
+src/nlte/initial_xdr.c initSolutionMode 304 88 pending # not yet split (Q-6 step 5); 304, not today's 303: B-155 (#1179) adds a line
 src/nlte/solver.c iterateAnderson 228 62 driver # Anderson-accelerated outer iteration: the loop (history, guards, resume state) is the algorithm and shares its state
 src/nlte/solver.c iterateNewton 281 65 driver # Newton-Krylov outer iteration: the loop (trial steps, line search, guards, resume state) is the algorithm and shares its state
 src/physics/background.c backgroundRange 279 88 pending # not yet split (Q-6 step 7, with a timing check)
