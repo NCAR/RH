@@ -159,7 +159,7 @@ rh_status Piece_Stokes_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, i
 		lstart = lc->lstart;
 
 		for (lp = 0, l = lstart; lp < grid->Nx; lp++, l += dl) {
-			local = k * grid->Nx + MODULO(l, grid->Nx);
+			local = k * grid->Nx + wrapIndex(l, grid->Nx);
 			st    = &geometry->stencil[mu][local];
 
 			if (l == lc->lstart && lc->Nlc > 0)
@@ -412,7 +412,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 
 		for (n = 0, l = lstart; n < Nrow; n++, l += dl) {
 			if (grid->hboundary == PERIODIC)
-				local = k * Nx + MODULO(l, Nx);
+				local = k * Nx + wrapIndex(l, Nx);
 			else
 				local = k * Nx + l;
 			st = &geometry->stencil[mu][local];

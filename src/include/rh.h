@@ -123,7 +123,16 @@ enum PRDangle { PRD_ANGLE_AVER = 0,
 #define CUBE(x)  ((x) * (x) * (x))
 #define POW10(x) exp(LG10 *(x))
 
-#define MODULO(n, N) (((n) >= 0) ? ((n) % (N)) : ((((n) % (N)) + (N)) % (N)))
+/* Periodic wrap of a grid index into [0, N). Adds or subtracts N in a loop
+   instead of dividing: the offsets can lie several periods away (so a single
+   conditional is not enough), the loop is exact for any n. Same result as the
+   former MODULO macro (P-3, P-20). */
+static inline int wrapIndex(int n, int N)
+{
+	while (n < 0) n += N;
+	while (n >= N) n -= N;
+	return n;
+}
 
 #define FLUX_DOT_OUT "flux.out"
 #define J20_DOT_OUT  "J20.out"

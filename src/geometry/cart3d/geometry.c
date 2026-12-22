@@ -578,21 +578,6 @@ int sascend(const void *vis1, const void *vis2)
 
 /* ------- begin -------------------------- Interpolate_3D.c -------- */
 
-/* --- P-3: periodic wrap of a stencil index into [0, N). The index is
-	   nearly always inside the range or a period or two outside it, so
-	   add or subtract N in a loop instead of dividing (MODULO costs one
-	   or two integer divisions per index, eight per call). A single
-	   conditional add or subtract is not enough: the stencil offsets are
-	   not bounded by N (ray intersections can lie several periods away
-	   on a small grid, 4x4 for example), the loop stays exact for any
-	   offset. Same result as MODULO -- -- --------------------------- */
-static inline int wrapIndex(int n, int N)
-{
-	while (n < 0) n += N;
-	while (n >= N) n -= N;
-	return n;
-}
-
 static double interpolate3D(RHState *rh, double *f, Geometry *geometry, Stencil *st,
 							int l, int m, bool_t monotonic)
 {
