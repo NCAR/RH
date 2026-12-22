@@ -202,9 +202,11 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 
 		Message(rh, "\n -- Iteration %3d\n", niter);
 		RH_TRY_GOTO(status, cleanup, updatePopulations(rh, niter, &dpopsmax));
-		profilesStale = TRUE; /* B-155 */
-		measured      = niter;
-		lastChange    = dpopsmax;
+		profilesStale            = TRUE; /* B-155 */
+		measured                 = niter;
+		lastChange               = dpopsmax;
+		rh->solver->outer.rLast  = dpopsmax; /* F-31 */
+		rh->solver->outer.rValid = TRUE;
 
 		if (rh->model->NPRDactive > 0) {
 
@@ -292,6 +294,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 		   populations before the last update: for the final formal
 		   solution and the output they follow the final state -- ----- */
 
+	rh->solver->outer.rValid = FALSE; /* F-31: rebuild the PRD weights of the final state */
 	if (profilesStale) RH_TRY_GOTO(status, cleanup, refreshProfiles(rh));
 
 	/* --- Say whether the populations converged. A run that stops at

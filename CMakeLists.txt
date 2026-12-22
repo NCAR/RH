@@ -962,6 +962,8 @@ if(Python3_Interpreter_FOUND)
   endif()
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(prd_rebuild prd_rebuild --rh $<TARGET_FILE:rh_main>)
+  set_tests_properties(e2e_prd_rebuild PROPERTIES TIMEOUT 1800) # angle-dependent PRD, about 100 s (F-31)
   rh_add_e2e(state_restart state_restart --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(kurucz_vdw kurucz_vdw --rh $<TARGET_FILE:rh_main>)
@@ -1120,6 +1122,7 @@ set(RH_TEST_COST_TABLE
   "^e2e_checkpoint$|155"
   "^e2e_columns$|150"
   "^e2e_ray_state$|130"
+  "^e2e_prd_rebuild$|100"
   "^api_synthmu_nodes_full$|130"
   "^e2e_(columns_rerun|hdf5_writers)$|115"
   "^e2e_state_restart$|110"

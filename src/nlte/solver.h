@@ -177,9 +177,12 @@ typedef struct {
 	long        Nstate;     /* length of x */
 	long       *blockStart; /* Nblocks + 1 offsets of the blocks into x */
 	long        Gcount;     /* G evaluations */
-	double      neChange, chemChange;
-	double      resHist[RES_HIST_MAX]; /* residuals of FIXED_POINT (N-3) */
-	int         NresHist;
+	double      rLast;      /* the change measure (dpopsmax) of the latest iteration, compared with ITER_LIMIT; with rValid, read by
+								refreshProfiles to decide whether PRD weights are rebuilt (F-31) */
+	bool_t rValid;          /* rLast is of a completed iteration of this solve: false at its start and at the end-of-solve refresh */
+	double neChange, chemChange;
+	double resHist[RES_HIST_MAX]; /* residuals of FIXED_POINT (N-3) */
+	int    NresHist;
 
 	/* --- Variables u of the solvers (setupVariables) -- ---------- */
 

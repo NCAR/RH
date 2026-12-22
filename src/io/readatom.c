@@ -636,6 +636,10 @@ static void freeLineAtmosState(RHState *rh, TransitionState *ls)
 	blockStoreDestroy(&ls->prd_store);
 	free(ls->prd_block);
 	ls->prd_block = NULL;
+	free(ls->prd_damp_b);
+	free(ls->prd_vbroad_b);
+	ls->prd_damp_b   = NULL;
+	ls->prd_vbroad_b = NULL;
 }
 /* ------- end ---------------------------- freeLineAtmosState.c ---- */
 

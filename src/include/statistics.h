@@ -86,6 +86,7 @@ typedef struct {
 		lambda[WORK_NPHASE][WORK_NKIND], calls[WORK_NTIMER];
 	double seconds[WORK_NTIMER];
 	long   Nrates, Nrates_lu;      /* rate equations solved, with LU (N-31) */
+	long   prd_kept;               /* angle-dependent PRD weights kept at a profile refresh instead of dropped (F-31) */
 	long   bg_lambda[WORK_NPHASE]; /* wavelength solves of the background
 										scattering iteration (N-51) */
 

@@ -304,6 +304,10 @@ Number of partial-redistribution (PRD) sub-iterations done per main iteration; w
 
 Fraction of the change of the PRD ratio rho that is applied in each PRD sub-iteration; it must be in (0, 1]. Lower values are more cautious. If not set, it is 0.7, or 1.0 with [`solver.method`](#solver-method) = `"ng"`.
 
+## prd.rebuild_factor
+
+Only with [`prd.angle_dependence`](#prd-angle_dependence) = `"full"`: how long the PRD redistribution weights of a line are kept as the solution settles. The line profiles follow the populations and electron density of the solution, and when a line's damping has changed its weights, which take seconds to minutes per line to build, would be stale. They are kept while the relative change of the damping (and Doppler width) since they were built is at most this factor times the convergence measure of the latest iteration, the value compared with [`solver.iter_limit`](#solver-iter_limit); the weights then follow the damping as the iteration converges, with an error of the order of the stopping error. `0` rebuilds them at every change. The value must be 0 or larger; the default is 1.0. Before the first iteration is completed and at the end of the run the weights are always rebuilt. The run log and `stats.toml` count the builds and the refreshes that kept the weights.
+
 ## prd.angle_dependence
 
 Treatment of the angle dependence of PRD scattering. `"averaged"` uses angle-averaged redistribution, `"approximate"` the hybrid approximation (angle-averaged redistribution in the frame of the moving gas), and `"full"` the fully angle-dependent redistribution. `"full"` is not available with `[[output.rays]]` in run mode or with checkpoints.

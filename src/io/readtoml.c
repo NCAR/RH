@@ -1396,6 +1396,16 @@ static void checkCheckpoint(Doc *D)
    the polarization, the background, the required keys and the interim
    rules -- ---------------------------------------------------------- */
 
+static void checkPrdFactors(Doc *D)
+{
+	const toml_datum_t *d;
+
+	if ((d = get(D, "prd.damping")) != NULL && !(number(d) > 0.0 && number(d) <= 1.0))
+		problem(D, d, "prd.damping = %g should be in (0, 1]", number(d));
+	if ((d = get(D, "prd.rebuild_factor")) != NULL && !(number(d) >= 0.0 && isfinite(number(d))))
+		problem(D, d, "prd.rebuild_factor = %g should be a finite number of at least 0", number(d));
+}
+
 static void checkRest(Doc *D)
 {
 	const toml_datum_t *d, *dField;
@@ -1452,8 +1462,7 @@ static void checkRest(Doc *D)
 	if ((d = get(D, "solver.ng.collisional_relaxation.n_step")) != NULL && intOf(d) < 0)
 		problem(D, d, "solver.ng.collisional_relaxation.n_step = %d must be at least 0", intOf(d));
 
-	if ((d = get(D, "prd.damping")) != NULL && !(number(d) > 0.0 && number(d) <= 1.0))
-		problem(D, d, "prd.damping = %g should be in (0, 1]", number(d));
+	checkPrdFactors(D);
 
 	/* --- Polarization (rows 13 to 16) -- ---------------------------- */
 
