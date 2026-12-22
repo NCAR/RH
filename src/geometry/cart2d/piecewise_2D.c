@@ -193,7 +193,7 @@ rh_status Piecewise_Linear_2D(RHState *rh, Geometry *geometry, int nspect, int m
 
 		for (n = 0, l = lstart; n < Nrow; n++, l += dl) {
 			if (grid->hboundary == PERIODIC)
-				local = k * Nx + MODULO(l, Nx);
+				local = k * Nx + wrapIndex(l, Nx);
 			else
 				local = k * Nx + l;
 			st = &geometry->stencil[mu][local];

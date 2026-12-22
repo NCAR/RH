@@ -181,7 +181,7 @@ rh_status fillMesh_2D(RHState *rh, Geometry *geometry)
 				for (l = Nstart; l < Nx; l++) {
 					st = &geometry->stencil[mu][k * Nx + l];
 
-					dx       = grid->dx[MODULO(l - 1, Nx)];
+					dx       = grid->dx[wrapIndex(l - 1, Nx)];
 					fraction = mux * dz / (muz * dx);
 
 					/* --- Characteristic intersects horizontal grid line? -- - */
@@ -263,7 +263,7 @@ rh_status fillMesh_2D(RHState *rh, Geometry *geometry)
 				for (l = Nstart; l < Nx; l++) {
 					st = &geometry->stencil[mu][k * Nx + l];
 
-					dx       = grid->dx[MODULO(l - 1, Nx)];
+					dx       = grid->dx[wrapIndex(l - 1, Nx)];
 					fraction = -mux * dz / (muz * dx);
 
 					/* --- Characteristic intersects horizontal grid line? -- - */
@@ -423,7 +423,7 @@ rh_status setStencil_2D(RHState *rh, Geometry *geometry, Stencil *stencil,
 		for (int n = 0; n < 4; n++) {
 			p[n] = l + n - 1;
 			if (periodic)
-				p[n] = MODULO(p[n], Nx);
+				p[n] = wrapIndex(p[n], Nx);
 			else if (p[n] < 0 || p[n] >= Nx)
 				p[n] = -1;
 			stencil->index[direction][n] = (p[n] < 0) ? -1 : k * Nx + p[n];
@@ -431,7 +431,7 @@ rh_status setStencil_2D(RHState *rh, Geometry *geometry, Stencil *stencil,
 		for (int n = 0; n < 3; n++)
 			h[n] = (p[n] < 0 || p[n + 1] < 0) ? 0.0 : grid->dx[p[n]];
 	} else {
-		if (periodic) l = MODULO(l, Nx);
+		if (periodic) l = wrapIndex(l, Nx);
 		for (int n = 0; n < 4; n++) {
 			p[n]                         = (k + n - 1 < 0 || k + n - 1 >= Nz) ? -1 : k + n - 1;
 			stencil->index[direction][n] = (p[n] < 0) ? -1 : p[n] * Nx + l;
@@ -526,13 +526,13 @@ rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
 	if (dl > 0) {
 		while (dx_total < dx_intersect) {
 			dx_total += grid->dx[l];
-			l = MODULO(l + 1, Nx);
+			l = wrapIndex(l + 1, Nx);
 			count++;
 		}
-		l = MODULO(l - 1, Nx);
+		l = wrapIndex(l - 1, Nx);
 	} else {
 		while (dx_total < dx_intersect) {
-			l = MODULO(l - 1, Nx);
+			l = wrapIndex(l - 1, Nx);
 			dx_total += grid->dx[l];
 			count++;
 		}
@@ -570,9 +570,9 @@ rh_status fillLongChar(RHState *rh, Geometry *geometry, int mu, int k,
 		if (dl > 0)
 			l_intersect = l;
 		else
-			l_intersect = MODULO(l + 1, Nx);
+			l_intersect = wrapIndex(l + 1, Nx);
 
-		l  = MODULO(l - dl, Nx);
+		l  = wrapIndex(l - dl, Nx);
 		ds = grid->dx[l] / fabs(mux);
 		if (sweep == DOWN) {
 			fraction = dz_total / dz;
