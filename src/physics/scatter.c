@@ -22,6 +22,7 @@
 	   --                                              -------------- */
 
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
 #include <unistd.h>
 #include <errno.h>
@@ -195,6 +196,44 @@ static void prdDropStore(RHState *rh, AtomicLine *PRDline)
 	}
 	free(lineState(rh, PRDline)->prd_block);
 	lineState(rh, PRDline)->prd_block = NULL;
+	free(lineState(rh, PRDline)->prd_damp_b);
+	free(lineState(rh, PRDline)->prd_vbroad_b);
+	lineState(rh, PRDline)->prd_damp_b   = NULL;
+	lineState(rh, PRDline)->prd_vbroad_b = NULL;
+}
+
+/* --- The damping a = (Grad + Qelast) cDop / vbroad of the line's
+	   Voigt profile at every location, from its Qelast (made by
+	   Profile) and the Doppler width: what the redistribution
+	   weights are built from (F-31) -- ---------------------------- */
+
+void PRDDampingOf(RHState *rh, const AtomicLine *PRDline, double *adamp)
+{
+	const double cDop = (NM_TO_M * PRDline->lambda0) / (4.0 * PI);
+	long         k;
+
+	for (k = 0; k < rh->atmos->Nspace; k++)
+		adamp[k] = (PRDline->Grad + lineState(rh, PRDline)->Qelast[k]) * cDop / atomState(rh, PRDline->atom)->vbroad[k];
+}
+
+/* --- The weights of PRDline were built at this damping and Doppler
+	   width (adamp is that of the build): kept to tell, at a refresh, how far
+	   the damping has moved since (F-31) -- ---------------------- */
+
+static rh_status prdRecordBuild(RHState *rh, AtomicLine *PRDline, const double *adamp)
+{
+	TransitionState *ls = lineState(rh, PRDline);
+	const size_t     N  = (size_t) rh->atmos->Nspace;
+
+	free(ls->prd_damp_b);
+	free(ls->prd_vbroad_b);
+	ls->prd_damp_b   = NULL;
+	ls->prd_vbroad_b = NULL;
+	RH_TRY(RH_MALLOC(rh, ls->prd_damp_b, N));
+	RH_TRY(RH_MALLOC(rh, ls->prd_vbroad_b, N));
+	memcpy(ls->prd_damp_b, adamp, N * sizeof(double));
+	memcpy(ls->prd_vbroad_b, atomState(rh, PRDline->atom)->vbroad, N * sizeof(double));
+	return RH_OK;
 }
 
 /* --- The weights of PRDline are stale: its profile and Qelast were
@@ -879,7 +918,10 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	if (job.initialize)
 		lineState(rh, PRDline)->prd_store->ops->finish(rh, lineState(rh, PRDline)->prd_store);
 
-	if (job.initialize) workAdd(rh, WORK_PRDWEIGHTS, wallClock() - t_start); /* a call that builds the weights (B-155) */
+	if (job.initialize) {
+		RH_TRY_GOTO(result, cleanup, prdRecordBuild(rh, PRDline, job.adamp));
+		workAdd(rh, WORK_PRDWEIGHTS, wallClock() - t_start); /* a call that builds the weights (B-155) */
+	}
 	snprintf(label, sizeof(label), "Scatter Int %5.1f", PRDline->lambda0);
 	RH_TRY_GOTO(result, cleanup, stageTimer(rh, 3, STAGE_POLL, label));
 

@@ -727,6 +727,15 @@
       "legacy": "PRD_DAMPING"
     },
     {
+      "key": "prd.rebuild_factor",
+      "type": "float",
+      "default": 1.0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "PRD_REBUILD_FACTOR"
+    },
+    {
       "key": "prd.angle_dependence",
       "type": "enum",
       "values": ["averaged", "approximate", "full"],

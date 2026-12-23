@@ -121,6 +121,8 @@ void optionsInit(RHState *rh)
 		 setdoubleValue},
 		{"PRD_DAMPING", "0.7", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_damping),
 		 setdoubleValue},
+		{"PRD_REBUILD_FACTOR", "1.0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_rebuild_factor),
+		 setdoubleValue},
 		{"PRD_NG_DELAY", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_Ngdelay),
 		 setintValue},
 		{"PRD_NG_ORDER", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_Ngorder),
@@ -709,6 +711,27 @@ rh_status optionsFinish(RHState *rh)
 		(*Nmessages)++;                        \
 	} while (0)
 
+/* --- The PRD sub-iterations update rho by the fraction PRD_DAMPING of
+	   the change (N-38); 0 would freeze rho. The weights of
+	   angle-dependent PRD are kept while the damping moved by at most
+	   PRD_REBUILD_FACTOR times the change of the populations (F-31); 0
+	   rebuilds at every change -- ------------------------------- */
+
+static rh_status checkPrdFactors(RHState *rh)
+{
+	const char routineName[] = "readInput";
+
+	if (!(rh->options->input.PRD_damping > 0.0 && rh->options->input.PRD_damping <= 1.0)) {
+		return Fail(rh, RH_E_INPUT, routineName, "Value of PRD_DAMPING should be in (0, 1], not %g",
+					rh->options->input.PRD_damping);
+	}
+	if (!(rh->options->input.PRD_rebuild_factor >= 0.0) || !isfinite(rh->options->input.PRD_rebuild_factor)) {
+		return Fail(rh, RH_E_INPUT, routineName, "Value of PRD_REBUILD_FACTOR should be a finite number of at least 0, not %g",
+					rh->options->input.PRD_rebuild_factor);
+	}
+	return RH_OK;
+}
+
 static rh_status optionsCheckLegacy(RHState *rh, const GivenValues *given, int *Nmessages)
 {
 	const char routineName[] = "readInput";
@@ -808,13 +831,7 @@ static rh_status optionsCheckLegacy(RHState *rh, const GivenValues *given, int *
 		return Fail(rh, RH_E_INPUT, routineName,
 					"Value of PRD_NG_PERIOD should be at least 1 when PRD_NG_ORDER > 0");
 
-	/* --- The PRD sub-iterations update rho by the fraction
-		   PRD_DAMPING of the change (N-38); 0 would freeze rho -- ---- */
-
-	if (!(rh->options->input.PRD_damping > 0.0 && rh->options->input.PRD_damping <= 1.0)) {
-		return Fail(rh, RH_E_INPUT, routineName, "Value of PRD_DAMPING should be in (0, 1], not %g",
-					rh->options->input.PRD_damping);
-	}
+	RH_TRY(checkPrdFactors(rh));
 
 	/* --- Lambda_ref should be positive since it is used for the conversion
 		   of depth scales in routine convertScales --    ------------- */

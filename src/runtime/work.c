@@ -134,6 +134,7 @@ void resetWork(RHState *rh)
 	w->seconds[WORK_BACKGROUND] = w->setup_seconds;
 	w->Nrates                   = 0;
 	w->Nrates_lu                = 0;
+	w->prd_kept                 = 0;
 	w->phase                    = WORK_INITIAL;
 }
 /* ------- end ---------------------------- resetWork.c ------------- */
@@ -167,6 +168,9 @@ void printWork(RHState *rh)
 		Message(rh, "    Profile refresh %ld calls %.3f s;  PRD weights %ld builds %.3f s\n",
 				rh->solver->work.calls[WORK_PROFILES], rh->solver->work.seconds[WORK_PROFILES],
 				rh->solver->work.calls[WORK_PRDWEIGHTS], rh->solver->work.seconds[WORK_PRDWEIGHTS]);
+		if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
+			Message(rh, "    PRD weights: %ld builds, %ld skipped (PRD_REBUILD_FACTOR = %g)\n",
+					rh->solver->work.calls[WORK_PRDWEIGHTS], rh->solver->work.prd_kept, rh->options->input.PRD_rebuild_factor);
 	}
 	if (rh->solver->work.bg_lambda[WORK_INITIAL] + rh->solver->work.bg_lambda[WORK_ITERATE] +
 			rh->solver->work.bg_lambda[WORK_FINAL] >

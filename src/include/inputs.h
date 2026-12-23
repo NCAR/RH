@@ -318,7 +318,7 @@ typedef struct {
 	int isum, Ngdelay, Ngorder, Ngperiod, NmaxIter,
 		PRD_NmaxIter, PRD_Ngdelay, PRD_Ngorder, PRD_Ngperiod,
 		NmaxScatter, CR_Nstep;
-	double iterLimit, PRDiterLimit, PRD_damping, metallicity, CR_factor;
+	double iterLimit, PRDiterLimit, PRD_damping, PRD_rebuild_factor, metallicity, CR_factor;
 
 	/* --- Background scattering per wavelength (N-51, bgscatter.c) -- */
 	int              bg_NmaxIter, bg_depth;

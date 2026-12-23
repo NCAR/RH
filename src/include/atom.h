@@ -216,6 +216,7 @@ typedef struct TransitionState {
 	struct Ng           *Ng_prd;
 	struct RHBlockStore *prd_store; /* the weights (store.h), NULL until the first PRD call */
 	long                *prd_block;
+	double              *prd_damp_b, *prd_vbroad_b; /* the damping and Doppler width the PRD_ANGLE_DEP weights were built at (F-31), Nspace each, with prd_block */
 	int                **id0, **id1;
 } TransitionState;
 
@@ -372,6 +373,8 @@ RH_NODISCARD rh_status SetLTEQuantities(RHState *rh);
 RH_NODISCARD rh_status getProfiles(RHState *rh);
 RH_NODISCARD rh_status refreshProfiles(RHState *rh);
 void                   PRDWeightsDrop(RHState *rh, AtomicLine *PRDline);
+void                   PRDDampingOf(RHState *rh, const AtomicLine *PRDline, double *adamp);
+bool_t                 prdKeepWeights(double D, double c, double r, bool_t rValid);
 RH_NODISCARD rh_status Profile(RHState *rh, AtomicLine *line);
 RH_NODISCARD rh_status restorePopulations(RHState *rh, Atom *atom);
 void                   freePopsRestart(RHPopsRestart *restart);

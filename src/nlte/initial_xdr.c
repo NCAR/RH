@@ -160,6 +160,7 @@ static rh_status freshSolve(RHState *rh, bool_t warm)
 	/* --- Counters and notes of the run --          -------------- */
 
 	rh->solver->outer.Gcount = 0;
+	rh->solver->outer.rValid = FALSE;
 	resetWork(rh);
 	rh->error.exitFlags                   = 0;
 	rh->solver->chemequil.chemLastChange  = 0.0;

@@ -199,6 +199,19 @@ void stateScatter(RHState *rh, const double *x)
 }
 /* ------- end ---------------------------- stateScatter.c ---------- */
 
+/* ------- begin -------------------------- setLastChange.c --------- */
+
+/* --- The change measure of a completed iteration, the value compared
+	   with ITER_LIMIT, for the next profile refresh to compare the
+	   change of the PRD damping with (F-31) -- ----------------- */
+
+static void setLastChange(RHState *rh, double dpopsmax)
+{
+	rh->solver->outer.rLast  = dpopsmax;
+	rh->solver->outer.rValid = TRUE;
+}
+/* ------- end ---------------------------- setLastChange.c --------- */
+
 /* ------- begin -------------------------- refreshFinal.c ---------- */
 
 /* --- B-155: at the end of a solver the profiles of the lines follow
@@ -211,7 +224,8 @@ static rh_status refreshFinal(RHState *rh, rh_status status)
 	rh_status refreshed;
 
 	if (status != RH_OK && status != RH_E_STOPPED) return status;
-	refreshed = refreshProfiles(rh);
+	rh->solver->outer.rValid = FALSE; /* F-31: the output's weights are those of the final state */
+	refreshed                = refreshProfiles(rh);
 	return (status == RH_OK) ? refreshed : status;
 }
 /* ------- end ---------------------------- refreshFinal.c ---------- */
@@ -873,6 +887,7 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 		printRhoNe(rh, NULL, saved, x);
 		it->measured   = it->niter;
 		it->lastChange = it->dpopsmax;
+		setLastChange(rh, it->dpopsmax);
 		if (it->niter > 1) resHistAdd(rh, it->dpopsmax); /* not the jump from the start */
 		/* --- Ng changes the populations in place: take them back
 			   into x --                                     -------------- */
@@ -1719,7 +1734,8 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			continue;
 		}
 
-		it->dpopsmax   = printChange(rh, it->niter, x, gx);
+		it->dpopsmax = printChange(rh, it->niter, x, gx);
+		setLastChange(rh, it->dpopsmax);
 		it->measured   = it->niter;
 		it->lastChange = it->dpopsmax;
 		RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &it->et, it->niter, x, gx, it->dpopsmax, iterLimit, &stop));
@@ -2093,6 +2109,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 		if (!nw->s.headDone) {
 			RH_TRY_GOTO(status, cleanup, snapshotTake(rh, it, 0));
 			it->dpopsmax = printChange(rh, it->niter, x, gx);
+			setLastChange(rh, it->dpopsmax);
 			RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &it->et, it->niter, x, gx, it->dpopsmax, iterLimit, &stop));
 			if (stop) {
 				converged = TRUE;

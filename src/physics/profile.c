@@ -564,6 +564,42 @@ static bool_t dampingChanges(RHState *rh, const AtomicLine *line)
 	return stark && neChanges;
 }
 
+/* --- Whether the weights of a PRD line are kept at a refresh instead
+	   of dropped (F-31). Only the weights of prd.angle_dependence =
+	   "full" (a build costs seconds to minutes per line; the others
+	   are cheap, and a G that does not depend on x alone is accepted
+	   only here). The measure D is the largest relative change over
+	   depth of the damping and of the Doppler width since the weights
+	   were built; they are kept when D <= PRD_REBUILD_FACTOR times
+	   the change measure of the latest iteration (prdKeepWeights).
+	   Profile() has made the line's new Qelast -- ----------------- */
+
+bool_t prdKeepWeights(double D, double c, double r, bool_t rValid)
+{
+	return (rValid && c > 0.0 && D <= c * r);
+}
+
+static rh_status keepPRDWeights(RHState *rh, AtomicLine *line, bool_t *keep)
+{
+	TransitionState *ls = lineState(rh, line);
+	const double    *vb = atomState(rh, line->atom)->vbroad;
+	double          *a = NULL, D = 0.0;
+	long             k;
+
+	*keep = FALSE;
+	if (rh->options->input.PRD_angle_dep != PRD_ANGLE_DEP || ls->prd_block == NULL || ls->prd_damp_b == NULL) return RH_OK;
+	if (!rh->solver->outer.rValid || rh->options->input.PRD_rebuild_factor <= 0.0) return RH_OK;
+	RH_TRY(RH_MALLOC(rh, a, rh->atmos->Nspace));
+	PRDDampingOf(rh, line, a);
+	for (k = 0; k < rh->atmos->Nspace; k++) {
+		D = MAX(D, fabs(a[k] - ls->prd_damp_b[k]) / a[k]);
+		D = MAX(D, fabs(vb[k] - ls->prd_vbroad_b[k]) / vb[k]);
+	}
+	free(a);
+	*keep = prdKeepWeights(D, rh->options->input.PRD_rebuild_factor, rh->solver->outer.rLast, rh->solver->outer.rValid);
+	return RH_OK;
+}
+
 rh_status refreshProfiles(RHState *rh)
 {
 	register int nact, kr;
@@ -581,7 +617,9 @@ rh_status refreshProfiles(RHState *rh)
 		   line are built from Qelast and the profile, so they are
 		   dropped here and the next PRDScatter builds them again from the new
 		   ones; rho_prd is the ratio of the PRD to the CRD profile and
-		   stays, as the starting point of that. No level-2 stage timer:
+		   stays, as the starting point of that. (With
+		   prd.angle_dependence = "full" the weights may be kept, see
+		   keepPRDWeights.) No level-2 stage timer:
 		   it would restart the clock of the iteration --  ----------- */
 
 	for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
@@ -589,7 +627,15 @@ rh_status refreshProfiles(RHState *rh)
 			line = &rh->model->activeatoms[nact]->line[kr];
 			if (!dampingChanges(rh, line)) continue;
 			RH_TRY(Profile(rh, line));
-			if (line->PRD) PRDWeightsDrop(rh, line);
+			if (line->PRD) {
+				bool_t keep;
+
+				RH_TRY(keepPRDWeights(rh, line, &keep));
+				if (keep)
+					rh->solver->work.prd_kept++;
+				else
+					PRDWeightsDrop(rh, line);
+			}
 			Nrefreshed++;
 		}
 	}

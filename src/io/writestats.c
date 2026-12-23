@@ -117,6 +117,9 @@ void rhWriteStats(RHState *rh, const char *path)
 	fprintf(fp, "Nrates = %ld\n", w->Nrates);
 	fprintf(fp, "Nrates_lu = %ld\n", w->Nrates_lu);
 	writeLongs(fp, "bg_lambda", "[phase]", w->bg_lambda, WORK_NPHASE);
+	fprintf(fp, "prd_weight_builds = %ld    # builds of the PRD redistribution weights (B-155, F-31)\n", w->calls[WORK_PRDWEIGHTS]);
+	fprintf(fp, "prd_weight_seconds = %.6f\n", w->seconds[WORK_PRDWEIGHTS]);
+	fprintf(fp, "prd_weights_kept = %ld    # profile refreshes that kept the angle-dependent weights (prd.rebuild_factor)\n", w->prd_kept);
 
 	for (n = 0; n < rh->stats.Nstage; n++) {
 		const StageEntry *e = &rh->stats.stage[n];
