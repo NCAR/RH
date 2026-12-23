@@ -180,6 +180,9 @@ typedef struct {
 	double      rLast;      /* the change measure (dpopsmax) of the latest iteration, compared with ITER_LIMIT; with rValid, read by
 								refreshProfiles to decide whether PRD weights are rebuilt (F-31) */
 	bool_t rValid;          /* rLast is of a completed iteration of this solve: false at its start and at the end-of-solve refresh */
+	int    prdStage;        /* enum PrdStage: PRD_STAGE_AVERAGED while angle-dependent PRD still runs angle-averaged (F-33); FULL otherwise, also outside Iterate */
+	int    prdFullFrom;     /* the iteration the angle-dependent PRD began at: 1 from the start, 0 not an angle-dependent PRD run (F-33) */
+	int    prdStageIters;   /* iterations measured in the current PRD stage (F-33) */
 	double neChange, chemChange;
 	double resHist[RES_HIST_MAX]; /* residuals of FIXED_POINT (N-3) */
 	int    NresHist;
@@ -202,6 +205,32 @@ typedef struct {
 } SolverState;
 
 #define SOLVER_STATE_INIT {.offJ = -1, .varKind = VARIABLES_LOG}
+
+/* --- Angle-dependent PRD that starts angle-averaged and switches to the angle-dependent treatment near convergence
+	   (F-33, prdstage.c; prd.angle_switch). The stage is FULL (angle-dependent, the configured treatment) except
+	   during a fresh Iterate that was staged. prdSwitchDecision, prdStageWanted and prdMayStop are pure -- */
+
+enum PrdStage { PRD_STAGE_FULL = 0,
+				PRD_STAGE_AVERAGED };
+enum PrdSwitch { PRD_SWITCH_NONE = 0,
+				 PRD_SWITCH_RESIDUAL,      /* r < X ITER_LIMIT */
+				 PRD_SWITCH_FORCED_ITERS,  /* the averaged stage lasted PRD_STAGE_MAX_ITERS iterations */
+				 PRD_SWITCH_FORCED_ROOM }; /* fewer than PRD_STAGE_ROOM iterations left */
+
+#define PRD_STAGE_MAX_ITERS 30 /* iterations of the averaged stage at most */
+#define PRD_STAGE_ROOM      10 /* iterations the angle-dependent stage needs at least */
+#define PRD_STAGE_MIN_FULL  3  /* iterations of the angle-dependent stage before the run may be declared converged */
+
+bool_t                 prdStageWanted(bool_t full, double X, bool_t xrd, bool_t oldJ);
+int                    prdSwitchDecision(double r, bool_t rValid, double X, double iterLimit, int stageIters, int itersLeft);
+bool_t                 prdMayStop(int stage, int fullFrom, int stageIters);
+bool_t                 prdAngleNow(RHState *rh);
+void                   prdStageBegin(RHState *rh, bool_t resume);
+RH_NODISCARD rh_status prdStageEnd(RHState *rh, rh_status status);
+void                   prdStageMeasured(RHState *rh, double r);
+bool_t                 prdStageCheck(RHState *rh, int niter, int itersLeft, double iterLimit);
+RH_NODISCARD rh_status prdFillRho(RHState *rh, double *x);
+RH_NODISCARD rh_status ngHistoriesRestart(RHState *rh);
 
 RH_NODISCARD rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit);
 RH_NODISCARD rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit);

@@ -207,8 +207,7 @@ void stateScatter(RHState *rh, const double *x)
 
 static void setLastChange(RHState *rh, double dpopsmax)
 {
-	rh->solver->outer.rLast  = dpopsmax;
-	rh->solver->outer.rValid = TRUE;
+	prdStageMeasured(rh, dpopsmax); /* and the count of the PRD stage (F-33) */
 }
 /* ------- end ---------------------------- setLastChange.c --------- */
 
@@ -410,7 +409,7 @@ static rh_status prdSubIterations(RHState *rh, int Nsub, double *drhomax_out)
 				RH_TRY_GOTO(status, cleanup, RH_REALLOC(rh, old, N));
 				memcpy(old, lineState(rh, line)->rho_prd[0], N * sizeof(double));
 
-				if (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
+				if (prdAngleNow(rh)) /* F-33: angle-averaged at first */
 					RH_TRY_GOTO(status, cleanup, PRDAngleScatter(rh, line));
 				else
 					RH_TRY_GOTO(status, cleanup, PRDScatter(rh, line));
@@ -812,6 +811,21 @@ static rh_status fixedAlloc(RHState *rh)
 	return RH_OK;
 }
 
+/* --- F-33: after an iteration, the angle-averaged stage of angle-dependent
+	   PRD may end: rho of every direction from the averaged one in the
+	   arrays and in x, the Ng histories of the populations start again
+	   (there is no other history), and so does the contraction estimate -- */
+
+static rh_status fixedPrdSwitch(RHState *rh, SolverIter *it, double iterLimit, int NmaxIter)
+{
+	if (!prdStageCheck(rh, it->niter, NmaxIter - it->niter, iterLimit)) return RH_OK;
+	RH_TRY(prdFillRho(rh, NULL));
+	RH_TRY(ngHistoriesRestart(rh));
+	resHistReset(rh);
+	stateGather(rh, it->x);
+	return RH_OK;
+}
+
 rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char   routineName[] = "iterateFixedPoint";
@@ -896,10 +910,11 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 
 		RH_TRY_GOTO(result, cleanup, stageTimer(rh, 2, STAGE_POLL, "Total Iteration"));
 
-		if (it->dpopsmax < iterLimit) {
+		if (it->dpopsmax < iterLimit && prdMayStop(rh->solver->outer.prdStage, rh->solver->outer.prdFullFrom, rh->solver->outer.prdStageIters)) {
 			converged = TRUE;
 			break;
 		}
+		RH_TRY_GOTO(result, cleanup, fixedPrdSwitch(rh, it, iterLimit, NmaxIter));
 		it->niter++;
 	}
 	rh->stop.armed = FALSE;
@@ -1586,6 +1601,29 @@ static rh_status andersonAlloc(RHState *rh)
 	return RH_OK;
 }
 
+/* --- F-33: the angle-averaged stage of angle-dependent PRD has ended.
+	   The history is of another map (the angle-averaged G): dropped, with the
+	   safeguard window, and the next point is the plain step G(x), with rho of
+	   every direction from the averaged one, in x and in G at the last accepted
+	   point (the same vector). The state arrays follow with the next G -- */
+
+static rh_status andersonPrdSwitch(RHState *rh, SolverIter *it)
+{
+	AndersonIter *an = &it->anderson;
+	const size_t  N  = (size_t) rh->solver->outer.Nstate * sizeof(double);
+
+	andersonReset(an->a, 0);
+	an->a->Naccepted = 0;
+	an->a->trial     = 0;
+	memcpy(an->gacc, an->gx, N);
+	an->haveGacc = TRUE;
+	memcpy(it->x, an->gx, N);
+	RH_TRY(prdFillRho(rh, it->x));
+	RH_TRY(prdFillRho(rh, an->gacc));
+	Message(rh, "  Anderson: history reset at the switch; plain step\n");
+	return RH_OK;
+}
+
 rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char   routineName[] = "iterateAnderson";
@@ -1738,10 +1776,17 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 		setLastChange(rh, it->dpopsmax);
 		it->measured   = it->niter;
 		it->lastChange = it->dpopsmax;
-		RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &it->et, it->niter, x, gx, it->dpopsmax, iterLimit, &stop));
+		stop           = FALSE; /* F-33: not while angle-averaged, nor just after the switch: ERROR_LIMIT's test stays where it was */
+		if (prdMayStop(rh->solver->outer.prdStage, rh->solver->outer.prdFullFrom, rh->solver->outer.prdStageIters))
+			RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &it->et, it->niter, x, gx, it->dpopsmax, iterLimit, &stop));
 		if (stop) converged = TRUE;
 		RH_TRY_GOTO(status, cleanup, stageTimer(rh, 2, STAGE_POLL, "Total Iteration"));
 		if (converged) break;
+		if (prdStageCheck(rh, it->niter, NmaxIter - it->niter, iterLimit)) {
+			RH_TRY_GOTO(status, cleanup, andersonPrdSwitch(rh, it));
+			it->niter++;
+			continue;
+		}
 		/* --- The next point --                          -------------- */
 
 		toVars(rh, x, u, valid);
@@ -2001,11 +2046,32 @@ static rh_status newtonAlloc(RHState *rh)
 	return RH_OK;
 }
 
+/* --- F-33: at the base point (x, gx), after its error test: the
+	   angle-averaged stage of angle-dependent PRD may end. rho of every
+	   direction from the averaged one, in x and gx; the step that follows
+	   is the plain one (G of the base point, no Krylov), after which the
+	   forcing starts again (rnorm_prev = 0). The budget counts G evaluations, so a switch needs
+	   one left. A stop during that evaluation resumes from the filled pair
+	   (the one step after it is then not the Newton step of that G) -- */
+
+static rh_status newtonPrdSwitch(RHState *rh, NewtonIter *nw, int NmaxIter, double iterLimit, bool_t *toFull)
+{
+	SolverIter *it = &rh->solver->outer.iter;
+
+	*toFull = FALSE;
+	if (nw->s.Neval >= NmaxIter || !prdStageCheck(rh, it->niter, NmaxIter - (int) nw->s.Neval, iterLimit)) return RH_OK;
+	RH_TRY(prdFillRho(rh, it->x));
+	RH_TRY(prdFillRho(rh, nw->gx));
+	*toFull = TRUE;
+	Message(rh, "  Newton: the PRD stage ended; plain step, the forcing starts again\n");
+	return RH_OK;
+}
+
 rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 {
 	const char routineName[] = "iterateNewton";
 
-	bool_t converged = FALSE, stopped = FALSE, accepted, Gok, stop;
+	bool_t converged = FALSE, stopped = FALSE, accepted, Gok, stop, toFull = FALSE;
 	char   limits[256];
 	int    k = rh->options->input.Newton_krylov_max, kmax, nback, Nhalve, n, ninf,
 		Nreason[GUARD_NRESULT], Nbadtrial = 0;
@@ -2110,11 +2176,14 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 			RH_TRY_GOTO(status, cleanup, snapshotTake(rh, it, 0));
 			it->dpopsmax = printChange(rh, it->niter, x, gx);
 			setLastChange(rh, it->dpopsmax);
-			RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &it->et, it->niter, x, gx, it->dpopsmax, iterLimit, &stop));
+			stop = FALSE; /* F-33: as in iterateAnderson */
+			if (prdMayStop(rh->solver->outer.prdStage, rh->solver->outer.prdFullFrom, rh->solver->outer.prdStageIters))
+				RH_TRY_GOTO(status, cleanup, errorTestStop(rh, &it->et, it->niter, x, gx, it->dpopsmax, iterLimit, &stop));
 			if (stop) {
 				converged = TRUE;
 				break;
 			}
+			RH_TRY_GOTO(status, cleanup, newtonPrdSwitch(rh, nw, NmaxIter, iterLimit, &toFull));
 			nw->s.headDone = TRUE;
 		}
 		RH_TRY_GOTO(status, cleanup, snapshotTake(rh, it, 1));
@@ -2132,7 +2201,7 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 		nw->s.eta = newtonForcing(nw->s.Nsteps == 0, nw->s.eta, rnorm, nw->s.rnorm_prev,
 								  rh->options->input.Newton_eta_max,
 								  (it->et.limit > 0.0) ? MIN(iterLimit, it->et.target) : iterLimit);
-		kmax      = (int) MIN((long) k, NmaxIter - nw->s.Neval - 1);
+		kmax      = (toFull) ? 0 : (int) MIN((long) k, NmaxIter - nw->s.Neval - 1); /* F-33: toFull takes the plain step below */
 		for (i = 0; i < rh->solver->outer.Nstate; i++) rt[i] = -r[i];
 		memset(&gres, 0, sizeof(gres));
 		gres.rnorm0 = gres.rnorm = rnorm;
@@ -2267,7 +2336,8 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 			nw->s.Neval++;
 			nw->s.Nbase++;
 		}
-		nw->s.rnorm_prev = rnorm;
+		nw->s.rnorm_prev = (toFull) ? 0.0 : rnorm; /* F-33: the forcing of the angle-dependent map starts again */
+		toFull           = FALSE;
 		RH_TRY_GOTO(status, cleanup, stageTimer(rh, 2, STAGE_POLL, "Newton step"));
 		nw->s.headDone = FALSE;
 		it->niter++;

@@ -87,6 +87,7 @@ typedef struct {
 	double seconds[WORK_NTIMER];
 	long   Nrates, Nrates_lu;      /* rate equations solved, with LU (N-31) */
 	long   prd_kept;               /* angle-dependent PRD weights kept at a profile refresh instead of dropped (F-31) */
+	long   prd_angle_builds;       /* builds of the angle-dependent PRD weights (PRDAngleScatter), not the angle-averaged ones (F-33) */
 	long   bg_lambda[WORK_NPHASE]; /* wavelength solves of the background
 										scattering iteration (N-51) */
 

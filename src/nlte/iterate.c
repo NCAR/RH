@@ -78,11 +78,13 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 	RH_TRY(stageTimer(rh, 1, STAGE_START, NULL));
 	workPhase(rh, WORK_ITERATE);
 	t_start = wallClock();
+	prdStageBegin(rh, rh->solver->outer.iter.active); /* F-33 */
 
 	/* --- The rate matrices live for the length of the solve: made
 		   here for all four solvers, freed when it ends or stops (Q-111) -- */
 
 	if ((status = solverGammaAlloc(rh)) != RH_OK) {
+		status = prdStageEnd(rh, status);
 		solverGammaFree(rh);
 		solveInfoEnd(rh, status, 0, 0.0);
 		return status;
@@ -102,6 +104,7 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 		status = iterateNg(rh, NmaxIter, iterLimit);
 		break;
 	}
+	status = prdStageEnd(rh, status); /* F-33: the output is of the configured PRD treatment */
 	solverGammaFree(rh);
 	rh->solver->outer.info.seconds = wallClock() - t_start;
 	if (status != RH_OK) return status;
@@ -202,11 +205,10 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 
 		Message(rh, "\n -- Iteration %3d\n", niter);
 		RH_TRY_GOTO(status, cleanup, updatePopulations(rh, niter, &dpopsmax));
-		profilesStale            = TRUE; /* B-155 */
-		measured                 = niter;
-		lastChange               = dpopsmax;
-		rh->solver->outer.rLast  = dpopsmax; /* F-31 */
-		rh->solver->outer.rValid = TRUE;
+		profilesStale = TRUE; /* B-155 */
+		measured      = niter;
+		lastChange    = dpopsmax;
+		prdStageMeasured(rh, dpopsmax); /* F-31, F-33 */
 
 		if (rh->model->NPRDactive > 0) {
 
@@ -231,20 +233,19 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 			   problem --                                   ------------ */
 
 		if (niter < rh->options->input.CR_Nstep) {
-			for (nact = 0; nact < rh->model->Nactiveatom; nact++) {
-				atom = rh->model->activeatoms[nact];
-				NgFreeClear(rh, &atomState(rh, atom)->Ng_n);
-				RH_TRY_GOTO(status, cleanup, NgInit(rh, atom->Nlevel * rh->atmos->Nspace, rh->options->input.Ngdelay, rh->options->input.Ngorder, rh->options->input.Ngperiod, atomState(rh, atom)->n[0], &atomState(rh, atom)->Ng_n));
-			}
-			for (nact = 0; nact < rh->model->Nactivemol; nact++) {
-				molecule = rh->model->activemols[nact];
-				Ngorder  = (rh->options->input.accelerate_mols) ? rh->options->input.Ngorder : 0;
-				NgFreeClear(rh, &moleculeState(rh, molecule)->Ng_nv);
-				RH_TRY_GOTO(status, cleanup, NgInit(rh, molecule->Nv * rh->atmos->Nspace, rh->options->input.Ngdelay, Ngorder, rh->options->input.Ngperiod, moleculeState(rh, molecule)->nv[0], &moleculeState(rh, molecule)->Ng_nv));
-			}
-		} else if (dpopsmax < iterLimit) {
+			RH_TRY_GOTO(status, cleanup, ngHistoriesRestart(rh));
+		} else if (dpopsmax < iterLimit && prdMayStop(rh->solver->outer.prdStage, rh->solver->outer.prdFullFrom, rh->solver->outer.prdStageIters)) {
 			converged = TRUE;
 			break;
+		}
+
+		/* --- F-33: the angle-averaged stage of angle-dependent PRD ends:
+			   rho of every direction from the averaged one, and the Ng
+			   histories start again --                    ------------ */
+
+		if (prdStageCheck(rh, niter, MAX(NmaxIter, rh->options->input.CR_Nstep) - niter, iterLimit)) {
+			RH_TRY_GOTO(status, cleanup, prdFillRho(rh, NULL));
+			RH_TRY_GOTO(status, cleanup, ngHistoriesRestart(rh));
 		}
 		niter++;
 

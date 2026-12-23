@@ -135,6 +135,7 @@ void resetWork(RHState *rh)
 	w->Nrates                   = 0;
 	w->Nrates_lu                = 0;
 	w->prd_kept                 = 0;
+	w->prd_angle_builds         = 0;
 	w->phase                    = WORK_INITIAL;
 }
 /* ------- end ---------------------------- resetWork.c ------------- */
@@ -171,6 +172,9 @@ void printWork(RHState *rh)
 		if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
 			Message(rh, "    PRD weights: %ld builds, %ld skipped (PRD_REBUILD_FACTOR = %g)\n",
 					rh->solver->work.calls[WORK_PRDWEIGHTS], rh->solver->work.prd_kept, rh->options->input.PRD_rebuild_factor);
+		if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
+			Message(rh, "    PRD angle-dependent weights: %ld builds; angle-dependent PRD from iteration %d (PRD_ANGLE_SWITCH = %g)\n",
+					rh->solver->work.prd_angle_builds, rh->solver->outer.prdFullFrom, rh->options->input.PRD_angle_switch);
 	}
 	if (rh->solver->work.bg_lambda[WORK_INITIAL] + rh->solver->work.bg_lambda[WORK_ITERATE] +
 			rh->solver->work.bg_lambda[WORK_FINAL] >

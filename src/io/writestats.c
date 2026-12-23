@@ -119,6 +119,8 @@ void rhWriteStats(RHState *rh, const char *path)
 	writeLongs(fp, "bg_lambda", "[phase]", w->bg_lambda, WORK_NPHASE);
 	fprintf(fp, "prd_weight_builds = %ld    # builds of the PRD redistribution weights (B-155, F-31)\n", w->calls[WORK_PRDWEIGHTS]);
 	fprintf(fp, "prd_weight_seconds = %.6f\n", w->seconds[WORK_PRDWEIGHTS]);
+	fprintf(fp, "prd_angle_weight_builds = %ld    # of them, builds of the angle-dependent weights (prd.angle_dependence = \"full\"; the angle-averaged ones are cheap) (F-33)\n", w->prd_angle_builds);
+	fprintf(fp, "prd_full_from = %d    # the iteration the angle-dependent PRD began at: 1 from the start (prd.angle_switch = 0), 0 not a run with angle-dependent PRD (F-33)\n", rh->solver->outer.prdFullFrom);
 	fprintf(fp, "prd_weights_kept = %ld    # profile refreshes that kept the angle-dependent weights (prd.rebuild_factor)\n", w->prd_kept);
 
 	for (n = 0; n < rh->stats.Nstage; n++) {

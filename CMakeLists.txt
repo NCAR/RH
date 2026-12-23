@@ -218,7 +218,7 @@ set(rh_physics background barklem broad chemequil cocollisions collision
   planck prdfold prdh prdrho profile rayleigh scatter solvene thomson
   vacuumtoair voigt zeeman)
 set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
-set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate redistribute
+set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate prdstage redistribute
   solver statequil)
 set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options raystaterestart readonlysum rhstate setatmos sortlambda tables modelfiles)
 set(rh_io_srcs abundance getline loadbuf pops_xdr
@@ -963,7 +963,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(restart_files restart_files
       --twosolves $<TARGET_FILE:rhf1d_twosolves> --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(prd_rebuild prd_rebuild --rh $<TARGET_FILE:rh_main>)
-  set_tests_properties(e2e_prd_rebuild PROPERTIES TIMEOUT 1800) # angle-dependent PRD, about 100 s (F-31)
+  set_tests_properties(e2e_prd_rebuild PROPERTIES TIMEOUT 1800) # angle-dependent PRD, about 190 s (F-31, F-33)
   rh_add_e2e(state_restart state_restart --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(opacity_fudge opacity_fudge --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(kurucz_vdw kurucz_vdw --rh $<TARGET_FILE:rh_main>)
@@ -1122,7 +1122,7 @@ set(RH_TEST_COST_TABLE
   "^e2e_checkpoint$|155"
   "^e2e_columns$|150"
   "^e2e_ray_state$|130"
-  "^e2e_prd_rebuild$|100"
+  "^e2e_prd_rebuild$|190"
   "^api_synthmu_nodes_full$|130"
   "^e2e_(columns_rerun|hdf5_writers)$|115"
   "^e2e_state_restart$|110"
