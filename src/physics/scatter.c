@@ -921,6 +921,7 @@ rh_status PRDAngleScatter(RHState *rh, AtomicLine *PRDline)
 	if (job.initialize) {
 		RH_TRY_GOTO(result, cleanup, prdRecordBuild(rh, PRDline, job.adamp));
 		workAdd(rh, WORK_PRDWEIGHTS, wallClock() - t_start); /* a call that builds the weights (B-155) */
+		rh->solver->work.prd_angle_builds++;                 /* of the angle-dependent kind (F-33) */
 	}
 	snprintf(label, sizeof(label), "Scatter Int %5.1f", PRDline->lambda0);
 	RH_TRY_GOTO(result, cleanup, stageTimer(rh, 3, STAGE_POLL, label));

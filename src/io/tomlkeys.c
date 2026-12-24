@@ -156,6 +156,7 @@ const KeyDef tomlKeys[] = {
 	{"prd.n_max_iter", K_INT, "PRD_N_MAX_ITER", NULL, 0, 0},
 	{"prd.damping", K_FLOAT, "PRD_DAMPING", NULL, 0, 0},
 	{"prd.rebuild_factor", K_FLOAT, "PRD_REBUILD_FACTOR", NULL, 0, 0},
+	{"prd.angle_switch", K_FLOAT, "PRD_ANGLE_SWITCH", NULL, 0, 0},
 	{"prd.angle_dependence", K_ENUM, "PRD_ANGLE_DEP", ePrdAngle, 0, 0},
 	{"prd.xrd", K_BOOL, "XRD", NULL, 0, 0},
 	{"prd.hybrid_limit_memory", K_BOOL, "PRDH_LIMIT_MEM", NULL, 0, 0},

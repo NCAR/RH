@@ -123,6 +123,8 @@ void optionsInit(RHState *rh)
 		 setdoubleValue},
 		{"PRD_REBUILD_FACTOR", "1.0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_rebuild_factor),
 		 setdoubleValue},
+		{"PRD_ANGLE_SWITCH", "10.0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_angle_switch),
+		 setdoubleValue},
 		{"PRD_NG_DELAY", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_Ngdelay),
 		 setintValue},
 		{"PRD_NG_ORDER", "0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.PRD_Ngorder),
@@ -715,7 +717,9 @@ rh_status optionsFinish(RHState *rh)
 	   the change (N-38); 0 would freeze rho. The weights of
 	   angle-dependent PRD are kept while the damping moved by at most
 	   PRD_REBUILD_FACTOR times the change of the populations (F-31); 0
-	   rebuilds at every change -- ------------------------------- */
+	   rebuilds at every change. PRD_ANGLE_SWITCH (F-33) is the factor of
+	   ITER_LIMIT below which the angle-dependent PRD takes over from the
+	   angle-averaged one; 0 is angle-dependent from the start -- ------ */
 
 static rh_status checkPrdFactors(RHState *rh)
 {
@@ -728,6 +732,10 @@ static rh_status checkPrdFactors(RHState *rh)
 	if (!(rh->options->input.PRD_rebuild_factor >= 0.0) || !isfinite(rh->options->input.PRD_rebuild_factor)) {
 		return Fail(rh, RH_E_INPUT, routineName, "Value of PRD_REBUILD_FACTOR should be a finite number of at least 0, not %g",
 					rh->options->input.PRD_rebuild_factor);
+	}
+	if (!(rh->options->input.PRD_angle_switch >= 0.0) || !isfinite(rh->options->input.PRD_angle_switch)) {
+		return Fail(rh, RH_E_INPUT, routineName, "Value of PRD_ANGLE_SWITCH should be a finite number of at least 0, not %g",
+					rh->options->input.PRD_angle_switch);
 	}
 	return RH_OK;
 }

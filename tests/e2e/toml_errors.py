@@ -292,6 +292,8 @@ case("damping_above_one", "1d", [rep('angle_dependence = "averaged"', 'angle_dep
      "damping = 1.5", "prd.damping = 1.5 should be in (0, 1]")
 case("rebuild_factor_negative", "1d", [rep('angle_dependence = "averaged"', 'angle_dependence = "averaged"\nrebuild_factor = -1')],
      "rebuild_factor = -1", "prd.rebuild_factor = -1 should be a finite number of at least 0")
+case("angle_switch_negative", "1d", [rep('angle_dependence = "averaged"', 'angle_dependence = "averaged"\nangle_switch = -1')],
+     "angle_switch = -1", "prd.angle_switch = -1 should be a finite number of at least 0")
 case("reference_nm_zero_1d", "1d", [add("[wavelengths]", "reference_nm = 0.0")], "reference_nm = 0.0",
      "wavelengths.reference_nm = 0 should be larger than 0.0 in plane_1d")
 case("reference_nm_negative_2d", "2d", [rep("reference_nm = 0.0", "reference_nm = -1.0")], "reference_nm = -1.0",

@@ -159,8 +159,11 @@ static rh_status freshSolve(RHState *rh, bool_t warm)
 
 	/* --- Counters and notes of the run --          -------------- */
 
-	rh->solver->outer.Gcount = 0;
-	rh->solver->outer.rValid = FALSE;
+	rh->solver->outer.Gcount        = 0;
+	rh->solver->outer.rValid        = FALSE;
+	rh->solver->outer.prdStage      = PRD_STAGE_FULL; /* F-33 */
+	rh->solver->outer.prdFullFrom   = 0;
+	rh->solver->outer.prdStageIters = 0;
 	resetWork(rh);
 	rh->error.exitFlags                   = 0;
 	rh->solver->chemequil.chemLastChange  = 0.0;

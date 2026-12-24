@@ -1404,6 +1404,8 @@ static void checkPrdFactors(Doc *D)
 		problem(D, d, "prd.damping = %g should be in (0, 1]", number(d));
 	if ((d = get(D, "prd.rebuild_factor")) != NULL && !(number(d) >= 0.0 && isfinite(number(d))))
 		problem(D, d, "prd.rebuild_factor = %g should be a finite number of at least 0", number(d));
+	if ((d = get(D, "prd.angle_switch")) != NULL && !(number(d) >= 0.0 && isfinite(number(d))))
+		problem(D, d, "prd.angle_switch = %g should be a finite number of at least 0", number(d));
 }
 
 static void checkRest(Doc *D)

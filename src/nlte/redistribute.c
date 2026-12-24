@@ -119,7 +119,7 @@ rh_status Redistribute(RHState *rh, int NmaxIter, double iterLimit)
 						RH_TRY_GOTO(result, cleanup, RH_REALLOC(rh, old, lineState(rh, line)->Ng_prd->N));
 						memcpy(old, lineState(rh, line)->rho_prd[0], (size_t) lineState(rh, line)->Ng_prd->N * sizeof(double));
 					}
-					if (rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
+					if (prdAngleNow(rh)) /* F-33: angle-averaged at first */
 						RH_TRY_GOTO(result, cleanup, PRDAngleScatter(rh, line));
 					else
 						RH_TRY_GOTO(result, cleanup, PRDScatter(rh, line));

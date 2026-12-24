@@ -736,6 +736,15 @@
       "legacy": "PRD_REBUILD_FACTOR"
     },
     {
+      "key": "prd.angle_switch",
+      "type": "float",
+      "default": 10.0,
+      "required": false,
+      "geometries": ["1d", "2d", "3d"],
+      "methods": "all",
+      "legacy": "PRD_ANGLE_SWITCH"
+    },
+    {
       "key": "prd.angle_dependence",
       "type": "enum",
       "values": ["averaged", "approximate", "full"],

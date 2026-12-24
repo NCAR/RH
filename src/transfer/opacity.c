@@ -46,6 +46,15 @@
 #include "geometryops.h"
 #include "state.h"
 
+/* --- The row of rho of angle-dependent PRD for wavelength la and direction (mu, to_obs): while the PRD is still
+	   angle-averaged (F-33) the one row of the wavelength, afterwards the row of the direction -- ------- */
+
+static int prdRhoRow(const RHState *rh, int la, int mu, int to_obs)
+{
+	if (rh->solver->outer.prdStage == PRD_STAGE_AVERAGED) return la;
+	return 2 * (rh->model->rays.Nrays * la + mu) + to_obs;
+}
+
 /* --- Function prototypes --                          -------------- */
 
 double MolProfile(RHState *rh, MolecularLine *mrt, int k, int mu, bool_t to_obs,
@@ -263,7 +272,10 @@ rh_status Opacity(RHState *rh, int nspect, int mu, bool_t to_obs, bool_t initial
 						break;
 
 					case PRD_ANGLE_DEP:
-						lamu = 2 * (rh->model->rays.Nrays * la + mu) + to_obs;
+
+						/* --- F-33: while the PRD is angle-averaged, rho is that of row la for every direction -- */
+
+						lamu = prdRhoRow(rh, la, mu, to_obs);
 						for (k = 0; k < rh->atmos->Nspace; k++)
 							ast->rhth[nt].gij[n][k] *= lineState(rh, line)->rho_prd[lamu][k];
 
