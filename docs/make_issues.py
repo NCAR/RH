@@ -95,7 +95,7 @@ MILESTONE = {
         'B-10 M-1 M-10 M-2 M-3 M-4 M-5 M-6 M-7 M-8 M-9 S-15'
     ).split(),
     'Physics and numerics': (
-        'B-128 B-140 B-98 N-30 N-69 N-70 N-71 N-72 N-73 N-74 N-75 N-76 N-77 N-85 N-86 N-87'
+        'B-128 B-140 B-98 N-30 N-88 N-69 N-70 N-71 N-72 N-73 N-74 N-75 N-76 N-77 N-85 N-86 N-87'
     ).split(),
     'RH 1.5D': (
         'N-79 N-80 N-81 N-82 N-83 N-84 Q-104 Q-105 Q-106 Q-108'
