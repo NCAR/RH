@@ -37,7 +37,9 @@ def _small3d(t):
 # fixture holds, rays: the ray.input texts and the ray files they give (the main run is the fixture of main))
 FIXTURES = {
     "1d": dict(case="1d", edit=None, files=STATE),
-    "1d_nofield": dict(case="1d_nofield", edit=None, files=RESULTS),
+    # (the fixture was made with ANDERSON_EXTRAPOLATE = ALL, the 1-D default until S-16: pinned, since the TOML run of
+    # the main case, from which e2e_convert_to_rays restarts the rays, must repeat it)
+    "1d_nofield": dict(case="1d_nofield", edit=lambda t: t.rstrip("\n") + "\nANDERSON_EXTRAPOLATE = ALL\n", files=RESULTS),
     "1d_prd": dict(case="1d", edit=_prd, files=RESULTS),
     "2d": dict(case="2d", edit=None, files=RESULTS),
     "3d_run": dict(case="3d_run", edit=_small3d, files=RESULTS),

@@ -185,8 +185,8 @@ void optionsInit(RHState *rh)
 		 offsetof(Options, input.Anderson_variables), setSolverVariables},
 		{"ANDERSON_COEFFICIENTS", "GLOBAL", FALSE, KEYWORD_DEFAULT,
 		 offsetof(Options, input.Anderson_coefficients), setAndersonCoefficients},
-		/* --- POPULATIONS_RHO in 2-D and 3-D, set below (S-11) -- */
-		{"ANDERSON_EXTRAPOLATE", "ALL", FALSE, KEYWORD_DEFAULT,
+		/* --- POPULATIONS_RHO in every geometry (S-11, S-16) -- */
+		{"ANDERSON_EXTRAPOLATE", "POPULATIONS_RHO", FALSE, KEYWORD_DEFAULT,
 		 offsetof(Options, input.Anderson_extrapolate), setAndersonExtrapolate},
 		{"NEWTON_NOISE", "1.0E-10", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.Newton_noise),
 		 setdoubleValue},
@@ -279,14 +279,6 @@ void optionsInit(RHState *rh)
 	}
 	memcpy(rh->options->keyword, theKeywords, sizeof(theKeywords));
 	rh->options->Nkeyword = (int) (sizeof(theKeywords) / sizeof(theKeywords[0]));
-
-	/* --- The default solver is ANDERSON in every geometry (S-10,
-		   S-11). In 2-D and 3-D it extrapolates only the populations
-		   and the PRD rho, and carries J from G: a history of the whole
-		   state does not fit in memory there (S-11, item 6) -- ----- */
-
-	if (rh->model->topology != ONE_D_PLANE)
-		setKeywordValue(rh, "ANDERSON_EXTRAPOLATE", "POPULATIONS_RHO");
 }
 /* ------- end ---------------------------- optionsInit ------------- */
 

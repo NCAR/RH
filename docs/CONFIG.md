@@ -298,7 +298,7 @@ Only with `solver.method = "anderson"`. Every key is a range check as in `option
 | `safeguard_window` | integer | `10` | 1 .. `ANDERSON_WINDOW_MAX` | `ANDERSON_SAFEGUARD_WINDOW` |  |
 | `variables` | string | `"log"` | `"log"`, `"relative"` | `ANDERSON_VARIABLES` |  |
 | `coefficients` | string | `"global"` | `"global"`, `"per_block"` | `ANDERSON_COEFFICIENTS` |  |
-| `extrapolate` | string | `"all"` in 1-D, `"populations_rho"` in 2-D/3-D | `"all"`, `"populations"`, `"populations_rho"` | `ANDERSON_EXTRAPOLATE` | The default depends on the geometry (S-11): set in `optionsInit` today; the message of a conflict names the default when the key was not set. |
+| `extrapolate` | string | `"populations_rho"` | `"all"`, `"populations"`, `"populations_rho"` | `ANDERSON_EXTRAPOLATE` | The default is the same in every geometry (S-16; `"all"` in 1-D before, S-11 set `"populations_rho"` in 2-D/3-D). Without PRD lines `populations_rho` runs as `populations`; the default says nothing about it, a keyword file or TOML that sets `populations_rho` gets a warning. The start banner marks the default `(the default)`. |
 
 ### `[solver.newton]`
 
@@ -548,7 +548,7 @@ the derived pieces below. Relative paths are copied as written.
 | `NG_*` with `SOLVER = FIXED_POINT` | `solver.ng.*` | the same table as with `NG` |
 | `PRD_ITER_LIMIT`, `PRD_NG_*`, `COLL_RELAX_*` (with `NG`) | `solver.ng.prd.*`, `solver.ng.collisional_relaxation.*` | as renames; with any other solver only the "off" values are accepted by legacy (`PRD_NG_ORDER = 0`, `PRD_ITER_LIMIT = 0`, `COLL_RELAX_NSTEP = 0`, `COLL_RELAX_FACTOR = 1`) and the converter drops them |
 | `ITER_LIMIT` unset, `ERROR_LIMIT` set | `solver.error_limit` only | `iter_limit` is not written (it takes `error_limit` at run time, as legacy) |
-| `ANDERSON_EXTRAPOLATE` unset | not written | the default is by geometry (`"all"` in 1-D, `"populations_rho"` in 2-D/3-D) |
+| `ANDERSON_EXTRAPOLATE` unset | not written | the default is `"populations_rho"` in every geometry (S-16; `"all"` in 1-D before) |
 | `PRD_DAMPING` unset | not written | default 0.7, 1.0 with `ng` |
 | `BACKGROUND_ITER_LIMIT` unset | not written | derived (see `background.scattering.iter_limit`) |
 | `BACKGROUND_DOUBLE` unset | not written | derived (`true` with `solve_ne = "iteration"` and a G solver) |
@@ -607,7 +607,7 @@ conflicts (warning per item, then one error), the TOML reader reports every conf
 | 33 | 716 same with `BACKGROUND_DOUBLE = FALSE` set (else forced `TRUE`) | `storage.background.double_precision = false` set in that case: error; unset: `true` | kept |
 | 34 | 726 total of the counted conflicts | one error "solver.method = ...: N settings conflict with it" after the individual messages | kept |
 | 35 | required keywords missing ("Missing input value for required keyword") | the required keys of section 2 | kept |
-| 36 | default rules: `PRD_DAMPING` 1.0 with `NG`; `PRD_ITER_LIMIT` 0 unless `NG`; `ANDERSON_EXTRAPOLATE` by geometry; `BACKGROUND_ITER_LIMIT`; `ITER_LIMIT` from `ERROR_LIMIT` | as defaults (tables) | kept |
+| 36 | default rules: `PRD_DAMPING` 1.0 with `NG`; `PRD_ITER_LIMIT` 0 unless `NG`; `ANDERSON_EXTRAPOLATE` `POPULATIONS_RHO` (S-16); `BACKGROUND_ITER_LIMIT`; `ITER_LIMIT` from `ERROR_LIMIT` | as defaults (tables) | kept |
 | 37 | `setAngleSet`, `setStokesMode`, ... unknown enumeration value: error | unknown string: error naming the allowed values | kept |
 | 38 | `S_PARABOLIC`, `DELO_PARABOLIC`: removed, error with advice | unknown value; the message keeps the advice | kept |
 

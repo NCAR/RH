@@ -1858,7 +1858,7 @@ the default-solver design above (§9 Q1 for Anderson). Step 1 (the code)
 is #310. Step 3 (the defaults): the user decided 2026-11-13 from the 2-D
 measurements that `ANDERSON` with `POPULATIONS_RHO` is the default of
 `rhsc2d` and `rhsc3d`, and that 1-D keeps `ALL` (the numbers are in
-`docs/changes/S-11.md`). The write-up of step 2, with the 1-D
+`docs/changes/S-11.md`; S-16 later made `POPULATIONS_RHO` the 1-D default too, see "As built (S-16)" below). The write-up of step 2, with the 1-D
 measurements redone after S-13, is still to come.
 
 - The plumbing of decision 2 is checked by the solver itself. Before
@@ -2043,6 +2043,19 @@ the change is mostly which entries Anderson's vectors hold.
   - A short `POPULATIONS` run is bit-reproducible.
   - The keyword under another solver stops the run.
 - Unit: none new. `anderson.c` does not change.
+
+**As built (S-16, 2026-12-26).** Item 6 allowed `POPULATIONS_RHO` as the
+1-D default too, if it converged wherever `ALL` did and needed at most
+1.1× the G evaluations. The user decided it on 54 1-D cases (static FAL-C
+to moving, magnetic Bifrost columns; CRD and PRD; `evidence/s15-oned/`):
+`POPULATIONS_RHO` was never slower than `ALL` (52 of 54 within 10 %),
+about 6 % cheaper per iteration, and every run converged. So
+`ANDERSON_EXTRAPOLATE` (`solver.anderson.extrapolate`) defaults to
+`POPULATIONS_RHO` in every geometry, and `optionsInit` no longer sets it
+by topology; the table default is the default. At the same `ITER_LIMIT`
+it is 2–6× less accurate in about 10 cases (N-88). `ALL` stays an option.
+Without PRD lines `POPULATIONS_RHO` runs as `POPULATIONS`, silently when
+it is the default. Details: `docs/changes/S-16.md`.
 
 ### S-13 — The inversion guard (measured, decided 2026-11-11)
 

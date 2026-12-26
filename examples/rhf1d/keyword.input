@@ -115,8 +115,8 @@
 # Iteration scheme (KEYWORD_DEFAULT): ANDERSON, the default in 1-D (and
 # in 2-D and 3-D); NG (MALI with Ng
 # acceleration, the default before S-10); FIXED_POINT; or NEWTON_KRYLOV.
-# See docs/SOLVER.md. ANDERSON_EXTRAPOLATE defaults to ALL here, to
-# POPULATIONS_RHO in 2-D and 3-D. A setting that the solver would not honour stops
+# See docs/SOLVER.md. ANDERSON_EXTRAPOLATE defaults to POPULATIONS_RHO in
+# every geometry (ALL here before S-16). A setting that the solver would not honour stops
 # the run: the NG_*, PRD_ITER_LIMIT and PRD_NG_* settings below belong
 # to SOLVER = NG (FIXED_POINT also takes NG_*); other solvers accept
 # only the value that means "off" (0), where there is one.

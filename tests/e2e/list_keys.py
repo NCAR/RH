@@ -56,8 +56,8 @@ if doc is not None:
     ck.check(all(k["type"] != "enum" or k.get("values") for k in keys), "every enumeration lists its values")
     by = {k["key"]: k for k in keys}
     ck.check(by["solver.method"]["default"] == "anderson" and by["solver.anderson.extrapolate"]["default"]
-             == {"1d": "all", "2d": "populations_rho", "3d": "populations_rho"},
-             "defaults: solver.method, and solver.anderson.extrapolate per geometry")
+             == "populations_rho",
+             "defaults: solver.method, and solver.anderson.extrapolate (the same in every geometry, S-16)")
     ck.check(by["solver.n_max_iter"]["required"] is True and by["solver.n_max_iter"]["default"] is None,
              "solver.n_max_iter is required, no default")
 
