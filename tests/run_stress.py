@@ -95,8 +95,8 @@ GEOMDIR = tree.GEOMDIR
 # be compared without summation-order noise (some cases, e.g. He_large, end at
 # visibly different "converged" solutions for different thread counts).
 #
-# Cases run each program's default solver: ANDERSON everywhere (S-10; S-11
-# in 2-D and 3-D, where it extrapolates POPULATIONS_RHO). Those that test
+# Cases run each program's default solver: ANDERSON everywhere (S-10; S-11,
+# S-16: it extrapolates POPULATIONS_RHO in every geometry). Those that test
 # the Ng iteration itself (no Ng, PRD Ng, collisional relaxation, tight
 # convergence without Ng) pin it with $NG: SOLVER = NG and the Ng settings
 # the shipped keyword files had, written out, since S-10 and S-11 removed

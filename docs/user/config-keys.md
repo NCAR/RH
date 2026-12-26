@@ -382,7 +382,7 @@ Whether Anderson acceleration uses one set of mixing coefficients for the whole 
 
 ## solver.anderson.extrapolate
 
-Which parts of the state Anderson acceleration extrapolates. With `all`, populations, PRD rho, J and electron density are extrapolated. With `populations`, only the populations are; with `populations_rho`, the populations and the PRD rho. Entries that are not extrapolated take the value from the last plain iteration. The default depends on the geometry (see the default shown), so set it only if you want a different choice.
+Which parts of the state Anderson acceleration extrapolates. With `all`, populations, PRD rho, J and electron density are extrapolated. With `populations`, only the populations are; with `populations_rho`, the populations and the PRD rho. Entries that are not extrapolated take the value from the last plain iteration. The default is the same in every geometry (see the default shown): `populations_rho`; set it only if you want a different choice. Without PRD lines `populations_rho` is the same as `populations`.
 
 ## solver.newton.noise
 
