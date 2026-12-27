@@ -89,7 +89,7 @@
 # FIXED_POINT; or NEWTON_KRYLOV. See docs/SOLVER.md. In 2-D and 3-D,
 # ANDERSON extrapolates only the populations and the rho of PRD lines
 # and carries the mean intensity J from the last iteration
-# (ANDERSON_EXTRAPOLATE = POPULATIONS_RHO, the 2-D and 3-D default;
+# (ANDERSON_EXTRAPOLATE = POPULATIONS_RHO, the default in every geometry;
 # ALL also extrapolates J and needs far more memory). A setting that
 # the solver would not honour stops the run: the NG_*, PRD_ITER_LIMIT
 # and PRD_NG_* settings below belong to SOLVER = NG (FIXED_POINT also

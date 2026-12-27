@@ -1693,8 +1693,8 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 				3.0 * sizeof(double) * rh->solver->outer.Nstate / 1.0E6);
 		/* --- Without PRD lines there is no rho to extrapolate: say so
 			   when the keyword file asked for POPULATIONS_RHO, the run goes
-			   on as POPULATIONS (S-11). The 2-D and 3-D default says
-			   nothing: the banner lists the extrapolated blocks -- ----- */
+			   on as POPULATIONS (S-11). The default (POPULATIONS_RHO in
+			   every geometry, S-16) says nothing: the banner lists the extrapolated blocks -- ----- */
 
 		if (rh->options->input.Anderson_extrapolate == EXTRAPOLATE_POPULATIONS_RHO &&
 			!rh->options->input.Anderson_extrapolate_default) {

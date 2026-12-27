@@ -890,7 +890,7 @@
       "key": "solver.anderson.extrapolate",
       "type": "enum",
       "values": ["all", "populations", "populations_rho"],
-      "default": {"1d": "all", "2d": "populations_rho", "3d": "populations_rho"},
+      "default": "populations_rho",
       "required": false,
       "geometries": ["1d", "2d", "3d"],
       "methods": ["anderson"],
