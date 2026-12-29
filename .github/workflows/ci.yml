@@ -82,16 +82,20 @@ jobs:
           git ls-files '*.c' '*.h' | grep -v '_reference\.h$' |
             xargs clang-format --dry-run --Werror
 
+  # The macOS jobs run on the private runner: a throwaway macOS 26 VM on an
+  # Apple silicon Mac, one VM per job (labels in "runner"). "os" stays the
+  # name of the platform, so the job names, the status checks and the
+  # artifact names do not change.
   build:
     name: build (${{ matrix.os }}, ${{ matrix.cc }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner && fromJSON(matrix.runner) || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - { os: ubuntu-26.04, cc: gcc }
           - { os: ubuntu-26.04, cc: clang }
-          - { os: macos-26, cc: clang }       # Apple silicon
+          - { os: macos-26, cc: clang, runner: '["self-hosted","macOS","ARM64","rh-vm"]' }   # Apple silicon, private runner
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7   # numpy for unit_quantities (Q-97)
@@ -133,14 +137,16 @@ jobs:
 
   regression:
     name: regression (${{ matrix.os }}${{ matrix.sanitize && ', with sanitizers' || '' }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner && fromJSON(matrix.runner) || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # The macOS regression job runs on pushes only (after a merge): its
-        # runners are too scarce for pull requests (Q-81). The macOS build job
-        # (build, -Werror, ctest) still runs on every pull request.
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-26.04","cc":"gcc","sanitize":"address,undefined"}]' || '[{"os":"ubuntu-26.04","cc":"gcc","sanitize":"address,undefined"},{"os":"macos-26","cc":"clang"}]') }}
+        # The macOS regression job runs on every pull request again, on the
+        # private runner: Q-81 limited it to pushes while the hosted macos-26
+        # runners were too scarce, until a private macOS runner existed.
+        include:
+          - { os: ubuntu-26.04, cc: gcc, sanitize: 'address,undefined' }
+          - { os: macos-26, cc: clang, runner: '["self-hosted","macOS","ARM64","rh-vm"]' }
     permissions:
       contents: read
       pull-requests: read   # labels of the merged pull request on push
