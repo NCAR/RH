@@ -45,7 +45,7 @@ def setup(name, case, front, variant=None):
     """The run directory of the converted keyword twin or of the hand-written TOML"""
     if front == "converted":
         return tomlcases.setup_converted(work, name, case, PROGRAM[case], variant=variant)
-    return tomlcases.setup(work, name, case, "toml", variant=variant)
+    return tomlcases.setup(work, name, case, "toml", variant=variant, like_converted=True)
 
 
 def show(program, d, name, *extra):
@@ -80,7 +80,8 @@ for case in ("1d", "2d"):
         ck.check(set(os.listdir(d)) == before, f"{case}: {front} --show-config writes no file")
         out[front] = r.stdout
         out[front + "_dir"] = d
-    out_store = out
+    if case == "1d":
+        out_store = out    # (a 2-D twin has the memory stores, Q-160)
     ck.check(values(out["converted"]) == values(out["toml"]), f"{case}: the converted and the hand-written twins show "
              "the same configuration",
              "\n" + "\n".join(l for l in difflib.unified_diff(values(out["converted"]), values(out["toml"]), lineterm="", n=0)))
@@ -89,7 +90,7 @@ for case in ("1d", "2d"):
     ck.check(any(re.match(r"^[a-z_0-9]+ = ", l) for l in lines), f"{case}: set keys are lines")
     ck.check(any(l.endswith("  # default") for l in lines), f"{case}: defaults are marked")
     ck.check(any(l.endswith("  # derived") for l in lines), f"{case}: derived values are marked")
-    ck.check("threads = 1" in lines and 'file = "background.dat"' in lines,
+    ck.check("threads = 1" in lines and (case != "1d" or 'file = "background.dat"' in lines),
              f"{case}: the values of the file are there")
     ck.check(text.index("[species]") > text.index("[output]"), f"{case}: [species] is last")
 

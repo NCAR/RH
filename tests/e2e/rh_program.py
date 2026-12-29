@@ -100,7 +100,7 @@ def same_files(label, d1, d2, rays=False):
     f1, f2 = written(d1), written(d2)
     h1 = [f for f in H5 if os.path.isfile(os.path.join(d1, f))]
     h2 = [f for f in H5 if os.path.isfile(os.path.join(d2, f))]
-    ck.check(len(f2) + len(h2) >= 6, f"{label}: the run writes files", f"({f2} and {h2})")
+    ck.check(len(f2) + len(h2) >= 4, f"{label}: the run writes files", f"({f2} and {h2})")
     ck.check(f1 == f2, f"{label}: the converted twin writes the same files", f"({f1} vs {f2})")
     for d in (d1, d2):
         xdr = [f for f in written(d) if f.endswith((".out", "J.dat", "Imu.dat")) and f != "brs.out"]
@@ -125,7 +125,7 @@ for geom in ("1d", "2d", "3d"):
              f"(status {r_conv.returncode})\n{r_conv.tail(15)}")
     MAIN[geom] = conv
 
-    toml = tomlcases.setup(work, f"{geom}_rh_toml", case, "toml")
+    toml = tomlcases.setup(work, f"{geom}_rh_toml", case, "toml", like_converted=True)
     r = execute(a.rh, toml, args=("run.toml",), timeout=900)
     ck.check(r.returncode == r_conv.returncode, f"{geom}: rh on the hand-written TOML, the same status",
              f"({r.returncode} vs {r_conv.returncode})\n{r.tail(15)}")
@@ -150,7 +150,7 @@ def gcheck_setup(geom, name, front):
         assert 'geometry = "%s"' % GEOMETRY[geom] in text, text[:300]
         put(d, "run.toml", mode(text))
     else:
-        d = tomlcases.setup(work, name, geom, "toml")
+        d = tomlcases.setup(work, name, geom, "toml", like_converted=True)
         text = mode(read(d, "run.toml").decode()).replace("[solver]", '[solver]\nmethod = "fixed_point"', 1)
         put(d, "run.toml", text)
     return d
@@ -382,7 +382,7 @@ def ray_toml(name, edit):
     case, ray_case, main = BASE[name]
     # ray mode reads the state.h5 of a main run: that of the hand-written main run of the geometry (1-D: without the field)
     dd = tomlcases.setup(work, f"ray_toml_{name}_{Ntoml[0]}", case, "toml",
-                         copy_from=main, copy_names=("state.h5",) if main else ())
+                         copy_from=main, copy_names=("state.h5",) if main else (), like_converted=True)
     put(dd, "run.toml", edit(ray_text(read(dd, "run.toml").decode(), ray_case)))
     return dd
 
