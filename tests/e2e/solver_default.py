@@ -59,7 +59,7 @@ for name, program, rundir, want in (
     report_run(f"{name} without SOLVER iterates with ANDERSON, {want} (the default)", ok, r)
 
 # --- Without PRD lines: the default is silent, an explicit setting warns
-WARN = "ANDERSON_EXTRAPOLATE = POPULATIONS_RHO, but there are no PRD"
+WARN = 'solver.anderson.extrapolate = "populations_rho", but there are no PRD'
 for gname, program, rundir in (("rh_1d", a.rhf1d, "rhf1d"), ("rh_2d", a.rhsc2d, "rhsc2d")):
     for label, extra, warn in (("default", [], False),
                                ("explicit", [("ANDERSON_EXTRAPOLATE", "POPULATIONS_RHO")], True)):

@@ -458,11 +458,11 @@ static rh_status checkable(RHState *rh, const char *routineName)
 {
 	if (rh->options->input.solver == SOLVER_NG)
 		return Fail(rh, RH_E_INPUT, routineName,
-					"SOLVER = NG cannot be checkpointed (its state is the live arrays, the hydrostatic equilibrium and the Ng histories of the PRD): use ANDERSON, NEWTON_KRYLOV or FIXED_POINT");
+					"solver.method = \"ng\" cannot be checkpointed (its state is the live arrays, the hydrostatic equilibrium and the Ng histories of the PRD): use \"anderson\", \"newton_krylov\" or \"fixed_point\"");
 	if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
-		return Fail(rh, RH_E_INPUT, routineName, "PRD_ANGLE_DEP = FULL cannot be checkpointed: the angle-dependent PRD keeps the intensities of the lines (Imu)");
+		return Fail(rh, RH_E_INPUT, routineName, "prd.angle_dependence = \"full\" cannot be checkpointed: the angle-dependent PRD keeps the intensities of the lines (Imu)");
 	if (rh->model->hydrostatic)
-		return Fail(rh, RH_E_INPUT, routineName, "HYDROSTATIC = TRUE cannot be checkpointed: the hydrostatic equilibrium changes the atmosphere");
+		return Fail(rh, RH_E_INPUT, routineName, "atmosphere.hydrostatic = true cannot be checkpointed: the hydrostatic equilibrium changes the atmosphere");
 	return RH_OK;
 }
 

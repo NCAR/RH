@@ -1700,8 +1700,8 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			!rh->options->input.Anderson_extrapolate_default) {
 			for (n = 0; n < rh->solver->outer.Nblocks && rh->solver->outer.blocks[n].kind != BLOCK_RHO; n++);
 			if (n == rh->solver->outer.Nblocks) {
-				Warning(rh, routineName, "ANDERSON_EXTRAPOLATE = POPULATIONS_RHO, but there are no PRD"
-										 " lines:\n the same as POPULATIONS");
+				Warning(rh, routineName, "solver.anderson.extrapolate = \"populations_rho\", but there are no PRD"
+										 " lines:\n the same as \"populations\"");
 			}
 		}
 		/* --- The carried blocks, several lines if needed -- -------- */
@@ -2434,7 +2434,7 @@ rh_status solverIterPrepare(RHState *rh)
 		status = newtonAlloc(rh);
 		break;
 	default:
-		return Fail(rh, RH_E_INPUT, "solverIterPrepare", "SOLVER = NG has no iteration state to restore: a checkpoint is of ANDERSON, NEWTON_KRYLOV or FIXED_POINT");
+		return Fail(rh, RH_E_INPUT, "solverIterPrepare", "solver.method = \"ng\" has no iteration state to restore: a checkpoint is of \"anderson\", \"newton_krylov\" or \"fixed_point\"");
 	}
 	if (status != RH_OK) solverIterRelease(rh);
 	return status;

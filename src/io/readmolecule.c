@@ -874,7 +874,7 @@ rh_status applyNonIce(RHState *rh)
 		   here, where the background needs it -- ------------------- */
 
 	if (ps->nonIceFile.file.path == NULL || ps->nonIceFile.file.path[0] == '\0')
-		return Fail(rh, RH_E_STATE, routineName, "NON_ICE needs the file of molecular concentrations of a"
+		return Fail(rh, RH_E_STATE, routineName, "chemistry.non_ice = true needs the file of molecular concentrations of a"
 												 " previous run: none is named (chemistry.non_ice_file), or"
 												 " rhReadData was not called");
 	if (!ps->nonIceFile.file.present)

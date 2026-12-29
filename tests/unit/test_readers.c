@@ -574,7 +574,7 @@ static void testReadAtomicModels(void)
 	CHECK_OK(rhReadSpecies(rh));
 	rh->options->input.startJ = OLD_J;
 	expectError(readAtomicModels(rh), RH_E_INPUT, "readAtomicModels",
-				"a restart (STARTING_J = OLD_J) starts it", nopen, "restart, active atom not from old populations");
+				"a restart (restart.j = true) starts it", nopen, "restart, active atom not from old populations");
 	rh->options->input.startJ = NEW_J;
 	free(rh->model->atoms);
 	rh->model->atoms = NULL;

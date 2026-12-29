@@ -251,10 +251,10 @@ rh_status runRayBody(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, c
 
 	if ((rh->atmos->moving || rh->atmos->Stokes) && rh->options->input.old_background)
 		return Fail(rh, RH_E_INPUT, who,
-					"OLD_BACKGROUND = TRUE (storage.background.reuse) cannot be used in ray mode with a"
+					"storage.background.reuse = true cannot be used in ray mode with a"
 					" moving or polarized atmosphere: the background of the ray is angle dependent,"
 					" the ray run computes and writes it itself and keeps no brs.out for it (the brs.out of the"
-					" main run holds another set of directions). Set OLD_BACKGROUND = FALSE");
+					" main run holds another set of directions). Set storage.background.reuse = false");
 	if (!equilibria_only) {
 		if (rh->options->input.background_store == BG_STORE_FILE)
 			strcpy(rh->solver->background_File, rh->options->input.background_ray_File);

@@ -434,7 +434,7 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 	} else if (rh->options->input.startJ == OLD_J && !rh->solver->restoring) { /* (a restore: the checkpoint has the state, J is made below) */
 		if (rh->solver->radiation.J_restart == NULL || (rh->options->input.backgr_pol && rh->solver->radiation.J20_restart == NULL))
 			return Fail(rh, RH_E_STATE, routineName,
-						"The mean intensity of an earlier run (STARTING_J = OLD_J) was not read: the program reads"
+						"The mean intensity of an earlier run (restart.j = true) was not read: the program reads"
 						" it before initSolution (rhReadRestart)");
 		rh->solver->radiation.J         = rh->solver->radiation.J_restart;
 		rh->solver->radiation.J_restart = NULL;
@@ -571,7 +571,7 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 			if (imuRestartFills(rh)) {
 				if (!rh->solver->radiation.imu_restored) {
 					status = Fail(rh, RH_E_STATE, routineName,
-								  "The Imu of an earlier run (STARTING_J = OLD_J) was not read into the store: the program"
+								  "The Imu of an earlier run (restart.j = true) was not read into the store: the program"
 								  " fills it before initSolution (rhReadRestart)");
 					goto failed;
 				}
@@ -596,7 +596,7 @@ static rh_status initSolutionMode(RHState *rh, bool_t warm)
 				imuFile = (mode == IMU_OPEN_NEW) ? IMU_FILENAME : rh->options->input.ImuRestartFile;
 				if (imuFile[0] == '\0') {
 					status = Fail(rh, RH_E_STATE, routineName,
-								  "The Imu of an earlier run (STARTING_J = OLD_J) has no file name: the front end sets it"
+								  "The Imu of an earlier run (restart.j = true) has no file name: the front end sets it"
 								  " (restart.imu_file)");
 					goto failed;
 				}

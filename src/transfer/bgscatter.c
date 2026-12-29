@@ -151,7 +151,7 @@ rh_status bgScatterSetup(RHState *rh)
 	rh->solver->bgscatter.unsupported = FALSE;
 	if ((why = rh->ops->bg_supported(rh)) != NULL) {
 		if (rh->options->input.bg_NmaxIter_set) {
-			Warning(rh, routineName, "BACKGROUND_N_MAX_ITER = %d is ignored: %s.\n"
+			Warning(rh, routineName, "background.scattering.n_max_iter = %d is ignored: %s.\n"
 									 " The background scattering is lambda iterated.",
 					rh->options->input.bg_NmaxIter, why);
 		}
