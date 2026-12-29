@@ -1,0 +1,4 @@
+# The intended differences of tests/compare_options.py (--intended), one rule per line, 4 fields separated by TAB:
+#     KIND  ITEM-GLOB  REGEX  REASON
+# See the header of compare_options.py. Empty: every difference between the base and the candidate fails.
+# A layer that changes what the options hold (F-24 layer 2: the markers of --show-config) lists its differences here.

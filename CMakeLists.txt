@@ -269,7 +269,7 @@ endif()
 # (The I/O sources of the core, rh_io_srcs, move here in the next steps. The XDR
 # writers of the output files of a keyword run moved here in Q-78 a and to rh_convert
 # in Q-123: rh writes no XDR file.)
-set(rh_io_read_srcs readinput readtoml showconfig listkeys tomlkeys tomlwrite
+set(rh_io_read_srcs readinput readtoml showconfig optionsdump listkeys tomlkeys tomlwrite
   readray readtables readmodelfiles datapaths readspecies atmosio readlines
   legacynames)
 set(rh_io_write_srcs filestore scratchfile filehash xdrutil prdfilestore imufilestore jgasfile

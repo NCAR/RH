@@ -28,6 +28,12 @@
 	   in options.c; the TOML reader makes them itself, so a TOML run
 	   skips them unless RH_CHECK_TOML_LEGACY=1, when a message of them is
 	   an error)
+   optionsDerive: the part of optionsFinish that is the same for every
+	   front end: the defaults that depend on other values (the solver
+	   limits, PRD_DAMPING, PRD_ITER_LIMIT, BACKGROUND_DOUBLE, the rays of
+	   a 1-D vertical or Eddington set), the values the checks need as
+	   they were given (Options.given) and the unit conversion; reads
+	   `set` of the keywords. topology: that of the model
    optionsShow: the table to stderr (--show-keywords)
    optionsCopy: dst is a deep copy of src (the table, the lists, the strings the
 	   entries own, the rays); dst is empty or an object optionsFree can free.
@@ -55,6 +61,7 @@ RH_NODISCARD rh_status optionsSetQuiet(RHState *rh, const char *keyword, const c
 RH_NODISCARD rh_status optionsSetSynthesised(RHState *rh, const char *keyword, const char *value);
 const Keyword         *optionsFind(const RHState *rh, const char *keyword);
 RH_NODISCARD rh_status optionsFinish(RHState *rh);
+RH_NODISCARD rh_status optionsDerive(Options *options, enum Topology topology);
 RH_NODISCARD rh_status optionsCopy(RHState *rh, Options *dst, const Options *src);
 void                   optionsShow(const RHState *rh);
 

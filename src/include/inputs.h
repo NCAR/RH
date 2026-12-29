@@ -82,6 +82,7 @@ enum RunMode { RUN_MODE_RUN,
 typedef struct {
 	char   inputFile[MAX_VALUE_LENGTH]; /* -i/--input: the TOML configuration of rh (default run.toml); the keyword file of rh-convert (default keyword.input) */
 	bool_t quiet, showkeywords, showconfig, convert;
+	bool_t dumpOptions; /* --dump-options (internal, F-24): print every value of the options, like --show-config */
 
 	/* --- --to-state[=FILE] and --force (Q-107, with --convert of a keyword
 		   file): the files of the keyword run that a restart reads are read as the
@@ -418,6 +419,14 @@ typedef struct {
 	int    levelOnStop;            /* of the checkpoint of a stop request: the level unless level_on_stop is given */
 } CheckpointOptions;
 
+/* --- The values that optionsDerive replaces and the checks of a keyword
+	   file need as they were given -- ------------------------------- */
+
+typedef struct {
+	int    Nrays;
+	bool_t background_double;
+} GivenValues;
+
 typedef struct {
 	/* --- Reference count (Q-85 a4): the state and the model built from
 		   the options each hold one; optionsRetain, optionsRelease
@@ -502,6 +511,10 @@ typedef struct {
 		   (every_iterations, 0: never); present: the table is in the file (--show-config prints it only then) -- */
 
 	CheckpointOptions checkpoint;
+
+	/* --- Set by optionsDerive (F-24) -- ---------------------------- */
+
+	GivenValues given;
 } Options;
 
 /* --- Associated function prototypes --               -------------- */
@@ -672,6 +685,13 @@ RH_NODISCARD rh_status readRunTable(RHState *rh, const char *file, RunTable *run
 RH_NODISCARD rh_status readConfigTomlText(RHState *rh, const char *name, const char *text,
 										  size_t length);
 RH_NODISCARD rh_status printConfig(RHState *rh, FILE *out);
+
+/* --dump-options (F-24, optionsdump.c): every value of the options, one "name = value" line each, doubles as %.17g,
+   for the comparison of two readers (tests/compare_options.py, tests/unit/test_roundtrip.c). optionsDumpUncovered: the
+   bytes of the structure `which` ("Options", "InputData", ...) that the tables of the dumper do not cover (padding
+   only, tests/unit/test_options_dump.c), -1 for a name it does not know */
+void optionsDump(const Options *options, FILE *out);
+long optionsDumpUncovered(const char *which);
 
 /* --list-keys (Q-136, listkeys.c): every key of the configuration as JSON, with its type, default, geometries and
    solver methods; the output is docs/user/keys.json. The caller checks out for a write error */

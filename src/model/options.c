@@ -49,8 +49,8 @@
 
 /* --- Function prototypes --                          -------------- */
 
-static bool_t keywordSet(const RHState *rh, const char *name);
-static void   setKeywordValue(RHState *rh, const char *name, const char *value);
+static bool_t keywordSet(const Options *options, const char *name);
+static void   setKeywordValue(Options *options, const char *name, const char *value);
 
 /* ------- begin -------------------------- optionsInit ------------- */
 
@@ -515,24 +515,128 @@ const Keyword *optionsFind(const RHState *rh, const char *keyword)
 }
 /* ------- end ---------------------------- optionsSet -------------- */
 
+/* ------- begin -------------------------- optionsDerive ----------- */
+
+/* --- The defaults that depend on other values, and the unit conversion:
+	   what every run needs after the values are in the options, whatever
+	   front end put them there. Reads `set` of the keywords that the
+	   rules need; writes solver_default, Anderson_extrapolate_default,
+	   iterLimit_set, bg_NmaxIter_set and given, rewrites the value strings
+	   of the keywords it derives, and converts vmicro_char and
+	   vmacro_tresh to m/s. Runs once, after the setters (optionsFinish).
+	   topology: the geometry of the model (the 1-D rule of NRAYS) -- --- */
+
+rh_status optionsDerive(Options *options, enum Topology topology)
+{
+	options->given.Nrays             = options->input.Nrays;
+	options->given.background_double = options->input.background_double;
+
+	/* --- 1-D plane parallel: one ray with SET_VERTICAL (muz = 1) and
+		   with SET_EDDINGTON (muz = 1/sqrt(3)), whatever NRAYS says -- */
+
+	if (topology == ONE_D_PLANE &&
+		(options->input.angleSet.set == SET_VERTICAL ||
+		 options->input.angleSet.set == SET_EDDINGTON))
+		options->input.Nrays = 1;
+
+	/* --- The messages of the solver checks say when the solver is the
+		   default, so that a keyword file written for the old default
+		   (NG) explains itself (S-10) -- ------------------------- */
+
+	options->input.solver_default = !keywordSet(options, "SOLVER");
+	options->input.Anderson_extrapolate_default =
+		!keywordSet(options, "ANDERSON_EXTRAPOLATE");
+
+	/* --- ITER_LIMIT and ERROR_LIMIT (N-3, docs/SOLVER.md). ITER_LIMIT
+		   tests the residual of the populations, ERROR_LIMIT the
+		   estimated error of the state (ANDERSON and NEWTON_KRYLOV
+		   only). ERROR_LIMIT alone: ITER_LIMIT (also the limit of the
+		   background-scattering iterations) takes its value; ERROR_LIMIT
+		   unset is 0 -- ---------------------------------------- */
+
+	options->input.iterLimit_set = keywordSet(options, "ITER_LIMIT");
+	if (!keywordSet(options, "ERROR_LIMIT"))
+		options->input.errorLimit = 0.0;
+	if (!options->input.iterLimit_set && options->input.errorLimit > 0.0) {
+		char value[32];
+
+		options->input.iterLimit = options->input.errorLimit;
+		snprintf(value, sizeof(value), "%.6E", options->input.errorLimit);
+		setKeywordValue(options, "ITER_LIMIT", value);
+	}
+
+	/* --- Background scattering at each wavelength (N-51, bgscatter.c):
+		   BACKGROUND_ITER_LIMIT defaults to BG_LIMIT_FACTOR times the
+		   tighter of ITER_LIMIT and ERROR_LIMIT, so that the J it leaves
+		   is well inside what the solver tests; ERROR_LIMIT alone used
+		   to set it, which loosened it when ERROR_LIMIT was added
+		   (N-65). With NEWTON_KRYLOV at most NEWTON_NOISE: the finite
+		   differences of Newton assume G that smooth, and an inner
+		   iteration that stops on a limit makes G noisy at that level
+		   (N-65, N-66) -- --                             -------------- */
+
+	options->input.bg_NmaxIter_set =
+		keywordSet(options, "BACKGROUND_N_MAX_ITER");
+	if (!keywordSet(options, "BACKGROUND_ITER_LIMIT")) {
+		char   value[32];
+		double target = options->input.iterLimit;
+
+		if (options->input.errorLimit > 0.0 && !(target > 0.0 && target <= options->input.errorLimit))
+			target = options->input.errorLimit;
+		options->input.bg_iterLimit = BG_LIMIT_FACTOR * target;
+		if (options->input.solver == SOLVER_NEWTON_KRYLOV &&
+			options->input.Newton_noise < options->input.bg_iterLimit)
+			options->input.bg_iterLimit = options->input.Newton_noise;
+		snprintf(value, sizeof(value), "%.6E", options->input.bg_iterLimit);
+		setKeywordValue(options, "BACKGROUND_ITER_LIMIT", value);
+	}
+
+	/* --- PRD_DAMPING defaults to 0.7, but to 1.0 (no damping) with
+		   SOLVER = NG, which damping slows by 1-29 % and whose results
+		   stay as they were (N-38) --                     -------------- */
+
+	if (options->input.solver == SOLVER_NG &&
+		!keywordSet(options, "PRD_DAMPING")) {
+		options->input.PRD_damping = 1.0;
+		setKeywordValue(options, "PRD_DAMPING", "1.0");
+	}
+
+	if (options->input.solver != SOLVER_NG) {
+		/* --- The default PRD_ITER_LIMIT 1.0E-2 is the NG solver's; the
+			   map of the other solvers does PRD_N_MAX_ITER
+			   sub-iterations -- ------------------------------- */
+		if (!keywordSet(options, "PRD_ITER_LIMIT")) {
+			options->input.PRDiterLimit = 0.0;
+			setKeywordValue(options, "PRD_ITER_LIMIT", "0.0");
+		}
+		/* --- With ne in the state the background is stored in double
+			   (docs/SOLVER.md §9 Q11, decided 2026-11-08): the float
+			   file makes G a step function of ne, which limits
+			   finite-difference Jacobian products to ~3e-3. -- -- */
+		if (options->input.solve_ne == ITERATION)
+			options->input.background_double = TRUE;
+	}
+
+	/* --- Convert to MKSA units where necessary --       ------------- */
+
+	options->input.vmicro_char *= KM_TO_M;
+	options->input.vmacro_tresh *= KM_TO_M;
+
+	return RH_OK;
+}
+/* ------- end ---------------------------- optionsDerive ----------- */
+
 /* ------- begin -------------------------- optionsFinish ----------- */
 
 /* --- After the last pair: the required keywords, the setters, the
 	   defaults that depend on others and the unit conversion (the part
-	   every run needs, whatever front end filled the table), and for a
-	   keyword file optionsCheckLegacy, the checks of the keywords against
-	   each other. The TOML reader makes those checks itself, with
+	   every run needs, whatever front end filled the table:
+	   optionsDerive, above), and for a keyword file optionsCheckLegacy,
+	   the checks of the keywords against each other. The TOML reader makes those checks itself, with
 	   messages in TOML terms (docs/CONFIG.md section 5.1), so a TOML run
 	   skips them; with RH_CHECK_TOML_LEGACY=1 in the environment (the
 	   ctest of the TOML runs) it makes them too and any message they
 	   give is an error: the TOML reader has missed a check (Q-119) -- */
-
-/* The values that the shared part replaces and the checks need as they were given */
-
-typedef struct {
-	int    Nrays;
-	bool_t background_double;
-} GivenValues;
 
 static rh_status optionsCheckLegacy(RHState *rh, const GivenValues *given, int *Nmessages);
 
@@ -540,11 +644,10 @@ rh_status optionsFinish(RHState *rh)
 {
 	const char routineName[] = "readInput";
 
-	Keyword    *theKeywords = rh->options->keyword;
-	int         Nkeyword    = rh->options->Nkeyword;
-	int         n;
-	GivenValues given;
-	bool_t      crossCheck;
+	Keyword *theKeywords = rh->options->keyword;
+	int      Nkeyword    = rh->options->Nkeyword;
+	int      n;
+	bool_t   crossCheck;
 
 	if (rh->options->finished)
 		return Fail(rh, RH_E_STATE, routineName,
@@ -563,94 +666,7 @@ rh_status optionsFinish(RHState *rh)
 										  keywordTarget(rh->options, &theKeywords[n])));
 	}
 
-	given.Nrays             = rh->options->input.Nrays;
-	given.background_double = rh->options->input.background_double;
-
-	/* --- 1-D plane parallel: one ray with SET_VERTICAL (muz = 1) and
-		   with SET_EDDINGTON (muz = 1/sqrt(3)), whatever NRAYS says -- */
-
-	if (rh->model->topology == ONE_D_PLANE &&
-		(rh->options->input.angleSet.set == SET_VERTICAL ||
-		 rh->options->input.angleSet.set == SET_EDDINGTON))
-		rh->options->input.Nrays = 1;
-
-	/* --- The messages of the solver checks say when the solver is the
-		   default, so that a keyword file written for the old default
-		   (NG) explains itself (S-10) -- ------------------------- */
-
-	rh->options->input.solver_default = !keywordSet(rh, "SOLVER");
-	rh->options->input.Anderson_extrapolate_default =
-		!keywordSet(rh, "ANDERSON_EXTRAPOLATE");
-
-	/* --- ITER_LIMIT and ERROR_LIMIT (N-3, docs/SOLVER.md). ITER_LIMIT
-		   tests the residual of the populations, ERROR_LIMIT the
-		   estimated error of the state (ANDERSON and NEWTON_KRYLOV
-		   only). ERROR_LIMIT alone: ITER_LIMIT (also the limit of the
-		   background-scattering iterations) takes its value; ERROR_LIMIT
-		   unset is 0 -- ---------------------------------------- */
-
-	rh->options->input.iterLimit_set = keywordSet(rh, "ITER_LIMIT");
-	if (!keywordSet(rh, "ERROR_LIMIT"))
-		rh->options->input.errorLimit = 0.0;
-	if (!rh->options->input.iterLimit_set && rh->options->input.errorLimit > 0.0) {
-		char value[32];
-
-		rh->options->input.iterLimit = rh->options->input.errorLimit;
-		snprintf(value, sizeof(value), "%.6E", rh->options->input.errorLimit);
-		setKeywordValue(rh, "ITER_LIMIT", value);
-	}
-
-	/* --- Background scattering at each wavelength (N-51, bgscatter.c):
-		   BACKGROUND_ITER_LIMIT defaults to BG_LIMIT_FACTOR times the
-		   tighter of ITER_LIMIT and ERROR_LIMIT, so that the J it leaves
-		   is well inside what the solver tests; ERROR_LIMIT alone used
-		   to set it, which loosened it when ERROR_LIMIT was added
-		   (N-65). With NEWTON_KRYLOV at most NEWTON_NOISE: the finite
-		   differences of Newton assume G that smooth, and an inner
-		   iteration that stops on a limit makes G noisy at that level
-		   (N-65, N-66) -- --                             -------------- */
-
-	rh->options->input.bg_NmaxIter_set =
-		keywordSet(rh, "BACKGROUND_N_MAX_ITER");
-	if (!keywordSet(rh, "BACKGROUND_ITER_LIMIT")) {
-		char   value[32];
-		double target = rh->options->input.iterLimit;
-
-		if (rh->options->input.errorLimit > 0.0 && !(target > 0.0 && target <= rh->options->input.errorLimit))
-			target = rh->options->input.errorLimit;
-		rh->options->input.bg_iterLimit = BG_LIMIT_FACTOR * target;
-		if (rh->options->input.solver == SOLVER_NEWTON_KRYLOV &&
-			rh->options->input.Newton_noise < rh->options->input.bg_iterLimit)
-			rh->options->input.bg_iterLimit = rh->options->input.Newton_noise;
-		snprintf(value, sizeof(value), "%.6E", rh->options->input.bg_iterLimit);
-		setKeywordValue(rh, "BACKGROUND_ITER_LIMIT", value);
-	}
-
-	/* --- PRD_DAMPING defaults to 0.7, but to 1.0 (no damping) with
-		   SOLVER = NG, which damping slows by 1-29 % and whose results
-		   stay as they were (N-38) --                     -------------- */
-
-	if (rh->options->input.solver == SOLVER_NG &&
-		!keywordSet(rh, "PRD_DAMPING")) {
-		rh->options->input.PRD_damping = 1.0;
-		setKeywordValue(rh, "PRD_DAMPING", "1.0");
-	}
-
-	if (rh->options->input.solver != SOLVER_NG) {
-		/* --- The default PRD_ITER_LIMIT 1.0E-2 is the NG solver's; the
-			   map of the other solvers does PRD_N_MAX_ITER
-			   sub-iterations -- ------------------------------- */
-		if (!keywordSet(rh, "PRD_ITER_LIMIT")) {
-			rh->options->input.PRDiterLimit = 0.0;
-			setKeywordValue(rh, "PRD_ITER_LIMIT", "0.0");
-		}
-		/* --- With ne in the state the background is stored in double
-			   (docs/SOLVER.md §9 Q11, decided 2026-11-08): the float
-			   file makes G a step function of ne, which limits
-			   finite-difference Jacobian products to ~3e-3. -- -- */
-		if (rh->options->input.solve_ne == ITERATION)
-			rh->options->input.background_double = TRUE;
-	}
+	RH_TRY(optionsDerive(rh->options, rh->model->topology));
 
 	/* --- The checks of a keyword file; a TOML run has made them
 		   already, unless RH_CHECK_TOML_LEGACY=1 asks for the
@@ -663,7 +679,7 @@ rh_status optionsFinish(RHState *rh)
 	}
 	if (!rh->options->toml || crossCheck) {
 		int       Nmessages = 0;
-		rh_status status    = optionsCheckLegacy(rh, &given, &Nmessages);
+		rh_status status    = optionsCheckLegacy(rh, &rh->options->given, &Nmessages);
 
 		if (crossCheck) {
 			if (status != RH_OK) {
@@ -679,11 +695,6 @@ rh_status optionsFinish(RHState *rh)
 		} else if (status != RH_OK)
 			return status;
 	}
-
-	/* --- Convert to MKSA units where necessary --       ------------- */
-
-	rh->options->input.vmicro_char *= KM_TO_M;
-	rh->options->input.vmacro_tresh *= KM_TO_M;
 
 	rh->options->finished = TRUE;
 	return RH_OK;
@@ -938,7 +949,7 @@ static rh_status optionsCheckLegacy(RHState *rh, const GivenValues *given, int *
 		   and NEWTON_KRYLOV take ERROR_LIMIT alone (N-3); with both set,
 		   both must pass -- ----------------------------------- */
 
-	if (keywordSet(rh, "ERROR_LIMIT")) {
+	if (keywordSet(rh->options, "ERROR_LIMIT")) {
 		if (rh->options->input.solver != SOLVER_ANDERSON &&
 			rh->options->input.solver != SOLVER_NEWTON_KRYLOV) {
 			return Fail(rh, RH_E_INPUT, routineName, "ERROR_LIMIT is set, but SOLVER = %s has no error"
@@ -1003,7 +1014,7 @@ static rh_status optionsCheckLegacy(RHState *rh, const GivenValues *given, int *
 		Nconflict = 0;
 		for (n = 0; n < (int) (sizeof(noOff) / sizeof(noOff[0])); n++) {
 			if (noOff[n].ng && rh->options->input.solver == SOLVER_FIXED_POINT) continue;
-			if (keywordSet(rh, noOff[n].name)) {
+			if (keywordSet(rh->options, noOff[n].name)) {
 				LegacyWarning("%s is set, but SOLVER = %s does not use it. Set"
 							  " SOLVER = NG\n or remove the keyword.",
 							  noOff[n].name, sname);
@@ -1048,7 +1059,7 @@ static rh_status optionsCheckLegacy(RHState *rh, const GivenValues *given, int *
 		}
 		/* --- (The default 1.0E-2 is the NG solver's; unset, optionsFinish
 			   makes it 0 and the map does PRD_N_MAX_ITER sub-iterations.) -- */
-		if (keywordSet(rh, "PRD_ITER_LIMIT") && rh->options->input.PRDiterLimit != 0.0) {
+		if (keywordSet(rh->options, "PRD_ITER_LIMIT") && rh->options->input.PRDiterLimit != 0.0) {
 			LegacyWarning("SOLVER = %s: PRD_ITER_LIMIT = %g lets the PRD"
 						  " sub-iterations stop early,\n which makes the map"
 						  " discontinuous. Set SOLVER = NG, or remove the keyword\n or"
@@ -1063,7 +1074,7 @@ static rh_status optionsCheckLegacy(RHState *rh, const GivenValues *given, int *
 						  sname, rh->options->input.PRD_Ngorder);
 			Nconflict++;
 		}
-		if (keywordSet(rh, "COLL_RELAX_FACTOR") &&
+		if (keywordSet(rh->options, "COLL_RELAX_FACTOR") &&
 			rh->options->input.CR_factor != 1.0) {
 			LegacyWarning("SOLVER = %s: COLL_RELAX_FACTOR = %g, but the map has no"
 						  " collisional\n relaxation. Set SOLVER = NG, or remove the"
@@ -1103,7 +1114,7 @@ static rh_status optionsCheckLegacy(RHState *rh, const GivenValues *given, int *
 			   docs/SOLVER.md §9 Q11: optionsFinish makes it so; a keyword
 			   file that sets it to FALSE is the conflict.) -- ------ */
 		if (rh->options->input.solve_ne == ITERATION) {
-			if (keywordSet(rh, "BACKGROUND_DOUBLE") && !given->background_double) {
+			if (keywordSet(rh->options, "BACKGROUND_DOUBLE") && !given->background_double) {
 				LegacyWarning("SOLVER = %s with SOLVE_NE = ITERATION has ne in"
 							  " the state, and\n the background must then be stored"
 							  " in double. Set BACKGROUND_DOUBLE = TRUE\n or leave it"
@@ -1221,10 +1232,10 @@ void optionsShow(const RHState *rh)
 /* --- Whether the keyword was given in the keyword input file (its
 	   default is never a conflict) -- --------------------------- */
 
-static bool_t keywordSet(const RHState *rh, const char *name)
+static bool_t keywordSet(const Options *options, const char *name)
 {
-	const Keyword *theKeywords = rh->options->keyword;
-	int            Nkeyword    = rh->options->Nkeyword;
+	const Keyword *theKeywords = options->keyword;
+	int            Nkeyword    = options->Nkeyword;
 	int            n;
 
 	for (n = 0; n < Nkeyword; n++) {
@@ -1240,10 +1251,10 @@ static bool_t keywordSet(const RHState *rh, const char *name)
 	   a default that depends on the program, or the value in use for
 	   --show-keywords -- ----------------------------------------- */
 
-static void setKeywordValue(RHState *rh, const char *name, const char *value)
+static void setKeywordValue(Options *options, const char *name, const char *value)
 {
-	Keyword *theKeywords = rh->options->keyword;
-	int      Nkeyword    = rh->options->Nkeyword;
+	Keyword *theKeywords = options->keyword;
+	int      Nkeyword    = options->Nkeyword;
 	int      n;
 
 	for (n = 0; n < Nkeyword; n++) {

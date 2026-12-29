@@ -362,8 +362,8 @@ int rhProgramMainWith(int argc, char                                            
 	/* --- Read input data and initialize --             -------------- */
 
 	ExitOnError(rh, readInput(rh));
-	if (rh->commandline.showconfig) {
-		/* the configuration is printed (--show-config): nothing was built, so only what the state holds is freed (as a
+	if (rh->commandline.showconfig || rh->commandline.dumpOptions) {
+		/* the configuration is printed (--show-config, --dump-options): nothing was built, so only what the state holds is freed (as a
 		   client of the library would, Q-68: not left to exit, where a state that the compiler no longer holds is a leak
 		   to the sanitizer) */
 		free(rh->solver->geometry);

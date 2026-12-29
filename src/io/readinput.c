@@ -30,6 +30,7 @@ rh_status readInput(RHState *rh)
 		   --show-config -- ----------------------------------------- */
 
 	if (rh->commandline.showconfig) return printConfig(rh, stdout);
+	if (rh->commandline.dumpOptions) optionsDump(rh->options, stdout);
 	return RH_OK;
 }
 /* ------- end ---------------------------- readinput.c ---------------- */
