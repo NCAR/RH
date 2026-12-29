@@ -382,6 +382,7 @@ class Solver(_Handle):
         self._h = h
         self._model, self._env = model, env
         self._lock = threading.Lock()
+        self._worker_done = None  # the Event of the last solve's worker thread (_solve_main)
         self._nactive = model.nactive
 
     def _free(self, h):
@@ -400,6 +401,9 @@ class Solver(_Handle):
         """Exclusive use of the solver: a second thread gets a StateError instead of corrupting it."""
         if not self._lock.acquire(blocking=False):
             raise state_error("the solver is in use by another thread")
+        if self._worker_done is not None and not self._worker_done.is_set():
+            self._lock.release()  # never enter the library beside a solve that is still running (B-161)
+            raise state_error("a solve of this solver is still running on its worker thread")
         try:
             yield
         finally:
@@ -488,26 +492,38 @@ class Solver(_Handle):
 
     def _solve_main(self, L, h, p, info, err):
         """The solve on a worker thread, while the main thread waits in join() and so can take a KeyboardInterrupt.
-        Returns the status and the number of Ctrl-C presses seen."""
+        Returns the status and the number of Ctrl-C presses seen.
+
+        The wait is not t.join(): up to Python 3.12, a KeyboardInterrupt inside join() of a thread that is still
+        running marks it as stopped (Thread._wait_for_tstate_lock releases the lock that the running thread holds),
+        so the next join() returns at once with the solve still in C (B-161). The worker sets `done` and then releases
+        `finished` when the solve has returned; the main thread waits on `finished` and trusts only `done`: an
+        interrupted acquire() takes no lock, and one that took it before the KeyboardInterrupt finds `done` set."""
         res = {}
+        done = threading.Event()
+        finished = threading.Lock()
+        finished.acquire()
 
         def work():
             try:
                 res["st"] = self._solve_here(L, h, p, info, err)
             except BaseException as e:  # a KeyboardInterrupt recorded by the log callback
                 res["exc"] = e
+            finally:
+                done.set()
+                finished.release()
 
         t = threading.Thread(target=work, name="rh-solve")  # not a daemon: never leave it in C
         presses = self._start_quietly(t)
+        self._worker_done = done  # only once started: a start() that raised leaves no worker
         if presses:
             try:
                 self._env.request_stop(now=False)
             except RHError:
                 pass
-        while True:
+        while not done.is_set():
             try:
-                t.join()
-                break
+                finished.acquire()
             except KeyboardInterrupt:
                 presses += 1
                 try:
@@ -519,6 +535,10 @@ class Solver(_Handle):
                         print("rh: the solve is still running; waiting for it to return", file=sys.stderr)
                 except RHError:
                     pass
+        try:
+            t.join()  # the solve has returned; only the end of the Python thread is left
+        except KeyboardInterrupt:
+            presses += 1
         exc = res.get("exc")
         if isinstance(exc, KeyboardInterrupt):
             presses = max(presses, 1)
