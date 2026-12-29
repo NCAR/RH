@@ -86,7 +86,7 @@ MILESTONE_DESC = {
 }
 MILESTONE = {
     '3.1: ray mode and library': (
-        'B-102 B-112 B-159 Q-160 F-24 B-151 B-152 B-154 B-156 Q-145 Q-140 Q-141 Q-142 Q-143 Q-144 Q-146 Q-147 Q-148 Q-149 Q-153 Q-154 Q-155 Q-156 Q-157 B-113 B-120 B-121 B-122 N-78 Q-151 Q-152 Q-133 Q-134 Q-6 Q-9'
+        'B-102 B-112 B-159 Q-160 F-24 Q-161 Q-162 Q-163 Q-164 B-151 B-152 B-154 B-156 Q-145 Q-140 Q-141 Q-142 Q-143 Q-144 Q-146 Q-147 Q-148 Q-149 Q-153 Q-154 Q-155 Q-156 Q-157 B-113 B-120 B-121 B-122 N-78 Q-151 Q-152 Q-133 Q-134 Q-6 Q-9'
     ).split(),
     'Docs and licence': (
         'Q-135 Q-136 Q-137 Q-138 Q-139 Q-150 Q-158 Q-159 Q-19 Q-30'
@@ -109,7 +109,7 @@ MILESTONE = {
     ).split(),
     'Wishlist': (
         'B-58 F-1 F-10 F-11 F-12 F-13 F-14 F-15 F-16 F-17 F-18 F-19 F-2 F-20 F-21 F-22 F-23 '
-        'F-25 F-26 F-27 F-28 F-29 F-30 F-31 F-32 F-33 F-34 F-3 F-4 F-6 F-7 F-8 F-9 N-12 N-14 N-15 N-26 N-30 N-46 N-52 '
+        'Q-165 F-25 F-26 F-27 F-28 F-29 F-30 F-31 F-32 F-33 F-34 F-3 F-4 F-6 F-7 F-8 F-9 N-12 N-14 N-15 N-26 N-30 N-46 N-52 '
         'N-57 N-58 N-59 N-60 N-63 N-64 N-67 N-68 N-9 P-11 Q-96 S-6 S-7 S-8 S-9'
     ).split(),
 }
@@ -132,7 +132,7 @@ MILESTONE_OF = {i: m for m, ids in MILESTONE.items() for i in ids}
 # this fork's; B-126: the error record and its assert; Q-83: the model's
 # immutability is a rule of the library design; Q-85 to Q-94: the phase 6 steps;
 # B-141: the CMake build is this fork's; B-142: a test of the column mode)
-NOT_UPSTREAM = {"M-10", "N-91", "N-92", "N-93", "Q-159", "Q-160", "B-159", "Q-158", "N-87", "Q-153", "Q-154", "Q-155", "Q-156", "Q-157", "B-154", "B-156", "M-3", "M-9", "P-5", "Q-2", "Q-12", "B-39", "N-33", "Q-21", "Q-22",
+NOT_UPSTREAM = {"M-10", "Q-161", "Q-162", "Q-163", "Q-164", "Q-165", "N-91", "N-92", "N-93", "Q-159", "Q-160", "B-159", "Q-158", "N-87", "Q-153", "Q-154", "Q-155", "Q-156", "Q-157", "B-154", "B-156", "M-3", "M-9", "P-5", "Q-2", "Q-12", "B-39", "N-33", "Q-21", "Q-22",
                 "N-36", "B-46", "B-47", "Q-23", "Q-28", "P-19", "N-42", "Q-31", "Q-32",
                 "Q-33", "N-49", "Q-34", "B-68",
                 "N-56", "Q-35", "N-63", "N-65", "N-66", "Q-36", "Q-37",
