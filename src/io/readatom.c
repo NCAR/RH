@@ -1063,7 +1063,7 @@ rh_status readAtomicModels(RHState *rh)
 				goto failed;
 			}
 			if (n == 0 && atom->initial_solution == OLD_POPULATIONS) {
-				result = Fail(rh, RH_E_INPUT, routineName, "PASSIVE hydrogen cannot read OLD_POPULATIONS: its\n"
+				result = Fail(rh, RH_E_INPUT, routineName, "PASSIVE hydrogen cannot read \"old_populations\": its\n"
 														   " populations come from the atmosphere, or are LTE with\n"
 														   " background.hydrogen_lte = true. Use initial = \"lte\", or make\n"
 														   " hydrogen ACTIVE");

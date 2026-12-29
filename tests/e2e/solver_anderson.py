@@ -132,7 +132,7 @@ d, r = run("rho_no_prd", MAP + [("SOLVER", "ANDERSON"),
                                ("ANDERSON_EXTRAPOLATE", "POPULATIONS_RHO"),
                                ("PRD_N_MAX_ITER", "0")] + SHORT + [("N_MAX_ITER", "4")])
 ok = (r.ran and "no PRD lines" in r.stdout
-      and "the same as POPULATIONS" in r.stdout
+      and 'the same as "populations"' in r.stdout
       and re.search(r"POPULATIONS_RHO: 492 unknowns in 1 blocks", r.stdout) is not None)
 ck.report(ok, f"POPULATIONS_RHO without PRD lines: {'warns and runs' if ok else 'WRONG'}"
               f" (status {r.returncode})", "POPULATIONS_RHO without PRD lines")

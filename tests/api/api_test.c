@@ -2992,7 +2992,7 @@ static void testCheckpointRefuse(void)
 			CHECK(st == RH_OK, "%s/%s: the stopped solve returned %s", bad[n].method, bad[n].angle, rh_status_name(st));
 			memset(&err, 0, sizeof err);
 			st = rh_solver_save(sv, RH_CHECKPOINT_EXACT, blobWrite, &b, &err);
-			CHECK(st == RH_E_INPUT && strstr(err.message, n == 0 ? "NG" : "PRD_ANGLE_DEP") != NULL, "%s/%s: save returned %s (%s)", bad[n].method, bad[n].angle, rh_status_name(st), err.message);
+			CHECK(st == RH_E_INPUT && strstr(err.message, n == 0 ? "ng" : "prd.angle_dependence") != NULL, "%s/%s: save returned %s (%s)", bad[n].method, bad[n].angle, rh_status_name(st), err.message);
 			memset(&err, 0, sizeof err);
 			st = rh_solver_restore(sv, blobRead, &junk, &err);
 			CHECK(st == RH_E_INPUT, "%s/%s: restore returned %s (%s)", bad[n].method, bad[n].angle, rh_status_name(st), err.message);
@@ -3306,7 +3306,7 @@ static void testCheckpointCompactRefuse(void)
 			CHECK(st == RH_OK, "%s/%s: the stopped solve returned %s", bad[m].method, bad[m].angle, rh_status_name(st));
 			memset(&err, 0, sizeof err);
 			st = rh_solver_save(sv, RH_CHECKPOINT_COMPACT, blobWrite, &b, &err);
-			CHECK(st == RH_E_INPUT && strstr(err.message, m == 0 ? "NG" : "PRD_ANGLE_DEP") != NULL, "%s/%s: save returned %s (%s)", bad[m].method, bad[m].angle, rh_status_name(st), err.message);
+			CHECK(st == RH_E_INPUT && strstr(err.message, m == 0 ? "ng" : "prd.angle_dependence") != NULL, "%s/%s: save returned %s (%s)", bad[m].method, bad[m].angle, rh_status_name(st), err.message);
 			CHECK(b.n == 0, "%s/%s: %zu bytes written by a refused save", bad[m].method, bad[m].angle, b.n);
 			rh_solver_destroy(sv);
 			ckClose(&E);
