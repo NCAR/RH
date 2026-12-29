@@ -976,6 +976,8 @@ if(Python3_Interpreter_FOUND)
       --rh $<TARGET_FILE:rh_main> --raystate $<TARGET_FILE:rh_raystatetest>
       --twosolves $<TARGET_FILE:rhf1d_twosolves>)
   rh_add_e2e(output_rays output_rays --rh $<TARGET_FILE:rh_main>)
+  # the order of the HDF5 outputs (state, result, diagnostics) and what a failed write takes down (B-159); needs h5py
+  rh_add_e2e(output_order output_order --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(synth_mu_rays synth_mu_rays --rh $<TARGET_FILE:rh_main> --apitest $<TARGET_FILE:api_test>)
   rh_add_e2e(run_stats run_stats --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(signals signals --rh $<TARGET_FILE:rh_main>)

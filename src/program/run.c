@@ -173,8 +173,8 @@ static rh_status runProgramBody(RHState *rh, const GeometryProgram *gp, enum Run
 		RH_TRY(rhSynthesize(rh, &synth));
 	}
 
-	/* --- Write output files: the HDF5 files, written to .tmp and renamed together when every output is
-		   written; a failure leaves none of them (their .tmp are removed) -- ----------------------- */
+	/* --- Write output files: the HDF5 files (state.h5, result.h5, diagnostics.h5), each written to .tmp and
+		   renamed when it is complete; a failed diagnostics.h5 is a warning, a failed state.h5 or result.h5 is fatal -- ----------------------- */
 
 	RH_TRY(stageTimer(rh, 1, STAGE_START, NULL));
 	RH_TRY(rhWriteOutputsH5(rh));
