@@ -100,6 +100,12 @@ rh_unit_test(test_status test_status.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c
 rh_unit_test(test_strerror test_strerror.c)
 rh_unit_test(test_config test_config.c)
 target_link_libraries(test_config PRIVATE rh_io rh_convert)
+rh_unit_test(test_options_dump test_options_dump.c)
+# The keyword path and the TOML path to the options, dumped and compared (F-24, Q-161)
+rh_unit_test(test_roundtrip test_roundtrip.c)
+target_link_libraries(test_roundtrip PRIVATE rh_io rh_convert)
+target_compile_definitions(test_roundtrip PRIVATE RH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_link_libraries(test_options_dump PRIVATE rh_io)
 rh_unit_test(test_options test_options.c ${PROJECT_SOURCE_DIR}/src/program/options.c
   ${PROJECT_SOURCE_DIR}/src/program/stop.c ${PROJECT_SOURCE_DIR}/src/program/fatal.c)
 rh_unit_test(test_stop test_stop.c ${PROJECT_SOURCE_DIR}/src/program/stop.c

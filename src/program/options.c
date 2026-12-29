@@ -35,6 +35,7 @@ enum {
 	OPT_PERTURB,
 	OPT_SHOW_CONFIG,
 	OPT_LIST_KEYS,
+	OPT_DUMP_OPTIONS,
 	OPT_GEOMETRY,
 	OPT_MODE,
 	OPT_TO_STATE,
@@ -76,6 +77,7 @@ static const struct option rhOptions[] = {
 	{"mode", required_argument, NULL, OPT_MODE},
 	{"restart", optional_argument, NULL, OPT_RESTART},
 	{"list-keys", no_argument, NULL, OPT_LIST_KEYS},
+	{"dump-options", no_argument, NULL, OPT_DUMP_OPTIONS}, /* internal (F-24): not in --help */
 	GCHECK_OPTIONS,
 	{NULL, 0, NULL, 0}};
 
@@ -146,6 +148,7 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 	rh->commandline.quiet          = FALSE;
 	rh->commandline.showkeywords   = FALSE;
 	rh->commandline.showconfig     = FALSE;
+	rh->commandline.dumpOptions    = FALSE;
 	rh->commandline.convert        = FALSE;
 	rh->commandline.geometryGiven  = FALSE;
 	rh->commandline.columns        = FALSE;
@@ -224,6 +227,11 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			/* --- readInput prints the configuration when showconfig is set,
 				   and the program ends after it (Q-72 b2) -- --------- */
 			rh->commandline.showconfig = TRUE;
+			break;
+		case OPT_DUMP_OPTIONS:
+			/* --- Internal (F-24, tests/compare_options.py): readInput prints every value of the
+				   options (optionsDump), and the program ends after it, as with --show-config -- */
+			rh->commandline.dumpOptions = TRUE;
 			break;
 		case OPT_GEOMETRY:
 			if (!strcmp(optarg, "plane_1d"))
