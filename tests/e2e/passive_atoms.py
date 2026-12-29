@@ -99,7 +99,7 @@ ck.check(lte.ran, "passive He with LTE_POPULATIONS runs", f"(status {lte.returnc
 
 ZERO = "initial = \"zero_radiation\" is for active atoms only"
 refused("passive_zero_radiation", lte, "He.atom", "zero_radiation", ZERO)
-refused("passive_h_old", lte, "H_6.atom", "old_populations", "PASSIVE hydrogen cannot read OLD_POPULATIONS")
+refused("passive_h_old", lte, "H_6.atom", "old_populations", "PASSIVE hydrogen cannot read \"old_populations\"")
 
 warned = run("passive_lte_file", [H6, CAII, (HE, "PASSIVE", "LTE_POPULATIONS", "pops.HE.out")])
 ck.check(warned.ran, "passive He with LTE_POPULATIONS and a file runs", f"(status {warned.returncode})")
