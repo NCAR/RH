@@ -304,6 +304,9 @@ static Rule intended[] = {
 	/* --- the front end, and what the keyword front end sets after the conversion (finishInput) -- */
 	{"toml", "*", "the flag of the front end: 0 for the keyword reader, 1 for the TOML reader", 0},
 	{"*InFile", "*", "the document has the key (--show-config says 'set'): the converter writes the key (data.dir, the stores, output.*, run.geometry, output.stats), the keyword file never had it", 0},
+	{"input.background_store", "@multid", "Q-160: rh-convert writes memory stores for a 2-D or 3-D conversion that uses background.dat without OLD_BACKGROUND; the keyword path keeps the file stores", 0},
+	{"input.prd_store", "@multid", "as background_store", 0},
+	{"input.imu_store", "@multid", "as background_store", 0},
 	{"*.synthesised", "*", "keywords that the TOML reader makes for the legacy code (the lists, J_FILE, STARTING_J, the data paths)", 0},
 	{"keyword.HMINUS_BF_DATA.set", "*", "the data path is made from data.dir by the TOML reader (the keyword reader: the legacy default, not 'set')", 0},
 	{"keyword.GAUNT_FF_DATA.set", "*", "as HMINUS_BF_DATA", 0},
@@ -647,7 +650,9 @@ static char todoLog[100][300];
 static int  nCompared, nDifferent;
 static long nLines;
 
-/* --- A rule's cases: globs separated by '|' -- --------------------- */
+/* --- A rule's cases: globs separated by '|'; "@multid" matches every 2-D and 3-D case ---- */
+
+static enum Topology caseTopology; /* of the case being compared (runCase) */
 
 static int caseMatches(const char *list, const char *name)
 {
@@ -656,7 +661,7 @@ static int caseMatches(const char *list, const char *name)
 
 	snprintf(copy, sizeof(copy), "%s", list);
 	for (tok = strtok_r(copy, "|", &save); tok != NULL && !found; tok = strtok_r(NULL, "|", &save))
-		found = fnmatch(tok, name, 0) == 0;
+		found = !strcmp(tok, "@multid") ? caseTopology != ONE_D_PLANE : fnmatch(tok, name, 0) == 0;
 	return found;
 }
 
@@ -791,6 +796,7 @@ static void runCase(const char *caseName, enum Topology topology)
 	}
 	tdump = dumpOf(t->options);
 	rhStateDestroy(t);
+	caseTopology = topology;
 	compareDumps(caseName, kdump, tdump);
 	free(kdump);
 	free(tdump);
