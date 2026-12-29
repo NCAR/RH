@@ -32,7 +32,6 @@
 #include "state.h"
 #include "tables.h"
 #include "modelfiles.h"
-#include "options.h"
 #include "xdrdecode.h"
 #include "atomweights.h"
 
@@ -626,12 +625,14 @@ rh_status rhReadTables(RHState *rh)
 		   a table that is not there -- ---------------------------- */
 
 	if (rh->options->toml) {
-		const Keyword *kw0 = rh->options->keyword;
+		const enum KeyState *set = rh->options->keySet;
 
-		t->pf.file.derived        = rh->options->synthesised[optionsFind(rh, "KURUCZ_PF_DATA") - kw0];
-		t->hminus_bf.file.derived = rh->options->synthesised[optionsFind(rh, "HMINUS_BF_DATA") - kw0];
-		t->gaunt_ff.file.derived  = rh->options->synthesised[optionsFind(rh, "GAUNT_FF_DATA") - kw0];
-		for (n = 0; n < 3; n++) t->barklem[n].file.derived = !rh->options->data.barklemInFile[n];
+		t->pf.file.derived         = (set[KEY_DATA_KURUCZ_PF] == KEY_DERIVED);
+		t->hminus_bf.file.derived  = (set[KEY_DATA_HMINUS_BF] == KEY_DERIVED);
+		t->gaunt_ff.file.derived   = (set[KEY_DATA_GAUNT_FF] == KEY_DERIVED);
+		t->barklem[0].file.derived = (set[KEY_DATA_BARKLEM_SP] != KEY_SET);
+		t->barklem[1].file.derived = (set[KEY_DATA_BARKLEM_PD] != KEY_SET);
+		t->barklem[2].file.derived = (set[KEY_DATA_BARKLEM_DF] != KEY_SET);
 	}
 	t->read = TRUE;
 	return RH_OK;

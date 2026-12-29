@@ -288,8 +288,8 @@ static const Trigger triggers[] = {
 	   accepted as design. The two ways fill the options at different stages: the keyword reader
 	   sets the output and restart names of the legacy front end after the conversion (legacyOutputNames,
 	   legacyRestartNames, popsRestartForce), the stop file and the statistics (finishInput), and
-	   the keyword table (set, synthesised) is the keywords the file names, where the TOML reader
-	   sets the keywords of the keys of the document -- -------------------------------- */
+	   keySet (F-24, Q-162) is the keys of the keywords the file names, where the TOML reader
+	   marks the keys of the document -- ---------------------------------------------- */
 
 typedef struct {
 	const char *name; /* of the dump line */
@@ -303,20 +303,29 @@ typedef struct {
 static Rule intended[] = {
 	/* --- the front end, and what the keyword front end sets after the conversion (finishInput) -- */
 	{"toml", "*", "the flag of the front end: 0 for the keyword reader, 1 for the TOML reader", 0},
-	{"*InFile", "*", "the document has the key (--show-config says 'set'): the converter writes the key (data.dir, the stores, output.*, run.geometry, output.stats), the keyword file never had it", 0},
 	{"input.background_store", "@multid", "Q-160: rh-convert writes memory stores for a 2-D or 3-D conversion that uses background.dat without OLD_BACKGROUND; the keyword path keeps the file stores", 0},
 	{"input.prd_store", "@multid", "as background_store", 0},
 	{"input.imu_store", "@multid", "as background_store", 0},
-	{"*.synthesised", "*", "keywords that the TOML reader makes for the legacy code (the lists, J_FILE, STARTING_J, the data paths)", 0},
-	{"keyword.HMINUS_BF_DATA.set", "*", "the data path is made from data.dir by the TOML reader (the keyword reader: the legacy default, not 'set')", 0},
-	{"keyword.GAUNT_FF_DATA.set", "*", "as HMINUS_BF_DATA", 0},
+	/* --- keySet: the keys the converter writes that no keyword of the file names (the document has them, --show-config says 'set') --- */
+	{"keySet.run.[gs]*", "*", "run.geometry and run.stop_file (STOP_RH): the converter writes them, the keyword file has no keyword", 0},
+	{"keySet.storage.*.store", "*", "the stores: the converter writes them, the keyword file has no keyword", 0},
+	{"keySet.storage.background.file", "@multid",
+	 "Q-160: with the memory stores the converter does not write storage.background.file (the reader derives it); the "
+	 "keyword file has BACKGROUND_FILE",
+	 0},
+	{"keySet.output.[mb]*", "*", "output.metals and output.background: the converter writes them (a keyword run writes the files), no keyword", 0},
+	{"keySet.output.stats", "*", "as output.metals (a keyword run writes stats.toml)", 0},
+	{"keySet.output.jgas", "kw_PRD_ANGLE_DEP|kw_PRD_ANGLE_SWITCH", "the converter writes output.jgas with the angle-dependent PRD (a keyword run writes Jgas.dat), no keyword", 0},
+	{"keySet.chemistry.non_ice_file", "kw_NON_ICE", "the converter names the molecules file with NON_ICE (molecules.out), no keyword", 0},
+	{"keySet.restart.state_file", "kw_STARTING_J", "STARTING_J = OLD_J: the converter writes restart.state_file = state.h5, no keyword", 0},
+	{"keySet.data.*", "*", "TOML: the converter writes data.dir (set), the reader makes the other paths from it (derived); keyword: KURUCZ_PF_DATA given, the others the legacy defaults (unset)", 0},
 	/* --- the lists --- */
 	{"input.atoms_input", "*", "TOML: the species are in the document (species.atoms), not in a list file", 0},
 	{"input.molecules_input", "*", "as atoms_input", 0},
 	{"atoms\\[*\\].populations_file", "*", "TOML: populations come from restart.state_file, not from a file per atom; the converter writes restart.* only for old_populations", 0},
 	{"input.KuruczData", "*", "TOML: the list of line lists is in the document, not in a list file", 0},
 	{"kurucz.named", "*", "a list file that names no line list (the example's kurucz.input): the document has no background.kurucz.line_lists", 0},
-	{"keyword.KURUCZ_DATA.set", "*", "as kurucz.named, and TOML has no keyword KURUCZ_DATA (line_lists)", 0},
+	{"keySet.background.kurucz.line_lists", "*", "as kurucz.named: KURUCZ_DATA names a list file with no line list, the document has no line_lists", 0},
 	{"kurucz.line\\[*\\]", "*", "the text of the line of the list file (the log prints it) is not in the document", 0},
 	/* --- the names of the files of the legacy front end (legacyOutputNames, legacyRestartNames, finishInput) --- */
 	{"input.JRestartFile", "*", "the legacy restart names (J.dat, Imu.dat, Jgas.dat) are set after the conversion; the document has restart.*", 0},
@@ -333,29 +342,24 @@ static Rule intended[] = {
 	{"input.JFile", "kw_J_FILE", "TOML: output.j is a switch, the file is always J.dat: the name of J_FILE is lost (by design)", 0},
 	/* --- keywords that have no key (docs/CONFIG.md; the converter drops them with a warning or silently) --- */
 	{"input.atmos_output", "kw_ATMOS_OUTPUT", "ATMOS_OUTPUT: no TOML key", 0},
-	{"keyword.ATMOS_OUTPUT.set", "kw_ATMOS_OUTPUT", "ATMOS_OUTPUT: no TOML key", 0},
 	{"input.geometry_output", "kw_GEOMETRY_OUTPUT", "GEOMETRY_OUTPUT: no TOML key", 0},
-	{"keyword.GEOMETRY_OUTPUT.set", "kw_GEOMETRY_OUTPUT", "GEOMETRY_OUTPUT: no TOML key", 0},
 	{"input.spectrum_output", "kw_SPECTRUM_OUTPUT", "SPECTRUM_OUTPUT: no TOML key", 0},
-	{"keyword.SPECTRUM_OUTPUT.set", "*", "SPECTRUM_OUTPUT: no TOML key (the examples set it to its default)", 0},
 	{"input.coolingFile", "kw_COOLING_OUTPUT", "COOLING_OUTPUT: no TOML key", 0},
-	{"keyword.COOLING_OUTPUT.set", "kw_COOLING_OUTPUT", "COOLING_OUTPUT: no TOML key", 0},
 	{"printCPU", "kw_PRINT_CPU", "PRINT_CPU: no TOML key (a warning only)", 0},
-	{"keyword.PRINT_CPU.set", "kw_PRINT_CPU", "PRINT_CPU: no TOML key", 0},
 	{"input.limit_memory", "kw_LIMIT_MEMORY", "LIMIT_MEMORY: no TOML key", 0},
-	{"keyword.LIMIT_MEMORY.set", "kw_LIMIT_MEMORY", "LIMIT_MEMORY: no TOML key", 0},
 	{"input.background_ray_File", "kw_BACKGROUND_RAY_FILE", "BACKGROUND_RAY_FILE is ray.background_file, a key of ray mode: not written for a run", 0},
-	{"keyword.BACKGROUND_RAY_FILE.set", "kw_BACKGROUND_RAY_FILE", "as background_ray_File", 0},
+	{"keySet.ray.background_file", "kw_BACKGROUND_RAY_FILE", "as background_ray_File", 0},
 	/* --- the angle sets: the TOML says what the run uses --- */
 	{"given.Nrays", "trigger_angles_vertical_1d_nrays3|trigger_angles_eddington_1d_nrays3", "SET_VERTICAL and SET_EDDINGTON in 1-D use one ray whatever NRAYS says: the converter writes the effective n_rays = 1, given.Nrays (what the file said) is 1", 0},
 	{"input.angleSet.*", "trigger_angles_a4_1d|trigger_angles_gl_1d", "in 1-D the keyword reader ignores an ANGLE_SET other than SET_VERTICAL, SET_EDDINGTON, SET_GAUSS_LOBATTO (a warning); the TOML has the default Gauss-Legendre (NO_SET) from n_rays", 0},
-	{"keyword.ANGLE_SET.set", "trigger_angles_a4_1d|trigger_angles_gl_1d", "as angleSet: the ignored ANGLE_SET is not written", 0},
+	{"keySet.angles.*", "trigger_angles_a4_1d|trigger_angles_gl_1d", "as angleSet: the ignored ANGLE_SET is not written", 0},
+	{"keySet.angles.n_rays", "trigger_angles_vertical_1d*|trigger_angles_eddington_1d*", "one ray: the converter does not write n_rays (NRAYS given), the TOML reader derives it", 0},
 	/* --- what the converter leaves out because it is without effect --- */
 	{"input.B_char", NO_STOKES_CASES, "B_STRENGTH_CHAR with STOKES_MODE = NO_STOKES: [polarization] is not written, the value is not used", 0},
-	{"keyword.B_STRENGTH_CHAR.set", NO_STOKES_CASES, "as B_char", 0},
-	{"keyword.STOKES_INPUT.set", NO_STOKES_CASES, "STOKES_INPUT = none is no field file: no key", 0},
-	{"keyword.N_THREADS.set", "*", "N_THREADS = 0 (the default: all cores) is not written", 0},
-	{"keyword.PRD_ITER_LIMIT.set", "trigger_prdlimit_zero_anderson", "PRD_ITER_LIMIT = 0.0 with a solver other than NG is the derived default: not written", 0},
+	{"keySet.polarization.b_char_tesla", NO_STOKES_CASES, "as B_char", 0},
+	{"keySet.polarization.field_file", NO_STOKES_CASES, "STOKES_INPUT = none is no field file: no key", 0},
+	{"keySet.run.threads", "*", "N_THREADS = 0 (the default: all cores) is not written", 0},
+	{"keySet.solver.ng.prd.iter_limit", "trigger_prdlimit_zero_anderson", "PRD_ITER_LIMIT = 0.0 with a solver other than NG is the derived default: not written (TOML: derived)", 0},
 };
 
 /* ---------------------------------------------------------------- the checks */
@@ -744,14 +748,16 @@ static void runCase(const char *caseName, enum Topology topology)
 		return;
 	}
 	kdump = dumpOf(k->options);
+	if (mustBeSet != NULL) {
+		const Keyword *kw = optionsFind(k, mustBeSet);
+
+		CHECK(kw != NULL && kw->set, "%s: %s is not set after the keyword file was read", caseName, mustBeSet);
+	}
 	rhStateDestroy(k);
 	if (mustBeSet != NULL) {
-		char probe[120];
-		int  g = (topology == ONE_D_PLANE) ? 0 : (topology == TWO_D_PLANE) ? 1
-																		   : 2;
+		int g = (topology == ONE_D_PLANE) ? 0 : (topology == TWO_D_PLANE) ? 1
+																		  : 2;
 
-		snprintf(probe, sizeof(probe), "\nkeyword.%s.set = 1\n", mustBeSet);
-		CHECK(strstr(kdump, probe) != NULL, "%s: %s is not set after the keyword file was read", caseName, mustBeSet);
 		CHECK(baseDump[g] == NULL || strcmp(baseDump[g], kdump) != 0,
 			  "%s: the file has no effect on the options (the value is the base file's)", caseName);
 	}

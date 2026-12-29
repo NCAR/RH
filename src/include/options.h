@@ -13,27 +13,30 @@
 
 #include "state.h"
 
-/* optionsInit: the table of keywords with their defaults, all unset
+/* optionsInit: the table of keywords with their defaults, all unset, and
+	   the values at their defaults (as code: the TOML reader runs no
+	   setter, F-24 Q-162); keySet all KEY_UNSET
    optionsSet: record keyword = value (RH_E_INPUT if the value does not
-	   fit in MAX_VALUE_LENGTH); an unknown keyword is a warning
-   optionsSetQuiet: as optionsSet without the "Overriding default value"
-	   warning, for a front end that has no such warning (the TOML reader);
-	   optionsSetSynthesised: also quiet, for a keyword the front end sets
+	   fit in MAX_VALUE_LENGTH) and mark its keys given (keySet); an
+	   unknown keyword is a warning
+   optionsSetSynthesised: quiet, for a keyword the front end sets
 	   because legacy requires it, not because the file names it: set,
-	   and marked in options.synthesised
+	   and its keys marked derived
    optionsFind: the table entry of a keyword, NULL if there is none
-   optionsFinish: required keywords, the setters, defaults that depend
-	   on others and unit conversions (every run), and for a keyword file
-	   the checks of the keywords against each other (optionsCheckLegacy,
+   optionsFinish: for a keyword file the required keywords and the
+	   setters; for every run optionsDerive; and for a keyword file the
+	   checks of the keywords against each other (optionsCheckLegacy,
 	   in options.c; the TOML reader makes them itself, so a TOML run
 	   skips them unless RH_CHECK_TOML_LEGACY=1, when a message of them is
-	   an error)
+	   an error). The TOML reader has written the values: for it this
+	   is optionsDerive
    optionsDerive: the part of optionsFinish that is the same for every
 	   front end: the defaults that depend on other values (the solver
 	   limits, PRD_DAMPING, PRD_ITER_LIMIT, BACKGROUND_DOUBLE, the rays of
 	   a 1-D vertical or Eddington set), the values the checks need as
 	   they were given (Options.given) and the unit conversion; reads
-	   `set` of the keywords. topology: that of the model
+	   keySet (what was given) and marks what it derives. topology:
+	   that of the model
    optionsShow: the table to stderr (--show-keywords)
    optionsCopy: dst is a deep copy of src (the table, the lists, the strings the
 	   entries own, the rays); dst is empty or an object optionsFree can free.
@@ -57,7 +60,6 @@ void                   optionsRelease(Options *o);
 RH_NODISCARD rh_status optionsApply(RHState *rh);
 RH_NODISCARD rh_status optionsApplyState(RHState *rh);
 RH_NODISCARD rh_status optionsSet(RHState *rh, const char *keyword, const char *value);
-RH_NODISCARD rh_status optionsSetQuiet(RHState *rh, const char *keyword, const char *value);
 RH_NODISCARD rh_status optionsSetSynthesised(RHState *rh, const char *keyword, const char *value);
 const Keyword         *optionsFind(const RHState *rh, const char *keyword);
 RH_NODISCARD rh_status optionsFinish(RHState *rh);

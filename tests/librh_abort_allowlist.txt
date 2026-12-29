@@ -24,7 +24,7 @@ src/io/readmodelfiles.c 0 0 # small allocations and internal asserts (contract, 
 src/io/readmolecule.c 4 0 # small allocations and internal asserts (contract, Q-134)
 src/io/readspecies.c 4 1 2 # the two small collision coefficient tables of one record, at most one line of the file wide (BADNELL, AR85-CDI: Q-153), and small allocations and internal asserts (contract, Q-134)
 src/io/readtables.c 5 0 # small allocations and internal asserts (contract, Q-134)
-src/io/readtoml.c 6 0 # small allocations and internal asserts (contract, Q-134)
+src/io/readtoml.c 4 0 # small allocations and internal asserts (contract, Q-134)
 src/model/atmosmodel.c 0 0 # small allocations and internal asserts (contract, Q-134)
 src/model/getlambda.c 0 0 # small allocations and internal asserts (contract, Q-134)
 src/model/options.c 1 2 # small allocations and internal asserts (contract, Q-134)

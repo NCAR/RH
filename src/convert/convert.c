@@ -501,8 +501,7 @@ static void convertData(Conv *C, const KeyDef *kd, const char *table, const char
    section 3: written when the key applies to the run, else named in a
    comment (the legacy front end accepted and ignored it) */
 
-static void convertSimple(Conv *C, const RHState *dflt, const KeyDef *kd, const char *table,
-						  const char *name, bool_t applies)
+static void convertSimple(Conv *C, const KeyDef *kd, const char *table, const char *name, bool_t applies)
 {
 	const Keyword *k = kw(C, kd->legacy);
 	Shown          s;
@@ -530,11 +529,11 @@ static void convertSimple(Conv *C, const RHState *dflt, const KeyDef *kd, const 
 	if ((!strcmp(kd->key, "storage.background.file") || !strcmp(kd->key, "storage.background.reuse")) && C->memory)
 		return; /* (the memory store has no file and nothing to reuse; the note of the store says so) */
 	memset(&s, 0, sizeof(s));
-	tomlDescribeSimple(C->rh, dflt, kd, &s);
+	tomlDescribeSimple(C->rh, kd, &s);
 	if (s.present) emit(C, table, name, s.text);
 }
 
-static void convertKeys(Conv *C, const RHState *dflt)
+static void convertKeys(Conv *C)
 {
 	int k;
 
@@ -562,7 +561,7 @@ static void convertKeys(Conv *C, const RHState *dflt)
 		else if (kd->legacy == NULL)
 			convertSpecial(C, kd, table, kd->key + strlen(table) + 1);
 		else
-			convertSimple(C, dflt, kd, table, kd->key + strlen(table) + 1, applies);
+			convertSimple(C, kd, table, kd->key + strlen(table) + 1, applies);
 	}
 }
 /* ------- end ---------------------------- convertKeys ------------- */
@@ -713,7 +712,6 @@ static void header(Conv *C)
 rh_status convertConfig(RHState *rh, FILE *out)
 {
 	Conv      C;
-	RHState  *dflt;
 	rh_status status;
 
 	memset(&C, 0, sizeof(C));
@@ -731,20 +729,8 @@ rh_status convertConfig(RHState *rh, FILE *out)
 		return Fail(rh, RH_E_NOMEM, "convertConfig", "Unable to make the document in memory");
 	}
 
-	/* --- The defaults of this geometry, for the values -- ----------- */
-
-	if ((status = rhStateCreate(rh->model->topology, NULL, NULL, &dflt)) != RH_OK) {
-		fclose(C.doc);
-		fclose(C.notes);
-		free(C.docBuf);
-		free(C.notesBuf);
-		return status;
-	}
-	optionsInit(dflt);
-	dataLegacyDefaults(dflt);
-
 	header(&C);
-	convertKeys(&C, dflt);
+	convertKeys(&C);
 
 	/* --- Keywords that have no key, and are only named -- ------------ */
 
@@ -790,7 +776,6 @@ rh_status convertConfig(RHState *rh, FILE *out)
 	}
 	free(C.docBuf);
 	free(C.notesBuf);
-	rhStateDestroy(dflt);
 	return status;
 }
 /* ------- end ---------------------------- convertConfig.c --------- */

@@ -19,9 +19,10 @@
 	   D_SKIP and the reason.
 
 	   Not dumped: the reference count, the pointers of the lists
-	   (their contents are), raysH5Open (set by a run), the value
-	   strings of the keyword table (the derived defaults rewrite them;
-	   two paths write one number differently, "0.7" and "0.69999...")
+	   (their contents are), raysH5Open (set by a run), the keyword
+	   table (the keyword front end's: the TOML reader does not fill
+	   it, F-24 Q-162). Options.keySet is dumped by key name,
+	   keySet.<key> = 0 (unset), 1 (set) or 2 (derived)
 
 	   --------------------------                      ----------RH-- */
 
@@ -32,6 +33,7 @@
 
 #include "rh.h"
 #include "inputs.h"
+#include "tomlkeys.h"
 #include "xdr.h" /* (the includes check takes the field name xdr_endian for a call of the XDR library) */
 
 /* ------- begin -------------------------- optionsdump.c ------------ */
@@ -63,15 +65,15 @@ _Static_assert(sizeof(int) == 4 && sizeof(double) == 8 && sizeof(bool_t) == 4,
 			   "optionsdump.c: the kinds D_INT and D_DOUBLE assume 4-byte int, bool_t and enum, 8-byte double");
 _Static_assert(sizeof(enum solution) == sizeof(int) && sizeof(enum Topology) == sizeof(int),
 			   "optionsdump.c: an enumeration is dumped as an int");
-_Static_assert(sizeof(InputData) == 6976, "InputData changed: add the new field to inputTable in optionsdump.c");
-_Static_assert(sizeof(DataOptions) == 176, "DataOptions changed: add the new field to dataTable in optionsdump.c");
-_Static_assert(sizeof(ColumnsOptions) == 128, "ColumnsOptions changed: add the new field to columnsTable in optionsdump.c");
-_Static_assert(sizeof(CheckpointOptions) == 192, "CheckpointOptions changed: add the new field to checkpointTable in optionsdump.c");
+_Static_assert(sizeof(InputData) == 6992, "InputData changed: add the new field to inputTable in optionsdump.c");
+_Static_assert(sizeof(DataOptions) == 160, "DataOptions changed: add the new field to dataTable in optionsdump.c");
+_Static_assert(sizeof(ColumnsOptions) == 72, "ColumnsOptions changed: add the new field to columnsTable in optionsdump.c");
+_Static_assert(sizeof(CheckpointOptions) == 176, "CheckpointOptions changed: add the new field to checkpointTable in optionsdump.c");
 _Static_assert(sizeof(RayOptions) == 128, "RayOptions changed: add the new field to rayTable in optionsdump.c");
 _Static_assert(sizeof(GivenValues) == 8, "GivenValues changed: add the new field to givenTable in optionsdump.c");
 _Static_assert(sizeof(SpeciesEntry) == 32, "SpeciesEntry changed: dumpSpecies in optionsdump.c prints its fields");
 _Static_assert(sizeof(KuruczList) == 24, "KuruczList changed: dumpKurucz in optionsdump.c prints its fields");
-_Static_assert(sizeof(Options) == 29064, "Options changed: add the new field to optionsTable in optionsdump.c");
+_Static_assert(sizeof(Options) == 29088, "Options changed: add the new field to optionsTable in optionsdump.c");
 
 static const DumpField inputTable[] = {
 	FS(InputData, atmos_input), FS(InputData, abund_input), FS(InputData, wavetable_input),
@@ -114,24 +116,20 @@ static const DumpField inputTable[] = {
 	FI(InputData, iterLimit_set), FI(InputData, Nrays), FI(InputData, angleSet.set),
 	FI(InputData, angleSet.Ninclination), FI(InputData, angleSet.Nazimuth), FI(InputData, H_LTE),
 	FI(InputData, hydrostatic), FD(InputData, B_char), FD(InputData, vmicro_char),
-	FD(InputData, vmacro_tresh), FD(InputData, lambda_ref), FI(InputData, vacuum_to_air),
-	FI(InputData, Nthreads)};
+	FD(InputData, vmacro_tresh), FD(InputData, lambda_ref), FD(InputData, vmicro_char_kms),
+	FD(InputData, vmacro_tresh_kms), FI(InputData, vacuum_to_air), FI(InputData, Nthreads)};
 
-static const DumpField dataTable[] = {
-	FS(DataOptions, dir), FI(DataOptions, dirInFile), FI(DataOptions, barklemInFile)};
+static const DumpField dataTable[] = {FS(DataOptions, dir)};
 
 static const DumpField columnsTable[] = {
 	FI(ColumnsOptions, snapshot), FI(ColumnsOptions, xStart), FI(ColumnsOptions, xEnd),
 	FI(ColumnsOptions, xStep), FI(ColumnsOptions, yStart), FI(ColumnsOptions, yEnd),
 	FI(ColumnsOptions, yStep), FD(ColumnsOptions, gravity), FD(ColumnsOptions, vturbMultiplier),
 	FI(ColumnsOptions, warmStart), FI(ColumnsOptions, singlePrecision),
-	FI(ColumnsOptions, writePopulations), FI(ColumnsOptions, rerun), FI(ColumnsOptions, maxFailures),
-	FI(ColumnsOptions, set), FI(ColumnsOptions, columnsFileInFile)};
+	FI(ColumnsOptions, writePopulations), FI(ColumnsOptions, rerun), FI(ColumnsOptions, maxFailures)};
 
 static const DumpField checkpointTable[] = {
-	FI(CheckpointOptions, present), FI(CheckpointOptions, fileInFile), FI(CheckpointOptions, everyInFile),
-	FI(CheckpointOptions, levelInFile), FI(CheckpointOptions, levelOnStopInFile),
-	FS(CheckpointOptions, file), FI(CheckpointOptions, everyIterations), FI(CheckpointOptions, level),
+	FI(CheckpointOptions, present), FS(CheckpointOptions, file), FI(CheckpointOptions, everyIterations), FI(CheckpointOptions, level),
 	FI(CheckpointOptions, levelOnStop)};
 
 static const DumpField rayTable[] = {
@@ -144,22 +142,18 @@ static const DumpField givenTable[] = {FI(GivenValues, Nrays), FI(GivenValues, b
 
 static const DumpField optionsTable[] = {
 	SKIP(Options, refs) /* a count of references, not a value */,
-	SKIP(Options, keyword) /* the set flags are dumped by dumpKeywords, the value strings are not (see above) */,
+	SKIP(Options, keyword) /* the keyword front end's table (see above) */,
 	SKIP(Options, Nkeyword) /* the length of the table */,
 	SKIP(Options, input) /* inputTable */,
 	SKIP(Options, atoms) /* dumpSpecies */,
 	SKIP(Options, molecules) /* dumpSpecies */,
 	SKIP(Options, kurucz) /* dumpKurucz */,
 	FI(Options, toml),
-	SKIP(Options, synthesised) /* dumpKeywords */,
+	SKIP(Options, keySet) /* dumpKeySet */,
 	FI(Options, finished),
 	SKIP(Options, data) /* dataTable */,
-	FI(Options, runGeometryInFile), FI(Options, runModeInFile), FI(Options, backgroundStoreInFile),
-	FI(Options, prdStoreInFile), FI(Options, imuStoreInFile), FI(Options, storageDirInFile),
-	FI(Options, outputDirInFile), FI(Options, outputMetalsInFile), FI(Options, outputBRSInFile),
-	FI(Options, jgasInFile), FI(Options, jInFile),
 	SKIP(Options, raysH5Open) /* set by a run, not an input */,
-	FI(Options, h5NameInFile), FI(Options, outputStats), FI(Options, statsInFile),
+	FI(Options, outputStats),
 	FI(Options, printCPU), FS(Options, stopFile),
 	SKIP(Options, ray) /* rayTable */,
 	SKIP(Options, outputRays) /* rayTable, per entry */,
@@ -291,16 +285,13 @@ static void dumpKurucz(FILE *out, const KuruczList *k)
 	}
 }
 
-/* --- The keyword table's flags: set (given in the file) and synthesised (set by the TOML
-	   reader for the legacy code, shown as derived). Names are the keywords -- ----- */
+/* --- What the input says of each key (Options.keySet): 0 unset, 1 set, 2 derived -- */
 
-static void dumpKeywords(FILE *out, const Options *o)
+static void dumpKeySet(FILE *out, const Options *o)
 {
-	int n;
+	int k;
 
-	for (n = 0; n < o->Nkeyword; n++)
-		fprintf(out, "keyword.%s.set = %d\nkeyword.%s.synthesised = %d\n", o->keyword[n].keyword, o->keyword[n].set,
-				o->keyword[n].keyword, o->synthesised[n]);
+	for (k = 0; k < tomlNkeys; k++) fprintf(out, "keySet.%s = %d\n", tomlKeys[k].key, (int) o->keySet[k]);
 }
 
 void optionsDump(const Options *o, FILE *out)
@@ -324,7 +315,7 @@ void optionsDump(const Options *o, FILE *out)
 		dumpRay(out, prefix, &o->outputRays.entry[n]);
 	}
 	dumpTable(out, "", o, optionsTable, N_FIELDS(optionsTable));
-	dumpKeywords(out, o);
+	dumpKeySet(out, o);
 }
 
 /* --- Bytes of a structure that no entry of its table covers (padding, if the table is

@@ -51,6 +51,15 @@
 
 static bool_t keywordSet(const Options *options, const char *name);
 static void   setKeywordValue(Options *options, const char *name, const char *value);
+static void   inputDefaults(Options *options);
+static void   markKeyword(Options *options, const char *name, const char *value, enum KeyState state);
+
+/* --- A key given in the input, not derived (F-24, Q-162) -- ------- */
+
+static inline bool_t keyGiven(const Options *options, enum OptionKey key)
+{
+	return options->keySet[key] == KEY_SET;
+}
 
 /* ------- begin -------------------------- optionsInit ------------- */
 
@@ -218,9 +227,9 @@ void optionsInit(RHState *rh)
 		{"COOLING_OUTPUT", "none", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.coolingFile),
 		 setcharValue},
 
-		{"VMICRO_CHAR", "", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.vmicro_char),
+		{"VMICRO_CHAR", "", FALSE, KEYWORD_REQUIRED, offsetof(Options, input.vmicro_char_kms),
 		 setdoubleValue},
-		{"VMACRO_TRESH", "0.0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.vmacro_tresh),
+		{"VMACRO_TRESH", "0.0", FALSE, KEYWORD_OPTIONAL, offsetof(Options, input.vmacro_tresh_kms),
 		 setdoubleValue},
 		{"LAMBDA_REF", "500.0", FALSE, KEYWORD_DEFAULT, offsetof(Options, input.lambda_ref),
 		 setdoubleValue},
@@ -279,6 +288,111 @@ void optionsInit(RHState *rh)
 	}
 	memcpy(rh->options->keyword, theKeywords, sizeof(theKeywords));
 	rh->options->Nkeyword = (int) (sizeof(theKeywords) / sizeof(theKeywords[0]));
+	inputDefaults(rh->options);
+}
+
+/* --- The defaults of the values, as the setters make them of the default
+	   strings of the table above (F-24, Q-162: the TOML reader writes the
+	   values and runs no setter; tests/unit/test_config.c checks that the
+	   two agree). What is not here is zero, FALSE or empty (memset in
+	   optionsInit): the required keywords, and the keys that have no
+	   keyword, whose defaults are the TOML reader's (readtoml.c) -- --- */
+
+static void inputDefaults(Options *options)
+{
+	InputData *in = &options->input;
+
+	in->Nrays = 0;
+	initAngleSet(&in->angleSet);
+	strcpy(in->Itop, "none");
+	strcpy(in->wavetable_input, "none");
+	in->NonICE = FALSE;
+
+	in->NmaxScatter     = 5;
+	in->bg_NmaxIter     = 50;
+	in->bg_iterLimit    = 0.0;
+	in->bg_depth        = 3;
+	in->bg_operator     = BG_OPERATOR_TRIDIAGONAL;
+	in->bg_linearAlbedo = 0.9;
+	in->bg_linearTau    = 1.0;
+
+	in->isum            = 0;
+	in->iterLimit       = 0.0;
+	in->errorLimit      = 0.0;
+	in->Ngdelay         = 0;
+	in->Ngorder         = 0;
+	in->Ngperiod        = 1;
+	in->accelerate_mols = FALSE;
+	in->CR_Nstep        = 0;
+	in->CR_factor       = 1.0;
+
+	in->PRD_NmaxIter       = 3;
+	in->PRDiterLimit       = 1.0E-2;
+	in->PRD_damping        = 0.7;
+	in->PRD_rebuild_factor = 1.0;
+	in->PRD_angle_switch   = 10.0;
+	in->PRD_Ngdelay        = 0;
+	in->PRD_Ngorder        = 0;
+	in->PRD_Ngperiod       = 1;
+	in->PRD_angle_dep      = PRD_ANGLE_AVER;
+	in->prdh_limit_mem     = FALSE;
+	in->XRD                = FALSE;
+
+	strcpy(in->background_ray_File, "background.ray");
+	in->old_background    = FALSE;
+	in->background_double = FALSE;
+	in->H_LTE             = FALSE;
+	in->hydrostatic       = FALSE;
+	strcpy(in->KuruczData, "none");
+	in->rlkscatter = FALSE;
+	in->solve_ne   = NONE;
+
+	in->solver                    = SOLVER_ANDERSON;
+	in->Anderson_depth            = 10;
+	in->Anderson_delay            = 2;
+	in->Anderson_cond_max         = 1.0E+08;
+	in->Anderson_safeguard        = 1.0;
+	in->Anderson_safeguard_window = 10;
+	in->Anderson_variables        = VARIABLES_LOG;
+	in->Anderson_coefficients     = ANDERSON_GLOBAL;
+	in->Anderson_extrapolate      = EXTRAPOLATE_POPULATIONS_RHO;
+	in->Newton_noise              = 1.0E-10;
+	in->Newton_krylov_max         = 20;
+	in->Newton_eta_max            = 0.9;
+	in->Newton_variables          = VARIABLES_LOG;
+	strcpy(in->fudgeData, "none");
+	in->metallicity = 0.0;
+
+	strcpy(in->atmos_output, "atmos.out");
+	strcpy(in->geometry_output, "geometry.out");
+	strcpy(in->spectrum_output, "spectrum.out");
+	strcpy(in->opac_output, "none");
+	strcpy(in->radrateFile, "none");
+	strcpy(in->collrateFile, "none");
+	strcpy(in->dampingFile, "none");
+	strcpy(in->coolingFile, "none");
+
+	in->vmacro_tresh_kms = 0.0;
+	in->lambda_ref       = 500.0;
+	in->vacuum_to_air    = FALSE;
+
+	strcpy(in->Stokes_input, "none");
+	in->B_char                   = 0.0;
+	in->StokesMode               = NO_STOKES;
+	in->magneto_optical          = TRUE;
+	in->backgr_pol               = FALSE;
+	in->RLK_explicit             = FALSE;
+	in->xdr_endian               = TRUE;
+	in->S_interpolation          = S_BEZIER3;
+	in->S_interpolation_stokes   = DELO_BEZIER3;
+	in->S_interpolation_longchar = S_LINEAR;
+	in->interpolate_2D           = BEZIER_2D;
+	in->interpolate_3D           = BICUBIC_3D;
+
+	options->printCPU    = FALSE;
+	in->Nthreads         = 1;
+	in->limit_memory     = FALSE;
+	in->allow_passive_bb = TRUE;
 }
 /* ------- end ---------------------------- optionsInit ------------- */
 
@@ -480,8 +594,8 @@ static rh_status setOption(RHState *rh, const char *keyword, const char *value, 
 						theKeywords[n].value, theKeywords[n].keyword, value);
 			}
 			strcpy(theKeywords[n].value, value);
-			theKeywords[n].set          = TRUE;
-			rh->options->synthesised[n] = synthesised;
+			theKeywords[n].set = TRUE;
+			markKeyword(rh->options, keyword, value, (synthesised) ? KEY_DERIVED : KEY_SET);
 			return RH_OK;
 		}
 	}
@@ -493,11 +607,6 @@ static rh_status setOption(RHState *rh, const char *keyword, const char *value, 
 rh_status optionsSet(RHState *rh, const char *keyword, const char *value)
 {
 	return setOption(rh, keyword, value, TRUE, FALSE);
-}
-
-rh_status optionsSetQuiet(RHState *rh, const char *keyword, const char *value)
-{
-	return setOption(rh, keyword, value, FALSE, FALSE);
 }
 
 rh_status optionsSetSynthesised(RHState *rh, const char *keyword, const char *value)
@@ -519,11 +628,13 @@ const Keyword *optionsFind(const RHState *rh, const char *keyword)
 
 /* --- The defaults that depend on other values, and the unit conversion:
 	   what every run needs after the values are in the options, whatever
-	   front end put them there. Reads `set` of the keywords that the
-	   rules need; writes solver_default, Anderson_extrapolate_default,
-	   iterLimit_set, bg_NmaxIter_set and given, rewrites the value strings
-	   of the keywords it derives, and converts vmicro_char and
-	   vmacro_tresh to m/s. Runs once, after the setters (optionsFinish).
+	   front end put them there. Reads keySet of the keys that the rules
+	   need (given in the input); writes solver_default,
+	   Anderson_extrapolate_default, iterLimit_set, bg_NmaxIter_set and
+	   given, marks the keys it derives KEY_DERIVED (and rewrites their
+	   value strings in the keyword table, for --show-keywords), and makes
+	   vmicro_char and vmacro_tresh in m/s from the values in km/s. Runs
+	   once, after the values are in (optionsFinish).
 	   topology: the geometry of the model (the 1-D rule of NRAYS) -- --- */
 
 rh_status optionsDerive(Options *options, enum Topology topology)
@@ -543,9 +654,8 @@ rh_status optionsDerive(Options *options, enum Topology topology)
 		   default, so that a keyword file written for the old default
 		   (NG) explains itself (S-10) -- ------------------------- */
 
-	options->input.solver_default = !keywordSet(options, "SOLVER");
-	options->input.Anderson_extrapolate_default =
-		!keywordSet(options, "ANDERSON_EXTRAPOLATE");
+	options->input.solver_default               = !keyGiven(options, KEY_SOLVER_METHOD);
+	options->input.Anderson_extrapolate_default = !keyGiven(options, KEY_SOLVER_ANDERSON_EXTRAPOLATE);
 
 	/* --- ITER_LIMIT and ERROR_LIMIT (N-3, docs/SOLVER.md). ITER_LIMIT
 		   tests the residual of the populations, ERROR_LIMIT the
@@ -554,13 +664,14 @@ rh_status optionsDerive(Options *options, enum Topology topology)
 		   background-scattering iterations) takes its value; ERROR_LIMIT
 		   unset is 0 -- ---------------------------------------- */
 
-	options->input.iterLimit_set = keywordSet(options, "ITER_LIMIT");
-	if (!keywordSet(options, "ERROR_LIMIT"))
+	options->input.iterLimit_set = keyGiven(options, KEY_SOLVER_ITER_LIMIT);
+	if (!keyGiven(options, KEY_SOLVER_ERROR_LIMIT))
 		options->input.errorLimit = 0.0;
 	if (!options->input.iterLimit_set && options->input.errorLimit > 0.0) {
 		char value[32];
 
-		options->input.iterLimit = options->input.errorLimit;
+		options->input.iterLimit               = options->input.errorLimit;
+		options->keySet[KEY_SOLVER_ITER_LIMIT] = KEY_DERIVED;
 		snprintf(value, sizeof(value), "%.6E", options->input.errorLimit);
 		setKeywordValue(options, "ITER_LIMIT", value);
 	}
@@ -575,9 +686,8 @@ rh_status optionsDerive(Options *options, enum Topology topology)
 		   iteration that stops on a limit makes G noisy at that level
 		   (N-65, N-66) -- --                             -------------- */
 
-	options->input.bg_NmaxIter_set =
-		keywordSet(options, "BACKGROUND_N_MAX_ITER");
-	if (!keywordSet(options, "BACKGROUND_ITER_LIMIT")) {
+	options->input.bg_NmaxIter_set = keyGiven(options, KEY_BACKGROUND_SCATTERING_N_MAX_ITER);
+	if (!keyGiven(options, KEY_BACKGROUND_SCATTERING_ITER_LIMIT)) {
 		char   value[32];
 		double target = options->input.iterLimit;
 
@@ -587,6 +697,7 @@ rh_status optionsDerive(Options *options, enum Topology topology)
 		if (options->input.solver == SOLVER_NEWTON_KRYLOV &&
 			options->input.Newton_noise < options->input.bg_iterLimit)
 			options->input.bg_iterLimit = options->input.Newton_noise;
+		options->keySet[KEY_BACKGROUND_SCATTERING_ITER_LIMIT] = KEY_DERIVED;
 		snprintf(value, sizeof(value), "%.6E", options->input.bg_iterLimit);
 		setKeywordValue(options, "BACKGROUND_ITER_LIMIT", value);
 	}
@@ -595,9 +706,9 @@ rh_status optionsDerive(Options *options, enum Topology topology)
 		   SOLVER = NG, which damping slows by 1-29 % and whose results
 		   stay as they were (N-38) --                     -------------- */
 
-	if (options->input.solver == SOLVER_NG &&
-		!keywordSet(options, "PRD_DAMPING")) {
-		options->input.PRD_damping = 1.0;
+	if (options->input.solver == SOLVER_NG && !keyGiven(options, KEY_PRD_DAMPING)) {
+		options->input.PRD_damping       = 1.0;
+		options->keySet[KEY_PRD_DAMPING] = KEY_DERIVED;
 		setKeywordValue(options, "PRD_DAMPING", "1.0");
 	}
 
@@ -605,22 +716,26 @@ rh_status optionsDerive(Options *options, enum Topology topology)
 		/* --- The default PRD_ITER_LIMIT 1.0E-2 is the NG solver's; the
 			   map of the other solvers does PRD_N_MAX_ITER
 			   sub-iterations -- ------------------------------- */
-		if (!keywordSet(options, "PRD_ITER_LIMIT")) {
-			options->input.PRDiterLimit = 0.0;
+		if (!keyGiven(options, KEY_SOLVER_NG_PRD_ITER_LIMIT)) {
+			options->input.PRDiterLimit                   = 0.0;
+			options->keySet[KEY_SOLVER_NG_PRD_ITER_LIMIT] = KEY_DERIVED;
 			setKeywordValue(options, "PRD_ITER_LIMIT", "0.0");
 		}
 		/* --- With ne in the state the background is stored in double
 			   (docs/SOLVER.md §9 Q11, decided 2026-11-08): the float
 			   file makes G a step function of ne, which limits
 			   finite-difference Jacobian products to ~3e-3. -- -- */
-		if (options->input.solve_ne == ITERATION)
+		if (options->input.solve_ne == ITERATION) {
 			options->input.background_double = TRUE;
+			if (!keyGiven(options, KEY_STORAGE_BACKGROUND_DOUBLE_PRECISION))
+				options->keySet[KEY_STORAGE_BACKGROUND_DOUBLE_PRECISION] = KEY_DERIVED;
+		}
 	}
 
 	/* --- Convert to MKSA units where necessary --       ------------- */
 
-	options->input.vmicro_char *= KM_TO_M;
-	options->input.vmacro_tresh *= KM_TO_M;
+	options->input.vmicro_char  = options->input.vmicro_char_kms * KM_TO_M;
+	options->input.vmacro_tresh = options->input.vmacro_tresh_kms * KM_TO_M;
 
 	return RH_OK;
 }
@@ -654,9 +769,12 @@ rh_status optionsFinish(RHState *rh)
 					"optionsFinish runs once per options object: a second run would parse every target again"
 					" and undo the edits made since");
 
-	/* --- Go through all possible keywords and set their values -- --- */
+	/* --- A keyword file: go through all possible keywords and set their
+		   values. The TOML reader has written the values itself (F-24,
+		   Q-162): for it this is optionsDerive and, on request, the
+		   legacy checks -- --------------------------------------------- */
 
-	for (n = 0; n < Nkeyword; n++) {
+	for (n = 0; n < Nkeyword && !rh->options->toml; n++) {
 		if ((!theKeywords[n].set) &&
 			(theKeywords[n].type == KEYWORD_REQUIRED)) {
 			return Fail(rh, RH_E_INPUT, "readValues", "Missing input value for required keyword %s",
@@ -930,7 +1048,7 @@ static rh_status optionsCheckLegacy(RHState *rh, const GivenValues *given, int *
 		Nconflict = 0;
 		for (n = 0; n < Nkeyword; n++) {
 			if (!strncmp(theKeywords[n].keyword, prefix, strlen(prefix)) &&
-				theKeywords[n].set) {
+				keywordSet(rh->options, theKeywords[n].keyword)) {
 				LegacyWarning("%s is set, but SOLVER = %s does not use it. Set"
 							  " SOLVER = %s\n or remove the keyword.",
 							  theKeywords[n].keyword, sname, solverName(owner));
@@ -1229,19 +1347,136 @@ void optionsShow(const RHState *rh)
 
 /* ------- begin -------------------------- keywordSet -------------- */
 
-/* --- Whether the keyword was given in the keyword input file (its
-	   default is never a conflict) -- --------------------------- */
+/* --- The keys of the keywords (F-24, Q-162): the keys of the TOML
+	   configuration that a keyword sets, for the marks of Options.keySet
+	   of a keyword file (markKeywords) and for the legacy checks, which
+	   ask whether a keyword was given (keywordSet). A keyword with
+	   several keys has a row for each (the first is the one
+	   keywordSet asks about); a keyword without a key (ATMOS_OUTPUT,
+	   ..., ATOMS_FILE) has none -- ---------------------------------- */
+
+static const struct {
+	const char    *keyword;
+	enum OptionKey key;
+	const char    *when; /* the key only for a value that starts with this (NULL: any): the counts of the
+							Gauss-Legendre sets, restart.j for OLD_J (NEW_J is its default, false) */
+} keywordKeys[] = {
+	{"N_THREADS", KEY_RUN_THREADS, NULL},
+	{"BACKGROUND_RAY_FILE", KEY_RAY_BACKGROUND_FILE, NULL},
+	{"ATMOS_FILE", KEY_ATMOSPHERE_FILE, NULL},
+	{"ATMOS_ITOP", KEY_ATMOSPHERE_ITOP_FILE, NULL},
+	{"HYDROSTATIC", KEY_ATMOSPHERE_HYDROSTATIC, NULL},
+	{"ABUND_FILE", KEY_ABUNDANCES_FILE, NULL},
+	{"METALLICITY", KEY_ABUNDANCES_METALLICITY_DEX, NULL},
+	{"WAVETABLE", KEY_WAVELENGTHS_TABLE_FILE, NULL},
+	{"LAMBDA_REF", KEY_WAVELENGTHS_REFERENCE_NM, NULL},
+	{"VACUUM_TO_AIR", KEY_WAVELENGTHS_VACUUM_TO_AIR, NULL},
+	{"VMICRO_CHAR", KEY_LINES_VMICRO_KMS, NULL},
+	{"VMACRO_TRESH", KEY_LINES_VMACRO_THRESHOLD_KMS, NULL},
+	{"SOLVE_NE", KEY_CHEMISTRY_SOLVE_NE, NULL},
+	{"NON_ICE", KEY_CHEMISTRY_NON_ICE, NULL},
+	{"HYDROGEN_LTE", KEY_BACKGROUND_HYDROGEN_LTE, NULL},
+	{"ALLOW_PASSIVE_BB", KEY_BACKGROUND_ALLOW_PASSIVE_BB, NULL},
+	{"OPACITY_FUDGE", KEY_BACKGROUND_OPACITY_FUDGE_FILE, NULL},
+	{"RLK_SCATTER", KEY_BACKGROUND_KURUCZ_SCATTER, NULL},
+	{"RLK_EXPLICIT", KEY_BACKGROUND_KURUCZ_EXPLICIT_LABELS, NULL},
+	{"N_MAX_SCATTER", KEY_BACKGROUND_SCATTERING_N_MAX_SCATTER, NULL},
+	{"BACKGROUND_N_MAX_ITER", KEY_BACKGROUND_SCATTERING_N_MAX_ITER, NULL},
+	{"BACKGROUND_ITER_LIMIT", KEY_BACKGROUND_SCATTERING_ITER_LIMIT, NULL},
+	{"BACKGROUND_ANDERSON_DEPTH", KEY_BACKGROUND_SCATTERING_ANDERSON_DEPTH, NULL},
+	{"BACKGROUND_OPERATOR", KEY_BACKGROUND_SCATTERING_OPERATOR, NULL},
+	{"BACKGROUND_LINEAR_ALBEDO", KEY_BACKGROUND_SCATTERING_LINEAR_ALBEDO, NULL},
+	{"BACKGROUND_LINEAR_TAU", KEY_BACKGROUND_SCATTERING_LINEAR_TAU, NULL},
+	{"KURUCZ_PF_DATA", KEY_DATA_KURUCZ_PF, NULL},
+	{"HMINUS_BF_DATA", KEY_DATA_HMINUS_BF, NULL},
+	{"GAUNT_FF_DATA", KEY_DATA_GAUNT_FF, NULL},
+	{"S_INTERPOLATION", KEY_FORMAL_SOLUTION_SOURCE, NULL},
+	{"S_INTERPOLATION_STOKES", KEY_FORMAL_SOLUTION_SOURCE_STOKES, NULL},
+	{"S_INTERPOLATION_LONGCHAR", KEY_FORMAL_SOLUTION_SOURCE_LONGCHAR, NULL},
+	{"INTERPOLATE_2D", KEY_FORMAL_SOLUTION_INTERP_2D, NULL},
+	{"INTERPOLATE_3D", KEY_FORMAL_SOLUTION_INTERP_3D, NULL},
+	{"STOKES_MODE", KEY_POLARIZATION_MODE, NULL},
+	{"STOKES_INPUT", KEY_POLARIZATION_FIELD_FILE, NULL},
+	{"B_STRENGTH_CHAR", KEY_POLARIZATION_B_CHAR_TESLA, NULL},
+	{"MAGNETO_OPTICAL", KEY_POLARIZATION_MAGNETO_OPTICAL, NULL},
+	{"BACKGROUND_POLARIZATION", KEY_POLARIZATION_BACKGROUND_POLARIZATION, NULL},
+	{"PRD_N_MAX_ITER", KEY_PRD_N_MAX_ITER, NULL},
+	{"PRD_DAMPING", KEY_PRD_DAMPING, NULL},
+	{"PRD_REBUILD_FACTOR", KEY_PRD_REBUILD_FACTOR, NULL},
+	{"PRD_ANGLE_SWITCH", KEY_PRD_ANGLE_SWITCH, NULL},
+	{"PRD_ANGLE_DEP", KEY_PRD_ANGLE_DEPENDENCE, NULL},
+	{"XRD", KEY_PRD_XRD, NULL},
+	{"PRDH_LIMIT_MEM", KEY_PRD_HYBRID_LIMIT_MEMORY, NULL},
+	{"SOLVER", KEY_SOLVER_METHOD, NULL},
+	{"N_MAX_ITER", KEY_SOLVER_N_MAX_ITER, NULL},
+	{"ITER_LIMIT", KEY_SOLVER_ITER_LIMIT, NULL},
+	{"ERROR_LIMIT", KEY_SOLVER_ERROR_LIMIT, NULL},
+	{"I_SUM", KEY_SOLVER_I_SUM, NULL},
+	{"ANDERSON_DEPTH", KEY_SOLVER_ANDERSON_DEPTH, NULL},
+	{"ANDERSON_DELAY", KEY_SOLVER_ANDERSON_DELAY, NULL},
+	{"ANDERSON_COND_MAX", KEY_SOLVER_ANDERSON_COND_MAX, NULL},
+	{"ANDERSON_SAFEGUARD", KEY_SOLVER_ANDERSON_SAFEGUARD, NULL},
+	{"ANDERSON_SAFEGUARD_WINDOW", KEY_SOLVER_ANDERSON_SAFEGUARD_WINDOW, NULL},
+	{"ANDERSON_VARIABLES", KEY_SOLVER_ANDERSON_VARIABLES, NULL},
+	{"ANDERSON_COEFFICIENTS", KEY_SOLVER_ANDERSON_COEFFICIENTS, NULL},
+	{"ANDERSON_EXTRAPOLATE", KEY_SOLVER_ANDERSON_EXTRAPOLATE, NULL},
+	{"NEWTON_NOISE", KEY_SOLVER_NEWTON_NOISE, NULL},
+	{"NEWTON_KRYLOV_MAX", KEY_SOLVER_NEWTON_KRYLOV_MAX, NULL},
+	{"NEWTON_ETA_MAX", KEY_SOLVER_NEWTON_ETA_MAX, NULL},
+	{"NEWTON_VARIABLES", KEY_SOLVER_NEWTON_VARIABLES, NULL},
+	{"NG_DELAY", KEY_SOLVER_NG_DELAY, NULL},
+	{"NG_ORDER", KEY_SOLVER_NG_ORDER, NULL},
+	{"NG_PERIOD", KEY_SOLVER_NG_PERIOD, NULL},
+	{"NG_MOLECULES", KEY_SOLVER_NG_MOLECULES, NULL},
+	{"PRD_ITER_LIMIT", KEY_SOLVER_NG_PRD_ITER_LIMIT, NULL},
+	{"PRD_NG_DELAY", KEY_SOLVER_NG_PRD_NG_DELAY, NULL},
+	{"PRD_NG_ORDER", KEY_SOLVER_NG_PRD_NG_ORDER, NULL},
+	{"PRD_NG_PERIOD", KEY_SOLVER_NG_PRD_NG_PERIOD, NULL},
+	{"COLL_RELAX_NSTEP", KEY_SOLVER_NG_COLLISIONAL_RELAXATION_N_STEP, NULL},
+	{"COLL_RELAX_FACTOR", KEY_SOLVER_NG_COLLISIONAL_RELAXATION_FACTOR, NULL},
+	{"BACKGROUND_FILE", KEY_STORAGE_BACKGROUND_FILE, NULL},
+	{"OLD_BACKGROUND", KEY_STORAGE_BACKGROUND_REUSE, NULL},
+	{"BACKGROUND_DOUBLE", KEY_STORAGE_BACKGROUND_DOUBLE_PRECISION, NULL},
+	{"NRAYS", KEY_ANGLES_N_RAYS, NULL},
+	{"ANGLE_SET", KEY_ANGLES_SET, NULL},
+	{"ANGLE_SET", KEY_ANGLES_N_INCLINATION, "SET_GL_"},
+	{"ANGLE_SET", KEY_ANGLES_N_AZIMUTH, "SET_GL_"},
+	{"STARTING_J", KEY_RESTART_J, "OLD_J"},
+	{"J_FILE", KEY_OUTPUT_J, NULL},
+	{"XDR_ENDIAN", KEY_POLARIZATION_FIELD_FORMAT, NULL},
+	{"OPACITY_OUTPUT", KEY_OUTPUT_OPACITY, NULL},
+	{"RADRATE_OUTPUT", KEY_OUTPUT_RADRATE, NULL},
+	{"COLLRATE_OUTPUT", KEY_OUTPUT_COLLRATE, NULL},
+	{"DAMPING_OUTPUT", KEY_OUTPUT_DAMPING, NULL},
+	{"KURUCZ_DATA", KEY_BACKGROUND_KURUCZ_LINE_LISTS, NULL}};
+
+#define N_KEYWORD_KEYS ((int) (sizeof(keywordKeys) / sizeof(keywordKeys[0])))
+
+/* --- Whether the keyword was given in the input: its key, for a TOML
+	   file (its default is never a conflict) -- ------------------- */
 
 static bool_t keywordSet(const Options *options, const char *name)
 {
-	const Keyword *theKeywords = options->keyword;
-	int            Nkeyword    = options->Nkeyword;
-	int            n;
+	int n;
 
-	for (n = 0; n < Nkeyword; n++) {
-		if (!strcmp(theKeywords[n].keyword, name)) return theKeywords[n].set;
-	}
+	for (n = 0; n < N_KEYWORD_KEYS; n++)
+		if (!strcmp(keywordKeys[n].keyword, name)) return keyGiven(options, keywordKeys[n].key);
 	return FALSE;
+}
+
+/* --- The keys of a keyword the keyword file sets: given, or derived
+	   for a keyword the front end set itself (optionsSetSynthesised) -- */
+
+static void markKeyword(Options *options, const char *name, const char *value, enum KeyState state)
+{
+	int n;
+
+	for (n = 0; n < N_KEYWORD_KEYS; n++) {
+		const char *when = keywordKeys[n].when;
+
+		if (!strcmp(keywordKeys[n].keyword, name) && (when == NULL || !strncmp(value, when, strlen(when))))
+			options->keySet[keywordKeys[n].key] = state;
+	}
 }
 /* ------- end ---------------------------- keywordSet -------------- */
 
