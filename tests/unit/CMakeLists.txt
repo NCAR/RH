@@ -47,6 +47,8 @@ rh_unit_test(test_coupling test_coupling.c)
 rh_unit_test(test_interp test_interp.c)
 rh_unit_test(test_quadrature test_quadrature.c)
 rh_unit_test(test_stokes_step test_stokes_step.c)
+rh_unit_test(test_g2moments test_g2moments.c) # N-91: bezier3_g2_moments against the long-double reference of tools/g2tables
+target_include_directories(test_g2moments PRIVATE ${PROJECT_SOURCE_DIR}/tools/g2tables)
 rh_unit_test(test_functions test_functions.c wigner_ref.c)
 rh_unit_test(test_bessel test_bessel.c ${PROJECT_SOURCE_DIR}/tools/bessel.c)
 rh_unit_test(test_prdfold test_prdfold.c)
