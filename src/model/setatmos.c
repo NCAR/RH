@@ -346,7 +346,7 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 			return Fail(rh, RH_E_STATE, routineName, "A warm start needs the mean intensity of an earlier solve: there is none");
 		if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
 			return Fail(rh, RH_E_STATE, routineName,
-						"A warm start with PRD_ANGLE_DEP is not implemented: the Imu of the earlier solve is not kept");
+						"A warm start with prd.angle_dependence = \"full\" is not implemented: the Imu of the earlier solve is not kept");
 		break;
 	default:
 		return Fail(rh, RH_E_INPUT, routineName, "Unknown initialization mode %d", (int) mode);

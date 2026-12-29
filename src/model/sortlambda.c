@@ -165,7 +165,7 @@ rh_status SortLambda(RHState *rh)
 		return Fail(rh, RH_E_INPUT, routineName,
 					"There is no wavelength to compute: no active atom or molecule with transitions, "
 					"no wavelength table (wavelengths.table_file) and no reference wavelength "
-					"(LAMBDA_REF = %g; none is 0 in 2-D and 3-D)",
+					"(wavelengths.reference_nm = %g; none is 0 in 2-D and 3-D)",
 					rh->model->lambda_ref);
 	}
 

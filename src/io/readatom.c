@@ -1065,7 +1065,7 @@ rh_status readAtomicModels(RHState *rh)
 			if (n == 0 && atom->initial_solution == OLD_POPULATIONS) {
 				result = Fail(rh, RH_E_INPUT, routineName, "PASSIVE hydrogen cannot read OLD_POPULATIONS: its\n"
 														   " populations come from the atmosphere, or are LTE with\n"
-														   " HYDROGEN_LTE = TRUE. Use LTE_POPULATIONS, or make\n"
+														   " background.hydrogen_lte = true. Use initial = \"lte\", or make\n"
 														   " hydrogen ACTIVE");
 				goto failed;
 			}
@@ -1080,9 +1080,9 @@ rh_status readAtomicModels(RHState *rh)
 			   (popsRestartForce), the TOML one demands it (Q-77) --- */
 
 		if (atom->active && rh->options->input.startJ == OLD_J && atom->initial_solution != OLD_POPULATIONS) {
-			result = Fail(rh, RH_E_INPUT, routineName, "ACTIVE atom %s: a restart (STARTING_J = OLD_J) starts it from its"
+			result = Fail(rh, RH_E_INPUT, routineName, "ACTIVE atom %s: a restart (restart.j = true) starts it from its"
 													   " old populations, but its initial solution is not"
-													   " OLD_POPULATIONS (with a populations file)",
+													   " \"old_populations\" (initial = \"old_populations\" with a populations file)",
 						  atomID);
 			goto failed;
 		}

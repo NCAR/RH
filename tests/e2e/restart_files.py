@@ -144,7 +144,7 @@ for what, d, args in (("J", toml_restart("omit_j"), ["-i", "run.toml"]),
                       ("Imu", toml_restart("omit_imu", [MEMORY]), ["-i", "run.toml"])):
     os.environ["RH_TWO_SOLVES_OMIT"] = what
     r = run.execute(a.twosolves, d, args)
-    needle = "of an earlier run (STARTING_J = OLD_J)"
+    needle = "of an earlier run (restart.j = true)"
     fails(f"a client with no {what} attached: initSolution stops with RH_E_STATE (status 70)", r, needle)
     ck.check("rhReadRestart" in squash(r.stdout), f"the message for {what} names rhReadRestart")
 os.environ.pop("RH_TWO_SOLVES_OMIT")

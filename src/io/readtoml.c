@@ -1168,8 +1168,7 @@ static void checkRunTable(Doc *D)
 static void rayNeedsRestart(Doc *D)
 {
 	if (get(D, "restart.state_file") == NULL || !isTrue(D, "restart.j"))
-		problem(D, NULL, "run.mode = \"ray\" needs restart.state_file and restart.j = true: ray mode starts from the state.h5 of an earlier run"
-						 " (solveray set STARTING_J = OLD_J itself)");
+		problem(D, NULL, "run.mode = \"ray\" needs restart.state_file and restart.j = true: ray mode starts from the state.h5 of an earlier run");
 }
 
 /* [ray] is the table of ray mode and of nothing else; in ray mode it
