@@ -35,24 +35,20 @@
 /* --- Tolerances, with headroom over the measured values (-v): relative
 	   error of c1 and c2 -- ----------------------------------------- */
 
-#define TOL_THICK    1.0e-9 /* measured below */
-#define TOL_NEAR     1.0e-9
-#define TOL_FAR      1.0e-8
-#define TOL_QUAD     1.0e-6
-#define TOL_WIDE     1.0e-1  /* |L| > 15 outside the closed form: see the comment at WIDE */
-#define TOL_WIDE_NEG 1.0e-3  /* the same, -36 < L < -15 */
-#define TOL_SUM      1.0e-14 /* sum of the moments against 1 - e^-h */
-#define TOL_JUMP     1.0e-9  /* across an edge inside the near table and the closed form */
-#define TOL_JFAR     2.0e-8  /* across an edge of the far table */
-#define TOL_JQUAD    2.0e-6  /* across an edge with the quadrature */
+#define TOL_THICK 1.0e-9 /* measured below */
+#define TOL_NEAR  1.0e-9
+#define TOL_FAR   1.0e-8
+#define TOL_QUAD  1.0e-6
+#define TOL_WIDE  1.0e-8  /* |L| > 15 outside the closed form: see the comment at WIDE */
+#define TOL_SUM   1.0e-14 /* sum of the moments against 1 - e^-h */
+#define TOL_JUMP  1.0e-9  /* across an edge inside the near table and the closed form */
+#define TOL_JFAR  2.0e-8  /* across an edge of the far table */
+#define TOL_JQUAD 5.0e-7  /* across an edge with the quadrature */
 
-/* --- WIDE: |L| > 15 outside the closed form, served by the quadrature of
-	   the prototype, which is not accurate there: for L < -36.7 (chi falling
-	   by more than 1e-16 over the interval) expm1(-L) rounds to -1 and it
-	   returns inf or nan at tiny h; for L > 100 it is off by 5e-2 at h <
-	   1e-5, and by 1e-4 at L = -25 for h > 1e10. These are not tested for
-	   accuracy (L < -36 not at all here: bezier3_g2_step returns 0 when the
-	   result is not finite, tested below) -- ------------------------- */
+/* --- WIDE: |L| > 15 outside the closed form, served by the quadrature in its
+	   form for large |L| (bezier_g2.c; the prototype's was nan for L < -36.7 and
+	   off by 5e-2 for L > 100 at h < 1e-5): checked like the others, h from 1e-10
+	   to 1e12 and L to +-700 -- ------------------------------------- */
 
 enum { THICK,
 	   NEAR,
@@ -106,7 +102,7 @@ static double z_edge(int iz, int nz, double H0, double hmax)
 
 static void build_points(void)
 {
-	static const double Lpos[] = {1.0e-12, 1.0e-7, 3.0e-3, 0.3, 1.3, 1.999, 2.5, 7.3, 14.9, 18.0, 50.0, 700.0};
+	static const double Lpos[] = {1.0e-12, 1.0e-7, 3.0e-3, 0.3, 1.3, 1.999, 2.5, 7.3, 14.9, 15.5, 18.0, 25.0, 36.5, 37.5, 50.0, 100.0, 300.0, 700.0};
 	int                 i, j, k;
 
 	npts = 0;
@@ -166,7 +162,6 @@ static void check_against_exact(bool_t verbose)
 		long double X[3], c1x, c2x;
 
 		r = region(h, L);
-		if (r == WIDE && L < -36.0) continue;
 		bezier3_g2_moments(h, L, M);
 		g2_exact(h, L, X, NULL);
 		c1x = X[0] + 0.5L * X[1];
@@ -181,7 +176,7 @@ static void check_against_exact(bool_t verbose)
 			worst_h[r] = h;
 			worst_L[r] = L;
 		}
-		CHECK(e <= (r == WIDE && L < 0.0 ? TOL_WIDE_NEG : region_tol[r]), "%s: h %.6g L %.6g: rel. error of c1 %.3g, c2 %.3g", region_name[r], h, L, e1, e2);
+		CHECK(e <= region_tol[r], "%s: h %.6g L %.6g: rel. error of c1 %.3g, c2 %.3g", region_name[r], h, L, e1, e2);
 		omE = -expm1(-h);
 		if (r != QUAD && r != WIDE) {
 			double s = fabs(M[0] + M[1] + M[2] - omE) / omE;
@@ -322,6 +317,23 @@ static void check_step(bool_t verbose)
 			CHECK_CLOSE(Psi, M[1] + M[2], 1.0e-8, 1.0e-14, "constant S Psi at h = %g, L = %g", h, L); /* L = -5 is an edge of the far table: its jump */
 		}
 
+	/* --- S constant, large |L| (the quadrature for |L| > 15): the sum of the moments is 1 - e^-h to the level of the quadrature -- */
+
+	{
+		static const double Lw[] = {-690.0, -50.0, -20.0, 16.0, 40.0, 690.0};
+		static const double hw[] = {1.0e-10, 1.0e-4, 0.5, 8.0, 30.0};
+		int                 a, b;
+
+		for (a = 0; a < (int) (sizeof Lw / sizeof Lw[0]); a++)
+			for (b = 0; b < (int) (sizeof hw / sizeof hw[0]); b++) {
+				double chi_uw = 1.0, L = Lw[a], phi = expm1(L) / L, ds = hw[b] / phi, S = 2.2, I0 = 0.0, Psi = 0.0, want = S * -expm1(-hw[b]) + exp(-hw[b]) * 0.9;
+
+				CHECK(bezier3_g2_step(ds, ds, chi_uw, exp(L), S, S, S, 0.9, &I0, &Psi) == 1, "step refused at h = %g, L = %g", hw[b], L);
+				CHECK_CLOSE(I0, want, TOL_WIDE, 0.0, "constant S, h = %g, L = %g", hw[b], L);
+				CHECK(isfinite(Psi), "Psi = %g at h = %g, L = %g", Psi, hw[b], L);
+			}
+	}
+
 	/* --- Psi: M2 + M1 max(Q, 0)/S_0 for S_0 > 0, Q < S_0; M2 + M1 otherwise -- */
 
 	{
@@ -375,8 +387,6 @@ static void check_step(bool_t verbose)
 			{1.0, 1.0, 1.0, 1.0e305, 1.0, 1.0, 1.0, 1.0, "L = 702"},
 			{1.0, 1.0, 1.0e305, 1.0, 1.0, 1.0, 1.0, 1.0, "L = -702"},
 			{1.0e300, 1.0, 1.0e300, 1.0e300, 1.0, 1.0, 1.0, 1.0, "h = inf"},
-			{1.0e-10, 1.0, 1.0, 1.0e-22, 1.0, 1.0, 1.0, 1.0, "L = -50: the quadrature is not finite"},
-			{1.0e3, 1.0, 1.0, 1.0e-22, 1.0, 1.0, 1.0, 1.0, "L = -50, h = 20: the quadrature is not finite"},
 		};
 
 		for (i = 0; i < (int) (sizeof bad / sizeof bad[0]); i++) {
