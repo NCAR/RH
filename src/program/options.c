@@ -39,6 +39,7 @@ enum {
 	OPT_MODE,
 	OPT_TO_STATE,
 	OPT_FORCE,
+	OPT_STORE,
 	OPT_RESTART
 };
 
@@ -94,6 +95,7 @@ static const struct option convertOptions[] = {
 	{"mode", required_argument, NULL, OPT_MODE},
 	{"to-state", optional_argument, NULL, OPT_TO_STATE},
 	{"force", no_argument, NULL, OPT_FORCE},
+	{"store", required_argument, NULL, OPT_STORE},
 	{NULL, 0, NULL, 0}};
 
 static const char shortOptions[]        = "hi:l:qV";
@@ -152,6 +154,7 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 	rh->commandline.modeGiven      = FALSE;
 	rh->commandline.toState        = FALSE;
 	rh->commandline.toStateForce   = FALSE;
+	rh->commandline.convertStore   = 0;
 	rh->commandline.restart        = FALSE;
 	rh->commandline.restartFile[0] = '\0';
 	rh->commandline.outputFile[0]  = '\0';
@@ -269,6 +272,16 @@ enum CommandLineAction parseCommandLine(RHState *rh, int argc, char *argv[],
 			break;
 		case OPT_FORCE:
 			rh->commandline.toStateForce = TRUE;
+			break;
+		case OPT_STORE:
+			if (!strcmp(optarg, "memory"))
+				rh->commandline.convertStore = 1;
+			else if (!strcmp(optarg, "file"))
+				rh->commandline.convertStore = 2;
+			else {
+				fprintf(stderr, "%s: argument of option '--store' is '%s': use memory or file\n", argv[0], optarg);
+				return CL_USAGE;
+			}
 			break;
 		case OPT_RESTART:
 			rh->commandline.restart = TRUE;
@@ -400,6 +413,10 @@ static void showUsage(const char *programName, enum OptionTable table,
 			   "      --force            with --to-state: go on after a failed check of the files"
 			   " against the\n"
 			   "                         inputs (the state file records it)\n"
+			   "      --store=NAME       memory or file: the store of the background, the PRD weights and Imu"
+			   " (default: memory\n"
+			   "                         for a 2-D or 3-D run that names background.dat and does not reuse"
+			   " it, else file)\n"
 			   "  -s, --show-keywords    print the keywords and their values, then exit (no"
 			   " conversion)\n"
 			   "  -l, --logfile=FILE     write the log to FILE instead of standard error\n"

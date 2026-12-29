@@ -90,6 +90,7 @@ typedef struct {
 		   inputs, and the file records it -- ---------------------------- */
 
 	bool_t toState, toStateForce, toStateResultsOnly;                                                   /* results only: no restart files (J.dat is not there) or PRD_ANGLE_DEP, which needs the Imu (F-17) */
+	int    convertStore;                                                                                /* rh-convert --store (Q-160): 0 not given, 1 memory, 2 file */
 	char   outputFile[MAX_VALUE_LENGTH];                                                                /* rh-convert -o/--output: the TOML document goes there, not to standard output */
 	char   toStateFile[MAX_VALUE_LENGTH], toResultFile[MAX_VALUE_LENGTH], toRaysFile[MAX_VALUE_LENGTH]; /* the state file, and converted_result.h5 and converted_rays.h5 (Q-110) in its directory */
 

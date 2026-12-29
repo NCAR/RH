@@ -31,11 +31,16 @@
 		  data.dir/<standard name> as their own keys, so that the
 		  document names the files the legacy run reads, the defaults
 		  of the legacy front end included (datapaths.c);
-	   -- storage.background.store = "file" is written for every
+	   -- storage.background.store = "file" is written for a 1-D
 		  conversion (the legacy front end has the file store only,
 		  Q-75), and storage.prd_weights.store = "file" and
 		  storage.imu.store = "file" too (Q-76: a converted run writes the
-		  PRD_*.dat and Imu.dat files of the legacy run);
+		  PRD_*.dat and Imu.dat files of the legacy run). A 2-D or 3-D
+		  conversion with BACKGROUND_FILE = background.dat and no
+		  OLD_BACKGROUND writes "memory" for the three, with a note, and
+		  no storage.background.file (Q-160); another BACKGROUND_FILE or
+		  OLD_BACKGROUND = TRUE keeps "file", with a note. --store=memory
+		  or --store=file chooses for all three, in any geometry;
 		  the keys of the later steps of the library track (Q-76
 		  to Q-78) are not written: the interim behaviour of the reader is
 		  the legacy behaviour (readtoml.c); each of those steps
@@ -77,6 +82,7 @@ typedef struct {
 	int       Ntables;
 	unsigned  geom;
 	int       method;
+	bool_t    memory; /* the three stores are written as "memory" (Q-160) */
 	rh_status status;
 } Conv;
 
@@ -158,6 +164,48 @@ static const char *geomKeyword(const RHState *rh)
 													: "plane_1d";
 }
 
+/* Q-160: the stores of the conversion. A 2-D or 3-D run that names the default background.dat and does not reuse it
+   gets "memory" for the three (the memory store is the TOML default and gives the same results); any other 2-D or 3-D
+   run keeps "file", with a note; so does 1-D (the legacy file set). --store=memory|file overrides this for all three
+   and every geometry; --store=memory with OLD_BACKGROUND = TRUE, or with BACKGROUND_RAY_FILE in ray mode (both need
+   the file) is an error */
+
+static void chooseStores(Conv *C)
+{
+	const RHState *rh      = C->rh;
+	int            choice  = rh->commandline.convertStore;
+	bool_t         twoD3D  = (rh->model->topology == TWO_D_PLANE || rh->model->topology == THREE_D_PLANE);
+	const char    *name    = isSet(C, "BACKGROUND_FILE") ? kw(C, "BACKGROUND_FILE")->value : "background.dat";
+	bool_t         reuse   = rh->options->input.old_background;
+	bool_t         rayFile = (rh->commandline.mode == RUN_MODE_RAY && isSet(C, "BACKGROUND_RAY_FILE"));
+	bool_t         dflt    = (!strcmp(name, "background.dat") || !strcmp(name, "./background.dat"));
+
+	C->memory = FALSE;
+	if (choice == 1 && (reuse || rayFile)) {
+		C->status = Fail(C->rh, RH_E_INPUT, "convertConfig",
+						 "--store=memory conflicts with %s: it needs the file store of the background (remove one of them)",
+						 reuse ? "OLD_BACKGROUND = TRUE (the reuse of background.dat)"
+							   : "BACKGROUND_RAY_FILE (the background file of the ray run)");
+		return;
+	}
+	if (choice == 1) {
+		C->memory = TRUE;
+	} else if (choice == 0 && twoD3D) {
+		if (!reuse && !rayFile && dflt)
+			C->memory = TRUE;
+		else
+			note(C, "%s: the stores of the background, the PRD weights and the angle-dependent intensities are written as"
+					" \"file\" (the TOML default is the memory store; --store=memory selects it for this conversion)",
+				 reuse ? "OLD_BACKGROUND = TRUE" : rayFile ? "BACKGROUND_RAY_FILE"
+														   : "BACKGROUND_FILE is not background.dat");
+	}
+	if (C->memory)
+		note(C, "the converted %s run keeps the background, the PRD weights and the angle-dependent intensities in memory"
+				" (the TOML default); the legacy run wrote background.dat, PRD_*.dat and Imu.dat. store = \"file\" under"
+				" [storage.background], [storage.prd_weights] and [storage.imu] brings the file store back",
+			 geomKeyword(rh));
+}
+
 static bool_t hasField(const Conv *C)
 {
 	return strcmp(C->rh->options->input.Stokes_input, "none") != 0;
@@ -225,6 +273,16 @@ static void convertRate(Conv *C, const char *table, const char *name, const char
 			 files);
 }
 
+/* The three stores (Q-75, Q-76): the legacy front end has the file store only, so a 1-D conversion writes "file" for
+   each (before the file of the background, and so that the converted run writes the legacy files); a 2-D or 3-D
+   conversion writes "memory" and one note for all three (Q-160) */
+
+static void convertStore(Conv *C, const KeyDef *kd, const char *table, const char *name)
+{
+	(void) kd;
+	emit(C, table, name, C->memory ? "\"memory\"" : "\"file\"");
+}
+
 static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const char *name)
 {
 	const RHState *rh = C->rh;
@@ -276,20 +334,9 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 					"/molecules of a state file, state.h5 here (Q-100)",
 				 rh->options->input.nonIceFile);
 		emit(C, table, name, "\"state.h5\"");
-	} else if (!strcmp(kd->key, "storage.background.store")) {
-		/* --- The legacy front end has the file store only: written for
-			   every conversion, before the file (Q-75 a2) -- ---------- */
-
-		emit(C, table, name, "\"file\"");
-	} else if (!strcmp(kd->key, "storage.prd_weights.store")) {
-		/* --- The same for the PRD weights: one file per line, as the
-			   legacy front end writes them (Q-76 b) -- ---------------- */
-
-		emit(C, table, name, "\"file\"");
-	} else if (!strcmp(kd->key, "storage.imu.store")) {
-		/* --- The same for Imu.dat of angle-dependent PRD (Q-76 c) -- */
-
-		emit(C, table, name, "\"file\"");
+	} else if (!strcmp(kd->key, "storage.background.store") || !strcmp(kd->key, "storage.prd_weights.store") ||
+			   !strcmp(kd->key, "storage.imu.store")) {
+		convertStore(C, kd, table, name);
 	} else if (!strcmp(kd->key, "polarization.field_format")) {
 		if (!isSet(C, "XDR_ENDIAN")) return;
 		if (hasField(C)) {
@@ -480,6 +527,8 @@ static void convertSimple(Conv *C, const RHState *dflt, const KeyDef *kd, const 
 			 k->value);
 		return;
 	}
+	if ((!strcmp(kd->key, "storage.background.file") || !strcmp(kd->key, "storage.background.reuse")) && C->memory)
+		return; /* (the memory store has no file and nothing to reuse; the note of the store says so) */
 	memset(&s, 0, sizeof(s));
 	tomlDescribeSimple(C->rh, dflt, kd, &s);
 	if (s.present) emit(C, table, name, s.text);
@@ -489,6 +538,7 @@ static void convertKeys(Conv *C, const RHState *dflt)
 {
 	int k;
 
+	chooseStores(C);
 	for (k = 0; k < tomlNkeys && C->status == RH_OK; k++) {
 		const KeyDef   *kd = &tomlKeys[k];
 		char            table[MAX_LINE_SIZE];

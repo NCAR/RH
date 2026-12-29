@@ -44,7 +44,7 @@ def setup(label, front, case, variant, copy_from, copy_names):
     kw = dict(variant=variant, copy_from=copy_from, copy_names=copy_names)
     if front == CONVERTED:
         return tomlcases.setup_converted(work, f"{label}_{front}", case, PROGRAM[case], **kw)
-    return tomlcases.setup(work, f"{label}_{front}", case, "toml", **kw)
+    return tomlcases.setup(work, f"{label}_{front}", case, "toml", like_converted=True, **kw)
 
 
 def compare(label, case, variant_of=None, copy_from=None, copy_names=None):
@@ -63,7 +63,7 @@ def compare(label, case, variant_of=None, copy_from=None, copy_names=None):
         results[front + "_new"] = set(os.listdir(d)) - before
     conv = sorted(f for f in os.listdir(dirs[CONVERTED]) if f not in INPUTS)
     hand = sorted(f for f in os.listdir(dirs[HAND]) if f not in INPUTS)
-    ck.check(len(hand) >= 6, f"{label}: the run writes files", f"({hand})")
+    ck.check(len(hand) >= 4, f"{label}: the run writes files", f"({hand})")
     ck.check(conv == hand, f"{label}: the converted twin writes the same files", f"({conv} vs {hand})")
     for front in (CONVERTED, HAND):
         xdr = [f for f in os.listdir(dirs[front]) if f.endswith((".out", "J.dat", "Imu.dat")) and f != "brs.out"]

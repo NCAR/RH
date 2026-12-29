@@ -230,6 +230,10 @@ def toml_runs(label, program, d, rays, main):
                          ('[storage.prd_weights]\nstore = "file"', '[storage.prd_weights]\nstore = "memory"'),
                          ('[storage.imu]\nstore = "file"', '[storage.imu]\nstore = "memory"'),
                          ("[output]\n", f'[output]\ndir = "toml_{k}"\n')):
+            if "[storage." in old and old not in t:
+                # (a 2-D or 3-D conversion has the memory stores already, Q-160; the three of the 1-D one are files)
+                assert 'geometry = "plane_1d"' not in t and new.split("\n")[0] in t and 'store = "memory"' in t, (old, t[:200])
+                continue
             assert t.count(old) == 1, (old, t[:200])
             t = t.replace(old, new)
         os.makedirs(os.path.join(d, f"toml_{k}"), exist_ok=True)

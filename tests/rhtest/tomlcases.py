@@ -324,7 +324,20 @@ def geometry(case):
     return CASES[case]["geometry"]
 
 
-def setup(work, name, case, front, edits=(), variant=None, copy_from=None, copy_names=()):
+def memory_stores(text):
+    """The text of a hand-written 2-D or 3-D TOML with the memory stores that rh-convert writes for such a run (Q-160):
+    no file of the background, store = "memory" for the three stores. A 1-D text is returned as it is."""
+    if 'geometry = "plane_1d"' in text:
+        return text
+    for old, new in (('[storage.background]\nstore = "file"\nfile = "background.dat"', '[storage.background]\nstore = "memory"'),
+                     ('[storage.prd_weights]\nstore = "file"', '[storage.prd_weights]\nstore = "memory"'),
+                     ('[storage.imu]\nstore = "file"', '[storage.imu]\nstore = "memory"')):
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    return text
+
+
+def setup(work, name, case, front, edits=(), variant=None, copy_from=None, copy_names=(), like_converted=False):
     """A run directory runs/<name> of the case (a key of CASES) for the
     front end "legacy" or "toml"; edits: functions text -> text applied to
     the TOML text; variant: a dict of kurucz() or restart(); copy_from: a
@@ -352,6 +365,8 @@ def setup(work, name, case, front, edits=(), variant=None, copy_from=None, copy_
             f.write(molecules_file(c["mols"]))
     else:
         text = c["toml"] + "\n" + species_toml(c["atoms"], c["mols"])
+        if like_converted:
+            text = memory_stores(text)
         for e in edits:
             text = e(text)
         with open(os.path.join(d, "run.toml"), "w") as f:

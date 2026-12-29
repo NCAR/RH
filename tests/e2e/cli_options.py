@@ -9,7 +9,7 @@ argument, a second input file: getopt's message and
 "Try '... --help'" on stderr, exit 64), a log file that cannot be opened and
 an input file that does not exist (TERMINATING_ERROR, exit 70; B-88: no
 crash before the log file is open), the old single-hyphen form -input (the
-file "nput", exit 70), --show-keywords, -s, --convert, --to-state and --force (options of
+file "nput", exit 70), --show-keywords, -s, --convert, --to-state, --force and --store (options of
 rh-convert since Q-120 and Q-123: a usage error, exit 64), and the gcheck options (--help lists them; --lag 0 exits 70 with
 its message; --steps without its argument exits 64; a gcheck option outside
 gcheck mode exits 64). Also: the help lists the exit statuses and says that
@@ -96,7 +96,7 @@ check("rh --input=missing.input: TERMINATING_ERROR, exit 70",
       err=("TERMINATING_ERROR", "missing.input"))
 check("rh -input: the keyword file 'nput', exit 70", run(a.rhf1d, "-input"), EXIT_FATAL,
       err=("TERMINATING_ERROR", "nput"))
-for opt in ("--show-keywords", "-s", "--convert", "--to-state", "--to-state=x.h5", "--force"):
+for opt in ("--show-keywords", "-s", "--convert", "--to-state", "--to-state=x.h5", "--force", "--store=memory"):
     # (moved to rh-convert, Q-120, Q-123: tests/e2e/convert_program.py prints the table)
     check(f"rh {opt}: no longer an option of rh, usage error 64", run(a.rhf1d, opt), EXIT_USAGE,
           err=("Try '",))

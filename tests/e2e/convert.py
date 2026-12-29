@@ -133,6 +133,51 @@ ck.check('geometry = "plane_3d"' in doc, "3d: run.geometry")
 ck.check("# INTERPOLATE_2D = BEZIER_2D: not written" in doc and not re.search(r"^interp_2d =", doc, re.M),
          "3d: INTERPOLATE_2D is dropped with a comment")
 
+# the stores (Q-160): memory, and a note, for 2-D and 3-D with the default background.dat; files for 1-D and for
+# another name or a reuse; --store=memory|file overrides
+MEM_NOTE = "keeps the background, the PRD weights and the angle-dependent intensities in memory"
+FILE_NOTE = "--store=memory selects it for this conversion"
+STORES = ("background", "prd_weights", "imu")
+
+
+def stores(label, case, edit=None, args=(), want=None, notes=(), nonotes=()):
+    """Convert case (its keyword.input edited by edit) with args; want: "memory" or "file" for the three stores, or
+    "error" (status not 0, nothing on standard output)"""
+    variant = dict(legacy=edit) if edit else None
+    dd = tomlcases.setup(work, f"stores_{label}", case, "legacy", variant=variant)
+    r = prog(PROGRAM[case], dd, *args)
+    if want == "error":
+        ck.check(r.returncode != 0 and r.stdout == "" and "OLD_BACKGROUND" in r.stderr and "--store=memory" in r.stderr,
+                 f"stores {label}: an error that names both, no document", f"(status {r.returncode}) {r.stderr[-300:]}")
+        return
+    t = r.stdout
+    ck.check(r.returncode == 0 and all(f'[storage.{s}]\nstore = "{want}"' in t for s in STORES),
+             f"stores {label}: the three stores are {want}", f"(status {r.returncode}) {r.stderr[-300:]}")
+    ck.check(("file = " in t[t.find("[storage.background]"):t.find("[storage.background]") + 80]) == (want == "file"),
+             f"stores {label}: the background file is written for the file store only")
+    for n in notes:
+        ck.check(t.count(n) == 1, f"stores {label}: the note says '{n}'")
+    for n in nonotes:
+        ck.check(n not in t, f"stores {label}: no note '{n}'")
+
+
+for geom_ in ("2d", "3d"):
+    stores(f"{geom_}_default", geom_, want="memory", notes=(MEM_NOTE, "brings the file store back"), nonotes=(FILE_NOTE,))
+    stores(f"{geom_}_name", geom_, lambda t: t.replace("BACKGROUND_FILE = background.dat", "BACKGROUND_FILE = bg.dat"),
+           want="file", notes=("BACKGROUND_FILE is not background.dat", FILE_NOTE), nonotes=(MEM_NOTE,))
+    stores(f"{geom_}_dotslash", geom_, lambda t: t.replace("BACKGROUND_FILE = background.dat", "BACKGROUND_FILE = ./background.dat"),
+           want="memory", notes=(MEM_NOTE,))
+    stores(f"{geom_}_reuse", geom_, lambda t: t + "OLD_BACKGROUND = TRUE\n", want="file",
+           notes=("OLD_BACKGROUND = TRUE", FILE_NOTE), nonotes=(MEM_NOTE,))
+    stores(f"{geom_}_store_file", geom_, args=("--store=file",), want="file", nonotes=(MEM_NOTE, FILE_NOTE))
+    stores(f"{geom_}_memory_reuse", geom_, lambda t: t + "OLD_BACKGROUND = TRUE\n", args=("--store=memory",), want="error")
+stores("1d_default", "1d", want="file", nonotes=(MEM_NOTE, FILE_NOTE))
+stores("1d_store_memory", "1d", args=("--store=memory",), want="memory", notes=(MEM_NOTE,))
+stores("1d_memory_reuse", "1d", lambda t: t.replace("OLD_BACKGROUND = FALSE", "OLD_BACKGROUND = TRUE"), args=("--store=memory",),
+       want="error")
+r = prog(PROGRAM["1d"], d1 := tomlcases.setup(work, "stores_bad", "1d", "legacy"), "--store=disk")
+ck.check(r.returncode == 64 and "memory or file" in r.stderr, "--store=disk is a usage error (64)", f"({r.returncode}) {r.stderr[-200:]}")
+
 # NON_ICE = TRUE converts: the file the legacy front end reads is named (Q-74 b)
 d = tomlcases.setup(work, "non_ice_legacy", "1d", "legacy", variant=dict(legacy=lambda t: t + "NON_ICE = TRUE\n"))
 # (the document names the state.h5 that a TOML run reads, Q-100)

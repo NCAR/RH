@@ -621,11 +621,12 @@ class Suite:
         --store memory, B-148): only the `background` of [output], none required."""
         with open(path, newline="") as f:
             lines = f.read().split("\n")
-        table, out, found = "", [], set()
+        table, out, found, tabled = "", [], set(), []
         for l in lines:
             m = re.match(r"\s*\[([^\]]*)\]\s*$", l)
             if m:
                 table = m.group(1).strip()
+            tabled.append((l, table))
             key = re.match(r"\s*([A-Za-z_][\w-]*)\s*=", l)
             key = key.group(1) if key else ""
             if output_only:
@@ -641,7 +642,10 @@ class Suite:
                 found.add((table, key))
                 continue
             out.append(l)
-        need = {("storage.background", k) for k in ("store", "file")} | {("storage.prd_weights", "store"), ("storage.imu", "store")}
+        # (a 2-D or 3-D conversion writes store = "memory" and no file, Q-160: the file is there for the file store only)
+        need = {("storage.background", "store"), ("storage.prd_weights", "store"), ("storage.imu", "store")}
+        if re.search(r'^\s*store\s*=\s*"file"', "\n".join(l for l, t in tabled if t == "storage.background"), re.M):
+            need.add(("storage.background", "file"))
         assert output_only or need <= found, "%s: no line %s to delete for the memory store" % (
             os.path.basename(path), sorted(need - found))
         with open(path, "w", newline="") as f:

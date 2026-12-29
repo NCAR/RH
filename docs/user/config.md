@@ -122,7 +122,9 @@ rh-convert --geometry=plane_1d -i keyword.input -o run.toml
 ```
 
 It writes the keys that the keyword files set, and each legacy keyword is listed with its key
-in the reference. See [What changed from RH 2](intro.md#what-changed-from-rh-2) for the
+in the reference. For a 2-D or 3-D run that names the default `background.dat`, the conversion
+keeps the background, the PRD weights and the angle-dependent intensities in memory (the TOML default) and says so in a
+comment; `--store=memory` or `--store=file` chooses the store of all three for any run. See [What changed from RH 2](intro.md#what-changed-from-rh-2) for the
 differences; for running an old keyword setup unchanged, use the git tag `keyword-final`.
 `rh-convert --help` lists its options.
 
