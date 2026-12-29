@@ -11,7 +11,7 @@ usage: hdf5_writers.py --rh PATH [--src DIR] [--work DIR] [-v]
    files; the synthesized attribute of x and y is there once;
  - the _Netcdf4Dimid of the scales of every file are 0, 1, 2 ... without gaps;
  - no *.tmp is left, after a run that succeeded and after one that failed (result.h5 is a directory: the
-   rename fails, with the reason in the message, and none of the three files is published);
+   rename fails, with the reason in the message; state.h5, renamed before it, stays, B-159);
  - a stale rays.h5.tmp of an earlier run is overwritten;
  - /provenance records an input set to "none" as not used, not as unreadable;
  - the data (every dataset outside /provenance) are the same at 1 and 4 threads.
@@ -173,12 +173,12 @@ for f in ("result.h5", "state.h5", "diagnostics.h5", "rays.h5"):
             bad.append(k)
     ck.check(not bad, f"threads: the data of {f} are the same at 1 and 4 threads (largest relative difference {worst:.1e})", str(bad[:5]))
 
-# --- 6. a failure of the rename: no .tmp left, none of the three published
+# --- 6. a failure of the rename of result.h5: no .tmp left; state.h5, published before it (B-159), stays
 d, r = run("rename_fails", "1d", before=lambda d: os.mkdir(os.path.join(d, "result.h5")), expect=(EXIT_FATAL,))
 ck.check("Unable to rename" in r.stdout and "Is a directory" in r.stdout, "a rename that fails says why", r.tail(6))
 ck.check(not tmp_files(d), "no .tmp is left after the failure", str(sorted(os.listdir(d))))
-ck.check(not os.path.exists(os.path.join(d, "state.h5")) and not os.path.exists(os.path.join(d, "diagnostics.h5")),
-         "none of the other files of the set is published", str(sorted(os.listdir(d))))
+ck.check(os.path.isfile(os.path.join(d, "state.h5")) and not os.path.exists(os.path.join(d, "diagnostics.h5")),
+         "state.h5 is published before result.h5 and stays; diagnostics.h5, after it, is not written", str(sorted(os.listdir(d))))
 
 # --- 7. a stale rays.h5.tmp
 def stale(d):

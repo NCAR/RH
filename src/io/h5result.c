@@ -14,6 +14,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -226,23 +227,90 @@ rh_status rhPublishH5(RHState *rh, H5Pending *p)
 	return status;
 }
 /* ------- end ---------------------------- H5Pending -------------- */
-/* --- The HDF5 files of a run, as rh writes them after the solve: result.h5, state.h5 and diagnostics.h5, those that
-	   the output options of the run ask for, renamed together once all are complete; none is left when one fails
-	   (Q-122: a program that is a client of the library, e.g. the test drivers of src/geometry/plane1d, writes its
-	   output with this) -- --------------------------------------------- */
 
-rh_status rhWriteOutputsH5(RHState *rh)
+/* --- The HDF5 files of a run, as rh writes them after the solve: state.h5, result.h5 and diagnostics.h5, those that
+	   the output options of the run ask for, each written to .tmp and renamed as soon as it is complete, in that
+	   order (B-159), so that a later failure does not take an earlier file down. A failure of state.h5 or result.h5 is
+	   the status of the call (no file of its own is left; a result.h5 that fails after state.h5 was published leaves
+	   state.h5, and the message says so). A failure of diagnostics.h5 is a warning: the run goes on. A program that
+	   is a client of the library, e.g. the test drivers of src/geometry/plane1d, writes its output with this
+	   (Q-122) -- ------------------------------------------------------ */
+
+/* removes the file of an earlier run that has the name of the output file, which would be taken for this run's;
+   TRUE when there was one */
+static bool_t removeStaleH5(RHState *rh, const char *routineName, const char *file)
+{
+	char        path[OUTPUT_PATH_LENGTH];
+	struct stat st;
+
+	if (file[0] == '\0' || rhOutputPath(rh, routineName, file, path, sizeof(path)) != RH_OK) return FALSE;
+	if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return FALSE;
+	return remove(path) == 0;
+}
+
+/* one file: written to .tmp by writer and renamed */
+static rh_status writeOneH5(RHState *rh, rh_status (*writer)(RHState *, H5Pending *))
 {
 	H5Pending pending;
-	rh_status status = RH_OK;
+	rh_status status;
 
 	memset(&pending, 0, sizeof pending);
-	if (rh->options->input.resultFile[0] != '\0') status = rhWriteResultH5(rh, &pending);
-	if (status == RH_OK && rh->options->input.stateFile[0] != '\0') status = rhWriteStateH5(rh, &pending);
-	if (status == RH_OK) status = rhWriteDiagnosticsH5(rh, &pending);
+	status = writer(rh, &pending);
 	if (status == RH_OK)
 		status = rhPublishH5(rh, &pending);
 	else
 		rhDiscardH5(&pending);
 	return status;
+}
+
+rh_status rhWriteOutputsH5(RHState *rh)
+{
+	const char       routineName[] = "rhWriteOutputsH5";
+	const InputData *in            = &rh->options->input;
+	rh_status        status        = RH_OK;
+	bool_t           stateKept     = FALSE;
+
+	if (in->stateFile[0] != '\0') {
+		RH_TRY(writeOneH5(rh, rhWriteStateH5));
+		stateKept = TRUE;
+	}
+	if (in->resultFile[0] != '\0') {
+		status = writeOneH5(rh, rhWriteResultH5);
+		if (status != RH_OK) {
+			if (stateKept) {
+				/* --- state.h5 stays (a restart reads it), a result.h5 of an earlier run does not (it
+					   does not match that state): the message of the failure says so -- ------------- */
+
+				char  *text = strdup(rh->error.message != NULL ? rh->error.message : "(no message)");
+				bool_t gone = removeStaleH5(rh, routineName, in->resultFile);
+
+				ClearError(rh);
+				status = Fail(rh, RH_E_DATA, routineName, "%s (%s was written and is kept: a run can restart from it%s)",
+							  (text != NULL) ? text : "(no memory for the message)", in->stateFile,
+							  gone ? "; a result file of an earlier run with the name of the one that failed was removed" : "");
+				free(text);
+			}
+			return status;
+		}
+	}
+
+	status = writeOneH5(rh, rhWriteDiagnosticsH5);
+	if (status == RH_E_NOMEM) return status;
+	if (status != RH_OK) {
+		/* --- The diagnostics are opt-in and no state depends on them: a warning, and the run goes on. The
+			   .tmp is removed by the writer, an older file of the name is not left to pass for this one. (A
+			   failed allocation, RH_E_NOMEM, is not a failure of the file and stays fatal.) -- --------- */
+
+		char  *text = strdup(rh->error.message != NULL ? rh->error.message : "(no message)");
+		bool_t gone;
+
+		ClearError(rh);
+		gone = removeStaleH5(rh, routineName, in->diagnosticsFile);
+		ClearError(rh);
+		Warning(rh, routineName, "The diagnostics file %s was not written, and the run goes on: %s%s", in->diagnosticsFile,
+				(text != NULL) ? text : "(no memory for the message)",
+				gone ? "; a diagnostics file of an earlier run with that name was removed" : "");
+		free(text);
+	}
+	return RH_OK;
 }

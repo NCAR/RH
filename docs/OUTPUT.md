@@ -22,9 +22,11 @@ not current. Edit the schema, regenerate, paste.
   `result.h5` (what the run computed that an analysis wants), `state.h5` (what a restart reads, and the populations and
   rates), `diagnostics.h5` (opt-in), `rays.h5` (ray mode and `[[output.rays]]`). The tables list the first three (and the XDR-only fields); the
   ray files are in their own section.
-- **Files and reproducibility.** A file is written as `<name>.tmp`. `result.h5`, `state.h5` and `diagnostics.h5`
-  are renamed together, when all three are complete and the XDR outputs have been written; if any step fails, every
-  `.tmp` is removed and none of the three is published. A file of an earlier run whose key is now `"none"` is not
+- **Files and reproducibility.** A file is written as `<name>.tmp`. `state.h5`, `result.h5` and `diagnostics.h5`
+  are renamed in that order, each when it is complete, so that a later failure leaves the earlier files in place. A
+  failure of `diagnostics.h5` (opt-in) is a warning: the run goes on, no `.tmp` is left, and a `diagnostics.h5` of an
+  earlier run is removed. A failure of `state.h5` or `result.h5` stops the run; when `result.h5` fails, `state.h5`
+  stays (the message says so, and a run can restart from it) and an earlier `result.h5` is removed. A file of an earlier run whose key is now `"none"` is not
   touched: it stays as it was (and may no longer match the run), so a directory that is reused should be cleared.
   `rays.h5` is built in steps (`rays.h5.tmp`) and renamed when the last ray has added its group. The files have no
   time stamps: the file creation list and the object lists turn the times off (`H5Pset_obj_track_times`, the root

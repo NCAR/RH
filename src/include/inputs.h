@@ -278,7 +278,7 @@ typedef struct {
 	char resultFile[MAX_VALUE_LENGTH], stateFile[MAX_VALUE_LENGTH], diagnosticsFile[MAX_VALUE_LENGTH], raysFile[MAX_VALUE_LENGTH];
 
 	/* --- output.columns_file of the geometry "columns" (Q-89): empty when none; not one of the four above, which
-		   are renamed together by the run (the columns file is published by the column loop) -- --------- */
+		   are renamed by the run, each when it is complete (the columns file is published by the column loop) -- --------- */
 
 	char columnsFile[MAX_VALUE_LENGTH];
 
@@ -543,7 +543,9 @@ RH_NODISCARD rh_status copyToken(RHState *rh, const char *routineName, const cha
 RH_NODISCARD rh_status readInput(RHState *rh);
 
 /* The HDF5 files of a run that the output options ask for (result.h5, state.h5, diagnostics.h5), written after the
-   solve and renamed together when all are complete, as rh does (run.c); none is left when one fails. The entry
+   solve, each renamed when it is complete, in the order state.h5, result.h5, diagnostics.h5, as rh does (run.c). A
+   failure of state.h5 or result.h5 is the status of the call (state.h5 stays when result.h5 fails); a failure of
+   diagnostics.h5 is a warning and the call returns RH_OK. The entry
    point for a program that uses the library and writes what rh writes (the test drivers, Q-122): call it after the
    final formal solution, with the analysis writer attached (rhAttachAnalysisWriter) when diagnostics are wanted. */
 RH_NODISCARD rh_status rhWriteOutputsH5(RHState *rh);

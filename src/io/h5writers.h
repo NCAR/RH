@@ -22,10 +22,12 @@
 #include "outputpath.h"
 #include "atom.h"
 
-/* The files of a run that are written to <path>.tmp and are renamed together
-   when all of them are complete (result.h5, state.h5, diagnostics.h5): each
-   writer adds the path it wrote, rhPublishH5 renames them, and when one
-   fails (or a later step of the output does), rhDiscardH5 removes every .tmp. */
+/* The files of a run that are written to <path>.tmp and renamed when complete
+   (state.h5, result.h5, diagnostics.h5): each writer adds the path it wrote,
+   rhPublishH5 renames what is in the set, and when a writer fails, rhDiscardH5
+   removes the .tmp of the set. rhWriteOutputsH5 uses a set per file, so a
+   file is published as soon as it is complete (B-159); the conversions fill
+   one set with the files of the conversion and publish them together. */
 typedef struct {
 	int  N;
 	char path[4][OUTPUT_PATH_LENGTH]; /* (result, state, diagnostics; the rays of a conversion, Q-110) */
