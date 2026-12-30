@@ -299,11 +299,13 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 	/* --- g2 (N-93): formal_solution.source = "bezier2_path", the G2
 		   step of bezier_g2.c at every point but the last of the ray
 		   (path length dz / mu); a point where it cannot be taken (a
-		   chi not positive) takes the Bezier step below. The caller
-		   passes no Tri with it (the iterated background scattering
-		   is solved with the linear solver, N-52) -- -- -------------- */
+		   chi not positive) takes the Bezier step below. Not with an
+		   operator row (Tri): the driver asks for none with this value
+		   (the iterated background scattering is solved with the
+		   linear solver, N-52), and with one the sweep stays the
+		   Bezier one, whose row it computes -- --       -------------- */
 
-	const bool_t g2 = (rh->options->input.S_interpolation == S_BEZIER2_PATH);
+	const bool_t g2 = (rh->options->input.S_interpolation == S_BEZIER2_PATH && Tri == NULL);
 
 	zmu = 1.0 / rh->model->rays.muz[mu];
 

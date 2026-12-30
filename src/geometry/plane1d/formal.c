@@ -47,16 +47,9 @@ static rh_status Piecewise_1D(RHState *rh, int nspect, int mu, bool_t to_obs, do
 
 	if (lin || rh->options->input.S_interpolation == S_LINEAR) {
 		Piecewise_Linear_1D_tri(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri);
-	} else if (rh->options->input.S_interpolation == S_BEZIER3) {
+	} else if (rh->options->input.S_interpolation == S_BEZIER3 ||
+			   rh->options->input.S_interpolation == S_BEZIER2_PATH) { /* G2 in the Bezier sweep, N-93 */
 		Piecewise_Bezier3_1D_tri(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri);
-	} else if (rh->options->input.S_interpolation == S_BEZIER2_PATH) {
-
-		/* --- G2 (N-93) in the Bezier sweep. No operator row: the
-			   iterated background scattering takes the linear solver
-			   (bgLinearFallback, lin) -- --               -------------- */
-
-		RH_ASSERT(rh, Tri == NULL, routineName, "no operator row for source = \"bezier2_path\"");
-		Piecewise_Bezier3_1D_tri(rh, nspect, mu, to_obs, chi, S, I, Psi, NULL);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
 				  rh->options->input.S_interpolation);
