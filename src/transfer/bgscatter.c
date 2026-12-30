@@ -89,7 +89,9 @@
 	   weight on S_k+1, and with the velocity field the up- and
 	   downgoing rays no longer cancel it in J. Its spectral radius at
 	   strongly scattering wavelengths exceeds 1 and the iteration
-	   diverges there. With S_BEZIER3, a wavelength is therefore solved
+	   diverges there. With S_BEZIER3, and with the G2 step of
+	   "bezier2_path" in 1-D (N-93, the same Steffen derivative in its
+	   control point), a wavelength is therefore solved
 	   with the linear solver, for the whole formal solution, where its
 	   largest albedo below vertical optical depth BACKGROUND_LINEAR_TAU
 	   exceeds BACKGROUND_LINEAR_ALBEDO (bgScatterLinear; the geometry
@@ -186,10 +188,12 @@ rh_status bgScatterSetup(RHState *rh)
 
 	if (rh->ops->bg_linear_fallback(rh) && rh->solver->bgscatter.linear == NULL) {
 		RH_TRY(RH_CALLOC(rh, rh->solver->bgscatter.linear, rh->model->spectrum.Nspect));
-		Message(rh, "  with S_INTERPOLATION = S_BEZIER3: wavelengths whose albedo"
+		Message(rh, "  with %s: wavelengths whose albedo"
 					" exceeds BACKGROUND_LINEAR_ALBEDO = %.2f\n  below vertical"
 					" optical depth BACKGROUND_LINEAR_TAU = %.2f use S_LINEAR"
 					" (N-52)\n",
+				(rh->options->input.S_interpolation == S_BEZIER2_PATH) ? "source = \"bezier2_path\""
+																	   : "S_INTERPOLATION = S_BEZIER3",
 				rh->options->input.bg_linearAlbedo, rh->options->input.bg_linearTau);
 	}
 	return RH_OK;

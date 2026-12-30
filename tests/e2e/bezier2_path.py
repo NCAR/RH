@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end test of formal_solution.source = "bezier2_path" (N-92).
+"""End-to-end test of formal_solution.source = "bezier2_path" (N-92, N-93).
 
 usage: bezier2_path.py --rh PATH [--src DIR] [--work DIR] [-v]
 
@@ -22,7 +22,13 @@ tolerance, 1e-6 relative, is 40 times the measured difference and leaves room
 for the rounding differences of the compilers (gcc, icx), while a run that
 does not take the G2 step fails by five orders of magnitude.
 
-The 1-D refusal of the value is in toml_errors.py.
+  1d  (N-93) the example rhf1d (FALC_82), the same atoms, converged to
+      ITER_LIMIT 1e-3 with "bezier2_path" and with "bezier3" (the run must
+      converge; the background scattering is iterated, so the wavelengths of
+      high albedo take the linear solver, N-52). No prototype exists in 1-D:
+      the G2 run must differ from the "bezier3" one (the step was taken;
+      at least DIFF_1D) and agree with it to RTOL_1D, the size of the
+      difference of two discretizations of one problem.
 
 Needs numpy and h5py (status 77, skipped, without them). Exit status 0 = pass.
 """
@@ -47,7 +53,7 @@ from rhtest.keywords import H6_CAII
 from rhtest.run import EXIT_OK, convert_keywords, execute, prepare
 from rhtest.workdir import WorkDir
 
-a = parse(required=("rhsc2d", "rhsc3d"), verbose=True)
+a = parse(required=("rhf1d", "rhsc2d", "rhsc3d"), verbose=True)
 work = WorkDir(a.src, a.work)
 ck = Checker(a.verbose)
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -62,7 +68,9 @@ CASES = {
     "2d": ("rhsc2d", a.rhsc2d, COMMON + [("ATMOS_FILE", "pert_08x82.atmos"), ("N_MAX_ITER", "60"),
                                          ("ITER_LIMIT", "1.0E-2")]),
     "3d": ("rhsc3d", a.rhsc3d, COMMON + [("N_MAX_ITER", "2")]),
+    "1d": ("rhf1d", a.rhf1d, COMMON + [("N_MAX_ITER", "100"), ("ITER_LIMIT", "1.0E-3")]),
 }
+RTOL_1D, DIFF_1D = 0.1, 1.0e-3  # measured 2.5e-2 (n_CA), 1.4e-2 (J); gcc, 2026-12-30
 
 
 def fingerprint(d):
@@ -75,9 +83,9 @@ def fingerprint(d):
             "J": np.asarray(J[(slice(None, None, 23),) + sl], float).ravel().tolist()}
 
 
-def setup(name):
+def setup(name, source="bezier2_path"):
     geom, prog, kws = CASES[name]
-    d = prepare(work, "g2_" + name, geom, kws, H6_CAII)
+    d = prepare(work, "g2_" + name + ("" if source == "bezier2_path" else "_" + source), geom, kws, H6_CAII)
     if name == "2d":
         r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(HERE), "make_perturbed_atmos.py"),
                             os.path.join(a.src, "Atmos", "FALC_03x82.atmos"), os.path.join(d, "pert_08x82.atmos"), "8"],
@@ -88,7 +96,7 @@ def setup(name):
     path = os.path.join(d, "run.toml")
     with open(path) as f:
         text = f.read()
-    for old, new in (('source = "bezier3"', 'source = "bezier2_path"'),
+    for old, new in (('source = "bezier3"', f'source = "{source}"'),
                      ("background = true", "background = false")):    # (the background opacities: 100 MB)
         assert text.count(old) == 1, f"run.toml: no single {old}"
         text = text.replace(old, new)
@@ -118,6 +126,24 @@ for name in ("2d", "3d"):
             continue
         rel = float(np.max(np.abs(x - y) / np.abs(y))) if np.all(y != 0) else float("inf")
         ck.check(rel <= RTOL, f"{name}: {q} agrees with the G2 prototype to {RTOL:g}",
+                 f"(largest relative difference {rel:.3e} over {x.size} values)")
+
+# --- 1-D (N-93): converges, differs from "bezier3", close to it -- --
+fp = {}
+for source in ("bezier2_path", "bezier3"):
+    prog, d = setup("1d", source)
+    r = execute(prog, d, ["-i", "run.toml"], timeout=600)
+    ck.check(r.returncode == EXIT_OK and "Converged in" in r.stdout,
+             f"1d: the run with {source} converges", f"(status {r.returncode})")
+    if r.ran:
+        fp[source] = fingerprint(d)
+if len(fp) == 2:
+    for q in ("n_CA", "J"):
+        x, y = np.array(fp["bezier2_path"][q]), np.array(fp["bezier3"][q])
+        ok = x.shape == y.shape and np.all(np.isfinite(x)) and np.all(x > 0) and np.all(y > 0)
+        rel = float(np.max(np.abs(x - y) / y)) if ok else float("inf")
+        ck.check(ok and DIFF_1D <= rel <= RTOL_1D,
+                 f"1d: {q} of bezier2_path differs from bezier3 by {DIFF_1D:g} to {RTOL_1D:g}",
                  f"(largest relative difference {rel:.3e} over {x.size} values)")
 
 ck.finish("bezier2_path", work)
