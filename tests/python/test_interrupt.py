@@ -14,6 +14,8 @@ usage: test_interrupt.py [--src DIR]    (child: --child)
     `.info`, whatever the solve was doing.
  4. A SIGINT inside Thread.start() of the solve's worker thread, raised there on purpose, before and after the thread
     is launched: a KeyboardInterrupt with `.info` (outcome STOPPED), and no rh-solve thread left running (B-146).
+ 5. Thread.join() of the worker returns at once, as it does up to Python 3.12 after a KeyboardInterrupt inside it
+    (B-161): solve() still waits for the solve, and a SIGINT gives outcome STOPPED.
 
 Exit status 0 = pass, 77 = skipped."""
 import os
@@ -191,6 +193,45 @@ for when in ("before", "after"):
             t.join()
         fails.append(f"a SIGINT {when} the launch in start() left the solve thread running")
     env.clear_stop()
+
+# 5. a join() that returns before the thread has ended (Python <= 3.12 after a KeyboardInterrupt in join, B-161)
+real_join = threading.Thread.join
+
+
+def quick_join(self, timeout=None):
+    if self.name == "rh-solve":
+        return None
+    return real_join(self, timeout)
+
+
+s.init("cold")
+threading.Thread.join = quick_join
+timer = threading.Timer(0.3, lambda: os.kill(os.getpid(), signal.SIGINT))
+timer.start()
+try:
+    info = s.solve(n_max_iter=100000, iter_limit=1e-300)
+except KeyboardInterrupt as e:
+    if e.info.outcome != rh.Outcome.STOPPED:
+        fails.append(f"a join() that returns at once: outcome {e.info.outcome.name}, the solve was not waited for")
+    print(f"a press with a join() that returns at once: KeyboardInterrupt, outcome {e.info.outcome.name}")
+except Exception as e:  # the old code: solve() returned at once, with no status from the worker
+    fails.append(f"a join() that returns at once: {type(e).__name__}: {e}")
+else:
+    fails.append(f"a join() that returns at once: the SIGINT was swallowed: {info}")
+finally:
+    threading.Thread.join = real_join
+    timer.cancel()  # the old code returned before the timer fired
+try:
+    timer.join()
+except KeyboardInterrupt:
+    pass
+left = [t for t in threading.enumerate() if t.name == "rh-solve"]
+if left:
+    for t in left:
+        env.request_stop(now=True)
+        t.join()
+    fails.append("a join() that returns at once left the solve thread running")
+env.clear_stop()
 
 if fails:
     print("\n".join("FAIL: " + f for f in fails))
