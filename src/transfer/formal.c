@@ -180,10 +180,12 @@ rh_status Formal(RHState *rh, int nt, int nspect, bool_t eval_operator, bool_t r
 
 	/* --- The negative-opacity detector integrates chi as the formal
 		   solver will (B-68): Bezier for S_BEZIER3 and for the
-		   polarized solver (DELO_BEZIER3), trapezoid for S_LINEAR -- */
+		   polarized solver (DELO_BEZIER3), trapezoid for S_LINEAR;
+		   Bezier also for S_BEZIER2_PATH, whose step falls back to
+		   the Bezier step where a chi is not positive (N-92) -- ----- */
 
-	quad     = (rh->options->input.S_interpolation == S_BEZIER3) ? rh->ops->negtau_bezier
-																 : NEGTAU_LINEAR;
+	quad     = (rh->options->input.S_interpolation != S_LINEAR) ? rh->ops->negtau_bezier
+																: NEGTAU_LINEAR;
 	quad_ray = (solveStokes) ? rh->ops->negtau_bezier : quad;
 
 	/* --- Determine if we have to do angle-dependent opacity and

@@ -926,6 +926,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(cli_options cli_options --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(list_keys list_keys --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_failure_2d solver_failure_2d --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(bezier2_path bezier2_path --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(stop_path stop_path
       --stoptest $<TARGET_FILE:rhf1d_stoptest> --rhconvert $<TARGET_FILE:rh_convert_main>)
   # two_solves runs in groups of its modes (Q-137), each its own ctest, so that none runs long enough to

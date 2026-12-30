@@ -11,7 +11,7 @@ key, wrong type, integer too big, unknown enumeration value, the solver
 sub-table of another method, TOML syntax errors with the line from the parser,
 several problems at once); the geometry (run.geometry, keys of another
 geometry: itop_file, n_rays, interp_2d, interp_3d, source_longchar,
-hydrostatic, in 1-D, 2-D and 3-D, with the geometry names right in the
+source = "bezier2_path" (N-92), hydrostatic, in 1-D, 2-D and 3-D, with the geometry names right in the
 message); the angle sets (n_rays with vertical, missing, zero, Gauss-Lobatto,
 the sets of the other dimension, the gl counts and ranges); the keys required
 until their step, the file store keys, restart.j_file, non_ice_file, a string of 160
@@ -88,7 +88,7 @@ case("wrong_type", "1d", [rep("threads = 1", 'threads = "four"')], 'threads = "f
 case("integer_too_big", "1d", [rep("threads = 1", "threads = 99999999999")], "threads = 99999999999",
      "does not fit an integer")
 case("unknown_enum", "1d", [rep('source = "bezier3"', 'source = "cubic"')], 'source = "cubic"',
-     'formal_solution.source = "cubic" is not one of "linear" and "bezier3"')
+     'formal_solution.source = "cubic" is not one of "linear", "bezier3" and "bezier2_path"')
 case("other_method_table", "1d", [rep("[output]", "[solver.newton]\nnoise = 0.001\n[output]")], None,
      '[solver.newton] is only for solver.method = "newton_krylov"', 'solver.method is "anderson"')
 case("syntax_error", "1d", [rep("threads = 1", "threads = = 1")], None, "not valid TOML", "(line 4)")
@@ -124,6 +124,13 @@ case("interp_3d_in_2d", "2d", [add("[formal_solution]", 'interp_3d = "bicubic"')
 case("source_longchar_in_1d", "1d", [add("[formal_solution]", 'source_longchar = "linear"')],
      'source_longchar = "linear"',
      "formal_solution.source_longchar is for plane_2d and plane_3d only (this program is for plane_1d)")
+case("source_bezier2_path_in_1d", "1d", [rep('source = "bezier3"', 'source = "bezier2_path"')],
+     'source = "bezier2_path"',
+     'formal_solution.source = "bezier2_path" is for plane_2d and plane_3d only (this program is for plane_1d)',
+     "not implemented yet (N-93)")
+case("source_longchar_bezier2_path", "2d", [rep('source_longchar = "linear"', 'source_longchar = "bezier2_path"')],
+     'source_longchar = "bezier2_path"',
+     'formal_solution.source_longchar = "bezier2_path" is not one of "linear" and "bezier3"')
 case("hydrostatic_in_2d", "2d", [add("[atmosphere]", "hydrostatic = true")], "hydrostatic = true",
      "hydrostatic equilibrium can only be calculated in plane_1d (this program is for plane_2d)")
 

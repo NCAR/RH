@@ -66,7 +66,8 @@ static rh_status solve_2D(RHState *rh, int nspect, int mu, bool_t to_obs, double
 	(void) lin;
 	if (rh->options->input.S_interpolation == S_LINEAR) {
 		return Piecewise_Linear_2D(rh, rh->solver->geometry, nspect, mu, to_obs, chi, S, I, Psi);
-	} else if (rh->options->input.S_interpolation == S_BEZIER3) {
+	} else if (rh->options->input.S_interpolation == S_BEZIER3 ||
+			   rh->options->input.S_interpolation == S_BEZIER2_PATH) { /* G2 in the Bezier sweep, N-92 */
 		return Piecewise_Bezier3_2D(rh, rh->solver->geometry, nspect, mu, to_obs, chi, S, I, Psi);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",

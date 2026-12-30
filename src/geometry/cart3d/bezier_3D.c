@@ -182,6 +182,15 @@ void Piecewise_Bezier3_3D(RHState *rh, Geometry *geometry, Stencil *st_uw, Stenc
 		dS_c = (S[local] - S_uw) / dtau_uw;
 	} else {
 
+		/* --- The G2 step (N-92), where it can be taken; else the
+			   Bezier step below -- ------------------------------------ */
+
+		if (rh->options->input.S_interpolation == S_BEZIER2_PATH &&
+			bezier3_g2_step(st_uw->ds, st_dw->ds, chi_uw, chi[local], S_uw, S[local],
+							Interpolate_3D(rh, S, geometry, st_dw, l, m), I_uw, &I[local],
+							(Psi) ? &Psi[local] : NULL))
+			return;
+
 		/* --- Bezier interpolation --                     -------------- */
 
 		chi_dw  = Interpolate_3D(rh, chi, geometry, st_dw, l, m);

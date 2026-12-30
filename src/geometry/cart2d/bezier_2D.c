@@ -21,6 +21,7 @@
 #include "atmos.h"
 #include "geometry.h"
 #include "spectrum.h"
+#include "inputs.h"
 #include "bezier.h"
 #include "state.h"
 
@@ -281,6 +282,7 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 	double         eps = 0, alpha = 0, beta = 0, gamma = 0, theta = 0;
 	double         dchi_dw, dchi_uw, dchi_c, dS_c, ds03;
 	double         Bnu_uw, Bnu, T_uw;
+	const bool_t   g2 = (rh->options->input.S_interpolation == S_BEZIER2_PATH); /* N-92 */
 
 	Stencil  *st;
 	LongChar *lc = NULL;
@@ -436,6 +438,14 @@ rh_status Piecewise_Bezier3_2D(RHState *rh, Geometry *geometry, int nspect, int 
 
 				dS_c = (S[local] - S_uw) / dtau_uw;
 			} else {
+
+				/* --- The G2 step (N-92), where it can be taken; else
+					   the Bezier step below -- ----------------------- */
+
+				if (g2 && bezier3_g2_step(st->ds[upwind], st->ds[downwind], chi_uw, chi[local], S_uw,
+										  S[local], Interp_2D(S, st, downwind), I_uw, &I[local],
+										  (Psi) ? &Psi[local] : NULL))
+					continue;
 
 				/* --- Bezier integration --                   -------------- */
 

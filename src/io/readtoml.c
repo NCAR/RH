@@ -1405,6 +1405,18 @@ static void checkPrdFactors(Doc *D)
 		problem(D, d, "prd.angle_switch = %g should be a finite number of at least 0", number(d));
 }
 
+/* The values of a key that only some geometries have: formal_solution.source = "bezier2_path", the G2 step of the
+   2-D and 3-D short characteristics (N-92); in 1-D (plane_1d, the sphere, the columns) it is N-93 */
+static void checkSource(Doc *D)
+{
+	const toml_datum_t *d = get(D, "formal_solution.source");
+
+	if (d != NULL && !strcmp(d->u.s, "bezier2_path") && D->geom == G1)
+		problem(D, d, "formal_solution.source = \"bezier2_path\" is for plane_2d and plane_3d only (this program is"
+					  " for %s); in one dimension it is not implemented yet (N-93)",
+				geomName(D->geom));
+}
+
 static void checkRest(Doc *D)
 {
 	const toml_datum_t *d, *dField;
@@ -2186,6 +2198,7 @@ static rh_status readDocument(RHState *rh, const char *file, toml_result_t res)
 	/* --- Stage 2: the rules of CONFIG.md section 5 -- ----------------- */
 
 	checkRest(&D);
+	checkSource(&D);
 	if (D.Nerrors > 0) {
 		status = failWith(&D, "invalid configuration");
 		goto done;

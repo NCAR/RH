@@ -604,7 +604,7 @@
     {
       "key": "formal_solution.source",
       "type": "enum",
-      "values": ["linear", "bezier3"],
+      "values": ["linear", "bezier3", "bezier2_path"],
       "default": "bezier3",
       "required": false,
       "geometries": ["1d", "2d", "3d"],

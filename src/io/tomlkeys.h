@@ -31,7 +31,7 @@ typedef enum { K_BOOL,
 
 typedef struct {
 	const char *toml;   /* the value in the file, lower case */
-	const char *legacy; /* the value of the legacy keyword */
+	const char *legacy; /* the value of the legacy keyword, NULL: none (a value of TOML only) */
 	int         code;   /* the value of the target field */
 } EnumVal;
 

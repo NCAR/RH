@@ -202,7 +202,10 @@ typedef struct {
 	   long characteristics limit the order to ~1.5 at these
 	   resolutions: emergent 3.8e-3 to 3.9e-3, interior 9.5e-3 to
 	   9.8e-3; columns of the uniform slab agree to 3.0e-2 at Nz = 41,
-	   5.6e-3 at 161 --                                -------------- */
+	   5.6e-3 at 161. G2 (S_BEZIER2_PATH, N-92): linear S up 2.3e-14 /
+	   1.1e-14, the cubic S as BEZIER3 to the digits printed (chi is
+	   constant: the same curve, test_formal_2d.c); the bounds of
+	   BEZIER3 -- --------------------------------------------------- */
 
 /* clang-format off */
 static const Method methods[] = {
@@ -213,6 +216,10 @@ static const Method methods[] = {
 	{"BEZIER3/bilinear", S_BEZIER3, LINEAR_3D,
 	 {1e-12, 1e-12}, {1e-12, 3.1e-3}, {2.6, 1.2}, {5e-5, 8e-3}, {2.5e-4, 2e-2}, 6.1e-2},
 	{"BEZIER3/bicubic", S_BEZIER3, BICUBIC_3D,
+	 {1e-12, 1e-12}, {1e-12, 3.1e-3}, {2.6, 1.2}, {5e-5, 8e-3}, {2.5e-4, 2e-2}, 6.1e-2},
+	{"G2/bilinear", S_BEZIER2_PATH, LINEAR_3D,
+	 {1e-12, 1e-12}, {1e-12, 3.1e-3}, {2.6, 1.2}, {5e-5, 8e-3}, {2.5e-4, 2e-2}, 6.1e-2},
+	{"G2/bicubic", S_BEZIER2_PATH, BICUBIC_3D,
 	 {1e-12, 1e-12}, {1e-12, 3.1e-3}, {2.6, 1.2}, {5e-5, 8e-3}, {2.5e-4, 2e-2}, 6.1e-2}};
 /* clang-format on */
 
