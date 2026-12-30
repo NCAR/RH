@@ -22,7 +22,8 @@
    optionsDerive: the part of optionsFinish that is the same for every
 	   front end: the defaults that depend on other values (the solver
 	   limits, PRD_DAMPING, PRD_ITER_LIMIT, BACKGROUND_DOUBLE, the rays of
-	   a 1-D vertical or Eddington set), the values the checks need as
+	   a 1-D vertical or Eddington set, formal_solution.source in 2-D and
+	   3-D), the values the checks need as
 	   they were given (Options.given) and the unit conversion; reads
 	   keySet (what was given) and marks what it derives (rh-convert calls
 	   it too). topology: that of the model

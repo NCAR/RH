@@ -352,7 +352,8 @@ rh_status optionsCopy(RHState *rh, Options *dst, const Options *src)
 	   vmicro_char and vmacro_tresh in m/s from the values in km/s. Runs
 	   once, after the values are in (optionsFinish; rh-convert's
 	   legacyFinish).
-	   topology: the geometry of the model (the 1-D rule of NRAYS) -- --- */
+	   topology: the geometry of the model (the 1-D rule of NRAYS, the
+	   default formal solver of 2-D and 3-D) -- --- */
 
 rh_status optionsDerive(Options *options, enum Topology topology)
 {
@@ -366,6 +367,15 @@ rh_status optionsDerive(Options *options, enum Topology topology)
 		(options->input.angleSet.set == SET_VERTICAL ||
 		 options->input.angleSet.set == SET_EDDINGTON))
 		options->input.Nrays = 1;
+
+	/* --- The formal solver of the source function: the G2 step
+		   ("bezier2_path", N-92) in 2-D and 3-D, the Bezier step
+		   ("bezier3") elsewhere (N-94) -- ------------------------- */
+
+	if ((topology == TWO_D_PLANE || topology == THREE_D_PLANE) && !keyGiven(options, KEY_FORMAL_SOLUTION_SOURCE)) {
+		options->input.S_interpolation              = S_BEZIER2_PATH;
+		options->keySet[KEY_FORMAL_SOLUTION_SOURCE] = KEY_DERIVED;
+	}
 
 	/* --- The messages of the solver checks say when the solver is the
 		   default, so that a keyword file written for the old default

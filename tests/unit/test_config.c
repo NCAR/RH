@@ -22,7 +22,10 @@
 	   -- the defaults of optionsInit, which are code (F-24, Q-162: the
 		  TOML reader runs no setter), are what the setters make of the
 		  default strings of the keyword table; the targets of the keys
-		  (tomlkeys.c) have the size their type says.
+		  (tomlkeys.c) have the size their type says;
+	   -- optionsDerive: formal_solution.source is "bezier2_path"
+		  (derived) in 2-D and 3-D when not set, "bezier3" in 1-D and
+		  the sphere, and a value given wins (N-94).
 	   --                                              -------------- */
 
 #include <stddef.h>
@@ -625,6 +628,44 @@ static void testShowKeywords(void)
 	ClearError(rh);
 }
 
+/* --- The default of formal_solution.source by geometry (N-94):
+	   optionsDerive makes it "bezier2_path" (KEY_DERIVED) in 2-D and 3-D
+	   when the key is not set, keeps "bezier3" in 1-D and the sphere,
+	   and a value given wins in every geometry -- ------------------- */
+
+static void testDerivedSource(void)
+{
+	static const enum Topology   topology[] = {ONE_D_PLANE, TWO_D_PLANE, SPHERICAL_SYMMETRIC, THREE_D_PLANE};
+	static const enum S_interpol given[]    = {S_BEZIER3, S_LINEAR};
+	int                          t, g;
+
+	for (t = 0; t < (int) (sizeof(topology) / sizeof(topology[0])); t++) {
+		const bool_t multiD = (topology[t] == TWO_D_PLANE || topology[t] == THREE_D_PLANE);
+		RHState     *st     = NULL;
+
+		CHECK_OK(rhStateCreate(topology[t], NULL, NULL, &st));
+		if (st == NULL) continue;
+		optionsInit(st);
+		CHECK_OK(optionsDerive(st->options, topology[t]));
+		CHECK(st->options->input.S_interpolation == (multiD ? S_BEZIER2_PATH : S_BEZIER3),
+			  "topology %d: the default source is %d", (int) topology[t], (int) st->options->input.S_interpolation);
+		CHECK(st->options->keySet[KEY_FORMAL_SOLUTION_SOURCE] == (multiD ? KEY_DERIVED : KEY_UNSET),
+			  "topology %d: the source key is marked %d", (int) topology[t],
+			  (int) st->options->keySet[KEY_FORMAL_SOLUTION_SOURCE]);
+		for (g = 0; g < (int) (sizeof(given) / sizeof(given[0])); g++) {
+			optionsInit(st);
+			st->options->input.S_interpolation              = given[g];
+			st->options->keySet[KEY_FORMAL_SOLUTION_SOURCE] = KEY_SET;
+			CHECK_OK(optionsDerive(st->options, topology[t]));
+			CHECK(st->options->input.S_interpolation == given[g] &&
+					  st->options->keySet[KEY_FORMAL_SOLUTION_SOURCE] == KEY_SET,
+				  "topology %d: the source given (%d) became %d", (int) topology[t], (int) given[g],
+				  (int) st->options->input.S_interpolation);
+		}
+		rhStateDestroy(st);
+	}
+}
+
 /* --- A state that no reader set up runs serially: rhStateCreate gives one
 	   thread, not zero (Q-79 b: nspect % Nthreads in fillgamma.c and
 	   opacity.c divided by zero) -- ------------------------------------ */
@@ -662,6 +703,7 @@ int main(void)
 	testLists();
 	testShowKeywords();
 	testTypedDefaults();
+	testDerivedSource();
 	optionsFree(rh->options);
 	remove(ZERO_LIST);
 

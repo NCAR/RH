@@ -362,6 +362,8 @@ rh_status legacyFinish(RHState *rh, LegacyKeywords *lk)
 	}
 	if (options->keySet[KEY_PRD_DAMPING] == KEY_DERIVED) setKeywordValue(lk, "PRD_DAMPING", "1.0");
 	if (options->keySet[KEY_SOLVER_NG_PRD_ITER_LIMIT] == KEY_DERIVED) setKeywordValue(lk, "PRD_ITER_LIMIT", "0.0");
+	if (options->keySet[KEY_FORMAL_SOLUTION_SOURCE] == KEY_DERIVED)
+		setKeywordValue(lk, "S_INTERPOLATION", "bezier2_path"); /* (the TOML value: it has no legacy spelling, N-94) */
 
 	RH_TRY(optionsCheckLegacy(rh, lk, &options->given, &Nmessages));
 	options->finished = TRUE;
