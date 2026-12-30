@@ -265,11 +265,12 @@ static const bool_t mesh_uneven[NMESH] = {FALSE, FALSE, TRUE};
 	   solver and mesh --                              -------------- */
 
 typedef struct {
-	const char *name;
-	Solver2D    solver;
-	double      exact_up[NMESH], exact_down[NMESH];
-	double      order_emergent[NMESH], err_emergent[NMESH], err_interior[NMESH];
-	double      columns;
+	const char     *name;
+	Solver2D        solver;
+	enum S_interpol S_interpolation; /* S_BEZIER2_PATH: the G2 step in Piecewise_Bezier3_2D (N-92) */
+	double          exact_up[NMESH], exact_down[NMESH];
+	double          order_emergent[NMESH], err_emergent[NMESH], err_interior[NMESH];
+	double          columns;
 } Method;
 
 /* --- Measured (gcc, x86-64), "layers" / "columns" ("uneven" as
@@ -287,14 +288,24 @@ typedef struct {
 				"columns" the vertical interpolation of I limits the
 				order
 	   Columns of the uniform slab agree to 8.0e-3 on "columns" (in
-	   the two layers nearest the bottom), exactly on "layers" -- --- */
+	   the two layers nearest the bottom), exactly on "layers".
+	   G2       (S_BEZIER2_PATH, N-92) linear S up 1.3e-14 / 1.1e-14,
+				down 2.4e-14 / 7.6e-4; cubic S as BEZIER3 to the
+				digits printed: chi is constant here, so the step is
+				the same curve in s as in tau, and the cubic of
+				BEZIER3 with the N-24 upwind slope is the degree
+				elevation of G2's quadratic; the bounds are those of
+				BEZIER3 -- ------------------------------------- */
 
 /* clang-format off */
 static const Method methods[] = {
-	{"LINEAR", Piecewise_Linear_2D,
+	{"LINEAR", Piecewise_Linear_2D, S_LINEAR,
 	 {1e-14, 1e-14, 1e-14}, {1e-14, 1.6e-3, 1.5e-3}, {1.7, 1.7, 1.7},
 	 {2e-3, 2e-3, 2e-3}, {7e-3, 7e-3, 7e-3}, 1.6e-2},
-	{"BEZIER3", Piecewise_Bezier3_2D,
+	{"BEZIER3", Piecewise_Bezier3_2D, S_BEZIER3,
+	 {1e-12, 1e-12, 1e-12}, {1e-12, 1.6e-3, 1.5e-3}, {2.6, 2.4, 2.4},
+	 {5e-5, 2e-4, 2e-4}, {2.5e-4, 1e-3, 1e-3}, 1.6e-2},
+	{"G2", Piecewise_Bezier3_2D, S_BEZIER2_PATH,
 	 {1e-12, 1e-12, 1e-12}, {1e-12, 1.6e-3, 1.5e-3}, {2.6, 2.4, 2.4},
 	 {5e-5, 2e-4, 2e-4}, {2.5e-4, 1e-3, 1e-3}, 1.6e-2}};
 /* clang-format on */
@@ -303,8 +314,10 @@ static const Method methods[] = {
 
 static void check_method(const Method *m, bool_t verbose)
 {
-	const double lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
+	const double          lin[NPOLY] = {1.0, 2.0, 0.0, 0.0}, cub[NPOLY] = {1.0, 1.0, 0.5, 0.1};
+	const enum S_interpol saved = rh->options->input.S_interpolation;
 
+	rh->options->input.S_interpolation = m->S_interpolation;
 	for (int mesh = 0; mesh < NMESH; mesh++) {
 		const char *mn = mesh_name[mesh];
 		Errors      up = ray_errors(m->solver, slabs[1][mesh], lin, TRUE), all;
@@ -352,6 +365,7 @@ static void check_method(const Method *m, bool_t verbose)
 		CHECK(columns <= m->columns, "%s, %s: columns differ by %.3g > %.3g",
 			  m->name, mn, columns, m->columns);
 	}
+	rh->options->input.S_interpolation = saved;
 }
 
 /* --- Psi of the linear solver against the response to a unit S at

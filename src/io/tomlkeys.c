@@ -25,6 +25,10 @@ static const EnumVal eBgOperator[]   = {{"tridiagonal", "TRIDIAGONAL", BG_OPERAT
 										{NULL, NULL, 0}};
 static const EnumVal eSource[]       = {{"linear", "S_LINEAR", S_LINEAR},
 										{"bezier3", "S_BEZIER3", S_BEZIER3},
+										{"bezier2_path", NULL, S_BEZIER2_PATH}, /* N-92: TOML only */
+										{NULL, NULL, 0}};
+static const EnumVal eSourceLong[]   = {{"linear", "S_LINEAR", S_LINEAR},
+										{"bezier3", "S_BEZIER3", S_BEZIER3},
 										{NULL, NULL, 0}};
 static const EnumVal eSourceStokes[] = {{"delo_bezier3", "DELO_BEZIER3", DELO_BEZIER3},
 										{NULL, NULL, 0}};
@@ -142,7 +146,7 @@ const KeyDef tomlKeys[] = {
 	/* [formal_solution] */
 	[KEY_FORMAL_SOLUTION_SOURCE]          = {"formal_solution.source", K_ENUM, "S_INTERPOLATION", eSource, 0, 0, TARGET(input.S_interpolation)},
 	[KEY_FORMAL_SOLUTION_SOURCE_STOKES]   = {"formal_solution.source_stokes", K_ENUM, "S_INTERPOLATION_STOKES", eSourceStokes, 0, 0, TARGET(input.S_interpolation_stokes)},
-	[KEY_FORMAL_SOLUTION_SOURCE_LONGCHAR] = {"formal_solution.source_longchar", K_ENUM, "S_INTERPOLATION_LONGCHAR", eSource, G2 | G3, 0, TARGET(input.S_interpolation_longchar)},
+	[KEY_FORMAL_SOLUTION_SOURCE_LONGCHAR] = {"formal_solution.source_longchar", K_ENUM, "S_INTERPOLATION_LONGCHAR", eSourceLong, G2 | G3, 0, TARGET(input.S_interpolation_longchar)},
 	[KEY_FORMAL_SOLUTION_INTERP_2D]       = {"formal_solution.interp_2d", K_ENUM, "INTERPOLATE_2D", eInterp2D, G2, 0, TARGET(input.interpolate_2D)},
 	[KEY_FORMAL_SOLUTION_INTERP_3D]       = {"formal_solution.interp_3d", K_ENUM, "INTERPOLATE_3D", eInterp3D, G3, 0, TARGET(input.interpolate_3D)},
 	/* [polarization] */

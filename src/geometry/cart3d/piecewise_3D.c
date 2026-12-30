@@ -157,7 +157,8 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 					if (rh->options->input.S_interpolation == S_LINEAR) {
 						Piecewise_Linear_3D(rh, geometry, st_uw, st_dw,
 											k, kend, l, m, I_uw, chi, S, I, Psi);
-					} else if (rh->options->input.S_interpolation == S_BEZIER3) {
+					} else if (rh->options->input.S_interpolation == S_BEZIER3 ||
+							   rh->options->input.S_interpolation == S_BEZIER2_PATH) { /* N-92 */
 						Piecewise_Bezier3_3D(rh, geometry, st_uw, st_dw,
 											 k, kend, l, m, I_uw, chi, S, I, Psi);
 					} else {
@@ -181,7 +182,8 @@ void ShortChar(RHState *rh, Geometry *geometry, int nspect, int mu,
 					if (rh->options->input.S_interpolation == S_LINEAR) {
 						Piecewise_Linear_3D(rh, geometry, st_uw, st_dw,
 											k, kend, l, m, I_uw, chi, S, I, Psi);
-					} else if (rh->options->input.S_interpolation == S_BEZIER3) {
+					} else if (rh->options->input.S_interpolation == S_BEZIER3 ||
+							   rh->options->input.S_interpolation == S_BEZIER2_PATH) { /* N-92 */
 						Piecewise_Bezier3_3D(rh, geometry, st_uw, st_dw,
 											 k, kend, l, m, I_uw, chi, S, I, Psi);
 					} else {
