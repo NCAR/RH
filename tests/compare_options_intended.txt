@@ -2,11 +2,3 @@
 #     KIND  ITEM-GLOB  REGEX  REASON
 # See the header of compare_options.py. Empty: every difference between the base and the candidate fails.
 # A layer that changes what the options hold (F-24 layer 2: the markers of --show-config) lists its differences here.
-dump	*	^input\.(vmicro_char|vmacro_tresh)_kms = 	Q-162: new fields, lines.vmicro_kms/vmacro_threshold_kms in km/s as given; optionsDerive makes the m/s fields from them (values of input.vmicro_char/vmacro_tresh unchanged)
-dump	*	^keySet\.[a-z0-9_.]+ = [012]$	Q-162: Options.keySet[], the unset/set/derived state of each of the 136 keys, new; replaces the lines below
-dump	*	^keyword\.[A-Z0-9_]+\.(set|synthesised) = 	Q-162: the reader no longer goes through the keyword table (Keyword.set, synthesised[]): keySet replaces them
-dump	*	^(runGeometry|runMode|storageDir|outputDir|outputMetals|outputBRS|jgas|j|stats|background(Store)?|imuStore|prdStore|[a-zA-Z]*Store)InFile = 	Q-162: the *InFile flags of Options, replaced by keySet
-dump	*	^h5NameInFile\[[0-9]+\] = 	Q-162: the *InFile flags of Options, replaced by keySet
-dump	*	^data\.(dirInFile|barklemInFile\[[0-9]+\]) = 	Q-162: the *InFile flags of DataOptions, replaced by keySet
-dump	*	^columns\.(set\[[0-9]+\]|columnsFileInFile) = 	Q-162: ColumnsOptions.set[] and columnsFileInFile, replaced by keySet
-dump	*	^checkpoint\.[a-zA-Z]+InFile = 	Q-162: the *InFile flags of CheckpointOptions, replaced by keySet (checkpoint.present stays)
