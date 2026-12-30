@@ -20,12 +20,7 @@
 #include "atmos.h"
 #include "optionkeys.h"
 
-#define MAX_KEYWORD_LENGTH 32
-#define MAX_VALUE_LENGTH   160
-
-enum keywordtype { KEYWORD_REQUIRED,
-				   KEYWORD_DEFAULT,
-				   KEYWORD_OPTIONAL };
+#define MAX_VALUE_LENGTH 160
 
 enum S_interpol { S_LINEAR,
 				  S_BEZIER3 };
@@ -128,14 +123,6 @@ typedef struct {
 	bool_t restart;
 	char   restartFile[MAX_VALUE_LENGTH];
 } CommandLine;
-
-typedef struct {
-	char             keyword[MAX_KEYWORD_LENGTH], value[MAX_VALUE_LENGTH];
-	bool_t           set;
-	enum keywordtype type;
-	size_t           offset; /* of the target in Options (offsetof): the table holds no address, so that Options is relocatable */
-	rh_status (*setValue)(RHState *rh, char *value, void *pointer);
-} Keyword;
 
 /* --- The lists of the options (Q-72 b1): one entry per atom or
 	   molecule of the model, as atoms.input and molecules.input
@@ -359,14 +346,11 @@ typedef struct {
 } InputData;
 
 /* --- The options of an instance (Q-71, rh->options; Q-85, part 2: a
-	   block of its own, with the input): the table made by optionsInit
-	   (model/options.c), with the keyword file's value strings once
-	   optionsSet recorded them, and the values the keywords set (input).
-	   The table holds offsets into the object (keywordTarget,
-	   options.h), so that optionsCopy can copy it. Owns the three
-	   lists, which optionsFree (and optionsInit) free -- ---------- */
-
-#define RH_N_OPTIONS 96
+	   block of its own, with the input): the values of the configuration
+	   (input and the tables below), with their defaults from optionsInit
+	   (model/options.c). The keyword table of the legacy front end is
+	   rh-convert's (src/convert/legacykeywords.h, F-24 Q-163). Owns the
+	   three lists, which optionsFree (and optionsInit) free -- ------- */
 
 /* --- [data] of the TOML front end (Q-74 a): the directory of the
 	   physics tables (the paths the file does not name are made from
@@ -417,7 +401,7 @@ typedef struct {
 } CheckpointOptions;
 
 /* --- The values that optionsDerive replaces and the checks of a keyword
-	   file need as they were given -- ------------------------------- */
+	   file (rh-convert) need as they were given -- ------------------ */
 
 typedef struct {
 	int    Nrays;
@@ -434,16 +418,14 @@ typedef struct {
 
 	atomic_int refs;
 
-	Keyword     keyword[RH_N_OPTIONS];
-	int         Nkeyword;
-	InputData   input; /* the values of the keywords (Q-85, part 2) */
+	InputData   input; /* the values of the keys (Q-85, part 2) */
 	SpeciesList atoms, molecules;
 	KuruczList  kurucz;
 
-	/* --- Which front end filled the table (Q-72 b2): the TOML reader
-		   (readConfigToml) has made every check of optionsFinish
-		   itself, with messages in TOML terms, so optionsFinish keeps
-		   quiet for it -- --------------------------------------------- */
+	/* --- Which front end filled the options (Q-72 b2): the TOML reader
+		   (readConfigToml), or rh-convert's keyword reader (FALSE); the
+		   restart and output code of a converted run (--to-state)
+		   branches on it -- ------------------------------------------ */
 
 	bool_t toml;
 
@@ -451,15 +433,17 @@ typedef struct {
 		   given in the input, derived (set by the front end or by
 		   optionsDerive from other keys), or neither, the default. The
 		   TOML reader marks the keys of the document; the keyword front
-		   end the keys of the keywords of the file (optionsFinish).
+		   end of rh-convert the keys of the keywords of the file
+		   (legacySet).
 		   --show-config takes its markers from it, optionsDerive and
 		   the legacy checks what was given -- ----------------------- */
 
 	enum KeyState keySet[N_TOML_KEYS];
 
-	/* --- optionsFinish has run on this object (it runs once: a second
-		   run would parse every target from its string again and undo
-		   the edits made since; optionsInit clears the flag) -- ----- */
+	/* --- optionsFinish (or rh-convert's legacyFinish) has run on this
+		   object (it runs once: a second run would derive the defaults
+		   again and undo the edits made since; optionsInit clears the
+		   flag) -- ------------------------------------------------- */
 
 	bool_t finished;
 
@@ -632,10 +616,6 @@ RH_NODISCARD rh_status readRadrateFile(RHState *rh, const char *file, size_t Nva
 size_t                 preadFull(int fd, void *buffer, size_t count, off_t offset);
 RH_NODISCARD rh_status readConfigToml(RHState *rh);
 
-/* the legacy front end's defaults of the table paths (rh_io, datapaths.c), applied
-   after optionsInit; phase 6 retires them with the legacy front end */
-void dataLegacyDefaults(RHState *rh);
-
 /* --- Ray mode (Q-73 c), readray.c: ray.input of the keyword front end
 	   into rh->options->ray (the program's name in the messages, as
 	   solveray had it), and the third direction cosine from the two
@@ -690,31 +670,9 @@ long optionsDumpUncovered(const char *which);
 /* --list-keys (Q-136, listkeys.c): every key of the configuration as JSON, with its type, default, geometries and
    solver methods; the output is docs/user/keys.json. The caller checks out for a write error */
 RH_NODISCARD rh_status tomlListKeys(FILE *out);
-RH_NODISCARD rh_status convertConfig(RHState *rh, FILE *out);
 
-RH_NODISCARD rh_status setAngleSet(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setcharValue(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setboolValue(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setintValue(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setdoubleValue(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setstartValue(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setnesolution(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setsolver(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setStokesMode(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setPRDangle(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setThreadValue(RHState *rh, char *value, void *pointer);
-
-RH_NODISCARD rh_status setSolverVariables(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setAndersonCoefficients(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setBgOperator(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setAndersonExtrapolate(RHState *rh, char *value, void *pointer);
-const char            *solverName(enum solver_type solver);
-
-RH_NODISCARD rh_status setInterpolate_2D(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status setInterpolate_3D(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status set_S_Interpolation(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status set_S_interpolation_longchar(RHState *rh, char *value, void *pointer);
-RH_NODISCARD rh_status set_S_interpolation_stokes(RHState *rh, char *value, void *pointer);
+/* the keyword value of a solver (NG, ANDERSON, ...), for the messages (options.c) */
+const char *solverName(enum solver_type solver);
 
 void UpperCase(char *string);
 

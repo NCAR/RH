@@ -1,7 +1,7 @@
 /* ------- file: -------------------------- test_roundtrip.c -------
 
 	   The two ways to the options (F-24, Q-161): a keyword file read by
-	   the keyword reader (readInputKeywords: setters, optionsFinish,
+	   the keyword reader (readInputKeywords: setters, legacyFinish,
 	   optionsApply: path K), and the same keyword file converted
 	   (readInputKeywords with the conversion on, which is what
 	   rh-convert does: the TOML document goes to standard output,
@@ -364,8 +364,9 @@ static Rule intended[] = {
 
 /* ---------------------------------------------------------------- the checks */
 
-static char  scratch[700];
-static FILE *devnull;
+static char           scratch[700];
+static LegacyKeywords keywords; /* the keyword table of the keyword reader (rh-convert's, F-24 Q-163) */
+static FILE          *devnull;
 
 static void writeFile(const char *name, const char *text)
 {
@@ -741,7 +742,7 @@ static void runCase(const char *caseName, enum Topology topology)
 
 	k = makeState(topology);
 	if (k == NULL) return;
-	status = readInputKeywords(k);
+	status = readInputKeywords(k, &keywords);
 	if (status != RH_OK) {
 		CHECK(0, "%s: the keyword reader refused the file: %s", caseName, errorText(k));
 		rhStateDestroy(k);
@@ -749,7 +750,7 @@ static void runCase(const char *caseName, enum Topology topology)
 	}
 	kdump = dumpOf(k->options);
 	if (mustBeSet != NULL) {
-		const Keyword *kw = optionsFind(k, mustBeSet);
+		const Keyword *kw = legacyFind(&keywords, mustBeSet);
 
 		CHECK(kw != NULL && kw->set, "%s: %s is not set after the keyword file was read", caseName, mustBeSet);
 	}
@@ -774,7 +775,7 @@ static void runCase(const char *caseName, enum Topology topology)
 	fd    = open("document.toml", O_WRONLY | O_CREAT | O_TRUNC, 0600);
 	dup2(fd, 1);
 	close(fd);
-	status = readInputKeywords(d);
+	status = readInputKeywords(d, &keywords);
 	fflush(stdout);
 	dup2(saved, 1);
 	close(saved);
@@ -884,7 +885,7 @@ static void baseDumps(void)
 															   : minimal3d);
 		k = makeState(g == 0 ? ONE_D_PLANE : g == 1 ? TWO_D_PLANE
 													: THREE_D_PLANE);
-		if (k != NULL && readInputKeywords(k) == RH_OK) baseDump[g] = dumpOf(k->options);
+		if (k != NULL && readInputKeywords(k, &keywords) == RH_OK) baseDump[g] = dumpOf(k->options);
 		CHECK(baseDump[g] != NULL, "the minimal keyword file of geometry %c is not read", geometry[g]);
 		if (k != NULL) rhStateDestroy(k);
 	}

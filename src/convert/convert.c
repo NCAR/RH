@@ -2,9 +2,10 @@
 
 	   --convert (Q-72 c, library rh_io): the TOML configuration
 	   equivalent to a keyword file. The program reads the keyword
-	   file as a legacy run does (the setters, optionsFinish, the
-	   list files, readInput) and writes the document to standard
-	   output (readInput calls convertConfig), so a value is
+	   file as a legacy run does (the setters, legacyFinish, the
+	   list files, readInputKeywords) and writes the document to standard
+	   output (readInputKeywords calls convertConfig with its keyword
+	   table, legacykeywords.h), so a value is
 	   converted as the legacy run would have used it. The rules are
 	   those of docs/CONFIG.md section 4, with the interim rules of
 	   Q-72 b (the notes docs/changes/Q-72-2.md, Q-72-3.md):
@@ -71,19 +72,21 @@
 #include "tomlkeys.h"
 #include "tomlwrite.h"
 #include "datapaths.h"
+#include "legacykeywords.h"
 
 typedef struct {
-	RHState  *rh;
-	FILE     *doc;   /* the document so far */
-	FILE     *notes; /* the comments on what is not written */
-	char     *docBuf, *notesBuf;
-	size_t    docSize, notesSize;
-	char      current[MAX_LINE_SIZE]; /* the table last written */
-	int       Ntables;
-	unsigned  geom;
-	int       method;
-	bool_t    memory; /* the three stores are written as "memory" (Q-160) */
-	rh_status status;
+	RHState              *rh;
+	const LegacyKeywords *lk;    /* the keyword table of the file */
+	FILE                 *doc;   /* the document so far */
+	FILE                 *notes; /* the comments on what is not written */
+	char                 *docBuf, *notesBuf;
+	size_t                docSize, notesSize;
+	char                  current[MAX_LINE_SIZE]; /* the table last written */
+	int                   Ntables;
+	unsigned              geom;
+	int                   method;
+	bool_t                memory; /* the three stores are written as "memory" (Q-160) */
+	rh_status             status;
 } Conv;
 
 /* --- Function prototypes --                          -------------- */
@@ -139,12 +142,15 @@ static void emit(Conv *C, const char *table, const char *name, const char *text)
 
 static const Keyword *kw(const Conv *C, const char *legacy)
 {
-	return optionsFind(C->rh, legacy);
+	return legacyFind(C->lk, legacy);
 }
 
+/* (KeyDef.legacy names a keyword of the table, or is NULL; one that is not in the table counts as not set) */
 static bool_t isSet(const Conv *C, const char *legacy)
 {
-	return kw(C, legacy)->set;
+	const Keyword *k = (legacy != NULL) ? kw(C, legacy) : NULL;
+
+	return k != NULL && k->set;
 }
 
 static const char *solverKeyword(const RHState *rh)
@@ -266,7 +272,7 @@ static void convertRate(Conv *C, const char *table, const char *name, const char
 {
 	const Keyword *k = kw(C, legacy);
 
-	if (!k->set || !strcmp(k->value, "none")) return;
+	if (k == NULL || !k->set || !strcmp(k->value, "none")) return;
 	emit(C, table, name, "true");
 	if (strcmp(k->value, conventional))
 		note(C, "%s = %s: the name is not kept (the files are %s, one per active atom)", legacy, k->value,
@@ -506,7 +512,7 @@ static void convertSimple(Conv *C, const KeyDef *kd, const char *table, const ch
 	const Keyword *k = kw(C, kd->legacy);
 	Shown          s;
 
-	if (!k->set) return;
+	if (k == NULL || !k->set) return;
 	if (!applies) {
 		if (kd->geom && !(kd->geom & C->geom))
 			note(C, "%s = %s: not written (%s is not used in %s)", kd->legacy, k->value, kd->key,
@@ -709,13 +715,14 @@ static void header(Conv *C)
 	fprintf(C->doc, "\n");
 }
 
-rh_status convertConfig(RHState *rh, FILE *out)
+rh_status convertConfig(RHState *rh, const LegacyKeywords *lk, FILE *out)
 {
 	Conv      C;
 	rh_status status;
 
 	memset(&C, 0, sizeof(C));
 	C.rh     = rh;
+	C.lk     = lk;
 	C.geom   = tomlGeomMask(rh);
 	C.method = tomlMethodMask(rh);
 	C.status = RH_OK;
@@ -743,9 +750,9 @@ rh_status convertConfig(RHState *rh, FILE *out)
 		size_t n;
 
 		for (n = 0; n < sizeof(dropped) / sizeof(dropped[0]); n++) {
-			const Keyword *k = optionsFind(rh, dropped[n].keyword);
+			const Keyword *k = legacyFind(lk, dropped[n].keyword);
 
-			if (k->set && strcmp(k->value, "none")) note(&C, "%s = %s: dropped (%s)", k->keyword, k->value, dropped[n].why);
+			if (k != NULL && k->set && strcmp(k->value, "none")) note(&C, "%s = %s: dropped (%s)", k->keyword, k->value, dropped[n].why);
 		}
 		if (rh->options->input.limit_memory && isSet(&C, "LIMIT_MEMORY"))
 			Warning(rh, "convertConfig",

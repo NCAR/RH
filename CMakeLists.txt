@@ -224,7 +224,7 @@ set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate prdstag
   solver statequil)
 set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options raystaterestart readonlysum rhstate setatmos sortlambda tables modelfiles)
 set(rh_io_srcs abundance getline loadbuf pops_xdr
-  radrate_xdr readatom readj readmolecule readvalue xdrdecode)
+  radrate_xdr readatom readj readmolecule xdrdecode)
 
 set(rh_sources)
 foreach(dir runtime numerics physics transfer nlte model)
@@ -410,6 +410,8 @@ target_link_libraries(rh_program_build PUBLIC rh_geometry rh_io rh_program_atmos
 
 # rh_convert (Q-116, Q-120, Q-123): the keyword front end that rh-convert is, in src/convert: the
 # keyword file reader (readInputKeywords over the options of the core, the list files, ray.input),
+# with the keyword table, its setters and its checks (legacykeywords.c, readvalue.c, legacycheck.c:
+# out of librh since F-24 Q-163, ctest librh_no_legacy_symbols),
 # its conversion to a TOML document with the read-back check (convert.c), the names the keyword
 # front end sets, the readers of the restart files of a keyword run (called by hook from
 # rh_io_write), --to-state (the files of an old run to state.h5, result.h5 and the ray files) and,
@@ -417,7 +419,7 @@ target_link_libraries(rh_program_build PUBLIC rh_geometry rh_io rh_program_atmos
 # writejgas.c, writegeometry.c, with the writers of each geometry in rh_convert_geom1d, 2d, 3d).
 # rh does not link it: it reads TOML only and writes HDF5 only. The unit tests of the readers and
 # writers link it.
-set(rh_convert_srcs readkeywords readlists readrayinput convert legacynames legacyrestart
+set(rh_convert_srcs readkeywords legacykeywords legacycheck readvalue readlists readrayinput convert legacynames legacyrestart
   tostate tostateresult tostateray tostaterun
   writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr writemetal_xdr writemolec_xdr
   writeopac_xdr writespect_xdr writepops_xdr writeradrate_xdr writej writejgas writegeometry)
@@ -714,6 +716,20 @@ set_tests_properties(librh_so_no_files librh_so_no_files_control PROPERTIES LABE
 set_tests_properties(librh_so_no_files_control PROPERTIES
   PASS_REGULAR_EXPRESSION "functions:[ \n]+fmemopen fopen open stat xdr_int xdrmem_create")
 
+# No symbol of the legacy keyword layer (the keyword table, its setters and checks, --show-keywords) is in librh.a
+# or librh.so (F-24, Q-163): they are rh-convert's (src/convert). The list of symbols is in the script. nm reads the
+# whole symbol table (the hidden symbols of librh.so included); the positive control is optionsDerive, which the
+# core defines. On macOS a failure of nm is a skip, as for librh_so_no_files.
+foreach(pair librh:rh librh_so:rh_shared)
+  string(REPLACE ":" ";" pair "${pair}")
+  list(GET pair 0 tname)
+  list(GET pair 1 target)
+  add_test(NAME ${tname}_no_legacy_symbols
+           COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:${target}> -DSKIP_IF_NM_FAILS=${RH_NM_SKIP}
+                   -P ${PROJECT_SOURCE_DIR}/tests/check_no_legacy_symbols.cmake)
+  set_tests_properties(${tname}_no_legacy_symbols PROPERTIES LABELS unit SKIP_REGULAR_EXPRESSION "SKIP:")
+endforeach()
+
 # The geometry archives are core too for phase 5 (Q-74 c): the same check on each,
 # with its allow-list. POSITIVE is a symbol every geometry archive uses (nm cannot
 # see builtins; abort is not called by the geometries themselves). rh_geometry_select
@@ -870,9 +886,6 @@ if(Python3_Interpreter_FOUND)
   # Every e2e test goes through this function: label, timeout, and TMPDIR in
   # the build tree. The scripts keep their runs in a temporary directory,
   # removed when the test passes, and /tmp can be a small filesystem.
-  # RH_CHECK_TOML_LEGACY=1: a TOML run also makes the legacy cross-checks of
-  # optionsFinish (optionsCheckLegacy) and fails on any message of them: the
-  # TOML reader is cross-checked against them (Q-119).
   # SKIP_RETURN_CODE 77: the tests read the HDF5 outputs (rhtest.h5out), which needs numpy and h5py.
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp)
   function(rh_add_e2e name script)
@@ -881,7 +894,7 @@ if(Python3_Interpreter_FOUND)
                      ${ARGN} --src ${PROJECT_SOURCE_DIR})
     set_tests_properties(e2e_${name} PROPERTIES
       LABELS e2e TIMEOUT 900 SKIP_RETURN_CODE 77
-      ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp;RH_H5_CHECK=1;RH_CHECK_TOML_LEGACY=1")
+      ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/e2e-tmp;RH_H5_CHECK=1")
   endfunction()
   rh_add_e2e(stokes_1d stokes_1d --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(columns columns --rh $<TARGET_FILE:rh_main>)

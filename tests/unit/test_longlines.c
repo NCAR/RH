@@ -31,6 +31,9 @@
 
 #define LIMIT (MAX_LINE_SIZE - 1)
 
+/* the keyword table of the keyword reader (rh-convert's, F-24 Q-163) */
+static LegacyKeywords keywords;
+
 static int openFds(void)
 {
 	long max = sysconf(_SC_OPEN_MAX);
@@ -302,7 +305,7 @@ static void testReaders(void)
 	snprintf(text, 8000, "NRAYS = 3\nATMOS_FILE = %s\nI_SUM = 0\n", x600);
 	writeFile(path, text);
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
-	expectLong(readInputKeywords(rh), "getLine", path, 2, nopen, "keyword file, a value of 600 characters");
+	expectLong(readInputKeywords(rh, &keywords), "getLine", path, 2, nopen, "keyword file, a value of 600 characters");
 	remove(path);
 
 	/* --- A comment tail of 600 characters on a line of its own is
@@ -313,7 +316,7 @@ static void testReaders(void)
 	writeFile(path, text);
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
 	{
-		rh_status st = readInputKeywords(rh);
+		rh_status st = readInputKeywords(rh, &keywords);
 
 		CHECK(!(Failed(rh) && rh->error.message && strstr(rh->error.message, "longer than")),
 			  "keyword file, a comment of 600 characters is not an error: %s",

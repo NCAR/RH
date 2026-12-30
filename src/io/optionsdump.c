@@ -19,9 +19,7 @@
 	   D_SKIP and the reason.
 
 	   Not dumped: the reference count, the pointers of the lists
-	   (their contents are), raysH5Open (set by a run), the keyword
-	   table (the keyword front end's: the TOML reader does not fill
-	   it, F-24 Q-162). Options.keySet is dumped by key name,
+	   (their contents are), raysH5Open (set by a run). Options.keySet is dumped by key name,
 	   keySet.<key> = 0 (unset), 1 (set) or 2 (derived)
 
 	   --------------------------                      ----------RH-- */
@@ -73,7 +71,7 @@ _Static_assert(sizeof(RayOptions) == 128, "RayOptions changed: add the new field
 _Static_assert(sizeof(GivenValues) == 8, "GivenValues changed: add the new field to givenTable in optionsdump.c");
 _Static_assert(sizeof(SpeciesEntry) == 32, "SpeciesEntry changed: dumpSpecies in optionsdump.c prints its fields");
 _Static_assert(sizeof(KuruczList) == 24, "KuruczList changed: dumpKurucz in optionsdump.c prints its fields");
-_Static_assert(sizeof(Options) == 29088, "Options changed: add the new field to optionsTable in optionsdump.c");
+_Static_assert(sizeof(Options) == 8344, "Options changed: add the new field to optionsTable in optionsdump.c");
 
 static const DumpField inputTable[] = {
 	FS(InputData, atmos_input), FS(InputData, abund_input), FS(InputData, wavetable_input),
@@ -142,8 +140,6 @@ static const DumpField givenTable[] = {FI(GivenValues, Nrays), FI(GivenValues, b
 
 static const DumpField optionsTable[] = {
 	SKIP(Options, refs) /* a count of references, not a value */,
-	SKIP(Options, keyword) /* the keyword front end's table (see above) */,
-	SKIP(Options, Nkeyword) /* the length of the table */,
 	SKIP(Options, input) /* inputTable */,
 	SKIP(Options, atoms) /* dumpSpecies */,
 	SKIP(Options, molecules) /* dumpSpecies */,

@@ -1,8 +1,9 @@
 /* ------- file: -------------------------- datapaths.c --------------
 
 	   The paths of the physics tables (datapaths.h, Q-74 a): the table
-	   of keys and keywords, the defaults of the legacy front end,
-	   what --show-config says about them and what --convert writes.
+	   of keys and keywords, the directory of the defaults of the legacy
+	   front end (which rh-convert applies, legacyDataDefaults), what
+	   --show-config says about them and what --convert writes.
 
 	   --------------------------                      ----------RH-- */
 
@@ -13,7 +14,6 @@
 #include "atom.h"
 #include "inputs.h"
 #include "state.h"
-#include "options.h"
 #include "atmos.h"
 #include "datapaths.h"
 
@@ -70,35 +70,6 @@ bool_t dataJoin(const char *dir, const char *name, char *out)
 	return n >= 0 && n < MAX_VALUE_LENGTH;
 }
 /* ------- end ---------------------------- fields ------------------ */
-
-/* ------- begin -------------------------- dataLegacyDefaults ------ */
-
-void dataLegacyDefaults(RHState *rh)
-{
-	/* --- What the legacy front end always did: HMINUS_BF_DATA and
-		   GAUNT_FF_DATA default to the files of ../../Atoms (the
-		   default value of the keyword, so that overriding it warns
-		   as before), the Barklem tables are there too (there is no
-		   keyword), KURUCZ_PF_DATA is required -- ---------------- */
-
-	int n;
-
-	snprintf(rh->options->data.dir, sizeof(rh->options->data.dir), "%s", LEGACY_DATA_DIR);
-
-	/* --- NON_ICE reads the file a run writes, in the working directory
-		   (B-105: the legacy front end has no keyword for the name) -- */
-
-	snprintf(rh->options->input.nonIceFile, sizeof(rh->options->input.nonIceFile), "%s", MOLECULAR_CONCENTRATION_FILE);
-	for (n = 0; n < DATA_NPATHS; n++) {
-		const DataPath *p = &dataPaths[n];
-		char           *path;
-
-		if (p->keyword != NULL && !strcmp(p->keyword, "KURUCZ_PF_DATA")) continue;
-		path = (p->keyword != NULL) ? ((Keyword *) optionsFind(rh, p->keyword))->value : dataPathField(rh, p);
-		(void) dataJoin(LEGACY_DATA_DIR, p->name, path);
-	}
-}
-/* ------- end ---------------------------- dataLegacyDefaults ------ */
 
 /* ------- begin -------------------------- dataDescribe ------------ */
 

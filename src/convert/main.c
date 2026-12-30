@@ -53,6 +53,7 @@ int main(int argc, char *argv[])
 	const char            *logfileName;
 	CommandLine            cl;
 	rh_status              made;
+	LegacyKeywords         keywords; /* the keyword table of the file (F-24, Q-163) */
 	const double           startWall = wallClock();
 
 	if (rhStateCreate(ONE_D_PLANE, NULL, NULL, &rh) != RH_OK) {
@@ -100,8 +101,8 @@ int main(int argc, char *argv[])
 		outputFile = cl.outputFile;
 		atexit(removeOutput);
 	}
-	ExitOnError(rh, readInputKeywords(rh)); /* the keyword file: --show-keywords prints the table, else the TOML document is written */
-	outputFile = NULL;                      /* (the document is complete; a failure of --to-state leaves it) */
+	ExitOnError(rh, readInputKeywords(rh, &keywords)); /* the keyword file: --show-keywords prints the table, else the TOML document is written */
+	outputFile = NULL;                                 /* (the document is complete; a failure of --to-state leaves it) */
 
 	if (!cl.toState) {
 		free(rh->solver->geometry);
