@@ -18,7 +18,11 @@
 		  RH_E_DATA; one with the required keywords and an invalid
 		  value returns the setter's RH_E_INPUT, one with a value that
 		  a check of readInput rejects (NG_ORDER < 0) that of
-		  readInput (and the file is closed).
+		  readInput (and the file is closed);
+	   -- the defaults of optionsInit, which are code (F-24, Q-162: the
+		  TOML reader runs no setter), are what the setters make of the
+		  default strings of the keyword table; the targets of the keys
+		  (tomlkeys.c) have the size their type says.
 	   --                                              -------------- */
 
 #include <stddef.h>
@@ -38,6 +42,7 @@
 #include "error.h"
 #include "check.h"
 #include "state.h"
+#include "tomlkeys.h"
 
 /* --- A temporary file with the given text; its name in path -- ---- */
 
@@ -531,6 +536,51 @@ static void testOptionsObject(void)
 	   returns RH_OK; the program ends after it (Q-60: it used to end
 	   the process inside readInput) --               -------------- */
 
+/* --- The typed defaults against the setters, keyword by keyword: the
+	   setter run on the default string of an optional keyword leaves the
+	   options object as optionsInit made it, byte for byte -- --------- */
+
+static void testTypedDefaults(void)
+{
+	Options *init = (Options *) malloc(sizeof(Options));
+	Options *set  = (Options *) malloc(sizeof(Options));
+	int      n, k;
+
+	CHECK(init != NULL && set != NULL, "no memory");
+	if (init == NULL || set == NULL) {
+		free(init);
+		free(set);
+		return;
+	}
+	optionsInit(rh);
+	memcpy(init, rh->options, sizeof(Options));
+	for (n = 0; n < init->Nkeyword; n++) {
+		Keyword *kw = &init->keyword[n];
+
+		if (kw->type == KEYWORD_REQUIRED) continue;
+		memcpy(set, init, sizeof(Options));
+		CHECK_OK(kw->setValue(rh, kw->value, keywordTarget(set, kw)));
+		CHECK(!memcmp(set, init, sizeof(Options)), "the default of %s (\"%s\") is not the value optionsInit gives it",
+			  kw->keyword, kw->value);
+	}
+
+	/* --- The targets of the keys -- -------------------------------- */
+
+	for (k = 0; k < tomlNkeys; k++) {
+		const KeyDef *kd   = &tomlKeys[k];
+		size_t        want = (kd->type == K_FLOAT) ? sizeof(double) : (kd->type == K_STRING) ? MAX_VALUE_LENGTH
+																							 : sizeof(int);
+
+		CHECK(kd->key != NULL, "tomlKeys[%d] (enum OptionKey) has no row", k);
+		if (kd->key == NULL || kd->size == 0) continue;
+		CHECK(kd->type != K_STRLIST && kd->type != K_INTLIST, "%s: a list has no target", kd->key);
+		CHECK(kd->size == want && kd->offset + kd->size <= sizeof(Options), "%s: the target is %zu bytes, the type says %zu",
+			  kd->key, kd->size, want);
+	}
+	free(init);
+	free(set);
+}
+
 static void testShowKeywords(void)
 {
 	char      path[] = "test_config_XXXXXX", text[4096] = "";
@@ -607,6 +657,7 @@ int main(void)
 	testOptionsObject();
 	testLists();
 	testShowKeywords();
+	testTypedDefaults();
 	optionsFree(rh->options);
 	remove(ZERO_LIST);
 

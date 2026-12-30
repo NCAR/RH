@@ -18,14 +18,14 @@
 	   when it is the same in every geometry the key exists in, else an
 	   object {"1d": ..., "2d": ..., "3d": ...}; null when there is none
 	   (a required key, an optional file that is "not there", a value
-	   computed at run time). The defaults of the keys that map a
-	   keyword are the defaults of the keyword table (optionsInit, for
-	   each topology), turned into the TOML value with the same
-	   enumeration tables as --show-config (tomlkeys.c) and the same
-	   formatters (tomlwrite.c). The other keys are written in the table
-	   below, where the reader (readtoml.c) has them; a key in neither
-	   place is an error, so that a new key cannot be forgotten. The
-	   output has nothing that varies between builds.
+	   computed at run time). The defaults of the simple keys are the
+	   values of their targets after optionsInit (for each topology),
+	   turned into the TOML value with the same enumeration tables as
+	   --show-config (tomlkeys.c) and the same formatters (tomlwrite.c).
+	   The other keys are written in the table below, where the reader
+	   (readtoml.c) has them; a key in neither place is an error, so that
+	   a new key cannot be forgotten. The output has nothing that varies
+	   between builds.
 
 	   --------------------------                      ----------RH-- */
 
@@ -42,9 +42,9 @@
 #include "tomlkeys.h"
 #include "tomlwrite.h"
 
-/* --- The defaults, the allowed values and the conditions that the keyword table
-	   does not have. dflt: the JSON text of the default in every geometry, NULL:
-	   from the keyword table; dflt23: the text for 2-D and 3-D where it differs
+/* --- The defaults, the allowed values and the conditions that the targets do not
+	   have. dflt: the JSON text of the default in every geometry, NULL: from the
+	   target (optionsInit); dflt23: the text for 2-D and 3-D where it differs
 	   from dflt; values: the JSON array of the allowed strings of a string key
 	   that is an enumeration (values23 for 2-D and 3-D) -- ----------------- */
 
@@ -187,40 +187,60 @@ static void jsonString(char *out, size_t size, const char *s)
 }
 /* ------- end ---------------------------- jsonString -------------- */
 
-/* ------- begin -------------------------- legacyDefault ----------- */
+/* ------- begin -------------------------- typedDefault ------------ */
 
-/* The default of a key that maps a keyword: the value of the keyword table of st (optionsInit of its
-   topology) as the TOML value, as JSON text; null for a required keyword and for the optional file
-   that is "not there" */
+/* The default of a simple key: the value of its target in st (optionsInit of its topology) as the TOML
+   value, as JSON text; null for the optional file that is "not there" (F-24, Q-162: from the field, not
+   from the keyword table) */
 
-static void legacyDefault(const RHState *st, const KeyDef *kd, char *out, size_t size)
+static void typedDefault(const RHState *st, const KeyDef *kd, char *out, size_t size)
 {
-	const Keyword *kw = optionsFind(st, kd->legacy);
+	const void *t = tomlKeyTargetConst(st->options, kd);
 
-	if (kw == NULL || kw->type == KEYWORD_REQUIRED) {
-		snprintf(out, size, "null");
-		return;
-	}
 	switch (kd->type) {
-	case K_BOOL: tomlFmtBool(out, size, (strstr(kw->value, "TRUE") != NULL) || !strcmp(kw->value, "1")); break;
-	case K_INT: tomlFmtInt(out, size, atoi(kw->value)); break;
-	case K_FLOAT: tomlFmtFloat(out, size, atof(kw->value)); break;
-	case K_STRING:
-		if (((kd->flags & KF_ABSENT_NONE) && !strcmp(kw->value, "none")) || ((kd->flags & KF_ABSENT_EMPTY) && kw->value[0] == '\0'))
+	case K_BOOL: {
+		bool_t v;
+
+		memcpy(&v, t, sizeof(v));
+		tomlFmtBool(out, size, v);
+		break;
+	}
+	case K_INT: {
+		int v;
+
+		memcpy(&v, t, sizeof(v));
+		tomlFmtInt(out, size, v);
+		break;
+	}
+	case K_FLOAT: {
+		double v;
+
+		memcpy(&v, t, sizeof(v));
+		tomlFmtFloat(out, size, v);
+		break;
+	}
+	case K_STRING: {
+		const char *v = (const char *) t;
+
+		if (((kd->flags & KF_ABSENT_NONE) && !strcmp(v, "none")) || ((kd->flags & KF_ABSENT_EMPTY) && v[0] == '\0'))
 			snprintf(out, size, "null");
 		else
-			jsonString(out, size, kw->value);
+			jsonString(out, size, v);
 		break;
+	}
 	case K_ENUM: {
-		const EnumVal *e = tomlEnumByCode(kd, tomlEnumLegacyCode(kd, kw->value));
+		int            code;
+		const EnumVal *e;
 
+		memcpy(&code, t, sizeof(code));
+		e = tomlEnumByCode(kd, code);
 		jsonString(out, size, e ? e->toml : "unknown");
 		break;
 	}
 	default: snprintf(out, size, "null"); break;
 	}
 }
-/* ------- end ---------------------------- legacyDefault ----------- */
+/* ------- end ---------------------------- typedDefault ------------ */
 
 /* ------- begin -------------------------- typeName ---------------- */
 
@@ -293,7 +313,7 @@ rh_status tomlListKeys(FILE *out)
 		const TableDef *td;
 		int             methods;
 
-		if (ki == NULL && kd->legacy == NULL) {
+		if (ki == NULL && kd->size == 0) {
 			fprintf(stderr, "rh: --list-keys: no default for %s (src/io/listkeys.c)\n", kd->key);
 			status = RH_E_INTERNAL;
 			break;
@@ -302,7 +322,7 @@ rh_status tomlListKeys(FILE *out)
 			if (ki != NULL && ki->dflt != NULL)
 				snprintf(dflt[g], sizeof(dflt[g]), "%s", (g > 0 && ki->dflt23 != NULL) ? ki->dflt23 : ki->dflt);
 			else
-				legacyDefault(st[g], kd, dflt[g], sizeof(dflt[g]));
+				typedDefault(st[g], kd, dflt[g], sizeof(dflt[g]));
 		}
 		fprintf(out, "%s    {\n      \"key\": ", (k > 0) ? ",\n" : "");
 		jsonString(text, sizeof(text), kd->key);

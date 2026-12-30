@@ -18,6 +18,7 @@
 #include <stdatomic.h>
 
 #include "atmos.h"
+#include "optionkeys.h"
 
 #define MAX_KEYWORD_LENGTH 32
 #define MAX_VALUE_LENGTH   160
@@ -351,8 +352,10 @@ typedef struct {
 	bool_t   hydrostatic;
 	double   B_char; /* B_STRENGTH_CHAR */
 	double   vmicro_char, vmacro_tresh, lambda_ref;
-	bool_t   vacuum_to_air;
-	int      Nthreads; /* N_THREADS, at least 1 */
+	double   vmicro_char_kms, vmacro_tresh_kms; /* lines.vmicro_kms and lines.vmacro_threshold_kms as given, in km/s
+												   (--show-config); optionsDerive makes the two above from them */
+	bool_t vacuum_to_air;
+	int    Nthreads; /* N_THREADS, at least 1 */
 } InputData;
 
 /* --- The options of an instance (Q-71, rh->options; Q-85, part 2: a
@@ -366,19 +369,16 @@ typedef struct {
 #define RH_N_OPTIONS 96
 
 /* --- [data] of the TOML front end (Q-74 a): the directory of the
-	   physics tables, and which of the Barklem paths the file names
-	   (the other paths are made from the directory). The legacy front
-	   end has the directory of its defaults (datapaths.c).
-	   The paths of the tables are in InputData -- ----------------- */
+	   physics tables (the paths the file does not name are made from
+	   it). The legacy front end has the directory of its defaults
+	   (datapaths.c). The paths of the tables are in InputData -- --- */
 
 typedef struct {
-	char   dir[MAX_VALUE_LENGTH];
-	bool_t dirInFile, barklemInFile[3];
+	char dir[MAX_VALUE_LENGTH];
 } DataOptions;
 
 /* --- The [columns] table of the geometry "columns" (Q-89, docs/CONFIG.md): which columns of the cube of an
-	   RH 1.5D atmosphere, and how. xEnd, yEnd: -1 for all (Python's end, exclusive, when given). set: which of the
-	   keys (COLUMNS_KEY_*) the document names, for --show-config -- ---------------------------------- */
+	   RH 1.5D atmosphere, and how. xEnd, yEnd: -1 for all (Python's end, exclusive, when given) -- ------ */
 
 enum { COLUMNS_KEY_SNAPSHOT,
 	   COLUMNS_KEY_X_START,
@@ -404,15 +404,12 @@ typedef struct {
 	bool_t warmStart, singlePrecision, writePopulations;
 	bool_t rerun;       /* solve again the columns of the existing columns file that did not converge (Q-89 part 4) */
 	int    maxFailures; /* 0: no limit */
-	bool_t set[COLUMNS_N_KEYS];
-	bool_t columnsFileInFile;
 } ColumnsOptions;
 
 /* --- The [checkpoint] table (Q-113, Q-115, docs/CONFIG.md) -- */
 
 typedef struct {
-	bool_t present; /* the table, or one of its keys, is in the file */
-	bool_t fileInFile, everyInFile, levelInFile, levelOnStopInFile;
+	bool_t present;                /* the table, or one of its keys, is in the file */
 	char   file[MAX_VALUE_LENGTH]; /* default checkpoint.h5 */
 	int    everyIterations;        /* 0: off */
 	int    level;                  /* of the periodic checkpoints: 0 exact (the default), 1 compact (rh_checkpoint_level) */
@@ -446,12 +443,19 @@ typedef struct {
 	/* --- Which front end filled the table (Q-72 b2): the TOML reader
 		   (readConfigToml) has made every check of optionsFinish
 		   itself, with messages in TOML terms, so optionsFinish keeps
-		   quiet for it; and which keywords it set for the legacy code
-		   that requires them without the file naming them
-		   (synthesised, shown as derived by --show-config) -- ------- */
+		   quiet for it -- --------------------------------------------- */
 
 	bool_t toml;
-	bool_t synthesised[RH_N_OPTIONS];
+
+	/* --- Per key of the TOML configuration (enum OptionKey, F-24 Q-162):
+		   given in the input, derived (set by the front end or by
+		   optionsDerive from other keys), or neither, the default. The
+		   TOML reader marks the keys of the document; the keyword front
+		   end the keys of the keywords of the file (optionsFinish).
+		   --show-config takes its markers from it, optionsDerive and
+		   the legacy checks what was given -- ----------------------- */
+
+	enum KeyState keySet[N_TOML_KEYS];
 
 	/* --- optionsFinish has run on this object (it runs once: a second
 		   run would parse every target from its string again and undo
@@ -463,17 +467,7 @@ typedef struct {
 
 	DataOptions data;
 
-	/* --- run.geometry and run.mode are in the TOML file (--show-config
-		   shows them as set) -- ------------------------------------ */
-
-	bool_t runGeometryInFile, runModeInFile;
-
-	/* --- storage.background.store is in the TOML file (--show-config) -- */
-
-	bool_t backgroundStoreInFile, prdStoreInFile, imuStoreInFile;
-	bool_t storageDirInFile, outputDirInFile, outputMetalsInFile, outputBRSInFile, jgasInFile, jInFile; /* --show-config (Q-78 c) */
-	bool_t raysH5Open;                                                                                  /* rays.h5.tmp has been begun by this program (rhRaysH5Begin) and the rays add to it (Q-99) */
-	bool_t h5NameInFile[4];                                                                             /* result, state, diagnostics, rays file named in the document (Q-99) */
+	bool_t raysH5Open; /* rays.h5.tmp has been begun by this program (rhRaysH5Begin) and the rays add to it (Q-99) */
 
 	/* --- What the program does besides the computation (Q-79), filled
 		   by the front end: outputStats, the run writes stats.toml
@@ -481,7 +475,7 @@ typedef struct {
 		   legacy PRINT_CPU, which does nothing but warn (a TRUE value
 		   in the file) --  ------------------------------------------- */
 
-	bool_t outputStats, statsInFile;
+	bool_t outputStats;
 	bool_t printCPU;
 
 	/* --- The stop file (Q-79 b, run.stop_file): the run stops at the

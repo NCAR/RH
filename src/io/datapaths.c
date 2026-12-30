@@ -109,7 +109,7 @@ void dataDescribe(const RHState *rh, const KeyDef *kd, Shown *s)
 	s->present = TRUE;
 	if (!strcmp(kd->key, "data.dir")) {
 		tomlFmtString(s->text, sizeof(s->text), rh->options->data.dir);
-		s->marker = (rh->options->toml && rh->options->data.dirInFile) ? M_SET : M_DEFAULT;
+		s->marker = tomlMarkerOf(rh->options, KEY_DATA_DIR);
 		return;
 	}
 	for (n = 0; n < DATA_NPATHS; n++) {
@@ -117,12 +117,11 @@ void dataDescribe(const RHState *rh, const KeyDef *kd, Shown *s)
 
 		if (strcmp(p->key, kd->key)) continue;
 		tomlFmtString(s->text, sizeof(s->text), dataPathValue(rh, p));
-		if (p->keyword != NULL) /* set: the keyword, or the key; derived: made from data.dir; else default */
-			s->marker = tomlMarkerOf(rh, p->keyword);
-		else if (rh->options->toml)
-			s->marker = (rh->options->data.barklemInFile[p->barklem]) ? M_SET : M_DERIVED;
-		else
-			s->marker = M_DEFAULT;
+
+		/* --- set: the keyword, or the key; derived: made from data.dir
+			   (TOML); else the default (the legacy defaults) -- ------ */
+
+		s->marker = tomlMarkerOf(rh->options, (enum OptionKey)(kd - tomlKeys));
 		return;
 	}
 	s->present = FALSE;

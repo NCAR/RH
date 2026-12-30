@@ -3,9 +3,9 @@
 	   Writing TOML (Q-72 b2, c; library rh_io): what --show-config
 	   (showconfig.c) and --convert (convert.c) share. The formatters
 	   of values (numbers in the shortest form that reads back,
-	   strings escaped), the effective value of a key that maps one
-	   legacy keyword (from the field the keyword points to, after
-	   optionsFinish) with its marker, the masks of the geometry and
+	   strings escaped), the effective value of a simple key (from its
+	   target, after optionsFinish) with its marker (Options.keySet),
+	   the masks of the geometry and
 	   the solver method, and the two arrays of [species] and the
 	   Kurucz line lists as they are laid out in a document.
 
@@ -95,77 +95,68 @@ const char *tomlAngleName(const AngleSet *a)
 	}
 }
 
-enum marker tomlMarkerOf(const RHState *rh, const char *legacy)
+enum marker tomlMarkerOf(const Options *o, enum OptionKey key)
 {
-	int n;
-
-	for (n = 0; n < rh->options->Nkeyword; n++)
-		if (!strcmp(rh->options->keyword[n].keyword, legacy))
-			return (!rh->options->keyword[n].set)  ? M_DEFAULT
-				   : (rh->options->synthesised[n]) ? M_DERIVED
-												   : M_SET;
-	return M_DEFAULT;
+	switch (o->keySet[key]) {
+	case KEY_SET: return M_SET;
+	case KEY_DERIVED: return M_DERIVED;
+	default: return M_DEFAULT;
+	}
 }
 
-/* The effective value of a key that maps one legacy keyword: from the
-   field the keyword points to, and the same for its default string, to
-   tell a default from a derived value -- ------------------------- */
+/* The effective value of a simple key: from its target (F-24, Q-162; a
+   key in km/s from the field that keeps the value as given), the marker
+   from Options.keySet -- --------------------------------------------- */
 
-void tomlDescribeSimple(const RHState *rh, const RHState *dflt, const KeyDef *kd, Shown *s)
+void tomlDescribeSimple(const RHState *rh, const KeyDef *kd, Shown *s)
 {
-	const Keyword *kw  = optionsFind(rh, kd->legacy);
-	const Keyword *kd0 = optionsFind(dflt, kd->legacy);
-	bool_t         same;
+	const void *t = tomlKeyTargetConst(rh->options, kd);
 
 	s->present = TRUE;
-	s->marker  = tomlMarkerOf(rh, kd->legacy);
+	s->marker  = tomlMarkerOf(rh->options, (enum OptionKey)(kd - tomlKeys));
 
 	switch (kd->type) {
 	case K_BOOL: {
-		bool_t v = *(const bool_t *) keywordTargetConst(rh->options, kw), v0 = (strstr(kd0->value, "TRUE") != NULL);
+		bool_t v;
 
+		memcpy(&v, t, sizeof(v));
 		tomlFmtBool(s->text, sizeof(s->text), v);
-		same = (v == v0) || (!strcmp(kd->legacy, "VACUUM_TO_AIR") && !v && !strcmp(kd0->value, "0"));
 		break;
 	}
 	case K_INT: {
-		int v = *(const int *) keywordTargetConst(rh->options, kw), v0 = atoi(kd0->value);
+		int v;
 
-		if (!strcmp(kd->legacy, "N_THREADS") && v0 < 1) v0 = 1;
+		memcpy(&v, t, sizeof(v));
 		tomlFmtInt(s->text, sizeof(s->text), v);
-		same = (v == v0);
 		break;
 	}
 	case K_FLOAT: {
-		double v  = (kd->flags & KF_KMS) ? atof(kw->value) : *(const double *) keywordTargetConst(rh->options, kw),
-			   v0 = atof(kd0->value);
+		double v;
 
+		memcpy(&v, t, sizeof(v));
 		tomlFmtFloat(s->text, sizeof(s->text), v);
-		same = (v == v0);
 		break;
 	}
 	case K_STRING: {
-		const char *v = (const char *) keywordTargetConst(rh->options, kw);
+		const char *v = (const char *) t;
 
 		if (((kd->flags & KF_ABSENT_NONE) && !strcmp(v, "none")) || ((kd->flags & KF_ABSENT_EMPTY) && v[0] == '\0')) {
 			s->present = FALSE;
 			return;
 		}
 		tomlFmtString(s->text, sizeof(s->text), v);
-		same = !strcmp(v, kd0->value);
 		break;
 	}
 	default: { /* K_ENUM */
-		int            code = *(const int *) keywordTargetConst(rh->options, kw);
-		const EnumVal *e    = tomlEnumByCode(kd, code);
+		int            code;
+		const EnumVal *e;
 
+		memcpy(&code, t, sizeof(code));
+		e = tomlEnumByCode(kd, code);
 		tomlFmtString(s->text, sizeof(s->text), e ? e->toml : "unknown");
-		same = (code == tomlEnumLegacyCode(kd, kd0->value));
 		break;
 	}
 	}
-	if (s->marker == M_DEFAULT && !same) s->marker = M_DERIVED;
-	if (s->marker == M_DERIVED && same && kw->set) s->marker = M_SET;
 }
 
 /* ------- end ---------------------------- describe ---------------- */

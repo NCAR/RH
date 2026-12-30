@@ -44,7 +44,10 @@ if doc is not None:
     names = [k.get("key") for k in keys]
     table = open(os.path.join(a.src, "src", "io", "tomlkeys.c")).read()
     body = table[table.index("const KeyDef tomlKeys[]"):re.search(r"const int\s+tomlNkeys", table).start()]
-    expected = re.findall(r'^\t\{"([a-z0-9_.]+)",', body, re.M)
+    rows = re.findall(r'^\t\[KEY_([A-Z0-9_]+)\]\s*=\s*\{"([a-z0-9_.]+)",', body, re.M)
+    expected = [key for _, key in rows]
+    ck.check(all(name == key.replace(".", "_").upper() for name, key in rows),
+             "every row of tomlKeys[] sits at the index KEY_<key> of its own key")
     ck.check(doc.get("format") == 1, "format 1")
     ck.check(len(names) == len(set(names)), "no key twice")
     ck.check(names == expected, "the keys are those of tomlKeys[], in its order",

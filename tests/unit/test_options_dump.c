@@ -29,7 +29,7 @@
 static const struct {
 	const char *name;
 	long        padding;
-} layout[] = {{"Options", 12}, {"InputData", 12}, {"DataOptions", 0}, {"ColumnsOptions", 4}, {"CheckpointOptions", 0}, {"RayOptions", 12}, {"GivenValues", 0}};
+} layout[] = {{"Options", 12}, {"InputData", 12}, {"DataOptions", 0}, {"ColumnsOptions", 8}, {"CheckpointOptions", 0}, {"RayOptions", 12}, {"GivenValues", 0}};
 
 static char *dumpText(const Options *o)
 {
@@ -90,7 +90,7 @@ int main(void)
 		CHECK(lines > 300, "the dump has %d lines, expected more than 300", lines);
 		CHECK(duplicates == 0, "%d names in the dump more than once", duplicates);
 		CHECK(strstr(a, "\ninput.iterLimit_set = 0\n") != NULL, "input.iterLimit_set is not in the dump");
-		CHECK(strstr(a, "\nkeyword.ITER_LIMIT.set = 0\n") != NULL, "keyword.ITER_LIMIT.set is not in the dump");
+		CHECK(strstr(a, "\nkeySet.solver.iter_limit = 0\n") != NULL, "keySet.solver.iter_limit is not in the dump");
 	}
 	free(a);
 	free(b);

@@ -15,6 +15,12 @@
 #ifndef RH_TOMLKEYS_H
 #define RH_TOMLKEYS_H
 
+#include <stddef.h>
+
+#include "rh.h"
+#include "inputs.h"
+#include "optionkeys.h"
+
 typedef enum { K_BOOL,
 			   K_INT,
 			   K_FLOAT,
@@ -54,6 +60,16 @@ enum { KF_ABSENT_NONE  = 1,
 	   KF_SPECIAL      = 4,
 	   KF_ABSENT_EMPTY = 8 };
 
+/* --- A key and where its value goes (F-24, Q-162). A simple key has a
+	   target in Options: offset and size of the field, whose type
+	   follows from the key's: K_BOOL a bool_t, K_INT an int, K_FLOAT a
+	   double, K_ENUM an enumeration (the field holds EnumVal.code; every
+	   enumeration of a target is an int, tomlkeys.c asserts it),
+	   K_STRING a char array of size bytes. The reader writes the value
+	   of the document there, --show-config and --list-keys read it.
+	   size 0: no target, the key is read and shown by code of its own
+	   (a KF_SPECIAL key: the families of apply, readtoml.c) -- ------- */
+
 typedef struct {
 	const char    *key; /* the full name, solver.anderson.depth */
 	KType          type;
@@ -61,7 +77,11 @@ typedef struct {
 	const EnumVal *enums;  /* K_ENUM */
 	unsigned       geom;   /* 0: every geometry */
 	int            flags;
+	size_t         offset, size; /* the target in Options; size 0: none */
 } KeyDef;
+
+#define TARGET(field) offsetof(Options, field), sizeof(((Options *) 0)->field)
+#define NO_TARGET     0, 0
 
 typedef struct {
 	const char *name; /* the full name of the table, solver.ng.prd */
@@ -80,16 +100,19 @@ extern const TableDef tomlTables[];
 extern const int      tomlNtables;
 extern const LaterDef tomlLater[];
 
+/* The target of a simple key in an options object (NULL for a key
+   without one) */
+void       *tomlKeyTarget(Options *o, const KeyDef *key);
+const void *tomlKeyTargetConst(const Options *o, const KeyDef *key);
+
 /* The index of a key in tomlKeys, -1 if there is none; the table
    definition of a name, NULL if it is no table */
 int             tomlKeyIndex(const char *key);
 const TableDef *tomlTable(const char *name);
 
 /* The value of the TOML enumeration of key (a K_ENUM) that has this
-   code, NULL if none; the code of a legacy default string (the first
-   value for an unknown one, as the legacy PRD_ANGLE_DEP = FALSE) */
+   code, NULL if none */
 const EnumVal *tomlEnumByCode(const KeyDef *key, int code);
-int            tomlEnumLegacyCode(const KeyDef *key, const char *legacy);
 
 #endif /* RH_TOMLKEYS_H */
 

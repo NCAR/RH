@@ -39,13 +39,12 @@ void tomlFmtInt(char *out, size_t size, int v);
 void tomlFmtFloat(char *out, size_t size, double v); /* shortest form that reads back */
 void tomlFmtString(char *out, size_t size, const char *s);
 
-/* --- The effective value of a key that maps one legacy keyword (the
-	   field the keyword points to), dflt being an RHState after
-	   optionsInit for the same geometry; the marker of a legacy
-	   keyword -- ------------------------------------------------- */
+/* --- The effective value of a simple key (its target, KeyDef), with
+	   its marker; the marker of a key: set, derived or default as
+	   Options.keySet says (F-24, Q-162) -- ------------------------- */
 
-void        tomlDescribeSimple(const RHState *rh, const RHState *dflt, const KeyDef *kd, Shown *s);
-enum marker tomlMarkerOf(const RHState *rh, const char *legacy);
+void        tomlDescribeSimple(const RHState *rh, const KeyDef *kd, Shown *s);
+enum marker tomlMarkerOf(const Options *o, enum OptionKey key);
 const char *tomlAngleName(const AngleSet *a);
 
 /* --- The geometry and the solver method of the run, as the masks of
