@@ -3,7 +3,8 @@
 	   Reads a keyword file (Q-71, library rh_convert since Q-120): the
 	   file named by -i/--input of rh-convert, with the list files it names
 	   (readlists.c) and, in ray mode (Q-73 c), ray.input (readrayinput.c),
-	   into the options object of the core (model/options.c). rh itself
+	   into the options object of the core (model/options.c), through the
+	   keyword table of rh-convert (legacykeywords.c, F-24 Q-163). rh itself
 	   reads TOML only (readInput, src/io/readinput.c, Q-123); this is
 	   what rh-convert reads.
 
@@ -18,6 +19,7 @@
 #include "error.h"
 #include "state.h"
 #include "options.h"
+#include "legacykeywords.h"
 #include "legacyrestart.h"
 #include "readkeywords.h"
 
@@ -29,12 +31,12 @@
 	   table for --show-keywords, the configuration (--show-config), or the
 	   TOML document of a keyword file (--convert, Q-72 c) -- ----------- */
 
-static rh_status finishInput(RHState *rh)
+static rh_status finishInput(RHState *rh, const LegacyKeywords *lk)
 {
 	/* --- --show-keywords never needed the list files -- ------------- */
 
 	if (rh->commandline.showkeywords && !rh->commandline.showconfig && !rh->commandline.convert) {
-		optionsShow(rh);
+		legacyShow(lk);
 		return RH_OK;
 	}
 	RH_TRY(readSpeciesLists(rh));
@@ -46,7 +48,7 @@ static rh_status finishInput(RHState *rh)
 	if (rh->commandline.mode == RUN_MODE_RAY) RH_TRY(readRayInput(rh));
 	if (rh->commandline.showconfig) return printConfig(rh, stdout);
 	if (rh->commandline.convert) {
-		RH_TRY(convertConfig(rh, stdout));
+		RH_TRY(convertConfig(rh, lk, stdout));
 		if (!rh->commandline.toState) return RH_OK;
 		fflush(stdout); /* --to-state goes on to read the files: the document is out first */
 	}
@@ -65,7 +67,7 @@ static rh_status finishInput(RHState *rh)
 	rh->options->outputStats = TRUE;
 	if (rh->commandline.toState) toStateOptions(rh);
 	snprintf(rh->options->stopFile, sizeof(rh->options->stopFile), "%s", "STOP_RH");
-	if (optionsFind(rh, "PRINT_CPU")->set && rh->options->printCPU)
+	if (legacyFind(lk, "PRINT_CPU")->set && rh->options->printCPU)
 		Warning(rh, "readInput", "PRINT_CPU is no longer used: run statistics go to stats.toml");
 	return RH_OK;
 }
@@ -79,13 +81,13 @@ bool_t isTomlName(const char *name)
 
 /* ------- begin -------------------------- readInputKeywords.c ----- */
 
-/* --- The keyword file read line by line
-	   with optionsSet, then optionsFinish (with its legacy checks,
-	   optionsCheckLegacy), optionsApply and what follows. The readers of the
+/* --- The keyword file read line by line into the table lk
+	   with legacySet, then legacyFinish (the setters, optionsDerive and
+	   the legacy checks, optionsCheckLegacy), optionsApply and what follows. The readers of the
 	   restart files of an earlier keyword run (legacyrestart.c) are
 	   installed for the state: rh_io_write calls them by hook -- ------- */
 
-rh_status readInputKeywords(RHState *rh)
+rh_status readInputKeywords(RHState *rh, LegacyKeywords *lk)
 {
 	const char routineName[] = "readInput";
 	rh_status  status;
@@ -96,7 +98,8 @@ rh_status readInputKeywords(RHState *rh)
 
 	rhLegacyInstallHooks(rh);
 	optionsInit(rh);
-	dataLegacyDefaults(rh); /* the paths of the tables the keyword file may leave out (Q-74) */
+	legacyKeywordsInit(lk);
+	legacyDataDefaults(rh, lk); /* the paths of the tables the keyword file may leave out (Q-74) */
 
 	/* --- Open the input data file --                    ------------- */
 
@@ -116,7 +119,7 @@ rh_status readInputKeywords(RHState *rh)
 						  "Missing input value for keyword %s", keyword);
 			break;
 		}
-		status = optionsSet(rh, keyword, value);
+		status = legacySet(rh, lk, keyword, value);
 		if (status != RH_OK) break;
 	}
 	fclose(fp_keyword);
@@ -128,14 +131,14 @@ rh_status readInputKeywords(RHState *rh)
 		   --show-config and the model readers all see it) -- --------- */
 
 	if ((rh->commandline.mode == RUN_MODE_RAY || rh->commandline.toState) &&
-		optionsFind(rh, "STARTING_J")->set)
-		RH_TRY(optionsSetSynthesised(rh, "STARTING_J", "OLD_J")); /* --to-state: the files of a restart are read (Q-107) */
+		legacyFind(lk, "STARTING_J")->set)
+		RH_TRY(legacySetSynthesised(rh, lk, "STARTING_J", "OLD_J")); /* --to-state: the files of a restart are read (Q-107) */
 
-	status = optionsFinish(rh);
+	status = legacyFinish(rh, lk);
 	if (status != RH_OK) return status;
 	RH_TRY(optionsApply(rh));
 
-	RH_TRY(finishInput(rh));
+	RH_TRY(finishInput(rh, lk));
 
 	return RH_OK;
 }

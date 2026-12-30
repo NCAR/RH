@@ -19,6 +19,8 @@
 
 src/api/atmos.c rh_atmos_create 71 54 pending # not yet split (Q-6 step 3)
 src/convert/convert.c convertSpecial 136 75 pending # not yet split (Q-6 step 3)
+src/convert/legacycheck.c optionsCheckLegacy 315 109 pending # not yet split (Q-6 step 3); moved from src/model/options.c (F-24 Q-163)
+src/convert/legacykeywords.c legacyKeywordsInit 190 1 data # the table of keywords (name, default, required, offset, setter), one entry per keyword; no logic; was optionsInit's (F-24 Q-163)
 src/geometry/cart2d/anglequad.c initRays_2D 167 34 pending # not yet split (Q-6 step 6)
 src/geometry/cart2d/bezier_2D.c Piece_Stokes_Bezier3_2D 160 33 kernel # 2-D cubic DELO-Bezier sweep for polarized light: one loop over the grid with the stencil, 4x4 matrices and upwind/downwind state shared across the body
 src/geometry/cart2d/bezier_2D.c Piecewise_Bezier3_2D 162 47 kernel # 2-D cubic short-characteristics Bezier sweep: one loop over the grid with the stencil and upwind/downwind state shared across the body
@@ -37,8 +39,6 @@ src/io/readtoml.c checkRest 231 119 pending # not yet split (Q-6 step 3)
 src/io/readtoml.c checkSolver 95 62 pending # not yet split (Q-6 step 3)
 src/io/readtoml.c readOutputRays 173 51 pending # not yet split (Q-6 step 3)
 src/io/showconfig.c describeSpecial 214 159 pending # not yet split (Q-6 step 3)
-src/model/options.c optionsCheckLegacy 318 111 pending # not yet split (Q-6 step 3)
-src/model/options.c optionsInit 193 2 data # the table of keywords (name, default, required, offset, setter), one entry per keyword; no logic
 src/model/sortlambda.c SortLambda 348 78 pending # not yet split (Q-6 step 5)
 src/nlte/checkpoint.c rhSolverRestore 141 56 pending # not yet split (Q-6 step 3)
 src/nlte/initial_xdr.c initSolutionMode 304 88 pending # not yet split (Q-6 step 5); 304, not today's 303: B-155 (#1179) adds a line

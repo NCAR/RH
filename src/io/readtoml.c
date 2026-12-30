@@ -23,9 +23,9 @@
 	   there derived. optionsFinish then makes what follows from the
 	   values (optionsDerive). For a valid document it neither warns nor
 	   fails (it knows the front end, rh->options->toml): anything it
-	   said would be a bug of this file. The legacy checks run on
-	   request (RH_CHECK_TOML_LEGACY=1) and must find nothing; F-24
-	   moves them into rh-convert.
+	   said would be a bug of this file. The legacy checks of a keyword
+	   file are rh-convert's (F-24, Q-163); tests/unit/test_roundtrip.c
+	   checks that the two front ends make the same options.
 
 	   Interim rules, until the later steps of the library track
 	   land (docs/CONFIG.md, the notes of Q-73 to Q-79):
@@ -2192,8 +2192,7 @@ static rh_status readDocument(RHState *rh, const char *file, toml_result_t res)
 	}
 
 	/* --- The values into the options; what follows from them
-		   (optionsDerive), and the legacy checks on request, which must
-		   find nothing (optionsFinish) -- ------------------------------ */
+		   (optionsDerive, in optionsFinish) -- ------------------------- */
 
 	if ((status = apply(&D)) != RH_OK) goto done;
 	status = optionsFinish(rh);

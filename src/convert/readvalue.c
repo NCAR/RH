@@ -31,15 +31,17 @@
 
 	   Keywords with KEYWORD_REQUIRED required always have to be set;
 	   a fatal error will occur otherwise. In case of a KEYWORD_DEFAULT
-	   the default (set in the table of optionsInit, src/model/options.c)
-	   is used when the keyword has not been set. A warning that the
+	   the default (set in the table of legacyKeywordsInit,
+	   legacykeywords.c) is used when the keyword has not been set. A warning that the
 	   default has been overridden is issued when the keyword is set. In
 	   the case of KEYWORD_OPTIONAL no such warning is issued.
 
 	   The setValue pointers should point to functions that translate
 	   the string input value to the proper type and store the latter
-	   in the variable pointed to by pointer (optionsFinish gives it the
-	   target of the keyword, keywordTarget in options.h).
+	   in the variable pointed to by pointer (legacyFinish gives it the
+	   target of the keyword, keywordTarget in legacykeywords.h). The
+	   setters are rh-convert's (F-24, Q-163): rh reads TOML, whose
+	   reader writes the fields itself.
 	   --                                              -------------- */
 
 #include <ctype.h>
@@ -52,6 +54,7 @@
 #include "error.h"
 #include "inputs.h"
 #include "state.h"
+#include "legacykeywords.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -163,16 +166,6 @@ rh_status setAngleSet(RHState *rh, char *value, void *pointer)
 	memcpy(pointer, &angleSet, sizeof(AngleSet));
 	return RH_OK;
 }
-/* ------- begin -------------------------- initAngleSet.c ---------- */
-
-void initAngleSet(AngleSet *angleSet)
-{
-	angleSet->set          = NO_SET;
-	angleSet->Ninclination = 0;
-	angleSet->Nazimuth     = 0;
-}
-/* ------- end ---------------------------- initAngleSet.c ---------- */
-
 /* ------- begin -------------------------- setStokesMode.c --------- */
 
 rh_status setStokesMode(RHState *rh, char *value, void *pointer)
@@ -423,23 +416,6 @@ rh_status setsolver(RHState *rh, char *value, void *pointer)
 	return RH_OK;
 }
 /* ------- end ---------------------------- setsolver.c ------------- */
-
-/* ------- begin -------------------------- solverName.c ------------ */
-
-const char *solverName(enum solver_type solver)
-{
-	switch (solver) {
-	case SOLVER_FIXED_POINT:
-		return "FIXED_POINT";
-	case SOLVER_ANDERSON:
-		return "ANDERSON";
-	case SOLVER_NEWTON_KRYLOV:
-		return "NEWTON_KRYLOV";
-	default:
-		return "NG";
-	}
-}
-/* ------- end ---------------------------- solverName.c ------------ */
 
 /* ------- begin -------------------------- setSolverVariables.c ---- */
 

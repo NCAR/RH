@@ -39,10 +39,15 @@
 #include "inputs.h"
 #include "options.h"
 #include "readkeywords.h"
+#include "legacykeywords.h"
 #include "error.h"
 #include "check.h"
 #include "state.h"
 #include "tomlkeys.h"
+
+/* --- The keyword table of the keyword reader (rh-convert's, F-24 Q-163) -- */
+
+static LegacyKeywords lk;
 
 /* --- A temporary file with the given text; its name in path -- ---- */
 
@@ -135,7 +140,7 @@ static void testSetters(void)
 	"KURUCZ_PF_DATA = pf\nVMICRO_CHAR = 2.0\nNRAYS = 3\n"
 
 /* --- The keyword file's lines (readInput) and the options object
-	   (optionsSet, optionsFinish, Q-71) -- -------------------------- */
+	   (legacySet, legacyFinish, Q-71) -- ---------------------------- */
 
 static void testReadValues(void)
 {
@@ -148,15 +153,16 @@ static void testReadValues(void)
 	if ((fp = tempFile(path, "NRAYS\n")) == NULL) return;
 	fclose(fp);
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
-	expectError(readInputKeywords(rh), RH_E_INPUT, "readValues", "readInput, a line without a value");
+	expectError(readInputKeywords(rh, &lk), RH_E_INPUT, "readValues", "readInput, a line without a value");
 	remove(path);
 
 	/* --- A required keyword not set --                -------------- */
 
 	optionsInit(rh);
-	CHECK_OK(optionsSet(rh, "SOLVER", "ANDERSON"));
-	expectError(optionsFinish(rh), RH_E_INPUT, "readValues",
-				"optionsFinish, a required keyword not set");
+	legacyKeywordsInit(&lk);
+	CHECK_OK(legacySet(rh, &lk, "SOLVER", "ANDERSON"));
+	expectError(legacyFinish(rh, &lk), RH_E_INPUT, "readValues",
+				"legacyFinish, a required keyword not set");
 
 	/* --- A value its setter rejects --                -------------- */
 
@@ -164,7 +170,7 @@ static void testReadValues(void)
 	if ((fp = tempFile(path, REQUIRED "SOLVER = FOO\n")) == NULL) return;
 	fclose(fp);
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
-	expectError(readInputKeywords(rh), RH_E_INPUT, "setsolver", "readInput, SOLVER = FOO");
+	expectError(readInputKeywords(rh, &lk), RH_E_INPUT, "setsolver", "readInput, SOLVER = FOO");
 	remove(path);
 
 	/* --- A LAMBDA_REF that is NaN passed the test for a value that is
@@ -175,7 +181,7 @@ static void testReadValues(void)
 	if ((fp = tempFile(path, REQUIRED "LAMBDA_REF = nan\n")) == NULL) return;
 	fclose(fp);
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
-	CHECK(readInputKeywords(rh) == RH_E_INPUT && rh->error.message != NULL && strstr(rh->error.message, "LAMBDA_REF") != NULL,
+	CHECK(readInputKeywords(rh, &lk) == RH_E_INPUT && rh->error.message != NULL && strstr(rh->error.message, "LAMBDA_REF") != NULL,
 		  "readInput, LAMBDA_REF = nan: status or message wrong (\"%s\")",
 		  rh->error.message ? rh->error.message : "");
 	expectError(RH_E_INPUT, RH_E_INPUT, "readInput", "readInput, LAMBDA_REF = nan");
@@ -187,24 +193,25 @@ static void testReadValues(void)
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n# SOLVER = FOO\n")) == NULL) return;
 	fclose(fp);
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
-	CHECK_OK(readInputKeywords(rh));
+	CHECK_OK(readInputKeywords(rh, &lk));
 	CHECK(rh->model->rays.Nrays == 3 && rh->options->input.solver == SOLVER_ANDERSON,
 		  "readInput: NRAYS = %d, SOLVER = %d", rh->model->rays.Nrays,
 		  (int) rh->options->input.solver);
 	remove(path);
 
-	/* --- optionsSet: an unknown keyword is a warning, a value that does
+	/* --- legacySet: an unknown keyword is a warning, a value that does
 		   not fit an error --                          -------------- */
 
 	{
 		char longValue[MAX_VALUE_LENGTH + 8];
 
 		optionsInit(rh);
-		CHECK_OK(optionsSet(rh, "NO_SUCH_KEYWORD", "1"));
+		legacyKeywordsInit(&lk);
+		CHECK_OK(legacySet(rh, &lk, "NO_SUCH_KEYWORD", "1"));
 		memset(longValue, 'x', sizeof(longValue) - 1);
 		longValue[sizeof(longValue) - 1] = '\0';
-		expectError(optionsSet(rh, "ATMOS_FILE", longValue), RH_E_INPUT, "optionsSet",
-					"optionsSet, a value too long");
+		expectError(legacySet(rh, &lk, "ATMOS_FILE", longValue), RH_E_INPUT, "optionsSet",
+					"legacySet, a value too long");
 	}
 }
 
@@ -215,19 +222,19 @@ static void testReadInput(void)
 
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s",
 			 "/nonexistent/keyword.input");
-	expectError(readInputKeywords(rh), RH_E_DATA, "readInput", "readInput, missing keyword file");
+	expectError(readInputKeywords(rh, &lk), RH_E_DATA, "readInput", "readInput, missing keyword file");
 
 	if ((fp = tempFile(path, REQUIRED "S_INTERPOLATION = S_PARABOLIC\n")) == NULL) return;
 	fclose(fp);
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
-	expectError(readInputKeywords(rh), RH_E_INPUT, "set_S_Interpolation",
+	expectError(readInputKeywords(rh, &lk), RH_E_INPUT, "set_S_Interpolation",
 				"readInput, S_INTERPOLATION = S_PARABOLIC");
 	remove(path);
 
 	if ((fp = tempFile(path2, REQUIRED "NG_ORDER = -1\n")) == NULL) return;
 	fclose(fp);
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path2);
-	CHECK(readInputKeywords(rh) == RH_E_INPUT && rh->error.message &&
+	CHECK(readInputKeywords(rh, &lk) == RH_E_INPUT && rh->error.message &&
 			  strstr(rh->error.message, "NG_ORDER") != NULL,
 		  "readInput, NG_ORDER = -1: %s", rh->error.message ? rh->error.message : "no error");
 	expectError(RH_E_INPUT, RH_E_INPUT, "readInput", "readInput, NG_ORDER = -1");
@@ -248,12 +255,12 @@ static void testLists(void)
 	if ((fp = tempFile(kw, text)) == NULL) return;
 	fclose(fp);
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", kw);
-	CHECK_OK(readInputKeywords(rh));
+	CHECK_OK(readInputKeywords(rh, &lk));
 	CHECK(rh->options->atoms.count == 1 && !strcmp(rh->options->atoms.entry[0].file, "H.atom") &&
 			  !rh->options->atoms.entry[0].active && rh->options->molecules.count == 0,
 		  "readInput: atoms.input not in the options (%d atoms)", rh->options->atoms.count);
 	rh->commandline.showkeywords = TRUE;
-	CHECK_OK(readInputKeywords(rh));
+	CHECK_OK(readInputKeywords(rh, &lk));
 	rh->commandline.showkeywords = FALSE;
 	CHECK(rh->options->atoms.count == 0 && rh->options->atoms.entry == NULL,
 		  "--show-keywords read the list files");
@@ -269,11 +276,7 @@ static void testLists(void)
 
 static const Keyword *findKeyword(const char *name)
 {
-	int n;
-
-	for (n = 0; n < rh->options->Nkeyword; n++)
-		if (!strcmp(rh->options->keyword[n].keyword, name)) return &rh->options->keyword[n];
-	return NULL;
+	return legacyFind(&lk, name);
 }
 
 /* --- optionsCopy (Q-85): a source that owns everything a copy must
@@ -370,7 +373,7 @@ static void testOptionsCopy(void)
 	Options *copy = (Options *) calloc(1, sizeof(Options));
 	int      n;
 
-	*src = *rh->options;                        /* the table and the finished options as readInput left them */
+	*src = *rh->options;                        /* the finished options as readInput left them */
 	memset(&src->atoms, 0, sizeof(src->atoms)); /* the lists are the source's own, not rh's */
 	memset(&src->molecules, 0, sizeof(src->molecules));
 	memset(&src->kurucz, 0, sizeof(src->kurucz));
@@ -400,7 +403,7 @@ static void testOptionsCopy(void)
 	/* --- The deep copy -- ------------------------------------------- */
 
 	CHECK_OK(optionsCopy(rh, copy, src));
-	CHECK(copy->finished && copy->Nkeyword == src->Nkeyword && copy->input.iterLimit == src->input.iterLimit &&
+	CHECK(copy->finished && copy->input.iterLimit == src->input.iterLimit &&
 			  copy->outputRays.entry[1].muz == src->outputRays.entry[1].muz,
 		  "optionsCopy: the values are not those of the source");
 	CHECK(sameSpecies(&copy->atoms, &src->atoms), "optionsCopy: the atoms are not a deep copy");
@@ -408,17 +411,15 @@ static void testOptionsCopy(void)
 	CHECK(sameKurucz(copy, src), "optionsCopy: the Kurucz list is not a deep copy");
 	CHECK(sameRays(copy, src), "optionsCopy: the rays are not a deep copy");
 
-	/* --- The table holds offsets: equal in the copy, and the target lies in each object -- */
+	/* --- The keyword table holds offsets: the target of each keyword lies in either object -- */
 
-	for (n = 0; n < copy->Nkeyword; n++) {
-		const char *tc = (const char *) keywordTarget(copy, &copy->keyword[n]);
-		const char *ts = (const char *) keywordTarget(src, &src->keyword[n]);
+	for (n = 0; n < lk.Nkeyword; n++) {
+		const char *tc = (const char *) keywordTarget(copy, &lk.keyword[n]);
+		const char *ts = (const char *) keywordTarget(src, &lk.keyword[n]);
 
-		CHECK(copy->keyword[n].offset == src->keyword[n].offset, "optionsCopy: the offset of %s differs",
-			  copy->keyword[n].keyword);
 		CHECK(tc >= (const char *) copy && tc < (const char *) (copy + 1) && ts >= (const char *) src &&
 				  ts < (const char *) (src + 1),
-			  "optionsCopy: the target of %s is not inside its object", copy->keyword[n].keyword);
+			  "optionsCopy: the target of %s is not inside its object", lk.keyword[n].keyword);
 	}
 
 	/* --- Patching the copy leaves the source alone -- --------------- */
@@ -461,6 +462,7 @@ static void testOptionsCopy(void)
 	rh->options->finished = TRUE;
 	CHECK_OK(optionsApplyState(rh));
 	expectError(optionsFinish(rh), RH_E_STATE, "readInput", "a second optionsFinish");
+	expectError(legacyFinish(rh, &lk), RH_E_STATE, "readInput", "a legacyFinish after optionsFinish");
 }
 
 static void testOptionsObject(void)
@@ -470,24 +472,25 @@ static void testOptionsObject(void)
 	FILE          *fp;
 
 	optionsInit(rh);
+	legacyKeywordsInit(&lk);
 	memset(value, 'x', MAX_VALUE_LENGTH);
 	value[MAX_VALUE_LENGTH - 1] = '\0';
-	CHECK_OK(optionsSet(rh, "ATMOS_FILE", value));
+	CHECK_OK(legacySet(rh, &lk, "ATMOS_FILE", value));
 	CHECK(strlen(findKeyword("ATMOS_FILE")->value) == MAX_VALUE_LENGTH - 1,
-		  "optionsSet: a value of %d characters is not stored whole", MAX_VALUE_LENGTH - 1);
+		  "legacySet: a value of %d characters is not stored whole", MAX_VALUE_LENGTH - 1);
 	value[MAX_VALUE_LENGTH - 1] = 'x';
 	value[MAX_VALUE_LENGTH]     = '\0';
-	expectError(optionsSet(rh, "ATMOS_FILE", value), RH_E_INPUT, "optionsSet",
-				"optionsSet, a value of 160 characters");
+	expectError(legacySet(rh, &lk, "ATMOS_FILE", value), RH_E_INPUT, "optionsSet",
+				"legacySet, a value of 160 characters");
 
-	/* --- A second optionsInit resets the flags and the values -- --- */
+	/* --- A second legacyKeywordsInit resets the flags and the values -- */
 
-	CHECK(findKeyword("ATMOS_FILE")->set, "ATMOS_FILE not set after optionsSet");
-	CHECK_OK(optionsSet(rh, "SOLVER", "NG"));
-	optionsInit(rh);
+	CHECK(findKeyword("ATMOS_FILE")->set, "ATMOS_FILE not set after legacySet");
+	CHECK_OK(legacySet(rh, &lk, "SOLVER", "NG"));
+	legacyKeywordsInit(&lk);
 	CHECK(!findKeyword("ATMOS_FILE")->set && findKeyword("ATMOS_FILE")->value[0] == '\0' &&
 			  !findKeyword("SOLVER")->set && !strcmp(findKeyword("SOLVER")->value, "ANDERSON"),
-		  "optionsInit does not reset the table");
+		  "legacyKeywordsInit does not reset the table");
 
 	/* --- Likewise readInput on the same rh: the keyword that the first
 		   file set is unset in the second --               ------- */
@@ -495,16 +498,16 @@ static void testOptionsObject(void)
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\nN_MAX_SCATTER = 7\n")) == NULL) return;
 	fclose(fp);
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
-	CHECK_OK(readInputKeywords(rh));
+	CHECK_OK(readInputKeywords(rh, &lk));
 	CHECK(findKeyword("N_MAX_SCATTER")->set, "N_MAX_SCATTER not set by the first file");
-	CHECK_OK(readInputKeywords(rh));
+	CHECK_OK(readInputKeywords(rh, &lk));
 	CHECK(findKeyword("N_MAX_SCATTER")->set, "N_MAX_SCATTER not set by the second read of the same file");
 	remove(path);
 	strcpy(path, "test_config_XXXXXX");
 	if ((fp = tempFile(path, REQUIRED "ITER_LIMIT = 1.0E-3\n")) == NULL) return;
 	fclose(fp);
 	snprintf(rh->commandline.inputFile, sizeof(rh->commandline.inputFile), "%s", path);
-	CHECK_OK(readInputKeywords(rh));
+	CHECK_OK(readInputKeywords(rh, &lk));
 	CHECK(!findKeyword("N_MAX_SCATTER")->set && !strcmp(findKeyword("N_MAX_SCATTER")->value, "5"),
 		  "readInput: N_MAX_SCATTER of the first file is left in the second");
 	remove(path);
@@ -553,9 +556,10 @@ static void testTypedDefaults(void)
 		return;
 	}
 	optionsInit(rh);
+	legacyKeywordsInit(&lk);
 	memcpy(init, rh->options, sizeof(Options));
-	for (n = 0; n < init->Nkeyword; n++) {
-		Keyword *kw = &init->keyword[n];
+	for (n = 0; n < lk.Nkeyword; n++) {
+		Keyword *kw = &lk.keyword[n];
 
 		if (kw->type == KEYWORD_REQUIRED) continue;
 		memcpy(set, init, sizeof(Options));
@@ -602,7 +606,7 @@ static void testShowKeywords(void)
 	dup2(fileno(capture), STDERR_FILENO);
 
 	rh->commandline.showkeywords = TRUE;
-	status                       = readInputKeywords(rh);
+	status                       = readInputKeywords(rh, &lk);
 	rh->commandline.showkeywords = FALSE;
 
 	fflush(stderr);
