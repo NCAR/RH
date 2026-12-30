@@ -15,7 +15,11 @@
 	   -- the diagonal operator Psi of the linear solvers is the exact
 		  derivative dI(k)/dS(k);
 	   -- Psi of the cubic Bezier solver never exceeds the weight of
-		  S(k) in I(k): I(k) - Psi(k) S(k) >= 0 (B-66).
+		  S(k) in I(k): I(k) - Psi(k) S(k) >= 0 (B-66);
+	   -- the same for the G2 step of formal_solution.source =
+		  "bezier2_path" (N-93), which reuses the Bezier sweep: exact
+		  for linear S at constant opacity (S linear in the path
+		  length), its order of convergence, Psi and its bound.
 	   --                                              -------------- */
 
 #include <math.h>
@@ -27,6 +31,7 @@
 #include "atmos.h"
 #include "geometry.h"
 #include "spectrum.h"
+#include "inputs.h"
 #include "bezier.h"
 #include "check.h"
 #include "slab_exact.h"
@@ -41,6 +46,19 @@ void      Piecewise_Bezier3_1D(RHState *rh, int nspect, int mu, bool_t to_obs, d
 							   double *S, double *I, double *Psi);
 rh_status Feautrier(RHState *rh, int nspect, int mu, double *chi, double *S,
 					enum FeautrierOrder F_order, double *P, double *Psi, double *Iplus);
+
+/* --- G2 (N-93): the Bezier sweep with S_interpolation =
+	   S_BEZIER2_PATH -- --                            -------------- */
+
+static void Piecewise_G2_1D(RHState *rh_, int nspect, int mu, bool_t to_obs, double *chi,
+							double *S, double *I, double *Psi)
+{
+	enum S_interpol save = rh_->options->input.S_interpolation;
+
+	rh_->options->input.S_interpolation = S_BEZIER2_PATH;
+	Piecewise_Bezier3_1D(rh_, nspect, mu, to_obs, chi, S, I, Psi);
+	rh_->options->input.S_interpolation = save;
+}
 
 #define NMU 3
 static double mus[NMU] = {0.1, 0.5, 1.0};
@@ -191,6 +209,12 @@ typedef struct {
 				  the ends, carried along the ray);
 				  error 9.3e-7/3.4e-7 emergent, 3.6e-5/1.4e-4 interior,
 				  1.5e-3/1.5e-3 ends
+	   G2         order 2.82/2.80 emergent, 2.63/2.82 interior (S
+				  quadratic in the path length; with the exponential
+				  opacity its log-linear chi is exact, but S is not a
+				  polynomial in s); error 2.5e-5/1.7e-4 emergent,
+				  1.2e-4/5.8e-4 interior, 1.5e-3/1.5e-3 ends; linear
+				  S at constant opacity 3.5e-14
 	   FEAUTRIER  order 2.00/1.99; error 4.4e-4/3.9e-4 everywhere
 	   HERMITE    order 3.97/1.98 emergent, 4.00/1.98 interior (with
 				  varying opacity the trapezoidal optical depth limits it
@@ -203,6 +227,8 @@ static const Method methods[] = {
 	 {1.7, 1.7}, {1.6, 1.6}, {2e-3, 3e-4}, {7e-3, 7e-3}, {5e-3, 5e-3}},
 	{"BEZIER3", Piecewise_Bezier3_1D, STANDARD, TRUE,
 	 {3.7, 3.7}, {1.8, 1.5}, {2e-6, 7e-7}, {8e-5, 3e-4}, {3e-3, 3e-3}},
+	{"G2", Piecewise_G2_1D, STANDARD, TRUE,
+	 {2.5, 2.5}, {2.3, 2.5}, {5e-5, 3.5e-4}, {2.4e-4, 1.2e-3}, {3e-3, 3e-3}},
 	{"FEAUTRIER", NULL, STANDARD, FALSE,
 	 {1.7, 1.7}, {1.7, 1.7}, {9e-4, 8e-4}, {9e-4, 8e-4}, {9e-4, 8e-4}},
 	{"FEAUTRIER_HERMITE", NULL, FEAUTRIER_HERMITE, FALSE,
@@ -320,7 +346,7 @@ static double psi_error(const Method *m, Slab *slab, int mu, bool_t to_obs)
 	for (int k = 0; k < slab->Ndep; k++) {
 		double dIdS;
 
-		if (m->solver == Piecewise_Bezier3_1D) {
+		if (m->solver == Piecewise_Bezier3_1D || m->solver == Piecewise_G2_1D) {
 			double dS = 1.0e-6 * slab->S[k], I0;
 
 			m->solver(rh, 0, mu, to_obs, slab->chi, slab->S, slab->I, NULL);
@@ -385,15 +411,14 @@ static void check_psi(const Method *m, double bound, bool_t verbose)
 	   with zero incident radiation; returns the largest
 	   (Psi S - I) / I --                              -------------- */
 
-static double psi_excess(Slab *slab)
+static double psi_excess(Slab *slab, ShortChar solver)
 {
 	double worst = -1.0;
 
 	rh->solver->geometry->grid->vboundary[BOTTOM] = ZERO;
 	for (int mu = 0; mu < NMU; mu++) {
 		for (int to_obs = 0; to_obs <= 1; to_obs++) {
-			Piecewise_Bezier3_1D(rh, 0, mu, to_obs, slab->chi, slab->S, slab->I,
-								 slab->Psi);
+			solver(rh, 0, mu, to_obs, slab->chi, slab->S, slab->I, slab->Psi);
 			for (int k = 0; k < slab->Ndep; k++) {
 				if (slab->I[k] <= 0.0) continue;
 				worst = MAX(worst, (slab->Psi[k] * slab->S[k] - slab->I[k]) /
@@ -405,7 +430,7 @@ static double psi_excess(Slab *slab)
 	return worst;
 }
 
-static void check_psi_bound(bool_t verbose)
+static void check_psi_bound(const char *name, ShortChar solver, bool_t verbose)
 {
 	const int Ndep = 61;
 	Slab      slab;
@@ -439,15 +464,15 @@ static void check_psi_bound(bool_t verbose)
 			double scale = (profile == 2) ? 1.0e6 : 1.0;
 
 			for (int k = 0; k < Ndep; k++) slab.chi[k] *= scale;
-			double excess = psi_excess(&slab);
+			double excess = psi_excess(&slab, solver);
 			for (int k = 0; k < Ndep; k++) slab.chi[k] /= scale;
 
 			if (verbose)
-				printf("BEZIER3 Psi S - I (exp_chi %d, profile %d): max %.2e of I\n",
-					   exp_chi, profile, excess);
+				printf("%s Psi S - I (exp_chi %d, profile %d): max %.2e of I\n",
+					   name, exp_chi, profile, excess);
 			CHECK(excess <= 1.0e-12,
-				  "BEZIER3: Psi S exceeds I by %.3g of I (exp_chi %d, profile %d)",
-				  excess, exp_chi, profile);
+				  "%s: Psi S exceeds I by %.3g of I (exp_chi %d, profile %d)",
+				  name, excess, exp_chi, profile);
 		}
 		slab_free(&slab);
 	}
@@ -501,8 +526,10 @@ int main(int argc, char *argv[])
 	}
 	check_psi(&methods[0], 1.0e-14, verbose); /* measured 2e-16 */
 	check_psi(&methods[1], 0.6, verbose);     /* 0.28: approximate */
-	check_psi(&methods[2], 1.0e-13, verbose); /* 1.9e-15 */
-	check_psi_bound(verbose);
+	check_psi(&methods[2], 0.6, verbose);     /* 0.40: approximate */
+	check_psi(&methods[3], 1.0e-13, verbose); /* 1.9e-15 */
+	check_psi_bound("BEZIER3", Piecewise_Bezier3_1D, verbose);
+	check_psi_bound("G2", Piecewise_G2_1D, verbose);
 
 	return check_summary("test_formal_1d");
 }

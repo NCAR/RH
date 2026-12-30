@@ -47,7 +47,8 @@ static rh_status Piecewise_1D(RHState *rh, int nspect, int mu, bool_t to_obs, do
 
 	if (lin || rh->options->input.S_interpolation == S_LINEAR) {
 		Piecewise_Linear_1D_tri(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri);
-	} else if (rh->options->input.S_interpolation == S_BEZIER3) {
+	} else if (rh->options->input.S_interpolation == S_BEZIER3 ||
+			   rh->options->input.S_interpolation == S_BEZIER2_PATH) { /* G2 in the Bezier sweep, N-93 */
 		Piecewise_Bezier3_1D_tri(rh, nspect, mu, to_obs, chi, S, I, Psi, Tri);
 	} else {
 		RH_ASSERT(rh, FALSE, routineName, "Unknown radiation solver: %d",
@@ -62,10 +63,16 @@ static rh_status Piecewise_1D(RHState *rh, int nspect, int mu, bool_t to_obs, do
 static const char *bgSupported(RHState *rh)
 {
 	/* --- The background scattering iteration (N-51) needs a positive
-		   operator: the cubic Bezier solver's is not (N-52), so with
-		   S_BEZIER3 the iterated wavelengths are solved with the linear
-		   solver, unless BACKGROUND_LINEAR_ALBEDO >= 1 turns that off - */
+		   operator: the cubic Bezier solver's is not (N-52), nor is that
+		   of G2 ("bezier2_path", N-93: its control point has the same
+		   Steffen derivative), so with either the iterated wavelengths
+		   are solved with the linear solver, unless
+		   BACKGROUND_LINEAR_ALBEDO >= 1 turns that off -- ------------ */
 
+	if (rh->options->input.S_interpolation == S_BEZIER2_PATH && rh->options->input.bg_linearAlbedo >= 1.0)
+		return "with formal_solution.source = \"bezier2_path\" it needs"
+			   " background.scattering.linear_albedo < 1 (the operator of the G2 step is"
+			   " not positive, N-93)";
 	if (rh->options->input.S_interpolation != S_LINEAR && rh->options->input.bg_linearAlbedo >= 1.0)
 		return "with S_INTERPOLATION = S_BEZIER3 it needs"
 			   " BACKGROUND_LINEAR_ALBEDO < 1 (the operator of S_BEZIER3 is"

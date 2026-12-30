@@ -23,8 +23,9 @@
 #define MAX_VALUE_LENGTH 160
 
 /* --- S_BEZIER2_PATH: the G2 step of the 2-D and 3-D short
-	   characteristics (N-92, bezier_g2.c), formal_solution.source =
-	   "bezier2_path"; not a value of S_interpolation_longchar -- -- */
+	   characteristics (N-92, bezier_g2.c) and of the 1-D solver
+	   (N-93), formal_solution.source = "bezier2_path"; not a value
+	   of S_interpolation_longchar -- --              -------------- */
 
 enum S_interpol { S_LINEAR,
 				  S_BEZIER3,

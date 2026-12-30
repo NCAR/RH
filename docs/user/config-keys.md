@@ -252,7 +252,7 @@ Path of the Barklem table for van der Waals broadening of d-f transitions. Other
 
 ## formal_solution.source
 
-How the source function is interpolated along a ray between depth points in the intensity (unpolarized) formal solution. `"linear"` is piecewise linear; `"bezier3"` uses cubic Bezier segments. The default is the better choice for normal use; `"linear"` is mainly useful for comparison. `"bezier2_path"` (two and three dimensions only; an error in one-dimensional runs) uses quadratic Bezier segments in the path length with the opacity exponential along the step. The removed value `S_PARABOLIC` of the legacy keyword is an error.
+How the source function is interpolated along a ray between depth points in the intensity (unpolarized) formal solution. `"linear"` is piecewise linear; `"bezier3"` uses cubic Bezier segments. The default is the better choice for normal use; `"linear"` is mainly useful for comparison. `"bezier2_path"` uses quadratic Bezier segments in the path length with the opacity exponential along the step. The removed value `S_PARABOLIC` of the legacy keyword is an error.
 
 ## formal_solution.source_stokes
 

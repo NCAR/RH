@@ -26,6 +26,7 @@
 #include "atmos.h"
 #include "geometry.h"
 #include "spectrum.h"
+#include "inputs.h"
 #include "bezier.h"
 #include "state.h"
 
@@ -295,6 +296,17 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 
 	double cSc[3] = {0.0, 0.0, 0.0}, cSup[3], T0 = 0.0, Tp = 0.0;
 
+	/* --- g2 (N-93): formal_solution.source = "bezier2_path", the G2
+		   step of bezier_g2.c at every point but the last of the ray
+		   (path length dz / mu); a point where it cannot be taken (a
+		   chi not positive) takes the Bezier step below. Not with an
+		   operator row (Tri): the driver asks for none with this value
+		   (the iterated background scattering is solved with the
+		   linear solver, N-52), and with one the sweep stays the
+		   Bezier one, whose row it computes -- --       -------------- */
+
+	const bool_t g2 = (rh->options->input.S_interpolation == S_BEZIER2_PATH && Tri == NULL);
+
 	zmu = 1.0 / rh->model->rays.muz[mu];
 
 	/* --- Distinguish between rays going from BOTTOM to TOP
@@ -419,6 +431,22 @@ void Piecewise_Bezier3_1D_tri(RHState *rh, int nspect, int mu, bool_t to_obs,
 			cSc[0] = -1.0 / dtau_uw;
 			cSc[1] = 1.0 / dtau_uw;
 			cSc[2] = 0.0;
+		}
+
+		/* --- The G2 step (N-93), where it can be taken; the shift
+			   below still carries dS_c and dtau_dw for a Bezier step
+			   at the next point -- --                     -------------- */
+
+		if (g2 && k != k_end &&
+			bezier3_g2_step(dsup, dsdn, chi[k - dk], chi[k], S[k - dk], S[k], S[k + dk], I_upw, &I[k],
+							(Psi) ? &Psi[k] : NULL)) {
+			I_upw   = I[k];
+			dsup    = dsdn;
+			dchi_up = dchi_c;
+			dchi_c  = dchi_dn;
+			dtau_uw = dtau_dw;
+			dS_up   = dS_c;
+			continue;
 		}
 
 		/* --- Compute interpolation parameters --         -------------- */
