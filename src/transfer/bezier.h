@@ -50,6 +50,15 @@ void   Svec(int k, double **S, double *Sf);
 void   Bezier3_coeffs(double dt, double *alpha, double *beta,
 					  double *gamma, double *theta, double *eps);
 double Bezier3_psi(double beta, double theta, double S_loc, double C_loc);
+
+/* --- The G2 step (N-91, bezier_g2.c): S a quadratic Bezier curve in the
+	   path length, chi log-linear in it. The moments M[3] of the step for
+	   the optical depth h >= 0 and L = ln(chi_0 / chi_uw), |L| <= 700;
+	   bezier3_g2_step returns 0 (nothing done) when it cannot be taken --- */
+
+void   bezier3_g2_moments(double h, double L, double M[3]);
+int    bezier3_g2_step(double ds_uw, double ds_dw, double chi_uw, double chi_0, double S_uw,
+					   double S_0, double S_dw, double I_uw, double *I_0, double *Psi);
 double Stokes_psi(double psi, double I_loc, double S_loc);
 
 void solveLinearFast(double A[4][4], double B[4]);

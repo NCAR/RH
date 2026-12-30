@@ -17,6 +17,7 @@
 #   RH_WERROR=ON        treat warnings as errors (CI uses this with
 #                       RH_WARNINGS=ON)
 #   RH_BUILD_TOOLS=OFF  skip the atomic-data tools in tools/
+#   RH_BUILD_G2GEN=ON   build the generator of the G2 moment tables (tools/g2tables)
 
 cmake_minimum_required(VERSION 3.20)
 # The static libraries of the file side and the geometries depend on each
@@ -59,6 +60,7 @@ option(RH_NATIVE "Tune for the build machine's CPU" OFF)
 option(RH_WARNINGS "Compile with -Wall -Wextra" OFF)
 option(RH_WERROR "Treat compiler warnings as errors" OFF)
 option(RH_BUILD_TOOLS "Build the atomic-data tools in tools/" ON)
+option(RH_BUILD_G2GEN "Build the generator of the G2 moment tables (tools/g2tables; the tables are checked in, src/transfer/bezier_g2_tables.c)" OFF)
 option(RH_ALLOC_FAULTS "Fault injection in the allocation helpers (RH_ALLOC_FAIL_AT, RH_ALLOC_COUNT; tests only; off by default, the tests that need it are registered only with it, CI and rh-verify turn it on)" OFF)
 set(RH_SANITIZE "" CACHE STRING
     "Comma-separated sanitizers, e.g. address or address,undefined")
@@ -217,7 +219,7 @@ set(rh_physics background barklem broad chemequil cocollisions collision
   fixedrate giigen hydrogen jgas kurucz ltepops metal molzeeman nemetals ohchbf
   planck prdfold prdh prdrho profile rayleigh scatter solvene thomson
   vacuumtoair voigt zeeman)
-set(rh_transfer bezier_aux bgscatter formal negtau opacity stokesgrid stokesopac)
+set(rh_transfer bezier_aux bezier_g2 bezier_g2_tables bgscatter formal negtau opacity stokesgrid stokesopac)
 set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate prdstage redistribute
   solver statequil)
 set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options raystaterestart readonlysum rhstate setatmos sortlambda tables modelfiles)
@@ -628,6 +630,9 @@ rh_program(rh_raystatetest raystatetest CLI NOINSTALL GEOMETRY MAIN ${RH_SRC}/pr
 add_subdirectory(src/geometry/plane1d rhf1d)
 if(RH_BUILD_TOOLS)
   add_subdirectory(tools)
+endif()
+if(RH_BUILD_G2GEN)
+  add_subdirectory(tools/g2tables)
 endif()
 
 # --- Smoke tests -----------------------------------------------------------
