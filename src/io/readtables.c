@@ -624,7 +624,7 @@ rh_status rhReadTables(RHState *rh)
 	/* --- Which paths a TOML run made from data.dir, for the message of
 		   a table that is not there -- ---------------------------- */
 
-	if (rh->options->toml) {
+	{
 		const enum KeyState *set = rh->options->keySet;
 
 		t->pf.file.derived         = (set[KEY_DATA_KURUCZ_PF] == KEY_DERIVED);

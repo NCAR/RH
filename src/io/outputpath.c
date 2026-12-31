@@ -70,7 +70,8 @@ rh_status rhJ20Path(RHState *rh, const char *who, const char *jpath, char *path,
 	const char *slash;
 	int         n;
 
-	if (!rh->options->toml || (slash = strrchr(jpath, '/')) == NULL)
+	(void) rh;
+	if ((slash = strrchr(jpath, '/')) == NULL)
 		n = snprintf(path, size, "%s", J20_DOT_OUT);
 	else
 		n = snprintf(path, size, "%.*s%s", (int) (slash - jpath + 1), jpath, J20_DOT_OUT);

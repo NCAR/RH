@@ -147,10 +147,9 @@ rh_status setAngleSet(RHState *rh, char *value, void *pointer)
 		angleSet.Ninclination = Ninclination;
 		angleSet.Nazimuth     = Nazimuth;
 
-		if (!rh->options->toml)
-			Message(rh, "\n  Found Gauss-Legendre angleset with "
-						"Ninclination = %d and Nazimuth = %d",
-					Ninclination, Nazimuth);
+		Message(rh, "\n  Found Gauss-Legendre angleset with "
+					"Ninclination = %d and Nazimuth = %d",
+				Ninclination, Nazimuth);
 
 		if (Ninclination <= 0 || Ninclination > NMAXINCLINATION) {
 			return Fail(rh, RH_E_INPUT, "setAngleSet", "\n  Invalid value for Ninclination in angleset: %d",

@@ -42,8 +42,7 @@ typedef struct {
 	long         *size;                /* [Nsub * Nspace] number of weights in each location's block */
 	off_t        *kstart;              /* [Nsub * Nspace] byte offset of each location's block        */
 	off_t         end;                 /* the end of the last subordinate line set */
-	off_t         base;                /* where the blocks start: 0, or the size of the header of a TOML run's file (Q-98) */
-	bool_t        headed;
+	off_t         base;                /* where the blocks start: the size of the header of the file (Q-98) */
 	ScratchHeader hdr;
 } FileBlocks;
 
@@ -98,7 +97,6 @@ static void fileRelease(RHBlockStore *st)
 	f->kstart = NULL;
 	f->end    = 0;
 	f->base   = 0;
-	f->headed = FALSE;
 	scratchHeaderFree(&f->hdr);
 }
 
@@ -111,17 +109,14 @@ static rh_status fileBegin(RHState *rh, RHBlockStore *st, const char *who, const
 	(void) label;
 	fileRelease(st);
 
-	/* --- A TOML run: in storage.dir, with a header (Q-98) -- ------- */
+	/* --- In storage.dir, with a header (Q-98) -- ------------------ */
 
-	f->headed = rh->options->toml;
-	if (f->headed) {
-		RH_TRY(rhStoragePath(rh, who, file, full, sizeof full));
-		file = full;
-	}
+	RH_TRY(rhStoragePath(rh, who, file, full, sizeof full));
+	file = full;
 	snprintf(f->name, sizeof(f->name), "%s", file);
 	if ((f->fd = open(file, O_RDWR | O_CREAT | O_TRUNC, 0666)) < 0)
 		return Fail(rh, RH_E_DATA, who, "Unable to open temporary file %s", file);
-	if (f->headed) {
+	{
 		rh_status status;
 
 		scratchHeaderInit(&f->hdr, SCRATCH_PRD_WEIGHTS, sizeof(prdw_t), 0);
@@ -261,11 +256,11 @@ static void fileFinish(RHState *rh, RHBlockStore *st)
 
 	(void) rh;
 
-	/* --- A headed file gets the number of its weights: the file is
+	/* --- The file gets the number of its weights: the file is
 		   finished (a failure to write it is not a failure of the run:
 		   the file is not read again) -- ------------------------- */
 
-	if (f->headed && f->fd >= 0 && f->end > f->base) { /* no sizes set: no weights, no count */
+	if (f->fd >= 0 && f->end > f->base) { /* no sizes set: no weights, no count */
 		f->hdr.reccount = (uint64_t) ((f->end - f->base) / (off_t) sizeof(prdw_t));
 		(void) scratchHeaderSetCount(f->fd, f->hdr.reccount);
 	}

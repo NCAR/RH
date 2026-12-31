@@ -31,6 +31,33 @@
 	   table for --show-keywords, the configuration (--show-config), or the
 	   TOML document of a keyword file (--convert, Q-72 c) -- ----------- */
 
+static rh_status printConverted(RHState *rh, const LegacyKeywords *lk)
+{
+	/* --- The TOML document of the keyword file, to stdout. The same text is kept in the options
+		   (Options.convertedConfig, Q-169): a converted run records it as the /provenance/config_toml of
+		   the files it writes -- ------------------------------------------------------------------- */
+
+	char     *text = NULL;
+	size_t    size = 0;
+	FILE     *fp   = open_memstream(&text, &size);
+	rh_status status;
+
+	if (fp == NULL) return convertConfig(rh, lk, stdout);
+	status = convertConfig(rh, lk, fp);
+	fclose(fp);
+	if (status == RH_OK && text != NULL) {
+		/* --- A full disk or an exceeded quota must not leave a truncated document and status 0 -- */
+
+		if (fwrite(text, 1, size, stdout) != size || fflush(stdout) != 0 || ferror(stdout))
+			status = Fail(rh, RH_E_DATA, "convertConfig", "Cannot write the converted configuration to standard output (disk full?)");
+		free(rh->options->convertedConfig);
+		rh->options->convertedConfig = text;
+		return status;
+	}
+	free(text);
+	return status;
+}
+
 static rh_status finishInput(RHState *rh, const LegacyKeywords *lk)
 {
 	/* --- --show-keywords never needed the list files -- ------------- */
@@ -48,7 +75,7 @@ static rh_status finishInput(RHState *rh, const LegacyKeywords *lk)
 	if (rh->commandline.mode == RUN_MODE_RAY) RH_TRY(readRayInput(rh));
 	if (rh->commandline.showconfig) return printConfig(rh, stdout);
 	if (rh->commandline.convert) {
-		RH_TRY(convertConfig(rh, lk, stdout));
+		RH_TRY(printConverted(rh, lk));
 		if (!rh->commandline.toState) return RH_OK;
 		fflush(stdout); /* --to-state goes on to read the files: the document is out first */
 	}

@@ -1379,36 +1379,19 @@ static rh_status readNonIceFile(RHState *rh, NonIceFile *nf)
 		   loaded, is recorded as absent -- ------------------------- */
 
 	const char *path = rh->options->input.nonIceFile;
-	RHBuf       buf;
-	int         openErr;
 
 	setFile(&nf->file, path);
 	if (path[0] == '\0') return RH_OK;
-	if (rh->options->toml) {
-		/* --- The state.h5 of an earlier run: its /molecules, made into the bytes of molecules.out (Q-100).
-			   The hook opens the file itself (HDF5, not the loader: the program that reads a state file has
-			   files) and records a file that is not there as absent, as the others -- ----------------- */
+	if (rh->readHooks.legacyNonIce != NULL) return rh->readHooks.legacyNonIce(rh, nf); /* rh-convert: molecules.out */
 
-		if (rh->readHooks.readNonIceState == NULL)
-			return Fail(rh, RH_E_INPUT, "rhReadNonIceState", "The state file of an earlier run is not read by this program");
-		RH_TRY(rh->readHooks.readNonIceState(rh, nf));
-		nf->file.present = (nf->file.err == 0);
-		return RH_OK;
-	}
-	if ((openErr = bufOpen(&rh->loader, path, &buf)) != 0) {
-		nf->file.err = openErr;
-		return RH_OK;
-	}
-	rh_status status = RH_MALLOC(rh, nf->bytes, buf.size > 0 ? buf.size : 1);
+	/* --- The state.h5 of an earlier run: its /molecules, made into the bytes of molecules.out (Q-100).
+		   The hook opens the file itself (HDF5, not the loader: the program that reads a state file has
+		   files) and records a file that is not there as absent, as the others -- ----------------- */
 
-	if (status != RH_OK) {
-		bufClose(&buf);
-		return status;
-	}
-	if (buf.size > 0) memcpy(nf->bytes, buf.data, buf.size);
-	nf->size = buf.size;
-	bufClose(&buf);
-	nf->file.present = TRUE;
+	if (rh->readHooks.readNonIceState == NULL)
+		return Fail(rh, RH_E_INPUT, "rhReadNonIceState", "The state file of an earlier run is not read by this program");
+	RH_TRY(rh->readHooks.readNonIceState(rh, nf));
+	nf->file.present = (nf->file.err == 0);
 	return RH_OK;
 }
 

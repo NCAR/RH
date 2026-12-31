@@ -67,6 +67,7 @@
 #include "state.h"
 #include "options.h"
 #include "check.h"
+#include "legacyrestart.h"
 
 #define MISSING "no_such_directory/no_such.file"
 
@@ -806,6 +807,7 @@ static void testNonIce(void)
 	writeFile(file, "");
 	CHECK_OK(writeMolecules(rh, file));
 
+	rhLegacyInstallHooks(rh); /* rh-convert's reader of molecules.out (legacyNonIce) */
 	rh->options->input.NonICE = TRUE;
 	snprintf(rh->options->input.nonIceFile, sizeof(rh->options->input.nonIceFile), "%s", file);
 	CHECK_OK(rhReadSpecies(rh));

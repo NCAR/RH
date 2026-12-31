@@ -41,6 +41,7 @@
 #include "error.h"
 #include "check.h"
 #include "state.h"
+#include "scratchfile.h"
 
 #define NSPACE  37
 #define NSUB    2
@@ -122,6 +123,24 @@ static void setSizes(RHBlockStore *st)
 	}
 }
 
+/* where the blocks of a file start: after its header (Q-98); 0 if it cannot be read */
+
+static off_t headerSize(const char *file)
+{
+	ScratchHeader h;
+	int           fd   = open(file, O_RDONLY);
+	off_t         size = 0;
+
+	if (fd < 0) return 0;
+	if (scratchHeaderRead(rh, "test", fd, file, &h) == RH_OK) {
+		size = (off_t) h.headersize;
+		scratchHeaderFree(&h);
+	}
+	ClearError(rh);
+	close(fd);
+	return size;
+}
+
 static void exercise(RHBlockStore *st, const char *file, bool_t isFile)
 {
 	const char *name = st->ops->name;
@@ -144,9 +163,10 @@ static void exercise(RHBlockStore *st, const char *file, bool_t isFile)
 	if (isFile) {
 		/* --- The layout of the file: line after line, location after location -- */
 
+		off_t  base   = headerSize(file);
 		int    fd     = open(file, O_RDONLY);
-		off_t  offset = 0;
-		bool_t ok     = fd >= 0;
+		off_t  offset = base;
+		bool_t ok     = fd >= 0 && base > 0;
 
 		for (int sub = 0; sub < NSUB && ok; sub++)
 			for (int k = 0; k < NSPACE && ok; k++) {
@@ -169,7 +189,7 @@ static void exercise(RHBlockStore *st, const char *file, bool_t isFile)
 
 		/* --- A file cut short: the read fails with the old text -- -- */
 
-		CHECK(truncate(file, offset / 2) == 0, "%s: truncate", name);
+		CHECK(truncate(file, base + (offset - base) / 2) == 0, "%s: truncate", name);
 		CHECK(!runRanges(st, 1, FALSE), "%s: a read of a cut file succeeded", name);
 		CHECK(Failed(rh) && rh->error.code == RH_E_DATA &&
 				  strstr(rh->error.message, "Unable to read the redistribution weights") != NULL,
@@ -187,7 +207,7 @@ static void exercise(RHBlockStore *st, const char *file, bool_t isFile)
 	if (isFile) {
 		struct stat sb;
 
-		CHECK(stat(file, &sb) == 0 && sb.st_size == 0, "%s: file not truncated by begin", name);
+		CHECK(stat(file, &sb) == 0 && sb.st_size == headerSize(file), "%s: file not truncated by begin (the header only)", name);
 	} else {
 		CHECK(!runRanges(st, 0, FALSE), "%s: a block that was never written was read", name);
 		CHECK(Failed(rh) && rh->error.code == RH_E_DATA, "%s: no error for a block never written", name);

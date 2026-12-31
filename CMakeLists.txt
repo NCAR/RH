@@ -272,8 +272,7 @@ endif()
 # writers of the output files of a keyword run moved here in Q-78 a and to rh_convert
 # in Q-123: rh writes no XDR file.)
 set(rh_io_read_srcs readinput readtoml showconfig optionsdump listkeys tomlkeys tomlwrite
-  readray readtables readmodelfiles datapaths readspecies atmosio readlines
-  legacynames)
+  readray readtables readmodelfiles datapaths readspecies atmosio readlines)
 set(rh_io_write_srcs filestore scratchfile filehash xdrutil prdfilestore imufilestore jgasfile
   popsrestart restartfiles brs_xdr outputpath opacitystream writestats
   writeanalysis h5out h5provenance h5result h5snapshot h5state h5diag h5rays h5in
@@ -464,7 +463,7 @@ target_link_libraries(rh_io_read PRIVATE tomlc17)
 # of the programs). filehash (the hash of a file, for the scratch files) and xdrutil (the XDR
 # writers' string) are in rh_io_write (Q-148).
 set(librh_io_read_srcs readtoml showconfig listkeys tomlkeys tomlwrite readray readtables
-  readmodelfiles datapaths readspecies legacynames)
+  readmodelfiles datapaths readspecies)
 set(librh_sources ${rh_sources})
 foreach(name ${librh_io_read_srcs})
   list(APPEND librh_sources ${RH_SRC}/io/${name}.c)

@@ -12,10 +12,9 @@
 
 	   RH_RAYSTATE_DIRS    1-D: muz,muz,... ; 2-D: mux:muz,... ; 3-D:
 						   mux:muy,... (the other cosine follows)
-	   RH_RAYSTATE_OUTDIR  the directory the spectra are written to: spectrum_<mu> for a keyword run, rays_<n>.h5
-						   (n: the index of the direction) for a TOML run (the
-						   output directory of the ray states; the working
-						   directory if not set)
+	   RH_RAYSTATE_OUTDIR  the directory the rays are written to: rays_<n>.h5 (n: the index of
+						   the direction; the output directory of the ray states;
+						   the working directory if not set)
 	   RH_RAYSTATE_ORDER   seq (default): each state is built, run and freed
 						   before the next; overlap: all are built, then run
 						   one after the other, then freed (the main state and
@@ -141,7 +140,7 @@ static int parseDirections(enum Topology topology, const char *text, RayOptions 
 	return n;
 }
 
-/* --- A TOML run writes no XDR ray file (Q-100) and a library client's ray state
+/* --- A run writes no XDR ray file (Q-100) and a library client's ray state
 	   writes no rays.h5 of its own: the driver makes one per ray, rays_<n>.h5 in the output directory of the
 	   ray state, so that the rays of one run do not overwrite each other -- ------ */
 
@@ -149,7 +148,6 @@ static rh_status runRay(RHState *ray, const RHState *main, const GeometryProgram
 {
 	rh_status status, ended;
 
-	if (!ray->options->toml) return rhRunRayFrom(ray, main, gp);
 	RH_TRY(rhCheckOutputDir(ray));
 	snprintf(ray->options->input.raysFile, sizeof(ray->options->input.raysFile), "rays_%d.h5", n);
 	RH_TRY(rhRaysH5Begin(ray));

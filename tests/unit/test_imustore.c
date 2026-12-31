@@ -36,6 +36,7 @@
 #include "error.h"
 #include "check.h"
 #include "state.h"
+#include "scratchfile.h"
 
 #define NSPACE  53
 #define NROWS   24
@@ -80,6 +81,24 @@ static bool_t readAll(RHImuStore *st)
 	return ok;
 }
 
+/* where the rows of a file start: after its header (Q-98); 0 if it cannot be read */
+
+static off_t headerSize(const char *path)
+{
+	ScratchHeader h;
+	int           fd   = open(path, O_RDONLY);
+	off_t         size = 0;
+
+	if (fd < 0) return 0;
+	if (scratchHeaderRead(rh, "test", fd, path, &h) == RH_OK) {
+		size = (off_t) h.headersize;
+		scratchHeaderFree(&h);
+	}
+	ClearError(rh);
+	close(fd);
+	return size;
+}
+
 static void exercise(RHImuStore *st, const char *path, bool_t isFile)
 {
 	const char *name = st->ops->name;
@@ -99,12 +118,13 @@ static void exercise(RHImuStore *st, const char *path, bool_t isFile)
 	CHECK(readAll(st), "%s: read back", name);
 
 	if (isFile) {
-		int    fd = open(path, O_RDONLY);
+		off_t  base = headerSize(path);
+		int    fd   = open(path, O_RDONLY);
 		double buf[NSPACE];
-		bool_t ok = (fd >= 0);
+		bool_t ok = (fd >= 0 && base > 0);
 
 		for (long row = 0; ok && row < NROWS; row++) {
-			ok = pread(fd, buf, sizeof(buf), (off_t) row * sizeof(buf)) == (ssize_t) sizeof(buf);
+			ok = pread(fd, buf, sizeof(buf), base + (off_t) row * sizeof(buf)) == (ssize_t) sizeof(buf);
 			for (int k = 0; ok && k < NSPACE; k++)
 				if (buf[k] != value(row, k)) ok = FALSE;
 		}
@@ -125,43 +145,6 @@ static void exercise(RHImuStore *st, const char *path, bool_t isFile)
 		CHECK(st->ops->get(st, 3, buf) && buf[0] == 0.0 && buf[NSPACE - 1] == 0.0, "%s: a new store is zero", name);
 		st->ops->reset(st);
 	}
-}
-
-/* A new run opens an existing, longer Imu.dat without truncating it
-   (no O_TRUNC, as before the interface): the size and the tail stay. */
-
-#define TAIL 40
-
-static void keepsLongerFile(RHImuStore *st, const char *path)
-{
-	const size_t   rowbytes = NSPACE * sizeof(double);
-	const size_t   total    = NROWS * rowbytes + TAIL;
-	unsigned char  tail[TAIL], buf[TAIL];
-	double         row[NSPACE];
-	struct stat    sb;
-	int            fd  = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-	bool_t         ok  = (fd >= 0);
-	unsigned char *old = calloc(total, 1);
-
-	CHECK(old != NULL, "%s", "allocation");
-	if (old != NULL) memset(old, 0xA5, total);
-	ok = ok && old != NULL && write(fd, old, total) == (ssize_t) total;
-	if (fd >= 0) close(fd);
-	free(old);
-	CHECK(ok, "%s", "writing the longer file");
-
-	CHECK(st->ops->open(rh, st, path, IMU_OPEN_NEW, NROWS, NSPACE), "%s", "open new on a longer file");
-	for (int k = 0; k < NSPACE; k++) row[k] = value(1, k);
-	CHECK(st->ops->put(st, 1, row), "%s", "put into the longer file");
-	st->ops->reset(st);
-
-	CHECK(stat(path, &sb) == 0 && (size_t) sb.st_size == total, "%s", "a new run truncated an older, longer Imu file");
-	memset(tail, 0xA5, TAIL);
-	fd = open(path, O_RDONLY);
-	CHECK(fd >= 0 && pread(fd, buf, TAIL, (off_t) (NROWS * rowbytes)) == TAIL && !memcmp(buf, tail, TAIL), "%s",
-		  "the tail of an older, longer Imu file was lost");
-	if (fd >= 0) close(fd);
-	unlink(path);
 }
 
 static bool_t readCount(const char *path, uint64_t *count)
@@ -188,7 +171,6 @@ int main(void)
 
 	a = fileImuStoreCreate();
 	exercise(a, "Imu_test.dat", TRUE);
-	keepsLongerFile(a, "Imu_test_long.dat");
 
 	b = memoryImuStoreCreate();
 	exercise(b, "", FALSE);
@@ -219,7 +201,7 @@ int main(void)
 	imuStoreDestroy(&a);
 	imuStoreDestroy(&b);
 
-	/* a TOML run's file (Q-98): the header says 0 rows until every row has been written once, and the
+	/* the file of a run (Q-98): the header says 0 rows until every row has been written once, and the
 	   count when the store lets go of the file; a row written twice counts once */
 	{
 		uint64_t    count;
@@ -227,7 +209,6 @@ int main(void)
 		RHImuStore *c = fileImuStoreCreate();
 
 		for (int k = 0; k < NSPACE; k++) row[k] = 1.0 + k;
-		rh->options->toml = TRUE;
 		CHECK(c->ops->open(rh, c, "Imu_toml.dat", IMU_OPEN_NEW, NROWS, NSPACE), "%s", "toml: open new");
 		for (long r = 0; r < NROWS - 1; r++) CHECK(c->ops->put(c, r, row), "%s", "toml: put");
 		for (long r = 0; r < NROWS - 1; r++) CHECK(c->ops->put(c, r, row), "%s", "toml: put again");
@@ -239,7 +220,6 @@ int main(void)
 		c->ops->reset(c);
 		CHECK(readCount("Imu_toml.dat", &count) && count == NROWS, "%s", "toml: every row written, the count is the rows");
 		imuStoreDestroy(&c);
-		rh->options->toml = FALSE;
 		unlink("Imu_toml.dat");
 	}
 

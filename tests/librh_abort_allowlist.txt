@@ -17,7 +17,6 @@ src/geometry/plane1d/hydrostat.c 0 0 1 # the 5 x 5 Jacobian of the hydrostatic e
 src/geometry/plane1d/multiatmos.c 0 3 # small allocations and internal asserts (contract, Q-134)
 src/geometry/plane1d/piecewise_1D.c 0 2 # small allocations and internal asserts (contract, Q-134)
 src/io/abundance.c 0 1 # small allocations and internal asserts (contract, Q-134)
-src/io/legacynames.c 1 0 # small allocations and internal asserts (contract, Q-134)
 src/io/readatom.c 3 0 # small allocations and internal asserts (contract, Q-134)
 src/io/readj.c 0 2 # small allocations and internal asserts (contract, Q-134)
 src/io/readmodelfiles.c 0 0 # small allocations and internal asserts (contract, Q-134)

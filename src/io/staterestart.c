@@ -385,7 +385,7 @@ static void groupOf(const char *top, const char *ID, char *group, size_t size)
 
 static bool_t takesState(const RHState *rh)
 {
-	return rh->options->toml && rh->options->input.stateRestartFile[0] != '\0';
+	return rh->options->input.stateRestartFile[0] != '\0';
 }
 
 static RHPopsRestart *popsRecord(RHState *rh, double *n, int Nlevel)

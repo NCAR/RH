@@ -16,4 +16,8 @@
 
 void rhLegacyInstallHooks(RHState *rh);
 
+/* The J20.out that goes with the J file of a keyword run: "J20.out" of the working directory, whatever the
+   directory of the J file. */
+RH_NODISCARD rh_status legacyJ20Path(RHState *rh, const char *who, const char *jpath, char *path, size_t size);
+
 #endif /* RH_LEGACYRESTART_H */
