@@ -14,6 +14,9 @@ does not read keyword files), "converted" below:
     document (tomllib, where the interpreter has it, Python 3.11 or later).
  4. Only the lines of set keys, with the [species] table, make a document
     that prints the same configuration again.
+ 5. formal_solution.source by geometry (N-94): with the key (S_INTERPOLATION) left out, both twins show
+    "bezier2_path" marked derived in 2-D and "bezier3" marked default in 1-D; the twins as they are
+    (S_INTERPOLATION = S_BEZIER3, source = "bezier3") show "bezier3" as set.
  (The check that --show-config together with --show-keywords prints the configuration, and the keyword table alone, moved with
  --show-keywords to rh-convert, Q-120: tests/e2e/convert_program.py. Dropped in Q-122, with the keyword reader of
  rh: that --show-config of a keyword file marks the store keys "derived", and that it shows no HDF5 file keys.)
@@ -119,6 +122,22 @@ for case in ("1d", "2d"):
     ck.check(r.returncode == 0 and values(r.stdout) == values(text),
              f"{case}: the set lines print the same configuration again",
              f"(status {r.returncode}) {r.stderr[-600:]}")
+
+# 5: the default of formal_solution.source by geometry (N-94)
+NO_SOURCE = dict(legacy=lambda t: t.replace("S_INTERPOLATION = S_BEZIER3\n", "", 1),
+                 toml=lambda t: t.replace('source = "bezier3"\n', "", 1))
+for case, want in (("1d", '# source = "bezier3"  # default'), ("2d", '# source = "bezier2_path"  # derived')):
+    for front in ("converted", "toml"):
+        d = setup(f"{case}_{front}_nosource", case, front, variant=NO_SOURCE)
+        with open(os.path.join(d, "run.toml")) as f:
+            ck.check("\nsource = " not in f.read(), f"source: {case} {front} has no formal_solution.source")
+        r = show(PROGRAM[case], d, "run.toml")
+        ck.check(r.returncode == 0 and want in r.stdout.splitlines(), f"source: {case} {front} without the key shows {want}",
+                 f"(status {r.returncode}) {r.stderr[-600:]}\n" + "\n".join(l for l in r.stdout.splitlines() if "source" in l))
+    d = setup(f"{case}_toml_source", case, "toml")
+    r = show(PROGRAM[case], d, "run.toml")
+    ck.check(r.returncode == 0 and 'source = "bezier3"' in r.stdout.splitlines(), f"source: {case} with source = \"bezier3\" "
+             "shows it set", f"(status {r.returncode}) {r.stderr[-600:]}")
 
 # The store of the background (Q-75): a TOML file with store = "file" shows it set (the converter
 # writes it, the keyword file has the file store only); a TOML file without it the default, memory,

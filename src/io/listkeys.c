@@ -106,6 +106,7 @@ static const KeyInfo info[] = {
 	{"data.barklem_sp", "null", NULL, "data.dir/Barklem_spdata.dat", NULL, NULL, NULL, FALSE},
 	{"data.barklem_pd", "null", NULL, "data.dir/Barklem_pddata.dat", NULL, NULL, NULL, FALSE},
 	{"data.barklem_df", "null", NULL, "data.dir/Barklem_dfdata.dat", NULL, NULL, NULL, FALSE},
+	{"formal_solution.source", "\"bezier3\"", "\"bezier2_path\"", "derived from the geometry when not set", NULL, NULL, NULL, FALSE},
 	{"polarization.field_format", "\"xdr\"", NULL, NULL, NULL, NULL, NULL, FALSE},
 	{"prd.damping", NULL, NULL, "1.0 with solver.method = \"ng\" when not set", NULL, NULL, NULL, FALSE},
 	{"solver.n_max_iter", "null", NULL, "required", NULL, NULL, NULL, TRUE},
