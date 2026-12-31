@@ -18,8 +18,8 @@ relative paths still hold, and run there:
 | Directory | Geometry | Atmosphere | Active | `run.toml` threads | Run time (iterations) |
 |---|---|---|---|---|---|
 | `rhf1d` | `plane_1d`, 5 rays, PRD Ca II H and K (angle-averaged), field-free Stokes with the field of `FALC_82_500G_45.B` (500 G) | `Atmos/FALC_82.atmos`, 82 depth points | Ca II | 4 | about 1.4 s (10 iterations) |
-| `rhsc2d` | `plane_2d`, Gauss-Legendre angle set 3x2 | `Atmos/FALC_03x82.atmos`, 3 x 82 points | Ca II | 1 (`N_THREADS = 0` of the keyword file) | about 14 s (11 iterations) |
-| `rhsc3d` | `plane_3d`, Gauss-Legendre angle set 3x2, bicubic interpolation | `Atmos/FALC_04x04x82.atmos`, 4 x 4 x 82 points | Ca II | 4 | about 38 s at 8 threads (11 iterations) |
+| `rhsc2d` | `plane_2d`, Gauss-Legendre angle set 3x2 | `Atmos/FALC_03x82.atmos`, 3 x 82 points | Ca II | 1 (`N_THREADS = 0` of the keyword file) | about 14 s (9 iterations) |
+| `rhsc3d` | `plane_3d`, Gauss-Legendre angle set 3x2, bicubic interpolation | `Atmos/FALC_04x04x82.atmos`, 4 x 4 x 82 points | Ca II | 4 | about 38 s at 8 threads (10 iterations) |
 
 Times: one run each of the build at the commit of the change that added these files, on a shared
 24-core machine under load (load average about 40 to 50); iterations to `iter_limit = 0.01`.
