@@ -45,6 +45,7 @@
 #include "error.h"
 #include "negtau.h"
 #include "state.h"
+#include "parallel.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -216,50 +217,158 @@ static rh_status badPopulations(RHState *rh, const char *ID, const char *level, 
 }
 /* ------- end ---------------------------- badPopulations.c ------- */
 
-/* ------- begin -------------------------- statEquil.c ------------- */
+/* ------- begin -------------------------- solvePoints.c ---------- */
 
-rh_status statEquil(RHState *rh, Atom *atom, int isum)
+/* --- The points are independent, so the loop over them is split
+	   between the threads (P-2). Each worker has its own scratch and
+	   its own SEFallback; the workers get contiguous ranges in the
+	   order of nt (parallelFor), so merging their records in the order
+	   of nt gives the sums of the counts and, for the first occurrence,
+	   the details of the smallest k, as the serial loop reported them.
+	   The result does not depend on the number of threads: a point is
+	   solved by the same code on the same input.
+
+	   Starting threads costs: parallelFor calls pthread_create for
+	   every worker at every call (no pool): measured 45 microseconds
+	   per thread (50 us for 2 threads, 290 us for 8, 670 us for 16).
+	   A 6-level, 82-point solve takes 25 microseconds in total. The
+	   solve costs about 0.4 to 1.5 ns per Nspace * Nlevel^3 (143
+	   levels 0.4 ns, 23 levels 0.7 ns, 6 levels 1.5 ns), so the loop
+	   goes parallel only above SE_PAR_WORK = 3e6, which is 1.2 to 4.5
+	   ms serially, several times the start-up cost of 8 threads. -- -- */
+
+#define SE_PAR_WORK 3.0e6
+
+typedef struct {
+	SEFallback fb;
+	long       Nsolved;
+	double    *n_k, **R, **A;
+} SEWorker;
+
+typedef struct {
+	Atom            *atom;     /* atoms: set, and molecule is NULL */
+	struct Molecule *molecule; /* molecules: set, and atom is NULL */
+	int              Nlevel, isum;
+	SEWorker        *worker;
+} SEJob;
+
+static void solveRange(RHState *rh, int begin, int end, int nt, void *arg)
 {
 	register int i, k;
 
-	int        Nlevel;
-	double    *n_k = NULL, **R = NULL, **A = NULL;
-	rh_status  status = RH_OK;
-	SEFallback fb     = SE_FALLBACK_INIT;
+	SEJob    *job = (SEJob *) arg;
+	SEWorker *w   = &job->worker[nt];
+	int       N   = job->Nlevel;
 
-	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
+	for (k = begin; k < end; k++) {
+		if (job->atom != NULL) {
+			AtomState *as = atomState(rh, job->atom);
 
-	Nlevel = atom->Nlevel;
+			for (i = 0; i < N; i++) w->n_k[i] = as->n[i][k];
+			if (solveRates(rh, N, as->Gamma, k, job->isum, as->ntotal[k], w->n_k, w->R, w->A,
+						   &w->fb) != RH_OK)
+				return; /* recorded by Fail; parallelFor returns it */
+			for (i = 0; i < N; i++) as->n[i][k] = w->n_k[i];
+			w->Nsolved++;
+		} else {
+			MoleculeState *ms = moleculeState(rh, job->molecule);
+
+			if (ms->n[k] > 0.0) {
+				for (i = 0; i < N; i++) w->n_k[i] = ms->nv[i][k];
+				if (solveRates(rh, N, ms->Gamma, k, job->isum, ms->n[k], w->n_k, w->R, w->A,
+							   &w->fb) != RH_OK)
+					return;
+				for (i = 0; i < N; i++) ms->nv[i][k] = w->n_k[i];
+				w->Nsolved++;
+			} else
+				for (i = 0; i < N; i++) ms->nv[i][k] = 0.0;
+		}
+	}
+}
+
+/* --- Runs the loop over the points; fb gets the merged record, and
+ *Nsolved the number of points solved -- ------------------- */
+
+static rh_status solvePoints(RHState *rh, SEJob *job, SEFallback *fb, long *Nsolved)
+{
+	int       nw, nthreads = 1, Nspace = rh->atmos->Nspace;
+	int       Nlevel = job->Nlevel;
+	SEWorker *worker;
+	rh_status status = RH_OK;
+
+	if ((double) Nspace * Nlevel * Nlevel * Nlevel >= SE_PAR_WORK) nthreads = rh->run.Nthreads;
+	if (nthreads > Nspace) nthreads = Nspace;
+	if (nthreads < 1) nthreads = 1;
+
+	RH_TRY(RH_CALLOC(rh, worker, nthreads));
+	for (nw = 0; nw < nthreads; nw++) worker[nw].fb = (SEFallback) SE_FALLBACK_INIT;
+	job->worker = worker;
 
 	/* --- Need temporary storage because Gamma has to be solved spatial
 		   point by spatial point while depth is normally the fastest
 		   running index --                              -------------- */
 
-	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, n_k, Nlevel));
-	RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, Nlevel, Nlevel, &R));
-	RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, Nlevel, Nlevel, &A));
-
-	for (k = 0; k < rh->atmos->Nspace; k++) {
-		for (i = 0; i < Nlevel; i++) n_k[i] = atomState(rh, atom)->n[i][k];
-
-		RH_TRY_GOTO(status, cleanup,
-					solveRates(rh, Nlevel, atomState(rh, atom)->Gamma, k, isum, atomState(rh, atom)->ntotal[k], n_k, R, A,
-							   &fb));
-		for (i = 0; i < Nlevel; i++) atomState(rh, atom)->n[i][k] = n_k[i];
+	for (nw = 0; nw < nthreads; nw++) {
+		RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, worker[nw].n_k, Nlevel));
+		RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, Nlevel, Nlevel, &worker[nw].R));
+		RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, Nlevel, Nlevel, &worker[nw].A));
 	}
+	RH_TRY_GOTO(status, cleanup, parallelFor(rh, Nspace, nthreads, solveRange, job));
+
+	*fb      = (SEFallback) SE_FALLBACK_INIT;
+	*Nsolved = 0;
+	for (nw = 0; nw < nthreads; nw++) {
+		const SEFallback *f = &worker[nw].fb;
+
+		if (fb->Nlu == 0 && f->Nlu > 0) {
+			fb->k      = f->k;
+			fb->i      = f->i;
+			fb->j      = f->j;
+			fb->status = f->status;
+			fb->rate   = f->rate;
+		}
+		if (fb->Nbad == 0 && f->Nbad > 0) {
+			fb->kbad = f->kbad;
+			fb->ibad = f->ibad;
+			fb->nbad = f->nbad;
+		}
+		fb->Nlu += f->Nlu;
+		fb->Nbad += f->Nbad;
+		*Nsolved += worker[nw].Nsolved;
+	}
+
+cleanup:
+	for (nw = 0; nw < nthreads; nw++) {
+		free(worker[nw].n_k);
+		freeMatrixClear(rh, (void ***) &worker[nw].R);
+		freeMatrixClear(rh, (void ***) &worker[nw].A);
+	}
+	free(worker);
+	return status;
+}
+/* ------- end ---------------------------- solvePoints.c ---------- */
+
+/* ------- begin -------------------------- statEquil.c ------------- */
+
+rh_status statEquil(RHState *rh, Atom *atom, int isum)
+{
+	long       Nsolved;
+	rh_status  status = RH_OK;
+	SEFallback fb     = SE_FALLBACK_INIT;
+	SEJob      job    = {atom, NULL, atom->Nlevel, isum, NULL};
+
+	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
+
+	RH_TRY(solvePoints(rh, &job, &fb, &Nsolved));
+
 	workRates(rh, rh->atmos->Nspace, fb.Nlu);
-	if (fb.Nlu) reportFallback(rh, atom->ID, &fb, atomState(rh, atom)->C, Nlevel);
+	if (fb.Nlu) reportFallback(rh, atom->ID, &fb, atomState(rh, atom)->C, atom->Nlevel);
 	if (fb.Nbad) {
 		char level[ATOM_LABEL_WIDTH + 8];
 
 		sprintf(level, " (%s)", atom->label[fb.ibad]);
 		status = badPopulations(rh, atom->ID, level, rh->atmos->Nspace, &fb);
 	}
-
-cleanup:
-	free(n_k);
-	freeMatrixClear(rh, (void ***) &R);
-	freeMatrixClear(rh, (void ***) &A);
 
 	if (status == RH_OK) status = stageTimer(rh, 3, STAGE_POLL, "Stat Equil");
 	return status;
@@ -270,41 +379,18 @@ cleanup:
 
 rh_status statEquilMolecule(RHState *rh, struct Molecule *molecule, int isum)
 {
-	register int vi, k;
-
-	int        Nlevel, Nsolved = 0;
-	double    *n_k = NULL, **R = NULL, **A = NULL;
+	long       Nsolved;
 	rh_status  status = RH_OK;
 	SEFallback fb     = SE_FALLBACK_INIT;
+	SEJob      job    = {NULL, molecule, molecule->Nv, isum, NULL};
 
 	RH_TRY(stageTimer(rh, 3, STAGE_START, NULL));
 
-	Nlevel = molecule->Nv;
+	RH_TRY(solvePoints(rh, &job, &fb, &Nsolved));
 
-	RH_TRY_GOTO(status, cleanup, RH_MALLOC(rh, n_k, Nlevel));
-	RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, Nlevel, Nlevel, &R));
-	RH_TRY_GOTO(status, cleanup, allocMatrixDouble(rh, Nlevel, Nlevel, &A));
-
-	for (k = 0; k < rh->atmos->Nspace; k++) {
-		if (moleculeState(rh, molecule)->n[k] > 0.0) {
-			for (vi = 0; vi < Nlevel; vi++) n_k[vi] = moleculeState(rh, molecule)->nv[vi][k];
-
-			RH_TRY_GOTO(status, cleanup,
-						solveRates(rh, Nlevel, moleculeState(rh, molecule)->Gamma, k, isum, moleculeState(rh, molecule)->n[k], n_k,
-								   R, A, &fb));
-			for (vi = 0; vi < Nlevel; vi++) moleculeState(rh, molecule)->nv[vi][k] = n_k[vi];
-			Nsolved++;
-		} else
-			for (vi = 0; vi < Nlevel; vi++) moleculeState(rh, molecule)->nv[vi][k] = 0.0;
-	}
 	workRates(rh, Nsolved, fb.Nlu);
-	if (fb.Nlu) reportFallback(rh, molecule->ID, &fb, NULL, Nlevel);
+	if (fb.Nlu) reportFallback(rh, molecule->ID, &fb, NULL, molecule->Nv);
 	if (fb.Nbad) status = badPopulations(rh, molecule->ID, "", Nsolved, &fb);
-
-cleanup:
-	free(n_k);
-	freeMatrixClear(rh, (void ***) &R);
-	freeMatrixClear(rh, (void ***) &A);
 
 	if (status == RH_OK) status = stageTimer(rh, 3, STAGE_POLL, "Stat Equil");
 	return status;
