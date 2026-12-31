@@ -47,8 +47,8 @@ RH_NODISCARD rh_status rhStoragePath(RHState *rh, const char *who, const char *n
 RH_NODISCARD rh_status rhCheckStorageDir(RHState *rh);
 
 /* The J20.out that goes with the J file jpath (written or read): in the
-   directory of jpath for a TOML run, "J20.out" of the working directory
-   for the keyword file front end, as before. */
+   directory of jpath. (rh-convert, whose J20.out is in the working
+   directory, has legacyJ20Path.) */
 RH_NODISCARD rh_status rhJ20Path(RHState *rh, const char *who, const char *jpath, char *path, size_t size);
 
 #endif /* RH_OUTPUTPATH_H */

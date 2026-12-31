@@ -197,9 +197,8 @@ rh_status optionsCheckLegacy(RHState *rh, const LegacyKeywords *lk, const GivenV
 		case ONE_D_PLANE:
 		case TWO_D_PLANE:
 		case THREE_D_PLANE:
-			/* --- (The TOML reader gives this warning itself, row 13 of CONFIG.md 5.1:
-				   not repeated for it, the cross-check would count it twice) -- */
-			if (rh->options->input.B_char == 0.0 && !rh->options->toml) {
+			/* --- (The TOML reader gives this warning itself, row 13 of CONFIG.md 5.1) -- */
+			if (rh->options->input.B_char == 0.0) {
 				LegacyWarning(
 					"Parameter atmos.B_char not set or set to zero\n"
 					" Wavelength grids of line profiles do not take account "

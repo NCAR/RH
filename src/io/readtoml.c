@@ -22,8 +22,7 @@
 	   marked given in Options.keySet, a value made for a key that is not
 	   there derived. optionsFinish then makes what follows from the
 	   values (optionsDerive). For a valid document it neither warns nor
-	   fails (it knows the front end, rh->options->toml): anything it
-	   said would be a bug of this file. The legacy checks of a keyword
+	   fails: anything it said would be a bug of this file. The legacy checks of a keyword
 	   file are rh-convert's (F-24, Q-163); tests/unit/test_roundtrip.c
 	   checks that the two front ends make the same options.
 
@@ -2261,7 +2260,6 @@ rh_status readConfigToml(RHState *rh)
 	toml_result_t res;
 
 	optionsInit(rh);
-	rh->options->toml = TRUE;
 
 	/* --- Open and parse --                              -------------- */
 
@@ -2370,7 +2368,6 @@ rh_status readConfigTomlText(RHState *rh, const char *name, const char *text, si
 	toml_result_t res;
 
 	optionsInit(rh);
-	rh->options->toml = TRUE;
 
 	res = toml_parse(text, (int) length);
 	if (!res.ok) {

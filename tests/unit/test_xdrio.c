@@ -50,6 +50,7 @@
 #include "state.h"
 #include "atmosio.h"
 #include "outputpath.h"
+#include "scratchfile.h"
 #include "check.h"
 #include "legacyrestart.h"
 
@@ -99,6 +100,44 @@ static void writeBytes(const char *path, const void *bytes, size_t n)
 	if (fp == NULL) return;
 	if (n > 0) CHECK(fwrite(bytes, 1, n, fp) == n, "cannot write %s", path);
 	fclose(fp);
+}
+
+/* --- An Imu file of a run: the header (Q-98), then nrows rows of Nspace doubles -- */
+
+static void writeImuFile(const char *path, const double *rows, long nrows, int Nspace)
+{
+	ScratchHeader h;
+	size_t        bytes = (size_t) nrows * (size_t) Nspace * sizeof(double);
+	int           fd    = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+
+	CHECK(fd >= 0, "cannot create %s", path);
+	if (fd < 0) return;
+	scratchHeaderInit(&h, SCRATCH_IMU, sizeof(double), 0);
+	h.Nspace   = (uint32_t) Nspace;
+	h.recsize  = (uint64_t) Nspace * sizeof(double);
+	h.reccount = (uint64_t) nrows;
+	CHECK_OK(scratchHeaderWrite(rh, "test", fd, path, &h));
+	CHECK(pwrite(fd, rows, bytes, (off_t) h.headersize) == (ssize_t) bytes, "cannot write %s", path);
+	scratchHeaderFree(&h);
+	close(fd);
+}
+
+/* the rows of an Imu file, after its header: the bytes (the number read, at most max) */
+
+static size_t readImuRows(const char *path, void *buf, size_t max)
+{
+	ScratchHeader h;
+	int           fd = open(path, O_RDONLY);
+	ssize_t       n  = -1;
+
+	if (fd < 0) return 0;
+	if (scratchHeaderRead(rh, "test", fd, path, &h) == RH_OK) {
+		n = pread(fd, buf, max, (off_t) h.headersize);
+		scratchHeaderFree(&h);
+	}
+	ClearError(rh);
+	close(fd);
+	return n < 0 ? 0 : (size_t) n;
 }
 
 static void testPopulations(void)
@@ -507,7 +546,7 @@ static void testImuRestart(void)
 	writeBytes("J.test", J, sizeof(J));
 	for (r = 0; r < NROWS; r++)
 		for (k = 0; k < NSPACE; k++) rows[r * NSPACE + k] = 100.0 + r + 0.01 * k;
-	writeBytes(IMU_FILENAME, rows, sizeof(rows));
+	writeImuFile(IMU_FILENAME, rows, NROWS, NSPACE);
 
 	CHECK_OK(rhReadRestart(rh));
 	ist = rad->imu_store;
@@ -522,7 +561,7 @@ static void testImuRestart(void)
 
 	/* --- a file one row short: the size of the store is the file's -- */
 
-	writeBytes(IMU_FILENAME, rows, sizeof(rows) - NSPACE * sizeof(double));
+	writeImuFile(IMU_FILENAME, rows, NROWS - 1, NSPACE);
 	expectError(rhReadRestart(rh), RH_E_DATA, "rhReadRestart", "Imu.dat has", nopen, "Imu.dat one row short");
 	CHECK(!rad->imu_restored, "%s", "a failed read does not mark the Imu filled");
 	rh->commandline.mode = RUN_MODE_RAY;
@@ -543,21 +582,17 @@ static void testImuRestart(void)
 	rh->solver->factories.imu    = fileImuStoreCreate;
 	rad->updateJ                 = TRUE;
 	strcpy(rh->options->input.ImuRestartFile, "Imu.old");
-	writeBytes("Imu.old", rows, sizeof(rows));
+	writeImuFile("Imu.old", rows, NROWS, NSPACE);
 	CHECK(imuRestartFills(rh), "%s", "the file store of a restart under another name is filled by the program");
 	CHECK_OK(rhReadRestart(rh));
 	ist = rad->imu_store;
 	CHECK(ist != NULL && rad->imu_restored && !strcmp(ist->ops->name, "file"), "%s", "the Imu is in a file store, marked filled");
 	{
-		char   back[sizeof(rows) + 1]; /* one byte more than the file should have */
-		FILE  *fp = fopen(IMU_FILENAME, "r");
-		size_t n  = (fp != NULL) ? fread(back, 1, sizeof(back), fp) : 0;
+		char   back[sizeof(rows) + 1]; /* one byte more than the rows should have */
+		size_t n = readImuRows(IMU_FILENAME, back, sizeof(back));
 
-		if (fp != NULL) fclose(fp);
 		CHECK(n == sizeof(rows) && !memcmp(back, rows, sizeof(rows)), "%s", "a new Imu.dat has the rows of the restart file");
-		fp = fopen("Imu.old", "r");
-		n  = (fp != NULL) ? fread(back, 1, sizeof(back), fp) : 0;
-		if (fp != NULL) fclose(fp);
+		n = readImuRows("Imu.old", back, sizeof(back));
 		CHECK(n == sizeof(rows) && !memcmp(back, rows, sizeof(rows)), "%s", "the restart file is as it was");
 	}
 	strcpy(rh->options->input.ImuRestartFile, IMU_FILENAME);
@@ -604,13 +639,13 @@ static void testJ(void)
 
 /* --- Where the outputs go (Q-78 c): the directory in front of a name, an
 	   absolute name left alone, a path that does not fit an error, J20.out
-	   beside the J file (a TOML run only) -- ------------------------- */
+	   beside the J file (rhJ20Path), in the working directory for a
+	   keyword run (legacyJ20Path, rh-convert) -- ------------------- */
 
 static void testOutputPath(void)
 {
 	char path[OUTPUT_PATH_LENGTH], small[8];
 	char dir[MAX_VALUE_LENGTH];
-	int  toml = rh->options->toml;
 
 	strcpy(dir, rh->options->input.outputDir);
 	rh->options->input.outputDir[0] = '\0';
@@ -632,15 +667,14 @@ static void testOutputPath(void)
 		  "rhOutputPath leaves an absolute name");
 	expectError(rhOutputPath(rh, "t", "spectrum.out", small, sizeof(small)), RH_E_DATA, "t", "longer than 7",
 				openFds(), "rhOutputPath: a path that does not fit");
-	rh->options->toml = TRUE;
 	CHECK(rhJ20Path(rh, "t", "out/sub/J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "out/sub/J20.out"), "%s",
-		  "rhJ20Path next to the J file of a TOML run");
+		  "rhJ20Path next to the J file");
 	CHECK(rhJ20Path(rh, "t", "J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J20.out"), "%s",
 		  "rhJ20Path with no directory");
-	rh->options->toml = FALSE;
-	CHECK(rhJ20Path(rh, "t", "out/J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J20.out"), "%s",
-		  "rhJ20Path of a keyword file: the working directory, as before");
-	rh->options->toml = toml;
+	CHECK(legacyJ20Path(rh, "t", "out/J.dat", path, sizeof(path)) == RH_OK && !strcmp(path, "J20.out"), "%s",
+		  "legacyJ20Path of a keyword file: the working directory, as before");
+	expectError(legacyJ20Path(rh, "t", "out/J.dat", small, 4), RH_E_DATA, "t", "longer than 3",
+				openFds(), "legacyJ20Path: a path that does not fit");
 	strcpy(rh->options->input.outputDir, dir);
 }
 

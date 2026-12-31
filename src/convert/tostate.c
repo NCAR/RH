@@ -29,6 +29,7 @@
 #include "outputpath.h"
 #include "h5writers.h"
 #include "tostate.h"
+#include "legacyrestart.h"
 
 #define INPUT_DOT_OUT "input.out"
 
@@ -126,7 +127,7 @@ static rh_status checkSizes(RHState *rh)
 
 	RH_TRY(exactSize(rh, in->JRestartFile, &present));
 	if (in->backgr_pol) {
-		RH_TRY(rhJ20Path(rh, "rh --to-state", in->JRestartFile, path, sizeof(path)));
+		RH_TRY(legacyJ20Path(rh, "rh --to-state", in->JRestartFile, path, sizeof(path)));
 		RH_TRY(exactSize(rh, path, &present));
 	}
 	if (rh->model->NPRDactive > 0 && in->PRD_angle_dep == PRD_ANGLE_APPROX && in->JgasRestartFile[0] != '\0')
@@ -317,7 +318,7 @@ static void recordFiles(RHState *rh, bool_t jgasRead)
 	int              n;
 
 	h5ProvenanceConvertedFile(rh, "J", in->JRestartFile);
-	if (in->backgr_pol && rhJ20Path(rh, "rh --to-state", in->JRestartFile, path, sizeof(path)) == RH_OK)
+	if (in->backgr_pol && legacyJ20Path(rh, "rh --to-state", in->JRestartFile, path, sizeof(path)) == RH_OK)
 		h5ProvenanceConvertedFile(rh, "J20", path);
 	ClearError(rh);
 	if (jgasRead) h5ProvenanceConvertedFile(rh, "Jgas", in->JgasRestartFile);

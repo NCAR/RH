@@ -217,7 +217,7 @@ static void inputFiles(RHState *rh, Prov *P)
 		inputFile(P, &cache, "gaunt_ff", t->gaunt_ff.file.path);
 		inputFile(P, &cache, "partition_functions", t->pf.file.path);
 	}
-	if (rh->options->toml) {
+	if (rh->commandline.mode != RUN_MODE_TOSTATE) { /* (a converted file records its sources in /provenance/converted) */
 		restartFile(P, &cache, "restart_state", in->stateRestartFile);
 		restartFile(P, &cache, "restart_jgas", in->JgasRestartFile);
 		/* (a file store that restarts from Imu.dat updates that file in place: it is not the file of the earlier run
@@ -307,7 +307,7 @@ static void restartSource(RHState *rh, Prov *P)
 {
 	const InputData *in = &rh->options->input;
 
-	if (!rh->options->toml) return;
+	if (rh->commandline.mode == RUN_MODE_TOSTATE) return;
 	restartSourceOf(rh, P, "", in->stateRestartFile, inputHash(P, "restart_state"));
 	if (strcmp(in->JgasRestartFile, in->stateRestartFile) != 0) restartSourceOf(rh, P, "jgas_", in->JgasRestartFile, inputHash(P, "restart_jgas"));
 	if (strcmp(in->ImuRestartFile, in->stateRestartFile) != 0) restartSourceOf(rh, P, "imu_", in->ImuRestartFile, inputHash(P, "restart_imu"));
@@ -331,7 +331,10 @@ static void configText(RHState *rh, Prov *P)
 		provStr(P, "provenance", "config_toml", "(unavailable)");
 		return;
 	}
-	if (printConfig(rh, fp) != RH_OK) {
+	if (rh->options->convertedConfig != NULL) {
+		/* a converted run (rh-convert --to-state): the document that rh-convert made from the keyword file */
+		fputs(rh->options->convertedConfig, fp);
+	} else if (printConfig(rh, fp) != RH_OK) {
 		/* (nothing to say about it here: the run's own status is the one that matters) */
 		ClearError(rh);
 	}

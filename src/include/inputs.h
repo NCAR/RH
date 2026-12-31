@@ -428,12 +428,14 @@ typedef struct {
 	SpeciesList atoms, molecules;
 	KuruczList  kurucz;
 
-	/* --- Which front end filled the options (Q-72 b2): the TOML reader
-		   (readConfigToml), or rh-convert's keyword reader (FALSE); the
-		   restart and output code of a converted run (--to-state)
-		   branches on it -- ------------------------------------------ */
+	/* --- The TOML document that rh-convert made from the keyword file
+		   (Q-169), which a converted run (--to-state) records as the
+		   /provenance/config_toml of the files it writes; NULL for every
+		   other program (their document is printed from the options,
+		   printConfig). Owned: optionsFree frees it, optionsCopy copies
+		   it -- ----------------------------------------------------- */
 
-	bool_t toml;
+	char *convertedConfig;
 
 	/* --- Per key of the TOML configuration (enum OptionKey, F-24 Q-162):
 		   given in the input, derived (set by the front end or by
@@ -603,10 +605,8 @@ RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const 
 	   writeRadRate writes; preadFull (filestore.c) reads count bytes
 	   at offset, in pieces, retrying: count, or 0 with errno set -- --- */
 
-void                   legacyRestartNames(RHState *rh);
-void                   legacyOutputNames(RHState *rh); /* rh_io, outputpath.c (Q-78 c) */
-RH_NODISCARD rh_status legacyRadrateFile(RHState *rh, const char *atomFile, char **radrateFile);
-RH_NODISCARD rh_status legacyRadrateFiles(RHState *rh);
+void legacyRestartNames(RHState *rh);
+void legacyOutputNames(RHState *rh); /* rh_io, outputpath.c (Q-78 c) */
 
 /* --- rh --convert --to-state (Q-107): what the front end of a keyword file sets for it. toStateLists (after the
 	   lists are read, before --convert prints): an ACTIVE atom's line without a populations file names

@@ -144,7 +144,7 @@ static const DumpField optionsTable[] = {
 	SKIP(Options, atoms) /* dumpSpecies */,
 	SKIP(Options, molecules) /* dumpSpecies */,
 	SKIP(Options, kurucz) /* dumpKurucz */,
-	FI(Options, toml),
+	SKIP(Options, convertedConfig) /* a document, set by rh-convert only */,
 	SKIP(Options, keySet) /* dumpKeySet */,
 	FI(Options, finished),
 	SKIP(Options, data) /* dataTable */,

@@ -27,6 +27,7 @@
 #include "error.h"
 #include "state.h"
 #include "outputpath.h"
+#include "legacyrestart.h"
 
 #define PWRITE_SLICE 1073741824
 
@@ -149,7 +150,7 @@ rh_status writeJ(RHState *rh)
 		/* --- Write the anisotropy J^2_0 in the z-direction -- --------- */
 
 		if (rh->options->input.backgr_pol) {
-			RH_TRY(rhJ20Path(rh, routineName, path, pathJ20, sizeof(pathJ20)));
+			RH_TRY(legacyJ20Path(rh, routineName, path, pathJ20, sizeof(pathJ20)));
 			if ((fd = open(pathJ20, O_WRONLY | O_CREAT, PERMISSIONS)) == -1) {
 				return Fail(rh, RH_E_DATA, routineName, "Unable to open output file %s", pathJ20);
 			}

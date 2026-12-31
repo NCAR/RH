@@ -203,6 +203,8 @@ void optionsFree(Options *o)
 	free(o->ray.wave_index);
 	o->ray.wave_index = NULL;
 	o->ray.Nspect     = 0;
+	free(o->convertedConfig);
+	o->convertedConfig = NULL;
 	for (n = 0; n < o->outputRays.count; n++) free(o->outputRays.entry[n].wave_index);
 	free(o->outputRays.entry);
 	o->outputRays.entry = NULL;
@@ -306,6 +308,7 @@ rh_status optionsCopy(RHState *rh, Options *dst, const Options *src)
 	dst->ray.wave_index                 = NULL;
 	dst->outputRays.entry               = NULL;
 	dst->outputRays.count               = 0;
+	dst->convertedConfig                = copyText(src->convertedConfig);
 
 	RH_TRY(copySpecies(rh, &dst->atoms, &src->atoms));
 	RH_TRY(copySpecies(rh, &dst->molecules, &src->molecules));

@@ -48,9 +48,7 @@ rh_status rhReadPopsRestart(RHState *rh)
 		freePopsRestart(rh->solver->species.molecules[n].pops_restart);
 		rh->solver->species.molecules[n].pops_restart = NULL;
 	}
-	if (rh->options->toml) return RH_OK; /* a TOML run reads state.h5 once the model is built (rhReadStatePopsRestart, Q-100) */
-	if (rh->readHooks.legacyPops == NULL)
-		return Fail(rh, RH_E_STATE, "rhReadPopsRestart", "The populations files of a keyword run are read by the keyword reader (rh_convert)");
+	if (rh->readHooks.legacyPops == NULL) return RH_OK; /* otherwise state.h5 is read once the model is built (rhReadStatePopsRestart, Q-100) */
 	return rh->readHooks.legacyPops(rh);
 }
 /* ------- end ---------------------------- rhReadPopsRestart.c ----- */

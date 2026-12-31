@@ -464,7 +464,7 @@ rh_status rhAttachStores(RHState *rh)
 
 	if (rh->options->input.background_store == BG_STORE_FILE && rh->solver->background.store == NULL) {
 		rh->solver->background.store         = fileStoreCreate();
-		rh->solver->background.store->headed = rh->options->toml; /* Q-98: the TOML run's files have a header */
+		rh->solver->background.store->headed = TRUE; /* Q-98: the files have a header */
 	}
 	rh->solver->factories.prd_weights = fileBlockStoreCreate; /* Q-76 b: made when a line asks for it */
 	rh->solver->factories.imu         = fileImuStoreCreate;   /* Q-76 c: the same for the Imu */

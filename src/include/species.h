@@ -215,16 +215,21 @@ typedef struct RHReadHooks {
 	rh_status (*readNonIceState)(RHState *rh, NonIceFile *nf);
 	rh_status (*checkNonIceState)(RHState *rh, const NonIceFile *nf);
 
-	/* --- The keyword branches of the restart readers (Q-120): the files of an earlier keyword run (the
-		   populations, J and J20, Jgas.dat, radrate.XX.out). rhReadPopsRestart, rhReadRestart, jgasReadRestart
-		   and rhReadRadrateRestart call them for a state whose options are not those of a TOML file; they are
-		   set by the keyword reader (src/convert/legacyrestart.c, rhLegacyInstallHooks), so a program that never
-		   read a keyword file has none and a keyword state without them is an error RH_E_STATE -- ----------- */
+	/* --- The readers of the files of an earlier keyword run (Q-120): the populations, J and J20, Jgas.dat,
+		   radrate.XX.out. rhReadPopsRestart, rhReadRestart, jgasReadRestart and rhReadRadrateRestart call
+		   them when they are installed, and read the state.h5 of restart.state_file otherwise. They are
+		   set by rh-convert (src/convert/legacyrestart.c, rhLegacyInstallHooks) and by no other program -- --- */
 
 	rh_status (*legacyPops)(RHState *rh);
 	rh_status (*legacyJ)(RHState *rh);
 	rh_status (*legacyJgas)(RHState *rh);
 	rh_status (*legacyRadrate)(RHState *rh);
+
+	/* --- The NON_ICE file of a keyword run, molecules.out, read through the loader into nf (rhReadSpecies has
+		   set nf->file; a file that cannot be opened is recorded in nf->file.err and is not an error).
+		   Installed only by rh-convert, tested before readNonIceState, which every program installs -- --- */
+
+	rh_status (*legacyNonIce)(RHState *rh, NonIceFile *nf);
 } RHReadHooks;
 
 void                   rhIoWriteInstallHooks(RHState *rh);

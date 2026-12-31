@@ -46,16 +46,13 @@ static rh_status readJRestart(RHState *rh)
 	releaseJRestart(rh);                  /* what a lent J (Q-80 a) only lets go of */
 	rh->solver->radiation.J_lent = FALSE; /* the matrices attached below are this state's own */
 	if (rh->options->input.startJ != OLD_J) return RH_OK;
-	if (rh->options->toml) {
-		/* --- A TOML run reads J (and J20) from the state.h5 of restart.state_file (Q-100) -- */
+	if (rh->readHooks.legacyJ != NULL) return rh->readHooks.legacyJ(rh); /* rh-convert: the J files of a keyword run */
 
-		if (rh->options->input.stateRestartFile[0] == '\0')
-			return Fail(rh, RH_E_INPUT, routineName, "A restart (restart.j = true) needs the state file of the earlier run (restart.state_file)");
-		return rhReadStateJ(rh);
-	}
-	if (rh->readHooks.legacyJ == NULL)
-		return Fail(rh, RH_E_STATE, routineName, "The J files of a keyword run are read by the keyword reader (rh_convert)");
-	return rh->readHooks.legacyJ(rh);
+	/* --- Otherwise J (and J20) come from the state.h5 of restart.state_file (Q-100) -- */
+
+	if (rh->options->input.stateRestartFile[0] == '\0')
+		return Fail(rh, RH_E_INPUT, routineName, "A restart (restart.j = true) needs the state file of the earlier run (restart.state_file)");
+	return rhReadStateJ(rh);
 }
 /* ------- end ---------------------------- readJRestart.c ---------- */
 
@@ -182,12 +179,7 @@ rh_status rhReadRadrateRestart(RHState *rh)
 	Atom *atom;
 	int   n;
 
-	if (!rh->options->toml) {
-		if (rh->readHooks.legacyRadrate == NULL)
-			return Fail(rh, RH_E_STATE, "rhReadRadrateRestart",
-						"The radrate files of a keyword run are read by the keyword reader (rh_convert)");
-		return rh->readHooks.legacyRadrate(rh);
-	}
+	if (rh->readHooks.legacyRadrate != NULL) return rh->readHooks.legacyRadrate(rh); /* rh-convert */
 	if (rh->options->input.stateRestartFile[0] != '\0') return rhReadStateRates(rh); /* state.h5 (Q-100) */
 	for (n = 0; n < rh->model->Natom; n++) {
 		atom = &rh->model->atoms[n];

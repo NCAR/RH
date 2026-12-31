@@ -302,7 +302,6 @@ typedef struct {
 
 static Rule intended[] = {
 	/* --- the front end, and what the keyword front end sets after the conversion (finishInput) -- */
-	{"toml", "*", "the flag of the front end: 0 for the keyword reader, 1 for the TOML reader", 0},
 	{"input.background_store", "@multid", "Q-160: rh-convert writes memory stores for a 2-D or 3-D conversion that uses background.dat without OLD_BACKGROUND; the keyword path keeps the file stores", 0},
 	{"input.prd_store", "@multid", "as background_store", 0},
 	{"input.imu_store", "@multid", "as background_store", 0},

@@ -185,13 +185,13 @@ static rh_status legacyJ(RHState *rh)
 		   write for a run that rewrites them, so that a file that
 		   could not be written fails at the start. A J file that the run
 		   does not write (not the J.dat the run writes) is only read; J20.out is read next to
-		   the restart J file (rhJ20Path), and that one is opened for
+		   the restart J file (legacyJ20Path), and that one is opened for
 		   writing only when it is the J20.out the run writes (next to
 		   the output J file), as for J -- ----------------------------- */
 
-	RH_TRY(rhJ20Path(rh, routineName, rh->options->input.JRestartFile, pathJ20, sizeof(pathJ20)));
+	RH_TRY(legacyJ20Path(rh, routineName, rh->options->input.JRestartFile, pathJ20, sizeof(pathJ20)));
 	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.JFile, pathJ, sizeof(pathJ)));
-	RH_TRY(rhJ20Path(rh, routineName, pathJ, writtenJ20, sizeof(writtenJ20)));
+	RH_TRY(legacyJ20Path(rh, routineName, pathJ, writtenJ20, sizeof(writtenJ20)));
 	writesJ = rh->solver->radiation.updateJ && rh->options->input.JFile[0] != '\0' &&
 			  rh->commandline.mode != RUN_MODE_TOSTATE; /* (rh --convert --to-state writes no J file: the old run's are only read, Q-107) */
 	if (writesJ && !strcmp(rh->options->input.JRestartFile, pathJ)) {
@@ -342,6 +342,47 @@ static rh_status legacyRadrate(RHState *rh)
 }
 /* ------- end ---------------------------- legacyRadrate.c ------ */
 
+/* ------- begin -------------------------- legacyJ20Path.c ------- */
+
+rh_status legacyJ20Path(RHState *rh, const char *who, const char *jpath, char *path, size_t size)
+{
+	int n = snprintf(path, size, "%s", J20_DOT_OUT);
+
+	if (n < 0 || (size_t) n >= size)
+		return Fail(rh, RH_E_DATA, who, "The path of %s next to %s is longer than %d characters", J20_DOT_OUT, jpath,
+					(int) size - 1);
+	return RH_OK;
+}
+/* ------- end ---------------------------- legacyJ20Path.c ------- */
+
+/* ------- begin -------------------------- legacyNonIce.c -------- */
+
+static rh_status legacyNonIce(RHState *rh, NonIceFile *nf)
+{
+	/* --- The bytes of molecules.out (rhReadSpecies has named the file in nf->file); one that cannot be
+		   loaded is recorded as absent -- ----------------------------------------------------------- */
+
+	RHBuf     buf;
+	int       openErr;
+	rh_status status;
+
+	if ((openErr = bufOpen(&rh->loader, rh->options->input.nonIceFile, &buf)) != 0) {
+		nf->file.err = openErr;
+		return RH_OK;
+	}
+	status = RH_MALLOC(rh, nf->bytes, buf.size > 0 ? buf.size : 1);
+	if (status != RH_OK) {
+		bufClose(&buf);
+		return status;
+	}
+	if (buf.size > 0) memcpy(nf->bytes, buf.data, buf.size);
+	nf->size = buf.size;
+	bufClose(&buf);
+	nf->file.present = TRUE;
+	return RH_OK;
+}
+/* ------- end ---------------------------- legacyNonIce.c -------- */
+
 /* ------- begin -------------------------- rhLegacyInstallHooks.c - */
 
 void rhLegacyInstallHooks(RHState *rh)
@@ -350,5 +391,6 @@ void rhLegacyInstallHooks(RHState *rh)
 	rh->readHooks.legacyJ       = legacyJ;
 	rh->readHooks.legacyJgas    = legacyJgas;
 	rh->readHooks.legacyRadrate = legacyRadrate;
+	rh->readHooks.legacyNonIce  = legacyNonIce;
 }
 /* ------- end ---------------------------- rhLegacyInstallHooks.c - */

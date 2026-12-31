@@ -103,13 +103,11 @@ rh_status rhImuFileBase(RHState *rh, const char *who, const char *path, int fd, 
 	rh_status     status;
 	char          hint[512];
 
-	/* --- The Imu file of a keyword file run has no header and its rows
-		   start at 0. A TOML run reads and writes headed files only: a
-		   file without a header is refused, with a message that says
-		   where it comes from (Q-98) -- ---------------------------- */
+	/* --- The run reads and writes headed files only: a file without a
+		   header is refused, with a message that says where it comes
+		   from (Q-98) -- -------------------------------------------- */
 
 	*base = 0;
-	if (!rh->options->toml) return RH_OK;
 	if ((status = scratchHeaderRead(rh, who, fd, path, &h)) != RH_OK) return status;
 	if (h.kind != SCRATCH_IMU)
 		status = Fail(rh, RH_E_DATA, who, "%s is a scratch file of kind %u, not an Imu file", path, h.kind);
@@ -136,19 +134,18 @@ static bool_t fileOpen(RHState *rh, RHImuStore *st, const char *path, int mode, 
 	FileImu *f     = fileOf(st);
 	int      oflag = (mode == IMU_OPEN_NEW) ? (O_RDWR | O_CREAT) : (mode == IMU_OPEN_UPDATE) ? O_RDWR
 																							 : O_RDONLY;
-	bool_t   toml  = rh->options->toml;
 	char     full[OUTPUT_PATH_LENGTH];
 
 	fileRelease(st);
 
-	/* --- A TOML run: a new file is in storage.dir. The rows follow the
+	/* --- A new file is in storage.dir. The rows follow the
 		   header; a file of an earlier run must have one (rhImuFileBase:
 		   the error is made there, the caller's is not recorded after
 		   it). A new file is made and truncated, whatever is at the
 		   path (nothing is reused there), like the PRD and background
 		   files -- ------------------------------------------------ */
 
-	if (toml && mode == IMU_OPEN_NEW) {
+	if (mode == IMU_OPEN_NEW) {
 		if (rhStoragePath(rh, routineName, path, full, sizeof full) != RH_OK) return FALSE;
 		path = full;
 		oflag |= O_TRUNC;
@@ -156,26 +153,24 @@ static bool_t fileOpen(RHState *rh, RHImuStore *st, const char *path, int mode, 
 	if ((f->fd = open(path, oflag, PERMISSIONS)) == -1) return FALSE;
 	f->recordsize = (size_t) Nspace * sizeof(double);
 	f->Nrows      = Nrows;
-	if (toml) {
-		if (mode == IMU_OPEN_NEW) {
-			ScratchHeader h;
+	if (mode == IMU_OPEN_NEW) {
+		ScratchHeader h;
 
-			scratchHeaderInit(&h, SCRATCH_IMU, sizeof(double), 0);
-			h.Nspace   = (uint32_t) Nspace;
-			h.recsize  = f->recordsize;
-			h.reccount = 0; /* the count is written when the store lets go of the file */
-			if (scratchHeaderWrite(rh, routineName, f->fd, path, &h) != RH_OK) {
-				fileRelease(st);
-				return FALSE;
-			}
-			f->base    = (off_t) h.headersize;
-			f->created = TRUE;
-			f->seen    = (unsigned char *) callocOrAbort((size_t) (Nrows / 8 + 1), 1);
-			scratchHeaderFree(&h);
-		} else if (rhImuFileBase(rh, routineName, path, f->fd, Nrows, Nspace, &f->base) != RH_OK) {
+		scratchHeaderInit(&h, SCRATCH_IMU, sizeof(double), 0);
+		h.Nspace   = (uint32_t) Nspace;
+		h.recsize  = f->recordsize;
+		h.reccount = 0; /* the count is written when the store lets go of the file */
+		if (scratchHeaderWrite(rh, routineName, f->fd, path, &h) != RH_OK) {
 			fileRelease(st);
 			return FALSE;
 		}
+		f->base    = (off_t) h.headersize;
+		f->created = TRUE;
+		f->seen    = (unsigned char *) callocOrAbort((size_t) (Nrows / 8 + 1), 1);
+		scratchHeaderFree(&h);
+	} else if (rhImuFileBase(rh, routineName, path, f->fd, Nrows, Nspace, &f->base) != RH_OK) {
+		fileRelease(st);
+		return FALSE;
 	}
 	return TRUE;
 }
