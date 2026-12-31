@@ -512,7 +512,7 @@ void h5WriteProvenance(RHState *rh, H5Out *out)
 	   carried from checkpoint to checkpoint. A row: the first and the last iteration it did, the threads, the build
 	   (the version, the compiler and the build type: another build is refused on a restart, the row is for the
 	   record), the CPU model and the C library, and how it started: "fresh", or "exact" (from a checkpoint of the
-	   exact level; "compact" in a later layer; "converted" for the files of rh --convert; "rerun" for a re-run of
+	   exact level; "compact" in a later layer; "converted" for the files of rh-convert; "rerun" for a re-run of
 	   a columns file). Every file with a /provenance group has the table: a run that never checkpointed or restarted
 	   has one row, "fresh", made when the first file is written, with its first and last iteration (both 0 when it
 	   did no iterations: rays, columns, a run of a state file). The outputs and the checkpoints have the table as the text
@@ -758,7 +758,7 @@ bool_t h5ProvenancePlatformDiffers(RHState *rh, H5Out *file, char *detail, size_
 
 /* ------- begin -------------------------- h5ProvenanceConverted -- */
 
-/* --- A file made from the files of a keyword run (rh --convert --to-state, Q-107): the hashes above describe the
+/* --- A file made from the files of a keyword run (rh-convert --to-state, Q-107): the hashes above describe the
 	   inputs as they are at conversion time, not those of the old run, so the file says it is not vouched for, lists the
 	   files it was made from (name, size, SHA-256 as for the inputs) and the checks made against the inputs with their
 	   outcomes, under /provenance/converted -- ---------------------------------------------------- */

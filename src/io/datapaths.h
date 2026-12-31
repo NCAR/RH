@@ -32,9 +32,8 @@ typedef struct {
 extern const DataPath dataPaths[DATA_NPATHS];
 
 /* the compiled-in default of data.dir (RH_DATA_DIR, the installed data
-   directory), and the directory of the legacy defaults */
+   directory) */
 const char *dataDefaultDir(void);
-const char *dataLegacyDir(void);
 
 /* the field of InputData that holds the path of a table */
 char       *dataPathField(RHState *rh, const DataPath *p);
@@ -46,16 +45,6 @@ bool_t dataJoin(const char *dir, const char *name, char *out);
 /* --show-config: the effective value and the marker of data.dir and of
    the table paths */
 void dataDescribe(const RHState *rh, const KeyDef *kd, Shown *s);
-
-/* --convert (CONFIG.md 4): the TOML for the paths of the legacy run as
-   it reads them: data.dir, and the tables that are not <dir>/<name>
-   (own[n]) */
-typedef struct {
-	char   dir[MAX_VALUE_LENGTH];
-	bool_t own[DATA_NPATHS];
-} DataPlan;
-
-void dataPlanConvert(const RHState *rh, DataPlan *plan);
 
 #endif /* RH_DATAPATHS_H */
 

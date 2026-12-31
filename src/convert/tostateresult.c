@@ -1,6 +1,6 @@
 /* ------- file: -------------------------- tostateresult.c -----------
 
-	   rh --convert --to-state (rh_io, Q-107 part 2): the results of the
+	   rh-convert --to-state (rh_convert, Q-107 part 2): the results of the
 	   old run, converted to result.h5. The XDR files of the run
 	   (spectrum.out, atmos.out, geometry.out, flux.out, input.out) are
 	   read and their records put into the arrays of the state the

@@ -50,7 +50,7 @@ RH_NODISCARD rh_status rhWriteResultH5(RHState *rh, H5Pending *pending);
    run writes the same bytes. */
 void h5WriteProvenance(RHState *rh, H5Out *out);
 
-/* A file made by rh --convert --to-state (Q-107): the legacy files it was made from (role: the attribute name; the path as
+/* A file made by rh-convert --to-state (Q-107): the legacy files it was made from (role: the attribute name; the path as
    given, its size and SHA-256 under /provenance/converted), the checks made against the inputs and what they found
    (check_<name>), and, at the end, the root marks converted_from = "keyword run", inputs_vouched = 0 and
    /provenance/converted@forced. Call before the file is written; the items go into every file written after. */
@@ -186,7 +186,7 @@ RH_NODISCARD rh_status rhRaysH5End(RHState *main, bool_t ok);
 
 /* A ray from its data, not from the state's arrays (rhRaysH5Add is this with the state's): the direction cosines, the
    intensities (and Q, U, V when Q is not NULL: all three), [lambda, <columns>] each, and the wavelengths of chi and S as in
-   rhRaysH5Add. For a program that reads the rays of an earlier run (rh --convert --to-state, Q-110); the file is the
+   rhRaysH5Add. For a program that reads the rays of an earlier run (rh-convert --to-state, Q-110); the file is the
    one Begin made, and not published by this */
 RH_NODISCARD rh_status rhRaysH5AddData(RHState *ray, const char *name, const double mu[3], const double *I, const double *Q,
 									   const double *U, const double *V, int Nwave, const int *wave_index, const double *chi,

@@ -5,9 +5,8 @@
 	   names of the output and restart files, and what --to-state sets.
 	   They were in popsrestart.c, outputpath.c and restartfiles.c, with
 	   the writers and the stores on files; readInput (readkeywords.c)
-	   calls them; they only set options. The radrate files that
-	   --show-config of a keyword file prints are still in src/io/legacynames.c
-	   (rh_io_read: showconfig.c calls them).
+	   calls them; they only set options (Q-170: the declarations are in
+	   legacynames.h).
 	   --------------------------                      ----------RH-- */
 
 #include <stdio.h>
@@ -23,6 +22,7 @@
 #include "options.h"
 #include "species.h"
 #include "state.h"
+#include "legacynames.h"
 
 /* ------- begin -------------------------- popsRestartForce.c ------ */
 

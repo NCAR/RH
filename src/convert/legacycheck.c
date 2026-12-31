@@ -30,6 +30,25 @@
 	" (Q-41):\n use another angle set, or run the columns one by one in" \
 	" 1-D"
 
+/* ------- begin -------------------------- solverName -------------- */
+
+/* --- The keyword value of a solver, for the messages -- ----------- */
+
+static const char *solverName(enum solver_type solver)
+{
+	switch (solver) {
+	case SOLVER_FIXED_POINT:
+		return "FIXED_POINT";
+	case SOLVER_ANDERSON:
+		return "ANDERSON";
+	case SOLVER_NEWTON_KRYLOV:
+		return "NEWTON_KRYLOV";
+	default:
+		return "NG";
+	}
+}
+/* ------- end ---------------------------- solverName -------------- */
+
 /* ------- begin -------------------------- optionsCheckLegacy ------ */
 
 /* --- The cross-checks of a keyword file: refusals and warnings, no

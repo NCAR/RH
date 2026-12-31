@@ -7,7 +7,7 @@
 	   after rhSetAtmos), the restart files read as a restart reads them,
 	   and state.h5, the results and the ray files written (rhToStateFinish).
 	   It stops where a restart would start to iterate. rh-convert calls it
-	   (main.c), and rh --convert --to-state, which is the same code (run.c).
+	   (main.c).
 
 	   --------------------------                      ----------RH-- */
 

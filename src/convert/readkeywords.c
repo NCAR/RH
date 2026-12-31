@@ -21,6 +21,7 @@
 #include "options.h"
 #include "legacykeywords.h"
 #include "legacyrestart.h"
+#include "legacynames.h"
 #include "readkeywords.h"
 
 #define COMMENT_CHAR "#"
@@ -28,8 +29,8 @@
 /* ------- begin -------------------------- readkeywords.c ---------- */
 
 /* --- What follows reading the options of a keyword file: the keyword
-	   table for --show-keywords, the configuration (--show-config), or the
-	   TOML document of a keyword file (--convert, Q-72 c) -- ----------- */
+	   table for --show-keywords, or the TOML document of a keyword file
+	   (--convert, Q-72 c) -- ------------------------------------------- */
 
 static rh_status printConverted(RHState *rh, const LegacyKeywords *lk)
 {
@@ -62,7 +63,7 @@ static rh_status finishInput(RHState *rh, const LegacyKeywords *lk)
 {
 	/* --- --show-keywords never needed the list files -- ------------- */
 
-	if (rh->commandline.showkeywords && !rh->commandline.showconfig && !rh->commandline.convert) {
+	if (rh->commandline.showkeywords && !rh->commandline.convert) {
 		legacyShow(lk);
 		return RH_OK;
 	}
@@ -73,7 +74,6 @@ static rh_status finishInput(RHState *rh, const LegacyKeywords *lk)
 		   [ray]) -- ---------------------------------------------- */
 
 	if (rh->commandline.mode == RUN_MODE_RAY) RH_TRY(readRayInput(rh));
-	if (rh->commandline.showconfig) return printConfig(rh, stdout);
 	if (rh->commandline.convert) {
 		RH_TRY(printConverted(rh, lk));
 		if (!rh->commandline.toState) return RH_OK;
@@ -81,8 +81,7 @@ static rh_status finishInput(RHState *rh, const LegacyKeywords *lk)
 	}
 
 	/* --- What the core did itself: a restart starts the ACTIVE atoms
-		   from their old populations (Q-77), after --show-config and
-		   --convert have printed the list as the file says it -- ----- */
+		   from their old populations (Q-77), after --convert has printed the list as the file says it -- ----- */
 
 	popsRestartForce(rh);
 	legacyRestartNames(rh);

@@ -72,6 +72,7 @@
 #include "tomlkeys.h"
 #include "tomlwrite.h"
 #include "datapaths.h"
+#include "legacydata.h"
 #include "legacykeywords.h"
 
 typedef struct {
@@ -362,7 +363,7 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
 		for (n = 0; n < rh->options->molecules.count; n++) any = any || rh->options->molecules.entry[n].initial == OLD_POPULATIONS;
 		if (!any) return;
 		if (rh->commandline.toState) {
-			/* --- rh --convert --to-state (Q-107): the file the conversion writes from the files of the keyword run -- */
+			/* --- rh-convert --to-state (Q-107): the file the conversion writes from the files of the keyword run -- */
 
 			tomlFmtString(text, sizeof(text), rh->commandline.toStateFile);
 			emit(C, table, name, text);
@@ -479,7 +480,7 @@ static void convertSpecial(Conv *C, const KeyDef *kd, const char *table, const c
    them, which includes the defaults (HMINUS_BF_DATA, GAUNT_FF_DATA and
    the hard-coded Barklem tables are in ../../Atoms): data.dir, and the
    table whose path is not data.dir/<standard name> as its own key
-   (datapaths.c, dataPlanConvert) -- ------------------------------- */
+   (legacydata.c, dataPlanConvert) -- ------------------------------- */
 
 static void convertData(Conv *C, const KeyDef *kd, const char *table, const char *name)
 {

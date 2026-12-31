@@ -193,7 +193,7 @@ static rh_status legacyJ(RHState *rh)
 	RH_TRY(rhOutputPath(rh, routineName, rh->options->input.JFile, pathJ, sizeof(pathJ)));
 	RH_TRY(legacyJ20Path(rh, routineName, pathJ, writtenJ20, sizeof(writtenJ20)));
 	writesJ = rh->solver->radiation.updateJ && rh->options->input.JFile[0] != '\0' &&
-			  rh->commandline.mode != RUN_MODE_TOSTATE; /* (rh --convert --to-state writes no J file: the old run's are only read, Q-107) */
+			  rh->commandline.mode != RUN_MODE_TOSTATE; /* (rh-convert --to-state writes no J file: the old run's are only read, Q-107) */
 	if (writesJ && !strcmp(rh->options->input.JRestartFile, pathJ)) {
 		permission_J = "r+";
 		oflag_J      = O_RDWR;

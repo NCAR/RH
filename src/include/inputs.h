@@ -79,7 +79,7 @@ enum anderson_extrapolate { EXTRAPOLATE_ALL,
 enum RunMode { RUN_MODE_RUN,
 			   RUN_MODE_GCHECK,
 			   RUN_MODE_RAY,
-			   RUN_MODE_TOSTATE }; /* rh --convert --to-state: the files of a keyword run to state.h5 (Q-107) */
+			   RUN_MODE_TOSTATE }; /* rh-convert --to-state: the files of a keyword run to state.h5 (Q-107) */
 
 typedef struct {
 	char   inputFile[MAX_VALUE_LENGTH]; /* -i/--input: the TOML configuration of rh (default run.toml); the keyword file of rh-convert (default keyword.input) */
@@ -574,7 +574,6 @@ RH_NODISCARD rh_status readSpeciesLists(RHState *rh);
 RH_NODISCARD rh_status rhReadPopsRestart(RHState *rh);
 RH_NODISCARD rh_status rhRereadPopsRestart(RHState *rh);  /* ACTIVE entries again: before a second solve */
 RH_NODISCARD rh_status rhMakeSpeciesRecords(RHState *rh); /* the solver's records of the lists' species, if there are none */
-void                   popsRestartForce(RHState *rh);
 
 /* --- A TOML run reads all of it from the state.h5 of restart.state_file (Q-100, staterestart.c):
 	   rhReadPopsRestart does nothing for it, and rhReadStatePopsRestart, which the programs call after the model
@@ -605,10 +604,7 @@ RH_NODISCARD rh_status readPopsFile(RHState *rh, const char *routineName, const 
 	   writeRadRate writes; preadFull (filestore.c) reads count bytes
 	   at offset, in pieces, retrying: count, or 0 with errno set -- --- */
 
-void legacyRestartNames(RHState *rh);
-void legacyOutputNames(RHState *rh); /* rh_io, outputpath.c (Q-78 c) */
-
-/* --- rh --convert --to-state (Q-107): what the front end of a keyword file sets for it. toStateLists (after the
+/* --- rh-convert --to-state (Q-107): what the front end of a keyword file sets for it. toStateLists (after the
 	   lists are read, before --convert prints): an ACTIVE atom's line without a populations file names
 	   pops.<ID>.out, as the writer does; a passive atom's OLD_POPULATIONS is dropped (state.h5 has the active
 	   species only). toStateOptions (after the names of a keyword run): the state file named, nothing written into the
@@ -677,8 +673,6 @@ long optionsDumpUncovered(const char *which);
    solver methods; the output is docs/user/keys.json. The caller checks out for a write error */
 RH_NODISCARD rh_status tomlListKeys(FILE *out);
 
-/* the keyword value of a solver (NG, ANDERSON, ...), for the messages (options.c) */
-const char *solverName(enum solver_type solver);
 const char *solverTomlName(enum solver_type solver);
 
 void UpperCase(char *string);

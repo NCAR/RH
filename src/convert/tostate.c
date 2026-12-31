@@ -1,6 +1,6 @@
 /* ------- file: -------------------------- tostate.c ------------------
 
-	   rh --convert --to-state (rh_io, Q-107): see tostate.h. The readers
+	   rh-convert --to-state (rh_convert, Q-107): see tostate.h. The readers
 	   of the restart files are the ones a legacy restart uses
 	   (restartfiles.c, popsrestart.c, jgasfile.c); what is new here are the
 	   checks of the files against the inputs, the byte order of J, the

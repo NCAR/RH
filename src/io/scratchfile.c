@@ -143,8 +143,8 @@ rh_status scratchHeaderRead(RHState *rh, const char *who, int fd, const char *pa
 	} while (n < 0 && errno == EINTR);
 	if (n != (ssize_t) sizeof(fixed) || memcmp(fixed, SCRATCH_MAGIC, sizeof(SCRATCH_MAGIC)) != 0)
 		return Fail(rh, RH_E_DATA, who,
-					"%s is not a scratch file of this version of RH (it has no header \"%s\"): it is a file of a run"
-					" with a keyword file, or of an older version. Do not reuse it",
+					"%s is not a scratch file of this version of RH (it has no header \"%s\"): it is a file of an"
+					" older version of RH. Do not reuse it",
 					path, SCRATCH_MAGIC);
 	h->version = get32(fixed, 16);
 	h->kind    = get32(fixed, 20);
