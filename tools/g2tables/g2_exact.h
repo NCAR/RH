@@ -9,13 +9,38 @@
    Long double, adaptive Gauss-Legendre (16 nodes, nodes by Newton in long double) with
    bisection error control. The interval is cut at 2^-j from both ends and each half is integrated
    in the variable measured from its own end (t in [0,1/2], s in [0,1/2]), so that t and s
-   are both accurate near both ends. */
+   are both accurate near both ends.
+
+   The precision constants scale with the long double of the machine
+   (B-164): on x86-64 it has 64 bits and an exponent to 16384, on Apple
+   arm64 it is IEEE double, where the moments come out to a few units in
+   the last place of a double, well inside the tolerances of the test. */
 #ifndef G2_EXACT_H
 #define G2_EXACT_H
+#include <float.h>
 #include <math.h>
 #include <stdlib.h>
 
 #define G2X_PI 3.14159265358979323846264338327950288L
+
+/* --- The precision goals (relative tolerance per panel, relative stop,
+	   Newton step of the nodes) and a floor for the tolerances that is a
+	   normal number. With the 64-bit long double of x86-64 the values that
+	   made the checked-in tables (which a regeneration must reproduce
+	   byte for byte); otherwise scaled to the machine's long double -- */
+#if LDBL_MANT_DIG >= 64 && LDBL_MIN_10_EXP <= -4931
+#define GX_RTOL   1e-17L
+#define GX_RSTOP  2e-18L
+#define GX_NEWTON 1e-21L
+#define GX_TINY   1e-4930L
+#define GX_TINYT  1e-4900L
+#else
+#define GX_RTOL   (100 * LDBL_EPSILON)
+#define GX_RSTOP  (16 * LDBL_EPSILON)
+#define GX_NEWTON (0.01L * LDBL_EPSILON)
+#define GX_TINY   (LDBL_MIN * 1e3L)
+#define GX_TINYT  (LDBL_MIN * 1e30L)
+#endif
 
 #define GX_N 16
 static long double gx_x[GX_N / 2], gx_w[GX_N / 2];
@@ -38,7 +63,7 @@ static void gx_init(void)
 			{
 				long double dz = p1 / pp;
 				z -= dz;
-				if (fabsl(dz) < 1e-21L) break;
+				if (fabsl(dz) < GX_NEWTON) break;
 			}
 		}
 		/* recompute pp at converged z */
@@ -68,8 +93,16 @@ static void gx_f(const gx_par *p, long double t, long double s, long double out[
 	if (p->L == 0.0L) {
 		w = p->h * expl(-p->h * s);
 	} else {
-		ex = expl(p->L * t);
-		w  = p->h * p->L * ex / p->em1L * expl(-p->h * ex * expm1l(p->L * s) / p->em1L);
+		/* e^{Lt}/expm1(L) and e^{Lt} expm1(Ls)/expm1(L) = expm1(-Ls)/expm1(-L): for L > 30 (beyond the
+		   tables, |L| <= 15) in the form with e^{-Ls}, which does not overflow at large h L where long
+		   double is a double (B-164) */
+		if (p->L > 30) {
+			ex = expl(-p->L * s) / -expm1l(-p->L);
+			w  = p->h * p->L * ex * expl(-p->h * expm1l(-p->L * s) / expm1l(-p->L));
+		} else {
+			ex = expl(p->L * t);
+			w  = p->h * p->L * ex / p->em1L * expl(-p->h * ex * expm1l(p->L * s) / p->em1L);
+		}
 	}
 	out[0] = s * s * w;
 	out[1] = 2 * t * s * w;
@@ -102,7 +135,7 @@ static void gx_adapt(const gx_par *p, int from_t, long double a, long double b, 
 	gx_rule(p, from_t, a, c, L1);
 	gx_rule(p, from_t, c, b, R1);
 	for (k = 0; k < 3; k++)
-		if (fabsl(L1[k] + R1[k] - W[k]) > tol[k] && fabsl(L1[k] + R1[k] - W[k]) > 2e-18L * fabsl(L1[k] + R1[k])) ok = 0;
+		if (fabsl(L1[k] + R1[k] - W[k]) > tol[k] && fabsl(L1[k] + R1[k] - W[k]) > GX_RSTOP * fabsl(L1[k] + R1[k])) ok = 0;
 	if (ok || depth >= 60) {
 		for (k = 0; k < 3; k++) {
 			I[k] += L1[k] + R1[k];
@@ -153,9 +186,9 @@ static void g2_exact(double h, double L, long double M[3], long double *errest)
 	}
 	gx_pass(&p, kmax, tol, rough, &err);
 	for (k = 0; k < 3; k++) {
-		long double T = rough[k] > 1e-4900L ? rough[k] : 1e-4900L;
-		tol[k]        = 1e-17L * T; /* per panel; the diff estimates the error of the coarse rule, the fine one is far better */
-		if (tol[k] < 1e-4930L) tol[k] = 1e-4930L;
+		long double T = rough[k] > GX_TINYT ? rough[k] : GX_TINYT;
+		tol[k]        = GX_RTOL * T; /* per panel; the diff estimates the error of the coarse rule, the fine one is far better */
+		if (tol[k] < GX_TINY) tol[k] = GX_TINY;
 	}
 	gx_pass(&p, kmax, tol, M, &err);
 	if (errest) *errest = err;
