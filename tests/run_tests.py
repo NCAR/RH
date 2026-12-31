@@ -1422,6 +1422,8 @@ class Suite:
             ("2d", "lcbezier", ["STOKES_INPUT=%s/field_2d.B" % w, "STOKES_MODE=FIELD_FREE",
                                 "S_INTERPOLATION_LONGCHAR=S_BEZIER3"]),
             ("2d", "fullstokes", ["STOKES_INPUT=%s/field_2d.B" % w, "STOKES_MODE=FULL_STOKES"]),
+            # Q-167: the example runs the 2-D default (bezier2_path, N-94); this case keeps the cubic Bezier covered
+            ("2d", "bezier3", ["S_INTERPOLATION=S_BEZIER3"]),
             # Q-76 (layer 0): the stores of the PRD weights and of Imu. Angle-dependent PRD (Imu.dat),
             # cross redistribution (PRD weight files with subordinate lines: Ca II 3-0 and 3-1 ...)
             ("1d", "prdangledep", ["STOKES_MODE=NO_STOKES", "STOKES_INPUT=none", "NRAYS=3",

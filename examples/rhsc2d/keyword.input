@@ -237,10 +237,12 @@
  VACUUM_TO_AIR = TRUE
 
 # Interpolation of the source function in the short-characteristics
-# formal solver (KEYWORD_DEFAULT): S_BEZIER3 (default; monotonic cubic
-# Bezier) or S_LINEAR.
+# formal solver: S_BEZIER3 (monotonic cubic Bezier in optical depth) or
+# S_LINEAR. Not given here: 2-D and 3-D runs then use the G2 step
+# (formal_solution.source = "bezier2_path", quadratic Bezier in path
+# length), the default since N-94; 1-D runs use S_BEZIER3.
 
- S_INTERPOLATION = S_BEZIER3
+# S_INTERPOLATION = S_BEZIER3
 
 # Interpolation of I, S and chi between grid points at the upwind and
 # downwind ends of the short characteristics (KEYWORD_DEFAULT):

@@ -38,7 +38,7 @@ n_max_scatter = 3
 dir = "../../Atoms"
 
 [formal_solution]
-source = "bezier3"
+# source: not given, so the 2-D default "bezier2_path" (the G2 step); "bezier3" and "linear" are the others
 source_longchar = "linear"
 interp_2d = "bezier"
 
