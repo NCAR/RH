@@ -1,6 +1,6 @@
 /* ------- file: -------------------------- tostate.h ------------------
 
-	   rh-convert --to-state[=FILE] (rh_convert, Q-107, Q-120; rh --convert --to-state is the same code): the files of a
+	   rh-convert --to-state[=FILE] (rh_convert, Q-107, Q-120): the files of a
 	   keyword run that a restart reads (J.dat, J20.out, Jgas.dat, the
 	   populations and radiative rates files, molecules.out) are read as a
 	   legacy restart reads them and written to a state.h5 that a TOML
@@ -48,7 +48,7 @@ typedef struct ToState {
 
 /* The whole of --to-state (tostaterun.c, Q-120): the model and the atmosphere of the keyword run built as a run builds them
    (rhProgramBuild), the checks below, the restart files, and state.h5, result.h5 and the ray files written. The state is that
-   of a program for the geometry gp with the keyword file read (readInput); rh-convert and rh --convert --to-state call it */
+   of a program for the geometry gp with the keyword file read (readInput); rh-convert calls it */
 RH_NODISCARD rh_status rhConvertToState(RHState *rh, const GeometryProgram *gp);
 
 /* The checks that come before the restart files are read, once the model and the atmosphere are built: no angle-dependent

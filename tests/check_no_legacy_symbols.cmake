@@ -7,7 +7,10 @@
 # The list is below (B14 of the design): the functions and the table that moved in Q-163, under their old names and
 # under rh-convert's names, so that neither comes back into the library unnoticed. Static functions are in it too: a
 # compiler that keeps a local symbol for one (nm "t") shows it, one that inlines it does not, and either way the
-# check of the public ones holds. Not in it: solverName and initAngleSet, which stay in the core (B13).
+# check of the public ones holds. Not in it: initAngleSet, which stays in the core (B13).
+# Q-170 added what else only rh-convert uses and left the library: the data paths of the legacy defaults and of
+# --convert (src/convert/legacydata.c), solverName (legacycheck.c), the names of the files of a keyword run
+# (legacynames.c), and the radrate-file readers of layer 2 of Q-165.
 #
 # nm without flags: the symbol table of an archive (member by member) or of the shared library (the local, hidden
 # symbols included, which nm -D does not show; librh.so is built with -fvisibility=hidden). Names are normalised
@@ -44,7 +47,10 @@ set(legacy
     keywordKeys keywordSet markKeyword setKeywordValue setOption
     # rh-convert's names (src/convert/legacykeywords.c, legacycheck.c, readkeywords.c, convert.c)
     legacyKeywordsInit legacySet legacySetSynthesised legacyFind legacyFinish legacyKeywordGiven legacyShow
-    legacyDataDefaults readInputKeywords convertConfig)
+    legacyDataDefaults readInputKeywords convertConfig
+    # Q-170: moved to src/convert or gone from the library
+    dataPlanConvert dataLegacyDir legacyRadrateFile legacyRadrateFiles solverName popsRestartForce legacyOutputNames
+    legacyRestartNames)
 
 execute_process(COMMAND ${NM} ${LIB} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if(NOT rc EQUAL 0 OR out STREQUAL "")

@@ -545,25 +545,6 @@ void initAngleSet(AngleSet *angleSet)
 }
 /* ------- end ---------------------------- initAngleSet ------------ */
 
-/* ------- begin -------------------------- solverName -------------- */
-
-/* --- The keyword value of a solver, for the messages -- ----------- */
-
-const char *solverName(enum solver_type solver)
-{
-	switch (solver) {
-	case SOLVER_FIXED_POINT:
-		return "FIXED_POINT";
-	case SOLVER_ANDERSON:
-		return "ANDERSON";
-	case SOLVER_NEWTON_KRYLOV:
-		return "NEWTON_KRYLOV";
-	default:
-		return "NG";
-	}
-}
-/* ------- end ---------------------------- solverName -------------- */
-
 /* ------- begin -------------------------- solverTomlName ---------- */
 
 /* --- The TOML value of solver.method for a solver, for the messages:

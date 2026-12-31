@@ -418,7 +418,7 @@ target_link_libraries(rh_program_build PUBLIC rh_geometry rh_io rh_program_atmos
 # writejgas.c, writegeometry.c, with the writers of each geometry in rh_convert_geom1d, 2d, 3d).
 # rh does not link it: it reads TOML only and writes HDF5 only. The unit tests of the readers and
 # writers link it.
-set(rh_convert_srcs readkeywords legacykeywords legacycheck readvalue readlists readrayinput convert legacynames legacyrestart
+set(rh_convert_srcs readkeywords legacykeywords legacycheck readvalue readlists readrayinput convert legacydata legacynames legacyrestart
   tostate tostateresult tostateray tostaterun
   writeatmos_xdr writeatom_xdr writecoll_xdr writedamp_xdr writeinput_xdr writemetal_xdr writemolec_xdr
   writeopac_xdr writespect_xdr writepops_xdr writeradrate_xdr writej writejgas writegeometry)

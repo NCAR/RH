@@ -64,7 +64,7 @@ static rh_status openState(RHState *rh, const char *who, H5In **in)
 	int       vouched = 1;
 	rh_status status  = h5inOpen(rh, who, stateFile(rh), in);
 
-	/* --- A file made from the files of a keyword run (rh --convert --to-state, Q-107) says its hashes are those of
+	/* --- A file made from the files of a keyword run (rh-convert --to-state, Q-107) says its hashes are those of
 		   the inputs at conversion time, not of the old run -- --------------------------------------- */
 
 	if (status == RH_OK && h5inAttrI32(*in, "provenance", "inputs_vouched", &vouched) && vouched == 0)

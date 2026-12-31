@@ -21,6 +21,7 @@
 #include "state.h"
 #include "options.h"
 #include "datapaths.h"
+#include "legacydata.h"
 #include "legacykeywords.h"
 
 /* --- Function prototypes --                          -------------- */

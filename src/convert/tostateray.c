@@ -1,6 +1,6 @@
 /* ------- file: -------------------------- tostateray.c ---------------
 
-	   rh --convert --to-state (rh_io, Q-110): the ray files of ray mode,
+	   rh-convert --to-state (rh_convert, Q-110): the ray files of ray mode,
 	   spectrum_<mu...>, converted to converted_rays.h5, the layout of
 	   the rays.h5 that a TOML run writes (h5rays.c, docs/OUTPUT.md).
 	   A keyword ray run writes one XDR file per ray (writeRay in

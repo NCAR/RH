@@ -7,7 +7,7 @@
 	   rtol: B-150), and the depth scales
 	   (height, cmass, tau_ref) and the velocity, which the solve may
 	   change (hydrostatic equilibrium), replace the grid's own when
-	   overlay is TRUE. rh --convert --to-state uses it to write the
+	   overlay is TRUE. rh-convert --to-state uses it to write the
 	   results of the old run.
 
 	   --------------------------                      ----------RH-- */
