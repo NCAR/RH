@@ -83,7 +83,7 @@ EXPECT = {
     "ng": ("Accelerate", "SolveLinearEq", "Redistribute"),
     "synthmu": ("rhRestartRates",),
     "stokes": ("rhRestartRates",),
-    "actmol": ("statEquilMolecule", "MolecularProfile"),
+    "actmol": ("solvePoints", "MolecularProfile"),
     "bgscat": ("bgScatterBefore", "bgScatterIterate"),
     "tables": ("readFudgeTable", "readWaveTable"),
     "hydro": ("solveHydrostatic", "dFMetals"),
@@ -106,7 +106,7 @@ CONVERTED = {
     "prdIntegrateRange", "PRDScatter", "prdAngleIntegrateRange", "PRDAngleScatter",
     # Q-142: src/transfer and src/nlte
     "gcheckRun", "warmCapture", "initSolutionMode", "Redistribute", "prdSubIterations", "iterateFixedPoint",
-    "setupVariables", "errorEstimate", "andersonAlloc", "newtonAlloc", "statEquil", "statEquilMolecule",
+    "setupVariables", "errorEstimate", "andersonAlloc", "newtonAlloc", "solvePoints",
     "bgScatterIterate", "bgScatterBefore", "Formal", "alloc_as",
     # Q-143: src/model, src/io (the readers), src/numerics, src/geometry/plane1d
     "SortLambda", "getLambda", "solverSetup", "rhRestartRates", "Accelerate", "SolveLinearEq", "pchipTableInit",
