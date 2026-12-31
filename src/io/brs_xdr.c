@@ -153,7 +153,7 @@ static rh_status brsCheckLayout(RHState *rh, FILE *fp, const char *who, const ch
 					"%s of the previous run predates the layout record (which says how many ray"
 					" directions it had and whether its atmosphere was moving or polarized) and cannot be"
 					" checked against this run: redo the run that wrote %s and %s without reuse"
-					" (OLD_BACKGROUND = FALSE), then reuse",
+					" (storage.background.reuse = false), then reuse",
 					BRS_DOT_OUT, BRS_DOT_OUT, bgfile);
 
 	brsLayoutOfRun(rh, r);

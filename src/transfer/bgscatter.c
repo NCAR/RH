@@ -161,10 +161,10 @@ rh_status bgScatterSetup(RHState *rh)
 		return RH_OK;
 	}
 	Message(rh, " Background scattering iterated at each wavelength (N-51):"
-				" BACKGROUND_OPERATOR = %s,\n  BACKGROUND_ANDERSON_DEPTH = %d,"
-				" BACKGROUND_ITER_LIMIT = %.2E, BACKGROUND_N_MAX_ITER = %d\n",
-			(rh->options->input.bg_operator == BG_OPERATOR_TRIDIAGONAL) ? "TRIDIAGONAL"
-																		: "DIAGONAL",
+				" background.scattering.operator = \"%s\",\n  background.scattering.anderson_depth = %d,"
+				" background.scattering.iter_limit = %.2E, background.scattering.n_max_iter = %d\n",
+			(rh->options->input.bg_operator == BG_OPERATOR_TRIDIAGONAL) ? "tridiagonal"
+																		: "diagonal",
 			rh->options->input.bg_depth, rh->options->input.bg_iterLimit, rh->options->input.bg_NmaxIter);
 
 	/* --- The first sweep iterates every wavelength first -- ------ */
@@ -189,11 +189,11 @@ rh_status bgScatterSetup(RHState *rh)
 	if (rh->ops->bg_linear_fallback(rh) && rh->solver->bgscatter.linear == NULL) {
 		RH_TRY(RH_CALLOC(rh, rh->solver->bgscatter.linear, rh->model->spectrum.Nspect));
 		Message(rh, "  with %s: wavelengths whose albedo"
-					" exceeds BACKGROUND_LINEAR_ALBEDO = %.2f\n  below vertical"
-					" optical depth BACKGROUND_LINEAR_TAU = %.2f use S_LINEAR"
+					" exceeds background.scattering.linear_albedo = %.2f\n  below vertical"
+					" optical depth background.scattering.linear_tau = %.2f use source = \"linear\""
 					" (N-52)\n",
 				(rh->options->input.S_interpolation == S_BEZIER2_PATH) ? "source = \"bezier2_path\""
-																	   : "S_INTERPOLATION = S_BEZIER3",
+																	   : "source = \"bezier3\"",
 				rh->options->input.bg_linearAlbedo, rh->options->input.bg_linearTau);
 	}
 	return RH_OK;

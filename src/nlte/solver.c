@@ -844,7 +844,7 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 		return Fail(rh, RH_E_STATE, routineName, "The iteration state held is that of another solver");
 	if (!resume) {
 		RH_TRY_GOTO(result, cleanup, fixedAlloc(rh));
-		Message(rh, "\n -- SOLVER = FIXED_POINT: x <- G(x), %ld unknowns;"
+		Message(rh, "\n -- solver.method = \"fixed_point\": x <- G(x), %ld unknowns;"
 					" PRD sub-iterations per G: %d;\n    Ng on G: order %d,"
 					" delay %d, period %d%s\n",
 				rh->solver->outer.Nstate, (rh->model->NPRDactive > 0) ? rh->options->input.PRD_NmaxIter : 0,
@@ -924,7 +924,7 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 				 converged ? it->niter : it->niter - 1, it->dpopsmax);
 	if (converged) {
 		Message(rh, "\n -- Converged in %d iterations: max change"
-					" %.4E < ITER_LIMIT = %.4E\n",
+					" %.4E < solver.iter_limit = %.4E\n",
 				it->niter, it->dpopsmax, iterLimit);
 	} else if (stopped && rh->stop.checkpoint) {
 		Message(rh, "\n -- Checkpoint after %d iterations\n", it->niter - 1);
@@ -935,8 +935,8 @@ rh_status iterateFixedPoint(RHState *rh, int NmaxIter, double iterLimit)
 		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	} else {
 		Warning(rh, routineName, "NOT CONVERGED after %d iterations: max change"
-								 " %.4E >= ITER_LIMIT = %.4E.\n The output is not a converged"
-								 " solution; increase N_MAX_ITER or see what limits convergence",
+								 " %.4E >= solver.iter_limit = %.4E.\n The output is not a converged"
+								 " solution; increase solver.n_max_iter or see what limits convergence",
 				it->niter - 1, it->dpopsmax, iterLimit);
 		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	}
@@ -1348,12 +1348,12 @@ static void errorTestInit(RHState *rh, ErrorTest *t)
 	t->Geval     = 0;
 	if (t->limit <= 0.0) return;
 
-	Message(rh, " -- ERROR_LIMIT = %.2E: the run stops when the estimated error"
+	Message(rh, " -- solver.error_limit = %.2E: the run stops when the estimated error"
 				" of the\n    populations, rho, ne and J is below it%s; each"
 				" estimate takes %d plain G\n    steps (memory %.1f MB)\n",
 			t->limit,
 			(rh->options->input.iterLimit_set) ? " and the residual of the populations below"
-												 " ITER_LIMIT"
+												 " solver.iter_limit"
 											   : "",
 			ERROR_STEPS,
 			((double) ERROR_STEPS * errorSize(rh) + 2.0 * rh->solver->outer.Nstate) * sizeof(double) /
@@ -1478,7 +1478,7 @@ static rh_status errorTestStop(RHState *rh, ErrorTest *t, int niter,
 	t->estimate = e;
 	if (e >= 0.0 && e < t->limit) {
 		Message(rh, " -- Iteration %d: residual %.2E, estimated error %.2E <"
-					" ERROR_LIMIT\n",
+					" solver.error_limit\n",
 				niter, r, e);
 
 		/* --- What G sets besides the state, that of G(x) -- -------- */
@@ -1495,7 +1495,7 @@ static rh_status errorTestStop(RHState *rh, ErrorTest *t, int niter,
 	t->target = (e > 0.0) ? MIN(0.8 * r * t->limit / e, 0.8 * r) : 0.5 * r;
 	if (e >= 0.0)
 		Message(rh, " -- Iteration %d: residual %.2E, estimated error %.2E >="
-					" ERROR_LIMIT;\n    next estimate at residual %.2E\n",
+					" solver.error_limit;\n    next estimate at residual %.2E\n",
 				niter, r, e, t->target);
 	else
 		Message(rh, " -- Iteration %d: residual %.2E, no error estimate (a plain"
@@ -1522,7 +1522,7 @@ static void errorTestLimits(RHState *rh, const ErrorTest *t, char *s, size_t n, 
 	char est[32];
 
 	if (t->limit <= 0.0) {
-		snprintf(s, n, "max change %.4E %s ITER_LIMIT = %.4E", dpopsmax,
+		snprintf(s, n, "max change %.4E %s solver.iter_limit = %.4E", dpopsmax,
 				 (converged) ? "<" : ">=", iterLimit);
 		return;
 	}
@@ -1533,26 +1533,26 @@ static void errorTestLimits(RHState *rh, const ErrorTest *t, char *s, size_t n, 
 		snprintf(est, sizeof(est), "unknown,");
 	if (rh->options->input.iterLimit_set)
 		snprintf(s, n,
-				 "max change %.4E %s ITER_LIMIT = %.4E,\n    estimated error %s"
-				 " ERROR_LIMIT = %.2E",
+				 "max change %.4E %s solver.iter_limit = %.4E,\n    estimated error %s"
+				 " solver.error_limit = %.2E",
 				 dpopsmax, (dpopsmax < iterLimit) ? "<" : ">=", iterLimit, est,
 				 t->limit);
 	else
-		snprintf(s, n, "max change %.4E, estimated error %s ERROR_LIMIT = %.2E",
+		snprintf(s, n, "max change %.4E, estimated error %s solver.error_limit = %.2E",
 				 dpopsmax, est, t->limit);
 }
 
 static void errorTestSummary(RHState *rh, const ErrorTest *t)
 {
 	if (t->limit <= 0.0) return;
-	Message(rh, " -- ERROR_LIMIT: %d error estimate%s, %ld G evaluations\n",
+	Message(rh, " -- solver.error_limit: %d error estimate%s, %ld G evaluations\n",
 			t->Nestimate, (t->Nestimate == 1) ? "" : "s", t->Geval);
 }
 /* ------- end ---------------------------- errorTest.c ------------- */
 
 /* ------- begin -------------------------- iterateAnderson.c ------- */
 
-static const char *const extrapolateName[] = {"ALL", "POPULATIONS", "POPULATIONS_RHO"};
+static const char *const extrapolateName[] = {"all", "populations", "populations_rho"};
 
 static bool_t carriedEqual(RHState *rh, const double *x, const double *y)
 {
@@ -1672,20 +1672,20 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 	delay         = MAX(rh->options->input.Anderson_delay, 2);
 
 	if (!resume) {
-		Message(rh, "\n -- SOLVER = ANDERSON: %ld unknowns in %d blocks; PRD"
-					" sub-iterations per G: %d;\n    ANDERSON_DEPTH = %d,"
-					" ANDERSON_DELAY = %d, ANDERSON_COND_MAX = %.1E,\n"
-					"    ANDERSON_SAFEGUARD = %g, ANDERSON_SAFEGUARD_WINDOW = %d,\n"
-					"    ANDERSON_VARIABLES = %s,"
-					" ANDERSON_COEFFICIENTS = %s,\n    ANDERSON_EXTRAPOLATE = %s%s:"
+		Message(rh, "\n -- solver.method = \"anderson\": %ld unknowns in %d blocks; PRD"
+					" sub-iterations per G: %d;\n    solver.anderson.depth = %d,"
+					" solver.anderson.delay = %d, solver.anderson.cond_max = %.1E,\n"
+					"    solver.anderson.safeguard = %g, solver.anderson.safeguard_window = %d,\n"
+					"    solver.anderson.variables = \"%s\","
+					" solver.anderson.coefficients = \"%s\",\n    solver.anderson.extrapolate = \"%s\"%s:"
 					" %ld unknowns in %d blocks extrapolated;\n    memory: history"
 					" and variables %.1f MB, x, G(x) and G at the last accepted"
 					" point %.1f MB\n",
 				rh->solver->outer.Nstate, rh->solver->outer.Nblocks, (rh->model->NPRDactive > 0) ? rh->options->input.PRD_NmaxIter : 0, m,
 				rh->options->input.Anderson_delay, rh->options->input.Anderson_cond_max,
 				rh->options->input.Anderson_safeguard, rh->options->input.Anderson_safeguard_window,
-				(rh->solver->outer.varKind == VARIABLES_LOG) ? "LOG" : "RELATIVE",
-				(opt.per_block) ? "PER_BLOCK" : "GLOBAL",
+				(rh->solver->outer.varKind == VARIABLES_LOG) ? "log" : "relative",
+				(opt.per_block) ? "per_block" : "global",
 				extrapolateName[rh->options->input.Anderson_extrapolate],
 				rh->options->input.Anderson_extrapolate_default ? " (the default)" : "", rh->solver->outer.Npacked, rh->solver->outer.Npack,
 				((3.0 * m + 7 + (rh->solver->outer.varKind == VARIABLES_RELATIVE)) * sizeof(double) + m + 4) *
@@ -1865,7 +1865,7 @@ rh_status iterateAnderson(RHState *rh, int NmaxIter, double iterLimit)
 			errorTestLimits(rh, &it->et, limits, sizeof(limits), it->dpopsmax, iterLimit, FALSE);
 			Warning(rh, routineName,
 					"NOT CONVERGED after %d iterations: %s.\n The output"
-					" is not a converged solution; increase N_MAX_ITER or"
+					" is not a converged solution; increase solver.n_max_iter or"
 					" see what limits convergence",
 					it->niter - 1, limits);
 		}
@@ -2131,16 +2131,16 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 	ctx.status    = RH_OK;
 
 	if (!resume) {
-		Message(rh, "\n -- SOLVER = NEWTON_KRYLOV: %ld unknowns in %d blocks; PRD"
-					" sub-iterations per G: %d;\n    NEWTON_VARIABLES = %s,"
-					" NEWTON_NOISE = %.2E (finite-difference step h = %.2E),\n"
-					"    NEWTON_KRYLOV_MAX = %d (no restart), NEWTON_ETA_MAX = %g;\n"
+		Message(rh, "\n -- solver.method = \"newton_krylov\": %ld unknowns in %d blocks; PRD"
+					" sub-iterations per G: %d;\n    solver.newton.variables = \"%s\","
+					" solver.newton.noise = %.2E (finite-difference step h = %.2E),\n"
+					"    solver.newton.krylov_max = %d (no restart), solver.newton.eta_max = %g;\n"
 					"    forcing: Eisenstat-Walker choice 2, gamma = %g, alpha = %g,"
-					" safeguard above %g,\n    floor 0.5 x ITER_LIMIT / |R|_W;"
+					" safeguard above %g,\n    floor 0.5 x solver.iter_limit / |R|_W;"
 					" line search: lambda = 1 ... 1/%d, Armijo %.0E;\n"
-					"    N_MAX_ITER caps G evaluations; memory %.1f MB\n",
+					"    solver.n_max_iter caps G evaluations; memory %.1f MB\n",
 				rh->solver->outer.Nstate, rh->solver->outer.Nblocks, (rh->model->NPRDactive > 0) ? rh->options->input.PRD_NmaxIter : 0,
-				(rh->solver->outer.varKind == VARIABLES_LOG) ? "LOG" : "RELATIVE", rh->options->input.Newton_noise,
+				(rh->solver->outer.varKind == VARIABLES_LOG) ? "log" : "relative", rh->options->input.Newton_noise,
 				h, k, rh->options->input.Newton_eta_max, NEWTON_EW_GAMMA, NEWTON_EW_ALPHA,
 				NEWTON_EW_SAFE, 1 << NEWTON_N_BACKTRACK, NEWTON_ARMIJO,
 				((k + 1.0 + 12 + (rh->solver->outer.varKind == VARIABLES_RELATIVE)) * sizeof(double) + 4) *
@@ -2373,8 +2373,8 @@ rh_status iterateNewton(RHState *rh, int NmaxIter, double iterLimit)
 			errorTestLimits(rh, &it->et, limits, sizeof(limits), it->dpopsmax, iterLimit, FALSE);
 			Warning(rh, routineName,
 					"NOT CONVERGED after %ld G evaluations"
-					" (N_MAX_ITER = %d): %s.\n The output is not a converged"
-					" solution; increase N_MAX_ITER or see what limits"
+					" (solver.n_max_iter = %d): %s.\n The output is not a converged"
+					" solution; increase solver.n_max_iter or see what limits"
 					" convergence",
 					nw->s.Neval, NmaxIter, limits);
 		}

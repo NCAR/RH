@@ -560,3 +560,25 @@ const char *solverName(enum solver_type solver)
 	}
 }
 /* ------- end ---------------------------- solverName -------------- */
+
+/* ------- begin -------------------------- solverTomlName ---------- */
+
+/* --- The TOML value of solver.method for a solver, for the messages:
+	   the string without the quotes. The core cannot read the table of
+	   keys (tomlkeys.c is in rh_io_read); test_config.c compares the
+	   two -- ------------------------------------------------------ */
+
+const char *solverTomlName(enum solver_type solver)
+{
+	switch (solver) {
+	case SOLVER_FIXED_POINT:
+		return "fixed_point";
+	case SOLVER_ANDERSON:
+		return "anderson";
+	case SOLVER_NEWTON_KRYLOV:
+		return "newton_krylov";
+	default:
+		return "ng";
+	}
+}
+/* ------- end ---------------------------- solverTomlName ---------- */

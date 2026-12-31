@@ -114,13 +114,13 @@ void prdStageBegin(RHState *rh, bool_t resume)
 
 	if (prdStageWanted(TRUE, in->PRD_angle_switch, in->XRD, in->startJ == OLD_J)) {
 		rh->solver->outer.prdStage = PRD_STAGE_AVERAGED;
-		Message(rh, " PRD: angle-dependent PRD starts angle-averaged, switching when the change < PRD_ANGLE_SWITCH = %g x ITER_LIMIT\n",
+		Message(rh, " PRD: angle-dependent PRD starts angle-averaged, switching when the change < prd.angle_switch = %g x solver.iter_limit\n",
 				in->PRD_angle_switch);
 		return;
 	}
 	rh->solver->outer.prdFullFrom = 1;
 	if (in->PRD_angle_switch > 0.0)
-		Message(rh, " PRD: angle-dependent from the start (%s)\n", (in->XRD) ? "PRD_XRD" : "a start from OLD_J");
+		Message(rh, " PRD: angle-dependent from the start (%s)\n", (in->XRD) ? "prd.xrd = true" : "restart.j = true");
 }
 /* ------- end ---------------------------- prdStageBegin.c --------- */
 
@@ -230,12 +230,12 @@ bool_t prdStageCheck(RHState *rh, int niter, int itersLeft, double iterLimit)
 	if (why == PRD_SWITCH_NONE) return FALSE;
 
 	if (why == PRD_SWITCH_RESIDUAL)
-		Message(rh, " PRD: angle-dependent from iteration %d (change r = %.4E < PRD_ANGLE_SWITCH * ITER_LIMIT = %.4E)\n", niter + 1, o->rLast, X * iterLimit);
+		Message(rh, " PRD: angle-dependent from iteration %d (change r = %.4E < prd.angle_switch * solver.iter_limit = %.4E)\n", niter + 1, o->rLast, X * iterLimit);
 	else if (why == PRD_SWITCH_FORCED_ITERS)
-		Message(rh, " PRD: angle-dependent from iteration %d (forced: %d iterations angle-averaged; change r = %.4E, PRD_ANGLE_SWITCH * ITER_LIMIT = %.4E)\n", niter + 1,
+		Message(rh, " PRD: angle-dependent from iteration %d (forced: %d iterations angle-averaged; change r = %.4E, prd.angle_switch * solver.iter_limit = %.4E)\n", niter + 1,
 				o->prdStageIters, o->rLast, X * iterLimit);
 	else
-		Message(rh, " PRD: angle-dependent from iteration %d (forced: %d iterations left; change r = %.4E, PRD_ANGLE_SWITCH * ITER_LIMIT = %.4E)\n", niter + 1, itersLeft, o->rLast,
+		Message(rh, " PRD: angle-dependent from iteration %d (forced: %d iterations left; change r = %.4E, prd.angle_switch * solver.iter_limit = %.4E)\n", niter + 1, itersLeft, o->rLast,
 				X * iterLimit);
 	dropAveragedState(rh);
 	o->prdStage      = PRD_STAGE_FULL;

@@ -90,11 +90,11 @@ enum { HD_ERRLIMIT,
 	   HD_ETAMAX,
 	   NHD };
 
-static const char *const hiName[NHI] = {"solver", "threads", "unknowns", "packed unknowns", "blocks", "ANDERSON_DEPTH", "ANDERSON_DELAY",
-										"ANDERSON_SAFEGUARD_WINDOW", "the variables (LOG or RELATIVE)", "ANDERSON_EXTRAPOLATE",
-										"ANDERSON_COEFFICIENTS", "SOLVE_NE", "wavelengths", "depth points", "rays", "active PRD lines' atoms",
-										"active atoms", "active molecules", "NEWTON_KRYLOV_MAX", "NG_ORDER", "NG_DELAY", "NG_PERIOD", "NG_MOLECULES"};
-static const char *const hdName[NHD] = {"ERROR_LIMIT", "ANDERSON_COND_MAX", "ANDERSON_SAFEGUARD", "NEWTON_NOISE", "NEWTON_ETA_MAX"};
+static const char *const hiName[NHI] = {"solver", "threads", "unknowns", "packed unknowns", "blocks", "solver.anderson.depth", "solver.anderson.delay",
+										"solver.anderson.safeguard_window", "the variables (log or relative)", "solver.anderson.extrapolate",
+										"solver.anderson.coefficients", "chemistry.solve_ne", "wavelengths", "depth points", "rays", "active PRD lines' atoms",
+										"active atoms", "active molecules", "solver.newton.krylov_max", "solver.ng.order", "solver.ng.delay", "solver.ng.period", "solver.ng.molecules"};
+static const char *const hdName[NHD] = {"solver.error_limit", "solver.anderson.cond_max", "solver.anderson.safeguard", "solver.newton.noise", "solver.newton.eta_max"};
 
 /* --- The three modes of one walk over the blob: counting the bytes of a
 	   section, writing it, reading it -- --------------------------- */

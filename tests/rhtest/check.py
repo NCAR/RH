@@ -1,8 +1,14 @@
 """Pass/fail bookkeeping and comparisons."""
 import os
+import re
 import sys
 
 from . import output
+
+
+# An upper-case keyword of the legacy keyword file followed by " =" (Q-168:
+# the progress lines and warnings name the TOML keys, "solver.iter_limit = ...")
+KEYWORD_ECHO = re.compile(r"\b[A-Z][A-Z0-9_]{2,}\s*=")
 
 
 class Checker:
@@ -27,6 +33,12 @@ class Checker:
         if self.verbose or not ok:
             print(f"{'PASS' if ok else 'FAIL'}  {what} {detail}".rstrip())
         return ok
+
+    def no_keyword_echo(self, text, what):
+        """Record that no line of the log text echoes a legacy keyword (NAME =)."""
+        lines = [l for l in text.splitlines() if KEYWORD_ECHO.search(l)]
+        return self.check(not lines, f"{what}: no legacy keyword in the log",
+                          "\n" + "\n".join(lines[:5]) if lines else "")
 
     def report(self, ok, line, label=None):
         """Record ok and always print line; a failure is listed under label

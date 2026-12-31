@@ -679,6 +679,7 @@ RH_NODISCARD rh_status tomlListKeys(FILE *out);
 
 /* the keyword value of a solver (NG, ANDERSON, ...), for the messages (options.c) */
 const char *solverName(enum solver_type solver);
+const char *solverTomlName(enum solver_type solver);
 
 void UpperCase(char *string);
 

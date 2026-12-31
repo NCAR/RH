@@ -62,7 +62,9 @@ def run(name, keywords, require=True):
     r = execute(a.rhf1d, d, timeout=900)
     if not require:
         return d, r
-    return d, r.require().stdout
+    out = r.require().stdout
+    ck.no_keyword_echo(out, name)
+    return d, out
 
 
 EST = re.compile(r" -- Estimated contraction ([0-9.]+) per iteration \(last (\d+) "
@@ -84,13 +86,13 @@ for name, kws in SOLVERS.items():
     n_rho = len(re.findall(r"^ rho CA: delta = [0-9.E+-]+$", out, re.M))
     n_ne = len(re.findall(r"^ ne: delta = [0-9.E+-]+$", out, re.M))
     conv = re.search(r"\n -- Converged (in \d+ iterations|at base point \d+): max change "
-                     r"[0-9.E+-]+ < ITER_LIMIT = [0-9.E+-]+\n(.*\n)", out)
+                     r"[0-9.E+-]+ < solver\.iter_limit = [0-9.E+-]+\n(.*\n)", out)
     est = EST.match(conv.group(2)) if conv else None
     want_est = name == "FIXED_POINT"
     ok = (n_it > 3 and n_rho == n_it and n_ne == n_it and conv is not None and
           (est is not None) == want_est and
           ("Estimated contraction" in out) == want_est and
-          " J: delta = " not in out and "ERROR_LIMIT" not in out)
+          " J: delta = " not in out and "solver.error_limit" not in out)
     ck.report(ok, f"{name}: {n_it} iterations, {n_rho} rho and {n_ne} ne lines; "
                   f"{est.group(0).strip() if est else 'no estimate line'}",
               f"report lines ({name})")
@@ -144,8 +146,8 @@ else:
 
 # --- 4. ERROR_LIMIT
 STOP = re.compile(r" -- Iteration (\d+): residual ([0-9.E+-]+), estimated error "
-                  r"([0-9.E+-]+) < ERROR_LIMIT\n")
-COUNT = re.compile(r" -- ERROR_LIMIT: (\d+) error estimates?, (\d+) G evaluations\n")
+                  r"([0-9.E+-]+) < solver\.error_limit\n")
+COUNT = re.compile(r" -- solver\.error_limit: (\d+) error estimates?, (\d+) G evaluations\n")
 for name in ("ANDERSON", "NEWTON_KRYLOV"):
     d, out = run(f"err_{name}", MAP + SOLVERS[name] +
                  [("ITER_LIMIT", None), ("ERROR_LIMIT", "1e-4"), ("N_MAX_ITER", "400")])
@@ -154,8 +156,8 @@ for name in ("ANDERSON", "NEWTON_KRYLOV"):
     n_j = len(re.findall(r"^ J: delta = [0-9.E+-]+$", out, re.M))
     stop, cnt = STOP.search(out), COUNT.search(out)
     conv = re.search(r"\n -- Converged (in \d+ iterations|at base point \d+): max change "
-                     r"[0-9.E+-]+, estimated error [0-9.E+-]+ < ERROR_LIMIT = 1.00E-04\n", out)
-    ok = (" -- ERROR_LIMIT = 1.00E-04: the run stops when the estimated error" in out and
+                     r"[0-9.E+-]+, estimated error [0-9.E+-]+ < solver\.error_limit = 1.00E-04\n", out)
+    ok = (" -- solver.error_limit = 1.00E-04: the run stops when the estimated error" in out and
           n_it > 3 and n_j == n_it and stop is not None and conv is not None and
           cnt is not None and int(cnt.group(1)) >= 1 and
           int(cnt.group(2)) >= 6 * int(cnt.group(1)) + 1)
@@ -171,16 +173,16 @@ for name in ("ANDERSON", "NEWTON_KRYLOV"):
 
 d, out = run("err_both", MAP + SOLVERS["ANDERSON"] +
              [("ITER_LIMIT", "1e-3"), ("ERROR_LIMIT", "1e-4"), ("N_MAX_ITER", "400")])
-ok = re.search(r"\n -- Converged in \d+ iterations: max change [0-9.E+-]+ < ITER_LIMIT = "
-               r"1.0000E-03,\n    estimated error [0-9.E+-]+ < ERROR_LIMIT = 1.00E-04\n", out) \
-    and "and the residual of the populations below ITER_LIMIT" in out
+ok = re.search(r"\n -- Converged in \d+ iterations: max change [0-9.E+-]+ < solver\.iter_limit = "
+               r"1.0000E-03,\n    estimated error [0-9.E+-]+ < solver\.error_limit = 1.00E-04\n", out) \
+    and "and the residual of the populations below solver.iter_limit" in out
 ck.check(bool(ok), "ITER_LIMIT and ERROR_LIMIT: both in the banner and the convergence message")
 
 d, out = run("err_short", MAP + SOLVERS["ANDERSON"] +
              [("ITER_LIMIT", None), ("ERROR_LIMIT", "1e-8"), ("N_MAX_ITER", "5")])
 cnt = COUNT.search(out)
 ok = re.search(r"NOT CONVERGED after 5 iterations: max change [0-9.E+-]+, estimated error "
-               r"[0-9.E+-]+ >= ERROR_LIMIT = 1.00E-08\.", out) and cnt is not None and \
+               r"[0-9.E+-]+ >= solver\.error_limit = 1.00E-08\.", out) and cnt is not None and \
     cnt.group(1) == "1" and cnt.group(2) == "6"
 ck.check(bool(ok), "N_MAX_ITER reached with ERROR_LIMIT: the estimated error of the output",
          cnt.group(0).strip() if cnt else "(no count line)")

@@ -1056,9 +1056,9 @@ rh_status readAtomicModels(RHState *rh)
 
 		if (!atom->active) {
 			if (atom->initial_solution == ZERO_RADIATION) {
-				result = Fail(rh, RH_E_INPUT, routineName, "ZERO_RADIATION is for ACTIVE atoms only (PASSIVE atom %s).\n"
-														   " A PASSIVE atom keeps its populations: LTE_POPULATIONS,\n"
-														   " or OLD_POPULATIONS with a file of populations to read",
+				result = Fail(rh, RH_E_INPUT, routineName, "initial = \"zero_radiation\" is for ACTIVE atoms only (PASSIVE atom %s).\n"
+														   " A PASSIVE atom keeps its populations: initial = \"lte\",\n"
+														   " or \"old_populations\" with a file of populations to read",
 							  atomID);
 				goto failed;
 			}
@@ -1071,7 +1071,7 @@ rh_status readAtomicModels(RHState *rh)
 			}
 			if (atom->initial_solution == LTE_POPULATIONS && entry->populations_file != NULL) {
 				Warning(rh, routineName, "Populations file %s of PASSIVE atom %s is not read\n"
-										 " with LTE_POPULATIONS (OLD_POPULATIONS reads it)",
+										 " with initial = \"lte\" (\"old_populations\" reads it)",
 						entry->populations_file, atomID);
 			}
 		}
@@ -1091,7 +1091,7 @@ rh_status readAtomicModels(RHState *rh)
 
 		if (atom->initial_solution == OLD_POPULATIONS) {
 			if (entry->populations_file == NULL) {
-				result = Fail(rh, RH_E_INPUT, routineName, "No file with OLD_POPULATIONS specified for atom: %s\n",
+				result = Fail(rh, RH_E_INPUT, routineName, "No file with initial = \"old_populations\" specified for atom: %s\n",
 							  atomID);
 				goto failed;
 			}

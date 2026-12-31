@@ -72,7 +72,7 @@ rh_status Iterate(RHState *rh, int NmaxIter, double iterLimit)
 		workPhase(rh, WORK_FINAL);
 		return RH_OK;
 	}
-	Message(rh, " -- SOLVER = %s%s\n", solverName(rh->options->input.solver),
+	Message(rh, " -- solver.method = \"%s\"%s\n", solverTomlName(rh->options->input.solver),
 			rh->options->input.solver_default ? " (the default)" : "");
 
 	RH_TRY(stageTimer(rh, 1, STAGE_START, NULL));
@@ -307,7 +307,7 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 				 converged ? niter : niter - 1, dpopsmax);
 	if (converged) {
 		Message(rh, "\n -- Converged in %d iterations: max change"
-					" %.4E < ITER_LIMIT = %.4E\n",
+					" %.4E < solver.iter_limit = %.4E\n",
 				niter, dpopsmax, iterLimit);
 	} else if (stopped) {
 		Warning(rh, routineName, "Stopped on request%s after %d iterations:"
@@ -316,8 +316,8 @@ static rh_status iterateNg(RHState *rh, int NmaxIter, double iterLimit)
 		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	} else {
 		Warning(rh, routineName, "NOT CONVERGED after %d iterations: max change"
-								 " %.4E >= ITER_LIMIT = %.4E.\n The output is not a converged"
-								 " solution; increase N_MAX_ITER or see what limits convergence",
+								 " %.4E >= solver.iter_limit = %.4E.\n The output is not a converged"
+								 " solution; increase solver.n_max_iter or see what limits convergence",
 				niter - 1, dpopsmax, iterLimit);
 		SetExitFlag(rh, RH_EXIT_NOT_CONVERGED);
 	}
@@ -537,7 +537,7 @@ rh_status solveSpectrum(RHState *rh, bool_t eval_operator, bool_t redistribute,
 					bs.Niterated, bs.Nsweeps, linearNote(&bs, note, sizeof(note)),
 					(bs.Nunconverged > 0) ? "" : "\n");
 			if (bs.Nunconverged > 0) {
-				Message(rh, "; %ld not converged at BACKGROUND_N_MAX_ITER"
+				Message(rh, "; %ld not converged at background.scattering.n_max_iter"
 							" (estimated error up to %.2E)\n",
 						bs.Nunconverged, bs.rmax);
 			}

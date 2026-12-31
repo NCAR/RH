@@ -170,10 +170,10 @@ void printWork(RHState *rh)
 				rh->solver->work.calls[WORK_PROFILES], rh->solver->work.seconds[WORK_PROFILES],
 				rh->solver->work.calls[WORK_PRDWEIGHTS], rh->solver->work.seconds[WORK_PRDWEIGHTS]);
 		if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
-			Message(rh, "    PRD weights: %ld builds, %ld skipped (PRD_REBUILD_FACTOR = %g)\n",
+			Message(rh, "    PRD weights: %ld builds, %ld skipped (prd.rebuild_factor = %g)\n",
 					rh->solver->work.calls[WORK_PRDWEIGHTS], rh->solver->work.prd_kept, rh->options->input.PRD_rebuild_factor);
 		if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
-			Message(rh, "    PRD angle-dependent weights: %ld builds; angle-dependent PRD from iteration %d (PRD_ANGLE_SWITCH = %g)\n",
+			Message(rh, "    PRD angle-dependent weights: %ld builds; angle-dependent PRD from iteration %d (prd.angle_switch = %g)\n",
 					rh->solver->work.prd_angle_builds, rh->solver->outer.prdFullFrom, rh->options->input.PRD_angle_switch);
 	}
 	if (rh->solver->work.bg_lambda[WORK_INITIAL] + rh->solver->work.bg_lambda[WORK_ITERATE] +

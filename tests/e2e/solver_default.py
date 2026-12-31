@@ -53,9 +53,9 @@ for name, program, rundir, want in (
         ("rh_2d", a.rhsc2d, "rhsc2d", "POPULATIONS_RHO"),
         ("rh_3d", a.rhsc3d, "rhsc3d", "POPULATIONS_RHO")):
     r = run(f"default_{name}", program, rundir, [("N_MAX_ITER", "2")])
-    ok = r.ran and " -- SOLVER = ANDERSON (the default)\n" in r.stdout \
+    ok = r.ran and ' -- solver.method = "anderson" (the default)\n' in r.stdout \
         and "-- Anderson: extrapolated" in r.stdout \
-        and f"ANDERSON_EXTRAPOLATE = {want} (the default):" in r.stdout
+        and f'solver.anderson.extrapolate = "{want.lower()}" (the default):' in r.stdout
     report_run(f"{name} without SOLVER iterates with ANDERSON, {want} (the default)", ok, r)
 
 # --- Without PRD lines: the default is silent, an explicit setting warns
@@ -65,7 +65,7 @@ for gname, program, rundir in (("rh_1d", a.rhf1d, "rhf1d"), ("rh_2d", a.rhsc2d, 
                                ("explicit", [("ANDERSON_EXTRAPOLATE", "POPULATIONS_RHO")], True)):
         r = run(f"noprd_{gname}_{label}", program, rundir, [("N_MAX_ITER", "2"), ("PRD_N_MAX_ITER", "0")] + extra)
         ok = r.ran and (WARN in r.stdout) == warn \
-            and "ANDERSON_EXTRAPOLATE = POPULATIONS_RHO" in r.stdout
+            and 'solver.anderson.extrapolate = "populations_rho"' in r.stdout
         report_run(f"{gname} without PRD lines, POPULATIONS_RHO {label}: "
                    f"{'warns' if warn else 'no warning'}", ok, r)
 
@@ -73,7 +73,7 @@ for gname, program, rundir in (("rh_1d", a.rhf1d, "rhf1d"), ("rh_2d", a.rhsc2d, 
 OLD = [("NG_ORDER", "2"), ("NG_DELAY", "10"), ("NG_PERIOD", "3"),
        ("PRD_ITER_LIMIT", "1.0E-2")]
 r = run("old_file_ng", a.rhf1d, "rhf1d", OLD + [("SOLVER", "NG"), ("N_MAX_ITER", "2")])
-ok = r.ran and " -- SOLVER = NG\n" in r.stdout
+ok = r.ran and ' -- solver.method = "ng"\n' in r.stdout
 report_run("rh (1-D), old keyword file with SOLVER = NG runs with NG", ok, r)
 
 ck.finish("solver_default", work)
