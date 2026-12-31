@@ -757,7 +757,7 @@ rh_status readMolecularModels(RHState *rh)
 		if (entry->initial == OLD_POPULATIONS) {
 			molecule->initial_solution = OLD_POPULATIONS;
 			if (entry->populations_file == NULL) {
-				result = Fail(rh, RH_E_INPUT, routineName, "No file with OLD_POPULATIONS specified for molecule: %s\n",
+				result = Fail(rh, RH_E_INPUT, routineName, "No file with initial = \"old_populations\" specified for molecule: %s\n",
 							  moleculeID);
 				goto failed;
 			}
@@ -773,7 +773,7 @@ rh_status readMolecularModels(RHState *rh)
 
 		if (molecule->initial_solution == UNKNOWN) {
 			result = Fail(rh, RH_E_INPUT, routineName, "Unknown initial solution specified for molecule: %s\n"
-													   "Has to be LTE_POPULATIONS for molecules\n",
+													   "Has to be initial = \"lte\" for molecules\n",
 						  moleculeID);
 			goto failed;
 		}

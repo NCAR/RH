@@ -84,6 +84,7 @@ def solve(name, c, sw=0, extra=()):
     d = tomlcases.setup(work, name, "1d_nofield", "toml", edits=FULL + list(extra) + factor(c, sw))
     r = run.execute(a.rhf1d, d, ["-i", "run.toml"])
     ck.check(r.ran, f"{name} ran", f"(status {r.returncode})\n{r.stdout[-500:]}")
+    ck.no_keyword_echo(r.stdout, name)
     return d, r
 
 
@@ -117,7 +118,7 @@ if None not in (n0, n1, k0, k1):
     ck.check(k1 > 0, "the default keeps weights at some refreshes", f"(kept {k1:g})")
 for r, c, n, k in ((r_always, "0", n0, k0), (r_default, "1", n1, k1)):
     if n is not None:
-        line = "PRD weights: %d builds, %d skipped (PRD_REBUILD_FACTOR = %s)" % (n, k, c)
+        line = "PRD weights: %d builds, %d skipped (prd.rebuild_factor = %s)" % (n, k, c)
         ck.check(line in r.stdout, f"the log says: {line}")
 
 s0, s1 = spectrum(always), spectrum(default)
@@ -145,7 +146,7 @@ LONG = [rep("n_rays = 3", "n_rays = 1"), rep("n_max_iter = 3\niter_limit = 1.0e-
 s_zero, r_zero = solve("sw0", 0, 0, LONG)
 s_def, r_def = solve("sw_default", 0, None, LONG)
 ck.check("PRD: angle-dependent from iteration" not in r_zero.stdout, "angle_switch = 0: no switch line in the log")
-m = re.search(r"PRD: angle-dependent from iteration (\d+) \(change r = (\S+) < PRD_ANGLE_SWITCH \* ITER_LIMIT = (\S+)\)", r_def.stdout)
+m = re.search(r"PRD: angle-dependent from iteration (\d+) \(change r = (\S+) < prd\.angle_switch \* solver\.iter_limit = (\S+)\)", r_def.stdout)
 ck.check(m is not None and int(m.group(1)) > 1 and float(m.group(2)) < float(m.group(3)), "the default logs the switch, after the change fell below angle_switch x iter_limit",
          "(no such line)" if m is None else "(" + m.group(0) + ")")
 f0, f1 = stat(s_zero, "prd_full_from"), stat(s_def, "prd_full_from")

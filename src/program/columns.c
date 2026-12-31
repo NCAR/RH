@@ -542,7 +542,7 @@ rh_status rhRunColumns(RHState *rh, const GeometryProgram *gp)
 	if (T < 1) T = 1;
 	if (S.warm && in->PRD_angle_dep == PRD_ANGLE_DEP) {
 		status = Fail(rh, RH_E_INPUT, ROUTINE,
-					  "columns.warm_start = true with prd.angle_dependence = \"full\" (PRD_ANGLE_DEP): the warm start does not carry the angle-dependent"
+					  "columns.warm_start = true with prd.angle_dependence = \"full\": the warm start does not carry the angle-dependent"
 					  " PRD state (Imu) from one column to the next; use columns.warm_start = false or another prd.angle_dependence");
 		goto done;
 	}

@@ -74,8 +74,8 @@ static const char *bgSupported(RHState *rh)
 			   " background.scattering.linear_albedo < 1 (the operator of the G2 step is"
 			   " not positive, N-93)";
 	if (rh->options->input.S_interpolation != S_LINEAR && rh->options->input.bg_linearAlbedo >= 1.0)
-		return "with S_INTERPOLATION = S_BEZIER3 it needs"
-			   " BACKGROUND_LINEAR_ALBEDO < 1 (the operator of S_BEZIER3 is"
+		return "with formal_solution.source = \"bezier3\" it needs"
+			   " background.scattering.linear_albedo < 1 (the operator of bezier3 is"
 			   " not positive, N-52)";
 	return NULL;
 }

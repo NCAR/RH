@@ -104,6 +104,20 @@ static void testGetLine(void)
 	CHECK_OK(checkNread(rh, 4, 4, "readSomething", 7));
 }
 
+/* --- solverTomlName (the banner) is the TOML value of solver.method (Q-168) -- */
+
+static void testSolverTomlName(void)
+{
+	int s;
+
+	for (s = SOLVER_NG; s <= SOLVER_NEWTON_KRYLOV; s++) {
+		const EnumVal *e = tomlEnumByCode(&tomlKeys[KEY_SOLVER_METHOD], s);
+
+		CHECK(e != NULL && !strcmp(solverTomlName((enum solver_type) s), e->toml),
+			  "solverTomlName(%d) is not the TOML value of solver.method", s);
+	}
+}
+
 static void testSetters(void)
 {
 	enum solver_type solver = SOLVER_NG;
@@ -696,6 +710,7 @@ int main(void)
 		}
 	}
 	testGetLine();
+	testSolverTomlName();
 	testSetters();
 	testReadValues();
 	testReadInput();

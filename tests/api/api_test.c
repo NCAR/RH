@@ -3373,7 +3373,7 @@ static void testCheckpointIdentity(void)
 	{
 		static const struct {
 			const char *method, *kurucz, *errlimit, *what;
-		} other[] = {{"newton_krylov", NULL, NULL, "solver"}, {NULL, NULL, "0.01", "ERROR_LIMIT"}};
+		} other[] = {{"newton_krylov", NULL, NULL, "solver"}, {NULL, NULL, "0.01", "solver.error_limit"}};
 		int m;
 
 		for (m = 0; m < 2; m++) {

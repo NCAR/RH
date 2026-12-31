@@ -377,13 +377,13 @@ int main(void)
 	keep_brs();
 	CHECK(truncate("brs.out", size - 20) == 0, "%s", "truncate brs.out");
 	CHECK(read_bad_brs() == RH_E_DATA && rh->error.message && strstr(rh->error.message, "predates the layout record") &&
-			  strstr(rh->error.message, "OLD_BACKGROUND = FALSE"),
+			  strstr(rh->error.message, "storage.background.reuse = false"),
 		  "brs.out of M-1: %s", rh->error.message ? rh->error.message : "(none)");
 	ClearError(rh);
 	free_brs();
 	CHECK(readBRS(rh, "rhRunRay", "background.dat", TRUE) == RH_E_DATA && rh->error.message &&
 			  strstr(rh->error.message, "of the main run predates the layout record") &&
-			  strstr(rh->error.message, "redo the main run") && !strstr(rh->error.message, "OLD_BACKGROUND"),
+			  strstr(rh->error.message, "redo the main run") && !strstr(rh->error.message, "storage.background.reuse"),
 		  "brs.out of M-1, ray mode: %s", rh->error.message ? rh->error.message : "(none)");
 	ClearError(rh);
 	CHECK(truncate("brs.out", size - 28) == 0, "%s", "truncate brs.out");

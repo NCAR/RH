@@ -356,7 +356,7 @@ ck.check(all(s in (0, 1, 2, 3, 4) for s in st), "maxfail T=2: every status is a 
 
 d = setup("refuse_prd", "", cubeA)
 r = run(d, 2, columns="warm_start = true", prd="full")
-ck.check(r.returncode == EXIT_FATAL and "warm_start" in r.stdout and "PRD_ANGLE_DEP" in r.stdout,
+ck.check(r.returncode == EXIT_FATAL and "warm_start" in r.stdout and "prd.angle_dependence" in r.stdout,
          "refuse: warm_start = true with prd.angle_dependence = full is refused with a message", f"(status {r.returncode})\n{r.tail(8)}")
 ck.check("Column 1 of" not in r.stdout and not os.path.exists(os.path.join(d, "columns.h5")), "refuse: no column was run, no file written", "")
 d = setup("full_cold", "", cubeA)
