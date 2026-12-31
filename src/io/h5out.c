@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <hdf5.h>
 #include <hdf5_hl.h>
@@ -44,7 +45,10 @@ struct H5Out {
 	void       *prev_data;
 	hid_t       file;
 	char       *path, *tmp;
-	char        err[640]; /* the first failure, "" if none */
+	char        err[1280];     /* the first failure, "" if none */
+	int         nretried;      /* the calls that failed and then succeeded when repeated (B-160) */
+	bool_t      gaveup;        /* a call has failed on all its repeats: the later ones are tried once */
+	char        retried[1024]; /* the first of them: the call, the object, the HDF5 error */
 	Dim        *dim;
 	int         Ndim, Ndimalloc;
 	hid_t       dcpl; /* of the datasets with a whole write: no fill, no times */
@@ -53,10 +57,104 @@ struct H5Out {
 
 /* ------- begin -------------------------- failure ---------------- */
 
+/* The innermost entry of the error stack of HDF5, the one nearest to the system call, as "function: description"
+   ("" when the stack is empty); the stack is cleared, so that an old entry never turns up in a later message. The
+   system's errno of a failed write is in the description (H5FDsec2.c: "errno = 5, error message = 'Input/output
+   error'"). The stack is recorded while the printing of it is off (quietOn) */
+
+#define H5OUT_DETAIL 448
+
+static herr_t firstEntry(unsigned n, const H5E_error2_t *e, void *data)
+{
+	char *detail = (char *) data;
+
+	(void) n;
+	if (detail[0] == '\0') snprintf(detail, H5OUT_DETAIL, "%s: %s", e->func_name != NULL ? e->func_name : "?", e->desc != NULL ? e->desc : "");
+	return 0;
+}
+
+static void errDetail(char detail[H5OUT_DETAIL])
+{
+	detail[0] = '\0';
+	H5Ewalk2(H5E_DEFAULT, H5E_WALK_UPWARD, firstEntry, detail);
+	H5Eclear2(H5E_DEFAULT);
+}
+
+static void failDetail(H5Out *out, const char *what, const char *object, const char *detail)
+{
+	if (out->err[0] != '\0') return;
+	if (detail[0] != '\0')
+		snprintf(out->err, sizeof out->err, "%.100s failed for %.600s (%.447s)", what, object, detail);
+	else
+		snprintf(out->err, sizeof out->err, "%.100s failed for %.600s", what, object);
+}
+
 static void fail(H5Out *out, const char *what, const char *object)
 {
-	if (out->err[0] == '\0') snprintf(out->err, sizeof out->err, "%s failed for %s", what, object);
+	char detail[H5OUT_DETAIL];
+
+	errDetail(detail);
+	failDetail(out, what, object, detail);
 }
+
+/* --- A call that fails for a moment (B-160): on a network file system under load a write, a flush or a close
+	   fails and succeeds when it is repeated. The calls to H5Fclose, H5Dclose, H5Fflush and H5Dwrite
+	   (the same buffer to the same selection: repeating it changes nothing) are repeated up to three times, after 0.1, 0.5
+	   and 2 s, a close only while the identifier is still valid (after a failed close it is, and the identifier is
+	   released by the next one that works). A call that succeeds on a repeat is not a failure of the file: it is
+	   counted, and h5outClose warns of it once. When all fail the failure is that of the call, with the error of
+	   HDF5. After one call has failed on all its repeats the others are tried once, so that a file that is gone
+	   does not cost 2.6 s per dataset. id: the identifier of a close, or -1 -- ----------------------------- */
+
+static const double retryDelay[3] = {0.1, 0.5, 2.0};
+
+/* after the failure of attempt n (from 0): whether to try again, having waited */
+static bool_t again(H5Out *out, hid_t id, int n, char detail[H5OUT_DETAIL])
+{
+	struct timespec ts;
+
+	if (n == 0)
+		errDetail(detail);
+	else
+		H5Eclear2(H5E_DEFAULT);
+	if (n >= 3 || out->gaveup || (id >= 0 && H5Iis_valid(id) <= 0)) {
+		out->gaveup = TRUE;
+		return FALSE;
+	}
+	ts.tv_sec  = (time_t) retryDelay[n];
+	ts.tv_nsec = (long) ((retryDelay[n] - (double) ts.tv_sec) * 1e9);
+	nanosleep(&ts, NULL);
+	return TRUE;
+}
+
+static void retried(H5Out *out, const char *what, const char *object, const char *detail)
+{
+	if (out->nretried++ == 0)
+		snprintf(out->retried, sizeof out->retried, "%.100s for %.400s%s%.447s%s", what, object, detail[0] != '\0' ? " (" : "", detail, detail[0] != '\0' ? ")" : "");
+}
+
+#define H5OUT_TRY(out, what, object, id, call)                    \
+	do {                                                          \
+		int  n_;                                                  \
+		char d_[H5OUT_DETAIL] = "";                               \
+		H5Eclear2(H5E_DEFAULT);                                   \
+		for (n_ = 0;; n_++) {                                     \
+			if ((call) >= 0) {                                    \
+				if (n_ > 0) retried((out), (what), (object), d_); \
+				break;                                            \
+			}                                                     \
+			if (!again((out), (id), n_, d_)) {                    \
+				failDetail((out), (what), (object), d_);          \
+				break;                                            \
+			}                                                     \
+		}                                                         \
+	} while (0)
+
+/* A dataset closed. HDF5 releases the identifier of a dataset whose close fails, with the data it still buffered
+   lost (no second close is possible), and the buffer is the sieve buffer of the contiguous datasets: the file
+   access list (h5outOpen, h5outAppend) sets it to 0, so that the data go to the file in H5Dwrite, which can be repeated, and
+   the close has nothing to write */
+#define H5OUT_CLOSE_DATASET(out, object, ds) H5OUT_TRY((out), "H5Dclose", (object), (ds), H5Dclose(ds))
 
 /* the checks: a negative hid_t or herr_t is a failure */
 #define CHECKED(out, what, object, call)               \
@@ -135,6 +233,7 @@ rh_status h5outOpen(RHState *rh, const char *who, const char *path, const char *
 	fapl = H5Pcreate(H5P_FILE_ACCESS);
 	if (fapl >= 0) {
 		if (H5Pset_libver_bounds(fapl, H5F_LIBVER_V110, H5F_LIBVER_V110) < 0) fail(out, "H5Pset_libver_bounds", path);
+		if (H5Pset_sieve_buf_size(fapl, 0) < 0) fail(out, "H5Pset_sieve_buf_size", path);
 		/* (no times in the file: none in the superblock, and the file creation list turns them
 			off for the root group; the lists below do it for the other objects) */
 		fcpl = H5Pcreate(H5P_FILE_CREATE);
@@ -146,7 +245,7 @@ rh_status h5outOpen(RHState *rh, const char *who, const char *path, const char *
 	out->gcpl = H5Pcreate(H5P_GROUP_CREATE);
 	if (out->file < 0 || out->dcpl < 0 || out->gcpl < 0) {
 		Fail(rh, RH_E_DATA, who, "Unable to create the HDF5 file %s", out->tmp);
-		if (out->file >= 0) H5Fclose(out->file);
+		if (out->file >= 0) H5OUT_TRY(out, "H5Fclose", out->path, out->file, H5Fclose(out->file));
 		out->file = -1;
 		h5outDiscard(out);
 		return RH_E_DATA;
@@ -171,7 +270,7 @@ static void freeOut(H5Out *out)
 	int n;
 
 	for (n = 0; n < out->Ndim; n++) {
-		if (out->dim[n].id >= 0) H5Dclose(out->dim[n].id);
+		if (out->dim[n].id >= 0) H5OUT_CLOSE_DATASET(out, out->dim[n].name, out->dim[n].id);
 		free(out->dim[n].name);
 	}
 	free(out->dim);
@@ -188,15 +287,16 @@ static void closeDims(H5Out *out)
 	int n;
 
 	for (n = 0; n < out->Ndim; n++) {
-		if (out->dim[n].id >= 0 && H5Dclose(out->dim[n].id) < 0) fail(out, "H5Dclose", out->dim[n].name);
-		out->dim[n].id = -1;
+		if (out->dim[n].id >= 0) H5OUT_CLOSE_DATASET(out, out->dim[n].name, out->dim[n].id);
+		/* (a close that failed leaves the identifier valid: it is kept, for freeOut to try once more) */
+		if (out->dim[n].id >= 0 && H5Iis_valid(out->dim[n].id) <= 0) out->dim[n].id = -1;
 	}
 }
 
 void h5outDiscard(H5Out *out)
 {
 	closeDims(out);
-	if (out->file >= 0) H5Fclose(out->file);
+	if (out->file >= 0) H5OUT_TRY(out, "H5Fclose", out->path, out->file, H5Fclose(out->file));
 	remove(out->tmp);
 	freeOut(out);
 }
@@ -210,13 +310,34 @@ static rh_status failedStatus(RHState *rh, const char *who, const H5Out *out)
 rh_status h5outClose(RHState *rh, const char *who, H5Out *out)
 {
 	rh_status status = RH_OK;
+	int       before;
 
 	closeDims(out);
-	if (H5Fclose(out->file) < 0) fail(out, "H5Fclose", out->path);
+	/* (flushed first, which can be repeated: what is left for the close to write is the superblock) */
+	if (!h5outFailed(out)) H5OUT_TRY(out, "H5Fflush", out->path, -1, H5Fflush(out->file, H5F_SCOPE_GLOBAL));
+	before = out->nretried;
+	H5OUT_TRY(out, "H5Fclose", out->path, out->file, H5Fclose(out->file));
 	out->file = -1;
+	/* A close that failed and then worked has released the file but may not have written the last of it: the
+	   superblock, which says that the file is no longer open for writing, is not written again (the file then
+	   refuses to open). That is found by opening it. */
+	if (!h5outFailed(out) && out->nretried > before) {
+		hid_t check = H5Fopen(out->tmp, H5F_ACC_RDONLY, H5P_DEFAULT);
+
+		if (check < 0) {
+			char object[700];
+
+			snprintf(object, sizeof object, "%.300s (the close had failed: %.320s)", out->path, out->retried);
+			fail(out, "opening for reading, after a close that was repeated,", object);
+		} else
+			H5Fclose(check);
+	}
 	if (h5outFailed(out)) {
 		status = failedStatus(rh, who, out);
 		remove(out->tmp);
+	} else if (out->nretried > 0) {
+		Warning(rh, who, "Writing the HDF5 file %s: %d call(s) of HDF5 failed and succeeded when repeated (the file is complete); the first: %s",
+				out->path, out->nretried, out->retried);
 	}
 	freeOut(out);
 	return status;
@@ -284,7 +405,8 @@ rh_status h5outAppend(RHState *rh, const char *who, const char *path, H5Out **re
 	snprintf(out->tmp, len + 5, "%s.tmp", path);
 	fapl = H5Pcreate(H5P_FILE_ACCESS);
 	if (fapl >= 0) {
-		if (H5Pset_libver_bounds(fapl, H5F_LIBVER_V110, H5F_LIBVER_V110) >= 0) out->file = H5Fopen(out->tmp, H5F_ACC_RDWR, fapl);
+		if (H5Pset_libver_bounds(fapl, H5F_LIBVER_V110, H5F_LIBVER_V110) >= 0 && H5Pset_sieve_buf_size(fapl, 0) >= 0)
+			out->file = H5Fopen(out->tmp, H5F_ACC_RDWR, fapl);
 		H5Pclose(fapl);
 	}
 	out->dcpl = H5Pcreate(H5P_DATASET_CREATE);
@@ -292,7 +414,7 @@ rh_status h5outAppend(RHState *rh, const char *who, const char *path, H5Out **re
 	if (out->file < 0 || out->dcpl < 0 || out->gcpl < 0 || H5Pset_obj_track_times(out->dcpl, 0) < 0 ||
 		H5Pset_fill_time(out->dcpl, H5D_FILL_TIME_NEVER) < 0 || H5Pset_obj_track_times(out->gcpl, 0) < 0) {
 		Fail(rh, RH_E_DATA, who, "Unable to open the HDF5 file %s for appending", out->tmp);
-		if (out->file >= 0) H5Fclose(out->file);
+		if (out->file >= 0) H5OUT_TRY(out, "H5Fclose", out->path, out->file, H5Fclose(out->file));
 		out->file   = -1;
 		out->append = FALSE; /* (the caller's discard removes nothing it did not make: see h5outDiscard) */
 		freeOut(out);
@@ -376,7 +498,7 @@ static bool_t newDim(H5Out *out, const char *name, size_t n, const double *value
 	} else {
 		out->dim[k].id         = ds;
 		out->dim[k].has_values = (values != NULL);
-		if (values != NULL && H5Dwrite(ds, H5T_NATIVE_DOUBLE, H5S_ALL, H5S_ALL, H5P_DEFAULT, values) < 0) fail(out, "H5Dwrite", path);
+		if (values != NULL) H5OUT_TRY(out, "H5Dwrite", path, -1, H5Dwrite(ds, H5T_NATIVE_DOUBLE, H5S_ALL, H5S_ALL, H5P_DEFAULT, values));
 		CHECKED(out, "H5DSset_scale", path, H5DSset_scale(ds, text));
 		if (values != NULL) {
 			if (units != NULL) attrString(out, ds, path, "units", units);
@@ -558,11 +680,11 @@ static void dataset(H5Out *out, const char *path, const char *dims, hid_t ftype,
 	if ((ds = H5Dcreate2(out->file, path, ftype, space, H5P_DEFAULT, out->dcpl, H5P_DEFAULT)) < 0) {
 		fail(out, "H5Dcreate2", path);
 	} else {
-		if (H5Dwrite(ds, mtype, H5S_ALL, H5S_ALL, H5P_DEFAULT, data) < 0) fail(out, "H5Dwrite", path);
+		H5OUT_TRY(out, "H5Dwrite", path, -1, H5Dwrite(ds, mtype, H5S_ALL, H5S_ALL, H5P_DEFAULT, data));
 		for (k = 0; k < nd && !h5outFailed(out); k++)
 			if (H5DSattach_scale(ds, out->dim[idx[k]].id, (unsigned) k) < 0) fail(out, "H5DSattach_scale", path);
 		addTextAttrs(out, ds, path, units, long_name);
-		if (H5Dclose(ds) < 0) fail(out, "H5Dclose", path);
+		H5OUT_CLOSE_DATASET(out, path, ds);
 	}
 	H5Sclose(space);
 }
@@ -669,8 +791,8 @@ void h5outStreamWrite(H5OutStream *s, size_t record, const double *data)
 	}
 	if (H5Sselect_hyperslab(fspace, H5S_SELECT_SET, start, NULL, count, NULL) < 0)
 		fail(s->out, "H5Sselect_hyperslab", s->path);
-	else if (H5Dwrite(s->ds, H5T_NATIVE_DOUBLE, s->mspace, fspace, H5P_DEFAULT, data) < 0)
-		fail(s->out, "H5Dwrite", s->path);
+	else
+		H5OUT_TRY(s->out, "H5Dwrite", s->path, -1, H5Dwrite(s->ds, H5T_NATIVE_DOUBLE, s->mspace, fspace, H5P_DEFAULT, data));
 	H5Sclose(fspace);
 }
 
@@ -678,7 +800,7 @@ void h5outStreamClose(H5OutStream *s)
 {
 	if (s == NULL) return;
 	if (s->mspace >= 0) H5Sclose(s->mspace);
-	if (s->ds >= 0 && H5Dclose(s->ds) < 0) fail(s->out, "H5Dclose", s->path);
+	if (s->ds >= 0) H5OUT_CLOSE_DATASET(s->out, s->path, s->ds);
 	free(s->path);
 	free(s);
 }
@@ -833,8 +955,8 @@ void h5outRecordWrite(H5OutRecords *s, size_t record, const void *data)
 	}
 	if (H5Sselect_hyperslab(fspace, H5S_SELECT_SET, start, NULL, count, NULL) < 0)
 		fail(s->out, "H5Sselect_hyperslab", s->path);
-	else if (H5Dwrite(s->ds, s->mtype, s->mspace, fspace, H5P_DEFAULT, data) < 0)
-		fail(s->out, "H5Dwrite", s->path);
+	else
+		H5OUT_TRY(s->out, "H5Dwrite", s->path, -1, H5Dwrite(s->ds, s->mtype, s->mspace, fspace, H5P_DEFAULT, data));
 	H5Sclose(fspace);
 }
 
@@ -897,7 +1019,7 @@ void h5outRecordsClose(H5OutRecords *s)
 	if (s == NULL) return;
 	if (s->mspace >= 0) H5Sclose(s->mspace);
 	if (s->kind == H5OUT_REC_STR && s->mtype >= 0) H5Tclose(s->mtype);
-	if (s->ds >= 0 && H5Dclose(s->ds) < 0) fail(s->out, "H5Dclose", s->path);
+	if (s->ds >= 0) H5OUT_CLOSE_DATASET(s->out, s->path, s->ds);
 	free(s->path);
 	free(s);
 }
@@ -905,7 +1027,7 @@ void h5outRecordsClose(H5OutRecords *s)
 void h5outFlush(H5Out *out)
 {
 	if (h5outFailed(out) || out->file < 0) return;
-	if (H5Fflush(out->file, H5F_SCOPE_GLOBAL) < 0) fail(out, "H5Fflush", out->path);
+	H5OUT_TRY(out, "H5Fflush", out->path, -1, H5Fflush(out->file, H5F_SCOPE_GLOBAL));
 }
 /* ------- end ---------------------------- h5outRecords ---------- */
 
