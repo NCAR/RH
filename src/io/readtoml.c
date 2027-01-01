@@ -1388,39 +1388,66 @@ static void checkCheckpoint(Doc *D)
 
 /* ------- begin -------------------------- checkDepthCut ------------ */
 
-/* atmosphere.depth_cut.t_max (Q-171): the value, and the starts that read depth-indexed data (populations, J, Jgas or
-   the molecular concentrations of an earlier run, a checkpoint, the previous column) that the cut would leave on the
-   wrong grid: refused, naming both keys; they come with Q-173. (The keys of 2-D and 3-D are refused as any key of
-   another geometry: checkRest) -- -------------------------------------------------------------------- */
+/* atmosphere.depth_cut.t_max (Q-171) and atmosphere.depth_refine.* (Q-172): the values, and the starts that read
+   depth-indexed data (populations, J, Jgas or the molecular concentrations of an earlier run, a checkpoint, the
+   previous column) that the cut or the refinement would leave on the wrong grid: refused, naming both keys; they come
+   with Q-173. (The keys of 2-D and 3-D are refused as any key of another geometry: checkRest) -- ---------------- */
+
+static void checkDepthRefine(Doc *D)
+{
+	const toml_datum_t *en = get(D, "atmosphere.depth_refine.enabled"), *pts = get(D, "atmosphere.depth_refine.points"), *tau = get(D, "atmosphere.depth_refine.tau_max");
+
+	if (pts != NULL && intOf(pts) != 0 && (intOf(pts) < 3 || intOf(pts) > 100000))
+		problem(D, pts, "atmosphere.depth_refine.points = %d is the number of depth points of the refined grid: it must be 3 to 100000 (or 0 for as many as the atmosphere has after a cut)", intOf(pts));
+	if (tau != NULL && !(isfinite(number(tau)) && number(tau) > 0.0))
+		problem(D, tau, "atmosphere.depth_refine.tau_max = %g is an optical depth at 500 nm: it must be finite and above 0", number(tau));
+	if ((en == NULL || !isTrue(D, "atmosphere.depth_refine.enabled")) && (pts != NULL || tau != NULL))
+		problem(D, (pts != NULL) ? pts : tau, "%s is set, but the refinement is not enabled: set atmosphere.depth_refine.enabled = true, or remove the key",
+				(pts != NULL) ? "atmosphere.depth_refine.points" : "atmosphere.depth_refine.tau_max");
+}
+
+/* the keys that change the depth grid and are set, as "a", "b" or "a and b"; NULL when none */
+
+static const char *depthGridKeys(Doc *D, const toml_datum_t **at)
+{
+	bool_t cut = get(D, "atmosphere.depth_cut.t_max") != NULL, refine = isTrue(D, "atmosphere.depth_refine.enabled");
+
+	*at = cut ? get(D, "atmosphere.depth_cut.t_max") : get(D, "atmosphere.depth_refine.enabled");
+	if (cut && refine) return "atmosphere.depth_cut.t_max and atmosphere.depth_refine.enabled";
+	if (cut) return "atmosphere.depth_cut.t_max";
+	return refine ? "atmosphere.depth_refine.enabled" : NULL;
+}
 
 static void checkDepthCut(Doc *D)
 {
-	const toml_datum_t *d       = get(D, "atmosphere.depth_cut.t_max");
-	static const char   later[] = "not available yet with a depth cut (Q-173)";
+	const toml_datum_t *cut     = get(D, "atmosphere.depth_cut.t_max"), *d;
+	static const char   later[] = "not available yet with a depth cut or refinement (Q-173)";
+	const char         *keys;
 	int                 n;
 
-	if (d == NULL) return;
-	if (!(isfinite(number(d)) && number(d) > 0.0))
-		problem(D, d, "atmosphere.depth_cut.t_max = %g is a temperature in K: it must be finite and above 0", number(d));
+	if (cut != NULL && !(isfinite(number(cut)) && number(cut) > 0.0))
+		problem(D, cut, "atmosphere.depth_cut.t_max = %g is a temperature in K: it must be finite and above 0", number(cut));
+	checkDepthRefine(D);
+	if ((keys = depthGridKeys(D, &d)) == NULL) return;
 	if (D->columns && isTrue(D, "columns.warm_start"))
-		problem(D, get(D, "columns.warm_start"), "columns.warm_start = true with atmosphere.depth_cut.t_max: the departure coefficients of one column are not those of the next, cut at another depth: %s", later);
+		problem(D, get(D, "columns.warm_start"), "columns.warm_start = true with %s: the departure coefficients of one column are not those of the next, on another depth grid: %s", keys, later);
 	if (D->rh->commandline.restart)
-		problem(D, d, "rh --restart with atmosphere.depth_cut.t_max: a checkpoint holds the state of the solve on the depth points of the uncut atmosphere: %s", later);
+		problem(D, d, "rh --restart with %s: a checkpoint holds the state of the solve on the depth points of the atmosphere as read: %s", keys, later);
 	{
 		static const char *const file[] = {"restart.state_file", "restart.j", "restart.jgas", "restart.imu_file", "chemistry.non_ice_file", NULL};
 
 		for (n = 0; file[n] != NULL; n++)
 			if (get(D, file[n]) != NULL && !(get(D, file[n])->type == TOML_BOOLEAN && !get(D, file[n])->u.boolean))
 				problem(D, get(D, file[n]),
-						"%s with atmosphere.depth_cut.t_max: the populations, J or concentrations of an earlier run are on the depth points of the uncut atmosphere: %s",
-						file[n], later);
+						"%s with %s: the populations, J or concentrations of an earlier run are on the depth points of the atmosphere as read: %s",
+						file[n], keys, later);
 	}
 	for (n = 0; n < D->Natoms; n++)
 		if (D->atoms[n].initial == OLD_POPULATIONS)
-			problem(D, D->atoms[n].at, "initial = \"old_populations\" with atmosphere.depth_cut.t_max: the populations of an earlier run are on the depth points of the uncut atmosphere: %s", later);
+			problem(D, D->atoms[n].at, "initial = \"old_populations\" with %s: the populations of an earlier run are on the depth points of the atmosphere as read: %s", keys, later);
 	for (n = 0; n < D->Nmolecules; n++)
 		if (D->molecules[n].initial == OLD_POPULATIONS)
-			problem(D, D->molecules[n].at, "initial = \"old_populations\" with atmosphere.depth_cut.t_max: the populations of an earlier run are on the depth points of the uncut atmosphere: %s", later);
+			problem(D, D->molecules[n].at, "initial = \"old_populations\" with %s: the populations of an earlier run are on the depth points of the atmosphere as read: %s", keys, later);
 }
 /* ------- end ---------------------------- checkDepthCut ------------ */
 

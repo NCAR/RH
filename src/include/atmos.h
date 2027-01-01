@@ -110,6 +110,11 @@ typedef struct {
 		   configured (result.h5 records both only then) -- ---------------------------------------------------- */
 
 	int depthCutFirst, NdepUncut;
+
+	/* --- The refinement of the depth grid of a 1-D run (atmosphere.depth_refine, Q-172): the number of depth points
+		   of the refined grid, 0 when it is not enabled (result.h5 records it and tau_max only then) -- -------- */
+
+	int depthRefinePoints;
 } RHAtmos;
 
 /* --- Associated function prototypes --               -------------- */

@@ -117,6 +117,9 @@ static void inputDefaults(Options *options)
 	in->H_LTE             = FALSE;
 	in->hydrostatic       = FALSE;
 	in->depthCutTmax      = (double) NAN;
+	in->depthRefine       = FALSE;
+	in->depthRefinePoints = 0;
+	in->depthRefineTauMax = 100.0;
 	strcpy(in->KuruczData, "none");
 	in->rlkscatter = FALSE;
 	in->solve_ne   = NONE;

@@ -4,3 +4,7 @@
 # A layer that changes what the options hold (F-24 layer 2: the markers of --show-config) lists its differences here.
 dump	*	^input\.depthCutTmax = nan$	Q-171: the new option field atmosphere.depth_cut.t_max (nan: no cut)
 dump	*	^keySet\.atmosphere\.depth_cut\.t_max = 0$	Q-171: the new key in Options.keySet (137 keys; not set)
+dump	*	^input\.depthRefine = 0$	Q-172: the new option field atmosphere.depth_refine.enabled (0: not refined)
+dump	*	^input\.depthRefinePoints = 0$	Q-172: the new option field atmosphere.depth_refine.points (0: as many as the atmosphere has)
+dump	*	^input\.depthRefineTauMax = 100$	Q-172: the new option field atmosphere.depth_refine.tau_max (default 100)
+dump	*	^keySet\.atmosphere\.depth_refine\.(enabled|points|tau_max) = 0$	Q-172: the three new keys in Options.keySet (140 keys; not set)

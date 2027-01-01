@@ -72,7 +72,8 @@ static rh_status gridRecords(RHState *rh, ColumnsFile *f, int nz, bool_t create)
 {
 	static const char *const dimsX = "x,y", *const dimsZ = "x,y,depth";
 
-	if (!isfinite(rh->options->input.depthCutTmax)) return RH_OK;
+	if (!isfinite(rh->options->input.depthCutTmax) && !rh->options->input.depthRefine) return RH_OK;
+	nz      = columnsFileDepthMax(&rh->options->input, nz);
 	f->nmax = nz;
 	RH_TRY(RH_MALLOC(rh, f->nanGrid, (size_t) nz));
 	for (int k = 0; k < nz; k++) f->nanGrid[k] = (double) NAN;

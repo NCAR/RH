@@ -343,9 +343,12 @@ typedef struct {
 	AngleSet angleSet; /* ANGLE_SET */
 	bool_t   H_LTE;    /* HYDROGEN_LTE */
 	bool_t   hydrostatic;
-	double   depthCutTmax; /* atmosphere.depth_cut.t_max [K] (Q-171): NaN, no cut; else the atmosphere keeps the points from the first
-							   one (from the top) with T <= t_max down (1-D and columns; depthgrid.h) */
-	double B_char;         /* B_STRENGTH_CHAR */
+	double   depthCutTmax;    /* atmosphere.depth_cut.t_max [K] (Q-171): NaN, no cut; else the atmosphere keeps the points from the first
+								  one (from the top) with T <= t_max down (1-D and columns; depthgrid.h) */
+	bool_t depthRefine;       /* atmosphere.depth_refine.enabled (Q-172): the depth grid is refined (1-D and columns; depthgrid.h) */
+	int    depthRefinePoints; /* atmosphere.depth_refine.points: the number of points of the new grid; 0: as many as the atmosphere has (after a cut) */
+	double depthRefineTauMax; /* atmosphere.depth_refine.tau_max: the grid ends at the first point with tau500 >= this (default 100) */
+	double B_char;            /* B_STRENGTH_CHAR */
 	double vmicro_char, vmacro_tresh, lambda_ref;
 	double vmicro_char_kms, vmacro_tresh_kms; /* lines.vmicro_kms and lines.vmacro_threshold_kms as given, in km/s
 												 (--show-config); optionsDerive makes the two above from them */
