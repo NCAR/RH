@@ -10,10 +10,7 @@ usage: depth_refine.py --rh PATH [--src DIR] [--work DIR] [-v]
     and tau500, its depth dimension is max(nz, M);
  b. no new extrema: every refined T, ne and v lies between the two original values that bracket its depth (plane_1d, an atmosphere with
     a velocity that oscillates);
- c. accuracy (plane_1d, FALC_82): the reference is the refinement to 4 N points; A is the original atmosphere subsampled to about N / 2
-    points, uniform in the index with both ends kept; B is the refinement to as many points. B must be closer to the reference than A
-    in the emergent intensity (the largest relative difference over the wavelengths, at the ray with the largest mu). The numbers are
-    printed, and those of A2, the original cut at the same depth as the refinement and then subsampled (a stronger comparison);
+ c. (the accuracy of the refinement is e2e_depth_refine_accuracy, a test of its own: it takes a minute)
  d. the column mode with run.threads = 1 and 3: the intensity and the records are bit for bit the same (as columns_threads.py);
  e. the refusals and the validation of the keys, each with its message;
  f. points = N (and 0) with tau_max beyond the bottom: the run completes; the largest relative difference to the run without the key is
@@ -87,7 +84,7 @@ def refine_lines(points=None, tau_max=None, enabled=True, cut=None):
     return t
 
 
-def toml(geometry, atmos, atm="", columns="", threads=1, atoms=ATOMS, extra="", tight=False):
+def toml(geometry, atmos, atm="", columns="", threads=1, atoms=ATOMS, extra=""):
     """The 1-D toy case of the harness as a columns run (geometry "columns", atmosphere = the cube) or a plane_1d run (atmosphere = a
     MULTI file); atm: more lines of [atmosphere]."""
     t = '[run]\ngeometry = "%s"\nthreads = %d\nstop_file = "STOP_RH"\n\n[atmosphere]\nfile = "%s"\n%s' % (geometry, threads, atmos, atm)
@@ -127,8 +124,6 @@ iter_limit = 1.0e-2
 [output]
 stats = true
 """
-    if tight:  # (the accuracy test: the iteration error must be far below the error of the grids)
-        t = t.replace("iter_limit = 1.0e-2", "iter_limit = 1.0e-5").replace("n_max_iter = 60", "n_max_iter = 300")
     return t + species(atoms) + extra
 
 
@@ -182,9 +177,9 @@ def result(d):
                     cmass=at["cmass"][()], z=f["depth"][()], attrs=dict(at.attrs), mu=f["rays/mu_z"][()])
 
 
-def oned(name, m, atm, idx=None, timeout=1800, tight=False):
+def oned(name, m, atm, idx=None, timeout=1800):
     """A plane_1d run of the MULTI atmosphere m; returns (directory, run result)."""
-    d = setup(name, toml("plane_1d", "atm.atmos", atm=atm, tight=tight), files=(("atm.atmos", write_multi(m, idx)),))
+    d = setup(name, toml("plane_1d", "atm.atmos", atm=atm), files=(("atm.atmos", write_multi(m, idx)),))
     return d, run(d, timeout=timeout)
 
 
@@ -251,39 +246,6 @@ for q in ("T", "ne", "v"):
     worst[q] = bad
 ck.check(all(v == 0 for v in worst.values()), "no new extrema: every refined T, ne and v is between its two bracketing original values", str(worst))
 ck.check(float(np.ptp(O["v"])) > 1e3, "the velocity atmosphere does move (%.3g m/s range)" % np.ptp(O["v"]), "")
-
-# --- c. accuracy ---------------------------------------------------------------------------------------------------------
-
-MA = N // 2
-dref, rref = oned("acc_ref", M0, refine_lines(4 * N, TAUMAX), tight=True)
-idxA = np.unique(np.round(np.linspace(0, N - 1, MA)).astype(int))
-dA, rA = oned("acc_A", M0, "", idx=idxA, tight=True)
-dB, rB = oned("acc_B", M0, refine_lines(idxA.size, TAUMAX), tight=True)
-idxA2 = np.unique(np.round(np.linspace(0, k1, idxA.size)).astype(int))
-dA2, rA2 = oned("acc_A2", M0, "", idx=idxA2, tight=True)
-ck.check(all(r.returncode == EXIT_OK for r in (rref, rA, rB, rA2)), "accuracy: the four runs end with status 0", str([r.returncode for r in (rref, rA, rB, rA2)]))
-Rf, A, Bk, A2 = result(dref), result(dA), result(dB), result(dA2)
-ck.check(same(Rf["lam"], A["lam"]) and same(Rf["lam"], Bk["lam"]) and same(Rf["lam"], A2["lam"]), "accuracy: the wavelength grid is the same in all runs", "")
-LAMMIN = 100.0   # nm: below it (the Lyman continuum and the lines of the transition region) see the note in the print
-sel = Rf["lam"] >= LAMMIN
-
-
-def err(X, s=None):
-    s = slice(None) if s is None else s
-    return float(np.max(np.abs(X["I"][s, RAY] - Rf["I"][s, RAY]) / np.abs(Rf["I"][s, RAY])))
-
-
-eA, eB, eA2 = err(A), err(Bk), err(A2)
-eAl, eBl, eA2l = err(A, sel), err(Bk, sel), err(A2, sel)
-print("accuracy (FALC_82, N = %d, tau_max = %g, M = %d, reference %d points; max relative |dI| over the wavelengths, ray %d, mu = %.3f; the runs are converged to 1e-5):" %
-      (N, TAUMAX, idxA.size, 4 * N, RAY, abs(B0["mu"][RAY])))
-print("   wavelengths              all (%d)    >= %g nm (%d)" % (Rf["lam"].size, LAMMIN, int(sel.sum())))
-print("   A  original, every 2nd point, ends kept   %.4e   %.4e" % (eA, eAl))
-print("   B  refined to the same number of points   %.4e   %.4e   (A / B = %.2f, %.2f)" % (eB, eBl, eA / eB, eAl / eBl))
-print("   A2 original cut at tau_max, subsampled    %.4e   %.4e" % (eA2, eA2l))
-print("   points with T > 1e4 K: original %d, A %d, B %d, reference %d" % (int((B0["T"] > 1e4).sum()), int((A["T"] > 1e4).sum()), int((Bk["T"] > 1e4).sum()), int((Rf["T"] > 1e4).sum())))
-ck.check(eBl < eAl, "accuracy: at the wavelengths >= %g nm the refined atmosphere (B) is closer to the reference than the subsampled one (A)" % LAMMIN, "B %.3e, A %.3e" % (eBl, eAl))
-ck.check(eBl < eA2l, "accuracy: ... and than the original cut at the same depth and then subsampled (A2)", "B %.3e, A2 %.3e" % (eBl, eA2l))
 
 # --- d. the column mode: the grid and the threads --------------------------------------------------------------------------
 
