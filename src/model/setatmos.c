@@ -125,7 +125,10 @@ static rh_status copyInput(RHState *rh, const RHAtmosInput *in, AtmosData *ad, B
 	RH_TRY(dupVector(rh, s->vel, N, &d->vel));
 	RH_TRY(dupVector(rh, s->vturb, N, &d->vturb));
 	RH_TRY(allocMatrixDouble(rh, N_HYDROGEN_MULTI, N, &d->nH));
-	if (s->nH != NULL) memcpy(d->nH[0], s->nH[0], (size_t) N_HYDROGEN_MULTI * (size_t) N * sizeof(double));
+	if (s->nH != NULL) {
+		/* (row by row: the rows of a descriptor are not always one block of N_HYDROGEN_MULTI * N, e.g. after a depth cut, Q-171) */
+		for (int n = 0; n < N_HYDROGEN_MULTI; n++) memcpy(d->nH[n], s->nH[n], (size_t) N * sizeof(double));
+	}
 	if (in->field.present) {
 		ad->field.present = TRUE;
 		RH_TRY(dupVector(rh, in->field.B, N, &ad->field.B));

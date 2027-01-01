@@ -15,6 +15,7 @@
 	   the legacy front end is rh-convert's (src/convert/legacykeywords.c,
 	   F-24 Q-163) -- --------------------------------------------- */
 
+#include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -115,6 +116,7 @@ static void inputDefaults(Options *options)
 	in->background_double = FALSE;
 	in->H_LTE             = FALSE;
 	in->hydrostatic       = FALSE;
+	in->depthCutTmax      = (double) NAN;
 	strcpy(in->KuruczData, "none");
 	in->rlkscatter = FALSE;
 	in->solve_ne   = NONE;

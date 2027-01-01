@@ -86,6 +86,7 @@ static const KeyInfo info[] = {
 	{"ray.background_file", NULL, NULL, NULL, RAYMODE, NULL, NULL, FALSE},
 	{"ray.ascii_table", "false", NULL, NULL, RAYMODE, NULL, NULL, FALSE},
 	{"atmosphere.file", "null", NULL, "required", NULL, NULL, NULL, TRUE},
+	{"atmosphere.depth_cut.t_max", "null", NULL, "absent: no cut", NULL, NULL, NULL, FALSE},
 	{"abundances.file", "null", NULL, "required", NULL, NULL, NULL, TRUE},
 	{"angles.set", "\"gauss_legendre\"", "null", "required in 2-D and 3-D", NULL,
 	 "[\"gauss_legendre\", \"vertical\", \"gauss_lobatto\", \"eddington\"]",

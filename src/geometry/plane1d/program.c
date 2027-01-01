@@ -80,6 +80,13 @@ static int velocities_1D(RHState *rh, const double *v[3])
 	return 1;
 }
 
+static int depthScales_1D(const RHState *rh, const double **height, const double **tau_ref)
+{
+	*height  = rh->atmos->grid->height;
+	*tau_ref = rh->atmos->grid->tau_ref;
+	return rh->atmos->grid->Ndep;
+}
+
 const GeometryProgram geometryProgram1D = {.name                = "1-D plane-parallel",
 										   .topology            = ONE_D_PLANE,
 										   .ops                 = &geometryOps1D,
@@ -98,6 +105,7 @@ const GeometryProgram geometryProgram1D = {.name                = "1-D plane-par
 										   .free_geometry       = freeGeometry_1D,
 										   .free_grid           = freeGrid_1D,
 										   .velocities          = velocities_1D,
+										   .depth_scales        = depthScales_1D,
 										   .ray_columns         = rayColumns_1D,
 										   .ray_file_name       = rayFileName_1D,
 										   .ray_header          = rayHeader_1D};

@@ -403,7 +403,7 @@ target_link_libraries(rh_program_atmos PUBLIC rh_io)
 # rh_program_build (Q-120): the per-geometry setup that rh and rh-convert --to-state share
 # (src/program/build.c): the state of a program for a geometry, and the build of the model
 # and the atmosphere of a run (rhProgramBuild), with hooks for what a mode adds.
-add_library(rh_program_build STATIC ${RH_SRC}/program/build.c)
+add_library(rh_program_build STATIC ${RH_SRC}/program/build.c ${RH_SRC}/program/depthgrid.c)
 target_include_directories(rh_program_build PUBLIC ${RH_SRC}/program ${RH_SRC}/geometry)
 target_link_libraries(rh_program_build PUBLIC rh_geometry rh_io rh_program_atmos)
 
@@ -913,6 +913,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(examples_read examples_read --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(columns_threads columns_threads --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(columns_rerun columns_rerun --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(columns_depthcut columns_depthcut --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(prd_hybrid prd_hybrid --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(quiet_log quiet_log --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_g solver_g --rh $<TARGET_FILE:rh_main>)

@@ -7,7 +7,9 @@
 
 	   --------------------------                      ----------RH-- */
 
+#include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "rh.h"
 #include "atom.h"
@@ -26,6 +28,7 @@
 #include "atmosinput.h"
 #include "modelbuild.h"
 #include "build.h"
+#include "depthgrid.h"
 #include "fileloader.h"
 
 /* ------- begin -------------------------- rhProgramStateMake.c ---- */
@@ -85,6 +88,22 @@ rh_status rhProgramReadData(RHState *rh)
 
 /* ------- begin -------------------------- rhProgramBuild.c -------- */
 
+/* --- atmosphere.depth_cut.t_max (Q-171): the descriptor is cut before the atmosphere is set, after the grid flags
+	   of the model were taken from the atmosphere as read (deliberately: the wavelength grid of the model is that of the
+	   uncut atmosphere, as in the columns geometry). A failure stops the run with the message -- --------------- */
+
+static bool_t depthCutConfigured(const RHState *rh)
+{
+	return isfinite(rh->options->input.depthCutTmax);
+}
+
+static rh_status cutAtmosInput(RHState *rh, RHAtmosInput *input, DepthCut *cut)
+{
+	memset(cut, 0, sizeof *cut);
+	if (!depthCutConfigured(rh)) return RH_OK;
+	return rhDepthCut(rh, input, rh->options->input.depthCutTmax, cut);
+}
+
 /* --- rhReadStatePopsRestart as a hook of rhSetAtmos (user is not used) -- */
 
 static rh_status readStatePopsHook(RHState *rh, void *user)
@@ -96,7 +115,8 @@ static rh_status readStatePopsHook(RHState *rh, void *user)
 rh_status rhProgramBuild(RHState *rh, const GeometryProgram *gp, AtmosReader *ctx, RHAtmosInput *input,
 						 const RHBuildParams *params)
 {
-	bool_t oneD = (gp->topology == ONE_D_PLANE);
+	bool_t   oneD = (gp->topology == ONE_D_PLANE);
+	DepthCut cut;
 
 	RH_TRY(rhAttachAnalysisWriter(rh)); /* metals.out and molecules.out of Background (Q-78 a) */
 
@@ -116,6 +136,7 @@ rh_status rhProgramBuild(RHState *rh, const GeometryProgram *gp, AtmosReader *ct
 	if (oneD) {
 		RH_TRY(rhParseAtmosInput(rh, ctx, input)); /* the file and the field, in the units of the file */
 		rhSetModelGridFlags(rh, input);            /* the model is built for this atmosphere */
+		RH_TRY(cutAtmosInput(rh, input, &cut));    /* (after the flags: Q-171) */
 	} else {
 		RH_TRY(rhReadAtmosphere(rh, gp, ctx)); /* parsed, built, and the NON_ICE file decoded (Q-74 b, c) */
 		if (rh->atmos->Stokes) RH_TRY(gp->Bproject(rh));
@@ -141,6 +162,10 @@ rh_status rhProgramBuild(RHState *rh, const GeometryProgram *gp, AtmosReader *ct
 		RHSetAtmosParams sp = {.analyze = (params->mode == RUN_MODE_RUN || params->mode == RUN_MODE_TOSTATE), .beforeArrays = params->fromCheckpoint ? NULL : readStatePopsHook, .afterBuild = parseNonIceHook};
 
 		RH_TRY(oneD ? rhSetAtmos(rh, input, &sp) : rhSetAtmosReader(rh, gp, ctx, &sp));
+	}
+	if (oneD && depthCutConfigured(rh)) {
+		rh->atmos->depthCutFirst = cut.first;
+		rh->atmos->NdepUncut     = cut.ndepOriginal;
 	}
 	if (params->afterSetAtmos != NULL) RH_TRY(params->afterSetAtmos(rh, params->user));
 	return RH_OK;

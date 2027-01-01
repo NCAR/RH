@@ -104,6 +104,12 @@ typedef struct {
 		   key of the scratch files -- ----------------------------- */
 
 	unsigned char asread_sha256[32];
+
+	/* --- The depth cut of a 1-D run (atmosphere.depth_cut.t_max, Q-171), made before the atmosphere was set: the index of
+		   the new top in the atmosphere as read, and the number of its depth points. The second is 0 when no cut is
+		   configured (result.h5 records both only then) -- ---------------------------------------------------- */
+
+	int depthCutFirst, NdepUncut;
 } RHAtmos;
 
 /* --- Associated function prototypes --               -------------- */
