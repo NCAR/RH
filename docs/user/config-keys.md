@@ -110,6 +110,10 @@ Path to the atmosphere file. It is required. In 1-D it is in the MULTI format an
 
 Optional path to a file giving the radiation incident on the top of the atmosphere. Leave it out for no incident radiation. It exists in 1-D only; in 2-D and 3-D the top boundary comes from the atmosphere file and the key is an error. It is not available in the `columns` geometry.
 
+## atmosphere.depth_cut.t_max
+
+Optional temperature in K above which the top of the atmosphere is dropped. Starting from the top (depth index 0), the first point with a temperature at or below this value becomes the new top, and the points above it are removed; nothing is interpolated, and a cool point inside a hot corona counts as the top. It exists in the 1-D geometry and the `columns` geometry (each column is cut) and is an error in 2-D and 3-D. The value must be finite and above 0. If no point is at or below it, or fewer than 3 points would remain, the run stops (a column of the `columns` geometry fails, with a message that names the value and the temperature range). Leave the key out for no cut. The wavelength grid is that of the atmosphere before the cut. A 1-D run records the index of the new top and the original number of depth points on `/atmosphere` in `result.h5`; a `columns` run records them, with the height and tau500 of every column, in `columns.h5`. It cannot be combined with a start that reads depth-indexed data (`columns.warm_start`, `restart.state_file`, `old_populations`, `chemistry.non_ice_file`, `rh --restart`); those are refused.
+
 ## atmosphere.hydrostatic
 
 If `true`, the 1-D atmosphere is brought into hydrostatic equilibrium during the solution, as a step of the NG solver. This applies to the 1-D plane-parallel geometry only and needs [`solver.method`](#solver-method) `= "ng"`; any other method is an error. It is not available in the `columns` geometry.

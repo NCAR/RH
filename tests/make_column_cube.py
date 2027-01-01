@@ -3,7 +3,7 @@
 
 usage: make_column_cube.py OUT.h5 [--src DIR] [--nx 3] [--ny 4] [--nt 2] [--nhydr 6|1] [--field]
                            [--bad X,Y] [--units] [--bottom-first] [--z-per-column] [--no-ne]
-                           [--boundary-top N] [--boundary-bottom N] [--f4] [--neg-vturb]
+                           [--boundary-top N] [--boundary-bottom N] [--f4] [--neg-vturb] [--hot-top N]
 
 The cube is SI, (nt, nx, ny, nz) with z fastest and the top of the atmosphere at index 0, z decreasing.
 Every column is the FAL-C column with a smooth perturbation of the temperature (a few per cent) and a
@@ -15,7 +15,11 @@ at neighbouring depth points (the "jagged" atmosphere of the solver tests).
 `units` attributes, --bottom-first writes z increasing (a cube that must be refused), --z-per-column
 writes z as (nt, nx, ny, nz), --no-ne leaves out the electron density (must be refused), --f4 writes the
 arrays as float32 (the rest of the data stays double), --neg-vturb sets velocity_turbulent of column (0, 1) at depth point 5 to
--500 m/s (must be refused).
+-500 m/s (must be refused). --hot-top N prepends N points above every column (nz + N depth points), a "corona" with
+T = 1.2e5 K (at the lowest of them) rising by 2e4 K per point upwards, ne and nH falling by a factor of 0.8 per point, the
+heights continuing at the spacing of the top interval, and vertical velocity, microturbulence and field those of the
+top point of the column (so that the velocities stay within the range of the rest of the column: the moving flag and the
+wavelength grid are those of the column without them); the depth cut of tests/e2e/columns_depthcut.py drops them.
 
 No file of RH 1.5D is used or copied: the data are made here, from the FAL-C file of this repository.
 `write_cube` is the function that the e2e tests import."""
@@ -47,7 +51,28 @@ def height_scale(lgm, nh):
     return z
 
 
-def column_data(src, nx, ny, nt, bad=(), field=False):
+def prepend_hot(d, n):
+    """The arrays of column_data with n points above the top (index 0) of every column: a hot, thin, static-looking
+    corona. z (nz,) stays the same for every column; the others are (nt, nx, ny, nz) or (nt, 6, nx, ny, nz)."""
+    z = d["z"]
+    age = np.arange(n, 0, -1)                           # steps above the old top, top point first
+    d["z"] = np.concatenate([z[0] + age * (z[0] - z[1]), z])
+    hot = 1.2e5 + 2.0e4 * (age - 1)                     # K, rising upwards
+    fall = 0.8 ** age
+    for k, v in list(d.items()):
+        if k == "z":
+            continue
+        top = v[..., 0:1]                               # the top point of each column
+        if k == "temperature":
+            pre = np.broadcast_to(hot, top.shape[:-1] + (n,))
+        elif k in ("electron_density", "hydrogen_populations"):
+            pre = top * fall
+        else:                                           # velocity_z, velocity_turbulent, B_x, B_y, B_z
+            pre = np.broadcast_to(top, top.shape[:-1] + (n,))
+        d[k] = np.concatenate([pre, v], axis=-1)
+
+
+def column_data(src, nx, ny, nt, bad=(), field=False, hot_top=0):
     lgm, T0, ne0, v0, vt0, nh0 = read_falc(src)
     nz = len(T0)
     z = height_scale(lgm, nh0)
@@ -76,13 +101,15 @@ def column_data(src, nx, ny, nt, bad=(), field=False):
         out["B_x"] = B * 0.6
         out["B_y"] = B * 0.3
         out["B_z"] = B * 0.7
+    if hot_top > 0:
+        prepend_hot(out, hot_top)
     return out
 
 
 def write_cube(path, src, nx=3, ny=4, nt=2, nhydr=6, field=False, bad=(), units=False, bottom_first=False, z_per_column=False,
-               no_ne=False, boundary_top=0, boundary_bottom=1, f4=False, neg_vturb=False):
+               no_ne=False, boundary_top=0, boundary_bottom=1, f4=False, neg_vturb=False, hot_top=0):
     import h5py
-    d = column_data(src, nx, ny, nt, bad=bad, field=field)
+    d = column_data(src, nx, ny, nt, bad=bad, field=field, hot_top=hot_top)
     if neg_vturb:
         d["velocity_turbulent"][:, 0, 1, 5] = -500.0           # column (0, 1), depth point 5, every snapshot
     nz = d["z"].size
@@ -134,10 +161,11 @@ def main():
     p.add_argument("--boundary-bottom", type=int, default=1)
     p.add_argument("--f4", action="store_true")
     p.add_argument("--neg-vturb", action="store_true")
+    p.add_argument("--hot-top", type=int, default=0, help="prepend N hot points above every column")
     a = p.parse_args()
     bad = (tuple(int(t) for t in a.bad.split(",")),) if a.bad else ()
     write_cube(a.out, a.src, a.nx, a.ny, a.nt, a.nhydr, a.field, bad, a.units, a.bottom_first, a.z_per_column, a.no_ne,
-               a.boundary_top, a.boundary_bottom, a.f4, a.neg_vturb)
+               a.boundary_top, a.boundary_bottom, a.f4, a.neg_vturb, a.hot_top)
 
 
 if __name__ == "__main__":
