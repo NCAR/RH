@@ -40,7 +40,7 @@ RH_NODISCARD rh_status rhDepthCut(RHState *rh, RHAtmosInput *in, double tmax, De
 	   unchanged; T, ne and the rows of nH are then interpolated by PCHIP in that variable (in the logarithm), v and vturb and the
 	   field (as Cartesian components) as they are. PCHIP adds no extrema.
 
-	   rhDepthRefine: in has N points (the cut descriptor), tau and nHtot the N values of its set-up. *out has arrays of M
+	   rhDepthRefine: tWeight is the factor of the T term of the measure (atmosphere.depth_refine.t_weight, 1: RH 1.5D's); in has N points (the cut descriptor), tau and nHtot the N values of its set-up. *out has arrays of M
 	   values made by the caller (dscale, T, ne, vel, vturb, the six rows of nH (zeroed when in has none: NnH 0), and the field
 	   when in has one); they are filled, with ID, scaleStr, gravity, Ndep = M, NnH, and the boundary radiation as in's.
 	   Failure, RH_E_DATA with the message: the top point is already at tauMax, or the result is not monotone, finite and positive
@@ -48,8 +48,8 @@ RH_NODISCARD rh_status rhDepthCut(RHState *rh, RHAtmosInput *in, double tmax, De
 
 	   rhDepthRefineReplace (1-D): makes the M-sized arrays itself and puts them into *in in place of the parser's, which are
 	   freed (the boundary radiation is kept), so that whoever frees the descriptor still can. On failure *in is unchanged. */
-RH_NODISCARD rh_status rhDepthRefine(RHState *rh, const RHAtmosInput *in, int M, double tauMax, const double *tau, const double *nHtot, RHAtmosInput *out);
-RH_NODISCARD rh_status rhDepthRefineReplace(RHState *rh, RHAtmosInput *in, int M, double tauMax, const double *tau, const double *nHtot);
+RH_NODISCARD rh_status rhDepthRefine(RHState *rh, const RHAtmosInput *in, int M, double tauMax, double tWeight, const double *tau, const double *nHtot, RHAtmosInput *out);
+RH_NODISCARD rh_status rhDepthRefineReplace(RHState *rh, RHAtmosInput *in, int M, double tauMax, double tWeight, const double *tau, const double *nHtot);
 
 /* The preliminary set-up of the refinement: rhSetAtmos on *in as it is (no hooks, no analysis output; keepForWarm as the set that
    follows has it), and tau500 (tau_ref) and the total hydrogen density of its N depth points copied into tau and nHtot (N values

@@ -63,7 +63,7 @@ _Static_assert(sizeof(int) == 4 && sizeof(double) == 8 && sizeof(bool_t) == 4,
 			   "optionsdump.c: the kinds D_INT and D_DOUBLE assume 4-byte int, bool_t and enum, 8-byte double");
 _Static_assert(sizeof(enum solution) == sizeof(int) && sizeof(enum Topology) == sizeof(int),
 			   "optionsdump.c: an enumeration is dumped as an int");
-_Static_assert(sizeof(InputData) == 7016, "InputData changed: add the new field to inputTable in optionsdump.c");
+_Static_assert(sizeof(InputData) == 7024, "InputData changed: add the new field to inputTable in optionsdump.c");
 _Static_assert(sizeof(DataOptions) == 160, "DataOptions changed: add the new field to dataTable in optionsdump.c");
 _Static_assert(sizeof(ColumnsOptions) == 72, "ColumnsOptions changed: add the new field to columnsTable in optionsdump.c");
 _Static_assert(sizeof(CheckpointOptions) == 176, "CheckpointOptions changed: add the new field to checkpointTable in optionsdump.c");
@@ -71,7 +71,7 @@ _Static_assert(sizeof(RayOptions) == 128, "RayOptions changed: add the new field
 _Static_assert(sizeof(GivenValues) == 8, "GivenValues changed: add the new field to givenTable in optionsdump.c");
 _Static_assert(sizeof(SpeciesEntry) == 32, "SpeciesEntry changed: dumpSpecies in optionsdump.c prints its fields");
 _Static_assert(sizeof(KuruczList) == 24, "KuruczList changed: dumpKurucz in optionsdump.c prints its fields");
-_Static_assert(sizeof(Options) == 8384, "Options changed: add the new field to optionsTable in optionsdump.c");
+_Static_assert(sizeof(Options) == 8400, "Options changed: add the new field to optionsTable in optionsdump.c");
 
 static const DumpField inputTable[] = {
 	FS(InputData, atmos_input), FS(InputData, abund_input), FS(InputData, wavetable_input),
@@ -113,7 +113,7 @@ static const DumpField inputTable[] = {
 	FD(InputData, bg_linearAlbedo), FD(InputData, bg_linearTau), FD(InputData, errorLimit),
 	FI(InputData, iterLimit_set), FI(InputData, Nrays), FI(InputData, angleSet.set),
 	FI(InputData, angleSet.Ninclination), FI(InputData, angleSet.Nazimuth), FI(InputData, H_LTE),
-	FI(InputData, hydrostatic), FD(InputData, depthCutTmax), FI(InputData, depthRefine), FI(InputData, depthRefinePoints), FD(InputData, depthRefineTauMax), FD(InputData, B_char), FD(InputData, vmicro_char),
+	FI(InputData, hydrostatic), FD(InputData, depthCutTmax), FI(InputData, depthRefine), FI(InputData, depthRefinePoints), FD(InputData, depthRefineTauMax), FD(InputData, depthRefineTWeight), FD(InputData, B_char), FD(InputData, vmicro_char),
 	FD(InputData, vmacro_tresh), FD(InputData, lambda_ref), FD(InputData, vmicro_char_kms),
 	FD(InputData, vmacro_tresh_kms), FI(InputData, vacuum_to_air), FI(InputData, Nthreads)};
 

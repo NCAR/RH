@@ -302,8 +302,10 @@ static void describeDepthRefine(const RHState *rh, enum OptionKey k, Shown *s)
 		tomlFmtBool(s->text, sizeof(s->text), o->input.depthRefine);
 	else if (k == KEY_ATMOSPHERE_DEPTH_REFINE_POINTS)
 		tomlFmtInt(s->text, sizeof(s->text), o->input.depthRefinePoints);
-	else
+	else if (k == KEY_ATMOSPHERE_DEPTH_REFINE_TAU_MAX)
 		tomlFmtFloat(s->text, sizeof(s->text), o->input.depthRefineTauMax);
+	else
+		tomlFmtFloat(s->text, sizeof(s->text), o->input.depthRefineTWeight);
 }
 /* ------- end ---------------------------- describeDepthRefine ----- */
 
@@ -339,7 +341,7 @@ rh_status printConfig(RHState *rh, FILE *out)
 			dataDescribe(rh, kd, &s);
 		else if (k == KEY_ATMOSPHERE_DEPTH_CUT_T_MAX)
 			describeDepthCut(rh, &s);
-		else if (k >= KEY_ATMOSPHERE_DEPTH_REFINE_ENABLED && k <= KEY_ATMOSPHERE_DEPTH_REFINE_TAU_MAX)
+		else if (k >= KEY_ATMOSPHERE_DEPTH_REFINE_ENABLED && k <= KEY_ATMOSPHERE_DEPTH_REFINE_T_WEIGHT)
 			describeDepthRefine(rh, (enum OptionKey) k, &s);
 		else if (kd->legacy != NULL)
 			tomlDescribeSimple(rh, kd, &s);

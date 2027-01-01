@@ -420,7 +420,7 @@ static rh_status refineColumn(Worker *W, RHState *cs, RHAtmosInput *input, Colum
 	pthread_mutex_unlock(&S->logLock);
 	if (status != RH_OK) return status;
 	scratchInput(&W->rs, input->field.present, &out);
-	status = rhDepthRefine(cs, input, rhDepthRefinePoints(in, input->atmos.Ndep), in->depthRefineTauMax, W->sc.tauSet, W->sc.nHtotSet, &out);
+	status = rhDepthRefine(cs, input, rhDepthRefinePoints(in, input->atmos.Ndep), in->depthRefineTauMax, in->depthRefineTWeight, W->sc.tauSet, W->sc.nHtotSet, &out);
 	if (status != RH_OK) return status;
 	*input    = out;
 	rec->ndep = out.atmos.Ndep;

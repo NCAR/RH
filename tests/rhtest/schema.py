@@ -66,6 +66,8 @@ ROWS = [
     ("result/atmosphere@depth_refine_points", "", "i4", "1", "number of depth points of the refined grid", "`atmosphere.depth_refine.enabled` (1-D)", "", "h5"),
     ("result/atmosphere@depth_refine_tau_max", "", "f8", "1", "tau500 at which the refined grid ends (`atmosphere.depth_refine.tau_max`)",
      "`atmosphere.depth_refine.enabled` (1-D)", "", "h5"),
+    ("result/atmosphere@depth_refine_t_weight", "", "f8", "1", "factor of the temperature term of the measure of the refined grid (`atmosphere.depth_refine.t_weight`)",
+     "`atmosphere.depth_refine.enabled` (1-D)", "", "h5"),
     ("result/atmosphere/T", "<space>", "f8", "K", "temperature", "always", "`atmos.out`: T", "both"),
     ("result/atmosphere/ne", "<space>", "f8", "m^-3", "electron density (final)", "always",
      "`atmos.out`: ne", "both"),

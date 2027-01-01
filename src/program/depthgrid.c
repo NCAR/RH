@@ -107,13 +107,17 @@ static double logStep(double x0, double x1, double tol)
 
 /* a[0..k1]: the cumulative measure of the points 0..k1 (strictly increasing), scaled to run from 0 to M - 1 */
 
-static void refineMeasure(const double *T, const double *nHtot, const double *tau, int k1, int M, double *a)
+static void refineMeasure(const double *T, const double *nHtot, const double *tau, int k1, int M, double tWeight, double *a)
 {
 	double dmax = 0.0, total = 0.0;
 
 	a[0] = 0.0;
 	for (int k = 1; k <= k1; k++) {
-		double d = fmax(logStep(T[k - 1], T[k], log10(REFINE_TOL_T)), logStep(nHtot[k - 1], nHtot[k], log10(REFINE_TOL_T)));
+		double dT = logStep(T[k - 1], T[k], log10(REFINE_TOL_T));
+		double d;
+
+		if (tWeight != 1.0) dT *= tWeight; /* (atmosphere.depth_refine.t_weight; 1: the measure of RH 1.5D, untouched) */
+		d = fmax(dT, logStep(nHtot[k - 1], nHtot[k], log10(REFINE_TOL_T)));
 
 		d    = fmax(d, logStep(tau[k - 1], tau[k], REFINE_TOL_TAU));
 		a[k] = d; /* (the step, for the moment) */
@@ -245,7 +249,7 @@ static rh_status refineCheck(RHState *rh, const Atmos1DData *in, int k1, const A
 	return RH_OK;
 }
 
-rh_status rhDepthRefine(RHState *rh, const RHAtmosInput *in, int M, double tauMax, const double *tau, const double *nHtot, RHAtmosInput *out)
+rh_status rhDepthRefine(RHState *rh, const RHAtmosInput *in, int M, double tauMax, double tWeight, const double *tau, const double *nHtot, RHAtmosInput *out)
 {
 	const char   routineName[] = "rhDepthRefine";
 	const int    N             = in->atmos.Ndep;
@@ -268,7 +272,7 @@ rh_status rhDepthRefine(RHState *rh, const RHAtmosInput *in, int M, double tauMa
 	out->NraysItop  = in->NraysItop;
 	if ((status = RH_MALLOC(rh, a, k1 + 1)) != RH_OK) return status;
 	if ((status = RH_MALLOC(rh, xNew, M)) != RH_OK) goto done;
-	refineMeasure(in->atmos.T, nHtot, tau, k1, M, a);
+	refineMeasure(in->atmos.T, nHtot, tau, k1, M, tWeight, a);
 	if ((status = refineScale(rh, a, in->atmos.dscale, k1, M, xNew)) != RH_OK) goto done;
 	memcpy(o->dscale, xNew, (size_t) M * sizeof(double));
 	if ((status = refineColumns(rh, &in->atmos, k1, M, xNew, o)) != RH_OK) goto done;
@@ -304,14 +308,14 @@ static rh_status allocRefined(RHState *rh, int M, bool_t field, RHAtmosInput *ou
 	return RH_OK;
 }
 
-rh_status rhDepthRefineReplace(RHState *rh, RHAtmosInput *in, int M, double tauMax, const double *tau, const double *nHtot)
+rh_status rhDepthRefineReplace(RHState *rh, RHAtmosInput *in, int M, double tauMax, double tWeight, const double *tau, const double *nHtot)
 {
 	RHAtmosInput out;
 	AtmosData    old;
 	rh_status    status;
 
 	status = allocRefined(rh, M, in->field.present, &out);
-	if (status == RH_OK) status = rhDepthRefine(rh, in, M, tauMax, tau, nHtot, &out);
+	if (status == RH_OK) status = rhDepthRefine(rh, in, M, tauMax, tWeight, tau, nHtot, &out);
 	memset(&old, 0, sizeof old);
 	old.topology = ONE_D_PLANE;
 	if (status != RH_OK) {

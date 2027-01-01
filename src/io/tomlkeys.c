@@ -103,9 +103,10 @@ const KeyDef tomlKeys[] = {
 	/* (TOML only, no legacy keyword: Q-171; the target is NaN when absent) */
 	[KEY_ATMOSPHERE_DEPTH_CUT_T_MAX] = {"atmosphere.depth_cut.t_max", K_FLOAT, NULL, NULL, G1, KF_SPECIAL, TARGET(input.depthCutTmax)},
 	/* (TOML only, no legacy keyword: Q-172) */
-	[KEY_ATMOSPHERE_DEPTH_REFINE_ENABLED] = {"atmosphere.depth_refine.enabled", K_BOOL, NULL, NULL, G1, KF_SPECIAL, TARGET(input.depthRefine)},
-	[KEY_ATMOSPHERE_DEPTH_REFINE_POINTS]  = {"atmosphere.depth_refine.points", K_INT, NULL, NULL, G1, KF_SPECIAL, TARGET(input.depthRefinePoints)},
-	[KEY_ATMOSPHERE_DEPTH_REFINE_TAU_MAX] = {"atmosphere.depth_refine.tau_max", K_FLOAT, NULL, NULL, G1, KF_SPECIAL, TARGET(input.depthRefineTauMax)},
+	[KEY_ATMOSPHERE_DEPTH_REFINE_ENABLED]  = {"atmosphere.depth_refine.enabled", K_BOOL, NULL, NULL, G1, KF_SPECIAL, TARGET(input.depthRefine)},
+	[KEY_ATMOSPHERE_DEPTH_REFINE_POINTS]   = {"atmosphere.depth_refine.points", K_INT, NULL, NULL, G1, KF_SPECIAL, TARGET(input.depthRefinePoints)},
+	[KEY_ATMOSPHERE_DEPTH_REFINE_TAU_MAX]  = {"atmosphere.depth_refine.tau_max", K_FLOAT, NULL, NULL, G1, KF_SPECIAL, TARGET(input.depthRefineTauMax)},
+	[KEY_ATMOSPHERE_DEPTH_REFINE_T_WEIGHT] = {"atmosphere.depth_refine.t_weight", K_FLOAT, NULL, NULL, G1, KF_SPECIAL, TARGET(input.depthRefineTWeight)},
 	/* [abundances] */
 	[KEY_ABUNDANCES_FILE]            = {"abundances.file", K_STRING, "ABUND_FILE", NULL, 0, 0, TARGET(input.abund_input)},
 	[KEY_ABUNDANCES_METALLICITY_DEX] = {"abundances.metallicity_dex", K_FLOAT, "METALLICITY", NULL, 0, 0, TARGET(input.metallicity)},

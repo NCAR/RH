@@ -315,6 +315,15 @@
       "legacy": null
     },
     {
+      "key": "atmosphere.depth_refine.t_weight",
+      "type": "float",
+      "default": 1.0,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
       "key": "abundances.file",
       "type": "string",
       "default": null,

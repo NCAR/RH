@@ -112,14 +112,15 @@ static void inputDefaults(Options *options)
 	in->XRD                = FALSE;
 
 	strcpy(in->background_ray_File, "background.ray");
-	in->old_background    = FALSE;
-	in->background_double = FALSE;
-	in->H_LTE             = FALSE;
-	in->hydrostatic       = FALSE;
-	in->depthCutTmax      = (double) NAN;
-	in->depthRefine       = FALSE;
-	in->depthRefinePoints = 0;
-	in->depthRefineTauMax = 100.0;
+	in->old_background     = FALSE;
+	in->background_double  = FALSE;
+	in->H_LTE              = FALSE;
+	in->hydrostatic        = FALSE;
+	in->depthCutTmax       = (double) NAN;
+	in->depthRefine        = FALSE;
+	in->depthRefinePoints  = 0;
+	in->depthRefineTauMax  = 100.0;
+	in->depthRefineTWeight = 1.0;
 	strcpy(in->KuruczData, "none");
 	in->rlkscatter = FALSE;
 	in->solve_ne   = NONE;

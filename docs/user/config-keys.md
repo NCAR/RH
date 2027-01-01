@@ -122,6 +122,10 @@ If `true`, the depth grid of the atmosphere is refined: the atmosphere is resamp
 
 The number of depth points of the refined grid, 3 to 100000. Leave it out, or use 0, for as many points as the atmosphere has (after the cut, if there is one). It may be more than the atmosphere has. A `columns` run records it as `columns/ndep` and makes the depth dimension of `columns.h5` the larger of this and the depth points of the cube.
 
+## atmosphere.depth_refine.t_weight
+
+The factor of the temperature term of the measure that spreads the points of the refined grid, finite and above 0. The default is 1, which is the measure of RH 1.5D. Larger values put more points where the temperature changes, such as the transition region, which is better for the wavelengths formed there (the extreme ultraviolet, the Lyman continuum) at some cost elsewhere; 5 gives 2 to 3 times more points above 10 000 K. It needs [`atmosphere.depth_refine.enabled`](#atmosphere-depth_refine-enabled) `= true`.
+
 ## atmosphere.depth_refine.tau_max
 
 The optical depth at 500 nm, finite and above 0, where the refined grid ends: at the first point of the atmosphere with tau500 at or above this value, or at the bottom of the atmosphere when there is none. The default is 100. The tau500 of the refined grid is recomputed on it, so at the last point it can differ a little from this value.

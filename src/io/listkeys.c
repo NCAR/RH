@@ -90,6 +90,7 @@ static const KeyInfo info[] = {
 	{"atmosphere.depth_refine.enabled", "false", NULL, NULL, NULL, NULL, NULL, FALSE},
 	{"atmosphere.depth_refine.points", "0", NULL, "0: as many as the atmosphere has after a cut", NULL, NULL, NULL, FALSE},
 	{"atmosphere.depth_refine.tau_max", "100.0", NULL, NULL, NULL, NULL, NULL, FALSE},
+	{"atmosphere.depth_refine.t_weight", "1.0", NULL, NULL, NULL, NULL, NULL, FALSE},
 	{"abundances.file", "null", NULL, "required", NULL, NULL, NULL, TRUE},
 	{"angles.set", "\"gauss_legendre\"", "null", "required in 2-D and 3-D", NULL,
 	 "[\"gauss_legendre\", \"vertical\", \"gauss_lobatto\", \"eddington\"]",

@@ -29,7 +29,7 @@
 static const struct {
 	const char *name;
 	long        padding;
-} layout[] = {{"Options", 4}, {"InputData", 12}, {"DataOptions", 0}, {"ColumnsOptions", 8}, {"CheckpointOptions", 0}, {"RayOptions", 12}, {"GivenValues", 0}};
+} layout[] = {{"Options", 8}, {"InputData", 12}, {"DataOptions", 0}, {"ColumnsOptions", 8}, {"CheckpointOptions", 0}, {"RayOptions", 12}, {"GivenValues", 0}};
 
 static char *dumpText(const Options *o)
 {

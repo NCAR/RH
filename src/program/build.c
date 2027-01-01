@@ -118,7 +118,7 @@ static rh_status refineAtmosInput(RHState *rh, RHAtmosInput *input)
 	if (!in->depthRefine) return RH_OK;
 	if ((status = RH_MALLOC(rh, tau, N)) == RH_OK && (status = RH_MALLOC(rh, nHtot, N)) == RH_OK)
 		status = rhDepthRefinePrepare(rh, input, FALSE, tau, nHtot, &seconds);
-	if (status == RH_OK) status = rhDepthRefineReplace(rh, input, M, in->depthRefineTauMax, tau, nHtot);
+	if (status == RH_OK) status = rhDepthRefineReplace(rh, input, M, in->depthRefineTauMax, in->depthRefineTWeight, tau, nHtot);
 	free(tau);
 	free(nHtot);
 	if (status == RH_OK)

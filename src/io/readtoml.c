@@ -1395,15 +1395,21 @@ static void checkCheckpoint(Doc *D)
 
 static void checkDepthRefine(Doc *D)
 {
-	const toml_datum_t *en = get(D, "atmosphere.depth_refine.enabled"), *pts = get(D, "atmosphere.depth_refine.points"), *tau = get(D, "atmosphere.depth_refine.tau_max");
+	const toml_datum_t *en = get(D, "atmosphere.depth_refine.enabled"), *pts = get(D, "atmosphere.depth_refine.points"), *tau = get(D, "atmosphere.depth_refine.tau_max"),
+					   *tw = get(D, "atmosphere.depth_refine.t_weight");
 
 	if (pts != NULL && intOf(pts) != 0 && (intOf(pts) < 3 || intOf(pts) > 100000))
 		problem(D, pts, "atmosphere.depth_refine.points = %d is the number of depth points of the refined grid: it must be 3 to 100000 (or 0 for as many as the atmosphere has after a cut)", intOf(pts));
 	if (tau != NULL && !(isfinite(number(tau)) && number(tau) > 0.0))
 		problem(D, tau, "atmosphere.depth_refine.tau_max = %g is an optical depth at 500 nm: it must be finite and above 0", number(tau));
-	if ((en == NULL || !isTrue(D, "atmosphere.depth_refine.enabled")) && (pts != NULL || tau != NULL))
-		problem(D, (pts != NULL) ? pts : tau, "%s is set, but the refinement is not enabled: set atmosphere.depth_refine.enabled = true, or remove the key",
-				(pts != NULL) ? "atmosphere.depth_refine.points" : "atmosphere.depth_refine.tau_max");
+	if (tw != NULL && !(isfinite(number(tw)) && number(tw) > 0.0))
+		problem(D, tw, "atmosphere.depth_refine.t_weight = %g is the factor of the temperature term of the measure: it must be finite and above 0", number(tw));
+	if ((en == NULL || !isTrue(D, "atmosphere.depth_refine.enabled")) && (pts != NULL || tau != NULL || tw != NULL))
+		problem(D, (pts != NULL) ? pts : (tau != NULL) ? tau
+													   : tw,
+				"%s is set, but the refinement is not enabled: set atmosphere.depth_refine.enabled = true, or remove the key",
+				(pts != NULL) ? "atmosphere.depth_refine.points" : (tau != NULL) ? "atmosphere.depth_refine.tau_max"
+																				 : "atmosphere.depth_refine.t_weight");
 }
 
 /* the keys that change the depth grid and are set, as "a", "b" or "a and b"; NULL when none */

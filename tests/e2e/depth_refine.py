@@ -6,7 +6,8 @@ usage: depth_refine.py --rh PATH [--src DIR] [--work DIR] [-v]
 
  a. the refined grid has M points, strictly monotone, runs from the first point of the atmosphere to the first point with tau500 >=
     tau_max (or the bottom); plane_1d (FALC_82, a column-mass scale) and columns (a cube of FALC_82 in height); result.h5 has the
-    attributes depth_refine_points and depth_refine_tau_max, only with the key; columns.h5 records ndep = M and the refined height
+    attributes depth_refine_points, depth_refine_tau_max and depth_refine_t_weight, only with the key (t_weight 1 is the key absent, bit for bit; 5 puts
+    more points above 1e4 K); columns.h5 records ndep = M and the refined height
     and tau500, its depth dimension is max(nz, M);
  b. no new extrema: every refined T, ne and v lies between the two original values that bracket its depth (plane_1d, an atmosphere with
     a velocity that oscillates);
@@ -70,7 +71,7 @@ def species(atoms=ATOMS):
     return t + "]\n"
 
 
-def refine_lines(points=None, tau_max=None, enabled=True, cut=None):
+def refine_lines(points=None, tau_max=None, enabled=True, cut=None, t_weight=None):
     """The lines of [atmosphere]: the refinement (None: the key is left out) and the cut."""
     t = ""
     if cut is not None:
@@ -81,6 +82,8 @@ def refine_lines(points=None, tau_max=None, enabled=True, cut=None):
         t += "depth_refine.points = %d\n" % points
     if tau_max is not None:
         t += "depth_refine.tau_max = %r\n" % tau_max
+    if t_weight is not None:
+        t += "depth_refine.t_weight = %r\n" % t_weight
     return t
 
 
@@ -223,6 +226,16 @@ ck.check(rbot.returncode == EXIT_OK and abs(Rb["cmass"][-1] / B0["cmass"][-1] - 
          "plane_1d, tau_max = 100 (beyond the bottom, tau500 = %.3g): the grid ends at the bottom of the atmosphere" % B0["tau"][-1], f"({rbot.returncode})")
 ck.check(R1["attrs"].get("depth_refine_points") == NR and R1["attrs"].get("depth_refine_tau_max") == TAUMAX,
          "plane_1d: result.h5 has depth_refine_points = %d and depth_refine_tau_max = %g" % (NR, TAUMAX), str(R1["attrs"]))
+ck.check(R1["attrs"].get("depth_refine_t_weight") == 1.0, "plane_1d: result.h5 has depth_refine_t_weight = 1 (the default)", str(R1["attrs"]))
+# t_weight: 1 set explicitly is the key absent, bit for bit; 5 puts more points in the transition region (above 1e4 K)
+dw1, rw1 = oned("weight1", M0, refine_lines(NR, TAUMAX, t_weight=1.0))
+dw5, rw5 = oned("weight5", M0, refine_lines(NR, TAUMAX, t_weight=5.0))
+W1, W5 = result(dw1), result(dw5)
+ck.check(rw1.returncode == EXIT_OK and rw5.returncode == EXIT_OK, "plane_1d, t_weight = 1 and 5: both runs end with status 0", f"({rw1.returncode}, {rw5.returncode})\n{rw5.tail(8)}")
+ck.check(same(W1["I"], R1["I"]) and same(W1["T"], R1["T"]) and same(W1["cmass"], R1["cmass"]), "plane_1d: t_weight = 1 set explicitly is the run without the key, bit for bit", "")
+hot1, hot5 = int((R1["T"] > 1e4).sum()), int((W5["T"] > 1e4).sum())
+ck.check(hot5 > hot1 and W5["attrs"].get("depth_refine_t_weight") == 5.0, "plane_1d: t_weight = 5 puts more points above 1e4 K than 1 (%d against %d) and is recorded in result.h5" % (hot5, hot1), str(W5["attrs"]))
+print("t_weight: points above 1e4 K of the %d-point grid of FALC_82: %d with 1, %d with 5" % (NR, hot1, hot5))
 sec1 = prelim_seconds(r1.stdout)
 ck.check(sec1 is not None, "plane_1d: the log gives the time of the preliminary set-up", "")
 print("plane_1d: the preliminary set-up took %s s" % sec1)
@@ -375,6 +388,9 @@ for label, v, expect in (("2", 2, "3 to 100000"), ("-5", -5, "3 to 100000"), ("1
     refuse("points_" + label, "points = %s" % v, atm1(points=v), ["atmosphere.depth_refine.points = %s" % v, expect], files=F1)
 for label, v, expect in (("zero", "0.0", "above 0"), ("negative", "-5.0", "above 0"), ("nan", "nan", "finite"), ("inf", "inf", "finite")):
     refuse("tau_" + label, "tau_max = %s" % v, toml("plane_1d", "atm.atmos", atm="depth_refine.enabled = true\ndepth_refine.tau_max = %s\n" % v), ["atmosphere.depth_refine.tau_max", expect], files=F1)
+for label, v, expect in (("zero", "0.0", "above 0"), ("negative", "-2.0", "above 0"), ("nan", "nan", "finite"), ("inf", "inf", "finite")):
+    refuse("tw_" + label, "t_weight = %s" % v, toml("plane_1d", "atm.atmos", atm="depth_refine.enabled = true\ndepth_refine.t_weight = %s\n" % v), ["atmosphere.depth_refine.t_weight", expect], files=F1)
+refuse("tw_off", "t_weight without enabled", atm1(t_weight=3.0, enabled=None), ["atmosphere.depth_refine.t_weight is set", ENABLED], files=F1)
 refuse("points_off", "points without enabled", atm1(points=50, enabled=None), ["atmosphere.depth_refine.points is set", ENABLED], files=F1)
 refuse("tau_off", "tau_max without enabled", atm1(tau_max=50.0, enabled=None), ["atmosphere.depth_refine.tau_max is set", ENABLED], files=F1)
 refuse("points_false", "points with enabled = false", atm1(points=50, enabled=False), ["atmosphere.depth_refine.points is set", ENABLED], files=F1)
