@@ -114,6 +114,18 @@ Optional path to a file giving the radiation incident on the top of the atmosphe
 
 Optional temperature in K above which the top of the atmosphere is dropped. Starting from the top (depth index 0), the first point with a temperature at or below this value becomes the new top, and the points above it are removed; nothing is interpolated, and a cool point inside a hot corona counts as the top. It exists in the 1-D geometry and the `columns` geometry (each column is cut) and is an error in 2-D and 3-D. The value must be finite and above 0. If no point is at or below it, or fewer than 3 points would remain, the run stops (a column of the `columns` geometry fails, with a message that names the value and the temperature range). Leave the key out for no cut. The wavelength grid is that of the atmosphere before the cut. A 1-D run records the index of the new top and the original number of depth points on `/atmosphere` in `result.h5`; a `columns` run records them, with the height and tau500 of every column, in `columns.h5`. It cannot be combined with a start that reads depth-indexed data (`columns.warm_start`, `restart.state_file`, `old_populations`, `chemistry.non_ice_file`, `rh --restart`); those are refused.
 
+## atmosphere.depth_refine.enabled
+
+If `true`, the depth grid of the atmosphere is refined: the atmosphere is resampled onto a new set of depth points (see [`atmosphere.depth_refine.points`](#atmosphere-depth_refine-points)) that are spread evenly over how much the atmosphere changes, so that the points gather where the temperature, the hydrogen density or the optical depth change quickly. The default is `false`. It exists in the 1-D geometry and the `columns` geometry (each column is refined) and is an error in 2-D and 3-D. The atmosphere is first set up once as it is, to find its optical depth at 500 nm, which costs one extra background calculation per atmosphere (about 20 ms for the FALC atmosphere); `points` and `tau_max` without `enabled = true` are an error. The grid ends at the first point with tau500 at or above [`atmosphere.depth_refine.tau_max`](#atmosphere-depth_refine-tau_max). It can be combined with a depth cut (the cut is made first). It cannot be combined with a start that reads depth-indexed data (`columns.warm_start`, `restart.state_file`, `old_populations`, `chemistry.non_ice_file`, `rh --restart`); those are refused. The measure counts a 10 % step in temperature or hydrogen density, or 0.1 dex in tau500, as one unit, so the grid is meant for a number of points of the order of the original or more: with many fewer points the transition region is resolved less well than by dropping every other point.
+
+## atmosphere.depth_refine.points
+
+The number of depth points of the refined grid, 3 to 100000. Leave it out, or use 0, for as many points as the atmosphere has (after the cut, if there is one). It may be more than the atmosphere has. A `columns` run records it as `columns/ndep` and makes the depth dimension of `columns.h5` the larger of this and the depth points of the cube.
+
+## atmosphere.depth_refine.tau_max
+
+The optical depth at 500 nm, finite and above 0, where the refined grid ends: at the first point of the atmosphere with tau500 at or above this value, or at the bottom of the atmosphere when there is none. The default is 100. The tau500 of the refined grid is recomputed on it, so at the last point it can differ a little from this value.
+
 ## atmosphere.hydrostatic
 
 If `true`, the 1-D atmosphere is brought into hydrostatic equilibrium during the solution, as a step of the NG solver. This applies to the 1-D plane-parallel geometry only and needs [`solver.method`](#solver-method) `= "ng"`; any other method is an error. It is not available in the `columns` geometry.
