@@ -65,6 +65,7 @@
 #include "statsio.h"
 #include "h5cube.h"
 #include "h5columns.h"
+#include "depthgrid.h"
 
 #define ROUTINE "rhRunColumns"
 
@@ -75,6 +76,7 @@
 typedef struct {
 	int      nz;
 	double  *mem, *dscale, *ne, *vel, *vturb, *nH, *B, *gamma, *chi;
+	double  *height, *tau500; /* what the column that was set has (recorded with a depth cut, Q-171): nz values each */
 	double **nHrows;
 } ColumnScratch;
 
@@ -85,7 +87,7 @@ static rh_status scratchInit(RHState *rh, ColumnScratch *sc, int nz)
 
 	memset(sc, 0, sizeof *sc);
 	sc->nz = nz;
-	if ((status = RH_MALLOC(rh, sc->mem, 5 * n + N_HYDROGEN_MULTI * n + 3 * n)) != RH_OK) return status;
+	if ((status = RH_MALLOC(rh, sc->mem, 5 * n + N_HYDROGEN_MULTI * n + 3 * n + 2 * n)) != RH_OK) return status;
 	sc->dscale = sc->mem;
 	sc->ne     = sc->dscale + n;
 	sc->vel    = sc->ne + n;
@@ -94,6 +96,8 @@ static rh_status scratchInit(RHState *rh, ColumnScratch *sc, int nz)
 	sc->B      = sc->nH + N_HYDROGEN_MULTI * n;
 	sc->gamma  = sc->B + n;
 	sc->chi    = sc->gamma + n;
+	sc->height = sc->chi + n;
+	sc->tau500 = sc->height + n;
 	if ((status = RH_MALLOC(rh, sc->nHrows, N_HYDROGEN_MULTI)) != RH_OK) {
 		free(sc->mem);
 		memset(sc, 0, sizeof *sc);
@@ -162,6 +166,50 @@ static void columnInput(const CubeColumn *col, const CubeInfo *ci, const Columns
 	}
 }
 /* ------- end ---------------------------- scratch ---------------- */
+
+/* ------- begin -------------------------- depthCut --------------- */
+
+/* atmosphere.depth_cut.t_max (Q-171): the column's descriptor is cut before it is set. The arrays are moved down in place
+   (the scratch's, and the cube column's T that the descriptor aliases: the column is read again for the next one), and a
+   cut column is never longer than nz, so the scratch fits. A failure is the column's (RH_E_DATA, the message of the cut) */
+
+static bool_t depthCutOn(const RHState *rh)
+{
+	return isfinite(rh->options->input.depthCutTmax);
+}
+
+static rh_status cutColumn(RHState *cs, RHAtmosInput *input, ColumnRecord *rec)
+{
+	DepthCut  cut;
+	rh_status status;
+
+	if (!depthCutOn(cs)) return RH_OK;
+	status = rhDepthCut(cs, input, cs->options->input.depthCutTmax, &cut);
+	if (status == RH_OK) {
+		rec->depthCut = cut.first;
+		rec->ndep     = input->atmos.Ndep;
+	}
+	return status;
+}
+
+/* the height and tau500 of the column that was set, into the worker's scratch (NaN after the last point), for the record */
+
+static void columnGrid(const GeometryProgram *gp, RHState *cs, ColumnScratch *sc, ColumnRecord *rec)
+{
+	const double *height, *tau;
+	int           n, k;
+
+	if (!depthCutOn(cs) || gp->depth_scales == NULL) return;
+	n = gp->depth_scales(cs, &height, &tau);
+	if (n < 1 || n > sc->nz) return;
+	for (k = 0; k < sc->nz; k++) {
+		sc->height[k] = (k < n) ? height[k] : (double) NAN;
+		sc->tau500[k] = (k < n) ? tau[k] : (double) NAN;
+	}
+	rec->height = sc->height;
+	rec->tau500 = sc->tau500;
+}
+/* ------- end ---------------------------- depthCut --------------- */
 
 /* ------- begin -------------------------- columnState ------------ */
 
@@ -332,6 +380,7 @@ static void solveColumn(Worker *W, int cx, int cy, int previous, ColumnRecord *r
 	rec->niter    = -1;
 	rec->previous = previous;
 	rec->pass     = S->pass;
+	rec->depthCut = rec->ndep = -1;
 	memset(&params, 0, sizeof params);
 	params.keepForWarm = (previous >= 0);
 
@@ -340,8 +389,13 @@ static void solveColumn(Worker *W, int cx, int cy, int previous, ColumnRecord *r
 	pthread_mutex_unlock(&S->ioLock);
 	if (status == RH_OK) {
 		columnInput(&W->col, S->ci, S->co, S->cubeName, ix, iy, S->polarized, &W->sc, &input);
+		what   = "cutting the depth scale";
+		status = cutColumn(cs, &input, rec);
+	}
+	if (status == RH_OK) {
 		what   = "setting the atmosphere";
 		status = rhSetAtmos(cs, &input, &params);
+		if (status == RH_OK) columnGrid(S->gp, cs, &W->sc, rec);
 	}
 	if (status == RH_OK) {
 		what   = "starting the solution";

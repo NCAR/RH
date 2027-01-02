@@ -100,6 +100,11 @@ typedef struct GeometryProgram {
 	   returns how many it points to in v */
 	int (*velocities)(RHState *rh, const double *v[3]);
 
+	/* the depth scales of the atmosphere that is set (read only, Nspace values each, valid until the next set): the
+	   height [m] and the optical depth at the reference wavelength (tau_ref, 1); returns the number of depth points.
+	   1-D only (the columns geometry records them, Q-171), NULL else */
+	int (*depth_scales)(const RHState *rh, const double **height, const double **tau_ref);
+
 	int (*ray_columns)(RHState *rh);
 	void (*ray_file_name)(const RayOptions *ray, char *name, size_t size);
 	int (*ray_header)(const RayOptions *ray, double value[2]);

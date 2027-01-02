@@ -59,6 +59,10 @@ ROWS = [
      "`atmos.out`: moving", "both"),
     ("result/atmosphere@id", "", "str", "", "identification string of the atmosphere (as written, not "
      "trimmed)", "always", "`atmos.out`: atmosphere ID", "both"),
+    ("result/atmosphere@depth_cut_index", "", "i4", "1", "index, in the depth points of the atmosphere as read, of the first point kept by the "
+     "depth cut (0: nothing dropped)", "`atmosphere.depth_cut.t_max` (1-D)", "", "h5"),
+    ("result/atmosphere@depth_cut_ndep_original", "", "i4", "1", "number of depth points of the atmosphere as read, before the depth cut",
+     "`atmosphere.depth_cut.t_max` (1-D)", "", "h5"),
     ("result/atmosphere/T", "<space>", "f8", "K", "temperature", "always", "`atmos.out`: T", "both"),
     ("result/atmosphere/ne", "<space>", "f8", "m^-3", "electron density (final)", "always",
      "`atmos.out`: ne", "both"),
@@ -316,6 +320,13 @@ ROWS = [
     ("columns/columns/last_change", "x, y", "f8", "1", "largest relative change of the populations in the last iteration", "always", "", "h5"),
     ("columns/columns/seconds", "x, y", "f8", "s", "wall time of the column", "always", "", "h5"),
     ("columns/columns/message", "x, y, strlen_256", "str", "", "message of a failed or stopped column (one line, 255 characters at most, characters along strlen_256)", "always", "", "h5"),
+    ("columns/columns/depth_cut", "x, y", "i4", "1", "index, in the depth points of the cube, of the first point kept by the depth cut (-1: the column was not cut: "
+     "it failed in the cut or before, or is not run)", "`atmosphere.depth_cut.t_max`", "", "h5"),
+    ("columns/columns/ndep", "x, y", "i4", "1", "number of depth points of the column that was solved (-1: none)", "`atmosphere.depth_cut.t_max`", "", "h5"),
+    ("columns/atmos/height", "x, y, depth", "f8", "m", "height of the depth points of the column that was set (NaN after the last point, and for a column "
+     "that was not set); depth has the depth points of the cube", "`atmosphere.depth_cut.t_max`", "", "h5"),
+    ("columns/atmos/tau500", "x, y, depth", "f8", "1", "optical depth at the reference wavelength (500 nm) of the column that was set (NaN as height)",
+     "`atmosphere.depth_cut.t_max`", "", "h5"),
 ]
 
 # The structure of an atom, as the atom file and metals.out write it: the same

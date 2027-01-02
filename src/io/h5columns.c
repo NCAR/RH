@@ -42,6 +42,10 @@ struct ColumnsFile {
 	size_t        nvalues; /* Nspect * Nrays */
 	H5OutRecords *I, *Q, *U, *V;
 	H5OutRecords *status, *code, *niter, *previous, *change, *seconds, *message, *pass;
+	/* the depth cut (Q-171): only when configured; nanGrid: a record of NaN of nmax values for a column that has no grid */
+	H5OutRecords *cutIndex, *ndep, *height, *tau;
+	int           nmax;
+	double       *nanGrid;
 	/* a re-run (columnsFileReopen) */
 	bool_t  rerun, madeCopy, wrote;
 	int     passNumber;
@@ -50,6 +54,44 @@ struct ColumnsFile {
 };
 
 static void closeRecords(ColumnsFile *f);
+
+static void freeFile(ColumnsFile *f)
+{
+	free(f->state);
+	free(f->nan);
+	free(f->nanGrid);
+	free(f);
+}
+
+/* ------- begin -------------------------- gridRecords ------------ */
+
+/* The records of the depth grid of each column, when a depth cut is configured (Q-171): made (a first run) or opened
+   (a re-run, whose file has them: the configuration is compared with the file's). nz: the depth points of the cube */
+
+static rh_status gridRecords(RHState *rh, ColumnsFile *f, int nz, bool_t create)
+{
+	static const char *const dimsX = "x,y", *const dimsZ = "x,y,depth";
+
+	if (!isfinite(rh->options->input.depthCutTmax)) return RH_OK;
+	f->nmax = nz;
+	RH_TRY(RH_MALLOC(rh, f->nanGrid, (size_t) nz));
+	for (int k = 0; k < nz; k++) f->nanGrid[k] = (double) NAN;
+	if (create) {
+		h5outDim(f->out, "depth", (size_t) nz);
+		f->cutIndex = h5outRecords(f->out, "columns/depth_cut", dimsX, 2, H5OUT_REC_I32, -1, "1",
+								   "index, in the depth points of the cube, of the first point kept by atmosphere.depth_cut.t_max (-1: none)");
+		f->ndep     = h5outRecords(f->out, "columns/ndep", dimsX, 2, H5OUT_REC_I32, -1, "1", "number of depth points of the column that was solved (-1: none)");
+		f->height   = h5outRecords(f->out, "atmos/height", dimsZ, 2, H5OUT_REC_F64, 0, "m", "height of the depth points of the column that was solved (NaN after the last)");
+		f->tau      = h5outRecords(f->out, "atmos/tau500", dimsZ, 2, H5OUT_REC_F64, 0, "1", "optical depth at 500 nm (the reference wavelength) of the column that was solved (NaN after the last)");
+	} else {
+		f->cutIndex = h5outRecordsOpen(f->out, "columns/depth_cut", 2, H5OUT_REC_I32);
+		f->ndep     = h5outRecordsOpen(f->out, "columns/ndep", 2, H5OUT_REC_I32);
+		f->height   = h5outRecordsOpen(f->out, "atmos/height", 2, H5OUT_REC_F64);
+		f->tau      = h5outRecordsOpen(f->out, "atmos/tau500", 2, H5OUT_REC_F64);
+	}
+	return RH_OK;
+}
+/* ------- end ---------------------------- gridRecords ------------ */
 
 /* ------- begin -------------------------- columnsFileOpen -------- */
 
@@ -133,6 +175,15 @@ rh_status columnsFileOpen(RHState *rh, const char *path, const CubeInfo *cube, c
 	f->seconds  = h5outRecords(f->out, "columns/seconds", "x,y", 2, H5OUT_REC_F64, 0, "s", "wall time of the column");
 	f->message  = h5outRecords(f->out, "columns/message", "x,y,strlen_" STRINGIFY(COLUMN_MESSAGE_WIDTH), 2, H5OUT_REC_STR, 0, "", "message of a failed or stopped column");
 
+	if ((status = gridRecords(rh, f, cube->nz, TRUE)) != RH_OK) {
+		closeRecords(f);
+		h5outDiscard(f->out);
+		freeFile(f);
+		free(index);
+		free(air);
+		return status;
+	}
+
 	/* --- The root attributes -- ---------------------------------------- */
 
 	h5outAttrString(f->out, "", "cube", cubeName);
@@ -148,7 +199,7 @@ rh_status columnsFileOpen(RHState *rh, const char *path, const CubeInfo *cube, c
 	if (h5outFailed(f->out)) {
 		closeRecords(f);
 		status = h5outAbort(rh, routineName, f->out, RH_E_DATA);
-		free(f);
+		freeFile(f);
 		return status;
 	}
 	*result = f;
@@ -177,6 +228,12 @@ void columnsFileColumn(ColumnsFile *f, int cx, int cy, const ColumnRecord *rec, 
 	}
 	if (f->state != NULL) f->state[record] = rec->status;
 	f->wrote = TRUE;
+	if (f->cutIndex != NULL) {
+		h5outRecordWrite(f->cutIndex, record, &rec->depthCut);
+		h5outRecordWrite(f->ndep, record, &rec->ndep);
+		h5outRecordWrite(f->height, record, (rec->height != NULL) ? rec->height : f->nanGrid);
+		h5outRecordWrite(f->tau, record, (rec->tau500 != NULL) ? rec->tau500 : f->nanGrid);
+	}
 	h5outRecordWrite(f->status, record, &rec->status);
 	h5outRecordWrite(f->code, record, &rec->errorCode);
 	h5outRecordWrite(f->niter, record, &rec->niter);
@@ -212,7 +269,12 @@ static void closeRecords(ColumnsFile *f)
 	h5outRecordsClose(f->seconds);
 	h5outRecordsClose(f->message);
 	h5outRecordsClose(f->pass);
-	f->pass = NULL;
+	h5outRecordsClose(f->cutIndex);
+	h5outRecordsClose(f->ndep);
+	h5outRecordsClose(f->height);
+	h5outRecordsClose(f->tau);
+	f->cutIndex = f->ndep = f->height = f->tau = NULL;
+	f->pass                                    = NULL;
 	f->I = f->Q = f->U = f->V = f->status = f->code = f->niter = f->previous = f->change = f->seconds = f->message = NULL;
 }
 
@@ -233,9 +295,7 @@ rh_status columnsFileClose(RHState *rh, ColumnsFile *f, bool_t complete)
 	closeRecords(f);
 	status = h5outClose(rh, routineName, f->out);
 	if (status == RH_OK) status = h5outPublish(rh, routineName, f->path);
-	free(f->state);
-	free(f->nan);
-	free(f);
+	freeFile(f);
 	return status;
 }
 
@@ -244,9 +304,7 @@ void columnsFileDiscard(ColumnsFile *f)
 	if (f == NULL) return;
 	closeRecords(f);
 	h5outDiscard(f->out);
-	free(f->state);
-	free(f->nan);
-	free(f);
+	freeFile(f);
 }
 /* ------- end ---------------------------- columnsFileClose ------- */
 
@@ -322,14 +380,33 @@ static rh_status refuse(RHState *rh, ColumnsFile *f, const char *detail)
 	} else {
 		status = h5outClose(rh, routineName, f->out);
 	}
-	free(f->state);
-	free(f->nan);
-	free(f);
+	freeFile(f);
 	if (status != RH_OK) return status;
 	return Fail(rh, RH_E_INPUT, routineName,
 				"columns.rerun = true: the columns file %s cannot be re-run by this run: %s. A re-run needs the same cube, selection, snapshot, precision, "
 				"polarization, wavelengths and configuration as the first run; only the solver keys (iteration limits, Ng and the like, threads) may differ",
 				path, detail);
+}
+
+/* the datasets of the file of a re-run, as they are (the grid records with a depth cut) */
+
+static rh_status openRecords(RHState *rh, ColumnsFile *f, int nz, bool_t polarized, H5OutRecKind fkind)
+{
+	f->I = h5outRecordsOpen(f->out, "I", 2, fkind);
+	if (polarized) {
+		f->Q = h5outRecordsOpen(f->out, "Q", 2, fkind);
+		f->U = h5outRecordsOpen(f->out, "U", 2, fkind);
+		f->V = h5outRecordsOpen(f->out, "V", 2, fkind);
+	}
+	f->status   = h5outRecordsOpen(f->out, "columns/status", 2, H5OUT_REC_I32);
+	f->code     = h5outRecordsOpen(f->out, "columns/error_code", 2, H5OUT_REC_I32);
+	f->niter    = h5outRecordsOpen(f->out, "columns/niter", 2, H5OUT_REC_I32);
+	f->previous = h5outRecordsOpen(f->out, "columns/previous", 2, H5OUT_REC_I32);
+	f->pass     = h5outRecordsOpen(f->out, "columns/pass", 2, H5OUT_REC_I32);
+	f->change   = h5outRecordsOpen(f->out, "columns/last_change", 2, H5OUT_REC_F64);
+	f->seconds  = h5outRecordsOpen(f->out, "columns/seconds", 2, H5OUT_REC_F64);
+	f->message  = h5outRecordsOpen(f->out, "columns/message", 2, H5OUT_REC_STR);
+	return gridRecords(rh, f, nz, FALSE);
 }
 
 rh_status columnsFileReopen(RHState *rh, const char *path, const CubeInfo *cube, const ColumnsOptions *co, bool_t polarized, ColumnsFile **result)
@@ -454,20 +531,7 @@ rh_status columnsFileReopen(RHState *rh, const char *path, const CubeInfo *cube,
 
 	/* --- Passed: the datasets, as they are --------------------------- */
 
-	f->I = h5outRecordsOpen(f->out, "I", 2, fkind);
-	if (polarized) {
-		f->Q = h5outRecordsOpen(f->out, "Q", 2, fkind);
-		f->U = h5outRecordsOpen(f->out, "U", 2, fkind);
-		f->V = h5outRecordsOpen(f->out, "V", 2, fkind);
-	}
-	f->status   = h5outRecordsOpen(f->out, "columns/status", 2, H5OUT_REC_I32);
-	f->code     = h5outRecordsOpen(f->out, "columns/error_code", 2, H5OUT_REC_I32);
-	f->niter    = h5outRecordsOpen(f->out, "columns/niter", 2, H5OUT_REC_I32);
-	f->previous = h5outRecordsOpen(f->out, "columns/previous", 2, H5OUT_REC_I32);
-	f->pass     = h5outRecordsOpen(f->out, "columns/pass", 2, H5OUT_REC_I32);
-	f->change   = h5outRecordsOpen(f->out, "columns/last_change", 2, H5OUT_REC_F64);
-	f->seconds  = h5outRecordsOpen(f->out, "columns/seconds", 2, H5OUT_REC_F64);
-	f->message  = h5outRecordsOpen(f->out, "columns/message", 2, H5OUT_REC_STR);
+	if ((status = openRecords(rh, f, cube->nz, polarized, fkind)) != RH_OK) goto failed;
 	if (h5outFailed(f->out) || !h5outReadI32(f->out, "columns/status", f->state, (size_t) nx * (size_t) ny)) {
 		status = refuse(rh, f, "its datasets are not those of a columns file, or its status of the columns cannot be read");
 		f      = NULL;
@@ -491,9 +555,7 @@ failed:
 		h5outDiscard(f->out);
 	else if (h5outClose(rh, routineName, f->out) != RH_OK)
 		ClearError(rh);
-	free(f->state);
-	free(f->nan);
-	free(f);
+	freeFile(f);
 cleanup:
 	free(index);
 	free(buf);

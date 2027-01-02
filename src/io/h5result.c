@@ -121,6 +121,10 @@ static void resultAtmosphere(RHState *rh, H5Out *out)
 
 	h5outAttrBool(out, "atmosphere", "moving", a->moving);
 	h5outAttrString(out, "atmosphere", "id", a->ID);
+	if (a->NdepUncut > 0) { /* (a depth cut was configured: Q-171) */
+		h5outAttrI32(out, "atmosphere", "depth_cut_index", a->depthCutFirst);
+		h5outAttrI32(out, "atmosphere", "depth_cut_ndep_original", a->NdepUncut);
+	}
 	h5outF64(out, "atmosphere/T", space, a->T, "K", "temperature");
 	h5outF64(out, "atmosphere/ne", space, a->ne, "m^-3", "electron density (final)");
 	h5outF64(out, "atmosphere/vturb", space, a->vturb, "m s^-1", "microturbulent velocity");

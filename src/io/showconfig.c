@@ -24,6 +24,7 @@
 
 	   --------------------------                      ----------RH-- */
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -274,6 +275,20 @@ static void describeSpecial(const RHState *rh, const KeyDef *kd, Shown *s)
 	}
 }
 /* ------- end ---------------------------- describe ---------------- */
+/* ------- begin -------------------------- describeDepthCut -------- */
+
+/* atmosphere.depth_cut.t_max (TOML only, Q-171): printed only when there is a cut */
+
+static void describeDepthCut(const RHState *rh, Shown *s)
+{
+	const Options *o = rh->options;
+
+	s->present = isfinite(o->input.depthCutTmax);
+	s->marker  = tomlMarkerOf(o, KEY_ATMOSPHERE_DEPTH_CUT_T_MAX);
+	tomlFmtFloat(s->text, sizeof(s->text), o->input.depthCutTmax);
+}
+/* ------- end ---------------------------- describeDepthCut -------- */
+
 /* ------- begin -------------------------- printConfig.c ----------- */
 
 rh_status printConfig(RHState *rh, FILE *out)
@@ -304,6 +319,8 @@ rh_status printConfig(RHState *rh, FILE *out)
 		if (rh->commandline.columns && !strcmp(kd->key, "polarization.field_file")) continue; /* the field is the cube's */
 		if (!strncmp(kd->key, "data.", 5))
 			dataDescribe(rh, kd, &s);
+		else if (k == KEY_ATMOSPHERE_DEPTH_CUT_T_MAX)
+			describeDepthCut(rh, &s);
 		else if (kd->legacy != NULL)
 			tomlDescribeSimple(rh, kd, &s);
 		else

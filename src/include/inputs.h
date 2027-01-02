@@ -343,10 +343,12 @@ typedef struct {
 	AngleSet angleSet; /* ANGLE_SET */
 	bool_t   H_LTE;    /* HYDROGEN_LTE */
 	bool_t   hydrostatic;
-	double   B_char; /* B_STRENGTH_CHAR */
-	double   vmicro_char, vmacro_tresh, lambda_ref;
-	double   vmicro_char_kms, vmacro_tresh_kms; /* lines.vmicro_kms and lines.vmacro_threshold_kms as given, in km/s
-												   (--show-config); optionsDerive makes the two above from them */
+	double   depthCutTmax; /* atmosphere.depth_cut.t_max [K] (Q-171): NaN, no cut; else the atmosphere keeps the points from the first
+							   one (from the top) with T <= t_max down (1-D and columns; depthgrid.h) */
+	double B_char;         /* B_STRENGTH_CHAR */
+	double vmicro_char, vmacro_tresh, lambda_ref;
+	double vmicro_char_kms, vmacro_tresh_kms; /* lines.vmicro_kms and lines.vmacro_threshold_kms as given, in km/s
+												 (--show-config); optionsDerive makes the two above from them */
 	bool_t vacuum_to_air;
 	int    Nthreads; /* N_THREADS, at least 1 */
 } InputData;

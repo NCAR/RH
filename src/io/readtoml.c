@@ -1386,6 +1386,44 @@ static void checkCheckpoint(Doc *D)
 }
 /* ------- end ---------------------------- checkCheckpoint ---------- */
 
+/* ------- begin -------------------------- checkDepthCut ------------ */
+
+/* atmosphere.depth_cut.t_max (Q-171): the value, and the starts that read depth-indexed data (populations, J, Jgas or
+   the molecular concentrations of an earlier run, a checkpoint, the previous column) that the cut would leave on the
+   wrong grid: refused, naming both keys; they come with Q-173. (The keys of 2-D and 3-D are refused as any key of
+   another geometry: checkRest) -- -------------------------------------------------------------------- */
+
+static void checkDepthCut(Doc *D)
+{
+	const toml_datum_t *d       = get(D, "atmosphere.depth_cut.t_max");
+	static const char   later[] = "not available yet with a depth cut (Q-173)";
+	int                 n;
+
+	if (d == NULL) return;
+	if (!(isfinite(number(d)) && number(d) > 0.0))
+		problem(D, d, "atmosphere.depth_cut.t_max = %g is a temperature in K: it must be finite and above 0", number(d));
+	if (D->columns && isTrue(D, "columns.warm_start"))
+		problem(D, get(D, "columns.warm_start"), "columns.warm_start = true with atmosphere.depth_cut.t_max: the departure coefficients of one column are not those of the next, cut at another depth: %s", later);
+	if (D->rh->commandline.restart)
+		problem(D, d, "rh --restart with atmosphere.depth_cut.t_max: a checkpoint holds the state of the solve on the depth points of the uncut atmosphere: %s", later);
+	{
+		static const char *const file[] = {"restart.state_file", "restart.j", "restart.jgas", "restart.imu_file", "chemistry.non_ice_file", NULL};
+
+		for (n = 0; file[n] != NULL; n++)
+			if (get(D, file[n]) != NULL && !(get(D, file[n])->type == TOML_BOOLEAN && !get(D, file[n])->u.boolean))
+				problem(D, get(D, file[n]),
+						"%s with atmosphere.depth_cut.t_max: the populations, J or concentrations of an earlier run are on the depth points of the uncut atmosphere: %s",
+						file[n], later);
+	}
+	for (n = 0; n < D->Natoms; n++)
+		if (D->atoms[n].initial == OLD_POPULATIONS)
+			problem(D, D->atoms[n].at, "initial = \"old_populations\" with atmosphere.depth_cut.t_max: the populations of an earlier run are on the depth points of the uncut atmosphere: %s", later);
+	for (n = 0; n < D->Nmolecules; n++)
+		if (D->molecules[n].initial == OLD_POPULATIONS)
+			problem(D, D->molecules[n].at, "initial = \"old_populations\" with atmosphere.depth_cut.t_max: the populations of an earlier run are on the depth points of the uncut atmosphere: %s", later);
+}
+/* ------- end ---------------------------- checkDepthCut ------------ */
+
 /* ------- begin -------------------------- checkRest --------------- */
 
 /* The other checks of the file: the geometry rules, the physics keys,
@@ -1536,6 +1574,7 @@ static void checkRest(Doc *D)
 	checkSolver(D);
 	checkColumns(D);
 	checkCheckpoint(D);
+	checkDepthCut(D);
 
 	/* --- The required keys (Q-72 b interim rules for the last two) -- */
 

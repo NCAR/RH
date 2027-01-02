@@ -100,6 +100,8 @@ const KeyDef tomlKeys[] = {
 	[KEY_ATMOSPHERE_FILE]        = {"atmosphere.file", K_STRING, "ATMOS_FILE", NULL, 0, 0, TARGET(input.atmos_input)},
 	[KEY_ATMOSPHERE_ITOP_FILE]   = {"atmosphere.itop_file", K_STRING, "ATMOS_ITOP", NULL, G1, KF_ABSENT_NONE, TARGET(input.Itop)},
 	[KEY_ATMOSPHERE_HYDROSTATIC] = {"atmosphere.hydrostatic", K_BOOL, "HYDROSTATIC", NULL, 0, 0, TARGET(input.hydrostatic)},
+	/* (TOML only, no legacy keyword: Q-171; the target is NaN when absent) */
+	[KEY_ATMOSPHERE_DEPTH_CUT_T_MAX] = {"atmosphere.depth_cut.t_max", K_FLOAT, NULL, NULL, G1, KF_SPECIAL, TARGET(input.depthCutTmax)},
 	/* [abundances] */
 	[KEY_ABUNDANCES_FILE]            = {"abundances.file", K_STRING, "ABUND_FILE", NULL, 0, 0, TARGET(input.abund_input)},
 	[KEY_ABUNDANCES_METALLICITY_DEX] = {"abundances.metallicity_dex", K_FLOAT, "METALLICITY", NULL, 0, 0, TARGET(input.metallicity)},
@@ -258,6 +260,7 @@ _Static_assert(sizeof(enum ne_solution) == sizeof(int) && sizeof(enum bg_operato
 const TableDef tomlTables[] = {{"run", 0, 0},
 							   {"ray", 0, 0},
 							   {"atmosphere", 0, 0},
+							   {"atmosphere.depth_cut", G1, 0},
 							   {"abundances", 0, 0},
 							   {"angles", 0, 0},
 							   {"wavelengths", 0, 0},

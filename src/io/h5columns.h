@@ -41,6 +41,15 @@ typedef struct {
 	int    pass;     /* 0: solved in the first run; n: in the n-th re-run (/columns/pass) */
 	double lastChange, seconds;
 	char   message[COLUMN_MESSAGE_WIDTH]; /* of a failed or stopped column */
+
+	/* --- The depth grid of the column, recorded only when a depth cut is configured (atmosphere.depth_cut.t_max,
+		   Q-171; the file then has columns/depth_cut, columns/ndep, atmos/height and atmos/tau500): the index in the
+		   cube's column of the first point kept (-1: the column was not cut, e.g. failed before), the points kept (-1),
+		   and the height [m] and tau500 of the column that was set (nmax values each, NaN after the last point; NULL:
+		   none: NaN) -- ------------------------------------------------------------------- */
+
+	int           depthCut, ndep;
+	const double *height, *tau500;
 } ColumnRecord;
 
 typedef struct ColumnsFile ColumnsFile;
@@ -48,6 +57,8 @@ typedef struct ColumnsFile ColumnsFile;
 /* Make path.tmp: the coordinates, the datasets and the provenance. rh: the state that built the model (the
    wavelengths, the rays, the options). x, y: the coordinates of the selection (NULL: the cube has none). polarized: Q, U and V
    are there. */
+/* With atmosphere.depth_cut.t_max (rh->options->input.depthCutTmax finite) the file also has the grid records of
+   ColumnRecord, atmos/height and atmos/tau500 as (x, y, depth) with the depth dimension the cube's nz. */
 RH_NODISCARD rh_status columnsFileOpen(RHState *rh, const char *path, const CubeInfo *cube, const char *cubeName, const double *x, const double *y,
 									   const ColumnsOptions *co, bool_t polarized, ColumnsFile **out);
 
