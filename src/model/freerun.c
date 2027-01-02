@@ -201,6 +201,8 @@ void freeSolver(RHState *rh)
 	if (rh->solver->analysis.provenance != NULL && rh->solver->analysis.provenance_free != NULL) rh->solver->analysis.provenance_free(rh->solver->analysis.provenance);
 	rh->solver->analysis.provenance = NULL;
 	freeNonIce(&rh->solver->nonIce);
+	free(rh->solver->warm.cmass); /* the grid of the kept solution (Q-173) */
+	rh->solver->warm.cmass = NULL;
 	rlk_cleanup(rh); /* the per-point tables of the Kurucz lines, if a failed Background() left them */
 
 	/* --- Radiation field and its files --          -------------- */

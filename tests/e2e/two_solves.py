@@ -99,7 +99,7 @@ in one process; RH_TWO_SOLVES chooses what the second run reuses:
          and the warm start then makes the populations b nstar(new) (checked against b derived by
          the driver from the populations of the solve before); a set without keepForWarm after
          a completed solve releases b (a warm start is refused); keepForWarm on an atmosphere of
-         another number of depth points is refused at rhInit with both sizes. A refused call
+         another number of depth points is moved onto the new column mass at rhInit (Q-173) and solved. A refused call
          leaves a solved state as it was (an unknown init mode, a descriptor the model was not
          built for): the solve is not redone, the synthesis works and may be repeated. The modes warm*
          check the populations of the warm start too
@@ -629,7 +629,7 @@ def warm_rules(mode, d):
                 ("refused set keeps the solved state", "RH_E_DATA"), ("solve after the refusals", "RH_E_STATE"),
                 ("synthesize after the refusals", "RH_OK"), ("synthesize repeated", "RH_OK"),
                 ("after a set without keepForWarm", "RH_E_STATE"),
-                ("other number of depth points", "RH_E_STATE")]
+                ("other number of depth points", "RH_OK"), ("solve on another number of depth points", "RH_OK")]
     notes = []
     for step, status in expected:
         got = [l for l in lines if l.startswith(f"twosolves: warmrule: {step}: ")]
@@ -642,8 +642,8 @@ def warm_rules(mode, d):
     problem = log_problem(os.path.join(d, "out.log"))
     if problem:
         notes.append(f"log: {problem}")
-    ck.report(not notes, f"{mode}: warm start refused with nothing kept, after a set without keepForWarm and for another number of "
-              "depth points (RH_E_STATE); b survives a refused set; the populations are b nstar(new)" if not notes
+    ck.report(not notes, f"{mode}: warm start refused with nothing kept and after a set without keepForWarm (RH_E_STATE), resampled and solved for another "
+              "number of depth points (RH_OK); b survives a refused set; the populations are b nstar(new)" if not notes
               else "\n    " + "\n    ".join(notes), mode)
 
 

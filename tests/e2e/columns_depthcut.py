@@ -22,8 +22,10 @@ down, one has only two points at or below t_max, and one is the jagged column th
     atmos/tau500 (float64, NaN after the last point and for a column that was not set); a column run without the key has
     none of them (and the same cube with a t_max above every T, which cuts nothing, has them with k0 = 0 and the intensity of the run
     without the key, bit for bit); a columns.rerun of the cut file keeps them;
- e. a depth cut with a start that reads depth-indexed data is refused at the reading of the configuration, naming
-    Q-173: columns.warm_start, restart.state_file (populations, J), old_populations, chemistry.non_ice_file, rh --restart;
+ e. in the columns geometry, a depth cut with a start that reads depth-indexed data of files is refused at the reading of
+    the configuration, naming Q-106: restart.state_file (populations, J), old_populations, chemistry.non_ice_file
+    (rh --restart is refused in the columns geometry whatever the keys are).
+    (columns.warm_start is not refused since Q-173, and in plane_1d none of them is: tests/e2e/depth_warm.py);
  f. t_max <= 0 and not finite, and the key in plane_2d and plane_3d, are refused.
 
 Needs h5py and numpy (exit status 77, ctest: skipped, without). Exit status 0 = pass."""
@@ -312,16 +314,15 @@ def refuse(name, what, text, expect, args=(), cube_=None):
     ck.check(ok, "refused: " + what, f"(status {r.returncode}, expected {expect})\n{r.tail(8)}")
 
 
-Q173 = "Q-173"
-refuse("warm", "columns.warm_start = true", toml("columns", "cube.h5", columns="warm_start = true"), ["columns.warm_start", "atmosphere.depth_cut.t_max", Q173], cube_=plain)
-refuse("state", "restart.state_file with restart.j (J and populations from a file)",
-       toml("plane_1d", "column.atmos", atoms=[(f, e.replace('"zero_radiation"', '"old_populations"')) for f, e in ATOMS],
-            extra='\n[restart]\nstate_file = "state.h5"\nj = true\n'), ["restart.state_file", Q173], )
-refuse("pops", "an atom that starts from old populations",
-       toml("plane_1d", "column.atmos", atoms=[(f, e.replace('"zero_radiation"', '"old_populations"')) for f, e in ATOMS], extra='\n[restart]\nstate_file = "state.h5"\n'),
-       ["old_populations", Q173])
-refuse("nonice", "chemistry.non_ice_file", toml("plane_1d", "column.atmos", extra='\n[chemistry]\nnon_ice = true\nnon_ice_file = "state.h5"\n'), ["chemistry.non_ice_file", Q173])
-refuse("restart", "rh --restart", toml("plane_1d", "column.atmos"), ["--restart", "atmosphere.depth_cut.t_max", Q173], args=("--restart",))
+Q106 = "Q-106"
+refuse("state", "restart.state_file with restart.j (J and populations from a file), columns",
+       toml("columns", "cube.h5", atoms=[(f, e.replace('"zero_radiation"', '"old_populations"')) for f, e in ATOMS],
+            extra='\n[restart]\nstate_file = "state.h5"\nj = true\n'), ["restart.state_file", "atmosphere.depth_cut.t_max", Q106], cube_=plain)
+refuse("pops", "an atom that starts from old populations, columns",
+       toml("columns", "cube.h5", atoms=[(f, e.replace('"zero_radiation"', '"old_populations"')) for f, e in ATOMS], extra='\n[restart]\nstate_file = "state.h5"\n'),
+       ["old_populations", "atmosphere.depth_cut.t_max", Q106], cube_=plain)
+refuse("nonice", "chemistry.non_ice_file, columns", toml("columns", "cube.h5", extra='\n[chemistry]\nnon_ice = true\nnon_ice_file = "state.h5"\n'),
+       ["chemistry.non_ice_file", "atmosphere.depth_cut.t_max", Q106], cube_=plain)
 
 # --- f. the key itself -------------------------------------------------------------------------------------------------
 

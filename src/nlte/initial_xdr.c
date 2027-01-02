@@ -43,6 +43,7 @@
 #include "prdh.h"
 #include "geometryops.h"
 #include "state.h"
+#include "geometryprogram.h"
 
 /* --- Function prototypes --                          -------------- */
 
@@ -295,6 +296,22 @@ void warmRelease(RHState *rh)
 	}
 	rh->solver->warm.captured = FALSE;
 	rh->solver->warm.Nspace   = 0;
+	free(rh->solver->warm.cmass);
+	rh->solver->warm.cmass = NULL;
+}
+
+/* --- The column mass of the grid the solve is on, with b and rho (warmResample, Q-173); none if the geometry has none -- */
+
+static rh_status captureGrid(RHState *rh, int Nspace)
+{
+	const double *cm = NULL;
+
+	free(rh->solver->warm.cmass);
+	rh->solver->warm.cmass = NULL;
+	if (rh->solver->gprog == NULL || rh->solver->gprog->column_mass == NULL || rh->solver->gprog->column_mass(rh, &cm) != Nspace || cm == NULL) return RH_OK;
+	RH_TRY(RH_MALLOC(rh, rh->solver->warm.cmass, Nspace));
+	memcpy(rh->solver->warm.cmass, cm, (size_t) Nspace * sizeof(double));
+	return RH_OK;
 }
 
 rh_status warmCapture(RHState *rh)
@@ -338,6 +355,7 @@ rh_status warmCapture(RHState *rh)
 
 		RH_TRY_GOTO(status, failed, captureOne(rh, &mst->b_warm, mst->nv, mst->nvstar, mol->Nv, Nspace));
 	}
+	RH_TRY_GOTO(status, failed, captureGrid(rh, Nspace));
 	rh->solver->warm.captured = TRUE;
 	rh->solver->warm.Nspace   = Nspace;
 	return RH_OK;

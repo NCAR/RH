@@ -105,6 +105,11 @@ typedef struct GeometryProgram {
 	   1-D only (the columns geometry records them, Q-171), NULL else */
 	int (*depth_scales)(const RHState *rh, const double **height, const double **tau_ref);
 
+	/* the column mass [kg m^-2] of the atmosphere that is set (read only, Nspace values, valid until the next set; what
+	   a warm start on another depth grid moves the kept solution by, Q-173); returns how many, 0 for none. 1-D only,
+	   NULL else */
+	int (*column_mass)(const RHState *rh, const double **cmass);
+
 	int (*ray_columns)(RHState *rh);
 	void (*ray_file_name)(const RayOptions *ray, char *name, size_t size);
 	int (*ray_header)(const RayOptions *ray, double value[2]);

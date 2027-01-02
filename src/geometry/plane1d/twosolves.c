@@ -58,9 +58,9 @@
 	   warmcold  warm, and then a run 3 that sets the atmosphere of run 1
 			  again and starts cold: it must be what run 1 was
 	   warmrules  the rules of b: warm start refused with nothing kept, b kept over a
-			  refused set, released by a set without keepForWarm, Nspace checked
+			  refused set, released by a set without keepForWarm, another Nspace moved by column mass (Q-173)
 			  (RH_TWO_SOLVES_ATMOS/_STOKES: T x 1.01; _REFUSED*: the moving one;
-			  _OTHER, _OTHER_STOKES: another number of depth points)
+			  _OTHER, _OTHER_STOKES: another number of depth points, a warm start that resamples)
 	   refusethenother  as other, after an atmosphere that the model was
 			  not built for (RH_TWO_SOLVES_REFUSED, _REFUSED_STOKES) was
 			  refused by rhSetAtmos: rhInit says that the state has no
@@ -871,7 +871,11 @@ static void warmRules(RHState *rh)
 
 	coldSolve(rh);
 	ExitOnError(rh, setWith(rh, getenv("RH_TWO_SOLVES_OTHER"), getenv("RH_TWO_SOLVES_OTHER_STOKES"), TRUE));
-	expectStatus(rh, "other number of depth points", rhInit(rh, RH_INIT_WARM), RH_E_STATE, "has 82, the atmosphere 80");
+	/* --- Another number of depth points (Q-173): the kept solution is moved onto the column mass of the new atmosphere,
+		   and the solve goes on from it -- -------------------------------------------------------------------------- */
+
+	expectStatus(rh, "other number of depth points", rhInit(rh, RH_INIT_WARM), RH_OK, NULL);
+	expectStatus(rh, "solve on another number of depth points", rhSolve(rh, &solve), RH_OK, NULL);
 }
 /* ------- end ---------------------------- warmRules.c ------------- */
 

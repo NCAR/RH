@@ -115,9 +115,18 @@ static rh_status refineAtmosInput(RHState *rh, RHAtmosInput *input)
 	int              N = input->atmos.Ndep, M = rhDepthRefinePoints(in, N);
 	rh_status        status;
 
+	bool_t nonIce = in->NonICE;
+
 	if (!in->depthRefine) return RH_OK;
+
+	/* --- The preliminary set-up runs the chemical equilibrium, whatever chemistry.non_ice says: the concentrations
+		   of the file are on the refined grid, and the grid is made from the atmosphere, not from them (Q-173; the
+		   options are this run's own here, and are put back) -- ------------------------------------------ */
+
+	rh->options->input.NonICE = FALSE;
 	if ((status = RH_MALLOC(rh, tau, N)) == RH_OK && (status = RH_MALLOC(rh, nHtot, N)) == RH_OK)
 		status = rhDepthRefinePrepare(rh, input, FALSE, tau, nHtot, &seconds);
+	rh->options->input.NonICE = nonIce;
 	if (status == RH_OK) status = rhDepthRefineReplace(rh, input, M, in->depthRefineTauMax, in->depthRefineTWeight, tau, nHtot);
 	free(tau);
 	free(nHtot);

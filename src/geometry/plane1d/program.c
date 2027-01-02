@@ -87,6 +87,12 @@ static int depthScales_1D(const RHState *rh, const double **height, const double
 	return rh->atmos->grid->Ndep;
 }
 
+static int columnMass_1D(const RHState *rh, const double **cmass)
+{
+	*cmass = rh->atmos->grid->cmass;
+	return (*cmass != NULL) ? rh->atmos->grid->Ndep : 0;
+}
+
 const GeometryProgram geometryProgram1D = {.name                = "1-D plane-parallel",
 										   .topology            = ONE_D_PLANE,
 										   .ops                 = &geometryOps1D,
@@ -106,6 +112,7 @@ const GeometryProgram geometryProgram1D = {.name                = "1-D plane-par
 										   .free_grid           = freeGrid_1D,
 										   .velocities          = velocities_1D,
 										   .depth_scales        = depthScales_1D,
+										   .column_mass         = columnMass_1D,
 										   .ray_columns         = rayColumns_1D,
 										   .ray_file_name       = rayFileName_1D,
 										   .ray_header          = rayHeader_1D};

@@ -381,7 +381,7 @@ def refuse(name, what, text, expect, args=(), cube_=None, files=(), status=EXIT_
 
 
 ENABLED = "atmosphere.depth_refine.enabled"
-Q173 = "Q-173"
+Q106 = "Q-106"
 atm1 = lambda **kw: toml("plane_1d", "atm.atmos", atm=refine_lines(**kw))  # noqa: E731
 F1 = (("atm.atmos", write_multi(M0)),)
 for label, v, expect in (("2", 2, "3 to 100000"), ("-5", -5, "3 to 100000"), ("100001", 100001, "3 to 100000")):
@@ -395,14 +395,12 @@ refuse("points_off", "points without enabled", atm1(points=50, enabled=None), ["
 refuse("tau_off", "tau_max without enabled", atm1(tau_max=50.0, enabled=None), ["atmosphere.depth_refine.tau_max is set", ENABLED], files=F1)
 refuse("points_false", "points with enabled = false", atm1(points=50, enabled=False), ["atmosphere.depth_refine.points is set", ENABLED], files=F1)
 refuse("cols_points_off", "points without enabled in the columns geometry", toml("columns", "cube.h5", atm="depth_refine.points = 50\n"), ["atmosphere.depth_refine.points is set", ENABLED], cube_=cube)
-refuse("warm", "columns.warm_start = true", toml("columns", "cube.h5", atm=refine_lines(), columns="warm_start = true"), ["columns.warm_start", ENABLED, Q173], cube_=cube)
 old = [(f, e.replace('"zero_radiation"', '"old_populations"')) for f, e in ATOMS]
-refuse("state", "restart.state_file", toml("plane_1d", "atm.atmos", atm=refine_lines(), extra='\n[restart]\nstate_file = "state.h5"\nj = true\n'), ["restart.state_file", ENABLED, Q173], files=F1)
-refuse("pops", "an atom that starts from old populations", toml("plane_1d", "atm.atmos", atm=refine_lines(), atoms=old, extra='\n[restart]\nstate_file = "state.h5"\n'), ["old_populations", ENABLED, Q173], files=F1)
-refuse("nonice", "chemistry.non_ice_file", toml("plane_1d", "atm.atmos", atm=refine_lines(), extra='\n[chemistry]\nnon_ice = true\nnon_ice_file = "state.h5"\n'), ["chemistry.non_ice_file", ENABLED, Q173], files=F1)
-refuse("restart", "rh --restart", toml("plane_1d", "atm.atmos", atm=refine_lines()), ["--restart", ENABLED, Q173], args=("--restart",), files=F1)
-refuse("both", "a cut and a refinement with columns.warm_start: both keys are named", toml("columns", "cube.h5", atm=refine_lines(cut=TMAX), columns="warm_start = true"),
-       ["atmosphere.depth_cut.t_max and " + ENABLED, Q173], cube_=cube)
+refuse("state", "restart.state_file (columns)", toml("columns", "cube.h5", atm=refine_lines(), extra='\n[restart]\nstate_file = "state.h5"\nj = true\n'), ["restart.state_file", ENABLED, Q106], cube_=cube)
+refuse("pops", "an atom that starts from old populations (columns)", toml("columns", "cube.h5", atm=refine_lines(), atoms=old, extra='\n[restart]\nstate_file = "state.h5"\n'), ["old_populations", ENABLED, Q106], cube_=cube)
+refuse("nonice", "chemistry.non_ice_file (columns)", toml("columns", "cube.h5", atm=refine_lines(), extra='\n[chemistry]\nnon_ice = true\nnon_ice_file = "state.h5"\n'), ["chemistry.non_ice_file", ENABLED, Q106], cube_=cube)
+refuse("both", "a cut and a refinement with restart.state_file: both keys are named", toml("columns", "cube.h5", atm=refine_lines(cut=TMAX), extra='\n[restart]\nstate_file = "state.h5"\n'),
+       ["atmosphere.depth_cut.t_max and " + ENABLED, Q106], cube_=cube)
 for geom in ("plane_2d", "plane_3d"):
     refuse("geom_" + geom, "the keys in " + geom, toml(geom, "atm.atmos", atm=refine_lines(points=50)), ["atmosphere.depth_refine.", "is for plane_1d only", geom], files=F1)
 # a refinement that cannot be made: the top point is already at tau_max (the run stops with the message; a column fails with it)

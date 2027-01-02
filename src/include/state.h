@@ -205,7 +205,8 @@ typedef struct {
 		   completed since the last rhSetAtmos, so that its departure
 		   coefficients are there to be kept (warm); warm.captured and
 		   warm.Nspace, whether the b_warm of the active atoms and
-		   molecules hold them, and for how many depth points -- ------ */
+		   molecules hold them, and for how many depth points, and warm.cmass
+		   the column mass of those points (Q-173) -- ------ */
 
 	bool_t atmosReady, atmosFailed, solutionValid;
 
@@ -218,8 +219,9 @@ typedef struct {
 	bool_t initDone, solveDone;
 	bool_t restoring; /* rhInit(RH_INIT_RESTORE) is running initSolution: the checkpoint supplies what the files of a restart (J, populations) would (Q-113) */
 	struct {
-		bool_t captured;
-		int    Nspace;
+		bool_t  captured;
+		int     Nspace;
+		double *cmass; /* the column mass of the grid they were kept on (Nspace values; NULL if the geometry has none), Q-173 */
 	} warm;
 
 	double  *nHmin; /* the H- density, made by the background */
