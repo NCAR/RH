@@ -104,6 +104,28 @@ static rh_status cutAtmosInput(RHState *rh, RHAtmosInput *input, DepthCut *cut)
 	return rhDepthCut(rh, input, rh->options->input.depthCutTmax, cut);
 }
 
+/* --- atmosphere.depth_refine (Q-172): once the model is built and the boundary radiation is read, the cut descriptor is set as it
+	   is (tau500 and the hydrogen density of the atmosphere are what the measure needs), refined, and then set for the run by the
+	   set that follows. The time of the preliminary set-up is in the log. A failure stops the run with the message -- --------- */
+
+static rh_status refineAtmosInput(RHState *rh, RHAtmosInput *input)
+{
+	const InputData *in  = &rh->options->input;
+	double          *tau = NULL, *nHtot = NULL, seconds = 0.0;
+	int              N = input->atmos.Ndep, M = rhDepthRefinePoints(in, N);
+	rh_status        status;
+
+	if (!in->depthRefine) return RH_OK;
+	if ((status = RH_MALLOC(rh, tau, N)) == RH_OK && (status = RH_MALLOC(rh, nHtot, N)) == RH_OK)
+		status = rhDepthRefinePrepare(rh, input, FALSE, tau, nHtot, &seconds);
+	if (status == RH_OK) status = rhDepthRefineReplace(rh, input, M, in->depthRefineTauMax, in->depthRefineTWeight, tau, nHtot);
+	free(tau);
+	free(nHtot);
+	if (status == RH_OK)
+		Message(rh, " -- depth grid refined: %d points (from %d), tau500 up to %g; the preliminary set-up took %.3f s\n", M, N, in->depthRefineTauMax, seconds);
+	return status;
+}
+
 /* --- rhReadStatePopsRestart as a hook of rhSetAtmos (user is not used) -- */
 
 static rh_status readStatePopsHook(RHState *rh, void *user)
@@ -161,12 +183,14 @@ rh_status rhProgramBuild(RHState *rh, const GeometryProgram *gp, AtmosReader *ct
 
 		RHSetAtmosParams sp = {.analyze = (params->mode == RUN_MODE_RUN || params->mode == RUN_MODE_TOSTATE), .beforeArrays = params->fromCheckpoint ? NULL : readStatePopsHook, .afterBuild = parseNonIceHook};
 
+		if (oneD) RH_TRY(refineAtmosInput(rh, input));
 		RH_TRY(oneD ? rhSetAtmos(rh, input, &sp) : rhSetAtmosReader(rh, gp, ctx, &sp));
 	}
 	if (oneD && depthCutConfigured(rh)) {
 		rh->atmos->depthCutFirst = cut.first;
 		rh->atmos->NdepUncut     = cut.ndepOriginal;
 	}
+	if (oneD && rh->options->input.depthRefine) rh->atmos->depthRefinePoints = rh->atmos->Nspace;
 	if (params->afterSetAtmos != NULL) RH_TRY(params->afterSetAtmos(rh, params->user));
 	return RH_OK;
 }

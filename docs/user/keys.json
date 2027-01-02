@@ -287,6 +287,43 @@
       "legacy": null
     },
     {
+      "key": "atmosphere.depth_refine.enabled",
+      "type": "bool",
+      "default": false,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "atmosphere.depth_refine.points",
+      "type": "int",
+      "default": 0,
+      "default_note": "0: as many as the atmosphere has after a cut",
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "atmosphere.depth_refine.tau_max",
+      "type": "float",
+      "default": 100.0,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
+      "key": "atmosphere.depth_refine.t_weight",
+      "type": "float",
+      "default": 1.0,
+      "required": false,
+      "geometries": ["1d"],
+      "methods": "all",
+      "legacy": null
+    },
+    {
       "key": "abundances.file",
       "type": "string",
       "default": null,

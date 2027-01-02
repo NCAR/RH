@@ -54,6 +54,13 @@ typedef struct {
 
 typedef struct ColumnsFile ColumnsFile;
 
+/* The depth points that a column of the file can have (the length of the depth dimension of atmos/height and atmos/tau500): those of the cube, or
+   with atmosphere.depth_refine.points (Q-172) more if that is more */
+static inline int columnsFileDepthMax(const InputData *in, int nz)
+{
+	return (in->depthRefine && in->depthRefinePoints > nz) ? in->depthRefinePoints : nz;
+}
+
 /* Make path.tmp: the coordinates, the datasets and the provenance. rh: the state that built the model (the
    wavelengths, the rays, the options). x, y: the coordinates of the selection (NULL: the cube has none). polarized: Q, U and V
    are there. */

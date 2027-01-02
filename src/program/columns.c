@@ -74,9 +74,11 @@
 /* The arrays of the descriptor of a column, made once (nz depths) */
 
 typedef struct {
-	int      nz;
-	double  *mem, *dscale, *ne, *vel, *vturb, *nH, *B, *gamma, *chi;
-	double  *height, *tau500; /* what the column that was set has (recorded with a depth cut, Q-171): nz values each */
+	int     nz;
+	double *mem, *dscale, *ne, *vel, *vturb, *nH, *B, *gamma, *chi;
+	double *height, *tau500;       /* what the column that was set has (recorded with a depth cut or refinement, Q-171, Q-172): nz values each */
+	double *T, *tauSet, *nHtotSet; /* T of the refined column (the cube's column is the descriptor's T otherwise); tau500 and the total hydrogen
+									  density of the preliminary set-up (Q-172) */
 	double **nHrows;
 } ColumnScratch;
 
@@ -87,17 +89,20 @@ static rh_status scratchInit(RHState *rh, ColumnScratch *sc, int nz)
 
 	memset(sc, 0, sizeof *sc);
 	sc->nz = nz;
-	if ((status = RH_MALLOC(rh, sc->mem, 5 * n + N_HYDROGEN_MULTI * n + 3 * n + 2 * n)) != RH_OK) return status;
-	sc->dscale = sc->mem;
-	sc->ne     = sc->dscale + n;
-	sc->vel    = sc->ne + n;
-	sc->vturb  = sc->vel + n;
-	sc->nH     = sc->vturb + n;
-	sc->B      = sc->nH + N_HYDROGEN_MULTI * n;
-	sc->gamma  = sc->B + n;
-	sc->chi    = sc->gamma + n;
-	sc->height = sc->chi + n;
-	sc->tau500 = sc->height + n;
+	if ((status = RH_MALLOC(rh, sc->mem, 5 * n + N_HYDROGEN_MULTI * n + 3 * n + 2 * n + 3 * n)) != RH_OK) return status;
+	sc->dscale   = sc->mem;
+	sc->ne       = sc->dscale + n;
+	sc->vel      = sc->ne + n;
+	sc->vturb    = sc->vel + n;
+	sc->nH       = sc->vturb + n;
+	sc->B        = sc->nH + N_HYDROGEN_MULTI * n;
+	sc->gamma    = sc->B + n;
+	sc->chi      = sc->gamma + n;
+	sc->height   = sc->chi + n;
+	sc->tau500   = sc->height + n;
+	sc->T        = sc->tau500 + n;
+	sc->tauSet   = sc->T + n;
+	sc->nHtotSet = sc->tauSet + n;
 	if ((status = RH_MALLOC(rh, sc->nHrows, N_HYDROGEN_MULTI)) != RH_OK) {
 		free(sc->mem);
 		memset(sc, 0, sizeof *sc);
@@ -178,13 +183,21 @@ static bool_t depthCutOn(const RHState *rh)
 	return isfinite(rh->options->input.depthCutTmax);
 }
 
+/* the columns file records the depth grid of every column when the grid is changed (cut or refined) */
+
+static bool_t depthGridOn(const RHState *rh)
+{
+	return depthCutOn(rh) || rh->options->input.depthRefine;
+}
+
 static rh_status cutColumn(RHState *cs, RHAtmosInput *input, ColumnRecord *rec)
 {
 	DepthCut  cut;
-	rh_status status;
+	rh_status status = RH_OK;
 
-	if (!depthCutOn(cs)) return RH_OK;
-	status = rhDepthCut(cs, input, cs->options->input.depthCutTmax, &cut);
+	if (!depthGridOn(cs)) return RH_OK;
+	cut.first = 0;
+	if (depthCutOn(cs)) status = rhDepthCut(cs, input, cs->options->input.depthCutTmax, &cut);
 	if (status == RH_OK) {
 		rec->depthCut = cut.first;
 		rec->ndep     = input->atmos.Ndep;
@@ -192,22 +205,22 @@ static rh_status cutColumn(RHState *cs, RHAtmosInput *input, ColumnRecord *rec)
 	return status;
 }
 
-/* the height and tau500 of the column that was set, into the worker's scratch (NaN after the last point), for the record */
+/* the height and tau500 of the column that was set, into the scratch g (NaN after the last point), for the record */
 
-static void columnGrid(const GeometryProgram *gp, RHState *cs, ColumnScratch *sc, ColumnRecord *rec)
+static void columnGrid(const GeometryProgram *gp, RHState *cs, ColumnScratch *g, ColumnRecord *rec)
 {
 	const double *height, *tau;
 	int           n, k;
 
-	if (!depthCutOn(cs) || gp->depth_scales == NULL) return;
+	if (!depthGridOn(cs) || gp->depth_scales == NULL) return;
 	n = gp->depth_scales(cs, &height, &tau);
-	if (n < 1 || n > sc->nz) return;
-	for (k = 0; k < sc->nz; k++) {
-		sc->height[k] = (k < n) ? height[k] : (double) NAN;
-		sc->tau500[k] = (k < n) ? tau[k] : (double) NAN;
+	if (n < 1 || n > g->nz) return;
+	for (k = 0; k < g->nz; k++) {
+		g->height[k] = (k < n) ? height[k] : (double) NAN;
+		g->tau500[k] = (k < n) ? tau[k] : (double) NAN;
 	}
-	rec->height = sc->height;
-	rec->tau500 = sc->tau500;
+	rec->height = g->height;
+	rec->tau500 = g->tau500;
 }
 /* ------- end ---------------------------- depthCut --------------- */
 
@@ -328,6 +341,8 @@ typedef struct {
 	pthread_mutex_t        logLock; /* the lines of the log */
 	atomic_int             stop;    /* rh_stop_request: what every state reads */
 	atomic_int             nfail, nunconverged, ndone, nstopped, maxHit, fileFailed;
+	double                 prelimSeconds; /* the time of the preliminary set-ups of the depth refinement (Q-172), and their number: under logLock */
+	int                    prelimCount;
 } Shared;
 
 /* One solver: its state, its scratch and its block of the snake */
@@ -337,6 +352,7 @@ typedef struct {
 	RHState      *cs;
 	CubeColumn    col;
 	ColumnScratch sc;
+	ColumnScratch rs;           /* the refined column, max(nz, points) values (Q-172) */
 	int           first, count; /* the block: positions first .. first + count - 1 of S->order */
 } Worker;
 
@@ -358,6 +374,60 @@ static void flatten(char *text)
 	}
 	*w = '\0';
 }
+
+/* ------- begin -------------------------- depthRefine ------------ */
+
+/* atmosphere.depth_refine (Q-172): the cut descriptor is set as it is in the solver's state (the preliminary set-up: tau500 and
+   the hydrogen density), and refined into the worker's second scratch, the descriptor then pointing into it. The time of the set-up is
+   added to the total of the run. A failure is the column's (RH_E_DATA) */
+
+static bool_t depthRefineOn(const RHState *rh)
+{
+	return rh->options->input.depthRefine;
+}
+
+/* a descriptor over the arrays of a scratch (nz values each) */
+
+static void scratchInput(ColumnScratch *sc, bool_t field, RHAtmosInput *out)
+{
+	memset(out, 0, sizeof *out);
+	out->atmos.dscale = sc->dscale;
+	out->atmos.T      = sc->T;
+	out->atmos.ne     = sc->ne;
+	out->atmos.vel    = sc->vel;
+	out->atmos.vturb  = sc->vturb;
+	out->atmos.nH     = sc->nHrows;
+	if (field) {
+		out->field.B       = sc->B;
+		out->field.gamma_B = sc->gamma;
+		out->field.chi_B   = sc->chi;
+	}
+}
+
+static rh_status refineColumn(Worker *W, RHState *cs, RHAtmosInput *input, ColumnRecord *rec)
+{
+	Shared          *S  = W->S;
+	const InputData *in = &cs->options->input;
+	RHAtmosInput     out;
+	double           seconds = 0.0;
+	rh_status        status;
+
+	if (!depthRefineOn(cs)) return RH_OK;
+	status = rhDepthRefinePrepare(cs, input, FALSE, W->sc.tauSet, W->sc.nHtotSet, &seconds);
+	pthread_mutex_lock(&S->logLock);
+	S->prelimSeconds += seconds;
+	S->prelimCount++;
+	pthread_mutex_unlock(&S->logLock);
+	if (status != RH_OK) return status;
+	scratchInput(&W->rs, input->field.present, &out);
+	status = rhDepthRefine(cs, input, rhDepthRefinePoints(in, input->atmos.Ndep), in->depthRefineTauMax, in->depthRefineTWeight, W->sc.tauSet, W->sc.nHtotSet, &out);
+	if (status != RH_OK) return status;
+	*input    = out;
+	rec->ndep = out.atmos.Ndep;
+	return RH_OK;
+}
+
+/* ------- end ---------------------------- depthRefine ------------ */
 
 /* One column: the record of what became of it, and (when it converged or stopped at the iteration limit) its
    spectrum written. previous: the position of the column to warm start from, or -1 for a cold start. The file
@@ -393,9 +463,13 @@ static void solveColumn(Worker *W, int cx, int cy, int previous, ColumnRecord *r
 		status = cutColumn(cs, &input, rec);
 	}
 	if (status == RH_OK) {
+		what   = "refining the depth grid";
+		status = refineColumn(W, cs, &input, rec);
+	}
+	if (status == RH_OK) {
 		what   = "setting the atmosphere";
 		status = rhSetAtmos(cs, &input, &params);
-		if (status == RH_OK) columnGrid(S->gp, cs, &W->sc, rec);
+		if (status == RH_OK) columnGrid(S->gp, cs, depthRefineOn(cs) ? &W->rs : &W->sc, rec);
 	}
 	if (status == RH_OK) {
 		what   = "starting the solution";
@@ -540,9 +614,19 @@ static void *runBlock(void *arg)
 	return NULL;
 }
 
+/* the scratch of a worker: the column as the cube has it, and with a refinement the refined one, as long as the larger of the two grids */
+
+static rh_status workerScratch(RHState *rh, Worker *W, int nz)
+{
+	RH_TRY(scratchInit(rh, &W->sc, nz));
+	if (rh->options->input.depthRefine) RH_TRY(scratchInit(rh, &W->rs, columnsFileDepthMax(&rh->options->input, nz)));
+	return RH_OK;
+}
+
 static void freeWorker(Worker *W, const GeometryProgram *gp)
 {
 	scratchFree(&W->sc);
+	scratchFree(&W->rs);
 	cubeColumnFree(&W->col);
 	freeColumnState(W->cs, gp);
 	W->cs = NULL;
@@ -550,7 +634,7 @@ static void freeWorker(Worker *W, const GeometryProgram *gp)
 
 /* T solvers on T threads (the first block on the calling thread when T = 1), then the join */
 
-static rh_status runWorkers(Shared *S, Worker *W, int T)
+static rh_status startWorkers(Shared *S, Worker *W, int T)
 {
 	pthread_t tid[T > 1 ? T : 1];
 	int       started = 0, k;
@@ -569,6 +653,18 @@ static rh_status runWorkers(Shared *S, Worker *W, int T)
 		started++;
 	}
 	for (k = 0; k < started; k++) pthread_join(tid[k], NULL);
+	return status;
+}
+
+/* the workers, and with a depth refinement the time of the preliminary set-ups (Q-172) in the log */
+
+static rh_status runWorkers(Shared *S, Worker *W, int T)
+{
+	rh_status status = startWorkers(S, W, T);
+
+	if (S->rh->options->input.depthRefine && S->prelimCount > 0)
+		Message(S->rh, " -- columns: depth refinement: the preliminary set-ups of %d columns took %.3f s in all (%.4f s per column)\n", S->prelimCount, S->prelimSeconds,
+				S->prelimSeconds / S->prelimCount);
 	return status;
 }
 
@@ -678,7 +774,7 @@ rh_status rhRunColumns(RHState *rh, const GeometryProgram *gp)
 		W[k].count = base_ + (k < rem ? 1 : 0);
 		W[k].first = k * base_ + (k < rem ? k : rem);
 		if ((status = makeColumnState(rh, gp, &S.stop, &W[k].cs)) != RH_OK) goto discard;
-		if ((status = scratchInit(rh, &W[k].sc, S.ci->nz)) != RH_OK) goto discard;
+		if ((status = workerScratch(rh, &W[k], S.ci->nz)) != RH_OK) goto discard;
 	}
 
 	/* --- The columns: the file is flushed after each, so that a killed run leaves a readable columns.h5.tmp -- */
