@@ -27,6 +27,7 @@
 #include "bgscatter.h"
 #include "atmosio.h"
 #include "setatmos.h"
+#include "warmresample.h"
 
 /* ------- begin -------------------------- rhSetModelGridFlags.c --- */
 
@@ -341,10 +342,6 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 		if (!rh->solver->warm.captured)
 			return Fail(rh, RH_E_STATE, routineName,
 						"A warm start needs the solution of an earlier solve: none was kept (rhSolve, then rhSetAtmos with keepForWarm)");
-		if (rh->solver->warm.Nspace != rh->atmos->Nspace)
-			return Fail(rh, RH_E_STATE, routineName,
-						"A warm start needs the same number of depth points: the kept solution has %d, the atmosphere %d",
-						rh->solver->warm.Nspace, rh->atmos->Nspace);
 		if (rh->solver->radiation.J == NULL)
 			return Fail(rh, RH_E_STATE, routineName, "A warm start needs the mean intensity of an earlier solve: there is none");
 		if (rh->model->NPRDactive > 0 && rh->options->input.PRD_angle_dep == PRD_ANGLE_DEP)
@@ -359,6 +356,7 @@ rh_status rhInit(RHState *rh, enum RHInitMode mode)
 		   when it succeeds; the populations are about to be remade, so
 		   no b may be taken from them until a solve completes -- ----- */
 
+	if (mode == RH_INIT_WARM) RH_TRY(warmResample(rh)); /* another depth grid: the kept solution moved onto this one (Q-173); a refusal leaves the state as it was */
 	rh->solver->initDone      = FALSE;
 	rh->solver->solveDone     = FALSE;
 	rh->solver->solutionValid = FALSE;

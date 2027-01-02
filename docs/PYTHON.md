@@ -119,6 +119,10 @@ the solver, and a live numpy array on it would dangle after `set_atmos` or `solv
 `set_atmos(col2, keep=True)` followed by `init("warm")`, on every column of a chain; without `keep=True` on the step
 before, `init("warm")` is a `StateError`.
 
+The columns of a chain may have different depth grids (another number of points, or other depth points): `init("warm")` then
+moves the kept departure coefficients, PRD rho and J onto the column mass of the new atmosphere (PCHIP in log10 of it, the
+end values outside the old range). Column masses that are not finite, above 0 and strictly increasing give an error.
+
 ## Objects and lifetimes
 
 Each of `Options`, `Env`, `Tables`, `Model`, `Atmosphere`, `Solver` owns one C handle, freed by `close()` (idempotent;

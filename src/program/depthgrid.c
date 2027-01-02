@@ -357,8 +357,8 @@ rh_status rhDepthRefinePrepare(RHState *rh, const RHAtmosInput *in, bool_t keepF
 	double                 t0 = wallSeconds();
 	int                    N  = in->atmos.Ndep;
 
-	/* (no hooks: what they do, the populations and the NON_ICE file of an earlier run, is refused with a refinement; and no
-	   analysis output, which the set-up that follows writes) */
+	/* (no hooks: what they do, the populations and the NON_ICE file of an earlier run, is for the grid that is made here, not
+	   for this one; and no analysis output, which the set-up that follows writes) */
 	memset(&params, 0, sizeof params);
 	params.keepForWarm = keepForWarm;
 	RH_TRY(rhSetAtmos(rh, in, &params));

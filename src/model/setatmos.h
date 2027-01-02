@@ -24,7 +24,17 @@
 					 (initSolution and initScatter), or WARM, the
 					 populations of the last solve as departure
 					 coefficients on the LTE populations of this
-					 atmosphere, and its J
+					 atmosphere, and its J. The atmosphere may have
+					 another number of depth points or other depth
+					 points than the solve that was kept (Q-173): b, the
+					 PRD rho and J are then moved onto its column mass
+					 (log10 column mass, PCHIP, end values outside the
+					 range; warmresample.c); on the same grid (same
+					 number of points, bit-equal column mass) they are
+					 used as they are. Column masses that are not finite,
+					 above 0 and strictly increasing refuse the call
+					 (RH_E_DATA) and leave the state as it was; there is
+					 no cold fallback in the library
 	   rhSolve       the iteration (Iterate)
 	   rhSynthesize  the final formal solutions; with the hydrostatic
 					 equilibrium, the depth scale back to the column

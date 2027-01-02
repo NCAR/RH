@@ -221,7 +221,7 @@ set(rh_physics background barklem broad chemequil cocollisions collision
   vacuumtoair voigt zeeman)
 set(rh_transfer bezier_aux bezier_g2 bezier_g2_tables bgscatter formal negtau opacity stokesgrid stokesopac)
 set(rh_nlte checkpoint fillgamma gchecks initial_xdr initscatter iterate prdstage redistribute
-  solver statequil)
+  solver statequil warmresample)
 set(rh_model atmosdata atmosmodel freerun getlambda modelbuild options raystaterestart readonlysum rhstate setatmos sortlambda tables modelfiles)
 set(rh_io_srcs abundance getline loadbuf pops_xdr
   radrate_xdr readatom readj readmolecule xdrdecode)
@@ -916,6 +916,7 @@ if(Python3_Interpreter_FOUND)
   rh_add_e2e(columns_depthcut columns_depthcut --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(depth_refine depth_refine --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(depth_refine_accuracy depth_refine_accuracy --rh $<TARGET_FILE:rh_main>)
+  rh_add_e2e(depth_warm depth_warm --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(prd_hybrid prd_hybrid --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(quiet_log quiet_log --rh $<TARGET_FILE:rh_main>)
   rh_add_e2e(solver_g solver_g --rh $<TARGET_FILE:rh_main>)

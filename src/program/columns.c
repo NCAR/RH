@@ -404,7 +404,7 @@ static void scratchInput(ColumnScratch *sc, bool_t field, RHAtmosInput *out)
 	}
 }
 
-static rh_status refineColumn(Worker *W, RHState *cs, RHAtmosInput *input, ColumnRecord *rec)
+static rh_status refineColumn(Worker *W, RHState *cs, RHAtmosInput *input, ColumnRecord *rec, bool_t keepForWarm)
 {
 	Shared          *S  = W->S;
 	const InputData *in = &cs->options->input;
@@ -413,7 +413,9 @@ static rh_status refineColumn(Worker *W, RHState *cs, RHAtmosInput *input, Colum
 	rh_status        status;
 
 	if (!depthRefineOn(cs)) return RH_OK;
-	status = rhDepthRefinePrepare(cs, input, FALSE, W->sc.tauSet, W->sc.nHtotSet, &seconds);
+	/* (keepForWarm: the preliminary set-up is the set that replaces the previous column, and captures its solution for the
+	   warm start (Q-173); the set that follows, with no solve in between, keeps what was captured) */
+	status = rhDepthRefinePrepare(cs, input, keepForWarm, W->sc.tauSet, W->sc.nHtotSet, &seconds);
 	pthread_mutex_lock(&S->logLock);
 	S->prelimSeconds += seconds;
 	S->prelimCount++;
@@ -464,7 +466,7 @@ static void solveColumn(Worker *W, int cx, int cy, int previous, ColumnRecord *r
 	}
 	if (status == RH_OK) {
 		what   = "refining the depth grid";
-		status = refineColumn(W, cs, &input, rec);
+		status = refineColumn(W, cs, &input, rec, previous >= 0);
 	}
 	if (status == RH_OK) {
 		what   = "setting the atmosphere";

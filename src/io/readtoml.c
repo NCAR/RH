@@ -1388,10 +1388,14 @@ static void checkCheckpoint(Doc *D)
 
 /* ------- begin -------------------------- checkDepthCut ------------ */
 
-/* atmosphere.depth_cut.t_max (Q-171) and atmosphere.depth_refine.* (Q-172): the values, and the starts that read
-   depth-indexed data (populations, J, Jgas or the molecular concentrations of an earlier run, a checkpoint, the
-   previous column) that the cut or the refinement would leave on the wrong grid: refused, naming both keys; they come
-   with Q-173. (The keys of 2-D and 3-D are refused as any key of another geometry: checkRest) -- ---------------- */
+/* atmosphere.depth_cut.t_max (Q-171) and atmosphere.depth_refine.* (Q-172): the values, and (columns geometry only) the
+   starts that read depth-indexed data of an earlier run (populations, J, Jgas, I(mu) or the molecular concentrations
+   of files): refused, naming both keys; every column has a grid of its own, and files come across grids with Q-106.
+   (rh --restart is refused in the columns geometry whatever the keys are.) In the 1-D geometry they are not refused (Q-173): the files and the checkpoint are read on the grid of
+   the run, as set after the cut and the refinement, and the checks they have (the number of depth points, the
+   atmosphere hash of state.h5, the provenance of a checkpoint) apply as for any run; columns.warm_start is not
+   refused either (the chain moves by column mass). (The keys of 2-D and 3-D are refused as any key of another
+   geometry: checkRest) -- ---------------- */
 
 static void checkDepthRefine(Doc *D)
 {
@@ -1427,18 +1431,14 @@ static const char *depthGridKeys(Doc *D, const toml_datum_t **at)
 static void checkDepthCut(Doc *D)
 {
 	const toml_datum_t *cut     = get(D, "atmosphere.depth_cut.t_max"), *d;
-	static const char   later[] = "not available yet with a depth cut or refinement (Q-173)";
+	static const char   later[] = "not available with a depth cut or refinement in the columns geometry, where every column has its own depth grid (Q-106)";
 	const char         *keys;
 	int                 n;
 
 	if (cut != NULL && !(isfinite(number(cut)) && number(cut) > 0.0))
 		problem(D, cut, "atmosphere.depth_cut.t_max = %g is a temperature in K: it must be finite and above 0", number(cut));
 	checkDepthRefine(D);
-	if ((keys = depthGridKeys(D, &d)) == NULL) return;
-	if (D->columns && isTrue(D, "columns.warm_start"))
-		problem(D, get(D, "columns.warm_start"), "columns.warm_start = true with %s: the departure coefficients of one column are not those of the next, on another depth grid: %s", keys, later);
-	if (D->rh->commandline.restart)
-		problem(D, d, "rh --restart with %s: a checkpoint holds the state of the solve on the depth points of the atmosphere as read: %s", keys, later);
+	if ((keys = depthGridKeys(D, &d)) == NULL || !D->columns) return;
 	{
 		static const char *const file[] = {"restart.state_file", "restart.j", "restart.jgas", "restart.imu_file", "chemistry.non_ice_file", NULL};
 

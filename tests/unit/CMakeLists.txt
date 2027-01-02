@@ -173,3 +173,4 @@ target_compile_definitions(test_geometry_errors_3d PRIVATE GEOM_3D
 rh_unit_test(test_interpitop test_interpitop.c ${PROJECT_SOURCE_DIR}/src/api/interpitop.c)
 set_source_files_properties(${PROJECT_SOURCE_DIR}/src/api/interpitop.c PROPERTIES
   INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/interpitop_stub)
+rh_unit_test(test_warmresample test_warmresample.c) # Q-173: the kept solution of a warm start moved onto another depth grid (column mass)

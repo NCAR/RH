@@ -439,12 +439,17 @@ RH_API void                   rh_solver_destroy(rh_solver *solver);
 RH_API RH_NODISCARD rh_status rh_solver_set_atmos(rh_solver *solver, const rh_atmos *atmos, unsigned flags, rh_error *err);
 
 typedef enum { RH_START_COLD, /* LTE populations and J = 0, as a program starts */
-			   RH_START_WARM  /* the b of the solve kept by RH_KEEP_FOR_WARM, on the LTE of this atmosphere, and its J */
+			   RH_START_WARM  /* the b of the solve kept by RH_KEEP_FOR_WARM, on the LTE of this atmosphere, and its J (moved onto its depth grid if that is another) */
 } rh_start;
 
 /* The starting solution for the iteration. A refused call (a mode that
-   is not there, a warm start without kept data or of another size)
-   leaves the solver as it was, solve included */
+   is not there, a warm start without kept data, or one whose column mass
+   or the kept one is not finite, above 0 and strictly increasing)
+   leaves the solver as it was, solve included. A warm start on an
+   atmosphere of another number of depth points, or of other depth
+   points, moves the kept b, PRD rho and J onto its column mass (PCHIP in
+   log10 of it, the end values outside the old range); with the same
+   depth points it uses them as they are */
 RH_API RH_NODISCARD rh_status rh_solver_init(rh_solver *solver, rh_start start, rh_error *err);
 
 /* n_max_iter and iter_limit: 0 takes the value of the options
